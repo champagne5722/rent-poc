@@ -2,9 +2,21 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, App as AntApp, Button, Checkbox, Descriptions, Flex, Typography } from 'antd';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import EmptyState from '@/components/page/EmptyState';
 import SettingsSection from '@/components/page/SettingsSection';
+import { PROPERTY_NOT_ESTABLISHED_MESSAGE } from '@/lib/mandate-requests/messages';
+import {
+  canPickUnit,
+  linkExpiredText,
+  ownerEffectiveStep,
+  ownerSteps,
+  propertyIdOfUnit,
+  submitBlockedText,
+  unitChoices,
+  type UnitChoice,
+} from '@/lib/mandate-requests/owner-steps';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import {
   canEndRequest,
@@ -15,22 +27,24 @@ import {
   ownerCanWithdraw,
   ownerClosedByText,
   OWNER_END_CONFIRM_TEXT,
-  unitOptions,
-  type UnitOption,
 } from '@/lib/mandate-requests/view';
-import type { MandateRequestDraft, OwnerMandateRequest, PropertyGroup } from '@/lib/types';
+import type { MandateRequestDraft, OwnerMandateRequest, OwnerUnitOptions } from '@/lib/types';
+import OwnerRequestSteps from './OwnerRequestSteps';
+import OwnerTranscriptStep from './OwnerTranscriptStep';
 import styles from './mandate-requests.module.css';
 
 // 屋主確認與送出申請（MIL-206 畫面段，驗收 8、9、10、11、12、14）。
 // 兩個地方用它：登入前的連結頁登入並綁定之後（/request/<碼>，沒有側欄，手機掃 QR code 進來），
 // 與後台的申請詳情（/requests/<id>）。兩處顯示同一份內容。
-// 流程：確認業者代填的資料（有的話）、勾選要交出的租賃單位（多選）、送出。送出後、業者接受前，能收回。
+// 流程（MIL-224）：三個步驟。登錄物件並交謄本（確認業者代填的資料、上傳謄本）、平台核對、送出申請（勾選租賃單位，多選）。
+// 物件成立才能送出。選單用 GET /api/mandate-requests/unit-options，只有已成立物件的租賃單位能選，其餘列出並說明原因。
+// 送出後、業者接受前，能收回。
 // 狀態一律用 API 回傳的 status，這裡不算日期。租賃單位被佔用時，只顯示伺服端的固定訊息，不提任何業者。
 
 export interface OwnerRequestFlowProps {
   request: OwnerMandateRequest;
-  /** 屋主已登錄的租賃單位。null 表示還沒載入，元件自己讀 GET /api/properties?group=object&include=registrations（連登錄申請一起列，MIL-221）。 */
-  groups: PropertyGroup[] | null;
+  /** 租賃單位的選單與每個單位的狀態（MIL-224）。null 表示還沒載入，元件自己讀 GET /api/mandate-requests/unit-options。 */
+  options: OwnerUnitOptions | null;
   /** 申請的內容改變後呼叫（確認代填資料、送出、收回），父層更新畫面。 */
   onChange: (request: OwnerMandateRequest) => void;
   /** 送出後的摘要要不要列出業者的名稱、統編與業別。詳情頁的側欄已經列了，傳 false。 */
@@ -58,13 +72,13 @@ const TRANSCRIPT_OUTCOME_TEXT: Record<TranscriptOutcome, string | null> = {
   none: null,
 };
 
-/** 屋主已登錄的租賃單位。讀不到時回 null，選單維持目前的內容，使用者重新整理頁面即可。 */
-async function fetchGroups(): Promise<PropertyGroup[] | null> {
+/** 屋主的租賃單位選單與狀態。讀不到時回 null，選單維持目前的內容，使用者重新整理頁面即可。 */
+async function fetchUnitOptions(): Promise<OwnerUnitOptions | null> {
   try {
-    const res = await fetch('/api/properties?group=object&include=registrations');
+    const res = await fetch('/api/mandate-requests/unit-options');
     if (!res.ok) return null;
-    const json = (await res.json()) as { data?: PropertyGroup[] };
-    return json.data ?? [];
+    const json = (await res.json()) as { data?: OwnerUnitOptions };
+    return json.data ?? null;
   } catch {
     return null;
   }
@@ -84,28 +98,49 @@ function draftItems(draft: MandateRequestDraft) {
   return items;
 }
 
-function UnitChoice({ option, checked, disabled, onChange }: { option: UnitOption; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
+function UnitRow({ choice, checked, disabled, onChange }: { choice: UnitChoice; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
+  const pickable = canPickUnit(choice);
+  const description = (
+    <Flex vertical gap="var(--space-xxs)" className={styles.wrap}>
+      <Typography.Text strong>{choice.name}</Typography.Text>
+      <Typography.Text type="secondary">
+        {choice.kindText}，{choice.address}
+      </Typography.Text>
+      {choice.displayCode && (
+        <Typography.Text type="secondary" className="type-caption">
+          顯示編碼 {choice.displayCode}
+        </Typography.Text>
+      )}
+    </Flex>
+  );
+  if (!pickable) {
+    // 不能選的單位仍列出，每個都寫明原因。核取方塊停用，但名稱與原因都讀得到
+    return (
+      <div className={styles.unitDisabled}>
+        <Checkbox checked={false} disabled aria-label={`${choice.name}，${choice.kindText}，${choice.address}，不能選`} />
+        <Flex vertical gap="var(--space-xxs)" className={styles.wrap}>
+          {description}
+          {choice.reason && <Typography.Text>{choice.reason}</Typography.Text>}
+          {choice.needsAction && (
+            <Link href={`/registrations/${encodeURIComponent(choice.propertyId)}`} className={styles.touchTarget}>
+              前往登錄申請
+            </Link>
+          )}
+        </Flex>
+      </div>
+    );
+  }
   // 整列都能按。核取方塊本身不帶文字，名稱用 aria-label，避免 antd 的標籤版面截掉多行內容
   return (
     <div className={checked ? styles.unitSelected : styles.unit} onClick={() => !disabled && onChange(!checked)}>
       <Checkbox
         checked={checked}
         disabled={disabled}
-        aria-label={`${option.name}，${option.kindText}，${option.address}`}
+        aria-label={`${choice.name}，${choice.kindText}，${choice.address}`}
         onClick={(e) => e.stopPropagation()}
         onChange={(e) => onChange(e.target.checked)}
       />
-      <Flex vertical gap="var(--space-xxs)">
-        <Typography.Text strong>{option.name}</Typography.Text>
-        <Typography.Text type="secondary">
-          {option.kindText}，{option.address}
-        </Typography.Text>
-        {option.displayCode && (
-          <Typography.Text type="secondary" className="type-caption">
-            顯示編碼 {option.displayCode}
-          </Typography.Text>
-        )}
-      </Flex>
+      {description}
     </div>
   );
 }
@@ -119,10 +154,11 @@ export default function OwnerRequestFlow(props: OwnerRequestFlowProps) {
   );
 }
 
-function OwnerRequestFlowBody({ request, groups, onChange, showPractice = true, canEnd = true }: OwnerRequestFlowProps) {
+function OwnerRequestFlowBody({ request, options, onChange, showPractice = true, canEnd = true }: OwnerRequestFlowProps) {
   const { message, modal } = AntApp.useApp();
   const router = useRouter();
-  const [fetchedGroups, setFetchedGroups] = useState<PropertyGroup[] | null>(null);
+  // 自己讀到的選單記著它是對照哪一份 props 讀的。父層重新載入、傳進新的 options 後，改用新的
+  const [fetched, setFetched] = useState<{ source: OwnerUnitOptions | null; value: OwnerUnitOptions } | null>(null);
   const [picked, setPicked] = useState<string[]>(() => (request.confirmed_unit_id ? [request.confirmed_unit_id] : []));
   const [confirming, setConfirming] = useState<'agree' | 'decline' | null>(null);
   const [confirmed, setConfirmed] = useState<ConfirmedInfo | null>(null);
@@ -132,28 +168,37 @@ function OwnerRequestFlowBody({ request, groups, onChange, showPractice = true, 
   const [withdrawing, setWithdrawing] = useState(false);
   const [ending, setEnding] = useState(false);
 
-  const loadGroups = useCallback(async () => {
-    const next = await fetchGroups();
-    if (next) setFetchedGroups(next);
-  }, []);
+  const loadOptions = useCallback(async () => {
+    const next = await fetchUnitOptions();
+    if (next) setFetched({ source: options, value: next });
+  }, [options]);
 
-  // 父層沒給租賃單位時（登入前連結頁綁定之後），自己讀一次
+  // 父層沒給選單時（登入前連結頁綁定之後），自己讀一次
   useEffect(() => {
-    if (groups !== null) return;
+    if (options !== null) return;
     let cancelled = false;
-    void fetchGroups().then((next) => {
-      if (!cancelled && next) setFetchedGroups(next);
+    void fetchUnitOptions().then((next) => {
+      if (!cancelled && next) setFetched({ source: null, value: next });
     });
     return () => {
       cancelled = true;
     };
-  }, [groups]);
+  }, [options]);
 
-  const options = useMemo(() => unitOptions(fetchedGroups ?? groups ?? []), [fetchedGroups, groups]);
-  const groupsLoading = groups === null && fetchedGroups === null;
+  const current = fetched && fetched.source === options ? fetched.value : options;
+  const states = current?.states ?? null;
+  const choices = useMemo(() => (current ? unitChoices(current.groups, current.states) : []), [current]);
+  const optionsLoading = current === null;
+  const step = ownerEffectiveStep(request, states);
+  const stepsView = ownerSteps(request, states);
+  const pickableIds = useMemo(() => new Set(choices.filter(canPickUnit).map((choice) => choice.unitId)), [choices]);
+  // 只有能送出的租賃單位算已選。選單重新載入後，不能選的單位自動退出
+  const pickedUnits = picked.filter((id) => pickableIds.has(id));
   const pending = request.status === 'pending_owner';
   const hasDraft = request.draft !== null;
   const draftConfirmed = request.confirmed_unit_id !== null || confirmed !== null;
+  const transcriptPropertyId = current ? propertyIdOfUnit(current.groups, request.confirmed_unit_id) : null;
+  const showTranscript = pending && transcriptPropertyId !== null && (step === 'confirmed_awaiting_transcript' || step === 'under_review' || step === 'not_passed');
 
   const refreshRequest = async () => {
     const res = await fetch(`/api/mandate-requests/${encodeURIComponent(request.id)}`);
@@ -161,6 +206,8 @@ function OwnerRequestFlowBody({ request, groups, onChange, showPractice = true, 
     const json = (await res.json()) as { data?: OwnerMandateRequest };
     if (json.data) onChange(json.data);
   };
+
+  const reloadAll = () => Promise.all([loadOptions(), refreshRequest()]);
 
   const confirmDraft = async (consent: 'agree' | 'decline') => {
     setConfirming(consent);
@@ -179,9 +226,9 @@ function OwnerRequestFlowBody({ request, groups, onChange, showPractice = true, 
         return;
       }
       const unitId = json.data.rental_unit_id;
-      if (unitId) setPicked((current) => (current.includes(unitId) ? current : [...current, unitId]));
+      if (unitId) setPicked((previous) => (previous.includes(unitId) ? previous : [...previous, unitId]));
       setConfirmed({ existing: json.data.existing === true, transcript: json.data.transcript ?? 'none' });
-      await Promise.all([loadGroups(), refreshRequest()]);
+      await reloadAll();
     } catch (error) {
       console.error('申請操作失敗', error);
       setConfirmError('網路發生問題。請檢查連線後再按一次。');
@@ -197,10 +244,17 @@ function OwnerRequestFlowBody({ request, groups, onChange, showPractice = true, 
       const res = await fetch(`/api/mandate-requests/${encodeURIComponent(request.id)}/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ unit_ids: picked }),
+        body: JSON.stringify({ unit_ids: pickedUnits }),
       });
       const json = (await res.json().catch(() => ({}))) as { data?: OwnerMandateRequest } & ApiError;
       if (!res.ok || !json.data) {
+        if (json.code === 'property_not_established') {
+          // 物件還沒成立（例如核對在別的視窗被撤銷）：顯示固定訊息，重讀進度與選單，已選的單位清掉
+          setSubmitError(`${json.error ?? PROPERTY_NOT_ESTABLISHED_MESSAGE}。`);
+          setPicked([]);
+          await reloadAll();
+          return;
+        }
         setSubmitError(`${json.error ?? '送出失敗'}。`);
         return;
       }
@@ -276,9 +330,15 @@ function OwnerRequestFlowBody({ request, groups, onChange, showPractice = true, 
   };
 
   if (!pending) {
-    const submittedUnits = options.filter((o) => request.unit_ids.includes(o.unitId));
+    if (request.status === 'expired') {
+      // 連結過期：申請不再往下走。屋主自己的物件與登錄申請都還在（MIL-224）
+      const text = linkExpiredText(choices.length > 0);
+      return <Alert type="warning" showIcon title={text.title} description={text.description} />;
+    }
+    const submittedUnits = choices.filter((o) => request.unit_ids.includes(o.unitId));
     return (
       <Flex vertical gap="large">
+        {stepsView && request.status === 'pending_practice' && <OwnerRequestSteps view={stepsView} />}
         <SettingsSection title="申請內容">
           <Descriptions
             size="small"
@@ -323,7 +383,7 @@ function OwnerRequestFlowBody({ request, groups, onChange, showPractice = true, 
           <Flex vertical gap="small">
             <Typography.Text type="secondary">業者接受前，你能收回申請。</Typography.Text>
             <Flex>
-              <Button danger size="large" loading={withdrawing} onClick={askWithdraw}>
+              <Button danger size="large" className={styles.touchTarget} loading={withdrawing} onClick={askWithdraw}>
                 收回申請
               </Button>
             </Flex>
@@ -332,7 +392,7 @@ function OwnerRequestFlowBody({ request, groups, onChange, showPractice = true, 
         {canEndRequest(request) && canEnd && (
           <Flex vertical gap="small">
             <Flex>
-              <Button danger size="large" loading={ending} onClick={askEnd}>
+              <Button danger size="large" className={styles.touchTarget} loading={ending} onClick={askEnd}>
                 結束申請
               </Button>
             </Flex>
@@ -346,18 +406,20 @@ function OwnerRequestFlowBody({ request, groups, onChange, showPractice = true, 
   const notice = request.consent_notice;
   const draftSection =
     hasDraft && draft ? (
-      <SettingsSection title="業者代填的物件資料" description="請確認內容。確認後，這個物件登錄在你的帳號，成為你自己的物件。確認前，這些資料不算登錄。">
+      <SettingsSection
+        title="業者代填的物件資料"
+        description="請確認內容。確認後，這份資料成為你的登錄申請。平台核對謄本通過後，物件才成立。確認前，這些資料不算登錄。"
+      >
         <Descriptions size="small" column={1} items={draftItems(draft)} />
         {draftConfirmed ? (
           <Alert
             type="success"
             showIcon
-            title="已確認，這個物件已登錄在你的帳號"
+            title="已確認，登錄申請已建立在你的帳號"
             description={
               <Flex vertical gap="var(--space-xxs)">
                 {confirmed?.existing && <span>你已登錄過同一個建號，已使用既有的物件。</span>}
                 {confirmed && TRANSCRIPT_OUTCOME_TEXT[confirmed.transcript] && <span>{TRANSCRIPT_OUTCOME_TEXT[confirmed.transcript]}</span>}
-                <span>這個租賃單位已在下方勾選。</span>
               </Flex>
             }
           />
@@ -369,17 +431,17 @@ function OwnerRequestFlowBody({ request, groups, onChange, showPractice = true, 
                 <Typography.Paragraph className={styles.noticeText}>{notice.text}</Typography.Paragraph>
                 <Typography.Text type="secondary">
                   {request.has_transcript
-                    ? '業者代傳了這個物件的謄本。你同意後，平台才把謄本轉成你的謄本送核對。你不同意時，仍能確認資料與送出申請，核對時要自己上傳謄本。'
-                    : '業者沒有代傳謄本。你仍能先決定是否同意，之後上傳謄本時會用到。你不同意時，仍能確認資料與送出申請。'}
+                    ? '業者代傳了這個物件的謄本。你同意後，平台才把謄本轉成你的謄本送核對。你不同意時，仍能確認資料，核對時要自己上傳謄本。'
+                    : '業者沒有代傳謄本。你仍能先決定是否同意，之後上傳謄本時會用到。你不同意時，仍能確認資料。'}
                 </Typography.Text>
               </Flex>
             )}
             {confirmError && <Alert type="error" showIcon title={confirmError} />}
             <Flex gap="small" wrap>
-              <Button size="large" loading={confirming === 'agree'} disabled={confirming !== null} onClick={() => void confirmDraft('agree')}>
+              <Button size="large" className={styles.touchTarget} loading={confirming === 'agree'} disabled={confirming !== null} onClick={() => void confirmDraft('agree')}>
                 同意並確認資料
               </Button>
-              <Button size="large" loading={confirming === 'decline'} disabled={confirming !== null} onClick={() => void confirmDraft('decline')}>
+              <Button size="large" className={styles.touchTarget} loading={confirming === 'decline'} disabled={confirming !== null} onClick={() => void confirmDraft('decline')}>
                 不同意，仍確認資料
               </Button>
             </Flex>
@@ -388,45 +450,61 @@ function OwnerRequestFlowBody({ request, groups, onChange, showPractice = true, 
       </SettingsSection>
     ) : null;
 
+  const blockedText = pickedUnits.length === 0 ? submitBlockedText(step) : null;
+  const waitingForDraft = hasDraft && !draftConfirmed;
+
   return (
     <Flex vertical gap="large">
+      {stepsView && <OwnerRequestSteps view={stepsView} />}
       {draftSection}
-      <SettingsSection title="選擇要交出的租賃單位" description="選你已登錄的租賃單位，一次能選多個。送出前，業者看不到你選的租賃單位。">
-        {options.length === 0 ? (
+      {showTranscript && step && transcriptPropertyId && (
+        <OwnerTranscriptStep propertyId={transcriptPropertyId} step={step} onChanged={() => void reloadAll()} />
+      )}
+      <SettingsSection title="選擇要交出的租賃單位" description="只有物件已成立的租賃單位能選，一次能選多個。送出前，業者看不到你選的租賃單位。">
+        {choices.length === 0 ? (
           <EmptyState
             description={
-              groupsLoading
+              optionsLoading
                 ? '載入中'
-                : hasDraft && !draftConfirmed
-                  ? '你還沒有登錄的租賃單位。確認上面的代填資料後，物件會出現在這裡。'
+                : waitingForDraft
+                  ? '你還沒有登錄的租賃單位。確認上面的代填資料後，登錄申請會出現在這裡。'
                   : '你還沒有登錄的租賃單位。請先登錄物件，再回到這份申請。'
             }
-            action={
-              !groupsLoading && !(hasDraft && !draftConfirmed) ? (
-                <Button onClick={() => router.push('/properties')}>前往物件列表</Button>
-              ) : undefined
-            }
+            action={!optionsLoading && !waitingForDraft ? <Button className={styles.touchTarget} onClick={() => router.push('/properties')}>前往物件列表</Button> : undefined}
           />
         ) : (
           <Flex vertical gap="small" role="group" aria-label="租賃單位">
-            {options.map((option) => (
-              <UnitChoice
-                key={option.unitId}
-                option={option}
-                checked={picked.includes(option.unitId)}
+            {choices.map((choice) => (
+              <UnitRow
+                key={choice.unitId}
+                choice={choice}
+                checked={pickedUnits.includes(choice.unitId)}
                 disabled={submitting}
-                onChange={(checked) => setPicked((current) => (checked ? [...current, option.unitId] : current.filter((id) => id !== option.unitId)))}
+                onChange={(checked) => setPicked((previous) => (checked ? [...previous, choice.unitId] : previous.filter((id) => id !== choice.unitId)))}
               />
             ))}
           </Flex>
         )}
       </SettingsSection>
       <Flex vertical gap="small">
-        {hasDraft && !draftConfirmed && <Alert type="warning" showIcon title="你還沒確認業者代填的資料。直接送出時，代填的資料會被刪除，不會登錄。" />}
-        {submitError && <Alert type="error" showIcon title={submitError} />}
-        <Typography.Text type="secondary">已選 {picked.length} 個租賃單位</Typography.Text>
+        {waitingForDraft && <Alert type="warning" showIcon title="你還沒確認業者代填的資料。直接送出時，代填的資料會被刪除，不會登錄。" />}
+        {submitError && <Alert type="error" showIcon title={submitError} role="alert" />}
+        {blockedText && (
+          <Typography.Paragraph type="secondary" id="owner-submit-blocked" className={styles.blockedText}>
+            {blockedText}
+          </Typography.Paragraph>
+        )}
+        <Typography.Text type="secondary">已選 {pickedUnits.length} 個租賃單位</Typography.Text>
         <Flex>
-          <Button type="primary" size="large" className={styles.submitButton} loading={submitting} disabled={picked.length === 0} onClick={() => void submit()}>
+          <Button
+            type="primary"
+            size="large"
+            className={`${styles.submitButton} ${styles.touchTarget}`}
+            loading={submitting}
+            disabled={pickedUnits.length === 0}
+            aria-describedby={blockedText ? 'owner-submit-blocked' : undefined}
+            onClick={() => void submit()}
+          >
             送出申請
           </Button>
         </Flex>

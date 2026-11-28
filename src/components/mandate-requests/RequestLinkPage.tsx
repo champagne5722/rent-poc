@@ -138,10 +138,10 @@ function OwnerClaim({ code, view, needsName }: { code: string; view: MandateRequ
             統編 {request.practice.tax_id}，已驗證的業別：{licenseKindTitles(request.practice.verified_kinds).join('、') || '—'}
           </Typography.Text>
         </Flex>
-        <OwnerRequestFlow request={request} groups={null} onChange={(next) => setState({ phase: 'done', request: next })} />
+        <OwnerRequestFlow request={request} options={null} onChange={(next) => setState({ phase: 'done', request: next })} />
         {request.status !== 'pending_owner' && (
           <Flex>
-            <Button size="large" onClick={() => router.push(`/requests/${request.id}`)}>
+            <Button size="large" className={styles.touchTarget} onClick={() => router.push(`/requests/${request.id}`)}>
               查看申請詳情
             </Button>
           </Flex>
@@ -179,7 +179,7 @@ function OwnerClaim({ code, view, needsName }: { code: string; view: MandateRequ
             <Form.Item label="屋主名稱" name="ownerName" rules={[{ required: true, whitespace: true, message: '請填屋主名稱' }]} extra="填你的姓名，或持有物件的名稱。">
               <Input autoComplete="name" disabled={state.phase === 'claiming'} />
             </Form.Item>
-            <Button type="primary" size="large" block htmlType="submit" loading={state.phase === 'claiming'}>
+            <Button type="primary" size="large" block className={styles.touchTarget} htmlType="submit" loading={state.phase === 'claiming'}>
               建立屋主帳號並繼續
             </Button>
           </Form>
@@ -214,7 +214,7 @@ export default function RequestLinkPage({ code, load }: { code: string; load: Li
       ) : (
         <Flex vertical gap="middle">
           <Typography.Paragraph>業者提供了這個連結。登入後，你能確認申請內容，並選擇要交出的租賃單位。</Typography.Paragraph>
-          <Button type="primary" size="large" block href={`/login?next=${encodeURIComponent(`/request/${code}`)}`}>
+          <Button type="primary" size="large" block className={styles.touchTarget} href={`/login?next=${encodeURIComponent(`/request/${code}`)}`}>
             登入並繼續
           </Button>
           <Typography.Text type="secondary">用 email 收驗證碼登入。第一次使用的人，登入後會建立屋主帳號。</Typography.Text>

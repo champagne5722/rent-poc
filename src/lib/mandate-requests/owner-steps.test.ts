@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest';
+import { OWNER_REQUEST_STEPS, type OwnerMandateRequest, type OwnerRequestStep, type PropertyGroup, type UnitOptionState } from '@/lib/types';
+import {
+  canPickUnit,
+  linkExpiredText,
+  ownerEffectiveStep,
+  ownerPendingNextStep,
+  ownerRequestReminders,
+  ownerSteps,
+  propertyIdOfUnit,
+  REVIEW_TARGET_TEXT,
+  submitBlockedText,
+  unitChoices,
+} from './owner-steps';
+
+// 物件成立才能送出申請的畫面判斷（MIL-224 畫面段）。純函式，沒有 I/O。
+
+const ownerRequest = (extra: Partial<OwnerMandateRequest> = {}): OwnerMandateRequest => ({
+  id: '01HZZZZZZZZZZZZZZZZZZZZZZZ',
+  kind: 'management',
+  kind_label: '委託管理申請',
+  status: 'pending_owner',
+  created_at: '2026-11-10T02:00:00.000Z',
+  deadline: null,
+  submitted_at: null,
+  withdrawn_at: null,
+  accepted_at: null,
+  closed_at: null,
+  closed_by: null,
+  practice: { name: '北辰租賃', tax_id: '24680135', verified_kinds: ['management'] },
+  draft: { name: '大安區兩房', address: '台北市大安區和平東路二段 100 號' },
+  has_transcript: false,
+  confirmed_unit_id: null,
+  unit_ids: [],
+  consent_notice: null,
+  progress: 'not_confirmed',
+  ...extra,
+});
+
+const unit = (id: string, propertyId = `P-${id}`) =>
+  ({
+    id: propertyId,
+    rental_unit_id: id,
+    name: `物件 ${id}`,
+    archived_at: null,
+    unit: { suffix: '0000', label: null, floor: null, unit_type: 'whole', status: 'active', display_code: 'F18-7K3QZP' },
+  }) as unknown as PropertyGroup['units'][number];
+
+const groups = [{ id: 'G1', address: '台北市大安區和平東路二段 100 號', units: [unit('U1'), unit('U2'), unit('U3'), unit('U4')] }] as unknown as PropertyGroup[];
+
+describe('三個步驟與目前的位置', () => {
+  const expected: Record<OwnerRequestStep, { states: string[] }> = {
+    not_confirmed: { states: ['process', 'wait', 'wait'] },
+    confirmed_awaiting_transcript: { states: ['process', 'wait', 'wait'] },
+    under_review: { states: ['finish', 'process', 'wait'] },
+    not_passed: { states: ['finish', 'error', 'wait'] },
+    ready_to_submit: { states: ['finish', 'finish', 'process'] },
+    submitted: { states: ['finish', 'finish', 'finish'] },
+  };
+
+  it.each(OWNER_REQUEST_STEPS)('%s：三步的狀態依資料段的 progress', (progress) => {
+    const view = ownerSteps(ownerRequest({ progress }), null);
+    expect(view?.step).toBe(progress);
+    expect(view?.items.map((item) => item.title)).toEqual(['登錄物件並交謄本', '平台核對', '送出申請']);
+    expect(view?.items.map((item) => item.state)).toEqual(expected[progress].states);
+  });
+
+  it('連結已失效（progress 是 null）時沒有步驟', () => {
+    expect(ownerSteps(ownerRequest({ progress: null }), null)).toBeNull();
+  });
+
+  it('核對中寫出目標時間是 1 個工作日', () => {
+    const view = ownerSteps(ownerRequest({ progress: 'under_review' }), null);
+    expect(view?.items[1].note).toContain(REVIEW_TARGET_TEXT);
+    expect(REVIEW_TARGET_TEXT).toContain('1 個工作日');
+  });
+
+  it('未通過寫出固定的下一步，不寫任何原因', () => {
+    const view = ownerSteps(ownerRequest({ progress: 'not_passed' }), null);
+    expect(view?.items[1].note).toBe('核對沒通過。請修正後重新送出謄本。');
+  });
+
+  it('核對中、被個案擋住與未成立的步驟文字相同（ADR-0028 決議 1）', () => {
+    const a = ownerSteps(ownerRequest({ progress: 'under_review' }), { U1: 'in_review' });
+    const b = ownerSteps(ownerRequest({ progress: 'under_review' }), { U1: 'in_review', U2: 'in_review' });
+    expect(a).toEqual(b);
+  });
+});
+
+describe('沒有代填資料的申請', () => {
+  const noDraft = (progress: OwnerRequestStep | null = 'not_confirmed') => ownerRequest({ draft: null, progress });
+  const states = (value: Record<string, UnitOptionState>) => value;
+
+  it('選單有能送出的租賃單位時，位置是送出申請', () => {
+    expect(ownerEffectiveStep(noDraft(), states({ U1: 'submittable', U2: 'in_review' }))).toBe('ready_to_submit');
+  });
+
+  it('沒有能送出的，取最接近送出的一步', () => {
+    expect(ownerEffectiveStep(noDraft(), states({ U1: 'in_review', U2: 'not_passed' }))).toBe('under_review');
+    expect(ownerEffectiveStep(noDraft(), states({ U1: 'not_passed', U2: 'no_transcript' }))).toBe('not_passed');
+    expect(ownerEffectiveStep(noDraft(), states({ U1: 'no_transcript' }))).toBe('confirmed_awaiting_transcript');
+    expect(ownerEffectiveStep(noDraft(), states({}))).toBe('not_confirmed');
+  });
+
+  it('選單還沒載入時維持資料段的值', () => {
+    expect(ownerEffectiveStep(noDraft(), null)).toBe('not_confirmed');
+  });
+
+  it('有代填資料時永遠用資料段的值，不看選單', () => {
+    expect(ownerEffectiveStep(ownerRequest({ progress: 'not_confirmed' }), states({ U1: 'submittable' }))).toBe('not_confirmed');
+  });
+
+  it('連結失效時是 null，不看選單', () => {
+    expect(ownerEffectiveStep(noDraft(null), states({ U1: 'submittable' }))).toBeNull();
+  });
+});
+
+describe('送出申請的說明與下一步', () => {
+  it('核對中停用，說明要等核對通過並寫出目標時間', () => {
+    expect(submitBlockedText('under_review')).toBe(`平台核對通過後，才能送出申請。${REVIEW_TARGET_TEXT}。`);
+  });
+
+  it('能送出與已送出時沒有說明', () => {
+    expect(submitBlockedText('ready_to_submit')).toBeNull();
+    expect(submitBlockedText('submitted')).toBeNull();
+    expect(submitBlockedText(null)).toBeNull();
+  });
+
+  it('其餘每一步都有說明', () => {
+    for (const step of ['not_confirmed', 'confirmed_awaiting_transcript', 'not_passed'] as const) {
+      expect(submitBlockedText(step)).toContain('才能送出申請');
+    }
+  });
+
+  it('待屋主確認的下一步依步驟，每一步都有標題與負責人', () => {
+    for (const step of [...OWNER_REQUEST_STEPS, null]) {
+      const next = ownerPendingNextStep(step);
+      expect(next.headline.length).toBeGreaterThan(0);
+      expect(next.owner.length).toBeGreaterThan(0);
+    }
+    expect(ownerPendingNextStep('under_review').owner).toBe('平台');
+    expect(ownerPendingNextStep('ready_to_submit').headline).toBe('選租賃單位並送出申請');
+  });
+});
+
+describe('選單的每個租賃單位', () => {
+  const states: Record<string, UnitOptionState> = { U1: 'submittable', U2: 'in_review', U3: 'not_passed', U4: 'no_transcript' };
+
+  it('只有 submittable 能選，其餘各有一句說明', () => {
+    const choices = unitChoices(groups, states);
+    expect(choices.map((c) => [c.unitId, canPickUnit(c)])).toEqual([
+      ['U1', true],
+      ['U2', false],
+      ['U3', false],
+      ['U4', false],
+    ]);
+    expect(choices[0].reason).toBeNull();
+    expect(choices[1].reason).toBe(`平台核對中，通過後才能選。${REVIEW_TARGET_TEXT}。`);
+    expect(choices[2].reason).toBe('核對沒通過。請修正後重新送出謄本。');
+    expect(choices[3].reason).toBe('還沒交謄本。請先上傳謄本。');
+  });
+
+  it('只有沒通過與沒交謄本需要屋主動手，核對中只能等', () => {
+    const choices = unitChoices(groups, states);
+    expect(choices.map((c) => c.needsAction)).toEqual([false, false, true, true]);
+  });
+
+  it('帶物件列 ID，登錄申請頁的網址用它', () => {
+    expect(unitChoices(groups, states)[2].propertyId).toBe('P-U3');
+  });
+
+  it('選單沒有狀態的租賃單位當作不能選', () => {
+    const [choice] = unitChoices(groups, {});
+    expect(choice.state).toBeNull();
+    expect(canPickUnit(choice)).toBe(false);
+  });
+
+  it('用租賃單位 ID 找物件列 ID', () => {
+    expect(propertyIdOfUnit(groups, 'U2')).toBe('P-U2');
+    expect(propertyIdOfUnit(groups, 'NOPE')).toBeNull();
+    expect(propertyIdOfUnit(groups, null)).toBeNull();
+  });
+});
+
+describe('連結已過期的說明', () => {
+  it('屋主有物件或登錄申請時，說明它們都還在並請業者給新連結', () => {
+    const text = linkExpiredText(true);
+    expect(text.title).toBe('申請連結已過期');
+    expect(text.description).toBe('你登錄的物件與登錄申請都還在。請向業者再要一個新的連結。');
+  });
+
+  it('什麼都沒登錄時，不說它們還在', () => {
+    expect(linkExpiredText(false).description).toBe('請向業者再要一個新的連結。');
+  });
+});
+
+describe('工作台的申請提示', () => {
+  it('物件已成立而且能送出：提示文字是「物件已成立，能送出申請了」', () => {
+    const [reminder] = ownerRequestReminders([ownerRequest({ progress: 'ready_to_submit' })]);
+    expect(reminder).toMatchObject({ requestId: '01HZZZZZZZZZZZZZZZZZZZZZZZ', ready: true, headline: '物件已成立，能送出申請了' });
+  });
+
+  it('還沒成立：提示申請還沒送出，並寫出為什麼不能送', () => {
+    const [reminder] = ownerRequestReminders([ownerRequest({ progress: 'under_review' })]);
+    expect(reminder.ready).toBe(false);
+    expect(reminder.headline).toBe('「北辰租賃」的委託管理申請還沒送出');
+    expect(reminder.detail).toBe(`平台核對通過後，才能送出申請。${REVIEW_TARGET_TEXT}。`);
+  });
+
+  it('只提示待屋主確認的申請，已送出、已收回與已失效的不提示', () => {
+    const statuses = ['pending_practice', 'accepted', 'declined', 'withdrawn', 'ended', 'completed', 'expired'] as const;
+    expect(ownerRequestReminders(statuses.map((status) => ownerRequest({ status, progress: null })))).toEqual([]);
+  });
+
+  it('一份提示一個連結目標，順序照輸入', () => {
+    const list = ownerRequestReminders([ownerRequest({ id: 'A1' }), ownerRequest({ id: 'B2', progress: 'ready_to_submit' })]);
+    expect(list.map((r) => r.requestId)).toEqual(['A1', 'B2']);
+  });
+});

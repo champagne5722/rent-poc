@@ -8,14 +8,15 @@ import NextStep from '@/components/page/NextStep';
 import SettingsSection from '@/components/page/SettingsSection';
 import StatusTag from '@/components/StatusTag';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
+import { ownerEffectiveStep, ownerPendingNextStep } from '@/lib/mandate-requests/owner-steps';
 import { licenseKindTitles, ownerNextStep } from '@/lib/mandate-requests/view';
-import type { OwnerMandateRequest, PropertyGroup } from '@/lib/types';
+import type { OwnerMandateRequest, OwnerUnitOptions } from '@/lib/types';
 import OwnerRequestFlow from './OwnerRequestFlow';
 
 // 屋主的申請詳情（MIL-206 畫面段）。頁首寫明是哪一家業者的哪一種申請。內容與操作在 OwnerRequestFlow，與登入前連結頁登入後的畫面相同。
 // 資料由 server component 載入。確認、送出、收回之後，這裡更新畫面並請 server component 重新載入。
 
-export default function OwnerRequestDetail({ initial, groups, canEnd = true }: { initial: OwnerMandateRequest; groups: PropertyGroup[]; canEnd?: boolean }) {
+export default function OwnerRequestDetail({ initial, options, canEnd = true }: { initial: OwnerMandateRequest; options: OwnerUnitOptions; canEnd?: boolean }) {
   const router = useRouter();
   const [request, setRequest] = useState(initial);
   const [lastInitial, setLastInitial] = useState(initial);
@@ -23,7 +24,8 @@ export default function OwnerRequestDetail({ initial, groups, canEnd = true }: {
     setLastInitial(initial);
     setRequest(initial);
   }
-  const step = ownerNextStep(request);
+  // 待屋主確認時，下一步依步驟寫（等核對、修正謄本、選單位送出）。步驟的位置來自資料段的 progress
+  const step = request.status === 'pending_owner' ? ownerPendingNextStep(ownerEffectiveStep(request, options.states)) : ownerNextStep(request);
 
   return (
     <DetailPage
@@ -52,7 +54,7 @@ export default function OwnerRequestDetail({ initial, groups, canEnd = true }: {
     >
       <OwnerRequestFlow
         request={request}
-        groups={groups}
+        options={options}
         showPractice={false}
         canEnd={canEnd}
         onChange={(next) => {
