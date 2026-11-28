@@ -1,5 +1,5 @@
 import type { OrgTx } from '../pg/with-tx';
-import type { OutcomePreview } from './outcome';
+import type { OutcomePreviewResult } from './outcome';
 import type { RosterInput } from './roster';
 import type {
   OwnershipConflictBasis,
@@ -47,14 +47,11 @@ export async function previewOutcome(
   tx: OrgTx,
   itemId: string,
   check: { keyMatch: boolean; holderMatch: boolean; holderMasked: string; roster?: RosterInput },
-): Promise<OutcomePreview | 'resolved' | null> {
-  const { rows } = await tx.query<{ r: OutcomePreview | 'resolved' | null }>('SELECT registry.preview_ownership_outcome($1, $2, $3, $4, $5::jsonb) AS r', [
-    itemId,
-    check.keyMatch,
-    check.holderMatch,
-    check.holderMasked,
-    check.roster ? JSON.stringify(check.roster) : null,
-  ]);
+): Promise<OutcomePreviewResult | { outcome: 'resolved' } | null> {
+  const { rows } = await tx.query<{ r: OutcomePreviewResult | { outcome: 'resolved' } | null }>(
+    'SELECT registry.preview_ownership_outcome($1, $2, $3, $4, $5::jsonb) AS r',
+    [itemId, check.keyMatch, check.holderMatch, check.holderMasked, check.roster ? JSON.stringify(check.roster) : null],
+  );
   return rows[0].r;
 }
 

@@ -1,7 +1,7 @@
 import { jsonError, jsonOk } from '@/lib/http';
 import { readJson } from '@/lib/org-route';
 import { decideOwnershipFlow } from '@/lib/ownership';
-import { HELD_MESSAGE } from '@/lib/ownership/messages';
+import { HELD_MESSAGE, OWNERSHIP_CHANGE_UNCONFIRMED_MESSAGE } from '@/lib/ownership/messages';
 import { requireOwnershipOperator } from '@/lib/ownership/operator';
 import { isUlid } from '@/lib/pg/ulid';
 
@@ -16,10 +16,15 @@ type Ctx = { params: Promise<{ id: string }> };
  *   應有部分兩個整數都不填時，分別共有與公同共有推定均等。規則見 src/lib/ownership/roster.ts。
  * 任一項不符時 roster 不收也不看，holder_masked 必填：謄本上已遮罩的登記名義人，含證號的值會被拒絕。
  * 判定人與時間由伺服器記錄，body 不能指定。
+ * confirm_ownership_change（布林值，預設 false）：營運者對規則 3（所有權變更）的第二道確認（MIL-225）。
+ *   結果是所有權變更而且這個欄位不是 true 時，什麼都不寫，回 409 與 { error, code: 'ownership_change_unconfirmed' }。
+ *   前端先用預覽 route 看到 outcome 是 ownership_change 與失效的組織數、進行中的案件數，營運者再按一次確認，帶 true 重送同一份 body。
+ *   結果不是所有權變更時，這個欄位不影響任何事。
  * 驗證錯誤回 400 與 { error, field, code?, row_index? }：field 是 roster 時，code 是 roster.ts 的 RosterErrorCode 或 roster_required，
  * row_index 是出錯的列（從 0 起）。
  * 兩項都相符轉已驗證，任一項不符轉驗證失敗。通過或不通過時，登錄的一方收到站內通知。
- * 回 200 與 { outcome }：verified、failed，或 held（項目停在待處理，節點不變，不通知）。
+ * 回 200 與 { data: { outcome } }：verified、failed，或 held（項目停在待處理，節點不變，不通知）。
+ * 規則 3 確認後，申請人的回應與「同樣輸入、規則 1 自己成立」相同：verified。
  */
 export async function POST(request: Request, { params }: Ctx): Promise<Response> {
   const { id } = await params;
@@ -37,13 +42,15 @@ export async function POST(request: Request, { params }: Ctx): Promise<Response>
       reason: body?.reason,
       roster: body?.roster,
     },
-    { requireRoster: true },
+    { requireRoster: true, confirmOwnershipChange: body?.confirm_ownership_change === true },
   );
   switch (result.status) {
     case 'recorded':
       return jsonOk({ data: { outcome: result.outcome } });
     case 'held':
       return jsonOk({ data: { outcome: 'held', message: HELD_MESSAGE } });
+    case 'unconfirmed':
+      return jsonError(409, OWNERSHIP_CHANGE_UNCONFIRMED_MESSAGE, 'ownership_change_unconfirmed');
     case 'invalid':
       return jsonError(400, result.message, {
         extra: {

@@ -10,8 +10,9 @@ import { businessMsBetween, isReviewOverdue } from './business-days';
 import { precheckConflict, previewOutcome } from './conflict-repository';
 import { readTranscriptBytes, type OpenFileResult } from './flows';
 import { validateCheckForm, type CheckFormErrorField, type CheckFormOptions } from './forms';
-import type { OutcomePreview } from './outcome';
-import { FAILED_NOTIFICATION_KIND, FAILED_NOTIFICATION_TITLE, VERIFIED_NOTIFICATION, failedNotificationBody } from './messages';
+import type { OutcomePreviewResult } from './outcome';
+import { FAILED_NOTIFICATION_KIND, FAILED_NOTIFICATION_TITLE, LAPSED_NOTIFICATION, VERIFIED_NOTIFICATION, failedNotificationBody } from './messages';
+import { ROSTER_MAX_ROWS } from './roster';
 import { getNodeById, getSubmissionById, openTranscript, type OwnershipNodeView } from './repository';
 import { getRosterForReview } from './roster-repository';
 
@@ -188,7 +189,7 @@ export async function openOwnershipReviewFile(runs: OperatorRuns, itemId: string
 const PREVIEW_REASON = '預覽';
 
 export type PreviewFlowResult =
-  | { status: 'ok'; outcome: OutcomePreview }
+  | { status: 'ok'; preview: OutcomePreviewResult }
   | { status: 'invalid'; field: CheckFormErrorField; message: string; code?: string; rowIndex?: number }
   | { status: 'not_found' }
   | { status: 'already_resolved' };
@@ -207,16 +208,18 @@ export async function previewOwnershipFlow(
   const form = validateCheckForm({ ...raw, reason: PREVIEW_REASON }, { requireRoster: true, now: options.now });
   if (!form.ok) return { status: 'invalid', field: form.field, message: form.message, code: form.code, rowIndex: form.rowIndex };
   const { keyMatch, holderMatch, holderMasked, roster } = form.value;
-  const outcome = await runs.platform(deskTicket('preview', itemId), (tx) => previewOutcome(tx, itemId, { keyMatch, holderMatch, holderMasked, roster }));
-  if (outcome === null) return { status: 'not_found' };
-  if (outcome === 'resolved') return { status: 'already_resolved' };
-  return { status: 'ok', outcome };
+  const preview = await runs.platform(deskTicket('preview', itemId), (tx) => previewOutcome(tx, itemId, { keyMatch, holderMatch, holderMasked, roster }));
+  if (preview === null) return { status: 'not_found' };
+  if (preview.outcome === 'resolved') return { status: 'already_resolved' };
+  return { status: 'ok', preview };
 }
 
 export type DecideFlowResult =
   | { status: 'recorded'; outcome: 'verified' | 'failed' }
   /** 兩項都相符，但結果是規則 3 或規則 4：開個案。項目停在待處理，登錄的一方看不到任何變化。 */
   | { status: 'held' }
+  /** 結果是規則 3（所有權變更），營運者還沒有第二道確認。什麼都沒寫，登錄的一方的組織也沒有進去過。 */
+  | { status: 'unconfirmed' }
   | { status: 'invalid'; field: CheckFormErrorField; message: string; code?: string; rowIndex?: number }
   | { status: 'not_found' }
   | { status: 'already_resolved' };
@@ -226,39 +229,51 @@ export type DecideFlowResult =
  * 通過或不通過時，同交易寫稽核事件（rental_right.judge）並通知登錄的一方（站內）。held 不寫事件也不通知。
  * 兩項都相符時，資料庫照四條規則算結果（MIL-225，registry.classify_ownership_outcome）：
  *   規則 1 物件成立，規則 2 加入為共有人（申請人收到與規則 1 相同的通知），回 recorded 與 verified。
- *   規則 3 與規則 4 建立衝突個案（MIL-208），回 held。規則 3 的所有權變更還沒做，先當成規則 4。
+ *   規則 3（所有權變更，MIL-225 資料段二）：換成新的所有權部，對應列不存在的組織失效並收到固定文字的站內通知，申請人收到與規則 1 相同的通知，
+ *   回 recorded 與 verified。必須有營運者的第二道確認（confirmOwnershipChange），沒有時什麼都不寫，回 unconfirmed。
+ *   規則 4 與規則 3 無法分辨的情況建立衝突個案（MIL-208），回 held。
  * 偵測在平台脈絡，判定在鎖內重算一次，兩次結果不同時以判定為準。
+ * 沒有第二道確認時，先在平台脈絡預覽一次。結果是所有權變更就直接回 unconfirmed，不進登錄方的組織，所以登錄方的鏈沒有存取事件。
  */
 export async function decideOwnershipFlow(
   runs: OperatorRuns,
   itemId: string,
   raw: Record<string, unknown>,
-  options: Pick<CheckFormOptions, 'requireRoster'> & { now?: Date } = {},
+  options: Pick<CheckFormOptions, 'requireRoster'> & { now?: Date; confirmOwnershipChange?: boolean } = {},
 ): Promise<DecideFlowResult> {
   const form = validateCheckForm(raw, { requireRoster: options.requireRoster, now: options.now });
   if (!form.ok) return { status: 'invalid', field: form.field, message: form.message, code: form.code, rowIndex: form.rowIndex };
   const { keyMatch, holderMatch, holderMasked, reason, roster } = form.value;
+  const confirmChange = options.confirmOwnershipChange === true;
 
   // 衝突偵測在平台脈絡完成，和讀標頭同一個交易（MIL-208）。有衝突時整個判定到此為止，不進登錄方的組織：
   // 進去會在登錄方的鏈多一筆營運者存取事件，登錄方就能分辨「營運者還沒判定」與「判定被停住」。
   const first = await runs.platform(deskTicket('ownership', itemId), async (tx) => {
     const header = await getReviewHeader(tx, itemId);
-    if (!header || header.type !== 'leasing_authority') return { header: null, held: false };
-    if (header.status !== 'open') return { header, held: false };
+    if (!header || header.type !== 'leasing_authority') return { header: null, held: false, unconfirmed: false };
+    if (header.status !== 'open') return { header, held: false, unconfirmed: false };
     const held = (await precheckConflict(tx, itemId, { keyMatch, holderMatch, holderMasked, reason, roster }, newUlid())) === 'held';
-    return { header, held };
+    if (held || confirmChange || !(keyMatch && holderMatch)) return { header, held, unconfirmed: false };
+    const preview = await previewOutcome(tx, itemId, { keyMatch, holderMatch, holderMasked, roster });
+    return { header, held, unconfirmed: preview?.outcome === 'ownership_change' };
   });
   const header = first.header;
   if (!header) return { status: 'not_found' };
   if (header.status !== 'open') return { status: 'already_resolved' };
   if (first.held) return { status: 'held' };
+  if (first.unconfirmed) return { status: 'unconfirmed' };
+
+  // 規則 3 的失效通知：內容固定，通知編號由這裡預先產生（資料庫沒有 ULID 產生器），函式依序取用。其他結果用不到
+  const changeNotice = confirmChange
+    ? { kind: LAPSED_NOTIFICATION.kind, title: LAPSED_NOTIFICATION.title, body: LAPSED_NOTIFICATION.body, ids: Array.from({ length: ROSTER_MAX_ROWS }, () => newUlid()) }
+    : null;
 
   // 提交之後才寄 email（交易內沒有外部呼叫）。失敗的列留在 outbox，由排程重試
   const emails: NotifyReceipt[] = [];
   const result = await runs.inOrg(header.claimantOrgId, deskTicket('decide', itemId), async (tx): Promise<DecideFlowResult> => {
     const { rows } = await tx.query<{ outcome: string; node_id: string | null; property_id: string | null }>(
-      'SELECT outcome, node_id, property_id FROM registry.decide_ownership_check($1, $2, $3, $4, $5, $6, $7::jsonb)',
-      [itemId, keyMatch, holderMatch, holderMasked, reason, newUlid(), roster ? JSON.stringify(roster) : null],
+      'SELECT outcome, node_id, property_id FROM registry.decide_ownership_check($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9::jsonb)',
+      [itemId, keyMatch, holderMatch, holderMasked, reason, newUlid(), roster ? JSON.stringify(roster) : null, confirmChange, changeNotice ? JSON.stringify(changeNotice) : null],
     );
     const row = rows[0];
     switch (row.outcome) {
@@ -268,6 +283,8 @@ export async function decideOwnershipFlow(
         return { status: 'already_resolved' };
       case 'held':
         return { status: 'held' };
+      case 'needs_confirmation':
+        return { status: 'unconfirmed' };
     }
     const outcome = row.outcome as 'verified' | 'failed';
     await appendAudit(tx, {

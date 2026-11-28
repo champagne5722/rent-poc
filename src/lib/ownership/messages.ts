@@ -41,14 +41,15 @@ export const FAILED_NOTIFICATION_KIND = 'property.verification_failed';
 export const FAILED_NOTIFICATION_TITLE = '物件的文件核對未通過';
 
 /**
- * 站內通知：核對已失效。兩方都通過核對、營運者決定後來的一方成立時，寄給先前的一方（MIL-208）。
- * 文字不得提到另一方，也不得提到「有人取得」或「鍵被占用」。已建立的案件與合約不會自動取消，所以要說明。
- * 待法務確認（MIL-62）。
+ * 站內通知：所有權登記已變更。節點失效的一方收到這一則（MIL-208 營運者決定後來的一方成立，MIL-225 所有權變更）。
+ * 文字不得提到任何人，也不得提到「有人取得」「另一方」「新的所有權人」。已建立的案件與合約不會自動取消，所以要說明。
+ * 失效之後物件頁不能上傳謄本，所以不叫使用者重送謄本（MIL-225 之前的文字與畫面矛盾）。
+ * 物件頁上失效的說明文字用同一個常數（OwnershipPanel）。只寄站內通知，不寄 email。待法務確認（MIL-62）。
  */
 export const LAPSED_NOTIFICATION = {
   kind: 'property.verification_lapsed',
-  title: '物件的文件核對已失效',
-  body: '平台已將這個物件的文件核對標為已失效。請到物件頁重新送出謄本。已建立的案件與合約不會自動取消。',
+  title: '物件的所有權登記已變更',
+  body: '平台已將這個物件的所有權登記標為已變更。物件改為唯讀。已建立的案件與合約不會自動取消。',
 } as const;
 
 /** 不符項目對應的訊息，依序列出。兩項都相符回空陣列。 */
@@ -63,6 +64,9 @@ export function mismatchMessages(result: OwnershipCheckResult): string[] {
 export function failedNotificationBody(result: OwnershipCheckResult): string {
   return `${mismatchMessages(result).join('\n')}\n請到物件頁修正後重新送出。`;
 }
+
+/** 營運者看到的說明：規則 3（所有權變更）還沒有第二道確認。判定什麼都沒寫。 */
+export const OWNERSHIP_CHANGE_UNCONFIRMED_MESSAGE = '這次判定會換成新的所有權部，並讓部分組織失效。請看過預覽的數字，再確認一次';
 
 /** 營運者看到的說明：兩項都相符，但別的組織對同一個鍵已有已驗證的節點。登錄的一方看不到這句。文字待法務確認。 */
 export const HELD_MESSAGE = '兩項都相符，但這個鍵已有其他已核對的登錄。項目停在待處理，請個別聯絡雙方後處理';

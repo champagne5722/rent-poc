@@ -72,7 +72,7 @@ const registryTables: Record<string, RegistryTableCase> = {
   },
   'registry.ownership_roster_links': {
     purpose:
-      '哪一列對應到平台上的哪個組織與節點。只經函式寫入，任何讀取函式都不回組織或節點 ID，只回 is_mine。只增不改（MIL-223）。活的對應（節點在已驗證的鍵有列）同一列最多一個，同一個組織最多一個（MIL-225）',
+      '哪一列對應到平台上的哪個組織與節點。只經函式寫入，任何讀取函式都不回組織或節點 ID，只回 is_mine。只增不改（MIL-223）。活的對應（節點在已驗證的鍵有列）同一列最多一個，同一個組織最多一個（MIL-225）。carried 為真代表所有權變更時從舊的所有權部帶過來的對應：留下來的共有人讀到最新核對過的遮罩名單，列印日期回 NULL，不回誰交的謄本（MIL-225 資料段二，ADR-0031 的 2026-11-29 補充）',
   },
   'registry.ownership_roster_drafts': {
     purpose: '兩項比對都相符但被衝突個案擋住時，營運者填的所有權部。不套用，個案決定後怎麼落地屬於 MIL-225。只增不改（MIL-223）',
@@ -103,7 +103,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason:
-        '營運者專用的寫入函式。判定人取自交易脈絡。回傳結果代碼與登錄方自己的節點與物件 ID，不含別的組織的任何資料。有衝突時只回 held，原因只記在營運者讀的項目。所有權部（MIL-223）只寫入，不回傳；被個案擋住時存成草稿，登錄方讀不到。加入為共有人（MIL-225）時回傳形狀與物件成立相同，先成立的一方的任何回應都不變',
+        '營運者專用的寫入函式。判定人取自交易脈絡。回傳結果代碼與登錄方自己的節點與物件 ID，不含別的組織的任何資料。有衝突時只回 held，原因只記在營運者讀的項目。所有權部（MIL-223）只寫入，不回傳；被個案擋住時存成草稿，登錄方讀不到。加入為共有人（MIL-225）時回傳形狀與物件成立相同，先成立的一方的任何回應都不變。所有權變更（MIL-225 資料段二）確認後也是同一個形狀，只多 lapsed_count（失效的節點數）給呼叫端。失效的組織的鏈由函式暫時切換 app.org_id 寫入 operator.access 與 rental_right.revoke，通知用固定文字，不提到任何人，用完還原。留下來的共有人的組織沒有任何寫入。沒有第二道確認時什麼都不寫，回 needs_confirmation',
     },
   },
   'registry.ownership_review_item': {
@@ -120,7 +120,7 @@ const rosterFunctions: Record<string, RegistryFunctionCase> = {
   'registry.get_ownership_roster': {
     probe: (tx, { unitId }) => tx.query('SELECT * FROM registry.get_ownership_roster($1)', [unitId]),
     reason:
-      '以租賃單位 ID 讀所有權部。呼叫者組織必須有物件指向該單位，而且在合併鏈上有已核對的節點，否則回 0 列，與單位不存在逐位元相同。只有物件列（例如代管業者的營運資料）不夠',
+      '以租賃單位 ID 讀所有權部。呼叫者組織必須有物件指向該單位，而且在合併鏈上有已核對的節點，否則回 0 列，與單位不存在逐位元相同。只有物件列（例如代管業者的營運資料）不夠。讀的是呼叫者自己有活的對應（帶過來的也算）的最新一份所有權部（MIL-225 資料段二）：所有權變更之後，留下來的共有人讀到最新核對過的名單，列印日期回 NULL（別人謄本的日期會讓他推知有人交了謄本），不回誰交的、何時交的',
     disclosure: {
       kind: 'none',
       reason:
@@ -156,7 +156,7 @@ const conflictFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason:
-        '營運者專用的唯讀預覽（MIL-225）。只回結果的種類：establish、join、ownership_change、conflict、held、failed、resolved，或項目不存在時回 NULL。不回任何組織、節點、物件或所有權部的內容。在平台脈絡呼叫，不進登錄方的組織，所以登錄方的鏈沒有存取事件。不寫任何表',
+        '營運者專用的唯讀預覽（MIL-225）。回 jsonb：結果的種類 outcome（establish、join、ownership_change、conflict、held、failed、resolved），項目不存在時回 NULL。結果是 ownership_change 時多回 lapsing_org_count 與 active_case_count 兩個總數。算案件數時暫時切換 app.org_id 逐一讀失效組織的案件，用完還原。只回總數，不回任何組織、案件、節點、物件或所有權部的內容。在平台脈絡呼叫，不進登錄方的組織，所以任何組織的鏈都沒有存取事件。不寫任何表',
     },
   },
   'registry.ownership_conflict_detail': {

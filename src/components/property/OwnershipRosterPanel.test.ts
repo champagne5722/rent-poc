@@ -39,6 +39,17 @@ describe('物件頁的所有權部區塊', () => {
     expect(html).toMatch(/王○明<\/td>[^]*?你的這一列/);
   });
 
+  it('有列印日期時顯示；沒有（null，所有權變更後留下來的共有人）時不顯示日期那一列，也不出現空白或 null', () => {
+    expect(render(joint)).toContain('謄本列印日期');
+    expect(render(joint)).toContain('2026-11-20');
+    const html = render({ ...joint, printed_on: null });
+    expect(html).not.toContain('謄本列印日期');
+    expect(html).not.toContain('null');
+    expect(html).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    // 其餘照常：類型、共有人數、每一列
+    for (const text of ['分別共有', '3 人', '王○明', '王○華', '李○美', '你的這一列']) expect(html).toContain(text);
+  });
+
   it('不出現其他共有人有沒有加入平台的任何資訊', () => {
     const html = render(joint);
     expect(html).not.toMatch(/已加入|未加入|尚未加入|平台上|邀請|組織/);

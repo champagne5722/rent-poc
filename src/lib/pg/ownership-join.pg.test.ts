@@ -154,13 +154,14 @@ describe.skipIf(!adminUrl)('加入為共有人（真實 PostgreSQL）', () => {
     expect((await dbh.owner.query('SELECT 1 FROM registry.ownership_conflicts WHERE later_node_id = ANY($1)', [[a.nodeId, b.nodeId]])).rows).toHaveLength(1);
   });
 
-  it('三方同時通過，其中一方的謄本不同：不丟錯，不變量成立', async () => {
+  it('三方同時通過，其中一方的謄本不同而且列印日期比較舊：不丟錯，不變量成立（較新的是規則 3，見 ownership-change.pg.test.ts）', async () => {
     const a = await submitted(0, '9105');
     const b = await submitted(1, '9105');
     const c = await submitted(2, '9105');
-    const chen: RosterInput = { printed_on: '2026-11-26', ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: '陳○生', share_num: null, share_den: null, is_applicant: true }] };
+    const chen: RosterInput = { printed_on: '2026-11-01', ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: '陳○生', share_num: null, share_den: null, is_applicant: true }] };
     const results = await Promise.all([flow(0, a.itemId, twoHalves(1)), flow(1, b.itemId, twoHalves(2)), flow(2, c.itemId, chen)]);
-    expect(results.every((r) => r === 'verified' || r === 'held')).toBe(true);
+    // 陳先生若最先通過（物件還沒成立，規則 1），之後王先生與弟弟的謄本比他新而且不同，是規則 3，沒有第二道確認時回 needs_confirmation，什麼都不寫
+    expect(results.every((r) => r === 'verified' || r === 'held' || r === 'needs_confirmation')).toBe(true);
     expect(results.filter((r) => r === 'verified').length).toBeGreaterThanOrEqual(1);
     const nodeIds = [a.nodeId, b.nodeId, c.nodeId];
     await assertInvariants('9105', nodeIds);

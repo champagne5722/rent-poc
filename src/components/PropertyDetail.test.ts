@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { KEYED_ANCHOR, ownership, registration } from '@/components/registration/registration-fixtures';
+import { LAPSED_NOTIFICATION } from '@/lib/ownership/messages';
 import type { PropertyDetailData } from '@/lib/property-detail-load';
 import type { Property, PropertyOwnershipRoster, PropertyStage } from '@/lib/types';
 import OwnershipPanel from './OwnershipPanel';
@@ -126,7 +127,8 @@ describe('建號與謄本區塊：所有權已變更時唯讀', () => {
     expect(out).not.toContain('修正建號');
     expect(out).not.toContain('補建號');
     expect(out).not.toContain('送出謄本');
-    expect(out).toContain('所有權登記已變更，物件唯讀，不能上傳謄本');
+    // 與失效通知用同一個常數（MIL-225）
+    expect(out).toContain(LAPSED_NOTIFICATION.body);
   });
 
   it('不唯讀時有修正建號與上傳謄本', () => {

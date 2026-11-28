@@ -61,6 +61,7 @@ export const AUDIT_ACTIONS = [
   'ownership.conflict.contact', // MIL-208：營運者記一筆聯絡。只寫在平台組織的鏈。payload 只放聯絡編號、對象與管道，不放結果文字
   'ownership.conflict.withdraw', // MIL-221：後來的一方收回登錄申請，個案以 later_withdrawn 結案。只寫在平台組織的鏈（由資料庫函式寫入）。payload 只放後來一方的組織 ID
   'ownership.conflict.decide', // MIL-208：營運者決定。只寫在平台組織的鏈。payload 放決定與進行中的案件數，不放理由
+  'ownership.change.apply', // MIL-225：所有權變更（規則 3）通過，換成新的所有權部。只寫在平台組織的鏈（由資料庫函式寫入）。payload 只放失效的節點數，不放組織名稱與 ID
   'ownership.submit', // MIL-201：送出第二類謄本，寫在送件組織自己的鏈。payload 只放送件 ID、是否有信託登記與檔案大小，不放姓名與檔名
   'request.create', // MIL-206：業者產生申請連結，寫在業者的鏈。payload 只放申請 ID、種類與是否有代填資料，不放碼與代填內容
   'request.claim', // MIL-206：屋主組織第一次綁定連結，寫在屋主的鏈。業者的鏈沒有這筆事件

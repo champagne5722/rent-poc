@@ -202,8 +202,11 @@ describe('函式簽名與授權', () => {
          FROM pg_proc p WHERE p.pronamespace = 'registry'::regnamespace AND p.proname IN ('decide_ownership_check', 'precheck_ownership_conflict') ORDER BY 1`,
     );
     expect(rows).toHaveLength(2);
+    // precheck 的尾端是 p_roster。decide 多兩個尾端參數：第二道確認與失效通知（MIL-225 資料段二）
+    expect(rows.map((r) => r.proname)).toEqual(['decide_ownership_check', 'precheck_ownership_conflict']);
+    expect(rows[0].args).toMatch(/p_roster jsonb DEFAULT NULL::jsonb, p_confirm_ownership_change boolean DEFAULT false, p_change_notice jsonb DEFAULT NULL::jsonb$/);
+    expect(rows[1].args).toMatch(/p_roster jsonb DEFAULT NULL::jsonb$/);
     for (const r of rows) {
-      expect(r.args).toMatch(/p_roster jsonb DEFAULT NULL::jsonb$/);
       expect(r.rw).toBe(true);
       expect(r.pub).toBe(false);
     }
