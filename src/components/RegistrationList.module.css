@@ -1,0 +1,19 @@
+/* 登錄申請列表（MIL-221）。尺寸引用 DESIGN.md 的 CSS 變數，不寫死數值。 */
+
+/* 名稱連結：長名稱在窄螢幕換行，不撐出水平捲動 */
+.nameLink {
+  overflow-wrap: anywhere;
+}
+
+/* 屋主用手機：主要動作與列上的按鈕至少 44px 高（--space-xl 32px 加 --space-sm 12px） */
+.touchTarget {
+  min-block-size: calc(var(--space-xl) + var(--space-sm));
+}
+
+/* 列上的「查看」是連結，不是按鈕，所以用 inline-flex 撐出 44px 的點擊範圍 */
+.viewLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: calc(var(--space-xl) + var(--space-sm));
+  min-inline-size: calc(var(--space-xl) + var(--space-sm));
+}

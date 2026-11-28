@@ -18,6 +18,17 @@ describe('propertyNextStep', () => {
     expect(step.tone).toBe('neutral');
   });
 
+  it('所有權已變更的物件只能查看，只留封存', () => {
+    const step = propertyNextStep({ ...base, ownershipChanged: true });
+    expect(step.headline).toBe('所有權登記已變更，物件只能查看');
+    expect(step.tone).toBe('warning');
+    expect(step.detail).toContain('封存');
+  });
+
+  it('封存優先於所有權已變更', () => {
+    expect(propertyNextStep({ ...base, archived: true, ownershipChanged: true }).headline).toBe('物件已封存，只能查看');
+  });
+
   it('封存優先於核對狀態', () => {
     expect(propertyNextStep({ ...base, archived: true, verificationStatus: 'verified', nodeStatus: 'verified' }).headline).toBe('物件已封存，只能查看');
   });

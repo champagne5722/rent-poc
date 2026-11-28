@@ -47,9 +47,11 @@ interface CasesPanelProps {
   propertyId: string;
   /** 目前組織能建立的案件種類。空陣列時不畫入口。 */
   availableCaseKinds: readonly PropertyCaseKind[];
+  /** 所有權已變更的物件（MIL-221）：唯讀，空狀態改寫原因。 */
+  ownershipChanged?: boolean;
 }
 
-export default function CasesPanel({ cases, verified, propertyId, availableCaseKinds }: CasesPanelProps) {
+export default function CasesPanel({ cases, verified, propertyId, availableCaseKinds, ownershipChanged = false }: CasesPanelProps) {
   const rows = buildRows(cases);
   return (
     <Card size="small" title="案件" extra={<CreateCaseEntry propertyId={propertyId} kinds={availableCaseKinds} />}>
@@ -60,7 +62,7 @@ export default function CasesPanel({ cases, verified, propertyId, availableCaseK
         pagination={false}
         scroll={{ x: 'max-content' }}
         expandable={{ defaultExpandAllRows: true }}
-        locale={{ emptyText: <EmptyState description={casesEmptyText(verified)} /> }}
+        locale={{ emptyText: <EmptyState description={casesEmptyText(verified, ownershipChanged)} /> }}
         columns={[
           {
             title: '案件',

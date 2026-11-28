@@ -12,7 +12,7 @@ import {
   type StatusKind,
   type StatusValueOf,
 } from './status-presentation';
-import { CONTRACT_STATUSES, PROPERTY_VERIFICATION_STATUSES } from './types';
+import { CONTRACT_STATUSES, PROPERTY_STAGES, PROPERTY_VERIFICATION_STATUSES, REGISTRATION_STEPS } from './types';
 
 // 狀態呈現表（MIL-172）。每個狀態種類的值清單來自狀態的來源常數，
 // 新增狀態值而沒有加進表時，下面的「沒有遺漏」測試會失敗（型別檢查也會失敗）。
@@ -25,6 +25,8 @@ const SOURCES: { [K in StatusKind]: readonly StatusValueOf<K>[] } = {
   reviewItem: QUEUE_STATUSES,
   receivablePeriod: ['unpaid', 'partial', 'paid', 'overdue', 'cancelled'],
   propertyVerification: PROPERTY_VERIFICATION_STATUSES,
+  propertyStage: PROPERTY_STAGES,
+  registrationStep: REGISTRATION_STEPS,
   ownershipItem: OWNERSHIP_ITEM_STATUSES,
   documentCheck: DOCUMENT_CHECK_RESULTS,
   paymentAccount: ['active', 'inactive'],
@@ -84,6 +86,12 @@ describe('狀態呈現表：名稱與色調對照（預期值取自 GLOSSARY 與
     ['propertyVerification', 'pending_verification', '待平台核對文件', 'progress'],
     ['propertyVerification', 'verified', '已核對', 'success'],
     ['propertyVerification', 'failed', '文件不符', 'error'],
+    ['propertyStage', 'property', '已成立', 'success'],
+    ['propertyStage', 'ownership_changed', '所有權登記已變更', 'warning'],
+    ['propertyStage', 'registration', '登錄申請', 'progress'],
+    ['registrationStep', 'awaiting_transcript', '待交謄本', 'warning'],
+    ['registrationStep', 'under_review', '平台核對中', 'progress'],
+    ['registrationStep', 'failed', '未通過', 'error'],
     ['ownershipItem', 'pending', '待核對', 'progress'],
     ['ownershipItem', 'overdue', '超過 1 個工作日', 'warning'],
     ['ownershipItem', 'held', '待處理', 'warning'],

@@ -4,7 +4,7 @@ import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { getCredentialReview, isCredentialItemType, type CredentialReview } from '../practitioners/desk';
-import { getReviewDetail, listQueue, type QueueItem, type ReviewDetail } from './desk';
+import { getReviewDetail, listQueue, RETIRED_QUEUE_TYPES, type QueueItem, type ReviewDetail } from './desk';
 import { deskTicket } from './ticket';
 
 // 審核台佇列與項目詳情的資料載入（MIL-180）。頁面在 server component 呼叫它，client component 只管畫面與操作。
@@ -21,15 +21,11 @@ export type DeskItemLoad =
   | { kind: 'review'; detail: ReviewDetail; nowIso: string }
   // 證書、任職與同意書
   | { kind: 'credential'; detail: ReviewDetail; review: CredentialReview; nowIso: string }
-  // 撞號與撞號超限。nowIso 是載入當下的時間，等待時間算到這一刻，server 與瀏覽器的畫面才一致（review 與 credential 同理）
-  | { kind: 'collision'; detail: ReviewDetail; nowIso: string }
   // 出租權源項目有自己的核對畫面
   | { kind: 'ownership'; id: string }
   // 格式錯誤的 ID 與不存在的項目，對外同一個畫面
   | { kind: 'not_found' }
   | { kind: 'forbidden' };
-
-const COLLISION_ITEM_TYPES = ['anchor_collision', 'anchor_collision_limit'];
 
 /** 在營運者脈絡開交易。沒登入時丟 Unauthenticated，由頁面導向登入；不是營運者身分回 null。 */
 async function inOperator<T>(ticketId: string, fn: (tx: OrgTx) => Promise<T>): Promise<T | null> {
@@ -64,7 +60,8 @@ export async function loadDeskItem(id: string): Promise<DeskItemLoad> {
       const review = await getCredentialReview(tx, id);
       return review ? { kind: 'credential', detail, review, nowIso: new Date().toISOString() } : { kind: 'not_found' };
     }
-    if (COLLISION_ITEM_TYPES.includes(type)) return { kind: 'collision', detail, nowIso: new Date().toISOString() };
+    // 撞號項目已退場（MIL-221）：沒有畫面，與不存在的項目同一個回應
+    if (RETIRED_QUEUE_TYPES.includes(type)) return { kind: 'not_found' };
     return { kind: 'review', detail, nowIso: new Date().toISOString() };
   });
   return loaded ?? { kind: 'forbidden' };

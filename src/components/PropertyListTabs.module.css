@@ -1,0 +1,13 @@
+/* 物件頁的兩個分頁（MIL-221）。尺寸引用 DESIGN.md 的 CSS 變數，不寫死數值。 */
+
+/* 頁首與分頁之間的間距。ListPage 與 DetailPage 的區段間距是 --space-lg */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+/* 屋主用手機：頁首的按鈕至少 44px 高（--space-xl 32px 加 --space-sm 12px） */
+.touchTarget {
+  min-block-size: calc(var(--space-xl) + var(--space-sm));
+}

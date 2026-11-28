@@ -54,8 +54,8 @@ describe('撞號項目的顯示（MIL-144）', () => {
   const key = { cityCode: 'A', townCode: '02', sectionCode: '0021', buildingNo: '01234', subNo: '000' };
 
   it('類型標籤用審核台的詞，畫面不出現「錨點」', () => {
-    expect(queueTypeLabel('anchor_collision')).toBe('撞號');
-    expect(queueTypeLabel('anchor_collision_limit')).toBe('撞號超限');
+    expect(queueTypeLabel('leasing_authority')).toBe('出租權源');
+    expect(queueTypeLabel('anchor_rekey')).toBe('修正建號');
   });
 
   it('宣稱的鍵：縣市、鄉鎮市區、段小段名稱加建號與分號', () => {

@@ -23,8 +23,6 @@ const OPEN_HEADLINES: Record<string, string> = {
   certificate: '查 resim 證書，登錄核對結果',
   employment: '查 resim 任職，登錄核對結果',
   consent: '核對所屬業者同意書，登錄結果',
-  anchor_collision: '判定功能尚未開放，目前只能查看',
-  anchor_collision_limit: '判定功能尚未開放，目前只能查看',
 };
 
 const OPEN_DETAILS: Record<string, string> = {
@@ -33,8 +31,6 @@ const OPEN_DETAILS: Record<string, string> = {
   certificate: '相符時登錄 resim 查到的效期，以它為準。',
   employment: '同一證號在別的執業主體也有任職時，依 resim 任職查詢判定哪一家相符。',
   consent: '同意書相符後，任職標示「經所屬業者同意」。',
-  anchor_collision: '撞號的判定（同一產權、退回補件）會在後續功能提供。宣稱方的物件已建立，產權維持待驗證。',
-  anchor_collision_limit: '這個組織 24 小時內遇到已登錄產權的次數已達上限。之後會提供處理方式。',
 };
 
 /** 項目的下一步。待核對時由平台營運者處理，已結案時不需要處理。 */

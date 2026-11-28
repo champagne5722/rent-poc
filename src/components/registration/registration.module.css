@@ -1,0 +1,11 @@
+/* 登錄申請詳情（MIL-221）。尺寸引用 DESIGN.md 的 CSS 變數，不寫死數值。 */
+
+/* 屋主用手機：頁首與區塊的按鈕至少 44px 高（--space-xl 32px 加 --space-sm 12px） */
+.touchTarget {
+  min-block-size: calc(var(--space-xl) + var(--space-sm));
+}
+
+/* 長名稱與長地址在窄螢幕換行，不撐出水平捲動 */
+.wrap {
+  overflow-wrap: anywhere;
+}

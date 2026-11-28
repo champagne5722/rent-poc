@@ -7,55 +7,71 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { DisplayCode } from '@/components/DisplayCode';
 import ListPage from '@/components/page/ListPage';
-import PropertyEditorModal from '@/components/PropertyEditorModal';
 import CreateCaseEntry from '@/components/property/CreateCaseEntry';
 import StatusTag from '@/components/StatusTag';
 import { formatEquipmentItem } from '@/lib/equipment';
-import { documentNameOf } from '@/lib/labels';
-import { PROPERTY_NOT_VERIFIED_MESSAGE } from '@/lib/ownership/gate';
-import { MANAGEMENT_ENTRY_HREF } from '@/lib/property-case-entry';
 import { anchorSummary } from '@/lib/properties/anchor-display';
 import {
   archivedUnitCount,
-  countGroupsByStatus,
+  countGroupsByStage,
   EMPTY_PROPERTY_LIST_FILTER,
   isPropertyListFilterActive,
+  LISTED_PROPERTY_STAGES,
   representativeUnit,
   selectPropertyGroups,
   type PropertyListFilter,
 } from '@/lib/properties/group-list';
+import { PROPERTIES_EMPTY_TEXT, PROPERTIES_TAB_INTRO } from '@/lib/properties/registration-display';
 import { unitShortText } from '@/lib/properties/unit-display';
 import { statusPresentation } from '@/lib/status-presentation';
-import { PROPERTY_VERIFICATION_STATUSES, type EquipmentVocabularyItem, type PropertyGroup, type PropertyGroupUnit } from '@/lib/types';
+import type { PropertyGroup, PropertyGroupUnit } from '@/lib/types';
 import styles from './PropertyList.module.css';
 
-// 物件列表（MIL-177，ADR-0027 決議 5）：一列是一個物件，展開列是它底下自己組織的租賃單位。
-// 資料由 server component 載入後傳進來，這裡只管篩選、展開與列上操作。
+// 物件列表的「物件」分頁（MIL-177，ADR-0027 決議 5；MIL-221）：一列是一個物件，展開列是它底下自己組織的租賃單位。
+// 只列兩種階段：物件（property），與所有權已變更（ownership_changed）。登錄申請在另一個分頁。判斷一律用 stage，不用核對狀態。
+// 所有權已變更的那一筆用 StatusTag 顯示「所有權登記已變更」，唯讀，只留封存。
+// 資料由 server component 載入後傳進來，這裡只管篩選、展開與列上操作。頁首與登錄表單在 PropertyListTabs。
 // 列上操作成功後呼叫 router.refresh()，讓 server component 重新載入資料。
-// 建立案件的入口在物件列與租賃單位列（CreateCaseEntry），物件還沒通過文件核對時不出現（ADR-0029 決議 1、MIL-205）。
+// 建立案件的入口在物件列與租賃單位列（CreateCaseEntry），只有階段是 property 的物件才出現（ADR-0029 決議 1、MIL-205）。
 // 每一列不預先查能建的案件種類，使用者打開那一列的入口時才查。
 
 export interface PropertyListProps {
   groups: PropertyGroup[];
-  vocabulary: EquipmentVocabularyItem[];
+  /** 打開編輯表單（編輯某個租賃單位）。 */
+  onEdit: (unit: PropertyGroupUnit) => void;
+  /** 打開登錄表單。 */
+  onRegister: () => void;
+  /** 有登錄申請時，空狀態多一個前往申請分頁的按鈕。 */
+  registrationCount: number;
+  onOpenRegistrations: () => void;
 }
 
 /** 金額固定用 en-US 分組：server 與瀏覽器的語系不同時，輸出也一致。 */
 const formatRent = (rent: number | null): string => (rent != null ? `$${rent.toLocaleString('en-US')}` : '—');
 
-function PropertyListInner({ groups, vocabulary }: PropertyListProps) {
+/** 所有權已變更的物件唯讀，只留封存（MIL-221）。 */
+function ArchiveButton({ name, onConfirm }: { name: string; onConfirm: () => void }) {
+  return (
+    <Popconfirm title="確定封存此物件？" description="封存後，物件唯讀。已建立的案件與合約不會取消。" okText="封存" cancelText="取消" onConfirm={onConfirm}>
+      <Button type="link" size="small" aria-label={`封存${name}`}>
+        封存
+      </Button>
+    </Popconfirm>
+  );
+}
+
+export default function PropertyList({ groups, onEdit, onRegister, registrationCount, onOpenRegistrations }: PropertyListProps) {
   const { message } = AntApp.useApp();
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [filter, setFilter] = useState<PropertyListFilter>(EMPTY_PROPERTY_LIST_FILTER);
-  const [editing, setEditing] = useState<PropertyGroupUnit | 'new' | null>(null);
   // 預設展開所有物件，列出底下的租賃單位。使用者收合的物件記在這裡，重新載入後仍維持
   const [collapsed, setCollapsed] = useState<readonly string[]>([]);
 
   const rows = useMemo(() => selectPropertyGroups(groups, filter), [groups, filter]);
-  const counts = useMemo(() => countGroupsByStatus(groups, filter), [groups, filter]);
+  const counts = useMemo(() => countGroupsByStage(groups, filter), [groups, filter]);
   const archivedCount = useMemo(() => archivedUnitCount(groups), [groups]);
-  const totalVisible = counts.pending_verification + counts.verified + counts.failed;
+  const totalVisible = counts.property + counts.ownership_changed;
   const refresh = () => startRefresh(() => router.refresh());
   const patchFilter = (patch: Partial<PropertyListFilter>) => setFilter((f) => ({ ...f, ...patch }));
 
@@ -65,7 +81,7 @@ function PropertyListInner({ groups, vocabulary }: PropertyListProps) {
     if (!res.ok) {
       message.error(json.error ?? '刪除失敗');
     } else if (json.data.result === 'archived') {
-      message.success('物件已有案件或合約，已改為封存');
+      message.success('物件已封存');
     } else {
       message.success('物件已刪除');
     }
@@ -122,20 +138,25 @@ function PropertyListInner({ groups, vocabulary }: PropertyListProps) {
             render: (_, unit) =>
               unit.archived_at ? (
                 <Typography.Text type="secondary">已封存，唯讀</Typography.Text>
+              ) : group.stage === 'ownership_changed' ? (
+                <Flex align="center" gap="small">
+                  <Typography.Text type="secondary">唯讀</Typography.Text>
+                  <ArchiveButton name={unit.name} onConfirm={() => void remove(unit.id)} />
+                </Flex>
               ) : (
                 <Flex align="center">
-                  {group.verification_status === 'verified' && <CreateCaseEntry propertyId={unit.id} type="link" size="small" />}
-                  <Button type="link" size="small" onClick={() => setEditing(unit)}>
+                  {group.stage === 'property' && <CreateCaseEntry propertyId={unit.id} type="link" size="small" />}
+                  <Button type="link" size="small" aria-label={`編輯${unit.name}`} onClick={() => onEdit(unit)}>
                     編輯
                   </Button>
                   <Popconfirm
                     title="確定刪除此物件？"
-                    description="有案件或合約的物件會改為封存，不會刪除。"
+                    description="已成立的物件不會刪除，會改為封存。"
                     okText="刪除"
                     cancelText="取消"
                     onConfirm={() => void remove(unit.id)}
                   >
-                    <Button type="link" size="small" danger>
+                    <Button type="link" size="small" danger aria-label={`刪除${unit.name}`}>
                       刪除
                     </Button>
                   </Popconfirm>
@@ -148,119 +169,97 @@ function PropertyListInner({ groups, vocabulary }: PropertyListProps) {
   );
 
   return (
-    <>
-      <ListPage<PropertyGroup, PropertyListFilter['status']>
-        header={{
-          title: '物件列表',
-          extra: (
-            <Flex align="center" gap="small">
-              {/* 委託管理合約不綁單一物件，從物件建立屬於 MIL-212。在那之前保留原本的建立方式，放在次要動作（MIL-209） */}
-              <Button onClick={() => router.push(MANAGEMENT_ENTRY_HREF)}>建立{documentNameOf('management')}</Button>
-              <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>
-                新增物件
-              </Button>
-            </Flex>
-          ),
-        }}
-        filter={{
-          status: {
-            value: filter.status,
-            onChange: (status) => patchFilter({ status }),
-            options: [
-              { value: 'all', label: '全部', count: totalVisible },
-              ...PROPERTY_VERIFICATION_STATUSES.map((s) => ({
-                value: s,
-                label: statusPresentation('propertyVerification', s).label,
-                count: counts[s],
-              })),
-            ],
-          },
-          active: isPropertyListFilterActive(filter),
-          onClear: () => setFilter(EMPTY_PROPERTY_LIST_FILTER),
-          children: (
-            <>
-              <Input
-                allowClear
-                placeholder="搜尋名稱、地址、建號、顯示編碼"
-                prefix={<SearchOutlined aria-hidden />}
-                value={filter.keyword}
-                onChange={(e) => patchFilter({ keyword: e.target.value })}
-                className={styles.search}
-                aria-label="搜尋物件"
-              />
-              {archivedCount > 0 && (
-                <Flex align="center" gap="small">
-                  <Switch size="small" checked={filter.showArchived} onChange={(showArchived) => patchFilter({ showArchived })} aria-label="顯示已封存的物件" />
-                  <Typography.Text type="secondary">顯示已封存（{archivedCount}）</Typography.Text>
-                </Flex>
-              )}
-            </>
-          ),
-        }}
-        empty={{
-          description: '尚無物件。登錄第一個物件，通過平台文件核對後就能建立案件。',
-          action: (
-            <Button icon={<PlusOutlined />} onClick={() => setEditing('new')}>
-              新增物件
-            </Button>
-          ),
-        }}
-        table={{
-          rowKey: 'id',
-          dataSource: rows,
-          // 欄寬明確，1440 寬、側欄展開時不必橫向捲動；視窗更窄時才捲動，操作欄固定在右側（比照合約列表）
-          scroll: { x: 1116 },
-          expandable: {
-            expandedRowRender: unitTable,
-            expandedRowKeys: rows.map((g) => g.id).filter((id) => !collapsed.includes(id)),
-            onExpand: (expanded, group) => setCollapsed((c) => (expanded ? c.filter((id) => id !== group.id) : [...c, group.id])),
-          },
-          columns: [
-            {
-              title: '物件',
-              width: 200,
-              render: (_, group) => <Link href={`/properties/${group.id}`}>{representativeUnit(group).name}</Link>,
-            },
-            { title: '地址', dataIndex: 'address', width: 220 },
-            { title: '建號', width: 220, render: (_, group) => anchorSummary(group.anchor) },
-            { title: '核對狀態', width: 150, render: (_, group) => <StatusTag kind="propertyVerification" value={group.verification_status} /> },
-            { title: '租賃單位', width: 96, render: (_, group) => `${group.units.length} 個` },
-            {
-              title: '操作',
-              width: 230,
-              fixed: 'right',
-              render: (_, group) => {
-                const unit = representativeUnit(group);
-                return (
-                  <Flex align="center">
-                    {/* 物件列不預先查能建的種類，打開選單時才查代表單位（整戶）。物件沒通過核對時不出現入口，並寫出原因（MIL-205） */}
-                    {group.verification_status === 'verified' && !unit.archived_at && <CreateCaseEntry propertyId={unit.id} type="link" size="small" />}
-                    {group.verification_status !== 'verified' && !unit.archived_at && (
-                      <Typography.Text type="secondary" title={PROPERTY_NOT_VERIFIED_MESSAGE}>
-                        尚未核對，不能建立案件
-                      </Typography.Text>
-                    )}
-                    <Link href={`/properties/${group.id}`}>
-                      <Button type="link" size="small">
-                        查看
-                      </Button>
-                    </Link>
-                  </Flex>
-                );
-              },
-            },
+    <ListPage<PropertyGroup, PropertyListFilter['stage']>
+      intro={PROPERTIES_TAB_INTRO}
+      filter={{
+        status: {
+          value: filter.stage,
+          onChange: (stage) => patchFilter({ stage }),
+          options: [
+            { value: 'all', label: '全部', count: totalVisible },
+            ...LISTED_PROPERTY_STAGES.map((stage) => ({
+              value: stage,
+              label: statusPresentation('propertyStage', stage).label,
+              count: counts[stage],
+            })),
           ],
-        }}
-      />
-      <PropertyEditorModal editing={editing} vocabulary={vocabulary} onClose={() => setEditing(null)} onSaved={refresh} />
-    </>
-  );
-}
-
-export default function PropertyList(props: PropertyListProps) {
-  return (
-    <AntApp>
-      <PropertyListInner {...props} />
-    </AntApp>
+        },
+        active: isPropertyListFilterActive(filter),
+        onClear: () => setFilter(EMPTY_PROPERTY_LIST_FILTER),
+        children: (
+          <>
+            <Input
+              allowClear
+              placeholder="搜尋名稱、地址、建號、顯示編碼"
+              prefix={<SearchOutlined aria-hidden />}
+              value={filter.keyword}
+              onChange={(e) => patchFilter({ keyword: e.target.value })}
+              className={styles.search}
+              aria-label="搜尋物件"
+            />
+            {archivedCount > 0 && (
+              <Flex align="center" gap="small">
+                <Switch size="small" checked={filter.showArchived} onChange={(showArchived) => patchFilter({ showArchived })} aria-label="顯示已封存的物件" />
+                <Typography.Text type="secondary">顯示已封存（{archivedCount}）</Typography.Text>
+              </Flex>
+            )}
+          </>
+        ),
+      }}
+      empty={{
+        description: PROPERTIES_EMPTY_TEXT,
+        action: (
+          <Flex gap="small" justify="center" wrap>
+            <Button icon={<PlusOutlined />} onClick={onRegister}>
+              登錄物件
+            </Button>
+            {registrationCount > 0 && <Button onClick={onOpenRegistrations}>查看登錄申請（{registrationCount}）</Button>}
+          </Flex>
+        ),
+      }}
+      table={{
+        rowKey: 'id',
+        dataSource: rows,
+        // 欄寬明確，1440 寬、側欄展開時不必橫向捲動；視窗更窄時才捲動，操作欄固定在右側（比照合約列表）
+        scroll: { x: 1116 },
+        expandable: {
+          expandedRowRender: unitTable,
+          expandedRowKeys: rows.map((g) => g.id).filter((id) => !collapsed.includes(id)),
+          onExpand: (expanded, group) => setCollapsed((c) => (expanded ? c.filter((id) => id !== group.id) : [...c, group.id])),
+        },
+        columns: [
+          {
+            title: '物件',
+            width: 200,
+            render: (_, group) => <Link href={`/properties/${group.id}`}>{representativeUnit(group).name}</Link>,
+          },
+          { title: '地址', dataIndex: 'address', width: 220 },
+          { title: '建號', width: 220, render: (_, group) => anchorSummary(group.anchor) },
+          // 階段用 stage 判斷：所有權已變更的物件，核對狀態仍是待核對，不能拿來顯示（MIL-221）
+          { title: '狀態', width: 150, render: (_, group) => <StatusTag kind="propertyStage" value={group.stage} /> },
+          { title: '租賃單位', width: 96, render: (_, group) => `${group.units.length} 個` },
+          {
+            title: '操作',
+            width: 230,
+            fixed: 'right',
+            render: (_, group) => {
+              const unit = representativeUnit(group);
+              return (
+                <Flex align="center">
+                  {/* 物件列不預先查能建的種類，打開選單時才查代表單位（整戶）。只有階段是 property 的物件有入口；所有權已變更的物件唯讀，只留封存（MIL-221） */}
+                  {group.stage === 'property' && !unit.archived_at && <CreateCaseEntry propertyId={unit.id} type="link" size="small" />}
+                  {group.stage === 'ownership_changed' && !unit.archived_at && <ArchiveButton name={representativeUnit(group).name} onConfirm={() => void remove(unit.id)} />}
+                  <Link href={`/properties/${group.id}`}>
+                    <Button type="link" size="small" aria-label={`查看${representativeUnit(group).name}`}>
+                      查看
+                    </Button>
+                  </Link>
+                </Flex>
+              );
+            },
+          },
+        ],
+      }}
+    />
   );
 }

@@ -18,9 +18,8 @@ import type { QueueItem } from '@/lib/practice-entities/desk';
 type Status = 'open' | 'resolved';
 
 function describeKinds(item: QueueItem): string {
-  // 撞號項目（MIL-144）：宣稱的鍵。撞號超限項目顯示 24 小時內的上限與被擋次數
+  // 出租權源與修正建號項目：宣稱的鍵
   if (item.summary.claimedKey) return claimedKeyText(item.summary.claimedKey, item.summary.claimedKeyNames);
-  if (item.type === 'anchor_collision_limit') return `24 小時上限 ${item.summary.limit ?? '—'} 次，已被擋 ${item.summary.hits ?? '—'} 次`;
   if (item.summary.certificateKind) return practitionerTitle(item.summary.certificateKind);
   const kinds: LicenseKind[] = item.summary.kind ? [item.summary.kind] : (item.summary.kinds ?? []);
   return kinds.map((k) => statutoryTitle(k)).join('、') || '—';
@@ -57,7 +56,7 @@ const COLUMNS: TableColumnsType<QueueItem> = [
     key: 'entity',
     render: (_v, item) =>
       item.summary.claimantOrgName ? (
-        // 撞號與撞號超限項目：宣稱方組織
+        // 出租權源與修正建號項目：登錄方組織
         <Typography.Text>{item.summary.claimantOrgName}</Typography.Text>
       ) : item.summary.partyName ? (
         // 證書、任職、同意書項目：主要是人員，任職與同意書另列執業主體

@@ -30,6 +30,10 @@ describe('resolveNavKey（側邊選單高亮）', () => {
     expect(resolveNavKey('/properties/7/edit')).toBe('properties');
   });
 
+  it('登錄申請詳情歸在物件（MIL-221）', () => {
+    expect(resolveNavKey('/registrations/01ABC')).toBe('properties');
+  });
+
   it('尾端斜線不影響判斷', () => {
     expect(resolveNavKey('/contracts/')).toBe('contracts');
   });

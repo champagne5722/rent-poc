@@ -9,6 +9,8 @@ import type { OwnershipNodeStatus, PropertyVerificationStatus } from './types';
 
 export interface PropertyNextStepInput {
   archived: boolean;
+  /** 階段是所有權已變更（MIL-221）：物件已成立，但這個組織的所有權登記已變更。唯讀，只能封存。 */
+  ownershipChanged?: boolean;
   /** 物件有沒有建號。沒填建號的舊資料是 false。 */
   hasKey: boolean;
   verificationStatus: PropertyVerificationStatus;
@@ -39,6 +41,14 @@ export function propertyNextStep(input: PropertyNextStepInput): PropertyNextStep
       owner: '無',
       detail: '封存的物件不能編輯、建立案件或新增分租單位。',
       tone: 'neutral',
+    };
+  }
+  if (input.ownershipChanged) {
+    return {
+      headline: '所有權登記已變更，物件只能查看',
+      owner: '無',
+      detail: '這個物件不能編輯、建立案件或新增分租單位。已建立的案件與合約不會自動取消。你可以把物件封存。',
+      tone: 'warning',
     };
   }
   if (!input.hasKey) {
