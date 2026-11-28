@@ -21,6 +21,18 @@ export { sha256Hex } from './file-store';
 export type { FileStore, WriteResult } from './file-store';
 export { buildObjectKey, FILE_PURPOSES, InvalidObjectKey, parseObjectKey } from './object-key';
 export type { FilePurpose, ObjectKey } from './object-key';
+export {
+  discardPhoto,
+  PHOTO_ERROR_MESSAGES,
+  PHOTO_MAX_BYTES,
+  PHOTO_TYPES,
+  readPhotoUpload,
+  readVerifiedPhoto,
+  safeUploadName,
+  sniffPhotoType,
+  storePhoto,
+} from './photo-upload';
+export type { PhotoContentType, PhotoUpload, PhotoUploadError, StoredPhoto } from './photo-upload';
 
 const BUCKET_ENV: Record<FilePurpose, string> = {
   'signed-document': 'GCS_BUCKET_SIGNED',

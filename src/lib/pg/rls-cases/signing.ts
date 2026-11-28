@@ -50,7 +50,7 @@ const orgTables: Record<string, OrgTableCase> = {
     // 所以自己的列改 org_id 時，錯誤是 trigger 的訊息，不是 RLS 的
     blockedUpdateMessage: /簽章紀錄寫入後不得修改/,
     async seed(tx, orgId) {
-      // 父列：合約、簽署任務、簽署人。業務鍵 (org_id, contract_id, rule_id) 的 contract_id 是新的 ULID，
+      // 父列：合約、簽署任務、簽署人。業務鍵 (org_id, subject_type, subject_id, rule_id)（0103）的標的 ID 是新的 ULID，
       // rule_id 固定。兩個組織各寫一列都要成功（陷阱 6）
       const contractId = newUlid();
       await tx.query('INSERT INTO org.contracts (id, org_id) VALUES ($1, $2)', [contractId, orgId]);
@@ -79,7 +79,7 @@ const orgTables: Record<string, OrgTableCase> = {
   },
   'org.signing_lapses': {
     async seed(tx, orgId) {
-      // 父列：合約、簽署任務、簽署人。業務鍵 (org_id, contract_id, rule_id) 的 contract_id 是新的 ULID，
+      // 父列：合約、簽署任務、簽署人。業務鍵 (org_id, subject_type, subject_id, rule_id)（0103）的標的 ID 是新的 ULID，
       // rule_id 固定。兩個組織各寫一列都要成功（陷阱 6）
       const contractId = newUlid();
       await tx.query('INSERT INTO org.contracts (id, org_id) VALUES ($1, $2)', [contractId, orgId]);

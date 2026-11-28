@@ -236,6 +236,26 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     ],
     states: { lease: ['active', 'move_out'], management: [] },
   },
+  // 讀點交紀錄（MIL-135）：與讀帳務同一批人，不含所有權人與經紀業者、簽章人員
+  'inspection.read': {
+    personas: [
+      ...hostReaders('self', 'managed', 'sublease'),
+      'self.lessor',
+      'managed.owner',
+      'managed.owner_viewer',
+      'sublease.lessor',
+      'self.lessee',
+      'self.co_lessee',
+      'managed.lessee',
+      'sublease.lessee',
+    ],
+    states: { lease: ALL_LEASE_STATES, management: [] },
+  },
+  // 建立與送出點交紀錄（MIL-135，F1）：出租方與代管業者。承租人否，所有權人否
+  'inspection.record': {
+    personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
+    states: { lease: ['active', 'move_out'], management: [] },
+  },
   // 發起退租：承租人無此權限（ADR-0016 決議 7）
   'move_out.start': {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
@@ -540,6 +560,7 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
     ['ledger.record_deposit', 'deposit_management'],
     ['repair.manage', 'repair'],
     ['inspection.confirm', 'inspection'],
+    ['inspection.record', 'inspection'],
     ['move_out.start', 'inspection'],
   ] as const;
 
@@ -679,7 +700,7 @@ describe('動作表本身', () => {
     }
   });
 
-  it('標為代操作的動作正好是 ADR-0023 決議 7 列出的六個', () => {
+  it('標為代操作的動作正好是 ADR-0023 決議 7 列出的六個，加上 MIL-135 的 inspection.record', () => {
     const onBehalfActions = ACTION_IDS.filter((id) => {
       const rule = ACTIONS[id];
       return rule.scope === 'case' && rule.onBehalfScope !== null;
@@ -687,6 +708,7 @@ describe('動作表本身', () => {
     expect([...onBehalfActions].sort()).toEqual(
       [
         'inspection.confirm',
+        'inspection.record',
         'ledger.record_deposit',
         'ledger.record_payment',
         'ledger.send_overdue_reminder',
@@ -728,6 +750,8 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       'ledger.record_deposit',
       'repair.manage',
       'inspection.confirm',
+      'inspection.read',
+      'inspection.record',
       'move_out.start',
       'deposit.dispute',
       'handover.initiate',
@@ -757,6 +781,7 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       登錄入帳確認與押金分錄: ['ledger.record_payment', 'ledger.record_deposit'],
       建立與處理修繕紀錄: ['repair.manage', 'repair.report'],
       確認點交: ['inspection.confirm'],
+      建立與送出點交紀錄: ['inspection.record', 'inspection.read'],
       對押金扣抵標示異議: ['deposit.dispute'],
       讀屋主報表: ['report.read_owner'],
       發起移交: ['handover.initiate'],

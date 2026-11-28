@@ -310,6 +310,30 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
          VALUES ($1, $2, $3, $4, 'lessor', tstzrange(now() - interval '2 days', now() - interval '1 day', '[)'))`,
         [newUlid(), host, caseId, expired],
       );
+      // 入住點交（MIL-135）：已送出的紀錄加照片、補充紀錄、承租人確認，只種 caseId。承租人確認要求寫入者是有效的承租人，所以放在成員之後
+      const inspectionId = newUlid();
+      await tx.query(
+        `INSERT INTO org.inspection_records (id, org_id, case_id, kind, created_by_party_id) VALUES ($1, $2, $3, 'move_in', $4)`,
+        [inspectionId, host, caseId, partyOf.lessor],
+      );
+      await tx.query(
+        `INSERT INTO org.inspection_photos (id, org_id, case_id, record_id, object_key, sha256, content_type, byte_size, file_name, uploaded_by_party_id)
+         VALUES ($1, $2, $3, $4, $5, $6, 'image/jpeg', 10, 'a.jpg', $7)`,
+        [newUlid(), host, caseId, inspectionId, `org/${host}/inspection/${inspectionId}/matrix.jpg`, 'b'.repeat(64), partyOf.lessor],
+      );
+      await tx.query(
+        `UPDATE org.inspection_records SET state = 'pending_lessee_confirmation', submitted_at = now(), submitted_by_party_id = $2 WHERE id = $1`,
+        [inspectionId, partyOf.lessor],
+      );
+      await tx.query(
+        `INSERT INTO org.inspection_supplements (id, org_id, case_id, record_id, author_party_id, author_side, body)
+         VALUES ($1, $2, $3, $4, $5, 'lessor_side', '矩陣補充')`,
+        [newUlid(), host, caseId, inspectionId, partyOf.lessor],
+      );
+      await tx.query(
+        `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`,
+        [newUlid(), host, caseId, inspectionId, partyOf.lessee],
+      );
     });
   });
 

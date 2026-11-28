@@ -1,0 +1,629 @@
+import { appendAudit } from '../audit';
+import { Forbidden } from '../authorize';
+import { isTenantRelation } from '../cases';
+import type { CaseMemberTx } from '../case-store';
+import { getOrgName } from '../case-store/repository';
+import type { StoredPhoto } from '../file-store';
+import { notify, NotifyInputError, type NotifyReceipt } from '../notifications';
+import { newUlid } from '../pg/ulid';
+import type { OrgTx } from '../pg/with-tx';
+import { decideHandoverRecordTransition, decideLesseeConfirmation, type HandoverRecordState } from '../tenancy-records';
+import {
+  applyDraftPatch,
+  MAX_PHOTOS_PER_RECORD,
+  MAX_PHOTOS_PER_SUPPLEMENT,
+  missingForSubmit,
+  patchedFields,
+  snapshotEquipmentRows,
+  type DraftPatch,
+  type SubmitMissing,
+  type SupplementInput,
+} from './content';
+import type {
+  InspectionAudience,
+  InspectionConfirmation,
+  InspectionKind,
+  InspectionPhoto,
+  InspectionProgress,
+  InspectionRecord,
+  InspectionRow,
+  InspectionSupplement,
+  InspectionView,
+  SupplementSide,
+} from './types';
+
+// 點交紀錄的 repository（MIL-135，ADR-0051 決議 3）。
+//
+// 兩種呼叫者，兩種交易：
+// - 出租方（自管、包租、轉租案件的主辦組織）：第一個參數是 OrgTx，route 在 authorize('inspection.record') 之後呼叫。
+//   每個查詢都帶 caseId 與 org_id，別的組織的案件與不存在的案件沒有差別。
+// - 承租人：第一個參數是 CaseMemberTx（withCaseMemberTx 第 3 步之後的交易，看得到整個組織的資料）。
+//   每個查詢都用 tx.caseId 過濾，不接受呼叫端傳別的案件。承租人只有兩個寫入方法：
+//   confirmInspection 與 addLesseeSupplement。承租人的 party ID 讀自資料庫的 app.party_id，不收呼叫端傳入的值。
+//
+// 承租人看不到草稿：member_read 政策擋，但 CaseMemberTx 在案件的組織脈絡內，政策不擋，所以讀取函式用 audience 參數明確過濾。
+// 通知與稽核事件和業務資料在同一個交易。email 要等交易提交後，由 route 用回傳的單據呼叫 dispatchNotificationEmail。
+
+const ORG = `current_setting('app.org_id', true)`;
+
+interface RecordRow {
+  id: string;
+  case_id: string;
+  kind: InspectionKind;
+  state: HandoverRecordState;
+  inspected_on: string | null;
+  electricity: number | null;
+  gas: number | null;
+  water: number | null;
+  equipment_rows: InspectionRow[];
+  note: string;
+  created_by_party_id: string;
+  created_at: Date;
+  submitted_at: Date | null;
+  confirmed_at: Date | null;
+}
+
+const RECORD_COLUMNS = `id, case_id, kind, state, to_char(inspected_on, 'YYYY-MM-DD') AS inspected_on,
+  electricity_reading::float8 AS electricity, gas_reading::float8 AS gas, water_reading::float8 AS water,
+  equipment_rows, note, created_by_party_id, created_at, submitted_at, confirmed_at`;
+
+const iso = (d: Date | null) => (d ? d.toISOString() : null);
+
+function toRecord(row: RecordRow): InspectionRecord {
+  return {
+    id: row.id,
+    caseId: row.case_id,
+    kind: row.kind,
+    state: row.state,
+    inspectedOn: row.inspected_on,
+    meters: { electricity: row.electricity, gas: row.gas, water: row.water },
+    rows: row.equipment_rows,
+    note: row.note,
+    createdByPartyId: row.created_by_party_id,
+    createdAt: row.created_at.toISOString(),
+    submittedAt: iso(row.submitted_at),
+    confirmedAt: iso(row.confirmed_at),
+  };
+}
+
+/** 讀一筆紀錄。lock 'update' 時鎖列，之後在同一個交易改它。承租人不得讀草稿。 */
+async function findRecord(
+  tx: OrgTx,
+  caseId: string,
+  where: { id: string } | { kind: InspectionKind },
+  audience: InspectionAudience,
+  lock = false,
+): Promise<InspectionRecord | null> {
+  const column = 'id' in where ? 'id' : 'kind';
+  const value = 'id' in where ? where.id : where.kind;
+  const { rows } = await tx.query<RecordRow>(
+    `SELECT ${RECORD_COLUMNS} FROM org.inspection_records
+      WHERE case_id = $1 AND org_id = ${ORG} AND ${column} = $2 ${audience === 'lessee' ? `AND state <> 'draft'` : ''}${lock ? ' FOR UPDATE' : ''}`,
+    [caseId, value],
+  );
+  return rows[0] ? toRecord(rows[0]) : null;
+}
+
+interface RequiredLessee {
+  partyId: string;
+  relation: 'lessee' | 'co_lessee';
+  name: string;
+  email: string;
+}
+
+/** 案件目前有效的承租人與共同承租人。必須全部確認，點交紀錄才算確認完成。 */
+async function requiredLessees(tx: OrgTx, caseId: string): Promise<RequiredLessee[]> {
+  const { rows } = await tx.query<{ party_id: string; relation: 'lessee' | 'co_lessee'; display_name: string; email: string }>(
+    `SELECT DISTINCT ON (m.party_id) m.party_id, m.relation, p.display_name, p.email
+       FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
+      WHERE m.case_id = $1 AND m.org_id = ${ORG} AND m.relation IN ('lessee', 'co_lessee') AND m.valid_period @> now()
+      ORDER BY m.party_id, m.relation`,
+    [caseId],
+  );
+  return rows.map((r) => ({ partyId: r.party_id, relation: r.relation, name: r.display_name, email: r.email }));
+}
+
+async function confirmedPartyIds(tx: OrgTx, recordId: string): Promise<string[]> {
+  const { rows } = await tx.query<{ party_id: string }>(
+    `SELECT party_id FROM org.inspection_confirmations WHERE record_id = $1 AND org_id = ${ORG}`,
+    [recordId],
+  );
+  return rows.map((r) => r.party_id);
+}
+
+// --- 讀取 ---------------------------------------------------------------------------------------------
+
+interface PhotoRow {
+  id: string;
+  record_id: string;
+  supplement_id: string | null;
+  row_no: number | null;
+  caption: string;
+  file_name: string;
+  content_type: string;
+  byte_size: number;
+  created_at: Date;
+}
+
+const toPhoto = (r: PhotoRow): InspectionPhoto => ({
+  id: r.id,
+  recordId: r.record_id,
+  supplementId: r.supplement_id,
+  rowNo: r.row_no,
+  caption: r.caption,
+  fileName: r.file_name,
+  contentType: r.content_type,
+  byteSize: r.byte_size,
+  createdAt: r.created_at.toISOString(),
+});
+
+async function buildView(tx: OrgTx, record: InspectionRecord): Promise<InspectionView> {
+  const photos = await tx.query<PhotoRow>(
+    `SELECT id, record_id, supplement_id, row_no, caption, file_name, content_type, byte_size, created_at
+       FROM org.inspection_photos WHERE record_id = $1 AND case_id = $2 AND org_id = ${ORG} ORDER BY id`,
+    [record.id, record.caseId],
+  );
+  const supplements = await tx.query<{
+    id: string;
+    record_id: string;
+    author_side: SupplementSide;
+    display_name: string;
+    stance: 'note' | 'disagree';
+    body: string;
+    created_at: Date;
+  }>(
+    `SELECT s.id, s.record_id, s.author_side, p.display_name, s.stance, s.body, s.created_at
+       FROM org.inspection_supplements s JOIN control.parties p ON p.id = s.author_party_id
+      WHERE s.record_id = $1 AND s.case_id = $2 AND s.org_id = ${ORG} ORDER BY s.id`,
+    [record.id, record.caseId],
+  );
+  const confirmations = await tx.query<{ party_id: string; display_name: string; relation: 'lessee' | 'co_lessee'; confirmed_at: Date }>(
+    `SELECT c.party_id, p.display_name, c.relation, c.confirmed_at
+       FROM org.inspection_confirmations c JOIN control.parties p ON p.id = c.party_id
+      WHERE c.record_id = $1 AND c.case_id = $2 AND c.org_id = ${ORG} ORDER BY c.id`,
+    [record.id, record.caseId],
+  );
+  const required = await requiredLessees(tx, record.caseId);
+  const confirmedIds = new Set(confirmations.rows.map((c) => c.party_id));
+  const progress: InspectionProgress = {
+    requiredCount: required.length,
+    confirmedCount: required.filter((l) => confirmedIds.has(l.partyId)).length,
+  };
+  return {
+    record,
+    photos: photos.rows.map(toPhoto),
+    supplements: supplements.rows.map(
+      (s): InspectionSupplement => ({
+        id: s.id,
+        recordId: s.record_id,
+        authorSide: s.author_side,
+        authorName: s.display_name,
+        stance: s.stance,
+        body: s.body,
+        createdAt: s.created_at.toISOString(),
+      }),
+    ),
+    confirmations: confirmations.rows.map(
+      (c): InspectionConfirmation => ({ partyId: c.party_id, partyName: c.display_name, relation: c.relation, confirmedAt: c.confirmed_at.toISOString() }),
+    ),
+    progress,
+  };
+}
+
+/** 案件的點交紀錄（含照片、補充紀錄、確認進度），入住在前。承租人看不到草稿。 */
+export async function listInspections(tx: OrgTx, caseId: string, audience: InspectionAudience): Promise<InspectionView[]> {
+  const { rows } = await tx.query<RecordRow>(
+    `SELECT ${RECORD_COLUMNS} FROM org.inspection_records
+      WHERE case_id = $1 AND org_id = ${ORG} ${audience === 'lessee' ? `AND state <> 'draft'` : ''} ORDER BY kind ASC`,
+    [caseId],
+  );
+  return Promise.all(rows.map((r) => buildView(tx, toRecord(r))));
+}
+
+/** 單筆。找不到（含承租人讀草稿）回 null。 */
+export async function getInspection(tx: OrgTx, caseId: string, recordId: string, audience: InspectionAudience): Promise<InspectionView | null> {
+  const record = await findRecord(tx, caseId, { id: recordId }, audience);
+  return record ? buildView(tx, record) : null;
+}
+
+export interface PhotoFile {
+  objectKey: string;
+  sha256: string;
+  contentType: string;
+  fileName: string;
+}
+
+/** 下載照片前查檔案紀錄。承租人讀不到草稿的照片。查到後由 route 在交易外讀 FileStore 並核對 SHA-256。 */
+export async function findPhotoFile(tx: OrgTx, caseId: string, recordId: string, photoId: string, audience: InspectionAudience): Promise<PhotoFile | null> {
+  const { rows } = await tx.query<{ object_key: string; sha256: string; content_type: string; file_name: string }>(
+    `SELECT p.object_key, p.sha256, p.content_type, p.file_name
+       FROM org.inspection_photos p JOIN org.inspection_records r ON r.org_id = p.org_id AND r.id = p.record_id
+      WHERE p.id = $1 AND p.record_id = $2 AND p.case_id = $3 AND p.org_id = ${ORG} ${audience === 'lessee' ? `AND r.state <> 'draft'` : ''}`,
+    [photoId, recordId, caseId],
+  );
+  const r = rows[0];
+  return r ? { objectKey: r.object_key, sha256: r.sha256, contentType: r.content_type, fileName: r.file_name } : null;
+}
+
+// --- 出租方：建立、改草稿、送出 --------------------------------------------------------------------------
+
+export type CreateFailure = 'not_applicable' | 'kind_not_supported' | 'wrong_state' | 'no_completed_contract' | 'already_exists' | 'equipment_too_large';
+
+export type CreateResult = { ok: true; view: InspectionView } | { ok: false; reason: CreateFailure };
+
+/**
+ * 建立入住點交的草稿。條件：租賃、包租或轉租案件（委託管理案件沒有承租人）、案件在 active、目前合約已完成。
+ * 同一個案件同一個種類只有一筆：已經有就回 already_exists，不覆蓋。
+ * 設備列從目前合約的 equipmentAnnex 整列快照，之後不再讀合約。退租點交（MIL-136）還沒開放。
+ */
+export async function createInspection(tx: OrgTx, input: { caseId: string; kind: InspectionKind; actorPartyId: string }): Promise<CreateResult> {
+  if (input.kind !== 'move_in') return { ok: false, reason: 'kind_not_supported' };
+  const { rows } = await tx.query<{ kind: string; case_kind: string; state: string; current_contract_id: string | null }>(
+    `SELECT kind, case_kind, state, current_contract_id FROM org.cases WHERE id = $1 AND org_id = ${ORG} FOR SHARE`,
+    [input.caseId],
+  );
+  const kase = rows[0];
+  if (!kase) throw new Error(`案件 ${input.caseId} 不存在`);
+  if (kase.kind !== 'lease' || kase.case_kind === 'management') return { ok: false, reason: 'not_applicable' };
+  if (kase.state !== 'active') return { ok: false, reason: 'wrong_state' };
+  const contract = kase.current_contract_id
+    ? (
+        await tx.query<{ status: string; fields: Parameters<typeof snapshotEquipmentRows>[0] }>(
+          `SELECT status, fields FROM org.contracts WHERE id = $1 AND case_id = $2 AND org_id = ${ORG}`,
+          [kase.current_contract_id, input.caseId],
+        )
+      ).rows[0]
+    : undefined;
+  if (!contract || contract.status !== 'completed') return { ok: false, reason: 'no_completed_contract' };
+  const equipment = snapshotEquipmentRows(contract.fields);
+  if (equipment === null) return { ok: false, reason: 'equipment_too_large' };
+
+  const id = newUlid();
+  const inserted = await tx.query(
+    `INSERT INTO org.inspection_records (id, org_id, case_id, kind, equipment_rows, created_by_party_id)
+     VALUES ($1, ${ORG}, $2, $3, $4::jsonb, $5)
+     ON CONFLICT (org_id, case_id, kind) DO NOTHING RETURNING id`,
+    [id, input.caseId, input.kind, JSON.stringify(equipment), input.actorPartyId],
+  );
+  if (inserted.rows.length === 0) return { ok: false, reason: 'already_exists' };
+  await appendAudit(tx, {
+    action: 'inspection.create',
+    object: { type: 'inspection', id },
+    payload: { caseId: input.caseId, kind: input.kind, rowCount: equipment.length },
+  });
+  return { ok: true, view: (await getInspection(tx, input.caseId, id, 'lessor'))! };
+}
+
+export type DraftFailure = 'not_found' | 'immutable_use_supplement' | 'unknown_row';
+
+export type UpdateDraftResult = { ok: true; view: InspectionView } | { ok: false; reason: DraftFailure };
+
+/** 改草稿的內容。已送出的紀錄回 immutable_use_supplement（資料庫的觸發器也會擋）。 */
+export async function updateDraft(tx: OrgTx, input: { caseId: string; recordId: string; patch: DraftPatch }): Promise<UpdateDraftResult> {
+  const record = await findRecord(tx, input.caseId, { id: input.recordId }, 'lessor', true);
+  if (!record) return { ok: false, reason: 'not_found' };
+  const decision = decideHandoverRecordTransition(record.state, { type: 'edit_content' });
+  if (!decision.ok) return { ok: false, reason: 'immutable_use_supplement' };
+  const next = applyDraftPatch(record, input.patch);
+  if (!next) return { ok: false, reason: 'unknown_row' };
+  await tx.query(
+    `UPDATE org.inspection_records
+        SET inspected_on = $3, electricity_reading = $4, gas_reading = $5, water_reading = $6, equipment_rows = $7::jsonb, note = $8
+      WHERE id = $1 AND case_id = $2 AND org_id = ${ORG}`,
+    [
+      record.id,
+      record.caseId,
+      next.inspectedOn,
+      next.meters.electricity,
+      next.meters.gas,
+      next.meters.water,
+      JSON.stringify(next.rows),
+      next.note,
+    ],
+  );
+  await appendAudit(tx, {
+    action: 'inspection.update',
+    object: { type: 'inspection', id: record.id },
+    payload: { caseId: record.caseId, fields: patchedFields(input.patch) },
+  });
+  return { ok: true, view: (await getInspection(tx, input.caseId, record.id, 'lessor'))! };
+}
+
+export type SubmitFailure = 'not_found' | 'invalid_transition' | 'incomplete' | 'no_lessee';
+
+export type SubmitResult =
+  | { ok: true; view: InspectionView; notices: NotifyReceipt[] }
+  | { ok: false; reason: SubmitFailure; missing?: SubmitMissing[] };
+
+/** 通知信的本文：不放屋況細節，只放「有一筆入住點交待你確認」與連結。連結用 APP_ORIGIN，沒設定時請收件人登入後到我的案件。 */
+export function submittedEmailText(caseId: string, origin: string | undefined = process.env.APP_ORIGIN): string {
+  const lines = ['有一筆入住點交待你確認。'];
+  lines.push(origin ? `連結：${origin.replace(/\/+$/, '')}/tenant/cases/${caseId}` : '登入後，到「我的案件」就能找到。');
+  return lines.join('\n');
+}
+
+export const SUBMITTED_NOTICE = { kind: 'inspection.submitted', title: '有一筆入住點交待你確認' } as const;
+
+/**
+ * 出租方送出，視為出租方確認。必填欄位不齊回 incomplete。案件沒有有效的承租人回 no_lessee（沒人能確認）。
+ * 通知每位承租人與共同承租人：只寄 email（inApp: false），寄件名義是主辦組織。承租人不上線時平台不代為確認，
+ * 點交停在待承租人確認（沒有逾期視為確認）。回傳的 notices 由 route 在提交後派送。
+ */
+export async function submitInspection(tx: OrgTx, input: { caseId: string; recordId: string; actorPartyId: string }): Promise<SubmitResult> {
+  const record = await findRecord(tx, input.caseId, { id: input.recordId }, 'lessor', true);
+  if (!record) return { ok: false, reason: 'not_found' };
+  const decision = decideHandoverRecordTransition(record.state, { type: 'submit' });
+  if (!decision.ok) return { ok: false, reason: 'invalid_transition' };
+  const missing = missingForSubmit(record);
+  if (missing.length > 0) return { ok: false, reason: 'incomplete', missing };
+  const lessees = await requiredLessees(tx, input.caseId);
+  if (lessees.length === 0) return { ok: false, reason: 'no_lessee' };
+
+  await tx.query(
+    `UPDATE org.inspection_records SET state = $3, submitted_at = now(), submitted_by_party_id = $4
+      WHERE id = $1 AND case_id = $2 AND org_id = ${ORG}`,
+    [record.id, record.caseId, decision.state, input.actorPartyId],
+  );
+
+  const orgName = await getOrgName(tx, (await tx.query<{ org_id: string }>(`SELECT ${ORG} AS org_id`)).rows[0].org_id);
+  const from = (orgName ?? '租房雲端管理平台').slice(0, 100);
+  const notices: NotifyReceipt[] = [];
+  for (const lessee of lessees) {
+    try {
+      notices.push(
+        await notify(tx, {
+          ...SUBMITTED_NOTICE,
+          body: submittedEmailText(record.caseId),
+          inApp: false,
+          email: { to: lessee.email, from },
+        }),
+      );
+    } catch (error) {
+      // 一個承租人的 email 不合格，不讓送出回滾：點交已送出，承租人登入後仍看得到
+      if (!(error instanceof NotifyInputError)) throw error;
+    }
+  }
+  await appendAudit(tx, {
+    action: 'inspection.submit',
+    object: { type: 'inspection', id: record.id },
+    payload: { caseId: record.caseId, kind: record.kind, notified: notices.length },
+  });
+  return { ok: true, view: (await getInspection(tx, input.caseId, record.id, 'lessor'))!, notices };
+}
+
+// --- 照片 -------------------------------------------------------------------------------------------------
+
+export type PhotoFailure = 'not_found' | 'immutable_use_supplement' | 'too_many' | 'unknown_row';
+
+/** 新增草稿照片前的檢查：紀錄在草稿、張數沒超過上限。route 在寫 FileStore 之前呼叫，失敗就不寫檔。 */
+export async function checkCanAddDraftPhoto(tx: OrgTx, caseId: string, recordId: string): Promise<{ ok: true } | { ok: false; reason: PhotoFailure }> {
+  const record = await findRecord(tx, caseId, { id: recordId }, 'lessor');
+  if (!record) return { ok: false, reason: 'not_found' };
+  if (record.state !== 'draft') return { ok: false, reason: 'immutable_use_supplement' };
+  const { rows } = await tx.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM org.inspection_photos WHERE record_id = $1 AND supplement_id IS NULL AND org_id = ${ORG}`,
+    [recordId],
+  );
+  return rows[0].n >= MAX_PHOTOS_PER_RECORD ? { ok: false, reason: 'too_many' } : { ok: true };
+}
+
+export type AddPhotoResult = { ok: true; photo: InspectionPhoto } | { ok: false; reason: PhotoFailure };
+
+/** 新增草稿照片。檔案已經在交易外寫進 FileStore，這裡只存 key 與 SHA-256。 */
+export async function addDraftPhoto(
+  tx: OrgTx,
+  input: { caseId: string; recordId: string; actorPartyId: string; stored: StoredPhoto; rowNo: number | null; caption: string },
+): Promise<AddPhotoResult> {
+  const checked = await checkCanAddDraftPhoto(tx, input.caseId, input.recordId);
+  if (!checked.ok) return checked;
+  const record = (await findRecord(tx, input.caseId, { id: input.recordId }, 'lessor', true))!;
+  if (input.rowNo !== null && !record.rows.some((r) => r.rowNo === input.rowNo)) return { ok: false, reason: 'unknown_row' };
+  const photo = await insertPhoto(tx, record, null, input.actorPartyId, input.stored, input.rowNo, input.caption);
+  return { ok: true, photo };
+}
+
+async function insertPhoto(
+  tx: OrgTx,
+  record: InspectionRecord,
+  supplementId: string | null,
+  actorPartyId: string,
+  stored: StoredPhoto,
+  rowNo: number | null,
+  caption: string,
+): Promise<InspectionPhoto> {
+  const id = newUlid();
+  const { rows } = await tx.query<PhotoRow>(
+    `INSERT INTO org.inspection_photos
+       (id, org_id, case_id, record_id, supplement_id, row_no, caption, object_key, sha256, content_type, byte_size, file_name, uploaded_by_party_id)
+     VALUES ($1, ${ORG}, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+     RETURNING id, record_id, supplement_id, row_no, caption, file_name, content_type, byte_size, created_at`,
+    [id, record.caseId, record.id, supplementId, rowNo, caption.slice(0, 200), stored.objectKey, stored.sha256, stored.contentType, stored.byteSize, stored.fileName, actorPartyId],
+  );
+  await appendAudit(tx, {
+    action: 'inspection.photo_add',
+    object: { type: 'inspection', id: record.id },
+    payload: { caseId: record.caseId, photoId: id, byteSize: stored.byteSize, supplementId },
+  });
+  return toPhoto(rows[0]);
+}
+
+export type RemovePhotoResult = { ok: true; objectKey: string } | { ok: false; reason: 'not_found' | 'immutable_use_supplement' };
+
+/** 刪草稿照片。回傳 object_key 讓 route 在提交後刪 FileStore 的檔案。補充紀錄的照片與送出後的照片不得刪。 */
+export async function removeDraftPhoto(tx: OrgTx, input: { caseId: string; recordId: string; photoId: string }): Promise<RemovePhotoResult> {
+  const record = await findRecord(tx, input.caseId, { id: input.recordId }, 'lessor', true);
+  if (!record) return { ok: false, reason: 'not_found' };
+  if (record.state !== 'draft') return { ok: false, reason: 'immutable_use_supplement' };
+  const { rows } = await tx.query<{ object_key: string }>(
+    `DELETE FROM org.inspection_photos WHERE id = $1 AND record_id = $2 AND case_id = $3 AND supplement_id IS NULL AND org_id = ${ORG} RETURNING object_key`,
+    [input.photoId, record.id, input.caseId],
+  );
+  if (rows.length === 0) return { ok: false, reason: 'not_found' };
+  await appendAudit(tx, {
+    action: 'inspection.photo_remove',
+    object: { type: 'inspection', id: record.id },
+    payload: { caseId: record.caseId, photoId: input.photoId },
+  });
+  return { ok: true, objectKey: rows[0].object_key };
+}
+
+// --- 補充紀錄 -----------------------------------------------------------------------------------------------
+
+export type SupplementFailure = 'not_found' | 'record_is_draft' | 'too_many_photos';
+
+export type SupplementResult = { ok: true; supplement: InspectionSupplement; photos: InspectionPhoto[] } | { ok: false; reason: SupplementFailure };
+
+export interface SupplementPhotoInput {
+  stored: StoredPhoto;
+  caption: string;
+}
+
+async function insertSupplement(
+  tx: OrgTx,
+  input: { caseId: string; recordId: string; actorPartyId: string; side: SupplementSide; supplement: SupplementInput; photos: SupplementPhotoInput[] },
+): Promise<SupplementResult> {
+  const record = await findRecord(tx, input.caseId, { id: input.recordId }, input.side === 'lessee_side' ? 'lessee' : 'lessor', true);
+  if (!record) return { ok: false, reason: 'not_found' };
+  // 補充紀錄在待承租人確認與已確認都允許，草稿不允許（承租人讀不到草稿，所以只有出租方會走到這裡）
+  if (!decideHandoverRecordTransition(record.state, { type: 'add_supplement' }).ok) return { ok: false, reason: 'record_is_draft' };
+  if (input.photos.length > MAX_PHOTOS_PER_SUPPLEMENT) return { ok: false, reason: 'too_many_photos' };
+
+  const id = newUlid();
+  const { rows } = await tx.query<{ created_at: Date; display_name: string }>(
+    `WITH ins AS (
+       INSERT INTO org.inspection_supplements (id, org_id, case_id, record_id, author_party_id, author_side, stance, body)
+       VALUES ($1, ${ORG}, $2, $3, $4, $5, $6, $7) RETURNING created_at, author_party_id)
+     SELECT ins.created_at, p.display_name FROM ins JOIN control.parties p ON p.id = ins.author_party_id`,
+    [id, record.caseId, record.id, input.actorPartyId, input.side, input.supplement.stance, input.supplement.body],
+  );
+  const photos: InspectionPhoto[] = [];
+  for (const photo of input.photos) photos.push(await insertPhoto(tx, record, id, input.actorPartyId, photo.stored, null, photo.caption));
+  await appendAudit(tx, {
+    action: 'inspection.supplement',
+    object: { type: 'inspection', id: record.id },
+    payload: { caseId: record.caseId, supplementId: id, side: input.side, stance: input.supplement.stance, photoCount: photos.length },
+  });
+  return {
+    ok: true,
+    supplement: {
+      id,
+      recordId: record.id,
+      authorSide: input.side,
+      authorName: rows[0].display_name,
+      stance: input.supplement.stance,
+      body: input.supplement.body,
+      createdAt: rows[0].created_at.toISOString(),
+    },
+    photos,
+  };
+}
+
+/** 出租方補充。送出後（待承租人確認與已確認）才能補充。 */
+export function addLessorSupplement(
+  tx: OrgTx,
+  input: { caseId: string; recordId: string; actorPartyId: string; supplement: SupplementInput; photos: SupplementPhotoInput[] },
+): Promise<SupplementResult> {
+  return insertSupplement(tx, { ...input, side: 'lessor_side' });
+}
+
+// --- 承租人（只有這兩個寫入方法，收 CaseMemberTx）--------------------------------------------------------------
+
+/** 目前這個交易的 party。讀自資料庫的 app.party_id，不收呼叫端傳入的值。 */
+async function actorParty(tx: CaseMemberTx): Promise<string> {
+  const { rows } = await tx.query<{ party_id: string }>(`SELECT current_setting('app.party_id', true) AS party_id`);
+  return rows[0].party_id;
+}
+
+/** 承租人端只服務承租人與共同承租人。出租人、屋主等關係的 party 即使通過 authorize()，也不得從這裡寫。 */
+function requireLessee(tx: CaseMemberTx): void {
+  if (!tx.relations.some(isTenantRelation)) throw new Forbidden('not_a_member', 'inspection.confirm', { type: 'case', id: tx.caseId });
+}
+
+/** 承租人讀點交紀錄。看不到草稿。 */
+export async function listInspectionsForLessee(tx: CaseMemberTx): Promise<InspectionView[]> {
+  requireLessee(tx);
+  return listInspections(tx, tx.caseId, 'lessee');
+}
+
+/** 承租人下載照片前查檔案紀錄。看不到草稿的照片。 */
+export async function findPhotoFileForLessee(tx: CaseMemberTx, recordId: string, photoId: string): Promise<PhotoFile | null> {
+  requireLessee(tx);
+  return findPhotoFile(tx, tx.caseId, recordId, photoId, 'lessee');
+}
+
+export type ConfirmFailure = 'not_found' | 'invalid_transition' | 'not_a_lessee';
+
+export type ConfirmResult =
+  | { ok: true; view: InspectionView; alreadyConfirmed: boolean; completed: boolean }
+  | { ok: false; reason: ConfirmFailure };
+
+/**
+ * 承租人確認（固定的 repository 方法，經 withCaseMemberTx）。紀錄必須在待承租人確認。
+ * 多位承租人時全部確認才算完成（事實檔 F4）：每位寫一列確認，最後一位確認時把紀錄標為已確認，同一個交易寫稽核。
+ * 已經確認過的人再按一次不報錯，只重新判定是否完成。平台與出租方沒有代為確認的路徑。
+ */
+export async function confirmInspection(tx: CaseMemberTx, recordId: string): Promise<ConfirmResult> {
+  requireLessee(tx);
+  const actor = await actorParty(tx);
+  const record = await findRecord(tx, tx.caseId, { id: recordId }, 'lessee', true);
+  if (!record) return { ok: false, reason: 'not_found' };
+  const required = await requiredLessees(tx, tx.caseId);
+  const confirmed = await confirmedPartyIds(tx, record.id);
+  const decision = decideLesseeConfirmation({
+    state: record.state,
+    actorPartyId: actor,
+    requiredPartyIds: required.map((l) => l.partyId),
+    confirmedPartyIds: confirmed,
+  });
+  if (!decision.ok) return { ok: false, reason: decision.reason };
+
+  if (!decision.alreadyConfirmed) {
+    const relation = required.find((l) => l.partyId === actor)!.relation;
+    await tx.query(
+      `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, ${ORG}, $2, $3, $4, $5)`,
+      [newUlid(), tx.caseId, record.id, actor, relation],
+    );
+    await appendAudit(tx, {
+      action: 'inspection.confirm',
+      object: { type: 'inspection', id: record.id },
+      payload: { caseId: tx.caseId, confirmed: decision.progress.confirmedCount, required: decision.progress.requiredCount },
+    });
+  }
+  const completed = decision.state === 'confirmed';
+  if (completed) {
+    await tx.query(
+      `UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1 AND case_id = $2 AND org_id = ${ORG}`,
+      [record.id, tx.caseId],
+    );
+    await appendAudit(tx, { action: 'inspection.complete', object: { type: 'inspection', id: record.id }, payload: { caseId: tx.caseId, kind: record.kind } });
+  }
+  return { ok: true, view: (await getInspection(tx, tx.caseId, record.id, 'lessee'))!, alreadyConfirmed: decision.alreadyConfirmed, completed };
+}
+
+/** 承租人補充前的檢查（route 在寫 FileStore 之前呼叫，失敗就不寫檔）。成功回案件所在的組織，照片的 key 用它組。 */
+export async function prepareLesseeSupplement(
+  tx: CaseMemberTx,
+  recordId: string,
+): Promise<{ ok: true; orgId: string } | { ok: false; reason: 'not_found' | 'record_is_draft' }> {
+  requireLessee(tx);
+  const checked = await checkCanSupplement(tx, tx.caseId, recordId, 'lessee');
+  return checked.ok ? { ok: true, orgId: tx.orgId } : checked;
+}
+
+/** 承租人補充（含不同意）。送出後都能補充，不必先確認。 */
+export function addLesseeSupplement(
+  tx: CaseMemberTx,
+  input: { recordId: string; supplement: SupplementInput; photos: SupplementPhotoInput[] },
+): Promise<SupplementResult> {
+  requireLessee(tx);
+  return actorParty(tx).then((actorPartyId) =>
+    insertSupplement(tx, { caseId: tx.caseId, recordId: input.recordId, actorPartyId, side: 'lessee_side', supplement: input.supplement, photos: input.photos }),
+  );
+}
+
+/** 補充紀錄寫檔前的檢查（承租人）：紀錄存在而且不在草稿。route 在寫 FileStore 之前呼叫，失敗就不寫檔。 */
+export async function checkCanSupplement(tx: OrgTx, caseId: string, recordId: string, audience: InspectionAudience): Promise<{ ok: true } | { ok: false; reason: 'not_found' | 'record_is_draft' }> {
+  const record = await findRecord(tx, caseId, { id: recordId }, audience);
+  if (!record) return { ok: false, reason: 'not_found' };
+  return decideHandoverRecordTransition(record.state, { type: 'add_supplement' }).ok ? { ok: true } : { ok: false, reason: 'record_is_draft' };
+}

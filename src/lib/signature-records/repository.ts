@@ -3,12 +3,16 @@
 // 形狀照 src/lib/contracts/repository.ts：第一個參數是 withTx 給的 tx（OrgTx），
 // 不傳 org_id：INSERT 取交易的 app.org_id，查詢靠 RLS 篩選。別的組織的合約和不存在的合約沒有差別。
 //
-// 前三個函式在簽署模組的交易內被合約訂閱者呼叫（`onSent`、`onOutcome`），與簽署進度同一個交易。
+// 前三個函式在簽署模組的交易內被訂閱者呼叫（`onSent`、`onOutcome`），與簽署進度同一個交易。
+// 它們收簽署標的（種類加 ID）。表有標的種類欄（db/migrations/0103）：合約的 ID 放 contract_id，
+// 其他種類放 other_subject_id。段一只放行合約，其他種類由資料庫的形狀 CHECK 擋下，點交證明在段二接上。
+// 後兩個讀取函式的回應帶 contractId，只讀合約。
 // 快照欄位是 jsonb，讀出來就是物件。
 
 import type { LicenseKind } from '../labels';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import type { SigningSubject } from '../signing-module/provider';
 import type { SignerRole } from '../types';
 import type { CredentialSnapshot, SignatureSnapshot } from './snapshot';
 import type { PendingSignRecord, SignatureRecord, SignatureRecordDetail, SignatureRecordInput } from './types';
@@ -20,21 +24,24 @@ import type { PendingSignRecord, SignatureRecord, SignatureRecordDetail, Signatu
  */
 export async function insertSignatureRecords(
   tx: OrgTx,
-  contractId: string,
+  subject: SigningSubject,
   records: readonly SignatureRecordInput[],
 ): Promise<void> {
   for (const r of records) {
     await tx.query(
       `INSERT INTO org.signature_records
-         (id, org_id, contract_id, signer_id, rule_id, statute_ref, rule_version, practitioner_id, employment_id,
-          entity_id, license_kind, concurrent_roles, snapshot_at_send)
-       VALUES ($1, current_setting('app.org_id', true), $2, (
+         (id, org_id, subject_type, contract_id, other_subject_id, signer_id, rule_id, statute_ref, rule_version,
+          practitioner_id, employment_id, entity_id, license_kind, concurrent_roles, snapshot_at_send)
+       VALUES ($1, current_setting('app.org_id', true), $2::text,
+         CASE WHEN $2::text = 'contract' THEN $3::text END,
+         CASE WHEN $2::text <> 'contract' THEN $3::text END, (
            SELECT s.id FROM org.signers s JOIN org.sign_tasks t ON t.id = s.sign_task_id AND t.org_id = s.org_id
-            WHERE t.subject_type = 'contract' AND t.subject_id = $2 AND s.position = $3
-         ), $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb)`,
+            WHERE t.subject_type = $2::text AND t.subject_id = $3::text AND s.position = $4
+         ), $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb)`,
       [
         newUlid(),
-        contractId,
+        subject.type,
+        subject.id,
         r.signerIndex,
         r.ruleId,
         r.statuteRef,
@@ -51,14 +58,14 @@ export async function insertSignatureRecords(
 }
 
 /** 還沒補 snapshot_at_sign 的紀錄，含對應簽署人的 email。 */
-export async function listPendingSignRecords(tx: OrgTx, contractId: string): Promise<PendingSignRecord[]> {
+export async function listPendingSignRecords(tx: OrgTx, subject: SigningSubject): Promise<PendingSignRecord[]> {
   const { rows } = await tx.query<{ ruleId: string; practitionerId: string; licenseKind: string; signerEmail: string }>(
     `SELECT r.rule_id AS "ruleId", r.practitioner_id AS "practitionerId", r.license_kind AS "licenseKind",
             s.email AS "signerEmail"
        FROM org.signature_records r JOIN org.signers s ON s.id = r.signer_id AND s.org_id = r.org_id
-      WHERE r.contract_id = $1 AND r.snapshot_at_sign IS NULL
+      WHERE r.subject_type = $1 AND r.subject_id = $2 AND r.snapshot_at_sign IS NULL
       ORDER BY r.id`,
-    [contractId],
+    [subject.type, subject.id],
   );
   return rows.map((r) => ({ ...r, licenseKind: r.licenseKind as LicenseKind }));
 }
@@ -66,14 +73,14 @@ export async function listPendingSignRecords(tx: OrgTx, contractId: string): Pro
 /** 補 snapshot_at_sign。只在還是空的時候寫入，回傳是否寫入。 */
 export async function completeSignSnapshot(
   tx: OrgTx,
-  contractId: string,
+  subject: SigningSubject,
   ruleId: string,
   snapshot: SignatureSnapshot,
 ): Promise<boolean> {
   const { rows } = await tx.query(
-    `UPDATE org.signature_records SET snapshot_at_sign = $3::jsonb
-      WHERE contract_id = $1 AND rule_id = $2 AND snapshot_at_sign IS NULL RETURNING id`,
-    [contractId, ruleId, JSON.stringify(snapshot)],
+    `UPDATE org.signature_records SET snapshot_at_sign = $4::jsonb
+      WHERE subject_type = $1 AND subject_id = $2 AND rule_id = $3 AND snapshot_at_sign IS NULL RETURNING id`,
+    [subject.type, subject.id, ruleId, JSON.stringify(snapshot)],
   );
   return rows.length > 0;
 }

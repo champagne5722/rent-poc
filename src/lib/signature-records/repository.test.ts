@@ -69,11 +69,11 @@ beforeEach(async () => {
   });
 });
 
-const insert = async (...records: SignatureRecordInput[]) => inA((tx) => insertSignatureRecords(tx, contractId, records));
+const insert = async (...records: SignatureRecordInput[]) => inA((tx) => insertSignatureRecords(tx, { type: 'contract', id: contractId }, records));
 const list = () => inA((tx) => listSignatureRecords(tx, contractId));
 const complete = (snapshot: Parameters<typeof completeSignSnapshot>[3]) =>
-  inA((tx) => completeSignSnapshot(tx, contractId, RULE_ID, snapshot));
-const pending = () => inA((tx) => listPendingSignRecords(tx, contractId));
+  inA((tx) => completeSignSnapshot(tx, { type: 'contract', id: contractId }, RULE_ID, snapshot));
+const pending = () => inA((tx) => listPendingSignRecords(tx, { type: 'contract', id: contractId }));
 
 describe('寫入與讀回', () => {
   it('只為執業人員寫一列，並參照簽署人列', async () => {
@@ -210,5 +210,62 @@ describe('migration 0009', () => {
       db.query<{ t: string | null }>("SELECT to_regclass('org.contract_credential_snapshots')::text AS t"),
     );
     expect(rows[0].t).toBeNull();
+  });
+});
+
+// MIL-138 段一：簽章紀錄支援合約以外的簽署標的（migration 0103）。
+describe('簽署標的（MIL-138 段一）', () => {
+  it('合約的列：標的種類是合約，標的 ID 就是合約 ID', async () => {
+    await insert(await inputOf());
+    const { rows } = await inA((tx) =>
+      tx.query<Record<string, unknown>>(
+        'SELECT subject_type, contract_id, other_subject_id, subject_id FROM org.signature_records',
+      ),
+    );
+    expect(rows).toEqual([{ subject_type: 'contract', contract_id: contractId, other_subject_id: null, subject_id: contractId }]);
+  });
+
+  it('讀取回應的欄位與升級前相同：沒有多出標的欄位', async () => {
+    await insert(await inputOf());
+    const [record] = await list();
+    expect(Object.keys(record).sort()).toEqual(
+      [
+        'concurrentRoles', 'contractId', 'createdAt', 'employmentId', 'entityId', 'id', 'licenseKind', 'practitionerId',
+        'ruleId', 'ruleVersion', 'signerId', 'snapshotAtSend', 'snapshotAtSign', 'statuteRef',
+      ].sort(),
+    );
+  });
+
+  it('段一只啟用合約：其他種類的標的寫不進來，資料庫的形狀 CHECK 擋下', async () => {
+    const certificateId = newUlid();
+    await inA((tx) =>
+      insertSignTask(tx, {
+        provider: 'mock',
+        taskRef: 'task-certificate',
+        subject: { type: 'handover_certificate', id: certificateId },
+        signers: [
+          { role: 'party_b', name: '王租客', email: 'tenant@example.com' },
+          { role: 'practitioner', name: '陳怡君', email: 'chen.yijun@beichen.example.com' },
+        ],
+      }),
+    );
+    const record = await inputOf({ signerIndex: 1 });
+    await expect(
+      inA((tx) => insertSignatureRecords(tx, { type: 'handover_certificate', id: certificateId }, [record])),
+    ).rejects.toThrow(/subject_shape/);
+    expect(await list()).toEqual([]);
+  });
+
+  it('標的種類不同時不會互相讀到：用別的種類查同一個 ID 查不到', async () => {
+    await insert(await inputOf());
+    expect(await inA((tx) => listPendingSignRecords(tx, { type: 'handover_certificate', id: contractId }))).toEqual([]);
+    expect(await inA((tx) => listPendingSignRecords(tx, { type: 'contract', id: contractId }))).toHaveLength(1);
+    const registry = createSeedPracticeRegistry({ today: () => '2026-11-10' });
+    const chen = (await registry.getPractitioner('pr-chen', { licenseKind: 'master_lease' }))!;
+    const snapshot = buildCredentialSnapshot(chen, AT_SIGN);
+    expect(
+      await inA((tx) => completeSignSnapshot(tx, { type: 'handover_certificate', id: contractId }, RULE_ID, snapshot)),
+    ).toBe(false);
+    expect((await list())[0].snapshotAtSign).toBeNull();
   });
 });
