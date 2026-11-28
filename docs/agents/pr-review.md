@@ -10,6 +10,7 @@
 |---|---|
 | `.github/workflows/pr-review.yml` | 觸發條件、權限、上限值、模型。 |
 | `.github/pr-review-prompt.md` | 給模型的審查指示。主控能直接改。 |
+| `docs/agents/frontend-guidance.md` | 前端檢查清單。腳本把它放進依據文件區（MIL-229）。 |
 | `scripts/ci/pr-review.mjs` | 流程：讀 PR、量長度、呼叫 API、貼留言。 |
 | `scripts/ci/pr-review-core.mjs` | 純函式：判斷、截斷、結構化輸出、錯誤分類、留言格式。 |
 | `scripts/ci/pr-review.test.mjs` | 單元測試，用假的 client，不連網路。 |
@@ -39,6 +40,18 @@ Max 方案附的 API 額度涵蓋 Claude API、Managed Agents 與 Claude Agent S
 - 建議：建一個專用 workspace，並在 Workspaces 頁設花費上限。Default Workspace 不能設上限。金鑰限定在那個 workspace。
 - 金鑰只有使用者能放。agent 不得取得、要求或寫入金鑰。
 - 沒有金鑰時，工作印「沒有設定金鑰，略過審查」後成功結束。
+
+## 前端指引
+
+diff 含 `.tsx`、`.css` 或 `.module.css` 時，審查對照 `docs/agents/frontend-guidance.md`（MIL-229）。
+
+- 清單檔由腳本放進依據文件區（`scripts/ci/pr-review.mjs` 的 `CONTEXT_FILES`）。CI 上沒有 Chrome 的外掛，所以審查只靠 repo 內的這份清單。
+- 結果放在 Standards 面。項目的 `title` 以「前端指引：」開頭，`rule` 寫 `frontend-guidance.md` 加條目編號，例如 `H4`。
+- 條目寫「必須」或「不得」，不符合時是退回項（`blocking` 為真）。條目寫「建議」，不符合時列在「建議」小節，不算退回項。
+- diff 沒有前端檔時，不出現前端指引的項目。
+- 只審查 diff 新增或修改的行。既有畫面的差距由 MIL-230 盤點，不在 PR 審查退回。
+- 清單與 `DESIGN.md` 或 eslint 衝突時，以 `DESIGN.md` 與 eslint 為準。衝突列在清單檔尾的差異表。
+- 留言沒有獨立的「前端指引」小節。要獨立小節得改輸出的 JSON 結構與留言格式，那是腳本的改動，不在 MIL-229 的範圍。
 
 ## 什麼時候不審查
 
@@ -112,7 +125,7 @@ PR 上已有一則有效的審查時，失敗不會蓋掉它。腳本保留原�
 
 接著依序是：
 
-1. Standards 面：違反 `AGENTS.md`、`docs/agents/implementing.md`、`GLOSSARY.md` 的 `_Avoid_` 欄，以及程式碼壞味道的問題。
+1. Standards 面：違反 `AGENTS.md`、`docs/agents/implementing.md`、`docs/agents/frontend-guidance.md`、`GLOSSARY.md` 的 `_Avoid_` 欄，以及程式碼壞味道的問題。前端指引的項目標題以「前端指引：」開頭。
 2. Spec 面：逐條驗收條件的對照表，加上超出範圍的行為。
 3. 建議：`blocking` 為假的項目。沒有這類項目時不出現。
 4. 安全面的檢查點：只在 diff 動到 migration 或 route 時出現。
