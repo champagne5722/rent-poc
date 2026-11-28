@@ -6,13 +6,14 @@
   gap: var(--space-md);
   min-inline-size: 0;
   margin: 0;
-  padding: var(--space-md);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-lg);
+  padding: 0;
+  border: 0;
 }
 
 .legend {
-  padding-inline: var(--space-xs);
+  padding: 0;
+  margin-block-end: var(--space-sm);
+  font-size: var(--type-section-title-size);
   font-weight: var(--type-section-title-weight);
 }
 
@@ -58,13 +59,13 @@
 .rowGroup {
   min-inline-size: 0;
   margin: 0;
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-md);
+  padding: var(--space-sm) 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--color-hairline);
 }
 
 .rowGroup > legend {
-  padding-inline: var(--space-xxs);
+  padding: 0 var(--space-xs) 0 0;
   color: var(--color-ink-muted);
 }
 

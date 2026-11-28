@@ -276,7 +276,9 @@ export default function RosterEditor({ value, onChange, errors, submitted, serve
           )}
         </>
       )}
-      <FieldError field={ROSTER_FIELD.summary} message={summaryMessage} />
+      <div id={ROSTER_FIELD.summary} tabIndex={-1}>
+        <FieldError field={ROSTER_FIELD.summary} message={summaryMessage} />
+      </div>
     </fieldset>
   );
 }
