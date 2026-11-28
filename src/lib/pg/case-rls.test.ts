@@ -208,7 +208,7 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
       }
       for (const id of [caseId, otherCaseId]) {
         await tx.query(
-          `INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'master_lease', '測試案件')`,
+          `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title) VALUES ($1, $2, 'lease', 'active', NULL, 'sublease', '測試案件')`,
           [id, host],
         );
       }
