@@ -81,8 +81,8 @@ describe('必附條件與印哪一份', () => {
 
   it('送簽之後只印凍結的內容，沒有內容就不印', () => {
     const saved = filledManagementAnnex();
-    expect(statusAnnexOf('pending', 'management', { templateVersion: 3, statusAnnex: saved })).toBe(saved);
-    expect(statusAnnexOf('pending', 'management', { templateVersion: 3 })).toBeNull();
+    expect(statusAnnexOf('awaiting_tenant', 'management', { templateVersion: 3, statusAnnex: saved })).toBe(saved);
+    expect(statusAnnexOf('awaiting_tenant', 'management', { templateVersion: 3 })).toBeNull();
   });
 
   it('v2 以下不印，欄位留有內容也不印', () => {

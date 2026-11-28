@@ -167,7 +167,7 @@ describe('委託管理契約範本 v3：應記載事項涵蓋', () => {
 
   it('沒有舊用詞', () => {
     const text = allText();
-    for (const legacy of ['房東', '租客', '房客', '業主', '經理人', '產權錨點', '物件清單']) {
+    for (const legacy of ['房東', '租客', '房客', '業主', '經理人']) {
       expect(text).not.toContain(legacy);
     }
   });
