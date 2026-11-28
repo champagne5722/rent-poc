@@ -6,8 +6,9 @@
 // 儲存：內容收在 `LeaseContractFields.statusAnnex`（合約欄位快照），不另開資料表。理由見 README。
 
 import type { ContractType } from '../labels';
+import { usesManagementNotice } from '../management-notice';
 import { evaluateRouting } from '../signature-routing';
-import type { ContractStatus } from '../types';
+import type { ContractStatus, TemplateBinding } from '../types';
 import {
   STATUS_ANNEX_ITEMS,
   STATUS_ANNEX_NOTE_MAX,
@@ -15,6 +16,7 @@ import {
   STATUS_ANNEX_UNFILLED_LABEL,
   STATUS_ANNEX_VERSION,
 } from './items';
+import { defaultManagementStatusAnnex } from './management';
 import { STATUS_ANNEX_STATUSES, type StatusAnnex, type StatusAnnexRow } from './types';
 
 export {
@@ -26,6 +28,14 @@ export {
   type StatusAnnexItemDef,
 } from './items';
 export { STATUS_ANNEX_STATUSES, type StatusAnnex, type StatusAnnexRow, type StatusAnnexStatus } from './types';
+export {
+  MANAGEMENT_STATUS_ANNEX_ITEMS,
+  MANAGEMENT_STATUS_ANNEX_VERSION,
+  defaultManagementStatusAnnex,
+  managementStatusAnnexIssues,
+  managementStatusLabel,
+  type ManagementStatusAnnexItemDef,
+} from './management';
 
 /** 附件頁與編輯區用的名稱。法定文件名是現況確認書（GLOSSARY）。 */
 export const STATUS_ANNEX_TITLE = '現況確認附件';
@@ -80,12 +90,16 @@ export function statusAnnexInputError(value: unknown): string | null {
 }
 
 /**
- * 這份合約必不必附現況確認附件。只問簽章分流規則表：簽署序列有席位要求 `status_annex` 頁就必附。
- * 附件跟著轉租合約（ADR-0030 決議 6）。轉租合約與案件種類是轉租的租賃合約（舊資料）有這個附件，
- * 委託管理合約與包租合約沒有，包租合約即使規則表有要求也不附（MIL-199）。分流條件沒有或不合法時不附。
+ * 這份合約必不必附現況確認附件。租賃類合約只問簽章分流規則表：簽署序列有席位要求 `status_annex` 頁就必附。
+ * 附件跟著轉租合約（ADR-0030 決議 6）。轉租合約與案件種類是轉租的租賃合約（舊資料）有這個附件，包租合約沒有，
+ * 包租合約即使規則表有要求也不附（MIL-199）。分流條件沒有或不合法時不附。
+ *
+ * 委託管理合約看範本版本：v3 起附委託管理標的現況確認書（MIL-238，公告應記載事項第八點第一項），
+ * v2 以下不附。要判斷委託管理合約時必須帶 `binding`（合約欄位含範本綁定）。沒帶時回 false，舊的呼叫端行為不變。
  */
-export function statusAnnexRequired(routing: unknown, contractType: ContractType): boolean {
-  if (contractType === 'management' || contractType === 'master_lease') return false;
+export function statusAnnexRequired(routing: unknown, contractType: ContractType, binding?: TemplateBinding): boolean {
+  if (contractType === 'management') return binding !== undefined && usesManagementNotice(binding);
+  if (contractType === 'master_lease') return false;
   const evaluation = evaluateRouting(routing, contractType);
   return evaluation.ok && evaluation.plan.seats.some((seat) => seat.requiredFieldPages.includes('status_annex'));
 }
@@ -98,10 +112,10 @@ export function statusAnnexRequired(routing: unknown, contractType: ContractType
 export function statusAnnexOf(
   status: ContractStatus,
   contractType: ContractType,
-  fields: { routing?: unknown; statusAnnex?: StatusAnnex },
+  fields: { routing?: unknown; statusAnnex?: StatusAnnex } & TemplateBinding,
 ): StatusAnnex | null {
-  if (!statusAnnexRequired(fields.routing, contractType)) return null;
-  if (status === 'draft') return fields.statusAnnex ?? defaultStatusAnnex();
+  if (!statusAnnexRequired(fields.routing, contractType, fields)) return null;
+  if (status === 'draft') return fields.statusAnnex ?? (contractType === 'management' ? defaultManagementStatusAnnex() : defaultStatusAnnex());
   return fields.statusAnnex ?? null;
 }
 

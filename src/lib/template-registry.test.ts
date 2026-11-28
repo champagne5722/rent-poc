@@ -23,15 +23,21 @@ describe('範本依合約類型查詢', () => {
     expect(optionalClausesFor('lease')).toBe(OPTIONAL_CLAUSES);
   });
 
-  it('委託管理合約的範本是委託管理租賃住宅契約書 v2，簡化示意條文，沒有選用條款，登錄保留 v1', () => {
+  it('委託管理合約的範本是委託管理租賃住宅契約書 v3，依公告逐點撰寫，沒有選用條款，登錄保留 v1、v2（MIL-238）', () => {
     expect(currentTemplate('management')).toMatchObject({
       id: 'management-agreement',
       name: '委託管理租賃住宅契約書',
-      version: 2,
+      version: 3,
       legalReviewed: false,
     });
-    expect(templatesFor('management').map((t) => t.version)).toEqual([1, 2]);
+    expect(currentTemplate('management')?.note).toContain('應記載及不得記載事項');
+    expect(templatesFor('management').map((t) => t.version)).toEqual([1, 2, 3]);
     expect(optionalClausesFor('management')).toEqual([]);
+  });
+
+  it('委託管理 v1、v2 維持原本的說明，已建立的合約查得到它們', () => {
+    expect(boundTemplateOf('management', { templateId: 'management-agreement', templateVersion: 2 })?.note).toContain('簡化示意條文');
+    expect(boundTemplateOf('management', { templateId: 'management-agreement', templateVersion: 1 })?.name).toBe('委託管理契約');
   });
 });
 
