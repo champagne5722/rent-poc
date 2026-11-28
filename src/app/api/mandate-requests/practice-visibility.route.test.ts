@@ -20,6 +20,7 @@ import { SESSION_COOKIE } from '@/lib/auth/config';
 import { withTx } from '@/lib/pg/database';
 import { newUlid } from '@/lib/pg/ulid';
 import { GET as getCases } from '../cases/route';
+import { GET as getContractOne } from '../contracts/[id]/route';
 import { POST as postContract } from '../contracts/route';
 import { GET as getPropertyOne, PUT as putProperty, DELETE as deleteProperty } from '../properties/[id]/route';
 import { POST as postAnchorKey } from '../properties/[id]/anchor-key/route';
@@ -546,6 +547,10 @@ describe('找出所有讀物件的路徑：列不可見時的行為', () => {
     const caseRows = await sqlAs<{ title: string; property_id: string }>(practice, 'SELECT title, property_id FROM org.cases WHERE id = $1', [caseId]);
     expect(caseRows).toEqual([{ title: titleBefore, property_id: row.id }]);
     expect((await sqlAs(practice, 'SELECT id FROM org.contracts WHERE id = $1', [contractId])).length).toBe(1);
+    // 合約詳情照常讀得到：它的欄位快照不依賴物件列，讀不到物件列時顯示編碼是空值
+    const contractRes = await getContractOne(jsonRequest('/x', 'GET'), { params: Promise.resolve({ id: contractId as string }) } as never);
+    expect(contractRes.status).toBe(200);
+    expect((await json(contractRes)).data).toMatchObject({ id: contractId, property_id: row.id });
     const list = (await json(await getCases(jsonRequest('/api/cases', 'GET') as never))).data as Array<{ id: string }>;
     expect(list.map((c) => c.id)).toContain(caseId);
     // 但物件讀不到：以物件過濾案件、物件詳情都與不存在相同
