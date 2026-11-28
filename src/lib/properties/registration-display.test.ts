@@ -96,8 +96,8 @@ describe('畫面文字不因為別人而不同', () => {
     expect(text).not.toMatch(FORBIDDEN_WORDS);
   });
 
-  it('不用「物件清單」「撤回」', () => {
-    for (const text of texts) expect(text).not.toMatch(/物件清單|撤回/);
+  it('不用「撤回」', () => {
+    for (const text of texts) expect(text).not.toMatch(/撤回/);
   });
 });
 

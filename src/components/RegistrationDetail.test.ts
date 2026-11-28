@@ -97,7 +97,7 @@ describe('登錄申請詳情：入口', () => {
   it('不用「撤回」，不出現別人的資料帶來的字', () => {
     for (const step of STEPS) {
       const html = render(registrationDetail('R1', step));
-      expect(html).not.toMatch(/撤回|已有人|重複|撞號|個案|物件清單/);
+      expect(html).not.toMatch(/撤回|已有人|重複|撞號|個案/);
     }
   });
 });

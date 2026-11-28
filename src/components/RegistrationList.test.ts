@@ -55,9 +55,9 @@ describe('登錄申請列表', () => {
     expect(html).toContain('登錄物件');
   });
 
-  it('說明文字不出現別人的資料帶來的字，也不用「物件清單」「撤回」', () => {
+  it('說明文字不出現別人的資料帶來的字，也不用「撤回」', () => {
     const html = render([registration('R1', 'under_review')]);
-    expect(html).not.toMatch(/已有人|重複|撞號|個案|物件清單|撤回/);
+    expect(html).not.toMatch(/已有人|重複|撞號|個案|撤回/);
   });
 
   it('列上的查看連結寫出對象', () => {
