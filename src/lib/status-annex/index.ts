@@ -16,7 +16,7 @@ import {
   STATUS_ANNEX_UNFILLED_LABEL,
   STATUS_ANNEX_VERSION,
 } from './items';
-import { defaultManagementStatusAnnex } from './management';
+import { defaultManagementStatusAnnex, managementStatusLabel } from './management';
 import { STATUS_ANNEX_STATUSES, type StatusAnnex, type StatusAnnexRow } from './types';
 
 export {
@@ -119,15 +119,16 @@ export function statusAnnexOf(
   return fields.statusAnnex ?? null;
 }
 
-function rowSummary(row: StatusAnnexRow): string {
+function rowSummary(row: StatusAnnexRow, kind: StatusAnnex['kind']): string {
   if (row.status === null) return `${row.label}：${STATUS_ANNEX_UNFILLED_LABEL}`;
   const note = row.note.trim() === '' ? '' : `（${row.note.trim()}）`;
-  return `${row.label}：${STATUS_ANNEX_STATUS_LABELS[row.status]}${note}`;
+  const status = kind === 'management' ? managementStatusLabel(row.id, row.status) : STATUS_ANNEX_STATUS_LABELS[row.status];
+  return `${row.label}：${status}${note}`;
 }
 
 /** 唯讀摘要，一列一行，確認頁與詳情頁用。 */
 export function statusAnnexSummary(annex: StatusAnnex): string[] {
-  return annex.rows.map(rowSummary);
+  return annex.rows.map((row) => rowSummary(row, annex.kind));
 }
 
 /** 附件頁缺少執業人員簽名框的原因。伺服器的送簽前檢查與 wizard 用同一句，確認頁才不會重複列出。 */

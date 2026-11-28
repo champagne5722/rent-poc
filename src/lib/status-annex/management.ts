@@ -40,6 +40,7 @@ const ITEM_BY_ID = new Map(MANAGEMENT_STATUS_ANNEX_ITEMS.map((item) => [item.id,
 export function defaultManagementStatusAnnex(): StatusAnnex {
   return {
     version: MANAGEMENT_STATUS_ANNEX_VERSION,
+    kind: 'management',
     rows: MANAGEMENT_STATUS_ANNEX_ITEMS.map((item) => ({ id: item.id, label: item.label, status: null, note: '' })),
   };
 }

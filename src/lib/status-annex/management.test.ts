@@ -9,6 +9,7 @@ import {
   managementStatusLabel,
   statusAnnexOf,
   statusAnnexRequired,
+  statusAnnexSummary,
 } from './index';
 import { filledManagementAnnex } from '../management-notice-fixtures';
 
@@ -24,6 +25,7 @@ describe('委託管理現況確認書的項目', () => {
   it('預設內容：12 列都沒有狀態，標籤與版本在建立時快照', () => {
     const annex = defaultManagementStatusAnnex();
     expect(annex.version).toBe(MANAGEMENT_STATUS_ANNEX_VERSION);
+    expect(annex.kind).toBe('management');
     expect(annex.rows).toHaveLength(12);
     expect(annex.rows.every((r) => r.status === null && r.note === '')).toBe(true);
     expect(annex.rows.map((r) => r.label)).toEqual(MANAGEMENT_STATUS_ANNEX_ITEMS.map((i) => i.label));
@@ -40,6 +42,19 @@ describe('委託管理現況確認書的項目', () => {
     expect(managementStatusLabel('unnatural_death', 'not_applicable')).toBe('不知道');
     expect(managementStatusLabel('leak', null)).toBe('未填');
     expect(managementStatusLabel('unknown_item', 'normal')).toBe('正常');
+  });
+});
+
+describe('唯讀摘要', () => {
+  it('委託管理的現況確認書用項目自己的狀態用字，租賃的附件維持共用用字', () => {
+    const annex = filledManagementAnnex();
+    const rows = annex.rows.map((r) => (r.id === 'leak' ? { ...r, status: 'defect' as const, note: '浴室天花板' } : r));
+    const lines = statusAnnexSummary({ ...annex, rows });
+    expect(lines).toContain('未登記之改建、增建、加建或違建：無');
+    expect(lines).toContain('滲漏水：有（浴室天花板）');
+    expect(lines).toContain('供水及排水：正常');
+    const lease = statusAnnexSummary({ ...defaultStatusAnnex(), rows: [{ id: 'leak', label: '屋頂與牆面有無漏水或滲水', status: 'defect', note: '' }] });
+    expect(lease).toEqual(['屋頂與牆面有無漏水或滲水：有瑕疵']);
   });
 });
 
