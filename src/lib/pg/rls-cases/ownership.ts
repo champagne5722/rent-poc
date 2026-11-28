@@ -138,6 +138,28 @@ const rosterFunctions: Record<string, RegistryFunctionCase> = {
   },
 };
 
+const consentFunctions: Record<string, RegistryFunctionCase> = {
+  'registry.check_co_owner_consent': {
+    probe: (tx, { unitId }) => tx.query('SELECT registry.check_co_owner_consent($1) AS r', [unitId]),
+    reason:
+      '送簽前檢查共有人的同意門檻（MIL-226，民法第 820 條第 1 項）。出面簽約的組織取自呼叫者的 app.org_id，不收組織參數，也不收同意書涵蓋的列。呼叫者在這個物件的存續錨點上沒有活的已核對節點，或物件還沒成立時，回 {"status":"not_applicable"}，與單位不存在逐位元相同。物件已成立、呼叫者是已核對的所有權人時，回最新所有權部算出的結果。只讀，不取鎖',
+    disclosure: {
+      kind: 'none',
+      reason:
+        '回 jsonb：status、共有的類型、出面簽約人的列號、是否達標、人數與應有部分的差距，以及候選的列（列號、遮罩姓名、應有部分）。遮罩姓名是呼叫者本來就讀得到的名單。不回任何組織、節點、錨點、租賃單位、送件或營運者的 ID，也不回其他列有沒有對應到平台上的組織：函式沒有讀其他列的對應，其他共有人在不在平台上，回應逐位元相同。不含證號、email、統編與執業人員資料',
+    },
+  },
+  'registry.practice_co_owner_consent_met': {
+    probe: (tx, { unitId }) => tx.query('SELECT registry.practice_co_owner_consent_met($1, $2) AS r', [newUlid(), unitId]),
+    reason:
+      '業者主辦的包租與委託管理，送簽前檢查屋主那一邊的同意門檻（MIL-226）。呼叫者必須是申請的 practice_org_id，申請必須是已接受而且含這個租賃單位。任何一項不符都回 false，與未達門檻相同。申請 ID 是不可猜的 ULID，探測用隨機的 ID 一律得到 false',
+    disclosure: {
+      kind: 'none',
+      reason: '只回 true 或 false。不回差距、遮罩姓名、列號與任何組織、節點、申請或屋主的資料。業者得不到所有權部的內容',
+    },
+  },
+};
+
 const PLATFORM_ONLY =
   '營運者專用，先確認 app.operator_id 是平台組織的成員且 app.org_id 是平台組織，組織成員與其他脈絡呼叫會被拒（MIL-208）';
 
@@ -221,6 +243,6 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
 export const ownershipRls: RlsRegistration = {
   orgTables,
   registryTables,
-  registryFunctions: { ...registryFunctions, ...conflictFunctions, ...rosterFunctions },
+  registryFunctions: { ...registryFunctions, ...conflictFunctions, ...rosterFunctions, ...consentFunctions },
   definerOnlyTables,
 };

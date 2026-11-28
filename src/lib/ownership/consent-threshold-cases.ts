@@ -4,7 +4,7 @@
 //
 // 每個案例是一份所有權部（各列的應有部分）、出面簽約的列、已核對的同意書涵蓋的列。期望值是人工算的，
 // 約分後的 [分子, 分母]。列號從 1 起，遮罩姓名固定是「共有人○<列號>」。
-import type { ConsentRow } from './consent-threshold';
+import type { ConsentEvaluation, ConsentRow } from './consent-threshold';
 
 export type CaseShare = [number, number];
 type Fraction2 = [string, string];
@@ -223,3 +223,26 @@ export const CONSENT_CASES: readonly ConsentCase[] = [
     },
   },
 ];
+
+/** 案例的期望值轉成 evaluateConsent 的輸出形狀，方便整份比對。 */
+export function expectedEvaluation(c: ConsentCase): ConsentEvaluation {
+  const rows = consentRows(c.shares);
+  const pick = (nos: number[]) => nos.map((n) => rows.find((r) => r.rowNo === n)!);
+  const e = c.expected;
+  return {
+    met: e.met,
+    byRule: e.byRule,
+    agreedCount: e.agreedCount,
+    total: c.shares.length,
+    requiredCount: Math.floor(c.shares.length / 2) + 1,
+    agreedShare: { num: e.agreedShare[0], den: e.agreedShare[1] },
+    shareOverHalf: e.shareOverHalf,
+    shareOverTwoThirds: e.shareOverTwoThirds,
+    countGap: e.countGap,
+    shareGapToHalf: { num: e.shareGapToHalf[0], den: e.shareGapToHalf[1] },
+    shareGapToTwoThirds: { num: e.shareGapToTwoThirds[0], den: e.shareGapToTwoThirds[1] },
+    minimalMore: e.minimalMore,
+    candidates: pick(e.candidates),
+    minimalRows: e.minimalRows === null ? null : pick(e.minimalRows),
+  };
+}

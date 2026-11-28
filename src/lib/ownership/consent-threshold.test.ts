@@ -10,35 +10,12 @@ import {
   type ConsentEvaluation,
   type RawCoOwnerConsent,
 } from './consent-threshold';
-import { CONSENT_CASES, consentRows, type ConsentCase } from './consent-threshold-cases';
+import { CONSENT_CASES, consentRows, expectedEvaluation, type ConsentCase } from './consent-threshold-cases';
 
 // 共有人同意門檻的純函式（MIL-226 資料段，民法第 820 條第 1 項）。
 // 與資料庫的對照在 src/lib/pg/co-owner-consent.test.ts，兩邊跑同一份 CONSENT_CASES。
 
 const evaluate = (c: ConsentCase): ConsentEvaluation => evaluateConsent({ rows: consentRows(c.shares), signerRowNo: c.signer, coveredRowNos: c.covered ?? [] });
-
-/** 案例的期望值轉成 evaluateConsent 的輸出形狀，方便整份比對。 */
-export function expectedEvaluation(c: ConsentCase): ConsentEvaluation {
-  const rows = consentRows(c.shares);
-  const pick = (nos: number[]) => nos.map((n) => rows.find((r) => r.rowNo === n)!);
-  const e = c.expected;
-  return {
-    met: e.met,
-    byRule: e.byRule,
-    agreedCount: e.agreedCount,
-    total: c.shares.length,
-    requiredCount: Math.floor(c.shares.length / 2) + 1,
-    agreedShare: { num: e.agreedShare[0], den: e.agreedShare[1] },
-    shareOverHalf: e.shareOverHalf,
-    shareOverTwoThirds: e.shareOverTwoThirds,
-    countGap: e.countGap,
-    shareGapToHalf: { num: e.shareGapToHalf[0], den: e.shareGapToHalf[1] },
-    shareGapToTwoThirds: { num: e.shareGapToTwoThirds[0], den: e.shareGapToTwoThirds[1] },
-    minimalMore: e.minimalMore,
-    candidates: pick(e.candidates),
-    minimalRows: e.minimalRows === null ? null : pick(e.minimalRows),
-  };
-}
 
 describe('evaluateConsent：共用案例', () => {
   it.each(CONSENT_CASES.map((c) => [c.name, c] as const))('%s', (_name, c) => {
