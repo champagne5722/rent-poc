@@ -161,7 +161,7 @@ async function submitted(caseId: string): Promise<string> {
 /** 以主辦組織的脈絡查。FORCE RLS 下擁有者沒有組織脈絡也看不到列，所以不用 kit.asOwner。 */
 const inA = <T,>(fn: (tx: import('@/lib/pg/with-tx').OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
 
-const auditActions = (_caseId: string) =>
+const auditActions = () =>
   inA(async (tx) => (await tx.query<{ action: string }>(`SELECT action FROM audit.events WHERE action LIKE 'inspection.%' ORDER BY seq`)).rows.map((r) => r.action));
 
 describe('POST /api/cases/[id]/inspections：建立入住點交', () => {
@@ -176,7 +176,7 @@ describe('POST /api/cases/[id]/inspections：建立入住點交', () => {
       { rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', condition: '', note: '' },
     ]);
     expect(view.progress).toEqual({ requiredCount: 1, confirmedCount: 0 });
-    expect(await auditActions(caseId)).toEqual(['inspection.create']);
+    expect(await auditActions()).toEqual(['inspection.create']);
   });
 
   it('kind 省略時就是 move_in；退租點交還沒開放（400）', async () => {
@@ -260,7 +260,7 @@ describe('PATCH：改草稿', () => {
     // 只改一個欄位，其他的保留
     const second = await json(await patchDraft(jsonReq('PATCH', { meters: { water: 12 } }), rec(caseId, id)));
     expect(second.data.record.meters).toEqual({ electricity: 1234.5, gas: 56, water: 12 });
-    expect(await auditActions(caseId)).toEqual(['inspection.create', 'inspection.update', 'inspection.update']);
+    expect(await auditActions()).toEqual(['inspection.create', 'inspection.update', 'inspection.update']);
   });
 
   it.each([
@@ -331,7 +331,7 @@ describe('POST submit：送出', () => {
     // 只寄 email，沒有站內通知
     const inApp = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query(`SELECT 1 FROM org.notifications WHERE kind = 'inspection.submitted'`)).rows);
     expect(inApp).toEqual([]);
-    expect(await auditActions(caseId)).toContain('inspection.submit');
+    expect(await auditActions()).toContain('inspection.submit');
   });
 
   it('送出兩次：409 invalid_transition，不再寄信', async () => {
@@ -473,7 +473,7 @@ describe('承租人確認', () => {
     expect(body).toMatchObject({ alreadyConfirmed: false, completed: true });
     expect(body.view.record).toMatchObject({ state: 'confirmed', confirmedAt: expect.any(String) });
     expect(body.view.confirmations).toEqual([expect.objectContaining({ partyId: lessees['lessee1@example.com'], relation: 'lessee' })]);
-    expect(await auditActions(caseId)).toEqual(expect.arrayContaining(['inspection.confirm', 'inspection.complete']));
+    expect(await auditActions()).toEqual(expect.arrayContaining(['inspection.confirm', 'inspection.complete']));
 
     // 出租方改內容：route 先擋（409）。資料庫的觸發器也擋，直接寫 SQL 也過不去
     actAs(kit.orgA);
@@ -604,7 +604,7 @@ describe('補充紀錄', () => {
     const list = (await json(await tenantList(getReq(), ids(caseId)))).data;
     expect(list[0].record.state).toBe('pending_lessee_confirmation');
     expect(list[0].supplements).toHaveLength(1);
-    expect(await auditActions(caseId)).toContain('inspection.supplement');
+    expect(await auditActions()).toContain('inspection.supplement');
   });
 
   it('補充紀錄只增不改：資料庫擋 UPDATE 與 DELETE', async () => {

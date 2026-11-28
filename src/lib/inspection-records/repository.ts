@@ -214,7 +214,7 @@ async function buildView(tx: OrgTx, record: InspectionRecord): Promise<Inspectio
 export async function listInspections(tx: OrgTx, caseId: string, audience: InspectionAudience): Promise<InspectionView[]> {
   const { rows } = await tx.query<RecordRow>(
     `SELECT ${RECORD_COLUMNS} FROM org.inspection_records
-      WHERE case_id = $1 AND org_id = ${ORG} ${audience === 'lessee' ? `AND state <> 'draft'` : ''} ORDER BY kind DESC`,
+      WHERE case_id = $1 AND org_id = ${ORG} ${audience === 'lessee' ? `AND state <> 'draft'` : ''} ORDER BY kind ASC`,
     [caseId],
   );
   return Promise.all(rows.map((r) => buildView(tx, toRecord(r))));
