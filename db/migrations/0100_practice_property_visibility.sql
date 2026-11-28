@@ -240,7 +240,7 @@ CREATE POLICY properties_definer_source_insert ON org.properties FOR INSERT TO a
 -- 誰能觸發：任何對 org.properties 的寫入。這是一般（定義者以外）的觸發器函式，current_user 是執行 DML 的角色：
 --   應用程式直接寫時是 app_rw，在定義者函式裡寫時是函式的擁有者 app_owner。
 -- 做什麼：
---   INSERT 有來源：app_rw（或它的成員）一律丟 42501。其他角色必須是「這份申請的業者組織、申請是 accepted、申請含這個租賃單位」，否則丟 23514。
+--   INSERT 有來源：app_rw 一律丟 42501。其他角色必須是「這份申請的業者組織、申請是 accepted、申請含這個租賃單位」，否則丟 23514。
 --   UPDATE：舊列或新列有來源，app_rw 一律丟 42501。這包括把來源改成空值，與把自己的列改成有來源。
 --   DELETE 有來源的列：app_rw 一律丟 42501。
 -- 為什麼：政策已擋 INSERT 與改成有來源。這裡再擋「看得到的來源列」的 UPDATE 與 DELETE，並給明確的錯誤，不是靜默的 0 列。
@@ -250,7 +250,8 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, registry, pg_temp
 AS $$
 DECLARE
-  v_app boolean := pg_has_role(current_user, 'app_rw', 'USAGE');
+  -- 超級使用者對 pg_has_role 永遠是 true，所以直接比對角色名稱
+  v_app boolean := current_user = 'app_rw';
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF NEW.source_request_id IS NULL THEN
