@@ -236,7 +236,7 @@ export function consentCheckApplies(contractType: string): boolean {
 
 /** 簽約人不在最新所有權部時的固定句子。不因任何其他共有人的狀態而不同。 */
 export const CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE =
-  '最新核對的所有權部找不到你的資料。請聯絡平台客服重新核對所有權，再送簽。';
+  '最新核對的所有權部沒有你的資料，無法送簽。請確認物件的所有權登記是否已變更。';
 
 const fractionLabel = (f: FractionText): string => (f.den === '1' ? f.num : `${f.num}/${f.den}`);
 
