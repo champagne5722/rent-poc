@@ -4,9 +4,10 @@ import { listAvailableCaseKinds } from '@/lib/case-store';
 import { jsonOk, jsonError } from '@/lib/http';
 import { inOrgTx, inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
-import { PropertyNotEstablishedError, getProperty, parsePropertyInput, removeProperty, updateProperty } from '@/lib/properties';
+import { PropertyNotEstablishedError, SourcePropertyReadOnlyError, getProperty, parsePropertyInput, removeProperty, updateProperty } from '@/lib/properties';
 import { propertyNotEstablished } from '@/lib/properties/not-established';
 import { propertyNotFound } from '@/lib/properties/not-found';
+import { propertyReadOnly } from '@/lib/properties/source-read-only';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -50,6 +51,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
   } catch (error) {
     // 例外讓交易回滾。updateProperty 在任何寫入之前丟出，資料庫的觸發器丟出時整句 UPDATE 已退掉
     if (error instanceof PropertyNotEstablishedError) return propertyNotEstablished();
+    if (error instanceof SourcePropertyReadOnlyError) return propertyReadOnly();
     throw error;
   }
 }
@@ -60,9 +62,15 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 export async function DELETE(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return propertyNotFound();
-  return inOrgTx(async (tx) => {
-    await authorize(tx, 'property.manage', { type: 'property', id });
-    const result = await removeProperty(tx, id);
-    return result === 'not_found' ? propertyNotFound() : jsonOk({ data: { id, result } });
-  });
+  try {
+    return await inOrgTx(async (tx) => {
+      await authorize(tx, 'property.manage', { type: 'property', id });
+      const result = await removeProperty(tx, id);
+      return result === 'not_found' ? propertyNotFound() : jsonOk({ data: { id, result } });
+    });
+  } catch (error) {
+    // 業者因為申請而看得到的物件是唯讀的，removeProperty 在任何寫入之前丟出
+    if (error instanceof SourcePropertyReadOnlyError) return propertyReadOnly();
+    throw error;
+  }
 }

@@ -43,6 +43,11 @@ export interface OwnershipGate {
    */
   nodeStatus: OwnershipStatus | null;
   node: OwnershipNodeDocuments | null;
+  /**
+   * 這個組織因為一份有效的申請看得到物件（業者，MIL-210 後半）。沒有自己的節點，nodeStatus 來自申請：已核對或待核對。
+   * 送簽前提的權源種類（資料段二）看這個欄位。沒有這個欄位或是 false 代表核對事實來自自己的節點。
+   */
+  viaRequest?: boolean;
 }
 
 type GateFacts = Pick<OwnershipGate, 'nodeStatus' | 'established'>;
