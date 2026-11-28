@@ -210,4 +210,16 @@ export const CONFLICT_DECISION_CASES: readonly ConflictDecisionCase[] = [
       coexist: okOf({ kind: 'ok', branch: 'coexist_legacy' }),
     },
   },
+  {
+    name: '鍵上有王先生與弟弟兩個節點，新謄本只有丙一人而且丙的列對到王先生那一列：王先生與弟弟都失效',
+    existing: twoHalves(1),
+    joined: [{ row: 2, state: 'live' }],
+    draft: roster('sole', [row('王○明', '0001', null, true)], NEWER),
+    openReason: 'change_ambiguous',
+    expected: {
+      later_prevails: okOf({ kind: 'ok', branch: 'change', lapseRows: [1, 2], carry: [] }),
+      later_rejected: rejected,
+      coexist: blockedWith('coexist_roster_mismatch'),
+    },
+  },
 ];
