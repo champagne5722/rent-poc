@@ -146,7 +146,7 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
               ) : (
                 <Flex align="center">
                   {group.stage === 'property' && <CreateCaseEntry propertyId={unit.id} type="link" size="small" />}
-                  <Button type="link" size="small" onClick={() => onEdit(unit)}>
+                  <Button type="link" size="small" aria-label={`編輯${unit.name}`} onClick={() => onEdit(unit)}>
                     編輯
                   </Button>
                   <Popconfirm
@@ -156,7 +156,7 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
                     cancelText="取消"
                     onConfirm={() => void remove(unit.id)}
                   >
-                    <Button type="link" size="small" danger>
+                    <Button type="link" size="small" danger aria-label={`刪除${unit.name}`}>
                       刪除
                     </Button>
                   </Popconfirm>
@@ -250,7 +250,7 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
                   {group.stage === 'property' && !unit.archived_at && <CreateCaseEntry propertyId={unit.id} type="link" size="small" />}
                   {group.stage === 'ownership_changed' && !unit.archived_at && <ArchiveButton name={representativeUnit(group).name} onConfirm={() => void remove(unit.id)} />}
                   <Link href={`/properties/${group.id}`}>
-                    <Button type="link" size="small">
+                    <Button type="link" size="small" aria-label={`查看${representativeUnit(group).name}`}>
                       查看
                     </Button>
                   </Link>
