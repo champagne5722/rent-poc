@@ -93,7 +93,7 @@ describe.skipIf(!adminUrl)('物件成立前的閘（真實 PostgreSQL）', () =>
     await establish(orgA, whole.anchorId);
     const other = await register(orgA);
     const subletUnit = newUlid();
-    await dbh.owner.query(`INSERT INTO registry.rental_units (id, anchor_id, suffix, label, unit_type, status) VALUES ($1, $2, '0001', '301', 'sublet', 'active')`, [subletUnit, other.anchorId]);
+    await dbh.owner.query(`INSERT INTO registry.rental_units (id, anchor_id, suffix, label, unit_type, status, created_by_org) VALUES ($1, $2, '0001', '301', 'sublet', 'active', $3)`, [subletUnit, other.anchorId, orgA]);
     const moveToSublet = () => inOrg(orgA, (tx) => tx.query('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [whole.propertyId, subletUnit]));
     expect(await failureCode(moveToSublet)).toBe('PE001');
     await dbh.owner.query(`SELECT set_config('app.org_id', $1, false)`, [orgA]);

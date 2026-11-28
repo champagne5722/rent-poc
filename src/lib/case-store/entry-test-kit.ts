@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { createPropertyAt } from '../ownership/test-kit';
 import { withTx } from '../pg/database';
 import { newUlid } from '../pg/ulid';
-import { TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
+import { TEST_PARTY_ID, TEST_USER_ID, type nextAnchorKey, type RouteDb } from '../pg/route-test-kit';
+import type { RosterInput } from '../ownership/roster';
 
 // 測試用：備好「從物件建立案件」需要的資料（MIL-209）。只給 setupRouteDb 的測試用，用 app_owner 直接寫。
 // 資格事實的來源是 registry 的業別、證書與任職，以及組織成員（registry.org_employments 要成員脈絡）。
@@ -120,10 +121,23 @@ export async function grantPropertyToPractice(
     name?: string;
     /** 申請建好之後，讓接受時指派的管理人員失效，模擬「沒有可簽章的專任管理人員」。 */
     lapseManager?: boolean;
+    /** 屋主已經有的已核對物件（共有人各自送申請時用）。沒帶時建一個新的。 */
+    ownerPropertyId?: string;
+    /** 新建物件時的所有權部（共有）。 */
+    roster?: RosterInput;
+    /** 新建物件時的建號。兩位共有人用同一個建號登錄。 */
+    anchorKey?: ReturnType<typeof nextAnchorKey>;
   },
 ): Promise<GrantedProperty> {
   const ownerOrgId = input.ownerOrgId ?? kit.orgB;
-  const ownerPropertyId = await createPropertyAt(kit, 'verified', { orgId: ownerOrgId, ...(input.name ? { name: input.name } : {}) });
+  const ownerPropertyId =
+    input.ownerPropertyId ??
+    (await createPropertyAt(kit, 'verified', {
+      orgId: ownerOrgId,
+      ...(input.name ? { name: input.name } : {}),
+      ...(input.roster ? { roster: input.roster } : {}),
+      ...(input.anchorKey ? { anchorKey: input.anchorKey } : {}),
+    }));
   const unitId = await withTx({ kind: 'org', orgId: ownerOrgId, partyId: TEST_PARTY_ID }, async (tx) => {
     const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [ownerPropertyId]);
     return rows[0].rental_unit_id;
