@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LeaseContract, LeaseContractFields, SignatureField } from './types';
-import { CONTRACT_PARTY_ROLES, SIGNER_ROLE_LABELS } from './types';
+import { CONTRACT_PARTY_ROLES } from './types';
 import {
   WIZARD_STEPS,
   STEP_CONFIRM,
@@ -109,11 +109,7 @@ describe('missingFieldLabels（第②步欄位驗證）', () => {
   });
 });
 
-describe('簽署角色的畫面標籤', () => {
-  it('畫面顯示甲方、乙方、執業人員', () => {
-    expect(SIGNER_ROLE_LABELS).toEqual({ party_a: '甲方', party_b: '乙方', practitioner: '執業人員' });
-  });
-
+describe('合約當事人的簽署角色', () => {
   it('合約當事人的簽署角色只有甲方與乙方（執業人員的席位由簽署序列提供）', () => {
     expect(CONTRACT_PARTY_ROLES).toEqual(['party_a', 'party_b']);
   });

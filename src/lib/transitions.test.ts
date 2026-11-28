@@ -36,7 +36,7 @@ describe('decideTransition：自管租賃合約的轉移意義不變（PRD P0-10
   it('送簽：草稿依第一位簽署人的角色進入簽署中，記送簽事件', () => {
     expect(decideTransition('draft', { type: 'sent', first: PARTY_B })).toEqual({
       status: 'awaiting_tenant',
-      event: { type: 'sent', actor: 'landlord', note: '寄送給乙方 tenant@example.com' },
+      event: { type: 'sent', actor: 'landlord', note: '寄送給承租人 tenant@example.com' },
     });
   });
 
@@ -106,8 +106,8 @@ describe('decideTransition：自管租賃合約的轉移意義不變（PRD P0-10
 
 describe('decideTransition：合約狀態由簽署角色投影', () => {
   it.each([
-    [PARTY_B, 'awaiting_tenant', '寄送給乙方 tenant@example.com'],
-    [PARTY_A, 'awaiting_landlord', '寄送給甲方 landlord@example.com'],
+    [PARTY_B, 'awaiting_tenant', '寄送給承租人 tenant@example.com'],
+    [PARTY_A, 'awaiting_landlord', '寄送給出租人 landlord@example.com'],
     [PRACTITIONER, 'awaiting_practitioner', '寄送給執業人員 manager@example.com'],
   ] as const)('第一位是 $role 時，送簽後進入 %s', (first, status, note) => {
     expect(decideTransition('draft', { type: 'sent', first })).toEqual({
@@ -212,7 +212,7 @@ describe('applySigningResult（狀態轉移與歷程事件同交易）', () => {
   it('commitTransition：送簽把狀態與「送簽」事件一起寫入', async () => {
     const id = await seedContract('draft');
     await inA((tx) =>
-      commitTransition(tx, id, { status: 'awaiting_tenant', event: { type: 'sent', actor: 'landlord', note: '寄送給乙方 tenant@example.com' } }),
+      commitTransition(tx, id, { status: 'awaiting_tenant', event: { type: 'sent', actor: 'landlord', note: '寄送給承租人 tenant@example.com' } }),
     );
     expect(await statusOf(id)).toBe('awaiting_tenant');
     expect(await eventTypes(id)).toEqual(['created', 'sent']);

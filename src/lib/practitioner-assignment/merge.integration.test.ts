@@ -231,7 +231,7 @@ describe('同一人兼任：合併成一位簽署人，簽一次走到完成', (
   it('合約歷程記下合併：誰兼任哪兩個角色', async () => {
     const { id } = await sendMerged();
     const merged = (await eventsOf(id)).find((e) => e.type === 'signers_merged');
-    expect(merged?.note).toBe('陳怡君同時是甲方的當事人簽署人與執業人員，合併為一位簽署人，簽署一次。');
+    expect(merged?.note).toBe('陳怡君同時是出租人的當事人簽署人與執業人員，合併為一位簽署人，簽署一次。');
   });
 
   it('簽章紀錄一筆，signerIndex 是合併後的位置，標示兼任角色，簽署時補上第二份快照', async () => {

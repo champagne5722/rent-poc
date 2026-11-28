@@ -244,7 +244,7 @@ export default function Loading() {
 
 - 每個狀態都必須有 `headline` 與 `owner`。合約的對照在 `contractNextStep()`，`contract-next-step.test.ts` 會檢查每個合約狀態。
 - 文案不得暗示平台歷程具法律效力（ADR-0007）。
-- 稱謂來自標籤對照表與 `SIGNER_ROLE_LABELS`，不另寫字串。
+- 稱謂來自標籤對照表與 `signerRoleTitle`，不另寫字串。
 
 ## DetailPageSkeleton
 

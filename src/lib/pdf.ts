@@ -247,9 +247,11 @@ function signatureBlockLines(
   fields: LeaseContractFields,
   practitioner: PrintedPractitioner | undefined
 ): [string, string] {
-  // 範本 v3 起印法定稱謂；v2 以下維持「甲方（出租人）」（MIL-204）
+  // 範本 v3 起印法定稱謂；v2 以下維持「甲方（出租人）」（MIL-204）。舊版寫法不讀席位的稱謂，席位已改成法定稱謂（MIL-232）
+  const legacyLabels = partyLabels('lease');
+  const legacyPartyTitle = (role: 'party_a' | 'party_b') => (role === 'party_a' ? legacyLabels.partyAFull : legacyLabels.partyBFull);
   const statutory = documentUsesStatutoryTitles('lease', fields);
-  const partyTitle = (role: 'party_a' | 'party_b') => (statutory ? signerRoleTitle(role, 'lease') : seat.fullLabel);
+  const partyTitle = (role: 'party_a' | 'party_b') => (statutory ? signerRoleTitle(role, 'lease') : legacyPartyTitle(role));
   if (seat.role === 'party_a') {
     return [`${partyTitle('party_a')}：${blank(fields.landlordName)}`, `Email：${blank(fields.landlordEmail)}`];
   }
