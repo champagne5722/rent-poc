@@ -7,20 +7,22 @@
 --   TypeScript 側是 src/lib/properties/stage.ts 的 propertyStage 等於 property。
 --   資料庫側是下面的內部函式 registry.org_established_on。兩邊不各寫一套。
 --
--- 這份 migration 做四件事：
+-- 這份 migration 做五件事：
 --   1. 新增內部函式 registry.org_established_on：判定的唯一來源。
 --   2. 重建 registry.submittable_unit_ids：改用內部函式，結果與 0090 完全相同。
 --   3. 重建 registry.create_sublet_unit：在鎖住錨點之前，先確認呼叫者的物件已成立而且節點已核對。
---   4. 新增觸發器 org.properties_build_guard：直接寫 org.properties 時，設備與分租單位同樣被擋。
+--   4. 新增內部函式 registry.org_ownership_changed_on：這個組織對物件是不是所有權已變更。
+--   5. 新增觸發器 properties_build_guard：直接寫 org.properties 時，設備與分租單位同樣被擋，所有權已變更的一方唯讀。
 --
 -- 被擋的寫入路徑（全部）：
---   新增分租單位    registry.create_sublet_unit（第 3 項），以及 INSERT org.properties 指向分租單位（第 4 項）。
---   改分租單位      UPDATE org.properties 的 name、address、type、size、default_rent、note，當列指向分租單位（第 4 項）。
---   新增與修改設備  INSERT 帶非空的 equipment，或 UPDATE 改 equipment（第 4 項）。設備是 org.properties 的欄位。
+--   新增分租單位    registry.create_sublet_unit（第 3 項），以及 INSERT org.properties 指向分租單位（第 5 項）。
+--   改分租單位      UPDATE org.properties 的 name、address、type、size、default_rent、note，當列指向分租單位，或 rental_unit_id 改成分租單位（第 5 項）。
+--   新增與修改設備  INSERT 帶非空的 equipment，或 UPDATE 改 equipment（第 5 項）。設備是 org.properties 的欄位。
 --   照片            專案目前沒有物件照片的資料表與寫入路徑。結構守門在 src/lib/pg/property-build-gate.test.ts：
 --                   任何新的表只要參照 org.properties，就必須登記到那份測試的清單，並寫明有沒有閘。
 -- 不被擋的路徑：修改申請的內容與建號、上傳謄本、收回申請、封存（UPDATE archived_at）、刪除（收回申請的物件列）。
---   這些都不碰設備與分租單位。整戶單位（後綴 0000）的名稱、地址等欄位維持可改。
+--   這些都不碰設備與分租單位。整戶單位（後綴 0000）的名稱、地址等欄位在登錄申請階段維持可改。
+--   所有權已變更的一方例外：它對這個物件唯讀，整戶單位的這些欄位也不能改（第 4、5 項）。封存仍然能做。
 
 -- 1. 內部函式：這個組織能不能在這個物件上往下建 ------------------------------------------------
 -- 誰能呼叫：只有其他定義者函式與觸發器。app_rw 與 PUBLIC 沒有 EXECUTE。
@@ -144,15 +146,40 @@ $$;
 REVOKE ALL ON FUNCTION registry.create_sublet_unit(text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.create_sublet_unit(text, text, text, text) TO app_rw;
 
--- 4. 觸發器：直接寫 org.properties 時，設備與分租單位同樣被擋 ------------------------------------
+-- 4. 內部函式：這個組織對這個物件是不是「所有權已變更」---------------------------------------
+-- 誰能呼叫：只有其他定義者函式與觸發器。app_rw 與 PUBLIC 沒有 EXECUTE。
+-- 回什麼：true 需要同時符合三項：物件已成立、p_org 在這個錨點有已失效（lapsed）的節點、而且沒有未失效的節點。
+--   與 TypeScript 的 propertyStage 等於 ownership_changed 逐項相同。
+--   已成立但自己的節點還在核對（例如被個案擋住的後來一方）是登錄申請，不是所有權已變更，所以回 false。
+--   重新送件之後有了新的節點，也回 false。
+-- 為什麼：所有權已變更的一方對物件唯讀（MIL-222 決定 5），而登錄申請的內容維持能修改。兩者要分得開。
+CREATE FUNCTION registry.org_ownership_changed_on(p_org text, p_anchor_id text) RETURNS boolean
+LANGUAGE sql STABLE
+SECURITY DEFINER
+SET search_path = registry, pg_temp
+AS $$
+  SELECT registry.anchor_established(p_anchor_id)
+     AND EXISTS (SELECT 1 FROM org.ownership_nodes n WHERE n.anchor_id = p_anchor_id AND n.org_id = p_org AND n.status = 'lapsed')
+     AND NOT EXISTS (SELECT 1 FROM org.ownership_nodes n WHERE n.anchor_id = p_anchor_id AND n.org_id = p_org AND n.status <> 'lapsed')
+$$;
+REVOKE ALL ON FUNCTION registry.org_ownership_changed_on(text, text) FROM PUBLIC;
+
+-- 5. 觸發器：直接寫 org.properties 時，設備與分租單位同樣被擋，所有權已變更的一方唯讀 -------------------
 -- 誰能觸發：任何對 org.properties 的 INSERT 與 UPDATE，包含 app_rw 與營運者脈絡。觸發器函式只由觸發器呼叫。
 -- 觸發器函式是定義者函式：app_rw 沒有 registry 與其他列的權限，要經它才讀得到錨點與節點。
--- 什麼時候擋（需要閘的寫入）：
+-- 第一類，需要 org_established_on（已成立而且自己的節點已核對）的寫入：
 --   INSERT：equipment 不是空陣列，或這一列指向分租單位（後綴不是 0000）。
---   UPDATE：equipment 改變，或這一列指向分租單位而且 name、address、type、size、default_rent、note 任一欄改變。
---   不需要閘的寫入：整戶單位（後綴 0000）的一般欄位、封存（archived_at）、updated_at。
--- 擋的條件：NEW.org_id 的組織在這個單位的錨點上，registry.org_established_on 回 false。丟 PE001。
---   用列自己的 org_id，不用 app.org_id。org.properties 的 RLS 保證兩者相同。
+--   UPDATE：equipment 改變。這一列指向分租單位，而且 name、address、type、size、default_rent、note 任一欄改變。
+--           rental_unit_id 改變，而且新的單位是分租單位（用新的單位所屬的錨點判定）。
+--   條件不符時丟 PE001。
+-- 第二類，所有權已變更的一方唯讀：
+--   UPDATE 改變 name、address、type、size、default_rent、note 任一欄，而且 org_ownership_changed_on 回 true，丟 PE001。
+--   整戶單位也一樣。登錄申請（物件還沒成立）與被個案擋住的後來一方不受影響，它們不是「所有權已變更」。
+-- 不需要閘的寫入：封存（archived_at）、updated_at、刪除，在任何階段都能做。
+-- 用列自己的 org_id 判定，不用 app.org_id。org.properties 的 RLS 保證兩者相同。
+-- rental_unit_id：app_rw 對 org.properties 有整列的 UPDATE 權限，沒有欄位限制，既有的觸發器
+--   （0032 的持有計數）只維護 holder_count，不擋改單位。所以 app_rw 能直接改。正式流程（修正建號、合併）不改這個欄位，
+--   合併改的是 registry 的單位與錨點，不是物件列。為了讓直接改欄位也過閘，這裡檢查它。
 -- 為什麼：設備是 org.properties 的欄位，分租單位的物件列也是這張表。API 之外有人用 app_rw 直接寫，閘照樣成立。
 --   已經存在的資料不受影響，只有新的寫入被擋：既有的登錄申請若帶設備，那份設備維持原樣，只是不能再改。
 CREATE FUNCTION registry.guard_property_build() RETURNS trigger
@@ -161,9 +188,10 @@ SECURITY DEFINER
 SET search_path = registry, pg_temp
 AS $$
 DECLARE
-  v_anchor text;
-  v_suffix text;
-  v_gated  boolean;
+  v_anchor  text;
+  v_suffix  text;
+  v_gated   boolean;
+  v_content boolean := false;
 BEGIN
   SELECT u.anchor_id, u.suffix INTO v_anchor, v_suffix FROM registry.rental_units u WHERE u.id = NEW.rental_unit_id;
   IF v_anchor IS NULL THEN
@@ -173,14 +201,17 @@ BEGIN
   IF TG_OP = 'INSERT' THEN
     v_gated := NEW.equipment IS DISTINCT FROM '[]'::jsonb OR v_suffix <> '0000';
   ELSE
+    v_content := NEW.name IS DISTINCT FROM OLD.name OR NEW.address IS DISTINCT FROM OLD.address OR NEW.type IS DISTINCT FROM OLD.type
+      OR NEW.size IS DISTINCT FROM OLD.size OR NEW.default_rent IS DISTINCT FROM OLD.default_rent OR NEW.note IS DISTINCT FROM OLD.note;
     v_gated := NEW.equipment IS DISTINCT FROM OLD.equipment
-      OR (v_suffix <> '0000' AND (
-            NEW.name IS DISTINCT FROM OLD.name OR NEW.address IS DISTINCT FROM OLD.address OR NEW.type IS DISTINCT FROM OLD.type
-            OR NEW.size IS DISTINCT FROM OLD.size OR NEW.default_rent IS DISTINCT FROM OLD.default_rent OR NEW.note IS DISTINCT FROM OLD.note));
+      OR (v_suffix <> '0000' AND (v_content OR NEW.rental_unit_id IS DISTINCT FROM OLD.rental_unit_id));
   END IF;
 
   IF v_gated AND NOT registry.org_established_on(NEW.org_id, v_anchor) THEN
     RAISE EXCEPTION '物件尚未成立，不能新增分租單位與設備' USING ERRCODE = 'PE001';
+  END IF;
+  IF v_content AND registry.org_ownership_changed_on(NEW.org_id, v_anchor) THEN
+    RAISE EXCEPTION '所有權已變更，物件只能讀取' USING ERRCODE = 'PE001';
   END IF;
   RETURN NEW;
 END

@@ -508,7 +508,7 @@ export async function setPropertyAnchorKey(tx: OrgTx, propertyId: string, key: A
 /**
  * 修改物件。找不到（含別的組織的物件）回 null。不改租賃單位。
  * 物件還沒成立（申請階段）或所有權已變更時，設備不得改變，分租單位的物件列也不得修改，丟 PropertyNotEstablishedError（MIL-222）。
- * 其他欄位（名稱、地址等）與整戶單位不受影響，申請階段本來就能修改申請的內容。資料庫的觸發器是第二道。
+ * 所有權已變更時，整戶單位的名稱、地址等欄位也不得改。申請階段的整戶單位維持能改，那是修改申請的內容。資料庫的觸發器是第二道。
  */
 export async function updateProperty(tx: OrgTx, id: string, input: PropertyInput): Promise<Property | null> {
   // 鎖住這一列再讀：兩個修改重疊時，後到的看到的是前一個提交後的值，稽核的 changed 才不會漏
@@ -518,7 +518,10 @@ export async function updateProperty(tx: OrgTx, id: string, input: PropertyInput
   const before = toProperty(current[0], { anchor: null, unit: null, nodeStatus: null, established: false });
   const touchesEquipment = JSON.stringify(before.equipment) !== JSON.stringify(input.equipment);
   const isSubletUnit = facts.unit !== null && facts.unit.suffix !== WHOLE_UNIT_SUFFIX;
-  if ((touchesEquipment || isSubletUnit) && !canBuildOnProperty({ stage: propertyStage(facts) })) throw new PropertyNotEstablishedError();
+  const stage = propertyStage(facts);
+  if ((touchesEquipment || isSubletUnit) && !canBuildOnProperty({ stage })) throw new PropertyNotEstablishedError();
+  // 所有權已變更的一方對物件唯讀：整戶單位的名稱、地址等欄位也不能改。登錄申請的內容維持能改。封存走 removeProperty，不受影響
+  if (stage === 'ownership_changed' && contentChanged(before, input)) throw new PropertyNotEstablishedError();
   await ensureNames(tx, input.equipment.map((i) => i.name));
   let rows: Row[];
   try {
@@ -541,6 +544,18 @@ export async function updateProperty(tx: OrgTx, id: string, input: PropertyInput
     await appendAudit(tx, { action: 'property.update', object: { type: 'property', id }, payload: { changed } });
   }
   return after;
+}
+
+/** 輸入與目前的內容不同：名稱、地址、型態、坪數、預設租金、備註任一項（與資料庫觸發器的欄位相同，型態沒給代表不改）。 */
+function contentChanged(before: Property, input: PropertyInput): boolean {
+  return (
+    before.name !== input.name ||
+    before.address !== input.address ||
+    (input.type !== undefined && input.type !== before.type) ||
+    before.size !== input.size ||
+    before.default_rent !== input.default_rent ||
+    before.note !== input.note
+  );
 }
 
 /** 整戶單位的後綴。分租單位從 0001 起。 */

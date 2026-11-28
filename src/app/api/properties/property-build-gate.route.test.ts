@@ -5,7 +5,7 @@ import { advanceOwnership, lapseOwnership, verifyProperty } from '@/lib/ownershi
 import { actAs, nextAnchorKey, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { POST as postContract } from '../contracts/route';
-import { GET as getOne, PUT } from './[id]/route';
+import { DELETE as remove, GET as getOne, PUT } from './[id]/route';
 import { GET as listSublets, POST as addSublet } from './[id]/sublet-units/route';
 import { POST } from './route';
 
@@ -158,17 +158,52 @@ describe('設備 PUT /api/properties/[id]', () => {
     expect((await put(id, { equipment: [] })).status).toBe(200);
   });
 
-  it('所有權已變更：設備不能再改，其他欄位與設備原樣送回仍可修改', async () => {
+  it('所有權已變更：設備與整戶單位的名稱、地址等欄位都不能改，回應與其他被擋的路徑相同', async () => {
     const id = await established();
     expect((await put(id, { equipment: EQUIPMENT })).status).toBe(200);
     await lapseOwnership(kit, id);
 
-    const blocked = await put(id, { equipment: [{ name: '冷氣', quantity: 5 }] });
-    expect(blocked.status).toBe(409);
-    expect(await json(blocked)).toEqual(BLOCKED_BODY);
-    expect((await get(id)).equipment).toEqual(EQUIPMENT);
+    for (const change of [{ equipment: [{ name: '冷氣', quantity: 5 }] }, { name: '只改名稱' }, { address: '新地址' }, { note: '新備註' }, { default_rent: 1 }]) {
+      const blocked = await put(id, { equipment: EQUIPMENT, ...change });
+      expect(blocked.status, JSON.stringify(change)).toBe(409);
+      expect(await json(blocked)).toEqual(BLOCKED_BODY);
+    }
+    expect(await get(id)).toMatchObject({ name: '大安區溫馨兩房', equipment: EQUIPMENT });
+    // 內容完全相同的儲存不算修改
+    expect((await put(id, { equipment: EQUIPMENT })).status).toBe(200);
+  });
 
-    expect((await put(id, { name: '只改名稱', equipment: EQUIPMENT })).status).toBe(200);
+  it('所有權已變更：封存仍然成功（DELETE），物件列留著', async () => {
+    const id = await established();
+    await lapseOwnership(kit, id);
+    const res = await remove(req('DELETE'), ctx(id));
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ data: { id, result: 'archived' } });
+    expect((await get(id)).archived_at).not.toBeNull();
+  });
+
+  it('登錄申請與被個案擋住的後來一方：整戶的名稱與地址仍能修改，只有設備被擋', async () => {
+    const key = nextAnchorKey();
+    actAs(kit.orgB);
+    await established(key);
+    actAs(kit.orgA);
+    const mine = await register(key);
+    await advanceOwnership(kit, mine, 'pending_verification');
+    expect((await put(mine, { name: '後來一方改名', address: '新地址' })).status).toBe(200);
+    expect((await put(mine, { equipment: EQUIPMENT })).status).toBe(409);
+  });
+
+  it('回應不因別人的申請或物件而不同：所有權已變更的一方，B 登錄同一個建號前後，被擋的回應逐位元相同', async () => {
+    const key = nextAnchorKey();
+    const id = await established(key);
+    await lapseOwnership(kit, id);
+    const before = await (await put(id, { name: '不能改' })).text();
+    actAs(kit.orgB);
+    await register(key);
+    actAs(kit.orgA);
+    const after = await put(id, { name: '不能改' });
+    expect(after.status).toBe(409);
+    expect(await after.text()).toBe(before);
   });
 
   it('分租單位的物件列：所有權已變更之後，任何欄位都不能改', async () => {

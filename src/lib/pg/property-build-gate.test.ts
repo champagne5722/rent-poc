@@ -252,16 +252,92 @@ describe('觸發器 org.properties：直接寫物件列', () => {
     await inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET name = '三樓一號房' WHERE id = $1`, [subProperty]));
   });
 
-  it('所有權已變更：設備與分租單位的物件列都不能改，整戶的名稱與封存仍可', async () => {
+  it('所有權已變更：設備、分租單位與整戶的名稱、地址等欄位都不能改，封存與 updated_at 仍可', async () => {
     const whole = await establishedWhole(orgA);
     const unitId = await looseSubletUnit(whole.anchorId);
     const subProperty = await inOrg(orgA, (tx) => insertProperty(tx, orgA, unitId));
     await setNode(orgA, whole.anchorId, 'lapsed');
 
-    expect((await failure(() => inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET equipment = '[{"name":"冷氣","quantity":2}]'::jsonb WHERE id = $1`, [whole.propertyId]))))?.code).toBe('PE001');
-    expect((await failure(() => inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET name = '不能改' WHERE id = $1`, [subProperty]))))?.code).toBe('PE001');
-    await inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET name = '整戶改名' WHERE id = $1`, [whole.propertyId]));
+    const code = (sql: string, id: string) => failure(() => inOrg(orgA, (tx) => tx.query(sql, [id]))).then((f) => f?.code);
+    expect(await code(`UPDATE org.properties SET equipment = '[{"name":"冷氣","quantity":2}]'::jsonb WHERE id = $1`, whole.propertyId)).toBe('PE001');
+    expect(await code(`UPDATE org.properties SET name = '不能改' WHERE id = $1`, subProperty)).toBe('PE001');
+    for (const column of ["name = '整戶改名'", "address = '新地址'", "note = '備註'", "size = 12", "default_rent = 1", "type = '套房'"]) {
+      expect(await code(`UPDATE org.properties SET ${column} WHERE id = $1`, whole.propertyId), column).toBe('PE001');
+    }
+    await inOrg(orgA, (tx) => tx.query('UPDATE org.properties SET updated_at = now() WHERE id = $1', [whole.propertyId]));
+    await inOrg(orgA, (tx) => tx.query('UPDATE org.properties SET archived_at = now() WHERE id = $1', [whole.propertyId]));
     await inOrg(orgA, (tx) => tx.query('UPDATE org.properties SET archived_at = now() WHERE id = $1', [subProperty]));
+  });
+
+  it('所有權已變更之後重新送件（有了新的節點）：不再是所有權已變更，整戶的欄位能改', async () => {
+    const whole = await establishedWhole(orgA);
+    await setNode(orgA, whole.anchorId, 'lapsed');
+    await pendingNode(orgA, whole.anchorId);
+    await inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET name = '重新送件後改名' WHERE id = $1`, [whole.propertyId]));
+  });
+
+  it('登錄申請與被個案擋住的後來一方：整戶的名稱與地址能改（不是所有權已變更），設備不能', async () => {
+    const application = await registerWhole(orgA);
+    await inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET name = '改名', address = '新地址' WHERE id = $1`, [application.propertyId]));
+
+    const theirs = await establishedWhole(orgB);
+    const mine = await inOrg(orgA, (tx) => insertProperty(tx, orgA, theirs.unitId));
+    await pendingNode(orgA, theirs.anchorId);
+    await inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET name = '後來一方改名' WHERE id = $1`, [mine]));
+    expect((await failure(() => inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET equipment = '[{"name":"冷氣","quantity":2}]'::jsonb WHERE id = $1`, [mine]))))?.code).toBe('PE001');
+  });
+
+  it('只看自己的節點：別的組織所有權已變更，不影響我；我已變更，也不影響別的組織共用同一個單位的列', async () => {
+    const whole = await establishedWhole(orgA);
+    const bRow = await inOrg(orgB, (tx) => insertProperty(tx, orgB, whole.unitId));
+    await keyAndEstablish(db, withTx, orgB, whole.anchorId); // B 也有已核對的節點
+    await setNode(orgB, whole.anchorId, 'lapsed');
+    await inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET name = 'A 照常改名' WHERE id = $1`, [whole.propertyId]));
+    expect((await failure(() => inOrg(orgB, (tx) => tx.query(`UPDATE org.properties SET name = 'B 不能改' WHERE id = $1`, [bRow]))))?.code).toBe('PE001');
+  });
+
+  describe('rental_unit_id 的改變', () => {
+    it('app_rw 能直接改 rental_unit_id（沒有欄位限制），所以觸發器必須檢查', async () => {
+      const a = await registerWhole(orgA);
+      const b = await registerWhole(orgA);
+      await inOrg(orgA, (tx) => tx.query('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [a.propertyId, b.unitId]));
+      const rows = await inOrg(orgA, (tx) => tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [a.propertyId]));
+      expect(rows.rows[0].rental_unit_id).toBe(b.unitId);
+    });
+
+    it('改成別的整戶單位：不需要閘（與既有行為相同）', async () => {
+      const a = await registerWhole(orgA);
+      const b = await establishedWhole(orgA);
+      await inOrg(orgA, (tx) => tx.query('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [a.propertyId, b.unitId]));
+    });
+
+    it('改成還沒成立的物件下的分租單位：PE001', async () => {
+      const application = await registerWhole(orgA);
+      const target = await registerWhole(orgA);
+      const sublet = await looseSubletUnit(target.anchorId);
+      expect((await failure(() => inOrg(orgA, (tx) => tx.query('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [application.propertyId, sublet]))))?.code).toBe('PE001');
+    });
+
+    it('用已成立物件的列換到未成立物件的分租單位：看新單位所屬的錨點，PE001', async () => {
+      const mine = await establishedWhole(orgA);
+      const target = await registerWhole(orgA);
+      const sublet = await looseSubletUnit(target.anchorId);
+      expect((await failure(() => inOrg(orgA, (tx) => tx.query('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [mine.propertyId, sublet]))))?.code).toBe('PE001');
+    });
+
+    it('改成自己已成立而且節點已核對的物件下的分租單位：放行', async () => {
+      const application = await registerWhole(orgA);
+      const target = await establishedWhole(orgA);
+      const sublet = await looseSubletUnit(target.anchorId);
+      await inOrg(orgA, (tx) => tx.query('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [application.propertyId, sublet]));
+    });
+
+    it('改成別人成立的物件下的分租單位（我沒有已核對的節點）：PE001', async () => {
+      const application = await registerWhole(orgA);
+      const theirs = await establishedWhole(orgB);
+      const sublet = await looseSubletUnit(theirs.anchorId);
+      expect((await failure(() => inOrg(orgA, (tx) => tx.query('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [application.propertyId, sublet]))))?.code).toBe('PE001');
+    });
   });
 
   it('別人成立的物件：我的節點還在核對，不能在上面寫設備', async () => {

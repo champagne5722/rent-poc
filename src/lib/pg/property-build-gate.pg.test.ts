@@ -88,6 +88,25 @@ describe.skipIf(!adminUrl)('物件成立前的閘（真實 PostgreSQL）', () =>
     expect(await failureCode(setEquipment)).toBe('PE001');
   });
 
+  it('所有權已變更：整戶的名稱不能改，封存仍可；rental_unit_id 改成未成立物件的分租單位被擋', async () => {
+    const whole = await register(orgA);
+    await establish(orgA, whole.anchorId);
+    const other = await register(orgA);
+    const subletUnit = newUlid();
+    await dbh.owner.query(`INSERT INTO registry.rental_units (id, anchor_id, suffix, label, unit_type, status) VALUES ($1, $2, '0001', '301', 'sublet', 'active')`, [subletUnit, other.anchorId]);
+    const moveToSublet = () => inOrg(orgA, (tx) => tx.query('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [whole.propertyId, subletUnit]));
+    expect(await failureCode(moveToSublet)).toBe('PE001');
+    await dbh.owner.query(`SELECT set_config('app.org_id', $1, false)`, [orgA]);
+    try {
+      await dbh.owner.query(`UPDATE org.ownership_nodes SET status = 'lapsed', status_changed_at = now() WHERE anchor_id = $1 AND org_id = $2`, [whole.anchorId, orgA]);
+    } finally {
+      await dbh.owner.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+    const rename = () => inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET name = '不能改' WHERE id = $1`, [whole.propertyId]));
+    expect(await failureCode(rename)).toBe('PE001');
+    await inOrg(orgA, (tx) => tx.query('UPDATE org.properties SET archived_at = now() WHERE id = $1', [whole.propertyId]));
+  });
+
   it('org_established_on 是內部函式：真實的 app_rw 沒有執行權', async () => {
     const whole = await register(orgA);
     const call = () => inOrg(orgA, (tx) => tx.query('SELECT registry.org_established_on($1, $2)', [orgA, whole.anchorId]));
