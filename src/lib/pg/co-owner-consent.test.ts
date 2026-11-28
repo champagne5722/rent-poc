@@ -224,6 +224,7 @@ describe('王先生與弟弟各 1/2：王先生一個人出租整間房子', () 
       status: 'evaluated',
       ownership_type: 'common',
       signer_row_no: 1,
+      signer_row: { row_no: 1, holder_masked: '王○明', share_num: 1, share_den: 2 },
       met: false,
       by_rule: null,
       agreed_count: 1,

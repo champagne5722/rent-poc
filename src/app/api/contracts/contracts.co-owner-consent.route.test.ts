@@ -163,3 +163,48 @@ describe('其他所有權部', () => {
     expect((await send(req('POST'), ctx(id))).status).toBe(200);
   });
 });
+
+describe('契約的權利範圍（rightsScope，範本 v4）', () => {
+  const fieldsOf = async (id: string) => (await json(await getOne(req('GET'), ctx(id)))).data.fields as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const put = (id: string, fields: Record<string, unknown>) => PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields }) }), ctx(id));
+
+  it('建立時由伺服器端帶入出面簽約人的應有部分，綁範本 v4', async () => {
+    const { id } = await wangDraft(twoHalves(1));
+    expect(await fieldsOf(id)).toMatchObject({ rightsScope: { kind: 'share', num: 1, den: 2 }, templateId: 'residential-lease', templateVersion: 4 });
+  });
+
+  it('弟弟出面：帶入他自己的應有部分，不是王先生的', async () => {
+    const x = await wangDraft(roster('common', [row('王○明', '0001', [3, 4], true), row('王○華', '0002', [1, 4])]));
+    actAs(kit.orgB);
+    const brotherProperty = await createPropertyAt(kit, 'verified', {
+      roster: roster('common', [row('王○明', '0001', [3, 4]), row('王○華', '0002', [1, 4], true)]),
+      anchorKey: x.anchorKey,
+    });
+    const id = await draftOn(brotherProperty);
+    expect((await fieldsOf(id)).rightsScope).toEqual({ kind: 'share', num: 1, den: 4 });
+    actAs(kit.orgA);
+    expect((await fieldsOf(x.id)).rightsScope).toEqual({ kind: 'share', num: 3, den: 4 });
+  });
+
+  it('單獨所有是「全部」', async () => {
+    const { id } = await wangDraft(roster('sole', [row('王○明', '0001', [1, 1], true)]));
+    expect((await fieldsOf(id)).rightsScope).toEqual({ kind: 'whole' });
+  });
+
+  it('沒有所有權部的舊物件：沒有這個欄位', async () => {
+    const id = await draftOn(await createPropertyAt(kit, 'verified'));
+    expect(await fieldsOf(id)).not.toHaveProperty('rightsScope');
+  });
+
+  it('使用者不能改：存檔時傳來的值一律丟掉，沒有欄位的合約也不能加', async () => {
+    const { id } = await wangDraft(twoHalves(1));
+    expect((await put(id, { rightsScope: { kind: 'whole' } })).status).toBe(200);
+    expect((await fieldsOf(id)).rightsScope).toEqual({ kind: 'share', num: 1, den: 2 });
+    expect((await put(id, { rightsScope: null, rent: 22000 })).status).toBe(200);
+    expect(await fieldsOf(id)).toMatchObject({ rightsScope: { kind: 'share', num: 1, den: 2 }, rent: 22000 });
+
+    const legacy = await draftOn(await createPropertyAt(kit, 'verified'));
+    expect((await put(legacy, { rightsScope: { kind: 'whole' } })).status).toBe(200);
+    expect(await fieldsOf(legacy)).not.toHaveProperty('rightsScope');
+  });
+});

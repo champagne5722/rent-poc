@@ -10,7 +10,8 @@ const LEASE: RoutingFacts = { documentType: 'lease', caseKind: 'lease', business
 const AT = '2026-11-29T12:00:00+08:00';
 
 function evaluated(shares: CaseShare[], signer: number, covered: number[] = []): CoOwnerConsentFacts {
-  return { status: 'evaluated', ownershipType: 'common', signerRowNo: signer, evaluation: evaluateConsent({ rows: consentRows(shares), signerRowNo: signer, coveredRowNos: covered }) };
+  const rows = consentRows(shares);
+  return { status: 'evaluated', ownershipType: shares.length === 1 ? 'sole' : 'common', signerRowNo: signer, signerRow: rows[signer - 1], evaluation: evaluateConsent({ rows, signerRowNo: signer, coveredRowNos: covered }) };
 }
 
 function facts(coOwnerConsent: CoOwnerConsentFacts | undefined, routing: RoutingFacts = LEASE): SendPreconditionFacts {
@@ -84,6 +85,7 @@ describe('checkSendPreconditions：共有人的同意門檻', () => {
       status: 'evaluated' as const,
       ownership_type: 'common' as const,
       signer_row_no: 1,
+      signer_row: { row_no: 1, holder_masked: '共有人○1', share_num: 1, share_den: 2 },
       met: false,
       by_rule: null,
       agreed_count: 1,

@@ -7,6 +7,7 @@ import {
   consentEvaluationOf,
   consentShortfallMessage,
   evaluateConsent,
+  rightsScopeOf,
   type ConsentEvaluation,
   type RawCoOwnerConsent,
 } from './consent-threshold';
@@ -133,6 +134,7 @@ describe('資料庫回傳的轉換與送簽前提的事實', () => {
       status: 'evaluated',
       ownership_type: 'common',
       signer_row_no: 1,
+      signer_row: { row_no: 1, holder_masked: '共有人○1', share_num: 1, share_den: 2 },
       ...rawEvaluation,
       candidates: [...rawEvaluation.candidates],
       minimal_rows: [...rawEvaluation.minimal_rows],
@@ -149,5 +151,46 @@ describe('資料庫回傳的轉換與送簽前提的事實', () => {
 
   it('簽約人不在所有權部的固定句子：不提任何其他共有人，每句 40 字以內', () => {
     for (const sentence of CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE.split('。').filter(Boolean)) expect(sentence.length).toBeLessThanOrEqual(40);
+  });
+});
+
+describe('rightsScopeOf：契約的權利範圍', () => {
+  const evaluated = (ownershipType: 'sole' | 'common' | 'joint', shareNum: number, shareDen: number) =>
+    coOwnerConsentFactsOf({
+      status: 'evaluated',
+      ownership_type: ownershipType,
+      signer_row_no: 1,
+      signer_row: { row_no: 1, holder_masked: '共有人○1', share_num: shareNum, share_den: shareDen },
+      met: true,
+      by_rule: 'majority',
+      agreed_count: 1,
+      total: 1,
+      required_count: 1,
+      agreed_share: { num: '1', den: '1' },
+      share_over_half: true,
+      share_over_two_thirds: true,
+      count_gap: 0,
+      share_gap_to_half: { num: '0', den: '1' },
+      share_gap_to_two_thirds: { num: '0', den: '1' },
+      minimal_more: 0,
+      candidates: [],
+      minimal_rows: [],
+    });
+
+  it('單獨所有是全部', () => {
+    expect(rightsScopeOf(evaluated('sole', 1, 1))).toEqual({ kind: 'whole' });
+  });
+
+  it('共有：簽約人那一列的應有部分，約分', () => {
+    expect(rightsScopeOf(evaluated('common', 1, 2))).toEqual({ kind: 'share', num: 1, den: 2 });
+    expect(rightsScopeOf(evaluated('joint', 2, 6))).toEqual({ kind: 'share', num: 1, den: 3 });
+    expect(rightsScopeOf(evaluated('common', 999998, 999999))).toEqual({ kind: 'share', num: 999998, den: 999999 });
+  });
+
+  it('沒有評估結果時不帶：沒有所有權部、不是已核對的所有權人、簽約人不在所有權部、沒有事實', () => {
+    expect(rightsScopeOf(undefined)).toBeUndefined();
+    for (const status of ['no_roster', 'not_applicable', 'signer_not_on_roster'] as const) {
+      expect(rightsScopeOf({ status })).toBeUndefined();
+    }
   });
 });

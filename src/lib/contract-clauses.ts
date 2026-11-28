@@ -8,7 +8,7 @@
 import { clauseSnapshots } from './clause-library';
 import { contractEquipmentAnnex } from './equipment';
 import { TERMS, partyLabels, usesStatutoryTitles, type ContractType } from './labels';
-import type { LeaseContractFields, TemplateBinding } from './types';
+import type { LeaseContractFields, RightsScope, TemplateBinding } from './types';
 
 export interface ContractClause {
   /** 已含條號，例如「第八條　寵物飼養」。 */
@@ -44,6 +44,19 @@ export function boundTemplateVersion(binding: TemplateBinding): number {
  */
 export function usesEquipmentAnnex(binding: TemplateBinding): boolean {
   return boundTemplateVersion(binding) >= 2;
+}
+
+/** 租賃合約範本從這個版本起，在「租賃標的」條印出租人的權利範圍（MIL-226）。 */
+export const RIGHTS_SCOPE_SINCE_VERSION = 4;
+
+/** 這份合約是否印權利範圍。v3 以下的合約與已簽的合約條文不變，有欄位也不印。 */
+export function usesRightsScope(binding: TemplateBinding): boolean {
+  return boundTemplateVersion(binding) >= RIGHTS_SCOPE_SINCE_VERSION;
+}
+
+/** 權利範圍的文字：全部，或謄本寫法的「N分之M」。 */
+export function rightsScopeText(scope: RightsScope): string {
+  return scope.kind === 'whole' ? '全部' : `${scope.den}分之${scope.num}`;
 }
 
 /**
@@ -107,7 +120,7 @@ function leadingClauses(f: LeaseContractFields): ContractClause[] {
         f.propertyAddress
       )}（${blank(f.propertyName)}），型態為${blank(f.propertyType)}${
         f.propertySize != null ? `，面積約 ${f.propertySize} 坪` : ''
-      }。`,
+      }。${usesRightsScope(f) && f.rightsScope ? `${a}就本房屋之權利範圍為${rightsScopeText(f.rightsScope)}。` : ''}`,
     },
     {
       title: '租賃期間',

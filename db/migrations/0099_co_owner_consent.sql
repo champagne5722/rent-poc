@@ -188,7 +188,8 @@ REVOKE ALL ON FUNCTION registry.evaluate_consent(jsonb, integer, integer[]) FROM
 --   not_applicable          單位不存在、簽約的組織在這個物件上沒有活的已核對節點、或物件還沒成立。三種情形的回應逐位元相同。
 --   no_roster               物件已成立，但存續錨點沒有所有權部（舊物件）。
 --   signer_not_on_roster    有所有權部，但最新的那一份沒有簽約的組織活的對應（P5）。
---   evaluated               另含 ownership_type、signer_row_no，以及 evaluate_consent 的全部欄位。
+--   evaluated               另含 ownership_type、signer_row_no、signer_row（簽約人自己那一列：列號、遮罩姓名、應有部分，契約的權利範圍用），
+--                           以及 evaluate_consent 的全部欄位。
 -- 活的對應：對應的節點在 verified_ownership_keys 有列（含 carried）。節點失效時那一列被刪掉，舊的對應就不算。
 -- 誰能呼叫：只有其他定義者函式。app_rw 與 PUBLIC 沒有 EXECUTE。呼叫者決定 p_signer_org：app_rw 的包裝取自 app.org_id，
 --   業者的包裝取自申請的 owner_org_id。
@@ -241,7 +242,11 @@ BEGIN
     FROM registry.ownership_roster_rows w
    WHERE w.roster_id = v_roster.id;
 
-  RETURN jsonb_build_object('status', 'evaluated', 'ownership_type', v_roster.ownership_type, 'signer_row_no', v_signer)
+  RETURN jsonb_build_object(
+           'status', 'evaluated',
+           'ownership_type', v_roster.ownership_type,
+           'signer_row_no', v_signer,
+           'signer_row', (SELECT e.value FROM jsonb_array_elements(v_rows) AS e(value) WHERE (e.value ->> 'row_no')::integer = v_signer))
     || registry.evaluate_consent(v_rows, v_signer, p_covered);
 END
 $$;

@@ -8,6 +8,7 @@
 // 同意的來源：出面簽約的共有人自己那一列，加上 `coveredRowNos`（已核對的同意書涵蓋的列，MIL-227 的接點）。
 // 其他共有人在不在平台上不影響結果：函式的輸入只有所有權部的列，沒有任何對應的資訊。
 
+import type { RightsScope } from '../types';
 import { compareFractions, reduceFraction, sumFractions, type Fraction } from './roster';
 
 /** 條文名稱。訊息一律寫它。 */
@@ -72,6 +73,7 @@ const ONE = BigInt(1);
 const TWO = BigInt(2);
 const THREE = BigInt(3);
 
+const ONE_FRACTION: Fraction = { num: ONE, den: ONE };
 const HALF: Fraction = { num: ONE, den: TWO };
 const TWO_THIRDS: Fraction = { num: TWO, den: THREE };
 
@@ -172,7 +174,7 @@ export interface RawConsentEvaluation {
 
 export type RawCoOwnerConsent =
   | { status: 'not_applicable' | 'no_roster' | 'signer_not_on_roster' }
-  | ({ status: 'evaluated'; ownership_type: 'sole' | 'common' | 'joint'; signer_row_no: number } & RawConsentEvaluation);
+  | ({ status: 'evaluated'; ownership_type: 'sole' | 'common' | 'joint'; signer_row_no: number; signer_row: RawRow } & RawConsentEvaluation);
 
 const rowOf = (r: RawRow): ConsentRow => ({ rowNo: r.row_no, holderMasked: r.holder_masked, shareNum: r.share_num, shareDen: r.share_den });
 
@@ -205,11 +207,23 @@ export function consentEvaluationOf(raw: RawConsentEvaluation): ConsentEvaluatio
  */
 export type CoOwnerConsentFacts =
   | { status: 'not_applicable' | 'no_roster' | 'signer_not_on_roster' }
-  | { status: 'evaluated'; ownershipType: 'sole' | 'common' | 'joint'; signerRowNo: number; evaluation: ConsentEvaluation };
+  | { status: 'evaluated'; ownershipType: 'sole' | 'common' | 'joint'; signerRowNo: number; signerRow: ConsentRow; evaluation: ConsentEvaluation };
 
 export function coOwnerConsentFactsOf(raw: RawCoOwnerConsent): CoOwnerConsentFacts {
   if (raw.status !== 'evaluated') return { status: raw.status };
-  return { status: 'evaluated', ownershipType: raw.ownership_type, signerRowNo: raw.signer_row_no, evaluation: consentEvaluationOf(raw) };
+  return { status: 'evaluated', ownershipType: raw.ownership_type, signerRowNo: raw.signer_row_no, signerRow: rowOf(raw.signer_row), evaluation: consentEvaluationOf(raw) };
+}
+
+/**
+ * 契約的權利範圍（MIL-226 決定 14，租賃合約範本 v4 起印出）：出面簽約人那一列的應有部分，約分。
+ * 單獨所有是「全部」。沒有評估結果（沒有所有權部、呼叫者不是已核對所有權人、簽約人不在所有權部）時回 undefined，契約不印權利範圍。
+ * 由伺服器端在建立合約時算，呼叫端不能傳入。
+ */
+export function rightsScopeOf(facts: CoOwnerConsentFacts | undefined): RightsScope | undefined {
+  if (!facts || facts.status !== 'evaluated') return undefined;
+  const share = reduceFraction({ num: BigInt(facts.signerRow.shareNum), den: BigInt(facts.signerRow.shareDen) });
+  if (facts.ownershipType === 'sole' || compareFractions(share, ONE_FRACTION) === 0) return { kind: 'whole' };
+  return { kind: 'share', num: Number(share.num), den: Number(share.den) };
 }
 
 /** 哪些合約類型檢查共有人的同意門檻。轉租不檢查：轉租人沒有處分共有物的權利，同意在上游的包租契約已經檢查過（MIL-226 決定 7）。 */
