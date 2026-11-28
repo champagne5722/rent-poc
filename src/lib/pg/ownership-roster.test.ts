@@ -660,7 +660,7 @@ describe('延遲檢查：直接寫 SQL 也繞不過', () => {
     const a = await anchorAndNode();
     const [h] = await rosterRows();
     await expect(owner(() => link(h.id, 2, orgA, a.nodeId))).rejects.toThrow(/duplicate key|unique/i);
-    await expect(owner(() => link(h.id, 1, orgB, newUlid()))).rejects.toThrow(/duplicate key|unique/i);
+    await expect(owner(() => link(h.id, 1, orgB, newUlid()))).rejects.toThrow(/已有活的對應/);
   });
 
   it('標頭、列、對應寫入後不可改、不可刪、不可清空', async () => {

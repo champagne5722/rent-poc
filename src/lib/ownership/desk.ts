@@ -7,9 +7,10 @@ import type { OrgTx } from '../pg/with-tx';
 import { deskTicket } from '../practice-entities/ticket';
 import type { OwnershipRosterReview, OwnershipSubmissionView } from '../types';
 import { businessMsBetween, isReviewOverdue } from './business-days';
-import { precheckConflict } from './conflict-repository';
+import { precheckConflict, previewOutcome } from './conflict-repository';
 import { readTranscriptBytes, type OpenFileResult } from './flows';
 import { validateCheckForm, type CheckFormErrorField, type CheckFormOptions } from './forms';
+import type { OutcomePreview } from './outcome';
 import { FAILED_NOTIFICATION_KIND, FAILED_NOTIFICATION_TITLE, VERIFIED_NOTIFICATION, failedNotificationBody } from './messages';
 import { getNodeById, getSubmissionById, openTranscript, type OwnershipNodeView } from './repository';
 import { getRosterForReview } from './roster-repository';
@@ -183,9 +184,38 @@ export async function openOwnershipReviewFile(runs: OperatorRuns, itemId: string
   return readTranscriptBytes(store, opened);
 }
 
+/** 預覽的理由欄位用固定值。預覽不收理由，用共用的驗證可以保證所有權部與登記名義人的規則和判定相同。 */
+const PREVIEW_REASON = '預覽';
+
+export type PreviewFlowResult =
+  | { status: 'ok'; outcome: OutcomePreview }
+  | { status: 'invalid'; field: CheckFormErrorField; message: string; code?: string; rowIndex?: number }
+  | { status: 'not_found' }
+  | { status: 'already_resolved' };
+
+/**
+ * 預覽按下通過會得到的結果（MIL-225）。驗證與判定相同：兩項都相符時必須帶所有權部。
+ * 全程在平台脈絡，唯讀，不進登錄方的組織，所以登錄方的鏈不會多一筆營運者存取事件。
+ * 結果只代表現在。真正的結果由判定在鎖內重算，以判定為準。
+ */
+export async function previewOwnershipFlow(
+  runs: OperatorRuns,
+  itemId: string,
+  raw: Record<string, unknown>,
+  options: { now?: Date } = {},
+): Promise<PreviewFlowResult> {
+  const form = validateCheckForm({ ...raw, reason: PREVIEW_REASON }, { requireRoster: true, now: options.now });
+  if (!form.ok) return { status: 'invalid', field: form.field, message: form.message, code: form.code, rowIndex: form.rowIndex };
+  const { keyMatch, holderMatch, holderMasked, roster } = form.value;
+  const outcome = await runs.platform(deskTicket('preview', itemId), (tx) => previewOutcome(tx, itemId, { keyMatch, holderMatch, holderMasked, roster }));
+  if (outcome === null) return { status: 'not_found' };
+  if (outcome === 'resolved') return { status: 'already_resolved' };
+  return { status: 'ok', outcome };
+}
+
 export type DecideFlowResult =
   | { status: 'recorded'; outcome: 'verified' | 'failed' }
-  /** 兩項都相符，但別的組織對同一個鍵已有已驗證的節點。項目停在待處理，登錄的一方看不到任何變化。 */
+  /** 兩項都相符，但結果是規則 3 或規則 4：開個案。項目停在待處理，登錄的一方看不到任何變化。 */
   | { status: 'held' }
   | { status: 'invalid'; field: CheckFormErrorField; message: string; code?: string; rowIndex?: number }
   | { status: 'not_found' }
@@ -194,7 +224,10 @@ export type DecideFlowResult =
 /**
  * 判定出租權源。兩項比對各自記錄，判定人、時間與理由由資料庫記在判定紀錄。
  * 通過或不通過時，同交易寫稽核事件（rental_right.judge）並通知登錄的一方（站內）。held 不寫事件也不通知。
- * 兩項都相符但別的組織對同一個鍵已有已驗證的節點時，建立衝突個案（MIL-208），回 held。
+ * 兩項都相符時，資料庫照四條規則算結果（MIL-225，registry.classify_ownership_outcome）：
+ *   規則 1 物件成立，規則 2 加入為共有人（申請人收到與規則 1 相同的通知），回 recorded 與 verified。
+ *   規則 3 與規則 4 建立衝突個案（MIL-208），回 held。規則 3 的所有權變更還沒做，先當成規則 4。
+ * 偵測在平台脈絡，判定在鎖內重算一次，兩次結果不同時以判定為準。
  */
 export async function decideOwnershipFlow(
   runs: OperatorRuns,

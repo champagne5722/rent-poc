@@ -685,6 +685,9 @@ const PG_OBJECT_NOT_IN_STATE = '55000'; // 錨點已合併或停用
 const PG_INVALID_PARAMETER = '22023'; // 房號或樓層格式
 const PG_PROGRAM_LIMIT = '54000'; // 單位後綴用完
 
+/** 錨點已合併或停用時，使用者看到的文字。不提原因，與其他不能新增的情況一樣。 */
+export const SUBLET_NOT_AVAILABLE_MESSAGE = '目前不能新增分租單位';
+
 /** registry 拒絕新增分租單位（房號格式、錨點已合併、後綴用完）。呼叫端必須讓交易回滾。 */
 export class SubletUnitRejectedError extends Error {}
 
@@ -723,7 +726,9 @@ export async function createSubletUnit(tx: OrgTx, sourcePropertyId: string, inpu
     if (code === PG_NO_DATA_FOUND) return { kind: 'not_found' };
     // 兩次讀取之間節點失效：資料庫的閘擋下。函式在新增單位之前丟出，什麼都沒寫
     if (code === PG_PROPERTY_NOT_ESTABLISHED) return { kind: 'not_established' };
-    if (code === PG_OBJECT_NOT_IN_STATE || code === PG_INVALID_PARAMETER || code === PG_PROGRAM_LIMIT) {
+    // 錨點已合併時，資料庫的訊息提到合併。給使用者的文字用固定的一句，不提這件事（共有人加入後也會走到這裡，MIL-225）
+    if (code === PG_OBJECT_NOT_IN_STATE) throw new SubletUnitRejectedError(SUBLET_NOT_AVAILABLE_MESSAGE);
+    if (code === PG_INVALID_PARAMETER || code === PG_PROGRAM_LIMIT) {
       throw new SubletUnitRejectedError(message);
     }
     throw error;
