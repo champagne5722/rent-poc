@@ -1,0 +1,26 @@
+/* 審核台判定前的確認步驟（MIL-225 畫面段 U1）。只放 antd 排不出來的版面，尺寸引用 DESIGN.md 的 CSS 變數。 */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--type-section-title-size);
+  font-weight: var(--type-section-title-weight);
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+}
+
+.error {
+  margin: 0;
+}
