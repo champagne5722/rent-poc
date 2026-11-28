@@ -5,6 +5,7 @@ import { Unauthenticated } from '@/lib/request-context';
 import {
   actAsAccount,
   cookieOf,
+  establishProperty,
   expectSameResponse,
   json,
   jsonRequest,
@@ -20,6 +21,7 @@ import {
 } from '@/lib/mandate-requests/test-kit';
 import { SUBMITTED_NOTICE_BODY, SUBMITTED_NOTICE_TITLE, UNITS_UNAVAILABLE_MESSAGE, WITHDRAWN_NOTICE_BODY, WITHDRAWN_NOTICE_TITLE } from '@/lib/mandate-requests/messages';
 import { GET as getNotifications } from '../notifications/route';
+import { GET as getUnitOptions } from './unit-options/route';
 import { GET as getPropertiesRoute, POST as postProperty } from '../properties/route';
 import { GET as getPropertyOne } from '../properties/[id]/route';
 import { POST as postClaim } from './link/[code]/claim/route';
@@ -82,12 +84,15 @@ const withdraw = (id: string) => postWithdraw(jsonRequest('/x', 'POST'), ctx(id)
 const readOne = async (id: string) => json(await getOne(jsonRequest('/x', 'GET'), ctx(id)));
 
 /** 屋主登錄一個物件，回傳租賃單位 ID。 */
-async function registerUnit(as: { orgId: string; partyId: string; userId: string } = owner): Promise<string> {
+async function registerUnit(as: { orgId: string; partyId: string; userId: string } = owner, established = true): Promise<string> {
   asOwner(as);
   const res = await postProperty(jsonRequest('/api/properties', 'POST', sampleDraft()));
   expect(res.status).toBe(201);
   const id = (await json(res)).data.id as string;
   const list = (await json(await getProperties())).data as Array<{ id: string; rental_unit_id: string }>;
+  // MIL-224：屋主要等物件成立才能送出申請，所以預設讓物件先成立
+  if (established) await establishProperty(pk, as, id);
+  asOwner(as);
   return list.find((p) => p.id === id)!.rental_unit_id;
 }
 
@@ -235,7 +240,7 @@ describe('屋主綁定連結（claim）', () => {
 });
 
 describe('業者端看不出屋主有沒有打開連結（驗收 13）', () => {
-  it('沒人打開、已綁定、已確認代填資料，業者讀到的申請與列表逐位元相同', async () => {
+  it('沒人打開、已綁定、已確認代填資料、核對中、物件已成立還沒送出，業者讀到的申請與列表逐位元相同（MIL-224，驗收 12）', async () => {
     const data = await createOk({ kind: 'management', draft: sampleDraft() });
     const practiceView = async () => {
       asPractice();
@@ -248,14 +253,27 @@ describe('業者端看不出屋主有沒有打開連結（驗收 13）', () => {
     await claimOk(data.code);
     const claimed = await practiceView();
     asOwner();
-    expect((await confirm(data.id, 'agree')).status).toBe(201);
+    const confirmedRes = await confirm(data.id, 'agree');
+    expect(confirmedRes.status).toBe(201);
+    const propertyId = (await json(confirmedRes)).data.id as string;
     const confirmed = await practiceView();
-    for (const later of [claimed, confirmed]) {
+    // 屋主交了謄本，平台核對中（屋主端的進度：under_review）
+    await establishProperty(pk, owner, propertyId, 'pending_verification');
+    const reviewing = await practiceView();
+    // 營運者核對通過，物件成立，屋主還沒送出（屋主端的進度：ready_to_submit）
+    await establishProperty(pk, owner, propertyId);
+    const established = await practiceView();
+    asOwner();
+    expect((await readOne(data.id)).data.progress).toBe('ready_to_submit');
+    for (const later of [claimed, confirmed, reviewing, established]) {
       expectSameResponse(later.one, untouched.one);
       expectSameResponse(later.list, untouched.list);
       expectSameResponse(later.link, untouched.link);
     }
-    // 業者的通知也沒有任何東西
+    // 回應裡沒有任何進度的欄位，也沒有屋主的資料
+    const text = untouched.one.text;
+    for (const leak of ['progress', 'ready_to_submit', 'under_review', 'confirmed_unit_id', owner.orgId, propertyId]) expect(text).not.toContain(leak);
+    // 業者的通知也沒有任何東西（物件成立的通知寫在屋主的組織，不到業者）
     expect(await notificationsOf(practice)).toEqual([]);
   });
 
@@ -394,6 +412,8 @@ async function registerUnitWithKey(as: { orgId: string; partyId: string; userId:
   expect(res.status).toBe(201);
   const id = (await json(res)).data.id as string;
   const list = (await json(await getProperties())).data as Array<{ id: string; rental_unit_id: string }>;
+  await establishProperty(pk, as, id);
+  asOwner(as);
   return list.find((p) => p.id === id)!.rental_unit_id;
 }
 
@@ -451,7 +471,9 @@ describe('屋主送出（submit）', () => {
     await claimOk(data.code);
     asOwner();
     const confirmed = (await json(await confirm(data.id))).data;
-    await submit(data.id, [confirmed.rental_unit_id]);
+    await establishProperty(pk, owner, confirmed.id);
+    asOwner();
+    expect((await submit(data.id, [confirmed.rental_unit_id])).status).toBe(200);
     asPractice();
     expect(((await json(await getProperties())).data as unknown[]).length).toBe(0);
     expect((await getPropertyOne(jsonRequest('/x', 'GET'), ctx(confirmed.id))).status).toBe(404);
@@ -704,5 +726,191 @@ describe('屋主讀自己的申請', () => {
     await age(data.id, 8, 'link');
     asOwner();
     expect((await readOne(data.id)).data).toMatchObject({ status: 'expired', draft: null, consent_notice: null, deadline: null });
+  });
+});
+
+describe('物件成立之前不能送出（MIL-224）', () => {
+  const unitOptions = async (o: { orgId: string; partyId: string; userId: string } = owner) => {
+    asOwner(o);
+    return json(await getUnitOptions());
+  };
+  const submitRes = async (id: string, unitIds: string[]) => {
+    asOwner();
+    return snapshot(await submit(id, unitIds));
+  };
+  /** 屋主組織目前的物件：租賃單位 ID 對物件 ID。 */
+  const propertyIds = async () => {
+    asOwner();
+    const props = (await json(await getProperties())).data as Array<{ id: string; rental_unit_id: string }>;
+    return (unit: string) => props.find((p) => p.rental_unit_id === unit)!.id;
+  };
+
+  it('還沒交謄本、核對中、核對未通過：送出 409 property_not_established，三者回應逐位元相同，申請維持待屋主確認，業者沒有通知', async () => {
+    const data = await createOk();
+    await claimOk(data.code);
+    const none = await registerUnit(owner, false);
+    const pending = await registerUnit(owner, false);
+    const failed = await registerUnit(owner, false);
+    const idOf = await propertyIds();
+    await establishProperty(pk, owner, idOf(pending), 'pending_verification');
+    await establishProperty(pk, owner, idOf(failed), 'failed');
+    const results = [await submitRes(data.id, [none]), await submitRes(data.id, [pending]), await submitRes(data.id, [failed])];
+    expect(results[0].status).toBe(409);
+    expect(JSON.parse(results[0].text)).toMatchObject({ code: 'property_not_established', error: '物件尚未成立，請等平台核對完成再送出' });
+    expectSameResponse(results[1], results[0]);
+    expectSameResponse(results[2], results[0]);
+    asPractice();
+    expect((await readOne(data.id)).data.status).toBe('pending_owner');
+    expect(await notificationsOf(practice)).toEqual([]);
+    asOwner();
+    expect((await readOne(data.id)).data).toMatchObject({ status: 'pending_owner', unit_ids: [] });
+  });
+
+  it('物件成立後能送出；一次選的租賃單位只要有一個沒成立，整份不送出', async () => {
+    const data = await createOk();
+    await claimOk(data.code);
+    const ok = await registerUnit();
+    const waiting = await registerUnit(owner, false);
+    expect((await submitRes(data.id, [ok, waiting])).status).toBe(409);
+    expect((await submitRes(data.id, [ok])).status).toBe(200);
+    expect((await notificationsOf(practice)).map((n) => n.title)).toEqual(['收到一份委託管理申請']);
+  });
+
+  it('別的組織已成立的物件，自己的物件沒成立：送不出。別人的租賃單位與不存在的租賃單位，回應逐位元相同（404 unit_not_found）', async () => {
+    const other = await ownerAccount(pk, 'lee@example.com', '李先生');
+    const theirs = await registerUnit(other);
+    const mine = await registerUnit(owner, false);
+    const data = await createOk();
+    await claimOk(data.code);
+    expect((await submitRes(data.id, [mine])).status).toBe(409);
+    const foreign = await submitRes(data.id, [theirs]);
+    const missing = await submitRes(data.id, [NO_UNIT]);
+    expect(foreign.status).toBe(404);
+    expectSameResponse(foreign, missing);
+    expect(JSON.parse(foreign.text)).toMatchObject({ code: 'unit_not_found' });
+    // 選單裡也沒有別人的租賃單位
+    expect(Object.keys((await unitOptions()).data.states)).toEqual([mine]);
+  });
+
+  it('節點已失效的一方送不出，選單不列出', async () => {
+    const data = await createOk();
+    await claimOk(data.code);
+    const unit = await registerUnit();
+    const idOf = await propertyIds();
+    const { lapseOwnership } = await import('@/lib/ownership/test-kit');
+    await lapseOwnership(pk.kit, idOf(unit), { orgId: owner.orgId });
+    expect((await submitRes(data.id, [unit])).status).toBe(409);
+    expect((await unitOptions()).data.states).toEqual({});
+  });
+
+  it('選單：能送出、核對中、未通過、還沒交謄本四種狀態；只含自己的租賃單位，業者打不開', async () => {
+    const [ok, none, pending, failed] = [await registerUnit(), await registerUnit(owner, false), await registerUnit(owner, false), await registerUnit(owner, false)];
+    const idOf = await propertyIds();
+    await establishProperty(pk, owner, idOf(pending), 'pending_verification');
+    await establishProperty(pk, owner, idOf(failed), 'failed');
+    const { data } = await unitOptions();
+    expect(data.states).toEqual({ [ok]: 'submittable', [none]: 'no_transcript', [pending]: 'in_review', [failed]: 'not_passed' });
+    const listed = (data.groups as Array<{ units: Array<{ rental_unit_id: string }> }>).flatMap((g) => g.units.map((u) => u.rental_unit_id)).sort();
+    expect(listed).toEqual([ok, none, pending, failed].sort());
+    // 別的屋主組織：自己的選單是空的
+    const other = await ownerAccount(pk, 'lee@example.com', '李先生');
+    expect((await unitOptions(other)).data).toEqual({ groups: [], states: {} });
+    // 業者組織：403
+    asPractice();
+    expect((await getUnitOptions()).status).toBe(403);
+  });
+
+  it('進度：還沒確認、已確認待交謄本、平台核對中、已成立能送出、已送出；業者讀不到進度', async () => {
+    const data = await createOk({ kind: 'management', draft: sampleDraft() });
+    await claimOk(data.code);
+    const stepOf = async () => {
+      asOwner();
+      return (await readOne(data.id)).data.progress;
+    };
+    expect(await stepOf()).toBe('not_confirmed');
+    asOwner();
+    const confirmed = (await json(await confirm(data.id, 'decline'))).data;
+    expect(await stepOf()).toBe('confirmed_awaiting_transcript');
+    await establishProperty(pk, owner, confirmed.id, 'pending_verification');
+    expect(await stepOf()).toBe('under_review');
+    await establishProperty(pk, owner, confirmed.id);
+    expect(await stepOf()).toBe('ready_to_submit');
+    asOwner();
+    expect((await submit(data.id, [confirmed.rental_unit_id])).status).toBe(200);
+    expect(await stepOf()).toBe('submitted');
+    asPractice();
+    expect(JSON.stringify((await readOne(data.id)).data)).not.toContain('progress');
+  });
+
+  it('別的屋主讀這份申請：404，與不存在的申請逐位元相同，讀不到進度', async () => {
+    const data = await createOk({ kind: 'management', draft: sampleDraft() });
+    await claimOk(data.code);
+    const other = await ownerAccount(pk, 'lee@example.com', '李先生');
+    asOwner(other);
+    const foreign = await snapshot(await getOne(jsonRequest('/x', 'GET'), ctx(data.id)));
+    const missing = await snapshot(await getOne(jsonRequest('/x', 'GET'), ctx(NO_UNIT)));
+    expect(foreign.status).toBe(404);
+    expectSameResponse(foreign, missing);
+    expect(foreign.text).not.toContain('progress');
+  });
+
+  it('連結的 7 天期限不變：確認、交謄本、物件成立都不改期限，過期之後進度是 null', async () => {
+    const data = await createOk({ kind: 'management', draft: sampleDraft() });
+    await claimOk(data.code);
+    asOwner();
+    const deadlineOf = async () => {
+      asOwner();
+      return (await readOne(data.id)).data.deadline as string;
+    };
+    const first = await deadlineOf();
+    expect(new Date(first).getTime() - new Date(data.created_at).getTime()).toBe(7 * 24 * 3600_000);
+    asOwner();
+    const confirmed = (await json(await confirm(data.id, 'agree'))).data;
+    await establishProperty(pk, owner, confirmed.id, 'pending_verification');
+    expect(await deadlineOf()).toBe(first);
+    await establishProperty(pk, owner, confirmed.id);
+    expect(await deadlineOf()).toBe(first);
+    await age(data.id, 8, 'link');
+    asOwner();
+    expect((await readOne(data.id)).data).toMatchObject({ status: 'expired', progress: null });
+  });
+
+  it('連結過期後登錄申請與物件都還在；業者再產生新連結，屋主走同一個流程，已成立的物件直接選租賃單位送出', async () => {
+    const draft = sampleDraft();
+    const first = await createOk({ kind: 'management', draft });
+    await claimOk(first.code);
+    asOwner();
+    const confirmed = (await json(await confirm(first.id, 'agree'))).data;
+    await establishProperty(pk, owner, confirmed.id);
+    await age(first.id, 8, 'link');
+    // 過期後：申請已失效、不能送出，物件與核對結果都還在
+    asOwner();
+    expect((await readOne(first.id)).data.status).toBe('expired');
+    expect((await submit(first.id, [confirmed.rental_unit_id])).status).toBe(409);
+    const props = (await json(await getProperties())).data as Array<{ id: string; verification_status: string }>;
+    expect(props.map((p) => [p.id, p.verification_status])).toEqual([[confirmed.id, 'verified']]);
+    // 業者再產生新連結，屋主綁定、確認同一份代填資料：回到自己既有的物件，不另建
+    const second = await createOk({ kind: 'management', draft });
+    await claimOk(second.code);
+    asOwner();
+    const again = await confirm(second.id, 'agree');
+    expect(again.status).toBe(200);
+    expect((await json(again)).data).toMatchObject({ id: confirmed.id, existing: true, rental_unit_id: confirmed.rental_unit_id });
+    expect((await readOne(second.id)).data.progress).toBe('ready_to_submit');
+    expect((await submit(second.id, [confirmed.rental_unit_id])).status).toBe(200);
+  });
+
+  it('選單與送出用同一個判定：選單裡 submittable 的送得出去，其餘送不出去', async () => {
+    const [ok, waiting] = [await registerUnit(), await registerUnit(owner, false)];
+    const { states } = (await unitOptions()).data;
+    for (const [unit, expected] of [
+      [ok, 200],
+      [waiting, 409],
+    ] as const) {
+      const fresh = await createOk();
+      await claimOk(fresh.code);
+      expect((await submitRes(fresh.id, [unit])).status).toBe(expected);
+      expect(states[unit] === 'submittable').toBe(expected === 200);
+    }
   });
 });

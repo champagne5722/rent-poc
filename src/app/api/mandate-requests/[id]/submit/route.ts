@@ -6,6 +6,7 @@ import { deleteTranscriptFiles } from '@/lib/mandate-requests/files';
 import {
   NOT_OWNER_ORG_MESSAGE,
   NO_UNITS_MESSAGE,
+  PROPERTY_NOT_ESTABLISHED_MESSAGE,
   REQUEST_EXPIRED_MESSAGE,
   REQUEST_NOT_FOUND_MESSAGE,
   REQUEST_NOT_PENDING_OWNER_MESSAGE,
@@ -27,6 +28,9 @@ const MAX_UNITS = 100;
  * 錯誤：404 申請不是這個組織的（含不存在），或有租賃單位不是這個組織的（code unit_not_found）。
  * 400 沒選租賃單位。409 申請已失效（expired）、已送出或已結束（not_pending）、
  * 租賃單位已有進行中的申請、有效的委託或有效的包租（units_unavailable，訊息固定，不提是哪一家業者）。
+ * 409 物件尚未成立（property_not_established，MIL-224）：選的租賃單位是自己的，但物件還沒成立，或自己的所有權節點不是已核對。
+ * 還沒交謄本、核對中、核對沒通過、被個案擋住、節點已失效都是這一個回應，整份不送出，不通知業者。
+ * 判定在資料庫函式（registry.submit_mandate_request 與 registry.submittable_unit_ids），這裡只翻譯結果。
  */
 export async function POST(request: NextRequest, { params }: Ctx) {
   const { id } = await params;
@@ -57,6 +61,8 @@ export async function POST(request: NextRequest, { params }: Ctx) {
         return jsonError(400, NO_UNITS_MESSAGE, { extra: { field: 'unit_ids' } });
       case 'unit_not_found':
         return jsonError(404, UNIT_NOT_FOUND_MESSAGE, 'unit_not_found');
+      case 'property_not_established':
+        return jsonError(409, PROPERTY_NOT_ESTABLISHED_MESSAGE, 'property_not_established');
       case 'units_occupied':
         return jsonError(409, UNITS_UNAVAILABLE_MESSAGE, 'units_unavailable');
     }

@@ -97,6 +97,43 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
         '寫入函式。只回結果代碼、租賃單位數量與被清掉的謄本檔案 key。units_occupied 不透露是哪一家業者，也不透露是進行中的申請、有效的委託或有效的包租。對業者組織寫入的站內通知只含申請種類與租賃單位數量',
     },
   },
+  'registry.submittable_unit_ids': {
+    probe: async (tx, { unitId }) => (await tx.query('SELECT * FROM registry.submittable_unit_ids($1::text[])', [[unitId]])).rows,
+    reason:
+      '組織脈絡內都能呼叫，只看呼叫者組織自己的租賃單位（org.properties 的 RLS）而且自己的所有權節點已核對。別的組織的租賃單位與不存在的 ID 都回零列，逐位元相同。判定只有這一份，送出、選單與進度共用（MIL-224）',
+    disclosure: {
+      kind: 'none',
+      reason:
+        '只回呼叫者自己的租賃單位 ID，不回節點狀態、核對結果、建號與任何別的組織的資料。物件還沒成立、自己的節點在核對、核對沒通過、被個案擋住、節點已失效，結果一律是「不在清單裡」，屋主分不出自己是否被個案擋住（ADR-0028 決議 1）',
+    },
+  },
+  'registry.owner_unit_options': {
+    probe: null,
+    reason: '屋主組織專用，只回呼叫者組織自己、沒封存的租賃單位。業者、平台與營運者脈絡一律 42501。沒有參數，沒有別人能猜的 ID（MIL-224）',
+    disclosure: {
+      kind: 'none',
+      reason:
+        '只回呼叫者自己的租賃單位 ID 與四種分類（能送出、核對中、未通過、還沒交謄本）。待驗證、被個案擋住、已核對但物件還沒成立，三者都是「核對中」，屋主分不出自己是否被個案擋住。不回建號、核對結果與別的組織的資料。業者組織讀不到這個函式（MIL-224）',
+    },
+  },
+  'registry.owner_request_progress': {
+    probe: null,
+    reason: `屋主組織專用，只回 owner_org_id 等於呼叫者組織的申請，別人的申請 ID 與不存在的申請 ID 都回零列。業者、平台與營運者脈絡一律 42501。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '只回申請 ID 與六種步驟之一（或 NULL）。不改 mandate_requests_for_owner 與 mandate_requests_for_practice 的形狀，業者端沒有任何路徑讀到屋主的進度，屋主打開連結、確認、交謄本、物件成立，業者讀到的申請逐位元相同（MIL-224）',
+    },
+  },
+  'registry.pending_request_for_node': {
+    probe: null,
+    reason: `組織脈絡內都能呼叫（成立的兩個點在屋主組織的 operator 脈絡內呼叫），只看脈絡組織自己的節點與申請。別的組織的節點 ID 與不存在的節點 ID 都回零列。參數是節點 ID，不是物件、錨點或租賃單位 ID，沒有「A 組織的物件」可探測。route 測試與 pg 測試逐位元比對（MIL-224）`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '只回脈絡組織自己還沒送出的申請：申請 ID、種類、業者名稱（屋主在申請頁本來就看得到）與連結失效時間。不回 email、代填資料、謄本與別的組織的資料。成立通知用它判斷要不要提示「還有一份申請沒送出」（MIL-224）',
+    },
+  },
   'registry.withdraw_mandate_request': {
     probe: null,
     reason: `屋主組織專用。申請還在待屋主確認時回 not_submitted，不通知業者，業者看不出屋主打開過連結。${NO_OBJECT_ID}`,

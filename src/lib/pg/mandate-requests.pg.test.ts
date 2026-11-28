@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PLATFORM_ORG_ID } from '../auth/config';
+import seedJson from '../registry/section-code/seed.json';
+import type { SectionCodeSeed } from '../registry/section-code/types';
 import { pgDriver } from './drivers';
 import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
@@ -9,6 +12,9 @@ import { createWithTx, type WithTx } from './with-tx';
 // 只在有 TEST_DATABASE_URL 時執行，說明見 pg-integration.test.ts。
 
 const adminUrl = process.env.TEST_DATABASE_URL;
+// 物件要先成立才能送出申請（MIL-224）。測試走正式的函式讓物件成立：登錄鍵、送謄本、營運者判定
+const seed = seedJson as SectionCodeSeed;
+const plain = seed.sections.find((s) => !s.canceled && s.aliasTownCodes.length === 0)!;
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
 describe.skipIf(!adminUrl)('申請（真實 PostgreSQL）', () => {
@@ -19,7 +25,9 @@ describe.skipIf(!adminUrl)('申請（真實 PostgreSQL）', () => {
   const practiceParty = newUlid();
   const ownerParty = newUlid();
   const entityId = newUlid();
+  const operatorId = newUlid();
   const now = new Date();
+  let buildingSeq = 7100;
 
   const asPractice = <T>(fn: Parameters<WithTx>[1]) => withTx({ kind: 'org', orgId: practiceOrg, partyId: practiceParty }, fn as never) as Promise<T>;
   const asOwner = <T>(fn: Parameters<WithTx>[1]) => withTx({ kind: 'org', orgId: ownerOrg, partyId: ownerParty }, fn as never) as Promise<T>;
@@ -31,19 +39,52 @@ describe.skipIf(!adminUrl)('申請（真實 PostgreSQL）', () => {
     await dbh.owner.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'p@example.com', 'p'), ($2, 'o@example.com', 'o')`, [practiceParty, ownerParty]);
     await dbh.owner.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '12345678', '甲業者有限公司', 'company', $2)`, [entityId, practiceOrg]);
     await dbh.owner.query(`INSERT INTO registry.practice_licenses (id, entity_id, kind, state) VALUES ($1, $2, 'management', 'verified')`, [newUlid(), entityId]);
+    const opParty = newUlid();
+    await dbh.owner.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'op@example.com', '營運者')`, [opParty]);
+    await dbh.owner.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [operatorId, opParty]);
+    await dbh.owner.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), PLATFORM_ORG_ID, operatorId]);
   });
 
   afterAll(async () => {
     await dbh?.close();
   });
 
-  async function newUnit(): Promise<string> {
+  /** 登錄、送謄本、營運者判定通過：物件成立，屋主自己的節點已核對。回傳租賃單位 ID 與錨點 ID。 */
+  async function newUnit(established = true): Promise<string> {
+    return (await newUnitWithAnchor(established)).unitId;
+  }
+
+  async function newUnitWithAnchor(established = true): Promise<{ unitId: string; anchorId: string }> {
+    const anchorId = newUlid();
     const unitId = newUlid();
+    buildingSeq += 1;
     await asOwner(async (tx) => {
-      await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), unitId, '某地址']);
+      await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [anchorId, unitId, '某地址']);
       await tx.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, $4, $5)', [newUlid(), ownerOrg, unitId, '物件', '某地址']);
     });
-    return unitId;
+    if (!established) return { unitId, anchorId };
+    await asOwner((tx) => tx.query('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6)', [anchorId, plain.cityCode, plain.townCode, plain.code, String(buildingSeq), newUlid()]));
+    const itemId = newUlid();
+    const subId = newUlid();
+    await asOwner((tx) =>
+      tx.query('SELECT * FROM registry.submit_ownership_transcript($1, $2, $3, $4, $5, $6, false, NULL, NULL, NULL, NULL, $7, $8, 1, $9, $10)', [
+        anchorId,
+        newUlid(),
+        subId,
+        itemId,
+        '王大明',
+        new Date('2026-11-09T00:00:00Z'),
+        `org/${ownerOrg}/transcripts/${subId}.pdf`,
+        'a'.repeat(64),
+        'application/pdf',
+        'x.pdf',
+      ]),
+    );
+    const decided = await withTx({ kind: 'operator', operatorId, orgId: ownerOrg, ticketId: `desk:decide:${itemId}` }, (tx) =>
+      tx.query<{ outcome: string }>('SELECT * FROM registry.decide_ownership_check($1, true, true, $2, $3, $4)', [itemId, '王○明', '相符', newUlid()]),
+    );
+    expect(decided.rows[0].outcome).toBe('verified');
+    return { unitId, anchorId };
   }
 
   async function boundRequest(): Promise<string> {
@@ -78,6 +119,29 @@ describe.skipIf(!adminUrl)('申請（真實 PostgreSQL）', () => {
     expect(mine.rows).toEqual([]);
     const theirs = await asPractice<{ rows: Array<{ link_path: string }> }>((tx) => tx.query(`SELECT link_path FROM org.notifications WHERE kind = 'request.submitted' AND link_path = $1`, [`/requests/${id}`]));
     expect(theirs.rows).toHaveLength(1);
+  });
+
+  it('節點失效與送出同時發生：失效還沒提交時，送出等它提交，之後看到節點已失效，回 property_not_established（FOR SHARE 排隊，MIL-224）', async () => {
+    const { unitId, anchorId } = await newUnitWithAnchor();
+    const id = await boundRequest();
+    await dbh.owner.query('BEGIN');
+    try {
+      await dbh.owner.query(`UPDATE org.ownership_nodes SET status = 'lapsed', status_changed_at = now(), updated_at = now() WHERE anchor_id = $1 AND status = 'verified'`, [anchorId]);
+      const pending = submit(id, [unitId]);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await dbh.owner.query('COMMIT');
+      expect((await pending).rows[0].outcome).toBe('property_not_established');
+    } catch (error) {
+      await dbh.owner.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    }
+  });
+
+  it('物件還沒成立時送出被擋，兩份申請同時送出也一樣：沒有任何一份寫入租賃單位', async () => {
+    const unit = await newUnit(false);
+    const [a, b] = [await boundRequest(), await boundRequest()];
+    const results = await Promise.all([submit(a, [unit]), submit(b, [unit])]);
+    expect(results.map((r) => r.rows[0].outcome)).toEqual(['property_not_established', 'property_not_established']);
   });
 
   it('app_rw 在真實 PostgreSQL 上不能直接讀申請的表', async () => {
