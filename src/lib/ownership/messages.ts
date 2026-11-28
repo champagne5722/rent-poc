@@ -26,11 +26,14 @@ export const REKEY_REVIEW_MESSAGE = '物件已核對，修正建號需要平台�
 /** 核對中不能修正建號。 */
 export const REKEY_LOCKED_WHILE_PENDING_MESSAGE = '文件正在核對，核對完成後才能修正建號';
 
-/** 站內通知：核對通過。 */
+/**
+ * 站內通知：核對通過，物件成立（MIL-221，ADR-0031）。
+ * 一般判定通過與營運者決定「後來的成立」「並存」寄同一則，文字不得透露成立之前有沒有衝突。
+ */
 export const VERIFIED_NOTIFICATION = {
   kind: 'property.verification_passed',
-  title: '物件已通過文件核對',
-  body: `${VERIFIED_NOTE}。現在可以建立案件。`,
+  title: '物件已成立',
+  body: `${VERIFIED_NOTE}，物件已成立。現在可以建立案件。`,
 } as const;
 
 /** 站內通知：核對未通過。 */

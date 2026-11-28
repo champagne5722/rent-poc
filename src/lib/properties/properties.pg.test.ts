@@ -165,7 +165,7 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
       expect(after).toMatchObject({ kind: 'accepted', anchor: { building_no: '04202' } });
     });
 
-    it('撞到別的組織：結果與不重複相同，讀得到自己填的鍵，內部狀態不外露；既有登錄方不受影響', async () => {
+    it('別的組織也登錄同一個鍵：結果與不重複相同，讀得到自己填的鍵；兩份申請都未成立，既有登錄方不受影響', async () => {
       const first = await withTx({ kind: 'org', orgId: orgA }, (tx) => registerProperty(tx, keyedInput('4243')));
       expect(first).toEqual({ kind: 'created', id: expect.any(String) });
       const second = await withTx({ kind: 'org', orgId: orgB }, (tx) => registerProperty(tx, keyedInput('4243')));
@@ -179,14 +179,14 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
       expect(holder!.anchor).toMatchObject({ building_no: '04243' });
       onlyKeySummary(holder!.anchor);
 
-      // 內部：宣稱方的物件待驗證，宣稱的鍵在審核項目，既有登錄方的物件不變
+      // 內部：兩份申請各自持有鍵，都未成立，沒有撞號項目
       const { rows } = await dbh.owner.query(
-        `SELECT a.status, a.building_no FROM registry.anchors a JOIN registry.rental_units u ON u.anchor_id = a.id JOIN org.properties p ON p.rental_unit_id = u.id WHERE p.id = ANY($1::text[]) ORDER BY p.id`,
+        `SELECT a.status, a.building_no, a.established_at FROM registry.anchors a JOIN registry.rental_units u ON u.anchor_id = a.id JOIN org.properties p ON p.rental_unit_id = u.id WHERE p.id = ANY($1::text[]) ORDER BY p.id`,
         [[(first as { id: string }).id, (second as { id: string }).id]],
       );
       expect(rows).toEqual([
-        { status: 'keyed', building_no: '04243' },
-        { status: 'pending_verification', building_no: null },
+        { status: 'keyed', building_no: '04243', established_at: null },
+        { status: 'keyed', building_no: '04243', established_at: null },
       ]);
     });
 
@@ -201,7 +201,7 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
       expect({ anchors: await countAnchors(), events: await countCreateEvents() }).toEqual(before);
     });
 
-    it('兩個交易同時搶同一個鍵：一個取得鍵，另一個走撞號流程，兩邊回應相同，不得回傳唯一索引的錯誤', async () => {
+    it('兩個組織的交易同時登錄同一個鍵：都成立為申請，回應相同，不得回傳唯一索引的錯誤，沒有撞號項目', async () => {
       const results = await Promise.allSettled([
         withTx({ kind: 'org', orgId: orgA }, (tx) => registerProperty(tx, keyedInput('4244'))),
         withTx({ kind: 'org', orgId: orgB }, (tx) => registerProperty(tx, keyedInput('4244'))),
@@ -209,39 +209,28 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
       expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
       const kinds = results.map((r) => (r as PromiseFulfilledResult<{ kind: string }>).value.kind);
       expect(kinds).toEqual(['created', 'created']);
-      // 內部：剛好一個撞號項目
       const { rows } = await dbh.owner.query(
-        `SELECT count(*)::int AS n FROM registry.review_items WHERE type = 'anchor_collision' AND payload -> 'claimed_key' ->> 'building_no' = '04244'`,
+        `SELECT count(*)::int AS n FROM registry.anchors WHERE building_no = '04244' AND established_at IS NULL`,
       );
-      expect(rows).toEqual([{ n: 1 }]);
+      expect(rows).toEqual([{ n: 2 }]);
+      const items = await dbh.owner.query(`SELECT count(*)::int AS n FROM registry.review_items WHERE type = 'anchor_collision'`);
+      expect(items.rows).toEqual([{ n: 0 }]);
     });
 
-    it('同一個組織並行撞號：次數在函式內檢查，並行請求都成立，警示剛好累計 2 次（上限 2，4 個並行請求）', async () => {
+    it('同一個組織並行登錄同一個鍵：組織層級的鎖讓並行請求排隊，只留一筆，其餘回自己既有的物件（S9）', async () => {
       const racer = newUlid();
       await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${racer}', 'C', 'owner'); RESET ROLE`);
-      // 4 個不同的鍵：同一個組織撞同一個鍵第二次會得到自己既有的物件，並行的請求才不會因為先後而得到不同的結果
-      const keys = ['4250', '4251', '4252', '4253'];
-      for (const building of keys) await withTx({ kind: 'org', orgId: orgA }, (tx) => registerProperty(tx, keyedInput(building)));
-      await dbh.owner.query(`UPDATE registry.platform_settings SET int_value = 2 WHERE key = 'anchor_collision_daily_limit'`);
-      try {
-        const results = await Promise.all(
-          keys.map((building) => withTx({ kind: 'org', orgId: racer }, (tx) => registerProperty(tx, keyedInput(building)))),
-        );
-        expect(results.map((r) => r.kind)).toEqual(['created', 'created', 'created', 'created']);
-        const items = await dbh.owner.query(
-          `SELECT count(*)::int AS n FROM registry.review_items WHERE type = 'anchor_collision' AND payload ->> 'claimant_org_id' = $1`,
-          [racer],
-        );
-        expect(items.rows).toEqual([{ n: 4 }]);
-        // 前兩次在額度內，第三、四次超過：只累計 2 次，而且只有一張警示項目
-        const alert = await dbh.owner.query(
-          `SELECT payload ->> 'hits' AS hits FROM registry.review_items WHERE type = 'anchor_collision_limit' AND subject_id = $1`,
-          [racer],
-        );
-        expect(alert.rows).toEqual([{ hits: '2' }]);
-      } finally {
-        await dbh.owner.query(`UPDATE registry.platform_settings SET int_value = 50 WHERE key = 'anchor_collision_daily_limit'`);
-      }
+      const results = await Promise.all(
+        [0, 1, 2, 3].map(() => withTx({ kind: 'org', orgId: racer }, (tx) => registerProperty(tx, keyedInput('4250')))),
+      );
+      expect(results.map((r) => r.kind).sort()).toEqual(['created', 'existing', 'existing', 'existing']);
+      const created = results.find((r) => r.kind === 'created')!;
+      expect(new Set(results.map((r) => r.id))).toEqual(new Set([created.id]));
+      const { rows } = await dbh.owner.query(
+        `SELECT count(*)::int AS n FROM registry.anchors a JOIN registry.rental_units u ON u.anchor_id = a.id JOIN org.properties p ON p.rental_unit_id = u.id WHERE p.org_id = $1 AND a.building_no = '04250'`,
+        [racer],
+      );
+      expect(rows).toEqual([{ n: 1 }]);
     });
   });
 });

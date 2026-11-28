@@ -83,7 +83,7 @@ async function createProperty(orgId: string, partyId: string) {
 
 async function setKey(orgId: string, partyId: string, anchorId: string, building: string) {
   const { rows } = await withTx({ kind: 'org', orgId, partyId }, (tx) =>
-    tx.query<{ outcome: string }>('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6, $7)', [anchorId, k.city, k.town, k.section, building, newUlid(), newUlid()]),
+    tx.query<{ outcome: string }>('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6)', [anchorId, k.city, k.town, k.section, building, newUlid()]),
   );
   return rows[0].outcome;
 }
@@ -134,7 +134,7 @@ async function earlierVerified(building = '1234') {
 async function laterHeld(building = '1234') {
   const first = await earlierVerified(building);
   const p = await createProperty(orgB, partyB);
-  expect(await setKey(orgB, partyB, p.anchorId, building)).toBe('collision_queued');
+  expect(await setKey(orgB, partyB, p.anchorId, building)).toBe('keyed');
   const s = await submit(orgB, partyB, p.anchorId);
   expect(await asPlatform((tx) => precheck(tx, s.itemId))).toBe('held');
   const conflictId = (await conflictRows())[0].id as string;
@@ -224,7 +224,7 @@ describe('衝突的偵測', () => {
   it('只登錄建號、沒有交相符文件：不產生個案，也沒有可判定的項目（驗收 6）', async () => {
     await earlierVerified();
     const p = await createProperty(orgB, partyB);
-    expect(await setKey(orgB, partyB, p.anchorId, '1234')).toBe('collision_queued');
+    expect(await setKey(orgB, partyB, p.anchorId, '1234')).toBe('keyed');
     expect(await conflictRows()).toEqual([]);
     expect(await items(`WHERE type = 'leasing_authority' AND payload->>'claimant_org_id' = '${orgB}'`)).toEqual([]);
     // 只有送件但營運者判定不相符的人：也不產生個案
@@ -506,7 +506,7 @@ describe('決定：兩方並存', () => {
       { id: first.unitId, status: 'active', merged_into_id: null },
       { id: later.unitId, status: 'merged', merged_into_id: first.unitId },
     ]);
-    expect((await items(`WHERE type = 'anchor_collision' AND subject_id = '${later.anchorId}'`))[0]).toMatchObject({ status: 'resolved', resolution: 'superseded' });
+    expect(await items(`WHERE type = 'anchor_collision'`)).toEqual([]);
     // 兩方都收到一般的通過通知嗎：只有後來的一方收到（先前的一方不收到任何通知）
     expect((await notices(orgB)).map((n) => n.kind)).toEqual(['property.verification_passed']);
     expect(await notices(orgA)).toEqual([]);

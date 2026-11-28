@@ -73,7 +73,7 @@ async function createProperty(orgId: string, partyId: string) {
 
 async function setKey(orgId: string, partyId: string, anchorId: string, building: string) {
   const { rows } = await withTx({ kind: 'org', orgId, partyId }, (tx) =>
-    tx.query<{ outcome: string }>('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6, $7)', [anchorId, k.city, k.town, k.section, building, newUlid(), newUlid()]),
+    tx.query<{ outcome: string }>('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6)', [anchorId, k.city, k.town, k.section, building, newUlid()]),
   );
   return rows[0].outcome;
 }
@@ -199,7 +199,7 @@ describe('registry.submit_ownership_transcript', () => {
     const first = await propertyWithKey(orgA, partyA, '2222');
     expect(first.anchorId).toBeTruthy();
     const second = await createProperty(orgB, partyB);
-    expect(await setKey(orgB, partyB, second.anchorId, '2222')).toBe('collision_queued');
+    expect(await setKey(orgB, partyB, second.anchorId, '2222')).toBe('keyed');
     const r = await asB((tx) => submit(tx, second.anchorId, { orgId: orgB }));
     expect(r.outcome).toBe('submitted');
     const claim = (await items(`WHERE type = 'leasing_authority'`))[0];
@@ -277,7 +277,7 @@ describe('registry.decide_ownership_check', () => {
     await asOperatorIn(orgA, 'desk:decide', (tx) => decide(tx, a.itemId));
     // B 撞同一個鍵，送件，兩項都相符
     const b = await createProperty(orgB, partyB);
-    expect(await setKey(orgB, partyB, b.anchorId, '1234')).toBe('collision_queued');
+    expect(await setKey(orgB, partyB, b.anchorId, '1234')).toBe('keyed');
     const bItem = newUlid();
     const sub = await asB((tx) => submit(tx, b.anchorId, { orgId: orgB, itemId: bItem }));
     const held = await asOperatorIn(orgB, 'desk:decide', (tx) => decide(tx, bItem));
@@ -392,7 +392,7 @@ describe('組織表的權限', () => {
 
   it('輔助函式沒有開放給 app_rw', async () => {
     await expect(db.query('SELECT registry.assert_platform_operator()')).rejects.toThrow(/permission denied/);
-    await expect(db.query('SELECT * FROM registry.effective_anchor_key($1, $2)', [newUlid(), orgA])).rejects.toThrow(/permission denied/);
+    await expect(db.query('SELECT * FROM registry.anchor_established($1)', [newUlid()])).rejects.toThrow(/permission denied/);
   });
 });
 
@@ -494,7 +494,7 @@ describe('org.read_ownership_file：原檔每次讀取都寫稽核事件', () =>
 describe('通過核對後修正建號', () => {
   const rekey = (orgId: string, partyId: string, anchorId: string, building: string, itemId = newUlid()) =>
     withTx({ kind: 'org', orgId, partyId }, (tx) =>
-      tx.query<{ outcome: string }>('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6, $7)', [anchorId, k.city, k.town, k.section, building, itemId, newUlid()]),
+      tx.query<{ outcome: string }>('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6)', [anchorId, k.city, k.town, k.section, building, itemId]),
     );
 
   it('核對中：不能修正，與已合併的物件同一種錯誤', async () => {

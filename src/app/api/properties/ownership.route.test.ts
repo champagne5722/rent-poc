@@ -387,7 +387,7 @@ describe('審核台判定', () => {
     });
     expect((await json(await getOne(new NextRequest('http://localhost/x'), ctx(id)))).data.verification_status).toBe('verified');
     expect(await notifications(kit.kit.orgA)).toEqual([
-      { kind: 'property.verification_passed', title: '物件已通過文件核對', body: '平台已比對出租權源文件。現在可以建立案件。', link_path: `/properties/${id}` },
+      { kind: 'property.verification_passed', title: '物件已成立', body: '平台已比對出租權源文件，物件已成立。現在可以建立案件。', link_path: `/properties/${id}` },
     ]);
     const events = await audit(kit.kit.orgA, 'rental_right.judge');
     expect(events).toEqual([{ actor_type: 'operator', actor_id: op.userId, payload: { outcome: 'verified', key_match: true, holder_match: true } }]);
