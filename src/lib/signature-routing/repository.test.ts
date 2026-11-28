@@ -62,7 +62,7 @@ describe('loadContractRoutingFacts', () => {
     });
   });
 
-  it('讀取合約上快照的分流條件，業務類型 master_lease 換成轉租案件', async () => {
+  it('讀取合約上快照的分流條件，轉租案件的快照換成分流事實', async () => {
     const id = await seed({ routing: { caseKind: 'sublease', brokerMediated: true } });
     const result = await inA((tx) => loadContractRoutingFacts(tx, id));
     expect(result).toMatchObject({
@@ -81,7 +81,7 @@ describe('loadContractRoutingFacts', () => {
   });
 
   it('分流條件的形狀不對時回報錯誤，不退回預設值', async () => {
-    const id = await seed({ routing: { businessType: 'sublease', lesseeIsMasterLessor: false, brokerMediated: false } });
+    const id = await seed({ routing: { caseKind: 'rental', brokerMediated: false } });
     const result = await inA((tx) => loadContractRoutingFacts(tx, id));
     expect(result).toMatchObject({ ok: false, code: 'invalid_routing' });
 

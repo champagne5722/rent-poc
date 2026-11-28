@@ -127,7 +127,7 @@ describe('prepareContractSend 收到頁面地圖時檢查附件頁', () => {
 });
 
 describe('statusAnnexSendReasons：由 PDF 版面算出附件頁，再檢查簽署區域', () => {
-  it('包租租賃合約：附件頁在最後一頁，沒有框時擋下', async () => {
+  it('轉租案件的租賃合約：附件頁在最後一頁，沒有框時擋下', async () => {
     const id = await newContract(BODY_BOXES);
     const contract = await load(id);
     const pages = await statusAnnexPageMap(contract);

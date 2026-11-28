@@ -29,7 +29,7 @@ function fields(routing?: ContractRoutingConditions, patch: Partial<LeaseContrac
     propertyType: '整層住家',
     propertySize: 25,
     equipmentAnnex: [],
-    // 包租租賃合約必附現況確認附件（MIL-71）。夾具給填完的附件，這個檔案測的是指派與簽署區
+    // 轉租案件的租賃合約必附現況確認附件（MIL-71）。夾具給填完的附件，這個檔案測的是指派與簽署區
     statusAnnex: FILLED_STATUS_ANNEX,
     rent: 28000,
     deposit: 56000,

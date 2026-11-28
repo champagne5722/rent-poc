@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CASE_RULE_VARIANTS,
   LEASE_CASE_STATES,
   MANAGEMENT_CASE_STATES,
   type BusinessType,
   type CaseKind,
   type CaseMemberRelation,
+  type CaseRuleVariant,
   type CaseState,
   type LeaseCaseState,
   type ManagementCaseState,
@@ -652,6 +654,28 @@ describe('動作表本身', () => {
         expect(rule.states.length).toBeGreaterThan(0);
         expect(rule.states.some((s) => terminal.includes(s))).toBe(false);
       }
+    }
+  });
+
+  it('動作表的每個鍵都對得到一種規則變體，沒有多出來的格子', () => {
+    const variants = new Set<string>(CASE_RULE_VARIANTS);
+    for (const id of ACTION_IDS) {
+      const rule = ACTIONS[id];
+      if (rule.scope !== 'case') continue;
+      for (const key of [...Object.keys(rule.hostRoles), ...Object.keys(rule.relations)]) {
+        expect(variants.has(key), `${id} / ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it('包租案件與租賃自管案件的每一格都相同（沿用自管的規則，待法務確認）', () => {
+    for (const id of ACTION_IDS) {
+      const rule = ACTIONS[id];
+      if (rule.scope !== 'case') continue;
+      const hostRoles = rule.hostRoles as Partial<Record<CaseRuleVariant, readonly string[]>>;
+      const relations = rule.relations as Partial<Record<CaseRuleVariant, readonly string[]>>;
+      expect(hostRoles.master_lease, id).toEqual(hostRoles.lease_self_managed);
+      expect(relations.master_lease, id).toEqual(relations.lease_self_managed);
     }
   });
 

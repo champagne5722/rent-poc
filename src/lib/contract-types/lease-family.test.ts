@@ -79,7 +79,7 @@ describe('案件種類與合約類型', () => {
     }
   });
 
-  it('舊業務類型的 master_lease 指轉租：包租案件與轉租案件的合約類型不能對調', () => {
+  it('包租案件與轉租案件的合約類型不能對調', () => {
     expect(contractTypeForCaseKind('master_lease')).not.toBe(contractTypeForCaseKind('sublease'));
     expect(routingSnapshotFor('master_lease', false)).toEqual({ caseKind: 'master_lease', brokerMediated: false });
     expect(routingSnapshotFor('sublease', true)).toEqual({ caseKind: 'sublease', brokerMediated: true });

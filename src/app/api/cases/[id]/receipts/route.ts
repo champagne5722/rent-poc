@@ -24,7 +24,7 @@ import { authorizeOnly, inOrgTxAs } from '@/lib/org-route';
 import { newUlid } from '@/lib/pg/ulid';
 
 // 手動登錄入帳確認（MIL-125，ADR-0014 決議 2、4、7、13、15）。權限是 ledger.record_payment：
-// 自管與包租案件的主辦組織 admin、staff。代管案件要等委託事實載入（MIL-116、MIL-119）才放行，現在一律拒絕。
+// 自管、包租與轉租案件的主辦組織 admin、staff。代管案件要等委託事實載入（MIL-116、MIL-119）才放行，現在一律拒絕。
 // 別的組織的案件成員（例如被加為出租人的屋主）通過動作表也不放行：交易的組織脈絡不是案件的組織。
 // 同步完成：入帳確認、分錄、配置、持有人確認紀錄、通知、稽核事件在一個交易內提交，不經 worker。
 //

@@ -40,7 +40,7 @@ export function leaseMissingFields(fields: LeaseContractFields): string[] {
   return [...missing, ...statusAnnexMissing(fields)];
 }
 
-/** 包租租賃合約必附現況確認附件（MIL-71），附件沒填完時列入缺漏。其他組合不檢查。 */
+/** 轉租案件的租賃合約必附現況確認附件（MIL-71），附件沒填完時列入缺漏。其他組合不檢查。 */
 function statusAnnexMissing(fields: LeaseContractFields): string[] {
   return statusAnnexRequired(fields.routing, 'lease') ? statusAnnexIssues(fields.statusAnnex) : [];
 }

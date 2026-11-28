@@ -47,7 +47,7 @@ export function routeSignatures(facts: RoutingFacts): SignatureRoute {
   if (!isStatutoryCaseKind(facts.caseKind)) {
     return reject('unknown_case_kind', `不認得的案件種類：${String(facts.caseKind)}`);
   }
-  // 租賃案件的業務類型只有自管與代管。舊值 master_lease 是轉租，不是租賃案件的業務類型
+  // 租賃案件的業務類型只有自管與代管，其他值一律拒絕
   if (facts.caseKind === 'lease' && !(LEASE_BUSINESS_TYPES as readonly string[]).includes(facts.businessType)) {
     return reject('unknown_business_type', `不認得的業務類型：${String(facts.businessType)}`);
   }

@@ -36,7 +36,7 @@ export interface StatusValues {
   case: CaseState;
   /**
    * 案件種類（ADR-0030）：租賃、委託管理、包租、轉租。不是狀態，但名稱與色調同樣只能有一份。
-   * 包租案件指屋主租給包租業者那一份。舊的業務類型值 `master_lease` 指轉租，見 cases/case-kind.ts。
+   * 包租案件指屋主租給包租業者那一份，轉租案件指包租業者租給承租人那一份，見 cases/case-kind.ts。
    */
   caseKind: StatutoryCaseKind;
   /** 移交狀態。 */

@@ -21,7 +21,7 @@
 
 ADR-0014 決議 13 的 5 列。`control.deposit_holder_rules` 的內容與這個常數一致，`holder-rules-store.test.ts` 逐欄比對。條件欄位為 `null` 表示不限。
 
-規則看案件種類，租賃案件再看業務類型（ADR-0030 決議 2、3，MIL-198）。規則的內容沒有改，只換判斷的依據。
+規則看案件種類，租賃案件再看業務類型（ADR-0030 決議 2、3，MIL-198）。
 
 | rule_id | 版本 | 案件種類 | 業務類型 | 社宅代管案件 | `holder_kind` | 委託範圍含押金 | 動作 | 通知委託人 |
 |---|---|---|---|---|---|---|---|---|
@@ -31,10 +31,10 @@ ADR-0014 決議 13 的 5 列。`control.deposit_holder_rules` 的內容與這個
 | `DHR-04` | 1 | `sublease`（轉租案件） | 不限 | 否 | `lessor` | 不限 | `allow` | 否 |
 | `DHR-05` | 1 | 不限 | 不限 | 不限 | 不限 | 不限 | `allow` | 否 |
 
-- `DHR-04` 原本的條件是業務類型 `master_lease`（舊值，指轉租），migration 0081 改成轉租案件。
-- 包租案件（`master_lease`）在資料上是自管租賃，沿用自管的規則，沒有專屬列，走 `DHR-05`。這個假設待法務確認。
+- `DHR-04` 的條件是轉租案件（migration 0081）。
+- 包租案件（`master_lease`）沿用自管的規則，沒有專屬列，走 `DHR-05`。這個假設待法務確認。
 - 業務類型只有租賃案件有。其他案件種類比對時不看業務類型欄位。
-- 業務類型的型別沿用 `src/lib/cases/transitions.ts` 的 `BusinessType`，本模組重新匯出。`src/lib/deposit-rules/case-kind-equivalence.test.ts` 保留改名前的規則，逐一比對四種案件在所有組合下的結果。`notifyMandator` 對應 ADR 的「通知委託人」，委託人依 GLOSSARY 是委託管理合約的甲方。
+- 業務類型的型別沿用 `src/lib/cases/transitions.ts` 的 `BusinessType`，本模組重新匯出。`holder-rules.test.ts` 用手寫的預期值窮舉四種案件的所有組合。`notifyMandator` 對應 ADR 的「通知委託人」，委託人依 GLOSSARY 是委託管理合約的甲方。
 
 ## `evaluateHolderRule(rules, ctx)`
 
@@ -75,4 +75,4 @@ ADR-0014 決議 13 的 5 列。`control.deposit_holder_rules` 的內容與這個
 
 ## 測試
 
-`*.test.ts` 與原始檔同目錄。規則函式用表格窮舉：3 種業務類型乘社宅是否乘 4 種 `holder_kind` 乘委託範圍含押金是否，共 48 個組合。
+`*.test.ts` 與原始檔同目錄。規則函式用表格窮舉：4 種案件組合（租賃自管、租賃代管、包租、轉租）乘社宅是否乘 4 種 `holder_kind` 乘委託範圍含押金是否，共 64 個組合。

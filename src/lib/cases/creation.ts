@@ -1,6 +1,6 @@
 // 案件建立（ADR-0023 決議 1、4、5，ADR-0024 決議 2 到 4，ADR-0030 決議 1、3、5）。
 // 四種案件的主辦組織規則在這裡：租賃、委託管理、包租、轉租。案件種類的用詞見 case-kind.ts。
-// 只有租賃案件有業務類型（自管、代管）。包租、轉租與委託管理案件的業務類型是 null（MIL-203）。
+// 只有租賃案件有業務類型（自管、代管）。包租、轉租與委託管理案件的業務類型是 null。
 // 純函式，沒有 I/O。事實由呼叫端查好傳入，這裡只判斷「能不能建」與「建出什麼」。
 // 寫入案件、成員與案件事件由之後的 repository 負責，見同目錄 README.md。
 
@@ -96,7 +96,8 @@ export interface NewLeaseCaseInput {
   /** 只有轉租案件需要。呼叫端只能用目前主辦組織看得到的案件查，見 case-store 的 findCoveringMasterLeaseCase。 */
   masterLeaseCase: MasterLeaseCaseFacts | null;
   /**
-   * 過渡用，MIL-203 第二段移除。舊建約路徑由屋主組織建立「承租人是包租業者」的案件，歸為包租案件。
+   * 過渡用，舊建約路徑（POST /api/contracts 不帶 case_kind）專用，刪除舊路徑時一併移除。
+   * 舊路徑由屋主組織建立「承租人是包租業者」的案件，歸為包租案件。
    * 只放寬包租案件的主辦組織，其他檢查不變。新的建立入口不得傳這個旗標。
    */
   transitionalOwnerHosted?: boolean;

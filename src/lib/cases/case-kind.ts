@@ -6,7 +6,7 @@
 //   包租案件        master_lease     沒有（NULL）
 //   轉租案件        sublease         沒有（NULL）
 //
-// 只有租賃案件有業務類型（ADR-0030 決議 3，MIL-203）。判斷「是不是包租或轉租」一律看案件種類。
+// 只有租賃案件有業務類型（ADR-0030 決議 3）。判斷「是不是包租或轉租」一律看案件種類。
 // 舊資料與舊合約快照的換算在 src/lib/signature-routing/legacy-routing-snapshot.ts，只有那個檔認得舊值。
 
 /** 案件種類，對應四份法定契約：住宅租賃、委託管理、住宅包租、住宅轉租。與 `org.cases.case_kind` 一致。 */
