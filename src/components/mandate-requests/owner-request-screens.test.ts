@@ -152,9 +152,18 @@ describe('租賃單位的選單', () => {
     expect(html).toContain('平台核對中，通過後才能選。核對的目標時間是 1 個工作日。');
     expect(html).toContain('核對沒通過。請修正後重新送出謄本。');
     expect(html).toContain('還沒交謄本。請先上傳謄本。');
-    // 三個不能選的單位核取方塊都停用，能選的那個不停用
-    expect(html.match(/不能選"/g)?.length).toBe(3);
-    expect(html).toMatch(/aria-label="物件 U1，整戶，台北市大安區和平東路二段 100 號"/);
+    // 三個不能選的單位核取方塊都停用，能選的那個不停用，名稱就是核取方塊的標籤
+    expect(html.match(/<input[^>]*ant-checkbox-input[^>]*disabled/g)?.length).toBe(3);
+    const wrappers = [...html.matchAll(/<label class="ant-checkbox-wrapper([^"]*)"[^>]*>(?:(?!<\/label>)[\s\S])*?(物件 U\d)/g)];
+    expect(wrappers.map((m) => [m[2], m[1].includes('disabled')])).toEqual([
+      ['物件 U1', false],
+      ['物件 U2', true],
+      ['物件 U3', true],
+      ['物件 U4', true],
+    ]);
+    // 不能選的原因用 aria-describedby 關聯
+    expect(html).toContain('aria-describedby="unit-reason-U2"');
+    expect(html).toContain('id="unit-reason-U2"');
   });
 
   it('需要動手的單位有前往登錄申請的連結，核對中沒有', () => {
@@ -229,6 +238,8 @@ describe('工作台的申請提示', () => {
     const html = render(ownerRequestReminders([ownerRequest({ progress: 'ready_to_submit' })]));
     expect(html).toContain('物件已成立，能送出申請了');
     expect(html).toContain(`href="/requests/${ID}"`);
+    // 同名按鈕有對象：可存取名稱包含看得見的「前往申請」
+    expect(html).toContain('aria-label="前往申請，「北辰租賃」的委託管理申請"');
   });
 
   it('還沒成立：顯示申請還沒送出，連到申請頁', () => {

@@ -117,7 +117,7 @@ export default function Workbench({ contracts, progress, propertyCount, requestR
               title={reminder.headline}
               description={reminder.detail}
               action={
-                <Button href={`/requests/${encodeURIComponent(reminder.requestId)}`} className={styles.reminderAction}>
+                <Button href={`/requests/${encodeURIComponent(reminder.requestId)}`} className={styles.reminderAction} aria-label={reminder.actionLabel}>
                   前往申請
                 </Button>
               }

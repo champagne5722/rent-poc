@@ -114,13 +114,19 @@ function UnitRow({ choice, checked, disabled, onChange }: { choice: UnitChoice; 
     </Flex>
   );
   if (!pickable) {
-    // 不能選的單位仍列出，每個都寫明原因。核取方塊停用，但名稱與原因都讀得到
+    // 不能選的單位仍列出。核取方塊停用，名稱是它的標籤，原因用 aria-describedby 關聯，讀得到也看得到
+    const reasonId = `unit-reason-${choice.unitId}`;
     return (
       <div className={styles.unitDisabled}>
-        <Checkbox checked={false} disabled aria-label={`${choice.name}，${choice.kindText}，${choice.address}，不能選`} />
-        <Flex vertical gap="var(--space-xxs)" className={styles.wrap}>
-          {description}
-          {choice.reason && <Typography.Text>{choice.reason}</Typography.Text>}
+        <Flex vertical gap="var(--space-xs)" className={styles.wrap}>
+          <Checkbox checked={false} disabled aria-describedby={choice.reason ? reasonId : undefined}>
+            {description}
+          </Checkbox>
+          {choice.reason && (
+            <Typography.Text id={reasonId} className={styles.reason}>
+              {choice.reason}
+            </Typography.Text>
+          )}
           {choice.needsAction && (
             <Link href={`/registrations/${encodeURIComponent(choice.propertyId)}`} className={styles.touchTarget}>
               前往登錄申請
@@ -130,18 +136,11 @@ function UnitRow({ choice, checked, disabled, onChange }: { choice: UnitChoice; 
       </div>
     );
   }
-  // 整列都能按。核取方塊本身不帶文字，名稱用 aria-label，避免 antd 的標籤版面截掉多行內容
+  // 整列是原生的 label 加核取方塊：整列都能按，鍵盤與讀屏有語意。名稱就是看得見的文字
   return (
-    <div className={checked ? styles.unitSelected : styles.unit} onClick={() => !disabled && onChange(!checked)}>
-      <Checkbox
-        checked={checked}
-        disabled={disabled}
-        aria-label={`${choice.name}，${choice.kindText}，${choice.address}`}
-        onClick={(e) => e.stopPropagation()}
-        onChange={(e) => onChange(e.target.checked)}
-      />
+    <Checkbox className={checked ? styles.unitSelected : styles.unit} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)}>
       {description}
-    </div>
+    </Checkbox>
   );
 }
 

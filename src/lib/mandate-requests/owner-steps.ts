@@ -186,6 +186,8 @@ export interface OwnerRequestReminder {
   ready: boolean;
   headline: string;
   detail: string;
+  /** 「前往申請」按鈕的可存取名稱。同畫面有多張提示時，用業者與申請種類區分。 */
+  actionLabel: string;
 }
 
 /** 工作台的提示：還沒送出而且連結有效的申請。連結失效的申請不提示。順序照輸入。 */
@@ -198,6 +200,7 @@ export function ownerRequestReminders(requests: readonly OwnerMandateRequest[]):
       return {
         requestId: request.id,
         ready,
+        actionLabel: `前往申請，${name}`,
         headline: ready ? '物件已成立，能送出申請了' : `${name}還沒送出`,
         detail: ready ? `回到${name}，選租賃單位並送出。` : (submitBlockedText(request.progress) ?? `回到${name}，確認資料並送出。`),
       };

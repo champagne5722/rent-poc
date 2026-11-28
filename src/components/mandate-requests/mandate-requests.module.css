@@ -108,3 +108,8 @@ label.managerOption {
 .blockedText {
   margin: 0;
 }
+
+/* 不能選的原因：長句在窄螢幕換行 */
+.reason {
+  overflow-wrap: anywhere;
+}
