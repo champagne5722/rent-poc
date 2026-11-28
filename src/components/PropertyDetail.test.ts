@@ -154,8 +154,8 @@ describe('物件詳情頁：所有權部區塊', () => {
       recorded: true,
       row_count: 2,
       rows: [
-        { row_no: 1, registration_seq: '0001', holder_masked: '王○明', share_num: 1, share_den: 2, share_presumed: false, is_mine: true },
-        { row_no: 2, registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 2, share_presumed: false, is_mine: false },
+        { row_no: 1, registration_seq: '0001', holder_masked: '王○明', share_num: 1, share_den: 2, share_presumed: false, is_mine: true, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
+        { row_no: 2, registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 2, share_presumed: false, is_mine: false, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
       ],
     });
     expect(html).toContain('共有人數');
@@ -170,7 +170,7 @@ describe('物件詳情頁：所有權部區塊', () => {
       printed_on: null,
       recorded: false,
       row_count: 1,
-      rows: [{ row_no: 1, registration_seq: null, holder_masked: '王○明', share_num: 1, share_den: 1, share_presumed: false, is_mine: true }],
+      rows: [{ row_no: 1, registration_seq: null, holder_masked: '王○明', share_num: 1, share_den: 1, share_presumed: false, is_mine: true, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null }],
     });
     expect(html).toContain('單獨所有');
     expect(html).not.toContain('共有人數');

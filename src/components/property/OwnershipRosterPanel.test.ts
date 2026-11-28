@@ -15,9 +15,9 @@ const joint: PropertyOwnershipRoster = {
   recorded: true,
   row_count: 3,
   rows: [
-    { row_no: 1, registration_seq: '0001', holder_masked: '王○明', share_num: 1, share_den: 2, share_presumed: false, is_mine: true },
-    { row_no: 2, registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 4, share_presumed: false, is_mine: false },
-    { row_no: 3, registration_seq: '0003', holder_masked: '李○美', share_num: 1, share_den: 4, share_presumed: false, is_mine: false },
+    { row_no: 1, registration_seq: '0001', holder_masked: '王○明', share_num: 1, share_den: 2, share_presumed: false, is_mine: true, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
+    { row_no: 2, registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 4, share_presumed: false, is_mine: false, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
+    { row_no: 3, registration_seq: '0003', holder_masked: '李○美', share_num: 1, share_den: 4, share_presumed: false, is_mine: false, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
   ],
 };
 
@@ -75,7 +75,7 @@ describe('物件頁的所有權部區塊', () => {
       printed_on: '2026-11-20',
       recorded: true,
       row_count: 1,
-      rows: [{ row_no: 1, registration_seq: null, holder_masked: '王○明', share_num: 1, share_den: 1, share_presumed: false, is_mine: true }],
+      rows: [{ row_no: 1, registration_seq: null, holder_masked: '王○明', share_num: 1, share_den: 1, share_presumed: false, is_mine: true, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null }],
     });
     expect(html).toContain('單獨所有');
     expect(html).not.toContain('<table');
@@ -89,7 +89,7 @@ describe('物件頁的所有權部區塊', () => {
       printed_on: null,
       recorded: false,
       row_count: 1,
-      rows: [{ row_no: 1, registration_seq: null, holder_masked: '王○明', share_num: 1, share_den: 1, share_presumed: false, is_mine: true }],
+      rows: [{ row_no: 1, registration_seq: null, holder_masked: '王○明', share_num: 1, share_den: 1, share_presumed: false, is_mine: true, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null }],
     });
     expect(html).toContain('單獨所有');
     expect(html).toContain('沒有記錄謄本的所有權部，系統視為單獨所有');
