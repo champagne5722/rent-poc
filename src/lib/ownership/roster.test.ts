@@ -105,7 +105,8 @@ describe('validateRoster：登記日期、原因發生日期、登記原因（MI
   it('舊的輸入形狀（沒有這四個鍵）：四項都是 null', () => {
     const r = ok({});
     expect(r.normalized.rows[0]).toMatchObject({ registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null });
-    expect(r.input.rows[0]).toMatchObject({ registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null });
+    // 清理後的輸入不帶新鍵，送給資料庫的內容與舊的形狀相同
+    expect(Object.keys(r.input.rows[0]).sort()).toEqual(['holder_masked', 'is_applicant', 'registration_seq', 'share_den', 'share_num']);
   });
 
   it('「其他」的文字去掉前後的半形空白', () => {

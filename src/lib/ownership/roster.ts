@@ -347,16 +347,17 @@ export function validateRoster(raw: unknown, now: Date = new Date()): RosterResu
       causeOn = el.cause_occurred_on;
     }
 
+    // 清理後的輸入只帶有值的新鍵：舊的輸入形狀送出去的內容不變。資料庫缺鍵與 null 同義
     rows.push({
       registration_seq: seq,
       holder_masked: holder,
       share_num: num,
       share_den: den,
       is_applicant: applicant,
-      registered_on: registeredOn,
-      cause_occurred_on: causeOn,
-      registration_reason: reason,
-      registration_reason_other: reasonOther,
+      ...(registeredOn !== null ? { registered_on: registeredOn } : {}),
+      ...(causeOn !== null ? { cause_occurred_on: causeOn } : {}),
+      ...(reason !== null ? { registration_reason: reason } : {}),
+      ...(reasonOther !== null ? { registration_reason_other: reasonOther } : {}),
     });
   }
 
