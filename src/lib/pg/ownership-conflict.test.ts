@@ -543,9 +543,8 @@ describe('決定：兩方並存', () => {
 
   it('分租單位的後綴：先前的一方新增分租單位，不受後來的一方的單位影響（合併不搬單位）', async () => {
     const { first, later } = await laterHeld();
-    // 後來的一方先在自己的錨點加一個分租單位
-    const subLater = await asB(async (tx) => (await tx.query<Row>('SELECT * FROM registry.create_sublet_unit($1, $2, $3, $4)', [later.unitId, newUlid(), '一號房', null])).rows[0]);
-    expect(subLater.suffix).toBe('0001');
+    // 後來的一方被個案擋住，節點還在核對：不能新增分租單位（MIL-222，PE001）
+    await expect(asB((tx) => tx.query('SELECT * FROM registry.create_sublet_unit($1, $2, $3, $4)', [later.unitId, newUlid(), '一號房', null]))).rejects.toMatchObject({ code: 'PE001' });
     await decide(later.itemId, 'coexist');
     const subEarlier = await asA(async (tx) => (await tx.query<Row>('SELECT * FROM registry.create_sublet_unit($1, $2, $3, $4)', [first.unitId, newUlid(), '甲房', null])).rows[0]);
     // 先前的一方新增的後綴是 0001：沒有因為後來的一方的單位而跳號

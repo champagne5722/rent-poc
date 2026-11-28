@@ -1,15 +1,26 @@
 import type { LeasingAuthoritySendFacts, TrustItem } from '../leasing-authority/preconditions';
+import { propertyStage } from '../properties/stage';
+import type { PropertyStage } from '../types';
 import type { OwnershipStatus } from './status';
 
 // 「物件通過核對後才能建立案件與送簽」的規則（MIL-205，ADR-0028 決議 5）。
 // 純函式，沒有 I/O，前端與伺服器端都能匯入。節點的讀取在 repository.ts 的 `getOwnershipGate`，
 // 建立案件與送簽都只經由它，不各自查節點。
+//
+// MIL-222：判定改成「物件已成立，而且這個組織自己的節點已核對」，也就是 `propertyStage` 等於 property。
+// 新增分租單位與設備的閘（`canBuildOnProperty`）用同一個判定。資料庫側的對應是 registry.org_established_on。
 
 /** 錯誤碼。route 回應的 `code` 欄位，畫面據此判斷。 */
 export const PROPERTY_NOT_VERIFIED_CODE = 'property_not_verified' as const;
 
 /** 固定的原因文字。ADR-0028 決議 1：文字不得因別的組織是否登錄過同一個物件而不同。 */
 export const PROPERTY_NOT_VERIFIED_MESSAGE = '物件尚未通過平台的文件核對';
+
+/** 錯誤碼。新增分租單位、設備與照片在物件成立之前被擋下時，route 回應的 `code` 欄位（MIL-222）。 */
+export const PROPERTY_NOT_ESTABLISHED_CODE = 'property_not_established' as const;
+
+/** 固定的原因文字。與物件是不是別人先登錄過無關，只看呼叫者自己的資料。 */
+export const PROPERTY_NOT_ESTABLISHED_MESSAGE = '物件尚未成立，要等平台核對通過才能新增分租單位、設備與照片';
 
 /** 節點目前送件的文件事實，給送簽前提的必要文件檢查用。 */
 export interface OwnershipNodeDocuments {
@@ -24,6 +35,8 @@ export interface OwnershipNodeDocuments {
 
 /** 這個組織對一個租賃單位的核對事實。 */
 export interface OwnershipGate {
+  /** 物件是否已成立（存續錨點有成立時間）。只描述呼叫者自己的物件。 */
+  established: boolean;
   /**
    * 節點的狀態，含已失效（lapsed）。有未失效的節點時取它，否則取最近一個已失效的。沒有節點是 null。
    * 對外的「核對狀態」用 `toPropertyVerificationStatus`，不要直接顯示這個值。
@@ -32,19 +45,32 @@ export interface OwnershipGate {
   node: OwnershipNodeDocuments | null;
 }
 
-/** 有已驗證的節點。建立案件與送簽的唯一判定條件。 */
-export function isVerified(gate: Pick<OwnershipGate, 'nodeStatus'>): boolean {
-  return gate.nodeStatus === 'verified';
+type GateFacts = Pick<OwnershipGate, 'nodeStatus' | 'established'>;
+
+/**
+ * 物件已成立，而且呼叫者自己的節點已核對。建立案件、送簽、新增分租單位與設備的唯一判定條件。
+ * 節點已核對但物件沒有成立的組合在資料上不會出現（核對通過與成立在同一個交易），這裡仍然擋下，fail closed。
+ */
+export function isVerified(gate: GateFacts): boolean {
+  return propertyStage(gate) === 'property';
 }
 
-/** 建立案件：只有已驗證的節點能放行。 */
-export function canCreateCase(gate: Pick<OwnershipGate, 'nodeStatus'>): boolean {
+/** 建立案件：只有已成立而且節點已核對的物件能放行。 */
+export function canCreateCase(gate: GateFacts): boolean {
   return isVerified(gate);
 }
 
-/** 送簽：只有已驗證的節點能放行。待驗證、驗證失敗、已失效與沒有節點都擋下。 */
-export function canSendContract(gate: Pick<OwnershipGate, 'nodeStatus'>): boolean {
+/** 送簽：只有已成立而且節點已核對的物件能放行。待驗證、驗證失敗、已失效與沒有節點都擋下。 */
+export function canSendContract(gate: GateFacts): boolean {
   return isVerified(gate);
+}
+
+/**
+ * 新增分租單位、設備與照片：與建立案件同一個判定（MIL-222）。物件還在申請階段，或所有權已變更，都擋下。
+ * 輸入是物件已有的 `stage`（`propertyStage` 的結果），不另外查。
+ */
+export function canBuildOnProperty(property: { stage: PropertyStage }): boolean {
+  return property.stage === 'property';
 }
 
 /**
@@ -55,6 +81,8 @@ export function canSendContract(gate: Pick<OwnershipGate, 'nodeStatus'>): boolea
  */
 export function leasingAuthorityFactsOf(rentalUnitId: string, gate: OwnershipGate): LeasingAuthoritySendFacts {
   const base = { rentalUnitId, hasPendingSuspectedDuplicate: false };
+  // 節點已核對但物件沒有成立：不放行（與 isVerified 同一個判定）
+  if (gate.nodeStatus === 'verified' && !gate.established) return { ...base, primaryAuthority: null, propertyNotVerified: true };
   if (!gate.node || gate.nodeStatus === null) return { ...base, primaryAuthority: null, propertyNotVerified: true };
   return {
     ...base,

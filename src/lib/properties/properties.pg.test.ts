@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pgDriver } from '@/lib/pg/drivers';
+import { keyAndEstablishPg } from '@/lib/pg/established-test-kit';
 import { createPgTestDatabase, type PgTestDatabase } from '@/lib/pg/pg-database-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { createWithTx, type WithTx } from '@/lib/pg/with-tx';
@@ -38,7 +39,7 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
   });
 
   const input = (over: Record<string, unknown> = {}) => {
-    const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號', equipment: [{ name: '冷氣', quantity: 2 }], ...over });
+    const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號', equipment: [], ...over });
     if (!parsed.ok) throw new Error(parsed.error);
     return parsed.value;
   };
@@ -62,7 +63,7 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
       size: 18.5,
       default_rent: 28000,
       note: '',
-      equipment: [{ name: '冷氣', quantity: 2 }],
+      equipment: [],
       created_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/),
       updated_at: null,
     });
@@ -106,7 +107,14 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
   it('設備詞彙庫：預設在前、自訂在後，兩個組織各一份（連線池 2 條，逐個交易）', async () => {
     const a = await withTx({ kind: 'org', orgId: orgA }, (tx) => listVocabulary(tx));
     expect(a.slice(0, EQUIPMENT_OPTIONS.length).map((v) => v.name)).toEqual([...EQUIPMENT_OPTIONS]);
-    await withTx({ kind: 'org', orgId: orgA }, (tx) => createProperty(tx, input({ equipment: [{ name: '真實庫專屬', quantity: 1 }] })));
+    // 登錄是申請，不能帶設備（MIL-222）：先讓物件成立，再用修改加設備
+    const id = await withTx({ kind: 'org', orgId: orgA }, (tx) => createProperty(tx, input()));
+    const { rows: anchors } = await dbh.owner.query<{ anchor_id: string }>(
+      'SELECT u.anchor_id FROM org.properties p JOIN registry.rental_units u ON u.id = p.rental_unit_id WHERE p.id = $1',
+      [id],
+    );
+    await keyAndEstablishPg(dbh.owner, withTx, orgA, anchors[0].anchor_id);
+    await withTx({ kind: 'org', orgId: orgA }, (tx) => updateProperty(tx, id, input({ equipment: [{ name: '真實庫專屬', quantity: 1 }] })));
     const a2 = await withTx({ kind: 'org', orgId: orgA }, (tx) => listVocabulary(tx));
     expect(a2.at(-1)).toMatchObject({ name: '真實庫專屬', is_custom: true });
     const b = await withTx({ kind: 'org', orgId: orgB }, (tx) => listVocabulary(tx));

@@ -2,7 +2,8 @@ import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { jsonOk, jsonError } from '@/lib/http';
 import { inOrgTx, readJson } from '@/lib/org-route';
-import { listProperties, listPropertyGroups, parsePropertyCreateInput, registerProperty } from '@/lib/properties';
+import { PropertyNotEstablishedError, listProperties, listPropertyGroups, parsePropertyCreateInput, registerProperty } from '@/lib/properties';
+import { propertyNotEstablished } from '@/lib/properties/not-established';
 
 // 預設回扁平列表：一列一個租賃單位。?group=object 回依物件分組的列表：一筆一個物件，底下帶出租賃單位與核對狀態（MIL-202）。
 // 物件列表只回兩種階段：物件，與所有權已變更（MIL-221，ADR-0031）。每一筆帶 stage。登錄申請走 GET /api/registrations。
@@ -24,15 +25,21 @@ export async function POST(request: NextRequest) {
   const parsed = parsePropertyCreateInput(await readJson(request));
   if (!parsed.ok) return jsonError(400, parsed.error);
   // 建物件時同一個交易建待驗證錨點與 0000 單位，表單就地新增的自訂設備也一併補進詞彙庫
-  return inOrgTx(async (tx) => {
-    await authorize(tx, 'property.manage', { type: 'org' });
-    const result = await registerProperty(tx, parsed.value);
-    switch (result.kind) {
-      case 'created':
-        return jsonOk({ data: { id: result.id, verification_status: 'pending_verification' } }, { status: 201 });
-      case 'existing':
-        // 鍵已被自己的組織登錄：沒有建新物件，回自己既有的那筆
-        return jsonOk({ data: { id: result.id, existing: true } });
-    }
-  });
+  // 登錄是申請，物件還沒成立，不能帶設備：帶了回 409 與 property_not_established（MIL-222）。
+  try {
+    return await inOrgTx(async (tx) => {
+      await authorize(tx, 'property.manage', { type: 'org' });
+      const result = await registerProperty(tx, parsed.value);
+      switch (result.kind) {
+        case 'created':
+          return jsonOk({ data: { id: result.id, verification_status: 'pending_verification' } }, { status: 201 });
+        case 'existing':
+          // 鍵已被自己的組織登錄：沒有建新物件，回自己既有的那筆
+          return jsonOk({ data: { id: result.id, existing: true } });
+      }
+    });
+  } catch (error) {
+    if (error instanceof PropertyNotEstablishedError) return propertyNotEstablished();
+    throw error;
+  }
 }

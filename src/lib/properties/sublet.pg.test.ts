@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createContract } from '@/lib/contracts';
 import { pgDriver } from '@/lib/pg/drivers';
+import { keyAndEstablishPg } from '@/lib/pg/established-test-kit';
 import { createPgTestDatabase, type PgTestDatabase } from '@/lib/pg/pg-database-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { createWithTx, type WithTx } from '@/lib/pg/with-tx';
@@ -32,6 +33,16 @@ describe.skipIf(!adminUrl)('分租單位、持有計數與封存（真實 Postgr
     if (!parsed.ok) throw new Error(parsed.error);
     return withTx({ kind: 'org', orgId }, (tx) => createProperty(tx, parsed.value));
   };
+  /** 整戶已成立：分租單位要物件成立之後才能新增（MIL-222）。 */
+  const establishedWhole = async (orgId: string) => {
+    const id = await whole(orgId);
+    const { rows } = await dbh.owner.query<{ anchor_id: string }>(
+      'SELECT u.anchor_id FROM org.properties p JOIN registry.rental_units u ON u.id = p.rental_unit_id WHERE p.id = $1',
+      [id],
+    );
+    await keyAndEstablishPg(dbh.owner, withTx, orgId, rows[0].anchor_id);
+    return id;
+  };
   const subInput = (label: string) => {
     const parsed = parseSubletInput({ label });
     if (!parsed.ok) throw new Error(parsed.error);
@@ -44,7 +55,7 @@ describe.skipIf(!adminUrl)('分租單位、持有計數與封存（真實 Postgr
   };
 
   it('兩個交易同時在同一錨點新增分租單位，後綴不重複也不跳號', async () => {
-    const wholeId = await whole(orgA);
+    const wholeId = await establishedWhole(orgA);
     const results = await Promise.all(
       ['301', '302', '303', '304'].map((label) => withTx({ kind: 'org', orgId: orgA }, (tx) => createSubletUnit(tx, wholeId, subInput(label)))),
     );
@@ -55,7 +66,7 @@ describe.skipIf(!adminUrl)('分租單位、持有計數與封存（真實 Postgr
   });
 
   it('交易失敗時單位與物件一起回滾，後綴沒有被佔走', async () => {
-    const wholeId = await whole(orgA);
+    const wholeId = await establishedWhole(orgA);
     await expect(
       withTx({ kind: 'org', orgId: orgA }, async (tx) => {
         await createSubletUnit(tx, wholeId, subInput('301'));

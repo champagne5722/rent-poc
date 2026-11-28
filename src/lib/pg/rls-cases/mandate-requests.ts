@@ -100,7 +100,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.submittable_unit_ids': {
     probe: async (tx, { unitId }) => (await tx.query('SELECT * FROM registry.submittable_unit_ids($1::text[])', [[unitId]])).rows,
     reason:
-      '組織脈絡內都能呼叫，只看呼叫者組織自己的租賃單位（org.properties 的 RLS）而且自己的所有權節點已核對。別的組織的租賃單位與不存在的 ID 都回零列，逐位元相同。判定只有這一份，送出、選單與進度共用（MIL-224）',
+      '組織脈絡內都能呼叫，只看呼叫者組織自己的租賃單位（org.properties 的 RLS）而且自己的所有權節點已核對。別的組織的租賃單位與不存在的 ID 都回零列，逐位元相同。判定只有這一份，送出、選單與進度共用（MIL-224）。判定本身是內部函式 registry.org_established_on，新增分租單位與設備的閘也用它（MIL-222）',
     disclosure: {
       kind: 'none',
       reason:

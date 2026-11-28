@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsError, nextAnchorKey, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { isUlid, newUlid } from '@/lib/pg/ulid';
+import { verifyProperty } from '@/lib/ownership/test-kit';
 import { createProperty } from '@/lib/properties';
 import { Unauthenticated } from '@/lib/request-context';
 import { GET as getVocabulary } from '../equipment-vocabulary/route';
@@ -36,10 +37,12 @@ const body = (overrides: Record<string, unknown> = {}) => ({
   size: 18.5,
   default_rent: 28000,
   note: '近捷運',
-  equipment: [{ name: '冷氣', quantity: 2 }],
+  // 登錄是申請，不能帶設備（MIL-222）。要設備的測試先讓物件成立，再用 PUT 設定，見 createWithEquipment
+  equipment: [],
   anchor: { key: nextAnchorKey() },
   ...overrides,
 });
+const EQUIPMENT = [{ name: '冷氣', quantity: 2 }];
 
 const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const post = (payload: unknown) =>
@@ -52,6 +55,15 @@ async function create(payload = body()): Promise<string> {
   const res = await post(payload);
   expect(res.status).toBe(201);
   return (await json(res)).data.id;
+}
+
+/** 登錄、讓物件成立，再用 PUT 設定設備。回傳物件 ID。 */
+async function createWithEquipment(equipment: unknown[] = EQUIPMENT, overrides: Record<string, unknown> = {}): Promise<string> {
+  const id = await create(body(overrides));
+  await verifyProperty(kit, id);
+  const res = await PUT(req('PUT', body({ ...overrides, equipment })), ctx(id));
+  expect(res.status).toBe(200);
+  return id;
 }
 
 describe('GET /api/properties（清單）', () => {
@@ -85,7 +97,7 @@ describe('GET /api/properties（清單）', () => {
       size: 18.5,
       default_rent: 28000,
       note: '近捷運',
-      equipment: [{ name: '冷氣', quantity: 2 }],
+      equipment: [],
       created_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
       updated_at: null,
     });
@@ -150,7 +162,7 @@ describe('POST /api/properties（建立）', () => {
   });
 
   it('清單裡詞彙庫沒有的設備補成自訂項目', async () => {
-    await create(body({ equipment: [{ name: '按摩浴缸', quantity: 1 }] }));
+    await createWithEquipment([{ name: '按摩浴缸', quantity: 1 }]);
     const { data } = await json(await getVocabulary());
     expect(data.at(-1)).toMatchObject({ name: '按摩浴缸', is_custom: true });
     expect(data.filter((v: { name: string }) => v.name === '按摩浴缸')).toHaveLength(1);
@@ -181,10 +193,10 @@ describe('POST /api/properties（建立）', () => {
 
 describe('GET /api/properties/[id]（單筆）', () => {
   it('回該筆物件', async () => {
-    const id = await create();
+    const id = await createWithEquipment();
     const res = await getOne(req('GET'), ctx(id));
     expect(res.status).toBe(200);
-    expect((await json(res)).data).toMatchObject({ id, name: NAME, equipment: [{ name: '冷氣', quantity: 2 }] });
+    expect((await json(res)).data).toMatchObject({ id, name: NAME, equipment: EQUIPMENT });
   });
 });
 
@@ -304,12 +316,14 @@ describe('稽核事件', () => {
   });
 
   it('changed 列出被改的欄位名稱：地址、設備也算，沒有變動時不寫事件', async () => {
-    const id = await create();
-    await PUT(req('PUT', body()), ctx(id)); // 內容完全相同
+    const id = await createWithEquipment();
+    await PUT(req('PUT', body({ equipment: EQUIPMENT })), ctx(id)); // 內容完全相同
     await PUT(req('PUT', body({ address: '新地址', equipment: [] })), ctx(id));
     const rows = await events(kit.orgA);
-    expect(rows.map((r) => r.action)).toEqual(['property.create', 'property.update']);
-    expect(rows[1].payload).toEqual({ changed: ['address', 'equipment'] });
+    // 第一筆 update 是 createWithEquipment 設定設備；內容相同的那次沒有寫事件。核對流程另外寫的事件不列入
+    const propertyRows = rows.filter((r) => r.action.startsWith('property.'));
+    expect(propertyRows.map((r) => r.action)).toEqual(['property.create', 'property.update', 'property.update']);
+    expect(propertyRows[2].payload).toEqual({ changed: ['address', 'equipment'] });
   });
 
   it('交易回滾時事件跟著回滾，物件也不留', async () => {

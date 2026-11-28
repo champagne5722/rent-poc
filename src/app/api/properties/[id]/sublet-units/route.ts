@@ -3,7 +3,8 @@ import { authorize } from '@/lib/authorize';
 import { jsonOk, jsonError } from '@/lib/http';
 import { inOrgTx, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
-import { SubletUnitRejectedError, createSubletUnit, getProperty, listSiblingUnits, parseSubletInput } from '@/lib/properties';
+import { PropertyNotEstablishedError, SubletUnitRejectedError, createSubletUnit, getProperty, listSiblingUnits, parseSubletInput } from '@/lib/properties';
+import { propertyNotEstablished } from '@/lib/properties/not-established';
 import { propertyNotFound } from '@/lib/properties/not-found';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -25,6 +26,8 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
 /**
  * 新增分租單位（MIL-145，ADR-0025 決議 13）。在來源物件的錨點下建新單位與新物件，同交易。
  * 整戶有已完成且租期未屆滿的租賃合約時，第一次回 409 與 code，使用者確認後帶 confirmed: true 再送。
+ * 物件還沒成立，或呼叫者自己的所有權節點不是已核對時，回 409 與 property_not_established（MIL-222）。
+ * 判定與建立案件相同，資料庫的 registry.create_sublet_unit 在 API 之外再擋一次。
  */
 export async function POST(request: NextRequest, { params }: Ctx) {
   const { id } = await params;
@@ -45,12 +48,15 @@ export async function POST(request: NextRequest, { params }: Ctx) {
           return jsonError(409, '整戶有已完成且租期未屆滿的租賃合約，新增分租單位前請先確認', 'whole_unit_active_lease');
         case 'archived':
           return jsonError(409, '物件已封存，不能新增分租單位');
+        case 'not_established':
+          return propertyNotEstablished();
         case 'not_found':
           return propertyNotFound();
       }
     });
   } catch (error) {
     // 例外讓交易回滾，不留下沒有物件的單位
+    if (error instanceof PropertyNotEstablishedError) return propertyNotEstablished();
     if (error instanceof SubletUnitRejectedError) return jsonError(400, error.message);
     throw error;
   }

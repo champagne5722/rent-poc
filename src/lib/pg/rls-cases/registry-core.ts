@@ -45,8 +45,12 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   // MIL-145
   'registry.create_sublet_unit': {
     probe: (tx, { unitId }) => tx.query('SELECT * FROM registry.create_sublet_unit($1, $2, $3, NULL)', [unitId, newUlid(), '301']),
-    reason: '以來源單位 ID 在同一錨點下新增分租單位，來源不是呼叫者組織的就失敗',
-    disclosure: { kind: 'none', reason: '寫入函式，回傳錨點 ID、單位 ID 與後綴' },
+    reason:
+      '以來源單位 ID 在同一錨點下新增分租單位，來源不是呼叫者組織的就失敗（P0002）。物件還沒成立或呼叫者自己的節點不是已核對時失敗（PE001，MIL-222）。閘在 P0002 之後，別人的單位與不存在的單位得到相同的 P0002',
+    disclosure: {
+      kind: 'none',
+      reason: '寫入函式，回傳錨點 ID、單位 ID 與後綴。PE001 只出現在呼叫者自己的單位上，不因別的組織的申請或物件而不同（MIL-222）',
+    },
   },
   'registry.get_unit_details': {
     probe: async (tx, { unitId }) => (await tx.query('SELECT * FROM registry.get_unit_details($1::text[])', [[unitId]])).rows,

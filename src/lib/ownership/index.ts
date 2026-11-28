@@ -31,10 +31,13 @@ export {
   type TranscriptUpload,
 } from './flows';
 export {
+  canBuildOnProperty,
   canCreateCase,
   canSendContract,
   isVerified,
   leasingAuthorityFactsOf,
+  PROPERTY_NOT_ESTABLISHED_CODE,
+  PROPERTY_NOT_ESTABLISHED_MESSAGE,
   PROPERTY_NOT_VERIFIED_CODE,
   PROPERTY_NOT_VERIFIED_MESSAGE,
   type OwnershipGate,

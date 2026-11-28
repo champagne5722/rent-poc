@@ -2,6 +2,7 @@ import { appendAudit } from '@/lib/audit';
 import { parseStoredEquipment } from '@/lib/equipment';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
+import { canBuildOnProperty } from '@/lib/ownership/gate';
 import { fetchCurrentNodeStatuses, listTranscriptFilesOfAnchor } from '@/lib/ownership/repository';
 import { toPropertyVerificationStatus, type OwnershipStatus } from '@/lib/ownership/status';
 import { normalizeAddress } from '@/lib/registry/address-match';
@@ -170,6 +171,26 @@ async function fetchUnits(tx: OrgTx, unitIds: string[]): Promise<Map<string, Pro
   if (unitIds.length === 0) return new Map();
   const { rows } = await tx.query<UnitRow>('SELECT * FROM registry.get_unit_details($1::text[])', [unitIds]);
   return new Map(rows.map((r) => [r.unit_id, toUnit(r)]));
+}
+
+/**
+ * 物件還沒成立，或呼叫者自己的所有權節點不是已核對，所以不能新增分租單位與設備（MIL-222）。
+ * 兩種來源：repository 先用物件的階段判定，或資料庫的 PE001（函式與觸發器，見 migration 0091）。
+ * 丟出時呼叫端必須讓交易回滾。route 轉成 409 與 property_not_established，文字固定，不因別人的申請或物件而不同。
+ */
+export class PropertyNotEstablishedError extends Error {
+  constructor() {
+    super('物件尚未成立');
+  }
+}
+
+// migration 0091 定義的 SQLSTATE：物件尚未成立
+const PG_PROPERTY_NOT_ESTABLISHED = 'PE001';
+
+/** 資料庫的閘擋下寫入（PE001）時，轉成 PropertyNotEstablishedError。其他例外原樣丟出。 */
+function rethrowNotEstablished(error: unknown): never {
+  if ((error as { code?: string }).code === PG_PROPERTY_NOT_ESTABLISHED) throw new PropertyNotEstablishedError();
+  throw error;
 }
 
 /** 列表要列哪些階段。objects：物件與所有權已變更（預設）。all：連登錄申請一起列，只給屋主送出委託管理申請的選單用（MIL-224 之前）。 */
@@ -392,6 +413,8 @@ const REGISTER_SAVEPOINT = 'register_property';
  * 登錄事件寫在登錄建號之前，與修正建號的做法一致。撞到自己組織時，savepoint 連同這筆事件一起退掉。
  */
 export async function registerProperty(tx: OrgTx, input: PropertyInput): Promise<RegisterPropertyResult> {
+  // 登錄是申請，物件還沒成立，不能帶設備（MIL-222）。檢查在任何寫入之前，只看呼叫者自己送的內容
+  if (input.equipment.length > 0) throw new PropertyNotEstablishedError();
   const key = input.anchor?.key;
   if (!key) {
     const { id, unitId } = await insertPropertyRows(tx, input);
@@ -482,21 +505,37 @@ export async function setPropertyAnchorKey(tx: OrgTx, propertyId: string, key: A
   return claim.kind === 'rekey_requested' ? { kind: 'rekey_requested', anchor } : { kind: 'accepted', anchor };
 }
 
-/** 修改物件。找不到（含別的組織的物件）回 null。不改租賃單位。 */
+/**
+ * 修改物件。找不到（含別的組織的物件）回 null。不改租賃單位。
+ * 物件還沒成立（申請階段）或所有權已變更時，設備不得改變，分租單位的物件列也不得修改，丟 PropertyNotEstablishedError（MIL-222）。
+ * 所有權已變更時，整戶單位的名稱、地址等欄位也不得改。申請階段的整戶單位維持能改，那是修改申請的內容。資料庫的觸發器是第二道。
+ */
 export async function updateProperty(tx: OrgTx, id: string, input: PropertyInput): Promise<Property | null> {
   // 鎖住這一列再讀：兩個修改重疊時，後到的看到的是前一個提交後的值，稽核的 changed 才不會漏
   const { rows: current } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties WHERE id = $1 FOR UPDATE`, [id]);
   if (!current[0]) return null;
+  const facts = (await loadFacts(tx, current)).get(current[0].rental_unit_id)!;
   const before = toProperty(current[0], { anchor: null, unit: null, nodeStatus: null, established: false });
+  const touchesEquipment = JSON.stringify(before.equipment) !== JSON.stringify(input.equipment);
+  const isSubletUnit = facts.unit !== null && facts.unit.suffix !== WHOLE_UNIT_SUFFIX;
+  const stage = propertyStage(facts);
+  if ((touchesEquipment || isSubletUnit) && !canBuildOnProperty({ stage })) throw new PropertyNotEstablishedError();
+  // 所有權已變更的一方對物件唯讀：整戶單位的名稱、地址等欄位也不能改。登錄申請的內容維持能改。封存走 removeProperty，不受影響
+  if (stage === 'ownership_changed' && contentChanged(before, input)) throw new PropertyNotEstablishedError();
   await ensureNames(tx, input.equipment.map((i) => i.name));
-  const { rows } = await tx.query<Row>(
-    `UPDATE org.properties
-        SET name = $2, address = $3, type = COALESCE($4, type), size = $5, default_rent = $6,
-            note = $7, equipment = $8::jsonb, updated_at = now()
-      WHERE id = $1
-      RETURNING ${COLUMNS}`,
-    [id, input.name, input.address, input.type ?? null, input.size, input.default_rent, input.note, JSON.stringify(input.equipment)],
-  );
+  let rows: Row[];
+  try {
+    ({ rows } = await tx.query<Row>(
+      `UPDATE org.properties
+          SET name = $2, address = $3, type = COALESCE($4, type), size = $5, default_rent = $6,
+              note = $7, equipment = $8::jsonb, updated_at = now()
+        WHERE id = $1
+        RETURNING ${COLUMNS}`,
+      [id, input.name, input.address, input.type ?? null, input.size, input.default_rent, input.note, JSON.stringify(input.equipment)],
+    ));
+  } catch (error) {
+    rethrowNotEstablished(error);
+  }
   if (!rows[0]) return null;
   const after = toProperty(rows[0], (await loadFacts(tx, rows)).get(rows[0].rental_unit_id)!);
   // 沒有任何欄位改變時不寫事件：只會增加鏈頭的鎖競爭與雜訊
@@ -506,6 +545,21 @@ export async function updateProperty(tx: OrgTx, id: string, input: PropertyInput
   }
   return after;
 }
+
+/** 輸入與目前的內容不同：名稱、地址、型態、坪數、預設租金、備註任一項（與資料庫觸發器的欄位相同，型態沒給代表不改）。 */
+function contentChanged(before: Property, input: PropertyInput): boolean {
+  return (
+    before.name !== input.name ||
+    before.address !== input.address ||
+    (input.type !== undefined && input.type !== before.type) ||
+    before.size !== input.size ||
+    before.default_rent !== input.default_rent ||
+    before.note !== input.note
+  );
+}
+
+/** 整戶單位的後綴。分租單位從 0001 起。 */
+const WHOLE_UNIT_SUFFIX = '0000';
 
 const AUDITED_FIELDS = ['name', 'address', 'type', 'size', 'default_rent', 'note', 'equipment'] as const;
 
@@ -620,6 +674,8 @@ export type CreateSubletResult =
   | { kind: 'created'; id: string; unitId: string; suffix: string }
   | { kind: 'not_found' }
   | { kind: 'archived' }
+  /** 物件還沒成立，或呼叫者自己的所有權節點不是已核對（MIL-222）。什麼都沒寫。 */
+  | { kind: 'not_established' }
   /** 整戶有已完成且租期未屆滿的租賃合約，使用者還沒確認（P0-06 AC4）。 */
   | { kind: 'needs_confirmation' };
 
@@ -643,6 +699,9 @@ export async function createSubletUnit(tx: OrgTx, sourcePropertyId: string, inpu
   const source = rows[0];
   if (!source) return { kind: 'not_found' };
   if (source.archived_at) return { kind: 'archived' };
+  // 物件成立之前、所有權已變更之後，都不能新增分租單位（MIL-222）。判定與建立案件相同。資料庫的函式是第二道
+  const sourceFacts = (await loadFacts(tx, [source])).get(source.rental_unit_id)!;
+  if (!canBuildOnProperty({ stage: propertyStage(sourceFacts) })) return { kind: 'not_established' };
 
   if (!input.confirmed) {
     const wholePropertyId = await findWholePropertyId(tx, source.rental_unit_id);
@@ -662,6 +721,8 @@ export async function createSubletUnit(tx: OrgTx, sourcePropertyId: string, inpu
   } catch (error) {
     const { code, message } = error as { code?: string; message?: string };
     if (code === PG_NO_DATA_FOUND) return { kind: 'not_found' };
+    // 兩次讀取之間節點失效：資料庫的閘擋下。函式在新增單位之前丟出，什麼都沒寫
+    if (code === PG_PROPERTY_NOT_ESTABLISHED) return { kind: 'not_established' };
     if (code === PG_OBJECT_NOT_IN_STATE || code === PG_INVALID_PARAMETER || code === PG_PROGRAM_LIMIT) {
       throw new SubletUnitRejectedError(message);
     }
@@ -669,11 +730,15 @@ export async function createSubletUnit(tx: OrgTx, sourcePropertyId: string, inpu
   }
 
   const id = newUlid();
-  await tx.query(
-    `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, type, size, default_rent, note, equipment)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, NULL, NULL, '', '[]'::jsonb)`,
-    [id, unitId, input.name ?? `${source.name} ${input.label}`, source.address, input.type ?? '套房'],
-  );
+  try {
+    await tx.query(
+      `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, type, size, default_rent, note, equipment)
+       VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, NULL, NULL, '', '[]'::jsonb)`,
+      [id, unitId, input.name ?? `${source.name} ${input.label}`, source.address, input.type ?? '套房'],
+    );
+  } catch (error) {
+    rethrowNotEstablished(error);
+  }
   await appendAudit(tx, {
     action: 'property.sublet_create',
     object: { type: 'property', id },

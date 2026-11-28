@@ -32,7 +32,7 @@ describe('getOwnershipGate', () => {
   it('剛登錄、沒有節點：狀態是 null，建立案件與送簽都不放行', async () => {
     const id = await createPropertyAt(kit, 'unsubmitted');
     const gate = await gateOf(kit.orgA, id);
-    expect(gate).toEqual({ nodeStatus: null, node: null });
+    expect(gate).toEqual({ established: false, nodeStatus: null, node: null });
     expect(canCreateCase(gate)).toBe(false);
     expect(canSendContract(gate)).toBe(false);
   });
@@ -61,8 +61,8 @@ describe('getOwnershipGate', () => {
   it('只讀自己組織的節點：別的組織的租賃單位與不存在的租賃單位，結果和沒有節點相同', async () => {
     const id = await createPropertyAt(kit, 'verified');
     const unitId = await unitOf(kit.orgA, id);
-    expect(await inOrg(kit.orgB, (tx) => getOwnershipGate(tx, unitId))).toEqual({ nodeStatus: null, node: null });
-    expect(await inOrg(kit.orgA, (tx) => getOwnershipGate(tx, '00000000000000000000000000'))).toEqual({ nodeStatus: null, node: null });
+    expect(await inOrg(kit.orgB, (tx) => getOwnershipGate(tx, unitId))).toEqual({ established: false, nodeStatus: null, node: null });
+    expect(await inOrg(kit.orgA, (tx) => getOwnershipGate(tx, '00000000000000000000000000'))).toEqual({ established: false, nodeStatus: null, node: null });
   });
 
   it('別的組織的節點已驗證，這個組織自己的節點不受影響', async () => {
@@ -79,11 +79,22 @@ describe('getOwnershipGate', () => {
     expect((await gateOf(kit.orgA, sublet.id)).nodeStatus).toBe('verified');
   });
 
-  it('分租單位與整戶共用一個節點：整戶沒有通過，分租單位也不放行', async () => {
+  it('整戶沒有通過：物件還沒成立，不能新增分租單位（MIL-222），也就沒有分租單位的節點可讀', async () => {
     const whole = await createPropertyAt(kit, 'pending_verification');
     const sublet = await inOrg(kit.orgA, (tx) => createSubletUnit(tx, whole, { label: '301', floor: null, name: null, type: null, confirmed: false }));
-    if (sublet.kind !== 'created') throw new Error('沒建出分租單位');
-    expect(canCreateCase(await gateOf(kit.orgA, sublet.id))).toBe(false);
+    expect(sublet.kind).toBe('not_established');
+    const gate = await gateOf(kit.orgA, whole);
+    expect(gate.established).toBe(false);
+    expect(canCreateCase(gate)).toBe(false);
+  });
+
+  it('已核對：物件已成立，established 為 true；已失效：仍是 true，但不放行', async () => {
+    const id = await createPropertyAt(kit, 'verified');
+    expect(await gateOf(kit.orgA, id)).toMatchObject({ established: true, nodeStatus: 'verified' });
+    await lapseOwnership(kit, id);
+    const lapsed = await gateOf(kit.orgA, id);
+    expect(lapsed).toMatchObject({ established: true, nodeStatus: 'lapsed' });
+    expect(canCreateCase(lapsed)).toBe(false);
   });
 
   it('謄本顯示信託登記：回四項資料都有；沒有信託是空的', async () => {

@@ -4,6 +4,7 @@ import { createContract } from '@/lib/contracts';
 import { withTx } from '@/lib/pg/database';
 import { actAs, nextAnchorKey, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
+import { verifyProperty } from '@/lib/ownership/test-kit';
 import { createProperty, parsePropertyInput, type PropertyInput } from '@/lib/properties';
 import type { ContractFields } from '@/lib/types';
 import { POST as createContractRoute } from '../contracts/route';
@@ -45,7 +46,12 @@ async function create(overrides: Record<string, unknown> = {}): Promise<string> 
   expect(res.status).toBe(201);
   return (await json(res)).data.id;
 }
-const createKeyed = () => create({ anchor: { key: KEY } });
+/** 登錄有建號的物件，並讓它成立：新增分租單位要物件成立之後才能做（MIL-222）。 */
+async function createKeyed(): Promise<string> {
+  const id = await create({ anchor: { key: KEY } });
+  await verifyProperty(kit, id);
+  return id;
+}
 const get = async (id: string) => (await json(await getOne(req('GET'), ctx(id)))).data;
 const sublet = (id: string, payload: unknown) => addSublet(req('POST', payload), ctx(id));
 const count = (sql: string) => kit.asOwner(async (db) => (await db.query<{ n: number }>(sql)).rows[0].n);
@@ -107,16 +113,13 @@ describe('POST /api/properties/[id]/sublet-units（新增分租單位）', () =>
     expect(await unitCount()).toBe(3);
   });
 
-  it('沒有建號的舊資料也能新增，顯示編碼為空，補建號後整戶與分租一起有編碼', async () => {
+  it('沒有建號的舊資料還沒成立，不能新增分租單位：回 409 與 property_not_established，什麼都沒建', async () => {
     const parsed = parsePropertyInput({ name: '舊物件', address: '台北市大安區舊路 1 號', equipment: [] }) as { ok: true; value: PropertyInput };
     const wholeId = await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => createProperty(tx, parsed.value));
-    const created = (await json(await sublet(wholeId, { label: '301' }))).data;
-    expect((await get(created.id)).unit.display_code).toBeNull();
-
-    const keyRes = await postAnchorKey(req('POST', KEY), ctx(wholeId));
-    expect(keyRes.status).toBe(200);
-    expect((await get(created.id)).unit.display_code).toMatch(DISPLAY_CODE);
-    expect((await get(wholeId)).unit.display_code).toMatch(DISPLAY_CODE);
+    const res = await sublet(wholeId, { label: '301' });
+    expect(res.status).toBe(409);
+    expect((await json(res)).code).toBe('property_not_established');
+    expect(await unitCount()).toBe(1);
   });
 
   it('改房號不改單位後綴', async () => {
@@ -270,18 +273,19 @@ describe('顯示編碼', () => {
 });
 
 describe('DELETE /api/properties/[id]（刪除或封存）', () => {
-  it('沒有合約：刪除物件列，單位轉 retired，單位與錨點留在 registry', async () => {
+  it('沒有合約：已成立的物件不得刪除（MIL-221），改為封存，單位仍是 active', async () => {
+    // 分租單位要物件成立之後才能新增（MIL-222），而已成立的物件列不得刪除，所以分租單位的物件列也只能封存
     const wholeId = await createKeyed();
     const subId = (await json(await sublet(wholeId, { label: '301' }))).data.id;
     const subUnit = (await get(subId)).rental_unit_id;
 
     const res = await DELETE(req('DELETE'), ctx(subId));
     expect(res.status).toBe(200);
-    expect(await json(res)).toEqual({ data: { id: subId, result: 'deleted' } });
-    expect((await getOne(req('GET'), ctx(subId))).status).toBe(404);
+    expect(await json(res)).toEqual({ data: { id: subId, result: 'archived' } });
+    expect((await get(subId)).archived_at).not.toBeNull();
 
     const { rows } = await kit.asOwner((db) => db.query('SELECT status, holder_count FROM registry.rental_units WHERE id = $1', [subUnit]));
-    expect(rows).toEqual([{ status: 'retired', holder_count: 0 }]);
+    expect(rows).toEqual([{ status: 'active', holder_count: 1 }]);
     expect(await count('SELECT count(*)::int AS n FROM registry.anchors')).toBe(1);
   });
 
@@ -320,7 +324,8 @@ describe('DELETE /api/properties/[id]（刪除或封存）', () => {
     const id = await createKeyed();
     const bProperty = await withTx({ kind: 'org', orgId: kit.orgB }, (tx) => createProperty(tx, (parsePropertyInput({ name: 'B 的', address: '別處', equipment: [] }) as { ok: true; value: PropertyInput }).value));
     await addContract(bProperty, 'draft', '2999-12-31', 'lease', kit.orgB);
-    expect(await json(await DELETE(req('DELETE'), ctx(id)))).toEqual({ data: { id, result: 'deleted' } });
+    // 已成立的物件不得刪除，所以是封存。別的組織的草稿合約不是原因：改成沒有合約時也一樣是封存
+    expect(await json(await DELETE(req('DELETE'), ctx(id)))).toEqual({ data: { id, result: 'archived' } });
   });
 
   it('封存的物件不得編輯、建合約、補建號', async () => {
@@ -356,11 +361,12 @@ describe('DELETE /api/properties/[id]（刪除或封存）', () => {
 });
 
 describe('整戶改分租沿用同一個物件', () => {
-  it('整戶物件刪除後單位 retired，原錨點不變；再從別的來源新增分租，後綴不重用 0000', async () => {
+  it('整戶物件封存後，再從別的來源新增分租，後綴不重用 0000', async () => {
+    // 已成立的物件不得刪除（MIL-221），整戶只能封存，單位仍是 active
     const wholeId = await createKeyed();
     const first = (await json(await sublet(wholeId, { label: '301' }))).data.id;
     await DELETE(req('DELETE'), ctx(wholeId));
-    expect(await count(`SELECT count(*)::int AS n FROM registry.rental_units WHERE status = 'retired'`)).toBe(1);
+    expect(await count(`SELECT count(*)::int AS n FROM registry.rental_units WHERE status = 'retired'`)).toBe(0);
 
     const second = (await json(await sublet(first, { label: '302' }))).data;
     expect(second.suffix).toBe('0002');

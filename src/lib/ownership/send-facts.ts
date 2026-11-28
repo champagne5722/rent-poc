@@ -19,7 +19,7 @@ export async function loadLeasingAuthorityFacts(
 ): Promise<LeasingAuthoritySendFacts | undefined> {
   if (!contractTypeDefinition(contract.contract_type).requiresProperty) return undefined;
   const rentalUnitId = contract.property_id ? await rentalUnitOf(tx, contract.property_id) : null;
-  const gate = rentalUnitId ? await getOwnershipGate(tx, rentalUnitId) : { nodeStatus: null, node: null };
+  const gate = rentalUnitId ? await getOwnershipGate(tx, rentalUnitId) : { established: false, nodeStatus: null, node: null };
   return leasingAuthorityFactsOf(rentalUnitId ?? '', gate);
 }
 

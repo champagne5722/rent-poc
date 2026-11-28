@@ -143,13 +143,16 @@ describe('依物件分組的讀取', () => {
   });
 
   it('沒有整戶時，組的 id 是後綴最小的單位', async () => {
-    // 已成立的物件不得刪除（MIL-221），所以用登錄申請的整戶來造出「沒有整戶」的狀態
-    const whole = await createPropertyAt(kit, 'unsubmitted');
+    // 分租單位要物件成立之後才能新增（MIL-222），已成立的物件又不得刪除（MIL-221）。
+    // 所以先建好分租單位，再由 app_owner 暫停刪除的守門觸發器，移除整戶的物件列，造出「沒有整戶」的狀態
+    const whole = await createPropertyAt(kit, 'verified');
     const room1 = await sublet(whole, '301');
     const room2 = await sublet(whole, '302');
     await kit.asOwner(async (db) => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query('ALTER TABLE org.properties DISABLE TRIGGER properties_established_no_delete');
       await db.query('DELETE FROM org.properties WHERE id = $1', [whole]);
+      await db.query('ALTER TABLE org.properties ENABLE TRIGGER properties_established_no_delete');
     });
     const [group] = await groups();
     expect(group.id).toBe(room1);
@@ -240,6 +243,7 @@ describe('隔離與統一回應', () => {
 
   it('乙公司登錄同一個建號：甲公司的回應逐位元相同，狀態不變', async () => {
     const aId = await register('甲的物件', SHARED_KEY);
+    await advanceOwnership(kit, aId, 'verified'); // 分租單位要物件成立之後才能新增（MIL-222）
     await sublet(aId, '301');
     const before = await groupsText();
 

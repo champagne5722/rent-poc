@@ -5,7 +5,7 @@ import { withTx } from '@/lib/pg/database';
 import { actAs, actAsError, nextAnchorKey, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { Unauthenticated } from '@/lib/request-context';
-import { DELETE as deleteProperty } from '../properties/[id]/route';
+import { DELETE as deleteProperty, PUT as updateProperty } from '../properties/[id]/route';
 import { POST as createProperty } from '../properties/route';
 import { DELETE, GET as getOne, PUT } from './[id]/route';
 import { POST as copy } from './[id]/copy/route';
@@ -40,23 +40,27 @@ const req = (method: string, payload?: unknown) =>
 const createContract = (propertyId: unknown, extra: Record<string, unknown> = {}) =>
   POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, ...extra }) }));
 
-/** 登錄物件。預設走正式流程讓它通過文件核對（MIL-205）；`verified: false` 時停在剛登錄、沒有節點。 */
+/**
+ * 登錄物件。預設走正式流程讓它通過文件核對（MIL-205）；`verified: false` 時停在剛登錄、沒有節點。
+ * 登錄是申請，不能帶設備（MIL-222）。通過核對之後才用修改補上設備，預設是一台冷氣。未通過的物件沒有設備。
+ */
 async function newProperty(over: Record<string, unknown> = {}, options: { verified?: boolean } = {}): Promise<string> {
+  const { equipment = [{ name: '冷氣', quantity: 1 }], ...rest } = over;
+  const body = { name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, ...rest };
   const res = await createProperty(
     new NextRequest('http://localhost/api/properties', {
       method: 'POST',
-      body: JSON.stringify({
-        name: '大安區溫馨兩房',
-        address: '台北市大安區某路 1 號',
-        default_rent: 20000,
-        equipment: [{ name: '冷氣', quantity: 1 }],
-        anchor: { key: nextAnchorKey() },
-        ...over,
-      }),
+      body: JSON.stringify({ ...body, equipment: [], anchor: { key: nextAnchorKey() } }),
     }),
   );
   const id = (await json(res)).data.id;
-  if (options.verified !== false) await verifyProperty(kit, id);
+  if (options.verified === false) return id;
+  await verifyProperty(kit, id);
+  const saved = await updateProperty(
+    new NextRequest('http://localhost/api/properties/x', { method: 'PUT', body: JSON.stringify({ ...body, equipment }) }),
+    { params: Promise.resolve({ id }) },
+  );
+  expect(saved.status).toBe(200);
   return id;
 }
 
