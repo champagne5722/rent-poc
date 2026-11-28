@@ -172,7 +172,6 @@ export default function RosterEditor({ value, onChange, errors, submitted, serve
               className={styles.reasonSelect}
               options={REASON_OPTIONS}
               allowClear
-              placeholder="未選"
               value={row.reason === '' ? undefined : row.reason}
               onChange={(v) => {
                 touch(ROSTER_FIELD.reason(i));
