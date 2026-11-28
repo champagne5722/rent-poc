@@ -13,7 +13,9 @@ export const DEFAULT_TEMPLATE: ContractTemplate = {
   name: CONTRACT_DOCUMENT_NAMES.lease,
   // v2（ADR-0008）：附屬設備條文由列舉品項改為引用「附屬設備清單」附件頁。
   // v3（MIL-204）：標題用法定文件名，當事人與條文用法定稱謂（出租人、承租人），不印「甲方」「乙方」。
-  version: 3,
+  // v4（MIL-226）：「租賃標的」條多印出租人的權利範圍（全部或應有部分），內容由伺服器端依最新核對的所有權部帶入。
+  //   沒有權利範圍欄位的合約（沒有所有權部的舊物件）條文與 v3 相同。v3 以下的合約有這個欄位也不印。
+  version: 4,
   provider: '平台提供',
   note: '條款全文由平台維護並經法務審閱，出租人只編輯欄位。',
   // 範本審閱屬 MIL-48，審閱完成前是未審閱，正式金鑰下擋下送簽（P0-10 AC5）
@@ -69,6 +71,7 @@ export const SUBLEASE_TEMPLATE: ContractTemplate = {
  * 才查得到合約綁的版本與審閱旗標。新建的合約一律綁最新版（登錄表的最後一筆）。
  */
 export const DEFAULT_TEMPLATE_V2: ContractTemplate = { ...DEFAULT_TEMPLATE, version: 2 };
+export const DEFAULT_TEMPLATE_V3: ContractTemplate = { ...DEFAULT_TEMPLATE, version: 3 };
 export const MANAGEMENT_TEMPLATE_V1: ContractTemplate = { ...MANAGEMENT_TEMPLATE, name: '委託管理契約', version: 1 };
 export const MASTER_LEASE_TEMPLATE_V1: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 1 };
 export const SUBLEASE_TEMPLATE_V1: ContractTemplate = { ...SUBLEASE_TEMPLATE, version: 1 };

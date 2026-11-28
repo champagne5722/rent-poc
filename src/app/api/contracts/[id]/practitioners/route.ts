@@ -4,6 +4,7 @@ import { getContract, getContractCaseId, saveDraft } from '@/lib/contracts';
 import { withParty } from '@/lib/contract-types';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { jsonError, jsonOk } from '@/lib/http';
+import { loadCoOwnerConsentFacts } from '@/lib/ownership/consent-facts';
 import { loadLeasingAuthorityFacts } from '@/lib/ownership/send-facts';
 import { inOrgTx, readInOrgTx, readJson } from '@/lib/org-route';
 import type { OrgTx } from '@/lib/pg/with-tx';
@@ -44,11 +45,14 @@ async function loadForAssignment(tx: OrgTx, id: string, action: 'contract.read' 
   if (!contract) return null;
   // 送簽預覽與送簽用同一組權源事實，原因一致（MIL-205）
   const leasingAuthority = await loadLeasingAuthorityFacts(tx, contract);
+  // 共有人的同意門檻（MIL-226）：與送簽用同一組事實，原因一致
+  const coOwnerConsent = await loadCoOwnerConsentFacts(tx, contract);
   return {
     contract,
     routing: await loadContractRoutingFacts(tx, id),
     stored: await getAssignments(tx, id),
     leasingAuthority,
+    coOwnerConsent,
     brokerChoice,
   };
 }
@@ -60,7 +64,7 @@ export async function GET(request: NextRequest, { params }: ContractRouteCtx) {
   const read = await readInOrgTx((tx) => loadForAssignment(tx, id, 'contract.read', orgKind));
   if (!read.ok) return read.response;
   if (!read.value) return contractNotFound();
-  const { contract, routing, stored, leasingAuthority, brokerChoice } = read.value;
+  const { contract, routing, stored, leasingAuthority, coOwnerConsent, brokerChoice } = read.value;
   if (!routing.ok) return jsonError(400, routing.reason);
 
   const assignments = stored.map(({ slot, entityId, practitionerId, partySignerId }) => ({
@@ -74,7 +78,7 @@ export async function GET(request: NextRequest, { params }: ContractRouteCtx) {
     return jsonOk({ data: { printed: await loadPrintedPractitioners(routing.facts, assignments, getPracticeRegistry()) } });
   }
   // 精靈頁的 server component 用同一個函式載入首屏資料（MIL-176）
-  return jsonOk({ data: await buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, brokerChoice }) });
+  return jsonOk({ data: await buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, brokerChoice }) });
 }
 
 function parseAssignments(body: unknown): PractitionerAssignmentInput[] | null {

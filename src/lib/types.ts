@@ -555,8 +555,19 @@ export interface LeaseTermsFields extends ContractFieldsBase, EquipmentAnnexSnap
   payDay: number | null; // 每月付款日
 }
 
+/**
+ * 出租人就租賃標的的權利範圍（MIL-226，租賃合約範本 v4 起印在「租賃標的」條）。
+ * whole 是全部（單獨所有）。share 是出面簽約的共有人的應有部分，約分後的分子與分母。
+ * 由伺服器端在建立合約時，從最新核對的所有權部算出，不接受使用者編輯。
+ */
+export type RightsScope = { kind: 'whole' } | { kind: 'share'; num: number; den: number };
+
 // 租賃合約欄位值：建立時由物件帶入快照，之後與物件脫鉤（見 docs/domain-model.md）
 export interface LeaseContractFields extends LeaseTermsFields {
+  /**
+   * 權利範圍（MIL-226）。選填：舊合約與沒有所有權部的物件沒有這個鍵。範本 v4 起才印，v3 以下的合約有這個鍵也不印。
+   */
+  rightsScope?: RightsScope;
   /**
    * 現況確認附件的內容（MIL-71）。轉租案件的租賃合約必附，其他組合不顯示也不印。
    * 選填：送簽前就存在的舊合約沒有這個鍵，讀入不報錯，送簽後的舊合約 PDF 也不會多出附件頁。

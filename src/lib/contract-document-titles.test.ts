@@ -81,9 +81,9 @@ function fieldsOf(type: ContractType): ContractFields {
   return type === 'lease' ? { ...lease, clauses: snapshotClauses(['pet', 'sublet', 'utilities']) } : lease;
 }
 
-/** 範本版本比目前低一版：法定稱謂改版之前的合約。 */
+/** 範本版本比改印法定稱謂的版本低一版：法定稱謂改版之前的合約。 */
 function legacyFieldsOf(type: ContractType): ContractFields {
-  return { ...fieldsOf(type), templateVersion: currentTemplate(type)!.version - 1 };
+  return { ...fieldsOf(type), templateVersion: STATUTORY_TITLES_SINCE_VERSION[type] - 1 };
 }
 
 async function pdfPages(type: ContractType, fields: ContractFields): Promise<string[]> {
@@ -132,11 +132,12 @@ describe('法定文件名與稱謂集中在 labels', () => {
     expect(partyLabels(type)).toMatchObject({ partyA, partyB });
   });
 
-  it.each(TYPES)('%s：平台目前的範本版本改印法定稱謂，前一版不改', (type) => {
+  it.each(TYPES)('%s：平台目前的範本版本印法定稱謂，改印法定稱謂的前一版不改', (type) => {
     const current = currentTemplate(type)!;
-    expect(STATUTORY_TITLES_SINCE_VERSION[type]).toBe(current.version);
+    // 租賃範本 v4（MIL-226）起另外印權利範圍，法定稱謂仍是 v3 起
+    expect(STATUTORY_TITLES_SINCE_VERSION[type]).toBeLessThanOrEqual(current.version);
     expect(usesStatutoryTitles(type, current.version)).toBe(true);
-    expect(usesStatutoryTitles(type, current.version - 1)).toBe(false);
+    expect(usesStatutoryTitles(type, STATUTORY_TITLES_SINCE_VERSION[type] - 1)).toBe(false);
   });
 
   it('沒綁版本的早期合約視為 v1，維持原文', () => {

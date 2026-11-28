@@ -5,6 +5,7 @@ import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { parsePropertyCreateInput, registerProperty } from '../properties';
 import { decideOwnershipFlow, type OperatorRuns } from './desk';
+import { applicantHolderMasked, type RosterInput } from './roster';
 import { getOwnershipGate, precheckSubmission, recordTranscriptConsent, submitTranscript, type StoredTranscript } from './repository';
 
 // 測試用：把一個物件推到指定的核對狀態（MIL-205）。
@@ -19,6 +20,8 @@ export interface AdvanceOptions {
   orgId?: string;
   /** 送件的使用者。預設是 route 測試的固定使用者。 */
   partyId?: string;
+  /** 判定通過時帶的所有權部（MIL-226）。遮罩姓名取自申請人那一列。沒帶時不記錄所有權部，與舊物件相同。 */
+  roster?: RosterInput;
 }
 
 /** 測試用的平台營運者。固定 ID，重複呼叫不重複建立。 */
@@ -82,8 +85,9 @@ export async function advanceOwnership(
   const result = await decideOwnershipFlow(operatorRuns, itemId, {
     keyMatch: stage === 'verified',
     holderMatch: true,
-    holderMasked: '王○明',
+    holderMasked: options.roster ? applicantHolderMasked(options.roster) : '王○明',
     reason: '測試核對',
+    ...(options.roster ? { roster: options.roster } : {}),
   });
   if (result.status !== 'recorded') throw new Error(`判定失敗：${result.status}`);
 }
@@ -119,7 +123,7 @@ async function openItemId(kit: RouteDb, propertyId: string, orgId: string): Prom
 export async function createPropertyAt(
   kit: RouteDb,
   stage: OwnershipStage | 'unsubmitted' = 'verified',
-  options: AdvanceOptions & { name?: string } = {},
+  options: AdvanceOptions & { name?: string; anchorKey?: ReturnType<typeof nextAnchorKey> } = {},
 ): Promise<string> {
   const orgId = options.orgId ?? actingOrgId() ?? kit.orgA;
   const partyId = options.partyId ?? TEST_PARTY_ID;
@@ -127,11 +131,11 @@ export async function createPropertyAt(
     name: options.name ?? '測試物件',
     address: '台北市大安區某路 1 號',
     equipment: [],
-    anchor: { key: nextAnchorKey() },
+    anchor: { key: options.anchorKey ?? nextAnchorKey() },
   });
   if (!parsed.ok) throw new Error(`測試物件的內容不合格：${parsed.error}`);
   const registered = await withTx({ kind: 'org', orgId, partyId }, (tx) => registerProperty(tx, parsed.value));
-  if (stage !== 'unsubmitted') await advanceOwnership(kit, registered.id, stage, { orgId, partyId });
+  if (stage !== 'unsubmitted') await advanceOwnership(kit, registered.id, stage, { orgId, partyId, ...(options.roster ? { roster: options.roster } : {}) });
   return registered.id;
 }
 

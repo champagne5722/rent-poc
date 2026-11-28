@@ -12,6 +12,7 @@ import { credentialStatusAt, type RenewalWindow } from '../credential-status';
 import { REQUIRED_BUSINESS_ITEM_CODE } from '../registry-rules';
 import { PRACTITIONER_TITLE, practitionerTitle, signerRoleTitle, type LicenseKind } from '../labels';
 import type { LeasingAuthoritySendFacts } from '../leasing-authority/preconditions';
+import type { CoOwnerConsentFacts } from '../ownership/consent-threshold';
 import type {
   PartySignerCandidate,
   PracticeEntity,
@@ -65,6 +66,8 @@ export interface EvaluateSendInput {
   /** 判定時點，ISO 8601。 */
   at: string;
   leasingAuthority?: LeasingAuthoritySendFacts;
+  /** 共有人的同意門檻事實（MIL-226）。轉租、委託管理與沒有物件的合約不帶。 */
+  coOwnerConsent?: CoOwnerConsentFacts;
 }
 
 export interface SendEvaluation extends SendPreconditionResult {
@@ -137,7 +140,7 @@ export async function evaluateSend(
   const base = { assignees: {}, printed: {}, identities: {}, merges: [], records: [] };
   if (route.kind !== 'sequence') {
     return {
-      ...checkSendPreconditions({ routing, at, entities: {}, signers: [], registryAvailable: resolution.available, leasingAuthority: input.leasingAuthority }),
+      ...checkSendPreconditions({ routing, at, entities: {}, signers: [], registryAvailable: resolution.available, leasingAuthority: input.leasingAuthority, coOwnerConsent: input.coOwnerConsent }),
       ...base,
     };
   }
@@ -245,6 +248,7 @@ export async function evaluateSend(
     signers,
     registryAvailable: resolution.available,
     leasingAuthority: input.leasingAuthority,
+    coOwnerConsent: input.coOwnerConsent,
   });
   // 查不到的人已經有專屬原因，不再重複列「尚未指派」
   const notFoundSeats = new Set(extraReasons.filter((r) => r.code === 'practitioner_not_found').map((r) => r.seatRuleId));
