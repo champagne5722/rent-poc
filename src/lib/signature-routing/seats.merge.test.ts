@@ -4,12 +4,7 @@ import type { ContractRoutingConditions } from '../types';
 
 // 合併後的簽署序列說明（MIL-76）。畫面的確認頁用它列出實際的簽署人。
 
-const routing = (patch: Partial<ContractRoutingConditions> = {}): ContractRoutingConditions => ({
-  businessType: 'master_lease',
-  lesseeIsMasterLessor: false,
-  brokerMediated: false,
-  ...patch,
-});
+const routing = (brokerMediated = false): ContractRoutingConditions => ({ caseKind: 'sublease', brokerMediated });
 
 function seatsOf(r: ContractRoutingConditions) {
   const evaluation = evaluateRouting(r);
@@ -35,7 +30,7 @@ describe('signerChainLabels', () => {
   });
 
   it('居間加包租：四位；合併後三位，經紀人仍排在最後', () => {
-    const seats = seatsOf(routing({ brokerMediated: true }));
+    const seats = seatsOf(routing(true));
     expect(signerChainLabels(seats, [])).toEqual([
       '承租人',
       '執業人員（租賃住宅管理人員）',

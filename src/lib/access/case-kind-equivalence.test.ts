@@ -9,8 +9,8 @@ import { LEGACY_CASE_MATRIX } from './legacy-business-type-matrix.fixture';
 // 案件在資料上的組合與改名前的鍵：
 //   租賃案件自管 -> 業務類型 self_managed
 //   租賃案件代管 -> 業務類型 managed
-//   包租案件     -> 業務類型 self_managed（資料上是自管租賃，沿用自管的規則，待法務確認）
-//   轉租案件     -> 業務類型 master_lease（舊值，指轉租）
+//   包租案件     -> 舊的業務類型 self_managed（沿用自管的規則，待法務確認）。現在沒有業務類型
+//   轉租案件     -> 舊的業務類型 master_lease（舊值，指轉租）。現在沒有業務類型
 //   委託管理案件 -> management
 
 type LegacyKey = 'self_managed' | 'managed' | 'master_lease' | 'management';
@@ -26,8 +26,8 @@ interface Combination {
 const COMBINATIONS: Combination[] = [
   { name: '租賃案件（自管）', caseKind: 'lease', businessType: 'self_managed', legacyKey: 'self_managed', variant: 'lease_self_managed' },
   { name: '租賃案件（代管）', caseKind: 'lease', businessType: 'managed', legacyKey: 'managed', variant: 'lease_managed' },
-  { name: '包租案件', caseKind: 'master_lease', businessType: 'self_managed', legacyKey: 'self_managed', variant: 'master_lease' },
-  { name: '轉租案件', caseKind: 'sublease', businessType: 'master_lease', legacyKey: 'master_lease', variant: 'sublease' },
+  { name: '包租案件', caseKind: 'master_lease', businessType: null, legacyKey: 'self_managed', variant: 'master_lease' },
+  { name: '轉租案件', caseKind: 'sublease', businessType: null, legacyKey: 'master_lease', variant: 'sublease' },
   { name: '委託管理案件', caseKind: 'management', businessType: null, legacyKey: 'management', variant: 'management' },
 ];
 

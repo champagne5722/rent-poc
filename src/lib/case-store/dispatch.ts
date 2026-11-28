@@ -32,8 +32,9 @@ export interface DispatchOptions {
 
 export function snapshotOf(record: CaseRecord): CaseSnapshot {
   if (record.kind === 'lease') {
-    if (record.businessType === null) throw new Error(`租賃案件 ${record.id} 沒有業務類型`);
     if (record.caseKind === 'management') throw new Error(`租賃案件 ${record.id} 的案件種類不一致`);
+    // 只有租賃案件有業務類型（ADR-0030 決議 3）。包租案件與轉租案件的規則分類看案件種類
+    if (record.caseKind === 'lease' && record.businessType === null) throw new Error(`租賃案件 ${record.id} 沒有業務類型`);
     return {
       kind: 'lease',
       id: record.id,

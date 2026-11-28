@@ -33,10 +33,9 @@ const baseFields: LeaseContractFields = {
 };
 
 const withRouting = (routing: ContractRoutingConditions): LeaseContractFields => ({ ...baseFields, routing });
-const MASTER_LEASE = withRouting({ businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false });
+const MASTER_LEASE = withRouting({ caseKind: 'sublease', brokerMediated: false });
 const MASTER_LEASE_BROKER = withRouting({
-  businessType: 'master_lease',
-  lesseeIsMasterLessor: false,
+  caseKind: 'sublease',
   brokerMediated: true,
 });
 
@@ -93,17 +92,17 @@ describe('兩方合約的 PDF 不變（ADR-0006）', () => {
   });
 
   it('明確填了自管分流條件，與沒有分流條件的 PDF 相同', async () => {
-    const explicit = withRouting({ businessType: 'self_managed', lesseeIsMasterLessor: false, brokerMediated: false });
+    const explicit = withRouting({ caseKind: 'lease', businessType: 'self_managed', brokerMediated: false });
     expect(await readPages(explicit)).toEqual(goldenTwoParty);
   });
 
   it('代管的租賃合約仍是兩方，PDF 相同', async () => {
-    const managed = withRouting({ businessType: 'managed', lesseeIsMasterLessor: false, brokerMediated: false });
+    const managed = withRouting({ caseKind: 'lease', businessType: 'managed', brokerMediated: false });
     expect(await readPages(managed)).toEqual(goldenTwoParty);
   });
 
   it('規則未定義的分流條件不讓 PDF 預覽壞掉，退回兩方版面', async () => {
-    const undefinedCombo = withRouting({ businessType: 'managed', lesseeIsMasterLessor: true, brokerMediated: false });
+    const undefinedCombo = withRouting({ caseKind: 'management', brokerMediated: false });
     expect(await readPages(undefinedCombo)).toEqual(goldenTwoParty);
   });
 });
@@ -153,7 +152,7 @@ describe('簽署欄依簽署序列印 N 列', () => {
 
   it('自管且承租人是包租業者：執業人員同樣印在乙方之後', async () => {
     const items = await signaturePage(
-      withRouting({ businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated: false }),
+      withRouting({ caseKind: 'master_lease', brokerMediated: false }),
     );
     expect(headingsOf(items)).toEqual(['甲方', '乙方', '執業人員']);
   });
@@ -199,7 +198,7 @@ describe('同一人兼任與四位簽署人：簽署欄仍一個席位一列（M
   const stamps = (items: TextItem[]) => items.filter((item) => item.str.startsWith('簽章：')).map((item) => item.y);
 
   it('合併時兩個席位各印一列：甲方一列，執業人員一列，簽署人合併不影響簽署欄', async () => {
-    const merged = withRouting({ businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false });
+    const merged = withRouting({ caseKind: 'sublease', brokerMediated: false });
     const items = await signaturePage({ ...merged, landlordName: '陳怡君' }, { 'lease.master_lease.practitioner': managerPrinted });
     expect(headingsOf(items)).toEqual(['甲方', '乙方', '執業人員']);
     expect(stamps(items)).toHaveLength(3);

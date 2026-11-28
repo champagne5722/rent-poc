@@ -1,8 +1,8 @@
 // 分流條件的 repository（ADR-0021）。合約在 PostgreSQL（MIL-83），條件存在 fields.routing（jsonb）。
 //
-// 案件種類取自案件（MIL-200，ADR-0030）：合約掛在案件下時，規則表要看的案件種類與業務類型讀案件列，
+// 案件種類取自案件（MIL-200，ADR-0030）：合約掛在案件下時，規則表要看的案件種類與租賃案件的業務類型讀案件列，
 // 不再由合約的欄位快照推導。快照 `fields.routing` 不回寫：它仍是建約當時的紀錄，「是否有居間」也只存在快照裡。
-// 沒有案件的合約（舊路徑，MIL-203 移除）仍由快照推導。
+// 沒有案件的合約（舊路徑）仍由快照推導，舊形狀的快照由轉接檔換成新形狀（MIL-203）。
 
 import { getContract } from '../contracts';
 import type { ContractType } from '../labels';
@@ -16,7 +16,7 @@ export type ContractRoutingLoad =
 
 interface CaseBasisRow {
   case_kind: 'lease' | 'management' | 'master_lease' | 'sublease';
-  business_type: 'self_managed' | 'managed' | 'master_lease' | null;
+  business_type: 'self_managed' | 'managed' | null;
 }
 
 /** 租賃合約的分流事實，案件部分換成案件列的值。委託管理合約的案件種類固定，不換。 */
@@ -24,7 +24,7 @@ function withCaseBasis(facts: RoutingFacts, row: CaseBasisRow): RoutingFacts {
   if (facts.documentType !== 'lease') return facts;
   const { brokerMediated } = facts;
   if (row.case_kind === 'lease') {
-    // 案件的業務類型只有自管與代管兩種會是租賃案件。其他值是資料不一致，不猜，沿用快照推導的結果
+    // 租賃案件的業務類型是自管或代管。其他值是資料不一致，不猜，沿用快照推導的結果
     if (row.business_type !== 'self_managed' && row.business_type !== 'managed') return facts;
     return { documentType: 'lease', brokerMediated, caseKind: 'lease', businessType: row.business_type };
   }

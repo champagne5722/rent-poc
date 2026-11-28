@@ -107,8 +107,7 @@ const FIELD_A = sig('a', 'party_a', 'lease.master_lease.party_a', 0.55);
 const FIELD_K = sig('k', 'practitioner', BROKER_SLOT, 0.8);
 
 const routing = (brokerMediated: boolean): ContractRoutingConditions => ({
-  businessType: 'master_lease',
-  lesseeIsMasterLessor: false,
+  caseKind: 'sublease',
   brokerMediated,
 });
 

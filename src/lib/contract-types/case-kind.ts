@@ -8,7 +8,6 @@
 //   包租案件        master_lease    住宅包租契約（屋主租給包租業者那一份）
 //   轉租案件        sublease        住宅轉租契約（包租業者租給承租人那一份）
 //
-// 注意：舊業務類型（BusinessType）的 `master_lease` 指轉租，與這裡的 `master_lease` 相反。
 // 建立合約的地方用 `contractTypeForCaseKind` 決定類型，不自己寫對應。
 
 import type { StatutoryCaseKind } from '../cases/case-kind';
@@ -44,20 +43,14 @@ export function caseKindForContractType(contractType: ContractType): StatutoryCa
 }
 
 /**
- * 包租合約與轉租合約的分流條件快照（過渡）。快照仍存舊欄位，換成案件種類的規則與 `caseKindOf` 相同：
- * 包租案件是自管且承租人是包租業者，轉租案件是舊業務類型 master_lease。
- * 簽章分流看合約類型，不看這兩個欄位（facts.ts），這份快照給還在讀舊欄位的畫面與建案件用。MIL-203 移除。
+ * 包租合約與轉租合約的分流條件快照：案件種類加是否有經紀業者居間（MIL-203）。
+ * 簽章分流看合約類型，快照只提供居間（facts.ts）。
  * 租賃合約與委託管理合約沒有對應的快照，回傳 undefined。
  */
 export function routingSnapshotFor(
   contractType: ContractType,
   brokerMediated: boolean,
 ): ContractRoutingConditions | undefined {
-  if (contractType === 'master_lease') {
-    return { businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated };
-  }
-  if (contractType === 'sublease') {
-    return { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated };
-  }
+  if (contractType === 'master_lease' || contractType === 'sublease') return { caseKind: contractType, brokerMediated };
   return undefined;
 }

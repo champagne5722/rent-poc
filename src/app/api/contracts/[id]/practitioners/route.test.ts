@@ -30,7 +30,7 @@ afterEach(() => undefined);
 
 const SLOT = 'lease.master_lease.practitioner';
 const MASTER_LEASE_FIELDS = {
-  routing: { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false },
+  routing: { caseKind: 'sublease', brokerMediated: false },
   landlordName: '',
   landlordEmail: '',
   tenantName: '王租客',

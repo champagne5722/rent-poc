@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { caseKindOf, type StatutoryCaseKind } from '../cases';
+import type { StatutoryCaseKind } from '../cases';
+import { legacyCaseKindOf } from '../signature-routing/legacy-routing-snapshot';
 import { migrate } from '../pg/migrate';
 import { MIGRATIONS_DIR } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
@@ -109,7 +110,7 @@ describe('案件種類回填（0077）', () => {
     await seed({ label: '業者的代管', orgId: practiceOrg, kind: 'lease', businessType: 'managed', routing: false, expected: 'lease' });
     await seed({ label: '業者的委託管理', orgId: practiceOrg, kind: 'management', businessType: null, routing: 'no-contract', expected: 'management' });
 
-    // 所有組合，期望值由 caseKindOf 推出（它的對照表另有字面值測試：cases/case-kind.test.ts）
+    // 所有組合，期望值由 legacyCaseKindOf 推出（它的對照表另有字面值測試：signature-routing/legacy-routing-snapshot.test.ts）
     for (const businessType of ['self_managed', 'managed', 'master_lease'] as const) {
       for (const lessee of [true, false]) {
         await seed({
@@ -118,14 +119,16 @@ describe('案件種類回填（0077）', () => {
           kind: 'lease',
           businessType,
           routing: lessee,
-          expected: caseKindOf({ kind: 'lease', businessType, lesseeIsMasterLessor: lessee }),
+          expected: legacyCaseKindOf({ kind: 'lease', businessType, lesseeIsMasterLessor: lessee }),
         });
       }
     }
 
     before = await countAll();
-    const applied = await migrate(db, { dir: MIGRATIONS_DIR, runAs: 'app_owner' });
-    expect(applied).toContain(MIGRATION);
+    // 只再套用 0077。之後的 migration（0093 起業務類型只留給租賃案件）改了這份測試要驗證的舊欄位行為
+    await copyFile(path.join(MIGRATIONS_DIR, MIGRATION), path.join(workDir, MIGRATION));
+    const applied = await migrate(db, { dir: workDir, runAs: 'app_owner' });
+    expect(applied).toEqual([MIGRATION]);
   });
 
   afterAll(async () => {

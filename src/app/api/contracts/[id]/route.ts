@@ -15,6 +15,7 @@ import { inOrgTx, inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
 import { BROKER_NOT_ALLOWED_CODE, BROKER_NOT_ALLOWED_MESSAGE } from '@/lib/practitioner-assignment/broker-choice';
 import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
 import { routingInputError } from '@/lib/signature-routing';
+import { withCurrentRouting } from '@/lib/signature-routing/legacy-routing-snapshot';
 import { statusAnnexInputError } from '@/lib/status-annex';
 import type { ContractFields, SignatureField } from '@/lib/types';
 
@@ -71,7 +72,8 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     const annexError = statusAnnexInputError(isRecord(body.fields) ? body.fields.statusAnnex : undefined);
     if (annexError) return jsonError(400, annexError);
 
-    const fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) };
+    // 舊形狀的分流條件換成新形狀再存，新寫入不留舊值（MIL-203）
+    const fields = withCurrentRouting(contract.contract_type, { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) });
     const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
     if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();
     return jsonOk({ data: { id } });

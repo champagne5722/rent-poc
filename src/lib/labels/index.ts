@@ -1,10 +1,11 @@
 // 標籤對照表（MIL-122）：介面與文件上的稱謂一律從這裡取字。
 // 用詞來源：GLOSSARY「角色與合約地位」、PRD 0.2 與 P0-01。只匯出純函式與常數。
 
+import type { StatutoryCaseKind } from '../cases/case-kind';
+
 /**
  * 合約類型（ADR-0021 決議 2、ADR-0030 決議 6）：租賃、委託管理、包租、轉租四種，各有自己的範本。
  * `master_lease` 與 `sublease` 與案件種類同名同義：包租是屋主租給包租業者那一份，轉租是包租業者租給承租人那一份。
- * 注意：業務類型（BusinessType）的舊值 `master_lease` 指轉租，與這裡相反。
  */
 export type ContractType = 'lease' | 'management' | 'master_lease' | 'sublease';
 
@@ -100,17 +101,15 @@ export function partyLabels(contractType: ContractType): PartyLabels {
 export type LicenseKind = 'management' | 'master_lease' | 'brokerage';
 
 /**
- * 案件的業務類型：自管、代管、轉租（舊值 master_lease，GLOSSARY「業務類型」）。
- * 注意（ADR-0030）：舊值 `master_lease` 現在指轉租案件，包租案件指屋主租給包租業者那一份。
- * 案件種類見 src/lib/cases/case-kind.ts，名稱見 status-presentation 的 `caseKind`。舊值由 MIL-197、MIL-198 逐批搬走。
+ * 案件的業務類型：自管、代管（ADR-0030 決議 3，GLOSSARY「業務類型」）。只有租賃案件有。
+ * 包租案件、轉租案件與委託管理案件沒有業務類型，它們由案件種類區分，見 src/lib/cases/case-kind.ts。
  */
-export type BusinessType = 'self_managed' | 'managed' | 'master_lease';
+export type BusinessType = 'self_managed' | 'managed';
 
 /** 業務類型的畫面標籤（GLOSSARY「業務類型」）。 */
 export const BUSINESS_TYPE_LABELS: Record<BusinessType, string> = {
   self_managed: '自管',
   managed: '代管',
-  master_lease: '包租',
 };
 
 /** 證書種類（MIL-61 統一識別字）。 */
@@ -125,31 +124,44 @@ const LICENSE_TITLES: Record<LicenseKind, string> = {
   brokerage: '不動產經紀業者',
 };
 
-/** 案件的業務類型要求哪一種業別。自管不要求任何業別。 */
-const REQUIRED_LICENSE: Record<BusinessType, LicenseKind | null> = {
-  self_managed: null,
-  managed: 'management',
-  master_lease: 'master_lease',
-};
+/** 決定兼營稱謂所需的案件事實：案件種類，租賃案件再加業務類型。 */
+export interface TitleCaseBasis {
+  caseKind: StatutoryCaseKind;
+  /** 只有租賃案件看它。其他案件種類忽略。 */
+  businessType?: BusinessType | null;
+}
+
+/** 案件要求哪一種業別。租賃自管不要求任何業別。 */
+function requiredLicenseOf(basis: TitleCaseBasis): LicenseKind | null {
+  switch (basis.caseKind) {
+    case 'management':
+      return 'management';
+    case 'master_lease':
+    case 'sublease':
+      return 'master_lease';
+    case 'lease':
+      return basis.businessType === 'managed' ? 'management' : null;
+  }
+}
 
 /**
  * 執業主體的法定稱謂（PRD 0.2、P0-01 AC2、AC5）。
- * 只有一種業別時，稱謂由業別決定，業務類型不影響。
- * 兼營時，稱謂由案件的業務類型決定：代管案件用代管業者，包租案件用包租業者。
- * 兼營卻無法由業務類型決定時拋 RangeError，不猜稱謂。
+ * 只有一種業別時，稱謂由業別決定，案件不影響。
+ * 兼營時，稱謂由案件決定（ADR-0030，MIL-203）：委託管理案件與租賃代管案件用代管業者，包租案件與轉租案件用包租業者。
+ * 兼營卻無法由案件決定時拋 RangeError，不猜稱謂。
  */
 export function statutoryTitle(
   licenseKind: LicenseKind | readonly LicenseKind[],
-  businessType?: BusinessType,
+  basis?: TitleCaseBasis,
 ): string {
   const kinds = [...new Set(typeof licenseKind === 'string' ? [licenseKind] : licenseKind)];
   if (kinds.length === 0) throw new RangeError('statutoryTitle：至少要有一種業別');
   if (kinds.length === 1) return LICENSE_TITLES[kinds[0]];
 
-  const required = businessType ? REQUIRED_LICENSE[businessType] : null;
+  const required = basis ? requiredLicenseOf(basis) : null;
   if (required && kinds.includes(required)) return LICENSE_TITLES[required];
   throw new RangeError(
-    `statutoryTitle：兼營 ${kinds.join('、')} 時，業務類型 ${businessType ?? '未提供'} 無法決定稱謂`,
+    `statutoryTitle：兼營 ${kinds.join('、')} 時，案件種類 ${basis?.caseKind ?? '未提供'} 無法決定稱謂`,
   );
 }
 

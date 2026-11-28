@@ -55,7 +55,7 @@ describe('SignatureChecklist 的法定稱謂（MIL-204）', () => {
   });
 
   it('有執業人員的簽署序列：每個席位用法定稱謂，執業人員附法定稱謂', () => {
-    const routing = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false };
+    const routing = { caseKind: 'sublease', brokerMediated: false };
     const html = render('lease', [box('party_b')], routing);
     expect(html).toContain('承租人簽名框 1 個');
     expect(html).toContain('出租人簽名框 0 個');

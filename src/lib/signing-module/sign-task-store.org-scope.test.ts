@@ -40,7 +40,7 @@ describe('簽署任務的查詢只看目前組織的列', () => {
     await withTx({ kind: 'org', orgId: host }, async (tx) => {
       const caseId = newUlid();
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'lessor@example.com', 'x')`, [lessor]);
-      await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'master_lease', 't')`, [caseId, host]);
+      await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title) VALUES ($1, $2, 'lease', 'active', NULL, 'sublease', 't')`, [caseId, host]);
       await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), host, caseId, lessor]);
       await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [contractId, host, caseId]);
       await tx.query(
@@ -104,7 +104,7 @@ describe('簽署任務的查詢只看目前組織的列', () => {
       const task = newUlid();
       await withTx({ kind: 'org', orgId: host }, async (tx) => {
         await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'm@example.com', 'x')`, [lessor]);
-        await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'master_lease', 't')`, [caseId, host]);
+        await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title) VALUES ($1, $2, 'lease', 'active', NULL, 'sublease', 't')`, [caseId, host]);
         await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), host, caseId, lessor]);
         await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [contract, host, caseId]);
         await tx.query(`INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id) VALUES ($1, $2, 'mock', 'm-ref', 'contract', $3)`, [task, host, contract]);

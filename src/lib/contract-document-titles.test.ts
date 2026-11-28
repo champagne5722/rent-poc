@@ -168,7 +168,7 @@ describe('新版範本的 PDF：標題與稱謂是法定名稱，不印甲方、
   it('租賃合約有執業人員席位時：簽署欄印出租人、承租人與執業人員（法定稱謂）', async () => {
     const fields: LeaseContractFields = {
       ...(fieldsOf('lease') as LeaseContractFields),
-      routing: { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false },
+      routing: { caseKind: 'sublease', brokerMediated: false },
     };
     const pages = await pdfPages('lease', fields);
     const signature = pages.find((page) => page.includes('立契約書人'))!;

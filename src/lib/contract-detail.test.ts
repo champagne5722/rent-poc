@@ -302,7 +302,7 @@ describe('detailSigningSteps（詳情頁簽署進度）', () => {
 
   // MIL-72：沒有簽署序列時不再寫死執業人員排在乙方與甲方之間。序列由規則表算出，呼叫端傳入。
   it('待執業人員簽時，依規則表算出的序列多一步，停在執業人員', () => {
-    const evaluation = evaluateRouting({ businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false });
+    const evaluation = evaluateRouting({ caseKind: 'sublease', brokerMediated: false });
     const seats = evaluation.ok ? evaluation.seats : null;
     expect(detailSigningSteps('awaiting_practitioner', null, 'lease', seats)).toEqual({
       titles: ['待承租人簽署', '待執業人員（租賃住宅管理人員）簽署', '待出租人簽署', '完成'],
@@ -316,7 +316,7 @@ describe('detailSigningSteps（詳情頁簽署進度）', () => {
 });
 
 describe('detailStepDescriptions（每位簽署人的姓名與狀態）', () => {
-  const evaluation = evaluateRouting({ businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false });
+  const evaluation = evaluateRouting({ caseKind: 'sublease', brokerMediated: false });
   const seats = evaluation.ok ? evaluation.seats : null;
   const signer = (role: 'party_a' | 'party_b' | 'practitioner', name: string, status: 'pending' | 'signed' | 'declined', concurrentRoles?: ('party_a' | 'party_b')[]) => ({
     role,

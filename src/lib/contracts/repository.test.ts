@@ -41,7 +41,7 @@ beforeEach(async () => {
 const inOrg = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId }, fn);
 const inA = <T>(fn: (tx: OrgTx) => Promise<T>) => inOrg(kit.orgA, fn);
 
-const FIELDS = { landlordName: '王大明', rent: 28000, routing: { businessType: 'self_managed', lesseeIsMasterLessor: false, brokerMediated: false } } as unknown as ContractFields;
+const FIELDS = { landlordName: '王大明', rent: 28000, routing: { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false } } as unknown as ContractFields;
 
 async function newProperty(orgId: string): Promise<string> {
   const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號', equipment: [] });

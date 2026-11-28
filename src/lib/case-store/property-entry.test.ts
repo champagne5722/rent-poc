@@ -26,8 +26,8 @@ describe('案件的分流條件與合約的分流快照一致', () => {
 
   it('租賃案件沒有合約的分流快照，案件端的條件由組織種類決定', () => {
     expect(routingSnapshotFor(contractTypeForNewCase('lease'), false)).toBeUndefined();
-    expect(routingForNewCase('owner', 'lease', false)).toEqual({ businessType: 'self_managed', lesseeIsMasterLessor: false, brokerMediated: false });
-    expect(routingForNewCase('practice', 'lease', false)).toEqual({ businessType: 'managed', lesseeIsMasterLessor: false, brokerMediated: false });
+    expect(routingForNewCase('owner', 'lease', false)).toEqual({ caseKind: 'lease', businessType: 'self_managed', brokerMediated: false });
+    expect(routingForNewCase('practice', 'lease', false)).toEqual({ caseKind: 'lease', businessType: 'managed', brokerMediated: false });
   });
 
   it('組織種類不能建這種案件：案件端回 null', () => {

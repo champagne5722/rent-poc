@@ -47,7 +47,7 @@
 
 ### 規則表版本
 
-- 版本 1：條件看業務類型與「承租人是否為包租業者」。
+- 版本 1：條件看舊的業務類型與「承租人是否為包租業者」。
 - 版本 2：條件改看案件種類。列 id、席位、順序與依據都沒有改。
 
 `SIGNATURE_RULES_VERSION` 是新送簽的序列帶的版本。`SUPPORTED_RULE_VERSIONS` 是仍能解讀的版本，目前是 1 與 2。`findSeatRule(ruleId, ruleVersion)` 由已凍結的 `rule_id` 找回規則列與席位。版本 2 只換條件，所以兩個版本共用同一份規則表。以後有列改了 id、席位或順序，必須保留舊版的列，並讓 `findSeatRule` 依版本找。
@@ -56,7 +56,7 @@
 
 輸入 `RoutingFacts`。每一份都帶 `documentType` 與 `caseKind`（案件種類）。`caseKind` 是 `lease` 時另帶 `businessType`（自管或代管）。只有 `lease` 文件帶 `brokerMediated`，缺少時拒絕。E 線不必傳其他旗標。
 
-「承租人是否為包租業者」不再是分流事實，它已併入案件種類 `master_lease`（包租案件）。分流不讀 `lesseeIsMasterLessor`。
+「承租人是否為包租業者」不再是分流事實，它已併入案件種類 `master_lease`（包租案件）。分流不讀舊欄位。
 
 `documentType` 的值：`lease`、`management`、`handover_certificate`、`deposit_settlement`、`deposit_refund_certificate`。`management` 與 `contracts.contract_type` 相同。合約類型 `lease`、`master_lease`、`sublease`（MIL-199）的文件類型都是 `lease`，案件種類由 `caseKind` 區分，規則表版本沒有升。
 
@@ -77,22 +77,32 @@
 分流條件存在合約欄位快照的 `fields.routing`（ADR-0021 決議 1）。型別是 `ContractRoutingConditions`，定義在 `src/lib/types.ts`。
 
 ```ts
-fields.routing = {
-  businessType: 'self_managed' | 'managed' | 'master_lease',
-  lesseeIsMasterLessor: boolean,
-  brokerMediated: boolean,
-}
+fields.routing =
+  | { caseKind: 'lease'; businessType: 'self_managed' | 'managed'; brokerMediated: boolean }
+  | { caseKind: 'management' | 'master_lease' | 'sublease'; brokerMediated: boolean }
 ```
+
+只有租賃案件有 `businessType`（ADR-0030 決議 3，MIL-203）。2026-11-28 以前建立的合約存舊形狀，見下面的「舊快照」。
 
 讀取規則：
 
 - 沒有 `fields.routing` 的 `lease` 合約，視為租賃案件自管、無居間。
 - 沒有 `fields.routing` 的 `management` 合約，視為委託管理案件。
-- 三個鍵必須都在，且型別正確。形狀不對時 `loadContractRoutingFacts` 回傳 `invalid_routing`，不退回預設值。
+- 鍵必須齊全，且型別正確。形狀不對時 `loadContractRoutingFacts` 回傳 `invalid_routing`，不退回預設值。
 - 文件類型由 `contracts.contract_type` 決定，不存在 `fields.routing`。
-- 包租合約（`master_lease`）與轉租合約（`sublease`）的案件種類由合約類型決定，快照的業務類型與 `lesseeIsMasterLessor` 不看，只讀 `brokerMediated`（MIL-199）。既有的 `lease` 合約仍照快照換算。
-- 快照換成案件種類（`facts.ts`，換法同 `caseKindOf`）：自管且承租人是包租業者是包租案件，業務類型 `master_lease` 是轉租案件，其餘是租賃案件。
-- 欄位互相矛盾的快照換不成案件種類：代管或轉租搭承租人是包租業者，委託管理合約搭代管以外的業務類型。`routingFactsOf` 回 `undefined_combination`，不給預設序列。存草稿時不擋，畫面與送簽時擋下。
+- 包租合約（`master_lease`）與轉租合約（`sublease`）的案件種類由合約類型決定，快照只讀 `brokerMediated`（MIL-199）。
+- 租賃合約的案件種類讀快照的 `caseKind`。
+- 欄位互相矛盾的快照換不成案件種類：委託管理合約搭委託管理以外的案件種類，租賃合約搭委託管理案件。`routingFactsOf` 回 `undefined_combination`，不給預設序列。存草稿時不擋，畫面與送簽時擋下。
+
+### 舊快照
+
+合約不可變（ADR-0006），所以舊快照不改寫。舊形狀是 `businessType`（含轉租的舊值 `master_lease`）、承租人是否為包租業者與 `brokerMediated` 三個鍵。
+
+- 只有 `legacy-routing-snapshot.ts` 認得舊形狀。它把舊快照換成新形狀，其他程式只看新形狀。
+- 換法同 migration 0077 的回填：舊值 `master_lease` 是轉租案件，自管且承租人是包租業者是包租案件，其餘是租賃案件。
+- 讀合約時（`contracts/repository.ts` 的 `toContract`）與寫入時（`POST`、`PUT /api/contracts`）都經過 `withCurrentRouting`，所以新寫入的快照一律是新形狀。
+- 換不成新形狀的舊快照（代管且承租人是包租業者等）原樣留著，`routingFactsOf` 回 `undefined_combination`。
+- `legacy-routing-snapshot.guard.test.ts` 擋下別的非測試檔出現舊欄位名。
 
 寫入者：建約 wizard 第一步（MIL-67）。`/contracts/new` 建草稿時隨 `POST /api/contracts` 寫入，草稿的第①步改條件時隨 `PUT` 存回。C 線建案件後，值改由案件提供，既有合約維持快照。
 

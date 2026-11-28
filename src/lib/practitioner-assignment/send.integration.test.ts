@@ -54,8 +54,7 @@ const document = {
 };
 
 const MASTER_LEASE_ROUTING: ContractRoutingConditions = {
-  businessType: 'master_lease',
-  lesseeIsMasterLessor: false,
+  caseKind: 'sublease',
   brokerMediated: false,
 };
 // 包租：甲方是包租業者北辰，由王建國代表。乙方是承租人。
@@ -75,8 +74,7 @@ const MASTER_LEASE_FIELDS_ON_PAGE: SignatureField[] = [
 
 // 自管且承租人是包租業者：乙方是北辰，由王建國代表。甲方是屋主。
 const REVERSED_ROUTING: ContractRoutingConditions = {
-  businessType: 'self_managed',
-  lesseeIsMasterLessor: true,
+  caseKind: 'master_lease',
   brokerMediated: false,
 };
 const REVERSED_SLOT = 'lease.self_managed_lessee_master_lessor.practitioner';
@@ -299,7 +297,7 @@ describe('擋下送簽', () => {
   it('代管的租賃合約不產生執業人員（P0-12 AC2），正式金鑰下也能送簽', async () => {
     const id = await newContract(
       {
-        routing: { businessType: 'managed', lesseeIsMasterLessor: false, brokerMediated: false },
+        routing: { caseKind: 'lease', businessType: 'managed', brokerMediated: false },
         landlordName: '林屋主',
         landlordEmail: 'owner@example.com',
         tenantName: '王租客',

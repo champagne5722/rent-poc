@@ -77,8 +77,9 @@ async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string): Promise
   if (row.kind === 'management') {
     return { kind: 'management', state: row.state as ManagementCaseState, ...base };
   }
-  if (row.business_type === null) throw new Error(`租賃案件 ${caseId} 沒有業務類型`);
   if (row.case_kind === 'management') throw new Error(`租賃案件 ${caseId} 的案件種類不一致`);
+  // 只有租賃案件有業務類型（ADR-0030 決議 3）。包租案件與轉租案件的規則分類看案件種類，業務類型是 null 是正常的
+  if (row.case_kind === 'lease' && row.business_type === null) throw new Error(`租賃案件 ${caseId} 沒有業務類型`);
   return {
     kind: 'lease',
     state: row.state as LeaseCaseState,

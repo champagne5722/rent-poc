@@ -38,7 +38,7 @@ describe('contracts.contract_type 欄位', () => {
   });
 
   it('複製為新草稿時沿用合約類型與分流條件', async () => {
-    const routing = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: true };
+    const routing = { caseKind: 'sublease', brokerMediated: true };
     const sourceId = await seed({ routing }, 'management');
     const newId = (await inA((tx) => copyContractAsDraft(tx, sourceId)))!;
 
@@ -63,7 +63,7 @@ describe('loadContractRoutingFacts', () => {
   });
 
   it('讀取合約上快照的分流條件，業務類型 master_lease 換成轉租案件', async () => {
-    const id = await seed({ routing: { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: true } });
+    const id = await seed({ routing: { caseKind: 'sublease', brokerMediated: true } });
     const result = await inA((tx) => loadContractRoutingFacts(tx, id));
     expect(result).toMatchObject({
       ok: true,

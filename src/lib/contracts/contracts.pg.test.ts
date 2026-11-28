@@ -45,7 +45,7 @@ describe.skipIf(!adminUrl)('合約 repository（真實 PostgreSQL）', () => {
   const FIELDS = {
     landlordName: '林房東',
     rent: 28000,
-    routing: { businessType: 'self_managed', lesseeIsMasterLessor: false, brokerMediated: false },
+    routing: { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false },
     equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
   } as unknown as ContractFields;
 

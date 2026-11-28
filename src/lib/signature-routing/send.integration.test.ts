@@ -111,7 +111,7 @@ describe('自管租賃合約經規則表送簽，用 Mock 走完', () => {
         property_id: null,
         fields: {
           ...FIELDS,
-          routing: { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false },
+          routing: { caseKind: 'sublease', brokerMediated: false },
         } as ContractFields,
         signature_fields: SIGNATURE_FIELDS,
       }),

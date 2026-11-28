@@ -20,8 +20,8 @@ interface CaseCombination {
 
 const LEASE_SELF: CaseCombination = { name: '租賃案件（自管）', caseKind: 'lease', businessType: 'self_managed' };
 const LEASE_MANAGED: CaseCombination = { name: '租賃案件（代管）', caseKind: 'lease', businessType: 'managed' };
-const MASTER_LEASE: CaseCombination = { name: '包租案件', caseKind: 'master_lease', businessType: 'self_managed' };
-const SUBLEASE: CaseCombination = { name: '轉租案件', caseKind: 'sublease', businessType: 'master_lease' };
+const MASTER_LEASE: CaseCombination = { name: '包租案件', caseKind: 'master_lease', businessType: null };
+const SUBLEASE: CaseCombination = { name: '轉租案件', caseKind: 'sublease', businessType: null };
 const CASE_COMBINATIONS = [LEASE_SELF, LEASE_MANAGED, MASTER_LEASE, SUBLEASE];
 
 // ADR-0014 決議 13 的規則表。

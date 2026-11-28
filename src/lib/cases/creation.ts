@@ -1,5 +1,6 @@
-// 案件建立（ADR-0023 決議 1、4、5，ADR-0024 決議 2 到 4，ADR-0030 決議 1、5）。
-// 四種案件的主辦組織規則在這裡：租賃、委託管理、包租、轉租。用詞與舊值的對照見 case-kind.ts。
+// 案件建立（ADR-0023 決議 1、4、5，ADR-0024 決議 2 到 4，ADR-0030 決議 1、3、5）。
+// 四種案件的主辦組織規則在這裡：租賃、委託管理、包租、轉租。案件種類的用詞見 case-kind.ts。
+// 只有租賃案件有業務類型（自管、代管）。包租、轉租與委託管理案件的業務類型是 null（MIL-203）。
 // 純函式，沒有 I/O。事實由呼叫端查好傳入，這裡只判斷「能不能建」與「建出什麼」。
 // 寫入案件、成員與案件事件由之後的 repository 負責，見同目錄 README.md。
 
@@ -20,15 +21,6 @@ export type OrgKind = (typeof ORG_KINDS)[number];
 /** 業別、證書、任職共用的驗證三態（ADR-0017 決議 3）。 */
 export type CredentialStatus = 'pending' | 'verified' | 'lapsed';
 
-/**
- * 代管與包租案件對應的執業主體業別（P0-02 AC4）。
- * 業務類型的 `master_lease` 是舊值，指轉租（見 case-kind.ts）。新程式碼改用 PRACTICE_CATEGORY_FOR_CASE_KIND。
- */
-export const PRACTICE_CATEGORY_FOR_BUSINESS_TYPE = {
-  managed: 'management',
-  master_lease: 'master_lease',
-} as const;
-
 /** 案件種類對應的執業主體業別（ADR-0030 決議 1）。租賃案件只有代管要看業別，所以不在表內。 */
 export const PRACTICE_CATEGORY_FOR_CASE_KIND = {
   management: 'management',
@@ -36,10 +28,10 @@ export const PRACTICE_CATEGORY_FOR_CASE_KIND = {
   sublease: 'master_lease',
 } as const;
 
-/** 各組織種類在「建立新租賃案件」時允許的業務類型（ADR-0023 決議 1）。 */
+/** 各組織種類在「建立新租賃案件」時允許的業務類型（ADR-0023 決議 1）。包租與轉租案件沒有業務類型，不在這張表內。 */
 export const NEW_LEASE_BUSINESS_TYPES: Record<OrgKind, readonly BusinessType[]> = {
   owner: ['self_managed'],
-  practice: ['managed', 'master_lease'],
+  practice: ['managed'],
 };
 
 /** 接收方在「建立後繼案件」時允許的業務類型。移交只適用代管，結果是改派新受託人或交回屋主（ADR-0024 決議 1、2）。 */
@@ -87,13 +79,10 @@ export interface NewLeaseCaseInput {
   caseId: string;
   rentalUnitId: string;
   hostOrg: HostOrg;
-  /**
-   * 案件種類（ADR-0030）。不傳時由業務類型推出：`master_lease` 當轉租案件，其餘當租賃案件。
-   * 包租案件（屋主租給包租業者）一定要明傳，因為資料上它的業務類型是 `self_managed`。
-   */
+  /** 案件種類（ADR-0030）。不傳時是租賃案件。 */
   caseKind?: NewLeaseCaseKind;
-  /** 業務類型是舊欄位：租賃案件是 `self_managed` 或 `managed`，轉租案件是舊值 `master_lease`，包租案件是 `self_managed`。 */
-  businessType: BusinessType;
+  /** 租賃案件是 `self_managed` 或 `managed`。包租案件與轉租案件沒有業務類型，必須傳 null（ADR-0030 決議 3）。 */
+  businessType: BusinessType | null;
   /** 租賃案件是出租人，代管案件是屋主，包租案件是屋主，轉租案件是包租業者（ADR-0023 決議 5，ADR-0030 決議 1）。 */
   lessorPartyId: string;
   /** 只用於轉租案件，取自包租案件的出租人（屋主）。找不到時是 null。 */
@@ -107,7 +96,7 @@ export interface NewLeaseCaseInput {
   /** 只有轉租案件需要。呼叫端只能用目前主辦組織看得到的案件查，見 case-store 的 findCoveringMasterLeaseCase。 */
   masterLeaseCase: MasterLeaseCaseFacts | null;
   /**
-   * 過渡用，MIL-203 移除。舊建約精靈由屋主組織建立「承租人是包租業者」的自管租賃案件，現在歸為包租案件。
+   * 過渡用，MIL-203 第二段移除。舊建約路徑由屋主組織建立「承租人是包租業者」的案件，歸為包租案件。
    * 只放寬包租案件的主辦組織，其他檢查不變。新的建立入口不得傳這個旗標。
    */
   transitionalOwnerHosted?: boolean;
@@ -169,7 +158,8 @@ export interface NewLeaseCase extends NewCaseBase {
   kind: 'lease';
   state: 'draft' | 'active';
   caseKind: NewLeaseCaseKind;
-  businessType: BusinessType;
+  /** 只有租賃案件有。包租案件與轉租案件是 null。 */
+  businessType: BusinessType | null;
   rentalUnitId: string;
   /** 代管案件連到的委託管理案件。 */
   linkedMandateCaseId: string | null;
@@ -216,7 +206,8 @@ export type CaseCreationResult =
 
 const MESSAGES: Record<CreationBlockCode, string> = {
   case_kind_not_allowed: '移交只適用租賃案件。後繼案件沿用原案件的案件種類，其他種類的案件不得建立後繼案件。',
-  business_type_not_allowed: '這個組織不得建立這種業務類型的案件。屋主組織只得建自管，執業主體組織只得建代管。',
+  business_type_not_allowed:
+    '這個組織不得建立這種業務類型的案件。屋主組織只得建自管，執業主體組織只得建代管。包租案件、轉租案件與委託管理案件沒有業務類型。',
   host_org_not_allowed: '這個組織不得建立這種案件。委託管理案件、包租案件與轉租案件只得由執業主體組織建立。',
   practice_entity_not_verified: '執業主體的對應業別不是已驗證，不得建立這種案件。',
   no_signable_manager: '沒有可簽章的專任管理人員，不得建立這種案件。',
@@ -240,22 +231,16 @@ export function decideCaseCreation(input: CaseCreationInput, now: Date): CaseCre
   }
 }
 
-/** 沒傳案件種類時，由舊的業務類型推出（舊呼叫端相容）。 */
-function resolveLeaseCaseKind(input: NewLeaseCaseInput): NewLeaseCaseKind {
-  return input.caseKind ?? (input.businessType === 'master_lease' ? 'sublease' : 'lease');
-}
-
 function decideNewLease(input: NewLeaseCaseInput, now: Date): CaseCreationResult {
   const codes: CreationBlockCode[] = [];
   const { hostOrg, businessType } = input;
-  const caseKind = resolveLeaseCaseKind(input);
+  const caseKind: NewLeaseCaseKind = input.caseKind ?? 'lease';
 
   if (caseKind === 'lease') {
-    if (!NEW_LEASE_BUSINESS_TYPES[hostOrg.kind].includes(businessType)) codes.push('business_type_not_allowed');
+    if (businessType === null || !NEW_LEASE_BUSINESS_TYPES[hostOrg.kind].includes(businessType)) codes.push('business_type_not_allowed');
   } else {
-    // 包租案件的業務類型是 self_managed，轉租案件是舊值 master_lease（case-kind.ts）
-    const expected: BusinessType = caseKind === 'master_lease' ? 'self_managed' : 'master_lease';
-    if (businessType !== expected) codes.push('business_type_not_allowed');
+    // 包租案件與轉租案件沒有業務類型（ADR-0030 決議 3）
+    if (businessType !== null) codes.push('business_type_not_allowed');
     const ownerHostedAllowed = caseKind === 'master_lease' && input.transitionalOwnerHosted === true && hostOrg.kind === 'owner';
     if (!HOST_ORG_KINDS_FOR_CASE_KIND[caseKind].includes(hostOrg.kind) && !ownerHostedAllowed) {
       codes.push('host_org_not_allowed');
@@ -460,15 +445,19 @@ export function practiceFactsFor(caseKind: NewLeaseCaseKind, eligibility: Practi
   return { entityStatus: eligibility.licenses[category], hasSignableManager: eligibility.hasSignableManager };
 }
 
+/** 這個組織種類能不能主辦這種案件（ADR-0030 決議 1）。 */
+export function canHostCaseKind(orgKind: OrgKind, caseKind: NewLeaseCaseKind): boolean {
+  return HOST_ORG_KINDS_FOR_CASE_KIND[caseKind].includes(orgKind);
+}
+
 /**
- * 新建案件的業務類型（舊欄位）。屋主組織的租賃案件是自管，執業主體組織的租賃案件是代管。
- * 包租案件的業務類型是 `self_managed`，轉租案件是舊值 `master_lease`（見 case-kind.ts）。
- * 這個組織種類不能建這種案件時回 null。
+ * 新建案件的業務類型。屋主組織的租賃案件是自管，執業主體組織的租賃案件是代管。
+ * 包租案件與轉租案件沒有業務類型，回 null（ADR-0030 決議 3）。
+ * 這個組織種類不能主辦這種案件時也回 null，要區分時先問 `canHostCaseKind`。
  */
 export function businessTypeForNewCase(orgKind: OrgKind, caseKind: NewLeaseCaseKind): BusinessType | null {
-  if (!HOST_ORG_KINDS_FOR_CASE_KIND[caseKind].includes(orgKind)) return null;
-  if (caseKind === 'lease') return orgKind === 'owner' ? 'self_managed' : 'managed';
-  return caseKind === 'master_lease' ? 'self_managed' : 'master_lease';
+  if (caseKind !== 'lease') return null;
+  return orgKind === 'owner' ? 'self_managed' : 'managed';
 }
 
 /** `availableCaseKinds` 的輸入。事實由呼叫端查好，組織範圍的查詢只看呼叫者組織自己的案件。 */
@@ -494,8 +483,8 @@ export function availableCaseKinds(facts: CaseEntryFacts): NewLeaseCaseKind[] {
   if (!facts.verified) return [];
   const now = new Date(0);
   return PROPERTY_CASE_KINDS.filter((caseKind) => {
+    if (!canHostCaseKind(facts.orgKind, caseKind)) return false;
     const businessType = businessTypeForNewCase(facts.orgKind, caseKind);
-    if (businessType === null) return false;
     const practice = facts.orgKind === 'practice' && facts.practice ? practiceFactsFor(caseKind, facts.practice) : null;
     if (facts.orgKind === 'practice' && practice === null) return false;
     return decideCaseCreation(
