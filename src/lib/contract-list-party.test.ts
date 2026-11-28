@@ -55,25 +55,25 @@ const management: Contract = {
 };
 
 describe('listPartyBColumn', () => {
-  it('全是租賃合約：欄名是乙方（承租人），儲存格只有姓名', () => {
+  it('全是租賃合約：欄名是承租人，儲存格只有姓名', () => {
     const column = listPartyBColumn([lease]);
-    expect(column.title).toBe('乙方（承租人）');
+    expect(column.title).toBe('承租人');
     expect(column.cell(lease)).toBe('王承租');
   });
 
-  it('全是委託管理合約：欄名是乙方（受託人）', () => {
+  it('全是委託管理合約：欄名是受託人', () => {
     const column = listPartyBColumn([management]);
-    expect(column.title).toBe('乙方（受託人）');
+    expect(column.title).toBe('受託人');
     expect(column.cell(management)).toBe('北辰管理');
   });
 
   it('清單是空的：沿用租賃合約的欄名', () => {
-    expect(listPartyBColumn([]).title).toBe('乙方（承租人）');
+    expect(listPartyBColumn([]).title).toBe('承租人');
   });
 
-  it('兩種類型混在一起：欄名是乙方，儲存格補上各自的稱謂', () => {
+  it('兩種類型混在一起：欄名列出各類型的稱謂，儲存格補上各自的稱謂', () => {
     const column = listPartyBColumn([lease, management]);
-    expect(column.title).toBe('乙方');
+    expect(column.title).toBe('承租人／受託人');
     expect(column.cell(lease)).toBe('王承租（承租人）');
     expect(column.cell(management)).toBe('北辰管理（受託人）');
   });

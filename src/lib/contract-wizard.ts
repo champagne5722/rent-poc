@@ -32,7 +32,7 @@ import type {
   ContractRoutingConditions,
   SignatureField,
 } from './types';
-import type { ContractType } from './labels';
+import { signerRoleTitle, type ContractType } from './labels';
 import { SIGNER_ROLE_LABELS } from './types';
 
 export const WIZARD_STEPS = [
@@ -123,13 +123,15 @@ function signatureBlockReason(
   if (missing.length === 0) {
     // 每個席位都有框之後，再看規則列要求在現況確認附件頁簽章的席位（MIL-71）
     const annexMissing = pages ? seatViewsMissingStatusAnnex(evaluation.seats, signatureFields, pages.statusAnnexPage) : [];
-    return annexMissing.length > 0 ? statusAnnexSignatureMissingMessage(annexMissing.map((s) => s.fullLabel).join('、')) : null;
+    return annexMissing.length > 0 ? statusAnnexSignatureMissingMessage(annexMissing.map((s) => s.areaLabel).join('、')) : null;
   }
   if (isPartiesOnly(evaluation.seats)) {
     const count = (role: ContractPartyRole) => counts.find((c) => c.seat.role === role)?.count ?? 0;
-    return `請為甲乙雙方各設定至少一個簽名框（目前甲方 ${count('party_a')} 個、乙方 ${count('party_b')} 個）`;
+    const partyA = signerRoleTitle('party_a', contractType);
+    const partyB = signerRoleTitle('party_b', contractType);
+    return `請為${partyA}與${partyB}各設定至少一個簽名框（目前${partyA} ${count('party_a')} 個、${partyB} ${count('party_b')} 個）`;
   }
-  return `請為下列簽署席位各設定至少一個簽名框：${missing.map((c) => c.seat.fullLabel).join('、')}`;
+  return `請為下列簽署席位各設定至少一個簽名框：${missing.map((c) => c.seat.areaLabel).join('、')}`;
 }
 
 /** 執業主體是甲方或乙方的角色中，還沒有選定當事人簽署人的。 */

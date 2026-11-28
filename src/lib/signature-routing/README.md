@@ -147,5 +147,6 @@ fieldsOfSeat(plan, ruleId, signatureFields): SignatureField[]
 - `requiredFieldPages` 含 `status_annex` 的席位必須在附件頁有簽署區域。第一版只有 `lease.master_lease.practitioner`。
 - `missingStatusAnnexSeats(plan, signatureFields, statusAnnexPage)`：伺服器用，回傳缺少的 `PlannedSeat`。`seatViewsMissingStatusAnnex(seats, signatureFields, statusAnnexPage)`：編輯器與 wizard 用。判定相同，沒有附件頁（null）時後者不提示，前者視為全部缺少。
 - `SeatView.requiresStatusAnnex`：規則列要求這個席位在附件頁簽章。
+- `SeatView.areaLabel`（MIL-204）：簽署區域的標示，編輯器的按鈕與簽名框、檢核與提示都讀它。當事人席位是法定稱謂（出租人、承租人、委託人、受託人、包租業），執業人員席位帶法定稱謂。`label` 與 `fullLabel` 只餵簽署進度與簽署順序說明，維持甲方、乙方的寫法。
 - `body` 頁的要求維持原狀：席位至少一個簽署區域。不另檢查「本文頁」。
 - 附件頁的頁碼是 PDF 的 0-based 頁碼，與點點簽 `field_settings[].page`（從 0 起算）一致。

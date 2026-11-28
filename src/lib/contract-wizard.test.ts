@@ -86,12 +86,12 @@ describe('missingFieldLabels（第②步欄位驗證）', () => {
       missingFieldLabels(
         fields({ landlordName: ' ', tenantName: '', rent: null, startDate: '', endDate: '' })
       )
-    ).toEqual(['甲方姓名', '乙方姓名', '月租金', '租期起日', '租期迄日']);
+    ).toEqual(['出租人姓名', '承租人姓名', '月租金', '租期起日', '租期迄日']);
   });
 
   it('Email 格式錯誤也算缺漏', () => {
-    expect(missingFieldLabels(fields({ landlordEmail: 'not-an-email' }))).toEqual(['甲方 Email']);
-    expect(missingFieldLabels(fields({ tenantEmail: 'tenant@example' }))).toEqual(['乙方 Email']);
+    expect(missingFieldLabels(fields({ landlordEmail: 'not-an-email' }))).toEqual(['出租人 Email']);
+    expect(missingFieldLabels(fields({ tenantEmail: 'tenant@example' }))).toEqual(['承租人 Email']);
   });
 
   it('租期迄日早於起日視為租期無效', () => {
@@ -153,14 +153,14 @@ describe('nextStepBlockReason（擋下一步）', () => {
 
   it('第②步欄位未過就擋，並列出缺漏欄位', () => {
     expect(nextStepBlockReason(STEP_FIELDS, { ...ok, fields: fields({ tenantName: '' }) })).toBe(
-      '請先完成欄位：乙方姓名'
+      '請先完成欄位：承租人姓名'
     );
     expect(nextStepBlockReason(STEP_FIELDS, ok)).toBeNull();
   });
 
   it('第③步簽署區未達甲乙各一框就擋', () => {
     expect(nextStepBlockReason(STEP_SIGNATURE, { ...ok, signatureFields: [sig('party_a')] })).toBe(
-      '請為甲乙雙方各設定至少一個簽名框（目前甲方 1 個、乙方 0 個）'
+      '請為出租人與承租人各設定至少一個簽名框（目前出租人 1 個、承租人 0 個）'
     );
     expect(nextStepBlockReason(STEP_SIGNATURE, ok)).toBeNull();
   });
@@ -179,7 +179,7 @@ describe('sendBlockReason（第④步送簽前檢核）', () => {
 
   it('欄位齊全但簽署區不足時回報簽署區', () => {
     expect(sendBlockReason({ fields: fields(), signatureFields: [sig('party_b')] })).toBe(
-      '請為甲乙雙方各設定至少一個簽名框（目前甲方 0 個、乙方 1 個）'
+      '請為出租人與承租人各設定至少一個簽名框（目前出租人 0 個、承租人 1 個）'
     );
   });
 });

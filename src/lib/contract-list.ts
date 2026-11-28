@@ -2,7 +2,6 @@
 // UI 只負責蒐集條件與畫畫面，判斷邏輯集中在這裡以便測試。
 
 import { DEFAULT_CONTRACT_TYPE, contractTypeDefinition, listSummaryOf } from './contract-types';
-import { TERMS } from './labels';
 import { evaluateRouting } from './signature-routing';
 import {
   buildSigningSteps,
@@ -79,15 +78,15 @@ export function matchesFilter(contract: Contract, filter: ContractListFilter): b
 const EMPTY_CELL = '—';
 
 /**
- * 清單「乙方」欄的欄名與儲存格（MIL-122、MIL-73）。稱謂依合約類型從標籤對照表取：
+ * 清單裡簽約對方（合約的第二方）欄的欄名與儲存格（MIL-122、MIL-73、MIL-204）。稱謂依合約類型從標籤對照表取，用法定稱謂：
  * 清單全是同一種類型（或空的）時，欄名用那個類型的稱謂，儲存格只有姓名；
- * 兩種類型混在一起時欄名只有「乙方」，儲存格補上各自的稱謂，才分得出誰是承租人、誰是受託人。
+ * 兩種類型混在一起時欄名列出各類型的稱謂，儲存格補上各自的稱謂，才分得出誰是承租人、誰是受託人。
  */
 export function listPartyBColumn(contracts: readonly Contract[]): { title: string; cell: (contract: Contract) => string } {
   const types = new Set(contracts.map((c) => c.contract_type));
   if (types.size > 1) {
     return {
-      title: TERMS.partyB,
+      title: [...new Set([...types].map((type) => contractTypeDefinition(type).labels.partyB))].join('／'),
       cell: (c) => {
         const name = listSummaryOf(c).partyB.name;
         return name ? `${name}（${contractTypeDefinition(c.contract_type).labels.partyB}）` : EMPTY_CELL;
@@ -96,7 +95,7 @@ export function listPartyBColumn(contracts: readonly Contract[]): { title: strin
   }
   const type = contracts.length > 0 ? contracts[0].contract_type : DEFAULT_CONTRACT_TYPE;
   return {
-    title: contractTypeDefinition(type).labels.partyBFull,
+    title: contractTypeDefinition(type).labels.partyB,
     cell: (c) => listSummaryOf(c).partyB.name || EMPTY_CELL,
   };
 }

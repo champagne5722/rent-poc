@@ -114,7 +114,7 @@ describe('依合約類型檢核必填欄位', () => {
     expect(missingFieldsOf({ contract_type: 'lease', fields: LEASE_FIELDS })).toEqual([]);
     expect(
       missingFieldsOf({ contract_type: 'lease', fields: { ...LEASE_FIELDS, landlordName: ' ', rent: null } }),
-    ).toEqual(['甲方姓名', '月租金']);
+    ).toEqual(['出租人姓名', '月租金']);
   });
 
   it('委託管理合約檢核兩方當事人，標籤用委託人與受託人', () => {
