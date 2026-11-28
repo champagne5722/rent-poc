@@ -19,9 +19,9 @@ export interface OutcomeCase {
   applicantRow?: number;
 }
 
-type Share = [number, number];
+export type Share = [number, number];
 
-const row = (holder: string, seq: string | null, share: Share | null, applicant = false): RosterRowInput => ({
+export const row = (holder: string, seq: string | null, share: Share | null, applicant = false): RosterRowInput => ({
   registration_seq: seq,
   holder_masked: holder,
   share_num: share ? share[0] : null,
@@ -29,14 +29,14 @@ const row = (holder: string, seq: string | null, share: Share | null, applicant 
   is_applicant: applicant,
 });
 
-const roster = (ownership_type: RosterInput['ownership_type'], rows: RosterRowInput[], printed_on = '2026-11-20'): RosterInput => ({
+export const roster = (ownership_type: RosterInput['ownership_type'], rows: RosterRowInput[], printed_on = '2026-11-20'): RosterInput => ({
   printed_on,
   ownership_type,
   rows,
 });
 
-const HALF: Share = [1, 2];
-const THIRD: Share = [1, 3];
+export const HALF: Share = [1, 2];
+export const THIRD: Share = [1, 3];
 
 /** 王○明與王○華各二分之一。applicant 是申請人那一列（從 1 起）。 */
 export const twoHalves = (applicant: number, printed_on = '2026-11-20'): RosterInput =>

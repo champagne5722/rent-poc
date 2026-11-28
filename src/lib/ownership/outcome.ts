@@ -8,8 +8,8 @@
 // 四種結果：
 //   establish         規則 1。沒有別的組織持有已驗證的鍵，物件成立。
 //   join              規則 2。所有權部相同，而且申請人那一列沒有人，申請人加入為共有人。
-//   ownership_change  規則 3。新謄本比較新而且不同。這一段先當成規則 4，流程開個案。
-//   conflict          規則 4。其他情況，開個案。
+//   ownership_change  規則 3。新謄本比較新而且不同，而且每一列都分辨得出來（planOwnershipChange）。換成新的所有權部。
+//   conflict          規則 4。其他情況，包括規則 3 無法分辨的情況，開個案。
 import { compareFractions, type NormalizedRoster, type OwnershipType } from './roster';
 
 export const OWNERSHIP_OUTCOMES = ['establish', 'join', 'ownership_change', 'conflict'] as const;
@@ -50,15 +50,34 @@ export interface OutcomeFacts {
   existing: ExistingRosterFacts | null;
   /** 營運者這次填的所有權部（已正規化）。沒帶時是 null。 */
   incoming: NormalizedRoster | null;
+  /**
+   * 別的組織持有的已驗證的鍵中，在既有所有權部沒有活的對應的有幾個（例如營運者決定並存的一方）。
+   * 規則 3 要靠對應決定誰失效，沒有對應的節點無法判斷，所以大於 0 時開個案。沒給時當成 0。
+   */
+  unlinkedVerified?: number;
 }
 
 export interface OutcomeResult {
   outcome: OwnershipOutcome;
   /** join 時，申請人在既有所有權部的哪一列。其他結果是 null。 */
   applicantRow: number | null;
+  /** ownership_change 時，哪些列帶到新的所有權部、哪些列的節點失效。其他結果是 null。 */
+  change: OwnershipChangePlan | null;
 }
 
-const result = (outcome: OwnershipOutcome, applicantRow: number | null = null): OutcomeResult => ({ outcome, applicantRow });
+const result = (outcome: OwnershipOutcome, applicantRow: number | null = null, change: OwnershipChangePlan | null = null): OutcomeResult => ({
+  outcome,
+  applicantRow,
+  change,
+});
+
+/** 規則 3 的計畫。列號都從 1 起。 */
+export interface OwnershipChangePlan {
+  /** 舊所有權部的列帶到新所有權部的哪一列。只含舊的那一列有活的對應的。 */
+  carry: ReadonlyArray<{ oldRow: number; newRow: number }>;
+  /** 舊所有權部有活的對應、但新所有權部找不到那一列：那一列的節點失效。 */
+  lapse: readonly number[];
+}
 
 const sameShare = (a: { share_num: number; share_den: number }, b: { share_num: number; share_den: number }): boolean =>
   compareFractions({ num: BigInt(a.share_num), den: BigInt(a.share_den) }, { num: BigInt(b.share_num), den: BigInt(b.share_den) }) === 0;
@@ -78,6 +97,46 @@ export function sameRosterContent(existing: ExistingRosterFacts, incoming: Norma
   return incoming.rows.every((row, i) => sameRow(existing.rows[i], row));
 }
 
+/** 對應用的鍵：遮罩姓名加登記次序。應有部分不比，持分變了人還在。 */
+const holderKey = (r: { holder_masked: string; registration_seq: string | null }): string => JSON.stringify([r.holder_masked, r.registration_seq]);
+
+/**
+ * 規則 3 的列對應與誰失效（MIL-225 資料段二）。回 null 代表無法分辨，整件事改開個案（規則 4）。
+ * 資料庫的鏡像是 registry.ownership_change_plan（migration 0096），兩邊跑同一份案例表（ownership-change-cases.ts）。
+ * 無法分辨的情況：
+ *   1. 新所有權部的一列對到舊所有權部的多列，或多列對到同一列。
+ *   2. 申請人的列對到舊所有權部的一列，而那一列已有別人的活的對應。
+ *   3. 申請人的組織在舊所有權部已有活的對應。
+ *   4. 別的組織有已驗證的鍵，卻在舊所有權部沒有活的對應（unlinkedVerified 大於 0）。
+ *   5. 新所有權部沒有申請人那一列。
+ */
+export function planOwnershipChange(existing: ExistingRosterFacts, incoming: NormalizedRoster, unlinkedVerified = 0): OwnershipChangePlan | null {
+  if (unlinkedVerified > 0) return null;
+  const applicantIndex = incoming.rows.findIndex((r) => r.is_applicant);
+  if (applicantIndex < 0) return null;
+  if (existing.rows.some((r) => r.link === 'live' && r.link_is_claimant)) return null;
+
+  const oldByKey = new Map<string, number[]>();
+  existing.rows.forEach((r, i) => oldByKey.set(holderKey(r), [...(oldByKey.get(holderKey(r)) ?? []), i]));
+  const newMatches = incoming.rows.map((r) => oldByKey.get(holderKey(r)) ?? []);
+  const oldMatches: number[][] = existing.rows.map(() => []);
+  newMatches.forEach((olds, i) => olds.forEach((j) => oldMatches[j].push(i)));
+  if (newMatches.some((m) => m.length > 1) || oldMatches.some((m) => m.length > 1)) return null;
+
+  const applicantOld = newMatches[applicantIndex][0];
+  if (applicantOld !== undefined && existing.rows[applicantOld].link === 'live') return null;
+
+  const carry: Array<{ oldRow: number; newRow: number }> = [];
+  const lapse: number[] = [];
+  existing.rows.forEach((r, j) => {
+    if (r.link !== 'live') return;
+    const to = oldMatches[j][0];
+    if (to === undefined) lapse.push(j + 1);
+    else carry.push({ oldRow: j + 1, newRow: to + 1 });
+  });
+  return { carry, lapse };
+}
+
 /** 判定結果。判斷順序與資料庫函式逐步相同。 */
 export function classifyOwnershipOutcome(facts: OutcomeFacts): OutcomeResult {
   if (facts.earlierCount === 0) return result('establish');
@@ -86,7 +145,9 @@ export function classifyOwnershipOutcome(facts: OutcomeFacts): OutcomeResult {
   if (!incoming || !existing || facts.survivorCount !== 1 || !facts.survivorEstablished) return result('conflict');
 
   if (!sameRosterContent(existing, incoming)) {
-    return existing.printed_on < incoming.printed_on ? result('ownership_change') : result('conflict');
+    if (existing.printed_on >= incoming.printed_on) return result('conflict');
+    const change = planOwnershipChange(existing, incoming, facts.unlinkedVerified ?? 0);
+    return change ? result('ownership_change', null, change) : result('conflict');
   }
 
   // 內容相同。找申請人那一列在既有所有權部的對應列。找到零列或兩列以上，無法分辨，開個案。
