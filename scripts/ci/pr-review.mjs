@@ -40,7 +40,7 @@ import {
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
 export const DEFAULT_EFFORT = 'medium';
 const PROMPT_FILE = '.github/pr-review-prompt.md';
-const CONTEXT_FILES = ['AGENTS.md', 'docs/agents/implementing.md'];
+const CONTEXT_FILES = ['AGENTS.md', 'docs/agents/implementing.md', 'docs/agents/frontend-guidance.md'];
 const MAX_DOC_CHARS = 60_000;
 const COUNT_ATTEMPTS = 3;
 
