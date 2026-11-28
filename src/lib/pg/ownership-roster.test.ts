@@ -65,6 +65,19 @@ const asMember = <T>(orgId: string, partyId: string, fn: (tx: OrgTx) => Promise<
 const asA = <T>(fn: (tx: OrgTx) => Promise<T>) => asMember(orgA, partyA, fn);
 const asB = <T>(fn: (tx: OrgTx) => Promise<T>) => asMember(orgB, partyB, fn);
 const asC = <T>(fn: (tx: OrgTx) => Promise<T>) => asMember(orgC, partyC, fn);
+/**
+ * 在別人的單位上放一列營運資料，模擬舊資料或維運的寫入。app_rw 不能這樣寫：
+ * 0101 的觸發器 properties_a_origin_guard 要求單位是自己建的，所以改用 app_owner 進入組織脈絡寫入。
+ */
+const plantOperationalRow = (orgId: string, unitId: string) =>
+  owner(async () => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
+    try {
+      await db.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, '營運資料', '某地址')`, [newUlid(), orgId, unitId]);
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+  });
 const asOperatorIn = <T>(orgId: string, ticket: string, fn: (tx: OrgTx) => Promise<T>, id = operatorId) =>
   withTx({ kind: 'operator', operatorId: id, orgId, ticketId: ticket }, (tx) => fn(tx as OrgTx));
 const asPlatform = <T>(fn: (tx: OrgTx) => Promise<T>, id = operatorId) => asOperatorIn(PLATFORM_ORG_ID, 'desk:test', fn, id);
@@ -497,13 +510,13 @@ describe('讀取：get_ownership_roster', () => {
 
   it('同一筆物件上只有物件列的組織（例如代管業者的營運資料）讀不到', async () => {
     const a = await verifiedA(TWO_HALVES);
-    await asC((tx) => tx.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, $4, $5)', [newUlid(), orgC, a.unitId, '營運資料', '某地址']));
+    await plantOperationalRow(orgC, a.unitId);
     expect(await readRoster(orgC, partyC, a.unitId)).toEqual([]);
   });
 
   it('同一筆物件上節點是待驗證或驗證失敗的組織讀不到', async () => {
     const a = await verifiedA(TWO_HALVES);
-    await asC((tx) => tx.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, $4, $5)', [newUlid(), orgC, a.unitId, '營運資料', '某地址']));
+    await plantOperationalRow(orgC, a.unitId);
     const s = await submit(orgC, partyC, a.anchorId);
     expect(await nodeStatus(orgC, partyC, s.nodeId)).toBe('pending_verification');
     expect(await readRoster(orgC, partyC, a.unitId)).toEqual([]);

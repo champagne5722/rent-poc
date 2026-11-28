@@ -60,6 +60,20 @@ const insertProperty = (tx: OrgTx, orgId: string, propertyId: string, unitId: st
     '某地址',
   ]);
 
+/**
+ * 在別人的單位上放一列自己的物件列，模擬舊資料或維運的寫入（兩個組織指向同一個單位）。
+ * app_rw 不能這樣寫：0101 的觸發器 properties_a_origin_guard 要求單位是自己建的，所以改用 app_owner 進入組織脈絡寫入。
+ */
+const plantProperty = (orgId: string, propertyId: string, unitId: string) =>
+  asRole(db, 'app_owner', async () => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
+    try {
+      await db.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, '物件', '某地址')`, [propertyId, orgId, unitId]);
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+  });
+
 /** 組織在 sourceUnitId 的錨點下新增分租單位與物件。 */
 const addSublet = (orgId: string, sourceUnitId: string, label = '301', floor: string | null = null) =>
   withTx({ kind: 'org', orgId }, async (tx) => {
@@ -199,7 +213,7 @@ describe('registry.create_sublet_unit：發號', () => {
 
   it('兩個組織共用一個單位時，任一方都能在同一錨點下發號，號碼不重複', async () => {
     const whole = await createEstablishedWhole(orgA);
-    await withTx({ kind: 'org', orgId: orgB }, (tx) => insertProperty(tx, orgB, newUlid(), whole.unitId));
+    await plantProperty(orgB, newUlid(), whole.unitId);
     await establishDirect(db, orgB, whole.anchorId);
     const a = await addSublet(orgA, whole.unitId);
     const b = await addSublet(orgB, whole.unitId);
@@ -247,7 +261,7 @@ describe('持有計數與 retired 轉換', () => {
   it('兩個組織都有物件指向同一個單位：A 刪除後仍是 active，B 也刪除才轉 retired', async () => {
     const whole = await createWhole(orgA);
     const bProperty = newUlid();
-    await withTx({ kind: 'org', orgId: orgB }, (tx) => insertProperty(tx, orgB, bProperty, whole.unitId));
+    await plantProperty(orgB, bProperty, whole.unitId);
     expect((await unitRow(whole.unitId)).holder_count).toBe(2);
 
     await withTx({ kind: 'org', orgId: orgA }, (tx) => tx.query('DELETE FROM org.properties WHERE id = $1', [whole.propertyId]));
@@ -274,7 +288,7 @@ describe('持有計數與 retired 轉換', () => {
   it('retired 的單位又有物件指向時回到 active', async () => {
     const whole = await createWhole(orgA);
     await withTx({ kind: 'org', orgId: orgA }, (tx) => tx.query('DELETE FROM org.properties WHERE id = $1', [whole.propertyId]));
-    await withTx({ kind: 'org', orgId: orgB }, (tx) => insertProperty(tx, orgB, newUlid(), whole.unitId));
+    await plantProperty(orgB, newUlid(), whole.unitId);
     expect(await unitRow(whole.unitId)).toMatchObject({ status: 'active', holder_count: 1 });
   });
 
@@ -377,7 +391,7 @@ describe('registry.get_sibling_units', () => {
 
   it('別的組織有物件的單位不會出現，來源單位不是自己的就得到空結果', async () => {
     const whole = await createEstablishedWhole(orgA);
-    await withTx({ kind: 'org', orgId: orgB }, (tx) => insertProperty(tx, orgB, newUlid(), whole.unitId));
+    await plantProperty(orgB, newUlid(), whole.unitId);
     await addSublet(orgA, whole.unitId, '301');
     expect((await siblings(orgB, whole.unitId)).map((r) => r.suffix)).toEqual(['0000']);
     expect(await siblings(orgB, newUlid())).toEqual([]);
