@@ -101,9 +101,10 @@ describe.skipIf(!adminUrl)('業者接受申請後看得到物件（真實 Postgr
     asPractice<{ rows: Array<{ outcome: string }> }>((tx) => tx.query('SELECT * FROM registry.accept_mandate_request($1, $2, $3, $4)', [id, managerEmployment, newUlid(), now]));
   const endByOwner = (id: string) =>
     asOwner<{ rows: Array<{ outcome: string }> }>((tx) => tx.query('SELECT * FROM registry.end_mandate_request($1, $2, $3)', [id, newUlid(), now]));
-  const sourceRowsOf = (fn: typeof asPractice) =>
+  // 所有測試共用一個資料庫，所以一律只看某一份申請的來源列
+  const sourceRowsOf = (fn: typeof asPractice, requestId: string) =>
     fn<{ rows: Array<{ id: string; rental_unit_id: string; source_request_id: string }> }>((tx) =>
-      tx.query('SELECT id, rental_unit_id, source_request_id FROM org.properties WHERE source_request_id IS NOT NULL ORDER BY id'),
+      tx.query('SELECT id, rental_unit_id, source_request_id FROM org.properties WHERE source_request_id = $1 ORDER BY id', [requestId]),
     );
   const readFunctions = (fn: typeof asPractice, unitId: string) =>
     fn<{ anchors: unknown[]; details: unknown[]; groups: unknown[]; verification: unknown[] }>(async (tx) => ({
@@ -117,11 +118,11 @@ describe.skipIf(!adminUrl)('業者接受申請後看得到物件（真實 Postgr
     const unit = await establishedUnit();
     const id = await pendingRequest([unit.unitId]);
     expect((await accept(id)).rows[0].outcome).toBe('accepted');
-    const mine = (await sourceRowsOf(asPractice)).rows;
+    const mine = (await sourceRowsOf(asPractice, id)).rows;
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ rental_unit_id: unit.unitId, source_request_id: id });
-    expect((await sourceRowsOf(asRival)).rows).toEqual([]);
-    expect((await sourceRowsOf(asOwner)).rows).toEqual([]);
+    expect((await sourceRowsOf(asRival, id)).rows).toEqual([]);
+    expect((await sourceRowsOf(asOwner, id)).rows).toEqual([]);
     // 定義者身分：先進入業者組織脈絡，仍然看不到有來源的列
     await dbh.owner.query('SET ROLE app_owner');
     try {
@@ -142,14 +143,14 @@ describe.skipIf(!adminUrl)('業者接受申請後看得到物件（真實 Postgr
     const unit = await establishedUnit();
     const id = await pendingRequest([unit.unitId]);
     await accept(id);
-    const [row] = (await sourceRowsOf(asPractice)).rows;
+    const [row] = (await sourceRowsOf(asPractice, id)).rows;
     await expect(
       asPractice((tx) => tx.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, $4, $5, $6)', [newUlid(), practiceOrg, unit.unitId, 'x', 'x', id])),
     ).rejects.toThrow(/row-level security|有來源的物件/);
     await expect(asPractice((tx) => tx.query(`UPDATE org.properties SET note = '改' WHERE id = $1`, [row.id]))).rejects.toThrow(/row-level security|有來源的物件/);
     await expect(asPractice((tx) => tx.query('UPDATE org.properties SET source_request_id = NULL WHERE id = $1', [row.id]))).rejects.toThrow(/有來源的物件/);
     await expect(asPractice((tx) => tx.query('DELETE FROM org.properties WHERE id = $1', [row.id]))).rejects.toThrow(/有來源的物件不能刪除|已成立的物件不得刪除/);
-    expect((await sourceRowsOf(asPractice)).rows).toEqual([row]);
+    expect((await sourceRowsOf(asPractice, id)).rows).toEqual([row]);
     // 別家業者拿同一個申請 ID 與單位 ID 也寫不進去
     await expect(
       asRival((tx) => tx.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, $4, $5, $6)', [newUlid(), rivalOrg, unit.unitId, 'x', 'x', id])),
@@ -165,7 +166,7 @@ describe.skipIf(!adminUrl)('業者接受申請後看得到物件（真實 Postgr
     const missing = JSON.stringify(await readFunctions(asPractice, newUlid()));
     expect(JSON.stringify(await readFunctions(asPractice, unit.unitId))).toBe(missing);
     expect(JSON.stringify(await readFunctions(asRival, unit.unitId))).toBe(missing);
-    expect((await sourceRowsOf(asPractice)).rows).toEqual([]);
+    expect((await sourceRowsOf(asPractice, id)).rows).toEqual([]);
     // 列還在資料庫（管理者連線看得到）
     expect((await dbh.owner.query('SELECT 1 FROM org.properties WHERE source_request_id = $1', [id])).rows).toHaveLength(1);
   });
@@ -175,8 +176,16 @@ describe.skipIf(!adminUrl)('業者接受申請後看得到物件（真實 Postgr
     const id = await pendingRequest([unit.unitId]);
     await accept(id);
     const { rows } = await dbh.owner.query<{ id: string }>(`SELECT id FROM org.ownership_nodes WHERE anchor_id = $1 AND org_id = $2 AND status = 'verified'`, [unit.anchorId, ownerOrg]);
-    await dbh.owner.query('SELECT registry.lapse_ownership_node($1)', [rows[0].id]);
-    expect((await sourceRowsOf(asPractice)).rows).toEqual([]);
+    // lapse_ownership_node 是定義者函式，受 org.ownership_nodes 的 RLS 約束：先進入屋主組織
+    await dbh.owner.query('SET ROLE app_owner');
+    try {
+      await dbh.owner.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
+      await dbh.owner.query('SELECT registry.lapse_ownership_node($1)', [rows[0].id]);
+    } finally {
+      await dbh.owner.query(`SELECT set_config('app.org_id', '', false)`);
+      await dbh.owner.query('RESET ROLE');
+    }
+    expect((await sourceRowsOf(asPractice, id)).rows).toEqual([]);
     expect(JSON.stringify(await readFunctions(asPractice, unit.unitId))).toBe(JSON.stringify(await readFunctions(asPractice, newUlid())));
   });
 
@@ -185,14 +194,14 @@ describe.skipIf(!adminUrl)('業者接受申請後看得到物件（真實 Postgr
     const id = await pendingRequest([unit.unitId]);
     const results = await Promise.all([accept(id), accept(id)]);
     expect(results.map((r) => r.rows[0].outcome).sort()).toEqual(['accepted', 'not_pending']);
-    expect((await sourceRowsOf(asPractice)).rows).toHaveLength(1);
+    expect((await sourceRowsOf(asPractice, id)).rows).toHaveLength(1);
   });
 
   it('申請含 3 個單位：3 列都建立，物件列的 ID 是合法的 ULID', async () => {
     const units = [await establishedUnit(), await establishedUnit(), await establishedUnit()];
     const id = await pendingRequest(units.map((u) => u.unitId));
     await accept(id);
-    const rows = (await sourceRowsOf(asPractice)).rows;
+    const rows = (await sourceRowsOf(asPractice, id)).rows;
     expect(rows.map((r) => r.rental_unit_id).sort()).toEqual(units.map((u) => u.unitId).sort());
     for (const row of rows) expect(row.id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
   });
