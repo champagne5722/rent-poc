@@ -64,7 +64,6 @@ beforeEach(async () => {
 const asMember = <T>(orgId: string, partyId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId, partyId }, fn);
 const asA = <T>(fn: (tx: OrgTx) => Promise<T>) => asMember(orgA, partyA, fn);
 const asB = <T>(fn: (tx: OrgTx) => Promise<T>) => asMember(orgB, partyB, fn);
-const asC = <T>(fn: (tx: OrgTx) => Promise<T>) => asMember(orgC, partyC, fn);
 /**
  * 在別人的單位上放一列營運資料，模擬舊資料或維運的寫入。app_rw 不能這樣寫：
  * 0101 的觸發器 properties_a_origin_guard 要求單位是自己建的，所以改用 app_owner 進入組織脈絡寫入。

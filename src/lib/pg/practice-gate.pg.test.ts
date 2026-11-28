@@ -101,19 +101,6 @@ describe.skipIf(!adminUrl)('業者的閘與守門觸發器補洞（真實 Postgr
     asPractice<{ rows: Array<{ outcome: string }> }>((tx) => tx.query('SELECT * FROM registry.accept_mandate_request($1, $2, $3, $4)', [id, managerEmployment, newUlid(), now]));
   const endByOwner = (id: string) =>
     asOwner<{ rows: Array<{ outcome: string }> }>((tx) => tx.query('SELECT * FROM registry.end_mandate_request($1, $2, $3)', [id, newUlid(), now]));
-  // 所有測試共用一個資料庫，所以一律只看某一份申請的來源列
-  const sourceRowsOf = (fn: typeof asPractice, requestId: string) =>
-    fn<{ rows: Array<{ id: string; rental_unit_id: string; source_request_id: string }> }>((tx) =>
-      tx.query('SELECT id, rental_unit_id, source_request_id FROM org.properties WHERE source_request_id = $1 ORDER BY id', [requestId]),
-    );
-  const readFunctions = (fn: typeof asPractice, unitId: string) =>
-    fn<{ anchors: unknown[]; details: unknown[]; groups: unknown[]; verification: unknown[] }>(async (tx) => ({
-      anchors: (await tx.query('SELECT * FROM registry.get_anchors_for_units($1::text[])', [[unitId]])).rows,
-      details: (await tx.query('SELECT * FROM registry.get_unit_details($1::text[])', [[unitId]])).rows,
-      groups: (await tx.query('SELECT * FROM registry.get_unit_groups($1::text[])', [[unitId]])).rows,
-      verification: (await tx.query('SELECT * FROM registry.accepted_unit_verification($1)', [unitId])).rows,
-    }));
-
   const failure = async (fn: () => Promise<unknown>) => {
     try {
       await fn();
