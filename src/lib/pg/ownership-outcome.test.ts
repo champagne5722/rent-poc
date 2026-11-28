@@ -194,7 +194,9 @@ describe('classify_ownership_outcome：與 TypeScript 的共用案例逐案相�
       expect(r.survivor_anchor_id).toBe(first!.anchorId);
     } else {
       expect(r.matched_row_no).toBeNull();
-      expect(r.matched_roster_id).toBeNull();
+      // 規則 3 回舊的所有權部（要被取代的那一份），其他結果是 NULL（MIL-225 資料段二）
+      if (c.expected === 'ownership_change') expect(r.matched_roster_id).toEqual(expect.any(String));
+      else expect(r.matched_roster_id).toBeNull();
     }
     if (c.expected === 'establish') {
       expect(r.earlier_node_id).toBeNull();
