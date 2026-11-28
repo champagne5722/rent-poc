@@ -4,6 +4,7 @@ import { SESSION_COOKIE } from '../auth/config';
 import { completeLogin, requestLoginCode, resolveRequestContext } from '../auth/login-flow';
 import { createOwnerOrg, createPracticeOrg } from '../orgs/onboarding';
 import { actAsContext, nextAnchorKey } from '../pg/route-test-kit';
+import { advanceOwnership, verifyProperty, type OwnershipStage } from '../ownership/test-kit';
 import { setupPracticeKit, type Account, type PracticeKit } from '../practice-entities/test-kit';
 
 // MIL-206 的測試工具：真的 migration、PGlite 的 app_rw 連線、本機 FileStore、真實的登入流程。
@@ -77,6 +78,20 @@ export async function ownerAccount(pk: PracticeKit, email: string, name = '王�
   const rc = await resolveRequestContext(token, new Date(), 'test');
   if (rc.kind !== 'org') throw new Error('建完組織後應該是組織身分');
   return { token, orgId: rc.orgId, partyId: rc.partyId, userId: rc.userId, email };
+}
+
+/**
+ * 屋主登錄的物件，推到指定的核對狀態（預設已核對，也就是物件成立）。MIL-224 之後，屋主要等物件成立才能送出申請，
+ * 送出的測試先用這個讓物件成立。走正式的謄本送件與營運者判定（ownership/test-kit.ts），不直接寫節點。
+ */
+export async function establishProperty(
+  pk: PracticeKit,
+  owner: { orgId: string; partyId: string },
+  propertyId: string,
+  stage: OwnershipStage = 'verified',
+): Promise<void> {
+  if (stage === 'verified') await verifyProperty(pk.kit, propertyId, { orgId: owner.orgId, partyId: owner.partyId });
+  else await advanceOwnership(pk.kit, propertyId, stage, { orgId: owner.orgId, partyId: owner.partyId });
 }
 
 /** 讓 route 看到的請求脈絡是這個帳號。 */

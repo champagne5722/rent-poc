@@ -3,7 +3,17 @@ import { currentNotice, NOTICE_CATALOG } from '../consent';
 import { TRANSCRIPT_NOTICE } from '../ownership/repository';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import type { MandateRequestClosedBy, MandateRequestDraft, MandateRequestKind, OwnerMandateRequest } from '../types';
+import { listPropertyGroups } from '../properties';
+import type {
+  MandateRequestClosedBy,
+  MandateRequestDraft,
+  MandateRequestKind,
+  OwnerMandateRequest,
+  OwnerRequestStep,
+  OwnerUnitOptions,
+  PropertyGroup,
+  UnitOptionState,
+} from '../types';
 import { hashRequestCode } from './code';
 import { KIND_LABEL } from './messages';
 import { deadlineOf, effectiveStatus, type StoredStatus } from './status';
@@ -46,7 +56,7 @@ function consentNotice(): OwnerMandateRequest['consent_notice'] {
   return { notice_type: TRANSCRIPT_NOTICE, version: notice.version, title: notice.title, text: notice.text };
 }
 
-export function toOwnerView(row: OwnerRow, now: Date): OwnerMandateRequest {
+export function toOwnerView(row: OwnerRow, now: Date, progress: OwnerRequestStep | null = null): OwnerMandateRequest {
   const facts = factsOf(row);
   const status = effectiveStatus(facts, now);
   return {
@@ -67,6 +77,7 @@ export function toOwnerView(row: OwnerRow, now: Date): OwnerMandateRequest {
     confirmed_unit_id: row.confirmed_unit_id,
     unit_ids: row.unit_ids,
     consent_notice: status === 'pending_owner' && row.draft !== null ? consentNotice() : null,
+    progress,
   };
 }
 
@@ -88,16 +99,51 @@ export async function claimMandateRequest(tx: OrgTx, code: string, now: Date): P
   return { outcome: row.outcome, requestId: row.request_id };
 }
 
+/**
+ * 屋主綁定的申請走到哪一步（registry.owner_request_progress）。p_id 是 null 時回全部。
+ * 進度只在屋主端的函式回傳，業者端的申請沒有這個欄位（MIL-224）。
+ */
+export async function listRequestProgress(tx: OrgTx, id: string | null, now: Date): Promise<Map<string, OwnerRequestStep | null>> {
+  const { rows } = await tx.query<{ request_id: string; step: OwnerRequestStep | null }>('SELECT * FROM registry.owner_request_progress($1, $2)', [id, now]);
+  return new Map(rows.map((row) => [row.request_id, row.step]));
+}
+
 /** 屋主綁定的申請，最新的 200 筆。 */
 export async function listOwnerRequests(tx: OrgTx, now: Date): Promise<OwnerMandateRequest[]> {
   const { rows } = await tx.query<OwnerRow>(`SELECT ${OWNER_COLUMNS} FROM registry.mandate_requests_for_owner(NULL, $1)`, [now]);
-  return rows.map((row) => toOwnerView(row, now));
+  const progress = await listRequestProgress(tx, null, now);
+  return rows.map((row) => toOwnerView(row, now, progress.get(row.request_id) ?? null));
 }
 
 /** 屋主讀一份申請。不是呼叫者組織綁定的申請（含不存在）回 null。 */
 export async function getOwnerRequest(tx: OrgTx, id: string, now: Date): Promise<OwnerMandateRequest | null> {
   const row = await getOwnerRow(tx, id, now);
-  return row ? toOwnerView(row, now) : null;
+  if (!row) return null;
+  const progress = await listRequestProgress(tx, id, now);
+  return toOwnerView(row, now, progress.get(id) ?? null);
+}
+
+/**
+ * 屋主送出申請時的租賃單位選單（registry.owner_unit_options）。只含呼叫者組織自己、沒封存的租賃單位，
+ * 附狀態：只有 submittable 能選。核對中、被個案擋住與已核對但物件還沒成立，三者都是 in_review。
+ * 取代連結頁打 GET /api/properties 的做法。
+ */
+export async function listUnitOptions(tx: OrgTx): Promise<OwnerUnitOptions> {
+  const { rows } = await tx.query<{ rental_unit_id: string; state: UnitOptionState }>('SELECT * FROM registry.owner_unit_options()');
+  const states: Record<string, UnitOptionState> = Object.fromEntries(rows.map((row) => [row.rental_unit_id, row.state]));
+  // 登錄申請也要列（連申請一起列，選單才看得到還在核對中的租賃單位）
+  const groups = (await listPropertyGroups(tx, { scope: 'all' }))
+    .map((group) => ({ ...group, units: group.units.filter((unit) => unit.rental_unit_id in states) }))
+    .filter((group) => group.units.length > 0);
+  return { groups, states };
+}
+
+/** 選單裡只含能送出的租賃單位（伺服器端渲染用）。判定與送出共用同一個資料庫函式。 */
+export async function listSubmittableGroups(tx: OrgTx): Promise<PropertyGroup[]> {
+  const { groups, states } = await listUnitOptions(tx);
+  return groups
+    .map((group) => ({ ...group, units: group.units.filter((unit) => states[unit.rental_unit_id] === 'submittable') }))
+    .filter((group) => group.units.length > 0);
 }
 
 export async function getOwnerRow(tx: OrgTx, id: string, now: Date): Promise<OwnerRow | null> {
@@ -137,7 +183,15 @@ export async function recordDraftConfirmed(tx: OrgTx, id: string, unitId: string
   return { outcome: rows[0].outcome, unitId: rows[0].unit_id };
 }
 
-export type SubmitOutcome = 'submitted' | 'not_found' | 'expired' | 'not_pending' | 'no_units' | 'unit_not_found' | 'units_occupied';
+export type SubmitOutcome =
+  | 'submitted'
+  | 'not_found'
+  | 'expired'
+  | 'not_pending'
+  | 'no_units'
+  | 'unit_not_found'
+  | 'property_not_established'
+  | 'units_occupied';
 
 /**
  * 屋主送出。資料庫函式在同一個交易對業者組織寫站內通知。成功時同交易寫稽核事件 request.submit。

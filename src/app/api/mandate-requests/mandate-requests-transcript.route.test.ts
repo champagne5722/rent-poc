@@ -4,6 +4,7 @@ import { withTx } from '@/lib/pg/database';
 import {
   actAsAccount,
   cookieOf,
+  establishProperty,
   expectSameResponse,
   json,
   jsonRequest,
@@ -234,6 +235,11 @@ describe('屋主同意個資告知才轉謄本', () => {
     expect(ownership).toMatchObject({ node_status: null, submission_count: 0 });
     expect(ownership.consent.agreed).toBe(false);
     expect(pk.storeFiles().filter((f) => f.includes(`org/${owner.orgId}/transcripts/`))).toEqual([]);
+    // MIL-224：不同意就沒有謄本，物件不會成立，所以不能送出申請；成立後才能送出
+    const blocked = await postSubmit(jsonRequest('/x', 'POST', { unit_ids: [body.rental_unit_id] }), ctx(data.id));
+    expect(blocked.status).toBe(409);
+    await establishProperty(pk, owner, body.id);
+    asOwner();
     const submitted = await postSubmit(jsonRequest('/x', 'POST', { unit_ids: [body.rental_unit_id] }), ctx(data.id));
     expect(submitted.status).toBe(200);
   });
@@ -242,6 +248,8 @@ describe('屋主同意個資告知才轉謄本', () => {
     const data = await claimed();
     asOwner();
     const body = (await json(await confirm(data.id, 'agree'))).data;
+    await establishProperty(pk, owner, body.id);
+    asOwner();
     expect((await postSubmit(jsonRequest('/x', 'POST', { unit_ids: [body.rental_unit_id] }), ctx(data.id))).status).toBe(200);
     expect(pk.storeFiles().filter((f) => f.includes(`org/${practice.orgId}/registry-requests/`))).toEqual([]);
     const row = await rowOf(data.id);
@@ -290,5 +298,7 @@ async function registerOwnUnit(): Promise<string> {
   const created = await POST(jsonRequest('/api/properties', 'POST', sampleDraft({ name: '自己登錄的物件' })));
   const id = (await json(created)).data.id as string;
   const list = (await json(await getProperties())).data as Array<{ id: string; rental_unit_id: string }>;
+  await establishProperty(pk, owner, id);
+  asOwner();
   return list.find((p) => p.id === id)!.rental_unit_id;
 }
