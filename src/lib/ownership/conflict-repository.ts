@@ -1,4 +1,5 @@
 import type { OrgTx } from '../pg/with-tx';
+import type { RosterInput } from './roster';
 import type {
   OwnershipConflictBasis,
   OwnershipConflictContact,
@@ -17,20 +18,22 @@ import type {
 /**
  * 衝突偵測。回 held 代表項目已有衝突個案（或剛建立），這次判定到此為止，不得進入登錄方的組織。
  * 平台脈絡。輸入不合格丟 22023。
+ * 兩項都相符而且有所有權部（MIL-223）時，建立個案後把它存成草稿（不套用）。
  */
 export async function precheckConflict(
   tx: OrgTx,
   itemId: string,
-  check: { keyMatch: boolean; holderMatch: boolean; holderMasked: string; reason: string },
+  check: { keyMatch: boolean; holderMatch: boolean; holderMasked: string; reason: string; roster?: RosterInput },
   decisionId: string,
 ): Promise<'held' | 'clear'> {
-  const { rows } = await tx.query<{ r: 'held' | 'clear' }>('SELECT registry.precheck_ownership_conflict($1, $2, $3, $4, $5, $6) AS r', [
+  const { rows } = await tx.query<{ r: 'held' | 'clear' }>('SELECT registry.precheck_ownership_conflict($1, $2, $3, $4, $5, $6, $7::jsonb) AS r', [
     itemId,
     check.keyMatch,
     check.holderMatch,
     check.holderMasked,
     check.reason,
     decisionId,
+    check.roster ? JSON.stringify(check.roster) : null,
   ]);
   return rows[0].r;
 }

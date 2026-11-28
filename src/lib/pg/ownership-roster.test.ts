@@ -5,6 +5,8 @@ import type { SectionCodeSeed } from '../registry/section-code/types';
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { noticesFor } from '../ownership/conflict';
 import { decideConflict } from '../ownership/conflict-repository';
+import { applicantHolderMasked, validateRoster } from '../ownership/roster';
+import { ROSTER_CASES } from '../ownership/roster-cases';
 import { pgliteDriver } from './drivers';
 import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
@@ -738,5 +740,22 @@ describe('sum_fractions', () => {
     expect(await sum([1, 999998], [999999, 999999])).toEqual(['1', '1']);
     expect(await sum([1, 1], [999983, 999979])).not.toEqual(['1', '1']);
     expect(await sum([], [])).toEqual(['0', '1']);
+  });
+});
+
+describe('資料庫與 TypeScript 的驗證逐案相同', () => {
+  // 同一份案例（src/lib/ownership/roster-cases.ts）：TypeScript 的 validateRoster 與資料庫的 normalize_ownership_roster
+  // 對每個輸入都要同時接受或同時拒絕，接受時正規化的結果逐欄相同（含推定的應有部分）。
+  it.each(ROSTER_CASES.map((c) => [c.name, c] as const))('%s', async (_name, c) => {
+    const ts = validateRoster(c.roster, new Date());
+    expect(ts.ok).toBe(c.ok);
+    const masked = ts.ok ? applicantHolderMasked(ts.normalized) : '甲';
+    const call = () =>
+      owner(async () => (await db.query<{ r: unknown }>('SELECT registry.normalize_ownership_roster($1::jsonb, $2) AS r', [JSON.stringify(c.roster), masked])).rows[0].r);
+    if (ts.ok) {
+      expect(await call()).toEqual(ts.normalized);
+    } else {
+      await expect(call()).rejects.toThrow();
+    }
   });
 });
