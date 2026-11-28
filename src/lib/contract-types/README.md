@@ -14,7 +14,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `lease-family.ts` | 包租合約與轉租合約共用的檢核、當事人取值與建立草稿（MIL-199）。公告限制：租期不得少於三十日，押金最高不得超過二個月租金 |
 | `master-lease.ts` | 包租合約的定義（MIL-199）。出租人與包租業，條文依住宅包租契約應約定事項。不附現況確認附件 |
 | `sublease.ts` | 轉租合約的定義（MIL-199）。包租業與承租人，條文依住宅轉租契約應記載事項。現況確認附件跟著轉租合約，必附與否看簽章分流規則表 |
-| `case-kind.ts` | `contractTypeForCaseKind`：建立合約的地方由案件種類決定合約類型（包租案件建包租合約，轉租案件建轉租合約）。反向的 `caseKindForContractType`，與過渡用的分流條件快照 `routingSnapshotFor` |
+| `case-kind.ts` | `contractTypeForCaseKind`：建立合約的地方由案件種類決定合約類型（包租案件建包租合約，轉租案件建轉租合約）。反向的 `caseKindForContractType`，與包租合約、轉租合約的分流條件快照 `routingSnapshotFor` |
 | `index.ts` | 登錄表 `DEFINITIONS` 與依類型取用的入口函式 |
 
 ## 介面
