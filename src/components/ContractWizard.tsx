@@ -20,6 +20,8 @@ import RoutingConditionsPanel from '@/components/RoutingConditionsPanel';
 import PractitionerAssignmentPanel, { type PartySignerPick } from '@/components/PractitionerAssignmentPanel';
 import { wizardUiFor } from '@/components/contract-wizard';
 import WizardFrame, { type DraftState } from '@/components/contract-wizard/WizardFrame';
+import CoOwnerConsentNotice, { CO_OWNER_CONSENT_NOTICE_ID } from '@/components/ownership/CoOwnerConsentNotice';
+import { consentNoticeOfReasons, isCoOwnerConsentReason, type ConsentNotice, type ConsentReasonShape } from '@/lib/ownership/consent-notice';
 import type { PractitionerPayload } from '@/lib/practitioner-assignment/payload';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
 import { entityPartyRoles } from '@/lib/practitioner-assignment/seats';
@@ -147,6 +149,67 @@ function SeatChecklist({
         </Flex>
       )}
     </Flex>
+  );
+}
+
+/**
+ * 確認頁的送簽阻擋：把伺服器回的送簽原因分成「共有人同意」與其他。
+ * 共有人同意的原因由專屬說明顯示，不放進一般的原因清單；它不論簽署序列是否只有雙方，都擋下送簽。
+ * 其他原因沿用原本的行為：兩方序列不在確認頁列出。
+ */
+export function splitServerSendReasons(reasons: readonly ConsentReasonShape[]): { consentNotice: ConsentNotice | null; otherMessages: string[] } {
+  return {
+    consentNotice: consentNoticeOfReasons(reasons),
+    otherMessages: reasons.filter((r) => !isCoOwnerConsentReason(r)).map((r) => r.message),
+  };
+}
+
+/** 確認頁頂端的阻擋說明：共有人同意的說明在上，其他原因的清單在下。 */
+export function SendBlockNotices({ consentNotice, sendReasons }: { consentNotice: ConsentNotice | null; sendReasons: string[] }) {
+  return (
+    <>
+      {consentNotice && <CoOwnerConsentNotice notice={consentNotice} />}
+      {sendReasons.length > 0 && (
+        <Alert
+          type="error"
+          showIcon
+          title="目前無法送簽，請先處理下列事項"
+          description={
+            <Flex vertical gap={4}>
+              {sendReasons.map((reason) => (
+                <Typography.Text key={reason}>・{reason}</Typography.Text>
+              ))}
+            </Flex>
+          }
+        />
+      )}
+    </>
+  );
+}
+
+/** 確認送簽按鈕。共有人同意沒達標時停用，並用 aria-describedby 連到說明。 */
+export function ConfirmSendButton({
+  consentNotice,
+  blocked,
+  loading,
+  onClick,
+}: {
+  consentNotice: ConsentNotice | null;
+  blocked: boolean;
+  loading: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="primary"
+      icon={<SendOutlined />}
+      loading={loading}
+      disabled={blocked || consentNotice !== null}
+      aria-describedby={consentNotice ? CO_OWNER_CONSENT_NOTICE_ID : undefined}
+      onClick={onClick}
+    >
+      確認送簽
+    </Button>
   );
 }
 
@@ -323,7 +386,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   const partiesOnly = !seats || isPartiesOnly(seats);
   // 有執業人員的簽署序列才在確認頁列出擋下原因並停用送簽；兩方序列沿用原本的行為（送簽時才提示）
   // 伺服器的送簽前檢查（資格、專任、Email 重複等）接在後面，同一句不重複列
-  const serverReasons = practitionerData?.evaluation.reasons.map((r) => r.message) ?? [];
+  const { consentNotice, otherMessages: serverReasons } = splitServerSendReasons(practitionerData?.evaluation.reasons ?? []);
   const sendReasons = partiesOnly ? [] : [...new Set([...sendBlockReasons(state), ...serverReasons])];
   const renewalNotices = practitionerData?.evaluation.notices ?? [];
   const lockedPartyRoles = routingEvaluation.ok ? entityPartyRoles(routingEvaluation.plan) : [];
@@ -417,6 +480,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
 
   const send = async () => {
     setStepError(null);
+    if (consentNotice) return;
     const [blocked] = sendBlockReasons(state);
     if (blocked) {
       setStepError(blocked);
@@ -495,15 +559,12 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
             下一步 <RightOutlined />
           </Button>
         ) : (
-          <Button
-            type="primary"
-            icon={<SendOutlined />}
+          <ConfirmSendButton
+            consentNotice={consentNotice}
+            blocked={sendReasons.length > 0 || !definition.sendSupported}
             loading={saving || sending}
-            disabled={sendReasons.length > 0 || !definition.sendSupported}
             onClick={send}
-          >
-            確認送簽
-          </Button>
+          />
         )
       }
     >
@@ -575,20 +636,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
 
       {step === STEP_CONFIRM && (
         <>
-          {sendReasons.length > 0 && (
-            <Alert
-              type="error"
-              showIcon
-              title="目前無法送簽，請先處理下列事項"
-              description={
-                <Flex vertical gap={4}>
-                  {sendReasons.map((reason) => (
-                    <Typography.Text key={reason}>・{reason}</Typography.Text>
-                  ))}
-                </Flex>
-              }
-            />
-          )}
+          <SendBlockNotices consentNotice={consentNotice} sendReasons={sendReasons} />
           <Alert
             type="info"
             showIcon

@@ -3,6 +3,8 @@ import { getContract, getContractRelations, listContractEvents } from './contrac
 import { requestContext } from './current-request-context';
 import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
+import { loadCoOwnerConsentFacts } from './ownership/consent-facts';
+import { consentNoticeOfFacts, type ConsentNotice } from './ownership/consent-notice';
 import { getPracticeRegistry } from './practice-registry';
 import { getAssignments } from './practitioner-assignment/repository';
 import { loadPrintedPractitioners } from './practitioner-assignment/service';
@@ -37,6 +39,8 @@ export interface ContractDetailData {
   displayCode: string | null | undefined;
   /** 簽署模式是 mock。 */
   mock: boolean;
+  /** 草稿合約的共有人同意說明（MIL-226 畫面段）。已送簽、已達門檻、單獨所有、轉租或沒有所有權部時是 null。 */
+  coOwnerConsent: ConsentNotice | null;
 }
 
 export type ContractDetailLoad =
@@ -76,6 +80,9 @@ export async function loadContractDetail(id: string): Promise<ContractDetailLoad
         records,
         signers: records.length > 0 ? await listSignatureRecordSigners(tx, id) : new Map(),
         lapses: await listSigningLapses(tx, id),
+        // 只有草稿需要：送簽前的門檻說明。事實由伺服器端依合約與物件決定，與送簽前提共用同一組事實
+        coOwnerConsent:
+          contract.status === 'draft' ? consentNoticeOfFacts(await loadCoOwnerConsentFacts(tx, contract), contract.contract_type) : null,
         displayCode:
           canReadProperty && contract.property_id
             ? ((await getProperty(tx, contract.property_id))?.unit?.display_code ?? null)
@@ -122,5 +129,6 @@ export async function loadContractDetail(id: string): Promise<ContractDetailLoad
     signingLapses: read.lapses,
     displayCode: read.displayCode,
     mock: mode === 'mock',
+    coOwnerConsent: read.coOwnerConsent,
   };
 }
