@@ -104,8 +104,9 @@ export async function listTranscriptFilesOfAnchor(tx: OrgTx, anchorId: string): 
 }
 
 interface GateRow {
-  node_id: string;
-  status: OwnershipStatus;
+  established: boolean;
+  node_id: string | null;
+  status: OwnershipStatus | null;
   submission_id: string | null;
   has_trust: boolean | null;
   trust_registered_owner: string | null;
@@ -125,17 +126,18 @@ const filled = (value: string | null): boolean => value !== null && value.trim()
  */
 export async function getOwnershipGate(tx: OrgTx, rentalUnitId: string): Promise<OwnershipGate> {
   const { rows } = await tx.query<GateRow>(
-    `SELECT n.id AS node_id, n.status, s.id AS submission_id, s.has_trust,
+    `SELECT a.established, n.id AS node_id, n.status, s.id AS submission_id, s.has_trust,
             s.trust_registered_owner, s.trust_related_parties, s.trust_registration_status, s.trust_lease_clause
        FROM registry.get_anchors_for_units($1::text[]) a
-       JOIN org.ownership_nodes n ON n.anchor_id = a.anchor_id
+       LEFT JOIN org.ownership_nodes n ON n.anchor_id = a.anchor_id
        LEFT JOIN org.ownership_submissions s ON s.id = n.current_submission_id
-      ORDER BY (n.status = 'lapsed'), n.status_changed_at DESC, n.id DESC
+      ORDER BY (n.status = 'lapsed') NULLS LAST, n.status_changed_at DESC, n.id DESC
       LIMIT 1`,
     [[rentalUnitId]],
   );
   const row = rows[0];
-  if (!row) return { nodeStatus: null, node: null };
+  if (!row) return { established: false, nodeStatus: null, node: null };
+  if (row.node_id === null || row.status === null) return { established: row.established, nodeStatus: null, node: null };
   const trustRegistered = row.has_trust === true;
   const trustItemsProvided: TrustItem[] = [];
   if (trustRegistered) {
@@ -145,6 +147,7 @@ export async function getOwnershipGate(tx: OrgTx, rentalUnitId: string): Promise
     if (filled(row.trust_lease_clause)) trustItemsProvided.push('trust_leasing_power_clause');
   }
   return {
+    established: row.established,
     nodeStatus: row.status,
     node: { id: row.node_id, hasSubmission: row.submission_id !== null, trustRegistered, trustItemsProvided },
   };

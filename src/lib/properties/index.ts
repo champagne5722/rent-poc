@@ -5,6 +5,7 @@ export type { PropertyInput, PropertyInputResult } from './input';
 export {
   AnchorKeyLockedError,
   AnchorKeyRejectedError,
+  PropertyNotEstablishedError,
   SubletUnitRejectedError,
   createProperty,
   createSubletUnit,

@@ -1,6 +1,7 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
+import { keyAndEstablish } from './established-test-kit';
 import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
@@ -44,6 +45,13 @@ const createWhole = (orgId: string): Promise<Created> =>
     return { anchorId, unitId };
   });
 
+/** 已成立的物件：新增分租單位要物件成立之後才能做（MIL-222）。 */
+const createEstablishedWhole = async (orgId: string): Promise<Created> => {
+  const whole = await createWhole(orgId);
+  await keyAndEstablish(db, withTx, orgId, whole.anchorId);
+  return whole;
+};
+
 const addSublet = (orgId: string, sourceUnitId: string) =>
   withTx({ kind: 'org', orgId }, async (tx) => {
     const unitId = newUlid();
@@ -61,7 +69,7 @@ const owner = (sql: string, params: unknown[] = []) => asRole(db, 'app_owner', (
 
 describe('registry.get_unit_groups', () => {
   it('同一錨點下的整戶與分租單位有相同的分組鍵，不同錨點的分組鍵不同', async () => {
-    const whole = await createWhole(orgA);
+    const whole = await createEstablishedWhole(orgA);
     const sublet = await addSublet(orgA, whole.unitId);
     const other = await createWhole(orgA);
     const rows = await groups(orgA, [whole.unitId, sublet, other.unitId]);
@@ -108,7 +116,7 @@ describe('registry.get_unit_groups', () => {
 
   it('錨點被合併：沒被合併的單位沿錨點的 merged_into_id 歸到存續錨點', async () => {
     const survivor = await createWhole(orgA);
-    const mergedWhole = await createWhole(orgA);
+    const mergedWhole = await createEstablishedWhole(orgA);
     const mergedSublet = await addSublet(orgA, mergedWhole.unitId);
     await owner(`UPDATE registry.rental_units SET status = 'merged', merged_into_id = $2 WHERE id = $1`, [mergedWhole.unitId, survivor.unitId]);
     await owner(`UPDATE registry.anchors SET status = 'merged', merged_into_id = $2 WHERE id = $1`, [mergedWhole.anchorId, survivor.anchorId]);

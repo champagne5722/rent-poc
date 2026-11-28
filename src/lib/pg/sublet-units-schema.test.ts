@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import seedJson from '../registry/section-code/seed.json';
 import type { SectionCodeSeed } from '../registry/section-code/types';
 import { pgliteDriver } from './drivers';
+import { establishDirect, keyAndEstablish } from './established-test-kit';
 import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
@@ -78,6 +79,13 @@ const keyAnchor = (orgId: string, anchorId: string, buildingNo = '1234') =>
     tx.query('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6)', [anchorId, plain.cityCode, plain.townCode, plain.code, buildingNo, newUlid()]),
   );
 
+/** 組織建一個已成立的物件：補建號、讓錨點成立、組織有已核對的節點。新增分租單位要物件成立之後才能做（MIL-222）。 */
+const createEstablishedWhole = async (orgId: string): Promise<Created> => {
+  const whole = await createWhole(orgId);
+  await keyAndEstablish(db, withTx, orgId, whole.anchorId);
+  return whole;
+};
+
 const unitRow = (unitId: string) =>
   asRole(db, 'app_owner', async () => {
     const { rows } = await db.query<{
@@ -105,7 +113,7 @@ const failure = async (fn: () => Promise<unknown>) => {
 
 describe('registry.create_sublet_unit：發號', () => {
   it('同一錨點下從 0001 起依序發號，房號與樓層只存標籤，類型是 sublet', async () => {
-    const whole = await createWhole(orgA);
+    const whole = await createEstablishedWhole(orgA);
     const first = await addSublet(orgA, whole.unitId, '301', '3F');
     const second = await addSublet(orgA, whole.unitId, '3F-1');
     expect(first).toMatchObject({ anchor_id: whole.anchorId, suffix: '0001' });
@@ -123,30 +131,33 @@ describe('registry.create_sublet_unit：發號', () => {
   });
 
   it('從分租單位的物件來源也能再加，仍在同一個錨點', async () => {
-    const whole = await createWhole(orgA);
+    const whole = await createEstablishedWhole(orgA);
     const first = await addSublet(orgA, whole.unitId);
     const second = await addSublet(orgA, first.unit_id, '302');
     expect(second).toMatchObject({ anchor_id: whole.anchorId, suffix: '0002' });
   });
 
   it('不同錨點各自從 0001 起', async () => {
-    const one = await createWhole(orgA);
-    const two = await createWhole(orgA);
+    const one = await createEstablishedWhole(orgA);
+    const two = await createEstablishedWhole(orgA);
     await addSublet(orgA, one.unitId);
     expect(await addSublet(orgA, two.unitId)).toMatchObject({ suffix: '0001' });
   });
 
   it('改房號不改單位後綴', async () => {
-    const whole = await createWhole(orgA);
+    const whole = await createEstablishedWhole(orgA);
     const sublet = await addSublet(orgA, whole.unitId, '301');
     await asRole(db, 'app_owner', () => db.query('UPDATE registry.rental_units SET label = $2 WHERE id = $1', [sublet.unit_id, '3F-1']));
     expect(await unitRow(sublet.unit_id)).toMatchObject({ label: '3F-1', suffix: '0001' });
   });
 
   it('已退場單位的後綴不重用', async () => {
-    const whole = await createWhole(orgA);
+    const whole = await createEstablishedWhole(orgA);
     const first = await addSublet(orgA, whole.unitId);
+    // 已成立的物件列不得刪除（MIL-221）。這裡測的是單位後綴，所以先由 app_owner 暫停那個守門觸發器，模擬單位退場
+    await asRole(db, 'app_owner', () => db.query('ALTER TABLE org.properties DISABLE TRIGGER properties_established_no_delete'));
     await withTx({ kind: 'org', orgId: orgA }, (tx) => tx.query('DELETE FROM org.properties WHERE id = $1', [first.propertyId]));
+    await asRole(db, 'app_owner', () => db.query('ALTER TABLE org.properties ENABLE TRIGGER properties_established_no_delete'));
     expect((await unitRow(first.unit_id)).status).toBe('retired');
     expect(await addSublet(orgA, whole.unitId)).toMatchObject({ suffix: '0002' });
   });
@@ -173,7 +184,7 @@ describe('registry.create_sublet_unit：發號', () => {
   });
 
   it('房號為空、過長與樓層過長時拒絕', async () => {
-    const whole = await createWhole(orgA);
+    const whole = await createEstablishedWhole(orgA);
     for (const [label, floor] of [['', null], ['   ', null], ['a'.repeat(41), null], ['301', 'f'.repeat(21)]] as const) {
       const result = await failure(() => addSublet(orgA, whole.unitId, label, floor));
       expect(result?.code, `${label}/${floor}`).toBe('22023');
@@ -181,14 +192,15 @@ describe('registry.create_sublet_unit：發號', () => {
   });
 
   it('錨點已合併時拒絕', async () => {
-    const whole = await createWhole(orgA);
+    const whole = await createEstablishedWhole(orgA);
     await asRole(db, 'app_owner', () => db.query(`UPDATE registry.anchors SET status = 'retired' WHERE id = $1`, [whole.anchorId]));
     expect((await failure(() => addSublet(orgA, whole.unitId)))?.code).toBe('55000');
   });
 
   it('兩個組織共用一個單位時，任一方都能在同一錨點下發號，號碼不重複', async () => {
-    const whole = await createWhole(orgA);
+    const whole = await createEstablishedWhole(orgA);
     await withTx({ kind: 'org', orgId: orgB }, (tx) => insertProperty(tx, orgB, newUlid(), whole.unitId));
+    await establishDirect(db, orgB, whole.anchorId);
     const a = await addSublet(orgA, whole.unitId);
     const b = await addSublet(orgB, whole.unitId);
     expect([a.suffix, b.suffix]).toEqual(['0001', '0002']);
@@ -306,9 +318,8 @@ describe('registry.get_unit_details', () => {
   });
 
   it('補建號後有編碼；分租單位帶自己的房號與樓層，編碼取錨點的縣市與鄉鎮', async () => {
-    const whole = await createWhole(orgA);
+    const whole = await createEstablishedWhole(orgA);
     const sublet = await addSublet(orgA, whole.unitId, '301', '3F');
-    await keyAnchor(orgA, whole.anchorId);
     const rows = await details(orgA, [whole.unitId, sublet.unit_id]);
     expect(rows).toHaveLength(2);
     const row = rows.find((r) => r.unit_id === sublet.unit_id);
@@ -351,10 +362,10 @@ describe('registry.get_sibling_units', () => {
     withTx({ kind: 'org', orgId }, async (tx) => (await tx.query('SELECT * FROM registry.get_sibling_units($1)', [unitId])).rows);
 
   it('列出同一錨點下自己組織的單位，依後綴排序，含物件 ID', async () => {
-    const whole = await createWhole(orgA);
+    const whole = await createEstablishedWhole(orgA);
     const first = await addSublet(orgA, whole.unitId, '301');
     const second = await addSublet(orgA, whole.unitId, '302');
-    const other = await createWhole(orgA);
+    const other = await createEstablishedWhole(orgA);
     const rows = await siblings(orgA, first.unit_id);
     expect(rows.map((r) => [r.suffix, r.property_id, r.label])).toEqual([
       ['0000', whole.propertyId, null],
@@ -365,12 +376,12 @@ describe('registry.get_sibling_units', () => {
   });
 
   it('別的組織有物件的單位不會出現，來源單位不是自己的就得到空結果', async () => {
-    const whole = await createWhole(orgA);
+    const whole = await createEstablishedWhole(orgA);
     await withTx({ kind: 'org', orgId: orgB }, (tx) => insertProperty(tx, orgB, newUlid(), whole.unitId));
     await addSublet(orgA, whole.unitId, '301');
     expect((await siblings(orgB, whole.unitId)).map((r) => r.suffix)).toEqual(['0000']);
     expect(await siblings(orgB, newUlid())).toEqual([]);
-    const other = await createWhole(orgA);
+    const other = await createEstablishedWhole(orgA);
     expect(await siblings(orgB, other.unitId)).toEqual([]);
   });
 });

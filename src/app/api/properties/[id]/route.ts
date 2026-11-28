@@ -4,7 +4,8 @@ import { listAvailableCaseKinds } from '@/lib/case-store';
 import { jsonOk, jsonError } from '@/lib/http';
 import { inOrgTx, inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
-import { getProperty, parsePropertyInput, removeProperty, updateProperty } from '@/lib/properties';
+import { PropertyNotEstablishedError, getProperty, parsePropertyInput, removeProperty, updateProperty } from '@/lib/properties';
+import { propertyNotEstablished } from '@/lib/properties/not-established';
 import { propertyNotFound } from '@/lib/properties/not-found';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -28,21 +29,29 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   });
 }
 
+// 物件還沒成立（申請階段）或所有權已變更時，設備不得改變，分租單位的物件列也不得修改，回 409 與
+// property_not_established（MIL-222）。申請階段修改申請的內容（名稱、地址等）不受影響，設備欄位原樣送回即可。
 export async function PUT(request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return propertyNotFound();
   const body = await readJson(request);
-  return inOrgTx(async (tx) => {
-    // 先 authorize（含確認物件存在）再驗本文：本文有誤時，也不洩漏別的組織的物件存在
-    await authorize(tx, 'property.manage', { type: 'property', id });
-    const current = await getProperty(tx, id);
-    if (!current) return propertyNotFound();
-    if (current.archived_at) return jsonError(409, '物件已封存，不能編輯');
-    const parsed = parsePropertyInput(body);
-    if (!parsed.ok) return jsonError(400, parsed.error);
-    const updated = await updateProperty(tx, id, parsed.value);
-    return updated ? jsonOk({ data: { id: updated.id } }) : propertyNotFound();
-  });
+  try {
+    return await inOrgTx(async (tx) => {
+      // 先 authorize（含確認物件存在）再驗本文：本文有誤時，也不洩漏別的組織的物件存在
+      await authorize(tx, 'property.manage', { type: 'property', id });
+      const current = await getProperty(tx, id);
+      if (!current) return propertyNotFound();
+      if (current.archived_at) return jsonError(409, '物件已封存，不能編輯');
+      const parsed = parsePropertyInput(body);
+      if (!parsed.ok) return jsonError(400, parsed.error);
+      const updated = await updateProperty(tx, id, parsed.value);
+      return updated ? jsonOk({ data: { id: updated.id } }) : propertyNotFound();
+    });
+  } catch (error) {
+    // 例外讓交易回滾。updateProperty 在任何寫入之前丟出，資料庫的觸發器丟出時整句 UPDATE 已退掉
+    if (error instanceof PropertyNotEstablishedError) return propertyNotEstablished();
+    throw error;
+  }
 }
 
 /**
