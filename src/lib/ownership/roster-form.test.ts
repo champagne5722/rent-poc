@@ -5,6 +5,7 @@ import {
   addRow,
   canAddRow,
   canRemoveRow,
+  decisionFieldVisibility,
   errorsByField,
   formatFraction,
   initialRosterForm,
@@ -280,5 +281,22 @@ describe('toRosterBody', () => {
     const body = toRosterBody(s);
     expect(body.rows[0].registration_seq).toBeNull();
     expect(body.rows[0].holder_masked).toBe(' 王○明 ');
+  });
+});
+
+describe('判定表單依比對結果顯示哪一塊', () => {
+  it('兩項都相符：所有權部，沒有登記名義人欄位', () => {
+    expect(decisionFieldVisibility(true, true)).toEqual({ roster: true, holderMasked: false });
+  });
+
+  it('任一項不符：所有權部收起，改填登記名義人', () => {
+    expect(decisionFieldVisibility(false, true)).toEqual({ roster: false, holderMasked: true });
+    expect(decisionFieldVisibility(true, false)).toEqual({ roster: false, holderMasked: true });
+    expect(decisionFieldVisibility(false, false)).toEqual({ roster: false, holderMasked: true });
+  });
+
+  it('還沒判定完：兩塊都不顯示', () => {
+    expect(decisionFieldVisibility(undefined, undefined)).toEqual({ roster: false, holderMasked: false });
+    expect(decisionFieldVisibility(true, undefined)).toEqual({ roster: false, holderMasked: false });
   });
 });

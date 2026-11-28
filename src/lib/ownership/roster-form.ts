@@ -349,5 +349,15 @@ export function errorsByField(errors: readonly RosterFormError[]): RosterFieldEr
   return map;
 }
 
+/**
+ * 判定表單依兩項比對的結果顯示哪一塊。
+ * 兩項都相符：填所有權部，登記名義人由申請人那一列帶入。任一項不符：不填所有權部，改填登記名義人。還沒判定完：兩塊都不顯示。
+ */
+export function decisionFieldVisibility(keyMatch: boolean | undefined, holderMatch: boolean | undefined): { roster: boolean; holderMasked: boolean } {
+  const decided = keyMatch !== undefined && holderMatch !== undefined;
+  const both = keyMatch === true && holderMatch === true;
+  return { roster: both, holderMasked: decided && !both };
+}
+
 /** 列的標籤用：第 n 列（從 1 起）。 */
 export const rowLabel = (index: number): string => `第 ${index + 1} 列`;
