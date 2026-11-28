@@ -20,7 +20,10 @@ import { GET as getFile } from './[id]/ownership/file/route';
 import { POST as postConsent } from './[id]/ownership/consent/route';
 import { GET as getOwnership, POST as postOwnership } from './[id]/ownership/route';
 import { GET as getOne } from './[id]/route';
-import { GET as getList, POST as postProperty } from './route';
+import { GET as getListRoute, POST as postProperty } from './route';
+
+// MIL-221：這個測試的物件多半是登錄申請。預設的物件列表只列已成立的物件，所以測試讀列表時帶 include=registrations
+const getList = (request?: NextRequest) => getListRoute(request ?? new NextRequest('http://localhost/api/properties?include=registrations'));
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,

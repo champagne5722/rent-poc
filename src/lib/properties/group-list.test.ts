@@ -29,7 +29,7 @@ function unit(id: string, overrides: Partial<PropertyGroupUnit> = {}): PropertyG
 }
 
 function group(id: string, status: PropertyGroup['verification_status'], units: PropertyGroupUnit[], address = '台北市大安區和平東路二段 100 號 3 樓'): PropertyGroup {
-  return { id, verification_status: status, anchor: null, address, units };
+  return { id, verification_status: status, stage: 'property', anchor: null, address, units };
 }
 
 const sublet = (id: string, label: string, overrides: Partial<PropertyGroupUnit> = {}) =>

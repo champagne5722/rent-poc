@@ -37,6 +37,7 @@ const PROPERTY: Property = {
   archived_at: null,
   anchor: null,
   verification_status: 'verified',
+  stage: 'property',
   name: '信義小宅',
   address: '台北市信義區松仁路 1 號',
   type: '套房',

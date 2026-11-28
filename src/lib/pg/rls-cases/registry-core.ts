@@ -29,7 +29,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.withdraw_registration': {
     probe: null,
     reason:
-      '以物件 ID（org.properties.id）收回登錄申請，探測目標只有錨點與單位 ID，沒有物件 ID。別的組織的物件與不存在的物件得到相同的 not_found，不刪任何列，由 registration-application.test.ts 以完整的組織成員脈絡逐位元比對（MIL-221）',
+      '以物件 ID（org.properties.id）收回登錄申請，探測目標只有錨點與單位 ID，沒有物件 ID。別的組織的物件與不存在的物件得到相同的 not_found，不刪任何列，由 registration-application.test.ts 以完整的組織成員脈絡逐位元比對，route 層由 src/app/api/registrations/registrations.route.test.ts 比對列表、詳情與收回的回應（MIL-221）',
     disclosure: {
       kind: 'none',
       reason:

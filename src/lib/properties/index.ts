@@ -9,8 +9,11 @@ export {
   createProperty,
   createSubletUnit,
   getProperty,
+  getRegistration,
   listProperties,
+  listRegistrationTranscriptFiles,
   listPropertyGroups,
+  listRegistrations,
   listSiblingUnits,
   registerProperty,
   removeProperty,
@@ -20,11 +23,14 @@ export {
 } from './repository';
 export type {
   CreateSubletResult,
+  PropertyListScope,
   RegisterPropertyResult,
   RemovePropertyResult,
   SetAnchorKeyResult,
   WithdrawRegistrationResult,
 } from './repository';
+export { isListedAsProperty, propertyStage, registrationStep } from './stage';
+export type { StageFacts } from './stage';
 export { parseSubletInput } from './sublet';
 export type { SubletInput, SubletInputResult } from './sublet';
 export { addCustomItem, listVocabulary } from './vocabulary';

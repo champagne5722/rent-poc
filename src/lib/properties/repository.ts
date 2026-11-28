@@ -2,7 +2,7 @@ import { appendAudit } from '@/lib/audit';
 import { parseStoredEquipment } from '@/lib/equipment';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
-import { fetchOwnershipStatuses } from '@/lib/ownership/repository';
+import { fetchCurrentNodeStatuses, listTranscriptFilesOfAnchor } from '@/lib/ownership/repository';
 import { toPropertyVerificationStatus, type OwnershipStatus } from '@/lib/ownership/status';
 import { normalizeAddress } from '@/lib/registry/address-match';
 import { formatDisplayCode } from '@/lib/registry/display-code';
@@ -15,6 +15,8 @@ import type {
   PropertyGroupUnit,
   PropertyType,
   PropertyUnit,
+  Registration,
+  RegistrationStep,
   RentalUnitStatus,
   RentalUnitType,
   SiblingUnit,
@@ -22,6 +24,7 @@ import type {
 import { claimAnchorKey } from './collision';
 import { hasActiveLeaseForProperty, hasCasesForProperty } from './contract-links';
 import type { PropertyInput } from './input';
+import { isListedAsProperty, propertyStage, registrationStep } from './stage';
 import type { SubletInput } from './sublet';
 import { ensureNames } from './vocabulary';
 
@@ -169,15 +172,28 @@ async function fetchUnits(tx: OrgTx, unitIds: string[]): Promise<Map<string, Pro
   return new Map(rows.map((r) => [r.unit_id, toUnit(r)]));
 }
 
-function toProperty(row: Row, anchor: PropertyAnchor | null, unit: PropertyUnit | null, ownership: OwnershipStatus | null): Property {
+/** 列表要列哪些階段。objects：物件與所有權已變更（預設）。all：連登錄申請一起列，只給屋主送出委託管理申請的選單用（MIL-224 之前）。 */
+export type PropertyListScope = 'objects' | 'all';
+
+interface PropertyFacts {
+  anchor: PropertyAnchor | null;
+  unit: PropertyUnit | null;
+  /** 呼叫者自己組織在這個錨點的節點狀態：未失效的，否則最近一個已失效的。 */
+  nodeStatus: OwnershipStatus | null;
+  established: boolean;
+}
+
+function toProperty(row: Row, facts: PropertyFacts): Property {
   return {
     id: row.id,
     rental_unit_id: row.rental_unit_id,
-    unit,
+    unit: facts.unit,
     archived_at: isoOrNull(row.archived_at),
-    anchor,
-    // 對外狀態只由呼叫者自己組織的所有權節點決定，不讀 registry.anchors.status（ADR-0028 決議 2）。沒有節點就是等平台核對文件
-    verification_status: toPropertyVerificationStatus(ownership),
+    anchor: facts.anchor,
+    // 對外狀態只由呼叫者自己組織的所有權節點決定，不讀 registry.anchors.status（ADR-0028 決議 2）。沒有節點就是等平台核對文件，已失效的節點同樣
+    verification_status: toPropertyVerificationStatus(facts.nodeStatus === 'lapsed' ? null : facts.nodeStatus),
+    // 階段只由呼叫者自己的物件與節點決定（MIL-221）。別的組織的申請與物件不影響它
+    stage: propertyStage(facts),
     name: row.name,
     address: row.address,
     type: row.type,
@@ -190,17 +206,57 @@ function toProperty(row: Row, anchor: PropertyAnchor | null, unit: PropertyUnit 
   };
 }
 
-/** 新的在前。ULID 隨時間遞增，所以 id DESC 就是建立時間由新到舊。 */
-export async function listProperties(tx: OrgTx): Promise<Property[]> {
-  const { rows } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties ORDER BY id DESC`);
+/** 一批物件列的事實：建號、單位摘要、節點狀態、是否已成立。每一項都只讀呼叫者自己的資料。 */
+async function loadFacts(tx: OrgTx, rows: readonly Row[]): Promise<Map<string, PropertyFacts>> {
   const unitIds = rows.map((r) => r.rental_unit_id);
   const anchors = await fetchAnchors(tx, unitIds);
   const units = await fetchUnits(tx, unitIds);
-  const ownership = await fetchOwnershipStatuses(tx, [...new Set([...anchors.values()].map((a) => a.anchorId))]);
-  return rows.map((r) => {
-    const found = anchors.get(r.rental_unit_id);
-    return toProperty(r, found?.anchor ?? null, units.get(r.rental_unit_id) ?? null, found ? (ownership.get(found.anchorId) ?? null) : null);
-  });
+  const nodes = await fetchCurrentNodeStatuses(tx, [...new Set([...anchors.values()].map((a) => a.anchorId))]);
+  return new Map(
+    rows.map((r) => {
+      const found = anchors.get(r.rental_unit_id);
+      return [
+        r.rental_unit_id,
+        {
+          anchor: found?.anchor ?? null,
+          unit: units.get(r.rental_unit_id) ?? null,
+          nodeStatus: found ? (nodes.get(found.anchorId) ?? null) : null,
+          established: found?.established ?? false,
+        },
+      ];
+    }),
+  );
+}
+
+/** 新的在前。ULID 隨時間遞增，所以 id DESC 就是建立時間由新到舊。預設只列物件與所有權已變更，登錄申請走 listRegistrations。 */
+export async function listProperties(tx: OrgTx, options: { scope?: PropertyListScope } = {}): Promise<Property[]> {
+  const { rows } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties ORDER BY id DESC`);
+  const facts = await loadFacts(tx, rows);
+  const all = rows.map((r) => toProperty(r, facts.get(r.rental_unit_id)!));
+  return options.scope === 'all' ? all : all.filter((p) => isListedAsProperty(p.stage));
+}
+
+/** 呼叫者自己的登錄申請（階段是 registration），新的在前。一份申請一筆。 */
+export async function listRegistrations(tx: OrgTx): Promise<Registration[]> {
+  const { rows } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties ORDER BY id DESC`);
+  const facts = await loadFacts(tx, rows);
+  return rows.flatMap((r) => toRegistration(r, facts.get(r.rental_unit_id)!) ?? []);
+}
+
+/** 階段不是登錄申請時回 null。 */
+function toRegistration(row: Row, facts: PropertyFacts): Registration | null {
+  const property = toProperty(row, facts);
+  if (property.stage !== 'registration') return null;
+  const step: RegistrationStep = registrationStep(facts.nodeStatus);
+  return { ...property, stage: 'registration', step };
+}
+
+/** 一筆登錄申請。找不到、別的組織的、或階段不是登錄申請，一律回 null。 */
+export async function getRegistration(tx: OrgTx, id: string): Promise<Registration | null> {
+  const { rows } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties WHERE id = $1`, [id]);
+  if (!rows[0]) return null;
+  const facts = await loadFacts(tx, rows);
+  return toRegistration(rows[0], facts.get(rows[0].rental_unit_id)!);
 }
 
 interface UnitGroupRow {
@@ -220,8 +276,10 @@ async function fetchUnitGroups(tx: OrgTx, unitIds: string[]): Promise<Map<string
 }
 
 function toGroupUnit(row: Row, unit: PropertyUnit | null): PropertyGroupUnit {
-  const property = toProperty(row, null, unit, null);
-  return Object.fromEntries(Object.entries(property).filter(([key]) => key !== 'anchor' && key !== 'verification_status')) as PropertyGroupUnit;
+  const property = toProperty(row, { anchor: null, unit, nodeStatus: null, established: false });
+  return Object.fromEntries(
+    Object.entries(property).filter(([key]) => key !== 'anchor' && key !== 'verification_status' && key !== 'stage'),
+  ) as PropertyGroupUnit;
 }
 
 /**
@@ -231,10 +289,11 @@ function toGroupUnit(row: Row, unit: PropertyUnit | null): PropertyGroupUnit {
  * - 被合併的單位解析到存續單位。同一個存續單位有多列時只留一筆，名稱取較早建立的那一列。
  * - 組的 id 是整戶（後綴 0000）單位的營運資料 ID，沒有整戶時是後綴最小的單位。
  * - 核對狀態只讀呼叫者自己組織的所有權節點（RLS），取代表單位所屬錨點的節點。沒有節點與節點失效都是待平台核對文件。
+ * - 階段（MIL-221）取代表單位所屬錨點的事實。預設只列物件與所有權已變更，登錄申請不列。
  * - 建號取代表單位的建號。撞號時是呼叫者自己填的鍵。
  * - 封存的單位照樣列出，帶 archived_at。
  */
-export async function listPropertyGroups(tx: OrgTx): Promise<PropertyGroup[]> {
+export async function listPropertyGroups(tx: OrgTx, options: { scope?: PropertyListScope } = {}): Promise<PropertyGroup[]> {
   const { rows: all } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties ORDER BY created_at, id`);
   const groupOf = await fetchUnitGroups(tx, all.map((r) => r.rental_unit_id));
 
@@ -247,10 +306,7 @@ export async function listPropertyGroups(tx: OrgTx): Promise<PropertyGroup[]> {
     return true;
   });
 
-  const unitIds = rows.map((r) => r.rental_unit_id);
-  const anchors = await fetchAnchors(tx, unitIds);
-  const units = await fetchUnits(tx, unitIds);
-  const ownership = await fetchOwnershipStatuses(tx, [...new Set([...anchors.values()].map((a) => a.anchorId))]);
+  const facts = await loadFacts(tx, rows);
 
   const buckets = new Map<string, Row[]>();
   for (const r of rows) {
@@ -258,29 +314,29 @@ export async function listPropertyGroups(tx: OrgTx): Promise<PropertyGroup[]> {
     buckets.set(key, [...(buckets.get(key) ?? []), r]);
   }
 
-  const suffixOf = (r: Row) => units.get(r.rental_unit_id)?.suffix ?? '9999';
+  const suffixOf = (r: Row) => facts.get(r.rental_unit_id)?.unit?.suffix ?? '9999';
   const groups = [...buckets.values()].map((members): PropertyGroup => {
     members.sort((a, b) => suffixOf(a).localeCompare(suffixOf(b)) || a.id.localeCompare(b.id));
     const rep = members[0];
-    const found = anchors.get(rep.rental_unit_id);
+    const repFacts = facts.get(rep.rental_unit_id)!;
     return {
       id: rep.id,
-      verification_status: toPropertyVerificationStatus(found ? (ownership.get(found.anchorId) ?? null) : null),
-      anchor: found?.anchor ?? null,
+      verification_status: toPropertyVerificationStatus(repFacts.nodeStatus === 'lapsed' ? null : repFacts.nodeStatus),
+      stage: propertyStage(repFacts),
+      anchor: repFacts.anchor,
       address: rep.address,
-      units: members.map((m) => toGroupUnit(m, units.get(m.rental_unit_id) ?? null)),
+      units: members.map((m) => toGroupUnit(m, facts.get(m.rental_unit_id)?.unit ?? null)),
     };
   });
-  return groups.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+  const listed = options.scope === 'all' ? groups : groups.filter((g) => isListedAsProperty(g.stage));
+  return listed.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 }
 
 export async function getProperty(tx: OrgTx, id: string): Promise<Property | null> {
   const { rows } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties WHERE id = $1`, [id]);
   if (!rows[0]) return null;
-  const unitId = rows[0].rental_unit_id;
-  const found = await fetchUnitAnchor(tx, unitId);
-  const ownership = found ? (await fetchOwnershipStatuses(tx, [found.anchorId])).get(found.anchorId) ?? null : null;
-  return toProperty(rows[0], found?.anchor ?? null, (await fetchUnits(tx, [unitId])).get(unitId) ?? null, ownership);
+  const facts = await loadFacts(tx, rows);
+  return toProperty(rows[0], facts.get(rows[0].rental_unit_id)!);
 }
 
 export type RegisterPropertyResult =
@@ -431,7 +487,7 @@ export async function updateProperty(tx: OrgTx, id: string, input: PropertyInput
   // 鎖住這一列再讀：兩個修改重疊時，後到的看到的是前一個提交後的值，稽核的 changed 才不會漏
   const { rows: current } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties WHERE id = $1 FOR UPDATE`, [id]);
   if (!current[0]) return null;
-  const before = toProperty(current[0], null, null, null);
+  const before = toProperty(current[0], { anchor: null, unit: null, nodeStatus: null, established: false });
   await ensureNames(tx, input.equipment.map((i) => i.name));
   const { rows } = await tx.query<Row>(
     `UPDATE org.properties
@@ -442,10 +498,7 @@ export async function updateProperty(tx: OrgTx, id: string, input: PropertyInput
     [id, input.name, input.address, input.type ?? null, input.size, input.default_rent, input.note, JSON.stringify(input.equipment)],
   );
   if (!rows[0]) return null;
-  const afterUnitId = rows[0].rental_unit_id;
-  const afterAnchor = await fetchUnitAnchor(tx, afterUnitId);
-  const afterOwnership = afterAnchor ? (await fetchOwnershipStatuses(tx, [afterAnchor.anchorId])).get(afterAnchor.anchorId) ?? null : null;
-  const after = toProperty(rows[0], afterAnchor?.anchor ?? null, (await fetchUnits(tx, [afterUnitId])).get(afterUnitId) ?? null, afterOwnership);
+  const after = toProperty(rows[0], (await loadFacts(tx, rows)).get(rows[0].rental_unit_id)!);
   // 沒有任何欄位改變時不寫事件：只會增加鏈頭的鎖競爭與雜訊
   const changed = changedFields(before, after);
   if (changed.length > 0) {
@@ -524,6 +577,17 @@ export type WithdrawRegistrationResult =
   /** 申請已被案件、合約、委託管理申請或住宅包租申請引用，不能收回。 */
   | 'in_use';
 
+/**
+ * 這份申請的錨點上，呼叫者組織所有送件的 ID 與檔案類型。收回成功之後，route 用它算出 FileStore 的謄本檔 key 並刪除。
+ * 必須在收回之前呼叫：收回後物件列已刪，找不到錨點。找不到物件（含別的組織的）回空陣列。
+ */
+export async function listRegistrationTranscriptFiles(tx: OrgTx, propertyId: string): Promise<Array<{ submissionId: string; contentType: string }>> {
+  const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId]);
+  if (!rows[0]) return [];
+  const anchor = await fetchUnitAnchor(tx, rows[0].rental_unit_id);
+  return anchor ? listTranscriptFilesOfAnchor(tx, anchor.anchorId) : [];
+}
+
 const WITHDRAW_SAVEPOINT = 'withdraw_registration';
 
 async function callWithdraw(tx: OrgTx, propertyId: string): Promise<WithdrawRegistrationResult> {
@@ -535,7 +599,7 @@ async function callWithdraw(tx: OrgTx, propertyId: string): Promise<WithdrawRegi
  * 收回登錄申請（MIL-221，ADR-0031）。只有未成立的申請能收回，只有申請所屬的組織能呼叫。
  * 回應只取決於呼叫者自己的資料：別人的申請、別人的物件、有沒有衝突個案，都不改變結果與稽核事件。
  * 稽核事件寫在收回之前（鎖的順序是組織鏈、平台鏈）。沒有收回時，savepoint 連同事件一起退掉，不留痕跡。
- * route 由 MIL-221 資料段第二部分接上。
+ * route 是 POST /api/registrations/[id]/withdraw，收回之後刪除謄本檔由 route 做（見 listRegistrationTranscriptFiles）。
  */
 export async function withdrawRegistration(tx: OrgTx, propertyId: string): Promise<WithdrawRegistrationResult> {
   const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1 FOR UPDATE', [propertyId]);
