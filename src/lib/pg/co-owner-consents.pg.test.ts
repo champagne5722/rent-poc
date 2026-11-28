@@ -25,6 +25,7 @@ const k = { city: plain.cityCode, town: plain.townCode, section: plain.code };
 
 const applicantMasked = (r: RosterInput) => r.rows.find((x) => x.is_applicant)!.holder_masked;
 const BROTHER = [{ row_no: 2, holder_masked: '王○華' }];
+const withoutId = (r: Row) => Object.fromEntries(Object.entries(r).filter(([key]) => key !== 'id'));
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 interface UploadResult {
@@ -207,8 +208,8 @@ describe.skipIf(!adminUrl)('共有人同意書（真實 PostgreSQL）', () => {
       expect((await asMember(i, (tx) => tx.query('SELECT count(*)::int AS n FROM org.co_owner_consents'))).rows).toEqual([{ n: 0 }]);
     }
     // 弟弟猜王先生的合約 ID 上傳：與合約不存在相同
-    expect(JSON.stringify(await upload(1, contractId, [{ row_no: 1, holder_masked: '王○明' }], newUlid()).then(({ id: _id, ...rest }) => rest))).toBe(
-      JSON.stringify(await upload(1, newUlid(), [{ row_no: 1, holder_masked: '王○明' }], newUlid()).then(({ id: _id, ...rest }) => rest)),
+    expect(JSON.stringify(await upload(1, contractId, [{ row_no: 1, holder_masked: '王○明' }], newUlid()).then(withoutId))).toBe(
+      JSON.stringify(await upload(1, newUlid(), [{ row_no: 1, holder_masked: '王○明' }], newUlid()).then(withoutId)),
     );
     expect(a.unitId).toBeTruthy();
   });
@@ -224,7 +225,7 @@ describe.skipIf(!adminUrl)('共有人同意書（真實 PostgreSQL）', () => {
         (await asMember(1, (tx) => tx.query('SELECT * FROM registry.get_ownership_roster($1)', [b.unitId]))).rows,
       ]);
     const before = await brotherSees();
-    const strip = ({ id: _id, ...rest }: Row) => rest;
+    const strip = withoutId;
     const rx = await upload(0, x.contractId);
     const ry = await upload(0, y.contractId);
     const noIds = (v: unknown) => JSON.stringify(v).replace(/[0-9A-HJKMNP-TV-Z]{26}/g, '<ID>');

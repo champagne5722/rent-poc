@@ -96,6 +96,7 @@ export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx
     const result = await deleteDraftContract(tx, id);
     if (result === 'not_found') return contractNotFound();
     if (result === 'not_draft') return jsonError(409, '僅草稿可刪除');
+    if (result === 'has_co_owner_consent') return jsonError(409, '這份合約已上傳共有人同意書，不能刪除', 'has_co_owner_consent');
     // 草稿刪除後，案件下已經沒有任何合約（沒有撤回或拒簽留下的舊合約）時，放棄這個 draft 案件，不留下空的草稿案件。
     // 還有舊合約的案件保留：使用者可以再複製舊合約為新草稿
     if (caseId && !(await caseHasContracts(tx, caseId))) {

@@ -12,6 +12,7 @@
 
 import { auditActions } from './actions/audit';
 import { caseActions } from './actions/case';
+import { coOwnerConsentActions } from './actions/co-owner-consent';
 import { contractActions } from './actions/contract';
 import { handoverActions } from './actions/handover';
 import { inspectionActions } from './actions/inspection';
@@ -45,6 +46,7 @@ export type {
 export const ACTIONS = {
   ...auditActions,
   ...caseActions,
+  ...coOwnerConsentActions,
   ...contractActions,
   ...handoverActions,
   ...inspectionActions,
