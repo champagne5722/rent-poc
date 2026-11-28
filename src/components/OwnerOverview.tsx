@@ -25,6 +25,7 @@ import {
   type PracticeEntityStatus,
 } from '@/lib/owner-overview';
 import { caseKindLabel, leaseBusinessTypeLabel } from '@/lib/case-display';
+import { NO_DATA_LABEL, NO_OWN_CASE_STAT_LABEL } from '@/lib/owner-overview-messages';
 import { statusPresentation } from '@/lib/status-presentation';
 import EmptyState from './page/EmptyState';
 import FilterBar from './page/FilterBar';
@@ -66,7 +67,9 @@ const ATTENTION_LABEL: Record<AttentionKind, string> = {
 
 const ERROR_KINDS: ReadonlySet<AttentionKind> = new Set(['overdue', 'authority_problem', 'collected_funds_overdue']);
 
-function money(value: number) {
+function money(value: number | null) {
+  // 資料來源還不存在時顯示「尚無資料」，不顯示 0（MIL-99）
+  if (value === null) return <Text type="secondary">{NO_DATA_LABEL}</Text>;
   return <span className={styles.num}>{value.toLocaleString('zh-TW')}</span>;
 }
 
@@ -91,6 +94,7 @@ function attentionFact(item: AttentionItem): string {
 // ─── 頁首 ──────────────────────────────────────────────────────────
 
 function OverviewStats({ summary }: { summary: OverviewSummary }) {
+  const finance = summary.finance === 'available';
   const stat = (title: string, value: number, danger = false) => (
     <Statistic
       title={title}
@@ -106,14 +110,14 @@ function OverviewStats({ summary }: { summary: OverviewSummary }) {
         <div className={styles.statGroup}>
           {stat('單位數', summary.unitCount)}
           {stat('出租中', summary.leased)}
-          {stat('空置', summary.vacant)}
+          {stat(NO_OWN_CASE_STAT_LABEL, summary.vacant)}
         </div>
         <div className={styles.statGroup}>
-          {stat('本月應收', summary.receivable)}
-          {stat('已入帳', summary.received)}
-          {stat('逾期', summary.overdue, summary.overdue > 0)}
-          {stat('押金餘額', summary.depositBalance)}
-          {stat('未完成修繕', summary.openRepairs)}
+          {finance && stat('本月應收', summary.receivable)}
+          {finance && stat('已入帳', summary.received)}
+          {finance && stat('逾期', summary.overdue, summary.overdue > 0)}
+          {finance && stat('押金餘額', summary.depositBalance)}
+          {summary.openRepairs !== null && stat('未完成修繕', summary.openRepairs)}
         </div>
       </div>
     </Card>
@@ -202,6 +206,11 @@ function PractitionerInfo({ row }: { row: OverviewRow }) {
         <Text type="secondary">屋主自管</Text>
       )}
       {row.caseKind === 'master_lease' && <Text type="secondary">屋主與包租業者的合約</Text>}
+      {row.request && (
+        <Text type="secondary">
+          申請：{row.request.practiceName}・{statusPresentation('mandateRequest', row.request.status).label}
+        </Text>
+      )}
     </Flex>
   );
 }
@@ -234,6 +243,7 @@ function LeaseNotes({ row }: { row: OverviewRow }) {
 }
 
 function RentCell({ row, align }: { row: OverviewRow; align: 'flex-start' | 'flex-end' }) {
+  if (row.finance === 'unavailable') return <Text type="secondary">{NO_DATA_LABEL}</Text>;
   if (row.receivable === 0 && row.overdue === 0) return <Text type="secondary">無應收</Text>;
   return (
     <Flex vertical gap="var(--space-xxs)" align={align}>
@@ -253,6 +263,7 @@ function HolderLabel({ holder }: { holder: DepositHolder | null }) {
 }
 
 function DepositCell({ row, align }: { row: OverviewRow; align: 'flex-start' | 'flex-end' }) {
+  if (row.finance === 'unavailable') return <Text type="secondary">{NO_DATA_LABEL}</Text>;
   if (row.depositExpected === 0 && row.depositBalance === 0) return <Text type="secondary">無押金</Text>;
   return (
     <Flex vertical gap="var(--space-xxs)" align={align}>
@@ -262,6 +273,11 @@ function DepositCell({ row, align }: { row: OverviewRow; align: 'flex-start' | '
       <HolderLabel holder={row.depositHolder} />
     </Flex>
   );
+}
+
+function ledgerUpdated(row: OverviewRow) {
+  if (row.finance === 'unavailable') return <Text type="secondary">{NO_DATA_LABEL}</Text>;
+  return <span className={styles.num}>{row.ledgerUpdatedOn ?? '無'}</span>;
 }
 
 function AuthorityTag({ status }: { status: AuthorityStatus }) {
@@ -315,7 +331,7 @@ const COLUMNS: ColumnsType<OverviewRow> = [
     key: 'ledger',
     align: 'right',
     width: 112,
-    render: (_, r) => <span className={styles.num}>{r.ledgerUpdatedOn ?? '無'}</span>,
+    render: (_, r) => ledgerUpdated(r),
   },
 ];
 
@@ -338,7 +354,7 @@ function UnitCard({ row }: { row: OverviewRow }) {
             { key: 'deposit', label: '押金餘額／約定', children: <DepositCell row={row} align="flex-start" /> },
             { key: 'repairs', label: '未完成修繕', children: money(row.openRepairs) },
             { key: 'authority', label: '出租權源', children: <AuthorityTag status={row.authority} /> },
-            { key: 'ledger', label: '帳務更新日', children: row.ledgerUpdatedOn ?? '無' },
+            { key: 'ledger', label: '帳務更新日', children: ledgerUpdated(row) },
           ]}
         />
       </Flex>

@@ -52,9 +52,9 @@ const leaseRenderer: ContractPdfRenderer<LeaseContractFields> = {
 const managementRenderer: ContractPdfRenderer<ManagementContractFields> = {
   pageSize: PDF_PAGE_SIZE,
   render: async (fields, practitioners, attachments) =>
-    (await generateManagementPdfWithPages(fields, practitioners, attachments?.mandateItems ?? [])).pdf,
+    (await generateManagementPdfWithPages(fields, practitioners, attachments?.mandateItems ?? [], attachments?.statusAnnex ?? null)).pdf,
   renderWithPages: (fields, practitioners, attachments) =>
-    generateManagementPdfWithPages(fields, practitioners, attachments?.mandateItems ?? []),
+    generateManagementPdfWithPages(fields, practitioners, attachments?.mandateItems ?? [], attachments?.statusAnnex ?? null),
 };
 
 // 包租合約不印現況確認附件（ADR-0030 決議 6），所以不看 attachments。

@@ -14,6 +14,7 @@ import { auditActions } from './actions/audit';
 import { caseActions } from './actions/case';
 import { contractActions } from './actions/contract';
 import { handoverActions } from './actions/handover';
+import { inspectionActions } from './actions/inspection';
 import { ledgerActions } from './actions/ledger';
 import { moveOutActions } from './actions/move-out';
 import { notificationActions } from './actions/notification';
@@ -46,6 +47,7 @@ export const ACTIONS = {
   ...caseActions,
   ...contractActions,
   ...handoverActions,
+  ...inspectionActions,
   ...ledgerActions,
   ...moveOutActions,
   ...notificationActions,

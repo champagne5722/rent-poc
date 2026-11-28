@@ -22,6 +22,8 @@ MIL-158，母票 MIL-133，涵蓋 MIL-135、136、137、141 的純函式部分�
 | `decideRepairTransition(state, input)` | 修繕紀錄的狀態轉移 | `repair.ts` |
 | `decideHandoverRecordTransition(state, input)` | 點交紀錄的狀態轉移 | `handover-record.ts` |
 | `handoverConfirmations(state)` | 出租方與承租人是否已確認 | `handover-record.ts` |
+| `lesseeConfirmationProgress(required, confirmed)` | 多位承租人是否全部確認（MIL-135） | `lessee-confirmation.ts` |
+| `decideLesseeConfirmation(input)` | 一位承租人確認後，紀錄是否完成 | `lessee-confirmation.ts` |
 | `decideObjectionTransition(state, input)` | 扣抵異議的狀態轉移 | `objection.ts` |
 | `compareHandoverRecords(moveIn, moveOut)` | 入住與退租點交的逐列與度數對照 | `compare.ts` |
 | `canAdvanceToSettling(facts)` | 推進到 `settling` 的前提檢查 | `settling.ts` |
@@ -45,6 +47,7 @@ MIL-158，母票 MIL-133，涵蓋 MIL-135、136、137、141 的純函式部分�
 - 只有草稿得改內容。送出後改內容回 `immutable_use_supplement`，只得新增補充紀錄。
 - 補充紀錄在待承租人確認與已確認都允許，草稿不允許。承租人不同意時不必先確認就能留下意見。這與 GLOSSARY「補充紀錄」寫的「確認後新增」字面不同，主控已同意，GLOSSARY 待補（見 MIL-61）。
 - 入住與退租兩次點交共用同一張表。
+- 多位承租人（MIL-135）：承租人與共同承租人全部確認，紀錄才進入 `confirmed`。必須確認的人是案件目前有效的 `lessee` 與 `co_lessee`。已離開案件的人的確認不計入。必須確認的人數是 0 時不算完成。已確認的人再按一次不報錯，結果與第一次相同。
 
 ### 扣抵異議
 

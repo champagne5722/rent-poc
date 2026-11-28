@@ -3,15 +3,18 @@
 // 形狀照 src/lib/signature-records/repository.ts：第一個參數是 withTx 給的 tx（OrgTx），
 // 不傳 org_id：INSERT 取交易的 app.org_id。查詢另外帶 org_id 條件，只認目前組織（MIL-115）。
 //
-// 前四個函式在簽署模組的交易內被合約訂閱者呼叫（`onOutcome`），與簽署進度同一個交易。
+// 前四個函式在簽署模組的交易內被訂閱者呼叫（`onOutcome`），與簽署進度同一個交易。
+// 它們收簽署標的（種類加 ID）。表有標的種類欄（db/migrations/0103）：段一只放行合約，點交證明在段二接上。
+// `listSigningLapses` 的回應帶 contractId，只讀合約。
 // 另外兩個（`hasVoidPendingLapse`、`markVoidFailed`）在 `afterOutcome` 內，經 tools.inOrg 開的短交易呼叫。
 
 import type { OrgTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
+import type { SigningSubject } from '../signing-module/provider';
 import type { SigningLapseDetail, SigningLapseState } from './types';
 
 export interface NewLapse {
-  contractId: string;
+  subject: SigningSubject;
   ruleId: string;
   /** 任務未結束是 void_pending，任務已全員完成是 completed_lapsed。 */
   state: Extract<SigningLapseState, 'void_pending' | 'completed_lapsed'>;
@@ -25,13 +28,15 @@ export interface NewLapse {
  */
 export async function recordLapse(tx: OrgTx, lapse: NewLapse): Promise<{ signerName: string } | null> {
   const { rows } = await tx.query<{ id: string }>(
-    `INSERT INTO org.signing_lapses (id, org_id, contract_id, signer_id, rule_id, state, reasons, event_at)
-     SELECT $1::text, r.org_id, r.contract_id, r.signer_id, r.rule_id, $2::text, $3::jsonb, $4::timestamptz
+    `INSERT INTO org.signing_lapses
+       (id, org_id, subject_type, contract_id, other_subject_id, signer_id, rule_id, state, reasons, event_at)
+     SELECT $1::text, r.org_id, r.subject_type, r.contract_id, r.other_subject_id, r.signer_id, r.rule_id,
+            $2::text, $3::jsonb, $4::timestamptz
        FROM org.signature_records r
-      WHERE r.contract_id = $5 AND r.rule_id = $6 AND r.org_id = current_setting('app.org_id', true)
-     ON CONFLICT (org_id, contract_id, rule_id) DO NOTHING
+      WHERE r.subject_type = $5 AND r.subject_id = $6 AND r.rule_id = $7 AND r.org_id = current_setting('app.org_id', true)
+     ON CONFLICT (org_id, subject_type, subject_id, rule_id) DO NOTHING
      RETURNING id`,
-    [newUlid(), lapse.state, JSON.stringify(lapse.reasons), lapse.eventAt, lapse.contractId, lapse.ruleId],
+    [newUlid(), lapse.state, JSON.stringify(lapse.reasons), lapse.eventAt, lapse.subject.type, lapse.subject.id, lapse.ruleId],
   );
   if (rows.length === 0) return null;
   const { rows: names } = await tx.query<{ name: string }>(
@@ -43,10 +48,10 @@ export async function recordLapse(tx: OrgTx, lapse: NewLapse): Promise<{ signerN
 }
 
 /** 有沒有等著自動撤回的失效紀錄。 */
-export async function hasVoidPendingLapse(tx: OrgTx, contractId: string): Promise<boolean> {
+export async function hasVoidPendingLapse(tx: OrgTx, subject: SigningSubject): Promise<boolean> {
   const { rows } = await tx.query(
-    "SELECT 1 FROM org.signing_lapses WHERE contract_id = $1 AND org_id = current_setting('app.org_id', true) AND state = 'void_pending' LIMIT 1",
-    [contractId],
+    "SELECT 1 FROM org.signing_lapses WHERE subject_type = $1 AND subject_id = $2 AND org_id = current_setting('app.org_id', true) AND state = 'void_pending' LIMIT 1",
+    [subject.type, subject.id],
   );
   return rows.length > 0;
 }
@@ -55,11 +60,11 @@ export async function hasVoidPendingLapse(tx: OrgTx, contractId: string): Promis
  * 自動撤回失敗。只有等著撤回的紀錄能轉成撤回失敗：撤回途中任務已完成或已撤回時，紀錄已被改成其他狀態，不覆蓋。
  * 回傳是否有寫入，呼叫端據此決定要不要寫歷程。
  */
-export async function markVoidFailed(tx: OrgTx, contractId: string, error: string): Promise<boolean> {
+export async function markVoidFailed(tx: OrgTx, subject: SigningSubject, error: string): Promise<boolean> {
   const { rows } = await tx.query(
-    `UPDATE org.signing_lapses SET state = 'void_failed', void_error = $2, updated_at = now()
-      WHERE contract_id = $1 AND org_id = current_setting('app.org_id', true) AND state = 'void_pending' RETURNING id`,
-    [contractId, error],
+    `UPDATE org.signing_lapses SET state = 'void_failed', void_error = $3, updated_at = now()
+      WHERE subject_type = $1 AND subject_id = $2 AND org_id = current_setting('app.org_id', true) AND state = 'void_pending' RETURNING id`,
+    [subject.type, subject.id, error],
   );
   return rows.length > 0;
 }
@@ -67,19 +72,19 @@ export async function markVoidFailed(tx: OrgTx, contractId: string, error: strin
 /** 任務結束時結清還沒處理完的紀錄（等著撤回或撤回失敗），回傳被結清的席位姓名。 */
 export async function settleOpenLapses(
   tx: OrgTx,
-  contractId: string,
+  subject: SigningSubject,
   to: Extract<SigningLapseState, 'voided' | 'completed_lapsed' | 'task_ended'>,
 ): Promise<Array<{ signerName: string }>> {
   const { rows } = await tx.query<{ signer_name: string }>(
     `WITH settled AS (
-       UPDATE org.signing_lapses SET state = $2, updated_at = now()
-        WHERE contract_id = $1 AND org_id = current_setting('app.org_id', true) AND state IN ('void_pending', 'void_failed')
+       UPDATE org.signing_lapses SET state = $3, updated_at = now()
+        WHERE subject_type = $1 AND subject_id = $2 AND org_id = current_setting('app.org_id', true) AND state IN ('void_pending', 'void_failed')
         RETURNING id, org_id, signer_id
      )
      SELECT s.name AS signer_name
        FROM settled JOIN org.signers s ON s.id = settled.signer_id AND s.org_id = settled.org_id
       ORDER BY settled.id`,
-    [contractId, to],
+    [subject.type, subject.id, to],
   );
   return rows.map((r) => ({ signerName: r.signer_name }));
 }

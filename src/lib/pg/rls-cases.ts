@@ -14,6 +14,7 @@ import { consentRls } from './rls-cases/consent';
 import { contractsRls } from './rls-cases/contracts';
 import { controlCoreRls } from './rls-cases/control-core';
 import { inboxTimersRls } from './rls-cases/inbox-timers';
+import { inspectionRls } from './rls-cases/inspection';
 import { ledgerRls } from './rls-cases/ledger';
 import { mandateRequestsRls } from './rls-cases/mandate-requests';
 import { notificationsRls } from './rls-cases/notifications';
@@ -74,6 +75,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   contractsRls,
   controlCoreRls,
   inboxTimersRls,
+  inspectionRls,
   ledgerRls,
   mandateRequestsRls,
   notificationsRls,

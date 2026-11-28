@@ -1,11 +1,13 @@
 // 屋主資產總覽（MIL-96）。在 server 端讀事實並推導，client 元件只負責篩選與呈現。
-// 資料來源目前是假資料 adapter；接線票（MIL-99、MIL-101、MIL-102）換成 PostgreSQL adapter，這裡不動。
+// 資料來源是 PostgreSQL adapter（MIL-99）：單位集合、案件與屋主送出的申請。
+// 帳務與修繕的來源還不存在，事實裡標成沒有資料（MIL-101、MIL-133）。
 import OwnerOverview from '@/components/OwnerOverview';
 import { currentOwnerSession } from '@/lib/current-owner-session';
 import { deriveAttention, deriveOverview } from '@/lib/owner-overview';
-import { createFakeOverviewSource, formatAsOf, todayInTaipei } from '@/lib/owner-overview-source';
+import { createPgOverviewSource } from '@/lib/owner-overview-pg-source';
+import { formatAsOf, todayInTaipei } from '@/lib/owner-overview-source';
 
-const source = createFakeOverviewSource();
+const source = createPgOverviewSource();
 
 export default async function OwnerHomePage() {
   // 沒有屋主身分時，OwnerShell 顯示空狀態，不渲染這頁
