@@ -261,7 +261,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
                   width: 100,
                   render: (_, c) => (detail.isHost ? <Link href={`/contracts/${c.id}`}>{shortUlid(c.id)}</Link> : shortUlid(c.id)),
                 },
-                { title: '狀態', width: 110, render: (_, c) => <StatusTag kind="contract" value={c.status as ContractStatus} /> },
+                { title: '狀態', width: 110, render: (_, c) => <StatusTag kind="contract" value={c.status as ContractStatus} contractType={record.caseKind} /> },
                 { title: '目前合約', width: 100, render: (_, c) => (c.isCurrent ? <Tag color="processing">目前</Tag> : '—') },
                 { title: '衍生自', width: 100, render: (_, c) => (c.derivedFrom ? shortUlid(c.derivedFrom) : '—') },
                 { title: '建立時間', width: 150, render: (_, c) => formatTaipei(c.createdAt) },

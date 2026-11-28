@@ -1,4 +1,5 @@
 import { Tag } from 'antd';
+import type { ContractType } from '@/lib/labels';
 import { statusPresentation, toneTagColor, type StatusKind, type StatusValues } from '@/lib/status-presentation';
 
 // 狀態標籤（MIL-172、ADR-0090）：讀 src/lib/status-presentation.ts 的狀態呈現表，同一個狀態全站同名同色。
@@ -8,9 +9,11 @@ import { statusPresentation, toneTagColor, type StatusKind, type StatusValues } 
 export interface StatusTagProps<K extends StatusKind> {
   kind: K;
   value: StatusValues[K];
+  /** 合約狀態用：帶入後，待簽署的狀態顯示法定稱謂（MIL-232）。 */
+  contractType?: ContractType;
 }
 
-export default function StatusTag<K extends StatusKind>({ kind, value }: StatusTagProps<K>) {
-  const { label, tone } = statusPresentation(kind, value);
+export default function StatusTag<K extends StatusKind>({ kind, value, contractType }: StatusTagProps<K>) {
+  const { label, tone } = statusPresentation(kind, value, { contractType });
   return <Tag color={toneTagColor(tone)}>{label}</Tag>;
 }

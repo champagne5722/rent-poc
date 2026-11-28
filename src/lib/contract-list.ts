@@ -12,7 +12,7 @@ import {
   type SigningSteps,
 } from './signing-steps';
 import type { Contract, ContractStatus } from './types';
-import { CONTRACT_STATUSES } from './types';
+import { CONTRACT_STATUSES, CONTRACT_STATUS_LABELS, isSigningStatus } from './types';
 
 // 最後動作時間：更新時間為主，沒有則用建立時間。
 export function lastActionAt(contract: Contract): string {
@@ -25,12 +25,23 @@ export function countByStatus(items: Contract[]): Record<ContractStatus, number>
   return counts;
 }
 
-// 清單的狀態分頁。畫面還無法建立三位簽署人的合約，所以待執業人員簽的分頁
-// 只在有這種合約、或正在看這個分頁時出現，兩方合約的分頁維持原樣。
-export function statusTabs(counts: Record<ContractStatus, number>, selected: ContractStatus | 'all'): ContractStatus[] {
-  return CONTRACT_STATUSES.filter(
-    (s) => s !== 'awaiting_practitioner' || counts[s] > 0 || selected === s
-  );
+/** 清單的狀態分頁。 */
+export type StatusTab = Exclude<StatusFilter, 'all'>;
+
+// 清單的狀態分頁：混合四種合約，名稱用不分類型的寫法（MIL-232）。
+// 待乙方、待執業人員、待甲方三種待簽署狀態合併成「簽署中」一個分頁，各合約的待簽署稱謂顯示在列的狀態標籤。
+export function statusTabs(): StatusTab[] {
+  return ['draft', 'signing', 'completed', 'declined', 'voided'];
+}
+
+export function statusTabLabel(tab: StatusTab): string {
+  return tab === 'signing' ? '簽署中' : CONTRACT_STATUS_LABELS[tab];
+}
+
+export function statusTabCount(counts: Record<ContractStatus, number>, tab: StatusTab): number {
+  return tab === 'signing'
+    ? counts.awaiting_tenant + counts.awaiting_practitioner + counts.awaiting_landlord
+    : counts[tab];
 }
 
 // 物件下拉的選項來源：合約帶入的物件名稱快照，去重後排序。
@@ -46,8 +57,11 @@ export function propertyNameOptions(items: Contract[]): string[] {
 /** 租期涵蓋區間（YYYY-MM-DD 起迄），與合約租期重疊即命中。 */
 export type LeaseRange = [string, string];
 
+/** 狀態篩選：單一狀態、「簽署中」（三種待簽署狀態合併），或全部。 */
+export type StatusFilter = ContractStatus | 'signing' | 'all';
+
 export interface ContractListFilter {
-  status: ContractStatus | 'all';
+  status: StatusFilter;
   propertyName: string | null;
   leaseRange: LeaseRange | null;
 }
@@ -70,7 +84,9 @@ export function overlapsLeaseRange(contract: Contract, range: LeaseRange | null)
 }
 
 export function matchesFilter(contract: Contract, filter: ContractListFilter): boolean {
-  if (filter.status !== 'all' && contract.status !== filter.status) return false;
+  if (filter.status === 'signing' ? !isSigningStatus(contract.status) : filter.status !== 'all' && contract.status !== filter.status) {
+    return false;
+  }
   if (filter.propertyName && listSummaryOf(contract).propertyName !== filter.propertyName) return false;
   return overlapsLeaseRange(contract, filter.leaseRange);
 }

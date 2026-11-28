@@ -64,7 +64,7 @@ function buildColumns(progress: SigningProgressById): TableColumnsType<Contract>
     {
       key: 'status',
       width: 120,
-      render: (_, contract) => <StatusTag kind="contract" value={contract.status} />,
+      render: (_, contract) => <StatusTag kind="contract" value={contract.status} contractType={contract.contract_type} />,
     },
     {
       key: 'action',
