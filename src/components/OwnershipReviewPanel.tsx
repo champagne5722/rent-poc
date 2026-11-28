@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Form, Input, Popconfirm, Radio, Typography } from 'antd';
+import { useMemo, useRef, useState } from 'react';
+import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Form, Input, Radio, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
 import EmptyState from '@/components/page/EmptyState';
 import DetailPage from '@/components/page/DetailPage';
@@ -9,14 +9,15 @@ import NextStep from '@/components/page/NextStep';
 import StatusTag from '@/components/StatusTag';
 import { shortUlid } from '@/lib/pg/ulid';
 import { formatFileSize, formatTaipeiDate, formatTaipeiDateTime } from '@/lib/ownership/format';
-import { HOLDER_MASKED_MAX, REASON_MAX, validateCheckForm, type CheckFormField } from '@/lib/ownership/forms';
+import { HOLDER_MASKED_MAX, REASON_MAX, validateCheckForm } from '@/lib/ownership/forms';
 import { HELD_MESSAGE, mismatchMessages } from '@/lib/ownership/messages';
 import { documentCheckResult, ownershipItemStatus } from '@/lib/ownership/review-status';
+import { buildDecisionCore, confirmDecision, fetchPreview, type ApiFailure, type DecisionCore } from '@/lib/ownership/decision-flow';
+import { OUTCOME_CHANGED_MESSAGE, type OutcomePreviewView } from '@/lib/ownership/outcome-display';
 import {
   decisionFieldVisibility,
   errorsByField,
   initialRosterForm,
-  rosterErrorFromApi,
   validateRosterForm,
   type RosterFormError,
   type RosterFormState,
@@ -24,6 +25,7 @@ import {
 import { formatWaiting, queueTypeLabel } from '@/lib/practice-entities/display';
 import { statusPresentation } from '@/lib/status-presentation';
 import type { OwnershipReviewDetail } from '@/lib/ownership/desk';
+import OutcomeConfirmModal from './ownership/OutcomeConfirm';
 import RosterEditor, { focusRosterField } from './ownership/RosterEditor';
 import RosterReview from './ownership/RosterReview';
 import { trustDescriptionItems } from './ownership/trust';
@@ -36,6 +38,8 @@ import styles from './OwnershipReviewPanel.module.css';
 // 項目停在待處理（held）時，只有營運者看得到說明，也不再顯示判定表單，並唯讀顯示暫存的所有權部草稿。
 // 所有權部（MIL-223）：兩項都相符時必須填謄本的所有權部，登記名義人由申請人那一列帶入。
 // 任一項不符時不填所有權部，改填「謄本上的登記名義人（已遮罩）」。已判定的項目唯讀顯示記下的所有權部。
+// 送出判定（MIL-225 畫面段 U1）：表單驗證通過後先打預覽 route，在確認的步驟顯示結果，營運者確認後才送出判定。
+// 流程的規則（預覽失敗不送出、所有權變更帶 confirm_ownership_change、409 後重新預覽）在 lib/ownership/decision-flow.ts。
 
 interface DecisionFormValues {
   keyMatch: boolean;
@@ -44,14 +48,18 @@ interface DecisionFormValues {
   reason: string;
 }
 
-interface ApiError {
-  error?: string;
-  field?: string;
-  code?: string;
-  row_index?: number;
+const fetcher: typeof fetch = (input, init) => fetch(input, init);
+
+interface ConfirmState {
+  core: DecisionCore;
+  reason: string;
+  preview: OutcomePreviewView;
+  checked: boolean;
+  notice: string | null;
+  error: string | null;
 }
 
-const DECISION_FIELDS: readonly CheckFormField[] = ['keyMatch', 'holderMatch', 'holderMasked', 'reason'];
+const PREVIEW_ERROR_ID = 'decision-preview-error';
 
 /** 登記名義人欄位的檢查，與 API 同一個函式（不含證號）。 */
 function validateHolderMasked(_: unknown, value: string | undefined): Promise<void> {
@@ -141,13 +149,20 @@ function DecisionForm({ itemId }: { itemId: string }) {
   const { message } = AntApp.useApp();
   const router = useRouter();
   const [form] = Form.useForm<DecisionFormValues>();
-  const [busy, setBusy] = useState(false);
   const keyMatch = Form.useWatch('keyMatch', form);
   const holderMatch = Form.useWatch('holderMatch', form);
   const [roster, setRoster] = useState<RosterFormState>(initialRosterForm);
   const [serverError, setServerError] = useState<RosterFormError | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [deciding, setDeciding] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  // 確認視窗關閉動畫結束後要做的事：預設把焦點還給「送出判定」按鈕，有欄位錯誤時移到那個欄位
+  const afterCloseFocus = useRef<(() => void) | null>(null);
+  const busy = previewing || deciding;
 
   const decided = keyMatch !== undefined && holderMatch !== undefined;
   const willVerify = keyMatch === true && holderMatch === true;
@@ -185,68 +200,102 @@ function DecisionForm({ itemId }: { itemId: string }) {
       form.scrollToField(firstAntd, { focus: true });
       return;
     }
-    setConfirmOpen(true);
+    await startPreview();
   };
   const userMessages = decided ? mismatchMessages({ keyMatch: keyMatch === true, holderMatch: holderMatch === true }) : [];
 
-  const submit = async (values: DecisionFormValues) => {
+  const closeConfirm = (focusAfter?: () => void) => {
+    afterCloseFocus.current = focusAfter ?? null;
+    setConfirmOpen(false);
+  };
+
+  // 預覽與判定共用的錯誤處理。確認視窗開著時，欄位錯誤要先關視窗，焦點才移得到欄位
+  const showFailure = (failure: ApiFailure, inModal: boolean) => {
+    const leave = (focusAfter: () => void) => {
+      if (inModal) closeConfirm(focusAfter);
+      else setTimeout(focusAfter, 0);
+    };
+    switch (failure.kind) {
+      case 'roster':
+        setServerError(failure.error);
+        leave(() => focusRosterField(failure.error.field));
+        return;
+      case 'field':
+        form.setFields([{ name: failure.field, errors: [failure.message] }]);
+        leave(() => form.scrollToField(failure.field, { focus: true }));
+        return;
+      case 'resolved':
+        if (inModal) closeConfirm();
+        message.error(failure.message);
+        router.refresh();
+        return;
+      default:
+        // 沒有權限、找不到項目、網路或伺服器錯誤：錯誤顯示在按下的那個步驟，用 aria-describedby 關聯到按鈕
+        if (inModal) setConfirm((c) => (c ? { ...c, error: failure.message } : c));
+        else {
+          setPreviewError(failure.message);
+          // 預覽期間表單停用，按鈕會失去焦點。錯誤出現後把焦點還給按鈕，讀屏軟體會一併讀出錯誤
+          setTimeout(() => submitRef.current?.focus(), 0);
+        }
+    }
+  };
+
+  // 打預覽。成功才開確認視窗，失敗時不送出判定
+  const startPreview = async () => {
+    const values = form.getFieldsValue() as Partial<DecisionFormValues>;
+    if (values.keyMatch === undefined || values.holderMatch === undefined) return;
     if (showRoster && !rosterCheck.ok) {
       setSubmitted(true);
       focusRosterField(rosterCheck.errors[0].field);
       return;
     }
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/desk/ownership/${encodeURIComponent(itemId)}/decision`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          key_match: values.keyMatch,
-          holder_match: values.holderMatch,
-          ...(showRoster && rosterCheck.ok ? { roster: rosterCheck.body } : { holder_masked: values.holderMasked }),
-          reason: values.reason,
-        }),
-      });
-      const json = (await res.json().catch(() => ({}))) as { data?: { outcome?: string; message?: string } } & ApiError;
-      if (res.ok) {
-        if (json.data?.outcome === 'held') {
-          message.info(json.data.message ?? HELD_MESSAGE);
-          router.refresh();
-          return;
-        }
-        message.success(json.data?.outcome === 'verified' ? '已判定通過。登錄的一方會收到站內通知。' : '已判定不符。登錄的一方會收到站內通知。');
-        router.push('/desk');
+    const core = buildDecisionCore({
+      keyMatch: values.keyMatch,
+      holderMatch: values.holderMatch,
+      roster: showRoster && rosterCheck.ok ? rosterCheck.body : null,
+      holderMasked: values.holderMasked ?? '',
+    });
+    setPreviewError(null);
+    setPreviewing(true);
+    const result = await fetchPreview(fetcher, itemId, core);
+    setPreviewing(false);
+    if (result.kind === 'failure') {
+      showFailure(result.failure, false);
+      return;
+    }
+    setConfirm({ core, reason: values.reason ?? '', preview: result.preview, checked: false, notice: null, error: null });
+    setConfirmOpen(true);
+  };
+
+  // 在確認的步驟按下確認，才送出判定
+  const confirmNow = async () => {
+    if (!confirm) return;
+    setConfirm({ ...confirm, error: null });
+    setDeciding(true);
+    const result = await confirmDecision({
+      fetcher,
+      itemId,
+      core: confirm.core,
+      reason: confirm.reason,
+      preview: confirm.preview,
+      ownershipChangeChecked: confirm.checked,
+    });
+    setDeciding(false);
+    switch (result.kind) {
+      case 'needs_check':
         return;
-      }
-      const rosterError = res.status === 400 ? rosterErrorFromApi(json) : null;
-      if (rosterError) {
-        setServerError(rosterError);
-        setTimeout(() => focusRosterField(rosterError.field), 0);
+      case 'recorded':
+        closeConfirm();
+        message.open({ type: result.report.level, content: result.report.text, duration: result.report.differs ? 8 : 3 });
+        if (result.report.next === 'desk') router.push('/desk');
+        else router.refresh();
         return;
-      }
-      const field = DECISION_FIELDS.find((f) => f === json.field);
-      if (res.status === 400 && field) {
-        form.setFields([{ name: field, errors: [json.error ?? '欄位有誤，請修正後再送出'] }]);
+      case 'repreview':
+        // 預覽之後資料變了：留在確認的步驟，顯示新的結果，核取方塊重新勾
+        setConfirm((c) => (c ? { ...c, preview: result.preview, checked: false, notice: OUTCOME_CHANGED_MESSAGE, error: null } : c));
         return;
-      }
-      if (res.status === 409) {
-        message.error(`${json.error ?? '這個項目已經判定過'}。畫面已更新為最新狀態。`);
-        router.refresh();
-        return;
-      }
-      if (res.status === 401 || res.status === 403) {
-        message.error('只有平台營運者身分能判定。請從右上角切換身分後再試。');
-        return;
-      }
-      if (res.status === 404) {
-        message.error('找不到這個審核項目。請回審核台確認項目還在。');
-        return;
-      }
-      message.error(`${json.error ?? '判定失敗'}。請稍後再送出一次。`);
-    } catch {
-      message.error('網路發生問題。請檢查連線後再送出一次。');
-    } finally {
-      setBusy(false);
+      case 'failure':
+        showFailure(result.failure, true);
     }
   };
 
@@ -259,7 +308,7 @@ function DecisionForm({ itemId }: { itemId: string }) {
         disabled={busy}
         validateTrigger="onBlur"
         scrollToFirstError={{ focus: true }}
-        onFinish={(values) => void submit(values)}
+        onFinish={() => void startPreview()}
       >
         <Form.Item label="建號是否與謄本相符" name="keyMatch" validateTrigger="onChange" rules={[{ required: true, message: '請判定建號是否與謄本相符' }]}>
           <Radio.Group
@@ -336,25 +385,31 @@ function DecisionForm({ itemId }: { itemId: string }) {
             )}
           </Flex>
         )}
+        {previewError && <Alert id={PREVIEW_ERROR_ID} type="error" showIcon title={previewError} />}
         <Form.Item>
-          <Popconfirm
-            title="確定送出判定？"
-            description="判定送出後不能更改。"
-            okText="送出"
-            cancelText="取消"
-            open={confirmOpen}
-            onOpenChange={(open) => !open && setConfirmOpen(false)}
-            onConfirm={() => {
-              setConfirmOpen(false);
-              form.submit();
-            }}
-          >
-            <Button type="primary" loading={busy} onClick={() => void attempt()}>
-              送出判定
-            </Button>
-          </Popconfirm>
+          <Button ref={submitRef} type="primary" loading={previewing} onClick={() => void attempt()} aria-describedby={previewError ? PREVIEW_ERROR_ID : undefined}>
+            送出判定
+          </Button>
         </Form.Item>
       </Form>
+      {confirm && (
+        <OutcomeConfirmModal
+          open={confirmOpen}
+          busy={deciding}
+          preview={confirm.preview}
+          checked={confirm.checked}
+          onCheckedChange={(checked) => setConfirm((c) => (c ? { ...c, checked } : c))}
+          notice={confirm.notice}
+          error={confirm.error}
+          onConfirm={() => void confirmNow()}
+          onCancel={() => !deciding && closeConfirm()}
+          afterClose={() => {
+            const focusAfter = afterCloseFocus.current ?? (() => submitRef.current?.focus());
+            afterCloseFocus.current = null;
+            focusAfter();
+          }}
+        />
+      )}
     </Card>
   );
 }

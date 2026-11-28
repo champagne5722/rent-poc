@@ -72,6 +72,12 @@ describe('審核台核對面板：還沒判定', () => {
     expect(html).not.toContain('謄本列印日期');
   });
 
+  it('還沒預覽時不出現確認的步驟，送出判定按鈕沒有錯誤可指（MIL-225 U1）', () => {
+    expect(html).not.toContain('確認判定結果');
+    expect(html).not.toContain('確認送出判定');
+    expect(html).not.toContain('decision-preview-error');
+  });
+
   it('原本單獨的登記名義人欄位不再預設出現', () => {
     expect(html).not.toContain('謄本上的登記名義人（已遮罩）');
   });
