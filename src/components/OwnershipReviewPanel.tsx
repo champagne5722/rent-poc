@@ -25,6 +25,8 @@ import {
 import { formatWaiting, queueTypeLabel } from '@/lib/practice-entities/display';
 import { statusPresentation } from '@/lib/status-presentation';
 import type { OwnershipReviewDetail } from '@/lib/ownership/desk';
+import type { OwnershipConflictView } from '@/lib/types';
+import ConflictCase from './ownership/conflict/ConflictCase';
 import OutcomeConfirmModal from './ownership/OutcomeConfirm';
 import RosterEditor, { focusRosterField } from './ownership/RosterEditor';
 import RosterReview from './ownership/RosterReview';
@@ -38,6 +40,7 @@ import styles from './OwnershipReviewPanel.module.css';
 // 項目停在待處理（held）時，只有營運者看得到說明，也不再顯示判定表單，並唯讀顯示暫存的所有權部草稿。
 // 所有權部（MIL-223）：兩項都相符時必須填謄本的所有權部，登記名義人由申請人那一列帶入。
 // 任一項不符時不填所有權部，改填「謄本上的登記名義人（已遮罩）」。已判定的項目唯讀顯示記下的所有權部。
+// 矛盾個案（MIL-225 畫面段二）：項目有個案時，個案區塊取代判定表單（src/components/ownership/conflict/）。
 // 送出判定（MIL-225 畫面段 U1）：表單驗證通過後先打預覽 route，在確認的步驟顯示結果，營運者確認後才送出判定。
 // 流程的規則（預覽失敗不送出、所有權變更帶 confirm_ownership_change、409 後重新預覽）在 lib/ownership/decision-flow.ts。
 
@@ -433,8 +436,9 @@ function ResultPanel({ detail }: { detail: OwnershipReviewDetail }) {
   );
 }
 
-function Inner({ detail }: { detail: OwnershipReviewDetail }) {
+function Inner({ detail, conflict }: { detail: OwnershipReviewDetail; conflict: OwnershipConflictView | null }) {
   const { item, submission } = detail;
+  const conflictOpen = conflict?.status === 'open';
   const status = ownershipItemStatus(item);
   const open = item.status === 'open';
   const step = nextStepFor(detail, submission !== null);
@@ -476,9 +480,23 @@ function Inner({ detail }: { detail: OwnershipReviewDetail }) {
       ) : (
         <>
           <ComparePanels detail={detail} />
-          {open && !item.held && <DecisionForm itemId={item.id} />}
+          {conflict && (
+            <ConflictCase
+              itemId={item.id}
+              conflict={conflict}
+              laterSubmission={{
+                submittedAt: submission.submitted_at,
+                acquiredAt: submission.acquired_at,
+                fileName: submission.file_name,
+                fileUrl: detail.fileUrl,
+              }}
+              draft={detail.roster?.status === 'draft' ? detail.roster : null}
+            />
+          )}
+          {!conflict && open && !item.held && <DecisionForm itemId={item.id} />}
           {!open && <ResultPanel detail={detail} />}
-          {detail.roster && (item.held || !open) && <RosterReview roster={detail.roster} />}
+          {/* 個案開著時，所有權部的草稿在個案區塊的比對裡顯示，這裡不重複，固定提示才只出現一次 */}
+          {detail.roster && !conflictOpen && (item.held || !open) && <RosterReview roster={detail.roster} />}
         </>
       )}
     </DetailPage>
@@ -486,10 +504,11 @@ function Inner({ detail }: { detail: OwnershipReviewDetail }) {
 }
 
 // 沿用其他審核台面板的做法：自己包 AntApp，message 才吃得到主題
-export default function OwnershipReviewPanel({ detail }: { detail: OwnershipReviewDetail }) {
+// conflict 是項目的矛盾個案（MIL-225 畫面段二），由頁面在伺服器端載入。沒有個案時是 null 或不傳。
+export default function OwnershipReviewPanel({ detail, conflict = null }: { detail: OwnershipReviewDetail; conflict?: OwnershipConflictView | null }) {
   return (
     <AntApp>
-      <Inner detail={detail} />
+      <Inner detail={detail} conflict={conflict} />
     </AntApp>
   );
 }

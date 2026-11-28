@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   NOTICE_CATALOG,
+  CO_OWNER_DISCLOSURE_LINE,
   NOTICE_TYPES,
   currentNotice,
   findNotice,
@@ -9,6 +10,36 @@ import {
 } from './notices';
 
 // MIL-84 AC1：四種告知都是程式內常數，帶類型與版本，文字標示待法務確認。
+
+describe('謄本與身分證件個資告知：其他登記所有權人會看到的資料（MIL-225 畫面段二）', () => {
+  const versions = NOTICE_CATALOG.transcript_id_pii;
+
+  it('第二版是目前版本，第一版仍留在清單裡', () => {
+    expect(versions.map((v) => v.version)).toEqual([1, 2]);
+    expect(currentNotice(NOTICE_CATALOG, 'transcript_id_pii').version).toBe(2);
+  });
+
+  it('第一版的文字沒有改（舊的同意紀錄存的是它的雜湊）', () => {
+    expect(textSha256(versions[0].text)).toBe('1d697625f102c24a5a2c8dc25988d176194fb759d27beb90f67fb46a792ba8c4');
+    expect(versions[0].text).not.toContain('其他登記所有權人');
+  });
+
+  it('第二版寫明其他登記所有權人看得到與看不到的資料，放在利用方式之後、利用期間之前', () => {
+    const text = versions[1].text;
+    expect(text).toContain(CO_OWNER_DISCLOSURE_LINE);
+    expect(text).toContain('對方會看到謄本所有權部的遮罩姓名與應有部分');
+    expect(text).toContain('對方看不到你的聯絡方式、你上傳的謄本檔、你建立的租賃單位、設備與租金');
+    expect(text.indexOf('利用方式：')).toBeLessThan(text.indexOf('其他登記所有權人'));
+    expect(text.indexOf('其他登記所有權人')).toBeLessThan(text.indexOf('利用期間：'));
+  });
+
+  it('第二版除了多這一段與標示不再寫「第一版」，其餘與第一版相同', () => {
+    const strip = (t: string) => t.replace(/^[^\n]*\n\n/, '').replace(CO_OWNER_DISCLOSURE_LINE, '');
+    expect(strip(versions[1].text)).toBe(strip(versions[0].text));
+    expect(versions[1].text).not.toContain('第一版');
+    expect(versions[1].text).toContain('待法務確認');
+  });
+});
 
 describe('告知文字常數', () => {
   it('四種告知類型齊全', () => {

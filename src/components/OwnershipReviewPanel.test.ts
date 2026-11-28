@@ -3,7 +3,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { OwnershipReviewDetail } from '@/lib/ownership/desk';
-import type { OwnershipRosterReview } from '@/lib/types';
+import type { OwnershipConflictView, OwnershipRosterReview } from '@/lib/types';
+import { OWNERSHIP_ROSTER_NOTICE } from '@/lib/ownership/messages';
+import { conflictView, draftRoster } from './ownership/conflict/test-fixtures';
 import OwnershipReviewPanel from './OwnershipReviewPanel';
 
 // 審核台的核對面板（MIL-223 畫面段）：判定表單、被個案擋住時的草稿、已判定時記下的所有權部。
@@ -115,5 +117,53 @@ describe('審核台核對面板：已判定', () => {
     const mismatch = render(detail({ open: false, held: false, roster: null, resolution: 'failed' }));
     expect(mismatch).toContain('判定結果');
     expect(mismatch).not.toContain('謄本的所有權部');
+  });
+});
+
+// 矛盾個案（MIL-225 畫面段二）：項目有個案時，個案區塊取代判定表單，所有權部的固定提示只出現一次。
+describe('審核台核對面板：有矛盾個案', () => {
+  const withConflict = (d: OwnershipReviewDetail, conflict: OwnershipConflictView | null) =>
+    renderToStaticMarkup(createElement(OwnershipReviewPanel, { detail: d, conflict }));
+  const openDetail = (over: { conflictStatus?: 'open' | 'decided' } = {}) => {
+    const d = detail({ open: true, held: true, roster: { ...draftRoster } });
+    return { ...d, item: { ...d.item, conflictId: '01JCONFLICT0000000000000001', conflictStatus: over.conflictStatus ?? 'open' } } as OwnershipReviewDetail;
+  };
+
+  it('個案還開著：顯示個案區塊與三種決定，取代判定表單', () => {
+    const html = withConflict(openDetail(), conflictView());
+    expect(html).toContain('兩方都通過核對，需要你決定');
+    expect(html).toContain('先前的一方');
+    expect(html).toContain('所有權部比對');
+    expect(html).toContain('送出決定');
+    expect(html).not.toContain('送出判定');
+    expect(html).not.toContain('建號是否與謄本相符');
+  });
+
+  it('草稿在所有權部比對裡顯示，不再另外顯示暫存草稿的區塊，固定提示只有一次', () => {
+    const html = withConflict(openDetail(), conflictView());
+    expect(html).not.toContain('謄本的所有權部（暫存草稿）');
+    expect(html.split(OWNERSHIP_ROSTER_NOTICE)).toHaveLength(2);
+  });
+
+  it('個案已決定：顯示決定，項目已處理，所有權部只有一個區塊', () => {
+    const d = detail({ open: false, held: false, roster: { ...draftRoster, status: 'recorded' }, resolution: 'match' });
+    const decidedDetail = { ...d, item: { ...d.item, conflictId: '01JCONFLICT0000000000000001', conflictStatus: 'decided' as const } } as OwnershipReviewDetail;
+    const html = withConflict(
+      decidedDetail,
+      conflictView({ status: 'decided', decision: 'coexist', decisionReason: '同為共有人', decidedBy: '營運者甲', decidedAt: '2026-11-28T04:00:00.000Z', affectedCaseCount: 0 }),
+    );
+    expect(html).toContain('個案的決定');
+    expect(html).toContain('加入為共有人');
+    expect(html).toContain('判定結果');
+    expect(html).not.toContain('送出決定');
+    expect(html).not.toContain('所有權部比對');
+    expect(html.split(OWNERSHIP_ROSTER_NOTICE)).toHaveLength(2);
+  });
+
+  it('沒有個案時畫面與以前相同：沒有個案區塊', () => {
+    const html = withConflict(detail({ open: true, held: false, roster: null }), null);
+    expect(html).toContain('送出判定');
+    expect(html).not.toContain('所有權部比對');
+    expect(html).not.toContain('送出決定');
   });
 });
