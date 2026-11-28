@@ -6,13 +6,21 @@ import { useRouter } from 'next/navigation';
 import type { EquipmentItem, EquipmentVocabularyItem, PropertyGroupUnit, Registration } from '@/lib/types';
 import { PROPERTY_TYPES } from '@/lib/types';
 import { AnchorSection } from '@/components/AnchorFields';
-import { buildAnchorPayload } from '@/lib/properties/anchor-form';
+import {
+  buildPropertyPayload,
+  EQUIPMENT_AFTER_ESTABLISHED_NOTE,
+  propertyEditorMode,
+  saveErrorMessage,
+  showsEquipmentField,
+  type PropertyEditorMode,
+} from '@/lib/properties/editor-form';
 import { registerOutcome, REGISTRATION_UPDATED_MESSAGE } from '@/lib/properties/registration-display';
 import styles from './PropertyEditorModal.module.css';
 
 // 物件的登錄與編輯表單（MIL-177、MIL-221）。從物件列表拆出來：列表只管列與篩選，表單的狀態與 API 呼叫都在這裡。
 // 登錄是送出登錄申請，不是建立物件（ADR-0031）：送出成功後導到那一份申請的詳情頁，訊息寫「已送出登錄申請」。
-// 編輯登錄申請時不出現設備欄位：設備與分租單位、照片一樣，物件成立後才能使用。
+// 設備與分租單位、照片一樣，物件成立後才能使用（MIL-222）：登錄新物件與編輯登錄申請都不出現設備欄位。
+// 登錄新物件改放一句說明，送出的設備是空陣列。編輯登錄申請把現有設備原樣送回。判定與 payload 在 editor-form.ts。
 // 欄位錯誤在離開欄位時才顯示，送出失敗時焦點移到第一個錯誤欄位（docs/agents/frontend-guidance.md F8、F9）。
 // 成功後呼叫 onSaved，由列表或詳情請 server component 重新載入。建號只在登錄時填，修正建號在詳情頁。
 
@@ -100,6 +108,27 @@ function EquipmentPicker({ vocabulary, value = [], onChange, onAddCustom }: Equi
   );
 }
 
+interface EquipmentSectionProps {
+  mode: PropertyEditorMode;
+  vocabulary: EquipmentVocabularyItem[];
+  onAddCustom: (name: string) => Promise<boolean>;
+}
+
+// 設備欄位區。已成立的物件顯示編輯器，登錄新物件顯示說明，登錄申請不顯示。放在 Form 裡使用。
+export function EquipmentSection({ mode, vocabulary, onAddCustom }: EquipmentSectionProps) {
+  if (showsEquipmentField(mode)) {
+    return (
+      <Form.Item name="equipment" label="附屬設備">
+        <EquipmentPicker vocabulary={vocabulary} onAddCustom={onAddCustom} />
+      </Form.Item>
+    );
+  }
+  if (mode === 'new') {
+    return <Typography.Paragraph type="secondary">{EQUIPMENT_AFTER_ESTABLISHED_NOTE}</Typography.Paragraph>;
+  }
+  return null;
+}
+
 export interface PropertyEditorModalProps {
   /** 要編輯的單位或登錄申請，或 'new' 表示登錄物件。null 表示關閉。 */
   editing: PropertyGroupUnit | Registration | 'new' | null;
@@ -145,9 +174,10 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
 
   // 表單每次開啟都重新掛載，初始值是目前要編輯的單位。建號不在這裡改：補建號與修正建號在詳情頁。
   // 不用 Modal 的 forceRender：它會在 hydration 時渲染 server 沒有輸出的 portal，造成 hydration 不一致（MIL-190）
-  const registration = editing !== null && editing !== 'new' && 'stage' in editing && editing.stage === 'registration';
+  const mode = editing === null ? null : propertyEditorMode(editing);
+  const registration = mode === 'registration';
   const initialValues = useMemo(() => {
-    if (editing === null || editing === 'new') return { type: '整層住家', equipment: [] };
+    if (editing === null || editing === 'new') return { type: '整層住家' };
     const { unit: _unit, archived_at: _archivedAt, ...rest } = editing;
     void _unit;
     void _archivedAt;
@@ -162,10 +192,7 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
     });
     if (!values) return;
     const isNew = editing === 'new';
-    // 只有登錄時送建號；修改物件或申請不動建號。申請的設備欄位不出現，原樣送回，不清掉既有資料
-    const payload = isNew
-      ? { ...values, anchor: buildAnchorPayload(values.anchor) }
-      : { ...values, ...(registration ? { equipment: (editing as Registration).equipment } : {}), anchor: undefined };
+    const payload = buildPropertyPayload(editing as PropertyGroupUnit | Registration | 'new', values);
     setSaving(true);
     try {
       const res = await fetch(isNew ? '/api/properties' : `/api/properties/${(editing as PropertyGroupUnit).id}`, {
@@ -174,7 +201,8 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        message.error((await res.json()).error ?? '儲存失敗');
+        // 後端擋下設備時（409，property_not_established）回固定訊息，原文顯示
+        message.error(saveErrorMessage(await res.json().catch(() => null)));
         return;
       }
       const json = (await res.json().catch(() => ({}))) as { data?: { id?: string; existing?: boolean } };
@@ -224,11 +252,7 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
             <InputNumber min={0} step={1000} className={styles.rentInput} />
           </Form.Item>
         </Flex>
-        {!registration && (
-          <Form.Item name="equipment" label="附屬設備">
-            <EquipmentPicker vocabulary={vocabulary} onAddCustom={addCustomEquipment} />
-          </Form.Item>
-        )}
+        {mode && <EquipmentSection mode={mode} vocabulary={vocabulary} onAddCustom={addCustomEquipment} />}
         <Form.Item name="note" label="備註">
           <Input.TextArea rows={2} />
         </Form.Item>
