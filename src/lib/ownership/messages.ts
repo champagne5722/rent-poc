@@ -77,3 +77,15 @@ export const HELD_MESSAGE = '兩項都相符，但這個鍵已有其他已核對
  */
 export const CONFLICT_CONTACT_DRAFT =
   '平台在核對你登錄的物件時，需要再確認你提供的謄本。請問你能否補充說明所有權的取得情形？我們會在確認後通知你結果。';
+
+// 營運者決定矛盾個案時，決定不能做的說明（MIL-225 資料段三）。只回給平台營運者，錯誤碼與 src/lib/ownership/conflict-decision.ts 的 CONFLICT_BLOCK_CODES 相同。
+
+/** 後來的成立沒有第二道確認。什麼都沒寫。 */
+export const CONFLICT_UNCONFIRMED_MESSAGE = '後來的成立會讓先前的一方失效，並可能換成新的所有權部。請看過預覽的數字，再確認一次';
+
+export const CONFLICT_BLOCK_MESSAGES = {
+  draft_older_than_roster:
+    '申請人的謄本列印日期不比平台已有的新。用舊的謄本取代新的會讓平台的資料不正確，所以不能讓後來的成立，也不能加入為共有人。請改選後來的不成立',
+  coexist_roster_mismatch: '申請人的謄本與平台已有的所有權部對不起來，或那一列已有人，所以不能加入為共有人。請改選其他決定',
+  conflict_needs_reopen: '個案開啟之後情況已變，或這個鍵上有多個先前的所有權人，無法照原來的情況決定。請改選後來的不成立，請申請人重新送件',
+} as const;

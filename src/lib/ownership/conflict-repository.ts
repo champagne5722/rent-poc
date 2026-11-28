@@ -1,4 +1,5 @@
 import type { OrgTx } from '../pg/with-tx';
+import type { ConflictBlockCode } from './conflict-decision';
 import type { OutcomePreviewResult } from './outcome';
 import type { RosterInput } from './roster';
 import type {
@@ -7,6 +8,9 @@ import type {
   OwnershipConflictContactChannel,
   OwnershipConflictContactTarget,
   OwnershipConflictDecision,
+  OwnershipConflictDecisionPreview,
+  OwnershipConflictOpenReason,
+  OwnershipConflictRosterView,
   OwnershipConflictSide,
   OwnershipConflictView,
 } from '../types';
@@ -89,6 +93,22 @@ interface RawConflict {
   later: RawSide;
   earlier: RawSide;
   contacts: RawContact[];
+  open_reason: OwnershipConflictOpenReason | null;
+  earlier_live_count: number;
+  unlinked_live_count: number;
+  existing_roster: {
+    printed_on: string;
+    ownership_type: 'sole' | 'common' | 'joint';
+    rows: Array<{
+      row_no: number;
+      registration_seq: string | null;
+      holder_masked: string;
+      share_num: number;
+      share_den: number;
+      share_presumed: boolean;
+      link: 'live' | 'lapsed' | null;
+    }>;
+  } | null;
 }
 
 const iso = (value: string | null | undefined): string | null => (value ? new Date(value).toISOString() : null);
@@ -141,6 +161,26 @@ export async function getConflict(tx: OrgTx, itemId: string): Promise<OwnershipC
         recordedAt: new Date(k.recorded_at).toISOString(),
       }),
     ),
+    openReason: c.open_reason ?? null,
+    earlierLiveCount: Number(c.earlier_live_count ?? 0),
+    unlinkedLiveCount: Number(c.unlinked_live_count ?? 0),
+    existingRoster: c.existing_roster ? toRosterView(c.existing_roster) : null,
+  };
+}
+
+function toRosterView(raw: NonNullable<RawConflict['existing_roster']>): OwnershipConflictRosterView {
+  return {
+    printedOn: raw.printed_on,
+    ownershipType: raw.ownership_type,
+    rows: raw.rows.map((r) => ({
+      rowNo: r.row_no,
+      registrationSeq: r.registration_seq,
+      holderMasked: r.holder_masked,
+      shareNum: r.share_num,
+      shareDen: r.share_den,
+      sharePresumed: r.share_presumed,
+      link: r.link,
+    })),
   };
 }
 
@@ -169,21 +209,34 @@ export interface ConflictNotice {
   body: string;
 }
 
-export type DecideConflictRow = { outcome: OwnershipConflictDecision | 'not_found' | 'already_decided'; affectedCaseCount: number };
+/** 失效通知的固定內容。ids 是預先產生的通知編號，資料庫函式依序取用，數量不得少於失效的節點數。 */
+export interface ConflictLapsedNotice {
+  kind: string;
+  title: string;
+  body: string;
+  ids: string[];
+}
+
+/** 決定函式回的結果。後三種是「不能做，什麼都沒寫」，needs_confirmation 是後來的成立沒帶第二道確認。 */
+export type DecideConflictOutcome = OwnershipConflictDecision | 'not_found' | 'already_decided' | 'needs_confirmation' | ConflictBlockCode;
+
+export type DecideConflictRow = { outcome: DecideConflictOutcome; affectedCaseCount: number; lapsedCount: number };
 
 /**
  * 決定。後來的一方的 operator 脈絡。通知由呼叫端依決定提供，資料庫只檢查形狀並寫進各自的組織。
- * 不合格的輸入丟 22023，個案或項目狀態不符丟 55000，鍵有多個並存的節點時讓後來的成立丟 0A000。
+ * 不合格的輸入丟 22023，個案或項目狀態不符丟 55000。後來的成立要帶 confirmOwnershipChange: true。
+ * 決定不能做時不丟錯，回 outcome 是錯誤碼（draft_older_than_roster、coexist_roster_mismatch、conflict_needs_reopen）或 needs_confirmation，什麼都沒寫。
  */
 export async function decideConflict(
   tx: OrgTx,
   itemId: string,
   decision: { decision: OwnershipConflictDecision; reason: string; basis: OwnershipConflictBasis | null },
   decisionId: string,
-  notices: { later: ConflictNotice; earlier: ConflictNotice | null },
+  notices: { later: ConflictNotice; earlier: ConflictLapsedNotice | null },
+  confirmOwnershipChange = false,
 ): Promise<DecideConflictRow> {
-  const { rows } = await tx.query<{ outcome: DecideConflictRow['outcome']; affected_case_count: number }>(
-    'SELECT outcome, affected_case_count FROM registry.decide_ownership_conflict($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)',
+  const { rows } = await tx.query<{ outcome: DecideConflictRow['outcome']; affected_case_count: number; lapsed_count: number }>(
+    'SELECT outcome, affected_case_count, lapsed_count FROM registry.decide_ownership_conflict($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8)',
     [
       itemId,
       decision.decision,
@@ -192,7 +245,39 @@ export async function decideConflict(
       decisionId,
       JSON.stringify(notices.later),
       notices.earlier ? JSON.stringify(notices.earlier) : null,
+      confirmOwnershipChange,
     ],
   );
-  return { outcome: rows[0].outcome, affectedCaseCount: Number(rows[0].affected_case_count) };
+  return { outcome: rows[0].outcome, affectedCaseCount: Number(rows[0].affected_case_count), lapsedCount: Number(rows[0].lapsed_count) };
+}
+
+interface RawDecisionPreview {
+  decision: OwnershipConflictDecision;
+  status: 'open' | 'decided';
+  allowed?: boolean;
+  block_code?: ConflictBlockCode | null;
+  branch?: string | null;
+  needs_confirmation?: boolean;
+  lapsing_org_count?: number;
+  active_case_count?: number;
+}
+
+/**
+ * 預覽一種決定會做什麼（MIL-225 資料段三）。平台脈絡，唯讀：不進登錄方的組織，不寫任何表與鏈。
+ * 項目沒有個案回 null。個案已決定回 status 是 decided。結果只代表現在，決定時資料庫在鎖內重算。
+ */
+export async function previewDecision(tx: OrgTx, itemId: string, decision: OwnershipConflictDecision): Promise<OwnershipConflictDecisionPreview | null> {
+  const { rows } = await tx.query<{ r: RawDecisionPreview | null }>('SELECT registry.preview_ownership_conflict($1, $2) AS r', [itemId, decision]);
+  const r = rows[0]?.r;
+  if (!r) return null;
+  return {
+    decision: r.decision,
+    status: r.status,
+    allowed: r.allowed ?? false,
+    blockCode: r.block_code ?? null,
+    branch: r.branch ?? null,
+    needsConfirmation: r.needs_confirmation ?? false,
+    lapsingOrgCount: r.lapsing_org_count ?? 0,
+    activeCaseCount: r.active_case_count ?? 0,
+  };
 }

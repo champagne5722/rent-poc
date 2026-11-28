@@ -240,7 +240,7 @@ describe('物件何時成立', () => {
       const itemId = await openItem(kit.orgB, b.id);
       return { aId, bId: b.id, itemId };
     }
-    const decide = (itemId: string, decision: string) => decideConflictFlow(runs, itemId, { decision, reason: '已聯絡雙方', basis: decision === 'later_rejected' ? 'key_mismatch' : null });
+    const decide = (itemId: string, decision: string) => decideConflictFlow(runs, itemId, { decision, reason: '已聯絡雙方', basis: decision === 'later_rejected' ? 'key_mismatch' : null }, { confirmOwnershipChange: decision === 'later_prevails' });
 
     it('後來的成立：後來的申請併入先前已成立的物件，先前的節點失效，不換建號，之後這個建號只有一個已成立的物件', async () => {
       const { aId, bId, itemId } = await held();
@@ -458,7 +458,7 @@ describe('收回申請', () => {
     const b = await register(kit.orgB);
     await submit(kit.orgB, b.id);
     await judge(kit.orgB, b.id);
-    await decideConflictFlow(runs, await openItem(kit.orgB, b.id), { decision: 'later_prevails', reason: '後來的成立', basis: null });
+    await decideConflictFlow(runs, await openItem(kit.orgB, b.id), { decision: 'later_prevails', reason: '後來的成立', basis: null }, { confirmOwnershipChange: true });
     expect(await inOrg(kit.orgB, (tx) => withdrawRegistration(tx, b.id))).toBe('established');
   });
 

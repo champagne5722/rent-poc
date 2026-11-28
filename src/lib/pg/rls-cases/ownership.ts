@@ -165,7 +165,16 @@ const conflictFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason:
-        '營運者專用。回雙方的組織名稱與 ID、節點與送件 ID、遮罩的登記名義人、鍵與聯絡紀錄。不含主張的所有權人、信託資料、檔案 key 與 SHA-256，不讀組織表',
+        '營運者專用。回雙方的組織名稱與 ID、節點與送件 ID、遮罩的登記名義人、鍵與聯絡紀錄。MIL-225 資料段三多回開啟原因、別的組織已驗證的節點數、其中沒有對應的節點數，與先前一方的存續錨點上最新的所有權部（每一列只有遮罩姓名、應有部分與對應狀態 live、lapsed 或沒有，不含任何組織或節點的 ID）。不含主張的所有權人、信託資料、檔案 key 與 SHA-256，不讀組織表',
+    },
+  },
+  'registry.preview_ownership_conflict': {
+    probe: null,
+    reason: PLATFORM_ONLY,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '營運者專用的唯讀預覽（MIL-225 資料段三）。回 jsonb：決定、個案狀態、能不能做與不能做的錯誤碼、資料動作的種類、是否需要第二道確認，以及失效的節點數 lapsing_org_count 與進行中的案件總數 active_case_count 兩個總數。算案件數時暫時切換 app.org_id 逐一讀失效組織的案件（依節點 ID 排序），用完還原。只回總數，不回任何組織、案件、節點、物件或所有權部的內容。在平台脈絡呼叫，不進登錄方的組織，所以任何組織的鏈都沒有存取事件。不寫任何表',
     },
   },
   'registry.record_ownership_contact': {
@@ -182,7 +191,7 @@ const conflictFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason:
-        '營運者專用的寫入函式，在後來的一方的 operator 脈絡內執行。回決定與進行中的案件數。寫給雙方的通知與稽核事件不含另一方的任何資料',
+        '營運者專用的寫入函式，在後來的一方的 operator 脈絡內執行。回決定（或不能做的錯誤碼）、失效的組織進行中的案件總數與失效的節點數。MIL-225 資料段三：後來的成立可能讓多個組織失效，逐一切換 app.org_id（依節點 ID 排序，每圈還原）寫固定文字的通知與稽核事件，不提到任何人。留下來的一方沒有任何寫入。平台鏈的決定事件只記決定與失效的節點數，不記組織名稱',
     },
   },
 };
@@ -210,11 +219,11 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   },
   'registry.ownership_roster_links': {
     reason:
-      '所有權部的對應（MIL-223）。只經 record_ownership_roster 與 decide_ownership_check 的加入共有人路徑（MIL-225）寫入。讀取函式只用它算 is_mine，不回組織與節點 ID。觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
+      '所有權部的對應（MIL-223）。只經 record_ownership_roster、decide_ownership_check 的加入共有人路徑與 decide_ownership_conflict 的決定路徑（MIL-225）寫入。讀取函式只用它算 is_mine，不回組織與節點 ID。觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
   },
   'registry.ownership_roster_drafts': {
     reason:
-      '所有權部草稿（MIL-223）。只經 precheck_ownership_conflict 與 decide_ownership_check 寫入，經 ownership_roster_for_item 讀取（營運者）。被擋住的組織自己讀不到，app_rw 沒有任何權限',
+      '所有權部草稿（MIL-223）。只經 precheck_ownership_conflict 與 decide_ownership_check 寫入，經 ownership_roster_for_item 讀取（營運者），決定個案時由 decide_ownership_conflict 與 analyze_ownership_conflict 讀取（MIL-225）。被擋住的組織自己讀不到，app_rw 沒有任何權限',
   },
 };
 
