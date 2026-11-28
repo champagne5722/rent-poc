@@ -115,6 +115,17 @@ export const AUDIT_ACTIONS = [
   'deposit.confirm',
   'report.generate',
   'rent_reminder.manual',
+
+  // 點交紀錄（MIL-135）：payload 只放紀錄 ID、種類、狀態與數量，不放度數、屋況描述、補充內容與檔名。
+  // 命名用 inspection：handover 是移交包，不得混用
+  'inspection.create', // 出租方建立點交紀錄，payload 放紀錄 ID、種類與設備列數
+  'inspection.update', // 出租方改草稿，payload 放紀錄 ID 與被改的欄位名稱
+  'inspection.submit', // 出租方送出，視為出租方確認。payload 放紀錄 ID、種類與通知的承租人數
+  'inspection.photo_add', // 草稿或補充紀錄新增照片，payload 放照片 ID 與位元組數，不放檔名
+  'inspection.photo_remove', // 草稿刪除照片，payload 放照片 ID
+  'inspection.confirm', // 承租人確認，寫在案件所在組織的鏈，行為者是承租人。payload 放紀錄 ID、已確認人數與必須確認的人數
+  'inspection.complete', // 全部承租人確認，紀錄進入已確認。與最後一筆 inspection.confirm 同一個交易
+  'inspection.supplement', // 補充紀錄（含承租人不同意）。payload 放紀錄 ID、補充紀錄 ID、作者一方與立場
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
