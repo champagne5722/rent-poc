@@ -20,7 +20,7 @@ import {
   TRUST_FIELDS,
   type TrustField,
 } from '@/lib/ownership/forms';
-import { AWAITING_REVIEW_MESSAGE, NOT_SUBMITTED_MESSAGE } from '@/lib/ownership/messages';
+import { AWAITING_REVIEW_MESSAGE, LAPSED_NOTIFICATION, NOT_SUBMITTED_MESSAGE } from '@/lib/ownership/messages';
 import type { OwnershipSubmissionView, PropertyOwnership, RegistrationStep } from '@/lib/types';
 import { trustDescriptionItems } from './ownership/trust';
 import styles from './OwnershipPanel.module.css';
@@ -154,7 +154,7 @@ function StatusBlock({
           !ownership.has_key
             ? `${registration ? '這份登錄申請' : '這個物件'}還沒有建號。請先補建號，再上傳謄本。`
             : ownershipChanged
-              ? '所有權登記已變更，物件唯讀，不能上傳謄本。'
+              ? LAPSED_NOTIFICATION.body
               : archived
                 ? '物件已封存，不能上傳謄本。'
                 : NOT_SUBMITTED_MESSAGE

@@ -21,6 +21,17 @@ export type OwnershipOutcome = (typeof OWNERSHIP_OUTCOMES)[number];
  */
 export type OutcomePreview = OwnershipOutcome | 'held' | 'failed';
 
+/**
+ * 預覽函式的回傳（registry.preview_ownership_outcome，jsonb）。route 的回應是 { data: OutcomePreviewResult }。
+ * 兩個數字只在結果是 ownership_change 時出現：會失效的組織數，與這些組織進行中的案件總數。
+ * 只有總數，沒有任何組織、案件或節點的 ID 與名稱。
+ */
+export interface OutcomePreviewResult {
+  outcome: OutcomePreview;
+  lapsing_org_count?: number;
+  active_case_count?: number;
+}
+
 /** 既有所有權部的一列，加上這一列的對應狀態。 */
 export interface ExistingRosterRow {
   registration_seq: string | null;

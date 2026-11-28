@@ -210,7 +210,9 @@ describe('預覽 route：只有平台營運者，只讀', () => {
     expect(await json(await preview(b.itemId, 2))).toEqual({ data: { outcome: 'join' } });
     expect(await json(await preview(b.itemId, 1))).toEqual({ data: { outcome: 'conflict' } });
     const newer = { printed_on: '2026-11-26', ownership_type: 'sole', rows: [{ holder_masked: '陳○生', is_applicant: true }] };
-    expect(await json(await deskPreview(req({ key_match: true, holder_match: true, roster: newer }), ctx(b.itemId)))).toEqual({ data: { outcome: 'ownership_change' } });
+    expect(await json(await deskPreview(req({ key_match: true, holder_match: true, roster: newer }), ctx(b.itemId)))).toEqual({
+      data: { outcome: 'ownership_change', lapsing_org_count: 1, active_case_count: 0 },
+    });
     const older = { ...newer, printed_on: '2026-11-01' };
     expect(await json(await deskPreview(req({ key_match: true, holder_match: true, roster: older }), ctx(b.itemId)))).toEqual({ data: { outcome: 'conflict' } });
   });
@@ -265,11 +267,11 @@ describe('規則 2：弟弟按下通過就加入同一筆物件', () => {
     expect((await decide(b.itemId, 2)).status).toBe(409);
   });
 
-  it('第三個組織的謄本不同：仍然走個案，回 held', async () => {
+  it('第三個組織的謄本不同而且列印日期比較舊：仍然走個案，回 held（較新的是規則 3，見 ownership-change.route.test.ts）', async () => {
     await wangEstablished();
     const b = await submitted(kit.kit.orgB);
     await actAsOperator();
-    const chen = { printed_on: '2026-11-26', ownership_type: 'sole', rows: [{ holder_masked: '陳○生', is_applicant: true }] };
+    const chen = { printed_on: '2026-11-01', ownership_type: 'sole', rows: [{ holder_masked: '陳○生', is_applicant: true }] };
     const res = await deskDecision(req({ key_match: true, holder_match: true, reason: '謄本相符', roster: chen }), ctx(b.itemId));
     expect((await json(res)).data.outcome).toBe('held');
   });

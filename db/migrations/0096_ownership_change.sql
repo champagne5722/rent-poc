@@ -449,3 +449,473 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION registry.get_ownership_roster(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.get_ownership_roster(text) TO app_rw;
+
+-- 7. 稽核：平台鏈的所有權變更事件 -------------------------------------------------------------------------------
+-- 與 0085 的 audit.append_platform_ownership_conflict 相同的做法：audit.append 的鏈由 app.org_id 決定，
+-- 營運者在組織脈絡寫不到平台鏈，這裡開一個窄的入口，只給下面的定義者函式使用。
+-- 誰能呼叫：只有 app_owner。app_rw 與 PUBLIC 沒有 EXECUTE。
+-- 寫什麼：只收一個固定動作 ownership.change.apply。行為者是營運者。物件是新的所有權部。payload 由呼叫的函式組，只放失效的節點數。
+--   不放組織名稱、組織 ID、節點 ID 與遮罩姓名。
+-- 鎖的順序：先寫組織鏈，最後寫平台鏈（與 0085 相同）。
+SET LOCAL ROLE audit_owner;
+
+CREATE FUNCTION audit.append_platform_ownership_change(p_operator text, p_roster_id text, p_payload jsonb)
+RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_platform text;
+BEGIN
+  SELECT o.id INTO v_platform FROM control.orgs o WHERE o.kind = 'platform';
+  IF v_platform IS NULL THEN
+    RAISE EXCEPTION '找不到平台組織，無法寫入平台鏈';
+  END IF;
+  PERFORM audit.write_event(
+    v_platform, CASE WHEN p_operator IS NULL THEN 'system' ELSE 'operator' END, p_operator,
+    'ownership.change.apply', 'ownership_roster', p_roster_id, coalesce(p_payload, '{}'::jsonb));
+END
+$$;
+
+REVOKE ALL ON FUNCTION audit.append_platform_ownership_change(text, text, jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION audit.append_platform_ownership_change(text, text, jsonb) TO app_owner;
+
+-- 回到 app_owner（不是 RESET ROLE：runner 用 SET LOCAL ROLE 切成 app_owner，RESET 會回到管理者）
+SET LOCAL ROLE app_owner;
+
+-- 8. 預覽（改簽名，改寫 0095）-----------------------------------------------------------------------------------
+-- 回傳從 text 改成 jsonb，所以先 DROP 再重建並重新授權。
+-- 誰能呼叫：app_rw，而且必須是平台營運者在平台組織的脈絡（assert_operator），與 0095 相同。
+--   業者與其他組織成員呼叫會被拒（42501）。在登錄方的組織脈絡也會被拒，所以不會在登錄方的鏈寫存取事件。
+-- 回傳 jsonb：
+--   { "outcome": "establish" | "join" | "conflict" | "held" | "failed" | "resolved" }
+--   { "outcome": "ownership_change", "lapsing_org_count": 失效的組織數, "active_case_count": 這些組織進行中的案件總數 }
+--   NULL  項目不存在，或不是出租權源項目。
+-- 兩個數字只在所有權變更時出現。算案件數要讀別的組織的案件：暫時切換 app.org_id 逐一讀，用完還原。
+--   只回總數，不回任何組織、案件、節點的 ID 或名稱。不寫任何表，不寫任何鏈（沒有 operator.access 事件）。
+--   進行中是指案件狀態不是 closed、aborted、terminated、expired（與 0088 的決定函式相同）。
+-- 無法分辨時（classify 回 conflict）不會出現數字，回 conflict。
+-- 取同一個鍵的建議鎖，讓預覽與同時進行的判定排隊，結果不會讀到一半的資料。
+-- 結果只代表現在。真正的結果由 decide_ownership_check 在鎖內重算，以它為準。
+DROP FUNCTION registry.preview_ownership_outcome(text, boolean, boolean, text, jsonb);
+CREATE FUNCTION registry.preview_ownership_outcome(
+  p_item_id       text,
+  p_key_match     boolean,
+  p_holder_match  boolean,
+  p_holder_masked text,
+  p_roster        jsonb DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = pg_catalog, registry, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_op      text := registry.assert_operator();
+  v_here    text := nullif(current_setting('app.org_id', true), '');
+  v_item    registry.review_items;
+  v_roster  jsonb;
+  v_key     jsonb;
+  v_out     text;
+  v_old     text;
+  v_p       record;
+  v_orgs    integer := 0;
+  v_cases   integer := 0;
+BEGIN
+  IF p_key_match IS NULL OR p_holder_match IS NULL OR NOT registry.holder_masked_acceptable(p_holder_masked) THEN
+    RAISE EXCEPTION '預覽需要兩項比對的結果與遮罩的登記名義人，登記名義人不得含證號' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT r.* INTO v_item FROM registry.review_items r WHERE r.id = p_item_id AND r.type = 'leasing_authority';
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+  IF v_item.status <> 'open' THEN
+    RETURN jsonb_build_object('outcome', 'resolved');
+  END IF;
+  IF EXISTS (SELECT 1 FROM registry.ownership_conflicts c WHERE c.item_id = p_item_id AND c.status = 'open') THEN
+    RETURN jsonb_build_object('outcome', 'held');
+  END IF;
+  IF NOT (p_key_match AND p_holder_match) THEN
+    RETURN jsonb_build_object('outcome', 'failed');
+  END IF;
+  IF p_roster IS NOT NULL THEN
+    v_roster := registry.normalize_ownership_roster(p_roster, p_holder_masked);
+  END IF;
+
+  v_key := v_item.payload -> 'claimed_key';
+  SELECT c.outcome, c.matched_roster_id INTO v_out, v_old
+    FROM registry.classify_ownership_outcome(
+      v_item.payload ->> 'claimant_org_id',
+      v_key ->> 'city_code', v_key ->> 'town_code', v_key ->> 'section_code', v_key ->> 'building_no', v_key ->> 'sub_no',
+      v_roster) c;
+  IF v_out <> 'ownership_change' THEN
+    RETURN jsonb_build_object('outcome', v_out);
+  END IF;
+
+  FOR v_p IN
+    SELECT p.org_id AS lapsing_org, p.anchor_id AS lapsing_anchor
+      FROM registry.ownership_change_plan(
+             v_old, v_item.payload ->> 'claimant_org_id',
+             v_key ->> 'city_code', v_key ->> 'town_code', v_key ->> 'section_code', v_key ->> 'building_no', v_key ->> 'sub_no', v_roster) p
+     WHERE p.kind = 'lapse'
+     ORDER BY p.node_id
+  LOOP
+    v_orgs := v_orgs + 1;
+    PERFORM set_config('app.org_id', v_p.lapsing_org, true);
+    v_cases := v_cases + (
+      SELECT count(*)::integer FROM org.cases cs
+       WHERE cs.rental_unit_id IN (SELECT u.id FROM registry.rental_units u WHERE u.anchor_id = v_p.lapsing_anchor)
+         AND cs.state NOT IN ('closed', 'aborted', 'terminated', 'expired'));
+  END LOOP;
+  PERFORM set_config('app.org_id', coalesce(v_here, ''), true);
+  RETURN jsonb_build_object('outcome', v_out, 'lapsing_org_count', v_orgs, 'active_case_count', v_cases);
+END
+$$;
+REVOKE ALL ON FUNCTION registry.preview_ownership_outcome(text, boolean, boolean, text, jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION registry.preview_ownership_outcome(text, boolean, boolean, text, jsonb) TO app_rw;
+
+-- 9. 平台脈絡的偵測（改寫 0095）-----------------------------------------------------------------------------------
+-- 簽名、授權與回傳不變：app_rw，平台營運者在平台組織的脈絡，只回 held 或 clear。
+-- 差異只有一處：結果是 ownership_change 時回 clear，不再開個案。無法分辨的情況由判定函式回 conflict，照舊開個案。
+-- 其他與 0095 逐行相同。
+CREATE OR REPLACE FUNCTION registry.precheck_ownership_conflict(
+  p_item_id       text,
+  p_key_match     boolean,
+  p_holder_match  boolean,
+  p_holder_masked text,
+  p_reason        text,
+  p_decision_id   text,
+  p_roster        jsonb DEFAULT NULL
+) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, registry, pg_temp
+AS $$
+DECLARE
+  v_op      text := registry.assert_operator();
+  v_item    registry.review_items;
+  v_org     text;
+  v_key     jsonb;
+  v_roster  jsonb;
+  v_outcome text;
+  v_earlier text;
+BEGIN
+  IF p_key_match IS NULL OR p_holder_match IS NULL OR p_decision_id IS NULL
+     OR NOT registry.holder_masked_acceptable(p_holder_masked)
+     OR btrim(coalesce(p_reason, '')) = '' OR length(p_reason) > 500 THEN
+    RAISE EXCEPTION '判定需要兩項比對的結果、遮罩的登記名義人與理由，登記名義人不得含證號' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT r.* INTO v_item FROM registry.review_items r WHERE r.id = p_item_id AND r.type = 'leasing_authority' FOR UPDATE;
+  IF NOT FOUND OR v_item.status <> 'open' THEN
+    RETURN 'clear';
+  END IF;
+  IF EXISTS (SELECT 1 FROM registry.ownership_conflicts c WHERE c.item_id = p_item_id AND c.status = 'open') THEN
+    RETURN 'held';
+  END IF;
+  IF NOT (p_key_match AND p_holder_match) THEN
+    RETURN 'clear';
+  END IF;
+  IF p_roster IS NOT NULL THEN
+    v_roster := registry.normalize_ownership_roster(p_roster, p_holder_masked);
+  END IF;
+
+  v_org := v_item.payload ->> 'claimant_org_id';
+  v_key := v_item.payload -> 'claimed_key';
+  PERFORM registry.ownership_key_lock(v_key ->> 'city_code', v_key ->> 'town_code', v_key ->> 'section_code', v_key ->> 'building_no', v_key ->> 'sub_no');
+  SELECT c.outcome, c.earlier_node_id INTO v_outcome, v_earlier
+    FROM registry.classify_ownership_outcome(
+      v_org, v_key ->> 'city_code', v_key ->> 'town_code', v_key ->> 'section_code', v_key ->> 'building_no', v_key ->> 'sub_no', v_roster) c;
+  IF v_outcome IN ('establish', 'join', 'ownership_change') THEN
+    RETURN 'clear';
+  END IF;
+
+  PERFORM registry.open_ownership_conflict(
+    p_item_id, v_op, v_org, v_item.subject_id, v_item.payload ->> 'submission_id', p_decision_id,
+    p_key_match, p_holder_match, p_holder_masked, p_reason, v_earlier);
+  IF v_roster IS NOT NULL THEN
+    PERFORM registry.store_roster_draft(p_decision_id, v_org, v_item.subject_id, v_roster);
+  END IF;
+  RETURN 'held';
+END
+$$;
+REVOKE ALL ON FUNCTION registry.precheck_ownership_conflict(text, boolean, boolean, text, text, text, jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION registry.precheck_ownership_conflict(text, boolean, boolean, text, text, text, jsonb) TO app_rw;
+
+-- 10. 判定（改簽名，改寫 0095）--------------------------------------------------------------------------------------
+-- 多兩個尾端參數，回傳多一個欄位，所以先 DROP 再重建並重新授權，不留舊的多載。授權不變：app_rw，operator 脈絡，
+-- app.org_id 是項目的登錄方組織，app.operator_id 必須是平台組織的成員。
+--   p_confirm_ownership_change  營運者第二道確認。結果是所有權變更而且這個參數不是 true 時，什麼都不寫，回 outcome = needs_confirmation。
+--   p_change_notice             失效通知的固定內容 { kind, title, body, ids }。ids 是 TypeScript 預先產生的 ULID 陣列
+--                               （資料庫沒有 ULID 產生器），函式依序取用。數量不夠或內容不合格丟 22023。
+--   回傳多 lapsed_count：這次所有權變更讓幾個節點失效（用了幾個通知 ID）。其他結果是 0。
+-- 兩項比對都相符時，在同一個鍵的鎖內重算結果。結果與偵測階段不同時，以這裡的為準：
+--   establish          規則 1。與 0095 相同。
+--   join               規則 2。與 0095 相同。
+--   ownership_change   規則 3。見下。
+--   conflict           規則 4。建立個案，存草稿，回 held。
+-- ownership_change 的資料動作，全部在同一個交易，順序固定：
+--   1. 先算好計畫（ownership_change_plan），之後的寫入不會改變它。依節點 ID 排序處理失效，鎖的順序固定。
+--   2. 判定紀錄與節點轉已驗證，與其他結果相同。
+--   3. 對每個失效的節點：暫時切換 app.org_id 到那個組織，補一筆 operator.access（工單號只含它自己的節點 ID），
+--      呼叫 lapse_ownership_node，寫 rental_right.revoke 事件，寫固定文字的站內通知，然後還原 app.org_id 與 app.ticket_id。
+--      還原用函式開頭記下的值，每一圈都做。
+--   4. 申請人的錨點併入存續的錨點（只改錨點，與規則 2 相同）。
+--   5. 記錄新的所有權部：記在存續的錨點，申請人那一列的對應寫他自己謄本的列印日期。
+--   6. 帶過來的對應：計畫裡 carry 的節點，在新所有權部的新列補一筆對應，carried = true。
+--   7. 已驗證的鍵：別的組織留下來的列（還沒有標記的）標成指向新的所有權部，再寫申請人的列，帶同一個標記。
+--      失效之後沒有別人留下時，申請人的列不帶標記，與規則 1 相同。
+--   8. 平台鏈寫一筆 ownership.change.apply，只記失效的節點數。
+--   9. 項目結案，原因是 match。
+-- 回傳的形狀與 establish 相同：outcome 是 verified，property_id 是申請人自己的物件。
+-- 申請人收到的通知與 email 由呼叫端依 outcome 寫，與 establish 相同。留下來的共有人什麼都不會收到，他的組織沒有任何寫入。
+DROP FUNCTION registry.decide_ownership_check(text, boolean, boolean, text, text, text, jsonb);
+CREATE FUNCTION registry.decide_ownership_check(
+  p_item_id                  text,
+  p_key_match                boolean,
+  p_holder_match             boolean,
+  p_holder_masked            text,
+  p_reason                   text,
+  p_decision_id              text,
+  p_roster                   jsonb DEFAULT NULL,
+  p_confirm_ownership_change boolean DEFAULT false,
+  p_change_notice            jsonb DEFAULT NULL
+)
+RETURNS TABLE (outcome text, node_id text, property_id text, status text, lapsed_count integer)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = registry, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_op         text := registry.assert_platform_operator();
+  v_org        text := nullif(current_setting('app.org_id', true), '');
+  v_ticket     text := coalesce(current_setting('app.ticket_id', true), '');
+  v_item       registry.review_items;
+  v_node       org.ownership_nodes;
+  v_sub        org.ownership_submissions;
+  v_class      text;
+  v_earlier    text;
+  v_survivor   text;
+  v_match_rost text;
+  v_join_row   integer;
+  v_outcome    text;
+  v_property   text;
+  v_roster     jsonb;
+  v_plan       jsonb;
+  v_p          record;
+  v_lapsed     integer := 0;
+  v_ids        jsonb;
+  v_notice     jsonb;
+  v_l_property text;
+  v_l_anchor   text;
+BEGIN
+  IF v_org IS NULL THEN
+    RAISE EXCEPTION 'registry.decide_ownership_check 必須在組織脈絡內呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF p_key_match IS NULL OR p_holder_match IS NULL OR p_decision_id IS NULL
+     OR btrim(coalesce(p_holder_masked, '')) = '' OR length(p_holder_masked) > 40
+     OR btrim(coalesce(p_reason, '')) = '' OR length(p_reason) > 500 THEN
+    RAISE EXCEPTION '判定需要兩項比對的結果、遮罩的登記名義人與理由' USING ERRCODE = '22023';
+  END IF;
+  IF NOT registry.holder_masked_acceptable(p_holder_masked) THEN
+    RAISE EXCEPTION '登記名義人只填謄本上遮罩後的姓名，不得含證號' USING ERRCODE = '22023';
+  END IF;
+  IF p_roster IS NOT NULL AND p_key_match AND p_holder_match THEN
+    v_roster := registry.normalize_ownership_roster(p_roster, p_holder_masked);
+  END IF;
+
+  SELECT r.* INTO v_item FROM registry.review_items r WHERE r.id = p_item_id AND r.type = 'leasing_authority' FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT 'not_found'::text, NULL::text, NULL::text, NULL::text, 0;
+    RETURN;
+  END IF;
+  IF v_item.payload ->> 'claimant_org_id' <> v_org THEN
+    RAISE EXCEPTION '審核項目不屬於目前的組織' USING ERRCODE = '42501';
+  END IF;
+  IF v_item.status <> 'open' THEN
+    RETURN QUERY SELECT 'already_resolved'::text, v_item.subject_id, NULL::text, NULL::text, 0;
+    RETURN;
+  END IF;
+
+  SELECT n.* INTO v_node FROM org.ownership_nodes n WHERE n.id = v_item.subject_id FOR UPDATE;
+  IF NOT FOUND OR v_node.status <> 'pending_verification' THEN
+    RAISE EXCEPTION '所有權節點不在待驗證狀態' USING ERRCODE = '55000';
+  END IF;
+  SELECT s.* INTO v_sub FROM org.ownership_submissions s WHERE s.id = v_item.payload ->> 'submission_id';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '找不到審核項目的送件' USING ERRCODE = 'P0002';
+  END IF;
+
+  -- 已有未決的個案：只能經 decide_ownership_conflict 決定
+  IF EXISTS (SELECT 1 FROM registry.ownership_conflicts c WHERE c.item_id = p_item_id AND c.status = 'open') THEN
+    RETURN QUERY SELECT 'held'::text, v_node.id, NULL::text, v_node.status, 0;
+    RETURN;
+  END IF;
+
+  IF p_key_match AND p_holder_match THEN
+    PERFORM registry.ownership_key_lock(v_sub.city_code, v_sub.town_code, v_sub.section_code, v_sub.building_no, v_sub.sub_no);
+    SELECT c.outcome, c.earlier_node_id, c.survivor_anchor_id, c.matched_roster_id, c.matched_row_no
+      INTO v_class, v_earlier, v_survivor, v_match_rost, v_join_row
+      FROM registry.classify_ownership_outcome(
+        v_org, v_sub.city_code, v_sub.town_code, v_sub.section_code, v_sub.building_no, v_sub.sub_no, v_roster) c;
+
+    IF v_class = 'ownership_change' AND NOT coalesce(p_confirm_ownership_change, false) THEN
+      -- 第二道確認：什麼都不寫。已取得的鎖在交易結束時放掉
+      RETURN QUERY SELECT 'needs_confirmation'::text, v_node.id, NULL::text, v_node.status, 0;
+      RETURN;
+    END IF;
+
+    IF v_class NOT IN ('establish', 'join', 'ownership_change') THEN
+      PERFORM registry.open_ownership_conflict(
+        p_item_id, v_op, v_org, v_node.id, v_sub.id, p_decision_id, p_key_match, p_holder_match, p_holder_masked, p_reason, v_earlier);
+      IF v_roster IS NOT NULL THEN
+        PERFORM registry.store_roster_draft(p_decision_id, v_org, v_node.id, v_roster);
+      END IF;
+      RETURN QUERY SELECT 'held'::text, v_node.id, NULL::text, v_node.status, 0;
+      RETURN;
+    END IF;
+
+    IF v_class = 'ownership_change' THEN
+      -- 計畫在任何寫入之前算好。之後的寫入會改變「活的對應」，不能再算一次
+      SELECT coalesce(jsonb_agg(jsonb_build_object('kind', p.kind, 'node_id', p.node_id, 'org_id', p.org_id, 'old_row', p.old_row_no, 'new_row', p.new_row_no)
+                               ORDER BY p.kind, p.node_id), '[]'::jsonb)
+        INTO v_plan
+        FROM registry.ownership_change_plan(
+               v_match_rost, v_org, v_sub.city_code, v_sub.town_code, v_sub.section_code, v_sub.building_no, v_sub.sub_no, v_roster) p;
+      IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_plan) e WHERE e ->> 'kind' = 'ambiguous') THEN
+        RAISE EXCEPTION '所有權變更的列對應無法分辨，不能換所有權部' USING ERRCODE = '55000';
+      END IF;
+      -- 失效通知的內容與數量先檢查，不合格時什麼都還沒寫
+      v_notice := p_change_notice;
+      v_ids := CASE WHEN jsonb_typeof(v_notice -> 'ids') = 'array' THEN v_notice -> 'ids' ELSE NULL END;
+      IF v_ids IS NULL OR jsonb_array_length(v_ids) < (SELECT count(*) FROM jsonb_array_elements(v_plan) e WHERE e ->> 'kind' = 'lapse') THEN
+        RAISE EXCEPTION '所有權變更需要失效通知的內容，而且通知編號的數量不得少於失效的節點數' USING ERRCODE = '22023';
+      END IF;
+      FOR v_p IN SELECT (i - 1) AS idx FROM generate_series(1, jsonb_array_length(v_ids)) AS i LOOP
+        PERFORM registry.assert_conflict_notice((v_notice - 'ids') || jsonb_build_object('id', v_ids ->> v_p.idx), 'property.verification_lapsed');
+      END LOOP;
+    END IF;
+  END IF;
+
+  v_outcome := CASE WHEN p_key_match AND p_holder_match THEN 'verified' ELSE 'failed' END;
+
+  INSERT INTO registry.ownership_decisions (
+    id, item_id, org_id, node_id, submission_id, key_match, holder_match, outcome, holder_masked, reason, decided_by)
+  VALUES (p_decision_id, p_item_id, v_org, v_node.id, v_sub.id, p_key_match, p_holder_match, v_outcome,
+          btrim(p_holder_masked), btrim(p_reason), v_op);
+
+  UPDATE org.ownership_nodes n
+     SET status = CASE WHEN v_outcome = 'verified' THEN 'verified' ELSE 'failed' END,
+         key_match = p_key_match, holder_match = p_holder_match, holder_masked = btrim(p_holder_masked),
+         checked_at = now(), updated_at = now(), status_changed_at = now()
+   WHERE n.id = v_node.id;
+
+  IF v_outcome = 'verified' AND v_class = 'join' THEN
+    -- 規則 2：加入為共有人。先補標記，再寫自己的列，不經唯一索引
+    UPDATE registry.verified_ownership_keys v
+       SET coexist_roster_id = v_match_rost
+     WHERE v.coexist_conflict_id IS NULL AND v.coexist_roster_id IS NULL
+       AND v.city_code = v_sub.city_code AND v.town_code = v_sub.town_code AND v.section_code = v_sub.section_code
+       AND v.building_no = v_sub.building_no AND v.sub_no = v_sub.sub_no;
+    INSERT INTO registry.verified_ownership_keys (node_id, org_id, anchor_id, city_code, town_code, section_code, building_no, sub_no, coexist_roster_id)
+    VALUES (v_node.id, v_org, v_node.anchor_id, v_sub.city_code, v_sub.town_code, v_sub.section_code, v_sub.building_no, v_sub.sub_no, v_match_rost);
+    INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id, printed_on)
+    VALUES (v_match_rost, v_join_row, v_org, v_node.id, (v_roster ->> 'printed_on')::date);
+    PERFORM registry.merge_anchor_into_survivor(v_node.anchor_id, v_survivor);
+
+  ELSIF v_outcome = 'verified' AND v_class = 'ownership_change' THEN
+    -- 規則 3：失效的組織。依節點 ID 排序。暫時進入它的組織，用完還原
+    FOR v_p IN
+      SELECT e ->> 'node_id' AS lapse_node, e ->> 'org_id' AS lapse_org
+        FROM jsonb_array_elements(v_plan) e WHERE e ->> 'kind' = 'lapse' ORDER BY e ->> 'node_id'
+    LOOP
+      PERFORM set_config('app.org_id', v_p.lapse_org, true);
+      PERFORM set_config('app.ticket_id', 'desk:lapse:' || v_p.lapse_node, true);
+      PERFORM audit.record_operator_access();
+
+      v_l_anchor := registry.lapse_ownership_node(v_p.lapse_node);
+      v_l_property := NULL;
+      SELECT p.id INTO v_l_property
+        FROM registry.rental_units u
+        JOIN org.properties p ON p.rental_unit_id = u.id
+       WHERE u.anchor_id = v_l_anchor
+       ORDER BY (p.archived_at IS NOT NULL), u.suffix, p.id
+       LIMIT 1;
+      PERFORM audit.append('rental_right.revoke', 'ownership_node', v_p.lapse_node, jsonb_build_object('outcome', 'lapsed'));
+      v_lapsed := v_lapsed + 1;
+      INSERT INTO org.notifications (id, org_id, kind, title, body, link_path)
+      VALUES (v_ids ->> (v_lapsed - 1), v_p.lapse_org, v_notice ->> 'kind', v_notice ->> 'title', v_notice ->> 'body',
+              CASE WHEN v_l_property IS NULL THEN NULL ELSE '/properties/' || v_l_property END);
+
+      PERFORM set_config('app.org_id', v_org, true);
+      PERFORM set_config('app.ticket_id', v_ticket, true);
+    END LOOP;
+
+    -- 申請人併入存續的錨點，新的所有權部記在存續的錨點
+    PERFORM registry.merge_anchor_into_survivor(v_node.anchor_id, v_survivor);
+    PERFORM registry.record_ownership_roster(p_decision_id, v_survivor, v_node.id, v_org, v_sub.id, v_roster, v_op, true);
+
+    -- 留下來的共有人：對應帶到新的所有權部，標成 carried。他自己的那一份仍是舊的所有權部
+    INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id, carried)
+    SELECT p_decision_id, (e ->> 'new_row')::integer, e ->> 'org_id', e ->> 'node_id', true
+      FROM jsonb_array_elements(v_plan) e WHERE e ->> 'kind' = 'carry';
+
+    -- 已驗證的鍵。留下來的列標成指向新的所有權部，再寫申請人的列
+    IF EXISTS (
+      SELECT 1 FROM registry.verified_ownership_keys v
+       WHERE v.node_id <> v_node.id
+         AND v.city_code = v_sub.city_code AND v.town_code = v_sub.town_code AND v.section_code = v_sub.section_code
+         AND v.building_no = v_sub.building_no AND v.sub_no = v_sub.sub_no
+    ) THEN
+      UPDATE registry.verified_ownership_keys v
+         SET coexist_roster_id = p_decision_id
+       WHERE v.coexist_conflict_id IS NULL AND v.coexist_roster_id IS NULL
+         AND v.city_code = v_sub.city_code AND v.town_code = v_sub.town_code AND v.section_code = v_sub.section_code
+         AND v.building_no = v_sub.building_no AND v.sub_no = v_sub.sub_no;
+      INSERT INTO registry.verified_ownership_keys (node_id, org_id, anchor_id, city_code, town_code, section_code, building_no, sub_no, coexist_roster_id)
+      VALUES (v_node.id, v_org, v_node.anchor_id, v_sub.city_code, v_sub.town_code, v_sub.section_code, v_sub.building_no, v_sub.sub_no, p_decision_id);
+    ELSE
+      INSERT INTO registry.verified_ownership_keys (node_id, org_id, anchor_id, city_code, town_code, section_code, building_no, sub_no)
+      VALUES (v_node.id, v_org, v_node.anchor_id, v_sub.city_code, v_sub.town_code, v_sub.section_code, v_sub.building_no, v_sub.sub_no);
+    END IF;
+
+    PERFORM audit.append_platform_ownership_change(v_op, p_decision_id, jsonb_build_object('lapsed_node_count', v_lapsed));
+
+  ELSIF v_outcome = 'verified' THEN
+    INSERT INTO registry.verified_ownership_keys (node_id, org_id, anchor_id, city_code, town_code, section_code, building_no, sub_no)
+    VALUES (v_node.id, v_org, v_node.anchor_id, v_sub.city_code, v_sub.town_code, v_sub.section_code, v_sub.building_no, v_sub.sub_no);
+
+    -- 物件成立：申請持有建號
+    BEGIN
+      UPDATE registry.anchors a
+         SET city_code = v_sub.city_code, town_code = v_sub.town_code, section_code = v_sub.section_code,
+             building_no = v_sub.building_no, sub_no = v_sub.sub_no,
+             status = 'keyed', established_at = now(), updated_at = now()
+       WHERE a.id = v_node.anchor_id AND a.established_at IS NULL AND a.status IN ('pending_verification', 'keyed');
+    EXCEPTION WHEN unique_violation THEN
+      RAISE EXCEPTION '這個鍵已有已成立的物件，物件無法成立' USING ERRCODE = '55000';
+    END;
+
+    -- MIL-223：同一個交易記錄所有權部。節點已轉已驗證，申請人那一列對應到這個組織與節點
+    IF v_roster IS NOT NULL THEN
+      PERFORM registry.record_ownership_roster(p_decision_id, v_node.anchor_id, v_node.id, v_org, v_sub.id, v_roster, v_op);
+    END IF;
+  END IF;
+
+  UPDATE registry.review_items r
+     SET status = 'resolved', resolved_at = now(), resolved_by = v_op,
+         resolution = CASE WHEN v_outcome = 'verified' THEN 'match' ELSE 'mismatch' END
+   WHERE r.id = p_item_id;
+
+  SELECT p.id INTO v_property
+    FROM registry.rental_units u
+    JOIN org.properties p ON p.rental_unit_id = u.id
+   WHERE u.anchor_id = v_node.anchor_id
+   ORDER BY (p.archived_at IS NOT NULL), u.suffix, p.id
+   LIMIT 1;
+
+  RETURN QUERY SELECT v_outcome, v_node.id, v_property, v_outcome, v_lapsed;
+END
+$$;
+REVOKE ALL ON FUNCTION registry.decide_ownership_check(text, boolean, boolean, text, text, text, jsonb, boolean, jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION registry.decide_ownership_check(text, boolean, boolean, text, text, text, jsonb, boolean, jsonb) TO app_rw;

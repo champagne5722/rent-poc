@@ -169,13 +169,13 @@ describe('規則 2：弟弟加入王先生已成立的物件', () => {
 
   it('通過：弟弟的節點轉已驗證，回傳形狀與物件成立相同，property_id 是他自己的物件', async () => {
     const { a, b, decided, wangDecided } = await brotherJoins();
-    expect(decided).toEqual({ outcome: 'verified', node_id: b.nodeId, property_id: b.propertyId, status: 'verified' });
+    expect(decided).toEqual({ outcome: 'verified', node_id: b.nodeId, property_id: b.propertyId, status: 'verified', lapsed_count: 0 });
     // 與規則 1（王先生通過）逐欄同形
     expect(Object.keys(decided)).toEqual(Object.keys(wangDecided));
     expect((await ownerRows('SELECT status, resolution FROM registry.review_items WHERE id = $1', [b.itemId]))[0]).toEqual({ status: 'resolved', resolution: 'match' });
     expect((await ownerRows('SELECT outcome FROM registry.ownership_decisions WHERE node_id = $1', [b.nodeId]))).toEqual([{ outcome: 'verified' }]);
     expect(a.nodeId).not.toBe(b.nodeId);
-    expect(wangDecided).toEqual({ outcome: 'verified', node_id: a.nodeId, property_id: a.propertyId, status: 'verified' });
+    expect(wangDecided).toEqual({ outcome: 'verified', node_id: a.nodeId, property_id: a.propertyId, status: 'verified', lapsed_count: 0 });
   });
 
   it('物件只有一筆已成立：弟弟的錨點併入王先生的錨點，沒有成立時間，他自己的單位與 ID 持續有效', async () => {
@@ -315,12 +315,12 @@ describe('規則 2：三位共有人', () => {
 });
 
 describe('其餘情況仍然開個案', () => {
-  it('陳先生（謄本不同，列印日期較新）：偵測回 held，存草稿。王先生與弟弟都不受影響', async () => {
+  it('陳先生（謄本不同，列印日期較舊）：偵測回 held，存草稿。王先生與弟弟都不受影響（較新的是規則 3，見 ownership-change.test.ts）', async () => {
     const { a, buildingNo } = await wangEstablished();
     const b = await applied(orgB, partyB, buildingNo);
     await decideWith(orgB, b.itemId, twoHalves(2));
     const c = await applied(orgC, partyC, buildingNo);
-    const chen: RosterInput = { printed_on: '2026-11-26', ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: '陳○生', share_num: null, share_den: null, is_applicant: true }] };
+    const chen: RosterInput = { printed_on: '2026-11-01', ownership_type: 'sole', rows: [{ registration_seq: '0001', holder_masked: '陳○生', share_num: null, share_den: null, is_applicant: true }] };
     expect(await precheckWith(c.itemId, chen)).toBe('held');
     expect(await ownerRows('SELECT status, decision FROM registry.ownership_conflicts')).toEqual([{ status: 'open', decision: null }]);
     expect(await ownerRows('SELECT node_id FROM registry.ownership_roster_drafts')).toEqual([{ node_id: c.nodeId }]);
@@ -424,7 +424,7 @@ describe('不洩漏：王先生的每一個回應，在弟弟加入之前與之�
     const { a, buildingNo } = await wangEstablished();
     const before = await everythingSeenBy(orgA, partyA, a.unitId);
     const c = await applied(orgC, partyC, buildingNo);
-    const chen: RosterInput = { printed_on: '2026-11-26', ownership_type: 'sole', rows: [{ registration_seq: null, holder_masked: '陳○生', share_num: null, share_den: null, is_applicant: true }] };
+    const chen: RosterInput = { printed_on: '2026-11-01', ownership_type: 'sole', rows: [{ registration_seq: null, holder_masked: '陳○生', share_num: null, share_den: null, is_applicant: true }] };
     expect(await precheckWith(c.itemId, chen)).toBe('held');
     expect(await everythingSeenBy(orgA, partyA, a.unitId)).toEqual(before);
   });

@@ -173,7 +173,7 @@ describe('classify_ownership_outcome：與 TypeScript 的共用案例逐案相�
 
     const preview =
       claimantOrg === orgC
-        ? await asPlatform(async (tx) => (await tx.query<{ r: string | null }>('SELECT registry.preview_ownership_outcome($1, true, true, $2, $3::jsonb) AS r', [claimant.itemId, masked, c.incoming ? JSON.stringify(c.incoming) : null])).rows[0].r)
+        ? await asPlatform(async (tx) => (await tx.query<{ r: { outcome: string } | null }>('SELECT registry.preview_ownership_outcome($1, true, true, $2, $3::jsonb) AS r', [claimant.itemId, masked, c.incoming ? JSON.stringify(c.incoming) : null])).rows[0].r?.outcome)
         : null;
     return { r, first, joinedNode, preview, claimantOrg };
   }
@@ -380,7 +380,7 @@ describe('函式授權', () => {
   it('預覽函式：項目不存在回 NULL，已結案回 resolved，不符回 failed，不合格的所有權部丟 22023', async () => {
     const a = await applied(orgA, partyA, String(++building));
     const preview = (itemId: string, key: boolean, holder: boolean, roster: unknown) =>
-      asPlatform(async (tx) => (await tx.query<{ r: string | null }>('SELECT registry.preview_ownership_outcome($1, $2, $3, $4, $5::jsonb) AS r', [itemId, key, holder, '王○明', roster ? JSON.stringify(roster) : null])).rows[0].r);
+      asPlatform(async (tx) => (await tx.query<{ r: { outcome: string } | null }>('SELECT registry.preview_ownership_outcome($1, $2, $3, $4, $5::jsonb) AS r', [itemId, key, holder, '王○明', roster ? JSON.stringify(roster) : null])).rows[0].r?.outcome ?? null);
     expect(await preview(newUlid(), true, true, null)).toBeNull();
     expect(await preview(a.itemId, true, false, null)).toBe('failed');
     expect(await preview(a.itemId, true, true, null)).toBe('establish');
