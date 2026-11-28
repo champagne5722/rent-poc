@@ -4,6 +4,7 @@ import { PLATFORM_ORG_ID } from '@/lib/auth/config';
 import { withTx } from '@/lib/pg/database';
 import { actAs, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
+import { advanceOwnership } from '@/lib/ownership/test-kit';
 import { createProperty, parsePropertyInput, type PropertyInput } from '@/lib/properties';
 import { GET as getOne } from './[id]/route';
 import { POST as postAnchorKey } from './[id]/anchor-key/route';
@@ -14,7 +15,8 @@ vi.mock('@/lib/current-request-context', async () => ({
 }));
 
 // MIL-143：物件的建號。建立時填鍵（必填）、補建號、修正建號。
-// MIL-196：登錄回應一律相同。鍵不重複、與別的組織重複、超過次數，回應 body、HTTP 碼、對外狀態與宣稱方讀得到的稽核事件都相同。
+// MIL-196：登錄回應一律相同。鍵不重複、與別的組織的申請重複、與別的組織已成立的物件重複，
+// 回應 body、HTTP 碼、對外狀態與登錄方讀得到的稽核事件都相同（MIL-221 起登錄是申請，不比對別人，也沒有每日上限）。
 // 連線是 PGlite 的 app_rw。
 // 段碼用 2026-11-08 的真實資料：臺北市(A) 大安區(02) 龍泉 一(0021)、延吉 二(A01-0610，已註銷)、
 // 新北市(F) 中和區(18) 與永和區(33) 共有跨越段 1818。
@@ -65,7 +67,6 @@ async function legacyNoKey(orgId: string = kit.orgA): Promise<string> {
 
 const ownerRows = <T extends Record<string, unknown>>(sql: string, params: unknown[] = []) =>
   kit.asOwner(async (db) => (await db.query<T>(sql, params)).rows);
-const setLimit = (n: number) => kit.asOwner((db) => db.query(`UPDATE registry.platform_settings SET int_value = $1`, [n]));
 /** 把 26 碼 ULID 換成固定字串，比對回應時略過每次不同的 ID。 */
 const stripIds = (text: string) => text.replace(/[0-9A-HJKMNP-TV-Z]{26}/g, '<id>');
 
@@ -77,7 +78,7 @@ const ownAudit = (orgId: string) =>
     )).rows,
   );
 
-/** 平台營運者在平台鏈讀得到的鍵重複事件。 */
+/** 平台營運者在平台鏈讀得到的撞號事件。MIL-221 起登錄不再比對，所以永遠是空的。 */
 async function platformCollisionEvents() {
   const operatorId = newUlid();
   const partyId = newUlid();
@@ -193,16 +194,19 @@ describe('建立物件時登錄建號', () => {
   });
 });
 
-describe('登錄回應一律相同（MIL-196，ADR-0028 決議 1、2、6）', () => {
-  /** A 先登錄 KEY 與 KEY_2，之後 B 分別登錄沒人用的鍵、A 已登錄的鍵、超過次數後 A 的另一個已登錄的鍵。 */
+describe('登錄回應一律相同（MIL-196、MIL-221，ADR-0028 決議 1、2、6）', () => {
+  /**
+   * A 先登錄 KEY（申請）與 KEY_2（核對通過，物件已成立），之後 B 分別登錄沒人用的鍵、
+   * A 的申請的鍵、A 已成立的物件的鍵。三種情況的回應必須逐位元相同。
+   */
   async function threeRegistrations() {
     actAs(kit.orgA);
     const aId = await create(body({ name: 'A 的秘密物件' }));
-    await create(body({ name: 'A 的第二個秘密物件', anchor: { key: KEY_2 } }));
+    const aEstablished = await create(body({ name: 'A 的第二個秘密物件', anchor: { key: KEY_2 } }));
+    await advanceOwnership(kit, aEstablished, 'verified', { orgId: kit.orgA });
     actAs(kit.orgB);
     const freshRes = await post(body({ name: 'B 的物件', anchor: { key: OTHER_KEY } }));
     const collidingRes = await post(body({ name: 'B 的物件', anchor: { key: KEY } }));
-    await setLimit(1);
     const overRes = await post(body({ name: 'B 的物件', anchor: { key: KEY_2 } }));
     const results = await Promise.all(
       [freshRes, collidingRes, overRes].map(async (res) => {
@@ -213,7 +217,7 @@ describe('登錄回應一律相同（MIL-196，ADR-0028 決議 1、2、6）', ()
     return { aId, fresh: results[0], colliding: results[1], over: results[2] };
   }
 
-  it('不重複、與別的組織重複、超過次數：HTTP 碼與 body 逐位元相同（除了每次不同的物件 ID）', async () => {
+  it('不重複、與別的組織的申請重複、與別的組織已成立的物件重複：HTTP 碼與 body 逐位元相同（除了每次不同的物件 ID）', async () => {
     const { fresh, colliding, over } = await threeRegistrations();
     expect([fresh.status, colliding.status, over.status]).toEqual([201, 201, 201]);
     expect(stripIds(colliding.text)).toBe(stripIds(fresh.text));
@@ -223,7 +227,7 @@ describe('登錄回應一律相同（MIL-196，ADR-0028 決議 1、2、6）', ()
     for (const r of [fresh, colliding, over]) expect(stripIds(r.text)).not.toMatch(/已在平台登錄|已送審核|審核單號|review|ticket|429/);
   });
 
-  it('三種物件讀回來的對外狀態、欄位與顯示編碼格式相同，撞號者讀到自己填的建號', async () => {
+  it('三種物件讀回來的對外狀態、欄位與顯示編碼格式相同，讀到自己填的建號', async () => {
     const { fresh, colliding, over } = await threeRegistrations();
     const read = async (id: string) => (await json(await get(id))).data;
     const [f, c, o] = [await read(fresh.id), await read(colliding.id), await read(over.id)];
@@ -234,13 +238,12 @@ describe('登錄回應一律相同（MIL-196，ADR-0028 決議 1、2、6）', ()
       expect(p.unit.display_code).toMatch(/^A02-[0-9A-HJKMNP-TV-Z]{6}$/);
       expect(p.unit).toMatchObject({ suffix: '0000', unit_type: 'whole', status: 'active' });
     }
-    // 撞號者仍看到自己填的建號與名稱，與沒撞號的物件只差在建號本身
     expect(c.anchor).toEqual({ ...f.anchor, building_no: '01234' });
     expect(o.anchor).toEqual({ ...f.anchor, building_no: '02222' });
     expect(f.anchor.building_no).toBe('04321');
   });
 
-  it('宣稱方在自己的稽核鏈讀到的事件相同：一筆登錄事件，內容只有租賃單位 ID，沒有鍵重複事件', async () => {
+  it('登錄方在自己的稽核鏈讀到的事件相同：一筆登錄事件，內容只有租賃單位 ID', async () => {
     const { fresh, colliding, over } = await threeRegistrations();
     const events = await ownAudit(kit.orgB);
     expect(events.map((e) => e.action)).toEqual(['property.create', 'property.create', 'property.create']);
@@ -253,22 +256,13 @@ describe('登錄回應一律相同（MIL-196，ADR-0028 決議 1、2、6）', ()
     expect(stripIds(JSON.stringify(events))).not.toMatch(/collision|01234|04321/);
   });
 
-  it('鍵重複的稽核事件寫在平台組織的鏈，payload 不含鍵、地址與對方的任何資料', async () => {
-    const { aId, colliding, over } = await threeRegistrations();
-    const platform = await platformCollisionEvents();
-    // 重複 2 次（含超過次數的那一次），不重複的那一次沒有
-    expect(platform).toHaveLength(2);
-    expect(platform.map((e) => e.action)).toEqual(['property.anchor_collision', 'property.anchor_collision']);
-    for (const e of platform) expect(e.payload).toEqual({ claimant_org_id: kit.orgB, review_item_id: expect.any(String) });
-    const items = await ownerRows<{ id: string }>(`SELECT id FROM registry.review_items WHERE type = 'anchor_collision' ORDER BY created_at`);
-    expect(platform.map((e) => e.payload.review_item_id)).toEqual(items.map((i) => i.id));
-    expect(stripIds(JSON.stringify(platform))).not.toMatch(/01234|秘密|台北市/);
-    expect(JSON.stringify(platform)).not.toContain(aId);
-    void colliding;
-    void over;
+  it('登錄不比對：平台鏈沒有任何撞號事件，也沒有撞號或上限的審核項目', async () => {
+    await threeRegistrations();
+    expect(await platformCollisionEvents()).toEqual([]);
+    expect(await ownerRows(`SELECT id FROM registry.review_items WHERE type IN ('anchor_collision', 'anchor_collision_limit')`)).toEqual([]);
   });
 
-  it('既有登錄方的稽核鏈與它讀到的物件在撞號前後相同', async () => {
+  it('既有登錄方的稽核鏈與它讀到的物件在別人登錄同一個鍵前後相同', async () => {
     actAs(kit.orgA);
     const aId = await create(body());
     const snapshot = async () => ({ audit: await ownAudit(kit.orgA), property: (await json(await get(aId))).data, list: (await json(await getList())).data });
@@ -279,8 +273,7 @@ describe('登錄回應一律相同（MIL-196，ADR-0028 決議 1、2、6）', ()
     expect(await snapshot()).toEqual(before);
   });
 
-  it('超過次數時 route 不回 429，登錄照常成立；審核台出現內部警示，宣稱方的物件、稽核事件與回應都沒有警示', async () => {
-    await setLimit(1);
+  it('沒有次數上限造成的差別：B 連續登錄 A 的三個鍵，回應都相同，審核台沒有警示，物件都建成', async () => {
     actAs(kit.orgA);
     for (const key of [KEY, KEY_2, KEY_3]) await create(body({ anchor: { key } }));
     actAs(kit.orgB);
@@ -294,44 +287,22 @@ describe('登錄回應一律相同（MIL-196，ADR-0028 決議 1、2、6）', ()
     expect(statuses).toEqual([201, 201, 201]);
     expect(new Set(texts).size).toBe(1);
     expect((await json(await getList())).data).toHaveLength(3);
-    const alerts = await ownerRows<{ subject_id: string; payload: Record<string, unknown> }>(
-      `SELECT subject_id, payload FROM registry.review_items WHERE type = 'anchor_collision_limit'`,
-    );
-    expect(alerts).toEqual([{ subject_id: kit.orgB, payload: expect.objectContaining({ claimant_org_id: kit.orgB, limit: 1, hits: 2 }) }]);
+    expect(await ownerRows(`SELECT id FROM registry.review_items WHERE type IN ('anchor_collision', 'anchor_collision_limit')`)).toEqual([]);
     expect((await ownAudit(kit.orgB)).map((e) => e.action)).toEqual(['property.create', 'property.create', 'property.create']);
   });
 
-  it('審核台仍看得到鍵重複、宣稱的鍵與雙方的資料（內部資料不變）', async () => {
+  it('兩個組織的申請各自持有相同的建號，都未成立，沒有審核台項目（內部資料）', async () => {
     actAs(kit.orgA);
-    const aId = await create(body());
+    await create(body());
     actAs(kit.orgB);
-    const bId = await create(body());
-    const [aUnit, bUnit] = await ownerRows<{ id: string }>(
-      `SELECT u.id FROM registry.rental_units u JOIN org.properties p ON p.rental_unit_id = u.id WHERE p.id = ANY($1::text[]) ORDER BY p.id`,
-      [[aId, bId]],
-    );
-    void aUnit;
-    void bUnit;
-    const items = await ownerRows<{ type: string; status: string; payload: Record<string, unknown> }>(
-      `SELECT type, status, payload FROM registry.review_items WHERE type = 'anchor_collision'`,
-    );
-    expect(items).toEqual([
-      {
-        type: 'anchor_collision',
-        status: 'open',
-        payload: expect.objectContaining({
-          claimant_org_id: kit.orgB,
-          existing_anchor_id: expect.any(String),
-          claimed_key: { city_code: 'A', town_code: '02', section_code: '0021', building_no: '01234', sub_no: '000' },
-        }),
-      },
-    ]);
-    const anchors = await ownerRows<{ status: string; building_no: string | null }>(
-      `SELECT a.status, a.building_no FROM registry.anchors a ORDER BY a.created_at`,
+    await create(body());
+    expect(await ownerRows(`SELECT id FROM registry.review_items`)).toEqual([]);
+    const anchors = await ownerRows<{ status: string; building_no: string | null; established_at: Date | null }>(
+      `SELECT a.status, a.building_no, a.established_at FROM registry.anchors a ORDER BY a.created_at`,
     );
     expect(anchors).toEqual([
-      { status: 'keyed', building_no: '01234' },
-      { status: 'pending_verification', building_no: null },
+      { status: 'keyed', building_no: '01234', established_at: null },
+      { status: 'keyed', building_no: '01234', established_at: null },
     ]);
   });
 
@@ -348,7 +319,7 @@ describe('登錄回應一律相同（MIL-196，ADR-0028 決議 1、2、6）', ()
     expect(await platformCollisionEvents()).toEqual([]);
   });
 
-  it('同一個組織登錄同一個鍵第二次：鍵沒人用與撞到別的組織，回應相同（不能用第二次的回應探測）', async () => {
+  it('同一個組織登錄同一個鍵第二次：鍵沒人用與別的組織也有，回應相同（不能用第二次的回應探測）', async () => {
     actAs(kit.orgA);
     await create(body());
     actAs(kit.orgB);
@@ -386,7 +357,7 @@ describe('登錄回應一律相同（MIL-196，ADR-0028 決議 1、2、6）', ()
   });
 });
 
-describe('滲透：B 組織登錄 A 組織已登錄的鍵（MIL-144、MIL-196）', () => {
+describe('滲透：B 組織登錄 A 組織已登錄的鍵（MIL-144、MIL-196、MIL-221）', () => {
   // 關鍵：這個關係是 B 自己能建立的（B 可以對任何鍵宣稱），所以它不得解鎖 A 的任何資料，也不得讓 B 分辨 A 是否登錄過。
   // 檢查 B 拿得到的一切：登錄的回應、B 的稽核鏈、B 能呼叫的所有 registry 查詢、B 的物件與通知。再確認 A 這邊沒有任何變化。
   const A_ADDRESS = '台北市大安區秘密路 99 號';
@@ -505,22 +476,22 @@ describe('POST /api/properties/[id]/anchor-key（補建號與修正建號）', (
   });
 
   describe('回應一律相同（MIL-196）', () => {
-    /** B 的三個物件分別修正成：沒人用的鍵、A 已登錄的鍵、超過次數後 A 已登錄的鍵。 */
+    /** B 的三個物件分別修正成：沒人用的鍵、A 的申請的鍵、A 已成立的物件的鍵。 */
     async function threeFixes() {
       actAs(kit.orgA);
       await create(body());
-      await create(body({ anchor: { key: KEY_2 } }));
+      const aEstablished = await create(body({ anchor: { key: KEY_2 } }));
+      await advanceOwnership(kit, aEstablished, 'verified', { orgId: kit.orgA });
       actAs(kit.orgB);
       const ids = [await legacyNoKey(kit.orgB), await legacyNoKey(kit.orgB), await legacyNoKey(kit.orgB)];
       const fresh = await setKey(ids[0], OTHER_KEY);
       const colliding = await setKey(ids[1], KEY);
-      await setLimit(1);
       const over = await setKey(ids[2], KEY_2);
       const results = await Promise.all([fresh, colliding, over].map(async (res) => ({ status: res.status, text: await res.text() })));
       return { ids, fresh: results[0], colliding: results[1], over: results[2] };
     }
 
-    it('不重複、與別的組織重複、超過次數：HTTP 碼與 body 的結構相同，不含審核單號與 429', async () => {
+    it('不重複、與別的組織的申請重複、與已成立的物件重複：HTTP 碼與 body 的結構相同，不含審核單號與 429', async () => {
       const { fresh, colliding, over } = await threeFixes();
       expect([fresh.status, colliding.status, over.status]).toEqual([200, 200, 200]);
       const shape = (text: string) => {
@@ -529,24 +500,24 @@ describe('POST /api/properties/[id]/anchor-key（補建號與修正建號）', (
       };
       expect(shape(colliding.text)).toEqual(shape(fresh.text));
       expect(shape(over.text)).toEqual(shape(fresh.text));
-      // 撞號者的回應帶自己填的建號，與沒撞號時只差在建號本身
+      // 回應帶自己填的建號，與沒重複時只差在建號本身
       const body_ = (text: string) => JSON.parse(text).data;
       expect(body_(colliding.text).anchor).toEqual({ ...body_(fresh.text).anchor, building_no: '01234' });
       expect(body_(over.text).anchor).toEqual({ ...body_(colliding.text).anchor, building_no: '02222' });
       for (const r of [fresh, colliding, over]) expect(r.text).not.toMatch(/已在平台登錄|已送審核|審核單號|review|ticket/);
     });
 
-    it('宣稱方的稽核鏈相同：每次一筆 property.anchor_key，沒有鍵重複事件', async () => {
+    it('登錄方的稽核鏈相同：每次一筆 property.anchor_key，沒有鍵重複事件', async () => {
       const { ids } = await threeFixes();
       const events = await ownAudit(kit.orgB);
       const keyEvents = events.filter((e) => e.action !== 'property.create');
       expect(keyEvents.map((e) => e.action)).toEqual(['property.anchor_key', 'property.anchor_key', 'property.anchor_key']);
       expect(keyEvents.map((e) => e.object_id)).toEqual(ids);
       expect(stripIds(JSON.stringify(events))).not.toMatch(/collision|01234|04321/);
-      expect(await platformCollisionEvents()).toHaveLength(2);
+      expect(await platformCollisionEvents()).toEqual([]);
     });
 
-    it('已有建號的物件修正成撞號的鍵：與沒撞號時回應相同，物件頁顯示自己填的新建號', async () => {
+    it('已有建號的物件修正成別人已有的鍵：與沒重複時回應相同，物件頁顯示自己填的新建號', async () => {
       actAs(kit.orgA);
       await create(body());
       actAs(kit.orgB);

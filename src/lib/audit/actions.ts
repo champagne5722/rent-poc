@@ -51,12 +51,14 @@ export const AUDIT_ACTIONS = [
   'property.update',
   'property.delete',
   'property.anchor_key', // MIL-143：補建號，payload 只放租賃單位 ID，不放鍵與地址
-  'property.anchor_collision', // MIL-144、MIL-196：鍵撞到別的組織，已送審核台。只寫在平台組織的鏈（由資料庫函式寫入），宣稱方的鏈沒有這筆事件。payload 只放宣稱方組織 ID 與審核單號，不放鍵與對方的任何資料
-  'property.anchor_collision_limited', // MIL-144：24 小時內的撞號回應超過上限，建立失敗。MIL-196 起不再寫入：超過次數改為審核台的內部警示。名稱保留，因為已寫入的事件刪不掉
+  'property.anchor_collision', // MIL-144、MIL-196：鍵撞到別的組織，已送審核台。MIL-221 起不再寫入：登錄是申請，不比對別人（ADR-0031）。名稱保留，因為已寫入的事件刪不掉，鏈驗證要認得它。原本只寫在平台組織的鏈，payload 只放宣稱方組織 ID 與審核單號
+  'property.anchor_collision_limited', // MIL-144：24 小時內的撞號回應超過上限，建立失敗。MIL-196 起不再寫入：超過次數改為審核台的內部警示。MIL-221 起連警示也沒有。名稱保留，因為已寫入的事件刪不掉
+  'property.registration_withdraw', // MIL-221：收回登錄申請，寫在收回者自己的鏈。payload 只放租賃單位 ID，不放建號與地址。有沒有衝突個案不影響這筆事件
   'property.sublet_create', // MIL-145：新增分租單位，payload 只放租賃單位 ID 與單位後綴，不放房號與地址
   'property.archive', // MIL-145：有合約的物件刪除時改為封存，payload 只放租賃單位 ID
   'ownership.conflict.open', // MIL-208：兩方都通過核對，衝突個案建立。只寫在平台組織的鏈（由資料庫函式寫入）。payload 只放項目編號與雙方的組織 ID
   'ownership.conflict.contact', // MIL-208：營運者記一筆聯絡。只寫在平台組織的鏈。payload 只放聯絡編號、對象與管道，不放結果文字
+  'ownership.conflict.withdraw', // MIL-221：後來的一方收回登錄申請，個案以 later_withdrawn 結案。只寫在平台組織的鏈（由資料庫函式寫入）。payload 只放後來一方的組織 ID
   'ownership.conflict.decide', // MIL-208：營運者決定。只寫在平台組織的鏈。payload 放決定與進行中的案件數，不放理由
   'ownership.submit', // MIL-201：送出第二類謄本，寫在送件組織自己的鏈。payload 只放送件 ID、是否有信託登記與檔案大小，不放姓名與檔名
   'request.create', // MIL-206：業者產生申請連結，寫在業者的鏈。payload 只放申請 ID、種類與是否有代填資料，不放碼與代填內容

@@ -53,14 +53,13 @@ const assignKey = (
   anchorId: string,
   key: { city?: string; town?: string; section?: string; building?: string; sub?: string | null } = {},
 ) =>
-  tx.query<{ outcome: string }>('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, $6, $7, $8)', [
+  tx.query<{ outcome: string }>('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, $6, $7)', [
     anchorId,
     key.city ?? 'A',
     key.town ?? '02',
     key.section ?? '0001',
     key.building ?? '1234',
     key.sub === undefined ? null : key.sub,
-    newUlid(),
     newUlid(),
   ]);
 
@@ -297,7 +296,7 @@ describe('registry.assign_anchor_key（補建號）', () => {
 
   it('沒有組織脈絡時拒絕', async () => {
     const { anchorId } = await createProperty(orgA);
-    await expect(withTx({ kind: 'control' }, (tx) => tx.query('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6, $7)', [anchorId, k.city, k.town, k.section, '1', newUlid(), newUlid()]))).rejects.toThrow(/組織脈絡/);
+    await expect(withTx({ kind: 'control' }, (tx) => tx.query('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6)', [anchorId, k.city, k.town, k.section, '1', newUlid()]))).rejects.toThrow(/組織脈絡/);
   });
 });
 

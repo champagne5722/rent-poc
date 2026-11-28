@@ -1,15 +1,13 @@
-// registry 的物件（anchors 表）、租賃單位、編碼參照表與相關函式（MIL-81、143、145、196）。
+// registry 的物件（anchors 表）、租賃單位、編碼參照表與相關函式（MIL-81、143、145、196、221）。
 // 這些函式處理產權資料，不回傳執業人員個資，disclosure 一律登記為「不揭露」（MIL-165）。
 import { newUlid } from '../ulid';
 import type { DefinerOnlyTable, RegistryFunctionCase, RegistryTableCase, RlsRegistration } from './types';
 
 const registryTables: Record<string, RegistryTableCase> = {
-  'registry.anchors': { purpose: '物件' },
+  'registry.anchors': { purpose: '物件。established_at 空值是登錄申請，有值是已成立的物件（MIL-221）' },
   'registry.rental_units': { purpose: '租賃單位' },
   'registry.areas': { purpose: '縣市與鄉鎮市區編碼表（參照）' },
   'registry.sections': { purpose: '段碼表（參照）' },
-  // MIL-144
-  'registry.platform_settings': { purpose: '平台設定值。目前只有每個組織 24 小時內的撞號次數設定值，超過時只通知營運者，只經補建號函式讀取' },
 };
 
 const registryFunctions: Record<string, RegistryFunctionCase> = {
@@ -20,19 +18,29 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   },
   'registry.assign_anchor_key': {
     probe: (tx, { anchorId }) =>
-      tx.query('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6, $7)', [anchorId, 'A', '01', '0001', '1', newUlid(), newUlid()]),
+      tx.query('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6)', [anchorId, 'A', '01', '0001', '1', newUlid()]),
     reason: '以物件 ID 補建號與修正建號，呼叫者組織沒有營運資料指向該物件就失敗，與物件不存在的錯誤相同',
     disclosure: {
       kind: 'none',
       reason:
-        '寫入函式（MIL-144、MIL-196）。回傳結果代碼、呼叫者自己提出的審核單號、呼叫者自己組織的物件 ID。撞到別的組織時不回對方的任何資料，對外的呼叫端把「鍵沒人用」與「撞到別的組織」當成同一種結果。不含執業人員資料',
+        '寫入函式（MIL-144、MIL-196、MIL-221）。登錄是申請，函式只把建號存進呼叫者自己的錨點，不讀別的組織的任何東西，所以回傳值不可能因別人而不同。回傳結果代碼、呼叫者自己提出的審核單號、呼叫者自己組織的物件 ID。不含執業人員資料',
+    },
+  },
+  'registry.withdraw_registration': {
+    probe: null,
+    reason:
+      '以物件 ID（org.properties.id）收回登錄申請，探測目標只有錨點與單位 ID，沒有物件 ID。別的組織的物件與不存在的物件得到相同的 not_found，不刪任何列，由 registration-application.test.ts 以完整的組織成員脈絡逐位元比對（MIL-221）',
+    disclosure: {
+      kind: 'none',
+      reason:
+        '寫入函式（MIL-221）。回傳結果代碼：withdrawn、not_found、established、in_use。結果只取決於呼叫者自己的申請與自己的物件、案件、合約，不因別的組織的申請或個案而不同。平台鏈的事件只放後來一方自己的組織 ID。不含執業人員資料',
     },
   },
   'registry.get_anchors_for_units': {
     probe: async (tx, { unitId }) =>
       (await tx.query('SELECT * FROM registry.get_anchors_for_units($1::text[])', [[unitId]])).rows,
-    reason: '以單位 ID 讀物件的建號。撞號時回呼叫者宣稱的鍵',
-    disclosure: { kind: 'none', reason: '回傳呼叫者組織自己的物件建號（地段、建號、座標），撞號時只讀呼叫者自己提出的宣稱，隔離由上面的 probe 驗證。不含執業人員資料' },
+    reason: '以單位 ID 讀物件的建號與是否已成立',
+    disclosure: { kind: 'none', reason: '回傳呼叫者組織自己的物件建號（地段、建號、座標）與是否已成立。建號與成立都只描述呼叫者自己的物件，隔離由上面的 probe 驗證。不含執業人員資料' },
   },
   // MIL-145
   'registry.create_sublet_unit': {
@@ -67,7 +75,6 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   'registry.rental_units': { reason: '租賃單位，全域一份。經 registry.create_pending_anchor 等函式存取（MIL-81）' },
   'registry.areas': { reason: '縣市與鄉鎮市區編碼表（參照）。執行期不讀，seed 檔由 migration 載入（MIL-143）' },
   'registry.sections': { reason: '段碼表（參照）。執行期不讀，seed 檔由 migration 載入（MIL-143）' },
-  'registry.platform_settings': { reason: '平台設定值（MIL-144）。app_rw 沒有任何權限，補建號函式在資料庫內讀取，呼叫端不能自己改設定值' },
 };
 
 export const registryCoreRls: RlsRegistration = { registryTables, registryFunctions, definerOnlyTables };

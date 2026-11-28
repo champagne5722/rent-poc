@@ -16,8 +16,15 @@ export {
   removeProperty,
   setPropertyAnchorKey,
   updateProperty,
+  withdrawRegistration,
 } from './repository';
-export type { CreateSubletResult, RegisterPropertyResult, RemovePropertyResult, SetAnchorKeyResult } from './repository';
+export type {
+  CreateSubletResult,
+  RegisterPropertyResult,
+  RemovePropertyResult,
+  SetAnchorKeyResult,
+  WithdrawRegistrationResult,
+} from './repository';
 export { parseSubletInput } from './sublet';
 export type { SubletInput, SubletInputResult } from './sublet';
 export { addCustomItem, listVocabulary } from './vocabulary';
