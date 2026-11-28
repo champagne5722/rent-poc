@@ -8,9 +8,9 @@
 // 呼叫端（送簽流程、確認頁的預檢）把結果併入送簽前的原因清單。
 
 import type { PdfPageMap } from '../pdf-layout';
-import { practitionerTitle } from '../labels';
-import { missingStatusAnnexSeats, routeSignatures, type RoutingFacts } from '../signature-routing';
-import { SIGNER_ROLE_LABELS, type SignatureField } from '../types';
+import { practitionerTitle, signerRoleTitle } from '../labels';
+import { contractTypeOfFacts, missingStatusAnnexSeats, routeSignatures, type RoutingFacts } from '../signature-routing';
+import type { SignatureField } from '../types';
 import { statusAnnexSignatureMissingMessage } from '../status-annex';
 import type { SendBlockReason } from './check';
 
@@ -21,9 +21,10 @@ export function checkStatusAnnexSignatureFields(
 ): SendBlockReason[] {
   const route = routeSignatures(routing);
   if (route.kind !== 'sequence') return [];
+  const contractType = contractTypeOfFacts(routing);
   return missingStatusAnnexSeats(route.plan, signatureFields, pages.statusAnnexPage).map((seat) => {
     const kind = seat.practitioner?.certificateKinds[0];
-    const label = kind ? `${SIGNER_ROLE_LABELS[seat.role]}（${practitionerTitle(kind)}）` : SIGNER_ROLE_LABELS[seat.role];
+    const label = kind ? `${signerRoleTitle(seat.role, contractType)}（${practitionerTitle(kind)}）` : signerRoleTitle(seat.role, contractType);
     return {
       code: 'status_annex_signature_missing' as const,
       message: statusAnnexSignatureMissingMessage(label),

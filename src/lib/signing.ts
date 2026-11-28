@@ -1,5 +1,5 @@
 import { contractTypeDefinition, listSummaryOf, partyOf } from './contract-types';
-import { practitionerTitle } from './labels';
+import { practitionerTitle, signerRoleTitle, type ContractType } from './labels';
 import { shortUlid } from './pg/ulid';
 import {
   buildSignerSequence,
@@ -11,7 +11,7 @@ import {
   type SeatIdentity,
 } from './signature-routing';
 import type { Signer } from './signing-module/provider';
-import { SIGNER_ROLE_LABELS, type Contract } from './types';
+import type { Contract } from './types';
 
 // 當前簽署人由簽署進度推導（ADR-0010），這裡只組送簽的輸入。
 // 簽署序列由簽章分流規則表產生（ADR-0018 決議 3）。陣列順序就是簽署順序。
@@ -49,19 +49,19 @@ export function prepareContractSigners(
 
   const built = buildSignerSequence(route.plan, assignees, contract.signature_fields);
   if (!built.ok) {
-    const roles = route.plan.seats.filter((s) => built.missing.includes(s.ruleId)).map((s) => SIGNER_ROLE_LABELS[s.role]);
+    const roles = route.plan.seats.filter((s) => built.missing.includes(s.ruleId)).map((s) => signerRoleTitle(s.role, contract.contract_type));
     return refuse(`請先指派${[...new Set(roles)].join('、')}`);
   }
 
   // 每個席位都要有簽署區域。合併後一位簽署人對應多個席位，所以逐席位檢查，不逐簽署人
   const missingSeat = route.plan.seats.find((seat) => fieldsOfSeat(route.plan, seat.ruleId, contract.signature_fields).length === 0);
-  if (missingSeat) return refuse(`請至少為${seatLabel(route.plan.seats, missingSeat)}設定一個簽署區域`);
+  if (missingSeat) return refuse(`請至少為${seatLabel(route.plan.seats, missingSeat, contract.contract_type)}設定一個簽署區域`);
   return { ok: true, signers: built.signers };
 }
 
 /** 席位的稱謂。有兩位執業人員時（居間加包租）加上法定稱謂，才分得出是哪一席。 */
-function seatLabel(seats: readonly PlannedSeat[], seat: PlannedSeat): string {
-  const label = SIGNER_ROLE_LABELS[seat.role];
+function seatLabel(seats: readonly PlannedSeat[], seat: PlannedSeat, contractType: ContractType): string {
+  const label = signerRoleTitle(seat.role, contractType);
   const kind = seat.practitioner?.certificateKinds[0];
   if (!kind || seats.filter((s) => s.role === seat.role).length < 2) return label;
   return `${label}（${practitionerTitle(kind)}）`;
