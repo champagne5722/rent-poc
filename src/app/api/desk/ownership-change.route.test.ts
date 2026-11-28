@@ -266,7 +266,7 @@ describe('第二道確認：沒有帶確認就什麼都不寫', () => {
 });
 
 describe('規則 3：確認後兩方看到什麼', () => {
-  it('王先生的物件列表、物件詳情、所有權部、通知、申請列表、email 與稽核鏈，在陳先生登錄、預覽、擋下、通過前後逐位元相同', async () => {
+  it('王先生的物件列表、物件詳情、通知、申請列表、email 與稽核鏈，在陳先生登錄、預覽、擋下、通過前後逐位元相同。所有權部是唯一會變的回應', async () => {
     const { a, c } = await brotherSold();
     const before = await observe(a);
     expect(before.roster.body.data.rows).toHaveLength(2);
@@ -282,14 +282,47 @@ describe('規則 3：確認後兩方看到什麼', () => {
     expect((await decide(c.itemId, HALF_SOLD, { confirm_ownership_change: true })).status).toBe(200);
 
     const after = await observe(a);
-    expect(after).toEqual(before);
-    expect(JSON.stringify(after)).toBe(JSON.stringify(before));
-    // 王先生讀到的所有權部還是他自己那一份：第 1 列是他的，沒有陳先生
-    expect(after.roster.body.data.rows.map((r: { row_no: number; is_mine: boolean }) => [r.row_no, r.is_mine])).toEqual([
-      [1, true],
-      [2, false],
+    // 所有權部以外的每一項都逐位元相同。物件詳情裡所有權部以外的部分也一樣
+    const { roster: beforeRoster, ...beforeRest } = before;
+    const { roster: afterRoster, ...afterRest } = after;
+    expect(afterRest).toEqual(beforeRest);
+    expect(JSON.stringify(afterRest)).toBe(JSON.stringify(beforeRest));
+    // 王先生讀到最新核對過的遮罩名單：自己的列仍是第 1 列，列印日期是 null
+    expect(afterRoster.status).toBe(200);
+    expect(afterRoster.body.data.rows.map((r: { row_no: number; holder_masked: string; is_mine: boolean }) => [r.row_no, r.holder_masked, r.is_mine])).toEqual([
+      [1, '王○明', true],
+      [2, '陳○生', false],
     ]);
-    expect(JSON.stringify(after.roster)).not.toContain('陳');
+    expect(afterRoster.body.data.printed_on).toBeNull();
+    expect(beforeRoster.body.data.printed_on).toBe('2026-11-20');
+  });
+
+  it('王先生讀到的所有權部不含誰交的、何時交的、陳先生的組織或節點 ID、陳先生的列印日期', async () => {
+    const { a, c } = await brotherSold();
+    const chenNode = (await asOrg(orgC, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.ownership_nodes')).rows))[0].id;
+    await actAsOperator();
+    expect((await decide(c.itemId, HALF_SOLD, { confirm_ownership_change: true })).status).toBe(200);
+    const seen = await observe(a);
+    const text = JSON.stringify(seen.roster);
+    for (const id of [orgC, chenNode, c.propertyId, c.itemId]) expect(text).not.toContain(id);
+    expect(text).not.toContain('2026-11-26');
+    expect(text).not.toMatch(ULID);
+    for (const key of Object.keys(seen.roster.body.data)) expect(['ownership_type', 'printed_on', 'recorded', 'row_count', 'rows']).toContain(key);
+    // 通知列表與稽核鏈沒有提到陳先生，也沒有新增任何一筆
+    const full = JSON.stringify([seen.notifications, seen.notificationRows, seen.events]);
+    for (const id of [orgC, chenNode, c.propertyId, c.itemId]) expect(full).not.toContain(id);
+  });
+
+  it('規則 2（加入）不影響王先生：他的所有權部回應在弟弟加入前後逐位元相同', async () => {
+    const a = await submitted(kit.kit.orgA);
+    await actAsOperator();
+    expect((await decide(a.itemId, twoHalves(1))).status).toBe(200);
+    const before = await observe(a);
+    const b = await submitted(kit.kit.orgB);
+    await actAsOperator();
+    expect((await decide(b.itemId, twoHalves(2, '2026-11-25'))).status).toBe(200);
+    expect(await observe(a)).toEqual(before);
+    expect(before.roster.body.data.printed_on).toBe('2026-11-20');
   });
 
   it('陳先生通過（規則 3）與陳先生單獨通過（規則 1），同樣的輸入：讀取面的回應逐位元相同', async () => {

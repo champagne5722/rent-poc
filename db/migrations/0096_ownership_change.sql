@@ -12,14 +12,15 @@
 --   4. 內部函式 registry.ownership_change_plan：新所有權部的每一列對應到舊的哪一列，誰帶過去、誰失效、是否無法分辨。
 --      TypeScript 的鏡像是 src/lib/ownership/outcome.ts 的 planOwnershipChange，兩邊跑同一份案例表。
 --   5. classify_ownership_outcome：規則 3 無法分辨時回 conflict，可以分辨時回 ownership_change，並回舊所有權部的 ID。
---   6. get_ownership_roster：呼叫者讀「自己有非帶過來的活的對應」的最新一份。
+--   6. get_ownership_roster：呼叫者讀「自己有活的對應（帶過來的也算）」的最新一份。帶過來的對應回 NULL 的列印日期。
 --   7. （後面的段落）判定、預覽、偵測與稽核。
 --
--- 不洩漏（ADR-0028 決議 1，story 24）：
---   1. 留下來的共有人（王先生）的每一個讀取回應，在陳先生通過之前與之後逐位元相同。
---      做法：新所有權部給王先生的對應標成 carried。get_ownership_roster 讀他自己非 carried 的那一份，也就是舊的所有權部。
---      新的所有權部只是系統內部的事實，給之後的同意門檻（MIL-226）用，屋主的畫面不用它。
---   2. 王先生收不到任何通知，他的鏈沒有任何新事件。
+-- 不洩漏（ADR-0028 決議 1，story 24，ADR-0031 的 2026-11-29 補充）：
+--   1. 留下來的共有人（王先生）讀到最新核對過的遮罩名單（民法第 820 條的同意以登記為準，個資法第 11 條第 1 項要求資料正確）。
+--      所以陳先生通過之後，王先生的所有權部回應會變：列是新的遮罩名單，is_mine 仍標在他自己那一列。
+--      但不得讓他推知有人交了謄本：列印日期回 NULL（對應是 carried），不回誰交的、何時交的、任何組織或節點的 ID。
+--      其他回應（物件列表、物件詳情、通知、稽核鏈）在陳先生通過前後逐位元相同。
+--   2. 王先生收不到任何通知，他的組織沒有任何寫入，他的鏈沒有任何新事件。
 --   3. 陳先生讀到自己謄本的內容與列印日期。他的回應與「同樣輸入、規則 1 自己成立」逐位元相同。
 --   4. 失效的一方收到固定文字的通知，不提到任何人。
 --   5. 預覽與偵測都在平台脈絡，不寫任何組織的鏈。
@@ -359,13 +360,14 @@ $$;
 REVOKE ALL ON FUNCTION registry.classify_ownership_outcome(text, text, text, text, text, text, jsonb) FROM PUBLIC;
 
 -- 6. 讀取：屋主與其他已核對的所有權人（改寫 0095）----------------------------------------------------------------
--- 簽名、授權與回傳不變。差異只有「讀哪一份」：
---   呼叫者讀自己有非帶過來（carried = false）的活的對應的最新一份。
---   沒有時，讀自己有帶過來的活的對應的最新一份。再沒有時，讀合併鏈上最新的一份（與 0095 相同，例如營運者決定並存的一方）。
--- 為什麼：規則 3 換了新的所有權部之後，留下來的共有人（王先生）讀到的必須仍是他自己的那一份，回應與換之前逐位元相同。
---   新的所有權部只給系統內部用，屋主的畫面不用它。
+-- 簽名、授權與回傳不變。差異有兩處：
+--   1. 讀哪一份：呼叫者有活的對應（帶過來的也算）的最新一份。沒有時讀合併鏈上最新的一份（與 0095 相同，例如營運者決定並存的一方）。
+--      所以規則 3 之後，留下來的共有人讀到最新核對過的遮罩名單。
+--   2. printed_on：呼叫者在這一份的活的對應有自己的列印日期就回它（加入的共有人，是他自己謄本的日期）。
+--      對應不是帶過來的而且沒有自己的日期（第一位成立的人）回所有權部的日期。對應是帶過來的回 NULL。
+--      為什麼：別人謄本的列印日期不得給留下來的共有人，他會推知有人最近交了謄本。
 -- 其他規則與 0095 相同：呼叫者在合併鏈上必須有自己已驗證的節點，否則 0 列。is_mine 只算活的節點的對應。
---   printed_on 回呼叫者自己活的對應的列印日期，沒有就回所有權部的。任何欄位都不回組織或節點的 ID。
+--   任何欄位都不回組織或節點的 ID。依據見 ADR-0031 的 2026-11-29 補充。
 CREATE OR REPLACE FUNCTION registry.get_ownership_roster(p_unit_id text)
 RETURNS TABLE (
   ownership_type   text,
@@ -411,10 +413,10 @@ AS $$
   ),
   ranked AS (
     SELECT r.id, r.ownership_type, r.printed_on, r.row_count, r.recorded_at,
-           coalesce((SELECT min(CASE WHEN k.carried THEN 1 ELSE 0 END)
-                       FROM registry.ownership_roster_links k
-                       JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
-                      WHERE k.roster_id = r.id AND k.org_id = nullif(current_setting('app.org_id', true), '')), 2) AS link_rank
+           CASE WHEN EXISTS (SELECT 1 FROM registry.ownership_roster_links k
+                               JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
+                              WHERE k.roster_id = r.id AND k.org_id = nullif(current_setting('app.org_id', true), ''))
+                THEN 0 ELSE 1 END AS link_rank
       FROM registry.ownership_rosters r
      WHERE r.anchor_id IN (SELECT ch.id FROM chain ch)
        AND EXISTS (SELECT 1 FROM mine)
@@ -426,13 +428,19 @@ AS $$
      LIMIT 1
   )
   SELECT l.ownership_type,
-         coalesce(
-           (SELECT k.printed_on FROM registry.ownership_roster_links k
-              JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
-             WHERE k.roster_id = l.id AND k.printed_on IS NOT NULL
-               AND k.org_id = nullif(current_setting('app.org_id', true), '')
-             ORDER BY k.linked_at DESC, k.node_id LIMIT 1),
-           l.printed_on),
+         CASE
+           WHEN EXISTS (SELECT 1 FROM registry.ownership_roster_links k
+                          JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
+                         WHERE k.roster_id = l.id AND k.carried
+                           AND k.org_id = nullif(current_setting('app.org_id', true), '')) THEN NULL::date
+           ELSE coalesce(
+             (SELECT k.printed_on FROM registry.ownership_roster_links k
+                JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
+               WHERE k.roster_id = l.id AND k.printed_on IS NOT NULL
+                 AND k.org_id = nullif(current_setting('app.org_id', true), '')
+               ORDER BY k.linked_at DESC, k.node_id LIMIT 1),
+             l.printed_on)
+         END,
          true, l.row_count, w.row_no, w.registration_seq, w.holder_masked,
          w.share_num, w.share_den, w.share_presumed,
          EXISTS (
@@ -886,7 +894,7 @@ BEGIN
     PERFORM registry.merge_anchor_into_survivor(v_node.anchor_id, v_survivor);
     PERFORM registry.record_ownership_roster(p_decision_id, v_survivor, v_node.id, v_org, v_sub.id, v_roster, v_op, true);
 
-    -- 留下來的共有人：對應帶到新的所有權部，標成 carried。他自己的那一份仍是舊的所有權部
+    -- 留下來的共有人：對應帶到新的所有權部，標成 carried。他讀到新的所有權部，列印日期回 NULL
     INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id, carried)
     SELECT p_decision_id, (e ->> 'new_row')::integer, e ->> 'org_id', e ->> 'node_id', true
       FROM jsonb_array_elements(v_plan) e WHERE e ->> 'kind' = 'carry';

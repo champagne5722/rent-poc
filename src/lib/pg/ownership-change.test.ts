@@ -497,12 +497,12 @@ describe('規則 3：弟弟把二分之一賣給陳先生', () => {
     expect(seen.leaving).toEqual(seen.entering);
   });
 
-  it('王先生的每一個讀取，在陳先生登錄、預覽、通過之前與之後逐位元相同', async () => {
+  it('王先生的物件、通知與稽核鏈，在陳先生登錄、預覽、通過之前與之後逐位元相同。所有權部是唯一會變的回應', async () => {
     const { a, c } = await brotherSold();
     const before = await everythingSeenBy(orgA, a.unitId);
-    expect(before.roster.map((x) => [x.row_no, x.is_mine])).toEqual([
-      [1, true],
-      [2, false],
+    expect(before.roster.map((x) => [x.row_no, x.holder_masked, x.is_mine])).toEqual([
+      [1, '王○明', true],
+      [2, '王○華', false],
     ]);
     await previewOf(c.itemId, CHEN_BOUGHT_HALF);
     expect(await everythingSeenBy(orgA, a.unitId)).toEqual(before);
@@ -510,22 +510,51 @@ describe('規則 3：弟弟把二分之一賣給陳先生', () => {
     expect(await everythingSeenBy(orgA, a.unitId)).toEqual(before);
     await decideChange(orgC, c.itemId, CHEN_BOUGHT_HALF);
     const after = await everythingSeenBy(orgA, a.unitId);
-    expect(after).toEqual(before);
-    expect(JSON.stringify(after)).toBe(JSON.stringify(before));
+    // 所有權部以外的每一項都逐位元相同
+    const { roster: beforeRoster, ...beforeRest } = before;
+    const { roster: afterRoster, ...afterRest } = after;
+    expect(afterRest).toEqual(beforeRest);
+    expect(JSON.stringify(afterRest)).toBe(JSON.stringify(beforeRest));
     // 沒有任何通知與稽核事件寫進王先生的組織
     expect(after.notifications).toEqual(before.notifications);
     expect(after.audit).toEqual(before.audit);
+    // 所有權部：列是新的遮罩名單，自己的列仍是第 1 列，列印日期是 NULL
+    expect(afterRoster.map((x) => [x.row_no, x.holder_masked, x.is_mine])).toEqual([
+      [1, '王○明', true],
+      [2, '陳○生', false],
+    ]);
+    expect(afterRoster.every((x) => x.printed_on === null)).toBe(true);
+    expect(beforeRoster.every((x) => x.printed_on !== null)).toBe(true);
   });
 
-  it('王先生讀到的仍是自己那一份（舊的所有權部）：他自己的列是第 1 列，不含陳先生', async () => {
+  it('王先生讀到的所有權部不含誰交的、何時交的、別人的 ID 與列印日期', async () => {
     const { a, c } = await brotherSold();
     await decideChange(orgC, c.itemId, CHEN_BOUGHT_HALF);
     const rows = await readRosterAs(orgA, a.unitId);
     expect(rows.map((x) => [x.row_no, x.holder_masked, x.is_mine])).toEqual([
       [1, '王○明', true],
-      [2, '王○華', false],
+      [2, '陳○生', false],
     ]);
-    expect(JSON.stringify(rows)).not.toContain('陳');
+    // 欄位只有所有權部本身的欄位，沒有來源、時間或 ID
+    expect(Object.keys(rows[0]).sort()).toEqual(
+      ['holder_masked', 'is_mine', 'ownership_type', 'printed_on', 'recorded', 'registration_seq', 'row_count', 'row_no', 'share_den', 'share_num', 'share_presumed'],
+    );
+    const text = JSON.stringify(rows);
+    for (const id of [orgC, c.nodeId, c.itemId, c.anchorId, c.unitId, c.propertyId, orgB]) expect(text).not.toContain(id);
+    expect(text).not.toContain('2026-11-26');
+    expect(text).not.toMatch(/[0-9A-HJKMNP-TV-Z]{26}/);
+    expect(rows.every((x) => x.printed_on === null)).toBe(true);
+  });
+
+  it('規則 2（加入）不影響王先生：他的所有權部回應在弟弟加入前後逐位元相同（含列印日期）', async () => {
+    const buildingNo = String(++building);
+    const a = await applied(orgA, buildingNo);
+    expect((await decideWith(orgA, a.itemId, twoHalves(1))).outcome).toBe('verified');
+    const before = await readRosterAs(orgA, a.unitId);
+    const b = await applied(orgB, buildingNo);
+    expect((await decideWith(orgB, b.itemId, twoHalves(2, '2026-11-25'))).outcome).toBe('verified');
+    expect(await readRosterAs(orgA, a.unitId)).toEqual(before);
+    expect(before.every((x) => x.printed_on !== null)).toBe(true);
   });
 
   it('陳先生讀到自己謄本的內容與列印日期，自己的列是第 2 列', async () => {

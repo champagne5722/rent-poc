@@ -157,7 +157,17 @@ describe.skipIf(!adminUrl)('所有權變更（真實 PostgreSQL）', () => {
     expect(await statusOf(a.nodeId)).toBe('verified');
     expect(await statusOf(b.nodeId)).toBe('lapsed');
     expect(await statusOf(c.nodeId)).toBe('verified');
-    expect(await read(0, a.unitId)).toEqual(before);
+    // 王先生讀到最新核對過的名單，自己的列仍是第 1 列。列印日期是 NULL，不給他別人謄本的日期
+    expect(before).toEqual([
+      { row_no: 1, holder_masked: '王○明', is_mine: true },
+      { row_no: 2, holder_masked: '王○華', is_mine: false },
+    ]);
+    expect(await read(0, a.unitId)).toEqual([
+      { row_no: 1, holder_masked: '王○明', is_mine: true },
+      { row_no: 2, holder_masked: '陳○生', is_mine: false },
+    ]);
+    const printed = await asMember(0, async (tx) => (await tx.query<{ printed_on: string | null }>('SELECT DISTINCT printed_on::text AS printed_on FROM registry.get_ownership_roster($1)', [a.unitId])).rows);
+    expect(printed).toEqual([{ printed_on: null }]);
     expect(await read(1, b.unitId)).toEqual([]);
     expect(await read(2, c.unitId)).toEqual([
       { row_no: 1, holder_masked: '王○明', is_mine: false },
