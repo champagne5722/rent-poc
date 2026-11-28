@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
-import { decideOwnershipFlow, type OperatorRuns } from '../ownership';
+import { establishRecipients } from '../mandate-requests/establish-notice';
+import { setMailer } from '../mailer';
+import { createMockMailer, type MockMailer } from '../mailer/mock-mailer';
+import { decideConflictFlow, decideOwnershipFlow, type OperatorRuns } from '../ownership';
 import { advanceOwnership, lapseOwnership } from '../ownership/test-kit';
 import { parsePropertyCreateInput, registerProperty, withdrawRegistration } from '../properties';
 import { withTx } from './database';
@@ -466,5 +469,156 @@ describe('收回登錄申請：未送出的申請不再卡住', () => {
     const requestId = await seedRequest(kit.orgA, { draft: true, confirmedUnit: unit.unitId });
     expect(await withdraw(kit.orgA, unit.id)).toBe('established');
     expect((await requestRow(requestId)).confirmed_unit_id).toBe(unit.unitId);
+  });
+});
+
+describe('物件成立的通知與 email', () => {
+  let mailer: MockMailer;
+  const ORIGIN = 'https://rent.example.com';
+  let originalOrigin: string | undefined;
+  beforeEach(() => {
+    mailer = createMockMailer();
+    setMailer(mailer);
+    originalOrigin = process.env.APP_ORIGIN;
+    process.env.APP_ORIGIN = ORIGIN;
+  });
+  afterEach(() => {
+    setMailer(undefined);
+    if (originalOrigin === undefined) delete process.env.APP_ORIGIN;
+    else process.env.APP_ORIGIN = originalOrigin;
+  });
+
+  /** 換一個空的 Mock 信箱，丟掉之前的信。 */
+  const resetMailer = () => {
+    mailer = createMockMailer();
+    setMailer(mailer);
+  };
+  const UPLOADER_EMAIL = 'route-test@example.com';
+  const verifiedMails = () => mailer.sent.filter((m) => m.kind === 'property.verification_passed');
+  const notices = (orgId: string) =>
+    inOrg(orgId, async (tx) => (await tx.query<{ kind: string; title: string; body: string; link_path: string | null }>(`SELECT kind, title, body, link_path FROM org.notifications ORDER BY id`)).rows);
+  const emailRows = (orgId: string) =>
+    inOrg(orgId, async (tx) => (await tx.query<{ to_email: string; subject: string; body_text: string; sent_at: Date | null }>(`SELECT to_email, subject, body_text, sent_at FROM org.notification_emails ORDER BY id`)).rows);
+
+  /** 登錄、送件後確認代填資料，申請指向這個租賃單位。回傳物件與申請。 */
+  async function pendingWithRequest(orgId: string, options: Parameters<typeof seedRequest>[1] = {}, key = KEY) {
+    const made = await register(orgId, key);
+    await advanceOwnership(kit, made.id, 'pending_verification', { orgId });
+    const requestId = await seedRequest(orgId, { draft: true, confirmedUnit: made.unitId, ...options });
+    return { ...made, requestId };
+  }
+  const establish = (orgId: string, propertyId: string) => advanceOwnership(kit, propertyId, 'verified', { orgId });
+
+  it('沒有申請：站內通知維持原文，連結是物件頁。email 寄給上傳謄本的那位成員，內容只說物件已成立，不提申請與業者', async () => {
+    const made = await pendingWithRequest(kit.orgA, { status: 'withdrawn' });
+    await establish(kit.orgA, made.id);
+    const [notice] = await notices(kit.orgA);
+    expect(notice).toEqual({
+      kind: 'property.verification_passed',
+      title: '物件已成立',
+      body: '平台已比對出租權源文件，物件已成立。現在可以建立案件。',
+      link_path: `/properties/${made.id}`,
+    });
+    expect(verifiedMails()).toHaveLength(1);
+    const [mail] = verifiedMails();
+    expect(mail).toMatchObject({ to: UPLOADER_EMAIL, subject: '物件已成立' });
+    expect(mail.text).not.toContain('/requests/');
+    expect(mail.text).not.toContain('甲業者');
+    expect((await emailRows(kit.orgA)).map((r) => [r.to_email, r.sent_at !== null])).toEqual([[UPLOADER_EMAIL, true]]);
+  });
+
+  it('屋主有一份還沒送出而且連結還有效的申請：站內通知與 email 多一段提示，連結指到申請頁，email 有申請頁的網址', async () => {
+    const made = await pendingWithRequest(kit.orgA);
+    await establish(kit.orgA, made.id);
+    const [notice] = await notices(kit.orgA);
+    expect(notice.link_path).toBe(`/requests/${made.requestId}`);
+    expect(notice.body).toContain('平台已比對出租權源文件，物件已成立。');
+    expect(notice.body).toContain('你還有一份「甲業者有限公司」的委託管理申請還沒送出。');
+    expect(notice.body).toMatch(/請在 \d+月\d+日前回到申請頁，選擇租賃單位並送出。/);
+    const [mail] = verifiedMails();
+    expect(mail.to).toBe(UPLOADER_EMAIL);
+    expect(mail.text).toContain('你還有一份「甲業者有限公司」的委託管理申請還沒送出。');
+    expect(mail.text).toContain(`${ORIGIN}/requests/${made.requestId}`);
+    // 不含連結碼與建號以外的個資以外的內容：只有業者名稱與申請種類
+    expect(mail.text).not.toMatch(/request\/[0-9a-f]{20,}/);
+  });
+
+  it('連結已過期、已送出、別的組織的申請：不提申請（連結仍是物件頁），email 還是照寄', async () => {
+    for (const options of [{ createdHoursAgo: 200 }, { status: 'pending_practice' as const }]) {
+      await kit.reset();
+      await seedPractice();
+      resetMailer();
+      const made = await pendingWithRequest(kit.orgA, options);
+      await establish(kit.orgA, made.id);
+      const [notice] = await notices(kit.orgA);
+      expect(notice.link_path).toBe(`/properties/${made.id}`);
+      expect(notice.body).not.toContain('甲業者');
+      const [mail] = verifiedMails();
+      expect(mail.text).not.toContain('甲業者');
+      expect(mail.text).not.toContain('/requests/');
+    }
+    // 別的組織的申請指向我的租賃單位：不算我的申請
+    await kit.reset();
+    await seedPractice();
+    resetMailer();
+    const made = await register(kit.orgA, KEY);
+    await advanceOwnership(kit, made.id, 'pending_verification', { orgId: kit.orgA });
+    await seedRequest(kit.orgB, { draft: true, confirmedUnit: made.unitId });
+    await establish(kit.orgA, made.id);
+    const [notice] = await notices(kit.orgA);
+    expect(notice.link_path).toBe(`/properties/${made.id}`);
+    expect(verifiedMails()[0].text).not.toContain('/requests/');
+  });
+
+  it('沒有上傳者可查時，email 寄給組織的每位管理員；沒有管理員時沒有收件人', async () => {
+    expect(await inOrg(kit.orgA, (tx) => establishRecipients(tx, newUlid()))).toEqual([]);
+    const adminUser = newUlid();
+    const adminParty = newUlid();
+    await kit.asOwner(async (db) => {
+      await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'admin-a@example.com', '管理員')`, [adminParty]);
+      await db.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [adminUser, adminParty]);
+      await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), kit.orgA, adminUser]);
+      // 別的組織的管理員不得出現
+      const otherUser = newUlid();
+      const otherParty = newUlid();
+      await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'admin-b@example.com', '別人')`, [otherParty]);
+      await db.query(`INSERT INTO control.users (id, party_id) VALUES ($1, $2)`, [otherUser, otherParty]);
+      await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), kit.orgB, otherUser]);
+    });
+    expect(await inOrg(kit.orgA, (tx) => establishRecipients(tx, newUlid()))).toEqual(['admin-a@example.com']);
+  });
+
+  it('成立點 B（營運者決定後來的成立）：站內通知本文有提示，email 寄給屋主自己。核對被個案停住時什麼都不寄', async () => {
+    await unitAt(kit.orgA, 'verified', KEY);
+    resetMailer();
+    const later = await pendingWithRequest(kit.orgB, {}, KEY);
+    await ensureOperator();
+    const nodeId = (await inOrg(kit.orgB, (tx) => tx.query<{ id: string }>(`SELECT id FROM org.ownership_nodes WHERE status = 'pending_verification'`))).rows[0].id;
+    const itemId = (await owner<{ id: string }>(`SELECT id FROM registry.review_items WHERE type = 'leasing_authority' AND status = 'open' AND subject_id = $1`, [nodeId]))[0].id;
+    expect(await decideOwnershipFlow(runs, itemId, { keyMatch: true, holderMatch: true, holderMasked: '王○明', reason: '相符' })).toEqual({ status: 'held' });
+    // 停住時：乙沒有任何通知與 email，看不出自己被個案擋住
+    expect(await notices(kit.orgB)).toEqual([]);
+    expect(await emailRows(kit.orgB)).toEqual([]);
+    expect(verifiedMails()).toEqual([]);
+
+    expect(await decideConflictFlow(runs, itemId, { decision: 'coexist', reason: '共有', basis: null })).toMatchObject({ status: 'decided' });
+    const [notice] = await notices(kit.orgB);
+    expect(notice).toMatchObject({ kind: 'property.verification_passed', title: '物件已成立' });
+    expect(notice.body).toContain('你還有一份「甲業者有限公司」的委託管理申請還沒送出。');
+    expect(notice.link_path).toBe(`/properties/${later.id}`);
+    const mails = verifiedMails();
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({ to: UPLOADER_EMAIL, subject: '物件已成立' });
+    expect(mails[0].text).toContain(`${ORIGIN}/requests/${later.requestId}`);
+    // 決定後來的成立之後，先前的一方的失效通知沒有 email
+    expect((await emailRows(kit.orgA)).map((r) => r.subject)).toEqual(['物件已成立']);
+  });
+
+  it('業者不產生任何寄給屋主的 email：業者的通知與 email 列都是空的，寄出的信只有屋主自己收到', async () => {
+    const made = await pendingWithRequest(kit.orgA);
+    await establish(kit.orgA, made.id);
+    expect(await inOrg(PRACTICE_ORG, async (tx) => (await tx.query('SELECT id FROM org.notifications')).rows)).toEqual([]);
+    expect(await inOrg(PRACTICE_ORG, async (tx) => (await tx.query('SELECT id FROM org.notification_emails')).rows)).toEqual([]);
+    expect([...new Set(mailer.sent.map((m) => m.to))]).toEqual([UPLOADER_EMAIL]);
   });
 });

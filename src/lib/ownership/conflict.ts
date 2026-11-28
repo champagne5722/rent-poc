@@ -1,4 +1,6 @@
 import type { FileStore } from '../file-store';
+import { dispatchNotificationEmail, type NotifyReceipt } from '../notifications';
+import { establishedBody, loadEstablishFacts, notifyEstablished, type PendingRequestHint } from '../mandate-requests/establish-notice';
 import { newUlid } from '../pg/ulid';
 import { deskTicket } from '../practice-entities/ticket';
 import type { OwnershipConflictBasis, OwnershipConflictDecision, OwnershipConflictView } from '../types';
@@ -66,6 +68,8 @@ export type DecideConflictResult =
 export function noticesFor(
   decision: OwnershipConflictDecision,
   basis: OwnershipConflictBasis | null,
+  /** 後來的一方有一份還沒送出的申請時，成立通知多一段提示（MIL-224）。連結仍是物件頁，資料庫函式寫通知時固定。 */
+  hint: PendingRequestHint | null = null,
 ): { later: ConflictNotice; earlier: ConflictNotice | null } {
   if (decision === 'later_rejected') {
     return {
@@ -74,7 +78,7 @@ export function noticesFor(
     };
   }
   return {
-    later: { id: newUlid(), ...VERIFIED_NOTIFICATION },
+    later: { id: newUlid(), ...VERIFIED_NOTIFICATION, body: establishedBody(VERIFIED_NOTIFICATION.body, hint) },
     earlier: decision === 'later_prevails' ? { id: newUlid(), ...LAPSED_NOTIFICATION } : null,
   };
 }
@@ -88,10 +92,25 @@ export async function decideConflictFlow(runs: OperatorRuns, itemId: string, raw
   if (header.conflictStatus === 'decided') return { status: 'already_decided' };
 
   const { decision, reason, basis } = form.value;
+  // 後來的一方成立時（後來的成立、並存），加寄 email 給屋主自己（MIL-224）。提交之後才寄
+  const emails: NotifyReceipt[] = [];
   try {
-    const row = await runs.inOrg(header.claimantOrgId, deskTicket('decide', itemId), (tx) =>
-      decideConflict(tx, itemId, { decision, reason, basis }, newUlid(), noticesFor(decision, basis)),
-    );
+    const row = await runs.inOrg(header.claimantOrgId, deskTicket('decide', itemId), async (tx) => {
+      // 站內通知由資料庫函式寫（連結固定指向物件頁），這裡先查提示，放進通知本文；email 在決定成功之後由這裡寫
+      const facts = decision === 'later_rejected' ? null : await loadEstablishFacts(tx, header.subjectId, new Date());
+      const decided = await decideConflict(tx, itemId, { decision, reason, basis }, newUlid(), noticesFor(decision, basis, facts?.hint ?? null));
+      if (facts && (decided.outcome === 'later_prevails' || decided.outcome === 'coexist')) {
+        emails.push(
+          ...(await notifyEstablished(
+            tx,
+            { kind: VERIFIED_NOTIFICATION.kind, title: VERIFIED_NOTIFICATION.title, body: establishedBody(VERIFIED_NOTIFICATION.body, facts.hint), inApp: false },
+            facts,
+          )),
+        );
+      }
+      return decided;
+    });
+    for (const receipt of emails) await dispatchNotificationEmail(header.claimantOrgId, receipt.outboxId).catch(() => undefined);
     if (row.outcome === 'not_found') return { status: 'not_found' };
     if (row.outcome === 'already_decided') return { status: 'already_decided' };
     return { status: 'decided', decision: row.outcome, affectedCaseCount: row.affectedCaseCount };

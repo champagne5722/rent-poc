@@ -1,6 +1,7 @@
 import { appendAudit } from '../audit';
 import type { FileStore } from '../file-store';
-import { notify } from '../notifications';
+import { dispatchNotificationEmail, notify, type NotifyReceipt } from '../notifications';
+import { establishedBody, establishedLinkPath, loadEstablishFacts, notifyEstablished } from '../mandate-requests/establish-notice';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { deskTicket } from '../practice-entities/ticket';
@@ -206,7 +207,9 @@ export async function decideOwnershipFlow(runs: OperatorRuns, itemId: string, ra
   if (header.status !== 'open') return { status: 'already_resolved' };
   if (first.held) return { status: 'held' };
 
-  return runs.inOrg(header.claimantOrgId, deskTicket('decide', itemId), async (tx): Promise<DecideFlowResult> => {
+  // 提交之後才寄 email（交易內沒有外部呼叫）。失敗的列留在 outbox，由排程重試
+  const emails: NotifyReceipt[] = [];
+  const result = await runs.inOrg(header.claimantOrgId, deskTicket('decide', itemId), async (tx): Promise<DecideFlowResult> => {
     const { rows } = await tx.query<{ outcome: string; node_id: string | null; property_id: string | null }>(
       'SELECT outcome, node_id, property_id FROM registry.decide_ownership_check($1, $2, $3, $4, $5, $6)',
       [itemId, keyMatch, holderMatch, holderMasked, reason, newUlid()],
@@ -228,7 +231,21 @@ export async function decideOwnershipFlow(runs: OperatorRuns, itemId: string, ra
     });
     const linkPath = row.property_id ? `/properties/${row.property_id}` : undefined;
     if (outcome === 'verified') {
-      await notify(tx, { ...VERIFIED_NOTIFICATION, linkPath });
+      // 物件成立（MIL-224）：站內通知維持，加寄 email 給屋主自己。屋主有一份還沒送出而且連結還有效的申請時，多一句提示，連結指到申請頁
+      const facts = await loadEstablishFacts(tx, row.node_id!, new Date());
+      emails.push(
+        ...(await notifyEstablished(
+          tx,
+          {
+            kind: VERIFIED_NOTIFICATION.kind,
+            title: VERIFIED_NOTIFICATION.title,
+            body: establishedBody(VERIFIED_NOTIFICATION.body, facts.hint),
+            linkPath: establishedLinkPath(linkPath, facts.hint),
+            inApp: true,
+          },
+          facts,
+        )),
+      );
     } else {
       await notify(tx, {
         kind: FAILED_NOTIFICATION_KIND,
@@ -239,4 +256,6 @@ export async function decideOwnershipFlow(runs: OperatorRuns, itemId: string, ra
     }
     return { status: 'recorded', outcome };
   });
+  for (const receipt of emails) await dispatchNotificationEmail(header.claimantOrgId, receipt.outboxId).catch(() => undefined);
+  return result;
 }
