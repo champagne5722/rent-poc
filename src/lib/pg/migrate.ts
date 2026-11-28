@@ -18,6 +18,8 @@ export interface MigrateOptions {
   dir: string;
   /** 從第二個檔案起，角色存在時每個檔案的交易開頭 SET LOCAL ROLE。讓各線的 migration 自動由 app_owner 擁有物件。 */
   runAs?: string;
+  /** 每個檔案開始執行前呼叫一次，參數是檔名。scripts/migrate.mjs 用它標出 NOTICE 來自哪一個檔案（MIL-234）。 */
+  onStart?: (file: string) => void;
 }
 
 const LOCK_KEY = '7940001'; // 任意固定值，所有執行 migration 的程序必須相同
@@ -39,7 +41,7 @@ export async function migrate(db: SqlExecutor, options: MigrateOptions): Promise
   return run;
 }
 
-async function migrateLocked(db: SqlExecutor, { dir, runAs }: MigrateOptions): Promise<string[]> {
+async function migrateLocked(db: SqlExecutor, { dir, runAs, onStart }: MigrateOptions): Promise<string[]> {
   const files = await listFiles(dir);
   await db.query('SELECT pg_advisory_lock($1::bigint)', [LOCK_KEY]);
   try {
@@ -78,6 +80,7 @@ async function migrateLocked(db: SqlExecutor, { dir, runAs }: MigrateOptions): P
       if (TX_STATEMENT.test(sql)) throw new Error(`${name} 自己寫了交易敘述，runner 已為每個檔案開交易`);
       // 第一個檔案一律以連線者身分執行：它負責建立角色與 schema，且角色可能早已存在於同一個叢集
       const role = done.size + applied.length > 0 ? runAs : undefined;
+      onStart?.(name);
       await applyOne(db, name, sql, sha256, role);
       applied.push(name);
     }
