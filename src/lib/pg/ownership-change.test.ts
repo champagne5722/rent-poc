@@ -537,7 +537,7 @@ describe('規則 3：弟弟把二分之一賣給陳先生', () => {
     ]);
     // 欄位只有所有權部本身的欄位，沒有來源、時間或 ID
     expect(Object.keys(rows[0]).sort()).toEqual(
-      ['holder_masked', 'is_mine', 'ownership_type', 'printed_on', 'recorded', 'registration_seq', 'row_count', 'row_no', 'share_den', 'share_num', 'share_presumed'],
+      ['cause_occurred_on', 'holder_masked', 'is_mine', 'ownership_type', 'printed_on', 'recorded', 'registered_on', 'registration_reason', 'registration_reason_other', 'registration_seq', 'row_count', 'row_no', 'share_den', 'share_num', 'share_presumed'],
     );
     const text = JSON.stringify(rows);
     for (const id of [orgC, c.nodeId, c.itemId, c.anchorId, c.unitId, c.propertyId, orgB]) expect(text).not.toContain(id);

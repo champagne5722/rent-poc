@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as deskDetail } from '@/app/api/desk/ownership/[id]/route';
 import { POST as deskDecision } from '@/app/api/desk/ownership/[id]/decision/route';
+import { POST as deskPreview } from '@/app/api/desk/ownership/[id]/preview/route';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, nextAnchorKey } from '@/lib/pg/route-test-kit';
@@ -162,8 +163,8 @@ describe('屋主讀取：GET /api/properties/[id]/ownership-roster', () => {
       recorded: true,
       row_count: 2,
       rows: [
-        { row_no: 1, registration_seq: '0001', holder_masked: '王○明', share_num: 1, share_den: 2, share_presumed: false, is_mine: true },
-        { row_no: 2, registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 2, share_presumed: false, is_mine: false },
+        { row_no: 1, registration_seq: '0001', holder_masked: '王○明', share_num: 1, share_den: 2, share_presumed: false, is_mine: true, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
+        { row_no: 2, registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 2, share_presumed: false, is_mine: false, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
       ],
     });
   });
@@ -196,7 +197,7 @@ describe('屋主讀取：GET /api/properties/[id]/ownership-roster', () => {
       printed_on: null,
       recorded: false,
       row_count: 1,
-      rows: [{ row_no: 1, registration_seq: null, holder_masked: '王○明', share_num: 1, share_den: 1, share_presumed: false, is_mine: true }],
+      rows: [{ row_no: 1, registration_seq: null, holder_masked: '王○明', share_num: 1, share_den: 1, share_presumed: false, is_mine: true, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null }],
     });
   });
 
@@ -230,8 +231,8 @@ describe('審核台詳情與稽核', () => {
       ownership_type: 'common',
       printed_on: '2026-11-20',
       rows: [
-        { row_no: 1, registration_seq: '0001', holder_masked: '王○明', share_num: 1, share_den: 2, share_presumed: false, is_applicant: true },
-        { row_no: 2, registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 2, share_presumed: false, is_applicant: false },
+        { row_no: 1, registration_seq: '0001', holder_masked: '王○明', share_num: 1, share_den: 2, share_presumed: false, is_applicant: true, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
+        { row_no: 2, registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 2, share_presumed: false, is_applicant: false, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
       ],
     });
   });
@@ -279,3 +280,88 @@ async function openOrVerifiedPropertyOf(orgId: string): Promise<string> {
   const rows = await asOrg(orgId, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.properties ORDER BY created_at LIMIT 1')).rows);
   return rows[0].id;
 }
+
+// ---------------------------------------------------------------------------
+// MIL-237 資料段：登記日期、原因發生日期、登記原因
+
+const WITH_REASON = {
+  printed_on: '2026-11-20',
+  ownership_type: 'common',
+  rows: [
+    { registration_seq: '0001', holder_masked: '王○明', share_num: 1, share_den: 2, is_applicant: true, registered_on: '2026-11-10', cause_occurred_on: '2026-10-20', registration_reason: '買賣' },
+    { registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 2, registered_on: '2025-03-04', cause_occurred_on: '2025-03-01', registration_reason: '其他', registration_reason_other: '法院和解' },
+  ],
+};
+
+describe('MIL-237：核對時記錄登記日期、原因發生日期與登記原因', () => {
+  it('帶三項核對：200。營運者在審核台讀得到每一列，屋主只讀得到自己那一列', async () => {
+    const { id, item } = await verifyWithRoster(WITH_REASON);
+    const { data } = await json(await readRoster(id));
+    expect(data.rows).toEqual([
+      { row_no: 1, registration_seq: '0001', holder_masked: '王○明', share_num: 1, share_den: 2, share_presumed: false, is_mine: true, registered_on: '2026-11-10', cause_occurred_on: '2026-10-20', registration_reason: '買賣', registration_reason_other: null },
+      { row_no: 2, registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 2, share_presumed: false, is_mine: false, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
+    ]);
+    const text = JSON.stringify(data);
+    for (const hidden of ['2025-03-04', '2025-03-01', '法院和解']) expect(text).not.toContain(hidden);
+
+    await actAsOperator();
+    const detail = (await json(await deskDetail(new Request('http://localhost/x'), ctx(item)))).data;
+    expect(detail.roster.rows.map((r: Record<string, unknown>) => [r.row_no, r.registered_on, r.cause_occurred_on, r.registration_reason, r.registration_reason_other])).toEqual([
+      [1, '2026-11-10', '2026-10-20', '買賣', null],
+      [2, '2025-03-04', '2025-03-01', '其他', '法院和解'],
+    ]);
+  });
+
+  it('舊的 body（沒有新欄位）照舊成功，回應的新欄位是 null', async () => {
+    const { id, item } = await verifyWithRoster(TWO_HALVES);
+    const rows = (await json(await readRoster(id))).data.rows;
+    expect(rows.every((r: Record<string, unknown>) => r.registered_on === null && r.registration_reason === null && r.registration_reason_other === null)).toBe(true);
+    await actAsOperator();
+    const detail = (await json(await deskDetail(new Request('http://localhost/x'), ctx(item)))).data;
+    expect(detail.roster.rows.every((r: Record<string, unknown>) => 'registered_on' in r && r.cause_occurred_on === null)).toBe(true);
+  });
+
+  it('別的組織讀不到：與沒有通過核對的物件逐位元相同', async () => {
+    const { id } = await verifyWithRoster(WITH_REASON);
+    actAs(kit.kit.orgB);
+    const res = await readRoster(id);
+    expect(res.status).toBe(404);
+    expect(await res.text()).not.toMatch(/2026-11-10|買賣/);
+  });
+
+  it.each([
+    ['登記原因不在選單', { registration_reason: '買賣移轉' }, 'registration_reason_invalid'],
+    ['登記原因不是其他卻填了文字', { registration_reason: '買賣', registration_reason_other: '法院和解' }, 'registration_reason_other_not_allowed'],
+    ['其他的文字含證號', { registration_reason: '其他', registration_reason_other: 'A123456789' }, 'registration_reason_other_invalid'],
+    ['登記日期晚於列印日期', { registered_on: '2026-11-21' }, 'registered_on_after_printed'],
+    ['登記日期不是有效日期', { registered_on: '2026-02-30' }, 'registered_on_invalid'],
+    ['原因發生日期晚於登記日期', { registered_on: '2026-11-10', cause_occurred_on: '2026-11-11' }, 'cause_on_after_registered'],
+    ['沒有登記日期時，原因發生日期晚於列印日期', { cause_occurred_on: '2026-11-21' }, 'cause_on_after_printed'],
+    ['原因發生日期格式錯誤', { cause_occurred_on: '115-11-10' }, 'cause_on_invalid'],
+  ])('%s：400 帶錯誤碼與出錯的列，什麼都不寫，預覽也擋', async (_name, extra, code) => {
+    const id = await createProperty();
+    await consentAndUpload(id);
+    const [{ id: itemId }] = await openItems();
+    await actAsOperator();
+    const bad = { ...TWO_HALVES, rows: [TWO_HALVES.rows[0], { ...TWO_HALVES.rows[1], ...extra }] };
+    const res = await decide(itemId, { roster: bad });
+    expect(res.status).toBe(400);
+    const body = await json(res);
+    expect(body).toMatchObject({ field: 'roster', code, row_index: 1 });
+    // 錯誤訊息不回顯使用者填的證號
+    expect(JSON.stringify(body)).not.toContain('A123456789');
+    const preview = await deskPreview(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify({ key_match: true, holder_match: true, roster: bad }) }), ctx(itemId));
+    expect(preview.status).toBe(400);
+    expect(await json(preview)).toMatchObject({ field: 'roster', code, row_index: 1 });
+    expect(await kit.kit.asOwner(async (db) => (await db.query('SELECT 1 FROM registry.ownership_rosters')).rows)).toEqual([]);
+    expect((await openItems()).map((i) => i.id)).toEqual([itemId]);
+  });
+
+  it('稽核事件 ownership.roster.record 沒有三項的值', async () => {
+    await verifyWithRoster(WITH_REASON);
+    const events = await asOrg(kit.kit.orgA, async (tx) =>
+      (await tx.query<{ payload: Record<string, unknown> }>(`SELECT payload FROM audit.events WHERE action = 'ownership.roster.record'`)).rows,
+    );
+    expect(events).toEqual([{ payload: { ownership_type: 'common', row_count: 2, printed_on: '2026-11-20' } }]);
+  });
+});

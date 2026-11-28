@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyOwnershipOutcome, OWNERSHIP_OUTCOMES, sameRosterContent, type ExistingRosterFacts, type OutcomeFacts } from './outcome';
+import { classifyOwnershipOutcome, OWNERSHIP_OUTCOMES, planOwnershipChange, sameRosterContent, type ExistingRosterFacts, type OutcomeFacts } from './outcome';
 import { OUTCOME_CASES, threeThirds, twoHalves, withApplicant, type OutcomeCase } from './outcome-cases';
 import { validateRoster, type NormalizedRoster, type RosterInput } from './roster';
 
@@ -116,5 +116,52 @@ describe('sameRosterContent', () => {
   it('列數與類型不同就不同', () => {
     expect(sameRosterContent(existing, normalize(threeThirds(1)))).toBe(false);
     expect(sameRosterContent(existing, { ...normalize(twoHalves(1)), ownership_type: 'joint' })).toBe(false);
+  });
+});
+
+// 登記日期、原因發生日期、登記原因不納入判定（MIL-237）。兩份只差這三項的所有權部，判定結果與沒有三項時完全相同。
+describe('classifyOwnershipOutcome：登記日期、原因發生日期、登記原因不納入判定', () => {
+  /** 每一列填上不同的三項。 */
+  function withValues(roster: NormalizedRoster, salt: number): NormalizedRoster {
+    return {
+      ...roster,
+      rows: roster.rows.map((r, i) => ({
+        ...r,
+        registered_on: `2026-0${(salt % 9) + 1}-1${i % 9}`,
+        cause_occurred_on: `2025-0${(salt % 9) + 1}-0${(i % 9) + 1}`,
+        registration_reason: i % 2 === 0 ? ('贈與' as const) : ('其他' as const),
+        registration_reason_other: i % 2 === 0 ? null : '法院和解',
+      })),
+    };
+  }
+
+  it.each(OUTCOME_CASES.map((c) => [c.name, c] as const))('%s：新送件帶了三項，結果與不帶相同', (_name, c) => {
+    const plain = factsOf(c);
+    const filled: OutcomeFacts = { ...plain, incoming: plain.incoming ? withValues(plain.incoming, 3) : null };
+    expect(classifyOwnershipOutcome(filled)).toEqual(classifyOwnershipOutcome(plain));
+  });
+
+  it('sameRosterContent：兩份只差三項的所有權部是相同的', () => {
+    const base = validateRoster(twoHalves(1), NOW);
+    if (!base.ok) throw new Error(base.message);
+    const existing: ExistingRosterFacts = {
+      printed_on: base.normalized.printed_on,
+      ownership_type: base.normalized.ownership_type,
+      rows: base.normalized.rows.map((r) => ({ registration_seq: r.registration_seq, holder_masked: r.holder_masked, share_num: r.share_num, share_den: r.share_den, link: null, link_is_claimant: false })),
+    };
+    expect(sameRosterContent(existing, withValues(base.normalized, 1))).toBe(true);
+    expect(sameRosterContent(existing, withValues(base.normalized, 7))).toBe(true);
+  });
+
+  it('planOwnershipChange：列對應只看遮罩姓名與登記次序，三項不影響誰帶過去、誰失效', () => {
+    const old = validateRoster(twoHalves(1), NOW);
+    const next = validateRoster(twoHalves(1, '2026-11-26'), NOW);
+    if (!old.ok || !next.ok) throw new Error('案例不合格');
+    const existing: ExistingRosterFacts = {
+      printed_on: old.normalized.printed_on,
+      ownership_type: old.normalized.ownership_type,
+      rows: old.normalized.rows.map((r, i) => ({ registration_seq: r.registration_seq, holder_masked: r.holder_masked, share_num: r.share_num, share_den: r.share_den, link: i === 0 ? ('live' as const) : null, link_is_claimant: false })),
+    };
+    expect(planOwnershipChange(existing, withValues(next.normalized, 5))).toEqual(planOwnershipChange(existing, next.normalized));
   });
 });

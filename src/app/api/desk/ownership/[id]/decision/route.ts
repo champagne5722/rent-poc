@@ -11,9 +11,13 @@ type Ctx = { params: Promise<{ id: string }> };
  * 判定出租權源（MIL-201，ADR-0028 決議 3）。只有平台營運者。
  * body：{ key_match, holder_match, reason, roster, holder_masked? }。兩項比對各自判定，必須是布林值。
  * 兩項都相符時必須帶 roster（MIL-223）：{ printed_on: "YYYY-MM-DD", ownership_type: "sole" | "common" | "joint",
- *   rows: [{ registration_seq?, holder_masked, share_num?, share_den?, is_applicant }] }。
+ *   rows: [{ registration_seq?, holder_masked, share_num?, share_den?, is_applicant, registered_on?, cause_occurred_on?, registration_reason?, registration_reason_other? }] }。
  *   列的次序就是顯示順序。申請人剛好一列。登記名義人取自申請人那一列，holder_masked 可以不送；送了必須與那一列相同。
  *   應有部分兩個整數都不填時，分別共有與公同共有推定均等。規則見 src/lib/ownership/roster.ts。
+ *   登記日期、原因發生日期、登記原因（MIL-237）每一列都可以不填：registered_on 與 cause_occurred_on 是 YYYY-MM-DD，
+ *   registration_reason 是 REGISTRATION_REASONS 之一（買賣、贈與、繼承、分割繼承、拍賣、交換、信託、判決移轉、第一次登記、其他），
+ *   registration_reason_other 只有原因是「其他」時才能填，不得含證號。登記日期不得晚於列印日期，原因發生日期不得晚於登記日期。
+ *   這三項只記錄，不納入「所有權部是否相同」的判定。屋主只讀得到自己那一列，其他共有人的列與帶過來的對應回 null。
  * 任一項不符時 roster 不收也不看，holder_masked 必填：謄本上已遮罩的登記名義人，含證號的值會被拒絕。
  * 判定人與時間由伺服器記錄，body 不能指定。
  * confirm_ownership_change（布林值，預設 false）：營運者對規則 3（所有權變更）的第二道確認（MIL-225）。

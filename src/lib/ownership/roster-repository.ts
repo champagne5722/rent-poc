@@ -1,9 +1,10 @@
 import type { OrgTx } from '../pg/with-tx';
 import type { OwnershipRosterReview, OwnershipRosterRowView, PropertyOwnershipRoster } from '../types';
-import type { OwnershipType } from './roster';
+import type { OwnershipType, RegistrationReason } from './roster';
 
 // 所有權部的讀取（MIL-223，migration 0092）。資料庫函式的薄包裝，誰能讀與回什麼寫在 0092 的函式註解。
 // 寫入只發生在 registry.decide_ownership_check 內部，這裡沒有寫入函式。
+// 登記日期、原因發生日期、登記原因（MIL-237，migration 0097）由資料庫決定誰讀得到：只有呼叫者自己交的那一份的自己那一列有值，其他是 null。
 
 interface RawRosterRow {
   ownership_type: OwnershipType;
@@ -17,6 +18,10 @@ interface RawRosterRow {
   share_den: number;
   share_presumed: boolean;
   is_mine: boolean;
+  registered_on: string | null;
+  cause_occurred_on: string | null;
+  registration_reason: RegistrationReason | null;
+  registration_reason_other: string | null;
 }
 
 /**
@@ -30,7 +35,8 @@ export async function getPropertyRoster(tx: OrgTx, propertyId: string): Promise<
   if (!props[0]) return null;
   const { rows } = await tx.query<RawRosterRow>(
     `SELECT ownership_type, printed_on::text AS printed_on, recorded, row_count, row_no, registration_seq, holder_masked,
-            share_num, share_den, share_presumed, is_mine
+            share_num, share_den, share_presumed, is_mine,
+            registered_on::text AS registered_on, cause_occurred_on::text AS cause_occurred_on, registration_reason, registration_reason_other
        FROM registry.get_ownership_roster($1) ORDER BY row_no`,
     [props[0].rental_unit_id],
   );
@@ -50,6 +56,10 @@ export async function getPropertyRoster(tx: OrgTx, propertyId: string): Promise<
         share_den: r.share_den,
         share_presumed: r.share_presumed,
         is_mine: r.is_mine,
+        registered_on: r.registered_on,
+        cause_occurred_on: r.cause_occurred_on,
+        registration_reason: r.registration_reason,
+        registration_reason_other: r.registration_reason_other,
       }),
     ),
   };

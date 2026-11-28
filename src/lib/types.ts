@@ -2,7 +2,7 @@
 
 import type { BusinessType, StatutoryCaseKind } from './cases';
 import { PRACTITIONER_TITLE, TERMS } from './labels';
-import type { OwnershipType } from './ownership/roster';
+import type { OwnershipType, RegistrationReason } from './ownership/roster';
 import type { StatusAnnex } from './status-annex/types';
 
 export const PROPERTY_TYPES = ['整層住家', '套房', '雅房'] as const;
@@ -246,6 +246,7 @@ export interface PropertyOwnership {
 // 所有權部（MIL-223）。謄本的所有權部是物件的屬性，全系統一份，以列印日期最新者為準。
 
 export type { OwnershipType };
+export type { RegistrationReason };
 
 /** 所有權部的一列。不含任何組織或節點的 ID，也不含別的列有沒有對應到平台上的組織。 */
 export interface OwnershipRosterRowView {
@@ -262,6 +263,15 @@ export interface OwnershipRosterRowView {
   share_presumed: boolean;
   /** 這一列是呼叫者自己的組織。 */
   is_mine: boolean;
+  /**
+   * 登記日期、原因發生日期、登記原因與「其他」的文字（MIL-237）。YYYY-MM-DD 或文字，沒記錄是 null。
+   * 只有 is_mine 為 true、而且這份所有權部是呼叫者自己交的（不是規則 3 之後帶過來的）時才有值，其他一律是 null。
+   * 別人的列與帶過來的列，值在資料庫就是 null，不是畫面藏起來的。
+   */
+  registered_on: string | null;
+  cause_occurred_on: string | null;
+  registration_reason: RegistrationReason | null;
+  registration_reason_other: string | null;
 }
 
 /**
@@ -292,6 +302,11 @@ export interface OwnershipRosterReview {
     share_den: number;
     share_presumed: boolean;
     is_applicant: boolean;
+    /** 營運者核對時抄的登記日期、原因發生日期、登記原因與「其他」的文字（MIL-237）。沒記錄是 null。草稿的舊列由資料庫補成 null。 */
+    registered_on: string | null;
+    cause_occurred_on: string | null;
+    registration_reason: RegistrationReason | null;
+    registration_reason_other: string | null;
   }>;
 }
 
