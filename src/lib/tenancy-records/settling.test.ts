@@ -5,8 +5,8 @@ import { canAdvanceToSettling, type SettlingFacts, type SettlingResult } from '.
 
 const RECORD_STATES: (HandoverRecordState | null)[] = [null, ...HANDOVER_RECORD_STATES];
 
-// 規則看案件種類，租賃案件再看業務類型（MIL-198）。轉租案件的業務類型欄位是舊值 master_lease（資料上的事實）。
-// 包租案件在資料上是自管租賃，沿用自管的規則（待法務確認）。
+// 規則看案件種類，租賃案件再看業務類型（MIL-198）。包租案件與轉租案件的業務類型是 NULL。
+// 包租案件沿用自管的規則（待法務確認）。
 interface CaseCombination {
   name: string;
   caseKind: StatutoryCaseKind;

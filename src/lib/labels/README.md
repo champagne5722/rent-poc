@@ -10,7 +10,7 @@
 | `statutoryTitle` | `(licenseKind: LicenseKind \| LicenseKind[], businessType?: BusinessType) => string` | 合約 PDF 的甲方或受託人稱謂、承租人端的對方稱謂、標章、MIL-109 批次查詢、F 線屋主端畫面 |
 | `practitionerTitle` | `(certificateKind: CertificateKind) => string` | 簽章欄的執業人員稱謂、經理人驗證畫面、審核佇列 |
 | `TERMS` | 常數 | 需要單一詞（例如「出租人」）而非整組標籤的畫面 |
-| `BUSINESS_TYPE_LABELS` | 常數 | 業務類型的畫面標籤：自管、代管、包租。建約 wizard 的分流條件使用 |
+| `BUSINESS_TYPE_LABELS` | 常數 | 業務類型的畫面標籤：自管、代管。建約 wizard 的分流條件使用 |
 | `LEGACY_TERMS` | 常數 | 舊用詞 lint 測試（`legacy-terms.lint.test.ts`） |
 
 ## 規則
@@ -19,7 +19,7 @@
 - `CONTRACT_DOCUMENT_NAMES`、`documentNameOf`：四種合約的法定文件名，畫面、送簽檔名與 PDF 標題都從這裡取（MIL-204）。
 - `signerRoleTitle(role, contractType)`：簽署角色在這種合約上的稱謂。當事人是法定稱謂，執業人員是「執業人員」。進度文字、伺服器訊息與通知都從這裡取字。舊的 `SIGNER_ROLE_LABELS` 已刪除（MIL-232）。
 - `STATUTORY_TITLES_SINCE_VERSION`、`usesStatutoryTitles`：範本版本到哪一版起文件改印法定稱謂。
-- `statutoryTitle`：只有一種業別時，業務類型不影響稱謂。兼營時由案件的業務類型決定，`managed` 用代管業者，`master_lease` 用包租業者。兼營卻無法決定時拋 `RangeError`。傳入空陣列也拋 `RangeError`。
+- `statutoryTitle`：只有一種業別時，業務類型不影響稱謂。兼營時由案件決定：委託管理案件與租賃代管案件用代管業者，包租案件與轉租案件用包租業者。兼營卻無法決定時拋 `RangeError`。傳入空陣列也拋 `RangeError`。
 - `practitionerTitle`：`rental_housing_manager` 是租賃住宅管理人員，`real_estate_broker` 是不動產經紀人，`real_estate_sales_agent` 是不動產經紀營業員。
 - `LEGACY_TERMS.everywhere` 是所有介面字串都禁用的舊用詞。`contractPdfAndLessee` 是合約 PDF、承租人端與標章另外禁用的「經理人」。`exemptPhrases` 是含禁用詞作為子字串的合法詞（「執業主體」含「業主」），掃描時必須先排除。
 

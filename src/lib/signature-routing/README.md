@@ -21,7 +21,7 @@
 
 列的 id 沒有改名。已凍結的簽章紀錄與簽署區域 `slot` 存的是 id，所以 id 沿用舊名。讀 id 時照下面的對照表換讀：
 
-- id 中的 `master_lease` 是舊業務類型，指轉租案件。
+- id 中的 `master_lease` 指轉租案件。
 - id 中的 `lessee_master_lessor` 指包租案件，也就是屋主租給包租業者那一份。
 - 條件欄的 `master_lease` 是案件種類，指包租案件。
 

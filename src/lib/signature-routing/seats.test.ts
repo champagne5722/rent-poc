@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { ContractRoutingConditions } from '../types';
-import type { LegacyRoutingSnapshot } from './legacy-routing-snapshot';
 import { evaluateRouting, hasPractitionerSeat, partyOnlySeats, printOrder, routingInputError } from './seats';
 
 describe('printOrder（簽署序列換成印列順序）', () => {
@@ -30,12 +29,12 @@ describe('routingInputError（存草稿時檢查分流條件的形狀）', () =>
   });
 
   it('規則未定義的組合只是不能往下走，草稿仍可保存', () => {
-    expect(routingInputError({ businessType: 'managed', lesseeIsMasterLessor: true, brokerMediated: false })).toBeNull();
+    expect(routingInputError({ caseKind: 'management', brokerMediated: false })).toBeNull();
   });
 
   it('缺鍵、型別不對、不認得的業務類型都回傳原因', () => {
     expect(routingInputError({ businessType: 'managed' })).toContain('分流條件');
-    expect(routingInputError({ businessType: 'rent', lesseeIsMasterLessor: false, brokerMediated: false })).toContain('分流條件');
+    expect(routingInputError({ caseKind: 'rental', brokerMediated: false })).toContain('分流條件');
     expect(routingInputError('self_managed')).toContain('分流條件');
     expect(routingInputError(null)).toContain('分流條件');
   });
@@ -50,14 +49,6 @@ const routing = (
     ? { caseKind: 'lease', businessType: kind === 'managed' ? 'managed' : 'self_managed', brokerMediated }
     : { caseKind: kind, brokerMediated };
 
-/** 2026-11-28 以前建立的合約存的舊形狀，仍讀得動（MIL-203）。 */
-const legacy = (patch: Partial<LegacyRoutingSnapshot> = {}): LegacyRoutingSnapshot => ({
-  businessType: 'self_managed',
-  lesseeIsMasterLessor: false,
-  brokerMediated: false,
-  ...patch,
-});
-
 function seatsOf(stored: unknown) {
   const result = evaluateRouting(stored);
   if (!result.ok) throw new Error(`預期有簽署序列，實際被擋下：${result.reason}`);
@@ -69,14 +60,12 @@ describe('evaluateRouting（分流條件換成畫面用的簽署序列）', () =
     expect(seatsOf(undefined).map((s) => s.role)).toEqual(['party_b', 'party_a']);
   });
 
-  it('包租：乙方、執業人員、甲方', () => {
+  it('轉租案件：乙方、執業人員、甲方', () => {
     expect(seatsOf(routing('sublease')).map((s) => s.role)).toEqual(['party_b', 'practitioner', 'party_a']);
-    expect(seatsOf(legacy({ businessType: 'master_lease' })).map((s) => s.role)).toEqual(['party_b', 'practitioner', 'party_a']);
   });
 
-  it('自管且承租人是包租業者：甲方、執業人員、乙方', () => {
+  it('包租案件：甲方、執業人員、乙方', () => {
     expect(seatsOf(routing('master_lease')).map((s) => s.role)).toEqual(['party_a', 'practitioner', 'party_b']);
-    expect(seatsOf(legacy({ lesseeIsMasterLessor: true })).map((s) => s.role)).toEqual(['party_a', 'practitioner', 'party_b']);
   });
 
   it('包租加經紀業者居間：經紀人排在最後，與管理人員是兩個不同席位', () => {
@@ -108,17 +97,7 @@ describe('evaluateRouting（分流條件換成畫面用的簽署序列）', () =
   });
 
   it('規則表沒有定義的組合回傳原因，不給預設序列', () => {
-    // 舊快照：代管且承租人是包租業者，換不成任何案件種類
-    const managed = evaluateRouting(legacy({ businessType: 'managed', lesseeIsMasterLessor: true }));
-    expect(managed.ok).toBe(false);
-    if (!managed.ok) {
-      expect(managed.reason).toContain('代管');
-      expect(managed.reason).toContain('承租人是包租業者');
-    }
-    const masterLease = evaluateRouting(legacy({ businessType: 'master_lease', lesseeIsMasterLessor: true }));
-    expect(masterLease.ok).toBe(false);
-    if (!masterLease.ok) expect(masterLease.reason).toContain('包租');
-    // 新形狀：租賃合約的快照不能是委託管理案件
+    // 租賃合約的快照不能是委託管理案件
     const contradictory = evaluateRouting({ caseKind: 'management', brokerMediated: false });
     expect(contradictory.ok).toBe(false);
     if (!contradictory.ok) expect(contradictory.reason).toContain('規則表沒有定義');

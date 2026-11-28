@@ -171,7 +171,7 @@ export async function setCurrentContract(tx: OrgTx, caseId: string, contractId: 
   if (rows.length === 0) throw new Error(`案件 ${caseId} 不存在，無法掛上合約`);
 }
 
-/** 租期與租金：送簽時從合約欄位同步進案件，讓只讀案件的成員（包租案件的 owner）也看得到（ADR-0016 決議 15）。 */
+/** 租期與租金：送簽時從合約欄位同步進案件，讓只讀案件的成員（轉租案件的 owner）也看得到（ADR-0016 決議 15）。 */
 export async function updateLeaseTerms(
   tx: OrgTx,
   caseId: string,

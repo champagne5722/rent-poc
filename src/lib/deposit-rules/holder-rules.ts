@@ -37,8 +37,8 @@ export interface DepositHolderRule {
 
 /**
  * ADR-0014 決議 13 的 5 列。比對時取最具體的命中列，與陣列順序無關。
- * 規則的內容沒有改，只換判斷的依據（MIL-198）：DHR-01 到 DHR-03 管租賃代管案件，
- * DHR-04 管轉租案件（原本是業務類型 `master_lease`）。包租案件沿用自管的規則，走萬用列 DHR-05（待法務確認）。
+ * 規則看案件種類（MIL-198）：DHR-01 到 DHR-03 管租賃代管案件，
+ * DHR-04 管轉租案件。包租案件沿用自管的規則，走萬用列 DHR-05（待法務確認）。
  */
 export const DEPOSIT_HOLDER_RULES: readonly DepositHolderRule[] = [
   {

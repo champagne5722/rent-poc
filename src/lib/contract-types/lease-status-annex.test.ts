@@ -4,7 +4,7 @@ import { ulidOf } from '../test-ids';
 import type { ContractRoutingConditions, LeaseContractFields } from '../types';
 import { contractTypeDefinition, initialFieldsFor, missingFieldsForSendOf, missingFieldsOf } from './index';
 
-// 租賃合約的必填檢核納入現況確認附件（MIL-71）：包租租賃合約必須填完附件才能往下與送簽，其他組合不檢查。
+// 租賃合約的必填檢核納入現況確認附件（MIL-71）：轉租案件的租賃合約必須填完附件才能往下與送簽，其他組合不檢查。
 
 const MASTER_LEASE: ContractRoutingConditions = { caseKind: 'sublease', brokerMediated: false };
 
@@ -32,7 +32,7 @@ function filled(): StatusAnnex {
 
 const lease = (fields: LeaseContractFields) => ({ contract_type: 'lease' as const, fields });
 
-describe('包租租賃合約的現況確認附件檢核', () => {
+describe('轉租案件的現況確認附件檢核', () => {
   it('還沒填的附件擋下，列出項數', () => {
     const fields = { ...BASE, routing: MASTER_LEASE };
     expect(missingFieldsOf(lease(fields))).toEqual([`現況確認附件尚有 ${defaultStatusAnnex().rows.length} 項未填狀態`]);

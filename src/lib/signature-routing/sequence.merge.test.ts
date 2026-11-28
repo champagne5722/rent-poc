@@ -12,13 +12,8 @@ function planOf(facts: RoutingFacts): SignaturePlan {
   return route.plan;
 }
 
-/** 舊的分流條件換成案件種類（ADR-0030 決議 2）。 */
-const lease = (businessType: 'self_managed' | 'managed' | 'master_lease', extra: { lesseeIsMasterLessor?: boolean; brokerMediated?: boolean } = {}): RoutingFacts => {
-  const brokerMediated = extra.brokerMediated ?? false;
-  if (businessType === 'master_lease') return { documentType: 'lease', caseKind: 'sublease', brokerMediated };
-  if (extra.lesseeIsMasterLessor) return { documentType: 'lease', caseKind: 'master_lease', brokerMediated };
-  return { documentType: 'lease', caseKind: 'lease', businessType, brokerMediated };
-};
+const sublease = (brokerMediated = false): RoutingFacts => ({ documentType: 'lease', caseKind: 'sublease', brokerMediated });
+const masterLease = (brokerMediated = false): RoutingFacts => ({ documentType: 'lease', caseKind: 'master_lease', brokerMediated });
 
 const field = (id: string, signer: SignatureField['signer'], slot?: string): SignatureField => ({
   id,
@@ -54,7 +49,7 @@ interface MergeCase {
 const CASES: MergeCase[] = [
   {
     title: '包租：甲方的當事人簽署人兼任專任管理人員',
-    facts: lease('master_lease'),
+    facts: sublease(),
     assignees: {
       'lease.master_lease.party_b': person('乙'),
       'lease.master_lease.practitioner': person('陳', CHEN),
@@ -68,7 +63,7 @@ const CASES: MergeCase[] = [
   },
   {
     title: '自管但承租人是包租業者：乙方的當事人簽署人兼任專任管理人員',
-    facts: lease('self_managed', { lesseeIsMasterLessor: true }),
+    facts: masterLease(),
     assignees: {
       'lease.self_managed_lessee_master_lessor.party_a': person('甲'),
       'lease.self_managed_lessee_master_lessor.practitioner': person('陳', CHEN),
@@ -96,7 +91,7 @@ const CASES: MergeCase[] = [
   },
   {
     title: '居間加包租：合併後仍是三位，經紀人排在最後',
-    facts: lease('master_lease', { brokerMediated: true }),
+    facts: sublease(true),
     assignees: {
       'lease.master_lease.party_b': person('乙'),
       'lease.master_lease.practitioner': person('陳', CHEN),
@@ -127,7 +122,7 @@ describe('buildSignerSequence：同一人合併', () => {
   });
 
   it('合併後的 email 取自執業人員帳號，驗證方式沿用執業人員席位', () => {
-    const plan = planOf(lease('master_lease'));
+    const plan = planOf(sublease());
     const result = buildSignerSequence(
       plan,
       {
@@ -142,7 +137,7 @@ describe('buildSignerSequence：同一人合併', () => {
   });
 
   it('兩個角色的簽署區域放進同一位簽署人，維持輸入順序', () => {
-    const plan = planOf(lease('master_lease'));
+    const plan = planOf(sublease());
     const b = field('b', 'party_b');
     const practitioner1 = field('p1', 'practitioner', 'lease.master_lease.practitioner');
     const partyA = field('a1', 'party_a', 'lease.master_lease.party_a');
@@ -164,7 +159,7 @@ describe('buildSignerSequence：同一人合併', () => {
 });
 
 describe('buildSignerSequence：不合併的情況', () => {
-  const plan = planOf(lease('master_lease'));
+  const plan = planOf(sublease());
   const base = {
     'lease.master_lease.party_b': person('乙'),
     'lease.master_lease.practitioner': person('陳', CHEN),
@@ -201,7 +196,7 @@ describe('buildSignerSequence：不合併的情況', () => {
   });
 
   it('經紀人席位的執業主體不是合約當事人，不合併', () => {
-    const brokered = planOf(lease('master_lease', { brokerMediated: true }));
+    const brokered = planOf(sublease(true));
     const merged = findMergedSeats(brokered, {
       'lease.master_lease.party_a': WANG,
       'lease.master_lease.practitioner': WANG,
@@ -212,7 +207,7 @@ describe('buildSignerSequence：不合併的情況', () => {
 });
 
 describe('seatSignerIndexes：席位對到簽署序列的位置', () => {
-  const brokered = planOf(lease('master_lease', { brokerMediated: true }));
+  const brokered = planOf(sublease(true));
 
   it('沒有合併：一個席位一個位置', () => {
     expect(seatSignerIndexes(brokered, [])).toEqual({
@@ -239,7 +234,7 @@ describe('seatSignerIndexes：席位對到簽署序列的位置', () => {
 
 describe('fieldsOfSeat：每個席位各自的簽署區域', () => {
   it('合併後仍能分出每個席位有沒有簽署區域', () => {
-    const plan = planOf(lease('master_lease'));
+    const plan = planOf(sublease());
     const p = field('p', 'practitioner', 'lease.master_lease.practitioner');
     const a = field('a', 'party_a', 'lease.master_lease.party_a');
     expect(fieldsOfSeat(plan, 'lease.master_lease.practitioner', [p, a])).toEqual([p]);

@@ -13,7 +13,7 @@ import { registerPaymentAccount } from './repository';
 // 押金曾進入該持有人種類的帳戶。分錄用原始 SQL 寫入：鏡像帳的寫入入口只准 ledger 目錄呼叫（post.guard.test.ts）。
 // 規則表用 migration 寫入的 5 列：DHR-01 是代管、社宅、代管業者持有；DHR-02 是代管、非社宅、代管業者持有；
 // DHR-04 是轉租、非社宅、出租人持有；DHR-05 條件全不限。規則看案件種類（MIL-198）：
-// 包租案件在資料上是自管租賃，沿用自管的規則，不屬於 DHR-04。
+// 包租案件沿用自管的規則，不屬於 DHR-04。
 
 describe('listAffectedCases（依案件）', () => {
   let testDb: TestDb;

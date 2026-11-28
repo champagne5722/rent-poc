@@ -345,7 +345,7 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
       );
       expect({ relation, kinds: rows.map((r) => r.kind) }).toEqual({ relation, kinds: ['signed_pdf'] });
     }
-    // 包租案件的所有權人讀不到合約，也讀不到合約的簽署檔案（P0-09 AC5）
+    // 轉租案件的所有權人讀不到合約，也讀不到合約的簽署檔案（P0-09 AC5）
     const owner = await withTx({ kind: 'party', partyId: partyOf.owner }, (tx) => tx.query('SELECT 1 FROM org.sign_task_files'));
     expect(owner.rows).toEqual([]);
   });
