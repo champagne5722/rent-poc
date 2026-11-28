@@ -122,7 +122,7 @@ describe('範本與法務審閱旗標', () => {
     for (const type of ['master_lease', 'sublease'] as const) {
       const fields = initialFieldsFor(type, { property: PROPERTY });
       const template = currentTemplate(type)!;
-      expect(fields).toMatchObject({ templateId: template.id, templateVersion: 1, clauses: [] });
+      expect(fields).toMatchObject({ templateId: template.id, templateVersion: template.version, clauses: [] });
       expect(boundTemplateOf(type, fields)).toBe(template);
       expect(contractTypeDefinition(type).optionalClauses).toEqual([]);
     }
@@ -342,7 +342,7 @@ describe('PDF', () => {
     const { pdf, pages } = await renderer.renderWithPages(fields, {}, { statusAnnex: defaultStatusAnnex() });
     const text = await pdfPages(pdf);
     const all = text.join('\n');
-    expect(text[0]).toContain('住宅包租契約書');
+    expect(text[0].startsWith('住宅包租契約出租人')).toBe(true);
     // pdfjs 讀回時全形空白會變成半形空白
     expect(all).toContain('第二十三條 當事人及相關人員基本資料');
     expect(all).not.toContain('現況確認');
@@ -366,13 +366,15 @@ describe('PDF', () => {
     const { pdf, pages } = await renderer.renderWithPages(fields, {}, { statusAnnex: annex });
     const text = await pdfPages(pdf);
     const all = text.join('\n');
-    expect(text[0]).toContain('住宅轉租契約書');
+    expect(text[0].startsWith('住宅轉租契約包租業')).toBe(true);
     expect(all).toContain('第二十四條 當事人及相關人員基本資料');
     expect(all).toContain('第一條 契約審閱期');
     expect(all).not.toContain('房屋租賃契約書');
     expect(pages.statusAnnexPage).not.toBeNull();
     expect(pages.statusAnnexPage!).toBeGreaterThan(pages.signaturePage);
     expect(text[pages.statusAnnexPage!]).toContain('現況確認附件');
+    expect(all).not.toContain('甲方');
+    expect(all).not.toContain('乙方');
     expect(text[pages.signaturePage]).toContain('包租業：位置一號');
     expect(text[pages.signaturePage]).toContain('承租人：位置二號');
     expect(text[pages.signaturePage]).toContain('執業人員');

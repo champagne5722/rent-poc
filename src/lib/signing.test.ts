@@ -87,12 +87,12 @@ describe('prepareContractSigners（送簽的簽署序列，來自規則表）', 
 
 describe('contractDocumentFileName（送簽文件檔名）', () => {
   it('用物件名稱', () => {
-    expect(contractDocumentFileName(makeContract('draft'))).toBe('租賃合約-測試物件');
+    expect(contractDocumentFileName(makeContract('draft'))).toBe('住宅租賃契約-測試物件');
   });
 
   it('沒有物件名稱時用合約 ID 末 6 碼', () => {
     const contract = makeContract('draft');
     contract.fields.propertyName = '';
-    expect(contractDocumentFileName(contract)).toBe('租賃合約-000001');
+    expect(contractDocumentFileName(contract)).toBe('住宅租賃契約-000001');
   });
 });

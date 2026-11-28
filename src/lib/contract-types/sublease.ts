@@ -3,7 +3,7 @@
 // 條文依內政部公告（sublease-clauses.ts）。現況確認附件跟著轉租合約，內容存在 `statusAnnex`，
 // 必附與否看簽章分流規則表（簽署序列有席位要求附件頁就必附）。簽署序列看案件種類 sublease。
 
-import { partyLabels } from '../labels';
+import { documentNameOf, partyLabels } from '../labels';
 import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
 import type { ContractPartyRole, SubleaseContractFields } from '../types';
@@ -41,7 +41,7 @@ function missingSubleaseFields(f: SubleaseContractFields): string[] {
 
 export const subleaseDefinition: ContractTypeDefinition<SubleaseContractFields> = {
   type: 'sublease',
-  documentName: '轉租合約',
+  documentName: documentNameOf('sublease'),
   labels: LABELS,
   templates: TEMPLATES.sublease,
   optionalClauses: OPTIONAL_CLAUSE_LIBRARIES.sublease,

@@ -3,8 +3,8 @@
 // 附件排在簽署欄之後，所以附件多長都不影響簽名框落點。條文在 master-lease-clauses.ts 與 sublease-clauses.ts，是純函式。
 // 文件上顯示法定稱謂，不印「甲方」「乙方」（ADR-0030 決議 7）。
 
-import { blank } from './contract-clauses';
-import { partyLabels } from './labels';
+import { blank, documentUsesStatutoryTitles } from './contract-clauses';
+import { documentNameOf, partyLabels } from './labels';
 import { buildMasterLeaseClauses } from './master-lease-clauses';
 import { BODY_SIZE, type PdfPageMap } from './pdf-layout';
 import { drawStatusAnnex } from './pdf-status-annex';
@@ -18,9 +18,10 @@ import type { MasterLeaseContractFields, SubleaseContractFields } from './types'
 
 type LeaseFamilyPdfType = 'master_lease' | 'sublease';
 
-const TITLES: Record<LeaseFamilyPdfType, { title: string; matter: string }> = {
-  master_lease: { title: '住宅包租契約書', matter: '住宅包租事宜' },
-  sublease: { title: '住宅轉租契約書', matter: '住宅轉租事宜' },
+/** `legacyTitle` 是範本 v1 的標題。v2 起標題用法定文件名（MIL-204），v1 的合約維持原文。 */
+const TITLES: Record<LeaseFamilyPdfType, { legacyTitle: string; matter: string }> = {
+  master_lease: { legacyTitle: '住宅包租契約書', matter: '住宅包租事宜' },
+  sublease: { legacyTitle: '住宅轉租契約書', matter: '住宅轉租事宜' },
 };
 
 /** 規則列沒有指定附件頁簽章席位時（不該發生）用的席位，只提供稱謂文字。 */
@@ -54,7 +55,7 @@ async function generate(
   const clauses = type === 'master_lease' ? buildMasterLeaseClauses(fields) : buildSubleaseClauses(fields as SubleaseContractFields);
   const w = await createPdfWriter();
 
-  w.center(TITLES[type].title, 20, 10);
+  w.center(documentUsesStatutoryTitles(type, fields) ? documentNameOf(type) : TITLES[type].legacyTitle, 20, 10);
   w.text(
     `${labels.partyA}：${blank(fields.landlordName)}（以下簡稱${labels.partyA}）\n${labels.partyB}：${blank(
       fields.tenantName,
@@ -86,6 +87,8 @@ async function generate(
       w,
       attachments.statusAnnex,
       signer ? practitionerBlockLines(signer, practitioners[signer.ruleId]) : practitionerBlockLines(UNSPECIFIED_PRACTITIONER_SEAT, undefined),
+      // 範本 v2 起附件的當事人用法定稱謂（包租業、承租人）；v1 維持「甲方」「乙方」
+      documentUsesStatutoryTitles(type, fields) ? { partyA: labels.partyA, partyB: labels.partyB } : undefined,
     );
     statusAnnexPage = w.doc.getPageCount() - 1;
   }

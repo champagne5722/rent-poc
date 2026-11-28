@@ -7,6 +7,7 @@
 
 import { clauseSnapshots } from './clause-library';
 import { contractEquipmentAnnex } from './equipment';
+import { TERMS, partyLabels, usesStatutoryTitles, type ContractType } from './labels';
 import type { LeaseContractFields, TemplateBinding } from './types';
 
 export interface ContractClause {
@@ -45,6 +46,25 @@ export function usesEquipmentAnnex(binding: TemplateBinding): boolean {
   return boundTemplateVersion(binding) >= 2;
 }
 
+/**
+ * 這份合約的文件是否印法定稱謂（出租人、承租人等）與法定文件名（MIL-204）。
+ * 綁的範本版本在 `STATUTORY_TITLES_SINCE_VERSION` 以上才是。
+ * 以下的合約（含沒綁版本的早期合約）維持「甲方」「乙方」的原文，已建立與已完成的合約不因平台改版而改變。
+ */
+export function documentUsesStatutoryTitles(contractType: ContractType, binding: TemplateBinding): boolean {
+  return usesStatutoryTitles(contractType, boundTemplateVersion(binding));
+}
+
+/**
+ * 條文裡當事人的稱呼：新版範本是法定稱謂，舊版範本是「甲方」「乙方」。
+ * 租賃合約 v3 起：甲方＝出租人，乙方＝承租人。
+ */
+export function leaseClauseTerms(binding: TemplateBinding): { a: string; b: string } {
+  if (!documentUsesStatutoryTitles('lease', binding)) return { a: TERMS.partyA, b: TERMS.partyB };
+  const { partyA, partyB } = partyLabels('lease');
+  return { a: partyA, b: partyB };
+}
+
 export function fmtMoney(n: number | null): string {
   return n == null ? '＿＿＿＿' : `新臺幣 ${n.toLocaleString('zh-TW')} 元整`;
 }
@@ -66,22 +86,24 @@ export function blank(s: string | null | undefined): string {
  * v1：維持原本在本文列舉品項的寫法，既有合約與草稿的產出不因平台改版而改變。
  */
 function equipmentClauseBody(f: LeaseContractFields): string {
+  const { b } = leaseClauseTerms(f);
   if (!usesEquipmentAnnex(f)) {
     const legacy = f.equipment ?? [];
     return legacy.length > 0
-      ? `本房屋現有附屬設備如下：${legacy.join('、')}。乙方應以善良管理人之注意義務使用，如因可歸責於乙方之事由致損壞，應負修繕或賠償責任。`
+      ? `本房屋現有附屬設備如下：${legacy.join('、')}。${b}應以善良管理人之注意義務使用，如因可歸責於${b}之事由致損壞，應負修繕或賠償責任。`
       : '本房屋無附屬設備。';
   }
   return contractEquipmentAnnex(f).length > 0
-    ? '本房屋附屬設備詳如附件「附屬設備清單」。乙方應以善良管理人之注意義務使用，如因可歸責於乙方之事由致損壞，應依該附件所載修繕責任歸屬負修繕或賠償責任。'
+    ? `本房屋附屬設備詳如附件「附屬設備清單」。${b}應以善良管理人之注意義務使用，如因可歸責於${b}之事由致損壞，應依該附件所載修繕責任歸屬負修繕或賠償責任。`
     : '本房屋無附屬設備。';
 }
 
 function leadingClauses(f: LeaseContractFields): ContractClause[] {
+  const { a, b } = leaseClauseTerms(f);
   return [
     {
       title: '租賃標的',
-      body: `甲方將其所有之房屋（下稱本房屋）出租予乙方使用。本房屋座落於：${blank(
+      body: `${a}將其所有之房屋（下稱本房屋）出租予${b}使用。本房屋座落於：${blank(
         f.propertyAddress
       )}（${blank(f.propertyName)}），型態為${blank(f.propertyType)}${
         f.propertySize != null ? `，面積約 ${f.propertySize} 坪` : ''
@@ -93,7 +115,7 @@ function leadingClauses(f: LeaseContractFields): ContractClause[] {
     },
     {
       title: '租金約定',
-      body: `每月租金為 ${fmtMoney(f.rent)}。乙方應於每月${
+      body: `每月租金為 ${fmtMoney(f.rent)}。${b}應於每月${
         f.payDay != null ? ` ${f.payDay} ` : '＿＿'
       }日前給付，不得藉任何理由拖延或拒絕。`,
     },
@@ -101,7 +123,7 @@ function leadingClauses(f: LeaseContractFields): ContractClause[] {
       title: '押金',
       body: `押金為 ${fmtMoney(
         f.deposit
-      )}。乙方應於簽訂本契約時一次支付予甲方。租期屆滿或租賃契約終止時，乙方返還房屋且無欠繳費用及損害賠償情事者，甲方應無息返還押金。`,
+      )}。${b}應於簽訂本契約時一次支付予${a}。租期屆滿或租賃契約終止時，${b}返還房屋且無欠繳費用及損害賠償情事者，${a}應無息返還押金。`,
     },
     {
       title: '附屬設備',
@@ -109,11 +131,11 @@ function leadingClauses(f: LeaseContractFields): ContractClause[] {
     },
     {
       title: '使用約定',
-      body: '乙方應以善良管理人之注意義務保管使用本房屋，不得供非法使用或存放危險物品，未經甲方書面同意不得將本房屋全部或一部轉租、出借予他人使用。',
+      body: `${b}應以善良管理人之注意義務保管使用本房屋，不得供非法使用或存放危險物品，未經${a}書面同意不得將本房屋全部或一部轉租、出借予他人使用。`,
     },
     {
       title: '契約終止與返還',
-      body: '租期屆滿時，本契約即行終止，乙方應即日將本房屋回復原狀返還甲方，不得藉詞推諉或主張任何權利。',
+      body: `租期屆滿時，本契約即行終止，${b}應即日將本房屋回復原狀返還${a}，不得藉詞推諉或主張任何權利。`,
     },
   ];
 }

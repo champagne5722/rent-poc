@@ -7,6 +7,7 @@ import type { LeaseContractFields, ContractRoutingConditions } from './types';
 
 // 簽署欄依簽署序列印 N 列（ADR-0018 決議 14）。
 // goldenTwoParty 是改動前在 main 上以同一份欄位產出的 PDF 逐字位置，用來證明兩方合約的 PDF 不動（ADR-0006）。
+// 範本 v3 起文件改印法定稱謂（MIL-204）。這份測試綁 v2，證明已建立的合約升版後內容不變。v3 的標題與稱謂見 contract-document-titles.test.ts。
 
 const baseFields: LeaseContractFields = {
   propertyName: '測試物件',
@@ -28,6 +29,7 @@ const baseFields: LeaseContractFields = {
   payDay: 5,
   extra: '',
   ...bindTemplate(),
+  templateVersion: 2,
 };
 
 const withRouting = (routing: ContractRoutingConditions): LeaseContractFields => ({ ...baseFields, routing });

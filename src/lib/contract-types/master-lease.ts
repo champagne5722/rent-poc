@@ -2,7 +2,7 @@
 // 屋主（出租人，甲方）把租賃單位出租給包租業者（包租業，乙方）並同意它轉租，法定文件名是住宅包租契約。
 // 條文依內政部公告（master-lease-clauses.ts）。不附現況確認附件。簽署序列看案件種類 master_lease（簽章分流規則表不動）。
 
-import { partyLabels } from '../labels';
+import { documentNameOf, partyLabels } from '../labels';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
 import type { ContractPartyRole, MasterLeaseContractFields } from '../types';
 import {
@@ -27,7 +27,7 @@ function missingMasterLeaseFields(f: MasterLeaseContractFields): string[] {
 
 export const masterLeaseDefinition: ContractTypeDefinition<MasterLeaseContractFields> = {
   type: 'master_lease',
-  documentName: '包租合約',
+  documentName: documentNameOf('master_lease'),
   labels: LABELS,
   templates: TEMPLATES.master_lease,
   optionalClauses: OPTIONAL_CLAUSE_LIBRARIES.master_lease,

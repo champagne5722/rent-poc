@@ -21,8 +21,8 @@ const BUMPED: OptionalClause[] = OPTIONAL_CLAUSES.map((c) =>
 const BUMPED_TEMPLATE = { ...DEFAULT_TEMPLATE, version: DEFAULT_TEMPLATE.version + 1 };
 
 describe('範本（平台資料）', () => {
-  it('目前是 v2：附屬設備條文改為引用附件（ADR-0008）', () => {
-    expect(DEFAULT_TEMPLATE.version).toBe(2);
+  it('目前是 v3：標題與條文改用法定稱謂（MIL-204），v2 起附屬設備條文引用附件（ADR-0008）', () => {
+    expect(DEFAULT_TEMPLATE.version).toBe(3);
   });
 });
 
@@ -135,7 +135,8 @@ describe('upgradeNotice（草稿遇新版的升版提示）', () => {
     const notice = upgradeNotice(bound, { library: BUMPED });
     expect(notice.hasUpgrade).toBe(true);
     expect(notice.template).toBeNull();
-    expect(notice.clauses).toEqual([{ id: 'pet', title: '寵物飼養', from: 1, to: 2 }]);
+    const petVersion = findClause('pet')!.version;
+    expect(notice.clauses).toEqual([{ id: 'pet', title: '寵物飼養', from: petVersion, to: petVersion + 1 }]);
   });
 
   it('範本改版時點名範本', () => {
@@ -170,7 +171,7 @@ describe('upgradedTemplateBinding（升版＝重新快照）', () => {
     const upgraded = upgradedTemplateBinding(bound, { template: BUMPED_TEMPLATE, library: BUMPED });
     expect(upgraded.templateVersion).toBe(BUMPED_TEMPLATE.version);
     expect(upgraded.clauses.map((c) => c.id)).toEqual(['pet', 'sublet']);
-    expect(upgraded.clauses[0]).toMatchObject({ version: 2, body: '（改版後的寵物條款條文）' });
+    expect(upgraded.clauses[0]).toMatchObject({ version: findClause('pet')!.version + 1, body: '（改版後的寵物條款條文）' });
     expect(upgraded.clauses[1]).toEqual(bound.clauses[1]);
   });
 
