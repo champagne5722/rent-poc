@@ -139,7 +139,8 @@ describe('依物件分組的讀取', () => {
   });
 
   it('沒有整戶時，組的 id 是後綴最小的單位', async () => {
-    const whole = await createPropertyAt(kit, 'verified');
+    // 已成立的物件不得刪除（MIL-221），所以用登錄申請的整戶來造出「沒有整戶」的狀態
+    const whole = await createPropertyAt(kit, 'unsubmitted');
     const room1 = await sublet(whole, '301');
     const room2 = await sublet(whole, '302');
     await kit.asOwner(async (db) => {

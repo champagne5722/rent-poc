@@ -81,16 +81,21 @@ interface AnchorRow {
   section_sub_name: string | null;
   latitude: number | null;
   longitude: number | null;
+  /** 存續錨點是否已成立（核對通過）。內部使用：未成立的是登錄申請。 */
+  established: boolean;
 }
 
 interface UnitAnchor {
   anchorId: string;
   anchor: PropertyAnchor;
+  /** 物件是否已成立。已成立的物件不得刪除，只能封存（ADR-0031）。 */
+  established: boolean;
 }
 
 /**
  * 讀租賃單位所屬物件的建號。registry 只能經函式讀，函式只回呼叫者組織有物件指向的單位。
- * 鍵撞到別的組織時，函式回傳呼叫者宣稱的鍵，所以這裡看不出撞號。AnchorRow.status 是內部狀態，不得複製到回傳值。
+ * 未成立的錨點把呼叫者主張的鍵存在自己的欄位，函式只讀這些欄位，所以這裡看不出別的組織有沒有登錄過同一個鍵。
+ * AnchorRow.status 是內部狀態，不得複製到回傳值。
  */
 async function fetchAnchors(tx: OrgTx, unitIds: string[]): Promise<Map<string, UnitAnchor>> {
   if (unitIds.length === 0) return new Map();
@@ -100,6 +105,7 @@ async function fetchAnchors(tx: OrgTx, unitIds: string[]): Promise<Map<string, U
       r.unit_id,
       {
         anchorId: r.anchor_id,
+        established: r.established,
         anchor: {
           city_code: r.city_code,
           town_code: r.town_code,
@@ -278,7 +284,7 @@ export async function getProperty(tx: OrgTx, id: string): Promise<Property | nul
 }
 
 export type RegisterPropertyResult =
-  /** 物件已建立。鍵有沒有撞到別的組織，這裡看不出來（ADR-0028 決議 1）。 */
+  /** 登錄申請已建立。別的組織有沒有同一個鍵，這裡看不出來（ADR-0028 決議 1）。 */
   | { kind: 'created'; id: string }
   /** 鍵已被自己組織登錄。什麼都沒建，id 是自己既有的物件。 */
   | { kind: 'existing'; id: string };
@@ -322,13 +328,12 @@ const REGISTER_SAVEPOINT = 'register_property';
 /**
  * 建立物件（P0-06 AC5，ADR-0028 決議 1、2、6）。錨點、0000 單位、物件在同一個交易，任一失敗一起回滾。
  *
- * 有鍵時最後登錄建號，結果只有兩種（見 RegisterPropertyResult）：
- * - 鍵撞到自己組織：用 savepoint 把這次建立的列與稽核事件全部退掉，回自己既有的物件。這是唯一的例外。
- * - 其他情況：物件留著，回傳相同的結果。鍵撞到別的組織時，審核台項目與平台鏈的事件由資料庫函式寫入。
+ * 登錄是申請，不佔建號（ADR-0031）。有鍵時最後登錄建號，結果只有兩種（見 RegisterPropertyResult）：
+ * - 鍵已被自己組織登錄：用 savepoint 把這次建立的列與稽核事件全部退掉，回自己既有的物件。這是唯一的例外。
+ * - 其他情況：物件留著，回傳相同的結果。別的組織有沒有登錄過同一個鍵，函式不讀也不回。
  * 格式錯誤等例外原樣丟出，呼叫端必須讓交易回滾。
  *
- * 登錄事件寫在登錄建號之前：函式撞號時會寫平台鏈，鎖的順序要固定是組織鏈、平台鏈。
- * 撞到自己組織時，savepoint 連同這筆事件一起退掉。
+ * 登錄事件寫在登錄建號之前，與修正建號的做法一致。撞到自己組織時，savepoint 連同這筆事件一起退掉。
  */
 export async function registerProperty(tx: OrgTx, input: PropertyInput): Promise<RegisterPropertyResult> {
   const key = input.anchor?.key;
@@ -373,11 +378,11 @@ export async function createProperty(tx: OrgTx, input: PropertyInput): Promise<s
 export type SetAnchorKeyResult =
   /** 找不到物件（含別的組織的）。 */
   | { kind: 'not_found' }
-  /** 登錄成立。anchor 是使用者填的鍵。鍵有沒有撞到別的組織，這裡看不出來（ADR-0028 決議 1）。 */
+  /** 登錄成立。anchor 是使用者填的鍵。別的組織有沒有同一個鍵，這裡看不出來（ADR-0028 決議 1）。 */
   | { kind: 'accepted'; anchor: PropertyAnchor }
   /** 鍵已被自己組織登錄。propertyId 是自己既有的物件，這個物件維持原樣。 */
   | { kind: 'existing'; propertyId: string }
-  /** 物件已通過核對，修正建號改送審核台（MIL-201）。anchor 仍是目前的鍵，物件維持已核對。 */
+  /** 物件已成立，修正建號改送審核台（MIL-201）。anchor 仍是目前的鍵，物件維持已核對。 */
   | { kind: 'rekey_requested'; anchor: PropertyAnchor };
 
 const SET_KEY_SAVEPOINT = 'set_anchor_key';
@@ -458,11 +463,14 @@ function changedFields(before: Property, after: Property): string[] {
 
 export type RemovePropertyResult = 'deleted' | 'archived' | 'not_found';
 
+const REMOVE_SAVEPOINT = 'remove_property';
+
 /**
- * 刪除物件（P0-06 AC8，ADR-0025 決議 14）。
+ * 刪除物件（P0-06 AC8，ADR-0025 決議 14，ADR-0031）。
  * - 物件有任何案件：改為封存，回 'archived'。重複封存不再寫稽核。
- * - 沒有案件：刪除物件列，回 'deleted'。租賃單位與錨點留在 registry，沒有任何組織的物件指向的單位
- *   由觸發器轉 retired（0032）。
+ * - 物件已成立：只能封存，不能刪除（資料庫的觸發器也擋）。沒有案件時同樣封存，回 'archived'。
+ * - 登錄申請（未成立）而且沒有案件：同一份申請還有別的物件列時只刪這一列。這是最後一列時收回申請，回 'deleted'。節點失效、審核項目與個案結案、物件列刪除、
+ *   錨點與租賃單位停用都由資料庫函式 registry.withdraw_registration 做。申請已被委託管理申請引用等情況不能收回，改為封存。
  * - 找不到（含別的組織的物件）：回 'not_found'。
  * 「有沒有案件」問 contract-links.ts 的接縫，它在同一個交易內查 org.cases 與 org.contracts。
  */
@@ -474,17 +482,74 @@ export async function removeProperty(tx: OrgTx, id: string): Promise<RemovePrope
   if (!rows[0]) return 'not_found';
   const { rental_unit_id: unitId, archived_at: archivedAt } = rows[0];
 
-  if (await hasCasesForProperty(id, tx)) {
+  const archive = async (): Promise<RemovePropertyResult> => {
     if (!archivedAt) {
       await tx.query('UPDATE org.properties SET archived_at = now(), updated_at = now() WHERE id = $1', [id]);
       await appendAudit(tx, { action: 'property.archive', object: { type: 'property', id }, payload: { rental_unit_id: unitId } });
     }
     return 'archived';
+  };
+
+  if (await hasCasesForProperty(id, tx)) return archive();
+  if ((await fetchUnitAnchor(tx, unitId))?.established) return archive();
+
+  // 同一份申請還有別的物件列（例如整戶與分租單位）：只刪這一列，申請的節點與錨點留給最後一列。
+  const { rows: siblings } = await tx.query('SELECT 1 FROM registry.get_sibling_units($1) WHERE property_id <> $2 LIMIT 1', [unitId, id]);
+  if (siblings.length > 0) {
+    await tx.query('DELETE FROM org.properties WHERE id = $1', [id]);
+    await appendAudit(tx, { action: 'property.delete', object: { type: 'property', id }, payload: { rental_unit_id: unitId } });
+    return 'deleted';
   }
 
-  await tx.query('DELETE FROM org.properties WHERE id = $1', [id]);
+  // 稽核事件先寫（鎖的順序是組織鏈、平台鏈）。函式沒有收回時，savepoint 連同事件一起退掉
+  await tx.query(`SAVEPOINT ${REMOVE_SAVEPOINT}`);
   await appendAudit(tx, { action: 'property.delete', object: { type: 'property', id }, payload: { rental_unit_id: unitId } });
-  return 'deleted';
+  const outcome = await callWithdraw(tx, id);
+  if (outcome === 'withdrawn') {
+    await tx.query(`RELEASE SAVEPOINT ${REMOVE_SAVEPOINT}`);
+    return 'deleted';
+  }
+  await tx.query(`ROLLBACK TO SAVEPOINT ${REMOVE_SAVEPOINT}`);
+  await tx.query(`RELEASE SAVEPOINT ${REMOVE_SAVEPOINT}`);
+  return archive();
+}
+
+export type WithdrawRegistrationResult =
+  /** 申請已收回：節點失效、項目與個案結案、物件列刪除。 */
+  | 'withdrawn'
+  /** 找不到申請（含別的組織的）。 */
+  | 'not_found'
+  /** 物件已成立，不能收回，只能封存。這是呼叫者自己的資料。 */
+  | 'established'
+  /** 申請已被案件、合約、委託管理申請或住宅包租申請引用，不能收回。 */
+  | 'in_use';
+
+const WITHDRAW_SAVEPOINT = 'withdraw_registration';
+
+async function callWithdraw(tx: OrgTx, propertyId: string): Promise<WithdrawRegistrationResult> {
+  const { rows } = await tx.query<{ outcome: WithdrawRegistrationResult }>('SELECT outcome FROM registry.withdraw_registration($1)', [propertyId]);
+  return rows[0].outcome;
+}
+
+/**
+ * 收回登錄申請（MIL-221，ADR-0031）。只有未成立的申請能收回，只有申請所屬的組織能呼叫。
+ * 回應只取決於呼叫者自己的資料：別人的申請、別人的物件、有沒有衝突個案，都不改變結果與稽核事件。
+ * 稽核事件寫在收回之前（鎖的順序是組織鏈、平台鏈）。沒有收回時，savepoint 連同事件一起退掉，不留痕跡。
+ * route 由 MIL-221 資料段第二部分接上。
+ */
+export async function withdrawRegistration(tx: OrgTx, propertyId: string): Promise<WithdrawRegistrationResult> {
+  const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1 FOR UPDATE', [propertyId]);
+  if (!rows[0]) return 'not_found';
+  await tx.query(`SAVEPOINT ${WITHDRAW_SAVEPOINT}`);
+  await appendAudit(tx, {
+    action: 'property.registration_withdraw',
+    object: { type: 'property', id: propertyId },
+    payload: { rental_unit_id: rows[0].rental_unit_id },
+  });
+  const outcome = await callWithdraw(tx, propertyId);
+  if (outcome !== 'withdrawn') await tx.query(`ROLLBACK TO SAVEPOINT ${WITHDRAW_SAVEPOINT}`);
+  await tx.query(`RELEASE SAVEPOINT ${WITHDRAW_SAVEPOINT}`);
+  return outcome;
 }
 
 export type CreateSubletResult =
