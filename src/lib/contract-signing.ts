@@ -81,7 +81,7 @@ export function createContractSubscriber({ registry = (run) => getPracticeRegist
           }
           return { ...record, concurrentRoles: signer.concurrentRoles ?? [] };
         });
-        await insertSignatureRecords(tx, subject.id, records);
+        await insertSignatureRecords(tx, subject, records);
       } else if (signers.some((s) => s.role === 'practitioner')) {
         console.warn(`[signing] 合約 ${subject.id} 有執業人員簽署人，但送簽時沒有帶簽章紀錄資料`);
       }
@@ -95,7 +95,7 @@ export function createContractSubscriber({ registry = (run) => getPracticeRegist
     // 還沒補快照的列要讀資料庫，由模組給的 read 開一個唯讀交易，查完就提交，登錄查詢在交易外。
     async prepareOutcome(subject, event, eventAt, read) {
       if (event.type !== 'signed' && event.type !== 'completed') return undefined;
-      const pending = await read((tx) => listPendingSignRecords(tx, subject.id));
+      const pending = await read((tx) => listPendingSignRecords(tx, subject));
       if (pending.length === 0) return undefined;
       const resolution = registry(read);
       const entries = await Promise.all(
@@ -149,7 +149,7 @@ export function createContractSubscriber({ registry = (run) => getPracticeRegist
     // 沒有 tx：要讀寫資料庫時用 tools.inOrg 自己開交易。
     async afterOutcome(subject, outcome, { voidTask, inOrg }) {
       if (outcome.type !== 'signer_signed') return;
-      if (!(await inOrg((tx) => hasVoidPendingLapse(tx, subject.id)))) return;
+      if (!(await inOrg((tx) => hasVoidPendingLapse(tx, subject)))) return;
       autoVoiding.add(subject.id);
       try {
         await voidTask();
@@ -157,7 +157,7 @@ export function createContractSubscriber({ registry = (run) => getPracticeRegist
         const message = e instanceof Error ? e.message : String(e);
         // 失敗狀態與歷程同一個交易
         await inOrg(async (tx) => {
-          if (!(await markVoidFailed(tx, subject.id, message))) return;
+          if (!(await markVoidFailed(tx, subject, message))) return;
           await appendContractEvent(tx, subject.id, {
             type: 'auto_void_failed',
             actor: 'system',
@@ -187,7 +187,7 @@ async function completeSignSnapshots(
   prepared: PreparedSignSnapshots | undefined,
 ): Promise<WrittenSignSnapshot[]> {
   if (outcome.type !== 'signer_signed' && outcome.type !== 'completed') return [];
-  const pending = await listPendingSignRecords(tx, subject.id);
+  const pending = await listPendingSignRecords(tx, subject);
   const covered =
     outcome.type === 'completed'
       ? pending
@@ -196,7 +196,7 @@ async function completeSignSnapshots(
   for (const record of covered) {
     const snapshot =
       prepared?.snapshots[record.ruleId] ?? unavailableSnapshot(eventAt, '簽署事件到達時沒有取得登錄資料');
-    if (await completeSignSnapshot(tx, subject.id, record.ruleId, snapshot)) written.push({ ruleId: record.ruleId, snapshot });
+    if (await completeSignSnapshot(tx, subject, record.ruleId, snapshot)) written.push({ ruleId: record.ruleId, snapshot });
   }
   return written;
 }
@@ -226,7 +226,7 @@ async function recordLapsesFromSnapshots(
     // 最後一位簽完等於全員簽署，完成事件隨後就到，這時撤回只會與完成事件競態
     const completed = outcome.type === 'completed' || (outcome.type === 'signer_signed' && outcome.next === null);
     const recorded = await recordLapse(tx, {
-      contractId: subject.id,
+      subject,
       ruleId,
       state: completed ? 'completed_lapsed' : 'void_pending',
       reasons,
@@ -247,7 +247,7 @@ async function settleLapses(tx: OrgTx, subject: SigningSubject, outcome: Progres
   switch (outcome.type) {
     case 'completed':
       // 撤回前全員已完成（例如自動撤回失敗後才收到完成事件）：合約維持完成
-      for (const { signerName } of await settleOpenLapses(tx, subject.id, 'completed_lapsed')) {
+      for (const { signerName } of await settleOpenLapses(tx, subject, 'completed_lapsed')) {
         await appendContractEvent(tx, subject.id, {
           type: 'credential_lapsed',
           actor: 'system',
@@ -256,10 +256,10 @@ async function settleLapses(tx: OrgTx, subject: SigningSubject, outcome: Progres
       }
       return;
     case 'voided':
-      await settleOpenLapses(tx, subject.id, 'voided');
+      await settleOpenLapses(tx, subject, 'voided');
       return;
     case 'declined':
-      await settleOpenLapses(tx, subject.id, 'task_ended');
+      await settleOpenLapses(tx, subject, 'task_ended');
       return;
     case 'signer_signed':
       return;
