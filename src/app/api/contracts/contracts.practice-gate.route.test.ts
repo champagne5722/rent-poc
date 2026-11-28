@@ -9,6 +9,7 @@ import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { loadContractWizard } from '@/lib/contract-wizard-load';
 import { loadSendInputs } from '@/lib/practitioner-assignment/send';
 import { withTx } from '@/lib/pg/database';
+import type { OrgTx } from '@/lib/pg/with-tx';
 import { actAsContext, nextAnchorKey, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { GET as getPractitioners } from './[id]/practitioners/route';
@@ -44,9 +45,8 @@ function actAsOwner(orgId = kit.orgB): void {
   actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
 }
 
-const asOrg = <T>(orgId: string, fn: Parameters<typeof withTx>[1]) => withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, fn as never) as Promise<T>;
-const rows = <T>(orgId: string, sql: string, params: unknown[] = []) =>
-  asOrg<T[]>(orgId, async (tx: { query: (s: string, p: unknown[]) => Promise<{ rows: T[] }> }) => (await tx.query(sql, params)).rows);
+const asOrg = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>): Promise<T> => withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, fn);
+const rows = <T>(orgId: string, sql: string, params: unknown[] = []) => asOrg(orgId, async (tx) => (await tx.query<T>(sql, params)).rows);
 
 const endRequest = (requestId: string) =>
   kit.asOwner((db) => db.query(`UPDATE registry.mandate_requests SET status = 'ended', closed_at = now(), closed_by = 'owner' WHERE id = $1`, [requestId]));
@@ -71,7 +71,7 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
     const { id } = (await json(created)).data as { id: string };
 
     // 送簽前提：出租權源是申請，狀態已核對，沒有文件要補
-    const facts = await asOrg<Awaited<ReturnType<typeof loadLeasingAuthorityFacts>>>(kit.orgA, async (tx: never) =>
+    const facts = await asOrg<Awaited<ReturnType<typeof loadLeasingAuthorityFacts>>>(kit.orgA, async (tx) =>
       loadLeasingAuthorityFacts(tx, { contract_type: 'lease', property_id: granted.propertyId }),
     );
     expect(facts?.primaryAuthority).toEqual({ id: granted.requestId, kind: 'mandate_request', status: 'verified', providedDocuments: [] });
@@ -94,7 +94,7 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
     const wizard = await loadContractWizard(id);
     expect(wizard.kind).toBe('ok');
     if (wizard.kind === 'ok') expect(JSON.stringify(wizard.practitioners?.evaluation.reasons)).toBe(JSON.stringify(previewReasons));
-    const inputs = await asOrg<Awaited<ReturnType<typeof loadSendInputs>>>(kit.orgA, async (tx: never) => loadSendInputs(tx, id));
+    const inputs = await asOrg<Awaited<ReturnType<typeof loadSendInputs>>>(kit.orgA, async (tx) => loadSendInputs(tx, id));
     expect(inputs.leasingAuthority?.primaryAuthority).toMatchObject({ kind: 'master_lease', status: 'verified' });
     expect(inputs.coOwnerConsent).toEqual({ status: 'practice', met: false });
   });
@@ -104,7 +104,7 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
     actAsPractice();
     const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease' });
     expect(created.status).toBe(201);
-    const facts = await asOrg<Awaited<ReturnType<typeof loadLeasingAuthorityFacts>>>(kit.orgA, async (tx: never) =>
+    const facts = await asOrg<Awaited<ReturnType<typeof loadLeasingAuthorityFacts>>>(kit.orgA, async (tx) =>
       loadLeasingAuthorityFacts(tx, { contract_type: 'master_lease', property_id: granted.propertyId }),
     );
     expect(facts?.primaryAuthority).toMatchObject({ id: granted.requestId, kind: 'master_lease', status: 'verified' });
@@ -137,7 +137,7 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
     // 已建的合約：業者讀不到物件，送簽前提與「物件沒有通過核對」相同（沒有 primary_authority_* 之類能看出曾經有申請的原因）
     const after = reasonCodes(await json(await preview(id))).filter((c) => AUTHORITY_CODES.includes(c));
     expect(after).toEqual(['property_not_verified']);
-    const facts = await asOrg<Awaited<ReturnType<typeof loadLeasingAuthorityFacts>>>(kit.orgA, async (tx: never) =>
+    const facts = await asOrg<Awaited<ReturnType<typeof loadLeasingAuthorityFacts>>>(kit.orgA, async (tx) =>
       loadLeasingAuthorityFacts(tx, { contract_type: 'master_lease', property_id: granted.propertyId }),
     );
     expect(facts?.primaryAuthority).toBeNull();
@@ -172,7 +172,7 @@ describe('共有的物件：業者送簽只得到布林', () => {
     for (const secret of ['王○華', 'candidates', 'minimalRows', 'agreedShare', 'countGap', 'coOwnerConsent', kit.orgB, granted.ownerPropertyId]) expect(text).not.toContain(secret);
 
     // 送簽用的事實：只有布林
-    const inputs = await asOrg<Awaited<ReturnType<typeof loadSendInputs>>>(kit.orgA, async (tx: never) => loadSendInputs(tx, id));
+    const inputs = await asOrg<Awaited<ReturnType<typeof loadSendInputs>>>(kit.orgA, async (tx) => loadSendInputs(tx, id));
     expect(inputs.coOwnerConsent).toEqual({ status: 'practice', met: false });
   });
 
@@ -188,7 +188,7 @@ describe('共有的物件：業者送簽只得到布林', () => {
     const id = await draftOn(granted.propertyId);
     const body = await json(await preview(id));
     expect(reasonCodes(body).filter((c) => c.startsWith('co_owner_consent'))).toEqual([]);
-    const inputs = await asOrg<Awaited<ReturnType<typeof loadSendInputs>>>(kit.orgA, async (tx: never) => loadSendInputs(tx, id));
+    const inputs = await asOrg<Awaited<ReturnType<typeof loadSendInputs>>>(kit.orgA, async (tx) => loadSendInputs(tx, id));
     expect(inputs.coOwnerConsent).toEqual({ status: 'practice', met: true });
   });
 
@@ -210,7 +210,7 @@ describe('共有的物件：業者送簽只得到布林', () => {
     const first = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', roster: twoHalves(1), anchorKey: key });
     const second = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, ownerOrgId: orgC, kind: 'master_lease', roster: twoHalves(2), anchorKey: key });
     const id = await draftOn(first.propertyId);
-    const inputs = await asOrg<Awaited<ReturnType<typeof loadSendInputs>>>(kit.orgA, async (tx: never) => loadSendInputs(tx, id));
+    const inputs = await asOrg<Awaited<ReturnType<typeof loadSendInputs>>>(kit.orgA, async (tx) => loadSendInputs(tx, id));
     expect(inputs.coOwnerConsent).toEqual({ status: 'practice', met: false });
     expect(second.requestId).not.toBe(first.requestId);
   });
@@ -226,7 +226,7 @@ describe('業者不能自己植入節點或單位', () => {
 
     // 甲沒有申請：直接寫物件列被擋，與單位不存在相同
     const attempt = (id: string) =>
-      asOrg(kit.orgA, (tx: { query: (s: string, p: unknown[]) => Promise<unknown> }) =>
+      asOrg(kit.orgA, (tx) =>
         tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, 'x', 'y')`, [newUlid(), kit.orgA, id]),
       ).then(
         () => null,
