@@ -33,9 +33,15 @@ beforeEach(async () => {
   // B 只用來驗證「別的組織看不到 A 的案件」，它的案件用 foreignMasterLease 直接備好。
   const a = await createVerifiedCaseProperty(kit, { orgId: kit.orgA, name: '物件' });
   const bPropertyId = newUlid();
-  await withTx({ kind: 'org', orgId: kit.orgB }, (tx) =>
-    tx.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, $4, $5)', [bPropertyId, kit.orgB, a.rental_unit_id, '物件', '某地址']),
-  );
+  // app_rw 不能在別人的單位上建物件列（0101 的 properties_a_origin_guard），所以用 app_owner 進入 B 的組織脈絡寫入
+  await kit.asOwner(async (db) => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgB]);
+    try {
+      await db.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, $4, $5)', [bPropertyId, kit.orgB, a.rental_unit_id, '物件', '某地址']);
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+  });
   unit = {
     unitId: a.rental_unit_id,
     propertyOf: (orgId) => (orgId === kit.orgA ? a : { id: bPropertyId, name: '物件', address: '某地址', rental_unit_id: a.rental_unit_id }),

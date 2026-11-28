@@ -89,7 +89,7 @@ describe('依物件分組的讀取', () => {
     const whole = await createPropertyAt(kit, 'verified');
     await sublet(whole, '301');
     const [group] = await groups();
-    expect(Object.keys(group).sort()).toEqual(['address', 'anchor', 'id', 'stage', 'units', 'verification_status']);
+    expect(Object.keys(group).sort()).toEqual(['address', 'anchor', 'id', 'source', 'stage', 'units', 'verification_status']);
     expect(group.verification_status).toBe('verified');
     expect(group.stage).toBe('property');
     expect(group.anchor).toMatchObject({ city_code: 'A', town_code: '02', section_code: '0021', section_name: '龍泉 一' });

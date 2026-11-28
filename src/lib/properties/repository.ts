@@ -306,8 +306,9 @@ async function loadFacts(tx: OrgTx, rows: readonly Row[]): Promise<Map<string, P
 export async function listProperties(tx: OrgTx, options: { scope?: PropertyListScope } = {}): Promise<Property[]> {
   const { rows: all } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties ORDER BY id DESC`);
   const facts = await loadFacts(tx, all);
-  const groupOf = await fetchUnitGroups(tx, all.map((r) => r.rental_unit_id));
-  const rows = mergeSourceDuplicates(all, groupOf, facts);
+  // 只有來源列需要合併。沒有來源列時不多查一次分組，查詢數不隨資料量增加
+  const hasSource = all.some((r) => r.source_request_id !== null);
+  const rows = hasSource ? mergeSourceDuplicates(all, await fetchUnitGroups(tx, all.map((r) => r.rental_unit_id)), facts) : all;
   const listed = rows.map((r) => toProperty(r, facts.get(r.rental_unit_id)!));
   return options.scope === 'all' ? listed : listed.filter((p) => isListedAsProperty(p.stage));
 }

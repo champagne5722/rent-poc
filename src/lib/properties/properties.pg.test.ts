@@ -57,6 +57,8 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
       verification_status: 'pending_verification',
       // 階段（MIL-221）：沒有成立的物件是登錄申請
       stage: 'registration',
+      // 自己登錄的物件沒有來源申請（MIL-210 後半資料段二）
+      source: null,
       name: '物件',
       address: '台北市大安區某路 1 號',
       type: '整層住家',
