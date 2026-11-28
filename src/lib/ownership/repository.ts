@@ -71,6 +71,38 @@ export async function fetchOwnershipStatuses(tx: OrgTx, anchorIds: readonly stri
   return new Map(rows.map((r) => [r.anchor_id, r.status]));
 }
 
+/**
+ * 一批錨點的目前節點狀態，給階段判定用（MIL-221，src/lib/properties/stage.ts）。
+ * 有未失效的節點取它，否則取最近一個已失效的節點，所以結果分得出「已失效」與「沒有節點」（沒有節點的錨點不在結果內）。
+ * 只讀呼叫者組織自己的節點（RLS）。別的組織有沒有節點，這裡看不出來。
+ */
+export async function fetchCurrentNodeStatuses(tx: OrgTx, anchorIds: readonly string[]): Promise<Map<string, OwnershipStatus>> {
+  if (anchorIds.length === 0) return new Map();
+  const { rows } = await tx.query<{ anchor_id: string; status: OwnershipStatus }>(
+    `SELECT DISTINCT ON (anchor_id) anchor_id, status
+       FROM org.ownership_nodes
+      WHERE anchor_id = ANY($1::text[])
+      ORDER BY anchor_id, (status = 'lapsed'), status_changed_at DESC, id DESC`,
+    [[...anchorIds]],
+  );
+  return new Map(rows.map((r) => [r.anchor_id, r.status]));
+}
+
+/**
+ * 這個錨點上，呼叫者組織所有送件的 ID 與檔案類型。收回申請後刪除 FileStore 的謄本檔用（MIL-221）。
+ * 只讀呼叫者組織自己的送件（RLS）。不讀 object_key：app_rw 讀不到，key 由組織 ID、送件 ID 與副檔名組成。
+ */
+export async function listTranscriptFilesOfAnchor(tx: OrgTx, anchorId: string): Promise<Array<{ submissionId: string; contentType: string }>> {
+  const { rows } = await tx.query<{ id: string; content_type: string }>(
+    `SELECT s.id, s.content_type
+       FROM org.ownership_submissions s JOIN org.ownership_nodes n ON n.id = s.node_id
+      WHERE n.anchor_id = $1
+      ORDER BY s.id`,
+    [anchorId],
+  );
+  return rows.map((r) => ({ submissionId: r.id, contentType: r.content_type }));
+}
+
 interface GateRow {
   node_id: string;
   status: OwnershipStatus;

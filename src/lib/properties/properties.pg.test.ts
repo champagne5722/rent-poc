@@ -54,6 +54,8 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
       // 沒有建號的舊資料：鍵與座標都是空值。對外狀態是常數，不讀內部狀態（MIL-196）
       anchor: expect.objectContaining({ building_no: null, latitude: null }),
       verification_status: 'pending_verification',
+      // 階段（MIL-221）：沒有成立的物件是登錄申請
+      stage: 'registration',
       name: '物件',
       address: '台北市大安區某路 1 號',
       type: '整層住家',

@@ -5,11 +5,15 @@ import { inOrgTx, readJson } from '@/lib/org-route';
 import { listProperties, listPropertyGroups, parsePropertyCreateInput, registerProperty } from '@/lib/properties';
 
 // 預設回扁平列表：一列一個租賃單位。?group=object 回依物件分組的列表：一筆一個物件，底下帶出租賃單位與核對狀態（MIL-202）。
+// 物件列表只回兩種階段：物件，與所有權已變更（MIL-221，ADR-0031）。每一筆帶 stage。登錄申請走 GET /api/registrations。
+// ?include=registrations 連登錄申請一起回。只給屋主送出委託管理申請的選單用：屋主剛確認的單位還是申請，選單仍要選得到。
+// 屋主送出申請的閘由 MIL-224 做，做完之後這個參數就沒有用途，要移除。
 export async function GET(request?: NextRequest) {
   const grouped = request?.nextUrl.searchParams.get('group') === 'object';
+  const scope = request?.nextUrl.searchParams.get('include') === 'registrations' ? 'all' : 'objects';
   return inOrgTx(async (tx) => {
     await authorize(tx, 'property.read', { type: 'org' });
-    return jsonOk({ data: grouped ? await listPropertyGroups(tx) : await listProperties(tx) });
+    return jsonOk({ data: grouped ? await listPropertyGroups(tx, { scope }) : await listProperties(tx, { scope }) });
   });
 }
 
