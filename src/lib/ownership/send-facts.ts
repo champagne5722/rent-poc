@@ -23,7 +23,8 @@ export async function loadLeasingAuthorityFacts(
   return leasingAuthorityFactsOf(rentalUnitId ?? '', gate);
 }
 
-async function rentalUnitOf(tx: OrgTx, propertyId: string): Promise<string | null> {
+/** 物件所在的租賃單位。物件不存在或不是呼叫者組織的（RLS 看不到）時回 null。 */
+export async function rentalUnitOf(tx: OrgTx, propertyId: string): Promise<string | null> {
   const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId]);
   return rows[0]?.rental_unit_id ?? null;
 }

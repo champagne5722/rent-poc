@@ -74,6 +74,12 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
 
     // 舊形狀的分流條件換成新形狀再存，新寫入不留舊值（MIL-203）
     const fields = withCurrentRouting(contract.contract_type, { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) });
+    // 權利範圍只由伺服器端在建立合約時帶入（MIL-226）：使用者傳的值一律丟掉，保留建立時算出的值
+    if (contract.contract_type === 'lease') {
+      const stored = (contract.fields as { rightsScope?: unknown }).rightsScope;
+      if (stored === undefined) delete (fields as { rightsScope?: unknown }).rightsScope;
+      else (fields as { rightsScope?: unknown }).rightsScope = stored;
+    }
     const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
     if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();
     return jsonOk({ data: { id } });

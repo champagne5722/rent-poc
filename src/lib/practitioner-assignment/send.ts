@@ -8,6 +8,8 @@
 
 import { getContract } from '../contracts';
 import type { LeasingAuthoritySendFacts } from '../leasing-authority/preconditions';
+import { loadCoOwnerConsentFacts } from '../ownership/consent-facts';
+import type { CoOwnerConsentFacts } from '../ownership/consent-threshold';
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import type { PdfPageMap } from '../pdf-layout';
 import type { PracticeRegistryResolution } from '../practice-registry';
@@ -48,6 +50,11 @@ export interface SendInputs {
    * 由 `loadSendInputs` 從伺服器端的合約與物件載入。合約類型不綁物件時是 undefined，不檢查。
    */
   leasingAuthority?: LeasingAuthoritySendFacts;
+  /**
+   * 共有人的同意門檻（MIL-226）。由 `loadSendInputs` 從伺服器端的合約與物件載入。
+   * 轉租、委託管理與沒有物件的合約是 undefined，不檢查。
+   */
+  coOwnerConsent?: CoOwnerConsentFacts;
 }
 
 export async function loadSendInputs(tx: OrgTx, contractId: string): Promise<SendInputs> {
@@ -56,6 +63,7 @@ export async function loadSendInputs(tx: OrgTx, contractId: string): Promise<Sen
     routing: await loadContractRoutingFacts(tx, contractId),
     assignments: await getAssignments(tx, contractId),
     leasingAuthority: contract ? await loadLeasingAuthorityFacts(tx, contract) : undefined,
+    coOwnerConsent: contract ? await loadCoOwnerConsentFacts(tx, contract) : undefined,
   };
 }
 
@@ -81,7 +89,7 @@ export async function prepareContractSend(
   if (!routing.ok) return { ok: false, status: 400, error: routing.reason, reasons: [] };
 
   const evaluation = await evaluateSend(
-    { routing: routing.facts, contractType: contract.contract_type, fields: contract.fields, assignments, at, leasingAuthority: inputs.leasingAuthority },
+    { routing: routing.facts, contractType: contract.contract_type, fields: contract.fields, assignments, at, leasingAuthority: inputs.leasingAuthority, coOwnerConsent: inputs.coOwnerConsent },
     resolution,
   );
   // 未審閱範本的閘門（P0-10 AC5）：正式金鑰下擋下，與送簽前檢查的原因一起列出

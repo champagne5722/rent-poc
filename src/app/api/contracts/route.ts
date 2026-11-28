@@ -21,6 +21,7 @@ import {
 } from '@/lib/contract-types';
 import type { ContractType } from '@/lib/labels';
 import { inOrgTx, inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
+import { withRightsScope } from '@/lib/ownership/consent-facts';
 import { canCreateCase, PROPERTY_NOT_VERIFIED_CODE, PROPERTY_NOT_VERIFIED_MESSAGE } from '@/lib/ownership/gate';
 import { getOwnershipGate } from '@/lib/ownership/repository';
 import { isUlid } from '@/lib/pg/ulid';
@@ -111,7 +112,8 @@ async function createFromCaseKind(input: { contract_type?: unknown; property_id?
     // 案件建成就代表組織種類能建這種案件，所以分流條件一定算得出來
     const routing = routingForNewCase(rc.orgKind, caseKind, brokerMediated);
     if (!routing) throw new Error('案件已建立，但分流條件算不出來');
-    const fields = initialFieldsFor(type, { property, routing });
+    // 權利範圍由伺服器端依最新核對的所有權部帶入（MIL-226）
+    const fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, routing }));
     const id = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId });
     await attachContract(tx, caseId, id, { actor: { partyId: rc.partyId } });
     return jsonOk({ data: { id, case_id: caseId, case_kind: caseKind } }, { status: 201 });
@@ -174,7 +176,8 @@ export async function POST(request: NextRequest) {
     // 舊形狀換不成新形狀的組合（欄位互相矛盾）不存：新合約不再寫舊值
     if (isLegacyRoutingSnapshot(routing)) return jsonError(400, '分流條件的欄位互相矛盾，請重新選擇分流條件');
     const checkedRouting = routing as InitialFieldsInput['routing'];
-    const fields = initialFieldsFor(type, { property, routing: checkedRouting });
+    // 權利範圍由伺服器端依最新核對的所有權部帶入（MIL-226）
+    const fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, routing: checkedRouting }));
 
     // 案件、合約、兩者的歷程事件與稽核事件同交易寫入（ADR-0007、ADR-0016、ADR-0019）
     let caseId: string | null = null;
