@@ -94,8 +94,8 @@ describe('稱謂與文件名', () => {
   });
 
   it('文件名稱與當事人欄位標籤取自類型定義', () => {
-    expect(contractTypeDefinition('master_lease').documentName).toBe('包租合約');
-    expect(contractTypeDefinition('sublease').documentName).toBe('轉租合約');
+    expect(contractTypeDefinition('master_lease').documentName).toBe('住宅包租契約');
+    expect(contractTypeDefinition('sublease').documentName).toBe('住宅轉租契約');
     expect(contractTypeDefinition('master_lease').partyFieldLabels('party_b')).toEqual(['包租業姓名', '包租業 Email']);
     expect(contractTypeDefinition('sublease').partyFieldLabels('party_a')).toEqual(['包租業姓名', '包租業 Email']);
   });
@@ -134,7 +134,7 @@ describe('範本與法務審閱旗標', () => {
       expect(isLegalReviewed(type, fields)).toBe(false);
       expect(templateReviewBlock(type, fields, { DOTTEDSIGN_VERIFY_SIGNERS: '1' })).toMatchObject({
         code: TEMPLATE_NOT_REVIEWED_CODE,
-        message: `${currentTemplate(type)!.name} v1 尚未經法務審閱，正式環境無法用它送簽`,
+        message: `${currentTemplate(type)!.name} v${currentTemplate(type)!.version} 尚未經法務審閱，正式環境無法用它送簽`,
       });
       expect(templateReviewBlock(type, fields, {})).toBeNull();
     }
