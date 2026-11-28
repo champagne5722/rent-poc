@@ -1,0 +1,118 @@
+/* 審核台的所有權部表單（MIL-223 畫面段）。只放 antd 排不出來的版面，尺寸與顏色引用 DESIGN.md 的 CSS 變數。 */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  margin-block-end: var(--space-sm);
+  font-size: var(--type-section-title-size);
+  font-weight: var(--type-section-title-weight);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group > legend {
+  padding: 0;
+  margin-block-end: var(--space-xs);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  min-inline-size: 0;
+}
+
+.dateInput {
+  max-inline-size: calc(var(--space-xxl) * 4);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  min-inline-size: 0;
+}
+
+.rowGroup {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-sm) 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.rowGroup > legend {
+  padding: 0 var(--space-xs) 0 0;
+  color: var(--color-ink-muted);
+}
+
+/* 登記次序、遮罩姓名、應有部分、申請人與刪除，窄螢幕自動換行 */
+.rowGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-xxl) * 3), 1fr));
+  gap: var(--space-md);
+  align-items: start;
+}
+
+.seqInput {
+  max-inline-size: calc(var(--space-xxl) * 2);
+}
+
+.share {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.shareInput {
+  min-inline-size: calc(var(--space-xxl) * 1);
+  max-inline-size: calc(var(--space-xxl) * 2);
+}
+
+.fixedShare {
+  min-block-size: var(--space-xl);
+  display: inline-flex;
+  align-items: center;
+}
+
+.rowActions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+}
+
+.error {
+  color: var(--color-semantic-error);
+}
+
+.sum {
+  color: var(--color-ink-muted);
+}
+
+.sumError {
+  color: var(--color-semantic-error);
+}

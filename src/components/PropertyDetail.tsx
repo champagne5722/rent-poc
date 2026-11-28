@@ -6,6 +6,7 @@
 // 階段用 stage 判斷（MIL-221）：property 是一般的物件。ownership_changed 是所有權已變更的物件，唯讀：
 // 頁首用 StatusTag 顯示「所有權登記已變更」，不出現新增分租單位、補建號、修正建號、上傳謄本與建立案件。
 // 登錄申請不走這一頁，/properties/[id] 會導到 /registrations/[id]。
+// 所有權部區塊（MIL-223）：已成立而且自己的節點已核對時顯示共有的類型、人數與每一列，roster 是 null 時不畫。
 // 單位分頁列出同一個物件下自己組織的租賃單位，並可新增分租單位（ADR-0025 決議 13）。
 // 顯示編碼不含建號，是畫面上識別單位的短編碼（決議 12）。頁首只有一顆 primary（新增分租單位），面板的按鈕都是 default。
 
@@ -18,6 +19,7 @@ import DetailPage from '@/components/page/DetailPage';
 import NextStep from '@/components/page/NextStep';
 import AnchorPanel from '@/components/property/AnchorPanel';
 import CasesPanel from '@/components/property/CasesPanel';
+import OwnershipRosterPanel from '@/components/property/OwnershipRosterPanel';
 import SubletModal from '@/components/property/SubletModal';
 import UnitsPanel from '@/components/property/UnitsPanel';
 import StatusTag from '@/components/StatusTag';
@@ -58,7 +60,7 @@ function BasicPanel({ property }: Pick<PropertyDetailData, 'property'>) {
   );
 }
 
-function PropertyDetailInner({ property, units, ownership, cases, availableCaseKinds }: PropertyDetailData) {
+function PropertyDetailInner({ property, units, ownership, roster, cases, availableCaseKinds }: PropertyDetailData) {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [subletOpen, setSubletOpen] = useState(false);
@@ -133,6 +135,7 @@ function PropertyDetailInner({ property, units, ownership, cases, availableCaseK
           availableCaseKinds={ownershipChanged ? [] : availableCaseKinds}
           ownershipChanged={ownershipChanged}
         />
+        <OwnershipRosterPanel roster={roster} />
         <Tabs
           items={[
             { key: 'basic', label: '基本資料', children: <BasicPanel property={property} /> },
