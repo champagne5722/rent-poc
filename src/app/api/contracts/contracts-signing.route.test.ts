@@ -280,7 +280,8 @@ describe('送簽失敗與 webhook（MIL-85）', () => {
     expect(await json(res)).toEqual({ error: '歷程寫入失敗' });
     expect(await statusOf(id)).toBe('draft');
     expect(await taskRows()).toEqual([]);
-    const outbox = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query('SELECT action, status, last_error FROM org.outbox')).rows);
+    const outbox = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query("SELECT action, status, last_error FROM org.outbox WHERE action <> 'send_email'")).rows);
+    // 準備資料時物件成立的 email（MIL-224）不算送簽的列
     expect(outbox).toEqual([{ action: 'create_sign_task', status: 'failed', last_error: '歷程寫入失敗' }]);
     // 使用者能重新送簽
     await kit.asOwner((pg) => pg.exec('DROP TRIGGER fail_contract_events ON org.contract_events'));
