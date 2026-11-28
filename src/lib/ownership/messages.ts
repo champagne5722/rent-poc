@@ -1,3 +1,4 @@
+import type { OwnershipConflictOpenReason } from '../types';
 import type { OwnershipCheckResult } from './status';
 
 // 所有權核對給使用者看的固定文字（MIL-201，ADR-0028 決議 3）。畫面與通知直接用這裡的常數。
@@ -89,6 +90,39 @@ export const CONFLICT_BLOCK_MESSAGES = {
   coexist_roster_mismatch: '申請人的謄本與平台已有的所有權部對不起來，或那一列已有人，所以不能加入為共有人。請改選其他決定',
   conflict_needs_reopen: '個案開啟之後情況已變，或這個鍵上有多個先前的所有權人，無法照原來的情況決定。請改選後來的不成立，請申請人重新送件',
 } as const;
+
+// 審核台的個案畫面（MIL-225 畫面段二）。這些文字只給平台營運者看，不得出現在屋主或業者的任何頁面。每句 40 字以內。
+
+/** 個案開啟的原因，各用一句說明。舊個案（open_reason 是空值）顯示「未記錄」。 */
+export const CONFLICT_OPEN_REASON_MESSAGES: Record<OwnershipConflictOpenReason, string> = {
+  no_roster: '申請人的謄本沒有附所有權部，系統無法比對。',
+  survivor_unclear: '這個建號在平台上有多筆既有登錄，系統無法判斷以哪一筆為準。',
+  survivor_without_roster: '平台上既有的登錄還沒有所有權部，無法與申請人的謄本比對。',
+  draft_not_newer: '申請人謄本的列印日期不比平台已記錄的新，而且內容不同。',
+  change_ambiguous: '申請人的謄本比較新而且內容不同，但系統無法分辨誰仍在所有權部上。',
+  row_contested: '所有權部內容相同，但申請人那一列對不到唯一一列，或那一列已有人。',
+};
+
+export const CONFLICT_OPEN_REASON_UNRECORDED = '未記錄';
+
+/**
+ * 決定現在不能做時，畫面顯示的說明（預覽的 block_code 與決定的 409 code 相同）。
+ * 與 route 回的 error 文字不同：route 的文字給 API 呼叫端，這裡的文字給營運者看，並寫明下一步。
+ */
+export const CONFLICT_BLOCK_EXPLANATIONS = {
+  draft_older_than_roster: '這份謄本的列印日期沒有比平台已記錄的新，只能判定不成立。',
+  coexist_roster_mismatch: '這份謄本的內容與平台已記錄的所有權部不同，或申請人的那一列已有人，不能加入為共有人。',
+  conflict_needs_reopen: '個案開啟後情況已改變。請判定不成立，並請申請人重新送件。',
+  ownership_change_unconfirmed: CONFLICT_UNCONFIRMED_MESSAGE,
+} as const;
+
+export type ConflictBlockExplanationCode = keyof typeof CONFLICT_BLOCK_EXPLANATIONS;
+
+/** 決定送出成功後的說明。 */
+export const CONFLICT_DECIDED_MESSAGE = '已記下決定，項目回到已處理的狀態。';
+
+/** 個案已經決定過（預覽回 decided，或決定回 409 且沒有錯誤碼）。 */
+export const CONFLICT_ALREADY_DECIDED_MESSAGE = '這個個案已經決定過。畫面已更新為最新狀態。';
 
 // 所有權部的登記日期、原因發生日期與登記原因（MIL-237 畫面段）。
 
