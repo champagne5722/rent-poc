@@ -64,7 +64,21 @@ const registryTables: Record<string, RegistryTableCase> = {
   'registry.ownership_contacts': {
     purpose: '營運者個別聯絡衝突雙方的紀錄：對象、時間、管道、結果。只增不改，結果文字只存在這裡（MIL-208）',
   },
+  'registry.ownership_rosters': {
+    purpose: '所有權部標頭：共有的類型、謄本列印日期、列數與出自哪次核對。屬於物件（掛在錨點），全系統一份，只增不改（MIL-223）',
+  },
+  'registry.ownership_roster_rows': {
+    purpose: '所有權部的列：登記次序、遮罩姓名、應有部分的分子與分母。遮罩姓名是個資，只給通過核對的所有權人與平台營運者。只增不改（MIL-223）',
+  },
+  'registry.ownership_roster_links': {
+    purpose: '哪一列對應到平台上的哪個組織與節點。只經函式寫入，任何讀取函式都不回組織或節點 ID，只回 is_mine。只增不改（MIL-223）',
+  },
+  'registry.ownership_roster_drafts': {
+    purpose: '兩項比對都相符但被衝突個案擋住時，營運者填的所有權部。不套用，個案決定後怎麼落地屬於 MIL-225。只增不改（MIL-223）',
+  },
 };
+
+const PLATFORM_ONLY_ROSTER = '營運者專用，先確認 app.operator_id 是平台組織的成員且 app.org_id 是平台組織，組織成員與其他脈絡呼叫會被拒（MIL-223）';
 
 const OPERATOR_ONLY = '營運者專用，先確認 app.operator_id 是平台組織的成員，組織成員與其他脈絡呼叫會被拒（MIL-201）';
 
@@ -88,7 +102,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason:
-        '營運者專用的寫入函式。判定人取自交易脈絡。回傳結果代碼與登錄方自己的節點與物件 ID，不含別的組織的任何資料。有衝突時只回 held，原因只記在營運者讀的項目',
+        '營運者專用的寫入函式。判定人取自交易脈絡。回傳結果代碼與登錄方自己的節點與物件 ID，不含別的組織的任何資料。有衝突時只回 held，原因只記在營運者讀的項目。所有權部（MIL-223）只寫入，不回傳；被個案擋住時存成草稿，登錄方讀不到',
     },
   },
   'registry.ownership_review_item': {
@@ -97,6 +111,28 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason: '營運者專用。回登錄方組織名稱與送件當下的鍵、段名，不含證號、統編、email、執業人員資料與所有權人姓名',
+    },
+  },
+};
+
+const rosterFunctions: Record<string, RegistryFunctionCase> = {
+  'registry.get_ownership_roster': {
+    probe: (tx, { unitId }) => tx.query('SELECT * FROM registry.get_ownership_roster($1)', [unitId]),
+    reason:
+      '以租賃單位 ID 讀所有權部。呼叫者組織必須有物件指向該單位，而且在合併鏈上有已核對的節點，否則回 0 列，與單位不存在逐位元相同。只有物件列（例如代管業者的營運資料）不夠',
+    disclosure: {
+      kind: 'none',
+      reason:
+        '回共有的類型、列印日期、每一列的登記次序、遮罩姓名、應有部分與 is_mine。遮罩姓名是謄本上已遮罩的資料，仍視為個資：只給在這個物件上有已核對節點的組織。不回任何組織、節點、送件或營運者的 ID，也不回別的列有沒有對應到平台上的組織。申請中、核對中、驗證失敗、被個案擋住、已失效與代管業者都讀到空結果。不含證號、email、統編與執業人員資料',
+    },
+  },
+  'registry.ownership_roster_for_item': {
+    probe: null,
+    reason: PLATFORM_ONLY_ROSTER,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '營運者專用。回審核項目對應的所有權部或草稿：類型、列印日期、每一列的遮罩姓名、應有部分與申請人那一列。遮罩姓名是營運者自己照謄本填的。不回任何組織或節點的 ID',
     },
   },
 };
@@ -110,7 +146,7 @@ const conflictFunctions: Record<string, RegistryFunctionCase> = {
     reason: PLATFORM_ONLY,
     disclosure: {
       kind: 'none',
-      reason: '營運者專用。只回 held 或 clear，不含任何組織的資料。偵測在平台脈絡完成，所以後來的一方的組織不會多一筆存取事件',
+      reason: '營運者專用。只回 held 或 clear，不含任何組織的資料。偵測在平台脈絡完成，所以後來的一方的組織不會多一筆存取事件。有所有權部時（MIL-223）建立個案後存成草稿，不回傳',
     },
   },
   'registry.ownership_conflict_detail': {
@@ -154,11 +190,27 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   'registry.ownership_contacts': {
     reason: '聯絡紀錄（MIL-208）。只經 record_ownership_contact 寫入，經 ownership_conflict_detail 讀取，觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
   },
+  'registry.ownership_rosters': {
+    reason:
+      '所有權部標頭（MIL-223）。只經 decide_ownership_check 內部呼叫的 record_ownership_roster 寫入，經 get_ownership_roster 與 ownership_roster_for_item 讀取。觸發器擋 UPDATE、DELETE、TRUNCATE，延遲的約束觸發器檢查列數、類型與合計，app_rw 沒有任何權限',
+  },
+  'registry.ownership_roster_rows': {
+    reason:
+      '所有權部的列（MIL-223）。寫入與讀取的路徑同標頭。分數與遮罩姓名有 CHECK，觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
+  },
+  'registry.ownership_roster_links': {
+    reason:
+      '所有權部的對應（MIL-223）。只經 record_ownership_roster 寫入。讀取函式只用它算 is_mine，不回組織與節點 ID。觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
+  },
+  'registry.ownership_roster_drafts': {
+    reason:
+      '所有權部草稿（MIL-223）。只經 precheck_ownership_conflict 與 decide_ownership_check 寫入，經 ownership_roster_for_item 讀取（營運者）。被擋住的組織自己讀不到，app_rw 沒有任何權限',
+  },
 };
 
 export const ownershipRls: RlsRegistration = {
   orgTables,
   registryTables,
-  registryFunctions: { ...registryFunctions, ...conflictFunctions },
+  registryFunctions: { ...registryFunctions, ...conflictFunctions, ...rosterFunctions },
   definerOnlyTables,
 };
