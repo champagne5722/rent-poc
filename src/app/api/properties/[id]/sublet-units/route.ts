@@ -11,7 +11,7 @@ type Ctx = { params: Promise<{ id: string }> };
 // 與 [id]/route.ts 相同：格式錯誤、別的組織、不存在的 ID，回應必須逐位元相同（P0-02 AC1），
 // 權限不足也走同一個回應（ADR-0023 決議 6），所以統一用 propertyNotFound()。
 
-/** 同一產權錨點下，自己組織的物件與單位（物件頁「同一產權的單位」）。 */
+/** 同一物件下，自己組織的租賃單位（物件頁「同一產權的單位」）。 */
 export async function GET(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return propertyNotFound();
