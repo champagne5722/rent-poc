@@ -3,6 +3,7 @@ import { actAsError } from '@/lib/pg/route-test-kit';
 import { Unauthenticated } from '@/lib/request-context';
 import {
   actAsAccount,
+  establishProperty,
   cookieOf,
   expectSameResponse,
   json,
@@ -93,6 +94,8 @@ async function walkTo(stage: 'created' | 'claimed' | 'confirmed' | 'submitted' |
     unitId = confirmed.rental_unit_id;
   }
   if (['submitted', 'withdrawn'].includes(stage)) {
+    // MIL-224：屋主要等物件成立才能送出
+    await establishProperty(pk, owner, propertyId!);
     asOwner();
     expect((await postSubmit(jsonRequest('/x', 'POST', { unit_ids: [unitId] }), ctx(req.id))).status).toBe(200);
   }

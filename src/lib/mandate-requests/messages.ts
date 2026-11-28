@@ -26,6 +26,11 @@ export const IDENTITY_NOT_CHOSEN_MESSAGE = '這個帳號有多個身分，請先
 export const UNITS_UNAVAILABLE_MESSAGE = '這個租賃單位已有進行中的申請或有效的委託，請先處理';
 export const UNIT_NOT_FOUND_MESSAGE = '找不到這個租賃單位';
 export const NO_UNITS_MESSAGE = '請至少選一個租賃單位';
+/**
+ * 租賃單位是自己的，但物件還沒成立（MIL-224）。還沒交謄本、核對中、核對沒通過、被個案擋住、節點已失效都回這一句，
+ * 屋主分不出自己是不是被個案擋住（ADR-0028 決議 1）。
+ */
+export const PROPERTY_NOT_ESTABLISHED_MESSAGE = '物件尚未成立，請等平台核對完成再送出';
 
 export const REQUEST_EXPIRED_MESSAGE = '這份申請已經失效，請向業者索取新的連結';
 export const REQUEST_NOT_PENDING_OWNER_MESSAGE = '這份申請已經送出或已結束，不能再送出';

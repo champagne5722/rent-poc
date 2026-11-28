@@ -4,7 +4,6 @@ import { getFileStore } from '../file-store';
 import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
 import { getMyRegistration } from '../practice-entities/applicant';
-import { listPropertyGroups } from '../properties';
 import { listOrgEmployments } from '../practitioners/applicant';
 import { toDbContext, Unauthenticated } from '../request-context';
 import type {
@@ -18,7 +17,7 @@ import type {
 import { isWellFormedRequestCode } from './code';
 import { deleteTranscriptFiles } from './files';
 import { listManagerCandidates } from './decision-repository';
-import { getOwnerRequest, listOwnerRequests } from './owner-repository';
+import { getOwnerRequest, listOwnerRequests, listSubmittableGroups } from './owner-repository';
 import { expireMandateRequests, getLinkView, getPracticeRequest, listPracticeRequests } from './repository';
 import { requestKindsFor } from './view';
 
@@ -110,11 +109,11 @@ export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> 
       if (rc.orgKind === 'owner') {
         const request = await getOwnerRequest(tx, id, now);
         if (!request) return { kind: 'not_found' };
-        // 租賃單位的選單：屋主自己登錄的。要有物件讀取權限，沒有時當作沒有物件
+        // 租賃單位的選單：屋主自己登錄、物件已成立而且自己的節點已核對的（MIL-224）。要有物件讀取權限，沒有時當作沒有物件
         let groups: PropertyGroup[] = [];
         try {
           await authorize(tx, 'property.read', { type: 'org' });
-          groups = await listPropertyGroups(tx);
+          groups = await listSubmittableGroups(tx);
         } catch (error) {
           if (!(error instanceof Forbidden)) throw error;
         }

@@ -4,6 +4,7 @@ import { Unauthenticated } from '@/lib/request-context';
 import {
   actAsAccount,
   cookieOf,
+  establishProperty,
   expectSameResponse,
   json,
   jsonRequest,
@@ -78,12 +79,15 @@ const withdraw = (id: string) => postWithdraw(jsonRequest('/x', 'POST'), ctx(id)
 const readOne = async (id: string) => json(await getOne(jsonRequest('/x', 'GET'), ctx(id)));
 
 /** 屋主登錄一個物件，回傳租賃單位 ID。 */
-async function registerUnit(as: { orgId: string; partyId: string; userId: string } = owner): Promise<string> {
+async function registerUnit(as: { orgId: string; partyId: string; userId: string } = owner, established = true): Promise<string> {
   asOwner(as);
   const res = await postProperty(jsonRequest('/api/properties', 'POST', sampleDraft()));
   expect(res.status).toBe(201);
   const id = (await json(res)).data.id as string;
   const list = (await json(await getProperties())).data as Array<{ id: string; rental_unit_id: string }>;
+  // MIL-224：屋主要等物件成立才能送出申請，所以預設讓物件先成立
+  if (established) await establishProperty(pk, as, id);
+  asOwner(as);
   return list.find((p) => p.id === id)!.rental_unit_id;
 }
 
@@ -390,6 +394,8 @@ async function registerUnitWithKey(as: { orgId: string; partyId: string; userId:
   expect(res.status).toBe(201);
   const id = (await json(res)).data.id as string;
   const list = (await json(await getProperties())).data as Array<{ id: string; rental_unit_id: string }>;
+  await establishProperty(pk, as, id);
+  asOwner(as);
   return list.find((p) => p.id === id)!.rental_unit_id;
 }
 
@@ -447,7 +453,9 @@ describe('屋主送出（submit）', () => {
     await claimOk(data.code);
     asOwner();
     const confirmed = (await json(await confirm(data.id))).data;
-    await submit(data.id, [confirmed.rental_unit_id]);
+    await establishProperty(pk, owner, confirmed.id);
+    asOwner();
+    expect((await submit(data.id, [confirmed.rental_unit_id])).status).toBe(200);
     asPractice();
     expect(((await json(await getProperties())).data as unknown[]).length).toBe(0);
     expect((await getPropertyOne(jsonRequest('/x', 'GET'), ctx(confirmed.id))).status).toBe(404);

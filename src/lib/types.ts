@@ -790,6 +790,37 @@ export interface MandateRequestLinkView {
   expires_at: string;
 }
 
+/**
+ * 屋主這份申請走到哪一步（MIL-224，registry.owner_request_progress）。連結失效的申請是 null，沒有進度可說。
+ * - not_confirmed：還沒確認代填資料（沒有代填資料的申請也是這個值，那種屋主從選單選已成立的物件）。
+ * - confirmed_awaiting_transcript：已確認，還沒交謄本。
+ * - under_review：平台核對中。被個案擋住也是這個值，屋主分不出（ADR-0028 決議 1）。
+ * - not_passed：核對沒通過。
+ * - ready_to_submit：物件已成立，能選租賃單位送出。
+ * - submitted：已送出，狀態由申請的 status 說明。
+ */
+export const OWNER_REQUEST_STEPS = [
+  'not_confirmed',
+  'confirmed_awaiting_transcript',
+  'under_review',
+  'not_passed',
+  'ready_to_submit',
+  'submitted',
+] as const;
+export type OwnerRequestStep = (typeof OWNER_REQUEST_STEPS)[number];
+
+/** 選單裡一個租賃單位的狀態（MIL-224，registry.owner_unit_options）。只有 submittable 能選。 */
+export const UNIT_OPTION_STATES = ['submittable', 'in_review', 'not_passed', 'no_transcript'] as const;
+export type UnitOptionState = (typeof UNIT_OPTION_STATES)[number];
+
+/** `GET /api/mandate-requests/unit-options` 的 `data`：屋主送出申請時的租賃單位選單。 */
+export interface OwnerUnitOptions {
+  /** 只含 states 有列出的租賃單位。能不能選看 states。 */
+  groups: PropertyGroup[];
+  /** 租賃單位 ID 對狀態。節點已失效（所有權已變更）的租賃單位不列出。 */
+  states: Record<string, UnitOptionState>;
+}
+
 /** 屋主端讀到的申請（GET /api/mandate-requests/[id]）。 */
 export interface OwnerMandateRequest {
   id: string;
@@ -816,6 +847,8 @@ export interface OwnerMandateRequest {
   unit_ids: string[];
   /** 這份申請的個資告知文字，屋主確認代填資料時必須顯示。 */
   consent_notice: { notice_type: string; version: number; title: string; text: string } | null;
+  /** 申請走到哪一步（MIL-224）。只有屋主端有，業者端的申請沒有這個欄位。連結失效時是 null。 */
+  progress: OwnerRequestStep | null;
 }
 
 /** 業者接受申請時能指派的管理人員（GET /api/mandate-requests/manager-candidates）。只回自己組織合格的人。 */

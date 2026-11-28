@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { actAsContext } from '@/lib/pg/route-test-kit';
 import {
   actAsAccount,
+  establishProperty,
   expectSameResponse,
   json,
   jsonRequest,
@@ -126,6 +127,9 @@ async function registerUnit(as: OwnerAccount = owner): Promise<string> {
   expect(res.status).toBe(201);
   const id = (await json(res)).data.id as string;
   const list = (await json(await getProperties())).data as Array<{ id: string; rental_unit_id: string }>;
+  // MIL-224：屋主要等物件成立才能送出申請，所以先讓物件成立
+  await establishProperty(pk, as, id);
+  asOwner(as);
   return list.find((p) => p.id === id)!.rental_unit_id;
 }
 
@@ -154,7 +158,9 @@ const readOne = async (id: string) => json(await getOne(jsonRequest('/x', 'GET')
 
 async function notificationsOf(a: { orgId: string; partyId: string; userId: string }, kind: 'owner' | 'practice'): Promise<Array<Record<string, any>>> { // eslint-disable-line @typescript-eslint/no-explicit-any
   actAsAccount(a, kind);
-  return (await json(await getNotifications(jsonRequest('/api/notifications', 'GET') as never))).data.items;
+  const items = (await json(await getNotifications(jsonRequest('/api/notifications', 'GET') as never))).data.items as Array<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  // 物件成立的通知是測試準備資料（讓物件成立）產生的，與申請無關
+  return items.filter((item) => item.kind !== 'property.verification_passed');
 }
 
 /** 某個組織的稽核鏈：動作與 payload（RLS 只讓組織看到自己的鏈）。 */
@@ -394,7 +400,7 @@ describe('業者不接受（POST decline）', () => {
     expect(Object.keys(seen).sort()).toEqual(
       [
         'id', 'kind', 'kind_label', 'status', 'created_at', 'deadline', 'submitted_at', 'withdrawn_at', 'accepted_at', 'closed_at', 'closed_by',
-        'practice', 'draft', 'has_transcript', 'confirmed_unit_id', 'unit_ids', 'consent_notice',
+        'practice', 'draft', 'has_transcript', 'confirmed_unit_id', 'unit_ids', 'consent_notice', 'progress',
       ].sort(),
     );
     expect(seen).toMatchObject({ status: 'declined', accepted_at: null, deadline: null });
