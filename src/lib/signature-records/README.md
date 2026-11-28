@@ -44,7 +44,10 @@
 
 ## 給 E 線 MIL-138、139
 
-- 執業人員席位的簽章紀錄以 `contract_id` 為鍵，目前只服務合約。E 線的文件（點交證明與退還證明有執業人員席位）要紀錄時，把 `contract_id` 一般化成簽署標的的 type 加 id，或另建對應的訂閱者。表的欄位與 trigger 不必改。
+- 簽章紀錄以簽署標的（種類加 ID）為鍵（MIL-138 段一，migration 0103）。表有 `subject_type`、`other_subject_id` 與產生欄位 `subject_id`。合約的 ID 放 `contract_id`（仍有複合外鍵），其他種類放 `other_subject_id`。
+- `insertSignatureRecords`、`completeSignSnapshot`、`listPendingSignRecords` 收 `SigningSubject`。`listSignatureRecords` 與 `listSignatureRecordSigners` 只讀合約，回應帶 `contractId`，形狀不變。
+- 段一只放行合約，形狀 CHECK `signature_records_subject_shape` 擋下其他種類。段二加點交證明時：替換這條 CHECK 放行 `handover_certificate`，並在點交證明的表建好後為 `other_subject_id` 加複合外鍵 `(org_id, other_subject_id)`。種類清單已含四種，守門觸發器已檢查新欄位。
+- 點交證明的讀取函式（回應帶標的種類與 ID）由段二另加，不改合約的讀取回應。
 - 訂閱者做法照 `contract-signing.ts`：`onSent` 用 `context` 寫紀錄，`prepareOutcome` 用事件時間重新判定，`onOutcome` 補快照。
 - `buildCredentialSnapshot` 與 `view.ts` 不綁合約，可直接沿用。
 
