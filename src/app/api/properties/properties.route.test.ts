@@ -7,7 +7,10 @@ import { createProperty } from '@/lib/properties';
 import { Unauthenticated } from '@/lib/request-context';
 import { GET as getVocabulary } from '../equipment-vocabulary/route';
 import { DELETE, GET as getOne, PUT } from './[id]/route';
-import { GET as getList, POST } from './route';
+import { GET as getListRoute, POST } from './route';
+
+// MIL-221：這個測試的物件多半是登錄申請。預設的物件列表只列已成立的物件，所以測試讀列表時帶 include=registrations
+const getList = (request?: NextRequest) => getListRoute(request ?? new NextRequest('http://localhost/api/properties?include=registrations'));
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
@@ -74,6 +77,8 @@ describe('GET /api/properties（清單）', () => {
       anchor: expect.objectContaining({ city_code: 'A', building_no: expect.stringMatching(/^\d{5}$/) }),
       // 對外狀態只由文件核對決定（MIL-196）
       verification_status: 'pending_verification',
+      // 階段（MIL-221）：剛登錄的是登錄申請
+      stage: 'registration',
       name: '第一間',
       address: '台北市大安區和平東路二段 100 號 3 樓',
       type: '整層住家',

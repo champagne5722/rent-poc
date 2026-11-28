@@ -165,9 +165,9 @@ describe('deriveOverview：代表案件與租約狀態', () => {
   it('簽約中的列帶出等待簽署的角色', () => {
     const f = facts({
       units: [unit('u1')],
-      leaseCases: [lease('c1', 'u1', { state: 'signing', awaitingSigner: '乙方' })],
+      leaseCases: [lease('c1', 'u1', { state: 'signing', awaitingSigner: '承租人' })],
     });
-    expect(deriveOverview(f, TODAY).rows[0].awaitingSigner).toBe('乙方');
+    expect(deriveOverview(f, TODAY).rows[0].awaitingSigner).toBe('承租人');
   });
 
   it('只出現在委託標的清單的空置單位，業務類型是代管、經理人是受託人', () => {

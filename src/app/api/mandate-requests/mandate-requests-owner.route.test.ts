@@ -1,3 +1,4 @@
+import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { actAsError } from '@/lib/pg/route-test-kit';
 import { Unauthenticated } from '@/lib/request-context';
@@ -19,7 +20,7 @@ import {
 } from '@/lib/mandate-requests/test-kit';
 import { SUBMITTED_NOTICE_BODY, SUBMITTED_NOTICE_TITLE, UNITS_UNAVAILABLE_MESSAGE, WITHDRAWN_NOTICE_BODY, WITHDRAWN_NOTICE_TITLE } from '@/lib/mandate-requests/messages';
 import { GET as getNotifications } from '../notifications/route';
-import { GET as getProperties, POST as postProperty } from '../properties/route';
+import { GET as getPropertiesRoute, POST as postProperty } from '../properties/route';
 import { GET as getPropertyOne } from '../properties/[id]/route';
 import { POST as postClaim } from './link/[code]/claim/route';
 import { GET as getLink } from './link/[code]/route';
@@ -28,6 +29,9 @@ import { GET as getOne } from './[id]/route';
 import { POST as postSubmit } from './[id]/submit/route';
 import { POST as postWithdraw } from './[id]/withdraw/route';
 import { GET as getList, POST as postCreate } from './route';
+
+// MIL-221：這個測試的物件多半是登錄申請。預設的物件列表只列已成立的物件，所以測試讀列表時帶 include=registrations
+const getProperties = (request?: NextRequest) => getPropertiesRoute(request ?? new NextRequest('http://localhost/api/properties?include=registrations'));
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,

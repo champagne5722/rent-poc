@@ -89,8 +89,8 @@ describe('buildSigningSteps：依簽署進度（2 位）', () => {
   });
   it('步驟帶簽署人姓名、稱謂與完整稱謂', () => {
     const r = buildSigningSteps({ status: 'awaiting_tenant', progress: p('pending', 'pending'), seats: TWO });
-    expect(r.steps[0]).toMatchObject({ name: 'party_b-0', label: '乙方', fullLabel: '乙方（承租人）' });
-    expect(r.steps[1]).toMatchObject({ name: 'party_a-1', label: '甲方', fullLabel: '甲方（出租人）' });
+    expect(r.steps[0]).toMatchObject({ name: 'party_b-0', label: '承租人', fullLabel: '承租人' });
+    expect(r.steps[1]).toMatchObject({ name: 'party_a-1', label: '出租人', fullLabel: '出租人' });
   });
 });
 
@@ -158,8 +158,8 @@ describe('buildSigningSteps：同一人兼任合併後，簽署人數少於席�
     expect(r.steps[1]).toMatchObject({
       role: 'practitioner',
       concurrentRoles: ['party_a'],
-      label: '執業人員（租賃住宅管理人員）兼甲方',
-      fullLabel: '執業人員（租賃住宅管理人員）兼甲方（出租人）',
+      label: '執業人員（租賃住宅管理人員）兼出租人',
+      fullLabel: '執業人員（租賃住宅管理人員）兼出租人',
     });
     expect(r.position).toBe(1);
   });
@@ -192,7 +192,7 @@ describe('buildSigningSteps：同一人兼任合併後，簽署人數少於席�
       progress: progress([['party_b', 'signed'], ['practitioner', 'pending']]),
       seats: MASTER,
     });
-    expect(r.steps.map((s) => s.label)).toEqual(['乙方', '執業人員']);
+    expect(r.steps.map((s) => s.label)).toEqual(['承租人', '執業人員']);
   });
 });
 
@@ -263,10 +263,10 @@ describe('buildSigningSteps：稱謂依合約類型', () => {
   it('委託管理合約的甲乙方是委託人、受託人', () => {
     const seats = seatsOf({ businessType: 'managed', lesseeIsMasterLessor: false, brokerMediated: false }, 'management');
     const r = buildSigningSteps({ status: 'draft', seats, contractType: 'management' });
-    expect(r.steps.map((s) => s.fullLabel)).toEqual(['甲方（委託人）', seats[1].label, '乙方（受託人）']);
+    expect(r.steps.map((s) => s.fullLabel)).toEqual(['委託人', seats[1].label, '受託人']);
     // 沒有席位時，稱謂也依合約類型
     const fallback = buildSigningSteps({ status: 'awaiting_tenant', contractType: 'management' });
-    expect(fallback.steps.map((s) => s.fullLabel)).toEqual(['乙方（受託人）', '甲方（委託人）']);
+    expect(fallback.steps.map((s) => s.fullLabel)).toEqual(['受託人', '委託人']);
   });
 });
 
@@ -329,13 +329,13 @@ describe('signingStepDots：清單的進度點', () => {
   const dots = (r: ReturnType<typeof buildSigningSteps>) => signingStepDots(r)?.map((d) => `${d.label}:${d.state}`);
   it('兩方：乙方簽、甲方簽、完成', () => {
     expect(dots(buildSigningSteps({ status: 'awaiting_landlord', seats: TWO }))).toEqual([
-      '乙方簽:done',
-      '甲方簽:current',
+      '承租人簽:done',
+      '出租人簽:current',
       '完成:pending',
     ]);
   });
   it('已完成：全部點亮，包含「完成」', () => {
-    expect(dots(buildSigningSteps({ status: 'completed', seats: TWO }))).toEqual(['乙方簽:done', '甲方簽:done', '完成:done']);
+    expect(dots(buildSigningSteps({ status: 'completed', seats: TWO }))).toEqual(['承租人簽:done', '出租人簽:done', '完成:done']);
   });
   it('兼任的簽署人一點，標示兼任', () => {
     const r = buildSigningSteps({
@@ -343,7 +343,7 @@ describe('signingStepDots：清單的進度點', () => {
       progress: progress([['party_b', 'signed'], ['practitioner', 'pending', ['party_a']]]),
       seats: MASTER,
     });
-    expect(dots(r)).toEqual(['乙方簽:done', '執業人員（租賃住宅管理人員）兼甲方簽:current', '完成:pending']);
+    expect(dots(r)).toEqual(['承租人簽:done', '執業人員（租賃住宅管理人員）兼出租人簽:current', '完成:pending']);
   });
   it('不在簽署流程的狀態沒有進度點', () => {
     expect(signingStepDots(buildSigningSteps({ status: 'draft', seats: TWO }))).toBeNull();

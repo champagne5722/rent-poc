@@ -1,7 +1,7 @@
 // 領域型別與詞彙，術語定義見 repo 根目錄 GLOSSARY.md
 
 import type { BusinessType } from './cases';
-import { TERMS } from './labels';
+import { PRACTITIONER_TITLE, TERMS } from './labels';
 import type { OwnershipType } from './ownership/roster';
 import type { StatusAnnex } from './status-annex/types';
 
@@ -64,6 +64,22 @@ export interface EquipmentAnnexRow {
  */
 export const PROPERTY_VERIFICATION_STATUSES = ['pending_verification', 'verified', 'failed'] as const;
 export type PropertyVerificationStatus = (typeof PROPERTY_VERIFICATION_STATUSES)[number];
+
+/**
+ * 一個組織看一筆登錄的階段（MIL-221，ADR-0031）。判定函式是 src/lib/properties/stage.ts 的 propertyStage。
+ * - property：物件已成立，而且這個組織自己的所有權節點已核對。
+ * - ownership_changed：物件已成立，但這個組織的節點已失效（後來的一方成立之後的先前一方）。唯讀，只能封存。
+ * - registration：其他情況，是登錄申請。
+ */
+export const PROPERTY_STAGES = ['property', 'ownership_changed', 'registration'] as const;
+export type PropertyStage = (typeof PROPERTY_STAGES)[number];
+
+/**
+ * 登錄申請的子狀態（MIL-221）。判定函式是 src/lib/properties/stage.ts 的 registrationStep。
+ * 被個案擋住（held）的申請與一般的平台核對中，對外完全相同，都是 under_review。
+ */
+export const REGISTRATION_STEPS = ['awaiting_transcript', 'under_review', 'failed'] as const;
+export type RegistrationStep = (typeof REGISTRATION_STEPS)[number];
 
 /** 所有權節點的狀態（ADR-0026 決議 2）。轉移規則在 src/lib/ownership/status.ts。 */
 export type OwnershipNodeStatus = 'pending_verification' | 'verified' | 'failed' | 'lapsed';
@@ -283,6 +299,8 @@ export interface Property {
   anchor: PropertyAnchor | null;
   /** 物件對外的文件核對狀態。畫面一律用狀態呈現表的 propertyVerification。 */
   verification_status: PropertyVerificationStatus;
+  /** 階段（MIL-221）：物件、所有權已變更、登錄申請。只由呼叫者自己組織的資料決定。 */
+  stage: PropertyStage;
   name: string;
   address: string;
   type: PropertyType;
@@ -298,7 +316,7 @@ export interface Property {
  * 物件列表依物件分組時，組內的一個租賃單位（MIL-202）。欄位同 Property，
  * 但建號與核對狀態屬於物件，放在 PropertyGroup，單位不重複帶。
  */
-export type PropertyGroupUnit = Omit<Property, 'anchor' | 'verification_status'>;
+export type PropertyGroupUnit = Omit<Property, 'anchor' | 'verification_status' | 'stage'>;
 
 /**
  * 物件列表的一筆：一個物件，底下是呼叫者組織自己的租賃單位（MIL-202，GET /api/properties?group=object）。
@@ -311,10 +329,26 @@ export interface PropertyGroup {
   id: string;
   /** 物件對外的文件核對狀態。畫面一律用狀態呈現表的 propertyVerification。 */
   verification_status: PropertyVerificationStatus;
+  /** 階段（MIL-221）。預設的物件列表只有 property 與 ownership_changed。 */
+  stage: PropertyStage;
   anchor: PropertyAnchor | null;
   address: string;
   /** 依後綴排序，整戶（0000）在前。被合併的單位解析到存續單位，同一個存續單位只留一筆。封存的單位照樣列出。 */
   units: PropertyGroupUnit[];
+}
+
+/**
+ * 登錄申請（MIL-221，GET /api/registrations）：階段固定是 registration，加上子狀態。
+ * 一份申請一筆，只有一個整戶單位。申請不佔建號，也不是物件。
+ */
+export interface Registration extends Omit<Property, 'stage'> {
+  stage: 'registration';
+  step: RegistrationStep;
+}
+
+/** `GET /api/registrations/[id]` 的 `data`：申請加上謄本的狀態與下一步要用的資料（同意告知、能不能送件、最新一次送件）。 */
+export interface RegistrationDetail extends Registration {
+  ownership: PropertyOwnership;
 }
 
 /** 從物件建立案件時能選的案件種類（MIL-209，ADR-0030）。委託管理案件不綁單一物件，不在內。 */
@@ -585,20 +619,6 @@ export type ContractFields =
 export const SIGNER_ROLES = ['party_a', 'party_b', 'practitioner'] as const;
 export type SignerRole = (typeof SIGNER_ROLES)[number];
 
-/**
- * 簽署角色的舊稱呼：當事人是「甲方」「乙方」，與合約類型無關。
- * 合約文件與簽署欄一律用法定稱謂（ADR-0030 決議 7、MIL-204），從 `src/lib/labels` 的 `signerRoleTitle(role, contractType)` 取。
- * 這個常數只留給還沒改的進度文字、通知與事件備註（B1：已寫入資料庫的備註不改），不得用在新程式碼與合約文件。
- * 呼叫端的清單由 `src/lib/signer-role-labels.guard.test.ts` 守住：新增呼叫端或清單過期都會失敗。
- *
- * @deprecated 用 `signerRoleTitle(role, contractType)`。
- */
-export const SIGNER_ROLE_LABELS: Record<SignerRole, string> = {
-  party_a: '甲方',
-  party_b: '乙方',
-  practitioner: '執業人員',
-};
-
 // 合約當事人的簽署角色。簽署區編輯器與範本簽署欄只有這兩種，執業人員的簽署欄屬 P0-12。
 export const CONTRACT_PARTY_ROLES = ['party_a', 'party_b'] as const satisfies readonly SignerRole[];
 export type ContractPartyRole = (typeof CONTRACT_PARTY_ROLES)[number];
@@ -737,11 +757,12 @@ export const CONTRACT_EVENT_TYPE_LABELS: Record<ContractEventType, string> = {
 export const CONTRACT_EVENT_ACTORS = ['landlord', 'tenant', 'system', ...SIGNER_ROLES] as const;
 export type ContractEventActor = (typeof CONTRACT_EVENT_ACTORS)[number];
 
-export const CONTRACT_EVENT_ACTOR_LABELS: Record<ContractEventActor, string> = {
+// 簽署角色 party_a、party_b 的稱謂依合約類型決定，不在這張表：用 `contract-detail.ts` 的 `contractEventActorLabel(actor, contractType)`（MIL-232）。
+export const CONTRACT_EVENT_ACTOR_LABELS: Record<Exclude<ContractEventActor, ContractPartyRole>, string> = {
   landlord: TERMS.lessor,
   tenant: TERMS.lessee,
   system: '系統',
-  ...SIGNER_ROLE_LABELS,
+  practitioner: PRACTITIONER_TITLE,
 };
 
 export interface ContractEvent {

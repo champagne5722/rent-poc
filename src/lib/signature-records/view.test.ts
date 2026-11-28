@@ -68,7 +68,7 @@ describe('signatureRecordCards', () => {
         signer: { name: '陳怡君', role: 'practitioner', status: 'signed', signedAt: '2026-11-10T01:30:00.000Z' },
       }),
     ]);
-    expect(card.summary.find((s) => s.label === '兼任角色')?.value).toBe('甲方');
+    expect(card.summary.find((s) => s.label === '兼任角色')?.value).toBe('出租人');
     expect(card.summary.find((s) => s.label === '簽署狀態')?.value).toBe('已簽署，2026-11-10 09:30');
   });
 

@@ -17,7 +17,7 @@
 // 本函式不檢查簽署區域與範本審閱，那兩項由 wizard 與送簽流程各自處理。
 
 import { credentialStatusAt, type CredentialFacts } from '../credential-status';
-import { practitionerTitle, type CertificateKind } from '../labels';
+import { PRACTITIONER_TITLE, practitionerTitle, signerRoleTitle, type CertificateKind, type ContractType } from '../labels';
 import {
   checkLeasingAuthorityPreconditions,
   type LeasingAuthorityBlockReason,
@@ -25,6 +25,7 @@ import {
 } from '../leasing-authority/preconditions';
 import { normalizeEmail } from '../signing-module/progress';
 import {
+  contractTypeOfFacts,
   findMergedSeats,
   routeSignatures,
   type PlannedSeat,
@@ -32,7 +33,6 @@ import {
   type RoutingFacts,
   type SeatIdentity,
 } from '../signature-routing';
-import { SIGNER_ROLE_LABELS } from '../types';
 
 /** 已指派的執業人員，以及判定用的事實。`accountEmail` 是其帳號的 email。 */
 export interface AssignedPractitionerFacts {
@@ -121,9 +121,9 @@ export interface SendPreconditionResult {
   notices: SendNotice[];
 }
 
-function seatLabel(seat: PlannedSeat): string {
+function seatLabel(seat: PlannedSeat, contractType: ContractType): string {
   const kind = seat.practitioner?.certificateKinds[0];
-  return kind ? `${SIGNER_ROLE_LABELS.practitioner}（${practitionerTitle(kind)}）` : SIGNER_ROLE_LABELS[seat.role];
+  return kind ? `${PRACTITIONER_TITLE}（${practitionerTitle(kind)}）` : signerRoleTitle(seat.role, contractType);
 }
 
 function checkPractitionerSeat(
@@ -139,7 +139,7 @@ function checkPractitionerSeat(
   // 第 2 項
   const assigned = signer?.practitioner;
   if (!signer || !assigned) {
-    reason('practitioner_not_assigned', `尚未指派${seatLabel(seat)}`);
+    reason('practitioner_not_assigned', `尚未指派${seatLabel(seat, contractTypeOfFacts(facts.routing))}`);
     return;
   }
   const name = signer.name;
@@ -180,7 +180,7 @@ function checkPractitionerSeat(
   // 第 5 項
   const expectedEntity = facts.entities[requirement.entitySource];
   if (expectedEntity === undefined) {
-    reason('entity_not_selected', `尚未選定${seatLabel(seat)}所屬的執業主體`);
+    reason('entity_not_selected', `尚未選定${seatLabel(seat, contractTypeOfFacts(facts.routing))}所屬的執業主體`);
   } else if (assigned.employmentEntityId !== expectedEntity) {
     reason('employment_entity_mismatch', `${name}的任職不屬於這個席位指定的執業主體`);
   }
@@ -195,6 +195,7 @@ function checkDuplicateEmails(
   plannedSeats: readonly PlannedSeat[],
   signers: readonly SeatSigner[],
   reasons: SendBlockReason[],
+  contractType: ContractType,
 ): void {
   // 同一人兼任的當事人席位已併入執業人員席位，不再單獨算一位簽署人
   const identities = Object.fromEntries(signers.map((s) => [s.seatRuleId, s.identity]));
@@ -205,7 +206,7 @@ function checkDuplicateEmails(
     const signer = signers.find((s) => s.seatRuleId === seat.ruleId);
     if (!signer || signer.email.trim() === '') continue;
     const key = normalizeEmail(signer.email);
-    byEmail.set(key, [...(byEmail.get(key) ?? []), SIGNER_ROLE_LABELS[seat.role]]);
+    byEmail.set(key, [...(byEmail.get(key) ?? []), signerRoleTitle(seat.role, contractType)]);
   }
   for (const [email, roles] of byEmail) {
     if (roles.length > 1) {
@@ -235,7 +236,7 @@ export function checkSendPreconditions(facts: SendPreconditionFacts): SendPrecon
       }
     }
     // 第 7 項
-    checkDuplicateEmails(seats, facts.signers, reasons);
+    checkDuplicateEmails(seats, facts.signers, reasons, contractTypeOfFacts(facts.routing));
   }
 
   if (facts.leasingAuthority) {

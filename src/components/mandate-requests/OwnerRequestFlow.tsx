@@ -29,7 +29,7 @@ import styles from './mandate-requests.module.css';
 
 export interface OwnerRequestFlowProps {
   request: OwnerMandateRequest;
-  /** 屋主已登錄的租賃單位。null 表示還沒載入，元件自己讀 GET /api/properties?group=object。 */
+  /** 屋主已登錄的租賃單位。null 表示還沒載入，元件自己讀 GET /api/properties?group=object&include=registrations（連登錄申請一起列，MIL-221）。 */
   groups: PropertyGroup[] | null;
   /** 申請的內容改變後呼叫（確認代填資料、送出、收回），父層更新畫面。 */
   onChange: (request: OwnerMandateRequest) => void;
@@ -61,7 +61,7 @@ const TRANSCRIPT_OUTCOME_TEXT: Record<TranscriptOutcome, string | null> = {
 /** 屋主已登錄的租賃單位。讀不到時回 null，選單維持目前的內容，使用者重新整理頁面即可。 */
 async function fetchGroups(): Promise<PropertyGroup[] | null> {
   try {
-    const res = await fetch('/api/properties?group=object');
+    const res = await fetch('/api/properties?group=object&include=registrations');
     if (!res.ok) return null;
     const json = (await res.json()) as { data?: PropertyGroup[] };
     return json.data ?? [];

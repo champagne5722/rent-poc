@@ -56,7 +56,8 @@ function check(condition, description) {
 
 if (process.env.SMOKE_EXPECT_EXISTING === '1') {
   cookie = readFileSync(process.env.SMOKE_COOKIE_FILE, 'utf8').trim();
-  const again = await json('GET', '/api/properties');
+  // 剛建立的物件是登錄申請，不在物件列表（MIL-221），要從申請列表找
+  const again = await json('GET', '/api/registrations');
   check(again.data.some((p) => p.name.startsWith('冒煙物件')), '換了新的映像實例，上一輪的 session 與物件仍在');
   process.exit(0);
 }

@@ -15,7 +15,7 @@ describe('contractNextStep', () => {
 
   it('草稿：負責人是甲方，下一步是回建約流程完成後送簽', () => {
     const step = contractNextStep({ ...BASE, status: 'draft' });
-    expect(step.owner).toBe('甲方（出租人）');
+    expect(step.owner).toBe('出租人');
     expect(step.headline).toContain('送簽');
     expect(step.tone).toBe('neutral');
     expect(step.actionKeys).toEqual([]);
@@ -27,8 +27,8 @@ describe('contractNextStep', () => {
       status: 'awaiting_tenant',
       currentSigner: { role: 'party_b', name: '王租客', email: 'tenant@example.com' },
     });
-    expect(step.owner).toBe('乙方 王租客');
-    expect(step.headline).toBe('等待乙方簽署');
+    expect(step.owner).toBe('承租人 王租客');
+    expect(step.headline).toBe('等待承租人簽署');
     expect(step.detail).toContain('tenant@example.com');
     expect(step.tone).toBe('progress');
     expect(step.actionKeys).toEqual(['void']);
@@ -36,8 +36,8 @@ describe('contractNextStep', () => {
 
   it('沒有簽署進度的舊資料：負責人退回合約狀態對應的角色，不寫姓名', () => {
     const step = contractNextStep({ ...BASE, status: 'awaiting_landlord' });
-    expect(step.owner).toBe('甲方');
-    expect(step.headline).toBe('等待甲方簽署');
+    expect(step.owner).toBe('出租人');
+    expect(step.headline).toBe('等待出租人簽署');
   });
 
   it('等執業人員簽署：負責人角色是執業人員', () => {
@@ -58,9 +58,9 @@ describe('contractNextStep', () => {
 
   it('已拒簽：寫出拒簽的角色與原因，處理動作是複製為新草稿', () => {
     const step = contractNextStep({ ...BASE, status: 'declined', declinedRole: 'party_b', declinedReason: '租金太高' });
-    expect(step.headline).toContain('乙方已拒簽');
+    expect(step.headline).toContain('承租人已拒簽');
     expect(step.detail).toContain('租金太高');
-    expect(step.owner).toBe('甲方（出租人）');
+    expect(step.owner).toBe('出租人');
     expect(step.tone).toBe('error');
     expect(step.actionKeys).toEqual(['copy']);
   });

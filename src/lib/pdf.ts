@@ -3,8 +3,8 @@ import fontkit from '@pdf-lib/fontkit';
 import fs from 'fs';
 import path from 'path';
 import type { EquipmentAnnexRow, LeaseContractFields } from './types';
-import { REPAIR_RESPONSIBILITY_LABELS, SIGNER_ROLE_LABELS } from './types';
-import { TERMS, documentNameOf, partyLabels, signerRoleTitle } from './labels';
+import { REPAIR_RESPONSIBILITY_LABELS } from './types';
+import { PRACTITIONER_TITLE, TERMS, documentNameOf, partyLabels, signerRoleTitle } from './labels';
 
 // 條款全文與條號集中在 contract-clauses.ts：wizard 也要顯示同一組條號與勾選條款。
 import { blank, buildContractClauses, documentUsesStatutoryTitles, leaseClauseTerms, usesEquipmentAnnex } from './contract-clauses';
@@ -195,9 +195,9 @@ function drawEquipmentAnnex(w: Writer, rows: EquipmentAnnexRow[], terms: { a: st
 const UNSPECIFIED_PRACTITIONER_SEAT: SeatView = {
   ruleId: '',
   role: 'practitioner',
-  label: SIGNER_ROLE_LABELS.practitioner,
-  fullLabel: SIGNER_ROLE_LABELS.practitioner,
-  areaLabel: SIGNER_ROLE_LABELS.practitioner,
+  label: PRACTITIONER_TITLE,
+  fullLabel: PRACTITIONER_TITLE,
+  areaLabel: PRACTITIONER_TITLE,
 };
 
 /** 依簽署序列取要印的席位，順序是印列順序（甲方、乙方、執業人員），與簽署順序無關。 */
@@ -214,7 +214,7 @@ export function practitionerBlockLines(seat: SeatView, practitioner: PrintedPrac
   const titleText = practitioner?.title ?? seat.practitionerTitle;
   const title = titleText ? `（${titleText}）` : '';
   return [
-    `${SIGNER_ROLE_LABELS.practitioner}：${blank(practitioner?.name)}${title}`,
+    `${PRACTITIONER_TITLE}：${blank(practitioner?.name)}${title}`,
     `執業主體：${blank(practitioner?.entityName)}`,
   ];
 }
@@ -247,9 +247,11 @@ function signatureBlockLines(
   fields: LeaseContractFields,
   practitioner: PrintedPractitioner | undefined
 ): [string, string] {
-  // 範本 v3 起印法定稱謂；v2 以下維持「甲方（出租人）」（MIL-204）
+  // 範本 v3 起印法定稱謂；v2 以下維持「甲方（出租人）」（MIL-204）。舊版寫法不讀席位的稱謂，席位已改成法定稱謂（MIL-232）
+  const legacyLabels = partyLabels('lease');
+  const legacyPartyTitle = (role: 'party_a' | 'party_b') => (role === 'party_a' ? legacyLabels.partyAFull : legacyLabels.partyBFull);
   const statutory = documentUsesStatutoryTitles('lease', fields);
-  const partyTitle = (role: 'party_a' | 'party_b') => (statutory ? signerRoleTitle(role, 'lease') : seat.fullLabel);
+  const partyTitle = (role: 'party_a' | 'party_b') => (statutory ? signerRoleTitle(role, 'lease') : legacyPartyTitle(role));
   if (seat.role === 'party_a') {
     return [`${partyTitle('party_a')}：${blank(fields.landlordName)}`, `Email：${blank(fields.landlordEmail)}`];
   }

@@ -3,6 +3,7 @@
 // 全部欄位是 v1 假設，待訪談驗證（MIL-47）。
 
 import { caseRuleVariantOf, type CaseRuleVariant, type StatutoryCaseKind } from './cases';
+import type { PRACTITIONER_TITLE, TERMS } from './labels';
 
 // ─── 事實：OwnerOverviewSource 交給推導的輸入 ────────────────────────
 
@@ -34,8 +35,11 @@ export type PracticeEntityStatus = 'verified' | 'pending' | 'revoked';
 /** 押金的收款帳戶持有人。 */
 export type DepositHolder = 'owner' | 'manager' | 'other';
 
-/** 簽署角色（GLOSSARY「簽名欄位」）。 */
-export type SignerRole = '甲方' | '乙方' | '執業人員';
+/**
+ * 簽署角色（GLOSSARY「簽名欄位」）。畫面顯示的法定稱謂（MIL-232），值來自 `src/lib/labels`。
+ * 屋主是出租人，對方是承租人（租賃案件）或包租業（包租案件）。
+ */
+export type SignerRole = typeof TERMS.lessor | typeof TERMS.lessee | typeof TERMS.masterLessor | typeof PRACTITIONER_TITLE;
 
 export type UnitFact = {
   unitId: string;

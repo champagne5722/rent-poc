@@ -1,9 +1,8 @@
 // 合約詳情頁「簽章紀錄」區塊的資料整理（MIL-70）。純函式，client 與 server 都能引用。
 // 這個區塊唯讀：簽章紀錄寫入後不會修改，畫面只呈現不提供任何編輯入口。
 
-import { practitionerTitle } from '../labels';
+import { practitionerTitle, signerRoleTitle, type ContractType } from '../labels';
 import type { CredentialState } from '../registry-rules';
-import { SIGNER_ROLE_LABELS } from '../types';
 import { isUnavailableSnapshot, type CredentialSnapshot, type SignatureSnapshot } from './snapshot';
 import type { SignatureRecordDetail } from './types';
 
@@ -89,10 +88,13 @@ function signStatusText(detail: SignatureRecordDetail): string {
   return NOT_YET_SIGNED;
 }
 
-export function signatureRecordCards(records: readonly SignatureRecordDetail[]): SignatureRecordCard[] {
+export function signatureRecordCards(
+  records: readonly SignatureRecordDetail[],
+  contractType: ContractType = 'lease'
+): SignatureRecordCard[] {
   return records.map((detail) => {
     const kind = detail.snapshotAtSend.certificateKind;
-    const concurrent = detail.concurrentRoles.map((role) => SIGNER_ROLE_LABELS[role]);
+    const concurrent = detail.concurrentRoles.map((role) => signerRoleTitle(role, contractType));
     return {
       key: detail.ruleId,
       title: detail.signer.name,

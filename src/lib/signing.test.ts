@@ -63,7 +63,7 @@ describe('prepareContractSigners（送簽的簽署序列，來自規則表）', 
     expect(prepareContractSigners(contract, SELF_MANAGED)).toEqual({
       ok: false,
       status: 400,
-      error: '請至少為乙方設定一個簽署區域',
+      error: '請至少為承租人設定一個簽署區域',
     });
   });
 

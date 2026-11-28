@@ -114,7 +114,8 @@ export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> 
         let groups: PropertyGroup[] = [];
         try {
           await authorize(tx, 'property.read', { type: 'org' });
-          groups = await listPropertyGroups(tx);
+          // 屋主剛確認的單位仍是登錄申請，選單照舊要選得到：連申請一起列。送出申請的閘屬 MIL-224（MIL-221）
+          groups = await listPropertyGroups(tx, { scope: 'all' });
         } catch (error) {
           if (!(error instanceof Forbidden)) throw error;
         }

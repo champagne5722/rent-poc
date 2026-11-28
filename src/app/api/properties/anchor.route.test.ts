@@ -8,7 +8,10 @@ import { advanceOwnership } from '@/lib/ownership/test-kit';
 import { createProperty, parsePropertyInput, type PropertyInput } from '@/lib/properties';
 import { GET as getOne } from './[id]/route';
 import { POST as postAnchorKey } from './[id]/anchor-key/route';
-import { GET as getList, POST } from './route';
+import { GET as getListRoute, POST } from './route';
+
+// MIL-221：這個測試的物件多半是登錄申請。預設的物件列表只列已成立的物件，所以測試讀列表時帶 include=registrations
+const getList = (request?: NextRequest) => getListRoute(request ?? new NextRequest('http://localhost/api/properties?include=registrations'));
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
