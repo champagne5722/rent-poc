@@ -1,5 +1,5 @@
 // 總覽讀資料的 seam（MIL-94「總覽的資料來源」）。
-// 這張票（MIL-96）只有假資料 adapter；PostgreSQL adapter 由接線票 MIL-99、MIL-101、MIL-102 提供。
+// 這個檔只有假資料 adapter（MIL-96），給測試與 demo 用；頁面用的 PostgreSQL adapter 在 owner-overview-pg-source.ts（MIL-99）。
 // 推導規則不放這裡，全部在 owner-overview.ts。
 
 import { TERMS } from './labels';
@@ -64,6 +64,8 @@ export function createFakeOverviewSource(now: () => Date = () => new Date()): Ow
 function emptyPortfolio(session: OwnerSession): Omit<OverviewFacts, 'asOf'> {
   return {
     ownerOrgId: session.ownerOrgId,
+    finance: 'available',
+    requests: [],
     units: [],
     ownerOrgUnitIds: [],
     leaseCases: [],
@@ -95,6 +97,8 @@ function demoPortfolio(ownerOrgId: string, today: string): Omit<OverviewFacts, '
 
   return {
     ownerOrgId,
+    finance: 'available',
+    requests: [],
     practiceEntities: [
       { id: JIASHAN, legalTitle: '租賃住宅代管業者', name: '甲山租賃管理股份有限公司', status: 'verified' },
       { id: YIHE, legalTitle: '租賃住宅代管業者', name: '乙禾物業管理股份有限公司', status: 'revoked' },
