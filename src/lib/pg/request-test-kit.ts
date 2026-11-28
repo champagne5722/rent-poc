@@ -192,6 +192,14 @@ export function createRequestKit(getEnv: () => RequestKitEnv) {
     });
   }
 
+  /** 屋主結束申請（直接寫狀態，同時填結束時間與一方）。 */
+  async function endRequest(requestId: string): Promise<void> {
+    const env = getEnv();
+    await owner(async () => {
+      await env.db.query(`UPDATE registry.mandate_requests SET status = 'ended', closed_at = now(), closed_by = 'owner' WHERE id = $1`, [requestId]);
+    });
+  }
+
   /** 在業者的組織建一個案件（走 app_owner，觸發器照常生效）。state 先以 draft 寫入，再直接改成指定的狀態。 */
   async function seedCase(
     requestId: string | null,
@@ -250,5 +258,5 @@ export function createRequestKit(getEnv: () => RequestKitEnv) {
     return contractId;
   }
 
-  return { owner, seedBase, seedManager, seedUnit, removeOwnerKey, unestablish, seedRequest, setRequestStatus, seedCase, setCaseState, attachContract };
+  return { owner, seedBase, seedManager, seedUnit, removeOwnerKey, unestablish, seedRequest, setRequestStatus, endRequest, seedCase, setCaseState, attachContract };
 }
