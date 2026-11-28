@@ -203,7 +203,12 @@ describe('收款帳戶 repository', () => {
       ]);
       expect(events[0].payload).toEqual({ holder_kind: 'lessor', method: 'bank' });
       expect(events[1].payload).toEqual({ holder_kind: 'lessor', method: 'cash' });
-      expect(JSON.stringify(events)).not.toMatch(/王大明|0123|812/);
+      // 只比對 payload。整串事件含隨機 ID 與時間戳，短數字（812、0123）會碰巧出現（MIL-231）
+      for (const e of events) {
+        expect(Object.keys(e.payload).sort()).toEqual(['holder_kind', 'method']);
+        for (const value of Object.values(e.payload)) expect(['王大明', '0123', '812']).not.toContain(value);
+      }
+      expect(JSON.stringify(events.map((e) => e.payload))).not.toMatch(/王大明|0123|812/);
     });
   });
 
