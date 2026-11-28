@@ -141,7 +141,7 @@ describe.skipIf(!adminUrl)('簽署標的泛化（真實 PostgreSQL）', () => {
     });
 
     it('subject_id 是產生欄位，呼叫端不得寫入', async () => {
-      await expect(insertRecord(orgA, signerA, { subject_id: contractA })).rejects.toThrow(/generated/i);
+      await expect(insertRecord(orgA, signerA, { subject_id: contractA })).rejects.toThrow(/non-DEFAULT|generated/i);
     });
 
     it('同一個標的內，一個席位一列；另一個組織的同一個席位照常寫入', async () => {
