@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { createPropertyAt } from '../ownership/test-kit';
+import { withTx } from '../pg/database';
 import { newUlid } from '../pg/ulid';
 import { TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '../pg/route-test-kit';
 
@@ -90,4 +93,74 @@ export async function activateCase(kit: RouteDb, orgId: string, caseId: string):
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
     await db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]);
   });
+}
+
+export interface GrantedProperty {
+  /** 業者組織自己的物件列 ID（有來源，申請有效時讀得到）。 */
+  propertyId: string;
+  unitId: string;
+  /** 屋主組織自己的物件列 ID。 */
+  ownerPropertyId: string;
+  requestId: string;
+}
+
+/**
+ * 業者因為一份已接受的申請持有屋主的一個已核對的物件（MIL-210 後半資料段二）。取代舊測試給業者植入已核對節點的寫法：
+ * 業者組織沒有任何所有權節點，物件的核對狀態來自申請。
+ * 屋主組織（預設 kit.orgB）走真實流程登錄並核對物件，registry 寫一份已接受的申請，業者組織建一列來源列
+ * （正式流程在 accept_mandate_request 裡建，這裡用 app_owner 寫，與它相同的身分）。
+ * 業者組織必須先用 seedPracticeOrg 備好執業主體與管理人員。
+ */
+export async function grantPropertyToPractice(
+  kit: RouteDb,
+  input: {
+    practiceOrgId: string;
+    ownerOrgId?: string;
+    kind?: 'management' | 'master_lease';
+    name?: string;
+    /** 申請建好之後，讓接受時指派的管理人員失效，模擬「沒有可簽章的專任管理人員」。 */
+    lapseManager?: boolean;
+  },
+): Promise<GrantedProperty> {
+  const ownerOrgId = input.ownerOrgId ?? kit.orgB;
+  const ownerPropertyId = await createPropertyAt(kit, 'verified', { orgId: ownerOrgId, ...(input.name ? { name: input.name } : {}) });
+  const unitId = await withTx({ kind: 'org', orgId: ownerOrgId, partyId: TEST_PARTY_ID }, async (tx) => {
+    const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [ownerPropertyId]);
+    return rows[0].rental_unit_id;
+  });
+  const requestId = newUlid();
+  const propertyId = newUlid();
+  await kit.asOwner(async (db) => {
+    const { rows: entity } = await db.query<{ id: string }>('SELECT id FROM registry.practice_entities WHERE org_id = $1', [input.practiceOrgId]);
+    const { rows: manager } = await db.query<{ id: string }>(
+      `SELECT id FROM registry.practitioner_employments WHERE entity_id = $1 AND certificate_kind = 'rental_housing_manager' LIMIT 1`,
+      [entity[0].id],
+    );
+    const created = new Date(Date.now() - 3000 * 3_600_000);
+    await db.query(
+      `INSERT INTO registry.mandate_requests
+         (id, kind, practice_org_id, entity_id, created_by_party_id, code_hash, status, created_at, link_expires_at,
+          owner_org_id, claimed_at, submitted_at, accepted_at, manager_employment_id)
+       VALUES ($1, $2, $3, $4, $5, $6, 'accepted', $7, $8, $9, $7, $10, $11, $12)`,
+      [
+        requestId, input.kind ?? 'management', input.practiceOrgId, entity[0].id, TEST_PARTY_ID, createHash('sha256').update(requestId).digest('hex'),
+        created, new Date(created.getTime() + 168 * 3_600_000), ownerOrgId, new Date(Date.now() - 1000 * 3_600_000), new Date(Date.now() - 3_600_000),
+        manager[0]?.id ?? null,
+      ],
+    );
+    await db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [requestId, unitId]);
+    if (input.lapseManager && manager[0]) {
+      await db.query(`UPDATE registry.practitioner_employments SET state = 'lapsed', ended_on = '2026-02-01' WHERE id = $1`, [manager[0].id]);
+    }
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [input.practiceOrgId]);
+    try {
+      await db.query(
+        `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, '地址', '地址', $4)`,
+        [propertyId, input.practiceOrgId, unitId, requestId],
+      );
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+  });
+  return { propertyId, unitId, ownerPropertyId, requestId };
 }

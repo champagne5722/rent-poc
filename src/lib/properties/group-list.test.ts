@@ -15,6 +15,7 @@ function unit(id: string, overrides: Partial<PropertyGroupUnit> = {}): PropertyG
     rental_unit_id: `ru-${id}`,
     unit: { suffix: '0000', label: null, floor: null, unit_type: 'whole', status: 'active', display_code: `F18-${id}` },
     archived_at: null,
+    source: null,
     name: `物件 ${id}`,
     address: '台北市大安區和平東路二段 100 號 3 樓',
     type: '整層住家',
@@ -29,7 +30,7 @@ function unit(id: string, overrides: Partial<PropertyGroupUnit> = {}): PropertyG
 }
 
 function group(id: string, stage: PropertyGroup['stage'], units: PropertyGroupUnit[], address = '台北市大安區和平東路二段 100 號 3 樓'): PropertyGroup {
-  return { id, verification_status: stage === 'property' ? 'verified' : 'pending_verification', stage, anchor: null, address, units };
+  return { id, verification_status: stage === 'property' ? 'verified' : 'pending_verification', stage, source: null, anchor: null, address, units };
 }
 
 const sublet = (id: string, label: string, overrides: Partial<PropertyGroupUnit> = {}) =>

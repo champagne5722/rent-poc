@@ -1,6 +1,6 @@
 import type { LeasingAuthoritySendFacts, TrustItem } from '../leasing-authority/preconditions';
 import { propertyStage } from '../properties/stage';
-import type { PropertyStage } from '../types';
+import type { MandateRequestKind, PropertyStage } from '../types';
 import type { OwnershipStatus } from './status';
 
 // 「物件通過核對後才能建立案件與送簽」的規則（MIL-205，ADR-0028 決議 5）。
@@ -48,6 +48,18 @@ export interface OwnershipGate {
    * 送簽前提的權源種類（資料段二）看這個欄位。沒有這個欄位或是 false 代表核對事實來自自己的節點。
    */
   viaRequest?: boolean;
+  /**
+   * 業者因為哪幾份有效的申請持有這個單位，最早接受的在前（registry.caller_unit_grants）。只有 viaRequest 時有值。
+   * 送簽前提的權源種類取第一份的種類：management 是 mandate_request，master_lease 是 master_lease。
+   * 共有人同意的判定對每一份申請各問一次，任何一份達標就算達標。
+   */
+  requestGrants?: readonly RequestGrant[];
+}
+
+/** 業者因為有效的申請持有單位：哪一份申請，什麼種類。申請 ID 是業者自己的申請。 */
+export interface RequestGrant {
+  requestId: string;
+  kind: MandateRequestKind;
 }
 
 type GateFacts = Pick<OwnershipGate, 'nodeStatus' | 'established'>;
@@ -88,6 +100,21 @@ export function leasingAuthorityFactsOf(rentalUnitId: string, gate: OwnershipGat
   const base = { rentalUnitId, hasPendingSuspectedDuplicate: false };
   // 節點已核對但物件沒有成立：不放行（與 isVerified 同一個判定）
   if (gate.nodeStatus === 'verified' && !gate.established) return { ...base, primaryAuthority: null, propertyNotVerified: true };
+  // 業者因為有效的申請持有單位：出租權源是申請（MIL-210 後半資料段二）。沒有節點，也沒有文件要補。
+  // 申請無效時 viaRequest 不成立，gate 的 nodeStatus 是 null，落到下面「沒有節點」的結果，原因與沒有權源相同
+  const grant = gate.requestGrants?.[0];
+  if (gate.viaRequest && gate.nodeStatus === 'verified' && grant) {
+    return {
+      ...base,
+      propertyNotVerified: false,
+      primaryAuthority: {
+        id: grant.requestId,
+        kind: grant.kind === 'management' ? 'mandate_request' : 'master_lease',
+        status: 'verified',
+        providedDocuments: [],
+      },
+    };
+  }
   if (!gate.node || gate.nodeStatus === null) return { ...base, primaryAuthority: null, propertyNotVerified: true };
   return {
     ...base,

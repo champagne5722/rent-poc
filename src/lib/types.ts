@@ -358,6 +358,16 @@ export interface SiblingUnit extends PropertyUnit {
   archived_at: string | null;
 }
 
+/**
+ * 物件列是不是因為申請而來（MIL-210 後半資料段二）。業者接受申請後看得到的物件，與業者在受託物件上建的分租單位，
+ * 這一列的 source 是來源申請的 ID 與種類。自己登錄的物件是 null。
+ * 只放業者自己的申請 ID 與種類，不放屋主的組織 ID 與名稱。申請無效時，這一列讀不到，所以不會出現「已失效的來源」。
+ */
+export interface PropertySource {
+  request_id: string;
+  kind: MandateRequestKind;
+}
+
 export interface Property {
   id: string; // ULID（ADR-0012 決議 9）
   // 物件持有的租賃單位，建物件時由 registry 同交易建立，不得為空（ADR-0013）
@@ -372,6 +382,8 @@ export interface Property {
   verification_status: PropertyVerificationStatus;
   /** 階段（MIL-221）：物件、所有權已變更、登錄申請。只由呼叫者自己組織的資料決定。 */
   stage: PropertyStage;
+  /** 這一列來自哪一份申請。自己登錄的是 null（MIL-210 後半資料段二）。 */
+  source: PropertySource | null;
   name: string;
   address: string;
   type: PropertyType;
@@ -402,6 +414,8 @@ export interface PropertyGroup {
   verification_status: PropertyVerificationStatus;
   /** 階段（MIL-221）。預設的物件列表只有 property 與 ownership_changed。 */
   stage: PropertyStage;
+  /** 代表單位的來源申請。自己登錄的是 null。 */
+  source: PropertySource | null;
   anchor: PropertyAnchor | null;
   address: string;
   /** 依後綴排序，整戶（0000）在前。被合併的單位解析到存續單位，同一個存續單位只留一筆。封存的單位照樣列出。 */
