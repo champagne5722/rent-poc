@@ -39,6 +39,7 @@ export {
   PROPERTY_NOT_VERIFIED_MESSAGE,
   type OwnershipGate,
 } from './gate';
+export { getPropertyRoster, getRosterForReview } from './roster-repository';
 export {
   fetchOwnershipStatuses,
   getOwnershipGate,

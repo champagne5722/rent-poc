@@ -156,18 +156,6 @@ export function mockAdvanceActions(
   return [sign, { event: 'declined', label: `模擬${label}拒簽`, message: `已模擬${label}拒簽`, danger: true }];
 }
 
-/**
- * 已拒簽合約的提示標題：寫出拒簽的簽署人角色。
- * 舊合約沒有簽署進度，兩方合約只有乙方會拒簽（甲方後簽，乙方拒簽即結束），維持原文案。
- */
-export function detailDeclinedTitle(
-  progress: Pick<SigningProgress, 'signers'> | null,
-  contractType: ContractType = 'lease'
-): string {
-  const role = progress?.signers.find((s) => s.status === 'declined')?.role ?? 'party_b';
-  return `${signerRoleTitle(role, contractType)}已拒簽`;
-}
-
 // ── 歷程事件 ─────────────────────────────────────────────────
 
 // Timeline 圓點顏色：進行中藍、完成綠、拒簽紅、撤回橘、其餘灰

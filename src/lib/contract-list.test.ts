@@ -10,6 +10,8 @@ import {
   contractSigningSteps,
   listSigningDots,
   selectContracts,
+  statusTabCount,
+  statusTabLabel,
   statusTabs,
   EMPTY_CONTRACT_LIST_FILTER,
 } from './contract-list';
@@ -320,31 +322,31 @@ describe('簽署進度點：三位以上與合併後的簽署序列', () => {
   });
 });
 
-describe('statusTabs（清單的狀態分頁）', () => {
-  it('沒有待執業人員簽的合約時，分頁維持兩方合約的六個', () => {
-    expect(statusTabs(countByStatus([makeContract({ status: 'awaiting_tenant' })]), 'all')).toEqual([
-      'draft',
-      'awaiting_tenant',
-      'awaiting_landlord',
-      'completed',
-      'declined',
-      'voided',
-    ]);
+describe('statusTabs（清單的狀態分頁，MIL-232）', () => {
+  it('三種待簽署狀態合併成「簽署中」，分頁名稱不出現甲方、乙方', () => {
+    expect(statusTabs()).toEqual(['draft', 'signing', 'completed', 'declined', 'voided']);
+    expect(statusTabs().map(statusTabLabel)).toEqual(['草稿', '簽署中', '已完成', '已拒簽', '已撤回']);
+    expect(statusTabs().map(statusTabLabel).join('')).not.toMatch(/甲方|乙方/);
   });
 
-  it('有待執業人員簽的合約時，分頁排在待乙方簽之後', () => {
-    expect(statusTabs(countByStatus([makeContract({ status: 'awaiting_practitioner' })]), 'all')).toEqual([
-      'draft',
-      'awaiting_tenant',
-      'awaiting_practitioner',
-      'awaiting_landlord',
-      'completed',
-      'declined',
-      'voided',
+  it('簽署中的筆數是三種待簽署狀態的總和', () => {
+    const counts = countByStatus([
+      makeContract({ id: 1, status: 'awaiting_tenant' }),
+      makeContract({ id: 2, status: 'awaiting_practitioner' }),
+      makeContract({ id: 3, status: 'awaiting_landlord' }),
+      makeContract({ id: 4, status: 'draft' }),
     ]);
+    expect(statusTabCount(counts, 'signing')).toBe(3);
+    expect(statusTabCount(counts, 'draft')).toBe(1);
   });
 
-  it('正在看待執業人員簽的分頁時，筆數歸零也不收起', () => {
-    expect(statusTabs(countByStatus([]), 'awaiting_practitioner')).toContain('awaiting_practitioner');
+  it('簽署中的篩選命中三種待簽署狀態，不命中其他狀態', () => {
+    const filter = { ...EMPTY_CONTRACT_LIST_FILTER, status: 'signing' as const };
+    for (const status of ['awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord'] as const) {
+      expect(matchesFilter(makeContract({ status }), filter)).toBe(true);
+    }
+    for (const status of ['draft', 'completed', 'declined', 'voided'] as const) {
+      expect(matchesFilter(makeContract({ status }), filter)).toBe(false);
+    }
   });
 });

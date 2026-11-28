@@ -88,8 +88,17 @@ const openItemOf = async (orgId: string): Promise<string> => {
   return rows.find((r) => r.payload.claimant_org_id === orgId)!.id;
 };
 
+// MIL-223：兩項都相符時必須帶所有權部（單獨所有，申請人那一列就是 masked）
 const decideCheck = (itemId: string, masked: string) =>
-  deskDecision(req({ key_match: true, holder_match: true, holder_masked: masked, reason: '謄本相符' }), ctx(itemId));
+  deskDecision(
+    req({
+      key_match: true,
+      holder_match: true,
+      reason: '謄本相符',
+      roster: { printed_on: '2026-11-01', ownership_type: 'sole', rows: [{ holder_masked: masked, is_applicant: true }] },
+    }),
+    ctx(itemId),
+  );
 
 /** 營運者查看一個項目：詳情加原檔，等於營運者在等待核對時會做的事。 */
 async function operatorViews(itemId: string) {
