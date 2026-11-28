@@ -261,7 +261,7 @@ function DecisionForm({ itemId }: { itemId: string }) {
         scrollToFirstError={{ focus: true }}
         onFinish={(values) => void submit(values)}
       >
-        <Form.Item label="建號是否與謄本相符" name="keyMatch" rules={[{ required: true, message: '請判定建號是否與謄本相符' }]}>
+        <Form.Item label="建號是否與謄本相符" name="keyMatch" validateTrigger="onChange" rules={[{ required: true, message: '請判定建號是否與謄本相符' }]}>
           <Radio.Group
             options={[
               { value: true, label: '建號相符' },
@@ -272,6 +272,7 @@ function DecisionForm({ itemId }: { itemId: string }) {
         <Form.Item
           label="登記名義人是否與主張的所有權人相符"
           name="holderMatch"
+          validateTrigger="onChange"
           rules={[{ required: true, message: '請判定登記名義人是否與主張的所有權人相符' }]}
         >
           <Radio.Group
