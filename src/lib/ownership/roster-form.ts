@@ -6,20 +6,28 @@
 
 import {
   PRINTED_ON_MIN,
+  REASON_OTHER_MAX,
+  REGISTRATION_DATE_MIN,
+  REGISTRATION_REASON_OTHER,
   ROSTER_HOLDER_MAX,
   ROSTER_MAX_ROWS,
   SHARE_DEN_MAX,
   compareFractions,
   holderMaskedAcceptable,
+  isValidDateString,
   ONE,
+  reasonOtherAcceptable,
+  registrationReasonAllowed,
   sumFractions,
   taipeiToday,
   validateRoster,
   type Fraction,
   type OwnershipType,
+  type RegistrationReason,
   type RosterErrorCode,
   type RosterInput,
 } from './roster';
+import { REGISTRATION_NOT_RECORDED } from './messages';
 
 /** 表單的一列。key 是穩定的識別，新增與刪除列時 React 用它對應輸入框。 */
 export interface RosterFormRow {
@@ -33,6 +41,14 @@ export interface RosterFormRow {
   den: string;
   /** 申請人是這一列。 */
   applicant: boolean;
+  /** 登記日期，YYYY-MM-DD 或空字串（MIL-237）。 */
+  registeredOn: string;
+  /** 原因發生日期，YYYY-MM-DD 或空字串。 */
+  causeOn: string;
+  /** 登記原因，選單的一項或空字串。 */
+  reason: RegistrationReason | '';
+  /** 登記原因是「其他」時的文字。其他原因時一律是空字串。 */
+  reasonOther: string;
 }
 
 export interface RosterFormState {
@@ -44,7 +60,18 @@ export interface RosterFormState {
   nextKey: number;
 }
 
-const emptyRow = (key: number): RosterFormRow => ({ key, seq: '', holder: '', num: '', den: '', applicant: false });
+const emptyRow = (key: number): RosterFormRow => ({
+  key,
+  seq: '',
+  holder: '',
+  num: '',
+  den: '',
+  applicant: false,
+  registeredOn: '',
+  causeOn: '',
+  reason: '',
+  reasonOther: '',
+});
 
 export function initialRosterForm(): RosterFormState {
   return { printedOn: '', type: null, rows: [emptyRow(1)], nextKey: 2 };
@@ -95,8 +122,18 @@ export function removeRow(state: RosterFormState, index: number): RosterFormStat
   return { ...state, rows: state.rows.filter((_, i) => i !== index) };
 }
 
-export function updateRow(state: RosterFormState, index: number, patch: Partial<Pick<RosterFormRow, 'seq' | 'holder' | 'num' | 'den'>>): RosterFormState {
-  return { ...state, rows: state.rows.map((r, i) => (i === index ? { ...r, ...patch } : r)) };
+export type RosterRowPatch = Partial<Pick<RosterFormRow, 'seq' | 'holder' | 'num' | 'den' | 'registeredOn' | 'causeOn' | 'reason' | 'reasonOther'>>;
+
+/** 改一列的輸入。登記原因改成「其他」以外時，清掉原因文字，送出的內容才不會帶著不能填的文字。 */
+export function updateRow(state: RosterFormState, index: number, patch: RosterRowPatch): RosterFormState {
+  return {
+    ...state,
+    rows: state.rows.map((r, i) => {
+      if (i !== index) return r;
+      const next = { ...r, ...patch };
+      return next.reason === REGISTRATION_REASON_OTHER ? next : { ...next, reasonOther: '' };
+    }),
+  };
 }
 
 /** 單選：標出申請人是哪一列。 */
@@ -118,6 +155,10 @@ export const ROSTER_FIELD = {
   holder: (i: number) => `roster-row-${i}-holder`,
   num: (i: number) => `roster-row-${i}-num`,
   den: (i: number) => `roster-row-${i}-den`,
+  registeredOn: (i: number) => `roster-row-${i}-registered-on`,
+  causeOn: (i: number) => `roster-row-${i}-cause-on`,
+  reason: (i: number) => `roster-row-${i}-reason`,
+  reasonOther: (i: number) => `roster-row-${i}-reason-other`,
 } as const;
 
 /** 欄位識別對應到的錯誤。key 是 ROSTER_FIELD 的值。 */
@@ -141,6 +182,34 @@ export function formatFraction(f: Fraction): string {
 /** 資料庫存的兩個整數轉成顯示。 */
 export function formatShare(num: number, den: number): string {
   return `${num}/${den}`;
+}
+
+/** 登記日期或原因發生日期的顯示。沒有值是「未記錄」。 */
+export function formatRegistrationDate(value: string | null | undefined): string {
+  return value ? value : REGISTRATION_NOT_RECORDED;
+}
+
+/** 登記原因的顯示。選「其他」而且有文字時寫「其他（文字）」。沒有值是「未記錄」。 */
+export function formatRegistrationReason(reason: RegistrationReason | null | undefined, other: string | null | undefined): string {
+  if (!reason) return REGISTRATION_NOT_RECORDED;
+  return reason === REGISTRATION_REASON_OTHER && other ? `${reason}（${other}）` : reason;
+}
+
+/** 一列有沒有任何一項登記資料（日期、原因）。畫面用來決定要不要顯示這一塊。 */
+export function hasRegistrationData(row: {
+  registered_on?: string | null;
+  cause_occurred_on?: string | null;
+  registration_reason?: RegistrationReason | null;
+}): boolean {
+  return Boolean(row.registered_on || row.cause_occurred_on || row.registration_reason);
+}
+
+/** 申請人那一列的登記日期、原因發生日期、登記原因有任何一項沒填時回 true。畫面顯示建議填寫的提示，不擋送出。 */
+export function registrationHintVisible(state: RosterFormState, index: number): boolean {
+  const row = state.rows[index];
+  if (!row) return false;
+  const isApplicant = state.type === 'sole' || row.applicant;
+  return isApplicant && (row.registeredOn.trim() === '' || row.causeOn.trim() === '' || row.reason === '');
 }
 
 const INTEGER = /^[0-9]+$/;
@@ -218,6 +287,9 @@ export function rosterSumView(state: RosterFormState): RosterSumView {
 export type RosterFormResult = { ok: true; body: RosterInput } | { ok: false; errors: RosterFormError[] };
 
 const HOLDER_MESSAGE = `只填謄本上遮罩後的姓名，不得含證號，也不得為空或超過 ${ROSTER_HOLDER_MAX} 字。`;
+const REASON_OTHER_MESSAGE = `原因文字不得含證號，也不得超過 ${REASON_OTHER_MAX} 字。`;
+const REGISTRATION_DATE_INVALID_MESSAGE = (label: string) => `${label}必須是有效的日期，格式是 YYYY-MM-DD，不得早於 ${REGISTRATION_DATE_MIN}。`;
+const ISO_DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 
 /** 表單轉成 route 的 body。單獨所有不送應有部分，空白的登記次序送 null。 */
 export function toRosterBody(state: RosterFormState): RosterInput {
@@ -227,12 +299,20 @@ export function toRosterBody(state: RosterFormState): RosterInput {
     ownership_type: state.type as OwnershipType,
     rows: state.rows.map((r) => {
       const share = sole ? ({ kind: 'blank' } as const) : classifyShare(r);
+      const registeredOn = r.registeredOn.trim();
+      const causeOn = r.causeOn.trim();
+      const reasonOther = r.reasonOther.trim();
+      // 沒填的項目不送。空字串會被伺服器拒絕。原因文字只有登記原因是「其他」時才送。
       return {
         registration_seq: r.seq.trim() === '' ? null : r.seq.trim(),
         holder_masked: r.holder,
         share_num: share.kind === 'ok' ? share.num : null,
         share_den: share.kind === 'ok' ? share.den : null,
         is_applicant: sole ? true : r.applicant,
+        ...(registeredOn !== '' ? { registered_on: registeredOn } : {}),
+        ...(causeOn !== '' ? { cause_occurred_on: causeOn } : {}),
+        ...(r.reason !== '' ? { registration_reason: r.reason } : {}),
+        ...(r.reason === REGISTRATION_REASON_OTHER && reasonOther !== '' ? { registration_reason_other: reasonOther } : {}),
       };
     }),
   };
@@ -258,6 +338,18 @@ function fieldForCode(code: RosterErrorCode | 'roster_required' | 'holder_masked
       return ROSTER_FIELD.holder(i);
     case 'registration_seq_invalid':
       return ROSTER_FIELD.seq(i);
+    case 'registered_on_invalid':
+    case 'registered_on_after_printed':
+      return ROSTER_FIELD.registeredOn(i);
+    case 'cause_on_invalid':
+    case 'cause_on_after_registered':
+    case 'cause_on_after_printed':
+      return ROSTER_FIELD.causeOn(i);
+    case 'registration_reason_invalid':
+    case 'registration_reason_other_not_allowed':
+      return ROSTER_FIELD.reason(i);
+    case 'registration_reason_other_invalid':
+      return ROSTER_FIELD.reasonOther(i);
     case 'share_incomplete':
     case 'share_invalid':
     case 'share_partial':
@@ -303,6 +395,7 @@ export function validateRosterForm(state: RosterFormState, now: Date = new Date(
   state.rows.forEach((row, i) => {
     if (!holderMaskedAcceptable(row.holder)) push(ROSTER_FIELD.holder(i), HOLDER_MESSAGE);
     if (row.seq.trim() !== '' && !/^[0-9]{4}$/.test(row.seq.trim())) push(ROSTER_FIELD.seq(i), '登記次序必須是 4 位數字，例如 0001。');
+    checkRegistration(row, i, printed, push);
     if (multi) {
       const share = shares[i];
       if (share.kind === 'half') push(ROSTER_FIELD.num(i), '應有部分必須同時填分子與分母。');
@@ -328,13 +421,42 @@ export function validateRosterForm(state: RosterFormState, now: Date = new Date(
   return { ok: true, body: checked.input };
 }
 
-/** 畫面由上而下的順序：列印日期、類型、各列（次序、姓名、分子、分母）、申請人、列數、合計。 */
+/**
+ * 登記日期、原因發生日期、登記原因與原因文字的逐欄檢查（MIL-237）。三項都不是必填，沒填就不檢查。
+ * 規則與 roster.ts 的 validateRoster 相同：登記日期不得晚於列印日期。原因發生日期不得晚於登記日期，沒填登記日期時不得晚於列印日期。
+ * 列印日期還不是有效的日期時，不拿它比較，等列印日期改好再報。
+ */
+function checkRegistration(row: RosterFormRow, i: number, printed: string, push: (field: string, message: string) => void): void {
+  const printedOk = ISO_DATE.test(printed);
+  const registeredOn = row.registeredOn.trim();
+  const causeOn = row.causeOn.trim();
+  let registeredValid = false;
+  if (registeredOn !== '') {
+    if (!isValidDateString(registeredOn)) push(ROSTER_FIELD.registeredOn(i), REGISTRATION_DATE_INVALID_MESSAGE('登記日期'));
+    else if (printedOk && registeredOn > printed) push(ROSTER_FIELD.registeredOn(i), '登記日期不得晚於列印日期。');
+    else registeredValid = true;
+  }
+  if (causeOn !== '') {
+    if (!isValidDateString(causeOn)) push(ROSTER_FIELD.causeOn(i), REGISTRATION_DATE_INVALID_MESSAGE('原因發生日期'));
+    else if (registeredValid) {
+      if (causeOn > registeredOn) push(ROSTER_FIELD.causeOn(i), '原因發生日期不得晚於登記日期。');
+    } else if (printedOk && causeOn > printed) push(ROSTER_FIELD.causeOn(i), '原因發生日期不得晚於列印日期。');
+  }
+  if (row.reason !== '' && !registrationReasonAllowed(row.reason)) push(ROSTER_FIELD.reason(i), '登記原因必須是選單內的一項。');
+  const other = row.reasonOther.trim();
+  if (other !== '') {
+    if (row.reason !== REGISTRATION_REASON_OTHER) push(ROSTER_FIELD.reason(i), `登記原因不是「${REGISTRATION_REASON_OTHER}」時，不能填原因文字。`);
+    else if (!reasonOtherAcceptable(other)) push(ROSTER_FIELD.reasonOther(i), REASON_OTHER_MESSAGE);
+  }
+}
+
+/** 畫面由上而下的順序：列印日期、類型、各列（次序、姓名、分子、分母、登記日期、原因發生日期、登記原因、原因文字）、申請人、列數、合計。 */
 function sortByScreenOrder(errors: RosterFormError[]): RosterFormError[] {
   const rank = (field: string): number => {
     if (field === ROSTER_FIELD.printedOn) return 0;
     if (field === ROSTER_FIELD.type) return 1;
-    const row = /^roster-row-(\d+)-(seq|holder|num|den)$/.exec(field);
-    if (row) return 10 + Number(row[1]) * 10 + ['seq', 'holder', 'num', 'den'].indexOf(row[2]);
+    const row = /^roster-row-(\d+)-(seq|holder|num|den|registered-on|cause-on|reason|reason-other)$/.exec(field);
+    if (row) return 10 + Number(row[1]) * 10 + ['seq', 'holder', 'num', 'den', 'registered-on', 'cause-on', 'reason', 'reason-other'].indexOf(row[2]);
     if (field === ROSTER_FIELD.applicant) return 100_000;
     if (field === ROSTER_FIELD.rows) return 100_001;
     return 100_002;
