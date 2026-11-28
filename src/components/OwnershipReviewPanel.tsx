@@ -232,7 +232,11 @@ function DecisionForm({ itemId }: { itemId: string }) {
       default:
         // 沒有權限、找不到項目、網路或伺服器錯誤：錯誤顯示在按下的那個步驟，用 aria-describedby 關聯到按鈕
         if (inModal) setConfirm((c) => (c ? { ...c, error: failure.message } : c));
-        else setPreviewError(failure.message);
+        else {
+          setPreviewError(failure.message);
+          // 預覽期間表單停用，按鈕會失去焦點。錯誤出現後把焦點還給按鈕，讀屏軟體會一併讀出錯誤
+          setTimeout(() => submitRef.current?.focus(), 0);
+        }
     }
   };
 
