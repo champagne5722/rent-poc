@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Form, Input, Popconfirm, Radio, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
 import EmptyState from '@/components/page/EmptyState';
@@ -12,9 +12,20 @@ import { formatFileSize, formatTaipeiDate, formatTaipeiDateTime } from '@/lib/ow
 import { HOLDER_MASKED_MAX, REASON_MAX, validateCheckForm, type CheckFormField } from '@/lib/ownership/forms';
 import { HELD_MESSAGE, mismatchMessages } from '@/lib/ownership/messages';
 import { documentCheckResult, ownershipItemStatus } from '@/lib/ownership/review-status';
+import {
+  decisionFieldVisibility,
+  errorsByField,
+  initialRosterForm,
+  rosterErrorFromApi,
+  validateRosterForm,
+  type RosterFormError,
+  type RosterFormState,
+} from '@/lib/ownership/roster-form';
 import { formatWaiting, queueTypeLabel } from '@/lib/practice-entities/display';
 import { statusPresentation } from '@/lib/status-presentation';
 import type { OwnershipReviewDetail } from '@/lib/ownership/desk';
+import RosterEditor, { focusRosterField } from './ownership/RosterEditor';
+import RosterReview from './ownership/RosterReview';
 import { trustDescriptionItems } from './ownership/trust';
 import shared from './ownership/shared.module.css';
 import styles from './OwnershipReviewPanel.module.css';
@@ -22,7 +33,9 @@ import styles from './OwnershipReviewPanel.module.css';
 // 審核台的出租權源核對面板（MIL-201，ADR-0026 決議 7，ADR-0028 決議 3）。
 // 並排顯示登錄方填的建號與使用者送的謄本資料，營運者分別判定「建號是否與謄本相符」與「登記名義人是否與主張的所有權人相符」。
 // 謄本原檔在這裡開啟，每次開啟都寫稽核事件。判定送出後不能更改，理由必填（與 API 的驗證一致，畫面不放寬）。
-// 項目停在待處理（held）時，只有營運者看得到說明，也不再顯示判定表單。
+// 項目停在待處理（held）時，只有營運者看得到說明，也不再顯示判定表單，並唯讀顯示暫存的所有權部草稿。
+// 所有權部（MIL-223）：兩項都相符時必須填謄本的所有權部，登記名義人由申請人那一列帶入。
+// 任一項不符時不填所有權部，改填「謄本上的登記名義人（已遮罩）」。已判定的項目唯讀顯示記下的所有權部。
 
 interface DecisionFormValues {
   keyMatch: boolean;
@@ -34,6 +47,8 @@ interface DecisionFormValues {
 interface ApiError {
   error?: string;
   field?: string;
+  code?: string;
+  row_index?: number;
 }
 
 const DECISION_FIELDS: readonly CheckFormField[] = ['keyMatch', 'holderMatch', 'holderMasked', 'reason'];
@@ -129,12 +144,57 @@ function DecisionForm({ itemId }: { itemId: string }) {
   const [busy, setBusy] = useState(false);
   const keyMatch = Form.useWatch('keyMatch', form);
   const holderMatch = Form.useWatch('holderMatch', form);
+  const [roster, setRoster] = useState<RosterFormState>(initialRosterForm);
+  const [serverError, setServerError] = useState<RosterFormError | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const decided = keyMatch !== undefined && holderMatch !== undefined;
   const willVerify = keyMatch === true && holderMatch === true;
+  // 兩項都相符才填所有權部，任一項不符才填登記名義人
+  const { roster: showRoster, holderMasked: showHolderMasked } = decisionFieldVisibility(keyMatch, holderMatch);
+  const rosterCheck = useMemo(() => validateRosterForm(roster), [roster]);
+  const rosterErrors = useMemo(() => errorsByField(rosterCheck.ok ? [] : rosterCheck.errors), [rosterCheck]);
+
+  const changeRoster = (next: RosterFormState) => {
+    setServerError(null);
+    setRoster(next);
+  };
+
+  // 按下「送出判定」：先檢查全部欄位，有錯就把焦點移到畫面上第一個錯誤欄位，沒有錯才跳出確認
+  const attempt = async () => {
+    setSubmitted(true);
+    let firstAntd: string | undefined;
+    try {
+      await form.validateFields();
+    } catch (error) {
+      const first = (error as { errorFields?: Array<{ name: Array<string | number> }> }).errorFields?.[0];
+      firstAntd = first ? String(first.name[0]) : undefined;
+    }
+    const rosterFailed = showRoster && !rosterCheck.ok;
+    // 畫面順序：建號與名義人的判定、所有權部、判定理由
+    if (firstAntd === 'keyMatch' || firstAntd === 'holderMatch' || firstAntd === 'holderMasked' || (firstAntd && !rosterFailed)) {
+      form.scrollToField(firstAntd, { focus: true });
+      return;
+    }
+    if (rosterFailed && !rosterCheck.ok) {
+      focusRosterField(rosterCheck.errors[0].field);
+      return;
+    }
+    if (firstAntd) {
+      form.scrollToField(firstAntd, { focus: true });
+      return;
+    }
+    setConfirmOpen(true);
+  };
   const userMessages = decided ? mismatchMessages({ keyMatch: keyMatch === true, holderMatch: holderMatch === true }) : [];
 
   const submit = async (values: DecisionFormValues) => {
+    if (showRoster && !rosterCheck.ok) {
+      setSubmitted(true);
+      focusRosterField(rosterCheck.errors[0].field);
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch(`/api/desk/ownership/${encodeURIComponent(itemId)}/decision`, {
@@ -143,7 +203,7 @@ function DecisionForm({ itemId }: { itemId: string }) {
         body: JSON.stringify({
           key_match: values.keyMatch,
           holder_match: values.holderMatch,
-          holder_masked: values.holderMasked,
+          ...(showRoster && rosterCheck.ok ? { roster: rosterCheck.body } : { holder_masked: values.holderMasked }),
           reason: values.reason,
         }),
       });
@@ -156,6 +216,12 @@ function DecisionForm({ itemId }: { itemId: string }) {
         }
         message.success(json.data?.outcome === 'verified' ? '已判定通過。登錄的一方會收到站內通知。' : '已判定不符。登錄的一方會收到站內通知。');
         router.push('/desk');
+        return;
+      }
+      const rosterError = res.status === 400 ? rosterErrorFromApi(json) : null;
+      if (rosterError) {
+        setServerError(rosterError);
+        setTimeout(() => focusRosterField(rosterError.field), 0);
         return;
       }
       const field = DECISION_FIELDS.find((f) => f === json.field);
@@ -186,8 +252,16 @@ function DecisionForm({ itemId }: { itemId: string }) {
 
   return (
     <Card size="small" title="判定">
-      <Form<DecisionFormValues> form={form} layout="vertical" requiredMark={false} disabled={busy} onFinish={(values) => void submit(values)}>
-        <Form.Item label="建號是否與謄本相符" name="keyMatch" rules={[{ required: true, message: '請判定建號是否與謄本相符' }]}>
+      <Form<DecisionFormValues>
+        form={form}
+        layout="vertical"
+        requiredMark={false}
+        disabled={busy}
+        validateTrigger="onBlur"
+        scrollToFirstError={{ focus: true }}
+        onFinish={(values) => void submit(values)}
+      >
+        <Form.Item label="建號是否與謄本相符" name="keyMatch" validateTrigger="onChange" rules={[{ required: true, message: '請判定建號是否與謄本相符' }]}>
           <Radio.Group
             options={[
               { value: true, label: '建號相符' },
@@ -198,6 +272,7 @@ function DecisionForm({ itemId }: { itemId: string }) {
         <Form.Item
           label="登記名義人是否與主張的所有權人相符"
           name="holderMatch"
+          validateTrigger="onChange"
           rules={[{ required: true, message: '請判定登記名義人是否與主張的所有權人相符' }]}
         >
           <Radio.Group
@@ -207,19 +282,26 @@ function DecisionForm({ itemId }: { itemId: string }) {
             ]}
           />
         </Form.Item>
-        <Form.Item
-          label="謄本上的登記名義人（已遮罩）"
-          name="holderMasked"
-          className={shared.fieldNarrow}
-          extra="照謄本原樣填遮罩後的姓名。不得填身分證字號。"
-          rules={[
-            { required: true, whitespace: true, message: '請照謄本填登記名義人（已遮罩）' },
-            { max: HOLDER_MASKED_MAX, message: `登記名義人不得超過 ${HOLDER_MASKED_MAX} 字` },
-            { validator: validateHolderMasked },
-          ]}
-        >
-          <Input autoComplete="off" />
-        </Form.Item>
+        {showHolderMasked && (
+          <Form.Item
+            label="謄本上的登記名義人（已遮罩）"
+            name="holderMasked"
+            className={shared.fieldNarrow}
+            extra="照謄本原樣填遮罩後的姓名。不得填身分證字號。"
+            rules={[
+              { required: true, whitespace: true, message: '請照謄本填登記名義人（已遮罩）' },
+              { max: HOLDER_MASKED_MAX, message: `登記名義人不得超過 ${HOLDER_MASKED_MAX} 字` },
+              { validator: validateHolderMasked },
+            ]}
+          >
+            <Input autoComplete="off" />
+          </Form.Item>
+        )}
+        {showRoster && (
+          <div className={styles.rosterBlock}>
+            <RosterEditor value={roster} onChange={changeRoster} errors={rosterErrors} submitted={submitted} serverError={serverError} disabled={busy} />
+          </div>
+        )}
         <Form.Item
           label="判定理由"
           name="reason"
@@ -255,8 +337,19 @@ function DecisionForm({ itemId }: { itemId: string }) {
           </Flex>
         )}
         <Form.Item>
-          <Popconfirm title="確定送出判定？" description="判定送出後不能更改。" okText="送出" cancelText="取消" onConfirm={() => form.submit()}>
-            <Button type="primary" loading={busy}>
+          <Popconfirm
+            title="確定送出判定？"
+            description="判定送出後不能更改。"
+            okText="送出"
+            cancelText="取消"
+            open={confirmOpen}
+            onOpenChange={(open) => !open && setConfirmOpen(false)}
+            onConfirm={() => {
+              setConfirmOpen(false);
+              form.submit();
+            }}
+          >
+            <Button type="primary" loading={busy} onClick={() => void attempt()}>
               送出判定
             </Button>
           </Popconfirm>
@@ -330,6 +423,7 @@ function Inner({ detail }: { detail: OwnershipReviewDetail }) {
           <ComparePanels detail={detail} />
           {open && !item.held && <DecisionForm itemId={item.id} />}
           {!open && <ResultPanel detail={detail} />}
+          {detail.roster && (item.held || !open) && <RosterReview roster={detail.roster} />}
         </>
       )}
     </DetailPage>
