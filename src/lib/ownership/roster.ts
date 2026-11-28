@@ -216,7 +216,7 @@ export function registrationReasonAllowed(value: unknown): value is Registration
 }
 
 /** YYYY-MM-DD、是真的日期、不早於下限。 */
-function isValidDateString(value: unknown): value is string {
+export function isValidDateString(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) && isRealDate(value) && value >= REGISTRATION_DATE_MIN;
 }
 

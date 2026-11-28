@@ -31,3 +31,13 @@
 .note {
   color: var(--color-ink-muted);
 }
+
+/* 登記資料那一行接在各列下面。上一行不畫分隔線，視覺上兩行屬於同一列。 */
+.hasFacts > th,
+.hasFacts > td {
+  border-block-end: 0;
+}
+
+.factsRow > td {
+  padding-block-start: 0;
+}

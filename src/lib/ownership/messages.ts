@@ -89,3 +89,26 @@ export const CONFLICT_BLOCK_MESSAGES = {
   coexist_roster_mismatch: '申請人的謄本與平台已有的所有權部對不起來，或那一列已有人，所以不能加入為共有人。請改選其他決定',
   conflict_needs_reopen: '個案開啟之後情況已變，或這個鍵上有多個先前的所有權人，無法照原來的情況決定。請改選後來的不成立，請申請人重新送件',
 } as const;
+
+// 所有權部的登記日期、原因發生日期與登記原因（MIL-237 畫面段）。
+
+/**
+ * 所有權部區塊的固定提示。審核台與屋主的物件頁各顯示一次。
+ * 平台存的是核對謄本時所記的值，不是地政機關的原始資料。這句也當作 MIL-225 要補的「所有權資料可能已有變動」那一句。
+ * 登記日期與原因發生日期並列顯示，文字不得說明哪一個日期是所有權變動的日期。依據：repair-inspection-registry-law.md 第 5 題。
+ */
+export const OWNERSHIP_ROSTER_NOTICE = '所有權資料依平台核對謄本時所記，可能已有變動，以地政機關最新謄本為準。';
+
+/** 沒有記錄時顯示的字樣。 */
+export const REGISTRATION_NOT_RECORDED = '未記錄';
+
+/** 三項的標題。用謄本上的名稱。 */
+export const REGISTRATION_LABELS = {
+  registeredOn: '登記日期',
+  causeOccurredOn: '原因發生日期',
+  reason: '登記原因',
+  reasonOther: '原因文字',
+} as const;
+
+/** 申請人那一列有項目沒填時顯示。不擋送出。 */
+export const APPLICANT_REGISTRATION_HINT = '建議填寫，之後處理所有權移轉會用到';
