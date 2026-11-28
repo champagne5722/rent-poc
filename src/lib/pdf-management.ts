@@ -1,15 +1,18 @@
 // 委託管理契約書的 PDF（MIL-74、P0-11）。版面與租賃契約書共用 pdf.ts 的寫入器與簽署欄，
-// 頁序是：條文、簽署欄、委託標的清單附件（附件排在簽署欄之後，所以附件多長都不影響簽名框落點）。
-// 條文在 management-clauses.ts，是純函式。
+// 頁序是：條文、簽署欄、委託標的清單附件、現況確認書（範本 v3 起，MIL-238）。
+// 附件排在簽署欄之後，所以附件多長都不影響簽名框落點。條文在 management-clauses.ts，是純函式。
 
 import { blank, documentUsesStatutoryTitles } from './contract-clauses';
 import { BODY_SIZE, MANDATE_ANNEX_COLUMNS, MANDATE_ANNEX_COLUMN_WIDTHS, MANDATE_ANNEX_TITLE, ANNEX_TITLE_GAP_AFTER, ANNEX_TITLE_SIZE, MARGIN } from './pdf-layout';
-import { documentNameOf, partyLabels, signerRoleTitle } from './labels';
+import { PRACTITIONER_TITLE, documentNameOf, partyLabels, signerRoleTitle } from './labels';
 import { MANDATE_SCOPE_LIST_TEXT, mandateScopeText, type MandateItem } from './mandate-schedule';
 import { buildManagementClauses, managementClauseTerms } from './management-clauses';
+import { usesManagementNotice } from './management-notice';
 import { Writer, createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './pdf';
+import { drawStatusAnnex } from './pdf-status-annex';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
 import { evaluateRouting, partyOnlySeats, printOrder, type SeatView } from './signature-routing';
+import { managementStatusLabel, type StatusAnnex } from './status-annex';
 import type { PdfPageMap } from './pdf-layout';
 import type { ManagementContractFields } from './types';
 
@@ -30,13 +33,27 @@ function mandataryName(fields: ManagementContractFields, practitioners: Readonly
   return entityName ?? fields.mandataryName;
 }
 
-/** 委託標的清單附件頁：另起一頁，列數多到一頁放不下就續頁並重畫表頭。 */
-function drawMandateAnnex(w: Writer, items: readonly MandateItem[], terms: { a: string; b: string }): void {
+/** 規則列沒有指定執業人員席位時（不該發生）用的席位，只提供稱謂文字。 */
+const UNSPECIFIED_PRACTITIONER_SEAT: SeatView = {
+  ruleId: '',
+  role: 'practitioner',
+  label: PRACTITIONER_TITLE,
+  fullLabel: PRACTITIONER_TITLE,
+  areaLabel: PRACTITIONER_TITLE,
+};
+
+/**
+ * 委託標的清單附件頁：另起一頁，列數多到一頁放不下就續頁並重畫表頭。
+ * 範本 v3 起委託管理項目在第五條，附件說明改指向第五條，不再列舉四項委託範圍。
+ */
+function drawMandateAnnex(w: Writer, items: readonly MandateItem[], terms: { a: string; b: string }, notice: boolean): void {
   const widths = MANDATE_ANNEX_COLUMN_WIDTHS;
   w.addPage();
   w.center(`附件　${MANDATE_ANNEX_TITLE}`, ANNEX_TITLE_SIZE, ANNEX_TITLE_GAP_AFTER);
   w.text(
-    `本附件為本契約之一部分，列明${terms.a}委託${terms.b}管理之租賃單位及各租賃單位之委託範圍。委託範圍之項目包括${MANDATE_SCOPE_LIST_TEXT}。`,
+    notice
+      ? `本附件為本契約之一部分，列明${terms.a}委託${terms.b}管理之租賃單位及各租賃單位之委託範圍。委託管理項目依本契約第五條之約定。`
+      : `本附件為本契約之一部分，列明${terms.a}委託${terms.b}管理之租賃單位及各租賃單位之委託範圍。委託範圍之項目包括${MANDATE_SCOPE_LIST_TEXT}。`,
     BODY_SIZE,
     { gapAfter: 8 },
   );
@@ -55,11 +72,13 @@ function drawMandateAnnex(w: Writer, items: readonly MandateItem[], terms: { a: 
  * 產出委託管理契約書，同時回報頁面地圖。頁序：條文、簽署欄、委託標的清單附件。
  * @param practitioners 已指派的執業人員，以席位 rule_id 為鍵。沒有的席位留底線。
  * @param mandateItems 委託標的清單。沒有列時不產附件頁。
+ * @param statusAnnex 現況確認書的內容。範本 v3 起由呼叫端用 `statusAnnexOf` 算好傳入，null 或沒傳不印。
  */
 export async function generateManagementPdfWithPages(
   fields: ManagementContractFields,
   practitioners: Readonly<Record<string, PrintedPractitioner>>,
   mandateItems: readonly MandateItem[],
+  statusAnnex: StatusAnnex | null = null,
 ): Promise<{ pdf: Uint8Array; pages: PdfPageMap }> {
   const w = await createPdfWriter();
 
@@ -76,7 +95,7 @@ export async function generateManagementPdfWithPages(
   );
   w.text('茲因委託管理租賃住宅事宜，雙方合意訂立本契約，約款如下：', BODY_SIZE, { gapAfter: 10 });
 
-  for (const clause of buildManagementClauses(fields)) {
+  for (const clause of buildManagementClauses(fields, mandateItems)) {
     w.text(clause.title, 12, { gapAfter: 2 });
     w.text(clause.body, BODY_SIZE, { indent: 14, gapAfter: 8 });
   }
@@ -90,16 +109,35 @@ export async function generateManagementPdfWithPages(
   });
   const signaturePage = w.doc.getPageCount() - 1;
 
-  if (mandateItems.length > 0) drawMandateAnnex(w, mandateItems, terms);
+  const notice = usesManagementNotice(fields);
+  if (mandateItems.length > 0) drawMandateAnnex(w, mandateItems, terms, notice);
+
+  // 委託管理標的現況確認書（公告應記載事項第八點第一項）：範本 v3 起附在最後
+  let statusAnnexPage: number | null = null;
+  if (notice && statusAnnex) {
+    const signer = printedSeats(fields).find((seat) => seat.role === 'practitioner');
+    drawStatusAnnex(
+      w,
+      statusAnnex,
+      practitionerBlockLines(signer ?? UNSPECIFIED_PRACTITIONER_SEAT, signer ? practitioners[signer.ruleId] : undefined),
+      { partyA: terms.a, partyB: terms.b },
+      {
+        intro: `本附件為本契約之一部分，即委託管理標的現況確認書，記載委託管理標的之現況，由${terms.a}填寫，經${terms.b}確認，並由租賃住宅管理人員簽章。`,
+        statusText: (row) => managementStatusLabel(row.id, row.status),
+      },
+    );
+    statusAnnexPage = w.doc.getPageCount() - 1;
+  }
 
   const pdf = await w.doc.save();
-  return { pdf, pages: { pageCount: w.doc.getPageCount(), signaturePage, statusAnnexPage: null } };
+  return { pdf, pages: { pageCount: w.doc.getPageCount(), signaturePage, statusAnnexPage } };
 }
 
 export async function generateManagementPdf(
   fields: ManagementContractFields,
   practitioners: Readonly<Record<string, PrintedPractitioner>>,
   mandateItems: readonly MandateItem[],
+  statusAnnex: StatusAnnex | null = null,
 ): Promise<Uint8Array> {
-  return (await generateManagementPdfWithPages(fields, practitioners, mandateItems)).pdf;
+  return (await generateManagementPdfWithPages(fields, practitioners, mandateItems, statusAnnex)).pdf;
 }

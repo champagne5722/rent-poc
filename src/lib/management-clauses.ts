@@ -3,12 +3,16 @@
 // 範本 v1 是簡化示意條文，沒有選用條款，法務審閱旗標為未審閱（MIL-48）。
 // v2（MIL-204）起條文用法定稱謂（委託人、受託人），不印「甲方」「乙方」。v1 的合約維持原文。
 // 條文的假設都待法務確認（MIL-62）：八條的內容、提前終止的通知期間（三十日）、報酬約定的兩種形式。
+// v3（MIL-238）起條文依內政部公告逐點撰寫，在 management-notice-clauses.ts。這個檔案依範本版本分派，v2 以下維持原文。
 // 只有純函式與字串（不碰 fs / pdf-lib），所以 client 端的 wizard 也能引用，PDF 與確認頁吃同一份。
 // 委託標的與委託範圍的明細在附件（委託標的清單），條文只引用，不列舉。
 
 import { TERMS, partyLabels } from './labels';
 import { MANDATE_SCOPE_LIST_TEXT } from './mandate-schedule';
 import { clauseNumeral, documentUsesStatutoryTitles, fmtDate, fmtMoney, type ContractClause } from './contract-clauses';
+import type { MandateItem } from './mandate-schedule';
+import { usesManagementNotice } from './management-notice';
+import { buildManagementNoticeClauses } from './management-notice-clauses';
 import type { ManagementContractFields, TemplateBinding } from './types';
 
 const LABELS = partyLabels('management');
@@ -35,8 +39,17 @@ export function managementClauseTerms(binding: TemplateBinding): { a: string; b:
   return { a: TERMS.partyA, b: TERMS.partyB, aFull: LABELS.partyAFull, bFull: LABELS.partyBFull };
 }
 
-/** 條文：標題已含條號。欄位進、條文出。 */
-export function buildManagementClauses(fields: ManagementContractFields): ContractClause[] {
+/**
+ * 條文：標題已含條號。欄位進、條文出。
+ * v3 起依公告逐點撰寫，標示與委託管理範圍逐一列出 `mandateItems`（委託標的清單）。v2 以下不看它。
+ */
+export function buildManagementClauses(
+  fields: ManagementContractFields,
+  mandateItems: readonly MandateItem[] = [],
+): ContractClause[] {
+  if (usesManagementNotice(fields)) {
+    return buildManagementNoticeClauses(fields, mandateItems).map(({ title, body }) => ({ title, body }));
+  }
   const { a, b, aFull, bFull } = managementClauseTerms(fields);
   const body: Array<[string, string]> = [
     [

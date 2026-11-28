@@ -48,7 +48,8 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `src/lib/template-review.ts` | `templateReviewBlock`。正式金鑰（`DOTTEDSIGN_VERIFY_SIGNERS=1`）下，未審閱範本的送簽被擋下 |
 | `src/lib/practitioner-assignment/send.ts` | `prepareContractSend` 在送簽前原因清單加上 `template_not_reviewed` |
 | `src/lib/contract-pdf.ts` | 依類型產出 PDF。`contractPdfRenderer(type)`，沒有 PDF 的類型回 `null`。`render(fields, practitioners, attachments?)`，委託管理合約的附件頁從 `attachments.mandateItems` 取清單 |
-| `src/lib/management-clauses.ts` | 委託管理契約書條文，`buildManagementClauses(fields)`，欄位進、條文出（MIL-74） |
+| `src/lib/management-clauses.ts` | 委託管理契約書條文，`buildManagementClauses(fields, mandateItems?)`，欄位進、條文出（MIL-74）。範本 v3 起分派到 `management-notice-clauses.ts` |
+| `src/lib/management-notice*.ts` | 委託管理範本 v3（MIL-238）：公告的點次與項目代碼（`management-notice.ts`）、十五條條文（`management-notice-clauses.ts`）、欄位檢核與平台資料寫入（`management-notice-fields.ts`） |
 | `src/lib/master-lease-clauses.ts`、`src/lib/sublease-clauses.ts` | 住宅包租契約與住宅轉租契約條文（MIL-199）。條號與公告點次一一對應，每條帶公告點次。公告原文在 `docs/research/asset-mgmt-platform/legal-sources/` |
 | `src/lib/pdf-lease-family.ts` | 包租合約與轉租合約的 PDF。文件上印法定稱謂，不印「甲方」「乙方」。現況確認附件只有轉租合約 |
 | `src/lib/mandate-schedule/` | 委託標的清單與委託範圍（MIL-74）：純函式、表 `contract_mandate_items`、repository，見該資料夾的 README |
@@ -71,7 +72,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | 合約類型 | 法定文件名 | 甲方 | 乙方 | 範本 |
 |---|---|---|---|---|
 | `lease` | 住宅租賃契約 | 出租人 | 承租人 | `residential-lease` v3 |
-| `management` | 委託管理租賃住宅契約書 | 委託人 | 受託人 | `management-agreement` v2 |
+| `management` | 委託管理租賃住宅契約書 | 委託人 | 受託人 | `management-agreement` v3（v3 起條文逐點對應公告，MIL-238） |
 | `master_lease` | 住宅包租契約 | 出租人（屋主） | 包租業 | `master-lease-agreement` v2 |
 | `sublease` | 住宅轉租契約 | 包租業 | 承租人 | `sublease-agreement` v2 |
 

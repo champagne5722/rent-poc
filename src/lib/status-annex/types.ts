@@ -19,5 +19,10 @@ export interface StatusAnnexRow {
 export interface StatusAnnex {
   /** 項目清單的版本，值是建立當時的 STATUS_ANNEX_VERSION。 */
   version: number;
+  /**
+   * 委託管理標的現況確認書（MIL-238）的標記。項目與狀態用字與租賃的現況確認附件不同，摘要靠它選狀態用字。
+   * 租賃與轉租合約的附件沒有這個鍵。
+   */
+  kind?: 'management';
   rows: StatusAnnexRow[];
 }

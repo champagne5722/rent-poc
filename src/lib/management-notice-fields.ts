@@ -1,0 +1,282 @@
+// 委託管理契約範本 v3 的欄位檢核與寫入（MIL-238）。
+//
+// 欄位依來源分三種：
+// 1. 平台帶入：租賃單位的建號、權利範圍、出租權源核對結果，受託人的公司名稱、統一編號、登記證字號，
+//    管理人員的姓名、證書字號與 email。由伺服器端寫入，使用者的輸入一律丟掉（`applyPlatformManagementData`）。
+// 2. 委託人填：委託人的戶籍地址、通訊地址與聯絡電話。只有委託人自己填，不從別處帶入。
+// 3. 受託人（業者）擬約時填：其餘各項。使用者的輸入經 `applyManagementNoticeInput` 寫入，只收白名單內的鍵。
+// 只有純函式，沒有 fs，client 端的 wizard 也能引用。
+
+import { MAX_DELIVERY_DAYS, MIN_REVIEW_DAYS } from './management-notice-clauses';
+import {
+  MANAGEMENT_OPTIONAL_ITEM_CODES,
+  mandateScopesForItems,
+  prohibitedPointsIn,
+  selectedOptionalItems,
+  unitMarkOf,
+  usesManagementNotice,
+} from './management-notice';
+import type { MandateItem } from './mandate-schedule';
+import { managementStatusAnnexIssues } from './status-annex';
+import type { StatusAnnex } from './status-annex';
+import type {
+  ManagementContractFields,
+  ManagementTerms,
+  ManagementUnitMark,
+  RightsScope,
+  LeaseManagerContact,
+  LeasePartyContact,
+} from './types';
+
+const filled = (value: string | null | undefined): boolean => !!value && value.trim() !== '';
+
+function isInteger(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isInteger(value);
+}
+
+/** 自由填寫的欄位與它在畫面上的名稱，用來檢查不得記載事項。 */
+function freeTexts(f: ManagementContractFields): Array<[string, string | undefined]> {
+  const t = f.managementTerms ?? {};
+  const texts: Array<[string, string | undefined]> = [
+    ['其他約定事項', f.extra],
+    ['報酬給付方式（其他）', t.feeOtherNote],
+    ['收取租金的交付方式', t.rentDeliveryNote],
+    ['收取押金的交付方式', t.depositDeliveryNote],
+  ];
+  for (const [id, mark] of Object.entries(f.units ?? {})) {
+    texts.push([`租賃單位 ${id} 的委託管理範圍說明`, mark.rangeNote], [`租賃單位 ${id} 的他項權利種類`, mark.encumbranceKinds]);
+  }
+  return texts;
+}
+
+/**
+ * 範本 v3 欄位的格式檢核：只檢查有填的值，沒填的不算問題。wizard 與送簽共用。
+ * 回傳的字串是畫面上的欄位名稱加原因，與 `missingFields` 的其他項目並列。
+ */
+export function managementNoticeInputIssues(f: ManagementContractFields): string[] {
+  if (!usesManagementNotice(f)) return [];
+  const issues: string[] = [];
+  const t = f.managementTerms ?? {};
+  if (t.reviewDays != null && !(isInteger(t.reviewDays) && t.reviewDays >= MIN_REVIEW_DAYS)) {
+    issues.push(`審閱日數（至少 ${MIN_REVIEW_DAYS} 日）`);
+  }
+  if (t.feePeriodMonths != null && !(isInteger(t.feePeriodMonths) && t.feePeriodMonths >= 1)) issues.push('報酬給付週期（至少 1 個月）');
+  if (t.feePayDay != null && !(isInteger(t.feePayDay) && t.feePayDay >= 1 && t.feePayDay <= 31)) issues.push('報酬給付日（1 到 31）');
+  if (t.dunningDays != null && !(isInteger(t.dunningDays) && t.dunningDays >= 1)) issues.push('催收租金的期限日數（至少 1 日）');
+  if (t.deliveryDays != null && !(isInteger(t.deliveryDays) && t.deliveryDays >= 1 && t.deliveryDays <= MAX_DELIVERY_DAYS)) {
+    issues.push(`交付代收款項的期限日數（1 到 ${MAX_DELIVERY_DAYS} 日）`);
+  }
+  for (const [label, text] of freeTexts(f)) {
+    if (!text) continue;
+    for (const point of prohibitedPointsIn(text)) issues.push(`${label}（${point.title}）`);
+  }
+  return issues;
+}
+
+/**
+ * 範本 v3 送簽前的必填檢核。公告應記載事項的欄位都要有值，沒有的欄位不得用空白讓人事後補寫。
+ * 不含 `managementNoticeInputIssues`，呼叫端兩個一起用。
+ * @param mandateItems 委託標的清單。沒有帶（呼叫端沒載入）時不檢查租賃單位的標示。
+ */
+export function managementNoticeSendIssues(f: ManagementContractFields, mandateItems?: readonly MandateItem[]): string[] {
+  if (!usesManagementNotice(f)) return [];
+  const missing: string[] = [];
+  const t = f.managementTerms ?? {};
+
+  // 第十五點：當事人與管理人員
+  const mandator = f.mandatorContact ?? {};
+  if (!filled(mandator.registeredAddress)) missing.push('委託人戶籍地址');
+  if (!filled(mandator.mailingAddress)) missing.push('委託人通訊地址');
+  if (!filled(mandator.phone)) missing.push('委託人聯絡電話');
+  const mandatary = f.mandatary ?? {};
+  if (!filled(mandatary.entityName)) missing.push('受託人公司名稱');
+  if (!filled(mandatary.representative)) missing.push('受託人代表人姓名');
+  if (!filled(mandatary.taxId)) missing.push('受託人統一編號');
+  if (!filled(mandatary.licenseNo)) missing.push('受託人登記證字號');
+  if (!filled(mandatary.registeredAddress)) missing.push('受託人營業地址');
+  if (!filled(mandatary.phone)) missing.push('受託人聯絡電話');
+  const manager = f.manager ?? {};
+  if (!filled(manager.name)) missing.push('租賃住宅管理人員姓名');
+  if (!filled(manager.certificateNo)) missing.push('租賃住宅管理人員證書字號');
+  if (!filled(manager.mailingAddress)) missing.push('租賃住宅管理人員通訊地址');
+  if (!filled(manager.phone)) missing.push('租賃住宅管理人員聯絡電話');
+  if (!filled(manager.email)) missing.push('租賃住宅管理人員電子郵件信箱');
+
+  // 第四點：報酬的給付
+  if (t.feePeriodMonths == null) missing.push('報酬給付週期');
+  if (t.feePayDay == null) missing.push('報酬給付日');
+  const methods = t.feePayMethods ?? [];
+  if (methods.length === 0) missing.push('報酬給付方式');
+  if (methods.includes('transfer')) {
+    if (!filled(t.feeBankName)) missing.push('報酬轉帳的金融機構');
+    if (!filled(t.feeAccountName)) missing.push('報酬轉帳的戶名');
+    if (!filled(t.feeAccountNo)) missing.push('報酬轉帳的帳號');
+  }
+  if (methods.includes('other') && !filled(t.feeOtherNote)) missing.push('報酬給付方式（其他）');
+
+  // 第五點與第九點：委託管理項目的期限與交付方式
+  if (t.dunningDays == null) missing.push('催收租金的期限日數');
+  const optional = selectedOptionalItems(f);
+  if (optional.includes('rent_collection') && !filled(t.rentDeliveryNote)) missing.push('收取租金的交付方式');
+  if (optional.includes('deposit_collection') && !filled(t.depositDeliveryNote)) missing.push('收取押金的交付方式');
+  if ((optional.includes('rent_collection') || optional.includes('deposit_collection')) && t.deliveryDays == null) {
+    missing.push('交付代收款項的期限日數');
+  }
+
+  // 第二點：每個租賃單位的標示與範圍
+  if (mandateItems) {
+    for (const item of mandateItems) {
+      const mark = unitMarkOf(f, item.propertyId);
+      const name = item.propertyName;
+      if (!filled(mark.buildingNo)) missing.push(`${name}的建號（平台核對後帶入）`);
+      if (!mark.rightsScope) missing.push(`${name}的權利範圍（平台核對後帶入）`);
+      if (mark.hasEncumbrance == null) missing.push(`${name}有無設定他項權利`);
+      else if (mark.hasEncumbrance && !filled(mark.encumbranceKinds)) missing.push(`${name}的他項權利種類`);
+      if (mark.hasSeizure == null) missing.push(`${name}有無查封登記`);
+      if (!mark.range) missing.push(`${name}的委託管理範圍（全部或一部）`);
+      else if (mark.range === 'part' && !filled(mark.rangeNote)) missing.push(`${name}的委託管理範圍說明`);
+      if (!sameScopes(item.scopes, mandateScopesForItems(f))) missing.push(`${name}的委託範圍與委託管理項目不一致`);
+    }
+  }
+
+  // 第八點第一項：委託管理標的現況確認書
+  missing.push(...managementStatusAnnexIssues(f.statusAnnex));
+  return missing;
+}
+
+function sameScopes(actual: readonly string[], expected: readonly string[]): boolean {
+  const a = [...new Set(actual)].sort();
+  const b = [...new Set(expected)].sort();
+  return a.length === b.length && a.every((scope, i) => scope === b[i]);
+}
+
+// ---------------------------------------------------------------------------
+// 寫入
+// ---------------------------------------------------------------------------
+
+/** 平台從已驗證的執業主體、執業人員與已核對的所有權部取得的資料。 */
+export interface ManagementPlatformData {
+  entity?: { name: string; taxId?: string; licenseNo?: string };
+  manager?: { name: string; certificateNo?: string; email?: string };
+  /** 以委託標的清單的 propertyId 為鍵。 */
+  units?: Record<string, { buildingNo?: string; rightsScope?: RightsScope; platformVerified?: boolean }>;
+}
+
+/**
+ * 把平台的資料寫進欄位快照，回傳新物件。只動平台帶入的鍵，使用者填的鍵原樣留著。
+ * 平台沒有給的值不覆蓋，也不清空既有的值。
+ */
+export function applyPlatformManagementData(f: ManagementContractFields, data: ManagementPlatformData): ManagementContractFields {
+  const next: ManagementContractFields = { ...f };
+  if (data.entity) {
+    next.mandatary = {
+      ...f.mandatary,
+      entityName: data.entity.name,
+      ...(data.entity.taxId !== undefined ? { taxId: data.entity.taxId } : {}),
+      ...(data.entity.licenseNo !== undefined ? { licenseNo: data.entity.licenseNo } : {}),
+    };
+  }
+  if (data.manager) {
+    next.manager = {
+      ...f.manager,
+      name: data.manager.name,
+      ...(data.manager.certificateNo !== undefined ? { certificateNo: data.manager.certificateNo } : {}),
+      ...(data.manager.email !== undefined ? { email: data.manager.email } : {}),
+    };
+  }
+  if (data.units) {
+    const units: Record<string, ManagementUnitMark> = { ...f.units };
+    for (const [id, platform] of Object.entries(data.units)) {
+      units[id] = {
+        ...units[id],
+        ...(platform.buildingNo !== undefined ? { buildingNo: platform.buildingNo } : {}),
+        ...(platform.rightsScope !== undefined ? { rightsScope: platform.rightsScope } : {}),
+        ...(platform.platformVerified !== undefined ? { platformVerified: platform.platformVerified } : {}),
+      };
+    }
+    next.units = units;
+  }
+  return next;
+}
+
+/** 租賃單位的標示中，使用者可以填的鍵。平台帶入的鍵不在其中。 */
+const USER_UNIT_KEYS = [
+  'lotNo',
+  'hasEncumbrance',
+  'encumbranceKinds',
+  'hasSeizure',
+  'range',
+  'rangeNote',
+  'totalArea',
+  'mainBuilding',
+  'accessoryBuilding',
+  'commonPart',
+  'hasParking',
+  'parkingCars',
+  'parkingMotorcycles',
+] as const satisfies readonly (keyof ManagementUnitMark)[];
+
+/** 使用者（委託人與受託人）在擬約時填的欄位。平台帶入的鍵與審閱時間不在其中。 */
+export interface ManagementNoticeInput {
+  /** 委託人的戶籍地址、通訊地址與聯絡電話。 */
+  mandatorContact?: Pick<LeasePartyContact, 'registeredAddress' | 'mailingAddress' | 'phone'>;
+  /** 受託人的代表人姓名、營業地址與聯絡電話。公司名稱、統一編號與登記證字號由平台帶入。 */
+  mandatary?: Pick<LeasePartyContact, 'representative' | 'registeredAddress' | 'phone'>;
+  /** 管理人員的通訊地址與聯絡電話。姓名、證書字號與 email 由平台帶入。 */
+  manager?: Pick<LeaseManagerContact, 'mailingAddress' | 'phone'>;
+  units?: Record<string, Pick<ManagementUnitMark, (typeof USER_UNIT_KEYS)[number]>>;
+  managementTerms?: Omit<ManagementTerms, 'reviewProvidedAt'>;
+  statusAnnex?: StatusAnnex;
+  extra?: string;
+}
+
+function pick<T extends object, K extends keyof T>(source: T | undefined, keys: readonly K[]): Partial<Pick<T, K>> {
+  const out: Partial<Pick<T, K>> = {};
+  if (!source) return out;
+  for (const key of keys) if (key in source) out[key] = source[key];
+  return out;
+}
+
+/**
+ * 把使用者在擬約畫面填的值併回欄位快照，回傳新物件。沒給的區塊沿用底稿。
+ * 只收白名單內的鍵：平台帶入的鍵（建號、權利範圍、核對結果、公司名稱、統一編號、登記證字號、證書字號）與
+ * 審閱時間一律不收，使用者傳了也丟掉。
+ */
+export function applyManagementNoticeInput(f: ManagementContractFields, input: ManagementNoticeInput): ManagementContractFields {
+  const next: ManagementContractFields = { ...f };
+  if (input.mandatorContact) {
+    next.mandatorContact = { ...f.mandatorContact, ...pick(input.mandatorContact, ['registeredAddress', 'mailingAddress', 'phone'] as const) };
+  }
+  if (input.mandatary) {
+    next.mandatary = { ...f.mandatary, ...pick(input.mandatary, ['representative', 'registeredAddress', 'phone'] as const) };
+  }
+  if (input.manager) {
+    next.manager = { ...f.manager, ...pick(input.manager, ['mailingAddress', 'phone'] as const) };
+  }
+  if (input.units) {
+    const units: Record<string, ManagementUnitMark> = { ...f.units };
+    for (const [id, user] of Object.entries(input.units)) units[id] = { ...units[id], ...pick(user, USER_UNIT_KEYS) };
+    next.units = units;
+  }
+  if (input.managementTerms) {
+    // 審閱時間只由伺服器端寫入（stampReviewProvided），使用者傳了也丟掉
+    const terms: ManagementTerms = Object.fromEntries(
+      Object.entries(input.managementTerms).filter(([key]) => key !== 'reviewProvidedAt'),
+    );
+    next.managementTerms = { ...f.managementTerms, ...terms };
+    if (terms.optionalItems) {
+      next.managementTerms.optionalItems = MANAGEMENT_OPTIONAL_ITEM_CODES.filter((code) => terms.optionalItems?.includes(code));
+    }
+  }
+  if (input.statusAnnex) next.statusAnnex = input.statusAnnex;
+  if (input.extra !== undefined) next.extra = input.extra;
+  return next;
+}
+
+/**
+ * 記錄契約全文提供給委託人的時間（公告應記載事項第一點）。送簽時由伺服器端呼叫，值取伺服器的時間。
+ * 只記錄，不做滿三日才能簽的擋下。
+ */
+export function stampReviewProvided(f: ManagementContractFields, at: string): ManagementContractFields {
+  return { ...f, managementTerms: { ...f.managementTerms, reviewProvidedAt: at } };
+}

@@ -1,9 +1,10 @@
-// 委託管理合約的類型定義（MIL-73、MIL-74）。
+// 委託管理合約的類型定義（MIL-73、MIL-74、MIL-238）。
 // 欄位是兩方當事人、委託期間與報酬約定。委託標的清單與委託範圍存在子表（src/lib/mandate-schedule），
 // 受託人的執業主體與專任管理人員存在指派表，兩者都不在欄位裡。送簽屬 MIL-77。
 
 import { TERMS, documentNameOf, partyLabels } from '../labels';
 import { mandateItemsIssues } from '../mandate-schedule';
+import { managementNoticeInputIssues, managementNoticeSendIssues } from '../management-notice-fields';
 import { currentTemplate, OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
 import type { ContractPartyRole, ManagementContractFields } from '../types';
 import type {
@@ -34,7 +35,10 @@ function missingFee(f: ManagementContractFields): string[] {
   return [];
 }
 
-/** wizard 與送簽共用的必填檢核。沒有帶委託標的清單（呼叫端沒載入）時不檢查清單。 */
+/**
+ * wizard 的必填檢核。沒有帶委託標的清單（呼叫端沒載入）時不檢查清單。
+ * 範本 v3（MIL-238）起另檢查有填的值的格式與不得記載事項；必填的公告欄位只在送簽前檢核（`missingManagementFieldsForSend`）。
+ */
 function missingManagementFields(f: ManagementContractFields, attachments?: ContractAttachments): string[] {
   const missing: string[] = [];
   const [mandatorName, mandatorEmail] = PARTY_FIELD_LABELS.party_a;
@@ -50,7 +54,16 @@ function missingManagementFields(f: ManagementContractFields, attachments?: Cont
   if (attachments?.mandateItems && mandateItemsIssues(attachments.mandateItems).length > 0) {
     missing.push('委託標的清單');
   }
+  missing.push(...managementNoticeInputIssues(f));
   return missing;
+}
+
+/**
+ * 送簽前伺服器端的必填檢核：wizard 的檢核加上範本 v3 的公告欄位（標示、報酬的給付、項目、當事人資料、現況確認書）。
+ * v2 以下的合約只有 wizard 的檢核，維持原樣。
+ */
+function missingManagementFieldsForSend(f: ManagementContractFields, attachments?: ContractAttachments): string[] {
+  return [...missingManagementFields(f, attachments), ...managementNoticeSendIssues(f, attachments?.mandateItems)];
 }
 
 export const managementDefinition: ContractTypeDefinition<ManagementContractFields> = {
@@ -74,7 +87,7 @@ export const managementDefinition: ContractTypeDefinition<ManagementContractFiel
 
   partyFieldLabels: (role) => PARTY_FIELD_LABELS[role],
   missingFields: missingManagementFields,
-  missingFieldsForSend: missingManagementFields,
+  missingFieldsForSend: missingManagementFieldsForSend,
   // 送簽屬 MIL-77。MIL-77 完成後改成 true，並補上詳情頁與簽署模組的委託管理合約訂閱者
   sendSupported: false,
   requiresProperty: false,
