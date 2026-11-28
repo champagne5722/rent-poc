@@ -400,10 +400,9 @@ export async function listPropertyGroups(tx: OrgTx, options: { scope?: PropertyL
     return true;
   });
 
-  const allFacts = await loadFacts(tx, rows);
+  const facts = await loadFacts(tx, rows);
   // 兩位共有人各送一份申請給同一家業者：同一個物件的同一種單位只留最早建立的來源列
-  const merged = mergeSourceDuplicates(rows, groupOf, allFacts);
-  const facts = allFacts;
+  const merged = mergeSourceDuplicates(rows, groupOf, facts);
 
   const buckets = new Map<string, Row[]>();
   for (const r of merged) {

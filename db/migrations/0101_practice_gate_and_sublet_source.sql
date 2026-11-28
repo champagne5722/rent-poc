@@ -23,8 +23,8 @@
 -- 新的判定都不認呼叫者自己能寫入的資料列：
 --   - 申請、申請含的單位、已驗證的鍵、錨點與租賃單位：app_rw 沒有權限，只有定義者函式寫入。
 --   - registry.rental_units.created_by_org 與 created_via_request_id：只由 create_pending_anchor 與 create_sublet_unit 寫入。
---   - 舊資料的補判定讀 org.ownership_nodes。app_rw 能新增待驗證的節點（0079），但要知道錨點 ID。這一條只用在 created_by_org 是空值的舊單位，
---     新單位一律有 created_by_org，補判定不適用（見已知限制）。
+--   - 舊資料的補判定讀 org.ownership_nodes，只認非待驗證的節點。app_rw 只能新增待驗證的節點（0079），轉移只由定義者函式執行，所以呼叫者寫不出來。
+--     這一條只用在 created_by_org 是空值的舊單位，新單位一律有 created_by_org，補判定不適用。
 
 -- 1. 欄位 ----------------------------------------------------------------------------------------------------------
 -- created_by_org：建這個租賃單位的組織。create_pending_anchor（整戶單位）與 create_sublet_unit（分租單位）寫入。舊資料是空值，不回填。
@@ -327,7 +327,8 @@ GRANT EXECUTE ON FUNCTION registry.created_sublet_request(text) TO app_rw;
 -- 誰能呼叫：app_rw（觸發器 properties_a_origin_guard 在 app_rw 的身分下呼叫，所以必須授權）。
 -- 回什麼：true 需要符合其中一項：
 --   a. 單位的 created_by_org 是呼叫者組織（app.org_id）。create_pending_anchor 與 create_sublet_unit 寫入，呼叫端不能指定。
---   b. 單位是舊資料（created_by_org 是空值），而且呼叫者組織在單位所屬的錨點有所有權節點（任何狀態，含待核對）。
+--   b. 單位是舊資料（created_by_org 是空值），而且呼叫者組織在單位所屬的錨點有所有權節點，狀態是已核對、驗證失敗或已失效。
+--      待驗證的節點不算：app_rw 能自己新增待驗證的節點（0079），其他狀態只由定義者函式轉移，呼叫者寫不出來。
 -- 別的組織的單位、不存在的單位、業者因為申請持有的單位，都是 false，彼此不可區分。
 -- 為什麼：沒有來源的物件列一旦指向某個單位，org_holds_unit 就成立，讀得到錨點與建號。登錄的流程都是先自己建單位再建列，
 --   所以只有「自己建的單位」能被沒有來源的列指向。
@@ -346,7 +347,8 @@ AS $$
               u.created_by_org IS NULL
               AND EXISTS (
                 SELECT 1 FROM org.ownership_nodes n
-                 WHERE n.org_id = nullif(current_setting('app.org_id', true), '') AND n.anchor_id = u.anchor_id))))
+                 WHERE n.org_id = nullif(current_setting('app.org_id', true), '') AND n.anchor_id = u.anchor_id
+                   AND n.status <> 'pending_verification'))))
 $$;
 REVOKE ALL ON FUNCTION registry.caller_created_unit(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.caller_created_unit(text) TO app_rw;
