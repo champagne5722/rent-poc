@@ -358,6 +358,3 @@ export function decisionFieldVisibility(keyMatch: boolean | undefined, holderMat
   const both = keyMatch === true && holderMatch === true;
   return { roster: both, holderMasked: decided && !both };
 }
-
-/** 列的標籤用：第 n 列（從 1 起）。 */
-export const rowLabel = (index: number): string => `第 ${index + 1} 列`;
