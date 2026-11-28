@@ -178,19 +178,21 @@ describe('規則 2：弟弟加入王先生已成立的物件', () => {
     expect(wangDecided).toEqual({ outcome: 'verified', node_id: a.nodeId, property_id: a.propertyId, status: 'verified' });
   });
 
-  it('物件只有一筆已成立：弟弟的錨點併入王先生的錨點，沒有成立時間，被併入的單位持續有效', async () => {
+  it('物件只有一筆已成立：弟弟的錨點併入王先生的錨點，沒有成立時間，他自己的單位與 ID 持續有效', async () => {
     const { a, b } = await brotherJoins();
     const anchors = await ownerRows('SELECT id, status, merged_into_id, established_at IS NOT NULL AS established FROM registry.anchors WHERE id = ANY($1) ORDER BY id', [[a.anchorId, b.anchorId]]);
     const byId = Object.fromEntries(anchors.map((r) => [r.id, r]));
     expect(byId[a.anchorId]).toMatchObject({ established: true, merged_into_id: null });
     expect(byId[b.anchorId]).toMatchObject({ status: 'merged', merged_into_id: a.anchorId, established: false });
     expect((await ownerRows('SELECT count(*)::int AS n FROM registry.anchors WHERE established_at IS NOT NULL'))[0].n).toBe(1);
+    // 租賃單位不動：狀態仍是 active，與規則 1 相同。弟弟用自己的單位 ID 讀到自己的資料
     const units = await ownerRows('SELECT id, status, merged_into_id FROM registry.rental_units WHERE id = ANY($1)', [[a.unitId, b.unitId]]);
-    expect(units.find((u) => u.id === b.unitId)).toMatchObject({ status: 'merged', merged_into_id: a.unitId });
-    // 被併入的 ID 持續有效：弟弟仍用自己的單位 ID 讀得到
+    expect(units.find((u) => u.id === b.unitId)).toMatchObject({ status: 'active', merged_into_id: null });
     const details = await asMember(orgB, partyB, async (tx) => (await tx.query<Row>('SELECT * FROM registry.get_unit_details($1)', [[b.unitId]])).rows);
-    expect(details).toHaveLength(1);
-    expect(details[0].display_unit_id).toBe(a.unitId);
+    expect(details).toEqual([expect.objectContaining({ unit_id: b.unitId, status: 'active', display_unit_id: b.unitId })]);
+    // 物件的鍵沿合併鏈讀存續的錨點：弟弟讀得到已成立的鍵
+    const anchorsSeen = await asMember(orgB, partyB, async (tx) => (await tx.query<Row>('SELECT * FROM registry.get_anchors_for_units($1)', [[b.unitId]])).rows);
+    expect(anchorsSeen).toEqual([expect.objectContaining({ unit_id: b.unitId, anchor_id: b.anchorId, established: true })]);
   });
 
   it('已驗證的鍵：兩列，都帶並存標記，指向王先生那一份所有權部。沒有個案、沒有草稿、只有一份所有權部', async () => {

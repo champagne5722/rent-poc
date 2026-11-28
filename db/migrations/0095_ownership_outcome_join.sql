@@ -42,15 +42,18 @@ $$;
 REVOKE ALL ON FUNCTION registry.anchor_survivor(text) FROM PUBLIC;
 
 -- 2. 內部函式：一個錨點併入存續的錨點 ---------------------------------------------------------------
--- 做法與 0088 的 decide_ownership_conflict 相同：錨點與它的整戶單位轉 merged，被合併的 ID 持續有效。
+-- 只改錨點：狀態轉 merged，merged_into_id 指向存續的錨點。被合併的 ID 持續有效，所有讀取函式都沿錨點的合併鏈走到存續的錨點。
+-- 和 0088 的 decide_ownership_conflict 不同，這裡不改租賃單位。原因：
+--   1. 租賃單位的狀態會出現在加入的一方自己的物件詳情（unit.status）。轉成 merged 會讓它與規則 1 不同，
+--      加入的一方因此看得出「這個物件已經有別人」。
+--   2. 申請頁的單位選單只收 active 的單位（src/lib/mandate-requests/view.ts）。轉成 merged 會讓加入的一方不能對這個物件送委託管理申請。
+-- 所有權部、物件成立與對應都只走錨點的合併鏈，不需要單位的合併。
 -- 已經合併過的錨點不動。不寫成立時間。
 -- 誰能呼叫：只有 decide_ownership_check。呼叫者必須已呼叫 ownership_key_lock。
 CREATE FUNCTION registry.merge_anchor_into_survivor(p_anchor_id text, p_survivor_id text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, registry, pg_temp
 AS $$
-DECLARE
-  v_survivor_unit text;
 BEGIN
   IF p_anchor_id = p_survivor_id THEN
     RETURN;
@@ -58,13 +61,7 @@ BEGIN
   IF (SELECT a.merged_into_id FROM registry.anchors a WHERE a.id = p_anchor_id) IS NOT NULL THEN
     RETURN;
   END IF;
-  SELECT u.id INTO v_survivor_unit FROM registry.rental_units u WHERE u.anchor_id = p_survivor_id AND u.unit_type = 'whole';
   UPDATE registry.anchors a SET status = 'merged', merged_into_id = p_survivor_id, updated_at = now() WHERE a.id = p_anchor_id;
-  IF v_survivor_unit IS NOT NULL THEN
-    UPDATE registry.rental_units u
-       SET status = 'merged', merged_into_id = v_survivor_unit, updated_at = now()
-     WHERE u.anchor_id = p_anchor_id AND u.unit_type = 'whole' AND u.merged_into_id IS NULL;
-  END IF;
 END
 $$;
 REVOKE ALL ON FUNCTION registry.merge_anchor_into_survivor(text, text) FROM PUBLIC;
@@ -465,7 +462,7 @@ GRANT EXECUTE ON FUNCTION registry.precheck_ownership_conflict(text, boolean, bo
 --   2. 這個鍵上還沒有標記的已驗證列，補上並存標記（coexist_roster_id 指向既有的所有權部）。
 --   3. 寫申請人的已驗證鍵，帶同一個並存標記。
 --   4. 補一筆對應：申請人的節點對應到他的那一列。所有權部本身不改，也不寫新的一份。
---   5. 申請人的錨點併入存續的錨點。被併入的 ID 持續有效。不寫成立時間。
+--   5. 申請人的錨點併入存續的錨點（只改錨點，不改租賃單位，原因見 merge_anchor_into_survivor）。被併入的 ID 持續有效。不寫成立時間。
 --   6. 項目結案，原因是 match。
 -- 回傳的形狀與 establish 相同：outcome 是 verified，property_id 是申請人自己的物件。
 -- 加入的一方收到的通知與 email 由呼叫端依 outcome 寫，與 establish 相同。先成立的一方什麼都不會收到。

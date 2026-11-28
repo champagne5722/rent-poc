@@ -1,4 +1,5 @@
 import type { OrgTx } from '../pg/with-tx';
+import type { OutcomePreview } from './outcome';
 import type { RosterInput } from './roster';
 import type {
   OwnershipConflictBasis,
@@ -33,6 +34,25 @@ export async function precheckConflict(
     check.holderMasked,
     check.reason,
     decisionId,
+    check.roster ? JSON.stringify(check.roster) : null,
+  ]);
+  return rows[0].r;
+}
+
+/**
+ * 預覽按下通過會得到的結果（MIL-225）。平台脈絡，唯讀：不進登錄方的組織，不寫任何表。
+ * 回 null 代表項目不存在，回 resolved 代表項目已經結案。輸入不合格丟 22023。
+ */
+export async function previewOutcome(
+  tx: OrgTx,
+  itemId: string,
+  check: { keyMatch: boolean; holderMatch: boolean; holderMasked: string; roster?: RosterInput },
+): Promise<OutcomePreview | 'resolved' | null> {
+  const { rows } = await tx.query<{ r: OutcomePreview | 'resolved' | null }>('SELECT registry.preview_ownership_outcome($1, $2, $3, $4, $5::jsonb) AS r', [
+    itemId,
+    check.keyMatch,
+    check.holderMatch,
+    check.holderMasked,
     check.roster ? JSON.stringify(check.roster) : null,
   ]);
   return rows[0].r;

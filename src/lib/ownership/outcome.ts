@@ -15,6 +15,12 @@ import { compareFractions, type NormalizedRoster, type OwnershipType } from './r
 export const OWNERSHIP_OUTCOMES = ['establish', 'join', 'ownership_change', 'conflict'] as const;
 export type OwnershipOutcome = (typeof OWNERSHIP_OUTCOMES)[number];
 
+/**
+ * 營運者按下通過之前，預覽函式回的結果（registry.preview_ownership_outcome）。
+ * 四種結果之外，held 是項目已有未決的個案，failed 是兩項比對有一項不符。
+ */
+export type OutcomePreview = OwnershipOutcome | 'held' | 'failed';
+
 /** 既有所有權部的一列，加上這一列的對應狀態。 */
 export interface ExistingRosterRow {
   registration_seq: string | null;
