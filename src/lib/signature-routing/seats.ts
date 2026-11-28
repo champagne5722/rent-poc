@@ -1,7 +1,7 @@
 // 分流條件換成畫面用的簽署序列（MIL-67）。純函式，沒有 I/O，client 與 server 都能引用。
 // 規則表與排序仍在 route.ts，這裡只負責把結果換成畫面要的席位資料與擋下原因。
 
-import { partyLabels, practitionerTitle, type ContractType, type PartyLabels } from '../labels';
+import { partyLabels, practitionerTitle, signerRoleTitle, type ContractType, type PartyLabels } from '../labels';
 import { signatureBlockLayout } from '../pdf-layout';
 import { SIGNER_ROLE_LABELS, type SignerRole } from '../types';
 import { routingFactsOf } from './facts';
@@ -14,10 +14,15 @@ export interface SeatView {
   /** 規則列的 rule_id，也是簽署區域 `slot` 的值。 */
   ruleId: string;
   role: SignerRole;
-  /** 簡稱，用在按鈕與簽名框：甲方、乙方、執業人員（租賃住宅管理人員）。 */
+  /** 簡稱，餵簽署進度的點：甲方、乙方、執業人員（租賃住宅管理人員）。簽署區域的標示不用它，改用 `areaLabel`。 */
   label: string;
-  /** 完整稱謂，用在檢核與序列說明：甲方（出租人）、乙方（承租人）。 */
+  /** 完整稱謂，用在序列說明與進度：甲方（出租人）、乙方（承租人）。簽署區域的標示不用它，改用 `areaLabel`。 */
   fullLabel: string;
+  /**
+   * 簽署區域的標示（MIL-204）：編輯器的新增按鈕與簽名框、簽名框檢核與提示。
+   * 當事人席位是法定稱謂，例如出租人、承租人、委託人、受託人、包租業。執業人員席位與 `label` 相同。
+   */
+  areaLabel: string;
   /** 執業人員席位的法定稱謂，印在簽署欄。 */
   practitionerTitle?: string;
   /** 規則列要求這個席位在現況確認附件頁也有簽署區域（MIL-71）。沒有要求時省略。 */
@@ -32,8 +37,20 @@ export type RoutingEvaluation =
 export function partyOnlySeats(contractType: ContractType): readonly SeatView[] {
   const labels = partyLabels(contractType);
   return [
-    { ruleId: 'party_a', role: 'party_a', label: SIGNER_ROLE_LABELS.party_a, fullLabel: labels.partyAFull },
-    { ruleId: 'party_b', role: 'party_b', label: SIGNER_ROLE_LABELS.party_b, fullLabel: labels.partyBFull },
+    {
+      ruleId: 'party_a',
+      role: 'party_a',
+      label: SIGNER_ROLE_LABELS.party_a,
+      fullLabel: labels.partyAFull,
+      areaLabel: signerRoleTitle('party_a', contractType),
+    },
+    {
+      ruleId: 'party_b',
+      role: 'party_b',
+      label: SIGNER_ROLE_LABELS.party_b,
+      fullLabel: labels.partyBFull,
+      areaLabel: signerRoleTitle('party_b', contractType),
+    },
   ];
 }
 
@@ -43,7 +60,7 @@ export function partyOnlySeats(contractType: ContractType): readonly SeatView[] 
  */
 export const PARTY_ONLY_SEATS: readonly SeatView[] = partyOnlySeats('lease');
 
-function seatView(seat: SignaturePlan['seats'][number], labels: PartyLabels): SeatView {
+function seatView(seat: SignaturePlan['seats'][number], labels: PartyLabels, contractType: ContractType): SeatView {
   if (seat.role === 'practitioner') {
     const title = seat.practitioner ? practitionerTitle(seat.practitioner.certificateKinds[0]) : undefined;
     const label = title ? `${SIGNER_ROLE_LABELS.practitioner}（${title}）` : SIGNER_ROLE_LABELS.practitioner;
@@ -52,6 +69,7 @@ function seatView(seat: SignaturePlan['seats'][number], labels: PartyLabels): Se
       role: seat.role,
       label,
       fullLabel: label,
+      areaLabel: label,
       practitionerTitle: title,
       ...(seat.requiredFieldPages.includes('status_annex') ? { requiresStatusAnnex: true as const } : {}),
     };
@@ -61,6 +79,7 @@ function seatView(seat: SignaturePlan['seats'][number], labels: PartyLabels): Se
     role: seat.role,
     label: SIGNER_ROLE_LABELS[seat.role],
     fullLabel: seat.role === 'party_a' ? labels.partyAFull : labels.partyBFull,
+    areaLabel: signerRoleTitle(seat.role, contractType),
   };
 }
 
@@ -80,7 +99,7 @@ export function evaluateRouting(stored: unknown, contractType: ContractType = 'l
   }
   if (route.kind === 'not_required') return { ok: false, reason: '這個組合不送簽，由雙方確認' };
   const labels = partyLabels(contractType);
-  return { ok: true, plan: route.plan, seats: route.plan.seats.map((seat) => seatView(seat, labels)) };
+  return { ok: true, plan: route.plan, seats: route.plan.seats.map((seat) => seatView(seat, labels, contractType)) };
 }
 
 /**

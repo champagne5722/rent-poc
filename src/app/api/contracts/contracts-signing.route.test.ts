@@ -125,7 +125,7 @@ describe('POST /api/contracts/[id]/send', () => {
     const empty = (await json(created)).data.id;
     const missing = await send(req('POST'), ctx(empty));
     expect(missing.status).toBe(400);
-    expect((await json(missing)).error).toContain('甲方姓名');
+    expect((await json(missing)).error).toContain('出租人姓名');
 
     const id = await readyDraft();
     await send(req('POST'), ctx(id));

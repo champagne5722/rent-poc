@@ -17,8 +17,8 @@ const EMAIL_PATTERN = /.+@.+\..+/;
 export const TENANT_FIRST_NOTICE = `送簽後由${LABELS.partyBFull}先簽，${TERMS.partyB}完成後才輪到${LABELS.partyAFull}簽署，雙方都簽完合約才成立。`;
 
 const PARTY_FIELD_LABELS: Record<ContractPartyRole, readonly [string, string]> = {
-  party_a: [`${TERMS.partyA}姓名`, `${TERMS.partyA} Email`],
-  party_b: [`${TERMS.partyB}姓名`, `${TERMS.partyB} Email`],
+  party_a: [`${LABELS.partyA}姓名`, `${LABELS.partyA} Email`],
+  party_b: [`${LABELS.partyB}姓名`, `${LABELS.partyB} Email`],
 };
 
 /**
@@ -27,10 +27,10 @@ const PARTY_FIELD_LABELS: Record<ContractPartyRole, readonly [string, string]> =
  */
 export function leaseMissingFields(fields: LeaseContractFields): string[] {
   const missing: string[] = [];
-  if (!fields.landlordName.trim()) missing.push('甲方姓名');
-  if (!EMAIL_PATTERN.test(fields.landlordEmail)) missing.push('甲方 Email');
-  if (!fields.tenantName.trim()) missing.push('乙方姓名');
-  if (!EMAIL_PATTERN.test(fields.tenantEmail)) missing.push('乙方 Email');
+  if (!fields.landlordName.trim()) missing.push(PARTY_FIELD_LABELS.party_a[0]);
+  if (!EMAIL_PATTERN.test(fields.landlordEmail)) missing.push(PARTY_FIELD_LABELS.party_a[1]);
+  if (!fields.tenantName.trim()) missing.push(PARTY_FIELD_LABELS.party_b[0]);
+  if (!EMAIL_PATTERN.test(fields.tenantEmail)) missing.push(PARTY_FIELD_LABELS.party_b[1]);
   if (fields.rent == null) missing.push('月租金');
   if (!fields.startDate) missing.push('租期起日');
   if (!fields.endDate) missing.push('租期迄日');
@@ -48,10 +48,10 @@ function statusAnnexMissing(fields: LeaseContractFields): string[] {
 /** 送簽前伺服器端的必填欄位檢核。標籤與 wizard 的檢核不同，維持原本的回應文字。 */
 export function leaseMissingFieldsForSend(f: LeaseContractFields): string[] {
   const missing: string[] = [];
-  if (!f.landlordName.trim()) missing.push('甲方姓名');
-  if (!EMAIL_PATTERN.test(f.landlordEmail)) missing.push('甲方 Email');
-  if (!f.tenantName.trim()) missing.push('乙方姓名');
-  if (!EMAIL_PATTERN.test(f.tenantEmail)) missing.push('乙方 Email');
+  if (!f.landlordName.trim()) missing.push(PARTY_FIELD_LABELS.party_a[0]);
+  if (!EMAIL_PATTERN.test(f.landlordEmail)) missing.push(PARTY_FIELD_LABELS.party_a[1]);
+  if (!f.tenantName.trim()) missing.push(PARTY_FIELD_LABELS.party_b[0]);
+  if (!EMAIL_PATTERN.test(f.tenantEmail)) missing.push(PARTY_FIELD_LABELS.party_b[1]);
   if (!f.startDate || !f.endDate) missing.push('租期起迄');
   if (f.rent == null) missing.push('租金');
   return [...missing, ...statusAnnexMissing(f)];

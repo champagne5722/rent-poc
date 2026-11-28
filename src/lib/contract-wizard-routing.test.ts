@@ -135,14 +135,14 @@ describe('第③步：每個簽署席位至少一個簽署區域', () => {
     const state = { fields: fields(), signatureFields: [sig('party_a'), sig('party_b')] };
     expect(nextStepBlockReason(STEP_SIGNATURE, state)).toBeNull();
     expect(nextStepBlockReason(STEP_SIGNATURE, { ...state, signatureFields: [sig('party_a')] })).toBe(
-      '請為甲乙雙方各設定至少一個簽名框（目前甲方 1 個、乙方 0 個）',
+      '請為出租人與承租人各設定至少一個簽名框（目前出租人 1 個、承租人 0 個）',
     );
   });
 
   it('明確填了自管分流條件，訊息與沒有分流條件時相同', () => {
     const state = { fields: fields(routing()), signatureFields: [sig('party_b')] };
     expect(nextStepBlockReason(STEP_SIGNATURE, state)).toBe(
-      '請為甲乙雙方各設定至少一個簽名框（目前甲方 0 個、乙方 1 個）',
+      '請為出租人與承租人各設定至少一個簽名框（目前出租人 0 個、承租人 1 個）',
     );
   });
 
@@ -174,7 +174,8 @@ describe('送簽前檢核：規則要求執業人員但尚未指派時擋下並�
     expect(reasons).toHaveLength(3);
     expect(reasons[0]).toBe('請先完成欄位：月租金');
     expect(reasons[1]).toContain('執業人員（租賃住宅管理人員）');
-    expect(reasons[1]).toContain('甲方（出租人）');
+    expect(reasons[1]).toContain('出租人');
+    expect(reasons[1]).not.toContain('甲方');
     expect(reasons[2]).toBe('尚未指派執業人員（租賃住宅管理人員）');
   });
 

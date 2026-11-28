@@ -63,7 +63,7 @@ function ManagementFieldsStep({
               <Col span={12}>
                 <Form.Item
                   name="mandatorName"
-                  label={`${labels.partyAFull}姓名`}
+                  label={`${labels.partyA}姓名`}
                   rules={[{ required: true, message: `請輸入${TERMS.mandator}姓名` }]}
                 >
                   <Input />
@@ -81,7 +81,7 @@ function ManagementFieldsStep({
               <Col span={12}>
                 <Form.Item
                   name="mandataryName"
-                  label={`${labels.partyBFull}姓名`}
+                  label={`${labels.partyB}姓名`}
                   rules={mandataryLocked ? [] : [{ required: true, message: `請輸入${TERMS.mandatary}姓名` }]}
                 >
                   <Input disabled={mandataryLocked} />
@@ -161,8 +161,8 @@ function ManagementConfirmNotices() {
 /** 確認頁摘要的委託管理合約部分。執業人員、簽署序列與簽署區由共用流程接在後面。 */
 function managementSummaryItems(fields: ManagementContractFields, { labels, contractId, mandateItems }: SummaryContext) {
   return [
-    { key: 'mandator', label: labels.partyAFull, children: `${fields.mandatorName}（${fields.mandatorEmail}）` },
-    { key: 'mandatary', label: labels.partyBFull, children: `${fields.mandataryName}（${fields.mandataryEmail}）` },
+    { key: 'mandator', label: labels.partyA, children: `${fields.mandatorName}（${fields.mandatorEmail}）` },
+    { key: 'mandatary', label: labels.partyB, children: `${fields.mandataryName}（${fields.mandataryEmail}）` },
     { key: 'term', label: '委託期間', span: 2, children: termText(fields) },
     { key: 'fee', label: '報酬約定', span: 2, children: feeText(fields) },
     {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ContractRoutingConditions } from '../types';
-import { evaluateRouting, hasPractitionerSeat, printOrder, routingInputError } from './seats';
+import { evaluateRouting, hasPractitionerSeat, partyOnlySeats, printOrder, routingInputError } from './seats';
 
 describe('printOrder（簽署序列換成印列順序）', () => {
   it('印列順序固定為甲方、乙方、執業人員，與簽署順序無關', () => {
@@ -160,5 +160,47 @@ describe('委託管理合約的席位（MIL-74）', () => {
       'management',
     );
     expect(result).toEqual({ ok: false, reason: expect.stringContaining('委託管理合約') });
+  });
+});
+
+describe('areaLabel（簽署區域的標示，MIL-204）', () => {
+  const CONTRACT_TYPES = ['lease', 'management', 'master_lease', 'sublease'] as const;
+
+  it('四種合約的兩方席位標示都是法定稱謂，沒有甲方、乙方', () => {
+    const titles = Object.fromEntries(
+      CONTRACT_TYPES.map((type) => [type, partyOnlySeats(type).map((seat) => seat.areaLabel)]),
+    );
+    expect(titles).toEqual({
+      lease: ['出租人', '承租人'],
+      management: ['委託人', '受託人'],
+      master_lease: ['出租人', '包租業'],
+      sublease: ['包租業', '承租人'],
+    });
+  });
+
+  it('簽署序列的當事人席位標示也是法定稱謂，簽署進度用的簡稱不變', () => {
+    const result = evaluateRouting(undefined, 'lease');
+    if (!result.ok) throw new Error(result.reason);
+    // 簽署順序是承租人先簽
+    expect(result.seats.map((seat) => seat.areaLabel)).toEqual(['承租人', '出租人']);
+    expect(result.seats.map((seat) => seat.label)).toEqual(['乙方', '甲方']);
+  });
+
+  it('執業人員席位的標示照舊，帶法定稱謂', () => {
+    const result = evaluateRouting({ businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: true });
+    if (!result.ok) throw new Error(result.reason);
+    const practitioners = result.seats.filter((seat) => seat.role === 'practitioner');
+    expect(practitioners.map((seat) => seat.areaLabel)).toEqual([
+      '執業人員（租賃住宅管理人員）',
+      '執業人員（不動產經紀人）',
+    ]);
+  });
+
+  it('所有席位的標示都不含甲方、乙方', () => {
+    for (const type of CONTRACT_TYPES) {
+      const result = evaluateRouting(undefined, type);
+      const seats = result.ok ? result.seats : partyOnlySeats(type);
+      for (const seat of seats) expect(seat.areaLabel).not.toMatch(/甲方|乙方/);
+    }
   });
 });
