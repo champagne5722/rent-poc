@@ -310,6 +310,21 @@ describe('接受之後：業者讀得到物件', () => {
     expect((await getPropertyOne(jsonRequest('/x', 'GET'), ctx(subletId))).status).toBe(200);
   });
 
+  it('物件列的閘（properties_build_guard）：申請有效時業者能改分租單位的設備，結束之後丟 PE001', async () => {
+    const s = await submitted('master_lease');
+    expect((await accept(s.id)).status).toBe(200);
+    asPractice();
+    const row = ((await json(await getProperties())).data as Array<{ id: string }>)[0];
+    const created = await postSublet(jsonRequest('/x', 'POST', { label: '401', confirmed: true }), ctx(row.id));
+    expect(created.status).toBe(201);
+    const subletId = (await json(created)).data.id as string;
+    const equipment = JSON.stringify([{ name: '冷氣', quantity: 1 }]);
+    await sqlAs(practice, 'UPDATE org.properties SET equipment = $2::jsonb WHERE id = $1', [subletId, equipment]);
+    expect((await endAs('owner', s.id)).status).toBe(200);
+    // 申請無效之後，org_established_on 對業者是 false，閘關上
+    await expect(sqlAs(practice, 'UPDATE org.properties SET equipment = $2::jsonb WHERE id = $1', [subletId, '[]'])).rejects.toMatchObject({ code: 'PE001' });
+  });
+
   it('業者在受託的單位上，submittable_unit_ids 與屋主自己的列一致：有效時列入，結束後不列', async () => {
     const s = await submitted();
     expect(await sqlAs(practice, 'SELECT * FROM registry.submittable_unit_ids($1::text[])', [[s.units[0]]])).toEqual([]);
