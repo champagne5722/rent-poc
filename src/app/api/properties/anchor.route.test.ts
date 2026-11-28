@@ -220,7 +220,7 @@ describe('登錄回應一律相同（MIL-196，ADR-0028 決議 1、2、6）', ()
     expect(stripIds(over.text)).toBe(stripIds(fresh.text));
     expect(JSON.parse(fresh.text)).toEqual({ data: { id: expect.any(String), verification_status: 'pending_verification' } });
     // 回應與畫面不含「已在平台登錄」「已送審核」與審核單號
-    for (const r of [fresh, colliding, over]) expect(r.text).not.toMatch(/已在平台登錄|已送審核|審核單號|review|ticket|429/);
+    for (const r of [fresh, colliding, over]) expect(stripIds(r.text)).not.toMatch(/已在平台登錄|已送審核|審核單號|review|ticket|429/);
   });
 
   it('三種物件讀回來的對外狀態、欄位與顯示編碼格式相同，撞號者讀到自己填的建號', async () => {
@@ -250,7 +250,7 @@ describe('登錄回應一律相同（MIL-196，ADR-0028 決議 1、2、6）', ()
       [colliding.id, { rental_unit_id: await read(colliding.id) }],
       [over.id, { rental_unit_id: await read(over.id) }],
     ]);
-    expect(JSON.stringify(events)).not.toMatch(/collision|01234|04321/);
+    expect(stripIds(JSON.stringify(events))).not.toMatch(/collision|01234|04321/);
   });
 
   it('鍵重複的稽核事件寫在平台組織的鏈，payload 不含鍵、地址與對方的任何資料', async () => {
@@ -262,7 +262,7 @@ describe('登錄回應一律相同（MIL-196，ADR-0028 決議 1、2、6）', ()
     for (const e of platform) expect(e.payload).toEqual({ claimant_org_id: kit.orgB, review_item_id: expect.any(String) });
     const items = await ownerRows<{ id: string }>(`SELECT id FROM registry.review_items WHERE type = 'anchor_collision' ORDER BY created_at`);
     expect(platform.map((e) => e.payload.review_item_id)).toEqual(items.map((i) => i.id));
-    expect(JSON.stringify(platform)).not.toMatch(/01234|秘密|台北市/);
+    expect(stripIds(JSON.stringify(platform))).not.toMatch(/01234|秘密|台北市/);
     expect(JSON.stringify(platform)).not.toContain(aId);
     void colliding;
     void over;
@@ -542,7 +542,7 @@ describe('POST /api/properties/[id]/anchor-key（補建號與修正建號）', (
       const keyEvents = events.filter((e) => e.action !== 'property.create');
       expect(keyEvents.map((e) => e.action)).toEqual(['property.anchor_key', 'property.anchor_key', 'property.anchor_key']);
       expect(keyEvents.map((e) => e.object_id)).toEqual(ids);
-      expect(JSON.stringify(events)).not.toMatch(/collision|01234|04321/);
+      expect(stripIds(JSON.stringify(events))).not.toMatch(/collision|01234|04321/);
       expect(await platformCollisionEvents()).toHaveLength(2);
     });
 
