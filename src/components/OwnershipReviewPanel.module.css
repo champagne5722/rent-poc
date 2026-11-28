@@ -13,3 +13,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* 判定表單裡的所有權部區塊，與上下的欄位保持同一個間距 */
+.rosterBlock {
+  margin-block-end: var(--space-lg);
+}

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { KEYED_ANCHOR, ownership, registration } from '@/components/registration/registration-fixtures';
 import type { PropertyDetailData } from '@/lib/property-detail-load';
-import type { Property, PropertyStage } from '@/lib/types';
+import type { Property, PropertyOwnershipRoster, PropertyStage } from '@/lib/types';
 import OwnershipPanel from './OwnershipPanel';
 import PropertyDetail from './PropertyDetail';
 import AnchorPanel from './property/AnchorPanel';
@@ -66,6 +66,39 @@ describe('物件詳情頁：所有權已變更', () => {
   });
 });
 
+// antd 的按鈕在兩個中文字之間插入空白，所以標記是「封 存」。
+describe('物件詳情頁：封存的入口（MIL-233）', () => {
+  it('所有權已變更：頁首有封存，沒有新增分租單位，也沒有刪除', () => {
+    const html = render('ownership_changed');
+    expect(html).toContain('<span>封 存</span>');
+    expect(html).not.toContain('<span>新增分租單位</span>');
+    expect(html).not.toContain('刪除');
+  });
+
+  it('一般的物件：頁首有新增分租單位與封存，沒有刪除', () => {
+    const html = render('property');
+    expect(html).toContain('<span>新增分租單位</span>');
+    expect(html).toContain('<span>封 存</span>');
+    expect(html).not.toContain('刪除');
+  });
+
+  it('封存是預設按鈕，不用 primary 或 danger 樣式', () => {
+    for (const stage of ['property', 'ownership_changed'] as const) {
+      const button = render(stage).match(/<button[^>]*><span>封 存<\/span><\/button>/)?.[0] ?? '';
+      expect(button).not.toBe('');
+      expect(button).not.toContain('ant-btn-primary');
+      expect(button).not.toContain('dangerous');
+    }
+  });
+
+  it('已封存的物件不再顯示封存', () => {
+    const base = data('ownership_changed');
+    const html = renderToStaticMarkup(createElement(PropertyDetail, { ...base, property: { ...base.property, archived_at: '2026-11-28T00:00:00.000Z' } }));
+    expect(html).toContain('已封存');
+    expect(html).not.toContain('<span>封 存</span>');
+  });
+});
+
 describe('物件詳情頁：一般的物件', () => {
   it('有新增分租單位與建立案件的入口，標籤是核對狀態', () => {
     const html = render('property');
@@ -100,5 +133,44 @@ describe('建號與謄本區塊：所有權已變更時唯讀', () => {
     const out = html(false);
     expect(out).toContain('修正建號');
     expect(out).toContain('送出謄本');
+  });
+});
+
+// 所有權部區塊（MIL-223 畫面段）：在分頁之上，所以靜態輸出看得到。
+describe('物件詳情頁：所有權部區塊', () => {
+  const withRoster = (roster: PropertyOwnershipRoster | null) =>
+    renderToStaticMarkup(createElement(PropertyDetail, { ...data('property'), roster }));
+
+  it('roster 是 null（還沒核對通過或不是共有人）：沒有區塊', () => {
+    expect(withRoster(null)).not.toContain('共有人數');
+  });
+
+  it('共有：顯示類型、共有人數、每一列與自己的那一列', () => {
+    const html = withRoster({
+      ownership_type: 'common',
+      printed_on: '2026-11-20',
+      recorded: true,
+      row_count: 2,
+      rows: [
+        { row_no: 1, registration_seq: '0001', holder_masked: '王○明', share_num: 1, share_den: 2, share_presumed: false, is_mine: true },
+        { row_no: 2, registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 2, share_presumed: false, is_mine: false },
+      ],
+    });
+    expect(html).toContain('共有人數');
+    expect(html).toContain('2 人');
+    expect(html).toContain('王○華');
+    expect(html).toContain('你的這一列');
+  });
+
+  it('單獨所有：只顯示「單獨所有」', () => {
+    const html = withRoster({
+      ownership_type: 'sole',
+      printed_on: null,
+      recorded: false,
+      row_count: 1,
+      rows: [{ row_no: 1, registration_seq: null, holder_masked: '王○明', share_num: 1, share_den: 1, share_presumed: false, is_mine: true }],
+    });
+    expect(html).toContain('單獨所有');
+    expect(html).not.toContain('共有人數');
   });
 });

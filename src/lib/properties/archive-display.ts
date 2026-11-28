@@ -1,0 +1,32 @@
+// 物件封存的畫面文字與請求（MIL-233）。物件列表與物件詳情頁共用，兩處的確認文字一致。
+// 已成立的物件（階段是 property 或 ownership_changed）不能刪除，只能封存。
+// 呼叫 DELETE /api/properties/[id]，伺服端對已成立的物件一律封存，不會永久刪除資料。
+// 登錄申請不走這裡，申請的動作是「收回」（registration-display.ts）。
+
+export const ARCHIVE_CONFIRM = {
+  title: '確定封存此物件？',
+  description: '封存後，物件唯讀。已建立的案件與合約不會取消。開啟「顯示已封存」能再看到它。',
+  ok: '封存',
+  cancel: '取消',
+} as const;
+
+export const ARCHIVE_BUTTON_TEXT = '封存';
+export const PROPERTY_ARCHIVED_MESSAGE = '物件已封存';
+export const ARCHIVE_FAILED_MESSAGE = '封存失敗';
+
+/** 詳情頁封存後回到的頁面。預設列表看不到已封存的物件。 */
+export const PROPERTIES_LIST_HREF = '/properties';
+
+export type ArchiveOutcome = { kind: 'archived' } | { kind: 'failed'; message: string };
+
+/** 送出封存請求。網路錯誤與伺服端錯誤都回 failed，由呼叫端顯示訊息。 */
+export async function requestArchive(id: string, fetcher: typeof fetch = fetch): Promise<ArchiveOutcome> {
+  try {
+    const res = await fetcher(`/api/properties/${id}`, { method: 'DELETE' });
+    const json: { error?: string } = await res.json().catch(() => ({}));
+    if (!res.ok) return { kind: 'failed', message: json.error ?? ARCHIVE_FAILED_MESSAGE };
+    return { kind: 'archived' };
+  } catch {
+    return { kind: 'failed', message: ARCHIVE_FAILED_MESSAGE };
+  }
+}

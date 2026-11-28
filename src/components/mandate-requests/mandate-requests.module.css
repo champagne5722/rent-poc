@@ -71,3 +71,45 @@ label.managerOption {
     width: 100%;
   }
 }
+
+/* 屋主端的主要按鈕與可按的目標：手機上至少 44 px 高（DESIGN.md 的 xl 加 sm） */
+.touchTarget {
+  min-block-size: calc(var(--space-xl) + var(--space-sm));
+}
+
+/* 屋主的三個步驟（MIL-224）：與下方內容隔開 */
+.steps {
+  padding: var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+/* 不能選的租賃單位：整列不能按，文字降一階，旁邊有說明 */
+.unitDisabled {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  inline-size: 100%;
+  min-block-size: calc(var(--space-xxl) + var(--space-sm));
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+/* 長地址與長名稱在窄螢幕換行，不撐出水平捲動 */
+.wrap {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 送出按鈕停用時，旁邊的說明 */
+.blockedText {
+  margin: 0;
+}
+
+/* 不能選的原因：長句在窄螢幕換行 */
+.reason {
+  overflow-wrap: anywhere;
+}

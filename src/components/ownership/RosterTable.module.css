@@ -1,0 +1,33 @@
+/* 所有權部的唯讀表格（MIL-223 畫面段）。審核台與物件頁共用。尺寸與顏色引用 DESIGN.md 的 CSS 變數。 */
+
+.wrap {
+  overflow-x: auto;
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.table caption {
+  padding-block-end: var(--space-xs);
+  text-align: start;
+  color: var(--color-ink-muted);
+}
+
+.table th,
+.table td {
+  padding: var(--space-xs) var(--space-sm);
+  border-block-end: 1px solid var(--color-hairline);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table th {
+  font-weight: var(--type-section-title-weight);
+  color: var(--color-ink-muted);
+}
+
+.note {
+  color: var(--color-ink-muted);
+}

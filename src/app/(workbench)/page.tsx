@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import Workbench from '@/components/Workbench';
 import EmptyState from '@/components/page/EmptyState';
 import PageHeader from '@/components/page/PageHeader';
+import { loadOwnerRequestReminders } from '@/lib/mandate-requests/owner-reminders';
 import { loadWorkbench, type WorkbenchLoad } from '@/lib/workbench-load';
 import { Unauthenticated } from '@/lib/request-context';
 
@@ -27,5 +28,7 @@ export default async function WorkbenchPage() {
       </>
     );
   }
-  return <Workbench contracts={result.contracts} progress={result.progress} propertyCount={result.propertyCount} />;
+  // 屋主還沒送出的申請提示（MIL-224）。業者與其他組織回空陣列，不顯示
+  const requestReminders = await loadOwnerRequestReminders();
+  return <Workbench contracts={result.contracts} progress={result.progress} propertyCount={result.propertyCount} requestReminders={requestReminders} />;
 }

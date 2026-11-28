@@ -88,6 +88,13 @@ describe('登錄申請詳情：入口', () => {
     expect(html).toContain('收回申請');
   });
 
+  it.each(STEPS)('%s：動作是收回，沒有封存與刪除（MIL-233）', (step) => {
+    const html = render(registrationDetail('R1', step));
+    expect(html).toContain('收回申請');
+    expect(html).not.toContain('封存');
+    expect(html).not.toContain('刪除');
+  });
+
   it('收回的確認文字是固定的', () => {
     // 確認視窗按下按鈕才出現，這裡只確認文字常數沒有改成別的說法
     expect(WITHDRAW_CONFIRM.title).toBe('確定收回這份登錄申請？');
