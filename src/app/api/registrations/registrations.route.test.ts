@@ -49,7 +49,7 @@ const KEY_2 = { ...KEY, buildingNo: '2222' };
 
 const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
-const req = (init?: RequestInit) => new NextRequest('http://localhost/x', init);
+const req = (init?: ConstructorParameters<typeof NextRequest>[1]) => new NextRequest('http://localhost/x', init);
 const inOrg = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>): Promise<T> => withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, fn);
 
 // 營運者：與 ownership/test-kit 相同的固定使用者，直接走判定函式

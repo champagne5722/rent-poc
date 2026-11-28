@@ -5,7 +5,10 @@ import { actAs, actAsParty, setupRouteDb, type RouteDb } from '@/lib/pg/route-te
 import { statusPresentation } from '@/lib/status-presentation';
 import type { PropertyGroup } from '@/lib/types';
 import { POST as addSublet } from './[id]/sublet-units/route';
-import { GET as getList, POST } from './route';
+import { GET as getListRoute, POST } from './route';
+
+// MIL-221：這個測試的物件多半是登錄申請。預設的物件列表只列已成立的物件，所以測試讀列表時帶 include=registrations
+const getList = (request?: NextRequest) => getListRoute(request ?? new NextRequest('http://localhost/api/properties?include=registrations'));
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
@@ -36,7 +39,7 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (method: string, url = 'http://localhost/api/properties', payload?: unknown) =>
   new NextRequest(url, { method, body: payload === undefined ? undefined : JSON.stringify(payload) });
 
-const groupsText = async () => (await getList(req('GET', 'http://localhost/api/properties?group=object'))).text();
+const groupsText = async () => (await getList(req('GET', 'http://localhost/api/properties?group=object&include=registrations'))).text();
 const groups = async (): Promise<Group[]> => (JSON.parse(await groupsText()) as { data: Group[] }).data;
 
 async function register(name: string, key: Record<string, string>): Promise<string> {
@@ -86,8 +89,9 @@ describe('依物件分組的讀取', () => {
     const whole = await createPropertyAt(kit, 'verified');
     await sublet(whole, '301');
     const [group] = await groups();
-    expect(Object.keys(group).sort()).toEqual(['address', 'anchor', 'id', 'units', 'verification_status']);
+    expect(Object.keys(group).sort()).toEqual(['address', 'anchor', 'id', 'stage', 'units', 'verification_status']);
     expect(group.verification_status).toBe('verified');
+    expect(group.stage).toBe('property');
     expect(group.anchor).toMatchObject({ city_code: 'A', town_code: '02', section_code: '0021', section_name: '龍泉 一' });
     expect(group.address).toBe('台北市大安區某路 1 號');
     for (const unit of group.units) {
@@ -163,7 +167,7 @@ describe('依物件分組的讀取', () => {
 
   it('不是組織身分回 403', async () => {
     actAsParty();
-    expect((await getList(req('GET', 'http://localhost/api/properties?group=object'))).status).toBe(403);
+    expect((await getList(req('GET', 'http://localhost/api/properties?group=object&include=registrations'))).status).toBe(403);
   });
 });
 
