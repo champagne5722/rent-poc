@@ -49,6 +49,12 @@ describe('登錄申請列表', () => {
     expect(held.replaceAll('R2', 'R1')).toBe(normal);
   });
 
+  it('登錄申請沒有封存與刪除的動作（MIL-233）', () => {
+    const html = render([registration('R1', 'awaiting_transcript'), registration('R2', 'under_review'), registration('R3', 'failed')]);
+    expect(html).not.toContain('封存');
+    expect(html).not.toContain('刪除');
+  });
+
   it('沒有申請時，顯示空狀態說明與登錄物件的按鈕', () => {
     const html = render([]);
     expect(html).toContain(REGISTRATIONS_EMPTY_TEXT);

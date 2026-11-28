@@ -66,6 +66,39 @@ describe('物件詳情頁：所有權已變更', () => {
   });
 });
 
+// antd 的按鈕在兩個中文字之間插入空白，所以標記是「封 存」。
+describe('物件詳情頁：封存的入口（MIL-233）', () => {
+  it('所有權已變更：頁首有封存，沒有新增分租單位，也沒有刪除', () => {
+    const html = render('ownership_changed');
+    expect(html).toContain('<span>封 存</span>');
+    expect(html).not.toContain('<span>新增分租單位</span>');
+    expect(html).not.toContain('刪除');
+  });
+
+  it('一般的物件：頁首有新增分租單位與封存，沒有刪除', () => {
+    const html = render('property');
+    expect(html).toContain('<span>新增分租單位</span>');
+    expect(html).toContain('<span>封 存</span>');
+    expect(html).not.toContain('刪除');
+  });
+
+  it('封存是預設按鈕，不用 primary 或 danger 樣式', () => {
+    for (const stage of ['property', 'ownership_changed'] as const) {
+      const button = render(stage).match(/<button[^>]*><span>封 存<\/span><\/button>/)?.[0] ?? '';
+      expect(button).not.toBe('');
+      expect(button).not.toContain('ant-btn-primary');
+      expect(button).not.toContain('dangerous');
+    }
+  });
+
+  it('已封存的物件不再顯示封存', () => {
+    const base = data('ownership_changed');
+    const html = renderToStaticMarkup(createElement(PropertyDetail, { ...base, property: { ...base.property, archived_at: '2026-11-28T00:00:00.000Z' } }));
+    expect(html).toContain('已封存');
+    expect(html).not.toContain('<span>封 存</span>');
+  });
+});
+
 describe('物件詳情頁：一般的物件', () => {
   it('有新增分租單位與建立案件的入口，標籤是核對狀態', () => {
     const html = render('property');
