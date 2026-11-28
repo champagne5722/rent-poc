@@ -116,7 +116,7 @@ describe('checkSendPreconditions：同一人兼任合併後再檢查 email', () 
     const tenant = { ...TENANT, email: CHEN_EMAIL };
     const result = checkSendPreconditions(facts({ signers: [tenant, MANAGER, LESSOR_IS_CHEN] }));
     expect(result.reasons.map((r) => r.code)).toEqual(['duplicate_email']);
-    expect(result.reasons[0].message).toBe('簽署人的 email 重複：chen@beichen.example.com（乙方、執業人員）');
+    expect(result.reasons[0].message).toBe('簽署人的 email 重複：chen@beichen.example.com（承租人、執業人員）');
   });
 
   it('執業人員同時是相對人（乙方）：不是執業主體的當事人，不合併，被擋下', () => {

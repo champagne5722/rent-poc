@@ -1,7 +1,7 @@
 // 領域型別與詞彙，術語定義見 repo 根目錄 GLOSSARY.md
 
 import type { BusinessType } from './cases';
-import { TERMS } from './labels';
+import { PRACTITIONER_TITLE, TERMS } from './labels';
 import type { StatusAnnex } from './status-annex/types';
 
 export const PROPERTY_TYPES = ['整層住家', '套房', '雅房'] as const;
@@ -565,20 +565,6 @@ export type ContractFields =
 export const SIGNER_ROLES = ['party_a', 'party_b', 'practitioner'] as const;
 export type SignerRole = (typeof SIGNER_ROLES)[number];
 
-/**
- * 簽署角色的舊稱呼：當事人是「甲方」「乙方」，與合約類型無關。
- * 合約文件與簽署欄一律用法定稱謂（ADR-0030 決議 7、MIL-204），從 `src/lib/labels` 的 `signerRoleTitle(role, contractType)` 取。
- * 這個常數只留給還沒改的進度文字、通知與事件備註（B1：已寫入資料庫的備註不改），不得用在新程式碼與合約文件。
- * 呼叫端的清單由 `src/lib/signer-role-labels.guard.test.ts` 守住：新增呼叫端或清單過期都會失敗。
- *
- * @deprecated 用 `signerRoleTitle(role, contractType)`。
- */
-export const SIGNER_ROLE_LABELS: Record<SignerRole, string> = {
-  party_a: '甲方',
-  party_b: '乙方',
-  practitioner: '執業人員',
-};
-
 // 合約當事人的簽署角色。簽署區編輯器與範本簽署欄只有這兩種，執業人員的簽署欄屬 P0-12。
 export const CONTRACT_PARTY_ROLES = ['party_a', 'party_b'] as const satisfies readonly SignerRole[];
 export type ContractPartyRole = (typeof CONTRACT_PARTY_ROLES)[number];
@@ -717,11 +703,12 @@ export const CONTRACT_EVENT_TYPE_LABELS: Record<ContractEventType, string> = {
 export const CONTRACT_EVENT_ACTORS = ['landlord', 'tenant', 'system', ...SIGNER_ROLES] as const;
 export type ContractEventActor = (typeof CONTRACT_EVENT_ACTORS)[number];
 
-export const CONTRACT_EVENT_ACTOR_LABELS: Record<ContractEventActor, string> = {
+// 簽署角色 party_a、party_b 的稱謂依合約類型決定，不在這張表：用 `contract-detail.ts` 的 `contractEventActorLabel(actor, contractType)`（MIL-232）。
+export const CONTRACT_EVENT_ACTOR_LABELS: Record<Exclude<ContractEventActor, ContractPartyRole>, string> = {
   landlord: TERMS.lessor,
   tenant: TERMS.lessee,
   system: '系統',
-  ...SIGNER_ROLE_LABELS,
+  practitioner: PRACTITIONER_TITLE,
 };
 
 export interface ContractEvent {

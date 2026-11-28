@@ -33,7 +33,6 @@ import type {
   SignatureField,
 } from './types';
 import { signerRoleTitle, type ContractType } from './labels';
-import { SIGNER_ROLE_LABELS } from './types';
 
 export const WIZARD_STEPS = [
   { key: 'property', title: '物件與範本' },
@@ -169,7 +168,7 @@ function fieldsBlockReason(
   const skipped = new Set([...unassigned, ...serverFilled].flatMap((role) => partyFieldLabels(contractType, role)));
   const missing = missingFieldLabels(fields, contractType, attachments).filter((label) => !skipped.has(label));
   if (missing.length) return `請先完成欄位：${missing.join('、')}`;
-  if (unassigned.length) return `請先指派${SIGNER_ROLE_LABELS[unassigned[0]]}的當事人簽署人`;
+  if (unassigned.length) return `請先指派${signerRoleTitle(unassigned[0], contractType)}的當事人簽署人`;
   return null;
 }
 
@@ -210,7 +209,7 @@ function assignmentReasons(
       continue;
     }
     const partyRole = partyRoleOfEntitySource(seat.practitioner.entitySource);
-    if (partyRole && !assignment.partySignerId) reasons.push(`尚未指派${SIGNER_ROLE_LABELS[partyRole]}的當事人簽署人`);
+    if (partyRole && !assignment.partySignerId) reasons.push(`尚未指派${signerRoleTitle(partyRole, contractType)}的當事人簽署人`);
   }
   return reasons;
 }
@@ -275,7 +274,7 @@ function isPartiesOnlySequence(steps: readonly { role: string }[]): boolean {
 /**
  * 確認頁的簽署順序說明，由簽署序列產生（MIL-72）。
  * 只有甲乙雙方時說誰先簽；有執業人員時依序列出簽署人，兼任的簽署人只列一次（MIL-76）。
- * 自管租賃合約的序列是乙方、甲方，產生的文字與原本寫死的「乙方先簽」說明相同。
+ * 自管租賃合約的序列是承租人、出租人，產生的文字與 `TENANT_FIRST_NOTICE` 相同。
  */
 export function signingSequenceNotice(
   fields: ContractFields,
@@ -286,14 +285,14 @@ export function signingSequenceNotice(
   const steps = confirmSequence(fields, contractType, merges);
   if (isPartiesOnlySequence(steps)) {
     const [first, second] = steps;
-    return `送簽後由${first.fullLabel}先簽，${first.label}完成後才輪到${second.fullLabel}簽署，雙方都簽完合約才成立。`;
+    return `送簽後由${first.fullLabel}先簽，完成後才輪到${second.fullLabel}簽署，雙方都簽完合約才成立。`;
   }
   const order = steps.map((step) => step.fullLabel).join('、');
   const onlyOnce = merges.length > 0 ? '兼任者只簽一次，' : '';
   return `送簽後依序簽署：${order}。每位簽完才輪到下一位，${onlyOnce}全部簽完合約才成立。`;
 }
 
-/** 確認頁簽署順序說明的標題：兩方是「乙方先簽」，其餘是「依序簽署」。 */
+/** 確認頁簽署順序說明的標題：兩方是「承租人先簽」這類句子（稱謂依合約類型），其餘是「依序簽署」。 */
 export function signingSequenceTitle(
   fields: ContractFields,
   contractType: ContractType = DEFAULT_CONTRACT_TYPE,

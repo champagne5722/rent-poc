@@ -4,7 +4,7 @@
 // 文件上顯示法定稱謂，不印「甲方」「乙方」（ADR-0030 決議 7）。
 
 import { blank, documentUsesStatutoryTitles } from './contract-clauses';
-import { documentNameOf, partyLabels } from './labels';
+import { PRACTITIONER_TITLE, documentNameOf, partyLabels } from './labels';
 import { buildMasterLeaseClauses } from './master-lease-clauses';
 import { BODY_SIZE, type PdfPageMap } from './pdf-layout';
 import { drawStatusAnnex } from './pdf-status-annex';
@@ -12,7 +12,6 @@ import { createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './p
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
 import { evaluateRouting, partyOnlySeats, printOrder, type SeatView } from './signature-routing';
 import type { StatusAnnex } from './status-annex';
-import { SIGNER_ROLE_LABELS } from './types';
 import { buildSubleaseClauses } from './sublease-clauses';
 import type { MasterLeaseContractFields, SubleaseContractFields } from './types';
 
@@ -28,9 +27,9 @@ const TITLES: Record<LeaseFamilyPdfType, { legacyTitle: string; matter: string }
 const UNSPECIFIED_PRACTITIONER_SEAT: SeatView = {
   ruleId: '',
   role: 'practitioner',
-  label: SIGNER_ROLE_LABELS.practitioner,
-  fullLabel: SIGNER_ROLE_LABELS.practitioner,
-  areaLabel: SIGNER_ROLE_LABELS.practitioner,
+  label: PRACTITIONER_TITLE,
+  fullLabel: PRACTITIONER_TITLE,
+  areaLabel: PRACTITIONER_TITLE,
 };
 
 /** 另存於合約欄位以外的內容。現況確認附件存在轉租合約的欄位，由呼叫端決定要不要印（statusAnnexOf）。 */

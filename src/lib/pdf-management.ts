@@ -83,7 +83,7 @@ export async function generateManagementPdfWithPages(
 
   // 簽署欄：另起一頁，落點與租賃合約的簽署欄共用 signatureBlockLayout
   drawSignatureBlock(w, printedSeats(fields), (seat) => {
-    const partyTitle = (role: 'party_a' | 'party_b') => (statutory ? signerRoleTitle(role, 'management') : seat.fullLabel);
+    const partyTitle = (role: 'party_a' | 'party_b') => (statutory ? signerRoleTitle(role, 'management') : role === 'party_a' ? LABELS.partyAFull : LABELS.partyBFull);
     if (seat.role === 'party_a') return [`${partyTitle('party_a')}：${blank(fields.mandatorName)}`, `Email：${blank(fields.mandatorEmail)}`];
     if (seat.role === 'party_b') return [`${partyTitle('party_b')}：${blank(fields.mandataryName)}`, `Email：${blank(fields.mandataryEmail)}`];
     return practitionerBlockLines(seat, practitioners[seat.ruleId]);

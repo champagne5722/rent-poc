@@ -301,10 +301,10 @@ describe('簽署序列與改之前相同（簽章分流規則表不動）', () =
       'lease.master_lease.practitioner',
       'lease.master_lease.party_a',
     ]);
-    expect(master.seats[0].fullLabel).toBe('甲方（出租人）');
-    expect(master.seats[2].fullLabel).toBe('乙方（包租業）');
-    expect(sub.seats[0].fullLabel).toBe('乙方（承租人）');
-    expect(sub.seats[2].fullLabel).toBe('甲方（包租業）');
+    expect(master.seats[0].fullLabel).toBe('出租人');
+    expect(master.seats[2].fullLabel).toBe('包租業');
+    expect(sub.seats[0].fullLabel).toBe('承租人');
+    expect(sub.seats[2].fullLabel).toBe('包租業');
   });
 
   it('分流條件快照的舊欄位互相矛盾時，新類型仍看合約類型', () => {

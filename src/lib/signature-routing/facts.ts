@@ -19,6 +19,15 @@ export type RoutingFactsResult =
   | { ok: true; facts: RoutingFacts }
   | { ok: false; code: 'invalid_shape' | 'undefined_combination'; reason: string };
 
+/**
+ * 分流事實對應的合約類型，用來取當事人的法定稱謂（MIL-232）。
+ * 租賃與委託管理文件的案件種類與合約類型同名。E 線的點交、結算與退還證明沒有自己的合約類型，
+ * 當事人是屋主與承租人，取租賃的稱謂。
+ */
+export function contractTypeOfFacts(facts: RoutingFacts): ContractType {
+  return facts.documentType === 'lease' || facts.documentType === 'management' ? facts.caseKind : 'lease';
+}
+
 /** 沒有分流條件的合約（含 MIL-66 之前建立的）視為自管租賃合約。 */
 export const DEFAULT_ROUTING: ContractRoutingConditions = {
   businessType: 'self_managed',
