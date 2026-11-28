@@ -12,7 +12,8 @@ import styles from '@/components/contract-wizard/steps.module.css';
 import type { SeatOption, SeatOptions } from '@/lib/practitioner-assignment/service';
 import type { MergedSeats } from '@/lib/signature-routing';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
-import { SIGNER_ROLE_LABELS, type ContractPartyRole } from '@/lib/types';
+import { PRACTITIONER_TITLE, signerRoleTitle, type ContractType } from '@/lib/labels';
+import type { ContractPartyRole } from '@/lib/types';
 
 /** 同一人兼任而合併的席位（送簽前評估的 merges），附兼任者的姓名給畫面提示。 */
 export type MergedSeatNotice = MergedSeats & { name: string };
@@ -24,6 +25,8 @@ export interface PartySignerPick {
 }
 
 interface Props {
+  /** 合約類型，決定當事人的法定稱謂（MIL-204）。 */
+  contractType: ContractType;
   options: SeatOptions | null;
   /** 草稿中的選擇，可能還沒選完。 */
   assignments: readonly PractitionerAssignmentInput[];
@@ -44,6 +47,7 @@ function replaceSlot(
 }
 
 function SeatAssignment({
+  contractType,
   seat,
   current,
   onAssign,
@@ -51,6 +55,7 @@ function SeatAssignment({
   merged,
   disabled,
 }: {
+  contractType: ContractType;
   seat: SeatOption;
   current: PractitionerAssignmentInput | undefined;
   onAssign: (next: PractitionerAssignmentInput) => void;
@@ -103,7 +108,7 @@ function SeatAssignment({
         </Col>
         {seat.partyRole && (
           <Col span={12}>
-            <Form.Item label={`${SIGNER_ROLE_LABELS[seat.partyRole]}的當事人簽署人`} className={styles.flush}>
+            <Form.Item label={`${signerRoleTitle(seat.partyRole, contractType)}的當事人簽署人`} className={styles.flush}>
               <Select
                 disabled={disabled || !entity}
                 placeholder={entity ? '選擇當事人簽署人' : '請先選擇執業主體'}
@@ -151,7 +156,7 @@ function SeatAssignment({
         <Alert
           type="info"
           showIcon
-          title={`${merged.name}同時是${SIGNER_ROLE_LABELS[merged.partyRole]}的當事人簽署人與${SIGNER_ROLE_LABELS.practitioner}`}
+          title={`${merged.name}同時是${signerRoleTitle(merged.partyRole, contractType)}的當事人簽署人與${PRACTITIONER_TITLE}`}
           description="送簽時合併為一位簽署人，只簽一次，兩個角色的簽名框都由這位簽署。簽章紀錄會標示兼任角色，合約歷程也會記下。"
         />
       )}
@@ -175,7 +180,7 @@ function SeatAssignment({
   );
 }
 
-export default function PractitionerAssignmentPanel({ options, assignments, onChange, onPartySigner, merges = [], disabled }: Props) {
+export default function PractitionerAssignmentPanel({ contractType, options, assignments, onChange, onPartySigner, merges = [], disabled }: Props) {
   if (!options) return <Skeleton active paragraph={{ rows: 3 }} title={false} />;
   if (!options.available) {
     return <Alert type="error" showIcon title="目前無法指派執業人員" description={options.reason} />;
@@ -199,6 +204,7 @@ export default function PractitionerAssignmentPanel({ options, assignments, onCh
       {options.seats.map((seat) => (
         <SeatAssignment
           key={seat.ruleId}
+          contractType={contractType}
           seat={seat}
           current={assignments.find((a) => a.slot === seat.ruleId)}
           onAssign={(next) => onChange(replaceSlot(assignments, seat.ruleId, next))}

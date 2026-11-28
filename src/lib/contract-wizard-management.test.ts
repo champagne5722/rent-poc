@@ -92,7 +92,7 @@ describe('委託管理合約的 wizard 檢核', () => {
       fields: FIELDS,
       signatureFields: [field('party_a', 'management.managed.party_a')],
     });
-    expect(reason).toBe('請為下列簽署席位各設定至少一個簽名框：執業人員（租賃住宅管理人員）、乙方（受託人）');
+    expect(reason).toBe('請為下列簽署席位各設定至少一個簽名框：執業人員（租賃住宅管理人員）、受託人');
   });
 
   it('送簽前的擋下原因一次列完：尚未指派執業人員與當事人簽署人', () => {

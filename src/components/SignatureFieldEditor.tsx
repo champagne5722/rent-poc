@@ -5,12 +5,8 @@ import { Rnd } from 'react-rnd';
 import { Alert, Button, Flex, Spin, Typography } from 'antd';
 import styles from './SignatureFieldEditor.module.css';
 import { DeleteOutlined } from '@ant-design/icons';
-import {
-  CONTRACT_PARTY_ROLES,
-  SIGNER_ROLE_LABELS,
-  type SignatureField,
-  type SignerRole,
-} from '@/lib/types';
+import { CONTRACT_PARTY_ROLES, type SignatureField, type SignerRole } from '@/lib/types';
+import { signerRoleTitle, type ContractType } from '@/lib/labels';
 import { printOrder, seatOfField, seatViewsMissingStatusAnnex, type SeatView } from '@/lib/signature-routing';
 import { pageMapFromTexts, type PdfPageMap } from '@/lib/pdf-layout';
 import {
@@ -25,7 +21,8 @@ import {
 
 // 簽署區域編輯器：pdf.js 逐頁渲染 + react-rnd 拖放簽名框。
 // 新增按鈕由簽署序列的席位驅動（ADR-0021 決議 5），每個席位一顆，新增的框寫入 slot。
-// 沒有給 seats 時（舊用法）只有甲方、乙方兩顆，框不帶 slot。按鈕依印列順序（甲方、乙方、執業人員）排，與簽署順序無關。
+// 沒有給 seats 時（舊用法）只有當事人兩顆，框不帶 slot。按鈕依印列順序（當事人 A、當事人 B、執業人員）排，與簽署順序無關。
+// 按鈕與簽名框的標示用法定稱謂（MIL-204），來源是 labels 的 signerRoleTitle 與席位的 areaLabel。
 // 簽名頁與現況確認附件頁由 PDF 文字判定（pdf-layout.ts 的 pageMapFromTexts），不用「最後一頁」推測（MIL-162）。
 // 讀完 PDF 後把頁面地圖回報給呼叫端（onPageMap），wizard 用它檢查附件頁有沒有執業人員的簽名框。
 // 內部座標一律存「相對該頁的比例」（原點左上、y 向下）；
@@ -36,8 +33,10 @@ interface Props {
   value: SignatureField[];
   onChange?: (fields: SignatureField[]) => void;
   readOnly?: boolean;
-  /** 簽署序列的席位。沒有時是甲方、乙方兩個席位。 */
+  /** 簽署序列的席位。沒有時是兩個當事人席位。 */
   seats?: readonly SeatView[];
+  /** 合約類型，決定當事人的法定稱謂。沒有帶時是租賃合約。 */
+  contractType?: ContractType;
   /** PDF 載入完成後回報頁面地圖（簽名頁與現況確認附件頁的頁碼）。必須是穩定的函式（例如 useState 的 setter），否則每次繪製都會重新載入 PDF。 */
   onPageMap?: (pages: PdfPageMap) => void;
 }
@@ -73,14 +72,15 @@ interface ActiveGuides {
   guides: AlignGuide[];
 }
 
-/** 舊用法沒有簽署序列：只有甲方、乙方兩個席位，印列順序就是按鈕順序。 */
-const PARTY_ONLY_BUTTONS = CONTRACT_PARTY_ROLES.map((role) => ({
-  role,
-  slot: undefined as string | undefined,
-  label: SIGNER_ROLE_LABELS[role],
-}));
+/** 舊用法沒有簽署序列：只有兩個當事人席位，印列順序就是按鈕順序。 */
+const partyOnlyButtons = (contractType: ContractType) =>
+  CONTRACT_PARTY_ROLES.map((role) => ({
+    role,
+    slot: undefined as string | undefined,
+    label: signerRoleTitle(role, contractType),
+  }));
 
-export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly, seats, onPageMap }: Props) {
+export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly, seats, contractType = 'lease', onPageMap }: Props) {
   const [pages, setPages] = useState<RenderedPage[] | null>(null);
   const [pageMap, setPageMap] = useState<PdfPageMap | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -151,8 +151,8 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
 
   const layoutSeats = seats?.map((seat) => ({ role: seat.role, slot: seat.ruleId }));
   const buttons = seats
-    ? printOrder(seats).map((seat) => ({ role: seat.role, slot: seat.ruleId as string | undefined, label: seat.label }))
-    : PARTY_ONLY_BUTTONS;
+    ? printOrder(seats).map((seat) => ({ role: seat.role, slot: seat.ruleId as string | undefined, label: seat.areaLabel }))
+    : partyOnlyButtons(contractType);
 
   const addField = (signer: SignerRole, slot: string | undefined, page: number) => {
     const rect = defaultFieldRect({
@@ -175,7 +175,7 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
   };
 
   /** 簽名框上的文字：有簽署序列時用席位名稱，區分管理人員與經紀人。 */
-  const fieldLabel = (f: SignatureField) => (seats && seatOfField(f, seats)?.label) || SIGNER_ROLE_LABELS[f.signer];
+  const fieldLabel = (f: SignatureField) => (seats && seatOfField(f, seats)?.areaLabel) || signerRoleTitle(f.signer, contractType);
 
   const updateField = (id: string, patch: Partial<SignatureField>) => {
     emit(valueRef.current.map((f) => (f.id === id ? { ...f, ...patch } : f)));
@@ -200,8 +200,8 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
         <Alert
           type="warning"
           showIcon
-          title={`現況確認附件頁尚未放置${annexMissing.map((seat) => seat.label).join('、')}簽名框`}
-          description="包租租賃合約的現況確認附件必須由執業人員簽章。請在標示「現況確認附件頁」的那一頁新增簽名框。"
+          title={`現況確認附件頁尚未放置${annexMissing.map((seat) => seat.areaLabel).join('、')}簽名框`}
+          description="現況確認附件必須由執業人員簽章。請在標示「現況確認附件頁」的那一頁新增簽名框。"
         />
       )}
       {pages.map((page) => {

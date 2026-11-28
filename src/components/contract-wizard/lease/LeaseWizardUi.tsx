@@ -46,7 +46,7 @@ import {
 import { extraClauseLabel, usesEquipmentAnnex } from '@/lib/contract-clauses';
 import { equipmentAnnexSummary } from '@/lib/contract-detail';
 import { mergeEditableFields, upgradeDraftFields } from '@/lib/contract-types';
-import { TERMS } from '@/lib/labels';
+import { TERMS, documentNameOf } from '@/lib/labels';
 import {
   STATUS_ANNEX_NOTE_MAX,
   STATUS_ANNEX_STATUSES,
@@ -426,8 +426,8 @@ function LeaseFieldsStep({
               <Col span={12}>
                 <Form.Item
                   name="landlordName"
-                  label={`${labels.partyAFull}姓名`}
-                  rules={partyALocked ? [] : [{ required: true, message: '請輸入甲方姓名' }]}
+                  label={`${labels.partyA}姓名`}
+                  rules={partyALocked ? [] : [{ required: true, message: `請輸入${labels.partyA}姓名` }]}
                 >
                   <Input disabled={partyALocked} />
                 </Form.Item>
@@ -435,8 +435,8 @@ function LeaseFieldsStep({
               <Col span={12}>
                 <Form.Item
                   name="landlordEmail"
-                  label="甲方 Email"
-                  rules={partyALocked ? [] : [{ required: true, type: 'email', message: '請輸入有效的甲方 Email' }]}
+                  label={`${labels.partyA} Email`}
+                  rules={partyALocked ? [] : [{ required: true, type: 'email', message: `請輸入有效的${labels.partyA} Email` }]}
                 >
                   <Input disabled={partyALocked} />
                 </Form.Item>
@@ -444,8 +444,8 @@ function LeaseFieldsStep({
               <Col span={12}>
                 <Form.Item
                   name="tenantName"
-                  label={`${labels.partyBFull}姓名`}
-                  rules={partyBLocked ? [] : [{ required: true, message: '請輸入乙方姓名' }]}
+                  label={`${labels.partyB}姓名`}
+                  rules={partyBLocked ? [] : [{ required: true, message: `請輸入${labels.partyB}姓名` }]}
                 >
                   <Input disabled={partyBLocked} />
                 </Form.Item>
@@ -453,8 +453,8 @@ function LeaseFieldsStep({
               <Col span={12}>
                 <Form.Item
                   name="tenantEmail"
-                  label="乙方 Email"
-                  rules={partyBLocked ? [] : [{ required: true, type: 'email', message: '請輸入有效的乙方 Email' }]}
+                  label={`${labels.partyB} Email`}
+                  rules={partyBLocked ? [] : [{ required: true, type: 'email', message: `請輸入有效的${labels.partyB} Email` }]}
                 >
                   <Input disabled={partyBLocked} />
                 </Form.Item>
@@ -540,7 +540,7 @@ function LeaseFieldsStep({
         <Card size="small" title={`${STATUS_ANNEX_TITLE}（${STATUS_ANNEX_LEGAL_NAME}）`}>
           <Flex vertical gap="small">
             <Typography.Paragraph type="secondary" className={`type-caption ${styles.note}`}>
-              {contractType === LEASE_TYPE ? '包租租賃合約' : '轉租合約'}必附。每一項選擇狀態，有瑕疵的項目要填備註。附件另成一頁排在簽署欄之後，
+              {contractType === LEASE_TYPE ? `承租人是包租業者的${documentNameOf(LEASE_TYPE)}` : documentNameOf(contractType)}必附。每一項選擇狀態，有瑕疵的項目要填備註。附件另成一頁排在簽署欄之後，
               與合約同一份文件送簽，並由執業人員簽章。項目清單為第 {STATUS_ANNEX_VERSION} 版，待法務確認。
             </Typography.Paragraph>
             <StatusAnnexEditor annex={statusAnnex} onChange={changeStatusAnnex} />
@@ -570,12 +570,12 @@ function leaseSummaryItems(fields: LeaseUiFields, { labels }: SummaryContext, co
     { key: 'address', label: '地址', span: 2, children: fields.propertyAddress || '—' },
     {
       key: 'landlord',
-      label: labels.partyAFull,
+      label: labels.partyA,
       children: `${fields.landlordName}（${fields.landlordEmail}）`,
     },
     {
       key: 'tenant',
-      label: labels.partyBFull,
+      label: labels.partyB,
       children: `${fields.tenantName}（${fields.tenantEmail}）`,
     },
     { key: 'rent', label: '月租金', children: money(fields.rent) },

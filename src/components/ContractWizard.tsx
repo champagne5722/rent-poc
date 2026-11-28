@@ -15,7 +15,6 @@ import { useRouter } from 'next/navigation';
 import type { Contract, ContractFields, ContractRoutingConditions, SignatureField } from '@/lib/types';
 import type { MandateItem } from '@/lib/mandate-schedule';
 import type { PdfPageMap } from '@/lib/pdf-layout';
-import { SIGNER_ROLE_LABELS } from '@/lib/types';
 import SignatureFieldEditor from '@/components/SignatureFieldEditor';
 import RoutingConditionsPanel from '@/components/RoutingConditionsPanel';
 import PractitionerAssignmentPanel, { type PartySignerPick } from '@/components/PractitionerAssignmentPanel';
@@ -34,7 +33,7 @@ import {
 } from '@/lib/signature-routing';
 import { contractTypeDefinition } from '@/lib/contract-types';
 import { shortUlid } from '@/lib/pg/ulid';
-import type { ContractType, PartyLabels } from '@/lib/labels';
+import { signerRoleTitle, type ContractType, type PartyLabels } from '@/lib/labels';
 import {
   STEP_CONFIRM,
   STEP_FIELDS,
@@ -69,7 +68,7 @@ function CheckLine({ ok, text }: { ok: boolean; text: string }) {
  * 簽署區檢核：每個簽署席位至少一框，並列出每一框的簽署方與頁碼。
  * 兩方簽署序列（沒有執業人員）沿用原本的檢核文字，自管租賃合約的畫面不變。
  */
-function SignatureChecklist({
+export function SignatureChecklist({
   fields,
   signatureFields,
   labels,
@@ -87,20 +86,20 @@ function SignatureChecklist({
 }) {
   const evaluation = evaluateRouting(fields.routing, contractType);
   if (evaluation.ok && !isPartiesOnly(evaluation.seats)) {
-    return <SeatChecklist seats={evaluation.seats} signatureFields={signatureFields} withDetail={withDetail} pages={pages} />;
+    return <SeatChecklist seats={evaluation.seats} signatureFields={signatureFields} contractType={contractType} withDetail={withDetail} pages={pages} />;
   }
   const check = checkSignatureFields(signatureFields);
   return (
     <Flex vertical gap="small">
       <Flex vertical gap={4}>
-        <CheckLine ok={check.party_a > 0} text={`${labels.partyAFull}簽名框 ${check.party_a} 個`} />
-        <CheckLine ok={check.party_b > 0} text={`${labels.partyBFull}簽名框 ${check.party_b} 個`} />
+        <CheckLine ok={check.party_a > 0} text={`${labels.partyA}簽名框 ${check.party_a} 個`} />
+        <CheckLine ok={check.party_b > 0} text={`${labels.partyB}簽名框 ${check.party_b} 個`} />
       </Flex>
       {withDetail && signatureFields.length > 0 && (
         <Flex wrap gap={4} className={styles.chips}>
           {signatureFields.map((f) => (
             <Tag key={f.id}>
-              {SIGNER_ROLE_LABELS[f.signer]}・第 {f.page + 1} 頁
+              {signerRoleTitle(f.signer, contractType)}・第 {f.page + 1} 頁
             </Tag>
           ))}
         </Flex>
@@ -113,11 +112,13 @@ function SignatureChecklist({
 function SeatChecklist({
   seats,
   signatureFields,
+  contractType,
   withDetail,
   pages,
 }: {
   seats: readonly SeatView[];
   signatureFields: SignatureField[];
+  contractType: ContractType;
   withDetail?: boolean;
   pages?: PdfPageMap | null;
 }) {
@@ -126,21 +127,21 @@ function SeatChecklist({
     <Flex vertical gap="small">
       <Flex vertical gap={4}>
         {countFieldsBySeat(signatureFields, seats).map(({ seat, count }) => (
-          <CheckLine key={seat.ruleId} ok={count > 0} text={`${seat.fullLabel}簽名框 ${count} 個`} />
+          <CheckLine key={seat.ruleId} ok={count > 0} text={`${seat.areaLabel}簽名框 ${count} 個`} />
         ))}
         {annexPage !== null &&
           seats
             .filter((seat) => seat.requiresStatusAnnex)
             .map((seat) => {
               const count = signatureFields.filter((f) => f.page === annexPage && seatOfField(f, seats)?.ruleId === seat.ruleId).length;
-              return <CheckLine key={`annex-${seat.ruleId}`} ok={count > 0} text={`現況確認附件頁：${seat.fullLabel}簽名框 ${count} 個`} />;
+              return <CheckLine key={`annex-${seat.ruleId}`} ok={count > 0} text={`現況確認附件頁：${seat.areaLabel}簽名框 ${count} 個`} />;
             })}
       </Flex>
       {withDetail && signatureFields.length > 0 && (
         <Flex wrap gap={4} className={styles.chips}>
           {signatureFields.map((f) => (
             <Tag key={f.id}>
-              {seatOfField(f, seats)?.label ?? SIGNER_ROLE_LABELS[f.signer]}・第 {f.page + 1} 頁
+              {seatOfField(f, seats)?.areaLabel ?? signerRoleTitle(f.signer, contractType)}・第 {f.page + 1} 頁
             </Tag>
           ))}
         </Flex>
@@ -390,10 +391,11 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
     <Flex vertical gap="small">
       {lockedPartyRoles.length > 0 && (
         <Typography.Text type="secondary">
-          {lockedPartyRoles.map((role) => SIGNER_ROLE_LABELS[role]).join('、')}是執業主體，姓名與 Email 由下方選定的當事人簽署人帶入。
+          {lockedPartyRoles.map((role) => signerRoleTitle(role, contractType)).join('、')}是執業主體，姓名與 Email 由下方選定的當事人簽署人帶入。
         </Typography.Text>
       )}
       <PractitionerAssignmentPanel
+        contractType={contractType}
         options={practitionerData?.options ?? null}
         assignments={assignments}
         onChange={(next) => {
@@ -555,7 +557,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
           </Card>
           <Card
             size="small"
-            title={partiesOnly ? '在預覽上為甲乙雙方各拖放至少一個簽名框' : '在預覽上為每個簽署席位各拖放至少一個簽名框'}
+            title={partiesOnly ? `在預覽上為${labels.partyA}與${labels.partyB}各拖放至少一個簽名框` : '在預覽上為每個簽署席位各拖放至少一個簽名框'}
           >
             <SignatureFieldEditor
               pdfUrl={`/api/contracts/${contract.id}/pdf?v=${pdfVersion}`}
@@ -565,6 +567,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
                 markDirty();
               }}
               seats={seats}
+              contractType={contractType}
               onPageMap={setPageMap}
             />
           </Card>
