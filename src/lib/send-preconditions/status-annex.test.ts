@@ -6,14 +6,14 @@ import { checkStatusAnnexSignatureFields } from './status-annex';
 // 規則列的必要簽署區域頁包含現況確認附件頁（MIL-71、ADR-0018 決議 6）：
 // 執業人員在附件頁沒有簽署區域時，送簽被擋下並列出原因。
 
-/** 舊的分流條件換成案件種類（ADR-0030 決議 2）。預設是轉租案件，也就是舊的業務類型 master_lease。 */
-const lease = (extra: { businessType?: 'self_managed' | 'managed' | 'master_lease'; lesseeIsMasterLessor?: boolean; brokerMediated?: boolean } = {}): RoutingFacts => {
-  const brokerMediated = extra.brokerMediated ?? false;
-  const businessType = extra.businessType ?? 'master_lease';
-  if (businessType === 'master_lease') return { documentType: 'lease', caseKind: 'sublease', brokerMediated };
-  if (extra.lesseeIsMasterLessor) return { documentType: 'lease', caseKind: 'master_lease', brokerMediated };
-  return { documentType: 'lease', caseKind: 'lease', businessType, brokerMediated };
-};
+const lease = (businessType: 'self_managed' | 'managed'): RoutingFacts => ({
+  documentType: 'lease',
+  caseKind: 'lease',
+  businessType,
+  brokerMediated: false,
+});
+const sublease = (brokerMediated = false): RoutingFacts => ({ documentType: 'lease', caseKind: 'sublease', brokerMediated });
+const masterLease = (): RoutingFacts => ({ documentType: 'lease', caseKind: 'master_lease', brokerMediated: false });
 
 const PAGES = { pageCount: 4, signaturePage: 1, statusAnnexPage: 3 };
 
@@ -36,7 +36,7 @@ const MASTER_BODY: SignatureField[] = [
 
 describe('checkStatusAnnexSignatureFields', () => {
   it('執業人員在附件頁沒有簽署區域時擋下，並指出席位與原因', () => {
-    const reasons = checkStatusAnnexSignatureFields(lease(), MASTER_BODY, PAGES);
+    const reasons = checkStatusAnnexSignatureFields(sublease(), MASTER_BODY, PAGES);
     expect(reasons).toEqual([
       {
         code: 'status_annex_signature_missing',
@@ -48,35 +48,35 @@ describe('checkStatusAnnexSignatureFields', () => {
 
   it('執業人員在附件頁有簽署區域時通過，甲乙方在附件頁不必有', () => {
     const fields = [...MASTER_BODY, box('p2', 'practitioner', 3, 'lease.master_lease.practitioner')];
-    expect(checkStatusAnnexSignatureFields(lease(), fields, PAGES)).toEqual([]);
+    expect(checkStatusAnnexSignatureFields(sublease(), fields, PAGES)).toEqual([]);
   });
 
   it('框放在簽名頁或別的附件頁不算', () => {
     const fields = [...MASTER_BODY, box('p2', 'practitioner', 2, 'lease.master_lease.practitioner')];
-    expect(checkStatusAnnexSignatureFields(lease(), fields, PAGES)).toHaveLength(1);
+    expect(checkStatusAnnexSignatureFields(sublease(), fields, PAGES)).toHaveLength(1);
   });
 
   it('舊資料的簽署區域沒有 slot 時，歸同角色的第一個席位', () => {
     const fields = [...MASTER_BODY, box('p2', 'practitioner', 3)];
-    expect(checkStatusAnnexSignatureFields(lease(), fields, PAGES)).toEqual([]);
+    expect(checkStatusAnnexSignatureFields(sublease(), fields, PAGES)).toEqual([]);
   });
 
   it('不必附現況確認附件的組合不檢查', () => {
-    expect(checkStatusAnnexSignatureFields(lease({ businessType: 'self_managed' }), [], { ...PAGES, statusAnnexPage: null })).toEqual([]);
-    expect(checkStatusAnnexSignatureFields(lease({ businessType: 'managed' }), [], { ...PAGES, statusAnnexPage: null })).toEqual([]);
-    // 屋主與包租業者：自管、承租人是包租業者，有執業人員席位但不要求附件頁
+    expect(checkStatusAnnexSignatureFields(lease('self_managed'), [], { ...PAGES, statusAnnexPage: null })).toEqual([]);
+    expect(checkStatusAnnexSignatureFields(lease('managed'), [], { ...PAGES, statusAnnexPage: null })).toEqual([]);
+    // 包租案件（屋主與包租業者）有執業人員席位，但不要求附件頁
     expect(
-      checkStatusAnnexSignatureFields(lease({ businessType: 'self_managed', lesseeIsMasterLessor: true }), [], { ...PAGES, statusAnnexPage: null }),
+      checkStatusAnnexSignatureFields(masterLease(), [], { ...PAGES, statusAnnexPage: null }),
     ).toEqual([]);
   });
 
   it('必附但 PDF 沒有附件頁時也擋下（不該發生，但不放行）', () => {
-    const reasons = checkStatusAnnexSignatureFields(lease(), MASTER_BODY, { ...PAGES, statusAnnexPage: null });
+    const reasons = checkStatusAnnexSignatureFields(sublease(), MASTER_BODY, { ...PAGES, statusAnnexPage: null });
     expect(reasons.map((r) => r.code)).toEqual(['status_annex_signature_missing']);
   });
 
-  it('居間加包租有四位：只要求管理人員席位，經紀人席位不必在附件頁簽署', () => {
-    const facts = lease({ brokerMediated: true });
+  it('轉租案件加居間有四位：只要求管理人員席位，經紀人席位不必在附件頁簽署', () => {
+    const facts = sublease(true);
     const fields = [
       ...MASTER_BODY,
       box('k', 'practitioner', 1, 'lease.broker'),
@@ -91,7 +91,7 @@ describe('checkStatusAnnexSignatureFields', () => {
   });
 
   it('同一人兼任（甲方簽署人兼專任管理人員）：附件頁的框歸合併後的那一位簽署人，仍只要求管理人員席位', () => {
-    const facts = lease();
+    const facts = sublease();
     const route = routeSignatures(facts);
     const plan = (route as { plan: SignaturePlan }).plan;
     const chen = { partyId: 'party-chen', entityId: 'org-a' };

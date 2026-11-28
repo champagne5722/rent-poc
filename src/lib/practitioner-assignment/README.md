@@ -44,7 +44,7 @@ checkSendPreconditions(facts: SendPreconditionFacts): SendPreconditionResult
 - 判定事實的業別層是查詢時指定的那一種業別（`licenseKind`），因為執業主體得兼營。
 - `credentialStatusAt` 的證書層：已驗證卻沒有 `validUntil` 時不放行。業別層沒有 `validUntil` 代表不設期限。
 - `checkSendPreconditions` 第 2 項：C 線建案件後，把 `signers` 裡執業人員的來源從「合約的指派」改成「案件的 `practitioner` 成員」。檢查函式不改。`entities`（各取得來源指向的執業主體）也改由案件提供。
-- 指派表 `contract_practitioner_assignments` 是過渡做法。MIL-200 起，合約掛在案件下時改存案件成員（見下節「簽章人員只從自家指派」），只有沒有案件的合約仍用這張表（MIL-203 移除）。
+- 指派表 `contract_practitioner_assignments` 是過渡做法。MIL-200 起，合約掛在案件下時改存案件成員（見下節「簽章人員只從自家指派」），只有沒有案件的合約仍用這張表（刪除舊建約路徑時一併移除）。
 
 ## 給 E 線 MIL-131
 
@@ -87,7 +87,7 @@ checkSendPreconditions(facts: SendPreconditionFacts): SendPreconditionResult
 | 分流條件 | 合約掛在案件下時，案件種類與業務類型讀案件列（`loadContractRoutingFacts`），不讀合約快照。快照不回寫，「是否有居間」仍存在快照 |
 | 居間 | `broker-guard.ts`：只看呼叫者自己組織的 `registry.my_registration()`。屋主與平台組織不顯示居間選項，也不提示；執業主體組織的經紀業別已驗證才可勾；登錄了未驗證時顯示成不能選並寫原因；沒有登錄經紀業別不顯示。屋主組織送 `brokerMediated: true` 回 409 `broker_not_allowed` |
 
-仍走舊表的地方（給 MIL-203）：`replaceAssignments`、`getAssignments`、`copyAssignments` 裡 `caseId` 為空的分支；沒有案件的合約（舊建約路徑，業者組織走 `POST /api/contracts` 不帶 `case_kind`）；`ContractWizard` 的 `loadPractitioners` 對兩種來源一視同仁，不必改。
+仍走舊表的地方（刪除舊建約路徑時處理）：`replaceAssignments`、`getAssignments`、`copyAssignments` 裡 `caseId` 為空的分支；沒有案件的合約（舊建約路徑，業者組織走 `POST /api/contracts` 不帶 `case_kind`）；`ContractWizard` 的 `loadPractitioners` 對兩種來源一視同仁，不必改。
 
 ## 正式金鑰的判定
 

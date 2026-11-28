@@ -21,7 +21,7 @@ export type MandateScope = (typeof MANDATE_SCOPES)[number];
 /**
  * 案件變體（MIL-198）：由案件種類推出，租賃案件再依業務類型分自管與代管，共五種（見 cases/rule-variant.ts）。
  * 動作表依變體決定主辦組織與案件關係的意義，例如 `lessor` 關係在租賃代管案件是屋主，在轉租案件是包租業者。
- * 包租案件沿用租賃自管的規則（待法務確認），轉租案件沿用原本業務類型 `master_lease` 的規則。
+ * 包租案件沿用租賃自管的規則（待法務確認）。
  */
 export type CaseVariant = CaseRuleVariant;
 

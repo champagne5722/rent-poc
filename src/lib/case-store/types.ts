@@ -19,12 +19,12 @@ export interface CaseRecord {
   kind: CaseKind;
   /**
    * 案件種類（ADR-0030）：租賃、委託管理、包租、轉租。
-   * 包租案件指屋主租給包租業者那一份。舊的業務類型值 `master_lease` 指轉租，見 src/lib/cases/case-kind.ts。
+   * 包租案件指屋主租給包租業者那一份，轉租案件指包租業者租給承租人那一份。見 src/lib/cases/case-kind.ts。
    */
   caseKind: StatutoryCaseKind;
   state: CaseState;
   stateVersion: number;
-  /** 舊欄位。`master_lease` 是舊值，指轉租案件。 */
+  /** 只有租賃案件有值（自管或代管），其他案件種類是 null。 */
   businessType: BusinessType | null;
   title: string;
   rentalUnitId: string | null;

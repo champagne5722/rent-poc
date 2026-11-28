@@ -20,7 +20,7 @@
 
 帳務、押金帳戶規則、退租、移交與權限矩陣看案件種類。`caseRuleVariantOf({ caseKind, businessType })` 推出五種分類：`lease_self_managed`、`lease_managed`、`master_lease`、`sublease`、`management`。租賃案件的自管與代管規則不同，所以租賃案件再依業務類型分兩種，其他案件種類沒有業務類型。
 
-- 規則的內容不變，只換判斷的依據。包租案件沿用自管的規則，轉租案件沿用原本業務類型舊值 `master_lease` 的規則。包租案件沿用自管的假設待法務確認。
+- 包租案件沿用自管的規則，這個假設待法務確認。轉租案件走轉租案件自己的規則。
 - `isManagerOperated(variant)`：租賃代管與轉租案件是。它們有管理人員簽章的點交證明與退還證明，社宅旗標適用，退租要等點交證明完成。
 - 租賃案件沒有業務類型時丟 `RangeError`，資料不一致時不猜。包租、轉租與委託管理案件不讀業務類型。
 - 後繼案件沿用原案件的案件種類：`SuccessorCaseInput.predecessorCaseKind` 必須是租賃案件（移交只適用租賃代管案件），其他種類被擋下（`case_kind_not_allowed`）。
@@ -29,18 +29,16 @@
 
 案件在資料上有四個種類，欄位是 `org.cases.case_kind`（migration 0077）：`lease`（租賃案件）、`management`（委託管理案件）、`master_lease`（包租案件）、`sublease`（轉租案件）。
 
-用詞改了。讀 2026-11-10 之前的程式碼、ADR 與註解時照下表換讀：
-
-| 案件種類 | `kind` | 舊欄位 `business_type` | 說明 |
+| 案件種類 | `kind` | `business_type` | 說明 |
 |---|---|---|---|
 | `lease` | `lease` | `self_managed` 或 `managed` | 租賃案件 |
-| `management` | `management` | 無 | 委託管理案件 |
-| `master_lease` | `lease` | `self_managed` | 包租案件，屋主租給包租業者那一份。承租人是包租業者 |
-| `sublease` | `lease` | `master_lease` | 轉租案件，包租業者轉租給承租人那一份 |
+| `management` | `management` | NULL | 委託管理案件 |
+| `master_lease` | `lease` | NULL | 包租案件，屋主租給包租業者那一份。承租人是包租業者 |
+| `sublease` | `lease` | NULL | 轉租案件，包租業者轉租給承租人那一份 |
 
-- 舊值 `business_type = 'master_lease'` 指轉租，不是新的包租案件。兩個 `master_lease` 不同義。
-- 業務類型只留給租賃案件，值只有自管與代管。包租、轉租與委託管理案件的 `business_type` 是 NULL（MIL-203，migration 0093）。判斷包租或轉租一律看 `case_kind`。
-- 資料庫的 CHECK 擋下 `case_kind` 與 `kind`、`business_type` 的矛盾組合，也擋下舊值 `master_lease`。舊的呼叫端不寫 `case_kind` 時，trigger 補成委託管理或租賃（有業務類型的）。沒有業務類型的租賃資料列補不出案件種類，NOT NULL 擋下，呼叫端必須明寫。
+- 業務類型只留給租賃案件，值只有自管與代管（migration 0093）。判斷包租或轉租一律看 `case_kind`。
+- 讀 2026-11-28 之前的 ADR 與 migration 時，舊的業務類型值 `master_lease` 指轉租案件。現在的程式碼與資料庫沒有這個值。
+- 資料庫的 CHECK 擋下 `case_kind` 與 `kind`、`business_type` 的矛盾組合，也擋下業務類型寫入 `master_lease`。舊的呼叫端不寫 `case_kind` 時，trigger 補成委託管理或租賃（有業務類型的）。沒有業務類型的租賃資料列補不出案件種類，NOT NULL 擋下，呼叫端必須明寫。
 - 既有案件在 0077 的回填規則與 `legacyCaseKindOf()`（`signature-routing/legacy-routing-snapshot.ts`）相同。0093 再把包租與轉租案件的 `business_type` 改成 NULL。
 
 | 案件種類 | 主辦組織 | 建立前的檢查（`decideCaseCreation`） |
@@ -54,7 +52,7 @@
 - 轉租案件的連結存在 `linked_master_lease_case_id`（複合外鍵，限同一個組織）。舊的轉租案件沒有連結，資料庫不要求必填，必填由判定函式負責。
 - 包租案件的事實由 `createLeaseCase` 自己用 `findCoveringMasterLeaseCase` 查，呼叫端不能傳入。查詢限目前組織主辦的案件。拒絕訊息不分「沒有」「別的組織的」「沒涵蓋」「不是 active」，不洩漏別的組織有沒有包租案件。
 - 物件通過核對才能建立案件（MIL-205，ADR-0028 決議 5）：`createLeaseCase` 開頭呼叫 `getOwnershipGate`，這個組織對這個租賃單位沒有已驗證的所有權節點時丟 `CaseCreationBlocked`（原因碼 `property_not_verified`，文字「物件尚未通過平台的文件核對」）。結果由函式自己查，呼叫端不能傳入。每一種案件種類都檢查，檢查在 `decideCaseCreation` 之前，被擋下時什麼都沒寫。
-- 過渡旗標：舊建約路徑（`POST /api/contracts` 不帶 `case_kind`）由屋主組織建立承租人是包租業者的案件，`createLeaseCase` 的 `transitionalOwnerHosted` 放寬這一種案件的主辦組織。MIL-203 第二段移除。
+- 過渡旗標：舊建約路徑（`POST /api/contracts` 不帶 `case_kind`）由屋主組織建立承租人是包租業者的案件，`createLeaseCase` 的 `transitionalOwnerHosted` 放寬這一種案件的主辦組織。刪除舊路徑時一併移除。
 
 ## `decideCaseTransition(snapshot, input, now)`
 
@@ -204,6 +202,6 @@ try {
 
 ## 這個階段不做
 
-代管與包租案件的建立檢查接線（MIL-116）、委託管理案件的建立、委託連結與 `onBehalf` 事實載入、`close_mandatary_valid_period` 等 outbox 任務的處理（MIL-119）、worker 計時器接線、退租與結案的操作入口（E 線）、站內通知。
+代管與轉租案件的建立檢查接線（MIL-116）、委託管理案件的建立、委託連結與 `onBehalf` 事實載入、`close_mandatary_valid_period` 等 outbox 任務的處理（MIL-119）、worker 計時器接線、退租與結案的操作入口（E 線）、站內通知。
 
 四個純函式模組（`cases`、`access`、`registry-rules`、`labels`）各自定義型別，併 main 後再開一張小票抽共用型別，由本模組當來源。

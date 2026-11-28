@@ -8,10 +8,9 @@
 // - 經紀人席位的證書種類是 real_estate_broker，專任要求為 false。經紀營業員禁止簽章（P0-12 規則 7），所以證書種類不含 real_estate_sales_agent。
 // - 點交證明與退還證明的 §32 第 4、6 款，依條文文義推得。
 //
-// 用詞（ADR-0030 決議 2）：列的 id 沿用舊名，不改名。讀 id 時照下表換讀。
-//   id 中的 master_lease        案件種類 sublease（轉租案件，舊業務類型 master_lease）
-//   id 中的 lessee_master_lessor 案件種類 master_lease（包租案件，屋主租給包租業者那一份）
-// 兩個 master_lease 不同義：條件裡的 `master_lease` 是新的包租案件，列 id 裡的 `master_lease` 是舊值，指轉租。
+// 用詞（ADR-0030 決議 2）：列的 id 在簽章紀錄裡已凍結，不改名。讀 id 時照下表換讀。
+//   id 中的 master_lease        轉租案件（案件種類 sublease）
+//   id 中的 lessee_master_lessor 包租案件（案件種類 master_lease，屋主租給包租業者那一份）
 // 版本 2 之前，點交證明、押金結算單與退還證明不帶「承租人是否為包租業者」，所以包租案件沿用自管那一列（待法務確認）。
 
 import type { StatutoryCaseKind } from '../cases';

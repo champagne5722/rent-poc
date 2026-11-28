@@ -11,7 +11,7 @@ import {
 } from './holder-rules';
 
 // 規則看案件種類，租賃案件再看業務類型（ADR-0030 決議 2、3，MIL-198）。
-// 資料上的組合：包租案件是自管租賃（業務類型 self_managed），轉租案件的業務類型欄位是舊值 master_lease。
+// 資料上的組合：只有租賃案件有業務類型，包租案件與轉租案件的業務類型是 NULL。包租案件沿用自管的規則，待法務確認。
 interface CaseCombination {
   name: string;
   caseKind: StatutoryCaseKind;
