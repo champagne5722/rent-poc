@@ -1,10 +1,12 @@
 import { Card, Descriptions, Typography } from 'antd';
+import { OWNERSHIP_ROSTER_NOTICE } from '@/lib/ownership/messages';
 import { OWNERSHIP_TYPE_LABELS } from '@/lib/ownership/roster';
 import type { OwnershipRosterReview } from '@/lib/types';
 import RosterTable from './RosterTable';
 
 // 審核台的所有權部唯讀顯示（MIL-223 畫面段）。
 // 已判定的項目顯示判定時記下的所有權部。被個案擋住（held）的項目顯示暫存的草稿，草稿還沒套用到物件。
+// 每一列顯示登記日期、原因發生日期、登記原因，沒有值時寫「未記錄」（MIL-237 畫面段）。固定提示只顯示一次。
 
 export default function RosterReview({ roster }: { roster: OwnershipRosterReview }) {
   const draft = roster.status === 'draft';
@@ -20,7 +22,15 @@ export default function RosterReview({ roster }: { roster: OwnershipRosterReview
           { key: 'count', label: '列數', children: `${roster.rows.length} 列` },
         ]}
       />
-      <RosterTable caption="謄本的所有權部各列" markerHeading="申請人" rows={roster.rows.map((r) => ({ ...r, marker: r.is_applicant ? '申請人' : undefined }))} />
+      <RosterTable
+        caption="謄本的所有權部各列"
+        markerHeading="申請人"
+        registration
+        rows={roster.rows.map((r) => ({ ...r, marker: r.is_applicant ? '申請人' : undefined, showUnrecorded: true }))}
+      />
+      <Typography.Paragraph type="secondary" className="type-caption">
+        {OWNERSHIP_ROSTER_NOTICE}
+      </Typography.Paragraph>
     </Card>
   );
 }

@@ -77,6 +77,25 @@
   align-items: start;
 }
 
+/* 登記日期、原因發生日期、登記原因與原因文字。窄螢幕自動換行 */
+.registration {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-block-start: var(--space-md);
+}
+
+.registrationGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-xxl) * 3), 1fr));
+  gap: var(--space-md);
+  align-items: start;
+}
+
+.reasonSelect {
+  inline-size: 100%;
+}
+
 .seqInput {
   max-inline-size: calc(var(--space-xxl) * 2);
 }
