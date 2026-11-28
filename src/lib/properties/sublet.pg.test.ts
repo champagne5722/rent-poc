@@ -103,12 +103,15 @@ describe.skipIf(!adminUrl)('分租單位、持有計數與封存（真實 Postgr
     const aProperty = await whole(orgA);
     const unitId = await withTx({ kind: 'org', orgId: orgA }, async (tx) => (await getProperty(tx, aProperty))!.rental_unit_id);
     const bProperty = newUlid();
-    await withTx({ kind: 'org', orgId: orgB }, (tx) =>
-      tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, current_setting('app.org_id', true), $2, 'B 的', '地址')`, [
-        bProperty,
-        unitId,
-      ]),
-    );
+    // 在別人的單位上放一列營運資料：app_rw 不能這樣寫（0101 的 properties_a_origin_guard），改用 app_owner 進入組織脈絡寫入
+    await dbh.owner.query('SET ROLE app_owner');
+    try {
+      await dbh.owner.query(`SELECT set_config('app.org_id', $1, false)`, [orgB]);
+      await dbh.owner.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, 'B 的', '地址')`, [bProperty, orgB, unitId]);
+    } finally {
+      await dbh.owner.query(`SELECT set_config('app.org_id', '', false)`);
+      await dbh.owner.query('RESET ROLE');
+    }
     const read = async () => (await dbh.owner.query('SELECT status, holder_count FROM registry.rental_units WHERE id = $1', [unitId])).rows[0];
     expect(await read()).toEqual({ status: 'active', holder_count: 2 });
     await withTx({ kind: 'org', orgId: orgA }, (tx) => removeProperty(tx, aProperty));

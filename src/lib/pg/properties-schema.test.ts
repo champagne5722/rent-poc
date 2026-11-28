@@ -169,10 +169,23 @@ describe('物件與設備詞彙庫的表', () => {
       );
     });
 
-    it('同一個租賃單位可以被兩個組織各建一個物件（換經理人，ADR-0013 決議 9）', async () => {
+    it('別的組織不能自己在同一個租賃單位上建物件列：單位不是它建的，得到與單位不存在相同的外鍵錯誤（MIL-210 後半資料段二）', async () => {
       const { unitId } = await createUnit(orgA);
       await withTx({ kind: 'org', orgId: orgA }, (tx) => insertProperty(tx, orgA, unitId));
-      await expect(withTx({ kind: 'org', orgId: orgB }, (tx) => insertProperty(tx, orgB, unitId))).resolves.toBeDefined();
+      const attempt = (id: string) =>
+        withTx({ kind: 'org', orgId: orgB }, (tx) => insertProperty(tx, orgB, id)).then(
+          () => null,
+          (error: { code?: string; message?: string; detail?: string; constraint?: string; table?: string; schema?: string }) => ({
+            code: error.code,
+            message: error.message,
+            constraint: error.constraint,
+            table: error.table,
+            schema: error.schema,
+          }),
+        );
+      const missing = await attempt(newUlid());
+      expect(missing?.code).toBe('23503');
+      expect(await attempt(unitId)).toEqual(missing);
     });
 
     it('type 只收三種型態', async () => {

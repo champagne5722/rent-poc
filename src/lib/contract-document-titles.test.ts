@@ -38,6 +38,7 @@ const PROPERTY: Property = {
   anchor: null,
   verification_status: 'verified',
   stage: 'property',
+  source: null,
   name: '信義小宅',
   address: '台北市信義區松仁路 1 號',
   type: '套房',
@@ -194,9 +195,18 @@ describe('新版範本的 PDF：標題與稱謂是法定名稱，不印甲方、
     for (const clause of buildManagementClauses(fields)) {
       expect(`${clause.title}${clause.body}`).not.toMatch(/甲方|乙方/);
     }
-    expect(buildManagementClauses(fields)[0].body).toContain('委託人委託受託人管理');
+    // 範本 v3（MIL-238）起第一條是契約審閱期間，委託標的在第二條
+    expect(buildManagementClauses(fields, ITEMS)[0].body).toContain('經委託人攜回審閱');
     const all = (await pdfPages('management', fields)).join('\n');
     expect(all).toContain('列明委託人委託受託人管理之租賃單位');
+  }, 30000);
+
+  it('委託管理 v2：第一條維持「委託人委託受託人管理」，法定稱謂不變', async () => {
+    const v2 = { ...fieldsOf('management'), templateVersion: 2 } as ManagementContractFields;
+    expect(buildManagementClauses(v2)[0].body).toContain('委託人委託受託人管理');
+    const all = (await pdfPages('management', v2)).join('\n');
+    expect(all).toContain('列明委託人委託受託人管理之租賃單位');
+    expect(all).not.toContain('現況確認');
   }, 30000);
 });
 

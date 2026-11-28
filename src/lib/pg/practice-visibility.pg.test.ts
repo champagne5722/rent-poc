@@ -146,7 +146,8 @@ describe.skipIf(!adminUrl)('業者接受申請後看得到物件（真實 Postgr
     const [row] = (await sourceRowsOf(asPractice, id)).rows;
     await expect(
       asPractice((tx) => tx.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, $4, $5, $6)', [newUlid(), practiceOrg, unit.unitId, 'x', 'x', id])),
-    ).rejects.toThrow(/row-level security|有來源的物件/);
+      // 單位不是業者建的：資料段二的觸發器（properties_a_origin_guard）先擋，與單位不存在相同的外鍵錯誤
+    ).rejects.toThrow(/foreign key|row-level security|有來源的物件/);
     await expect(asPractice((tx) => tx.query(`UPDATE org.properties SET note = '改' WHERE id = $1`, [row.id]))).rejects.toThrow(/row-level security|有來源的物件/);
     await expect(asPractice((tx) => tx.query('UPDATE org.properties SET source_request_id = NULL WHERE id = $1', [row.id]))).rejects.toThrow(/有來源的物件/);
     await expect(asPractice((tx) => tx.query('DELETE FROM org.properties WHERE id = $1', [row.id]))).rejects.toThrow(/有來源的物件不能刪除|已成立的物件不得刪除/);
@@ -154,7 +155,7 @@ describe.skipIf(!adminUrl)('業者接受申請後看得到物件（真實 Postgr
     // 別家業者拿同一個申請 ID 與單位 ID 也寫不進去
     await expect(
       asRival((tx) => tx.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, $4, $5, $6)', [newUlid(), rivalOrg, unit.unitId, 'x', 'x', id])),
-    ).rejects.toThrow(/row-level security|有來源的物件/);
+    ).rejects.toThrow(/foreign key|row-level security|有來源的物件/);
   });
 
   it('申請結束之後：業者與別家業者的讀取函式與單位不存在逐位元相同', async () => {

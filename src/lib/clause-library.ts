@@ -23,16 +23,18 @@ export const DEFAULT_TEMPLATE: ContractTemplate = {
 };
 
 /**
- * 委託管理契約範本（MIL-74）：簡化示意條文，條文見 management-clauses.ts，沒有選用條款。
+ * 委託管理契約範本（MIL-74）：條文見 management-clauses.ts 與 management-notice-clauses.ts，沒有選用條款。
  * 法務審閱屬 MIL-48，審閱完成前是未審閱，正式金鑰下擋下送簽（P0-11、P0-10 AC5）。
  */
 export const MANAGEMENT_TEMPLATE: ContractTemplate = {
   id: 'management-agreement',
   name: CONTRACT_DOCUMENT_NAMES.management,
   // v2（MIL-204）：標題用法定文件名，當事人與條文用法定稱謂（委託人、受託人），不印「甲方」「乙方」。
-  version: 2,
+  // v3（MIL-238）：條文依內政部公告逐點撰寫（應記載事項十五點、不得記載事項五點），附現況確認書。
+  //   標示、報酬、委託管理項目、當事人資料等欄位見 ManagementContractFields。v2 以下的合約條文與附件不變。
+  version: 3,
   provider: '平台提供',
-  note: '條款為簡化示意條文，尚未經法務審閱，不得用於正式簽約。',
+  note: '條款依內政部租賃住宅委託管理定型化契約應記載及不得記載事項撰寫，尚未經法務審閱，不得用於正式簽約。',
   legalReviewed: false,
 };
 
@@ -72,7 +74,17 @@ export const SUBLEASE_TEMPLATE: ContractTemplate = {
  */
 export const DEFAULT_TEMPLATE_V2: ContractTemplate = { ...DEFAULT_TEMPLATE, version: 2 };
 export const DEFAULT_TEMPLATE_V3: ContractTemplate = { ...DEFAULT_TEMPLATE, version: 3 };
-export const MANAGEMENT_TEMPLATE_V1: ContractTemplate = { ...MANAGEMENT_TEMPLATE, name: '委託管理契約', version: 1 };
+export const MANAGEMENT_TEMPLATE_V1: ContractTemplate = {
+  ...MANAGEMENT_TEMPLATE,
+  name: '委託管理契約',
+  version: 1,
+  note: '條款為簡化示意條文，尚未經法務審閱，不得用於正式簽約。',
+};
+export const MANAGEMENT_TEMPLATE_V2: ContractTemplate = {
+  ...MANAGEMENT_TEMPLATE,
+  version: 2,
+  note: '條款為簡化示意條文，尚未經法務審閱，不得用於正式簽約。',
+};
 export const MASTER_LEASE_TEMPLATE_V1: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 1 };
 export const SUBLEASE_TEMPLATE_V1: ContractTemplate = { ...SUBLEASE_TEMPLATE, version: 1 };
 

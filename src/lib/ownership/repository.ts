@@ -2,9 +2,9 @@ import { appendAudit } from '../audit';
 import { currentNotice, latestConsent, NOTICE_CATALOG, recordConsent } from '../consent';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import type { PropertyOwnership, OwnershipSubmissionView, OwnershipTrustView } from '../types';
+import type { MandateRequestKind, PropertyOwnership, OwnershipSubmissionView, OwnershipTrustView } from '../types';
 import type { TrustItem } from '../leasing-authority/preconditions';
-import type { OwnershipGate } from './gate';
+import type { OwnershipGate, RequestGrant } from './gate';
 import { AWAITING_REVIEW_MESSAGE, NOT_SUBMITTED_MESSAGE, VERIFIED_NOTE, mismatchMessages } from './messages';
 import type { TranscriptForm } from './forms';
 import { toPropertyVerificationStatus, type OwnershipStatus } from './status';
@@ -138,6 +138,15 @@ async function acceptedUnitVerification(
 }
 
 /**
+ * 業者因為哪幾份有效的申請持有這個租賃單位（registry.caller_unit_grants），最早接受的在前。
+ * 別的組織、不存在的單位與申請無效都是零列，逐位元相同。申請 ID 是呼叫者自己的申請。
+ */
+export async function listRequestGrants(tx: OrgTx, rentalUnitId: string): Promise<RequestGrant[]> {
+  const { rows } = await tx.query<{ request_id: string; kind: MandateRequestKind }>('SELECT request_id, kind FROM registry.caller_unit_grants($1)', [rentalUnitId]);
+  return rows.map((r) => ({ requestId: r.request_id, kind: r.kind }));
+}
+
+/**
  * 建立案件與送簽的唯一讀取入口（MIL-205，ADR-0028 決議 5）：這個組織對這個租賃單位有沒有已驗證的所有權節點。
  * 由租賃單位找到錨點，再找呼叫者組織在該錨點的節點。節點只讀自己組織的（RLS），所以別的組織的租賃單位、
  * 不存在的租賃單位與沒有節點的結果相同：`nodeStatus` 是 null。
@@ -161,7 +170,12 @@ export async function getOwnershipGate(tx: OrgTx, rentalUnitId: string): Promise
     // 自己沒有節點：業者因為有效的申請而看得到這個單位時，由申請決定（MIL-210 後半，主控 2026-11-29 的決定 8）。
     // 函式只回已成立與 verified，不回謄本、登記名義人與屋主。其他情況（沒有申請、申請無效）零列，結果與沒有節點相同。
     const viaRequest = await acceptedUnitVerification(tx, rentalUnitId);
-    if (viaRequest) return { established: viaRequest.established, nodeStatus: viaRequest.status, node: null, viaRequest: true };
+    if (viaRequest) {
+      const requestGrants = await listRequestGrants(tx, rentalUnitId);
+      // 兩個函式在同一個交易內讀同一份申請，零列代表中間申請剛失效：fail closed，與沒有節點相同
+      if (requestGrants.length === 0) return { established: row.established, nodeStatus: null, node: null };
+      return { established: viaRequest.established, nodeStatus: viaRequest.status, node: null, viaRequest: true, requestGrants };
+    }
     return { established: row.established, nodeStatus: null, node: null };
   }
   const trustRegistered = row.has_trust === true;

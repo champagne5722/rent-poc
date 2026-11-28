@@ -18,6 +18,7 @@
 
 import { credentialStatusAt, type CredentialFacts } from '../credential-status';
 import {
+  CO_OWNER_CONSENT_NOT_MET_MESSAGE,
   CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE,
   consentCheckApplies,
   consentShortfallMessage,
@@ -240,6 +241,10 @@ function checkDuplicateEmails(
 function coOwnerConsentReasons(facts: SendPreconditionFacts): SendBlockReason[] {
   const consent = facts.coOwnerConsent;
   if (!consent || !consentCheckApplies(contractTypeOfFacts(facts.routing))) return [];
+  // 業者因為有效的申請持有單位：只有達標與否，沒有差距與名單
+  if (consent.status === 'practice') {
+    return consent.met ? [] : [{ code: 'co_owner_consent_below_threshold', message: CO_OWNER_CONSENT_NOT_MET_MESSAGE }];
+  }
   if (consent.status === 'signer_not_on_roster') {
     return [{ code: 'co_owner_consent_signer_not_on_roster', message: CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE }];
   }

@@ -207,7 +207,10 @@ export function consentEvaluationOf(raw: RawConsentEvaluation): ConsentEvaluatio
  */
 export type CoOwnerConsentFacts =
   | { status: 'not_applicable' | 'no_roster' | 'signer_not_on_roster' }
-  | { status: 'evaluated'; ownershipType: 'sole' | 'common' | 'joint'; signerRowNo: number; signerRow: ConsentRow; evaluation: ConsentEvaluation };
+  | { status: 'evaluated'; ownershipType: 'sole' | 'common' | 'joint'; signerRowNo: number; signerRow: ConsentRow; evaluation: ConsentEvaluation }
+  // 業者因為有效的申請持有單位（MIL-210 後半資料段二）：只有布林，不帶人數、差距與候選名單。
+  // registry.practice_co_owner_consent_met 對屋主的同意狀態回答。任何一份有效的申請達標就算達標
+  | { status: 'practice'; met: boolean };
 
 export function coOwnerConsentFactsOf(raw: RawCoOwnerConsent): CoOwnerConsentFacts {
   if (raw.status !== 'evaluated') return { status: raw.status };
@@ -233,6 +236,13 @@ export function consentCheckApplies(contractType: string): boolean {
 
 // ---------------------------------------------------------------------------
 // 訊息
+
+/**
+ * 業者送簽時共有人的同意沒有達標的固定句子。業者只知道沒達標：不寫人數、差距、候選名單與任何共有人的資料（MIL-210 後半資料段二）。
+ * 要補的同意由屋主處理，業者請屋主確認。
+ */
+export const CO_OWNER_CONSENT_NOT_MET_MESSAGE =
+  '共有人的同意還沒有達到民法第 820 條第 1 項的門檻，無法送簽。請與屋主確認共有人的同意。';
 
 /** 簽約人不在最新所有權部時的固定句子。不因任何其他共有人的狀態而不同。 */
 export const CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE =

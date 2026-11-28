@@ -49,6 +49,22 @@ const insertProperty = (tx: OrgTx, orgId: string, unitId: string, equipment = '[
     .then(() => id);
 };
 
+/**
+ * 在別人的單位上放一列自己的物件列，模擬舊資料或維運的寫入。app_rw 不能這樣寫：
+ * 0101 的觸發器 properties_a_origin_guard 要求單位是自己建的。這裡改用 app_owner 進入組織脈絡寫入。
+ */
+const plantProperty = (orgId: string, unitId: string): Promise<string> =>
+  asRole(db, 'app_owner', async () => {
+    const id = newUlid();
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
+    try {
+      await db.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, '物件', '某地址')`, [id, orgId, unitId]);
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+    return id;
+  });
+
 /** 登錄申請：待驗證錨點加 0000 單位加物件列。 */
 const registerWhole = (orgId: string): Promise<Whole> =>
   inOrg(orgId, async (tx) => {
@@ -122,7 +138,7 @@ describe('判定：registry.org_established_on 與 submittable_unit_ids', () => 
     const d = await establishedWhole(orgA);
     await setNode(orgA, d.anchorId, 'lapsed');
     const e = await establishedWhole(orgB);
-    await inOrg(orgA, (tx) => insertProperty(tx, orgA, e.unitId));
+    await plantProperty(orgA, e.unitId);
     const f = await registerWhole(orgA);
     await pendingNode(orgA, f.anchorId);
     await setNode(orgA, f.anchorId, 'failed');
@@ -196,7 +212,7 @@ describe('registry.create_sublet_unit：直接呼叫', () => {
 
   it('別人成立的物件：我有物件列但沒有已核對的節點，丟 PE001', async () => {
     const theirs = await establishedWhole(orgB);
-    await inOrg(orgA, (tx) => insertProperty(tx, orgA, theirs.unitId));
+    await plantProperty(orgA, theirs.unitId);
     expect((await failure(() => addSublet(orgA, theirs.unitId)))?.code).toBe('PE001');
   });
 
@@ -213,9 +229,12 @@ describe('registry.create_sublet_unit：直接呼叫', () => {
 
 describe('觸發器 org.properties：直接寫物件列', () => {
   /** 在申請階段的錨點下，由 app_owner 直接塞一個分租單位（繞過函式），讓觸發器單獨受測。 */
-  const looseSubletUnit = async (anchorId: string): Promise<string> => {
+  const looseSubletUnit = async (anchorId: string, createdBy: string = orgA): Promise<string> => {
     const unitId = newUlid();
-    await owner(`INSERT INTO registry.rental_units (id, anchor_id, suffix, label, unit_type, status) VALUES ($1, $2, '0001', '301', 'sublet', 'active')`, [unitId, anchorId]);
+    await owner(
+      `INSERT INTO registry.rental_units (id, anchor_id, suffix, label, unit_type, status, created_by_org) VALUES ($1, $2, '0001', '301', 'sublet', 'active', $3)`,
+      [unitId, anchorId, createdBy],
+    );
     return unitId;
   };
 
@@ -281,7 +300,7 @@ describe('觸發器 org.properties：直接寫物件列', () => {
     await inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET name = '改名', address = '新地址' WHERE id = $1`, [application.propertyId]));
 
     const theirs = await establishedWhole(orgB);
-    const mine = await inOrg(orgA, (tx) => insertProperty(tx, orgA, theirs.unitId));
+    const mine = await plantProperty(orgA, theirs.unitId);
     await pendingNode(orgA, theirs.anchorId);
     await inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET name = '後來一方改名' WHERE id = $1`, [mine]));
     expect((await failure(() => inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET equipment = '[{"name":"冷氣","quantity":2}]'::jsonb WHERE id = $1`, [mine]))))?.code).toBe('PE001');
@@ -289,7 +308,7 @@ describe('觸發器 org.properties：直接寫物件列', () => {
 
   it('只看自己的節點：別的組織所有權已變更，不影響我；我已變更，也不影響別的組織共用同一個單位的列', async () => {
     const whole = await establishedWhole(orgA);
-    const bRow = await inOrg(orgB, (tx) => insertProperty(tx, orgB, whole.unitId));
+    const bRow = await plantProperty(orgB, whole.unitId);
     await keyAndEstablish(db, withTx, orgB, whole.anchorId); // B 也有已核對的節點
     await setNode(orgB, whole.anchorId, 'lapsed');
     await inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET name = 'A 照常改名' WHERE id = $1`, [whole.propertyId]));
@@ -342,7 +361,7 @@ describe('觸發器 org.properties：直接寫物件列', () => {
 
   it('別人成立的物件：我的節點還在核對，不能在上面寫設備', async () => {
     const theirs = await establishedWhole(orgB);
-    const mine = await inOrg(orgA, (tx) => insertProperty(tx, orgA, theirs.unitId));
+    const mine = await plantProperty(orgA, theirs.unitId);
     await pendingNode(orgA, theirs.anchorId);
     expect((await failure(() => inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET equipment = '[{"name":"冷氣","quantity":2}]'::jsonb WHERE id = $1`, [mine]))))?.code).toBe('PE001');
   });

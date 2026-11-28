@@ -304,13 +304,13 @@ describe('接受之後：業者讀得到物件', () => {
     expect(created.status).toBe(201);
     const subletId = (await json(created)).data.id as string;
     expect((await endAs('owner', s.id)).status).toBe(200);
-    // 結束後：受託的那一列讀不到，所以不能再新增。分租單位是業者自己的列，維持讀得到
+    // 結束後：受託的那一列讀不到，所以不能再新增。業者建的分租單位列跟著申請失效，也讀不到（資料段二，完整測試在 practice-gate.route.test.ts）
     asPractice();
     expect((await postSublet(jsonRequest('/x', 'POST', { label: '302', confirmed: true }), ctx(row.id))).status).toBe(404);
-    expect((await getPropertyOne(jsonRequest('/x', 'GET'), ctx(subletId))).status).toBe(200);
+    expect((await getPropertyOne(jsonRequest('/x', 'GET'), ctx(subletId))).status).toBe(404);
   });
 
-  it('物件列的閘（properties_build_guard）：申請有效時業者能改分租單位的設備，結束之後丟 PE001', async () => {
+  it('物件列的閘（properties_build_guard）：申請有效時業者能建帶設備的分租單位列，結束之後丟 PE001；已建的列不能改（有來源）', async () => {
     const s = await submitted('master_lease');
     expect((await accept(s.id)).status).toBe(200);
     asPractice();
@@ -319,17 +319,25 @@ describe('接受之後：業者讀得到物件', () => {
     expect(created.status).toBe(201);
     const subletId = (await json(created)).data.id as string;
     const equipment = JSON.stringify([{ name: '冷氣', quantity: 1 }]);
-    await sqlAs(practice, 'UPDATE org.properties SET equipment = $2::jsonb WHERE id = $1', [subletId, equipment]);
+    // 已建的列有來源：業者不能改，連設備也一樣
+    await expect(sqlAs(practice, 'UPDATE org.properties SET equipment = $2::jsonb WHERE id = $1', [subletId, equipment])).rejects.toMatchObject({ code: '42501' });
+    // 申請有效時，在業者自己建的單位上建帶設備的列：閘放行
+    const [{ rental_unit_id: wholeUnit }] = await sqlAs<{ rental_unit_id: string }>(practice, 'SELECT rental_unit_id FROM org.properties WHERE id = $1', [row.id]);
+    const unitId = newUlid();
+    await sqlAs(practice, 'SELECT * FROM registry.create_sublet_unit($1, $2, $3, NULL)', [wholeUnit, unitId, '402']);
+    const insert = () =>
+      sqlAs(practice, `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, equipment) VALUES ($1, $2, $3, 'n', 'a', $4::jsonb)`, [newUlid(), practice.orgId, unitId, equipment]);
     expect((await endAs('owner', s.id)).status).toBe(200);
-    // 申請無效之後，org_established_on 對業者是 false，閘關上
-    await expect(sqlAs(practice, 'UPDATE org.properties SET equipment = $2::jsonb WHERE id = $1', [subletId, '[]'])).rejects.toMatchObject({ code: 'PE001' });
+    // 申請無效之後，org_may_build_on 對業者是 false，閘關上
+    await expect(insert()).rejects.toMatchObject({ code: 'PE001' });
   });
 
-  it('業者在受託的單位上，submittable_unit_ids 與屋主自己的列一致：有效時列入，結束後不列', async () => {
+  it('submittable_unit_ids 只認自己已核對的節點：業者因為申請持有的單位不列，屋主的單位照列（與 0091 相同）', async () => {
     const s = await submitted();
     expect(await sqlAs(practice, 'SELECT * FROM registry.submittable_unit_ids($1::text[])', [[s.units[0]]])).toEqual([]);
     expect((await accept(s.id)).status).toBe(200);
-    expect((await sqlAs(practice, 'SELECT * FROM registry.submittable_unit_ids($1::text[])', [[s.units[0]]])).map((r) => r.submittable_unit_ids)).toEqual([s.units[0]]);
+    expect(await sqlAs(practice, 'SELECT * FROM registry.submittable_unit_ids($1::text[])', [[s.units[0]]])).toEqual([]);
+    expect((await sqlAs(owner, 'SELECT * FROM registry.submittable_unit_ids($1::text[])', [[s.units[0]]])).map((r) => r.submittable_unit_ids)).toEqual([s.units[0]]);
     expect((await endAs('owner', s.id)).status).toBe(200);
     expect(await sqlAs(practice, 'SELECT * FROM registry.submittable_unit_ids($1::text[])', [[s.units[0]]])).toEqual([]);
   });
@@ -486,11 +494,12 @@ describe('寫入：有來源的列只能在接受時建立', () => {
         newUlid(), practice.orgId, ownRow.rental_unit_id, 'x', 'x', s.id,
       ]),
     ).rejects.toThrow(/row-level security|有來源的物件/);
+    // 屋主的單位不是業者建的：資料段二的觸發器（properties_a_origin_guard）先擋，與單位不存在相同的外鍵錯誤
     await expect(
       sqlAs(practice, 'INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, $4, $5, $6)', [
         newUlid(), practice.orgId, unit, 'x', 'x', s.id,
       ]),
-    ).rejects.toThrow(/row-level security|有來源的物件/);
+    ).rejects.toThrow(/row-level security|有來源的物件|foreign key/);
     await expect(sqlAs(practice, 'UPDATE org.properties SET source_request_id = $2 WHERE id = $1', [ownId, s.id])).rejects.toThrow(/row-level security|有來源的物件/);
     expect(await sourceRows()).toHaveLength(1);
   });

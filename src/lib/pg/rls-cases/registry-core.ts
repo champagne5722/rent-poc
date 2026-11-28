@@ -69,8 +69,12 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   },
   'registry.get_sibling_units': {
     probe: async (tx, { unitId }) => (await tx.query('SELECT * FROM registry.get_sibling_units($1)', [unitId])).rows,
-    reason: '以單位 ID 讀同一錨點下呼叫者組織的單位',
-    disclosure: { kind: 'none', reason: '回傳呼叫者組織自己的同錨點單位，隔離由上面的 probe 驗證。不含執業人員資料' },
+    reason:
+      '以單位 ID 讀同一錨點下呼叫者組織的單位：自己的物件列指向的單位，加上因為有效的申請持有的單位（業者，property_id 是空值，由呼叫端用 RLS 看得到的列補）。別的組織的單位與申請無效時回空結果',
+    disclosure: {
+      kind: 'none',
+      reason: '回傳呼叫者組織自己的同錨點單位，隔離由上面的 probe 驗證。屋主的回應不因為業者建了分租單位而改變。不含執業人員資料與屋主的任何資料',
+    },
   },
 };
 

@@ -101,7 +101,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.submittable_unit_ids': {
     probe: async (tx, { unitId }) => (await tx.query('SELECT * FROM registry.submittable_unit_ids($1::text[])', [[unitId]])).rows,
     reason:
-      '組織脈絡內都能呼叫，只看呼叫者組織自己的租賃單位（org.properties 的 RLS）而且自己的所有權節點已核對。別的組織的租賃單位與不存在的 ID 都回零列，逐位元相同。判定只有這一份，送出、選單與進度共用（MIL-224）。判定本身是內部函式 registry.org_established_on，新增分租單位與設備的閘也用它（MIL-222）',
+      '組織脈絡內都能呼叫，只看呼叫者組織自己的租賃單位（org.properties 的 RLS）而且自己的所有權節點已核對。別的組織的租賃單位與不存在的 ID 都回零列，逐位元相同。判定只有這一份，送出、選單與進度共用（MIL-224）。判定本身是內部函式 registry.org_established_on。新增分租單位與設備的閘另用 registry.org_may_build_on：自己的節點已核對，或有效的申請涵蓋那個錨點（MIL-222、MIL-210）',
     disclosure: {
       kind: 'none',
       reason:
@@ -198,6 +198,38 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason: '只回物件已成立與核對狀態 verified。不回謄本、登記名義人、屋主組織、其他共有人與節點 ID。失敗與待核對由呼叫端合成「待核對」（MIL-210）',
+    },
+  },
+  'registry.caller_created_unit': {
+    probe: (tx, { unitId }) => tx.query('SELECT registry.caller_created_unit($1) AS created', [unitId]),
+    reason: `觸發器 properties_a_origin_guard 在 app_rw 的身分下呼叫，所以授權給 app_rw。只回布林：單位是呼叫者組織自己建的（created_by_org），或舊單位而且呼叫者在那個錨點有節點。別的組織的單位、業者因為申請持有的單位與不存在的單位都是 false，逐位元相同（MIL-210 後半資料段二）`,
+    disclosure: {
+      kind: 'none',
+      reason: '只回布林值。呼叫者最多只能問出「這個單位是不是我自己建的」，不回建立者、錨點、申請與任何欄位（MIL-210）',
+    },
+  },
+  'registry.created_sublet_request': {
+    probe: (tx, { unitId }) => tx.query('SELECT registry.created_sublet_request($1) AS request_id', [unitId]),
+    reason: `觸發器 properties_source_guard 在 app_rw 的身分下呼叫，所以授權給 app_rw。回呼叫者組織自己建的分租單位，建立當下靠哪一份申請持有。別的組織建的、屋主自己建的、整戶單位、舊資料與不存在的單位一律是空值，逐位元相同（MIL-210 後半資料段二）`,
+    disclosure: {
+      kind: 'none',
+      reason: '只回呼叫者自己的申請 ID（業者本來就知道），或空值。不回屋主、物件、錨點與別人的申請（MIL-210）',
+    },
+  },
+  'registry.caller_unit_grants': {
+    probe: async (tx, { unitId }) => (await tx.query('SELECT * FROM registry.caller_unit_grants($1)', [unitId])).rows,
+    reason: `業者因為有效的申請持有這個租賃單位時，每份申請回一列 (request_id, kind)，其餘零列。別的組織、不存在的單位與申請無效（接受之前、結束、失效、屋主賣掉房子）逐位元相同（MIL-210 後半資料段二）`,
+    disclosure: {
+      kind: 'none',
+      reason: '只回呼叫者自己的申請 ID 與種類（management 或 master_lease）。不回屋主、謄本、共有人、節點與別人的申請。送簽前提用它決定出租權源的種類與共有人同意的判定（MIL-210）',
+    },
+  },
+  'registry.request_kinds_of': {
+    probe: null,
+    reason: `參數是申請 ID，不是物件或租賃單位的 ID。只回業者是呼叫者組織的申請的種類，別的組織的申請與不存在的申請都沒有列，逐位元相同。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason: '只回呼叫者自己的申請 ID 與種類。物件 API 的 source 欄位用它。不回屋主與任何別人的資料（MIL-210）',
     },
   },
   'registry.expire_mandate_requests': {

@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activateCase, seedMandateCase, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { activateCase, grantPropertyToPractice, seedMandateCase, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
@@ -33,6 +33,9 @@ const readCases = (propertyId?: string) =>
 const create = (propertyId: string, caseKind: string) =>
   createContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: caseKind }) }));
 
+/** 業者組織（kit.orgA）因為一份已接受的申請持有屋主組織（kit.orgB）的已核對物件（MIL-210 後半資料段二，不再給業者植入節點）。 */
+const practiceProperty = async (name?: string): Promise<string> => (await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, ...(name ? { name } : {}) })).propertyId;
+
 function actAsPractice(): void {
   actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
 }
@@ -50,7 +53,7 @@ describe('GET /api/properties/[id] 的 available_case_kinds', () => {
   it('執業主體組織：包租案件，自家有效的包租案件涵蓋後多出轉租案件，有委託管理案件後多出租賃案件', async () => {
     await seedPracticeOrg(kit, { orgId: kit.orgA });
     actAsPractice();
-    const propertyId = await createPropertyAt(kit, 'verified');
+    const propertyId = await practiceProperty();
     const kinds = async () => (await json(await readProperty(propertyId))).data.available_case_kinds;
     expect(await kinds()).toEqual(['master_lease']);
 
@@ -64,9 +67,9 @@ describe('GET /api/properties/[id] 的 available_case_kinds', () => {
   });
 
   it('資格不足的執業主體組織：空陣列', async () => {
-    await seedPracticeOrg(kit, { orgId: kit.orgA, withManager: false });
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
     actAsPractice();
-    const propertyId = await createPropertyAt(kit, 'verified');
+    const propertyId = (await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, lapseManager: true })).propertyId;
     expect((await json(await readProperty(propertyId))).data.available_case_kinds).toEqual([]);
   });
 
@@ -89,8 +92,8 @@ describe('GET /api/cases?property_id=', () => {
   it('只回這個物件的案件，帶案件種類、狀態與連結', async () => {
     await seedPracticeOrg(kit, { orgId: kit.orgA });
     actAsPractice();
-    const target = await createPropertyAt(kit, 'verified', { name: '目標物件' });
-    const other = await createPropertyAt(kit, 'verified', { name: '別的物件' });
+    const target = await practiceProperty('目標物件');
+    const other = await practiceProperty('別的物件');
     const master = (await json(await create(target, 'master_lease'))).data.case_id;
     await activateCase(kit, kit.orgA, master);
     const sub = (await json(await create(target, 'sublease'))).data.case_id;

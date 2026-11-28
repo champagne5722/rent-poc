@@ -358,6 +358,16 @@ export interface SiblingUnit extends PropertyUnit {
   archived_at: string | null;
 }
 
+/**
+ * 物件列是不是因為申請而來（MIL-210 後半資料段二）。業者接受申請後看得到的物件，與業者在受託物件上建的分租單位，
+ * 這一列的 source 是來源申請的 ID 與種類。自己登錄的物件是 null。
+ * 只放業者自己的申請 ID 與種類，不放屋主的組織 ID 與名稱。申請無效時，這一列讀不到，所以不會出現「已失效的來源」。
+ */
+export interface PropertySource {
+  request_id: string;
+  kind: MandateRequestKind;
+}
+
 export interface Property {
   id: string; // ULID（ADR-0012 決議 9）
   // 物件持有的租賃單位，建物件時由 registry 同交易建立，不得為空（ADR-0013）
@@ -372,6 +382,8 @@ export interface Property {
   verification_status: PropertyVerificationStatus;
   /** 階段（MIL-221）：物件、所有權已變更、登錄申請。只由呼叫者自己組織的資料決定。 */
   stage: PropertyStage;
+  /** 這一列來自哪一份申請。自己登錄的是 null（MIL-210 後半資料段二）。 */
+  source: PropertySource | null;
   name: string;
   address: string;
   type: PropertyType;
@@ -402,6 +414,8 @@ export interface PropertyGroup {
   verification_status: PropertyVerificationStatus;
   /** 階段（MIL-221）。預設的物件列表只有 property 與 ownership_changed。 */
   stage: PropertyStage;
+  /** 代表單位的來源申請。自己登錄的是 null。 */
+  source: PropertySource | null;
   anchor: PropertyAnchor | null;
   address: string;
   /** 依後綴排序，整戶（0000）在前。被合併的單位解析到存續單位，同一個存續單位只留一筆。封存的單位照樣列出。 */
@@ -675,10 +689,122 @@ export const MANAGEMENT_FEE_MODE_LABELS: Record<ManagementFeeMode, string> = {
 };
 
 /**
+ * 委託管理項目的代碼（MIL-238，公告應記載事項第五點）。
+ * 固定七項（第（一）款到第（七）款）一定委託。選配七項（第（八）款第 1 目到第 7 目）逐約勾選。
+ * `handover`（點交）、`repair`（修繕）、`rent_collection`（收取租金）、`deposit_management`（管理押金）
+ * 與委託標的清單的委託範圍代碼（`MandateScope`）相同，其他模組靠它判斷受託人能不能代為處理，不得改名。
+ */
+export const MANAGEMENT_FIXED_ITEM_CODES = [
+  'handover',
+  'occupant_verification',
+  'rent_dunning',
+  'repair',
+  'dispute_mediation',
+  'settlement',
+  'return_urging',
+] as const;
+export type ManagementFixedItemCode = (typeof MANAGEMENT_FIXED_ITEM_CODES)[number];
+
+export const MANAGEMENT_OPTIONAL_ITEM_CODES = [
+  'rent_collection',
+  'deposit_collection',
+  'deposit_management',
+  'advance_payment',
+  'common_area_cleaning',
+  'leftover_handling',
+  'furniture_procurement',
+] as const;
+export type ManagementOptionalItemCode = (typeof MANAGEMENT_OPTIONAL_ITEM_CODES)[number];
+
+export type ManagementItemCode = ManagementFixedItemCode | ManagementOptionalItemCode;
+
+/** 報酬的給付方式（公告應記載事項第四點第二項）。 */
+export const MANAGEMENT_FEE_PAY_METHODS = ['cash', 'deduct_from_rent', 'transfer', 'other'] as const;
+export type ManagementFeePayMethod = (typeof MANAGEMENT_FEE_PAY_METHODS)[number];
+
+/** 一方當事人對電子通知的同意（電子簽章法第五條）。各自勾選，沒勾視為不同意。 */
+export interface ElectronicNoticeConsent {
+  /** 同意以契約記載的電子郵件信箱作為書面通知。 */
+  email: boolean;
+  /** 同意以平台的站內通知作為書面通知。 */
+  platform: boolean;
+}
+
+/**
+ * 委託管理契約範本 v3 的選項與約定（MIL-238）。全部可選：v2 以下的合約沒有這個鍵，也不讀。
+ * 沒填的值條文印「未填」或底線，送簽前的檢核（`missingFieldsForSend`）擋下必填沒填的合約。
+ */
+export interface ManagementTerms {
+  /** 契約全文提供給委託人的時間（ISO 8601）。送簽時由伺服器寫入，不做滿三日才能簽的擋下。 */
+  reviewProvidedAt?: string;
+  /** 審閱日數，至少三日。沒填時條文印三日。 */
+  reviewDays?: number;
+  /** 報酬給付的週期，單位是月：1 是按月，多於 1 是按期。 */
+  feePeriodMonths?: number | null;
+  /** 每期給付的日（1 到 31）。 */
+  feePayDay?: number | null;
+  feePayMethods?: ManagementFeePayMethod[];
+  /** 轉帳時的金融機構、戶名與帳號。只是契約文字，平台不收款也不入帳。 */
+  feeBankName?: string;
+  feeAccountName?: string;
+  feeAccountNo?: string;
+  feeOtherNote?: string;
+  /** 勾選的選配項目。固定七項不在這裡。 */
+  optionalItems?: ManagementOptionalItemCode[];
+  /** 代為收取租金與押金時的交付方式。 */
+  rentDeliveryNote?: string;
+  depositDeliveryNote?: string;
+  /** 繳款期限屆滿後幾日內催收（第九點第一項第四款）。 */
+  dunningDays?: number | null;
+  /** 代收租金或押金後幾日內交付，不得超過三十日（第九點第一項第七款）。 */
+  deliveryDays?: number | null;
+  electronicNotice?: { mandator?: ElectronicNoticeConsent; mandatary?: ElectronicNoticeConsent };
+}
+
+/**
+ * 委託標的清單中一個租賃單位的標示與範圍（MIL-238，公告應記載事項第二點），以租賃單位的 propertyId 為鍵。
+ * 門牌取自委託標的清單的地址快照，不在這裡。
+ * 平台帶入的三項（`buildingNo`、`rightsScope`、`platformVerified`）由伺服器端從已核對的所有權部寫入，
+ * 使用者的輸入一律丟掉。權利範圍的算法與 `LeaseContractFields.rightsScope` 相同（MIL-226）。
+ */
+export interface ManagementUnitMark {
+  buildingNo?: string;
+  rightsScope?: RightsScope;
+  /** 這個租賃單位的出租權源已通過平台核對。全部單位都是 true，條文才印「受託人已核對有權委託之證明文件」。 */
+  platformVerified?: boolean;
+  /** 基地坐落地號。 */
+  lotNo?: string;
+  /** 有無設定他項權利：委託人擬約時填，null 或沒有鍵是尚未填。 */
+  hasEncumbrance?: boolean | null;
+  /** 他項權利的種類。有設定時必填。 */
+  encumbranceKinds?: string;
+  /** 有無查封登記：委託人擬約時填。 */
+  hasSeizure?: boolean | null;
+  /** 租賃住宅委託管理的範圍：全部或一部。一部時在 rangeNote 寫房間、面積與車位。 */
+  range?: 'whole' | 'part';
+  rangeNote?: string;
+  /** 以下為選填，平台沒有這些資料，沒填時條文印「未填」。 */
+  totalArea?: number | null;
+  mainBuilding?: string;
+  accessoryBuilding?: string;
+  commonPart?: string;
+  hasParking?: boolean | null;
+  parkingCars?: number | null;
+  parkingMotorcycles?: number | null;
+}
+
+/** 受託人（公司）的資料。`entityName` 與統一編號、登記證字號由伺服器端從已驗證的執業主體帶入，其餘由受託人填。 */
+export interface ManagementMandataryInfo extends LeasePartyContact {
+  entityName?: string;
+}
+
+/**
  * 委託管理合約欄位值（MIL-74）。委託人（甲方）與受託人（乙方）的姓名與 email、委託期間、報酬約定。
  * 受託人的執業主體與專任管理人員存在指派表（contract_practitioner_assignments），
  * 委託標的清單與委託範圍存在 contract_mandate_items（src/lib/mandate-schedule），不在欄位裡。
  * 受託人是執業主體時，乙方姓名與 email 由當事人簽署人帶入（ADR-0018 決議 2）。
+ *
+ * 範本 v3（MIL-238）起，條文依內政部公告逐點撰寫，欄位加了下面全部可選的鍵。v2 以下的合約不讀這些鍵。
  */
 export interface ManagementContractFields extends ContractFieldsBase {
   mandatorName: string; // 委託人（甲方）
@@ -689,6 +815,16 @@ export interface ManagementContractFields extends ContractFieldsBase {
   termEnd: string; // 委託期間迄日
   feeMode: ManagementFeeMode | null; // 報酬約定的形式
   feeValue: number | null; // 元，或租金的百分比
+  /** 委託人的戶籍地址、通訊地址與聯絡電話。只由委託人自己填，不從別處帶入。 */
+  mandatorContact?: LeasePartyContact;
+  mandatary?: ManagementMandataryInfo;
+  /** 租賃住宅管理人員。姓名、證書字號與 email 由伺服器端從已驗證的執業人員帶入。 */
+  manager?: LeaseManagerContact;
+  /** 各租賃單位的標示與範圍，鍵是委託標的清單的 propertyId。 */
+  units?: Record<string, ManagementUnitMark>;
+  managementTerms?: ManagementTerms;
+  /** 委託管理標的現況確認書的內容。範本 v3 起必附。 */
+  statusAnnex?: StatusAnnex;
 }
 
 /** 合約欄位：以合約的 `contract_type` 判別（見 `Contract`）。 */

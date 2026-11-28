@@ -466,7 +466,15 @@ describe('不洩漏：王先生的每一個回應，在弟弟加入之前與之�
 
   it('業者（只有營運資料列）在加入前後都讀不到所有權部', async () => {
     const { a, buildingNo } = await wangEstablished();
-    await asMember(orgC, partyC, (tx) => tx.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, $4, $5)', [newUlid(), orgC, a.unitId, '營運資料', '某地址']));
+    // 在別人的單位上放一列營運資料：app_rw 不能這樣寫（0101 的 properties_a_origin_guard），改用 app_owner 進入組織脈絡寫入
+    await asRole(db, 'app_owner', async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgC]);
+      try {
+        await db.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, '營運資料', '某地址')`, [newUlid(), orgC, a.unitId]);
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
     expect(await readRoster(orgC, partyC, a.unitId)).toEqual([]);
     const b = await applied(orgB, partyB, buildingNo);
     await decideWith(orgB, b.itemId, twoHalves(2));
