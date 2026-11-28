@@ -76,7 +76,7 @@ export default function CaseList({ rows }: { rows: CaseListRow[] }) {
           {
             title: '目前合約',
             width: 108,
-            render: (_, r) => (r.contractStatus ? <StatusTag kind="contract" value={r.contractStatus as ContractStatus} /> : '—'),
+            render: (_, r) => (r.contractStatus ? <StatusTag kind="contract" value={r.contractStatus as ContractStatus} contractType={r.caseKind} /> : '—'),
           },
           { title: '主辦', width: 130, render: (_, r) => (r.isHost ? '本組織' : r.orgName) },
         ],

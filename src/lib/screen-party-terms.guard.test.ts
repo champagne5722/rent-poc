@@ -23,8 +23,8 @@ const APPROVED_EXCEPTIONS: Record<string, { reason: string; lines: string[] }> =
   },
   'lib/types.ts': {
     reason:
-      '合約狀態標籤沒有合約類型：合約列表的狀態分頁與徽章混合四種合約，無法取單一法定稱謂。另開票處理（MIL-232 留言的待決題目）。「乙方簽署」只顯示舊資料的事件，新事件用「簽署人簽署」。',
-    lines: ["awaiting_tenant: '待乙方簽',", "awaiting_landlord: '待甲方簽',", "tenant_signed: '乙方簽署',"],
+      '舊資料的事件類型 tenant_signed 只用來顯示已寫入資料庫的歷程，事件當時印的就是「乙方簽署」。新事件用 signer_signed（簽署人簽署），這一行不會再有新資料。',
+    lines: ["tenant_signed: '乙方簽署',"],
   },
 };
 

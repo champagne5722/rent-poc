@@ -29,14 +29,17 @@ import {
   listSigningDots,
   propertyNameOptions,
   selectContracts,
+  statusTabCount,
+  statusTabLabel,
   statusTabs,
+  type StatusFilter,
   type ContractListFilter,
 } from '@/lib/contract-list';
 import { CREATE_CONTRACT_HREF } from '@/lib/nav';
 import { shortUlid } from '@/lib/pg/ulid';
 import type { SigningProgressById, SigningProgressInput } from '@/lib/signing-steps';
-import type { Contract, ContractStatus } from '@/lib/types';
-import { CONTRACT_STATUS_LABELS, isSigningStatus } from '@/lib/types';
+import type { Contract } from '@/lib/types';
+import { isSigningStatus } from '@/lib/types';
 import styles from './ContractList.module.css';
 
 // 合約列表（MIL-174）：套用列表頁版型。資料由 server component 載入後傳進來，這裡只管篩選與列上操作。
@@ -73,7 +76,7 @@ function ContractListInner({ contracts, progress, displayCodes }: ContractListPr
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [status, setStatus] = useState<ContractStatus | 'all'>('all');
+  const [status, setStatus] = useState<StatusFilter>('all');
   const [propertyName, setPropertyName] = useState<string | null>(null);
   const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
 
@@ -167,7 +170,7 @@ function ContractListInner({ contracts, progress, displayCodes }: ContractListPr
   };
 
   return (
-    <ListPage<Contract, ContractStatus | 'all'>
+    <ListPage<Contract, StatusFilter>
       header={{ title: '合約列表' }}
       filter={{
         status: {
@@ -175,7 +178,7 @@ function ContractListInner({ contracts, progress, displayCodes }: ContractListPr
           onChange: setStatus,
           options: [
             { value: 'all', label: '全部', count: contracts.length },
-            ...statusTabs(counts, status).map((s) => ({ value: s, label: CONTRACT_STATUS_LABELS[s], count: counts[s] })),
+            ...statusTabs().map((s) => ({ value: s, label: statusTabLabel(s), count: statusTabCount(counts, s) })),
           ],
         },
         active: status !== 'all' || propertyName !== null || range !== null,
@@ -232,7 +235,7 @@ function ContractListInner({ contracts, progress, displayCodes }: ContractListPr
           { title: partyB.title, render: (_, r) => partyB.cell(r) },
           { title: '租金', width: 90, align: 'right', render: (_, r) => listRentLabel(r) },
           { title: '租期', width: 215, render: (_, r) => listPeriodLabel(r) },
-          { title: '狀態', width: 84, render: (_, r) => <StatusTag kind="contract" value={r.status} /> },
+          { title: '狀態', width: 84, render: (_, r) => <StatusTag kind="contract" value={r.status} contractType={r.contract_type} /> },
           {
             title: '簽署進度',
             width: 84,

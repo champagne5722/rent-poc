@@ -293,8 +293,9 @@ export function isSigningStatus(status: ContractStatus): status is SigningStatus
 
 export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
   draft: '草稿',
-  awaiting_tenant: '待乙方簽',
-  awaiting_landlord: '待甲方簽',
+  // 不分合約類型的寫法。顯示單一合約時用 `contractStatusLabel(status, contractType)`，帶法定稱謂（MIL-232）
+  awaiting_tenant: '簽署中',
+  awaiting_landlord: '簽署中',
   awaiting_practitioner: '待執業人員簽',
   completed: '已完成',
   declined: '已拒簽',
