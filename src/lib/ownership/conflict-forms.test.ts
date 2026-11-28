@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { matchesOfBasis, validateConflictDecisionForm, validateContactForm } from './conflict-forms';
 import { noticesFor } from './conflict';
 import { FAILED_NOTIFICATION_KIND, LAPSED_NOTIFICATION, VERIFIED_NOTIFICATION, failedNotificationBody } from './messages';
+import { ROSTER_MAX_ROWS } from './roster';
 
 const NOW = new Date('2026-11-11T10:00:00Z');
 
@@ -58,8 +59,9 @@ describe('noticesFor：通知的內容', () => {
     expect(rejected.later).toMatchObject({ kind: FAILED_NOTIFICATION_KIND, body: failedNotificationBody({ keyMatch: true, holderMatch: false }) });
   });
 
-  it('每則通知有不同的 ID', () => {
+  it('每則通知有不同的 ID，失效通知預先產生一批編號（資料庫依序取用）', () => {
     const n = noticesFor('later_prevails', null);
-    expect(n.later.id).not.toBe(n.earlier!.id);
+    expect(n.earlier!.ids).toHaveLength(ROSTER_MAX_ROWS);
+    expect(new Set([n.later.id, ...n.earlier!.ids]).size).toBe(ROSTER_MAX_ROWS + 1);
   });
 });
