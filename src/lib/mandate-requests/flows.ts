@@ -71,7 +71,8 @@ export async function confirmDraftFlow(
       const parsed = draftToPropertyInput(row.draft);
       if (!parsed.ok) return { status: 'draft_invalid', message: parsed.error };
 
-      const property = await registerProperty(tx, parsed.input);
+      // 登錄申請不能帶設備（MIL-222）。業者代填的設備只是建議，屋主確認時不帶進申請，物件成立後屋主自己加
+      const property = await registerProperty(tx, { ...parsed.input, equipment: [] });
       const unit = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [property.id]);
       const rentalUnitId = unit.rows[0].rental_unit_id;
       const recorded = await recordDraftConfirmed(tx, requestId, rentalUnitId, deps.now);

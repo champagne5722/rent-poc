@@ -289,6 +289,17 @@ describe('業者端看不出屋主有沒有打開連結（驗收 13）', () => {
     expect((await readOne(data.id)).data.status).toBe('pending_owner');
   });
 
+  it('業者代填的資料帶設備：屋主確認時登錄申請不帶設備，確認照常成功（MIL-222）', async () => {
+    const data = await createOk({ kind: 'management', draft: sampleDraft({ equipment: [{ name: '冷氣', quantity: 2 }] }) });
+    await claimOk(data.code);
+    asOwner();
+    const res = await confirm(data.id, 'agree');
+    expect(res.status).toBe(201);
+    const propertyId = (await json(res)).data.id as string;
+    const one = await json(await getPropertyOne(jsonRequest('/x', 'GET'), ctx(propertyId)));
+    expect(one.data).toMatchObject({ stage: 'registration', equipment: [] });
+  });
+
   it('claim 與確認不改變業者的稽核鏈：業者的鏈沒有 request.claim 與 request.confirm_draft', async () => {
     const data = await createOk({ kind: 'management', draft: sampleDraft() });
     await claimOk(data.code);
