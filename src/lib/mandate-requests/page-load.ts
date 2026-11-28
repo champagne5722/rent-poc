@@ -12,12 +12,12 @@ import type {
   MandateRequestLinkView,
   OwnerMandateRequest,
   PracticeMandateRequest,
-  PropertyGroup,
+  OwnerUnitOptions,
 } from '../types';
 import { isWellFormedRequestCode } from './code';
 import { deleteTranscriptFiles } from './files';
 import { listManagerCandidates } from './decision-repository';
-import { getOwnerRequest, listOwnerRequests, listSubmittableGroups } from './owner-repository';
+import { getOwnerRequest, listOwnerRequests, listUnitOptions } from './owner-repository';
 import { expireMandateRequests, getLinkView, getPracticeRequest, listPracticeRequests } from './repository';
 import { requestKindsFor } from './view';
 
@@ -89,7 +89,8 @@ export type RequestDetailLoad =
   | {
       kind: 'owner';
       request: OwnerMandateRequest;
-      groups: PropertyGroup[];
+      /** 租賃單位的選單與每個單位的狀態（MIL-224）。只有能送出的能選，其餘列出並說明原因。 */
+      options: OwnerUnitOptions;
       /** 屋主端結束申請限 admin 與 staff（動作 request.end）。 */
       canEnd: boolean;
     }
@@ -109,15 +110,16 @@ export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> 
       if (rc.orgKind === 'owner') {
         const request = await getOwnerRequest(tx, id, now);
         if (!request) return { kind: 'not_found' };
-        // 租賃單位的選單：屋主自己登錄、物件已成立而且自己的節點已核對的（MIL-224）。要有物件讀取權限，沒有時當作沒有物件
-        let groups: PropertyGroup[] = [];
+        // 租賃單位的選單：屋主自己登錄的租賃單位與狀態，只有物件已成立而且自己的節點已核對的能選（MIL-224）。
+        // 要有物件讀取權限，沒有時當作沒有物件
+        let options: OwnerUnitOptions = { groups: [], states: {} };
         try {
           await authorize(tx, 'property.read', { type: 'org' });
-          groups = await listSubmittableGroups(tx);
+          options = await listUnitOptions(tx);
         } catch (error) {
           if (!(error instanceof Forbidden)) throw error;
         }
-        return { kind: 'owner', request, groups, canEnd: rc.role !== 'viewer' };
+        return { kind: 'owner', request, options, canEnd: rc.role !== 'viewer' };
       }
       const request = await getPracticeRequest(tx, id, now);
       if (!request) return { kind: 'not_found' };

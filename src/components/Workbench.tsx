@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Button, Card, Col, Flex, Row, Statistic, Table, Typography, type TableColumnsType } from 'antd';
+import { Alert, Button, Card, Col, Flex, Row, Statistic, Table, Typography, type TableColumnsType } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import Link from 'next/link';
 import EmptyState from '@/components/page/EmptyState';
@@ -9,6 +9,7 @@ import PageHeader from '@/components/page/PageHeader';
 import StatusTag from '@/components/StatusTag';
 import { lastActionAt } from '@/lib/contract-list';
 import { contractTypeDefinition, listSummaryOf } from '@/lib/contract-types';
+import type { OwnerRequestReminder } from '@/lib/mandate-requests/owner-steps';
 import { shortUlid } from '@/lib/pg/ulid';
 import type { SigningProgressById } from '@/lib/signing-steps';
 import type { Contract } from '@/lib/types';
@@ -40,6 +41,8 @@ export interface WorkbenchProps {
   progress: SigningProgressById;
   /** 沒有物件讀取權限時為 null，不顯示物件數字 */
   propertyCount: number | null;
+  /** 屋主還沒送出而且連結有效的申請（MIL-224）。不是屋主或沒有時不傳。 */
+  requestReminders?: OwnerRequestReminder[];
 }
 
 function buildColumns(progress: SigningProgressById): TableColumnsType<Contract> {
@@ -84,7 +87,7 @@ function buildColumns(progress: SigningProgressById): TableColumnsType<Contract>
   ];
 }
 
-export default function Workbench({ contracts, progress, propertyCount }: WorkbenchProps) {
+export default function Workbench({ contracts, progress, propertyCount, requestReminders = [] }: WorkbenchProps) {
   const stats = useMemo(() => workbenchStats(contracts, propertyCount, progress), [contracts, propertyCount, progress]);
   const columns = useMemo(() => buildColumns(progress), [progress]);
   const todos = useMemo(() => selectWorkbenchTodos(contracts, progress), [contracts, progress]);
@@ -103,6 +106,25 @@ export default function Workbench({ contracts, progress, propertyCount }: Workbe
           )
         }
       />
+
+      {requestReminders.length > 0 && (
+        <Flex vertical gap="small" role="region" aria-label="還沒送出的申請">
+          {requestReminders.map((reminder) => (
+            <Alert
+              key={reminder.requestId}
+              type={reminder.ready ? 'success' : 'info'}
+              showIcon
+              title={reminder.headline}
+              description={reminder.detail}
+              action={
+                <Button href={`/requests/${encodeURIComponent(reminder.requestId)}`} className={styles.reminderAction} aria-label={reminder.actionLabel}>
+                  前往申請
+                </Button>
+              }
+            />
+          ))}
+        </Flex>
+      )}
 
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={16}>

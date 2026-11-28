@@ -30,3 +30,8 @@
   margin-bottom: var(--space-md);
   color: var(--color-ink-muted);
 }
+
+/* 屋主用手機：主要按鈕至少 44 px 高（MIL-224） */
+.touchTarget {
+  min-block-size: calc(var(--space-xl) + var(--space-sm));
+}
