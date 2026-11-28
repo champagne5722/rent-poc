@@ -34,7 +34,7 @@ const TYPE_LEVELS = [
 ] as const;
 
 const SAMPLE_ROWS = [
-  { id: 7, property: '南京復興整層住家', rent: 42000, status: '待甲方簽', color: 'processing' },
+  { id: 7, property: '南京復興整層住家', rent: 42000, status: '待出租人簽', color: 'processing' },
   { id: 6, property: '信義安和小套房', rent: 18000, status: '已完成', color: 'success' },
   { id: 2, property: '大安區溫馨兩房', rent: 28000, status: '已拒簽', color: 'error' },
   { id: 1, property: '中山北路兩房', rent: 26000, status: '草稿', color: 'default' },
@@ -232,8 +232,8 @@ export default function DesignShowcase({ data }: { data: DesignFrontMatter | nul
             column={2}
             title="邊框式 Descriptions"
             items={[
-              { key: 'a', label: '出租人', children: '甲方' },
-              { key: 'b', label: '承租人', children: '乙方' },
+              { key: 'a', label: '出租人', children: '王先生' },
+              { key: 'b', label: '承租人', children: '李小姐' },
               { key: 'c', label: '狀態', children: <Tag color="processing">簽署中</Tag> },
               { key: 'd', label: '更新時間', children: '2026-11-10' },
             ]}
@@ -292,7 +292,7 @@ export default function DesignShowcase({ data }: { data: DesignFrontMatter | nul
             </Flex>
           </Form>
           <Flex vertical gap={token.marginXS}>
-            <Alert type="info" showIcon title="資訊：合約送簽後，乙方先簽，甲方後簽。" />
+            <Alert type="info" showIcon title="資訊：合約送簽後，承租人先簽，出租人後簽。" />
             <Alert type="success" showIcon title="成功：已送出簽署。" />
             <Alert type="warning" showIcon title="警告：尚有一位簽署人未設定簽署區域。" />
             <Alert

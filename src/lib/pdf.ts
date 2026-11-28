@@ -197,6 +197,7 @@ const UNSPECIFIED_PRACTITIONER_SEAT: SeatView = {
   role: 'practitioner',
   label: SIGNER_ROLE_LABELS.practitioner,
   fullLabel: SIGNER_ROLE_LABELS.practitioner,
+  areaLabel: SIGNER_ROLE_LABELS.practitioner,
 };
 
 /** 依簽署序列取要印的席位，順序是印列順序（甲方、乙方、執業人員），與簽署順序無關。 */

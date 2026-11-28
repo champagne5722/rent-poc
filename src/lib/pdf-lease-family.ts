@@ -30,6 +30,7 @@ const UNSPECIFIED_PRACTITIONER_SEAT: SeatView = {
   role: 'practitioner',
   label: SIGNER_ROLE_LABELS.practitioner,
   fullLabel: SIGNER_ROLE_LABELS.practitioner,
+  areaLabel: SIGNER_ROLE_LABELS.practitioner,
 };
 
 /** 另存於合約欄位以外的內容。現況確認附件存在轉租合約的欄位，由呼叫端決定要不要印（statusAnnexOf）。 */

@@ -35,6 +35,7 @@ import { useRouter } from "next/navigation";
 import type { ContractDetailData } from "@/lib/contract-detail-load";
 import type { LeaseContract, ContractStatus } from "@/lib/types";
 import { isSigningStatus } from "@/lib/types";
+import { documentNameOf, signerRoleTitle } from "@/lib/labels";
 import StatusTag from "@/components/StatusTag";
 import DetailPage from "@/components/page/DetailPage";
 import NextStep from "@/components/page/NextStep";
@@ -565,12 +566,12 @@ function ContractDetailInner(data: ContractDetailData) {
           },
           {
             key: "landlord",
-            label: "甲方",
+            label: signerRoleTitle("party_a", contract.contract_type),
             children: `${contract.fields.landlordName}（${contract.fields.landlordEmail}）`,
           },
           {
             key: "tenant",
-            label: "乙方",
+            label: signerRoleTitle("party_b", contract.contract_type),
             children: `${contract.fields.tenantName}（${contract.fields.tenantEmail}）`,
           },
           ...(Object.keys(practitioners).length > 0
@@ -718,6 +719,7 @@ function ContractDetailInner(data: ContractDetailData) {
               value={contract.signature_fields}
               readOnly
               seats={routing.ok ? routing.seats : undefined}
+              contractType={contract.contract_type}
             />
           </Card>
         </>
@@ -777,8 +779,8 @@ function ContractDetailInner(data: ContractDetailData) {
               key: "template",
               label: "範本",
               children: contract.fields.templateVersion
-                ? `住宅租賃契約 v${contract.fields.templateVersion}（平台提供）`
-                : "住宅租賃契約（未綁定版本，MIL-26 之前建立）",
+                ? `${documentNameOf(contract.contract_type)} v${contract.fields.templateVersion}（平台提供）`
+                : `${documentNameOf(contract.contract_type)}（未綁定版本，MIL-26 之前建立）`,
             },
             {
               key: "clauses",
