@@ -17,6 +17,13 @@
 // 本函式不檢查簽署區域與範本審閱，那兩項由 wizard 與送簽流程各自處理。
 
 import { credentialStatusAt, type CredentialFacts } from '../credential-status';
+import {
+  CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE,
+  consentCheckApplies,
+  consentShortfallMessage,
+  type CoOwnerConsentFacts,
+  type ConsentEvaluation,
+} from '../ownership/consent-threshold';
 import { PRACTITIONER_TITLE, practitionerTitle, signerRoleTitle, type CertificateKind, type ContractType } from '../labels';
 import {
   checkLeasingAuthorityPreconditions,
@@ -72,6 +79,11 @@ export interface SendPreconditionFacts {
   /** 登錄資料來源是否可用。正式金鑰下沒有真實 adapter 時是 false（ADR-0021）。 */
   registryAvailable: boolean;
   leasingAuthority?: LeasingAuthoritySendFacts;
+  /**
+   * 共有人的同意門檻（MIL-226，民法第 820 條第 1 項）。呼叫端有事實才傳。合約類型是轉租時不檢查，傳了也忽略。
+   * 同意門檻的事實只含出面簽約人自己的列與遮罩名單，不含其他共有人在不在平台上。
+   */
+  coOwnerConsent?: CoOwnerConsentFacts;
 }
 
 export type SendBlockCode =
@@ -95,6 +107,9 @@ export type SendBlockCode =
   | 'template_not_reviewed'
   // 現況確認附件頁沒有執業人員的簽署區域（MIL-71），由 status-annex.ts 產生，不是七項檢查
   | 'status_annex_signature_missing'
+  // 共有人的同意門檻（MIL-226），不是七項檢查
+  | 'co_owner_consent_below_threshold'
+  | 'co_owner_consent_signer_not_on_roster'
   | LeasingAuthorityBlockReason['code'];
 
 /** 正式金鑰下沒有真實 adapter 時，要求執業人員簽章的組合被擋下的原因（ADR-0021）。 */
@@ -106,6 +121,8 @@ export interface SendBlockReason {
   message: string;
   /** 原因屬於哪個席位。 */
   seatRuleId?: string;
+  /** 只在 `co_owner_consent_below_threshold` 出現：人數與應有部分的差距、最小集合與候選。只給屋主自己的脈絡。 */
+  coOwnerConsent?: ConsentEvaluation;
 }
 
 export interface SendNotice {
@@ -215,6 +232,21 @@ function checkDuplicateEmails(
   }
 }
 
+/**
+ * 共有人同意門檻的原因（MIL-226）。
+ * 轉租不檢查（決定 7）。沒有所有權部的舊物件與呼叫者不是已核對所有權人時不產生原因：後者前面的送簽核對已經擋下。
+ * 單獨所有永遠達標，不產生任何原因，所以不出現任何提示。
+ */
+function coOwnerConsentReasons(facts: SendPreconditionFacts): SendBlockReason[] {
+  const consent = facts.coOwnerConsent;
+  if (!consent || !consentCheckApplies(contractTypeOfFacts(facts.routing))) return [];
+  if (consent.status === 'signer_not_on_roster') {
+    return [{ code: 'co_owner_consent_signer_not_on_roster', message: CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE }];
+  }
+  if (consent.status !== 'evaluated' || consent.evaluation.met) return [];
+  return [{ code: 'co_owner_consent_below_threshold', message: consentShortfallMessage(consent.evaluation), coOwnerConsent: consent.evaluation }];
+}
+
 export function checkSendPreconditions(facts: SendPreconditionFacts): SendPreconditionResult {
   const reasons: SendBlockReason[] = [];
   const notices: SendNotice[] = [];
@@ -242,6 +274,8 @@ export function checkSendPreconditions(facts: SendPreconditionFacts): SendPrecon
   if (facts.leasingAuthority) {
     reasons.push(...checkLeasingAuthorityPreconditions(facts.leasingAuthority).reasons);
   }
+
+  reasons.push(...coOwnerConsentReasons(facts));
 
   return { ok: reasons.length === 0, reasons, notices };
 }

@@ -1,6 +1,7 @@
 import type { Contract } from '@/lib/types';
 import { getPracticeRegistry } from '@/lib/practice-registry';
 import type { LeasingAuthoritySendFacts } from '@/lib/leasing-authority/preconditions';
+import type { CoOwnerConsentFacts } from '@/lib/ownership/consent-threshold';
 import type { ContractRoutingLoad } from '@/lib/signature-routing/repository';
 import type { MergedSeats } from '@/lib/signature-routing';
 import { statusAnnexSendReasons } from '@/lib/status-annex/server';
@@ -31,17 +32,19 @@ export interface PractitionerPayloadInput {
   routing: ContractRoutingLoad;
   assignments: PractitionerAssignmentInput[];
   leasingAuthority: LeasingAuthoritySendFacts | undefined;
+  /** 共有人的同意門檻事實（MIL-226）。與 leasingAuthority 一起由伺服器端載入，送簽預覽與送簽用同一組。 */
+  coOwnerConsent?: CoOwnerConsentFacts;
   brokerChoice: BrokerChoice;
 }
 
-export async function buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, brokerChoice }: PractitionerPayloadInput): Promise<PractitionerPayload> {
+export async function buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, brokerChoice }: PractitionerPayloadInput): Promise<PractitionerPayload> {
   if (!routing.ok) throw new Error('分流條件無效時沒有指派資料');
   const resolution = getPracticeRegistry();
   const at = new Date().toISOString();
   const [options, printed, evaluation, annexReasons] = await Promise.all([
     loadSeatOptions(routing.facts, resolution, at),
     loadPrintedPractitioners(routing.facts, assignments, resolution),
-    evaluateSend({ routing: routing.facts, contractType: contract.contract_type, fields: contract.fields, assignments, at, leasingAuthority }, resolution),
+    evaluateSend({ routing: routing.facts, contractType: contract.contract_type, fields: contract.fields, assignments, at, leasingAuthority, coOwnerConsent }, resolution),
     // 現況確認附件頁缺少執業人員的簽署區域（MIL-71）。確認頁併入原因清單，與送簽時的檢查一致
     statusAnnexSendReasons(contract),
   ]);
