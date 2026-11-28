@@ -34,6 +34,8 @@ Issue 追蹤在 Linear（team **Miles-rent-poc**，前綴 `MIL`，此 repo 專�
 
 實作或修改任何前端畫面（頁面、元件、表單、空狀態、PDF 以外的視覺）時，必須先用 Skill tool 載入專案 `.claude/skills/impeccable`，照它的流程做，並以 `DESIGN.md` 為 token 單一來源（ADR-0009）。需要查設計決策（配色、字體配對、UX 準則、圖表類型）時用 `ui-ux-pro-max`。`design-taste-frontend` 只用於行銷網站，後台不用。純後端、資料層、測試的工作不受此限。
 
+實作或修改前端畫面時，必須遵守 `docs/agents/frontend-guidance.md`。瀏覽器支援的目標是 Baseline Widely available，較新的功能必須有後備。Skill 清單裡有 `modern-web-guidance:modern-web-guidance` 時，實作畫面前先載入它查對應的指南。沒有時讀 `docs/agents/frontend-guidance.md`。兩者與 `DESIGN.md` 衝突時，以 `DESIGN.md` 為準。PR 的自動審查會對照這份清單。
+
 UI 重構（MIL-167、ADR-0090）另外用兩個 skill：
 
 - `antd`：寫 antd 程式碼前，查 props、semantic 欄位與 token。改完後用 `antd lint` 掃已棄用的 API。CLI 由主控安裝，agent 不得自行安裝或升級。

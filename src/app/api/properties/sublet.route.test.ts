@@ -251,7 +251,7 @@ describe('GET /api/properties/[id]/sublet-units（同一產權的單位）', () 
 });
 
 describe('顯示編碼', () => {
-  it('物件清單與單筆都有顯示編碼；整戶與分租共用縣市與鄉鎮，末 6 碼各自是自己的單位 ULID', async () => {
+  it('物件列表與單筆都有顯示編碼；整戶與分租共用縣市與鄉鎮，末 6 碼各自是自己的單位 ULID', async () => {
     const wholeId = await createKeyed();
     const subId = (await json(await sublet(wholeId, { label: '301' }))).data.id;
     const list = (await json(await getList())).data as Array<{ id: string; rental_unit_id: string; unit: { display_code: string } }>;

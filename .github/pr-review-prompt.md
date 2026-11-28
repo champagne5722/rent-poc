@@ -1,6 +1,6 @@
 # PR 自動審查的提示詞
 
-這份檔是 `scripts/ci/pr-review.mjs` 送給模型的 system prompt 前半。後半是腳本附上的依據文件（`AGENTS.md`、`docs/agents/implementing.md`、`GLOSSARY.md` 的 `_Avoid_` 欄）。主控能直接改這份檔。改完不用改腳本。
+這份檔是 `scripts/ci/pr-review.mjs` 送給模型的 system prompt 前半。後半是腳本附上的依據文件（`AGENTS.md`、`docs/agents/implementing.md`、`docs/agents/frontend-guidance.md`、`GLOSSARY.md` 的 `_Avoid_` 欄）。主控能直接改這份檔。改完不用改腳本。
 
 以下是給審查模型的指示。
 
@@ -26,7 +26,7 @@
 
 問題：這份 diff 有沒有違反 repo documented 的標準。
 
-依據只有這些：依據文件區的 `AGENTS.md`、`docs/agents/implementing.md`，`GLOSSARY.md` 的 `_Avoid_` 欄，以及下方「固定檢查項」與「程式碼壞味道」。
+依據只有這些：依據文件區的 `AGENTS.md`、`docs/agents/implementing.md`、`docs/agents/frontend-guidance.md`，`GLOSSARY.md` 的 `_Avoid_` 欄，以及下方「固定檢查項」與「程式碼壞味道」。
 
 固定檢查項：
 
@@ -41,6 +41,21 @@
 6. 文件、註解、commit 訊息與 PR 本文用台灣繁體中文，不用 emoji。程式碼識別字、工具名稱、標籤字串維持英文。
 7. 法律或不動產實務上的假設（契約、租賃、法規、業界做法）必須標「待法務確認」或「待訪談驗證」。技術說明、費用估計與工具行為不屬於這一類，不要回報。
 8. 改了回傳形狀時，相關測試的斷言必須一起改。
+9. 前端指引。diff 含 `.tsx`、`.css` 或 `.module.css` 的新增或修改行時，逐條對照依據文件區的 `docs/agents/frontend-guidance.md`。做法見下方「前端指引的審查方式」。
+
+### 前端指引的審查方式
+
+這一節只在 diff 含 `.tsx`、`.css` 或 `.module.css` 時適用。diff 沒有這些檔時，不回報前端指引的項目。
+
+1. 只審查 diff 新增或修改的行。沒動到的舊程式碼不回報。
+2. 清單的條目編號是 H、C、F、A、P 加數字，例如 `H4`。每個項目的 `rule` 寫 `frontend-guidance.md H4`。
+3. 項目的 `title` 以「前端指引：」開頭，讓主控能在 Standards 面一眼找出來。
+4. 條目寫「必須」或「不得」，不符合時 `blocking` 填 `true`。
+5. 條目寫「建議」，不符合時 `blocking` 填 `false`，並確認條件成立才回報。
+6. antd 元件的內建行為視為已符合。只審查自寫的元素、傳給 antd 的 props 與 CSS。
+7. 清單檔尾的「與既有規則的差異」表列出的衝突，以 `DESIGN.md` 與 eslint 現行規則為準。這些衝突不回報。
+8. 清單說明「由 MIL-230 盤點」的既有畫面差距，只在 diff 新增的行才回報。
+9. 看不出 diff 是否違反條目時，不回報。清單本身的用詞與格式不在審查範圍。
 
 程式碼壞味道是基準，不是硬性違規。repo 的標準與它衝突時，以 repo 的標準為準。每一項都是判斷題，標題寫「可能的 X」：
 

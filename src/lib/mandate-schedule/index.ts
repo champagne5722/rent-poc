@@ -2,7 +2,7 @@
 // 這個檔案只有純資料與純函式，沒有 fs，client 端的 wizard 也能引用。資料表與 repository 在 tables.ts、repository.ts。
 //
 // 委託標的清單是委託管理合約的附件，逐列記錄租賃單位與委託範圍。B 線完成前，租賃單位從物件多選，
-// 並快照名稱與地址，之後與物件脫鉤。ID 一律是字串：B 線的產權錨點（ADR-0013）不是本機資料表的數字 ID。
+// 並快照名稱與地址，之後與物件脫鉤。ID 一律是字串：B 線的物件（ADR-0013）不是本機資料表的數字 ID。
 
 /** 委託範圍的四項（P0-11）。順序固定，文字與畫面都依這個順序。 */
 export const MANDATE_SCOPES = ['rent_collection', 'deposit_management', 'repair', 'handover'] as const;
