@@ -88,7 +88,7 @@ describe('sendBlockReasons 看指派', () => {
         signatureFields: masterFields,
         assignments: [{ ...ASSIGNED, partySignerId: null }],
       }),
-    ).toEqual(['尚未指派甲方的當事人簽署人']);
+    ).toEqual(['尚未指派出租人的當事人簽署人']);
   });
 
   it('居間：經紀人席位不需要當事人簽署人', () => {
@@ -119,13 +119,13 @@ describe('第②步：執業主體是甲乙方時，要先選當事人簽署人'
   const state = (assignments?: PractitionerAssignmentInput[], f = fields(MASTER)) => ({ fields: f, signatureFields: [], assignments });
 
   it('包租但還沒選當事人簽署人：擋下一步', () => {
-    expect(nextStepBlockReason(STEP_FIELDS, state([]))).toBe('請先指派甲方的當事人簽署人');
+    expect(nextStepBlockReason(STEP_FIELDS, state([]))).toBe('請先指派出租人的當事人簽署人');
   });
   it('選定後通過', () => {
     expect(nextStepBlockReason(STEP_FIELDS, state([ASSIGNED]))).toBeNull();
   });
   it('自管且承租人是包租業者：要選乙方的當事人簽署人', () => {
-    expect(nextStepBlockReason(STEP_FIELDS, state([], fields(REVERSED)))).toBe('請先指派乙方的當事人簽署人');
+    expect(nextStepBlockReason(STEP_FIELDS, state([], fields(REVERSED)))).toBe('請先指派承租人的當事人簽署人');
   });
   it('欄位本身缺漏時，先回報欄位', () => {
     expect(nextStepBlockReason(STEP_FIELDS, state([], fields(MASTER, { rent: null })))).toBe('請先完成欄位：月租金');

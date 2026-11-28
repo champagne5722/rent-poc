@@ -152,7 +152,7 @@ describe('送簽', () => {
     expect(task).toEqual({ subject, mode: 'mock' });
     expect((await statusOf(subject.id))).toBe('awaiting_tenant');
     expect((await eventsOf(subject.id)).map((e) => [e.type, e.actor, e.note])).toEqual([
-      ['sent', 'landlord', '寄送給乙方 tenant@example.com'],
+      ['sent', 'landlord', '寄送給承租人 tenant@example.com'],
     ]);
   });
 
@@ -853,9 +853,9 @@ describe('N 位簽署人經 seam 走完', () => {
     JSON.stringify({ resource_id: '470', resource_type: 'task', action_name: action, event_email });
 
   it.each<[string, Signer[]]>([
-    ['乙方、執業人員、甲方', [PARTY_B, PRACTITIONER, PARTY_A]],
-    ['順序對調：甲方、執業人員、乙方', [PARTY_A, PRACTITIONER, PARTY_B]],
-    ['順序對調：執業人員、甲方、乙方', [PRACTITIONER, PARTY_A, PARTY_B]],
+    ['承租人、執業人員、出租人', [PARTY_B, PRACTITIONER, PARTY_A]],
+    ['順序對調：出租人、執業人員、承租人', [PARTY_A, PRACTITIONER, PARTY_B]],
+    ['順序對調：執業人員、出租人、承租人', [PRACTITIONER, PARTY_A, PARTY_B]],
   ])('%s', async (_label, sequence) => {
     const subject = (await seed('draft'));
     const signing = moduleWith(webhookProvider());

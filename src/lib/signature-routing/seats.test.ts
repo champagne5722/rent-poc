@@ -8,8 +8,8 @@ describe('printOrder（簽署序列換成印列順序）', () => {
     if (!result.ok) throw new Error(result.reason);
     expect(result.seats.map((s) => s.role)).toEqual(['party_b', 'practitioner', 'party_a', 'practitioner']);
     expect(printOrder(result.seats).map((s) => s.label)).toEqual([
-      '甲方',
-      '乙方',
+      '出租人',
+      '承租人',
       '執業人員（租賃住宅管理人員）',
       '執業人員（不動產經紀人）',
     ]);
@@ -83,16 +83,16 @@ describe('evaluateRouting（分流條件換成畫面用的簽署序列）', () =
   it('席位名稱用法定稱謂區分兩位執業人員', () => {
     const seats = seatsOf(routing({ businessType: 'master_lease', brokerMediated: true }));
     expect(seats.map((s) => s.label)).toEqual([
-      '乙方',
+      '承租人',
       '執業人員（租賃住宅管理人員）',
-      '甲方',
+      '出租人',
       '執業人員（不動產經紀人）',
     ]);
   });
 
-  it('租賃合約的完整稱謂：甲方（出租人）、乙方（承租人）', () => {
+  it('租賃合約的完整稱謂：出租人、承租人', () => {
     const seats = seatsOf(undefined);
-    expect(seats.map((s) => s.fullLabel)).toEqual(['乙方（承租人）', '甲方（出租人）']);
+    expect(seats.map((s) => s.fullLabel)).toEqual(['承租人', '出租人']);
   });
 
   it('只有規則要求執業人員的組合才有執業人員席位', () => {
@@ -126,19 +126,19 @@ describe('委託管理合約的席位（MIL-74）', () => {
     if (!result.ok) throw new Error(result.reason);
     expect(result.seats.map((s) => s.role)).toEqual(['party_a', 'practitioner', 'party_b']);
     expect(result.seats.map((s) => s.fullLabel)).toEqual([
-      '甲方（委託人）',
+      '委託人',
       '執業人員（租賃住宅管理人員）',
-      '乙方（受託人）',
+      '受託人',
     ]);
-    expect(result.seats.map((s) => s.label)).toEqual(['甲方', '執業人員（租賃住宅管理人員）', '乙方']);
+    expect(result.seats.map((s) => s.label)).toEqual(['委託人', '執業人員（租賃住宅管理人員）', '受託人']);
   });
 
   it('印列順序是甲方、乙方、執業人員', () => {
     const result = evaluateRouting(undefined, 'management');
     if (!result.ok) throw new Error(result.reason);
     expect(printOrder(result.seats).map((s) => s.fullLabel)).toEqual([
-      '甲方（委託人）',
-      '乙方（受託人）',
+      '委託人',
+      '受託人',
       '執業人員（租賃住宅管理人員）',
     ]);
   });
@@ -146,7 +146,7 @@ describe('委託管理合約的席位（MIL-74）', () => {
   it('租賃合約沒有帶類型時稱謂不變', () => {
     const result = evaluateRouting(undefined);
     if (!result.ok) throw new Error(result.reason);
-    expect(result.seats.map((s) => s.fullLabel)).toEqual(['乙方（承租人）', '甲方（出租人）']);
+    expect(result.seats.map((s) => s.fullLabel)).toEqual(['承租人', '出租人']);
   });
 
   it('委託管理合約的分流條件形狀檢查', () => {
@@ -183,7 +183,7 @@ describe('areaLabel（簽署區域的標示，MIL-204）', () => {
     if (!result.ok) throw new Error(result.reason);
     // 簽署順序是承租人先簽
     expect(result.seats.map((seat) => seat.areaLabel)).toEqual(['承租人', '出租人']);
-    expect(result.seats.map((seat) => seat.label)).toEqual(['乙方', '甲方']);
+    expect(result.seats.map((seat) => seat.label)).toEqual(['承租人', '出租人']);
   });
 
   it('執業人員席位的標示照舊，帶法定稱謂', () => {

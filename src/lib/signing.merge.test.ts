@@ -91,7 +91,7 @@ describe('prepareContractSigners：同一人兼任', () => {
     expect(prepareContractSigners(contract([B, P]), MASTER_LEASE, practitioners, identities)).toEqual({
       ok: false,
       status: 400,
-      error: '請至少為甲方設定一個簽署區域',
+      error: '請至少為出租人設定一個簽署區域',
     });
   });
 

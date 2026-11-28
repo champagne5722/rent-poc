@@ -1,9 +1,9 @@
 // 分流條件換成畫面用的簽署序列（MIL-67）。純函式，沒有 I/O，client 與 server 都能引用。
 // 規則表與排序仍在 route.ts，這裡只負責把結果換成畫面要的席位資料與擋下原因。
 
-import { partyLabels, practitionerTitle, signerRoleTitle, type ContractType, type PartyLabels } from '../labels';
+import { PRACTITIONER_TITLE, practitionerTitle, signerRoleTitle, type ContractType } from '../labels';
 import { signatureBlockLayout } from '../pdf-layout';
-import { SIGNER_ROLE_LABELS, type SignerRole } from '../types';
+import type { SignerRole } from '../types';
 import { routingFactsOf } from './facts';
 import type { MergedSeats } from './sequence';
 import { routeSignatures } from './route';
@@ -14,9 +14,9 @@ export interface SeatView {
   /** 規則列的 rule_id，也是簽署區域 `slot` 的值。 */
   ruleId: string;
   role: SignerRole;
-  /** 簡稱，餵簽署進度的點：甲方、乙方、執業人員（租賃住宅管理人員）。簽署區域的標示不用它，改用 `areaLabel`。 */
+  /** 簡稱，餵簽署進度的點：出租人、承租人、執業人員（租賃住宅管理人員）。用法定稱謂（MIL-232）。 */
   label: string;
-  /** 完整稱謂，用在序列說明與進度：甲方（出租人）、乙方（承租人）。簽署區域的標示不用它，改用 `areaLabel`。 */
+  /** 完整稱謂，用在序列說明與進度。當事人席位與 `label` 相同，都是法定稱謂（MIL-232）。 */
   fullLabel: string;
   /**
    * 簽署區域的標示（MIL-204）：編輯器的新增按鈕與簽名框、簽名框檢核與提示。
@@ -35,23 +35,7 @@ export type RoutingEvaluation =
 
 /** 兩方席位，稱謂依合約類型取字（MIL-74）。 */
 export function partyOnlySeats(contractType: ContractType): readonly SeatView[] {
-  const labels = partyLabels(contractType);
-  return [
-    {
-      ruleId: 'party_a',
-      role: 'party_a',
-      label: SIGNER_ROLE_LABELS.party_a,
-      fullLabel: labels.partyAFull,
-      areaLabel: signerRoleTitle('party_a', contractType),
-    },
-    {
-      ruleId: 'party_b',
-      role: 'party_b',
-      label: SIGNER_ROLE_LABELS.party_b,
-      fullLabel: labels.partyBFull,
-      areaLabel: signerRoleTitle('party_b', contractType),
-    },
-  ];
+  return (['party_a', 'party_b'] as const).map((role) => partySeatView(role, role, contractType));
 }
 
 /**
@@ -60,10 +44,16 @@ export function partyOnlySeats(contractType: ContractType): readonly SeatView[] 
  */
 export const PARTY_ONLY_SEATS: readonly SeatView[] = partyOnlySeats('lease');
 
-function seatView(seat: SignaturePlan['seats'][number], labels: PartyLabels, contractType: ContractType): SeatView {
+/** 當事人席位。簡稱、完整稱謂與簽署區域標示都是法定稱謂。 */
+function partySeatView(ruleId: string, role: 'party_a' | 'party_b', contractType: ContractType): SeatView {
+  const title = signerRoleTitle(role, contractType);
+  return { ruleId, role, label: title, fullLabel: title, areaLabel: title };
+}
+
+function seatView(seat: SignaturePlan['seats'][number], contractType: ContractType): SeatView {
   if (seat.role === 'practitioner') {
     const title = seat.practitioner ? practitionerTitle(seat.practitioner.certificateKinds[0]) : undefined;
-    const label = title ? `${SIGNER_ROLE_LABELS.practitioner}（${title}）` : SIGNER_ROLE_LABELS.practitioner;
+    const label = title ? `${PRACTITIONER_TITLE}（${title}）` : PRACTITIONER_TITLE;
     return {
       ruleId: seat.ruleId,
       role: seat.role,
@@ -74,13 +64,7 @@ function seatView(seat: SignaturePlan['seats'][number], labels: PartyLabels, con
       ...(seat.requiredFieldPages.includes('status_annex') ? { requiresStatusAnnex: true as const } : {}),
     };
   }
-  return {
-    ruleId: seat.ruleId,
-    role: seat.role,
-    label: SIGNER_ROLE_LABELS[seat.role],
-    fullLabel: seat.role === 'party_a' ? labels.partyAFull : labels.partyBFull,
-    areaLabel: signerRoleTitle(seat.role, contractType),
-  };
+  return partySeatView(seat.ruleId, seat.role, contractType);
 }
 
 /**
@@ -98,8 +82,7 @@ export function evaluateRouting(stored: unknown, contractType: ContractType = 'l
     return { ok: false, reason: `${route.reason}，請調整分流條件後再繼續` };
   }
   if (route.kind === 'not_required') return { ok: false, reason: '這個組合不送簽，由雙方確認' };
-  const labels = partyLabels(contractType);
-  return { ok: true, plan: route.plan, seats: route.plan.seats.map((seat) => seatView(seat, labels, contractType)) };
+  return { ok: true, plan: route.plan, seats: route.plan.seats.map((seat) => seatView(seat, contractType)) };
 }
 
 /**
@@ -112,7 +95,7 @@ export function routingInputError(stored: unknown, contractType: ContractType = 
 }
 
 /**
- * 簽署序列換成印列順序：甲方、乙方、執業人員（ADR-0018 決議 14）。
+ * 簽署序列換成印列順序：當事人甲、當事人乙、執業人員（ADR-0018 決議 14）。
  * PDF 簽署欄與編輯器的新增按鈕都用這個順序，排版細節在 `signatureBlockLayout`。
  */
 export function printOrder(seats: readonly SeatView[]): SeatView[] {
@@ -122,7 +105,7 @@ export function printOrder(seats: readonly SeatView[]): SeatView[] {
 }
 
 /**
- * 合併後實際的簽署人，依簽署順序，一位簽署人一句。兼任的當事人席位併入執業人員，寫成「執業人員（…）兼甲方（出租人）」。
+ * 合併後實際的簽署人，依簽署順序，一位簽署人一句。兼任的當事人席位併入執業人員，寫成「執業人員（…）兼出租人」。
  * 確認頁用它列出簽署序列。沒有合併時與席位順序相同。
  */
 export function signerChainLabels(

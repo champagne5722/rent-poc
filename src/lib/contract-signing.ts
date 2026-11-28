@@ -16,7 +16,8 @@ import { normalizeEmail } from './signing-module/progress';
 import type { SigningSubject } from './signing-module/provider';
 import { SigningRefusal, type SigningSubscriber } from './signing-module/subscriber';
 import { applySigningResult } from './transitions';
-import { SIGNER_ROLE_LABELS, type Contract } from './types';
+import { signerRoleTitle } from './labels';
+import type { Contract } from './types';
 
 // prepareOutcome 的產出：簽署事件時間的證書判定，以席位 rule_id 為鍵（MIL-70）
 interface PreparedSignSnapshots {
@@ -61,12 +62,14 @@ export function createContractSubscriber({ registry = (run) => getPracticeRegist
       if (!next) throw new SigningRefusal(409, '僅草稿可送簽');
 
       // 同一人兼任：簽署序列已合併成一位簽署人，歷程記下（ADR-0018 決議 9，系統不阻擋，只記錄）
-      for (const merged of signers.filter((s) => (s.concurrentRoles?.length ?? 0) > 0)) {
-        const roles = merged.concurrentRoles!.map((r) => SIGNER_ROLE_LABELS[r]).join('、');
+      const mergedSigners = signers.filter((s) => (s.concurrentRoles?.length ?? 0) > 0);
+      const contractType = mergedSigners.length > 0 ? (await contractOf(tx, subject)).contract_type : 'lease';
+      for (const merged of mergedSigners) {
+        const roles = merged.concurrentRoles!.map((r) => signerRoleTitle(r, contractType)).join('、');
         await appendContractEvent(tx, subject.id, {
           type: 'signers_merged',
           actor: 'system',
-          note: `${merged.name}同時是${roles}的當事人簽署人與${SIGNER_ROLE_LABELS[merged.role]}，合併為一位簽署人，簽署一次。`,
+          note: `${merged.name}同時是${roles}的當事人簽署人與${signerRoleTitle(merged.role, contractType)}，合併為一位簽署人，簽署一次。`,
         });
       }
 

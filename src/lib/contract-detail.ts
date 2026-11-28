@@ -20,11 +20,10 @@ import {
   CONTRACT_FILE_KINDS,
   CONTRACT_FILE_LABELS,
   REPAIR_RESPONSIBILITY_LABELS,
-  SIGNER_ROLE_LABELS,
 } from './types';
 import { contractEquipmentAnnex, formatEquipmentItem } from './equipment';
 import { formatTaiwanTime } from './signature-records/view';
-import type { ContractType } from './labels';
+import { signerRoleTitle, type ContractType } from './labels';
 import {
   buildSigningSteps,
   signerRoleOfStatus,
@@ -141,11 +140,12 @@ export interface MockAdvanceAction {
  */
 export function mockAdvanceActions(
   status: ContractStatus,
-  progress: Pick<SigningProgress, 'signers'> | null
+  progress: Pick<SigningProgress, 'signers'> | null,
+  contractType: ContractType = 'lease'
 ): MockAdvanceAction[] {
   const role = signerRoleOfStatus(status);
   if (!role) return [];
-  const label = SIGNER_ROLE_LABELS[role];
+  const label = signerRoleTitle(role, contractType);
   const pendingCount = progress ? progress.signers.filter((s) => s.status === 'pending').length : null;
   const isLast = pendingCount === null ? role === 'party_a' : pendingCount <= 1;
   const sign: MockAdvanceAction = isLast
@@ -160,9 +160,12 @@ export function mockAdvanceActions(
  * 已拒簽合約的提示標題：寫出拒簽的簽署人角色。
  * 舊合約沒有簽署進度，兩方合約只有乙方會拒簽（甲方後簽，乙方拒簽即結束），維持原文案。
  */
-export function detailDeclinedTitle(progress: Pick<SigningProgress, 'signers'> | null): string {
+export function detailDeclinedTitle(
+  progress: Pick<SigningProgress, 'signers'> | null,
+  contractType: ContractType = 'lease'
+): string {
   const role = progress?.signers.find((s) => s.status === 'declined')?.role ?? 'party_b';
-  return `${SIGNER_ROLE_LABELS[role]}已拒簽`;
+  return `${signerRoleTitle(role, contractType)}已拒簽`;
 }
 
 // ── 歷程事件 ─────────────────────────────────────────────────
@@ -187,9 +190,10 @@ export function contractEventTypeLabel(type: string): string {
   return CONTRACT_EVENT_TYPE_LABELS[type as ContractEvent['type']] ?? type;
 }
 
-/** 行為者→中文標籤；未知值原樣回傳。 */
-export function contractEventActorLabel(actor: string): string {
-  return CONTRACT_EVENT_ACTOR_LABELS[actor as ContractEvent['actor']] ?? actor;
+/** 行為者→中文標籤；未知值原樣回傳。簽署角色用這種合約的法定稱謂（MIL-232）。 */
+export function contractEventActorLabel(actor: string, contractType: ContractType = 'lease'): string {
+  if (actor === 'party_a' || actor === 'party_b') return signerRoleTitle(actor, contractType);
+  return CONTRACT_EVENT_ACTOR_LABELS[actor as keyof typeof CONTRACT_EVENT_ACTOR_LABELS] ?? actor;
 }
 
 export function contractEventColor(type: string): string {
@@ -216,11 +220,11 @@ function formatEventTime(raw: string): string {
 }
 
 /** 事件序列→時間軸項目；順序照 API 回傳（append-only，已依發生順序）。 */
-export function contractEventEntries(events: ContractEvent[]): ContractEventEntry[] {
+export function contractEventEntries(events: ContractEvent[], contractType: ContractType = 'lease'): ContractEventEntry[] {
   return events.map((e) => ({
     key: e.id,
     label: contractEventTypeLabel(e.type),
-    actorLabel: contractEventActorLabel(e.actor),
+    actorLabel: contractEventActorLabel(e.actor, contractType),
     time: formatEventTime(e.created_at),
     note: e.note ?? null,
     color: contractEventColor(e.type),

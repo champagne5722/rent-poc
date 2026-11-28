@@ -275,7 +275,7 @@ describe('checkSendPreconditions：ADR-0018 決議 10 的 7 項', () => {
         facts({ signers: [TENANT, practitionerSigner(), { ...LESSOR, email: 'chen@beichen.example.com' }] }),
       );
       expect(result.reasons).toEqual([expect.objectContaining({ code: 'duplicate_email' })]);
-      expect(result.reasons[0].message).toBe('簽署人的 email 重複：chen@beichen.example.com（執業人員、甲方）');
+      expect(result.reasons[0].message).toBe('簽署人的 email 重複：chen@beichen.example.com（執業人員、包租業）');
     });
     it('執業人員同時是相對人：被擋下', () => {
       const result = checkSendPreconditions(

@@ -2,6 +2,7 @@
 // 這張票（MIL-96）只有假資料 adapter；PostgreSQL adapter 由接線票 MIL-99、MIL-101、MIL-102 提供。
 // 推導規則不放這裡，全部在 owner-overview.ts。
 
+import { TERMS } from './labels';
 import type { OverviewFacts } from './owner-overview';
 import { SEED_OWNERS, type OwnerSession } from './owner-session';
 
@@ -136,7 +137,7 @@ function demoPortfolio(ownerOrgId: string, today: string): Omit<OverviewFacts, '
         depositHolder: 'owner',
         lastPostedAt: d(-5),
       },
-      // 自管，簽約中，等待乙方簽署
+      // 自管，簽約中，等待承租人簽署
       {
         ...base,
         caseId: 'lc-fuxing',
@@ -147,7 +148,7 @@ function demoPortfolio(ownerOrgId: string, today: string): Omit<OverviewFacts, '
         managerId: null,
         contractId: '2',
         leaseEnd: d(380),
-        awaitingSigner: '乙方',
+        awaitingSigner: TERMS.lessee,
         depositExpected: 60000,
       },
       // 甲山代管，押金結算中，退租點交後第 7 天

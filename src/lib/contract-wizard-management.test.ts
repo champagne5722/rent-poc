@@ -60,7 +60,7 @@ describe('委託管理合約的 wizard 檢核', () => {
         assignments: [],
         mandateItems: ITEMS,
       }),
-    ).toBe('請先指派乙方的當事人簽署人');
+    ).toBe('請先指派受託人的當事人簽署人');
   });
 
   it('第②步：委託期間、報酬與委託標的清單缺漏時列出標籤', () => {
@@ -124,9 +124,9 @@ describe('委託管理合約的 wizard 檢核', () => {
     expect(pruneAssignments(undefined, [ASSIGNMENT])).toEqual([]);
   });
 
-  it('確認頁說明依簽署序列：甲方（委託人）、執業人員、乙方（受託人）', () => {
+  it('確認頁說明依簽署序列：委託人、執業人員、受託人', () => {
     expect(signingSequenceNotice(FIELDS, 'management')).toBe(
-      '送簽後依序簽署：甲方（委託人）、執業人員（租賃住宅管理人員）、乙方（受託人）。每位簽完才輪到下一位，全部簽完合約才成立。',
+      '送簽後依序簽署：委託人、執業人員（租賃住宅管理人員）、受託人。每位簽完才輪到下一位，全部簽完合約才成立。',
     );
   });
 

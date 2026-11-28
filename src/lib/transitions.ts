@@ -2,7 +2,8 @@ import { commitTransition, getContract, type ContractEventInput } from './contra
 import type { OrgTx } from './pg/with-tx';
 import type { ProgressOutcome } from './signing-module/progress';
 import type { CurrentSigner } from './signing-module/provider';
-import { isSigningStatus, SIGNER_ROLE_LABELS, type ContractStatus, type SignerRole } from './types';
+import { signerRoleTitle, type ContractType } from './labels';
+import { isSigningStatus, type ContractStatus, type SignerRole } from './types';
 
 // 簽署結果 → 合約狀態轉移（ADR-0010 決議 7）。合約狀態是簽署進度的投影，
 // 由當前簽署人的角色決定，順序改變時對照表不變。
@@ -23,13 +24,18 @@ const STATUS_BY_ROLE: Record<SignerRole, ContractStatus> = {
 
 // 純函式 seam：由合約狀態與簽署結果決定「下一狀態」與「要記的歷程事件」。
 // 回 null 表示合約不轉移也不寫歷程。沒有任何 I/O，可獨立測試（ADR-0007 要求兩者一致）。
-export function decideTransition(status: ContractStatus, result: ContractSigningResult): TransitionDecision | null {
+// contractType 決定送簽事件備註的稱謂（法定稱謂，MIL-232）。已寫入的備註不改。
+export function decideTransition(
+  status: ContractStatus,
+  result: ContractSigningResult,
+  contractType: ContractType = 'lease'
+): TransitionDecision | null {
   if (result.type === 'sent') {
     if (status !== 'draft') return null;
     const { role, email } = result.first;
     return {
       status: STATUS_BY_ROLE[role],
-      event: { type: 'sent', actor: 'landlord', note: `寄送給${SIGNER_ROLE_LABELS[role]} ${email}` },
+      event: { type: 'sent', actor: 'landlord', note: `寄送給${signerRoleTitle(role, contractType)} ${email}` },
     };
   }
   if (!isSigningStatus(status)) return null;
@@ -65,7 +71,7 @@ export async function applySigningResult(
 ): Promise<ContractStatus | null> {
   const contract = await getContract(tx, contractId, 'update');
   if (!contract) return null;
-  const decision = decideTransition(contract.status, result);
+  const decision = decideTransition(contract.status, result, contract.contract_type);
   if (!decision) return null;
 
   await commitTransition(tx, contractId, {
