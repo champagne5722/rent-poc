@@ -49,5 +49,7 @@ describe('casesEmptyText', () => {
   });
   it('未核對的物件說明要先通過核對', () => {
     expect(casesEmptyText(false)).toContain('通過平台文件核對');
+    expect(casesEmptyText(false, true)).toContain('所有權登記已變更');
+    expect(casesEmptyText(false, true)).not.toContain('通過平台文件核對');
   });
 });

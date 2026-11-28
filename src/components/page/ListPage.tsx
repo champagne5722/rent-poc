@@ -15,7 +15,8 @@ import PageHeader, { type PageHeaderProps } from './PageHeader';
 export { LIST_PAGE_SIZE };
 
 export interface ListPageProps<T, V extends string = string> {
-  header: PageHeaderProps;
+  /** 頁首。頁面已在別處放頁首（例如分頁的上方）時省略，只畫篩選列與表格。 */
+  header?: PageHeaderProps;
   /** 頁首下方的一句說明，寫這份清單的範圍或限制。 */
   intro?: ReactNode;
   filter?: FilterBarProps<V>;
@@ -47,7 +48,7 @@ export default function ListPage<T extends object, V extends string = string>({
 
   return (
     <Flex vertical gap="large">
-      <PageHeader {...header} />
+      {header && <PageHeader {...header} />}
       {intro && <Typography.Text type="secondary">{intro}</Typography.Text>}
       {filter && <FilterBar {...filter} />}
       <ListTable<T> table={table} emptyNode={filteredEmpty} />

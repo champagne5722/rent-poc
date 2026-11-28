@@ -31,9 +31,6 @@ const QUEUE_TYPES: Record<string, string> = {
   entity_recheck: '執業主體重查',
   employment_recheck: '任職重驗',
   entity_claim: '統編認領',
-  // 產權的項目（MIL-144）
-  anchor_collision: '撞號',
-  anchor_collision_limit: '撞號超限',
   // 物件的文件核對（MIL-201）。名稱取自 GLOSSARY「審核台」
   leasing_authority: '出租權源',
   anchor_rekey: '修正建號',

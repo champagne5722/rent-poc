@@ -3,15 +3,18 @@
 import { useCallback, useMemo, useState } from 'react';
 import { App as AntApp, Button, Checkbox, Flex, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
-import type { EquipmentItem, EquipmentVocabularyItem, PropertyGroupUnit, PropertyVerificationStatus } from '@/lib/types';
+import type { EquipmentItem, EquipmentVocabularyItem, PropertyGroupUnit, Registration } from '@/lib/types';
 import { PROPERTY_TYPES } from '@/lib/types';
 import { AnchorSection } from '@/components/AnchorFields';
-import { registeredMessage } from '@/lib/properties/anchor-display';
 import { buildAnchorPayload } from '@/lib/properties/anchor-form';
+import { registerOutcome, REGISTRATION_UPDATED_MESSAGE } from '@/lib/properties/registration-display';
 import styles from './PropertyEditorModal.module.css';
 
-// 物件的新增與編輯表單（MIL-177）。從物件列表拆出來：列表只管列與篩選，表單的狀態與 API 呼叫都在這裡。
-// 成功後呼叫 onSaved，由列表請 server component 重新載入。建號只在建立時填，修正建號在物件詳情頁。
+// 物件的登錄與編輯表單（MIL-177、MIL-221）。從物件列表拆出來：列表只管列與篩選，表單的狀態與 API 呼叫都在這裡。
+// 登錄是送出登錄申請，不是建立物件（ADR-0031）：送出成功後導到那一份申請的詳情頁，訊息寫「已送出登錄申請」。
+// 編輯登錄申請時不出現設備欄位：設備與分租單位、照片一樣，物件成立後才能使用。
+// 欄位錯誤在離開欄位時才顯示，送出失敗時焦點移到第一個錯誤欄位（docs/agents/frontend-guidance.md F8、F9）。
+// 成功後呼叫 onSaved，由列表或詳情請 server component 重新載入。建號只在登錄時填，修正建號在詳情頁。
 
 interface EquipmentPickerProps {
   vocabulary: EquipmentVocabularyItem[];
@@ -98,8 +101,8 @@ function EquipmentPicker({ vocabulary, value = [], onChange, onAddCustom }: Equi
 }
 
 export interface PropertyEditorModalProps {
-  /** 要編輯的單位，或 'new' 表示新增物件。null 表示關閉。 */
-  editing: PropertyGroupUnit | 'new' | null;
+  /** 要編輯的單位或登錄申請，或 'new' 表示登錄物件。null 表示關閉。 */
+  editing: PropertyGroupUnit | Registration | 'new' | null;
   vocabulary: EquipmentVocabularyItem[];
   onClose: () => void;
   /** 儲存成功後呼叫，列表藉此重新載入。 */
@@ -142,6 +145,7 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
 
   // 表單每次開啟都重新掛載，初始值是目前要編輯的單位。建號不在這裡改：補建號與修正建號在詳情頁。
   // 不用 Modal 的 forceRender：它會在 hydration 時渲染 server 沒有輸出的 portal，造成 hydration 不一致（MIL-190）
+  const registration = editing !== null && editing !== 'new' && 'stage' in editing && editing.stage === 'registration';
   const initialValues = useMemo(() => {
     if (editing === null || editing === 'new') return { type: '整層住家', equipment: [] };
     const { unit: _unit, archived_at: _archivedAt, ...rest } = editing;
@@ -151,10 +155,17 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
   }, [editing]);
 
   const save = async () => {
-    const values = await form.validateFields();
+    const values = await form.validateFields().catch((error: { errorFields?: Array<{ name: Parameters<typeof form.scrollToField>[0] }> }) => {
+      const first = error.errorFields?.[0];
+      if (first) form.scrollToField(first.name, { focus: true });
+      return null;
+    });
+    if (!values) return;
     const isNew = editing === 'new';
-    // 只有建立時送建號；修改物件不動建號
-    const payload = isNew ? { ...values, anchor: buildAnchorPayload(values.anchor) } : { ...values, anchor: undefined };
+    // 只有登錄時送建號；修改物件或申請不動建號。申請的設備欄位不出現，原樣送回，不清掉既有資料
+    const payload = isNew
+      ? { ...values, anchor: buildAnchorPayload(values.anchor) }
+      : { ...values, ...(registration ? { equipment: (editing as Registration).equipment } : {}), anchor: undefined };
     setSaving(true);
     try {
       const res = await fetch(isNew ? '/api/properties' : `/api/properties/${(editing as PropertyGroupUnit).id}`, {
@@ -166,16 +177,17 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
         message.error((await res.json()).error ?? '儲存失敗');
         return;
       }
-      const json = (await res.json().catch(() => ({}))) as { data?: { id?: string; existing?: boolean; verification_status?: PropertyVerificationStatus } };
+      const json = (await res.json().catch(() => ({}))) as { data?: { id?: string; existing?: boolean } };
       onClose();
-      if (isNew && json.data?.existing && json.data.id) {
-        // 這個鍵已由自己的組織登錄（MIL-144）：沒有建新物件，帶使用者到既有的那筆
-        message.info('這個物件你已經登錄過，已帶你到既有的物件');
-        router.push(`/properties/${json.data.id}`);
+      const registered = isNew ? registerOutcome(json.data) : null;
+      if (registered) {
+        // 登錄是送出申請：成功後導到那一份申請的詳情頁。自己已登錄過同一個建號時，導到既有的那一筆
+        if (registered.kind === 'existing') message.info(registered.message);
+        else message.success(registered.message);
+        router.push(registered.href);
         return;
       }
-      // 鍵有沒有與別的組織重複，訊息都一樣（ADR-0028 決議 2）
-      message.success(isNew ? registeredMessage(json.data?.verification_status ?? 'pending_verification') : '物件已更新');
+      message.success(registration ? REGISTRATION_UPDATED_MESSAGE : '物件已更新');
       onSaved();
     } finally {
       setSaving(false);
@@ -184,17 +196,17 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
 
   return (
     <Modal
-      title={editing === 'new' ? '新增物件' : '編輯物件'}
+      title={editing === 'new' ? '登錄物件' : registration ? '編輯登錄申請' : '編輯物件'}
       open={editing !== null}
       onOk={() => void save()}
       confirmLoading={saving}
       onCancel={onClose}
-      okText="儲存"
+      okText={editing === 'new' ? '送出登錄申請' : '儲存'}
       cancelText="取消"
       width={720}
       destroyOnHidden
     >
-      <Form form={form} layout="vertical" initialValues={initialValues}>
+      <Form form={form} layout="vertical" initialValues={initialValues} validateTrigger="onBlur">
         <Form.Item name="name" label="物件名稱" rules={[{ required: true, message: '請輸入名稱' }]}>
           <Input placeholder="例：大安區溫馨兩房" />
         </Form.Item>
@@ -212,16 +224,18 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
             <InputNumber min={0} step={1000} className={styles.rentInput} />
           </Form.Item>
         </Flex>
-        <Form.Item name="equipment" label="附屬設備">
-          <EquipmentPicker vocabulary={vocabulary} onAddCustom={addCustomEquipment} />
-        </Form.Item>
+        {!registration && (
+          <Form.Item name="equipment" label="附屬設備">
+            <EquipmentPicker vocabulary={vocabulary} onAddCustom={addCustomEquipment} />
+          </Form.Item>
+        )}
         <Form.Item name="note" label="備註">
           <Input.TextArea rows={2} />
         </Form.Item>
         {editing === 'new' ? (
           <AnchorSection form={form} />
         ) : (
-          <Typography.Text type="secondary">建號在物件詳情頁查看與修正。</Typography.Text>
+          <Typography.Text type="secondary">{registration ? '建號在詳情頁的「建號」區塊查看與修正。' : '建號在物件詳情頁查看與修正。'}</Typography.Text>
         )}
       </Form>
     </Modal>

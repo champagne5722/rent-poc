@@ -14,7 +14,14 @@ import type { CredentialState } from './registry-rules';
 import type { PractitionerPhase } from './practice-entities/display';
 import type { AuthorityStatus, LeaseState } from './owner-overview';
 import type { PeriodStatus } from './receivables';
-import { CONTRACT_STATUS_LABELS, type ContractStatus, type MandateRequestStatus, type PropertyVerificationStatus } from './types';
+import {
+  CONTRACT_STATUS_LABELS,
+  type ContractStatus,
+  type MandateRequestStatus,
+  type PropertyStage,
+  type PropertyVerificationStatus,
+  type RegistrationStep,
+} from './types';
 
 /** 色調只有 5 種，對應 DESIGN.md 的語意色：中性（灰階）、進行中（primary）、成功、警告、錯誤。 */
 export const STATUS_TONES = ['neutral', 'progress', 'success', 'warning', 'error'] as const;
@@ -39,6 +46,10 @@ export interface StatusValues {
   receivablePeriod: PeriodStatus | 'overdue';
   /** 物件對外的文件核對狀態（MIL-196，ADR-0028 決議 2）。只由文件核對決定，不讀 registry.anchors.status。 */
   propertyVerification: PropertyVerificationStatus;
+  /** 一個組織看一筆登錄的階段（MIL-221）。物件列表只用到已成立與所有權已變更。判定在 src/lib/properties/stage.ts。 */
+  propertyStage: PropertyStage;
+  /** 登錄申請的子狀態（MIL-221）。被個案擋住的申請與平台核對中相同。 */
+  registrationStep: RegistrationStep;
   /** 審核台出租權源項目的狀態（MIL-201）。只給平台營運者看，登錄的一方看不到 held。 */
   ownershipItem: OwnershipItemStatus;
   /** 文件核對的單項比對結果：建號是否與謄本相符、登記名義人是否與主張的所有權人相符（MIL-201）。 */
@@ -122,6 +133,16 @@ const PRESENTATION: { [K in StatusKind]: Record<StatusValues[K], StatusView> } =
     pending_verification: { label: '待平台核對文件', tone: 'progress' },
     verified: { label: '已核對', tone: 'success' },
     failed: { label: '文件不符', tone: 'error' },
+  },
+  propertyStage: {
+    property: { label: '已成立', tone: 'success' },
+    ownership_changed: { label: '所有權登記已變更', tone: 'warning' },
+    registration: { label: '登錄申請', tone: 'progress' },
+  },
+  registrationStep: {
+    awaiting_transcript: { label: '待交謄本', tone: 'warning' },
+    under_review: { label: '平台核對中', tone: 'progress' },
+    failed: { label: '未通過', tone: 'error' },
   },
   ownershipItem: {
     pending: { label: '待核對', tone: 'progress' },

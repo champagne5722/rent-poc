@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { deskNextStep } from './desk-next-step';
 
 describe('deskNextStep', () => {
-  const OPEN_TYPES = ['license', 'entity_claim', 'certificate', 'employment', 'consent', 'anchor_collision', 'anchor_collision_limit'];
+  const OPEN_TYPES = ['license', 'entity_claim', 'certificate', 'employment', 'consent'];
 
   it.each(OPEN_TYPES)('待核對的 %s 項目有下一步與負責人', (type) => {
     const step = deskNextStep({ type, status: 'open', resolution: null });

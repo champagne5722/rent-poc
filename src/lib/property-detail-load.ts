@@ -35,6 +35,8 @@ export interface PropertyDetailData {
 
 export type PropertyDetailLoad =
   | ({ kind: 'ok' } & PropertyDetailData)
+  // 這一筆是登錄申請（MIL-221）：頁面導向 /registrations/[id]。只有自己組織的資料會走到這裡
+  | { kind: 'registration' }
   // 格式錯誤的 ID、別的組織的 ID、不存在的 ID、沒有查看權限，對外同一個畫面（P0-02 AC1，ADR-0023 決議 6）
   | { kind: 'not_found' }
   // 不是組織身分
@@ -54,6 +56,8 @@ export async function loadPropertyDetail(id: string): Promise<PropertyDetailLoad
       await authorize(tx, 'property.read', { type: 'property', id });
       const property = await getProperty(tx, id);
       if (!property) return null;
+      // 階段只由呼叫者自己的資料決定。申請沒有分租單位、案件與建案入口，不載入它們
+      if (property.stage === 'registration') return 'registration' as const;
       const units = (await listSiblingUnits(tx, id)) ?? [];
       const ownership = await getPropertyOwnership(tx, id, rc.partyId);
       if (!ownership) return null;
@@ -65,6 +69,7 @@ export async function loadPropertyDetail(id: string): Promise<PropertyDetailLoad
       const brokerChoice = await loadBrokerChoice(tx, rc.orgKind);
       return { property, units, ownership, cases, availableCaseKinds, orgKind: rc.orgKind, brokerChoice };
     });
+    if (read === 'registration') return { kind: 'registration' };
     return read ? { kind: 'ok', ...read } : { kind: 'not_found' };
   } catch (error) {
     if (error instanceof Forbidden) return { kind: 'not_found' };

@@ -1,0 +1,105 @@
+// @vitest-environment node
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { propertyGroup, registration } from '@/components/registration/registration-fixtures';
+import { PROPERTIES_EMPTY_TEXT, REGISTRATIONS_EMPTY_TEXT, type PropertiesTab } from '@/lib/properties/registration-display';
+import type { PropertyGroup, Registration } from '@/lib/types';
+import PropertyListTabs from './PropertyListTabs';
+
+// 物件頁的兩個分頁（MIL-221 畫面段）：「物件」與「登錄申請」。
+// 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記來檢查畫面文字。antd 的分頁只畫選中的那一頁。
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
+  usePathname: () => '/properties',
+}));
+
+function render(groups: PropertyGroup[], registrations: Registration[], initialTab: PropertiesTab = 'properties'): string {
+  return renderToStaticMarkup(createElement(PropertyListTabs, { groups, registrations, vocabulary: [], initialTab }));
+}
+
+describe('物件頁的兩個分頁', () => {
+  it('兩個分頁：「物件」與「登錄申請」，後者帶筆數', () => {
+    const html = render([], [registration('R1', 'under_review'), registration('R2', 'failed')]);
+    expect(html).toContain('>物件<');
+    expect(html).toContain('>登錄申請 2<');
+  });
+
+  it('預設停在「物件」分頁，網址的 tab 決定開哪一頁', () => {
+    const registrations = [registration('R1', 'under_review', { name: '申請中的房子' })];
+    const properties = render([propertyGroup('P1', 'property')], registrations, 'properties');
+    expect(properties).toContain('物件 P1');
+    expect(properties).not.toContain('申請中的房子');
+    const applications = render([propertyGroup('P1', 'property')], registrations, 'registrations');
+    expect(applications).toContain('申請中的房子');
+    expect(applications).not.toContain('物件 P1');
+  });
+
+  it('頁首有登錄物件的按鈕與建立委託管理合約的按鈕', () => {
+    const html = render([], []);
+    expect(html).toContain('登錄物件');
+    expect(html).toContain('物件列表');
+  });
+});
+
+describe('「物件」分頁', () => {
+  it('沒有物件時，空狀態說明登錄申請通過核對後才會成為物件', () => {
+    const html = render([], []);
+    expect(html).toContain(PROPERTIES_EMPTY_TEXT);
+    expect(html).not.toContain('查看登錄申請');
+  });
+
+  it('沒有物件但有申請時，空狀態多一個前往申請分頁的按鈕', () => {
+    const html = render([], [registration('R1', 'under_review'), registration('R2', 'failed')]);
+    expect(html).toContain('查看登錄申請（2）');
+  });
+
+  it('只列物件與所有權已變更：兩者各有標籤，用 stage 判斷，不用核對狀態', () => {
+    const html = render([propertyGroup('P1', 'property'), propertyGroup('P2', 'ownership_changed')], []);
+    expect(html).toContain('物件 P1');
+    expect(html).toContain('物件 P2');
+    expect(html).toContain('已成立');
+    expect(html).toContain('所有權登記已變更');
+    // 所有權已變更的物件，核對狀態仍是待核對：畫面不能顯示「待平台核對文件」
+    expect(html).not.toContain('待平台核對文件');
+    expect(html).not.toContain('尚未核對');
+  });
+
+  it('所有權已變更的那一筆唯讀，只留封存，沒有編輯與建立案件', () => {
+    const html = render([propertyGroup('P2', 'ownership_changed')], []);
+    expect(html).toContain('唯讀');
+    expect(html).toContain('aria-label="封存物件 P2"');
+    expect(html).not.toContain('>編輯<');
+    expect(html).not.toContain('建立案件');
+    expect(html).not.toContain('>刪除<');
+  });
+
+  it('一般的物件有編輯、刪除與建立案件的入口', () => {
+    const html = render([propertyGroup('P1', 'property')], []);
+    expect(html).toContain('編輯');
+    expect(html).toContain('刪除');
+    expect(html).toContain('建立案件');
+  });
+
+  it('階段篩選的分段選單用 stage 的名稱與筆數', () => {
+    const html = render([propertyGroup('P1', 'property'), propertyGroup('P2', 'ownership_changed')], []);
+    expect(html).toContain('全部 2');
+    expect(html).toContain('已成立 1');
+    expect(html).toContain('所有權登記已變更 1');
+  });
+});
+
+describe('「登錄申請」分頁', () => {
+  it('沒有申請時，空狀態說明申請通過核對後才會成為物件', () => {
+    const html = render([propertyGroup('P1', 'property')], [], 'registrations');
+    expect(html).toContain(REGISTRATIONS_EMPTY_TEXT);
+  });
+
+  it('申請列表不出現所有權已變更，也不出現建立案件的入口', () => {
+    const html = render([propertyGroup('P2', 'ownership_changed')], [registration('R1', 'awaiting_transcript')], 'registrations');
+    expect(html).not.toContain('所有權登記已變更');
+    expect(html).not.toContain('建立案件');
+    expect(html).toContain('待交謄本');
+  });
+});

@@ -119,6 +119,9 @@ export function resolvePersonalNavKey(pathname: string): PersonalNavKey | null {
 // 入口在物件列表的每一列與物件詳情，帶 `?property=&kind=` 進 /contracts/new。名稱沿用，以免動到其他畫面的匯入。
 export const CREATE_CONTRACT_HREF = '/properties';
 
+/** 登錄申請的頁面都在這個路徑底下（MIL-221）。沒有自己的選單項目，歸在「物件」。 */
+const REGISTRATIONS_ROOT_HREF = '/registrations';
+
 function matches(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -169,6 +172,8 @@ export function resolvePageTitle(pathname: string): string {
 /** 依目前路徑決定側邊選單要高亮哪一項；不屬於任何一級頁面時回傳 null。 */
 export function resolveNavKey(pathname: string): NavKey | null {
   if (pathname === '/') return 'workbench';
+  // 登錄申請詳情（MIL-221）是物件頁的一部分，側邊選單高亮「物件」
+  if (matches(pathname, REGISTRATIONS_ROOT_HREF)) return 'properties';
   const hit = NAV_ITEMS.find((item) => item.href !== '/' && matches(pathname, item.href));
   return hit?.key ?? null;
 }

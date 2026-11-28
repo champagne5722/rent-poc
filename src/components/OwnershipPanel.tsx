@@ -21,7 +21,7 @@ import {
   type TrustField,
 } from '@/lib/ownership/forms';
 import { AWAITING_REVIEW_MESSAGE, NOT_SUBMITTED_MESSAGE } from '@/lib/ownership/messages';
-import type { OwnershipSubmissionView, PropertyOwnership } from '@/lib/types';
+import type { OwnershipSubmissionView, PropertyOwnership, RegistrationStep } from '@/lib/types';
 import { trustDescriptionItems } from './ownership/trust';
 import styles from './OwnershipPanel.module.css';
 import shared from './ownership/shared.module.css';
@@ -33,6 +33,8 @@ import shared from './ownership/shared.module.css';
 // - 畫面的文字、狀態與按鈕，不讓登錄的一方分辨別的組織是否登錄過同一個建號。文字全部來自 API 回傳的固定訊息。
 // - 謄本原檔只在審核台顯示。這裡只列檔名與大小，不提供開啟原檔的連結。
 // - 物件頁已有一顆 primary 按鈕（新增分租單位），所以這個區塊的按鈕都用 default。
+// - 登錄申請詳情（MIL-221）也用這個區塊：傳 registrationStep 時，狀態標籤用申請的子狀態，說明文字寫「登錄申請」。
+//   所有權已變更的物件傳 ownershipChanged：唯讀，不出現上傳表單。
 
 const TRUST_FORM_NAMES: Record<TrustField, 'trustRegisteredOwner' | 'trustRelatedParties' | 'trustRegistrationStatus' | 'trustLeaseClause'> = {
   registeredOwner: 'trustRegisteredOwner',
@@ -133,17 +135,29 @@ function StatusAlert({ ownership }: { ownership: PropertyOwnership }) {
   return <Alert type="info" showIcon title={messages[0] ?? AWAITING_REVIEW_MESSAGE} description="平台核對完成後，會用站內通知告訴你結果。" />;
 }
 
-function StatusBlock({ ownership, archived }: { ownership: PropertyOwnership; archived: boolean }) {
+function StatusBlock({
+  ownership,
+  archived,
+  ownershipChanged,
+  registration,
+}: {
+  ownership: PropertyOwnership;
+  archived: boolean;
+  ownershipChanged: boolean;
+  registration: boolean;
+}) {
   const { node_status: nodeStatus, submission } = ownership;
   if (nodeStatus === null || nodeStatus === 'lapsed') {
     return (
       <EmptyState
         description={
           !ownership.has_key
-            ? '這個物件還沒有建號。請先補建號，再上傳謄本。'
-            : archived
-              ? '物件已封存，不能上傳謄本。'
-              : NOT_SUBMITTED_MESSAGE
+            ? `${registration ? '這份登錄申請' : '這個物件'}還沒有建號。請先補建號，再上傳謄本。`
+            : ownershipChanged
+              ? '所有權登記已變更，物件唯讀，不能上傳謄本。'
+              : archived
+                ? '物件已封存，不能上傳謄本。'
+                : NOT_SUBMITTED_MESSAGE
         }
       />
     );
@@ -339,21 +353,35 @@ export interface OwnershipPanelProps {
   ownership: PropertyOwnership;
   /** 物件已封存：不能上傳謄本。 */
   archived: boolean;
+  /** 所有權已變更的物件（MIL-221）：唯讀，不能上傳謄本。 */
+  ownershipChanged?: boolean;
+  /** 登錄申請的子狀態（MIL-221）。有值表示這是登錄申請：標籤與說明文字用申請的用詞。 */
+  registrationStep?: RegistrationStep;
   /** 送件成功或狀態改變後呼叫，父頁請 server component 重新載入（核對狀態在別的分頁也會用到）。 */
   onChanged: () => void;
 }
 
-export default function OwnershipPanel({ ownership: loaded, archived, onChanged }: OwnershipPanelProps) {
+export default function OwnershipPanel({ ownership: loaded, archived, ownershipChanged = false, registrationStep, onChanged }: OwnershipPanelProps) {
   // 同意告知後，API 回傳新的狀態，先顯示它。父頁重新載入、傳進新的 loaded 後，改用新的 loaded
   const [override, setOverride] = useState<{ source: PropertyOwnership; value: PropertyOwnership } | null>(null);
   const ownership = override && override.source === loaded ? override.value : loaded;
-  const showForm = ownership.can_submit && !archived;
+  const showForm = ownership.can_submit && !archived && !ownershipChanged;
 
   return (
     <Flex vertical gap="middle">
       <StatusAlert ownership={ownership} />
-      <Card size="small" title="出租權源文件" extra={<StatusTag kind="propertyVerification" value={ownership.verification_status} />}>
-        <StatusBlock ownership={ownership} archived={archived} />
+      <Card
+        size="small"
+        title="出租權源文件"
+        extra={
+          registrationStep ? (
+            <StatusTag kind="registrationStep" value={registrationStep} />
+          ) : (
+            <StatusTag kind="propertyVerification" value={ownership.verification_status} />
+          )
+        }
+      >
+        <StatusBlock ownership={ownership} archived={archived} ownershipChanged={ownershipChanged} registration={registrationStep !== undefined} />
       </Card>
       {showForm && !ownership.consent.agreed && (
         <Card size="small" title="個資告知">

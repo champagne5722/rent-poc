@@ -1,15 +1,16 @@
-import { authorize, bindAccessContext, Forbidden } from './authorize';
+import { authorize, bindAccessContext, checkAccess, Forbidden } from './authorize';
 import { requestContext } from './current-request-context';
 import { withTx } from './pg/database';
-import { listPropertyGroups, listVocabulary } from './properties';
+import { listPropertyGroups, listRegistrations, listVocabulary } from './properties';
 import { toDbContext } from './request-context';
-import type { EquipmentVocabularyItem, PropertyGroup } from './types';
+import type { EquipmentVocabularyItem, PropertyGroup, Registration } from './types';
 
 // 物件列表的資料載入（MIL-177）。列表頁在 server component 呼叫它，client component 只管篩選與表單。
-// 讀的資料與原本列表頁打的兩支 GET API 相同：依物件分組的列表（GET /api/properties?group=object）與設備詞彙庫。
+// 讀的資料與列表頁打的 GET API 相同：依物件分組的列表（GET /api/properties?group=object）、登錄申請列表（GET /api/registrations）與設備詞彙庫。
+// 物件分頁只列物件與所有權已變更，登錄申請在另一個分頁（MIL-221）。
 
 export type PropertyListLoad =
-  | { kind: 'ok'; groups: PropertyGroup[]; vocabulary: EquipmentVocabularyItem[] }
+  | { kind: 'ok'; groups: PropertyGroup[]; registrations: Registration[]; vocabulary: EquipmentVocabularyItem[] }
   // 不是組織身分，或身分沒有查看物件的權限
   | { kind: 'forbidden' };
 
@@ -24,7 +25,10 @@ export async function loadPropertyList(): Promise<PropertyListLoad> {
     return await withTx(toDbContext(rc), async (tx) => {
       bindAccessContext(tx, rc);
       await authorize(tx, 'property.read', { type: 'org' });
-      return { kind: 'ok' as const, groups: await listPropertyGroups(tx), vocabulary: await listVocabulary(tx) };
+      const groups = await listPropertyGroups(tx);
+      // 申請是另一個動作的資料。沒有查看申請的權限時，申請分頁顯示空狀態，物件分頁照常
+      const registrations = (await checkAccess(tx, 'registration.read', { type: 'org' })).allowed ? await listRegistrations(tx) : [];
+      return { kind: 'ok' as const, groups, registrations, vocabulary: await listVocabulary(tx) };
     });
   } catch (error) {
     if (error instanceof Forbidden) return { kind: 'forbidden' };

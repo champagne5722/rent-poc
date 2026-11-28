@@ -1,15 +1,18 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import PropertyList from '@/components/PropertyList';
+import PropertyListTabs from '@/components/PropertyListTabs';
+import { parsePropertiesTab } from '@/lib/properties/registration-display';
 import { loadPropertyList, type PropertyListLoad } from '@/lib/property-list-load';
 import { Unauthenticated } from '@/lib/request-context';
 import ForbiddenList from './ForbiddenList';
 
 export const metadata: Metadata = { title: '物件列表｜租房雲端管理平台' };
 
-// 物件列表（MIL-177）。資料在 server component 載入，PropertyList 只管篩選、展開與列上操作。
+// 物件列表（MIL-177、MIL-221）。資料在 server component 載入，PropertyListTabs 管兩個分頁：物件與登錄申請。
+// 網址的 tab=registrations 開在「登錄申請」分頁。
 // 載入中的骨架畫面在同資料夾的 loading.tsx。這頁放在 (list) 路由群組，讓骨架只套用在列表，不套用到 /properties/[id]。
-export default async function PropertiesPage() {
+export default async function PropertiesPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+  const { tab } = await searchParams;
   let result: PropertyListLoad;
   try {
     result = await loadPropertyList();
@@ -19,5 +22,7 @@ export default async function PropertiesPage() {
     redirect('/login?next=%2Fproperties');
   }
   if (result.kind === 'forbidden') return <ForbiddenList />;
-  return <PropertyList groups={result.groups} vocabulary={result.vocabulary} />;
+  return (
+    <PropertyListTabs groups={result.groups} registrations={result.registrations} vocabulary={result.vocabulary} initialTab={parsePropertiesTab(tab)} />
+  );
 }

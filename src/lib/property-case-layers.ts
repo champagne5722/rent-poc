@@ -45,6 +45,8 @@ export function buildCaseLayers<T extends LayerCase>(cases: readonly T[]): CaseL
 }
 
 /** 物件詳情「案件」區沒有案件時的說明。已核對的物件已經能建立案件，不再提核對。 */
-export function casesEmptyText(verified: boolean): string {
+export function casesEmptyText(verified: boolean, ownershipChanged = false): string {
+  // 所有權已變更的物件唯讀，不再建立案件（MIL-221）
+  if (ownershipChanged) return '這個物件沒有案件。所有權登記已變更，物件唯讀，不能建立案件。';
   return verified ? '這個物件還沒有案件。' : '這個物件還沒有案件。物件通過平台文件核對後，就能建立案件。';
 }

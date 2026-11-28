@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import PropertyDetail from '@/components/PropertyDetail';
+import { registrationHref } from '@/lib/properties/registration-display';
 import { loadPropertyDetail, type PropertyDetailLoad } from '@/lib/property-detail-load';
 import { Unauthenticated } from '@/lib/request-context';
 import ForbiddenDetail from './ForbiddenDetail';
@@ -20,6 +21,8 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
     redirect(`/login?next=${encodeURIComponent(`/properties/${id}`)}`);
   }
   if (result.kind === 'not_found') notFound();
+  // 這一筆是登錄申請：導到申請詳情（MIL-221）
+  if (result.kind === 'registration') redirect(registrationHref(id));
   if (result.kind === 'forbidden') return <ForbiddenDetail />;
   const { kind, ...data } = result;
   void kind;

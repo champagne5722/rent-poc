@@ -49,20 +49,17 @@ export interface QueueItem {
     partyName?: string;
     certificateKind?: CertificateKind;
     consentRequired?: boolean;
-    /** 撞號與撞號超限項目（MIL-144）：宣稱方組織名稱。 */
+    /** 出租權源與修正建號項目：登錄方組織名稱。 */
     claimantOrgName?: string;
-    /** 撞號項目：宣稱的五欄鍵與名稱。 */
+    /** 出租權源與修正建號項目：宣稱的五欄鍵與名稱。 */
     claimedKey?: ClaimedKey;
     claimedKeyNames?: ClaimedKeyNames;
-    /** 撞號超限項目：24 小時內的上限與被擋次數。 */
-    limit?: number;
-    hits?: number;
     /** 出租權源項目（MIL-201）：兩項都相符，但別的組織對同一個鍵已有已驗證的節點，項目停在待處理。 */
     held?: boolean;
   };
 }
 
-/** 撞號項目宣稱的五欄鍵（編碼）。 */
+/** 項目宣稱的五欄鍵（編碼）。 */
 export interface ClaimedKey {
   cityCode: string;
   townCode: string;
@@ -108,15 +105,21 @@ interface QueueRow {
     entity_name?: string; tax_id?: string; entity_type?: EntityType; kind?: LicenseKind; kinds?: LicenseKind[]; permit_no?: string | null; state?: CredentialState;
     party_name?: string; certificate_kind?: CertificateKind; consent_required?: boolean;
     claimant_org_name?: string; claimed_key?: RawClaimedKey; city_name?: string | null; town_name?: string | null;
-    section_name?: string | null; section_sub_name?: string | null; limit?: number; hits?: number; held?: boolean;
+    section_name?: string | null; section_sub_name?: string | null; held?: boolean;
   };
 }
 
 const iso = (value: Date | string): string => new Date(value).toISOString();
 
+/**
+ * 已退場的審核項目類型（MIL-221，ADR-0031）：登錄是申請，不再比對，也不再建立撞號項目。
+ * 舊資料已由 0089 全部結案。已結案的舊項目沒有畫面可看，所以佇列與詳情都不列。
+ */
+export const RETIRED_QUEUE_TYPES: readonly string[] = ['anchor_collision', 'anchor_collision_limit'];
+
 export async function listQueue(tx: OrgTx, status: QueueStatus, now: Date): Promise<QueueItem[]> {
   const { rows } = await tx.query<QueueRow>('SELECT * FROM registry.review_queue($1, 200)', [status]);
-  return rows.map((r) => {
+  return rows.filter((r) => !RETIRED_QUEUE_TYPES.includes(r.type)).map((r) => {
     const created = new Date(r.created_at).getTime();
     const end = r.resolved_at ? new Date(r.resolved_at).getTime() : now.getTime();
     return {
@@ -150,8 +153,6 @@ export async function listQueue(tx: OrgTx, status: QueueStatus, now: Date): Prom
           sectionName: r.summary.section_name ?? null,
           sectionSubName: r.summary.section_sub_name ?? null,
         },
-        limit: r.summary.limit,
-        hits: r.summary.hits,
         held: r.summary.held,
       },
     };
@@ -212,22 +213,6 @@ export interface ReviewDetail {
   checks: DeskCheck[];
   /** 證據檔中繼資料：license 項目是該業別的，claim 項目是認領項目的。 */
   evidence: EvidenceMeta[];
-  /** 撞號與撞號超限項目（MIL-144）。其他種類是 null。判定尚未開放，這裡只有顯示用的資料。 */
-  collision: DeskCollision | null;
-}
-
-/**
- * 撞號項目的顯示資料。只有宣稱方的資料：撞到的既有登錄方留在項目內部，等 MIL-146 判定時才用。
- * claimedKey 有值是撞號項目，limit 與 hits 有值是撞號超限項目。
- */
-export interface DeskCollision {
-  claimantOrgId: string;
-  claimantOrgName: string | null;
-  claimedKey: ClaimedKey | null;
-  claimedKeyNames: ClaimedKeyNames | null;
-  limit: number | null;
-  hits: number | null;
-  lastHitAt: string | null;
 }
 
 interface RawDetail {
@@ -243,11 +228,6 @@ interface RawDetail {
     submissions: Record<string, { permit_no: string; submitted_at: string }>; resolution_note: string | null;
   };
   checks: Array<{ id: string; subject_id: string; channel: string; query_source: string; observed: Record<string, unknown>; result: DeskCheck['result']; note: string; checked_by: string; checked_at: string }>;
-  collision?: null | {
-    claimant_org_id: string; claimant_org_name: string | null; claimed_key?: RawClaimedKey;
-    city_name?: string | null; town_name?: string | null; section_name?: string | null; section_sub_name?: string | null;
-    limit?: number; hits?: number; last_hit_at?: string | null;
-  };
 }
 
 const toLicense = (l: { id: string; kind: LicenseKind; state: CredentialState; permit_no: string | null; submitted_at: string | null }): DeskLicense => ({
@@ -292,24 +272,6 @@ export async function getReviewDetail(tx: OrgTx, itemId: string): Promise<Review
       result: c.result, note: c.note, checkedBy: c.checked_by, checkedAt: iso(c.checked_at),
     })),
     evidence,
-    collision: raw.collision
-      ? {
-          claimantOrgId: raw.collision.claimant_org_id,
-          claimantOrgName: raw.collision.claimant_org_name,
-          claimedKey: raw.collision.claimed_key ? toClaimedKey(raw.collision.claimed_key) : null,
-          claimedKeyNames: raw.collision.claimed_key
-            ? {
-                cityName: raw.collision.city_name ?? null,
-                townName: raw.collision.town_name ?? null,
-                sectionName: raw.collision.section_name ?? null,
-                sectionSubName: raw.collision.section_sub_name ?? null,
-              }
-            : null,
-          limit: raw.collision.limit ?? null,
-          hits: raw.collision.hits ?? null,
-          lastHitAt: raw.collision.last_hit_at ? iso(raw.collision.last_hit_at) : null,
-        }
-      : null,
   };
 }
 

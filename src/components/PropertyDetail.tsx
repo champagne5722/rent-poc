@@ -3,6 +3,9 @@
 // 物件詳情頁（MIL-143、MIL-145、MIL-196、MIL-177）：詳情頁版型，主要內容用三個分頁：基本資料／建號與核對／單位。
 // 資料由 server component 載入後傳進來，操作成功後呼叫 router.refresh() 重新載入。
 // 核對狀態只來自 verification_status，不讀內部狀態。鍵有沒有與別的組織重複，畫面看不出來（ADR-0028 決議 1）。
+// 階段用 stage 判斷（MIL-221）：property 是一般的物件。ownership_changed 是所有權已變更的物件，唯讀：
+// 頁首用 StatusTag 顯示「所有權登記已變更」，不出現新增分租單位、補建號、修正建號、上傳謄本與建立案件。
+// 登錄申請不走這一頁，/properties/[id] 會導到 /registrations/[id]。
 // 單位分頁列出同一個物件下自己組織的租賃單位，並可新增分租單位（ADR-0025 決議 13）。
 // 顯示編碼不含建號，是畫面上識別單位的短編碼（決議 12）。頁首只有一顆 primary（新增分租單位），面板的按鈕都是 default。
 
@@ -60,10 +63,12 @@ function PropertyDetailInner({ property, units, ownership, cases, availableCaseK
   const [, startRefresh] = useTransition();
   const [subletOpen, setSubletOpen] = useState(false);
   const archived = Boolean(property.archived_at);
+  const ownershipChanged = property.stage === 'ownership_changed';
   const reload = () => startRefresh(() => router.refresh());
 
   const next = propertyNextStep({
     archived,
+    ownershipChanged,
     hasKey: ownership.has_key,
     verificationStatus: property.verification_status,
     nodeStatus: ownership.node_status,
@@ -77,11 +82,15 @@ function PropertyDetailInner({ property, units, ownership, cases, availableCaseK
           title: property.name,
           tag: (
             <Flex align="center" gap="small">
-              <StatusTag kind="propertyVerification" value={property.verification_status} />
+              {ownershipChanged ? (
+                <StatusTag kind="propertyStage" value="ownership_changed" />
+              ) : (
+                <StatusTag kind="propertyVerification" value={property.verification_status} />
+              )}
               {archived && <Tag>已封存</Tag>}
             </Flex>
           ),
-          extra: !archived && (
+          extra: !archived && !ownershipChanged && (
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setSubletOpen(true)}>
               新增分租單位
             </Button>
@@ -117,7 +126,13 @@ function PropertyDetailInner({ property, units, ownership, cases, availableCaseK
           </Card>
         }
       >
-        <CasesPanel cases={cases} verified={property.verification_status === 'verified'} propertyId={property.id} availableCaseKinds={availableCaseKinds} />
+        <CasesPanel
+          cases={cases}
+          verified={property.stage === 'property'}
+          propertyId={property.id}
+          availableCaseKinds={ownershipChanged ? [] : availableCaseKinds}
+          ownershipChanged={ownershipChanged}
+        />
         <Tabs
           items={[
             { key: 'basic', label: '基本資料', children: <BasicPanel property={property} /> },
@@ -126,8 +141,8 @@ function PropertyDetailInner({ property, units, ownership, cases, availableCaseK
               label: '建號與核對',
               children: (
                 <Flex vertical gap="large">
-                  <AnchorPanel property={property} onChanged={reload} />
-                  <OwnershipPanel ownership={ownership} archived={archived} onChanged={reload} />
+                  <AnchorPanel property={property} onChanged={reload} readOnly={ownershipChanged} />
+                  <OwnershipPanel ownership={ownership} archived={archived} ownershipChanged={ownershipChanged} onChanged={reload} />
                 </Flex>
               ),
             },
