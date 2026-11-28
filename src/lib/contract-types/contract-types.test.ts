@@ -79,9 +79,9 @@ describe('合約類型登錄', () => {
     expect(contractTypeDefinition('management').labels).toMatchObject({ partyAFull: '甲方（委託人）', partyBFull: '乙方（受託人）' });
   });
 
-  it('文件名稱依合約類型，租賃合約維持原本的「租賃合約」', () => {
-    expect(contractTypeDefinition('lease').documentName).toBe('租賃合約');
-    expect(contractTypeDefinition('management').documentName).toBe('委託管理合約');
+  it('文件名稱是各類型的法定文件名（MIL-204）', () => {
+    expect(contractTypeDefinition('lease').documentName).toBe('住宅租賃契約');
+    expect(contractTypeDefinition('management').documentName).toBe('委託管理租賃住宅契約書');
   });
 });
 
@@ -180,7 +180,7 @@ describe('是否支援送簽', () => {
 });
 
 describe('依合約類型建立草稿欄位', () => {
-  it('租賃合約：物件快照、設備附件、預設押金兩個月、範本 v2 綁定', () => {
+  it('租賃合約：物件快照、設備附件、預設押金兩個月、範本 v3 綁定', () => {
     const fields = initialFieldsFor('lease', { property: PROPERTY });
     expect(fields).toEqual({
       landlordName: '',
@@ -202,7 +202,7 @@ describe('依合約類型建立草稿欄位', () => {
       payDay: 5,
       extra: '',
       templateId: 'residential-lease',
-      templateVersion: 2,
+      templateVersion: 3,
       clauses: [],
     });
   });
@@ -219,7 +219,7 @@ describe('依合約類型建立草稿欄位', () => {
     });
   });
 
-  it('委託管理合約：空白的兩方當事人、委託期間與報酬，綁定範本 v1，沒有選用條款', () => {
+  it('委託管理合約：空白的兩方當事人、委託期間與報酬，綁定範本 v2，沒有選用條款', () => {
     expect(initialFieldsFor('management', {})).toEqual({
       mandatorName: '',
       mandatorEmail: '',
@@ -231,7 +231,7 @@ describe('依合約類型建立草稿欄位', () => {
       feeValue: null,
       extra: '',
       templateId: 'management-agreement',
-      templateVersion: 1,
+      templateVersion: 2,
       clauses: [],
     });
   });

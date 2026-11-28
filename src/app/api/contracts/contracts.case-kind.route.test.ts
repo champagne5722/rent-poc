@@ -197,7 +197,7 @@ describe('四種正常路徑', () => {
     );
     // 包租案件建包租合約，綁包租範本（MIL-199）。合約的分流快照與案件的分流條件一致
     expect(contract.contract_type).toBe('master_lease');
-    expect(contract.fields).toMatchObject({ templateId: 'master-lease-agreement', templateVersion: 1 });
+    expect(contract.fields).toMatchObject({ templateId: 'master-lease-agreement', templateVersion: 2 });
     expect(contract.fields.routing).toEqual({ businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated: true });
     expect(contract.fields.routing).toEqual(routingForNewCase('practice', 'master_lease', true));
   });
@@ -227,7 +227,7 @@ describe('四種正常路徑', () => {
       [body.id],
     );
     expect(contract.contract_type).toBe('sublease');
-    expect(contract.fields).toMatchObject({ templateId: 'sublease-agreement', templateVersion: 1 });
+    expect(contract.fields).toMatchObject({ templateId: 'sublease-agreement', templateVersion: 2 });
     expect(contract.fields.routing).toEqual({ businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false });
     expect(contract.fields.routing).toEqual(routingForNewCase('practice', 'sublease', false));
   });

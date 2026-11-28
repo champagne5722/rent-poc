@@ -224,7 +224,7 @@ describe('登錄回應一律相同（MIL-196、MIL-221，ADR-0028 決議 1、2�
     expect(stripIds(over.text)).toBe(stripIds(fresh.text));
     expect(JSON.parse(fresh.text)).toEqual({ data: { id: expect.any(String), verification_status: 'pending_verification' } });
     // 回應與畫面不含「已在平台登錄」「已送審核」與審核單號
-    for (const r of [fresh, colliding, over]) expect(r.text).not.toMatch(/已在平台登錄|已送審核|審核單號|review|ticket|429/);
+    for (const r of [fresh, colliding, over]) expect(stripIds(r.text)).not.toMatch(/已在平台登錄|已送審核|審核單號|review|ticket|429/);
   });
 
   it('三種物件讀回來的對外狀態、欄位與顯示編碼格式相同，讀到自己填的建號', async () => {
@@ -253,7 +253,7 @@ describe('登錄回應一律相同（MIL-196、MIL-221，ADR-0028 決議 1、2�
       [colliding.id, { rental_unit_id: await read(colliding.id) }],
       [over.id, { rental_unit_id: await read(over.id) }],
     ]);
-    expect(JSON.stringify(events)).not.toMatch(/collision|01234|04321/);
+    expect(stripIds(JSON.stringify(events))).not.toMatch(/collision|01234|04321/);
   });
 
   it('登錄不比對：平台鏈沒有任何撞號事件，也沒有撞號或上限的審核項目', async () => {
@@ -513,7 +513,7 @@ describe('POST /api/properties/[id]/anchor-key（補建號與修正建號）', (
       const keyEvents = events.filter((e) => e.action !== 'property.create');
       expect(keyEvents.map((e) => e.action)).toEqual(['property.anchor_key', 'property.anchor_key', 'property.anchor_key']);
       expect(keyEvents.map((e) => e.object_id)).toEqual(ids);
-      expect(JSON.stringify(events)).not.toMatch(/collision|01234|04321/);
+      expect(stripIds(JSON.stringify(events))).not.toMatch(/collision|01234|04321/);
       expect(await platformCollisionEvents()).toEqual([]);
     });
 

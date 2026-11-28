@@ -63,13 +63,21 @@ scripts/heavy.sh smoke scripts/smoke/run-smoke.sh <port> <冒煙腳本.mjs> | te
 
 ## E2E 安全網（Playwright）
 
-E2E 是 UI 重構的安全網（MIL-167、ADR-0090）。它驗證使用者看得到的行為，重構前後都必須通過。E2E 不在 CI 的 `check` 工作裡，也不在 `npm run verify` 裡。
+> **暫停（2026-11-28 起）。** UI 與功能還在開發，穩定後再處理。
+>
+> - 不新增、不更新 E2E 流程與截圖基準。
+> - 不執行 `npm run e2e`、`npm run e2e:visual` 與 `e2e/baseline/` 的腳本。
+> - 既有的 `e2e/` 檔留著，壞了也不修。
+> - 畫面的驗證改成元件與頁面的單元測試、型別檢查與 lint。
+> - 下面各節是暫停前的做法，保留作為恢復時的參考。其中「必須」的要求在暫停期間不適用。
+
+E2E 是 UI 重構的安全網（MIL-167、ADR-0090）。它驗證使用者看得到的行為。E2E 不在 CI 的 `check` 工作裡，也不在 `npm run verify` 裡。
 
 ### 內容
 
 - 流程（`e2e/flows/`）：建約精靈建立草稿、合約送簽進入簽署中、物件列表建立物件、物件的出租權源文件核對（`ownership-review.e2e.ts`，含平台營運者在審核台判定）。
 - 截圖基準（`e2e/visual/`）：合約列表、合約詳情、建約精靈的第一、二、四步、物件列表。基準圖在 `e2e/screenshots/`。
-- 流程測試與截圖比對是兩個 npm script。重構票改外觀時，流程測試必須通過，截圖比對失敗是預期的。
+- 流程測試與截圖比對是兩個 npm script。恢復後，重構票改外觀時，流程測試必須通過，截圖比對失敗是預期的。
 
 ### 執行
 
@@ -126,7 +134,7 @@ npm run e2e:visual -- --update-snapshots
 - 物件通過平台的文件核對後才能建立合約與送簽（MIL-205）。要建合約的測試用 `seedVerifiedProperty`，它走同意告知、上傳謄本、營運者判定。單元與 route 測試用 `src/lib/ownership/test-kit.ts` 的 `createVerifiedProperty`。測「未通過」時才用 `seedProperty` 或 `createPropertyAt`。
 - dev server 剛編譯完時，頁面可能還沒 hydrate。第一下點擊用 `clickUntil`（`e2e/helpers/ui.ts`）重試，不用固定等待。
 - antd Select 的選項用 `chooseOption`。下拉是虛擬清單，`role=option` 的節點是隱藏的。
-- 重構票改了畫面文字或版面時，同一張票必須更新對應的流程測試。流程測試通過是重構票的完成條件之一。
+- 恢復後，重構票改了畫面文字或版面時，同一張票必須更新對應的流程測試。暫停期間改為更新對應的元件或頁面單元測試。
 
 ### 現況基準（baseline）
 
@@ -216,6 +224,16 @@ docker stop rentpoc-pg-verify
 6. 參照 `org` 表的外鍵都含成對的 `org_id`。
 7. `org` 表的唯一鍵都含 `org_id`，主鍵是 `(id)` 或含 `org_id`。
 8. 所有定義者函式固定 `search_path`，PUBLIC 不能執行，擁有者不繞過 RLS。
+
+## 前端畫面
+
+動到畫面（`.tsx`、`.css`、`.module.css`）的票必須遵守 `docs/agents/frontend-guidance.md`（MIL-229）。
+
+1. Skill 清單裡有 `modern-web-guidance:modern-web-guidance` 時，實作畫面前先載入它查對應的指南。沒有時讀 `docs/agents/frontend-guidance.md`。
+2. 清單與 `DESIGN.md` 或 `impeccable` 衝突時，以 `DESIGN.md` 為準，並在回報寫明。
+3. 瀏覽器支援的目標是 Baseline Widely available。較新的功能必須有後備。
+4. 「必須」與「不得」的條目不符合時，PR 的自動審查會列為退回項（見 `docs/agents/pr-review.md`）。
+5. 驗證畫面用元件與頁面的單元測試、型別檢查與 lint。不跑 E2E（2026-11-28 起暫停）。回報寫明每個畫面對應的元件與測試檔。
 
 ## commit 前
 

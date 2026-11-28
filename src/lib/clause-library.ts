@@ -4,14 +4,16 @@
 // 兩者都版本化，合約建立時綁定當下版本並把條文整段快照進合約欄位，之後平台改版不回溯影響任何既有
 // 合約與草稿；草稿若遇新版由 upgradeNotice() 產生提示，升版與否由房東決定（不強制）。
 
+import { CONTRACT_DOCUMENT_NAMES } from './labels';
 import type { ClauseSnapshot, ContractTemplate, OptionalClause, TemplateBinding } from './types';
 
 /** 平台目前提供的唯一範本；架構支援多範本，首發一份（ADR-0005）。 */
 export const DEFAULT_TEMPLATE: ContractTemplate = {
   id: 'residential-lease',
-  name: '住宅租賃契約',
+  name: CONTRACT_DOCUMENT_NAMES.lease,
   // v2（ADR-0008）：附屬設備條文由列舉品項改為引用「附屬設備清單」附件頁。
-  version: 2,
+  // v3（MIL-204）：標題用法定文件名，當事人與條文用法定稱謂（出租人、承租人），不印「甲方」「乙方」。
+  version: 3,
   provider: '平台提供',
   note: '條款全文由平台維護並經法務審閱，出租人只編輯欄位。',
   // 範本審閱屬 MIL-48，審閱完成前是未審閱，正式金鑰下擋下送簽（P0-10 AC5）
@@ -19,59 +21,72 @@ export const DEFAULT_TEMPLATE: ContractTemplate = {
 };
 
 /**
- * 委託管理契約範本 v1（MIL-74）：簡化示意條文，條文見 management-clauses.ts，沒有選用條款。
+ * 委託管理契約範本（MIL-74）：簡化示意條文，條文見 management-clauses.ts，沒有選用條款。
  * 法務審閱屬 MIL-48，審閱完成前是未審閱，正式金鑰下擋下送簽（P0-11、P0-10 AC5）。
  */
 export const MANAGEMENT_TEMPLATE: ContractTemplate = {
   id: 'management-agreement',
-  name: '委託管理契約',
-  version: 1,
+  name: CONTRACT_DOCUMENT_NAMES.management,
+  // v2（MIL-204）：標題用法定文件名，當事人與條文用法定稱謂（委託人、受託人），不印「甲方」「乙方」。
+  version: 2,
   provider: '平台提供',
   note: '條款為簡化示意條文，尚未經法務審閱，不得用於正式簽約。',
   legalReviewed: false,
 };
 
 /**
- * 住宅包租契約範本 v1（MIL-199、ADR-0030 決議 6）：依內政部「住宅包租契約應約定及不得約定事項」逐點撰寫，
+ * 住宅包租契約範本（MIL-199、ADR-0030 決議 6）：依內政部「住宅包租契約應約定及不得約定事項」逐點撰寫，
  * 條文見 master-lease-clauses.ts，沒有選用條款。公告來源與取得日期見 docs/research/asset-mgmt-platform/legal-sources。
  * 法務審閱前是未審閱，正式金鑰下擋下送簽（P0-10 AC5）。
  */
 export const MASTER_LEASE_TEMPLATE: ContractTemplate = {
   id: 'master-lease-agreement',
-  name: '住宅包租契約',
-  version: 1,
+  name: CONTRACT_DOCUMENT_NAMES.master_lease,
+  // v2（MIL-204）：PDF 標題改用法定文件名「住宅包租契約」，條文不變。
+  version: 2,
   provider: '平台提供',
   note: '條款依內政部住宅包租契約應約定及不得約定事項撰寫，尚未經法務審閱，不得用於正式簽約。',
   legalReviewed: false,
 };
 
 /**
- * 住宅轉租契約範本 v1（MIL-199、ADR-0030 決議 6）：依內政部「住宅轉租定型化契約應記載及不得記載事項」逐點撰寫，
+ * 住宅轉租契約範本（MIL-199、ADR-0030 決議 6）：依內政部「住宅轉租定型化契約應記載及不得記載事項」逐點撰寫，
  * 條文見 sublease-clauses.ts，沒有選用條款。現況確認附件跟著轉租合約。
  * 法務審閱前是未審閱，正式金鑰下擋下送簽（P0-10 AC5）。
  */
 export const SUBLEASE_TEMPLATE: ContractTemplate = {
   id: 'sublease-agreement',
-  name: '住宅轉租契約',
-  version: 1,
+  name: CONTRACT_DOCUMENT_NAMES.sublease,
+  // v2（MIL-204）：PDF 標題改用法定文件名「住宅轉租契約」，現況確認附件的稱謂改為法定稱謂，條文不變。
+  version: 2,
   provider: '平台提供',
   note: '條款依內政部住宅轉租定型化契約應記載及不得記載事項撰寫，尚未經法務審閱，不得用於正式簽約。',
   legalReviewed: false,
 };
+
+/**
+ * 前一版的範本（MIL-204）。已建立與已完成的合約綁在這些版本，登錄表保留它們，
+ * 才查得到合約綁的版本與審閱旗標。新建的合約一律綁最新版（登錄表的最後一筆）。
+ */
+export const DEFAULT_TEMPLATE_V2: ContractTemplate = { ...DEFAULT_TEMPLATE, version: 2 };
+export const MANAGEMENT_TEMPLATE_V1: ContractTemplate = { ...MANAGEMENT_TEMPLATE, name: '委託管理契約', version: 1 };
+export const MASTER_LEASE_TEMPLATE_V1: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 1 };
+export const SUBLEASE_TEMPLATE_V1: ContractTemplate = { ...SUBLEASE_TEMPLATE, version: 1 };
 
 /** 選用條款庫：逐約勾選後併入合約產出的條款區。 */
 export const OPTIONAL_CLAUSES: readonly OptionalClause[] = [
   {
     id: 'pet',
     title: '寵物飼養',
-    body: '乙方經甲方書面同意後，得於本房屋內飼養寵物，並應自行負責清潔與防疫；因飼養寵物致本房屋或其附屬設備毀損、鄰居受擾或產生異味者，乙方應負回復原狀及損害賠償責任。',
-    version: 1,
+    // v2（MIL-204）：改用法定稱謂。v1 的快照仍保留「甲方」「乙方」，既有草稿與合約不變。
+    body: '承租人經出租人書面同意後，得於本房屋內飼養寵物，並應自行負責清潔與防疫；因飼養寵物致本房屋或其附屬設備毀損、鄰居受擾或產生異味者，承租人應負回復原狀及損害賠償責任。',
+    version: 2,
   },
   {
     id: 'sublet',
     title: '禁止轉租',
-    body: '乙方不得將本房屋之全部或一部轉租、出借、頂讓或以其他方式供他人使用；違反者甲方得逕行終止本契約，乙方並應賠償甲方因此所受之損害。',
-    version: 1,
+    body: '承租人不得將本房屋之全部或一部轉租、出借、頂讓或以其他方式供他人使用；違反者出租人得逕行終止本契約，承租人並應賠償出租人因此所受之損害。',
+    version: 2,
   },
   {
     id: 'early-exit',
@@ -82,8 +97,8 @@ export const OPTIONAL_CLAUSES: readonly OptionalClause[] = [
   {
     id: 'utilities',
     title: '水電費分擔',
-    body: '本房屋之水費、電費、瓦斯費及網路費，由乙方依實際用量或帳單金額負擔，並應於繳費期限前繳清；房屋稅、地價稅及大樓管理費由甲方負擔。',
-    version: 1,
+    body: '本房屋之水費、電費、瓦斯費及網路費，由承租人依實際用量或帳單金額負擔，並應於繳費期限前繳清；房屋稅、地價稅及大樓管理費由出租人負擔。',
+    version: 2,
   },
 ] as const;
 

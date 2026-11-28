@@ -6,10 +6,14 @@
 
 import {
   DEFAULT_TEMPLATE,
+  DEFAULT_TEMPLATE_V2,
   MANAGEMENT_TEMPLATE,
+  MANAGEMENT_TEMPLATE_V1,
   MASTER_LEASE_TEMPLATE,
+  MASTER_LEASE_TEMPLATE_V1,
   OPTIONAL_CLAUSES,
   SUBLEASE_TEMPLATE,
+  SUBLEASE_TEMPLATE_V1,
 } from './clause-library';
 import type { ContractType } from './labels';
 import type { ContractTemplate, OptionalClause, TemplateBinding } from './types';
@@ -19,10 +23,10 @@ export type TemplateRegistry = Readonly<Record<ContractType, readonly ContractTe
 
 /** 各合約類型提供的範本。 */
 export const TEMPLATES: TemplateRegistry = {
-  lease: [DEFAULT_TEMPLATE],
-  management: [MANAGEMENT_TEMPLATE],
-  master_lease: [MASTER_LEASE_TEMPLATE],
-  sublease: [SUBLEASE_TEMPLATE],
+  lease: [DEFAULT_TEMPLATE_V2, DEFAULT_TEMPLATE],
+  management: [MANAGEMENT_TEMPLATE_V1, MANAGEMENT_TEMPLATE],
+  master_lease: [MASTER_LEASE_TEMPLATE_V1, MASTER_LEASE_TEMPLATE],
+  sublease: [SUBLEASE_TEMPLATE_V1, SUBLEASE_TEMPLATE],
 };
 
 /** 各合約類型的選用條款庫。委託管理、包租與轉租合約沒有選用條款。 */

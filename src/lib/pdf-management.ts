@@ -2,11 +2,11 @@
 // 頁序是：條文、簽署欄、委託標的清單附件（附件排在簽署欄之後，所以附件多長都不影響簽名框落點）。
 // 條文在 management-clauses.ts，是純函式。
 
-import { blank } from './contract-clauses';
+import { blank, documentUsesStatutoryTitles } from './contract-clauses';
 import { BODY_SIZE, MANDATE_ANNEX_COLUMNS, MANDATE_ANNEX_COLUMN_WIDTHS, MANDATE_ANNEX_TITLE, ANNEX_TITLE_GAP_AFTER, ANNEX_TITLE_SIZE, MARGIN } from './pdf-layout';
-import { TERMS, partyLabels } from './labels';
+import { documentNameOf, partyLabels, signerRoleTitle } from './labels';
 import { MANDATE_SCOPE_LIST_TEXT, mandateScopeText, type MandateItem } from './mandate-schedule';
-import { buildManagementClauses } from './management-clauses';
+import { buildManagementClauses, managementClauseTerms } from './management-clauses';
 import { Writer, createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './pdf';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
 import { evaluateRouting, partyOnlySeats, printOrder, type SeatView } from './signature-routing';
@@ -31,12 +31,12 @@ function mandataryName(fields: ManagementContractFields, practitioners: Readonly
 }
 
 /** 委託標的清單附件頁：另起一頁，列數多到一頁放不下就續頁並重畫表頭。 */
-function drawMandateAnnex(w: Writer, items: readonly MandateItem[]): void {
+function drawMandateAnnex(w: Writer, items: readonly MandateItem[], terms: { a: string; b: string }): void {
   const widths = MANDATE_ANNEX_COLUMN_WIDTHS;
   w.addPage();
   w.center(`附件　${MANDATE_ANNEX_TITLE}`, ANNEX_TITLE_SIZE, ANNEX_TITLE_GAP_AFTER);
   w.text(
-    `本附件為本契約之一部分，列明${TERMS.partyA}委託${TERMS.partyB}管理之租賃單位及各租賃單位之委託範圍。委託範圍之項目包括${MANDATE_SCOPE_LIST_TEXT}。`,
+    `本附件為本契約之一部分，列明${terms.a}委託${terms.b}管理之租賃單位及各租賃單位之委託範圍。委託範圍之項目包括${MANDATE_SCOPE_LIST_TEXT}。`,
     BODY_SIZE,
     { gapAfter: 8 },
   );
@@ -63,11 +63,14 @@ export async function generateManagementPdfWithPages(
 ): Promise<{ pdf: Uint8Array; pages: PdfPageMap }> {
   const w = await createPdfWriter();
 
-  w.center('委託管理契約書', 20, 10);
+  // 範本 v2 起標題用法定文件名，當事人與條文用法定稱謂；v1 維持原文（MIL-204）
+  const statutory = documentUsesStatutoryTitles('management', fields);
+  const terms = managementClauseTerms(fields);
+  w.center(statutory ? documentNameOf('management') : '委託管理契約書', 20, 10);
   w.text(
-    `${LABELS.partyA}：${blank(fields.mandatorName)}（以下簡稱${TERMS.partyA}）\n${LABELS.partyB}：${blank(
+    `${LABELS.partyA}：${blank(fields.mandatorName)}（以下簡稱${terms.a}）\n${LABELS.partyB}：${blank(
       mandataryName(fields, practitioners),
-    )}（以下簡稱${TERMS.partyB}）`,
+    )}（以下簡稱${terms.b}）`,
     BODY_SIZE,
     { gapAfter: 6 },
   );
@@ -80,13 +83,14 @@ export async function generateManagementPdfWithPages(
 
   // 簽署欄：另起一頁，落點與租賃合約的簽署欄共用 signatureBlockLayout
   drawSignatureBlock(w, printedSeats(fields), (seat) => {
-    if (seat.role === 'party_a') return [`${seat.fullLabel}：${blank(fields.mandatorName)}`, `Email：${blank(fields.mandatorEmail)}`];
-    if (seat.role === 'party_b') return [`${seat.fullLabel}：${blank(fields.mandataryName)}`, `Email：${blank(fields.mandataryEmail)}`];
+    const partyTitle = (role: 'party_a' | 'party_b') => (statutory ? signerRoleTitle(role, 'management') : seat.fullLabel);
+    if (seat.role === 'party_a') return [`${partyTitle('party_a')}：${blank(fields.mandatorName)}`, `Email：${blank(fields.mandatorEmail)}`];
+    if (seat.role === 'party_b') return [`${partyTitle('party_b')}：${blank(fields.mandataryName)}`, `Email：${blank(fields.mandataryEmail)}`];
     return practitionerBlockLines(seat, practitioners[seat.ruleId]);
   });
   const signaturePage = w.doc.getPageCount() - 1;
 
-  if (mandateItems.length > 0) drawMandateAnnex(w, mandateItems);
+  if (mandateItems.length > 0) drawMandateAnnex(w, mandateItems, terms);
 
   const pdf = await w.doc.save();
   return { pdf, pages: { pageCount: w.doc.getPageCount(), signaturePage, statusAnnexPage: null } };

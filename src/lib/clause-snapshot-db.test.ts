@@ -83,7 +83,7 @@ describe('建約時的範本綁定與條款快照', () => {
     const contract = await seedDraft();
     const reloaded = await load(contract.id);
     expect(clauseSnapshots(reloaded.fields)[0].body).toBe(findClause('pet')!.body);
-    expect(clauseSnapshots(reloaded.fields)[0].version).toBe(1);
+    expect(clauseSnapshots(reloaded.fields)[0].version).toBe(findClause('pet')!.version);
 
     const notice = upgradeNotice(reloaded.fields, BUMPED);
     expect(notice.hasUpgrade).toBe(true);
@@ -139,7 +139,7 @@ describe('草稿升版重建', () => {
     const status: ContractStatus = (await load(draft.id)).status;
     expect(status).toBe('draft');
     expect(upgradeNotice(draft.fields, BUMPED).hasUpgrade).toBe(true);
-    expect(clauseSnapshots(draft.fields)[0].version).toBe(1);
+    expect(clauseSnapshots(draft.fields)[0].version).toBe(findClause('pet')!.version);
   });
 });
 

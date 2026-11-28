@@ -78,12 +78,20 @@ describe('合約 PDF 不含舊用詞', () => {
     for (const term of banned) expect(text).not.toContain(term);
   }, 30000);
 
-  it('簽署欄與開頭印出租人、承租人，附件的修繕責任也是出租人、承租人', async () => {
+  it('範本 v3：簽署欄與開頭只印出租人、承租人，不印甲方、乙方（MIL-204）', async () => {
     const text = await pdfText(fields);
+    expect(text).toContain('出租人：王大明（以下簡稱出租人）');
+    expect(text).toContain('承租人：李小華（以下簡稱承租人）');
+    expect(text).toContain('冷氣 2 出租人');
+    expect(text).toContain('洗衣機 1 承租人');
+    expect(text).not.toContain('甲方');
+    expect(text).not.toContain('乙方');
+  }, 30000);
+
+  it('範本 v2 的合約維持原文：簽署欄印甲方（出租人）、乙方（承租人）', async () => {
+    const text = await pdfText({ ...fields, templateVersion: 2 });
     expect(text).toContain('甲方（出租人）');
     expect(text).toContain('乙方（承租人）');
     expect(text).toContain('出租人：王大明（以下簡稱甲方）');
-    expect(text).toContain('冷氣 2 出租人');
-    expect(text).toContain('洗衣機 1 承租人');
   }, 30000);
 });
