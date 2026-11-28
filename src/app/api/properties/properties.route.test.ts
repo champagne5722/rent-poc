@@ -91,6 +91,8 @@ describe('GET /api/properties（清單）', () => {
       verification_status: 'pending_verification',
       // 階段（MIL-221）：剛登錄的是登錄申請
       stage: 'registration',
+      // 自己登錄的物件沒有來源申請（MIL-210 後半資料段二）
+      source: null,
       name: '第一間',
       address: '台北市大安區和平東路二段 100 號 3 樓',
       type: '整層住家',

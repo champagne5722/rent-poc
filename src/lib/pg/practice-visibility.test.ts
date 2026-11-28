@@ -220,7 +220,15 @@ describe('org.properties 的政策：app_rw 與定義者看到的列不同', () 
       withTx({ kind: 'org', orgId: practiceOrg, partyId: practiceParty }, (tx) =>
         tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, 'n', 'a', $4)`, [newUlid(), practiceOrg, unit.unitId, pending]),
       ),
-    ).rejects.toThrow(/有來源的物件|row-level security/);
+    ).rejects.toThrow(/foreign key|有來源的物件|row-level security/);
+    // 單位是業者自己建的，帶來源還是被擋：呼叫端不能指定來源
+    await expect(
+      withTx({ kind: 'org', orgId: practiceOrg, partyId: practiceParty }, async (tx) => {
+        const ownUnit = newUlid();
+        await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), ownUnit, '業者自己的物件']);
+        await tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, 'n', 'a', $4)`, [newUlid(), practiceOrg, ownUnit, pending]);
+      }),
+    ).rejects.toThrow(/有來源的物件只能在接受申請時建立/);
     // 管理者身分：申請還沒接受，被觸發器擋下
     await db.exec('RESET ROLE');
     try {

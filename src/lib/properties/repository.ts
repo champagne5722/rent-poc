@@ -10,10 +10,12 @@ import { formatDisplayCode } from '@/lib/registry/display-code';
 import { sectionLabel } from '@/lib/registry/section-code';
 import type { AnchorKey } from '@/lib/registry/section-code';
 import type {
+  MandateRequestKind,
   Property,
   PropertyAnchor,
   PropertyGroup,
   PropertyGroupUnit,
+  PropertySource,
   PropertyType,
   PropertyUnit,
   Registration,
@@ -220,6 +222,16 @@ interface PropertyFacts {
   /** 呼叫者自己組織在這個錨點的節點狀態：未失效的，否則最近一個已失效的。 */
   nodeStatus: OwnershipStatus | null;
   established: boolean;
+  /** 來源申請的種類，依申請 ID。物件列的 source_request_id 查它。同一批列共用一份。 */
+  requestKinds: ReadonlyMap<string, MandateRequestKind>;
+}
+
+/** 物件列的來源。自己登錄的列是 null。讀得到來源列就代表來源申請存在而且是呼叫者自己的，找不到種類是不一致，不得放行。 */
+function sourceOf(row: Row, kinds: ReadonlyMap<string, MandateRequestKind>): PropertySource | null {
+  if (row.source_request_id === null) return null;
+  const kind = kinds.get(row.source_request_id);
+  if (!kind) throw new Error('來源申請讀不到');
+  return { request_id: row.source_request_id, kind };
 }
 
 function toProperty(row: Row, facts: PropertyFacts): Property {
@@ -233,6 +245,7 @@ function toProperty(row: Row, facts: PropertyFacts): Property {
     verification_status: toPropertyVerificationStatus(facts.nodeStatus === 'lapsed' ? null : facts.nodeStatus),
     // 階段只由呼叫者自己的物件與節點決定（MIL-221）。別的組織的申請與物件不影響它
     stage: propertyStage(facts),
+    source: sourceOf(row, facts.requestKinds),
     name: row.name,
     address: row.address,
     type: row.type,
@@ -245,9 +258,25 @@ function toProperty(row: Row, facts: PropertyFacts): Property {
   };
 }
 
+/**
+ * 來源申請的種類。registry.request_kinds_of 只回業者是呼叫者組織的申請，物件列的來源本來就是呼叫者自己的申請。
+ * 讀取政策保證讀得到來源列就代表申請現在有效，所以這裡不另外判定有效。
+ */
+async function fetchRequestKinds(tx: OrgTx, requestIds: readonly string[]): Promise<Map<string, MandateRequestKind>> {
+  if (requestIds.length === 0) return new Map();
+  const { rows } = await tx.query<{ request_id: string; kind: MandateRequestKind }>('SELECT request_id, kind FROM registry.request_kinds_of($1::text[])', [
+    [...new Set(requestIds)],
+  ]);
+  return new Map(rows.map((r) => [r.request_id, r.kind]));
+}
+
 /** 一批物件列的事實：建號、單位摘要、節點狀態、是否已成立。每一項都只讀呼叫者自己的資料。 */
 async function loadFacts(tx: OrgTx, rows: readonly Row[]): Promise<Map<string, PropertyFacts>> {
   const unitIds = rows.map((r) => r.rental_unit_id);
+  const requestKinds = await fetchRequestKinds(
+    tx,
+    rows.flatMap((r) => (r.source_request_id === null ? [] : [r.source_request_id])),
+  );
   const anchors = await fetchAnchors(tx, unitIds);
   const units = await fetchUnits(tx, unitIds);
   const nodes = await fetchCurrentNodeStatuses(tx, [...new Set([...anchors.values()].map((a) => a.anchorId))]);
@@ -266,6 +295,7 @@ async function loadFacts(tx: OrgTx, rows: readonly Row[]): Promise<Map<string, P
           unit: units.get(r.rental_unit_id) ?? null,
           nodeStatus,
           established: found?.established ?? false,
+          requestKinds,
         },
       ];
     }),
@@ -274,10 +304,31 @@ async function loadFacts(tx: OrgTx, rows: readonly Row[]): Promise<Map<string, P
 
 /** 新的在前。ULID 隨時間遞增，所以 id DESC 就是建立時間由新到舊。預設只列物件與所有權已變更，登錄申請走 listRegistrations。 */
 export async function listProperties(tx: OrgTx, options: { scope?: PropertyListScope } = {}): Promise<Property[]> {
-  const { rows } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties ORDER BY id DESC`);
-  const facts = await loadFacts(tx, rows);
-  const all = rows.map((r) => toProperty(r, facts.get(r.rental_unit_id)!));
-  return options.scope === 'all' ? all : all.filter((p) => isListedAsProperty(p.stage));
+  const { rows: all } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties ORDER BY id DESC`);
+  const facts = await loadFacts(tx, all);
+  // 只有來源列需要合併。沒有來源列時不多查一次分組，查詢數不隨資料量增加
+  const hasSource = all.some((r) => r.source_request_id !== null);
+  const rows = hasSource ? mergeSourceDuplicates(all, await fetchUnitGroups(tx, all.map((r) => r.rental_unit_id)), facts) : all;
+  const listed = rows.map((r) => toProperty(r, facts.get(r.rental_unit_id)!));
+  return options.scope === 'all' ? listed : listed.filter((p) => isListedAsProperty(p.stage));
+}
+
+/**
+ * 兩位共有人各送一份申請給同一家業者時，業者在同一個物件的同一種單位有兩列來源列，各依自己的申請（MIL-210 後半資料段二）。
+ * 列表與選單合併成一筆：同一個物件（分組鍵相同）、同一個後綴的來源列只留最早建立的那一列，當代表。
+ * 兩份申請其中一份無效時，那一份的列讀不到，留下來的是另一份的列，業者仍然讀得到物件。
+ * 自己登錄的列（沒有來源）不合併，行為與以前相同。
+ */
+function mergeSourceDuplicates(rows: readonly Row[], groupOf: Map<string, UnitGroupRow>, facts: Map<string, PropertyFacts>): Row[] {
+  const earliest = new Map<string, Row>();
+  for (const r of rows) {
+    if (r.source_request_id === null) continue;
+    const key = `${groupOf.get(r.rental_unit_id)?.group_key ?? `self:${r.rental_unit_id}`}:${facts.get(r.rental_unit_id)?.unit?.suffix ?? r.rental_unit_id}`;
+    const current = earliest.get(key);
+    if (!current || r.created_at < current.created_at || (r.created_at.getTime() === current.created_at.getTime() && r.id < current.id)) earliest.set(key, r);
+  }
+  const keep = new Set([...earliest.values()].map((r) => r.id));
+  return rows.filter((r) => r.source_request_id === null || keep.has(r.id));
 }
 
 /** 呼叫者自己的登錄申請（階段是 registration），新的在前。一份申請一筆。 */
@@ -319,8 +370,8 @@ async function fetchUnitGroups(tx: OrgTx, unitIds: string[]): Promise<Map<string
   return new Map(rows.map((r) => [r.unit_id, r]));
 }
 
-function toGroupUnit(row: Row, unit: PropertyUnit | null): PropertyGroupUnit {
-  const property = toProperty(row, { anchor: null, unit, nodeStatus: null, established: false });
+function toGroupUnit(row: Row, unit: PropertyUnit | null, requestKinds: ReadonlyMap<string, MandateRequestKind>): PropertyGroupUnit {
+  const property = toProperty(row, { anchor: null, unit, nodeStatus: null, established: false, requestKinds });
   return Object.fromEntries(
     Object.entries(property).filter(([key]) => key !== 'anchor' && key !== 'verification_status' && key !== 'stage'),
   ) as PropertyGroupUnit;
@@ -351,9 +402,11 @@ export async function listPropertyGroups(tx: OrgTx, options: { scope?: PropertyL
   });
 
   const facts = await loadFacts(tx, rows);
+  // 兩位共有人各送一份申請給同一家業者：同一個物件的同一種單位只留最早建立的來源列
+  const merged = mergeSourceDuplicates(rows, groupOf, facts);
 
   const buckets = new Map<string, Row[]>();
-  for (const r of rows) {
+  for (const r of merged) {
     const key = groupOf.get(r.rental_unit_id)?.group_key ?? `self:${r.rental_unit_id}`;
     buckets.set(key, [...(buckets.get(key) ?? []), r]);
   }
@@ -367,9 +420,10 @@ export async function listPropertyGroups(tx: OrgTx, options: { scope?: PropertyL
       id: rep.id,
       verification_status: toPropertyVerificationStatus(repFacts.nodeStatus === 'lapsed' ? null : repFacts.nodeStatus),
       stage: propertyStage(repFacts),
+      source: sourceOf(rep, repFacts.requestKinds),
       anchor: repFacts.anchor,
       address: rep.address,
-      units: members.map((m) => toGroupUnit(m, facts.get(m.rental_unit_id)?.unit ?? null)),
+      units: members.map((m) => toGroupUnit(m, facts.get(m.rental_unit_id)?.unit ?? null, repFacts.requestKinds)),
     };
   });
   const listed = options.scope === 'all' ? groups : groups.filter((g) => isListedAsProperty(g.stage));
@@ -540,7 +594,7 @@ export async function updateProperty(tx: OrgTx, id: string, input: PropertyInput
   if (!current[0]) return null;
   if (current[0].source_request_id !== null) throw new SourcePropertyReadOnlyError();
   const facts = (await loadFacts(tx, current)).get(current[0].rental_unit_id)!;
-  const before = toProperty(current[0], { anchor: null, unit: null, nodeStatus: null, established: false });
+  const before = toProperty(current[0], { anchor: null, unit: null, nodeStatus: null, established: false, requestKinds: new Map() });
   const touchesEquipment = JSON.stringify(before.equipment) !== JSON.stringify(input.equipment);
   const isSubletUnit = facts.unit !== null && facts.unit.suffix !== WHOLE_UNIT_SUFFIX;
   const stage = propertyStage(facts);
@@ -780,34 +834,44 @@ export async function createSubletUnit(tx: OrgTx, sourcePropertyId: string, inpu
 
 /** 同一錨點下，呼叫者組織的整戶（後綴 0000）物件 ID。沒有（例如已刪除）回 null。 */
 async function findWholePropertyId(tx: OrgTx, unitId: string): Promise<string | null> {
-  const { rows } = await tx.query<{ property_id: string; suffix: string }>(
-    'SELECT property_id, suffix FROM registry.get_sibling_units($1)',
+  const { rows } = await tx.query<{ property_id: string | null; unit_id: string; suffix: string }>(
+    'SELECT property_id, unit_id, suffix FROM registry.get_sibling_units($1)',
     [unitId],
   );
-  return rows.find((r) => r.suffix === '0000')?.property_id ?? null;
+  const whole = rows.find((r) => r.suffix === '0000');
+  if (!whole) return null;
+  if (whole.property_id !== null) return whole.property_id;
+  // 業者因為申請持有的整戶：物件列有來源，定義者函式看不到，用 RLS 看得到的列找
+  const { rows: own } = await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE rental_unit_id = $1 ORDER BY created_at, id LIMIT 1', [whole.unit_id]);
+  return own[0]?.id ?? null;
 }
 
 /** 與這個營運資料同屬一個物件的、呼叫者組織自己的營運資料與租賃單位，依後綴排序。找不到回 null。 */
 export async function listSiblingUnits(tx: OrgTx, propertyId: string): Promise<SiblingUnit[] | null> {
   const { rows: own } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId]);
   if (!own[0]) return null;
-  const { rows } = await tx.query<{ property_id: string; unit_id: string }>(
+  const { rows: found } = await tx.query<{ property_id: string | null; unit_id: string }>(
     'SELECT property_id, unit_id FROM registry.get_sibling_units($1)',
     [own[0].rental_unit_id],
   );
   const units = await fetchUnits(
     tx,
-    rows.map((r) => r.unit_id),
+    found.map((r) => r.unit_id),
   );
-  const { rows: props } = await tx.query<{ id: string; name: string; archived_at: Date | null }>(
-    'SELECT id, name, archived_at FROM org.properties WHERE id = ANY($1::text[])',
-    [rows.map((r) => r.property_id)],
+  // 業者因為有效的申請持有的單位，定義者函式看不到它的物件列（property_id 是空值）。由這裡用 RLS 看得到的列補，同一個單位有多列時取最早建立的
+  const { rows: props } = await tx.query<{ id: string; rental_unit_id: string; name: string; archived_at: Date | null }>(
+    `SELECT id, rental_unit_id, name, archived_at FROM org.properties
+      WHERE id = ANY($1::text[]) OR rental_unit_id = ANY($2::text[])
+      ORDER BY created_at, id`,
+    [found.flatMap((r) => (r.property_id === null ? [] : [r.property_id])), found.filter((r) => r.property_id === null).map((r) => r.unit_id)],
   );
   const propById = new Map(props.map((p) => [p.id, p]));
-  return rows.flatMap((r) => {
+  const firstOfUnit = new Map<string, (typeof props)[number]>();
+  for (const p of props) if (!firstOfUnit.has(p.rental_unit_id)) firstOfUnit.set(p.rental_unit_id, p);
+  return found.flatMap((r) => {
     const unit = units.get(r.unit_id);
-    const prop = propById.get(r.property_id);
+    const prop = r.property_id === null ? firstOfUnit.get(r.unit_id) : propById.get(r.property_id);
     if (!unit || !prop) return [];
-    return [{ ...unit, property_id: r.property_id, name: prop.name, archived_at: isoOrNull(prop.archived_at) }];
+    return [{ ...unit, property_id: prop.id, name: prop.name, archived_at: isoOrNull(prop.archived_at) }];
   });
 }

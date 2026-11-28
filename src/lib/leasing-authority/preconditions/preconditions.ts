@@ -19,8 +19,12 @@
 //
 // 不列入送簽前提：謄本新鮮度（ADR-0026 決議 14）、疑似重複（ADR-0025 決議 10、P0-07 AC6）。
 
-/** ADR-0026 決議 1 的三種出租權源。 */
-export type LeasingAuthorityKind = 'ownership' | 'authorization' | 'sublease_consent';
+/**
+ * ADR-0026 決議 1 的三種出租權源，加上業者因為申請持有單位的兩種（MIL-210 後半資料段二）：
+ * mandate_request 是委託管理申請被接受，master_lease 是包租申請被接受。兩者不重用 authorization：
+ * 申請有效時權源成立，沒有文件要補，也沒有上游鏈條，申請無效時的原因與沒有權源相同。
+ */
+export type LeasingAuthorityKind = 'ownership' | 'authorization' | 'sublease_consent' | 'mandate_request' | 'master_lease';
 
 /** ADR-0026 決議 2 的四種狀態。 */
 export type LeasingAuthorityStatus = 'pending_verification' | 'verified' | 'failed' | 'lapsed';
@@ -47,7 +51,7 @@ export type TrustFacts = { registered: false } | { registered: true; providedIte
 /** 鏈條上的一個上游節點。 */
 export interface UpstreamAuthorityFacts {
   id: string;
-  kind: Exclude<LeasingAuthorityKind, 'sublease_consent'>;
+  kind: 'ownership' | 'authorization';
   status: LeasingAuthorityStatus;
 }
 
@@ -61,6 +65,8 @@ interface AuthorityBase {
 export type PrimaryLeasingAuthorityFacts =
   | (AuthorityBase & { kind: 'ownership'; trust: TrustFacts })
   | (AuthorityBase & { kind: 'authorization'; upstream: UpstreamAuthorityFacts[] })
+  // 業者因為有效的申請持有單位：id 是申請 ID。申請有效時狀態是 verified，沒有必要文件，也沒有上游
+  | (AuthorityBase & { kind: 'mandate_request' | 'master_lease' })
   | (AuthorityBase & {
       kind: 'sublease_consent';
       upstream: UpstreamAuthorityFacts[];
@@ -133,6 +139,9 @@ export function requiredDocumentsFor(kind: LeasingAuthorityKind, trustRegistered
       return ['authorization_letter', 'registered_upstream'];
     case 'sublease_consent':
       return ['sublease_consent_letter', 'registered_upstream'];
+    case 'mandate_request':
+    case 'master_lease':
+      return [];
   }
 }
 
@@ -140,7 +149,7 @@ function missingDocumentsOf(authority: PrimaryLeasingAuthorityFacts): RequiredDo
   const provided = new Set<RequiredDocument>(authority.providedDocuments);
   if (authority.kind === 'ownership') {
     if (authority.trust.registered) for (const item of authority.trust.providedItems) provided.add(item);
-  } else if (authority.upstream.length > 0) {
+  } else if ('upstream' in authority && authority.upstream.length > 0) {
     provided.add('registered_upstream');
   }
   const trustRegistered = authority.kind === 'ownership' && authority.trust.registered;
@@ -189,7 +198,7 @@ export function checkLeasingAuthorityPreconditions(
       );
     }
 
-    if (authority.kind !== 'ownership') {
+    if ('upstream' in authority) {
       const notVerified = authority.upstream.filter((node) => node.status !== 'verified').map((node) => node.id);
       if (notVerified.length > 0) {
         reasons.push(

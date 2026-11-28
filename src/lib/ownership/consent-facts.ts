@@ -2,6 +2,7 @@ import { contractTypeDefinition } from '../contract-types';
 import type { OrgTx } from '../pg/with-tx';
 import type { Contract, ContractFields } from '../types';
 import { coOwnerConsentFactsOf, consentCheckApplies, rightsScopeOf, type CoOwnerConsentFacts, type RawCoOwnerConsent } from './consent-threshold';
+import { listRequestGrants } from './repository';
 import { rentalUnitOf } from './send-facts';
 
 // 送簽前提的共有人同意事實（MIL-226 資料段，民法第 820 條第 1 項）。送簽、送簽預覽（/practitioners）與精靈共用，原因因此一致。
@@ -10,8 +11,8 @@ import { rentalUnitOf } from './send-facts';
  * 呼叫者組織是出面簽約的共有人：租賃合約由屋主組織自己送簽，registry.check_co_owner_consent 取 app.org_id 當簽約人。
  * 回 undefined（不檢查）的情況：
  *   1. 轉租：決定 7，明確排除。
- *   2. 合約類型不綁物件（委託管理）：它現在不能送簽。業者主辦的包租與委託管理，接線留給 MIL-211、MIL-212，
- *      要改呼叫 registry.practice_co_owner_consent_met(申請 ID, 租賃單位)，只得到布林。
+ *   2. 合約類型不綁物件（委託管理）：它現在不能送簽，接線留給 MIL-212。
+ *      業者主辦的租賃代管與包租合約（物件在有效的申請裡）：呼叫 registry.practice_co_owner_consent_met(申請 ID, 租賃單位)，只得到布林（MIL-210 後半資料段二）。
  *   3. 合約沒有物件，或物件不是呼叫者組織的：前面的出租權源核對（loadLeasingAuthorityFacts）已經 fail closed，這裡不重複。
  * 一律由伺服器端的合約與物件決定，呼叫端不能傳入結果，也不能傳同意書涵蓋的列（MIL-227 由自己的函式傳）。
  * 同樣的所有權部，其他共有人在不在平台上，回應逐位元相同。
@@ -24,7 +25,26 @@ export async function loadCoOwnerConsentFacts(
   if (!contract.property_id) return undefined;
   const rentalUnitId = await rentalUnitOf(tx, contract.property_id);
   if (!rentalUnitId) return undefined;
-  return loadCoOwnerConsentFactsForUnit(tx, rentalUnitId);
+  const facts = await loadCoOwnerConsentFactsForUnit(tx, rentalUnitId);
+  // 呼叫者在這個物件上沒有已核對的節點：業者因為有效的申請持有單位時，改用屋主的同意狀態（只有布林）
+  if (facts.status !== 'not_applicable') return facts;
+  return (await practiceConsentFacts(tx, rentalUnitId)) ?? facts;
+}
+
+/**
+ * 業者因為有效的申請持有這個租賃單位時的同意事實。沒有有效的申請回 undefined（前面的出租權源核對已經 fail closed）。
+ * 對每一份有效的申請問 registry.practice_co_owner_consent_met，只得到布林：任何一份達標就算達標。
+ * 屋主與共有人的名單、人數、應有部分與差距，業者一概讀不到（MIL-210 後半資料段二）。
+ * 租賃代管案件（屋主出租、業者代管）用屋主的同意狀態，包租案件同樣，因為出租的是共有物。
+ */
+async function practiceConsentFacts(tx: OrgTx, rentalUnitId: string): Promise<CoOwnerConsentFacts | undefined> {
+  const grants = await listRequestGrants(tx, rentalUnitId);
+  if (grants.length === 0) return undefined;
+  for (const grant of grants) {
+    const { rows } = await tx.query<{ ok: boolean }>('SELECT registry.practice_co_owner_consent_met($1, $2) AS ok', [grant.requestId, rentalUnitId]);
+    if (rows[0]?.ok === true) return { status: 'practice', met: true };
+  }
+  return { status: 'practice', met: false };
 }
 
 /** 以租賃單位讀共有人的同意事實。出面簽約的組織取自 app.org_id。建立合約時算權利範圍也用它。 */

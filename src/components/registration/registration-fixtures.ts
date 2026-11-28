@@ -26,6 +26,7 @@ export function registration(id: string, step: RegistrationStep, overrides: Part
     anchor: KEYED_ANCHOR,
     verification_status: step === 'failed' ? 'failed' : 'pending_verification',
     stage: 'registration',
+    source: null,
     step,
     name: `大安區溫馨兩房 ${id}`,
     address: '台北市大安區和平東路二段 100 號 3 樓',
@@ -68,6 +69,7 @@ function unit(id: string, overrides: Partial<PropertyGroupUnit> = {}): PropertyG
     rental_unit_id: `ru-${id}`,
     unit: { suffix: '0000', label: null, floor: null, unit_type: 'whole', status: 'active', display_code: `F18-${id}` },
     archived_at: null,
+    source: null,
     name: `物件 ${id}`,
     address: '台北市大安區和平東路二段 100 號 3 樓',
     type: '整層住家',
@@ -87,6 +89,7 @@ export function propertyGroup(id: string, stage: 'property' | 'ownership_changed
     // 所有權已變更的物件，核對狀態仍是待核對：畫面不能用它判斷
     verification_status: stage === 'property' ? 'verified' : 'pending_verification',
     stage,
+    source: null,
     anchor: KEYED_ANCHOR,
     address: '台北市大安區和平東路二段 100 號 3 樓',
     units: [unit(id)],
