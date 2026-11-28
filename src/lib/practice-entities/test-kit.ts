@@ -40,13 +40,16 @@ export interface Account extends SubmitActor {
   token: string;
 }
 
-const T0 = new Date('2026-11-09T10:00:00Z');
+// 假時鐘的起點用真實的現在，不寫死日期。route 用 new Date() 判斷 session 有沒有到期（存活 7 天），
+// 起點寫死的話，過了那一天加 7 天之後，所有 route 測試都會回 Unauthenticated: expired（MIL-231）。
+const clockOrigin = () => new Date();
 
 export async function setupPracticeKit(): Promise<PracticeKit> {
   const kit = await setupRouteDb();
   const storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'practice-entities-'));
   const store = createLocalFileStore(storeRoot);
   let mailer = createMockMailer();
+  let T0 = clockOrigin();
   let clock = 0;
   const env = { PLATFORM_OPERATOR_EMAILS: 'ops@example.com' };
   const now = () => new Date(T0.getTime() + clock);
@@ -119,6 +122,7 @@ export async function setupPracticeKit(): Promise<PracticeKit> {
     async reset() {
       await kit.reset();
       mailer = createMockMailer();
+      T0 = clockOrigin();
       clock = 0;
       fs.rmSync(storeRoot, { recursive: true, force: true });
       fs.mkdirSync(storeRoot, { recursive: true });
