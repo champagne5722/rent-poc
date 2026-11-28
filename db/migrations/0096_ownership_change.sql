@@ -480,6 +480,32 @@ $$;
 REVOKE ALL ON FUNCTION audit.append_platform_ownership_change(text, text, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION audit.append_platform_ownership_change(text, text, jsonb) TO app_owner;
 
+-- 先鎖平台鏈，不寫任何事件。誰能呼叫：只有 app_owner。app_rw 與 PUBLIC 沒有 EXECUTE。
+-- 為什麼：平台脈絡的交易（偵測、預覽）進入時就寫了平台鏈的存取事件，所以它們先拿平台鏈的鎖，再等同一個鍵的建議鎖。
+--   所有權變更的判定在鍵的鎖內才寫平台鏈。如果它先拿鍵的鎖再等平台鏈，就與上面那些交易互相等待，資料庫回死結。
+--   所以確認後的所有權變更判定，在取鍵的鎖之前先呼叫這個函式：鎖的順序固定是「平台鏈，再鍵」，與偵測和預覽相同。
+-- 鎖的方式與 audit.write_event 相同（鏈頭的資料列 FOR UPDATE，提交或回滾時放掉）。
+CREATE FUNCTION audit.lock_platform_chain() RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_platform text;
+BEGIN
+  SELECT o.id INTO v_platform FROM control.orgs o WHERE o.kind = 'platform';
+  IF v_platform IS NULL THEN
+    RAISE EXCEPTION '找不到平台組織，無法鎖平台鏈';
+  END IF;
+  INSERT INTO audit.chain_heads (chain_id, seq, head_hash, updated_at)
+  VALUES (v_platform, 0, repeat('0', 64), clock_timestamp())
+  ON CONFLICT (chain_id) DO NOTHING;
+  PERFORM 1 FROM audit.chain_heads h WHERE h.chain_id = v_platform FOR UPDATE;
+END
+$$;
+
+REVOKE ALL ON FUNCTION audit.lock_platform_chain() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION audit.lock_platform_chain() TO app_owner;
+
 -- 回到 app_owner（不是 RESET ROLE：runner 用 SET LOCAL ROLE 切成 app_owner，RESET 會回到管理者）
 SET LOCAL ROLE app_owner;
 
@@ -664,7 +690,8 @@ GRANT EXECUTE ON FUNCTION registry.precheck_ownership_conflict(text, boolean, bo
 --   6. 帶過來的對應：計畫裡 carry 的節點，在新所有權部的新列補一筆對應，carried = true。
 --   7. 已驗證的鍵：別的組織留下來的列（還沒有標記的）標成指向新的所有權部，再寫申請人的列，帶同一個標記。
 --      失效之後沒有別人留下時，申請人的列不帶標記，與規則 1 相同。
---   8. 平台鏈寫一筆 ownership.change.apply，只記失效的節點數。
+--   8. 平台鏈寫一筆 ownership.change.apply，只記失效的節點數。取鍵的鎖之前先鎖平台鏈（audit.lock_platform_chain），
+--      鎖的順序與偵測、預覽相同，不會與它們互相等待。只有帶確認的判定會先鎖。
 --   9. 項目結案，原因是 match。
 -- 回傳的形狀與 establish 相同：outcome 是 verified，property_id 是申請人自己的物件。
 -- 申請人收到的通知與 email 由呼叫端依 outcome 寫，與 establish 相同。留下來的共有人什麼都不會收到，他的組織沒有任何寫入。
@@ -753,6 +780,10 @@ BEGIN
   END IF;
 
   IF p_key_match AND p_holder_match THEN
+    -- 鎖的順序：平台鏈，再鍵（見 audit.lock_platform_chain）。只有營運者確認過的所有權變更才可能寫平台鏈
+    IF coalesce(p_confirm_ownership_change, false) THEN
+      PERFORM audit.lock_platform_chain();
+    END IF;
     PERFORM registry.ownership_key_lock(v_sub.city_code, v_sub.town_code, v_sub.section_code, v_sub.building_no, v_sub.sub_no);
     SELECT c.outcome, c.earlier_node_id, c.survivor_anchor_id, c.matched_roster_id, c.matched_row_no
       INTO v_class, v_earlier, v_survivor, v_match_rost, v_join_row

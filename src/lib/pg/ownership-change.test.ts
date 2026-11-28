@@ -708,11 +708,12 @@ describe('規則 3：輸入檢查與授權', () => {
       `SELECT n.nspname || '.' || p.proname AS name, has_function_privilege('app_rw', p.oid, 'EXECUTE') AS rw, has_function_privilege('public', p.oid, 'EXECUTE') AS pub, p.prosecdef AS definer, p.proconfig
          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE (n.nspname = 'registry' AND p.proname IN ('ownership_change_plan', 'record_ownership_roster', 'classify_ownership_outcome'))
-           OR (n.nspname = 'audit' AND p.proname = 'append_platform_ownership_change')
+           OR (n.nspname = 'audit' AND p.proname IN ('append_platform_ownership_change', 'lock_platform_chain'))
         ORDER BY 1`,
     );
     expect(rows.map((r) => [r.name, r.rw, r.pub, r.definer])).toEqual([
       ['audit.append_platform_ownership_change', false, false, true],
+      ['audit.lock_platform_chain', false, false, true],
       ['registry.classify_ownership_outcome', false, false, true],
       ['registry.ownership_change_plan', false, false, true],
       ['registry.record_ownership_roster', false, false, true],
