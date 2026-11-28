@@ -252,7 +252,7 @@ describe('審核台詳情與稽核', () => {
     await consentAndUpload(b);
     const bItem = (await openItems()).find((i) => i.payload.claimant_org_id === kit.kit.orgB)!.id;
     await actAsOperator();
-    const held = await decide(bItem, { roster: { printed_on: '2026-11-21', ownership_type: 'sole', rows: [{ holder_masked: '李○安', is_applicant: true }] } });
+    const held = await decide(bItem, { roster: { printed_on: '2026-11-01', ownership_type: 'sole', rows: [{ holder_masked: '李○安', is_applicant: true }] } });
     expect((await json(held)).data).toMatchObject({ outcome: 'held' });
 
     const detail = (await json(await deskDetail(new Request('http://localhost/x'), ctx(bItem)))).data;

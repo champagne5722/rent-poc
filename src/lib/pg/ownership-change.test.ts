@@ -109,8 +109,6 @@ async function applied(orgId: string, buildingNo: string) {
   return { ...p, ...s, buildingNo, orgId };
 }
 
-type Applied = Awaited<ReturnType<typeof applied>>;
-
 const applicantMasked = (roster: RosterInput | null) => roster?.rows.find((r) => r.is_applicant)?.holder_masked ?? '王○明';
 
 type DecideRow = { outcome: string; node_id: string | null; property_id: string | null; status: string | null; lapsed_count?: number | null };
@@ -552,7 +550,7 @@ describe('規則 3：弟弟把二分之一賣給陳先生', () => {
     expect(await asMember(orgB, partyB, async (tx) => (await tx.query('SELECT * FROM registry.submittable_unit_ids($1)', [[b.unitId]])).rows)).toEqual([]);
     const rename = await asMember(orgB, partyB, (tx) => tx.query(`UPDATE org.properties SET name = '改名' WHERE rental_unit_id = $1`, [b.unitId]).then(() => 'ok', (e: { code?: string }) => e.code));
     expect(rename).toBe('PE001');
-    const archive = await asMember(orgB, partyB, (tx) => tx.query(`UPDATE org.properties SET archived_at = now() WHERE rental_unit_id = $1`, [b.unitId]).then((r) => r.rowCount));
+    const archive = await asMember(orgB, partyB, (tx) => tx.query(`UPDATE org.properties SET archived_at = now() WHERE rental_unit_id = $1 RETURNING id`, [b.unitId]).then((r) => r.rows.length));
     expect(archive).toBe(1);
   });
 
