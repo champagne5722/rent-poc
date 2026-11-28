@@ -4,6 +4,7 @@ import { withTx } from '../pg/database';
 import type { OrgTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
 import { pdf, setupPracticeKit, type Account, type PracticeKit } from '../practice-entities/test-kit';
+import { taiwanDate } from './dates';
 import {
   createEmploymentFlow,
   endEmploymentFlow,
@@ -19,6 +20,9 @@ import {
 } from './index';
 
 // MIL-111：證書登錄、任職、專任規則、審核台核對、查詢。真實 migration、app_rw 連線、本機 FileStore、mock 寄信。
+
+// 結束日不得早於到職日，到職日是建立任職當天（假時鐘的今天）。不寫死日期（MIL-231）。
+const today = () => taiwanDate((t.deps.now ?? (() => new Date()))());
 
 let t: PracticeKit;
 beforeAll(async () => {
@@ -319,7 +323,7 @@ describe('專任規則（P0-05）', () => {
     expect(platformEvents.some((e) => e.payload.certificate_number === '112年內授營字第123456號')).toBe(true);
 
     // A 離職後，B 可以核對相符
-    await endEmploymentFlow(a, empA.id, { endedOn: '2026-11-09' }, t.deps);
+    await endEmploymentFlow(a, empA.id, { endedOn: today() }, t.deps);
     expect(await recordCredentialCheckFlow(op.run, itemB, checkForm({ validUntil: '' }), t.deps)).toMatchObject({ status: 'recorded', to: 'verified' });
   });
 
@@ -348,7 +352,7 @@ describe('專任規則（P0-05）', () => {
     expect(await employmentsOf(b.orgId)).toHaveLength(0);
 
     // 離職後可以建，狀態是待驗證，證書仍是已驗證
-    expect(await endEmploymentFlow(a, emp.id, { endedOn: '2026-11-09' }, t.deps)).toEqual({ status: 'ended' });
+    expect(await endEmploymentFlow(a, emp.id, { endedOn: today() }, t.deps)).toEqual({ status: 'ended' });
     expect(await createEmploymentFlow(bAsPerson, { certificateId: cert.id }, t.deps)).toMatchObject({ status: 'created', employment: { consentRequired: false } });
     const state = await mine(bAsPerson);
     expect(state.certificates[0].state).toBe('verified');
@@ -360,7 +364,7 @@ describe('專任規則（P0-05）', () => {
     // B 的回應看不到 A 的任職
     expect(state.employments.map((e) => e.id)).toEqual([newEmp.id]);
     // 舊任職已失效，不會回到待驗證（ADR-0017 決議 4）
-    expect((await t.registry<{ state: string; ended_on: string }>(`SELECT state, ended_on::text FROM registry.practitioner_employments WHERE id = $1`, [emp.id]))[0]).toMatchObject({ state: 'lapsed', ended_on: '2026-11-09' });
+    expect((await t.registry<{ state: string; ended_on: string }>(`SELECT state, ended_on::text FROM registry.practitioner_employments WHERE id = $1`, [emp.id]))[0]).toMatchObject({ state: 'lapsed', ended_on: today() });
   });
 
   it('只有管理員與任職本人能結束任職', async () => {
@@ -370,10 +374,10 @@ describe('專任規則（P0-05）', () => {
     // 另一位 staff 成員不能結束別人的任職
     const other = await t.practiceAccount('c@example.com', { name: '丙公司', taxId: '33333333' });
     const staff = await joinOrg(other, a);
-    expect(await endEmploymentFlow(staff, emp.id, { endedOn: '2026-11-09' }, t.deps)).toEqual({ status: 'forbidden' });
-    expect(await endEmploymentFlow(a, emp.id, { endedOn: '2026-11-09' }, t.deps)).toEqual({ status: 'ended' });
+    expect(await endEmploymentFlow(staff, emp.id, { endedOn: today() }, t.deps)).toEqual({ status: 'forbidden' });
+    expect(await endEmploymentFlow(a, emp.id, { endedOn: today() }, t.deps)).toEqual({ status: 'ended' });
     // 已結束的任職不能再結束
-    expect(await endEmploymentFlow(a, emp.id, { endedOn: '2026-11-09' }, t.deps)).toEqual({ status: 'not_verified' });
+    expect(await endEmploymentFlow(a, emp.id, { endedOn: today() }, t.deps)).toEqual({ status: 'not_verified' });
   });
 
   it('證書層撞號：兩位使用者登錄同一證號都先待驗證，已驗證的證書只能有一位', async () => {
