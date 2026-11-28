@@ -142,7 +142,7 @@ async function laterHeld(building = '1234') {
 }
 
 async function decide(itemId: string, decision: OwnershipConflictDecision, basis: OwnershipConflictBasis | null = null, reason = '已聯絡雙方') {
-  return asOperatorIn(orgB, `desk:decide:${itemId}`, (tx) => decideConflict(tx, itemId, { decision, reason, basis }, newUlid(), noticesFor(decision, basis)));
+  return asOperatorIn(orgB, `desk:decide:${itemId}`, (tx) => decideConflict(tx, itemId, { decision, reason, basis }, newUlid(), noticesFor(decision, basis), decision === 'later_prevails'));
 }
 
 describe('衝突的偵測', () => {
@@ -251,7 +251,7 @@ describe('衝突的偵測', () => {
     // 項目有未決的個案，只能經 decide_ownership_conflict
     expect((await asOperatorIn(orgB, 'desk:decide', (tx) => decideCheck(tx, later.itemId))).rows[0].outcome).toBe('held');
     const r = await decide(later.itemId, 'later_prevails');
-    expect(r).toEqual({ outcome: 'later_prevails', affectedCaseCount: 0 });
+    expect(r).toEqual({ outcome: 'later_prevails', affectedCaseCount: 0, lapsedCount: 0 });
     expect(await keyRows()).toEqual([expect.objectContaining({ node_id: later.nodeId, org_id: orgB })]);
   });
 });
@@ -403,7 +403,7 @@ describe('決定：後來的成立，先前的失效', () => {
       }
     });
     const r = await decide(later.itemId, 'later_prevails');
-    expect(r).toEqual({ outcome: 'later_prevails', affectedCaseCount: 1 });
+    expect(r).toEqual({ outcome: 'later_prevails', affectedCaseCount: 1, lapsedCount: 1 });
 
     expect((await nodeOf(orgA, partyA, first.nodeId)).status).toBe('lapsed');
     expect(await nodeOf(orgB, partyB, later.nodeId)).toMatchObject({ status: 'verified', key_match: true, holder_match: true, holder_masked: '王○明' });
@@ -425,7 +425,7 @@ describe('決定：後來的成立，先前的失效', () => {
     expect(eventsA[2]).toMatchObject({ actor_type: 'operator', object_id: first.nodeId, payload: { outcome: 'lapsed' } });
     // 平台鏈
     const platform = (await events(PLATFORM_ORG_ID)).filter((e) => e.action === 'ownership.conflict.decide');
-    expect(platform).toEqual([expect.objectContaining({ object_id: conflictId, payload: { item_id: later.itemId, decision: 'later_prevails', later_org_id: orgB, earlier_org_id: orgA, affected_case_count: 1 } })]);
+    expect(platform).toEqual([expect.objectContaining({ object_id: conflictId, payload: { item_id: later.itemId, decision: 'later_prevails', later_org_id: orgB, earlier_org_id: orgA, affected_case_count: 1, lapsed_node_count: 1 } })]);
   });
 
   it('先前的一方失效後能重新送件，與其他人一樣進入待核對', async () => {
@@ -436,16 +436,19 @@ describe('決定：後來的成立，先前的失效', () => {
     expect((await nodeOf(orgA, partyA, again.nodeId)).status).toBe('pending_verification');
   });
 
-  it('鍵有多個並存的節點時不支援讓後來的成立', async () => {
+  it('舊個案：鍵有多個並存的節點時，後來的成立回 conflict_needs_reopen，什麼都不寫，不丟錯', async () => {
     const { later } = await laterHeld();
     await decide(later.itemId, 'coexist');
     const p = await createProperty(orgC, partyC);
     await setKey(orgC, partyC, p.anchorId, '1234');
     const s = await submit(orgC, partyC, p.anchorId);
     expect(await asPlatform((tx) => precheck(tx, s.itemId))).toBe('held');
-    await expect(
-      asOperatorIn(orgC, 'desk:decide', (tx) => decideConflict(tx, s.itemId, { decision: 'later_prevails', reason: 'x', basis: null }, newUlid(), noticesFor('later_prevails', null))),
-    ).rejects.toMatchObject({ code: '0A000' });
+    const keysBefore = await keyRows();
+    expect(
+      await asOperatorIn(orgC, 'desk:decide', (tx) => decideConflict(tx, s.itemId, { decision: 'later_prevails', reason: 'x', basis: null }, newUlid(), noticesFor('later_prevails', null), true)),
+    ).toEqual({ outcome: 'conflict_needs_reopen', affectedCaseCount: 0, lapsedCount: 0 });
+    expect(await keyRows()).toEqual(keysBefore);
+    expect((await conflictRows()).find((c) => c.item_id === s.itemId)).toMatchObject({ status: 'open' });
     // 第三方可以加入並存
     const r = await asOperatorIn(orgC, 'desk:decide', (tx) => decideConflict(tx, s.itemId, { decision: 'coexist', reason: '三人共有', basis: null }, newUlid(), noticesFor('coexist', null)));
     expect(r.outcome).toBe('coexist');
@@ -464,7 +467,7 @@ describe('決定：後來的不成立', () => {
     const { first, later } = await laterHeld();
     const eventsA = await events(orgA);
     const r = await decide(later.itemId, 'later_rejected', basis);
-    expect(r).toEqual({ outcome: 'later_rejected', affectedCaseCount: 0 });
+    expect(r).toEqual({ outcome: 'later_rejected', affectedCaseCount: 0, lapsedCount: 0 });
     expect(await nodeOf(orgB, partyB, later.nodeId)).toMatchObject({ status: 'failed', key_match: keyMatch, holder_match: holderMatch, holder_masked: '王○明' });
     expect((await items(`WHERE id = '${later.itemId}'`))[0]).toMatchObject({ status: 'resolved', resolution: 'mismatch' });
     // 既有的固定訊息，沒有新訊息：通知與一般驗證失敗相同
@@ -491,7 +494,7 @@ describe('決定：兩方並存', () => {
   it('兩方的鍵都標記並存，後來的錨點與整戶單位併入先前的；撞號項目結案；被合併的 ID 持續有效', async () => {
     const { first, later, conflictId } = await laterHeld();
     const r = await decide(later.itemId, 'coexist');
-    expect(r).toEqual({ outcome: 'coexist', affectedCaseCount: 0 });
+    expect(r).toEqual({ outcome: 'coexist', affectedCaseCount: 0, lapsedCount: 0 });
     expect((await nodeOf(orgA, partyA, first.nodeId)).status).toBe('verified');
     expect((await nodeOf(orgB, partyB, later.nodeId)).status).toBe('verified');
     expect(await keyRows()).toEqual([
@@ -504,7 +507,8 @@ describe('決定：兩方並存', () => {
     ]);
     expect(await ownerRows(`SELECT id, status, merged_into_id FROM registry.rental_units WHERE id IN ($1, $2) ORDER BY status`, [first.unitId, later.unitId])).toEqual([
       { id: first.unitId, status: 'active', merged_into_id: null },
-      { id: later.unitId, status: 'merged', merged_into_id: first.unitId },
+      // MIL-225 資料段三：只併錨點，不把租賃單位轉 merged（與規則 2、規則 3 相同）
+      { id: later.unitId, status: 'active', merged_into_id: null },
     ]);
     expect(await items(`WHERE type = 'anchor_collision'`)).toEqual([]);
     // 兩方都收到一般的通過通知嗎：只有後來的一方收到（先前的一方不收到任何通知）
@@ -520,10 +524,12 @@ describe('決定：兩方並存', () => {
     const anchors = await asB(async (tx) => (await tx.query<Row>('SELECT * FROM registry.get_anchors_for_units($1::text[])', [[later.unitId]])).rows);
     expect(anchors).toEqual([expect.objectContaining({ unit_id: later.unitId, anchor_id: later.anchorId, status: 'keyed', building_no: '01234', city_code: k.city })]);
     const details = await asB(async (tx) => (await tx.query<Row>('SELECT * FROM registry.get_unit_details($1::text[])', [[later.unitId]])).rows);
-    expect(details).toEqual([expect.objectContaining({ unit_id: later.unitId, display_unit_id: first.unitId, status: 'merged' })]);
+    // 只併錨點，單位不轉 merged：後來的一方的單位仍是自己的（MIL-225 資料段三）
+    expect(details).toEqual([expect.objectContaining({ unit_id: later.unitId, display_unit_id: later.unitId, status: 'active' })]);
     const groups = await asB(async (tx) => (await tx.query<Row>('SELECT * FROM registry.get_unit_groups($1::text[])', [[later.unitId]])).rows);
     const groupsA = await asA(async (tx) => (await tx.query<Row>('SELECT * FROM registry.get_unit_groups($1::text[])', [[first.unitId]])).rows);
-    expect(groups[0].survivor_key).toBe(groupsA[0].survivor_key);
+    // 單位沒有合併（MIL-225 資料段三，與規則 2、規則 3 相同）：存續單位各自是自己的，但分組鍵（存續錨點）相同
+    expect(groups[0].survivor_key).not.toBe(groupsA[0].survivor_key);
     expect(groups[0].group_key).toBe(groupsA[0].group_key);
   });
 
@@ -585,11 +591,11 @@ describe('決定的前提與權限', () => {
 
   it('沒有個案的項目回 not_found；已決定的回 already_decided，不再改任何東西', async () => {
     const { later } = await laterHeld();
-    expect(await asOperatorIn(orgB, 'desk:decide', (tx) => decideConflict(tx, newUlid(), { decision: 'coexist', reason: 'x', basis: null }, newUlid(), noticesFor('coexist', null)))).toEqual({ outcome: 'not_found', affectedCaseCount: 0 });
+    expect(await asOperatorIn(orgB, 'desk:decide', (tx) => decideConflict(tx, newUlid(), { decision: 'coexist', reason: 'x', basis: null }, newUlid(), noticesFor('coexist', null)))).toEqual({ outcome: 'not_found', affectedCaseCount: 0, lapsedCount: 0 });
     await decide(later.itemId, 'later_rejected', 'key_mismatch');
     const businessEvents = async () => (await events(orgB)).filter((e) => e.action !== 'operator.access');
     const eventsB = await businessEvents();
-    expect(await decide(later.itemId, 'coexist')).toEqual({ outcome: 'already_decided', affectedCaseCount: 0 });
+    expect(await decide(later.itemId, 'coexist')).toEqual({ outcome: 'already_decided', affectedCaseCount: 0, lapsedCount: 0 });
     expect(await businessEvents()).toEqual(eventsB);
     expect((await conflictRows())[0]).toMatchObject({ decision: 'later_rejected', decision_basis: 'key_mismatch' });
   });

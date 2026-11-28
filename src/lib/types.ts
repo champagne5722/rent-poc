@@ -157,6 +157,62 @@ export interface OwnershipConflictView {
   later: OwnershipConflictSide;
   earlier: OwnershipConflictSide;
   contacts: OwnershipConflictContact[];
+  /** 個案為什麼開（MIL-225 資料段三）。舊個案是 null，審核台顯示「未記錄」。 */
+  openReason: OwnershipConflictOpenReason | null;
+  /** 別的組織現在有幾個已驗證的節點（同一個鍵）。 */
+  earlierLiveCount: number;
+  /** 其中在最新所有權部沒有任何對應的有幾個（例如舊的並存決定）。 */
+  unlinkedLiveCount: number;
+  /** 先前一方的存續錨點上列印日期最新的所有權部。沒有，或存續錨點不是剛好一個時是 null。不含任何組織或節點的 ID。 */
+  existingRoster: OwnershipConflictRosterView | null;
+}
+
+/** 個案開啟的原因（MIL-225 資料段三）。與 src/lib/ownership/conflict-decision.ts 的 OPEN_REASONS 相同。 */
+export type OwnershipConflictOpenReason =
+  | 'no_roster'
+  | 'survivor_unclear'
+  | 'survivor_without_roster'
+  | 'draft_not_newer'
+  | 'change_ambiguous'
+  | 'row_contested';
+
+/** 既有所有權部的一列，加上這一列的對應狀態。live 是對應的節點現在已驗證，lapsed 是對應還在但節點已失效，null 是沒有對應。 */
+export interface OwnershipConflictRosterRowView {
+  rowNo: number;
+  registrationSeq: string | null;
+  holderMasked: string;
+  shareNum: number;
+  shareDen: number;
+  sharePresumed: boolean;
+  link: 'live' | 'lapsed' | null;
+}
+
+export interface OwnershipConflictRosterView {
+  printedOn: string;
+  ownershipType: 'sole' | 'common' | 'joint';
+  rows: OwnershipConflictRosterRowView[];
+}
+
+/**
+ * 營運者決定的預覽（MIL-225 資料段三，POST /api/desk/ownership/[id]/conflict-preview）。
+ * 只有總數，沒有任何組織、案件或節點的 ID 與名稱。
+ */
+export interface OwnershipConflictDecisionPreview {
+  decision: OwnershipConflictDecision;
+  /** 個案已決定時是 decided，其他欄位沒有意義。 */
+  status: 'open' | 'decided';
+  /** 這個決定現在能不能做。 */
+  allowed: boolean;
+  /** 不能做時的錯誤碼（與決定 route 的 409 code 相同），能做時是 null。 */
+  blockCode: 'draft_older_than_roster' | 'coexist_roster_mismatch' | 'conflict_needs_reopen' | null;
+  /** 資料動作的種類。reject、legacy、same_row、change、coexist_link、coexist_legacy。 */
+  branch: string | null;
+  /** 後來的成立必須帶 confirm_ownership_change: true。 */
+  needsConfirmation: boolean;
+  /** 會失效的節點數（每個節點一個組織）。 */
+  lapsingOrgCount: number;
+  /** 這些組織進行中的案件總數。 */
+  activeCaseCount: number;
 }
 
 /**

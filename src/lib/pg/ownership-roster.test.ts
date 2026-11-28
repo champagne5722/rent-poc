@@ -557,7 +557,8 @@ describe('讀取：get_ownership_roster', () => {
     const a = await applied(orgA, partyA, '888');
     await decideWith(orgA, a.itemId, TWO_HALVES);
     const b = await applied(orgB, partyB, '888');
-    expect((await precheckWith(b.itemId, TWO_HALVES)).rows[0].r).toBe('held');
+    // 營運者沒帶所有權部（no_roster）：沒有可比對的所有權部，並存照舊只寫標記，不補對應（MIL-225 資料段三的舊行為）
+    expect((await precheckWith(b.itemId, null)).rows[0].r).toBe('held');
     // 後來的一方在決定前讀不到
     expect(await readRoster(orgB, partyB, b.unitId)).toEqual([]);
     await asOperatorIn(orgB, `desk:decide:${b.itemId}`, (tx) => decideConflict(tx, b.itemId, { decision: 'coexist', reason: '兩方都有權利', basis: null }, newUlid(), noticesFor('coexist', null)));

@@ -268,6 +268,18 @@ describe('三種決定之後，任一方的輸出都不含另一方的資料（�
 
   const decideRoute = (itemId: string, body: Record<string, unknown>) => deskConflictDecision(req(body), ctx(itemId));
 
+  /**
+   * 把個案改成 MIL-225 資料段三之前的形狀（沒有開啟原因，舊的決定行為）。
+   * 這個檔的兩份謄本是兩個互相矛盾的單獨所有（列印日期相同），新的規則下只有「後來的不成立」能用，所以要測後來的成立與並存的輸出，改用舊個案。
+   * 個案的守門觸發器不讓人改開啟原因，測試用 owner 暫時關掉它。
+   */
+  const asLegacyCase = () =>
+    kit.kit.asOwner(async (db) => {
+      await db.query('ALTER TABLE registry.ownership_conflicts DISABLE TRIGGER ownership_conflicts_guard');
+      await db.query('UPDATE registry.ownership_conflicts SET open_reason = NULL');
+      await db.query('ALTER TABLE registry.ownership_conflicts ENABLE TRIGGER ownership_conflicts_guard');
+    });
+
   /** 另一方的識別資料：組織、物件、節點、送件、項目、個案、名稱、姓名、遮罩值。 */
   function secretsOf(p: Party, node: string, sub: string, conflictId: string, names: string[]): string[] {
     return [p.orgId, p.propertyId, p.itemId, node, sub, conflictId, ...names];
@@ -280,11 +292,12 @@ describe('三種決定之後，任一方的輸出都不含另一方的資料（�
 
   it('後來的成立、先前的失效：雙方各自的通知與事件互不含對方；失效的通知用泛用文字', async () => {
     const ids = await heldCase();
+    await asLegacyCase();
     // 先前的一方有一個進行中的案件：決定的回應只回數字
     await actAsOperator();
-    const res = await decideRoute(ids.b.itemId, { decision: 'later_prevails', reason: '乙方補件後確認為屋主' });
+    const res = await decideRoute(ids.b.itemId, { decision: 'later_prevails', reason: '乙方補件後確認為屋主', confirm_ownership_change: true });
     expect(res.status).toBe(200);
-    expect((await json(res)).data).toEqual({ decision: 'later_prevails', affected_case_count: 0 });
+    expect((await json(res)).data).toEqual({ decision: 'later_prevails', affected_case_count: 0, lapsed_count: 1 });
 
     const a = await observe(ids.a);
     const b = await observe(ids.b);
@@ -303,8 +316,9 @@ describe('三種決定之後，任一方的輸出都不含另一方的資料（�
 
   it('後來的成立：與沒有衝突時直接通過核對，後來的一方的通知與事件形狀相同', async () => {
     const ids = await heldCase();
+    await asLegacyCase();
     await actAsOperator();
-    await decideRoute(ids.b.itemId, { decision: 'later_prevails', reason: '確認' });
+    await decideRoute(ids.b.itemId, { decision: 'later_prevails', reason: '確認', confirm_ownership_change: true });
     const withConflict = await observe(ids.b);
 
     await kit.reset();
@@ -328,7 +342,7 @@ describe('三種決定之後，任一方的輸出都不含另一方的資料（�
     const aBefore = await observe(ids.a);
     await actAsOperator();
     const res = await decideRoute(ids.b.itemId, { decision: 'later_rejected', basis, reason: '乙方的謄本不足以證明' });
-    expect((await json(res)).data).toEqual({ decision: 'later_rejected', affected_case_count: 0 });
+    expect((await json(res)).data).toEqual({ decision: 'later_rejected', affected_case_count: 0, lapsed_count: 0 });
 
     const a = await observe(ids.a);
     const b = await observe(ids.b);
@@ -355,10 +369,12 @@ describe('三種決定之後，任一方的輸出都不含另一方的資料（�
 
   it('兩方並存：雙方都是已核對，各自的物件列表與詳情只有自己的資料，輸出互不含對方的識別資料', async () => {
     const ids = await heldCase();
+    await asLegacyCase();
     const aBefore = await observe(ids.a);
     await actAsOperator();
     const res = await decideRoute(ids.b.itemId, { decision: 'coexist', reason: '兩人共有' });
-    expect((await json(res)).data).toEqual({ decision: 'coexist', affected_case_count: 0 });
+    expect(res.status).toBe(200);
+    expect((await json(res)).data).toEqual({ decision: 'coexist', affected_case_count: 0, lapsed_count: 0 });
 
     const a = await observe(ids.a);
     const b = await observe(ids.b);
@@ -377,14 +393,14 @@ describe('三種決定之後，任一方的輸出都不含另一方的資料（�
     const registryIds = await kit.registry<{ anchor_id: string; unit_id: string; org: string }>(
       `SELECT c.earlier_anchor_id AS anchor_id, (SELECT u.id FROM registry.rental_units u WHERE u.anchor_id = c.earlier_anchor_id AND u.unit_type = 'whole') AS unit_id, 'a' AS org FROM registry.ownership_conflicts c
        UNION ALL
-       SELECT u.anchor_id, u.id, 'b' FROM registry.rental_units u WHERE u.merged_into_id IS NOT NULL`,
+       SELECT u.anchor_id, u.id, 'b' FROM registry.rental_units u JOIN registry.anchors n ON n.id = u.anchor_id WHERE n.merged_into_id IS NOT NULL`,
     );
     const aIds = registryIds.find((r) => r.org === 'a')!;
     const bIds = registryIds.find((r) => r.org === 'b')!;
     assertNoLeak('A', a, [bIds.anchor_id, bIds.unit_id]);
     assertNoLeak('B', b, [aIds.anchor_id, aIds.unit_id]);
-    // 顯示編碼沿合併走到存續的單位：兩邊的編碼相同（同一個物件）。編碼是單位 ID 的雜湊，不是 ID
-    expect(b.property.body.data.unit.display_code).toBe(a.property.body.data.unit.display_code);
+    // 只併錨點，單位沒有合併（MIL-225 資料段三，與規則 2、規則 3 相同）：兩邊的顯示編碼各自是自己的單位。編碼是單位 ID 的雜湊，不是 ID
+    expect(b.property.body.data.unit.display_code).not.toBe(a.property.body.data.unit.display_code);
     // 後來的一方的物件仍顯示自己的鍵
     expect(b.property.body.data.anchor).toMatchObject({ building_no: '20800' });
     expect(b.property.body.data.verification_status).toBe('verified');
