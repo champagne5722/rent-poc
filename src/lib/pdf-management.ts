@@ -4,7 +4,7 @@
 
 import { blank, documentUsesStatutoryTitles } from './contract-clauses';
 import { BODY_SIZE, MANDATE_ANNEX_COLUMNS, MANDATE_ANNEX_COLUMN_WIDTHS, MANDATE_ANNEX_TITLE, ANNEX_TITLE_GAP_AFTER, ANNEX_TITLE_SIZE, MARGIN } from './pdf-layout';
-import { TERMS, documentNameOf, partyLabels, signerRoleTitle } from './labels';
+import { documentNameOf, partyLabels, signerRoleTitle } from './labels';
 import { MANDATE_SCOPE_LIST_TEXT, mandateScopeText, type MandateItem } from './mandate-schedule';
 import { buildManagementClauses, managementClauseTerms } from './management-clauses';
 import { Writer, createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './pdf';
