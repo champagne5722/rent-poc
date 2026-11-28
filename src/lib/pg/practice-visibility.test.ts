@@ -1,24 +1,20 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
-import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { GRANT_CASES, type GrantCase } from '../mandate-requests/grant-cases';
-import type { StoredStatus } from '../mandate-requests/status';
-import { establishDirect } from './established-test-kit';
 import { pgliteDriver } from './drivers';
-import { asRole, createTestDb, type TestDb } from './test-harness';
+import { createRequestKit, type SeededUnit } from './request-test-kit';
+import { createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type WithTx } from './with-tx';
 
-// MIL-210 後半資料段一：申請讓業者看得到物件的資料庫判定（migration 0100）。
-// 1. registry.request_valid_for_unit 與 TypeScript 的 requestGrantsProperty 跑同一份 GRANT_CASES。
-//    linkedCaseState 不是 null 的案例只有 TypeScript 側跑（申請與案件的連結還沒有）。
+// MIL-210 後半資料段一：申請讓業者看得到物件的資料庫判定（migration 0100，MIL-239 的 0104 接上連結的案件）。
+// 1. registry.request_valid_for_unit 與 TypeScript 的 requestGrantsProperty 跑同一份 GRANT_CASES，含已完成申請的連結案件。
 // 2. 讀取政策與寫入政策的單位行為：app_rw 與 app_owner 兩個身分看到的列不同。
 // 路由層的完整不洩漏測試在 src/app/api/mandate-requests/practice-visibility.route.test.ts，真實 PostgreSQL 在 practice-visibility.pg.test.ts。
 
 let testDb: TestDb;
 let db: PGliteInterface;
 let withTx: WithTx;
-const owner = <T>(fn: () => Promise<T>) => asRole(db, 'app_owner', fn);
 
 const ownerOrg = newUlid();
 const practiceOrg = newUlid();
@@ -26,8 +22,9 @@ const otherPracticeOrg = newUlid();
 const ownerParty = newUlid();
 const practiceParty = newUlid();
 const entityId = newUlid();
-const hash = (n: string) => createHash('sha256').update(n).digest('hex');
-const HOUR = 3_600_000;
+
+const kit = createRequestKit(() => ({ db, withTx, ownerOrg, practiceOrg, ownerParty, practiceParty, entityId }));
+const { owner, seedUnit, seedRequest } = kit;
 
 beforeAll(async () => {
   testDb = await createTestDb();
@@ -37,126 +34,37 @@ afterAll(() => testDb.close());
 beforeEach(async () => {
   db = await testDb.fresh();
   withTx = createWithTx(pgliteDriver(db));
-  await owner(async () => {
-    await db.query(
-      `INSERT INTO control.orgs (id, name, kind) VALUES ($1, '王先生', 'owner'), ($2, '甲業者', 'practice'), ($3, '乙業者', 'practice')`,
-      [ownerOrg, practiceOrg, otherPracticeOrg],
-    );
-    for (const [partyId, label] of [[ownerParty, 'owner'], [practiceParty, 'practice']] as const) {
-      await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [partyId, `${label}-vis@example.com`, label]);
-    }
-    await db.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '12345678', '甲業者有限公司', 'company', $2)`, [entityId, practiceOrg]);
-  });
+  await kit.seedBase([otherPracticeOrg]);
 });
-
-let managerSeq = 0;
-async function seedManager(): Promise<string> {
-  managerSeq += 1;
-  const party = newUlid();
-  const practitioner = newUlid();
-  const employment = newUlid();
-  const serial = String(400000 + managerSeq);
-  const key = `rental_housing_manager:112:內授營:${serial}`;
-  await owner(async () => {
-    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [party, `vis-sql-mgr-${managerSeq}@example.com`, `管理人員${managerSeq}`]);
-    await db.query(
-      `INSERT INTO registry.practitioners (id, party_id, certificate_kind, cert_year, cert_word, cert_serial, certificate_key, issued_on, valid_until, state)
-       VALUES ($1, $2, 'rental_housing_manager', '112', '內授營', $3, $4, '2024-03-01', '2036-03-01', 'verified')`,
-      [practitioner, party, serial, key],
-    );
-    await db.query(
-      `INSERT INTO registry.practitioner_employments (id, practitioner_id, certificate_key, certificate_kind, entity_id, state, started_on)
-       VALUES ($1, $2, $3, 'rental_housing_manager', $4, 'verified', '2026-01-01')`,
-      [employment, practitioner, key, entityId],
-    );
-  });
-  return employment;
-}
-
-let buildingSeq = 0;
-/**
- * 屋主登錄一個租賃單位。established：讓物件成立（補建號、填成立時間、建已核對的節點）。
- * ownerHolds：在 registry.verified_ownership_keys 寫一列，代表屋主的節點是活的（真實流程由核對判定函式寫入）。
- */
-async function seedUnit(options: { established: boolean; ownerHolds: boolean }): Promise<{ unitId: string; propertyId: string; anchorId: string }> {
-  const anchorId = newUlid();
-  const unitId = newUlid();
-  const propertyId = newUlid();
-  await withTx({ kind: 'org', orgId: ownerOrg, partyId: ownerParty }, async (tx) => {
-    await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [anchorId, unitId, '台北市大安區某路 1 號']);
-    await tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, note, default_rent) VALUES ($1, $2, $3, '屋主的自訂名稱', '台北市大安區某路 1 號', '屋主的備註', 30000)`, [
-      propertyId, ownerOrg, unitId,
-    ]);
-    buildingSeq += 1;
-    await tx.query('SELECT * FROM registry.assign_anchor_key($1, $2, $3, $4, $5, NULL, $6)', [anchorId, 'A', '02', '0021', String(20000 + buildingSeq), newUlid()]);
-  });
-  if (options.established) await establishDirect(db, ownerOrg, anchorId);
-  if (options.established && options.ownerHolds) {
-    await owner(async () => {
-      await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
-      try {
-        const { rows } = await db.query<{ id: string }>(`SELECT id FROM org.ownership_nodes WHERE anchor_id = $1 AND status = 'verified'`, [anchorId]);
-        await db.query(
-          `INSERT INTO registry.verified_ownership_keys (node_id, org_id, anchor_id, city_code, town_code, section_code, building_no, sub_no)
-           VALUES ($1, $2, $3, 'A', '02', '0021', $4, '')`,
-          [rows[0].id, ownerOrg, anchorId, String(20000 + buildingSeq)],
-        );
-      } finally {
-        await db.query(`SELECT set_config('app.org_id', '', false)`);
-      }
-    });
-  }
-  return { unitId, propertyId, anchorId };
-}
-
-/** 直接寫一份指定狀態的申請（走 app_owner），含指定的租賃單位。接受過的狀態往前推 hoursSinceAccepted 小時。 */
-async function seedRequest(status: StoredStatus, unitIds: readonly string[], options: { hoursSinceAccepted?: number; contractSent?: boolean } = {}): Promise<string> {
-  const id = newUlid();
-  const accepted = ['accepted', 'ended', 'completed'].includes(status);
-  const manager = accepted ? await seedManager() : null;
-  const now = Date.now();
-  const created = new Date(now - 3000 * HOUR);
-  const submittedAt = status === 'pending_owner' ? null : new Date(now - 1000 * HOUR);
-  const acceptedAt = accepted ? new Date(now - (options.hoursSinceAccepted ?? 1) * HOUR) : null;
-  await owner(async () => {
-    await db.query(
-      `INSERT INTO registry.mandate_requests
-         (id, kind, practice_org_id, entity_id, created_by_party_id, code_hash, status, created_at, link_expires_at,
-          owner_org_id, claimed_at, submitted_at, withdrawn_at, accepted_at, manager_employment_id, contract_sent_at, closed_at, closed_by)
-       VALUES ($1, 'management', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
-      [
-        id, practiceOrg, entityId, practiceParty, hash(id), status, created, new Date(created.getTime() + 168 * HOUR),
-        ownerOrg, created, submittedAt,
-        status === 'withdrawn' ? submittedAt : null,
-        acceptedAt, manager,
-        options.contractSent ? new Date(now - 10 * HOUR) : null,
-        status === 'ended' || status === 'declined' ? new Date(now - HOUR) : null,
-        status === 'ended' ? 'owner' : status === 'declined' ? 'practice' : null,
-      ],
-    );
-    for (const u of unitIds) await db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [id, u]);
-  });
-  return id;
-}
 
 const validForUnit = (requestId: string, unitId: string) =>
   owner(async () => (await db.query<{ ok: boolean }>('SELECT registry.request_valid_for_unit($1, $2) AS ok', [requestId, unitId])).rows[0].ok);
 
 describe('registry.request_valid_for_unit 與 requestGrantsProperty 跑同一份案例', () => {
-  const sqlCases = GRANT_CASES.filter((c) => (c.linkedCaseState ?? null) === null);
-
-  it.each(sqlCases.map((c) => [c.name, c] as const))('%s', async (_name, c: GrantCase) => {
-    const unit = await seedUnit({ established: c.established ?? true, ownerHolds: c.ownerHolds ?? true });
-    const otherUnit = await seedUnit({ established: true, ownerHolds: true });
-    const id = await seedRequest(c.status, [c.unitInRequest === false ? otherUnit.unitId : unit.unitId], {
+  it.each(GRANT_CASES.map((c) => [c.name, c] as const))('%s', async (_name, c: GrantCase) => {
+    const linked = c.linkedCases ?? [];
+    // 先讓單位完全有效（建立案件時申請必須有效），連結好案件之後再降級
+    const unit = await seedUnit({ established: true, ownerHolds: true });
+    const needsOtherUnit = c.unitInRequest === false || linked.some((l) => l.onOtherUnit === true);
+    const other: SeededUnit | null = needsOtherUnit ? await seedUnit({ established: true, ownerHolds: true }) : null;
+    const requestUnits = [...(c.unitInRequest === false ? [] : [unit.unitId]), ...(other ? [other.unitId] : [])];
+    const id = await seedRequest(linked.length > 0 ? 'accepted' : c.status, requestUnits, {
+      kind: c.requestKind,
       hoursSinceAccepted: c.hoursSinceAccepted,
       contractSent: c.contractSent,
     });
+    for (const l of linked) {
+      const onUnit = l.onOtherUnit === true || c.unitInRequest === false ? other!.unitId : unit.unitId;
+      await kit.seedCase(id, onUnit, { caseKind: l.caseKind, state: l.state });
+    }
+    if (linked.length > 0 && c.status !== 'accepted') await kit.setRequestStatus(id, c.status);
+    if (c.ownerHolds === false) await kit.removeOwnerKey(unit.anchorId);
+    if (c.established === false) await kit.unestablish(unit.anchorId);
     expect(await validForUnit(id, unit.unitId)).toBe(c.expected);
   });
 
-  it('有連結案件狀態的案例由 TypeScript 側跑：資料庫側先把 completed 視為有效', () => {
-    expect(GRANT_CASES.length - sqlCases.length).toBeGreaterThan(0);
+  it('案例涵蓋連結案件的各種情況：每一個案例都在資料庫跑，沒有只在 TypeScript 側跑的案例', () => {
+    expect(GRANT_CASES.filter((c) => (c.linkedCases ?? []).length > 0).length).toBeGreaterThan(10);
   });
 });
 

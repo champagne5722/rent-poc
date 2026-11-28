@@ -3,7 +3,7 @@ import { GRANT_CASES, type GrantCase } from './grant-cases';
 import { GRANTING_CASE_STATES, requestGrantsProperty } from './grant';
 import type { RequestFacts } from './status';
 
-// 申請讓業者看得到物件的純函式（MIL-210 後半資料段一）。與資料庫的對照在 src/lib/pg/practice-visibility.test.ts，兩邊跑同一份 GRANT_CASES。
+// 申請讓業者看得到物件的純函式（MIL-210 後半資料段一，MIL-239 接上連結的案件）。與資料庫的對照在 src/lib/pg/practice-visibility.test.ts，兩邊跑同一份 GRANT_CASES。
 
 const NOW = new Date('2026-12-01T00:00:00.000Z');
 const hours = (n: number, from: Date) => new Date(from.getTime() + n * 3_600_000);
@@ -26,10 +26,11 @@ describe('requestGrantsProperty：共用案例', () => {
     const granted = requestGrantsProperty(
       {
         request: factsOfCase(c),
+        requestKind: c.requestKind ?? 'management',
         unitInRequest: c.unitInRequest ?? true,
         established: c.established ?? true,
         ownerHolds: c.ownerHolds ?? true,
-        linkedCaseState: c.linkedCaseState ?? null,
+        linkedCases: (c.linkedCases ?? []).map((l) => ({ caseKind: l.caseKind, state: l.state, coversUnit: l.onOtherUnit !== true })),
       },
       NOW,
     );
@@ -46,7 +47,14 @@ describe('requestGrantsProperty：共用案例', () => {
     );
   });
 
-  it('只有簽署中與生效中的案件讓已完成的申請繼續有效', () => {
-    expect([...GRANTING_CASE_STATES]).toEqual(['signing', 'active']);
+  it('簽署中、生效中、退租點交中與結算中的案件讓已完成的申請繼續有效', () => {
+    expect([...GRANTING_CASE_STATES]).toEqual(['signing', 'active', 'move_out', 'settling']);
+  });
+
+  it('兩種申請種類、每一種案件狀態都有案例', () => {
+    const states = (kind: 'management' | 'master_lease') =>
+      new Set(GRANT_CASES.filter((c) => (c.requestKind ?? 'management') === kind).flatMap((c) => (c.linkedCases ?? []).map((l) => l.state)));
+    expect(states('management')).toEqual(new Set(['draft', 'signing', 'active', 'terminated', 'expired', 'aborted']));
+    expect(states('master_lease')).toEqual(new Set(['draft', 'signing', 'active', 'move_out', 'settling', 'closed', 'aborted']));
   });
 });
