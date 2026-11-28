@@ -47,8 +47,8 @@ export type UnitFact = {
   /** 已合併時指向存續單位的 ID。 */
   mergedInto: string | null;
   authority: AuthorityStatus;
-  /** 修繕紀錄的已報修加處理中。 */
-  openRepairs: number;
+  /** 修繕紀錄的已報修加處理中。資料來源還不存在時是 null（MIL-133），畫面不顯示 0。 */
+  openRepairs: number | null;
 };
 
 export type PracticeEntityFact = {
@@ -100,14 +100,39 @@ export type MandateCaseFact = {
   unitIds: string[];
 };
 
+/** 屋主送出的申請在總覽顯示的狀態（P3）。待屋主確認與已收回的申請不上列。 */
+export type OverviewRequestStatus = 'pending_practice' | 'accepted' | 'completed' | 'declined' | 'ended' | 'expired';
+
+/** 屋主自己送出的申請（委託管理申請或住宅包租申請）。只有屋主自己組織的申請。 */
+export type RequestFact = {
+  requestId: string;
+  kind: 'management' | 'master_lease';
+  status: OverviewRequestStatus;
+  /** 對應 PracticeEntityFact.id。 */
+  practiceId: string;
+  practiceName: string;
+  /** 申請送出的租賃單位 ID。 */
+  unitIds: string[];
+  createdAt: string;
+};
+
+/**
+ * 帳務欄位的資料來源是否存在。unavailable 時，租金、押金、逾期、帳務更新日的值是占位的 0 與 null，
+ * 畫面與需要注意清單不得把它們當成事實（MIL-101 接上之後改 available）。
+ */
+export type FinanceAvailability = 'available' | 'unavailable';
+
 export type OverviewFacts = {
   ownerOrgId: string;
+  finance: FinanceAvailability;
   units: UnitFact[];
   /** 屋主組織的物件涵蓋的租賃單位 ID。 */
   ownerOrgUnitIds: string[];
   leaseCases: LeaseCaseFact[];
   mandateCases: MandateCaseFact[];
   practiceEntities: PracticeEntityFact[];
+  /** 屋主自己送出的申請。 */
+  requests: RequestFact[];
   /** 讀取完成的時間，頁首的「資料截至」。 */
   asOf: string;
 };
@@ -133,8 +158,11 @@ export type OverviewRow = {
   depositExpected: number;
   depositBalance: number;
   depositHolder: DepositHolder | null;
-  openRepairs: number;
+  openRepairs: number | null;
   authority: AuthorityStatus;
+  finance: FinanceAvailability;
+  /** 這個單位上屋主送出的申請，代表的一份；沒有申請時是 null。進行中的申請優先，再取最新的。 */
+  request: RequestFact | null;
   /** 帳務更新日；沒有分錄時是 null，畫面顯示「無」。 */
   ledgerUpdatedOn: string | null;
   /** 有出租中的案件在 60 天內到期（含已過期仍未退租）。 */
@@ -156,7 +184,9 @@ export type OverviewSummary = {
   received: number;
   overdue: number;
   depositBalance: number;
-  openRepairs: number;
+  /** 全部單位的修繕資料來源都不存在時是 null。 */
+  openRepairs: number | null;
+  finance: FinanceAvailability;
   asOf: string;
   /** 執業主體已失效的經理人與受影響的單位數；頁首顯示橫幅，不進需要注意清單。 */
   revokedManagers: RevokedManager[];
@@ -207,6 +237,22 @@ function sum<T>(items: readonly T[], pick: (item: T) => number): number {
   return items.reduce((total, item) => total + pick(item), 0);
 }
 
+/** 加總可能為 null 的值：null 略過；全部是 null 時回 null，不回 0。 */
+function sumKnown<T>(items: readonly T[], pick: (item: T) => number | null): number | null {
+  const known = items.map(pick).filter((v): v is number => v !== null);
+  return known.length === 0 ? null : known.reduce((a, b) => a + b, 0);
+}
+
+/** 申請狀態中仍在進行或已成立的。總覽的代表申請先取這些。 */
+const OPEN_REQUEST_STATUSES: ReadonlySet<OverviewRequestStatus> = new Set(['pending_practice', 'accepted', 'completed']);
+
+/** 單位上代表的申請：進行中或已成立的優先，同組取最新的。 */
+function representativeRequest(requests: readonly RequestFact[]): RequestFact | null {
+  const newest = (list: readonly RequestFact[]) =>
+    list.reduce<RequestFact | null>((best, r) => (best === null || r.createdAt > best.createdAt ? r : best), null);
+  return newest(requests.filter((r) => OPEN_REQUEST_STATUSES.has(r.status))) ?? newest(requests);
+}
+
 function latest(dates: readonly (string | null)[]): string | null {
   return dates.reduce<string | null>((max, d) => (d !== null && (max === null || d > max) ? d : max), null);
 }
@@ -214,6 +260,7 @@ function latest(dates: readonly (string | null)[]): string | null {
 /**
  * 由事實推導頁首彙總與每列（MIL-94）。
  * 單位集合是三個來源的聯集：屋主組織的物件、屋主為出租人的租賃案件、有效委託管理案件的委託標的清單。
+ * 真實資料來源（owner-overview-pg-source.ts）只給第一個來源：委託標的清單不回屋主端，委託業者改讀屋主送出的申請（MIL-99）。
  */
 export function deriveOverview(facts: OverviewFacts, today: string): Overview {
   const units = new Map(facts.units.map((u) => [u.unitId, u]));
@@ -259,6 +306,8 @@ export function deriveOverview(facts: OverviewFacts, today: string): Overview {
       depositHolder: rep?.depositHolder ?? null,
       openRepairs: unit.openRepairs,
       authority: unit.authority,
+      finance: facts.finance,
+      request: representativeRequest(facts.requests.filter((r) => r.unitIds.some((id) => resolve(id) === unitId))),
       ledgerUpdatedOn: latest(cases.map((c) => c.lastPostedAt)),
       expiringSoon: cases.some((c) => isLeaseExpiringSoon(c, today)),
       href: rep && rep.orgId === facts.ownerOrgId && rep.contractId !== null ? `/contracts/${rep.contractId}` : null,
@@ -272,10 +321,10 @@ export function deriveOverview(facts: OverviewFacts, today: string): Overview {
       a.unitId.localeCompare(b.unitId),
   );
 
-  return { summary: summarize(rows, facts.asOf), rows };
+  return { summary: summarize(rows, facts.asOf, facts.finance), rows };
 }
 
-function summarize(rows: readonly OverviewRow[], asOf: string): OverviewSummary {
+function summarize(rows: readonly OverviewRow[], asOf: string, finance: FinanceAvailability): OverviewSummary {
   const leased = rows.filter((r) => LEASED_STATES.has(r.leaseState)).length;
 
   const revoked = new Map<string, RevokedManager>();
@@ -294,7 +343,8 @@ function summarize(rows: readonly OverviewRow[], asOf: string): OverviewSummary 
     received: sum(rows, (r) => r.received),
     overdue: sum(rows, (r) => r.overdue),
     depositBalance: sum(rows, (r) => r.depositBalance),
-    openRepairs: sum(rows, (r) => r.openRepairs),
+    openRepairs: sumKnown(rows, (r) => r.openRepairs),
+    finance,
     asOf,
     revokedManagers: [...revoked.values()],
   };
@@ -382,12 +432,14 @@ export function deriveAttention(rows: readonly OverviewRow[], today: string): At
       push('authority_pending', 'unit', { authority: row.authority });
     }
 
+    // 帳務資料來源不存在時，逾期、代收交付與押金結算的項目沒有事實可依，一律略過
+    const financeKnown = row.finance === 'available';
     for (const c of row.cases) {
-      if (c.overdue > 0) push('overdue', c.caseId, { amount: c.overdue });
-      if (c.collectedFundsOverdueDays > 0) {
+      if (financeKnown && c.overdue > 0) push('overdue', c.caseId, { amount: c.overdue });
+      if (financeKnown && c.collectedFundsOverdueDays > 0) {
         push('collected_funds_overdue', c.caseId, { days: c.collectedFundsOverdueDays });
       }
-      if (c.state === 'settling') {
+      if (financeKnown && c.state === 'settling') {
         const days = c.moveOutInspectedOn ? daysBetween(c.moveOutInspectedOn, today) : null;
         push('deposit_settlement', c.caseId, { days });
       }

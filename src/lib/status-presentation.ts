@@ -13,6 +13,7 @@ import type { QueueStatus } from './practice-entities/queue-status';
 import type { CredentialState } from './registry-rules';
 import type { PractitionerPhase } from './practice-entities/display';
 import type { AuthorityStatus, LeaseState } from './owner-overview';
+import { NO_OWN_CASE_LABEL } from './owner-overview-messages';
 import type { PeriodStatus } from './receivables';
 import { signerRoleTitle, type ContractType } from './labels';
 import {
@@ -194,7 +195,7 @@ const PRESENTATION: { [K in StatusKind]: Record<StatusValues[K], StatusView> } =
     lapsed: { label: '已失效', tone: 'error' },
   },
   leaseState: {
-    vacant: { label: '空置', tone: 'neutral' },
+    vacant: { label: NO_OWN_CASE_LABEL, tone: 'neutral' },
     draft: { label: '草擬中', tone: 'neutral' },
     signing: { label: '簽約中', tone: 'progress' },
     active: { label: '出租中', tone: 'success' },

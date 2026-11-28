@@ -1,5 +1,7 @@
 import { requestContext } from '../current-request-context';
 import { isUlid } from '../pg/ulid';
+import type { OwnershipConflictView } from '../types';
+import { getConflictFlow } from './conflict';
 import { getOwnershipReviewDetail, type OwnershipReviewDetail } from './desk';
 import { operatorRuns } from './operator';
 
@@ -7,7 +9,8 @@ import { operatorRuns } from './operator';
 // 讀的資料與 GET /api/desk/ownership/[id] 相同。
 
 export type OwnershipReviewLoad =
-  | { kind: 'ok'; detail: OwnershipReviewDetail }
+  // conflict：項目的矛盾個案（MIL-225 畫面段二）。沒有個案是 null。個案只給平台營運者，所以只在這裡載入，不放進 detail
+  | { kind: 'ok'; detail: OwnershipReviewDetail; conflict: OwnershipConflictView | null }
   // 格式錯誤的 ID 與不存在的項目，對外同一個畫面
   | { kind: 'not_found' }
   // 不是平台營運者身分
@@ -23,5 +26,7 @@ export async function loadOwnershipReview(id: string): Promise<OwnershipReviewLo
   if (!isUlid(id)) return { kind: 'not_found' };
   const detail = await getOwnershipReviewDetail(operatorRuns(rc), id, new Date());
   if (!detail) return { kind: 'not_found' };
-  return { kind: 'ok', detail };
+  // 個案讀取先前一方的組織（寫一筆營運者存取事件到它的鏈），所以只在項目有個案時才讀
+  const conflict = detail.item.conflictId ? await getConflictFlow(operatorRuns(rc), id) : null;
+  return { kind: 'ok', detail, conflict: conflict?.status === 'ok' ? conflict.conflict : null };
 }
