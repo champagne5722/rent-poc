@@ -7,6 +7,7 @@ import { GET as deskConflict } from '@/app/api/desk/ownership/[id]/conflict/rout
 import { GET as deskConflictFile } from '@/app/api/desk/ownership/[id]/conflict/file/route';
 import { POST as deskContact } from '@/app/api/desk/ownership/[id]/contacts/route';
 import { POST as deskConflictDecision } from '@/app/api/desk/ownership/[id]/conflict-decision/route';
+import { POST as deskConflictPreview } from '@/app/api/desk/ownership/[id]/conflict-preview/route';
 import { POST as postAnchorKey } from '@/app/api/properties/[id]/anchor-key/route';
 import { POST as postConsent } from '@/app/api/properties/[id]/ownership/consent/route';
 import { GET as getOwnership, POST as postOwnership } from '@/app/api/properties/[id]/ownership/route';
@@ -418,13 +419,14 @@ describe('route 與權限', () => {
     return b;
   }
 
-  it('三個新 route 只有平台營運者：沒登入 401，組織成員 403', async () => {
+  it('四個 route 只有平台營運者：沒登入 401，組織成員 403', async () => {
     const b = await held();
     const calls = [
       () => deskConflict(req(), ctx(b.itemId)),
       () => deskConflictFile(req(), ctx(b.itemId)),
       () => deskContact(req({ target: 'later', channel: 'phone', outcome: 'x' }), ctx(b.itemId)),
       () => deskConflictDecision(req({ decision: 'coexist', reason: 'x' }), ctx(b.itemId)),
+      () => deskConflictPreview(req({ decision: 'coexist' }), ctx(b.itemId)),
     ];
     actAsError(new Unauthenticated());
     for (const call of calls) expect((await call()).status).toBe(401);
@@ -546,5 +548,99 @@ describe('route 與權限', () => {
   it('聯絡文字初稿不提到另一方，每句 40 字以內', () => {
     expect(CONFLICT_CONTACT_DRAFT).not.toMatch(/其他|另一|別人|別的|有人|重複|衝突/);
     for (const sentence of CONFLICT_CONTACT_DRAFT.split(/[。？]/).filter(Boolean)) expect(sentence.length).toBeLessThanOrEqual(40);
+  });
+});
+
+describe('MIL-225 資料段三：決定的預覽與不能做的情況', () => {
+  /** 兩份單獨所有的謄本互相矛盾而且列印日期相同：開個案，原因是草稿不比既有的新。 */
+  async function held() {
+    await earlierVerified();
+    const b = await laterSubmitted();
+    await actAsOperator();
+    expect((await json(await decideCheck(b.itemId, B_MASKED))).data.outcome).toBe('held');
+    return b;
+  }
+
+  const eventCount = (orgId: string) => asOrg(orgId, async (tx) => (await tx.query('SELECT 1 FROM audit.events')).rows.length);
+  const previewRoute = async (itemId: string, decision: unknown) => {
+    const res = await deskConflictPreview(req({ decision }), ctx(itemId));
+    return { status: res.status, body: await json(res) };
+  };
+
+  it('預覽：後來的不成立可以做；後來的成立與並存回 draft_older_than_roster；只回總數，不含任何 ID', async () => {
+    const b = await held();
+    const rejected = await previewRoute(b.itemId, 'later_rejected');
+    expect(rejected).toMatchObject({
+      status: 200,
+      body: { data: { decision: 'later_rejected', status: 'open', allowed: true, block_code: null, branch: 'reject', needs_confirmation: false, lapsing_org_count: 0, active_case_count: 0 } },
+    });
+    for (const decision of ['later_prevails', 'coexist']) {
+      const r = await previewRoute(b.itemId, decision);
+      expect(r).toMatchObject({ status: 200, body: { data: { decision, status: 'open', allowed: false, block_code: 'draft_older_than_roster', branch: null, lapsing_org_count: 0 } } });
+    }
+    const all = JSON.stringify([rejected, await previewRoute(b.itemId, 'later_prevails')]);
+    for (const secret of [kit.kit.orgA, kit.kit.orgB, b.itemId, b.propertyId, A_OWNER, B_OWNER, A_MASKED, B_MASKED]) expect(all).not.toContain(secret);
+  });
+
+  it('預覽：沒有個案或不是 ULID 回 404，決定不合格回 400，已決定的個案回 decided', async () => {
+    const b = await held();
+    expect((await previewRoute('abc', 'coexist')).status).toBe(404);
+    expect((await previewRoute('00000000000000000000000000', 'coexist')).status).toBe(404);
+    expect(await previewRoute(b.itemId, 'merge')).toMatchObject({ status: 400, body: { field: 'decision' } });
+    expect(await previewRoute(b.itemId, undefined)).toMatchObject({ status: 400, body: { field: 'decision' } });
+    expect((await deskConflictDecision(req({ decision: 'later_rejected', basis: 'key_mismatch', reason: '不符' }), ctx(b.itemId))).status).toBe(200);
+    expect(await previewRoute(b.itemId, 'later_prevails')).toMatchObject({ status: 200, body: { data: { status: 'decided' } } });
+  });
+
+  it('預覽不進任何組織：兩方的鏈都沒有新事件', async () => {
+    const b = await held();
+    const before = [await eventCount(kit.kit.orgA), await eventCount(kit.kit.orgB)];
+    for (const decision of ['later_prevails', 'later_rejected', 'coexist']) await previewRoute(b.itemId, decision);
+    expect([await eventCount(kit.kit.orgA), await eventCount(kit.kit.orgB)]).toEqual(before);
+  });
+
+  it('草稿不比既有的新：後來的成立與並存回 409 與 draft_older_than_roster，什麼都不寫，後來一方的鏈也沒有存取事件', async () => {
+    const b = await held();
+    const before = { a: await eventCount(kit.kit.orgA), b: await eventCount(kit.kit.orgB), conflict: await kit.registry('SELECT status FROM registry.ownership_conflicts') };
+    for (const decision of ['later_prevails', 'coexist']) {
+      const res = await deskConflictDecision(req({ decision, reason: '已聯絡雙方', confirm_ownership_change: true }), ctx(b.itemId));
+      expect(res.status).toBe(409);
+      expect(await json(res)).toMatchObject({ code: 'draft_older_than_roster' });
+    }
+    expect({ a: await eventCount(kit.kit.orgA), b: await eventCount(kit.kit.orgB), conflict: await kit.registry('SELECT status FROM registry.ownership_conflicts') }).toEqual(before);
+    expect(before.conflict).toEqual([{ status: 'open' }]);
+  });
+
+  it('後來的成立沒帶第二道確認：409 與 ownership_change_unconfirmed，什麼都不寫；confirm_ownership_change 不是 true 一律當沒帶', async () => {
+    const b = await held();
+    // 改成舊個案，讓後來的成立可以做（不然會先被 draft_older_than_roster 擋下）
+    await kit.kit.asOwner(async (db) => {
+      await db.query('ALTER TABLE registry.ownership_conflicts DISABLE TRIGGER ownership_conflicts_guard');
+      await db.query('UPDATE registry.ownership_conflicts SET open_reason = NULL');
+      await db.query('ALTER TABLE registry.ownership_conflicts ENABLE TRIGGER ownership_conflicts_guard');
+    });
+    const before = { a: await eventCount(kit.kit.orgA), b: await eventCount(kit.kit.orgB) };
+    for (const confirm of [undefined, false, 'true', 1]) {
+      const res = await deskConflictDecision(req({ decision: 'later_prevails', reason: '確認', ...(confirm === undefined ? {} : { confirm_ownership_change: confirm }) }), ctx(b.itemId));
+      expect(res.status).toBe(409);
+      expect(await json(res)).toMatchObject({ code: 'ownership_change_unconfirmed' });
+    }
+    expect({ a: await eventCount(kit.kit.orgA), b: await eventCount(kit.kit.orgB) }).toEqual(before);
+    expect(await previewRoute(b.itemId, 'later_prevails')).toMatchObject({ body: { data: { allowed: true, branch: 'legacy', needs_confirmation: true, lapsing_org_count: 1 } } });
+    const ok = await deskConflictDecision(req({ decision: 'later_prevails', reason: '確認', confirm_ownership_change: true }), ctx(b.itemId));
+    expect(ok.status).toBe(200);
+    expect((await json(ok)).data).toEqual({ decision: 'later_prevails', affected_case_count: 0, lapsed_count: 1 });
+  });
+
+  it('並存的決定不需要確認，帶了 confirm_ownership_change 也沒有影響', async () => {
+    const b = await held();
+    await kit.kit.asOwner(async (db) => {
+      await db.query('ALTER TABLE registry.ownership_conflicts DISABLE TRIGGER ownership_conflicts_guard');
+      await db.query('UPDATE registry.ownership_conflicts SET open_reason = NULL');
+      await db.query('ALTER TABLE registry.ownership_conflicts ENABLE TRIGGER ownership_conflicts_guard');
+    });
+    const res = await deskConflictDecision(req({ decision: 'coexist', reason: '兩人共有', confirm_ownership_change: true }), ctx(b.itemId));
+    expect(res.status).toBe(200);
+    expect((await json(res)).data).toEqual({ decision: 'coexist', affected_case_count: 0, lapsed_count: 0 });
   });
 });
