@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { propertyGroup, registration } from '@/components/registration/registration-fixtures';
+import { ARCHIVE_CONFIRM } from '@/lib/properties/archive-display';
 import { PROPERTIES_EMPTY_TEXT, REGISTRATIONS_EMPTY_TEXT, type PropertiesTab } from '@/lib/properties/registration-display';
 import type { PropertyGroup, Registration } from '@/lib/types';
 import PropertyListTabs from './PropertyListTabs';
@@ -72,14 +73,24 @@ describe('「物件」分頁', () => {
     expect(html).toContain('aria-label="封存物件 P2"');
     expect(html).not.toContain('>編輯<');
     expect(html).not.toContain('建立案件');
-    expect(html).not.toContain('>刪除<');
+    expect(html).not.toContain('刪除');
   });
 
-  it('一般的物件有編輯、刪除與建立案件的入口', () => {
+  it('一般的物件有編輯、封存與建立案件的入口，沒有刪除', () => {
     const html = render([propertyGroup('P1', 'property')], []);
     expect(html).toContain('編輯');
-    expect(html).toContain('刪除');
     expect(html).toContain('建立案件');
+    expect(html).toContain('aria-label="封存物件 P1"');
+    expect(html).not.toContain('刪除');
+  });
+
+  it('封存按鈕不用 danger 樣式', () => {
+    const html = render([propertyGroup('P1', 'property'), propertyGroup('P2', 'ownership_changed')], []);
+    for (const id of ['P1', 'P2']) {
+      const button = html.match(new RegExp(`<button[^>]*aria-label="封存物件 ${id}"[^>]*>`))?.[0] ?? '';
+      expect(button).not.toBe('');
+      expect(button).not.toContain('dangerous');
+    }
   });
 
   it('階段篩選的分段選單用 stage 的名稱與筆數', () => {
@@ -87,6 +98,16 @@ describe('「物件」分頁', () => {
     expect(html).toContain('全部 2');
     expect(html).toContain('已成立 1');
     expect(html).toContain('所有權登記已變更 1');
+  });
+});
+
+describe('列上操作的確認文字', () => {
+  it('兩處共用同一組文字，說明封存的效果，沒有「刪除」', () => {
+    expect(ARCHIVE_CONFIRM.title).toBe('確定封存此物件？');
+    expect(ARCHIVE_CONFIRM.description).toContain('物件唯讀');
+    expect(ARCHIVE_CONFIRM.description).toContain('已建立的案件與合約不會取消');
+    expect(ARCHIVE_CONFIRM.ok).toBe('封存');
+    expect(JSON.stringify(ARCHIVE_CONFIRM)).not.toContain('刪除');
   });
 });
 
