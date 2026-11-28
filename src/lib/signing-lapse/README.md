@@ -69,7 +69,9 @@ interface AfterOutcomeTools {
 
 - 表在 `org` schema，有 `org_id`、ENABLE 與 FORCE RLS、複合外鍵。`signer_id` 參照 `org.signers.id`。
 - `reasons` 是 jsonb 陣列，`event_at` 是 `timestamptz`。
-- `recordLapse` 用 `INSERT ... ON CONFLICT (org_id, contract_id, rule_id) DO NOTHING`。
+- `recordLapse` 用 `INSERT ... ON CONFLICT (org_id, subject_type, subject_id, rule_id) DO NOTHING`。
+- 失效紀錄以簽署標的（種類加 ID）為鍵（MIL-138 段一，migration 0103）。欄位與段二的接法同簽章紀錄的 README：段一只放行合約，形狀 CHECK `signing_lapses_subject_shape` 擋下其他種類。
+- 舊的 `UNIQUE (org_id, contract_id, rule_id)` 保留不動。
 - 同一支 migration 把 `credential_lapsed`、`auto_void_failed`（MIL-75）與 `signers_merged`（MIL-76）加進 `org.contract_events` 的 type CHECK。
 - 沒有 `ON DELETE CASCADE`：失效紀錄只在送簽後才有，送簽後的合約不能刪。
 - 沒有 `legacy_id`：MIL-90 搬資料時靠合約與簽署人的 `legacy_id` 對應。
