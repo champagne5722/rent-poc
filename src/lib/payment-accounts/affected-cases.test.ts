@@ -48,13 +48,12 @@ describe('listAffectedCases（依案件）', () => {
     const id = newUlid();
     const orgId = over.orgId ?? orgA;
     await inOrg(orgId, async (tx) => {
-      // 沒傳 caseKind 時，trigger 由舊欄位補值（轉租、租賃）。包租案件必須明寫
-      const columns = over.caseKind ? ', case_kind' : '';
-      const values = over.caseKind ? ', $5' : '';
+      // 沒傳 caseKind 是租賃案件。只有租賃案件有業務類型，包租與轉租案件是 NULL（MIL-203）
+      const caseKind = over.caseKind ?? 'lease';
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, social_housing${columns})
-         VALUES ($1, $2, 'lease', 'active', $3, '測試', $4${values})`,
-        [id, orgId, over.businessType ?? 'managed', over.socialHousing ?? false, ...(over.caseKind ? [over.caseKind] : [])],
+        `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, social_housing, case_kind)
+         VALUES ($1, $2, 'lease', 'active', $3, '測試', $4, $5)`,
+        [id, orgId, caseKind === 'lease' ? (over.businessType ?? 'managed') : null, over.socialHousing ?? false, caseKind],
       );
       if (over.hasLedger !== false) {
         await tx.query(`INSERT INTO org.deposit_ledgers (id, org_id, case_id, expected_amount) VALUES ($1, $2, $3, 60000)`, [newUlid(), orgId, id]);
@@ -119,16 +118,16 @@ describe('listAffectedCases（依案件）', () => {
 
   it('DHR-04：非社宅的轉租案件，押金收在出租人的帳戶', async () => {
     const lessor = await account('lessor');
-    const hit = await newCase({ businessType: 'master_lease' });
+    const hit = await newCase({ caseKind: 'sublease' });
     await depositMove(hit, lessor, 60000);
     await newCase({ businessType: 'managed' });
     expect(idsOf(await inA((tx) => listAffectedCases(tx, 'DHR-04', 1)))).toEqual([hit]);
   });
 
-  it('DHR-04 不含包租案件：包租案件在資料上是自管租賃，沿用自管的規則（待法務確認）', async () => {
+  it('DHR-04 不含包租案件：包租案件沿用自管的規則（待法務確認）', async () => {
     const lessor = await account('lessor');
-    const sublease = await newCase({ businessType: 'master_lease' });
-    const masterLease = await newCase({ businessType: 'self_managed', caseKind: 'master_lease' });
+    const sublease = await newCase({ caseKind: 'sublease' });
+    const masterLease = await newCase({ caseKind: 'master_lease' });
     await depositMove(sublease, lessor, 60000);
     await depositMove(masterLease, lessor, 60000);
     expect(idsOf(await inA((tx) => listAffectedCases(tx, 'DHR-04', 1)))).toEqual([sublease]);
@@ -139,8 +138,8 @@ describe('listAffectedCases（依案件）', () => {
   it('DHR-01 到 DHR-03 只看租賃代管案件：轉租與包租案件即使由代管業者持有也不列出', async () => {
     const manager = await account('manager');
     const managed = await newCase({ socialHousing: false });
-    const sublease = await newCase({ businessType: 'master_lease' });
-    const masterLease = await newCase({ businessType: 'self_managed', caseKind: 'master_lease' });
+    const sublease = await newCase({ caseKind: 'sublease' });
+    const masterLease = await newCase({ caseKind: 'master_lease' });
     for (const id of [managed, sublease, masterLease]) await depositMove(id, manager, 60000);
     expect(idsOf(await inA((tx) => listAffectedCases(tx, 'DHR-02', 1)))).toEqual([managed]);
   });

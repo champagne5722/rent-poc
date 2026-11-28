@@ -45,8 +45,8 @@ export interface LeaseCaseAccessFacts extends CaseAccessFactsBase {
    * 這裡是租賃資料列的案件種類，所以不含委託管理案件。
    */
   caseKind: Exclude<StatutoryCaseKind, 'management'>;
-  /** 舊欄位。只有租賃案件用它區分自管與代管，其他案件種類的規則不看它。 */
-  businessType: BusinessType;
+  /** 只有租賃案件用它區分自管與代管。包租案件與轉租案件是 null，規則看案件種類。 */
+  businessType: BusinessType | null;
   /**
    * 連結的委託管理案件的事實。只有租賃代管案件需要。
    * 租賃代管案件沒有連結的委託管理案件時是 `null`。其他案件種類忽略這個欄位。

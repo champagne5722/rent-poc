@@ -10,15 +10,15 @@ const RECORD_STATES: (HandoverRecordState | null)[] = [null, ...HANDOVER_RECORD_
 interface CaseCombination {
   name: string;
   caseKind: StatutoryCaseKind;
-  businessType: BusinessType;
+  businessType: BusinessType | null;
   /** 是否走自管的路徑：雙方確認。否則走點交證明。 */
   selfPath: boolean;
 }
 
 const LEASE_SELF: CaseCombination = { name: '租賃自管', caseKind: 'lease', businessType: 'self_managed', selfPath: true };
-const MASTER_LEASE: CaseCombination = { name: '包租', caseKind: 'master_lease', businessType: 'self_managed', selfPath: true };
+const MASTER_LEASE: CaseCombination = { name: '包租', caseKind: 'master_lease', businessType: null, selfPath: true };
 const LEASE_MANAGED: CaseCombination = { name: '租賃代管', caseKind: 'lease', businessType: 'managed', selfPath: false };
-const SUBLEASE: CaseCombination = { name: '轉租', caseKind: 'sublease', businessType: 'master_lease', selfPath: false };
+const SUBLEASE: CaseCombination = { name: '轉租', caseKind: 'sublease', businessType: null, selfPath: false };
 const COMBINATIONS = [LEASE_SELF, MASTER_LEASE, LEASE_MANAGED, SUBLEASE];
 
 function facts(

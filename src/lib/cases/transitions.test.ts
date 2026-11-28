@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { BUSINESS_TYPE_LABELS } from '../labels';
 import {
+  BUSINESS_TYPES,
   LEASE_CASE_STATES,
   MANAGEMENT_CASE_STATES,
   decideCaseTransition,
@@ -15,13 +17,25 @@ import {
 const NOW = new Date('2026-11-08T02:00:00Z'); // 台灣時間 2026-11-08 10:00
 const NOW_ISO = '2026-11-08T02:00:00.000Z';
 
-// 規則看案件種類，租賃案件再看業務類型（MIL-198）。轉租案件的業務類型欄位是舊值 master_lease（資料上的事實）。
-// 包租案件在資料上是自管租賃，沿用自管的規則（待法務確認）。
+// 規則看案件種類，租賃案件再看業務類型（MIL-198）。包租案件與轉租案件沒有業務類型（MIL-203）。
+// 包租案件沿用自管的規則（待法務確認）。
 type Combination = Pick<LeaseCaseSnapshot, 'caseKind' | 'businessType'>;
 const LEASE_SELF: Combination = { caseKind: 'lease', businessType: 'self_managed' };
 const LEASE_MANAGED: Combination = { caseKind: 'lease', businessType: 'managed' };
-const MASTER_LEASE: Combination = { caseKind: 'master_lease', businessType: 'self_managed' };
-const SUBLEASE: Combination = { caseKind: 'sublease', businessType: 'master_lease' };
+const MASTER_LEASE: Combination = { caseKind: 'master_lease', businessType: null };
+const SUBLEASE: Combination = { caseKind: 'sublease', businessType: null };
+
+// 業務類型只有自管與代管兩個值（ADR-0030 決議 3，MIL-203）。舊值 master_lease 不得回來：
+// 編譯器擋型別，資料庫的 CHECK 擋寫入（business-type-migration.test.ts），這裡擋常數與標籤。
+describe('業務類型的值', () => {
+  it('BUSINESS_TYPES 剛好是自管與代管', () => {
+    expect([...BUSINESS_TYPES]).toEqual(['self_managed', 'managed']);
+  });
+
+  it('標籤只有自管與代管', () => {
+    expect(BUSINESS_TYPE_LABELS).toEqual({ self_managed: '自管', managed: '代管' });
+  });
+});
 
 function lease(overrides: Partial<LeaseCaseSnapshot> = {}): LeaseCaseSnapshot {
   return {

@@ -67,13 +67,13 @@ describe('confirmReceipt', () => {
   ) {
     const orgId = over.orgId ?? orgA;
     await inOrg(orgId, async (tx) => {
+      // 沒傳 caseKind 是租賃案件。只有租賃案件有業務類型，包租與轉租案件是 NULL（MIL-203）
+      const caseKind = over.caseKind ?? 'lease';
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, social_housing, linked_mandate_case_id)
-         VALUES ($1, $2, 'lease', 'active', $3, '板橋區某某路 3 樓', $4, $5)`,
-        [id, orgId, over.businessType ?? 'self_managed', over.socialHousing ?? false, over.linked ?? null],
+        `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, social_housing, linked_mandate_case_id, case_kind)
+         VALUES ($1, $2, 'lease', 'active', $3, '板橋區某某路 3 樓', $4, $5, $6)`,
+        [id, orgId, caseKind === 'lease' ? (over.businessType ?? 'self_managed') : null, over.socialHousing ?? false, over.linked ?? null, caseKind],
       );
-      // 沒傳 caseKind 時由 trigger 依舊欄位補值。包租案件必須明寫（資料上是自管租賃）
-      if (over.caseKind) await tx.query(`UPDATE org.cases SET case_kind = $2 WHERE id = $1`, [id, over.caseKind]);
       if (over.open !== false) await openCaseLedger(tx, id, TERMS);
     });
   }
@@ -313,14 +313,14 @@ describe('confirmReceipt', () => {
     });
 
     it('轉租案件、持有人是出租人（包租業者）：不警告', async () => {
-      await newCase(CASE, { businessType: 'master_lease' });
+      await newCase(CASE, { caseKind: 'sublease' });
       const result = await mustConfirm(candidate({ purpose: 'security_deposit' }));
       expect(result.holderAcknowledgmentId).toBeNull();
       expect(result.notices).toEqual([]);
     });
 
     it('包租案件、持有人是出租人：沿用自管的規則（待法務確認），不警告', async () => {
-      await newCase(CASE, { businessType: 'self_managed', caseKind: 'master_lease' });
+      await newCase(CASE, { caseKind: 'master_lease' });
       const result = await mustConfirm(candidate({ purpose: 'security_deposit' }));
       expect(result.holderAcknowledgmentId).toBeNull();
       expect(result.notices).toEqual([]);
@@ -331,8 +331,8 @@ describe('confirmReceipt', () => {
     it.each([
       ['租賃案件（自管）', { businessType: 'self_managed' }, true],
       ['租賃案件（代管）', { businessType: 'managed' }, false],
-      ['包租案件', { businessType: 'self_managed', caseKind: 'master_lease' }, true],
-      ['轉租案件', { businessType: 'master_lease' }, true],
+      ['包租案件', { caseKind: 'master_lease' }, true],
+      ['轉租案件', { caseKind: 'sublease' }, true],
     ] as const)('社宅旗標開、押金收在代管業者的帳戶：%s', async (_name, over, allowed) => {
       await newCase(CASE, { ...over, socialHousing: true });
       const result = await confirm(candidate({ purpose: 'security_deposit', paymentAccountId: managerAccount }));

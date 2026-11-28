@@ -53,14 +53,20 @@ describe('社宅旗標', () => {
       const inserted = await tx.query(
         over.kind === 'management'
           ? `INSERT INTO org.cases (id, org_id, kind, state, title, social_housing) VALUES ($1, $2, 'management', 'active', '委託管理', $3)`
-          : `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, social_housing, linked_mandate_case_id)
-             VALUES ($1, $2, 'lease', 'active', $4, '板橋區某某路 3 樓', $3, $5)`,
+          : `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, social_housing, linked_mandate_case_id, case_kind)
+             VALUES ($1, $2, 'lease', 'active', $4, '板橋區某某路 3 樓', $3, $5, $6)`,
         over.kind === 'management'
           ? [id, over.orgId ?? orgA, over.socialHousing ?? false]
-          : [id, over.orgId ?? orgA, over.socialHousing ?? false, over.businessType ?? 'managed', over.linked ?? null],
+          : [
+              id,
+              over.orgId ?? orgA,
+              over.socialHousing ?? false,
+              // 沒傳 caseKind 是租賃案件。只有租賃案件有業務類型，包租與轉租案件是 NULL（MIL-203）
+              (over.caseKind ?? 'lease') === 'lease' ? (over.businessType ?? 'managed') : null,
+              over.linked ?? null,
+              over.caseKind ?? 'lease',
+            ],
       );
-      // 沒傳 caseKind 時由 trigger 依舊欄位補值。包租案件必須明寫（資料上是自管租賃）
-      if (over.caseKind) await tx.query(`UPDATE org.cases SET case_kind = $2 WHERE id = $1`, [id, over.caseKind]);
       return inserted;
     });
 
@@ -175,13 +181,13 @@ describe('社宅旗標', () => {
     });
 
     it('包租案件不適用：沿用自管的規則（待法務確認），回傳 not_applicable', async () => {
-      await newCase(CASE, { businessType: 'self_managed', caseKind: 'master_lease' });
+      await newCase(CASE, { caseKind: 'master_lease' });
       expect(await inA((tx) => changeSocialHousing(tx, { caseId: CASE, value: true, reason: '嘗試', actorPartyId: PARTY }))).toEqual({ ok: false, error: 'not_applicable' });
       expect(await flagOf(CASE)).toBe(false);
     });
 
     it('轉租案件得標記', async () => {
-      await newCase(CASE, { businessType: 'master_lease' });
+      await newCase(CASE, { caseKind: 'sublease' });
       expect((await inA((tx) => changeSocialHousing(tx, { caseId: CASE, value: true, reason: '社宅包租', actorPartyId: PARTY }))).ok).toBe(true);
     });
 

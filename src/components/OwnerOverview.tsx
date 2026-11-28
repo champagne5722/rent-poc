@@ -40,7 +40,7 @@ const HANDOVERS_HREF = '/owner/handovers';
 const OVERVIEW_KIND_FACTS: Record<OverviewKind, Pick<OverviewRow, 'caseKind' | 'businessType'>> = {
   lease_self_managed: { caseKind: 'lease', businessType: 'self_managed' },
   lease_managed: { caseKind: 'lease', businessType: 'managed' },
-  master_lease: { caseKind: 'master_lease', businessType: 'self_managed' },
+  master_lease: { caseKind: 'master_lease', businessType: null },
 };
 
 const MANAGER_STATUS_LABEL: Record<PracticeEntityStatus, string> = {

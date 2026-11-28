@@ -8,9 +8,8 @@ import type { PRACTITIONER_TITLE, TERMS } from './labels';
 // ─── 事實：OwnerOverviewSource 交給推導的輸入 ────────────────────────
 
 /**
- * 業務類型：自管或代管。
- * 包租案件是屋主與包租業者之間的租約（MIL-94：包租列取自屋主自管案件），資料上是自管租賃。
- * 它由案件種類區分，不是業務類型的一個值（MIL-198）。
+ * 業務類型：自管或代管。只有租賃案件有。
+ * 包租案件是屋主與包租業者之間的租約，沒有業務類型（null），由案件種類區分（MIL-198、MIL-203）。
  */
 export type BusinessType = 'self_managed' | 'managed';
 
@@ -65,7 +64,7 @@ export type LeaseCaseFact = {
   orgId: string;
   unitId: string;
   caseKind: OverviewCaseKind;
-  businessType: BusinessType;
+  businessType: BusinessType | null;
   state: LeaseCaseState;
   /** 代管業者或包租業者的執業主體；自管是 null。 */
   managerId: string | null;
@@ -123,7 +122,7 @@ export type OverviewRow = {
   address: string;
   unitLabel: string;
   caseKind: OverviewCaseKind;
-  businessType: BusinessType;
+  businessType: BusinessType | null;
   manager: PracticeEntityFact | null;
   leaseState: LeaseState;
   leaseEnd: string | null;
@@ -245,7 +244,8 @@ export function deriveOverview(facts: OverviewFacts, today: string): Overview {
       address: unit.address,
       unitLabel: unit.unitLabel,
       caseKind: rep?.caseKind ?? 'lease',
-      businessType: rep?.businessType ?? (mandate ? 'managed' : 'self_managed'),
+      // 有代表案件時照案件：包租案件的業務類型是 null，不能用 ?? 退回預設值
+      businessType: rep ? rep.businessType : mandate ? 'managed' : 'self_managed',
       manager: managerId ? (managers.get(managerId) ?? null) : null,
       leaseState: rep ? (rep.state as LeaseState) : 'vacant',
       leaseEnd: rep?.leaseEnd ?? null,

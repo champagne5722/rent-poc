@@ -47,7 +47,8 @@ interface AccountRow {
 export async function listHolderConflicts(tx: OrgTx, caseId: string): Promise<HolderConflict[]> {
   const facts = await tx.query<CaseFacts>(`SELECT case_kind, business_type, social_housing FROM org.cases WHERE id = $1 AND kind = 'lease'`, [caseId]);
   const caseFacts = facts.rows[0];
-  if (!caseFacts || caseFacts.business_type === null) return [];
+  // 業務類型 NULL 的包租案件與轉租案件照案件種類評估，不略過（MIL-203）。資料不一致時規則引擎回 warn，不放行
+  if (!caseFacts) return [];
   if ((await getDepositBalance(tx, caseId)) <= 0) return [];
 
   const { rows } = await tx.query<AccountRow>(

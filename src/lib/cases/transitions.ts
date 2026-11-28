@@ -16,8 +16,8 @@ export type ManagementCaseState = (typeof MANAGEMENT_CASE_STATES)[number];
 
 export type CaseState = LeaseCaseState | ManagementCaseState;
 
-/** 業務類型：自管、代管、轉租（舊值 master_lease）。新程式碼判斷轉租看案件種類（case-kind.ts）。 */
-export const BUSINESS_TYPES = ['self_managed', 'managed', 'master_lease'] as const;
+/** 業務類型：自管、代管（ADR-0030 決議 3）。只有租賃案件有，其他案件種類沒有業務類型，資料上是 NULL。 */
+export const BUSINESS_TYPES = ['self_managed', 'managed'] as const;
 export type BusinessType = (typeof BUSINESS_TYPES)[number];
 
 /** 案件成員關係（ADR-0016 決議 14）。 */
@@ -53,7 +53,8 @@ export interface LeaseCaseSnapshot extends CaseSnapshotBase {
   state: LeaseCaseState;
   /** 案件種類（MIL-198）。退租與移交的規則看它，租賃案件再加業務類型。這裡是租賃資料列，所以不含委託管理案件。 */
   caseKind: Exclude<StatutoryCaseKind, 'management'>;
-  businessType: BusinessType;
+  /** 只有租賃案件有。包租案件與轉租案件是 null，規則分類改看案件種類。 */
+  businessType: BusinessType | null;
 }
 
 export interface ManagementCaseSnapshot extends CaseSnapshotBase {

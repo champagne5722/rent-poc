@@ -62,8 +62,8 @@ const CASES: Array<{
 }> = [
   { name: '租賃案件（自管）', caseKind: 'lease', businessType: 'self_managed', legacy: 'self_managed' },
   { name: '租賃案件（代管）', caseKind: 'lease', businessType: 'managed', legacy: 'managed' },
-  { name: '包租案件', caseKind: 'master_lease', businessType: 'self_managed', legacy: 'self_managed' },
-  { name: '轉租案件', caseKind: 'sublease', businessType: 'master_lease', legacy: 'master_lease' },
+  { name: '包租案件', caseKind: 'master_lease', businessType: null, legacy: 'self_managed' },
+  { name: '轉租案件', caseKind: 'sublease', businessType: null, legacy: 'master_lease' },
 ];
 
 describe('押金帳戶規則改名前後：每種案件乘每個組合，結果相同', () => {

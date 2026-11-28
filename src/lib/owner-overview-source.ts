@@ -221,14 +221,14 @@ function demoPortfolio(ownerOrgId: string, today: string): Omit<OverviewFacts, '
         depositHolder: 'manager',
         lastPostedAt: d(-41),
       },
-      // 包租：屋主與丙辰的租約，屬屋主組織的自管案件
+      // 包租：屋主與丙辰的租約，屬屋主組織的包租案件，沒有業務類型
       {
         ...base,
         caseId: 'lc-gongyi',
         orgId: ownerOrgId,
         unitId: '6600-0456-0000',
         caseKind: 'master_lease',
-        businessType: 'self_managed',
+        businessType: null,
         state: 'active',
         managerId: BINGCHEN,
         contractId: '3',
