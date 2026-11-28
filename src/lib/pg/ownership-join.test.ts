@@ -449,7 +449,7 @@ describe('不洩漏：王先生的每一個回應，在弟弟加入之前與之�
     await decideWith(orgB, b.itemId, twoHalves(2));
     const rows = await readRoster(orgB, partyB, b.unitId);
     expect(Object.keys(rows[0]).sort()).toEqual(
-      ['holder_masked', 'is_mine', 'ownership_type', 'printed_on', 'recorded', 'registration_seq', 'row_count', 'row_no', 'share_den', 'share_num', 'share_presumed'].sort(),
+      ['cause_occurred_on', 'holder_masked', 'is_mine', 'ownership_type', 'printed_on', 'recorded', 'registered_on', 'registration_reason', 'registration_reason_other', 'registration_seq', 'row_count', 'row_no', 'share_den', 'share_num', 'share_presumed'].sort(),
     );
     // 弟弟的謄本與王先生的相同，所以內容與王先生讀到的逐欄相同，只有 is_mine 不同
     const wang = await readRoster(orgA, partyA, a.unitId);

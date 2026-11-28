@@ -470,7 +470,7 @@ describe('讀取：get_ownership_roster', () => {
     const a = await verifiedA(TWO_HALVES);
     const rows = await readRoster(orgA, partyA, a.unitId);
     expect(Object.keys(rows[0]).sort()).toEqual(
-      ['holder_masked', 'is_mine', 'ownership_type', 'printed_on', 'recorded', 'registration_seq', 'row_count', 'row_no', 'share_den', 'share_num', 'share_presumed'].sort(),
+      ['cause_occurred_on', 'holder_masked', 'is_mine', 'ownership_type', 'printed_on', 'recorded', 'registered_on', 'registration_reason', 'registration_reason_other', 'registration_seq', 'row_count', 'row_no', 'share_den', 'share_num', 'share_presumed'].sort(),
     );
     const text = JSON.stringify(rows);
     for (const id of [orgA, orgB, partyA, operatorId, a.nodeId, a.subId, a.itemId, a.anchorId]) expect(text).not.toContain(id);
@@ -480,7 +480,7 @@ describe('讀取：get_ownership_roster', () => {
     const a = await verifiedA(null);
     const rows = await readRoster(orgA, partyA, a.unitId);
     expect(rows).toEqual([
-      { ownership_type: 'sole', printed_on: null, recorded: false, row_count: 1, row_no: 1, registration_seq: null, holder_masked: '王○明', share_num: 1, share_den: 1, share_presumed: false, is_mine: true },
+      { ownership_type: 'sole', printed_on: null, recorded: false, row_count: 1, row_no: 1, registration_seq: null, holder_masked: '王○明', share_num: 1, share_den: 1, share_presumed: false, is_mine: true, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
     ]);
   });
 
