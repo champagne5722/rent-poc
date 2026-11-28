@@ -110,7 +110,7 @@ async function prepare(id: string, resolution = seed) {
 
 const ASSIGN_CHEN = (slot: string) => ({ slot, entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: 'ps-wang' });
 
-describe('包租租賃合約：乙方、執業人員、甲方三位走到完成', () => {
+describe('轉租案件的租賃合約：乙方、執業人員、甲方三位走到完成', () => {
   async function sendMasterLease(provider?: SigningProvider) {
     const id = await newContract(MASTER_LEASE_FIELDS, MASTER_LEASE_FIELDS_ON_PAGE);
     await assign(id, [ASSIGN_CHEN(MASTER_LEASE_SLOT)]);

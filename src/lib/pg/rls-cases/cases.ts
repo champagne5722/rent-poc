@@ -55,7 +55,7 @@ const orgTables: Record<string, OrgTableCase> = {
 const caseScopedReads: Record<string, CaseScopedRead> = {
   'org.cases': {
     readableBy: ['lessor', 'lessee', 'co_lessee', 'mandator', 'mandatary', 'owner', 'practitioner', 'broker'],
-    note: '含租期欄位，所以包租案件的 owner 只讀這一張（P0-09 AC5）',
+    note: '含租期欄位，所以轉租案件的 owner 只讀這一張（P0-09 AC5）',
   },
   'org.case_members': {
     readableBy: ['lessor', 'mandator', 'mandatary'],

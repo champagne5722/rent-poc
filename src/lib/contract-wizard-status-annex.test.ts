@@ -62,7 +62,7 @@ function state(patch: Partial<WizardState>): WizardState {
 }
 
 describe('第②步：附件沒填完不能往下', () => {
-  it('包租租賃合約附件未填，擋下一步並列出項數', () => {
+  it('轉租案件的租賃合約附件未填，擋下一步並列出項數', () => {
     const reason = nextStepBlockReason(STEP_FIELDS, state({ fields: fields(MASTER) }));
     expect(reason).toMatch(/^請先完成欄位：現況確認附件尚有 \d+ 項未填狀態$/);
   });
