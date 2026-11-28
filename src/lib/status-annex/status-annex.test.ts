@@ -15,7 +15,8 @@ import {
 // 現況確認附件（MIL-71、ADR-0018 決議 6 與 8）：固定項目清單、檢核、何時必附。
 // 項目清單與必附條件都是待法務確認的假設（MIL-62）。
 
-const MASTER_LEASE = { caseKind: 'sublease', brokerMediated: false };
+const SUBLEASE = { caseKind: 'sublease', brokerMediated: false };
+const SELF_MANAGED_LEASE = { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false };
 
 function filled(): StatusAnnex {
   const annex = defaultStatusAnnex();
@@ -92,49 +93,49 @@ describe('statusAnnexInputError：存草稿時檢查形狀', () => {
 });
 
 describe('statusAnnexRequired：何時必附', () => {
-  it('包租租賃合約必附，有經紀業者居間也必附', () => {
-    expect(statusAnnexRequired(MASTER_LEASE, 'lease')).toBe(true);
-    expect(statusAnnexRequired({ ...MASTER_LEASE, brokerMediated: true }, 'lease')).toBe(true);
+  it('轉租案件的租賃合約必附，有經紀業者居間也必附', () => {
+    expect(statusAnnexRequired(SUBLEASE, 'lease')).toBe(true);
+    expect(statusAnnexRequired({ ...SUBLEASE, brokerMediated: true }, 'lease')).toBe(true);
   });
 
   it('自管、代管不附', () => {
-    expect(statusAnnexRequired({ ...MASTER_LEASE, businessType: 'self_managed' }, 'lease')).toBe(false);
-    expect(statusAnnexRequired({ ...MASTER_LEASE, businessType: 'managed' }, 'lease')).toBe(false);
+    expect(statusAnnexRequired(SELF_MANAGED_LEASE, 'lease')).toBe(false);
+    expect(statusAnnexRequired({ ...SELF_MANAGED_LEASE, businessType: 'managed' }, 'lease')).toBe(false);
   });
 
-  it('屋主與包租業者的租賃合約（自管，承租人是包租業者）不附（ADR-0018 決議 8）', () => {
+  it('包租案件的租賃合約（屋主與包租業者）不附（ADR-0018 決議 8）', () => {
     const owner = { caseKind: 'master_lease', brokerMediated: false };
     expect(statusAnnexRequired(owner, 'lease')).toBe(false);
   });
 
   it('沒有分流條件的舊合約、規則未定義的組合、委託管理合約都不附', () => {
     expect(statusAnnexRequired(undefined, 'lease')).toBe(false);
-    expect(statusAnnexRequired({ businessType: 'master_lease', lesseeIsMasterLessor: true, brokerMediated: false }, 'lease')).toBe(false);
+    expect(statusAnnexRequired({ caseKind: 'management', brokerMediated: false }, 'lease')).toBe(false);
     expect(statusAnnexRequired({ nonsense: true }, 'lease')).toBe(false);
-    expect(statusAnnexRequired(MASTER_LEASE, 'management')).toBe(false);
+    expect(statusAnnexRequired(SUBLEASE, 'management')).toBe(false);
   });
 });
 
 describe('statusAnnexOf：這份合約的 PDF 要不要印附件頁、印什麼', () => {
   it('草稿必附但還沒有內容時，印預設清單（全部未填）', () => {
-    const annex = statusAnnexOf('draft', 'lease', { routing: MASTER_LEASE });
+    const annex = statusAnnexOf('draft', 'lease', { routing: SUBLEASE });
     expect(annex?.rows.every((r) => r.status === null)).toBe(true);
   });
 
   it('草稿印已存的內容', () => {
     const stored = filled();
-    expect(statusAnnexOf('draft', 'lease', { routing: MASTER_LEASE, statusAnnex: stored })).toEqual(stored);
+    expect(statusAnnexOf('draft', 'lease', { routing: SUBLEASE, statusAnnex: stored })).toEqual(stored);
   });
 
-  it('送簽後只印已凍結的內容，舊的包租合約沒有內容就不印（既有合約的 PDF 不變）', () => {
-    expect(statusAnnexOf('awaiting_tenant', 'lease', { routing: MASTER_LEASE })).toBeNull();
-    expect(statusAnnexOf('completed', 'lease', { routing: MASTER_LEASE })).toBeNull();
+  it('送簽後只印已凍結的內容，舊的轉租案件合約沒有內容就不印（既有合約的 PDF 不變）', () => {
+    expect(statusAnnexOf('awaiting_tenant', 'lease', { routing: SUBLEASE })).toBeNull();
+    expect(statusAnnexOf('completed', 'lease', { routing: SUBLEASE })).toBeNull();
     const stored = filled();
-    expect(statusAnnexOf('completed', 'lease', { routing: MASTER_LEASE, statusAnnex: stored })).toEqual(stored);
+    expect(statusAnnexOf('completed', 'lease', { routing: SUBLEASE, statusAnnex: stored })).toEqual(stored);
   });
 
   it('不必附的合約即使欄位裡留有內容也不印', () => {
-    const fields = { routing: { ...MASTER_LEASE, businessType: 'self_managed' }, statusAnnex: filled() };
+    const fields = { routing: SELF_MANAGED_LEASE, statusAnnex: filled() };
     expect(statusAnnexOf('draft', 'lease', fields)).toBeNull();
     expect(statusAnnexOf('draft', 'lease', {})).toBeNull();
   });

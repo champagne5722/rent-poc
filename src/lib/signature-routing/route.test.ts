@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { routeSignatures, SIGNATURE_RULES_VERSION, type RoutingFacts, type SignatureRoute } from './index';
 
 // 全矩陣表格測試：ADR-0018 決議 5 的 13 列，條件改看案件種類（ADR-0030，MIL-197），加上未定義組合必須拒絕。
-// 預期值手寫自 ADR 表格，不由規則表衍生。改名前後的逐列比對在 case-kind-equivalence.test.ts。
+// 預期值手寫自 ADR 表格，不由規則表衍生。
 
 type LeaseKindInput = 'self_managed' | 'managed' | 'master_lease' | 'sublease';
 
@@ -102,7 +102,7 @@ describe('routeSignatures：未定義的組合', () => {
     expect(routeSignatures(facts)).toMatchObject({ kind: 'rejected', code: 'unknown_case_kind' });
   });
 
-  it('租賃案件的業務類型不認得時回傳拒絕，舊值 master_lease 不是租賃案件的業務類型', () => {
+  it('租賃案件的業務類型不認得時回傳拒絕，master_lease 不是租賃案件的業務類型', () => {
     const facts = { documentType: 'deposit_settlement', caseKind: 'lease', businessType: 'master_lease' } as unknown as RoutingFacts;
     expect(routeSignatures(facts)).toMatchObject({ kind: 'rejected', code: 'unknown_business_type' });
   });

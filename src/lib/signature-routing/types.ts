@@ -18,7 +18,7 @@ export const DOCUMENT_TYPES = [
 ] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
-/** 租賃案件的業務類型：自管、代管（ADR-0030 決議 3）。舊值 `master_lease` 是轉租，現在是轉租案件。 */
+/** 租賃案件的業務類型：自管、代管（ADR-0030 決議 3）。 */
 export const LEASE_BUSINESS_TYPES = ['self_managed', 'managed'] as const satisfies readonly BusinessType[];
 export type LeaseBusinessType = (typeof LEASE_BUSINESS_TYPES)[number];
 

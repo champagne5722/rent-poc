@@ -76,9 +76,9 @@ describe('convertLegacyRouting：舊快照換成新形狀', () => {
 
   it.each([
     ['租賃合約，代管且承租人是包租業者', 'lease', legacy('managed', true), '代管、承租人是包租業者'],
-    ['租賃合約，舊值 master_lease 且承租人是包租業者', 'lease', legacy('master_lease', true), '包租、承租人是包租業者'],
+    ['租賃合約，舊值 master_lease 且承租人是包租業者', 'lease', legacy('master_lease', true), '轉租、承租人是包租業者'],
     ['委託管理合約，自管', 'management', legacy('self_managed'), '委託管理合約、自管'],
-    ['委託管理合約，舊值 master_lease', 'management', legacy('master_lease'), '委託管理合約、包租'],
+    ['委託管理合約，舊值 master_lease', 'management', legacy('master_lease'), '委託管理合約、轉租'],
   ] as const)('欄位互相矛盾換不成新形狀：%s', (_name, contractType, snapshot, description) => {
     expect(convertLegacyRouting(contractType, snapshot)).toEqual({ ok: false, description });
   });

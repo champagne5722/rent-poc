@@ -52,7 +52,6 @@ export function eventDescription(event: Pick<CaseEventRecord, 'type' | 'fromStat
 
 /**
  * 租賃案件的業務類型名稱：自管或代管。其他三種案件沒有業務類型，回 null（ADR-0030 決議 3）。
- * 舊值 `master_lease` 指轉租案件，所以轉租案件不在這裡顯示成「包租」。
  */
 export function leaseBusinessTypeLabel(caseKind: StatutoryCaseKind, businessType: BusinessType | null): string | null {
   if (caseKind !== 'lease' || businessType === null) return null;

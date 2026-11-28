@@ -23,7 +23,7 @@ type LegacyBusinessType = 'self_managed' | 'managed' | 'master_lease';
 const LEGACY_BUSINESS_TYPE_LABELS: Record<LegacyBusinessType, string> = {
   self_managed: '自管',
   managed: '代管',
-  master_lease: '包租',
+  master_lease: '轉租',
 };
 
 /** 舊的 `fields.routing` 形狀。 */
