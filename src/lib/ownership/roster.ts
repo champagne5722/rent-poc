@@ -20,6 +20,21 @@ export const SHARE_DEN_MAX = 999_999;
 /** 遮罩姓名的長度上限，與節點的 holder_masked 相同。 */
 export const ROSTER_HOLDER_MAX = 40;
 export const PRINTED_ON_MIN = '1900-01-01';
+/** 登記日期與原因發生日期的下限，與列印日期相同。 */
+export const REGISTRATION_DATE_MIN = PRINTED_ON_MIN;
+
+/**
+ * 登記原因的固定選單（MIL-237）。名稱逐字取自內政部「登記原因代碼」（data.gov.tw 資料集 106240，2026-11-26 版）：
+ * 買賣（64）、贈與（65）、繼承（68）、分割繼承（BH）、拍賣（67）、交換（73）、信託（CU）、判決移轉（80）、第一次登記（02）。
+ * 「其他」是平台自己加的，不在內政部的代碼表，用來接清單外的原因，文字另填（registration_reason_other）。
+ * 資料庫的 registry.registration_reason_allowed 是同一份清單，兩邊的對照測試跑 REGISTRATION_REASON_CASES。
+ */
+export const REGISTRATION_REASONS = ['買賣', '贈與', '繼承', '分割繼承', '拍賣', '交換', '信託', '判決移轉', '第一次登記', '其他'] as const;
+export type RegistrationReason = (typeof REGISTRATION_REASONS)[number];
+/** 登記原因選「其他」時，才能填 registration_reason_other。 */
+export const REGISTRATION_REASON_OTHER: RegistrationReason = '其他';
+/** 「其他」文字的長度上限，與遮罩姓名相同。 */
+export const REASON_OTHER_MAX = 40;
 
 /** 營運者填的一列（資料庫與 API 用的 snake_case）。 */
 export interface RosterRowInput {
@@ -32,6 +47,14 @@ export interface RosterRowInput {
   share_den: number | null;
   /** 申請人是這一列。剛好一列為 true。 */
   is_applicant: boolean;
+  /** 登記日期，YYYY-MM-DD。謄本上這一列的登記完成日期，不是送件日期（MIL-237）。可空，不得晚於列印日期。 */
+  registered_on?: string | null;
+  /** 原因發生日期，YYYY-MM-DD。訂定契約當時或該登記事項發生的日期（MIL-237）。可空，不得晚於登記日期。 */
+  cause_occurred_on?: string | null;
+  /** 登記原因，REGISTRATION_REASONS 之一（MIL-237）。可空。 */
+  registration_reason?: RegistrationReason | null;
+  /** 登記原因是「其他」時的文字。其他情況必須是空值。 */
+  registration_reason_other?: string | null;
 }
 
 export interface RosterInput {
@@ -50,6 +73,11 @@ export interface NormalizedRosterRow {
   share_den: number;
   share_presumed: boolean;
   is_applicant: boolean;
+  /** 沒填的是 null（MIL-237）。 */
+  registered_on: string | null;
+  cause_occurred_on: string | null;
+  registration_reason: RegistrationReason | null;
+  registration_reason_other: string | null;
 }
 
 export interface NormalizedRoster {
@@ -77,7 +105,15 @@ export type RosterErrorCode =
   | 'multi_rows'
   | 'shares_sum'
   | 'applicant_flag_invalid'
-  | 'applicant_count';
+  | 'applicant_count'
+  | 'registered_on_invalid'
+  | 'registered_on_after_printed'
+  | 'cause_on_invalid'
+  | 'cause_on_after_registered'
+  | 'cause_on_after_printed'
+  | 'registration_reason_invalid'
+  | 'registration_reason_other_not_allowed'
+  | 'registration_reason_other_invalid';
 
 export interface RosterError {
   code: RosterErrorCode;
@@ -167,6 +203,25 @@ export function holderMaskedAcceptable(value: unknown): value is string {
   return trimmed !== '' && trimmed.length <= ROSTER_HOLDER_MAX && !CONTROL_CHARS.test(value) && !ID_NUMBER_LIKE.test(trimmed);
 }
 
+/** 「其他」的文字是否可收。與資料庫的 reason_other_acceptable 相同，規則同 holderMaskedAcceptable（MIL-237）。 */
+export function reasonOtherAcceptable(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = trimSpaces(value);
+  return trimmed !== '' && trimmed.length <= REASON_OTHER_MAX && !CONTROL_CHARS.test(value) && !ID_NUMBER_LIKE.test(trimmed);
+}
+
+/** 登記原因是否在固定選單內。逐字比對，不去空白。與資料庫的 registration_reason_allowed 相同。 */
+export function registrationReasonAllowed(value: unknown): value is RegistrationReason {
+  return typeof value === 'string' && (REGISTRATION_REASONS as readonly string[]).includes(value);
+}
+
+/** YYYY-MM-DD、是真的日期、不早於下限。 */
+function isValidDateString(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) && isRealDate(value) && value >= REGISTRATION_DATE_MIN;
+}
+
+const isAbsent = (value: unknown): boolean => value === undefined || value === null;
+
 const isShareNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 /**
@@ -178,6 +233,9 @@ const isShareNumber = (value: unknown): value is number => typeof value === 'num
  * 5. 單獨所有：一列，應有部分是 1/1（沒填由函式補，不算推定）。
  * 6. 分別共有與公同共有：兩列以上，各列都填或都不填。都不填時推定各 1/n。合計必須等於 1。
  * 7. 申請人剛好一列。
+ * 8. 登記日期、原因發生日期、登記原因都可空（MIL-237）。日期是有效的 YYYY-MM-DD，不早於 1900-01-01。登記日期不得晚於列印日期，
+ *    原因發生日期不得晚於登記日期（沒填登記日期時不得晚於列印日期）。登記原因必須在 REGISTRATION_REASONS 內。
+ *    原因文字只有登記原因是「其他」時才能填，規則同遮罩姓名（40 字內、無控制字元、無證號）。
  * 列的次序就是 row_no。回傳的 input 是清理過的輸入（沒填的應有部分仍是 null），給 API 送資料庫用，
  * 資料庫會再驗證一次並自己推定。normalized 是資料庫會寫入的內容，畫面預覽用。
  */
@@ -251,7 +309,55 @@ export function validateRoster(raw: unknown, now: Date = new Date()): RosterResu
     }
     if (applicant) applicants += 1;
 
-    rows.push({ registration_seq: seq, holder_masked: holder, share_num: num, share_den: den, is_applicant: applicant });
+    // 登記原因與兩個日期（MIL-237）。三項都可空：沒填就不送或送 null，空字串與空白不收。
+    let reason: RegistrationReason | null = null;
+    if (!isAbsent(el.registration_reason)) {
+      if (!registrationReasonAllowed(el.registration_reason)) {
+        return fail('registration_reason_invalid', `第 ${n} 列的登記原因必須是選單內的一項：${REGISTRATION_REASONS.join('、')}`, i);
+      }
+      reason = el.registration_reason;
+    }
+    let reasonOther: string | null = null;
+    if (!isAbsent(el.registration_reason_other)) {
+      if (reason !== REGISTRATION_REASON_OTHER) {
+        return fail('registration_reason_other_not_allowed', `第 ${n} 列的登記原因不是「${REGISTRATION_REASON_OTHER}」，不能填原因文字`, i);
+      }
+      if (!reasonOtherAcceptable(el.registration_reason_other)) {
+        return fail('registration_reason_other_invalid', `第 ${n} 列的原因文字不得含證號，也不得為空或超過 ${REASON_OTHER_MAX} 字`, i);
+      }
+      reasonOther = trimSpaces(el.registration_reason_other);
+    }
+    let registeredOn: string | null = null;
+    if (!isAbsent(el.registered_on)) {
+      if (!isValidDateString(el.registered_on)) {
+        return fail('registered_on_invalid', `第 ${n} 列的登記日期必須是 ${REGISTRATION_DATE_MIN} 以後、YYYY-MM-DD 格式的有效日期`, i);
+      }
+      if (el.registered_on > printedOn) return fail('registered_on_after_printed', `第 ${n} 列的登記日期不得晚於列印日期`, i);
+      registeredOn = el.registered_on;
+    }
+    let causeOn: string | null = null;
+    if (!isAbsent(el.cause_occurred_on)) {
+      if (!isValidDateString(el.cause_occurred_on)) {
+        return fail('cause_on_invalid', `第 ${n} 列的原因發生日期必須是 ${REGISTRATION_DATE_MIN} 以後、YYYY-MM-DD 格式的有效日期`, i);
+      }
+      if (registeredOn !== null && el.cause_occurred_on > registeredOn) {
+        return fail('cause_on_after_registered', `第 ${n} 列的原因發生日期不得晚於登記日期`, i);
+      }
+      if (el.cause_occurred_on > printedOn) return fail('cause_on_after_printed', `第 ${n} 列的原因發生日期不得晚於列印日期`, i);
+      causeOn = el.cause_occurred_on;
+    }
+
+    rows.push({
+      registration_seq: seq,
+      holder_masked: holder,
+      share_num: num,
+      share_den: den,
+      is_applicant: applicant,
+      registered_on: registeredOn,
+      cause_occurred_on: causeOn,
+      registration_reason: reason,
+      registration_reason_other: reasonOther,
+    });
   }
 
   if (applicants !== 1) return fail('applicant_count', '必須標出申請人是哪一列，而且只能標一列');
@@ -290,6 +396,10 @@ export function validateRoster(raw: unknown, now: Date = new Date()): RosterResu
       share_den: shares[i][1],
       share_presumed: presumed,
       is_applicant: r.is_applicant,
+      registered_on: r.registered_on ?? null,
+      cause_occurred_on: r.cause_occurred_on ?? null,
+      registration_reason: r.registration_reason ?? null,
+      registration_reason_other: r.registration_reason_other ?? null,
     })),
   };
   return { ok: true, input: { printed_on: printedOn, ownership_type: ownershipType, rows }, normalized };

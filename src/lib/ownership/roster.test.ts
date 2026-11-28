@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { compareFractions, reduceFraction, sumFractions, sumsToOne, taipeiToday, validateRoster, applicantHolderMasked, type Fraction } from './roster';
-import { ROSTER_CASES } from './roster-cases';
+import {
+  compareFractions,
+  reduceFraction,
+  sumFractions,
+  sumsToOne,
+  taipeiToday,
+  validateRoster,
+  applicantHolderMasked,
+  reasonOtherAcceptable,
+  registrationReasonAllowed,
+  REGISTRATION_REASONS,
+  type Fraction,
+} from './roster';
+import { REASON_OTHER_CASES, REGISTRATION_REASON_CASES, ROSTER_CASES } from './roster-cases';
 
 // 所有權部的純函式（MIL-223）。與資料庫的對照在 src/lib/pg/ownership-roster.test.ts，兩邊跑同一份 ROSTER_CASES。
 
@@ -24,7 +36,21 @@ describe('validateRoster：正規化的內容', () => {
     expect(run({ printed_on: '2026-11-20', ownership_type: 'sole', rows: [{ holder_masked: '王○明', is_applicant: true }] })).toEqual({
       printed_on: '2026-11-20',
       ownership_type: 'sole',
-      rows: [{ row_no: 1, registration_seq: null, holder_masked: '王○明', share_num: 1, share_den: 1, share_presumed: false, is_applicant: true }],
+      rows: [
+        {
+          row_no: 1,
+          registration_seq: null,
+          holder_masked: '王○明',
+          share_num: 1,
+          share_den: 1,
+          share_presumed: false,
+          is_applicant: true,
+          registered_on: null,
+          cause_occurred_on: null,
+          registration_reason: null,
+          registration_reason_other: null,
+        },
+      ],
     });
   });
 
@@ -54,6 +80,67 @@ describe('validateRoster：正規化的內容', () => {
     const r = validateRoster({ printed_on: '2026-11-20', ownership_type: 'common', rows: [{ holder_masked: '甲', is_applicant: true }, { holder_masked: '乙' }] }, NOW);
     if (!r.ok) throw new Error(r.message);
     expect(r.input.rows.map((x) => [x.share_num, x.share_den])).toEqual([[null, null], [null, null]]);
+  });
+});
+
+describe('validateRoster：登記日期、原因發生日期、登記原因（MIL-237）', () => {
+  const sole = (row: Record<string, unknown>) => ({ printed_on: '2026-11-20', ownership_type: 'sole', rows: [{ holder_masked: '王○明', is_applicant: true, ...row }] });
+  const ok = (row: Record<string, unknown>) => {
+    const r = validateRoster(sole(row), NOW);
+    if (!r.ok) throw new Error(r.message);
+    return r;
+  };
+  const codeOf = (row: Record<string, unknown>) => {
+    const r = validateRoster(sole(row), NOW);
+    return r.ok ? null : { code: r.code, rowIndex: r.rowIndex };
+  };
+
+  it('帶三項：正規化與清理後的輸入都有值', () => {
+    const r = ok({ registered_on: '2026-11-10', cause_occurred_on: '2026-10-20', registration_reason: '買賣' });
+    const row = r.normalized.rows[0];
+    expect([row.registered_on, row.cause_occurred_on, row.registration_reason, row.registration_reason_other]).toEqual(['2026-11-10', '2026-10-20', '買賣', null]);
+    expect(r.input.rows[0].registered_on).toBe('2026-11-10');
+  });
+
+  it('舊的輸入形狀（沒有這四個鍵）：四項都是 null', () => {
+    const r = ok({});
+    expect(r.normalized.rows[0]).toMatchObject({ registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null });
+    expect(r.input.rows[0]).toMatchObject({ registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null });
+  });
+
+  it('「其他」的文字去掉前後的半形空白', () => {
+    expect(ok({ registration_reason: '其他', registration_reason_other: '  法院和解 ' }).normalized.rows[0].registration_reason_other).toBe('法院和解');
+  });
+
+  it('錯誤碼：每個規則各有一個，並指出是哪一列', () => {
+    expect(codeOf({ registered_on: '2026-11-21' })).toEqual({ code: 'registered_on_after_printed', rowIndex: 0 });
+    expect(codeOf({ registered_on: '2026-02-30' })).toEqual({ code: 'registered_on_invalid', rowIndex: 0 });
+    expect(codeOf({ registered_on: '1899-12-31' })).toEqual({ code: 'registered_on_invalid', rowIndex: 0 });
+    expect(codeOf({ registered_on: '' })).toEqual({ code: 'registered_on_invalid', rowIndex: 0 });
+    expect(codeOf({ registered_on: '2026-11-10', cause_occurred_on: '2026-11-11' })).toEqual({ code: 'cause_on_after_registered', rowIndex: 0 });
+    expect(codeOf({ cause_occurred_on: '2026-11-21' })).toEqual({ code: 'cause_on_after_printed', rowIndex: 0 });
+    expect(codeOf({ cause_occurred_on: 'x' })).toEqual({ code: 'cause_on_invalid', rowIndex: 0 });
+    expect(codeOf({ registration_reason: '買賣移轉' })).toEqual({ code: 'registration_reason_invalid', rowIndex: 0 });
+    expect(codeOf({ registration_reason: '買賣', registration_reason_other: 'x' })).toEqual({ code: 'registration_reason_other_not_allowed', rowIndex: 0 });
+    expect(codeOf({ registration_reason: '其他', registration_reason_other: 'A123456789' })).toEqual({ code: 'registration_reason_other_invalid', rowIndex: 0 });
+  });
+
+  it('錯誤訊息不含使用者填的文字（證號不會被回顯）', () => {
+    const r = validateRoster(sole({ registration_reason: '其他', registration_reason_other: 'A123456789' }), NOW);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).not.toContain('A123456789');
+  });
+
+  it('「其他」文字的案例表', () => {
+    for (const c of REASON_OTHER_CASES) expect(reasonOtherAcceptable(c.value), c.name).toBe(c.ok);
+    expect(reasonOtherAcceptable(null)).toBe(false);
+    expect(reasonOtherAcceptable(123)).toBe(false);
+  });
+
+  it('登記原因的案例表，選單常數與案例表一致', () => {
+    for (const c of REGISTRATION_REASON_CASES) expect(registrationReasonAllowed(c.value), c.value).toBe(c.ok);
+    expect(registrationReasonAllowed(null)).toBe(false);
+    expect([...REGISTRATION_REASONS].sort()).toEqual(REGISTRATION_REASON_CASES.filter((c) => c.ok).map((c) => c.value).sort());
   });
 });
 
