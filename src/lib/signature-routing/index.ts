@@ -9,7 +9,7 @@ export {
   type FoundSeatRule,
 } from './rules';
 export { routeSignatures } from './route';
-export { DEFAULT_ROUTING, describeRoutingConditions, routingFactsOf, type RoutingFactsResult } from './facts';
+export { contractTypeOfFacts, DEFAULT_ROUTING, describeRoutingConditions, routingFactsOf, type RoutingFactsResult } from './facts';
 export {
   buildSignerSequence,
   fieldsOfSeat,

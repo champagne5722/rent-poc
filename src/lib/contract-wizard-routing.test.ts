@@ -202,19 +202,19 @@ describe('signingSequenceNotice（確認頁的簽署順序說明）', () => {
     expect(signingSequenceNotice(fields(routing({ businessType: 'managed' })))).toBe(TENANT_FIRST_NOTICE);
   });
 
-  it('說明用承租人、出租人的稱謂，不再寫租客與甲方（您）', () => {
+  it('說明用承租人、出租人的稱謂，不再寫租客、甲方與乙方', () => {
     expect(TENANT_FIRST_NOTICE).toBe(
-      '送簽後由乙方（承租人）先簽，乙方完成後才輪到甲方（出租人）簽署，雙方都簽完合約才成立。',
+      '送簽後由承租人先簽，完成後才輪到出租人簽署，雙方都簽完合約才成立。',
     );
-    expect(TENANT_FIRST_NOTICE).not.toMatch(/租客|房東|您/);
+    expect(TENANT_FIRST_NOTICE).not.toMatch(/租客|房東|您|甲方|乙方/);
   });
 
   it('其他序列由席位產生', () => {
     expect(signingSequenceNotice(fields(MASTER))).toBe(
-      '送簽後依序簽署：乙方（承租人）、執業人員（租賃住宅管理人員）、甲方（出租人）。每位簽完才輪到下一位，全部簽完合約才成立。',
+      '送簽後依序簽署：承租人、執業人員（租賃住宅管理人員）、出租人。每位簽完才輪到下一位，全部簽完合約才成立。',
     );
     expect(signingSequenceNotice(fields(routing({ lesseeIsMasterLessor: true })))).toContain(
-      '甲方（出租人）、執業人員（租賃住宅管理人員）、乙方（承租人）',
+      '出租人、執業人員（租賃住宅管理人員）、承租人',
     );
   });
 });
@@ -258,7 +258,7 @@ describe('signingSequenceNotice：同一人兼任合併後（MIL-76）', () => {
 
   it('列出合併後實際的簽署人，並說明兼任者只簽一次', () => {
     expect(signingSequenceNotice(fields(MASTER), 'lease', merges)).toBe(
-      '送簽後依序簽署：乙方（承租人）、執業人員（租賃住宅管理人員）兼甲方（出租人）。每位簽完才輪到下一位，兼任者只簽一次，全部簽完合約才成立。',
+      '送簽後依序簽署：承租人、執業人員（租賃住宅管理人員）兼出租人。每位簽完才輪到下一位，兼任者只簽一次，全部簽完合約才成立。',
     );
   });
 
@@ -271,15 +271,15 @@ describe('確認頁的簽署順序由簽署序列產生（MIL-72）', () => {
   const FOUR_ROUTING = routing({ businessType: 'master_lease', brokerMediated: true });
 
   it('標題：兩方是「乙方先簽」，三位以上是「依序簽署」', () => {
-    expect(signingSequenceTitle(fields())).toBe('乙方先簽');
-    expect(signingSequenceTitle(fields(routing({ businessType: 'managed' })))).toBe('乙方先簽');
+    expect(signingSequenceTitle(fields())).toBe('承租人先簽');
+    expect(signingSequenceTitle(fields(routing({ businessType: 'managed' })))).toBe('承租人先簽');
     expect(signingSequenceTitle(fields(MASTER))).toBe('依序簽署');
     expect(signingSequenceTitle(fields(FOUR_ROUTING))).toBe('依序簽署');
   });
 
   it('四位：居間加包租，依序列出四位，經紀人排最後', () => {
     const notice = signingSequenceNotice(fields(FOUR_ROUTING));
-    expect(notice).toMatch(/^送簽後依序簽署：乙方（承租人）、執業人員（[^）]+）、甲方（出租人）、執業人員（[^）]+）。/);
+    expect(notice).toMatch(/^送簽後依序簽署：承租人、執業人員（[^）]+）、出租人、執業人員（[^）]+）。/);
     expect(notice.split('、')).toHaveLength(4);
   });
 
@@ -291,13 +291,13 @@ describe('確認頁的簽署順序由簽署序列產生（MIL-72）', () => {
     const real = [{ practitionerRuleId: practitioner.ruleId, partyRuleId: partyA.ruleId }];
     const notice = signingSequenceNotice(fields(FOUR_ROUTING), 'lease', real);
     expect(notice.split('、')).toHaveLength(3);
-    expect(notice).toContain('兼甲方（出租人）');
+    expect(notice).toContain('兼出租人');
     expect(notice).toContain('兼任者只簽一次');
   });
 
   it('分流條件無效時退回兩方說明，不留空白', () => {
     const undefinedCombo = routing({ businessType: 'managed', lesseeIsMasterLessor: true });
     expect(signingSequenceNotice(fields(undefinedCombo))).toBe(TENANT_FIRST_NOTICE);
-    expect(signingSequenceTitle(fields(undefinedCombo))).toBe('乙方先簽');
+    expect(signingSequenceTitle(fields(undefinedCombo))).toBe('承租人先簽');
   });
 });

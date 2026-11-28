@@ -213,10 +213,10 @@ function ContractDetailInner(data: ContractDetailData) {
   const declinedRole =
     signingProgress?.signers.find((s) => s.status === "declined")?.role ?? null;
   const signingSteps = contractSigningSteps(view, signingProgress);
-  const mockActions = mockAdvanceActions(status, signingProgress);
+  const mockActions = mockAdvanceActions(status, signingProgress, contract.contract_type);
   const signLink =
     signLinkState?.forStatus === status ? signLinkState.link : null;
-  const eventEntries = contractEventEntries(events);
+  const eventEntries = contractEventEntries(events, contract.contract_type);
   const fileRows = contractFileRows(view, files, { mock });
   const annexSummary = equipmentAnnexSummary(contract.fields);
   // 現況確認附件（MIL-71）：草稿依分流條件顯示，送簽後只顯示凍結的內容，舊的包租合約沒有就不顯示
@@ -227,7 +227,7 @@ function ContractDetailInner(data: ContractDetailData) {
   );
   const statusAnnexLines = statusAnnex ? statusAnnexSummary(statusAnnex) : [];
   const chain = contractChainNodes(view, relations);
-  const recordCards = signatureRecordCards(signatureRecords);
+  const recordCards = signatureRecordCards(signatureRecords, contract.contract_type);
   const lapseNotices = lapseAlerts(signingLapses, status);
   const voidAction = detailActions("awaiting_tenant", { mock }).find(
     (a) => a.key === "void",

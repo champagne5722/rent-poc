@@ -285,7 +285,7 @@ describe('detailCurrentSigner（目前待簽）', () => {
 });
 
 describe('detailSigningSteps（詳情頁簽署進度）', () => {
-  const TWO_PARTY = ['待乙方（承租人）簽署', '待甲方（出租人）簽署', '完成'];
+  const TWO_PARTY = ['待承租人簽署', '待出租人簽署', '完成'];
 
   it('兩方合約維持三步，依狀態停在對應的步驟', () => {
     expect(detailSigningSteps('awaiting_tenant')).toEqual({ titles: TWO_PARTY, current: 0 });
@@ -295,8 +295,8 @@ describe('detailSigningSteps（詳情頁簽署進度）', () => {
 
   it('委託管理合約的甲乙方稱謂是委託人、受託人', () => {
     expect(detailSigningSteps('awaiting_tenant', null, 'management').titles).toEqual([
-      '待乙方（受託人）簽署',
-      '待甲方（委託人）簽署',
+      '待受託人簽署',
+      '待委託人簽署',
       '完成',
     ]);
   });
@@ -306,7 +306,7 @@ describe('detailSigningSteps（詳情頁簽署進度）', () => {
     const evaluation = evaluateRouting({ businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false });
     const seats = evaluation.ok ? evaluation.seats : null;
     expect(detailSigningSteps('awaiting_practitioner', null, 'lease', seats)).toEqual({
-      titles: ['待乙方（承租人）簽署', '待執業人員（租賃住宅管理人員）簽署', '待甲方（出租人）簽署', '完成'],
+      titles: ['待承租人簽署', '待執業人員（租賃住宅管理人員）簽署', '待出租人簽署', '完成'],
       current: 1,
     });
   });
@@ -350,8 +350,8 @@ describe('detailStepDescriptions（每位簽署人的姓名與狀態）', () => 
     const steps = buildSigningSteps({ status: 'awaiting_practitioner', progress, seats });
     expect(detailStepDescriptions(steps)).toEqual(['王租客・已簽署', '陳怡君・待簽署', undefined]);
     expect(detailSigningSteps('awaiting_practitioner', progress, 'lease', seats).titles).toEqual([
-      '待乙方（承租人）簽署',
-      '待執業人員（租賃住宅管理人員）兼甲方（出租人）簽署',
+      '待承租人簽署',
+      '待執業人員（租賃住宅管理人員）兼出租人簽署',
       '完成',
     ]);
   });
@@ -373,7 +373,7 @@ describe('detailDeclinedTitle（拒簽提示）', () => {
 
   it('兩方合約乙方拒簽時維持原文案', () => {
     const progress = { signers: [signer('party_b', 'declined'), signer('party_a', 'pending')] };
-    expect(detailDeclinedTitle(progress)).toBe('乙方已拒簽');
+    expect(detailDeclinedTitle(progress)).toBe('承租人已拒簽');
   });
 
   it('執業人員拒簽時寫執業人員', () => {
@@ -384,6 +384,6 @@ describe('detailDeclinedTitle（拒簽提示）', () => {
   });
 
   it('沒有簽署進度的舊合約維持原文案', () => {
-    expect(detailDeclinedTitle(null)).toBe('乙方已拒簽');
+    expect(detailDeclinedTitle(null)).toBe('承租人已拒簽');
   });
 });

@@ -27,6 +27,7 @@ export async function loadWorkbench(): Promise<WorkbenchLoad> {
       await authorize(tx, 'contract.read', { type: 'org' });
       const contracts = await listContracts(tx);
       const canReadProperties = (await checkAccess(tx, 'property.read', { type: 'org' })).allowed;
+      // 物件數只算物件與所有權已變更，不算登錄申請（MIL-221）
       const propertyCount = canReadProperties ? (await listProperties(tx)).length : null;
       return { contracts, propertyCount };
     });

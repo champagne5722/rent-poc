@@ -10,7 +10,7 @@
 
 import { credentialStatusAt, type RenewalWindow } from '../credential-status';
 import { REQUIRED_BUSINESS_ITEM_CODE } from '../registry-rules';
-import { practitionerTitle, type LicenseKind } from '../labels';
+import { PRACTITIONER_TITLE, practitionerTitle, signerRoleTitle, type LicenseKind } from '../labels';
 import type { LeasingAuthoritySendFacts } from '../leasing-authority/preconditions';
 import type {
   PartySignerCandidate,
@@ -28,6 +28,7 @@ import {
   type SendPreconditionResult,
 } from '../send-preconditions';
 import {
+  contractTypeOfFacts,
   findMergedSeats,
   routeSignatures,
   seatSignerIndexes,
@@ -43,7 +44,7 @@ import type { ContractSendRecord } from '../signature-records/types';
 import { normalizeEmail } from '../signing-module/progress';
 import { DEFAULT_CONTRACT_TYPE, partyOfFields, type PartyFields } from '../contract-types';
 import type { ContractType } from '../labels';
-import { SIGNER_ROLE_LABELS, type ContractPartyRole } from '../types';
+import type { ContractPartyRole } from '../types';
 import type { CaseSeatMember } from './repository';
 import {
   licenseKindForSeat,
@@ -179,7 +180,7 @@ export async function evaluateSend(
     if (!r.candidate) {
       extraReasons.push({
         code: 'practitioner_not_found',
-        message: `找不到已指派的${SIGNER_ROLE_LABELS.practitioner}，請重新指派`,
+        message: `找不到已指派的${PRACTITIONER_TITLE}，請重新指派`,
         seatRuleId: seat.ruleId,
       });
       continue;
@@ -222,7 +223,7 @@ export async function evaluateSend(
     const partyRole = partyRoleOfEntitySource(r.seat.practitioner!.entitySource);
     if (!partyRole || !r.assignment) continue;
     const partySeat = route.plan.seats.find((s) => s.role === partyRole);
-    const label = SIGNER_ROLE_LABELS[partyRole];
+    const label = signerRoleTitle(partyRole, contractTypeOfFacts(routing));
     const reason = (code: 'party_signer_not_assigned' | 'party_signer_mismatch', message: string) =>
       extraReasons.push({ code, message, seatRuleId: partySeat?.ruleId });
     if (!r.assignment.partySignerId) {
@@ -413,7 +414,7 @@ export async function loadSeatOptions(
     );
     seats.push({
       ruleId: seat.ruleId,
-      label: `${SIGNER_ROLE_LABELS.practitioner}（${practitionerTitle(requirement.certificateKinds[0])}）`,
+      label: `${PRACTITIONER_TITLE}（${practitionerTitle(requirement.certificateKinds[0])}）`,
       partyRole,
       licenseKind,
       ...(requirement.entitySource === 'broker_entity' ? { notice: BROKER_ONLY_NOTICE } : {}),

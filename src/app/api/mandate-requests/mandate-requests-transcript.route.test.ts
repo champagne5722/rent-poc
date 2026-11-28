@@ -18,13 +18,16 @@ import {
   type PracticeKit,
 } from '@/lib/mandate-requests/test-kit';
 import { GET as getOwnership } from '../properties/[id]/ownership/route';
-import { GET as getProperties } from '../properties/route';
+import { GET as getPropertiesRoute } from '../properties/route';
 import { POST as postClaim } from './link/[code]/claim/route';
 import { POST as postConfirm } from './[id]/confirm-draft/route';
 import { GET as getOne } from './[id]/route';
 import { POST as postSubmit } from './[id]/submit/route';
 import { GET as getTranscript, POST as postTranscript } from './[id]/transcript/route';
 import { GET as getList, POST as postCreate } from './route';
+
+// MIL-221：這個測試的物件多半是登錄申請。預設的物件列表只列已成立的物件，所以測試讀列表時帶 include=registrations
+const getProperties = (request?: NextRequest) => getPropertiesRoute(request ?? new NextRequest('http://localhost/api/properties?include=registrations'));
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,

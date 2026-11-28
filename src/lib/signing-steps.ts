@@ -2,19 +2,19 @@
 // 純函式，沒有 I/O，不依賴 React 與資料庫，client、server 與 F 線的資產總覽（MIL-102）都能直接呼叫。
 // 步驟一律用簽署人畫，不用席位：同一人兼任合併後，簽署人數可能少於席位數（MIL-76）。
 
-import { partyLabels, type ContractType } from './labels';
+import { signerRoleTitle, type ContractType } from './labels';
 import type { SignerRecord, SigningProgress } from './signing-module/sign-task-store';
 import type { ContractStatus, SignerRole } from './types';
-import { SIGNER_ROLE_LABELS, isSigningStatus } from './types';
+import { isSigningStatus } from './types';
 
 /** 簽署序列中的一個席位。簽章分流的 `SeatView` 符合這個形狀。 */
 export interface SigningSeat {
   /** 規則列的 rule_id。算兼任合併時才需要。 */
   ruleId?: string;
   role: SignerRole;
-  /** 簡稱：乙方、執業人員（租賃住宅管理人員）。 */
+  /** 簡稱：承租人、執業人員（租賃住宅管理人員）。法定稱謂（MIL-232）。 */
   label: string;
-  /** 完整稱謂：乙方（承租人）。 */
+  /** 完整稱謂：承租人。當事人席位與 `label` 相同。 */
   fullLabel: string;
 }
 
@@ -41,9 +41,9 @@ export interface SigningStep {
   role: SignerRole;
   /** 兼任的其他角色。沒有兼任是空陣列。 */
   concurrentRoles: SignerRole[];
-  /** 簡稱，兼任時接「兼甲方」。 */
+  /** 簡稱，兼任時接「兼出租人」。 */
   label: string;
-  /** 完整稱謂，兼任時接「兼甲方（出租人）」。 */
+  /** 完整稱謂，兼任時接「兼出租人」。 */
   fullLabel: string;
   /** 簽署人姓名。還沒有簽署人（尚未送簽、舊合約）時是 null。 */
   name: string | null;
@@ -68,7 +68,7 @@ export interface BuildSigningStepsInput {
   progress?: SigningProgressInput | null;
   /**
    * 規則表算出的簽署序列。有簽署進度時只用來取稱謂；沒有簽署進度時，步驟就由它而來。
-   * 沒有時退回兩方：乙方、甲方。
+   * 沒有時退回兩方：`party_b` 席位先，再 `party_a` 席位。
    */
   seats?: readonly SigningSeat[] | null;
   /** 草稿指派同一人兼任而合併的席位。只在沒有簽署進度時用，有簽署進度時兼任角色取自簽署人。 */
@@ -88,18 +88,14 @@ export function signerRoleOfStatus(status: ContractStatus): SignerRole | null {
   return SIGNING_STATUS_ROLE[status] ?? null;
 }
 
-function roleFullLabel(role: SignerRole, contractType: ContractType): string {
-  const labels = partyLabels(contractType);
-  if (role === 'party_a') return labels.partyAFull;
-  if (role === 'party_b') return labels.partyBFull;
-  return SIGNER_ROLE_LABELS.practitioner;
-}
+// 簽署角色在這種合約上的法定稱謂（MIL-232）。簡稱與完整稱謂相同。
+const roleTitle = signerRoleTitle;
 
 function fallbackSeats(contractType: ContractType): SigningSeat[] {
   return (['party_b', 'party_a'] as const).map((role) => ({
     role,
-    label: SIGNER_ROLE_LABELS[role],
-    fullLabel: roleFullLabel(role, contractType),
+    label: roleTitle(role, contractType),
+    fullLabel: roleTitle(role, contractType),
   }));
 }
 
@@ -112,7 +108,7 @@ function makeStep(
   return {
     role: seat.role,
     concurrentRoles: concurrent.map((c) => c.role),
-    label: [seat.label, ...concurrent.map((c) => SIGNER_ROLE_LABELS[c.role])].join('兼'),
+    label: [seat.label, ...concurrent.map((c) => c.label)].join('兼'),
     fullLabel: [seat.fullLabel, ...concurrent.map((c) => c.fullLabel)].join('兼'),
     name,
     state,
@@ -152,8 +148,8 @@ function stepsFromProgress(input: BuildSigningStepsInput, progress: SigningProgr
   };
   const labelOf = (role: SignerRole) => ({
     role,
-    label: SIGNER_ROLE_LABELS[role],
-    fullLabel: roleFullLabel(role, contractType),
+    label: roleTitle(role, contractType),
+    fullLabel: roleTitle(role, contractType),
   });
   const steps = signers.map((signer, i) =>
     makeStep(

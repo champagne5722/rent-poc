@@ -131,7 +131,8 @@ export async function getOwnerRequest(tx: OrgTx, id: string, now: Date): Promise
 export async function listUnitOptions(tx: OrgTx): Promise<OwnerUnitOptions> {
   const { rows } = await tx.query<{ rental_unit_id: string; state: UnitOptionState }>('SELECT * FROM registry.owner_unit_options()');
   const states: Record<string, UnitOptionState> = Object.fromEntries(rows.map((row) => [row.rental_unit_id, row.state]));
-  const groups = (await listPropertyGroups(tx))
+  // 登錄申請也要列（連申請一起列，選單才看得到還在核對中的租賃單位）
+  const groups = (await listPropertyGroups(tx, { scope: 'all' }))
     .map((group) => ({ ...group, units: group.units.filter((unit) => unit.rental_unit_id in states) }))
     .filter((group) => group.units.length > 0);
   return { groups, states };

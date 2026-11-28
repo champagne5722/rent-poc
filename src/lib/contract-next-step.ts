@@ -1,11 +1,10 @@
 // 合約詳情頁「下一步」區塊的內容（MIL-175，ADR-0090）。純函式，client 與 server 都能引用。
 // 每個合約狀態都要寫出下一步與負責人。業務規則（誰能送簽、誰輪到簽署）不在這裡，這裡只把既有的狀態翻成文字。
-// 稱謂來自標籤對照表與 SIGNER_ROLE_LABELS，不另寫字串（MIL-122）。
+// 稱謂來自標籤對照表的 signerRoleTitle，不另寫字串（MIL-122、MIL-232）。
 
-import { partyLabels, type ContractType } from './labels';
+import { signerRoleTitle, type ContractType } from './labels';
 import type { StatusTone } from './status-presentation';
 import type { ContractStatus, SignerRole } from './types';
-import { SIGNER_ROLE_LABELS } from './types';
 import { signerRoleOfStatus } from './signing-steps';
 
 /** 放在「下一步」區塊的動作。撤回處理簽署中的合約，複製為新草稿處理拒簽與撤回後的合約。 */
@@ -20,7 +19,7 @@ export interface NextStepInput {
   contractType: ContractType;
   /** 簽署進度的當前簽署人。沒有簽署任務的舊合約是 null。 */
   currentSigner: { role: SignerRole; name: string; email: string } | null;
-  /** 拒簽的簽署人角色。沒有簽署進度時是 null，退回乙方（舊合約只有乙方會拒簽）。 */
+  /** 拒簽的簽署人角色。沒有簽署進度時是 null，退回 `party_b` 席位（舊合約只有它會拒簽）。 */
   declinedRole: SignerRole | null;
   declinedReason: string | null;
   mock: boolean;
@@ -40,7 +39,7 @@ export interface ContractNextStep {
 }
 
 export function contractNextStep(input: NextStepInput): ContractNextStep {
-  const owner = partyLabels(input.contractType).partyAFull;
+  const owner = signerRoleTitle('party_a', input.contractType);
   switch (input.status) {
     case 'draft':
       return {
@@ -55,7 +54,7 @@ export function contractNextStep(input: NextStepInput): ContractNextStep {
     case 'awaiting_landlord': {
       const signer = input.currentSigner;
       const role = signer?.role ?? signerRoleOfStatus(input.status);
-      const roleLabel = role ? SIGNER_ROLE_LABELS[role] : '簽署人';
+      const roleLabel = role ? signerRoleTitle(role, input.contractType) : '簽署人';
       return {
         headline: `等待${roleLabel}簽署`,
         owner: signer ? `${roleLabel} ${signer.name}` : roleLabel,
@@ -73,7 +72,7 @@ export function contractNextStep(input: NextStepInput): ContractNextStep {
         actionKeys: [],
       };
     case 'declined': {
-      const role = SIGNER_ROLE_LABELS[input.declinedRole ?? 'party_b'];
+      const role = signerRoleTitle(input.declinedRole ?? 'party_b', input.contractType);
       return {
         headline: `${role}已拒簽，複製為新草稿調整後重新送簽`,
         owner,

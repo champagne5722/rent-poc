@@ -20,13 +20,11 @@ describe('修繕責任與合約歷程行為者的標籤（MIL-122）', () => {
     expect(REPAIR_RESPONSIBILITY_LABELS).toEqual({ landlord: '出租人', tenant: '承租人' });
   });
 
-  it('行為者是出租人、承租人、系統，簽署角色沿用甲方、乙方、執業人員', () => {
+  it('行為者是出租人、承租人、系統、執業人員，當事人的簽署角色依合約類型取法定稱謂（MIL-232）', () => {
     expect(CONTRACT_EVENT_ACTOR_LABELS).toEqual({
       landlord: '出租人',
       tenant: '承租人',
       system: '系統',
-      party_a: '甲方',
-      party_b: '乙方',
       practitioner: '執業人員',
     });
   });
