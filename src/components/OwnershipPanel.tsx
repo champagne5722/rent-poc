@@ -165,7 +165,7 @@ function StatusBlock({
   return submission ? <SubmissionSummary ownership={ownership} submission={submission} /> : null;
 }
 
-function ConsentBlock({ ownership, onChange }: { ownership: PropertyOwnership; onChange: (next: PropertyOwnership) => void }) {
+function ConsentBlock({ ownership, onChange, buttonClassName }: { ownership: PropertyOwnership; onChange: (next: PropertyOwnership) => void; buttonClassName?: string }) {
   const { message } = AntApp.useApp();
   const [busy, setBusy] = useState<'agree' | 'object' | null>(null);
   const [objected, setObjected] = useState(false);
@@ -200,10 +200,10 @@ function ConsentBlock({ ownership, onChange }: { ownership: PropertyOwnership; o
       </Flex>
       {objected && <Alert type="info" showIcon title="你選了不同意，所以不能上傳謄本。想上傳時，請再按「同意並繼續」。" />}
       <Flex gap="small" wrap>
-        <Button loading={busy === 'agree'} disabled={busy !== null} onClick={() => void send('agree')}>
+        <Button className={buttonClassName} loading={busy === 'agree'} disabled={busy !== null} onClick={() => void send('agree')}>
           同意並繼續
         </Button>
-        <Button loading={busy === 'object'} disabled={busy !== null} onClick={() => void send('object')}>
+        <Button className={buttonClassName} loading={busy === 'object'} disabled={busy !== null} onClick={() => void send('object')}>
           不同意
         </Button>
       </Flex>
@@ -211,7 +211,7 @@ function ConsentBlock({ ownership, onChange }: { ownership: PropertyOwnership; o
   );
 }
 
-function TranscriptForm({ ownership, onSubmitted }: { ownership: PropertyOwnership; onSubmitted: () => void }) {
+function TranscriptForm({ ownership, onSubmitted, buttonClassName }: { ownership: PropertyOwnership; onSubmitted: () => void; buttonClassName?: string }) {
   const { message } = AntApp.useApp();
   const [form] = Form.useForm<TranscriptFormValues>();
   const [submitting, setSubmitting] = useState(false);
@@ -293,7 +293,9 @@ function TranscriptForm({ ownership, onSubmitted }: { ownership: PropertyOwnersh
           extra={`上傳第二類謄本。${TRANSCRIPT_FILE_RULE_TEXT}。`}
         >
           <Upload accept={TRANSCRIPT_ACCEPT} maxCount={1} beforeUpload={() => false}>
-            <Button icon={<UploadOutlined />}>選擇檔案</Button>
+            <Button className={buttonClassName} icon={<UploadOutlined />}>
+              選擇檔案
+            </Button>
           </Upload>
         </Form.Item>
         <Form.Item
@@ -339,7 +341,7 @@ function TranscriptForm({ ownership, onSubmitted }: { ownership: PropertyOwnersh
           </Flex>
         )}
         <Form.Item>
-          <Button htmlType="submit" loading={submitting}>
+          <Button className={buttonClassName} htmlType="submit" loading={submitting}>
             {resubmitting ? '重新送出謄本' : '送出謄本'}
           </Button>
         </Form.Item>
@@ -359,9 +361,11 @@ export interface OwnershipPanelProps {
   registrationStep?: RegistrationStep;
   /** 送件成功或狀態改變後呼叫，父頁請 server component 重新載入（核對狀態在別的分頁也會用到）。 */
   onChanged: () => void;
+  /** 加在每顆按鈕上的 class。屋主用手機的頁面傳 44 px 高的 class（MIL-224）。 */
+  buttonClassName?: string;
 }
 
-export default function OwnershipPanel({ ownership: loaded, archived, ownershipChanged = false, registrationStep, onChanged }: OwnershipPanelProps) {
+export default function OwnershipPanel({ ownership: loaded, archived, ownershipChanged = false, registrationStep, onChanged, buttonClassName }: OwnershipPanelProps) {
   // 同意告知後，API 回傳新的狀態，先顯示它。父頁重新載入、傳進新的 loaded 後，改用新的 loaded
   const [override, setOverride] = useState<{ source: PropertyOwnership; value: PropertyOwnership } | null>(null);
   const ownership = override && override.source === loaded ? override.value : loaded;
@@ -385,12 +389,12 @@ export default function OwnershipPanel({ ownership: loaded, archived, ownershipC
       </Card>
       {showForm && !ownership.consent.agreed && (
         <Card size="small" title="個資告知">
-          <ConsentBlock ownership={ownership} onChange={(value) => setOverride({ source: loaded, value })} />
+          <ConsentBlock ownership={ownership} onChange={(value) => setOverride({ source: loaded, value })} buttonClassName={buttonClassName} />
         </Card>
       )}
       {showForm && (
         <Card size="small" title={ownership.node_status === 'failed' ? '修正後重新送出' : '上傳謄本'}>
-          <TranscriptForm ownership={ownership} onSubmitted={onChanged} />
+          <TranscriptForm ownership={ownership} onSubmitted={onChanged} buttonClassName={buttonClassName} />
         </Card>
       )}
     </Flex>

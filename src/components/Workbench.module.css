@@ -4,3 +4,8 @@
   display: block;
   color: inherit;
 }
+
+/* 申請提示的按鈕：屋主用手機，至少 44 px 高（MIL-224） */
+.reminderAction {
+  min-block-size: calc(var(--space-xl) + var(--space-sm));
+}
