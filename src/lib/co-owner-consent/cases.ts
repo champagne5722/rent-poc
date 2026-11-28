@@ -29,6 +29,7 @@ export const COVERED_ROWS_CASES: readonly CoveredRowsCase[] = [
   { name: '列號是字串', signer: 1, selected: [{ row_no: '2', holder_masked: '王○華' }], expected: 'malformed' },
   { name: '列號是小數', signer: 1, selected: [{ row_no: 2.5, holder_masked: '王○華' }], expected: 'malformed' },
   { name: '列號小於 1', signer: 1, selected: [{ row_no: 0, holder_masked: '王○華' }], expected: 'malformed' },
+  { name: '列號超過一百萬', signer: 1, selected: [{ row_no: 1000001, holder_masked: '王○華' }], expected: 'malformed' },
   { name: '缺姓名', signer: 1, selected: [{ row_no: 2 }], expected: 'malformed' },
   { name: '元素是 null', signer: 1, selected: [null], expected: 'malformed' },
   { name: '同一列選兩次', signer: 1, selected: [{ row_no: 2, holder_masked: '王○華' }, { row_no: 2, holder_masked: '王○華' }], expected: 'duplicate_row' },

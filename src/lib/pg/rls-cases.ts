@@ -10,6 +10,7 @@ import type {
 } from './rls-cases/types';
 import { auditRls } from './rls-cases/audit';
 import { casesRls } from './rls-cases/cases';
+import { coOwnerConsentRls } from './rls-cases/co-owner-consent';
 import { consentRls } from './rls-cases/consent';
 import { contractsRls } from './rls-cases/contracts';
 import { controlCoreRls } from './rls-cases/control-core';
@@ -71,6 +72,7 @@ export type {
 const RLS_MODULES: readonly RlsRegistration[] = [
   auditRls,
   casesRls,
+  coOwnerConsentRls,
   consentRls,
   contractsRls,
   controlCoreRls,

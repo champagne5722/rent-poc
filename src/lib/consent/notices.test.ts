@@ -42,8 +42,8 @@ describe('謄本與身分證件個資告知：其他登記所有權人會看到�
 });
 
 describe('告知文字常數', () => {
-  it('四種告知類型齊全', () => {
-    expect([...NOTICE_TYPES].sort()).toEqual(['case_data_sharing', 'certificate_pii', 'esign', 'transcript_id_pii']);
+  it('五種告知類型齊全', () => {
+    expect([...NOTICE_TYPES].sort()).toEqual(['case_data_sharing', 'certificate_pii', 'co_owner_consent_pii', 'esign', 'transcript_id_pii']);
   });
 
   it.each(NOTICE_TYPES)('%s：版本從 1 連續遞增，文字非空，標示待法務確認', (type) => {
@@ -73,6 +73,7 @@ describe('告知文字常數', () => {
       transcript_id_pii: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
       certificate_pii: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
       case_data_sharing: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
+      co_owner_consent_pii: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
     };
 
     it('currentNotice 回傳最高版本', () => {

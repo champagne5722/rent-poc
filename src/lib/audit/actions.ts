@@ -64,6 +64,8 @@ export const AUDIT_ACTIONS = [
   'ownership.conflict.decide', // MIL-208：營運者決定。只寫在平台組織的鏈。payload 放決定與進行中的案件數，不放理由
   'ownership.change.apply', // MIL-225：所有權變更（規則 3）通過，換成新的所有權部。只寫在平台組織的鏈（由資料庫函式寫入）。payload 只放失效的節點數，不放組織名稱與 ID
   'ownership.submit', // MIL-201：送出第二類謄本，寫在送件組織自己的鏈。payload 只放送件 ID、是否有信託登記與檔案大小，不放姓名與檔名
+  'co_owner_consent.upload', // MIL-227：上傳共有人同意書，寫在上傳者組織自己的鏈（由資料庫函式寫入）。payload 只放合約 ID、種類、涵蓋的列數與檔案大小，不放姓名與檔名。讀原檔記 vault.read
+  'co_owner_consent.withdraw', // MIL-227：上傳者撤下待核對的同意書，寫在自己的鏈（由資料庫函式寫入）。payload 只放合約 ID
   'request.create', // MIL-206：業者產生申請連結，寫在業者的鏈。payload 只放申請 ID、種類與是否有代填資料，不放碼與代填內容
   'request.claim', // MIL-206：屋主組織第一次綁定連結，寫在屋主的鏈。業者的鏈沒有這筆事件
   'request.confirm_draft', // MIL-206：屋主確認業者代填的資料，寫在屋主的鏈。payload 放申請 ID、租賃單位 ID 與是否轉入謄本

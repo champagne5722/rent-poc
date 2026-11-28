@@ -9,13 +9,14 @@ import { createHash } from 'node:crypto';
 //   法務確認後，新增一個版本，把 legalReview 改為 approved，並拿掉文字內的標示。
 // - 同意紀錄存文字的 SHA-256，不存文字本身（recordConsent 在寫入時由這裡的文字算出）。
 
-export const NOTICE_TYPES = ['esign', 'transcript_id_pii', 'certificate_pii', 'case_data_sharing'] as const;
+export const NOTICE_TYPES = ['esign', 'transcript_id_pii', 'certificate_pii', 'case_data_sharing', 'co_owner_consent_pii'] as const;
 
 /**
  * esign：電子簽署告知，對象是每位簽署人，送簽前。
  * transcript_id_pii：謄本與身分證件個資告知，對象是上傳者，第一次上傳前。
  * certificate_pii：證書資料個資告知，對象是執業人員，登錄證書前。
  * case_data_sharing：案件資料共享告知，對象是委託人，委託管理合約送簽前。
+ * co_owner_consent_pii：共有人同意書個資告知，對象是上傳者，第一次上傳同意書前（MIL-227）。
  */
 export type NoticeType = (typeof NOTICE_TYPES)[number];
 
@@ -121,6 +122,28 @@ export const NOTICE_CATALOG: NoticeCatalog = {
         '你終止委託後，代管業者不能再查看該案件的新資料。\n' +
         '共享範圍與保存期限待法務確認。\n' +
         '你同意後才能送出委託管理合約。你反對時，請改用自管或其他方式處理。',
+    },
+  ],
+  co_owner_consent_pii: [
+    {
+      // MIL-227：同意書含其他共有人的姓名與簽名，上傳者不是本人（間接蒐集）。
+      // 依據：個資法第 8 條（直接蒐集的告知）、第 9 條（間接蒐集）、第 19 條（蒐集的特定目的）。
+      // 調研 rent-poc-notes/research/co-ownership-disclosure-law.md。
+      version: 1,
+      title: '共有人同意書個資告知',
+      legalReview: 'pending',
+      text:
+        PENDING_MARK +
+        '你要上傳其他共有人簽名的同意書。上傳前，請先閱讀以下告知。\n' +
+        '同意書含其他共有人的姓名與簽名。平台只用來核對出租的同意，不提供給承租人與業者。\n' +
+        '蒐集機關：本平台營運者。\n' +
+        '蒐集目的：核對共有人對出租的同意，讓你能依民法第 820 條第 1 項送簽。\n' +
+        '蒐集項目：同意書上的姓名、簽名，以及你選擇的涵蓋的共有人。平台不蒐集其他共有人的聯絡方式。\n' +
+        '利用方式：只供本平台營運者核對，與你的組織成員查閱。\n' +
+        '利用期間：保存期限待法務確認。你撤下尚未核對的同意書時，平台會刪除檔案。\n' +
+        '請勿上傳身分證影本。\n' +
+        '同意書上的其他共有人也可以請求查詢、閱覽、複製、補充、更正、停止蒐集處理利用，或刪除這些資料。\n' +
+        '你同意後才能上傳。你反對時，本平台不會接受同意書。',
     },
   ],
 };

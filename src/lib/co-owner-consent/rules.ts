@@ -95,7 +95,7 @@ export function coveredRowsProblem(
   const picks: CoveredSelection[] = [];
   for (const item of selected) {
     const rec = item as { rowNo?: unknown; holderMasked?: unknown } | null;
-    if (typeof rec !== 'object' || rec === null || !Number.isInteger(rec.rowNo) || (rec.rowNo as number) < 1 || typeof rec.holderMasked !== 'string') {
+    if (typeof rec !== 'object' || rec === null || !Number.isInteger(rec.rowNo) || (rec.rowNo as number) < 1 || (rec.rowNo as number) > 1_000_000 || typeof rec.holderMasked !== 'string') {
       return 'malformed';
     }
     picks.push({ rowNo: rec.rowNo as number, holderMasked: rec.holderMasked });
