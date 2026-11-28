@@ -47,5 +47,6 @@ MIL-71 的成果。依據：P0-12 AC3、ADR-0018 決議 6 與 8、GLOSSARY「現
 ## 給其他票
 
 - **E 線點交**：項目與狀態定義在 `items.ts`，是程式內常數。點交的現況項目要共用時從這裡取，或複製後另開版本，不要改 `STATUS_ANNEX_VERSION` 已存的內容。
-- **MIL-77**：委託管理合約不受影響，`statusAnnexRequired` 對 `management` 回 false。
+- **MIL-77**：委託管理合約範本 v2 以下不受影響，`statusAnnexRequired(routing, 'management')` 沒帶範本綁定時回 false。
+- **MIL-238**：委託管理合約範本 v3 起必附委託管理標的現況確認書（公告 12 項，`management.ts`）。`statusAnnexRequired(routing, 'management', fields)` 看範本版本，`statusAnnexOf` 在草稿沒有內容時印 `defaultManagementStatusAnnex()`。內容仍存在合約欄位的 `statusAnnex`，檢核用 `managementStatusAnnexIssues`。PDF 附在最後，狀態用字依項目（`managementStatusLabel`）。
 - **A 線**：不需要搬任何東西。
