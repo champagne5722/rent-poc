@@ -2,7 +2,7 @@
 // 欄位是兩方當事人、委託期間與報酬約定。委託標的清單與委託範圍存在子表（src/lib/mandate-schedule），
 // 受託人的執業主體與專任管理人員存在指派表，兩者都不在欄位裡。送簽屬 MIL-77。
 
-import { TERMS, partyLabels } from '../labels';
+import { TERMS, documentNameOf, partyLabels } from '../labels';
 import { mandateItemsIssues } from '../mandate-schedule';
 import { currentTemplate, OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
 import type { ContractPartyRole, ManagementContractFields } from '../types';
@@ -55,7 +55,7 @@ function missingManagementFields(f: ManagementContractFields, attachments?: Cont
 
 export const managementDefinition: ContractTypeDefinition<ManagementContractFields> = {
   type: 'management',
-  documentName: '委託管理合約',
+  documentName: documentNameOf('management'),
   labels: LABELS,
   templates: TEMPLATES.management,
   optionalClauses: OPTIONAL_CLAUSE_LIBRARIES.management,

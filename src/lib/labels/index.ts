@@ -38,6 +38,53 @@ const PARTY_TITLES: Record<ContractType, { partyA: string; partyB: string }> = {
   sublease: { partyA: TERMS.masterLessor, partyB: TERMS.lessee },
 };
 
+/**
+ * 四種合約的法定文件名（ADR-0030 決議 1、7，MIL-204）。畫面、送簽檔名與 PDF 標題都從這裡取字。
+ * 合約類型定義的 `documentName` 與範本名稱讀這一份，不另寫字串。
+ */
+export const CONTRACT_DOCUMENT_NAMES: Record<ContractType, string> = {
+  lease: '住宅租賃契約',
+  management: '委託管理租賃住宅契約書',
+  master_lease: '住宅包租契約',
+  sublease: '住宅轉租契約',
+};
+
+/** 合約類型的法定文件名。 */
+export function documentNameOf(contractType: ContractType): string {
+  return CONTRACT_DOCUMENT_NAMES[contractType];
+}
+
+/**
+ * 文件改印法定稱謂的起始範本版本（MIL-204）。
+ * 綁在這個版本以上的合約，PDF 與條文只印法定稱謂與法定文件名，不印「甲方」「乙方」。
+ * 版本以下的合約維持原文，已建立與已完成的合約不因平台改版而改變（ADR-0005）。
+ * 租賃升到 v3，委託管理、包租、轉租升到 v2。
+ */
+export const STATUTORY_TITLES_SINCE_VERSION: Record<ContractType, number> = {
+  lease: 3,
+  management: 2,
+  master_lease: 2,
+  sublease: 2,
+};
+
+/** 範本版本是否已改印法定稱謂與法定文件名。 */
+export function usesStatutoryTitles(contractType: ContractType, templateVersion: number): boolean {
+  return templateVersion >= STATUTORY_TITLES_SINCE_VERSION[contractType];
+}
+
+/**
+ * 簽署角色在這種合約上的稱謂：當事人是法定稱謂（出租人、承租人等），執業人員是「執業人員」。
+ * 畫面與文件顯示簽署角色時用這個函式，不用 types.ts 裡舊的簽署角色稱呼常數（MIL-204）。
+ */
+export function signerRoleTitle(role: 'party_a' | 'party_b' | 'practitioner', contractType: ContractType): string {
+  if (role === 'practitioner') return PRACTITIONER_TITLE;
+  const { partyA, partyB } = PARTY_TITLES[contractType];
+  return role === 'party_a' ? partyA : partyB;
+}
+
+/** 執業人員簽署欄的稱謂。 */
+export const PRACTITIONER_TITLE = '執業人員';
+
 /** 甲方與乙方的稱謂依合約類型決定（GLOSSARY「甲方」「乙方」）。 */
 export function partyLabels(contractType: ContractType): PartyLabels {
   const { partyA, partyB } = PARTY_TITLES[contractType];

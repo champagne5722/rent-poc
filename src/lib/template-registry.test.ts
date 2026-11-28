@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TEMPLATE, OPTIONAL_CLAUSES } from './clause-library';
+import { DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_V2, OPTIONAL_CLAUSES } from './clause-library';
 import {
   boundTemplateOf,
   currentTemplate,
@@ -11,11 +11,11 @@ import {
 // 範本登錄（MIL-73）：範本依合約類型查詢，法務審閱旗標在範本登錄，不在合約上。
 
 describe('範本依合約類型查詢', () => {
-  it('租賃合約的範本是住宅租賃契約 v2，版本與名稱不變', () => {
+  it('租賃合約的範本是住宅租賃契約 v3，登錄保留 v2 給已建立的合約（MIL-204）', () => {
     const template = currentTemplate('lease');
-    expect(template).toMatchObject({ id: 'residential-lease', name: '住宅租賃契約', version: 2 });
+    expect(template).toMatchObject({ id: 'residential-lease', name: '住宅租賃契約', version: 3 });
     expect(template).toBe(DEFAULT_TEMPLATE);
-    expect(templatesFor('lease')).toEqual([DEFAULT_TEMPLATE]);
+    expect(templatesFor('lease')).toEqual([DEFAULT_TEMPLATE_V2, DEFAULT_TEMPLATE]);
   });
 
   it('租賃合約的選用條款庫是原本那四條', () => {
@@ -23,21 +23,22 @@ describe('範本依合約類型查詢', () => {
     expect(optionalClausesFor('lease')).toBe(OPTIONAL_CLAUSES);
   });
 
-  it('委託管理合約的範本是委託管理契約 v1，簡化示意條文，沒有選用條款', () => {
+  it('委託管理合約的範本是委託管理租賃住宅契約書 v2，簡化示意條文，沒有選用條款，登錄保留 v1', () => {
     expect(currentTemplate('management')).toMatchObject({
       id: 'management-agreement',
-      name: '委託管理契約',
-      version: 1,
+      name: '委託管理租賃住宅契約書',
+      version: 2,
       legalReviewed: false,
     });
-    expect(templatesFor('management')).toHaveLength(1);
+    expect(templatesFor('management').map((t) => t.version)).toEqual([1, 2]);
     expect(optionalClausesFor('management')).toEqual([]);
   });
 });
 
 describe('合約綁定的範本版本', () => {
   it('依合約綁的 templateId 與 templateVersion 找到登錄的範本', () => {
-    expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 2 })).toBe(DEFAULT_TEMPLATE);
+    expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 3 })).toBe(DEFAULT_TEMPLATE);
+    expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 2 })).toBe(DEFAULT_TEMPLATE_V2);
   });
 
   it('登錄查不到的版本回 null：早期沒綁版本的草稿、已不在登錄的舊版', () => {
@@ -54,7 +55,7 @@ describe('合約綁定的範本版本', () => {
 describe('法務審閱旗標', () => {
   it('現有租賃範本是未審閱', () => {
     expect(DEFAULT_TEMPLATE.legalReviewed).toBe(false);
-    expect(isLegalReviewed('lease', { templateId: 'residential-lease', templateVersion: 2 })).toBe(false);
+    expect(isLegalReviewed('lease', { templateId: 'residential-lease', templateVersion: 3 })).toBe(false);
   });
 
   it('查不到範本一律視為未審閱', () => {
@@ -72,7 +73,7 @@ describe('審閱過的範本', () => {
   };
 
   it('旗標為 true 的範本，綁定它的合約算已審閱', () => {
-    expect(isLegalReviewed('lease', { templateId: 'residential-lease', templateVersion: 2 }, reviewed)).toBe(true);
+    expect(isLegalReviewed('lease', { templateId: 'residential-lease', templateVersion: 3 }, reviewed)).toBe(true);
   });
 
   it('審閱的是登錄的那個版本，不外溢到別的版本', () => {

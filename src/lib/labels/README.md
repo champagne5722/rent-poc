@@ -15,7 +15,10 @@
 
 ## 規則
 
-- `partyLabels`：租賃合約是甲方（出租人）、乙方（承租人）。委託管理合約是甲方（委託人）、乙方（受託人）。
+- `partyLabels`：租賃合約是甲方（出租人）、乙方（承租人）。委託管理合約是甲方（委託人）、乙方（受託人）。`partyA`、`partyB` 是法定稱謂，合約文件只印這兩個值。`partyAFull`、`partyBFull` 帶「甲方」「乙方」，只給還沒改的進度文字與表單標籤。
+- `CONTRACT_DOCUMENT_NAMES`、`documentNameOf`：四種合約的法定文件名，畫面、送簽檔名與 PDF 標題都從這裡取（MIL-204）。
+- `signerRoleTitle(role, contractType)`：簽署角色在這種合約上的稱謂。當事人是法定稱謂，執業人員是「執業人員」。取代 `SIGNER_ROLE_LABELS`（舊稱呼「甲方」「乙方」）。
+- `STATUTORY_TITLES_SINCE_VERSION`、`usesStatutoryTitles`：範本版本到哪一版起文件改印法定稱謂。
 - `statutoryTitle`：只有一種業別時，業務類型不影響稱謂。兼營時由案件的業務類型決定，`managed` 用代管業者，`master_lease` 用包租業者。兼營卻無法決定時拋 `RangeError`。傳入空陣列也拋 `RangeError`。
 - `practitionerTitle`：`rental_housing_manager` 是租賃住宅管理人員，`real_estate_broker` 是不動產經紀人，`real_estate_sales_agent` 是不動產經紀營業員。
 - `LEGACY_TERMS.everywhere` 是所有介面字串都禁用的舊用詞。`contractPdfAndLessee` 是合約 PDF、承租人端與標章另外禁用的「經理人」。`exemptPhrases` 是含禁用詞作為子字串的合法詞（「執業主體」含「業主」），掃描時必須先排除。

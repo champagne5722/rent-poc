@@ -3,7 +3,7 @@
 
 import { bindTemplate, upgradedTemplateBinding } from '../clause-library';
 import { contractEquipmentAnnex, toEquipmentAnnex } from '../equipment';
-import { TERMS, partyLabels } from '../labels';
+import { TERMS, documentNameOf, partyLabels } from '../labels';
 import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
 import type { ContractPartyRole, ContractTemplate, LeaseContractFields, LeaseTermsFields, OptionalClause } from '../types';
@@ -59,7 +59,7 @@ export function leaseMissingFieldsForSend(f: LeaseContractFields): string[] {
 
 export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
   type: 'lease',
-  documentName: '租賃合約',
+  documentName: documentNameOf('lease'),
   labels: LABELS,
   templates: TEMPLATES.lease,
   optionalClauses: OPTIONAL_CLAUSE_LIBRARIES.lease,

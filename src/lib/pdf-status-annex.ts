@@ -18,13 +18,19 @@ import { STATUS_ANNEX_STATUS_LABELS, STATUS_ANNEX_UNFILLED_LABEL, STATUS_ANNEX_L
 
 /**
  * @param signerLines 頁底簽署欄「簽章：」之前的兩行資料：執業人員的姓名與法定稱謂、執業主體。
+ * @param parties 說明文字裡填寫與同意的當事人稱呼。範本新版傳法定稱謂，沒傳是「甲方」「乙方」（MIL-204）。
  */
-export function drawStatusAnnex(w: Writer, annex: StatusAnnex, signerLines: readonly [string, string]): void {
+export function drawStatusAnnex(
+  w: Writer,
+  annex: StatusAnnex,
+  signerLines: readonly [string, string],
+  parties: { partyA: string; partyB: string } = { partyA: TERMS.partyA, partyB: TERMS.partyB },
+): void {
   const widths = STATUS_ANNEX_COLUMN_WIDTHS;
   w.addPage();
   w.center(`附件　${STATUS_ANNEX_PAGE_TITLE}`, ANNEX_TITLE_SIZE, ANNEX_TITLE_GAP_AFTER);
   w.text(
-    `本附件為本契約之一部分，即${STATUS_ANNEX_LEGAL_NAME}，記載租賃住宅交屋時之現況，由${TERMS.partyA}填寫，經${TERMS.partyB}同意，並由執業人員簽章。`,
+    `本附件為本契約之一部分，即${STATUS_ANNEX_LEGAL_NAME}，記載租賃住宅交屋時之現況，由${parties.partyA}填寫，經${parties.partyB}同意，並由執業人員簽章。`,
     BODY_SIZE,
     { gapAfter: 8 },
   );

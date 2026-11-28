@@ -4,10 +4,10 @@ import fs from 'fs';
 import path from 'path';
 import type { EquipmentAnnexRow, LeaseContractFields } from './types';
 import { REPAIR_RESPONSIBILITY_LABELS, SIGNER_ROLE_LABELS } from './types';
-import { TERMS, partyLabels } from './labels';
+import { TERMS, documentNameOf, partyLabels, signerRoleTitle } from './labels';
 
 // 條款全文與條號集中在 contract-clauses.ts：wizard 也要顯示同一組條號與勾選條款。
-import { blank, buildContractClauses, usesEquipmentAnnex } from './contract-clauses';
+import { blank, buildContractClauses, documentUsesStatutoryTitles, leaseClauseTerms, usesEquipmentAnnex } from './contract-clauses';
 import { contractEquipmentAnnex } from './equipment';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
 import { PARTY_ONLY_SEATS, evaluateRouting, printOrder, type SeatView } from './signature-routing';
@@ -176,10 +176,10 @@ export async function createPdfWriter(): Promise<Writer> {
  * 設備附件頁（ADR-0008）：另起一頁，表格欄位＝項目／數量／修繕責任／備註。
  * 列數多到一頁放不下就續頁並重畫表頭。
  */
-function drawEquipmentAnnex(w: Writer, rows: EquipmentAnnexRow[]): void {
+function drawEquipmentAnnex(w: Writer, rows: EquipmentAnnexRow[], terms: { a: string; b: string }): void {
   w.addPage();
   w.center(`附件　${ANNEX_TITLE}`, ANNEX_TITLE_SIZE, ANNEX_TITLE_GAP_AFTER);
-  w.text('本附件為本契約之一部分，所列設備由甲方於交屋時點交予乙方使用。', BODY_SIZE, { gapAfter: 8 });
+  w.text(`本附件為本契約之一部分，所列設備由${terms.a}於交屋時點交予${terms.b}使用。`, BODY_SIZE, { gapAfter: 8 });
   w.tableRow(ANNEX_COLUMNS, { head: true });
   for (const row of rows) {
     const cells = [row.name, String(row.quantity), REPAIR_RESPONSIBILITY_LABELS[row.repair], row.note || '—'];
@@ -246,11 +246,14 @@ function signatureBlockLines(
   fields: LeaseContractFields,
   practitioner: PrintedPractitioner | undefined
 ): [string, string] {
+  // 範本 v3 起印法定稱謂；v2 以下維持「甲方（出租人）」（MIL-204）
+  const statutory = documentUsesStatutoryTitles('lease', fields);
+  const partyTitle = (role: 'party_a' | 'party_b') => (statutory ? signerRoleTitle(role, 'lease') : seat.fullLabel);
   if (seat.role === 'party_a') {
-    return [`${seat.fullLabel}：${blank(fields.landlordName)}`, `Email：${blank(fields.landlordEmail)}`];
+    return [`${partyTitle('party_a')}：${blank(fields.landlordName)}`, `Email：${blank(fields.landlordEmail)}`];
   }
   if (seat.role === 'party_b') {
-    return [`${seat.fullLabel}：${blank(fields.tenantName)}`, `Email：${blank(fields.tenantEmail)}`];
+    return [`${partyTitle('party_b')}：${blank(fields.tenantName)}`, `Email：${blank(fields.tenantEmail)}`];
   }
   return practitionerBlockLines(seat, practitioner);
 }
@@ -274,11 +277,15 @@ export async function generateContractPdfWithPages(
 ): Promise<{ pdf: Uint8Array; pages: PdfPageMap }> {
   const w = await createPdfWriter();
 
-  w.center('房屋租賃契約書', 20, 10);
+  // 範本 v3 起標題用法定文件名，當事人與條文用法定稱謂；v2 以下維持原文（MIL-204）
+  const statutory = documentUsesStatutoryTitles('lease', fields);
+  const shortA = statutory ? LEASE.partyA : TERMS.partyA;
+  const shortB = statutory ? LEASE.partyB : TERMS.partyB;
+  w.center(statutory ? documentNameOf('lease') : '房屋租賃契約書', 20, 10);
   w.text(
-    `${LEASE.partyA}：${blank(fields.landlordName)}（以下簡稱${TERMS.partyA}）\n${LEASE.partyB}：${blank(
+    `${LEASE.partyA}：${blank(fields.landlordName)}（以下簡稱${shortA}）\n${LEASE.partyB}：${blank(
       fields.tenantName
-    )}（以下簡稱${TERMS.partyB}）`,
+    )}（以下簡稱${shortB}）`,
     BODY_SIZE,
     { gapAfter: 6 }
   );
@@ -302,7 +309,7 @@ export async function generateContractPdfWithPages(
   // 沒有設備附件列就不產這一頁（主約條文同步寫「本房屋無附屬設備」）。
   // 範本 v1 的合約仍把設備列在本文，沒有附件頁。
   const annex = usesEquipmentAnnex(fields) ? contractEquipmentAnnex(fields) : [];
-  if (annex.length > 0) drawEquipmentAnnex(w, annex);
+  if (annex.length > 0) drawEquipmentAnnex(w, annex, leaseClauseTerms(fields));
 
   // 現況確認附件（MIL-71）排在設備附件之後，獨立一頁。頁底的簽署欄是規則列要求在附件頁簽章的席位。
   let statusAnnexPage: number | null = null;
@@ -311,7 +318,8 @@ export async function generateContractPdfWithPages(
     drawStatusAnnex(
       w,
       attachments.statusAnnex,
-      signer ? practitionerBlockLines(signer, practitioners[signer.ruleId]) : practitionerBlockLines(UNSPECIFIED_PRACTITIONER_SEAT, undefined)
+      signer ? practitionerBlockLines(signer, practitioners[signer.ruleId]) : practitionerBlockLines(UNSPECIFIED_PRACTITIONER_SEAT, undefined),
+      statutory ? { partyA: LEASE.partyA, partyB: LEASE.partyB } : undefined
     );
     statusAnnexPage = w.doc.getPageCount() - 1;
   }

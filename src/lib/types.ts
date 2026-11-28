@@ -527,10 +527,18 @@ export type ContractFields =
   | MasterLeaseContractFields
   | SubleaseContractFields;
 
-// 簽署角色（ADR-0010）：簽署人在文件上的地位。畫面文字一律從 SIGNER_ROLE_LABELS 取。
+// 簽署角色（ADR-0010）：簽署人在文件上的地位。`party_a`、`party_b` 是平台內部的角色鍵，不是顯示的稱謂。
 export const SIGNER_ROLES = ['party_a', 'party_b', 'practitioner'] as const;
 export type SignerRole = (typeof SIGNER_ROLES)[number];
 
+/**
+ * 簽署角色的舊稱呼：當事人是「甲方」「乙方」，與合約類型無關。
+ * 合約文件與簽署欄一律用法定稱謂（ADR-0030 決議 7、MIL-204），從 `src/lib/labels` 的 `signerRoleTitle(role, contractType)` 取。
+ * 這個常數只留給還沒改的進度文字、通知與事件備註（B1：已寫入資料庫的備註不改），不得用在新程式碼與合約文件。
+ * 呼叫端的清單由 `src/lib/signer-role-labels.guard.test.ts` 守住：新增呼叫端或清單過期都會失敗。
+ *
+ * @deprecated 用 `signerRoleTitle(role, contractType)`。
+ */
 export const SIGNER_ROLE_LABELS: Record<SignerRole, string> = {
   party_a: '甲方',
   party_b: '乙方',
