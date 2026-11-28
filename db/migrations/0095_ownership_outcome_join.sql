@@ -75,6 +75,12 @@ ALTER TABLE registry.ownership_roster_links DROP CONSTRAINT ownership_roster_lin
 ALTER TABLE registry.ownership_roster_links ADD PRIMARY KEY (roster_id, node_id);
 CREATE INDEX ownership_roster_links_by_row ON registry.ownership_roster_links (roster_id, row_no);
 
+-- 加入的共有人自己那份謄本的列印日期。寫所有權部的那一方（先成立的一方）這個欄位是 NULL，他的列印日期就是所有權部的。
+-- 為什麼：加入的一方讀到的是既有的那一份所有權部。它的列印日期是別人謄本的日期。
+-- 讓他看到不是自己交的謄本的日期，他就能推知另一位共有人已經在平台上（story 24）。所以他讀到的日期改用這個欄位。
+-- 只增不改，與其他欄位相同。
+ALTER TABLE registry.ownership_roster_links ADD COLUMN printed_on date CHECK (printed_on IS NULL OR printed_on >= DATE '1900-01-01');
+
 -- 誰能觸發：任何對這張表的 INSERT。app_rw 沒有這張表的權限，實際只有定義者函式與 app_owner。
 -- 檢查兩件事，違反時丟 23505：
 --   1. 這一列已有別的活的對應。
@@ -579,8 +585,8 @@ BEGIN
        AND v.building_no = v_sub.building_no AND v.sub_no = v_sub.sub_no;
     INSERT INTO registry.verified_ownership_keys (node_id, org_id, anchor_id, city_code, town_code, section_code, building_no, sub_no, coexist_roster_id)
     VALUES (v_node.id, v_org, v_node.anchor_id, v_sub.city_code, v_sub.town_code, v_sub.section_code, v_sub.building_no, v_sub.sub_no, v_join_rost);
-    INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id)
-    VALUES (v_join_rost, v_join_row, v_org, v_node.id);
+    INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id, printed_on)
+    VALUES (v_join_rost, v_join_row, v_org, v_node.id, (v_roster ->> 'printed_on')::date);
     PERFORM registry.merge_anchor_into_survivor(v_node.anchor_id, v_survivor);
   ELSIF v_outcome = 'verified' THEN
     INSERT INTO registry.verified_ownership_keys (node_id, org_id, anchor_id, city_code, town_code, section_code, building_no, sub_no)
@@ -625,6 +631,8 @@ GRANT EXECUTE ON FUNCTION registry.decide_ownership_check(text, boolean, boolean
 -- 簽名、授權、回傳與其他規則不變。差異只有 is_mine：只算活的節點的對應。
 -- 活的節點是指在 verified_ownership_keys 有列。同一個組織失效後重新核對，舊節點留下的對應不再算成他的那一列。
 -- 加入為共有人的組織沿合併鏈讀到存續物件的那一份所有權部，每一列的 is_mine 照對應算：他自己那一列是 true。
+-- printed_on：呼叫者自己活的對應有列印日期時回它（加入的共有人，是他自己謄本的日期），否則回所有權部的。
+--   先成立的一方的對應沒有這個欄位，所以他的回應不變。
 -- 先成立的一方的回應在別人加入前後逐位元相同：他的那一列還是 true，其他列還是 false。
 CREATE OR REPLACE FUNCTION registry.get_ownership_roster(p_unit_id text)
 RETURNS TABLE (
@@ -677,7 +685,15 @@ AS $$
      ORDER BY r.printed_on DESC, r.recorded_at DESC, r.id DESC
      LIMIT 1
   )
-  SELECT l.ownership_type, l.printed_on, true, l.row_count, w.row_no, w.registration_seq, w.holder_masked,
+  SELECT l.ownership_type,
+         coalesce(
+           (SELECT k.printed_on FROM registry.ownership_roster_links k
+              JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
+             WHERE k.roster_id = l.id AND k.printed_on IS NOT NULL
+               AND k.org_id = nullif(current_setting('app.org_id', true), '')
+             ORDER BY k.linked_at DESC, k.node_id LIMIT 1),
+           l.printed_on),
+         true, l.row_count, w.row_no, w.registration_seq, w.holder_masked,
          w.share_num, w.share_den, w.share_presumed,
          EXISTS (
            SELECT 1 FROM registry.ownership_roster_links k

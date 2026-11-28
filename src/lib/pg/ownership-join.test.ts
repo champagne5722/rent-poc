@@ -248,6 +248,27 @@ describe('規則 2：弟弟加入王先生已成立的物件', () => {
     expect(submittable).toEqual([{ submittable_unit_ids: b.unitId }]);
   });
 
+  it('弟弟讀到的列印日期是自己謄本的，王先生讀到的仍是自己的，營運者讀到所有權部本身的', async () => {
+    const { a, buildingNo } = await wangEstablished(); // 王先生的謄本列印日期是 2026-11-20
+    const b = await applied(orgB, partyB, buildingNo);
+    expect((await decideWith(orgB, b.itemId, twoHalves(2, '2026-11-25'))).outcome).toBe('verified');
+    const printed = (orgId: string, partyId: string, unitId: string) =>
+      asMember(orgId, partyId, async (tx) => (await tx.query<Row>('SELECT DISTINCT printed_on::text AS d FROM registry.get_ownership_roster($1)', [unitId])).rows);
+    expect(await printed(orgB, partyB, b.unitId)).toEqual([{ d: '2026-11-25' }]);
+    expect(await printed(orgA, partyA, a.unitId)).toEqual([{ d: '2026-11-20' }]);
+    expect((await ownerRows('SELECT printed_on::text AS d, node_id FROM registry.ownership_roster_links ORDER BY row_no')).map((r) => r.d)).toEqual([null, '2026-11-25']);
+    const forItem = await asPlatform(async (tx) => (await tx.query<{ r: Row }>('SELECT registry.ownership_roster_for_item($1) AS r', [b.itemId])).rows[0].r);
+    expect(forItem.printed_on).toBe('2026-11-20');
+    // 弟弟的節點失效後，他讀不到所有權部，王先生不受影響
+    await owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgB]);
+      await db.query('SELECT registry.lapse_ownership_node($1)', [b.nodeId]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    expect(await readRoster(orgB, partyB, b.unitId)).toEqual([]);
+    expect(await printed(orgA, partyA, a.unitId)).toEqual([{ d: '2026-11-20' }]);
+  });
+
   it('營運者讀弟弟的項目：讀得到加入的那一份所有權部，申請人是第 2 列', async () => {
     const { b } = await brotherJoins();
     const r = await asPlatform(async (tx) => (await tx.query<{ r: Row }>('SELECT registry.ownership_roster_for_item($1) AS r', [b.itemId])).rows[0].r);

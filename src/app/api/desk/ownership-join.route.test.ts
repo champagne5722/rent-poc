@@ -115,6 +115,7 @@ async function observe(party: Party) {
   const get = async (res: Response) => ({ status: res.status, body: await json(res) });
   const property = await get(await getOne(new NextRequest('http://localhost/x'), ctx(party.propertyId)));
   const list = await get(await getList(new NextRequest('http://localhost/api/properties')));
+  const grouped = await get(await getList(new NextRequest('http://localhost/api/properties?group=object')));
   const roster = await get(await getRoster(new NextRequest('http://localhost/x'), ctx(party.propertyId)));
   const notifications = await get(await getNotifications(new NextRequest('http://localhost/api/notifications')));
   const registrations = await get(await getRegistrations());
@@ -124,7 +125,7 @@ async function observe(party: Party) {
     events: (await tx.query('SELECT actor_type, actor_id, action, object_type, object_id, payload FROM audit.events ORDER BY seq')).rows,
     nodes: (await tx.query('SELECT id, anchor_id, status, key_match, holder_match, holder_masked FROM org.ownership_nodes ORDER BY created_at')).rows,
   }));
-  return { property, list, roster, notifications, registrations, ...rows };
+  return { property, list, grouped, roster, notifications, registrations, ...rows };
 }
 
 const ULID = /[0-9A-HJKMNP-TV-Z]{26}/g;
@@ -313,28 +314,34 @@ describe('不洩漏：弟弟加入前後（驗收：滲透測試）', () => {
     expect(await observe(a)).toEqual(before);
   });
 
-  it('弟弟通過（規則 2）與弟弟單獨通過（規則 1）：回應的形狀、通知與 email 的文字逐位元相同', async () => {
+  it('弟弟通過（規則 2）與弟弟單獨通過（規則 1），同樣的輸入：讀取面的回應逐位元相同', async () => {
+    // 弟弟的謄本列印日期（11-25）與王先生的（11-20）不同。他讀到的必須是自己謄本的日期
+    const brotherRoster = twoHalves(2, '2026-11-25');
     // 規則 2：王先生先通過，弟弟加入
     await wangEstablished();
     const brother = await submitted(kit.kit.orgB);
     await actAsOperator();
-    expect((await decide(brother.itemId, 2)).status).toBe(200);
+    expect((await decide(brother.itemId, 2, { roster: brotherRoster })).status).toBe(200);
     const joined = await observe(brother);
 
-    // 規則 1：只有弟弟一個人，同樣的所有權部，同樣通過
+    // 規則 1：只有弟弟一個人，同樣的輸入，同樣通過
     await kit.reset();
     const alone = await submitted(kit.kit.orgB);
     await actAsOperator();
-    expect((await decide(alone.itemId, 2)).status).toBe(200);
+    expect((await decide(alone.itemId, 2, { roster: brotherRoster })).status).toBe(200);
     const baseline = await observe(alone);
 
+    // 物件列表、詳情（階段、單位、所有權的區塊）、分組列表、所有權部、登錄申請列表、通知列表、email、稽核事件、節點，全部相同
     expect(shape(joined)).toEqual(shape(baseline));
-    // 確認比對有東西：站內通知一則、email 一封、所有權部兩列、階段是物件
+    for (const key of Object.keys(baseline) as Array<keyof typeof baseline>) expect(shape(joined[key]), key).toEqual(shape(baseline[key]));
+    // 確認比對有東西：站內通知一則、email 一封、所有權部兩列、列印日期是弟弟自己的
     expect(joined.notificationRows).toHaveLength(1);
     expect(joined.emailRows).toHaveLength(1);
     expect(joined.notificationRows).toEqual(baseline.notificationRows.map((r) => ({ ...r, link_path: expect.any(String) })));
     expect(joined.emailRows).toEqual(baseline.emailRows);
     expect(joined.roster.body.data.rows).toHaveLength(2);
+    expect(joined.roster.body.data.printed_on).toBe('2026-11-25');
+    expect(baseline.roster.body.data.printed_on).toBe('2026-11-25');
     expect(joined.property.body.data.stage).toBe(baseline.property.body.data.stage);
   });
 
