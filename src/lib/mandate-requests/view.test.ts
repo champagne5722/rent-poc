@@ -43,6 +43,7 @@ const practiceRequest = (status: MandateRequestStatus, extra: Partial<PracticeMa
   draft: null,
   transcript_file_name: null,
   unit_count: null,
+  units: [],
   ...extra,
 });
 

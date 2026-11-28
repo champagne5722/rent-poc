@@ -48,10 +48,28 @@ interface Row {
   archived_at: Date | null;
   created_at: Date;
   updated_at: Date | null;
+  /** 空值是組織自己登錄的列。有值是業者接受申請時建立的列（migration 0100），讀取政策保證申請現在有效。不得進回應。 */
+  source_request_id: string | null;
 }
 
 const COLUMNS =
-  'id, rental_unit_id, name, address, type, size, default_rent, note, equipment, archived_at, created_at, updated_at';
+  'id, rental_unit_id, name, address, type, size, default_rent, note, equipment, archived_at, created_at, updated_at, source_request_id';
+
+/**
+ * 業者因為申請而看得到的物件（有來源的列）是唯讀的：業者不能修改、刪除、封存、補建號或送謄本（MIL-210 後半）。
+ * 資料庫的政策與觸發器是第二道。route 轉成 409 與固定文字。
+ */
+export class SourcePropertyReadOnlyError extends Error {
+  constructor() {
+    super('這個物件來自屋主的申請，不能修改');
+  }
+}
+
+/** 這一列是不是有來源的列。找不到（含別的組織的、申請已無效的）回 false，讓呼叫端照原本的「不存在」處理。 */
+export async function isSourceProperty(tx: OrgTx, id: string): Promise<boolean> {
+  const { rows } = await tx.query<{ source_request_id: string | null }>('SELECT source_request_id FROM org.properties WHERE id = $1', [id]);
+  return rows[0]?.source_request_id != null;
+}
 
 /** 物件已合併或停用，或文件正在核對，不能修正建號。通過核對後修正建號改送審核台（MIL-201），不丟這個錯。 */
 export class AnchorKeyLockedError extends Error {
@@ -233,15 +251,20 @@ async function loadFacts(tx: OrgTx, rows: readonly Row[]): Promise<Map<string, P
   const anchors = await fetchAnchors(tx, unitIds);
   const units = await fetchUnits(tx, unitIds);
   const nodes = await fetchCurrentNodeStatuses(tx, [...new Set([...anchors.values()].map((a) => a.anchorId))]);
+  // 有來源的列（業者因為申請而看得到的物件）沒有自己的節點。讀得到這一列就代表申請現在有效，物件已成立而且屋主的節點還活著
+  // （讀取政策與 registry.get_anchors_for_units 都用 registry.request_valid_for_unit），所以核對狀態是已核對。
+  // 自己登錄的列（沒有來源）不受影響。
+  const viaRequest = new Set(rows.filter((r) => r.source_request_id !== null).map((r) => r.rental_unit_id));
   return new Map(
     rows.map((r) => {
       const found = anchors.get(r.rental_unit_id);
+      const nodeStatus: OwnershipStatus | null = !found ? null : viaRequest.has(r.rental_unit_id) ? 'verified' : (nodes.get(found.anchorId) ?? null);
       return [
         r.rental_unit_id,
         {
           anchor: found?.anchor ?? null,
           unit: units.get(r.rental_unit_id) ?? null,
-          nodeStatus: found ? (nodes.get(found.anchorId) ?? null) : null,
+          nodeStatus,
           established: found?.established ?? false,
         },
       ];
@@ -473,11 +496,12 @@ const SET_KEY_SAVEPOINT = 'set_anchor_key';
  * 登錄事件寫在登錄建號之前，原因同 registerProperty。撞到自己組織時，savepoint 連同事件一起退掉。
  */
 export async function setPropertyAnchorKey(tx: OrgTx, propertyId: string, key: AnchorKey): Promise<SetAnchorKeyResult> {
-  const { rows } = await tx.query<{ rental_unit_id: string }>(
-    'SELECT rental_unit_id FROM org.properties WHERE id = $1 FOR UPDATE',
+  const { rows } = await tx.query<{ rental_unit_id: string; source_request_id: string | null }>(
+    'SELECT rental_unit_id, source_request_id FROM org.properties WHERE id = $1 FOR UPDATE',
     [propertyId],
   );
   if (!rows[0]) return { kind: 'not_found' };
+  if (rows[0].source_request_id !== null) throw new SourcePropertyReadOnlyError();
   const unitId = rows[0].rental_unit_id;
   const current = await fetchUnitAnchor(tx, unitId);
   if (!current) return { kind: 'not_found' };
@@ -514,6 +538,7 @@ export async function updateProperty(tx: OrgTx, id: string, input: PropertyInput
   // 鎖住這一列再讀：兩個修改重疊時，後到的看到的是前一個提交後的值，稽核的 changed 才不會漏
   const { rows: current } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties WHERE id = $1 FOR UPDATE`, [id]);
   if (!current[0]) return null;
+  if (current[0].source_request_id !== null) throw new SourcePropertyReadOnlyError();
   const facts = (await loadFacts(tx, current)).get(current[0].rental_unit_id)!;
   const before = toProperty(current[0], { anchor: null, unit: null, nodeStatus: null, established: false });
   const touchesEquipment = JSON.stringify(before.equipment) !== JSON.stringify(input.equipment);
@@ -582,11 +607,12 @@ const REMOVE_SAVEPOINT = 'remove_property';
  * 「有沒有案件」問 contract-links.ts 的接縫，它在同一個交易內查 org.cases 與 org.contracts。
  */
 export async function removeProperty(tx: OrgTx, id: string): Promise<RemovePropertyResult> {
-  const { rows } = await tx.query<{ rental_unit_id: string; archived_at: Date | null }>(
-    'SELECT rental_unit_id, archived_at FROM org.properties WHERE id = $1 FOR UPDATE',
+  const { rows } = await tx.query<{ rental_unit_id: string; archived_at: Date | null; source_request_id: string | null }>(
+    'SELECT rental_unit_id, archived_at, source_request_id FROM org.properties WHERE id = $1 FOR UPDATE',
     [id],
   );
   if (!rows[0]) return 'not_found';
+  if (rows[0].source_request_id !== null) throw new SourcePropertyReadOnlyError();
   const { rental_unit_id: unitId, archived_at: archivedAt } = rows[0];
 
   const archive = async (): Promise<RemovePropertyResult> => {

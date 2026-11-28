@@ -55,6 +55,19 @@ export async function acceptMandateRequest(tx: OrgTx, id: string, managerEmploym
   const outcome = rows[0].outcome;
   if (outcome === 'accepted') {
     await appendAudit(tx, { action: 'request.accept', object: { type: 'mandate_request', id }, payload: { employment_id: managerEmploymentId } });
+    // 函式在接受的同一個交易為業者組織建營運資料列。每一列寫一筆事件，寫在業者自己的鏈。
+    // payload 只放租賃單位 ID 與申請 ID：不放屋主組織 ID、名稱與地址。讀到的列是業者組織自己的，RLS 只回這一份申請的來源列
+    const { rows: created } = await tx.query<{ id: string; rental_unit_id: string }>(
+      'SELECT id, rental_unit_id FROM org.properties WHERE source_request_id = $1 ORDER BY id',
+      [id],
+    );
+    for (const row of created) {
+      await appendAudit(tx, {
+        action: 'property.source_create',
+        object: { type: 'property', id: row.id },
+        payload: { rental_unit_id: row.rental_unit_id, request_id: id },
+      });
+    }
   }
   return outcome;
 }

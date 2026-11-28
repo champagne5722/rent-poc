@@ -8,6 +8,7 @@ import type {
   MandateRequestKind,
   MandateRequestLinkView,
   PracticeMandateRequest,
+  PracticeRequestUnit,
 } from '../types';
 import { generateRequestCode, hashRequestCode, requestLinkPath } from './code';
 import { KIND_LABEL } from './messages';
@@ -52,7 +53,7 @@ export function factsOf(row: {
 
 export const iso = (value: Date | null): string | null => (value ? value.toISOString() : null);
 
-function toPracticeView(row: PracticeRow, now: Date): PracticeMandateRequest {
+function toPracticeView(row: PracticeRow, now: Date, units: PracticeRequestUnit[] = []): PracticeMandateRequest {
   const facts = factsOf(row);
   const status = effectiveStatus(facts, now);
   return {
@@ -72,6 +73,7 @@ function toPracticeView(row: PracticeRow, now: Date): PracticeMandateRequest {
     draft: status === 'expired' ? null : row.draft,
     transcript_file_name: status === 'expired' ? null : row.transcript_file_name,
     unit_count: row.unit_count,
+    units,
   };
 }
 
@@ -108,16 +110,40 @@ export async function createMandateRequest(
   return { ...view, link_path: requestLinkPath(code) };
 }
 
+/**
+ * 業者因為申請而看得到的營運資料列，依申請分組。讀的是業者自己組織的 org.properties，RLS 只回申請現在有效的來源列
+ * （接受之前、結束、失效、案件終止、屋主賣掉房子之後沒有列），所以不需要另外判定有效。
+ */
+async function listUnitsOfRequests(tx: OrgTx, requestIds: readonly string[]): Promise<Map<string, PracticeRequestUnit[]>> {
+  if (requestIds.length === 0) return new Map();
+  const { rows } = await tx.query<{ source_request_id: string; id: string; rental_unit_id: string; name: string; address: string }>(
+    `SELECT source_request_id, id, rental_unit_id, name, address
+       FROM org.properties
+      WHERE source_request_id = ANY($1::text[])
+      ORDER BY source_request_id, id`,
+    [[...requestIds]],
+  );
+  const grouped = new Map<string, PracticeRequestUnit[]>();
+  for (const row of rows) {
+    const unit = { property_id: row.id, rental_unit_id: row.rental_unit_id, name: row.name, address: row.address };
+    grouped.set(row.source_request_id, [...(grouped.get(row.source_request_id) ?? []), unit]);
+  }
+  return grouped;
+}
+
 /** 業者自己的申請，最新的 200 筆。 */
 export async function listPracticeRequests(tx: OrgTx, now: Date): Promise<PracticeMandateRequest[]> {
   const { rows } = await tx.query<PracticeRow>(`SELECT ${PRACTICE_COLUMNS} FROM registry.mandate_requests_for_practice(NULL, $1)`, [now]);
-  return rows.map((row) => toPracticeView(row, now));
+  const units = await listUnitsOfRequests(tx, rows.map((row) => row.request_id));
+  return rows.map((row) => toPracticeView(row, now, units.get(row.request_id)));
 }
 
 /** 業者讀自己的一份申請。別的組織的與不存在的申請都回 null。 */
 export async function getPracticeRequest(tx: OrgTx, id: string, now: Date): Promise<PracticeMandateRequest | null> {
   const { rows } = await tx.query<PracticeRow>(`SELECT ${PRACTICE_COLUMNS} FROM registry.mandate_requests_for_practice($1, $2)`, [id, now]);
-  return rows[0] ? toPracticeView(rows[0], now) : null;
+  if (!rows[0]) return null;
+  const units = await listUnitsOfRequests(tx, [id]);
+  return toPracticeView(rows[0], now, units.get(id));
 }
 
 /**

@@ -5,8 +5,16 @@ import { inOrgTx, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 import { getOwnershipNodeStatus } from '@/lib/ownership';
 import { REKEY_LOCKED_WHILE_PENDING_MESSAGE, REKEY_REVIEW_MESSAGE } from '@/lib/ownership/messages';
-import { AnchorKeyLockedError, AnchorKeyRejectedError, getProperty, parseAnchorKey, setPropertyAnchorKey } from '@/lib/properties';
+import {
+  AnchorKeyLockedError,
+  AnchorKeyRejectedError,
+  SourcePropertyReadOnlyError,
+  getProperty,
+  parseAnchorKey,
+  setPropertyAnchorKey,
+} from '@/lib/properties';
 import { propertyNotFound } from '@/lib/properties/not-found';
+import { propertyReadOnly } from '@/lib/properties/source-read-only';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -56,6 +64,8 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     // 例外讓交易回滾（PostgreSQL 在函式丟錯後交易已中止）
     if (error instanceof AnchorKeyLockedError) return jsonError(409, error.message);
     if (error instanceof AnchorKeyRejectedError) return jsonError(400, error.message);
+    // 業者因為申請而看得到的物件是唯讀的，不能補建號（MIL-210 後半）
+    if (error instanceof SourcePropertyReadOnlyError) return propertyReadOnly();
     throw error;
   }
 }

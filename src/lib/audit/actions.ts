@@ -55,6 +55,7 @@ export const AUDIT_ACTIONS = [
   'property.anchor_collision_limited', // MIL-144：24 小時內的撞號回應超過上限，建立失敗。MIL-196 起不再寫入：超過次數改為審核台的內部警示。MIL-221 起連警示也沒有。名稱保留，因為已寫入的事件刪不掉
   'property.registration_withdraw', // MIL-221：收回登錄申請，寫在收回者自己的鏈。payload 只放租賃單位 ID，不放建號與地址。有沒有衝突個案不影響這筆事件
   'property.sublet_create', // MIL-145：新增分租單位，payload 只放租賃單位 ID 與單位後綴，不放房號與地址
+  'property.source_create', // MIL-210 後半：業者接受申請時，為申請含的租賃單位在業者組織建營運資料，寫在業者的鏈。payload 只放租賃單位 ID 與申請 ID，不放屋主組織與地址
   'property.archive', // MIL-145：有合約的物件刪除時改為封存，payload 只放租賃單位 ID
   'ownership.roster.record', // MIL-223：核對通過時記錄所有權部，寫在登錄方自己的鏈。payload 只放共有的類型、列數與列印日期，不放遮罩姓名
   'ownership.conflict.open', // MIL-208：兩方都通過核對，衝突個案建立。只寫在平台組織的鏈（由資料庫函式寫入）。payload 只放項目編號與雙方的組織 ID

@@ -932,6 +932,20 @@ export interface PracticeMandateRequest {
   transcript_file_name: string | null;
   /** 屋主送出後才有數字。送出前是 null。 */
   unit_count: number | null;
+  /**
+   * 接受後，申請現在有效時，業者組織自己的營運資料列（MIL-210 後半）。接受之前、結束、失效、案件終止與屋主賣掉房子之後是空陣列。
+   * 只有地址、名稱與租賃單位。不含屋主、謄本與其他共有人的任何資料。
+   */
+  units: PracticeRequestUnit[];
+}
+
+/** 業者因為申請而看得到的租賃單位（業者組織自己的營運資料列）。名稱第一版與地址相同，不是屋主的自訂名稱。 */
+export interface PracticeRequestUnit {
+  /** 業者組織的營運資料 ID（org.properties.id）。 */
+  property_id: string;
+  rental_unit_id: string;
+  name: string;
+  address: string;
 }
 
 /** 產生連結的回應（POST /api/mandate-requests，201）。碼與連結只在這一次回應出現，之後沒有地方能取回。 */

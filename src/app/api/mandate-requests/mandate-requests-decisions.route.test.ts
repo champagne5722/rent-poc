@@ -536,12 +536,28 @@ describe('結束已接受的申請（POST end）', () => {
   });
 });
 
-describe('業者在接受前後都讀不到屋主的物件（第二塊才開）', () => {
-  it.each(['接受之後', '接受再結束之後', '接受後 31 天失效之後', '送出後 8 天失效之後'] as const)('%s：物件列表、物件詳情、物件的案件列表都讀不到', async (stage) => {
+// MIL-210 後半資料段一：接受之後，業者的組織有自己的營運資料列，讀得到物件。其餘階段與別家業者讀不到。
+// 完整的不洩漏與寫入拒絕在 practice-visibility.route.test.ts。
+describe('業者在接受前後讀物件', () => {
+  it('接受之後：業者讀得到物件列表與詳情，別家業者讀不到', async () => {
+    const { id, propertyId } = await submitted();
+    asPractice();
+    expect((await accept(id)).status).toBe(200);
+    const list = (await json(await getProperties())).data as Array<{ id: string; name: string; stage: string }>;
+    expect(list).toHaveLength(1);
+    expect(list[0].stage).toBe('property');
+    // 業者看到的是自己組織的那一列，不是屋主的列
+    expect(list[0].id).not.toBe(propertyId);
+    asPractice(rival);
+    expect(((await json(await getProperties())).data as unknown[]).length).toBe(0);
+    expect((await getPropertyOne(jsonRequest('/x', 'GET'), ctx(list[0].id))).status).toBe(404);
+  });
+
+  it.each(['接受再結束之後', '接受後 31 天失效之後', '送出後 8 天失效之後', '接受之前'] as const)('%s：物件列表、物件詳情、物件的案件列表都讀不到', async (stage) => {
     const { id, propertyId } = await submitted();
     if (stage === '送出後 8 天失效之後') {
       await ageSubmitted(id, 8);
-    } else {
+    } else if (stage !== '接受之前') {
       asPractice();
       expect((await accept(id)).status).toBe(200);
       if (stage === '接受再結束之後') expect((await end(id)).status).toBe(200);

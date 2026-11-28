@@ -25,9 +25,12 @@ interface PropertyAnchorRow {
 }
 
 /** 物件所屬的錨點。物件不存在（含別的組織的）回 null。建號用呼叫者看到的鍵（撞號時是宣稱的鍵）。 */
-async function lookupAnchor(tx: OrgTx, propertyId: string): Promise<{ anchorId: string; hasKey: boolean; archived: boolean } | null> {
-  const { rows: props } = await tx.query<{ rental_unit_id: string; archived_at: Date | null }>(
-    'SELECT rental_unit_id, archived_at FROM org.properties WHERE id = $1',
+async function lookupAnchor(
+  tx: OrgTx,
+  propertyId: string,
+): Promise<{ anchorId: string; hasKey: boolean; archived: boolean; viaRequest: boolean } | null> {
+  const { rows: props } = await tx.query<{ rental_unit_id: string; archived_at: Date | null; source_request_id: string | null }>(
+    'SELECT rental_unit_id, archived_at, source_request_id FROM org.properties WHERE id = $1',
     [propertyId],
   );
   if (!props[0]) return null;
@@ -36,7 +39,8 @@ async function lookupAnchor(tx: OrgTx, propertyId: string): Promise<{ anchorId: 
     [[props[0].rental_unit_id]],
   );
   if (!rows[0]) return null;
-  return { anchorId: rows[0].anchor_id, hasKey: rows[0].building_no !== null, archived: props[0].archived_at !== null };
+  // viaRequest：業者因為有效的申請而看得到的列（MIL-210 後半）。它沒有自己的所有權節點，也不能送謄本
+  return { anchorId: rows[0].anchor_id, hasKey: rows[0].building_no !== null, archived: props[0].archived_at !== null, viaRequest: props[0].source_request_id !== null };
 }
 
 interface NodeRow {
@@ -118,6 +122,22 @@ interface GateRow {
 const filled = (value: string | null): boolean => value !== null && value.trim() !== '';
 
 /**
+ * 業者因為一份有效的申請看得到這個租賃單位時的核對事實。沒有有效的申請回 null（與沒有節點相同，看不出原因）。
+ * 函式回 verified 以外的狀態時，一律合成「待核對」：失敗與待核對對業者沒有差別，也不洩漏屋主的核對結果。
+ */
+async function acceptedUnitVerification(
+  tx: OrgTx,
+  rentalUnitId: string,
+): Promise<{ established: boolean; status: OwnershipStatus } | null> {
+  const { rows } = await tx.query<{ established: boolean; status: string }>(
+    'SELECT established, status FROM registry.accepted_unit_verification($1)',
+    [rentalUnitId],
+  );
+  if (!rows[0]) return null;
+  return { established: rows[0].established, status: rows[0].status === 'verified' ? 'verified' : 'pending_verification' };
+}
+
+/**
  * 建立案件與送簽的唯一讀取入口（MIL-205，ADR-0028 決議 5）：這個組織對這個租賃單位有沒有已驗證的所有權節點。
  * 由租賃單位找到錨點，再找呼叫者組織在該錨點的節點。節點只讀自己組織的（RLS），所以別的組織的租賃單位、
  * 不存在的租賃單位與沒有節點的結果相同：`nodeStatus` 是 null。
@@ -137,7 +157,13 @@ export async function getOwnershipGate(tx: OrgTx, rentalUnitId: string): Promise
   );
   const row = rows[0];
   if (!row) return { established: false, nodeStatus: null, node: null };
-  if (row.node_id === null || row.status === null) return { established: row.established, nodeStatus: null, node: null };
+  if (row.node_id === null || row.status === null) {
+    // 自己沒有節點：業者因為有效的申請而看得到這個單位時，由申請決定（MIL-210 後半，主控 2026-11-29 的決定 8）。
+    // 函式只回已成立與 verified，不回謄本、登記名義人與屋主。其他情況（沒有申請、申請無效）零列，結果與沒有節點相同。
+    const viaRequest = await acceptedUnitVerification(tx, rentalUnitId);
+    if (viaRequest) return { established: viaRequest.established, nodeStatus: viaRequest.status, node: null, viaRequest: true };
+    return { established: row.established, nodeStatus: null, node: null };
+  }
   const trustRegistered = row.has_trust === true;
   const trustItemsProvided: TrustItem[] = [];
   if (trustRegistered) {
@@ -227,23 +253,25 @@ function messagesFor(node: NodeRow | null): string[] {
 export async function getPropertyOwnership(tx: OrgTx, propertyId: string, partyId: string): Promise<PropertyOwnership | null> {
   const anchor = await lookupAnchor(tx, propertyId);
   if (!anchor) return null;
-  const node = await findActiveNode(tx, anchor.anchorId);
+  // 業者因為申請而看得到的物件：核對狀態是已核對（讀得到就代表申請現在有效），沒有自己的節點，也不能送謄本。
+  // 不回謄本、登記名義人、核對時間與送件。屋主的核對結果對業者只有「已核對」這一個狀態
+  const node = anchor.viaRequest ? null : await findActiveNode(tx, anchor.anchorId);
   const submissions = node ? await listSubmissions(tx, node.id) : [];
   const notice = currentNotice(NOTICE_CATALOG, TRANSCRIPT_NOTICE);
   const consent = await latestConsent(tx, { notice: TRANSCRIPT_NOTICE, subject: { partyId } });
 
   return {
     property_id: propertyId,
-    verification_status: toPropertyVerificationStatus(node?.status ?? null),
+    verification_status: toPropertyVerificationStatus(anchor.viaRequest ? 'verified' : (node?.status ?? null)),
     node_status: node?.status ?? null,
-    messages: messagesFor(node),
-    verified_note: node?.status === 'verified' ? VERIFIED_NOTE : null,
+    messages: anchor.viaRequest ? [VERIFIED_NOTE] : messagesFor(node),
+    verified_note: node?.status === 'verified' || anchor.viaRequest ? VERIFIED_NOTE : null,
     checked_at: node?.checked_at ? node.checked_at.toISOString() : null,
     holder_masked: node?.status === 'verified' || node?.status === 'failed' ? node.holder_masked : null,
     submission: submissions[0] ?? null,
     submission_count: submissions.length,
     has_key: anchor.hasKey,
-    can_submit: anchor.hasKey && !anchor.archived && (node === null || node.status === 'failed'),
+    can_submit: !anchor.viaRequest && anchor.hasKey && !anchor.archived && (node === null || node.status === 'failed'),
     consent: {
       notice_type: TRANSCRIPT_NOTICE,
       version: notice.version,
@@ -276,7 +304,8 @@ export type PrecheckResult =
 /** 送件前的檢查。順序固定：物件存在、未封存、有建號、已同意告知、節點狀態。 */
 export async function precheckSubmission(tx: OrgTx, propertyId: string, partyId: string): Promise<PrecheckResult> {
   const anchor = await lookupAnchor(tx, propertyId);
-  if (!anchor) return { ok: false, reason: 'not_found' };
+  // 業者因為申請而看得到的物件不能送謄本：它不是所有權人。回應與找不到物件相同
+  if (!anchor || anchor.viaRequest) return { ok: false, reason: 'not_found' };
   if (anchor.archived) return { ok: false, reason: 'archived' };
   if (!anchor.hasKey) return { ok: false, reason: 'no_key' };
   const consent = await latestConsent(tx, { notice: TRANSCRIPT_NOTICE, subject: { partyId } });

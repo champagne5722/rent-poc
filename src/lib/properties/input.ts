@@ -31,6 +31,8 @@ const fail = (error: string): PropertyInputResult => ({ ok: false, error });
 
 export function parsePropertyInput(body: unknown): PropertyInputResult {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return fail('請求內容格式有誤');
+  // 有來源的物件只能在業者接受申請時由資料庫建立。帶 source_request_id 直接拒絕，不忽略（MIL-210 後半）
+  if ('source_request_id' in body) return fail('請求內容格式有誤');
   const { name, address, type, size, default_rent, note, equipment, anchor } = body as Record<string, unknown>;
 
   if (typeof name !== 'string' || !name.trim() || typeof address !== 'string' || !address.trim()) {

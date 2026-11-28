@@ -3,6 +3,7 @@
 // 寫在 migration 0086 的函式註解，與 Linear MIL-206 的留言。
 // 這些函式的參數是申請 ID 或碼的雜湊，不是物件、錨點或租賃單位 ID，所以沒有「A 組織的物件」可探測，probe 填 null。
 // 跨組織與無效碼的逐位元比對寫在 src/lib/pg/mandate-requests-schema.test.ts 與 src/app/api/mandate-requests 的 route 測試。
+import { newUlid } from '../ulid';
 import type { DefinerOnlyTable, RegistryFunctionCase, RegistryTableCase, RlsRegistration } from './types';
 
 const registryTables: Record<string, RegistryTableCase> = {
@@ -164,7 +165,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason:
-        '寫入函式。只回結果代碼，不回任何資料。對屋主組織寫入的站內通知只含申請種類與租賃單位數量，不帶業者與管理人員的名稱。不寫案件成員，不改呼叫者關係，所以接受之後兩個組織之間的關係不因這個函式改變，業者也讀不到屋主的物件（MIL-210 第二塊才開）',
+        '寫入函式。只回結果代碼，不回任何資料。對屋主組織寫入的站內通知只含申請種類與租賃單位數量，不帶業者與管理人員的名稱。不寫案件成員，不改呼叫者關係。MIL-210 後半起，接受時為申請含的每個有效租賃單位，在業者的組織建一列營運資料（地址、類型、坪數，名稱用地址），業者之後讀得到那一列，申請無效時自動讀不到（migration 0100）。屋主的任何讀取回應不因此改變',
     },
   },
   'registry.decline_mandate_request': {
@@ -181,6 +182,22 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason: '寫入函式。只回結果代碼與結束的一方（呼叫者自己）。不收原因。對另一方寫入的站內通知只含「業者已結束申請」或「屋主已結束申請」與申請種類，不帶任何個資',
+    },
+  },
+  'registry.request_grants_property': {
+    probe: (tx, { unitId }) => tx.query('SELECT registry.request_grants_property($1, $2) AS granted', [newUlid(), unitId]),
+    reason: `讀取政策用，任何脈絡都能呼叫，只回 true 或 false。呼叫者組織必須是那份申請的業者，別的組織拿任何申請 ID 與單位 ID 來問都是 false，與申請不存在相同。判定只讀 app_rw 寫不到的資料（申請、申請含的單位、已驗證的鍵、錨點）（MIL-210）`,
+    disclosure: {
+      kind: 'none',
+      reason: '只回布林值。呼叫者最多只能問出「這是不是我自己的有效申請」。不回申請、屋主、謄本與任何欄位（MIL-210）',
+    },
+  },
+  'registry.accepted_unit_verification': {
+    probe: async (tx, { unitId }) => (await tx.query('SELECT * FROM registry.accepted_unit_verification($1)', [unitId])).rows,
+    reason: `業者因為一份有效的申請看得到這個租賃單位時回一列（established、status），其餘回零列。別的組織、不存在的單位與申請無效（接受之前、結束、失效、屋主賣掉房子）逐位元相同（MIL-210）`,
+    disclosure: {
+      kind: 'none',
+      reason: '只回物件已成立與核對狀態 verified。不回謄本、登記名義人、屋主組織、其他共有人與節點 ID。失敗與待核對由呼叫端合成「待核對」（MIL-210）',
     },
   },
   'registry.expire_mandate_requests': {
