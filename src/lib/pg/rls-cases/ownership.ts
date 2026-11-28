@@ -56,7 +56,7 @@ const registryTables: Record<string, RegistryTableCase> = {
   },
   'registry.verified_ownership_keys': {
     purpose:
-      '已驗證的所有權節點的鍵。判定函式用它查「別的組織對同一個鍵是否已有已驗證的節點」，不穿過組織 RLS（MIL-201）。同一個鍵只能有一列，除非營運者決定並存（coexist_conflict_id，MIL-208）',
+      '已驗證的所有權節點的鍵。判定函式用它查「別的組織對同一個鍵是否已有已驗證的節點」，不穿過組織 RLS（MIL-201）。同一個鍵只能有一列，除非營運者決定並存（coexist_conflict_id，MIL-208），或共有人共用同一份所有權部（coexist_roster_id，MIL-225）',
   },
   'registry.ownership_conflicts': {
     purpose: '兩方都通過核對時的衝突個案：後來的一方與先前的一方的節點、鍵、營運者的決定。已決定的個案不再改（MIL-208）',
@@ -71,7 +71,8 @@ const registryTables: Record<string, RegistryTableCase> = {
     purpose: '所有權部的列：登記次序、遮罩姓名、應有部分的分子與分母。遮罩姓名是個資，只給通過核對的所有權人與平台營運者。只增不改（MIL-223）',
   },
   'registry.ownership_roster_links': {
-    purpose: '哪一列對應到平台上的哪個組織與節點。只經函式寫入，任何讀取函式都不回組織或節點 ID，只回 is_mine。只增不改（MIL-223）',
+    purpose:
+      '哪一列對應到平台上的哪個組織與節點。只經函式寫入，任何讀取函式都不回組織或節點 ID，只回 is_mine。只增不改（MIL-223）。活的對應（節點在已驗證的鍵有列）同一列最多一個，同一個組織最多一個（MIL-225）',
   },
   'registry.ownership_roster_drafts': {
     purpose: '兩項比對都相符但被衝突個案擋住時，營運者填的所有權部。不套用，個案決定後怎麼落地屬於 MIL-225。只增不改（MIL-223）',
@@ -102,7 +103,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason:
-        '營運者專用的寫入函式。判定人取自交易脈絡。回傳結果代碼與登錄方自己的節點與物件 ID，不含別的組織的任何資料。有衝突時只回 held，原因只記在營運者讀的項目。所有權部（MIL-223）只寫入，不回傳；被個案擋住時存成草稿，登錄方讀不到',
+        '營運者專用的寫入函式。判定人取自交易脈絡。回傳結果代碼與登錄方自己的節點與物件 ID，不含別的組織的任何資料。有衝突時只回 held，原因只記在營運者讀的項目。所有權部（MIL-223）只寫入，不回傳；被個案擋住時存成草稿，登錄方讀不到。加入為共有人（MIL-225）時回傳形狀與物件成立相同，先成立的一方的任何回應都不變',
     },
   },
   'registry.ownership_review_item': {
@@ -147,6 +148,15 @@ const conflictFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason: '營運者專用。只回 held 或 clear，不含任何組織的資料。偵測在平台脈絡完成，所以後來的一方的組織不會多一筆存取事件。有所有權部時（MIL-223）建立個案後存成草稿，不回傳',
+    },
+  },
+  'registry.preview_ownership_outcome': {
+    probe: null,
+    reason: PLATFORM_ONLY,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '營運者專用的唯讀預覽（MIL-225）。只回結果的種類：establish、join、ownership_change、conflict、held、failed、resolved，或項目不存在時回 NULL。不回任何組織、節點、物件或所有權部的內容。在平台脈絡呼叫，不進登錄方的組織，所以登錄方的鏈沒有存取事件。不寫任何表',
     },
   },
   'registry.ownership_conflict_detail': {
@@ -200,7 +210,7 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   },
   'registry.ownership_roster_links': {
     reason:
-      '所有權部的對應（MIL-223）。只經 record_ownership_roster 寫入。讀取函式只用它算 is_mine，不回組織與節點 ID。觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
+      '所有權部的對應（MIL-223）。只經 record_ownership_roster 與 decide_ownership_check 的加入共有人路徑（MIL-225）寫入。讀取函式只用它算 is_mine，不回組織與節點 ID。觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
   },
   'registry.ownership_roster_drafts': {
     reason:
