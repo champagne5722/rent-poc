@@ -38,6 +38,7 @@ import { isSigningStatus } from "@/lib/types";
 import { documentNameOf, signerRoleTitle } from "@/lib/labels";
 import StatusTag from "@/components/StatusTag";
 import DetailPage from "@/components/page/DetailPage";
+import CoOwnerConsentNotice from "@/components/ownership/CoOwnerConsentNotice";
 import NextStep from "@/components/page/NextStep";
 import { DisplayCode } from "@/components/DisplayCode";
 import SignatureFieldEditor from "@/components/SignatureFieldEditor";
@@ -130,6 +131,7 @@ function ContractDetailInner(data: ContractDetailData) {
     signingLapses,
     displayCode,
     mock,
+    coOwnerConsent,
   } = data;
 
   // optimistic 狀態連同它建立當下的伺服器狀態一起存：伺服器狀態一變（router.refresh 載入新資料），就不再套用
@@ -429,6 +431,7 @@ function ContractDetailInner(data: ContractDetailData) {
 
   const notices = (
     <>
+      {isDraft && coOwnerConsent && <CoOwnerConsentNotice notice={coOwnerConsent} />}
       {failure && (
         <Alert
           type="error"
