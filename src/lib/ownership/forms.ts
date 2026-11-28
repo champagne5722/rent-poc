@@ -2,6 +2,7 @@
 // 檔案本身（類型、大小）由 route 與 flows 檢查，這裡只驗證文字欄位。
 
 import { EVIDENCE_MAX_BYTES } from '../practice-entities/rules';
+import { applicantHolderMasked, validateRoster, type RosterErrorCode, type RosterInput } from './roster';
 
 /** 謄本檔案的限制。route 與 flows 用同一個上限（EVIDENCE_MAX_BYTES）檢查，畫面顯示同一組數字。 */
 export const TRANSCRIPT_MAX_BYTES = EVIDENCE_MAX_BYTES;
@@ -113,16 +114,39 @@ export function validateTranscriptForm(input: TranscriptFormInput, now: Date): T
 // 審核台判定表單
 
 export type CheckFormField = 'keyMatch' | 'holderMatch' | 'holderMasked' | 'reason';
+/** 驗證失敗時回報的欄位。多一個 roster（MIL-223）：所有權部整份或其中一列有誤。 */
+export type CheckFormErrorField = CheckFormField | 'roster';
 
 export interface CheckForm {
   keyMatch: boolean;
   holderMatch: boolean;
-  /** 謄本上已遮罩的登記名義人，營運者照謄本原樣填。 */
+  /**
+   * 謄本上已遮罩的登記名義人。兩項都相符而且有所有權部時，取自申請人那一列（單一來源）。
+   * 其餘情況（有任一項不符，或舊的呼叫沒有所有權部）由營運者照謄本原樣填。
+   */
   holderMasked: string;
   reason: string;
+  /** 所有權部（MIL-223）。只在兩項都相符而且有填時才有值。 */
+  roster?: RosterInput;
 }
 
-export type CheckFormResult = { ok: true; value: CheckForm } | { ok: false; field: CheckFormField; message: string };
+export type CheckFormResult =
+  | { ok: true; value: CheckForm }
+  | {
+      ok: false;
+      field: CheckFormErrorField;
+      message: string;
+      /** 欄位是 roster 時的細項：穩定的錯誤碼與出錯的列（從 0 起）。 */
+      code?: RosterErrorCode | 'roster_required' | 'holder_masked_mismatch';
+      rowIndex?: number;
+    };
+
+export interface CheckFormOptions {
+  /** 兩項都相符時必須帶所有權部。審核台的 route 設為 true。 */
+  requireRoster?: boolean;
+  /** 驗證列印日期用的現在時間。預設是系統時間。 */
+  now?: Date;
+}
 
 // 身分證字號（1 個英文字母加 9 碼數字）與統一編號、長串數字都不是遮罩後的名義人
 const ID_NUMBER_LIKE = /[A-Za-z][12]\d{8}|\d{6,}/;
@@ -130,12 +154,37 @@ const ID_NUMBER_LIKE = /[A-Za-z][12]\d{8}|\d{6,}/;
 /**
  * 驗證判定表單。兩項比對必須是布林值，不接受字串。
  * 登記名義人只收謄本上已遮罩的原樣文字：含身分證字號或長串數字的值直接拒絕，避免未遮罩的證號落進資料庫。
+ *
+ * 所有權部（MIL-223）：兩項都相符時，有 roster 就驗證它（規則見 roster.ts），登記名義人取自申請人那一列。
+ * 同時送了 holderMasked 的話，必須與申請人那一列相同，兩邊不一致的資料不收。
+ * requireRoster 為 true 而兩項都相符卻沒有 roster：拒絕。任一項不符時不看 roster。
  */
-export function validateCheckForm(input: { keyMatch?: unknown; holderMatch?: unknown; holderMasked?: unknown; reason?: unknown }): CheckFormResult {
+export function validateCheckForm(
+  input: { keyMatch?: unknown; holderMatch?: unknown; holderMasked?: unknown; reason?: unknown; roster?: unknown },
+  options: CheckFormOptions = {},
+): CheckFormResult {
   if (typeof input.keyMatch !== 'boolean') return { ok: false, field: 'keyMatch', message: '請判定建號是否與謄本相符' };
   if (typeof input.holderMatch !== 'boolean') return { ok: false, field: 'holderMatch', message: '請判定登記名義人是否與主張的所有權人相符' };
 
-  const holderMasked = text(input.holderMasked);
+  const bothMatch = input.keyMatch && input.holderMatch;
+  const hasRoster = bothMatch && input.roster !== undefined && input.roster !== null;
+  if (bothMatch && !hasRoster && options.requireRoster) {
+    return { ok: false, field: 'roster', code: 'roster_required', message: '兩項都相符時，必須填謄本的所有權部：列印日期、共有的類型與每一列' };
+  }
+
+  let roster: RosterInput | undefined;
+  let holderMasked = text(input.holderMasked);
+  if (hasRoster) {
+    const checked = validateRoster(input.roster, options.now);
+    if (!checked.ok) return { ok: false, field: 'roster', code: checked.code, message: checked.message, rowIndex: checked.rowIndex };
+    roster = checked.input;
+    const applicant = applicantHolderMasked(checked.input);
+    if (holderMasked !== '' && holderMasked !== applicant) {
+      return { ok: false, field: 'holderMasked', code: 'holder_masked_mismatch', message: '登記名義人必須與所有權部申請人那一列的遮罩姓名相同' };
+    }
+    holderMasked = applicant;
+  }
+
   if (holderMasked === '') return { ok: false, field: 'holderMasked', message: '請照謄本填登記名義人（已遮罩）' };
   if (holderMasked.length > HOLDER_MASKED_MAX || CONTROL_CHARS.test(holderMasked)) {
     return { ok: false, field: 'holderMasked', message: `登記名義人不得超過 ${HOLDER_MASKED_MAX} 字，也不得含控制字元` };
@@ -148,5 +197,7 @@ export function validateCheckForm(input: { keyMatch?: unknown; holderMatch?: unk
   if (reason === '') return { ok: false, field: 'reason', message: '請填判定理由' };
   if (reason.length > REASON_MAX) return { ok: false, field: 'reason', message: `判定理由不得超過 ${REASON_MAX} 字` };
 
-  return { ok: true, value: { keyMatch: input.keyMatch, holderMatch: input.holderMatch, holderMasked, reason } };
+  const value: CheckForm = { keyMatch: input.keyMatch, holderMatch: input.holderMatch, holderMasked, reason };
+  if (roster) value.roster = roster;
+  return { ok: true, value };
 }

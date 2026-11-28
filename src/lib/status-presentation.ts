@@ -1,7 +1,7 @@
 // 狀態呈現表（MIL-172、MIL-167、ADR-0090）：同一個狀態在每一頁同名、同色。
 // 純資料與純函式，client 與 server 都能用。只管狀態的名稱與色調，狀態轉移不在這裡。
-// 甲乙方與法定稱謂走 src/lib/labels 的標籤對照表（MIL-122）。合約狀態名稱含「甲方」「乙方」，
-// 所以名稱沿用 types.ts 的 CONTRACT_STATUS_LABELS，這裡只決定色調。
+// 法定稱謂走 src/lib/labels 的標籤對照表（MIL-122）。合約狀態的不分類型名稱在 types.ts 的 CONTRACT_STATUS_LABELS，
+// 單一合約的待簽署狀態用 contractStatusLabel 帶法定稱謂（MIL-232），這裡只決定色調。
 // 新增狀態值時：型別（Record）會要求補進這張表，src/lib/status-presentation.test.ts 也會失敗。
 
 import type { StatutoryCaseKind } from './cases/case-kind';
@@ -14,6 +14,7 @@ import type { CredentialState } from './registry-rules';
 import type { PractitionerPhase } from './practice-entities/display';
 import type { AuthorityStatus, LeaseState } from './owner-overview';
 import type { PeriodStatus } from './receivables';
+import { signerRoleTitle, type ContractType } from './labels';
 import {
   CONTRACT_STATUS_LABELS,
   type ContractStatus,
@@ -81,6 +82,17 @@ const contractView = (status: ContractStatus, tone: StatusTone): StatusView => (
   label: CONTRACT_STATUS_LABELS[status],
   tone,
 });
+
+/**
+ * 單一合約的狀態名稱。待簽署的兩個狀態帶當事人的法定稱謂，例如「待承租人簽」「待出租人簽」（MIL-232）。
+ * 沒有合約類型時（例如混合列表的分頁）用不分類型的寫法。
+ */
+export function contractStatusLabel(status: ContractStatus, contractType?: ContractType): string {
+  if (!contractType) return CONTRACT_STATUS_LABELS[status];
+  if (status === 'awaiting_tenant') return `待${signerRoleTitle('party_b', contractType)}簽`;
+  if (status === 'awaiting_landlord') return `待${signerRoleTitle('party_a', contractType)}簽`;
+  return CONTRACT_STATUS_LABELS[status];
+}
 
 const PRESENTATION: { [K in StatusKind]: Record<StatusValues[K], StatusView> } = {
   contract: {
@@ -208,8 +220,17 @@ const PRESENTATION: { [K in StatusKind]: Record<StatusValues[K], StatusView> } =
 };
 
 /** 查某個狀態的名稱與色調。 */
-export function statusPresentation<K extends StatusKind>(kind: K, value: StatusValues[K]): StatusView {
-  return (PRESENTATION[kind] as Record<StatusValues[K], StatusView>)[value];
+export function statusPresentation<K extends StatusKind>(
+  kind: K,
+  value: StatusValues[K],
+  /** 只對合約狀態有效：帶入合約類型時，待簽署的狀態用法定稱謂。 */
+  options: { contractType?: ContractType } = {},
+): StatusView {
+  const view = (PRESENTATION[kind] as Record<StatusValues[K], StatusView>)[value];
+  if (kind === 'contract' && options.contractType) {
+    return { ...view, label: contractStatusLabel(value as ContractStatus, options.contractType) };
+  }
+  return view;
 }
 
 /** 色調對應 antd Tag 的語意色（antd 依 DESIGN.md 的 semantic-* 與 primary 派生）。 */

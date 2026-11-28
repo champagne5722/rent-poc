@@ -108,3 +108,62 @@ describe('謄本檔案的限制（畫面顯示用）', () => {
     expect(TRANSCRIPT_FILE_RULE_TEXT).toContain('PDF');
   });
 });
+
+describe('validateCheckForm：所有權部（MIL-223）', () => {
+  const NOW2 = new Date('2026-11-28T02:00:00Z');
+  const ok = { keyMatch: true, holderMatch: true, reason: '謄本相符' };
+  const roster = {
+    printed_on: '2026-11-20',
+    ownership_type: 'common',
+    rows: [
+      { holder_masked: '王○明', share_num: 1, share_den: 2, is_applicant: true },
+      { holder_masked: '王○華', share_num: 1, share_den: 2 },
+    ],
+  };
+
+  it('兩項都相符而且帶了所有權部：登記名義人取自申請人那一列，不必另填', () => {
+    const r = validateCheckForm({ ...ok, roster }, { requireRoster: true, now: NOW2 });
+    expect(r).toMatchObject({ ok: true, value: { holderMasked: '王○明', roster: { ownership_type: 'common' } } });
+  });
+
+  it('同時送了 holderMasked：與申請人那一列相同才收，不同就拒絕（兩邊不一致的資料不收）', () => {
+    expect(validateCheckForm({ ...ok, holderMasked: '王○明', roster }, { requireRoster: true, now: NOW2 }).ok).toBe(true);
+    expect(validateCheckForm({ ...ok, holderMasked: '王○華', roster }, { requireRoster: true, now: NOW2 })).toMatchObject({
+      ok: false,
+      field: 'holderMasked',
+      code: 'holder_masked_mismatch',
+    });
+  });
+
+  it('要求所有權部時，兩項都相符卻沒帶：拒絕，欄位是 roster', () => {
+    expect(validateCheckForm({ ...ok, holderMasked: '王○明' }, { requireRoster: true })).toMatchObject({ ok: false, field: 'roster', code: 'roster_required' });
+    expect(validateCheckForm({ ...ok, holderMasked: '王○明', roster: null }, { requireRoster: true })).toMatchObject({ ok: false, field: 'roster', code: 'roster_required' });
+  });
+
+  it('不要求所有權部時（既有的呼叫端），沒帶也照舊收，holderMasked 必填', () => {
+    expect(validateCheckForm({ ...ok, holderMasked: '王○明' })).toEqual({ ok: true, value: { keyMatch: true, holderMatch: true, holderMasked: '王○明', reason: '謄本相符' } });
+    expect(validateCheckForm({ ...ok })).toMatchObject({ ok: false, field: 'holderMasked' });
+  });
+
+  it('所有權部有誤：欄位是 roster，帶穩定的錯誤碼與出錯的列', () => {
+    const bad = { ...roster, rows: [roster.rows[0], { holder_masked: 'A123456789', share_num: 1, share_den: 2 }] };
+    expect(validateCheckForm({ ...ok, roster: bad }, { requireRoster: true, now: NOW2 })).toMatchObject({
+      ok: false,
+      field: 'roster',
+      code: 'holder_masked_invalid',
+      rowIndex: 1,
+    });
+    const sum = { ...roster, rows: [roster.rows[0], { holder_masked: '王○華', share_num: 1, share_den: 3 }] };
+    expect(validateCheckForm({ ...ok, roster: sum }, { requireRoster: true, now: NOW2 })).toMatchObject({ ok: false, field: 'roster', code: 'shares_sum' });
+  });
+
+  it('任一項不符：不要求也不看所有權部，holderMasked 照舊必填', () => {
+    expect(validateCheckForm({ keyMatch: false, holderMatch: true, holderMasked: '王○明', reason: '不符' }, { requireRoster: true })).toMatchObject({
+      ok: true,
+      value: { holderMasked: '王○明' },
+    });
+    const withBad = validateCheckForm({ keyMatch: true, holderMatch: false, holderMasked: '王○明', reason: '不符', roster: { nonsense: true } }, { requireRoster: true });
+    expect(withBad).toMatchObject({ ok: true });
+    expect(withBad.ok && withBad.value.roster).toBeUndefined();
+  });
+});

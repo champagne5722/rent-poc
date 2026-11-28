@@ -663,7 +663,7 @@ function ContractDetailInner(data: ContractDetailData) {
         title: `合約 #${shortUlid(contract.id)}`,
         tag: (
           <>
-            <StatusTag kind="contract" value={status} />
+            <StatusTag kind="contract" value={status} contractType={contract.contract_type} />
             {mock && <Tag>mock 模式</Tag>}
           </>
         ),
@@ -833,7 +833,7 @@ function ContractDetailInner(data: ContractDetailData) {
                         合約 #{shortUlid(node.id)}
                       </Typography.Text>
                     )}
-                    <StatusTag kind="contract" value={node.status} />
+                    <StatusTag kind="contract" value={node.status} contractType={contract.contract_type} />
                   </Flex>
                   <Typography.Text type="secondary" className="type-caption">
                     {node.note}

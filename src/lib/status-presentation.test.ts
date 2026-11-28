@@ -6,6 +6,7 @@ import { DOCUMENT_CHECK_RESULTS, OWNERSHIP_ITEM_STATUSES } from './ownership/rev
 import { QUEUE_STATUSES } from './practice-entities/queue-status';
 import {
   STATUS_TONES,
+  contractStatusLabel,
   statusPresentation,
   toneTagColor,
   type StatusKind,
@@ -54,8 +55,8 @@ describe('狀態呈現表：每個狀態值都有名稱與色調', () => {
 describe('狀態呈現表：名稱與色調對照（預期值取自 GLOSSARY 與重構前的畫面）', () => {
   it.each([
     ['contract', 'draft', '草稿', 'neutral'],
-    ['contract', 'awaiting_tenant', '待乙方簽', 'progress'],
-    ['contract', 'awaiting_landlord', '待甲方簽', 'progress'],
+    ['contract', 'awaiting_tenant', '簽署中', 'progress'],
+    ['contract', 'awaiting_landlord', '簽署中', 'progress'],
     ['contract', 'awaiting_practitioner', '待執業人員簽', 'progress'],
     ['contract', 'completed', '已完成', 'success'],
     ['contract', 'declined', '已拒簽', 'error'],
@@ -136,5 +137,25 @@ describe('toneTagColor：色調轉成 antd Tag 的語意色', () => {
     ['error', 'error'],
   ] as const)('%s 用 %s', (tone, color) => {
     expect(toneTagColor(tone)).toBe(color);
+  });
+});
+
+describe('合約狀態：待簽署帶法定稱謂（MIL-232）', () => {
+  it.each([
+    ['lease', '待承租人簽', '待出租人簽'],
+    ['management', '待受託人簽', '待委託人簽'],
+    ['master_lease', '待包租業簽', '待出租人簽'],
+    ['sublease', '待承租人簽', '待包租業簽'],
+  ] as const)('%s', (contractType, tenantSide, landlordSide) => {
+    expect(statusPresentation('contract', 'awaiting_tenant', { contractType })).toEqual({ label: tenantSide, tone: 'progress' });
+    expect(statusPresentation('contract', 'awaiting_landlord', { contractType })).toEqual({ label: landlordSide, tone: 'progress' });
+    expect(contractStatusLabel('awaiting_tenant', contractType)).not.toMatch(/甲方|乙方/);
+  });
+
+  it('其他狀態不受合約類型影響，沒有合約類型時用不分類型的名稱', () => {
+    expect(statusPresentation('contract', 'completed', { contractType: 'management' }).label).toBe('已完成');
+    expect(contractStatusLabel('awaiting_practitioner', 'sublease')).toBe('待執業人員簽');
+    expect(contractStatusLabel('awaiting_tenant')).toBe('簽署中');
+    expect(statusPresentation('case', 'signing', { contractType: 'lease' }).label).toBe('簽署中');
   });
 });

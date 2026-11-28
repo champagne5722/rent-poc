@@ -56,6 +56,7 @@ export const AUDIT_ACTIONS = [
   'property.registration_withdraw', // MIL-221：收回登錄申請，寫在收回者自己的鏈。payload 只放租賃單位 ID，不放建號與地址。有沒有衝突個案不影響這筆事件
   'property.sublet_create', // MIL-145：新增分租單位，payload 只放租賃單位 ID 與單位後綴，不放房號與地址
   'property.archive', // MIL-145：有合約的物件刪除時改為封存，payload 只放租賃單位 ID
+  'ownership.roster.record', // MIL-223：核對通過時記錄所有權部，寫在登錄方自己的鏈。payload 只放共有的類型、列數與列印日期，不放遮罩姓名
   'ownership.conflict.open', // MIL-208：兩方都通過核對，衝突個案建立。只寫在平台組織的鏈（由資料庫函式寫入）。payload 只放項目編號與雙方的組織 ID
   'ownership.conflict.contact', // MIL-208：營運者記一筆聯絡。只寫在平台組織的鏈。payload 只放聯絡編號、對象與管道，不放結果文字
   'ownership.conflict.withdraw', // MIL-221：後來的一方收回登錄申請，個案以 later_withdrawn 結案。只寫在平台組織的鏈（由資料庫函式寫入）。payload 只放後來一方的組織 ID

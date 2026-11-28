@@ -110,11 +110,13 @@ async function actAsOperator() {
 
 const openItems = () => kit.kit.asOwner(async (db) => (await db.query<{ id: string; payload: Record<string, any> }>(`SELECT id, payload FROM registry.review_items WHERE type = 'leasing_authority' AND status = 'open' ORDER BY created_at`)).rows); // eslint-disable-line @typescript-eslint/no-explicit-any
 
+// MIL-223：兩項都相符時必須帶所有權部。預設是單獨所有，申請人的遮罩姓名與 holder_masked 相同
+const SOLE_ROSTER = { printed_on: '2026-11-01', ownership_type: 'sole', rows: [{ holder_masked: '王○明', is_applicant: true }] };
 const decide = (itemId: string, body: Record<string, unknown> = {}) =>
   deskDecision(
     new Request('http://localhost/x', {
       method: 'POST',
-      body: JSON.stringify({ key_match: true, holder_match: true, holder_masked: '王○明', reason: '謄本相符', ...body }),
+      body: JSON.stringify({ key_match: true, holder_match: true, holder_masked: '王○明', reason: '謄本相符', roster: SOLE_ROSTER, ...body }),
     }),
     ctx(itemId),
   );

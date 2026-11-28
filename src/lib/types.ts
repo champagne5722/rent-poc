@@ -2,6 +2,7 @@
 
 import type { BusinessType } from './cases';
 import { PRACTITIONER_TITLE, TERMS } from './labels';
+import type { OwnershipType } from './ownership/roster';
 import type { StatusAnnex } from './status-annex/types';
 
 export const PROPERTY_TYPES = ['整層住家', '套房', '雅房'] as const;
@@ -185,6 +186,59 @@ export interface PropertyOwnership {
   consent: { notice_type: string; version: number; title: string; text: string; agreed: boolean };
 }
 
+// ---------------------------------------------------------------------------
+// 所有權部（MIL-223）。謄本的所有權部是物件的屬性，全系統一份，以列印日期最新者為準。
+
+export type { OwnershipType };
+
+/** 所有權部的一列。不含任何組織或節點的 ID，也不含別的列有沒有對應到平台上的組織。 */
+export interface OwnershipRosterRowView {
+  /** 顯示順序，從 1 起。 */
+  row_no: number;
+  /** 登記次序，4 位數字。謄本沒有或沒填時是 null。 */
+  registration_seq: string | null;
+  /** 謄本上已遮罩的姓名。 */
+  holder_masked: string;
+  /** 應有部分的分子與分母（兩個整數）。 */
+  share_num: number;
+  share_den: number;
+  /** 為 true 代表謄本沒寫，由平台推定均等。 */
+  share_presumed: boolean;
+  /** 這一列是呼叫者自己的組織。 */
+  is_mine: boolean;
+}
+
+/**
+ * 物件的所有權部（GET /api/properties/[id]/ownership-roster）。只給在這個物件上有已核對節點的組織。
+ * 沒有所有權部的已核對物件（本功能之前核對的）回「單獨所有，未記錄」：recorded 為 false，printed_on 是 null，
+ * 一列、1/1、遮罩姓名取自自己的核對、is_mine 為 true。
+ */
+export interface PropertyOwnershipRoster {
+  ownership_type: OwnershipType;
+  /** 謄本列印日期，YYYY-MM-DD。未記錄時是 null。 */
+  printed_on: string | null;
+  recorded: boolean;
+  /** 共有人數。等於 rows 的長度。 */
+  row_count: number;
+  rows: OwnershipRosterRowView[];
+}
+
+/** 審核台看到的所有權部：已記錄的，或被個案擋住時暫存的草稿。申請人那一列有標記，沒有任何 ID。 */
+export interface OwnershipRosterReview {
+  status: 'recorded' | 'draft';
+  ownership_type: OwnershipType;
+  printed_on: string;
+  rows: Array<{
+    row_no: number;
+    registration_seq: string | null;
+    holder_masked: string;
+    share_num: number;
+    share_den: number;
+    share_presumed: boolean;
+    is_applicant: boolean;
+  }>;
+}
+
 /**
  * 物件頁的建號區塊用的物件摘要（MIL-143）。不含物件的 registry ID：它是跨組織的全域資料，畫面用不到。
  * 沒有填建號的舊資料，五欄鍵與名稱都是 null。名稱一律是「臺」，來自 registry 的參照表。
@@ -327,8 +381,9 @@ export function isSigningStatus(status: ContractStatus): status is SigningStatus
 
 export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
   draft: '草稿',
-  awaiting_tenant: '待乙方簽',
-  awaiting_landlord: '待甲方簽',
+  // 不分合約類型的寫法。顯示單一合約時用 `contractStatusLabel(status, contractType)`，帶法定稱謂（MIL-232）
+  awaiting_tenant: '簽署中',
+  awaiting_landlord: '簽署中',
   awaiting_practitioner: '待執業人員簽',
   completed: '已完成',
   declined: '已拒簽',

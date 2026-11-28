@@ -4,13 +4,14 @@ import { notify } from '../notifications';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { deskTicket } from '../practice-entities/ticket';
-import type { OwnershipSubmissionView } from '../types';
+import type { OwnershipRosterReview, OwnershipSubmissionView } from '../types';
 import { businessMsBetween, isReviewOverdue } from './business-days';
 import { precheckConflict } from './conflict-repository';
 import { readTranscriptBytes, type OpenFileResult } from './flows';
-import { validateCheckForm, type CheckFormField } from './forms';
+import { validateCheckForm, type CheckFormErrorField, type CheckFormOptions } from './forms';
 import { FAILED_NOTIFICATION_KIND, FAILED_NOTIFICATION_TITLE, VERIFIED_NOTIFICATION, failedNotificationBody } from './messages';
 import { getNodeById, getSubmissionById, openTranscript, type OwnershipNodeView } from './repository';
+import { getRosterForReview } from './roster-repository';
 
 // 審核台的出租權源核對（MIL-201，ADR-0026 決議 7，ADR-0028 決議 3）。
 //
@@ -123,12 +124,18 @@ export interface OwnershipReviewDetail {
   submission: OwnershipSubmissionView | null;
   /** 開啟原檔的路徑。每次開啟寫稽核事件。 */
   fileUrl: string | null;
+  /** 所有權部（MIL-223）：通過核對時已記錄的，或被個案擋住時暫存的草稿。沒有記錄（還沒判定、判定不符、舊資料）是 null。 */
+  roster: OwnershipRosterReview | null;
 }
 
 /** 審核台項目詳情。項目不存在回 null。 */
 export async function getOwnershipReviewDetail(runs: OperatorRuns, itemId: string, now: Date): Promise<OwnershipReviewDetail | null> {
-  const header = await runs.platform(deskTicket('ownership', itemId), (tx) => getReviewHeader(tx, itemId));
-  if (!header) return null;
+  const read = await runs.platform(deskTicket('ownership', itemId), async (tx) => {
+    const h = await getReviewHeader(tx, itemId);
+    return h ? { header: h, roster: h.type === 'leasing_authority' ? await getRosterForReview(tx, itemId) : null } : null;
+  });
+  if (!read) return null;
+  const { header, roster } = read;
   const waitingEnd = header.resolvedAt ? new Date(header.resolvedAt) : now;
   const created = new Date(header.createdAt);
   let node: OwnershipNodeView | null = null;
@@ -161,6 +168,7 @@ export async function getOwnershipReviewDetail(runs: OperatorRuns, itemId: strin
     node,
     submission,
     fileUrl: submission ? `/api/desk/ownership/${itemId}/file` : null,
+    roster,
   };
 }
 
@@ -178,7 +186,7 @@ export type DecideFlowResult =
   | { status: 'recorded'; outcome: 'verified' | 'failed' }
   /** 兩項都相符，但別的組織對同一個鍵已有已驗證的節點。項目停在待處理，登錄的一方看不到任何變化。 */
   | { status: 'held' }
-  | { status: 'invalid'; field: CheckFormField; message: string }
+  | { status: 'invalid'; field: CheckFormErrorField; message: string; code?: string; rowIndex?: number }
   | { status: 'not_found' }
   | { status: 'already_resolved' };
 
@@ -187,10 +195,15 @@ export type DecideFlowResult =
  * 通過或不通過時，同交易寫稽核事件（rental_right.judge）並通知登錄的一方（站內）。held 不寫事件也不通知。
  * 兩項都相符但別的組織對同一個鍵已有已驗證的節點時，建立衝突個案（MIL-208），回 held。
  */
-export async function decideOwnershipFlow(runs: OperatorRuns, itemId: string, raw: Record<string, unknown>): Promise<DecideFlowResult> {
-  const form = validateCheckForm(raw);
-  if (!form.ok) return { status: 'invalid', field: form.field, message: form.message };
-  const { keyMatch, holderMatch, holderMasked, reason } = form.value;
+export async function decideOwnershipFlow(
+  runs: OperatorRuns,
+  itemId: string,
+  raw: Record<string, unknown>,
+  options: Pick<CheckFormOptions, 'requireRoster'> & { now?: Date } = {},
+): Promise<DecideFlowResult> {
+  const form = validateCheckForm(raw, { requireRoster: options.requireRoster, now: options.now });
+  if (!form.ok) return { status: 'invalid', field: form.field, message: form.message, code: form.code, rowIndex: form.rowIndex };
+  const { keyMatch, holderMatch, holderMasked, reason, roster } = form.value;
 
   // 衝突偵測在平台脈絡完成，和讀標頭同一個交易（MIL-208）。有衝突時整個判定到此為止，不進登錄方的組織：
   // 進去會在登錄方的鏈多一筆營運者存取事件，登錄方就能分辨「營運者還沒判定」與「判定被停住」。
@@ -198,7 +211,7 @@ export async function decideOwnershipFlow(runs: OperatorRuns, itemId: string, ra
     const header = await getReviewHeader(tx, itemId);
     if (!header || header.type !== 'leasing_authority') return { header: null, held: false };
     if (header.status !== 'open') return { header, held: false };
-    const held = (await precheckConflict(tx, itemId, { keyMatch, holderMatch, holderMasked, reason }, newUlid())) === 'held';
+    const held = (await precheckConflict(tx, itemId, { keyMatch, holderMatch, holderMasked, reason, roster }, newUlid())) === 'held';
     return { header, held };
   });
   const header = first.header;
@@ -208,8 +221,8 @@ export async function decideOwnershipFlow(runs: OperatorRuns, itemId: string, ra
 
   return runs.inOrg(header.claimantOrgId, deskTicket('decide', itemId), async (tx): Promise<DecideFlowResult> => {
     const { rows } = await tx.query<{ outcome: string; node_id: string | null; property_id: string | null }>(
-      'SELECT outcome, node_id, property_id FROM registry.decide_ownership_check($1, $2, $3, $4, $5, $6)',
-      [itemId, keyMatch, holderMatch, holderMasked, reason, newUlid()],
+      'SELECT outcome, node_id, property_id FROM registry.decide_ownership_check($1, $2, $3, $4, $5, $6, $7::jsonb)',
+      [itemId, keyMatch, holderMatch, holderMasked, reason, newUlid(), roster ? JSON.stringify(roster) : null],
     );
     const row = rows[0];
     switch (row.outcome) {
@@ -226,6 +239,14 @@ export async function decideOwnershipFlow(runs: OperatorRuns, itemId: string, ra
       object: { type: 'ownership_node', id: row.node_id! },
       payload: { outcome, key_match: keyMatch, holder_match: holderMatch },
     });
+    // 通過而且有所有權部時，資料庫已在同一個交易記錄。稽核事件只放類型、列數與列印日期，不放遮罩姓名
+    if (outcome === 'verified' && roster) {
+      await appendAudit(tx, {
+        action: 'ownership.roster.record',
+        object: { type: 'ownership_node', id: row.node_id! },
+        payload: { ownership_type: roster.ownership_type, row_count: roster.rows.length, printed_on: roster.printed_on },
+      });
+    }
     const linkPath = row.property_id ? `/properties/${row.property_id}` : undefined;
     if (outcome === 'verified') {
       await notify(tx, { ...VERIFIED_NOTIFICATION, linkPath });

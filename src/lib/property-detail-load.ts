@@ -2,13 +2,14 @@ import { authorize, bindAccessContext, checkAccess, Forbidden } from './authoriz
 import { listAvailableCaseKinds, listCaseSummaries, type CaseSummary } from './case-store';
 import { requestContext } from './current-request-context';
 import { getPropertyOwnership } from './ownership';
+import { getPropertyRoster } from './ownership/roster-repository';
 import type { BrokerChoice } from './practitioner-assignment/broker-choice';
 import { loadBrokerChoice } from './practitioner-assignment/broker-guard';
 import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
 import { getProperty, listSiblingUnits } from './properties';
 import { toDbContext, type OrgKind } from './request-context';
-import type { Property, PropertyCaseKind, PropertyOwnership, SiblingUnit } from './types';
+import type { Property, PropertyCaseKind, PropertyOwnership, PropertyOwnershipRoster, SiblingUnit } from './types';
 
 // 物件詳情的資料載入（MIL-177、MIL-209）。詳情頁在 server component 呼叫它，client component 只管畫面與操作。
 // 讀的資料與原本詳情頁打的三支 GET API 相同：物件、同一個物件下的租賃單位、出租權源文件的核對狀態。
@@ -20,6 +21,11 @@ export interface PropertyDetailData {
   units: SiblingUnit[];
   /** 出租權源文件的核對狀態與送件紀錄。 */
   ownership: PropertyOwnership;
+  /**
+   * 所有權部（MIL-223）：共有的類型、共有人數、每一列的遮罩姓名與應有部分、自己是哪一列。
+   * 呼叫者在這個物件上沒有已核對的節點（還沒通過核對、只有營運資料列）時是 null。
+   */
+  roster: PropertyOwnershipRoster | null;
   /** 這個物件的案件（MIL-209，GET /api/cases?property_id=）。沒有列出案件的權限時是空陣列。 */
   cases: CaseSummary[];
   /**
@@ -61,13 +67,14 @@ export async function loadPropertyDetail(id: string): Promise<PropertyDetailLoad
       const units = (await listSiblingUnits(tx, id)) ?? [];
       const ownership = await getPropertyOwnership(tx, id, rc.partyId);
       if (!ownership) return null;
+      const roster = await getPropertyRoster(tx, id);
       // 案件是輔助資訊：沒有 case.list 權限時，詳情照常顯示，案件區顯示空狀態
       const cases = (await checkAccess(tx, 'case.list', { type: 'org' })).allowed ? await listCaseSummaries(tx, { propertyId: id }) : [];
       // 平台營運者的組織沒有物件，也不建案件。封存的物件不能建
       const availableCaseKinds =
         rc.orgKind === 'platform' || property.archived_at ? [] : await listAvailableCaseKinds(tx, { orgId: rc.orgId, orgKind: rc.orgKind }, property);
       const brokerChoice = await loadBrokerChoice(tx, rc.orgKind);
-      return { property, units, ownership, cases, availableCaseKinds, orgKind: rc.orgKind, brokerChoice };
+      return { property, units, ownership, roster, cases, availableCaseKinds, orgKind: rc.orgKind, brokerChoice };
     });
     if (read === 'registration') return { kind: 'registration' };
     return read ? { kind: 'ok', ...read } : { kind: 'not_found' };

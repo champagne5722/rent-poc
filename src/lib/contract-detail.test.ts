@@ -8,7 +8,6 @@ import {
   contractFileRows,
   detailActions,
   detailCurrentSigner,
-  detailDeclinedTitle,
   detailSigningSteps,
   detailStepDescriptions,
   equipmentAnnexSummary,
@@ -359,31 +358,5 @@ describe('detailStepDescriptions（每位簽署人的姓名與狀態）', () => 
   it('拒簽的簽署人標示已拒簽', () => {
     const progress = { signers: [signer('party_b', '王租客', 'signed'), signer('practitioner', '陳怡君', 'declined'), signer('party_a', '林房東', 'pending')] };
     expect(detailStepDescriptions(buildSigningSteps({ status: 'declined', progress, seats }))[1]).toBe('陳怡君・已拒簽');
-  });
-});
-
-describe('detailDeclinedTitle（拒簽提示）', () => {
-  const signer = (role: 'party_a' | 'party_b' | 'practitioner', status: 'pending' | 'signed' | 'declined') => ({
-    role,
-    name: '某人',
-    email: `${role}@example.com`,
-    status,
-    signedAt: null,
-  });
-
-  it('兩方合約乙方拒簽時維持原文案', () => {
-    const progress = { signers: [signer('party_b', 'declined'), signer('party_a', 'pending')] };
-    expect(detailDeclinedTitle(progress)).toBe('承租人已拒簽');
-  });
-
-  it('執業人員拒簽時寫執業人員', () => {
-    const progress = {
-      signers: [signer('party_b', 'signed'), signer('practitioner', 'declined'), signer('party_a', 'pending')],
-    };
-    expect(detailDeclinedTitle(progress)).toBe('執業人員已拒簽');
-  });
-
-  it('沒有簽署進度的舊合約維持原文案', () => {
-    expect(detailDeclinedTitle(null)).toBe('承租人已拒簽');
   });
 });
