@@ -29,6 +29,7 @@ import { propertyNotFound } from '@/lib/properties/not-found';
 import { BROKER_NOT_ALLOWED_CODE, BROKER_NOT_ALLOWED_MESSAGE } from '@/lib/practitioner-assignment/broker-choice';
 import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
 import { routingInputError } from '@/lib/signature-routing';
+import { isLegacyRoutingSnapshot, withCurrentRouting } from '@/lib/signature-routing/legacy-routing-snapshot';
 import { jsonOk, jsonError } from '@/lib/http';
 
 // 清單與工作台共用。簽署進度一次批次查回整頁合約，以合約編號為鍵（MIL-72）。
@@ -63,12 +64,12 @@ function propertyNotVerified(): Response {
 }
 
 // 從物件與案件種類建立（MIL-209，ADR-0030）。body 帶 `case_kind` 時走這條新路徑，沒帶走下面的舊路徑，舊路徑行為不變。
-// 舊路徑與過渡旗標由畫面段切換後移除，MIL-203 清掉。新路徑的規則：
+// 舊路徑與過渡旗標留給 MIL-203 第二段處理。舊路徑收到舊形狀的分流條件時，經轉接檔換成新形狀才存，不寫舊值。新路徑的規則：
 // - 物件識別：`property_id` 是呼叫者組織自己的物件（一列一個租賃單位）。沒帶、格式錯誤、別的組織的、不存在、沒有權限，
 //   回應與 GET /api/properties/[id] 的「不存在」逐位元相同（`propertyNotFound()`，ADR-0028）。
 // - 案件種類：`lease`、`master_lease`、`sublease`。委託管理案件不綁單一物件，不走這裡（MIL-212）。
 // - 檢查全部在伺服端重做：物件已核對、組織種類與案件種類相符、執業主體的業別與專任管理人員、
-//   轉租案件的包租案件由伺服端用自家案件查，呼叫端不能傳上層案件的 ID，也不能傳 `lesseeIsMasterLessor`。
+//   轉租案件的包租案件由伺服端用自家案件查，呼叫端不能傳上層案件的 ID，也不能指定業務類型。
 // - 合約類型由案件種類決定（`contractTypeForNewCase`）。分流條件由案件種類推出，body 只讀 `routing.brokerMediated`。
 // 被擋下回 409：`property_not_verified`，或 decideCaseCreation 的原因碼（例如 `host_org_not_allowed`、`no_valid_master_lease`）。
 async function createFromCaseKind(input: { contract_type?: unknown; property_id?: unknown; case_kind?: unknown; routing?: unknown }): Promise<Response> {
@@ -148,7 +149,7 @@ export async function POST(request: NextRequest) {
   // 包租合約與轉租合約的快照由合約類型決定（MIL-199，案件種類由合約類型決定），只有「是否有經紀業者居間」取自輸入
   const brokerMediated =
     typeof input.routing === 'object' && input.routing !== null && (input.routing as { brokerMediated?: unknown }).brokerMediated === true;
-  const routing = routingSnapshotFor(type, brokerMediated) ?? input.routing;
+  const routing = routingSnapshotFor(type, brokerMediated) ?? withCurrentRouting(type, { routing: input.routing }).routing;
 
   // 讀物件與建合約在同一個交易。別的組織的物件與不存在的物件同樣回 400；
   // 即使讀到之後物件被刪，複合外鍵 (org_id, property_id) 也會讓建立失敗並回滾
@@ -170,6 +171,8 @@ export async function POST(request: NextRequest) {
       return propertyNotVerified();
     }
 
+    // 舊形狀換不成新形狀的組合（欄位互相矛盾）不存：新合約不再寫舊值
+    if (isLegacyRoutingSnapshot(routing)) return jsonError(400, '分流條件的欄位互相矛盾，請重新選擇分流條件');
     const checkedRouting = routing as InitialFieldsInput['routing'];
     const fields = initialFieldsFor(type, { property, routing: checkedRouting });
 
@@ -180,9 +183,10 @@ export async function POST(request: NextRequest) {
         caseId = await createLeaseCase(tx, {
           orgId: rc.orgId,
           orgKind: 'owner',
-          businessType: 'self_managed',
-          // 過渡：分流條件說承租人是包租業者時，案件歸為包租案件（ADR-0030）。MIL-203 移除
-          lesseeIsMasterLessor: checkedRouting?.lesseeIsMasterLessor === true,
+          // 過渡：分流條件說承租人是包租業者時，案件歸為包租案件（ADR-0030）。包租案件沒有業務類型。MIL-203 第二段移除
+          ...(checkedRouting?.caseKind === 'master_lease'
+            ? { caseKind: 'master_lease' as const, businessType: null, transitionalOwnerHosted: true }
+            : { businessType: 'self_managed' as const }),
           lessorPartyId: rc.partyId,
           property,
         });

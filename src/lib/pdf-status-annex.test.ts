@@ -14,8 +14,7 @@ import type { ContractRoutingConditions, EquipmentAnnexRow, LeaseContractFields 
 // 不動簽署欄的落點，執業人員簽署欄固定在頁底，備註再長也放得進一頁。
 
 const MASTER_LEASE: ContractRoutingConditions = {
-  businessType: 'master_lease',
-  lesseeIsMasterLessor: false,
+  caseKind: 'sublease',
   brokerMediated: false,
 };
 

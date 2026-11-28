@@ -264,7 +264,7 @@ describe('listSigningDots（簽署進度點，由簽署序列推導）', () => {
 });
 
 describe('簽署進度點：三位以上與合併後的簽署序列', () => {
-  const master = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false } as const;
+  const master = { caseKind: 'sublease', brokerMediated: false } as const;
   const signer = (role: 'party_a' | 'party_b' | 'practitioner', status: 'signed' | 'pending', concurrentRoles?: ('party_a' | 'party_b')[]) => ({
     role,
     name: role,
@@ -305,7 +305,8 @@ describe('簽署進度點：三位以上與合併後的簽署序列', () => {
   });
 
   it('規則表沒有定義的分流條件退回兩方，不報錯', () => {
-    const undefinedRule = { businessType: 'managed', lesseeIsMasterLessor: true, brokerMediated: false } as const;
+    // 租賃合約的快照不能是委託管理案件
+    const undefinedRule = { caseKind: 'management', brokerMediated: false } as const;
     expect(listSigningDots(makeContract({ status: 'awaiting_tenant', routing: undefinedRule }))?.map((d) => d.label)).toEqual([
       '承租人簽',
       '出租人簽',

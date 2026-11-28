@@ -89,7 +89,7 @@ const document = {
   pageSize: { width: 595.28, height: 841.89 },
 };
 
-const ROUTING: ContractRoutingConditions = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false };
+const ROUTING: ContractRoutingConditions = { caseKind: 'sublease', brokerMediated: false };
 const FIELDS = {
   routing: ROUTING,
   landlordName: '王建國',
@@ -140,7 +140,7 @@ async function setup(registry: PracticeRegistryResolution = seed, { practitioner
   }
   // 分流事實取自案件（MIL-200）：這份合約的快照是包租轉租（master_lease），案件的種類要一致
   if (caseId) {
-    await inA((tx) => tx.query(`UPDATE org.cases SET business_type = 'master_lease', case_kind = 'sublease' WHERE id = $1`, [caseId]));
+    await inA((tx) => tx.query(`UPDATE org.cases SET business_type = NULL, case_kind = 'sublease' WHERE id = $1`, [caseId]));
   }
   const id = await inA((tx) =>
     createContract(tx, {

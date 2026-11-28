@@ -43,17 +43,17 @@ interface PersonaOpts {
   relations: CaseMemberRelation[];
 }
 
-/** 租賃資料列的案件種類與業務類型。轉租案件的業務類型欄位是舊值 `master_lease`（資料上的事實）。 */
+/** 租賃資料列的案件種類與業務類型。包租案件與轉租案件沒有業務類型（資料上是 NULL，MIL-203）。 */
 interface LeaseSpec {
   caseKind: 'lease' | 'master_lease' | 'sublease';
-  businessType: BusinessType;
+  businessType: BusinessType | null;
 }
 
 const SELF: LeaseSpec = { caseKind: 'lease', businessType: 'self_managed' };
 const MANAGED: LeaseSpec = { caseKind: 'lease', businessType: 'managed' };
-const SUBLEASE: LeaseSpec = { caseKind: 'sublease', businessType: 'master_lease' };
-/** 包租案件：資料上是自管租賃。沿用自管的規則（待法務確認），預期與 self 完全相同。 */
-const MASTER_LEASE: LeaseSpec = { caseKind: 'master_lease', businessType: 'self_managed' };
+const SUBLEASE: LeaseSpec = { caseKind: 'sublease', businessType: null };
+/** 包租案件：沿用自管的規則（待法務確認），預期與 self 完全相同。 */
+const MASTER_LEASE: LeaseSpec = { caseKind: 'master_lease', businessType: null };
 
 function leasePersona(id: string, spec: LeaseSpec, opts: PersonaOpts): Persona {
   return {

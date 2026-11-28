@@ -104,7 +104,7 @@ describe('正式金鑰（DOTTEDSIGN_VERIFY_SIGNERS=1）', () => {
 
   it('與其他送簽前原因一起列出：包租合約還沒指派執業人員', async () => {
     const id = await newContract({
-      routing: { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false },
+      routing: { caseKind: 'sublease', brokerMediated: false },
     });
     const prepared = await prepare(id);
     expect(prepared.ok).toBe(false);
@@ -116,7 +116,7 @@ describe('正式金鑰（DOTTEDSIGN_VERIFY_SIGNERS=1）', () => {
 
   it('登錄資料來源不可用時，兩個原因都列出', async () => {
     const id = await newContract({
-      routing: { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false },
+      routing: { caseKind: 'sublease', brokerMediated: false },
     });
     const prepared = await prepare(id, { available: false, reason: '登錄資料來源不可用' });
     expect(!prepared.ok && prepared.reasons.map((r) => r.code)).toContain('registry_unavailable');

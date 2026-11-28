@@ -20,7 +20,7 @@ const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: 
 
 beforeEach(() => kit.reset());
 
-const MASTER = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false };
+const MASTER = { caseKind: 'sublease', brokerMediated: false };
 
 function annexWithDefect(): StatusAnnex {
   const annex = defaultStatusAnnex();

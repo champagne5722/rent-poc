@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableCaseKinds, businessTypeForNewCase, practiceFactsFor, type CaseEntryFacts, type PracticeEligibility } from './creation';
+import { availableCaseKinds, businessTypeForNewCase, canHostCaseKind, practiceFactsFor, type CaseEntryFacts, type PracticeEligibility } from './creation';
 
 // 「這個物件能建哪些案件」的純函式（MIL-209，ADR-0030 決議 1、5）。
 // 判斷與 decideCaseCreation 同一組規則，所以入口列出的種類，伺服端建立時一定放行。
@@ -72,11 +72,20 @@ describe('businessTypeForNewCase', () => {
     expect(businessTypeForNewCase('practice', 'lease')).toBe('managed');
   });
 
-  it('包租案件是自管的業務類型，轉租案件是舊值 master_lease，只有執業主體組織能建', () => {
-    expect(businessTypeForNewCase('practice', 'master_lease')).toBe('self_managed');
-    expect(businessTypeForNewCase('practice', 'sublease')).toBe('master_lease');
+  it('包租案件與轉租案件沒有業務類型（ADR-0030 決議 3）', () => {
+    expect(businessTypeForNewCase('practice', 'master_lease')).toBeNull();
+    expect(businessTypeForNewCase('practice', 'sublease')).toBeNull();
     expect(businessTypeForNewCase('owner', 'master_lease')).toBeNull();
     expect(businessTypeForNewCase('owner', 'sublease')).toBeNull();
+  });
+
+  it('只有執業主體組織能主辦包租案件與轉租案件，租賃案件兩種組織都能辦', () => {
+    expect(canHostCaseKind('practice', 'master_lease')).toBe(true);
+    expect(canHostCaseKind('practice', 'sublease')).toBe(true);
+    expect(canHostCaseKind('owner', 'master_lease')).toBe(false);
+    expect(canHostCaseKind('owner', 'sublease')).toBe(false);
+    expect(canHostCaseKind('owner', 'lease')).toBe(true);
+    expect(canHostCaseKind('practice', 'lease')).toBe(true);
   });
 });
 

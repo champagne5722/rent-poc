@@ -6,7 +6,7 @@ import { contractTypeDefinition, initialFieldsFor, missingFieldsForSendOf, missi
 
 // 租賃合約的必填檢核納入現況確認附件（MIL-71）：包租租賃合約必須填完附件才能往下與送簽，其他組合不檢查。
 
-const MASTER_LEASE: ContractRoutingConditions = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false };
+const MASTER_LEASE: ContractRoutingConditions = { caseKind: 'sublease', brokerMediated: false };
 
 const BASE: LeaseContractFields = {
   landlordName: '北辰租賃住宅管理股份有限公司',
@@ -61,9 +61,9 @@ describe('包租租賃合約的現況確認附件檢核', () => {
 describe('其他組合不檢查現況確認附件', () => {
   it.each<[string, ContractRoutingConditions | undefined]>([
     ['沒有分流條件的舊合約', undefined],
-    ['自管', { businessType: 'self_managed', lesseeIsMasterLessor: false, brokerMediated: false }],
-    ['代管', { businessType: 'managed', lesseeIsMasterLessor: false, brokerMediated: false }],
-    ['屋主與包租業者（承租人是包租業者）', { businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated: false }],
+    ['自管', { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false }],
+    ['代管', { caseKind: 'lease', businessType: 'managed', brokerMediated: false }],
+    ['屋主與包租業者（承租人是包租業者）', { caseKind: 'master_lease', brokerMediated: false }],
   ])('%s', (_name, routing) => {
     const fields = { ...BASE, ...(routing ? { routing } : {}) };
     expect(missingFieldsOf(lease(fields))).toEqual([]);
@@ -71,7 +71,7 @@ describe('其他組合不檢查現況確認附件', () => {
   });
 
   it('欄位裡留有未填完的附件也不檢查', () => {
-    const fields = { ...BASE, routing: { businessType: 'self_managed' as const, lesseeIsMasterLessor: false, brokerMediated: false }, statusAnnex: defaultStatusAnnex() };
+    const fields = { ...BASE, routing: { caseKind: 'lease' as const, businessType: 'self_managed' as const, brokerMediated: false }, statusAnnex: defaultStatusAnnex() };
     expect(missingFieldsOf(lease(fields))).toEqual([]);
   });
 });

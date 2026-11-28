@@ -437,7 +437,7 @@ describe('filterRows', () => {
     row('self-overdue', {}, { overdue: 5000 }),
     row('managed-expiring', {}, { businessType: 'managed', leaseEnd: '2026-12-01' }),
     // 包租案件在資料上是自管租賃，業務類型是 self_managed，由案件種類區分
-    row('master-pending', { authority: 'pending' }, { caseKind: 'master_lease', businessType: 'self_managed' }),
+    row('master-pending', { authority: 'pending' }, { caseKind: 'master_lease', businessType: null }),
     row('managed-failed-overdue', { authority: 'failed' }, { businessType: 'managed', overdue: 100 }),
   ];
   const pick = (filter: Partial<OverviewFilter>) =>

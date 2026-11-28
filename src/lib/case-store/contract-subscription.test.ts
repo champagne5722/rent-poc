@@ -39,14 +39,14 @@ const FIELDS = {
   extra: '',
 };
 
-// 案件種類對應舊欄位：包租案件是自管且承租人是包租業者，轉租案件是舊業務類型 master_lease（ADR-0030 決議 2）
-const CASES: [ContractType, 'lease' | 'master_lease' | 'sublease', string][] = [
+// 只有租賃案件有業務類型，包租案件與轉租案件是 NULL（ADR-0030 決議 3）
+const CASES: [ContractType, 'lease' | 'master_lease' | 'sublease', string | null][] = [
   ['lease', 'lease', 'self_managed'],
-  ['master_lease', 'master_lease', 'self_managed'],
-  ['sublease', 'sublease', 'master_lease'],
+  ['master_lease', 'master_lease', null],
+  ['sublease', 'sublease', null],
 ];
 
-async function setup(type: ContractType, caseKind: string, businessType: string) {
+async function setup(type: ContractType, caseKind: string, businessType: string | null) {
   const caseId = newUlid();
   const contractId = await inA(async (tx) => {
     await tx.query(

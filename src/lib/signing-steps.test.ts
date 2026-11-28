@@ -13,12 +13,13 @@ import type { ContractRoutingConditions, ContractStatus, SignerRole } from './ty
 
 // 簽署進度的步驟與目前位置（MIL-72）。純函式：輸入簽署序列與簽署進度，輸出步驟與位置。
 
-const routing = (patch: Partial<ContractRoutingConditions> = {}): ContractRoutingConditions => ({
-  businessType: 'self_managed',
-  lesseeIsMasterLessor: false,
-  brokerMediated: false,
-  ...patch,
-});
+const routing = (
+  kind: 'lease' | 'managed' | 'master_lease' | 'sublease' = 'lease',
+  brokerMediated = false,
+): ContractRoutingConditions =>
+  kind === 'lease' || kind === 'managed'
+    ? { caseKind: 'lease', businessType: kind === 'managed' ? 'managed' : 'self_managed', brokerMediated }
+    : { caseKind: kind, brokerMediated };
 
 function seatsOf(r: ContractRoutingConditions, type: 'lease' | 'management' = 'lease') {
   const evaluation = evaluateRouting(r, type) as Extract<RoutingEvaluation, { ok: true }>;
@@ -27,9 +28,9 @@ function seatsOf(r: ContractRoutingConditions, type: 'lease' | 'management' = 'l
 }
 
 const TWO = seatsOf(routing());
-const MASTER = seatsOf(routing({ businessType: 'master_lease' }));
-const REVERSED = seatsOf(routing({ lesseeIsMasterLessor: true }));
-const FOUR = seatsOf(routing({ businessType: 'master_lease', brokerMediated: true }));
+const MASTER = seatsOf(routing('sublease'));
+const REVERSED = seatsOf(routing('master_lease'));
+const FOUR = seatsOf(routing('sublease', true));
 
 type Signed = 'signed' | 'pending' | 'declined';
 function progress(
@@ -261,7 +262,7 @@ describe('buildSigningSteps：沒有簽署任務的舊合約', () => {
 
 describe('buildSigningSteps：稱謂依合約類型', () => {
   it('委託管理合約的甲乙方是委託人、受託人', () => {
-    const seats = seatsOf({ businessType: 'managed', lesseeIsMasterLessor: false, brokerMediated: false }, 'management');
+    const seats = seatsOf({ caseKind: 'management', brokerMediated: false }, 'management');
     const r = buildSigningSteps({ status: 'draft', seats, contractType: 'management' });
     expect(r.steps.map((s) => s.fullLabel)).toEqual(['委託人', seats[1].label, '受託人']);
     // 沒有席位時，稱謂也依合約類型

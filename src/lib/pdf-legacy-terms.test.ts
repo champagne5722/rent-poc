@@ -30,8 +30,7 @@ const fields: LeaseContractFields = {
 };
 
 const masterLease: ContractRoutingConditions = {
-  businessType: 'master_lease',
-  lesseeIsMasterLessor: false,
+  caseKind: 'sublease',
   brokerMediated: true,
 };
 

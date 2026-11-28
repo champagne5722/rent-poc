@@ -47,15 +47,19 @@ function fields(routing?: ContractRoutingConditions): LeaseContractFields {
   };
 }
 
-const routing = (patch: Partial<ContractRoutingConditions> = {}): ContractRoutingConditions => ({
-  businessType: 'self_managed',
-  lesseeIsMasterLessor: false,
-  brokerMediated: false,
-  ...patch,
-});
+const routing = (
+  kind: 'lease' | 'managed' | 'master_lease' | 'sublease' = 'lease',
+  brokerMediated = false,
+): ContractRoutingConditions =>
+  kind === 'lease' || kind === 'managed'
+    ? { caseKind: 'lease', businessType: kind === 'managed' ? 'managed' : 'self_managed', brokerMediated }
+    : { caseKind: kind, brokerMediated };
 
-const MASTER = routing({ businessType: 'master_lease' });
-const MASTER_BROKER = routing({ businessType: 'master_lease', brokerMediated: true });
+/** 規則表沒有定義的組合：租賃合約的快照不能是委託管理案件。 */
+const UNDEFINED_COMBO: ContractRoutingConditions = { caseKind: 'management', brokerMediated: false };
+
+const MASTER = routing('sublease');
+const MASTER_BROKER = routing('sublease', true);
 // 規則表的 rule_id，手寫自 ADR-0018 決議 5（列的 id 加席位名）
 const MASTER_B = 'lease.master_lease.party_b';
 const MASTER_P = 'lease.master_lease.practitioner';
@@ -85,12 +89,12 @@ function contract(patch: Partial<LeaseContract> = {}): LeaseContract {
 }
 
 describe('第①步：規則未定義的分流條件擋下一步', () => {
-  const undefinedCombo = routing({ businessType: 'managed', lesseeIsMasterLessor: true });
+  const undefinedCombo = UNDEFINED_COMBO;
 
   it('顯示原因並擋下一步', () => {
     const reason = nextStepBlockReason(STEP_PROPERTY, { fields: fields(undefinedCombo), signatureFields: [] });
     expect(reason).toContain('規則表沒有定義');
-    expect(reason).toContain('代管、承租人是包租業者');
+    expect(reason).toContain('委託管理案件');
   });
 
   it('規則有定義的組合不擋，沒有分流條件的既有草稿也不擋', () => {
@@ -183,7 +187,7 @@ describe('送簽前檢核：規則要求執業人員但尚未指派時擋下並�
     expect(sendBlockReasons({ fields: fields(), signatureFields: [sig('party_a'), sig('party_b')] })).toEqual([]);
     expect(
       sendBlockReasons({
-        fields: fields(routing({ businessType: 'managed' })),
+        fields: fields(routing('managed')),
         signatureFields: [sig('party_a'), sig('party_b')],
       }),
     ).toEqual([]);
@@ -199,7 +203,7 @@ describe('送簽前檢核：規則要求執業人員但尚未指派時擋下並�
 describe('signingSequenceNotice（確認頁的簽署順序說明）', () => {
   it('乙方先簽、甲方後簽的序列沿用原文字', () => {
     expect(signingSequenceNotice(fields())).toBe(TENANT_FIRST_NOTICE);
-    expect(signingSequenceNotice(fields(routing({ businessType: 'managed' })))).toBe(TENANT_FIRST_NOTICE);
+    expect(signingSequenceNotice(fields(routing('managed')))).toBe(TENANT_FIRST_NOTICE);
   });
 
   it('說明用承租人、出租人的稱謂，不再寫租客、甲方與乙方', () => {
@@ -213,7 +217,7 @@ describe('signingSequenceNotice（確認頁的簽署順序說明）', () => {
     expect(signingSequenceNotice(fields(MASTER))).toBe(
       '送簽後依序簽署：承租人、執業人員（租賃住宅管理人員）、出租人。每位簽完才輪到下一位，全部簽完合約才成立。',
     );
-    expect(signingSequenceNotice(fields(routing({ lesseeIsMasterLessor: true })))).toContain(
+    expect(signingSequenceNotice(fields(routing('master_lease')))).toContain(
       '出租人、執業人員（租賃住宅管理人員）、承租人',
     );
   });
@@ -221,8 +225,8 @@ describe('signingSequenceNotice（確認頁的簽署順序說明）', () => {
 
 describe('applyRoutingChange（改分流條件時一併整理簽署區域）', () => {
   it('寫入 fields.routing，簽署區域不受影響時原樣保留', () => {
-    const result = applyRoutingChange(fields(), [sig('party_a'), sig('party_b')], routing({ businessType: 'managed' }));
-    expect(result.fields.routing).toEqual(routing({ businessType: 'managed' }));
+    const result = applyRoutingChange(fields(), [sig('party_a'), sig('party_b')], routing('managed'));
+    expect(result.fields.routing).toEqual(routing('managed'));
     expect(result.signatureFields.map((f) => f.signer)).toEqual(['party_a', 'party_b']);
     expect(result.removed).toBe(0);
   });
@@ -234,12 +238,12 @@ describe('applyRoutingChange（改分流條件時一併整理簽署區域）', (
   });
 
   it('slot 隨新序列換成新列的 rule_id', () => {
-    const result = applyRoutingChange(fields(MASTER), masterFields, routing({ businessType: 'managed' }));
+    const result = applyRoutingChange(fields(MASTER), masterFields, routing('managed'));
     expect(result.signatureFields.find((f) => f.signer === 'party_a')?.slot).toBe('lease.managed.party_a');
   });
 
   it('規則未定義的組合：只寫入條件，不動簽署區域', () => {
-    const undefinedCombo = routing({ businessType: 'managed', lesseeIsMasterLessor: true });
+    const undefinedCombo = UNDEFINED_COMBO;
     const result = applyRoutingChange(fields(MASTER), masterFields, undefinedCombo);
     expect(result.fields.routing).toEqual(undefinedCombo);
     expect(result.signatureFields).toEqual(masterFields);
@@ -268,11 +272,11 @@ describe('signingSequenceNotice：同一人兼任合併後（MIL-76）', () => {
 });
 
 describe('確認頁的簽署順序由簽署序列產生（MIL-72）', () => {
-  const FOUR_ROUTING = routing({ businessType: 'master_lease', brokerMediated: true });
+  const FOUR_ROUTING = routing('sublease', true);
 
   it('標題：兩方是「乙方先簽」，三位以上是「依序簽署」', () => {
     expect(signingSequenceTitle(fields())).toBe('承租人先簽');
-    expect(signingSequenceTitle(fields(routing({ businessType: 'managed' })))).toBe('承租人先簽');
+    expect(signingSequenceTitle(fields(routing('managed')))).toBe('承租人先簽');
     expect(signingSequenceTitle(fields(MASTER))).toBe('依序簽署');
     expect(signingSequenceTitle(fields(FOUR_ROUTING))).toBe('依序簽署');
   });
@@ -296,7 +300,7 @@ describe('確認頁的簽署順序由簽署序列產生（MIL-72）', () => {
   });
 
   it('分流條件無效時退回兩方說明，不留空白', () => {
-    const undefinedCombo = routing({ businessType: 'managed', lesseeIsMasterLessor: true });
+    const undefinedCombo = UNDEFINED_COMBO;
     expect(signingSequenceNotice(fields(undefinedCombo))).toBe(TENANT_FIRST_NOTICE);
     expect(signingSequenceTitle(fields(undefinedCombo))).toBe('承租人先簽');
   });

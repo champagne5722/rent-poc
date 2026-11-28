@@ -42,8 +42,9 @@ describe.skipIf(!adminUrl)('案件種類回填（真實 PostgreSQL）', () => {
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 2);
     const o = dbh.owner;
-    // 還原成 0077 以前的形狀
+    // 還原成 0077 以前的形狀。0093 的值域檢查不允許舊值 master_lease，所以一併拆掉（它只檢查 business_type，不會隨 case_kind 欄位一起消失）
     await o.query(`
+      ALTER TABLE org.cases DROP CONSTRAINT cases_business_type_check;
       DROP TRIGGER cases_default_case_kind ON org.cases;
       DROP FUNCTION org.cases_default_case_kind();
       ALTER TABLE org.cases DROP COLUMN linked_master_lease_case_id;

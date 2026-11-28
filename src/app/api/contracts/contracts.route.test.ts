@@ -106,7 +106,7 @@ describe('POST /api/contracts', () => {
   });
 
   it('分流條件（MIL-67）存進 fields.routing，原樣讀回', async () => {
-    const routing = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false };
+    const routing = { caseKind: 'sublease', brokerMediated: false };
     const { id } = await newContract({ routing });
     const one = await json(await getOne(req('GET'), ctx(id)));
     expect(one.data.fields.routing).toEqual(routing);
@@ -115,16 +115,16 @@ describe('POST /api/contracts', () => {
   it('案件種類（MIL-195）：承租人是包租業者的自管合約歸為包租案件，其餘歸為租賃案件', async () => {
     const caseKindOf = async (id: string) =>
       withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
-        const { rows } = await tx.query<{ case_kind: string; business_type: string }>(
+        const { rows } = await tx.query<{ case_kind: string; business_type: string | null }>(
           `SELECT k.case_kind, k.business_type FROM org.cases k JOIN org.contracts c ON c.case_id = k.id WHERE c.id = $1`,
           [id],
         );
         return rows[0];
       });
-    const master = await newContract({ routing: { businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated: false } });
-    const plain = await newContract({ routing: { businessType: 'self_managed', lesseeIsMasterLessor: false, brokerMediated: false } });
+    const master = await newContract({ routing: { caseKind: 'master_lease', brokerMediated: false } });
+    const plain = await newContract({ routing: { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false } });
     const unrouted = await newContract();
-    expect(await caseKindOf(master.id)).toEqual({ case_kind: 'master_lease', business_type: 'self_managed' });
+    expect(await caseKindOf(master.id)).toEqual({ case_kind: 'master_lease', business_type: null });
     expect(await caseKindOf(plain.id)).toEqual({ case_kind: 'lease', business_type: 'self_managed' });
     expect(await caseKindOf(unrouted.id)).toEqual({ case_kind: 'lease', business_type: 'self_managed' });
   });
@@ -273,7 +273,7 @@ describe('PUT /api/contracts/[id]', () => {
 
   it('居間只限自己兼營經紀業（MIL-200）：沒有經紀業別的組織把條件改成有居間，回 409，內容不變', async () => {
     const { id } = await newContract();
-    const routing = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: true };
+    const routing = { caseKind: 'sublease', brokerMediated: true };
     const res = await PUT(req('PUT', { fields: { routing } }), ctx(id));
     expect(await snap(res)).toEqual({ status: 409, body: JSON.stringify({ error: '這個組織不能勾選居間', code: 'broker_not_allowed' }) });
     expect((await json(await getOne(req('GET'), ctx(id)))).data.fields.routing).toBeUndefined();
@@ -281,7 +281,7 @@ describe('PUT /api/contracts/[id]', () => {
 
   it('居間：既有合約快照已經是有居間時，原樣再存不擋（快照不回寫）', async () => {
     const { id } = await newContract();
-    const routing = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: true };
+    const routing = { caseKind: 'sublease', brokerMediated: true };
     await withTx({ kind: 'org', orgId: kit.orgA }, (tx) =>
       tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{routing}', $2::jsonb) WHERE id = $1`, [id, JSON.stringify(routing)]),
     );
@@ -290,7 +290,7 @@ describe('PUT /api/contracts/[id]', () => {
 
   it('居間：舊路徑建立時帶 brokerMediated: true，沒有經紀業別的組織被擋', async () => {
     const propertyId = await newProperty();
-    const routing = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: true };
+    const routing = { caseKind: 'sublease', brokerMediated: true };
     const res = await createContract(propertyId, { routing });
     expect(await snap(res)).toEqual({ status: 409, body: JSON.stringify({ error: '這個組織不能勾選居間', code: 'broker_not_allowed' }) });
   });

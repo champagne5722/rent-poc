@@ -7,9 +7,9 @@ describe('caseKindLabel：清單與詳情的案件種類', () => {
     ['lease', 'self_managed', '租賃案件（自管）'],
     ['lease', 'managed', '租賃案件（代管）'],
     ['management', null, '委託管理案件'],
-    ['master_lease', 'self_managed', '包租案件'],
-    // 舊值 master_lease 指轉租，畫面不得再顯示成「包租」
-    ['sublease', 'master_lease', '轉租案件'],
+    ['master_lease', null, '包租案件'],
+    // 轉租案件沒有業務類型，畫面只顯示案件種類，不帶括號（MIL-203）
+    ['sublease', null, '轉租案件'],
   ] as const)('%s、%s → %s', (caseKind, businessType, expected) => {
     expect(caseKindLabel(caseKind, businessType)).toBe(expected);
   });
@@ -27,8 +27,8 @@ describe('leaseBusinessTypeLabel：業務類型只在租賃案件顯示', () => 
 
   it.each([
     ['management', null],
-    ['master_lease', 'self_managed'],
-    ['sublease', 'master_lease'],
+    ['master_lease', null],
+    ['sublease', null],
   ] as const)('%s 不顯示業務類型', (caseKind, businessType) => {
     expect(leaseBusinessTypeLabel(caseKind, businessType)).toBeNull();
   });

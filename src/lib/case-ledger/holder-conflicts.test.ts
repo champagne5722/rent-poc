@@ -41,12 +41,12 @@ describe('listHolderConflicts', () => {
 
   async function newCase(over: { businessType?: string; caseKind?: string; socialHousing?: boolean } = {}): Promise<void> {
     await inA(async (tx) => {
+      // 沒傳 caseKind 是租賃案件。只有租賃案件有業務類型，包租與轉租案件是 NULL（MIL-203）
+      const caseKind = over.caseKind ?? 'lease';
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, social_housing) VALUES ($1, $2, 'lease', 'active', $3, '測試', $4)`,
-        [CASE, orgA, over.businessType ?? 'managed', over.socialHousing ?? true],
+        `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, social_housing, case_kind) VALUES ($1, $2, 'lease', 'active', $3, '測試', $4, $5)`,
+        [CASE, orgA, caseKind === 'lease' ? (over.businessType ?? 'managed') : null, over.socialHousing ?? true, caseKind],
       );
-      // 沒傳 caseKind 時由 trigger 依舊欄位補值。包租案件必須明寫（資料上是自管租賃）
-      if (over.caseKind) await tx.query(`UPDATE org.cases SET case_kind = $2 WHERE id = $1`, [CASE, over.caseKind]);
     });
   }
 
@@ -105,13 +105,35 @@ describe('listHolderConflicts', () => {
   it.each([
     ['租賃案件（自管）', { businessType: 'self_managed' }, []],
     ['租賃案件（代管）', { businessType: 'managed' }, ['DHR-01']],
-    ['包租案件', { businessType: 'self_managed', caseKind: 'master_lease' }, []],
-    ['轉租案件', { businessType: 'master_lease' }, []],
+    ['包租案件', { caseKind: 'master_lease' }, []],
+    ['轉租案件', { caseKind: 'sublease' }, []],
   ] as const)('社宅旗標開、押金收在代管業者的帳戶：%s', async (_name, over, expectedRules) => {
     await newCase(over);
     await depositMove(await newAccount('manager', '業者帳戶'), 60000);
     const conflicts = await inA((tx) => listHolderConflicts(tx, CASE));
     expect(conflicts.map((c) => c.ruleId)).toEqual(expectedRules);
+  });
+
+  // MIL-203：包租案件與轉租案件的業務類型是 NULL。檢查必須照案件種類評估，不得因為業務類型是 NULL 就靜默回空陣列。
+  // 現有的 5 列規則對這兩種案件都放行，所以另加一列只針對這個案件種類的阻擋規則，確認衝突真的被偵測到。
+  it.each([
+    ['轉租案件', 'sublease'],
+    ['包租案件', 'master_lease'],
+  ] as const)('%s（業務類型是 NULL）仍能偵測押金持有人衝突', async (_name, caseKind) => {
+    await asRole(db, 'app_owner', () =>
+      db.query(
+        `INSERT INTO control.deposit_holder_rules
+           (rule_id, version, case_kind, holder_kind, action, notify_mandator)
+         VALUES ('DHR-90', 1, $1, 'manager', 'block', false)`,
+        [caseKind],
+      ),
+    );
+    await newCase({ caseKind, socialHousing: false });
+    const manager = await newAccount('manager', '業者帳戶');
+    await depositMove(manager, 60000);
+    const conflicts = await inA((tx) => listHolderConflicts(tx, CASE));
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]).toMatchObject({ paymentAccountId: manager, holderKind: 'manager', action: 'block', ruleId: 'DHR-90', collectedAmount: 60000 });
   });
 
   it('押金收在屋主或出租人的帳戶：沒有衝突', async () => {

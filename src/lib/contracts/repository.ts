@@ -2,6 +2,7 @@ import { appendAudit } from '@/lib/audit';
 import type { ContractType } from '@/lib/labels';
 import { newUlid, shortUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
+import { withCurrentRouting } from '@/lib/signature-routing/legacy-routing-snapshot';
 import type {
   Contract,
   ContractEvent,
@@ -45,8 +46,8 @@ function toContract(row: ContractRow): Contract {
     property_id: row.property_id,
     contract_type: row.contract_type,
     status: row.status,
-    // pg 與 PGlite 都會把 jsonb 轉成物件
-    fields: row.fields,
+    // pg 與 PGlite 都會把 jsonb 轉成物件。舊的分流條件快照換成新形狀再交出去，資料庫的列不改（MIL-203，ADR-0006）
+    fields: withCurrentRouting(row.contract_type, row.fields),
     signature_fields: row.signature_fields,
     declined_reason: row.declined_reason,
     derived_from: row.derived_from,

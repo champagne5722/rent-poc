@@ -209,7 +209,7 @@ describe('依合約類型建立草稿欄位', () => {
   });
 
   it('租賃合約：帶入分流條件', () => {
-    const routing = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: true } as const;
+    const routing = { caseKind: 'sublease', brokerMediated: true } as const;
     expect(initialFieldsFor('lease', { property: PROPERTY, routing })).toMatchObject({ routing });
   });
 

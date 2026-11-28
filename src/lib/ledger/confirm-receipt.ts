@@ -127,7 +127,8 @@ export async function confirmReceipt(tx: OrgTx, candidate: ReceiptCandidate): Pr
   // 押金帳戶規則（ADR-0014 決議 13）。只有押金入帳要檢查，租金不看持有人
   let notice: HolderRuleNotice | null = null;
   let notifyMandator = false;
-  if (candidate.purpose === 'security_deposit' && facts.business_type !== null) {
+  // 包租案件與轉租案件的業務類型是 null，仍要評估：規則引擎看案件種類（MIL-203）
+  if (candidate.purpose === 'security_deposit') {
     const evaluation = evaluateHolderRule(await loadHolderRules(tx), {
       caseKind: facts.case_kind,
       businessType: facts.business_type,

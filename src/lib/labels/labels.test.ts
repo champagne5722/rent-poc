@@ -5,9 +5,9 @@ import {
   partyLabels,
   practitionerTitle,
   statutoryTitle,
-  type BusinessType,
   type CertificateKind,
   type LicenseKind,
+  type TitleCaseBasis,
 } from './index';
 
 // 標籤對照表（MIL-122、GLOSSARY「角色與合約地位」、PRD 0.2）。
@@ -27,53 +27,61 @@ describe('statutoryTitle：執業主體的法定稱謂（PRD 0.2）', () => {
   const MASTER_LEASE = '租賃住宅包租業者';
   const BROKERAGE = '不動產經紀業者';
 
-  // 只有一種業別時，案件的業務類型不影響稱謂。
-  const single: [LicenseKind, BusinessType | undefined, string][] = [
+  const LEASE_SELF: TitleCaseBasis = { caseKind: 'lease', businessType: 'self_managed' };
+  const LEASE_MANAGED: TitleCaseBasis = { caseKind: 'lease', businessType: 'managed' };
+  const MANAGEMENT_CASE: TitleCaseBasis = { caseKind: 'management' };
+  const MASTER_LEASE_CASE: TitleCaseBasis = { caseKind: 'master_lease' };
+  const SUBLEASE_CASE: TitleCaseBasis = { caseKind: 'sublease' };
+
+  // 只有一種業別時，案件不影響稱謂。
+  const single: [LicenseKind, TitleCaseBasis | undefined, string][] = [
     ['management', undefined, MANAGEMENT],
-    ['management', 'self_managed', MANAGEMENT],
-    ['management', 'managed', MANAGEMENT],
-    ['management', 'master_lease', MANAGEMENT],
+    ['management', LEASE_SELF, MANAGEMENT],
+    ['management', LEASE_MANAGED, MANAGEMENT],
+    ['management', SUBLEASE_CASE, MANAGEMENT],
     ['master_lease', undefined, MASTER_LEASE],
-    ['master_lease', 'self_managed', MASTER_LEASE],
-    ['master_lease', 'managed', MASTER_LEASE],
-    ['master_lease', 'master_lease', MASTER_LEASE],
+    ['master_lease', LEASE_SELF, MASTER_LEASE],
+    ['master_lease', LEASE_MANAGED, MASTER_LEASE],
+    ['master_lease', SUBLEASE_CASE, MASTER_LEASE],
     ['brokerage', undefined, BROKERAGE],
-    ['brokerage', 'self_managed', BROKERAGE],
-    ['brokerage', 'managed', BROKERAGE],
-    ['brokerage', 'master_lease', BROKERAGE],
+    ['brokerage', LEASE_SELF, BROKERAGE],
+    ['brokerage', LEASE_MANAGED, BROKERAGE],
+    ['brokerage', SUBLEASE_CASE, BROKERAGE],
   ];
-  it.each(single)('業別 %s、業務類型 %s → %s', (kind, businessType, expected) => {
-    expect(statutoryTitle(kind, businessType)).toBe(expected);
-    expect(statutoryTitle([kind], businessType)).toBe(expected);
+  it.each(single)('業別 %s、案件 %j → %s', (kind, basis, expected) => {
+    expect(statutoryTitle(kind, basis)).toBe(expected);
+    expect(statutoryTitle([kind], basis)).toBe(expected);
   });
 
-  // 兼營時依案件的業務類型決定（P0-01 AC5、MIL-116）。
-  const combined: [LicenseKind[], BusinessType, string][] = [
-    [['management', 'master_lease'], 'master_lease', MASTER_LEASE],
-    [['management', 'master_lease'], 'managed', MANAGEMENT],
-    [['master_lease', 'management'], 'master_lease', MASTER_LEASE],
-    [['management', 'master_lease', 'brokerage'], 'master_lease', MASTER_LEASE],
-    [['management', 'master_lease', 'brokerage'], 'managed', MANAGEMENT],
-    [['management', 'brokerage'], 'managed', MANAGEMENT],
-    [['master_lease', 'brokerage'], 'master_lease', MASTER_LEASE],
+  // 兼營時依案件決定（P0-01 AC5、MIL-116、MIL-203）。
+  const combined: [LicenseKind[], TitleCaseBasis, string][] = [
+    [['management', 'master_lease'], SUBLEASE_CASE, MASTER_LEASE],
+    [['management', 'master_lease'], MASTER_LEASE_CASE, MASTER_LEASE],
+    [['management', 'master_lease'], LEASE_MANAGED, MANAGEMENT],
+    [['management', 'master_lease'], MANAGEMENT_CASE, MANAGEMENT],
+    [['master_lease', 'management'], SUBLEASE_CASE, MASTER_LEASE],
+    [['management', 'master_lease', 'brokerage'], SUBLEASE_CASE, MASTER_LEASE],
+    [['management', 'master_lease', 'brokerage'], LEASE_MANAGED, MANAGEMENT],
+    [['management', 'brokerage'], LEASE_MANAGED, MANAGEMENT],
+    [['master_lease', 'brokerage'], SUBLEASE_CASE, MASTER_LEASE],
   ];
-  it.each(combined)('兼營 %j、業務類型 %s → %s', (kinds, businessType, expected) => {
-    expect(statutoryTitle(kinds, businessType)).toBe(expected);
+  it.each(combined)('兼營 %j、案件 %j → %s', (kinds, basis, expected) => {
+    expect(statutoryTitle(kinds, basis)).toBe(expected);
   });
 
-  it('包租業者轉租的租賃合約，甲方顯示租賃住宅包租業者（P0-01 AC2）', () => {
-    expect(statutoryTitle('master_lease', 'master_lease')).toBe(MASTER_LEASE);
+  it('包租業者轉租的轉租案件，甲方顯示租賃住宅包租業者（P0-01 AC2）', () => {
+    expect(statutoryTitle('master_lease', SUBLEASE_CASE)).toBe(MASTER_LEASE);
   });
 
-  // 兼營卻無法由業務類型決定時，不猜稱謂。
-  const ambiguous: [LicenseKind[], BusinessType | undefined][] = [
+  // 兼營卻無法由案件決定時，不猜稱謂。
+  const ambiguous: [LicenseKind[], TitleCaseBasis | undefined][] = [
     [['management', 'master_lease'], undefined],
-    [['management', 'master_lease'], 'self_managed'],
-    [['management', 'brokerage'], 'master_lease'],
+    [['management', 'master_lease'], LEASE_SELF],
+    [['management', 'brokerage'], SUBLEASE_CASE],
     [['management', 'brokerage'], undefined],
   ];
-  it.each(ambiguous)('兼營 %j、業務類型 %s 無法決定時拋錯', (kinds, businessType) => {
-    expect(() => statutoryTitle(kinds, businessType)).toThrow(RangeError);
+  it.each(ambiguous)('兼營 %j、案件 %j 無法決定時拋錯', (kinds, basis) => {
+    expect(() => statutoryTitle(kinds, basis)).toThrow(RangeError);
   });
 
   it('沒有業別時拋錯', () => {

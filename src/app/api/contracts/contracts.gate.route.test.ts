@@ -107,7 +107,7 @@ describe('屋主組織建約（有案件的路）', () => {
 
   it('呼叫端不能繞過：分流條件說承租人是包租業者（過渡路徑）也一樣被擋', async () => {
     const propertyId = await createPropertyAt(kit, 'pending_verification');
-    const res = await create(propertyId, { routing: { businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated: false } });
+    const res = await create(propertyId, { routing: { caseKind: 'master_lease', brokerMediated: false } });
     expect(await snap(res)).toEqual(BLOCKED);
     expect(await countRows('org.cases')).toBe(0);
   });
@@ -134,7 +134,7 @@ describe('代管業者與包租業者的組織建約（沒有案件的路）', (
 
   it('已驗證：建立沒有案件的合約，合約不掛案件', async () => {
     const propertyId = await createPropertyAt(kit, 'verified');
-    const res = await create(propertyId, { routing: { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false } });
+    const res = await create(propertyId, { routing: { caseKind: 'sublease', brokerMediated: false } });
     expect(res.status).toBe(201);
     expect(await countRows('org.contracts')).toBe(1);
     expect(await countRows('org.cases')).toBe(0);

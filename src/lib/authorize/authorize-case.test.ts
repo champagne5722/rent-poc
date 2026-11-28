@@ -36,12 +36,12 @@ function asRole_<R>(orgId: string, role: OrgRole, fn: (tx: Parameters<typeof aut
   });
 }
 
-async function seedCase(state: CaseState, businessType: BusinessType = 'self_managed') {
+async function seedCase(state: CaseState, businessType: BusinessType | null = 'self_managed') {
   return withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
     const caseId = newUlid();
     await insertCase(
       tx,
-      { kind: 'lease', id: caseId, orgId: kit.orgA, state: 'draft', stateVersion: 0, currentContractId: null, caseKind: businessType === 'master_lease' ? 'sublease' : 'lease', businessType, rentalUnitId: '', linkedMandateCaseId: null, linkedMasterLeaseCaseId: null, predecessorCaseId: null, handoverId: null },
+      { kind: 'lease', id: caseId, orgId: kit.orgA, state: 'draft', stateVersion: 0, currentContractId: null, caseKind: businessType === null ? 'sublease' : 'lease', businessType, rentalUnitId: '', linkedMandateCaseId: null, linkedMasterLeaseCaseId: null, predecessorCaseId: null, handoverId: null },
       { title: 'x', propertyId: null, rentalUnitId: null },
       NOW,
     );

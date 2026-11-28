@@ -1,4 +1,5 @@
-import { statutoryTitle, type BusinessType, type LicenseKind } from '../labels';
+import type { BusinessType, StatutoryCaseKind } from '../cases';
+import { statutoryTitle, type LicenseKind, type TitleCaseBasis } from '../labels';
 import type { OrgTx } from '../pg/with-tx';
 import type { CredentialState } from '../registry-rules';
 
@@ -15,17 +16,26 @@ export interface PracticeEntitySummary {
   licenses: Array<{ kind: LicenseKind; title: string; state: CredentialState }>;
   /**
    * 這個執業主體在畫面上的法定稱謂。
-   * 只有一種業別時是該業別的稱謂。兼營時要給 businessType 才能決定，沒給或決定不了時是 null，畫面改列 licenses。
+   * 只有一種業別時是該業別的稱謂。兼營時要給案件種類（租賃案件再給業務類型）才能決定，沒給或決定不了時是 null，畫面改列 licenses。
    */
   title: string | null;
   /** 至少有一個業別是已驗證。畫面據此顯示「證書資料已核對」類的標章。 */
   hasVerifiedLicense: boolean;
 }
 
+/**
+ * 兼營時決定稱謂的案件事實。只給 `businessType` 時當租賃案件。
+ * 包租案件與轉租案件沒有業務類型，查包租業者要給 `caseKind`（MIL-203）。
+ */
+export interface LookupTitleOptions {
+  caseKind?: StatutoryCaseKind;
+  businessType?: BusinessType;
+}
+
 export async function lookupPracticeEntities(
   tx: OrgTx,
   ids: readonly string[],
-  options: { businessType?: BusinessType } = {},
+  options: LookupTitleOptions = {},
 ): Promise<PracticeEntitySummary[]> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return [];
@@ -51,11 +61,16 @@ export async function lookupPracticeEntities(
     const kinds = entry.licenses.map((l) => l.kind);
     if (kinds.length === 0) continue;
     try {
-      entry.title = statutoryTitle(kinds, options.businessType);
+      entry.title = statutoryTitle(kinds, titleBasisOf(options));
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
     }
   }
   // 依傳入順序回傳，方便呼叫端對照
   return unique.flatMap((id) => byEntity.get(id) ?? []);
+}
+
+function titleBasisOf(options: LookupTitleOptions): TitleCaseBasis | undefined {
+  const caseKind = options.caseKind ?? (options.businessType ? 'lease' : undefined);
+  return caseKind ? { caseKind, businessType: options.businessType ?? null } : undefined;
 }

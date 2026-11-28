@@ -17,7 +17,6 @@ function render(brokerChoice: BrokerChoice, brokerMediated = false): string {
       value: { ...DEFAULT_ROUTING, brokerMediated },
       onChange: () => undefined,
       brokerChoice,
-      caseDerived: true,
     }),
   );
 }
