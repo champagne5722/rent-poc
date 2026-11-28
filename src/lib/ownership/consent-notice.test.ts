@@ -13,7 +13,7 @@ import {
   isCoOwnerConsentReason,
   type ConsentNotice,
 } from './consent-notice';
-import { CONSENT_STATUTE, evaluateConsent, type CoOwnerConsentFacts, type ConsentEvaluation } from './consent-threshold';
+import { CONSENT_STATUTE, CO_OWNER_CONSENT_NOT_MET_MESSAGE, evaluateConsent, type CoOwnerConsentFacts, type ConsentEvaluation } from './consent-threshold';
 import { consentRows, type CaseShare } from './consent-threshold-cases';
 
 // 共有人同意門檻的畫面訊息（MIL-226 畫面段）。文字組字是純函式，元件只排版。
@@ -162,6 +162,25 @@ describe('consentNoticeOfReason：從送簽原因組說明', () => {
     expect(notice?.code).toBe('co_owner_consent_below_threshold');
     expect(consentNoticeOfReasons([{ code: 'duplicate_email', message: '重複' }])).toBeNull();
     expect(consentNoticeOfReasons([])).toBeNull();
+  });
+});
+
+describe('consentNoticeOfFacts：業者因為申請持有物件（MIL-210 後半資料段二）', () => {
+  it('沒達標：只有固定句子，沒有差距、名單與上傳同意書的結尾', () => {
+    const notice = consentNoticeOfFacts({ status: 'practice', met: false }, 'master_lease');
+    expect(notice).toEqual({
+      code: 'co_owner_consent_below_threshold',
+      title: CONSENT_NOTICE_TITLE_BELOW_THRESHOLD,
+      basis: [],
+      gaps: [CO_OWNER_CONSENT_NOT_MET_MESSAGE],
+      who: null,
+      closing: null,
+    });
+  });
+
+  it('達標、轉租：沒有說明', () => {
+    expect(consentNoticeOfFacts({ status: 'practice', met: true }, 'master_lease')).toBeNull();
+    expect(consentNoticeOfFacts({ status: 'practice', met: false }, 'sublease')).toBeNull();
   });
 });
 

@@ -6,6 +6,7 @@
 
 import {
   CONSENT_STATUTE,
+  CO_OWNER_CONSENT_NOT_MET_MESSAGE,
   CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE,
   consentCheckApplies,
   type CoOwnerConsentFacts,
@@ -151,6 +152,10 @@ export function consentNoticeOfReasons(reasons: readonly ConsentReasonShape[]): 
 export function consentNoticeOfFacts(facts: CoOwnerConsentFacts | undefined, contractType: string): ConsentNotice | null {
   if (!facts || !consentCheckApplies(contractType)) return null;
   if (facts.status === 'signer_not_on_roster') return consentNoticeSignerNotOnRoster();
+  // 業者因為有效的申請持有物件（MIL-210 後半資料段二）：只知道沒達標，沒有差距與名單，也不能上傳同意書
+  if (facts.status === 'practice') {
+    return facts.met ? null : { code: CO_OWNER_CONSENT_BELOW_THRESHOLD_CODE, title: CONSENT_NOTICE_TITLE_BELOW_THRESHOLD, basis: [], gaps: [CO_OWNER_CONSENT_NOT_MET_MESSAGE], who: null, closing: null };
+  }
   if (facts.status !== 'evaluated' || facts.evaluation.met) return null;
   return consentNoticeOfEvaluation(facts.evaluation);
 }
