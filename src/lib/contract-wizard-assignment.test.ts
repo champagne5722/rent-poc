@@ -41,9 +41,9 @@ function fields(routing?: ContractRoutingConditions, patch: Partial<LeaseContrac
   };
 }
 
-const MASTER: ContractRoutingConditions = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false };
+const MASTER: ContractRoutingConditions = { caseKind: 'sublease', brokerMediated: false };
 const MASTER_BROKER: ContractRoutingConditions = { ...MASTER, brokerMediated: true };
-const REVERSED: ContractRoutingConditions = { businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated: false };
+const REVERSED: ContractRoutingConditions = { caseKind: 'master_lease', brokerMediated: false };
 
 const P = 'lease.master_lease.practitioner';
 const sig = (signer: SignatureField['signer'], slot: string): SignatureField => ({
@@ -143,14 +143,14 @@ describe('pruneAssignments：分流條件改變後，只留簽署序列還有的
     expect(pruneAssignments(MASTER, [ASSIGNED])).toEqual([ASSIGNED]);
   });
   it('改成自管：執業人員席位消失，指派移除', () => {
-    expect(pruneAssignments({ ...MASTER, businessType: 'self_managed' }, [ASSIGNED])).toEqual([]);
+    expect(pruneAssignments({ caseKind: 'lease', businessType: 'self_managed', brokerMediated: MASTER.brokerMediated }, [ASSIGNED])).toEqual([]);
   });
   it('居間改成沒有：只移除經紀人席位的指派', () => {
     const broker: PractitionerAssignmentInput = { slot: 'lease.broker', entityId: 'e', practitionerId: 'p', partySignerId: null };
     expect(pruneAssignments(MASTER, [ASSIGNED, broker])).toEqual([ASSIGNED]);
   });
   it('分流條件無效：全部移除', () => {
-    expect(pruneAssignments({ businessType: 'managed', lesseeIsMasterLessor: true, brokerMediated: false }, [ASSIGNED])).toEqual([]);
+    expect(pruneAssignments({ caseKind: 'management', brokerMediated: false }, [ASSIGNED])).toEqual([]);
   });
 });
 

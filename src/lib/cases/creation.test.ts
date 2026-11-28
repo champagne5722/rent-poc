@@ -218,12 +218,12 @@ describe('decideCaseCreation：新租賃案件', () => {
     });
   });
 
-  // 業務類型 master_lease 是舊值，指轉租（ADR-0030 決議 2）。轉租案件必須連到有效的包租案件（決議 5）
-  describe('轉租案件（業務類型 master_lease）', () => {
+  // 轉租案件沒有業務類型（ADR-0030 決議 3）。轉租案件必須連到有效的包租案件（決議 5）
+  describe('轉租案件', () => {
     const sublease = (overrides: Partial<NewLeaseCaseInput> = {}) =>
       managedLease({
         caseKind: 'sublease',
-        businessType: 'master_lease',
+        businessType: null,
         lessorPartyId: 'party-pm',
         mandateCase: null,
         masterLeaseCase: ACTIVE_MASTER_LEASE,
@@ -235,7 +235,7 @@ describe('decideCaseCreation：新租賃案件', () => {
       expect(result.case).toMatchObject({
         kind: 'lease',
         caseKind: 'sublease',
-        businessType: 'master_lease',
+        businessType: null,
         linkedMandateCaseId: null,
         linkedMasterLeaseCaseId: 'ml-1',
         orgId: 'org-pm',
@@ -247,9 +247,8 @@ describe('decideCaseCreation：新租賃案件', () => {
       expect(result.event.payload).toMatchObject({ caseKind: 'sublease', linkedMasterLeaseCaseId: 'ml-1' });
     });
 
-    it('不傳案件種類時，業務類型 master_lease 當作轉租案件（舊呼叫端相容）', () => {
-      const result = accepted(decideCaseCreation(sublease({ caseKind: undefined }), NOW));
-      expect(result.case).toMatchObject({ caseKind: 'sublease' });
+    it('不傳案件種類時當租賃案件：沒有業務類型就擋下，不會悄悄建成轉租案件', () => {
+      expect(reasonCodes(decideCaseCreation(sublease({ caseKind: undefined }), NOW))).toContain('business_type_not_allowed');
     });
 
     it('找不到屋主的自管案件時，沒有 owner 成員（ADR-0023 後果）', () => {
@@ -286,7 +285,7 @@ describe('decideCaseCreation：新租賃案件', () => {
       expect(reasonCodes(result)).toContain('host_org_not_allowed');
     });
 
-    it('案件種類是轉租，業務類型卻不是 master_lease → 擋下', () => {
+    it('案件種類是轉租，卻帶了業務類型 → 擋下', () => {
       expect(reasonCodes(decideCaseCreation(sublease({ businessType: 'managed' }), NOW))).toContain('business_type_not_allowed');
     });
 
@@ -306,12 +305,12 @@ describe('decideCaseCreation：新租賃案件', () => {
     });
   });
 
-  // 新的包租案件：屋主租給包租業者那一份（住宅包租契約）。資料上是自管租賃案件加案件種類 master_lease
+  // 新的包租案件：屋主租給包租業者那一份（住宅包租契約）。沒有業務類型
   describe('包租案件（ADR-0030 決議 1）', () => {
     const masterLease = (overrides: Partial<NewLeaseCaseInput> = {}) =>
       managedLease({
         caseKind: 'master_lease',
-        businessType: 'self_managed',
+        businessType: null,
         lessorPartyId: 'party-owner',
         mandateCase: null,
         ...overrides,
@@ -322,7 +321,7 @@ describe('decideCaseCreation：新租賃案件', () => {
       expect(result.case).toMatchObject({
         kind: 'lease',
         caseKind: 'master_lease',
-        businessType: 'self_managed',
+        businessType: null,
         orgId: 'org-pm',
         state: 'draft',
         linkedMandateCaseId: null,
@@ -342,8 +341,9 @@ describe('decideCaseCreation：新租賃案件', () => {
       expect(reasonCodes(result)).toContain('host_org_not_allowed');
     });
 
-    it('業務類型不是 self_managed → 擋下', () => {
+    it('包租案件帶業務類型 → 擋下', () => {
       expect(reasonCodes(decideCaseCreation(masterLease({ businessType: 'managed' }), NOW))).toContain('business_type_not_allowed');
+      expect(reasonCodes(decideCaseCreation(masterLease({ businessType: 'self_managed' }), NOW))).toContain('business_type_not_allowed');
     });
 
     it('業別未驗證或沒有專任管理人員 → 擋下', () => {
@@ -353,16 +353,16 @@ describe('decideCaseCreation：新租賃案件', () => {
 
     describe('過渡：舊建約精靈由屋主組織建立承租人是包租業者的自管案件', () => {
       const legacy = (overrides: Partial<NewLeaseCaseInput> = {}) =>
-        newLease({ caseKind: 'master_lease', transitionalOwnerHosted: true, ...overrides });
+        newLease({ caseKind: 'master_lease', businessType: null, transitionalOwnerHosted: true, ...overrides });
 
       it('屋主組織加過渡旗標：允許，歸為包租案件，不看執業主體事實', () => {
         const result = accepted(decideCaseCreation(legacy(), NOW));
-        expect(result.case).toMatchObject({ caseKind: 'master_lease', businessType: 'self_managed', orgId: 'org-owner' });
+        expect(result.case).toMatchObject({ caseKind: 'master_lease', businessType: null, orgId: 'org-owner' });
       });
 
       it('過渡旗標只放寬主辦組織，不放寬其他案件種類', () => {
         const result = decideCaseCreation(
-          legacy({ caseKind: 'sublease', businessType: 'master_lease', masterLeaseCase: { ...ACTIVE_MASTER_LEASE, orgId: 'org-owner' } }),
+          legacy({ caseKind: 'sublease', businessType: null, masterLeaseCase: { ...ACTIVE_MASTER_LEASE, orgId: 'org-owner' } }),
           NOW,
         );
         expect(reasonCodes(result)).toContain('host_org_not_allowed');
@@ -543,10 +543,8 @@ describe('decideCaseCreation：後繼案件（ADR-0024 決議 2 到 4）', () =>
   it.each([
     ['owner', 'self_managed', true],
     ['owner', 'managed', false],
-    ['owner', 'master_lease', false],
     ['practice', 'managed', true],
     ['practice', 'self_managed', false],
-    ['practice', 'master_lease', false],
   ] as const)('接收方 %s 組織、業務類型 %s：允許 %s（移交只適用代管，結果只會是代管或自管）', (kind, businessType, allowed) => {
     const result = decideCaseCreation(successor({ receiverOrg: { orgId: 'org-x', kind }, businessType }), NOW);
     expect(result.ok).toBe(allowed);

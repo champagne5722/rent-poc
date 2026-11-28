@@ -9,7 +9,7 @@ import { CaseCreationBlocked, createLeaseCase, getCase, listCaseEvents, listCase
 
 // 建立租賃、包租、轉租案件的資料層行為（MIL-195，ADR-0030）。連線是 PGlite 的 app_rw，RLS 生效。
 // 接縫是 createLeaseCase 與 getCase 的公開介面。包租案件指屋主租給包租業者那一份，
-// 轉租案件是舊業務類型 master_lease（見 src/lib/cases/case-kind.ts）。
+// 轉租案件是包租業者租給承租人那一份。只有租賃案件有業務類型，包租案件與轉租案件的業務類型是 NULL（MIL-203）。
 
 let kit: RouteDb;
 beforeAll(async () => {
@@ -48,7 +48,7 @@ const foreignMasterLease = async (): Promise<string> => {
   await withTx({ kind: 'org', orgId: kit.orgB }, (tx) =>
     tx.query(
       `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, rental_unit_id, title)
-       VALUES ($1, $2, 'lease', 'active', 'self_managed', 'master_lease', $3, '別組織的包租案件')`,
+       VALUES ($1, $2, 'lease', 'active', NULL, 'master_lease', $3, '別組織的包租案件')`,
       [id, kit.orgB, unit.unitId],
     ),
   );
@@ -60,7 +60,7 @@ const NOW = new Date('2026-11-10T02:00:00Z');
 const practiceInput = (orgId: string, overrides: Partial<NewLeaseCaseInput>): NewLeaseCaseInput => ({
   orgId,
   orgKind: 'practice',
-  businessType: 'self_managed',
+  businessType: null,
   lessorPartyId: TEST_PARTY_ID,
   property: unit.propertyOf(orgId),
   practice: VERIFIED,
@@ -81,22 +81,22 @@ describe('createLeaseCase：案件種類', () => {
     expect(record).toMatchObject({ kind: 'lease', caseKind: 'lease', businessType: 'self_managed', linkedMasterLeaseCaseId: null });
   });
 
-  it('舊精靈：屋主組織建自管案件，分流條件說承租人是包租業者，歸為包租案件', async () => {
+  it('舊建約路徑：屋主組織建包租案件（過渡旗標），案件沒有業務類型', async () => {
     const id = await inOrg(kit.orgA, (tx) =>
       createLeaseCase(
         tx,
-        { orgId: kit.orgA, orgKind: 'owner', businessType: 'self_managed', lesseeIsMasterLessor: true, lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) },
+        { orgId: kit.orgA, orgKind: 'owner', businessType: null, caseKind: 'master_lease', transitionalOwnerHosted: true, lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) },
         NOW,
       ),
     );
     const record = await inOrg(kit.orgA, (tx) => getCase(tx, id));
-    expect(record).toMatchObject({ caseKind: 'master_lease', businessType: 'self_managed', kind: 'lease' });
+    expect(record).toMatchObject({ caseKind: 'master_lease', businessType: null, kind: 'lease' });
   });
 
-  it('舊精靈的旗標不影響代管案件', async () => {
+  it('過渡旗標不放寬代管案件：屋主組織建代管案件仍被擋下', async () => {
     await expect(
       inOrg(kit.orgA, (tx) =>
-        createLeaseCase(tx, { orgId: kit.orgA, orgKind: 'owner', businessType: 'managed', lesseeIsMasterLessor: true, lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) }, NOW),
+        createLeaseCase(tx, { orgId: kit.orgA, orgKind: 'owner', businessType: 'managed', transitionalOwnerHosted: true, lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) }, NOW),
       ),
     ).rejects.toBeInstanceOf(CaseCreationBlocked);
   });
@@ -104,15 +104,21 @@ describe('createLeaseCase：案件種類', () => {
   it('屋主組織明傳 master_lease 且沒有過渡旗標：擋下', async () => {
     await expect(
       inOrg(kit.orgA, (tx) =>
-        createLeaseCase(tx, { orgId: kit.orgA, orgKind: 'owner', businessType: 'self_managed', caseKind: 'master_lease', lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) }, NOW),
+        createLeaseCase(tx, { orgId: kit.orgA, orgKind: 'owner', businessType: null, caseKind: 'master_lease', lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) }, NOW),
       ),
     ).rejects.toThrow(/執業主體組織建立/);
+  });
+
+  it('包租案件帶業務類型：擋下，案件的業務類型只留給租賃案件', async () => {
+    await expect(
+      inOrg(kit.orgA, (tx) => createLeaseCase(tx, practiceInput(kit.orgA, { caseKind: 'master_lease', businessType: 'self_managed' }), NOW)),
+    ).rejects.toThrow(/沒有業務類型/);
   });
 
   it('包租業者的組織建包租案件：歸為包租案件，事件記案件種類', async () => {
     const id = await inOrg(kit.orgA, (tx) => createLeaseCase(tx, practiceInput(kit.orgA, { caseKind: 'master_lease' }), NOW));
     const [record, events] = await inOrg(kit.orgA, async (tx) => [await getCase(tx, id), await listCaseEvents(tx, id)] as const);
-    expect(record).toMatchObject({ caseKind: 'master_lease', businessType: 'self_managed', state: 'draft' });
+    expect(record).toMatchObject({ caseKind: 'master_lease', businessType: null, state: 'draft' });
     expect(events[0]).toMatchObject({ type: 'created', payload: { caseKind: 'master_lease' } });
   });
 
@@ -124,7 +130,7 @@ describe('createLeaseCase：案件種類', () => {
 });
 
 describe('createLeaseCase：轉租案件必須連到涵蓋這個租賃單位的有效包租案件', () => {
-  const sublease = (orgId: string) => practiceInput(orgId, { businessType: 'master_lease', caseKind: 'sublease', ownerPartyId: null });
+  const sublease = (orgId: string) => practiceInput(orgId, { caseKind: 'sublease', ownerPartyId: null });
 
   async function activeMasterLease(orgId: string): Promise<string> {
     const id = await inOrg(orgId, (tx) => createLeaseCase(tx, practiceInput(orgId, { caseKind: 'master_lease' }), NOW));
@@ -146,17 +152,15 @@ describe('createLeaseCase：轉租案件必須連到涵蓋這個租賃單位的�
     const masterId = await activeMasterLease(kit.orgA);
     const id = await inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), NOW));
     const [record, events] = await inOrg(kit.orgA, async (tx) => [await getCase(tx, id), await listCaseEvents(tx, id)] as const);
-    expect(record).toMatchObject({ caseKind: 'sublease', businessType: 'master_lease', linkedMasterLeaseCaseId: masterId });
+    expect(record).toMatchObject({ caseKind: 'sublease', businessType: null, linkedMasterLeaseCaseId: masterId });
     expect(events[0].payload).toMatchObject({ caseKind: 'sublease', linkedMasterLeaseCaseId: masterId });
   });
 
-  it('不傳案件種類，只傳舊的業務類型 master_lease：照樣要連到包租案件', async () => {
-    await expect(
-      inOrg(kit.orgA, (tx) => createLeaseCase(tx, practiceInput(kit.orgA, { businessType: 'master_lease' }), NOW)),
-    ).rejects.toBeInstanceOf(CaseCreationBlocked);
+  it('不傳案件種類、也沒有業務類型：當租賃案件，被擋下，不會悄悄建成別種案件', async () => {
     await activeMasterLease(kit.orgA);
-    const id = await inOrg(kit.orgA, (tx) => createLeaseCase(tx, practiceInput(kit.orgA, { businessType: 'master_lease' }), NOW));
-    expect((await inOrg(kit.orgA, (tx) => getCase(tx, id)))?.caseKind).toBe('sublease');
+    await expect(
+      inOrg(kit.orgA, (tx) => createLeaseCase(tx, practiceInput(kit.orgA, {}), NOW)),
+    ).rejects.toBeInstanceOf(CaseCreationBlocked);
   });
 
   it('沒有包租案件：拒絕，沒有留下任何案件', async () => {
@@ -213,7 +217,7 @@ describe('createLeaseCase：物件通過核對後才能建立案件（MIL-205，
   const KINDS: Array<{ name: string; orgKind: 'owner' | 'practice'; overrides: Partial<NewLeaseCaseInput> }> = [
     { name: '租賃案件（屋主組織）', orgKind: 'owner', overrides: {} },
     { name: '包租案件', orgKind: 'practice', overrides: { caseKind: 'master_lease' } },
-    { name: '轉租案件', orgKind: 'practice', overrides: { businessType: 'master_lease', caseKind: 'sublease', ownerPartyId: null } },
+    { name: '轉租案件', orgKind: 'practice', overrides: { caseKind: 'sublease', ownerPartyId: null } },
   ];
   const STAGES = ['unsubmitted', 'pending_verification', 'failed', 'lapsed'] as const;
 

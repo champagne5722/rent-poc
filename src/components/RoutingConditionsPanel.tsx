@@ -1,6 +1,7 @@
 'use client';
 
-// 分流條件（ADR-0021 決議 1）：建約 wizard 第一步填業務類型、承租人是否為包租業者、是否有經紀業者居間。
+// 分流條件（ADR-0021 決議 1）：建約 wizard 第一步顯示業務類型、承租人是否為包租業者，使用者只填是否有經紀業者居間。
+// 前兩項由案件種類決定（MIL-209、MIL-203）：只有租賃案件有業務類型，承租人是包租業者就是包租案件。
 // 系統依條件算出簽署序列並顯示；規則未定義的組合顯示原因，由呼叫端擋下一步。
 // 排序與擋下的判斷都在 src/lib/signature-routing/，這裡只畫畫面。
 
@@ -17,8 +18,6 @@ interface Props {
   value: ContractRoutingConditions;
   onChange: (next: ContractRoutingConditions) => void;
   disabled?: boolean;
-  /** 業務類型與「承租人是否為包租業者」由案件種類決定（MIL-209）。為 true 時這兩項只顯示，不給選。 */
-  caseDerived?: boolean;
   /**
    * 居間選項的狀態（MIL-200）。由伺服端依呼叫者自己組織的經紀業別算出：
    * 屋主組織與沒有經紀業別的組織是 hidden，登錄了但還沒驗證是 blocked 並附原因，已驗證是 allowed。
@@ -36,11 +35,9 @@ export default function RoutingConditionsPanel({
   value,
   onChange,
   disabled,
-  caseDerived,
   brokerChoice = { kind: 'hidden' },
 }: Props) {
   const evaluation = evaluateRouting(value);
-  const patch = (next: Partial<ContractRoutingConditions>) => onChange({ ...value, ...next });
   const showBroker = brokerChoice.kind !== 'hidden' || value.brokerMediated;
   const brokerLocked = brokerChoice.kind !== 'allowed';
   const brokerSpan = showBroker ? 8 : 12;
@@ -53,9 +50,8 @@ export default function RoutingConditionsPanel({
           <Col span={8}>
             <Form.Item label="業務類型" className={styles.flush}>
               <Radio.Group
-                disabled={disabled || caseDerived}
-                value={value.businessType}
-                onChange={(e) => patch({ businessType: e.target.value })}
+                disabled
+                value={value.caseKind === 'lease' ? value.businessType : undefined}
                 options={BUSINESS_TYPES.map((type) => ({ value: type, label: BUSINESS_TYPE_LABELS[type] }))}
               />
             </Form.Item>
@@ -63,9 +59,8 @@ export default function RoutingConditionsPanel({
           <Col span={brokerSpan}>
             <Form.Item label="承租人是否為包租業者" className={styles.flush}>
               <Radio.Group
-                disabled={disabled || caseDerived}
-                value={value.lesseeIsMasterLessor}
-                onChange={(e) => patch({ lesseeIsMasterLessor: e.target.value })}
+                disabled
+                value={value.caseKind === 'master_lease'}
                 options={YES_NO}
               />
             </Form.Item>
@@ -80,7 +75,7 @@ export default function RoutingConditionsPanel({
                 <Radio.Group
                   disabled={disabled || brokerLocked}
                   value={value.brokerMediated}
-                  onChange={(e) => patch({ brokerMediated: e.target.value })}
+                  onChange={(e) => onChange({ ...value, brokerMediated: e.target.value })}
                   options={YES_NO}
                 />
               </Form.Item>

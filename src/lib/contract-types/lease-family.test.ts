@@ -81,8 +81,8 @@ describe('案件種類與合約類型', () => {
 
   it('舊業務類型的 master_lease 指轉租：包租案件與轉租案件的合約類型不能對調', () => {
     expect(contractTypeForCaseKind('master_lease')).not.toBe(contractTypeForCaseKind('sublease'));
-    expect(routingSnapshotFor('master_lease', false)).toEqual({ businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated: false });
-    expect(routingSnapshotFor('sublease', true)).toEqual({ businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: true });
+    expect(routingSnapshotFor('master_lease', false)).toEqual({ caseKind: 'master_lease', brokerMediated: false });
+    expect(routingSnapshotFor('sublease', true)).toEqual({ caseKind: 'sublease', brokerMediated: true });
     expect(routingSnapshotFor('lease', false)).toBeUndefined();
     expect(routingSnapshotFor('management', false)).toBeUndefined();
   });
@@ -170,15 +170,13 @@ describe('建立草稿與欄位檢核', () => {
   });
 
   it('分流條件快照由合約類型決定，只有經紀居間取自輸入', () => {
-    const broker = { businessType: 'managed', lesseeIsMasterLessor: true, brokerMediated: true } as const;
+    const broker = { caseKind: 'lease', businessType: 'managed', brokerMediated: true } as const;
     expect(initialFieldsFor('master_lease', { property: PROPERTY, routing: broker }).routing).toEqual({
-      businessType: 'self_managed',
-      lesseeIsMasterLessor: true,
+      caseKind: 'master_lease',
       brokerMediated: true,
     });
     expect(initialFieldsFor('sublease', { property: PROPERTY }).routing).toEqual({
-      businessType: 'master_lease',
-      lesseeIsMasterLessor: false,
+      caseKind: 'sublease',
       brokerMediated: false,
     });
   });
@@ -249,7 +247,7 @@ describe('現況確認附件只跟轉租合約', () => {
   });
 
   it('既有的租賃合約仍照分流條件：轉租案件的租賃合約必附，自管租賃合約不附', () => {
-    expect(statusAnnexRequired({ businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false }, 'lease')).toBe(true);
+    expect(statusAnnexRequired({ caseKind: 'sublease', brokerMediated: false }, 'lease')).toBe(true);
     expect(statusAnnexRequired(undefined, 'lease')).toBe(false);
   });
 
@@ -269,10 +267,10 @@ describe('現況確認附件只跟轉租合約', () => {
 
 describe('簽署序列與改之前相同（簽章分流規則表不動）', () => {
   const rows: [string, ContractType, ContractType, ContractRoutingConditions][] = [
-    ['包租', 'lease', 'master_lease', { businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated: false }],
-    ['包租，經紀居間', 'lease', 'master_lease', { businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated: true }],
-    ['轉租', 'lease', 'sublease', { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false }],
-    ['轉租，經紀居間', 'lease', 'sublease', { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: true }],
+    ['包租', 'lease', 'master_lease', { caseKind: 'master_lease', brokerMediated: false }],
+    ['包租，經紀居間', 'lease', 'master_lease', { caseKind: 'master_lease', brokerMediated: true }],
+    ['轉租', 'lease', 'sublease', { caseKind: 'sublease', brokerMediated: false }],
+    ['轉租，經紀居間', 'lease', 'sublease', { caseKind: 'sublease', brokerMediated: true }],
   ];
 
   it('規則表版本沒有升', () => {
@@ -308,7 +306,7 @@ describe('簽署序列與改之前相同（簽章分流規則表不動）', () =
   });
 
   it('分流條件快照的舊欄位互相矛盾時，新類型仍看合約類型', () => {
-    const contradictory = { businessType: 'managed', lesseeIsMasterLessor: false, brokerMediated: false };
+    const contradictory = { caseKind: 'lease', businessType: 'managed', brokerMediated: false };
     const master = evaluateRouting(contradictory, 'master_lease');
     expect(master.ok).toBe(true);
     if (master.ok) expect(master.seats[0].ruleId).toBe('lease.self_managed_lessee_master_lessor.party_a');

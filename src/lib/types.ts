@@ -1,6 +1,6 @@
 // 領域型別與詞彙，術語定義見 repo 根目錄 GLOSSARY.md
 
-import type { BusinessType } from './cases';
+import type { BusinessType, StatutoryCaseKind } from './cases';
 import { PRACTITIONER_TITLE, TERMS } from './labels';
 import type { OwnershipType } from './ownership/roster';
 import type { StatusAnnex } from './status-annex/types';
@@ -442,15 +442,15 @@ export interface EquipmentAnnexSnapshot {
 }
 
 /**
- * 分流條件（ADR-0021 決議 1）：收在 `fields.routing`，由建約 wizard 第一步填寫並隨草稿保存。
- * 選填：沒有這個鍵的合約視為自管租賃合約。C 線建案件後改由案件提供，既有合約維持這份快照。
+ * 分流條件（ADR-0021 決議 1）：收在 `fields.routing`，由建約入口依案件種類寫入並隨草稿保存。
+ * 選填：沒有這個鍵的合約視為自管租賃合約。
+ * 形狀是案件種類加「是否有經紀業者居間」。只有租賃案件帶業務類型（ADR-0030 決議 3，MIL-203）。
+ * 2026-11-28 以前建立的合約存舊形狀，讀取時由 src/lib/signature-routing/legacy-routing-snapshot.ts 換成這個形狀。
  * 形狀與讀取規則見 src/lib/signature-routing/README.md。
  */
-export interface ContractRoutingConditions {
-  businessType: BusinessType;
-  lesseeIsMasterLessor: boolean;
-  brokerMediated: boolean;
-}
+export type ContractRoutingConditions =
+  | { caseKind: 'lease'; businessType: BusinessType; brokerMediated: boolean }
+  | { caseKind: Exclude<StatutoryCaseKind, 'lease'>; brokerMediated: boolean };
 
 // 合約欄位依合約類型（`contract_type`）分成兩種形狀，共用部分放在 ContractFieldsBase（MIL-73）。
 // 欄位形狀由 `Contract` 的 `contract_type` 判別，欄位物件本身不帶類型，既有合約（沒有類型欄位前建立）

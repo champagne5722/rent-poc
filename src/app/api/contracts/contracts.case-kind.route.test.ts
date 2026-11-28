@@ -173,7 +173,7 @@ describe('四種正常路徑', () => {
       [body.id],
     );
     expect(contract).toMatchObject({ case_id: body.case_id, contract_type: 'lease' });
-    expect(contract.fields.routing).toEqual({ businessType: 'self_managed', lesseeIsMasterLessor: false, brokerMediated: false });
+    expect(contract.fields.routing).toEqual({ caseKind: 'lease', businessType: 'self_managed', brokerMediated: false });
   });
 
   it('執業主體組織：包租案件，分流條件是承租人為包租業者', async () => {
@@ -184,12 +184,12 @@ describe('四種正常路徑', () => {
     const res = await create(propertyId, 'master_lease', { routing: { brokerMediated: true } });
     expect(res.status).toBe(201);
     const body = (await json(res)).data;
-    const [row] = await rows<{ case_kind: string; business_type: string; linked_master_lease_case_id: string | null }>(
+    const [row] = await rows<{ case_kind: string; business_type: string | null; linked_master_lease_case_id: string | null }>(
       kit.orgA,
       'SELECT case_kind, business_type, linked_master_lease_case_id FROM org.cases WHERE id = $1',
       [body.case_id],
     );
-    expect(row).toEqual({ case_kind: 'master_lease', business_type: 'self_managed', linked_master_lease_case_id: null });
+    expect(row).toEqual({ case_kind: 'master_lease', business_type: null, linked_master_lease_case_id: null });
     const [contract] = await rows<{ contract_type: string; fields: { routing: unknown; templateId?: string; templateVersion?: number } }>(
       kit.orgA,
       'SELECT contract_type, fields FROM org.contracts WHERE id = $1',
@@ -198,7 +198,7 @@ describe('四種正常路徑', () => {
     // 包租案件建包租合約，綁包租範本（MIL-199）。合約的分流快照與案件的分流條件一致
     expect(contract.contract_type).toBe('master_lease');
     expect(contract.fields).toMatchObject({ templateId: 'master-lease-agreement', templateVersion: 2 });
-    expect(contract.fields.routing).toEqual({ businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated: true });
+    expect(contract.fields.routing).toEqual({ caseKind: 'master_lease', brokerMediated: true });
     expect(contract.fields.routing).toEqual(routingForNewCase('practice', 'master_lease', true));
   });
 
@@ -214,12 +214,12 @@ describe('四種正常路徑', () => {
     const res = await create(propertyId, 'sublease');
     expect(res.status).toBe(201);
     const body = (await json(res)).data;
-    const [row] = await rows<{ case_kind: string; business_type: string; linked_master_lease_case_id: string }>(
+    const [row] = await rows<{ case_kind: string; business_type: string | null; linked_master_lease_case_id: string }>(
       kit.orgA,
       'SELECT case_kind, business_type, linked_master_lease_case_id FROM org.cases WHERE id = $1',
       [body.case_id],
     );
-    expect(row).toEqual({ case_kind: 'sublease', business_type: 'master_lease', linked_master_lease_case_id: master.case_id });
+    expect(row).toEqual({ case_kind: 'sublease', business_type: null, linked_master_lease_case_id: master.case_id });
     // 轉租案件建轉租合約，綁轉租範本（MIL-199）。合約的分流快照與案件的分流條件一致
     const [contract] = await rows<{ contract_type: string; fields: { routing: unknown; templateId?: string; templateVersion?: number } }>(
       kit.orgA,
@@ -228,7 +228,7 @@ describe('四種正常路徑', () => {
     );
     expect(contract.contract_type).toBe('sublease');
     expect(contract.fields).toMatchObject({ templateId: 'sublease-agreement', templateVersion: 2 });
-    expect(contract.fields.routing).toEqual({ businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false });
+    expect(contract.fields.routing).toEqual({ caseKind: 'sublease', brokerMediated: false });
     expect(contract.fields.routing).toEqual(routingForNewCase('practice', 'sublease', false));
   });
 
@@ -284,7 +284,7 @@ describe('呼叫端不能偽造上層案件與分流旗標', () => {
     await withTx({ kind: 'org', orgId: kit.orgB, partyId: TEST_PARTY_ID }, (tx) =>
       tx.query(
         `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, rental_unit_id, title)
-         VALUES ($1, $2, 'lease', 'active', 'self_managed', 'master_lease', $3, '別組織的包租案件')`,
+         VALUES ($1, $2, 'lease', 'active', NULL, 'master_lease', $3, '別組織的包租案件')`,
         [newUlid(), kit.orgB, unit.rental_unit_id],
       ),
     );

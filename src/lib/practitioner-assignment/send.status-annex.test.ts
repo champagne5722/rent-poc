@@ -32,7 +32,7 @@ const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: 
 
 beforeEach(() => kit.reset());
 
-const MASTER: ContractRoutingConditions = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false };
+const MASTER: ContractRoutingConditions = { caseKind: 'sublease', brokerMediated: false };
 const SLOT = 'lease.master_lease.practitioner';
 
 const box = (id: string, signer: SignatureField['signer'], page: number, slot: string): SignatureField => ({
@@ -150,7 +150,7 @@ describe('statusAnnexSendReasons：由 PDF 版面算出附件頁，再檢查簽�
   });
 
   it('不必附附件的合約不產 PDF、不檢查', async () => {
-    const id = await newContract([], { routing: { businessType: 'self_managed', lesseeIsMasterLessor: false, brokerMediated: false } });
+    const id = await newContract([], { routing: { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false } });
     const contract = await load(id);
     expect(await statusAnnexPageMap(contract)).toBeUndefined();
     expect(await statusAnnexSendReasons(contract)).toEqual([]);

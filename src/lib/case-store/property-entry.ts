@@ -1,8 +1,8 @@
 import {
   availableCaseKinds,
   businessTypeForNewCase,
+  canHostCaseKind,
   practiceFactsFor,
-  type BusinessType,
   type CaseEntryFacts,
   type NewLeaseCaseKind,
   type OrgKind,
@@ -42,14 +42,16 @@ export function contractTypeForNewCase(caseKind: NewLeaseCaseKind): ContractType
 }
 
 /**
- * 新路徑的分流條件，由案件種類推出（與 `caseKindOf` 的換法相同，所以案件與合約的案件種類一致）。
- * 呼叫端不能傳 `lesseeIsMasterLessor`：包租案件由案件種類決定，不由使用者勾選。
+ * 新路徑的合約快照 `fields.routing`，由案件種類推出（案件與合約的案件種類一致）。
+ * 快照只存案件種類、租賃案件的業務類型，以及是否有經紀業者居間（MIL-203）。
+ * 呼叫端不能傳案件種類以外的條件：包租案件由案件種類決定，不由使用者勾選。
  * 這個組織種類不能建這種案件時回 null。
  */
 export function routingForNewCase(orgKind: OrgKind, caseKind: NewLeaseCaseKind, brokerMediated: boolean): ContractRoutingConditions | null {
-  const businessType: BusinessType | null = businessTypeForNewCase(orgKind, caseKind);
-  if (businessType === null) return null;
-  return { businessType, lesseeIsMasterLessor: caseKind === 'master_lease', brokerMediated };
+  if (!canHostCaseKind(orgKind, caseKind)) return null;
+  if (caseKind !== 'lease') return { caseKind, brokerMediated };
+  const businessType = businessTypeForNewCase(orgKind, caseKind);
+  return businessType === null ? null : { caseKind, businessType, brokerMediated };
 }
 
 /**
@@ -118,9 +120,8 @@ export interface CreateCaseFromPropertyInput {
  * 被擋下時丟 `CaseCreationBlocked`，什麼都還沒寫。
  */
 export async function createCaseFromProperty(tx: OrgTx, input: CreateCaseFromPropertyInput, now: Date = new Date()): Promise<string> {
+  // 組織種類不能建這種案件時，decideCaseCreation 回 host_org_not_allowed
   const businessType = businessTypeForNewCase(input.orgKind, input.caseKind);
-  // 組織種類不能建這種案件：businessType 傳這種案件預期的值，讓 decideCaseCreation 回 host_org_not_allowed
-  const resolvedBusinessType: BusinessType = businessType ?? (input.caseKind === 'sublease' ? 'master_lease' : 'self_managed');
   const practice = input.orgKind === 'practice' ? practiceFactsFor(input.caseKind, await loadPracticeEligibility(tx, now)) : null;
   const mandateCase =
     input.caseKind === 'lease' && input.orgKind === 'practice' ? await findCoveringMandateCase(tx, input.property.id) : null;
@@ -129,7 +130,7 @@ export async function createCaseFromProperty(tx: OrgTx, input: CreateCaseFromPro
     {
       orgId: input.orgId,
       orgKind: input.orgKind,
-      businessType: resolvedBusinessType,
+      businessType,
       caseKind: input.caseKind,
       lessorPartyId: input.lessorPartyId,
       practice,

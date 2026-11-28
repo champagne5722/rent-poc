@@ -56,18 +56,15 @@ export class CaseCreationBlocked extends Error {
 export interface NewLeaseCaseInput {
   orgId: string;
   orgKind: OrgKind;
-  /** 舊欄位。`master_lease` 是舊值，指轉租案件（見 src/lib/cases/case-kind.ts）。 */
-  businessType: BusinessType;
-  /**
-   * 案件種類（ADR-0030）。不傳時：業務類型 `master_lease` 當轉租案件，其餘當租賃案件。
-   * 包租案件（屋主租給包租業者）由包租業者的組織建立，必須明傳 `master_lease`，業務類型傳 `self_managed`。
-   */
+  /** 租賃案件是自管或代管。包租案件、轉租案件沒有業務類型，傳 null（ADR-0030 決議 3）。 */
+  businessType: BusinessType | null;
+  /** 案件種類（ADR-0030）。不傳時是租賃案件。包租案件與轉租案件由包租業者的組織建立。 */
   caseKind?: NewLeaseCaseKind;
   /**
-   * 過渡用，MIL-203 移除。舊建約精靈（POST /api/contracts）由屋主組織建立自管案件，
-   * 分流條件說承租人是包租業者時傳 true，案件歸為包租案件。新的建立入口不得傳這個欄位。
+   * 過渡用，MIL-203 第二段移除。舊建約路徑（POST /api/contracts 不帶 case_kind）由屋主組織建立包租案件時傳 true，
+   * 放寬包租案件的主辦組織。新的建立入口不得傳這個欄位。
    */
-  lesseeIsMasterLessor?: boolean;
+  transitionalOwnerHosted?: boolean;
   /** 租賃案件是出租人（建約的使用者），代管是屋主，包租案件是屋主，轉租案件是包租業者。 */
   lessorPartyId: string;
   /** 只用於轉租案件：屋主（包租案件的出租人）。 */
@@ -100,12 +97,9 @@ export interface NewLeaseCaseInput {
 export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: Date = new Date()): Promise<string> {
   await requireVerifiedProperty(tx, input.property.rental_unit_id);
   const caseId = newUlid();
-  const legacyMasterLease =
-    input.caseKind === undefined && input.lesseeIsMasterLessor === true && input.businessType === 'self_managed';
-  const caseKind: NewLeaseCaseKind | undefined = legacyMasterLease ? 'master_lease' : input.caseKind;
-  const resolvedKind = caseKind ?? (input.businessType === 'master_lease' ? 'sublease' : 'lease');
+  const caseKind: NewLeaseCaseKind = input.caseKind ?? 'lease';
   const masterLeaseCase =
-    resolvedKind === 'sublease' ? await findCoveringMasterLeaseCase(tx, input.property.rental_unit_id) : null;
+    caseKind === 'sublease' ? await findCoveringMasterLeaseCase(tx, input.property.rental_unit_id) : null;
   const result = decideCaseCreation(
     {
       type: 'new_lease',
@@ -120,14 +114,15 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
       practice: input.practice ?? null,
       mandateCase: input.mandateCase ?? null,
       masterLeaseCase,
-      transitionalOwnerHosted: legacyMasterLease && input.orgKind === 'owner',
+      transitionalOwnerHosted: input.transitionalOwnerHosted === true && input.orgKind === 'owner',
     },
     now,
   );
   if (!result.ok) throw new CaseCreationBlocked(result.reasons);
 
+  // 自管租賃與包租案件沒有代管業者，旗標一律 false。轉租案件與代管案件照原規則
   const socialHousing =
-    input.businessType === 'self_managed'
+    input.businessType === 'self_managed' || caseKind === 'master_lease'
       ? false
       : (input.socialHousing ?? (await resolveSocialHousingDefault(tx, input.linkedMandateCaseId ?? null)));
   await insertCase(

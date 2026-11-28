@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ContractType } from '../labels';
-import type { ContractRoutingConditions } from '../types';
+import type { LegacyRoutingSnapshot } from './legacy-routing-snapshot';
 import {
   findSeatRule,
   routeSignatures,
@@ -15,8 +15,8 @@ import {
 // 這份測試逐列比對改名前後：左邊是版本 1 的條件，右邊是版本 2 的案件種類，兩邊的席位 rule_id 與順序必須相同。
 // 「改名前」的預期值手寫自版本 1 的規則表，不由目前的規則表衍生。
 
-/** 舊的分流條件：版本 1 的規則表看這三個旗標。 */
-type LegacyConditions = ContractRoutingConditions;
+/** 舊的分流條件：版本 1 的規則表看這三個旗標。2026-11-28 以前建立的合約仍存這個形狀，由轉接檔換成案件種類（MIL-203）。 */
+type LegacyConditions = LegacyRoutingSnapshot;
 
 const legacy = (
   businessType: LegacyConditions['businessType'],

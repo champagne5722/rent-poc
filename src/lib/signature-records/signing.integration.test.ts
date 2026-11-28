@@ -73,7 +73,7 @@ const document = {
   pageSize: { width: 595.28, height: 841.89 },
 };
 
-const ROUTING: ContractRoutingConditions = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false };
+const ROUTING: ContractRoutingConditions = { caseKind: 'sublease', brokerMediated: false };
 const FIELDS = {
   routing: ROUTING,
   landlordName: '王建國',
@@ -185,7 +185,7 @@ describe('送簽：簽章紀錄與簽署任務同一個交易', () => {
         property_id: propertyId,
         fields: {
           ...FIELDS,
-          routing: { businessType: 'self_managed', lesseeIsMasterLessor: false, brokerMediated: false },
+          routing: { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false },
         } as ContractFields,
         signature_fields: [
           { id: 'b', signer: 'party_b', page: 1, x: 0.1, y: 0.8, w: 0.2, h: 0.1 },

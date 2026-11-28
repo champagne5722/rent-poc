@@ -516,7 +516,6 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
               onChange={changeRouting}
               disabled={saving}
               brokerChoice={practitionerData?.brokerChoice}
-              caseDerived
             />
           }
           saving={saving}

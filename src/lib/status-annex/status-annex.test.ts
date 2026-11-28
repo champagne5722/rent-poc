@@ -15,7 +15,7 @@ import {
 // 現況確認附件（MIL-71、ADR-0018 決議 6 與 8）：固定項目清單、檢核、何時必附。
 // 項目清單與必附條件都是待法務確認的假設（MIL-62）。
 
-const MASTER_LEASE = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false };
+const MASTER_LEASE = { caseKind: 'sublease', brokerMediated: false };
 
 function filled(): StatusAnnex {
   const annex = defaultStatusAnnex();
@@ -103,7 +103,7 @@ describe('statusAnnexRequired：何時必附', () => {
   });
 
   it('屋主與包租業者的租賃合約（自管，承租人是包租業者）不附（ADR-0018 決議 8）', () => {
-    const owner = { businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated: false };
+    const owner = { caseKind: 'master_lease', brokerMediated: false };
     expect(statusAnnexRequired(owner, 'lease')).toBe(false);
   });
 

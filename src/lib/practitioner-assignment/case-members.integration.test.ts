@@ -95,8 +95,7 @@ const FIELD_A = sig('a', 'party_a', 'lease.master_lease.party_a', 0.55);
 const FIELD_K = sig('k', 'practitioner', BROKER_SLOT, 0.8);
 
 const routing = (brokerMediated: boolean): ContractRoutingConditions => ({
-  businessType: 'master_lease',
-  lesseeIsMasterLessor: false,
+  caseKind: 'sublease',
   brokerMediated,
 });
 
@@ -121,7 +120,7 @@ async function newCasedContract(options: { brokerMediated: boolean; fields: Sign
   const caseId = newUlid();
   const id = await inA(async (tx) => {
     await tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, current_setting('app.org_id', true), 'lease', 'draft', 'master_lease', '測試案件')`,
+      `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title) VALUES ($1, current_setting('app.org_id', true), 'lease', 'draft', NULL, 'sublease', '測試案件')`,
       [caseId],
     );
     return createContract(tx, {
@@ -361,7 +360,7 @@ describe('分流條件取自案件（票面第 11 條）', () => {
     expect(load).toMatchObject({ ok: true, facts: { caseKind: 'sublease', documentType: 'lease', brokerMediated: false } });
     // 把案件改成包租案件：分流事實跟著案件，合約的快照原樣不動
     await inA((tx) =>
-      tx.query(`UPDATE org.cases SET case_kind = 'master_lease', business_type = 'self_managed' WHERE id = (SELECT case_id FROM org.contracts WHERE id = $1)`, [id]),
+      tx.query(`UPDATE org.cases SET case_kind = 'master_lease' WHERE id = (SELECT case_id FROM org.contracts WHERE id = $1)`, [id]),
     );
     const after = await inA((tx) => loadContractRoutingFacts(tx, id));
     expect(after).toMatchObject({ ok: true, facts: { caseKind: 'master_lease', brokerMediated: false } });

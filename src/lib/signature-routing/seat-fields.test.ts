@@ -21,8 +21,8 @@ function seatsFor(conditions: unknown) {
 }
 
 const SELF = seatsFor(undefined);
-const MASTER = seatsFor({ businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false });
-const MASTER_BROKER = seatsFor({ businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: true });
+const MASTER = seatsFor({ caseKind: 'sublease', brokerMediated: false });
+const MASTER_BROKER = seatsFor({ caseKind: 'sublease', brokerMediated: true });
 
 describe('seatOfField（簽署區域屬於哪個簽署席位）', () => {
   it('有 slot 的歸該席位', () => {

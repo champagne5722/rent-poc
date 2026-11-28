@@ -7,8 +7,8 @@ import type { ContractRoutingConditions, LeaseContractFields, SignatureField } f
 // 建約 wizard 的現況確認附件（MIL-71）：第②步要填完附件，第③步附件頁要有執業人員的簽名框。
 // 附件頁的頁碼由簽署區編輯器讀 PDF 後回報（pages），沒有回報時 wizard 不判斷，由伺服器的送簽前檢查擋下。
 
-const MASTER: ContractRoutingConditions = { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false };
-const SELF: ContractRoutingConditions = { businessType: 'self_managed', lesseeIsMasterLessor: false, brokerMediated: false };
+const MASTER: ContractRoutingConditions = { caseKind: 'sublease', brokerMediated: false };
+const SELF: ContractRoutingConditions = { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false };
 const PRACTITIONER = 'lease.master_lease.practitioner';
 
 function filled(): StatusAnnex {
