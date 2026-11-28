@@ -4,7 +4,7 @@
 // 兩種來源，同一個形狀（MIL-200）：
 // - 合約掛在案件下：指派存成案件成員（org.case_members 的席位欄，migration 0084）。簽章人員是案件的成員，
 //   整批取代在草稿合約上做，案件成員同時只有一列有效。
-// - 沒有案件的合約（舊路徑，MIL-203 移除）：指派表 org.contract_practitioner_assignments，說明見 db/migrations/0005。
+// - 沒有案件的合約（舊建約路徑，刪除舊路徑時一併移除）：指派表 org.contract_practitioner_assignments，說明見 db/migrations/0005。
 // 案件成員那一邊多一個欄位：執業人員的 party ID 與關係（practitioner 或 broker），由呼叫端在交易外查登錄後帶進來，
 // repository 不碰登錄（ADR-0012 決議 10）。
 //

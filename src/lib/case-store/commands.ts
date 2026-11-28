@@ -61,7 +61,7 @@ export interface NewLeaseCaseInput {
   /** 案件種類（ADR-0030）。不傳時是租賃案件。包租案件與轉租案件由包租業者的組織建立。 */
   caseKind?: NewLeaseCaseKind;
   /**
-   * 過渡用，MIL-203 第二段移除。舊建約路徑（POST /api/contracts 不帶 case_kind）由屋主組織建立包租案件時傳 true，
+   * 過渡用，刪除舊建約路徑時一併移除。舊建約路徑（POST /api/contracts 不帶 case_kind）由屋主組織建立包租案件時傳 true，
    * 放寬包租案件的主辦組織。新的建立入口不得傳這個欄位。
    */
   transitionalOwnerHosted?: boolean;

@@ -64,7 +64,7 @@ function propertyNotVerified(): Response {
 }
 
 // 從物件與案件種類建立（MIL-209，ADR-0030）。body 帶 `case_kind` 時走這條新路徑，沒帶走下面的舊路徑，舊路徑行為不變。
-// 舊路徑與過渡旗標留給 MIL-203 第二段處理。舊路徑收到舊形狀的分流條件時，經轉接檔換成新形狀才存，不寫舊值。新路徑的規則：
+// 舊路徑與過渡旗標留到刪除舊路徑時處理。舊路徑收到舊形狀的分流條件時，經轉接檔換成新形狀才存，不寫舊值。新路徑的規則：
 // - 物件識別：`property_id` 是呼叫者組織自己的物件（一列一個租賃單位）。沒帶、格式錯誤、別的組織的、不存在、沒有權限，
 //   回應與 GET /api/properties/[id] 的「不存在」逐位元相同（`propertyNotFound()`，ADR-0028）。
 // - 案件種類：`lease`、`master_lease`、`sublease`。委託管理案件不綁單一物件，不走這裡（MIL-212）。
@@ -183,7 +183,7 @@ export async function POST(request: NextRequest) {
         caseId = await createLeaseCase(tx, {
           orgId: rc.orgId,
           orgKind: 'owner',
-          // 過渡：分流條件說承租人是包租業者時，案件歸為包租案件（ADR-0030）。包租案件沒有業務類型。MIL-203 第二段移除
+          // 過渡：分流條件說承租人是包租業者時，案件歸為包租案件（ADR-0030）。包租案件沒有業務類型。刪除舊路徑時一併移除
           ...(checkedRouting?.caseKind === 'master_lease'
             ? { caseKind: 'master_lease' as const, businessType: null, transitionalOwnerHosted: true }
             : { businessType: 'self_managed' as const }),

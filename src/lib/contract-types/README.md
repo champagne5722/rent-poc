@@ -76,7 +76,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `sublease` | 住宅轉租契約 | 包租業 | 承租人 | `sublease-agreement` v2 |
 
 - 文件改印法定稱謂與法定文件名（MIL-204）：租賃 v3、委託管理 v2、包租與轉租 v2 起，PDF 標題用法定文件名，當事人、條文與簽署欄用法定稱謂，不印「甲方」「乙方」。舊版範本的合約維持原文，已建立與已完成的合約不因平台改版而改變。判定在 `src/lib/labels` 的 `STATUTORY_TITLES_SINCE_VERSION` 與 `src/lib/contract-clauses.ts` 的 `documentUsesStatutoryTitles(contractType, binding)`，沒綁版本的早期合約視為 v1。
-- 新類型值與案件種類同名同義。舊業務類型的 `master_lease` 指轉租，與這裡相反。
+- 合約類型的值與案件種類同名同義。
 - 既有合約不回填，仍是 `lease`。簽章分流規則表不動，`documentType` 維持 `lease`。
 - 兩份新範本的 `legalReviewed` 是 `false`，正式金鑰下送簽被 `templateReviewBlock` 擋下。
 - 範本的選項型約定存在 `fields.terms`，建約精靈目前沒有編輯畫面，欄位由後續的票接上。
