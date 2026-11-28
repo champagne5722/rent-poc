@@ -10,6 +10,7 @@ import {
   type MandateCaseFact,
   type OverviewFacts,
   type PracticeEntityFact,
+  type RequestFact,
   type UnitFact,
 } from './owner-overview';
 
@@ -67,11 +68,13 @@ const PM: PracticeEntityFact = {
 function facts(o: Partial<OverviewFacts> = {}): OverviewFacts {
   return {
     ownerOrgId: OWNER_ORG,
+    finance: 'available',
     units: [],
     ownerOrgUnitIds: [],
     leaseCases: [],
     mandateCases: [],
     practiceEntities: [PM],
+    requests: [],
     asOf: '2026-11-08T09:00:00+08:00',
     ...o,
   };
@@ -471,4 +474,98 @@ describe('filterRows', () => {
       expect(pick(filter)).toEqual(expected);
     },
   );
+});
+
+// ─── 資料來源還不存在的欄位（MIL-99） ───────────────────────────────
+
+describe('deriveOverview：修繕沒有資料來源', () => {
+  it('每個單位的修繕都是 null 時，彙總也是 null，不是 0', () => {
+    const f = facts({ units: [unit('u1', { openRepairs: null }), unit('u2', { openRepairs: null })], ownerOrgUnitIds: ['u1', 'u2'] });
+    const { summary, rows } = deriveOverview(f, TODAY);
+    expect(summary.openRepairs).toBeNull();
+    expect(rows.map((r) => r.openRepairs)).toEqual([null, null]);
+  });
+
+  it('部分單位有資料時，加總只算有資料的單位', () => {
+    const f = facts({ units: [unit('u1', { openRepairs: 2 }), unit('u2', { openRepairs: null })], ownerOrgUnitIds: ['u1', 'u2'] });
+    expect(deriveOverview(f, TODAY).summary.openRepairs).toBe(2);
+  });
+});
+
+describe('deriveOverview 與 deriveAttention：帳務沒有資料來源', () => {
+  const unavailable = facts({
+    finance: 'unavailable',
+    units: [unit('u1')],
+    ownerOrgUnitIds: ['u1'],
+    leaseCases: [lease('c1', 'u1', { state: 'settling', overdue: 100, collectedFundsOverdueDays: 3 })],
+  });
+
+  it('旗標帶到彙總與每一列', () => {
+    const { summary, rows } = deriveOverview(unavailable, TODAY);
+    expect(summary.finance).toBe('unavailable');
+    expect(rows[0].finance).toBe('unavailable');
+  });
+
+  it('逾期、代收交付逾期、押金結算不進需要注意清單', () => {
+    const { rows } = deriveOverview(unavailable, TODAY);
+    expect(kinds(rows)).toEqual([]);
+  });
+
+  it('不影響與帳務無關的項目：出租權源與到期', () => {
+    const f = facts({
+      finance: 'unavailable',
+      units: [unit('u1', { authority: 'pending' })],
+      ownerOrgUnitIds: ['u1'],
+      leaseCases: [lease('c1', 'u1', { leaseEnd: '2027-01-07' })],
+    });
+    expect(kinds(deriveOverview(f, TODAY).rows)).toEqual(['authority_pending:u1', 'lease_expiring:u1']);
+  });
+});
+
+describe('deriveOverview：屋主送出的申請', () => {
+  const req = (requestId: string, status: RequestFact['status'], createdAt: string, o: Partial<RequestFact> = {}): RequestFact => ({
+    requestId,
+    kind: 'management',
+    status,
+    practiceId: 'pe-pm',
+    practiceName: '甲山租賃管理股份有限公司',
+    unitIds: ['u1'],
+    createdAt,
+    ...o,
+  });
+  const requestOf = (requests: RequestFact[], unitIds = ['u1']) => {
+    const f = facts({ units: unitIds.map((id) => unit(id)), ownerOrgUnitIds: unitIds, requests });
+    return deriveOverview(f, TODAY).rows[0].request?.requestId ?? null;
+  };
+
+  it('單位上沒有申請時是 null', () => {
+    expect(requestOf([])).toBeNull();
+  });
+
+  it('進行中或已成立的申請優先，即使有比較新的未接受申請', () => {
+    expect(requestOf([req('old-accepted', 'accepted', '2026-10-01T00:00:00Z'), req('new-declined', 'declined', '2026-11-01T00:00:00Z')])).toBe('old-accepted');
+  });
+
+  it('都是結束的申請時取最新的', () => {
+    expect(requestOf([req('a', 'declined', '2026-10-01T00:00:00Z'), req('b', 'expired', '2026-11-01T00:00:00Z')])).toBe('b');
+  });
+
+  it('同組取最新的', () => {
+    expect(requestOf([req('a', 'pending_practice', '2026-10-01T00:00:00Z'), req('b', 'accepted', '2026-11-01T00:00:00Z')])).toBe('b');
+  });
+
+  it('申請不涵蓋這個單位時不帶入', () => {
+    expect(requestOf([req('other', 'accepted', '2026-11-01T00:00:00Z', { unitIds: ['u9'] })])).toBeNull();
+  });
+
+  it('申請的單位被合併時，帶到存續單位的列', () => {
+    const f = facts({
+      units: [unit('u1'), unit('u-old', { mergedInto: 'u1' })],
+      ownerOrgUnitIds: ['u1', 'u-old'],
+      requests: [req('r', 'accepted', '2026-11-01T00:00:00Z', { unitIds: ['u-old'] })],
+    });
+    const rows = deriveOverview(f, TODAY).rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].request?.requestId).toBe('r');
+  });
 });

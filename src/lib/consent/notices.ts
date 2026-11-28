@@ -32,6 +32,28 @@ export interface NoticeVersion {
 export type NoticeCatalog = Readonly<Record<NoticeType, readonly NoticeVersion[]>>;
 
 const PENDING_MARK = '【待法務確認】本文為第一版草稿，內容待法務確認後才會定稿。\n\n';
+/** 第二版以後的標示。不再寫「第一版」。 */
+const PENDING_MARK_V2 = '【待法務確認】本文為草稿，內容待法務確認後才會定稿。\n\n';
+
+// 謄本與身分證件個資告知的段落。第一版與第二版共用，第二版只多一段 CO_OWNER_DISCLOSURE_LINE。每個段落自己帶換行。
+const TRANSCRIPT_LINES_BEFORE_DISCLOSURE = [
+  '你要上傳土地或建物謄本，或身分證件資料。上傳前，請先閱讀以下告知。\n',
+  '蒐集機關：本平台營運者。\n',
+  '蒐集目的：確認出租人對租賃標的有權出租，並辦理合約簽署與風險控管。\n',
+  '蒐集項目：謄本上的登記名義人、建號、地號與權利範圍。身分證件上的姓名與證件字號。\n',
+  '利用方式：只供本平台人員與你授權的案件成員，在上述目的範圍內查閱。\n',
+] as const;
+
+const TRANSCRIPT_LINES_AFTER_DISCLOSURE = [
+  '利用期間：保存期限待法務確認。\n',
+  '你可以請求查詢、閱覽、複製、補充、更正、停止蒐集處理利用，或刪除這些資料。\n',
+  '你可以不提供這些資料，但本平台可能無法驗證出租權源，也無法繼續送簽。\n',
+  '你同意後才能上傳。你反對時，本平台不會接受這些資料。',
+] as const;
+
+/** 其他登記所有權人會看到的資料（個資法第 8 條第 1 項第 4 款）。文字由使用者在派工單指定。 */
+export const CO_OWNER_DISCLOSURE_LINE =
+  '這間房屋有其他登記所有權人使用平台時，對方會看到謄本所有權部的遮罩姓名與應有部分。對方看不到你的聯絡方式、你上傳的謄本檔、你建立的租賃單位、設備與租金。\n';
 
 export const NOTICE_CATALOG: NoticeCatalog = {
   esign: [
@@ -55,17 +77,16 @@ export const NOTICE_CATALOG: NoticeCatalog = {
       version: 1,
       title: '謄本與身分證件個資告知',
       legalReview: 'pending',
-      text:
-        PENDING_MARK +
-        '你要上傳土地或建物謄本，或身分證件資料。上傳前，請先閱讀以下告知。\n' +
-        '蒐集機關：本平台營運者。\n' +
-        '蒐集目的：確認出租人對租賃標的有權出租，並辦理合約簽署與風險控管。\n' +
-        '蒐集項目：謄本上的登記名義人、建號、地號與權利範圍。身分證件上的姓名與證件字號。\n' +
-        '利用方式：只供本平台人員與你授權的案件成員，在上述目的範圍內查閱。\n' +
-        '利用期間：保存期限待法務確認。\n' +
-        '你可以請求查詢、閱覽、複製、補充、更正、停止蒐集處理利用，或刪除這些資料。\n' +
-        '你可以不提供這些資料，但本平台可能無法驗證出租權源，也無法繼續送簽。\n' +
-        '你同意後才能上傳。你反對時，本平台不會接受這些資料。',
+      text: PENDING_MARK + TRANSCRIPT_LINES_BEFORE_DISCLOSURE.join('') + TRANSCRIPT_LINES_AFTER_DISCLOSURE.join(''),
+    },
+    {
+      // 第二版（MIL-225 畫面段二）：在「利用方式」之後加一段，寫明同物件的其他登記所有權人會看到哪些資料。
+      // 依據：個資法第 8 條第 1 項第 4 款（利用之對象與方式）。調研 rent-poc-notes/research/co-ownership-disclosure-law.md 的 A1。
+      // 第一版的文字不改。
+      version: 2,
+      title: '謄本與身分證件個資告知',
+      legalReview: 'pending',
+      text: PENDING_MARK_V2 + TRANSCRIPT_LINES_BEFORE_DISCLOSURE.join('') + CO_OWNER_DISCLOSURE_LINE + TRANSCRIPT_LINES_AFTER_DISCLOSURE.join(''),
     },
   ],
   certificate_pii: [
