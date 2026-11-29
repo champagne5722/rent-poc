@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { describe, expect, it } from 'vitest';
 import { createDottedSignProvider } from './dottedsign-adapter';
 import { createMockProvider } from './mock-adapter';
+import { createPaperProvider } from './paper-adapter';
 import type { SignableDocument, Signer, SigningProvider } from './provider';
 import { ulidOf } from '../test-ids';
 
@@ -10,6 +11,8 @@ import { ulidOf } from '../test-ids';
 interface ContractSetup {
   provider: SigningProvider;
   headersFor(rawBody: string): Headers;
+  // 沒有 webhook 的服務商（紙本）：任何內容都回忽略，不解析事件
+  noWebhook?: boolean;
 }
 
 const document: SignableDocument = {
@@ -124,6 +127,17 @@ function describeProviderContract(name: string, setup: () => ContractSetup) {
       }
     });
 
+    if (setup().noWebhook) {
+      it.each([
+        ['空 body', ''],
+        ['點點簽形狀的事件', taskPayload('completed')],
+        ['不是 JSON', 'not-json'],
+      ])('沒有 webhook 的服務商：%s一律回忽略', (_label, rawBody) => {
+        expect(parse(rawBody)).toEqual({ kind: 'ignored' });
+      });
+      return;
+    }
+
     it('空 body 是驗證 ping，不需要簽章', () => {
       const { provider } = setup();
       expect(provider.parseWebhook('', new Headers())).toEqual({ kind: 'ping' });
@@ -204,3 +218,10 @@ describeProviderContract('點點簽', () => {
       new Headers({ signature: crypto.createHmac('sha256', clientSecret).update(rawBody).digest('hex') }),
   };
 });
+
+// 紙本 adapter：沒有外部服務，已簽的 PDF 由注入的函式讀回掃描檔
+describeProviderContract('紙本', () => ({
+  provider: createPaperProvider({ readScan: async () => new Uint8Array([37, 80, 68, 70]) }),
+  headersFor: () => new Headers(),
+  noWebhook: true,
+}));

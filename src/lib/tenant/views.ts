@@ -1,3 +1,5 @@
+import type { CertificateLapseReason, CertificateState, InspectionCertificateView } from '../inspection-certificates/types';
+import type { InspectionKind } from '../labels/inspection-labels';
 import type { InspectionDemandNotice, InspectionPhoto, InspectionRow, InspectionSupplement, InspectionView, MoveOutComparison } from '../inspection-records/types';
 import { withholdCostForLessee } from '../repairs/repository';
 import type { RepairPhoto, RepairView } from '../repairs/types';
@@ -254,5 +256,39 @@ export function toTenantInspectionView(view: InspectionView, viewerPartyId: stri
       deadlinePassed: view.demand.deadlinePassed,
     },
     comparison: view.comparison,
+  };
+}
+
+// --- 點交證明 ------------------------------------------------------------------------------------------------
+
+/**
+ * 承租人在案件頁看的點交證明狀態（MIL-141 畫面段 B）。只有狀態、時間與能不能下載。
+ * 不含內容快照（content）、產出人、雜湊與規則版本：承租人頁不顯示它們。
+ * 承租人讀得到的證明已經送簽（承租人端的查詢條件與資料庫政策都擋還沒送簽的）。
+ */
+export interface TenantCertificateStatus {
+  id: string;
+  inspectionId: string;
+  kind: InspectionKind;
+  state: CertificateState;
+  lapseReason: CertificateLapseReason | null;
+  /** 內容快照重算的雜湊與存的相同。不同時畫面不給下載。 */
+  contentIntact: boolean;
+  sentAt: string | null;
+  completedAt: string | null;
+  lapsedAt: string | null;
+}
+
+export function toTenantCertificateStatus(c: InspectionCertificateView): TenantCertificateStatus {
+  return {
+    id: c.id,
+    inspectionId: c.inspectionId,
+    kind: c.kind,
+    state: c.state,
+    lapseReason: c.lapseReason,
+    contentIntact: c.contentIntact,
+    sentAt: c.sentAt,
+    completedAt: c.completedAt,
+    lapsedAt: c.lapsedAt,
   };
 }

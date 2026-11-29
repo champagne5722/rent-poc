@@ -5,7 +5,7 @@ import NoAccess from '@/components/page/NoAccess';
 import { loadCoOwnerConsentReview, type CoOwnerConsentReviewLoad } from '@/lib/ownership/co-owner-desk-load';
 import { Unauthenticated } from '@/lib/request-context';
 
-export const metadata: Metadata = { title: '共有人同意書核對｜租房雲端管理平台' };
+export const metadata: Metadata = { title: '共有人同意書核對 | 租房雲端管理平台' };
 
 // 審核台的共有人同意書核對（MIL-227 畫面段甲）。資料在 server component 載入，CoOwnerConsentReviewPanel 只管畫面與操作。
 // 載入中的骨架畫面在同資料夾的 loading.tsx，失敗畫面在 error.tsx，找不到的畫面在 not-found.tsx。

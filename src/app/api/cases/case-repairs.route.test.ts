@@ -750,14 +750,19 @@ describe('讀取與不洩漏', () => {
       const res = await getList(getReq(), ids(caseId));
       const text = await res.clone().text();
       const view = (await json(res)).data[0];
-      expect(view.internalNotes).toBeNull();
+      // 承租人讀到的是白名單形狀（MIL-141）：沒有 internalNotes 欄位，也沒有別人的 party ID
+      expect(view.internalNotes).toBeUndefined();
       expect(text).not.toContain('承租人不得看到的備註');
+      for (const key of ['reporterPartyId', 'createdByPartyId', 'handlerPartyId', 'rentalUnitId']) expect(view.record).not.toHaveProperty(key);
+      expect(view.record.reportedByMe).toBe(false);
+      for (const partyId of [TEST_PARTY_ID, ...Object.values(lessees)]) expect(text).not.toContain(partyId);
       expect(view.record).toMatchObject({ state: 'completed', cost: null, payer: null, advancedBy: null, settlementMethod: null, settlementOn: null });
       expect(text).not.toContain('4800');
       expect(text).not.toContain('2099-12-31');
       const one = (await json(await getOne(getReq(), rec(caseId, lessorPaid)))).data;
       expect(one.record).toMatchObject({ cost: null, payer: null, advancedBy: null, settlementMethod: null, settlementOn: null });
-      expect(one.internalNotes).toBeNull();
+      expect(one.internalNotes).toBeUndefined();
+      expect(one.record).not.toHaveProperty('reporterPartyId');
       const meta = (await json(await getList(getReq(), ids(caseId)))).meta;
       expect(meta).toEqual({ canManage: false, canForward: false });
     }
@@ -777,6 +782,40 @@ describe('讀取與不洩漏', () => {
     expect(byId.get(paidByLessee)).toMatchObject({ cost: 1500, payer: 'lessee' });
     expect(byId.get(advancedByLessee)).toMatchObject({ cost: 2600, payer: 'lessor', advancedBy: 'lessee', settlementMethod: 'rent_deduction', settlementOn: '2099-01-31' });
     expect(byId.get(ownerPaid)).toMatchObject({ cost: null, payer: null });
+    actAs(kit.orgA);
+  });
+
+  it('承租人（以案件成員身分讀）：列表與單筆都經白名單形狀，reportedByMe 依登入者而定，主辦組織的回應不變（MIL-141）', async () => {
+    const { caseId, lessees } = await seedCase({ lessees: ['lessee1@example.com', 'co@example.com'] });
+    const reportedByCo = (await createRepair(caseId, { description: '共同承租人報的', channel: 'phone', reporterPartyId: lessees['co@example.com'] })).record.id;
+    // 主辦組織讀：仍是完整形狀，含報修人的 party ID 與內部備註
+    const hostView = (await json(await getOne(getReq(), rec(caseId, reportedByCo)))).data;
+    expect(hostView.record.reporterPartyId).toBe(lessees['co@example.com']);
+    expect(hostView.internalNotes).not.toBeNull();
+
+    const cases: Array<[string, boolean]> = [
+      ['lessee1@example.com', false],
+      ['co@example.com', true],
+    ];
+    for (const [email, mine] of cases) {
+      asOrg(kit.orgB, lessees[email]);
+      const listRes = await getList(getReq(), ids(caseId));
+      const listText = await listRes.clone().text();
+      const listed = (await json(listRes)).data[0];
+      expect(listed.record.reportedByMe).toBe(mine);
+      const oneRes = await getOne(getReq(), rec(caseId, reportedByCo));
+      const oneText = await oneRes.clone().text();
+      const one = (await json(oneRes)).data;
+      expect(one.record.reportedByMe).toBe(mine);
+      for (const view of [listed, one]) {
+        for (const key of ['reporterPartyId', 'createdByPartyId', 'handlerPartyId', 'rentalUnitId']) expect(view.record).not.toHaveProperty(key);
+        expect(view).not.toHaveProperty('internalNotes');
+      }
+      for (const text of [listText, oneText]) {
+        expect(text).not.toContain(TEST_PARTY_ID);
+        expect(text).not.toContain('reporterPartyId');
+      }
+    }
     actAs(kit.orgA);
   });
 

@@ -79,7 +79,7 @@ export const sendCertificate = (caseId: string, inspectionId: string, certId: st
     body: practitionerBody(practitioner),
   });
 
-/** 簽署中是撤回，尚未送簽是作廢。兩者同一支 route。 */
+/** 簽署中是撤回，尚未送簽是放棄。兩者同一支 route。 */
 export const voidCertificate = (caseId: string, inspectionId: string, certId: string) =>
   call<{ id: string; state: 'lapsed' }>(`${one(caseId, inspectionId, certId)}/void`, { method: 'POST' });
 

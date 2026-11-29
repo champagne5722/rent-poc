@@ -9,8 +9,11 @@ import styles from './inspection.module.css';
 // 退租點交的催告紀錄（MIL-136 畫面段）。由早到晚。只增不改，沒有編輯與刪除。
 // 催告日、所定期限與內容是出租人的自述。這裡不評論期限是否相當，也不顯示建議的天數。
 
+/** 催告的唯讀欄位。承租人端沒有記錄人姓名，業者端有。 */
+export type ReadableNotice = Omit<InspectionDemandNotice, 'recordedByName'> & { recordedByName?: string };
+
 export interface DemandNoticeListProps {
-  notices: readonly InspectionDemandNotice[];
+  notices: readonly ReadableNotice[];
   /** 列表上方的標題 id，讓區塊的 aria-labelledby 指到它。 */
   titleId: string;
 }
@@ -45,7 +48,8 @@ export default function DemandNoticeList({ notices, titleId }: DemandNoticeListP
                 </div>
                 <p className={styles.supplementBody}>{notice.content}</p>
                 <Typography.Text type="secondary" className="type-caption">
-                  {MOVE_OUT_TEXT.demandRecordedBy}：{notice.recordedByName}，{formatTaipei(notice.createdAt)}
+                  {notice.recordedByName ? `${MOVE_OUT_TEXT.demandRecordedBy}：${notice.recordedByName}，` : ''}
+                  {formatTaipei(notice.createdAt)}
                 </Typography.Text>
               </li>
             ))}

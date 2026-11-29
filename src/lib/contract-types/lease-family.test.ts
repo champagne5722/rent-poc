@@ -27,6 +27,7 @@ import {
 } from './index';
 import type { ContractType } from '../labels';
 import { STATUTORY_CASE_KINDS } from '../cases';
+import { subleaseMailingAddressMissing } from './sublease';
 
 // 包租合約與轉租合約的類型定義（MIL-199、ADR-0030 決議 6、7）。
 
@@ -229,12 +230,48 @@ describe('建立草稿與欄位檢核', () => {
     const base = filled<SubleaseContractFields>('sublease');
     const annex = defaultStatusAnnex();
     const rows = annex.rows.map((r) => ({ ...r, status: 'normal' as const }));
-    const ok = { ...base, statusAnnex: { ...annex, rows }, masterLeaseStart: '2027-01-01', masterLeaseEnd: '2027-12-31' };
+    const ok = { ...base, terms: { partyB: { mailingAddress: '台北市中正區某路 1 號' } }, statusAnnex: { ...annex, rows }, masterLeaseStart: '2027-01-01', masterLeaseEnd: '2027-12-31' };
     expect(missingFieldsOf({ contract_type: 'sublease', fields: ok })).toEqual([]);
     const over = { ...ok, masterLeaseEnd: '2027-06-30' };
     expect(missingFieldsOf({ contract_type: 'sublease', fields: over })).toEqual(['租期迄日（不得逾包租契約之租賃期間）']);
     const early = { ...ok, masterLeaseStart: '2027-02-01' };
     expect(missingFieldsOf({ contract_type: 'sublease', fields: early })).toEqual(['租期起日（不得早於包租契約之租賃期間）']);
+  });
+});
+
+// MIL-211 畫面段甲：次承租人通訊地址必填。精靈的下一步（missingFields）與送簽（missingFieldsForSend）用同一份檢查。
+describe('轉租合約：次承租人通訊地址必填', () => {
+  const ADDRESS_LABEL = '次承租人通訊地址';
+  const withTerms = (terms: SubleaseContractFields['terms']): SubleaseContractFields => ({ ...filled<SubleaseContractFields>('sublease'), terms });
+  const both = (fields: SubleaseContractFields) => ({
+    wizard: contractTypeDefinition('sublease').missingFields(fields),
+    send: contractTypeDefinition('sublease').missingFieldsForSend(fields),
+  });
+
+  it('沒有 terms、沒有通訊地址、地址只有空白：精靈與送簽都列為缺漏', () => {
+    for (const fields of [withTerms(undefined), withTerms({}), withTerms({ partyB: {} }), withTerms({ partyB: { mailingAddress: '' } }), withTerms({ partyB: { mailingAddress: '   ' } })]) {
+      const { wizard, send } = both(fields);
+      expect(wizard).toContain(ADDRESS_LABEL);
+      expect(send).toContain(ADDRESS_LABEL);
+    }
+  });
+
+  it('填了通訊地址：不列缺漏', () => {
+    const { wizard, send } = both(withTerms({ partyB: { mailingAddress: '台北市中正區某路 1 號' } }));
+    expect(wizard).not.toContain(ADDRESS_LABEL);
+    expect(send).not.toContain(ADDRESS_LABEL);
+  });
+
+  it('只認通訊地址，不用戶籍地址代替', () => {
+    const { wizard, send } = both(withTerms({ partyB: { registeredAddress: '台北市中正區某路 1 號' } }));
+    expect(wizard).toContain(ADDRESS_LABEL);
+    expect(send).toContain(ADDRESS_LABEL);
+  });
+
+  it('包租合約與租賃合約不要求次承租人通訊地址', () => {
+    expect(missingFieldsOf({ contract_type: 'master_lease', fields: filled<MasterLeaseContractFields>('master_lease') })).not.toContain(ADDRESS_LABEL);
+    expect(subleaseMailingAddressMissing(withTerms(undefined))).toBe(true);
+    expect(subleaseMailingAddressMissing(withTerms({ partyB: { mailingAddress: '某路' } }))).toBe(false);
   });
 });
 

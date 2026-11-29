@@ -7,6 +7,7 @@ import { dsClientSecret, dsFetch, isMockMode, verifySignersEnabled } from '../do
 import type { ContractFileKind } from '../types';
 import { createDottedSignProvider } from './dottedsign-adapter';
 import { createMockProvider } from './mock-adapter';
+import { createPaperProvider } from './paper-adapter';
 import { createSigningModule, signingErrorResponse } from './module';
 import type { SigningSubject } from './provider';
 
@@ -24,6 +25,10 @@ export const signing = createSigningModule({
         clientSecret: dsClientSecret(),
         verifySigners: verifySignersEnabled(),
       }),
+  // 紙本簽署（MIL-207）。送簽時用 method: 'paper' 指定，沒有指定的呼叫端不受影響。
+  // readScan 在 MIL-249 接上業者上傳的掃描檔。在那之前讀不到掃描檔，紙本任務補抓已簽的 PDF 會失敗並回報原因，
+  // 也沒有任何 route 會用紙本方式送簽。
+  otherProviders: [createPaperProvider({ readScan: async () => null })],
   // 一種簽署標的一個訂閱者。沒註冊的種類，模組回 404「不支援的簽署標的」。
   // 點交證明的訂閱者在 MIL-138 段二加入。押金結算單、退還證明的訂閱者在 E 線 MIL-137、139 完成後加在這裡
   // （deposit_settlement、deposit_refund_certificate）。

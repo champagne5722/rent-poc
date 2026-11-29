@@ -4,6 +4,7 @@ import {
   buildRejectBody,
   buildVerifyBody,
   checkItems,
+  closedReasonText,
   consentStatusOf,
   endDoneText,
   fieldErrorFromApi,
@@ -199,3 +200,17 @@ describe('送出記錄撤回同意', () => {
 function expectString(part: string) {
   return expect.stringContaining(part);
 }
+
+describe('closedReasonText', () => {
+  it('退回顯示退回原因的固定文字，失效顯示失效原因的固定文字', () => {
+    expect(closedReasonText('rejected', { rejectReason: 'unreadable', endedReason: null })).toEqual({ label: '退回原因', text: '無法辨識' });
+    expect(closedReasonText('ended', { rejectReason: null, endedReason: 'lease_consent_withdrawn' })).toEqual({ label: '失效原因', text: '共有人撤回出租同意' });
+  });
+
+  it('其他狀態沒有原因，不在清單內的碼不顯示', () => {
+    expect(closedReasonText('verified', { rejectReason: 'unreadable', endedReason: null })).toBeNull();
+    expect(closedReasonText('pending_review', { rejectReason: null, endedReason: null })).toBeNull();
+    expect(closedReasonText('rejected', { rejectReason: '自由文字', endedReason: null })).toBeNull();
+    expect(closedReasonText('ended', { rejectReason: null, endedReason: null })).toBeNull();
+  });
+});

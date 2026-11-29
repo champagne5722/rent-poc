@@ -1,0 +1,30 @@
+/* 承租人「點交」分頁的版型（MIL-141 畫面段 B）。顏色、間距、圓角一律引用 DESIGN.md 的 token。
+   沒有固定寬度，窄螢幕（375px）單欄排列，不橫向捲動。紀錄內容的版型沿用 inspection.module.css。 */
+
+.panel {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.kind {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+/* 確認的區塊：與紀錄內容之間用細線隔開，不放卡片套卡片 */
+.confirm {
+  max-inline-size: 40rem;
+  padding-block-start: var(--space-md);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+/* 點交證明的狀態列：一個細框的區塊 */
+.certificate {
+  padding: var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}

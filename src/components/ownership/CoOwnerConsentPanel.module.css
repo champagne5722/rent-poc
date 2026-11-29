@@ -1,0 +1,38 @@
+/* 屋主端共有人同意書面板（MIL-227 畫面段乙）。尺寸引用 DESIGN.md 的 CSS 變數。 */
+
+.anchor {
+  min-inline-size: 0;
+  scroll-margin-block-start: var(--space-lg);
+}
+
+.noticeText {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.rules {
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.line {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.coverGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}

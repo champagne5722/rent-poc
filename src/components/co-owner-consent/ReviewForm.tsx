@@ -115,6 +115,7 @@ export default function ReviewForm({ itemId, kind, problem }: { itemId: string; 
         form={form}
         layout="vertical"
         requiredMark={false}
+        validateTrigger="onBlur"
         disabled={busy}
         scrollToFirstError={{ focus: true }}
         initialValues={{ verdict: verifyBlocked ? 'reject' : undefined, templateVersion: CURRENT_CONSENT_TEMPLATE_VERSION, checks: [] }}

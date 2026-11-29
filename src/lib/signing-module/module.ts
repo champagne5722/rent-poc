@@ -34,10 +34,13 @@ import type {
   Signer,
   SigningEvent,
   SigningEventType,
+  SigningMethod,
   SigningProvider,
+  SigningProviderId,
   SigningSubject,
   WebhookHeaders,
 } from './provider';
+import { SIGNING_METHODS } from './provider';
 import { getSignTaskFile, listSignTaskFiles, upsertSignTaskFile, type SignTaskFile } from './sign-task-files';
 import {
   currentSignerOf,
@@ -87,7 +90,11 @@ export interface WebhookAck {
 const SIMULATABLE_EVENTS: readonly SigningEventType[] = ['signed', 'completed', 'declined'];
 
 export interface SigningModuleDeps {
+  // 線上簽署的服務商（點點簽或 mock）。送簽沒指定方式時用它，webhook 也只由它解析。
   provider: SigningProvider;
+  // 其他啟用的服務商，例如紙本。簽署任務記著自己的服務商，撤回、補抓、下載依任務的服務商分派。
+  // 服務商的 id 不得重複。送簽選了沒有啟用的方式時，模組回 409。
+  otherProviders?: readonly SigningProvider[];
   // 以 subject.type 為鍵
   subscribers: SigningSubscribers;
   // 文件本體的儲存（signed-document 用途）。文件紀錄只記物件 key 與 SHA-256（MIL-87）。
@@ -113,6 +120,8 @@ export interface SaveFilesOptions {
 
 // 送簽的選項
 export interface SendOptions {
+  // 簽署方式。沒給時是線上（模組的預設服務商）。紙本要模組有啟用 paper 服務商。
+  method?: SigningMethod;
   // 業務資料，原樣交給訂閱者的 onSent，在送簽交易內使用（MIL-70）。例如簽章紀錄的送簽資料。
   // 模組不讀、不改。丟例外時整個送簽回滾。
   context?: SendContext;
@@ -155,11 +164,39 @@ const FILE_SUFFIX: Record<ContractFileKind, string> = { signed_pdf: 'signed', au
 
 export function createSigningModule({
   provider,
+  otherProviders = [],
   subscribers,
   files,
   now = () => new Date(),
   db = defaultSigningDb,
 }: SigningModuleDeps) {
+  // 啟用的服務商。provider 是線上的預設服務商，其餘依 id 分派。
+  const registry = new Map<SigningProviderId, SigningProvider>([[provider.id, provider]]);
+  for (const other of otherProviders) {
+    if (registry.has(other.id)) throw new Error(`簽署服務商 ${other.id} 重複啟用`);
+    registry.set(other.id, other);
+  }
+  const providerIds = [...registry.keys()];
+
+  // 送簽的方式對到服務商。線上一律是預設服務商，紙本一定是 paper。
+  function providerForMethod(method: SigningMethod): SigningProvider {
+    const chosen = method === 'online' ? provider : registry.get('paper');
+    if (!chosen) throw new SigningRefusal(409, '尚未啟用紙本簽署');
+    return chosen;
+  }
+
+  // 簽署任務的服務商，呼叫服務商時用。任務的服務商沒有啟用就拒絕，不會把任務編號交給別的服務商。
+  function providerOfTask(task: Pick<SignTaskRecord, 'provider'>): SigningProvider {
+    const found = registry.get(task.provider);
+    if (!found) throw new SigningRefusal(409, '這個簽署任務的簽署服務商目前未啟用');
+    return found;
+  }
+
+  // 只讀「不支援」宣告時用。任務的服務商沒有啟用時退回預設服務商的宣告，真正呼叫服務商前還是會被 providerOfTask 擋下。
+  function capabilityOf(task: Pick<SignTaskRecord, 'provider'> | null): SigningProvider {
+    return (task && registry.get(task.provider)) ?? provider;
+  }
+
   async function requireSubscriber(tx: OrgTx, subject: SigningSubject): Promise<SigningSubscriber> {
     const subscriber = subscribers[subject.type];
     if (!subscriber) throw new SigningRefusal(404, '不支援的簽署標的');
@@ -281,8 +318,10 @@ export function createSigningModule({
     subscriber: SigningSubscriber,
     options: SaveFilesOptions
   ): Promise<SaveFileResult[]> {
-    const kinds = (options.kinds ?? CONTRACT_FILE_KINDS).filter((kind) => !provider.unsupported.files?.[kind]);
     const task = await db.inOrg(ctx, (tx) => findSignTask(tx, subject));
+    // 服務商沒有的種類不保存。這由任務的服務商決定，紙本沒有 Audit Trail File
+    const unsupported = capabilityOf(task).unsupported.files;
+    const kinds = (options.kinds ?? CONTRACT_FILE_KINDS).filter((kind) => !unsupported?.[kind]);
     if (!task) {
       return kinds.map((kind) => logFailure(subject, subscriber, kind, `${subscriber.label}沒有對應的簽署任務`));
     }
@@ -295,7 +334,7 @@ export function createSigningModule({
       }
       const fileName = fileNameOf(subject, kind);
       try {
-        const bytes = await provider.downloadFile(task.taskRef, kind);
+        const bytes = await providerOfTask(task).downloadFile(task.taskRef, kind);
         const key = buildObjectKey(ctx.orgId, FILES_AREA, task.id, fileName);
         const written = await files.write(key, bytes, { contentType: PDF });
         await db.inOrg(ctx, (tx) =>
@@ -371,8 +410,10 @@ export function createSigningModule({
     }
 
     try {
-      if (row.action === 'void_sign_task') await provider.voidTask(task.taskRef);
-      else await provider.resend(task.taskRef);
+      // 依任務自己的服務商分派。服務商沒有啟用時在這裡拒絕，列轉為失敗等重試
+      const taskProvider = providerOfTask(task);
+      if (row.action === 'void_sign_task') await taskProvider.voidTask(task.taskRef);
+      else await taskProvider.resend(task.taskRef);
     } catch (e) {
       const error = errorMessage(e);
       const status = await db.inOrg(ctx, (tx) => failOutbox(tx, row, error));
@@ -465,12 +506,16 @@ export function createSigningModule({
       options: SendOptions = {}
     ): Promise<SignTask> {
       const ctx = await db.requestOrg();
+      // 方式可能來自請求內容，先檢查再取服務商。沒給時是線上
+      const method = options.method ?? 'online';
+      if (!SIGNING_METHODS.includes(method)) throw new SigningRefusal(400, '不支援的簽署方式');
+      const chosen = providerForMethod(method);
       const { outboxId, subscriber } = await db.inOrg(ctx, async (tx) => {
         const subscriber = await requireSubscriber(tx, subject);
         refuseInvalidSequence(signers);
         // 先擋下來，才不會在服務商多建一個用不到的任務
         if (await findSignTask(tx, subject)) throw new SigningRefusal(409, '這個簽署標的已有簽署任務');
-        await subscriber.beforeSend?.(tx, subject);
+        await subscriber.beforeSend?.(tx, subject, { method });
         await recoverStaleOutbox(tx, subject);
         const { row, created } = await enqueueOutbox(tx, { action: 'create_sign_task', subject, sending: true });
         if (!created) throw new SigningRefusal(409, '送簽處理中，請稍後再試');
@@ -480,7 +525,7 @@ export function createSigningModule({
 
       let taskRef: string;
       try {
-        ({ taskRef } = await provider.createTask({ subject, document, signers }));
+        ({ taskRef } = await chosen.createTask({ subject, document, signers }));
       } catch (e) {
         await markCreateFailed(ctx, outbox, errorMessage(e));
         throw e;
@@ -488,7 +533,7 @@ export function createSigningModule({
 
       try {
         await db.inOrg(ctx, async (tx) => {
-          const inserted = await insertSignTask(tx, { provider: provider.id, taskRef, subject, signers });
+          const inserted = await insertSignTask(tx, { provider: chosen.id, taskRef, subject, signers });
           // 簽署標的或服務商任務編號已有簽署任務：丟例外讓交易回滾，合約維持草稿
           if (!inserted) throw new SigningRefusal(409, '簽署標的或服務商任務編號已有簽署任務');
           await subscriber.onSent(tx, subject, { signers, context: options.context });
@@ -501,7 +546,7 @@ export function createSigningModule({
         await markCreateFailed(ctx, outbox, errorMessage(e), taskRef);
         throw e;
       }
-      return { subject, mode: provider.mode };
+      return { subject, mode: chosen.mode };
     },
 
     async getProgress(subject: SigningSubject): Promise<SigningProgress | null> {
@@ -519,19 +564,20 @@ export function createSigningModule({
 
     async getSignLink(subject: SigningSubject, redirectUrl?: string): Promise<{ signer: CurrentSigner; url: string }> {
       const ctx = await db.requestOrg();
-      const { signer, taskRef } = await db.inOrg(ctx, async (tx) => {
+      const { signer, task } = await db.inOrg(ctx, async (tx) => {
         const subscriber = await requireSubscriber(tx, subject);
-        refuseIfUnsupported(provider.unsupported.signLink, 409);
+        // 依任務的服務商判斷。紙本沒有簽署連結，回固定的訊息
+        refuseIfUnsupported(capabilityOf(await findSignTask(tx, subject)).unsupported.signLink, 409);
         return requireCurrentSigner(tx, subject, subscriber);
       });
-      return { signer, url: await provider.getSignLink(taskRef, signer.email, redirectUrl) };
+      return { signer, url: await providerOfTask(task).getSignLink(task.taskRef, signer.email, redirectUrl) };
     },
 
     async resend(subject: SigningSubject): Promise<{ signer: CurrentSigner }> {
       const ctx = await db.requestOrg();
       const { signer, subscriber, entry } = await db.inOrg(ctx, async (tx) => {
         const subscriber = await requireSubscriber(tx, subject);
-        refuseIfUnsupported(provider.unsupported.resend, 409);
+        refuseIfUnsupported(capabilityOf(await findSignTask(tx, subject)).unsupported.resend, 409);
         const { signer } = await requireCurrentSigner(tx, subject, subscriber);
         await recoverStaleOutbox(tx, subject);
         const entry = await enqueueOutbox(tx, { action: 'resend_sign_task', subject });
@@ -604,11 +650,40 @@ export function createSigningModule({
     async drainInbox(limit: number): Promise<InboxResult[]> {
       const due = await db.inControl(async (tx) => {
         await recoverStaleInbox(tx);
-        return listPendingInbox(tx, provider.id, limit);
+        // 全部啟用的服務商（線上與紙本）的事件都在這裡處理
+        return listPendingInbox(tx, providerIds, limit);
       });
       const results: InboxResult[] = [];
       for (const row of due) results.push(await processInboxSafely(row.id));
       return results;
+    },
+
+    // 不經 webhook、由平台自己的程式直接送進來的事件（紙本的對方確認或否認，MIL-248）。
+    // 呼叫端必須已經驗證這個事件：公開確認 API 在確認連結有效、對方確認後才呼叫。
+    // 事件走與 webhook 相同的 inbox：先寫入、同一個請求內處理一次，失敗留給 drain-inbox 重試。
+    // 只收服務商在 directEvents 宣告的事件種類。沒有宣告的服務商（點點簽、mock）一律拒絕，
+    // 這條路沒有 webhook 的驗簽，不能拿來偽造線上簽署的事件。
+    // dedupKey 是呼叫端的去重鍵，同一個鍵只處理一次，例如「確認紀錄的編號加動作」。
+    async ingestDirectEvent(input: {
+      provider: SigningProviderId;
+      taskRef: string;
+      event: SigningEvent;
+      dedupKey: string;
+    }): Promise<InboxResult> {
+      const target = registry.get(input.provider);
+      if (!target?.directEvents?.includes(input.event.type)) {
+        throw new SigningRefusal(400, '這個服務商不接受直接送入的事件');
+      }
+      if (input.dedupKey === '' || input.taskRef === '') throw new SigningRefusal(400, '事件缺少任務編號或去重鍵');
+      // 只存雜湊。加上前綴、服務商與任務編號：不會與 webhook 原始 body 的雜湊相撞，不同任務的去重鍵也互不影響
+      const bodySha256 = createHash('sha256')
+        .update(`direct-event:${input.provider}:${input.taskRef}:${input.dedupKey}`)
+        .digest('hex');
+      const stored = await db.inControl((tx) =>
+        insertInbox(tx, { provider: input.provider, bodySha256, taskRef: input.taskRef, event: input.event }),
+      );
+      if (!stored.created) return { kind: 'ignored', reason: '事件已收過' };
+      return processInboxSafely(stored.id);
     },
 
     // 不經 webhook 模擬簽署事件。event 與 reason 來自未驗證的請求 body，這裡才檢查。
@@ -623,6 +698,9 @@ export function createSigningModule({
           throw new SigningRefusal(400, '不支援的事件');
         }
         const task = await findSignTask(tx, subject);
+        // 依任務的服務商判斷：mock 模式下也不能模擬紙本任務，否則不經對方確認就能讓紙本契約生效。
+        // 任務的服務商沒有啟用時一律拒絕，不退回預設服務商的宣告。
+        refuseIfUnsupported((task ? providerOfTask(task) : provider).unsupported.simulate, 403);
         const simulatedEvent: SigningEvent = {
           type: event as SigningEventType,
           email: task ? currentSignerOf(task)?.email : undefined,
@@ -674,8 +752,9 @@ export function createSigningModule({
         if (!(await subscriber.isCompleted(tx, subject))) {
           throw new SigningRefusal(409, `${subscriber.label}尚未完成簽署，${label}尚未產生`);
         }
-        refuseIfUnsupported(provider.unsupported.files?.[kind], 409);
         const task = await findSignTask(tx, subject);
+        // 依任務的服務商判斷。沒有任務時用預設服務商，與原本的順序一致
+        refuseIfUnsupported(capabilityOf(task).unsupported.files?.[kind], 409);
         if (!task) throw new SigningRefusal(409, `${subscriber.label}沒有對應的簽署任務，無法取得${label}`);
         return { subscriber, task, file: await getSignTaskFile(tx, task.id, kind) };
       });
@@ -830,11 +909,11 @@ async function requireCurrentSigner(
   tx: OrgTx,
   subject: SigningSubject,
   subscriber: SigningSubscriber
-): Promise<{ signer: CurrentSigner; taskRef: string }> {
+): Promise<{ signer: CurrentSigner; task: SignTaskRecord }> {
   const task = await findSignTask(tx, subject);
   const signer = task && currentSignerOf(task);
   if (!signer) throw new SigningRefusal(409, `${subscriber.label}不在簽署中，沒有待簽方`);
-  return { signer, taskRef: task.taskRef };
+  return { signer, task };
 }
 
 const typeOfEvent = (event: SigningEvent | ((task: SignTaskRecord) => SigningEvent)): string =>

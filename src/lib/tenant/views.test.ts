@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { InspectionView } from '../inspection-records/types';
 import type { RepairRecord, RepairView } from '../repairs/types';
-import { toTenantInspectionView, toTenantRepairView } from './views';
+import { certificate as certificateRow } from '../../components/inspection/certificate-fixtures';
+import { toTenantCertificateStatus, toTenantInspectionView, toTenantRepairView } from './views';
 
 // 承租人端白名單 mapper 的單元測試（MIL-141）。純函式，沒有資料庫。
 // 重點：repository 的 view 多了新欄位時，承租人端不會自動多出來（鍵集合固定），別人的 party ID 與內部備註不出現。
@@ -171,5 +172,21 @@ describe('toTenantInspectionView', () => {
     ]);
     expect(view.progress).toEqual({ requiredCount: 3, confirmedCount: 2 });
     expect(toTenantInspectionView(inspection(), 'nobody').confirmations.every((c) => !c.isMe)).toBe(true);
+  });
+});
+
+describe('toTenantCertificateStatus', () => {
+  it('鍵集合固定，沒有內容快照、產出人、雜湊與規則版本', () => {
+    const status = toTenantCertificateStatus(
+      certificateRow({ state: 'completed', kind: 'move_out', sentAt: '2026-12-01T02:00:00.000Z', completedAt: '2026-12-02T02:00:00.000Z', ruleId: 'RULE-SECRET', ruleVersion: 3, generatedByPartyId: STAFF }),
+    );
+    expect(Object.keys(status).sort()).toEqual(['completedAt', 'contentIntact', 'id', 'inspectionId', 'kind', 'lapseReason', 'lapsedAt', 'sentAt', 'state']);
+    expect(status).toMatchObject({ state: 'completed', kind: 'move_out', contentIntact: true, completedAt: '2026-12-02T02:00:00.000Z' });
+    const text = JSON.stringify(status);
+    for (const secret of [STAFF, 'RULE-SECRET', '"content"', 'contentSha256', 'ruleId', 'generatedByPartyId', 'caseId']) expect(text).not.toContain(secret);
+  });
+
+  it('內容不完整的旗標照原樣給，畫面據此不給下載', () => {
+    expect(toTenantCertificateStatus(certificateRow({ contentIntact: false })).contentIntact).toBe(false);
   });
 });

@@ -78,7 +78,7 @@ describe('API 呼叫', () => {
     });
   });
 
-  it('撤回與作廢：POST .../void', async () => {
+  it('撤回與放棄：POST .../void', async () => {
     const fn = mockFetch(200, { data: { id: CERT_ID, state: 'lapsed' } });
     await voidCertificate(CASE_ID, REC_ID, CERT_ID);
     const [url, init] = lastCall(fn);

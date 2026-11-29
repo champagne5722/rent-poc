@@ -39,6 +39,8 @@ import { documentNameOf, signerRoleTitle } from "@/lib/labels";
 import StatusTag from "@/components/StatusTag";
 import DetailPage from "@/components/page/DetailPage";
 import CoOwnerConsentNotice from "@/components/ownership/CoOwnerConsentNotice";
+import CoOwnerConsentPanel from "@/components/ownership/CoOwnerConsentPanel";
+import { PANEL_ANCHOR_ID } from "@/lib/co-owner-consent/panel-text";
 import NextStep from "@/components/page/NextStep";
 import { DisplayCode } from "@/components/DisplayCode";
 import SignatureFieldEditor from "@/components/SignatureFieldEditor";
@@ -434,7 +436,7 @@ function ContractDetailInner(data: ContractDetailData) {
 
   const notices = (
     <>
-      {isDraft && coOwnerConsent && <CoOwnerConsentNotice notice={coOwnerConsent} />}
+      {isDraft && coOwnerConsent && <CoOwnerConsentNotice notice={coOwnerConsent} uploadHref={`/contracts/${id}#${PANEL_ANCHOR_ID}`} />}
       {failure && (
         <Alert
           type="error"
@@ -761,6 +763,10 @@ function ContractDetailInner(data: ContractDetailData) {
         </>
       }
     >
+      {/* 共有人同意書（MIL-227）：只有租賃合約的草稿。面板自己讀狀態，不需要上傳時自己隱藏 */}
+      {isDraft && contract.contract_type === "lease" && contract.property_id && (
+        <CoOwnerConsentPanel contractId={id} propertyId={contract.property_id} />
+      )}
       {!isDraft && (
         <Card size="small" title="簽署進度">
           <Steps

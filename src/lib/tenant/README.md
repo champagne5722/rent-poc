@@ -41,3 +41,10 @@ route 把 `Forbidden` 轉成 `caseNotFound()`：別人的案件、不存在的�
 - 保留名字：共同承租人、處理人與補充紀錄作者的顯示名。
 - 費用、付款方、墊付人、償還方式與日期：付款方或墊付人是承租人自己時才回傳（`withholdCostForLessee`）。
 - 新動作 `inspection.supplement`：結算中也能新增補充紀錄。標示不同意時通知主辦組織（站內）。
+
+## 承租人的「點交」分頁（MIL-140、MIL-141 畫面段 B）
+
+- 頁面 `src/app/tenant/cases/[id]/page.tsx` 呼叫 `loadTenantInspectionTab`（`inspection-tab.ts`）讀點交紀錄與點交證明狀態，再用 `src/components/tenant/tenant-inspection-tab.tsx` 組成 `extraTabs` 的一項。分頁不另外請求，寫入成功後 `router.refresh()`。
+- 點交證明只給 `TenantCertificateStatus`（`views.ts`）：狀態、時間、能不能下載。沒有內容快照、產出人與雜湊。
+- 入口依案件狀態顯示：生效中與退租中有確認與補充，結算中只剩補充，結案後全部唯讀。判斷在 `tenant-inspection-view.ts`，伺服器仍會再檢查。
+- 唯讀部分重用業者端的 `InspectionReadView`、`InspectionPhotoGrid`、`DemandNoticeList`、`InspectionSupplementForm`。只用選用 prop 換照片網址、確認進度、送出函式與「不同意」的勾選，不複製元件。

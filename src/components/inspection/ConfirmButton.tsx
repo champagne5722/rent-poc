@@ -16,7 +16,7 @@ export interface ConfirmButtonProps {
   loading: boolean;
   type?: 'primary';
   disabled?: boolean;
-  /** 確認鈕用警示色，給撤回與作廢這類不能還原的動作。 */
+  /** 確認鈕用警示色，給撤回與放棄這類不能還原的動作。 */
   danger?: boolean;
   /** 開視窗前先呼叫。回 false 就不開視窗，給表單在開確認視窗前先檢查欄位。 */
   onBeforeOpen?: () => boolean;

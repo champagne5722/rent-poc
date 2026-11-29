@@ -3,7 +3,7 @@ import type { CertificateLapseReason } from '../inspection-certificates/types';
 // 點交證明區塊的文字（MIL-138 畫面段）。區塊的標題、狀態說明、按鈕、確認視窗、失效原因與錯誤碼對照都在這裡。
 // 狀態的名稱與色調在 status-presentation.ts 的 inspectionCertificate 種類，這裡不重複。
 // 稱謂（承租人、出租人、執業人員）由伺服器的 check 回應帶來，這裡不寫甲方、乙方。
-// 用詞照 GLOSSARY：點交證明、專任管理人員、送簽、撤回（簽署中）、作廢（尚未送簽）。每句 40 字以內。
+// 用詞照 GLOSSARY：點交證明、專任管理人員、送簽、撤回（簽署中）、放棄（尚未送簽）。「撤回」專指中止簽署任務，尚未送簽時不用它也不用「作廢」。每句 40 字以內。
 
 export const CERTIFICATE_TEXT = {
   title: '點交證明',
@@ -27,7 +27,7 @@ export const CERTIFICATE_TEXT = {
   regenerate: '重新產出',
   send: '送簽',
   preview: '預覽 PDF',
-  discard: '作廢',
+  discard: '放棄這份證明',
   withdraw: '撤回',
   download: '下載已簽 PDF',
   recheck: '重新檢查',
@@ -54,9 +54,9 @@ export const CERTIFICATE_TEXT = {
   sendConfirmTitle: '確認送簽',
   sendConfirmBody: '送簽後，簽署人依序收到簽署信。簽署中得撤回，撤回後得重新產出。',
   sendConfirmOk: '送簽',
-  discardConfirmTitle: '作廢點交證明',
-  discardConfirmBody: '作廢後，這份證明不能再送簽。得重新產出新的證明。',
-  discardConfirmOk: '作廢',
+  discardConfirmTitle: '放棄點交證明',
+  discardConfirmBody: '放棄後，這份證明不能再送簽。得重新產出新的證明。',
+  discardConfirmOk: '放棄',
   withdrawConfirmTitle: '撤回點交證明',
   withdrawConfirmBody: '撤回會中止目前的簽署。重新產出後，全部簽署人必須再簽一次。',
   withdrawConfirmOk: '撤回',
@@ -64,7 +64,7 @@ export const CERTIFICATE_TEXT = {
   generateDone: '已產出點交證明',
   sendDone: '已送簽',
   sendDoneMock: '已送簽（模擬簽署）',
-  discardDone: '已作廢點交證明',
+  discardDone: '已放棄點交證明',
   withdrawDone: '已撤回點交證明',
   // 錯誤
   genericError: '操作失敗，請稍後再試。',
@@ -75,7 +75,7 @@ export const CERTIFICATE_TEXT = {
 export const CERTIFICATE_LAPSE_REASON_TEXT: Record<CertificateLapseReason, string> = {
   declined: '有簽署人拒簽',
   voided: '簽署已撤回',
-  discarded: '送簽前已作廢',
+  discarded: '送簽前已放棄',
 };
 
 /** 伺服器的錯誤碼對照。沒有對照的碼用伺服器的訊息，再沒有就用通用文字。 */
