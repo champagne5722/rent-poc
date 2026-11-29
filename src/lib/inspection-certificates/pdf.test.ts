@@ -96,6 +96,22 @@ describe('點交證明 PDF：內容', () => {
     expect(all).toContain(squash('牆面有一處水漬'));
   });
 
+  it('照片雜湊含數字時，數字也印出來（真實的 SHA-256 有 0 到 9）', async () => {
+    const content = certificateContent('lease');
+    const sha = '0123456789abcdef'.repeat(4);
+    content.photos[0].sha256 = sha;
+    const { pdf } = await generateCertificatePdf({ ...INPUT, content });
+    const all = (await readPages(pdf)).map(textOf).join('');
+    expect(all).toContain(sha);
+    expect(all).toContain(squash('雜湊值：') + sha);
+    // 檔名含數字時也要抽得出來
+    const named = certificateContent('lease');
+    named.photos[0].fileName = 'IMG_1234.jpg';
+    named.photos[0].caption = '';
+    const second = (await readPages((await generateCertificatePdf({ ...INPUT, content: named })).pdf)).map(textOf).join('');
+    expect(second).toContain(squash('檔名：IMG_1234.jpg'));
+  });
+
   it('沒有照片、沒有設備、沒有補充紀錄時印說明文字', async () => {
     const content = certificateContent('lease');
     content.photos = [];

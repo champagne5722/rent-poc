@@ -23,8 +23,13 @@ const METER_COLUMNS = ['項目', '度數'] as const;
 const METER_WIDTHS = [160, 323.28] as const;
 const ROW_COLUMNS = ['序號', '項目', '數量', '修繕責任', '點交時的狀態', '備註'] as const;
 const ROW_WIDTHS = [36, 118, 36, 62, 100, 131.28] as const;
-const PHOTO_COLUMNS = ['序號', '對應設備', '說明與檔名', 'SHA-256'] as const;
-const PHOTO_WIDTHS = [32, 70, 141, 240.28] as const;
+// 照片兩列一組：第一列序號、對應設備、說明與檔名，第二列整列寬放雜湊值。
+// 為什麼：字型的排版在「只有拉丁字母與數字」的片段，pdf 抽出文字時數字會變成別的字。雜湊與檔名是證據，必須能搜尋與複製，
+// 所以每個片段前面都放中文標示，而且雜湊要在一行內放完（斷行後的後半段沒有中文，會抽錯）。
+// 8 號字的 64 位十六進位加標示約 330 點，版心寬 483 點，放得下。
+const PHOTO_COLUMNS = ['序號', '對應設備', '說明與檔名'] as const;
+const PHOTO_WIDTHS = [32, 100, 351.28] as const;
+const PHOTO_HASH_WIDTHS = [483.28] as const;
 const PHOTO_SIZE = 8;
 
 /** 簽署欄的一個席位。`slot` 是規則列的 rule_id，同一個角色有多位時（多位承租人）後面的加序號。 */
@@ -126,18 +131,22 @@ function drawBody(w: Writer, input: CertificatePdfInput): void {
       const row = content.rows.find((r) => r.rowNo === rowNo);
       return row ? `${rowNo + 1}　${row.name}` : String(rowNo + 1);
     };
-    drawTable(
-      w,
-      PHOTO_COLUMNS,
-      PHOTO_WIDTHS,
-      content.photos.map((p, i) => [
+    w.tableRow(PHOTO_COLUMNS, { head: true, widths: PHOTO_WIDTHS });
+    content.photos.forEach((p, i) => {
+      const cells = [
         String(i + 1),
         rowName(p.rowNo),
-        [p.supplementId ? '（補充紀錄）' : '', p.caption, p.fileName].filter(Boolean).join(' '),
-        p.sha256,
-      ]),
-      PHOTO_SIZE,
-    );
+        [p.supplementId ? '（補充紀錄）' : '', p.caption, `檔名：${p.fileName}`].filter(Boolean).join(' '),
+      ];
+      const hash = [`雜湊值：${p.sha256}`];
+      // 一組兩列不拆開：放不下就換頁，並重畫表頭
+      if (w.y - w.rowHeight(cells, BODY_SIZE, PHOTO_WIDTHS) - w.rowHeight(hash, PHOTO_SIZE, PHOTO_HASH_WIDTHS) < MARGIN) {
+        w.addPage();
+        w.tableRow(PHOTO_COLUMNS, { head: true, widths: PHOTO_WIDTHS });
+      }
+      w.tableRow(cells, { widths: PHOTO_WIDTHS });
+      w.tableRow(hash, { widths: PHOTO_HASH_WIDTHS, size: PHOTO_SIZE });
+    });
     w.y -= 10;
   }
 
