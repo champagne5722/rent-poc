@@ -205,8 +205,6 @@ const list = (orgId: string, contractId: string, partyId = PARTY_OF[orgId]) =>
   asMember(orgId, async (tx) => (await tx.query<Row>('SELECT * FROM org.list_co_owner_consents($1)', [contractId])).rows, partyId);
 const withdraw = (orgId: string, consentId: string) =>
   asMember(orgId, async (tx) => (await tx.query<Row>('SELECT * FROM org.withdraw_co_owner_consent($1)', [consentId])).rows[0]);
-const readFile = (orgId: string, consentId: string) =>
-  asMember(orgId, async (tx) => (await tx.query<Row>('SELECT * FROM org.read_co_owner_consent_file($1)', [consentId])).rows);
 const eventsOf = (orgId: string) =>
   asMember(orgId, async (tx) => (await tx.query<Row>('SELECT seq, actor_type, action, object_type, object_id, payload FROM audit.events ORDER BY seq')).rows);
 
@@ -1011,7 +1009,7 @@ describe('不洩漏：弟弟在王先生上傳、核對、撤回前後得到逐�
   });
 
   it('弟弟不在平台上與在平台上，王先生的回應逐位元相同（上傳、核對、人數合計）', async () => {
-    const stable = (rows: Row[]) => rows.map(({ uploaded_at: _u, resolved_at: _r, ...rest }) => rest);
+    const stable = (rows: Row[]) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([key]) => key !== 'uploaded_at' && key !== 'resolved_at')));
     const shape = async (brotherOnPlatform: boolean) => {
       const { buildingNo, contractId } = await wangReady();
       if (brotherOnPlatform) await joins(orgB, buildingNo, twoHalves(2));
