@@ -18,6 +18,7 @@ import { PATCH as patchMember } from './[id]/members/[memberId]/route';
 import { POST as postMoveOut } from './[id]/move-out/route';
 import { POST as postRepair } from './[id]/repairs/route';
 import { POST as postRepairForward } from './[id]/repair-forwards/route';
+import { POST as postSettlement } from './[id]/settlement/route';
 import { POST as postTerminate } from './[id]/terminate/route';
 
 // 終止委託管理（MIL-245 資料段，安全相關）。接縫是 route handler 的 response。
@@ -397,6 +398,18 @@ describe('終止之後：委託無效，主辦組織的寫入全部被拒（凍�
     asParty(tenantPartyId);
     const report = await postTenantReport(jsonReq('POST', { description: '浴室漏水', location: '浴室' }), ids(leaseCaseId));
     expect({ status: report.status }).toEqual({ status: 201 });
+  });
+
+  it('例外：委託終止後，結算中的租賃案件仍能由主辦組織結案（case.close）', async () => {
+    const { mandate, leaseCaseId } = await seedManaged();
+    await setState(leaseCaseId, 'settling');
+    asPractice();
+    expect((await terminate(mandate.caseId)).status).toBe(200);
+    // 同一個案件，同一個身分：其他寫入被拒，結案通過
+    expect(await snap(await postMember(jsonReq('POST', { email: 'co-x@example.com', name: '共同承租人' }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
+    const closed = await postSettlement(jsonReq('POST', { settledOn: '2026-01-15', note: '已在系統外結清' }), ids(leaseCaseId));
+    expect({ status: closed.status, state: (await json(closed)).data?.state }).toEqual({ status: 201, state: 'closed' });
+    expect(await stateOf(leaseCaseId)).toBe('closed');
   });
 
   it('委託到期（expired）與終止相同：業者的寫入被拒，承租人的報修照常收', async () => {
