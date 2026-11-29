@@ -4,7 +4,7 @@
 // 委託無效的判定是 `registry.on_behalf_mandate` 回零列，載入者放進事實的 `onBehalf` 是 `null`。
 // 不在案件上存旗標：續約生效後判定自動恢復，沒有第二個真相來源。
 //
-// 這條規則補上原本的漏洞：不查委託的寫入動作（`case_member.manage`、`handover.initiate`、`repair.forward`、
+// 這條規則補上原本的漏洞：不查委託的寫入動作（`case_member.manage`、`repair.forward`、
 // `contract.draft_send` 等）在委託終止後仍通過，舊業者還能改承租人的 email。
 //
 // 只管主辦組織路徑。案件成員（屋主、承租人）的寫入不受影響：承租人報修、確認點交、補充紀錄照常收。

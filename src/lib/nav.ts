@@ -13,7 +13,6 @@
 import { casesNav } from './nav/cases';
 import { contractsNav } from './nav/contracts';
 import { designNav } from './nav/design';
-import { handoversNav } from './nav/handovers';
 import { membersNav } from './nav/members';
 import { notificationsNav } from './nav/notifications';
 import { ownerOverviewNav } from './nav/owner-overview';
@@ -35,7 +34,6 @@ const NAV_MODULES = [
   requestsNav,
   paymentAccountsNav,
   ownerOverviewNav,
-  handoversNav,
   notificationsNav,
   designNav,
   practiceNav,
@@ -138,7 +136,7 @@ export function shellFor(pathname: string): ShellKind {
   return 'admin';
 }
 
-// 屋主端選單項目登記在 ./nav/owner-overview.ts 與 ./nav/handovers.ts。
+// 屋主端選單項目登記在 ./nav/owner-overview.ts。
 export type OwnerNavKey = ItemsOf<NavModule, 'owner'>['key'];
 
 export type OwnerNavItem = {

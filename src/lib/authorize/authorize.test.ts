@@ -133,7 +133,7 @@ describe('authorize：合約（案件表還沒有，依組織角色）', () => {
 
   it('帳務、修繕這類一定要有案件的動作，沒有案件就拒絕，不因為是 admin 而放行', async () => {
     const id = await seedContract(kit.orgA);
-    for (const action of ['ledger.record_payment', 'repair.manage', 'inspection.confirm', 'handover.initiate'] as const) {
+    for (const action of ['ledger.record_payment', 'repair.manage', 'inspection.confirm'] as const) {
       expect(await reasonOf(asRole_(kit.orgA, 'admin', (tx) => authorize(tx, action, { type: 'contract', id }))), action).toBe('no_case');
     }
   });

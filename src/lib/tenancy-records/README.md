@@ -9,7 +9,7 @@ MIL-158，母票 MIL-133，涵蓋 MIL-135、136、137、141 的純函式部分�
 ## 約定
 
 - ID 一律 `string`。金額一律整數新台幣元，檢查 `Number.isSafeInteger`。
-- 狀態轉移回傳 `{ ok: true, state, event }` 或 `{ ok: false, reason }`。這與 `src/lib/handover/transitions.ts` 回傳 `null` 不同，因為修繕缺費用、異議缺說明要告訴使用者原因。
+- 狀態轉移回傳 `{ ok: true, state, event }` 或 `{ ok: false, reason }`。因為修繕缺費用、異議缺說明要告訴使用者原因，所以不只回傳 `null`。
 - 狀態與輸入各有常數陣列，測試用「狀態乘輸入」的全矩陣表格，每個格子都有允許或拒絕。
 - 誰有權做這個動作（出租人、委託範圍含該項的代管業者、承租人）由呼叫端的 repository 檢查。這裡只管狀態。
 - 輸入資料不合法（金額、列序號、度數）丟 `RangeError`。使用者操作可能違反的業務規則回傳 `reason`。

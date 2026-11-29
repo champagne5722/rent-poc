@@ -1,5 +1,5 @@
 // 修繕紀錄的狀態轉移（MIL-133「修繕紀錄」、ADR-0051 決議 10、PRD P0-16）。
-// 純函式，沒有 I/O。寫法沿用 src/lib/handover/transitions.ts。
+// 純函式，沒有 I/O。
 // 與前例不同之處：被拒絕時回傳 { ok: false, reason }，因為「缺費用」「缺付款方」要告訴使用者原因。
 
 export const REPAIR_STATES = ['reported', 'in_progress', 'completed', 'cancelled'] as const;

@@ -62,7 +62,7 @@ function NoOwnerIdentity() {
           <Flex vertical gap="small">
             <Typography.Text strong>沒有屋主身分</Typography.Text>
             <Typography.Text type="secondary">
-              目前的帳號不是任何租賃單位的屋主，所以看不到資產總覽與移交。
+              目前的帳號不是任何租賃單位的屋主，所以看不到資產總覽。
             </Typography.Text>
           </Flex>
         }

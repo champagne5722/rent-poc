@@ -580,7 +580,7 @@ describe('decideCaseCreation：後繼案件（ADR-0024 決議 2 到 4）', () =>
   });
 
   it('接收方檢查不重複 F 線的擋下條件：不需要委託與執業主體事實', () => {
-    // SuccessorCaseInput 沒有 mandateCase、practice 欄位，委託與驗證由 checkHandoverPreconditions 負責
+    // SuccessorCaseInput 沒有 mandateCase、practice 欄位，建立時不檢查委託與驗證
     expect(decideCaseCreation(successor(), NOW).ok).toBe(true);
   });
 
