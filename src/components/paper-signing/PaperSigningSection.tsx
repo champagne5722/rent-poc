@@ -276,7 +276,7 @@ export function PaperSeatsTable({ seats, busy, onReissue, onRevoke, readOnly = f
         {
           title: PAPER_SIGNING_TEXT.colActions,
           key: 'actions',
-          render: (_: unknown, seat) => {
+          render: (_: unknown, seat: PaperSeatData) => {
             const actions = seatActions(seat.status as PaperSeatStatus);
             return (
               <Flex gap="small" wrap="wrap">
