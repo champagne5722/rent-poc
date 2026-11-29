@@ -31,7 +31,7 @@ export const CONSENT_BASIS = `依${CONSENT_STATUTE}，出租共有物要先取�
 /** 兩種通過的條件。 */
 export const CONSENT_RULE_LINES = ['同意的共有人必須過半數，而且應有部分合計逾 1/2。', '另一種是應有部分合計逾 2/3，人數不計。'] as const;
 
-/** 最後一句。上傳的入口由 MIL-227 提供，這一段只放文字，不放連結。 */
+/** 最後一句。合約詳情頁的說明元件另外放「前往上傳同意書」的連結（MIL-227 畫面段乙），建約精靈裡維持純文字。 */
 export const CONSENT_CLOSING = '取得同意後，請上傳共有人同意書。';
 
 /** 簽約人不在最新所有權部時的說明。沿用資料段的固定句子。 */
@@ -56,7 +56,7 @@ export interface ConsentNotice {
   closing: string | null;
 }
 
-const fractionLabel = (f: FractionText): string => (f.den === '1' ? f.num : `${f.num}/${f.den}`);
+export const fractionLabel = (f: FractionText): string => (f.den === '1' ? f.num : `${f.num}/${f.den}`);
 
 const isZero = (f: FractionText): boolean => f.num === '0';
 

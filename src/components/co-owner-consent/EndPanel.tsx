@@ -78,7 +78,7 @@ export default function EndPanel({ itemId, today }: { itemId: string; today: str
       <Typography.Paragraph type="secondary">
         共有人通知平台撤回同意時，在這裡記錄。記錄後，這份同意書不再計入門檻，也不能改回已通過。合約已經簽署的，已簽的合約不受影響，只記錄。
       </Typography.Paragraph>
-      <Form<EndFormValues> form={form} layout="vertical" requiredMark={false} disabled={busy} scrollToFirstError={{ focus: true }} onFinish={attempt}>
+      <Form<EndFormValues> form={form} layout="vertical" requiredMark={false} validateTrigger="onBlur" disabled={busy} scrollToFirstError={{ focus: true }} onFinish={attempt}>
         <Form.Item label="撤回的原因" name="endReason" className={shared.fieldMedium}>
           <Select options={REASON_OPTIONS} placeholder="請選擇撤回的原因" />
         </Form.Item>

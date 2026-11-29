@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST as postDecision } from '@/app/api/desk/co-owner-consents/[id]/decision/route';
+import { POST as postEnd } from '@/app/api/desk/co-owner-consents/[id]/end/route';
 import { GET as getDetail } from '@/app/api/desk/co-owner-consents/[id]/route';
 import { GET as listConsents, POST as uploadConsent } from '@/app/api/contracts/[id]/co-owner-consents/route';
 import { POST as postNotice } from '@/app/api/contracts/[id]/co-owner-consents/notice/route';
@@ -91,6 +93,37 @@ describe('loadCoOwnerConsentReview', () => {
     const api = (await json(await getDetail(new NextRequest('http://localhost/x'), ctx(consentId)))).data;
     expect(api.preview.entries).toEqual(loaded.preview.entries);
     expect(loaded.preview.entries.map((e) => e.holderMasked)).toEqual(['王○華']);
+  });
+
+  it('待核對：退回原因與失效原因都是 null', async () => {
+    const { consentId } = await wangUploaded();
+    await actAsOperator();
+    const loaded = await loadCoOwnerConsentReview(consentId);
+    expect(loaded.kind === 'ok' && [loaded.preview.rejectReason, loaded.preview.endedReason]).toEqual([null, null]);
+  });
+
+  it('退回之後：只回退回原因碼，不回任何備註', async () => {
+    const { consentId } = await wangUploaded();
+    await actAsOperator();
+    expect((await postDecision(post({ verdict: 'reject', reject_reason: 'address_mismatch' }), ctx(consentId))).status).toBe(200);
+    const loaded = await loadCoOwnerConsentReview(consentId);
+    expect(loaded.kind).toBe('ok');
+    if (loaded.kind !== 'ok') return;
+    expect(loaded.preview).toMatchObject({ resolution: 'rejected', rejectReason: 'address_mismatch', endedReason: null });
+    expect(Object.keys(loaded.preview)).not.toContain('scopeNote');
+  });
+
+  it('通過後失效：只回失效原因碼，退回原因是 null，備註不外露', async () => {
+    const { consentId } = await wangUploaded();
+    await actAsOperator();
+    const verify = { verdict: 'verify', template_version: 'v1', is_template: true, sign_lease: true, sign_pii: true, no_id_number: true, scope_note: '備註不外露' };
+    expect((await postDecision(post(verify), ctx(consentId))).status).toBe(200);
+    expect((await postEnd(post({ reason: 'pii_consent_withdrawn', requested_on: new Date().toISOString().slice(0, 10) }), ctx(consentId))).status).toBe(200);
+    const loaded = await loadCoOwnerConsentReview(consentId);
+    expect(loaded.kind).toBe('ok');
+    if (loaded.kind !== 'ok') return;
+    expect(loaded.preview).toMatchObject({ resolution: 'verified', ended: true, rejectReason: null, endedReason: 'pii_consent_withdrawn' });
+    expect(JSON.stringify(loaded.preview)).not.toContain('備註不外露');
   });
 
   it('組織成員（含屋主自己）是 forbidden，不讀任何資料', async () => {

@@ -4,7 +4,7 @@ import { Alert, App as AntApp, Card, Descriptions, Flex, Typography } from 'antd
 import DetailPage from '@/components/page/DetailPage';
 import NextStep from '@/components/page/NextStep';
 import StatusTag from '@/components/StatusTag';
-import { KIND_LABELS, consentStatusOf, recheckText } from '@/lib/co-owner-consent/desk-view';
+import { KIND_LABELS, closedReasonText, consentStatusOf, recheckText } from '@/lib/co-owner-consent/desk-view';
 import type { CoOwnerPreview, CoOwnerReviewHeader } from '@/lib/ownership/co-owner-desk';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { shortUlid } from '@/lib/pg/ulid';
@@ -49,6 +49,8 @@ function Inner({ header, preview, today }: { header: CoOwnerReviewHeader; previe
   const step = STEPS[status];
   const tone = statusPresentation('coOwnerConsent', status).tone;
   const pending = status === 'pending_review';
+  // 已結案的退回原因與失效原因：只顯示固定文字，不顯示備註
+  const closedReason = closedReasonText(status, preview);
   // 待核對而且重驗有問題：只能退回
   const problem = pending ? preview.problem : null;
 
@@ -91,6 +93,7 @@ function Inner({ header, preview, today }: { header: CoOwnerReviewHeader; previe
               { key: 'seq', label: '序號', children: `這份合約的第 ${preview.seq} 份` },
               { key: 'uploaded', label: '上傳時間', children: formatTaipeiDateTime(preview.uploadedAt) },
               { key: 'address', label: '物件地址（核對房屋門牌）', children: preview.address ?? '—' },
+              ...(closedReason ? [{ key: 'reason', label: closedReason.label, children: closedReason.text }] : []),
               { key: 'file', label: '原檔', children: <FileLink preview={preview} status={status} /> },
             ]}
           />

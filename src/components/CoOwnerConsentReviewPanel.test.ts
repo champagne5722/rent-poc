@@ -36,6 +36,8 @@ const preview = (over: Partial<CoOwnerPreview> = {}): CoOwnerPreview => ({
   uploadedAt: '2026-11-20T01:00:00.000Z',
   resolution: null,
   ended: false,
+  rejectReason: null,
+  endedReason: null,
   problem: null,
   address: '臺北市大安區和平東路一段 1 號',
   entries: [
@@ -127,16 +129,20 @@ describe('核對面板：已通過', () => {
 
 describe('核對面板：其他結果', () => {
   it('已失效：不再顯示撤回區塊與判定表單', () => {
-    const html = render(header({ status: 'resolved', resolution: 'match', resolvedAt: '2026-11-21T01:00:00.000Z' }), preview({ resolution: 'verified', ended: true }));
+    const html = render(header({ status: 'resolved', resolution: 'match', resolvedAt: '2026-11-21T01:00:00.000Z' }), preview({ resolution: 'verified', ended: true, endedReason: 'lease_consent_withdrawn' }));
     expect(html).toContain('已失效');
+    expect(html).toContain('失效原因');
+    expect(html).toContain('共有人撤回出租同意');
     expect(html).toContain('已記錄撤回同意，不需要處理');
     expect(html).not.toContain('送出判定');
     expect(html).not.toContain('撤回的原因');
   });
 
   it('已退回：只顯示結果，不能再判定也不能撤回', () => {
-    const html = render(header({ status: 'resolved', resolution: 'mismatch', resolvedAt: '2026-11-21T01:00:00.000Z' }), preview({ resolution: 'rejected' }));
+    const html = render(header({ status: 'resolved', resolution: 'mismatch', resolvedAt: '2026-11-21T01:00:00.000Z' }), preview({ resolution: 'rejected', rejectReason: 'address_mismatch' }));
     expect(html).toContain('已退回');
+    expect(html).toContain('退回原因');
+    expect(html).toContain('房屋門牌不符');
     expect(html).not.toContain('送出判定');
     expect(html).not.toContain('撤回的原因');
   });
