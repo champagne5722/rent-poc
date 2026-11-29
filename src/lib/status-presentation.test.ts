@@ -36,6 +36,7 @@ const SOURCES: { [K in StatusKind]: readonly StatusValueOf<K>[] } = {
   credentialState: ['pending', 'verified', 'lapsed'],
   leaseState: ['vacant', 'draft', 'signing', 'active', 'move_out', 'settling'],
   leaseAuthority: ['verified', 'pending', 'failed', 'expired'],
+  coOwnerConsent: ['pending_review', 'verified', 'rejected', 'ended', 'withdrawn'],
   mandateRequest: ['pending_owner', 'pending_practice', 'accepted', 'declined', 'withdrawn', 'ended', 'completed', 'expired'],
   inspectionCertificate: CERTIFICATE_STATES,
 };
