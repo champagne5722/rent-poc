@@ -1,0 +1,785 @@
+import { NextRequest } from 'next/server';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
+import { withTx } from '@/lib/pg/database';
+import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
+import { countOpenRepairsByUnit } from '@/lib/repairs';
+import type { OrgRole } from '@/lib/request-context';
+import { POST as postForward } from './[id]/repair-forwards/route';
+import { GET as getList, POST as postCreate } from './[id]/repairs/route';
+import { GET as getOne, PATCH as patchDetails } from './[id]/repairs/[repairId]/route';
+import { POST as postNote } from './[id]/repairs/[repairId]/notes/route';
+import { POST as postPhoto } from './[id]/repairs/[repairId]/photos/route';
+import { GET as getPhoto } from './[id]/repairs/[repairId]/photos/[photoId]/route';
+import { POST as postTransition } from './[id]/repairs/[repairId]/transition/route';
+
+// 修繕紀錄的主辦組織 route（MIL-133）。接縫是 route handler 的 response body。
+// 連線是 PGlite 的 app_rw，RLS、觸發器與 authorize() 都生效。照片寫進記憶體版的 FileStore。
+// 承租人報修的 repository 方法（reportRepairByLessee）另在 src/lib/repairs/tenant-repairs.test.ts。
+
+vi.mock('@/lib/current-request-context', async () => ({
+  requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
+}));
+
+const stored = new Map<string, Uint8Array>();
+vi.mock('@/lib/file-store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/file-store')>()),
+  getFileStore: () => ({
+    write: async (key: string, bytes: Uint8Array) => {
+      stored.set(key, bytes);
+      return { sha256: '', byteSize: bytes.byteLength };
+    },
+    read: async (key: string) => stored.get(key) ?? null,
+    exists: async (key: string) => stored.has(key),
+    delete: async (key: string) => {
+      stored.delete(key);
+    },
+  }),
+}));
+
+let kit: RouteDb;
+beforeAll(async () => {
+  kit = await setupRouteDb();
+});
+afterAll(() => kit.close());
+beforeEach(async () => {
+  await kit.reset();
+  actAs(kit.orgA);
+  stored.clear();
+});
+
+const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const PAST = new Date('2026-01-01T00:00:00.000Z');
+const NOT_FOUND = { status: 404, body: JSON.stringify({ error: '案件不存在' }) };
+const snap = async (res: Response) => ({ status: res.status, body: await res.text() });
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+
+const ids = (id: string) => ({ params: Promise.resolve({ id }) });
+const rec = (id: string, repairId: string) => ({ params: Promise.resolve({ id, repairId }) });
+const photoCtx = (id: string, repairId: string, photoId: string) => ({ params: Promise.resolve({ id, repairId, photoId }) });
+const jsonReq = (method: string, payload?: unknown) =>
+  new NextRequest('http://localhost/api/x', { method, headers: { 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
+const getReq = () => new NextRequest('http://localhost/api/x', { method: 'GET' });
+function formReq(fields: Record<string, string>, files: Array<{ field: string; bytes: Uint8Array; name: string; type: string }> = []) {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  for (const f of files) form.append(f.field, new File([new Uint8Array(f.bytes)], f.name, { type: f.type }));
+  return new NextRequest('http://localhost/api/x', { method: 'POST', body: form });
+}
+const jpegForm = (fields: Record<string, string> = {}) => formReq(fields, [{ field: 'photo', bytes: JPEG, name: 'a.jpg', type: 'image/jpeg' }]);
+
+interface SeedOptions {
+  state?: string;
+  kind?: 'lease' | 'management';
+  businessType?: string | null;
+  caseKind?: string;
+  contractStatus?: string;
+  lessees?: string[];
+  annex?: unknown[];
+  withContract?: boolean;
+  withUnit?: boolean;
+}
+
+const ANNEX = [
+  { name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
+  { name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
+];
+
+/** 在 orgA 建一個案件、合約與成員。出租人是 actAs 的帳號（TEST_PARTY_ID）。回傳案件、承租人的 party ID 與租賃單位。 */
+async function seedCase(opts: SeedOptions = {}): Promise<{ caseId: string; lessees: Record<string, string>; unitId: string | null }> {
+  const caseId = newUlid();
+  const orgId = kit.orgA;
+  const lessees: Record<string, string> = {};
+  let unitId: string | null = null;
+  await withTx({ kind: 'org', orgId }, async (tx) => {
+    const kind = opts.kind ?? 'lease';
+    await tx.query(
+      kind === 'management'
+        ? `INSERT INTO org.cases (id, org_id, kind, state, title) VALUES ($1, $2, 'management', $3, '委託管理案件')`
+        : opts.caseKind
+          ? `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title) VALUES ($1, $2, 'lease', $3, ${opts.businessType == null ? 'NULL' : `'${opts.businessType}'`}, '${opts.caseKind}', '某某路 3 樓')`
+          : opts.businessType
+            ? `INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, '${opts.businessType}', '某某路 3 樓')`
+            : `INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '某某路 3 樓')`,
+      [caseId, orgId, opts.state ?? 'active'],
+    );
+    if (opts.withUnit) {
+      unitId = newUlid();
+      await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), unitId, '修繕路由測試地址']);
+      await tx.query(`UPDATE org.cases SET rental_unit_id = $2 WHERE id = $1`, [caseId, unitId]);
+    }
+    if (opts.withContract !== false && kind === 'lease') {
+      const contractId = newUlid();
+      await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, status, fields) VALUES ($1, $2, $3, $4, $5::jsonb)`, [
+        contractId,
+        orgId,
+        caseId,
+        opts.contractStatus ?? 'completed',
+        JSON.stringify({ equipmentAnnex: opts.annex ?? ANNEX }),
+      ]);
+      await tx.query(`UPDATE org.cases SET current_contract_id = $2 WHERE id = $1`, [caseId, contractId]);
+    }
+    await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '路由測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
+    await insertCaseMember(tx, caseId, { partyId: TEST_PARTY_ID, relation: 'lessor' }, PAST);
+    if (kind === 'lease') {
+      for (const [i, email] of (opts.lessees ?? ['lessee1@example.com']).entries()) {
+        const partyId = await findOrCreateParty(tx, email, `承租人${i + 1}`);
+        await insertCaseMember(tx, caseId, { partyId, relation: i === 0 ? 'lessee' : 'co_lessee' }, PAST);
+        lessees[email] = partyId;
+      }
+    }
+  });
+  return { caseId, lessees, unitId };
+}
+
+const asOrg = (orgId: string, partyId: string, role: OrgRole = 'admin') =>
+  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId, role, requestId: 't' });
+
+const inA = <T,>(fn: (tx: import('@/lib/pg/with-tx').OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
+
+const auditActions = () =>
+  inA(async (tx) => (await tx.query<{ action: string }>(`SELECT action FROM audit.events WHERE action LIKE 'repair.%' ORDER BY seq`)).rows.map((r) => r.action));
+
+async function createRepair(caseId: string, body: Record<string, unknown> = { description: '水龍頭漏水' }): Promise<Record<string, any>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const res = await postCreate(jsonReq('POST', body), ids(caseId));
+  expect(res.status).toBe(201);
+  return (await json(res)).data;
+}
+
+const transition = (caseId: string, repairId: string, body: unknown) => postTransition(jsonReq('POST', body), rec(caseId, repairId));
+
+/**
+ * 直接寫一筆「已轉知屋主」。代管業者的轉知 route 只開給代管案件，而代管案件的處理（transition、照片、處理過程）要等 MIL-212 的委託事實載入器，
+ * 所以要驗「轉知紀錄不能改狀態」，就在自管案件直接放一筆，再打處理的 route。
+ */
+async function insertForwarded(caseId: string): Promise<string> {
+  const id = newUlid();
+  await inA((tx) =>
+    tx.query(
+      `INSERT INTO org.repair_records (id, org_id, case_id, record_kind, reporter_party_id, reporter_relation, description, lessor_notified_on, created_by_party_id)
+       VALUES ($1, $2, $3, 'forwarded_to_owner', $4, 'host', '已轉知', '2026-11-20', $4)`,
+      [id, kit.orgA, caseId, TEST_PARTY_ID],
+    ),
+  );
+  return id;
+}
+
+describe('POST /api/cases/[id]/repairs：主辦組織登錄修繕紀錄', () => {
+  it('201：已報修，報修人是登錄的人（host），沒有費用與付款方，寫稽核', async () => {
+    const { caseId } = await seedCase();
+    const view = await createRepair(caseId, { description: '水龍頭漏水', location: '廚房' });
+    expect(view.record).toMatchObject({
+      caseId,
+      kind: 'repair',
+      state: 'reported',
+      reporterPartyId: TEST_PARTY_ID,
+      reporterRelation: 'host',
+      reportChannel: 'platform',
+      description: '水龍頭漏水',
+      location: '廚房',
+      annexRow: null,
+      cost: null,
+      payer: null,
+      handlerPartyId: null,
+    });
+    expect(view.record.reportedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(view.photos).toEqual([]);
+    expect(view.internalNotes).toEqual([]);
+    expect(await auditActions()).toEqual(['repair.create']);
+  });
+
+  it('租賃單位：從案件複製，之後不再變', async () => {
+    const { caseId, unitId } = await seedCase({ withUnit: true });
+    const view = await createRepair(caseId);
+    expect(view.record.rentalUnitId).toBe(unitId);
+  });
+
+  it('連結設備附件列：快照那一列（含修繕責任），列序號是合約凍結陣列的 0 起算索引', async () => {
+    const { caseId } = await seedCase();
+    const view = await createRepair(caseId, { description: '冰箱不冷', annexRowNo: 1 });
+    expect(view.record.annexRow).toEqual({ rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' });
+    // 之後合約改了也不影響快照
+    await inA((tx) => tx.query(`UPDATE org.contracts SET fields = '{"equipmentAnnex":[]}'::jsonb WHERE case_id = $1`, [caseId]));
+    const again = (await json(await getOne(getReq(), rec(caseId, view.record.id)))).data;
+    expect(again.record.annexRow).toEqual({ rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' });
+  });
+
+  it('設備附件沒有這一列：400 unknown_annex_row。合約還沒完成：409 no_completed_contract', async () => {
+    const { caseId } = await seedCase();
+    const res = await postCreate(jsonReq('POST', { description: 'x', annexRowNo: 5 }), ids(caseId));
+    expect(res.status).toBe(400);
+    expect((await json(res)).code).toBe('unknown_annex_row');
+    const pending = await seedCase({ contractStatus: 'draft' });
+    const res2 = await postCreate(jsonReq('POST', { description: 'x', annexRowNo: 0 }), ids(pending.caseId));
+    expect(res2.status).toBe(409);
+    expect((await json(res2)).code).toBe('no_completed_contract');
+    // 不連結設備附件時，合約還沒完成也能登錄
+    expect((await postCreate(jsonReq('POST', { description: 'x' }), ids(pending.caseId))).status).toBe(201);
+  });
+
+  it('指定報修人：必須是案件目前有效的承租人，記為承租人關係與指定的管道', async () => {
+    const { caseId, lessees } = await seedCase({ lessees: ['a@example.com', 'b@example.com'] });
+    const view = await createRepair(caseId, { description: '電話報修', channel: 'phone', reportedOn: '2026-11-20', reporterPartyId: lessees['b@example.com'] });
+    expect(view.record).toMatchObject({ reporterPartyId: lessees['b@example.com'], reporterRelation: 'co_lessee', reportChannel: 'phone', reportedOn: '2026-11-20', reporterName: '承租人2' });
+    const bad = await postCreate(jsonReq('POST', { description: 'x', reporterPartyId: newUlid() }), ids(caseId));
+    expect(bad.status).toBe(400);
+    expect((await json(bad)).code).toBe('unknown_reporter');
+    const lessorAsReporter = await postCreate(jsonReq('POST', { description: 'x', reporterPartyId: TEST_PARTY_ID }), ids(caseId));
+    expect(lessorAsReporter.status).toBe(400);
+  });
+
+  it.each([
+    ['包租案件', { caseKind: 'master_lease', businessType: null }],
+    ['轉租案件', { caseKind: 'sublease', businessType: null }],
+  ])('%s：主辦組織（包租業）處理', async (_label, seed) => {
+    const { caseId } = await seedCase(seed);
+    expect((await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId))).status).toBe(201);
+  });
+
+  it('租賃代管案件：委託事實還沒載入（MIL-212），代管業者不能處理修繕，回應與案件不存在逐位元相同', async () => {
+    const { caseId } = await seedCase({ businessType: 'managed' });
+    expect(await snap(await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId)))).toEqual(NOT_FOUND);
+  });
+
+  it('委託管理案件沒有承租人，不適用（動作表擋下，回案件不存在）', async () => {
+    const { caseId } = await seedCase({ kind: 'management' });
+    expect(await snap(await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId)))).toEqual(NOT_FOUND);
+  });
+
+  it('案件不在營運中（草稿、結案）：寫入被擋下', async () => {
+    for (const state of ['draft', 'closed']) {
+      const { caseId } = await seedCase({ state });
+      expect(await snap(await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId))), state).toEqual(NOT_FOUND);
+    }
+    for (const state of ['move_out', 'settling']) {
+      const { caseId } = await seedCase({ state });
+      expect((await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId))).status, state).toBe(201);
+    }
+  });
+
+  it('權限：viewer 被拒，別的組織被拒，承租人身分被拒，ID 格式錯誤與案件不存在同一個回應', async () => {
+    const { caseId } = await seedCase();
+    asOrg(kit.orgA, TEST_PARTY_ID, 'viewer');
+    expect(await snap(await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId)))).toEqual(NOT_FOUND);
+    asOrg(kit.orgB, TEST_PARTY_ID);
+    expect(await snap(await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId)))).toEqual(NOT_FOUND);
+    actAsContext({ kind: 'party', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, requestId: 't' });
+    expect((await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId))).status).toBe(403);
+    actAs(kit.orgA);
+    expect(await snap(await postCreate(jsonReq('POST', { description: 'x' }), ids('not-a-ulid')))).toEqual(NOT_FOUND);
+    expect(await snap(await postCreate(jsonReq('POST', { description: 'x' }), ids(newUlid())))).toEqual(NOT_FOUND);
+    expect(await inA(async (tx) => (await tx.query(`SELECT 1 FROM org.repair_records`)).rows)).toEqual([]);
+  });
+
+  it('輸入錯誤：400', async () => {
+    const { caseId } = await seedCase();
+    for (const body of [{}, { description: '' }, { description: 'x', state: 'completed' }, { description: 'x', cost: 100 }, { description: 'x', annexRowNo: -1 }]) {
+      expect((await postCreate(jsonReq('POST', body), ids(caseId))).status, JSON.stringify(body)).toBe(400);
+    }
+  });
+});
+
+describe('POST /api/cases/[id]/repairs/[repairId]/transition：狀態轉移', () => {
+  it('開始處理：處理中，處理者是呼叫的人，寫稽核', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    const res = await transition(caseId, id, { type: 'start' });
+    expect(res.status).toBe(200);
+    const record = (await json(res)).data.record;
+    expect(record).toMatchObject({ state: 'in_progress', handlerPartyId: TEST_PARTY_ID, handlerName: '路由測試帳號' });
+    expect(record.startedAt).not.toBeNull();
+    expect(await auditActions()).toEqual(['repair.create', 'repair.start']);
+  });
+
+  it('完成：費用得為 0，付款方、完成日、墊付人與償還方式都記下，稽核只放費用與付款方', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    const res = await transition(caseId, id, {
+      type: 'complete',
+      cost: 0,
+      payer: 'lessee',
+      repairedBy: '王師傅水電行',
+      advancedBy: 'lessee',
+      settlementMethod: 'rent_deduction',
+      settlementOn: '2099-12-31',
+    });
+    expect(res.status).toBe(200);
+    const record = (await json(res)).data.record;
+    expect(record).toMatchObject({
+      state: 'completed',
+      cost: 0,
+      payer: 'lessee',
+      repairedBy: '王師傅水電行',
+      advancedBy: 'lessee',
+      settlementMethod: 'rent_deduction',
+      settlementOn: '2099-12-31',
+      handlerPartyId: TEST_PARTY_ID,
+    });
+    expect(record.completedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(record.completedAt).not.toBeNull();
+    const audit = await inA(async (tx) => (await tx.query<{ payload: Record<string, unknown> }>(`SELECT payload FROM audit.events WHERE action = 'repair.complete'`)).rows);
+    expect(audit).toHaveLength(1);
+    expect(audit[0].payload).toEqual({ caseId, cost: 0, payer: 'lessee' });
+  });
+
+  it('完成時缺費用或付款方、費用不合法：422，狀態不變', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [{ type: 'complete', payer: 'lessor' }, 'cost_required'],
+      [{ type: 'complete', cost: 100 }, 'payer_required'],
+      [{ type: 'complete', cost: -1, payer: 'lessor' }, 'invalid_cost'],
+      [{ type: 'complete', cost: 10.5, payer: 'lessor' }, 'invalid_cost'],
+      [{ type: 'complete', cost: '100', payer: 'lessor' }, 'invalid_cost'],
+      [{ type: 'complete', cost: 100, payer: 'agency' }, 'invalid_payer'],
+    ];
+    for (const [body, code] of cases) {
+      const res = await transition(caseId, id, body);
+      expect({ body, status: res.status, code: (await json(res)).code }).toEqual({ body, status: 422, code });
+    }
+    expect((await json(await getOne(getReq(), rec(caseId, id)))).data.record.state).toBe('reported');
+  });
+
+  it('完成日不得早於報修日', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId, { description: 'x', reportedOn: '2026-11-20' })).record.id;
+    const res = await transition(caseId, id, { type: 'complete', cost: 1, payer: 'lessor', completedOn: '2026-11-19' });
+    expect(res.status).toBe(422);
+    expect((await json(res)).code).toBe('completed_before_reported');
+    expect((await transition(caseId, id, { type: 'complete', cost: 1, payer: 'lessor', completedOn: '2026-11-20' })).status).toBe(200);
+  });
+
+  it('取消：未完成的紀錄得取消，可以附原因', async () => {
+    const { caseId } = await seedCase();
+    const a = (await createRepair(caseId)).record.id;
+    const b = (await createRepair(caseId)).record.id;
+    await transition(caseId, b, { type: 'start' });
+    for (const id of [a, b]) {
+      const res = await transition(caseId, id, { type: 'cancel', reason: '房客自己修好了' });
+      expect(res.status).toBe(200);
+      expect((await json(res)).data.record).toMatchObject({ state: 'cancelled', cancelReason: '房客自己修好了' });
+    }
+  });
+
+  it('只能往前：開始兩次、完成後再開始、完成後取消、取消後完成，都是 409', async () => {
+    const { caseId } = await seedCase();
+    const a = (await createRepair(caseId)).record.id;
+    await transition(caseId, a, { type: 'start' });
+    expect((await transition(caseId, a, { type: 'start' })).status).toBe(409);
+    await transition(caseId, a, { type: 'complete', cost: 500, payer: 'owner' });
+    for (const body of [{ type: 'start' }, { type: 'cancel' }, { type: 'complete', cost: 1, payer: 'lessor' }]) {
+      const res = await transition(caseId, a, body);
+      expect({ body, status: res.status, code: (await json(res)).code }).toEqual({ body, status: 409, code: 'invalid_transition' });
+    }
+    const b = (await createRepair(caseId)).record.id;
+    await transition(caseId, b, { type: 'cancel' });
+    expect((await transition(caseId, b, { type: 'complete', cost: 1, payer: 'lessor' })).status).toBe(409);
+  });
+
+  it('完成與取消之後整列不得修改：處理過程、照片都 409', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    await transition(caseId, id, { type: 'complete', cost: 0, payer: 'lessor' });
+    const patch = await patchDetails(jsonReq('PATCH', { lessorResponse: '改' }), rec(caseId, id));
+    expect(patch.status).toBe(409);
+    expect((await json(patch)).code).toBe('immutable');
+    stored.clear();
+    const photo = await postPhoto(jpegForm(), rec(caseId, id));
+    expect(photo.status).toBe(409);
+    expect(stored.size).toBe(0);
+  });
+
+  it('輸入錯誤 400。不存在的紀錄、別案件的紀錄 404', async () => {
+    const { caseId } = await seedCase();
+    const other = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    for (const body of [{}, { type: 'reopen' }, { type: 'start', cost: 1 }, { type: 'complete', cost: 1, payer: 'lessor', completedOn: '2026-02-30' }]) {
+      expect((await transition(caseId, id, body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await transition(caseId, newUlid(), { type: 'start' })).status).toBe(404);
+    expect((await transition(other.caseId, id, { type: 'start' })).status).toBe(404);
+    expect((await transition(caseId, 'nope', { type: 'start' })).status).toBe(404);
+  });
+
+  it('權限：viewer 與別的組織被拒', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    asOrg(kit.orgA, TEST_PARTY_ID, 'viewer');
+    expect(await snap(await transition(caseId, id, { type: 'start' }))).toEqual(NOT_FOUND);
+    asOrg(kit.orgB, TEST_PARTY_ID);
+    expect(await snap(await transition(caseId, id, { type: 'start' }))).toEqual(NOT_FOUND);
+    actAs(kit.orgA);
+    expect((await json(await getOne(getReq(), rec(caseId, id)))).data.record.state).toBe('reported');
+  });
+});
+
+describe('PATCH /api/cases/[id]/repairs/[repairId]：處理過程的欄位', () => {
+  it('記下通知、催告、期限、回應、影響範圍，平台不判斷期限是否相當，稽核只放欄位名稱', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    const res = await patchDetails(
+      jsonReq('PATCH', {
+        liabilityBasis: 'annex_item',
+        lessorNotifiedOn: '2026-11-20',
+        lessorNotifiedVia: 'phone',
+        demandOn: '2026-11-22',
+        demandVia: 'registered_letter',
+        demandDeadline: '2026-11-23',
+        lessorResponse: '屋主說下週處理',
+        lessorRespondedOn: '2026-11-24',
+        entryNoticeOn: '2026-11-25',
+        impactScope: '廚房不能使用',
+        impactFrom: '2026-11-20',
+        lesseeTerminatedOn: null,
+      }),
+      rec(caseId, id),
+    );
+    expect(res.status).toBe(200);
+    expect((await json(res)).data.record).toMatchObject({
+      liabilityBasis: 'annex_item',
+      lessorNotifiedOn: '2026-11-20',
+      demandOn: '2026-11-22',
+      demandDeadline: '2026-11-23',
+      lessorResponse: '屋主說下週處理',
+      impactScope: '廚房不能使用',
+      lesseeTerminatedOn: null,
+    });
+    const audit = await inA(async (tx) => (await tx.query<{ payload: { fields: string[] } }>(`SELECT payload FROM audit.events WHERE action = 'repair.update'`)).rows);
+    expect(audit[0].payload.fields).toContain('demandDeadline');
+    expect(JSON.stringify(audit[0].payload)).not.toContain('屋主說下週處理');
+  });
+
+  it('期限早於催告日：422。報修內容、費用、狀態不是能改的欄位：400', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    await patchDetails(jsonReq('PATCH', { demandOn: '2026-11-22' }), rec(caseId, id));
+    const res = await patchDetails(jsonReq('PATCH', { demandDeadline: '2026-11-21' }), rec(caseId, id));
+    expect(res.status).toBe(422);
+    expect((await json(res)).code).toBe('inconsistent_dates');
+    for (const body of [{ description: '改' }, { cost: 1 }, { state: 'completed' }, { payer: 'lessor' }, {}]) {
+      expect((await patchDetails(jsonReq('PATCH', body), rec(caseId, id))).status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  it('處理中的紀錄仍能改。不存在的紀錄 404', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    await transition(caseId, id, { type: 'start' });
+    expect((await patchDetails(jsonReq('PATCH', { lessorResponse: '處理中' }), rec(caseId, id))).status).toBe(200);
+    expect((await patchDetails(jsonReq('PATCH', { lessorResponse: 'x' }), rec(caseId, newUlid()))).status).toBe(404);
+  });
+});
+
+describe('照片', () => {
+  it('上傳：寫進 FileStore，key 含 org_id，只存 key 與 SHA-256，回應沒有 key，稽核不放檔名', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    const res = await postPhoto(jpegForm({ caption: '漏水處' }), rec(caseId, id));
+    expect(res.status).toBe(201);
+    const photo = (await json(res)).data;
+    expect(photo).toMatchObject({ recordId: id, caption: '漏水處', fileName: 'a.jpg', contentType: 'image/jpeg', byteSize: JPEG.byteLength });
+    expect(JSON.stringify(photo)).not.toContain('org/');
+    expect([...stored.keys()]).toHaveLength(1);
+    expect([...stored.keys()][0]).toMatch(new RegExp(`^org/${kit.orgA}/repair/${id}/[0-9A-Z]{26}\\.jpg$`));
+    const row = (await inA((tx) => tx.query<{ object_key: string; sha256: string }>(`SELECT object_key, sha256 FROM org.repair_photos WHERE id = $1`, [photo.id]))).rows[0];
+    expect(row.sha256).toMatch(/^[0-9a-f]{64}$/);
+    const audit = await inA(async (tx) => (await tx.query<{ payload: Record<string, unknown> }>(`SELECT payload FROM audit.events WHERE action = 'repair.photo_add'`)).rows);
+    expect(JSON.stringify(audit[0].payload)).not.toContain('a.jpg');
+  });
+
+  it('不是 JPEG 或 PNG、沒帶檔案、說明太長：400，不寫檔', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    expect((await postPhoto(formReq({}, [{ field: 'photo', bytes: new Uint8Array([1, 2, 3]), name: 'a.gif', type: 'image/gif' }]), rec(caseId, id))).status).toBe(400);
+    expect((await postPhoto(formReq({ caption: 'x' }), rec(caseId, id))).status).toBe(400);
+    expect((await postPhoto(jpegForm({ caption: 'a'.repeat(201) }), rec(caseId, id))).status).toBe(400);
+    expect(stored.size).toBe(0);
+  });
+
+  it('每筆紀錄最多 20 張，第 21 張 409 且不寫檔', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    for (let i = 0; i < 20; i += 1) expect((await postPhoto(jpegForm(), rec(caseId, id))).status).toBe(201);
+    stored.clear();
+    const res = await postPhoto(jpegForm(), rec(caseId, id));
+    expect(res.status).toBe(409);
+    expect((await json(res)).code).toBe('too_many');
+    expect(stored.size).toBe(0);
+  });
+
+  it('已轉知屋主的紀錄沒有照片（409）；不存在的紀錄 404，都不寫檔', async () => {
+    const { caseId } = await seedCase();
+    const forward = await insertForwarded(caseId);
+    const res = await postPhoto(jpegForm(), rec(caseId, forward));
+    expect(res.status).toBe(409);
+    expect((await json(res)).code).toBe('not_a_repair');
+    expect((await postPhoto(jpegForm(), rec(caseId, newUlid()))).status).toBe(404);
+    expect(stored.size).toBe(0);
+  });
+
+  it('下載：先 authorize()，再讀 FileStore 並核對 SHA-256。內容被換掉時 404', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    const photo = (await json(await postPhoto(jpegForm(), rec(caseId, id)))).data.id as string;
+    const res = await getPhoto(getReq(), photoCtx(caseId, id, photo));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/jpeg');
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(JPEG);
+    // 換掉檔案內容：SHA-256 不符，不提供下載
+    const key = [...stored.keys()][0];
+    stored.set(key, new Uint8Array([0xff, 0xd8, 0xff, 9, 9, 9]));
+    expect((await getPhoto(getReq(), photoCtx(caseId, id, photo))).status).toBe(404);
+  });
+
+  it('下載：別的組織、別案件的 ID、不存在的照片都是 404', async () => {
+    const { caseId } = await seedCase();
+    const other = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    const photo = (await json(await postPhoto(jpegForm(), rec(caseId, id)))).data.id as string;
+    expect((await getPhoto(getReq(), photoCtx(caseId, id, newUlid()))).status).toBe(404);
+    expect((await getPhoto(getReq(), photoCtx(other.caseId, id, photo))).status).toBe(404);
+    asOrg(kit.orgB, newUlid());
+    expect(await snap(await getPhoto(getReq(), photoCtx(caseId, id, photo)))).toEqual(NOT_FOUND);
+    actAsContext({ kind: 'party', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, requestId: 't' });
+    expect((await getPhoto(getReq(), photoCtx(caseId, id, photo))).status).toBe(403);
+  });
+});
+
+describe('內部備註', () => {
+  it('出租方新增與讀取。完成之後仍能新增。稽核不放內容', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    const res = await postNote(jsonReq('POST', { body: '廠商報價 3000，等屋主點頭' }), rec(caseId, id));
+    expect(res.status).toBe(201);
+    expect((await json(res)).data).toMatchObject({ recordId: id, authorName: '路由測試帳號', body: '廠商報價 3000，等屋主點頭' });
+    await transition(caseId, id, { type: 'complete', cost: 3000, payer: 'owner' });
+    expect((await postNote(jsonReq('POST', { body: '完工後補記' }), rec(caseId, id))).status).toBe(201);
+    const view = (await json(await getOne(getReq(), rec(caseId, id)))).data;
+    expect(view.internalNotes.map((n: { body: string }) => n.body)).toEqual(['廠商報價 3000，等屋主點頭', '完工後補記']);
+    const audit = await inA(async (tx) => (await tx.query<{ payload: Record<string, unknown> }>(`SELECT payload FROM audit.events WHERE action = 'repair.note_add'`)).rows);
+    expect(JSON.stringify(audit)).not.toContain('廠商報價');
+  });
+
+  it('輸入錯誤 400，不存在的紀錄 404，viewer 與別的組織被拒', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    expect((await postNote(jsonReq('POST', { body: '  ' }), rec(caseId, id))).status).toBe(400);
+    expect((await postNote(jsonReq('POST', { body: 'x', extra: 1 }), rec(caseId, id))).status).toBe(400);
+    expect((await postNote(jsonReq('POST', { body: 'x' }), rec(caseId, newUlid()))).status).toBe(404);
+    asOrg(kit.orgA, TEST_PARTY_ID, 'viewer');
+    expect(await snap(await postNote(jsonReq('POST', { body: 'x' }), rec(caseId, id)))).toEqual(NOT_FOUND);
+    asOrg(kit.orgB, TEST_PARTY_ID);
+    expect(await snap(await postNote(jsonReq('POST', { body: 'x' }), rec(caseId, id)))).toEqual(NOT_FOUND);
+  });
+});
+
+describe('POST /api/cases/[id]/repair-forwards：已轉知屋主', () => {
+  it('代管案件：代管業者記一筆，狀態固定已報修，轉知日是今天，寫稽核', async () => {
+    const { caseId } = await seedCase({ businessType: 'managed' });
+    const res = await postForward(jsonReq('POST', { description: '房客說浴室漏水', lessorNotifiedVia: 'phone', lessorResponse: '屋主說下週找師傅' }), ids(caseId));
+    expect(res.status).toBe(201);
+    const record = (await json(res)).data.record;
+    expect(record).toMatchObject({
+      kind: 'forwarded_to_owner',
+      state: 'reported',
+      lessorNotifiedVia: 'phone',
+      lessorResponse: '屋主說下週找師傅',
+      reporterRelation: 'host',
+      handlerPartyId: null,
+      cost: null,
+    });
+    expect(record.lessorNotifiedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(await auditActions()).toEqual(['repair.forward']);
+  });
+
+  it('轉知紀錄不能改狀態，也不能改處理過程（409 not_a_repair）', async () => {
+    const { caseId } = await seedCase();
+    const forward = await insertForwarded(caseId);
+    for (const body of [{ type: 'start' }, { type: 'cancel' }, { type: 'complete', cost: 0, payer: 'owner' }]) {
+      const t = await transition(caseId, forward, body);
+      expect({ body, status: t.status, code: (await json(t)).code }).toEqual({ body, status: 409, code: 'not_a_repair' });
+    }
+    const patch = await patchDetails(jsonReq('PATCH', { lessorResponse: '改' }), rec(caseId, forward));
+    expect(patch.status).toBe(409);
+    expect((await json(patch)).code).toBe('not_a_repair');
+  });
+
+  it('代管業者不能處理修繕時（委託事實未載入），仍能記轉知', async () => {
+    const { caseId } = await seedCase({ businessType: 'managed' });
+    expect(await snap(await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId)))).toEqual(NOT_FOUND);
+    expect((await postForward(jsonReq('POST', { description: 'x' }), ids(caseId))).status).toBe(201);
+  });
+
+  it('可以指向同一個案件的修繕紀錄；指向不存在、別案件或另一筆轉知紀錄是 400', async () => {
+    const { caseId } = await seedCase({ businessType: 'managed' });
+    const other = await seedCase({ businessType: 'managed' });
+    // 代管案件的修繕紀錄由承租人報修，這裡直接寫一筆來當被指向的對象
+    const repairId = newUlid();
+    const otherRepairId = newUlid();
+    await inA(async (tx) => {
+      for (const [id, c] of [[repairId, caseId], [otherRepairId, other.caseId]] as const) {
+        await tx.query(
+          `INSERT INTO org.repair_records (id, org_id, case_id, reporter_party_id, reporter_relation, description, created_by_party_id) VALUES ($1, $2, $3, $4, 'host', '承租人報修', $4)`,
+          [id, kit.orgA, c, TEST_PARTY_ID],
+        );
+      }
+    });
+    const ok = await postForward(jsonReq('POST', { description: '已轉知', relatedRecordId: repairId }), ids(caseId));
+    expect(ok.status).toBe(201);
+    const okRecord = (await json(ok)).data.record;
+    expect(okRecord.relatedRecordId).toBe(repairId);
+    const forwardId = okRecord.id as string;
+    for (const relatedRecordId of [newUlid(), otherRepairId, forwardId]) {
+      const res = await postForward(jsonReq('POST', { description: 'x', relatedRecordId }), ids(caseId));
+      expect({ relatedRecordId, status: res.status, code: (await json(res)).code }).toEqual({ relatedRecordId, status: 400, code: 'unknown_related' });
+    }
+  });
+
+  it('只有代管案件的主辦組織能記：自管、包租、轉租的主辦組織、viewer、別的組織都被拒', async () => {
+    for (const seed of [{}, { caseKind: 'master_lease', businessType: null }, { caseKind: 'sublease', businessType: null }]) {
+      const { caseId } = await seedCase(seed);
+      expect(await snap(await postForward(jsonReq('POST', { description: 'x' }), ids(caseId)))).toEqual(NOT_FOUND);
+    }
+    const { caseId } = await seedCase({ businessType: 'managed' });
+    asOrg(kit.orgA, TEST_PARTY_ID, 'viewer');
+    expect(await snap(await postForward(jsonReq('POST', { description: 'x' }), ids(caseId)))).toEqual(NOT_FOUND);
+    asOrg(kit.orgB, TEST_PARTY_ID);
+    expect(await snap(await postForward(jsonReq('POST', { description: 'x' }), ids(caseId)))).toEqual(NOT_FOUND);
+  });
+
+  it('輸入錯誤 400', async () => {
+    const { caseId } = await seedCase({ businessType: 'managed' });
+    for (const body of [{}, { description: '' }, { description: 'x', state: 'completed' }, { description: 'x', lessorNotifiedOn: '2026-02-30' }]) {
+      expect((await postForward(jsonReq('POST', body), ids(caseId))).status, JSON.stringify(body)).toBe(400);
+    }
+  });
+});
+
+describe('讀取與不洩漏', () => {
+  it('列表：新的在前，含轉知紀錄與照片清單。別案件的紀錄不出現', async () => {
+    const { caseId } = await seedCase();
+    const other = await seedCase();
+    const first = (await createRepair(caseId, { description: '第一筆' })).record.id;
+    const second = (await createRepair(caseId, { description: '第二筆' })).record.id;
+    await postPhoto(jpegForm(), rec(caseId, first));
+    await createRepair(other.caseId);
+    const list = (await json(await getList(getReq(), ids(caseId)))).data as Array<{ record: { id: string }; photos: unknown[] }>;
+    expect(list.map((v) => v.record.id)).toEqual([second, first]);
+    expect(list[1].photos).toHaveLength(1);
+  });
+
+  it('別的組織讀不到、寫不到', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    asOrg(kit.orgB, newUlid());
+    expect(await snap(await getList(getReq(), ids(caseId)))).toEqual(NOT_FOUND);
+    expect(await snap(await getOne(getReq(), rec(caseId, id)))).toEqual(NOT_FOUND);
+    expect(await snap(await patchDetails(jsonReq('PATCH', { lessorResponse: 'x' }), rec(caseId, id)))).toEqual(NOT_FOUND);
+    expect(await snap(await transition(caseId, id, { type: 'cancel' }))).toEqual(NOT_FOUND);
+    actAs(kit.orgA);
+    expect((await json(await getOne(getReq(), rec(caseId, id)))).data.record.state).toBe('reported');
+  });
+
+  it('屋主（別的組織、出租人關係）：讀得到含內部備註，但寫不進去（寫入路徑只有主辦組織的脈絡）', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    await postNote(jsonReq('POST', { body: '內部記事' }), rec(caseId, id));
+    const photo = (await json(await postPhoto(jpegForm(), rec(caseId, id)))).data.id as string;
+    // TEST_PARTY_ID 是案件的出租人關係。以別的組織的身分呼叫，等於屋主以自己的組織讀業者的案件
+    asOrg(kit.orgB, TEST_PARTY_ID);
+    const list = (await json(await getList(getReq(), ids(caseId)))).data;
+    expect(list).toHaveLength(1);
+    expect(list[0].internalNotes).toHaveLength(1);
+    expect((await getPhoto(getReq(), photoCtx(caseId, id, photo))).status).toBe(200);
+    expect(await snap(await patchDetails(jsonReq('PATCH', { lessorResponse: '偷改' }), rec(caseId, id)))).toEqual(NOT_FOUND);
+    expect(await snap(await transition(caseId, id, { type: 'cancel' }))).toEqual(NOT_FOUND);
+    expect(await snap(await postNote(jsonReq('POST', { body: '偷寫' }), rec(caseId, id)))).toEqual(NOT_FOUND);
+    expect(await snap(await postCreate(jsonReq('POST', { description: '偷建' }), ids(caseId)))).toEqual(NOT_FOUND);
+    actAs(kit.orgA);
+    expect((await json(await getOne(getReq(), rec(caseId, id)))).data.record.lessorResponse).toBe('');
+  });
+
+  it('轉租案件的所有權人（owner 關係）讀不到', async () => {
+    const { caseId } = await seedCase({ caseKind: 'sublease', businessType: null });
+    await createRepair(caseId);
+    const ownerParty = newUlid();
+    await inA(async (tx) => {
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'owner133@example.com', '所有權人')`, [ownerParty]);
+      await insertCaseMember(tx, caseId, { partyId: ownerParty, relation: 'owner' }, PAST);
+    });
+    asOrg(kit.orgB, ownerParty);
+    expect(await snap(await getList(getReq(), ids(caseId)))).toEqual(NOT_FOUND);
+  });
+
+  it('承租人身分（party 脈絡）不能用主辦組織的 route（403）', async () => {
+    const { caseId, lessees } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    actAsContext({ kind: 'party', userId: TEST_USER_ID, partyId: lessees['lessee1@example.com'], requestId: 't' });
+    expect((await getList(getReq(), ids(caseId))).status).toBe(403);
+    expect((await getOne(getReq(), rec(caseId, id))).status).toBe(403);
+    expect((await transition(caseId, id, { type: 'cancel' })).status).toBe(403);
+  });
+
+  it('結案後仍讀得到，寫入被拒', async () => {
+    const { caseId } = await seedCase();
+    const id = (await createRepair(caseId)).record.id;
+    await inA((tx) => tx.query(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [caseId]));
+    expect((await getList(getReq(), ids(caseId))).status).toBe(200);
+    expect(await snap(await transition(caseId, id, { type: 'cancel' }))).toEqual(NOT_FOUND);
+    expect(await snap(await postNote(jsonReq('POST', { body: 'x' }), rec(caseId, id)))).toEqual(NOT_FOUND);
+  });
+});
+
+describe('countOpenRepairsByUnit：未完成修繕數（給屋主總覽）', () => {
+  it('未完成是已報修與處理中，依租賃單位分組。已完成、已取消與轉知紀錄不算', async () => {
+    const { caseId, unitId } = await seedCase({ withUnit: true, businessType: 'managed', caseKind: 'lease' });
+    const self = await seedCase({ withUnit: true });
+    // 代管案件的修繕紀錄直接寫入（代管業者的處理要等 MIL-212 的載入器）
+    const insert = async (c: string, unit: string | null, state: string) => {
+      const id = newUlid();
+      await inA(async (tx) => {
+        await tx.query(
+          `INSERT INTO org.repair_records (id, org_id, case_id, rental_unit_id, reporter_party_id, reporter_relation, description, created_by_party_id)
+           VALUES ($1, $2, $3, $4, $5, 'host', '報修', $5)`,
+          [id, kit.orgA, c, unit, TEST_PARTY_ID],
+        );
+        if (state === 'in_progress') await tx.query(`UPDATE org.repair_records SET state = 'in_progress', started_at = now() WHERE id = $1`, [id]);
+        if (state === 'completed')
+          await tx.query(
+            `UPDATE org.repair_records SET state = 'completed', completed_at = now(), completed_on = (now() AT TIME ZONE 'Asia/Taipei')::date, cost = 0, payer = 'lessor' WHERE id = $1`,
+            [id],
+          );
+        if (state === 'cancelled') await tx.query(`UPDATE org.repair_records SET state = 'cancelled', cancelled_at = now() WHERE id = $1`, [id]);
+      });
+      return id;
+    };
+    await insert(caseId, unitId, 'reported');
+    await insert(caseId, unitId, 'in_progress');
+    await insert(caseId, unitId, 'completed');
+    await insert(caseId, unitId, 'cancelled');
+    await postForward(jsonReq('POST', { description: '已轉知' }), ids(caseId));
+    await createRepair(self.caseId);
+    const counts = await inA((tx) => countOpenRepairsByUnit(tx));
+    expect(counts).toEqual({ [unitId!]: 2, [self.unitId!]: 1 });
+    expect(await inA((tx) => countOpenRepairsByUnit(tx, [self.unitId!]))).toEqual({ [self.unitId!]: 1 });
+    expect(await inA((tx) => countOpenRepairsByUnit(tx, []))).toEqual({});
+  });
+
+  it('別的組織數不到。屋主以自己的組織加 party（出租人關係）數得到那個案件的，其他案件數不到', async () => {
+    const { caseId, unitId } = await seedCase({ withUnit: true });
+    const other = await seedCase({ withUnit: true });
+    await createRepair(caseId);
+    await createRepair(other.caseId);
+    // other 案件的出租人是同一個 TEST_PARTY_ID，所以另建一個只屬於 caseId 的屋主
+    const ownerParty = newUlid();
+    await inA(async (tx) => {
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'owner-count@example.com', '屋主')`, [ownerParty]);
+      await insertCaseMember(tx, caseId, { partyId: ownerParty, relation: 'lessor' }, PAST);
+    });
+    expect(await withTx({ kind: 'org', orgId: kit.orgB }, (tx) => countOpenRepairsByUnit(tx))).toEqual({});
+    expect(await withTx({ kind: 'org', orgId: kit.orgB, partyId: newUlid() }, (tx) => countOpenRepairsByUnit(tx))).toEqual({});
+    expect(await withTx({ kind: 'org', orgId: kit.orgB, partyId: ownerParty }, (tx) => countOpenRepairsByUnit(tx))).toEqual({ [unitId!]: 1 });
+  });
+});

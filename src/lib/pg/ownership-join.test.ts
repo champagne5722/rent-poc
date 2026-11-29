@@ -279,9 +279,10 @@ describe('規則 2：弟弟加入王先生已成立的物件', () => {
     ]);
   });
 
-  it('已知限制：弟弟加入後新增分租單位仍得到 55000（MIL-225 資料段四處理）', async () => {
+  it('弟弟加入後新增分租單位：成功，掛在他自己的錨點（MIL-225 資料段四，0108）', async () => {
     const { b } = await brotherJoins();
-    await expect(asMember(orgB, partyB, (tx) => tx.query('SELECT * FROM registry.create_sublet_unit($1, $2, $3, NULL)', [b.unitId, newUlid(), '一樓']))).rejects.toThrow(/產權已合併或停用/);
+    const { rows } = await asMember(orgB, partyB, (tx) => tx.query<{ anchor_id: string; suffix: string }>('SELECT * FROM registry.create_sublet_unit($1, $2, $3, NULL)', [b.unitId, newUlid(), '一樓']));
+    expect(rows).toEqual([{ anchor_id: b.anchorId, unit_id: expect.any(String), suffix: '0001' }]);
   });
 
   it('同一個項目再判定一次：already_resolved，什麼都不再寫', async () => {
