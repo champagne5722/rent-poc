@@ -78,7 +78,7 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
   },
   'org.repair_internal_notes': {
     readableBy: ['lessor'],
-    note: '修繕的內部備註（MIL-133）。承租人與共同承租人讀不到，只有出租方讀得到',
+    note: '修繕的內部備註（MIL-133）。承租人與共同承租人讀不到，只有出租人讀得到',
   },
 };
 
