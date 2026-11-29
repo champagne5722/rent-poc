@@ -336,11 +336,12 @@ describe('POST 權限與不洩漏', () => {
     expect((await postSettlement(jsonReq(OK_BODY), ids(caseId))).status).toBe(201);
   });
 
-  it('別的組織（即使是案件的出租人成員）回 404，與不存在相同', async () => {
+  // 屋主（lessor）在委託已無效的代管租賃案件能結案，見 case-release.route.test.ts（MIL-246）。這裡只驗不是屋主的成員
+  it('別的組織（即使是案件的成員，但不是屋主）回 404，與不存在相同', async () => {
     const caseId = await seedCase({ variant: 'managed' });
     await inA(async (tx) => {
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '路由測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
-      await insertCaseMember(tx, caseId, { partyId: TEST_PARTY_ID, relation: 'lessor' }, PAST);
+      await insertCaseMember(tx, caseId, { partyId: TEST_PARTY_ID, relation: 'broker' }, PAST);
     });
     asOrg('admin', kit.orgB);
     expect(await snap(await postSettlement(jsonReq(OK_BODY), ids(caseId)))).toEqual(NOT_FOUND);
@@ -361,7 +362,8 @@ describe('POST 權限與不洩漏', () => {
     asTenant(lessee);
     const denied = await snap(await postSettlement(jsonReq(OK_BODY), ids(caseId)));
     const missing = await snap(await postSettlement(jsonReq(OK_BODY), ids(newUlid())));
-    expect(denied.status).toBe(403);
+    // 承租人沒有組織脈絡，與別的身分一樣走案件成員的路徑被拒（MIL-246 起不再回 403，與不存在逐位元相同）
+    expect(denied).toEqual(NOT_FOUND);
     expect(denied).toEqual(missing);
     expect(await caseState(caseId)).toBe('settling');
     expect(await settlementRows(caseId)).toHaveLength(0);
