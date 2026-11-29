@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import type { ActionId } from '../access';
-import { authorize, Forbidden, forbiddenResponse, type AccessGrant } from '../authorize';
+import { authorize, checkAccess, Forbidden, forbiddenResponse, type AccessGrant } from '../authorize';
 import { withCaseMemberTx, type CaseMemberTx } from '../case-store';
 import { caseNotFound } from '../case-store/route';
 import { requestContext } from '../current-request-context';
@@ -56,10 +56,13 @@ export async function inHostOrgTx(
  * 讀取的 route 骨架。主辦組織的成員讀自己組織的資料（含草稿）。
  * 其他案件成員（別的組織的屋主）走 withCaseMemberTx：出租人關係看全部，承租人關係看不到草稿。
  * read 回 null 代表找不到，回 404。授權與讀取在不同的交易，不得巢狀。
+ * withMeta 為 true 時，回應多 meta.canWrite：呼叫者現在能不能寫入點交（inspection.record，含案件狀態）。
+ * 畫面靠它決定要不要顯示寫入的控制項。只有主辦組織的成員可能是 true，案件成員一律是 false。
  */
 export async function readInspectionResponse(
   caseId: string,
   read: (tx: OrgTx, caseId: string, audience: InspectionAudience) => Promise<InspectionView[] | InspectionView | { id: string } | null>,
+  options: { withMeta?: boolean } = {},
 ): Promise<Response> {
   const holder: { via: string | null } = { via: null };
   const first = await inOrgTxAs(async (tx) => {
@@ -67,15 +70,22 @@ export async function readInspectionResponse(
     return jsonOk({ ok: true });
   });
   if (holder.via === null) return first;
-  const respond = (value: Awaited<ReturnType<typeof read>>) => (value === null ? recordNotFound() : jsonOk({ data: value }));
+  const respond = (value: Awaited<ReturnType<typeof read>>, canWrite: boolean) => {
+    if (value === null) return recordNotFound();
+    return jsonOk(options.withMeta ? { data: value, meta: { canWrite } } : { data: value });
+  };
   if (holder.via === 'host_org') {
-    return inHostOrgTx('inspection.read', caseId, async (tx) => respond(await read(tx, caseId, 'lessor')));
+    return inHostOrgTx('inspection.read', caseId, async (tx) => {
+      const value = await read(tx, caseId, 'lessor');
+      const canWrite = options.withMeta ? (await checkAccess(tx, 'inspection.record', { type: 'case', id: caseId })).allowed : false;
+      return respond(value, canWrite);
+    });
   }
   const rc = await requestContext();
   if (rc.kind === 'operator') return caseNotFound();
   try {
     return await withCaseMemberTx(rc, { caseId, action: 'inspection.read' }, async (tx: CaseMemberTx) =>
-      respond(await read(tx, tx.caseId, tx.relations.includes('lessor') ? 'lessor' : 'lessee')),
+      respond(await read(tx, tx.caseId, tx.relations.includes('lessor') ? 'lessor' : 'lessee'), false),
     );
   } catch (error) {
     // 不是成員、被動作表拒絕與案件不存在是同一個回應
