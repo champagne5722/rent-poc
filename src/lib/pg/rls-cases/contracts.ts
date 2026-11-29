@@ -61,7 +61,7 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
     note: '轉租案件的 owner 讀不到合約（P0-09 AC5）',
   },
   'org.contract_events': { readableBy: [], note: '合約歷程。成員讀取未開放，承租人端不需要（MIL-121）' },
-  'org.contract_practitioner_assignments': { readableBy: [], note: '舊表只剩沒有案件的合約（MIL-200 起有案件的合約存成案件成員，刪除舊建約路徑時移除舊表），只有主辦組織讀取' },
+  'org.contract_practitioner_assignments': { readableBy: [], note: '舊表只剩沒有案件的合約（MIL-200 起有案件的合約存成案件成員，包租與轉租的舊路徑已關閉，自管租賃的舊路徑與既有合約仍用舊表），只有主辦組織讀取' },
   'org.contract_mandate_items': {
     readableBy: ['mandator'],
     note: '委託標的清單（MIL-74）。合約子表，沒有 case_id，讀取政策 mandator_read 經合約找案件：只有自己是 mandator 的案件的清單，其他關係與非成員讀不到（MIL-212）',
