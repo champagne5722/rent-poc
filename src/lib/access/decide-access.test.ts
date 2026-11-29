@@ -307,6 +307,20 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
     states: { lease: ['active', 'move_out'], management: [] },
   },
+  // 記催告與標記視為完成（MIL-136）：與建立點交紀錄同一批人，只在 move_out。承租人否，所有權人否
+  'inspection.demand_notice': {
+    personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
+    states: { lease: ['move_out'], management: [] },
+  },
+  'inspection.deem_complete': {
+    personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
+    states: { lease: ['move_out'], management: [] },
+  },
+  // 取消退租（MIL-136）：與發起退租同一批人，只在 move_out
+  'move_out.cancel': {
+    personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
+    states: { lease: ['move_out'], management: [] },
+  },
   // 發起退租：承租人無此權限（ADR-0016 決議 7）
   'move_out.start': {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
@@ -621,8 +635,14 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
     ['repair.manage', 'repair'],
     ['inspection.confirm', 'inspection'],
     ['inspection.record', 'inspection'],
+    ['inspection.demand_notice', 'inspection'],
+    ['inspection.deem_complete', 'inspection'],
     ['move_out.start', 'inspection'],
+    ['move_out.cancel', 'inspection'],
   ] as const;
+
+  // 退租中才有的動作（MIL-136）在 move_out 測；其他動作在 active
+  const stateOf = (action: string): CaseState => (['inspection.demand_notice', 'inspection.deem_complete', 'move_out.cancel'].includes(action) ? 'move_out' : 'active');
 
   const managedHost = (onBehalf: OnBehalfFacts | null, state: CaseState = 'active'): AccessFacts => ({
     orgRole: 'staff',
@@ -639,7 +659,7 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
 
   it('四個條件都成立時允許，並標示 onBehalf', () => {
     for (const [action] of ON_BEHALF_ACTIONS) {
-      expect(decideAccess(managedHost(FULL_MANDATE), action)).toEqual({
+      expect(decideAccess(managedHost(FULL_MANDATE, stateOf(action)), action)).toEqual({
         allowed: true,
         via: 'host_org',
         onBehalf: true,
@@ -657,17 +677,17 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
   it.each(
     failures.flatMap(([name, patch, reason]) => ON_BEHALF_ACTIONS.map(([a]) => [name, a, patch, reason] as const)),
   )('%s × %s', (_name, action, patch, reason) => {
-    expect(decideAccess(managedHost({ ...FULL_MANDATE, ...patch }), action)).toEqual({ allowed: false, reason });
+    expect(decideAccess(managedHost({ ...FULL_MANDATE, ...patch }, stateOf(action)), action)).toEqual({ allowed: false, reason });
   });
 
   it.each(ON_BEHALF_ACTIONS)('條件 3：%s 需要委託範圍 %s，缺少時拒絕', (action, scope) => {
     const others = FULL_MANDATE.mandateScopes.filter((s) => s !== scope);
-    expect(decideAccess(managedHost({ ...FULL_MANDATE, mandateScopes: others }), action)).toEqual({
+    expect(decideAccess(managedHost({ ...FULL_MANDATE, mandateScopes: others }, stateOf(action)), action)).toEqual({
       allowed: false,
       reason: 'scope_not_covered',
     });
-    expect(decideAccess(managedHost({ ...FULL_MANDATE, mandateScopes: [scope] }), action).allowed).toBe(true);
-    expect(decideAccess(managedHost({ ...FULL_MANDATE, mandateScopes: [] }), action)).toEqual({
+    expect(decideAccess(managedHost({ ...FULL_MANDATE, mandateScopes: [scope] }, stateOf(action)), action).allowed).toBe(true);
+    expect(decideAccess(managedHost({ ...FULL_MANDATE, mandateScopes: [] }, stateOf(action)), action)).toEqual({
       allowed: false,
       reason: 'scope_not_covered',
     });
@@ -675,7 +695,7 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
 
   it('沒有連結的委託管理案件（onBehalf 是 null）回 no_mandate_link', () => {
     for (const [action] of ON_BEHALF_ACTIONS) {
-      expect(decideAccess(managedHost(null), action)).toEqual({ allowed: false, reason: 'no_mandate_link' });
+      expect(decideAccess(managedHost(null, stateOf(action)), action)).toEqual({ allowed: false, reason: 'no_mandate_link' });
     }
   });
 
@@ -854,7 +874,7 @@ describe('動作表本身', () => {
     }
   });
 
-  it('標為代操作的動作正好是 ADR-0023 決議 7 列出的六個，加上 MIL-135 的 inspection.record 與 MIL-138 的 inspection_certificate.issue', () => {
+  it('標為代操作的動作正好是 ADR-0023 決議 7 列出的六個，加上 MIL-135 的 inspection.record、MIL-136 的三個退租動作與 MIL-138 的 inspection_certificate.issue', () => {
     const onBehalfActions = ACTION_IDS.filter((id) => {
       const rule = ACTIONS[id];
       return rule.scope === 'case' && rule.onBehalfScope !== null;
@@ -862,11 +882,14 @@ describe('動作表本身', () => {
     expect([...onBehalfActions].sort()).toEqual(
       [
         'inspection.confirm',
+        'inspection.deem_complete',
+        'inspection.demand_notice',
         'inspection.record',
         'inspection_certificate.issue',
         'ledger.record_deposit',
         'ledger.record_payment',
         'ledger.send_overdue_reminder',
+        'move_out.cancel',
         'move_out.start',
         'repair.manage',
       ].sort(),
@@ -911,7 +934,10 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       'inspection.record',
       'inspection_certificate.read',
       'inspection_certificate.issue',
+      'inspection.demand_notice',
+      'inspection.deem_complete',
       'move_out.start',
+      'move_out.cancel',
       'deposit.dispute',
       'handover.initiate',
       'case_member.manage',
@@ -942,6 +968,7 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       確認點交: ['inspection.confirm'],
       建立與送出點交紀錄: ['inspection.record', 'inspection.read'],
       產出與送簽點交證明: ['inspection_certificate.issue', 'inspection_certificate.read'],
+      退租催告與視為完成: ['inspection.demand_notice', 'inspection.deem_complete', 'move_out.cancel'],
       對押金扣抵標示異議: ['deposit.dispute'],
       讀屋主報表: ['report.read_owner'],
       發起移交: ['handover.initiate'],

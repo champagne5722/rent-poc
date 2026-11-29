@@ -20,9 +20,8 @@
 
 帳務、押金帳戶規則、退租、移交與權限矩陣看案件種類。`caseRuleVariantOf({ caseKind, businessType })` 推出五種分類：`lease_self_managed`、`lease_managed`、`master_lease`、`sublease`、`management`。租賃案件的自管與代管規則不同，所以租賃案件再依業務類型分兩種，其他案件種類沒有業務類型。
 
-- 包租案件的退還證明與社宅旗標沿用自管的規則，這個假設待法務確認。轉租案件走轉租案件自己的規則。
-- `isManagerOperated(variant)`：租賃代管與轉租案件是。它們有管理人員簽章的退還證明，社宅旗標適用。
-- `handoverCertificateRequired(variant)`（MIL-138 段二）：租賃代管、包租與轉租案件是。點交證明要專任管理人員簽章，退租要等點交證明完成。租賃自管案件由雙方確認。
+- 包租案件沿用自管的規則，這個假設待法務確認。轉租案件走轉租案件自己的規則。
+- `isManagerOperated(variant)`：租賃代管與轉租案件是。它們有管理人員簽章的點交證明與退還證明，社宅旗標適用。退租要不要等點交證明另看 `moveOutAwaitsCertificate`（包租案件也要等）。
 - 租賃案件沒有業務類型時丟 `RangeError`，資料不一致時不猜。包租、轉租與委託管理案件不讀業務類型。
 - 後繼案件沿用原案件的案件種類：`SuccessorCaseInput.predecessorCaseKind` 必須是租賃案件（移交只適用租賃代管案件），其他種類被擋下（`case_kind_not_allowed`）。
 

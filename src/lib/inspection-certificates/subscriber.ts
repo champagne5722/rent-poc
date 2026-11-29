@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit';
+import { advanceCaseAfterMoveOutInspection } from '../inspection-records/case-advance';
 import type { OrgTx } from '../pg/with-tx';
 import { getPracticeRegistry, type PracticeRegistryResolution, type RegistryRunner } from '../practice-registry';
 import { completeSignSnapshot, insertSignatureRecords, listPendingSignRecords } from '../signature-records/repository';
@@ -111,11 +112,19 @@ export function createCertificateSubscriber({
     },
 
     onOutcome: async (tx, subject, outcome, outcomeContext) => {
-      await certificateOf(tx, subject); // 點交證明不存在時回 404，而不是靜默略過
+      const certificate = await certificateOf(tx, subject); // 點交證明不存在時回 404，而不是靜默略過
       const at = outcomeContext.eventAt;
       switch (outcome.type) {
         case 'completed':
-          await markCompleted(tx, subject.id, at);
+          // 退租點交的證明全員完成：案件才能進入 settling（MIL-136 決定 8、ADR-0016 決議 6）。
+          // 推進走案件狀態機，條件不成立時什麼都不寫。案件事件的行為者記產出證明的出租人：簽署事件沒有使用者
+          if ((await markCompleted(tx, subject.id, at)) && certificate.kind === 'move_out') {
+            await advanceCaseAfterMoveOutInspection(tx, {
+              caseId: certificate.caseId,
+              certificateCompleted: true,
+              actorPartyId: certificate.generatedByPartyId,
+            });
+          }
           break;
         case 'declined':
           await markLapsed(tx, subject.id, 'declined', at);

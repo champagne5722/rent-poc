@@ -25,6 +25,15 @@ export const moveOutActions = {
     relations: { lease_self_managed: ['lessor'], master_lease: ['lessor'], lease_managed: ['lessor'], sublease: ['lessor'] },
     onBehalfScope: 'inspection',
   },
+  // 取消退租（MIL-136）：案件從 move_out 回 active。與發起退租同一批人。承租人沒有。
+  'move_out.cancel': {
+    scope: 'case',
+    effect: 'write',
+    states: ['move_out'],
+    hostRoles: { lease_self_managed: WRITE_ROLES, master_lease: WRITE_ROLES, lease_managed: WRITE_ROLES, sublease: WRITE_ROLES },
+    relations: { lease_self_managed: ['lessor'], master_lease: ['lessor'], lease_managed: ['lessor'], sublease: ['lessor'] },
+    onBehalfScope: 'inspection',
+  },
   // 對押金扣抵標示異議：只有承租人與共同承租人。
   'deposit.dispute': {
     scope: 'case',

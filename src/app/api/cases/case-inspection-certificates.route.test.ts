@@ -342,6 +342,28 @@ describe('轉租案件：送簽到完成', () => {
     expect((await postGenerate(jsonReq('POST'), listCtx(seed.caseId, seed.recordId))).status).toBe(409);
   });
 
+  it('退租點交的證明全員完成：案件由 move_out 進入 settling（MIL-136 的推進前提，轉租案件要等點交證明）', async () => {
+    const seed = await seedCase({ recordKind: 'move_out', state: 'move_out' });
+    const id = await generate(seed);
+    await send(seed, id, { practitioner: CHEN });
+    const caseState = async () => (await inA((tx) => tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1`, [seed.caseId]))).rows[0].state;
+    await signing.simulateEvent(certificateSubject(id), 'signed');
+    expect(await caseState()).toBe('move_out'); // 簽到一半不推進
+    const rest = (await progress(id)).signers.length - 1;
+    for (let i = 0; i < rest; i++) await signing.simulateEvent(certificateSubject(id), 'signed');
+    await signing.simulateEvent(certificateSubject(id), 'completed');
+    expect(await stateOf(seed, id)).toBe('completed');
+    expect(await caseState()).toBe('settling');
+  });
+
+  it('入住點交的證明完成不動案件狀態', async () => {
+    const seed = await seedCase();
+    const id = await generate(seed);
+    await send(seed, id, { practitioner: CHEN });
+    await signAll(id);
+    expect((await inA((tx) => tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1`, [seed.caseId]))).rows[0].state).toBe('active');
+  });
+
   it('簽署未完成時下載已簽 PDF：409', async () => {
     const seed = await seedCase();
     const id = await generate(seed);

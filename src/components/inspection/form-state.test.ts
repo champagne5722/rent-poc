@@ -21,6 +21,8 @@ function record(overrides: Partial<InspectionRecord> = {}): InspectionRecord {
     createdAt: '2026-11-29T01:00:00.000Z',
     submittedAt: null,
     confirmedAt: null,
+    deemedCompletedAt: null,
+    deemedNoticeId: null,
     ...overrides,
   };
 }

@@ -10,14 +10,16 @@ import { caseNotFound, inTenantContext } from '@/lib/tenant/route';
 // 多位承租人時全部確認才算完成：每位承租人各確認一次，最後一位確認後紀錄進入已確認。
 // 已經確認過的承租人再按一次不報錯（200，alreadyConfirmed 為真）。平台與出租方沒有代為確認的路徑。
 // 紀錄不在待承租人確認（草稿或已確認）回 409 invalid_transition。承租人讀不到草稿，所以草稿回 404。
-// 回應：200 { data: { view: InspectionView, alreadyConfirmed, completed } }。
+// 退租點交全部確認後（MIL-136），租賃自管與包租案件的案件進 settling，回應的 caseAdvanced 為真。
+// 租賃代管與轉租案件要等點交證明完成（MIL-138），caseAdvanced 是 false。
+// 回應：200 { data: { view: InspectionView, alreadyConfirmed, completed, caseAdvanced } }。
 
 export async function POST(_request: NextRequest, { params }: InspectionRouteCtx) {
   const ids = await idsOf(params);
   if (!ids || ids.inspectionId === '') return caseNotFound();
   return inTenantContext(async (rc) => {
     const result = await withCaseMemberTx(rc, { caseId: ids.caseId, action: 'inspection.confirm' }, (tx) => confirmInspection(tx, ids.inspectionId));
-    if (result.ok) return jsonOk({ data: { view: result.view, alreadyConfirmed: result.alreadyConfirmed, completed: result.completed } });
+    if (result.ok) return jsonOk({ data: { view: result.view, alreadyConfirmed: result.alreadyConfirmed, completed: result.completed, caseAdvanced: result.advance?.advanced === true } });
     if (result.reason === 'not_found') return recordNotFound();
     if (result.reason === 'not_a_lessee') return caseNotFound();
     return jsonError(409, '這份點交紀錄現在不能確認', 'invalid_transition');

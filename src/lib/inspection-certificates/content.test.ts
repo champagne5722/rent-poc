@@ -87,9 +87,10 @@ describe('內容快照', () => {
 });
 
 describe('能產出證明的點交紀錄狀態（集中的常數）', () => {
-  it('現在只有已確認。MIL-136 的視為完成狀態併入後加在這個常數', () => {
-    expect(CERTIFIABLE_INSPECTION_STATES).toEqual(['confirmed']);
+  it('已確認與視為完成（MIL-136），草稿與待承租人確認不行', () => {
+    expect(CERTIFIABLE_INSPECTION_STATES).toEqual(['confirmed', 'deemed_completed']);
     expect(isCertifiableInspectionState('confirmed')).toBe(true);
+    expect(isCertifiableInspectionState('deemed_completed')).toBe(true);
     expect(isCertifiableInspectionState('draft')).toBe(false);
     expect(isCertifiableInspectionState('pending_lessee_confirmation')).toBe(false);
   });

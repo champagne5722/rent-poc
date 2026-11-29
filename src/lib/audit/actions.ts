@@ -142,6 +142,12 @@ export const AUDIT_ACTIONS = [
   'inspection.complete', // 全部承租人確認，紀錄進入已確認。與最後一筆 inspection.confirm 同一個交易
   'inspection.supplement', // 補充紀錄（含承租人不同意）。payload 放紀錄 ID、補充紀錄 ID、作者一方與立場
 
+  // 退租點交（MIL-136）：payload 只放 ID、種類與送達方式，不放催告內容與日期
+  'move_out.start', // 出租方發起退租，案件進 move_out。payload 放案件 ID
+  'move_out.cancel', // 出租方取消退租，案件回 active。payload 放案件 ID
+  'inspection.demand_notice', // 出租方記催告。payload 放案件 ID、催告 ID 與送達方式
+  'inspection.deem_complete', // 出租方標記視為完成（條例第 12 條第 1 項）。payload 放案件 ID 與依據的催告 ID
+
   // 修繕紀錄（MIL-133）：payload 只放紀錄 ID、狀態、欄位名稱、費用與付款方，不放報修內容、備註與檔名。
   // 代操作（代管業者代屋主處理）時 payload 多一個 onBehalf: true
   'repair.create', // 建立修繕紀錄（承租人報修或出租方登錄）。payload 放紀錄 ID、報修人關係、是否連結設備附件列與照片張數
