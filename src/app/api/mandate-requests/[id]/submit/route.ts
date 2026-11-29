@@ -54,10 +54,12 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     // 同意紀錄是針對這份申請記的（relatedTo）。沒同意時什麼都不寫，申請維持待屋主送出
     const notice = currentNotice(NOTICE_CATALOG, PRINCIPAL_NOTICE);
     const consent = await latestConsent(tx, { notice: PRINCIPAL_NOTICE, subject: { partyId: rc.partyId }, relatedTo: { type: 'mandate_request', id } });
-    if (!(consent?.decision === 'agree' && consent.isCurrentVersion)) {
+    const agreed = consent?.decision === 'agree' && consent.isCurrentVersion;
+    // 申請不存在或不是這個組織的：照原本的回應（404），不因為沒同意告知而不同
+    if (!agreed && (await getOwnerRequest(tx, id, now))) {
       return jsonError(409, PRINCIPAL_NOTICE_REQUIRED_MESSAGE, 'principal_notice_required');
     }
-    const result = await submitMandateRequest(tx, id, raw as string[], now, notice.version);
+    const result = await submitMandateRequest(tx, id, raw as string[], now, agreed ? notice.version : null);
     switch (result.outcome) {
       case 'submitted': {
         releasedKey = result.releasedObjectKey;

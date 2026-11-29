@@ -479,3 +479,103 @@ BEGIN
         WHERE mu.request_id = r.id AND registry.request_valid_for_unit(r.id, mu.rental_unit_id));
 END
 $$;
+
+-- 7. 擬約時平台帶入的資料（範本 v3 的標示欄與管理人員）-------------------------------------------------------------------------
+-- 7.1 registry.request_unit_marks：業者讀申請涵蓋的每個單位的建號與委託人的權利範圍。
+-- 誰能呼叫：app_rw，在業者組織的成員脈絡內。營運者脈絡 42501。沒有組織脈絡回零列。
+-- 回什麼：申請是呼叫者組織的，而且申請現在對這個單位有效（request_valid_for_unit）時，每個單位一列：
+--   (rental_unit_id, building_no, rights_kind, share_num, share_den)。
+--   building_no 是存續錨點的建號（業者本來就讀得到錨點與建號，0100），格式「建號-子號」，沒有子號時只有建號。
+--   rights_kind 是 whole（單獨所有，或委託人持有全部）、share（共有，share_num 與 share_den 是委託人自己那一列的應有部分，已約分前的原值）、
+--   unknown（沒有所有權部的舊物件，或委託人不在最新的所有權部）。unknown 時兩個數值是空值，契約印「未填」，送簽前檢核擋下。
+--   不回其他共有人的姓名、列號與應有部分，也不回他們在不在平台上。
+-- 別的組織的申請、不存在的申請、申請無效、不在申請裡的單位，都是零列，逐位元相同。
+-- 為什麼：契約的標示（公告應記載事項第二點第一款）要印建號與權利範圍，這兩項由平台核對的資料帶入，業者不能自己填。
+--   權利範圍是委託人自己的應有部分，是這份契約的內容，不是第三人的資料。
+CREATE FUNCTION registry.request_unit_marks(p_request_id text)
+RETURNS TABLE (rental_unit_id text, building_no text, rights_kind text, share_num bigint, share_den bigint)
+LANGUAGE plpgsql STABLE
+SECURITY DEFINER
+SET search_path = registry, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_org   text := nullif(current_setting('app.org_id', true), '');
+  v_owner text;
+  v_unit  text;
+  v_basis jsonb;
+  v_anchor record;
+BEGIN
+  IF nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'registry.request_unit_marks 必須由業者組織的成員呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF v_org IS NULL THEN
+    RETURN;
+  END IF;
+  SELECT r.owner_org_id INTO v_owner FROM registry.mandate_requests r WHERE r.id = p_request_id AND r.practice_org_id = v_org;
+  IF v_owner IS NULL THEN
+    RETURN;
+  END IF;
+  FOR v_unit IN
+    SELECT mu.rental_unit_id FROM registry.mandate_request_units mu
+     WHERE mu.request_id = p_request_id AND registry.request_valid_for_unit(p_request_id, mu.rental_unit_id)
+     ORDER BY mu.rental_unit_id
+  LOOP
+    SELECT a.building_no AS b, a.sub_no AS s INTO v_anchor FROM registry.get_anchors_for_units(ARRAY[v_unit]) a LIMIT 1;
+    v_basis := registry.co_owner_consent_basis(v_owner, v_unit, ARRAY[]::integer[]);
+    rental_unit_id := v_unit;
+    building_no := CASE WHEN v_anchor.b IS NULL THEN NULL WHEN v_anchor.s IS NULL OR v_anchor.s = '' THEN v_anchor.b ELSE v_anchor.b || '-' || v_anchor.s END;
+    IF v_basis ->> 'status' = 'evaluated' THEN
+      IF v_basis ->> 'ownership_type' = 'sole' THEN
+        rights_kind := 'whole'; share_num := NULL; share_den := NULL;
+      ELSE
+        rights_kind := 'share';
+        share_num := (v_basis #>> '{signer_row,share_num}')::bigint;
+        share_den := (v_basis #>> '{signer_row,share_den}')::bigint;
+      END IF;
+    ELSE
+      rights_kind := 'unknown'; share_num := NULL; share_den := NULL;
+    END IF;
+    RETURN NEXT;
+  END LOOP;
+END
+$$;
+REVOKE ALL ON FUNCTION registry.request_unit_marks(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION registry.request_unit_marks(text) TO app_rw;
+
+-- 7.2 registry.request_manager：申請接受時指派的租賃住宅管理人員。
+-- 誰能呼叫：app_rw，在業者組織的成員脈絡內。營運者脈絡 42501。沒有組織脈絡回零列。
+-- 回什麼：申請是呼叫者組織的，而且申請現在對至少一個單位有效時，一列 (name, certificate_no, email)：
+--   指派的管理人員的姓名、證書字號（年、字、序號連寫）與帳號 email。任職必須仍屬於申請的執業主體，否則零列。
+--   別的組織的申請、不存在的申請、申請無效，一律零列，逐位元相同。
+-- 為什麼：契約第十五點要印管理人員的姓名、證書字號與電子郵件信箱（公告第 15 點），這三項由平台帶入。
+--   管理人員是業者自己組織的人員，業者本來就讀得到他們的姓名與證號（registry.org_employments）。
+CREATE FUNCTION registry.request_manager(p_request_id text)
+RETURNS TABLE (name text, certificate_no text, email text)
+LANGUAGE plpgsql STABLE
+SECURITY DEFINER
+SET search_path = registry, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_org text := nullif(current_setting('app.org_id', true), '');
+BEGIN
+  IF nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'registry.request_manager 必須由業者組織的成員呼叫' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY
+  SELECT pa.display_name, p.cert_year || p.cert_word || p.cert_serial, pa.email
+    FROM registry.mandate_requests r
+    JOIN registry.practitioner_employments e ON e.id = r.manager_employment_id AND e.entity_id = r.entity_id
+    JOIN registry.practitioners p ON p.id = e.practitioner_id
+    JOIN control.parties pa ON pa.id = p.party_id
+   WHERE v_org IS NOT NULL
+     AND r.id = p_request_id
+     AND r.practice_org_id = v_org
+     AND EXISTS (
+       SELECT 1 FROM registry.mandate_request_units mu
+        WHERE mu.request_id = r.id AND registry.request_valid_for_unit(r.id, mu.rental_unit_id));
+END
+$$;
+REVOKE ALL ON FUNCTION registry.request_manager(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION registry.request_manager(text) TO app_rw;

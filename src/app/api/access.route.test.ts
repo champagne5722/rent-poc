@@ -195,9 +195,14 @@ describe('委託標的清單與簽署中失效紀錄', () => {
   async function seedManagement(orgId: string): Promise<{ propertyId: string; contractId: string }> {
     const { propertyId } = await seed(orgId);
     actAsRole(orgId, 'admin');
-    const created = await createContract(req('POST', { contract_type: 'management' }));
-    expect(created.status).toBe(201);
-    return { propertyId, contractId: (await json(created)).data.id as string };
+    // 舊的建立方式（contract_type 是 management）在 MIL-212 關閉，這裡直接寫一份沒有案件的舊草稿，驗證清單與失效紀錄的權限
+    const { withTx } = await import('@/lib/pg/database');
+    const { createContract: insertContract } = await import('@/lib/contracts');
+    const { initialFieldsFor } = await import('@/lib/contract-types');
+    const contractId = await withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, (tx) =>
+      insertContract(tx, { property_id: null, fields: initialFieldsFor('management', {}), contract_type: 'management' }),
+    );
+    return { propertyId, contractId };
   }
 
   it('viewer 讀得到清單與失效紀錄，寫入與「不存在」同一個回應，清單沒被改', async () => {
@@ -237,11 +242,12 @@ describe('委託標的清單與簽署中失效紀錄', () => {
     expect(await caseOf(leaseCopy.data.id)).toBe(caseId);
   });
 
-  it('viewer 不能建委託管理合約（403），admin 與 staff 可以', async () => {
-    actAsRole(kit.orgA, 'viewer');
-    expect(await snap(await createContract(req('POST', { contract_type: 'management' })))).toEqual(FORBIDDEN);
-    actAsRole(kit.orgA, 'staff');
-    expect((await createContract(req('POST', { contract_type: 'management' }))).status).toBe(201);
+  it('舊的建立方式（contract_type 是 management）對所有角色都回 400：委託管理合約由業者從申請建立（MIL-212）', async () => {
+    for (const role of ['viewer', 'staff', 'admin'] as const) {
+      actAsRole(kit.orgA, role);
+      const res = await createContract(req('POST', { contract_type: 'management' }));
+      expect({ role, status: res.status, code: (await json(res)).code }).toEqual({ role, status: 400, code: 'management_requires_request' });
+    }
   });
 
   it('租賃合約有案件：viewer 同樣讀得到失效紀錄，寫入被拒', async () => {
