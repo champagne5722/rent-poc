@@ -142,6 +142,15 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
         '只回申請 ID 與六種步驟之一（或 NULL）。不改 mandate_requests_for_owner 與 mandate_requests_for_practice 的形狀，業者端沒有任何路徑讀到屋主的進度，屋主打開連結、確認、交謄本、物件成立，業者讀到的申請逐位元相同（MIL-224）',
     },
   },
+  'registry.owner_request_principal_notice': {
+    probe: null,
+    reason: `屋主組織專用，只回 owner_org_id 等於呼叫者組織的申請，別人的申請 ID 與不存在的申請 ID 都回零列。業者、平台與營運者脈絡一律 42501。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '只回申請 ID 與兩個布林：申請上有沒有告知版本、呼叫者是不是送出者（還沒送出時是 NULL）。不回送出者是誰、屋主組織的其他成員與業者的任何資料。不改 mandate_requests_for_owner 與 mandate_requests_for_practice 的形狀，業者端沒有任何路徑讀到它，屋主有沒有同意告知，業者讀到的申請逐位元相同（MIL-210 畫面段）',
+    },
+  },
   'registry.pending_request_for_node': {
     probe: null,
     reason: `組織脈絡內都能呼叫（成立的兩個點在屋主組織的 operator 脈絡內呼叫），只看脈絡組織自己的節點與申請。別的組織的節點 ID 與不存在的節點 ID 都回零列。參數是節點 ID，不是物件、錨點或租賃單位 ID，沒有「A 組織的物件」可探測。route 測試與 pg 測試逐位元比對（MIL-224）`,

@@ -66,6 +66,7 @@ const ownerRequest = (status: MandateRequestStatus, extra: Partial<OwnerMandateR
   unit_ids: [],
   consent_notice: null,
   progress: null,
+  principal_notice: { recorded: false, is_submitter: null },
   ...extra,
 });
 

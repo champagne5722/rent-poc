@@ -461,10 +461,11 @@ interface SummaryRow extends CaseRow {
  * 目前身分看得到的案件，新的在前（含主辦組織的全部案件與自己是成員的別組織案件）。
  * 承租人名稱靠 RLS 篩選：主辦組織與 lessor、mandator、mandatary 讀得到整個案件的成員，其他關係讀不到，名稱是 null。
  * 別的組織主辦的案件，不給連到的包租案件 ID（轉租案件的 `linkedMasterLeaseCaseId`），與詳情一致。
+ * `sourceRequestId`：只列呼叫者組織自己主辦、來源是這份申請的案件（MIL-210 畫面段，業者申請詳情判斷已建立哪些案件）。不讀別的組織的案件。
  * 月租金只給主辦組織與租賃雙方、委託雙方、執業人員、經紀業者。轉租案件的 `owner` 只讀得到租期與狀態（MIL-211，P0-09 AC5）：
  * 轉租租金是包租業者與次承租人之間的約定，屋主不需要，也不該讀到。
  */
-export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string } = {}): Promise<CaseSummary[]> {
+export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string; sourceRequestId?: string } = {}): Promise<CaseSummary[]> {
   const { rows } = await tx.query<SummaryRow>(
     `SELECT k.id, k.org_id, o.name AS org_name, k.kind, k.case_kind, k.state, k.business_type, k.title,
             k.property_id, k.linked_mandate_case_id,
@@ -482,8 +483,9 @@ export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string
        JOIN control.orgs o ON o.id = k.org_id
        LEFT JOIN org.contracts c ON c.id = k.current_contract_id
       WHERE ($1::text IS NULL OR k.property_id = $1)
+        AND ($2::text IS NULL OR (k.source_request_id = $2 AND k.org_id = current_setting('app.org_id', true)))
       ORDER BY k.id DESC`,
-    [filter.propertyId ?? null],
+    [filter.propertyId ?? null, filter.sourceRequestId ?? null],
   );
   return rows.map((r) => ({
     id: r.id,
