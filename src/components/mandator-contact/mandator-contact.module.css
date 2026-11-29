@@ -1,0 +1,24 @@
+/* 委託人資料卡的版型（MIL-212 畫面段乙）。顏色、間距、圓角一律引用 DESIGN.md 的 token。
+   表單單欄，窄螢幕不橫向捲動。屋主用手機，主要按鈕至少 44 px 高。 */
+
+.body {
+  max-inline-size: 100%;
+}
+
+.form {
+  max-inline-size: 35rem;
+}
+
+.note {
+  display: block;
+  margin-block-end: var(--space-md);
+}
+
+.saveButton {
+  min-block-size: 2.75rem;
+}
+
+.status {
+  margin: 0;
+  color: var(--color-semantic-success);
+}
