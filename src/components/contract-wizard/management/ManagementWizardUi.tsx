@@ -20,7 +20,6 @@ import {
   MANDATOR_LOCKED_HINT,
   OPTIONAL_ITEM_NAMES,
   PLATFORM_NOT_FILLED,
-  REVIEW_PERIOD_NOTICE,
 } from '@/lib/labels/management-wizard-labels';
 import { mandateScopeText } from '@/lib/mandate-schedule';
 import { buildManagementClauses, feeText, termText } from '@/lib/management-clauses';
@@ -206,9 +205,9 @@ function ManagementFieldsStep({
   );
 }
 
-/** 確認頁的提醒：交付日要滿三個曆日才能線上送簽（MIL-242）。 */
+/** 確認頁沒有委託管理專屬的提醒。交付日的記錄與可簽日在共用的「交付契約全文的日期」區塊（MIL-242 畫面段）。 */
 function ManagementConfirmNotices() {
-  return <Alert type="info" showIcon title="契約全文交付給委託人的日期" description={REVIEW_PERIOD_NOTICE} />;
+  return null;
 }
 
 /** 現況確認書還沒填完的項目數。沒有內容視為全部未填。 */

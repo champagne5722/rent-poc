@@ -7,7 +7,7 @@
 // 首屏資料由 server component 載入（src/lib/contract-wizard-load.ts，MIL-176），這裡不在掛載時打 API。
 // 版型（固定的步驟條與按鈕列、草稿儲存狀態、整體錯誤）在 contract-wizard/WizardFrame。欄位錯誤顯示在欄位旁，整體錯誤用頁內 Alert。
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Form, Space, Tag, Typography } from 'antd';
 import { CheckCircleOutlined, CloseCircleOutlined, LeftOutlined, RightOutlined, SendOutlined } from '@ant-design/icons';
 import Link from 'next/link';
@@ -54,6 +54,9 @@ import {
   stepStatuses,
 } from '@/lib/contract-wizard';
 import { MANDATOR_CONTACT_REQUIRED_NOTICE } from '@/lib/labels/management-wizard-labels';
+import { reviewDeliveryState, reviewSendFailureText, withoutReviewReasons } from '@/lib/labels/review-period-labels';
+import ReviewDeliverySection, { type ReviewDeliveryValue } from '@/components/review-delivery/ReviewDeliverySection';
+import { readReviewDelivery } from '@/components/review-delivery/review-delivery-api';
 import { MANDATOR_CONTACT_REQUIRED_CODE } from '@/lib/management-send-missing';
 import styles from './ContractWizard.module.css';
 
@@ -195,11 +198,14 @@ export function ConfirmSendButton({
   blocked,
   loading,
   onClick,
+  reviewNoticeId,
 }: {
   consentNotice: ConsentNotice | null;
   blocked: boolean;
   loading: boolean;
   onClick: () => void;
+  /** 審閱期擋住送簽時，審閱期說明的 id。按鈕用 aria-describedby 連到它（MIL-242）。 */
+  reviewNoticeId?: string | null;
 }) {
   return (
     <Button
@@ -207,7 +213,7 @@ export function ConfirmSendButton({
       icon={<SendOutlined />}
       loading={loading}
       disabled={blocked || consentNotice !== null}
-      aria-describedby={consentNotice ? CO_OWNER_CONSENT_NOTICE_ID : undefined}
+      aria-describedby={consentNotice ? CO_OWNER_CONSENT_NOTICE_ID : (reviewNoticeId ?? undefined)}
       onClick={onClick}
     >
       確認送簽
@@ -262,8 +268,30 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   const [mandateItems, setMandateItems] = useState<MandateItem[] | null>(initial.mandateItems);
   // 簽署區編輯器讀 PDF 後回報的頁面地圖（MIL-71）：附件頁在哪一頁。沒開過編輯器時是 null
   const [pageMap, setPageMap] = useState<PdfPageMap | null>(null);
+  // 交付契約全文的日期（MIL-242）。內容改動後伺服端會清空，所以每次存檔後都重讀
+  const [review, setReview] = useState<ReviewDeliveryValue>({
+    deliveredOn: contract.review_delivered_on ?? null,
+    deliveredAt: contract.review_delivered_at ?? null,
+  });
+  const [reviewCleared, setReviewCleared] = useState(false);
+  const reviewOnRef = useRef<string | null>(contract.review_delivered_on ?? null);
+  const reviewStatusId = useId();
   const [form] = Form.useForm();
   const formSeeded = useRef(false);
+
+  const applyReview = useCallback((next: ReviewDeliveryValue) => {
+    reviewOnRef.current = next.deliveredOn;
+    setReview(next);
+    if (next.deliveredOn) setReviewCleared(false);
+  }, []);
+
+  // 存檔或送簽失敗之後，重讀伺服端的交付日。原本有、現在沒有，代表內容改動讓它被清空
+  const syncReview = useCallback(async () => {
+    const latest = await readReviewDelivery(contract.id);
+    if (!latest) return;
+    if (reviewOnRef.current && !latest.deliveredOn) setReviewCleared(true);
+    applyReview(latest);
+  }, [contract.id, applyReview]);
 
   // 欄位表單第一次出現時填入草稿的值。表單掛上之後才填，所以放在 layout effect，不會閃一下空白
   useLayoutEffect(() => {
@@ -341,6 +369,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
         }
         setPdfVersion((v) => v + 1); // 欄位、指派與清單的改動要反映到 PDF 預覽
         await loadPractitioners(false);
+        await syncReview();
         setDirty(false);
         setSaveFailed(false);
         return true;
@@ -348,7 +377,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
         setSaving(false);
       }
     },
-    [contract.id, contract.contract_type, assignments, loadPractitioners, ui, mandateItems, form],
+    [contract.id, contract.contract_type, assignments, loadPractitioners, syncReview, ui, mandateItems, form],
   );
 
   if (!ui) {
@@ -403,8 +432,14 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   const partiesOnly = !seats || isPartiesOnly(seats);
   // 有執業人員的簽署序列才在確認頁列出擋下原因並停用送簽；兩方序列沿用原本的行為（送簽時才提示）
   // 伺服器的送簽前檢查（資格、專任、Email 重複等）接在後面，同一句不重複列
-  const { consentNotice, otherMessages: serverReasons } = splitServerSendReasons(practitionerData?.evaluation.reasons ?? []);
-  const sendReasons = partiesOnly ? [] : [...new Set([...sendBlockReasons(state), ...serverReasons])];
+  // 審閱期的原因由畫面依目前的交付日判定：預覽在記錄交付日之後會過期，所以預覽裡的審閱期原因不採用
+  const { consentNotice, otherMessages: serverReasons } = splitServerSendReasons(withoutReviewReasons(practitionerData?.evaluation.reasons ?? []));
+  const reviewState = reviewDeliveryState({ contractType, deliveredOn: review.deliveredOn, now: new Date() });
+  // 審閱期不分簽署序列，兩方序列也擋
+  const sendReasons = [
+    ...(partiesOnly ? [] : [...new Set([...sendBlockReasons(state), ...serverReasons])]),
+    ...(reviewState.blockReason ? [reviewState.blockReason] : []),
+  ];
   const renewalNotices = practitionerData?.evaluation.notices ?? [];
   // 執業主體是當事人的角色：姓名與 Email 由當事人簽署人帶入
   const entityRoles = routingEvaluation.ok ? entityPartyRoles(routingEvaluation.plan) : [];
@@ -511,6 +546,10 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
       setStepError(blocked);
       return;
     }
+    if (reviewState.blockReason) {
+      setStepError(reviewState.blockReason);
+      return;
+    }
     if (!(await saveDraft(fields, sigFields))) return;
     setSending(true);
     const res = await fetch(`/api/contracts/${contract.id}/send`, { method: 'POST' });
@@ -519,6 +558,13 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
     if (!res.ok) {
       // 委託人的資料只由委託人填（MIL-212 資料段二）：伺服器回原因碼時，提示業者請委託人到平台填寫
       const reason = json.error ?? '送簽失敗';
+      // 審閱期閘門（MIL-242）：用固定文字。409 帶 signable_on 時顯示可簽日。交付日可能已被清空，重讀一次
+      const reviewText = reviewSendFailureText(json, reviewState.signableOn);
+      if (reviewText) {
+        setStepError(reviewText);
+        await syncReview();
+        return;
+      }
       setStepError(json.code === MANDATOR_CONTACT_REQUIRED_CODE ? `${MANDATOR_CONTACT_REQUIRED_NOTICE}。${reason}` : reason);
       return;
     }
@@ -591,6 +637,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
             blocked={sendReasons.length > 0 || !definition.sendSupported}
             loading={saving || sending}
             onClick={send}
+            reviewNoticeId={reviewState.canSend ? null : reviewStatusId}
           />
         )
       }
@@ -660,6 +707,16 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
       {step === STEP_CONFIRM && (
         <>
           <SendBlockNotices consentNotice={consentNotice} sendReasons={sendReasons} />
+          <ReviewDeliverySection
+            contractId={contract.id}
+            contractType={contractType}
+            deliveredOn={review.deliveredOn}
+            deliveredAt={review.deliveredAt}
+            cleared={reviewCleared}
+            onRecorded={applyReview}
+            statusId={reviewStatusId}
+            disabled={saving || sending}
+          />
           <Alert
             type="info"
             showIcon

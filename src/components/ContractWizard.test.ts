@@ -7,6 +7,7 @@ import { CONSENT_CLOSING, type ConsentNotice } from '@/lib/ownership/consent-not
 import { CONSENT_STATUTE, coOwnerConsentFactsOf, evaluateConsent, type CoOwnerConsentFacts } from '@/lib/ownership/consent-threshold';
 import { consentRows, type CaseShare } from '@/lib/ownership/consent-threshold-cases';
 import { checkSendPreconditions } from '@/lib/send-preconditions';
+import { reviewDeliveryState, reviewSendFailureText, withoutReviewReasons } from '@/lib/labels/review-period-labels';
 import type { RoutingFacts } from '@/lib/signature-routing';
 import { partyLabels, type ContractType } from '@/lib/labels';
 import type { ContractFields, SignatureField } from '@/lib/types';
@@ -175,5 +176,65 @@ describe('確認頁：不出現共有的文字', () => {
   it('沒有任何原因時，不輸出提示區塊', () => {
     const { html } = confirmHtml([]);
     expect(html).not.toContain('目前無法送簽');
+  });
+});
+
+describe('確認頁：審閱期（MIL-242 畫面段）', () => {
+  const NOW_OPEN = new Date('2026-11-29T12:00:00+08:00');
+  const NOW_READY = new Date('2026-11-30T00:00:00+08:00');
+
+  it('沒有交付日：原因列在清單，送簽按鈕停用並連到審閱期說明', () => {
+    const state = reviewDeliveryState({ contractType: 'lease', deliveredOn: null, now: NOW_OPEN });
+    const html = renderToStaticMarkup(
+      createElement(
+        'div',
+        null,
+        createElement(SendBlockNotices, { consentNotice: null, sendReasons: state.blockReason ? [state.blockReason] : [] }),
+        createElement(ConfirmSendButton, { consentNotice: null, blocked: !state.canSend, loading: false, onClick: () => undefined, reviewNoticeId: 'review-status' }),
+      ),
+    );
+    expect(html).toContain('目前無法送簽');
+    expect(html).toContain('請先記錄交付契約全文的日期。');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="review-status"|<button[^>]*aria-describedby="review-status"[^>]*disabled=""/);
+  });
+
+  it('已記錄未滿：原因與可簽日，按鈕停用', () => {
+    const state = reviewDeliveryState({ contractType: 'lease', deliveredOn: '2026-11-26', now: NOW_OPEN });
+    const html = renderToStaticMarkup(
+      createElement(SendBlockNotices, { consentNotice: null, sendReasons: state.blockReason ? [state.blockReason] : [] }),
+    );
+    expect(html).toContain('審閱期還沒滿，最早 11 月 30 日能送簽。');
+    expect(state.canSend).toBe(false);
+  });
+
+  it('已滿：沒有原因，按鈕可按，沒有 aria-describedby', () => {
+    const state = reviewDeliveryState({ contractType: 'lease', deliveredOn: '2026-11-26', now: NOW_READY });
+    expect(state.blockReason).toBeNull();
+    const html = renderToStaticMarkup(
+      createElement(ConfirmSendButton, { consentNotice: null, blocked: !state.canSend, loading: false, onClick: () => undefined, reviewNoticeId: state.canSend ? null : 'review-status' }),
+    );
+    expect(html).not.toMatch(/disabled=""/);
+    expect(html).not.toContain('aria-describedby');
+  });
+
+  it('預覽的審閱期原因不進一般清單，由畫面依目前的交付日判定', () => {
+    const preview = [
+      { code: 'duplicate_email', message: '兩位簽署人的 Email 相同' },
+      { code: 'review_not_delivered', message: '請先記錄交付契約全文的日期，交付滿三個曆日後才能線上送簽' },
+    ];
+    const { otherMessages } = splitServerSendReasons(withoutReviewReasons(preview));
+    expect(otherMessages).toEqual(['兩位簽署人的 Email 相同']);
+  });
+
+  it('送簽被伺服器擋下：兩個碼都換成固定文字，409 帶日期', () => {
+    expect(reviewSendFailureText({ code: 'review_not_delivered', error: '原文' }, null)).toBe('請先記錄交付契約全文的日期。');
+    expect(reviewSendFailureText({ code: 'review_period_open', signable_on: '2026-12-01' }, null)).toBe('審閱期還沒滿，最早 12 月 1 日能送簽。');
+    expect(reviewSendFailureText({ error: '送簽前檢查未通過', reasons: [{ code: 'review_period_open' }] }, '2026-11-30')).toBe('審閱期還沒滿，最早 11 月 30 日能送簽。');
+  });
+
+  it('包租：不擋', () => {
+    const state = reviewDeliveryState({ contractType: 'master_lease', deliveredOn: null, now: NOW_OPEN });
+    expect(state.canSend).toBe(true);
+    expect(state.blockReason).toBeNull();
   });
 });

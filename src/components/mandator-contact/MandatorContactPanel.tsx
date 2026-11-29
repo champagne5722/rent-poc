@@ -8,6 +8,7 @@ import {
   MANDATOR_CONTACT_TEXT,
   mandatorContactSaveErrorText,
 } from '@/lib/labels/mandator-contact-labels';
+import { MANDATOR_CONTACT_REVIEW_NOTE } from '@/lib/labels/review-period-labels';
 import {
   MANDATOR_CONTACT_KEYS,
   mandatorContactFieldIssue,
@@ -143,6 +144,7 @@ export function MandatorContactPanelBody({ load, saving, feedback, onSave }: Man
             ))}
             <Typography.Text type="secondary" className={styles.note}>
               {MANDATOR_CONTACT_TEXT.editableNote}
+              {MANDATOR_CONTACT_REVIEW_NOTE}
             </Typography.Text>
             <Button type="primary" htmlType="submit" loading={saving} className={styles.saveButton}>
               {MANDATOR_CONTACT_TEXT.save}
