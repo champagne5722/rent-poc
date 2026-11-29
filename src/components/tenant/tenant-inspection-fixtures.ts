@@ -47,6 +47,7 @@ export function view({ id = MOVE_IN_ID, kind = 'move_in', state = 'pending_lesse
     progress: { requiredCount: required, confirmedCount: confirmations.length },
     demand: { notices: [], latestDeadlineOn: null, deadlinePassed: false },
     comparison: null,
+    certificateExternalCompletion: null,
     ...extra,
   };
 }

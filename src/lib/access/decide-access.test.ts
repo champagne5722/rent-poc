@@ -317,6 +317,16 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
     states: { lease: ['active', 'move_out'], management: [] },
   },
+  // 記錄點交證明在系統外完成（MIL-254）：只有主辦組織的 admin、staff，只在退租中。出租人、承租人與所有權人否
+  'inspection_certificate.record_external': {
+    personas: hostWriters('self', 'managed', 'sublease'),
+    states: { lease: ['move_out'], management: [] },
+  },
+  // 讀系統外完成的紀錄與掃描檔（MIL-254）：只有主辦組織的成員，含 viewer。結案後仍可讀
+  'inspection_certificate.read_external': {
+    personas: hostReaders('self', 'managed', 'sublease'),
+    states: { lease: ALL_LEASE_STATES, management: [] },
+  },
   // 記催告與標記視為完成（MIL-136）：與建立點交紀錄同一批人，只在 move_out。承租人否，所有權人否
   'inspection.demand_notice': {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
@@ -1206,6 +1216,8 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       'inspection.record',
       'inspection_certificate.read',
       'inspection_certificate.issue',
+      'inspection_certificate.record_external',
+      'inspection_certificate.read_external',
       'inspection.demand_notice',
       'inspection.deem_complete',
       'move_out.start',

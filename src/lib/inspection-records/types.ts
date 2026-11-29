@@ -128,6 +128,17 @@ export interface MoveOutComparison {
   comparison: HandoverComparison;
 }
 
+/**
+ * 點交證明在系統外完成（MIL-254）的公開部分：承租人與出租人在點交資料看得到的欄位。
+ * 沒有備註與掃描檔，那兩項只有主辦組織的 route 回傳。平台只記錄業者說的事實，不判斷證明的效力。
+ */
+export interface CertificateExternalCompletionSummary {
+  /** 業者說的完成日期，台北日期 YYYY-MM-DD。 */
+  completedOn: string;
+  /** 平台記錄的時間，ISO 8601。 */
+  recordedAt: string;
+}
+
 export interface InspectionView {
   record: InspectionRecord;
   photos: InspectionPhoto[];
@@ -138,6 +149,8 @@ export interface InspectionView {
   demand: InspectionDemandState;
   /** 退租點交與入住的逐列對照。入住點交是 null。 */
   comparison: MoveOutComparison | null;
+  /** 業者記錄點交證明在系統外完成（MIL-254）。沒有記錄，或是入住點交，是 null。 */
+  certificateExternalCompletion: CertificateExternalCompletionSummary | null;
 }
 
 /** 讀取的對象。承租人看不到草稿。 */

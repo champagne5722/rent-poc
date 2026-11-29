@@ -1,6 +1,9 @@
 import { dispatch, getCase } from '../case-store';
+import type { CaseInput } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
-import { canAdvanceToSettling, DEEMED_COMPLETED_STATE, type HandoverRecordState, type SettlingPrerequisite } from '../tenancy-records';
+import { canAdvanceToSettling, DEEMED_COMPLETED_STATE, type HandoverRecordState, type SettlingPrerequisite, type SettlingResult } from '../tenancy-records';
+
+type SettlingResultVia = Extract<SettlingResult, { ok: true }>['via'];
 
 // 退租點交完成之後，案件進入 settling（MIL-136 決定 8，ADR-0016 決議 6）。
 //
@@ -26,7 +29,7 @@ export const DEEMED_COMPLETED_CASE_NOTE = '依租賃住宅市場發展及管理�
 export const MOVE_OUT_CLOSE_FIXED_FACTS = { settlementStatementIncomplete: false, returnProofIncomplete: false } as const;
 
 export type AdvanceOutcome =
-  | { advanced: true; via: 'both_confirmed' | 'certificate_completed' | 'demand_notice' }
+  | { advanced: true; via: 'both_confirmed' | 'certificate_completed' | 'certificate_external' | 'demand_notice' }
   | { advanced: false; reason: 'not_applicable' | 'not_in_move_out' | 'rejected' }
   | { advanced: false; reason: 'prerequisites_missing'; missing: SettlingPrerequisite[] };
 
@@ -34,6 +37,8 @@ export interface AdvanceInput {
   caseId: string;
   /** 點交證明是否已全員完成簽署。只有 MIL-138 段二的呼叫端能傳 true。 */
   certificateCompleted?: boolean;
+  /** 業者已記錄點交證明在系統外完成（MIL-254）。只有 recordCertificateExternalCompletion 傳 true。 */
+  certificateExternallyCompleted?: boolean;
   /** 觸發的人，寫進案件事件。 */
   actorPartyId: string;
 }
@@ -58,6 +63,7 @@ export async function advanceCaseAfterMoveOutInspection(tx: OrgTx, input: Advanc
     businessType: kase.businessType,
     moveOutRecordState,
     certificateCompleted: input.certificateCompleted === true,
+    certificateExternallyCompleted: input.certificateExternallyCompleted === true,
     // 已標記視為完成。只登錄催告不算：所定期限必須已屆至，而且出租方標記了
     demandNoticeRecorded: moveOutRecordState === DEEMED_COMPLETED_STATE,
   };
@@ -65,11 +71,18 @@ export async function advanceCaseAfterMoveOutInspection(tx: OrgTx, input: Advanc
   const decision = canAdvanceToSettling(facts);
   if (!decision.ok) return { advanced: false, reason: 'prerequisites_missing', missing: decision.missing };
 
-  const result = await dispatch(
-    tx,
-    input.caseId,
-    decision.via === 'demand_notice' ? { type: 'advance_after_notice', noticeNote: DEEMED_COMPLETED_CASE_NOTE } : { type: 'complete_move_out_inspection' },
-    { actor: { partyId: input.actorPartyId } },
-  );
+  const result = await dispatch(tx, input.caseId, caseInputFor(decision.via), { actor: { partyId: input.actorPartyId } });
   return result.ok ? { advanced: true, via: decision.via } : { advanced: false, reason: 'rejected' };
+}
+
+function caseInputFor(via: SettlingResultVia): CaseInput {
+  switch (via) {
+    case 'demand_notice':
+      return { type: 'advance_after_notice', noticeNote: DEEMED_COMPLETED_CASE_NOTE };
+    case 'certificate_external':
+      return { type: 'complete_move_out_certificate_external' };
+    case 'both_confirmed':
+    case 'certificate_completed':
+      return { type: 'complete_move_out_inspection' };
+  }
 }

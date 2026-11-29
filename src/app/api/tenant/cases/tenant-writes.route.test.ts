@@ -403,7 +403,7 @@ describe('點交：承租人端回應的白名單', () => {
     asTenant(lessees['b@example.com']);
     const list = await json(await tenantInspections(getReq(), ctx(caseId)));
     const view = list.data[0];
-    expect(Object.keys(view).sort()).toEqual(['comparison', 'confirmations', 'demand', 'photos', 'progress', 'record', 'supplements']);
+    expect(Object.keys(view).sort()).toEqual(['certificateExternalCompletion', 'comparison', 'confirmations', 'demand', 'photos', 'progress', 'record', 'supplements']);
     expect(Object.keys(view.record).sort()).toEqual(
       ['caseId', 'confirmedAt', 'createdAt', 'deemedCompletedAt', 'deemedNoticeId', 'id', 'inspectedOn', 'kind', 'meters', 'note', 'rows', 'state', 'submittedAt'].sort(),
     );
