@@ -615,7 +615,7 @@ describe('兼任角色與驗證設定', () => {
     );
     expect(rows.map((r) => r.column_name).sort()).toEqual(
       [
-        'concurrent_roles', 'email', 'id', 'legacy_id', 'name', 'org_id', 'position',
+        'concurrent_roles', 'email', 'id', 'name', 'org_id', 'position',
         'role', 'sign_task_id', 'signed_at', 'status',
       ].sort(),
     );

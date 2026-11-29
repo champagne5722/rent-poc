@@ -6,8 +6,7 @@ const orgTables: Record<string, OrgTableCase> = {
   'org.contracts': {
     async seed(tx, orgId) {
       const id = newUlid();
-      // legacy_id 固定：兩個組織寫同一組業務鍵 (org_id, legacy_id) 都要成功（陷阱 6）
-      await tx.query('INSERT INTO org.contracts (id, org_id, legacy_id) VALUES ($1, $2, 1)', [id, orgId]);
+      await tx.query('INSERT INTO org.contracts (id, org_id) VALUES ($1, $2)', [id, orgId]);
       return id;
     },
   },
@@ -18,7 +17,7 @@ const orgTables: Record<string, OrgTableCase> = {
       await tx.query('INSERT INTO org.contracts (id, org_id) VALUES ($1, $2)', [contractId, orgId]);
       const id = newUlid();
       await tx.query(
-        `INSERT INTO org.contract_events (id, org_id, contract_id, type, actor, legacy_id) VALUES ($1, $2, $3, 'created', 'landlord', 1)`,
+        `INSERT INTO org.contract_events (id, org_id, contract_id, type, actor) VALUES ($1, $2, $3, 'created', 'landlord')`,
         [id, orgId, contractId],
       );
       return id;
