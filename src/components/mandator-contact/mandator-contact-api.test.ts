@@ -10,7 +10,7 @@ const CASE_ID = '01HZ0000000000000000000001';
 const VIEW = { contactFilled: true, editable: true, contact: { registeredAddress: '甲地址', mailingAddress: '乙地址', phone: '0912-345-678' } };
 
 function mockFetch(status: number, body: unknown) {
-  const fn = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+  const fn = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
   vi.stubGlobal('fetch', fn);
   return fn;
 }
