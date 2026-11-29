@@ -39,7 +39,14 @@ export async function seedPracticeOrg(kit: RouteDb, options: PracticeSeedOptions
     ]);
     for (const kind of ['management', 'master_lease', 'brokerage'] as const) {
       if (licenses[kind] !== null) {
-        await db.query(`INSERT INTO registry.practice_licenses (id, entity_id, kind, state) VALUES ($1, $2, $3, $4)`, [newUlid(), entityId, kind, licenses[kind]]);
+        // 登記證字號（permit_no）：委託管理合約的第十五條印它（MIL-212）。測試用固定格式加隨機序號
+        await db.query(`INSERT INTO registry.practice_licenses (id, entity_id, kind, state, permit_no) VALUES ($1, $2, $3, $4, $5)`, [
+          newUlid(),
+          entityId,
+          kind,
+          licenses[kind],
+          `測試字第${Math.floor(100000 + Math.random() * 899999)}號`,
+        ]);
       }
     }
     // registry.org_employments 要求呼叫者是組織成員
@@ -68,11 +75,21 @@ export async function seedPracticeOrg(kit: RouteDb, options: PracticeSeedOptions
 
 /**
  * 備好一份自家的有效委託管理案件，委託標的含這個物件（代管的租賃案件要連到它）。
- * 結構與 `findCoveringMandateCase` 查的一致：案件的目前合約有一列委託標的，`property_id` 是物件 ID。
+ * 結構與 `findCoveringMandateCase` 查的一致：案件的目前合約有一列委託標的，`rental_unit_id` 是租賃單位（MIL-212）。
  */
-export async function seedMandateCase(kit: RouteDb, input: { orgId: string; propertyId: string; state?: 'draft' | 'active' }): Promise<string> {
+export async function seedMandateCase(
+  kit: RouteDb,
+  input: { orgId: string; propertyId: string; state?: 'draft' | 'active'; rentalUnitId?: string },
+): Promise<string> {
   const caseId = newUlid();
   const contractId = newUlid();
+  // 清單的列指向租賃單位（MIL-212）。沒指定時，用業者自己看得到的物件列對回去（有來源的列在申請有效時看得到）
+  const rentalUnitId =
+    input.rentalUnitId ??
+    (await withTx({ kind: 'org', orgId: input.orgId, partyId: TEST_PARTY_ID }, async (tx) => {
+      const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [input.propertyId]);
+      return rows[0]?.rental_unit_id ?? null;
+    }));
   await kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [input.orgId]);
     await db.query(
@@ -84,9 +101,9 @@ export async function seedMandateCase(kit: RouteDb, input: { orgId: string; prop
       [caseId, input.orgId, input.state ?? 'active', contractId],
     );
     await db.query(
-      `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes)
-       VALUES ($1, $2, $3, 0, $4, '物件', '地址', '["rent"]'::jsonb)`,
-      [newUlid(), input.orgId, contractId, input.propertyId],
+      `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id)
+       VALUES ($1, $2, $3, 0, $4, '物件', '地址', '["rent"]'::jsonb, $5)`,
+      [newUlid(), input.orgId, contractId, input.propertyId, rentalUnitId],
     );
   });
   return caseId;
@@ -165,6 +182,8 @@ export async function grantPropertyToPractice(
     anchorKey?: ReturnType<typeof nextAnchorKey>;
     /** 送出申請的屋主 party（MIL-239）。沒帶時是空值，代表舊的申請沒有記錄送出者。 */
     submittedByPartyId?: string;
+    /** 屋主同意告知的版本（MIL-212）。有送出者時預設 1。傳 null 是還沒同意告知，業者讀不到委託人。 */
+    principalNoticeVersion?: number | null;
   },
 ): Promise<GrantedProperty> {
   const ownerOrgId = input.ownerOrgId ?? kit.orgB;
@@ -192,12 +211,14 @@ export async function grantPropertyToPractice(
     await db.query(
       `INSERT INTO registry.mandate_requests
          (id, kind, practice_org_id, entity_id, created_by_party_id, code_hash, status, created_at, link_expires_at,
-          owner_org_id, claimed_at, submitted_at, accepted_at, manager_employment_id, submitted_by_party_id)
-       VALUES ($1, $2, $3, $4, $5, $6, 'accepted', $7, $8, $9, $7, $10, $11, $12, $13)`,
+          owner_org_id, claimed_at, submitted_at, accepted_at, manager_employment_id, submitted_by_party_id,
+          principal_notice_version, principal_notice_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'accepted', $7, $8, $9, $7, $10, $11, $12, $13, $14::integer, CASE WHEN $14::integer IS NULL THEN NULL ELSE $10::timestamptz END)`,
       [
         requestId, input.kind ?? 'management', input.practiceOrgId, entity[0].id, TEST_PARTY_ID, createHash('sha256').update(requestId).digest('hex'),
         created, new Date(created.getTime() + 168 * 3_600_000), ownerOrgId, new Date(Date.now() - 1000 * 3_600_000), new Date(Date.now() - 3_600_000),
         manager[0]?.id ?? null, input.submittedByPartyId ?? null,
+        input.submittedByPartyId ? (input.principalNoticeVersion === undefined ? 1 : input.principalNoticeVersion) : null,
       ],
     );
     await db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [requestId, unitId]);

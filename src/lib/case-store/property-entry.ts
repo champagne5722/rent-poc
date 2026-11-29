@@ -89,7 +89,7 @@ export async function loadCaseEntryFacts(
     verified,
     practice,
     masterLeaseCase: verified && rc.orgKind === 'practice' ? await findCoveringMasterLeaseCase(tx, property.rental_unit_id) : null,
-    mandateCase: verified && rc.orgKind === 'practice' ? await findCoveringMandateCase(tx, property.id) : null,
+    mandateCase: verified && rc.orgKind === 'practice' ? await findCoveringMandateCase(tx, property.rental_unit_id) : null,
   };
 }
 
@@ -152,7 +152,7 @@ export async function createCaseFromProperty(tx: OrgTx, input: CreateCaseFromPro
   const businessType = businessTypeForNewCase(input.orgKind, input.caseKind);
   const practice = input.orgKind === 'practice' ? practiceFactsFor(input.caseKind, await loadPracticeEligibility(tx, now)) : null;
   const mandateCase =
-    input.caseKind === 'lease' && input.orgKind === 'practice' ? await findCoveringMandateCase(tx, input.property.id) : null;
+    input.caseKind === 'lease' && input.orgKind === 'practice' ? await findCoveringMandateCase(tx, input.property.rental_unit_id) : null;
   return createLeaseCase(
     tx,
     {

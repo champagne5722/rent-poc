@@ -37,11 +37,11 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
 
     const stored = await getMandateItems(tx, id);
     // 只有新加的列才向物件取快照。lookup 是同步的，所以先把新加的物件讀好
-    const properties = new Map<string, { name: string; address: string }>();
+    const properties = new Map<string, { name: string; address: string; rentalUnitId: string }>();
     for (const pick of selection) {
       if (stored.some((i) => i.propertyId === pick.propertyId) || properties.has(pick.propertyId)) continue;
       const property = isUlid(pick.propertyId) ? await getProperty(tx, pick.propertyId) : null;
-      if (property) properties.set(pick.propertyId, { name: property.name, address: property.address });
+      if (property) properties.set(pick.propertyId, { name: property.name, address: property.address, rentalUnitId: property.rental_unit_id });
     }
     const resolved = resolveMandateItems(selection, stored, (propertyId) => properties.get(propertyId) ?? null);
     if (!resolved.ok) return jsonError(400, resolved.error);

@@ -1,12 +1,13 @@
 import { openCaseLedger } from '../case-ledger/open';
 import { getContract, getContractCaseId } from '../contracts';
 import type { CaseInput } from '../cases';
+import { completeRequestForCase, markRequestContractSent } from '../mandate-requests/link-repository';
 import type { OrgTx } from '../pg/with-tx';
 import type { ProgressOutcome } from '../signing-module/progress';
 import { isLeaseFamilyContract, type Contract } from '../types';
 import { addCaseMember } from './commands';
 import { dispatch } from './dispatch';
-import { findOrCreateParty, normalizePartyEmail, updateLeaseTerms } from './repository';
+import { findOrCreateParty, getCaseSourceRequestId, normalizePartyEmail, updateLeaseTerms } from './repository';
 
 // 案件對合約的訂閱（ADR-0016 決議 11，MIL-115）：送簽、全員完成、拒簽、撤回。
 // 由 contract-signing.ts 的合約訂閱者在自己的方法內呼叫，用簽署模組給的 tx，與合約轉移、簽署進度同一個交易。
@@ -23,6 +24,11 @@ export async function onContractSentForCase(tx: OrgTx, contract: Contract, now: 
   if (caseId === null) return;
 
   await dispatch(tx, caseId, { type: 'contract_sent', contractId: contract.id }, { now });
+  // 案件來自申請時，標記申請的合約已送出（MIL-239、MIL-212）：接受後 30 天沒送約會失效的規則不再適用。
+  // 委託管理案件與包租案件共用：只看案件有沒有來源申請。時間用處理當下的時間（資料庫只收它前後 5 分鐘內的時間）。
+  // 結果不是 marked 不是錯誤：重複送出是 already_marked，案件不在送簽中是 case_not_sent，申請已失效是 not_accepted
+  const requestId = await getCaseSourceRequestId(tx, caseId);
+  if (requestId !== null) await markRequestContractSent(tx, requestId, caseId, new Date());
   // 租賃、包租、轉租合約的兩方、租金與租期欄位相同（MIL-199），案件的處理也相同。委託管理合約沒有這些欄位
   if (!isLeaseFamilyContract(contract)) return;
 
@@ -70,6 +76,12 @@ export async function onContractOutcomeForCase(
   const caseId = await getContractCaseId(tx, contractId);
   if (caseId === null) return;
   const result = await dispatch(tx, caseId, input, { now: at });
+  // 全員完成：案件轉成 active 之後，申請轉成已完成（MIL-239、MIL-212，委託管理案件與包租案件共用）。
+  // 時間必須用處理當下的時間，不用簽署事件的時間 `at`：事件重送時 `at` 可能比資料庫時間早 5 分鐘以上，資料庫函式會拒絕（22023）
+  if (result.ok && input.type === 'contract_completed') {
+    const requestId = await getCaseSourceRequestId(tx, caseId);
+    if (requestId !== null) await completeRequestForCase(tx, requestId, caseId, new Date());
+  }
   // 全員完成：同一個交易建立押金台帳與全部應收期別（ADR-0050 決議 4，MIL-123）。
   // 案件拒絕這個事件（不是目前合約、案件不在 signing）時不建：台帳要掛在案件真正採用的那份合約上
   if (result.ok && input.type === 'contract_completed') await openLedgerForCompletedLease(tx, caseId, contractId);

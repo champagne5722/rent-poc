@@ -81,3 +81,27 @@ export async function completeRequestForCase(tx: OrgTx, requestId: string, caseI
   }
   return outcome;
 }
+
+export type RecordPrincipalNoticeOutcome =
+  | 'recorded'
+  /** 申請不是呼叫者組織的，或不存在。逐位元相同。 */
+  | 'not_found'
+  /** 申請還沒送出，或已結束、未接受、已收回。 */
+  | 'not_submitted'
+  /** 申請記錄的送出者不是呼叫者。 */
+  | 'not_submitter';
+
+/**
+ * 屋主對自己已送出的申請補同意「申請送出者資料告知」（MIL-212，個資法第 8 條第 1 項）。舊的申請（MIL-239 之前送出）靠它補。
+ * 寫 `principal_notice_version`（不降版）。申請沒有記錄送出者時（舊的申請），同時記呼叫者為送出者。
+ * 成功時，同交易寫稽核事件 request.principal_notice，寫在屋主的鏈。payload 只放版本。
+ * 只在屋主組織的成員脈絡內呼叫，呼叫前 route 必須已用 `recordConsent` 記錄同意。
+ */
+export async function recordRequestPrincipalNotice(tx: OrgTx, requestId: string, version: number, now: Date): Promise<RecordPrincipalNoticeOutcome> {
+  const { rows } = await tx.query<{ outcome: RecordPrincipalNoticeOutcome }>('SELECT * FROM registry.record_request_principal_notice($1, $2, $3)', [requestId, version, now]);
+  const outcome = rows[0].outcome;
+  if (outcome === 'recorded') {
+    await appendAudit(tx, { action: 'request.principal_notice', object: { type: 'mandate_request', id: requestId }, payload: { version } });
+  }
+  return outcome;
+}

@@ -84,11 +84,15 @@ describe('看不到物件、沒有權限、不存在：回應逐位元相同', (
     expect(await counts()).toEqual({ cases: 0, contracts: 0 });
   });
 
-  it('案件種類格式錯誤或是委託管理案件：400，不建任何資料', async () => {
+  it('案件種類格式錯誤：400，不建任何資料。委託管理案件走申請的入口，沒帶申請回 409（MIL-212）', async () => {
     const propertyId = await createPropertyAt(kit, 'verified');
-    for (const caseKind of ['management', 'nope', 1, null]) {
+    for (const caseKind of ['nope', 1, null]) {
       expect((await create(propertyId, caseKind)).status).toBe(400);
     }
+    // 委託管理案件不綁單一物件：帶物件沒有用，沒有 request_id 一律是 source_request_invalid
+    const management = await create(propertyId, 'management');
+    expect(management.status).toBe(409);
+    expect((await json(management)).code).toBe('source_request_invalid');
     expect(await counts()).toEqual({ cases: 0, contracts: 0 });
   });
 
