@@ -304,22 +304,18 @@ describe('轉租案件：owner 成員取自包租案件的出租人，租期與�
     expect((await practiceRows('SELECT 1 FROM org.cases WHERE case_kind = $1', ['sublease']))).toHaveLength(0);
   });
 
-  // MIL-211 資料段二乙：包租租期的最後一天（lease_end）用台北日期判定，當天能建，隔天起擋下。系統時間撥到邊界
-  it('包租租期到期：最後一天能建轉租案件，隔天起擋下，回應與沒有包租案件相同，沒有留下案件', async () => {
-    const { g } = await masterLeaseDone();
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      // 台北 2029-12-31 23:59 = UTC 15:59。台北 2030-01-01 00:00 = UTC 16:00
-      vi.setSystemTime(new Date('2029-12-31T15:59:00Z'));
-      expect((await post({ property_id: g.propertyId, case_kind: 'sublease' })).status).toBe(201);
-      vi.setSystemTime(new Date('2029-12-31T16:00:00Z'));
-      const expired = await snap(await post({ property_id: g.propertyId, case_kind: 'sublease' }));
-      expect(expired.status).toBe(409);
-      expect(JSON.parse(expired.body).code).toBe('no_valid_master_lease');
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(await practiceRows('SELECT 1 FROM org.cases WHERE case_kind = $1', ['sublease'])).toHaveLength(1);
+  // MIL-211 資料段二乙：包租租期的最後一天（lease_end）已過，擋下。邊界（當天、隔天、台北日期）由 creation.test.ts 與 create-case-kinds.test.ts 鎖定。
+  // 這裡不撥系統時間：申請的有效期也看系統時間，撥到未來會讓申請先失效
+  it('包租租期已屆滿：擋下 409 no_valid_master_lease，回應與包租案件還是草稿相同，沒有留下案件', async () => {
+    const g = await grantMasterLease();
+    const draft = await createMasterLease(g);
+    const noMaster = await snap(await post({ property_id: g.propertyId, case_kind: 'sublease' }));
+    await activateCase(kit, kit.orgA, draft.caseId, { startDate: '2025-01-01', endDate: '2026-01-31' });
+    const expired = await snap(await post({ property_id: g.propertyId, case_kind: 'sublease' }));
+    expect(expired.status).toBe(409);
+    expect(JSON.parse(expired.body).code).toBe('no_valid_master_lease');
+    expect(expired).toEqual(noMaster);
+    expect(await practiceRows('SELECT 1 FROM org.cases WHERE case_kind = $1', ['sublease'])).toHaveLength(0);
   });
 
   it('包租案件簽完：轉租案件有 owner 成員（屋主），合約的包租期間由包租合約帶入', async () => {
