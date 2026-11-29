@@ -10,13 +10,16 @@ export const INSPECTION_STATE_LABELS: Record<HandoverRecordState, string> = {
   draft: '草稿',
   pending_lessee_confirmation: '待承租人確認',
   confirmed: '已確認',
+  deemed_completed: '視為完成',
 };
 
 /** 標籤色：沿用 antd Tag 的語意色，來源是 DESIGN.md 的 semantic-* 與 primary。 */
-export const INSPECTION_STATE_TAG_COLORS: Record<HandoverRecordState, 'default' | 'processing' | 'success'> = {
+export const INSPECTION_STATE_TAG_COLORS: Record<HandoverRecordState, 'default' | 'processing' | 'success' | 'warning'> = {
   draft: 'default',
   pending_lessee_confirmation: 'processing',
   confirmed: 'success',
+  // 視為完成不是承租人確認，用不同的顏色（MIL-136，條例第 12 條第 1 項）
+  deemed_completed: 'warning',
 };
 
 export const SUPPLEMENT_SIDE_LABELS = {
