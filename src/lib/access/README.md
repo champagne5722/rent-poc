@@ -98,6 +98,7 @@
 | `contract.void`、`contract.copy`、`contract.resend`、`contract.sign_link`、`contract.refetch_files`、`contract.simulate_signing` | 合約生命週期（MIL-108 剩餘範圍）：與擬約送簽同一批人，差別在允許的案件狀態 |
 | `report.read_owner` | 讀屋主報表。轉租案件的所有權人否（MIL-211 資料段二甲）：屋主在轉租案件只讀得到租期與狀態 |
 | `contract.draft_send` | 擬約與送簽 |
+| `contract.paper_status`、`contract.paper_upload`、`contract.paper_link` | 紙本簽署業者端（MIL-249）：讀每位對方席位的確認狀態、上傳掃描檔、重發或作廢確認連結。只有主辦組織的 `admin` 與 `staff`，沒有案件關係（出租人、屋主、承租人與其他成員都不能），`viewer` 連讀狀態也不行。讀狀態所有案件狀態可用，上傳與連結管理只在簽署中。紙本送出走 `contract.draft_send`，撤回走 `contract.void`。route 用 `authorizeIgnoringState`，案件不在簽署中時自己回 409 與固定的碼 |
 | `ledger.record_payment`、`ledger.record_deposit` | 登錄入帳確認與押金分錄 |
 | `ledger.send_overdue_reminder` | ADR-0023 決議 7 收租範圍，P0-09 沒有這一列 |
 | `repair.manage`、`repair.report` | 建立與處理修繕紀錄，承租人限報修 |

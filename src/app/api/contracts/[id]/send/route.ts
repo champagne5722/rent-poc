@@ -96,7 +96,7 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
   // 送簽前檢查（ADR-0018 決議 10）：分流、執業人員指派與資格。不符時列出全部原因，簽署人與簽章紀錄資料通過才產生
   // 現況確認附件頁要有執業人員的簽署區域（MIL-71）：附件頁的頁碼由 PDF 版面算出，缺少時併入原因清單
   const pages = await statusAnnexPageMap(contract, mandateItems);
-  const prepared = await prepareContractSend(contract, inputs, getPracticeRegistry(), new Date().toISOString(), { pages });
+  const prepared = await prepareContractSend(contract, inputs, getPracticeRegistry(), new Date().toISOString(), { pages, method });
   if (!prepared.ok) {
     return jsonOk({ error: prepared.error, reasons: prepared.reasons }, { status: prepared.status });
   }

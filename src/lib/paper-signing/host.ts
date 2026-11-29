@@ -95,3 +95,31 @@ export function snapshotFor(context: Pick<PaperContext, 'contract' | 'practiceNa
     seatRole,
   });
 }
+
+/**
+ * 讀請求本文，最多 limit 個位元組。超過回 null，不讀完：沒有 Content-Length（分塊傳輸）的請求也擋得住，
+ * 不會把任意大的本文讀進記憶體。呼叫端已經過權限檢查，這是對已登入使用者的保護。
+ */
+export async function readBodyWithLimit(request: Request, limit: number): Promise<Uint8Array | null> {
+  const declared = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > limit) return null;
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    // 超過上限就停止讀取。不呼叫 cancel：伺服器回應之後會自己丟掉沒讀完的本文，cancel 在部分實作會讓來源再丟一次錯
+    if (total > limit) return null;
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}

@@ -5,7 +5,7 @@ import { requestContext } from '@/lib/current-request-context';
 import { getFileStore } from '@/lib/file-store';
 import { jsonOk } from '@/lib/http';
 import { inOrgTx, readInOrgTx } from '@/lib/org-route';
-import { hostRefusalResponse, loadPaperContext, PaperHostRefusal, withHostRefusals } from '@/lib/paper-signing/host';
+import { hostRefusalResponse, loadPaperContext, PaperHostRefusal, readBodyWithLimit, withHostRefusals } from '@/lib/paper-signing/host';
 import { linkJson, statusJson, warningJson } from '@/lib/paper-signing/host-view';
 import { dispatchPaperEvent } from '@/lib/paper-signing/route-support';
 import { PAPER_SCAN_CONTENT_TYPE, PAPER_SCAN_MAX_BYTES, paperScanKey } from '@/lib/paper-signing/scan-key';
@@ -89,12 +89,12 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
     if (!checked.ok) return checked.response;
     if (!checked.value) return contractNotFound();
 
-    // 本文太大時不讀。表單的其他欄位很小，檔案上限加 1 MB 的餘裕
-    const declared = Number(request.headers.get('content-length'));
-    if (Number.isFinite(declared) && declared > PAPER_SCAN_MAX_BYTES + 1024 * 1024) return hostRefusalResponse('file_too_large');
+    // 本文最多讀到檔案上限加 1 MB（表單的其他欄位很小）。沒有 Content-Length 的請求也擋得住
+    const body = await readBodyWithLimit(request, PAPER_SCAN_MAX_BYTES + 1024 * 1024);
+    if (body === null) return hostRefusalResponse('file_too_large');
     let form: FormData;
     try {
-      form = await request.formData();
+      form = await new Response(body as BodyInit, { headers: { 'content-type': request.headers.get('content-type') ?? '' } }).formData();
     } catch {
       return hostRefusalResponse('form_invalid');
     }
