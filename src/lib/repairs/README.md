@@ -30,6 +30,8 @@ MIL-133，依據 ADR-0051 決議 10、PRD P0-16。狀態轉移的純函式在 `s
 - 完成時必須有費用（整數新台幣元，得為 0）、付款方與完成日（CHECK 與純函式都擋）。
 - 設備附件列：`annex_row_no` 是合約凍結的 `equipmentAnnex` 陣列的 0 起算索引，`annex_row` 是建立時快照的那一列（含修繕責任）。之後不再讀合約。
 - 讀取：`org_isolation` 加 `member_read`。紀錄與照片的關係是 `lessor`、`lessee`、`co_lessee`。內部備註只有 `lessor`。轉租案件的 `owner` 都讀不到。
+- 讀取的過濾在伺服器（`RepairAudience`，畫面段 MIL-133 補）：內部備註只給主辦組織（`lessor`）。別組織的屋主（`lessor_external`）是 null。承租人（`lessee`）的費用、付款方、墊付人、償還方式與日期被濾掉，付款方或墊付人是承租人時例外（民法第 430 條，費用是承租人請求償還的依據）。
+- `GET /api/cases/[id]/repairs` 的回應多 `annexRows`（合約凍結的設備附件列）與 `meta: { canManage, canForward }`。畫面只靠 `meta` 決定顯示哪些寫入的控制項。
 - 不得修改的欄位：案件、種類、報修人、報修內容、損壞部位、報修日、管道、租賃單位、設備附件列、建立者。
 
 ### 「已轉知屋主」（決定 7）

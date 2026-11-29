@@ -277,9 +277,20 @@ async function photosOf(tx: OrgTx, caseId: string, recordId: string): Promise<Re
   return rows.map(toPhoto);
 }
 
-async function buildView(tx: OrgTx, record: RepairRecord, audience: RepairAudience): Promise<RepairView> {
+/**
+ * 承租人端的費用過濾（MIL-133 F4，民法第 430 條）。
+ * 預設不給承租人看費用、付款方、墊付人、償還方式與日期。
+ * 例外：付款方是承租人，或墊付人是承租人。承租人自行修繕後得請求出租人償還，或從租金扣除，費用是他的請求依據。
+ */
+export function withholdCostForLessee(record: RepairRecord): RepairRecord {
+  if (record.payer === 'lessee' || record.advancedBy === 'lessee') return record;
+  return { ...record, cost: null, payer: null, advancedBy: null, settlementMethod: null, settlementOn: null };
+}
+
+async function buildView(tx: OrgTx, source: RepairRecord, audience: RepairAudience): Promise<RepairView> {
+  const record = audience === 'lessee' ? withholdCostForLessee(source) : source;
   const photos = await photosOf(tx, record.caseId, record.id);
-  // 內部備註只給出租方。承租人的 audience 不查這張表
+  // 內部備註只給主辦組織（audience 是 lessor）。屋主與承租人的 audience 不查這張表
   let internalNotes: RepairInternalNote[] | null = null;
   if (audience === 'lessor') {
     const { rows } = await tx.query<{ id: string; record_id: string; display_name: string; body: string; created_at: Date }>(
@@ -291,6 +302,18 @@ async function buildView(tx: OrgTx, record: RepairRecord, audience: RepairAudien
     internalNotes = rows.map((n) => ({ id: n.id, recordId: n.record_id, authorName: n.display_name, body: n.body, createdAt: n.created_at.toISOString() }));
   }
   return { record, photos, internalNotes };
+}
+
+/** 案件目前合約凍結的設備附件列（合約已完成才有，否則空陣列）。登錄修繕時選「對應設備」用。 */
+export async function listAnnexRows(tx: OrgTx, caseId: string): Promise<RepairAnnexRow[]> {
+  const { rows } = await tx.query<{ status: string; fields: EquipmentAnnexSnapshot }>(
+    `SELECT c.status, c.fields FROM org.contracts c JOIN org.cases k ON k.current_contract_id = c.id AND k.org_id = c.org_id
+      WHERE k.id = $1 AND c.org_id = ${ORG}`,
+    [caseId],
+  );
+  const contract = rows[0];
+  if (!contract || contract.status !== 'completed') return [];
+  return contractEquipmentAnnex(contract.fields).map((row, rowNo) => ({ rowNo, name: row.name, quantity: row.quantity, repair: row.repair, note: row.note }));
 }
 
 /** 案件的修繕紀錄（含轉知紀錄、照片），新的在前。內部備註只給 audience 為 lessor 的呼叫者。 */

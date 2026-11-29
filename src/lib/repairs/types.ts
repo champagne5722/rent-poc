@@ -116,7 +116,21 @@ export interface RepairView {
   internalNotes: RepairInternalNote[] | null;
 }
 
-/** 讀取的對象。承租人讀不到內部備註。 */
-export type RepairAudience = 'lessor' | 'lessee';
+/**
+ * 讀取的對象。
+ * lessor：主辦組織的成員，讀得到全部，含內部備註。
+ * lessor_external：別的組織的屋主（出租人關係的案件成員），讀得到費用，讀不到內部備註（內部備註只給主辦組織自己）。
+ * lessee：承租人與共同承租人，讀不到內部備註。費用、付款方、墊付人、償還方式與日期也被濾掉，除非付款方或墊付人是承租人（見 withholdCostForLessee）。
+ */
+export type RepairAudience = 'lessor' | 'lessor_external' | 'lessee';
+
+/** GET 列表的 meta：目前呼叫者能不能寫、能不能轉知。畫面靠它決定顯示哪些控制項，不自己判斷角色與委託範圍。 */
+export interface RepairListMeta {
+  canManage: boolean;
+  canForward: boolean;
+}
+
+/** 合約凍結的設備附件列（登錄修繕時選「對應設備」用）。 */
+export type RepairAnnexOption = RepairAnnexRow;
 
 export type { RepairPayer, RepairState };
