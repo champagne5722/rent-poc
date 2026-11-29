@@ -71,7 +71,7 @@
 
 ### 已知的取捨，載入事實時要注意
 
-- **委託終止後凍結（MIL-245）。** 委託無效（`registry.on_behalf_mandate` 回零列，事實的 `onBehalf` 是 `null`）時，主辦組織對代管租賃案件的寫入動作全部拒絕（`no_mandate_link`），包含不查委託範圍的 `case_member.manage`、`contract.draft_send`、`handover.initiate`、`repair.forward`。例外是 `src/lib/access/mandate-freeze.ts` 的 `MANDATE_FREEZE_EXEMPT_ACTIONS`：`case.close` 與 `case.release`（MIL-246）。讀取不受影響，案件成員（屋主、承租人）的寫入不受影響。不在案件上存旗標，續約生效後自動恢復。下一條是凍結之前的舊說明，保留作對照。
+- **委託終止後凍結（MIL-245）。** 委託無效（`registry.on_behalf_mandate` 回零列，事實的 `onBehalf` 是 `null`）時，主辦組織對代管租賃案件的寫入動作全部拒絕（`no_mandate_link`），包含不查委託範圍的 `case_member.manage`、`contract.draft_send`、`handover.initiate`、`repair.forward`。例外是 `src/lib/access/mandate-freeze.ts` 的 `MANDATE_FREEZE_EXEMPT_ACTIONS`：`case.close` 與 `case.release`（MIL-246），以及 `case.abandon` 與 `contract.void`（MIL-253，草稿與簽署中的案件才有出口：簽署中先撤回送簽，回到草稿後放棄）。只有這四個，送簽、複製為新草稿、重寄與簽署連結在委託無效時仍然被拒。讀取不受影響，案件成員（屋主、承租人）的寫入不受影響。不在案件上存旗標，續約生效後自動恢復。下一條是凍結之前的舊說明，保留作對照。
 - **（舊說明）委託終止後、移交生效前。** 受託人組織仍是主辦組織成員。非代操作的動作（讀取、`contract.draft_send`、`case_member.manage`、`handover.initiate`）原本不查委託，會通過。十個代操作動作（ADR-0023 決議 7 的六個，加 MIL-135 的 `inspection.record`，加 MIL-136 的 `inspection.demand_notice`、`inspection.deem_complete`、`move_out.cancel`）由 `mandateCaseActive` 擋下。ADR-0023 決議 4 規定這段期間關閉受託人在連結案件的成員 `valid_period`：MIL-212 資料段二在 `dispatch()` 處理 `close_mandatary_valid_period`（`src/lib/case-store/mandate-end.ts`），並通知屋主。載入者沒有把 `isHostOrgMember` 設為 `false`：委託管理案件不在生效中時，`registry.on_behalf_mandate` 回零列，`onBehalf` 是 `null`，代操作動作一律回 `no_mandate_link`。
 - **`case_member.manage` 在代管案件。** 只有主辦組織（受託人）得更新，屋主（`lessor` 關係）無此權限。ADR-0023 決議 5 的「出租人或受託人」在代管案件對應主辦組織。屋主若要更新承租人 email，必須另開動作。
 - **`handover.initiate` 在委託管理案件。** 只在 `active` 允許。委託已 `terminated` 或 `expired` 後，委託人從連結的代管租賃案件（`lessor` 關係）發起。
@@ -111,6 +111,7 @@
 | `sublease_owner_notice.read`、`sublease_owner_notice.send` | 轉租簽約後通知屋主的狀態與補寄（MIL-211 資料段二甲，條例第 29 條第 3 項）。只有轉租案件的主辦組織：讀取所有角色，補寄 `admin`、`staff`，案件在簽完之後、結案之前。屋主與承租人一律沒有，因為通知內文有次承租人的姓名與通訊地址 |
 | `case.close`、`case.read_settlement` | 記錄系統外結算並結案，與讀紀錄、下載證明檔（MIL-243）。記錄是主辦組織的 `admin`、`staff`，案件在 `settling`，不是代操作。讀取只有主辦組織，含 `viewer`。承租人與別的組織一律沒有。`case.close` 的 `hostRoles` 含委託管理，只為了讓 route 回 409 `not_applicable`：委託管理沒有 `settling`，永遠不放行。MIL-246 起 `case.close` 在代管租賃案件加 `lessor` 關係（屋主）：委託已無效時屋主也能結案。「委託已無效」不在動作表，由資料函式在案件所在的組織內判定（見下一列） |
 | `case.release` | 結束此案件（MIL-246）。只有代管租賃案件：主辦組織只有 `admin`，屋主是 `lessor`，案件在 `active`、`move_out`。不是代操作，在凍結的例外清單。**「委託已無效」的條件不在 `decideAccess`**：屋主的交易在授權當下還沒有組織脈絡，`registry.on_behalf_mandate` 在那時回零列，條件放進 `decideAccess` 會在委託有效時也被當成無效（失敗方向是放行）。條件由 `releaseCase` 與屋主路徑的 `recordSettlement` 在切到案件所在的組織之後判定，委託仍然有效時回 409 `mandate_still_valid`，什麼都不寫 |
+| `case.abandon` | 放棄草稿案件（MIL-253）。五種案件變體的主辦組織 `admin`、`staff`，案件在 `draft`，轉已中止（`aborted`）。沒有案件關係：屋主、承租人與別的組織都不能。不是代操作，在凍結的例外清單。簽署中不能放棄，要先撤回送簽（`contract.void`）。route 是 `POST /api/cases/[id]/abandon`，沒有權限的人一律回案件不存在。放棄不刪合約，案件進終態後合約唯讀 |
 | `deposit.dispute` | 對押金扣抵標示異議 |
 | `handover.initiate` | 發起移交 |
 | `case_member.manage` | 案件成員管理（ADR-0023 決議 5） |
@@ -127,7 +128,7 @@ P0-09 表與 ADR-0023 決議 7 衝突的地方以 ADR 為準：代管業者的�
 
 加新動作：在 `ACTIONS` 加一列，在 `decide-access.test.ts` 的預期表加一列。測試會檢查動作清單與預期表一一對應。E 線的動作加入時，必須標示 `onBehalfScope`。
 
-這次不做的動作：案件放棄、結案等生命週期動作，由用到它們的票自己加列。撤回合約、複製為新草稿等合約動作已在 MIL-108 剩餘範圍補上。
+這次不做的動作：案件放棄、結案等生命週期動作，由用到它們的票自己加列（結案是 MIL-243，結束此案件是 MIL-246，放棄草稿案件是 MIL-253）。撤回合約、複製為新草稿等合約動作已在 MIL-108 剩餘範圍補上。
 
 沒有案件的物件用 `actionForUncasedObject(action)` 找對應的組織層動作，沒有對應回 `null`，載入者必須拒絕。
 

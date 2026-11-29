@@ -55,6 +55,7 @@ export { withCaseMemberTx, type CaseMemberAccess, type CaseMemberTarget, type Ca
 export { closeMandataryMembers, endMandate, type MandateEndResult } from './mandate-end';
 export { expireMandateCase } from './mandate-expiry';
 export { hasValidMandate, releaseCase, type ReleaseCaseResult, type ReleasedBy } from './case-release';
+export { abandonCase, type AbandonCaseResult } from './case-abandon';
 export { writeAsHostOrMember, type WriteOutcome, type WritePlan } from './write-paths';
 export { linkManagedLeaseCases } from './mandate-link';
 export { terminateMandate, type TerminatedBy, type TerminateMandateResult } from './mandate-terminate';
