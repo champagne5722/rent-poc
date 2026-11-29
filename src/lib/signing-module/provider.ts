@@ -69,8 +69,12 @@ export type ParsedWebhook =
 
 export type WebhookHeaders = Pick<Headers, 'get'>;
 
-// 簽署服務商的識別字，記在簽署任務上
-export type SigningProviderId = 'dottedsign' | 'mock';
+// 簽署服務商的識別字，記在簽署任務上。paper 是紙本簽署：雙方在紙本簽章，對方在確認連結確認（MIL-207）。
+export type SigningProviderId = 'dottedsign' | 'mock' | 'paper';
+
+// 簽署方式，送簽時指定。線上用模組的預設服務商（點點簽或 mock），紙本用 paper。
+export type SigningMethod = 'online' | 'paper';
+export const SIGNING_METHODS: readonly SigningMethod[] = ['online', 'paper'];
 
 export interface SigningProvider {
   readonly id: SigningProviderId;
@@ -83,6 +87,10 @@ export interface SigningProvider {
     // 服務商沒有的檔案種類。簽署模組不保存這些種類，下載時回這裡的訊息。
     files?: Partial<Record<ContractFileKind, string>>;
   };
+  // 選填。不經 webhook、由平台自己的程式直接送進來的事件種類（紙本的對方確認或否認）。
+  // 沒有這個欄位的服務商，模組不接受 ingestDirectEvent。
+  // webhook 有驗簽，直接送入的事件沒有，所以必須逐種列出。
+  readonly directEvents?: readonly SigningEventType[];
   createTask(input: {
     subject: SigningSubject;
     document: SignableDocument;
