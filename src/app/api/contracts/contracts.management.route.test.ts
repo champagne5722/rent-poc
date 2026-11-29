@@ -7,6 +7,7 @@ import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';
+import { GET as getPractitioners } from './[id]/practitioners/route';
 import { POST } from './route';
 import { MANAGEMENT_LEGACY_PATH_CLOSED_CODE } from './management-route';
 
@@ -70,7 +71,7 @@ async function acceptedRequest(options: { principalNoticeVersion?: number | null
 }
 
 /** 同一份申請再加一個屋主已核對的單位，業者自己那一列照 accept_mandate_request 的做法建立。 */
-async function addUnit(requestId: string): Promise<{ propertyId: string; unitId: string }> {
+async function addUnit(requestId: string, name = '地址'): Promise<{ propertyId: string; unitId: string }> {
   const ownerPropertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgB });
   const [{ rental_unit_id: unitId }] = await rows<{ rental_unit_id: string }>(kit.orgB, 'SELECT rental_unit_id FROM org.properties WHERE id = $1', [ownerPropertyId]);
   const propertyId = newUlid();
@@ -78,7 +79,7 @@ async function addUnit(requestId: string): Promise<{ propertyId: string; unitId:
     await db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [requestId, unitId]);
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
     try {
-      await db.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, '地址', '地址', $4)`, [propertyId, kit.orgA, unitId, requestId]);
+      await db.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, $4, '地址', $5)`, [propertyId, kit.orgA, unitId, name, requestId]);
     } finally {
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     }
@@ -259,5 +260,33 @@ describe('不洩漏：被擋下的回應逐位元相同，而且什麼都沒寫'
     expect([PROPERTY_NOT_VERIFIED_CODE, INVALID_REQUEST.code]).toContain((await json(res)).code);
     expect(PROPERTY_NOT_VERIFIED_MESSAGE).toBeTruthy();
     expect(await counts()).toEqual({ cases: 0, contracts: 0, items: 0 });
+  });
+});
+
+describe('送簽前提逐個受託單位檢查', () => {
+  const previewReasons = async (contractId: string) => {
+    const res = await getPractitioners(new NextRequest('http://localhost/api/x'), { params: Promise.resolve({ id: contractId }) });
+    return ((await json(res)).data.evaluation.reasons as Array<{ code: string; message: string }>) ?? [];
+  };
+
+  it('其中一個單位的屋主賣掉房子：送簽前提只擋那一個單位，原因用業者自己的物件列的名稱', async () => {
+    const granted = await acceptedRequest();
+    const second = await addUnit(granted.requestId, '第二間套房');
+    const res = await create(granted.requestId);
+    expect(res.status).toBe(201);
+    const { id } = (await json(res)).data as { id: string };
+    // 兩個單位都有效時，沒有出租權源的原因
+    expect((await previewReasons(id)).filter((r) => r.code === 'property_not_verified')).toEqual([]);
+
+    // 第二個單位的屋主節點失效（房子賣掉）：申請對它立刻無效
+    await kit.asOwner(async (db) => {
+      const { rows } = await db.query<{ anchor_id: string }>('SELECT anchor_id FROM registry.rental_units WHERE id = $1', [second.unitId]);
+      await db.query('DELETE FROM registry.verified_ownership_keys WHERE anchor_id = $1', [rows[0].anchor_id]);
+    });
+    const reasons = (await previewReasons(id)).filter((r) => r.code === 'property_not_verified');
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0].message).toMatch(/^第二間套房：/);
+    // 回應不含屋主的資料
+    expect(JSON.stringify(reasons)).not.toMatch(/王先生|wang@example|屋主的/);
   });
 });
