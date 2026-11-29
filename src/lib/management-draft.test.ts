@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { mergeManagementDraft } from './management-draft';
+import { consentNoticeOfFacts } from './ownership/consent-notice';
+import { checkLeasingAuthorityPreconditions, leasingAuthorityFactsList } from './leasing-authority/preconditions';
+import type { ManagementContractFields } from './types';
+
+// MIL-212：委託管理合約草稿存檔的白名單，與逐個受託單位的事實清單。
+
+const BASE: ManagementContractFields = {
+  mandatorName: '王先生',
+  mandatorEmail: 'wang@example.com',
+  mandataryName: '簽約代表',
+  mandataryEmail: 'rep@example.com',
+  termStart: '',
+  termEnd: '',
+  feeMode: null,
+  feeValue: null,
+  extra: '',
+  templateId: 'management-agreement',
+  templateVersion: 3,
+  mandatary: { entityName: '甲公司', taxId: '12345678' },
+  manager: { name: '管理人員', certificateNo: '112內授營100001' },
+  units: { p1: { buildingNo: '10001', platformVerified: true, rightsScope: { kind: 'whole' } } },
+};
+
+describe('mergeManagementDraft', () => {
+  it('委託人、受託人、範本綁定與平台帶入的鍵丟掉，使用者填的鍵收進來', () => {
+    const next = mergeManagementDraft(
+      BASE,
+      {
+        mandatorName: '偽造',
+        mandatorEmail: 'evil@example.com',
+        mandataryName: '偽造的受託人',
+        templateVersion: 1,
+        termStart: '2026-12-01',
+        feeMode: 'rent_percentage',
+        feeValue: 8,
+        mandatary: { entityName: '偽造公司', taxId: '0', representative: '陳代表' },
+        manager: { name: '偽造', certificateNo: 'X', phone: '02' },
+        units: { p1: { buildingNo: '99999', platformVerified: false, hasSeizure: false }, outside: { hasSeizure: true } },
+        managementTerms: { feePayDay: 5, reviewProvidedAt: '2000-01-01' },
+      },
+      ['p1'],
+    );
+    expect(next).toMatchObject({ mandatorName: '王先生', mandatorEmail: 'wang@example.com', mandataryName: '簽約代表', templateVersion: 3, termStart: '2026-12-01', feeMode: 'rent_percentage', feeValue: 8 });
+    expect(next.mandatary).toMatchObject({ entityName: '甲公司', taxId: '12345678', representative: '陳代表' });
+    expect(next.manager).toMatchObject({ name: '管理人員', certificateNo: '112內授營100001', phone: '02' });
+    expect(Object.keys(next.units ?? {})).toEqual(['p1']);
+    expect(next.units?.p1).toMatchObject({ buildingNo: '10001', platformVerified: true, hasSeizure: false });
+    expect(next.managementTerms?.reviewProvidedAt).toBeUndefined();
+  });
+
+  it('不認得的報酬形式變成空值', () => {
+    expect(mergeManagementDraft(BASE, { feeMode: 'free' }, []).feeMode).toBeNull();
+  });
+});
+
+describe('逐個受託單位的事實清單', () => {
+  it('單一事實與陣列都統一成陣列', () => {
+    const one = { rentalUnitId: 'u1', primaryAuthority: null, propertyNotVerified: true, hasPendingSuspectedDuplicate: false };
+    expect(leasingAuthorityFactsList(one)).toEqual([one]);
+    expect(leasingAuthorityFactsList([one, one])).toHaveLength(2);
+    expect(leasingAuthorityFactsList(undefined)).toEqual([]);
+    expect(checkLeasingAuthorityPreconditions(one).blocked).toBe(true);
+  });
+
+  it('委託管理合約的詳情說明只顯示第一個沒達標的單位', () => {
+    const notice = consentNoticeOfFacts([{ status: 'practice', met: true, unitLabel: 'A' }, { status: 'practice', met: false, unitLabel: 'B' }], 'management');
+    expect(notice?.gaps.length).toBeGreaterThan(0);
+    expect(consentNoticeOfFacts([{ status: 'practice', met: true }], 'management')).toBeNull();
+  });
+});
