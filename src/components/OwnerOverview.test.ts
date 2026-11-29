@@ -205,6 +205,40 @@ describe('修繕欄位', () => {
   });
 });
 
+describe('修繕欄位：部分單位沒有資料', () => {
+  it('null 的格寫「—」，不寫「尚無資料」也不寫 0，其他單位的數字照實顯示', () => {
+    const html = render(facts({ units: [unit('U1', { openRepairs: null }), unit('U2', { openRepairs: 3 })] }));
+    expect(html).toContain('>修繕<');
+    expect(html).toContain('未完成修繕');
+    expect(html).toContain('>—<');
+    expect(html).not.toContain(NO_DATA_LABEL);
+    expect(html).toContain('>3<');
+    expect(html).not.toMatch(/_num_\w+">0</);
+  });
+});
+
+describe('簽署進度', () => {
+  it('簽約中的列寫「等待{角色}簽署」', () => {
+    const html = render(
+      facts({
+        units: [unit('U1'), unit('U2')],
+        leaseCases: [
+          lease('C1', 'U1', { state: 'signing', awaitingSigner: '承租人' }),
+          lease('C2', 'U2', { state: 'signing', awaitingSigner: '包租業' }),
+        ],
+      }),
+    );
+    expect(html).toContain('等待承租人簽署');
+    expect(html).toContain('等待包租業簽署');
+  });
+
+  it('不是簽約中時，即使 awaitingSigner 有值也不顯示', () => {
+    const html = render(facts({ units: [unit('U1')], leaseCases: [lease('C1', 'U1', { state: 'active', awaitingSigner: '承租人' })] }));
+    expect(html).not.toContain('等待');
+    expect(html).not.toContain('簽署');
+  });
+});
+
 describe('共有', () => {
   it('共有的物件有「共有」標示，並說明只列出自己的案件與申請', () => {
     const html = render(facts({ units: [unit('U1', { coOwned: true })] }));
