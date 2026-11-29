@@ -227,8 +227,9 @@ function ContractDetailInner(data: ContractDetailData) {
   );
   const isDraft = status === "draft";
   const isSigning = isSigningStatus(status);
-  // 紙本簽署（MIL-250）：簽署中才讀。線上送簽的合約讀到 409，這一區與下面的紙本文字都不出現，畫面不變
-  const paper = usePaperSigning(id, isSigning, serverStatus);
+  // 紙本簽署（MIL-250）：不是草稿就讀一次，結案之後仍讀得到每位對方的確認時間。只有簽署中才輪詢。
+  // 線上送簽的合約讀到 409，這一區與下面的紙本文字都不出現，畫面不變
+  const paper = usePaperSigning(id, isDraft, isSigning, serverStatus);
   const paperTask = isSigning && paper.state.kind === "paper";
   const paperStage = paper.state.kind === "paper" ? paper.state.status.stage : null;
   const signer = signingProgress?.currentSigner ?? null;

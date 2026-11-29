@@ -82,3 +82,14 @@ export function scanFileIssue(file: { size: number; type: string; name: string }
   const looksPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
   return looksPdf ? null : 'notPdf';
 }
+
+/** 掃描檔大小的顯示：未滿 1 MB 用 KB，其餘用 MB。 */
+export function formatScanSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** 階段是否還在進行。結案（完成、已否認、已撤回）之後只能查看，不能上傳、重發或作廢。 */
+export function isPaperStageOpen(stage: PaperStatusData['stage']): boolean {
+  return stage === 'awaiting_scan' || stage === 'awaiting_confirmation';
+}

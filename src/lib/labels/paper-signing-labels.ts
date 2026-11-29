@@ -101,6 +101,11 @@ export const PAPER_SIGNING_TEXT = {
   confirmOk: '確定',
   confirmCancel: '取消',
   empty: '沒有需要確認的對方。',
+  // 掃描檔的摘要（結案之後仍能查）
+  scanTitle: '掃描檔',
+  scanSignedOn: '簽署日',
+  scanUploadedAt: '上傳時間',
+  scanSize: '檔案大小',
   // 結果
   completed: '對方已全部確認。',
   declined: '有對方否認這份契約。掃描檔仍然保留。',

@@ -9,7 +9,7 @@
 // 傳錯檔沒有替換功能：撤回後複製成新草稿再重做。
 
 import { useEffect, useId, useRef, useState, type FormEvent, type Ref } from 'react';
-import { Alert, App as AntApp, Button, Card, Checkbox, Flex, Input, Popconfirm, Table, Tag, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Card, Checkbox, Descriptions, Flex, Input, Popconfirm, Table, Tag, Typography, type TableColumnsType } from 'antd';
 import { CopyOutlined, DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
 import {
   PAPER_SEAT_STATUS_COLORS,
@@ -21,7 +21,7 @@ import {
   maxMegabytes,
   type PaperSeatStatus,
 } from '@/lib/labels/paper-signing-labels';
-import { formatRecordedAt } from '@/lib/labels/review-period-labels';
+import { formatFullDate, formatRecordedAt } from '@/lib/labels/review-period-labels';
 import { taipeiDateOf } from '@/lib/review-period';
 import {
   reissueSeatLink,
@@ -34,6 +34,8 @@ import {
 } from './paper-signing-api';
 import {
   confirmedCount,
+  formatScanSize,
+  isPaperStageOpen,
   mergeIssuedLinks,
   pruneIssuedLinks,
   scanFileIssue,
@@ -253,20 +255,13 @@ export interface PaperSeatsTableProps {
   busy: string | null;
   onReissue: (seat: PaperSeatData) => void;
   onRevoke: (seat: PaperSeatData) => void;
+  /** 結案（完成、已否認、已撤回）之後只能查看：不顯示操作欄。 */
+  readOnly?: boolean;
 }
 
-export function PaperSeatsTable({ seats, busy, onReissue, onRevoke }: PaperSeatsTableProps) {
+export function PaperSeatsTable({ seats, busy, onReissue, onRevoke, readOnly = false }: PaperSeatsTableProps) {
   const time = (value: string | null) => formatRecordedAt(value) || PAPER_SIGNING_TEXT.noValue;
-  return (
-    <Table<PaperSeatData>
-      className={styles.seatsTable}
-      size="middle"
-      rowKey="signer_id"
-      pagination={false}
-      scroll={{ x: 'max-content' }}
-      locale={{ emptyText: PAPER_SIGNING_TEXT.empty }}
-      dataSource={[...seats]}
-      columns={[
+  const columns: TableColumnsType<PaperSeatData> = [
         { title: PAPER_SIGNING_TEXT.colParty, key: 'party', render: (_: unknown, seat) => seatLabel(seat) },
         {
           title: PAPER_SIGNING_TEXT.colStatus,
@@ -277,6 +272,7 @@ export function PaperSeatsTable({ seats, busy, onReissue, onRevoke }: PaperSeats
         },
         { title: PAPER_SIGNING_TEXT.colExpires, key: 'expires', render: (_: unknown, seat) => time(seat.expires_at) },
         { title: PAPER_SIGNING_TEXT.colOutcomeAt, key: 'outcome', render: (_: unknown, seat) => time(seat.outcome_at) },
+        ...(readOnly ? [] : [
         {
           title: PAPER_SIGNING_TEXT.colActions,
           key: 'actions',
@@ -313,7 +309,18 @@ export function PaperSeatsTable({ seats, busy, onReissue, onRevoke }: PaperSeats
             );
           },
         },
-      ]}
+        ]),
+  ];
+  return (
+    <Table<PaperSeatData>
+      className={styles.seatsTable}
+      size="middle"
+      rowKey="signer_id"
+      pagination={false}
+      scroll={{ x: 'max-content' }}
+      locale={{ emptyText: PAPER_SIGNING_TEXT.empty }}
+      dataSource={[...seats]}
+      columns={columns}
     />
   );
 }
@@ -356,7 +363,7 @@ export function PaperSigningBody({
   headingRef,
 }: PaperSigningBodyProps) {
   const stage = status.stage as keyof typeof PAPER_STAGE_LABELS;
-  const open = stage === 'awaiting_scan' || stage === 'awaiting_confirmation';
+  const open = isPaperStageOpen(status.stage);
   return (
     <Card
       size="small"
@@ -404,10 +411,25 @@ export function PaperSigningBody({
         {stage === 'declined' && <Typography.Text>{PAPER_SIGNING_TEXT.declined}</Typography.Text>}
         {stage === 'voided' && <Typography.Text>{PAPER_SIGNING_TEXT.voided}</Typography.Text>}
 
+        {status.signing && stage !== 'awaiting_scan' && (
+          <Flex vertical gap="small">
+            <h3 className="type-section-title">{PAPER_SIGNING_TEXT.scanTitle}</h3>
+            <Descriptions
+              column={1}
+              size="small"
+              items={[
+                { key: 'signedOn', label: PAPER_SIGNING_TEXT.scanSignedOn, children: formatFullDate(status.signing.signed_on) },
+                { key: 'uploadedAt', label: PAPER_SIGNING_TEXT.scanUploadedAt, children: formatRecordedAt(status.signing.uploaded_at) || PAPER_SIGNING_TEXT.noValue },
+                { key: 'size', label: PAPER_SIGNING_TEXT.scanSize, children: formatScanSize(status.signing.scan_byte_size) },
+              ]}
+            />
+          </Flex>
+        )}
+
         {stage !== 'awaiting_scan' && status.seats.length > 0 && (
           <Flex vertical gap="small">
             <h3 className="type-section-title">{PAPER_SIGNING_TEXT.seatsTitle}</h3>
-            <PaperSeatsTable seats={status.seats} busy={busy} onReissue={onReissue} onRevoke={onRevoke} />
+            <PaperSeatsTable seats={status.seats} busy={busy} onReissue={onReissue} onRevoke={onRevoke} readOnly={!open} />
           </Flex>
         )}
 

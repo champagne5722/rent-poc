@@ -8,6 +8,7 @@ import { PAPER_SIGNING_TEXT } from '@/lib/labels/paper-signing-labels';
 import type { PaperSeatData, PaperStatusData, PaperWarningData } from './paper-signing-api';
 import { PaperSigningBody, type PaperSigningBodyProps } from './PaperSigningSection';
 import SigningMethodPicker from './SigningMethodPicker';
+import { shouldPollPaperStatus, shouldReadPaperStatus } from './usePaperSigning';
 import type { IssuedLinkView } from './paper-signing-view';
 
 // 紙本簽署區塊的畫面（MIL-250 畫面段甲，驗收條件 1 到 5）：待上傳掃描檔、待對方確認、確認連結只顯示一次、警示、送簽方式的選擇。
@@ -245,3 +246,62 @@ describe('送簽方式的選擇', () => {
     expect(html).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*disabled)[^>]*>/);
   });
 });
+
+// 結案之後重新載入：區塊仍在，業者查得到每位對方何時確認或否認（舉證用的紀錄）。
+describe('結案之後重新載入', () => {
+  const signing = {
+    id: 'P1',
+    signed_on: '2026-11-28',
+    scan_byte_size: 2 * 1024 * 1024,
+    scan_sha256: 'abc',
+    declaration_version: PAPER_DECLARATION_VERSION,
+    uploaded_at: '2026-11-29T01:30:00.000Z',
+  };
+  const seats = [
+    seat({ status: 'confirmed', outcome_at: '2026-11-30T02:30:00.000Z' }),
+    seat({ signer_id: 'S2', role_title: '出租人', name: '林屋主', status: 'declined', confirmation_id: 'K2', outcome_at: '2026-11-30T03:00:00.000Z' }),
+  ];
+
+  for (const stage of ['completed', 'declined', 'voided'] as const) {
+    it(`${stage}：顯示階段、掃描檔摘要與每位對方的狀態與時間，沒有表單與按鈕`, () => {
+      const html = render(status(stage, seats, { signing }));
+      expect(html).toContain('紙本簽署');
+      expect(html).toContain(PAPER_STAGE_LABELS_FOR_TEST[stage]);
+      // 掃描檔的摘要：簽署日、上傳時間（台北時間）、大小
+      expect(html).toContain('2026 年 11 月 28 日');
+      expect(html).toContain('2026-11-29 09:30');
+      expect(html).toContain('2.0 MB');
+      // 每位對方的狀態與確認或否認的時間
+      expect(html).toContain('承租人 王承租');
+      expect(html).toContain('出租人 林屋主');
+      expect(html).toContain('已確認');
+      expect(html).toContain('已否認');
+      expect(html).toContain('2026-11-30 10:30');
+      expect(html).toContain('2026-11-30 11:00');
+      // 不能再操作
+      expect(html).not.toContain('type="file"');
+      expect(html).not.toContain('重發連結');
+      expect(html).not.toContain('作廢連結');
+      expect(html).not.toContain('操作');
+      expect(html).not.toContain('傳錯檔');
+    });
+  }
+
+  it('進行中的階段仍有操作欄，掃描檔摘要在待對方確認時也顯示', () => {
+    const html = render(status('awaiting_confirmation', [seat()], { signing }));
+    expect(html).toContain('操作');
+    expect(html).toContain('重發連結');
+    expect(html).toContain('2.0 MB');
+  });
+
+  it('不是草稿就讀一次，草稿不讀。輪詢只在簽署中且是紙本', () => {
+    expect(shouldReadPaperStatus({ isDraft: false })).toBe(true);
+    expect(shouldReadPaperStatus({ isDraft: true })).toBe(false);
+    expect(shouldPollPaperStatus({ signing: true, isPaper: true })).toBe(true);
+    expect(shouldPollPaperStatus({ signing: true, isPaper: false })).toBe(false);
+    // 結案之後不輪詢
+    expect(shouldPollPaperStatus({ signing: false, isPaper: true })).toBe(false);
+  });
+});
+
+const PAPER_STAGE_LABELS_FOR_TEST = { completed: '對方已全部確認', declined: '對方已否認', voided: '已撤回' } as const;
