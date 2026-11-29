@@ -16,6 +16,7 @@ import { GET as getMandateItems, PUT as putMandateItems } from './[id]/mandate-i
 import { POST as send } from './[id]/send/route';
 import { GET as getCase } from '../cases/[id]/route';
 import { GET as getCaseItems } from '../cases/[id]/mandate-items/route';
+import { PUT as putMandatorContact } from '../cases/[id]/mandator-contact/route';
 import { POST } from './route';
 
 // 簽署模組把文件寫在 DATA_DIR。換成暫存目錄，測試不碰 repo 的 data/
@@ -68,6 +69,16 @@ function actAsPractice(): void {
   actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
 }
 
+const MANDATOR_CONTACT = { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678' };
+
+/** 委託人（王先生）自己填戶籍地址、通訊地址與聯絡電話（MIL-212 資料段二）。填完換回業者的身分。 */
+async function mandatorFills(caseId: string): Promise<Response> {
+  actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: newUlid(), partyId: WANG_PARTY, role: 'admin', requestId: 'test' });
+  const res = await putMandatorContact(req('PUT', MANDATOR_CONTACT), ctx(caseId));
+  actAsPractice();
+  return res;
+}
+
 const mockAdvance = (contractId: string, event: string) =>
   advance(new NextRequest('http://localhost/api/mock/advance', { method: 'POST', body: JSON.stringify({ contract_id: contractId, event }) }));
 
@@ -93,7 +104,6 @@ function fillBody(unitId: string) {
       termEnd: '2027-11-30',
       feeMode: 'rent_percentage',
       feeValue: 8,
-      mandatorContact: { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 1 號', phone: '0912345678' },
       mandatary: { representative: '陳代表', registeredAddress: '台北市信義區某路 2 號', phone: '0223456789' },
       manager: { mailingAddress: '台北市信義區某路 2 號', phone: '0223456789' },
       managementTerms: {
@@ -159,7 +169,7 @@ describe('擬約：委託人由申請帶入，平台帶入的欄位使用者改�
 });
 
 describe('送簽到完成', () => {
-  async function ready() {
+  async function ready(options: { mandatorFills?: boolean } = {}) {
     const created = await draft();
     const items = (await json(await getMandateItems(req('GET'), ctx(created.id)))).data.items as Array<{ propertyId: string }>;
     // 委託範圍必須與委託管理項目一致：未勾選收租與押金管理時，只有修繕與點交
@@ -169,8 +179,39 @@ describe('送簽到完成', () => {
     const entity = seat.entities[0];
     expect((await putPractitioners(req('PUT', { assignments: [{ slot: seat.ruleId, entityId: entity.id, practitionerId: entity.practitioners[0].id, partySignerId: entity.partySigners[0].id }] }), ctx(created.id))).status).toBe(200);
     expect((await putContract(req('PUT', fillBody(items[0].propertyId)), ctx(created.id))).status).toBe(200);
+    // 委託人的戶籍地址、通訊地址與電話只由委託人自己填（業者存檔時帶了也丟掉）
+    if (options.mandatorFills !== false) expect((await mandatorFills(created.caseId)).status).toBe(200);
     return { ...created, propertyId: items[0].propertyId };
   }
+
+  it('委託人還沒填戶籍地址、通訊地址與電話：送簽被擋下，原因碼指出要請委託人填（業者填不了）', async () => {
+    const { id } = await ready({ mandatorFills: false });
+    const res = await send(req('POST'), ctx(id));
+    expect(res.status).toBe(400);
+    const body = await json(res);
+    expect(body.code).toBe('mandator_contact_required');
+    expect(body.error).toContain('委託人戶籍地址');
+    expect(body.error).toContain('委託人通訊地址');
+    expect(body.error).toContain('委託人聯絡電話');
+    // 業者自己存檔帶這三個欄位沒有用
+    const items = (await json(await getMandateItems(req('GET'), ctx(id)))).data.items as Array<{ propertyId: string }>;
+    const withContact = { fields: { ...fillBody(items[0].propertyId).fields, mandatorContact: MANDATOR_CONTACT } };
+    expect((await putContract(req('PUT', withContact), ctx(id))).status).toBe(200);
+    const stored = (await json(await getContract(req('GET'), ctx(id)))).data.fields;
+    expect(stored.mandatorContact ?? {}).toEqual({});
+    expect((await json(await send(req('POST'), ctx(id)))).code).toBe('mandator_contact_required');
+  });
+
+  it('委託人填完之後，業者存檔不會蓋掉委託人填的值，業者讀得到', async () => {
+    const { id, caseId } = await ready({ mandatorFills: false });
+    expect((await mandatorFills(caseId)).status).toBe(200);
+    const items = (await json(await getMandateItems(req('GET'), ctx(id)))).data.items as Array<{ propertyId: string }>;
+    const body = { fields: { ...fillBody(items[0].propertyId).fields, termStart: '2027-01-01', mandatorContact: { registeredAddress: '業者偷改', mailingAddress: '業者偷改', phone: '000' } } };
+    expect((await putContract(req('PUT', body), ctx(id))).status).toBe(200);
+    const stored = (await json(await getContract(req('GET'), ctx(id)))).data.fields;
+    expect(stored.termStart).toBe('2027-01-01');
+    expect(stored.mandatorContact).toMatchObject(MANDATOR_CONTACT);
+  });
 
   it('缺簽署區域時送簽被擋下，原因含附件頁的簽名框', async () => {
     const { id } = await ready();

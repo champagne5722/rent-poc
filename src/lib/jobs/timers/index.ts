@@ -1,4 +1,5 @@
 import { inspectionRemindersTimer } from './inspection-reminders';
+import { mandateExpiryTimer } from './mandate-expiry';
 import { masterLeaseExpiryTimer } from './master-lease-expiry';
 import { createTimerRegistry } from './registry';
 import { subleaseOwnerNoticeRemindersTimer } from './sublease-owner-notice-reminders';
@@ -17,6 +18,9 @@ export const timerRegistry = createTimerRegistry();
 
 // E 線 MIL-136：點交提醒。承租人沒確認、催告的所定期限已到，提醒主辦組織。
 timerRegistry.register(inspectionRemindersTimer);
+
+// C 線 MIL-212 資料段二：委託到期。
+timerRegistry.register(mandateExpiryTimer);
 
 // MIL-211 資料段二甲：包租到期與退租通知主辦組織，轉租簽完後 20 日與 30 日還沒成功通知屋主就提醒主辦組織。
 timerRegistry.register(masterLeaseExpiryTimer);

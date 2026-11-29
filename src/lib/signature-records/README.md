@@ -46,8 +46,8 @@
 
 - 簽章紀錄以簽署標的（種類加 ID）為鍵（MIL-138 段一，migration 0103）。表有 `subject_type`、`other_subject_id` 與產生欄位 `subject_id`。合約的 ID 放 `contract_id`（仍有複合外鍵），其他種類放 `other_subject_id`。
 - `insertSignatureRecords`、`completeSignSnapshot`、`listPendingSignRecords` 收 `SigningSubject`。`listSignatureRecords` 與 `listSignatureRecordSigners` 只讀合約，回應帶 `contractId`，形狀不變。
-- 段一只放行合約，形狀 CHECK `signature_records_subject_shape` 擋下其他種類。段二加點交證明時：替換這條 CHECK 放行 `handover_certificate`，並在點交證明的表建好後為 `other_subject_id` 加複合外鍵 `(org_id, other_subject_id)`。種類清單已含四種，守門觸發器已檢查新欄位。
-- 點交證明的讀取函式（回應帶標的種類與 ID）由段二另加，不改合約的讀取回應。
+- 段一只放行合約，形狀 CHECK `signature_records_subject_shape` 擋下其他種類。段二（migration 0111）已替換這條 CHECK 放行 `handover_certificate`（合約欄位為空、`other_subject_id` 有值），並為 `other_subject_id` 加複合外鍵 `(org_id, other_subject_id)` 指向 `org.inspection_certificates`。押金結算單與退還證明仍然寫不進來：加第三種標的時，另加自己的欄位與外鍵，再擴充形狀 CHECK。種類清單已含四種，守門觸發器已檢查新欄位。
+- 點交證明的簽章紀錄由 `src/lib/inspection-certificates/subscriber.ts` 寫入，做法與合約的訂閱者平行，`rule_version` 是 3。合約的讀取函式與回應形狀沒有改。
 - 訂閱者做法照 `contract-signing.ts`：`onSent` 用 `context` 寫紀錄，`prepareOutcome` 用事件時間重新判定，`onOutcome` 補快照。
 - `buildCredentialSnapshot` 與 `view.ts` 不綁合約，可直接沿用。
 

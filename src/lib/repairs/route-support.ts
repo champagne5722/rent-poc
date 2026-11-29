@@ -32,7 +32,7 @@ export async function idsOf(params: Promise<{ id: string; repairId?: string; pho
 /**
  * 主辦組織的路徑：權限通過，而且是主辦組織的成員（grant.via 是 host_org）。
  * 以案件成員身分（別的組織的屋主）通過動作表也不放行寫入：交易的組織脈絡不是案件的組織，寫不進去，回應與沒有權限相同。
- * 代管案件的業者要等委託事實載入（MIL-212）才能通過 repair.manage，現在 authorize() 回 no_mandate_link。
+ * 代管案件的業者要委託範圍含修繕才能通過 repair.manage（MIL-212 資料段二），沒有生效中的委託或範圍不含時 authorize() 拒絕。
  * handler 的第三個參數是 grant：代操作時 grant.onBehalf 為真，必須寫進稽核事件。
  */
 export async function inHostOrgTx(
