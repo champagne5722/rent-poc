@@ -1,11 +1,12 @@
 'use client';
 
-import { useId, useState } from 'react';
-import { App as AntApp, Alert, Button, Flex, Input, Select } from 'antd';
+import { useId, useRef, useState } from 'react';
+import { App as AntApp, Alert, Button, Flex, Input, Select, type GetRef } from 'antd';
 import type { InspectionView } from '@/lib/inspection-records/types';
 import { DEMAND_METHODS } from '@/lib/inspection-records/types';
 import { DEMAND_METHOD_LABELS, MOVE_OUT_TEXT } from '@/lib/labels/inspection-labels';
 import {
+  demandAriaProps,
   emptyDemandForm,
   firstDemandError,
   hasDemandErrors,
@@ -41,12 +42,13 @@ export default function DemandNoticeForm({ caseId, inspectionId, onChanged, toda
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const methodRef = useRef<GetRef<typeof Select>>(null);
 
   const errors: DemandErrors = validateDemand(form, todayValue);
   const shown = (field: DemandField): string | undefined => (submitted || touched.has(field) ? errors[field] : undefined);
   const touch = (field: DemandField) => setTouched((prev) => new Set(prev).add(field));
   const idOf = (field: DemandField) => `${scope}-demand-${field}`;
-  const describedBy = (field: DemandField, hint: boolean) => [shown(field) ? `${idOf(field)}-error` : null, hint ? `${idOf(field)}-hint` : null].filter(Boolean).join(' ') || undefined;
+  const describedBy = (field: DemandField, hint: boolean) => demandAriaProps(idOf(field), shown(field), hint)['aria-describedby'];
   const set = <K extends keyof DemandForm>(field: K, value: DemandForm[K]) => setForm((f) => ({ ...f, [field]: value }));
 
   const onSubmit = async () => {
@@ -55,7 +57,8 @@ export default function DemandNoticeForm({ caseId, inspectionId, onChanged, toda
     const found = validateDemand(form, todayValue);
     if (hasDemandErrors(found)) {
       const first = firstDemandError(found);
-      if (first) window.setTimeout(() => document.getElementById(idOf(first))?.focus(), 0);
+      if (first === 'method') window.setTimeout(() => methodRef.current?.focus(), 0);
+      else if (first) window.setTimeout(() => document.getElementById(idOf(first))?.focus(), 0);
       return;
     }
     setBusy(true);
@@ -137,7 +140,10 @@ export default function DemandNoticeForm({ caseId, inspectionId, onChanged, toda
             {MOVE_OUT_TEXT.demandMethod}
           </label>
           <Select
+            ref={methodRef}
             id={idOf('method')}
+            aria-invalid={demandAriaProps(idOf('method'), shown('method'), false)['aria-invalid']}
+            aria-describedby={describedBy('method', false)}
             value={form.method === '' ? undefined : form.method}
             placeholder={MOVE_OUT_TEXT.demandMethodPlaceholder}
             status={shown('method') ? 'error' : undefined}

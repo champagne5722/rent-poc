@@ -68,3 +68,13 @@ export const firstDemandError = (errors: DemandErrors): DemandField | null => DE
 export function toDemandBody(form: DemandForm): { noticedOn: string; deadlineOn: string; method: DemandMethod; content: string } {
   return { noticedOn: form.noticedOn, deadlineOn: form.deadlineOn, method: form.method as DemandMethod, content: form.content.trim() };
 }
+
+/** 欄位的無障礙屬性。有錯誤時 aria-invalid 為 true，並引用錯誤文字。沒有錯誤時兩者都省略。 */
+export function demandAriaProps(
+  id: string,
+  error: string | undefined,
+  hint: boolean,
+): { 'aria-invalid': true | undefined; 'aria-describedby': string | undefined } {
+  const ids = [error ? `${id}-error` : null, hint ? `${id}-hint` : null].filter(Boolean).join(' ');
+  return { 'aria-invalid': error ? true : undefined, 'aria-describedby': ids || undefined };
+}

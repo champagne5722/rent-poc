@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { deemState, awaitsCertificate, deltaText, isCancelBlocked } from './move-out-view';
-import { emptyDemandForm, firstDemandError, hasDemandErrors, toDemandBody, todayInTaipei, validateDemand, type DemandForm } from './demand-form';
+import { demandAriaProps, emptyDemandForm, firstDemandError, hasDemandErrors, toDemandBody, todayInTaipei, validateDemand, type DemandForm } from './demand-form';
 import type { InspectionView } from '@/lib/inspection-records/types';
 
 // 記催告表單的檢查與退租點交畫面的判斷（MIL-136 畫面段）。純函式。
@@ -124,5 +124,18 @@ describe('isCancelBlocked 與 deltaText', () => {
     expect(deltaText(234.5)).toBe('+234.5 度');
     expect(deltaText(-3)).toBe('-3 度');
     expect(deltaText(0)).toBe('0 度');
+  });
+});
+
+describe('demandAriaProps', () => {
+  it('有錯誤時 aria-invalid 為 true，aria-describedby 引用錯誤文字', () => {
+    expect(demandAriaProps('f-method', '請選擇送達方式', false)).toEqual({ 'aria-invalid': true, 'aria-describedby': 'f-method-error' });
+  });
+  it('有錯誤與提示時，兩個 id 都引用，錯誤在前', () => {
+    expect(demandAriaProps('f-x', '錯', true)).toEqual({ 'aria-invalid': true, 'aria-describedby': 'f-x-error f-x-hint' });
+  });
+  it('沒有錯誤時不引用錯誤文字，也沒有 aria-invalid', () => {
+    expect(demandAriaProps('f-x', undefined, false)).toEqual({ 'aria-invalid': undefined, 'aria-describedby': undefined });
+    expect(demandAriaProps('f-x', undefined, true)['aria-describedby']).toBe('f-x-hint');
   });
 });
