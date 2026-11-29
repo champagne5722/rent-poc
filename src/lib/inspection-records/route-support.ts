@@ -34,7 +34,7 @@ export async function idsOf(params: Promise<{ id: string; inspectionId?: string;
 /**
  * 出租方路徑：權限通過，而且是主辦組織的成員（grant.via 是 host_org）。
  * 以案件成員身分（別的組織的屋主）通過動作表也不放行寫入：交易的組織脈絡不是案件的組織，寫不進去，回應與沒有權限相同。
- * 代管案件的業者要等委託事實載入（MIL-212）才放行，現在 authorize() 回 no_mandate_link。
+ * 代管案件的業者要委託範圍含點交才放行（MIL-212 資料段二），沒有生效中的委託或範圍不含時 authorize() 拒絕，回應與案件不存在相同。
  */
 export async function inHostOrgTx(
   action: Extract<ActionId, 'inspection.record' | 'inspection.read'>,

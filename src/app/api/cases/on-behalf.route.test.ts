@@ -13,6 +13,7 @@ import { GET as getCase } from './[id]/route';
 import { GET as getMandateItems } from './[id]/mandate-items/route';
 import { POST as postInspection } from './[id]/inspections/route';
 import { POST as postReceipt } from './[id]/receipts/route';
+import { POST as postRepair } from './[id]/repairs/route';
 
 // 代管業者代屋主操作（MIL-212 資料段二）的 route 層：委託範圍含與不含，修繕以外的路徑（修繕 route 在 MIL-133，尚未併入，
 // 動作 repair.manage 的範圍含與不含在 src/lib/authorize/authorize-on-behalf.test.ts）。
@@ -195,6 +196,42 @@ describe('業者代操作：點交（inspection.record）', () => {
     expect(await snap(await postInspection(jsonReq('POST', { kind: 'move_in' }), ids(covered.leaseCaseId)))).toEqual(outOfScope);
     // 沒有寫入任何點交紀錄
     expect(await rowsOf(kit.orgA, 'SELECT id FROM org.inspection_records')).toEqual([]);
+  });
+});
+
+describe('業者代操作：修繕（repair.manage，MIL-133）', () => {
+  const report = { description: '廚房水龍頭漏水', location: '廚房' };
+
+  it('範圍含修繕：能登錄修繕紀錄，稽核標示代操作', async () => {
+    await seedParties();
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const { leaseCaseId } = await seedManaged(['repair']);
+    asPractice();
+    const res = await postRepair(jsonReq('POST', report), ids(leaseCaseId));
+    expect({ status: res.status, body: res.status === 201 ? null : await res.text() }).toEqual({ status: 201, body: null });
+    const audit = await rowsOf<{ payload: Record<string, unknown> }>(kit.orgA, `SELECT payload FROM audit.events WHERE action = 'repair.create'`);
+    expect(audit.map((a) => a.payload.onBehalf)).toEqual([true]);
+  });
+
+  it('範圍不含修繕：被拒，回應與案件不存在逐位元相同，沒有寫入', async () => {
+    await seedParties();
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const { leaseCaseId } = await seedManaged(['rent_collection', 'deposit_management', 'handover']);
+    asPractice();
+    const outOfScope = await snap(await postRepair(jsonReq('POST', report), ids(leaseCaseId)));
+    expect(outOfScope).toEqual(NOT_FOUND);
+    expect(await snap(await postRepair(jsonReq('POST', report), ids(newUlid())))).toEqual(outOfScope);
+    expect(await rowsOf(kit.orgA, 'SELECT id FROM org.repair_records')).toEqual([]);
+  });
+
+  it('屋主（出租人）自己登錄修繕：不查委託範圍，標示不是代操作', async () => {
+    await seedParties();
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const { leaseCaseId } = await seedManaged(['handover']);
+    // 屋主在自己的組織脈絡，不是案件的主辦組織：登錄修繕的 route 只開給主辦組織，回應與案件不存在相同
+    asOwnerParty(WANG);
+    expect(await snap(await postRepair(jsonReq('POST', report), ids(leaseCaseId)))).toEqual(NOT_FOUND);
+    expect(await rowsOf(kit.orgA, 'SELECT id FROM org.repair_records')).toEqual([]);
   });
 });
 

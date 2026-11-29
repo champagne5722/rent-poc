@@ -244,7 +244,7 @@ describe('POST /api/cases/[id]/receipts', () => {
       expect(await snap(await postReceipt(jsonReq(body(account)), ctx(caseId)))).toEqual(NOT_FOUND);
     });
 
-    it('代管案件：委託事實尚未載入，一律拒絕，回應與案件不存在相同', async () => {
+    it('代管案件沒有生效中的委託：一律拒絕，回應與案件不存在相同（範圍含與不含收租的對照在 on-behalf.route.test.ts）', async () => {
       const caseId = await insertCase(kit.orgA, { businessType: 'managed' });
       const account = await newAccount(kit.orgA);
       expect(await snap(await postReceipt(jsonReq(body(account)), ctx(caseId)))).toEqual(NOT_FOUND);
