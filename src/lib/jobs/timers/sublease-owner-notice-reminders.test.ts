@@ -127,6 +127,20 @@ describe('sublease_owner_notice_reminders：簽完第 20 日與第 30 日', () =
     expect(await scan('2027-03-31')).toMatchObject({ fired: 0 });
   });
 
+  it('業者已記錄系統外的書面通知（MIL-259）：這份轉租合約的提醒停止，沒有 email 也一樣', async () => {
+    const seed = await seedSubleaseDone({ withOwner: false });
+    expect(await scan('2027-03-21')).toMatchObject({ fired: 1 });
+    await withTx({ kind: 'org', orgId: seed.orgId, partyId: TEST_PARTY_ID }, async (tx) => {
+      await tx.query(
+        `INSERT INTO org.sublease_owner_notices (id, org_id, case_id, contract_id, origin, requested_by_party_id, notified_on, notice_method)
+         VALUES ($1, $2, $3, $4, 'external_record', $5, '2026-01-01', 'registered_mail')`,
+        [newUlid(), seed.orgId, seed.caseId, seed.contractId, TEST_PARTY_ID],
+      );
+    });
+    expect(await scan('2027-03-31')).toMatchObject({ fired: 0 });
+    expect(await notices(kit.orgA)).toHaveLength(1);
+  });
+
   it('簽完日用台北日期：台北深夜簽完（UTC 還是前一天）以台北日期算', async () => {
     // UTC 2027-03-01 16:30 是台北 2027-03-02 00:30：UTC 日期是 3-01，台北日期是 3-02，第 20 日是 3-22
     await seedSubleaseDone({ completedAt: '2027-03-01T16:30:00Z' });

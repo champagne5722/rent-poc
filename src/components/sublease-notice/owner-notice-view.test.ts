@@ -22,18 +22,20 @@ const status = (over: Partial<SubleaseOwnerNoticeStatus> = {}): SubleaseOwnerNot
   dueOn: '2026-12-31',
   notified: false,
   hasOwner: true,
+  ownerCanReceiveEmail: true,
+  externalRecord: null,
   notices: [],
   ...over,
 });
 
 describe('顯示狀態', () => {
   it('不適用：不顯示，補寄也不給', () => {
-    expect(ownerNoticeView(status({ applicable: false, completedOn: null, dueOn: null, hasOwner: false }), true, '2026-12-05')).toEqual({ kind: 'hidden', lastSentAt: null, canResend: false });
+    expect(ownerNoticeView(status({ applicable: false, completedOn: null, dueOn: null, hasOwner: false, ownerCanReceiveEmail: false }), true, '2026-12-05')).toEqual({ kind: 'hidden', lastSentAt: null, canResend: false, canRecord: false });
   });
 
   it('已寄出：成功狀態，帶最近一次寄出的時間，有權限就能補寄', () => {
     const notices = [record({ id: 'b', origin: 'resend', sentAt: '2026-12-10T01:00:00.000Z' }), record({ id: 'a' })];
-    expect(ownerNoticeView(status({ notified: true, notices }), true, '2026-12-11')).toEqual({ kind: 'notified', lastSentAt: '2026-12-10T01:00:00.000Z', canResend: true });
+    expect(ownerNoticeView(status({ notified: true, notices }), true, '2026-12-11')).toEqual({ kind: 'notified', lastSentAt: '2026-12-10T01:00:00.000Z', canResend: true, canRecord: false });
   });
 
   it('已寄出，但沒有寫入權限：不能補寄', () => {
@@ -41,11 +43,11 @@ describe('顯示狀態', () => {
   });
 
   it('沒有屋主：警示狀態，補寄停用', () => {
-    expect(ownerNoticeView(status({ hasOwner: false }), true, '2026-12-05')).toEqual({ kind: 'no_owner', lastSentAt: null, canResend: false });
+    expect(ownerNoticeView(status({ ownerCanReceiveEmail: false }), true, '2026-12-05')).toEqual({ kind: 'no_owner', lastSentAt: null, canResend: false, canRecord: false });
   });
 
   it('已排入但還沒寄出（寄送失敗或排程中）：排入狀態，能補寄', () => {
-    expect(ownerNoticeView(status({ notices: [record({ sentAt: null })] }), true, '2026-12-05')).toEqual({ kind: 'queued', lastSentAt: null, canResend: true });
+    expect(ownerNoticeView(status({ notices: [record({ sentAt: null })] }), true, '2026-12-05')).toEqual({ kind: 'queued', lastSentAt: null, canResend: true, canRecord: false });
   });
 
   it('尚未寄出，期限內：待寄出。期限當天仍在期限內', () => {
@@ -54,7 +56,33 @@ describe('顯示狀態', () => {
   });
 
   it('尚未寄出，台北今天晚於期限：逾期', () => {
-    expect(ownerNoticeView(status(), true, '2027-01-01')).toEqual({ kind: 'overdue', lastSentAt: null, canResend: true });
+    expect(ownerNoticeView(status(), true, '2027-01-01')).toEqual({ kind: 'overdue', lastSentAt: null, canResend: true, canRecord: false });
+  });
+});
+
+describe('記錄書面通知（MIL-259）', () => {
+  const external = { id: 'x', notifiedOn: '2026-12-03', method: 'registered_mail' as const, note: null, hasEvidence: false, evidenceName: null, recordedAt: '2026-12-04T01:00:00.000Z' };
+
+  it('有權限、還沒記錄：每一種待處理狀態都給記錄入口', () => {
+    expect(ownerNoticeView(status(), true, '2026-12-05', true).canRecord).toBe(true);
+    expect(ownerNoticeView(status(), true, '2027-01-02', true)).toMatchObject({ kind: 'overdue', canRecord: true });
+    expect(ownerNoticeView(status({ ownerCanReceiveEmail: false }), true, '2026-12-05', true)).toMatchObject({ kind: 'no_owner', canRecord: true, canResend: false });
+    expect(ownerNoticeView(status({ notices: [record({ sentAt: null })] }), true, '2026-12-05', true)).toMatchObject({ kind: 'queued', canRecord: true });
+    expect(ownerNoticeView(status({ notified: true, notices: [record()] }), true, '2026-12-11', true)).toMatchObject({ kind: 'notified', canRecord: true });
+  });
+
+  it('沒有記錄的權限：不給入口', () => {
+    expect(ownerNoticeView(status(), true, '2026-12-05', false).canRecord).toBe(false);
+    expect(ownerNoticeView(status(), true, '2026-12-05').canRecord).toBe(false);
+  });
+
+  it('已記錄：狀態是 recorded，不再給入口（一份轉租合約最多一筆），優先於已寄出', () => {
+    expect(ownerNoticeView(status({ notified: true, externalRecord: external }), true, '2026-12-05', true)).toEqual({ kind: 'recorded', lastSentAt: null, canResend: true, canRecord: false });
+    expect(ownerNoticeView(status({ notified: true, externalRecord: external, notices: [record()] }), true, '2026-12-11', true).kind).toBe('recorded');
+  });
+
+  it('不適用：不給入口', () => {
+    expect(ownerNoticeView(status({ applicable: false }), true, '2026-12-05', true).canRecord).toBe(false);
   });
 });
 

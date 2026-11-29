@@ -7,6 +7,7 @@ import { notify } from '../notifications/notify';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { buildSubleaseOwnerNotice, SUBLEASE_OWNER_NOTICE_KIND } from './content';
+import { isMailableOwnerEmail } from './recipient';
 
 // 排入「轉租簽約後通知屋主」的 email（MIL-211 資料段二甲，條例第 29 條第 3 項）。
 //
@@ -22,7 +23,10 @@ export type QueueResult =
   | { kind: 'queued'; noticeId: string; emailId: string; outboxId: string }
   /** 不是轉租案件、合約還沒簽完，或不是目前的合約。沒有通知的義務。 */
   | { kind: 'not_applicable' }
-  /** 案件沒有現在有效的 owner 成員（舊資料：包租案件沒有來源申請），或內文、地址不合 Mailer 的格式。沒有地方可以寄。 */
+  /**
+   * 案件沒有現在有效的 owner 成員（舊資料：包租案件沒有來源申請）、屋主的帳號沒有可寄的 email（recipient.ts），
+   * 或內文、地址不合 Mailer 的格式。沒有地方可以寄，系統不寄 email，只提醒業者去通知。業者另以書面通知後，用記錄系統外的書面通知完成這個節點。
+   */
   | { kind: 'no_recipient' };
 
 export type QueueOrigin = 'contract_completed' | 'resend';
@@ -41,7 +45,7 @@ export function ownerNotifiedNotice(today: string): { title: string; body: strin
 export function ownerNotNotifiedNotice(): { title: string; body: string } {
   return {
     title: '尚未通知屋主',
-    body: '轉租合約已簽完，但這個案件沒有能收到通知的屋主。法定期限是簽約後 30 日，請另以書面通知屋主。',
+    body: '轉租合約已簽完，但這個案件沒有能收到 email 的屋主。法定期限是簽約後 30 日。請另以書面通知屋主，再到案件頁記錄。',
   };
 }
 
@@ -54,7 +58,8 @@ export async function queueSubleaseOwnerNotice(tx: OrgTx, caseId: string, option
   if (!contract || contract.contract_type !== 'sublease' || contract.status !== 'completed') return { kind: 'not_applicable' };
 
   const owner = await findActiveMemberIdentity(tx, caseId, 'owner');
-  if (!owner) return { kind: 'no_recipient' };
+  // 屋主的帳號沒有可寄的 email（例如保留網域 .invalid）：不寄，只提醒業者去通知
+  if (!owner || !isMailableOwnerEmail(owner.email)) return { kind: 'no_recipient' };
 
   const operatorName = ((await getOrgName(tx, record.orgId)) ?? '包租業者').slice(0, 100);
   const fields = contract.fields;
