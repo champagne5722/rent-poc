@@ -214,7 +214,8 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
       }
       const contractId = newUlid();
       await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [contractId, host, caseId]);
-      await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [newUlid(), host, otherCaseId]);
+      const otherContractId = newUlid();
+      await tx.query(`INSERT INTO org.contracts (id, org_id, case_id) VALUES ($1, $2, $3)`, [otherContractId, host, otherCaseId]);
       const taskId = newUlid();
       await tx.query(
         `INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id) VALUES ($1, $2, 'mock', 'ref', 'contract', $3)`,
@@ -231,10 +232,20 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
          VALUES ($1, $2, $3, $4, 'rls.slot', 'void_pending', now())`,
         [newUlid(), host, contractId, signerId],
       );
+      // 清單的列指向租賃單位（MIL-212）。兩個案件各一份清單，驗證委託人只讀得到自己的案件的那一份
+      const unitA = newUlid();
+      const unitB = newUlid();
+      await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), unitA, '清單測試地址 A']);
+      await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), unitB, '清單測試地址 B']);
       await tx.query(
-        `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address)
-         VALUES ($1, $2, $3, 0, 'rls-property', '測試物件', '測試地址')`,
-        [newUlid(), host, contractId],
+        `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, rental_unit_id)
+         VALUES ($1, $2, $3, 0, 'rls-property', '測試物件', '測試地址', $4)`,
+        [newUlid(), host, contractId, unitA],
+      );
+      await tx.query(
+        `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, rental_unit_id)
+         VALUES ($1, $2, $3, 0, 'rls-property-other', '別的案件的物件', '別的地址', $4)`,
+        [newUlid(), host, otherContractId, unitB],
       );
       for (const kind of ['signed_pdf', 'audit_trail']) {
         await tx.query(
@@ -422,13 +433,30 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
   });
 
   // 合約子表沒有 case_id，案件成員一律讀不到，與其他合約子表相同。表裡確實有列，所以是政策擋下而不是沒資料
-  it.each(['org.signing_lapses', 'org.contract_mandate_items'])('案件成員與非成員都讀不到 %s', async (table) => {
+  it.each(['org.signing_lapses'])('案件成員與非成員都讀不到 %s', async (table) => {
     const host_n = await withTx({ kind: 'org', orgId: host }, async (tx) => (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n);
     expect(host_n).toBeGreaterThan(0);
     for (const partyId of [...Object.values(partyOf), outsider, expired]) {
       const { rows } = await withTx({ kind: 'party', partyId }, (tx) => tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`));
       expect({ table, partyId, n: rows[0].n }).toEqual({ table, partyId, n: 0 });
     }
+  });
+
+  // 委託標的清單（MIL-212）：只有自己是 mandator 的案件的合約的清單讀得到。其他關係、非成員、已過期的成員、別的案件的清單都讀不到
+  it('org.contract_mandate_items：只有 mandator 讀得到自己案件的清單', async () => {
+    const count = async (partyId: string) =>
+      (await withTx({ kind: 'party', partyId }, (tx) => tx.query<{ n: number; names: string[] }>(`SELECT count(*)::int AS n, array_agg(property_name) AS names FROM org.contract_mandate_items`))).rows[0];
+    for (const relation of CASE_MEMBER_RELATIONS) {
+      const row = await count(partyOf[relation]);
+      if (relation === 'mandator') expect({ relation, n: row.n, names: row.names }).toEqual({ relation, n: 1, names: ['測試物件'] });
+      else expect({ relation, n: row.n }).toEqual({ relation, n: 0 });
+    }
+    expect((await count(outsider)).n).toBe(0);
+    expect((await count(expired)).n).toBe(0);
+    // 不能寫：mandator 的 INSERT、UPDATE 與 DELETE 都沒有作用或被擋下
+    const deleted = await withTx({ kind: 'party', partyId: partyOf.mandator }, (tx) => tx.query(`DELETE FROM org.contract_mandate_items RETURNING id`));
+    const updated = await withTx({ kind: 'party', partyId: partyOf.mandator }, (tx) => tx.query(`UPDATE org.contract_mandate_items SET property_name = 'x' RETURNING id`));
+    expect({ deleted: deleted.rows, updated: updated.rows }).toEqual({ deleted: [], updated: [] });
   });
 
   it('不是成員的人什麼都讀不到', async () => {

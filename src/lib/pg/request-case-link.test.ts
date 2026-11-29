@@ -399,6 +399,8 @@ describe('registry.request_principal：業者讀委託人', () => {
   it('已完成的申請：看連結的主要案件。案件生效中有，案件結案後沒有', async () => {
     const { unit, requestId } = await acceptedOn('management', { contractSent: true });
     const caseId = await insertPracticeCase({ requestId, unitId: unit.unitId, caseKind: 'management' });
+    // 委託管理案件涵蓋的單位由目前合約的清單決定（MIL-212）
+    await attachContract(practiceOrg, caseId, 'draft');
     await setCaseState(practiceOrg, caseId, 'active');
     await kit.setRequestStatus(requestId, 'completed');
     expect(await principal(asPractice, requestId)).toHaveLength(1);
@@ -706,6 +708,7 @@ describe('完成之後，0101 用到有效判定的函式一起跟著連結的�
   it('主要案件結束的是另一個案件：同一個單位還有主要案件生效中，仍然有效', async () => {
     const { unit, requestId, caseId, subletUnit } = await completedWithSublet();
     const second = await insertPracticeCase({ requestId, unitId: unit.unitId, caseKind: 'management' });
+    await attachContract(practiceOrg, second, 'draft');
     await setCaseState(practiceOrg, second, 'active');
     await setCaseState(practiceOrg, caseId, 'terminated');
     expect((await readAll(requestId, unit.unitId, subletUnit)).grantsMain).toBe(true);

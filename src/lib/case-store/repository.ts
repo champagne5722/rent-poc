@@ -159,19 +159,20 @@ export async function findCoveringMasterLeaseCase(tx: OrgTx, rentalUnitId: strin
 }
 
 /**
- * 找這個物件上、目前組織主辦的有效委託管理案件，給「建立代管的租賃案件」的判定函式當事實（ADR-0023 決議 4）。
- * 委託管理案件的委託標的在目前合約的委託標的清單（`org.contract_mandate_items`），清單列的 `property_id` 是物件 ID。
+ * 找涵蓋這個租賃單位、目前組織主辦的有效委託管理案件，給「建立代管的租賃案件」的判定函式當事實（ADR-0023 決議 4）。
+ * 委託管理案件的委託標的在目前合約的委託標的清單（`org.contract_mandate_items`），清單列的 `rental_unit_id` 是租賃單位（MIL-212）。
+ * 一個案件涵蓋清單上的每個單位。舊列對不回租賃單位時 `rental_unit_id` 是空值，不算涵蓋任何單位。
  * 優先回 active 的那一筆；沒有則回 null。查詢明確限定 `org_id` 等於目前組織，與 `findCoveringMasterLeaseCase` 同理。
  * 委託範圍（收租、押金、修繕、點交）不在這裡判斷：它限制受託人的動作，不決定能不能建案件。
  */
-export async function findCoveringMandateCase(tx: OrgTx, propertyId: string): Promise<MandateCaseFacts | null> {
+export async function findCoveringMandateCase(tx: OrgTx, rentalUnitId: string): Promise<MandateCaseFacts | null> {
   const { rows } = await tx.query<{ id: string; state: MandateCaseFacts['state'] }>(
     `SELECT k.id, k.state FROM org.cases k
        JOIN org.contract_mandate_items i ON i.org_id = k.org_id AND i.contract_id = k.current_contract_id
-      WHERE k.kind = 'management' AND k.org_id = current_setting('app.org_id', true) AND i.property_id = $1
+      WHERE k.kind = 'management' AND k.org_id = current_setting('app.org_id', true) AND i.rental_unit_id = $1
       ORDER BY (k.state = 'active') DESC, k.id DESC
       LIMIT 1`,
-    [propertyId],
+    [rentalUnitId],
   );
   const row = rows[0];
   return row ? { id: row.id, state: row.state, coversRentalUnit: true } : null;

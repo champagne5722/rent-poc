@@ -14,6 +14,10 @@ const registryTables: Record<string, RegistryTableCase> = {
   'registry.mandate_request_units': {
     purpose: '申請含的租賃單位。屋主送出時寫入。屋主送出時查「租賃單位已被佔用」只讀屋主自己組織的申請（MIL-206）',
   },
+  'registry.request_case_units': {
+    purpose:
+      '委託管理案件涵蓋的租賃單位的鏡像（案件 ID、租賃單位、申請 ID、組織）。只有定義者觸發器寫入，內容是案件目前合約的清單與申請涵蓋的單位的交集。已完成的申請的有效判定讀它（MIL-212）',
+  },
   'registry.request_cases': {
     purpose:
       '案件與申請的連結的鏡像（案件 ID、申請 ID、組織、租賃單位、案件種類、狀態）。只有 org.cases 的觸發器 cases_source_sync 寫入。已完成的申請的有效判定（registry.request_valid_for_unit）讀它，不讀業者自己能寫的 org.cases（MIL-239）',
@@ -27,6 +31,10 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   },
   'registry.mandate_request_units': {
     reason: '申請含的租賃單位（MIL-206）。只經 registry.submit_mandate_request 寫入，app_rw 沒有任何權限',
+  },
+  'registry.request_case_units': {
+    reason:
+      '委託管理案件涵蓋的租賃單位的鏡像（MIL-212）。只由定義者觸發器寫入，app_rw 沒有任何權限。清單的列是業者自己能寫的，但必須是來源申請涵蓋的單位（contract_mandate_items_guard），所以業者最多讓申請對「申請原本就含的單位」有效，不能擴張到申請之外。合約送出之後清單不能再改',
   },
   'registry.request_cases': {
     reason:
@@ -271,6 +279,33 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason: '寫入函式。只回結果代碼，不回任何資料。申請從已接受轉成已完成，之後業者看得到物件的條件改成連結的主要案件在進行中（MIL-239）',
+    },
+  },
+  'registry.request_unit_marks': {
+    probe: null,
+    reason: `業者組織專用，只回呼叫者組織自己的申請，而且申請現在對那個單位有效。別的組織、屋主自己、不存在的申請、申請無效（接受之前、結束、失效、賣掉房子），一律零列，逐位元相同。營運者脈絡 42501。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '擬約時平台帶入的標示：每個單位的建號（業者本來就讀得到錨點與建號，0100），加上委託人自己那一列的應有部分（權利範圍，是這份契約的內容）。不回其他共有人的姓名、列號與應有部分，也不回他們在不在平台上。沒有所有權部的舊物件回 unknown，不回任何數值（MIL-212）',
+    },
+  },
+  'registry.request_manager': {
+    probe: null,
+    reason: `業者組織專用，條件同 request_unit_marks。任職必須仍屬於申請的執業主體。別人拿申請 ID 問，一律零列，逐位元相同。營運者脈絡 42501。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '回申請接受時指派的租賃住宅管理人員的姓名、證書字號與帳號 email。這是業者自己組織的人員，業者本來就讀得到姓名與證號（registry.org_employments）。契約第十五點要印這三項（公告第 15 點）。矩陣管的是證號原文的對外揭露，這裡只回給同一個執業主體（MIL-212）',
+    },
+  },
+  'registry.record_request_principal_notice': {
+    probe: null,
+    reason: `屋主組織專用，呼叫者必須是屋主組織的成員（營運者、業者組織與沒有組織的脈絡 42501）。申請必須是呼叫者組織的，否則回 not_found，與申請不存在相同。申請記錄的送出者不是呼叫者時回 not_submitter。p_now 必須在資料庫時間前後 5 分鐘內。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '寫入函式。只回結果代碼，不回任何資料。屋主對自己已送出的申請補同意「申請送出者資料告知」，寫 principal_notice_version（不降版）。申請沒有記錄送出者的舊申請，同時記呼叫者為送出者，因為補同意的人就是資料被業者看到的人（MIL-212）',
     },
   },
   'registry.expire_mandate_requests': {

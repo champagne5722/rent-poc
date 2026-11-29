@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { grantPropertyToPractice, seedMandateCase, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
-import { checkLeasingAuthorityPreconditions } from '@/lib/leasing-authority/preconditions';
+import { checkLeasingAuthorityPreconditions, type LeasingAuthoritySendFacts } from '@/lib/leasing-authority/preconditions';
 import { CO_OWNER_CONSENT_NOT_MET_MESSAGE } from '@/lib/ownership/consent-threshold';
 import { threeThirds, twoHalves } from '@/lib/ownership/outcome-cases';
 import { loadLeasingAuthorityFacts } from '@/lib/ownership/send-facts';
@@ -71,7 +71,7 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
     const { id } = (await json(created)).data as { id: string };
 
     // 送簽前提：出租權源是申請，狀態已核對，沒有文件要補
-    const facts = await asOrg<Awaited<ReturnType<typeof loadLeasingAuthorityFacts>>>(kit.orgA, async (tx) =>
+    const facts = await asOrg<LeasingAuthoritySendFacts | undefined>(kit.orgA, async (tx) =>
       loadLeasingAuthorityFacts(tx, { contract_type: 'lease', property_id: granted.propertyId }),
     );
     expect(facts?.primaryAuthority).toEqual({ id: granted.requestId, kind: 'mandate_request', status: 'verified', providedDocuments: [] });
@@ -95,7 +95,7 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
     expect(wizard.kind).toBe('ok');
     if (wizard.kind === 'ok') expect(JSON.stringify(wizard.practitioners?.evaluation.reasons)).toBe(JSON.stringify(previewReasons));
     const inputs = await asOrg<Awaited<ReturnType<typeof loadSendInputs>>>(kit.orgA, async (tx) => loadSendInputs(tx, id));
-    expect(inputs.leasingAuthority?.primaryAuthority).toMatchObject({ kind: 'master_lease', status: 'verified' });
+    expect((inputs.leasingAuthority as LeasingAuthoritySendFacts | undefined)?.primaryAuthority).toMatchObject({ kind: 'master_lease', status: 'verified' });
     expect(inputs.coOwnerConsent).toEqual({ status: 'practice', met: false });
   });
 
@@ -104,7 +104,7 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
     actAsPractice();
     const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease' });
     expect(created.status).toBe(201);
-    const facts = await asOrg<Awaited<ReturnType<typeof loadLeasingAuthorityFacts>>>(kit.orgA, async (tx) =>
+    const facts = await asOrg<LeasingAuthoritySendFacts | undefined>(kit.orgA, async (tx) =>
       loadLeasingAuthorityFacts(tx, { contract_type: 'master_lease', property_id: granted.propertyId }),
     );
     expect(facts?.primaryAuthority).toMatchObject({ id: granted.requestId, kind: 'master_lease', status: 'verified' });
@@ -137,7 +137,7 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
     // 已建的合約：業者讀不到物件，送簽前提與「物件沒有通過核對」相同（沒有 primary_authority_* 之類能看出曾經有申請的原因）
     const after = reasonCodes(await json(await preview(id))).filter((c) => AUTHORITY_CODES.includes(c));
     expect(after).toEqual(['property_not_verified']);
-    const facts = await asOrg<Awaited<ReturnType<typeof loadLeasingAuthorityFacts>>>(kit.orgA, async (tx) =>
+    const facts = await asOrg<LeasingAuthoritySendFacts | undefined>(kit.orgA, async (tx) =>
       loadLeasingAuthorityFacts(tx, { contract_type: 'master_lease', property_id: granted.propertyId }),
     );
     expect(facts?.primaryAuthority).toBeNull();

@@ -76,6 +76,11 @@ export type PrimaryLeasingAuthorityFacts =
 
 export interface LeasingAuthoritySendFacts {
   rentalUnitId: string;
+  /**
+   * 這個租賃單位在畫面與原因文字裡的名稱（MIL-212）。委託管理合約有多個受託單位，原因要指出是哪一個，
+   * 名稱取業者自己的物件列（委託標的清單的快照），不用屋主的資料。單一單位的合約不帶。
+   */
+  unitLabel?: string;
   primaryAuthority: PrimaryLeasingAuthorityFacts | null;
   /**
    * 租賃單位所屬的物件還沒通過平台的文件核對（ADR-0028 決議 5）。
@@ -85,6 +90,15 @@ export interface LeasingAuthoritySendFacts {
   propertyNotVerified: boolean;
   /** 疑似重複待審。不擋送簽，也不得顯示給使用者（ADR-0025 決議 10）。 */
   hasPendingSuspectedDuplicate: boolean;
+}
+
+/** 送簽前提的權源事實：單一單位，或委託管理合約逐個受託單位一份（MIL-212）。 */
+export type LeasingAuthoritySendFactsInput = LeasingAuthoritySendFacts | readonly LeasingAuthoritySendFacts[];
+
+/** 統一成陣列。單一單位是只有一個元素的陣列。 */
+export function leasingAuthorityFactsList(input: LeasingAuthoritySendFactsInput | undefined): readonly LeasingAuthoritySendFacts[] {
+  if (input === undefined) return [];
+  return Array.isArray(input) ? input : [input as LeasingAuthoritySendFacts];
 }
 
 export type LeasingAuthorityBlockCode =

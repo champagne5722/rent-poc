@@ -573,9 +573,9 @@ describe('規則 3：弟弟把二分之一賣給陳先生', () => {
     const { b, c } = await brotherSold();
     await decideChange(orgC, c.itemId, CHEN_BOUGHT_HALF);
     expect(await readRosterAs(orgB, b.unitId)).toEqual([]);
-    // 弟弟的錨點是加入時併入的：新增分租單位本來就回 55000（資料段一的已知限制）。失效後仍然被擋
+    // 弟弟的錨點是加入時併入的。資料段四（0108）之後，加入的共有人在節點核對期間能新增分租單位。失效後被擋，錯誤碼與一般屋主的失效相同
     const sublet = await asMember(orgB, partyB, (tx) => tx.query('SELECT * FROM registry.create_sublet_unit($1, $2, $3)', [b.unitId, newUlid(), '房間']).then(() => 'ok', (e: { code?: string }) => e.code));
-    expect(['55000', 'PE001']).toContain(sublet);
+    expect(sublet).toBe('PE001');
     expect(await asMember(orgB, partyB, async (tx) => (await tx.query('SELECT * FROM registry.submittable_unit_ids($1)', [[b.unitId]])).rows)).toEqual([]);
     const rename = await asMember(orgB, partyB, (tx) => tx.query(`UPDATE org.properties SET name = '改名' WHERE rental_unit_id = $1`, [b.unitId]).then(() => 'ok', (e: { code?: string }) => e.code));
     expect(rename).toBe('PE001');

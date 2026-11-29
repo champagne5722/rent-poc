@@ -11,3 +11,42 @@ export const NO_OWN_CASE_STAT_LABEL = '無案件';
 
 /** 資料來源還不存在的欄位。顯示它，不顯示 0。 */
 export const NO_DATA_LABEL = '尚無資料';
+
+/** 物件是共有時，單位的列上的標示。 */
+export const CO_OWNED_LABEL = '共有';
+
+/** 共有標示的說明。只說明總覽的範圍，不透露其他共有人是否使用平台。 */
+export const CO_OWNED_NOTE = '這裡只列出你自己的案件與申請。其他共有人的案件不會顯示。';
+
+/** 單位上屋主沒有送出進行中的申請。 */
+export const NO_REQUEST_LABEL = '沒有申請';
+
+/** 申請種類的名稱，顯示在申請的狀態旁。 */
+export const REQUEST_KIND_LABEL = {
+  management: '委託管理申請',
+  master_lease: '住宅包租申請',
+} as const;
+
+/** 前往屋主的申請頁的連結文字。 */
+export const REQUEST_LINK_LABEL = '查看申請';
+
+/** 前往屋主的案件頁的連結文字。 */
+export const CASE_LINK_LABEL = '查看案件';
+
+/** 屋主還沒有任何物件時的空狀態。 */
+export const EMPTY_OVERVIEW_TITLE = '還沒有任何物件';
+export const EMPTY_OVERVIEW_DESCRIPTION = '登錄物件並通過核對後，物件、你的案件與你送出的申請都會列在這裡。';
+
+/** 空狀態的入口，與物件列表的按鈕同名。 */
+export const REGISTER_PROPERTY_LABEL = '登錄物件';
+export const REGISTER_PROPERTY_HREF = '/properties';
+
+/** 屋主的申請頁。 */
+export function requestHref(requestId: string): string {
+  return `/requests/${requestId}`;
+}
+
+/** 屋主的案件頁（唯讀）。屋主是別組織主辦案件的成員時也是這個頁面。 */
+export function ownerCaseHref(caseId: string): string {
+  return `/owner/cases/${caseId}`;
+}
