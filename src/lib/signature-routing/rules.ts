@@ -119,7 +119,9 @@ export const SEQUENCE_RULES: readonly SequenceRule[] = [
   {
     id: 'management.managed',
     when: { documentType: 'management', caseKinds: ['management'] },
-    seats: [partyA, manager('party_b'), partyB],
+    // 現況確認書附在契約裡（公告應記載事項第八點第一項，範本 v3 起）：專任管理人員在本文與附件頁都簽章，做法照轉租契約（MIL-71）。
+    // 委託人與受託人只簽本文。這一列在 MIL-212 之前不能送簽，沒有已凍結的簽章紀錄，所以不改規則表版本
+    seats: [partyA, manager('party_b', ['body', 'status_annex']), partyB],
     statuteRef: '§32 第 1 款',
   },
   // 2

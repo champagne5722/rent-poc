@@ -8,8 +8,10 @@ import {
   CONSENT_STATUTE,
   CO_OWNER_CONSENT_NOT_MET_MESSAGE,
   CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE,
+  coOwnerConsentFactsList,
   consentCheckApplies,
   type CoOwnerConsentFacts,
+  type CoOwnerConsentFactsInput,
   type ConsentEvaluation,
   type ConsentRow,
   type FractionText,
@@ -149,8 +151,21 @@ export function consentNoticeOfReasons(reasons: readonly ConsentReasonShape[]): 
  * 從事實直接組說明（合約詳情頁用）。判斷與送簽前提 `coOwnerConsentReasons` 相同：
  * 轉租不檢查，單獨所有與已達門檻沒有說明，沒有所有權部的舊物件不擋。
  */
-export function consentNoticeOfFacts(facts: CoOwnerConsentFacts | undefined, contractType: string): ConsentNotice | null {
-  if (!facts || !consentCheckApplies(contractType)) return null;
+export function consentNoticeOfFacts(facts: CoOwnerConsentFactsInput | undefined, contractType: string): ConsentNotice | null {
+  // 委託管理合約逐個受託單位各一份事實（MIL-212）：說明只顯示第一個沒達標的單位
+  if (Array.isArray(facts)) {
+    for (const unit of coOwnerConsentFactsList(facts)) {
+      const notice = consentNoticeOfFacts(unit, contractType);
+      if (notice) return notice;
+    }
+    return null;
+  }
+  const single = facts as CoOwnerConsentFacts | undefined;
+  return single ? consentNoticeOfSingle(single, contractType) : null;
+}
+
+function consentNoticeOfSingle(facts: CoOwnerConsentFacts, contractType: string): ConsentNotice | null {
+  if (!consentCheckApplies(contractType)) return null;
   if (facts.status === 'signer_not_on_roster') return consentNoticeSignerNotOnRoster();
   // 業者因為有效的申請持有物件（MIL-210 後半資料段二）：只知道沒達標，沒有差距與名單，也不能上傳同意書
   if (facts.status === 'practice') {

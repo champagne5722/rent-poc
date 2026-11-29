@@ -21,6 +21,11 @@ export const MANDATE_SCOPE_LIST_TEXT = MANDATE_SCOPES.map((s) => MANDATE_SCOPE_L
 /** 清單的一列：一個租賃單位與授權受託人的事項。名稱與地址是建立當下的快照。 */
 export interface MandateItem {
   propertyId: string;
+  /**
+   * 租賃單位（registry.rental_units）。MIL-212 起新列必填，由伺服器依物件列帶入，請求不能指定。
+   * 舊列（MIL-212 之前建立、對不回租賃單位的）是 undefined。
+   */
+  rentalUnitId?: string;
   propertyName: string;
   propertyAddress: string;
   scopes: MandateScope[];
@@ -39,11 +44,12 @@ export function mandateScopeText(scopes: readonly MandateScope[]): string {
 
 /** 從物件建立清單列。名稱與地址在此快照，預設沒有勾選範圍。 */
 export function mandateItemFromProperty(
-  property: { id: number | string; name: string; address: string },
+  property: { id: number | string; name: string; address: string; rentalUnitId?: string },
   scopes: readonly MandateScope[] = [],
 ): MandateItem {
   return {
     propertyId: String(property.id),
+    ...(property.rentalUnitId ? { rentalUnitId: property.rentalUnitId } : {}),
     propertyName: property.name,
     propertyAddress: property.address,
     scopes: normalizeScopes(scopes),
@@ -111,7 +117,7 @@ export type ResolveMandateResult = { ok: true; items: MandateItem[] } | { ok: fa
 export function resolveMandateItems(
   selection: readonly MandateSelection[],
   stored: readonly MandateItem[],
-  lookup: (propertyId: string) => { name: string; address: string } | null,
+  lookup: (propertyId: string) => { name: string; address: string; rentalUnitId?: string } | null,
 ): ResolveMandateResult {
   const seen = new Set<string>();
   const items: MandateItem[] = [];

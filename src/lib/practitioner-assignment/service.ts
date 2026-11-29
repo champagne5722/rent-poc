@@ -11,8 +11,8 @@
 import { credentialStatusAt, type RenewalWindow } from '../credential-status';
 import { REQUIRED_BUSINESS_ITEM_CODE } from '../registry-rules';
 import { PRACTITIONER_TITLE, practitionerTitle, signerRoleTitle, type LicenseKind } from '../labels';
-import type { LeasingAuthoritySendFacts } from '../leasing-authority/preconditions';
-import type { CoOwnerConsentFacts } from '../ownership/consent-threshold';
+import type { LeasingAuthoritySendFactsInput } from '../leasing-authority/preconditions';
+import type { CoOwnerConsentFactsInput } from '../ownership/consent-threshold';
 import type {
   PartySignerCandidate,
   PracticeEntity,
@@ -65,9 +65,9 @@ export interface EvaluateSendInput {
   assignments: readonly PractitionerAssignmentInput[];
   /** 判定時點，ISO 8601。 */
   at: string;
-  leasingAuthority?: LeasingAuthoritySendFacts;
+  leasingAuthority?: LeasingAuthoritySendFactsInput;
   /** 共有人的同意門檻事實（MIL-226）。轉租、委託管理與沒有物件的合約不帶。 */
-  coOwnerConsent?: CoOwnerConsentFacts;
+  coOwnerConsent?: CoOwnerConsentFactsInput;
 }
 
 export interface SendEvaluation extends SendPreconditionResult {

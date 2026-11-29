@@ -28,6 +28,7 @@ import { practitionersRls } from './rls-cases/practitioners';
 import { propertiesRls } from './rls-cases/properties';
 import { receiptsRls } from './rls-cases/receipts';
 import { registryCoreRls } from './rls-cases/registry-core';
+import { repairsRls } from './rls-cases/repairs';
 import { signingRls } from './rls-cases/signing';
 import { vaultCredentialsRls } from './rls-cases/vault-credentials';
 
@@ -91,6 +92,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   propertiesRls,
   receiptsRls,
   registryCoreRls,
+  repairsRls,
   signingRls,
   vaultCredentialsRls,
 ];

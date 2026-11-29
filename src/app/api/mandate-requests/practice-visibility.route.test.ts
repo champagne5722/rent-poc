@@ -32,7 +32,7 @@ import { POST as postClaim } from './link/[code]/claim/route';
 import { POST as postAccept } from './[id]/accept/route';
 import { POST as postEnd } from './[id]/end/route';
 import { GET as getOne } from './[id]/route';
-import { POST as postSubmit } from './[id]/submit/route';
+import { postSubmit } from './submit-test-kit';
 import { POST as postCreate } from './route';
 
 // MIL-210 後半資料段一：業者接受申請後看得到物件（migration 0100）。安全核心：申請無效時，業者的每一個讀取回應

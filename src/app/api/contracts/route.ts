@@ -20,7 +20,7 @@ import {
   type InitialFieldsInput,
 } from '@/lib/contract-types';
 import type { ContractType } from '@/lib/labels';
-import { inOrgTx, inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
+import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
 import { withRightsScope } from '@/lib/ownership/consent-facts';
 import { canCreateCase, PROPERTY_NOT_VERIFIED_CODE, PROPERTY_NOT_VERIFIED_MESSAGE } from '@/lib/ownership/gate';
 import { getOwnershipGate } from '@/lib/ownership/repository';
@@ -32,6 +32,7 @@ import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
 import { routingInputError } from '@/lib/signature-routing';
 import { isLegacyRoutingSnapshot, withCurrentRouting } from '@/lib/signature-routing/legacy-routing-snapshot';
 import { jsonOk, jsonError } from '@/lib/http';
+import { createManagementFromRequest, legacyManagementPathClosed } from './management-route';
 
 // 清單與工作台共用。簽署進度一次批次查回整頁合約，以合約編號為鍵（MIL-72）。
 // 沒有簽署任務的合約（草稿、沒有回填的舊合約）不在 signing_progress 裡。
@@ -50,8 +51,8 @@ export async function GET() {
 // 建立合約草稿，欄位快照由合約類型定義產生（綁定範本版本，見 contract-types）。`contract_type` 沒帶是租賃合約。
 // - 租賃合約：從物件建立，物件資料帶入成快照。分流條件由建約 wizard 第一步填寫，存進欄位快照
 //   隨草稿保存（ADR-0021 決議 1）；沒帶則視為自管。
-// - 委託管理合約（MIL-74）：不綁單一物件，租賃單位在草稿建立後加入委託標的清單。
-//   委託管理合約只存在於代管，沒有分流條件要填。
+// - 委託管理合約（MIL-74）：不綁單一物件，只能由業者從已接受的申請建立（MIL-212，`case_kind: 'management'` 加 `request_id`，
+//   見 management-route.ts）。舊的建立方式（`contract_type: 'management'`）回 400 `management_requires_request`。
 //
 // 建約第一步先建立案件，合約掛在案件下（ADR-0023 決議 1，MIL-115）。屋主組織的租賃合約只能建自管案件。
 // 執業主體組織的代管與轉租案件要查業別與委託，屬 MIL-116：這裡仍建沒有案件的合約，走原本的 uncased 路徑。
@@ -124,8 +125,10 @@ export async function POST(request: NextRequest) {
   const body = await readJson(request);
   const input =
     typeof body === 'object' && body !== null
-      ? (body as { contract_type?: unknown; property_id?: unknown; case_kind?: unknown; routing?: unknown })
+      ? (body as { contract_type?: unknown; property_id?: unknown; case_kind?: unknown; routing?: unknown; request_id?: unknown })
       : {};
+  // 委託管理案件由業者從已接受的申請建立（MIL-212），不綁單一物件，不走 createFromCaseKind
+  if (input.case_kind === 'management') return createManagementFromRequest(input);
   if (input.case_kind !== undefined) return createFromCaseKind(input);
   const contractType = input.contract_type ?? DEFAULT_CONTRACT_TYPE;
   if (typeof contractType !== 'string' || !(CONTRACT_TYPES as readonly string[]).includes(contractType)) {
@@ -133,17 +136,8 @@ export async function POST(request: NextRequest) {
   }
   const type = contractType as ContractType;
 
-  // 委託管理合約不綁單一物件：沒有物件與分流條件要讀，org.contracts.property_id 是空的
-  if (!contractTypeDefinition(type).requiresProperty) {
-    const fields = initialFieldsFor(type, {});
-    return inOrgTx(async (tx) => {
-      // 沒有案件的合約：authorize 把 contract.draft_send 對到 uncased_contract.write（admin、staff）
-      await authorize(tx, 'contract.draft_send', { type: 'org' });
-      // 合約、「建立」歷程事件與稽核事件同交易寫入（ADR-0007、ADR-0019）
-      const id = await createContract(tx, { property_id: null, fields, contract_type: type });
-      return jsonOk({ data: { id } }, { status: 201 });
-    });
-  }
+  // 委託管理合約不綁單一物件，只能由業者從已接受的申請建立（MIL-212）。舊的建立方式不檢查組織種類與申請，已關閉
+  if (!contractTypeDefinition(type).requiresProperty) return legacyManagementPathClosed();
 
   if (!isUlid(input.property_id)) return jsonError(400, '請指定有效的物件');
   const propertyId = input.property_id;

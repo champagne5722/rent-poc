@@ -5,6 +5,7 @@ import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
 import type { ContractFields } from '../types';
 import { copyMandateItems, getMandateItems, replaceMandateItems } from './repository';
+import { newUlid } from '../pg/ulid';
 import type { MandateItem } from './index';
 
 // PGlite（app_rw），組織 A 與 B 各一份。介面第一個參數是 tx，合約 ID 是 ULID。
@@ -22,15 +23,21 @@ const inB = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: 
 const newDraft = (run: typeof inA = inA) =>
   run((tx) => createContract(tx, { property_id: null, fields: {} as ContractFields, contract_type: 'management' }));
 
+// 清單的列指向租賃單位（MIL-212）：新列必填，租賃單位是 registry 的父列，每個測試重建
+let ITEMS: MandateItem[];
+
 beforeEach(async () => {
   await kit.reset();
   contractId = await newDraft();
+  const units = [newUlid(), newUlid()];
+  await inA(async (tx) => {
+    for (const unit of units) await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), unit, '清單測試地址']);
+  });
+  ITEMS = [
+    { propertyId: '7', rentalUnitId: units[0], propertyName: '信義小宅', propertyAddress: '台北市信義區松仁路 1 號', scopes: ['rent_collection', 'repair'] },
+    { propertyId: '9', rentalUnitId: units[1], propertyName: '大安套房', propertyAddress: '台北市大安區和平東路 2 號', scopes: ['handover'] },
+  ];
 });
-
-const ITEMS: MandateItem[] = [
-  { propertyId: '7', propertyName: '信義小宅', propertyAddress: '台北市信義區松仁路 1 號', scopes: ['rent_collection', 'repair'] },
-  { propertyId: '9', propertyName: '大安套房', propertyAddress: '台北市大安區和平東路 2 號', scopes: ['handover'] },
-];
 
 describe('委託標的清單的 repository：第一個參數是 tx，ID 是字串', () => {
   it('沒有清單時回空陣列', async () => {

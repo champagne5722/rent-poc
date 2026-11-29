@@ -7,9 +7,9 @@
 // 簽章紀錄（MIL-70）由合約訂閱者的 `onSent` 在送簽交易內寫入，資料走 `signing.send` 的 `context`。
 
 import { getContract } from '../contracts';
-import type { LeasingAuthoritySendFacts } from '../leasing-authority/preconditions';
+import type { LeasingAuthoritySendFactsInput } from '../leasing-authority/preconditions';
 import { loadCoOwnerConsentFacts } from '../ownership/consent-facts';
-import type { CoOwnerConsentFacts } from '../ownership/consent-threshold';
+import type { CoOwnerConsentFactsInput } from '../ownership/consent-threshold';
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import type { PdfPageMap } from '../pdf-layout';
 import type { PracticeRegistryResolution } from '../practice-registry';
@@ -49,12 +49,12 @@ export interface SendInputs {
    * 這個組織對合約的物件有沒有已驗證的所有權節點（MIL-205，ADR-0028 決議 5）。
    * 由 `loadSendInputs` 從伺服器端的合約與物件載入。合約類型不綁物件時是 undefined，不檢查。
    */
-  leasingAuthority?: LeasingAuthoritySendFacts;
+  leasingAuthority?: LeasingAuthoritySendFactsInput;
   /**
    * 共有人的同意門檻（MIL-226）。由 `loadSendInputs` 從伺服器端的合約與物件載入。
    * 轉租、委託管理與沒有物件的合約是 undefined，不檢查。
    */
-  coOwnerConsent?: CoOwnerConsentFacts;
+  coOwnerConsent?: CoOwnerConsentFactsInput;
 }
 
 export async function loadSendInputs(tx: OrgTx, contractId: string): Promise<SendInputs> {

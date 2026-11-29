@@ -1,11 +1,13 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
+import { currentNotice, latestConsent, NOTICE_CATALOG } from '@/lib/consent';
 import { getFileStore } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
 import { deleteTranscriptFiles } from '@/lib/mandate-requests/files';
 import {
   NOT_OWNER_ORG_MESSAGE,
   NO_UNITS_MESSAGE,
+  PRINCIPAL_NOTICE_REQUIRED_MESSAGE,
   PROPERTY_NOT_ESTABLISHED_MESSAGE,
   REQUEST_EXPIRED_MESSAGE,
   REQUEST_NOT_FOUND_MESSAGE,
@@ -19,6 +21,8 @@ import { isUlid } from '@/lib/pg/ulid';
 
 type Ctx = { params: Promise<{ id: string }> };
 
+const PRINCIPAL_NOTICE = 'request_principal_sharing' as const;
+
 const MAX_UNITS = 100;
 
 /**
@@ -28,6 +32,7 @@ const MAX_UNITS = 100;
  * 錯誤：404 申請不是這個組織的（含不存在），或有租賃單位不是這個組織的（code unit_not_found）。
  * 400 沒選租賃單位。409 申請已失效（expired）、已送出或已結束（not_pending）、
  * 租賃單位已有進行中的申請、有效的委託或有效的包租（units_unavailable，訊息固定，不提是哪一家業者）。
+ * 409 沒有同意目前版本的「申請送出者資料告知」（principal_notice_required，MIL-212）：先 POST /api/mandate-requests/[id]/principal-notice。
  * 409 物件尚未成立（property_not_established，MIL-224）：選的租賃單位是自己的，但物件還沒成立，或自己的所有權節點不是已核對。
  * 還沒交謄本、核對中、核對沒通過、被個案擋住、節點已失效都是這一個回應，整份不送出，不通知業者。
  * 判定在資料庫函式（registry.submit_mandate_request 與 registry.submittable_unit_ids），這裡只翻譯結果。
@@ -45,7 +50,16 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.submit', { type: 'org' });
     if (rc.orgKind !== 'owner') return jsonError(403, NOT_OWNER_ORG_MESSAGE);
-    const result = await submitMandateRequest(tx, id, raw as string[], now);
+    // 屋主必須已同意目前版本的「申請送出者資料告知」（MIL-212）：業者接受後會看到送出者的姓名與 email。
+    // 同意紀錄是針對這份申請記的（relatedTo）。沒同意時什麼都不寫，申請維持待屋主送出
+    const notice = currentNotice(NOTICE_CATALOG, PRINCIPAL_NOTICE);
+    const consent = await latestConsent(tx, { notice: PRINCIPAL_NOTICE, subject: { partyId: rc.partyId }, relatedTo: { type: 'mandate_request', id } });
+    const agreed = consent?.decision === 'agree' && consent.isCurrentVersion;
+    // 申請不存在或不是這個組織的：照原本的回應（404），不因為沒同意告知而不同
+    if (!agreed && (await getOwnerRequest(tx, id, now))) {
+      return jsonError(409, PRINCIPAL_NOTICE_REQUIRED_MESSAGE, 'principal_notice_required');
+    }
+    const result = await submitMandateRequest(tx, id, raw as string[], now, agreed ? notice.version : null);
     switch (result.outcome) {
       case 'submitted': {
         releasedKey = result.releasedObjectKey;
