@@ -1,5 +1,6 @@
 import path from 'path';
 import { createContractSubscriber } from '../contract-signing';
+import { createCertificateSubscriber } from '../inspection-certificates/subscriber';
 import { DATA_DIR } from '../db';
 import { getFileStore } from '../file-store';
 import { dsClientSecret, dsFetch, isMockMode, verifySignersEnabled } from '../dottedsign';
@@ -24,15 +25,19 @@ export const signing = createSigningModule({
         verifySigners: verifySignersEnabled(),
       }),
   // 一種簽署標的一個訂閱者。沒註冊的種類，模組回 404「不支援的簽署標的」。
-  // 點交證明、押金結算單、退還證明的訂閱者在 E 線 MIL-137、138、139 完成後加在這裡
-  // （handover_certificate、deposit_settlement、deposit_refund_certificate）。
-  subscribers: { contract: createContractSubscriber() },
+  // 點交證明的訂閱者在 MIL-138 段二加入。押金結算單、退還證明的訂閱者在 E 線 MIL-137、139 完成後加在這裡
+  // （deposit_settlement、deposit_refund_certificate）。
+  subscribers: { contract: createContractSubscriber(), handover_certificate: createCertificateSubscriber() },
   // 已簽 PDF 與 Audit Trail File。本機是 data/files/signed-document/，demo 是 Cloud Storage（FILE_STORE=gcs）
   files: getFileStore('signed-document'),
 });
 
 export function contractSubject(id: string): SigningSubject {
   return { type: 'contract', id };
+}
+
+export function certificateSubject(id: string): SigningSubject {
+  return { type: 'handover_certificate', id };
 }
 
 // 下載端點共用：拒絕時回模組給的狀態碼與訊息，成功時回檔案本體與下載檔名

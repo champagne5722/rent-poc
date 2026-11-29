@@ -431,8 +431,8 @@ describe('業者建的分租單位跟著申請失效', () => {
       (await failure(() => asPractice((tx) =>
         tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, 'n', 'a', $4)`, [newUlid(), practiceOrg, own.unitId, request.id]))))?.code,
     ).toBe('42501');
-    // 改、刪來源列
-    expect((await failure(() => asPractice((tx) => tx.query(`UPDATE org.properties SET name = 'x' WHERE id = $1`, [sublet.propertyId]))))?.code).toBe('42501');
+    // 改、刪來源列。因為申請建的分租單位列的內容欄位，業者能改（0112，MIL-212 資料段二）；來源欄位不能
+    expect(await failure(() => asPractice((tx) => tx.query(`UPDATE org.properties SET name = 'x' WHERE id = $1`, [sublet.propertyId])))).toBeNull();
     expect((await failure(() => asPractice((tx) => tx.query(`UPDATE org.properties SET source_request_id = NULL WHERE id = $1`, [sublet.propertyId]))))?.code).toBe('42501');
     // 已成立的物件不得刪除（0088 的觸發器先擋，55000）。來源列的刪除另有 42501
     expect(['42501', '55000']).toContain((await failure(() => asPractice((tx) => tx.query('DELETE FROM org.properties WHERE id = $1', [sublet.propertyId]))))?.code);

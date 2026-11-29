@@ -4,8 +4,10 @@ import {
   decideCaseTransition,
   type CaseInput,
   type CaseSnapshot,
+  type OutboxTask,
 } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
+import { endMandate } from './mandate-end';
 import { getCase, insertCaseEvent } from './repository';
 import { CaseNotFound, CaseVersionConflict, type CaseActor, type CaseRecord, type DispatchResult } from './types';
 
@@ -18,8 +20,8 @@ import { CaseNotFound, CaseVersionConflict, type CaseActor, type CaseRecord, typ
 //   由 webhook 的 inbox 重試。呼叫端有顯示畫面時，可以傳 expectedVersion 擋下「按下去時畫面已過期」。
 // - 案件拒絕輸入時不丟錯：寫 input_rejected 事件並回 { ok: false }。合約的轉移照常提交，法律事實優先（決議 11）。
 //   通知屋主或出租人的站內通知模組不在這條線，等通知模組併入後由呼叫端掛上。
-// - 純函式回傳的 outbox 任務：audit_unsettled_close 在這裡寫成稽核事件。其餘任務（委託連結、關閉受託人 valid_period、
-//   通知屋主移交）屬委託管理案件，由 MIL-119 處理，原樣放在回傳值裡，不會被吞掉。
+// - 純函式回傳的 outbox 任務：audit_unsettled_close 在這裡寫成稽核事件。關閉受託人 valid_period 與通知屋主移交在這裡處理
+//   （`endMandate`，MIL-212 資料段二）。委託連結（link_managed_lease_cases）仍由呼叫端或之後的票處理，原樣放在回傳值裡，不會被吞掉。
 
 export interface DispatchOptions {
   /** 時間由呼叫端傳入。預設是現在。 */
@@ -95,6 +97,12 @@ export async function dispatch(
     toState: decision.state,
     actorPartyId,
   });
+
+  // 委託管理案件終止或到期的收尾（MIL-212 資料段二）：關閉受託人在連結案件的成員有效期，通知屋主。同一個交易，只做一次
+  const closing = decision.outbox.find((task): task is Extract<OutboxTask, { type: 'close_mandatary_valid_period' }> => task.type === 'close_mandatary_valid_period');
+  if (closing) {
+    await endMandate(tx, closing.mandateCaseId, { notifyMandator: decision.outbox.some((task) => task.type === 'notify_mandator_handover') });
+  }
 
   for (const task of decision.outbox) {
     if (task.type === 'audit_unsettled_close') {

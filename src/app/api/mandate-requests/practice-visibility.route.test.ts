@@ -319,8 +319,10 @@ describe('接受之後：業者讀得到物件', () => {
     expect(created.status).toBe(201);
     const subletId = (await json(created)).data.id as string;
     const equipment = JSON.stringify([{ name: '冷氣', quantity: 1 }]);
-    // 已建的列有來源：業者不能改，連設備也一樣
-    await expect(sqlAs(practice, 'UPDATE org.properties SET equipment = $2::jsonb WHERE id = $1', [subletId, equipment])).rejects.toMatchObject({ code: '42501' });
+    // 已建的列有來源：內容欄位（含設備）業者能改（0112，MIL-212 資料段二），來源欄位不能改
+    await sqlAs(practice, 'UPDATE org.properties SET equipment = $2::jsonb WHERE id = $1', [subletId, equipment]);
+    expect(await sqlAs(practice, 'SELECT equipment, source_request_id FROM org.properties WHERE id = $1', [subletId])).toEqual([{ equipment: JSON.parse(equipment), source_request_id: s.id }]);
+    await expect(sqlAs(practice, 'UPDATE org.properties SET source_request_id = NULL WHERE id = $1', [subletId])).rejects.toMatchObject({ code: '42501' });
     // 申請有效時，在業者自己建的單位上建帶設備的列：閘放行
     const [{ rental_unit_id: wholeUnit }] = await sqlAs<{ rental_unit_id: string }>(practice, 'SELECT rental_unit_id FROM org.properties WHERE id = $1', [row.id]);
     const unitId = newUlid();

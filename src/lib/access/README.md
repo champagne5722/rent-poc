@@ -71,7 +71,7 @@
 
 ### 已知的取捨，載入事實時要注意
 
-- **委託終止後、移交生效前。** 受託人組織仍是主辦組織成員。非代操作的動作（讀取、`contract.draft_send`、`case_member.manage`、`handover.initiate`）不查委託，仍會通過。十個代操作動作（ADR-0023 決議 7 的六個，加 MIL-135 的 `inspection.record`，加 MIL-136 的 `inspection.demand_notice`、`inspection.deem_complete`、`move_out.cancel`）由 `mandateCaseActive` 擋下。ADR-0023 決議 4 規定這段期間關閉受託人在連結案件的成員 `valid_period`，載入者必須據此把 `isHostOrgMember` 設為 `false`，或在 `onBehalf` 之外另加事實。MIL-119 接線時決定。
+- **委託終止後、移交生效前。** 受託人組織仍是主辦組織成員。非代操作的動作（讀取、`contract.draft_send`、`case_member.manage`、`handover.initiate`）不查委託，仍會通過。十個代操作動作（ADR-0023 決議 7 的六個，加 MIL-135 的 `inspection.record`，加 MIL-136 的 `inspection.demand_notice`、`inspection.deem_complete`、`move_out.cancel`）由 `mandateCaseActive` 擋下。ADR-0023 決議 4 規定這段期間關閉受託人在連結案件的成員 `valid_period`：MIL-212 資料段二在 `dispatch()` 處理 `close_mandatary_valid_period`（`src/lib/case-store/mandate-end.ts`），並通知屋主。載入者沒有把 `isHostOrgMember` 設為 `false`：委託管理案件不在生效中時，`registry.on_behalf_mandate` 回零列，`onBehalf` 是 `null`，代操作動作一律回 `no_mandate_link`。
 - **`case_member.manage` 在代管案件。** 只有主辦組織（受託人）得更新，屋主（`lessor` 關係）無此權限。ADR-0023 決議 5 的「出租人或受託人」在代管案件對應主辦組織。屋主若要更新承租人 email，必須另開動作。
 - **`handover.initiate` 在委託管理案件。** 只在 `active` 允許。委託已 `terminated` 或 `expired` 後，委託人從連結的代管租賃案件（`lessor` 關係）發起。
 - **允許狀態是推論。** P0-09 與 ADR 沒有逐動作寫案件狀態。`ledger.*`、`repair.*` 在 `active`、`move_out`、`settling`，`inspection.confirm` 在 `active`、`move_out`，`move_out.start` 只在 `active`，`deposit.dispute` 在 `move_out`、`settling`，是依 ADR-0016 決議 3、6、7 推出。E 線 spec 若不同，改 `ACTIONS` 該列與測試預期表。
@@ -154,7 +154,7 @@ async function authorize(t: Tx, action: ActionId, object: AuthObject): Promise<v
 | `caseFacts.kind`、`state`、`businessType` | `cases` |
 | `isHostOrgMember` | `ctx.orgId === cases.org_id` |
 | `relations` | `case_members` 以 `ctx.partyId` 經 `self_read` 查，只取 `valid_period` 含 `now` 的列 |
-| `onBehalf` | 只在 `managed` 案件載入：連結的委託管理案件狀態、委託標的清單、D 線的委託範圍查詢函式、`practiceRegistry` 的業別與可簽章專任管理人員 |
+| `onBehalf` | 只在代管租賃案件、主辦組織成員、動作標了 `onBehalfScope` 時載入（MIL-212 資料段二，`src/lib/authorize/on-behalf-facts.ts`）。委託事實來自資料庫函式 `registry.on_behalf_mandate`（申請已完成且仍有效、委託管理案件生效中、合約已完成、單位在清單上），業者資格來自 `registry.my_registration()` 與任職。沒有有效的委託是 `null`。清單存的範圍字串 `handover` 對應動作表的 `inspection` |
 
 物件不存在時，`authorize()` 直接丟 `Forbidden`，不呼叫 `decideAccess`。物件層級的過濾（例如 `report.read_owner` 只回自己的報表、承租人限自己的案件）由載入事實與查詢條件負責，`decideAccess` 只回答「這個身分能不能對這個案件做這個動作」。
 

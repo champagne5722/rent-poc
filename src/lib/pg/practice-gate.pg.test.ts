@@ -199,7 +199,8 @@ describe.skipIf(!adminUrl)('業者的閘與守門觸發器補洞（真實 Postgr
     });
     const code = (fn: () => Promise<unknown>) => failure(fn).then((f) => f?.code);
     expect(await code(() => asPractice((tx) => tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, 'n', 'a', $4)`, [newUlid(), practiceOrg, own.unitId, id])))).toBe('42501');
-    expect(await code(() => asPractice((tx) => tx.query(`UPDATE org.properties SET name = 'x' WHERE id = $1`, [sublet.propertyId])))).toBe('42501');
+    // 因為申請建的分租單位列的內容欄位，業者能改（0112，MIL-212 資料段二）；來源欄位不能
+    expect(await code(() => asPractice((tx) => tx.query(`UPDATE org.properties SET name = 'x' WHERE id = $1`, [sublet.propertyId])))).toBeUndefined();
     expect(await code(() => asPractice((tx) => tx.query('UPDATE org.properties SET source_request_id = NULL WHERE id = $1', [sublet.propertyId])))).toBe('42501');
     expect(['42501', '55000']).toContain(await code(() => asPractice((tx) => tx.query('DELETE FROM org.properties WHERE id = $1', [sublet.propertyId]))));
     expect(await code(() => asPractice((tx) => tx.query('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [own.propertyId, sublet.unitId])))).toBe('42501');

@@ -133,9 +133,12 @@ describe.skipIf(!adminUrl)('簽署標的泛化（真實 PostgreSQL）', () => {
       ))).rejects.toThrow(/row-level security/i);
     });
 
-    it('段一只放行合約：其他種類的列被形狀 CHECK 擋下', async () => {
+    it('0111 之後放行點交證明：沒有對應的點交證明時被外鍵擋下。還沒做的種類與混合形狀仍被形狀 CHECK 擋下', async () => {
       await expect(
         insertRecord(orgA, signerA, { subject_type: 'handover_certificate', contract_id: null, other_subject_id: newUlid() }),
+      ).rejects.toThrow(/signature_records_other_subject_fkey|foreign key/i);
+      await expect(
+        insertRecord(orgA, signerA, { subject_type: 'deposit_settlement', contract_id: null, other_subject_id: newUlid() }),
       ).rejects.toThrow(/subject_shape/);
       await expect(insertRecord(orgA, signerA, { other_subject_id: newUlid() })).rejects.toThrow(/subject_shape/);
     });
@@ -188,9 +191,12 @@ describe.skipIf(!adminUrl)('簽署標的泛化（真實 PostgreSQL）', () => {
       await expect(insertLapse(orgA, signerA, { contract_id: contractB })).rejects.toThrow(/foreign key/i);
     });
 
-    it('段一只放行合約', async () => {
+    it('0111 之後放行點交證明：沒有對應的點交證明時被外鍵擋下。還沒做的種類仍被形狀 CHECK 擋下', async () => {
       await expect(
         insertLapse(orgA, signerA, { subject_type: 'handover_certificate', contract_id: null, other_subject_id: newUlid() }),
+      ).rejects.toThrow(/signing_lapses_other_subject_fkey|foreign key/i);
+      await expect(
+        insertLapse(orgA, signerA, { subject_type: 'deposit_refund_certificate', contract_id: null, other_subject_id: newUlid() }),
       ).rejects.toThrow(/subject_shape/);
     });
 

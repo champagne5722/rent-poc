@@ -135,27 +135,25 @@ describe('一個委託管理案件涵蓋清單上的每個單位', () => {
     expect(await validFor(done.requestId, done.c)).toBe(false);
   });
 
-  it('送出之前清單改了，鏡像跟著改：刪掉一列，那個單位在完成後無效', async () => {
+  it('完成之前清單改了，鏡像跟著改：刪掉一列，那個單位在完成後無效', async () => {
     const { a, b, requestId, finish } = await threeUnits();
     const caseId = await seedCase(requestId, a, { caseKind: 'management' });
     const contractId = await currentContractOf(caseId);
     await addItem(contractId, b, 1);
-    await finish();
-    await setCaseState(practiceOrg, caseId, 'active');
-    expect(await validFor(requestId, b)).toBe(true);
+    expect(await mirror(caseId)).toEqual([a, b].sort());
     // 草稿合約還是 draft（種子的合約沒有送出），業者改清單
     await asPractice((tx) => tx.query('DELETE FROM org.contract_mandate_items WHERE contract_id = $1 AND rental_unit_id = $2', [contractId, b]));
     expect(await mirror(caseId)).toEqual([a]);
+    await finish();
+    await setCaseState(practiceOrg, caseId, 'active');
     expect(await validFor(requestId, b)).toBe(false);
     expect(await validFor(requestId, a)).toBe(true);
   });
 
-  it('案件改指向另一份合約：鏡像照新合約的清單重建', async () => {
+  it('案件改指向另一份合約：鏡像照新合約的清單重建（完成之前）', async () => {
     const { a, b, requestId, finish } = await threeUnits();
     const caseId = await seedCase(requestId, a, { caseKind: 'management' });
     const first = await currentContractOf(caseId);
-    await finish();
-    await setCaseState(practiceOrg, caseId, 'active');
     // 新的草稿合約只有 b：a 不再被案件涵蓋
     const second = newUlid();
     await asPractice(async (tx) => {
@@ -169,8 +167,29 @@ describe('一個委託管理案件涵蓋清單上的每個單位', () => {
     });
     expect(first).not.toBe(second);
     expect(await mirror(caseId)).toEqual([b]);
+    await finish();
+    await setCaseState(practiceOrg, caseId, 'active');
     expect(await validFor(requestId, a)).toBe(false);
     expect(await validFor(requestId, b)).toBe(true);
+  });
+
+  it('申請完成之後清單與案件的目前合約凍結（0112）：新增、修改、刪除與改指向都被擋下', async () => {
+    const { a, b, requestId, finish } = await threeUnits();
+    const caseId = await seedCase(requestId, a, { caseKind: 'management' });
+    const contractId = await currentContractOf(caseId);
+    await addItem(contractId, b, 1);
+    await finish();
+    await setCaseState(practiceOrg, caseId, 'active');
+    const blocked = async (sql: string, params: unknown[]) => (await failure(() => asPractice((tx) => tx.query(sql, params))))?.code;
+    expect(await blocked('DELETE FROM org.contract_mandate_items WHERE contract_id = $1 AND rental_unit_id = $2', [contractId, b])).toBe('42501');
+    expect(await blocked(`UPDATE org.contract_mandate_items SET scopes = '["repair"]'::jsonb WHERE contract_id = $1`, [contractId])).toBe('42501');
+    expect(await blocked('UPDATE org.cases SET current_contract_id = NULL WHERE id = $1', [caseId])).toBe('42501');
+    // 合約的狀態業者自己能寫，改回草稿也不能解凍清單
+    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [contractId]));
+    expect(await blocked(`UPDATE org.contract_mandate_items SET scopes = '["repair"]'::jsonb WHERE contract_id = $1`, [contractId])).toBe('42501');
+    // 把合約的案件清成空值再改，也不能解凍：看的是「哪個案件把它當目前合約」
+    await asPractice((tx) => tx.query('UPDATE org.contracts SET case_id = NULL WHERE id = $1', [contractId]).catch(() => null));
+    expect(await blocked(`UPDATE org.contract_mandate_items SET scopes = '["repair"]'::jsonb WHERE contract_id = $1`, [contractId])).toBe('42501');
   });
 
   it('包租案件一個單位一個案件，行為不變', async () => {

@@ -1,7 +1,8 @@
-import { actionForUncasedObject, type AccessFacts, type ActionId, type CaseAccessFacts } from '../access';
+import { ACTIONS, actionForUncasedObject, type AccessFacts, type ActionId, type CaseAccessFacts } from '../access';
 import type { BusinessType, CaseMemberRelation, LeaseCaseState, ManagementCaseState, StatutoryCaseKind } from '../cases';
-import type { Tx } from '../pg/with-tx';
+import type { OrgTx, Tx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
+import { loadOnBehalfFacts } from './on-behalf-facts';
 import type { AuthObject } from './types';
 
 // 載入 decideAccess 需要的事實（MIL-108，ADR-0023 決議 6）。
@@ -49,11 +50,11 @@ async function resolveObject(t: Tx, rc: RequestContext, object: AuthObject): Pro
  * - 成員關係只取查詢時點 `valid_period` 有效的列（資料庫的 `now()`，與讀取政策同一個時鐘）。
  *   委託終止後受託人的列已關閉，結案不關閉（ADR-0016 決議 15）。
  * - 主辦組織成員：目前脈絡是組織脈絡，且組織就是案件的 `org_id`。
- * - 代管案件的 `onBehalf` 是 `null`，代操作動作回 `no_mandate_link`（拒絕，不放行）。
- *   委託事實的載入屬 MIL-116 與 MIL-119。
+ * - 代管案件的 `onBehalf`：目前身分是主辦組織的成員，而且交易是組織脈絡時，由 `loadOnBehalfFacts` 載入（MIL-212 資料段二）。
+ *   沒有有效的委託、不是主辦組織成員、不是組織脈絡（例如案件成員的交易）時是 `null`，代操作動作回 `no_mandate_link`（拒絕，不放行）。
  * - 事實欄位來源見 `src/lib/access/README.md`。
  */
-async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string): Promise<CaseAccessFacts> {
+async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, needsOnBehalf: boolean): Promise<CaseAccessFacts> {
   const { rows } = await t.query<{
     org_id: string;
     kind: 'lease' | 'management';
@@ -85,7 +86,11 @@ async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string): Promise
     state: row.state as LeaseCaseState,
     caseKind: row.case_kind,
     businessType: row.business_type,
-    onBehalf: null,
+    // 只有代管租賃案件的主辦組織路徑用得到。其餘一律不查，不讀委託管理案件
+    onBehalf:
+      needsOnBehalf && row.case_kind === 'lease' && row.business_type === 'managed' && base.isHostOrgMember && t.kind === 'org'
+        ? await loadOnBehalfFacts(t as OrgTx, caseId)
+        : null,
     ...base,
   };
 }
@@ -115,5 +120,8 @@ export async function loadAccessFacts(
     if (effective === null) return { ok: false, reason: 'no_case' };
     return { ok: true, facts: { orgRole, caseFacts: null }, action: effective };
   }
-  return { ok: true, facts: { orgRole, caseFacts: await loadCaseFacts(t, rc, resolved.caseId) }, action };
+  // 動作表標了委託範圍的動作才需要委託事實。其他動作不多查
+  const rule = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
+  const needsOnBehalf = rule !== null && rule.scope === 'case' && rule.onBehalfScope !== null;
+  return { ok: true, facts: { orgRole, caseFacts: await loadCaseFacts(t, rc, resolved.caseId, needsOnBehalf) }, action };
 }

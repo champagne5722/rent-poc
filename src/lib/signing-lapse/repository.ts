@@ -4,7 +4,7 @@
 // 不傳 org_id：INSERT 取交易的 app.org_id。查詢另外帶 org_id 條件，只認目前組織（MIL-115）。
 //
 // 前四個函式在簽署模組的交易內被訂閱者呼叫（`onOutcome`），與簽署進度同一個交易。
-// 它們收簽署標的（種類加 ID）。表有標的種類欄（db/migrations/0103）：段一只放行合約，點交證明在段二接上。
+// 它們收簽署標的（種類加 ID）。表有標的種類欄（db/migrations/0103）：0111 起放行合約與點交證明。
 // `listSigningLapses` 的回應帶 contractId，只讀合約。
 // 另外兩個（`hasVoidPendingLapse`、`markVoidFailed`）在 `afterOutcome` 內，經 tools.inOrg 開的短交易呼叫。
 

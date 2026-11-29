@@ -212,6 +212,22 @@ export async function findCoveringMandateCase(tx: OrgTx, rentalUnitId: string): 
   return row ? { id: row.id, state: row.state, coversRentalUnit: true } : null;
 }
 
+/**
+ * 委託管理案件目前有效的委託人（`mandator` 成員）的 party ID。沒有回 null。
+ * 只看目前組織自己的案件。代管的租賃案件的出租人由它決定（MIL-212 資料段二）。
+ */
+export async function getMandatorPartyId(tx: OrgTx, mandateCaseId: string): Promise<string | null> {
+  const { rows } = await tx.query<{ party_id: string }>(
+    `SELECT m.party_id FROM org.case_members m
+       JOIN org.cases k ON k.org_id = m.org_id AND k.id = m.case_id
+      WHERE m.case_id = $1 AND m.org_id = current_setting('app.org_id', true) AND k.kind = 'management'
+        AND m.relation = 'mandator' AND upper_inf(m.valid_period)
+      ORDER BY m.id LIMIT 1`,
+    [mandateCaseId],
+  );
+  return rows[0]?.party_id ?? null;
+}
+
 /** 案件的目前合約改指向另一份合約。不寫事件，事件由呼叫端的 `attachContract` 寫。 */
 export async function setCurrentContract(tx: OrgTx, caseId: string, contractId: string, now: Date): Promise<void> {
   const { rows } = await tx.query(
