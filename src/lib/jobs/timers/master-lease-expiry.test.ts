@@ -58,40 +58,47 @@ async function seedSublease(masterId: string, title: string, state = 'active', o
 const notices = (orgId: string) =>
   inOrg(orgId, async (tx) => (await tx.query<{ title: string; body: string; link_path: string; kind: string; recipient_party_id: string | null }>(`SELECT title, body, link_path, kind, recipient_party_id FROM org.notifications ORDER BY created_at, id`)).rows);
 
-describe('master_lease_expiry：到期前 60 日與 30 日、到期隔天', () => {
-  it('到期前 61 日：不通知。第 60 日起通知一次，重跑與補跑不重複', async () => {
+describe('master_lease_expiry：到期前 30 日與到期隔天', () => {
+  it('到期前 31 日：不通知。第 30 日起通知一次，重跑與補跑不重複', async () => {
     const masterId = await seedMaster();
-    expect(await scan('2029-10-31')).toMatchObject({ fired: 0, failed: 0 });
+    expect(await scan('2029-11-30')).toMatchObject({ fired: 0, failed: 0 });
     expect(await notices(kit.orgA)).toEqual([]);
 
-    expect(await scan('2029-11-01')).toMatchObject({ fired: 1, failed: 0 });
+    expect(await scan('2029-12-01')).toMatchObject({ fired: 1, failed: 0 });
     const [n] = await notices(kit.orgA);
     expect(n).toMatchObject({ kind: MASTER_LEASE_EXPIRY_NOTICE_KIND, title: '包租合約即將到期', link_path: `/cases/${masterId}`, recipient_party_id: null });
     expect(n.body).toContain('包租合約的租期到 2029-12-31 為止，當日仍有效');
-    // 重跑與補跑（隔幾天才掃到、仍在 60 日區間內）仍是同一把冪等鍵
-    expect(await scan('2029-11-01')).toMatchObject({ fired: 0, skipped: 1 });
-    expect(await scan('2029-11-20')).toMatchObject({ fired: 0, skipped: 1 });
+    // 重跑與補跑（隔幾天才掃到、仍在 30 日區間內）仍是同一把冪等鍵
+    expect(await scan('2029-12-01')).toMatchObject({ fired: 0, skipped: 1 });
+    expect(await scan('2029-12-20')).toMatchObject({ fired: 0, skipped: 1 });
     expect(await notices(kit.orgA)).toHaveLength(1);
   });
 
-  it('到期前 30 日起通知一次，到期當天不再多一則；到期隔天通知已到期，不寫自動終止', async () => {
+  it('沒有到期前 60 日的提醒：第 60 日到第 31 日都不通知', async () => {
     await seedMaster();
-    await scan('2029-11-01');
+    for (const day of ['2029-11-01', '2029-11-15', '2029-11-30']) {
+      expect(await scan(day)).toMatchObject({ fired: 0, failed: 0 });
+    }
+    expect(await notices(kit.orgA)).toEqual([]);
+  });
+
+  it('到期當天不再多一則；到期隔天通知已到期，不寫自動終止', async () => {
+    await seedMaster();
     expect(await scan('2029-12-01')).toMatchObject({ fired: 1 });
     expect(await scan('2029-12-31')).toMatchObject({ fired: 0, skipped: 1 });
-    expect(await notices(kit.orgA)).toHaveLength(2);
+    expect(await notices(kit.orgA)).toHaveLength(1);
 
     expect(await scan('2030-01-01')).toMatchObject({ fired: 1 });
     const all = await notices(kit.orgA);
-    expect(all).toHaveLength(3);
-    expect(all[2].title).toBe('包租合約已到期');
-    expect(all[2].body).toContain('租期已在 2029-12-31 屆滿');
-    expect(all[2].body).toContain('不能再建立新的轉租案件，也不能再送簽轉租合約');
-    expect(all[2].body).toContain('不會被自動終止');
+    expect(all).toHaveLength(2);
+    expect(all[1].title).toBe('包租合約已到期');
+    expect(all[1].body).toContain('租期已在 2029-12-31 屆滿');
+    expect(all[1].body).toContain('不能再建立新的轉租案件，也不能再送簽轉租合約');
+    expect(all[1].body).toContain('不會被自動終止');
     expect(await scan('2030-03-01')).toMatchObject({ fired: 0 });
   });
 
-  it('包租案件到期前 30 日內才生效：只有一則「即將到期」，沒有 60 日那一則', async () => {
+  it('包租案件到期前 30 日內才生效：只有一則「即將到期」', async () => {
     await seedMaster();
     expect(await scan('2029-12-10')).toMatchObject({ fired: 1 });
     expect(await notices(kit.orgA)).toHaveLength(1);

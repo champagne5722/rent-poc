@@ -105,11 +105,16 @@ describe('屋主組織建約（有案件的路）', () => {
     expect(bodies[0]).toEqual(BLOCKED);
   });
 
-  it('呼叫端不能繞過：分流條件說承租人是包租業者（過渡路徑）也一樣被擋', async () => {
-    const propertyId = await createPropertyAt(kit, 'pending_verification');
-    const res = await create(propertyId, { routing: { caseKind: 'master_lease', brokerMediated: false } });
-    expect(await snap(res)).toEqual(BLOCKED);
+  // 舊的過渡路徑（屋主組織用分流條件建包租案件）已在 MIL-211 資料段二乙關閉：不論物件有沒有核對，都是同一個 400
+  it('分流條件說承租人是包租業者（舊的過渡路徑）：回 400 與 case_kind_required，不論物件有沒有核對，沒有建任何資料', async () => {
+    const routing = { caseKind: 'master_lease', brokerMediated: false };
+    const unverified = await snap(await create(await createPropertyAt(kit, 'pending_verification'), { routing }));
+    const verified = await snap(await create(await createPropertyAt(kit, 'verified'), { routing }));
+    expect(unverified.status).toBe(400);
+    expect(JSON.parse(unverified.body).code).toBe('case_kind_required');
+    expect(verified).toEqual(unverified);
     expect(await countRows('org.cases')).toBe(0);
+    expect(await countRows('org.contracts')).toBe(0);
   });
 });
 
@@ -134,10 +139,20 @@ describe('代管業者與包租業者的組織建約（沒有案件的路）', (
 
   it('已驗證：建立沒有案件的合約，合約不掛案件', async () => {
     const propertyId = await createPropertyAt(kit, 'verified');
-    const res = await create(propertyId, { routing: { caseKind: 'sublease', brokerMediated: false } });
+    const res = await create(propertyId);
     expect(res.status).toBe(201);
     expect(await countRows('org.contracts')).toBe(1);
     expect(await countRows('org.cases')).toBe(0);
+  });
+
+  it('分流條件說是轉租或包租（舊路徑）：回 400 與 case_kind_required，沒有建合約', async () => {
+    const propertyId = await createPropertyAt(kit, 'verified');
+    for (const caseKind of ['sublease', 'master_lease']) {
+      const res = await create(propertyId, { routing: { caseKind, brokerMediated: false } });
+      expect(res.status).toBe(400);
+      expect((await json(res)).code).toBe('case_kind_required');
+    }
+    expect(await countRows('org.contracts')).toBe(0);
   });
 });
 
