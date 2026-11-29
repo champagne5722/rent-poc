@@ -23,7 +23,7 @@ export const OWNER_NAME_REQUIRED_MESSAGE = '第一次使用請填屋主名稱';
 export const IDENTITY_NOT_CHOSEN_MESSAGE = '這個帳號有多個身分，請先切換成屋主身分再開啟連結';
 
 /** 租賃單位已被進行中的申請、有效的委託或有效的包租佔用。不提是哪一家業者，也不提是哪一種原因。 */
-export const UNITS_UNAVAILABLE_MESSAGE = '這個租賃單位已有進行中的申請或有效的委託，請先處理';
+export const UNITS_UNAVAILABLE_MESSAGE = '這個租賃單位已有進行中的申請或有效的委託。如果是有效的委託，請先終止現有的委託，或等委託期間屆滿';
 export const UNIT_NOT_FOUND_MESSAGE = '找不到這個租賃單位';
 export const NO_UNITS_MESSAGE = '請至少選一個租賃單位';
 /**
