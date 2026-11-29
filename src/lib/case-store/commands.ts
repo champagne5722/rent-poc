@@ -435,7 +435,9 @@ export async function createManagementCase(tx: OrgTx, input: NewManagementCaseFr
   const units = await listRequestUnits(tx, input.requestId);
   const preflight = units.length > 0 ? await findSourceRequest(tx, [input.requestId], units[0].rentalUnitId, 'management', null) : null;
   const principal = preflight === null ? null : await readRequestPrincipal(tx, input.requestId);
-  if (!principal || units.length === 0) throw new CaseCreationBlocked([{ code: SOURCE_REQUEST_INVALID_CODE, message: SOURCE_REQUEST_INVALID_MESSAGE }]);
+  if (units.length === 0 || preflight === null) throw new CaseCreationBlocked([{ code: SOURCE_REQUEST_INVALID_CODE, message: SOURCE_REQUEST_INVALID_MESSAGE }]);
+  // 預檢通過代表申請是呼叫者自己的、種類對、現在有效。這時讀不到委託人，原因只有委託人已不可用（MIL-212 補丁一），這個區分只對該業者可見
+  if (!principal) throw new CaseCreationBlocked([{ code: REQUEST_PRINCIPAL_UNAVAILABLE_CODE, message: REQUEST_PRINCIPAL_UNAVAILABLE_MESSAGE }]);
   // 每個單位都要通過平台核對。業者靠申請持有，核對結果由申請決定
   for (const unit of units) {
     if (!canCreateCase(await getOwnershipGate(tx, unit.rentalUnitId))) {

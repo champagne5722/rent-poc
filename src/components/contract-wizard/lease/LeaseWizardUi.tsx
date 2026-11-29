@@ -30,6 +30,7 @@ import type {
   ContractPartyRole,
   EquipmentAnnexRow,
   EquipmentVocabularyItem,
+  LeaseFamilyTerms,
   LeaseTermsFields,
 } from '@/lib/types';
 import { REPAIR_RESPONSIBILITIES, REPAIR_RESPONSIBILITY_LABELS } from '@/lib/types';
@@ -61,6 +62,9 @@ import { LEASE_FAMILY_EXTRA_CLAUSE_LABELS } from '@/lib/lease-family-clauses';
 import { currentTemplate, optionalClausesFor } from '@/lib/template-registry';
 import type { FieldsStepProps, PropertyStepProps, SummaryContext, WizardTypeUi } from '../types';
 import StatusAnnexEditor from '../StatusAnnexEditor';
+import { LeaseScopeCard, SubleaseMailingAddressField } from './LeaseFamilyTermsEditor';
+import { hasLeaseScope, hasSubleaseAddress, leaseTermsFormValuesOf, mergeLeaseTerms, type LeaseTermsFormValues } from './lease-terms-form';
+import { LEASE_SCOPE_TEXT, SUBLEASE_MAILING_ADDRESS_LABEL } from '@/lib/labels/lease-family-labels';
 import { TemplateNotice } from '../TemplateNotice';
 import styles from '../steps.module.css';
 
@@ -70,7 +74,7 @@ const OPTIONAL_CLAUSES = optionalClausesFor('lease');
  * 這個畫面服務的欄位形狀：租賃類合約（租賃、包租、轉租）共用的欄位，加上只有轉租合約與租賃合約才有的現況確認附件。
  * 包租合約與轉租合約沿用同一個畫面（MIL-199），只有標籤與條件依合約類型取，版面不變。
  */
-export type LeaseUiFields = LeaseTermsFields & { statusAnnex?: StatusAnnex };
+export type LeaseUiFields = LeaseTermsFields & { statusAnnex?: StatusAnnex; terms?: LeaseFamilyTerms };
 
 /** 租賃合約的畫面，沒有帶合約類型時的預設。 */
 const LEASE_TYPE: ContractType = 'lease';
@@ -405,6 +409,7 @@ function LeaseFieldsStep({
                   <Input disabled={partyBLocked} />
                 </Form.Item>
               </Col>
+              {hasSubleaseAddress(contractType) && <SubleaseMailingAddressField />}
             </Row>
             {practitionerSlot}
           </Card>
@@ -448,6 +453,8 @@ function LeaseFieldsStep({
               <Input.TextArea rows={3} placeholder="無則留空" />
             </Form.Item>
           </Card>
+
+          {hasLeaseScope(contractType) && <LeaseScopeCard form={form} />}
         </Flex>
       </Form>
 
@@ -527,6 +534,12 @@ function leaseSummaryItems(fields: LeaseUiFields, { labels }: SummaryContext, co
     { key: 'rent', label: '月租金', children: money(fields.rent) },
     { key: 'deposit', label: '押金', children: money(fields.deposit) },
     { key: 'lease', label: '租期', children: `${fields.startDate} ~ ${fields.endDate}` },
+    ...(hasLeaseScope(contractType)
+      ? [{ key: 'scope', label: LEASE_SCOPE_TEXT.summaryLabel, span: 2, children: fields.terms?.scope === 'part' ? LEASE_SCOPE_TEXT.summaryPart(fields.terms.scopeNote ?? '') : LEASE_SCOPE_TEXT.summaryWhole }]
+      : []),
+    ...(hasSubleaseAddress(contractType)
+      ? [{ key: 'partyBAddress', label: SUBLEASE_MAILING_ADDRESS_LABEL, span: 2, children: fields.terms?.partyB?.mailingAddress || '—' }]
+      : []),
     { key: 'payDay', label: '每月付款日', children: fields.payDay != null ? `${fields.payDay} 日` : '—' },
     { key: 'template', label: '範本', span: 2, children: `${templateLabel(fields, currentTemplate(contractType) ?? undefined)}（${currentTemplate(contractType)?.provider ?? '平台提供'}）` },
     ...(optionalClausesFor(contractType).length === 0
@@ -595,6 +608,8 @@ interface LeaseFormValues {
   endDate?: dayjs.Dayjs | null;
   payDay?: number | null;
   extra?: string;
+  /** 包租與轉租合約才有（MIL-211 畫面段甲）。 */
+  terms?: LeaseTermsFormValues;
 }
 
 /**
@@ -607,11 +622,11 @@ export function createLeaseWizardUi(contractType: ContractType): WizardTypeUi<Le
     FieldsStep: (props) => <LeaseFieldsStep {...props} contractType={contractType} />,
     ConfirmNotices: LeaseConfirmNotices,
     summaryItems: (fields, context) => leaseSummaryItems(fields, context, contractType),
-    ...leaseFormHandlers,
+    ...leaseFormHandlers(contractType),
   };
 }
 
-const leaseFormHandlers: Pick<WizardTypeUi<LeaseUiFields>, 'formValuesOf' | 'mergeFormValues' | 'partyFormValues'> = {
+const leaseFormHandlers = (contractType: ContractType): Pick<WizardTypeUi<LeaseUiFields>, 'formValuesOf' | 'mergeFormValues' | 'partyFormValues'> => ({
 
   formValuesOf(fields) {
     return {
@@ -625,17 +640,22 @@ const leaseFormHandlers: Pick<WizardTypeUi<LeaseUiFields>, 'formValuesOf' | 'mer
       endDate: fields.endDate ? dayjs(fields.endDate) : null,
       payDay: fields.payDay,
       extra: fields.extra,
+      ...(hasLeaseScope(contractType) ? { terms: leaseTermsFormValuesOf(fields.terms) } : {}),
     } satisfies LeaseFormValues;
   },
 
   // 把表單當下的值併回合約欄位快照（物件相關欄位在建立草稿時已帶入，不在表單編輯）
   mergeFormValues(base, values) {
     const v = values as LeaseFormValues;
-    return mergeEditableFields(base, {
+    const merged: LeaseUiFields = mergeEditableFields(base, {
       ...v,
       startDate: v.startDate ? v.startDate.format('YYYY-MM-DD') : '',
       endDate: v.endDate ? v.endDate.format('YYYY-MM-DD') : '',
     });
+    // terms 是巢狀路徑，表單值裡的 terms 只有範圍與通訊地址。其餘選項由 base 保留
+    const terms = mergeLeaseTerms(base.terms, v.terms, contractType);
+    if (terms) merged.terms = terms;
+    return merged;
   },
 
   partyFormValues(role: ContractPartyRole, person) {
@@ -645,7 +665,7 @@ const leaseFormHandlers: Pick<WizardTypeUi<LeaseUiFields>, 'formValuesOf' | 'mer
         : { tenantName: person.name, tenantEmail: person.email };
     return values;
   },
-};
+});
 
 export const leaseWizardUi = createLeaseWizardUi('lease');
 export const masterLeaseWizardUi = createLeaseWizardUi('master_lease');

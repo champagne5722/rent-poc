@@ -37,6 +37,8 @@ export interface CaseDetailData {
   canTerminate: boolean;
   /** 畫面用它決定要不要顯示「結束此案件」。代管租賃案件在生效中或退租中，呼叫者是主辦組織的管理員或屋主。「委託已無效」另看 `mandateEnded`。 */
   canRelease: boolean;
+  /** 畫面用它決定要不要顯示「補寄通知」（MIL-211）。轉租案件的主辦組織，管理員與業務人員。真正的檢查在 POST /sublease-owner-notice。 */
+  canSendOwnerNotice: boolean;
   /**
    * 代管租賃案件的委託已無效（`registry.on_behalf_mandate` 回零列）。只對代管租賃案件在生效中、退租中、結算中與已結案時計算，其他一律 false。
    * 判定必須在案件所在的組織脈絡內做：沒有組織脈絡時函式回零列，會把有效的委託當成無效。
@@ -65,7 +67,7 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
       await authorize(tx, 'case.read_summary', { type: 'case', id });
       const record = await getCase(tx, id);
       if (!record) return { kind: 'not_found' };
-      const [orgName, members, contracts, events, manage, terminate, release] = await Promise.all([
+      const [orgName, members, contracts, events, manage, terminate, release, sendOwnerNotice] = await Promise.all([
         getOrgName(tx, record.orgId),
         listCaseMembers(tx, id),
         listContractsOfCase(tx, id),
@@ -73,6 +75,7 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
         checkAccess(tx, 'case_member.manage', { type: 'case', id }),
         checkAccess(tx, 'mandate.terminate', { type: 'case', id }),
         checkAccess(tx, 'case.release', { type: 'case', id }),
+        checkAccess(tx, 'sublease_owner_notice.send', { type: 'case', id }),
       ]);
       // 預設收款帳戶 ID 不給案件的所有成員：承租人用不到，要看走 ledger.read_case_setup（MIL-123）
       const { defaultRentAccountId: _rent, defaultDepositAccountId: _deposit, ...publicRecord } = record;
@@ -92,6 +95,7 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
         canManageMembers: manage.allowed,
         canTerminate: terminate.allowed,
         canRelease: release.allowed,
+        canSendOwnerNotice: sendOwnerNotice.allowed,
         // 主辦組織的交易已經在案件所在的組織脈絡內，就地判定。屋主在下面另開交易
         mandateEnded: isHost && mandateEndedApplies(record) ? !(await hasValidMandate(tx, id)) : false,
       };
