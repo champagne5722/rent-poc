@@ -31,13 +31,6 @@ interface Target {
   ready?: string;
 }
 
-async function hrefs(page: Page, route: string, pattern: RegExp): Promise<string | null> {
-  await page.goto(route, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
-  await page.waitForLoadState('networkidle').catch(() => undefined);
-  const all = await page.locator('a').evaluateAll((links) => links.map((a) => (a as HTMLAnchorElement).getAttribute('href') ?? ''));
-  return all.map((h) => h.match(pattern)?.[1]).find(Boolean) ?? null;
-}
-
 async function pageFacts(page: Page) {
   return page.evaluate(() => {
     const visible = (el: Element) => {
@@ -139,7 +132,6 @@ test('MIL-185 第一段截圖與 audit', async () => {
 
     const open = await deskQueue(operator, 'open');
     const claimId = open.find((i) => i.type === 'entity_claim')?.id;
-    const handover = await hrefs(owner, '/owner/handovers', /\/owner\/handovers\/([A-Za-z0-9_-]+)$/);
     const caseId = world.completedCaseId ?? null;
 
     const targets: Target[] = [
@@ -150,9 +142,6 @@ test('MIL-185 第一段截圖與 audit', async () => {
       { id: 'case-detail-ledger', title: '案件詳情（帳務設定）', context: 'owner', url: caseId ? `/cases/${caseId}` : null, ready: '押金台帳' },
       { id: 'owner-case-detail', title: '屋主端 案件詳情', context: 'owner', url: caseId ? `/owner/cases/${caseId}` : null, ready: '案件屬性' },
       { id: 'owner-overview', title: '屋主資產總覽', context: 'owner', url: '/owner' },
-      { id: 'owner-handovers', title: '屋主端 移交清單', context: 'owner', url: '/owner/handovers' },
-      { id: 'owner-handover-new', title: '屋主端 發起移交', context: 'owner', url: '/owner/handovers/new' },
-      { id: 'owner-handover-detail', title: '屋主端 移交詳情', context: 'owner', url: handover && handover !== 'new' ? `/owner/handovers/${handover}` : null },
       { id: 'owner-not-found', title: '屋主端 找不到頁面', context: 'owner', url: '/owner/not-a-page', ready: '找不到這個頁面' },
       { id: 'members', title: '成員管理', context: 'owner', url: '/settings/members' },
       { id: 'design', title: '設計樣式頁', context: 'owner', url: '/design' },

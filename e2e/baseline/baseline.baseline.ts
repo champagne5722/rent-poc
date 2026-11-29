@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { chromium, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { chooseOption } from '../helpers/ui';
 import { PAGES, TENANT_PAGES, type PageSpec } from './pages';
-import { seedNotification, seedOwnerHandover, seedSendableDraft, seedVerifiedProperty } from '../helpers/api';
+import { seedNotification, seedSendableDraft, seedVerifiedProperty } from '../helpers/api';
 import { seedManagementDraft, seedMasterLease, seedOwner, seedPracticeAndDesk, step, stepLog, type OwnerWorld } from './seed';
 import { createOwnerOrg, createPracticeOrg, newUserContext, signIn } from './session';
 
@@ -107,18 +107,8 @@ test('準備資料', async () => {
   Object.assign(world, await seedPracticeAndDesk(practice, practice2, practice3, operator));
   Object.assign(world, await seedMasterLease(practice, browser));
 
-  // 移交（假資料 adapter）與承租人案件：從列表頁取連結
-  const hrefs = async (page: Page, route: string, pattern: RegExp): Promise<string | null> => {
-    await page.goto(route, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
-    await page.waitForLoadState('networkidle').catch(() => undefined);
-    const all = await page.locator('a').evaluateAll((links) => links.map((a) => (a as HTMLAnchorElement).getAttribute('href') ?? ''));
-    return all.map((h) => h.match(pattern)?.[1]).find(Boolean) ?? null;
-  };
-  // 屋主端的移交資料在記憶體 adapter，真實登入的屋主沒有移交。MIL-185 起走 demo API 替屋主建立一筆草稿（見 e2e/helpers/api.ts）
-  world.handover = (await step('移交 ID（demo API 建立草稿）', () => seedOwnerHandover(owner, 'draft'))) ?? null;
   await step('站內通知（未讀）', () => seedNotification(owner, '合約已送出簽署', '乙方王租客尚未簽署，請留意簽署進度。'));
   world.mgmtDraftId = (await step('委託管理草稿（欄位、標的清單、簽署區備齊）', () => seedManagementDraft(owner, (world.propertyIds as unknown as string[]) ?? []))) ?? null;
-  world.orgHandover = (await step('後台移交 ID（執業主體甲）', () => hrefs(practice, '/handovers', /\/handovers\/([A-Za-z0-9_-]+)$/))) ?? null;
 
   // 屋主二：同一位承租人（tenant@example.com）在第二個組織也有案件，MIL-121 驗收「兩個組織的案件都列出」
   const owner2 = await ctx.owner2.newPage();
@@ -151,8 +141,6 @@ function resolveRoute(route: string): string | null {
     bareDraft: world.bareDraftId,
     property: world.propertyIds ? undefined : undefined,
     case: world.completedCaseId,
-    handover: world.handover,
-    orgHandover: world.orgHandover,
     deskLicense: world.deskLicenseItemId,
     deskCredential: world.deskCredentialItemId,
     masterLease: world.masterLeaseContractId,

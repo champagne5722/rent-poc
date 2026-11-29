@@ -56,8 +56,6 @@ import styles from './OwnerOverview.module.css';
 
 const { Text } = Typography;
 
-const HANDOVERS_HREF = '/owner/handovers';
-
 /** 篩選選項對應的案件事實，名稱取自案件種類的法定名稱（MIL-198）。 */
 const OVERVIEW_KIND_FACTS: Record<OverviewKind, Pick<OverviewRow, 'caseKind' | 'businessType'>> = {
   lease_self_managed: { caseKind: 'lease', businessType: 'self_managed' },
@@ -158,14 +156,7 @@ function RevokedManagerBanners({ summary }: { summary: OverviewSummary }) {
       type="error"
       showIcon
       title={`${manager.legalTitle}「${manager.name}」的執業主體已失效，影響 ${unitCount} 個租賃單位`}
-      // 按鈕放在說明下方：放在右側 action 時，375px 寬的標題會被擠成四行
-      description={
-        <Flex vertical gap="small" align="flex-start">
-          <span>請發起移交，選擇新受託人或改為自管。</span>
-          {/* TODO(MIL-108)：依 C 線的 authorize() 結果決定是否顯示，這張票先一律顯示 */}
-          <Button href={HANDOVERS_HREF}>發起移交</Button>
-        </Flex>
-      }
+      description="請到受影響的租賃案件處理。委託已無效的案件，在案件頁按「結束此案件」。之後從物件開新案件，由新業者主辦或改為自管。"
     />
   ));
 }

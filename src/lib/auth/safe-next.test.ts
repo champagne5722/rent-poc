@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { safeNextPath } from './safe-next';
 
 describe('safeNextPath（登入後的返回路徑）', () => {
-  it.each(['/', '/properties', '/contracts/new?step=2', '/owner/handovers#top'])('站內路徑原樣採用：%s', (path) => {
+  it.each(['/', '/properties', '/contracts/new?step=2', '/owner#top'])('站內路徑原樣採用：%s', (path) => {
     expect(safeNextPath(path)).toBe(path);
   });
 

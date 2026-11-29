@@ -9,7 +9,6 @@ import {
   PlusOutlined,
   BellOutlined,
   BgColorsOutlined,
-  SwapOutlined,
   ProfileOutlined,
   SafetyCertificateOutlined,
   AuditOutlined,
@@ -46,7 +45,6 @@ const NAV_ICONS: Record<NavKey, React.ReactNode> = {
   contracts: <FileTextOutlined />,
   requests: <InboxOutlined />,
   'payment-accounts': <BankOutlined />,
-  handovers: <SwapOutlined />,
   notifications: <BellOutlined />,
   design: <BgColorsOutlined />,
 };

@@ -92,7 +92,7 @@
 
 ## `decideCaseCreation(input, now)`
 
-回傳 `{ ok: true, case, members, event }` 或 `{ ok: false, reasons }`。被擋下時回傳全部原因，寫法比照 `checkHandoverPreconditions()`。新案件的 `stateVersion` 是 0，`currentContractId` 是 `null`。
+回傳 `{ ok: true, case, members, event }` 或 `{ ok: false, reasons }`。被擋下時回傳全部原因。新案件的 `stateVersion` 是 0，`currentContractId` 是 `null`。
 
 | `input.type` | 用途 | 初始狀態 | 事件 |
 |---|---|---|---|
@@ -118,25 +118,16 @@
 
 - 接收方是屋主組織時業務類型必須是 `self_managed`，是執業主體組織時必須是 `managed`。
 - 後繼案件的案件種類沿用原案件（`predecessorCaseKind`），目前只接受租賃案件。
-- 委託是否有效、接收方是否已驗證，不在這裡重查。這兩項由 F 線的 `checkHandoverPreconditions()` 在屋主確認、接手、生效處理三個時點檢查（ADR-0024 決議 12）。
+- 委託是否有效、接收方是否已驗證，不在這裡重查。原本由 `checkHandoverPreconditions()` 檢查（ADR-0024 決議 12），該函式已隨 `src/lib/handover/` 刪除。
 - 成員：`lessor`，加上舊案件的 `lessee` 與 `co_lessee`（相同 party 只留一筆）。後繼案件沒有合約列，租期與租金欄位由呼叫端寫入案件。
 
-## 與 F 線 `src/lib/handover/` 的邊界
+## 移交包程式已刪除（MIL-255）
 
-本模組不 import、不改 `src/lib/handover/`。移交包本身的狀態機與擋下條件留在 F 線。案件側只提供：
+`src/lib/handover/`（移交包的狀態機、擋下條件、示範資料）與它的頁面、選單、動作 `handover.initiate` 已在 2026-11-30 刪除。ADR-0024 決議 1、2、4 到 9 不實作（MIL-246）。案件側保留：
 
-1. 舊租賃案件轉 `closed`：`decideCaseTransition(..., { type: 'handover_effective', ... })`。
+1. 舊租賃案件轉 `closed`：`decideCaseTransition(..., { type: 'handover_effective', ... })`。入口是「結束此案件」（`case.release`，`src/lib/case-store/case-release.ts`）。
 2. 舊委託管理案件轉 `terminated`：同一個輸入。
-3. 後繼案件與成員：`decideCaseCreation({ type: 'successor_lease', ... })`。
-
-`checkHandoverPreconditions()` 與案件狀態機重疊的條件：
-
-| F 線條件 | 與案件側的關係 |
-|---|---|
-| `active_signing_task` | 租賃案件是 `signing` 時，`handover_effective` 回傳 `null`，案件側已涵蓋合約簽署。點交證明等其他簽署標的的進行中任務不在案件狀態裡，F 線仍須自己查。 |
-| `no_valid_mandate` | `ReceiverMandate` 的 `valid` 與 `paper` 都對應委託管理案件是 `active`（紙本契約書建立的案件也是 `active`）。案件側當單一來源，查詢函式屬 MIL-119 等 MIL-82 的部分。 |
-| `receiver_not_verified` | 屬於執業主體的驗證，與案件狀態無關。案件側不重查。 |
-| `effective_date_in_past` | 方向相反，不重複。F 線擋「建立時生效日早於今天」，案件側擋「生效日還沒到就想生效」。 |
+3. `successor_lease` 的建立檢查沒有呼叫者，因為後繼案件不再建立。要在系統內繼續時，從物件開新的租賃案件。
 
 ## 資料層：`src/lib/case-store/`（MIL-115）
 
