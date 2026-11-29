@@ -7,19 +7,19 @@ import type { OrgTimer, TimerFire } from './registry';
 // 只通知主辦組織（站內通知），並列出底下進行中的轉租案件。不改任何案件與合約的狀態，不自動終止任何已簽完或簽署中的契約，
 // 不寄信。包租到期後不能再建立新的轉租案件、不能再送簽轉租合約，那由送簽前檢查與建案判定擋下（master-lease-validity）。
 //
-// 四個事件，subject 都是包租案件 ID：
+// 三個事件，subject 都是包租案件 ID：
 //
-//   expires_in_60   到期前 60 日到 31 日之間。日期是 lease_end 減 60 日。
 //   expires_in_30   到期前 30 日到到期當日（含）之間。日期是 lease_end 減 30 日。包租案件在這個區間才生效時，只有這一個提醒。
 //   expired         台北日期晚於 lease_end，也就是到期的隔天起。日期是 lease_end 加 1 日。
 //   entered_move_out 包租案件在退租中。日期是進入退租的台北日期（最近一次 move_out_started 事件）。
 //
 // 到期用案件的 lease_end 判定（送簽時由合約欄位同步並凍結）。日期取條件首次成立的那一天（registry.ts 的規則），
 // 所以補跑與重跑只通知一次。只看狀態是 active 或 move_out 的包租案件。fire 內不呼叫外部 API。
+//
+// 沒有「到期前 60 日」的提醒：法律沒有要求，不加骨幹不需要的提醒（MIL-211 資料段二乙，使用者 2026-11-29 的原則）。
 
 export const MASTER_LEASE_EXPIRY_NOTICE_KIND = 'master_lease.expiry';
 export const MASTER_LEASE_EXPIRY_EVENTS = {
-  in60: 'expires_in_60',
   in30: 'expires_in_30',
   expired: 'expired',
   moveOut: 'entered_move_out',
@@ -50,7 +50,6 @@ async function scan(tx: OrgTx, today: string): Promise<TimerFire[]> {
     [today],
   );
   return [
-    ...(await window(MASTER_LEASE_EXPIRY_EVENTS.in60, 'k.lease_end - 60', `$1::date >= k.lease_end - 60 AND $1::date < k.lease_end - 30`)),
     ...(await window(MASTER_LEASE_EXPIRY_EVENTS.in30, 'k.lease_end - 30', `$1::date >= k.lease_end - 30 AND $1::date <= k.lease_end`)),
     ...(await window(MASTER_LEASE_EXPIRY_EVENTS.expired, 'k.lease_end + 1', `$1::date > k.lease_end`)),
     ...moveOut.rows.map((r): TimerFire => ({ subjectId: r.id, event: MASTER_LEASE_EXPIRY_EVENTS.moveOut, date: r.due })),
@@ -69,7 +68,6 @@ export function masterLeaseExpiryText(event: string, leaseEnd: string, list: str
   const noNewSublease = '不能再建立新的轉租案件，也不能再送簽轉租合約。';
   const noAutoEnd = '已簽完與簽署中的契約不會被自動終止，請逐案處理。';
   switch (event) {
-    case MASTER_LEASE_EXPIRY_EVENTS.in60:
     case MASTER_LEASE_EXPIRY_EVENTS.in30:
       return {
         title: '包租合約即將到期',

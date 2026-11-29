@@ -4,6 +4,8 @@
 // 純函式，沒有 I/O。事實由呼叫端查好傳入，這裡只判斷「能不能建」與「建出什麼」。
 // 寫入案件、成員與案件事件由之後的 repository 負責，見同目錄 README.md。
 
+import { taipeiToday } from '../jobs/dates';
+import { masterLeaseExpired } from '../master-lease-validity/rules';
 import { HOST_ORG_KINDS_FOR_CASE_KIND, type StatutoryCaseKind } from './case-kind';
 import {
   buildCaseEvent,
@@ -109,12 +111,6 @@ export interface NewLeaseCaseInput {
   mandateCase: MandateCaseFacts | null;
   /** 只有轉租案件需要。呼叫端只能用目前主辦組織看得到的案件查，見 case-store 的 findCoveringMasterLeaseCase。 */
   masterLeaseCase: MasterLeaseCaseFacts | null;
-  /**
-   * 過渡用，舊建約路徑（POST /api/contracts 不帶 case_kind）專用，刪除舊路徑時一併移除。
-   * 舊路徑由屋主組織建立「承租人是包租業者」的案件，歸為包租案件。
-   * 只放寬包租案件的主辦組織，其他檢查不變。新的建立入口不得傳這個旗標。
-   */
-  transitionalOwnerHosted?: boolean;
 }
 
 /** 建立委託管理案件（ADR-0016 決議 9、ADR-0023 決議 5）。 */
@@ -256,10 +252,7 @@ function decideNewLease(input: NewLeaseCaseInput, now: Date): CaseCreationResult
   } else {
     // 包租案件與轉租案件沒有業務類型（ADR-0030 決議 3）
     if (businessType !== null) codes.push('business_type_not_allowed');
-    const ownerHostedAllowed = caseKind === 'master_lease' && input.transitionalOwnerHosted === true && hostOrg.kind === 'owner';
-    if (!HOST_ORG_KINDS_FOR_CASE_KIND[caseKind].includes(hostOrg.kind) && !ownerHostedAllowed) {
-      codes.push('host_org_not_allowed');
-    }
+    if (!HOST_ORG_KINDS_FOR_CASE_KIND[caseKind].includes(hostOrg.kind)) codes.push('host_org_not_allowed');
   }
 
   // 代管、包租、轉租由執業主體組織主辦，才需要業別驗證與專任管理人員
@@ -271,14 +264,17 @@ function decideNewLease(input: NewLeaseCaseInput, now: Date): CaseCreationResult
     codes.push('no_valid_mandate');
   }
 
-  // 轉租案件必須連到同一個主辦組織的有效包租案件，而且它涵蓋這個租賃單位（ADR-0030 決議 5）
+  // 轉租案件必須連到同一個主辦組織的有效包租案件，而且它涵蓋這個租賃單位，租期的最後一天（lease_end）還沒過（ADR-0030 決議 5）。
+  // 到期用台北日期判定：小於或等於 lease_end 仍有效，隔天起擋下。今天由呼叫端傳入的 now 算出，不讀系統時鐘。
+  // 沒有 lease_end（或格式不合）視為已到期，與送簽前檢查的規則相同（master-lease-validity 的 masterLeaseExpired）
   const masterLease = input.masterLeaseCase;
   const masterLeaseValid =
     masterLease !== null &&
     masterLease.orgId === hostOrg.orgId &&
     masterLease.state === 'active' &&
     masterLease.contractCompleted &&
-    masterLease.coversRentalUnit;
+    masterLease.coversRentalUnit &&
+    !masterLeaseExpired(masterLease.leaseEnd, taipeiToday(now));
   if (caseKind === 'sublease' && !masterLeaseValid) codes.push('no_valid_master_lease');
 
   const partyIds = [input.lessorPartyId, input.brokerPartyId, caseKind === 'sublease' ? input.ownerPartyId : null];
