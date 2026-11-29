@@ -303,5 +303,6 @@ describe('送簽到完成', () => {
     // 案件到期之後，申請不再讓業者看得到物件（結束的案件不能復活）
     expect(await rows(kit.orgA, 'SELECT id FROM org.properties WHERE id = $1', [propertyId])).toHaveLength(0);
 
-  });
+    // 審閱期的檢查多送幾次簽（每次都產 PDF 算頁碼），CI 上比預設的 15 秒慢，所以放寬時限
+  }, 60_000);
 });
