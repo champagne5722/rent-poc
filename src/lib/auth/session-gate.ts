@@ -14,8 +14,19 @@ const EXEMPT_API = new Set(['/api/auth/otp', '/api/auth/verify', '/api/auth/logo
 // 連結頁本身（/request/<碼>）算登入前的畫面，由 isAuthScreen 判斷，殼層與閘門用同一份規則。
 const REQUEST_LINK_API = /^\/api\/mandate-requests\/link\/[A-Za-z0-9_-]{43}$/;
 
+// 紙本簽署的確認連結（MIL-248）：對方沒有帳號。頁面資料、確認、否認與讀掃描檔四個 API 登入前就要能開。
+// 碼固定 43 個字元（base64url）。其他路徑與格式不合的碼仍然需要 session。
+// 連結頁本身（/confirm/<碼>）由 isAuthScreen 判斷。
+const PAPER_CONFIRM_API = /^\/api\/paper-confirm\/[A-Za-z0-9_-]{43}(\/(confirm|decline|scan))?$/;
+
 export function isSessionExemptPath(pathname: string): boolean {
-  return isAuthScreen(pathname) || EXEMPT_API.has(pathname) || isPublicPath(pathname) || REQUEST_LINK_API.test(pathname);
+  return (
+    isAuthScreen(pathname) ||
+    EXEMPT_API.has(pathname) ||
+    isPublicPath(pathname) ||
+    REQUEST_LINK_API.test(pathname) ||
+    PAPER_CONFIRM_API.test(pathname)
+  );
 }
 
 export type SessionGate = 'allow' | 'redirect_login' | 'unauthorized';

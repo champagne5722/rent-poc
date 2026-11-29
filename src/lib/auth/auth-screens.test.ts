@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAuthScreen, isRequestLinkPage } from './auth-screens';
+import { isAuthScreen, isConfirmLinkPage, isRequestLinkPage } from './auth-screens';
 
 // 登入前的畫面不套任何殼層（MIL-103）。申請連結頁（MIL-206）屋主掃 QR code 進來時還沒登入，同樣不能套後台的側欄與頁首。
 
@@ -33,4 +33,20 @@ describe('申請連結頁', () => {
     expect(isAuthScreen('/demo/otp')).toBe(true);
     expect(isAuthScreen('/properties')).toBe(false);
   });
+});
+
+// 紙本簽署的確認連結頁（MIL-248）：對方沒有帳號，打開連結時沒有登入，同樣不套後台殼層。
+describe('確認連結頁', () => {
+  it('碼是 43 個 base64url 字元的 /confirm/<碼> 是連結頁，也是登入前的畫面', () => {
+    expect(isConfirmLinkPage(`/confirm/${CODE}`)).toBe(true);
+    expect(isAuthScreen(`/confirm/${CODE}`)).toBe(true);
+  });
+
+  it.each(['/confirm', '/confirm/', '/confirm/short', `/confirm/${CODE}x`, `/confirm/${CODE}/`, `/confirm/${CODE}/extra`, `/confirms/${CODE}`])(
+    '%s 不是連結頁，仍套後台殼層',
+    (pathname) => {
+      expect(isConfirmLinkPage(pathname)).toBe(false);
+      expect(isAuthScreen(pathname)).toBe(false);
+    },
+  );
 });
