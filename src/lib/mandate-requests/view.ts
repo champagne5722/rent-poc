@@ -99,9 +99,12 @@ export function practiceDeadlineText(request: Pick<PracticeMandateRequest, 'stat
   }
 }
 
-/** 接受之後，業者的畫面不得出現任何物件的資料，包含租賃單位的數量。接受之前的數量照舊顯示。 */
-export function practiceMayShowUnits(request: Pick<PracticeMandateRequest, 'accepted_at'>): boolean {
-  return request.accepted_at === null;
+/**
+ * 租賃單位的數量要不要顯示：屋主送出之後就有數字。MIL-210 後半資料段二起，業者接受後看得到租賃單位（名稱與地址），
+ * 所以接受之後也顯示。舊規則「接受之後不顯示」已作廢。
+ */
+export function practiceMayShowUnits(request: Pick<PracticeMandateRequest, 'unit_count'>): boolean {
+  return request.unit_count !== null;
 }
 
 /** 詳情與列表上，結束或未接受的是哪一方，業者視角。 */

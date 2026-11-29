@@ -178,9 +178,9 @@ describe('業者的期限與租賃單位的顯示', () => {
     }
   });
 
-  it('接受之後不顯示租賃單位的數量', () => {
-    expect(practiceMayShowUnits({ accepted_at: null })).toBe(true);
-    expect(practiceMayShowUnits({ accepted_at: '2026-11-10T02:00:00.000Z' })).toBe(false);
+  it('屋主送出之後顯示租賃單位的數量，接受之後也顯示（業者接受後看得到租賃單位）', () => {
+    expect(practiceMayShowUnits({ unit_count: null })).toBe(false);
+    expect(practiceMayShowUnits({ unit_count: 2 })).toBe(true);
   });
 
   it('只有待業者接受能回覆，只有已接受能結束', () => {
