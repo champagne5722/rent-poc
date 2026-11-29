@@ -4,6 +4,7 @@ import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createContractSubscriber } from '../contract-signing';
 import { createContract, getContract } from '../contracts';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { withTx } from '../pg/database';
 import { createVerifiedProperty } from '../ownership/test-kit';
@@ -107,6 +108,8 @@ async function setup({ registry = seed, provider = createMockProvider(), wrapSub
   const id = await inA((tx) =>
     createContract(tx, { property_id: propertyId, fields: FIELDS as ContractFields, signature_fields: SIGNATURE_FIELDS }),
   );
+  // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
+  await deliverContractAs(kit.orgA, id);
   await inA((tx) =>
     replaceAssignments(tx, id, [{ slot: SLOT, entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: 'ps-wang' }]),
   );
@@ -193,6 +196,7 @@ describe('送簽：簽章紀錄與簽署任務同一個交易', () => {
         ],
       }),
     );
+    await deliverContractAs(kit.orgA, id);
     const prepared = await prepareFor(id);
     if (!prepared.ok) throw new Error(prepared.error);
     expect(prepared.sendContext?.records ?? []).toEqual([]);

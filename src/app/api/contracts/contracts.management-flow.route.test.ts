@@ -18,6 +18,8 @@ import { GET as getCase } from '../cases/[id]/route';
 import { GET as getCaseItems } from '../cases/[id]/mandate-items/route';
 import { PUT as putMandatorContact } from '../cases/[id]/mandator-contact/route';
 import { POST } from './route';
+import { deliverDraft, DELIVERED_LONG_AGO } from './review-delivery-test-kit';
+import { POST as deliver } from './[id]/review-delivery/route';
 
 // 簽署模組把文件寫在 DATA_DIR。換成暫存目錄，測試不碰 repo 的 data/
 vi.mock('@/lib/db', async (importOriginal) => {
@@ -72,9 +74,9 @@ function actAsPractice(): void {
 const MANDATOR_CONTACT = { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678' };
 
 /** 委託人（王先生）自己填戶籍地址、通訊地址與聯絡電話（MIL-212 資料段二）。填完換回業者的身分。 */
-async function mandatorFills(caseId: string): Promise<Response> {
+async function mandatorFills(caseId: string, contact: typeof MANDATOR_CONTACT = MANDATOR_CONTACT): Promise<Response> {
   actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: newUlid(), partyId: WANG_PARTY, role: 'admin', requestId: 'test' });
-  const res = await putMandatorContact(req('PUT', MANDATOR_CONTACT), ctx(caseId));
+  const res = await putMandatorContact(req('PUT', contact), ctx(caseId));
   actAsPractice();
   return res;
 }
@@ -239,6 +241,23 @@ describe('送簽到完成', () => {
     ];
     expect((await putContract(req('PUT', { signature_fields: signatureFields }), ctx(id))).status).toBe(200);
 
+    // 審閱期（MIL-242）：沒有交付日不能送簽。今天交付的，要等滿三個曆日。原因出現在預覽與送簽，交付日印在契約第一條
+    const blocked = await send(req('POST'), ctx(id));
+    expect(blocked.status).toBe(400);
+    expect((await json(blocked)).reasons.map((r: { code: string }) => r.code)).toEqual(['review_not_delivered']);
+    const previewBefore = (await json(await getPractitioners(req('GET'), ctx(id)))).data.evaluation;
+    expect(previewBefore.ok).toBe(false);
+    expect(previewBefore.reasons.map((r: { code: string }) => r.code)).toEqual(['review_not_delivered']);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date());
+    await deliverDraft(id, today);
+    const open = await json(await send(req('POST'), ctx(id)));
+    expect(open.reasons.map((r: { code: string }) => r.code)).toEqual(['review_period_open']);
+    // 委託人再改聯絡資料：契約內容變了，交付日被清空，要重新交付
+    expect((await mandatorFills(caseId, { ...MANDATOR_CONTACT, phone: '0922-000-111' })).status).toBe(200);
+    expect((await json(await getContract(req('GET'), ctx(id)))).data.review_delivered_on).toBeNull();
+    expect((await json(await send(req('POST'), ctx(id)))).reasons.map((r: { code: string }) => r.code)).toEqual(['review_not_delivered']);
+    await deliverDraft(id);
+
     const sent = await send(req('POST'), ctx(id));
     expect({ status: sent.status, body: sent.status === 200 ? null : await sent.json() }).toEqual({ status: 200, body: null });
 
@@ -248,8 +267,11 @@ describe('送簽到完成', () => {
     // 委託期間的迄日同步進案件（MIL-245）：合約的 termEnd 是 fillBody 的 2027-11-30
     expect(kase.valid_until).toBe('2027-11-30');
     expect((await requestRow(granted.requestId)).contract_sent_at).not.toBeNull();
-    const afterSend = (await json(await getContract(req('GET'), ctx(id)))).data.fields;
-    expect(typeof afterSend.managementTerms.reviewProvidedAt).toBe('string');
+    // 送簽之後交付日凍結，fields 裡沒有審閱時間（舊版寫在 managementTerms.reviewProvidedAt，現在是合約欄位）
+    const afterSend = (await json(await getContract(req('GET'), ctx(id)))).data;
+    expect(afterSend.review_delivered_on).toBe(DELIVERED_LONG_AGO);
+    expect(afterSend.fields.managementTerms.reviewProvidedAt).toBeUndefined();
+    expect((await deliver(req('POST', { delivered_on: today }), ctx(id))).status).toBe(409);
 
     // 簽署中：業者仍讀得到物件（申請已接受）。三方簽完
     for (const event of ['signed', 'signed', 'completed']) expect((await mockAdvance(id, event)).status).toBe(200);

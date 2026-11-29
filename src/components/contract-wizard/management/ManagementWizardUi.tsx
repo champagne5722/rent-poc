@@ -206,9 +206,9 @@ function ManagementFieldsStep({
   );
 }
 
-/** 確認頁的提醒：審閱期只記錄時間，不限制簽署的時點。 */
+/** 確認頁的提醒：交付日要滿三個曆日才能線上送簽（MIL-242）。 */
 function ManagementConfirmNotices() {
-  return <Alert type="info" showIcon title="契約全文提供給委託人的時間" description={REVIEW_PERIOD_NOTICE} />;
+  return <Alert type="info" showIcon title="契約全文交付給委託人的日期" description={REVIEW_PERIOD_NOTICE} />;
 }
 
 /** 現況確認書還沒填完的項目數。沒有內容視為全部未填。 */

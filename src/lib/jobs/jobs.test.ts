@@ -4,6 +4,7 @@ import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { getContract } from '../contracts';
 import { withTx } from '../pg/database';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
@@ -82,6 +83,7 @@ async function sentThenVoidFailed(orgId: string, taskRef: string) {
   await inOrg(orgId, (tx) =>
     tx.query(`INSERT INTO org.contracts (id, org_id, fields) VALUES ($1, current_setting('app.org_id', true), $2::jsonb)`, [id, JSON.stringify(FIELDS)]),
   );
+  await deliverContractAs(orgId, id);
   const signing = moduleFor(orgId, taskRef);
   const subject = { type: 'contract', id } as const;
   await signing.send(subject, document, signers);
@@ -181,6 +183,7 @@ describe('drain-outbox：保存文件（MIL-87）', () => {
     await inOrg(kit.orgA, (tx) =>
       tx.query(`INSERT INTO org.contracts (id, org_id, fields) VALUES ($1, current_setting('app.org_id', true), $2::jsonb)`, [id, JSON.stringify(FIELDS)]),
     );
+    await deliverContractAs(kit.orgA, id);
     const subject = { type: 'contract', id } as const;
     await signing.send(subject, document, signers);
     const ack = await signing.ingestWebhook('{}', new Headers());
@@ -204,6 +207,7 @@ describe('drain-inbox', () => {
     await inOrg(kit.orgA, (tx) =>
       tx.query(`INSERT INTO org.contracts (id, org_id, fields) VALUES ($1, current_setting('app.org_id', true), $2::jsonb)`, [id, JSON.stringify(FIELDS)]),
     );
+    await deliverContractAs(kit.orgA, id);
     await signing.send({ type: 'contract', id }, document, signers);
 
     const result = await jobsWith(signing)['drain-inbox']({ now: NOW });

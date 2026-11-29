@@ -9,4 +9,5 @@ export {
   type SendPreconditionFacts,
   type SendPreconditionResult,
 } from './check';
+export { reviewPeriodSendReasons } from './review-period';
 export { checkStatusAnnexSignatureFields } from './status-annex';

@@ -35,6 +35,8 @@ const UNSPECIFIED_PRACTITIONER_SEAT: SeatView = {
 /** 另存於合約欄位以外的內容。現況確認附件存在轉租合約的欄位，由呼叫端決定要不要印（statusAnnexOf）。 */
 export interface LeaseFamilyPdfAttachments {
   statusAnnex?: StatusAnnex | null;
+  /** 交付契約全文的日期（MIL-242）。轉租合約第一條印它。包租合約不看。 */
+  reviewDeliveredOn?: string | null;
 }
 
 type LeaseFamilyFields = MasterLeaseContractFields | SubleaseContractFields;
@@ -52,7 +54,7 @@ async function generate(
   attachments: LeaseFamilyPdfAttachments,
 ): Promise<{ pdf: Uint8Array; pages: PdfPageMap }> {
   const labels = partyLabels(type);
-  const clauses = type === 'master_lease' ? buildMasterLeaseClauses(fields) : buildSubleaseClauses(fields as SubleaseContractFields);
+  const clauses = type === 'master_lease' ? buildMasterLeaseClauses(fields) : buildSubleaseClauses(fields as SubleaseContractFields, attachments.reviewDeliveredOn);
   const w = await createPdfWriter();
 
   w.center(documentUsesStatutoryTitles(type, fields) ? documentNameOf(type) : TITLES[type].legacyTitle, 20, 10);

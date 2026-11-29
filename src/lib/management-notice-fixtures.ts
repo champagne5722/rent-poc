@@ -16,6 +16,9 @@ export function filledManagementAnnex(): StatusAnnex {
   return { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'normal' as const, note: '' })) };
 }
 
+/** 契約全文的交付日（合約的 review_delivered_on，MIL-242）。條文與 PDF 的測試用它。不在 `fields` 裡。 */
+export const NOTICE_REVIEW_DELIVERED_ON = '2026-12-20';
+
 /** 範本 v3、單獨所有、全部欄位填完的委託管理合約。 */
 export const NOTICE_FIELDS: ManagementContractFields = {
   mandatorName: '陳屋主',
@@ -77,7 +80,6 @@ export const NOTICE_FIELDS: ManagementContractFields = {
     },
   },
   managementTerms: {
-    reviewProvidedAt: '2026-12-20T02:00:00.000Z',
     reviewDays: 5,
     feePeriodMonths: 1,
     feePayDay: 10,

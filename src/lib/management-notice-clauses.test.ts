@@ -12,7 +12,7 @@ import {
   usesManagementNotice,
 } from './management-notice';
 import { buildManagementNoticeClauses } from './management-notice-clauses';
-import { NOTICE_FIELDS, NOTICE_FIELDS_CO_OWNED, NOTICE_ITEMS } from './management-notice-fixtures';
+import { NOTICE_FIELDS, NOTICE_FIELDS_CO_OWNED, NOTICE_ITEMS, NOTICE_REVIEW_DELIVERED_ON } from './management-notice-fixtures';
 import type { ManagementContractFields } from './types';
 
 // 委託管理契約範本 v3（MIL-238）：逐點涵蓋公告的應記載事項十五點，並且不含不得記載事項五點。
@@ -25,8 +25,10 @@ const ORIGINAL = readFileSync('docs/research/asset-mgmt-platform/legal-sources/m
 const squash = (text: string) => text.replace(/\s+/g, '').replace(/\(/g, '（').replace(/\)/g, '）');
 const ORIGINAL_SQUASHED = squash(ORIGINAL);
 
-const clauses = (fields: ManagementContractFields = NOTICE_FIELDS) => buildManagementNoticeClauses(fields, NOTICE_ITEMS);
-const bodyOf = (point: number, fields: ManagementContractFields = NOTICE_FIELDS) => clauses(fields)[point - 1].body;
+const clauses = (fields: ManagementContractFields = NOTICE_FIELDS, deliveredOn: string | null = NOTICE_REVIEW_DELIVERED_ON) =>
+  buildManagementNoticeClauses(fields, NOTICE_ITEMS, deliveredOn);
+const bodyOf = (point: number, fields: ManagementContractFields = NOTICE_FIELDS, deliveredOn: string | null = NOTICE_REVIEW_DELIVERED_ON) =>
+  clauses(fields, deliveredOn)[point - 1].body;
 const allText = (fields: ManagementContractFields = NOTICE_FIELDS) =>
   clauses(fields)
     .map((c) => `${c.title}\n${c.body}`)
@@ -213,18 +215,21 @@ describe('委託管理契約範本 v3：欄位帶入', () => {
     expect(body).toContain('尚未列入委託標的清單');
   });
 
-  it('審閱期間：印提供日期（臺灣時間）與日數，日數沒填印三日', () => {
+  it('審閱期間：印交付日（合約的 review_delivered_on）與日數，日數沒填印三日', () => {
     expect(bodyOf(1)).toContain('全文於 2026 年 12 月 20 日提供予委託人，經委託人攜回審閱 5 日');
     const noDays = { ...NOTICE_FIELDS, managementTerms: { ...NOTICE_FIELDS.managementTerms, reviewDays: undefined } };
     expect(bodyOf(1, noDays)).toContain('攜回審閱 3 日');
-    // 世界標準時間 2026-12-20 18:00 是臺灣時間 12 月 21 日 02:00
-    const lateUtc = { ...NOTICE_FIELDS, managementTerms: { ...NOTICE_FIELDS.managementTerms, reviewProvidedAt: '2026-12-20T18:00:00.000Z' } };
-    expect(bodyOf(1, lateUtc)).toContain('2026 年 12 月 21 日');
   });
 
-  it('審閱期間：還沒提供時印底線，不擋下（滿三日才能簽的擋下不在這張票）', () => {
-    const none = { ...NOTICE_FIELDS, managementTerms: { ...NOTICE_FIELDS.managementTerms, reviewProvidedAt: undefined } };
-    expect(bodyOf(1, none)).toContain('全文於 ＿＿年＿＿月＿＿日提供予委託人');
+  it('審閱期間：日期取自傳入的交付日，不讀 fields 裡的值', () => {
+    expect(bodyOf(1, NOTICE_FIELDS, '2027-01-05')).toContain('全文於 2027 年 01 月 05 日提供予委託人');
+    const stale = { ...NOTICE_FIELDS, managementTerms: { ...NOTICE_FIELDS.managementTerms, reviewProvidedAt: '2000-01-01T00:00:00.000Z' } as never };
+    expect(bodyOf(1, stale, '2027-01-05')).toContain('2027 年 01 月 05 日');
+    expect(bodyOf(1, stale, '2027-01-05')).not.toContain('2000');
+  });
+
+  it('審閱期間：沒有交付日時印底線', () => {
+    expect(bodyOf(1, NOTICE_FIELDS, null)).toContain('全文於 ＿＿年＿＿月＿＿日提供予委託人');
   });
 
   it('委託管理期間、報酬與給付方式', () => {

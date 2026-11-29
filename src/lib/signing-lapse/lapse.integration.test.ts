@@ -7,6 +7,7 @@ import { POST as voidRoute } from '../../app/api/contracts/[id]/void/route';
 import { attachContract, createLeaseCase, getCase, listCaseEvents } from '../case-store';
 import { createContractSubscriber } from '../contract-signing';
 import { createContract, getContract, getContractRelations, listContractEvents } from '../contracts';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { withTx } from '../pg/database';
 import { createVerifiedProperty } from '../ownership/test-kit';
@@ -151,6 +152,8 @@ async function setup(registry: PracticeRegistryResolution = seed, { practitioner
     }),
   );
   if (caseId) await inA((tx) => attachContract(tx, caseId!, id));
+  // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
+  await deliverContractAs(kit.orgA, id);
   // 合約掛在案件下時，指派存成案件成員（MIL-200），要帶執業人員的 party。seed 的 partyId 不是 ULID，換成真實的
   const seats: CaseSeatMember[] = [];
   if (caseId) {

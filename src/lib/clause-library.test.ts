@@ -21,8 +21,8 @@ const BUMPED: OptionalClause[] = OPTIONAL_CLAUSES.map((c) =>
 const BUMPED_TEMPLATE = { ...DEFAULT_TEMPLATE, version: DEFAULT_TEMPLATE.version + 1 };
 
 describe('範本（平台資料）', () => {
-  it('目前是 v4：租賃標的條印權利範圍（MIL-226），v3 起標題與條文用法定稱謂（MIL-204），v2 起附屬設備條文引用附件（ADR-0008）', () => {
-    expect(DEFAULT_TEMPLATE.version).toBe(4);
+  it('目前是 v5：第一條契約審閱期（MIL-242），v4 起租賃標的條印權利範圍（MIL-226），v3 起標題與條文用法定稱謂（MIL-204），v2 起附屬設備條文引用附件（ADR-0008）', () => {
+    expect(DEFAULT_TEMPLATE.version).toBe(5);
   });
 });
 

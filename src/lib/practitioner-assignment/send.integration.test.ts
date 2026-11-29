@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
 import { createContract, getContract, listContractEvents } from '../contracts';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { withTx } from '../pg/database';
 import { createVerifiedProperty } from '../ownership/test-kit';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
@@ -81,9 +82,12 @@ const REVERSED_SLOT = 'lease.self_managed_lessee_master_lessor.practitioner';
 
 async function newContract(fields: object, signatureFields: SignatureField[]): Promise<string> {
   const propertyId = await createVerifiedProperty(kit);
-  return inA((tx) =>
+  const id = await inA((tx) =>
     createContract(tx, { property_id: propertyId, fields: fields as ContractFields, signature_fields: signatureFields }),
   );
+  // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
+  await deliverContractAs(kit.orgA, id);
+  return id;
 }
 
 const statusOf = async (id: string) => (await inA((tx) => getContract(tx, id)))?.status;

@@ -16,7 +16,7 @@ import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import type { PdfPageMap } from '../pdf-layout';
 import type { PracticeRegistryResolution } from '../practice-registry';
 import type { OrgTx } from '../pg/with-tx';
-import { checkStatusAnnexSignatureFields, type SendBlockReason, type SendNotice } from '../send-preconditions';
+import { checkStatusAnnexSignatureFields, reviewPeriodSendReasons, type SendBlockReason, type SendNotice } from '../send-preconditions';
 import { templateReviewBlock } from '../template-review';
 import { loadContractRoutingFacts, type ContractRoutingLoad } from '../signature-routing/repository';
 import { prepareContractSigners } from '../signing';
@@ -106,11 +106,14 @@ export async function prepareContractSend(
   const annexReasons = options.pages
     ? checkStatusAnnexSignatureFields(routing.facts, contract.signature_fields, options.pages)
     : [];
-  if (!evaluation.ok || templateBlock || annexReasons.length > 0) {
+  // 審閱期閘門（MIL-242）：沒有交付日或還沒滿三個曆日時擋下，與其他原因一起列出。判定時點用 at
+  const reviewReasons = reviewPeriodSendReasons(contract, new Date(at));
+  if (!evaluation.ok || templateBlock || annexReasons.length > 0 || reviewReasons.length > 0) {
     const reasons: SendBlockReason[] = [
       ...(evaluation.ok ? [] : evaluation.reasons),
       ...(templateBlock ? [templateBlock] : []),
       ...annexReasons,
+      ...reviewReasons,
     ];
     return { ok: false, status: 400, error: `無法送簽：${reasons.map((r) => r.message).join('。')}`, reasons };
   }

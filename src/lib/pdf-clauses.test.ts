@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { generateContractPdf } from './pdf';
 import { buildContractClauses, clauseNumeral, extraClauseLabel } from './contract-clauses';
-import { OPTIONAL_CLAUSES, bindTemplate, findClause } from './clause-library';
+import { DEFAULT_TEMPLATE_V4, OPTIONAL_CLAUSES, bindTemplate, findClause } from './clause-library';
 import { signatureStampBaselines } from './pdf-layout';
 import type { LeaseContractFields } from './types';
 
 // 選用條款併入 PDF 條款區（MIL-26、ADR-0005）：條號要連號、勾選條款要出現全文。
+// 本檔的條號以範本 v4 為準（九條）。v5 起第一條多一條「契約審閱期」（MIL-242），v5 的條號在 contract-clauses.review.test.ts。
+const bindV4 = (ids: readonly string[] = []) => bindTemplate(ids, { template: DEFAULT_TEMPLATE_V4 });
 
 function fields(patch: Partial<LeaseContractFields> = {}): LeaseContractFields {
   return {
@@ -24,7 +26,7 @@ function fields(patch: Partial<LeaseContractFields> = {}): LeaseContractFields {
     endDate: '2026-12-31',
     payDay: 5,
     extra: '',
-    ...bindTemplate(),
+    ...bindV4(),
     ...patch,
   };
 }
@@ -52,7 +54,7 @@ describe('buildContractClauses', () => {
   });
 
   it('勾選的條款排在「其他約定事項」之前，條號連號往後推', () => {
-    const clauses = buildContractClauses(fields(bindTemplate(['pet', 'utilities'])));
+    const clauses = buildContractClauses(fields(bindV4(['pet', 'utilities'])));
     expect(clauses).toHaveLength(11);
     expect(clauses.map((c) => c.title)).toEqual([
       '第一條　租賃標的',
@@ -113,9 +115,9 @@ describe('clauseNumeral / extraClauseLabel', () => {
   });
 
   it('「其他約定事項」的條號跟著勾選數量往後推', () => {
-    expect(extraClauseLabel(bindTemplate())).toBe('第八條');
-    expect(extraClauseLabel(bindTemplate(['pet', 'utilities']))).toBe('第十條');
-    expect(extraClauseLabel(bindTemplate(OPTIONAL_CLAUSES.map((c) => c.id)))).toBe(
+    expect(extraClauseLabel(bindV4())).toBe('第八條');
+    expect(extraClauseLabel(bindV4(['pet', 'utilities']))).toBe('第十條');
+    expect(extraClauseLabel(bindV4(OPTIONAL_CLAUSES.map((c) => c.id)))).toBe(
       `第${clauseNumeral(8 + OPTIONAL_CLAUSES.length)}條`
     );
   });
@@ -123,20 +125,20 @@ describe('clauseNumeral / extraClauseLabel', () => {
 
 describe('generateContractPdf 併入選用條款', () => {
   it('勾選條款的全文出現在 PDF 條款區', async () => {
-    const text = await pdfText(fields(bindTemplate(['early-exit'])));
+    const text = await pdfText(fields(bindV4(['early-exit'])));
     // 抽出的文字會把條號後的全形空白換成半形，比對時放寬空白
     expect(text).toMatch(/第八條\s*提前解約違約金/);
     expect(text).toContain(findClause('early-exit')!.body);
   }, 20000);
 
   it('沒勾的條款不會出現在 PDF', async () => {
-    const text = await pdfText(fields(bindTemplate(['early-exit'])));
+    const text = await pdfText(fields(bindV4(['early-exit'])));
     expect(text).not.toContain('寵物飼養');
   }, 20000);
 
   it('勾滿條款也不影響簽名框的預設落點（簽署欄一律另起一頁）', async () => {
     const all = OPTIONAL_CLAUSES.map((c) => c.id);
-    const bytes = await generateContractPdf(fields({ ...bindTemplate(all), extra: '補充事項。'.repeat(80) }));
+    const bytes = await generateContractPdf(fields({ ...bindV4(all), extra: '補充事項。'.repeat(80) }));
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes) }).promise;
     const stamps: { page: number; y: number }[] = [];

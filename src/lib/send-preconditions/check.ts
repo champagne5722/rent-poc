@@ -124,6 +124,9 @@ export type SendBlockCode =
   // 轉租合約對包租案件的檢查（MIL-211 資料段二甲），不是七項檢查
   | 'no_valid_master_lease'
   | 'sublease_exceeds_master_period'
+  // 審閱期（MIL-242），由 review-period.ts 產生，不是七項檢查。沒有交付日，或交付後還沒滿三個曆日
+  | 'review_not_delivered'
+  | 'review_period_open'
   | LeasingAuthorityBlockReason['code'];
 
 /** 正式金鑰下沒有真實 adapter 時，要求執業人員簽章的組合被擋下的原因（ADR-0021）。 */

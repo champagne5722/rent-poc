@@ -1,6 +1,7 @@
 import { onContractOutcomeForCase, onContractSentForCase } from './case-store/contract-subscription';
 import { appendContractEvent, getContract } from './contracts';
 import type { OrgTx } from './pg/with-tx';
+import { reviewGate, type ReviewGateCode } from './review-period';
 import { getPracticeRegistry, type PracticeRegistryResolution, type RegistryRunner } from './practice-registry';
 import { completeSignSnapshot, insertSignatureRecords, listPendingSignRecords } from './signature-records/repository';
 import {
@@ -24,7 +25,23 @@ interface PreparedSignSnapshots {
   snapshots: Record<string, SignatureSnapshot>;
 }
 
+/**
+ * 審閱期的閘門拒絕（MIL-242）。是 SigningRefusal，簽署模組照 409 回應；
+ * 多帶固定的錯誤碼與可簽日，送簽 route 在 catch 時轉成帶碼的回應。
+ */
+export class ReviewPeriodRefusal extends SigningRefusal {
+  constructor(
+    message: string,
+    readonly code: ReviewGateCode,
+    readonly signableOn: string | null,
+  ) {
+    super(409, message);
+  }
+}
+
 export interface ContractSubscriberOptions {
+  // 審閱期閘門用的「現在」。預設是系統時鐘，測試傳假時鐘。沒有任何路徑能跳過閘門，這只換時間來源
+  now?: () => Date;
   // 簽署事件時查登錄資料用。預設依環境選 adapter。webhook 沒有請求脈絡，查詢用簽署模組給的唯讀執行器（合約所在的組織）。
   registry?: (run: RegistryRunner) => PracticeRegistryResolution;
 }
@@ -36,7 +53,10 @@ const AUTO_VOID_NOTE = '執業人員簽署時不可簽章，系統自動撤回';
 //
 // 每個方法用簽署模組給的 tx，與簽署進度同一個交易（MIL-85）。
 // 簽章紀錄（ADR-0018 決議 12）也在這裡寫：送簽交易內寫 snapshot_at_send，簽署事件交易內補 snapshot_at_sign。
-export function createContractSubscriber({ registry = (run) => getPracticeRegistry(process.env, { run }) }: ContractSubscriberOptions = {}): SigningSubscriber {
+export function createContractSubscriber({
+  registry = (run) => getPracticeRegistry(process.env, { run }),
+  now = () => new Date(),
+}: ContractSubscriberOptions = {}): SigningSubscriber {
   const contractOf = async (tx: OrgTx, subject: SigningSubject): Promise<Contract> => {
     const contract = await getContract(tx, subject.id);
     if (!contract) throw new SigningRefusal(404, '合約不存在');
@@ -53,7 +73,12 @@ export function createContractSubscriber({ registry = (run) => getPracticeRegist
     isCompleted: async (tx, subject) => (await contractOf(tx, subject)).status === 'completed',
 
     beforeSend: async (tx, subject) => {
-      if ((await contractOf(tx, subject)).status !== 'draft') throw new SigningRefusal(409, '僅草稿可送簽');
+      const contract = await contractOf(tx, subject);
+      if (contract.status !== 'draft') throw new SigningRefusal(409, '僅草稿可送簽');
+      // 審閱期閘門（MIL-242）：全部的送簽路徑都經過這裡。租賃、轉租、委託管理要有交付日並滿三個曆日。
+      // 在服務商建立任務之前執行，拒絕時不會多建任務
+      const gate = reviewGate({ contractType: contract.contract_type, deliveredOn: contract.review_delivered_on, now: now() });
+      if (!gate.ok) throw new ReviewPeriodRefusal(gate.message, gate.code, gate.signableOn);
     },
 
     onSent: async (tx, subject, { signers, context }) => {

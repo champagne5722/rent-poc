@@ -735,8 +735,6 @@ export interface ElectronicNoticeConsent {
  * 沒填的值條文印「未填」或底線，送簽前的檢核（`missingFieldsForSend`）擋下必填沒填的合約。
  */
 export interface ManagementTerms {
-  /** 契約全文提供給委託人的時間（ISO 8601）。送簽時由伺服器寫入，不做滿三日才能簽的擋下。 */
-  reviewProvidedAt?: string;
   /** 審閱日數，至少三日。沒填時條文印三日。 */
   reviewDays?: number;
   /** 報酬給付的週期，單位是月：1 是按月，多於 1 是按期。 */
@@ -891,6 +889,10 @@ interface ContractBase {
   declined_reason: string | null;
   // 衍生自哪份合約（ADR-0006）：只有「撤回後複製為新草稿」的修約路徑會記錄，拒簽後的複製為 null
   derived_from: string | null;
+  // 審閱期（MIL-242）：業者聲明的「交付契約全文的日期」（台北日期，YYYY-MM-DD）與伺服端記下填寫的時間。
+  // 沒有記錄是 null。草稿的內容改動、撤回後複製的新草稿都是 null。可簽日用 review-period 的 reviewSignableOn 算
+  review_delivered_on: string | null;
+  review_delivered_at: string | null;
   created_at: string;
   updated_at: string | null;
 }

@@ -4,6 +4,7 @@ import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createContractSubscriber } from '../contract-signing';
 import { createContract, getContract } from '../contracts';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { withTx } from '../pg/database';
 import { createVerifiedProperty } from '../ownership/test-kit';
@@ -159,6 +160,8 @@ async function assignOnCase(id: string, assignments: PractitionerAssignmentInput
 
 async function send(options: { brokerMediated: boolean; assignments: PractitionerAssignmentInput[]; fields: SignatureField[] }) {
   const { id, caseId } = await newCasedContract(options);
+  // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
+  await deliverContractAs(kit.orgA, id);
   await assignOnCase(id, options.assignments);
   const { contract, inputs } = await inA(async (tx) => ({ contract: (await getContract(tx, id))!, inputs: await loadSendInputs(tx, id) }));
   const prepared = await prepareContractSend(contract, inputs, seed, SEND_AT);

@@ -73,12 +73,14 @@ function drawMandateAnnex(w: Writer, items: readonly MandateItem[], terms: { a: 
  * @param practitioners 已指派的執業人員，以席位 rule_id 為鍵。沒有的席位留底線。
  * @param mandateItems 委託標的清單。沒有列時不產附件頁。
  * @param statusAnnex 現況確認書的內容。範本 v3 起由呼叫端用 `statusAnnexOf` 算好傳入，null 或沒傳不印。
+ * @param reviewDeliveredOn 交付契約全文的日期（MIL-242）。第一條印它，沒有時留底線。
  */
 export async function generateManagementPdfWithPages(
   fields: ManagementContractFields,
   practitioners: Readonly<Record<string, PrintedPractitioner>>,
   mandateItems: readonly MandateItem[],
   statusAnnex: StatusAnnex | null = null,
+  reviewDeliveredOn: string | null = null,
 ): Promise<{ pdf: Uint8Array; pages: PdfPageMap }> {
   const w = await createPdfWriter();
 
@@ -95,7 +97,7 @@ export async function generateManagementPdfWithPages(
   );
   w.text('茲因委託管理租賃住宅事宜，雙方合意訂立本契約，約款如下：', BODY_SIZE, { gapAfter: 10 });
 
-  for (const clause of buildManagementClauses(fields, mandateItems)) {
+  for (const clause of buildManagementClauses(fields, mandateItems, reviewDeliveredOn)) {
     w.text(clause.title, 12, { gapAfter: 2 });
     w.text(clause.body, BODY_SIZE, { indent: 14, gapAfter: 8 });
   }
@@ -138,6 +140,7 @@ export async function generateManagementPdf(
   practitioners: Readonly<Record<string, PrintedPractitioner>>,
   mandateItems: readonly MandateItem[],
   statusAnnex: StatusAnnex | null = null,
+  reviewDeliveredOn: string | null = null,
 ): Promise<Uint8Array> {
-  return (await generateManagementPdfWithPages(fields, practitioners, mandateItems, statusAnnex)).pdf;
+  return (await generateManagementPdfWithPages(fields, practitioners, mandateItems, statusAnnex, reviewDeliveredOn)).pdf;
 }

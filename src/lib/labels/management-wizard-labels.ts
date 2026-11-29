@@ -111,8 +111,8 @@ export const NOTICE_CONSENT_LABELS = {
 export const MANDATE_LIST_HINT = `這份清單由${TERMS.mandator}的申請帶入，擬約時不能增加或減少租賃單位。名稱與地址是帶入當下的快照。範圍依「${MANAGEMENT_WIZARD_CARDS.items}」推導，存檔時一併寫入。`;
 export const MANDATE_LIST_EMPTY = '清單沒有租賃單位。請回申請頁確認申請涵蓋的租賃單位。';
 
-/** 審閱期的說明。只描述現在的行為，不寫成滿三日才能簽。 */
-export const REVIEW_PERIOD_NOTICE = `送簽時，平台記錄契約全文提供給${TERMS.mandator}的時間。這個時間只作記錄，不限制簽署的時點。`;
+/** 審閱期的說明（MIL-242）。交付日由業者在草稿記錄，滿三個曆日才能線上送簽。記錄交付日的畫面屬畫面段。 */
+export const REVIEW_PERIOD_NOTICE = `送簽前，要先記錄契約全文交付給${TERMS.mandator}的日期。交付滿三個曆日後才能線上送簽。`;
 
 /** 選配項目的名稱，直接取自常數。固定七項在畫面直接用 MANAGEMENT_FIXED_ITEMS。 */
 export const OPTIONAL_ITEM_NAMES = MANAGEMENT_OPTIONAL_ITEMS;

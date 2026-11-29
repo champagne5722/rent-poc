@@ -11,6 +11,7 @@ import { GET as getOne, PUT } from './[id]/route';
 import { GET as getPractitioners } from './[id]/practitioners/route';
 import { POST as send } from './[id]/send/route';
 import { POST as createRoute } from './route';
+import { deliverDraft } from './review-delivery-test-kit';
 
 // 簽署模組把文件寫在 DATA_DIR。換成暫存目錄，測試不碰 repo 的 data/
 vi.mock('@/lib/db', async (importOriginal) => {
@@ -72,6 +73,8 @@ async function draftOn(propertyId: string | null): Promise<string> {
   const id = (await json(created)).data.id as string;
   const saved = await PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }) }), ctx(id));
   expect(saved.status).toBe(200);
+  // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日。本檔測的是出租權源的閘門，所以先交付
+  await deliverDraft(id);
   await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query('UPDATE org.contracts SET property_id = $2 WHERE id = $1', [id, propertyId]));
   return id;
 }
