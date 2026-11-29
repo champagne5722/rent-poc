@@ -171,9 +171,9 @@ describe('契約的權利範圍（rightsScope，範本 v4）', () => {
   const fieldsOf = async (id: string) => (await json(await getOne(req('GET'), ctx(id)))).data.fields as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   const put = (id: string, fields: Record<string, unknown>) => PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields }) }), ctx(id));
 
-  it('建立時由伺服器端帶入出面簽約人的應有部分，綁範本 v4', async () => {
+  it('建立時由伺服器端帶入出面簽約人的應有部分，綁範本 v5', async () => {
     const { id } = await wangDraft(twoHalves(1));
-    expect(await fieldsOf(id)).toMatchObject({ rightsScope: { kind: 'share', num: 1, den: 2 }, templateId: 'residential-lease', templateVersion: 4 });
+    expect(await fieldsOf(id)).toMatchObject({ rightsScope: { kind: 'share', num: 1, den: 2 }, templateId: 'residential-lease', templateVersion: 5 });
   });
 
   it('弟弟出面：帶入他自己的應有部分，不是王先生的', async () => {
