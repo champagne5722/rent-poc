@@ -1220,13 +1220,43 @@ export interface CoOwnerConsentView {
   /** 同一份合約從 1 起的序號。 */
   seq: number;
   kind: CoOwnerConsentKind;
-  /** 這一段只會是 pending_review 與 withdrawn。verified、rejected、ended 由資料段二寫入。 */
+  /**
+   * pending_review 待核對、verified 營運者核對通過、rejected 退回、withdrawn 上傳者撤下、ended 通過後失效（共有人撤回同意）。
+   * 通過不代表現在計入門檻：所有權部換新後對不上的列不計入，人數與應有部分合計看 summary。
+   */
   status: CoOwnerConsentStatus;
   covered_row_nos: number[];
   file_name: string;
   content_type: string;
   byte_size: number;
   uploaded_at: string;
+  /** 退回時的固定原因碼（REJECT_REASONS），其他狀態是 null。 */
+  reject_reason: string | null;
+  /** 失效時的固定原因碼（END_REASONS），其他狀態是 null。 */
+  ended_reason: string | null;
+  /** 營運者通過、退回，或上傳者撤下的時間。待核對是 null。 */
+  resolved_at: string | null;
+  /** 通過時記下的文件期間（YYYY-MM-DD）。文件沒寫是 null。 */
+  period_start: string | null;
+  period_end: string | null;
+}
+
+/** 屋主端的同意人數與應有部分合計（MIL-227 資料段二甲）。不含姓名與列號。status 不是 evaluated 時只有 status。 */
+export interface CoOwnerConsentSummary {
+  status: 'not_applicable' | 'no_roster' | 'signer_not_on_roster' | 'evaluated';
+  /** 已核對而且現在計入的共有人數，不含簽約人自己。 */
+  verified_count?: number;
+  /** 同意的人數，含簽約人自己。 */
+  agreed_count?: number;
+  /** 所有權部的列數。 */
+  total?: number;
+  /** 人數過半需要的人數。 */
+  required_count?: number;
+  /** 同意的應有部分合計，分數的字串。 */
+  agreed_share?: { num: string; den: string };
+  met?: boolean;
+  share_over_half?: boolean;
+  share_over_two_thirds?: boolean;
 }
 
 /** GET /api/contracts/[id]/co-owner-consents。notice 是共有人同意書個資告知，agreed 為 true 才能上傳。 */
@@ -1235,6 +1265,8 @@ export interface CoOwnerConsentList {
   consents: CoOwnerConsentView[];
   /** 有一份 pending_review 時為 true，要先撤下才能再上傳。 */
   has_pending: boolean;
+  /** 目前同意的人數與應有部分合計。 */
+  summary: CoOwnerConsentSummary;
   notice: { notice_type: string; version: number; title: string; text: string; agreed: boolean };
   /** 上傳說明：書面、載明房屋、事項與期間、簽名或蓋章、請勿上傳身分證影本。 */
   requirements: string;

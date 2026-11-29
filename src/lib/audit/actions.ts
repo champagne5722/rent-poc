@@ -66,6 +66,9 @@ export const AUDIT_ACTIONS = [
   'ownership.submit', // MIL-201：送出第二類謄本，寫在送件組織自己的鏈。payload 只放送件 ID、是否有信託登記與檔案大小，不放姓名與檔名
   'co_owner_consent.upload', // MIL-227：上傳共有人同意書，寫在上傳者組織自己的鏈（由資料庫函式寫入）。payload 只放合約 ID、種類、涵蓋的列數與檔案大小，不放姓名與檔名。讀原檔記 vault.read
   'co_owner_consent.withdraw', // MIL-227：上傳者撤下待核對的同意書，寫在自己的鏈（由資料庫函式寫入）。payload 只放合約 ID
+  'co_owner_consent.verify', // MIL-227 資料段二甲：營運者核對通過，寫在上傳者組織的鏈，行為者是營運者（由資料庫函式寫入）。payload 只放合約 ID、種類、涵蓋的列數與範本版本
+  'co_owner_consent.reject', // MIL-227 資料段二甲：營運者退回，同上。payload 只放合約 ID、種類與固定的原因碼，不放任何文字
+  'co_owner_consent.end', // MIL-227 資料段二甲：營運者記錄共有人撤回同意，同上。payload 只放合約 ID、固定的原因碼與合約狀態
   'request.create', // MIL-206：業者產生申請連結，寫在業者的鏈。payload 只放申請 ID、種類與是否有代填資料，不放碼與代填內容
   'request.claim', // MIL-206：屋主組織第一次綁定連結，寫在屋主的鏈。業者的鏈沒有這筆事件
   'request.confirm_draft', // MIL-206：屋主確認業者代填的資料，寫在屋主的鏈。payload 放申請 ID、租賃單位 ID 與是否轉入謄本
