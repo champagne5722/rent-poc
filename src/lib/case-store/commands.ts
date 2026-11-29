@@ -91,14 +91,9 @@ export interface NewLeaseCaseInput {
   /** 案件種類（ADR-0030）。不傳時是租賃案件。包租案件與轉租案件由包租業者的組織建立。 */
   caseKind?: NewLeaseCaseKind;
   /**
-   * 過渡用，刪除舊建約路徑時一併移除。舊建約路徑（POST /api/contracts 不帶 case_kind）由屋主組織建立包租案件時傳 true，
-   * 放寬包租案件的主辦組織。新的建立入口不得傳這個欄位。
-   */
-  transitionalOwnerHosted?: boolean;
-  /**
    * 租賃案件是出租人（建約的使用者），代管是屋主，轉租案件是包租業者（建約的使用者）。
    * 包租案件的出租人（成員）是屋主，由來源申請帶入（`readRequestPrincipal`），不是這個欄位。包租案件裡它是建立案件的業者人員，
-   * 只寫進 `created` 事件的行為者，不成為成員。舊建約路徑由屋主組織建的包租案件（`transitionalOwnerHosted`）不走申請，出租人仍是這個 party。
+   * 只寫進 `created` 事件的行為者，不成為成員。
    */
   lessorPartyId: string;
   /**
@@ -145,7 +140,6 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
   const caseKind: NewLeaseCaseKind = input.caseKind ?? 'lease';
   const masterLeaseCase =
     caseKind === 'sublease' ? await findCoveringMasterLeaseCase(tx, input.property.rental_unit_id) : null;
-  const ownerHostedMasterLease = caseKind === 'master_lease' && input.transitionalOwnerHosted === true && input.orgKind === 'owner';
   // 轉租案件的 owner 成員是包租案件的出租人（屋主），由包租案件查出，呼叫端不能傳入（MIL-211）
   const decide = (lessorPartyId: string) =>
     decideCaseCreation(
@@ -162,7 +156,6 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
         practice: input.practice ?? null,
         mandateCase: input.mandateCase ?? null,
         masterLeaseCase,
-        transitionalOwnerHosted: ownerHostedMasterLease,
       },
       now,
     );
@@ -183,8 +176,7 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
 
   // 包租案件必須來自已接受的住宅包租申請，出租人是屋主（MIL-211 決定 1、2）。沒有申請就擋下。
   // 讀委託人放在所有檢查之後、寫入之前：被擋下時不讀屋主的聯絡資料。讀不到（沒有記錄送出者、屋主沒同意告知）就擋下，什麼都還沒寫。
-  // 舊建約路徑由屋主組織建的包租案件（過渡用）不走申請，出租人是建約的人。
-  if (caseKind === 'master_lease' && !ownerHostedMasterLease) {
+  if (caseKind === 'master_lease') {
     if (sourceRequestId === null) throw new CaseCreationBlocked([{ code: SOURCE_REQUEST_INVALID_CODE, message: SOURCE_REQUEST_INVALID_MESSAGE }]);
     const principal = await readRequestPrincipal(tx, sourceRequestId);
     if (principal === null) {
