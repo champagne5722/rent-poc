@@ -188,3 +188,34 @@ describe('loadRequestDetail 的業者分支', () => {
     expect(result.principal).toEqual({ access: 'hidden' });
   });
 });
+
+describe('loadRequestDetail 的屋主分支：業者建立的案件（MIL-252）', () => {
+  const actAsOwner = (partyId = WANG_PARTY) => actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: newUlid(), partyId, role: 'admin', requestId: 'test' });
+
+  it('業者建立案件前 caseId 是 null，建立後是案件 ID', async () => {
+    const g = await granted();
+    actAsOwner();
+    const before = await loadRequestDetail(g.requestId);
+    if (before.kind !== 'owner') throw new Error('應該是屋主分支');
+    expect(before.caseId).toBeNull();
+
+    actAsPractice();
+    const res = await draftManagement(g.requestId);
+    const caseId = ((await res.json()) as { data: { case_id: string } }).data.case_id;
+    actAsOwner();
+    const after = await loadRequestDetail(g.requestId);
+    if (after.kind !== 'owner') throw new Error('應該是屋主分支');
+    expect(after.caseId).toBe(caseId);
+  });
+
+  it('不是委託人的成員讀不到案件 ID', async () => {
+    const g = await granted();
+    await draftManagement(g.requestId);
+    const other = newUlid();
+    await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'other@example.com', '同組織的人')`, [other]));
+    actAsOwner(other);
+    const result = await loadRequestDetail(g.requestId);
+    if (result.kind !== 'owner') throw new Error('應該是屋主分支');
+    expect(result.caseId).toBeNull();
+  });
+});

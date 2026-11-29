@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import EmptyState from '@/components/page/EmptyState';
 import SettingsSection from '@/components/page/SettingsSection';
+import { ownerCaseHref, REQUEST_CASE_LINK_LABEL } from '@/lib/owner-overview-messages';
 import { PROPERTY_NOT_ESTABLISHED_MESSAGE } from '@/lib/mandate-requests/messages';
 import {
   backfillView,
@@ -65,6 +66,8 @@ export interface OwnerRequestFlowProps {
   canEnd?: boolean;
   /** 身分能對告知表態（admin 與 staff，動作 request.submit）。預設 true，伺服端仍會檢查。viewer 傳 false，只看到說明。 */
   canConsent?: boolean;
+  /** 業者建立的委託管理案件的 ID（MIL-252）。有值時，送出後的內容下方顯示「前往案件」，連到屋主的案件頁。 */
+  caseId?: string | null;
   /** 告知的初始狀態，給伺服器端渲染與測試。沒有時，掛載後自己讀。 */
   initialNotice?: PrincipalNoticeBlockProps['initial'];
 }
@@ -169,7 +172,7 @@ export default function OwnerRequestFlow(props: OwnerRequestFlowProps) {
   );
 }
 
-function OwnerRequestFlowBody({ request, options, onChange, showPractice = true, canEnd = true, canConsent = true, initialNotice }: OwnerRequestFlowProps) {
+function OwnerRequestFlowBody({ request, options, onChange, showPractice = true, canEnd = true, canConsent = true, caseId = null, initialNotice }: OwnerRequestFlowProps) {
   const { message, modal } = AntApp.useApp();
   const router = useRouter();
   // 自己讀到的選單記著它是對照哪一份 props 讀的。父層重新載入、傳進新的 options 後，改用新的
@@ -410,6 +413,16 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
             ]}
           />
         </SettingsSection>
+        {caseId && (
+          <Flex vertical gap="small">
+            <Typography.Text type="secondary">業者已建立委託管理案件。要填寫自己的資料、查看狀態或終止委託，請前往案件。</Typography.Text>
+            <Flex>
+              <Link href={ownerCaseHref(caseId)} className={styles.touchTarget}>
+                {REQUEST_CASE_LINK_LABEL}
+              </Link>
+            </Flex>
+          </Flex>
+        )}
         {ownerCanWithdraw(request) && (
           <Flex vertical gap="small">
             <Typography.Text type="secondary">業者接受前，你能收回申請。</Typography.Text>

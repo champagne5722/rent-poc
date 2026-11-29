@@ -1,0 +1,18 @@
+/* 放棄案件區段的版型（MIL-253）。顏色、間距一律引用 DESIGN.md 的 token。單欄，窄螢幕不橫向捲動。主要按鈕至少 44 px 高。 */
+
+.body {
+  max-inline-size: 100%;
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  list-style: none;
+}
+
+.action button {
+  min-block-size: 2.75rem;
+}

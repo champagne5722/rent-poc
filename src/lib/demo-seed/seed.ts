@@ -4,15 +4,23 @@ import { normalizeEmail } from '../auth/email';
 import { logout } from '../auth/login-flow';
 import { openSession } from '../auth/session-service';
 import { getFileStore, type FileStore } from '../file-store';
+import type { Mailer } from '../mailer';
+import { acceptInvitation, pendingInvitationsFor } from '../orgs/invitations';
+import { inviteMember } from '../orgs/members';
 import { createOwnerOrg, createPracticeOrg } from '../orgs/onboarding';
 import { decideOwnershipFlow, type OperatorRuns } from '../ownership/desk';
 import { submitTranscriptFlow } from '../ownership/flows';
 import { getOwnershipGate, recordTranscriptConsent } from '../ownership/repository';
 import { withTx } from '../pg/database';
 import type { OrgTx } from '../pg/with-tx';
+// 種子在 Next 之外用 node 執行，不得 import practice-entities 的 index：它帶進 next/headers，node 解析不到。
+import { getMyRegistration } from '../practice-entities/applicant';
 import { listQueue } from '../practice-entities/desk';
+import { recordCheckFlow, submitLicenseFlow, type FlowDeps, type SubmitActor } from '../practice-entities/flows';
 import { deskTicket } from '../practice-entities/ticket';
+import { getMyPractitioner, recordConsentFlow, recordCredentialCheckFlow, registerCertificateFlow } from '../practitioners';
 import { parsePropertyCreateInput, registerProperty } from '../properties';
+import { REQUIRED_BUSINESS_ITEM_CODE, REGISTRATION_APPROVED, type LicenseKind } from '../registry-rules';
 
 // 示範資料的種子（MIL-91，ADR-0012 決議 9、11）。
 // 全部走既有的帳號、組織與物件函式，所以 RLS 與稽核都生效，沒有直接寫表。
@@ -20,9 +28,11 @@ import { parsePropertyCreateInput, registerProperty } from '../properties';
 // 物件通過核對後才能建立案件，示範屋主才能直接示範建約。
 // 能重複執行：帳號、組織、物件各自先檢查再建，第二次執行不新增任何資料。
 // 舊版種子跑過的資料庫重跑時，只補新的資料（第二位屋主與共有物件），既有物件不動（MIL-244）。
+// 兩家業者的業別與各一位專任管理人員也走正式流程（MIL-256）：業者送業別證明、管理人員登錄證書與任職，
+// 平台營運者在審核台核對相符。核對是營運者手動記錄結果，不查執業登錄，所以不需要 PRACTICE_REGISTRY 設定。
 // 連線身分是 DATABASE_URL 指定的 app_rw。只有示範用的假值，沒有真實個資。
 
-export const DEMO_SEED_ROLES = ['owner', 'owner2', 'manager', 'masterLessor', 'tenant', 'operator'] as const;
+export const DEMO_SEED_ROLES = ['owner', 'owner2', 'manager', 'managerAgent', 'masterLessor', 'masterLessorAgent', 'tenant', 'operator'] as const;
 export type DemoSeedRole = (typeof DEMO_SEED_ROLES)[number];
 
 /** 環境變數名稱。與正式環境的 SEED_OWNER_EMAIL（預設組織的 admin）無關，刻意用不同的名稱。 */
@@ -30,7 +40,9 @@ export const DEMO_SEED_EMAIL_ENV: Record<DemoSeedRole, string> = {
   owner: 'DEMO_SEED_OWNER_EMAIL',
   owner2: 'DEMO_SEED_OWNER2_EMAIL',
   manager: 'DEMO_SEED_MANAGER_EMAIL',
+  managerAgent: 'DEMO_SEED_MANAGER_AGENT_EMAIL',
   masterLessor: 'DEMO_SEED_MASTER_LESSOR_EMAIL',
+  masterLessorAgent: 'DEMO_SEED_MASTER_LESSOR_AGENT_EMAIL',
   tenant: 'DEMO_SEED_TENANT_EMAIL',
   operator: 'DEMO_SEED_OPERATOR_EMAIL',
 };
@@ -40,7 +52,9 @@ export const DEMO_SEED_DEFAULT_EMAIL: Record<DemoSeedRole, string> = {
   owner: 'demo-owner@example.com',
   owner2: 'demo-owner2@example.com',
   manager: 'demo-manager@example.com',
+  managerAgent: 'demo-manager-agent@example.com',
   masterLessor: 'demo-master-lessor@example.com',
+  masterLessorAgent: 'demo-master-lessor-agent@example.com',
   tenant: 'demo-tenant@example.com',
   operator: 'demo-operator@example.com',
 };
@@ -115,12 +129,42 @@ export function demoCoRoster(applicant: 1 | 2) {
   };
 }
 
+/**
+ * 示範業者的業別證明（MIL-256）。字號與檔案內容都是明顯的示範值，不是真實的許可函。
+ * 營運者核對時登錄的營業項目取自業別規則的對應代碼，登記狀態是「核准設立」。
+ */
+export const DEMO_LICENSE = {
+  fileName: '示範業別證明.pdf',
+  bytes: new TextEncoder().encode('%PDF-1.7\n示範資料，不是真實的業別證明。'),
+  permitNo: { management: '示範代管字第 0001 號', master_lease: '示範包租字第 0001 號', brokerage: '示範經紀字第 0001 號' } satisfies Record<LicenseKind, string>,
+  check: { channel: 'gcis_manual', querySource: '示範種子：商工登記查詢', note: '示範資料，種子判定相符' },
+} as const;
+
+/**
+ * 示範專任管理人員的租賃住宅管理人員證書（MIL-256）。證號是明顯的示範值：年 999、字「示範」，序號兩人不同。
+ * 專任規則是一位管理人員只在一家任職，同一證號也只能有一筆已驗證的專任任職，所以兩家業者各用不同的人與證號。
+ * 發證日是固定的過去日期，效期是發證日加 4 年。營運者核對時登錄的效期與它相同。
+ */
+export const DEMO_CERTIFICATE = {
+  certificateKind: 'rental_housing_manager',
+  certYear: '999',
+  certWord: '示範',
+  issuedOn: '2026-11-01',
+  validUntil: '2030-11-01',
+  serial: { managerAgent: '900001', masterLessorAgent: '900002' },
+  fileName: '示範證書.pdf',
+  bytes: new TextEncoder().encode('%PDF-1.7\n示範資料，不是真實的證書。'),
+  check: { certificate: { channel: 'resim_manual', querySource: '示範種子：resim 證書查詢' }, employment: { channel: 'resim_manual', querySource: '示範種子：resim 任職查詢' } },
+} as const;
+
 /** 輸出與步驟名稱用的中文名。用 GLOSSARY.md 的詞。 */
 export const DEMO_SEED_ROLE_LABEL: Record<DemoSeedRole, string> = {
   owner: '屋主',
   owner2: '屋主（第二位）',
   manager: '代管業者',
+  managerAgent: '代管業者的專任管理人員',
   masterLessor: '包租業者',
+  masterLessorAgent: '包租業者的專任管理人員',
   tenant: '承租人',
   operator: '平台營運者',
 };
@@ -138,7 +182,7 @@ export function readDemoSeedEmails(env: Readonly<Record<string, string | undefin
     emails[role] = email;
   }
   if (new Set(Object.values(emails)).size !== DEMO_SEED_ROLES.length) {
-    throw new Error('六個種子帳號的 email 必須各不相同');
+    throw new Error('八個種子帳號的 email 必須各不相同');
   }
   return emails;
 }
@@ -161,6 +205,8 @@ export interface DemoSeedDeps {
   store?: FileStore;
   /** 讀 PLATFORM_OPERATOR_EMAILS。平台營運者的成員資格由帳號第一次建立時的環境變數決定。 */
   env?: Readonly<Record<string, string | undefined>>;
+  /** 核對流程要的寄信 adapter。種子的核對都是相符，不寄信，預設是一個一寄就丟錯的 adapter。 */
+  mailer?: Mailer;
 }
 
 function ensureAccount(email: string, ctx: Context): Promise<Account> {
@@ -310,11 +356,164 @@ async function ensureOwnershipVerified(
   steps.push({ step: target.stepName, result: 'created' });
 }
 
+/** 種子的核對都是相符，流程不會寄信。寄信代表有判定不是相符，種子必須停下來。 */
+const noMailMailer: Mailer = {
+  send: async () => {
+    throw new Error('種子不寄信：核對沒有判定相符');
+  },
+  listSent: async () => [],
+};
+
+function flowDepsOf(deps: DemoSeedDeps): FlowDeps {
+  return { store: deps.store ?? getFileStore('general'), mailer: deps.mailer ?? noMailMailer, now: () => deps.now };
+}
+
+interface OrgAccount {
+  account: Account;
+  orgId: string;
+}
+
 /**
- * 建立六個示範帳號與最少的資料：屋主組織加一個物件、第二位屋主的組織、代管業者與包租業者各一個組織、
- * 承租人與平台營運者的帳號。承租人身分要等有案件才出現，所以只建帳號。
+ * 讓業者的一個業別通過核對。已核對就不動。做法與正式流程相同：
+ * 業者管理員送業別證明（字號與證明文件），平台營運者在審核台登錄營業項目與登記狀態並判定相符。
+ * 重跑時：已核對回 exists。停在待核對（上次中斷）時只補判定。
+ */
+async function ensureLicenseVerified(
+  org: OrgAccount,
+  kind: LicenseKind,
+  taxId: string,
+  runs: OperatorRuns,
+  deps: DemoSeedDeps,
+  steps: DemoSeedStep[],
+  stepName: string,
+): Promise<void> {
+  const ctx = { kind: 'org', orgId: org.orgId, partyId: org.account.partyId } as const;
+  const licenseOf = async () => (await withTx(ctx, (tx) => getMyRegistration(tx)))?.licenses.find((l) => l.kind === kind) ?? null;
+  const flowDeps = flowDepsOf(deps);
+
+  const before = await licenseOf();
+  if (before?.state === 'verified') {
+    steps.push({ step: stepName, result: 'exists' });
+    return;
+  }
+  if (before?.phase !== 'awaiting_review') {
+    const actor: SubmitActor = { orgId: org.orgId, orgKind: 'practice', role: 'admin', userId: org.account.userId, partyId: org.account.partyId };
+    const submitted = await submitLicenseFlow(
+      actor,
+      { kind, permitNo: DEMO_LICENSE.permitNo[kind], files: [{ fileName: DEMO_LICENSE.fileName, contentType: 'application/pdf', bytes: DEMO_LICENSE.bytes }] },
+      flowDeps,
+    );
+    if (submitted.status !== 'submitted') throw new Error(`${stepName}：業別證明送出失敗：${submitted.status}`);
+  }
+
+  const items = await runs.platform(deskTicket('queue'), (tx) => listQueue(tx, 'open', deps.now));
+  const item = items.find((i) => i.type === 'license' && i.summary.taxId === taxId && i.summary.kind === kind);
+  if (!item) throw new Error(`${stepName}：找不到待核對的審核項目`);
+  const checked = await recordCheckFlow(
+    runs.platform,
+    item.id,
+    { ...DEMO_LICENSE.check, result: 'match', businessItemCodes: [REQUIRED_BUSINESS_ITEM_CODE[kind]], registrationStatus: REGISTRATION_APPROVED },
+    flowDeps,
+  );
+  if (checked.status !== 'recorded') throw new Error(`${stepName}：核對失敗：${checked.status}`);
+  steps.push({ step: stepName, result: 'created' });
+}
+
+/**
+ * 讓新帳號成為業者組織的成員（業務人員）。做法與正式流程相同：管理員邀請，帳號通過登入時接受邀請。
+ * 種子沒有登入，所以直接呼叫同一個接受邀請的函式。已是成員就不動。
+ */
+async function ensureStaffMember(org: OrgAccount, email: string, ctx: Context, roleLabel: string, steps: DemoSeedStep[]): Promise<Account> {
+  const account = await ensureAccount(email, ctx);
+  const isMember = await withTx({ kind: 'control' }, async (tx) =>
+    (await tx.query('SELECT 1 FROM control.org_memberships WHERE org_id = $1 AND user_id = $2', [org.orgId, account.userId])).rows.length > 0,
+  );
+  if (isMember) {
+    steps.push({ step: `${roleLabel}的組織成員資格`, result: 'exists' });
+    return account;
+  }
+  const invited = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.account.partyId }, (tx) =>
+    inviteMember(tx, { orgId: org.orgId, userId: org.account.userId, role: 'admin' }, { email, role: 'staff', now: ctx.now }),
+  );
+  // already_invited：上次邀請後中斷，邀請還在，接著接受它
+  if (invited.status !== 'invited' && invited.status !== 'already_invited') throw new Error(`${roleLabel}的邀請失敗：${invited.status}`);
+  const pending = (await withTx({ kind: 'control' }, (tx) => pendingInvitationsFor(tx, email))).filter((i) => i.orgId === org.orgId);
+  for (const invitation of pending) {
+    await withTx({ kind: 'org', orgId: org.orgId, partyId: account.partyId }, (tx) => acceptInvitation(tx, { invitation, userId: account.userId, now: ctx.now }));
+  }
+  steps.push({ step: `${roleLabel}的組織成員資格`, result: 'created' });
+  return account;
+}
+
+/**
+ * 讓專任管理人員的證書與任職通過核對。已核對就不動。做法與正式流程相同：
+ * 本人同意證書個資告知、登錄證書（同時建立待驗證任職），平台營運者核對證書，再核對任職。
+ * 重跑時：證書與任職都已核對回 exists。停在待核對（上次中斷）時只補判定。
+ */
+async function ensurePractitionerVerified(
+  org: OrgAccount,
+  agent: Account,
+  serial: string,
+  runs: OperatorRuns,
+  deps: DemoSeedDeps,
+  steps: DemoSeedStep[],
+  stepName: string,
+): Promise<void> {
+  const ctx = { kind: 'org', orgId: org.orgId, partyId: agent.partyId } as const;
+  const actor: SubmitActor = { orgId: org.orgId, orgKind: 'practice', role: 'staff', userId: agent.userId, partyId: agent.partyId };
+  const flowDeps = flowDepsOf(deps);
+  const load = async () => {
+    const mine = await withTx(ctx, (tx) => getMyPractitioner(tx));
+    const cert = mine.certificates.find((c) => c.kind === DEMO_CERTIFICATE.certificateKind) ?? null;
+    return { cert, employment: cert ? (mine.employments.find((e) => e.practitionerId === cert.id) ?? null) : null };
+  };
+
+  let state = await load();
+  if (state.cert?.state === 'verified' && state.employment?.state === 'verified') {
+    steps.push({ step: stepName, result: 'exists' });
+    return;
+  }
+  if (!state.cert) {
+    const consent = await recordConsentFlow(actor, { decision: 'agree' });
+    if (consent.status !== 'recorded') throw new Error(`${stepName}：同意告知失敗：${consent.status}`);
+    const registered = await registerCertificateFlow(
+      actor,
+      {
+        certificateKind: DEMO_CERTIFICATE.certificateKind,
+        certYear: DEMO_CERTIFICATE.certYear,
+        certWord: DEMO_CERTIFICATE.certWord,
+        certSerial: serial,
+        issuedOn: DEMO_CERTIFICATE.issuedOn,
+        validUntil: DEMO_CERTIFICATE.validUntil,
+        files: [{ fileName: DEMO_CERTIFICATE.fileName, contentType: 'application/pdf', bytes: DEMO_CERTIFICATE.bytes }],
+      },
+      flowDeps,
+    );
+    if (registered.status !== 'registered') throw new Error(`${stepName}：證書登錄失敗：${registered.status}`);
+    state = await load();
+  }
+  const { cert, employment } = state;
+  if (!cert || !employment) throw new Error(`${stepName}：找不到證書或任職`);
+
+  const items = await runs.platform(deskTicket('queue'), (tx) => listQueue(tx, 'open', deps.now));
+  const check = async (type: 'certificate' | 'employment', subjectId: string, form: Record<string, unknown>) => {
+    const item = items.find((i) => i.type === type && i.subjectId === subjectId);
+    if (!item) throw new Error(`${stepName}：找不到待核對的${type === 'certificate' ? '證書' : '任職'}項目`);
+    const result = await recordCredentialCheckFlow(runs.platform, item.id, { ...form, result: 'match', note: DEMO_LICENSE.check.note }, flowDeps);
+    if (result.status !== 'recorded') throw new Error(`${stepName}：${type === 'certificate' ? '證書' : '任職'}核對失敗：${result.status}`);
+  };
+  if (cert.state !== 'verified') await check('certificate', cert.id, { ...DEMO_CERTIFICATE.check.certificate, validUntil: DEMO_CERTIFICATE.validUntil });
+  if (employment.state !== 'verified') await check('employment', employment.id, DEMO_CERTIFICATE.check.employment);
+  steps.push({ step: stepName, result: 'created' });
+}
+
+/**
+ * 建立八個示範帳號與最少的資料：屋主組織加一個物件、第二位屋主的組織、代管業者與包租業者各一個組織、
+ * 兩家業者各一位專任管理人員、承租人與平台營運者的帳號。承租人身分要等有案件才出現，所以只建帳號。
  * 讓示範物件通過文件核對，屋主才能直接建立案件。
  * 再建一筆兩位屋主共有的物件（第二位屋主沒有自己的單獨物件）。
+ * 最後讓兩家業者的業別通過核對，並讓兩位專任管理人員的證書與任職通過核對（MIL-256），業者才能接受申請與建案。
+ * 種子不建案件、合約與申請，使用者自己在畫面上走。
  */
 export async function runDemoSeed(emails: DemoSeedEmails, deps: DemoSeedDeps): Promise<DemoSeedStep[]> {
   // 只有平台營運者的帳號帶營運者名單，其他帳號不得因為環境變數取得平台營運者資格
@@ -326,8 +525,8 @@ export async function runDemoSeed(emails: DemoSeedEmails, deps: DemoSeedDeps): P
   const owner = await ensureOrgAccount('owner', emails.owner, plainCtx, steps);
   await ensureProperty(owner.account, owner.orgId, DEMO_PROPERTY, '屋主的示範物件', steps);
   const owner2 = await ensureOrgAccount('owner2', emails.owner2, plainCtx, steps);
-  await ensureOrgAccount('manager', emails.manager, plainCtx, steps);
-  await ensureOrgAccount('masterLessor', emails.masterLessor, plainCtx, steps);
+  const manager = await ensureOrgAccount('manager', emails.manager, plainCtx, steps);
+  const masterLessor = await ensureOrgAccount('masterLessor', emails.masterLessor, plainCtx, steps);
 
   const tenantExisted = await partyExists(emails.tenant);
   await ensureAccount(emails.tenant, plainCtx);
@@ -364,5 +563,14 @@ export async function runDemoSeed(emails: DemoSeedEmails, deps: DemoSeedDeps): P
     roster: demoCoRoster(2),
     stepName: '屋主（第二位）的共有物件通過文件核對',
   });
+
+  // 業者：業別通過核對，專任管理人員加入組織後證書與任職通過核對。兩家各用不同的人與證號（專任只在一家任職）
+  const runs = operatorRunsOf(operator.userId);
+  await ensureLicenseVerified(manager, 'management', DEMO_MANAGER_TAX_ID, runs, deps, steps, '代管業者的業別通過核對');
+  await ensureLicenseVerified(masterLessor, 'master_lease', DEMO_MASTER_LESSOR_TAX_ID, runs, deps, steps, '包租業者的業別通過核對');
+  const managerAgent = await ensureStaffMember(manager, emails.managerAgent, plainCtx, DEMO_SEED_ROLE_LABEL.managerAgent, steps);
+  await ensurePractitionerVerified(manager, managerAgent, DEMO_CERTIFICATE.serial.managerAgent, runs, deps, steps, '代管業者的專任管理人員通過核對');
+  const masterLessorAgent = await ensureStaffMember(masterLessor, emails.masterLessorAgent, plainCtx, DEMO_SEED_ROLE_LABEL.masterLessorAgent, steps);
+  await ensurePractitionerVerified(masterLessor, masterLessorAgent, DEMO_CERTIFICATE.serial.masterLessorAgent, runs, deps, steps, '包租業者的專任管理人員通過核對');
   return steps;
 }

@@ -1,9 +1,10 @@
 // 屋主資產總覽（MIL-96）。在 server 端讀事實並推導，client 元件只負責篩選與呈現。
 // 資料來源是 PostgreSQL adapter（MIL-99）：單位集合、案件與屋主送出的申請。
+// 委託管理案件（屋主是委託人）列在「委託管理」區塊（MIL-252）。
 // 修繕數、等待簽署的角色與共有標示已接上資料（MIL-102 資料段）。帳務的來源還不存在，事實裡標成沒有資料（MIL-101）。
 import OwnerOverview from '@/components/OwnerOverview';
 import { currentOwnerSession } from '@/lib/current-owner-session';
-import { deriveAttention, deriveOverview } from '@/lib/owner-overview';
+import { deriveAttention, deriveMandatorCases, deriveOverview } from '@/lib/owner-overview';
 import { createPgOverviewSource } from '@/lib/owner-overview-pg-source';
 import { formatAsOf, todayInTaipei } from '@/lib/owner-overview-source';
 
@@ -23,6 +24,7 @@ export default async function OwnerHomePage() {
       summary={summary}
       rows={rows}
       attention={deriveAttention(rows, today)}
+      mandates={deriveMandatorCases(facts)}
       asOfLabel={formatAsOf(summary.asOf)}
     />
   );
