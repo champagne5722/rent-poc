@@ -9,6 +9,7 @@ import NextStep from '@/components/page/NextStep';
 import SettingsSection from '@/components/page/SettingsSection';
 import StatusTag from '@/components/StatusTag';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
+import { draftState, DRAFT_STATE_TEXT, managementEntry, showUnitsSection } from '@/lib/mandate-requests/practice-detail';
 import {
   canEndRequest,
   DECLINE_CONFIRM_TEXT,
@@ -25,16 +26,21 @@ import {
   practiceNextStep,
   PRACTICE_END_CONFIRM_TEXT,
 } from '@/lib/mandate-requests/view';
-import type { MandateManagerCandidate, PracticeMandateRequest } from '@/lib/types';
+import type { MandateManagerCandidate, PracticeMandateRequest, PracticeRequestCase, PracticeRequestPrincipal, PracticeRequestUnitMark } from '@/lib/types';
+import { DraftFailureAlert, ManagementDraftButton, useManagementDraft } from './DraftContractEntry';
+import RequestPartiesSection from './RequestPartiesSection';
+import RequestUnitsSection from './RequestUnitsSection';
 import styles from './mandate-requests.module.css';
 
-// 業者的申請詳情（MIL-206 畫面段，驗收 13；MIL-210 前半畫面段）。只顯示種類、狀態、建立與失效的時間、代填的摘要。
-// 屋主送出後，多顯示租賃單位的數量。接受之後，不顯示任何物件的資料，也不放「查看物件」「擬約」這類還不能用的入口。
+// 業者的申請詳情（MIL-206 畫面段，驗收 13；MIL-210 前半與畫面段）。接受之前只顯示種類、狀態、建立與失效的時間、代填的摘要，
+// 屋主送出後多顯示租賃單位的數量。
 // 不得顯示或暗示連結有沒有被打開：資料段的回應在「沒人打開」「有人打開」「已綁定但沒送出」三種情況逐位元相同，
-// 這裡也沒有任何依這些情況而變的欄位或文字。
+// 這裡也沒有任何依這些情況而變的欄位或文字。也不顯示其他共有人的名單與人數。
 // 待業者接受時，組織管理員在「下一步」看到「接受」與「不接受」。接受要先從候選名單選一位租賃住宅管理人員。
-// 已接受時，組織管理員看到「結束申請」。其他角色只看到說明。
-// 給 MIL-212：已接受的詳情要加「物件」與「擬約」的位置，放在主要內容的「申請資訊」上方（接受之後申請資訊占滿寬度）。
+// 接受之後（MIL-210 畫面段）：主要內容是「受託的租賃單位」（名稱、地址、建號、委託人的權利範圍）與「委託人與管理人員」，申請資訊在側欄。
+// 擬約入口在「下一步」的主要動作：委託管理申請一顆「擬定委託管理合約」，已有案件時改成「前往案件」；
+// 住宅包租申請逐租賃單位一列，入口在「受託的租賃單位」。讀不到委託人（屋主還沒同意資料告知）時擬約停用，viewer 不能擬約也看不到委託人。
+// 已接受時，組織管理員另有「結束申請」。其他角色只看到說明。
 // 狀態一律用 API 回傳的 status，這裡不算日期。
 
 export interface PracticeRequestDetailProps {
@@ -45,6 +51,16 @@ export interface PracticeRequestDetailProps {
   candidates: MandateManagerCandidate[];
   /** 已接受時指派的管理人員姓名。 */
   managerName: string | null;
+  /** 身分能擬約（admin、staff）。viewer 看不到擬約按鈕。 */
+  canDraft: boolean;
+  /** 已接受時指派的管理人員的證號。 */
+  managerCertificateNo: string | null;
+  /** 每個租賃單位的建號與委託人的權利範圍。 */
+  unitMarks: PracticeRequestUnitMark[];
+  /** 委託人。viewer 與接受之前是 hidden，讀不到是 unavailable。 */
+  principal: PracticeRequestPrincipal;
+  /** 業者自己主辦、來源是這份申請的案件。 */
+  cases: PracticeRequestCase[];
 }
 
 interface ApiResult {
@@ -62,7 +78,7 @@ export default function PracticeRequestDetail(props: PracticeRequestDetailProps)
   );
 }
 
-function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, managerName }: PracticeRequestDetailProps) {
+function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, managerName, canDraft, managerCertificateNo, unitMarks, principal, cases }: PracticeRequestDetailProps) {
   const { message, modal } = AntApp.useApp();
   const router = useRouter();
   const [request, setRequest] = useState(initial);
@@ -75,16 +91,24 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState<'accept' | 'decline' | 'end' | null>(null);
   const [acceptError, setAcceptError] = useState<string | null>(null);
+  const draft = useManagementDraft(request.id);
 
   const step = practiceNextStep(request);
-  const draft = request.draft;
-  const building = draftBuildingNo(draft);
+  const draftData = request.draft;
+  const building = draftBuildingNo(draftData);
   const mayShowUnits = practiceMayShowUnits(request);
   const deadlineText = practiceDeadlineText(request);
   const closedByText = practiceClosedByText(request);
   const canRespond = practiceCanRespond(request);
   const canEnd = canEndRequest(request);
   const noManager = candidates.length === 0;
+  // 擬約：狀態對所有種類都一樣（已接受才有）。委託管理申請另有一顆按鈕或已有案件的連結，住宅包租申請的入口在租賃單位列
+  const draftInput = { request, canDraft, principal };
+  const draftStatus = draftState(draftInput);
+  const entry = managementEntry({ ...draftInput, cases });
+  const afterAccept = request.accepted_at !== null;
+  const showUnits = showUnitsSection(request);
+  const showParties = request.status === 'accepted' || request.status === 'completed';
 
   // 動作成功：更新畫面並請 server component 重新載入。失敗：顯示固定訊息，狀態已改變時重新載入。
   const call = async (action: 'accept' | 'decline' | 'end', body?: unknown): Promise<{ ok: boolean; error?: string }> => {
@@ -152,6 +176,7 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
     });
   };
 
+  const hasDraftButton = entry.caseId !== null || entry.state === 'ready' || entry.state === 'principal_unavailable';
   const actions =
     isAdmin && canRespond ? (
       <>
@@ -170,15 +195,21 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
           接受
         </Button>
       </>
-    ) : isAdmin && canEnd ? (
-      <Button danger disabled={busy !== null} onClick={askEnd}>
-        結束申請
-      </Button>
+    ) : hasDraftButton || (isAdmin && canEnd) ? (
+      <>
+        <ManagementDraftButton entry={entry} draft={draft} />
+        {isAdmin && canEnd && (
+          <Button danger disabled={busy !== null} onClick={askEnd}>
+            結束申請
+          </Button>
+        )}
+      </>
     ) : undefined;
 
+  // 「下一步」下方的說明：擬約停用或不能擬約的原因、擬約失敗、非管理員的說明
+  const draftNote = draftStatus === 'none' || draftStatus === 'ready' ? null : DRAFT_STATE_TEXT[draftStatus];
   const nextStepNote = (() => {
     if (!isAdmin && canRespond) return <Typography.Text type="secondary">{ONLY_ADMIN_RESPOND_TEXT}</Typography.Text>;
-    if (!isAdmin && canEnd) return <Typography.Text type="secondary">{ONLY_ADMIN_END_TEXT}</Typography.Text>;
     if (isAdmin && canRespond && noManager) {
       return (
         <Alert
@@ -193,11 +224,17 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
         />
       );
     }
-    return undefined;
+    if (!canEnd && !draftNote && !draft.failure) return undefined;
+    return (
+      <Flex vertical gap="small">
+        {draftNote && (draftStatus === 'no_permission' ? <Typography.Text type="secondary">{draftNote}</Typography.Text> : <Alert type="warning" showIcon title={draftNote} />)}
+        {!isAdmin && canEnd && <Typography.Text type="secondary">{ONLY_ADMIN_END_TEXT}</Typography.Text>}
+        <DraftFailureAlert failure={draft.failure} />
+      </Flex>
+    );
   })();
 
-  // 接受之前：申請資訊在右側欄，左邊是代填資料。接受之後沒有代填資料，申請資訊放主要內容，占滿寬度，
-  // 給 MIL-212 的「物件」與「擬約」留在它的上方。
+  // 申請資訊：接受之前在右側欄，左邊是代填資料。接受之後在右側欄，左邊是受託的租賃單位與委託人。
   const info = (
     <SettingsSection title="申請資訊">
       <Descriptions
@@ -218,7 +255,7 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
           ...(request.submitted_at ? [{ key: 'submitted', label: '屋主送出時間', children: formatTaipeiDateTime(request.submitted_at) }] : []),
           ...(request.withdrawn_at ? [{ key: 'withdrawn', label: '屋主收回時間', children: formatTaipeiDateTime(request.withdrawn_at) }] : []),
           ...(request.accepted_at ? [{ key: 'accepted', label: '接受時間', children: formatTaipeiDateTime(request.accepted_at) }] : []),
-          ...(request.accepted_at ? [{ key: 'manager', label: '指派的管理人員', children: managerName ?? '—' }] : []),
+          ...(request.accepted_at && !showParties ? [{ key: 'manager', label: '指派的管理人員', children: managerName ?? '—' }] : []),
           ...(request.status === 'declined' && request.closed_at ? [{ key: 'declined', label: '未接受時間', children: formatTaipeiDateTime(request.closed_at) }] : []),
           ...(request.status === 'ended' && request.closed_at
             ? [{ key: 'ended', label: '結束時間', children: closedByText ? `${formatTaipeiDateTime(request.closed_at)}，${closedByText}` : formatTaipeiDateTime(request.closed_at) }]
@@ -234,13 +271,13 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
       title="代填的物件資料"
       description="這是你替屋主填的資料。屋主確認前，不算登錄，不佔建號。連結失效、屋主送出或收回後，資料會刪除。"
     >
-      {draft ? (
+      {draftData ? (
         <Descriptions
           size="small"
           column={1}
           items={[
-            { key: 'name', label: '物件名稱', children: draft.name },
-            { key: 'address', label: '地址', children: draft.address },
+            { key: 'name', label: '物件名稱', children: draftData.name },
+            { key: 'address', label: '地址', children: draftData.address },
             ...(building ? [{ key: 'building', label: '建號', children: building }] : []),
             { key: 'transcript', label: '代傳的謄本', children: request.transcript_file_name ?? '沒有代傳' },
           ]}
@@ -250,6 +287,17 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
       )}
     </SettingsSection>
   );
+
+  // 主要內容：接受之前是代填資料。接受之後是受託的租賃單位與委託人。接受後沒有任何區塊可放時（已結束、已失效），申請資訊占滿寬度
+  const mainSections = afterAccept ? (
+    <>
+      {showUnits && <RequestUnitsSection request={request} marks={unitMarks} cases={cases} canDraft={canDraft} principal={principal} />}
+      {showParties && <RequestPartiesSection principal={principal} managerName={managerName} managerCertificateNo={managerCertificateNo} />}
+    </>
+  ) : (
+    draftSection
+  );
+  const hasMain = !afterAccept || showUnits || showParties;
 
   return (
     <>
@@ -264,9 +312,9 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
             {nextStepNote}
           </NextStep>
         }
-        aside={mayShowUnits ? info : null}
+        aside={hasMain ? info : null}
       >
-        {mayShowUnits ? draftSection : info}
+        {hasMain ? mainSections : info}
       </DetailPage>
       <Modal
         title="接受申請並指派管理人員"

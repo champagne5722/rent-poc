@@ -34,6 +34,7 @@ const ownerRequest = (extra: Partial<OwnerMandateRequest> = {}): OwnerMandateReq
   unit_ids: [],
   consent_notice: null,
   progress: 'not_confirmed',
+  principal_notice: { recorded: false, is_submitter: null },
   ...extra,
 });
 

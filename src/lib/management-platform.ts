@@ -17,7 +17,7 @@ import type { ManagementContractFields, RightsScope } from './types';
 //   沒有所有權部的舊物件，權利範圍不帶，契約印「未填」，送簽前檢核擋下（不放行沒核對過的內容）。
 // 申請無效（結束、失效、屋主賣掉房子）時，兩個函式都回零列，對應的欄位不帶，送簽前也會被出租權源的檢查擋下。
 
-interface UnitMarkRow {
+export interface UnitMarkRow {
   rental_unit_id: string;
   building_no: string | null;
   rights_kind: 'whole' | 'share' | 'unknown';
@@ -29,7 +29,7 @@ function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b);
 }
 
-function rightsScopeOf(row: UnitMarkRow): RightsScope | undefined {
+export function rightsScopeOf(row: UnitMarkRow): RightsScope | undefined {
   if (row.rights_kind === 'whole') return { kind: 'whole' };
   if (row.rights_kind !== 'share' || row.share_num === null || row.share_den === null) return undefined;
   const num = Number(row.share_num);
