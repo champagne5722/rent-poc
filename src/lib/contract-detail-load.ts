@@ -5,6 +5,8 @@ import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
 import { loadCoOwnerConsentFacts } from './ownership/consent-facts';
 import { consentNoticeOfFacts, type ConsentNotice } from './ownership/consent-notice';
+import { getMandateItems } from './mandate-schedule/repository';
+import type { MandateItem } from './mandate-schedule';
 import { getPracticeRegistry } from './practice-registry';
 import { getAssignments } from './practitioner-assignment/repository';
 import { loadPrintedPractitioners } from './practitioner-assignment/service';
@@ -39,6 +41,8 @@ export interface ContractDetailData {
   displayCode: string | null | undefined;
   /** 簽署模式是 mock。 */
   mock: boolean;
+  /** 委託標的清單（MIL-212 畫面段甲）。只有委託管理合約有，其他合約類型是 null。 */
+  mandateItems: MandateItem[] | null;
   /** 草稿合約的共有人同意說明（MIL-226 畫面段）。已送簽、已達門檻、單獨所有、轉租或沒有所有權部時是 null。 */
   coOwnerConsent: ConsentNotice | null;
 }
@@ -75,6 +79,7 @@ export async function loadContractDetail(id: string): Promise<ContractDetailLoad
         contract,
         relations: await getContractRelations(tx, contract),
         events: await listContractEvents(tx, id),
+        mandateItems: contract.contract_type === 'management' ? await getMandateItems(tx, id) : null,
         routing: await loadContractRoutingFacts(tx, id),
         assignments: await getAssignments(tx, id),
         records,
@@ -130,5 +135,6 @@ export async function loadContractDetail(id: string): Promise<ContractDetailLoad
     displayCode: read.displayCode,
     mock: mode === 'mock',
     coOwnerConsent: read.coOwnerConsent,
+    mandateItems: read.mandateItems,
   };
 }

@@ -33,6 +33,8 @@ import type {
   SignatureField,
 } from './types';
 import { signerRoleTitle, type ContractType } from './labels';
+import { MANDATOR_CONTACT_REQUIRED_NOTICE } from './labels/management-wizard-labels';
+import { splitSendMissing } from './management-send-missing';
 
 export const WIZARD_STEPS = [
   { key: 'property', title: '物件與範本' },
@@ -172,6 +174,25 @@ function fieldsBlockReason(
   return null;
 }
 
+/**
+ * 第④步送簽前的欄位缺漏。用送簽 route 同一份必填檢核（`missingFieldsForSend`），確認頁一次看到全部缺漏，不必等伺服器回 400。
+ * 委託管理合約的委託人資料（戶籍地址、通訊地址、聯絡電話）只由委託人填，分成另一句，提示請委託人到平台填寫。
+ * 執業主體是甲方或乙方時，那一方的姓名與 email 由伺服端補進欄位，這裡不列為缺漏。
+ */
+function sendFieldReasons(contractType: ContractType, fields: ContractFields, attachments?: ContractAttachments): string[] {
+  const evaluation = evaluateRouting(fields.routing, contractType);
+  const serverFilled = evaluation.ok ? entityPartyRoles(evaluation.plan) : [];
+  const skipped = new Set(serverFilled.flatMap((role) => partyFieldLabels(contractType, role)));
+  const missing = contractTypeDefinition(contractType)
+    .missingFieldsForSend(fields, attachments)
+    .filter((label) => !skipped.has(label));
+  const { practice, mandator } = splitSendMissing(missing);
+  return [
+    ...(practice.length ? [`請先完成欄位：${practice.join('、')}`] : []),
+    ...(mandator.length ? [`${MANDATOR_CONTACT_REQUIRED_NOTICE}：${mandator.join('、')}`] : []),
+  ];
+}
+
 function typeOfState(state: WizardState): ContractType {
   return state.contractType ?? DEFAULT_CONTRACT_TYPE;
 }
@@ -221,8 +242,7 @@ function assignmentReasons(
 export function sendBlockReasons(state: WizardState): string[] {
   const reasons: string[] = [];
   const contractType = typeOfState(state);
-  const fieldsReason = fieldsBlockReason(contractType, state.fields, undefined, attachmentsOf(state));
-  if (fieldsReason) reasons.push(fieldsReason);
+  reasons.push(...sendFieldReasons(contractType, state.fields, attachmentsOf(state)));
 
   const evaluation = evaluateRouting(state.fields.routing, contractType);
   if (!evaluation.ok) {

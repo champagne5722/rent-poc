@@ -78,6 +78,7 @@ function render(
     displayCode: undefined,
     mock: true,
     coOwnerConsent,
+    mandateItems: null,
   };
   return renderToStaticMarkup(createElement(ContractDetail, data));
 }
@@ -122,5 +123,81 @@ describe('合約詳情頁（草稿）：共有人同意說明', () => {
     for (const status of ['awaiting_tenant', 'awaiting_landlord', 'completed'] as const) {
       expect(render(status, undefined, 'lease', notice), status).not.toContain(CONSENT_STATUTE);
     }
+  });
+});
+
+// 委託管理合約的詳情頁摘要（MIL-212 畫面段甲，驗收條件 7）：委託人、受託人、委託期間與委託標的。
+// 委託管理合約沒有物件與出租人欄位，摘要不能出現「undefined」。
+describe('合約詳情頁（委託管理合約）：委託標的摘要', () => {
+  const managementContract = (): Contract =>
+    ({
+      id: '01HZ0000000000000000000002',
+      property_id: null,
+      status: 'draft',
+      contract_type: 'management',
+      signature_fields: [],
+      declined_reason: null,
+      derived_from: null,
+      created_at: '2026-11-29 09:00:00',
+      updated_at: null,
+      fields: {
+        mandatorName: '陳屋主',
+        mandatorEmail: 'owner@example.com',
+        mandataryName: '王建國',
+        mandataryEmail: 'wang@beichen.example.com',
+        termStart: '2027-01-01',
+        termEnd: '2027-12-31',
+        feeMode: 'rent_percentage',
+        feeValue: 8,
+        extra: '',
+        templateId: 'management-agreement',
+        templateVersion: 3,
+        clauses: [],
+      },
+    }) as unknown as Contract;
+
+  const renderManagement = (mandateItems: ContractDetailData['mandateItems']): string =>
+    renderToStaticMarkup(
+      createElement(ContractDetail, {
+        contract: managementContract(),
+        relations: { derived_from: null, derived_contracts: [] },
+        signingProgress: null,
+        events: [],
+        files: [],
+        practitioners: {},
+        signatureRecords: [],
+        signingLapses: [],
+        displayCode: undefined,
+        mock: true,
+        coOwnerConsent: null,
+        mandateItems,
+      } satisfies ContractDetailData),
+    );
+
+  it('列出委託人、受託人、委託期間與每個租賃單位的名稱、地址與委託範圍', () => {
+    const html = renderManagement([
+      { propertyId: 'P1', propertyName: '信義小宅', propertyAddress: '台北市信義區松仁路 1 號', scopes: ['rent_collection', 'repair', 'handover'] },
+      { propertyId: 'P2', propertyName: '大安套房', propertyAddress: '台北市大安區和平東路 2 號', scopes: ['repair', 'handover'] },
+    ]);
+    expect(html).toContain('委託人');
+    expect(html).toContain('陳屋主（owner@example.com）');
+    expect(html).toContain('受託人');
+    expect(html).toContain('王建國（wang@beichen.example.com）');
+    expect(html).toContain('委託標的');
+    expect(html).toContain('信義小宅（台北市信義區松仁路 1 號）：收租、修繕、點交');
+    expect(html).toContain('大安套房（台北市大安區和平東路 2 號）：修繕、點交');
+    expect(html).not.toContain('undefined');
+    expect(html).not.toMatch(/甲方|乙方/);
+  });
+
+  it('清單是空的：寫明沒有租賃單位，不空白', () => {
+    expect(renderManagement([])).toContain('清單沒有租賃單位');
+  });
+
+  it('租賃合約不受影響：仍列物件與地址，沒有委託標的列', () => {
+    const html = render('draft', undefined);
+    expect(html).toContain('信義套房');
+    expect(html).toContain('台北市測試路 1 號');
+    expect(html).not.toContain('委託標的');
   });
 });
