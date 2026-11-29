@@ -59,7 +59,7 @@ status: accepted
    - 回應不得透露另一個組織的名稱、統編或人員。
    - 依 P0-07 AC1，回應得說明該建號已在平台登錄。所以使用者能探測建號是否已登錄。本決議接受這項風險，並加頻率限制與稽核紀錄。
 
-9. **主鍵。** 主鍵用 ULID，存 `text`，由應用程式產生。既有資料的舊 `id` 暫存於 `legacy_id`，只供遷移對照。切換穩定 2 週後，以 migration 移除 `legacy_id`，因為舊 ID 沒有對外引用。
+9. **主鍵。** 主鍵用 ULID，存 `text`，由應用程式產生。既有資料的舊 `id` 暫存於 `legacy_id`，只供遷移對照。切換穩定 2 週後，以 migration 移除 `legacy_id`，因為舊 ID 沒有對外引用。已由 0116 移除（MIL-93）。
 
 10. **`withTx`。** `withTx(ctx, async (tx) => ...)` 是取得資料庫的唯一入口。`ctx` 帶組織脈絡，`tx` 是 repository 方法的必填參數。讀取也走 `withTx`，因為交易範圍的 `set_config` 需要交易。callback 內不得有外部 API 呼叫、`fs` 非同步操作與計時器。`BEGIN` 與 `set_config` 必須併成一次往返。
 
