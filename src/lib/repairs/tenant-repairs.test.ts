@@ -168,6 +168,11 @@ describe('reportRepairByLessee：承租人報修', () => {
       reportRepairByLessee(tx, { report: parsed({ description: 'x' }), photos: Array.from({ length: 21 }, (_, i) => photo(kit.orgA, id, i + 1)) }),
     );
     expect(tooMany).toEqual({ ok: false, reason: 'too_many_photos' });
+    // 承租人一次最多 3 張（MIL-141）：第 4 張就被擋，什麼都不寫
+    const four = await report(me, caseId, (tx) =>
+      reportRepairByLessee(tx, { report: parsed({ description: 'x' }), photos: [1, 2, 3, 4].map((n) => photo(kit.orgA, id, n)) }),
+    );
+    expect(four).toEqual({ ok: false, reason: 'too_many_photos' });
     expect((await inA((tx) => tx.query(`SELECT 1 FROM org.repair_records`))).rows).toHaveLength(1);
   });
 

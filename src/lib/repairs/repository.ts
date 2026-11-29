@@ -12,6 +12,7 @@ import type { EquipmentAnnexSnapshot } from '../types';
 import {
   checkDetailsConsistency,
   MAX_PHOTOS_PER_REPAIR,
+  MAX_PHOTOS_PER_TENANT_REPORT,
   patchedFields,
   type DetailsPatch,
   type ForwardInput,
@@ -776,6 +777,8 @@ export const REPORTED_NOTICE = { kind: 'repair.reported', title: '有一筆新�
  */
 export async function reportRepairByLessee(tx: CaseMemberTx, input: { id?: string; report: ReportInput; photos: RepairPhotoInput[] }): Promise<CreateResult> {
   requireLessee(tx);
+  // 承租人一次最多 3 張，報修後不能補照片。route 先擋一次，這裡是第二道
+  if (input.photos.length > MAX_PHOTOS_PER_TENANT_REPORT) return { ok: false, reason: 'too_many_photos' };
   const actor = await actorParty(tx);
   const me = (await activeLessees(tx, tx.caseId)).find((l) => l.partyId === actor);
   if (!me) throw new Forbidden('not_a_member', 'repair.report', { type: 'case', id: tx.caseId });

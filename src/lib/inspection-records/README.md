@@ -22,7 +22,8 @@ MIL-135，依據 ADR-0051 決議 3、PRD P0-17。命名一律用 `inspection`：
 
 - `inspection.read`：讀。主辦組織全部角色與 `lessor`、`lessee`、`co_lessee`。所有案件狀態。
 - `inspection.record`：建立、改草稿、送出、出租方補充。主辦組織的寫入角色與 `lessor` 關係。案件在 `active` 或 `move_out`。代管案件是代操作，範圍 `inspection`。
-- `inspection.confirm`（既有）：承租人確認與補充。案件在 `active` 或 `move_out`。
+- `inspection.confirm`（既有）：承租人確認。案件在 `active` 或 `move_out`。
+- `inspection.supplement`（MIL-141）：承租人新增補充紀錄，含不同意。案件在 `active`、`move_out` 或 `settling`。主辦組織沒有這個動作。
 
 ## 出租方 API（`/api/cases/[id]/inspections`，主辦組織的脈絡）
 
