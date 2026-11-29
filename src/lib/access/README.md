@@ -107,6 +107,7 @@
 | `move_out.cancel` | 取消退租（MIL-136）。案件在 `move_out`。與發起退租同一批人，承租人沒有。`inspection` 範圍的代操作 |
 | `inspection.demand_notice`、`inspection.deem_complete` | 退租點交的記催告與標記視為完成（MIL-136，條例第 12 條第 1 項）。案件在 `move_out`。與 `inspection.record` 同一批人，承租人沒有。`inspection` 範圍的代操作。所定期限與催告由 repository 與觸發器檢查 |
 | `sublease_owner_notice.read`、`sublease_owner_notice.send` | 轉租簽約後通知屋主的狀態與補寄（MIL-211 資料段二甲，條例第 29 條第 3 項）。只有轉租案件的主辦組織：讀取所有角色，補寄 `admin`、`staff`，案件在簽完之後、結案之前。屋主與承租人一律沒有，因為通知內文有次承租人的姓名與通訊地址 |
+| `case.close`、`case.read_settlement` | 記錄系統外結算並結案，與讀紀錄、下載證明檔（MIL-243）。只有主辦組織：記錄是 `admin`、`staff`，案件在 `settling`，不是代操作。讀取含 `viewer`。屋主、承租人與別的組織一律沒有（`relations` 空）。`case.close` 的 `hostRoles` 含委託管理，只為了讓 route 回 409 `not_applicable`：委託管理沒有 `settling`，永遠不放行 |
 | `deposit.dispute` | 對押金扣抵標示異議 |
 | `handover.initiate` | 發起移交 |
 | `case_member.manage` | 案件成員管理（ADR-0023 決議 5） |

@@ -19,6 +19,8 @@ import type { FilePurpose } from './object-key';
 
 export { sha256Hex } from './file-store';
 export type { FileStore, WriteResult } from './file-store';
+export { EVIDENCE_MAX_BYTES, EVIDENCE_TYPES, safeEvidenceName, sniffEvidenceType } from './evidence-file';
+export type { EvidenceContentType } from './evidence-file';
 export { buildObjectKey, FILE_PURPOSES, InvalidObjectKey, parseObjectKey } from './object-key';
 export type { FilePurpose, ObjectKey } from './object-key';
 export {
