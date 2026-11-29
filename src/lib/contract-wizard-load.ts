@@ -1,5 +1,7 @@
 import { authorize, bindAccessContext, Forbidden } from './authorize';
-import { getContract } from './contracts';
+import { getCaseSourceRequestId } from './case-store/repository';
+import { lockedPartyRolesOf } from './contract-locked-parties';
+import { getContract, getContractCaseId } from './contracts';
 import { requestContext } from './current-request-context';
 import { getMandateItems } from './mandate-schedule/repository';
 import type { MandateItem } from './mandate-schedule';
@@ -13,7 +15,7 @@ import { buildPractitionerPayload, type PractitionerPayload } from './practition
 import { getAssignments } from './practitioner-assignment/repository';
 import { toDbContext } from './request-context';
 import { loadContractRoutingFacts } from './signature-routing/repository';
-import type { Contract } from './types';
+import type { Contract, ContractPartyRole } from './types';
 
 // 建約精靈（草稿續編）的資料載入（MIL-176）。精靈頁在 server component 呼叫它，client component 只管步驟與互動。
 // 讀的資料與原本精靈載入時打的三支 GET API 相同：合約、委託標的清單（只有委託管理合約）、指派資料。
@@ -25,6 +27,8 @@ export interface ContractWizardData {
   mandateItems: MandateItem[] | null;
   /** 指派資料。分流條件無效時是 null，由畫面退回第①步改條件。 */
   practitioners: PractitionerPayload | null;
+  /** 伺服器鎖住的當事人角色（委託管理、來自申請的包租、租賃代管的甲方，MIL-212 畫面段甲）。畫面停用這幾方的姓名與 Email。 */
+  lockedPartyRoles: ContractPartyRole[];
 }
 
 export type ContractWizardLoad =
@@ -50,11 +54,18 @@ export async function loadContractWizard(id: string): Promise<ContractWizardLoad
       await authorize(tx, 'contract.read', { type: 'contract', id });
       const contract = await getContract(tx, id);
       if (!contract) return null;
+      const routing = await loadContractRoutingFacts(tx, id);
+      const caseId = contract.contract_type === 'master_lease' ? await getContractCaseId(tx, id) : null;
       return {
         contract,
+        lockedPartyRoles: lockedPartyRolesOf({
+          contractType: contract.contract_type,
+          routing: routing.ok ? routing.facts : null,
+          hasSourceRequest: caseId ? (await getCaseSourceRequestId(tx, caseId)) !== null : false,
+        }),
         mandateItems: contract.contract_type === 'management' ? await getMandateItems(tx, id) : null,
         brokerChoice: await loadBrokerChoice(tx, rc.orgKind),
-        routing: await loadContractRoutingFacts(tx, id),
+        routing,
         stored: await getAssignments(tx, id),
         leasingAuthority: await loadLeasingAuthorityFacts(tx, contract),
         coOwnerConsent: await loadCoOwnerConsentFacts(tx, contract),
@@ -80,5 +91,5 @@ export async function loadContractWizard(id: string): Promise<ContractWizardLoad
         ...(read.mandateItems ? { mandateItems: read.mandateItems } : {}),
       })
     : null;
-  return { kind: 'ok', contract: read.contract, mandateItems: read.mandateItems, practitioners };
+  return { kind: 'ok', contract: read.contract, mandateItems: read.mandateItems, practitioners, lockedPartyRoles: read.lockedPartyRoles };
 }

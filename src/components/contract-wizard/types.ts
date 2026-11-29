@@ -31,9 +31,8 @@ export interface FieldsStepProps<F extends ContractFields = ContractFields> {
   onFieldsChange(next: F): void;
   /** 表單欄位有改動時呼叫，讓精靈顯示「有變更尚未儲存」。 */
   onDirty(): void;
-  /** 委託標的清單（委託管理合約，MIL-74）。其他合約類型不看。清單改動隨草稿一起存。 */
+  /** 委託標的清單（委託管理合約，MIL-74）。其他合約類型不看。MIL-212 起唯讀，範圍由欄位推導，存檔時一併寫入。 */
   mandateItems: readonly MandateItem[];
-  onMandateItemsChange(next: MandateItem[]): void;
 }
 
 export interface SummaryContext {
@@ -46,6 +45,11 @@ export interface SummaryContext {
 export interface WizardTypeUi<F extends ContractFields = ContractFields> {
   /** 這個類型的草稿有委託標的清單：wizard 載入時讀、按下一步時一併存。 */
   readonly hasMandateItems?: boolean;
+  /**
+   * 清單每列的委託範圍由欄位推導（MIL-212 畫面段甲）：委託管理合約的範圍依委託管理項目的勾選，畫面不讓逐列勾。
+   * wizard 在載入、檢核、存檔與顯示時，都先經過它。沒有定義時清單原樣使用。
+   */
+  mandateItemsFor?(fields: F, items: readonly MandateItem[]): MandateItem[];
   PropertyStep(props: PropertyStepProps<F>): ReactNode;
   FieldsStep(props: FieldsStepProps<F>): ReactNode;
   /** 確認頁在簽署順序說明之下的提醒，例如押金警告。 */

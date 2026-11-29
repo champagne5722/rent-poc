@@ -12,13 +12,13 @@ import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Form, Space, Ta
 import { CheckCircleOutlined, CloseCircleOutlined, LeftOutlined, RightOutlined, SendOutlined } from '@ant-design/icons';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Contract, ContractFields, ContractRoutingConditions, SignatureField } from '@/lib/types';
+import type { Contract, ContractFields, ContractPartyRole, ContractRoutingConditions, SignatureField } from '@/lib/types';
 import type { MandateItem } from '@/lib/mandate-schedule';
 import type { PdfPageMap } from '@/lib/pdf-layout';
 import SignatureFieldEditor from '@/components/SignatureFieldEditor';
 import RoutingConditionsPanel from '@/components/RoutingConditionsPanel';
 import PractitionerAssignmentPanel, { type PartySignerPick } from '@/components/PractitionerAssignmentPanel';
-import { wizardUiFor } from '@/components/contract-wizard';
+import { wizardUiFor, type WizardTypeUi } from '@/components/contract-wizard';
 import WizardFrame, { type DraftState } from '@/components/contract-wizard/WizardFrame';
 import CoOwnerConsentNotice, { CO_OWNER_CONSENT_NOTICE_ID } from '@/components/ownership/CoOwnerConsentNotice';
 import { consentNoticeOfReasons, isCoOwnerConsentReason, type ConsentNotice, type ConsentReasonShape } from '@/lib/ownership/consent-notice';
@@ -53,6 +53,8 @@ import {
   signingSequenceTitle,
   stepStatuses,
 } from '@/lib/contract-wizard';
+import { MANDATOR_CONTACT_REQUIRED_NOTICE } from '@/lib/labels/management-wizard-labels';
+import { MANDATOR_CONTACT_REQUIRED_CODE } from '@/lib/management-send-missing';
 import styles from './ContractWizard.module.css';
 
 function CheckLine({ ok, text }: { ok: boolean; text: string }) {
@@ -220,6 +222,16 @@ export interface ContractWizardInitial {
   mandateItems: MandateItem[] | null;
   /** 指派資料。分流條件無效時是 null。 */
   practitioners: PractitionerPayload | null;
+  /** 伺服器鎖住的當事人角色（MIL-212 畫面段甲）。這幾方的姓名與 Email 欄位停用。 */
+  lockedPartyRoles: ContractPartyRole[];
+}
+
+/**
+ * 清單每列的委託範圍由欄位推導（MIL-212 畫面段甲）：載入、檢核、存檔與顯示都先經過這裡，畫面不讓逐列勾選。
+ * 合約類型畫面沒有定義推導時，清單原樣使用。
+ */
+function deriveMandateItems(ui: WizardTypeUi | null, items: MandateItem[] | null, fields: ContractFields): MandateItem[] | null {
+  return items && ui?.mandateItemsFor ? ui.mandateItemsFor(fields, items) : items;
 }
 
 function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
@@ -229,9 +241,10 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   // 合約類型專屬的畫面（MIL-73）。沒有畫面的合約類型說明尚未支援
   const ui = wizardUiFor(contract.contract_type);
   // 中斷後續作：落在第一個還沒完成的步驟（規格 §7 草稿保全）。委託標的清單存在子表，續作要落在哪一步取決於清單是否齊全
-  const [step, setStep] = useState(() =>
-    resumeStepIndex(contract, initial.mandateItems ? { mandateItems: initial.mandateItems } : undefined),
-  );
+  const [step, setStep] = useState(() => {
+    const resumeItems = deriveMandateItems(ui, initial.mandateItems, contract.fields);
+    return resumeStepIndex(contract, resumeItems ? { mandateItems: resumeItems } : undefined);
+  });
   const [fields, setFields] = useState<ContractFields>(contract.fields);
   const [sigFields, setSigFields] = useState<SignatureField[]>(contract.signature_fields);
   const [pdfVersion, setPdfVersion] = useState(0);
@@ -305,8 +318,9 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
           body: JSON.stringify({ assignments: saved }),
         });
         if (!assignRes.ok) return fail((await assignRes.json()).error ?? '執業人員指派儲存失敗');
-        // 當事人簽署人的 Email 由伺服端存指派時補進合約欄位（MIL-200），瀏覽器只知道姓名。存完後把伺服端補好的欄位讀回來
-        if (saved.some((a) => a.partySignerId)) {
+        // 當事人簽署人的 Email 由伺服端存指派時補進合約欄位（MIL-200），瀏覽器只知道姓名。存完後把伺服端補好的欄位讀回來。
+        // 委託管理合約另有平台帶入的欄位（受託人、管理人員、建號）與委託人填的資料，存檔時伺服端重新帶入，也讀回來
+        if (saved.some((a) => a.partySignerId) || ui?.hasMandateItems) {
           const fresh = await fetch(`/api/contracts/${contract.id}`);
           if (fresh.ok) {
             const { data } = (await fresh.json()) as { data: Contract };
@@ -315,11 +329,12 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
           }
         }
         // 委託標的清單在欄位與指派之後存。請求只帶租賃單位與範圍，快照由伺服器取，回傳的清單換掉記憶體裡的
-        if (ui?.hasMandateItems && mandateItems) {
+        const itemsToSave = deriveMandateItems(ui, mandateItems, next);
+        if (ui?.hasMandateItems && itemsToSave) {
           const itemsRes = await fetch(`/api/contracts/${contract.id}/mandate-items`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ items: mandateItems.map(({ propertyId, scopes }) => ({ propertyId, scopes })) }),
+            body: JSON.stringify({ items: itemsToSave.map(({ propertyId, scopes }) => ({ propertyId, scopes })) }),
           });
           if (!itemsRes.ok) return fail((await itemsRes.json()).error ?? '委託標的清單儲存失敗');
           setMandateItems(((await itemsRes.json()) as { data: { items: MandateItem[] } }).data.items);
@@ -373,12 +388,14 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   const contractType = contract.contract_type;
   const definition = contractTypeDefinition(contractType);
   const labels = definition.labels;
+  // 委託範圍由欄位推導的清單（MIL-212 畫面段甲），檢核與摘要都用它
+  const effectiveItems = deriveMandateItems(ui, mandateItems, fields);
   const state = {
     contractType,
     fields,
     signatureFields: sigFields,
     assignments: practitionerData ? assignments : undefined,
-    mandateItems: mandateItems ?? undefined,
+    mandateItems: effectiveItems ?? undefined,
     pages: pageMap ?? undefined,
   };
   const routingEvaluation = evaluateRouting(fields.routing, contractType);
@@ -389,7 +406,10 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   const { consentNotice, otherMessages: serverReasons } = splitServerSendReasons(practitionerData?.evaluation.reasons ?? []);
   const sendReasons = partiesOnly ? [] : [...new Set([...sendBlockReasons(state), ...serverReasons])];
   const renewalNotices = practitionerData?.evaluation.notices ?? [];
-  const lockedPartyRoles = routingEvaluation.ok ? entityPartyRoles(routingEvaluation.plan) : [];
+  // 執業主體是當事人的角色：姓名與 Email 由當事人簽署人帶入
+  const entityRoles = routingEvaluation.ok ? entityPartyRoles(routingEvaluation.plan) : [];
+  // 第②步停用的角色：執業主體，加上伺服器鎖住的甲方（MIL-212 畫面段甲，補丁二）
+  const fieldLockedRoles = [...new Set([...entityRoles, ...initial.lockedPartyRoles])];
 
   const draft: DraftState = saving || sending ? 'saving' : saveFailed ? 'failed' : dirty ? 'unsaved' : 'saved';
 
@@ -401,13 +421,18 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
       fields: nextFields,
       signatureFields: sigFields,
       assignments,
-      mandateItems: mandateItems ?? undefined,
+      mandateItems: deriveMandateItems(ui, mandateItems, nextFields) ?? undefined,
       pages: pageMap ?? undefined,
     });
     if (blocked) {
       setStepError(blocked);
-      // 第②步同時觸發表單的欄位錯誤提示，顯示在欄位旁
-      if (step === STEP_FIELDS) form.validateFields().catch(() => {});
+      // 第②步同時觸發表單的欄位錯誤提示，顯示在欄位旁，焦點移到第一個錯誤欄位
+      if (step === STEP_FIELDS) {
+        form.validateFields().catch((info: { errorFields?: Array<{ name: (string | number)[] }> }) => {
+          const first = info.errorFields?.[0];
+          if (first) form.scrollToField(first.name, { focus: true });
+        });
+      }
       return;
     }
     setFields(nextFields);
@@ -452,9 +477,9 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   // 執業人員指派區：簽署序列有執業人員席位時才有，放在第②步雙方資訊之後
   const practitionerSlot = partiesOnly ? null : (
     <Flex vertical gap="small">
-      {lockedPartyRoles.length > 0 && (
+      {entityRoles.length > 0 && (
         <Typography.Text type="secondary">
-          {lockedPartyRoles.map((role) => signerRoleTitle(role, contractType)).join('、')}是執業主體，姓名與 Email 由下方選定的當事人簽署人帶入。
+          {entityRoles.map((role) => signerRoleTitle(role, contractType)).join('、')}是執業主體，姓名與 Email 由下方選定的當事人簽署人帶入。
         </Typography.Text>
       )}
       <PractitionerAssignmentPanel
@@ -492,7 +517,9 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
     const json = await res.json();
     setSending(false);
     if (!res.ok) {
-      setStepError(json.error ?? '送簽失敗');
+      // 委託人的資料只由委託人填（MIL-212 資料段二）：伺服器回原因碼時，提示業者請委託人到平台填寫
+      const reason = json.error ?? '送簽失敗';
+      setStepError(json.code === MANDATOR_CONTACT_REQUIRED_CODE ? `${MANDATOR_CONTACT_REQUIRED_NOTICE}。${reason}` : reason);
       return;
     }
     message.success(json.data.mock ? '已送簽（mock 模式，未實際呼叫點點簽）' : '已送出至點點簽');
@@ -500,7 +527,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   };
 
   const summaryItems = [
-    ...ui.summaryItems(fields, { labels, contractId: contract.id, mandateItems: mandateItems ?? [] }),
+    ...ui.summaryItems(fields, { labels, contractId: contract.id, mandateItems: effectiveItems ?? [] }),
     ...(seats && !partiesOnly
       ? [
           {
@@ -590,15 +617,11 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
           form={form}
           fields={fields}
           labels={labels}
-          lockedPartyRoles={lockedPartyRoles}
+          lockedPartyRoles={fieldLockedRoles}
           practitionerSlot={practitionerSlot}
           onFieldsChange={changeFields}
           onDirty={markDirty}
-          mandateItems={mandateItems ?? []}
-          onMandateItemsChange={(next) => {
-            setMandateItems(next);
-            markDirty();
-          }}
+          mandateItems={effectiveItems ?? []}
         />
       )}
 
