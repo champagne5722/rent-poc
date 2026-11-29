@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openCaseLedger } from '@/lib/case-ledger';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
+import { attachValidMandate } from '@/lib/case-store/entry-test-kit';
 import { setMailer, type MailMessage, type Mailer } from '@/lib/mailer';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -52,6 +53,8 @@ async function insertCase(orgId: string, businessType = 'managed', over: { socia
     );
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
   });
+  // 代管租賃案件：主辦組織的寫入要有有效的委託，凍結規則（MIL-245）。直接植入的案件沒有申請，這裡補一份真正生效的
+  if ((over.kind ?? 'lease') === 'lease' && businessType === 'managed') await attachValidMandate(kit, { practiceOrgId: orgId, leaseCaseId: caseId });
   return caseId;
 }
 
@@ -168,9 +171,11 @@ describe('PUT /api/cases/[id]/social-housing', () => {
     const res = await putSocialHousing(req('PUT', { value: true, reason: '標錯了' }), ctx(id));
     expect(res.status).toBe(200);
     expect((await json(res)).data.mandatorNotified).toBe(true);
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ to: 'mandator@example.com', from: 'A 組織', kind: 'case.social_housing_changed' });
-    expect(sent[0].text).toContain('標錯了');
+    // 備委託（attachValidMandate）時別的流程也可能寄信，這裡只看社宅旗標的通知
+    const notices = sent.filter((m) => m.kind === 'case.social_housing_changed');
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ to: 'mandator@example.com', from: 'A 組織' });
+    expect(notices[0].text).toContain('標錯了');
   });
 
   it('寄信失敗：已提交的修改不回滾，回應仍是 200', async () => {

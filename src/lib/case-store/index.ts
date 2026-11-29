@@ -54,6 +54,7 @@ export {
 export { withCaseMemberTx, type CaseMemberAccess, type CaseMemberTarget, type CaseMemberTx } from './member-tx';
 export { closeMandataryMembers, endMandate, type MandateEndResult } from './mandate-end';
 export { expireMandateCase } from './mandate-expiry';
+export { terminateMandate, type TerminatedBy, type TerminateMandateResult } from './mandate-terminate';
 export {
   MANDATOR_CONTACT_KEYS,
   parseMandatorContact,

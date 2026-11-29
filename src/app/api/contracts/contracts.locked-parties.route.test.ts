@@ -1,10 +1,11 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadContractWizard } from '@/lib/contract-wizard-load';
-import { grantPropertyToPractice, seedMandateCase, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { activateMandate, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
 import { PUT as putContract } from './[id]/route';
 import { POST } from './route';
 
@@ -37,8 +38,12 @@ const fieldsOf = async (contractId: string, orgId = kit.orgA) =>
 
 describe('出租人欄位的鎖（補丁二）', () => {
   it('租賃代管合約：PUT 帶別的出租人姓名與 email，伺服器保留建立時帶入的委託人', async () => {
-    const { propertyId } = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: TEST_PARTY_ID });
-    await seedMandateCase(kit, { orgId: kit.orgA, propertyId });
+    // 代管租賃案件的主辦組織寫入要有生效中的委託（MIL-245 的凍結規則）：備一份真正生效的，委託人是另一個 party
+    const mandator = newUlid();
+    await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '測試委託人')`, [mandator, `mandator-${mandator.toLowerCase()}@example.com`]));
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: mandator });
+    await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: mandator, scopes: ['repair'] });
+    const { propertyId } = granted;
     const created = await post({ property_id: propertyId, case_kind: 'lease' });
     expect(created.status).toBe(201);
     const id = (await json(created)).data.id as string;

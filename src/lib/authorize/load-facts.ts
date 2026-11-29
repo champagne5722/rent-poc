@@ -1,4 +1,4 @@
-import { ACTIONS, actionForUncasedObject, type AccessFacts, type ActionId, type CaseAccessFacts } from '../access';
+import { ACTIONS, actionForUncasedObject, requiresValidMandate, type AccessFacts, type ActionId, type CaseAccessFacts } from '../access';
 import type { BusinessType, CaseMemberRelation, LeaseCaseState, ManagementCaseState, StatutoryCaseKind } from '../cases';
 import type { OrgTx, Tx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
@@ -52,6 +52,7 @@ async function resolveObject(t: Tx, rc: RequestContext, object: AuthObject): Pro
  * - 主辦組織成員：目前脈絡是組織脈絡，且組織就是案件的 `org_id`。
  * - 代管案件的 `onBehalf`：目前身分是主辦組織的成員，而且交易是組織脈絡時，由 `loadOnBehalfFacts` 載入（MIL-212 資料段二）。
  *   沒有有效的委託、不是主辦組織成員、不是組織脈絡（例如案件成員的交易）時是 `null`，代操作動作回 `no_mandate_link`（拒絕，不放行）。
+ *   寫入動作（凍結規則，MIL-245）也要載入：委託無效時主辦組織的寫入一律拒絕，只有 `MANDATE_FREEZE_EXEMPT_ACTIONS` 例外。
  * - 事實欄位來源見 `src/lib/access/README.md`。
  */
 async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, needsOnBehalf: boolean): Promise<CaseAccessFacts> {
@@ -120,8 +121,8 @@ export async function loadAccessFacts(
     if (effective === null) return { ok: false, reason: 'no_case' };
     return { ok: true, facts: { orgRole, caseFacts: null }, action: effective };
   }
-  // 動作表標了委託範圍的動作才需要委託事實。其他動作不多查
+  // 標了委託範圍的動作，與凍結規則管的寫入動作（MIL-245，委託無效時主辦組織不能寫）才需要委託事實。讀取與例外動作不多查
   const rule = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
-  const needsOnBehalf = rule !== null && rule.scope === 'case' && rule.onBehalfScope !== null;
+  const needsOnBehalf = rule !== null && rule.scope === 'case' && (rule.onBehalfScope !== null || requiresValidMandate(action, rule));
   return { ok: true, facts: { orgRole, caseFacts: await loadCaseFacts(t, rc, resolved.caseId, needsOnBehalf) }, action };
 }
