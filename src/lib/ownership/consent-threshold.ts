@@ -212,6 +212,18 @@ export type CoOwnerConsentFacts =
   // registry.practice_co_owner_consent_met 對屋主的同意狀態回答。任何一份有效的申請達標就算達標
   | { status: 'practice'; met: boolean };
 
+/** 委託管理合約逐個受託單位的同意事實，原因要指出是哪一個單位（MIL-212）。名稱取業者自己的物件列。 */
+export type UnitCoOwnerConsentFacts = CoOwnerConsentFacts & { unitLabel?: string };
+
+/** 送簽前提的同意事實：單一單位，或委託管理合約逐個受託單位一份。 */
+export type CoOwnerConsentFactsInput = CoOwnerConsentFacts | readonly UnitCoOwnerConsentFacts[];
+
+/** 統一成陣列。單一單位是只有一個元素的陣列。 */
+export function coOwnerConsentFactsList(input: CoOwnerConsentFactsInput | undefined): readonly UnitCoOwnerConsentFacts[] {
+  if (input === undefined) return [];
+  return Array.isArray(input) ? input : [input as UnitCoOwnerConsentFacts];
+}
+
 export function coOwnerConsentFactsOf(raw: RawCoOwnerConsent): CoOwnerConsentFacts {
   if (raw.status !== 'evaluated') return { status: raw.status };
   return { status: 'evaluated', ownershipType: raw.ownership_type, signerRowNo: raw.signer_row_no, signerRow: rowOf(raw.signer_row), evaluation: consentEvaluationOf(raw) };

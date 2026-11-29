@@ -38,9 +38,9 @@ describe.skipIf(!adminUrl)('從物件建立案件的入口查詢（真實 Postgr
       contractId,
     ]);
     await o.query(
-      `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes)
-       VALUES ($1, $2, $3, 0, $4, 'p', 'a', '[]'::jsonb)`,
-      [newUlid(), orgId, contractId, propertyId],
+      `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id)
+       VALUES ($1, $2, $3, 0, $4, 'p', 'a', '[]'::jsonb, $5)`,
+      [newUlid(), orgId, contractId, propertyId, unitId],
     );
     return caseId;
   };
@@ -78,7 +78,7 @@ describe.skipIf(!adminUrl)('從物件建立案件的入口查詢（真實 Postgr
   const inOrg = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId, partyId: newUlid() }, fn);
 
   it('自家有效的委託管理案件：查得到，優先回 active', async () => {
-    const found = await inOrg(orgA, (tx) => findCoveringMandateCase(tx, propertyId));
+    const found = await inOrg(orgA, (tx) => findCoveringMandateCase(tx, unitId));
     expect(found).toEqual({ id: mandateA, state: 'active', coversRentalUnit: true });
     expect(found?.id).not.toBe(draftMandateA);
   });
@@ -91,7 +91,7 @@ describe.skipIf(!adminUrl)('從物件建立案件的入口查詢（真實 Postgr
   it('沒有案件的組織：別的組織的案件查不到', async () => {
     const orgC = newUlid();
     await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'C', 'practice')`, [orgC]);
-    expect(await inOrg(orgC, (tx) => findCoveringMandateCase(tx, propertyId))).toBeNull();
+    expect(await inOrg(orgC, (tx) => findCoveringMandateCase(tx, unitId))).toBeNull();
     expect(await inOrg(orgC, (tx) => findCoveringMasterLeaseCase(tx, unitId))).toBeNull();
   });
 });

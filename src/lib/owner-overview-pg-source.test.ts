@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as postClaim } from '@/app/api/mandate-requests/link/[code]/claim/route';
 import { POST as postAccept } from '@/app/api/mandate-requests/[id]/accept/route';
-import { POST as postSubmit } from '@/app/api/mandate-requests/[id]/submit/route';
+import { postSubmit } from '@/app/api/mandate-requests/submit-test-kit';
 import { POST as postCreate } from '@/app/api/mandate-requests/route';
 import { GET as getPropertiesRoute, POST as postProperty } from '@/app/api/properties/route';
 import { SESSION_COOKIE } from '@/lib/auth/config';

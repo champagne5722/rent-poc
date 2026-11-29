@@ -32,6 +32,14 @@ export const NO_UNITS_MESSAGE = '請至少選一個租賃單位';
  */
 export const PROPERTY_NOT_ESTABLISHED_MESSAGE = '物件尚未成立，請等平台核對完成再送出';
 
+/**
+ * 送出申請前，屋主必須已同意目前版本的「申請送出者資料告知」（MIL-212，個資法第 8 條第 1 項）。
+ * 業者接受申請之後，會看到送出者的姓名與 email，用來擬委託管理契約。
+ */
+export const PRINCIPAL_NOTICE_REQUIRED_MESSAGE = '送出申請前，請先閱讀並同意「申請送出者資料告知」';
+/** 補同意的對象不是送出這份申請的人。告知針對資料會被業者看到的那一位。 */
+export const NOT_SUBMITTER_MESSAGE = '只有送出這份申請的人能對告知表態';
+
 export const REQUEST_EXPIRED_MESSAGE = '這份申請已經失效，請向業者索取新的連結';
 export const REQUEST_NOT_PENDING_OWNER_MESSAGE = '這份申請已經送出或已結束，不能再送出';
 export const NOT_SUBMITTED_MESSAGE = '這份申請還沒有送出，不需要收回，離開頁面即可';

@@ -20,16 +20,19 @@ import { credentialStatusAt, type CredentialFacts } from '../credential-status';
 import {
   CO_OWNER_CONSENT_NOT_MET_MESSAGE,
   CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE,
+  coOwnerConsentFactsList,
   consentCheckApplies,
   consentShortfallMessage,
-  type CoOwnerConsentFacts,
+  type CoOwnerConsentFactsInput,
   type ConsentEvaluation,
+  type UnitCoOwnerConsentFacts,
 } from '../ownership/consent-threshold';
 import { PRACTITIONER_TITLE, practitionerTitle, signerRoleTitle, type CertificateKind, type ContractType } from '../labels';
 import {
   checkLeasingAuthorityPreconditions,
+  leasingAuthorityFactsList,
   type LeasingAuthorityBlockReason,
-  type LeasingAuthoritySendFacts,
+  type LeasingAuthoritySendFactsInput,
 } from '../leasing-authority/preconditions';
 import { normalizeEmail } from '../signing-module/progress';
 import {
@@ -79,12 +82,12 @@ export interface SendPreconditionFacts {
   signers: readonly SeatSigner[];
   /** 登錄資料來源是否可用。正式金鑰下沒有真實 adapter 時是 false（ADR-0021）。 */
   registryAvailable: boolean;
-  leasingAuthority?: LeasingAuthoritySendFacts;
+  leasingAuthority?: LeasingAuthoritySendFactsInput;
   /**
    * 共有人的同意門檻（MIL-226，民法第 820 條第 1 項）。呼叫端有事實才傳。合約類型是轉租時不檢查，傳了也忽略。
    * 同意門檻的事實只含出面簽約人自己的列與遮罩名單，不含其他共有人在不在平台上。
    */
-  coOwnerConsent?: CoOwnerConsentFacts;
+  coOwnerConsent?: CoOwnerConsentFactsInput;
 }
 
 export type SendBlockCode =
@@ -239,8 +242,15 @@ function checkDuplicateEmails(
  * 單獨所有永遠達標，不產生任何原因，所以不出現任何提示。
  */
 function coOwnerConsentReasons(facts: SendPreconditionFacts): SendBlockReason[] {
-  const consent = facts.coOwnerConsent;
-  if (!consent || !consentCheckApplies(contractTypeOfFacts(facts.routing))) return [];
+  if (!consentCheckApplies(contractTypeOfFacts(facts.routing))) return [];
+  // 委託管理合約逐個受託單位各算一次，原因指出是哪一個單位（MIL-212）
+  return coOwnerConsentFactsList(facts.coOwnerConsent).flatMap((consent) => {
+    const reasons = coOwnerConsentReasonsOfUnit(consent);
+    return consent.unitLabel ? reasons.map((r) => ({ ...r, message: `${consent.unitLabel}：${r.message}` })) : reasons;
+  });
+}
+
+function coOwnerConsentReasonsOfUnit(consent: UnitCoOwnerConsentFacts): SendBlockReason[] {
   // 業者因為有效的申請持有單位：只有達標與否，沒有差距與名單
   if (consent.status === 'practice') {
     return consent.met ? [] : [{ code: 'co_owner_consent_below_threshold', message: CO_OWNER_CONSENT_NOT_MET_MESSAGE }];
@@ -276,8 +286,11 @@ export function checkSendPreconditions(facts: SendPreconditionFacts): SendPrecon
     checkDuplicateEmails(seats, facts.signers, reasons, contractTypeOfFacts(facts.routing));
   }
 
-  if (facts.leasingAuthority) {
-    reasons.push(...checkLeasingAuthorityPreconditions(facts.leasingAuthority).reasons);
+  // 委託管理合約逐個受託單位各檢查一次，原因指出是哪一個單位（MIL-212）
+  for (const authority of leasingAuthorityFactsList(facts.leasingAuthority)) {
+    for (const reason of checkLeasingAuthorityPreconditions(authority).reasons) {
+      reasons.push(authority.unitLabel ? { ...reason, message: `${authority.unitLabel}：${reason.message}` } : reason);
+    }
   }
 
   reasons.push(...coOwnerConsentReasons(facts));

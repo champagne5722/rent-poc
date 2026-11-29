@@ -20,8 +20,9 @@ vi.mock('@/lib/file-store', async (importOriginal) => ({
   getFileStore: () => kit.store,
 }));
 
-// MIL-225 資料段一：弟弟加入後的三個寫入動作，與規則 1 的屋主（只有自己一個人）比較。
-// 這些差異是已知的，不在這一段修，由資料段四處理。這份測試把現況釘住，並確認使用者看得到的文字不提合併、已有或其他人。
+// MIL-225 資料段一與資料段四：弟弟加入後的三個寫入動作，與規則 1 的屋主（只有自己一個人）比較。
+// 資料段一釘住了差異（新增分租單位 400、修正建號 409），資料段四（0108）讓這兩個動作與一般屋主相同。
+// 這份測試確認三個動作的回應都與規則 1 的屋主相同，而且使用者看得到的文字不提合併、已有或其他人。
 // 動作：新增分租單位、再送一次謄本、送修正建號。
 
 const KEY = { city: 'A', town: '02', section: '0021', buildingNo: '21600', subNo: '' };
@@ -70,6 +71,15 @@ async function writes(id: string) {
   return out;
 }
 const LEAK = /合併|已有|其他|別人|別的|共有/;
+const ULID = /[0-9A-HJKMNP-TV-Z]{26}/g;
+/** 把 ID 換成固定樣本，留下形狀。同一個 ID 在同一份內容換成同一個樣本。 */
+function normalizeIds(text: string): string {
+  const seen = new Map<string, string>();
+  return text.replace(ULID, (m) => {
+    if (!seen.has(m)) seen.set(m, `<id${seen.size}>`);
+    return seen.get(m)!;
+  });
+}
 
 describe('弟弟加入後的寫入動作，與規則 1 的屋主比較', () => {
   async function bothSides() {
@@ -94,18 +104,21 @@ describe('弟弟加入後的寫入動作，與規則 1 的屋主比較', () => {
     expect(joined.resubmit).toEqual(alone.resubmit);
   });
 
-  it('新增分租單位：規則 1 回 201，弟弟回 400 與固定文字，文字不提合併、已有或其他人（資料段四處理）', async () => {
+  it('新增分租單位：弟弟與規則 1 的屋主都回 201，形狀相同，文字不提合併、已有或其他人', async () => {
     const { joined, alone } = await bothSides();
     expect(alone.sublet.status).toBe(201);
-    expect(joined.sublet).toEqual({ status: 400, text: '{"error":"目前不能新增分租單位"}' });
+    expect(joined.sublet.status).toBe(201);
+    expect(normalizeIds(joined.sublet.text)).toBe(normalizeIds(alone.sublet.text));
     expect(joined.sublet.text).not.toMatch(LEAK);
   });
 
-  it('送修正建號：規則 1 回 200 與 change_requested，弟弟回 409 與固定文字，文字不提合併、已有或其他人（資料段四處理）', async () => {
+  it('送修正建號：弟弟與規則 1 的屋主都回 200 與 change_requested，形狀相同，文字不提合併、已有或其他人', async () => {
     const { joined, alone } = await bothSides();
     expect(alone.rekey.status).toBe(200);
     expect(JSON.parse(alone.rekey.text).data.change_requested).toBe(true);
-    expect(joined.rekey).toEqual({ status: 409, text: '{"error":"物件目前不能修正建號"}' });
+    expect(joined.rekey.status).toBe(200);
+    expect(JSON.parse(joined.rekey.text).data.change_requested).toBe(true);
+    expect(normalizeIds(joined.rekey.text)).toBe(normalizeIds(alone.rekey.text));
     expect(joined.rekey.text).not.toMatch(LEAK);
   });
 });

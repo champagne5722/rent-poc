@@ -88,12 +88,13 @@ export const managementDefinition: ContractTypeDefinition<ManagementContractFiel
   partyFieldLabels: (role) => PARTY_FIELD_LABELS[role],
   missingFields: missingManagementFields,
   missingFieldsForSend: missingManagementFieldsForSend,
-  // 送簽屬 MIL-77。MIL-77 完成後改成 true，並補上詳情頁與簽署模組的委託管理合約訂閱者
-  sendSupported: false,
+  // MIL-212 資料段一開放送簽：簽署序列照規則表（委託人、專任管理人員、受託人，§32 第 1 項第 1 款），
+  // 送出與完成由案件與合約的訂閱者接線（case-store/contract-subscription.ts）
+  sendSupported: true,
   requiresProperty: false,
   draftNotice: {
-    title: '委託管理合約不綁單一物件',
-    description: `${TERMS.mandator}與${TERMS.mandatary}簽一份合約，可涵蓋多個租賃單位。建立草稿後，在「填寫欄位」步驟選受託人、委託期間、報酬約定，並從物件加入委託標的清單。`,
+    title: '委託管理合約由受託的業者建立',
+    description: `${TERMS.mandator}送出委託管理申請，${TERMS.mandatary}接受後，由${TERMS.mandatary}從申請建立合約。一份合約可涵蓋申請裡的多個租賃單位，委託人由申請帶入。`,
   },
 
   // 建立草稿：綁定範本最新版本。沒有選用條款，租賃單位在委託標的清單，不在欄位快照
