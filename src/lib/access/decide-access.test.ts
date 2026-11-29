@@ -55,7 +55,10 @@ interface LeaseSpec {
 const SELF: LeaseSpec = { caseKind: 'lease', businessType: 'self_managed' };
 const MANAGED: LeaseSpec = { caseKind: 'lease', businessType: 'managed' };
 const SUBLEASE: LeaseSpec = { caseKind: 'sublease', businessType: null };
-/** 包租案件：沿用自管的規則（待法務確認），預期與 self 完全相同。 */
+/**
+ * 包租案件：主辦組織的人員沿用自管的規則（待法務確認），預期與 self 相同。
+ * 出租人是屋主，由申請帶入（MIL-211），不是主辦組織的人員，所以 `mlease.lessor` 的預期與 `managed.owner` 相同。
+ */
 const MASTER_LEASE: LeaseSpec = { caseKind: 'master_lease', businessType: null };
 
 function leasePersona(id: string, spec: LeaseSpec, opts: PersonaOpts): Persona {
@@ -118,6 +121,7 @@ const PERSONAS: Persona[] = [
   leasePersona('sublease.lessor', SUBLEASE, { role: 'admin', host: false, relations: ['lessor'] }),
   leasePersona('sublease.owner', SUBLEASE, { role: 'staff', host: false, relations: ['owner'] }),
   leasePersona('mlease.lessor', MASTER_LEASE, { role: 'admin', host: false, relations: ['lessor'] }),
+  leasePersona('mlease.lessor_viewer', MASTER_LEASE, { role: 'viewer', host: false, relations: ['lessor'] }),
   leasePersona('mlease.co_lessee', MASTER_LEASE, { role: null, host: false, relations: ['co_lessee'] }),
   mgmtPersona('mgmt.host_admin', { role: 'admin', host: true, relations: [] }),
   mgmtPersona('mgmt.host_staff', { role: 'staff', host: true, relations: [] }),
@@ -135,6 +139,12 @@ const ALL_LEASE_STATES: CaseState[] = [...LEASE_CASE_STATES];
 const ALL_MGMT_STATES: CaseState[] = [...MANAGEMENT_CASE_STATES];
 const OPERATING: CaseState[] = ['active', 'move_out', 'settling'];
 const OPEN_LEASE: CaseState[] = ['draft', 'signing', 'active', 'move_out', 'settling'];
+
+/** 包租案件的 persona 對應到預期相同的 persona。沒列的 mlease.X 對應 self.X。 */
+const MLEASE_ANALOGUE: Record<string, string> = {
+  'mlease.lessor': 'managed.owner',
+  'mlease.lessor_viewer': 'managed.owner_viewer',
+};
 
 const NOT_STRANGER = PERSONAS.map((p) => p.id).filter((id) => !id.endsWith('.stranger'));
 
@@ -398,8 +408,11 @@ describe('decideAccess 全矩陣：案件動作乘 persona 乘案件狀態', () 
   it.each(rows)('%s × %s', (action, personaId, exp, p) => {
     const states = p.kind === 'lease' ? ALL_LEASE_STATES : ALL_MGMT_STATES;
     const allowedStates = p.kind === 'lease' ? exp.states.lease : exp.states.management;
-    // 包租案件沿用自管的規則：mlease.X 的預期與 self.X 相同
-    const isGrantee = exp.personas.includes(personaId.replace(/^mlease\./, 'self.'));
+    // 包租案件：主辦組織的人員與其他關係沿用自管的規則，mlease.X 的預期與 self.X 相同。
+    // 出租人是屋主（不是主辦組織的人員），預期與代管案件的屋主 managed.owner 相同（MIL-211）
+    // 移交只適用代管租賃案件，屋主在包租案件沒有這個動作
+    const analogue = MLEASE_ANALOGUE[personaId];
+    const isGrantee = analogue !== undefined ? action !== 'handover.initiate' && exp.personas.includes(analogue) : exp.personas.includes(personaId.replace(/^mlease\./, 'self.'));
     for (const state of states) {
       const decision = decideAccess(p.make(state), action as ActionId);
       const expected = isGrantee && allowedStates.includes(state);
@@ -800,14 +813,24 @@ describe('動作表本身', () => {
     }
   });
 
-  it('包租案件與租賃自管案件的每一格都相同（沿用自管的規則，待法務確認）', () => {
+  it('包租案件的主辦組織角色與租賃自管案件的每一格都相同（沿用自管的規則，待法務確認）', () => {
     for (const id of ACTION_IDS) {
       const rule = ACTIONS[id];
       if (rule.scope !== 'case') continue;
       const hostRoles = rule.hostRoles as Partial<Record<CaseRuleVariant, readonly string[]>>;
-      const relations = rule.relations as Partial<Record<CaseRuleVariant, readonly string[]>>;
       expect(hostRoles.master_lease, id).toEqual(hostRoles.lease_self_managed);
-      expect(relations.master_lease, id).toEqual(relations.lease_self_managed);
+    }
+  });
+
+  // MIL-211：包租案件的出租人是屋主，由申請帶入，在主辦組織之外。比照代管租賃案件的屋主，不得有擬約、送簽、撤回、
+  // 取得簽署連結與記帳的寫入權。這幾個動作只檢查動作表就進簽署服務或記帳，沒有資料庫的 RLS 擋在後面
+  it('包租案件的案件成員關係每一格都與租賃代管案件相同（出租人是屋主，不是主辦組織的人員）', () => {
+    for (const id of ACTION_IDS) {
+      const rule = ACTIONS[id];
+      if (rule.scope !== 'case') continue;
+      const relations = rule.relations as Partial<Record<CaseRuleVariant, readonly string[]>>;
+      // 移交只適用代管租賃案件（ADR-0024 決議 1），包租案件沒有這個動作
+      expect(relations.master_lease ?? [], id).toEqual(id === 'handover.initiate' ? [] : (relations.lease_managed ?? []));
     }
   });
 

@@ -36,7 +36,7 @@ export const ledgerActions = {
     effect: 'write',
     states: OPERATING,
     hostRoles: { lease_self_managed: WRITE_ROLES, master_lease: WRITE_ROLES, lease_managed: WRITE_ROLES, sublease: WRITE_ROLES },
-    relations: { lease_self_managed: ['lessor'], master_lease: ['lessor'], sublease: ['lessor'] },
+    relations: { lease_self_managed: ['lessor'], sublease: ['lessor'] },
     onBehalfScope: 'rent_collection',
   },
   // 逾期提醒（MIL-42 手動按鈕）：ADR-0023 決議 7 列為收租範圍的代操作，P0-09 表沒有這一列。
@@ -45,7 +45,7 @@ export const ledgerActions = {
     effect: 'write',
     states: OPERATING,
     hostRoles: { lease_self_managed: WRITE_ROLES, master_lease: WRITE_ROLES, lease_managed: WRITE_ROLES, sublease: WRITE_ROLES },
-    relations: { lease_self_managed: ['lessor'], master_lease: ['lessor'], sublease: ['lessor'] },
+    relations: { lease_self_managed: ['lessor'], sublease: ['lessor'] },
     onBehalfScope: 'rent_collection',
   },
   // 登錄押金分錄：代管業者限委託範圍押金管理（P0-09 AC4）。
@@ -54,7 +54,7 @@ export const ledgerActions = {
     effect: 'write',
     states: OPERATING,
     hostRoles: { lease_self_managed: WRITE_ROLES, master_lease: WRITE_ROLES, lease_managed: WRITE_ROLES, sublease: WRITE_ROLES },
-    relations: { lease_self_managed: ['lessor'], master_lease: ['lessor'], sublease: ['lessor'] },
+    relations: { lease_self_managed: ['lessor'], sublease: ['lessor'] },
     onBehalfScope: 'deposit_management',
   },
   // 案件的帳務設定（MIL-123）：匯款識別與預設收款帳戶。草稿案件就能設，結案後唯讀。
@@ -64,7 +64,7 @@ export const ledgerActions = {
     effect: 'write',
     states: OPEN,
     hostRoles: { lease_self_managed: WRITE_ROLES, master_lease: WRITE_ROLES, lease_managed: WRITE_ROLES, sublease: WRITE_ROLES },
-    relations: { lease_self_managed: ['lessor'], master_lease: ['lessor'], sublease: ['lessor'] },
+    relations: { lease_self_managed: ['lessor'], sublease: ['lessor'] },
     onBehalfScope: null,
   },
   // 讀案件的帳務設定（MIL-123）：押金台帳、應收期別、匯款識別、預設帳戶、社宅旗標修改紀錄。

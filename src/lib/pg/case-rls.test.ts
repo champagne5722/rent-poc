@@ -436,6 +436,34 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
     expect(await visibleTo(partyOf.owner, 'org.case_members')).toBe(1);
   });
 
+  // MIL-211：屋主在包租案件是 lessor，在同一個單位的轉租案件是 owner。兩個案件的權限各依各自的關係。
+  // 轉租案件（caseId）每一張案件範圍表都有列，所以讀得到 0 列是政策擋下，不是沒資料。otherCaseId 當作包租案件
+  it('同一人在一個案件是 lessor、在另一個案件是 owner：各依各的關係，owner 那個案件只讀得到案件列與自己的成員列', async () => {
+    const both = newUlid();
+    await withTx({ kind: 'org', orgId: host }, async (tx) => {
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'both@example.com', '屋主')`, [both]);
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'owner')`, [newUlid(), host, caseId, both]);
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), host, otherCaseId, both]);
+    });
+    // 轉租案件：與單純的 owner 完全一樣。每一張登記的表都對照 CASE_SCOPED_READS
+    for (const table of TABLES) {
+      const allowed = (CASE_SCOPED_READS[table].readableBy as readonly string[]).includes('owner');
+      const n = await visibleTo(both, table);
+      expect({ table, n: allowed ? n > 0 : table === 'org.case_members' ? n === 1 : n === 0 }).toEqual({ table, n: true });
+    }
+    // 包租案件：lessor 讀得到案件、成員、合約與事件
+    const read = async (sql: string) => (await withTx({ kind: 'party', partyId: both }, (tx) => tx.query<{ n: number }>(sql, [otherCaseId]))).rows[0].n;
+    expect(await read('SELECT count(*)::int AS n FROM org.cases WHERE id = $1')).toBe(1);
+    expect(await read('SELECT count(*)::int AS n FROM org.case_members WHERE case_id = $1')).toBeGreaterThan(0);
+    expect(await read('SELECT count(*)::int AS n FROM org.contracts WHERE case_id = $1')).toBe(1);
+    expect(await read('SELECT count(*)::int AS n FROM org.case_events WHERE case_id = $1')).toBe(1);
+    // 轉租案件的合約與事件：同一個人在轉租案件的 owner 關係不因為他在包租案件是 lessor 而放寬
+    const subContracts = await withTx({ kind: 'party', partyId: both }, (tx) => tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.contracts WHERE case_id = $1', [caseId]));
+    expect(subContracts.rows[0].n).toBe(0);
+    const subSigned = await withTx({ kind: 'party', partyId: both }, (tx) => tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.sign_task_files'));
+    expect(subSigned.rows[0].n).toBe(0);
+  });
+
   // 合約子表沒有 case_id，案件成員一律讀不到，與其他合約子表相同。表裡確實有列，所以是政策擋下而不是沒資料
   it.each(['org.signing_lapses'])('案件成員與非成員都讀不到 %s', async (table) => {
     const host_n = await withTx({ kind: 'org', orgId: host }, async (tx) => (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n);

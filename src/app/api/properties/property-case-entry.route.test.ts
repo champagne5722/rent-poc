@@ -30,12 +30,22 @@ const snap = async (res: Response) => ({ status: res.status, body: await res.tex
 const readProperty = (id: string) => getOne(new NextRequest('http://localhost/x'), { params: Promise.resolve({ id }) });
 const readCases = (propertyId?: string) =>
   getCases(new NextRequest(`http://localhost/api/cases${propertyId === undefined ? '' : `?property_id=${propertyId}`}`));
+/** 物件對應的申請。包租案件必須帶來源申請（MIL-211），建包租案件時依物件帶上。 */
+const requestOf = new Map<string, string>();
 const create = (propertyId: string, caseKind: string) =>
-  createContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: caseKind }) }));
+  createContract(
+    new NextRequest('http://localhost/api/contracts', {
+      method: 'POST',
+      body: JSON.stringify({ property_id: propertyId, case_kind: caseKind, ...(caseKind === 'master_lease' ? { request_id: requestOf.get(propertyId) } : {}) }),
+    }),
+  );
 
 /** 業者組織（kit.orgA）因為一份已接受的申請持有屋主組織（kit.orgB）的已核對物件（MIL-210 後半資料段二，不再給業者植入節點）。 */
-const practiceProperty = async (name?: string, kind: 'management' | 'master_lease' = 'management'): Promise<string> =>
-  (await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind, ...(name ? { name } : {}) })).propertyId;
+const practiceProperty = async (name?: string, kind: 'management' | 'master_lease' = 'management'): Promise<string> => {
+  const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind, submittedByPartyId: TEST_PARTY_ID, ...(name ? { name } : {}) });
+  requestOf.set(granted.propertyId, granted.requestId);
+  return granted.propertyId;
+};
 
 function actAsPractice(): void {
   actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
