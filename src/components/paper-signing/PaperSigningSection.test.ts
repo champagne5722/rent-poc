@@ -242,6 +242,6 @@ describe('送簽方式的選擇', () => {
 
   it('送簽中選擇停用', () => {
     const html = renderToStaticMarkup(createElement(AntApp, null, createElement(SigningMethodPicker, { value: 'online', onChange: vi.fn(), disabled: true })));
-    expect(html).toMatch(/<input[^>]*type="radio"[^>]*disabled/);
+    expect(html).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*disabled)[^>]*>/);
   });
 });
