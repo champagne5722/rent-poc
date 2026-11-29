@@ -10,6 +10,8 @@
 //   4 org.cases                 屋主組織加成員身分           org_isolation 加 member_read；別組織的列再要求    租賃與包租案件的基本欄位，不含承租人、租金、成員
 //                                                            自己是 lessor、mandator、mandatary
 //   5 registry.mandate_requests_for_owner  屋主組織          函式只回 owner_org_id 是呼叫者組織的申請          業者名稱、統編、狀態、租賃單位 ID
+//   6 org.cases（委託管理）     屋主組織加成員身分           member_read；再要求自己是 mandator；合約只在草稿時  委託管理案件的狀態、委託期間迄日、三個欄位填了沒有（布林）
+//                                                            讀 org.contracts 的 member_read（mandator 可讀）
 //
 // 共有人（ADR-0031）：每位共有人各自是一個屋主組織。他們共用同一個租賃單位，但只讀自己的物件列、自己是成員的案件、
 // 自己送出的申請，所以彼此的案件、承租人、租金、業者都不會出現在對方的總覽。沒有任何查詢以租賃單位 ID 反查別組織的案件。
@@ -29,6 +31,8 @@ import { requestContext } from './current-request-context';
 import { signerRoleTitle } from './labels';
 import type {
   AuthorityStatus,
+  MandatorCaseFact,
+  MandateCaseState,
   BusinessType,
   LeaseCaseFact,
   LeaseCaseState,
@@ -42,6 +46,7 @@ import type {
 } from './owner-overview';
 import type { OwnerOverviewSource } from './owner-overview-source';
 import type { OwnerSession } from './owner-session';
+import { MANDATOR_CONTACT_KEYS } from './mandator-contact-rules';
 import { effectiveStatus, type StoredStatus } from './mandate-requests/status';
 import { withTx } from './pg/database';
 import type { OrgTx } from './pg/with-tx';
@@ -206,6 +211,49 @@ async function readCases(tx: OrgTx): Promise<CaseRow[]> {
   return rows;
 }
 
+interface MandatorCaseRow {
+  id: string;
+  state: MandateCaseState;
+  valid_until: string | null;
+  source_request_id: string | null;
+  /** 只在草稿案件、而且讀得到目前合約時有值。 */
+  contact_filled: boolean | null;
+}
+
+/**
+ * 屋主是委託人的委託管理案件，一次查詢，不隨案件數增加（MIL-252）。
+ * 案件靠 org.cases 的 member_read，再要求屋主的關係是 mandator：別人的案件、屋主只是其他關係的案件都讀不到。
+ * 已放棄的案件不讀。三個欄位填了沒有，在同一個查詢的子查詢判斷：只在案件是草稿時看目前的委託管理合約
+ * （org.contracts 的 member_read 對 mandator 開放），回布林，地址與電話不離開資料庫。
+ * 欄位名稱取自 MANDATOR_CONTACT_KEYS，與委託人填寫畫面的規則同源。讀不到合約時是 null。
+ * 業者名稱不在這裡讀：案件的來源申請（source_request_id）對屋主自己的申請，在記憶體內對照，來源 ID 不進回應。
+ */
+async function readMandatorCases(tx: OrgTx, requests: readonly RequestFact[]): Promise<MandatorCaseFact[]> {
+  const { rows } = await tx.query<MandatorCaseRow>(
+    `SELECT k.id, k.state, to_char(k.valid_until, 'YYYY-MM-DD') AS valid_until, k.source_request_id,
+            CASE WHEN k.state = 'draft' THEN
+              (SELECT NOT EXISTS (SELECT 1 FROM unnest($1::text[]) AS f(key)
+                                   WHERE btrim(coalesce(c.fields -> 'mandatorContact' ->> f.key, '')) = '')
+                 FROM org.contracts c
+                WHERE c.id = k.current_contract_id AND c.org_id = k.org_id
+                  AND c.contract_type = 'management' AND c.status = 'draft')
+            END AS contact_filled
+       FROM org.cases k
+      WHERE k.case_kind = 'management'
+        AND k.state <> 'aborted'
+        AND org.case_relations_of_current_party(k.id) && ARRAY['mandator']
+      ORDER BY k.id`,
+    [[...MANDATOR_CONTACT_KEYS]],
+  );
+  return rows.map((row) => ({
+    caseId: row.id,
+    state: row.state,
+    practiceName: row.source_request_id === null ? null : (requests.find((r) => r.requestId === row.source_request_id)?.practiceName ?? null),
+    validUntil: row.valid_until,
+    contactFilled: row.contact_filled,
+  }));
+}
+
 interface UnitGroupRow {
   unit_id: string;
   survivor_key: string;
@@ -332,7 +380,8 @@ async function readHostedSigners(tx: OrgTx, targets: ReadonlyArray<{ contractId:
 /**
  * 在屋主組織的交易內讀出總覽的全部事實。呼叫端負責開交易與 authorize()。
  * ownerOrgId 只放進事實，供推導判斷「屋主組織自己的案件」；查詢一律以交易的組織脈絡為準。
- * 查詢數是 8 次，不隨單位數與案件數增加：物件列表 4 次、存續單位分組 1 次、所有權部列數 1 次、申請 1 次、案件 1 次（含未完成修繕數）。
+ * 查詢數是 9 次，不隨單位數與案件數增加：物件列表 4 次、存續單位分組 1 次、所有權部列數 1 次、申請 1 次、案件 1 次（含未完成修繕數）、
+ * 委託管理案件 1 次（含三個欄位填了沒有）。
  * 另有別的組織主辦、簽約中的案件時多 1 次（簽署席位）。沒有物件時不查存續單位分組與所有權部列數，沒有簽約中的案件時不查簽署席位。
  * 屋主自己組織、簽約中的案件，awaitingSigner 先是 null，由 withOwnOrgSigningProgress 在交易之後補上。
  */
@@ -340,6 +389,7 @@ export async function readOwnerOverviewFacts(tx: OrgTx, ownerOrgId: string, now:
   const baseUnits = await readUnits(tx);
   const { requests, entities } = await readRequests(tx, now);
   const cases = await readCases(tx);
+  const mandatorCases = await readMandatorCases(tx, requests);
 
   const merged = new Map(baseUnits.map((u) => [u.unitId, u.mergedInto]));
   const resolve = (id: string): string => merged.get(id) ?? id;
@@ -388,6 +438,7 @@ export async function readOwnerOverviewFacts(tx: OrgTx, ownerOrgId: string, now:
     leaseCases,
     // 委託標的清單不回屋主端。委託業者改讀屋主送出的申請（requests）
     mandateCases: [],
+    mandatorCases,
     practiceEntities: entities,
     requests,
     asOf: now.toISOString(),

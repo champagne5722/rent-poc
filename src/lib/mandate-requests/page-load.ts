@@ -20,7 +20,7 @@ import type {
 import { isWellFormedRequestCode } from './code';
 import { deleteTranscriptFiles } from './files';
 import { listManagerCandidates } from './decision-repository';
-import { getOwnerRequest, listOwnerRequests, listUnitOptions } from './owner-repository';
+import { getOwnerRequest, getRequestMandatorCaseId, listOwnerRequests, listUnitOptions } from './owner-repository';
 import {
   loadRequestCases,
   loadRequestManagerCertificate,
@@ -113,6 +113,8 @@ export type RequestDetailLoad =
       options: OwnerUnitOptions;
       /** 屋主端結束申請限 admin 與 staff（動作 request.end）。 */
       canEnd: boolean;
+      /** 業者建立的委託管理案件（MIL-252）。還沒建立、沒有讀取案件的權限或申請不是委託管理申請時是 null。 */
+      caseId: string | null;
     }
   // 不是自己的申請、不存在、或 ID 格式不合：回應相同，畫面顯示同一個「找不到」
   | { kind: 'not_found' }
@@ -139,7 +141,17 @@ export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> 
         } catch (error) {
           if (!(error instanceof Forbidden)) throw error;
         }
-        return { kind: 'owner', request, options, canEnd: rc.role !== 'viewer' };
+        // 業者建立案件後，申請頁顯示案件連結（MIL-252）。要有案件列表的權限（case.list），沒有時當作沒有案件
+        let caseId: string | null = null;
+        if (request.kind === 'management' && (request.status === 'accepted' || request.status === 'completed')) {
+          try {
+            await authorize(tx, 'case.list', { type: 'org' });
+            caseId = await getRequestMandatorCaseId(tx, id);
+          } catch (error) {
+            if (!(error instanceof Forbidden)) throw error;
+          }
+        }
+        return { kind: 'owner', request, options, canEnd: rc.role !== 'viewer', caseId };
       }
       const request = await getPracticeRequest(tx, id, now);
       if (!request) return { kind: 'not_found' };

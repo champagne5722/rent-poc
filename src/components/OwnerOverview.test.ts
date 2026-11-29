@@ -4,8 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
   deriveAttention,
+  deriveMandatorCases,
   deriveOverview,
   type LeaseCaseFact,
+  type MandatorCaseFact,
   type OverviewFacts,
   type OverviewRequestStatus,
   type PracticeEntityFact,
@@ -16,6 +18,9 @@ import {
   CO_OWNED_LABEL,
   CO_OWNED_NOTE,
   EMPTY_OVERVIEW_TITLE,
+  MANDATOR_NO_PRACTICE_LABEL,
+  MANDATOR_PENDING_FILL_LABEL,
+  MANDATOR_SECTION_TITLE,
   NO_DATA_LABEL,
   NO_OWN_CASE_LABEL,
   NO_OWN_CASE_STAT_LABEL,
@@ -78,6 +83,7 @@ function facts(o: Partial<OverviewFacts> = {}): OverviewFacts {
     ownerOrgUnitIds: units.map((u) => u.unitId),
     leaseCases: [],
     mandateCases: [],
+    mandatorCases: [],
     practiceEntities: [PM],
     requests: [],
     asOf: '2026-11-29T09:00:00+08:00',
@@ -87,7 +93,9 @@ function facts(o: Partial<OverviewFacts> = {}): OverviewFacts {
 
 function render(f: OverviewFacts): string {
   const { summary, rows } = deriveOverview(f, TODAY);
-  return renderToStaticMarkup(createElement(OwnerOverview, { summary, rows, attention: deriveAttention(rows, TODAY), asOfLabel: '2026-11-29 09:00' }));
+  return renderToStaticMarkup(
+    createElement(OwnerOverview, { summary, rows, attention: deriveAttention(rows, TODAY), mandates: deriveMandatorCases(f), asOfLabel: '2026-11-29 09:00' }),
+  );
 }
 
 describe('有自己的案件', () => {
@@ -275,5 +283,79 @@ describe('頁首', () => {
   it('帳務沒有資料時，「資料截至」不寫金額以銀行紀錄為準', () => {
     expect(render(facts({ units: [unit('U1')] }))).not.toContain('金額以銀行紀錄為準');
     expect(render(facts({ finance: 'available', units: [unit('U1')] }))).toContain('金額以銀行紀錄為準');
+  });
+});
+
+describe('委託管理（MIL-252）', () => {
+  function mandate(caseId: string, o: Partial<MandatorCaseFact> = {}): MandatorCaseFact {
+    return { caseId, state: 'active', practiceName: PM.name, validUntil: '2027-06-30', contactFilled: null, ...o };
+  }
+
+  it('沒有委託管理案件時，區塊不出現', () => {
+    const html = render(facts({ units: [unit('U1')] }));
+    expect(html).not.toContain(MANDATOR_SECTION_TITLE);
+    expect(html).not.toContain('委託期間');
+  });
+
+  it('每一列有業者名稱、案件狀態、委託期間的迄日，並連到屋主的案件頁', () => {
+    const html = render(facts({ units: [unit('U1')], mandatorCases: [mandate('M1')] }));
+    expect(html).toContain(`${MANDATOR_SECTION_TITLE}（1）`);
+    expect(html).toContain(PM.name);
+    expect(html).toContain('生效中');
+    expect(html).toContain('委託期間到 2027-06-30');
+    expect(html).toContain('href="/owner/cases/M1"');
+    expect(html).toContain(`aria-label="查看案件：${PM.name}"`);
+  });
+
+  it('草稿而且還沒填三個欄位的案件標示「待填寫資料」；已填或讀不到時不標示', () => {
+    const pending = render(facts({ units: [unit('U1')], mandatorCases: [mandate('M1', { state: 'draft', validUntil: null, contactFilled: false })] }));
+    expect(pending).toContain(MANDATOR_PENDING_FILL_LABEL);
+    expect(pending).toContain('草稿');
+    expect(pending).toContain('委託期間迄日尚未確定');
+    for (const contactFilled of [true, null]) {
+      const html = render(facts({ units: [unit('U1')], mandatorCases: [mandate('M1', { state: 'draft', contactFilled })] }));
+      expect(html).not.toContain(MANDATOR_PENDING_FILL_LABEL);
+    }
+  });
+
+  it('生效中的案件列上沒有「終止委託」的按鈕（入口在案件頁）', () => {
+    expect(render(facts({ units: [unit('U1')], mandatorCases: [mandate('M1')] }))).not.toContain('終止委託');
+  });
+
+  it('已終止與已到期的案件收在下方的收合區，不隱藏，排在進行中的案件之後', () => {
+    const html = render(
+      facts({
+        units: [unit('U1')],
+        mandatorCases: [mandate('M1', { state: 'terminated', validUntil: '2026-10-31' }), mandate('M2', { state: 'expired', validUntil: '2026-09-30' }), mandate('M3')],
+      }),
+    );
+    expect(html).toContain(`${MANDATOR_SECTION_TITLE}（3）`);
+    expect(html).toContain('<details');
+    expect(html).toContain('已終止與已到期的案件（2）');
+    expect(html).toContain('已終止');
+    expect(html).toContain('已到期');
+    expect(html.indexOf('href="/owner/cases/M3"')).toBeLessThan(html.indexOf('<details'));
+    expect(html.indexOf('<details')).toBeLessThan(html.indexOf('href="/owner/cases/M1"'));
+    expect(html).toContain('href="/owner/cases/M2"');
+  });
+
+  it('只有進行中的案件時，沒有收合區', () => {
+    expect(render(facts({ units: [unit('U1')], mandatorCases: [mandate('M1')] }))).not.toContain('<details');
+  });
+
+  it('已放棄的案件不列', () => {
+    const html = render(facts({ units: [unit('U1')], mandatorCases: [mandate('M1', { state: 'aborted' })] }));
+    expect(html).not.toContain(MANDATOR_SECTION_TITLE);
+  });
+
+  it('業者名稱讀不到時寫固定文字', () => {
+    const html = render(facts({ units: [unit('U1')], mandatorCases: [mandate('M1', { practiceName: null })] }));
+    expect(html).toContain(MANDATOR_NO_PRACTICE_LABEL);
+  });
+
+  it('沒有物件但有委託管理案件時，不顯示空狀態，只列委託管理', () => {
+    const html = render(facts({ mandatorCases: [mandate('M1')] }));
+    expect(html).toContain(MANDATOR_SECTION_TITLE);
+    expect(html).not.toContain(EMPTY_OVERVIEW_TITLE);
   });
 });

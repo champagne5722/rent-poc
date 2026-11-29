@@ -70,6 +70,7 @@ function emptyPortfolio(session: OwnerSession): Omit<OverviewFacts, 'asOf'> {
     ownerOrgUnitIds: [],
     leaseCases: [],
     mandateCases: [],
+    mandatorCases: [],
     practiceEntities: [],
   };
 }
@@ -121,6 +122,12 @@ function demoPortfolio(ownerOrgId: string, today: string): Omit<OverviewFacts, '
       // 甲山的委託標的清單包含沒有租賃案件的房間 B（空置）
       { caseId: 'mc-jiashan', orgId: 'org-jiashan', managerId: JIASHAN, state: 'active', unitIds: ['6300-2205-0000', '6300-3380-0000', '6300-5512-0002', '6300-5512-0003'] },
       { caseId: 'mc-yihe', orgId: 'org-yihe', managerId: YIHE, state: 'active', unitIds: ['6500-1990-0000'] },
+    ],
+    // 屋主是委託人的委託管理案件：一件待填寫資料的草稿、一件生效中、一件已終止
+    mandatorCases: [
+      { caseId: 'mc-draft', state: 'draft', practiceName: '甲山租賃管理股份有限公司', validUntil: null, contactFilled: false },
+      { caseId: 'mc-active', state: 'active', practiceName: '乙禾物業管理股份有限公司', validUntil: d(300), contactFilled: null },
+      { caseId: 'mc-terminated', state: 'terminated', practiceName: '甲山租賃管理股份有限公司', validUntil: d(-30), contactFilled: null },
     ],
     leaseCases: [
       // 自管，出租中，54 天後到期

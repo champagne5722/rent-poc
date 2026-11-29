@@ -148,6 +148,26 @@ export async function getOwnerRequest(tx: OrgTx, id: string, now: Date): Promise
 }
 
 /**
+ * 這份申請產生的委託管理案件（MIL-252）。業者接受申請並建立案件後，屋主靠它從申請頁前往案件頁。
+ * 一次查詢：案件的來源申請是這份申請，而且屋主是案件的 mandator（org.cases 的 member_read 加關係檢查）。
+ * 別人的案件讀不到。申請有多個案件時，取沒有放棄的最新一件；全部放棄時回 null。沒有案件回 null。
+ */
+export async function getRequestMandatorCaseId(tx: OrgTx, requestId: string): Promise<string | null> {
+  const { rows } = await tx.query<{ id: string }>(
+    `SELECT k.id
+       FROM org.cases k
+      WHERE k.case_kind = 'management'
+        AND k.source_request_id = $1
+        AND k.state <> 'aborted'
+        AND org.case_relations_of_current_party(k.id) && ARRAY['mandator']
+      ORDER BY k.id DESC
+      LIMIT 1`,
+    [requestId],
+  );
+  return rows[0]?.id ?? null;
+}
+
+/**
  * 屋主送出申請時的租賃單位選單（registry.owner_unit_options）。只含呼叫者組織自己、沒封存的租賃單位，
  * 附狀態：只有 submittable 能選。核對中、被個案擋住與已核對但物件還沒成立，三者都是 in_review。
  * 取代連結頁打 GET /api/properties 的做法。

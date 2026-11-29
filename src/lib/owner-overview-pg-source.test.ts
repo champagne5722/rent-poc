@@ -287,6 +287,7 @@ describe('屋主有兩個物件、一個自管租賃案件、一份送給甲公�
     expect(facts.practiceEntities).toHaveLength(1);
     expect(facts.practiceEntities[0]).toMatchObject({ legalTitle: '租賃住宅代管業者', name: '甲山租賃管理股份有限公司', status: 'verified' });
     expect(facts.mandateCases).toEqual([]);
+    expect(facts.mandatorCases).toEqual([]);
     expect(facts.finance).toBe('unavailable');
 
     const { rows, summary } = deriveOverview(facts, '2026-11-29');
@@ -732,7 +733,7 @@ describe('不洩漏：別的組織與別的共有人', () => {
     await ownCase(wang, a);
     await foreignCase(practiceA.orgId, a.unitId, { members: [{ partyId: wang.partyId, relation: 'lessor' }] });
     const facts = await readFacts(strangerOwner);
-    expect(facts).toMatchObject({ units: [], ownerOrgUnitIds: [], leaseCases: [], requests: [], practiceEntities: [], mandateCases: [] });
+    expect(facts).toMatchObject({ units: [], ownerOrgUnitIds: [], leaseCases: [], requests: [], practiceEntities: [], mandateCases: [], mandatorCases: [] });
   });
 });
 
@@ -776,8 +777,8 @@ describe('查詢數', () => {
     }
     const many = await countedQueries(wang);
     expect(many).toBe(few);
-    // 物件列表 4 次、存續單位分組 1 次、所有權部列數 1 次、申請 1 次、案件 1 次（含未完成修繕數）
-    expect(many).toBe(8);
+    // 物件列表 4 次、存續單位分組 1 次、所有權部列數 1 次、申請 1 次、案件 1 次（含未完成修繕數）、委託管理案件 1 次（MIL-252）
+    expect(many).toBe(9);
   });
 
   it('別的組織主辦、簽約中的案件多 1 次（簽署席位），再多案件與單位也還是 1 次', async () => {
