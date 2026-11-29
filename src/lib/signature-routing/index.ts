@@ -3,10 +3,12 @@ export {
   BROKER_APPEND_RULE,
   DEFAULT_VERIFY_METHODS,
   findSeatRule,
+  paperHostRoleOfRule,
   SEQUENCE_RULES,
   SIGNATURE_RULES_VERSION,
   SUPPORTED_RULE_VERSIONS,
   type FoundSeatRule,
+  type PaperHostRole,
 } from './rules';
 export { routeSignatures } from './route';
 export { contractTypeOfFacts, DEFAULT_ROUTING, describeRoutingConditions, routingFactsOf, type RoutingFactsResult } from './facts';

@@ -370,6 +370,20 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: CONTRACT_OPERATORS,
     states: { lease: ['draft'], management: ['draft'] },
   },
+  // 紙本簽署業者端（MIL-249）：只有主辦組織的 admin 與 staff。沒有案件關係，所以自管租賃與轉租的出租人
+  // （CONTRACT_OPERATORS 多出來的 self.lessor 與 sublease.lessor）、屋主、承租人與其他成員都不能，viewer 讀狀態也不行
+  'contract.paper_status': {
+    personas: hostWriters('self', 'managed', 'sublease', 'mgmt'),
+    states: { lease: ALL_LEASE_STATES, management: ALL_MGMT_STATES },
+  },
+  'contract.paper_upload': {
+    personas: hostWriters('self', 'managed', 'sublease', 'mgmt'),
+    states: { lease: ['signing'], management: ['signing'] },
+  },
+  'contract.paper_link': {
+    personas: hostWriters('self', 'managed', 'sublease', 'mgmt'),
+    states: { lease: ['signing'], management: ['signing'] },
+  },
   'contract.resend': {
     personas: CONTRACT_OPERATORS,
     states: { lease: ['signing'], management: ['signing'] },

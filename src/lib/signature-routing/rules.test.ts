@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ContractType } from '../labels';
 import {
   findSeatRule,
+  paperHostRoleOfRule,
   routeSignatures,
   routingFactsOf,
   SIGNATURE_RULES_VERSION,
@@ -252,6 +253,45 @@ describe('規則表版本 3：點交證明的包租案件列（MIL-138 段二，
     for (const version of [1, 2, 3]) {
       expect(findSeatRule('handover_certificate.managed.practitioner', version)).toMatchObject({ role: 'practitioner', index: 2 });
       expect(findSeatRule('handover_certificate.master_lease.practitioner', version)).toMatchObject({ role: 'practitioner', index: 1 });
+    }
+  });
+});
+
+// 紙本簽署的主辦方席位（MIL-249）：「誰是對方」的唯一來源。預期值手寫自事實檔第 4 節。
+describe('紙本簽署的主辦方席位 hostRole', () => {
+  it('四種契約各列：主辦方是自己的當事人席位，對方是另一個席位', () => {
+    expect(paperHostRoleOfRule('lease.self_managed')).toBe('party_a'); // 出租人自管，對方是承租人
+    expect(paperHostRoleOfRule('lease.master_lease')).toBe('party_a'); // 轉租：包租業是出租人，對方是承租人
+    expect(paperHostRoleOfRule('lease.self_managed_lessee_master_lessor')).toBe('party_b'); // 包租：包租業是承租人，對方是屋主
+    expect(paperHostRoleOfRule('management.managed')).toBe('party_b'); // 委託管理：受託人是乙方，對方是委託人
+  });
+
+  it('代管租賃是 null：主辦方不是任何一方的當事人，承租人與屋主都是對方', () => {
+    expect(paperHostRoleOfRule('lease.managed')).toBeNull();
+  });
+
+  it('不是契約的列與找不到的列沒有值：不支援紙本', () => {
+    for (const id of [
+      'handover_certificate.self_managed',
+      'handover_certificate.managed',
+      'handover_certificate.master_lease',
+      'handover_certificate.lessee_master_lessor',
+      'deposit_settlement.all',
+      'deposit_refund_certificate.self_managed',
+      'deposit_refund_certificate.managed',
+      'deposit_refund_certificate.master_lease',
+      'lease.broker',
+      'no.such.row',
+    ]) {
+      expect(paperHostRoleOfRule(id), id).toBeUndefined();
+    }
+  });
+
+  it('契約類型的列都有明確的值，文件類型的列都沒有：新增列時不會漏填', async () => {
+    const { SEQUENCE_RULES } = await import('./rules');
+    for (const rule of SEQUENCE_RULES) {
+      const isContract = rule.when.documentType === 'lease' || rule.when.documentType === 'management';
+      expect(rule.hostRole !== undefined, rule.id).toBe(isContract);
     }
   });
 });
