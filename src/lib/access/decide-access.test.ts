@@ -16,6 +16,7 @@ import {
   ACTION_IDS,
   actionForUncasedObject,
   decideAccess,
+  type AccessDecision,
   type AccessFacts,
   type ActionId,
   type OnBehalfFacts,
@@ -220,6 +221,26 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
   },
   'repair.report': {
     personas: ['self.lessee', 'self.co_lessee', 'managed.lessee', 'sublease.lessee'],
+    states: { lease: OPERATING, management: [] },
+  },
+  // 讀修繕紀錄（MIL-133）：與讀點交紀錄同一批人。轉租案件的所有權人讀不到，結案後仍可讀
+  'repair.read': {
+    personas: [
+      ...hostReaders('self', 'managed', 'sublease'),
+      'self.lessor',
+      'managed.owner',
+      'managed.owner_viewer',
+      'sublease.lessor',
+      'self.lessee',
+      'self.co_lessee',
+      'managed.lessee',
+      'sublease.lessee',
+    ],
+    states: { lease: ALL_LEASE_STATES, management: [] },
+  },
+  // 記「已轉知屋主」（MIL-133 決定 7）：只有代管案件的主辦組織寫入角色。屋主、承租人、自管與轉租的主辦組織都否
+  'repair.forward': {
+    personas: hostWriters('managed'),
     states: { lease: OPERATING, management: [] },
   },
   // 確認點交：出租人、屋主、業者、承租人皆是，所有權人否
@@ -681,6 +702,90 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
   });
 });
 
+describe('修繕的處理者（MIL-133 決定 4、7）', () => {
+  const leaseFacts = (spec: LeaseSpec, over: { role?: OrgRole | null; host?: boolean; relations?: CaseMemberRelation[]; onBehalf?: OnBehalfFacts | null }): AccessFacts => ({
+    orgRole: over.role === undefined ? 'staff' : over.role,
+    caseFacts: {
+      kind: 'lease',
+      state: 'active',
+      ...spec,
+      isHostOrgMember: over.host ?? true,
+      relations: over.relations ?? [],
+      onBehalf: over.onBehalf === undefined ? null : over.onBehalf,
+    },
+  });
+  const NO_REPAIR_SCOPE: OnBehalfFacts = { ...FULL_MANDATE, mandateScopes: ['rent_collection', 'deposit_management', 'inspection'] };
+
+  it('自管、包租與轉租案件：主辦組織處理，不是代操作', () => {
+    for (const spec of [SELF, MASTER_LEASE, SUBLEASE]) {
+      expect(decideAccess(leaseFacts(spec, {}), 'repair.manage')).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
+    }
+  });
+
+  it('代管案件：委託範圍含修繕時，代管業者處理，標示代操作', () => {
+    expect(decideAccess(leaseFacts(MANAGED, { onBehalf: FULL_MANDATE }), 'repair.manage')).toEqual({ allowed: true, via: 'host_org', onBehalf: true });
+  });
+
+  it('代管案件：委託範圍不含修繕時，代管業者不能處理修繕', () => {
+    expect(decideAccess(leaseFacts(MANAGED, { onBehalf: NO_REPAIR_SCOPE }), 'repair.manage')).toEqual({ allowed: false, reason: 'scope_not_covered' });
+  });
+
+  it('代管案件：委託事實還沒載入（onBehalf 是 null）時，代管業者不能處理修繕（等 MIL-212 的載入器）', () => {
+    expect(decideAccess(leaseFacts(MANAGED, { onBehalf: null }), 'repair.manage')).toEqual({ allowed: false, reason: 'no_mandate_link' });
+  });
+
+  it('代管案件：委託範圍不含修繕時，代管業者仍能記「已轉知屋主」，不查委託', () => {
+    for (const onBehalf of [NO_REPAIR_SCOPE, null, FULL_MANDATE]) {
+      expect(decideAccess(leaseFacts(MANAGED, { onBehalf }), 'repair.forward')).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
+    }
+  });
+
+  it('「已轉知屋主」只有代管業者的寫入角色：唯讀成員、自管與轉租的主辦組織、屋主、承租人都不能記', () => {
+    expect(decideAccess(leaseFacts(MANAGED, { role: 'viewer' }), 'repair.forward')).toEqual({ allowed: false, reason: 'viewer_read_only' });
+    for (const spec of [SELF, MASTER_LEASE, SUBLEASE]) expect(decideAccess(leaseFacts(spec, {}), 'repair.forward').allowed).toBe(false);
+    expect(decideAccess(leaseFacts(MANAGED, { host: false, relations: ['lessor'] }), 'repair.forward').allowed).toBe(false);
+    expect(decideAccess(leaseFacts(MANAGED, { role: null, host: false, relations: ['lessee'] }), 'repair.forward').allowed).toBe(false);
+  });
+
+  it('承租人在任何案件變體、任何委託範圍下都能報修', () => {
+    for (const [spec, onBehalf] of [
+      [SELF, null],
+      [MASTER_LEASE, null],
+      [SUBLEASE, null],
+      [MANAGED, NO_REPAIR_SCOPE],
+      [MANAGED, null],
+    ] as const) {
+      expect(decideAccess(leaseFacts(spec, { role: null, host: false, relations: ['lessee'], onBehalf }), 'repair.report')).toEqual({ allowed: true, via: 'case_relation', onBehalf: false });
+    }
+  });
+
+  it('讀修繕紀錄：轉租案件的所有權人讀不到，委託管理案件沒有修繕紀錄', () => {
+    expect(decideAccess(leaseFacts(SUBLEASE, { host: false, relations: ['owner'] }), 'repair.read').allowed).toBe(false);
+    for (const relations of [['lessor'], ['lessee'], ['co_lessee']] as const) {
+      expect(decideAccess(leaseFacts(SUBLEASE, { role: null, host: false, relations: [...relations] }), 'repair.read').allowed).toBe(true);
+    }
+    const management: AccessFacts = {
+      orgRole: 'admin',
+      caseFacts: { kind: 'management', state: 'active', isHostOrgMember: true, relations: [] },
+    };
+    for (const action of ['repair.read', 'repair.manage', 'repair.forward', 'repair.report'] as const) {
+      expect(decideAccess(management, action).allowed, action).toBe(false);
+    }
+  });
+
+  it('結案後修繕的寫入都被拒，讀取仍可', () => {
+    const closed = (action: 'repair.manage' | 'repair.report' | 'repair.forward' | 'repair.read'): AccessDecision => {
+      const base = leaseFacts(MANAGED, { onBehalf: FULL_MANDATE, relations: ['lessee'] }).caseFacts;
+      if (base === null || base.kind !== 'lease') throw new Error('unreachable');
+      return decideAccess({ orgRole: 'staff', caseFacts: { ...base, state: 'closed' } }, action);
+    };
+    expect(closed('repair.manage')).toEqual({ allowed: false, reason: 'case_closed_read_only' });
+    expect(closed('repair.report')).toEqual({ allowed: false, reason: 'case_closed_read_only' });
+    expect(closed('repair.forward')).toEqual({ allowed: false, reason: 'case_closed_read_only' });
+    expect(closed('repair.read').allowed).toBe(true);
+  });
+});
+
 describe('動作表本身', () => {
   it('每個案件寫入動作都有明確的允許狀態，且不含終態', () => {
     const terminal = ['closed', 'aborted', 'terminated', 'expired'];
@@ -764,6 +869,8 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       'ledger.record_payment',
       'ledger.record_deposit',
       'repair.manage',
+      'repair.read',
+      'repair.forward',
       'inspection.confirm',
       'inspection.read',
       'inspection.record',
@@ -794,7 +901,7 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       讀合約與帳務: ['contract.read', 'ledger.read', 'case.read_summary'],
       擬約與送簽: ['contract.draft_send'],
       登錄入帳確認與押金分錄: ['ledger.record_payment', 'ledger.record_deposit'],
-      建立與處理修繕紀錄: ['repair.manage', 'repair.report'],
+      建立與處理修繕紀錄: ['repair.manage', 'repair.report', 'repair.read', 'repair.forward'],
       確認點交: ['inspection.confirm'],
       建立與送出點交紀錄: ['inspection.record', 'inspection.read'],
       對押金扣抵標示異議: ['deposit.dispute'],
