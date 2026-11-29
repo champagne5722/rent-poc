@@ -1,0 +1,72 @@
+// 系統外結算 API 的呼叫（MIL-243 畫面段）。畫面只透過這裡呼叫 /api/cases/[id]/settlement。
+// 每個函式回 { ok: true, ... } 或 { ok: false, ... }，不丟例外。網路失敗時 status 是 0。
+
+import type { SettlementRecord } from '@/lib/case-settlement/types';
+import { settlementErrorText } from '@/lib/labels/case-settlement-labels';
+
+export interface SettlementReadResult {
+  record: SettlementRecord | null;
+  canClose: boolean;
+}
+
+/** 讀紀錄。404 與其他錯誤都回 { ok: false }，畫面不顯示這一區。 */
+export type GetSettlementResult = { ok: true; data: SettlementReadResult } | { ok: false; status: number };
+
+export type RecordSettlementApiResult =
+  | { ok: true; record: SettlementRecord; unsettledDeposit: boolean }
+  | {
+      ok: false;
+      status: number;
+      code: string | null;
+      message: string;
+      /** open_subleases 才有。 */
+      subleases?: { ids: string[]; total: number };
+    };
+
+export const settlementUrl = (caseId: string) => `/api/cases/${caseId}/settlement`;
+export const settlementEvidenceUrl = (caseId: string) => `${settlementUrl(caseId)}/evidence`;
+
+export async function getSettlement(caseId: string): Promise<GetSettlementResult> {
+  let res: Response;
+  try {
+    res = await fetch(settlementUrl(caseId));
+  } catch {
+    return { ok: false, status: 0 };
+  }
+  if (!res.ok) return { ok: false, status: res.status };
+  try {
+    const json = (await res.json()) as { data?: SettlementRecord | null; meta?: { canClose?: boolean } };
+    return { ok: true, data: { record: json.data ?? null, canClose: json.meta?.canClose === true } };
+  } catch {
+    return { ok: false, status: res.status };
+  }
+}
+
+/** 記錄系統外結算並結案。body 是 multipart，不設 Content-Type，讓瀏覽器帶 boundary。 */
+export async function recordSettlement(caseId: string, body: FormData): Promise<RecordSettlementApiResult> {
+  let res: Response;
+  try {
+    res = await fetch(settlementUrl(caseId), { method: 'POST', body });
+  } catch {
+    return { ok: false, status: 0, code: null, message: settlementErrorText(0, null) };
+  }
+  let json: {
+    data?: { record: SettlementRecord; unsettledDeposit: boolean };
+    error?: string;
+    code?: string;
+    subleaseCaseIds?: string[];
+    total?: number;
+  } = {};
+  try {
+    json = await res.json();
+  } catch {
+    // 回應沒有 JSON 本文，用狀態碼判斷
+  }
+  if (res.ok && json.data) return { ok: true, record: json.data.record, unsettledDeposit: json.data.unsettledDeposit };
+  const code = json.code ?? null;
+  const failure: Extract<RecordSettlementApiResult, { ok: false }> = { ok: false, status: res.status, code, message: settlementErrorText(res.status, code, json.error) };
+  if (code === 'open_subleases' && Array.isArray(json.subleaseCaseIds)) {
+    failure.subleases = { ids: json.subleaseCaseIds, total: typeof json.total === 'number' ? json.total : json.subleaseCaseIds.length };
+  }
+  return failure;
+}

@@ -36,4 +36,12 @@ describe('caseNextStep', () => {
       expect(caseNextStep({ state, isHost: true, hasCurrentContract: true }).detail, state).toContain('沒有待辦事項');
     }
   });
+
+  it('主辦組織的結算中案件：指向系統外結算，不寫押金餘額限制（MIL-243）', () => {
+    const step = caseNextStep({ state: 'settling', isHost: true, hasCurrentContract: true });
+    expect(step.headline).toBe('在系統外完成結算後，到「系統外結算」記錄並結案');
+    expect(`${step.headline}${step.detail}`).not.toContain('押金餘額');
+    expect(`${step.headline}${step.detail}`).not.toContain('結算單');
+    expect(step.linkToContract).toBe(false);
+  });
 });
