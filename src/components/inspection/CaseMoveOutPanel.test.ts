@@ -83,6 +83,7 @@ function view(state: MoveOutState, extra: Partial<InspectionView> = {}): Inspect
     },
     demand: { notices: [], latestDeadlineOn: null, deadlinePassed: false, canDeemCompleted: false },
     comparison: { baseline: 'move_in_record', moveInRecordId: 'IN1', comparison: COMPARISON },
+    certificateExternalCompletion: null,
     photos: [],
     supplements: [],
     confirmations: [],

@@ -28,4 +28,25 @@ export const inspectionCertificateActions = {
     relations: { lease_self_managed: ['lessor'], master_lease: ['lessor'], lease_managed: ['lessor'], sublease: ['lessor'] },
     onBehalfScope: 'inspection',
   },
+  // 記錄點交證明在系統外完成（MIL-254）：退租點交確認後，線上的證明簽不成時的出口。只有主辦組織的 admin、staff，案件在退租中。
+  // relations 空：屋主、承租人與別的組織都不能寫。onBehalfScope 是 null：這是主辦組織自己的記錄，不是代屋主操作。
+  // hostRoles 含租賃自管，只為了讓 route 能回 not_applicable（409）：自管案件由雙方確認，沒有點交證明。
+  'inspection_certificate.record_external': {
+    scope: 'case',
+    effect: 'write',
+    states: ['move_out'],
+    hostRoles: { lease_self_managed: WRITE_ROLES, master_lease: WRITE_ROLES, lease_managed: WRITE_ROLES, sublease: WRITE_ROLES },
+    relations: {},
+    onBehalfScope: null,
+  },
+  // 讀系統外完成的紀錄全文（備註）與下載掃描檔（MIL-254）：只有主辦組織的成員，含 viewer。結案後仍可讀。
+  // 承租人與出租人在點交資料看得到「證明在系統外完成」與完成日期，那是點交 API 的白名單欄位，不走這個動作。
+  'inspection_certificate.read_external': {
+    scope: 'case',
+    effect: 'read',
+    states: ALL_STATES,
+    hostRoles: { lease_self_managed: ALL_ROLES, master_lease: ALL_ROLES, lease_managed: ALL_ROLES, sublease: ALL_ROLES },
+    relations: {},
+    onBehalfScope: null,
+  },
 } as const satisfies Record<string, ActionRule>;

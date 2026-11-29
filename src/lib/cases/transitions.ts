@@ -85,6 +85,8 @@ export type CaseInput =
   | { type: 'start_move_out' }
   | { type: 'cancel_move_out' }
   | { type: 'complete_move_out_inspection' }
+  /** 業者記錄點交證明在系統外完成（MIL-254）。與 complete_move_out_inspection 同一個轉移，事件多一個固定的 via，說明走哪一條路。 */
+  | { type: 'complete_move_out_certificate_external' }
   | { type: 'advance_after_notice'; noticeNote: string }
   | { type: 'close'; unsettled: UnsettledFacts; unsettledReason: string | null }
   | { type: 'register_paper_contract'; documentId: string }
@@ -223,6 +225,11 @@ function decideLease(
       return state === 'move_out' ? decision('active', 'move_out_cancelled', now) : null;
     case 'complete_move_out_inspection':
       return state === 'move_out' ? decision('settling', 'move_out_inspection_completed', now) : null;
+    case 'complete_move_out_certificate_external':
+      // 事件類型沿用 move_out_inspection_completed（資料庫的事件類型 CHECK 不動）。payload 固定，不放使用者輸入
+      return state === 'move_out'
+        ? decision('settling', 'move_out_inspection_completed', now, { via: 'certificate_external' })
+        : null;
     case 'advance_after_notice': {
       const note = input.noticeNote.trim();
       if (state !== 'move_out' || note === '') return null;
@@ -330,6 +337,7 @@ function decideManagement(
     case 'start_move_out':
     case 'cancel_move_out':
     case 'complete_move_out_inspection':
+    case 'complete_move_out_certificate_external':
     case 'advance_after_notice':
     case 'close':
       return null;

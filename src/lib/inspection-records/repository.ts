@@ -274,6 +274,11 @@ async function buildView(tx: OrgTx, record: InspectionRecord): Promise<Inspectio
     requiredCount: required.length,
     confirmedCount: required.filter((l) => confirmedIds.has(l.partyId)).length,
   };
+  const external = await tx.query<{ completed_on: string; created_at: Date }>(
+    `SELECT to_char(completed_on, 'YYYY-MM-DD') AS completed_on, created_at
+       FROM org.inspection_external_completions WHERE inspection_id = $1 AND case_id = $2 AND org_id = ${ORG}`,
+    [record.id, record.caseId],
+  );
   return {
     record,
     demand: await loadDemandState(tx, record),
@@ -294,6 +299,9 @@ async function buildView(tx: OrgTx, record: InspectionRecord): Promise<Inspectio
       (c): InspectionConfirmation => ({ partyId: c.party_id, partyName: c.display_name, relation: c.relation, confirmedAt: c.confirmed_at.toISOString() }),
     ),
     progress,
+    certificateExternalCompletion: external.rows[0]
+      ? { completedOn: external.rows[0].completed_on, recordedAt: external.rows[0].created_at.toISOString() }
+      : null,
   };
 }
 

@@ -1,6 +1,6 @@
 import type { CertificateLapseReason, CertificateState, InspectionCertificateView } from '../inspection-certificates/types';
 import type { InspectionKind } from '../labels/inspection-labels';
-import type { InspectionDemandNotice, InspectionPhoto, InspectionRow, InspectionSupplement, InspectionView, MoveOutComparison } from '../inspection-records/types';
+import type { CertificateExternalCompletionSummary, InspectionDemandNotice, InspectionPhoto, InspectionRow, InspectionSupplement, InspectionView, MoveOutComparison } from '../inspection-records/types';
 import { withholdCostForLessee } from '../repairs/repository';
 import type { RepairPhoto, RepairView } from '../repairs/types';
 
@@ -199,6 +199,8 @@ export interface TenantInspectionView {
   /** 催告與期限。沒有 canDeemCompleted：那是出租方的操作。 */
   demand: { notices: TenantDemandNotice[]; latestDeadlineOn: string | null; deadlinePassed: boolean };
   comparison: MoveOutComparison | null;
+  /** 業者記錄「點交證明在系統外完成」（MIL-254）。只有完成日期與記錄時間，沒有備註與掃描檔。沒有記錄是 null。 */
+  certificateExternalCompletion: CertificateExternalCompletionSummary | null;
 }
 
 export function toTenantInspectionPhoto(p: InspectionPhoto): TenantInspectionPhoto {
@@ -256,6 +258,9 @@ export function toTenantInspectionView(view: InspectionView, viewerPartyId: stri
       deadlinePassed: view.demand.deadlinePassed,
     },
     comparison: view.comparison,
+    certificateExternalCompletion: view.certificateExternalCompletion
+      ? { completedOn: view.certificateExternalCompletion.completedOn, recordedAt: view.certificateExternalCompletion.recordedAt }
+      : null,
   };
 }
 

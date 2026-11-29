@@ -47,6 +47,7 @@ function view(state: 'draft' | 'pending_lessee_confirmation' | 'confirmed', extr
     },
     demand: { notices: [], latestDeadlineOn: null, deadlinePassed: false, canDeemCompleted: false },
     comparison: null,
+    certificateExternalCompletion: null,
     photos: [],
     supplements: [],
     confirmations: [],
