@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { certificateBadge } from '../registry-rules';
-import { loadSeatBadges } from './badges';
+import { loadSeatBadges, type SeatBadgeRow } from './badges';
 
 // MIL-189：載入函式把席位的 party ID 對到證書標章。標章查詢用假函式代替，資料庫端的規則由 practitioners.test.ts 守住。
 
@@ -8,7 +8,9 @@ const SLOT = 'lease.master_lease.practitioner';
 
 describe('loadSeatBadges：席位對標章', () => {
   it('有標章：回該席位的標章，文字固定、帶核對日', async () => {
-    const query = vi.fn(async (_partyIds: string[]) => [{ partyId: 'party-chen', badge: certificateBadge('2026-11-20') }]);
+    const query = vi.fn<(partyIds: string[]) => Promise<SeatBadgeRow[]>>().mockResolvedValue([
+      { partyId: 'party-chen', badge: certificateBadge('2026-11-20') },
+    ]);
     const result = await loadSeatBadges({ [SLOT]: 'party-chen' }, query);
     expect(query).toHaveBeenCalledWith(['party-chen']);
     expect(result[SLOT]).toEqual({ text: '證書資料已核對', checkedOn: '2026-11-20', display: '證書資料已核對 2026-11-20' });
@@ -28,7 +30,7 @@ describe('loadSeatBadges：席位對標章', () => {
   });
 
   it('沒有已指派的席位：不查', async () => {
-    const query = vi.fn(async (_partyIds: string[]) => []);
+    const query = vi.fn<(partyIds: string[]) => Promise<SeatBadgeRow[]>>().mockResolvedValue([]);
     expect(await loadSeatBadges({}, query)).toEqual({});
     expect(query).not.toHaveBeenCalled();
   });
