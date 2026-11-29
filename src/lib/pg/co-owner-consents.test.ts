@@ -495,7 +495,7 @@ describe('撤下', () => {
     const second = await upload(orgA, contractId);
     await owner(async () => {
       await db.query(
-        `INSERT INTO registry.co_owner_consent_resolutions (org_id, consent_id, contract_id, seq, outcome, resolver_kind, resolved_by) VALUES ($1, $2, $3, 2, 'verified', 'operator', $4)`,
+        `INSERT INTO registry.co_owner_consent_resolutions (org_id, consent_id, contract_id, seq, outcome, resolver_kind, resolved_by, check_no_id_number, grants_lease) VALUES ($1, $2, $3, 2, 'verified', 'operator', $4, true, true)`,
         [orgA, second.id, contractId, operatorId],
       );
     });
@@ -515,7 +515,7 @@ describe('撤下', () => {
     const first = await upload(orgA, contractId, [{ row_no: 2, holder_masked: '王○華' }]);
     await owner(async () => {
       await db.query(
-        `INSERT INTO registry.co_owner_consent_resolutions (org_id, consent_id, contract_id, seq, outcome, resolver_kind, resolved_by) VALUES ($1, $2, $3, 1, 'rejected', 'operator', $4)`,
+        `INSERT INTO registry.co_owner_consent_resolutions (org_id, consent_id, contract_id, seq, outcome, resolver_kind, resolved_by, reject_reason) VALUES ($1, $2, $3, 1, 'rejected', 'operator', $4, 'unreadable')`,
         [orgA, first.id, contractId, operatorId],
       );
     });
@@ -596,7 +596,9 @@ describe('列出', () => {
     const { contractId } = await wangReady();
     const r = await upload(orgA, contractId);
     const rows = await list(orgA, contractId);
-    expect(Object.keys(rows[0]).sort()).toEqual(['byte_size', 'content_type', 'covered_row_nos', 'file_name', 'id', 'kind', 'seq', 'status', 'uploaded_at'].sort());
+    expect(Object.keys(rows[0]).sort()).toEqual(
+      ['byte_size', 'content_type', 'covered_row_nos', 'ended_reason', 'file_name', 'id', 'kind', 'period_end', 'period_start', 'reject_reason', 'resolved_at', 'seq', 'status', 'uploaded_at'].sort(),
+    );
     const text = JSON.stringify(rows);
     expect(text).not.toContain('王○華');
     expect(text).not.toContain('b'.repeat(64));
@@ -790,7 +792,8 @@ describe('不洩漏：弟弟在不在平台上，王先生得到的回應逐位�
     const before = await counts();
     const r = await upload(orgA, contractId);
     await withdraw(orgA, r.id);
-    expect(await counts()).toEqual(before);
+    // 上傳在審核台多一個項目（0113），撤下把它結案。其他表一列都沒有變
+    expect(await counts()).toEqual([{ ...before[0], items: Number(before[0].items) + 1 }]);
   });
 
   it('同意書不計入門檻：上傳之後，王先生的送簽前檢查仍是未達標（資料段二才計入）', async () => {

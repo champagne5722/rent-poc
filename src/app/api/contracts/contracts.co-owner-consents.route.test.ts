@@ -144,7 +144,10 @@ describe('上傳', () => {
     expect(res.status).toBe(201);
     const { data } = await json(res);
     expect(data).toMatchObject({ seq: 1, kind: 'consent_letter', status: 'pending_review', covered_row_nos: [2], file_name: '同意書.pdf', content_type: 'application/pdf', byte_size: PDF.length });
-    expect(Object.keys(data).sort()).toEqual(['byte_size', 'content_type', 'covered_row_nos', 'file_name', 'id', 'kind', 'seq', 'status', 'uploaded_at']);
+    expect(Object.keys(data).sort()).toEqual(
+      ['byte_size', 'content_type', 'covered_row_nos', 'ended_reason', 'file_name', 'id', 'kind', 'period_end', 'period_start', 'reject_reason', 'resolved_at', 'seq', 'status', 'uploaded_at'].sort(),
+    );
+    expect(data).toMatchObject({ reject_reason: null, ended_reason: null, resolved_at: null, period_start: null, period_end: null });
     expect(consentFiles()).toEqual([`org/${kit.kit.orgA}/co-owner-consents/${data.id}.pdf`]);
     const listed = (await json(await list(contractId))).data;
     expect(listed.has_pending).toBe(true);
