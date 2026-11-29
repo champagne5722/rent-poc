@@ -18,7 +18,6 @@ import {
   DEFAULT_CONTRACT_TYPE,
   contractTypeDefinition,
   initialFieldsFor,
-  routingSnapshotFor,
   withParty,
   type InitialFieldsInput,
 } from '@/lib/contract-types';
@@ -36,6 +35,7 @@ import { routingInputError } from '@/lib/signature-routing';
 import { isLegacyRoutingSnapshot, withCurrentRouting } from '@/lib/signature-routing/legacy-routing-snapshot';
 import { jsonOk, jsonError } from '@/lib/http';
 import type { SubleaseContractFields } from '@/lib/types';
+import { caseKindRequired } from './legacy-path';
 import { createManagementFromRequest, legacyManagementPathClosed } from './management-route';
 
 // 清單與工作台共用。簽署進度一次批次查回整頁合約，以合約編號為鍵（MIL-72）。
@@ -70,7 +70,7 @@ function propertyNotVerified(): Response {
 }
 
 // 從物件與案件種類建立（MIL-209，ADR-0030）。body 帶 `case_kind` 時走這條新路徑，沒帶走下面的舊路徑，舊路徑行為不變。
-// 舊路徑與過渡旗標留到刪除舊路徑時處理。舊路徑收到舊形狀的分流條件時，經轉接檔換成新形狀才存，不寫舊值。新路徑的規則：
+// 舊路徑只剩自管租賃（包租與轉租的舊路徑已關閉，見 `legacy-path.ts`）。舊路徑收到舊形狀的分流條件時，經轉接檔換成新形狀才存，不寫舊值。新路徑的規則：
 // - 物件識別：`property_id` 是呼叫者組織自己的物件（一列一個租賃單位）。沒帶、格式錯誤、別的組織的、不存在、沒有權限，
 //   回應與 GET /api/properties/[id] 的「不存在」逐位元相同（`propertyNotFound()`，ADR-0028）。
 // - 案件種類：`lease`、`master_lease`、`sublease`。委託管理案件不綁單一物件，不走這裡（MIL-212）。
@@ -174,13 +174,16 @@ export async function POST(request: NextRequest) {
   // 委託管理合約不綁單一物件，只能由業者從已接受的申請建立（MIL-212）。舊的建立方式不檢查組織種類與申請，已關閉
   if (!contractTypeDefinition(type).requiresProperty) return legacyManagementPathClosed();
 
+  // 包租與轉租的舊建立方式已關閉（MIL-211 資料段二乙）。只認 case_kind 的新路徑
+  if (type === 'master_lease' || type === 'sublease') return caseKindRequired();
+
   if (!isUlid(input.property_id)) return jsonError(400, '請指定有效的物件');
   const propertyId = input.property_id;
   // 分流條件由建約 wizard 第一步填寫，存進欄位快照隨草稿保存（ADR-0021 決議 1）；沒帶則視為自管。
-  // 包租合約與轉租合約的快照由合約類型決定（MIL-199，案件種類由合約類型決定），只有「是否有經紀業者居間」取自輸入
-  const brokerMediated =
-    typeof input.routing === 'object' && input.routing !== null && (input.routing as { brokerMediated?: unknown }).brokerMediated === true;
-  const routing = routingSnapshotFor(type, brokerMediated) ?? withCurrentRouting(type, { routing: input.routing }).routing;
+  const routing = withCurrentRouting(type, { routing: input.routing }).routing;
+  // 租賃合約的分流條件說承租人是包租業者或案件是轉租，等於用舊方式建包租與轉租案件，同樣關閉
+  const routedCaseKind = (routing as { caseKind?: unknown } | undefined)?.caseKind;
+  if (routedCaseKind === 'master_lease' || routedCaseKind === 'sublease') return caseKindRequired();
 
   // 讀物件與建合約在同一個交易。別的組織的物件與不存在的物件同樣回 400；
   // 即使讀到之後物件被刪，複合外鍵 (org_id, property_id) 也會讓建立失敗並回滾
@@ -189,8 +192,6 @@ export async function POST(request: NextRequest) {
     const property = await getProperty(tx, propertyId);
     if (!property) return jsonError(400, '請指定有效的物件');
     if (property.archived_at) return jsonError(409, '物件已封存，不能建立合約');
-    // 轉租合約由包租業者擬定，屋主組織不辦轉租案件（ADR-0030 決議 1）
-    if (type === 'sublease' && rc.orgKind === 'owner') return jsonError(400, '屋主組織不能建立轉租合約');
     const routingError = routingInputError(routing, type);
     if (routingError) return jsonError(400, routingError);
     // 舊路徑同樣由伺服端檢查居間（MIL-200）
@@ -215,10 +216,7 @@ export async function POST(request: NextRequest) {
         caseId = await createLeaseCase(tx, {
           orgId: rc.orgId,
           orgKind: 'owner',
-          // 過渡：分流條件說承租人是包租業者時，案件歸為包租案件（ADR-0030）。包租案件沒有業務類型。刪除舊路徑時一併移除
-          ...(checkedRouting?.caseKind === 'master_lease'
-            ? { caseKind: 'master_lease' as const, businessType: null, transitionalOwnerHosted: true }
-            : { businessType: 'self_managed' as const }),
+          businessType: 'self_managed' as const,
           lessorPartyId: rc.partyId,
           property,
         });
