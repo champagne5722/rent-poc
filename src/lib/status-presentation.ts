@@ -18,6 +18,7 @@ import type { PeriodStatus } from './receivables';
 import { signerRoleTitle, type ContractType } from './labels';
 import {
   CONTRACT_STATUS_LABELS,
+  type CoOwnerConsentStatus,
   type ContractStatus,
   type MandateRequestStatus,
   type PropertyStage,
@@ -70,6 +71,8 @@ export interface StatusValues {
   leaseAuthority: AuthorityStatus;
   /** 委託管理申請與住宅包租申請的狀態（MIL-206）。值是讀取時判定的狀態，含依期限判定的已失效。 */
   mandateRequest: MandateRequestStatus;
+  /** 共有人同意書的狀態（MIL-227）。營運者端與屋主端共用。已失效是通過之後共有人撤回同意。 */
+  coOwnerConsent: CoOwnerConsentStatus;
 }
 export type StatusKind = keyof StatusValues;
 export type StatusValueOf<K extends StatusKind> = StatusValues[K];
@@ -217,6 +220,13 @@ const PRESENTATION: { [K in StatusKind]: Record<StatusValues[K], StatusView> } =
     ended: { label: '已結束', tone: 'neutral' },
     completed: { label: '已完成', tone: 'success' },
     expired: { label: '已失效', tone: 'warning' },
+  },
+  coOwnerConsent: {
+    pending_review: { label: '待核對', tone: 'progress' },
+    verified: { label: '已通過', tone: 'success' },
+    rejected: { label: '已退回', tone: 'warning' },
+    ended: { label: '已失效', tone: 'warning' },
+    withdrawn: { label: '已撤下', tone: 'neutral' },
   },
 };
 

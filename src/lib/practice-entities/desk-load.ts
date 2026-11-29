@@ -23,6 +23,8 @@ export type DeskItemLoad =
   | { kind: 'credential'; detail: ReviewDetail; review: CredentialReview; nowIso: string }
   // 出租權源項目有自己的核對畫面
   | { kind: 'ownership'; id: string }
+  // 共有人同意書項目有自己的核對畫面（MIL-227）
+  | { kind: 'co_owner_consent'; id: string }
   // 格式錯誤的 ID 與不存在的項目，對外同一個畫面
   | { kind: 'not_found' }
   | { kind: 'forbidden' };
@@ -56,8 +58,8 @@ export async function loadDeskItem(id: string): Promise<DeskItemLoad> {
     if (!detail) return { kind: 'not_found' };
     const type = detail.item.type;
     if (type === 'leasing_authority') return { kind: 'ownership', id };
-    // 共有人同意書（MIL-227）：核對畫面在畫面段，在那之前與不存在的項目同一個回應。API 在 /api/desk/co-owner-consents/[id]
-    if (type === 'co_owner_consent') return { kind: 'not_found' };
+    // 共有人同意書（MIL-227）：核對畫面在 /desk/co-owner-consents/[id]，與出租權源相同，由頁面轉址
+    if (type === 'co_owner_consent') return { kind: 'co_owner_consent', id };
     if (isCredentialItemType(type)) {
       const review = await getCredentialReview(tx, id);
       return review ? { kind: 'credential', detail, review, nowIso: new Date().toISOString() } : { kind: 'not_found' };
