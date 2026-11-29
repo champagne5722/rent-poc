@@ -126,22 +126,6 @@ export default function CoOwnerConsentPanel({ contractId, propertyId, initial }:
     }
   }, [base, apply]);
 
-  // 失敗時 rosterFailed 為 true。按「重新讀取」把它設回 false，下面的 effect 就會再讀一次
-  const loadRoster = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/properties/${encodeURIComponent(propertyId)}/ownership-roster`);
-      const parsed = res.ok ? parseRoster(await res.json().catch(() => null)) : null;
-      if (!parsed) {
-        setRosterFailed(true);
-        return;
-      }
-      setRoster(parsed);
-    } catch (error) {
-      console.error('讀取所有權部失敗', error);
-      setRosterFailed(true);
-    }
-  }, [propertyId]);
-
   const skipFirst = useRef(initial !== undefined);
   useEffect(() => {
     if (skipFirst.current) {
@@ -151,11 +135,28 @@ export default function CoOwnerConsentPanel({ contractId, propertyId, initial }:
     void load();
   }, [load]);
 
-  // 同意告知之後才需要名單。名單換新（name_mismatch）時 roster 設回 null，這裡重讀
+  // 同意告知之後才需要名單。名單換新（name_mismatch）時 roster 設回 null，這裡重讀。
+  // 失敗時 rosterFailed 為 true，按「重新讀取」把它設回 false，這裡就會再讀一次
   const needRoster = status === 'ready' && list?.notice.agreed === true && roster === null && !rosterFailed;
   useEffect(() => {
-    if (needRoster) void loadRoster();
-  }, [needRoster, loadRoster]);
+    if (!needRoster) return;
+    let cancelled = false;
+    fetch(`/api/properties/${encodeURIComponent(propertyId)}/ownership-roster`)
+      .then((res) => (res.ok ? res.json().catch(() => null) : null))
+      .then((json: unknown) => {
+        if (cancelled) return;
+        const parsed = parseRoster(json);
+        if (parsed) setRoster(parsed);
+        else setRosterFailed(true);
+      })
+      .catch((error: unknown) => {
+        console.error('讀取所有權部失敗', error);
+        if (!cancelled) setRosterFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needRoster, propertyId]);
 
   if (status === 'loading' || status === 'hidden' || (status === 'ready' && list === null)) return null;
 

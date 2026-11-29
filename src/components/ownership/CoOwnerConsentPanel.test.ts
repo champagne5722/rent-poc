@@ -55,7 +55,7 @@ const list = (over: Partial<CoOwnerConsentList> = {}): CoOwnerConsentList => ({
 });
 
 const roster: PropertyOwnershipRoster = {
-  ownership_type: 'co_owned',
+  ownership_type: 'common',
   printed_on: '2026-11-01',
   recorded: true,
   row_count: 3,
@@ -64,7 +64,7 @@ const roster: PropertyOwnershipRoster = {
     { row_no: 2, registration_seq: '0002', holder_masked: '王○華', share_num: 1, share_den: 3, share_presumed: false, is_mine: false, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
     { row_no: 3, registration_seq: '0003', holder_masked: '王○美', share_num: 1, share_den: 3, share_presumed: false, is_mine: false, registered_on: null, cause_occurred_on: null, registration_reason: null, registration_reason_other: null },
   ],
-} as PropertyOwnershipRoster;
+};
 
 const render = (l: CoOwnerConsentList, r: PropertyOwnershipRoster | null = roster) =>
   renderToStaticMarkup(createElement(CoOwnerConsentPanel, { contractId: 'K1', propertyId: 'P1', initial: { list: l, roster: r } }));
