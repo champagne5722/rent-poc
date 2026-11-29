@@ -612,7 +612,6 @@ describe('權限：只有主辦組織的 admin 與 staff', () => {
     reissue: () => reissueLink(req('POST'), { params: Promise.resolve({ id, signerId: link.signer_id }) }),
     revoke: () => revokeLink(req('POST'), { params: Promise.resolve({ id, confirmationId: link.confirmation_id }) }),
   });
-  const ghost = () => ({ signer_id: newUlid(), confirmation_id: newUlid() });
   const hostContext = (role: 'admin' | 'staff' | 'viewer') =>
     actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
 
