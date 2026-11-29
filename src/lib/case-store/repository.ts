@@ -165,7 +165,7 @@ export async function findCoveringMasterLeaseCase(tx: OrgTx, rentalUnitId: strin
             coalesce(c.status = 'completed', false) AS contract_completed,
             CASE WHEN k.source_request_id IS NOT NULL THEN
               (SELECT m.party_id FROM org.case_members m
-                WHERE m.case_id = k.id AND m.org_id = k.org_id AND m.relation = 'lessor' AND m.valid_period @> now()
+                WHERE m.case_id = k.id AND m.org_id = k.org_id AND m.relation = 'lessor' AND upper_inf(m.valid_period)
                 ORDER BY m.id LIMIT 1)
             END AS owner_party_id,
             CASE WHEN c.status = 'completed' THEN nullif(c.fields->>'startDate', '') END AS lease_start,
@@ -527,7 +527,7 @@ export async function findActiveMemberIdentity(
   const { rows } = await tx.query<{ party_id: string; display_name: string; email: string }>(
     `SELECT m.party_id, p.display_name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
-      WHERE m.case_id = $1 AND m.relation = $2 AND m.valid_period @> now()
+      WHERE m.case_id = $1 AND m.relation = $2 AND upper_inf(m.valid_period)
       ORDER BY m.id LIMIT 1`,
     [caseId, relation],
   );

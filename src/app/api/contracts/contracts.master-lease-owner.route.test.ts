@@ -172,7 +172,9 @@ describe('包租案件：必須來自已接受的住宅包租申請，出租人�
     const g = await grantMasterLease();
     await kit.asOwner((db) => db.query(`UPDATE registry.mandate_requests SET status = 'ended', closed_at = now(), closed_by = 'owner' WHERE id = $1`, [g.requestId]));
     const res = await post({ property_id: g.propertyId, case_kind: 'master_lease', request_id: g.requestId });
-    expect(res.status).toBe(409);
+    // 業者讀不到物件：與物件不存在的回應相同
+    expect(await snap(res)).toEqual(await snap(await post({ property_id: newUlid(), case_kind: 'master_lease', request_id: g.requestId })));
+    expect(res.status).toBe(404);
     expect(await counts()).toEqual({ cases: 0, contracts: 0 });
   });
 
@@ -205,7 +207,7 @@ describe('包租案件：必須來自已接受的住宅包租申請，出租人�
 // ---------------------------------------------------------------------------------------------------------------------
 
 describe('屋主讀包租案件（決定 4）：lessor 讀得到案件、成員、合約，沒有任何寫入權', () => {
-  it('案件清單、詳情、合約：讀得到。成員讀得到整個案件（peer_read）', async () => {
+  it('案件清單、詳情、合約列：讀得到。成員讀得到整個案件（peer_read）', async () => {
     const g = await grantMasterLease();
     const { id, caseId } = await createMasterLease(g);
     await fillDraft(id);
@@ -219,9 +221,10 @@ describe('屋主讀包租案件（決定 4）：lessor 讀得到案件、成員�
     expect(detail.members.map((m: { relation: string }) => m.relation)).toEqual(['lessor']);
     expect(detail.contracts.map((c: { id: string }) => c.id)).toEqual([id]);
     expect(detail.events.length).toBeGreaterThan(0);
-    const contract = await getContractRoute(req('GET'), ctx(id));
-    expect(contract.status).toBe(200);
-    expect((await json(contract)).data.fields).toMatchObject({ landlordEmail: OWNER_EMAIL });
+    // 案件詳情的合約列：屋主看得到合約的 ID、狀態與是不是目前合約
+    expect(detail.contracts[0]).toMatchObject({ id, isCurrent: true });
+    // GET /api/contracts/[id] 以合約為授權物件，只解析主辦組織自己的合約，非主辦組織（屋主）讀合約本文的入口留給畫面段
+    expect((await getContractRoute(req('GET'), ctx(id))).status).toBe(404);
   });
 
   it('不能撤回、重寄通知、取得簽署連結、改合約：回應與合約不存在相同（簽署連結能代簽，不能給屋主）', async () => {

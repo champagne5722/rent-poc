@@ -52,7 +52,7 @@ export async function seedPracticeOrg(kit: RouteDb, options: PracticeSeedOptions
     if (options.withManager === false) return;
     const practitionerId = newUlid();
     const managerPartyId = options.managerPartyId ?? TEST_PARTY_ID;
-    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '管理人員') ON CONFLICT DO NOTHING`, [managerPartyId, `manager-${managerPartyId}@example.com`]);
+    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '管理人員') ON CONFLICT DO NOTHING`, [managerPartyId, `manager-${managerPartyId.toLowerCase()}@example.com`]);
     await db.query(
       `INSERT INTO registry.practitioners (id, party_id, certificate_kind, cert_year, cert_word, cert_serial, certificate_key, issued_on, valid_until, state)
        VALUES ($1, $2, 'rental_housing_manager', '112', '內授營', $3, $4, '2024-03-01', '2036-03-01', 'verified')`,

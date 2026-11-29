@@ -38,8 +38,14 @@ describe.skipIf(!adminUrl)('屋主在包租案件與轉租案件的讀取（真�
     { table: 'org.inspection_records', where: 'case_id = $1' },
   ];
 
-  const countOf = (ctx: Parameters<WithTx>[0], table: string, where: string, caseId: string, contractId: string) =>
-    withTx(ctx, async (tx) => (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE ${where}`, where.includes('$2') ? [caseId, contractId] : [caseId])).rows[0].n);
+  /** where 只用到的參數才傳：真實 PostgreSQL 對沒有用到的參數會報「無法判斷型別」。$1 是案件 ID，$2 是合約 ID。 */
+  const countOf = (ctx: Parameters<WithTx>[0], table: string, where: string, caseId: string, contractId: string) => {
+    const uses1 = where.includes('$1');
+    const uses2 = where.includes('$2');
+    const sql = `SELECT count(*)::int AS n FROM ${table} WHERE ${uses1 ? where : where.replaceAll('$2', '$1')}`;
+    const params = uses1 && uses2 ? [caseId, contractId] : uses1 ? [caseId] : [contractId];
+    return withTx(ctx, async (tx) => (await tx.query<{ n: number }>(sql, params)).rows[0].n);
+  };
 
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 4);
