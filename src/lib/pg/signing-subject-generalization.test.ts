@@ -92,7 +92,8 @@ beforeAll(async () => {
   beforeRecords = await recordRows();
   beforeLapses = await lapseRows();
 
-  for (const f of all.filter((f) => f >= '0103')) await copyFile(path.join(MIGRATIONS_DIR, f), path.join(dir, f));
+  // 這個檔只測 0103 當下的狀態。0111（MIL-138 段二）放行點交證明之後的形狀，由 inspection-certificate-schema.test.ts 驗證
+  for (const f of all.filter((f) => f >= '0103' && f < '0111')) await copyFile(path.join(MIGRATIONS_DIR, f), path.join(dir, f));
   await migrate(db, { dir, runAs: 'app_owner' });
 }, 120_000);
 

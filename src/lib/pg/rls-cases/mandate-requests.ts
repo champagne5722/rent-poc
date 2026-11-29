@@ -18,6 +18,10 @@ const registryTables: Record<string, RegistryTableCase> = {
     purpose:
       '委託管理案件涵蓋的租賃單位的鏡像（案件 ID、租賃單位、申請 ID、組織）。只有定義者觸發器寫入，內容是案件目前合約的清單與申請涵蓋的單位的交集。已完成的申請的有效判定讀它（MIL-212）',
   },
+  'registry.request_mandate_scopes': {
+    purpose:
+      '委託管理申請完成的那一刻，抄下已完成的合約清單上每個單位的委託範圍（申請 ID、租賃單位、案件 ID、組織、範圍）。只有定義者觸發器 snapshot_mandate_scopes 寫入。代操作的事實載入器讀它，不讀業者自己能寫的清單（MIL-212 資料段二）',
+  },
   'registry.request_cases': {
     purpose:
       '案件與申請的連結的鏡像（案件 ID、申請 ID、組織、租賃單位、案件種類、狀態）。只有 org.cases 的觸發器 cases_source_sync 寫入。已完成的申請的有效判定（registry.request_valid_for_unit）讀它，不讀業者自己能寫的 org.cases（MIL-239）',
@@ -35,6 +39,10 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   'registry.request_case_units': {
     reason:
       '委託管理案件涵蓋的租賃單位的鏡像（MIL-212）。只由定義者觸發器寫入，app_rw 沒有任何權限。清單的列是業者自己能寫的，但必須是來源申請涵蓋的單位（contract_mandate_items_guard），所以業者最多讓申請對「申請原本就含的單位」有效，不能擴張到申請之外。合約送出之後清單不能再改',
+  },
+  'registry.request_mandate_scopes': {
+    reason:
+      '委託範圍的快照（MIL-212 資料段二）。只由定義者觸發器 snapshot_mandate_scopes 寫入，app_rw 沒有任何權限，只經 registry.on_behalf_mandate 讀。清單（org.contract_mandate_items）是業者自己能寫的表，所以完成之後的代操作判定不讀它',
   },
   'registry.request_cases': {
     reason:
@@ -306,6 +314,24 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
       kind: 'none',
       reason:
         '寫入函式。只回結果代碼，不回任何資料。屋主對自己已送出的申請補同意「申請送出者資料告知」，寫 principal_notice_version（不降版）。申請沒有記錄送出者的舊申請，同時記呼叫者為送出者，因為補同意的人就是資料被業者看到的人（MIL-212）',
+    },
+  },
+  'registry.on_behalf_mandate': {
+    probe: null,
+    reason: `參數是呼叫者組織自己的租賃案件 ID，不是物件或租賃單位的 ID。別的組織的案件、不存在的案件、不是代管的租賃案件、沒有組織脈絡與營運者脈絡，一律回零列，逐位元相同。回一列必須同時成立：申請已完成而且現在仍有效（request_grants_property）、委託管理案件與鏡像都在生效中、目前合約已完成、這個單位在清單與鏡像裡、符合的案件剛好一個。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '只回清單存的委託範圍字串陣列（收租、押金管理、修繕、點交），呼叫者自己的委託。不回屋主、申請、案件、合約與別的單位。零列不區分原因（委託管理案件不在生效中、申請無效、清單沒有這個單位、不是自己的案件），與 decideAccess 對外的回應一致（MIL-212 資料段二）',
+    },
+  },
+  'registry.notify_mandate_ended': {
+    probe: null,
+    reason: `業者組織專用，呼叫者必須在組織脈絡內（營運者與沒有組織的脈絡 42501）。案件必須是呼叫者組織的委託管理案件，別的組織、屋主、不存在的案件一律回 not_found，與案件不存在相同。案件鏡像的狀態不是終止或到期回 not_ended。同一個案件只通知一次。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '寫入函式。只回結果代碼。對屋主組織寫一則固定內容的站內通知（標題與本文不含姓名、地址與案件內容），收件人是送出申請的人，連結是屋主自己的案件頁。通知時間是資料庫的 now()，呼叫端不能指定（MIL-212 資料段二）',
     },
   },
   'registry.expire_mandate_requests': {
