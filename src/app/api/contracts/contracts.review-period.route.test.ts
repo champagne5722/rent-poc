@@ -310,6 +310,22 @@ describe('審閱期閘門：線上送簽', () => {
     });
     await expect(guard(new Date(`${addDays(today, 4)}T00:00:00+08:00`))).resolves.toBeUndefined();
   });
+
+  it('紙本只警示，不擋（MIL-207）：紙本的送出不經閘門，線上與沒指定方式的送簽仍然擋', async () => {
+    const id = await readyDraft();
+    const subject = { type: 'contract', id } as const;
+    const subscriber = createContractSubscriber({ now: () => new Date() });
+    // 沒有交付日
+    await expect(asA((tx) => subscriber.beforeSend!(tx, subject, { method: 'paper' }))).resolves.toBeUndefined();
+    await expect(asA((tx) => subscriber.beforeSend!(tx, subject, { method: 'online' }))).rejects.toMatchObject({ code: 'review_not_delivered' });
+    await expect(asA((tx) => subscriber.beforeSend!(tx, subject))).rejects.toMatchObject({ code: 'review_not_delivered' });
+    // 交付日當天（審閱期未滿）
+    await deliverOn(id, taipeiToday());
+    await expect(asA((tx) => subscriber.beforeSend!(tx, subject, { method: 'paper' }))).resolves.toBeUndefined();
+    await expect(asA((tx) => subscriber.beforeSend!(tx, subject, { method: 'online' }))).rejects.toMatchObject({ code: 'review_period_open' });
+    // 線上的 route 仍然擋（送簽預覽與送簽的原因清單）
+    expect((await send(req('POST'), ctx(id))).status).toBe(400);
+  });
 });
 
 describe('資料庫守住交付日：沒有任何路徑能放棄或縮短審閱期', () => {

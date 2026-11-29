@@ -72,11 +72,13 @@ export function createContractSubscriber({
     currentStatus: async (tx, subject) => (await contractOf(tx, subject)).status,
     isCompleted: async (tx, subject) => (await contractOf(tx, subject)).status === 'completed',
 
-    beforeSend: async (tx, subject) => {
+    beforeSend: async (tx, subject, sendInfo) => {
       const contract = await contractOf(tx, subject);
       if (contract.status !== 'draft') throw new SigningRefusal(409, '僅草稿可送簽');
-      // 審閱期閘門（MIL-242）：全部的送簽路徑都經過這裡。租賃、轉租、委託管理要有交付日並滿三個曆日。
+      // 審閱期閘門（MIL-242）：全部的線上送簽路徑都經過這裡。租賃、轉租、委託管理要有交付日並滿三個曆日。
+      // 紙本只警示，不擋（MIL-207）：紙本的送出不經閘門，上傳掃描檔時才比對簽署日與可簽日（MIL-249）。
       // 在服務商建立任務之前執行，拒絕時不會多建任務
+      if (sendInfo?.method === 'paper') return;
       const gate = reviewGate({ contractType: contract.contract_type, deliveredOn: contract.review_delivered_on, now: now() });
       if (!gate.ok) throw new ReviewPeriodRefusal(gate.message, gate.code, gate.signableOn);
     },

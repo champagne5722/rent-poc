@@ -4,6 +4,7 @@ import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createContractSubscriber } from '../contract-signing';
 import { getContract, listContractEvents } from '../contracts';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { sha256Hex, type FileStore } from '../file-store';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { parseObjectKey } from '../file-store/object-key';
@@ -112,6 +113,8 @@ async function newDraft() {
       JSON.stringify(FIELDS),
     ]),
   );
+  // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日。紙本不經閘門，先交付不影響紙本的測試
+  await deliverContractAs(kit.orgA, id);
   return { type: 'contract', id } as const;
 }
 
