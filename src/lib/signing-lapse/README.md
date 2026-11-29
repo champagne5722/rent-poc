@@ -74,7 +74,6 @@ interface AfterOutcomeTools {
 - 舊的 `UNIQUE (org_id, contract_id, rule_id)` 保留不動。
 - 同一支 migration 把 `credential_lapsed`、`auto_void_failed`（MIL-75）與 `signers_merged`（MIL-76）加進 `org.contract_events` 的 type CHECK。
 - 沒有 `ON DELETE CASCADE`：失效紀錄只在送簽後才有，送簽後的合約不能刪。
-- 沒有 `legacy_id`：MIL-90 搬資料時靠合約與簽署人的 `legacy_id` 對應。
 
 ## 過渡做法（上線前必須替換）
 
