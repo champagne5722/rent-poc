@@ -72,6 +72,8 @@ export function settlementErrorText(status: number, code: string | null, serverM
       return '案件目前不在結算中，不能記錄。請重新整理頁面確認案件狀態。';
     case 'not_applicable':
       return '委託管理案件沒有結算，不能記錄。';
+    case 'mandate_still_valid':
+      return '委託仍然有效，由業者照常處理。';
     case 'settled_on_in_future':
       return '結算日不能晚於今天，請改填今天或更早的日期。';
     case 'open_subleases':

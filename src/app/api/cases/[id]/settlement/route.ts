@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
-import { authorize } from '@/lib/authorize';
-import { hasValidMandate, writeAsHostOrMember } from '@/lib/case-store';
+import { bindAccessContext, checkAccess, Forbidden } from '@/lib/authorize';
+import { hasValidMandate, withCaseMemberTx, writeAsHostOrMember } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import {
   getSettlementRecord,
@@ -15,9 +15,9 @@ import { checkCloseAccess, readSettlementBody, settlementFailureResponse } from 
 import { requestContext } from '@/lib/current-request-context';
 import { buildObjectKey, EVIDENCE_MAX_BYTES, EVIDENCE_TYPES, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenceType } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
-import { inOrgTxAs } from '@/lib/org-route';
+import { withTx } from '@/lib/pg/database';
 import { newUlid } from '@/lib/pg/ulid';
-import { Unauthenticated } from '@/lib/request-context';
+import { toDbContext, Unauthenticated } from '@/lib/request-context';
 
 // 記錄系統外結算並結案（MIL-243）。業者在系統外結算與返還押金，回系統記一筆紀錄，案件從結算中進已結案。
 // 權限是 case.close：自管、代管、包租與轉租案件的主辦組織 admin、staff。viewer、承租人與別的組織的回應都與案件不存在相同。
@@ -141,16 +141,45 @@ function created(result: Extract<RecordSettlementResult, { ok: true }>): Respons
 // 讀這個案件的系統外結算紀錄（MIL-243）。權限是 case.read_settlement：只有主辦組織的成員，含 viewer。
 // 回應：200 { data: SettlementRecord | null, meta: { canClose } }。案件還沒結案時 data 是 null。
 // canClose 是呼叫者現在能不能記錄（case.close，含案件狀態），給畫面決定要不要顯示表單。
+// 屋主（代管租賃案件的 lessor，MIL-246 畫面段）走第二條路徑，只在案件結算中時讀得到：data 一律是 null，不給結算紀錄與證明檔，
+// canClose 在「委託已無效」時才是 true，與 POST 屋主路徑的條件相同。委託是否有效在案件所在的組織內判定。
+// 其他人與其他狀態（承租人、別的屋主、別的案件變體的 lessor、不是成員、案件不在結算中）回 404，與案件不存在逐位元相同。
 export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
   const id = await caseIdOf(params);
   if (!id) return caseNotFound();
-  return inOrgTxAs(async (tx) => {
-    const grant = await authorize(tx, 'case.read_settlement', { type: 'case', id });
-    if (grant.via !== 'host_org') return caseNotFound();
-    const record = await getSettlementRecord(tx, id);
-    const canClose = (await checkCloseAccess(tx, id)).kind === 'allowed';
-    return jsonOk({ data: record, meta: { canClose } });
-  });
+
+  let rc;
+  try {
+    rc = await requestContext();
+  } catch (error) {
+    if (error instanceof Unauthenticated) return jsonError(401, error.message);
+    throw error;
+  }
+  // 營運者脈絡不是案件成員
+  if (rc.kind === 'operator') return caseNotFound();
+
+  if (rc.kind === 'org') {
+    const host = await withTx(toDbContext(rc), async (tx): Promise<Response | null> => {
+      bindAccessContext(tx, rc);
+      const read = await checkAccess(tx, 'case.read_settlement', { type: 'case', id });
+      // 不是主辦組織的路徑（或沒有權限）：交給下面的案件成員路徑，那裡再授權一次
+      if (!read.allowed || read.grant.via !== 'host_org') return null;
+      const record = await getSettlementRecord(tx, id);
+      const canClose = (await checkCloseAccess(tx, id)).kind === 'allowed';
+      return jsonOk({ data: record, meta: { canClose } });
+    });
+    if (host) return host;
+  }
+
+  try {
+    return await withCaseMemberTx(rc, { caseId: id, action: 'case.close' }, async (tx) =>
+      jsonOk({ data: null, meta: { canClose: !(await hasValidMandate(tx, tx.caseId)) } }),
+    );
+  } catch (error) {
+    if (!(error instanceof Forbidden)) throw error;
+    // 沒有關係、案件不在結算中（含已結案）：一律 404。屋主結案後這一區讀不到，畫面自然不顯示
+    return caseNotFound();
+  }
 }
 
 async function discardEvidence(key: ReturnType<typeof buildObjectKey> | null): Promise<void> {

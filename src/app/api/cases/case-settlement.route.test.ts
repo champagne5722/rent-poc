@@ -534,7 +534,8 @@ describe('GET /api/cases/[id]/settlement', () => {
     const lessee = await inA((tx) => findOrCreateParty(tx, 'lessee3@example.com', '承租人'));
     await inA((tx) => insertCaseMember(tx, caseId, { partyId: lessee, relation: 'lessee' }, PAST));
     asTenant(lessee);
-    expect((await getSettlement(getReq(), ids(caseId))).status).toBe(403);
+    // 承租人（party 脈絡）走案件成員路徑，沒有 case.close 的關係，回應與案件不存在相同（MIL-246 畫面段：原本是 403）
+    expect(await snap(await getSettlement(getReq(), ids(caseId)))).toEqual(NOT_FOUND);
   });
 
   it('委託管理案件回 404（沒有結算，也沒有讀取權限）', async () => {

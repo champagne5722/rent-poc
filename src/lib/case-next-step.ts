@@ -3,6 +3,7 @@
 // 負責人寫組織，不寫個人姓名：案件的狀態不記錄目前輪到誰。簽署輪到誰看合約詳情。
 
 import type { CaseState } from './cases';
+import { RELEASE_ACTION_LABEL } from './labels/mandate-end-labels';
 import { statusPresentation, type StatusTone } from './status-presentation';
 
 export interface CaseNextStepInput {
@@ -11,6 +12,11 @@ export interface CaseNextStepInput {
   isHost: boolean;
   /** 案件有目前合約。後繼案件與草稿被刪的案件沒有。 */
   hasCurrentContract: boolean;
+  /**
+   * 代管租賃案件的委託已無效（`CaseDetailData.mandateEnded`，MIL-246 畫面段）。沒傳或 false 時與原本相同。
+   * 只在生效中、退租中、結算中與已結案時有意義，其他狀態的文字不變。
+   */
+  mandateEnded?: boolean;
 }
 
 export interface CaseNextStep {
@@ -28,7 +34,7 @@ export interface CaseNextStep {
 
 const HOST = '主辦組織';
 
-export function caseNextStep({ state, isHost, hasCurrentContract }: CaseNextStepInput): CaseNextStep {
+export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded = false }: CaseNextStepInput): CaseNextStep {
   const tone = statusPresentation('case', state).tone;
   const step = (headline: string, detail: string, toContract = false): CaseNextStep => ({
     headline,
@@ -37,6 +43,11 @@ export function caseNextStep({ state, isHost, hasCurrentContract }: CaseNextStep
     tone,
     linkToContract: toContract && isHost && hasCurrentContract,
   });
+  // 委託已結束：業者不能再處理，下一步在屋主（MIL-246）。結算中的主辦組織仍能記錄系統外結算，用原本的文字
+  if (mandateEnded) {
+    const ended = mandateEndedStep(state, isHost, tone);
+    if (ended) return ended;
+  }
   // 別組織的成員沒有待辦，只看進度
   if (!isHost) {
     switch (state) {
@@ -72,5 +83,27 @@ export function caseNextStep({ state, isHost, hasCurrentContract }: CaseNextStep
       return step('案件已結案', '沒有待辦事項。');
     case 'aborted':
       return step('案件已放棄', '沒有待辦事項。');
+  }
+}
+
+/**
+ * 委託已結束時的下一步。沒有對應的狀態或不需要改文字時回 null，由呼叫端用一般的文字。
+ * 負責人寫「屋主」：委託結束後案件只有屋主能處理，主辦組織的管理員是代屋主結束。已結案沒有待辦，負責人照原本寫組織。
+ */
+function mandateEndedStep(state: CaseState, isHost: boolean, tone: StatusTone): CaseNextStep | null {
+  const step = (headline: string, detail: string, owner = '屋主'): CaseNextStep => ({ headline, owner, detail, tone, linkToContract: false });
+  switch (state) {
+    case 'active':
+    case 'move_out':
+      return isHost
+        ? step('委託已結束，待屋主處理', `業者不能再處理這個案件。屋主按「${RELEASE_ACTION_LABEL}」後案件結案，屋主不上線時管理員也能結束。`)
+        : step(`委託已結束，請${RELEASE_ACTION_LABEL}`, '業者不能再處理這個案件。結束後案件唯讀，要繼續管理時從物件建立新的租賃案件。');
+    case 'settling':
+      // 主辦組織仍然能記錄結算，維持原本的文字
+      return isHost ? null : step('委託已結束，請在系統外完成結算後記錄並結案', '押金與款項在系統外結算，系統不經手款項。記錄結算日與備註後，案件結案。');
+    case 'closed':
+      return step('案件已結案', '要在平台繼續管理時，從物件建立新的租賃案件。', HOST);
+    default:
+      return null;
   }
 }
