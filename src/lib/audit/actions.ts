@@ -132,6 +132,10 @@ export const AUDIT_ACTIONS = [
   'inspection.confirm', // 承租人確認，寫在案件所在組織的鏈，行為者是承租人。payload 放紀錄 ID、已確認人數與必須確認的人數
   'inspection.complete', // 全部承租人確認，紀錄進入已確認。與最後一筆 inspection.confirm 同一個交易
   'inspection.supplement', // 補充紀錄（含承租人不同意）。payload 放紀錄 ID、補充紀錄 ID、作者一方與立場
+
+  // 委託管理（MIL-212 資料段二）：payload 只放 ID、數量與欄位名稱，不放地址、電話與姓名
+  'contract.mandator_contact_fill', // 委託人填自己的戶籍地址、通訊地址與電話，寫在案件所在組織（業者）的鏈，行為者是委託人。payload 放案件 ID 與欄位名稱
+  'case.mandate_end', // 委託管理案件終止或到期後的收尾：關閉受託人在連結案件的成員有效期，通知屋主。payload 放案件 ID、關閉的成員數與通知結果
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

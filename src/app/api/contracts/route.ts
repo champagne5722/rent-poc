@@ -6,6 +6,7 @@ import {
   contractTypeForNewCase,
   createCaseFromProperty,
   createLeaseCase,
+  getCaseLessorContact,
   routingForNewCase,
 } from '@/lib/case-store';
 import { isPropertyCaseKind } from '@/lib/cases';
@@ -114,7 +115,11 @@ async function createFromCaseKind(input: { contract_type?: unknown; property_id?
     const routing = routingForNewCase(rc.orgKind, caseKind, brokerMediated);
     if (!routing) throw new Error('案件已建立，但分流條件算不出來');
     // 權利範圍由伺服器端依最新核對的所有權部帶入（MIL-226）
-    const fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, routing }));
+    const initialFields = initialFieldsFor(type, { property, routing });
+    // 代管的租賃案件：合約的出租人是委託人（屋主），姓名與 email 由案件的出租人成員帶入（MIL-212 資料段二）
+    const lessor = routing.caseKind === 'lease' && routing.businessType === 'managed' ? await getCaseLessorContact(tx, caseId) : null;
+    const baseFields = lessor && type === 'lease' ? { ...initialFields, landlordName: lessor.displayName, landlordEmail: lessor.email } : initialFields;
+    const fields = await withRightsScope(tx, type, property.rental_unit_id, baseFields);
     const id = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId });
     await attachContract(tx, caseId, id, { actor: { partyId: rc.partyId } });
     return jsonOk({ data: { id, case_id: caseId, case_kind: caseKind } }, { status: 201 });

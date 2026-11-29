@@ -154,7 +154,7 @@
 - 狀態轉移一律走 `dispatch()`，不直接 `UPDATE org.cases SET state`。
 - 案件拒絕某個輸入時，`dispatch()` 不丟錯，寫 `input_rejected` 事件並回 `{ ok: false }`。合約的轉移照常提交（ADR-0016 決議 11）。
 - `state_version` 衝突丟 `CaseVersionConflict`，呼叫端讓交易回滾，由 inbox 重試。
-- 純函式回傳的 outbox 任務：`audit_unsettled_close` 由 `dispatch()` 寫成稽核事件。委託管理案件的任務原樣放在回傳值，由 MIL-119 處理。
+- 純函式回傳的 outbox 任務：`audit_unsettled_close` 由 `dispatch()` 寫成稽核事件。`close_mandatary_valid_period` 與 `notify_mandator_handover` 由 `dispatch()` 呼叫 `endMandate` 處理（MIL-212 資料段二）：關閉受託人在連結的租賃案件的成員有效期，站內通知屋主。委託到期由計時器 `mandate_expiry` 呼叫 `expireMandateCase`。`link_managed_lease_cases` 仍原樣放在回傳值。
 - 成員讀取依關係過濾，矩陣是 `src/lib/pg/rls-cases.ts` 匯出的 `CASE_SCOPED_READS`，內容登記在 `src/lib/pg/rls-cases/<模組>.ts` 的 `caseScopedReads`。新增案件範圍表時必須在自己模組的檔加一列，並在 migration 補政策。登記步驟見 `rls-cases.ts` 的檔頭。
 
 ### 給 E 線與 B 線：用 `withCaseMemberTx` 寫入別的組織的資料
@@ -202,6 +202,6 @@ try {
 
 ## 這個階段不做
 
-代管與轉租案件的建立檢查接線（MIL-116）、委託管理案件的建立、委託連結與 `onBehalf` 事實載入、`close_mandatary_valid_period` 等 outbox 任務的處理（MIL-119）、worker 計時器接線、退租與結案的操作入口（E 線）、站內通知。
+代管與轉租案件的建立檢查接線（MIL-116）、`link_managed_lease_cases` 的處理、退租與結案的操作入口（E 線）。委託管理案件的建立、`onBehalf` 事實載入、`close_mandatary_valid_period` 的處理與到期計時器已在 MIL-212 完成。
 
 四個純函式模組（`cases`、`access`、`registry-rules`、`labels`）各自定義型別，併 main 後再開一張小票抽共用型別，由本模組當來源。
