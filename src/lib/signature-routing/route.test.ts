@@ -40,6 +40,7 @@ const sequenceRows: [string, RoutingFacts, string[]][] = [
   ],
   ['8 點交證明，租賃案件代管', { documentType: 'handover_certificate', ...leaseCase('managed') }, ['party_b', 'party_a', 'practitioner']],
   ['9 點交證明，轉租案件', { documentType: 'handover_certificate', caseKind: 'sublease' }, ['party_b', 'practitioner', 'party_a']],
+  ['14 點交證明，包租案件（版本 3 新增）', { documentType: 'handover_certificate', caseKind: 'master_lease' }, ['party_a', 'practitioner', 'party_b']],
   ['10 押金結算單，租賃案件自管', { documentType: 'deposit_settlement', ...leaseCase('self_managed') }, ['party_b', 'party_a']],
   ['10 押金結算單，租賃案件代管', { documentType: 'deposit_settlement', ...leaseCase('managed') }, ['party_b', 'party_a']],
   ['10 押金結算單，包租案件', { documentType: 'deposit_settlement', caseKind: 'master_lease' }, ['party_b', 'party_a']],
@@ -60,13 +61,8 @@ describe('routeSignatures：規則表的簽署序列', () => {
     expect(route).toMatchObject({ kind: 'not_required', ruleId: 'handover_certificate.self_managed' });
   });
 
-  it('點交證明，包租案件：沿用自管那一列，不送簽（待法務確認）', () => {
-    const route = routeSignatures({ documentType: 'handover_certificate', caseKind: 'master_lease' });
-    expect(route).toMatchObject({ kind: 'not_required', ruleId: 'handover_certificate.self_managed' });
-  });
-
-  it('規則表版本是 2，條件改看案件種類', () => {
-    expect(SIGNATURE_RULES_VERSION).toBe(2);
+  it('規則表版本是 3：版本 2 條件改看案件種類，版本 3 起包租案件的點交證明要專任管理人員簽章', () => {
+    expect(SIGNATURE_RULES_VERSION).toBe(3);
   });
 });
 

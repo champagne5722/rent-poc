@@ -125,6 +125,15 @@ export const AUDIT_ACTIONS = [
   'report.generate',
   'rent_reminder.manual',
 
+  // 點交證明（MIL-138 段二）：payload 只放 ID、種類、規則列、雜湊與原因，不放姓名、度數、屋況與補充內容
+  'inspection_certificate.generate', // 出租人從已確認的點交紀錄產出證明，payload 放紀錄 ID、種類與內容快照的 SHA-256
+  'inspection_certificate.send', // 送簽，payload 放規則列 ID 與規則表版本
+  'inspection_certificate.complete', // 全員完成簽署，證明標為已完成。行為者是系統（簽署事件）
+  'inspection_certificate.lapse', // 拒簽或撤回，證明失效。payload 放原因
+  'inspection_certificate.discard', // 送簽前由出租人作廢，之後得重新產出
+  'inspection_certificate.credential_lapsed', // 簽署時執業人員不可簽章（簽署當下判定），payload 放席位 rule_id 與是否已全員完成
+  'inspection_certificate.auto_void_failed', // 不可簽章後的自動撤回失敗，需要出租人手動撤回
+
   // 點交紀錄（MIL-135）：payload 只放紀錄 ID、種類、狀態與數量，不放度數、屋況描述、補充內容與檔名。
   // 命名用 inspection：handover 是移交包，不得混用
   'inspection.create', // 出租方建立點交紀錄，payload 放紀錄 ID、種類與設備列數
@@ -141,6 +150,10 @@ export const AUDIT_ACTIONS = [
   'move_out.cancel', // 出租方取消退租，案件回 active。payload 放案件 ID
   'inspection.demand_notice', // 出租方記催告。payload 放案件 ID、催告 ID 與送達方式
   'inspection.deem_complete', // 出租方標記視為完成（條例第 12 條第 1 項）。payload 放案件 ID 與依據的催告 ID
+
+  // 委託管理（MIL-212 資料段二）：payload 只放 ID、數量與欄位名稱，不放地址、電話與姓名
+  'contract.mandator_contact_fill', // 委託人填自己的戶籍地址、通訊地址與電話，寫在案件所在組織（業者）的鏈，行為者是委託人。payload 放案件 ID 與欄位名稱
+  'case.mandate_end', // 委託管理案件終止或到期後的收尾：關閉受託人在連結案件的成員有效期，通知屋主。payload 放案件 ID、關閉的成員數與通知結果
 
   // 修繕紀錄（MIL-133）：payload 只放紀錄 ID、狀態、欄位名稱、費用與付款方，不放報修內容、備註與檔名。
   // 代操作（代管業者代屋主處理）時 payload 多一個 onBehalf: true

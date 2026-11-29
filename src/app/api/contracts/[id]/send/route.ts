@@ -4,7 +4,7 @@ import { getContract, saveDraft } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { contractPdfRenderer } from '@/lib/contract-pdf';
 import { contractTypeDefinition, missingFieldsForSendOf } from '@/lib/contract-types';
-import { stampReviewProvided } from '@/lib/management-notice-fields';
+import { MANDATOR_CONTACT_LABELS, stampReviewProvided } from '@/lib/management-notice-fields';
 import { refreshManagementPlatformFields } from '@/lib/management-platform';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { readInOrgTx } from '@/lib/org-route';
@@ -56,7 +56,9 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
   }
   const missing = missingFieldsForSendOf(contract, mandateItems ? { mandateItems } : undefined);
   if (missing.length) {
-    return jsonError(400, `請先完成欄位：${missing.join('、')}`);
+    // 委託人的戶籍地址、通訊地址與聯絡電話只由委託人自己填，業者填不了。原因碼讓畫面提示「請委託人填寫」（MIL-212 資料段二）
+    const needsMandator = contract.contract_type === 'management' && missing.some((label) => MANDATOR_CONTACT_LABELS.includes(label));
+    return jsonError(400, `請先完成欄位：${missing.join('、')}`, needsMandator ? 'mandator_contact_required' : undefined);
   }
   // 簽署序列由簽章分流規則表產生（ADR-0018）
   // 送簽前檢查（ADR-0018 決議 10）：分流、執業人員指派與資格。不符時列出全部原因，簽署人與簽章紀錄資料通過才產生
