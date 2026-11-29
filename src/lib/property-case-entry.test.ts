@@ -5,6 +5,7 @@ import {
   creationBlockedNext,
   isManagementEntry,
   MANAGEMENT_ENTRY_HREF,
+  newCaseBody,
   newCaseHref,
   orderedCaseKinds,
   parseNewCaseParams,
@@ -101,5 +102,58 @@ describe('creationBlockedNext', () => {
     for (const code of [PROPERTY_NOT_VERIFIED_CODE, 'no_signable_manager', 'host_org_not_allowed', 'no_valid_master_lease', undefined]) {
       expect(creationBlockedNext(code, ID).label).not.toMatch(/[a-z]+_[a-z_]+/);
     }
+  });
+});
+
+const REQUEST_ID = '01JD3X7Z5K8M2N4P6Q8R0S2T4W';
+
+describe('包租案件的來源申請（MIL-210 畫面段）', () => {
+  it('包租案件帶 request：網址含申請 ID，解析回來是同一個值', () => {
+    const href = newCaseHref(ID, 'master_lease', REQUEST_ID);
+    expect(href).toBe(`/contracts/new?property=${ID}&kind=master_lease&request=${REQUEST_ID}`);
+    const query = new URL(href, 'http://localhost').searchParams;
+    expect(parseNewCaseParams({ property: query.get('property') ?? undefined, kind: query.get('kind') ?? undefined, request: query.get('request') ?? undefined })).toEqual({
+      propertyId: ID,
+      kind: 'master_lease',
+      requestId: REQUEST_ID,
+    });
+  });
+
+  it('租賃與轉租案件不帶 request，網址與解析都忽略它', () => {
+    for (const kind of ['lease', 'sublease'] as const) {
+      expect(newCaseHref(ID, kind, REQUEST_ID)).toBe(`/contracts/new?property=${ID}&kind=${kind}`);
+      expect(parseNewCaseParams({ property: ID, kind, request: REQUEST_ID })).toEqual({ propertyId: ID, kind });
+    }
+  });
+
+  it('沒帶或格式錯誤的 request 當作沒帶，由伺服端回 409', () => {
+    expect(newCaseHref(ID, 'master_lease')).toBe(`/contracts/new?property=${ID}&kind=master_lease`);
+    expect(parseNewCaseParams({ property: ID, kind: 'master_lease' })).toEqual({ propertyId: ID, kind: 'master_lease' });
+    expect(parseNewCaseParams({ property: ID, kind: 'master_lease', request: 'not-a-ulid' })).toEqual({ propertyId: ID, kind: 'master_lease' });
+  });
+
+  it('精靈送出的 body：包租案件帶 request_id，其他案件種類沒有', () => {
+    expect(newCaseBody({ propertyId: ID, kind: 'master_lease', brokerMediated: false, requestId: REQUEST_ID })).toEqual({
+      property_id: ID,
+      case_kind: 'master_lease',
+      request_id: REQUEST_ID,
+      routing: { brokerMediated: false },
+    });
+    expect(newCaseBody({ propertyId: ID, kind: 'lease', brokerMediated: true, requestId: REQUEST_ID })).toEqual({
+      property_id: ID,
+      case_kind: 'lease',
+      routing: { brokerMediated: true },
+    });
+    expect(newCaseBody({ propertyId: ID, kind: 'master_lease', brokerMediated: false })).not.toHaveProperty('request_id');
+  });
+
+  it('source_request_invalid 與 request_principal_unavailable：有申請 ID 時，下一步是回到申請', () => {
+    for (const code of ['source_request_invalid', 'request_principal_unavailable']) {
+      expect(creationBlockedNext(code, ID, REQUEST_ID)).toEqual({ href: `/requests/${REQUEST_ID}`, label: '回到申請' });
+    }
+    // 沒有申請 ID 時沿用預設：回到物件詳情
+    expect(creationBlockedNext('source_request_invalid', ID).href).toBe(`/properties/${ID}`);
+    // 其餘的碼不受影響
+    expect(creationBlockedNext('no_signable_manager', ID, REQUEST_ID).href).toBe('/practice');
   });
 });

@@ -404,7 +404,7 @@ describe('業者不接受（POST decline）', () => {
     expect(Object.keys(seen).sort()).toEqual(
       [
         'id', 'kind', 'kind_label', 'status', 'created_at', 'deadline', 'submitted_at', 'withdrawn_at', 'accepted_at', 'closed_at', 'closed_by',
-        'practice', 'draft', 'has_transcript', 'confirmed_unit_id', 'unit_ids', 'consent_notice', 'progress',
+        'practice', 'draft', 'has_transcript', 'confirmed_unit_id', 'unit_ids', 'consent_notice', 'progress', 'principal_notice',
       ].sort(),
     );
     expect(seen).toMatchObject({ status: 'declined', accepted_at: null, deadline: null });

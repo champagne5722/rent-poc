@@ -9,6 +9,7 @@ import type {
   MandateRequestDraft,
   MandateRequestKind,
   OwnerMandateRequest,
+  OwnerPrincipalNotice,
   OwnerRequestStep,
   OwnerUnitOptions,
   PropertyGroup,
@@ -56,7 +57,15 @@ function consentNotice(): OwnerMandateRequest['consent_notice'] {
   return { notice_type: TRANSCRIPT_NOTICE, version: notice.version, title: notice.title, text: notice.text };
 }
 
-export function toOwnerView(row: OwnerRow, now: Date, progress: OwnerRequestStep | null = null): OwnerMandateRequest {
+/** 沒讀到告知狀態時的值：申請上沒有告知版本，也不知道呼叫者是不是送出者。 */
+const NO_PRINCIPAL_NOTICE: OwnerPrincipalNotice = { recorded: false, is_submitter: null };
+
+export function toOwnerView(
+  row: OwnerRow,
+  now: Date,
+  progress: OwnerRequestStep | null = null,
+  principalNotice: OwnerPrincipalNotice = NO_PRINCIPAL_NOTICE,
+): OwnerMandateRequest {
   const facts = factsOf(row);
   const status = effectiveStatus(facts, now);
   return {
@@ -78,6 +87,7 @@ export function toOwnerView(row: OwnerRow, now: Date, progress: OwnerRequestStep
     unit_ids: row.unit_ids,
     consent_notice: status === 'pending_owner' && row.draft !== null ? consentNotice() : null,
     progress,
+    principal_notice: principalNotice,
   };
 }
 
@@ -108,11 +118,24 @@ export async function listRequestProgress(tx: OrgTx, id: string | null, now: Dat
   return new Map(rows.map((row) => [row.request_id, row.step]));
 }
 
+/**
+ * 屋主綁定的申請的告知狀態（registry.owner_request_principal_notice，MIL-210 畫面段）：申請上有沒有告知版本，與呼叫者是不是送出者。
+ * p_id 是 null 時回全部。業者端沒有任何路徑讀到它。
+ */
+export async function listRequestPrincipalNotice(tx: OrgTx, id: string | null): Promise<Map<string, OwnerPrincipalNotice>> {
+  const { rows } = await tx.query<{ request_id: string; recorded: boolean; is_submitter: boolean | null }>(
+    'SELECT * FROM registry.owner_request_principal_notice($1)',
+    [id],
+  );
+  return new Map(rows.map((row) => [row.request_id, { recorded: row.recorded, is_submitter: row.is_submitter }]));
+}
+
 /** 屋主綁定的申請，最新的 200 筆。 */
 export async function listOwnerRequests(tx: OrgTx, now: Date): Promise<OwnerMandateRequest[]> {
   const { rows } = await tx.query<OwnerRow>(`SELECT ${OWNER_COLUMNS} FROM registry.mandate_requests_for_owner(NULL, $1)`, [now]);
   const progress = await listRequestProgress(tx, null, now);
-  return rows.map((row) => toOwnerView(row, now, progress.get(row.request_id) ?? null));
+  const notices = await listRequestPrincipalNotice(tx, null);
+  return rows.map((row) => toOwnerView(row, now, progress.get(row.request_id) ?? null, notices.get(row.request_id)));
 }
 
 /** 屋主讀一份申請。不是呼叫者組織綁定的申請（含不存在）回 null。 */
@@ -120,7 +143,8 @@ export async function getOwnerRequest(tx: OrgTx, id: string, now: Date): Promise
   const row = await getOwnerRow(tx, id, now);
   if (!row) return null;
   const progress = await listRequestProgress(tx, id, now);
-  return toOwnerView(row, now, progress.get(id) ?? null);
+  const notices = await listRequestPrincipalNotice(tx, id);
+  return toOwnerView(row, now, progress.get(id) ?? null, notices.get(id));
 }
 
 /**
