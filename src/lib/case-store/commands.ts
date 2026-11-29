@@ -19,6 +19,7 @@ import {
   type OwnershipGate,
 } from '../ownership/gate';
 import { getOwnershipGate } from '../ownership/repository';
+import { readRequestPrincipal, type RequestPrincipal } from '../mandate-requests/link-repository';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import {
@@ -198,7 +199,7 @@ export async function findSourceRequest(
   tx: OrgTx,
   candidateRequestIds: readonly string[],
   rentalUnitId: string,
-  caseKind: NewLeaseCaseKind,
+  caseKind: NewLeaseCaseKind | 'management',
   businessType: BusinessType | null,
 ): Promise<string | null> {
   for (const requestId of candidateRequestIds) {
@@ -323,4 +324,116 @@ export async function replaceTenantMemberEmail(
     payload: { relation: old.relation, from_party_id: old.partyId, to_party_id: newPartyId },
   });
   return { ok: true, newPartyId, relation: old.relation };
+}
+
+
+/** 申請涵蓋、業者持有的一個租賃單位。名稱與地址是業者自己那一列物件的快照（名稱用地址）。 */
+export interface ManagementCaseUnit {
+  /** 業者組織自己那一列物件的 ID（有來源申請）。委託標的清單的 `propertyId`。 */
+  propertyId: string;
+  rentalUnitId: string;
+  name: string;
+  address: string;
+}
+
+export interface NewManagementCaseFromRequestInput {
+  orgId: string;
+  orgKind: OrgKind;
+  /** 來源申請。必須是這個組織的、現在有效的委託管理申請。 */
+  requestId: string;
+  /** 建約的使用者，記成案件的 `mandatary` 成員。委託人由申請帶入，呼叫端不能指定。 */
+  mandataryPartyId: string;
+  /** 業者的資格事實，由呼叫端查好（業別是委託管理，專任管理人員）。 */
+  practice: PracticeFacts | null;
+}
+
+export interface CreatedManagementCase {
+  caseId: string;
+  /** 委託人：屋主送出申請的那一位。姓名與 email 給合約的甲方欄位。 */
+  principal: RequestPrincipal;
+  /** 申請涵蓋、現在有效的租賃單位，依租賃單位 ID 排序。第一個是案件記的租賃單位。 */
+  units: ManagementCaseUnit[];
+}
+
+/**
+ * 業者從已接受的申請建立委託管理案件（MIL-212 資料段一，ADR-0030 決議 1、ADR-0029）。
+ * 一份申請可以含多個租賃單位，一個案件涵蓋全部：案件的 `rental_unit_id` 記第一個，清單由合約的委託標的清單決定。
+ *
+ * 誰能呼叫：已在 `inOrgTx` 內、並已 authorize() 的 route。這個函式不做權限判斷。
+ * 申請、委託人、單位全部由資料庫讀，呼叫端不能傳入：
+ * - 委託人取自 `registry.request_principal`（只在申請現在有效、送出者已同意告知時有值）。
+ * - 單位取自業者自己的物件列，政策只讓現在有效的申請的來源列可見。
+ * 申請不存在、別的組織的、結束、失效、沒有委託人、沒有有效的單位，一律丟 `source_request_invalid`，彼此不可區分。
+ * 組織不是執業主體、業別未驗證、沒有專任管理人員，由 `decideCaseCreation` 擋下。
+ * 被擋下時什麼都還沒寫。案件、成員、`created` 事件與稽核事件在同一個交易。
+ */
+export async function createManagementCase(tx: OrgTx, input: NewManagementCaseFromRequestInput, now: Date = new Date()): Promise<CreatedManagementCase> {
+  // 組織種類與資格先檢查，再讀申請：不符的組織不讀委託人，也不寫讀取的稽核事件。委託人的 ID 之後才有，先用占位值
+  const eligibility = decideCaseCreation(
+    { type: 'new_management', caseId: 'probe', hostOrg: { orgId: input.orgId, kind: input.orgKind }, mandatorPartyId: 'probe', mandataryPartyId: input.mandataryPartyId, validUntil: null, practice: input.practice },
+    now,
+  );
+  if (!eligibility.ok) throw new CaseCreationBlocked(eligibility.reasons);
+  // 先讀單位（讀取政策跟著申請的有效性），再問預檢：種類不對應（住宅包租申請）與別人的申請都在這裡擋下，才讀委託人
+  const units = await listRequestUnits(tx, input.requestId);
+  const preflight = units.length > 0 ? await findSourceRequest(tx, [input.requestId], units[0].rentalUnitId, 'management', null) : null;
+  const principal = preflight === null ? null : await readRequestPrincipal(tx, input.requestId);
+  if (!principal || units.length === 0) throw new CaseCreationBlocked([{ code: SOURCE_REQUEST_INVALID_CODE, message: SOURCE_REQUEST_INVALID_MESSAGE }]);
+  // 每個單位都要通過平台核對。業者靠申請持有，核對結果由申請決定
+  for (const unit of units) {
+    if (!canCreateCase(await getOwnershipGate(tx, unit.rentalUnitId))) {
+      throw new CaseCreationBlocked([{ code: PROPERTY_NOT_VERIFIED_CODE, message: PROPERTY_NOT_VERIFIED_MESSAGE }]);
+    }
+  }
+  const caseId = newUlid();
+  const result = decideCaseCreation(
+    {
+      type: 'new_management',
+      caseId,
+      hostOrg: { orgId: input.orgId, kind: input.orgKind },
+      mandatorPartyId: principal.partyId,
+      mandataryPartyId: input.mandataryPartyId,
+      validUntil: null,
+      practice: input.practice,
+    },
+    now,
+  );
+  if (!result.ok) throw new CaseCreationBlocked(result.reasons);
+  const first = units[0];
+  await insertCase(
+    tx,
+    result.case,
+    {
+      title: units.length === 1 ? caseTitleOf(first) : `${caseTitleOf(first)}等 ${units.length} 個租賃單位`,
+      // 案件涵蓋多個單位，不綁單一物件列。清單與鏡像認租賃單位
+      propertyId: null,
+      rentalUnitId: first.rentalUnitId,
+      socialHousing: false,
+      sourceRequestId: input.requestId,
+    },
+    now,
+  );
+  for (const member of result.members) await insertCaseMember(tx, caseId, member, now);
+  await insertCaseEvent(tx, caseId, { event: result.event, toState: result.case.state, actorPartyId: input.mandataryPartyId });
+  // payload 只放種類與數量，不放姓名、地址（canonical 寫入後刪不掉，ADR-0019 決議 5）
+  await appendAudit(tx, {
+    action: 'case.create',
+    object: { type: 'case', id: caseId },
+    payload: { kind: 'management', case_kind: 'management', business_type: null, unit_count: units.length },
+  });
+  return { caseId, principal, units };
+}
+
+/**
+ * 這份申請涵蓋、業者持有而且現在有效的租賃單位。讀業者自己的來源列：讀取政策在申請無效時讓列消失，所以結果跟著申請的有效性。
+ * 只看來源列的申請 ID，不信任呼叫端。
+ */
+async function listRequestUnits(tx: OrgTx, requestId: string): Promise<ManagementCaseUnit[]> {
+  const { rows } = await tx.query<{ id: string; rental_unit_id: string; name: string; address: string }>(
+    `SELECT p.id, p.rental_unit_id, p.name, p.address FROM org.properties p
+      WHERE p.org_id = current_setting('app.org_id', true) AND p.source_request_id = $1 AND p.archived_at IS NULL
+      ORDER BY p.rental_unit_id`,
+    [requestId],
+  );
+  return rows.map((r) => ({ propertyId: r.id, rentalUnitId: r.rental_unit_id, name: r.name, address: r.address }));
 }

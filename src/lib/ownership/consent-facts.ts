@@ -1,7 +1,18 @@
 import { contractTypeDefinition } from '../contract-types';
 import type { OrgTx } from '../pg/with-tx';
 import type { Contract, ContractFields } from '../types';
-import { coOwnerConsentFactsOf, consentCheckApplies, rightsScopeOf, type CoOwnerConsentFacts, type RawCoOwnerConsent } from './consent-threshold';
+import { getCaseSourceRequestId } from '../case-store/repository';
+import { getContractCaseId } from '../contracts';
+import { getMandateItems } from '../mandate-schedule/repository';
+import {
+  coOwnerConsentFactsOf,
+  consentCheckApplies,
+  rightsScopeOf,
+  type CoOwnerConsentFacts,
+  type CoOwnerConsentFactsInput,
+  type RawCoOwnerConsent,
+  type UnitCoOwnerConsentFacts,
+} from './consent-threshold';
 import { listRequestGrants } from './repository';
 import { rentalUnitOf } from './send-facts';
 
@@ -11,7 +22,7 @@ import { rentalUnitOf } from './send-facts';
  * 呼叫者組織是出面簽約的共有人：租賃合約由屋主組織自己送簽，registry.check_co_owner_consent 取 app.org_id 當簽約人。
  * 回 undefined（不檢查）的情況：
  *   1. 轉租：決定 7，明確排除。
- *   2. 合約類型不綁物件（委託管理）：它現在不能送簽，接線留給 MIL-212。
+ *   2. 委託管理合約（不綁單一物件）：逐個受託單位各問一次 registry.practice_co_owner_consent_met(來源申請, 租賃單位)，回陣列（MIL-212）。
  *      業者主辦的租賃代管與包租合約（物件在有效的申請裡）：呼叫 registry.practice_co_owner_consent_met(申請 ID, 租賃單位)，只得到布林（MIL-210 後半資料段二）。
  *   3. 合約沒有物件，或物件不是呼叫者組織的：前面的出租權源核對（loadLeasingAuthorityFacts）已經 fail closed，這裡不重複。
  * 一律由伺服器端的合約與物件決定，呼叫端不能傳入結果，也不能傳同意書涵蓋的列（MIL-227 由自己的函式傳）。
@@ -19,8 +30,17 @@ import { rentalUnitOf } from './send-facts';
  */
 export async function loadCoOwnerConsentFacts(
   tx: OrgTx,
-  contract: Pick<Contract, 'contract_type' | 'property_id'>,
-): Promise<CoOwnerConsentFacts | undefined> {
+  contract: { contract_type: Exclude<Contract['contract_type'], 'management'>; property_id: string | null },
+): Promise<CoOwnerConsentFacts | undefined>;
+export async function loadCoOwnerConsentFacts(
+  tx: OrgTx,
+  contract: Pick<Contract, 'id' | 'contract_type' | 'property_id'>,
+): Promise<CoOwnerConsentFactsInput | undefined>;
+export async function loadCoOwnerConsentFacts(
+  tx: OrgTx,
+  contract: { id?: string; contract_type: Contract['contract_type']; property_id: string | null },
+): Promise<CoOwnerConsentFactsInput | undefined> {
+  if (contract.contract_type === 'management') return contract.id ? loadManagementConsentFacts(tx, contract.id) : [{ status: 'practice', met: false }];
   if (!consentCheckApplies(contract.contract_type) || !contractTypeDefinition(contract.contract_type).requiresProperty) return undefined;
   if (!contract.property_id) return undefined;
   const rentalUnitId = await rentalUnitOf(tx, contract.property_id);
@@ -29,6 +49,30 @@ export async function loadCoOwnerConsentFacts(
   // 呼叫者在這個物件上沒有已核對的節點：業者因為有效的申請持有單位時，改用屋主的同意狀態（只有布林）
   if (facts.status !== 'not_applicable') return facts;
   return (await practiceConsentFacts(tx, rentalUnitId)) ?? facts;
+}
+
+/**
+ * 委託管理合約逐個受託單位的同意事實（MIL-212，民法第 820 條第 1 項，主控依條文定案）。
+ * 對清單的每個單位問 registry.practice_co_owner_consent_met(案件的來源申請, 租賃單位)，只得到布林：
+ * 單獨所有、沒有所有權部的舊物件與已達門檻是 true。名單、人數、應有部分與差距業者一概讀不到。
+ * 申請無效、清單是空的、案件沒有來源申請、清單的列沒有租賃單位，一律是 false（fail closed）。
+ * 單位的名稱取業者自己清單的快照。
+ */
+async function loadManagementConsentFacts(tx: OrgTx, contractId: string): Promise<UnitCoOwnerConsentFacts[]> {
+  const caseId = await getContractCaseId(tx, contractId);
+  const sourceRequestId = caseId ? await getCaseSourceRequestId(tx, caseId) : null;
+  const items = await getMandateItems(tx, contractId);
+  if (!sourceRequestId || items.length === 0) return [{ status: 'practice', met: false }];
+  const facts: UnitCoOwnerConsentFacts[] = [];
+  for (const item of items) {
+    let met = false;
+    if (item.rentalUnitId) {
+      const { rows } = await tx.query<{ ok: boolean }>('SELECT registry.practice_co_owner_consent_met($1, $2) AS ok', [sourceRequestId, item.rentalUnitId]);
+      met = rows[0]?.ok === true;
+    }
+    facts.push({ status: 'practice', met, unitLabel: item.propertyName });
+  }
+  return facts;
 }
 
 /**

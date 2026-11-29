@@ -202,10 +202,15 @@ export async function submitMandateRequest(
   id: string,
   unitIds: readonly string[],
   now: Date,
+  /**
+   * 屋主已同意的「申請送出者資料告知」版本（MIL-212）。route 在呼叫前確認屋主同意目前版本。
+   * 沒帶時資料庫不記版本，業者之後讀不到委託人。
+   */
+  principalNoticeVersion: number | null = null,
 ): Promise<{ outcome: SubmitOutcome; unitCount: number | null; releasedObjectKey: string | null }> {
   const { rows } = await tx.query<{ outcome: SubmitOutcome; unit_count: number | null; released_object_key: string | null }>(
-    'SELECT * FROM registry.submit_mandate_request($1, $2::text[], $3, $4)',
-    [id, [...unitIds], newUlid(), now],
+    'SELECT * FROM registry.submit_mandate_request($1, $2::text[], $3, $4, $5)',
+    [id, [...unitIds], newUlid(), now, principalNoticeVersion],
   );
   const row = rows[0];
   if (row.outcome === 'submitted') {

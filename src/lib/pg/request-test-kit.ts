@@ -35,6 +35,8 @@ export interface SeedRequestOptions {
   contractSent?: boolean;
   /** 送出者的 party。預設是 env.ownerParty。傳 null 是舊的申請（沒有記錄）。 */
   submittedBy?: string | null;
+  /** 屋主同意告知的版本（MIL-212）。預設 1。傳 null 是還沒同意告知，業者讀不到委託人。 */
+  principalNoticeVersion?: number | null;
   ownerOrg?: string;
 }
 
@@ -166,8 +168,8 @@ export function createRequestKit(getEnv: () => RequestKitEnv) {
         `INSERT INTO registry.mandate_requests
            (id, kind, practice_org_id, entity_id, created_by_party_id, code_hash, status, created_at, link_expires_at,
             owner_org_id, claimed_at, submitted_at, withdrawn_at, accepted_at, manager_employment_id, contract_sent_at, closed_at, closed_by,
-            submitted_by_party_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+            submitted_by_party_id, principal_notice_version, principal_notice_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
         [
           id, options.kind ?? 'management', env.practiceOrg, env.entityId, env.practiceParty, hashOf(id), status, created, new Date(created.getTime() + 168 * HOUR),
           options.ownerOrg ?? env.ownerOrg, created, submittedAt,
@@ -177,6 +179,9 @@ export function createRequestKit(getEnv: () => RequestKitEnv) {
           status === 'ended' || status === 'declined' ? new Date(now - HOUR) : null,
           status === 'ended' ? 'owner' : status === 'declined' ? 'practice' : null,
           submittedAt === null ? null : submitter,
+          // 送出者已同意告知（MIL-212）：讀委託人要有告知版本。沒有送出者的舊申請沒有版本
+          submittedAt === null || submitter === null ? null : (options.principalNoticeVersion === undefined ? 1 : options.principalNoticeVersion),
+          submittedAt === null || submitter === null || options.principalNoticeVersion === null ? null : submittedAt,
         ],
       );
       for (const u of unitIds) await env.db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [id, u]);
@@ -218,6 +223,21 @@ export function createRequestKit(getEnv: () => RequestKitEnv) {
            VALUES ($1, $2, $3, 'draft', $4, $5, '測試案件', $6, $7)`,
           [id, orgId, caseKind === 'management' ? 'management' : 'lease', caseKind, caseKind === 'lease' ? 'managed' : null, unitId, requestId],
         );
+        // 委託管理案件涵蓋的租賃單位由目前合約的清單決定（MIL-212）：給案件一份草稿合約，清單有這個單位
+        if (caseKind === 'management' && requestId !== null) {
+          const contractId = newUlid();
+          await env.db.query(
+            `INSERT INTO org.contracts (id, org_id, property_id, contract_type, status, fields, signature_fields, case_id)
+             VALUES ($1, $2, NULL, 'management', 'draft', '{}'::jsonb, '[]'::jsonb, $3)`,
+            [contractId, orgId, id],
+          );
+          await env.db.query(
+            `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id)
+             VALUES ($1, $2, $3, 0, $4, '物件', '地址', '[]'::jsonb, $5)`,
+            [newUlid(), orgId, contractId, newUlid(), unitId],
+          );
+          await env.db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [id, contractId]);
+        }
         if (options.state && options.state !== 'draft') await env.db.query('UPDATE org.cases SET state = $2 WHERE id = $1', [id, options.state]);
       } finally {
         await env.db.query(`SELECT set_config('app.org_id', '', false)`);
@@ -246,11 +266,36 @@ export function createRequestKit(getEnv: () => RequestKitEnv) {
     await owner(async () => {
       await env.db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
       try {
+        // 新合約沿用案件原本合約的清單（MIL-212）：案件涵蓋的租賃單位由目前合約的清單決定，換合約不能讓案件什麼都不涵蓋
+        const previous = await env.db.query<{ current_contract_id: string | null }>('SELECT current_contract_id FROM org.cases WHERE id = $1', [caseId]);
         await env.db.query(
-          `INSERT INTO org.contracts (id, org_id, property_id, contract_type, status, fields, signature_fields) VALUES ($1, $2, NULL, 'management', $3, '{}'::jsonb, '[]'::jsonb)`,
-          [contractId, orgId, status],
+          `INSERT INTO org.contracts (id, org_id, property_id, contract_type, status, fields, signature_fields, case_id)
+           VALUES ($1, $2, NULL, 'management', 'draft', '{}'::jsonb, '[]'::jsonb, $3)`,
+          [contractId, orgId, caseId],
         );
+        const oldId = previous.rows[0]?.current_contract_id ?? null;
+        // 案件原本沒有合約：清單放案件記的那個租賃單位。申請含多個單位的測試，其他單位用 seedCase 或自己寫清單
+        const own = await env.db.query<{ rental_unit_id: string | null; case_kind: string; source_request_id: string | null }>(
+          'SELECT rental_unit_id, case_kind, source_request_id FROM org.cases WHERE id = $1',
+          [caseId],
+        );
+        if (!oldId && own.rows[0]?.case_kind === 'management' && own.rows[0].source_request_id && own.rows[0].rental_unit_id) {
+          await env.db.query(
+            `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id)
+             VALUES (registry.new_ulid(), $1, $2, 0, registry.new_ulid(), '物件', '地址', '[]'::jsonb, $3)`,
+            [orgId, contractId, own.rows[0].rental_unit_id],
+          );
+        }
+        if (oldId) {
+          await env.db.query(
+            `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id)
+             SELECT registry.new_ulid(), org_id, $2, position, property_id, property_name, property_address, scopes, rental_unit_id
+               FROM org.contract_mandate_items WHERE org_id = $3 AND contract_id = $1`,
+            [oldId, contractId, orgId],
+          );
+        }
         await env.db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
+        if (status !== 'draft') await env.db.query('UPDATE org.contracts SET status = $2 WHERE id = $1', [contractId, status]);
       } finally {
         await env.db.query(`SELECT set_config('app.org_id', '', false)`);
       }
