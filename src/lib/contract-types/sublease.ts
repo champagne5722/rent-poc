@@ -4,6 +4,7 @@
 // 必附與否看簽章分流規則表（簽署序列有席位要求附件頁就必附）。簽署序列看案件種類 sublease。
 
 import { documentNameOf, partyLabels } from '../labels';
+import { SUBLEASE_MAILING_ADDRESS_LABEL } from '../labels/lease-family-labels';
 import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
 import type { ContractPartyRole, SubleaseContractFields } from '../types';
@@ -31,8 +32,17 @@ function masterLeaseTermIssues(f: SubleaseContractFields): string[] {
   return issues;
 }
 
+/**
+ * 次承租人的通訊地址必填（MIL-211）。依租賃住宅市場發展及管理條例第 29 條第 3 項，簽約後通知屋主要含次承租人的資訊，
+ * 範本第 11 條第 1 項第 4 款的資訊是姓名與通訊地址。只認通訊地址（`terms.partyB.mailingAddress`），不用戶籍地址代替。
+ */
+export function subleaseMailingAddressMissing(f: SubleaseContractFields): boolean {
+  return !f.terms?.partyB?.mailingAddress?.trim();
+}
+
 function missingSubleaseFields(f: SubleaseContractFields): string[] {
   const missing = leaseFamilyMissingFields(f, { partyA: PARTY_FIELD_LABELS.party_a, partyB: PARTY_FIELD_LABELS.party_b });
+  if (subleaseMailingAddressMissing(f)) missing.push(SUBLEASE_MAILING_ADDRESS_LABEL);
   missing.push(...masterLeaseTermIssues(f));
   // 現況確認附件必附時，附件沒填完列入缺漏（MIL-71）
   if (statusAnnexRequired(f.routing, 'sublease')) missing.push(...statusAnnexIssues(f.statusAnnex));

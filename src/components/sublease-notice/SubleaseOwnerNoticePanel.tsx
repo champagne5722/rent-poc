@@ -1,0 +1,177 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { App as AntApp, Alert, Card, Flex, Typography } from 'antd';
+import { formatTaipei } from '@/lib/case-display';
+import { OWNER_NOTICE_TEXT } from '@/lib/labels/lease-family-labels';
+import type { SubleaseOwnerNoticeRecord, SubleaseOwnerNoticeStatus } from '@/lib/sublease-owner-notice/reads';
+import ConfirmButton from '../inspection/ConfirmButton';
+import { ownerNoticeView, type OwnerNoticeView } from './owner-notice-view';
+import { getOwnerNoticeStatus, postOwnerNoticeResend } from './sublease-notice-api';
+import styles from './sublease-notice.module.css';
+
+// 案件詳情的「通知屋主」區塊（MIL-211 畫面段甲，條例第 29 條第 3 項）。只給轉租案件的主辦組織，顯示條件由 CaseDetail 判定。
+// 元件自己讀 GET /api/cases/[id]/sublease-owner-notice。回 404（不是主辦組織、沒有權限）或 applicable 是假時什麼都不畫。
+// 文案寫「已寄出通知」與日期，不寫「已完成法定通知」：寄出不等於屋主已收到，法律效果由法務判定。
+// 補寄只給有寫入權限的人，附確認視窗。送出中按鈕 loading 防連點。失敗時顯示固定文字，不顯示伺服器的原始訊息。
+// 信件原文含次承租人的姓名與通訊地址，預設收合，不寫進網址與 console。
+
+export interface SubleaseOwnerNoticePanelProps {
+  caseId: string;
+  /** 呼叫者有補寄的權限（案件詳情載入的 `canSendOwnerNotice`）。補寄的 route 另有授權與限流。 */
+  canSend: boolean;
+}
+
+export type NoticeLoad =
+  | { status: 'loading' }
+  /** 不是主辦組織或沒有權限（4xx）。畫面完全不顯示。 */
+  | { status: 'hidden' }
+  /** 網路失敗或 5xx。顯示固定說明。 */
+  | { status: 'error' }
+  | { status: 'ready'; data: SubleaseOwnerNoticeStatus };
+
+export interface ResendState {
+  busy: boolean;
+  /** 上一次補寄失敗的固定文字。沒有失敗是 null。 */
+  failure: string | null;
+  onResend: () => Promise<void>;
+  onDismissFailure: () => void;
+}
+
+export function useOwnerNotice(caseId: string) {
+  const { message } = AntApp.useApp();
+  const [load, setLoad] = useState<NoticeLoad>({ status: 'loading' });
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    const result = await getOwnerNoticeStatus(caseId);
+    if (result.ok) return setLoad({ status: 'ready', data: result.data });
+    setLoad(result.status === 0 || result.status >= 500 ? { status: 'error' } : { status: 'hidden' });
+  }, [caseId]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 載入資料後設定狀態是這個元件的用途
+    void reload();
+  }, [reload]);
+
+  const resend: ResendState = {
+    busy,
+    failure,
+    onDismissFailure: () => setFailure(null),
+    onResend: async () => {
+      setBusy(true);
+      setFailure(null);
+      try {
+        const result = await postOwnerNoticeResend(caseId);
+        if (!result.ok) {
+          setFailure(result.message);
+          return;
+        }
+        message.success(OWNER_NOTICE_TEXT.resendDone);
+        await reload();
+      } finally {
+        setBusy(false);
+      }
+    },
+  };
+  return { load, resend };
+}
+
+export default function SubleaseOwnerNoticePanel({ caseId, canSend }: SubleaseOwnerNoticePanelProps) {
+  const { load, resend } = useOwnerNotice(caseId);
+  return <SubleaseOwnerNoticePanelBody load={load} canSend={canSend} resend={resend} />;
+}
+
+/** 區塊的畫面。不碰網路，讀到什麼就畫什麼，方便測試。 */
+export function SubleaseOwnerNoticePanelBody({ load, canSend, resend, today }: { load: NoticeLoad; canSend: boolean; resend: ResendState; /** 測試用：指定台北時間的今天。 */ today?: string }) {
+  if (load.status === 'hidden') return null;
+  if (load.status === 'loading') return <Card size="small" title={OWNER_NOTICE_TEXT.title} loading />;
+  if (load.status === 'error') {
+    return (
+      <Card size="small" title={OWNER_NOTICE_TEXT.title}>
+        <Alert type="error" showIcon title={OWNER_NOTICE_TEXT.loadFailed} />
+      </Card>
+    );
+  }
+  const { data } = load;
+  const view = ownerNoticeView(data, canSend, today);
+  if (view.kind === 'hidden') return null;
+
+  return (
+    <Card size="small" title={OWNER_NOTICE_TEXT.title}>
+      <Flex vertical gap="middle" className={styles.body}>
+        <Typography.Text type="secondary">{OWNER_NOTICE_TEXT.intro}</Typography.Text>
+        <NoticeStatus view={view} data={data} />
+        {!data.hasOwner && view.kind !== 'no_owner' && <Alert type="warning" showIcon title={OWNER_NOTICE_TEXT.noOwner} />}
+        <dl className={styles.dates}>
+          <div>
+            <dt>{OWNER_NOTICE_TEXT.completedOn}</dt>
+            <dd>{data.completedOn ?? '—'}</dd>
+          </div>
+          <div>
+            <dt>{OWNER_NOTICE_TEXT.dueOn}</dt>
+            <dd>{data.dueOn ?? '—'}</dd>
+          </div>
+        </dl>
+        {resend.failure && <Alert type="error" showIcon title={resend.failure} closable onClose={resend.onDismissFailure} />}
+        {canSend && (
+          <div className={styles.action}>
+            <ConfirmButton
+              label={OWNER_NOTICE_TEXT.resendButton}
+              title={OWNER_NOTICE_TEXT.resendConfirmTitle}
+              body={OWNER_NOTICE_TEXT.resendConfirmBody}
+              okText={OWNER_NOTICE_TEXT.resendConfirmOk}
+              cancelText={OWNER_NOTICE_TEXT.resendConfirmCancel}
+              disabled={!view.canResend}
+              loading={resend.busy}
+              onConfirm={resend.onResend}
+            />
+          </div>
+        )}
+        {data.notices.length > 0 && <NoticeHistory notices={data.notices} />}
+      </Flex>
+    </Card>
+  );
+}
+
+function NoticeStatus({ view, data }: { view: OwnerNoticeView; data: SubleaseOwnerNoticeStatus }) {
+  switch (view.kind) {
+    case 'notified':
+      return <Alert type="success" showIcon title={OWNER_NOTICE_TEXT.notified(view.lastSentAt ? formatTaipei(view.lastSentAt) : '—')} />;
+    case 'no_owner':
+      return <Alert type="warning" showIcon title={OWNER_NOTICE_TEXT.noOwner} />;
+    case 'queued':
+      return <Alert type="info" showIcon title={OWNER_NOTICE_TEXT.queuedOnly} />;
+    case 'overdue':
+      return <Alert type="error" showIcon title={OWNER_NOTICE_TEXT.overdue(data.dueOn ?? '—')} />;
+    case 'pending':
+      return <Alert type="info" showIcon title={OWNER_NOTICE_TEXT.notYet(data.dueOn ?? '—')} />;
+    default:
+      return null;
+  }
+}
+
+function NoticeHistory({ notices }: { notices: readonly SubleaseOwnerNoticeRecord[] }) {
+  return (
+    <Flex vertical gap="small">
+      <Typography.Text strong>{OWNER_NOTICE_TEXT.historyTitle}</Typography.Text>
+      <ul className={styles.history}>
+        {notices.map((n) => (
+          <li key={n.id} className={styles.historyItem}>
+            <div className={styles.historyMeta}>
+              <span className={styles.origin}>{OWNER_NOTICE_TEXT.originLabel[n.origin]}</span>
+              <span>{n.sentAt ? OWNER_NOTICE_TEXT.sentLabel(formatTaipei(n.sentAt)) : OWNER_NOTICE_TEXT.queuedLabel(formatTaipei(n.queuedAt))}</span>
+              <span>{OWNER_NOTICE_TEXT.recipient(n.recipientEmail)}</span>
+            </div>
+            <details className={styles.bodyToggle}>
+              <summary>{OWNER_NOTICE_TEXT.bodyToggle}</summary>
+              <p className="type-caption">{n.subject}</p>
+              <pre className={styles.mailText}>{n.bodyText}</pre>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </Flex>
+  );
+}
