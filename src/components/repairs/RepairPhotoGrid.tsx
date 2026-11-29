@@ -22,16 +22,18 @@ export function photoAlt(photo: Pick<RepairPhoto, 'caption'>, index: number): st
 export interface RepairPhotoGridProps {
   caseId: string;
   repairId: string;
-  photos: readonly RepairPhoto[];
+  photos: readonly Pick<RepairPhoto, 'id' | 'caption'>[];
+  /** 照片的下載網址。預設是業者端的 /api/cases/...。承租人端傳 /api/tenant/cases/... 的網址。 */
+  photoUrlOf?: (photoId: string) => string;
 }
 
-export default function RepairPhotoGrid({ caseId, repairId, photos }: RepairPhotoGridProps) {
+export default function RepairPhotoGrid({ caseId, repairId, photos, photoUrlOf }: RepairPhotoGridProps) {
   if (photos.length === 0) return <Typography.Text type="secondary">{REPAIR_TEXT.photosEmpty}</Typography.Text>;
   return (
     <ul className={styles.photoGrid} aria-label={REPAIR_TEXT.photosTitle}>
       {photos.map((photo, index) => (
         <li key={photo.id} className={styles.photoItem}>
-          <Image className={styles.photoImage} src={repairPhotoUrl(caseId, repairId, photo.id)} alt={photoAlt(photo, index)} width={THUMB_WIDTH} height={THUMB_HEIGHT} unoptimized />
+          <Image className={styles.photoImage} src={photoUrlOf ? photoUrlOf(photo.id) : repairPhotoUrl(caseId, repairId, photo.id)} alt={photoAlt(photo, index)} width={THUMB_WIDTH} height={THUMB_HEIGHT} unoptimized />
           {photo.caption.trim() !== '' && <Typography.Text className={`${styles.photoCaption} type-caption`}>{photo.caption}</Typography.Text>}
         </li>
       ))}

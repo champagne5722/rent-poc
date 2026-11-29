@@ -16,7 +16,9 @@ import { isTenantRelation } from '@/lib/cases';
 import { caseKindLabel, eventDescription, formatTaipei, leaseBusinessTypeLabel, leasePeriodLabel, monthlyRentLabel } from '@/lib/case-display';
 import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
 import { SETTLEMENT_TAB_LABEL } from '@/lib/labels/case-settlement-labels';
+import { MASTER_LEASE_DOWNLOAD_TEXT } from '@/lib/labels/lease-family-labels';
 import { hasActionableSection, releasePanelView, showOwnerSettlement, showTerminatePanel, type MandateEndViewInput } from '@/lib/mandate-end-view';
+import { masterLeaseDownloadAvailable, masterLeaseDownloadUrl, showMasterLeaseDownloadColumn } from '@/lib/master-lease-download-view';
 import { shortUlid } from '@/lib/pg/ulid';
 import type { ContractStatus } from '@/lib/types';
 import CaseLedgerPanel from './CaseLedgerPanel';
@@ -28,6 +30,7 @@ import CaseAbandonPanel from './case-abandon/CaseAbandonPanel';
 import CaseReleasePanel from './mandate-end/CaseReleasePanel';
 import MandateTerminatePanel from './mandate-end/MandateTerminatePanel';
 import CaseSettlementPanel from './settlement/CaseSettlementPanel';
+import SubleaseOwnerNoticePanel from './sublease-notice/SubleaseOwnerNoticePanel';
 import StatusTag from './StatusTag';
 
 // 案件詳情（MIL-115、MIL-184）：套用詳情頁版型。資料由 server component 載入後傳進來，這裡只管版面與操作。
@@ -78,6 +81,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   const releaseView = releasePanelView(endView);
   // 放棄案件（MIL-253）：草稿的按鈕與簽署中的順序說明。條件在 POST /abandon 再判定一次
   const abandonView = abandonPanelView({ state: record.state, isHost: detail.isHost, readOnly, canAbandon: detail.canAbandon, abandonNeedsWithdraw: detail.abandonNeedsWithdraw });
+  const showMasterLeaseDownload = showMasterLeaseDownloadColumn({ caseKind: record.caseKind, isHost: detail.isHost });
   const activeMembers = detail.members.filter((m) => m.validUntil === null).length;
 
   const addMember = async (values: { name: string; email: string }) => {
@@ -219,6 +223,9 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
       {/* 放棄案件（MIL-253）：草稿有按鈕，簽署中說明要先撤回送簽。委託已無效的代管租賃案件也一樣能放棄 */}
       {abandonView && <CaseAbandonPanel caseId={caseId} view={abandonView} />}
 
+      {/* 通知屋主（MIL-211 畫面段甲）：轉租案件的主辦組織。元件自己讀 API，applicable 是假或沒有權限時不畫。屋主與承租人不呼叫 */}
+      {detail.isHost && record.caseKind === 'sublease' && <SubleaseOwnerNoticePanel caseId={caseId} canSend={detail.canSendOwnerNotice} />}
+
       {(detail.members.length > 0 || canEdit) && (
         <Card size="small" title={`案件成員 ${activeMembers}`}>
           <Flex vertical gap="middle">
@@ -310,6 +317,17 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
                 { title: '目前合約', width: 100, render: (_, c) => (c.isCurrent ? <Tag color="processing">目前</Tag> : '—') },
                 { title: '衍生自', width: 100, render: (_, c) => (c.derivedFrom ? shortUlid(c.derivedFrom) : '—') },
                 { title: '建立時間', width: 150, render: (_, c) => formatTaipei(c.createdAt) },
+                // 屋主讀已簽包租合約（MIL-211 畫面段甲）：包租案件、非主辦組織、目前而且已完成的合約。route 另有檢查，讀不到一律 404
+                ...(showMasterLeaseDownload
+                  ? [
+                      {
+                        title: MASTER_LEASE_DOWNLOAD_TEXT.column,
+                        width: 130,
+                        render: (_: unknown, c: CaseContractRow) =>
+                          masterLeaseDownloadAvailable(c) ? <a href={masterLeaseDownloadUrl(caseId)}>{MASTER_LEASE_DOWNLOAD_TEXT.link}</a> : '—',
+                      },
+                    ]
+                  : []),
               ],
             }}
             emptyNode={<EmptyState description="這個案件下沒有可顯示的合約" />}

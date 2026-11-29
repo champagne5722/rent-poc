@@ -1,0 +1,78 @@
+/* 通知屋主區塊的版型（MIL-211 畫面段甲）。顏色、間距、圓角一律引用 DESIGN.md 的 token。
+   窄螢幕不橫向捲動：長 email 與信件原文換行。 */
+
+.body {
+  max-inline-size: 100%;
+}
+
+.dates {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+}
+
+.dates div {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+.dates dt {
+  color: var(--color-ink-muted);
+}
+
+.dates dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.historyItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  padding: var(--space-sm);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  min-inline-size: 0;
+}
+
+.historyMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs) var(--space-md);
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.origin {
+  color: var(--color-ink);
+  font-weight: var(--type-section-title-weight);
+}
+
+.bodyToggle summary {
+  cursor: pointer;
+  color: var(--color-primary);
+}
+
+.mailText {
+  margin: var(--space-xs) 0 0;
+  padding: var(--space-sm);
+  background: var(--color-surface-1);
+  border-radius: var(--radius-md);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+}
+
+.action button {
+  min-block-size: 2rem;
+}

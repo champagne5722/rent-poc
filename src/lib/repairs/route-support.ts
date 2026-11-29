@@ -8,6 +8,7 @@ import { inOrgTxAs } from '../org-route';
 import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
+import { toTenantRepairView } from '../tenant/views';
 import { MAX_PHOTOS_PER_REPAIR } from './content';
 import { listAnnexRows, type CreateFailure, type ForwardFailure, type PhotoFailure, type TransitionFailure, type UpdateFailure } from './repository';
 import type { RepairAudience, RepairListMeta, RepairView } from './types';
@@ -47,10 +48,21 @@ export async function inHostOrgTx(
   });
 }
 
+function isRepairView(value: object): value is RepairView {
+  return 'record' in value && 'photos' in value;
+}
+
+/** 承租人讀到的修繕 view 轉成白名單形狀。陣列與單筆都處理，其他形狀（例如 { id }）原樣回傳。 */
+function toLesseeBody<T extends RepairView[] | RepairView | { id: string }>(value: T, viewerPartyId: string): unknown {
+  if (Array.isArray(value)) return value.map((v) => toTenantRepairView(v, viewerPartyId));
+  return isRepairView(value) ? toTenantRepairView(value, viewerPartyId) : value;
+}
+
 /**
  * 讀取的 route 骨架。主辦組織的成員讀自己組織的資料（含內部備註）。
  * 其他案件成員（別的組織的屋主）走 withCaseMemberTx：出租人關係讀紀錄，不含內部備註（內部備註只給主辦組織），
  * 承租人關係讀不到內部備註，也讀不到費用、付款方、墊付人、償還方式與日期（付款方或墊付人是承租人時例外）。濾的動作在伺服端的 repository。
+ * 承租人關係的回應再經 toTenantRepairView（MIL-141）：與 /api/tenant 的 route 同一個形狀，沒有別人的 party ID 與 internalNotes 欄位。
  * read 回 null 代表找不到，回 404。授權與讀取在不同的交易，不得巢狀。
  *
  * list 為真時（GET 列表），回應多兩個欄位：
@@ -76,9 +88,11 @@ export async function readRepairResponse(
     return jsonOk({ ok: true });
   });
   if (holder.via === null) return first;
-  const respond = async (tx: OrgTx, id: string, audience: RepairAudience) => {
-    const value = await read(tx, id, audience);
-    if (value === null) return repairNotFound();
+  const respond = async (tx: OrgTx, id: string, audience: RepairAudience, viewerPartyId?: string) => {
+    const raw = await read(tx, id, audience);
+    if (raw === null) return repairNotFound();
+    // 承租人讀到的回應一律經白名單 mapper：沒有別人的 party ID，與承租人端的 route 同一個形狀（MIL-141）
+    const value = audience === 'lessee' && viewerPartyId !== undefined ? toLesseeBody(raw, viewerPartyId) : raw;
     if (!options.list) return jsonOk({ data: value });
     return jsonOk({ data: value, annexRows: await listAnnexRows(tx, id), meta: holder.meta });
   };
@@ -89,7 +103,7 @@ export async function readRepairResponse(
   if (rc.kind === 'operator') return caseNotFound();
   try {
     return await withCaseMemberTx(rc, { caseId, action: 'repair.read' }, async (tx: CaseMemberTx) =>
-      respond(tx, tx.caseId, tx.relations.includes('lessor') ? 'lessor_external' : 'lessee'),
+      respond(tx, tx.caseId, tx.relations.includes('lessor') ? 'lessor_external' : 'lessee', rc.partyId),
     );
   } catch (error) {
     // 不是成員、被動作表拒絕與案件不存在是同一個回應
