@@ -682,16 +682,26 @@ describe('讀取與不洩漏', () => {
     expect((await json(await getOne(getReq(), rec(caseId, id)))).data.record.state).toBe('reported');
   });
 
-  it('屋主（別的組織、出租人關係）：讀得到含內部備註，但寫不進去（寫入路徑只有主辦組織的脈絡）', async () => {
+  it('屋主（別的組織、出租人關係）：讀得到紀錄與費用，但內部備註是 null，也寫不進去（F2）', async () => {
     const { caseId } = await seedCase();
     const id = (await createRepair(caseId)).record.id;
-    await postNote(jsonReq('POST', { body: '內部記事' }), rec(caseId, id));
+    await postNote(jsonReq('POST', { body: '內部記事只給主辦組織' }), rec(caseId, id));
     const photo = (await json(await postPhoto(jpegForm(), rec(caseId, id)))).data.id as string;
+    await transition(caseId, id, { type: 'complete', cost: 3200, payer: 'lessor' });
+    // 主辦組織自己讀得到內部備註
+    expect((await json(await getList(getReq(), ids(caseId)))).data[0].internalNotes).toHaveLength(1);
     // TEST_PARTY_ID 是案件的出租人關係。以別的組織的身分呼叫，等於屋主以自己的組織讀業者的案件
     asOrg(kit.orgB, TEST_PARTY_ID);
-    const list = (await json(await getList(getReq(), ids(caseId)))).data;
+    const listRes = await getList(getReq(), ids(caseId));
+    const listText = await listRes.clone().text();
+    const list = (await json(listRes)).data;
     expect(list).toHaveLength(1);
-    expect(list[0].internalNotes).toHaveLength(1);
+    expect(list[0].internalNotes).toBeNull();
+    expect(listText).not.toContain('內部記事只給主辦組織');
+    expect(list[0].record).toMatchObject({ cost: 3200, payer: 'lessor' });
+    const oneRes = await getOne(getReq(), rec(caseId, id));
+    expect((await json(oneRes.clone())).data.internalNotes).toBeNull();
+    expect(await oneRes.text()).not.toContain('內部記事只給主辦組織');
     expect((await getPhoto(getReq(), photoCtx(caseId, id, photo))).status).toBe(200);
     expect(await snap(await patchDetails(jsonReq('PATCH', { lessorResponse: '偷改' }), rec(caseId, id)))).toEqual(NOT_FOUND);
     expect(await snap(await transition(caseId, id, { type: 'cancel' }))).toEqual(NOT_FOUND);
@@ -699,6 +709,96 @@ describe('讀取與不洩漏', () => {
     expect(await snap(await postCreate(jsonReq('POST', { description: '偷建' }), ids(caseId)))).toEqual(NOT_FOUND);
     actAs(kit.orgA);
     expect((await json(await getOne(getReq(), rec(caseId, id)))).data.record.lessorResponse).toBe('');
+  });
+
+  it('承租人（以案件成員身分讀）：沒有內部備註，費用、付款方、墊付人、償還方式與日期被濾掉（F4）', async () => {
+    const { caseId, lessees } = await seedCase({ lessees: ['lessee1@example.com', 'co@example.com'] });
+    const lessorPaid = (await createRepair(caseId, { description: '出租人付款' })).record.id;
+    await postNote(jsonReq('POST', { body: '承租人不得看到的備註' }), rec(caseId, lessorPaid));
+    await transition(caseId, lessorPaid, {
+      type: 'complete',
+      cost: 4800,
+      payer: 'lessor',
+      advancedBy: 'lessor',
+      settlementMethod: 'reimbursement',
+      settlementOn: '2099-12-31',
+      repairedBy: '甲水電',
+    });
+    const lessorRecord = (await json(await getOne(getReq(), rec(caseId, lessorPaid)))).data.record;
+    expect(lessorRecord).toMatchObject({ cost: 4800, payer: 'lessor', advancedBy: 'lessor', settlementMethod: 'reimbursement', settlementOn: '2099-12-31' });
+
+    for (const email of ['lessee1@example.com', 'co@example.com']) {
+      asOrg(kit.orgB, lessees[email]);
+      const res = await getList(getReq(), ids(caseId));
+      const text = await res.clone().text();
+      const view = (await json(res)).data[0];
+      expect(view.internalNotes).toBeNull();
+      expect(text).not.toContain('承租人不得看到的備註');
+      expect(view.record).toMatchObject({ state: 'completed', cost: null, payer: null, advancedBy: null, settlementMethod: null, settlementOn: null });
+      expect(text).not.toContain('4800');
+      expect(text).not.toContain('2099-12-31');
+      const one = (await json(await getOne(getReq(), rec(caseId, lessorPaid)))).data;
+      expect(one.record).toMatchObject({ cost: null, payer: null, advancedBy: null, settlementMethod: null, settlementOn: null });
+      expect(one.internalNotes).toBeNull();
+      const meta = (await json(await getList(getReq(), ids(caseId)))).meta;
+      expect(meta).toEqual({ canManage: false, canForward: false });
+    }
+    actAs(kit.orgA);
+  });
+
+  it('承租人：付款方是承租人，或墊付人是承租人時照實回傳費用（民法第 430 條，F4 例外）', async () => {
+    const { caseId, lessees } = await seedCase();
+    const paidByLessee = (await createRepair(caseId, { description: '承租人付款' })).record.id;
+    await transition(caseId, paidByLessee, { type: 'complete', cost: 1500, payer: 'lessee' });
+    const advancedByLessee = (await createRepair(caseId, { description: '承租人墊付' })).record.id;
+    await transition(caseId, advancedByLessee, { type: 'complete', cost: 2600, payer: 'lessor', advancedBy: 'lessee', settlementMethod: 'rent_deduction', settlementOn: '2099-01-31' });
+    const ownerPaid = (await createRepair(caseId, { description: '屋主付款' })).record.id;
+    await transition(caseId, ownerPaid, { type: 'complete', cost: 900, payer: 'owner' });
+    asOrg(kit.orgB, lessees['lessee1@example.com']);
+    const byId = new Map(((await json(await getList(getReq(), ids(caseId)))).data as Array<{ record: Record<string, unknown> }>).map((v) => [v.record.id as string, v.record]));
+    expect(byId.get(paidByLessee)).toMatchObject({ cost: 1500, payer: 'lessee' });
+    expect(byId.get(advancedByLessee)).toMatchObject({ cost: 2600, payer: 'lessor', advancedBy: 'lessee', settlementMethod: 'rent_deduction', settlementOn: '2099-01-31' });
+    expect(byId.get(ownerPaid)).toMatchObject({ cost: null, payer: null });
+    actAs(kit.orgA);
+  });
+
+  it('GET 列表帶 annexRows：合約凍結的設備附件列，序號、名稱、數量與修繕責任（F1）。合約未完成是空陣列', async () => {
+    const { caseId } = await seedCase();
+    const body = await json(await getList(getReq(), ids(caseId)));
+    expect(body.annexRows).toEqual([
+      { rowNo: 0, name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
+      { rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
+    ]);
+    const draft = await seedCase({ contractStatus: 'draft' });
+    expect((await json(await getList(getReq(), ids(draft.caseId)))).annexRows).toEqual([]);
+    const none = await seedCase({ withContract: false });
+    expect((await json(await getList(getReq(), ids(none.caseId)))).annexRows).toEqual([]);
+    // 單筆 GET 不帶這兩個欄位
+    const id = (await createRepair(caseId)).record.id;
+    const one = await json(await getOne(getReq(), rec(caseId, id)));
+    expect(one).not.toHaveProperty('annexRows');
+    expect(one).not.toHaveProperty('meta');
+  });
+
+  it('GET 列表帶 meta：主辦組織 admin 與 staff 能寫，viewer、結案、屋主、別的組織不能（F3）', async () => {
+    const { caseId } = await seedCase();
+    const read = async () => (await json(await getList(getReq(), ids(caseId)))).meta;
+    expect(await read()).toEqual({ canManage: true, canForward: false });
+    asOrg(kit.orgA, TEST_PARTY_ID, 'staff');
+    expect(await read()).toEqual({ canManage: true, canForward: false });
+    asOrg(kit.orgA, TEST_PARTY_ID, 'viewer');
+    expect(await read()).toEqual({ canManage: false, canForward: false });
+    asOrg(kit.orgB, TEST_PARTY_ID);
+    expect(await read()).toEqual({ canManage: false, canForward: false });
+    actAs(kit.orgA);
+    await inA((tx) => tx.query(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [caseId]));
+    expect(await read()).toEqual({ canManage: false, canForward: false });
+  });
+
+  it('GET 列表的 meta：代管案件的主辦組織不能處理（委託事實未載入）但能轉知', async () => {
+    const { caseId } = await seedCase({ businessType: 'managed' });
+    const meta = (await json(await getList(getReq(), ids(caseId)))).meta;
+    expect(meta).toEqual({ canManage: false, canForward: true });
   });
 
   it('轉租案件的所有權人（owner 關係）讀不到', async () => {
