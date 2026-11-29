@@ -20,6 +20,7 @@ import CaseLedgerPanel from './CaseLedgerPanel';
 import CaseInspectionPanel from './inspection/CaseInspectionPanel';
 import CaseRepairPanel from './repairs/CaseRepairPanel';
 import CaseMoveOutPanel from './inspection/CaseMoveOutPanel';
+import MandatorContactPanel from './mandator-contact/MandatorContactPanel';
 import StatusTag from './StatusTag';
 
 // 案件詳情（MIL-115、MIL-184）：套用詳情頁版型。資料由 server component 載入後傳進來，這裡只管版面與操作。
@@ -181,6 +182,9 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
         </Card>
       }
     >
+      {/* 委託人填自己的三個欄位（MIL-212 畫面段乙）：只在屋主的委託管理案件。元件自己讀 API，不是委託人時（404）不畫任何東西 */}
+      {readOnly && record.caseKind === 'management' && <MandatorContactPanel caseId={caseId} />}
+
       {(detail.members.length > 0 || canEdit) && (
         <Card size="small" title={`案件成員 ${activeMembers}`}>
           <Flex vertical gap="middle">

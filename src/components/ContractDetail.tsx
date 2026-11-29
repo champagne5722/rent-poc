@@ -127,6 +127,7 @@ function ContractDetailInner(data: ContractDetailData) {
     events,
     files,
     practitioners,
+    practitionerBadges,
     signatureRecords,
     signingLapses,
     displayCode,
@@ -583,12 +584,23 @@ function ContractDetailInner(data: ContractDetailData) {
                   key: "practitioners",
                   label: "執業人員",
                   children: (
-                    <Lines
-                      lines={Object.values(practitioners).map(
-                        (p) =>
-                          `${p.name}${p.title ? `（${p.title}）` : ""}・${p.entityName}`,
-                      )}
-                    />
+                    <Flex vertical>
+                      {Object.entries(practitioners).map(([slot, p]) => {
+                        const badge = practitionerBadges[slot];
+                        return (
+                          <Flex key={slot} wrap gap={8} align="baseline">
+                            <Typography.Text>
+                              {`${p.name}${p.title ? `（${p.title}）` : ""}・${p.entityName}`}
+                            </Typography.Text>
+                            {badge ? (
+                              <Typography.Text type="secondary">
+                                {badge.display}
+                              </Typography.Text>
+                            ) : null}
+                          </Flex>
+                        );
+                      })}
+                    </Flex>
                   ),
                 },
               ]
