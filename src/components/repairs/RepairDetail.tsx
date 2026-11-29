@@ -32,6 +32,26 @@ import styles from './repairs.module.css';
 
 export type DetailItem = { key: string; label: string; children: ReactNode };
 
+/** 處理過程與完成資料只讀這些欄位，所以承租人端的白名單 view 也能用（MIL-141）。 */
+export type ProcessSource = Pick<
+  RepairRecord,
+  | 'kind'
+  | 'liabilityBasis'
+  | 'lessorNotifiedOn'
+  | 'lessorNotifiedVia'
+  | 'demandOn'
+  | 'demandVia'
+  | 'demandDeadline'
+  | 'lessorRespondedOn'
+  | 'lessorResponse'
+  | 'entryNoticeOn'
+  | 'impactScope'
+  | 'impactFrom'
+  | 'impactTo'
+  | 'lesseeTerminatedOn'
+>;
+export type CompletionSource = Pick<RepairRecord, 'completedOn' | 'repairedBy' | 'cost' | 'payer' | 'advancedBy' | 'settlementMethod' | 'settlementOn'>;
+
 /** 報修人的顯示文字。主辦組織代為登錄時，寫出登錄的人。 */
 export function reporterText(record: Pick<RepairRecord, 'reporterName' | 'reporterRelation'>): string {
   return record.reporterRelation === 'host' ? `${REPORTER_RELATION_LABELS.host}（${record.reporterName}）` : `${record.reporterName}（${REPORTER_RELATION_LABELS[record.reporterRelation]}）`;
@@ -40,7 +60,7 @@ export function reporterText(record: Pick<RepairRecord, 'reporterName' | 'report
 const channelText = (c: RepairRecord['reportChannel'] | null): string | null => (c ? REPAIR_CHANNEL_LABELS[c] : null);
 
 /** 處理過程裡有填的欄位，唯讀顯示用。沒填的不列。 */
-export function processItems(record: RepairRecord): DetailItem[] {
+export function processItems(record: ProcessSource): DetailItem[] {
   // 「已轉知屋主」的紀錄只有轉知與屋主回覆，欄位用轉知的說法
   if (record.kind === 'forwarded_to_owner') {
     const forwardRows: Array<[string, string, string | null]> = [
@@ -72,7 +92,7 @@ export function processItems(record: RepairRecord): DetailItem[] {
 }
 
 /** 完成資料。費用被伺服器濾掉時（承租人端）cost 是 null，整組不顯示。 */
-export function completionItems(record: RepairRecord): DetailItem[] {
+export function completionItems(record: CompletionSource): DetailItem[] {
   const items: DetailItem[] = [];
   if (record.completedOn) items.push({ key: 'completedOn', label: '完成日', children: record.completedOn });
   if (record.repairedBy.trim() !== '') items.push({ key: 'repairedBy', label: '完成人', children: record.repairedBy });
