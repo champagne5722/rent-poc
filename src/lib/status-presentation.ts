@@ -6,7 +6,6 @@
 
 import type { StatutoryCaseKind } from './cases/case-kind';
 import type { CaseState } from './cases/transitions';
-import type { HandoverState } from './handover/transitions';
 import type { CertificateState } from './inspection-certificates/types';
 import type { DocumentCheckResult, OwnershipItemStatus } from './ownership/review-status';
 import type { LicensePhase } from './practice-entities/applicant';
@@ -42,8 +41,6 @@ export interface StatusValues {
    * 包租案件指屋主租給包租業者那一份，轉租案件指包租業者租給承租人那一份，見 cases/case-kind.ts。
    */
   caseKind: StatutoryCaseKind;
-  /** 移交狀態。 */
-  handover: HandoverState;
   /** 審核台項目的狀態。 */
   reviewItem: QueueStatus;
   /** 應收期別的入帳狀態（MIL-125）。逾期是顯示狀態：每日排程已判定逾期，而且期別仍未足額。 */
@@ -127,14 +124,6 @@ const PRESENTATION: { [K in StatusKind]: Record<StatusValues[K], StatusView> } =
     management: { label: '委託管理案件', tone: 'neutral' },
     master_lease: { label: '包租案件', tone: 'neutral' },
     sublease: { label: '轉租案件', tone: 'neutral' },
-  },
-  handover: {
-    draft: { label: '草稿', tone: 'neutral' },
-    owner_confirmed: { label: '等待接收方接手', tone: 'progress' },
-    accepted: { label: '等待生效', tone: 'progress' },
-    released: { label: '交出側已生效', tone: 'warning' },
-    completed: { label: '已完成', tone: 'success' },
-    cancelled: { label: '已取消', tone: 'neutral' },
   },
   reviewItem: {
     open: { label: '待核對', tone: 'progress' },
