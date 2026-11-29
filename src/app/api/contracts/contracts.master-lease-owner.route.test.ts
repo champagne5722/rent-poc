@@ -304,6 +304,20 @@ describe('轉租案件：owner 成員取自包租案件的出租人，租期與�
     expect((await practiceRows('SELECT 1 FROM org.cases WHERE case_kind = $1', ['sublease']))).toHaveLength(0);
   });
 
+  // MIL-211 資料段二乙：包租租期的最後一天（lease_end）已過，擋下。邊界（當天、隔天、台北日期）由 creation.test.ts 與 create-case-kinds.test.ts 鎖定。
+  // 這裡不撥系統時間：申請的有效期也看系統時間，撥到未來會讓申請先失效
+  it('包租租期已屆滿：擋下 409 no_valid_master_lease，回應與包租案件還是草稿相同，沒有留下案件', async () => {
+    const g = await grantMasterLease();
+    const draft = await createMasterLease(g);
+    const noMaster = await snap(await post({ property_id: g.propertyId, case_kind: 'sublease' }));
+    await activateCase(kit, kit.orgA, draft.caseId, { startDate: '2025-01-01', endDate: '2026-01-31' });
+    const expired = await snap(await post({ property_id: g.propertyId, case_kind: 'sublease' }));
+    expect(expired.status).toBe(409);
+    expect(JSON.parse(expired.body).code).toBe('no_valid_master_lease');
+    expect(expired).toEqual(noMaster);
+    expect(await practiceRows('SELECT 1 FROM org.cases WHERE case_kind = $1', ['sublease'])).toHaveLength(0);
+  });
+
   it('包租案件簽完：轉租案件有 owner 成員（屋主），合約的包租期間由包租合約帶入', async () => {
     const { g, master } = await masterLeaseDone();
     const sub = await createSublease(g.propertyId);

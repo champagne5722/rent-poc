@@ -80,7 +80,10 @@ const inOrg = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind
  * 這裡只需要「這個組織在這個單位上有一個包租案件」當轉租案件的事實。
  * contract：目前的合約狀態。`completed` 時合約帶租期。null 是沒有合約。
  */
-async function seedMasterLease(orgId: string, options: { state?: 'draft' | 'active' | 'closed'; contract?: 'completed' | 'draft' | null } = {}): Promise<string> {
+async function seedMasterLease(
+  orgId: string,
+  options: { state?: 'draft' | 'active' | 'closed'; contract?: 'completed' | 'draft' | null; endDate?: string | null } = {},
+): Promise<string> {
   const caseId = newUlid();
   const contractStatus = options.contract === undefined ? 'completed' : options.contract;
   await kit.asOwner(async (db) => {
@@ -95,8 +98,8 @@ async function seedMasterLease(orgId: string, options: { state?: 'draft' | 'acti
         const contractId = newUlid();
         await db.query(
           `INSERT INTO org.contracts (id, org_id, property_id, contract_type, status, fields, signature_fields, case_id)
-           VALUES ($1, $2, NULL, 'master_lease', $3, '{"startDate":"2027-01-01","endDate":"2029-12-31"}'::jsonb, '[]'::jsonb, $4)`,
-          [contractId, orgId, contractStatus, caseId],
+           VALUES ($1, $2, NULL, 'master_lease', $3, $5::jsonb, '[]'::jsonb, $4)`,
+          [contractId, orgId, contractStatus, caseId, JSON.stringify({ startDate: '2027-01-01', endDate: options.endDate === undefined ? '2029-12-31' : (options.endDate ?? '') })],
         );
         await db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
       }
@@ -116,27 +119,7 @@ describe('createLeaseCase：案件種類', () => {
     expect(record).toMatchObject({ kind: 'lease', caseKind: 'lease', businessType: 'self_managed', linkedMasterLeaseCaseId: null });
   });
 
-  it('舊建約路徑：屋主組織建包租案件（過渡旗標），案件沒有業務類型', async () => {
-    const id = await inOrg(kit.orgA, (tx) =>
-      createLeaseCase(
-        tx,
-        { orgId: kit.orgA, orgKind: 'owner', businessType: null, caseKind: 'master_lease', transitionalOwnerHosted: true, lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) },
-        NOW,
-      ),
-    );
-    const record = await inOrg(kit.orgA, (tx) => getCase(tx, id));
-    expect(record).toMatchObject({ caseKind: 'master_lease', businessType: null, kind: 'lease' });
-  });
-
-  it('過渡旗標不放寬代管案件：屋主組織建代管案件仍被擋下', async () => {
-    await expect(
-      inOrg(kit.orgA, (tx) =>
-        createLeaseCase(tx, { orgId: kit.orgA, orgKind: 'owner', businessType: 'managed', transitionalOwnerHosted: true, lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) }, NOW),
-      ),
-    ).rejects.toBeInstanceOf(CaseCreationBlocked);
-  });
-
-  it('屋主組織明傳 master_lease 且沒有過渡旗標：擋下', async () => {
+  it('屋主組織不能主辦包租案件（舊建約路徑的過渡旗標已刪除）：擋下', async () => {
     await expect(
       inOrg(kit.orgA, (tx) =>
         createLeaseCase(tx, { orgId: kit.orgA, orgKind: 'owner', businessType: null, caseKind: 'master_lease', lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) }, NOW),
@@ -234,6 +217,24 @@ describe('createLeaseCase：轉租案件必須連到涵蓋這個租賃單位的�
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
     await expect(inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), NOW))).rejects.toBeInstanceOf(CaseCreationBlocked);
+  });
+
+  // 包租租期的最後一天（lease_end）用台北日期判定：當天能建，隔天起擋下。今天取自傳入的 now，不讀系統時鐘（MIL-211 資料段二乙）
+  it('包租到期日當天（台北日期）能建，隔天起擋下，訊息與沒有包租案件逐字相同', async () => {
+    const withNothing = await blockedMessage(kit.orgA);
+    await seedMasterLease(kit.orgA, { endDate: '2029-12-31' });
+    const lastDay = new Date('2029-12-31T15:59:59Z');
+    const nextDay = new Date('2029-12-31T16:00:00Z');
+    await expect(inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), nextDay))).rejects.toThrow(withNothing);
+    // 清單只有備好的包租案件，被擋下的轉租案件沒有寫入
+    expect(await inOrg(kit.orgA, (tx) => listCaseSummaries(tx))).toHaveLength(1);
+    const id = await inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), lastDay));
+    expect(await inOrg(kit.orgA, (tx) => getCase(tx, id))).toMatchObject({ caseKind: 'sublease' });
+  });
+
+  it('包租合約沒有填迄日：視為已到期，擋下（fail closed）', async () => {
+    await seedMasterLease(kit.orgA, { endDate: null });
+    await expect(inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), NOW))).rejects.toThrow(/有效的包租案件/);
   });
 
   it('包租案件涵蓋的是別的租賃單位：拒絕', async () => {
