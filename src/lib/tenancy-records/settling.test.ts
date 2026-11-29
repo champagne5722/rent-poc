@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { BusinessType, StatutoryCaseKind } from '../cases';
+import { CASE_RULE_VARIANTS, type BusinessType, type StatutoryCaseKind } from '../cases';
 import { HANDOVER_RECORD_STATES, type HandoverRecordState } from './handover-record';
-import { canAdvanceToSettling, type SettlingFacts, type SettlingResult } from './settling';
+import { canAdvanceToSettling, moveOutAwaitsCertificate, type SettlingFacts, type SettlingResult } from './settling';
 
 const RECORD_STATES: (HandoverRecordState | null)[] = [null, ...HANDOVER_RECORD_STATES];
 
 // 規則看案件種類，租賃案件再看業務類型（MIL-198）。包租案件與轉租案件的業務類型是 NULL。
-// 包租案件沿用自管的規則（待法務確認）。
+// 包租案件與租賃代管、轉租案件相同，要等點交證明（條例第 32 條第 1 項第 4 款）。
 interface CaseCombination {
   name: string;
   caseKind: StatutoryCaseKind;
@@ -16,7 +16,7 @@ interface CaseCombination {
 }
 
 const LEASE_SELF: CaseCombination = { name: '租賃自管', caseKind: 'lease', businessType: 'self_managed', selfPath: true };
-const MASTER_LEASE: CaseCombination = { name: '包租', caseKind: 'master_lease', businessType: null, selfPath: true };
+const MASTER_LEASE: CaseCombination = { name: '包租', caseKind: 'master_lease', businessType: null, selfPath: false };
 const LEASE_MANAGED: CaseCombination = { name: '租賃代管', caseKind: 'lease', businessType: 'managed', selfPath: false };
 const SUBLEASE: CaseCombination = { name: '轉租', caseKind: 'sublease', businessType: null, selfPath: false };
 const COMBINATIONS = [LEASE_SELF, MASTER_LEASE, LEASE_MANAGED, SUBLEASE];
@@ -37,8 +37,8 @@ const blocked = (...missing: Extract<SettlingResult, { ok: false }>['missing']):
   missing,
 });
 
-// 租賃自管與包租：只看雙方確認（退租點交的狀態），點交證明不適用。登錄催告後也能推進。
-describe.each([LEASE_SELF, MASTER_LEASE])('canAdvanceToSettling：$name', (combination) => {
+// 租賃自管：只看雙方確認（退租點交的狀態），點交證明不適用。標記視為完成後也能推進。
+describe.each([LEASE_SELF])('canAdvanceToSettling：$name', (combination) => {
   it.each([
     [null, false, blocked('move_out_record_missing')],
     ['draft', false, blocked('lessor_unconfirmed', 'lessee_unconfirmed')],
@@ -62,8 +62,8 @@ describe.each([LEASE_SELF, MASTER_LEASE])('canAdvanceToSettling：$name', (combi
   });
 });
 
-// 租賃代管與轉租：只看點交證明是否完成，雙方在系統內確認不算。登錄催告後也能推進。
-describe.each([LEASE_MANAGED, SUBLEASE])('canAdvanceToSettling：$name', (combination) => {
+// 租賃代管、包租與轉租：只看點交證明是否完成，雙方在系統內確認不算。標記視為完成後也能推進。
+describe.each([LEASE_MANAGED, MASTER_LEASE, SUBLEASE])('canAdvanceToSettling：$name', (combination) => {
   it.each([
     [false, false, blocked('certificate_incomplete')],
     [true, false, ok('certificate_completed')],
@@ -103,5 +103,21 @@ describe('canAdvanceToSettling：全組合', () => {
   it('登錄催告時，缺少的前提不會出現', () => {
     const result = canAdvanceToSettling(facts(LEASE_MANAGED, null, false, true));
     expect(result).toEqual(ok('demand_notice'));
+  });
+});
+
+describe('moveOutAwaitsCertificate：五種規則分類各一案', () => {
+  it.each([
+    ['lease_self_managed', false],
+    ['lease_managed', true],
+    ['master_lease', true],
+    ['sublease', true],
+    ['management', false],
+  ] as const)('%s：%s', (variant, expected) => {
+    expect(moveOutAwaitsCertificate(variant)).toBe(expected);
+  });
+
+  it('涵蓋所有規則分類', () => {
+    expect(CASE_RULE_VARIANTS).toHaveLength(5);
   });
 });

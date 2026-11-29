@@ -62,7 +62,7 @@ const ANNEX = [
   { name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
 ];
 
-type Variant = 'self' | 'sublease';
+type Variant = 'self' | 'sublease' | 'master_lease';
 
 /** 在 orgA 建一個案件、合約與成員。出租人是 actAs 的帳號。回傳案件與承租人的 party ID。 */
 async function seedCase(opts: { state?: string; variant?: Variant | 'management'; lessees?: string[] } = {}): Promise<{ caseId: string; lessees: string[] }> {
@@ -75,6 +75,8 @@ async function seedCase(opts: { state?: string; variant?: Variant | 'management'
       await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, title) VALUES ($1, $2, 'management', $3, '委託管理案件')`, [caseId, orgId, opts.state ?? 'active']);
     } else if (variant === 'sublease') {
       await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, case_kind, title) VALUES ($1, $2, 'lease', $3, 'sublease', '轉租案件')`, [caseId, orgId, opts.state ?? 'active']);
+    } else if (variant === 'master_lease') {
+      await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, case_kind, title) VALUES ($1, $2, 'lease', $3, 'master_lease', '包租案件')`, [caseId, orgId, opts.state ?? 'active']);
     } else {
       await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '某某路 3 樓')`, [caseId, orgId, opts.state ?? 'active']);
     }
@@ -303,6 +305,16 @@ describe('承租人確認退租點交，案件進 settling', () => {
 
   it('轉租案件：確認完成但要等點交證明，案件仍在 move_out', async () => {
     const { caseId, lessees } = await seedCase({ variant: 'sublease' });
+    await postStart(jsonReq('POST'), ids(caseId));
+    const id = await submitted(caseId, 'move_out');
+    asTenant(lessees[0]);
+    const res = await json(await tenantConfirm(jsonReq('POST'), rec(caseId, id)));
+    expect(res.data).toMatchObject({ completed: true, caseAdvanced: false });
+    expect(await caseState(caseId)).toBe('move_out');
+  });
+
+  it('包租案件：確認完成但要等點交證明，案件仍在 move_out（條例第 32 條第 1 項第 4 款）', async () => {
+    const { caseId, lessees } = await seedCase({ variant: 'master_lease' });
     await postStart(jsonReq('POST'), ids(caseId));
     const id = await submitted(caseId, 'move_out');
     asTenant(lessees[0]);

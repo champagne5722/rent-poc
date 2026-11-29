@@ -8,8 +8,8 @@ import { canAdvanceToSettling, DEEMED_COMPLETED_STATE, type HandoverRecordState,
 // 判斷交給純函式 canAdvanceToSettling（src/lib/tenancy-records/settling.ts），不另寫一份規則。
 //
 // 兩個呼叫端：
-// - 承租人全部確認退租點交（confirmInspection）：租賃自管與包租案件，這時就推進。
-//   租賃代管與轉租案件要等點交證明完成（MIL-138），所以這時不推進，result 是 prerequisites_missing。
+// - 承租人全部確認退租點交（confirmInspection）：租賃自管案件，這時就推進。
+//   租賃代管、包租與轉租案件要等點交證明完成（MIL-138），所以這時不推進，result 是 prerequisites_missing。
 // - 出租方標記視為完成（markDeemedCompleted）：催告路徑，任何案件種類都能推進。
 // - MIL-138 段二：點交證明全員完成之後，呼叫 advanceCaseAfterMoveOutInspection(tx, { caseId, certificateCompleted: true })。
 //

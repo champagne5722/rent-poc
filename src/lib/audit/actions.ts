@@ -138,6 +138,17 @@ export const AUDIT_ACTIONS = [
   'move_out.cancel', // 出租方取消退租，案件回 active。payload 放案件 ID
   'inspection.demand_notice', // 出租方記催告。payload 放案件 ID、催告 ID 與送達方式
   'inspection.deem_complete', // 出租方標記視為完成（條例第 12 條第 1 項）。payload 放案件 ID 與依據的催告 ID
+
+  // 修繕紀錄（MIL-133）：payload 只放紀錄 ID、狀態、欄位名稱、費用與付款方，不放報修內容、備註與檔名。
+  // 代操作（代管業者代屋主處理）時 payload 多一個 onBehalf: true
+  'repair.create', // 建立修繕紀錄（承租人報修或出租方登錄）。payload 放紀錄 ID、報修人關係、是否連結設備附件列與照片張數
+  'repair.update', // 改處理過程的欄位。payload 放紀錄 ID 與被改的欄位名稱
+  'repair.start', // 開始處理。payload 放紀錄 ID
+  'repair.complete', // 完成。payload 放紀錄 ID、費用與付款方
+  'repair.cancel', // 取消未完成的紀錄。payload 放紀錄 ID
+  'repair.forward', // 代管業者記「已轉知屋主」。payload 放紀錄 ID 與關聯的修繕紀錄 ID
+  'repair.photo_add', // 新增照片。payload 放紀錄 ID、照片 ID 與位元組數，不放檔名
+  'repair.note_add', // 新增內部備註。payload 放紀錄 ID 與備註 ID，不放內容
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

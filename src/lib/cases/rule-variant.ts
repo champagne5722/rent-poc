@@ -50,8 +50,9 @@ export function caseRuleVariantOf(facts: CaseRuleFacts): CaseRuleVariant {
 }
 
 /**
- * 案件由管理業者經手：有管理人員簽章的點交證明與退還證明，社宅代管旗標適用，退租要等點交證明完成。
+ * 案件由管理業者經手：有管理人員簽章的點交證明與退還證明，社宅代管旗標適用。
  * 租賃代管與轉租案件是。租賃自管與包租案件沿用自管的規則，不是（包租案件的沿用待法務確認）。
+ * 退租點交確認後要不要等點交證明，另看 moveOutAwaitsCertificate（tenancy-records/settling.ts），包租案件也要等。
  */
 export function isManagerOperated(variant: CaseRuleVariant): boolean {
   return variant === 'lease_managed' || variant === 'sublease';

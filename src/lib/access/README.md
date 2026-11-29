@@ -100,6 +100,7 @@
 | `ledger.record_payment`、`ledger.record_deposit` | 登錄入帳確認與押金分錄 |
 | `ledger.send_overdue_reminder` | ADR-0023 決議 7 收租範圍，P0-09 沒有這一列 |
 | `repair.manage`、`repair.report` | 建立與處理修繕紀錄，承租人限報修 |
+| `repair.read`、`repair.forward` | 讀修繕紀錄（主辦組織全部角色與出租人、承租人、共同承租人，轉租的所有權人否），與代管業者記「已轉知屋主」（MIL-133）。`repair.forward` 只開給代管案件的主辦組織寫入角色，不查委託範圍：委託範圍不含修繕時，業者不能處理修繕（`repair.manage` 被拒），但能記轉知 |
 | `inspection.confirm` | 確認點交 |
 | `inspection.read`、`inspection.record` | 讀點交紀錄，與建立、改草稿、送出、出租方補充（MIL-135，事實檔 F1）。承租人沒有 `inspection.record`，只有確認與補充。`inspection.record` 是 `inspection` 範圍的代操作 |
 | `move_out.start` | 發起退租，ADR-0016 決議 7 與 ADR-0023 決議 7 |
