@@ -108,7 +108,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
     // 帳務設定（MIL-123）：主辦組織與唯讀的屋主版本看得到。能不能編輯由 API 回傳的旗標決定
     ...(showLedger ? [{ key: 'ledger', label: '帳務設定', children: <CaseLedgerPanel caseId={caseId} /> }] : []),
     ...(showLedger && record.caseKind !== 'management' ? [{ key: 'repairs', label: '修繕紀錄', children: <CaseRepairPanel caseId={caseId} caseState={record.state} readOnly={readOnly} members={detail.members} /> }] : []),
-    ...(showLedger ? [{ key: 'inspection', label: '入住點交', children: <CaseInspectionPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} canWrite={!readOnly && detail.isHost} members={detail.members} /> }] : []),
+    ...(showLedger ? [{ key: 'inspection', label: '入住點交', children: <CaseInspectionPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} /> }] : []),
     // 退租點交（MIL-136）：委託管理案件沒有退租，不顯示。發起、取消、催告與視為完成都在這一區
     ...(showLedger && record.caseKind !== 'management' ? [{ key: 'move_out', label: '退租點交', children: <CaseMoveOutPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} /> }] : []),
     ...(detail.events.length > 0
