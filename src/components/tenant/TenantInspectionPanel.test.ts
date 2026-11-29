@@ -5,6 +5,7 @@ import { App as AntApp } from 'antd';
 import { describe, expect, it, vi } from 'vitest';
 import type { HandoverComparison } from '@/lib/tenancy-records/compare';
 import { INSPECTION_TEXT, MOVE_OUT_TEXT } from '@/lib/labels/inspection-labels';
+import { EXTERNAL_COMPLETION_TEXT } from '@/lib/labels/inspection-external-completion-labels';
 import { TENANT_INSPECTION_TEXT } from '@/lib/labels/tenant-inspection-labels';
 import type { TenantCaseDetail } from '@/lib/tenant/types';
 import type { TenantInspectionTabData } from '@/lib/tenant/inspection-tab';
@@ -275,6 +276,50 @@ describe('點交證明的狀態列', () => {
   it('不放產出、送簽、撤回、放棄的按鈕', () => {
     const html = confirmedOut([certificate({ state: 'completed', completedAt: '2026-12-02T02:00:00.000Z' })]);
     for (const label of ['產出點交證明', '送簽', '撤回', '放棄']) expect(html).not.toContain(`<span>${label}`);
+  });
+});
+
+describe('證明在系統外完成（MIL-254 畫面段）', () => {
+  const EXTERNAL = { completedOn: '2026-11-28', recordedAt: '2026-11-29T03:00:00.000Z' };
+  const recorded = (caseState = 'settling') =>
+    render({
+      views: [moveOut('confirmed', { confirmations: [me()], extra: { certificateExternalCompletion: EXTERNAL } })],
+      certificates: [certificate({ state: 'lapsed', lapseReason: 'voided', lapsedAt: '2026-12-03T02:00:00.000Z' })],
+      caseKind: 'lease',
+      businessType: 'managed',
+      caseState: caseState as TenantInspectionBodyProps['caseState'],
+    });
+
+  it('顯示「證明在系統外完成」與完成日期', () => {
+    const html = recorded();
+    expect(html).toContain(`>${TENANT_INSPECTION_TEXT.certificateTitle}<`);
+    expect(html).toContain(EXTERNAL_COMPLETION_TEXT.title);
+    expect(html).toContain(`${EXTERNAL_COMPLETION_TEXT.recordCompletedOn}：2026-11-28`);
+    expect(html).toContain(EXTERNAL_COMPLETION_TEXT.partyDetail);
+  });
+
+  it('不顯示備註、記錄時間與掃描檔，也沒有下載連結', () => {
+    const html = recorded();
+    expect(html).not.toContain(EXTERNAL_COMPLETION_TEXT.recordRecordedAt);
+    expect(html).not.toContain(EXTERNAL_COMPLETION_TEXT.recordScan);
+    expect(html).not.toContain('external-completion');
+    expect(html).not.toContain('signed-pdf');
+  });
+
+  it('取代原本的證明狀態：不再寫已失效與等待出租人重新產出', () => {
+    const html = recorded();
+    expect(html).not.toContain(TENANT_INSPECTION_TEXT.certificateLapsed);
+    expect(html).not.toContain(TENANT_INSPECTION_TEXT.certificateNone);
+  });
+
+  it('沒有記錄時行為不變', () => {
+    const html = render({ views: [moveOut('confirmed', { confirmations: [me()] })], certificates: [certificate()], caseKind: 'lease', businessType: 'managed', caseState: 'move_out' });
+    expect(html).not.toContain(EXTERNAL_COMPLETION_TEXT.title);
+    expect(html).toContain(TENANT_INSPECTION_TEXT.certificateSigning);
+  });
+
+  it('不寫「視為完成」', () => {
+    expect(recorded()).not.toContain('證明視為完成');
   });
 });
 

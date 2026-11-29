@@ -179,7 +179,15 @@ export function InspectionPanelBody({
         awaitsCertificate={kind === 'move_out' && awaitsCertificate(caseKind, businessType)}
         hasCertificate={hasCertificate(caseKind, businessType)}
         certificateSlot={
-          <InspectionCertificateSection caseId={caseId} inspectionId={record.id} kind={kind} caseKind={caseKind} caseState={caseState} canWrite={canWrite} />
+          <InspectionCertificateSection
+            caseId={caseId}
+            inspectionId={record.id}
+            kind={kind}
+            caseKind={caseKind}
+            caseState={caseState}
+            canWrite={canWrite}
+            externalSummary={view.certificateExternalCompletion}
+          />
         }
         demandActions={showDemandActions ? <MoveOutDemandActions caseId={caseId} view={view} onChanged={onChanged} today={today} /> : undefined}
       />

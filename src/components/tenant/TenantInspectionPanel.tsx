@@ -92,7 +92,12 @@ function KindSection({ kind, caseState, ...props }: TenantInspectionBodyProps & 
             hasCertificate={kind === 'move_out' && hasCertificate(caseKind, businessType)}
             certificateSlot={
               kind === 'move_out' ? (
-                <TenantCertificateLine caseId={caseId} certificate={certificateOfInspection(certificates, view.record.id)} titleId={`${view.record.id}-certificate-title`} />
+                <TenantCertificateLine
+                  caseId={caseId}
+                  certificate={certificateOfInspection(certificates, view.record.id)}
+                  titleId={`${view.record.id}-certificate-title`}
+                  externalCompletion={view.certificateExternalCompletion}
+                />
               ) : undefined
             }
             waitingDetail={waitingDetailOf(view, caseState)}
