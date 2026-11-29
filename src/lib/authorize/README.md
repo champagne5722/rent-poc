@@ -56,6 +56,12 @@ response body 不含原因碼。原因碼在 `Forbidden.reason`，只給內部�
 
 `authorize()` 不寫稽核事件。拒絕時交易整個回滾，事件跟著消失；寫入還會鎖住這個組織的鏈頭，被濫用時拖慢正常寫入。成員被移出後的拒絕已由 `auth.membership_rejected` 記錄（P0-02 AC6）。代操作的允許由呼叫端寫稽核，用 `grant.onBehalf`。
 
+### 代操作事實的載入（MIL-212 資料段二）
+
+`loadCaseFacts` 對租賃代管案件載入 `onBehalf`，條件是：動作表標了 `onBehalfScope`、目前身分是主辦組織的成員、交易是組織脈絡（案件成員的交易沒有組織脈絡，不載入）。
+資料來源只有 `registry.on_behalf_mandate(案件 ID)`（定義者函式）與業者自己的資格查詢，不讀業者能直接寫的欄位當唯一依據。
+規則不對時回 `null`，`decideAccess` 回 `no_mandate_link`，對外與案件不存在同一個回應。清單存的 `handover` 換成動作表的 `inspection`（`accessScopesOfStored`）。
+
 ## MIL-115 要從哪裡接
 
 兩個接線處都在 `load-facts.ts`，檔內有標記：
