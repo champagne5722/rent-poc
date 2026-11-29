@@ -31,3 +31,13 @@ route 把 `Forbidden` 轉成 `caseNotFound()`：別人的案件、不存在的�
 ## 承租人換 email
 
 出租人或受託人所屬組織在後台案件詳情的成員分頁按「更新 email」，呼叫 `PATCH /api/cases/[id]/members/[memberId]`，經 `authorize(case_member.manage)`。`replaceTenantMemberEmail`（`src/lib/case-store/commands.ts`）在同一個交易內：關閉舊成員列的 `valid_period`（不刪列）、以新 email 找或建 party、加一列同關係的新成員、寫案件事件 `member_replaced` 與稽核 `case_member.replace_email`（payload 只放 ID）。不改 `control.parties.email`，不改合約內的乙方 email。舊 email 的 party 下一個請求就失去成員資格，沒有其他承租人案件時 session 失效。
+
+## 承租人端回應的白名單（MIL-141，安全相關）
+
+承租人端的點交與修繕 route 不直接回 repository 的 view，一律經 `src/lib/tenant/views.ts` 的 mapper（`toTenantInspectionView`、`toTenantRepairView`、`toTenantInspectionSupplement`、`toTenantInspectionPhoto`）。mapper 逐欄位複製，repository 的 view 多了新欄位時，承租人端不會自動多出來。`views.test.ts` 與 `tenant-writes.route.test.ts` 固定鍵集合。
+
+- 去掉：所有別人的 party ID（建立人、處理人、報修人、確認的人）、內部備註、租賃單位 ID、催告的記錄人姓名、`canDeemCompleted`。
+- 改成布林：修繕的 `reportedByMe`、確認進度的 `isMe`。畫面靠它判斷「我是不是已確認」「這筆是不是我報的」。
+- 保留名字：共同承租人、處理人與補充紀錄作者的顯示名。
+- 費用、付款方、墊付人、償還方式與日期：付款方或墊付人是承租人自己時才回傳（`withholdCostForLessee`）。
+- 新動作 `inspection.supplement`：結算中也能新增補充紀錄。標示不同意時通知主辦組織（站內）。

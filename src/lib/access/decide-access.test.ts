@@ -267,6 +267,11 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     ],
     states: { lease: ['active', 'move_out'], management: [] },
   },
+  // 承租人新增補充紀錄（MIL-141）：只有承租人與共同承租人，結算中也允許，結案後否。主辦組織、出租人、屋主都否
+  'inspection.supplement': {
+    personas: ['self.lessee', 'self.co_lessee', 'managed.lessee', 'sublease.lessee'],
+    states: { lease: OPERATING, management: [] },
+  },
   // 讀點交紀錄（MIL-135）：與讀帳務同一批人，不含所有權人與經紀業者、簽章人員
   'inspection.read': {
     personas: [
@@ -948,6 +953,7 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       'repair.read',
       'repair.forward',
       'inspection.confirm',
+      'inspection.supplement',
       'inspection.read',
       'inspection.record',
       'inspection_certificate.read',
@@ -983,7 +989,7 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       擬約與送簽: ['contract.draft_send'],
       登錄入帳確認與押金分錄: ['ledger.record_payment', 'ledger.record_deposit'],
       建立與處理修繕紀錄: ['repair.manage', 'repair.report', 'repair.read', 'repair.forward'],
-      確認點交: ['inspection.confirm'],
+      確認點交: ['inspection.confirm', 'inspection.supplement'],
       建立與送出點交紀錄: ['inspection.record', 'inspection.read'],
       產出與送簽點交證明: ['inspection_certificate.issue', 'inspection_certificate.read'],
       退租催告與視為完成: ['inspection.demand_notice', 'inspection.deem_complete', 'move_out.cancel'],

@@ -474,7 +474,7 @@ describe('承租人確認', () => {
     const body = (await json(res)).data;
     expect(body).toMatchObject({ alreadyConfirmed: false, completed: true });
     expect(body.view.record).toMatchObject({ state: 'confirmed', confirmedAt: expect.any(String) });
-    expect(body.view.confirmations).toEqual([expect.objectContaining({ partyId: lessees['lessee1@example.com'], relation: 'lessee' })]);
+    expect(body.view.confirmations).toEqual([{ partyName: '承租人1', relation: 'lessee', confirmedAt: expect.any(String), isMe: true }]);
     expect(await auditActions()).toEqual(expect.arrayContaining(['inspection.confirm', 'inspection.complete']));
 
     // 出租方改內容：route 先擋（409）。資料庫的觸發器也擋，直接寫 SQL 也過不去

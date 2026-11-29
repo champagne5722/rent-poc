@@ -37,7 +37,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 
 ### 沒有案件的物件
 
-案件表還沒有（MIL-115）。案件動作對沒有案件的物件，依動作表的 `uncased` 欄位改用組織層動作：`contract.read` 對應 `uncased_contract.read`（所有角色），合約寫入類動作對應 `uncased_contract.write`（admin、staff，viewer 被拒）。沒有 `uncased` 欄位的動作（`ledger.*`、`repair.*`、`inspection.confirm`、`move_out.start`、`move_out.cancel`、`inspection.demand_notice`、`inspection.deem_complete`、`deposit.dispute`、`handover.initiate`、`case_member.manage`、`report.read_owner`、`case.read_summary`）沒有案件就回 `no_case`，不會因為是 admin 而放行。
+案件表還沒有（MIL-115）。案件動作對沒有案件的物件，依動作表的 `uncased` 欄位改用組織層動作：`contract.read` 對應 `uncased_contract.read`（所有角色），合約寫入類動作對應 `uncased_contract.write`（admin、staff，viewer 被拒）。沒有 `uncased` 欄位的動作（`ledger.*`、`repair.*`、`inspection.confirm`、`inspection.supplement`、`move_out.start`、`move_out.cancel`、`inspection.demand_notice`、`inspection.deem_complete`、`deposit.dispute`、`handover.initiate`、`case_member.manage`、`report.read_owner`、`case.read_summary`）沒有案件就回 `no_case`，不會因為是 admin 而放行。
 
 ## 拒絕怎麼對外回應（`response.ts`）
 
