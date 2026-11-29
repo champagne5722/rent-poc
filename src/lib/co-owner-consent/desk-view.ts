@@ -105,13 +105,14 @@ const FIELD_FALLBACK: Record<ReviewFormField | EndFormField, string> = {
   requestedOn: '請填當事人通知平台的日期',
 };
 
-const HAS_CJK = /[一-鿿]/;
+/** 中文訊息而且沒有英文欄位名稱，才直接給營運者看。 */
+const READABLE = (text: string): boolean => /[一-鿿]/.test(text) && !/[A-Za-z]/.test(text);
 
 /** API 的欄位錯誤對到畫面欄位。訊息已經是中文就照用，否則用欄位的固定訊息。 */
 export function fieldErrorFromApi(field: string | undefined, message: string | undefined): FormError<ReviewFormField | EndFormField> | null {
   const mapped = field ? FIELD_OF_API[field] : undefined;
   if (!mapped) return null;
-  return { field: mapped, message: message && HAS_CJK.test(message) ? message : FIELD_FALLBACK[mapped] };
+  return { field: mapped, message: message && READABLE(message) ? message : FIELD_FALLBACK[mapped] };
 }
 
 /** 退回的 body：只有原因碼。 */
