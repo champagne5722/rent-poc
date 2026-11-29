@@ -53,5 +53,6 @@ export function noticeParagraphsFor(practiceName: string): string[] {
 export const PAPER_LINK_INVALID_MESSAGE = '連結無效或已失效，請向業者索取新的連結';
 
 export const PAPER_NOTICE_STALE_MESSAGE = '個資告知已更新，請重新整理頁面並閱讀後再回答';
+export const PAPER_STATEMENT_STALE_MESSAGE = '確認文字已更新，請重新整理頁面後再確認';
 export const PAPER_BAD_ANSWER_MESSAGE = '請求的內容不正確';
 export const PAPER_PROCESSING_FAILED_MESSAGE = '處理時發生錯誤，請稍後再按一次';

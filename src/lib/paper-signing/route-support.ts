@@ -1,7 +1,14 @@
 import { jsonError } from '../http';
 import type { SigningEvent, SigningProviderId } from '../signing-module/provider';
 import type { AnswerResult } from './public';
-import { PAPER_BAD_ANSWER_MESSAGE, PAPER_LINK_INVALID_MESSAGE, PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from './texts';
+import {
+  PAPER_BAD_ANSWER_MESSAGE,
+  PAPER_LINK_INVALID_MESSAGE,
+  PAPER_NOTICE_STALE_MESSAGE,
+  PAPER_NOTICE_VERSION,
+  PAPER_STATEMENT_STALE_MESSAGE,
+  PAPER_STATEMENT_VERSION,
+} from './texts';
 
 // 公開確認入口的 route 共用部分（MIL-248）。
 
@@ -47,12 +54,12 @@ export async function parseAnswerBody(request: Request, answer: 'confirmed' | 'd
   const body = raw as Record<string, unknown>;
   if (typeof body.noticeVersion !== 'string') return { ok: false, response: badAnswer() };
   if (body.noticeVersion !== PAPER_NOTICE_VERSION) {
-    return { ok: false, response: badAnswer('個資告知已更新，請重新整理頁面並閱讀後再回答', 'notice_stale') };
+    return { ok: false, response: badAnswer(PAPER_NOTICE_STALE_MESSAGE, 'notice_stale') };
   }
   if (answer === 'confirmed') {
     if (typeof body.statementVersion !== 'string') return { ok: false, response: badAnswer() };
     if (body.statementVersion !== PAPER_STATEMENT_VERSION) {
-      return { ok: false, response: badAnswer('確認文字已更新，請重新整理頁面後再確認', 'statement_stale') };
+      return { ok: false, response: badAnswer(PAPER_STATEMENT_STALE_MESSAGE, 'statement_stale') };
     }
     return { ok: true, noticeVersion: body.noticeVersion, statementVersion: body.statementVersion };
   }

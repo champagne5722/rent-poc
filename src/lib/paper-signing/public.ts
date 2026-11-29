@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ControlTx } from '../pg/with-tx';
 import { hashConfirmationCode } from './code';
-import { PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from './texts';
 
 // 公開的確認入口的資料層（MIL-248，migration 0122）。沒有登入、沒有組織脈絡，只用 control 交易。
 // 全部經 org schema 的定義者函式，函式依碼的雜湊找出組織，無效的原因一律回零列（這裡回 null）。
@@ -138,6 +137,3 @@ export async function readScanLocation(tx: ControlTx, code: string): Promise<Sca
   const r = rows[0];
   return r ? { objectKey: r.object_key, sha256: r.sha256, byteSize: Number(r.byte_size) } : null;
 }
-
-/** 目前有效的文字版本。route 用它檢查請求帶的版本。 */
-export const CURRENT_TEXT_VERSIONS = { notice: PAPER_NOTICE_VERSION, statement: PAPER_STATEMENT_VERSION } as const;
