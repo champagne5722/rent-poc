@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   deriveAttention,
+  deriveMandatorCases,
   deriveOverview,
   EMPTY_FILTER,
   filterRows,
@@ -8,6 +9,7 @@ import {
   type OverviewRow,
   type LeaseCaseFact,
   type MandateCaseFact,
+  type MandatorCaseFact,
   type OverviewFacts,
   type PracticeEntityFact,
   type RequestFact,
@@ -73,6 +75,7 @@ function facts(o: Partial<OverviewFacts> = {}): OverviewFacts {
     ownerOrgUnitIds: [],
     leaseCases: [],
     mandateCases: [],
+    mandatorCases: [],
     practiceEntities: [PM],
     requests: [],
     asOf: '2026-11-08T09:00:00+08:00',
@@ -578,5 +581,57 @@ describe('deriveOverview：屋主送出的申請', () => {
     const rows = deriveOverview(f, TODAY).rows;
     expect(rows).toHaveLength(1);
     expect(rows[0].request?.requestId).toBe('r');
+  });
+});
+
+describe('deriveMandatorCases（MIL-252）', () => {
+  const mc = (caseId: string, o: Partial<MandatorCaseFact> = {}): MandatorCaseFact => ({
+    caseId,
+    state: 'active',
+    practiceName: PM.name,
+    validUntil: '2027-06-30',
+    contactFilled: null,
+    ...o,
+  });
+
+  it('沒有案件時兩組都是空的', () => {
+    expect(deriveMandatorCases(facts())).toEqual({ current: [], closed: [] });
+  });
+
+  it('進行中的案件依生效中、簽署中、草稿排序，已終止與已到期的另成一組，已放棄的不列', () => {
+    const list = deriveMandatorCases(
+      facts({
+        mandatorCases: [
+          mc('M1', { state: 'draft' }),
+          mc('M2', { state: 'terminated' }),
+          mc('M3', { state: 'signing' }),
+          mc('M4', { state: 'active' }),
+          mc('M5', { state: 'expired' }),
+          mc('M6', { state: 'aborted' }),
+        ],
+      }),
+    );
+    expect(list.current.map((c) => c.caseId)).toEqual(['M4', 'M3', 'M1']);
+    expect(list.closed.map((c) => c.caseId)).toEqual(['M2', 'M5']);
+  });
+
+  it('連結是屋主的案件頁', () => {
+    expect(deriveMandatorCases(facts({ mandatorCases: [mc('M1')] })).current[0].href).toBe('/owner/cases/M1');
+  });
+
+  it('只有草稿而且 contactFilled 是 false 才待填寫；true 與讀不到（null）不標示', () => {
+    const pending = (state: MandatorCaseFact['state'], contactFilled: boolean | null) =>
+      deriveMandatorCases(facts({ mandatorCases: [mc('M1', { state, contactFilled })] })).current[0].pendingFill;
+    expect(pending('draft', false)).toBe(true);
+    expect(pending('draft', true)).toBe(false);
+    expect(pending('draft', null)).toBe(false);
+    expect(pending('active', false)).toBe(false);
+    expect(pending('signing', false)).toBe(false);
+  });
+
+  it('不影響單位的列與統計：委託管理案件不是租賃案件', () => {
+    const base = facts({ units: [unit('u1')] });
+    const withCases = facts({ units: [unit('u1')], mandatorCases: [mc('M1')] });
+    expect(deriveOverview(withCases, TODAY)).toEqual(deriveOverview(base, TODAY));
   });
 });

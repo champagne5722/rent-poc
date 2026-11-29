@@ -106,6 +106,24 @@ export type MandateCaseFact = {
   unitIds: string[];
 };
 
+/**
+ * 屋主是委託人（mandator）的委託管理案件（MIL-252）。只有屋主自己是成員的案件，由成員讀取政策給出。
+ * 不含租賃單位、合約內容與業者的內部資料。已放棄的案件不讀。
+ */
+export type MandatorCaseFact = {
+  caseId: string;
+  state: MandateCaseState;
+  /** 受託業者的名稱：案件的來源申請是屋主自己送出的申請時才有，其他情況是 null。 */
+  practiceName: string | null;
+  /** 委託期間的迄日，YYYY-MM-DD。合約送簽時才寫進案件，之前是 null。 */
+  validUntil: string | null;
+  /**
+   * 委託人是否已填三個欄位（戶籍地址、通訊地址、聯絡電話）。
+   * 只在案件是草稿而且讀得到目前的合約時有值；其他情況是 null，畫面不標示。
+   */
+  contactFilled: boolean | null;
+};
+
 /** 屋主送出的申請在總覽顯示的狀態（P3）。待屋主確認與已收回的申請不上列。 */
 export type OverviewRequestStatus = 'pending_practice' | 'accepted' | 'completed' | 'declined' | 'ended' | 'expired';
 
@@ -136,6 +154,8 @@ export type OverviewFacts = {
   ownerOrgUnitIds: string[];
   leaseCases: LeaseCaseFact[];
   mandateCases: MandateCaseFact[];
+  /** 屋主是委託人的委託管理案件（MIL-252）。與 mandateCases 不同：這裡是屋主自己的案件，不是委託標的。 */
+  mandatorCases: MandatorCaseFact[];
   practiceEntities: PracticeEntityFact[];
   /** 屋主自己送出的申請。 */
   requests: RequestFact[];
@@ -356,6 +376,45 @@ function summarize(rows: readonly OverviewRow[], asOf: string, finance: FinanceA
     finance,
     asOf,
     revokedManagers: [...revoked.values()],
+  };
+}
+
+// ─── 委託管理案件 ───────────────────────────────────────────────────
+
+/** 總覽「委託管理」區塊的一列。 */
+export type MandatorCaseItem = MandatorCaseFact & {
+  /** 點選後前往屋主的案件頁 `/owner/cases/[id]`。 */
+  href: string;
+  /** 草稿而且委託人還沒填三個欄位：標示「待填寫資料」。讀不到合約時不標示。 */
+  pendingFill: boolean;
+};
+
+export type MandatorCaseList = {
+  /** 草稿、簽署中與生效中的案件。 */
+  current: MandatorCaseItem[];
+  /** 已終止與已到期的案件。預設收合，不隱藏。 */
+  closed: MandatorCaseItem[];
+};
+
+/** 進行中的委託管理案件的排序，越前面越優先。 */
+const MANDATOR_CURRENT_ORDER: readonly MandateCaseState[] = ['active', 'signing', 'draft'];
+
+const MANDATOR_CLOSED_STATES: ReadonlySet<MandateCaseState> = new Set(['terminated', 'expired']);
+
+/**
+ * 由事實推導總覽的「委託管理」區塊（MIL-252）。已放棄的案件不列。
+ * 沒有任何案件時兩組都是空的，畫面不出現這個區塊。
+ */
+export function deriveMandatorCases(facts: Pick<OverviewFacts, 'mandatorCases'>): MandatorCaseList {
+  const items = facts.mandatorCases
+    .filter((c) => c.state !== 'aborted')
+    .map((c): MandatorCaseItem => ({ ...c, href: ownerCaseHref(c.caseId), pendingFill: c.state === 'draft' && c.contactFilled === false }));
+  const byId = (a: MandatorCaseItem, b: MandatorCaseItem) => a.caseId.localeCompare(b.caseId);
+  return {
+    current: items
+      .filter((c) => !MANDATOR_CLOSED_STATES.has(c.state))
+      .sort((a, b) => MANDATOR_CURRENT_ORDER.indexOf(a.state) - MANDATOR_CURRENT_ORDER.indexOf(b.state) || byId(a, b)),
+    closed: items.filter((c) => MANDATOR_CLOSED_STATES.has(c.state)).sort(byId),
   };
 }
 

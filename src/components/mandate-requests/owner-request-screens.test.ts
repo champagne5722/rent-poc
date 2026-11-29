@@ -322,3 +322,26 @@ describe('業者端的畫面不得因屋主的進度而不同（ADR-0028 決議 
     expect(list).not.toMatch(/owner-steps|OwnerRequestSteps|\.progress\b/);
   });
 });
+
+describe('前往案件的連結（MIL-252）', () => {
+  const accepted = (): OwnerMandateRequest =>
+    ownerRequest({ status: 'accepted', progress: 'submitted', submitted_at: '2026-11-11T02:00:00.000Z', accepted_at: '2026-11-12T02:00:00.000Z', unit_ids: ['U1'], draft: null, deadline: null });
+  const render = (request: OwnerMandateRequest, caseId?: string | null) =>
+    renderToStaticMarkup(createElement(OwnerRequestFlow, { request, options: null, onChange: () => undefined, initialNotice: AGREED_NOTICE, ...(caseId === undefined ? {} : { caseId }) }));
+
+  it('業者建立案件後，已接受的申請顯示「前往案件」，連到屋主的案件頁', () => {
+    const html = render(accepted(), 'CASE1');
+    expect(html).toContain('>前往案件<');
+    expect(html).toContain('href="/owner/cases/CASE1"');
+  });
+
+  it('業者還沒建立案件時沒有連結', () => {
+    expect(render(accepted(), null)).not.toContain('前往案件');
+    expect(render(accepted())).not.toContain('前往案件');
+  });
+
+  it('已完成的申請也顯示連結', () => {
+    const html = render({ ...accepted(), status: 'completed' }, 'CASE1');
+    expect(html).toContain('href="/owner/cases/CASE1"');
+  });
+});
