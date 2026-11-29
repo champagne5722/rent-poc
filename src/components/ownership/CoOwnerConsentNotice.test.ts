@@ -65,3 +65,21 @@ describe('CoOwnerConsentNotice：簽約人不在所有權部', () => {
     expect(html).not.toContain(CONSENT_STATUTE);
   });
 });
+
+describe('CoOwnerConsentNotice：前往上傳同意書的連結（MIL-227 畫面段乙）', () => {
+  const evaluation = evaluateConsent({ rows: consentRows([[1, 2], [1, 2]]), signerRowNo: 1, coveredRowNos: [] });
+  const withLink = renderToStaticMarkup(createElement(CoOwnerConsentNotice, { notice: consentNoticeOfEvaluation(evaluation), uploadHref: '/contracts/K1#co-owner-consent' }));
+
+  it('傳 uploadHref 時，最後一句之後有連結，指到合約詳情的面板', () => {
+    expect(withLink).toContain('<a href="/contracts/K1#co-owner-consent">前往上傳同意書</a>');
+  });
+
+  it('不傳 uploadHref（建約精靈）維持純文字，沒有連結', () => {
+    expect(render([[1, 2], [1, 2]])).not.toContain('前往上傳同意書');
+  });
+
+  it('簽約人不在所有權部時沒有最後一句，也沒有連結', () => {
+    const html = renderToStaticMarkup(createElement(CoOwnerConsentNotice, { notice: consentNoticeSignerNotOnRoster(), uploadHref: '/contracts/K1#co-owner-consent' }));
+    expect(html).not.toContain('前往上傳同意書');
+  });
+});

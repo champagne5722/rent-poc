@@ -1,14 +1,18 @@
 // 共有人同意門檻的說明（MIL-226 畫面段）。建約精靈的確認頁與合約詳情頁（草稿）共用。
 // 文字由 src/lib/ownership/consent-notice.ts 組好，這裡只排版。不提供聯絡方式、輸入對方 email 的欄位或通知對方的按鈕。
-// 上傳共有人同意書的入口由 MIL-227 提供，這一段只放文字。
+// 上傳共有人同意書的面板是 CoOwnerConsentPanel（MIL-227 畫面段乙）。合約詳情頁傳 uploadHref 時，說明的最後多一個連結「前往上傳同意書」。
+// 建約精靈裡不傳 uploadHref，維持純文字。
 import { Alert } from 'antd';
+import Link from 'next/link';
 import type { ConsentNotice } from '@/lib/ownership/consent-notice';
 import styles from './CoOwnerConsentNotice.module.css';
 
 /** 送簽按鈕的 aria-describedby 指向這個 id。同一頁只會有一則說明。 */
 export const CO_OWNER_CONSENT_NOTICE_ID = 'co-owner-consent-notice';
 
-export default function CoOwnerConsentNotice({ notice }: { notice: ConsentNotice }) {
+export const UPLOAD_LINK_LABEL = '前往上傳同意書';
+
+export default function CoOwnerConsentNotice({ notice, uploadHref }: { notice: ConsentNotice; uploadHref?: string }) {
   return (
     <div id={CO_OWNER_CONSENT_NOTICE_ID} className={styles.wrap} data-consent-code={notice.code}>
       <Alert
@@ -38,6 +42,11 @@ export default function CoOwnerConsentNotice({ notice }: { notice: ConsentNotice
               </>
             )}
             {notice.closing && <p className={styles.line}>{notice.closing}</p>}
+            {notice.closing && uploadHref && (
+              <p className={styles.line}>
+                <Link href={uploadHref}>{UPLOAD_LINK_LABEL}</Link>
+              </p>
+            )}
           </div>
         }
       />
