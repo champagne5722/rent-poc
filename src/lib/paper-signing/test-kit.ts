@@ -15,7 +15,7 @@ export const SNAPSHOT: ConfirmationSnapshot = {
   party_a_title: '出租人',
   party_a_name: '林屋主',
   party_b_title: '承租人',
-  party_b_name: '王租客',
+  party_b_name: '王小明',
   property_address: '台北市大安區測試路 1 號',
   seat_title: '承租人',
 };

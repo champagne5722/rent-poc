@@ -290,7 +290,7 @@ describe('公開入口的回應', () => {
       partyATitle: '出租人',
       partyAName: '林屋主',
       partyBTitle: '承租人',
-      partyBName: '王租客',
+      partyBName: '王小明',
       propertyAddress: '台北市大安區測試路 1 號',
       signedOn: '2026-11-01',
       seatTitle: '承租人',
