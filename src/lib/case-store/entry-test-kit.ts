@@ -313,3 +313,44 @@ export async function grantPropertyToPractice(
   });
   return { propertyId, unitId, ownerPropertyId, requestId };
 }
+
+/**
+ * 讓一個已存在的代管租賃案件有一份有效的委託（MIL-245）。凍結規則上線後，主辦組織對代管租賃案件的寫入都要有有效的委託，
+ * 直接用 SQL 植入的代管案件（沒有申請與委託管理案件）會被擋下。這個函式備好真正生效的委託（申請已完成、委託管理案件生效中、
+ * 清單有這個單位），並把租賃案件的租賃單位改成受託的單位。業者組織還沒備好執業主體時，順便備好。
+ * 回傳的 `mandate.caseId` 是委託管理案件，終止它就讓租賃案件的委託失效。
+ */
+export async function attachValidMandate(
+  kit: RouteDb,
+  input: { practiceOrgId: string; leaseCaseId: string; scopes?: string[]; mandatorPartyId?: string; validUntil?: string | null },
+): Promise<{ granted: GrantedProperty; mandate: ActiveMandate }> {
+  const hasEntity = await kit.asOwner(
+    async (db) => (await db.query('SELECT 1 FROM registry.practice_entities WHERE org_id = $1', [input.practiceOrgId])).rows.length > 0,
+  );
+  if (!hasEntity) await seedPracticeOrg(kit, { orgId: input.practiceOrgId });
+  const mandatorPartyId = input.mandatorPartyId ?? newUlid();
+  // 申請記錄送出者，外鍵指向 control.parties，所以委託人要先存在
+  await kit.asOwner((db) =>
+    db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '測試委託人') ON CONFLICT (id) DO NOTHING`, [
+      mandatorPartyId,
+      `mandator-${mandatorPartyId.toLowerCase()}@example.com`,
+    ]),
+  );
+  const granted = await grantPropertyToPractice(kit, { practiceOrgId: input.practiceOrgId, kind: 'management', submittedByPartyId: mandatorPartyId });
+  const mandate = await activateMandate(kit, {
+    practiceOrgId: input.practiceOrgId,
+    granted,
+    mandatorPartyId,
+    scopes: input.scopes ?? ['repair', 'handover', 'rent_collection', 'deposit_management'],
+    validUntil: input.validUntil ?? null,
+  });
+  await kit.asOwner(async (db) => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [input.practiceOrgId]);
+    try {
+      await db.query('UPDATE org.cases SET rental_unit_id = $2 WHERE id = $1', [input.leaseCaseId, granted.unitId]);
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+  });
+  return { granted, mandate };
+}

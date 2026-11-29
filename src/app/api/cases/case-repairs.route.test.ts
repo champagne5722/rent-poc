@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
+import { attachValidMandate } from '@/lib/case-store/entry-test-kit';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
@@ -79,6 +80,11 @@ interface SeedOptions {
   annex?: unknown[];
   withContract?: boolean;
   withUnit?: boolean;
+  /**
+   * 代管租賃案件的委託（MIL-245 的凍結規則：主辦組織的寫入要有有效的委託）。
+   * `no_repair`（預設）：有效的委託，範圍不含修繕。`full`：有效的委託，範圍含修繕。`none`：沒有委託，案件被凍結。
+   */
+  mandate?: 'no_repair' | 'full' | 'none';
 }
 
 const ANNEX = [
@@ -130,6 +136,11 @@ async function seedCase(opts: SeedOptions = {}): Promise<{ caseId: string; lesse
       }
     }
   });
+  if (opts.businessType === 'managed' && (opts.kind ?? 'lease') === 'lease' && !opts.caseKind && opts.mandate !== 'none') {
+    const scopes = opts.mandate === 'full' ? ['repair', 'handover', 'rent_collection', 'deposit_management'] : ['handover', 'rent_collection', 'deposit_management'];
+    const attached = await attachValidMandate(kit, { practiceOrgId: orgId, leaseCaseId: caseId, scopes });
+    unitId = attached.granted.unitId;
+  }
   return { caseId, lessees, unitId };
 }
 
@@ -238,7 +249,7 @@ describe('POST /api/cases/[id]/repairs：主辦組織登錄修繕紀錄', () => 
   });
 
   it('租賃代管案件沒有生效中的委託：代管業者不能處理修繕，回應與案件不存在逐位元相同（範圍含與不含修繕的對照在 on-behalf.route.test.ts）', async () => {
-    const { caseId } = await seedCase({ businessType: 'managed' });
+    const { caseId } = await seedCase({ businessType: 'managed', mandate: 'none' });
     expect(await snap(await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId)))).toEqual(NOT_FOUND);
   });
 
@@ -606,23 +617,30 @@ describe('POST /api/cases/[id]/repair-forwards：已轉知屋主', () => {
     expect((await json(patch)).code).toBe('not_a_repair');
   });
 
-  it('代管業者不能處理修繕時（委託事實未載入），仍能記轉知', async () => {
+  it('委託範圍不含修繕時，代管業者不能處理修繕，仍能記轉知', async () => {
     const { caseId } = await seedCase({ businessType: 'managed' });
     expect(await snap(await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId)))).toEqual(NOT_FOUND);
     expect((await postForward(jsonReq('POST', { description: 'x' }), ids(caseId))).status).toBe(201);
   });
 
+  it('委託無效（沒有生效中的委託）時，連記轉知也被凍結，回應與案件不存在逐位元相同（MIL-245）', async () => {
+    const { caseId } = await seedCase({ businessType: 'managed', mandate: 'none' });
+    expect(await snap(await postForward(jsonReq('POST', { description: 'x' }), ids(caseId)))).toEqual(NOT_FOUND);
+    expect(await snap(await postForward(jsonReq('POST', { description: 'x' }), ids(newUlid())))).toEqual(NOT_FOUND);
+    expect(await auditActions()).toEqual([]);
+  });
+
   it('可以指向同一個案件的修繕紀錄；指向不存在、別案件或另一筆轉知紀錄是 400', async () => {
-    const { caseId } = await seedCase({ businessType: 'managed' });
+    const { caseId, unitId } = await seedCase({ businessType: 'managed' });
     const other = await seedCase({ businessType: 'managed' });
-    // 代管案件的修繕紀錄由承租人報修，這裡直接寫一筆來當被指向的對象
+    // 代管案件的修繕紀錄由承租人報修，這裡直接寫一筆來當被指向的對象。紀錄的租賃單位必須與案件相同（觸發器）
     const repairId = newUlid();
     const otherRepairId = newUlid();
     await inA(async (tx) => {
-      for (const [id, c] of [[repairId, caseId], [otherRepairId, other.caseId]] as const) {
+      for (const [id, c, unit] of [[repairId, caseId, unitId], [otherRepairId, other.caseId, other.unitId]] as const) {
         await tx.query(
-          `INSERT INTO org.repair_records (id, org_id, case_id, reporter_party_id, reporter_relation, description, created_by_party_id) VALUES ($1, $2, $3, $4, 'host', '承租人報修', $4)`,
-          [id, kit.orgA, c, TEST_PARTY_ID],
+          `INSERT INTO org.repair_records (id, org_id, case_id, rental_unit_id, reporter_party_id, reporter_relation, description, created_by_party_id) VALUES ($1, $2, $3, $4, $5, 'host', '承租人報修', $5)`,
+          [id, kit.orgA, c, unit, TEST_PARTY_ID],
         );
       }
     });
@@ -795,10 +813,11 @@ describe('讀取與不洩漏', () => {
     expect(await read()).toEqual({ canManage: false, canForward: false });
   });
 
-  it('GET 列表的 meta：代管案件的主辦組織不能處理（委託事實未載入）但能轉知', async () => {
+  it('GET 列表的 meta：代管案件的主辦組織在委託範圍不含修繕時不能處理但能轉知；委託無效時兩者都不能', async () => {
     const { caseId } = await seedCase({ businessType: 'managed' });
-    const meta = (await json(await getList(getReq(), ids(caseId)))).meta;
-    expect(meta).toEqual({ canManage: false, canForward: true });
+    expect((await json(await getList(getReq(), ids(caseId)))).meta).toEqual({ canManage: false, canForward: true });
+    const frozen = await seedCase({ businessType: 'managed', mandate: 'none' });
+    expect((await json(await getList(getReq(), ids(frozen.caseId)))).meta).toEqual({ canManage: false, canForward: false });
   });
 
   it('轉租案件的所有權人（owner 關係）讀不到', async () => {

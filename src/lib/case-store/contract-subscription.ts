@@ -8,7 +8,7 @@ import { queueOwnerNoticeOnCompletion } from '../sublease-owner-notice/queue';
 import { isLeaseFamilyContract, type Contract } from '../types';
 import { addCaseMember } from './commands';
 import { dispatch } from './dispatch';
-import { findOrCreateParty, getCaseSourceRequestId, normalizePartyEmail, updateLeaseTerms } from './repository';
+import { findOrCreateParty, getCaseSourceRequestId, normalizePartyEmail, setMandateValidUntil, updateLeaseTerms } from './repository';
 
 // 案件對合約的訂閱（ADR-0016 決議 11，MIL-115）：送簽、全員完成、拒簽、撤回。
 // 由 contract-signing.ts 的合約訂閱者在自己的方法內呼叫，用簽署模組給的 tx，與合約轉移、簽署進度同一個交易。
@@ -17,12 +17,16 @@ import { findOrCreateParty, getCaseSourceRequestId, normalizePartyEmail, updateL
 // - 不開交易，不呼叫外部 API。
 // - 案件拒絕某個事件時，合約的轉移照常提交，案件寫 input_rejected 事件（dispatch 負責）。法律事實優先。
 // - state_version 衝突時丟 CaseVersionConflict，整個交易回滾，由 webhook 的 inbox 重試。
-// - 合約沒有案件（遷移前、執業主體組織的合約、委託管理合約）時什麼都不做。
+// - 合約沒有案件（遷移前、執業主體組織的合約）時什麼都不做。
 
 /** 合約送簽成功：案件 draft → signing，同步租期，承租人依乙方 email 找或建 party 並加為 lessee。 */
 export async function onContractSentForCase(tx: OrgTx, contract: Contract, now: Date = new Date()): Promise<void> {
   const caseId = await getContractCaseId(tx, contract.id);
   if (caseId === null) return;
+
+  // 委託管理合約：把委託期間的迄日寫進案件的 valid_until，到期的計時器才有東西可掃（MIL-245）。
+  // 必須在轉移之前寫：案件離開草稿之後，觸發器 cases_valid_until_freeze 不讓改
+  if (contract.contract_type === 'management') await syncMandateValidUntil(tx, caseId, contract.fields.termEnd, now);
 
   await dispatch(tx, caseId, { type: 'contract_sent', contractId: contract.id }, { now });
   // 案件來自申請時，標記申請的合約已送出（MIL-239、MIL-212）：接受後 30 天沒送約會失效的規則不再適用。
@@ -49,6 +53,14 @@ export async function onContractSentForCase(tx: OrgTx, contract: Contract, now: 
   if (normalizePartyEmail(fields.tenantEmail) === null) return;
   const partyId = await findOrCreateParty(tx, fields.tenantEmail, fields.tenantName);
   await addCaseMember(tx, caseId, { partyId, relation: 'lessee' }, { now });
+}
+
+/** 委託期間的迄日是 `YYYY-MM-DD` 而且是真實存在的日期時才寫。格式不符不擋送簽：到期的計時器對沒有期限的案件不動作。 */
+async function syncMandateValidUntil(tx: OrgTx, caseId: string, termEnd: unknown, now: Date): Promise<void> {
+  if (typeof termEnd !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(termEnd)) return;
+  const parsed = new Date(`${termEnd}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== termEnd) return;
+  await setMandateValidUntil(tx, caseId, termEnd, now);
 }
 
 /** 簽署模組回報的結果 → 案件輸入。某位簽署人簽完（還有下一位）不影響案件，回 null。 */

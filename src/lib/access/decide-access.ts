@@ -10,6 +10,7 @@ import {
   type CaseVariant,
   type OrgActionRule,
 } from './actions';
+import { requiresValidMandate } from './mandate-freeze';
 import type {
   AccessDecision,
   AccessDenyReason,
@@ -33,7 +34,7 @@ const deny =(reason: AccessDenyReason): AccessDecision => ({ allowed: false, rea
 export function decideAccess(facts: AccessFacts, action: ActionId): AccessDecision {
   if (!Object.hasOwn(ACTIONS, action)) return deny('unknown_action');
   const rule = ACTIONS[action];
-  return rule.scope === 'org' ? decideOrgAction(facts, rule) : decideCaseAction(facts, rule);
+  return rule.scope === 'org' ? decideOrgAction(facts, rule) : decideCaseAction(facts, rule, action);
 }
 
 function decideOrgAction(facts: AccessFacts, rule: OrgActionRule): AccessDecision {
@@ -47,7 +48,7 @@ function variantOf(c: CaseAccessFacts): CaseVariant {
   return c.kind === 'lease' ? caseRuleVariantOf({ caseKind: c.caseKind, businessType: c.businessType }) : 'management';
 }
 
-function decideCaseAction(facts: AccessFacts, rule: CaseActionRule): AccessDecision {
+function decideCaseAction(facts: AccessFacts, rule: CaseActionRule, action: ActionId): AccessDecision {
   const c = facts.caseFacts;
   if (c === null) return deny('no_case');
   if (!c.isHostOrgMember && c.relations.length === 0) return deny('not_a_member');
@@ -61,7 +62,7 @@ function decideCaseAction(facts: AccessFacts, rule: CaseActionRule): AccessDecis
 
   let firstDenial: AccessDecision | null = null;
   for (const via of paths) {
-    const decision = checkPath(facts, c, rule, variant, via);
+    const decision = checkPath(facts, c, rule, action, variant, via);
     if (decision.allowed) return decision;
     firstDenial ??= decision;
   }
@@ -72,6 +73,7 @@ function checkPath(
   facts: AccessFacts,
   c: CaseAccessFacts,
   rule: CaseActionRule,
+  action: ActionId,
   variant: CaseVariant,
   via: CasePath,
 ): AccessDecision {
@@ -85,12 +87,24 @@ function checkPath(
   if (rule.effect === 'write' && TERMINAL_CASE_STATES.includes(c.state)) return deny('case_closed_read_only');
   if (!rule.states.includes(c.state)) return deny('state_not_allowed');
 
+  const isManagedHost = via === 'host_org' && variant === 'lease_managed' && c.kind === 'lease';
   const isOnBehalf = via === 'host_org' && variant === 'lease_managed' && rule.onBehalfScope !== null;
   if (isOnBehalf && c.kind === 'lease') {
     const failure = checkOnBehalf(c.onBehalf, rule.onBehalfScope);
     if (failure !== null) return deny(failure);
+  } else if (isManagedHost && requiresValidMandate(action, rule)) {
+    // 凍結（MIL-245）：委託無效時，主辦組織對代管租賃案件的寫入動作全部拒絕，例外見 mandate-freeze.ts
+    const failure = checkMandateValid(c.onBehalf);
+    if (failure !== null) return deny(failure);
   }
   return { allowed: true, via, onBehalf: isOnBehalf };
+}
+
+/** 凍結規則只問委託有沒有效：事實是 `null`（`registry.on_behalf_mandate` 回零列）就是無效。不查委託範圍與業者資格。 */
+function checkMandateValid(facts: OnBehalfFacts | null): AccessDenyReason | null {
+  if (facts === null) return 'no_mandate_link';
+  if (!facts.mandateCaseActive) return 'mandate_not_active';
+  return null;
 }
 
 /** 代操作四個條件（ADR-0023 決議 7）。依條件 1、2、3、4 的順序回傳第一個不成立的原因。 */

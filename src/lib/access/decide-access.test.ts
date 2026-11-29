@@ -16,6 +16,8 @@ import {
   ACTION_IDS,
   actionForUncasedObject,
   decideAccess,
+  MANDATE_FREEZE_EXEMPT_ACTIONS,
+  requiresValidMandate,
   type AccessDecision,
   type AccessFacts,
   type ActionId,
@@ -349,6 +351,11 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
   'management.read_mandator_contact': {
     personas: ['mgmt.mandator'],
     states: { lease: [], management: ALL_MGMT_STATES },
+  },
+  // 終止委託管理（MIL-245）：受託人的管理員與委託人，只在生效中。受託人的 staff、viewer 與其他關係都不能，租賃案件沒有這個動作
+  'mandate.terminate': {
+    personas: ['mgmt.host_admin', 'mgmt.mandator'],
+    states: { lease: [], management: ['active'] },
   },
   // 合約生命週期動作（MIL-108）：與擬約送簽同一批人，只差允許的案件狀態。
   // 撤回與拒簽後案件回 draft（cases README），所以複製為新草稿在 draft。
@@ -728,10 +735,11 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
     expect(decideAccess(facts, 'ledger.record_payment').allowed).toBe(true);
   });
 
-  it('非代操作的動作不查委託：擬約送簽與讀取在 onBehalf 是 null 時仍允許', () => {
-    expect(decideAccess(managedHost(null, 'draft'), 'contract.draft_send').allowed).toBe(true);
+  it('非代操作的動作不查委託範圍與業者資格：委託有效時，擬約送簽與成員管理在範圍為空時仍允許；讀取在 onBehalf 是 null 時仍允許', () => {
+    const noScopes: OnBehalfFacts = { ...FULL_MANDATE, mandateScopes: [], practiceEntityVerified: false, hasSignableManager: false };
+    expect(decideAccess(managedHost(noScopes, 'draft'), 'contract.draft_send').allowed).toBe(true);
+    expect(decideAccess(managedHost(noScopes), 'case_member.manage').allowed).toBe(true);
     expect(decideAccess(managedHost(null), 'contract.read').allowed).toBe(true);
-    expect(decideAccess(managedHost(null), 'case_member.manage').allowed).toBe(true);
   });
 
   it('代操作條件只適用租賃代管案件的主辦組織，租賃自管、包租與轉租案件的主辦組織不查', () => {
@@ -801,10 +809,14 @@ describe('修繕的處理者（MIL-133 決定 4、7）', () => {
     expect(decideAccess(leaseFacts(MANAGED, { onBehalf: null }), 'repair.manage')).toEqual({ allowed: false, reason: 'no_mandate_link' });
   });
 
-  it('代管案件：委託範圍不含修繕時，代管業者仍能記「已轉知屋主」，不查委託', () => {
-    for (const onBehalf of [NO_REPAIR_SCOPE, null, FULL_MANDATE]) {
+  it('代管案件：委託範圍不含修繕時，代管業者仍能記「已轉知屋主」，不查委託範圍', () => {
+    for (const onBehalf of [NO_REPAIR_SCOPE, FULL_MANDATE]) {
       expect(decideAccess(leaseFacts(MANAGED, { onBehalf }), 'repair.forward')).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
     }
+  });
+
+  it('代管案件：委託無效（onBehalf 是 null）時，連「已轉知屋主」也被凍結（MIL-245）', () => {
+    expect(decideAccess(leaseFacts(MANAGED, { onBehalf: null }), 'repair.forward')).toEqual({ allowed: false, reason: 'no_mandate_link' });
   });
 
   it('「已轉知屋主」只有代管業者的寫入角色：唯讀成員、自管與轉租的主辦組織、屋主、承租人都不能記', () => {
@@ -850,6 +862,109 @@ describe('修繕的處理者（MIL-133 決定 4、7）', () => {
     expect(closed('repair.report')).toEqual({ allowed: false, reason: 'case_closed_read_only' });
     expect(closed('repair.forward')).toEqual({ allowed: false, reason: 'case_closed_read_only' });
     expect(closed('repair.read').allowed).toBe(true);
+  });
+});
+
+describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () => {
+  const managedHostFacts = (state: CaseState, onBehalf: OnBehalfFacts | null, role: OrgRole = 'admin'): AccessFacts => ({
+    orgRole: role,
+    caseFacts: { kind: 'lease', state: state as LeaseCaseState, caseKind: 'lease', businessType: 'managed', isHostOrgMember: true, relations: [], onBehalf },
+  });
+
+  /** 租賃代管案件的主辦組織路徑能執行的案件動作，依讀寫分。 */
+  const managedHostActions = ACTION_IDS.filter((id) => {
+    const rule = ACTIONS[id];
+    return rule.scope === 'case' && (rule.hostRoles as Partial<Record<CaseRuleVariant, readonly OrgRole[]>>).lease_managed !== undefined;
+  });
+  const isWrite = (id: ActionId) => ACTIONS[id].effect === 'write';
+  const firstState = (id: ActionId): CaseState => {
+    const rule = ACTIONS[id];
+    if (rule.scope !== 'case') throw new Error('unreachable');
+    return rule.states.find((s) => !['closed', 'aborted', 'terminated', 'expired'].includes(s)) ?? rule.states[0];
+  };
+
+  it('例外清單是 case.close 與 case.release，凍結只管寫入', () => {
+    expect([...MANDATE_FREEZE_EXEMPT_ACTIONS].sort()).toEqual(['case.close', 'case.release']);
+    const sample = ACTIONS['case_member.manage'];
+    expect(requiresValidMandate('case_member.manage', sample)).toBe(true);
+    expect(requiresValidMandate('case.close', sample)).toBe(false);
+    expect(requiresValidMandate('case.release', sample)).toBe(false);
+    expect(requiresValidMandate('case.read_summary', ACTIONS['case.read_summary'])).toBe(false);
+  });
+
+  it('例外清單裡已在動作表的動作必須是寫入動作（讀取不需要列例外）', () => {
+    for (const id of MANDATE_FREEZE_EXEMPT_ACTIONS) {
+      if (Object.hasOwn(ACTIONS, id)) expect(isWrite(id as ActionId), id).toBe(true);
+    }
+  });
+
+  it('租賃代管案件的主辦組織寫入動作至少有一批，包含漏洞原本漏掉的 case_member.manage', () => {
+    const writes = managedHostActions.filter(isWrite);
+    expect(writes.length).toBeGreaterThan(10);
+    expect(writes).toEqual(expect.arrayContaining(['case_member.manage', 'contract.draft_send', 'handover.initiate', 'repair.forward', 'repair.manage', 'ledger.record_payment']));
+  });
+
+  const writeRows = managedHostActions
+    .filter((id) => isWrite(id) && !MANDATE_FREEZE_EXEMPT_ACTIONS.has(id))
+    .map((id) => [id] as const);
+
+  it.each(writeRows)('%s：委託無效（onBehalf 是 null）時主辦組織被拒，回 no_mandate_link', (id) => {
+    expect(decideAccess(managedHostFacts(firstState(id), null), id)).toEqual({ allowed: false, reason: 'no_mandate_link' });
+  });
+
+  it.each(writeRows)('%s：委託有效時主辦組織照原本的規則通過', (id) => {
+    expect(decideAccess(managedHostFacts(firstState(id), FULL_MANDATE), id).allowed).toBe(true);
+  });
+
+  it('委託管理案件不在生效中（mandateCaseActive 是 false）時，沒有範圍的寫入動作回 mandate_not_active', () => {
+    expect(decideAccess(managedHostFacts('active', { ...FULL_MANDATE, mandateCaseActive: false }), 'case_member.manage')).toEqual({
+      allowed: false,
+      reason: 'mandate_not_active',
+    });
+  });
+
+  it('凍結只問委託有沒有效，不查範圍與業者資格：沒有範圍的動作在範圍為空時仍通過', () => {
+    const emptyScopes: OnBehalfFacts = { ...FULL_MANDATE, mandateScopes: [], practiceEntityVerified: false, hasSignableManager: false };
+    expect(decideAccess(managedHostFacts('active', emptyScopes), 'case_member.manage').allowed).toBe(true);
+  });
+
+  it.each(managedHostActions.filter((id) => !isWrite(id)).map((id) => [id] as const))('%s：讀取不受凍結影響，委託無效時仍通過', (id) => {
+    expect(decideAccess(managedHostFacts(firstState(id), null, 'staff'), id).allowed).toBe(true);
+  });
+
+  it('寫入動作在終態仍回 case_closed_read_only（終態檢查排在凍結之前）', () => {
+    expect(decideAccess(managedHostFacts('closed', null), 'case_member.manage')).toEqual({ allowed: false, reason: 'case_closed_read_only' });
+  });
+
+  it('例外：寫入動作在例外清單裡，委託無效時主辦組織仍通過（用動作表裡已有的例外動作檢查）', () => {
+    const present = [...MANDATE_FREEZE_EXEMPT_ACTIONS].filter((id) => Object.hasOwn(ACTIONS, id) && managedHostActions.includes(id as ActionId));
+    for (const id of present) {
+      expect(decideAccess(managedHostFacts(firstState(id as ActionId), null), id as ActionId).allowed, id).toBe(true);
+    }
+  });
+
+  it('案件成員路徑不受凍結影響：屋主的修繕與確認點交、承租人的報修在委託無效時照常通過', () => {
+    const member = (relation: CaseMemberRelation, role: OrgRole | null): AccessFacts => ({
+      orgRole: role,
+      caseFacts: { kind: 'lease', state: 'active', caseKind: 'lease', businessType: 'managed', isHostOrgMember: false, relations: [relation], onBehalf: null },
+    });
+    expect(decideAccess(member('lessor', 'staff'), 'repair.manage').allowed).toBe(true);
+    expect(decideAccess(member('lessor', 'staff'), 'inspection.confirm').allowed).toBe(true);
+    expect(decideAccess(member('lessee', null), 'repair.report').allowed).toBe(true);
+    expect(decideAccess(member('lessee', null), 'inspection.confirm').allowed).toBe(true);
+    expect(decideAccess(member('lessee', null), 'inspection.supplement').allowed).toBe(true);
+  });
+
+  it('其他案件變體的主辦組織不受凍結影響：租賃自管、包租、轉租與委託管理案件沒有委託事實也能寫', () => {
+    for (const spec of [SELF, MASTER_LEASE, SUBLEASE]) {
+      const facts: AccessFacts = {
+        orgRole: 'staff',
+        caseFacts: { kind: 'lease', state: 'active', ...spec, isHostOrgMember: true, relations: [], onBehalf: null },
+      };
+      expect(decideAccess(facts, 'case_member.manage'), JSON.stringify(spec)).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
+    }
+    const management: AccessFacts = { orgRole: 'staff', caseFacts: { kind: 'management', state: 'active', isHostOrgMember: true, relations: [] } };
+    expect(decideAccess(management, 'case_member.manage').allowed).toBe(true);
   });
 });
 

@@ -591,3 +591,17 @@ export async function caseHasContracts(tx: OrgTx, caseId: string): Promise<boole
   const { rows } = await tx.query('SELECT 1 FROM org.contracts WHERE case_id = $1 LIMIT 1', [caseId]);
   return rows.length > 0;
 }
+
+/**
+ * 委託管理案件的委託期間最後一天（MIL-245）：送簽委託管理合約時，從合約的 `termEnd` 寫進 `valid_until`。
+ * 只在案件還是草稿時寫：案件離開草稿之後觸發器不讓改（0119 cases_valid_until_freeze）。
+ * 呼叫端必須在 `contract_sent` 轉移之前呼叫，案件才還在草稿。回是否有寫入。
+ */
+export async function setMandateValidUntil(tx: OrgTx, caseId: string, validUntil: string, now: Date): Promise<boolean> {
+  const { rows } = await tx.query(
+    `UPDATE org.cases SET valid_until = $2::date, updated_at = $3
+      WHERE id = $1 AND kind = 'management' AND state = 'draft' RETURNING id`,
+    [caseId, validUntil, now.toISOString()],
+  );
+  return rows.length > 0;
+}

@@ -22,4 +22,15 @@ export const managementMandatorActions = {
     relations: { management: ['mandator'] },
     onBehalfScope: null,
   },
+  // 終止委託管理（MIL-245）：案件在生效中才能終止，終止立刻生效，沒有終止日。
+  // 受託的業者只有管理員能終止（終止是重大動作）。委託人（屋主）是案件成員，走 withCaseMemberTx。
+  // 平台只記錄終止，不判斷事由合不合法。不是委託管理案件的變體沒有列，所以不允許（回應與案件不存在相同）。
+  'mandate.terminate': {
+    scope: 'case',
+    effect: 'write',
+    states: ['active'],
+    hostRoles: { management: ['admin'] },
+    relations: { management: ['mandator'] },
+    onBehalfScope: null,
+  },
 } as const satisfies Record<string, ActionRule>;
