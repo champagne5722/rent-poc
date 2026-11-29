@@ -6,7 +6,9 @@
 import type { CoOwnerConsentKind, CoOwnerConsentStatus } from '../types';
 import {
   CHECK_FAILED_MESSAGES,
+  END_REASON_LABELS,
   RECHECK_MESSAGES,
+  REJECT_REASON_LABELS,
   SCOPE_NOTE_MAX,
   isEndReason,
   isRejectReason,
@@ -27,6 +29,19 @@ export function consentStatusOf(preview: { resolution: 'withdrawn' | 'verified' 
   if (preview.resolution === 'rejected') return 'rejected';
   if (preview.resolution === 'withdrawn') return 'withdrawn';
   return 'pending_review';
+}
+
+/**
+ * 已結案的同意書在核對頁顯示的原因。退回顯示退回原因，失效顯示失效原因，其餘狀態沒有。
+ * 原因碼不在固定清單內（或沒有碼）時回 null，不顯示碼本身。
+ */
+export function closedReasonText(
+  status: CoOwnerConsentStatus,
+  codes: { rejectReason: string | null; endedReason: string | null },
+): { label: string; text: string } | null {
+  if (status === 'rejected' && isRejectReason(codes.rejectReason)) return { label: '退回原因', text: REJECT_REASON_LABELS[codes.rejectReason] };
+  if (status === 'ended' && isEndReason(codes.endedReason)) return { label: '失效原因', text: END_REASON_LABELS[codes.endedReason] };
+  return null;
 }
 
 /** 核對項。key 對應 API 的核對欄位（snake_case）。 */

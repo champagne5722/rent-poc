@@ -1,5 +1,5 @@
 import type { FileStore } from '../file-store';
-import { openConsentFile } from '../co-owner-consent/repository';
+import { listConsents, openConsentFile } from '../co-owner-consent/repository';
 import { validateDecisionForm, validateEndForm, type DecisionFormError } from '../co-owner-consent/review';
 import type { OrgTx } from '../pg/with-tx';
 import { deskTicket } from '../practice-entities/ticket';
@@ -86,6 +86,10 @@ export interface CoOwnerPreview {
   /** 待核對是 null，否則是事件的結果。 */
   resolution: 'withdrawn' | 'verified' | 'rejected' | null;
   ended: boolean;
+  /** 退回時的固定原因碼（REJECT_REASONS），其他狀態是 null。只有原因碼，沒有範圍備註。 */
+  rejectReason: string | null;
+  /** 失效時的固定原因碼（END_REASONS），其他狀態是 null。 */
+  endedReason: string | null;
   /** 現在能不能通過。null 是可以通過，否則是重驗的問題碼（RECHECK_MESSAGES）。 */
   problem: string | null;
   /** 物件地址，核對「房屋門牌」用。 */
@@ -104,16 +108,26 @@ export interface CoOwnerPreview {
 
 export type PreviewResult = { status: 'ok'; preview: CoOwnerPreview; header: CoOwnerReviewHeader } | { status: 'not_found' };
 
-async function previewIn(tx: OrgTx, consentId: string): Promise<RawPreview> {
+interface PreviewIn {
+  raw: RawPreview;
+  rejectReason: string | null;
+  endedReason: string | null;
+}
+
+async function previewIn(tx: OrgTx, consentId: string): Promise<PreviewIn> {
   const { rows } = await tx.query<{ p: RawPreview }>('SELECT registry.preview_co_owner_consent($1) AS p', [consentId]);
-  return rows[0].p;
+  const raw = rows[0].p;
+  if (raw.status !== 'ok' || !raw.contract_id) return { raw, rejectReason: null, endedReason: null };
+  // 退回與失效的原因碼：org.list_co_owner_consents 在營運者脈絡內只回固定原因碼，不回範圍備註與核對文字
+  const own = (await listConsents(tx, raw.contract_id)).find((c) => c.id === consentId);
+  return { raw, rejectReason: own?.reject_reason ?? null, endedReason: own?.ended_reason ?? null };
 }
 
 /** 核對表單用的預覽（唯讀）。先在平台脈絡讀標頭，再進登錄方的組織讀同意書與重驗結果。 */
 export async function previewCoOwnerConsentFlow(runs: OperatorRuns, itemId: string): Promise<PreviewResult> {
   const header = await runs.platform(deskTicket('co-owner', itemId), (tx) => getCoOwnerReviewHeader(tx, itemId));
   if (!header) return { status: 'not_found' };
-  const raw = await runs.inOrg(header.claimantOrgId, deskTicket('co-owner-preview', itemId), (tx) => previewIn(tx, header.consentId));
+  const { raw, rejectReason, endedReason } = await runs.inOrg(header.claimantOrgId, deskTicket('co-owner-preview', itemId), (tx) => previewIn(tx, header.consentId));
   if (raw.status !== 'ok') return { status: 'not_found' };
   return {
     status: 'ok',
@@ -126,6 +140,8 @@ export async function previewCoOwnerConsentFlow(runs: OperatorRuns, itemId: stri
       uploadedAt: new Date(raw.uploaded_at!).toISOString(),
       resolution: raw.resolution ?? null,
       ended: raw.ended === true,
+      rejectReason,
+      endedReason,
       problem: raw.problem ?? null,
       address: raw.address ?? null,
       entries: (raw.entries ?? []).map((e) => ({
