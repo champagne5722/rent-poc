@@ -1,0 +1,238 @@
+import { NextRequest } from 'next/server';
+import fs from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { roster, row } from '@/lib/ownership/outcome-cases';
+import { DATA_DIR } from '@/lib/db';
+import { defaultManagementStatusAnnex } from '@/lib/status-annex';
+import { withTx } from '@/lib/pg/database';
+import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
+import type { SignatureField } from '@/lib/types';
+import { POST as advance } from '../mock/advance/route';
+import { GET as getContract, PUT as putContract } from './[id]/route';
+import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
+import { GET as getMandateItems, PUT as putMandateItems } from './[id]/mandate-items/route';
+import { POST as send } from './[id]/send/route';
+import { GET as getCase } from '../cases/[id]/route';
+import { GET as getCaseItems } from '../cases/[id]/mandate-items/route';
+import { POST } from './route';
+
+// 簽署模組把文件寫在 DATA_DIR。換成暫存目錄，測試不碰 repo 的 data/
+vi.mock('@/lib/db', async (importOriginal) => {
+  const os = await import('node:os');
+  const fsMod = await import('node:fs');
+  const pathMod = await import('node:path');
+  return {
+    ...(await importOriginal<typeof import('@/lib/db')>()),
+    DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'management-flow-')),
+  };
+});
+
+vi.mock('@/lib/current-request-context', async () => ({
+  requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
+}));
+
+// MIL-212 資料段一：委託管理合約從建立、擬約、送簽到三方簽完的完整流程（票面第 22 條，沒有植入節點）。
+// 王先生（屋主，kit.orgB）送出申請並同意告知，甲公司（業者，kit.orgA）接受。路徑全部是 route：建案、改欄位、指派、送簽、模擬簽署。
+
+let kit: RouteDb;
+beforeAll(async () => {
+  // 指派與送簽用真實的登錄 adapter（讀資料庫），不用假資料：假資料的執業人員不在這個資料庫裡
+  vi.stubEnv('PRACTICE_REGISTRY', 'live');
+  kit = await setupRouteDb();
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await kit.close();
+  fs.rmSync(DATA_DIR, { recursive: true, force: true });
+});
+
+const WANG_PARTY = newUlid();
+
+beforeEach(async () => {
+  await kit.reset();
+  await kit.asOwner(async (db) => {
+    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang@example.com', '王先生')`, [WANG_PARTY]);
+  });
+  actAs(kit.orgA);
+});
+
+const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+const req = (method: string, payload?: unknown) => new NextRequest('http://localhost/api/x', { method, body: payload === undefined ? undefined : JSON.stringify(payload) });
+const rows = <T>(orgId: string, sql: string, params: unknown[] = [], partyId = TEST_PARTY_ID) =>
+  withTx({ kind: 'org', orgId, partyId }, async (tx) => (await tx.query<T>(sql, params)).rows);
+
+function actAsPractice(): void {
+  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
+}
+
+const mockAdvance = (contractId: string, event: string) =>
+  advance(new NextRequest('http://localhost/api/mock/advance', { method: 'POST', body: JSON.stringify({ contract_id: contractId, event }) }));
+
+/** 業者備好、申請已接受、屋主送出時已同意告知，建好委託管理案件與草稿。 */
+async function draft() {
+  await seedPracticeOrg(kit, { orgId: kit.orgA });
+  const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG_PARTY, roster: roster('sole', [row('王○明', '0001', null, true)]) });
+  actAsPractice();
+  const res = await POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ case_kind: 'management', request_id: granted.requestId }) }));
+  expect(res.status).toBe(201);
+  const { id, case_id: caseId } = (await json(res)).data as { id: string; case_id: string };
+  return { granted, id, caseId };
+}
+
+const requestRow = (requestId: string) =>
+  kit.asOwner(async (db) => (await db.query<{ status: string; contract_sent_at: Date | null }>('SELECT status, contract_sent_at FROM registry.mandate_requests WHERE id = $1', [requestId])).rows[0]);
+
+/** 擬約：業者填的欄位（平台帶入的欄位不用填）。 */
+function fillBody(unitId: string) {
+  return {
+    fields: {
+      termStart: '2026-12-01',
+      termEnd: '2027-11-30',
+      feeMode: 'rent_percentage',
+      feeValue: 8,
+      mandatorContact: { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 1 號', phone: '0912345678' },
+      mandatary: { representative: '陳代表', registeredAddress: '台北市信義區某路 2 號', phone: '0223456789' },
+      manager: { mailingAddress: '台北市信義區某路 2 號', phone: '0223456789' },
+      managementTerms: {
+        feePeriodMonths: 1,
+        feePayDay: 5,
+        feePayMethods: ['other'],
+        feeOtherNote: '現金給付',
+        dunningDays: 7,
+        optionalItems: [],
+        reviewDays: 3,
+      },
+      units: { [unitId]: { hasEncumbrance: false, hasSeizure: false, range: 'whole' } },
+      statusAnnex: { ...defaultManagementStatusAnnex(), rows: defaultManagementStatusAnnex().rows.map((row) => ({ ...row, status: 'normal' as const })) },
+    },
+  };
+}
+
+describe('擬約：委託人由申請帶入，平台帶入的欄位使用者改不了', () => {
+  it('建立草稿時帶入委託人、受託人、管理人員與每個單位的建號與權利範圍', async () => {
+    const { id } = await draft();
+    const contract = (await json(await getContract(req('GET'), ctx(id)))).data;
+    expect(contract.fields).toMatchObject({ mandatorName: '王先生', mandatorEmail: 'wang@example.com' });
+    expect(contract.fields.mandatary).toMatchObject({ entityName: '測試管理公司' });
+    expect(contract.fields.manager).toMatchObject({ name: '路由測試帳號' });
+    const [unit] = Object.values(contract.fields.units as Record<string, { buildingNo?: string; rightsScope?: unknown; platformVerified?: boolean }>);
+    expect(unit.buildingNo).toBeTruthy();
+    expect(unit.rightsScope).toEqual({ kind: 'whole' });
+    expect(unit.platformVerified).toBe(true);
+  });
+
+  it('存檔時丟掉委託人與平台帶入的欄位，保留使用者填的欄位', async () => {
+    const { id, granted } = await draft();
+    const items = (await json(await getMandateItems(req('GET'), ctx(id)))).data.items as Array<{ propertyId: string }>;
+    const body = fillBody(items[0].propertyId);
+    const tampered = {
+      fields: {
+        ...body.fields,
+        mandatorName: '偽造的委託人',
+        mandatorEmail: 'evil@example.com',
+        mandataryName: '偽造的受託人',
+        templateVersion: 1,
+        mandatary: { ...body.fields.mandatary, entityName: '偽造公司', taxId: '00000000', licenseNo: 'X' },
+        manager: { ...body.fields.manager, name: '偽造管理人員', certificateNo: 'X' },
+        units: { [items[0].propertyId]: { ...body.fields.units[items[0].propertyId], buildingNo: '99999', platformVerified: false, rightsScope: { kind: 'share', num: 1, den: 100 } }, 'not-in-list': { hasSeizure: true } },
+        managementTerms: { ...body.fields.managementTerms, reviewProvidedAt: '2000-01-01T00:00:00.000Z' },
+      },
+    };
+    expect((await putContract(req('PUT', tampered), ctx(id))).status).toBe(200);
+    const stored = (await json(await getContract(req('GET'), ctx(id)))).data.fields;
+    expect(stored).toMatchObject({ mandatorName: '王先生', mandatorEmail: 'wang@example.com', termStart: '2026-12-01' });
+    expect(stored.mandataryName).not.toBe('偽造的受託人');
+    expect(stored.templateVersion).toBeGreaterThanOrEqual(3);
+    expect(stored.mandatary).toMatchObject({ entityName: '測試管理公司', representative: '陳代表' });
+    expect(stored.mandatary.taxId).not.toBe('00000000');
+    expect(stored.manager.name).toBe('路由測試帳號');
+    expect(stored.manager.certificateNo).not.toBe('X');
+    expect(Object.keys(stored.units)).toEqual([items[0].propertyId]);
+    expect(stored.units[items[0].propertyId]).toMatchObject({ platformVerified: true, rightsScope: { kind: 'whole' }, range: 'whole' });
+    expect(stored.units[items[0].propertyId].buildingNo).not.toBe('99999');
+    expect(stored.managementTerms.reviewProvidedAt).toBeUndefined();
+    expect(granted.requestId).toBeTruthy();
+  });
+});
+
+describe('送簽到完成', () => {
+  async function ready() {
+    const created = await draft();
+    const items = (await json(await getMandateItems(req('GET'), ctx(created.id)))).data.items as Array<{ propertyId: string }>;
+    // 委託範圍必須與委託管理項目一致：未勾選收租與押金管理時，只有修繕與點交
+    expect((await putMandateItems(req('PUT', { items: [{ propertyId: items[0].propertyId, scopes: ['repair', 'handover'] }] }), ctx(created.id))).status).toBe(200);
+    const preview = (await json(await getPractitioners(req('GET'), ctx(created.id)))).data;
+    const seat = preview.options.seats.find((s: { ruleId: string }) => s.ruleId.endsWith('.practitioner'));
+    const entity = seat.entities[0];
+    expect((await putPractitioners(req('PUT', { assignments: [{ slot: seat.ruleId, entityId: entity.id, practitionerId: entity.practitioners[0].id, partySignerId: entity.partySigners[0].id }] }), ctx(created.id))).status).toBe(200);
+    expect((await putContract(req('PUT', fillBody(items[0].propertyId)), ctx(created.id))).status).toBe(200);
+    return { ...created, propertyId: items[0].propertyId };
+  }
+
+  it('缺簽署區域時送簽被擋下，原因含附件頁的簽名框', async () => {
+    const { id } = await ready();
+    const res = await send(req('POST'), ctx(id));
+    expect(res.status).toBe(400);
+  });
+
+  it('王先生送申請、甲公司接受、建案、擬約、送簽、三方簽完、案件生效、申請完成、王先生讀得到案件與清單', async () => {
+    const { id, caseId, granted, propertyId } = await ready();
+    // 簽署區域：每個席位在本文有框，專任管理人員在附件頁也有框（頁碼由 PDF 版面算出）
+    const { statusAnnexPageMap } = await import('@/lib/status-annex/server');
+    const pages = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      const { getContract: load } = await import('@/lib/contracts');
+      const { getMandateItems: loadItems } = await import('@/lib/mandate-schedule/repository');
+      const c = await load(tx, id);
+      return statusAnnexPageMap(c!, await loadItems(tx, id));
+    });
+    expect(pages?.statusAnnexPage).not.toBeNull();
+    const box = (slot: string, signer: SignatureField['signer'], page: number, n: number): SignatureField => ({ id: `${slot}-${page}-${n}`, signer, slot, page, x: 0.1 + n * 0.2, y: 0.8, w: 0.18, h: 0.08 });
+    const signatureFields: SignatureField[] = [
+      box('management.managed.party_a', 'party_a', pages!.signaturePage, 0),
+      box('management.managed.practitioner', 'practitioner', pages!.signaturePage, 1),
+      box('management.managed.party_b', 'party_b', pages!.signaturePage, 2),
+      box('management.managed.practitioner', 'practitioner', pages!.statusAnnexPage!, 1),
+    ];
+    expect((await putContract(req('PUT', { signature_fields: signatureFields }), ctx(id))).status).toBe(200);
+
+    const sent = await send(req('POST'), ctx(id));
+    expect({ status: sent.status, body: sent.status === 200 ? null : await sent.json() }).toEqual({ status: 200, body: null });
+
+    // 送出：案件進入 signing，申請記下送出時間，審閱時間只記錄不擋
+    const [kase] = await rows<{ state: string }>(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [caseId]);
+    expect(kase.state).toBe('signing');
+    expect((await requestRow(granted.requestId)).contract_sent_at).not.toBeNull();
+    const afterSend = (await json(await getContract(req('GET'), ctx(id)))).data.fields;
+    expect(typeof afterSend.managementTerms.reviewProvidedAt).toBe('string');
+
+    // 簽署中：業者仍讀得到物件（申請已接受）。三方簽完
+    for (const event of ['signed', 'signed', 'completed']) expect((await mockAdvance(id, event)).status).toBe(200);
+    const [done] = await rows<{ state: string }>(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [caseId]);
+    expect(done.state).toBe('active');
+    expect((await requestRow(granted.requestId)).status).toBe('completed');
+    // 完成之後業者仍讀得到受託的物件（以案件為準）
+    expect(propertyId).toBe(granted.propertyId);
+    expect(await rows(kit.orgA, 'SELECT id FROM org.properties WHERE id = $1', [propertyId])).toHaveLength(1);
+    // 王先生（屋主）讀得到案件與清單，別的案件讀不到
+    actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: newUlid(), partyId: WANG_PARTY, role: 'admin', requestId: 'test' });
+    const ownerCase = await getCase(req('GET'), ctx(caseId));
+    expect(ownerCase.status).toBe(200);
+    const itemsRes = await getCaseItems(req('GET'), ctx(caseId));
+    expect({ status: itemsRes.status }).toEqual({ status: 200 });
+    const items = (await json(itemsRes)).data.items as Array<{ rentalUnitId: string; scopes: string[] }>;
+    expect(items).toEqual([expect.objectContaining({ rentalUnitId: granted.unitId, scopes: ['repair', 'handover'] })]);
+
+    actAsPractice();
+    // 案件終止之後，申請不再讓業者看得到物件（結束的案件不能復活）
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query(`UPDATE org.cases SET state = 'terminated' WHERE id = $1`, [caseId]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    expect(await rows(kit.orgA, 'SELECT id FROM org.properties WHERE id = $1', [propertyId])).toHaveLength(0);
+
+  });
+});

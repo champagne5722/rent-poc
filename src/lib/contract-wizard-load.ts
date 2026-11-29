@@ -74,6 +74,7 @@ export async function loadContractWizard(id: string): Promise<ContractWizardLoad
         leasingAuthority: read.leasingAuthority,
         coOwnerConsent: read.coOwnerConsent,
         brokerChoice: read.brokerChoice,
+        ...(read.mandateItems ? { mandateItems: read.mandateItems } : {}),
       })
     : null;
   return { kind: 'ok', contract: read.contract, mandateItems: read.mandateItems, practitioners };

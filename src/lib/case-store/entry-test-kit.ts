@@ -37,7 +37,14 @@ export async function seedPracticeOrg(kit: RouteDb, options: PracticeSeedOptions
     ]);
     for (const kind of ['management', 'master_lease', 'brokerage'] as const) {
       if (licenses[kind] !== null) {
-        await db.query(`INSERT INTO registry.practice_licenses (id, entity_id, kind, state) VALUES ($1, $2, $3, $4)`, [newUlid(), entityId, kind, licenses[kind]]);
+        // 登記證字號（permit_no）：委託管理合約的第十五條印它（MIL-212）。測試用固定格式加隨機序號
+        await db.query(`INSERT INTO registry.practice_licenses (id, entity_id, kind, state, permit_no) VALUES ($1, $2, $3, $4, $5)`, [
+          newUlid(),
+          entityId,
+          kind,
+          licenses[kind],
+          `測試字第${Math.floor(100000 + Math.random() * 899999)}號`,
+        ]);
       }
     }
     // registry.org_employments 要求呼叫者是組織成員

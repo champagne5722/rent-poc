@@ -2,6 +2,8 @@ import { authorize } from '@/lib/authorize';
 import { attachContract, CaseCreationBlocked, createManagementCase, loadPracticeEligibility } from '@/lib/case-store';
 import { practiceFactsFor } from '@/lib/cases';
 import { createContract } from '@/lib/contracts';
+import { loadManagementPlatformData } from '@/lib/management-platform';
+import { applyPlatformManagementData } from '@/lib/management-notice-fields';
 import { initialFieldsFor } from '@/lib/contract-types';
 import { jsonError, jsonOk } from '@/lib/http';
 import { mandateItemFromProperty } from '@/lib/mandate-schedule';
@@ -68,20 +70,21 @@ export async function createManagementFromRequest(input: { contract_type?: unkno
 
     // 受託人（乙方）預設是建約的使用者，擬約時可以改成別的簽約代表
     const { rows } = await tx.query<{ display_name: string; email: string }>('SELECT display_name, email FROM control.parties WHERE id = $1', [rc.partyId]);
-    const fields = {
-      ...(initialFieldsFor('management', {}) as ManagementContractFields),
-      mandatorName: created.principal.displayName,
-      mandatorEmail: created.principal.email,
-      mandataryName: rows[0]?.display_name ?? '',
-      mandataryEmail: rows[0]?.email ?? '',
-    };
+    const items = created.units.map((unit) => mandateItemFromProperty({ id: unit.propertyId, name: unit.name, address: unit.address, rentalUnitId: unit.rentalUnitId }));
+    // 平台帶入的欄位（受託人、管理人員、每個單位的建號與權利範圍）一開始就寫進草稿，之後每次存檔與送簽前都重新帶入
+    const fields = applyPlatformManagementData(
+      {
+        ...(initialFieldsFor('management', {}) as ManagementContractFields),
+        mandatorName: created.principal.displayName,
+        mandatorEmail: created.principal.email,
+        mandataryName: rows[0]?.display_name ?? '',
+        mandataryEmail: rows[0]?.email ?? '',
+      },
+      await loadManagementPlatformData(tx, requestId, items),
+    );
     const contractId = await createContract(tx, { property_id: null, fields, contract_type: 'management', case_id: created.caseId });
     await attachContract(tx, created.caseId, contractId, { actor: { partyId: rc.partyId } });
-    await replaceMandateItems(
-      tx,
-      contractId,
-      created.units.map((unit) => mandateItemFromProperty({ id: unit.propertyId, name: unit.name, address: unit.address, rentalUnitId: unit.rentalUnitId })),
-    );
+    await replaceMandateItems(tx, contractId, items);
     return jsonOk({ data: { id: contractId, case_id: created.caseId, case_kind: 'management' } }, { status: 201 });
   });
 }

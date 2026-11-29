@@ -11,6 +11,9 @@ import {
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { contractSubject, signing } from '@/lib/signing-module';
 import { jsonOk, jsonError } from '@/lib/http';
+import { getMandateItems } from '@/lib/mandate-schedule/repository';
+import { mergeManagementDraft } from '@/lib/management-draft';
+import { refreshManagementPlatformFields } from '@/lib/management-platform';
 import { inOrgTx, inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
 import { BROKER_NOT_ALLOWED_CODE, BROKER_NOT_ALLOWED_MESSAGE } from '@/lib/practitioner-assignment/broker-choice';
 import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
@@ -72,8 +75,17 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     const annexError = statusAnnexInputError(isRecord(body.fields) ? body.fields.statusAnnex : undefined);
     if (annexError) return jsonError(400, annexError);
 
-    // 舊形狀的分流條件換成新形狀再存，新寫入不留舊值（MIL-203）
-    const fields = withCurrentRouting(contract.contract_type, { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) });
+    // 舊形狀的分流條件換成新形狀再存，新寫入不留舊值（MIL-203）。
+    // 委託管理合約（MIL-212）：委託人由申請帶入、範本綁定由建立時決定、平台帶入的欄位只由伺服器端寫入，所以不是請求直接蓋在草稿上，
+    // 而是經 mergeManagementDraft 只收白名單內的鍵，再由伺服器端重新帶入平台資料
+    let fields: ContractFields;
+    if (contract.contract_type === 'management') {
+      const items = await getMandateItems(tx, id);
+      const merged = mergeManagementDraft(contract.fields, isRecord(body.fields) ? body.fields : {}, items.map((item) => item.propertyId));
+      fields = await refreshManagementPlatformFields(tx, id, merged, items);
+    } else {
+      fields = withCurrentRouting(contract.contract_type, { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) });
+    }
     // 權利範圍只由伺服器端在建立合約時帶入（MIL-226）：使用者傳的值一律丟掉，保留建立時算出的值
     if (contract.contract_type === 'lease') {
       const stored = (contract.fields as { rightsScope?: unknown }).rightsScope;

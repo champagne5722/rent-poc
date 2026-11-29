@@ -20,11 +20,16 @@ function parseScopes(raw: unknown): MandateScope[] {
   return Array.isArray(raw) ? MANDATE_SCOPES.filter((s) => raw.includes(s)) : [];
 }
 
-/** 依列順序讀回清單。 */
-export async function getMandateItems(tx: OrgTx, contractId: string): Promise<MandateItem[]> {
+/**
+ * 依列順序讀回清單。
+ * 預設只認目前組織自己的列（業者擬約、送簽與 PDF 都用這個）。
+ * `asMember` 不加組織條件，由資料庫的讀取政策決定看得到哪些列：自己組織的列，加上自己是 mandator 的案件的清單
+ * （政策 `mandator_read`，MIL-212）。委託人（屋主）讀業者的清單用它，其他關係與非成員仍然讀不到。
+ */
+export async function getMandateItems(tx: OrgTx, contractId: string, options: { asMember?: boolean } = {}): Promise<MandateItem[]> {
   const { rows } = await tx.query<MandateItemRow>(
     `SELECT property_id, rental_unit_id, property_name, property_address, scopes
-       FROM org.contract_mandate_items WHERE contract_id = $1 AND org_id = current_setting('app.org_id', true) ORDER BY position`,
+       FROM org.contract_mandate_items WHERE contract_id = $1 ${options.asMember ? '' : "AND org_id = current_setting('app.org_id', true)"} ORDER BY position`,
     [contractId],
   );
   return rows.map((r) => ({
