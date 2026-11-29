@@ -806,7 +806,7 @@ export async function createSubletUnit(tx: OrgTx, sourcePropertyId: string, inpu
     if (code === PG_NO_DATA_FOUND) return { kind: 'not_found' };
     // 兩次讀取之間節點失效：資料庫的閘擋下。函式在新增單位之前丟出，什麼都沒寫
     if (code === PG_PROPERTY_NOT_ESTABLISHED) return { kind: 'not_established' };
-    // 錨點已合併時，資料庫的訊息提到合併。給使用者的文字用固定的一句，不提這件事（共有人加入後也會走到這裡，MIL-225）
+    // 錨點已合併或停用時，資料庫的訊息提到合併。給使用者的文字用固定的一句，不提這件事。加入的共有人自己的節點已核對時不會走到這裡（MIL-225 資料段四）
     if (code === PG_OBJECT_NOT_IN_STATE) throw new SubletUnitRejectedError(SUBLET_NOT_AVAILABLE_MESSAGE);
     if (code === PG_INVALID_PARAMETER || code === PG_PROGRAM_LIMIT) {
       throw new SubletUnitRejectedError(message);
