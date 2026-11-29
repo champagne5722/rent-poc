@@ -191,7 +191,7 @@ describe('弟弟送修正建號：回應與一般屋主相同', () => {
     const { brother } = await bothJoined();
     actAs(brother.orgId);
     const joined = await snap(await postAnchorKey(nreq('POST', { ...KEY, buildingNo: '21799' }), ctx(brother.propertyId)));
-    const items = await kit.kit.asOwner(async (db) => (await db.query(`SELECT subject_id, payload #>> '{claimed_key,building_no}' AS building FROM registry.review_items WHERE type = 'anchor_rekey' AND status = 'open'`)).rows);
+    const items = await kit.kit.asOwner(async (db) => (await db.query<{ subject_id: string; building: string }>(`SELECT subject_id, payload #>> '{claimed_key,building_no}' AS building FROM registry.review_items WHERE type = 'anchor_rekey' AND status = 'open'`)).rows);
     expect(items).toHaveLength(1);
     expect(items[0].building).toBe('21799');
     await kit.reset();
