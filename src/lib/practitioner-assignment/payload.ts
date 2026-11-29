@@ -1,7 +1,7 @@
 import type { Contract } from '@/lib/types';
 import { getPracticeRegistry } from '@/lib/practice-registry';
-import type { LeasingAuthoritySendFacts } from '@/lib/leasing-authority/preconditions';
-import type { CoOwnerConsentFacts } from '@/lib/ownership/consent-threshold';
+import type { LeasingAuthoritySendFactsInput } from '@/lib/leasing-authority/preconditions';
+import type { CoOwnerConsentFactsInput } from '@/lib/ownership/consent-threshold';
 import type { ContractRoutingLoad } from '@/lib/signature-routing/repository';
 import type { MergedSeats } from '@/lib/signature-routing';
 import { statusAnnexSendReasons } from '@/lib/status-annex/server';
@@ -31,9 +31,9 @@ export interface PractitionerPayloadInput {
   /** 已驗證通過的分流條件事實。 */
   routing: ContractRoutingLoad;
   assignments: PractitionerAssignmentInput[];
-  leasingAuthority: LeasingAuthoritySendFacts | undefined;
+  leasingAuthority: LeasingAuthoritySendFactsInput | undefined;
   /** 共有人的同意門檻事實（MIL-226）。與 leasingAuthority 一起由伺服器端載入，送簽預覽與送簽用同一組。 */
-  coOwnerConsent?: CoOwnerConsentFacts;
+  coOwnerConsent?: CoOwnerConsentFactsInput;
   brokerChoice: BrokerChoice;
 }
 

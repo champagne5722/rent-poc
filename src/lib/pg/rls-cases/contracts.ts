@@ -42,11 +42,14 @@ const orgTables: Record<string, OrgTableCase> = {
       // 父列：合約。業務鍵 (org_id, contract_id, position) 的 contract_id 是新的 ULID，position 固定
       const contractId = newUlid();
       await tx.query('INSERT INTO org.contracts (id, org_id) VALUES ($1, $2)', [contractId, orgId]);
+      // 清單的列指向租賃單位（MIL-212）。租賃單位是 registry 的父列，在這裡一併建立
+      const unitId = newUlid();
+      await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), unitId, '滲透測試地址']);
       const id = newUlid();
       await tx.query(
-        `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address)
-         VALUES ($1, $2, $3, 0, 'penetration-property', '滲透測試物件', '滲透測試地址')`,
-        [id, orgId, contractId],
+        `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, rental_unit_id)
+         VALUES ($1, $2, $3, 0, 'penetration-property', '滲透測試物件', '滲透測試地址', $4)`,
+        [id, orgId, contractId, unitId],
       );
       return id;
     },
@@ -60,7 +63,10 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
   },
   'org.contract_events': { readableBy: [], note: '合約歷程。成員讀取未開放，承租人端不需要（MIL-121）' },
   'org.contract_practitioner_assignments': { readableBy: [], note: '舊表只剩沒有案件的合約（MIL-200 起有案件的合約存成案件成員，刪除舊建約路徑時移除舊表），只有主辦組織讀取' },
-  'org.contract_mandate_items': { readableBy: [], note: '委託標的清單（MIL-74）。合約子表，沒有 case_id，只有主辦組織讀取' },
+  'org.contract_mandate_items': {
+    readableBy: ['mandator'],
+    note: '委託標的清單（MIL-74）。合約子表，沒有 case_id，讀取政策 mandator_read 經合約找案件：只有自己是 mandator 的案件的清單，其他關係與非成員讀不到（MIL-212）',
+  },
 };
 
 export const contractsRls: RlsRegistration = { orgTables, caseScopedReads };

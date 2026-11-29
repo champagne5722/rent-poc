@@ -9,6 +9,7 @@ import { MANDATE_SCOPES, normalizeScopes, type MandateItem, type MandateScope } 
 
 interface MandateItemRow {
   property_id: string;
+  rental_unit_id: string | null;
   property_name: string;
   property_address: string;
   scopes: unknown;
@@ -22,12 +23,13 @@ function parseScopes(raw: unknown): MandateScope[] {
 /** 依列順序讀回清單。 */
 export async function getMandateItems(tx: OrgTx, contractId: string): Promise<MandateItem[]> {
   const { rows } = await tx.query<MandateItemRow>(
-    `SELECT property_id, property_name, property_address, scopes
+    `SELECT property_id, rental_unit_id, property_name, property_address, scopes
        FROM org.contract_mandate_items WHERE contract_id = $1 AND org_id = current_setting('app.org_id', true) ORDER BY position`,
     [contractId],
   );
   return rows.map((r) => ({
     propertyId: r.property_id,
+    ...(r.rental_unit_id ? { rentalUnitId: r.rental_unit_id } : {}),
     propertyName: r.property_name,
     propertyAddress: r.property_address,
     scopes: parseScopes(r.scopes),
@@ -35,8 +37,8 @@ export async function getMandateItems(tx: OrgTx, contractId: string): Promise<Ma
 }
 
 const INSERT_ITEM = `INSERT INTO org.contract_mandate_items
-    (id, org_id, contract_id, position, property_id, property_name, property_address, scopes)
-  VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7::jsonb)`;
+    (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id)
+  VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7::jsonb, $8)`;
 
 /**
  * 整批取代。同一個租賃單位出現兩列時整批拒絕（唯一鍵），交易回滾，原本的清單不變。
@@ -58,6 +60,7 @@ export async function replaceMandateItems(
       item.propertyName,
       item.propertyAddress,
       JSON.stringify(normalizeScopes(item.scopes)),
+      item.rentalUnitId ?? null,
     ]);
   }
 }
@@ -65,7 +68,7 @@ export async function replaceMandateItems(
 /** 複製為新草稿時沿用清單。 */
 export async function copyMandateItems(tx: OrgTx, fromContractId: string, toContractId: string): Promise<void> {
   const { rows } = await tx.query<MandateItemRow & { position: number }>(
-    `SELECT position, property_id, property_name, property_address, scopes
+    `SELECT position, property_id, rental_unit_id, property_name, property_address, scopes
        FROM org.contract_mandate_items WHERE contract_id = $1 AND org_id = current_setting('app.org_id', true) ORDER BY position`,
     [fromContractId],
   );
@@ -78,6 +81,7 @@ export async function copyMandateItems(tx: OrgTx, fromContractId: string, toCont
       r.property_name,
       r.property_address,
       JSON.stringify(r.scopes),
+      r.rental_unit_id,
     ]);
   }
 }
