@@ -231,6 +231,7 @@ export const MOVE_OUT_TEXT = {
   demandTitle: '催告紀錄',
   demandEmpty: '還沒有催告紀錄。',
   demandOnly: '催告只能新增，不能修改或刪除。',
+  demandUnmet: '出租人記錄：一方未會同。',
   demandFormTitle: '記催告',
   demandNoticedOn: '催告日',
   demandDeadlineOn: '所定期限',

@@ -332,6 +332,8 @@ describe('待承租人確認', () => {
       canWrite: false,
     });
     expect(readOnly).toContain('請於期限前會同點交');
+    expect(readOnly).toContain(MOVE_OUT_TEXT.demandUnmet);
+    expect(readOnly).toContain('存證信函');
     expect(buttons(readOnly)).toEqual([]);
     expect(readOnly).not.toContain(MOVE_OUT_TEXT.demandFormTitle);
     expect(readOnly).not.toContain(INSPECTION_TEXT.supplementTitle);

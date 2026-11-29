@@ -25,6 +25,7 @@ export default function DemandNoticeList({ notices, titleId }: DemandNoticeListP
         <Typography.Text type="secondary">{MOVE_OUT_TEXT.demandEmpty}</Typography.Text>
       ) : (
         <>
+          <Typography.Text>{MOVE_OUT_TEXT.demandUnmet}</Typography.Text>
           <Typography.Text type="secondary" className="type-caption">
             {MOVE_OUT_TEXT.demandOnly}
           </Typography.Text>
