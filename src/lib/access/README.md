@@ -74,7 +74,7 @@
 - **委託終止後、移交生效前。** 受託人組織仍是主辦組織成員。非代操作的動作（讀取、`contract.draft_send`、`case_member.manage`、`handover.initiate`）不查委託，仍會通過。十個代操作動作（ADR-0023 決議 7 的六個，加 MIL-135 的 `inspection.record`，加 MIL-136 的 `inspection.demand_notice`、`inspection.deem_complete`、`move_out.cancel`）由 `mandateCaseActive` 擋下。ADR-0023 決議 4 規定這段期間關閉受託人在連結案件的成員 `valid_period`：MIL-212 資料段二在 `dispatch()` 處理 `close_mandatary_valid_period`（`src/lib/case-store/mandate-end.ts`），並通知屋主。載入者沒有把 `isHostOrgMember` 設為 `false`：委託管理案件不在生效中時，`registry.on_behalf_mandate` 回零列，`onBehalf` 是 `null`，代操作動作一律回 `no_mandate_link`。
 - **`case_member.manage` 在代管案件。** 只有主辦組織（受託人）得更新，屋主（`lessor` 關係）無此權限。ADR-0023 決議 5 的「出租人或受託人」在代管案件對應主辦組織。屋主若要更新承租人 email，必須另開動作。
 - **`handover.initiate` 在委託管理案件。** 只在 `active` 允許。委託已 `terminated` 或 `expired` 後，委託人從連結的代管租賃案件（`lessor` 關係）發起。
-- **允許狀態是推論。** P0-09 與 ADR 沒有逐動作寫案件狀態。`ledger.*`、`repair.*` 在 `active`、`move_out`、`settling`，`inspection.confirm` 在 `active`、`move_out`，`move_out.start` 只在 `active`，`deposit.dispute` 在 `move_out`、`settling`，是依 ADR-0016 決議 3、6、7 推出。E 線 spec 若不同，改 `ACTIONS` 該列與測試預期表。
+- **允許狀態是推論。** P0-09 與 ADR 沒有逐動作寫案件狀態。`ledger.*`、`repair.*` 在 `active`、`move_out`、`settling`，`inspection.confirm` 在 `active`、`move_out`，`inspection.supplement` 在 `active`、`move_out`、`settling`，`move_out.start` 只在 `active`，`deposit.dispute` 在 `move_out`、`settling`，是依 ADR-0016 決議 3、6、7 推出。E 線 spec 若不同，改 `ACTIONS` 該列與測試預期表。
 
 ### 時間
 
@@ -102,6 +102,7 @@
 | `repair.manage`、`repair.report` | 建立與處理修繕紀錄，承租人限報修 |
 | `repair.read`、`repair.forward` | 讀修繕紀錄（主辦組織全部角色與出租人、承租人、共同承租人，轉租的所有權人否），與代管業者記「已轉知屋主」（MIL-133）。`repair.forward` 只開給代管案件的主辦組織寫入角色，不查委託範圍：委託範圍不含修繕時，業者不能處理修繕（`repair.manage` 被拒），但能記轉知 |
 | `inspection.confirm` | 確認點交 |
+| `inspection.supplement` | 承租人新增補充紀錄，含標示不同意（MIL-141）。只有承租人與共同承租人，主辦組織沒有。案件在 `active`、`move_out`、`settling`，結案後拒絕 |
 | `inspection.read`、`inspection.record` | 讀點交紀錄，與建立、改草稿、送出、出租方補充（MIL-135，事實檔 F1）。承租人沒有 `inspection.record`，只有確認與補充。`inspection.record` 是 `inspection` 範圍的代操作 |
 | `move_out.start` | 發起退租，ADR-0016 決議 7 與 ADR-0023 決議 7 |
 | `move_out.cancel` | 取消退租（MIL-136）。案件在 `move_out`。與發起退租同一批人，承租人沒有。`inspection` 範圍的代操作 |

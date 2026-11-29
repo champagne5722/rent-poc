@@ -1,0 +1,20 @@
+import { NextRequest } from 'next/server';
+import { withCaseMemberTx } from '@/lib/case-store';
+import { getFileStore, readVerifiedPhoto } from '@/lib/file-store';
+import { findRepairPhotoFileForLessee } from '@/lib/repairs';
+import { idsOf, PHOTO_UNAVAILABLE, photoResponse, repairNotFound, type RepairPhotoRouteCtx } from '@/lib/repairs/route-support';
+import { caseNotFound, inTenantContext } from '@/lib/tenant/route';
+
+// 承租人下載修繕照片（MIL-141）。順序：withCaseMemberTx 檢查成員資格與動作 repair.read，查檔案紀錄，
+// 再在交易外讀 FileStore 並核對 SHA-256。檔案不在或內容與紀錄不符時回 404，不提供下載。結案後仍可下載。
+
+export async function GET(_request: NextRequest, { params }: RepairPhotoRouteCtx) {
+  const ids = await idsOf(params);
+  if (!ids || ids.repairId === '' || ids.photoId === '') return caseNotFound();
+  return inTenantContext(async (rc) => {
+    const file = await withCaseMemberTx(rc, { caseId: ids.caseId, action: 'repair.read' }, (tx) => findRepairPhotoFileForLessee(tx, ids.repairId, ids.photoId));
+    if (!file) return repairNotFound();
+    const bytes = await readVerifiedPhoto(getFileStore('general'), file);
+    return bytes ? photoResponse(bytes, file) : PHOTO_UNAVAILABLE();
+  });
+}

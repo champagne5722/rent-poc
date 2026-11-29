@@ -16,6 +16,8 @@ import {
 // 只檢查形狀與資料本身的一致性（日期存在、到期日不早於催告日）。不判斷「期限是否相當」，不判斷「費用該由誰負擔」。
 
 export const MAX_PHOTOS_PER_REPAIR = 20;
+/** 承租人報修一次最多幾張照片（MIL-141）。報修之後不能補照片，所以這是整筆報修的上限。 */
+export const MAX_PHOTOS_PER_TENANT_REPORT = 3;
 export const DESCRIPTION_MAX_CHARS = 2000;
 export const LOCATION_MAX_CHARS = 100;
 export const RESPONSE_MAX_CHARS = 1000;
