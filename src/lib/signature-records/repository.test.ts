@@ -236,7 +236,7 @@ describe('簽署標的（MIL-138 段一）', () => {
     );
   });
 
-  it('段一只啟用合約：其他種類的標的寫不進來，資料庫的形狀 CHECK 擋下', async () => {
+  it('點交證明的列（0111 起放行）：指向不存在的點交證明，資料庫的外鍵擋下，不留下沒有外鍵保護的 ID', async () => {
     const certificateId = newUlid();
     await inA((tx) =>
       insertSignTask(tx, {
@@ -252,7 +252,7 @@ describe('簽署標的（MIL-138 段一）', () => {
     const record = await inputOf({ signerIndex: 1 });
     await expect(
       inA((tx) => insertSignatureRecords(tx, { type: 'handover_certificate', id: certificateId }, [record])),
-    ).rejects.toThrow(/subject_shape/);
+    ).rejects.toThrow(/signature_records_other_subject_fkey|foreign key/i);
     expect(await list()).toEqual([]);
   });
 

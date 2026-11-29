@@ -122,6 +122,15 @@ export const AUDIT_ACTIONS = [
   'report.generate',
   'rent_reminder.manual',
 
+  // 點交證明（MIL-138 段二）：payload 只放 ID、種類、規則列、雜湊與原因，不放姓名、度數、屋況與補充內容
+  'inspection_certificate.generate', // 出租人從已確認的點交紀錄產出證明，payload 放紀錄 ID、種類與內容快照的 SHA-256
+  'inspection_certificate.send', // 送簽，payload 放規則列 ID 與規則表版本
+  'inspection_certificate.complete', // 全員完成簽署，證明標為已完成。行為者是系統（簽署事件）
+  'inspection_certificate.lapse', // 拒簽或撤回，證明失效。payload 放原因
+  'inspection_certificate.discard', // 送簽前由出租人作廢，之後得重新產出
+  'inspection_certificate.credential_lapsed', // 簽署時執業人員不可簽章（簽署當下判定），payload 放席位 rule_id 與是否已全員完成
+  'inspection_certificate.auto_void_failed', // 不可簽章後的自動撤回失敗，需要出租人手動撤回
+
   // 點交紀錄（MIL-135）：payload 只放紀錄 ID、種類、狀態與數量，不放度數、屋況描述、補充內容與檔名。
   // 命名用 inspection：handover 是移交包，不得混用
   'inspection.create', // 出租方建立點交紀錄，payload 放紀錄 ID、種類與設備列數
