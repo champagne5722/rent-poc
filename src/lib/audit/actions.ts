@@ -148,6 +148,10 @@ export const AUDIT_ACTIONS = [
   'inspection.demand_notice', // 出租方記催告。payload 放案件 ID、催告 ID 與送達方式
   'inspection.deem_complete', // 出租方標記視為完成（條例第 12 條第 1 項）。payload 放案件 ID 與依據的催告 ID
 
+  // 委託管理（MIL-212 資料段二）：payload 只放 ID、數量與欄位名稱，不放地址、電話與姓名
+  'contract.mandator_contact_fill', // 委託人填自己的戶籍地址、通訊地址與電話，寫在案件所在組織（業者）的鏈，行為者是委託人。payload 放案件 ID 與欄位名稱
+  'case.mandate_end', // 委託管理案件終止或到期後的收尾：關閉受託人在連結案件的成員有效期，通知屋主。payload 放案件 ID、關閉的成員數與通知結果
+
   // 修繕紀錄（MIL-133）：payload 只放紀錄 ID、狀態、欄位名稱、費用與付款方，不放報修內容、備註與檔名。
   // 代操作（代管業者代屋主處理）時 payload 多一個 onBehalf: true
   'repair.create', // 建立修繕紀錄（承租人報修或出租方登錄）。payload 放紀錄 ID、報修人關係、是否連結設備附件列與照片張數

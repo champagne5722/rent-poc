@@ -26,6 +26,7 @@ import {
   closeMemberPeriod,
   findCoveringMasterLeaseCase,
   findOrCreateParty,
+  getMandatorPartyId,
   insertCase,
   insertCaseEvent,
   insertCaseMember,
@@ -167,6 +168,11 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
     );
   let result = decide(input.lessorPartyId);
   if (!result.ok) throw new CaseCreationBlocked(result.reasons);
+  // 代管的租賃案件必須找得到委託人。找不到（委託管理案件沒有有效的 mandator 成員）時擋下，不退回「出租人是業者員工」的舊做法
+  const managedLessor = await resolveManagedLessor(tx, caseKind, input.businessType, result.case.kind === 'lease' ? result.case.linkedMandateCaseId : null);
+  if (managedLessor === 'missing') {
+    throw new CaseCreationBlocked([{ code: 'no_valid_mandate', message: '代管案件必須連到有效的委託管理案件，且委託標的必須涵蓋這個租賃單位。' }]);
+  }
   // 來源申請（MIL-239）。帶了就檢查。業者靠申請持有這個物件（沒有自己的節點）而沒有帶時，從它的有效申請裡選種類對應的那一份，
   // 沒有對應的就擋下：委託管理申請不能建包租案件，住宅包租申請不能建代管租賃案件。業者自己的節點已核對時，案件不連申請。
   const sourceRequestId = input.sourceRequestId
@@ -205,7 +211,11 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
     },
     now,
   );
-  for (const member of result.members) await insertCaseMember(tx, caseId, member, now);
+  // 代管的租賃案件：出租人是委託人（屋主），建約的業者員工記成受託人（MIL-212 資料段二，ADR-0023 決議 4、5）。
+  // 委託人取自連結的委託管理案件的 mandator 成員，它是建立委託管理案件時由申請帶入的（資料庫的 request_principal）
+  const members = result.members.map((m) => (m.relation === 'lessor' && managedLessor ? { ...m, partyId: managedLessor.mandatorPartyId } : m));
+  if (managedLessor) members.push({ partyId: input.lessorPartyId, relation: 'mandatary' });
+  for (const member of members) await insertCaseMember(tx, caseId, member, now);
   await insertCaseEvent(tx, caseId, { event: result.event, toState: result.case.state, actorPartyId: input.lessorPartyId });
   // payload 不放姓名、地址、租金：canonical 寫入後刪不掉（ADR-0019 決議 5）
   await appendAudit(tx, {
@@ -214,6 +224,22 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
     payload: { kind: 'lease', case_kind: result.case.caseKind, business_type: input.businessType },
   });
   return caseId;
+}
+
+/**
+ * 代管的租賃案件的委託人：連結的委託管理案件目前有效的 `mandator` 成員。
+ * 不是代管的租賃案件回 null（沿用呼叫者指定的出租人）。代管的租賃案件找不到委託人回 `'missing'`。
+ * 只讀目前組織自己的委託管理案件的成員，呼叫端不能傳入委託人。
+ */
+async function resolveManagedLessor(
+  tx: OrgTx,
+  caseKind: NewLeaseCaseKind,
+  businessType: BusinessType | null,
+  linkedMandateCaseId: string | null,
+): Promise<{ mandatorPartyId: string } | 'missing' | null> {
+  if (caseKind !== 'lease' || businessType !== 'managed') return null;
+  const mandatorPartyId = linkedMandateCaseId ? await getMandatorPartyId(tx, linkedMandateCaseId) : null;
+  return mandatorPartyId ? { mandatorPartyId } : 'missing';
 }
 
 /**

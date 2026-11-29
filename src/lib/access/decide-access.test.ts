@@ -336,6 +336,15 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: [...hostWriters('managed', 'mgmt'), 'managed.owner', 'mgmt.mandator', 'mgmt.mandatary'],
     states: { lease: OPERATING, management: ['active'] },
   },
+  // 委託人自己填戶籍地址、通訊地址與聯絡電話（MIL-212 資料段二）：只有委託人，只在案件是草稿時。受託的業者與其他關係都不能
+  'management.fill_mandator_contact': {
+    personas: ['mgmt.mandator'],
+    states: { lease: [], management: ['draft'] },
+  },
+  'management.read_mandator_contact': {
+    personas: ['mgmt.mandator'],
+    states: { lease: [], management: ALL_MGMT_STATES },
+  },
   // 合約生命週期動作（MIL-108）：與擬約送簽同一批人，只差允許的案件狀態。
   // 撤回與拒簽後案件回 draft（cases README），所以複製為新草稿在 draft。
   'contract.void': {
