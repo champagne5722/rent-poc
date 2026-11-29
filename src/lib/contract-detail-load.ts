@@ -9,7 +9,10 @@ import { getMandateItems } from './mandate-schedule/repository';
 import type { MandateItem } from './mandate-schedule';
 import { getPracticeRegistry } from './practice-registry';
 import { getAssignments } from './practitioner-assignment/repository';
-import { loadPrintedPractitioners } from './practitioner-assignment/service';
+import { loadSeatBadges } from './practitioner-assignment/badges';
+import { loadPrintedPractitionersWithParties } from './practitioner-assignment/service';
+import { getCertificateBadges } from './practitioners';
+import type { CertificateBadge } from './registry-rules';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
 import { getProperty } from './properties';
 import { toDbContext } from './request-context';
@@ -35,6 +38,8 @@ export interface ContractDetailData {
   files: ContractFile[];
   /** 已指派的執業人員，以席位 rule_id 為鍵。 */
   practitioners: Record<string, PrintedPractitioner>;
+  /** 已指派的執業人員的證書標章，以席位 rule_id 為鍵（MIL-189）。現況的標章，沒有標章的席位不在裡面。 */
+  practitionerBadges: Record<string, CertificateBadge>;
   signatureRecords: SignatureRecordDetail[];
   signingLapses: SigningLapseDetail[];
   /** 物件的顯示編碼。沒有物件讀取權限或讀不到物件時是 undefined，畫面不顯示這一列。 */
@@ -103,19 +108,24 @@ export async function loadContractDetail(id: string): Promise<ContractDetailLoad
   // 簽署任務、文件與執業人員登錄在交易外讀（簽署任務在簽署模組，登錄是外部來源，ADR-0012 決議 10）
   const subject = contractSubject(id);
   const resolution = getPracticeRegistry();
-  const [signingProgress, files, practitioners, signatureRecords, mode] = await Promise.all([
+  const [signingProgress, files, printed, signatureRecords, mode] = await Promise.all([
     signing.getProgress(subject),
     signing.listFiles(subject),
     read.routing.ok
-      ? loadPrintedPractitioners(
+      ? loadPrintedPractitionersWithParties(
           read.routing.facts,
           read.assignments.map(({ slot, entityId, practitionerId, partySignerId }) => ({ slot, entityId, practitionerId, partySignerId })),
           resolution
         )
-      : Promise.resolve({}),
+      : Promise.resolve({ printed: {}, partyIds: {} }),
     signatureRecordDetails(read.records, read.signers),
     signing.mode(),
   ]);
+
+  // 標章是證書層的現況，在交易裡查。讀取權限同合約詳情，只回 party ID、證書種類與核對日
+  const practitionerBadges = await loadSeatBadges(printed.partyIds, (partyIds) =>
+    withTx(toDbContext(rc), (tx) => getCertificateBadges(tx, partyIds))
+  );
 
   return {
     kind: 'ok',
@@ -129,7 +139,8 @@ export async function loadContractDetail(id: string): Promise<ContractDetailLoad
       void object_key;
       return { ...rest, contract_id: id };
     }) as unknown as ContractFile[],
-    practitioners,
+    practitioners: printed.printed,
+    practitionerBadges,
     signatureRecords,
     signingLapses: read.lapses,
     displayCode: read.displayCode,
