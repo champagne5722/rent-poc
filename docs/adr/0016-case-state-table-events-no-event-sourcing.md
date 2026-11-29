@@ -44,7 +44,7 @@ status: accepted
 9. **委託管理案件。** 狀態是 `draft`、`signing`、`active`、`terminated`、`expired`、`aborted`。
 
    - 合約撤回或拒簽時回到 `draft`。
-   - 上傳紙本契約書時，案件由 `draft` 直接進 `active`，事件是 `paper_contract_registered`。
+   - 2026-11-30 修訂：取消「上傳紙本契約書時，案件由 `draft` 直接進 `active`」。這條路徑沒有呼叫者，而且跳過屋主的確認。案件只經簽署模組的完成事件進 `active`。紙本契約改走紙本簽署（ADR-0032）。資料庫事件 CHECK 保留 `paper_contract_registered`。程式不再產生它。
    - 刪除 `management_contracts.status`，只留案件狀態。
    - worker 在 `valid_period` 屆滿時轉 `expired`。移交生效時，舊案件轉 `terminated`。
 
