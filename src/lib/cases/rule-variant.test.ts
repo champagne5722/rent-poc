@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { caseRuleVariantOf, isManagerOperated, type CaseRuleVariant } from './rule-variant';
+import { caseRuleVariantOf, handoverCertificateRequired, isManagerOperated, type CaseRuleVariant } from './rule-variant';
 
 // 資料上的組合（ADR-0030 決議 3）：只有租賃案件有業務類型，包租案件與轉租案件的業務類型是 NULL。
 describe('caseRuleVariantOf', () => {
@@ -39,5 +39,21 @@ describe('isManagerOperated', () => {
     ['management', false],
   ] as [CaseRuleVariant, boolean][])('%s → %s', (variant, expected) => {
     expect(isManagerOperated(variant)).toBe(expected);
+  });
+});
+
+describe('handoverCertificateRequired（規則表版本 3：業者主辦的案件，點交證明要管理人員簽章）', () => {
+  it.each([
+    ['lease_self_managed', false],
+    ['lease_managed', true],
+    ['master_lease', true],
+    ['sublease', true],
+    ['management', false],
+  ] as [CaseRuleVariant, boolean][])('%s → %s', (variant, expected) => {
+    expect(handoverCertificateRequired(variant)).toBe(expected);
+  });
+
+  it('包租案件的退還證明與社宅旗標仍沿用自管：isManagerOperated 不變', () => {
+    expect(isManagerOperated('master_lease')).toBe(false);
   });
 });

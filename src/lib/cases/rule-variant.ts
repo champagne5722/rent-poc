@@ -56,3 +56,12 @@ export function caseRuleVariantOf(facts: CaseRuleFacts): CaseRuleVariant {
 export function isManagerOperated(variant: CaseRuleVariant): boolean {
   return variant === 'lease_managed' || variant === 'sublease';
 }
+
+/**
+ * 點交證明要專任管理人員簽章的案件：業者主辦的租賃代管、包租與轉租案件（租賃住宅市場發展及管理條例
+ * 第 32 條第 1 項第 4 款，MIL-138 段二、簽章規則表版本 3）。租賃自管案件由雙方確認，不送簽。
+ * 和 `isManagerOperated` 分開：後者還管退還證明與社宅旗標，包租案件在那兩處仍沿用自管的規則。
+ */
+export function handoverCertificateRequired(variant: CaseRuleVariant): boolean {
+  return variant === 'lease_managed' || variant === 'master_lease' || variant === 'sublease';
+}

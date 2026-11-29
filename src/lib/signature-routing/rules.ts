@@ -12,6 +12,9 @@
 //   id 中的 master_lease        轉租案件（案件種類 sublease）
 //   id 中的 lessee_master_lessor 包租案件（案件種類 master_lease，屋主租給包租業者那一份）
 // 版本 2 之前，點交證明、押金結算單與退還證明不帶「承租人是否為包租業者」，所以包租案件沿用自管那一列（待法務確認）。
+// 版本 3 起，點交證明的包租案件有自己的列（第 14 列，id `handover_certificate.lessee_master_lessor`）：
+// 條例第 32 條第 1 項第 4 款對代管與包租業務都適用，罰則是第 38 條第 4 款（調研 repair-inspection-registry-law.md 第 3 題）。
+// 押金結算單與退還證明的包租案件仍沿用自管那一列，這一階段不動。
 
 import type { StatutoryCaseKind } from '../cases';
 import type { SignerRole } from '../types';
@@ -28,11 +31,17 @@ import type {
  * - 版本 1：條件看業務類型與「承租人是否為包租業者」（ADR-0018 決議 5）。
  * - 版本 2：條件改看案件種類（ADR-0030 決議 2、3，MIL-197）。列的 id、席位、順序與依據都沒有改。
  *   所以版本 1 凍結的 `rule_id` 與簽署區域 `slot` 在版本 2 仍然解析得到，見 `findSeatRule`。
+ * - 版本 3：點交證明的包租案件改要專任管理人員簽章（MIL-138 段二）。第 7 列縮成租賃案件自管，
+ *   新增第 14 列。其他列的 id、席位、順序與依據都沒有改，舊版規則下已建立的簽章紀錄與簽署區域不受影響。
+ *   第 14 列標 `sinceVersion: 3`：版本 1、2 沒有這一列，用舊版解析它的 rule_id 回 null。
  */
-export const SIGNATURE_RULES_VERSION = 2;
+export const SIGNATURE_RULES_VERSION = 3;
 
-/** 仍能解讀的規則表版本。版本 2 只換條件，列 id 與席位不變，所以兩個版本共用同一份規則表。 */
-export const SUPPORTED_RULE_VERSIONS: readonly number[] = [1, 2];
+/**
+ * 仍能解讀的規則表版本。版本 2 只換條件，列 id 與席位不變，所以版本 1、2 共用同一份規則表。
+ * 版本 3 多一列（有 `sinceVersion` 的列），其他列不變。
+ */
+export const SUPPORTED_RULE_VERSIONS: readonly number[] = [1, 2, 3];
 
 /** 第一版全部用 email 驗證（ADR-0018 決議 13）。改用其他方式時只改這裡。 */
 export const DEFAULT_VERIFY_METHODS = ['email'] as const;
@@ -78,6 +87,8 @@ interface SequenceRule {
   /** 沒有 seats 代表「不送簽，由雙方確認」。 */
   seats: readonly SeatTemplate[] | null;
   statuteRef: string;
+  /** 這一列從哪個規則表版本起存在。沒有寫的列從版本 1 就有。`findSeatRule` 用它擋下舊版解析新列。 */
+  sinceVersion?: number;
 }
 
 /** 居間時加在租賃合約序列最後的席位（決議 5 第 6 列）。 */
@@ -99,8 +110,8 @@ export const BROKER_APPEND_RULE: BrokerAppendRule = {
 };
 
 /**
- * 規則表的列：ADR-0018 決議 5 的 13 列。
- * 第 1 到 5 列與第 7 到 13 列在 SEQUENCE_RULES，第 6 列（居間）是 BROKER_APPEND_RULE。
+ * 規則表的列：ADR-0018 決議 5 的 13 列，加版本 3 新增的第 14 列。
+ * 第 1 到 5 列與第 7 到 14 列在 SEQUENCE_RULES，第 6 列（居間）是 BROKER_APPEND_RULE。
  * 押金結算單的「全部」是同一列，條件列出租賃、包租與轉租三種案件。
  */
 export const SEQUENCE_RULES: readonly SequenceRule[] = [
@@ -140,10 +151,10 @@ export const SEQUENCE_RULES: readonly SequenceRule[] = [
     statuteRef: '§32 第 2 款（承租人是包租業者）',
   },
   // 6 是 BROKER_APPEND_RULE
-  // 7
+  // 7（版本 3 起只剩租賃案件自管。包租案件改走第 14 列）
   {
     id: 'handover_certificate.self_managed',
-    when: { documentType: 'handover_certificate', caseKinds: ['lease', 'master_lease'], businessType: 'self_managed' },
+    when: { documentType: 'handover_certificate', caseKinds: ['lease'], businessType: 'self_managed' },
     seats: null,
     statuteRef: 'ADR-0016 決議 6（雙方確認）',
   },
@@ -189,6 +200,15 @@ export const SEQUENCE_RULES: readonly SequenceRule[] = [
     seats: [partyB, manager('party_a'), partyA],
     statuteRef: '§32 第 6 款',
   },
+  // 14（版本 3 新增）。包租案件是屋主租給包租業者，所以甲方是出租人（屋主），乙方是包租業，專任管理人員取自乙方。
+  // 順序原則同第 5 列：非業者的當事人先簽，專任管理人員其次，執業主體的當事人最後。
+  {
+    id: 'handover_certificate.lessee_master_lessor',
+    when: { documentType: 'handover_certificate', caseKinds: ['master_lease'] },
+    seats: [partyA, manager('party_b'), partyB],
+    statuteRef: '§32 第 4 款',
+    sinceVersion: 3,
+  },
 ];
 
 /** 席位 rule_id 解析出的規則列與席位名。 */
@@ -213,6 +233,7 @@ export function findSeatRule(ruleId: string, ruleVersion: number): FoundSeatRule
     return { rowId: ruleId, seatName: 'broker', role: BROKER_APPEND_RULE.seat.role, index: null };
   }
   for (const rule of SEQUENCE_RULES) {
+    if (ruleVersion < (rule.sinceVersion ?? 1)) continue;
     const index = (rule.seats ?? []).findIndex((t) => `${rule.id}.${t.seatName ?? t.role}` === ruleId);
     if (index >= 0) {
       const template = rule.seats![index];

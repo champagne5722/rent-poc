@@ -66,8 +66,8 @@ MIL-158，母票 MIL-133，涵蓋 MIL-135、136、137、141 的純函式部分�
 
 ### 推進到押金結算
 
-- 租賃自管案件與包租案件：退租點交雙方已確認（`confirmed`），結果 `via: 'both_confirmed'`。包租案件沿用自管的規則，待法務確認。
-- 租賃代管案件與轉租案件：點交證明已完成，結果 `via: 'certificate_completed'`。退租點交的狀態不影響。
+- 租賃自管案件：退租點交雙方已確認（`confirmed`），結果 `via: 'both_confirmed'`。
+- 租賃代管、包租與轉租案件：點交證明已完成，結果 `via: 'certificate_completed'`。退租點交的狀態不影響。包租案件在 MIL-138 段二（簽章規則表版本 3）之前沿用自管的規則，現在與代管、轉租相同（條例第 32 條第 1 項第 4 款）。判斷用 `handoverCertificateRequired(variant)`。
 - 每一種案件都得改走登錄催告，結果 `via: 'demand_notice'`。主要路徑與催告同時成立時回報主要路徑。
 - 通過條件不成立時回傳 `missing`，列出主要路徑缺的前提。催告是另一條路，不列在 `missing`。
 - 這個函式不檢查案件是否在 `move_out`。推進動作屬案件狀態機。

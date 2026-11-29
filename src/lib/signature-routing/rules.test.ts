@@ -86,7 +86,7 @@ describe('合約：四種案件的簽署序列', () => {
 });
 
 describe('點交證明、押金結算單與退還證明：四種案件的簽署序列', () => {
-  // E 線的事實只帶案件部分。包租案件沿用自管那一列（待法務確認）。
+  // E 線的事實只帶案件部分。點交證明的包租案件在版本 3 起有自己的列；押金結算單與退還證明的包租案件仍沿用自管那一列（待法務確認）。
   type DocumentRow = [string, RoutingFacts, string[] | 'not_required'];
 
   const handover: DocumentRow[] = [
@@ -105,7 +105,16 @@ describe('點交證明、押金結算單與退還證明：四種案件的簽署�
         'handover_certificate.master_lease.party_a',
       ],
     ],
-    ['點交證明，包租案件', { documentType: 'handover_certificate', caseKind: 'master_lease' }, 'not_required'],
+    // 規則表版本 3 起：業者主辦的案件（代管、包租、轉租）都要專任管理人員的席位。包租案件的業者是乙方（包租業）
+    [
+      '點交證明，包租案件',
+      { documentType: 'handover_certificate', caseKind: 'master_lease' },
+      [
+        'handover_certificate.lessee_master_lessor.party_a',
+        'handover_certificate.lessee_master_lessor.practitioner',
+        'handover_certificate.lessee_master_lessor.party_b',
+      ],
+    ],
   ];
 
   const settlement: DocumentRow[] = [
@@ -162,7 +171,7 @@ describe('點交證明、押金結算單與退還證明：四種案件的簽署�
   });
 });
 
-describe('規則表版本 1 凍結的簽署序列在版本 2 仍然解析得到', () => {
+describe('規則表版本 1 凍結的簽署序列在版本 3 仍然解析得到', () => {
   // 一份以版本 1 凍結的轉租案件序列：送簽時存下的 rule_id、rule_version 與席位順序。手寫，不由程式產生。
   const FROZEN_V1_SUBLEASE = [
     { ruleId: 'lease.master_lease.party_b', ruleVersion: 1, role: 'party_b' },
@@ -171,9 +180,9 @@ describe('規則表版本 1 凍結的簽署序列在版本 2 仍然解析得到'
     { ruleId: 'lease.broker', ruleVersion: 1, role: 'practitioner' },
   ] as const;
 
-  it('規則表版本升到 2，版本 1 與 2 都在支援範圍', () => {
-    expect(SIGNATURE_RULES_VERSION).toBe(2);
-    expect(SUPPORTED_RULE_VERSIONS).toEqual([1, 2]);
+  it('規則表版本升到 3，版本 1、2、3 都在支援範圍', () => {
+    expect(SIGNATURE_RULES_VERSION).toBe(3);
+    expect(SUPPORTED_RULE_VERSIONS).toEqual([1, 2, 3]);
   });
 
   it('凍結序列的每個 rule_id 都找得回規則列與席位，角色與凍結時相同', () => {
@@ -184,7 +193,7 @@ describe('規則表版本 1 凍結的簽署序列在版本 2 仍然解析得到'
     }
   });
 
-  it('凍結序列的席位順序與版本 2 重新分流的結果相同', () => {
+  it('凍結序列的席位順序與版本 3 重新分流的結果相同', () => {
     const route = routeOfSnapshot('lease', { caseKind: 'sublease', brokerMediated: true });
     expect(idsOf(route)).toEqual(FROZEN_V1_SUBLEASE.map((s) => s.ruleId));
     // 順序由規則列內的位置決定，凍結的 rule_id 找回的位置與凍結順序一致
@@ -198,14 +207,51 @@ describe('規則表版本 1 凍結的簽署序列在版本 2 仍然解析得到'
   });
 
   it('不認得的版本或 rule_id 回 null，不猜', () => {
-    expect(findSeatRule('lease.master_lease.party_b', 3)).toBeNull();
+    expect(findSeatRule('lease.master_lease.party_b', 4)).toBeNull();
     expect(findSeatRule('lease.master_lease.party_b', 0)).toBeNull();
     expect(findSeatRule('lease.sublease.party_b', 2)).toBeNull();
     expect(findSeatRule('lease.master_lease.broker', 1)).toBeNull();
   });
 
-  it('版本 2 之後，新送簽的序列帶規則表版本 2', () => {
+  it('版本 3 之後，新送簽的序列帶規則表版本 3', () => {
     const route = routeOfSnapshot('lease', { caseKind: 'sublease', brokerMediated: false });
-    expect(route.kind === 'sequence' && route.plan.ruleVersion).toBe(2);
+    expect(route.kind === 'sequence' && route.plan.ruleVersion).toBe(3);
+  });
+});
+
+describe('規則表版本 3：點交證明的包租案件列（MIL-138 段二，條例第 32 條第 1 項第 4 款）', () => {
+  it('包租案件的點交證明不再是不送簽：乙方是包租業，專任管理人員取自乙方', () => {
+    const route = routeSignatures({ documentType: 'handover_certificate', caseKind: 'master_lease' });
+    expect(route.kind).toBe('sequence');
+    if (route.kind !== 'sequence') return;
+    expect(route.plan).toMatchObject({ ruleVersion: 3, baseRuleId: 'handover_certificate.lessee_master_lessor' });
+    expect(route.plan.seats.map((s) => [s.role, s.statuteRef, s.practitioner?.entitySource])).toEqual([
+      ['party_a', '§32 第 4 款', undefined],
+      ['practitioner', '§32 第 4 款', 'party_b'],
+      ['party_b', '§32 第 4 款', undefined],
+    ]);
+    expect(route.plan.seats[1].practitioner).toMatchObject({ certificateKinds: ['rental_housing_manager'], fullTime: true });
+  });
+
+  it('租賃自管案件仍然不送簽，列 id 不變', () => {
+    expect(routeSignatures({ documentType: 'handover_certificate', caseKind: 'lease', businessType: 'self_managed' })).toMatchObject({
+      kind: 'not_required',
+      ruleId: 'handover_certificate.self_managed',
+      ruleVersion: 3,
+    });
+  });
+
+  it('版本 3 才有的席位，用版本 1 或 2 找不回來：舊版規則下不可能有這一列的簽章紀錄', () => {
+    const ruleId = 'handover_certificate.lessee_master_lessor.practitioner';
+    expect(findSeatRule(ruleId, 3)).toMatchObject({ rowId: 'handover_certificate.lessee_master_lessor', role: 'practitioner', index: 1 });
+    expect(findSeatRule(ruleId, 2)).toBeNull();
+    expect(findSeatRule(ruleId, 1)).toBeNull();
+  });
+
+  it('代管與轉租的點交證明席位，版本 1、2、3 都找得回', () => {
+    for (const version of [1, 2, 3]) {
+      expect(findSeatRule('handover_certificate.managed.practitioner', version)).toMatchObject({ role: 'practitioner', index: 2 });
+      expect(findSeatRule('handover_certificate.master_lease.practitioner', version)).toMatchObject({ role: 'practitioner', index: 1 });
+    }
   });
 });
