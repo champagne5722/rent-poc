@@ -118,11 +118,40 @@ describe('on_behalf_mandate：生效中的委託回委託範圍', () => {
     expect({ state, rows: await scopesOf(asPractice, m.leaseCase) }).toEqual({ state, rows: [] });
   });
 
-  it('合約不是已完成（業者把合約改回草稿）：零列，即使申請已完成', async () => {
-    const m = await seedMandate();
+  it('完成之後業者把合約狀態改回草稿：不影響，委託範圍來自完成時的快照', async () => {
+    const m = await seedMandate(['repair']);
     await complete(m.contractId, m.mandateCase, m.requestId);
     await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId]));
+    expect(await scopesOf(asPractice, m.leaseCase)).toEqual([['repair']]);
+  });
+
+  it('合約沒有完成就把申請轉成已完成（沒有快照）：零列', async () => {
+    const m = await seedMandate(['repair']);
+    await setCaseState(practiceOrg, m.mandateCase, 'active');
+    await setRequestStatus(m.requestId, 'completed');
+    expect(await owner(async () => (await db.query('SELECT 1 FROM registry.request_mandate_scopes WHERE request_id = $1', [m.requestId])).rows)).toEqual([]);
     expect(await scopesOf(asPractice, m.leaseCase)).toEqual([]);
+  });
+
+  it('快照在申請完成的那一刻寫入，之後清單怎麼變都不影響（app_rw 看不到也寫不到快照）', async () => {
+    const m = await seedMandate(['repair', 'handover']);
+    await complete(m.contractId, m.mandateCase, m.requestId);
+    const snapshot = await owner(async () => (await db.query<{ scopes: string[]; case_id: string }>('SELECT scopes, case_id FROM registry.request_mandate_scopes WHERE request_id = $1', [m.requestId])).rows);
+    expect(snapshot).toEqual([{ scopes: ['repair', 'handover'], case_id: m.mandateCase }]);
+    expect((await failure(() => asPractice((tx) => tx.query('SELECT 1 FROM registry.request_mandate_scopes')))) !== null).toBe(true);
+    expect((await failure(() => asPractice((tx) => tx.query(`UPDATE registry.request_mandate_scopes SET scopes = '["rent_collection"]'::jsonb`)))) !== null).toBe(true);
+    // 即使用最高權限把清單改掉（模擬業者找到繞過觸發器的辦法），代操作仍讀快照
+    await owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [practiceOrg]);
+      await db.query('ALTER TABLE org.contract_mandate_items DISABLE TRIGGER contract_mandate_items_guard');
+      try {
+        await db.query(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection","deposit_management","repair","handover"]'::jsonb WHERE contract_id = $1`, [m.contractId]);
+      } finally {
+        await db.query('ALTER TABLE org.contract_mandate_items ENABLE TRIGGER contract_mandate_items_guard');
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
+    expect(await scopesOf(asPractice, m.leaseCase)).toEqual([['handover', 'repair']]);
   });
 
   it('申請被屋主結束、或屋主賣掉房子：零列', async () => {
@@ -174,7 +203,7 @@ describe('on_behalf_mandate：生效中的委託回委託範圍', () => {
     expect(await scopesOf(asPractice, leaseB)).toEqual([['rent_collection']]);
   });
 
-  it('兩個委託管理案件同時涵蓋同一個單位：零列，寧可回沒有委託', async () => {
+  it('完成之前兩個委託管理案件同時涵蓋同一個單位：不抄快照，零列，寧可回沒有委託', async () => {
     const m = await seedMandate(['repair']);
     // 第二個案件涵蓋同一個單位（同一份申請，申請已接受時建得出來）
     const second = await seedCase(m.requestId, m.unit.unitId, { caseKind: 'management' });
@@ -187,9 +216,18 @@ describe('on_behalf_mandate：生效中的委託回委託範圍', () => {
         await db.query(`SELECT set_config('app.org_id', '', false)`);
       }
     });
-    await complete(m.contractId, m.mandateCase, m.requestId);
     await setCaseState(practiceOrg, second, 'active');
+    await complete(m.contractId, m.mandateCase, m.requestId);
     expect(await scopesOf(asPractice, m.leaseCase)).toEqual([]);
+  });
+
+  it('申請完成之後不能再建這份申請的委託管理案件（42501），所以不能靠第二個案件與自己填的清單改委託範圍', async () => {
+    const m = await seedMandate(['inspection_only_is_not_a_scope']);
+    await complete(m.contractId, m.mandateCase, m.requestId);
+    const e = await failure(() => seedCase(m.requestId, m.unit.unitId, { caseKind: 'management' }));
+    expect(e?.code).toBe('42501');
+    // 租賃案件不受影響（它不是申請的主要案件）
+    expect(await failure(() => seedCase(m.requestId, m.unit.unitId, { caseKind: 'lease' }))).toBeNull();
   });
 
   it('不是代管的租賃案件、不是租賃案件、不存在的案件：零列', async () => {
@@ -275,6 +313,10 @@ describe('業者新增的分租單位列入委託標的清單', () => {
     await complete(m.contractId, m.mandateCase, m.requestId);
     expect(await scopesOf(asPractice, subletLease)).toEqual([['rent_collection']]);
     expect(await scopesOf(asPractice, m.leaseCase)).toEqual([['repair']]);
+    // 擬約時平台也為分租單位帶入標示（建號與委託人的權利範圍），別的組織問不到
+    const markUnits = async (run: typeof asPractice) => run(async (tx) => (await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM registry.request_unit_marks($1)', [m.requestId])).rows.map((r) => r.rental_unit_id));
+    expect(await markUnits(asPractice)).toEqual([m.unit.unitId, sublet].sort());
+    expect(await markUnits(asRival)).toEqual([]);
     // request_valid_for_unit 對分租單位仍然是 false：它走分租單位自己的判定，不因為進了鏡像就多一條路
     expect(await owner(async () => (await db.query<{ ok: boolean }>('SELECT registry.request_valid_for_unit($1, $2) AS ok', [m.requestId, sublet])).rows[0].ok)).toBe(false);
   });
@@ -336,7 +378,8 @@ describe('清單與案件的目前合約在申請完成之後凍結（把業者�
     // 合約改回草稿、把合約從案件拿掉再改：看的是「哪個案件把它當目前合約」，仍然凍結
     await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId]));
     expect(await codeOf(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection"]'::jsonb WHERE contract_id = $1`, [m.contractId])).toBe('42501');
-    expect(await scopesOf(asPractice, m.leaseCase)).toEqual([]);
+    // 快照不受影響：委託範圍仍是完成當時的
+    expect(await scopesOf(asPractice, m.leaseCase)).toEqual([['repair']]);
   });
 
   it('完成之前仍然能改清單、能換合約（撤回、拒簽後複製為新草稿的路徑不受影響）', async () => {
@@ -389,7 +432,8 @@ describe('業者修改自己建的分租單位列', () => {
     const codeOf = async (sql: string, params: unknown[]) => (await failure(() => asPractice((tx) => tx.query(sql, params))))?.code;
     expect(await codeOf('UPDATE org.properties SET source_request_id = NULL WHERE id = $1', [m.sublet.propertyId])).toBe('42501');
     expect(await codeOf('UPDATE org.properties SET source_request_id = $2 WHERE id = $1', [m.sublet.propertyId, otherRequest])).toBe('42501');
-    expect(await codeOf('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [m.sublet.propertyId, m.unit.unitId])).toBe('42501');
+    // 改指向別的單位：先被 properties_a_origin_guard 擋下（與單位不存在的外鍵錯誤相同），不是自己建的單位
+    expect(['42501', '23503']).toContain(await codeOf('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [m.sublet.propertyId, m.unit.unitId]));
     expect((await propertyOf(m.sublet.propertyId)).source_request_id).toBe(m.requestId);
   });
 

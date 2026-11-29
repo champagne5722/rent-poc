@@ -187,7 +187,7 @@ export async function getMandatorPartyId(tx: OrgTx, mandateCaseId: string): Prom
     `SELECT m.party_id FROM org.case_members m
        JOIN org.cases k ON k.org_id = m.org_id AND k.id = m.case_id
       WHERE m.case_id = $1 AND m.org_id = current_setting('app.org_id', true) AND k.kind = 'management'
-        AND m.relation = 'mandator' AND m.valid_period @> now()
+        AND m.relation = 'mandator' AND upper_inf(m.valid_period)
       ORDER BY m.id LIMIT 1`,
     [mandateCaseId],
   );
@@ -203,7 +203,7 @@ export async function getCaseLessorContact(tx: OrgTx, caseId: string): Promise<{
     `SELECT p.display_name, p.email FROM org.case_members m
        JOIN control.parties p ON p.id = m.party_id
       WHERE m.case_id = $1 AND m.org_id = current_setting('app.org_id', true)
-        AND m.relation = 'lessor' AND m.valid_period @> now()
+        AND m.relation = 'lessor' AND upper_inf(m.valid_period)
       ORDER BY m.id LIMIT 1`,
     [caseId],
   );

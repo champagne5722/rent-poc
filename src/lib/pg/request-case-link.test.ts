@@ -705,14 +705,12 @@ describe('完成之後，0101 用到有效判定的函式一起跟著連結的�
     expect(await asPractice(async (tx) => (await tx.query('SELECT id FROM org.cases WHERE id = $1', [caseId])).rows)).toEqual([{ id: caseId }]);
   });
 
-  it('主要案件結束的是另一個案件：同一個單位還有主要案件生效中，仍然有效', async () => {
+  it('申請完成之後不能再建第二個委託管理案件（0112），所以主要案件結束後，申請對所有單位都無效', async () => {
     const { unit, requestId, caseId, subletUnit } = await completedWithSublet();
-    const second = await insertPracticeCase({ requestId, unitId: unit.unitId, caseKind: 'management' });
-    await attachContract(practiceOrg, second, 'draft');
-    await setCaseState(practiceOrg, second, 'active');
-    await setCaseState(practiceOrg, caseId, 'terminated');
+    // 業者不能靠另建第二個案件，在主要案件結束之後讓申請繼續有效
+    expect((await failure(() => insertPracticeCase({ requestId, unitId: unit.unitId, caseKind: 'management' })))?.code).toBe('42501');
     expect((await readAll(requestId, unit.unitId, subletUnit)).grantsMain).toBe(true);
-    await setCaseState(practiceOrg, second, 'expired');
+    await setCaseState(practiceOrg, caseId, 'terminated');
     expect((await readAll(requestId, unit.unitId, subletUnit)).grantsMain).toBe(false);
   });
 });

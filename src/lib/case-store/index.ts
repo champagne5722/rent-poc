@@ -49,6 +49,16 @@ export {
   type DispatchResult,
 } from './types';
 export { withCaseMemberTx, type CaseMemberAccess, type CaseMemberTarget, type CaseMemberTx } from './member-tx';
+export { closeMandataryMembers, endMandate, type MandateEndResult } from './mandate-end';
+export { expireMandateCase } from './mandate-expiry';
+export {
+  MANDATOR_CONTACT_KEYS,
+  parseMandatorContact,
+  readMandatorContact,
+  writeMandatorContact,
+  type MandatorContact,
+  type MandatorContactView,
+} from './mandator-contact';
 export { caseStateForContract, migrateContractsToCases, migrateOrgContractsToCases, type MigrationResult, type OrgMigrationResult } from './legacy-migration';
 export {
   contractTypeForNewCase,

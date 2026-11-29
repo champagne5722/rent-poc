@@ -1,35 +1,105 @@
 -- 代管業者代屋主操作、業者新增的分租單位列入委託標的清單、委託管理終止後通知屋主（MIL-212 資料段二，ADR-0023 決議 4、7，ADR-0029）。
 -- 由 runner 以 app_owner 執行。這是安全相關的修改：它讓代管業者以委託範圍代屋主操作，並放寬業者對自己建的分租單位列的修改。
 --
--- 這份 migration 做五件事：
---   1. registry.on_behalf_mandate：代操作事實載入器的資料來源。回這個租賃案件的委託範圍，沒有委託時零列。
+-- 這份 migration 做六件事：
+--   1. registry.on_behalf_mandate 與它讀的快照 registry.request_mandate_scopes：代操作事實載入器的資料來源。回這個租賃案件的委託範圍，沒有委託時零列。
 --   2. 重建 registry.guard_mandate_item：清單的列可以是業者因為這份申請建的分租單位；申請完成之後清單與案件的目前合約不得修改。
 --   3. 重建 registry.rebuild_case_units：鏡像也收這些分租單位。
 --   4. 重建 registry.guard_property_source，並放寬 org.properties 的 UPDATE 政策：業者能改自己建的分租單位列的內容欄位。
 --   5. registry.notify_mandate_ended：委託管理案件終止或到期時，寫站內通知給屋主組織。
+--   6. 重建 registry.request_unit_marks：擬約時平台也為業者建的分租單位帶入建號與權利範圍。
 --
 -- 設計原則：
 --   a. 委託有效的判定只讀 app_rw 寫不到的資料與 registry 的判定函式：申請的狀態（只有定義者函式改）、鏡像 registry.request_cases 與
 --      registry.request_case_units（只有觸發器寫）、registry.request_grants_property（申請現在有效，屋主仍持有物件）。
---      清單的委託範圍來自 org.contract_mandate_items。這張表是業者自己能寫的表，所以這份 migration 讓清單在「申請已完成」之後不得修改，
---      不再只靠合約狀態（合約狀態業者也能寫）。
+--      委託範圍讀快照 registry.request_mandate_scopes：申請完成的那一刻，由觸發器抄下已完成的合約清單。清單本身（org.contract_mandate_items）
+--      是業者自己能寫的表，所以代操作不讀它。另外，申請完成之後清單、案件的目前合約與這份申請的委託管理案件都凍結，保護鏡像與有效判定。
 --   b. 規則不對時寧可回「沒有委託」：任何一個條件不成立、有多個案件同時涵蓋同一個單位，都回零列。
 --   c. 新函式只回呼叫者組織自己的資料。別人問一律零列或 not_found，與不存在逐位元相同。
 --   d. 新函式與觸發器都不取平台鏈與鍵的鎖。
 
 -- 1. 代操作事實的資料來源 ---------------------------------------------------------------------------------------------
+-- 1.1 委託範圍的快照 registry.request_mandate_scopes：申請轉成「已完成」的那一刻，把完成的合約清單上每個單位的委託範圍抄下來。
+--   只有定義者觸發器 snapshot_mandate_scopes 寫入，app_rw 沒有任何權限。為什麼要抄：清單在 org.contract_mandate_items，是業者自己能寫的表。
+--   業者可以在申請完成之後另建一份合約、填上想要的範圍、把案件改指向它（或另建第二個委託管理案件）。代操作的判定讀快照，
+--   不讀清單，所以完成之後業者改不了委託範圍。快照每個（申請、單位）只有一列，先寫的為準。
+CREATE TABLE registry.request_mandate_scopes (
+  request_id     text NOT NULL REFERENCES registry.mandate_requests (id),
+  rental_unit_id text NOT NULL REFERENCES registry.rental_units (id),
+  case_id        text NOT NULL,
+  org_id         text NOT NULL REFERENCES control.orgs (id),
+  scopes         jsonb NOT NULL,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (request_id, rental_unit_id)
+);
+REVOKE ALL ON registry.request_mandate_scopes FROM PUBLIC, app_rw;
+
+-- 誰會觸發：registry.mandate_requests 的狀態轉成 completed（只有 complete_request_for_case 會這樣改）。
+-- 做什麼：抄下「申請連結的委託管理案件、案件生效中、目前合約已完成」的清單上，每個在鏡像 registry.request_case_units 裡的單位與它的範圍。
+--   只收鏡像裡的單位：它們已經過 contract_mandate_items_guard 驗證，是申請涵蓋的單位或業者因為這份申請建的分租單位。
+--   進入業者組織的脈絡讀 org 表，之後還原，所以不論觸發的脈絡是什麼，結果都一樣。
+CREATE FUNCTION registry.snapshot_mandate_scopes() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, registry, pg_temp
+AS $$
+DECLARE
+  v_prev text := coalesce(current_setting('app.org_id', true), '');
+BEGIN
+  PERFORM set_config('app.org_id', NEW.practice_org_id, true);
+  -- 一個單位只有一個符合的案件時才抄。多個案件同時涵蓋同一個單位時不抄，那個單位沒有委託
+  INSERT INTO registry.request_mandate_scopes (request_id, rental_unit_id, case_id, org_id, scopes)
+  SELECT NEW.id, q.rental_unit_id, q.case_id, q.org_id, q.scopes
+    FROM (
+      SELECT i.rental_unit_id, min(k.id) AS case_id, min(k.org_id) AS org_id, (array_agg(i.scopes))[1] AS scopes
+        FROM registry.request_cases rc
+        JOIN org.cases k ON k.id = rc.case_id AND k.org_id = rc.org_id AND k.kind = 'management' AND k.state = 'active'
+        JOIN org.contracts ct ON ct.org_id = k.org_id AND ct.id = k.current_contract_id AND ct.case_id = k.id AND ct.contract_type = 'management' AND ct.status = 'completed'
+        JOIN org.contract_mandate_items i ON i.org_id = k.org_id AND i.contract_id = ct.id AND i.rental_unit_id IS NOT NULL
+        JOIN registry.request_case_units u ON u.case_id = k.id AND u.rental_unit_id = i.rental_unit_id
+       WHERE rc.request_id = NEW.id AND rc.case_kind = 'management' AND rc.org_id = NEW.practice_org_id
+       GROUP BY i.rental_unit_id
+      HAVING count(DISTINCT k.id) = 1
+    ) q
+  ON CONFLICT (request_id, rental_unit_id) DO NOTHING;
+  PERFORM set_config('app.org_id', v_prev, true);
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION registry.snapshot_mandate_scopes() FROM PUBLIC;
+CREATE TRIGGER mandate_requests_snapshot_scopes AFTER UPDATE OF status ON registry.mandate_requests
+  FOR EACH ROW WHEN (NEW.status = 'completed' AND OLD.status IS DISTINCT FROM 'completed' AND NEW.kind = 'management')
+  EXECUTE FUNCTION registry.snapshot_mandate_scopes();
+
+-- 1.2 申請完成之後，不能再建這份申請的委託管理案件（42501）。否則業者能另建第二個案件，配上自己填的清單，讓申請對清單外的單位也有效。
+CREATE FUNCTION registry.guard_primary_case_after_complete() RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, registry, pg_temp
+AS $$
+BEGIN
+  IF NEW.source_request_id IS NOT NULL AND NEW.case_kind = 'management'
+     AND EXISTS (SELECT 1 FROM registry.mandate_requests r WHERE r.id = NEW.source_request_id AND r.status = 'completed') THEN
+    RAISE EXCEPTION '委託管理申請完成之後，不得再建立它的委託管理案件' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION registry.guard_primary_case_after_complete() FROM PUBLIC;
+CREATE TRIGGER cases_primary_after_complete BEFORE INSERT ON org.cases
+  FOR EACH ROW EXECUTE FUNCTION registry.guard_primary_case_after_complete();
+
+-- 1.3 registry.on_behalf_mandate
 -- 誰能呼叫：app_rw，必須在業者組織的脈絡內（沒有組織脈絡或營運者脈絡回零列）。
 -- 參數：呼叫者組織自己的租賃案件 ID。
 -- 回什麼：零列，或一列 scopes（委託範圍的原始字串陣列，依字母排序，去重複）。零列代表沒有委託，原因不分。
 -- 回一列必須同時成立：
 --   - 案件是呼叫者組織的代管租賃案件（case_kind = lease、business_type = managed），有租賃單位。
---   - 有一個委託管理申請，是呼叫者組織的，狀態已完成，現在對這個單位仍有效（request_grants_property）。
---   - 那份申請連結的委託管理案件，是呼叫者組織的、鏡像與案件本身都在 active，目前合約已完成，
---     而且這個單位在鏡像 registry.request_case_units 與清單裡。
---   - 符合的案件剛好一個。多於一個時回零列。
--- 為什麼安全：條件裡業者能寫的欄位只有案件狀態與合約狀態與清單，它們各有守門：結束的案件不能復活（cases_source_guard），
---   清單的列必須是申請涵蓋的單位（contract_mandate_items_guard），申請完成之後清單不得修改（下面第 2 點）。
---   申請的「已完成」只由 complete_request_for_case 寫。
+--   - 完成時的快照有這個單位：申請是呼叫者組織的委託管理申請，已完成，現在對這個單位仍有效（request_grants_property：屋主仍持有物件）。
+--   - 快照記的委託管理案件，鏡像現在是 active（結束的案件不能復活，cases_source_guard）。
+--   - 符合的申請剛好一份。多於一份時回零列。
+-- 為什麼安全：委託範圍來自快照，業者寫不到。業者能寫的只有案件的狀態，而它只能往結束的方向改。
+--   租賃案件的單位業者在沒有來源申請時能改，但範圍永遠來自這個單位自己的委託，改單位借不到別的單位的委託以外的東西。
 CREATE FUNCTION registry.on_behalf_mandate(p_case_id text)
 RETURNS TABLE (scopes text[])
 LANGUAGE plpgsql STABLE
@@ -56,14 +126,12 @@ BEGIN
 
   SELECT count(*)::integer, (array_agg(c.scopes_json))[1] INTO v_count, v_json
     FROM (
-      SELECT i.scopes AS scopes_json
-        FROM registry.request_cases rc
-        JOIN registry.mandate_requests r ON r.id = rc.request_id AND r.practice_org_id = v_org AND r.kind = 'management'
-        JOIN registry.request_case_units u ON u.case_id = rc.case_id AND u.rental_unit_id = v_unit
-        JOIN org.cases m ON m.id = rc.case_id AND m.org_id = v_org AND m.kind = 'management' AND m.case_kind = 'management' AND m.state = 'active'
-        JOIN org.contracts ct ON ct.org_id = m.org_id AND ct.id = m.current_contract_id AND ct.case_id = m.id AND ct.contract_type = 'management' AND ct.status = 'completed'
-        JOIN org.contract_mandate_items i ON i.org_id = m.org_id AND i.contract_id = ct.id AND i.rental_unit_id = v_unit
-       WHERE rc.org_id = v_org AND rc.case_kind = 'management' AND rc.state = 'active'
+      SELECT s.scopes AS scopes_json
+        FROM registry.request_mandate_scopes s
+        JOIN registry.mandate_requests r ON r.id = s.request_id AND r.practice_org_id = v_org AND r.kind = 'management'
+        JOIN registry.request_cases rc ON rc.case_id = s.case_id AND rc.request_id = s.request_id AND rc.org_id = v_org
+                                      AND rc.case_kind = 'management' AND rc.state = 'active'
+       WHERE s.org_id = v_org AND s.rental_unit_id = v_unit
          AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now()) = 'completed'
          AND registry.request_grants_property(r.id, v_unit)
     ) c;
@@ -330,3 +398,62 @@ END
 $$;
 REVOKE ALL ON FUNCTION registry.notify_mandate_ended(text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.notify_mandate_ended(text, text) TO app_rw;
+
+-- 6. 擬約時平台帶入的標示（重建 0106 的 registry.request_unit_marks）-------------------------------------------------------
+-- 與 0106 的差異只有一處：業者因為這份申請建的分租單位（現在仍有效，sublet_request_valid）也回一列。
+-- 分租單位與申請含的單位在同一個錨點，建號與委託人的權利範圍相同，所以列入清單的分租單位能由平台帶入標示，由屋主簽署。
+-- 誰能呼叫、回什麼不變：業者組織專用，只回呼叫者自己的申請，別人問一律零列。
+CREATE OR REPLACE FUNCTION registry.request_unit_marks(p_request_id text)
+RETURNS TABLE (rental_unit_id text, building_no text, rights_kind text, share_num bigint, share_den bigint)
+LANGUAGE plpgsql STABLE
+SECURITY DEFINER
+SET search_path = registry, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_org   text := nullif(current_setting('app.org_id', true), '');
+  v_owner text;
+  v_unit  text;
+  v_basis jsonb;
+  v_anchor record;
+BEGIN
+  IF nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'registry.request_unit_marks 必須由業者組織的成員呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF v_org IS NULL THEN
+    RETURN;
+  END IF;
+  SELECT r.owner_org_id INTO v_owner FROM registry.mandate_requests r WHERE r.id = p_request_id AND r.practice_org_id = v_org;
+  IF v_owner IS NULL THEN
+    RETURN;
+  END IF;
+  FOR v_unit IN
+    SELECT u.id FROM (
+      SELECT mu.rental_unit_id AS id FROM registry.mandate_request_units mu
+       WHERE mu.request_id = p_request_id AND registry.request_valid_for_unit(p_request_id, mu.rental_unit_id)
+      UNION
+      SELECT s.id FROM registry.rental_units s
+       WHERE s.unit_type = 'sublet' AND s.created_by_org = v_org AND s.created_via_request_id = p_request_id
+         AND registry.sublet_request_valid(p_request_id, s.id)
+    ) u
+    ORDER BY u.id
+  LOOP
+    SELECT a.building_no AS b, a.sub_no AS s INTO v_anchor FROM registry.get_anchors_for_units(ARRAY[v_unit]) a LIMIT 1;
+    v_basis := registry.co_owner_consent_basis(v_owner, v_unit, ARRAY[]::integer[]);
+    rental_unit_id := v_unit;
+    building_no := CASE WHEN v_anchor.b IS NULL THEN NULL WHEN v_anchor.s IS NULL OR v_anchor.s = '' THEN v_anchor.b ELSE v_anchor.b || '-' || v_anchor.s END;
+    IF v_basis ->> 'status' = 'evaluated' THEN
+      IF v_basis ->> 'ownership_type' = 'sole' THEN
+        rights_kind := 'whole'; share_num := NULL; share_den := NULL;
+      ELSE
+        rights_kind := 'share';
+        share_num := (v_basis #>> '{signer_row,share_num}')::bigint;
+        share_den := (v_basis #>> '{signer_row,share_den}')::bigint;
+      END IF;
+    ELSE
+      rights_kind := 'unknown'; share_num := NULL; share_den := NULL;
+    END IF;
+    RETURN NEXT;
+  END LOOP;
+END
+$$;

@@ -18,6 +18,10 @@ const registryTables: Record<string, RegistryTableCase> = {
     purpose:
       '委託管理案件涵蓋的租賃單位的鏡像（案件 ID、租賃單位、申請 ID、組織）。只有定義者觸發器寫入，內容是案件目前合約的清單與申請涵蓋的單位的交集。已完成的申請的有效判定讀它（MIL-212）',
   },
+  'registry.request_mandate_scopes': {
+    purpose:
+      '委託管理申請完成的那一刻，抄下已完成的合約清單上每個單位的委託範圍（申請 ID、租賃單位、案件 ID、組織、範圍）。只有定義者觸發器 snapshot_mandate_scopes 寫入。代操作的事實載入器讀它，不讀業者自己能寫的清單（MIL-212 資料段二）',
+  },
   'registry.request_cases': {
     purpose:
       '案件與申請的連結的鏡像（案件 ID、申請 ID、組織、租賃單位、案件種類、狀態）。只有 org.cases 的觸發器 cases_source_sync 寫入。已完成的申請的有效判定（registry.request_valid_for_unit）讀它，不讀業者自己能寫的 org.cases（MIL-239）',
@@ -35,6 +39,10 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   'registry.request_case_units': {
     reason:
       '委託管理案件涵蓋的租賃單位的鏡像（MIL-212）。只由定義者觸發器寫入，app_rw 沒有任何權限。清單的列是業者自己能寫的，但必須是來源申請涵蓋的單位（contract_mandate_items_guard），所以業者最多讓申請對「申請原本就含的單位」有效，不能擴張到申請之外。合約送出之後清單不能再改',
+  },
+  'registry.request_mandate_scopes': {
+    reason:
+      '委託範圍的快照（MIL-212 資料段二）。只由定義者觸發器 snapshot_mandate_scopes 寫入，app_rw 沒有任何權限，只經 registry.on_behalf_mandate 讀。清單（org.contract_mandate_items）是業者自己能寫的表，所以完成之後的代操作判定不讀它',
   },
   'registry.request_cases': {
     reason:

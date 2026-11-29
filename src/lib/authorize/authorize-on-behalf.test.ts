@@ -163,24 +163,19 @@ describe('沒有有效的委託：一律 no_mandate_link', () => {
     expect(await outcome('repair.manage', leaseCaseId)).toEqual({ ok: false, reason: 'no_mandate_link' });
   });
 
-  it('合約沒有完成（業者把合約狀態改回草稿）：no_mandate_link', async () => {
+  it('業者把合約狀態改回草稿、或把清單改掉：不影響，委託範圍來自申請完成時的快照', async () => {
     const { leaseCaseId, mandate } = await seed(['repair']);
     await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [mandate.contractId]));
-    expect(await outcome('repair.manage', leaseCaseId)).toEqual({ ok: false, reason: 'no_mandate_link' });
+    expect(await outcome('repair.manage', leaseCaseId)).toMatchObject({ ok: true, onBehalf: true });
+    // 清單在申請完成之後凍結：業者改不了
+    await expect(asPractice((tx) => tx.query(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection"]'::jsonb WHERE contract_id = $1`, [mandate.contractId]))).rejects.toThrow();
+    expect(await outcome('ledger.record_payment', leaseCaseId)).toEqual({ ok: false, reason: 'scope_not_covered' });
   });
 
-  it('租賃案件的單位不在清單上：no_mandate_link', async () => {
-    const { leaseCaseId, mandate } = await seed(['repair']);
-    // 清單在申請完成之後已凍結：業者不能把單位從清單拿掉。直接用 app_owner 模擬「清單沒有這個單位」
+  it('快照沒有這個單位（租賃案件的單位不在完成時的清單上）：no_mandate_link', async () => {
+    const { leaseCaseId, granted } = await seed(['repair']);
     await kit.asOwner(async (db) => {
-      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-      await db.query('ALTER TABLE org.contract_mandate_items DISABLE TRIGGER contract_mandate_items_guard');
-      try {
-        await db.query('DELETE FROM org.contract_mandate_items WHERE contract_id = $1', [mandate.contractId]);
-      } finally {
-        await db.query('ALTER TABLE org.contract_mandate_items ENABLE TRIGGER contract_mandate_items_guard');
-        await db.query(`SELECT set_config('app.org_id', '', false)`);
-      }
+      await db.query('DELETE FROM registry.request_mandate_scopes WHERE request_id = $1 AND rental_unit_id = $2', [granted.requestId, granted.unitId]);
     });
     expect(await outcome('repair.manage', leaseCaseId)).toEqual({ ok: false, reason: 'no_mandate_link' });
   });
@@ -211,8 +206,10 @@ describe('沒有有效的委託：一律 no_mandate_link', () => {
 
   it('另一個業者組織看這個案件：與案件不存在相同（object_not_found）', async () => {
     const { leaseCaseId } = await seed(['repair']);
-    const rival = withTx({ kind: 'org', orgId: kit.orgB, partyId: TEST_PARTY_ID }, async (tx) => {
-      bindAccessContext(tx, { kind: 'org', orgId: kit.orgB, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+    // 別的業者的員工（不是這個案件的成員）
+    const outsider = newUlid();
+    const rival = withTx({ kind: 'org', orgId: kit.orgB, partyId: outsider }, async (tx) => {
+      bindAccessContext(tx, { kind: 'org', orgId: kit.orgB, orgKind: 'practice', userId: TEST_USER_ID, partyId: outsider, role: 'admin', requestId: 't' });
       try {
         await authorize(tx, 'repair.manage', { type: 'case', id: leaseCaseId });
         return 'allowed';
