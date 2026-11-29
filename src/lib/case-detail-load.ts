@@ -2,9 +2,11 @@ import { authorize, bindAccessContext, checkAccess, Forbidden } from './authoriz
 import {
   getCase,
   getOrgName,
+  hasValidMandate,
   listCaseEvents,
   listCaseMembers,
   listContractsOfCase,
+  withCaseMemberTx,
   type CaseContractRow,
   type CaseEventRecord,
   type CaseMemberRecord,
@@ -13,7 +15,7 @@ import {
 import { requestContext } from './current-request-context';
 import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
-import { toDbContext } from './request-context';
+import { toDbContext, type RequestContext } from './request-context';
 
 // 案件詳情的資料載入（MIL-184）。詳情頁在 server component 呼叫它，GET /api/cases/[id] 的內容相同。
 // 主辦組織成員與案件成員都讀得到；成員、合約與事件各依關係過濾（RLS），讀不到的區段是空的。
@@ -31,6 +33,16 @@ export interface CaseDetailData {
   events: CaseEventRecord[];
   /** 畫面用它決定要不要顯示「加入共同承租人」。真正的檢查在寫入的 route。 */
   canManageMembers: boolean;
+  /** 畫面用它決定要不要顯示「終止委託」。委託管理案件在生效中，而且呼叫者是受託的管理員或委託人。真正的檢查在 POST /terminate。 */
+  canTerminate: boolean;
+  /** 畫面用它決定要不要顯示「結束此案件」。代管租賃案件在生效中或退租中，呼叫者是主辦組織的管理員或屋主。「委託已無效」另看 `mandateEnded`。 */
+  canRelease: boolean;
+  /**
+   * 代管租賃案件的委託已無效（`registry.on_behalf_mandate` 回零列）。只對代管租賃案件在生效中、退租中、結算中與已結案時計算，其他一律 false。
+   * 判定必須在案件所在的組織脈絡內做：沒有組織脈絡時函式回零列，會把有效的委託當成無效。
+   * 主辦組織在自己的交易內判定，屋主改走 `withCaseMemberTx`。判定失敗或沒有資格時回 false（隱藏入口），寫入的 route 另有同一個檢查。
+   */
+  mandateEnded: boolean;
 }
 
 export type CaseDetailLoad =
@@ -48,17 +60,19 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
   if (rc.kind !== 'org') return { kind: 'forbidden' };
   if (!isUlid(id)) return { kind: 'not_found' };
   try {
-    return await withTx(toDbContext(rc), async (tx): Promise<CaseDetailLoad> => {
+    const loaded = await withTx(toDbContext(rc), async (tx): Promise<CaseDetailLoad> => {
       bindAccessContext(tx, rc);
       await authorize(tx, 'case.read_summary', { type: 'case', id });
       const record = await getCase(tx, id);
       if (!record) return { kind: 'not_found' };
-      const [orgName, members, contracts, events, manage] = await Promise.all([
+      const [orgName, members, contracts, events, manage, terminate, release] = await Promise.all([
         getOrgName(tx, record.orgId),
         listCaseMembers(tx, id),
         listContractsOfCase(tx, id),
         listCaseEvents(tx, id),
         checkAccess(tx, 'case_member.manage', { type: 'case', id }),
+        checkAccess(tx, 'mandate.terminate', { type: 'case', id }),
+        checkAccess(tx, 'case.release', { type: 'case', id }),
       ]);
       // 預設收款帳戶 ID 不給案件的所有成員：承租人用不到，要看走 ledger.read_case_setup（MIL-123）
       const { defaultRentAccountId: _rent, defaultDepositAccountId: _deposit, ...publicRecord } = record;
@@ -76,11 +90,40 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
         contracts,
         events,
         canManageMembers: manage.allowed,
+        canTerminate: terminate.allowed,
+        canRelease: release.allowed,
+        // 主辦組織的交易已經在案件所在的組織脈絡內，就地判定。屋主在下面另開交易
+        mandateEnded: isHost && mandateEndedApplies(record) ? !(await hasValidMandate(tx, id)) : false,
       };
     });
+    if (loaded.kind !== 'ok' || loaded.case.orgId === rc.orgId || !mandateEndedApplies(loaded.case)) return loaded;
+    return { ...loaded, mandateEnded: await memberMandateEnded(rc, id) };
   } catch (error) {
     // 沒有權限與不存在對外是同一個畫面
     if (error instanceof Forbidden) return { kind: 'not_found' };
+    throw error;
+  }
+}
+
+/** 只有代管租賃案件在這幾個狀態，「委託已無效」才有意義。其他狀態與案件種類一律不算。 */
+function mandateEndedApplies(record: { caseKind: string; businessType: string | null; state: string }): boolean {
+  return (
+    record.caseKind === 'lease' &&
+    record.businessType === 'managed' &&
+    (record.state === 'active' || record.state === 'move_out' || record.state === 'settling' || record.state === 'closed')
+  );
+}
+
+/**
+ * 屋主（案件成員）讀「委託已無效」。屋主的交易沒有案件所在的組織脈絡，函式在那裡回零列，會把有效的委託當成無效。
+ * 所以走 `withCaseMemberTx`：它先以讀取動作 `case.read_summary` 授權，再切到案件所在的組織，才呼叫 `hasValidMandate`。
+ * 失敗方向是 false：不是成員、被拒絕、任何錯誤都回 false，畫面不顯示結束入口。寫入的 route 另有同一個檢查，不靠這個旗標。
+ */
+async function memberMandateEnded(rc: Extract<RequestContext, { kind: 'org' }>, caseId: string): Promise<boolean> {
+  try {
+    return await withCaseMemberTx(rc, { caseId, action: 'case.read_summary' }, async (tx) => !(await hasValidMandate(tx, tx.caseId)));
+  } catch (error) {
+    if (error instanceof Forbidden) return false;
     throw error;
   }
 }

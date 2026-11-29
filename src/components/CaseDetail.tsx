@@ -15,6 +15,7 @@ import { isTenantRelation } from '@/lib/cases';
 import { caseKindLabel, eventDescription, formatTaipei, leaseBusinessTypeLabel, leasePeriodLabel, monthlyRentLabel } from '@/lib/case-display';
 import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
 import { SETTLEMENT_TAB_LABEL } from '@/lib/labels/case-settlement-labels';
+import { hasActionableSection, releasePanelView, showOwnerSettlement, showTerminatePanel, type MandateEndViewInput } from '@/lib/mandate-end-view';
 import { shortUlid } from '@/lib/pg/ulid';
 import type { ContractStatus } from '@/lib/types';
 import CaseLedgerPanel from './CaseLedgerPanel';
@@ -22,6 +23,8 @@ import CaseInspectionPanel from './inspection/CaseInspectionPanel';
 import CaseRepairPanel from './repairs/CaseRepairPanel';
 import CaseMoveOutPanel from './inspection/CaseMoveOutPanel';
 import MandatorContactPanel from './mandator-contact/MandatorContactPanel';
+import CaseReleasePanel from './mandate-end/CaseReleasePanel';
+import MandateTerminatePanel from './mandate-end/MandateTerminatePanel';
 import CaseSettlementPanel from './settlement/CaseSettlementPanel';
 import StatusTag from './StatusTag';
 
@@ -59,7 +62,18 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   const { case: record } = detail;
   const canEdit = !readOnly && detail.isHost && detail.canManageMembers;
   const showLedger = detail.isHost || readOnly;
-  const next = caseNextStep({ state: record.state, isHost: detail.isHost, hasCurrentContract: Boolean(record.currentContractId) });
+  const next = caseNextStep({ state: record.state, isHost: detail.isHost, hasCurrentContract: Boolean(record.currentContractId), mandateEnded: detail.mandateEnded });
+  // 終止委託與結束此案件（MIL-245、MIL-246）：顯示條件集中在 mandate-end-view。屋主頁的 readOnly 不擋這兩區，只看權限
+  const endView: MandateEndViewInput = {
+    caseKind: record.caseKind,
+    businessType: record.businessType,
+    state: record.state,
+    isHost: detail.isHost,
+    canTerminate: detail.canTerminate,
+    canRelease: detail.canRelease,
+    mandateEnded: detail.mandateEnded,
+  };
+  const releaseView = releasePanelView(endView);
   const activeMembers = detail.members.filter((m) => m.validUntil === null).length;
 
   const addMember = async (values: { name: string; email: string }) => {
@@ -116,8 +130,9 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
     ...(showLedger ? [{ key: 'inspection', label: '入住點交', children: <CaseInspectionPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} /> }] : []),
     // 退租點交（MIL-136）：委託管理案件沒有退租，不顯示。發起、取消、催告與視為完成都在這一區
     ...(showLedger && record.caseKind !== 'management' ? [{ key: 'move_out', label: '退租點交', children: <CaseMoveOutPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} /> }] : []),
-    // 系統外結算（MIL-243）：只有主辦組織的可寫入版本，委託管理案件沒有結算。結算中時預設展開
-    ...(detail.isHost && !readOnly && record.caseKind !== 'management' ? [{ key: 'settlement', label: SETTLEMENT_TAB_LABEL, children: <CaseSettlementPanel caseId={caseId} caseState={record.state} /> }] : []),
+    // 系統外結算（MIL-243）：主辦組織的可寫入版本，委託管理案件沒有結算。結算中時預設展開
+    // 屋主頁在代管租賃案件的委託已無效時也放這一區（MIL-246）。元件自己讀 canClose，屋主只在能記錄時看到表單
+    ...((detail.isHost && !readOnly && record.caseKind !== 'management') || showOwnerSettlement(endView) ? [{ key: 'settlement', label: SETTLEMENT_TAB_LABEL, children: <CaseSettlementPanel caseId={caseId} caseState={record.state} /> }] : []),
     ...(detail.events.length > 0
       ? [
           {
@@ -148,7 +163,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
         tag: (
           <Flex gap="small" align="center">
             <StatusTag kind="case" value={record.state} />
-            {readOnly && <Tag>唯讀</Tag>}
+            {readOnly && <Tag>{hasActionableSection(endView) ? '檢視' : '唯讀'}</Tag>}
           </Flex>
         ),
         back: { href: backHref, label: backLabel },
@@ -190,6 +205,12 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
     >
       {/* 委託人填自己的三個欄位（MIL-212 畫面段乙）：只在屋主的委託管理案件。元件自己讀 API，不是委託人時（404）不畫任何東西 */}
       {readOnly && record.caseKind === 'management' && <MandatorContactPanel caseId={caseId} />}
+
+      {/* 終止委託（MIL-245 畫面段）：委託管理案件生效中，受託的管理員與委託人都有。授權在 POST /terminate */}
+      {showTerminatePanel(endView) && <MandateTerminatePanel caseId={caseId} />}
+
+      {/* 結束此案件（MIL-246 畫面段）：代管租賃案件的委託已無效，屋主頁與主辦組織頁各有說明。條件在 POST /release 再判定一次 */}
+      {releaseView && <CaseReleasePanel caseId={caseId} view={releaseView} />}
 
       {(detail.members.length > 0 || canEdit) && (
         <Card size="small" title={`案件成員 ${activeMembers}`}>
