@@ -2,7 +2,8 @@ import { PAPER_LINK_INVALID_MESSAGE, PAPER_PROCESSING_FAILED_MESSAGE } from '@/l
 
 // 紙本簽署確認頁呼叫公開 API 的部分（MIL-250 畫面段乙，API 在 MIL-248）。
 // 頁面要顯示的資料與文字全部取自 GET /api/paper-confirm/<碼>：個資告知、確認文字與兩個版本號都用 API 回的值。
-// 請求不帶 cookie，不送 Referer：碼在網址裡，不讓它跟著請求離開這個網域。
+// 請求只送給同網域，不送 Referer：碼在網址裡，不讓它跟著請求離開這個網域。
+// credentials 用 same-origin：demo 環境的 Basic Auth 要靠瀏覽器帶 HTTP 驗證的憑證，設 omit 會讓請求被 401 擋下。API 本來就不看登入狀態。
 
 export interface ConfirmationParty {
   title: string;
@@ -42,7 +43,7 @@ export type AnswerResult =
 export const NETWORK_FAILED_MESSAGE = '網路發生問題，請檢查連線後再按一次。';
 export const STALE_FALLBACK_MESSAGE = '頁面的內容已更新，請重新整理頁面。';
 
-const PUBLIC_REQUEST = { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' } as const;
+const PUBLIC_REQUEST = { cache: 'no-store', credentials: 'same-origin', referrerPolicy: 'no-referrer' } as const;
 
 export function confirmApiPath(code: string, suffix = ''): string {
   return `/api/paper-confirm/${encodeURIComponent(code)}${suffix}`;

@@ -41,13 +41,13 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 afterEach(() => vi.unstubAllGlobals());
 
 describe('讀資料', () => {
-  it('200：回傳資料。請求打 GET /api/paper-confirm/<碼>，不帶 cookie、不送 Referer、不快取', async () => {
+  it('200：回傳資料。請求打 GET /api/paper-confirm/<碼>，只送同網域、不送 Referer、不快取', async () => {
     const calls = stubFetch(() => json({ data: DATA }));
     const load = await loadConfirmation(CODE);
     expect(load).toEqual({ kind: 'ready', view: DATA });
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe(`/api/paper-confirm/${CODE}`);
-    expect(calls[0].init).toMatchObject({ cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    expect(calls[0].init).toMatchObject({ cache: 'no-store', credentials: 'same-origin', referrerPolicy: 'no-referrer' });
     expect(calls[0].init?.method).toBeUndefined();
   });
 
@@ -99,7 +99,7 @@ describe('確認', () => {
     expect(calls[0].url).toBe(`/api/paper-confirm/${CODE}/confirm`);
     expect(calls[0].init?.method).toBe('POST');
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({ noticeVersion: 'paper-notice-v1', statementVersion: 'paper-statement-v1' });
-    expect(calls[0].init).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer' });
+    expect(calls[0].init).toMatchObject({ credentials: 'same-origin', referrerPolicy: 'no-referrer' });
   });
 });
 

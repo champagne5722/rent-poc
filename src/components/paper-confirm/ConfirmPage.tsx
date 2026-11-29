@@ -7,7 +7,7 @@ import { confirmReducer, initialState } from './state';
 
 // 紙本簽署的公開確認頁（MIL-250 畫面段乙，驗收 6 到 10）。網址是 /confirm/<碼>，對方沒有帳號，也不必登入。
 // 載入時打 GET /api/paper-confirm/<碼>，確認與否認打同一個碼底下的 confirm 與 decline。
-// 不顯示後台的選單與任何登入的入口。已登入的人打開也看到同一個頁面：請求不帶 cookie，API 也不看登入狀態。
+// 不顯示後台的選單與任何登入的入口。已登入的人打開也看到同一個頁面：API 不看登入狀態，帶不帶 cookie 都不影響畫面。
 // 頁面不放第三方的資源與追蹤。掃描檔的連結是同網域的相對路徑，碼不會帶到別的網域。
 
 export default function ConfirmPage({ code }: { code: string }) {
