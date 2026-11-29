@@ -175,7 +175,8 @@ function fieldsBlockReason(
 }
 
 /**
- * 第④步送簽前的欄位缺漏。用送簽 route 同一份必填檢核（`missingFieldsForSend`），確認頁一次看到全部缺漏，不必等伺服器回 400。
+ * 第④步送簽前的欄位缺漏（委託管理合約）。用送簽 route 同一份必填檢核（`missingFieldsForSend`），確認頁一次看到全部缺漏，不必等伺服器回 400。
+ * 其他合約類型的欄位名稱與送簽 route 不同（例如「月租金」與「租金」），沿用 wizard 的檢核。
  * 委託管理合約的委託人資料（戶籍地址、通訊地址、聯絡電話）只由委託人填，分成另一句，提示請委託人到平台填寫。
  * 執業主體是甲方或乙方時，那一方的姓名與 email 由伺服端補進欄位，這裡不列為缺漏。
  */
@@ -242,7 +243,13 @@ function assignmentReasons(
 export function sendBlockReasons(state: WizardState): string[] {
   const reasons: string[] = [];
   const contractType = typeOfState(state);
-  reasons.push(...sendFieldReasons(contractType, state.fields, attachmentsOf(state)));
+  if (contractType === 'management') {
+    // 委託管理合約：範本 v3 的必填有二十多項，確認頁用送簽的必填檢核一次列完（MIL-212 畫面段甲）
+    reasons.push(...sendFieldReasons(contractType, state.fields, attachmentsOf(state)));
+  } else {
+    const fieldsReason = fieldsBlockReason(contractType, state.fields, undefined, attachmentsOf(state));
+    if (fieldsReason) reasons.push(fieldsReason);
+  }
 
   const evaluation = evaluateRouting(state.fields.routing, contractType);
   if (!evaluation.ok) {

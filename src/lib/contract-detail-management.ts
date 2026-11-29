@@ -1,9 +1,9 @@
-// 合約詳情頁的委託管理合約摘要（MIL-212 畫面段甲，驗收條件 7）：委託人、受託人、委託期間與委託標的。
+// 合約詳情頁的委託管理合約摘要（MIL-212 畫面段甲，驗收條件 7）：委託人、受託人、委託期間、報酬約定與委託標的。
 // 純函式，沒有 I/O。每列是標籤加幾行文字，畫面用同一個元件顯示。
 // 租賃類合約的物件與地址不適用委託管理合約，委託管理合約的標的在委託標的清單。
 
 import { signerRoleTitle } from './labels';
-import { termText } from './management-clauses';
+import { feeText, termText } from './management-clauses';
 import { mandateScopeText, type MandateItem } from './mandate-schedule';
 import type { ManagementContractFields } from './types';
 
@@ -28,6 +28,7 @@ export function managementSummaryRows(fields: ManagementContractFields, items: r
     { key: 'mandator', label: signerRoleTitle('party_a', 'management'), lines: [`${fields.mandatorName}（${fields.mandatorEmail}）`] },
     { key: 'mandatary', label: signerRoleTitle('party_b', 'management'), lines: [`${fields.mandataryName}（${fields.mandataryEmail}）`] },
     { key: 'term', label: '委託期間', lines: [termText(fields)] },
+    { key: 'fee', label: '報酬約定', lines: [feeText(fields)] },
     { key: 'mandate', label: '委託標的', lines: mandateItemLines(items) },
   ];
 }

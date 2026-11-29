@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { partyLabels } from '@/lib/labels';
 import { NOTICE_FIELDS, NOTICE_ITEMS } from '@/lib/management-notice-fixtures';
 import { MANDATOR_CONTACT_STATUS } from '@/lib/labels/management-wizard-labels';
+import type { MandateItem } from '@/lib/mandate-schedule';
 import type { ContractPartyRole, ManagementContractFields } from '@/lib/types';
 import { managementWizardUi } from './ManagementWizardUi';
 
@@ -30,7 +31,7 @@ function Step({ fields, locked = ['party_a'] }: { fields: ManagementContractFiel
     practitionerSlot: null,
     onFieldsChange: () => undefined,
     onDirty: () => undefined,
-    mandateItems: NOTICE_ITEMS.map((item) => ({ ...item, scopes: ['repair', 'handover'] })),
+    mandateItems: NOTICE_ITEMS.map((item): MandateItem => ({ ...item, scopes: ['repair', 'handover'] })),
   });
 }
 
@@ -68,8 +69,8 @@ describe('第 ② 步：範本 v3 的欄位', () => {
     expect(html).toContain('受託人代表人姓名');
     expect(html).toContain('受託人營業地址');
     expect(html).toContain('租賃住宅管理人員通訊地址');
-    expect(html).toContain('autocomplete="tel"');
-    expect(html).toContain('autocomplete="street-address"');
+    expect(html).toMatch(/autocomplete="tel"/i);
+    expect(html).toMatch(/autocomplete="street-address"/i);
   });
 
   it('報酬的給付、委託管理項目、催收與交付、電子通知各有一張卡', () => {

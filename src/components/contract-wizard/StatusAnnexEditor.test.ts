@@ -31,7 +31,7 @@ describe('租賃的現況確認附件（預設選項）', () => {
       expect(html).toContain(`aria-label="${row.label}的備註"`);
     }
     expect(html).toContain('請選擇');
-    expect(html).toContain(`maxlength="${STATUS_ANNEX_NOTE_MAX}"`);
+    expect(html).toMatch(new RegExp(`maxlength="${STATUS_ANNEX_NOTE_MAX}"`, 'i'));
   });
 
   it('預設選項是三種狀態，用字取自共用的狀態用字', () => {

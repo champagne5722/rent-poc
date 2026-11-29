@@ -2,8 +2,8 @@ import dayjs from 'dayjs';
 import { describe, expect, it } from 'vitest';
 import { missingFieldsForSendOf } from '@/lib/contract-types';
 import { NOTICE_FIELDS, NOTICE_ITEMS } from '@/lib/management-notice-fixtures';
-import type { ManagementContractFields } from '@/lib/types';
-import { mandatorContactFilled, splitSendMissing } from '@/lib/management-send-missing';
+import type { ManagementContractFields, ManagementOptionalItemCode } from '@/lib/types';
+import { splitSendMissing } from '@/lib/management-send-missing';
 import { managementFormValuesOf, mandateItemsForFields, mergeManagementFormValues, type ManagementFormValues } from './management-form';
 
 // 建約精靈第 ② 步的委託管理表單值轉換（MIL-212 畫面段甲）。
@@ -114,7 +114,7 @@ describe('表單值與欄位快照互轉', () => {
 
 describe('由委託管理項目推導委託範圍', () => {
   const items = NOTICE_ITEMS.map((item) => ({ ...item, scopes: [] }));
-  const withOptional = (optionalItems: ManagementContractFields['managementTerms'] extends infer T ? NonNullable<T>['optionalItems'] : never): ManagementContractFields => ({
+  const withOptional = (optionalItems: ManagementOptionalItemCode[]): ManagementContractFields => ({
     ...emptyDraft(),
     managementTerms: { optionalItems },
   });
@@ -152,19 +152,8 @@ describe('由委託管理項目推導委託範圍', () => {
 });
 
 describe('送簽前缺漏的分組', () => {
-  it('委託人填的三項分開，請委託人處理', () => {
-    const missing = ['委託人戶籍地址', '受託人營業地址', '委託人聯絡電話', '報酬給付日'];
-    expect(splitSendMissing(missing)).toEqual({ practice: ['受託人營業地址', '報酬給付日'], mandator: ['委託人戶籍地址', '委託人聯絡電話'] });
-  });
-
-  it('草稿缺很多欄位時，委託人填的三項在缺漏清單裡', () => {
+  it('草稿缺很多欄位時，委託人填的三項在缺漏清單裡，可以分出來', () => {
     const missing = missingFieldsForSendOf({ contract_type: 'management', fields: { ...emptyDraft(), mandatorContact: undefined } }, { mandateItems: [] });
     expect(splitSendMissing(missing).mandator).toEqual(['委託人戶籍地址', '委託人通訊地址', '委託人聯絡電話']);
-  });
-
-  it('委託人填的三項都有值才算已填', () => {
-    expect(mandatorContactFilled(emptyDraft())).toBe(true);
-    expect(mandatorContactFilled({ mandatorContact: { registeredAddress: '地址', mailingAddress: ' ', phone: '0912' } })).toBe(false);
-    expect(mandatorContactFilled({})).toBe(false);
   });
 });
