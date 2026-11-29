@@ -19,17 +19,22 @@ export function photoAlt(photo: Pick<InspectionPhoto, 'caption'>, index: number)
   return caption !== '' ? caption : `${INSPECTION_TEXT.photosTitle} ${index + 1}`;
 }
 
-export interface InspectionPhotoGridProps {
+/** 縮圖列表用到的欄位。承租人端的照片（沒有別人的識別碼）也符合。 */
+export type GridPhoto = Pick<InspectionPhoto, 'id' | 'caption' | 'rowNo'>;
+
+export interface InspectionPhotoGridProps<P extends GridPhoto = InspectionPhoto> {
   caseId: string;
   inspectionId: string;
-  photos: readonly InspectionPhoto[];
+  photos: readonly P[];
   rows?: readonly Pick<InspectionRow, 'rowNo' | 'name'>[];
   /** 有值時每張照片有刪除鈕。回傳的 Promise 完成前按鈕顯示載入中。 */
-  onRemove?: (photo: InspectionPhoto) => Promise<void>;
+  onRemove?: (photo: P) => Promise<void>;
   emptyText?: string;
+  /** 照片的網址。不傳時用業者端的 /api/cases 路徑，承租人端傳 /api/tenant/cases 的路徑。 */
+  photoSrc?: (photoId: string) => string;
 }
 
-export default function InspectionPhotoGrid({ caseId, inspectionId, photos, rows = [], onRemove, emptyText = INSPECTION_TEXT.photosEmpty }: InspectionPhotoGridProps) {
+export default function InspectionPhotoGrid<P extends GridPhoto = InspectionPhoto>({ caseId, inspectionId, photos, rows = [], onRemove, emptyText = INSPECTION_TEXT.photosEmpty, photoSrc }: InspectionPhotoGridProps<P>) {
   if (photos.length === 0) return <Typography.Text type="secondary">{emptyText}</Typography.Text>;
   const rowName = (rowNo: number | null) => (rowNo === null ? null : rows.find((r) => r.rowNo === rowNo)?.name ?? `第 ${rowNo + 1} 列設備`);
   return (
@@ -41,7 +46,7 @@ export default function InspectionPhotoGrid({ caseId, inspectionId, photos, rows
           <li key={photo.id} className={styles.photoItem}>
             <Image
               className={styles.photoImage}
-              src={photoUrl(caseId, inspectionId, photo.id)}
+              src={photoSrc ? photoSrc(photo.id) : photoUrl(caseId, inspectionId, photo.id)}
               alt={alt}
               width={THUMB_WIDTH}
               height={THUMB_HEIGHT}

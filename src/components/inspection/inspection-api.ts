@@ -7,7 +7,7 @@ import { inspectionErrorText, moveOutActionErrorText, type InspectionKind } from
 
 export type ApiResult<T, M = never> = { ok: true; data: T; meta?: M } | { ok: false; status: number; code: string | null; message: string };
 
-async function call<T, M = never>(url: string, init?: RequestInit, errorText: (code: string | null, serverMessage?: string) => string = (code, serverMessage) => inspectionErrorText(code, serverMessage)): Promise<ApiResult<T, M>> {
+export async function call<T, M = never>(url: string, init?: RequestInit, errorText: (code: string | null, serverMessage?: string) => string = (code, serverMessage) => inspectionErrorText(code, serverMessage)): Promise<ApiResult<T, M>> {
   let res: Response;
   try {
     res = await fetch(url, init);
@@ -27,7 +27,10 @@ async function call<T, M = never>(url: string, init?: RequestInit, errorText: (c
   return json.meta === undefined ? { ok: true, data: json.data as T } : { ok: true, data: json.data as T, meta: json.meta };
 }
 
-const base = (caseId: string) => `/api/cases/${caseId}/inspections`;
+/** 業者端的 API 根路徑。承租人端用 TENANT_API_ROOT（src/components/tenant/tenant-inspection-api.ts），兩邊的子路徑相同。 */
+export const ORG_API_ROOT = '/api/cases';
+const apiBase = (root: string, caseId: string) => `${root}/${caseId}/inspections`;
+const base = (caseId: string) => apiBase(ORG_API_ROOT, caseId);
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 export const listInspections = (caseId: string) => call<InspectionView[], InspectionListMeta>(base(caseId));
@@ -80,14 +83,25 @@ export function uploadDraftPhoto(caseId: string, inspectionId: string, file: Fil
 export const removeDraftPhoto = (caseId: string, inspectionId: string, photoId: string) =>
   call<{ id: string }>(`${base(caseId)}/${inspectionId}/photos/${photoId}`, { method: 'DELETE' });
 
-/** 出租人的補充紀錄。沒有照片送 JSON，有照片送 multipart（欄位名 photo，最多 3 張）。 */
-export function addSupplement(caseId: string, inspectionId: string, body: string, files: File[]) {
-  const url = `${base(caseId)}/${inspectionId}/supplements`;
-  if (files.length === 0) return call<{ supplement: InspectionSupplement; photos: InspectionPhoto[] }>(url, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ body }) });
+export interface AddSupplementOptions {
+  /** API 根路徑。預設是業者端的 /api/cases，承租人端傳 /api/tenant/cases。 */
+  root?: string;
+  /** 承租人標示不同意時傳 disagree。不傳時請求本文沒有 stance 欄位，與原本相同。 */
+  stance?: 'note' | 'disagree';
+}
+
+/** 補充紀錄。沒有照片送 JSON，有照片送 multipart（欄位名 photo，最多 3 張）。 */
+export function addSupplement(caseId: string, inspectionId: string, body: string, files: File[], options: AddSupplementOptions = {}) {
+  const url = `${apiBase(options.root ?? ORG_API_ROOT, caseId)}/${inspectionId}/supplements`;
+  const stance = options.stance === undefined ? {} : { stance: options.stance };
+  if (files.length === 0) return call<{ supplement: InspectionSupplement; photos: InspectionPhoto[] }>(url, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ body, ...stance }) });
   const form = new FormData();
   form.set('body', body);
+  if (options.stance !== undefined) form.set('stance', options.stance);
   for (const file of files) form.append('photo', file);
   return call<{ supplement: InspectionSupplement; photos: InspectionPhoto[] }>(url, { method: 'POST', body: form });
 }
 
-export const photoUrl = (caseId: string, inspectionId: string, photoId: string): string => `${base(caseId)}/${inspectionId}/photos/${photoId}`;
+/** 照片網址。root 預設是業者端的 /api/cases，承租人端傳 /api/tenant/cases。 */
+export const photoUrl = (caseId: string, inspectionId: string, photoId: string, root: string = ORG_API_ROOT): string => `${apiBase(root, caseId)}/${inspectionId}/photos/${photoId}`;
+export { apiBase as inspectionsApiBase };

@@ -71,6 +71,7 @@ export const INSPECTION_TEXT = {
   confirmationsTitle: '承租人確認',
   confirmationPending: '尚未確認',
   confirmationDone: '已確認',
+  confirmationMe: '你',
   photosTitle: '點交照片',
   photosEmpty: '沒有照片。',
   photoRule: '照片只收 JPEG 與 PNG，每張 10 MB 以內，每份點交紀錄最多 40 張。',
