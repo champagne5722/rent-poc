@@ -1,6 +1,6 @@
 import type { OrgTx } from '../pg/with-tx';
 import type { ProgressOutcome } from './progress';
-import type { Signer, SigningEvent, SigningSubject, SigningSubjectType } from './provider';
+import type { Signer, SigningEvent, SigningMethod, SigningSubject, SigningSubjectType } from './provider';
 
 // 模組拒絕操作。status 與 message 就是對外的回應碼與訊息。
 export class SigningRefusal extends Error {
@@ -54,7 +54,8 @@ export interface SigningSubscriber {
 
   // 送簽前的檢查，在呼叫服務商之前執行：業務實體現在不能送簽時拋 SigningRefusal，
   // 才不會在服務商多建一個用不到的任務。沒有這個檢查的訂閱者得不實作。
-  beforeSend?(tx: OrgTx, subject: SigningSubject): Promise<void>;
+  // sendInfo.method 是這次送簽的方式（線上或紙本）。不依方式區分的檢查不必讀它。
+  beforeSend?(tx: OrgTx, subject: SigningSubject, sendInfo?: { method: SigningMethod }): Promise<void>;
   // 不帶服務商任務編號：訂閱者看不到它（ADR-0010）。
   // sent.context 是 signing.send 選項的 context，原樣傳入（MIL-70）
   onSent(tx: OrgTx, subject: SigningSubject, sent: { signers: Signer[]; context?: SendContext }): Promise<void>;

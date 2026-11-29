@@ -110,15 +110,15 @@ export async function claimInbox(tx: ControlTx, id: string): Promise<InboxRow | 
   return rows[0] ? toRow(rows[0]) : null;
 }
 
-/** 待處理的列，最舊的先。drain-inbox 逐列認領，一次最多 limit 列。 */
+/** 待處理的列，最舊的先。drain-inbox 逐列認領，一次最多 limit 列。providers 是模組啟用的全部服務商。 */
 export async function listPendingInbox(
   tx: ControlTx,
-  provider: SigningProviderId,
+  providers: SigningProviderId | readonly SigningProviderId[],
   limit: number,
 ): Promise<Array<Pick<InboxRow, 'id'>>> {
   const { rows } = await tx.query<{ id: string }>(
-    `SELECT id FROM control.inbox_messages WHERE provider = $1 AND status = 'pending' ORDER BY id LIMIT $2`,
-    [provider, limit],
+    `SELECT id FROM control.inbox_messages WHERE provider = ANY($1::text[]) AND status = 'pending' ORDER BY id LIMIT $2`,
+    [typeof providers === 'string' ? [providers] : [...providers], limit],
   );
   return rows;
 }
