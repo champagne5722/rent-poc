@@ -286,6 +286,16 @@ describe('紙本任務不能模擬事件', () => {
     expect((await signing.getProgress(subject))?.status).toBe('in_progress');
   });
 
+  it('mock 模式但沒有啟用紙本時，紙本任務也不能模擬', async () => {
+    const { subject } = await sentOnPaper();
+    const mockOnly = moduleWith({ provider: createMockProvider(), withPaper: false });
+
+    await expect(mockOnly.simulateEvent(subject, 'completed')).rejects.toEqual(
+      refusal(409, '這個簽署任務的簽署服務商目前未啟用'),
+    );
+    expect((await taskOf(subject.id)).status).toBe('in_progress');
+  });
+
   it('mock 模式下線上任務仍然能模擬', async () => {
     const signing = moduleWith({ provider: createMockProvider() });
     const subject = await newDraft();

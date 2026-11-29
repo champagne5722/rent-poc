@@ -698,8 +698,9 @@ export function createSigningModule({
           throw new SigningRefusal(400, '不支援的事件');
         }
         const task = await findSignTask(tx, subject);
-        // 依任務的服務商判斷：mock 模式下也不能模擬紙本任務，否則不經對方確認就能讓紙本契約生效
-        refuseIfUnsupported(capabilityOf(task).unsupported.simulate, 403);
+        // 依任務的服務商判斷：mock 模式下也不能模擬紙本任務，否則不經對方確認就能讓紙本契約生效。
+        // 任務的服務商沒有啟用時一律拒絕，不退回預設服務商的宣告。
+        refuseIfUnsupported((task ? providerOfTask(task) : provider).unsupported.simulate, 403);
         const simulatedEvent: SigningEvent = {
           type: event as SigningEventType,
           email: task ? currentSignerOf(task)?.email : undefined,
