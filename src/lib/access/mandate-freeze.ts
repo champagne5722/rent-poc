@@ -16,12 +16,15 @@ import type { CaseActionRule } from './actions/rules';
  *
  * - `case.close`：結算中的案件仍要能結案（MIL-243）。
  * - `case.release`：結束此案件（MIL-246）。委託無效的案件主辦組織的管理員也要能結束。
+ * - `case.abandon`：放棄草稿案件（MIL-253）。委託無效後，草稿的代管租賃案件要有出口。
+ * - `contract.void`：撤回送簽（MIL-253）。簽署中的案件要先撤回回到草稿，才能放棄。
+ *   只有這兩個動作是新增的例外。其餘寫入（送簽、複製為新草稿、案件成員、點交、報修等）在委託無效時仍然被拒。
  *
  * 這裡存動作 ID 字串，不用 `ActionId` 型別，讓清單不依賴動作表的載入順序。
  * `decide-access.test.ts` 檢查清單裡的動作都在動作表，而且都是寫入動作。
  * 讀取動作不需要列在這裡，凍結只管寫入。
  */
-export const MANDATE_FREEZE_EXEMPT_ACTIONS: ReadonlySet<string> = new Set(['case.close', 'case.release']);
+export const MANDATE_FREEZE_EXEMPT_ACTIONS: ReadonlySet<string> = new Set(['case.close', 'case.release', 'case.abandon', 'contract.void']);
 
 /**
  * 這個動作在代管租賃案件的主辦組織路徑上，是不是必須有有效的委託。

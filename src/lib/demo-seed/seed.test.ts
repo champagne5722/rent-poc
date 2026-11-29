@@ -5,12 +5,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { listIdentityOptions } from '../auth/account-service';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { getOwnershipGate } from '../ownership/repository';
+import { createLivePracticeRegistry, txRunner } from '../practice-registry/live-adapter';
 import { withTx } from '../pg/database';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
 import {
+  DEMO_CERTIFICATE,
   DEMO_CO_HOLDERS,
   DEMO_CO_PROPERTY,
   DEMO_MANAGER_TAX_ID,
+  DEMO_MASTER_LESSOR_TAX_ID,
   DEMO_ORG_NAME,
   DEMO_PROPERTY,
   DEMO_SEED_DEFAULT_EMAIL,
@@ -29,6 +32,12 @@ const COUNTED_TABLES = [
   'control.orgs',
   'control.org_memberships',
   'control.sessions',
+  'control.org_invitations',
+  'registry.credential_checks',
+  'registry.practice_licenses',
+  'registry.practitioners',
+  'registry.practitioner_employments',
+  'registry.review_items',
   'audit.events',
 ];
 
@@ -110,7 +119,7 @@ describe('runDemoSeed', () => {
     expect(await counts()).toEqual(afterFirst);
   });
 
-  it('建出六個帳號，各自有對應的身分', async () => {
+  it('建出八個帳號，各自有對應的身分', async () => {
     const emails = readDemoSeedEmails({});
     const kindsOf = async (email: string) =>
       withTx({ kind: 'control' }, async (tx) => {
@@ -127,6 +136,9 @@ describe('runDemoSeed', () => {
     expect(await kindsOf(emails.owner2)).toEqual(['owner']);
     expect(await kindsOf(emails.manager)).toEqual(['practice']);
     expect(await kindsOf(emails.masterLessor)).toEqual(['practice']);
+    // 兩位專任管理人員用邀請加入業者組織，各有一個執業主體組織的身分
+    expect(await kindsOf(emails.managerAgent)).toEqual(['practice']);
+    expect(await kindsOf(emails.masterLessorAgent)).toEqual(['practice']);
     // 承租人身分要有案件才成立
     expect(await kindsOf(emails.tenant)).toEqual([]);
     expect(await kindsOf(emails.operator)).toEqual(['operator']);
@@ -213,6 +225,104 @@ describe('runDemoSeed', () => {
   });
 });
 
+describe('業別與專任管理人員已核對（MIL-256）', () => {
+  const ownerRows = <T extends Record<string, unknown>>(sql: string, params: unknown[] = []) =>
+    kit.asOwner(async (db) => (await db.query<T>(sql, params)).rows);
+
+  // 副本在測試內取得會在該測試結束後關閉，所以資料庫重置與種子放在 beforeAll
+  beforeAll(async () => {
+    await kit.reset();
+    await runDemoSeed(readDemoSeedEmails({}), { now: NOW, store });
+  });
+
+  it('代管業者與包租業者的業別都已驗證，各有一筆核對紀錄', async () => {
+    const licenses = await ownerRows<{ tax_id: string; kind: string; state: string; permit_no: string | null; checks: number }>(
+      `SELECT e.tax_id, l.kind, l.state, l.permit_no,
+              (SELECT count(*)::int FROM registry.credential_checks c WHERE c.subject_id = l.id AND c.result = 'match') AS checks
+         FROM registry.practice_licenses l JOIN registry.practice_entities e ON e.id = l.entity_id ORDER BY e.tax_id`,
+    );
+    expect(licenses).toEqual([
+      expect.objectContaining({ tax_id: DEMO_MANAGER_TAX_ID, kind: 'management', state: 'verified', checks: 1 }),
+      expect.objectContaining({ tax_id: DEMO_MASTER_LESSOR_TAX_ID, kind: 'master_lease', state: 'verified', checks: 1 }),
+    ]);
+    expect(licenses.every((l) => l.permit_no !== null)).toBe(true);
+  });
+
+  it('兩家業者各有一位專任管理人員：證書與任職都已驗證，證號不同，任職各在自己的業者', async () => {
+    const rows = await ownerRows<{ tax_id: string; email: string; cert_state: string; emp_state: string; certificate_key: string; valid_until: string }>(
+      `SELECT e.tax_id, p.email, c.state AS cert_state, m.state AS emp_state, c.certificate_key, c.valid_until::text AS valid_until
+         FROM registry.practitioner_employments m
+         JOIN registry.practitioners c ON c.id = m.practitioner_id
+         JOIN registry.practice_entities e ON e.id = m.entity_id
+         JOIN control.parties p ON p.id = c.party_id ORDER BY e.tax_id`,
+    );
+    const defaults = DEMO_SEED_DEFAULT_EMAIL;
+    expect(rows).toEqual([
+      { tax_id: DEMO_MANAGER_TAX_ID, email: defaults.managerAgent, cert_state: 'verified', emp_state: 'verified', certificate_key: `rental_housing_manager:${DEMO_CERTIFICATE.certYear}:${DEMO_CERTIFICATE.certWord}:${DEMO_CERTIFICATE.serial.managerAgent}`, valid_until: DEMO_CERTIFICATE.validUntil },
+      { tax_id: DEMO_MASTER_LESSOR_TAX_ID, email: defaults.masterLessorAgent, cert_state: 'verified', emp_state: 'verified', certificate_key: `rental_housing_manager:${DEMO_CERTIFICATE.certYear}:${DEMO_CERTIFICATE.certWord}:${DEMO_CERTIFICATE.serial.masterLessorAgent}`, valid_until: DEMO_CERTIFICATE.validUntil },
+    ]);
+    expect(new Set(rows.map((r) => r.certificate_key)).size).toBe(2);
+  });
+
+  it('審核台沒有留下待核對的項目，也沒有因為不符而寄信或要補件', async () => {
+    const open = await ownerRows<{ type: string }>(`SELECT type FROM registry.review_items WHERE status = 'open' AND type IN ('license', 'certificate', 'employment', 'consent')`);
+    expect(open).toEqual([]);
+    const results = await ownerRows<{ result: string }>('SELECT DISTINCT result FROM registry.credential_checks');
+    expect(results).toEqual([{ result: 'match' }]);
+  });
+
+  it('兩位管理人員是各自業者的業務人員，不是管理員', async () => {
+    const rows = await ownerRows<{ tax_id: string; email: string; role: string }>(
+      `SELECT e.tax_id, p.email, m.role FROM control.org_memberships m
+         JOIN registry.practice_entities e ON e.org_id = m.org_id
+         JOIN control.users u ON u.id = m.user_id JOIN control.parties p ON p.id = u.party_id
+        WHERE p.email IN ($1, $2) ORDER BY e.tax_id`,
+      [DEMO_SEED_DEFAULT_EMAIL.managerAgent, DEMO_SEED_DEFAULT_EMAIL.masterLessorAgent],
+    );
+    expect(rows).toEqual([
+      { tax_id: DEMO_MANAGER_TAX_ID, email: DEMO_SEED_DEFAULT_EMAIL.managerAgent, role: 'staff' },
+      { tax_id: DEMO_MASTER_LESSOR_TAX_ID, email: DEMO_SEED_DEFAULT_EMAIL.masterLessorAgent, role: 'staff' },
+    ]);
+  });
+
+  it('種子不建申請，也沒有案件對應到申請', async () => {
+    const requests = await ownerRows<{ n: number }>('SELECT count(*)::int AS n FROM registry.mandate_requests');
+    const links = await ownerRows<{ n: number }>('SELECT count(*)::int AS n FROM registry.request_cases');
+    expect([requests[0].n, links[0].n]).toEqual([0, 0]);
+  });
+
+  it('真實的執業登錄 adapter 查得到：業者的業別已驗證，專任管理人員是可選的人員，不需要 PRACTICE_REGISTRY=seed', async () => {
+    const cases = [
+      { adminEmail: DEMO_SEED_DEFAULT_EMAIL.manager, agentEmail: DEMO_SEED_DEFAULT_EMAIL.managerAgent, kind: 'management' as const },
+      { adminEmail: DEMO_SEED_DEFAULT_EMAIL.masterLessor, agentEmail: DEMO_SEED_DEFAULT_EMAIL.masterLessorAgent, kind: 'master_lease' as const },
+    ];
+    for (const c of cases) {
+      const admin = await withTx({ kind: 'control' }, async (tx) =>
+        (await tx.query<{ org_id: string; party_id: string }>(
+          `SELECT m.org_id, p.id AS party_id FROM control.parties p JOIN control.users u ON u.party_id = p.id
+             JOIN control.org_memberships m ON m.user_id = u.id WHERE p.email = $1`,
+          [c.adminEmail],
+        )).rows[0],
+      );
+      const found = await withTx({ kind: 'org', orgId: admin.org_id, partyId: admin.party_id }, async (tx) => {
+        const registry = createLivePracticeRegistry({ run: txRunner(tx), now: () => NOW });
+        const [entity] = await registry.listEntities({ licenseKind: c.kind });
+        const people = await registry.listPractitioners(entity.id, { certificateKinds: ['rental_housing_manager'], fullTime: true, licenseKind: c.kind });
+        return { entity, people };
+      });
+      expect(found.entity.licenseKinds).toContain(c.kind);
+      expect(found.people).toHaveLength(1);
+      expect(found.people[0]).toMatchObject({ certificateKind: 'rental_housing_manager', fullTime: true, entityId: found.entity.id });
+    }
+  });
+
+  it('可以用環境變數換管理人員的 email', () => {
+    const emails = readDemoSeedEmails({ [DEMO_SEED_EMAIL_ENV.managerAgent]: 'Agent-A@Example.org', [DEMO_SEED_EMAIL_ENV.masterLessorAgent]: 'agent-b@example.org' });
+    expect(emails.managerAgent).toBe('agent-a@example.org');
+    expect(emails.masterLessorAgent).toBe('agent-b@example.org');
+  });
+});
+
 describe('已跑過舊版種子的資料庫', () => {
   it('物件已存在但沒有核對時，重跑新版種子後示範物件變成已核對，不重複建立物件', async () => {
     await kit.reset();
@@ -259,5 +369,31 @@ describe('已跑過舊版種子的資料庫', () => {
     expect(after['org.ownership_nodes']).toBe(2);
     expect(after['owner2:org.properties']).toBe(1);
     expect(after['owner2:org.ownership_nodes']).toBe(1);
+  });
+
+  it('物件都已核對、代管業者的業別已核對、包租業者的業別送件時中斷：重跑只補後面的步驟（MIL-256）', async () => {
+    await kit.reset();
+    const emails = readDemoSeedEmails({});
+    // 寫檔次序：三份謄本，代管業者的業別證明，之後包租業者的業別證明寫檔失敗
+    let writes = 0;
+    const flakyStore = {
+      ...store,
+      write: async (...args: Parameters<typeof store.write>) => {
+        if (++writes > 4) throw new Error('寫檔失敗');
+        return store.write(...args);
+      },
+    } as typeof store;
+    await expect(runDemoSeed(emails, { now: NOW, store: flakyStore })).rejects.toThrow('寫檔失敗');
+
+    const steps = await runDemoSeed(emails, { now: new Date(NOW.getTime() + 60_000), store });
+    const resultOf = (step: string) => steps.find((s) => s.step === step)?.result;
+    expect(resultOf('屋主（第二位）的共有物件通過文件核對')).toBe('exists');
+    expect(resultOf('代管業者的業別通過核對')).toBe('exists');
+    expect(resultOf('包租業者的業別通過核對')).toBe('created');
+    expect(resultOf('代管業者的專任管理人員通過核對')).toBe('created');
+    expect(resultOf('包租業者的專任管理人員通過核對')).toBe('created');
+
+    const again = await runDemoSeed(emails, { now: new Date(NOW.getTime() + 120_000), store });
+    expect(again.every((s) => s.result === 'exists')).toBe(true);
   });
 });

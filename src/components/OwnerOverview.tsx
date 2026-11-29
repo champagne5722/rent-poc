@@ -18,6 +18,8 @@ import {
   type AuthorityStatus,
   type DepositHolder,
   type LeaseState,
+  type MandatorCaseItem,
+  type MandatorCaseList,
   type OverviewFilter,
   type OverviewKind,
   type OverviewRow,
@@ -31,6 +33,9 @@ import {
   CO_OWNED_NOTE,
   EMPTY_OVERVIEW_DESCRIPTION,
   EMPTY_OVERVIEW_TITLE,
+  MANDATOR_NO_PRACTICE_LABEL,
+  MANDATOR_PENDING_FILL_LABEL,
+  MANDATOR_SECTION_TITLE,
   NO_DATA_LABEL,
   NO_OWN_CASE_STAT_LABEL,
   NO_REQUEST_LABEL,
@@ -38,6 +43,8 @@ import {
   REGISTER_PROPERTY_LABEL,
   REQUEST_KIND_LABEL,
   REQUEST_LINK_LABEL,
+  mandatorClosedSummary,
+  mandatorPeriodEndText,
   requestHref,
 } from '@/lib/owner-overview-messages';
 import { statusPresentation } from '@/lib/status-presentation';
@@ -195,6 +202,56 @@ function AttentionList({ items }: { items: AttentionItem[] }) {
             </div>
           ))}
         </div>
+      )}
+    </Card>
+  );
+}
+
+// ─── 委託管理 ──────────────────────────────────────────────────────
+
+function MandatorCaseRow({ item }: { item: MandatorCaseItem }) {
+  const practice = item.practiceName ?? MANDATOR_NO_PRACTICE_LABEL;
+  return (
+    <li className={styles.mandatorItem}>
+      <Flex vertical gap="var(--space-xxs)" className={styles.mandatorBody}>
+        <Flex wrap align="center" gap="var(--space-xs)">
+          <Text>{practice}</Text>
+          <StatusTag kind="case" value={item.state} />
+          {item.pendingFill && <Tag color="warning">{MANDATOR_PENDING_FILL_LABEL}</Tag>}
+        </Flex>
+        <Text type="secondary" className={styles.num}>
+          {mandatorPeriodEndText(item.validUntil)}
+        </Text>
+      </Flex>
+      <Link href={item.href} aria-label={`${CASE_LINK_LABEL}：${practice}`}>
+        {CASE_LINK_LABEL}
+      </Link>
+    </li>
+  );
+}
+
+/** 屋主是委託人的委託管理案件。沒有任何案件時整個區塊不出現。已終止與已到期的案件收在下方，不隱藏。 */
+function MandatorCases({ list }: { list: MandatorCaseList }) {
+  const total = list.current.length + list.closed.length;
+  if (total === 0) return null;
+  return (
+    <Card size="small" title={`${MANDATOR_SECTION_TITLE}（${total}）`}>
+      {list.current.length > 0 && (
+        <ul className={styles.mandatorList}>
+          {list.current.map((item) => (
+            <MandatorCaseRow key={item.caseId} item={item} />
+          ))}
+        </ul>
+      )}
+      {list.closed.length > 0 && (
+        <details className={styles.mandatorClosed}>
+          <summary>{mandatorClosedSummary(list.closed.length)}</summary>
+          <ul className={styles.mandatorList}>
+            {list.closed.map((item) => (
+              <MandatorCaseRow key={item.caseId} item={item} />
+            ))}
+          </ul>
+        </details>
       )}
     </Card>
   );
@@ -506,14 +563,27 @@ export default function OwnerOverview({
   summary,
   rows,
   attention,
+  mandates,
   asOfLabel,
 }: {
   summary: OverviewSummary;
   rows: OverviewRow[];
   attention: AttentionItem[];
+  mandates: MandatorCaseList;
   asOfLabel: string;
 }) {
   const header = <PageHeader title="資產總覽" />;
+  const hasMandates = mandates.current.length + mandates.closed.length > 0;
+
+  if (rows.length === 0 && hasMandates) {
+    // 沒有任何物件但有委託管理案件（例如物件已封存）：不顯示全為 0 的彙總，只留委託管理的入口
+    return (
+      <Flex vertical gap="large">
+        {header}
+        <MandatorCases list={mandates} />
+      </Flex>
+    );
+  }
 
   if (rows.length === 0) {
     // 沒有任何物件時不顯示全為 0 的彙總，只留標題、說明與登錄物件的入口
@@ -546,6 +616,7 @@ export default function OwnerOverview({
       <OverviewStats summary={summary} />
       <RevokedManagerBanners summary={summary} />
       <AttentionList items={attention} />
+      <MandatorCases list={mandates} />
       <UnitList rows={rows} plan={planColumns(summary)} />
     </Flex>
   );

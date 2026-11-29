@@ -10,6 +10,7 @@ import ListTable from '@/components/page/ListTable';
 import EmptyState from '@/components/page/EmptyState';
 import type { CaseContractRow, CaseEventRecord, CaseMemberRecord } from '@/lib/case-store';
 import type { CaseDetailData } from '@/lib/case-detail-load';
+import { abandonPanelView } from '@/lib/case-abandon-view';
 import { caseNextStep } from '@/lib/case-next-step';
 import { isTenantRelation } from '@/lib/cases';
 import { caseKindLabel, eventDescription, formatTaipei, leaseBusinessTypeLabel, leasePeriodLabel, monthlyRentLabel } from '@/lib/case-display';
@@ -25,6 +26,7 @@ import CaseInspectionPanel from './inspection/CaseInspectionPanel';
 import CaseRepairPanel from './repairs/CaseRepairPanel';
 import CaseMoveOutPanel from './inspection/CaseMoveOutPanel';
 import MandatorContactPanel from './mandator-contact/MandatorContactPanel';
+import CaseAbandonPanel from './case-abandon/CaseAbandonPanel';
 import CaseReleasePanel from './mandate-end/CaseReleasePanel';
 import MandateTerminatePanel from './mandate-end/MandateTerminatePanel';
 import CaseSettlementPanel from './settlement/CaseSettlementPanel';
@@ -77,6 +79,8 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
     mandateEnded: detail.mandateEnded,
   };
   const releaseView = releasePanelView(endView);
+  // 放棄案件（MIL-253）：草稿的按鈕與簽署中的順序說明。條件在 POST /abandon 再判定一次
+  const abandonView = abandonPanelView({ state: record.state, isHost: detail.isHost, readOnly, canAbandon: detail.canAbandon, abandonNeedsWithdraw: detail.abandonNeedsWithdraw });
   const showMasterLeaseDownload = showMasterLeaseDownloadColumn({ caseKind: record.caseKind, isHost: detail.isHost });
   const activeMembers = detail.members.filter((m) => m.validUntil === null).length;
 
@@ -215,6 +219,9 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
 
       {/* 結束此案件（MIL-246 畫面段）：代管租賃案件的委託已無效，屋主頁與主辦組織頁各有說明。條件在 POST /release 再判定一次 */}
       {releaseView && <CaseReleasePanel caseId={caseId} view={releaseView} />}
+
+      {/* 放棄案件（MIL-253）：草稿有按鈕，簽署中說明要先撤回送簽。委託已無效的代管租賃案件也一樣能放棄 */}
+      {abandonView && <CaseAbandonPanel caseId={caseId} view={abandonView} />}
 
       {/* 通知屋主（MIL-211 畫面段甲）：轉租案件的主辦組織。元件自己讀 API，applicable 是假或沒有權限時不畫。屋主與承租人不呼叫 */}
       {detail.isHost && record.caseKind === 'sublease' && <SubleaseOwnerNoticePanel caseId={caseId} canSend={detail.canSendOwnerNotice} />}

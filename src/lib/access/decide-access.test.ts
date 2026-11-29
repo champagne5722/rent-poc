@@ -403,6 +403,11 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: ['managed.host_admin', 'managed.owner'],
     states: { lease: ['active', 'move_out'], management: [] },
   },
+  // 放棄草稿案件（MIL-253）：五種案件變體的主辦組織 admin、staff，只在草稿。沒有案件關係：屋主、承租人、出租人與所有權人都否
+  'case.abandon': {
+    personas: hostWriters('self', 'managed', 'sublease', 'mgmt'),
+    states: { lease: ['draft'], management: ['draft'] },
+  },
   // 讀系統外結算紀錄（MIL-243）：只有主辦組織的成員，含 viewer。屋主、承租人與所有權人否
   'case.read_settlement': {
     personas: hostReaders('self', 'managed', 'sublease'),
@@ -904,13 +909,36 @@ describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () =
     return rule.states.find((s) => !['closed', 'aborted', 'terminated', 'expired'].includes(s)) ?? rule.states[0];
   };
 
-  it('例外清單是 case.close 與 case.release，凍結只管寫入', () => {
-    expect([...MANDATE_FREEZE_EXEMPT_ACTIONS].sort()).toEqual(['case.close', 'case.release']);
+  it('例外清單是 case.close、case.release、case.abandon 與 contract.void，凍結只管寫入', () => {
+    expect([...MANDATE_FREEZE_EXEMPT_ACTIONS].sort()).toEqual(['case.abandon', 'case.close', 'case.release', 'contract.void']);
     const sample = ACTIONS['case_member.manage'];
     expect(requiresValidMandate('case_member.manage', sample)).toBe(true);
     expect(requiresValidMandate('case.close', sample)).toBe(false);
     expect(requiresValidMandate('case.release', sample)).toBe(false);
+    expect(requiresValidMandate('case.abandon', sample)).toBe(false);
+    expect(requiresValidMandate('contract.void', sample)).toBe(false);
     expect(requiresValidMandate('case.read_summary', ACTIONS['case.read_summary'])).toBe(false);
+  });
+
+  it('只加兩個例外：委託無效時，其餘的草稿與簽署中寫入動作仍被拒（送簽、複製、重寄、簽署連結、成員管理）', () => {
+    for (const id of ['contract.draft_send', 'contract.copy', 'contract.resend', 'contract.sign_link', 'contract.simulate_signing', 'case_member.manage'] as const) {
+      const rule = ACTIONS[id];
+      if (rule.scope !== 'case') throw new Error('unreachable');
+      expect(decideAccess(managedHostFacts(rule.states[0], null), id), id).toEqual({ allowed: false, reason: 'no_mandate_link' });
+    }
+  });
+
+  it('委託無效時，撤回送簽（簽署中）與放棄案件（草稿）的主辦組織 admin 與 staff 通過', () => {
+    for (const role of ['admin', 'staff'] as const) {
+      expect(decideAccess(managedHostFacts('signing', null, role), 'contract.void'), role).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
+      expect(decideAccess(managedHostFacts('draft', null, role), 'case.abandon'), role).toEqual({ allowed: true, via: 'host_org', onBehalf: false });
+    }
+  });
+
+  it('委託無效時，放棄只在草稿通過：簽署中是 state_not_allowed，viewer 是 viewer_read_only', () => {
+    expect(decideAccess(managedHostFacts('signing', null), 'case.abandon')).toEqual({ allowed: false, reason: 'state_not_allowed' });
+    expect(decideAccess(managedHostFacts('draft', null, 'viewer'), 'case.abandon')).toEqual({ allowed: false, reason: 'viewer_read_only' });
+    expect(decideAccess(managedHostFacts('draft', null, 'viewer'), 'contract.void')).toEqual({ allowed: false, reason: 'viewer_read_only' });
   });
 
   it('例外清單裡已在動作表的動作必須是寫入動作（讀取不需要列例外）', () => {

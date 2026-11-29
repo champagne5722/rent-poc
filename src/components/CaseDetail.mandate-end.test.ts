@@ -55,6 +55,8 @@ function detail(over: { case?: Partial<CaseDetailData['case']> } & Partial<Omit<
     canManageMembers: false,
     canTerminate: false,
     canRelease: false,
+    canAbandon: false,
+    abandonNeedsWithdraw: false,
     canSendOwnerNotice: false,
     mandateEnded: false,
     ...rest,
@@ -136,5 +138,27 @@ describe('屋主的系統外結算', () => {
   it('主辦組織的可寫入頁維持原本的行為：代管租賃案件放，唯讀的不放', () => {
     expect(render(detail({ isHost: true, case: { state: 'settling' as CaseState } }), false)).toContain('data-stub="settlement"');
     expect(render(detail({ isHost: true, case: { state: 'settling' as CaseState } }), true)).not.toContain('data-stub="settlement"');
+  });
+});
+
+describe('放棄案件區段（MIL-253）', () => {
+  const host = { isHost: true, canAbandon: true, case: { state: 'draft' as CaseState } };
+
+  it('草稿、主辦組織、有權限：顯示「放棄案件」按鈕', () => {
+    const html = render(detail(host), false);
+    expect(html).toContain('data-confirm="放棄案件"');
+  });
+
+  it('簽署中、有權限的人：只顯示撤回送簽的順序說明，沒有按鈕', () => {
+    const html = render(detail({ isHost: true, abandonNeedsWithdraw: true, case: { state: 'signing' as CaseState } }), false);
+    expect(html).toContain('簽署中的案件不能直接放棄。');
+    expect(html).not.toContain('data-confirm="放棄案件"');
+  });
+
+  it('沒有權限、唯讀的案件成員版本、其他狀態：不顯示', () => {
+    expect(render(detail({ ...host, canAbandon: false }), false)).not.toContain('data-confirm="放棄案件"');
+    expect(render(detail({ ...host, isHost: false }), true)).not.toContain('data-confirm="放棄案件"');
+    expect(render(detail({ isHost: true, canAbandon: true, case: { state: 'active' as CaseState } }), false)).not.toContain('data-confirm="放棄案件"');
+    expect(render(detail({ isHost: true, abandonNeedsWithdraw: false, case: { state: 'signing' as CaseState } }), false)).not.toContain('簽署中的案件不能直接放棄。');
   });
 });

@@ -43,6 +43,40 @@
   justify-self: start;
 }
 
+/* 委託管理：每列是業者、狀態與期間在左，案件連結在右。窄螢幕下連結換到下一行，不撐出水平捲動 */
+.mandatorList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mandatorItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xxs) var(--space-sm);
+  padding-block: var(--space-sm);
+}
+
+.mandatorItem + .mandatorItem {
+  border-top: 1px solid var(--color-hairline);
+}
+
+.mandatorBody {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.mandatorClosed {
+  margin-block-start: var(--space-sm);
+}
+
+.mandatorClosed > summary {
+  cursor: pointer;
+  padding-block: var(--space-xs);
+}
+
 /* 彙總數字：字級用 DESIGN.md 的區段標題字階，逾期為錯誤色 */
 .statValue {
   font-size: var(--type-section-title-size);

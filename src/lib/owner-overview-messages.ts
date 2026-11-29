@@ -50,3 +50,25 @@ export function requestHref(requestId: string): string {
 export function ownerCaseHref(caseId: string): string {
   return `/owner/cases/${caseId}`;
 }
+
+/** 委託管理區塊（MIL-252）。屋主是委託人的案件列在這裡。 */
+export const MANDATOR_SECTION_TITLE = '委託管理';
+
+/** 草稿而且委託人還沒填三個欄位的案件標示。 */
+export const MANDATOR_PENDING_FILL_LABEL = '待填寫資料';
+
+/** 受託業者的名稱讀不到時的顯示（案件沒有屋主自己送出的來源申請）。 */
+export const MANDATOR_NO_PRACTICE_LABEL = '受託業者尚無資料';
+
+/** 委託期間迄日的顯示。 */
+export function mandatorPeriodEndText(validUntil: string | null): string {
+  return validUntil === null ? '委託期間迄日尚未確定' : `委託期間到 ${validUntil}`;
+}
+
+/** 已終止與已到期的案件的收合標題。 */
+export function mandatorClosedSummary(count: number): string {
+  return `已終止與已到期的案件（${count}）`;
+}
+
+/** 屋主的申請頁在業者建立案件後的案件連結文字。 */
+export const REQUEST_CASE_LINK_LABEL = '前往案件';
