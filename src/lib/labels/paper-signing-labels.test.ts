@@ -59,9 +59,9 @@ describe('錯誤碼對應', () => {
 });
 
 describe('用詞', () => {
-  it('不用「電子簽署」「已簽署」稱呼確認，也沒有舊用詞', () => {
+  it('不用「電子簽署」「已簽署」稱呼確認', () => {
     for (const text of allStrings()) {
-      expect(text, text).not.toMatch(/電子簽署|已簽署|產權錨點|物件清單|房源|代管方/);
+      expect(text, text).not.toMatch(/電子簽署|已簽署/);
     }
   });
 

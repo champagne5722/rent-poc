@@ -77,7 +77,7 @@ describe('新發出的連結', () => {
     const a = toIssuedLink('https://x', apiLink());
     const b = toIssuedLink('https://x', apiLink({ signer_id: 'S2', confirmation_id: 'C2' }));
     const status = {
-      stage: 'awaiting_confirmation',
+      stage: 'awaiting_confirmation' as const,
       seats: [seat(), seat({ signer_id: 'S2', confirmation_id: 'C2', status: 'confirmed' })],
     };
     // S2 已確認，連結不再顯示
@@ -90,8 +90,8 @@ describe('新發出的連結', () => {
 
   it('上傳前讀到的舊狀態不清掉剛發出的連結，合約結束後全部清掉', () => {
     const a = toIssuedLink('https://x', apiLink());
-    expect(pruneIssuedLinks([a], { stage: 'awaiting_scan', seats: [seat({ status: 'no_link', confirmation_id: null })] })).toEqual([a]);
-    expect(pruneIssuedLinks([a], { stage: 'completed', seats: [seat({ status: 'confirmed' })] })).toEqual([]);
+    expect(pruneIssuedLinks([a], { stage: 'awaiting_scan' as const, seats: [seat({ status: 'no_link', confirmation_id: null })] })).toEqual([a]);
+    expect(pruneIssuedLinks([a], { stage: 'completed' as const, seats: [seat({ status: 'confirmed' })] })).toEqual([]);
   });
 });
 

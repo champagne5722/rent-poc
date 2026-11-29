@@ -87,7 +87,7 @@ describe('待上傳掃描檔', () => {
   it('聲明的文字隨 API 變動，畫面沒有自己的一份', () => {
     const changed = render(
       status('awaiting_scan', [], {
-        upload: { max_bytes: 5 * 1024 * 1024, declaration_version: 'v-next', declaration_texts: ['新的聲明一。', '新的聲明二。', '新的聲明三。'] as unknown as typeof PAPER_DECLARATION_TEXTS },
+        upload: { max_bytes: 5 * 1024 * 1024, declaration_version: 'v-next' as unknown as typeof PAPER_DECLARATION_VERSION, declaration_texts: ['新的聲明一。', '新的聲明二。', '新的聲明三。'] as unknown as typeof PAPER_DECLARATION_TEXTS },
       }),
     );
     expect(changed).toContain('新的聲明二。');
