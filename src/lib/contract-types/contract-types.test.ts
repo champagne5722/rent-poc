@@ -182,7 +182,7 @@ describe('是否支援送簽', () => {
 });
 
 describe('依合約類型建立草稿欄位', () => {
-  it('租賃合約：物件快照、設備附件、預設押金兩個月、範本 v4 綁定', () => {
+  it('租賃合約：物件快照、設備附件、預設押金兩個月、範本 v5 綁定', () => {
     const fields = initialFieldsFor('lease', { property: PROPERTY });
     expect(fields).toEqual({
       landlordName: '',
@@ -204,7 +204,7 @@ describe('依合約類型建立草稿欄位', () => {
       payDay: 5,
       extra: '',
       templateId: 'residential-lease',
-      templateVersion: 4,
+      templateVersion: 5,
       clauses: [],
     });
   });

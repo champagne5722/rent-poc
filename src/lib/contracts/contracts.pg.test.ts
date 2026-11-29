@@ -70,6 +70,9 @@ describe.skipIf(!adminUrl)('合約 repository（真實 PostgreSQL）', () => {
       signature_fields: sig,
       declined_reason: null,
       derived_from: null,
+      // 審閱期（MIL-242）：新草稿沒有交付日
+      review_delivered_on: null,
+      review_delivered_at: null,
       created_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/),
       updated_at: null,
     });
