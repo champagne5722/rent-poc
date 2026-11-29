@@ -1,4 +1,4 @@
-import { COMPLETED_HANDOVER_RECORD_STATES, type HandoverRecordState } from '../tenancy-records';
+import { COMPLETED_HANDOVER_RECORD_STATES, isHandoverRecordCompleted, type HandoverRecordState } from '../tenancy-records';
 
 // 哪些點交紀錄的狀態能產出點交證明（MIL-138 段二決定 2）。集中放在這一個常數。
 //
@@ -9,5 +9,5 @@ import { COMPLETED_HANDOVER_RECORD_STATES, type HandoverRecordState } from '../t
 export const CERTIFIABLE_INSPECTION_STATES: readonly HandoverRecordState[] = COMPLETED_HANDOVER_RECORD_STATES;
 
 export function isCertifiableInspectionState(state: HandoverRecordState): boolean {
-  return CERTIFIABLE_INSPECTION_STATES.includes(state);
+  return isHandoverRecordCompleted(state);
 }

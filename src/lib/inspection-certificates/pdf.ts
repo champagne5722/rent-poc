@@ -92,6 +92,13 @@ function drawBody(w: Writer, input: CertificatePdfInput): void {
   if (content.inspection.confirmedAt) {
     w.text(`承租人確認完成時間：${formatTaiwanTime(content.inspection.confirmedAt)}`, BODY_SIZE, { gapAfter: 2 });
   }
+  if (content.inspection.deemedCompletedAt) {
+    w.text(
+      `出租人標記視為完成點交的時間：${formatTaiwanTime(content.inspection.deemedCompletedAt)}（依催告，平台只記錄，不判定法律效果）`,
+      BODY_SIZE,
+      { gapAfter: 2 },
+    );
+  }
   w.text(`本證明依上列${kindText}紀錄產出。紀錄內容在產出當時固定，之後新增的補充紀錄不在本證明內。`, BODY_SIZE, { gapAfter: 10 });
 
   w.text('一、水電瓦斯表度數', 12, { gapAfter: 4 });

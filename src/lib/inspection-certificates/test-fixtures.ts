@@ -25,6 +25,8 @@ export function inspectionView(over: Partial<InspectionView['record']> = {}): In
       createdAt: '2026-12-01T01:00:00.000Z',
       submittedAt: '2026-12-01T02:00:00.000Z',
       confirmedAt: '2026-12-01T03:30:00.000Z',
+      deemedCompletedAt: null,
+      deemedNoticeId: null,
       ...over,
     },
     photos: [
@@ -36,6 +38,8 @@ export function inspectionView(over: Partial<InspectionView['record']> = {}): In
     ],
     confirmations: [{ partyId: '01JPARTY0000000000000000001', partyName: '王大同', relation: 'lessee', confirmedAt: '2026-12-01T03:30:00.000Z' }],
     progress: { requiredCount: 1, confirmedCount: 1 },
+    demand: { notices: [], latestDeadlineOn: null, deadlinePassed: false, canDeemCompleted: false },
+    comparison: null,
   };
 }
 

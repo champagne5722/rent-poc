@@ -58,6 +58,8 @@ export interface CertificateContent {
     inspectedOn: string | null;
     submittedAt: string | null;
     confirmedAt: string | null;
+    /** 出租人依催告標記視為完成點交的時間（退租點交，條例第 12 條第 1 項）。平台只記錄，不判定法律效果。 */
+    deemedCompletedAt: string | null;
     note: string;
   };
   meters: InspectionMeters;

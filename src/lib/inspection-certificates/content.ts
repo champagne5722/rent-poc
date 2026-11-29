@@ -88,6 +88,7 @@ export function buildCertificateContent(input: BuildContentInput): BuildContentR
         inspectedOn: record.inspectedOn,
         submittedAt: record.submittedAt,
         confirmedAt: record.confirmedAt,
+        deemedCompletedAt: record.deemedCompletedAt,
         note: record.note,
       },
       meters: { ...record.meters },

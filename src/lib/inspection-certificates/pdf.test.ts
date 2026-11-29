@@ -65,6 +65,14 @@ describe('點交證明 PDF：內容', () => {
     expect(first).toContain(squash('承租人確認完成時間：2026-12-01 11:30'));
   });
 
+  it('視為完成的退租點交：印出標記時間與「平台只記錄」，沒有承租人確認時間', async () => {
+    const content = certificateContent('lease');
+    content.inspection = { ...content.inspection, kind: 'move_out', state: 'deemed_completed', confirmedAt: null, deemedCompletedAt: '2026-12-05T02:00:00.000Z' };
+    const first = textOf((await readPages((await generateCertificatePdf({ ...INPUT, content })).pdf))[0]);
+    expect(first).toContain(squash('出租人標記視為完成點交的時間：2026-12-05 10:00（依催告，平台只記錄，不判定法律效果）'));
+    expect(first).not.toContain(squash('承租人確認完成時間'));
+  });
+
   it('退租點交的副標是退租點交', async () => {
     const content = certificateContent('lease');
     content.inspection.kind = 'move_out';
