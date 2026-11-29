@@ -81,7 +81,6 @@ function sendDisabledReason(check: CheckState | undefined): string | null {
 
 /** 由證明的狀態、使用者的權限與案件狀態，推出要顯示的文字與按鈕。 */
 export function certificateViewOf({ certificate, kind, canWrite, caseState, check }: CertificateViewInput): CertificateViewModel {
-  const canIssue = canWrite && ISSUE_CASE_STATES.includes(caseState);
   const caseBlocked = ISSUE_CASE_STATES.includes(caseState) ? null : CERTIFICATE_TEXT.caseStateBlocked;
 
   if (!certificate) {

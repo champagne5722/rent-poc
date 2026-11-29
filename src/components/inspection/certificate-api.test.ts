@@ -21,7 +21,7 @@ const BASE = `/api/cases/${CASE_ID}/inspections/${REC_ID}/certificates`;
 const CHOICE = { entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: null };
 
 function mockFetch(status: number, body: unknown) {
-  const fn = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+  const fn = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
   vi.stubGlobal('fetch', fn);
   return fn;
 }
