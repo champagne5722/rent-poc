@@ -53,7 +53,7 @@ describe('補寄', () => {
 
   it('409 no_recipient 與 not_applicable：各有固定文字', async () => {
     mockFetch(409, { error: 'x', code: 'sublease_owner_notice_no_recipient' });
-    expect((await postOwnerNoticeResend(CASE_ID)) as { message: string }).toMatchObject({ message: '案件沒有能收到通知的屋主，請另以書面通知屋主。' });
+    expect((await postOwnerNoticeResend(CASE_ID)) as { message: string }).toMatchObject({ message: '案件沒有能收到 email 的屋主。請另以書面通知屋主，再記錄通知。' });
     mockFetch(409, { error: 'x', code: 'sublease_owner_notice_not_applicable' });
     expect((await postOwnerNoticeResend(CASE_ID)) as { message: string }).toMatchObject({ message: '轉租合約還沒有簽完，沒有需要通知屋主的事項。' });
   });

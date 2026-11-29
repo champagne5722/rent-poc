@@ -16,7 +16,7 @@ const html = (node: ReturnType<typeof createElement>): string => renderToStaticM
 describe('入口', () => {
   it('一個按鈕，文字是「記錄書面通知」，視窗關閉時沒有表單', () => {
     const out = html(createElement(NoticeRecordAction, { record: idle, primary: true }));
-    expect(out).toContain(OWNER_NOTICE_RECORD_TEXT.button);
+    expect(out).toContain(`<span>${OWNER_NOTICE_RECORD_TEXT.button}</span>`);
     expect(out).not.toContain(OWNER_NOTICE_RECORD_TEXT.modalNotice);
   });
 
@@ -46,12 +46,13 @@ describe('視窗內的表單', () => {
   it('寫明平台只記錄事實、記錄後不能修改，沒有「已送達」', () => {
     expect(out).toContain(OWNER_NOTICE_RECORD_TEXT.modalNotice);
     expect(out).toContain(OWNER_NOTICE_RECORD_TEXT.confirmNote);
-    expect(out).not.toContain('送達');
+    expect(out).not.toContain('已送達');
   });
 
   it('有取消與記錄兩個按鈕', () => {
-    expect(out).toContain(OWNER_NOTICE_RECORD_TEXT.cancel);
-    expect(out).toContain(OWNER_NOTICE_RECORD_TEXT.ok);
+    // antd 在兩個中文字的按鈕文字中間加一個空白
+    expect(out).toMatch(/<span>取\s?消<\/span>/);
+    expect(out).toMatch(/<span>記\s?錄<\/span>/);
   });
 
   it('送出中：記錄按鈕 loading。失敗時顯示固定文字', () => {

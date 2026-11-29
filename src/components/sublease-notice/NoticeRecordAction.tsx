@@ -49,7 +49,7 @@ export default function NoticeRecordAction({ record, primary }: NoticeRecordActi
       <Button type={primary ? 'primary' : 'default'} onClick={() => setOpen(true)}>
         {OWNER_NOTICE_RECORD_TEXT.button}
       </Button>
-      <Modal open={open} title={OWNER_NOTICE_RECORD_TEXT.modalTitle} footer={null} onCancel={close} destroyOnHidden maskClosable={false}>
+      <Modal open={open} title={OWNER_NOTICE_RECORD_TEXT.modalTitle} footer={null} onCancel={close} destroyOnHidden mask={{ closable: false }}>
         <NoticeRecordFormView record={record} onCancel={close} onDone={() => setOpen(false)} />
       </Modal>
     </>

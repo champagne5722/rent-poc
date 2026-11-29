@@ -155,15 +155,16 @@ describe('沒有能收到通知的屋主', () => {
 });
 
 describe('記錄書面通知（MIL-259）', () => {
+  const RECORD_BUTTON = `<span>${OWNER_NOTICE_RECORD_TEXT.button}</span>`;
   const external = { id: 'x', notifiedOn: '2026-12-03', method: 'hand_delivery_signed' as const, note: '當面交給屋主本人', hasEvidence: true, evidenceName: '簽收單.pdf', recordedAt: '2026-12-04T01:00:00.000Z' };
 
   it('有權限、還沒記錄：顯示「記錄書面通知」入口', () => {
-    expect(render(ready())).toContain(OWNER_NOTICE_RECORD_TEXT.button);
-    expect(render(ready({ ownerCanReceiveEmail: false }))).toContain(OWNER_NOTICE_RECORD_TEXT.button);
+    expect(render(ready())).toContain(RECORD_BUTTON);
+    expect(render(ready({ ownerCanReceiveEmail: false }))).toContain(RECORD_BUTTON);
   });
 
   it('沒有記錄的權限：不顯示入口', () => {
-    expect(render(ready(), { canRecord: false })).not.toContain(OWNER_NOTICE_RECORD_TEXT.button);
+    expect(render(ready(), { canRecord: false })).not.toContain(RECORD_BUTTON);
   });
 
   it('已記錄：寫「已記錄書面通知」與日期，列出方式、備註、憑證下載，不再顯示入口，不寫「已送達」', () => {
@@ -174,8 +175,8 @@ describe('記錄書面通知（MIL-259）', () => {
     expect(html).toContain('當面交給屋主本人');
     expect(html).toContain('下載 簽收單.pdf');
     expect(html).toContain('/api/cases/01HZ0000000000000000000009/sublease-owner-notice/evidence');
-    expect(html).not.toContain(OWNER_NOTICE_RECORD_TEXT.button);
-    expect(html).not.toContain('送達');
+    expect(html).not.toContain(RECORD_BUTTON);
+    expect(html).not.toContain('已送達');
   });
 
   it('已記錄、沒有備註與憑證：寫沒有備註、沒有附憑證', () => {

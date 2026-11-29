@@ -130,7 +130,7 @@ describe('通知屋主區塊', () => {
   it('屋主在轉租案件詳情看到業者記錄的通知日期，沒有備註、方式與憑證（MIL-259）', () => {
     const html = render(detail({ ...sublease, isHost: false, ownerNoticeRecordedOn: '2026-12-03' }), true);
     expect(html).toContain('業者已記錄書面通知，通知日期 2026-12-03。');
-    expect(html).not.toContain('送達');
+    expect(html).not.toContain('已送達');
   });
 
   it('沒有記錄、或主辦組織自己：不顯示屋主的那一句', () => {

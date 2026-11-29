@@ -170,7 +170,7 @@ interface NoticeRow {
   evidence_name: string | null;
 }
 const externalRows = () => rows<NoticeRow>(`SELECT *, to_char(notified_on, 'YYYY-MM-DD') AS notified_on FROM org.sublease_owner_notices WHERE origin = 'external_record' ORDER BY id`);
-const audits = () => rows<{ action: string; payload: Record<string, unknown> }>(`SELECT action, payload FROM audit.events WHERE action LIKE 'sublease_owner_notice.%' ORDER BY id`);
+const audits = () => rows<{ action: string; payload: Record<string, unknown> }>(`SELECT action, payload FROM audit.events WHERE action LIKE 'sublease_owner_notice.%' ORDER BY seq`);
 
 // ---------------------------------------------------------------------------------------------------------------------
 
