@@ -209,6 +209,7 @@ export function ExternalCompletionDialogForm({ submit, onClose, today }: Externa
   const aria = (field: ExternalCompletionField) => externalCompletionAriaProps(idOf(field), shown(field), true);
 
   const onSubmit = async () => {
+    if (submit.busy) return;
     setSubmitted(true);
     const found = validateExternalCompletion(form, todayValue);
     if (hasExternalCompletionErrors(found)) {
@@ -231,7 +232,13 @@ export function ExternalCompletionDialogForm({ submit, onClose, today }: Externa
   const noteLength = [...form.note.trim()].length;
 
   return (
-    <form aria-label={EXTERNAL_COMPLETION_TEXT.dialogTitle} noValidate onSubmit={(e) => e.preventDefault()}>
+    <form aria-label={EXTERNAL_COMPLETION_TEXT.dialogTitle} noValidate
+      onSubmit={(e) => {
+        // 原生送出：按鈕與 Enter 走同一條路。備註是 textarea，Enter 在裡面是換行，不會送出
+        e.preventDefault();
+        void onSubmit();
+      }}
+    >
       <Flex vertical gap="middle">
         <Alert
           type="warning"
@@ -313,10 +320,10 @@ export function ExternalCompletionDialogForm({ submit, onClose, today }: Externa
         </div>
 
         <Flex justify="flex-end" gap="small">
-          <Button onClick={onClose} disabled={submit.busy}>
+          <Button htmlType="button" onClick={onClose} disabled={submit.busy}>
             {EXTERNAL_COMPLETION_TEXT.cancel}
           </Button>
-          <Button type="primary" loading={submit.busy} onClick={() => void onSubmit()}>
+          <Button type="primary" htmlType="submit" loading={submit.busy}>
             {EXTERNAL_COMPLETION_TEXT.submit}
           </Button>
         </Flex>

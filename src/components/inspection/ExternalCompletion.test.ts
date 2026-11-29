@@ -186,6 +186,22 @@ describe('確認視窗的表單', () => {
     expect(html).not.toContain('aria-invalid="true"');
   });
 
+  it('「記錄」是原生的送出按鈕，其他按鈕不是送出，Enter 與按鈕走同一個 form 的 submit（F14）', () => {
+    const buttons = [...html.matchAll(/<button\b[^>]*>/g)].map((m) => m[0]);
+    const submits = buttons.filter((b) => b.includes('type="submit"'));
+    expect(submits).toHaveLength(1);
+    expect(submits[0]).toContain('ant-btn-primary');
+    expect(buttons.filter((b) => !b.includes('type="submit"')).every((b) => b.includes('type="button"'))).toBe(true);
+    // 表單的 Enter 送出需要 submit 按鈕在 form 裡
+    const form = html.match(/<form\b[\s\S]*<\/form>/)?.[0] ?? '';
+    expect(form).toContain('type="submit"');
+  });
+
+  it('備註是 textarea，Enter 在裡面是換行，不會觸發送出', () => {
+    expect(html).toContain('<textarea');
+    expect(html).toContain('name="note"');
+  });
+
   it('上一次記錄失敗時顯示失敗文字，輸入欄位仍在', () => {
     const failed = renderToStaticMarkup(
       createElement(ExternalCompletionDialogForm, { submit: { ...noSubmit, failure: '線上的證明簽署中，要先撤回才能記錄。' }, onClose: noop, today: '2026-11-29' }),
