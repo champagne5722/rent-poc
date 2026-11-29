@@ -15,7 +15,7 @@
 | `seats.ts` | `evaluateRouting(stored, contractType = 'lease')`：分流條件換成畫面用的席位（`SeatView`）或擋下原因，稱謂依合約類型取字（MIL-74）。`printOrder`：簽署序列換成印列順序。`routingInputError(stored, contractType)`：存草稿時檢查形狀。`partyOnlySeats(contractType)`：退回的兩方席位。`signerChainLabels(seats, merges)`：合併後實際的簽署人，確認頁用（MIL-76）。純函式，client 與 server 都能引用 |
 | `seat-fields.ts` | `seatOfField`、`countFieldsBySeat`、`reconcileSignatureFields`：簽署區域與席位的對應。有 `slot` 的歸該席位，沒有 `slot` 的舊資料歸同角色的第一個席位 |
 
-## 規則表的 13 列
+## 規則表的 14 列
 
 列在 `rules.ts` 的 `SEQUENCE_RULES`（12 列）與 `BROKER_APPEND_RULE`（第 6 列）。條件看文件類型與案件種類（ADR-0030 決議 2、3，MIL-197）。
 
@@ -33,24 +33,28 @@
 | 4 | `lease` | 轉租案件（`sublease`） | `lease.master_lease` | 乙方、執業人員、甲方 |
 | 5 | `lease` | 包租案件（`master_lease`） | `lease.self_managed_lessee_master_lessor` | 甲方、執業人員、乙方 |
 | 6 | `lease` | 有經紀業者居間 | `lease.broker` | 上列序列之後加經紀人 |
-| 7 | `handover_certificate` | 租賃案件自管，或包租案件 | `handover_certificate.self_managed` | 不送簽（`not_required`） |
+| 7 | `handover_certificate` | 租賃案件自管（版本 3 起不含包租案件） | `handover_certificate.self_managed` | 不送簽（`not_required`） |
 | 8 | `handover_certificate` | 租賃案件代管 | `handover_certificate.managed` | 乙方、甲方、執業人員 |
 | 9 | `handover_certificate` | 轉租案件 | `handover_certificate.master_lease` | 乙方、執業人員、甲方 |
 | 10 | `deposit_settlement` | 租賃案件、包租案件、轉租案件 | `deposit_settlement.all` | 乙方、甲方 |
 | 11 | `deposit_refund_certificate` | 租賃案件自管，或包租案件 | `deposit_refund_certificate.self_managed` | 乙方、甲方 |
 | 12 | `deposit_refund_certificate` | 租賃案件代管 | `deposit_refund_certificate.managed` | 乙方、甲方、執業人員 |
 | 13 | `deposit_refund_certificate` | 轉租案件 | `deposit_refund_certificate.master_lease` | 乙方、執業人員、甲方 |
+| 14 | `handover_certificate` | 包租案件（版本 3 新增） | `handover_certificate.lessee_master_lessor` | 甲方、執業人員、乙方 |
 
 業務類型（自管、代管）只留給租賃案件（ADR-0030 決議 3），所以只有租賃案件的列再看業務類型。其他案件種類沒有業務類型。
 
-第 7 與第 11 列的包租案件沿用自管那一列。版本 1 的點交證明、押金結算單與退還證明不帶「承租人是否為包租業者」，包租案件當時走自管那一列，版本 2 維持相同的序列。這個沿用待法務確認。
+第 11 列的包租案件沿用自管那一列（退還證明，待法務確認）。版本 1 的點交證明、押金結算單與退還證明不帶「承租人是否為包租業者」，包租案件當時走自管那一列，版本 2 維持相同的序列。
+
+第 14 列（版本 3，MIL-138 段二）：業者主辦的案件（租賃代管、包租、轉租）的點交證明都要專任管理人員簽章。依據是租賃住宅市場發展及管理條例第 32 條第 1 項第 4 款，罰則第 38 條第 4 款，住宅轉租定型化契約第 21 點、住宅包租契約第 19 點（調研 `research/repair-inspection-registry-law.md` 第 3 題）。包租案件的甲方是屋主，乙方是包租業，專任管理人員取自乙方。順序原則同第 5 列：非業者的當事人先簽，專任管理人員其次，業者最後。第 7 列因此只剩租賃案件自管。
 
 ### 規則表版本
 
 - 版本 1：條件看舊的業務類型與「承租人是否為包租業者」。
 - 版本 2：條件改看案件種類。列 id、席位、順序與依據都沒有改。
+- 版本 3：點交證明的包租案件改要專任管理人員簽章。第 7 列縮成租賃案件自管，新增第 14 列（規則的 `sinceVersion: 3`）。其他列沒有改。舊版規則下已建立的簽章紀錄與簽署區域不變：它們存的 `rule_id` 與 `rule_version` 仍然解析得到。第 14 列的 `rule_id` 用版本 1 或 2 解析回 null，因為舊版規則下不存在這一列。
 
-`SIGNATURE_RULES_VERSION` 是新送簽的序列帶的版本。`SUPPORTED_RULE_VERSIONS` 是仍能解讀的版本，目前是 1 與 2。`findSeatRule(ruleId, ruleVersion)` 由已凍結的 `rule_id` 找回規則列與席位。版本 2 只換條件，所以兩個版本共用同一份規則表。以後有列改了 id、席位或順序，必須保留舊版的列，並讓 `findSeatRule` 依版本找。
+`SIGNATURE_RULES_VERSION` 是新送簽的序列帶的版本。`SUPPORTED_RULE_VERSIONS` 是仍能解讀的版本，目前是 1、2、3。`findSeatRule(ruleId, ruleVersion)` 由已凍結的 `rule_id` 找回規則列與席位。版本 2 只換條件，所以兩個版本共用同一份規則表。以後有列改了 id、席位或順序，必須保留舊版的列，並讓 `findSeatRule` 依版本找。
 
 ## routeSignatures 的輸入與輸出
 

@@ -360,6 +360,24 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
          VALUES ($1, $2, $3, $4, org.inspection_today(), org.inspection_today() + 5, 'email', '矩陣催告', $5)`,
         [newUlid(), host, caseId, moveOutId, partyOf.lessor],
       );
+      // 點交證明（MIL-138 段二）：同一筆退租點交全部確認後產出一列，再送簽（承租人讀得到已送簽的）。只種 caseId
+      for (const [party, relation] of [[partyOf.lessee, 'lessee'], [partyOf.co_lessee, 'co_lessee']] as const) {
+        await tx.query(
+          `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, $6)`,
+          [newUlid(), host, caseId, moveOutId, party, relation],
+        );
+      }
+      await tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [moveOutId]);
+      const certificateId = newUlid();
+      await tx.query(
+        `INSERT INTO org.inspection_certificates (id, org_id, case_id, inspection_id, kind, content, content_sha256, generated_by_party_id)
+         VALUES ($1, $2, $3, $4, 'move_out', '{"version":1}'::jsonb, $5, $6)`,
+        [certificateId, host, caseId, moveOutId, 'e'.repeat(64), partyOf.lessor],
+      );
+      await tx.query(
+        `UPDATE org.inspection_certificates SET state = 'signing', sent_at = now(), rule_id = 'handover_certificate.managed', rule_version = 3 WHERE id = $1`,
+        [certificateId],
+      );
       // 修繕紀錄（MIL-133）：一筆修繕紀錄加照片與內部備註，只種 caseId。承租人報修的報修人必須是有效的承租人，所以放在成員之後
       const repairId = newUlid();
       await tx.query(
