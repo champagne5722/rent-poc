@@ -1,0 +1,40 @@
+// 委託人填資料表單的文字（MIL-212 畫面段乙）。純常數與純函式，畫面與測試共用。
+// 稱謂用「委託人」，不印「甲方」。文字不含任何地址或電話的值。
+import { MANDATOR_CONTACT_MESSAGES, type MandatorContactKey } from '../mandator-contact-rules';
+
+export const MANDATOR_CONTACT_TEXT = {
+  title: '委託人資料',
+  intro: '委託管理合約必須記載委託人的戶籍地址、通訊地址與聯絡電話。業者要等你填完這三項，才能送出合約簽署。',
+  editableNote: '這一頁的其他區塊是唯讀，只有這張卡能填寫。合約送出簽署之後，這三項資料不能再修改。',
+  readOnlyNote: '合約已送出簽署，這三項資料不能再修改。',
+  filledTag: '已填寫',
+  unfilledTag: '尚未填寫',
+  empty: '尚未填寫',
+  save: '儲存',
+  saved: '已儲存',
+  loadFailed: '目前無法讀取委託人資料，請稍後重新整理頁面。',
+  saveFailed: '儲存失敗，輸入的資料還在，請稍後再試。',
+  notDraft: '合約已送出簽署，這三項資料不能再修改。',
+} as const;
+
+export const MANDATOR_CONTACT_FIELD_LABELS: Record<MandatorContactKey, string> = {
+  registeredAddress: '戶籍地址',
+  mailingAddress: '通訊地址',
+  phone: '聯絡電話',
+};
+
+/** 欄位下方的提示。不用 placeholder 當標籤。 */
+export const MANDATOR_CONTACT_FIELD_HINTS: Record<MandatorContactKey, string> = {
+  registeredAddress: '照戶籍謄本或身分證背面填寫。',
+  mailingAddress: '收信的地址。與戶籍地址相同時，再填一次。',
+  phone: '例如 0912-345-678 或 (02) 2345-6789。',
+};
+
+const KNOWN_VALIDATION_MESSAGES: ReadonlySet<string> = new Set(Object.values(MANDATOR_CONTACT_MESSAGES));
+
+/** 存檔失敗的固定文字。400 只採用規則檔的四句訊息，其他伺服器訊息一律不顯示。 */
+export function mandatorContactSaveErrorText(status: number, code: string | null, serverMessage?: string | null): string {
+  if (status === 409 && code === 'not_draft') return MANDATOR_CONTACT_TEXT.notDraft;
+  if (status === 400 && serverMessage && KNOWN_VALIDATION_MESSAGES.has(serverMessage)) return serverMessage;
+  return MANDATOR_CONTACT_TEXT.saveFailed;
+}
