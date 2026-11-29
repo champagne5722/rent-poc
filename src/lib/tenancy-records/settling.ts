@@ -2,15 +2,18 @@
 // 純函式，沒有 I/O。推進動作本身屬案件狀態機（src/lib/cases/）。
 // 這裡不檢查案件是否在 move_out，也不看時間。
 
-import { caseRuleVariantOf, isManagerOperated, type CaseRuleFacts } from '../cases';
+import { caseRuleVariantOf, type CaseRuleFacts, type CaseRuleVariant } from '../cases';
 import { handoverConfirmations, type HandoverRecordState } from './handover-record';
 
 export interface SettlingFacts extends CaseRuleFacts {
   /** 退租點交紀錄的狀態。還沒建立是 null。 */
   moveOutRecordState: HandoverRecordState | null;
-  /** 租賃代管與轉租案件的點交證明是否已全員完成簽署。租賃自管與包租案件不適用。 */
+  /** 租賃代管與轉租案件的點交證明是否已全員完成簽署。只有租賃自管案件不適用。 */
   certificateCompleted: boolean;
-  /** 是否已登錄催告（一方未會同）。系統只記錄，不判定法律效果。 */
+  /**
+   * 出租方是否已依催告標記退租點交視為完成（MIL-136）。只登錄催告不算：催告的所定期限必須已屆至，
+   * 並由出租方標記。系統只記錄，不判定期限是否相當，也不判定法律效果。
+   */
   demandNoticeRecorded: boolean;
 }
 
@@ -26,15 +29,26 @@ export type SettlingResult =
   | { ok: false; missing: SettlingPrerequisite[] };
 
 /**
- * 租賃自管與包租案件：雙方已確認（包租案件沿用自管的規則，待法務確認）。
- * 租賃代管與轉租案件：點交證明已完成。任一種都能改走登錄催告。
+ * 退租點交確認後，案件要不要等點交證明完成才推進。租賃代管、包租與轉租案件要等，租賃自管案件不用。
+ * 依據：租賃住宅市場發展及管理條例第 32 條第 1 項第 4 款，屋況與附屬設備點交證明文件要專任管理人員簽章，
+ * 代管業務與包租業務都適用（罰則第 38 條第 4 款）。調研：rent-poc-notes/research/repair-inspection-registry-law.md 第 3 題。
+ * 這個判斷與 isManagerOperated（簽章分流、社宅旗標、退還證明）分開：包租案件在那些用途維持原本的規則。
+ */
+export function moveOutAwaitsCertificate(variant: CaseRuleVariant): boolean {
+  return variant === 'lease_managed' || variant === 'master_lease' || variant === 'sublease';
+}
+
+/**
+ * （demand_notice 路徑對應 `demandNoticeRecorded`：已標記視為完成，不是單純登錄催告。）
+ * 租賃自管案件：雙方已確認。
+ * 租賃代管、包租與轉租案件：點交證明已完成。任一種都能改走已標記視為完成。
  * 主要路徑與催告同時成立時，回報主要路徑。案件種類或業務類型不合法時丟 RangeError。
  */
 export function canAdvanceToSettling(facts: SettlingFacts): SettlingResult {
-  const managerOperated = isManagerOperated(caseRuleVariantOf(facts));
+  const awaitsCertificate = moveOutAwaitsCertificate(caseRuleVariantOf(facts));
   const missing: SettlingPrerequisite[] = [];
 
-  if (!managerOperated) {
+  if (!awaitsCertificate) {
     if (facts.moveOutRecordState === null) {
       missing.push('move_out_record_missing');
     } else {

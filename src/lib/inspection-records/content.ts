@@ -1,7 +1,7 @@
 import { contractEquipmentAnnex } from '../equipment';
 import type { HandoverRecordContent } from '../tenancy-records';
 import type { EquipmentAnnexSnapshot } from '../types';
-import type { InspectionMeters, InspectionRecord, InspectionRow } from './types';
+import { DEMAND_METHODS, type DemandMethod, type InspectionMeters, type InspectionRecord, type InspectionRow } from './types';
 
 // 點交內容的輸入驗證與快照（MIL-135）。純函式，沒有 I/O。
 
@@ -191,4 +191,37 @@ export function parseSupplement(fields: { body?: unknown; stance?: unknown }, al
   if (stance !== 'note' && stance !== 'disagree') return { ok: false, error: '立場只能是 note 或 disagree' };
   if (stance === 'disagree' && !allowDisagree) return { ok: false, error: '只有承租人能表示不同意' };
   return { ok: true, value: { body, stance } };
+}
+
+// --- 催告（MIL-136，條例第 12 條第 1 項）----------------------------------------------------------------
+
+export const DEMAND_CONTENT_MAX_CHARS = 2000;
+
+export interface DemandNoticeInput {
+  noticedOn: string;
+  deadlineOn: string;
+  method: DemandMethod;
+  content: string;
+}
+
+/**
+ * 催告的輸入：催告日、所定期限、送達方式、內容。只收已知欄位。
+ * 所定期限由出租方自己填，系統不給預設天數，也不判斷期限是否相當。
+ * 與今天比較的規則（催告日不得晚於今天、所定期限必須在今天之後）用資料庫的日期，在 repository 與觸發器檢查。
+ */
+export function parseDemandNotice(input: unknown): ParseResult<DemandNoticeInput> {
+  if (!isRecord(input)) return { ok: false, error: '請求本文必須是物件' };
+  const unknown = Object.keys(input).filter((k) => !['noticedOn', 'deadlineOn', 'method', 'content'].includes(k));
+  if (unknown.length > 0) return { ok: false, error: `不認得的欄位：${unknown.join('、')}` };
+  const { noticedOn, deadlineOn, method, content } = input;
+  if (typeof noticedOn !== 'string' || !isCalendarDate(noticedOn)) return { ok: false, error: '催告日必須是 YYYY-MM-DD 的日期' };
+  if (typeof deadlineOn !== 'string' || !isCalendarDate(deadlineOn)) return { ok: false, error: '所定期限必須是 YYYY-MM-DD 的日期' };
+  if (deadlineOn <= noticedOn) return { ok: false, error: '所定期限必須在催告日之後' };
+  if (typeof method !== 'string' || !(DEMAND_METHODS as readonly string[]).includes(method)) {
+    return { ok: false, error: `送達方式必須是：${DEMAND_METHODS.join('、')}` };
+  }
+  if (typeof content !== 'string' || content.trim() === '') return { ok: false, error: '請填催告內容' };
+  const text = content.trim();
+  if ([...text].length > DEMAND_CONTENT_MAX_CHARS) return { ok: false, error: `催告內容最長 ${DEMAND_CONTENT_MAX_CHARS} 字` };
+  return { ok: true, value: { noticedOn, deadlineOn, method: method as DemandMethod, content: text } };
 }

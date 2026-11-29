@@ -93,7 +93,8 @@ describe('GET /api/cases', () => {
     asOrg(kit.orgB, owner);
     const rows = (await json(await getList(new NextRequest('http://localhost/api/cases')))).data;
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ leaseEnd: '2026-12-31', monthlyRent: 20000, lesseeNames: null });
+    // 租期與狀態讀得到。轉租租金是包租業者與次承租人之間的約定，owner 讀不到（MIL-211）
+    expect(rows[0]).toMatchObject({ state: 'active', leaseStart: '2026-01-01', leaseEnd: '2026-12-31', monthlyRent: null, lesseeNames: null });
   });
 
   it('viewer 讀得到清單', async () => {
@@ -191,7 +192,7 @@ describe('GET /api/cases/[id]', () => {
     const owner = await addMemberRow(kit.orgA, id, 'owner', 'ownerrel@example.com', '所有權人');
     asOrg(kit.orgB, owner);
     const body = (await json(await getOne(req('GET'), ctx(id)))).data;
-    expect(body.case).toMatchObject({ leaseEnd: '2026-12-31', monthlyRent: 20000 });
+    expect(body.case).toMatchObject({ state: 'active', leaseStart: '2026-01-01', leaseEnd: '2026-12-31', monthlyRent: null, currentContractId: null });
     expect(body.contracts).toEqual([]);
     expect(body.events).toEqual([]);
     // 自己的成員列讀得到（self_read），別人的讀不到

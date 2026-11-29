@@ -31,7 +31,16 @@ function newLease(overrides: Partial<NewLeaseCaseInput> = {}): NewLeaseCaseInput
 
 const VERIFIED_PRACTICE = { entityStatus: 'verified', hasSignableManager: true } as const;
 const ACTIVE_MANDATE = { id: 'mcase-1', state: 'active', coversRentalUnit: true } as const;
-const ACTIVE_MASTER_LEASE = { id: 'ml-1', orgId: 'org-pm', state: 'active', coversRentalUnit: true } as const;
+const ACTIVE_MASTER_LEASE = {
+  id: 'ml-1',
+  orgId: 'org-pm',
+  state: 'active',
+  coversRentalUnit: true,
+  contractCompleted: true,
+  ownerPartyId: 'party-owner',
+  leaseStart: '2027-01-01',
+  leaseEnd: '2029-12-31',
+} as const;
 
 function managedLease(overrides: Partial<NewLeaseCaseInput> = {}): NewLeaseCaseInput {
   return newLease({
@@ -272,6 +281,12 @@ describe('decideCaseCreation：新租賃案件', () => {
         expect(reasonCodes(decideCaseCreation(sublease({ masterLeaseCase }), NOW))).toEqual(['no_valid_master_lease']);
       },
     );
+
+    it('包租案件是 active 但目前的合約還沒簽完 → 擋下，說明與沒有包租案件完全相同（MIL-211：案件狀態在業者自己的表）', () => {
+      const unsigned = decideCaseCreation(sublease({ masterLeaseCase: { ...ACTIVE_MASTER_LEASE, contractCompleted: false } }), NOW);
+      expect(reasonCodes(unsigned)).toEqual(['no_valid_master_lease']);
+      expect(unsigned).toEqual(decideCaseCreation(sublease({ masterLeaseCase: null }), NOW));
+    });
 
     it('包租案件屬於別的組織 → 擋下，說明與沒有包租案件完全相同（不洩漏別的組織有沒有）', () => {
       const foreign = decideCaseCreation(sublease({ masterLeaseCase: { ...ACTIVE_MASTER_LEASE, orgId: 'org-other' } }), NOW);

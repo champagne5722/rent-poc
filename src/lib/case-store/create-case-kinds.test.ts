@@ -5,7 +5,7 @@ import { withTx } from '../pg/database';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import { CaseCreationBlocked, createLeaseCase, getCase, listCaseEvents, listCaseSummaries, type NewLeaseCaseInput } from './index';
+import { CaseCreationBlocked, createLeaseCase, getCase, listCaseEvents, listCaseSummaries, SOURCE_REQUEST_INVALID_CODE, type NewLeaseCaseInput } from './index';
 
 // 建立租賃、包租、轉租案件的資料層行為（MIL-195，ADR-0030）。連線是 PGlite 的 app_rw，RLS 生效。
 // 接縫是 createLeaseCase 與 getCase 的公開介面。包租案件指屋主租給包租業者那一份，
@@ -75,8 +75,37 @@ const practiceInput = (orgId: string, overrides: Partial<NewLeaseCaseInput>): Ne
 
 const inOrg = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId }, fn);
 
-const activate = (orgId: string, caseId: string) =>
-  inOrg(orgId, (tx) => tx.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]));
+/**
+ * 直接備一個包租案件（app_owner）。包租案件必須來自已接受的申請（MIL-211），申請的建案與成員在 master-lease-owner 的測試驗證，
+ * 這裡只需要「這個組織在這個單位上有一個包租案件」當轉租案件的事實。
+ * contract：目前的合約狀態。`completed` 時合約帶租期。null 是沒有合約。
+ */
+async function seedMasterLease(orgId: string, options: { state?: 'draft' | 'active' | 'closed'; contract?: 'completed' | 'draft' | null } = {}): Promise<string> {
+  const caseId = newUlid();
+  const contractStatus = options.contract === undefined ? 'completed' : options.contract;
+  await kit.asOwner(async (db) => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
+    try {
+      await db.query(
+        `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, rental_unit_id, title)
+         VALUES ($1, $2, 'lease', $3, NULL, 'master_lease', $4, '包租案件')`,
+        [caseId, orgId, options.state ?? 'active', unit.unitId],
+      );
+      if (contractStatus !== null) {
+        const contractId = newUlid();
+        await db.query(
+          `INSERT INTO org.contracts (id, org_id, property_id, contract_type, status, fields, signature_fields, case_id)
+           VALUES ($1, $2, NULL, 'master_lease', $3, '{"startDate":"2027-01-01","endDate":"2029-12-31"}'::jsonb, '[]'::jsonb, $4)`,
+          [contractId, orgId, contractStatus, caseId],
+        );
+        await db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
+      }
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+  });
+  return caseId;
+}
 
 describe('createLeaseCase：案件種類', () => {
   it('屋主組織建自管案件：歸為租賃案件', async () => {
@@ -121,28 +150,30 @@ describe('createLeaseCase：案件種類', () => {
     ).rejects.toThrow(/沒有業務類型/);
   });
 
-  it('包租業者的組織建包租案件：歸為包租案件，事件記案件種類', async () => {
-    const id = await inOrg(kit.orgA, (tx) => createLeaseCase(tx, practiceInput(kit.orgA, { caseKind: 'master_lease' }), NOW));
-    const [record, events] = await inOrg(kit.orgA, async (tx) => [await getCase(tx, id), await listCaseEvents(tx, id)] as const);
-    expect(record).toMatchObject({ caseKind: 'master_lease', businessType: null, state: 'draft' });
-    expect(events[0]).toMatchObject({ type: 'created', payload: { caseKind: 'master_lease' } });
+  // MIL-211：包租案件必須來自已接受的住宅包租申請。這個組織靠自己的節點持有物件、沒有申請時，一律擋下，什麼都沒寫。
+  // 有申請的建案（出租人是屋主、事件記案件種類）在 contracts.master-lease-owner.route.test.ts 驗證
+  it('包租業者的組織沒有來源申請：擋下，原因固定，什麼都沒寫', async () => {
+    const error = await inOrg(kit.orgA, (tx) => createLeaseCase(tx, practiceInput(kit.orgA, { caseKind: 'master_lease' }), NOW)).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(CaseCreationBlocked);
+    expect((error as CaseCreationBlocked).reasons).toMatchObject([{ code: SOURCE_REQUEST_INVALID_CODE }]);
+    expect(await inOrg(kit.orgA, (tx) => listCaseSummaries(tx))).toEqual([]);
   });
 
   it('清單的每一列帶案件種類', async () => {
-    await inOrg(kit.orgA, (tx) => createLeaseCase(tx, practiceInput(kit.orgA, { caseKind: 'master_lease' }), NOW));
+    await seedMasterLease(kit.orgA, { state: 'draft', contract: null });
     const rows = await inOrg(kit.orgA, (tx) => listCaseSummaries(tx));
     expect(rows.map((r) => r.caseKind)).toEqual(['master_lease']);
   });
 });
 
 describe('createLeaseCase：轉租案件必須連到涵蓋這個租賃單位的有效包租案件', () => {
-  const sublease = (orgId: string) => practiceInput(orgId, { caseKind: 'sublease', ownerPartyId: null });
+  const sublease = (orgId: string) => practiceInput(orgId, { caseKind: 'sublease' });
 
-  async function activeMasterLease(orgId: string): Promise<string> {
-    const id = await inOrg(orgId, (tx) => createLeaseCase(tx, practiceInput(orgId, { caseKind: 'master_lease' }), NOW));
-    await activate(orgId, id);
-    return id;
-  }
+  /** active 而且目前的合約已簽完：轉租案件要連到的包租案件（MIL-211）。 */
+  const activeMasterLease = (orgId: string): Promise<string> => seedMasterLease(orgId);
 
   const blockedMessage = async (orgId: string): Promise<string> => {
     try {
@@ -175,7 +206,33 @@ describe('createLeaseCase：轉租案件必須連到涵蓋這個租賃單位的�
   });
 
   it('包租案件還是草稿（不是 active）：拒絕', async () => {
-    await inOrg(kit.orgA, (tx) => createLeaseCase(tx, practiceInput(kit.orgA, { caseKind: 'master_lease' }), NOW));
+    await seedMasterLease(kit.orgA, { state: 'draft', contract: 'draft' });
+    await expect(inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), NOW))).rejects.toBeInstanceOf(CaseCreationBlocked);
+  });
+
+  // 案件狀態在業者自己的表，業者的程式能自己改（MIL-239 已知缺口），所以另外看包租合約已簽完（MIL-211）
+  it('包租案件是 active，但目前的合約還沒簽完或沒有合約：拒絕，訊息與沒有包租案件逐字相同', async () => {
+    const withNothing = await blockedMessage(kit.orgA);
+    for (const contract of ['draft', null] as const) {
+      const id = await seedMasterLease(kit.orgA, { state: 'active', contract });
+      expect(await blockedMessage(kit.orgA)).toBe(withNothing);
+      await kit.asOwner(async (db) => {
+        await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+        await db.query(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [id]);
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      });
+    }
+    expect(await inOrg(kit.orgA, (tx) => listCaseSummaries(tx))).toHaveLength(2);
+  });
+
+  it('合約掛在別的案件下：不算這個包租案件的合約', async () => {
+    const masterId = await seedMasterLease(kit.orgA, { state: 'active', contract: 'draft' });
+    const otherId = await seedMasterLease(kit.orgA, { state: 'closed', contract: 'completed' });
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query(`UPDATE org.cases SET current_contract_id = (SELECT current_contract_id FROM org.cases WHERE id = $2) WHERE id = $1`, [masterId, otherId]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
     await expect(inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), NOW))).rejects.toBeInstanceOf(CaseCreationBlocked);
   });
 
@@ -197,8 +254,7 @@ describe('createLeaseCase：轉租案件必須連到涵蓋這個租賃單位的�
 
   it('別的組織的包租案件不能被連結（資料庫的複合外鍵也擋下）', async () => {
     const foreignId = await foreignMasterLease();
-    const mine = await inOrg(kit.orgA, (tx) => createLeaseCase(tx, practiceInput(kit.orgA, { caseKind: 'master_lease' }), NOW));
-    await activate(kit.orgA, mine);
+    await activeMasterLease(kit.orgA);
     const subId = await inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), NOW));
     await expect(
       inOrg(kit.orgA, (tx) => tx.query(`UPDATE org.cases SET linked_master_lease_case_id = $2 WHERE id = $1`, [subId, foreignId])),
@@ -223,7 +279,7 @@ describe('createLeaseCase：物件通過核對後才能建立案件（MIL-205，
   const KINDS: Array<{ name: string; orgKind: 'owner' | 'practice'; overrides: Partial<NewLeaseCaseInput> }> = [
     { name: '租賃案件（屋主組織）', orgKind: 'owner', overrides: {} },
     { name: '包租案件', orgKind: 'practice', overrides: { caseKind: 'master_lease' } },
-    { name: '轉租案件', orgKind: 'practice', overrides: { caseKind: 'sublease', ownerPartyId: null } },
+    { name: '轉租案件', orgKind: 'practice', overrides: { caseKind: 'sublease' } },
   ];
   const STAGES = ['unsubmitted', 'pending_verification', 'failed', 'lapsed'] as const;
 

@@ -8,9 +8,11 @@ import { createFailureResponse, inHostOrgTx, readInspectionResponse } from '@/li
 //
 // GET：列出案件的點交紀錄（含照片清單、補充紀錄、確認進度），入住在前。權限是 inspection.read。
 //   主辦組織的成員看全部（含草稿）。案件成員（別的組織的屋主）走 withCaseMemberTx，出租人關係看全部，承租人關係看不到草稿。
-// POST：建立入住點交的草稿。權限是 inspection.record，只有主辦組織的成員。body：{ kind: 'move_in' }（省略時就是 move_in）。
-//   租賃、包租與轉租案件在 active、目前合約已完成才能建立。同一個案件同一個種類只有一筆。
+// POST：建立點交的草稿。權限是 inspection.record，只有主辦組織的成員。body：{ kind: 'move_in' | 'move_out' }（省略時就是 move_in）。
+//   租賃、包租與轉租案件的目前合約已完成才能建立。入住點交要案件在 active。退租點交（MIL-136）要案件在 move_out，
+//   先用 POST /api/cases/[id]/move-out 發起退租。同一個案件同一個種類只有一筆。
 //   設備列從合約凍結的設備附件快照，之後不再讀合約。
+//   退租點交的 InspectionView 多一個 comparison：逐列與度數對照入住點交，沒有入住點交時對照合約的設備附件。
 // 回應：GET 200 { data: InspectionView[] }。POST 201 { data: InspectionView }。
 
 export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
@@ -28,7 +30,7 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
 
   return inHostOrgTx('inspection.record', caseId, async (tx, rc) => {
     const result = await createInspection(tx, { caseId, kind, actorPartyId: rc.partyId });
-    if (!result.ok) return createFailureResponse(result.reason);
+    if (!result.ok) return createFailureResponse(result.reason, kind);
     return jsonOk({ data: result.view }, { status: 201 });
   });
 }

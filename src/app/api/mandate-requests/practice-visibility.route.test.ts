@@ -287,7 +287,7 @@ describe('接受之後：業者讀得到物件', () => {
     expect((await accept(s.id)).status).toBe(200);
     asPractice();
     const row = ((await json(await getProperties())).data as Array<{ id: string }>)[0];
-    const created = await postContract(jsonRequest('/api/contracts', 'POST', { property_id: row.id, case_kind: 'master_lease' }));
+    const created = await postContract(jsonRequest('/api/contracts', 'POST', { property_id: row.id, case_kind: 'master_lease', request_id: s.id }));
     expect(created.status).toBe(201);
     const body = (await json(created)).data;
     expect(body).toMatchObject({ case_kind: 'master_lease' });
@@ -563,7 +563,7 @@ describe('找出所有讀物件的路徑：列不可見時的行為', () => {
     expect((await accept(s.id)).status).toBe(200);
     const [row] = await sourceRows();
     asPractice();
-    const created = await postContract(jsonRequest('/api/contracts', 'POST', { property_id: row.id, case_kind: 'master_lease' }));
+    const created = await postContract(jsonRequest('/api/contracts', 'POST', { property_id: row.id, case_kind: 'master_lease', request_id: s.id }));
     expect(created.status).toBe(201);
     const { id: contractId, case_id: caseId } = (await json(created)).data;
     const titleBefore = (await sqlAs<{ title: string }>(practice, 'SELECT title FROM org.cases WHERE id = $1', [caseId]))[0].title;

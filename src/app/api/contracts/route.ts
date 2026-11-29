@@ -6,7 +6,8 @@ import {
   contractTypeForNewCase,
   createCaseFromProperty,
   createLeaseCase,
-  getCaseLessorContact,
+  findActiveMemberIdentity,
+  findCoveringMasterLeaseCase,
   routingForNewCase,
 } from '@/lib/case-store';
 import { isPropertyCaseKind } from '@/lib/cases';
@@ -18,6 +19,7 @@ import {
   contractTypeDefinition,
   initialFieldsFor,
   routingSnapshotFor,
+  withParty,
   type InitialFieldsInput,
 } from '@/lib/contract-types';
 import type { ContractType } from '@/lib/labels';
@@ -33,6 +35,7 @@ import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
 import { routingInputError } from '@/lib/signature-routing';
 import { isLegacyRoutingSnapshot, withCurrentRouting } from '@/lib/signature-routing/legacy-routing-snapshot';
 import { jsonOk, jsonError } from '@/lib/http';
+import type { SubleaseContractFields } from '@/lib/types';
 import { createManagementFromRequest, legacyManagementPathClosed } from './management-route';
 
 // 清單與工作台共用。簽署進度一次批次查回整頁合約，以合約編號為鍵（MIL-72）。
@@ -74,8 +77,19 @@ function propertyNotVerified(): Response {
 // - 檢查全部在伺服端重做：物件已核對、組織種類與案件種類相符、執業主體的業別與專任管理人員、
 //   轉租案件的包租案件由伺服端用自家案件查，呼叫端不能傳上層案件的 ID，也不能指定業務類型。
 // - 合約類型由案件種類決定（`contractTypeForNewCase`）。分流條件由案件種類推出，body 只讀 `routing.brokerMediated`。
+// - 包租案件（MIL-211）：body 必須帶 `request_id`，是這個業者已接受的住宅包租申請。沒帶、格式錯誤、別的組織的、不存在、
+//   已結束、不涵蓋這個單位、種類不符，回應都相同（409 `source_request_invalid`）。案件的出租人（`lessor` 成員）與合約的出租人姓名、
+//   email 由申請的委託人（屋主）帶入，不取自呼叫端，也不是建立案件的業者。申請讀不到委託人時回 409 `request_principal_unavailable`。
+// - 轉租案件（MIL-211）：`owner` 成員由伺服端取自包租案件的出租人（屋主），呼叫端不能指定。包租案件必須 active 而且包租合約已簽完。
+//   包租合約的租期帶入轉租合約的 `masterLeaseStart`、`masterLeaseEnd`。
 // 被擋下回 409：`property_not_verified`，或 decideCaseCreation 的原因碼（例如 `host_org_not_allowed`、`no_valid_master_lease`）。
-async function createFromCaseKind(input: { contract_type?: unknown; property_id?: unknown; case_kind?: unknown; routing?: unknown }): Promise<Response> {
+async function createFromCaseKind(input: {
+  contract_type?: unknown;
+  property_id?: unknown;
+  case_kind?: unknown;
+  routing?: unknown;
+  request_id?: unknown;
+}): Promise<Response> {
   if (!isPropertyCaseKind(input.case_kind)) return jsonError(400, '不認得的案件種類');
   const caseKind = input.case_kind;
   const type = contractTypeForNewCase(caseKind);
@@ -102,7 +116,10 @@ async function createFromCaseKind(input: { contract_type?: unknown; property_id?
     if (!canCreateCase(await getOwnershipGate(tx, property.rental_unit_id))) return propertyNotVerified();
     let caseId: string;
     try {
-      caseId = await createCaseFromProperty(tx, { orgId: rc.orgId, orgKind: rc.orgKind, lessorPartyId: rc.partyId, property, caseKind });
+      // 只有包租案件讀 request_id，其他種類由伺服端依自己的有效申請選（MIL-239）。包租案件沒帶或格式錯誤時傳 null，
+      // createCaseFromProperty 在寫入前擋下，回應與申請不存在相同
+      const sourceRequestId = caseKind === 'master_lease' && isUlid(input.request_id) ? input.request_id : null;
+      caseId = await createCaseFromProperty(tx, { orgId: rc.orgId, orgKind: rc.orgKind, lessorPartyId: rc.partyId, property, caseKind, sourceRequestId });
     } catch (error) {
       // createCaseFromProperty 在寫入任何資料前就丟錯，這裡回應不會留下半套資料
       if (error instanceof CaseCreationBlocked) {
@@ -115,11 +132,24 @@ async function createFromCaseKind(input: { contract_type?: unknown; property_id?
     const routing = routingForNewCase(rc.orgKind, caseKind, brokerMediated);
     if (!routing) throw new Error('案件已建立，但分流條件算不出來');
     // 權利範圍由伺服器端依最新核對的所有權部帶入（MIL-226）
-    const initialFields = initialFieldsFor(type, { property, routing });
-    // 代管的租賃案件：合約的出租人是委託人（屋主），姓名與 email 由案件的出租人成員帶入（MIL-212 資料段二）
-    const lessor = routing.caseKind === 'lease' && routing.businessType === 'managed' ? await getCaseLessorContact(tx, caseId) : null;
-    const baseFields = lessor && type === 'lease' ? { ...initialFields, landlordName: lessor.displayName, landlordEmail: lessor.email } : initialFields;
-    const fields = await withRightsScope(tx, type, property.rental_unit_id, baseFields);
+    let fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, routing }));
+    if (caseKind === 'master_lease') {
+      // 出租人是案件的 lessor 成員（申請的委託人）。姓名與 email 由資料庫的成員與當事人帶入，使用者不能改（PUT 合約時鎖住）
+      const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
+      if (!lessor) throw new Error('包租案件已建立，但找不到出租人成員');
+      fields = withParty({ contract_type: type, fields }, 'party_a', { name: lessor.displayName, email: lessor.email });
+    } else if (caseKind === 'sublease') {
+      // 轉租期間不得逾包租期間：把已簽完的包租合約的租期帶入轉租合約，之後使用者不能改（PUT 合約時鎖住）
+      const masterLease = await findCoveringMasterLeaseCase(tx, property.rental_unit_id);
+      if (masterLease?.leaseStart && masterLease.leaseEnd) {
+        fields = { ...(fields as SubleaseContractFields), masterLeaseStart: masterLease.leaseStart, masterLeaseEnd: masterLease.leaseEnd };
+      }
+    } else if (routing.caseKind === 'lease' && routing.businessType === 'managed') {
+      // 代管的租賃案件：合約的出租人是委託人（屋主）。姓名與 email 取自案件的 lessor 成員，它取自委託管理案件的 mandator（MIL-212 資料段二）
+      const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
+      if (!lessor) throw new Error('代管租賃案件已建立，但找不到出租人成員');
+      fields = withParty({ contract_type: type, fields }, 'party_a', { name: lessor.displayName, email: lessor.email });
+    }
     const id = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId });
     await attachContract(tx, caseId, id, { actor: { partyId: rc.partyId } });
     return jsonOk({ data: { id, case_id: caseId, case_kind: caseKind } }, { status: 201 });
