@@ -1,0 +1,94 @@
+<!-- ste-lint: off -->
+<!-- 模組說明給 agent 與開發者讀，內容是指向 ADR 與 migration 的對照，句長規則不適用 -->
+# `src/lib/repairs/`：修繕紀錄（資料段）
+
+MIL-133，依據 ADR-0051 決議 10、PRD P0-16。狀態轉移的純函式在 `src/lib/tenancy-records/repair.ts`（`decideRepairTransition`），這個模組是它的資料層。
+**平台只記錄**：不判斷期限是否相當，不判斷費用該由誰負擔，不計算租金扣除，費用不寫鏡像帳，不做月報表的函式。
+
+## 法律依據
+
+| 依據 | 用在哪裡 |
+| -- | -- |
+| 住宅租賃定型化契約應記載及不得記載事項第 9 點（114.4.18 台內地字第 1140113583 號） | 欄位：報修、催告、所定期限、完成、費用、墊付人、費用由誰負擔、影響居住範圍與期間、入內修繕通知日、承租人終止租賃契約 |
+| 民法第 429、430 條 | 同上。民法與定型化契約都用「相當期限」，沒有天數，所以平台不寫死天數，也不判斷 |
+| 租賃住宅委託管理定型化契約應記載事項第 9 點第 5 款 | 委託範圍含修繕時，修繕紀錄就是代管業的執行紀錄，委託人（屋主）能查閱 |
+| 租賃住宅市場發展及管理條例施行細則第 28 條第 2 項 | 紀錄至少保存 5 年：資料庫的觸發器擋刪除與清空 |
+
+欄位對照在 `rent-poc-notes/research/repair-inspection-registry-law.md` 第 1 題 1.5、第 2 題 2.3。
+
+## 表（migration 0109）
+
+| 表 | 內容 | 寫入 |
+| -- | -- | -- |
+| `org.repair_records` | 修繕紀錄（`record_kind = 'repair'`）與「已轉知屋主」（`'forwarded_to_owner'`） | 主辦組織，與承租人報修（`withCaseMemberTx`） |
+| `org.repair_photos` | 照片（key 與 SHA-256） | 只增不改。紀錄未完成時才能新增 |
+| `org.repair_internal_notes` | 內部備註 | 只增不改。只有出租方讀得到 |
+
+- 紀錄掛案件（決定 T2），並記建立時的租賃單位（`rental_unit_id`）。租期結束後紀錄仍屬於那個案件。
+- 適用租賃、包租、轉租案件。委託管理案件不適用（觸發器擋）。
+- 狀態：`reported`、`in_progress`、`completed`、`cancelled`，只能往前。完成與取消之後整列不得修改（觸發器）。紀錄不得刪除。
+- 完成時必須有費用（整數新台幣元，得為 0）、付款方與完成日（CHECK 與純函式都擋）。
+- 設備附件列：`annex_row_no` 是合約凍結的 `equipmentAnnex` 陣列的 0 起算索引，`annex_row` 是建立時快照的那一列（含修繕責任）。之後不再讀合約。
+- 讀取：`org_isolation` 加 `member_read`。紀錄與照片的關係是 `lessor`、`lessee`、`co_lessee`。內部備註只有 `lessor`。轉租案件的 `owner` 都讀不到。
+- 不得修改的欄位：案件、種類、報修人、報修內容、損壞部位、報修日、管道、租賃單位、設備附件列、建立者。
+
+### 「已轉知屋主」（決定 7）
+
+委託範圍不含修繕時，代管業者不能處理修繕，但收到報修後能記一筆「已轉知屋主」。這筆紀錄的種類是 `forwarded_to_owner`：
+
+- 必須有轉知日（`lessor_notified_on`），選填轉知方式、屋主回覆日與回覆內容。
+- 可以指向同一個案件的修繕紀錄（`related_record_id`）。
+- 狀態固定是已報修，寫入後整列不得修改，沒有照片，不得刪除。承租人讀得到。
+- 不算未完成修繕數：它是業者的轉知紀錄，不是一件待處理的修繕。
+
+## 動作
+
+- `repair.read`：讀。主辦組織全部角色與 `lessor`、`lessee`、`co_lessee`。所有案件狀態。
+- `repair.manage`（既有）：建立、改處理過程、狀態轉移、照片、內部備註。主辦組織的寫入角色與 `lessor` 關係（屋主寫入別的組織的資料要走 `withCaseMemberTx`，這一段沒有開）。代管案件是代操作，範圍 `repair`。
+- `repair.forward`：記「已轉知屋主」。只有代管案件的主辦組織寫入角色，不查委託範圍。
+- `repair.report`（既有）：承租人與共同承租人報修。任何案件變體、任何委託範圍。
+
+誰處理（決定 4）：自管由出租人。包租與轉租由主辦的包租業者。代管由屋主負責，委託範圍含修繕時由代管業者處理。
+代管業者的路徑要等 `src/lib/authorize/load-facts.ts` 載入 `onBehalf`（MIL-212 資料段二）。現在 `onBehalf` 是 `null`，代管業者做 `repair.manage` 回 `no_mandate_link`。規則在 `decide-access.test.ts` 的「修繕的處理者」證明。
+
+## 主辦組織的 API（`/api/cases/[id]/...`）
+
+| 方法與路徑 | 動作 | 用途 |
+| -- | -- | -- |
+| `GET /repairs` | `repair.read` | 列出（新的在前，含轉知紀錄與照片清單）。主辦組織與屋主看內部備註，承租人看不到 |
+| `POST /repairs` | `repair.manage` | 登錄一筆修繕紀錄。body `{ description, location?, annexRowNo?, channel?, reportedOn?, reporterPartyId? }` |
+| `GET /repairs/[repairId]` | `repair.read` | 讀一筆 |
+| `PATCH /repairs/[repairId]` | `repair.manage` | 改處理過程的欄位（通知、催告、期限、回應、影響範圍、終止日）。完成與取消後 409 |
+| `POST /repairs/[repairId]/transition` | `repair.manage` | `{ type: 'start' }`、`{ type: 'complete', cost, payer, ... }`、`{ type: 'cancel', reason? }` |
+| `POST /repairs/[repairId]/photos` | `repair.manage` | multipart：`photo`、`caption?`。每筆最多 20 張。完成後 409 |
+| `GET /repairs/[repairId]/photos/[photoId]` | `repair.read` | 下載。先 `authorize()`，再驗成員，再核對 SHA-256 |
+| `POST /repairs/[repairId]/notes` | `repair.manage` | 內部備註 `{ body }` |
+| `POST /repair-forwards` | `repair.forward` | 記「已轉知屋主」 |
+
+承租人報修的 route（`/api/tenant/cases/[id]/repairs`）與畫面屬 MIL-141，repository 方法已備好。
+
+## Repository（`repository.ts`）
+
+主辦組織的方法收 `OrgTx`，route 在 `authorize()` 之後呼叫，每個查詢都帶 `caseId` 與 `org_id`：
+`listRepairs`、`getRepair`、`findRepairPhotoFile`、`createRepair`、`createForwardRecord`、`updateRepairDetails`、`transitionRepair`、`checkCanAddRepairPhoto`、`addRepairPhoto`、`addInternalNote`、`countOpenRepairsByUnit`。
+
+承租人的方法收 `CaseMemberTx`，查詢一律用 `tx.caseId` 過濾，承租人的 party ID 讀自資料庫的 `app.party_id`：
+`prepareLesseeRepairReport`、`reportRepairByLessee`、`listRepairsForLessee`、`getRepairForLessee`、`findRepairPhotoFileForLessee`。
+承租人只有一個寫入方法（報修）。不能改狀態，不能改紀錄，讀不到內部備註（view 的 `internalNotes` 是 `null`，方法不查那張表）。
+
+`reportRepairByLessee` 的規則：
+
+- 報修人固定是本人，管道固定是平台，報修日是今天。輸入裡的管道、報修日與報修人一律忽略。
+- 通知只寫進主辦組織（站內，不放報修內容），屋主靠總覽的未完成修繕數看到（決定 10）。
+- 照片：route 先呼叫 `prepareLesseeRepairReport` 取得 `orgId`，用先產生的紀錄 ID 組 key（`storePhoto(store, orgId, 'repair', recordId, upload)`），寫進 `FileStore`，再把 `id` 與 `StoredPhoto` 傳進 `reportRepairByLessee`。交易內沒有 I/O。交易失敗時 route 用 `discardPhoto` 刪檔。
+
+## 未完成修繕數（給屋主總覽，MIL-99 的接點）
+
+`countOpenRepairsByUnit(tx, unitIds?)` 回 `Record<租賃單位 ID, 數量>`。未完成是 `state IN ('reported', 'in_progress')`，只算修繕紀錄，不算「已轉知屋主」，沒有租賃單位的紀錄不列。
+範圍完全由資料庫的政策決定，函式沒有 `org_id` 或案件參數：主辦組織脈絡數自己組織的紀錄，屋主組織脈絡加 `partyId` 時再數到自己是出租人（`lessor`）的案件。總覽還沒接，`owner-overview-pg-source.ts` 的 `openRepairs` 仍是 `null`。
+
+## 規則
+
+- 權限拒絕、不是成員、案件或紀錄不存在，對外是同一個 404。
+- 稽核動作：`repair.create`、`update`、`start`、`complete`、`cancel`、`forward`、`photo_add`、`note_add`。payload 只放 ID、欄位名稱、費用與付款方，不放內容與檔名。代操作時多一個 `onBehalf: true`。
+- 沒有案件事件（決定 T3），只寫稽核。

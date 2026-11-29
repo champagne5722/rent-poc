@@ -212,7 +212,7 @@ const DATE_FIELDS = {
   entryNoticeOn: '入內修繕通知日',
   impactFrom: '影響居住的起日',
   impactTo: '影響居住的迄日',
-  lesseeTerminatedOn: '承租人終止租約日',
+  lesseeTerminatedOn: '承租人終止租賃契約日',
 } as const;
 
 const CHANNEL_FIELDS = { lessorNotifiedVia: '通知出租人方式', demandVia: '催告方式' } as const;
