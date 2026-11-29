@@ -11,7 +11,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * body：{ reason, requested_on }。reason 是 lease_consent_withdrawn（撤回出租同意）或 pii_consent_withdrawn（撤回個人資料處理的同意）。
  * requested_on 是當事人通知平台的日期（YYYY-MM-DD），不得晚於今天（臺北時間）。
  * 只有已通過核對的同意書能記錄。簽約前：這份同意書不再計入門檻，較舊的同意書也不補上。
- * 簽約後：已簽的租約不受影響，只記錄，回應的 after_signing 是 true，續約必須重新取得同意書。
+ * 簽約後：已簽的合約不受影響，只記錄，回應的 after_signing 是 true，續約必須重新取得同意書。
  * 回 200 與 { data: { outcome: "ended", after_signing } }。400 表單格式不對。404 不存在。
  * 409 { code: "not_verified" } 同意書不是已通過的狀態，409 { code: "already_ended" } 已經記錄過。
  */

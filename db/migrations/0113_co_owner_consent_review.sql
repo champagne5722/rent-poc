@@ -99,7 +99,7 @@ ALTER TABLE registry.co_owner_consent_resolutions
 -- 3. registry.co_owner_consent_endings：通過之後失效 ------------------------------------------------
 -- reason_code：lease_consent_withdrawn 共有人撤回出租同意、pii_consent_withdrawn 共有人撤回個資處理的同意（停止用這份同意書做新的門檻核對）。
 -- requested_on：當事人通知平台的日期，由營運者填寫，不得晚於今天（臺北時間）。
--- contract_status：失效當下合約的狀態。completed 代表已簽約：已簽的租約不受影響，只留紀錄。其他狀態同意失效，不再計入門檻。
+-- contract_status：失效當下合約的狀態。completed 代表已簽約：已簽的合約不受影響，只留紀錄。其他狀態同意失效，不再計入門檻。
 -- 只經 registry.end_co_owner_consent 寫入。app_rw 沒有任何權限。
 CREATE TABLE registry.co_owner_consent_endings (
   org_id          text NOT NULL,
@@ -665,7 +665,7 @@ GRANT EXECUTE ON FUNCTION registry.decide_co_owner_consent(text, text, text, boo
 --   not_found       同意書不存在、不是這個組織的。
 --   not_verified    同意書沒有通過事件（待核對、已撤下或已退回）。
 --   already_ended   已失效。同時操作的另一方先成功時也是這個結果。
--- 效果：失效之後這份同意書不再計入門檻，而且序號較舊的同意書也不補上（4.2）。已簽的租約不受影響，只留紀錄（調研第七節「弟弟請求」第 7 點）。
+-- 效果：失效之後這份同意書不再計入門檻，而且序號較舊的同意書也不補上（4.2）。已簽的合約不受影響，只留紀錄（調研第七節「弟弟請求」第 7 點）。
 --   簽約前撤回的效果（同意失效）與簽約後只記錄的區別，由 after_signing 讓呼叫端與畫面顯示。
 -- 為什麼：撤回的當事人是其他共有人，不是屋主，所以由營運者依當事人通知記錄。payload 只放 ID、原因碼與合約狀態。
 CREATE FUNCTION registry.end_co_owner_consent(p_consent_id text, p_reason text, p_requested_on date)

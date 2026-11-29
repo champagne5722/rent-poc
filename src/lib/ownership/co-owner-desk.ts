@@ -207,7 +207,7 @@ export function taipeiToday(now: Date): string {
 
 /**
  * 營運者依當事人通知，記錄共有人撤回同意（通過之後失效）。
- * 簽約前：這份同意書不再計入門檻。簽約後：已簽的租約不受影響，只記錄（afterSigning 為 true）。
+ * 簽約前：這份同意書不再計入門檻。簽約後：已簽的合約不受影響，只記錄（afterSigning 為 true）。
  * 原因是固定的碼，請求日期是當事人通知平台的日期。
  */
 export async function endCoOwnerConsentFlow(runs: OperatorRuns, itemId: string, raw: Record<string, unknown>, now: Date = new Date()): Promise<EndResult> {

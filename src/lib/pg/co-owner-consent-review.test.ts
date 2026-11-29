@@ -890,7 +890,7 @@ describe('撤回同意（ended）', () => {
     expect((await list(orgA, contractId))[0]).toMatchObject({ status: 'ended', ended_reason: 'pii_consent_withdrawn' });
   });
 
-  it('簽約後撤回：已簽的租約不受影響，只記錄（after_signing 為 true）', async () => {
+  it('簽約後撤回：已簽的合約不受影響，只記錄（after_signing 為 true）', async () => {
     const { contractId } = await wangReady();
     const id = await uploadAndVerify(orgA, contractId);
     await ownerIn(orgA, () => db.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [contractId]));
