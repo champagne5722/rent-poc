@@ -3,8 +3,9 @@ import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import type { CaseScopedRead, OrgTableCase, RlsRegistration } from './types';
 
-// 全域的 party 固定一個：兩個組織各寫一列都要成功（陷阱 6），control.parties 不屬於任何組織
-const PENETRATION_OWNER = '0000000000000000000000PEN3';
+// 全域的 party 固定一個：兩個組織各寫一列都要成功（陷阱 6），control.parties 不屬於任何組織。
+// 編號不得與其他模組的滲透 party 相同（PEN1 到 PEN3 已被占用）：真實 PostgreSQL 的測試共用同一個資料庫
+const PENETRATION_OWNER = '0000000000000000000000PEN4';
 const PENETRATION_OWNER_EMAIL = 'penetration-notice-owner@example.com';
 
 export interface SeededSubleaseOwnerNotice {
