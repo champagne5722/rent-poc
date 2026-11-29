@@ -1166,3 +1166,37 @@ export interface MandateManagerCandidate {
   display_name: string;
   certificate_kind: 'rental_housing_manager';
 }
+
+// ---------------------------------------------------------------------------
+// 共有人同意書（MIL-227 資料段一）。只給上傳者組織的 admin 與 staff。不含原檔的 key 與 SHA-256、遮罩姓名、登記次序與所有權部 ID：
+// 原檔只經 GET /api/contracts/[id]/co-owner-consents/[consentId]/file 讀，每次讀取寫稽核事件。
+
+export type CoOwnerConsentKind = 'consent_letter' | 'management_agreement';
+export type CoOwnerConsentStatus = 'pending_review' | 'verified' | 'rejected' | 'ended' | 'withdrawn';
+
+/** 一份上傳的同意書。covered_row_nos 是涵蓋的列號，對照上傳者讀得到的所有權部。 */
+export interface CoOwnerConsentView {
+  id: string;
+  /** 同一份合約從 1 起的序號。 */
+  seq: number;
+  kind: CoOwnerConsentKind;
+  /** 這一段只會是 pending_review 與 withdrawn。verified、rejected、ended 由資料段二寫入。 */
+  status: CoOwnerConsentStatus;
+  covered_row_nos: number[];
+  file_name: string;
+  content_type: string;
+  byte_size: number;
+  uploaded_at: string;
+}
+
+/** GET /api/contracts/[id]/co-owner-consents。notice 是共有人同意書個資告知，agreed 為 true 才能上傳。 */
+export interface CoOwnerConsentList {
+  contract_id: string;
+  consents: CoOwnerConsentView[];
+  /** 有一份 pending_review 時為 true，要先撤下才能再上傳。 */
+  has_pending: boolean;
+  notice: { notice_type: string; version: number; title: string; text: string; agreed: boolean };
+  /** 上傳說明：書面、載明房屋、事項與期間、簽名或蓋章、請勿上傳身分證影本。 */
+  requirements: string;
+  max_bytes: number;
+}

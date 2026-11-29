@@ -1,0 +1,140 @@
+import { buildObjectKey, discardPhoto, parseObjectKey, safeUploadName, sha256Hex, type FileStore } from '../file-store';
+import { withTx } from '../pg/database';
+import type { CoOwnerConsentView } from '../types';
+import {
+  listConsents,
+  newConsentId,
+  openConsentFile,
+  precheckUpload,
+  registerConsent,
+  withdrawConsent,
+  type RegisterOutcome,
+  type StoredConsentFile,
+} from './repository';
+import {
+  CONSENT_EXTENSIONS,
+  CONSENT_FILE_AREA,
+  CONSENT_FILE_MESSAGES,
+  COVERED_ROWS_MESSAGES,
+  checkConsentFile,
+  isConsentKind,
+  parseCoveredSelection,
+  type ConsentUpload,
+  type CoveredRowsProblem,
+} from './rules';
+
+// 把「資料庫交易」和「交易外的事」（寫檔、讀檔、刪檔）接起來的流程（MIL-227 資料段一）。route 只負責認證、授權與解析請求。
+// 順序的原則：交易內不做外部 I/O（ADR-0012 決議 10），做法同 src/lib/practice-entities/evidence.ts 與謄本送件：
+// - 上傳：先在交易內檢查（合約、草稿、告知同意、沒有待核對的同意書），再寫 FileStore，再開交易登記。登記沒成功就刪檔。
+// - 撤下：交易內寫事件並回檔案 key，提交後才刪 FileStore 的檔（個資不再有用途）。刪檔失敗只留 log，原檔已經讀不到（函式不回已撤下的同意書）。
+// - 讀檔：交易內由資料庫函式寫稽核事件並回 key，提交後才讀 FileStore，並核對 SHA-256。先有紀錄才讀得到檔案。
+// 檔案在 file-store/photo-upload.ts 的 helper（discardPhoto、safeUploadName）之外，pdf 的判斷用謄本送件的 detectEvidenceType：
+// photo-upload.ts 只收 JPEG 與 PNG，不支援 pdf，所以類型檢查與存檔另做。
+
+export interface ConsentFlowDeps {
+  store: FileStore;
+}
+
+export interface ConsentActor {
+  orgId: string;
+  partyId: string;
+}
+
+export interface UploadInput {
+  kind: unknown;
+  /** 表單欄位 covered_rows 的原始字串：[{"row_no":2,"holder_masked":"王○華"}]。 */
+  coveredRows: unknown;
+  upload: ConsentUpload | null;
+}
+
+export type UploadFlowResult =
+  | { status: 'registered'; consent: CoOwnerConsentView }
+  | { status: 'invalid'; field: 'kind' | 'covered_rows' | 'file'; message: string; code?: CoveredRowsProblem | 'file_empty' | 'file_too_large' | 'file_bad_type' }
+  | { status: 'not_found' }
+  | { status: 'not_draft' }
+  | { status: 'consent_required' }
+  | { status: 'pending_exists' }
+  | { status: 'not_owner' }
+  | { status: 'no_roster' }
+  | { status: 'signer_not_on_roster' };
+
+const FILE_CODES = { empty: 'file_empty', too_large: 'file_too_large', bad_type: 'file_bad_type' } as const;
+
+export async function uploadConsentFlow(actor: ConsentActor, contractId: string, input: UploadInput, deps: ConsentFlowDeps): Promise<UploadFlowResult> {
+  if (!isConsentKind(input.kind)) return { status: 'invalid', field: 'kind', message: 'kind 必須是 consent_letter 或 management_agreement' };
+  const covered = parseCoveredSelection(input.coveredRows);
+  if (covered === null) return { status: 'invalid', field: 'covered_rows', message: COVERED_ROWS_MESSAGES.malformed, code: 'malformed' };
+  if (covered.length === 0) return { status: 'invalid', field: 'covered_rows', message: COVERED_ROWS_MESSAGES.none_selected, code: 'none_selected' };
+  const file = checkConsentFile(input.upload);
+  if (!file.ok) return { status: 'invalid', field: 'file', message: CONSENT_FILE_MESSAGES[file.problem], code: FILE_CODES[file.problem] };
+
+  const ctx = { kind: 'org', orgId: actor.orgId, partyId: actor.partyId } as const;
+  const pre = await withTx(ctx, (tx) => precheckUpload(tx, contractId, actor.partyId));
+  if (!pre.ok) return { status: pre.problem };
+
+  const id = newConsentId();
+  const key = buildObjectKey(actor.orgId, CONSENT_FILE_AREA, `${id}.${CONSENT_EXTENSIONS[file.value.contentType]}`);
+  await deps.store.write(key, file.value.bytes, { contentType: file.value.contentType });
+  const stored: StoredConsentFile = {
+    id,
+    objectKey: key,
+    sha256: sha256Hex(file.value.bytes),
+    byteSize: file.value.bytes.length,
+    contentType: file.value.contentType,
+    fileName: safeUploadName(file.value.fileName, `同意書.${CONSENT_EXTENSIONS[file.value.contentType]}`),
+  };
+
+  try {
+    const result = await withTx(ctx, async (tx) => {
+      const registered = await registerConsent(tx, contractId, input.kind as 'consent_letter' | 'management_agreement', covered, stored);
+      if (registered.outcome !== 'registered') return { registered, consent: null };
+      const consent = (await listConsents(tx, contractId)).find((c) => c.id === id) ?? null;
+      return { registered, consent };
+    });
+    if (result.registered.outcome === 'registered' && result.consent) return { status: 'registered', consent: result.consent };
+    await discardPhoto(deps.store, key);
+    return outcomeToResult(result.registered.outcome, result.registered.detail);
+  } catch (error) {
+    await discardPhoto(deps.store, key);
+    throw error;
+  }
+}
+
+function outcomeToResult(outcome: RegisterOutcome, detail: string | null): UploadFlowResult {
+  switch (outcome) {
+    case 'rows_invalid': {
+      const code = (detail ?? 'malformed') as CoveredRowsProblem;
+      return { status: 'invalid', field: 'covered_rows', message: COVERED_ROWS_MESSAGES[code] ?? COVERED_ROWS_MESSAGES.malformed, code };
+    }
+    case 'registered':
+      throw new Error('registered 不該走到這裡');
+    default:
+      return { status: outcome };
+  }
+}
+
+export type WithdrawFlowResult = { status: 'withdrawn' } | { status: 'not_found' } | { status: 'not_pending' };
+
+/** 撤下待核對的同意書。提交後刪 FileStore 的檔。 */
+export async function withdrawConsentFlow(actor: ConsentActor, consentId: string, deps: ConsentFlowDeps): Promise<WithdrawFlowResult> {
+  const result = await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) => withdrawConsent(tx, consentId));
+  if (result.outcome !== 'withdrawn') return { status: result.outcome };
+  await discardPhoto(deps.store, result.objectKey);
+  return { status: 'withdrawn' };
+}
+
+export type OpenFileFlowResult =
+  | { status: 'ok'; bytes: Uint8Array; contentType: string; fileName: string }
+  | { status: 'not_found' }
+  | { status: 'file_missing' }
+  | { status: 'file_corrupted' };
+
+/** 組織成員開啟原檔。資料庫函式同交易寫稽核事件，提交後讀檔並核對 SHA-256。 */
+export async function openConsentFileFlow(actor: ConsentActor, consentId: string, deps: ConsentFlowDeps): Promise<OpenFileFlowResult> {
+  const opened = await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) => openConsentFile(tx, consentId));
+  if (!opened) return { status: 'not_found' };
+  const bytes = await deps.store.read(parseObjectKey(opened.key));
+  if (!bytes) return { status: 'file_missing' };
+  if (sha256Hex(bytes) !== opened.sha256) return { status: 'file_corrupted' };
+  return { status: 'ok', bytes, contentType: opened.contentType, fileName: opened.fileName };
+}

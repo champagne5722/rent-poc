@@ -315,6 +315,12 @@ const ORG_EXPECTATIONS: Record<string, { roles: OrgRole[] }> = {
   // 登錄申請（MIL-221）：與物件相同，讀取所有角色，收回 viewer 被拒
   'registration.read': { roles: ['admin', 'staff', 'viewer'] },
   'registration.withdraw': { roles: ['admin', 'staff'] },
+  // 共有人同意書（MIL-227）：含其他共有人的姓名與簽名，讀取與寫入都限 admin 與 staff
+  'co_owner_consent.read': { roles: ['admin', 'staff'] },
+  'co_owner_consent.read_file': { roles: ['admin', 'staff'] },
+  'co_owner_consent.consent_notice': { roles: ['admin', 'staff'] },
+  'co_owner_consent.upload': { roles: ['admin', 'staff'] },
+  'co_owner_consent.withdraw': { roles: ['admin', 'staff'] },
   // 案件清單（MIL-115）：所有角色可讀
   'case.list': { roles: ['admin', 'staff', 'viewer'] },
   // 還沒歸屬案件的合約（MIL-115 遷移前）：依組織角色
