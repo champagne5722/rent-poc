@@ -14,7 +14,6 @@ import { auditActions } from './actions/audit';
 import { caseActions } from './actions/case';
 import { coOwnerConsentActions } from './actions/co-owner-consent';
 import { contractActions } from './actions/contract';
-import { handoverActions } from './actions/handover';
 import { inspectionActions } from './actions/inspection';
 import { inspectionCertificateActions } from './actions/inspection-certificate';
 import { ledgerActions } from './actions/ledger';
@@ -51,7 +50,6 @@ export const ACTIONS = {
   ...caseActions,
   ...coOwnerConsentActions,
   ...contractActions,
-  ...handoverActions,
   ...inspectionActions,
   ...inspectionCertificateActions,
   ...ledgerActions,

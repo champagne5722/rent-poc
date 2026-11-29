@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { HANDOVER_STATES } from './handover/transitions';
 import { CERTIFICATE_STATES } from './inspection-certificates/types';
 import { STATUTORY_CASE_KINDS } from './cases/case-kind';
 import { LEASE_CASE_STATES, MANAGEMENT_CASE_STATES } from './cases/transitions';
@@ -22,7 +21,6 @@ const SOURCES: { [K in StatusKind]: readonly StatusValueOf<K>[] } = {
   contract: CONTRACT_STATUSES,
   case: [...new Set([...LEASE_CASE_STATES, ...MANAGEMENT_CASE_STATES])],
   caseKind: STATUTORY_CASE_KINDS,
-  handover: HANDOVER_STATES,
   reviewItem: QUEUE_STATUSES,
   receivablePeriod: ['unpaid', 'partial', 'paid', 'overdue', 'cancelled'],
   propertyVerification: PROPERTY_VERIFICATION_STATUSES,
@@ -78,12 +76,6 @@ describe('狀態呈現表：名稱與色調對照（預期值取自 GLOSSARY 與
     ['caseKind', 'management', '委託管理案件', 'neutral'],
     ['caseKind', 'master_lease', '包租案件', 'neutral'],
     ['caseKind', 'sublease', '轉租案件', 'neutral'],
-    ['handover', 'draft', '草稿', 'neutral'],
-    ['handover', 'owner_confirmed', '等待接收方接手', 'progress'],
-    ['handover', 'accepted', '等待生效', 'progress'],
-    ['handover', 'released', '交出側已生效', 'warning'],
-    ['handover', 'completed', '已完成', 'success'],
-    ['handover', 'cancelled', '已取消', 'neutral'],
     ['reviewItem', 'open', '待核對', 'progress'],
     ['reviewItem', 'resolved', '已結案', 'neutral'],
     ['propertyVerification', 'pending_verification', '待平台核對文件', 'progress'],
