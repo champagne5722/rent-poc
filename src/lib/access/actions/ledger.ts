@@ -16,7 +16,8 @@ export const ledgerActions = {
     },
     onBehalfScope: null,
   },
-  // 讀屋主報表：自己的、自己產出的。轉租案件的包租業者否，所有權人是。物件層級的歸屬過濾由 authorize() 查詢。
+  // 讀屋主報表：自己的、自己產出的。轉租案件的包租業者否，所有權人也否（MIL-211 資料段二甲：屋主在轉租案件只讀得到租期與狀態，
+  // 轉租的帳務是包租業者與次承租人之間的約定）。物件層級的歸屬過濾由 authorize() 查詢。
   'report.read_owner': {
     scope: 'case',
     effect: 'read',
@@ -26,7 +27,6 @@ export const ledgerActions = {
       lease_self_managed: ['lessor'],
       master_lease: ['lessor'],
       lease_managed: ['lessor'],
-      sublease: ['owner'],
     },
     onBehalfScope: null,
   },

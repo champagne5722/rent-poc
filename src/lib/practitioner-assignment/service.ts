@@ -13,6 +13,7 @@ import { REQUIRED_BUSINESS_ITEM_CODE } from '../registry-rules';
 import { PRACTITIONER_TITLE, practitionerTitle, signerRoleTitle, type LicenseKind } from '../labels';
 import type { LeasingAuthoritySendFactsInput } from '../leasing-authority/preconditions';
 import type { CoOwnerConsentFactsInput } from '../ownership/consent-threshold';
+import type { SubleaseMasterLeaseFacts } from '../master-lease-validity/rules';
 import type {
   PartySignerCandidate,
   PracticeEntity,
@@ -68,6 +69,8 @@ export interface EvaluateSendInput {
   leasingAuthority?: LeasingAuthoritySendFactsInput;
   /** 共有人的同意門檻事實（MIL-226）。轉租、委託管理與沒有物件的合約不帶。 */
   coOwnerConsent?: CoOwnerConsentFactsInput;
+  /** 轉租合約對包租案件的事實（MIL-211 資料段二甲）。只有轉租合約帶。 */
+  masterLease?: SubleaseMasterLeaseFacts;
 }
 
 export interface SendEvaluation extends SendPreconditionResult {
@@ -140,7 +143,7 @@ export async function evaluateSend(
   const base = { assignees: {}, printed: {}, identities: {}, merges: [], records: [] };
   if (route.kind !== 'sequence') {
     return {
-      ...checkSendPreconditions({ routing, at, entities: {}, signers: [], registryAvailable: resolution.available, leasingAuthority: input.leasingAuthority, coOwnerConsent: input.coOwnerConsent }),
+      ...checkSendPreconditions({ routing, at, entities: {}, signers: [], registryAvailable: resolution.available, leasingAuthority: input.leasingAuthority, coOwnerConsent: input.coOwnerConsent, masterLease: input.masterLease }),
       ...base,
     };
   }
@@ -249,6 +252,7 @@ export async function evaluateSend(
     registryAvailable: resolution.available,
     leasingAuthority: input.leasingAuthority,
     coOwnerConsent: input.coOwnerConsent,
+    masterLease: input.masterLease,
   });
   // 查不到的人已經有專屬原因，不再重複列「尚未指派」
   const notFoundSeats = new Set(extraReasons.filter((r) => r.code === 'practitioner_not_found').map((r) => r.seatRuleId));

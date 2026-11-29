@@ -4,6 +4,7 @@ import type { CaseInput } from '../cases';
 import { completeRequestForCase, markRequestContractSent } from '../mandate-requests/link-repository';
 import type { OrgTx } from '../pg/with-tx';
 import type { ProgressOutcome } from '../signing-module/progress';
+import { queueOwnerNoticeOnCompletion } from '../sublease-owner-notice/queue';
 import { isLeaseFamilyContract, type Contract } from '../types';
 import { addCaseMember } from './commands';
 import { dispatch } from './dispatch';
@@ -82,6 +83,10 @@ export async function onContractOutcomeForCase(
     const requestId = await getCaseSourceRequestId(tx, caseId);
     if (requestId !== null) await completeRequestForCase(tx, requestId, caseId, new Date());
   }
+  // 轉租合約全員完成：同一個交易排入「通知屋主」的 email（條例第 29 條第 3 項，簽約後 30 日內）。
+  // 收件人由伺服器端取案件的 owner 成員。通知失敗不讓簽完事件回滾（queueOwnerNoticeOnCompletion 內有 SAVEPOINT）。
+  // 時間用處理當下的時間，與申請的處理同理。包租到期與否不影響完成：送簽之後、簽完之前包租到期，照常完成（法律事實優先）
+  if (result.ok && input.type === 'contract_completed') await queueOwnerNoticeOnCompletion(tx, caseId, new Date());
   // 全員完成：同一個交易建立押金台帳與全部應收期別（ADR-0050 決議 4，MIL-123）。
   // 案件拒絕這個事件（不是目前合約、案件不在 signing）時不建：台帳要掛在案件真正採用的那份合約上
   if (result.ok && input.type === 'contract_completed') await openLedgerForCompletedLease(tx, caseId, contractId);

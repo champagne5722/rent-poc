@@ -8,6 +8,8 @@
 
 import { getContract } from '../contracts';
 import type { LeasingAuthoritySendFactsInput } from '../leasing-authority/preconditions';
+import { loadMasterLeaseSendFacts } from '../master-lease-validity/facts';
+import type { SubleaseMasterLeaseFacts } from '../master-lease-validity/rules';
 import { loadCoOwnerConsentFacts } from '../ownership/consent-facts';
 import type { CoOwnerConsentFactsInput } from '../ownership/consent-threshold';
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
@@ -55,6 +57,11 @@ export interface SendInputs {
    * 轉租、委託管理與沒有物件的合約是 undefined，不檢查。
    */
   coOwnerConsent?: CoOwnerConsentFactsInput;
+  /**
+   * 轉租合約對包租案件的事實（MIL-211 資料段二甲）。由 `loadSendInputs` 依轉租案件連到的包租案件載入。
+   * 不是轉租合約，與沒有案件的舊轉租合約是 undefined，不檢查。
+   */
+  masterLease?: SubleaseMasterLeaseFacts;
 }
 
 export async function loadSendInputs(tx: OrgTx, contractId: string): Promise<SendInputs> {
@@ -64,6 +71,7 @@ export async function loadSendInputs(tx: OrgTx, contractId: string): Promise<Sen
     assignments: await getAssignments(tx, contractId),
     leasingAuthority: contract ? await loadLeasingAuthorityFacts(tx, contract) : undefined,
     coOwnerConsent: contract ? await loadCoOwnerConsentFacts(tx, contract) : undefined,
+    masterLease: contract ? await loadMasterLeaseSendFacts(tx, contract) : undefined,
   };
 }
 
@@ -89,7 +97,7 @@ export async function prepareContractSend(
   if (!routing.ok) return { ok: false, status: 400, error: routing.reason, reasons: [] };
 
   const evaluation = await evaluateSend(
-    { routing: routing.facts, contractType: contract.contract_type, fields: contract.fields, assignments, at, leasingAuthority: inputs.leasingAuthority, coOwnerConsent: inputs.coOwnerConsent },
+    { routing: routing.facts, contractType: contract.contract_type, fields: contract.fields, assignments, at, leasingAuthority: inputs.leasingAuthority, coOwnerConsent: inputs.coOwnerConsent, masterLease: inputs.masterLease },
     resolution,
   );
   // 未審閱範本的閘門（P0-10 AC5）：正式金鑰下擋下，與送簽前檢查的原因一起列出

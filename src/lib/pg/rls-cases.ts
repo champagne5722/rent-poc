@@ -30,6 +30,7 @@ import { receiptsRls } from './rls-cases/receipts';
 import { registryCoreRls } from './rls-cases/registry-core';
 import { repairsRls } from './rls-cases/repairs';
 import { signingRls } from './rls-cases/signing';
+import { subleaseOwnerNoticeRls } from './rls-cases/sublease-owner-notice';
 import { vaultCredentialsRls } from './rls-cases/vault-credentials';
 
 export type {
@@ -94,6 +95,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   registryCoreRls,
   repairsRls,
   signingRls,
+  subleaseOwnerNoticeRls,
   vaultCredentialsRls,
 ];
 

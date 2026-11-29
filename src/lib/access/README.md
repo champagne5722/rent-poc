@@ -95,7 +95,7 @@
 | `case.read_summary` | 讀租期與狀態，轉租案件的所有權人只有這一項（AC5） |
 | `contract.read`、`ledger.read` | 讀合約與帳務 |
 | `contract.void`、`contract.copy`、`contract.resend`、`contract.sign_link`、`contract.refetch_files`、`contract.simulate_signing` | 合約生命週期（MIL-108 剩餘範圍）：與擬約送簽同一批人，差別在允許的案件狀態 |
-| `report.read_owner` | 讀屋主報表 |
+| `report.read_owner` | 讀屋主報表。轉租案件的所有權人否（MIL-211 資料段二甲）：屋主在轉租案件只讀得到租期與狀態 |
 | `contract.draft_send` | 擬約與送簽 |
 | `ledger.record_payment`、`ledger.record_deposit` | 登錄入帳確認與押金分錄 |
 | `ledger.send_overdue_reminder` | ADR-0023 決議 7 收租範圍，P0-09 沒有這一列 |
@@ -106,6 +106,7 @@
 | `move_out.start` | 發起退租，ADR-0016 決議 7 與 ADR-0023 決議 7 |
 | `move_out.cancel` | 取消退租（MIL-136）。案件在 `move_out`。與發起退租同一批人，承租人沒有。`inspection` 範圍的代操作 |
 | `inspection.demand_notice`、`inspection.deem_complete` | 退租點交的記催告與標記視為完成（MIL-136，條例第 12 條第 1 項）。案件在 `move_out`。與 `inspection.record` 同一批人，承租人沒有。`inspection` 範圍的代操作。所定期限與催告由 repository 與觸發器檢查 |
+| `sublease_owner_notice.read`、`sublease_owner_notice.send` | 轉租簽約後通知屋主的狀態與補寄（MIL-211 資料段二甲，條例第 29 條第 3 項）。只有轉租案件的主辦組織：讀取所有角色，補寄 `admin`、`staff`，案件在簽完之後、結案之前。屋主與承租人一律沒有，因為通知內文有次承租人的姓名與通訊地址 |
 | `deposit.dispute` | 對押金扣抵標示異議 |
 | `handover.initiate` | 發起移交 |
 | `case_member.manage` | 案件成員管理（ADR-0023 決議 5） |
