@@ -318,6 +318,41 @@ describe('decideCaseCreation：新租賃案件', () => {
       expect(decideCaseCreation(managedLease({ masterLeaseCase: null }), NOW).ok).toBe(true);
       expect(decideCaseCreation(sublease({ mandateCase: null }), NOW).ok).toBe(true);
     });
+
+    // 包租租期的最後一天（lease_end）用台北日期判定：當天仍有效，隔天起擋下（MIL-211 資料段二乙）。今天由傳入的 now 算出
+    describe('包租到期日', () => {
+      // 台北 2029-12-31 23:59:59 = UTC 15:59:59
+      const END_OF_LAST_DAY = new Date('2029-12-31T15:59:59Z');
+      // 台北 2030-01-01 00:00:00 = UTC 2029-12-31 16:00:00
+      const START_OF_NEXT_DAY = new Date('2029-12-31T16:00:00Z');
+
+      it('到期日當天（台北日期）：能建', () => {
+        expect(decideCaseCreation(sublease(), END_OF_LAST_DAY).ok).toBe(true);
+        expect(decideCaseCreation(sublease(), new Date('2029-12-31T00:00:00Z')).ok).toBe(true);
+      });
+
+      it('到期日隔天（台北日期）：擋下，原因是 no_valid_master_lease', () => {
+        expect(reasonCodes(decideCaseCreation(sublease(), START_OF_NEXT_DAY))).toEqual(['no_valid_master_lease']);
+        expect(reasonCodes(decideCaseCreation(sublease(), new Date('2031-06-01T00:00:00Z')))).toEqual(['no_valid_master_lease']);
+      });
+
+      it('以台北日期判定，不是 UTC 日期：UTC 還在 12-31 但台北已是隔天，擋下', () => {
+        // UTC 2029-12-31T20:00:00Z = 台北 2030-01-01 04:00
+        expect(reasonCodes(decideCaseCreation(sublease(), new Date('2029-12-31T20:00:00Z')))).toEqual(['no_valid_master_lease']);
+      });
+
+      it('擋下的說明與沒有包租案件完全相同，不洩漏包租案件的存在或到期日', () => {
+        const expired = decideCaseCreation(sublease(), START_OF_NEXT_DAY);
+        expect(expired).toEqual(decideCaseCreation(sublease({ masterLeaseCase: null }), START_OF_NEXT_DAY));
+      });
+
+      it('包租案件沒有 lease_end 或格式不合：視為已到期，擋下（fail closed，與送簽前檢查同一份規則）', () => {
+        for (const leaseEnd of [null, '', '2029/12/31', '2029-13-40']) {
+          const masterLeaseCase = { ...ACTIVE_MASTER_LEASE, leaseEnd };
+          expect(reasonCodes(decideCaseCreation(sublease({ masterLeaseCase }), NOW))).toEqual(['no_valid_master_lease']);
+        }
+      });
+    });
   });
 
   // 新的包租案件：屋主租給包租業者那一份（住宅包租契約）。沒有業務類型
@@ -364,28 +399,6 @@ describe('decideCaseCreation：新租賃案件', () => {
     it('業別未驗證或沒有專任管理人員 → 擋下', () => {
       const result = decideCaseCreation(masterLease({ practice: { entityStatus: 'lapsed', hasSignableManager: false } }), NOW);
       expect(reasonCodes(result)).toEqual(['practice_entity_not_verified', 'no_signable_manager']);
-    });
-
-    describe('過渡：舊建約精靈由屋主組織建立承租人是包租業者的自管案件', () => {
-      const legacy = (overrides: Partial<NewLeaseCaseInput> = {}) =>
-        newLease({ caseKind: 'master_lease', businessType: null, transitionalOwnerHosted: true, ...overrides });
-
-      it('屋主組織加過渡旗標：允許，歸為包租案件，不看執業主體事實', () => {
-        const result = accepted(decideCaseCreation(legacy(), NOW));
-        expect(result.case).toMatchObject({ caseKind: 'master_lease', businessType: null, orgId: 'org-owner' });
-      });
-
-      it('過渡旗標只放寬主辦組織，不放寬其他案件種類', () => {
-        const result = decideCaseCreation(
-          legacy({ caseKind: 'sublease', businessType: null, masterLeaseCase: { ...ACTIVE_MASTER_LEASE, orgId: 'org-owner' } }),
-          NOW,
-        );
-        expect(reasonCodes(result)).toContain('host_org_not_allowed');
-      });
-
-      it('沒有旗標的屋主組織仍被擋下', () => {
-        expect(reasonCodes(decideCaseCreation(legacy({ transitionalOwnerHosted: false }), NOW))).toContain('host_org_not_allowed');
-      });
     });
   });
 

@@ -111,14 +111,17 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
     expect(checkLeasingAuthorityPreconditions(facts!).blocked).toBe(false);
   });
 
-  it('舊路徑（不帶 case_kind）建約也用同一個閘：申請有效時 201', async () => {
+  it('舊路徑（不帶 case_kind）已關閉：申請有效也回 400 與 case_kind_required，不建任何資料', async () => {
     const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID });
     actAsPractice();
     const created = await post({ contract_type: 'master_lease', property_id: granted.propertyId });
-    expect(created.status).toBe(201);
+    expect(created.status).toBe(400);
+    expect((await json(created)).code).toBe('case_kind_required');
+    const counted = await asOrg<{ n: number }[]>(kit.orgA, async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.contracts')).rows);
+    expect(counted[0].n).toBe(0);
   });
 
-  it('屋主結束申請：建案與舊路徑建約都被擋，與物件不存在的回應逐位元相同；已建的合約的送簽前提與沒有權源相同', async () => {
+  it('屋主結束申請：建案被擋，與物件不存在的回應逐位元相同；已建的合約的送簽前提與沒有權源相同', async () => {
     const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID });
     actAsPractice();
     const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId });
@@ -131,8 +134,10 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
     actAsPractice();
     const missing = await snap(await post({ property_id: newUlid(), case_kind: 'master_lease' }));
     expect(await snap(await post({ property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId }))).toEqual(missing);
+    // 舊路徑已關閉：不論物件存不存在、申請有沒有結束，回應逐位元相同，不洩漏任何事實
     const legacyMissing = await snap(await post({ contract_type: 'master_lease', property_id: newUlid() }));
     expect(await snap(await post({ contract_type: 'master_lease', property_id: granted.propertyId }))).toEqual(legacyMissing);
+    expect(legacyMissing.status).toBe(400);
 
     // 已建的合約：業者讀不到物件，送簽前提與「物件沒有通過核對」相同（沒有 primary_authority_* 之類能看出曾經有申請的原因）
     const after = reasonCodes(await json(await preview(id))).filter((c) => AUTHORITY_CODES.includes(c));
