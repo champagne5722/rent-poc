@@ -16,7 +16,7 @@ import { canAdvanceToSettling, DEEMED_COMPLETED_STATE, type HandoverRecordState,
 // 不做任何押金的結算、扣抵與返還。close 的未結事實見 MOVE_OUT_CLOSE_FIXED_FACTS。
 
 /** 案件事件 advanced_after_notice 的說明。固定文字，不放使用者輸入，也不放天數。 */
-export const DEEMED_COMPLETED_CASE_NOTE = '依租賃住宅市場發展及管理條例第 12 條第 1 項，催告的所定期限屆至，出租方標記視為完成點交';
+export const DEEMED_COMPLETED_CASE_NOTE = '依租賃住宅市場發展及管理條例第 12 條第 1 項，催告的所定期限屆至，出租人標記視為完成點交';
 
 /**
  * 結案時固定為沒有的兩個未結事實（MIL-136 決定 8、事實檔 F6 選 A）：金流不做，沒有結算單與退還證明。

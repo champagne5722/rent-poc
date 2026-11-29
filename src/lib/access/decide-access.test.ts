@@ -587,6 +587,9 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
     ['move_out.cancel', 'inspection'],
   ] as const;
 
+  // 退租中才有的動作（MIL-136）在 move_out 測；其他動作在 active
+  const stateOf = (action: string): CaseState => (['inspection.demand_notice', 'inspection.deem_complete', 'move_out.cancel'].includes(action) ? 'move_out' : 'active');
+
   const managedHost = (onBehalf: OnBehalfFacts | null, state: CaseState = 'active'): AccessFacts => ({
     orgRole: 'staff',
     caseFacts: {
@@ -602,7 +605,7 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
 
   it('四個條件都成立時允許，並標示 onBehalf', () => {
     for (const [action] of ON_BEHALF_ACTIONS) {
-      expect(decideAccess(managedHost(FULL_MANDATE), action)).toEqual({
+      expect(decideAccess(managedHost(FULL_MANDATE, stateOf(action)), action)).toEqual({
         allowed: true,
         via: 'host_org',
         onBehalf: true,
@@ -620,17 +623,17 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
   it.each(
     failures.flatMap(([name, patch, reason]) => ON_BEHALF_ACTIONS.map(([a]) => [name, a, patch, reason] as const)),
   )('%s × %s', (_name, action, patch, reason) => {
-    expect(decideAccess(managedHost({ ...FULL_MANDATE, ...patch }), action)).toEqual({ allowed: false, reason });
+    expect(decideAccess(managedHost({ ...FULL_MANDATE, ...patch }, stateOf(action)), action)).toEqual({ allowed: false, reason });
   });
 
   it.each(ON_BEHALF_ACTIONS)('條件 3：%s 需要委託範圍 %s，缺少時拒絕', (action, scope) => {
     const others = FULL_MANDATE.mandateScopes.filter((s) => s !== scope);
-    expect(decideAccess(managedHost({ ...FULL_MANDATE, mandateScopes: others }), action)).toEqual({
+    expect(decideAccess(managedHost({ ...FULL_MANDATE, mandateScopes: others }, stateOf(action)), action)).toEqual({
       allowed: false,
       reason: 'scope_not_covered',
     });
-    expect(decideAccess(managedHost({ ...FULL_MANDATE, mandateScopes: [scope] }), action).allowed).toBe(true);
-    expect(decideAccess(managedHost({ ...FULL_MANDATE, mandateScopes: [] }), action)).toEqual({
+    expect(decideAccess(managedHost({ ...FULL_MANDATE, mandateScopes: [scope] }, stateOf(action)), action).allowed).toBe(true);
+    expect(decideAccess(managedHost({ ...FULL_MANDATE, mandateScopes: [] }, stateOf(action)), action)).toEqual({
       allowed: false,
       reason: 'scope_not_covered',
     });
@@ -638,7 +641,7 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
 
   it('沒有連結的委託管理案件（onBehalf 是 null）回 no_mandate_link', () => {
     for (const [action] of ON_BEHALF_ACTIONS) {
-      expect(decideAccess(managedHost(null), action)).toEqual({ allowed: false, reason: 'no_mandate_link' });
+      expect(decideAccess(managedHost(null, stateOf(action)), action)).toEqual({ allowed: false, reason: 'no_mandate_link' });
     }
   });
 

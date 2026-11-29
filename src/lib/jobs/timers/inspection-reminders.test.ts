@@ -39,7 +39,7 @@ async function seedCase(orgId = kit.orgA): Promise<string> {
   await inOrg(orgId, async (tx) => {
     await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', 'move_out', 'self_managed', '某某路 3 樓')`, [caseId, orgId]);
     const lessee = newUlid();
-    await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'lessee-timer@example.com', '承租人')`, [lessee]);
+    await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '承租人')`, [lessee, `lessee-${lessee.toLowerCase()}@example.com`]);
     await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), orgId, caseId, lessee]);
   });
   return caseId;

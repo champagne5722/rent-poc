@@ -235,7 +235,7 @@ describe('建立退租點交與逐列對照', () => {
     expect(view.demand).toEqual({ notices: [], latestDeadlineOn: null, deadlinePassed: false, canDeemCompleted: false });
     const again = await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId));
     expect(again.status).toBe(409);
-    expect((await json(again)).message ?? (await json(again)).error).toBeDefined();
+    expect(await json(again)).toMatchObject({ code: 'already_exists', error: '這個案件已經有退租點交了' });
   });
 
   it('入住點交已送出：逐列對照入住那一列的狀態，度數看增減', async () => {
@@ -266,7 +266,7 @@ describe('建立退租點交與逐列對照', () => {
   });
 
   it('委託管理案件沒有承租人，不能建退租點交（404）', async () => {
-    const { caseId } = await seedCase({ variant: 'management', state: 'move_out' });
+    const { caseId } = await seedCase({ variant: 'management', state: 'active' });
     expect((await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId))).status).toBe(404);
   });
 
@@ -377,8 +377,8 @@ describe('催告', () => {
   it('草稿、入住點交、已確認的點交不能記催告（409）', async () => {
     const { caseId, lessees } = await seedCase();
     const moveInId = await submitted(caseId, 'move_in');
-    expect((await json(await postNotice(jsonReq('POST', await noticePayload(5)), rec(caseId, moveInId)))).code).toBe('not_move_out');
     await postStart(jsonReq('POST'), ids(caseId));
+    expect((await json(await postNotice(jsonReq('POST', await noticePayload(5)), rec(caseId, moveInId)))).code).toBe('not_move_out');
     const draft = (await json(await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId)))).data.record.id as string;
     expect((await json(await postNotice(jsonReq('POST', await noticePayload(5)), rec(caseId, draft)))).code).toBe('invalid_transition');
     await patchDraft(jsonReq('PATCH', MOVE_OUT_FILLED), rec(caseId, draft));
