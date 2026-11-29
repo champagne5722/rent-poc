@@ -6,7 +6,7 @@
 // 輪詢只在簽署中，而且已經讀到是紙本時：每 10 秒重讀一次，對方確認之後狀態就會更新。讀取同時會補送卡住的事件，不必另外呼叫。
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { readPaperStatus, type PaperStatusData } from './paper-signing-api';
+import { readPaperStatus, type PaperResult, type PaperStatusData } from './paper-signing-api';
 
 export type PaperSigningState =
   | { kind: 'idle' }
@@ -42,8 +42,8 @@ export function usePaperSigning(contractId: string, isDraft: boolean, signing: b
   const [state, setState] = useState<PaperSigningState>({ kind: 'idle' });
   const known = useRef<PaperStatusData | null>(null);
 
-  const reload = useCallback(async (): Promise<PaperStatusData | null> => {
-    const result = await readPaperStatus(contractId);
+  /** 把讀取的結果放進狀態。回讀到的狀態，失敗回 null。 */
+  const apply = useCallback((result: PaperResult<PaperStatusData>): PaperStatusData | null => {
     if (result.ok) {
       known.current = result.data;
       setState({ kind: 'paper', status: result.data });
@@ -57,13 +57,21 @@ export function usePaperSigning(contractId: string, isDraft: boolean, signing: b
     }
     setState({ kind: 'error', message: result.message, status: known.current });
     return null;
-  }, [contractId]);
+  }, []);
+
+  const reload = useCallback(async (): Promise<PaperStatusData | null> => apply(await readPaperStatus(contractId)), [apply, contractId]);
 
   // 載入與合約狀態變動時重讀
   useEffect(() => {
     if (!shouldReadPaperStatus({ isDraft })) return;
-    void reload();
-  }, [isDraft, version, reload]);
+    let cancelled = false;
+    void readPaperStatus(contractId).then((result) => {
+      if (!cancelled) apply(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDraft, version, contractId, apply]);
 
   // 紙本簽署中輪詢。頁面不可見時不讀
   useEffect(() => {
