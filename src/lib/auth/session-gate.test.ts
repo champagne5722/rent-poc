@@ -31,12 +31,17 @@ describe('decideSessionGate（proxy 的樂觀檢查：只看 cookie 在不在）
     '/api/internal/jobs/scan-timers',
     `/api/mandate-requests/link/${'A'.repeat(43)}`,
     `/request/${'a-_Z9'.repeat(8)}abc`,
+    `/confirm/${'a-_Z9'.repeat(8)}abc`,
+    `/api/paper-confirm/${'A'.repeat(43)}`,
+    `/api/paper-confirm/${'A'.repeat(43)}/confirm`,
+    `/api/paper-confirm/${'A'.repeat(43)}/decline`,
+    `/api/paper-confirm/${'A'.repeat(43)}/scan`,
   ])('%s 不需要 session', (pathname) => {
     expect(isSessionExemptPath(pathname)).toBe(true);
     expect(decideSessionGate({ pathname, hasSessionCookie: false })).toBe('allow');
   });
 
-  it.each(['/login/extra', '/api/auth/me', '/api/auth/otp/x', '/demo', '/demo/other', '/demo/mail', '/api/demo/notify', '/loginx', '/api/webhooks/other', '/api/internal/jobs', '/api/internal/other', `/api/mandate-requests/link/${'A'.repeat(43)}/claim`, '/api/mandate-requests/link/short', '/api/mandate-requests', `/request/${'A'.repeat(43)}/x`, '/request/short'])(
+  it.each(['/login/extra', '/api/auth/me', '/api/auth/otp/x', '/demo', '/demo/other', '/demo/mail', '/api/demo/notify', '/loginx', '/api/webhooks/other', '/api/internal/jobs', '/api/internal/other', `/api/mandate-requests/link/${'A'.repeat(43)}/claim`, '/api/mandate-requests/link/short', '/api/mandate-requests', `/request/${'A'.repeat(43)}/x`, '/request/short', `/confirm/${'A'.repeat(43)}/x`, '/confirm/short', '/api/paper-confirm', '/api/paper-confirm/short', `/api/paper-confirm/${'A'.repeat(43)}/other`, `/api/paper-confirm/${'A'.repeat(43)}/scan/x`])(
     '%s 不在白名單：需要 session',
     (pathname) => {
       expect(isSessionExemptPath(pathname)).toBe(false);

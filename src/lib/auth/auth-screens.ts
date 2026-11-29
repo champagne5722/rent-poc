@@ -13,6 +13,16 @@ export function isRequestLinkPage(pathname: string): boolean {
   return REQUEST_LINK_PAGE.test(pathname);
 }
 
+/**
+ * 紙本簽署的確認連結頁（MIL-248 資料段，畫面在 MIL-250）：對方沒有帳號，打開連結時沒有登入，
+ * 頁面不能套後台殼層。碼格式同申請連結，43 個 base64url 字元。
+ */
+const CONFIRM_LINK_PAGE = /^\/confirm\/[A-Za-z0-9_-]{43}$/;
+
+export function isConfirmLinkPage(pathname: string): boolean {
+  return CONFIRM_LINK_PAGE.test(pathname);
+}
+
 export function isAuthScreen(pathname: string): boolean {
-  return AUTH_SCREEN_PATHS.includes(pathname) || isRequestLinkPage(pathname);
+  return AUTH_SCREEN_PATHS.includes(pathname) || isRequestLinkPage(pathname) || isConfirmLinkPage(pathname);
 }

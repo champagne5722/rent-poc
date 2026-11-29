@@ -4,12 +4,17 @@ import { createCertificateSubscriber } from '../inspection-certificates/subscrib
 import { DATA_DIR } from '../db';
 import { getFileStore } from '../file-store';
 import { dsClientSecret, dsFetch, isMockMode, verifySignersEnabled } from '../dottedsign';
+import { createPaperScanReader } from '../paper-signing/scan-reader';
+import { withTx } from '../pg/database';
 import type { ContractFileKind } from '../types';
 import { createDottedSignProvider } from './dottedsign-adapter';
 import { createMockProvider } from './mock-adapter';
 import { createPaperProvider } from './paper-adapter';
 import { createSigningModule, signingErrorResponse } from './module';
 import type { SigningSubject } from './provider';
+
+// 已簽 PDF、Audit Trail File 與紙本掃描檔。本機是 data/files/signed-document/，demo 是 Cloud Storage（FILE_STORE=gcs）
+const signedDocuments = getFileStore('signed-document');
 
 // route handler 的入口。依環境變數選 adapter。
 export const signing = createSigningModule({
@@ -26,15 +31,22 @@ export const signing = createSigningModule({
         verifySigners: verifySignersEnabled(),
       }),
   // 紙本簽署（MIL-207）。送簽時用 method: 'paper' 指定，沒有指定的呼叫端不受影響。
-  // readScan 在 MIL-249 接上業者上傳的掃描檔。在那之前讀不到掃描檔，紙本任務補抓已簽的 PDF 會失敗並回報原因，
-  // 也沒有任何 route 會用紙本方式送簽。
-  otherProviders: [createPaperProvider({ readScan: async () => null })],
+  // readScan 讀回業者上傳的掃描檔（MIL-248，物件鍵的規則在 paper-signing/scan-key.ts，上傳在 MIL-249）。
+  // 紙本任務還沒有紙本簽署登記時讀不到，補抓已簽的 PDF 會失敗並回報原因。
+  otherProviders: [
+    createPaperProvider({
+      readScan: createPaperScanReader({
+        files: signedDocuments,
+        inControl: (fn) => withTx({ kind: 'control' }, fn),
+        inOrg: (ctx, fn) => withTx(ctx, fn),
+      }),
+    }),
+  ],
   // 一種簽署標的一個訂閱者。沒註冊的種類，模組回 404「不支援的簽署標的」。
   // 點交證明的訂閱者在 MIL-138 段二加入。押金結算單、退還證明的訂閱者在 E 線 MIL-137、139 完成後加在這裡
   // （deposit_settlement、deposit_refund_certificate）。
   subscribers: { contract: createContractSubscriber(), handover_certificate: createCertificateSubscriber() },
-  // 已簽 PDF 與 Audit Trail File。本機是 data/files/signed-document/，demo 是 Cloud Storage（FILE_STORE=gcs）
-  files: getFileStore('signed-document'),
+  files: signedDocuments,
 });
 
 export function contractSubject(id: string): SigningSubject {
