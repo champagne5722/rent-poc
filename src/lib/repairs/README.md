@@ -87,7 +87,7 @@ MIL-133，依據 ADR-0051 決議 10、PRD P0-16。狀態轉移的純函式在 `s
 ## 未完成修繕數（給屋主總覽，MIL-99 的接點）
 
 `countOpenRepairsByUnit(tx, unitIds?)` 回 `Record<租賃單位 ID, 數量>`。未完成是 `state IN ('reported', 'in_progress')`，只算修繕紀錄，不算「已轉知屋主」，沒有租賃單位的紀錄不列。
-範圍完全由資料庫的政策決定，函式沒有 `org_id` 或案件參數：主辦組織脈絡數自己組織的紀錄，屋主組織脈絡加 `partyId` 時再數到自己是出租人（`lessor`）的案件。總覽還沒接，`owner-overview-pg-source.ts` 的 `openRepairs` 仍是 `null`。
+範圍完全由資料庫的政策決定，函式沒有 `org_id` 或案件參數：主辦組織脈絡數自己組織的紀錄，屋主組織脈絡加 `partyId` 時再數到自己是出租人（`lessor`）的案件。總覽已接（MIL-102 資料段），但沒有呼叫這個函式：`owner-overview-pg-source.ts` 在案件查詢裡用子查詢數同一個條件，才能分辨「讀不到修繕」（null）與「沒有未完成修繕」（0）。
 
 ## 規則
 
