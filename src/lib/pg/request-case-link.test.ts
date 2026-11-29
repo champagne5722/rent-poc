@@ -645,6 +645,75 @@ describe('registry.complete_request_for_case：完成申請，與完成之後的
   });
 });
 
+describe('完成之後，0101 用到有效判定的函式一起跟著連結的案件變', () => {
+  /** 已完成的委託管理申請，主要案件生效中。業者先建一個分租單位（申請有效時建的）。 */
+  async function completedWithSublet() {
+    const { unit, requestId } = await acceptedOn('management', { contractSent: true });
+    const subletUnit = await asPractice(async (tx) => {
+      const unitId = newUlid();
+      await tx.query('SELECT * FROM registry.create_sublet_unit($1, $2, $3, NULL)', [unit.unitId, unitId, '301']);
+      return unitId;
+    });
+    const caseId = await insertPracticeCase({ requestId, unitId: unit.unitId, caseKind: 'management' });
+    await attachContract(practiceOrg, caseId);
+    await setCaseState(practiceOrg, caseId, 'active');
+    await asPractice((tx) => tx.query('SELECT * FROM registry.complete_request_for_case($1, $2, now())', [requestId, caseId]));
+    expect((await requestRow(requestId)).status).toBe('completed');
+    return { unit, requestId, caseId, subletUnit };
+  }
+  const readAll = (requestId: string, unitId: string, subletUnit: string) =>
+    asPractice(async (tx) => ({
+      grantsMain: (await tx.query<{ ok: boolean }>('SELECT registry.request_grants_property($1, $2) AS ok', [requestId, unitId])).rows[0].ok,
+      grantsSublet: (await tx.query<{ ok: boolean }>('SELECT registry.request_grants_property($1, $2) AS ok', [requestId, subletUnit])).rows[0].ok,
+      unitGrants: (await tx.query('SELECT * FROM registry.caller_unit_grants($1)', [unitId])).rows,
+      subletGrants: (await tx.query('SELECT * FROM registry.caller_unit_grants($1)', [subletUnit])).rows,
+      verification: (await tx.query('SELECT * FROM registry.accepted_unit_verification($1)', [unitId])).rows,
+      anchors: (await tx.query('SELECT unit_id FROM registry.get_anchors_for_units($1::text[])', [[unitId, subletUnit]])).rows,
+      siblings: (await tx.query('SELECT unit_id FROM registry.get_sibling_units($1)', [unitId])).rows,
+      consent: (await tx.query<{ ok: boolean }>('SELECT registry.practice_co_owner_consent_met($1, $2) AS ok', [requestId, unitId])).rows[0].ok,
+    }));
+
+  it('主要案件生效中：每個函式都認得業者，包含分租單位', async () => {
+    const { unit, requestId, subletUnit } = await completedWithSublet();
+    const seen = await readAll(requestId, unit.unitId, subletUnit);
+    expect(seen.grantsMain).toBe(true);
+    expect(seen.grantsSublet).toBe(true);
+    expect(seen.unitGrants).toEqual([{ request_id: requestId, kind: 'management' }]);
+    expect(seen.subletGrants).toEqual([{ request_id: requestId, kind: 'management' }]);
+    expect(seen.verification).toHaveLength(1);
+    expect(seen.anchors).toHaveLength(2);
+    expect(seen.consent).toBe(true);
+    // 業者還能在受託的物件上新增分租單位
+    await asPractice((tx) => tx.query('SELECT * FROM registry.create_sublet_unit($1, $2, $3, NULL)', [unit.unitId, newUlid(), '302']));
+  });
+
+  it('主要案件終止：每個函式都與沒有申請相同，不能再新增分租單位', async () => {
+    const { unit, requestId, caseId, subletUnit } = await completedWithSublet();
+    await setCaseState(practiceOrg, caseId, 'terminated');
+    const seen = await readAll(requestId, unit.unitId, subletUnit);
+    expect(seen).toEqual({ grantsMain: false, grantsSublet: false, unitGrants: [], subletGrants: [], verification: [], anchors: [], siblings: [], consent: false });
+    // 與申請不存在、第三個組織逐位元相同
+    const none = JSON.stringify(await readAll(newUlid(), newUlid(), newUlid()));
+    expect(JSON.stringify(seen)).toBe(none);
+    expect(JSON.stringify(await asRival(async (tx) => (await tx.query('SELECT * FROM registry.caller_unit_grants($1)', [unit.unitId])).rows))).toBe('[]');
+    // 閘關上：與別人的單位一樣得到 P0002
+    const blocked = await failure(() => asPractice((tx) => tx.query('SELECT * FROM registry.create_sublet_unit($1, $2, $3, NULL)', [unit.unitId, newUlid(), '303'])));
+    expect(blocked?.code).toBe('P0002');
+    // 業者自己的案件與案件快照還在，讀得到
+    expect(await asPractice(async (tx) => (await tx.query('SELECT id FROM org.cases WHERE id = $1', [caseId])).rows)).toEqual([{ id: caseId }]);
+  });
+
+  it('主要案件結束的是另一個案件：同一個單位還有主要案件生效中，仍然有效', async () => {
+    const { unit, requestId, caseId, subletUnit } = await completedWithSublet();
+    const second = await insertPracticeCase({ requestId, unitId: unit.unitId, caseKind: 'management' });
+    await setCaseState(practiceOrg, second, 'active');
+    await setCaseState(practiceOrg, caseId, 'terminated');
+    expect((await readAll(requestId, unit.unitId, subletUnit)).grantsMain).toBe(true);
+    await setCaseState(practiceOrg, second, 'expired');
+    expect((await readAll(requestId, unit.unitId, subletUnit)).grantsMain).toBe(false);
+  });
+});
+
 describe('第三個組織與屋主呼叫三個函式：回應與申請不存在相同', () => {
   it('request_principal、mark_request_contract_sent、complete_request_for_case', async () => {
     const { unit, requestId } = await acceptedOn('management', { contractSent: true });

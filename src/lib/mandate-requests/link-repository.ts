@@ -70,6 +70,7 @@ export type CompleteRequestOutcome =
  * 完成申請：合約全員簽完、案件生效之後，申請從 accepted 轉成 completed。
  * 完成之後，業者看得到物件的條件改成「連結的主要案件在進行中」（signing、active、move_out、settling）。
  * 必須在案件轉成 active 之後呼叫（同一個交易，`onContractOutcomeForCase` 的 dispatch 之後）。
+ * `now` 用處理當下的時間（`new Date()`），不用簽署事件的時間：事件重送時，事件時間可能比資料庫時間早 5 分鐘以上，函式會拒絕（22023）。
  * 成功時，同交易寫稽核事件 request.complete。
  */
 export async function completeRequestForCase(tx: OrgTx, requestId: string, caseId: string, now: Date): Promise<CompleteRequestOutcome> {
