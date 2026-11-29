@@ -221,6 +221,15 @@ describe('送出的閘：物件成立之前不能送出', () => {
     expect((await requestRow(requestId)).status).toBe('pending_practice');
     expect(await requestUnits(requestId)).toEqual([{ rental_unit_id: unit.unitId }]);
     expect(await practiceNotices()).toHaveLength(1);
+    // MIL-239：送出時記下呼叫者的 party（委託人）
+    expect(await owner('SELECT submitted_by_party_id FROM registry.mandate_requests WHERE id = $1', [requestId])).toEqual([{ submitted_by_party_id: TEST_PARTY_ID }]);
+  });
+
+  it('被拒的送出不記錄送出者：submitted_by_party_id 仍是空值', async () => {
+    const unit = await unitAt(kit.orgA, 'pending');
+    const requestId = await seedRequest(kit.orgA);
+    expect((await submit(kit.orgA, requestId, [unit.unitId])).outcome).toBe('property_not_established');
+    expect(await owner('SELECT submitted_by_party_id FROM registry.mandate_requests WHERE id = $1', [requestId])).toEqual([{ submitted_by_party_id: null }]);
   });
 
   it('被個案擋住與一般核對中：送出的回應與選單的狀態逐位元相同，屋主分不出自己被個案擋住', async () => {
