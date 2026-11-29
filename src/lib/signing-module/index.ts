@@ -32,7 +32,7 @@ export const signing = createSigningModule({
       }),
   // 紙本簽署（MIL-207）。送簽時用 method: 'paper' 指定，沒有指定的呼叫端不受影響。
   // readScan 讀回業者上傳的掃描檔（MIL-248，物件鍵的規則在 paper-signing/scan-key.ts，上傳在 MIL-249）。
-  // 紙本任務還沒有紙本簽署紀錄時讀不到，補抓已簽的 PDF 會失敗並回報原因。
+  // 紙本任務還沒有紙本簽署登記時讀不到，補抓已簽的 PDF 會失敗並回報原因。
   otherProviders: [
     createPaperProvider({
       readScan: createPaperScanReader({

@@ -1,3 +1,4 @@
+import { sha256Hex } from '../file-store/file-store';
 import { withTx } from '../pg/database';
 import { TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
@@ -38,12 +39,12 @@ export interface PaperTask {
 }
 
 /**
- * 在組織內建一個紙本任務、簽署人與紙本簽署紀錄。
+ * 在組織內建一個紙本任務、簽署人與紙本簽署登記。
  * hostRole 是主辦方自己的席位。seats 依序是簽署人的角色。
  */
 export async function newPaperTask(
   kit: RouteDb,
-  options: { orgId?: string; hostRole: 'party_a' | 'party_b' | null; seats?: SeatRole[]; signedOn?: string } = { hostRole: 'party_a' },
+  options: { orgId?: string; hostRole: 'party_a' | 'party_b' | null; seats?: SeatRole[]; signedOn?: string; scan?: Uint8Array } = { hostRole: 'party_a' },
 ): Promise<PaperTask> {
   const orgId = options.orgId ?? kit.orgA;
   const seats = options.seats ?? ['party_b', 'practitioner', 'party_a'];
@@ -73,7 +74,9 @@ export async function newPaperTask(
       declarations: { scanComplete: true, counterpartyInformed: true, authorized: true },
       declarationVersion: 'paper-declaration-v1',
       hostRole: options.hostRole,
-      scan: { key: scanKey, sha256: 'a'.repeat(64), byteSize: 10 },
+      scan: options.scan
+        ? { key: scanKey, sha256: sha256Hex(options.scan), byteSize: options.scan.length }
+        : { key: scanKey, sha256: 'a'.repeat(64), byteSize: 10 },
     });
   });
   const signerIds = {} as PaperTask['signerIds'];

@@ -11,7 +11,7 @@ import type { ControlTableException, OrgTableCase, RlsRegistration } from './typ
 // 編號不得與其他模組的滲透 party 相同（PEN1 到 PEN5 已被占用）：真實 PostgreSQL 的測試共用同一個資料庫
 export const PENETRATION_PAPER_PARTY = '0000000000000000000000PEN6';
 
-/** 建一個紙本任務、兩位簽署人與紙本簽署紀錄。觸發器要求上傳者等於 app.party_id，所以先設 app.party_id。 */
+/** 建一個紙本任務、兩位簽署人與紙本簽署登記。觸發器要求上傳者等於 app.party_id，所以先設 app.party_id。 */
 export async function seedPaperSigning(tx: OrgTx, orgId: string): Promise<{ id: string; taskId: string; signerId: string }> {
   await tx.query(
     `INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'penetration-paper@example.com', '滲透測試紙本簽署人') ON CONFLICT DO NOTHING`,

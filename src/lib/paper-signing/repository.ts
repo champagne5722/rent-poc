@@ -25,7 +25,7 @@ export interface PaperSigningInput {
   scan: { key: string; sha256: string; byteSize: number };
 }
 
-/** 記一筆紙本簽署紀錄。上傳者取自交易脈絡。 */
+/** 記一筆紙本簽署登記。上傳者取自交易脈絡。 */
 export async function recordPaperSigning(tx: OrgTx, input: PaperSigningInput): Promise<void> {
   await tx.query(
     `INSERT INTO org.paper_signings
@@ -58,7 +58,7 @@ export interface PaperSigningRow {
   scanByteSize: number;
 }
 
-/** 依簽署任務找紙本簽署紀錄。找不到回 null。 */
+/** 依簽署任務找紙本簽署登記。找不到回 null。 */
 export async function getPaperSigningByTask(tx: OrgTx, signTaskId: string): Promise<PaperSigningRow | null> {
   const { rows } = await tx.query<{
     id: string;

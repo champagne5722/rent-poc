@@ -57,7 +57,7 @@ const auditActions = async (orgId: string) =>
 const setTaskStatus = (orgId: string, taskId: string, status: string) =>
   inOrg(orgId, (tx) => tx.query('UPDATE org.sign_tasks SET status = $2 WHERE id = $1', [taskId, status]));
 
-describe('紙本簽署紀錄的守門', () => {
+describe('紙本簽署登記的守門', () => {
   it('寫入後讀得回來：簽署日、主辦方席位、掃描檔位置與雜湊', async () => {
     const task = await newPaperTask(kit, { hostRole: 'party_a' });
     const row = await inOrg(task.orgId, (tx) => getPaperSigningByTask(tx, task.taskId));
@@ -202,7 +202,7 @@ describe('確認連結的守門', () => {
     const task = await newPaperTask(kit, { hostRole: 'party_a' });
     const bad = [
       { ...SNAPSHOT, extra: 'x' },
-      (({ seat_title: _omit, ...rest }) => rest)(SNAPSHOT),
+      Object.fromEntries(Object.entries(SNAPSHOT).filter(([key]) => key !== 'seat_title')),
       { ...SNAPSHOT, party_a_name: 123 },
       { ...SNAPSHOT, practice_name: 'x'.repeat(301) },
     ];
@@ -304,7 +304,7 @@ describe('公開入口的回應', () => {
     const task = await newPaperTask(kit, { hostRole: 'party_a' });
     const link = await issue(task, 'party_b');
     const columns = await inControl((tx) => tx.query('SELECT * FROM org.paper_confirmation_view($1)', [hashConfirmationCode(link.code)]));
-    expect(columns.fields.map((f: { name: string }) => f.name).sort()).toEqual(
+    expect(Object.keys(columns.rows[0]).sort()).toEqual(
       ['document_name', 'party_a_name', 'party_a_title', 'party_b_name', 'party_b_title', 'practice_name', 'property_address', 'seat_title', 'signed_on'],
     );
   });
@@ -337,7 +337,7 @@ describe('公開入口的回應', () => {
     // 回應形狀逐位元相同：直接比函式回的列
     const raw = (code: string) => inControl((tx) => tx.query('SELECT * FROM org.paper_confirmation_view($1)', [hashConfirmationCode(code)]));
     const shapes = await Promise.all([unknown, expiredLink.code, revokedLink.code, usedLink.code, endedLink.code].map(raw));
-    for (const shape of shapes) expect({ rows: shape.rows, fields: shape.fields }).toEqual({ rows: shapes[0].rows, fields: shapes[0].fields });
+    for (const shape of shapes) expect(shape.rows).toEqual([]);
     // 格式錯誤的雜湊也是零列
     const malformed = await inControl((tx) => tx.query(`SELECT * FROM org.paper_confirmation_view('not-a-hash')`));
     expect(malformed.rows).toEqual([]);

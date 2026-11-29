@@ -45,7 +45,7 @@ CREATE TABLE org.paper_signings (
   UNIQUE (org_id, id),
   -- 一個紙本任務一列。唯一鍵含 org_id（陷阱 6）
   UNIQUE (org_id, sign_task_id),
-  -- 外鍵含 org_id（陷阱 5）：紙本簽署紀錄只能掛在同一個組織的簽署任務上
+  -- 外鍵含 org_id（陷阱 5）：紙本簽署登記只能掛在同一個組織的簽署任務上
   FOREIGN KEY (org_id, sign_task_id) REFERENCES org.sign_tasks (org_id, id),
   CONSTRAINT paper_signings_scan_key_prefix CHECK (starts_with(scan_key, 'org/' || org_id || '/paper-scans/' || id || '/'))
 );
@@ -128,7 +128,7 @@ CREATE TABLE control.paper_confirmation_routes (
 REVOKE ALL ON control.paper_confirmation_routes FROM PUBLIC, app_rw;
 
 -- 4. 觸發器 --------------------------------------------------------------------------------------------
--- 4.1 紙本簽署紀錄寫入前。以呼叫者的身分執行，讀到的列受呼叫者組織的 RLS 限制。訊息不放 ID、檔名與姓名。
+-- 4.1 紙本簽署登記寫入前。以呼叫者的身分執行，讀到的列受呼叫者組織的 RLS 限制。訊息不放 ID、檔名與姓名。
 CREATE FUNCTION org.paper_signings_before_insert() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -141,10 +141,10 @@ BEGIN
     RAISE EXCEPTION '找不到紙本簽署的簽署任務';
   END IF;
   IF v_task.provider <> 'paper' OR v_task.subject_type <> 'contract' THEN
-    RAISE EXCEPTION '只有紙本方式送簽的合約能記紙本簽署紀錄';
+    RAISE EXCEPTION '只有紙本方式送簽的合約能記紙本簽署登記';
   END IF;
   IF v_task.status <> 'in_progress' THEN
-    RAISE EXCEPTION '簽署任務已結束，不能記紙本簽署紀錄';
+    RAISE EXCEPTION '簽署任務已結束，不能記紙本簽署登記';
   END IF;
   IF NEW.signed_on > (now() AT TIME ZONE 'Asia/Taipei')::date THEN
     RAISE EXCEPTION '簽署日不得晚於今天';
@@ -178,7 +178,7 @@ DECLARE
 BEGIN
   SELECT ps.* INTO v_signing FROM org.paper_signings ps WHERE ps.org_id = NEW.org_id AND ps.id = NEW.paper_signing_id;
   IF NOT FOUND THEN
-    RAISE EXCEPTION '找不到紙本簽署紀錄';
+    RAISE EXCEPTION '找不到紙本簽署登記';
   END IF;
   SELECT t.status INTO v_status FROM org.sign_tasks t WHERE t.org_id = NEW.org_id AND t.id = v_signing.sign_task_id;
   IF v_status IS DISTINCT FROM 'in_progress' THEN
@@ -239,13 +239,13 @@ END
 $$;
 REVOKE ALL ON FUNCTION org.paper_confirmations_before_update() FROM PUBLIC;
 
--- 4.4 紙本簽署紀錄與確認連結的刪除與清空。誰能呼叫：只有觸發器。
+-- 4.4 紙本簽署登記與確認連結的刪除與清空。誰能呼叫：只有觸發器。
 CREATE FUNCTION org.paper_signing_forbid_change() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  RAISE EXCEPTION '%：紙本簽署紀錄只增不改', TG_TABLE_NAME;
+  RAISE EXCEPTION '%：紙本簽署登記只增不改', TG_TABLE_NAME;
 END
 $$;
 REVOKE ALL ON FUNCTION org.paper_signing_forbid_change() FROM PUBLIC;
@@ -284,7 +284,7 @@ CREATE TRIGGER paper_confirmations_no_truncate BEFORE TRUNCATE ON org.paper_conf
 
 -- 5. 權限與 RLS ---------------------------------------------------------------------------------------
 -- org schema 的預設權限會給 app_rw 四種 DML，這裡全部收回再逐項授予。
--- 紙本簽署紀錄：app_rw 只能 INSERT 與 SELECT。
+-- 紙本簽署登記：app_rw 只能 INSERT 與 SELECT。
 -- 確認連結：app_rw 只能讀、寫入發出連結的七個欄位、改作廢的兩個欄位。結果的六個欄位 app_rw 沒有權限，
 --   只有 org.answer_paper_confirmation 能寫。created_at 與 expires_at 由觸發器決定。
 -- 只有 org_isolation，沒有成員讀取：屋主、承租人與其他成員讀不到這兩張表，只有主辦組織讀得到。
@@ -492,7 +492,7 @@ GRANT EXECUTE ON FUNCTION org.answer_paper_confirmation(text, text, text, text, 
 -- 6.3 org.read_paper_scan：對方讀掃描檔
 -- 回什麼：有效的連結（同 org.paper_confirmation_view 的條件）回一列 (物件 key、SHA-256、位元組數)，其餘零列。
 -- 稽核：每次呼叫在簽署任務所屬組織的鏈寫一筆 vault.read（行為者是系統，因為對方沒有帳號），先寫事件才回 key。
---   payload 只放紙本簽署紀錄 ID、連結 ID 與讀取者種類（counterparty），不放檔名與姓名。
+--   payload 只放紙本簽署登記 ID、連結 ID 與讀取者種類（counterparty），不放檔名與姓名。
 -- 為什麼：掃描檔含雙方的個資。對方只能經有效的連結讀它，每次讀取都留紀錄。
 CREATE FUNCTION org.read_paper_scan(p_code_hash text)
 RETURNS TABLE (object_key text, sha256 text, byte_size bigint)
