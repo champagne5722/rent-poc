@@ -212,7 +212,8 @@ BEGIN
   IF NEW.source_request_id IS NOT NULL AND NEW.state IS DISTINCT FROM OLD.state THEN
     UPDATE registry.request_cases SET state = NEW.state WHERE case_id = NEW.id;
   END IF;
-  IF NEW.source_request_id IS NOT NULL AND NEW.case_kind = 'management' AND NEW.current_contract_id IS DISTINCT FROM OLD.current_contract_id THEN
+  -- 案件種類不在這裡判斷（rebuild_case_units 只為有來源申請的委託管理案件寫列）：案件種類回填的測試會暫時拿掉 case_kind 欄位
+  IF NEW.source_request_id IS NOT NULL AND NEW.current_contract_id IS DISTINCT FROM OLD.current_contract_id THEN
     PERFORM registry.rebuild_case_units(NEW.id);
   END IF;
   RETURN NEW;
