@@ -1,0 +1,83 @@
+/* 紙本簽署的公開確認頁（MIL-250 畫面段乙）。登入前的獨立頁面，不套後台殼層。顏色與間距引用 DESIGN.md 的 CSS 變數。
+   對方用手機打開：以 375px 寬為底，單欄排列，寬度有上限。沒有第三方字型、圖片與腳本。 */
+.page {
+  display: flex;
+  justify-content: center;
+  min-block-size: 100vh;
+  padding: var(--space-lg);
+  background: var(--color-canvas);
+}
+
+.panel {
+  inline-size: 100%;
+  max-inline-size: calc(var(--space-xxl) * 13);
+  padding-block: var(--space-xl);
+}
+
+@media (max-width: 767.98px) {
+  .page {
+    padding: var(--space-md);
+  }
+
+  .panel {
+    padding-block: var(--space-md);
+  }
+}
+
+/* 品牌名稱放在內容外，用內文字重，不用標題層級 */
+.brand {
+  display: block;
+  margin-block-end: var(--space-md);
+  color: var(--color-ink-muted);
+}
+
+/* 對方用手機：主要按鈕至少 44 px 高 */
+.touchTarget {
+  min-block-size: calc(var(--space-xl) + var(--space-sm));
+}
+
+/* 個資告知全文：白底面板，hairline 邊線，段落之間留 sm 的距離 */
+.notice {
+  padding: var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice p + p {
+  margin-block-start: var(--space-sm);
+}
+
+/* 確認文字：與個資告知同一種面板，讓對方看出這是要同意的句子 */
+.statement {
+  margin: 0;
+  padding: var(--space-md);
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  color: var(--color-ink);
+}
+
+.fieldLabel {
+  display: block;
+  margin-block-end: var(--space-xs);
+}
+
+/* 連結的點擊區至少 44 px 高，焦點外框沿用主色 */
+.scanLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: calc(var(--space-xl) + var(--space-sm));
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: var(--space-xxs);
+}
+
+.scanLink:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
