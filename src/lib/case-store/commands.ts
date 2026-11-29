@@ -16,6 +16,7 @@ import {
   canCreateCase,
   PROPERTY_NOT_VERIFIED_CODE,
   PROPERTY_NOT_VERIFIED_MESSAGE,
+  type OwnershipGate,
 } from '../ownership/gate';
 import { getOwnershipGate } from '../ownership/repository';
 import { newUlid } from '../pg/ulid';
@@ -43,7 +44,18 @@ export interface PropertyNotVerifiedReason {
   message: typeof PROPERTY_NOT_VERIFIED_MESSAGE;
 }
 
-export type CaseCreationBlockReason = CreationBlockReason | PropertyNotVerifiedReason;
+/**
+ * 來源申請對這個物件無效，或申請的種類與案件的種類不對應（MIL-239）。不區分原因：別的組織的申請、不存在的申請、
+ * 已結束或已失效的申請、租賃單位不在申請裡、種類不對應，回應都相同，避免洩漏別的組織的申請。
+ */
+export const SOURCE_REQUEST_INVALID_CODE = 'source_request_invalid' as const;
+export const SOURCE_REQUEST_INVALID_MESSAGE = '來源申請對這個物件無效，或申請的種類與案件的種類不對應';
+export interface SourceRequestInvalidReason {
+  code: typeof SOURCE_REQUEST_INVALID_CODE;
+  message: typeof SOURCE_REQUEST_INVALID_MESSAGE;
+}
+
+export type CaseCreationBlockReason = CreationBlockReason | PropertyNotVerifiedReason | SourceRequestInvalidReason;
 
 /** 建立案件被擋下。`reasons` 是全部原因：`decideCaseCreation` 的原因，或物件沒有通過核對。 */
 export class CaseCreationBlocked extends Error {
@@ -67,8 +79,17 @@ export interface NewLeaseCaseInput {
   transitionalOwnerHosted?: boolean;
   /** 租賃案件是出租人（建約的使用者），代管是屋主，包租案件是屋主，轉租案件是包租業者。 */
   lessorPartyId: string;
-  /** 只用於轉租案件：屋主（包租案件的出租人）。 */
+  /**
+   * 只用於轉租案件：屋主（包租案件的出租人）。轉租案件的 `owner` 成員記這個 party，屋主以成員的身分讀得到案件（member_read）。
+   * MIL-239 備好參數。其他案件種類的出租人與委託人由建案的規則決定，這個欄位不影響它們。
+   */
   ownerPartyId?: string | null;
+  /**
+   * 案件來自哪一份申請（MIL-239）。申請必須是這個組織的、現在對這個物件有效，而且申請的種類與案件的種類對應
+   * （委託管理申請連委託管理案件與代管租賃案件，住宅包租申請連包租案件與轉租案件）。不符時丟 `CaseCreationBlocked`
+   * （`source_request_invalid`），什麼都還沒寫。資料庫的觸發器 cases_source_guard 在寫入時再檢查一次。
+   */
+  sourceRequestId?: string | null;
   brokerPartyId?: string | null;
   /** 主辦組織是執業主體組織時必須傳，由呼叫端查好業別與專任管理人員的事實。 */
   practice?: PracticeFacts | null;
@@ -95,7 +116,7 @@ export interface NewLeaseCaseInput {
  * 物件沒有通過平台的文件核對時，在最前面丟 `CaseCreationBlocked`（`property_not_verified`），見 `requireVerifiedProperty`。
  */
 export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: Date = new Date()): Promise<string> {
-  await requireVerifiedProperty(tx, input.property.rental_unit_id);
+  const gate = await requireVerifiedProperty(tx, input.property.rental_unit_id);
   const caseId = newUlid();
   const caseKind: NewLeaseCaseKind = input.caseKind ?? 'lease';
   const masterLeaseCase =
@@ -119,6 +140,13 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
     now,
   );
   if (!result.ok) throw new CaseCreationBlocked(result.reasons);
+  // 來源申請（MIL-239）。帶了就檢查。業者靠申請持有這個物件（沒有自己的節點）而沒有帶時，從它的有效申請裡選種類對應的那一份，
+  // 沒有對應的就擋下：委託管理申請不能建包租案件，住宅包租申請不能建代管租賃案件。業者自己的節點已核對時，案件不連申請。
+  const sourceRequestId = input.sourceRequestId
+    ? await requireSourceRequest(tx, [input.sourceRequestId], input.property.rental_unit_id, caseKind, input.businessType)
+    : gate.viaRequest
+      ? await requireSourceRequest(tx, (gate.requestGrants ?? []).map((g) => g.requestId), input.property.rental_unit_id, caseKind, input.businessType)
+      : null;
 
   // 自管租賃與包租案件沒有代管業者，旗標一律 false。轉租案件與代管案件照原規則
   const socialHousing =
@@ -133,6 +161,7 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
       propertyId: input.property.id,
       rentalUnitId: input.property.rental_unit_id,
       socialHousing,
+      sourceRequestId,
     },
     now,
   );
@@ -153,11 +182,46 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
  * 別的組織的租賃單位、不存在的租賃單位與沒有節點的結果相同，原因文字固定，不洩漏物件在不在平台上。
  * 放在 `createLeaseCase` 的最前面：被擋下時什麼都還沒寫。
  */
-async function requireVerifiedProperty(tx: OrgTx, rentalUnitId: string): Promise<void> {
+async function requireVerifiedProperty(tx: OrgTx, rentalUnitId: string): Promise<OwnershipGate> {
   const gate = await getOwnershipGate(tx, rentalUnitId);
   if (!canCreateCase(gate)) {
     throw new CaseCreationBlocked([{ code: PROPERTY_NOT_VERIFIED_CODE, message: PROPERTY_NOT_VERIFIED_MESSAGE }]);
   }
+  return gate;
+}
+
+/**
+ * 從候選的申請裡，選第一份能當這個案件的來源的（對這個租賃單位有效，而且種類與案件種類對應），回它的 ID。沒有就回 null（MIL-239）。
+ * 由資料庫的 `registry.request_may_source_case` 回答，呼叫端不能傳入結果。它只回布林，別人的申請與無效的申請都是 false。
+ */
+export async function findSourceRequest(
+  tx: OrgTx,
+  candidateRequestIds: readonly string[],
+  rentalUnitId: string,
+  caseKind: NewLeaseCaseKind,
+  businessType: BusinessType | null,
+): Promise<string | null> {
+  for (const requestId of candidateRequestIds) {
+    const { rows } = await tx.query<{ ok: boolean }>('SELECT registry.request_may_source_case($1, $2, $3, $4) AS ok', [requestId, rentalUnitId, caseKind, businessType]);
+    if (rows[0]?.ok === true) return requestId;
+  }
+  return null;
+}
+
+/**
+ * 同 `findSourceRequest`，但一份都沒有就丟 `CaseCreationBlocked`（`source_request_invalid`）。
+ * 放在寫入之前：被擋下時什麼都還沒寫。真正的守門是 org.cases 的觸發器，這裡只是讓錯誤有清楚的原因碼。
+ */
+async function requireSourceRequest(
+  tx: OrgTx,
+  candidateRequestIds: readonly string[],
+  rentalUnitId: string,
+  caseKind: NewLeaseCaseKind,
+  businessType: BusinessType | null,
+): Promise<string> {
+  const found = await findSourceRequest(tx, candidateRequestIds, rentalUnitId, caseKind, businessType);
+  if (found === null) throw new CaseCreationBlocked([{ code: SOURCE_REQUEST_INVALID_CODE, message: SOURCE_REQUEST_INVALID_MESSAGE }]);
+  return found;
 }
 
 /** 案件清單顯示的名稱：物件名稱加地址。 */

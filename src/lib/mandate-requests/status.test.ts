@@ -98,7 +98,7 @@ describe('轉移表：每個事件 x 每個狀態', () => {
       accept: 'MIL-210',
       decline: 'MIL-210',
       end: 'MIL-210',
-      complete: 'MIL-211',
+      complete: 'MIL-239',
     });
   });
 

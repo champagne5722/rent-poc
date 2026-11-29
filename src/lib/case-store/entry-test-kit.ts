@@ -127,6 +127,8 @@ export async function grantPropertyToPractice(
     roster?: RosterInput;
     /** 新建物件時的建號。兩位共有人用同一個建號登錄。 */
     anchorKey?: ReturnType<typeof nextAnchorKey>;
+    /** 送出申請的屋主 party（MIL-239）。沒帶時是空值，代表舊的申請沒有記錄送出者。 */
+    submittedByPartyId?: string;
   },
 ): Promise<GrantedProperty> {
   const ownerOrgId = input.ownerOrgId ?? kit.orgB;
@@ -154,12 +156,12 @@ export async function grantPropertyToPractice(
     await db.query(
       `INSERT INTO registry.mandate_requests
          (id, kind, practice_org_id, entity_id, created_by_party_id, code_hash, status, created_at, link_expires_at,
-          owner_org_id, claimed_at, submitted_at, accepted_at, manager_employment_id)
-       VALUES ($1, $2, $3, $4, $5, $6, 'accepted', $7, $8, $9, $7, $10, $11, $12)`,
+          owner_org_id, claimed_at, submitted_at, accepted_at, manager_employment_id, submitted_by_party_id)
+       VALUES ($1, $2, $3, $4, $5, $6, 'accepted', $7, $8, $9, $7, $10, $11, $12, $13)`,
       [
         requestId, input.kind ?? 'management', input.practiceOrgId, entity[0].id, TEST_PARTY_ID, createHash('sha256').update(requestId).digest('hex'),
         created, new Date(created.getTime() + 168 * 3_600_000), ownerOrgId, new Date(Date.now() - 1000 * 3_600_000), new Date(Date.now() - 3_600_000),
-        manager[0]?.id ?? null,
+        manager[0]?.id ?? null, input.submittedByPartyId ?? null,
       ],
     );
     await db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [requestId, unitId]);

@@ -408,7 +408,8 @@ REVOKE ALL ON FUNCTION registry.request_principal(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.request_principal(text) TO app_rw;
 
 -- 10. 標記合約已送出 ---------------------------------------------------------------------------------------------------------
--- 誰能呼叫：app_rw，在業者組織的成員脈絡內。營運者脈絡與沒有成員的脈絡一律 42501。
+-- 誰能呼叫：app_rw，在業者組織的脈絡內。營運者脈絡與沒有組織的脈絡一律 42501。不要求有成員（party）：呼叫端是送簽的 route，
+--   也可能是簽署服務事件的處理，兩者的脈絡不一定有成員。申請必須是呼叫者組織自己的，所以別的組織呼叫沒有作用。
 -- 做什麼：寫 contract_sent_at，讓接受後 30 天沒送約就失效的規則不再適用。只寫第一次，重複呼叫不改值。
 -- 檢查（依序）：
 --   不在 p_now 的容許範圍（資料庫時間前後 5 分鐘）  22023。
@@ -428,12 +429,11 @@ AS $$
 #variable_conflict use_column
 DECLARE
   v_org   text := nullif(current_setting('app.org_id', true), '');
-  v_party text := nullif(current_setting('app.party_id', true), '');
   v_req   registry.mandate_requests;
   v_case  registry.request_cases;
 BEGIN
-  IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
-    RAISE EXCEPTION 'registry.mark_request_contract_sent 必須由組織成員呼叫' USING ERRCODE = '42501';
+  IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'registry.mark_request_contract_sent 必須在業者組織的脈絡內呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_request_id IS NULL OR p_case_id IS NULL OR p_now IS NULL THEN
     RAISE EXCEPTION '申請 ID、案件 ID 與時間必須由呼叫端提供' USING ERRCODE = '22023';
@@ -478,7 +478,7 @@ REVOKE ALL ON FUNCTION registry.mark_request_contract_sent(text, text, timestamp
 GRANT EXECUTE ON FUNCTION registry.mark_request_contract_sent(text, text, timestamptz) TO app_rw;
 
 -- 11. 完成申請 ---------------------------------------------------------------------------------------------------------------
--- 誰能呼叫：app_rw，在業者組織的成員脈絡內。營運者脈絡與沒有成員的脈絡一律 42501。
+-- 誰能呼叫：同 mark_request_contract_sent。合約完成由簽署服務的事件觸發，處理事件的交易只有組織脈絡，沒有成員。
 -- 做什麼：合約全員簽完之後，申請從 accepted 轉成 completed（TypeScript 的 applyTransition 的 complete 事件）。
 -- 檢查（依序）：
 --   p_now 的容許範圍、not_found、not_primary_case：同 mark_request_contract_sent。
@@ -499,14 +499,13 @@ AS $$
 #variable_conflict use_column
 DECLARE
   v_org      text := nullif(current_setting('app.org_id', true), '');
-  v_party    text := nullif(current_setting('app.party_id', true), '');
   v_req      registry.mandate_requests;
   v_case     registry.request_cases;
   v_state    text;
   v_contract text;
 BEGIN
-  IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
-    RAISE EXCEPTION 'registry.complete_request_for_case 必須由組織成員呼叫' USING ERRCODE = '42501';
+  IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
+    RAISE EXCEPTION 'registry.complete_request_for_case 必須在業者組織的脈絡內呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_request_id IS NULL OR p_case_id IS NULL OR p_now IS NULL THEN
     RAISE EXCEPTION '申請 ID、案件 ID 與時間必須由呼叫端提供' USING ERRCODE = '22023';

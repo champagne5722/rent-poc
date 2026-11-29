@@ -509,25 +509,23 @@ describe('registry.mark_request_contract_sent', () => {
     expect(await mark(asPractice, requestId, caseId)).toBe('not_accepted');
   });
 
-  it('營運者脈絡與沒有成員的脈絡被拒（42501）', async () => {
+  it('營運者脈絡與沒有組織的脈絡被拒（42501）；只有組織、沒有成員的脈絡（簽署事件的處理）能呼叫', async () => {
     const { requestId, caseId } = await sendable();
-    const asOperator = failure(() =>
-      owner(async () => {
-        await db.query(`SELECT set_config('app.org_id', $1, false)`, [practiceOrg]);
-        await db.query(`SELECT set_config('app.party_id', $1, false)`, [practiceParty]);
-        await db.query(`SELECT set_config('app.operator_id', 'op-1', false)`);
-        try {
-          await db.query('SELECT * FROM registry.mark_request_contract_sent($1, $2, now())', [requestId, caseId]);
-        } finally {
-          for (const key of ['app.org_id', 'app.party_id', 'app.operator_id']) await db.query(`SELECT set_config($1, '', false)`, [key]);
-        }
-      }),
-    );
-    expect((await asOperator)?.code).toBe('42501');
-    const noParty = await failure(() =>
-      withTx({ kind: 'org', orgId: practiceOrg }, (tx) => tx.query('SELECT * FROM registry.mark_request_contract_sent($1, $2, now())', [requestId, caseId])),
-    );
-    expect(noParty?.code).toBe('42501');
+    const callAs = (context: Record<string, string>) =>
+      failure(() =>
+        owner(async () => {
+          for (const [key, value] of Object.entries(context)) await db.query(`SELECT set_config($1, $2, false)`, [key, value]);
+          try {
+            await db.query('SELECT * FROM registry.mark_request_contract_sent($1, $2, now())', [requestId, caseId]);
+          } finally {
+            for (const key of Object.keys(context)) await db.query(`SELECT set_config($1, '', false)`, [key]);
+          }
+        }),
+      );
+    expect((await callAs({ 'app.org_id': practiceOrg, 'app.party_id': practiceParty, 'app.operator_id': 'op-1' }))?.code).toBe('42501');
+    expect((await callAs({ 'app.party_id': practiceParty }))?.code).toBe('42501');
+    const orgOnly = await withTx({ kind: 'org', orgId: practiceOrg }, async (tx) => (await tx.query<{ outcome: string }>('SELECT * FROM registry.mark_request_contract_sent($1, $2, now())', [requestId, caseId])).rows[0].outcome);
+    expect(orgOnly).toBe('marked');
   });
 });
 

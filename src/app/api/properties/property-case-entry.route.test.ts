@@ -34,7 +34,8 @@ const create = (propertyId: string, caseKind: string) =>
   createContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: caseKind }) }));
 
 /** 業者組織（kit.orgA）因為一份已接受的申請持有屋主組織（kit.orgB）的已核對物件（MIL-210 後半資料段二，不再給業者植入節點）。 */
-const practiceProperty = async (name?: string): Promise<string> => (await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, ...(name ? { name } : {}) })).propertyId;
+const practiceProperty = async (name?: string, kind: 'management' | 'master_lease' = 'management'): Promise<string> =>
+  (await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind, ...(name ? { name } : {}) })).propertyId;
 
 function actAsPractice(): void {
   actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
@@ -50,10 +51,10 @@ describe('GET /api/properties/[id] 的 available_case_kinds', () => {
     expect((await json(await readProperty(unsubmitted))).data.available_case_kinds).toEqual([]);
   });
 
-  it('執業主體組織：包租案件，自家有效的包租案件涵蓋後多出轉租案件，有委託管理案件後多出租賃案件', async () => {
+  it('執業主體組織：住宅包租申請的物件，自家有效的包租案件涵蓋後多出轉租案件，有委託管理案件也不會多出租賃案件（種類不對應，MIL-239）', async () => {
     await seedPracticeOrg(kit, { orgId: kit.orgA });
     actAsPractice();
-    const propertyId = await practiceProperty();
+    const propertyId = await practiceProperty(undefined, 'master_lease');
     const kinds = async () => (await json(await readProperty(propertyId))).data.available_case_kinds;
     expect(await kinds()).toEqual(['master_lease']);
 
@@ -63,7 +64,17 @@ describe('GET /api/properties/[id] 的 available_case_kinds', () => {
     expect(await kinds()).toEqual(['master_lease', 'sublease']);
 
     await seedMandateCase(kit, { orgId: kit.orgA, propertyId });
-    expect(await kinds()).toEqual(['lease', 'master_lease', 'sublease']);
+    expect(await kinds()).toEqual(['master_lease', 'sublease']);
+  });
+
+  it('執業主體組織：委託管理申請的物件，沒有委託管理案件時沒有可建的案件，有之後只多出租賃案件（包租案件與轉租案件種類不對應，MIL-239）', async () => {
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    actAsPractice();
+    const propertyId = await practiceProperty();
+    const kinds = async () => (await json(await readProperty(propertyId))).data.available_case_kinds;
+    expect(await kinds()).toEqual([]);
+    await seedMandateCase(kit, { orgId: kit.orgA, propertyId });
+    expect(await kinds()).toEqual(['lease']);
   });
 
   it('資格不足的執業主體組織：空陣列', async () => {
@@ -92,8 +103,8 @@ describe('GET /api/cases?property_id=', () => {
   it('只回這個物件的案件，帶案件種類、狀態與連結', async () => {
     await seedPracticeOrg(kit, { orgId: kit.orgA });
     actAsPractice();
-    const target = await practiceProperty('目標物件');
-    const other = await practiceProperty('別的物件');
+    const target = await practiceProperty('目標物件', 'master_lease');
+    const other = await practiceProperty('別的物件', 'master_lease');
     const master = (await json(await create(target, 'master_lease'))).data.case_id;
     await activateCase(kit, kit.orgA, master);
     const sub = (await json(await create(target, 'sublease'))).data.case_id;

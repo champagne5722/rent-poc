@@ -89,6 +89,8 @@ export async function insertCase(
     monthlyRent?: number | null;
     /** 社宅代管案件旗標，預設 false（MIL-123）。 */
     socialHousing?: boolean;
+    /** 案件來自哪一份申請（MIL-239）。資料庫的觸發器 cases_source_guard 再檢查一次，建立後不能修改。 */
+    sourceRequestId?: string | null;
   },
   now: Date,
 ): Promise<void> {
@@ -97,8 +99,8 @@ export async function insertCase(
     `INSERT INTO org.cases
        (id, org_id, kind, state, state_version, business_type, title, rental_unit_id, property_id, current_contract_id,
         linked_mandate_case_id, predecessor_case_id, handover_id, valid_until, lease_start, lease_end, monthly_rent,
-        created_at, social_housing, case_kind, linked_master_lease_case_id)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, 0, $4, $5, $6, $7, NULL, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+        created_at, social_housing, case_kind, linked_master_lease_case_id, source_request_id)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, 0, $4, $5, $6, $7, NULL, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
     [
       newCase.id,
       newCase.kind,
@@ -118,8 +120,21 @@ export async function insertCase(
       extra.socialHousing ?? false,
       newCase.caseKind,
       lease?.linkedMasterLeaseCaseId ?? null,
+      extra.sourceRequestId ?? null,
     ],
   );
+}
+
+/**
+ * 案件來自哪一份申請。沒有來源申請、案件不存在、案件是別的組織的，一律回 null（RLS 只讓自己的組織看到自己的列）。
+ * 不放進 `CaseRecord`：案件的 API 回應不帶申請 ID，屋主與其他成員讀案件時不需要它。
+ */
+export async function getCaseSourceRequestId(tx: OrgTx, caseId: string): Promise<string | null> {
+  const { rows } = await tx.query<{ source_request_id: string | null }>(
+    `SELECT source_request_id FROM org.cases WHERE id = $1 AND org_id = current_setting('app.org_id', true)`,
+    [caseId],
+  );
+  return rows[0]?.source_request_id ?? null;
 }
 
 /**

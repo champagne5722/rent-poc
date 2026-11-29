@@ -9,7 +9,7 @@ import {
   type NoticeCatalog,
 } from './notices';
 
-// MIL-84 AC1：四種告知都是程式內常數，帶類型與版本，文字標示待法務確認。
+// MIL-84 AC1：每一種告知都是程式內常數，帶類型與版本，文字標示待法務確認。
 
 describe('謄本與身分證件個資告知：其他登記所有權人會看到的資料（MIL-225 畫面段二）', () => {
   const versions = NOTICE_CATALOG.transcript_id_pii;
@@ -42,8 +42,8 @@ describe('謄本與身分證件個資告知：其他登記所有權人會看到�
 });
 
 describe('告知文字常數', () => {
-  it('四種告知類型齊全', () => {
-    expect([...NOTICE_TYPES].sort()).toEqual(['case_data_sharing', 'certificate_pii', 'esign', 'transcript_id_pii']);
+  it('五種告知類型齊全', () => {
+    expect([...NOTICE_TYPES].sort()).toEqual(['case_data_sharing', 'certificate_pii', 'esign', 'request_principal_sharing', 'transcript_id_pii']);
   });
 
   it.each(NOTICE_TYPES)('%s：版本從 1 連續遞增，文字非空，標示待法務確認', (type) => {
@@ -73,6 +73,7 @@ describe('告知文字常數', () => {
       transcript_id_pii: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
       certificate_pii: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
       case_data_sharing: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
+      request_principal_sharing: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
     };
 
     it('currentNotice 回傳最高版本', () => {
@@ -83,5 +84,20 @@ describe('告知文字常數', () => {
       expect(findNotice(catalog, 'esign', 3)).toBeUndefined();
       expect(findNotice(catalog, 'esign', 0)).toBeUndefined();
     });
+  });
+});
+
+describe('申請送出者資料告知（MIL-239）', () => {
+  const [v1] = NOTICE_CATALOG.request_principal_sharing;
+
+  it('寫明業者接受後會看到姓名與 email，看不到的是組織的其他成員、其他申請與其他物件', () => {
+    expect(v1.text).toContain('業者接受你的申請後，業者可以看到你的姓名與電子郵件');
+    expect(v1.text).toContain('業者看不到你所屬組織的其他成員，也看不到你的其他申請與其他物件');
+  });
+
+  it('寫明蒐集機關、目的、項目、利用方式、利用期間與當事人的權利（個資法第 8 條）', () => {
+    for (const heading of ['蒐集機關：', '蒐集目的：', '蒐集項目：', '利用方式：', '利用期間：', '你可以請求查詢、閱覽、複製、補充、更正、停止蒐集處理利用，或刪除這些資料']) {
+      expect(v1.text).toContain(heading);
+    }
   });
 });
