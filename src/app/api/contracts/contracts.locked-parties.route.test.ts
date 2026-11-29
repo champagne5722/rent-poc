@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadContractWizard } from '@/lib/contract-wizard-load';
 import { grantPropertyToPractice, seedMandateCase, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
@@ -52,6 +53,9 @@ describe('出租人欄位的鎖（補丁二）', () => {
     expect(after.landlordEmail).toBe(before.landlordEmail);
     // 承租人不在鎖內，照常存
     expect(after.tenantName).toBe('承租人甲');
+    // 畫面端經精靈的載入資料拿到同一份判斷，欄位停用
+    const wizard = await loadContractWizard(id);
+    expect(wizard.kind === 'ok' && wizard.lockedPartyRoles).toEqual(['party_a']);
   });
 
   it('自管租賃合約：出租人由屋主自己填，沒有鎖', async () => {
@@ -63,5 +67,7 @@ describe('出租人欄位的鎖（補丁二）', () => {
     const res = await put(id, { landlordName: '自己填的出租人', landlordEmail: 'own@example.com' });
     expect(res.status).toBe(200);
     expect(await fieldsOf(id, kit.orgB)).toMatchObject({ landlordName: '自己填的出租人', landlordEmail: 'own@example.com' });
+    const wizard = await loadContractWizard(id);
+    expect(wizard.kind === 'ok' && wizard.lockedPartyRoles).toEqual([]);
   });
 });
