@@ -25,7 +25,7 @@ import { POST as postClaim } from './link/[code]/claim/route';
 import { GET as getLink } from './link/[code]/route';
 import { POST as postConfirm } from './[id]/confirm-draft/route';
 import { GET as getOne } from './[id]/route';
-import { POST as postSubmit } from './[id]/submit/route';
+import { postSubmit } from './submit-test-kit';
 import { GET as getTranscript, POST as postTranscript } from './[id]/transcript/route';
 import { GET as getList, POST as postCreate } from './route';
 

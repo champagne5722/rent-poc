@@ -61,7 +61,7 @@ describe('委託管理合約：範本 v3 的必填檢核', () => {
     expect(definition.missingFieldsForSend(v2, { mandateItems: NOTICE_ITEMS })).toEqual([]);
   });
 
-  it('送簽仍然不支援，這一段不改（MIL-212 改）', () => {
-    expect(definition.sendSupported).toBe(false);
+  it('送簽支援（MIL-212 開放）', () => {
+    expect(definition.sendSupported).toBe(true);
   });
 });

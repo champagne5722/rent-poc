@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as postClaim } from '@/app/api/mandate-requests/link/[code]/claim/route';
 import { POST as postAccept } from '@/app/api/mandate-requests/[id]/accept/route';
-import { POST as postSubmit } from '@/app/api/mandate-requests/[id]/submit/route';
+import { postSubmit } from '@/app/api/mandate-requests/submit-test-kit';
 import { POST as postCreate } from '@/app/api/mandate-requests/route';
 import { GET as getPropertiesRoute, POST as postProperty } from '@/app/api/properties/route';
 import { SESSION_COOKIE } from '@/lib/auth/config';
@@ -248,7 +248,7 @@ describe('屋主是別的組織主辦的案件的成員', () => {
     const row = deriveOverview(facts, '2026-11-29').rows[0];
     expect(row.leaseState).toBe('active');
     expect(row.manager?.name).toBe('甲山租賃管理股份有限公司');
-    expect(row.href).toBeNull();
+    expect(row.href).toBe(`/owner/cases/${caseId}`);
   });
 
   it.each(['lessor', 'mandator', 'mandatary'])('%s 關係讀得到', async (relation) => {

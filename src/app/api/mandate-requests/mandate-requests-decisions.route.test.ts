@@ -37,7 +37,7 @@ import { POST as postAccept } from './[id]/accept/route';
 import { POST as postDecline } from './[id]/decline/route';
 import { POST as postEnd } from './[id]/end/route';
 import { GET as getOne } from './[id]/route';
-import { POST as postSubmit } from './[id]/submit/route';
+import { postSubmit } from './submit-test-kit';
 import { POST as postWithdraw } from './[id]/withdraw/route';
 import { GET as getCandidates } from './manager-candidates/route';
 import { POST as postCreate } from './route';

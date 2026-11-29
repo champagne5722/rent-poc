@@ -4,6 +4,7 @@
 
 import { caseRuleVariantOf, type CaseRuleVariant, type StatutoryCaseKind } from './cases';
 import type { PRACTITIONER_TITLE, TERMS } from './labels';
+import { ownerCaseHref } from './owner-overview-messages';
 
 // ─── 事實：OwnerOverviewSource 交給推導的輸入 ────────────────────────
 
@@ -49,6 +50,11 @@ export type UnitFact = {
   authority: AuthorityStatus;
   /** 修繕紀錄的已報修加處理中。資料來源還不存在時是 null（MIL-133），畫面不顯示 0。 */
   openRepairs: number | null;
+  /**
+   * 物件是共有：呼叫者自己讀得到的所有權部遮罩名單多於一列（ADR-0031）。
+   * 只表示「有多位所有權人」，不含其他共有人的任何資料。資料來源沒有提供時是 undefined，視為非共有。
+   */
+  coOwned?: boolean;
 };
 
 export type PracticeEntityFact = {
@@ -160,6 +166,8 @@ export type OverviewRow = {
   depositHolder: DepositHolder | null;
   openRepairs: number | null;
   authority: AuthorityStatus;
+  /** 物件是共有（UnitFact.coOwned）。 */
+  coOwned: boolean;
   finance: FinanceAvailability;
   /** 這個單位上屋主送出的申請，代表的一份；沒有申請時是 null。進行中的申請優先，再取最新的。 */
   request: RequestFact | null;
@@ -167,7 +175,7 @@ export type OverviewRow = {
   ledgerUpdatedOn: string | null;
   /** 有出租中的案件在 60 天內到期（含已過期仍未退租）。 */
   expiringSoon: boolean;
-  /** 點選後前往的頁面；其他組織的列暫時不可點，是 null。 */
+  /** 點選後前往屋主的案件頁 `/owner/cases/[id]`，用代表案件的 ID。屋主是別組織案件的成員時也是這個頁面。沒有案件時是 null。 */
   href: string | null;
   /** 這個單位進行中的案件，代表案件在第一個。需要注意清單要看全部案件。 */
   cases: LeaseCaseFact[];
@@ -306,11 +314,12 @@ export function deriveOverview(facts: OverviewFacts, today: string): Overview {
       depositHolder: rep?.depositHolder ?? null,
       openRepairs: unit.openRepairs,
       authority: unit.authority,
+      coOwned: unit.coOwned === true,
       finance: facts.finance,
       request: representativeRequest(facts.requests.filter((r) => r.unitIds.some((id) => resolve(id) === unitId))),
       ledgerUpdatedOn: latest(cases.map((c) => c.lastPostedAt)),
       expiringSoon: cases.some((c) => isLeaseExpiringSoon(c, today)),
-      href: rep && rep.orgId === facts.ownerOrgId && rep.contractId !== null ? `/contracts/${rep.contractId}` : null,
+      href: rep ? ownerCaseHref(rep.caseId) : null,
       cases,
     });
   }

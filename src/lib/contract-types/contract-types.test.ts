@@ -170,14 +170,14 @@ describe('是否需要物件、建約入口的說明', () => {
     expect(contractTypeDefinition('lease').requiresProperty).toBe(true);
     expect(contractTypeDefinition('lease').draftNotice).toBeUndefined();
     expect(contractTypeDefinition('management').requiresProperty).toBe(false);
-    expect(contractTypeDefinition('management').draftNotice?.title).toBe('委託管理合約不綁單一物件');
+    expect(contractTypeDefinition('management').draftNotice?.title).toBe('委託管理合約由受託的業者建立');
   });
 });
 
 describe('是否支援送簽', () => {
-  it('租賃合約支援，委託管理合約的送簽屬 MIL-77，目前不支援', () => {
+  it('租賃合約與委託管理合約都支援送簽（委託管理合約 MIL-212 開放）', () => {
     expect(contractTypeDefinition('lease').sendSupported).toBe(true);
-    expect(contractTypeDefinition('management').sendSupported).toBe(false);
+    expect(contractTypeDefinition('management').sendSupported).toBe(true);
   });
 });
 

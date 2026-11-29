@@ -102,9 +102,11 @@ describe.skipIf(!adminUrl)('申請與案件的連結（真實 PostgreSQL）', ()
     const id = newUlid();
     await dbh.owner.query(
       `INSERT INTO registry.mandate_requests
-         (id, kind, practice_org_id, entity_id, created_by_party_id, code_hash, status, created_at, link_expires_at, owner_org_id, claimed_at, submitted_at, submitted_by_party_id)
-       VALUES ($1, $2, $3, $4, $5, $6, 'pending_practice', $7, $8, $9, $7, $10, $11)`,
-      [id, kind, practiceOrg, entityId, practiceParty, hash(id), new Date(now.getTime() - 7_200_000), new Date(now.getTime() + 86_400_000), ownerOrg, new Date(now.getTime() - 3_600_000), submittedBy],
+         (id, kind, practice_org_id, entity_id, created_by_party_id, code_hash, status, created_at, link_expires_at, owner_org_id, claimed_at, submitted_at, submitted_by_party_id,
+          principal_notice_version, principal_notice_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'pending_practice', $7, $8, $9, $7, $10, $11, $12::integer, CASE WHEN $12::integer IS NULL THEN NULL ELSE $10::timestamptz END)`,
+      // 送出者已同意告知（MIL-212）：讀委託人要有告知版本。沒有送出者的舊申請沒有版本
+      [id, kind, practiceOrg, entityId, practiceParty, hash(id), new Date(now.getTime() - 7_200_000), new Date(now.getTime() + 86_400_000), ownerOrg, new Date(now.getTime() - 3_600_000), submittedBy, submittedBy === null ? null : 1],
     );
     for (const u of unitIds) await dbh.owner.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [id, u]);
     return id;
