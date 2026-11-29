@@ -11,6 +11,11 @@ export interface SettlingFacts extends CaseRuleFacts {
   /** 租賃代管與轉租案件的點交證明是否已全員完成簽署。只有租賃自管案件不適用。 */
   certificateCompleted: boolean;
   /**
+   * 業者已記錄點交證明在系統外完成（MIL-254）。線上的證明簽不成時的出口，兩種完成方式下游相同。
+   * 只對要等點交證明的案件有意義。平台只記錄業者說的事實，不判斷證明的效力。可省略，省略視為沒有。
+   */
+  certificateExternallyCompleted?: boolean;
+  /**
    * 出租方是否已依催告標記退租點交視為完成（MIL-136）。只登錄催告不算：催告的所定期限必須已屆至，
    * 並由出租方標記。系統只記錄，不判定期限是否相當，也不判定法律效果。
    */
@@ -24,7 +29,7 @@ export type SettlingPrerequisite =
   | 'certificate_incomplete';
 
 export type SettlingResult =
-  | { ok: true; via: 'both_confirmed' | 'certificate_completed' | 'demand_notice' }
+  | { ok: true; via: 'both_confirmed' | 'certificate_completed' | 'certificate_external' | 'demand_notice' }
   /** missing 列出主要路徑缺的前提。登錄催告是另一條路，隨時可用，所以不列在 missing。 */
   | { ok: false; missing: SettlingPrerequisite[] };
 
@@ -41,7 +46,7 @@ export function moveOutAwaitsCertificate(variant: CaseRuleVariant): boolean {
 /**
  * （demand_notice 路徑對應 `demandNoticeRecorded`：已標記視為完成，不是單純登錄催告。）
  * 租賃自管案件：雙方已確認。
- * 租賃代管、包租與轉租案件：點交證明已完成。任一種都能改走已標記視為完成。
+ * 租賃代管、包租與轉租案件：點交證明已完成（線上簽完），或業者記錄在系統外完成。兩者擇一，下游相同。任一種都能改走已標記視為完成。
  * 主要路徑與催告同時成立時，回報主要路徑。案件種類或業務類型不合法時丟 RangeError。
  */
 export function canAdvanceToSettling(facts: SettlingFacts): SettlingResult {
@@ -59,6 +64,7 @@ export function canAdvanceToSettling(facts: SettlingFacts): SettlingResult {
     if (missing.length === 0) return { ok: true, via: 'both_confirmed' };
   } else {
     if (facts.certificateCompleted) return { ok: true, via: 'certificate_completed' };
+    if (facts.certificateExternallyCompleted === true) return { ok: true, via: 'certificate_external' };
     missing.push('certificate_incomplete');
   }
 

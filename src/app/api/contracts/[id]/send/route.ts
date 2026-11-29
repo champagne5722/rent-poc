@@ -9,19 +9,48 @@ import { MANDATOR_CONTACT_LABELS } from '@/lib/management-notice-fields';
 import { refreshManagementPlatformFields } from '@/lib/management-platform';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { readInOrgTx } from '@/lib/org-route';
+import { hostRefusalResponse } from '@/lib/paper-signing/host';
+import { paperHostRoleOf } from '@/lib/paper-signing/host-role';
 import { getPracticeRegistry } from '@/lib/practice-registry';
 import { loadSendInputs, prepareContractSend } from '@/lib/practitioner-assignment/send';
 import { contractDocumentFileName } from '@/lib/signing';
 import { contractSubject, signing, signingErrorResponse } from '@/lib/signing-module';
+import { SIGNING_METHODS, type SigningMethod } from '@/lib/signing-module/provider';
 import { jsonOk, jsonError } from '@/lib/http';
 import { statusAnnexOf } from '@/lib/status-annex';
 import { statusAnnexPageMap } from '@/lib/status-annex/server';
 import type { ManagementContract } from '@/lib/types';
 
+/**
+ * 送簽方式：本文是選填的 JSON `{ "method": "online" | "paper" }`。沒有本文或沒有 method 是線上（既有的呼叫端不受影響）。
+ * 方式不認得回 400。紙本送出與線上送簽共用同一個入口與同一組送簽前檢查，差別只有簽署模組的 method 選項（MIL-249）。
+ */
+async function readSendMethod(request: NextRequest): Promise<SigningMethod | Response> {
+  const text = await request.text();
+  if (text.trim() === '') return 'online';
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return jsonError(400, '請求內容格式有誤');
+  }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return jsonError(400, '請求內容格式有誤');
+  const method = (body as Record<string, unknown>).method;
+  if (method === undefined) return 'online';
+  if (typeof method !== 'string' || !(SIGNING_METHODS as readonly string[]).includes(method)) {
+    return jsonError(400, '不支援的簽署方式', 'invalid_method');
+  }
+  return method as SigningMethod;
+}
+
 // 送簽：驗證欄位 → 審閱期等送簽前檢查 → 產出 PDF → 交給簽署模組（建立簽署任務，合約進入「待乙方簽」）
-export async function POST(_request: NextRequest, { params }: ContractRouteCtx) {
+// 帶 { "method": "paper" } 是紙本送出（MIL-249）：同一組檢查，審閱期的閘門對紙本不擋（MIL-242），簽署模組建立紙本任務，
+// 之後由業者上傳掃描檔（POST /api/contracts/[id]/paper-signing）。紙本送出後要列印的 PDF 走 GET /api/contracts/[id]/pdf。
+export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
+  const method = await readSendMethod(request);
+  if (method instanceof Response) return method;
   // 合約與分流條件在同一個交易讀。產 PDF 與呼叫簽署服務商都在交易外
   const read = await readInOrgTx(async (tx) => {
     await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
@@ -67,9 +96,17 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
   // 送簽前檢查（ADR-0018 決議 10）：分流、執業人員指派與資格。不符時列出全部原因，簽署人與簽章紀錄資料通過才產生
   // 現況確認附件頁要有執業人員的簽署區域（MIL-71）：附件頁的頁碼由 PDF 版面算出，缺少時併入原因清單
   const pages = await statusAnnexPageMap(contract, mandateItems);
-  const prepared = await prepareContractSend(contract, inputs, getPracticeRegistry(), new Date().toISOString(), { pages });
+  const prepared = await prepareContractSend(contract, inputs, getPracticeRegistry(), new Date().toISOString(), { pages, method });
   if (!prepared.ok) {
     return jsonOk({ error: prepared.error, reasons: prepared.reasons }, { status: prepared.status });
+  }
+
+  // 紙本：規則表必須有這個合約的主辦席位，簽署人中至少有一位對方，否則上傳之後沒有人能確認，任務會停在簽署中
+  if (method === 'paper') {
+    const host = paperHostRoleOf(contract.contract_type, contract.fields);
+    if (!host.ok) return hostRefusalResponse('paper_not_supported');
+    const hasCounterparty = prepared.signers.some((s) => (s.role === 'party_a' || s.role === 'party_b') && s.role !== host.hostRole);
+    if (!hasCounterparty) return hostRefusalResponse('paper_no_counterparty');
   }
 
   const statusAnnex = statusAnnexOf(contract.status, contract.contract_type, contract.fields);
@@ -80,10 +117,11 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
       { fileName: contractDocumentFileName(contract), pdf, pageSize: renderer.pageSize },
       prepared.signers,
       // 簽章紀錄在送簽交易內寫入（MIL-70），送簽失敗時不留紀錄
-      { context: prepared.sendContext }
+      { context: prepared.sendContext, method }
     );
     // 簽署模組不對外提供服務商任務編號（ADR-0010），回應不帶 task_id
-    return jsonOk({ data: { id: contract.id, mock: task.mode === 'mock', notices: prepared.notices } });
+    // 線上送簽的回應形狀不變（既有的呼叫端與測試依賴它），紙本多帶 method: 'paper'
+    return jsonOk({ data: { id: contract.id, mock: task.mode === 'mock', ...(method === 'paper' ? { method } : {}), notices: prepared.notices } });
   } catch (e) {
     // 審閱期閘門（MIL-242）：prepareContractSend 已先擋，這裡是交易內的最後防線（例如讀取之後內容被改動、交付日被清空）
     if (e instanceof ReviewPeriodRefusal) {

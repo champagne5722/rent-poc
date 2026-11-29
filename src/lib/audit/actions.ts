@@ -182,6 +182,15 @@ export const AUDIT_ACTIONS = [
 
   // 放棄草稿案件（MIL-253）：payload 只放案件 ID，不放使用者輸入（放棄不收原因）
   'case.abandon', // 主辦組織的 admin 或 staff 放棄草稿案件，案件轉已中止。payload 放案件 ID
+
+  // 紙本簽署業者端（MIL-249）：payload 只放 ID、位元組數與數量，不放連結碼、姓名、地址與檔名
+  'paper_signing.upload', // 業者上傳掃描檔並發出確認連結。payload 放合約 ID、紙本簽署登記 ID、位元組數、簽署日與連結數
+  'paper_signing.link_issue', // 重發一個席位的確認連結（舊連結同時作廢）。payload 放合約 ID、紙本簽署登記 ID、新連結 ID 與被作廢的舊連結 ID
+  'paper_signing.link_revoke', // 作廢一個確認連結。payload 放合約 ID、紙本簽署登記 ID 與連結 ID
+
+  // 點交證明在系統外完成（MIL-254）：payload 只放案件 ID、點交紀錄 ID 與是否附掃描檔，不放備註、檔名與掃描檔的 key
+  'inspection_certificate.external_complete', // 業者記錄點交證明在系統外完成，案件進入結算中
+  'inspection_certificate.external_scan_read', // 主辦組織的成員讀掃描檔，在讀檔之前寫入。payload 放案件 ID 與點交紀錄 ID
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

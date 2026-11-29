@@ -56,6 +56,10 @@ export interface PaperSigningRow {
   scanKey: string;
   scanSha256: string;
   scanByteSize: number;
+  /** 業者上傳時的三項聲明的版本（MIL-249）。 */
+  declarationVersion: string;
+  /** 上傳的時間，資料庫的 now()。 */
+  uploadedAt: Date;
 }
 
 /** 依簽署任務找紙本簽署登記。找不到回 null。 */
@@ -68,9 +72,12 @@ export async function getPaperSigningByTask(tx: OrgTx, signTaskId: string): Prom
     scan_key: string;
     scan_sha256: string;
     scan_byte_size: string | number;
+    declaration_version: string;
+    created_at: Date | string;
   }>(
-    `SELECT id, sign_task_id, signed_on::text AS signed_on, host_role, scan_key, scan_sha256, scan_byte_size
-       FROM org.paper_signings WHERE sign_task_id = $1`,
+    `SELECT id, sign_task_id, signed_on::text AS signed_on, host_role, scan_key, scan_sha256, scan_byte_size,
+            declaration_version, created_at
+       FROM org.paper_signings WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $1`,
     [signTaskId],
   );
   const r = rows[0];
@@ -83,6 +90,8 @@ export async function getPaperSigningByTask(tx: OrgTx, signTaskId: string): Prom
     scanKey: r.scan_key,
     scanSha256: r.scan_sha256,
     scanByteSize: Number(r.scan_byte_size),
+    declarationVersion: r.declaration_version,
+    uploadedAt: new Date(r.created_at),
   };
 }
 
@@ -155,6 +164,11 @@ export class ConfirmationAlreadyAnsweredError extends Error {
   }
 }
 
+export interface ReissuedLink extends IssuedLink {
+  /** 被作廢的舊連結編號。這個席位原本沒有未作廢的連結時是 null。稽核事件記它。 */
+  replacedConfirmationId: string | null;
+}
+
 /**
  * 作廢這個席位目前的連結（如果有），再發一個新的。舊碼立刻無效。
  * 這個席位已確認或否認時丟 ConfirmationAlreadyAnsweredError：結果寫入後不能改，也不能重發。
@@ -162,7 +176,7 @@ export class ConfirmationAlreadyAnsweredError extends Error {
 export async function reissueConfirmationLink(
   tx: OrgTx,
   input: { paperSigningId: string; signerId: string; snapshot: ConfirmationSnapshot },
-): Promise<IssuedLink> {
+): Promise<ReissuedLink> {
   const { rows } = await tx.query<{ id: string; outcome: string | null }>(
     `SELECT id, outcome FROM org.paper_confirmations
       WHERE paper_signing_id = $1 AND signer_id = $2 AND revoked_at IS NULL
@@ -175,7 +189,7 @@ export async function reissueConfirmationLink(
     // 同時有人回答時，作廢的條件（還沒有結果）不成立，回 false。這時也不能重發
     if (!(await revokeConfirmationLink(tx, live.id))) throw new ConfirmationAlreadyAnsweredError();
   }
-  return issueConfirmationLink(tx, input);
+  return { ...(await issueConfirmationLink(tx, input)), replacedConfirmationId: live?.id ?? null };
 }
 
 export type SeatStatus = 'no_link' | 'pending' | 'expired' | 'confirmed' | 'declined';

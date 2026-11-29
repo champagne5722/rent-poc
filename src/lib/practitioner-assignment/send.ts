@@ -81,6 +81,11 @@ export interface PrepareContractSendOptions {
    * 缺少時原因併入原因清單。沒有帶時不檢查這一項：只有呼叫端知道附件頁在哪一頁，送簽 route 一律要帶。
    */
   pages?: PdfPageMap;
+  /**
+   * 簽署方式（MIL-249）。沒帶是線上。紙本送出（`paper`）不套用審閱期的閘門：紙本已經簽了，平台擋不住，
+   * 簽署日與可簽日的比對在上傳掃描檔時，只警示（消費者保護法第 11 條之 1，MIL-207）。其他送簽前檢查紙本與線上完全相同。
+   */
+  method?: 'online' | 'paper';
 }
 
 /**
@@ -106,8 +111,8 @@ export async function prepareContractSend(
   const annexReasons = options.pages
     ? checkStatusAnnexSignatureFields(routing.facts, contract.signature_fields, options.pages)
     : [];
-  // 審閱期閘門（MIL-242）：沒有交付日或還沒滿三個曆日時擋下，與其他原因一起列出。判定時點用 at
-  const reviewReasons = reviewPeriodSendReasons(contract, new Date(at));
+  // 審閱期閘門（MIL-242）：沒有交付日或還沒滿三個曆日時擋下，與其他原因一起列出。判定時點用 at。紙本不擋（MIL-249）
+  const reviewReasons = options.method === 'paper' ? [] : reviewPeriodSendReasons(contract, new Date(at));
   if (!evaluation.ok || templateBlock || annexReasons.length > 0 || reviewReasons.length > 0) {
     const reasons: SendBlockReason[] = [
       ...(evaluation.ok ? [] : evaluation.reasons),

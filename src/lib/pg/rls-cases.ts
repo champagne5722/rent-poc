@@ -18,6 +18,7 @@ import { controlCoreRls } from './rls-cases/control-core';
 import { inboxTimersRls } from './rls-cases/inbox-timers';
 import { inspectionRls } from './rls-cases/inspection';
 import { inspectionCertificateRls } from './rls-cases/inspection-certificate';
+import { inspectionExternalCompletionRls } from './rls-cases/inspection-external-completion';
 import { ledgerRls } from './rls-cases/ledger';
 import { mandateRequestsRls } from './rls-cases/mandate-requests';
 import { notificationsRls } from './rls-cases/notifications';
@@ -85,6 +86,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   inboxTimersRls,
   inspectionRls,
   inspectionCertificateRls,
+  inspectionExternalCompletionRls,
   ledgerRls,
   mandateRequestsRls,
   notificationsRls,

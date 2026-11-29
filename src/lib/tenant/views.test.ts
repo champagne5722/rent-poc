@@ -148,13 +148,22 @@ function inspection(): InspectionView {
       canDeemCompleted: false,
     },
     comparison: null,
+    certificateExternalCompletion: null,
   };
 }
 
 describe('toTenantInspectionView', () => {
+  it('點交證明在系統外完成：只帶完成日期與記錄時間，不帶備註與掃描檔（MIL-254）', () => {
+    const full = { completedOn: '2026-12-05', recordedAt: '2026-12-06T01:00:00.000Z', note: '紙本已完成', scanName: 'scan.pdf', scanKey: 'org/x/inspection-completion/y.pdf' };
+    const view = toTenantInspectionView({ ...inspection(), certificateExternalCompletion: full as never }, ME);
+    expect(view.certificateExternalCompletion).toEqual({ completedOn: '2026-12-05', recordedAt: '2026-12-06T01:00:00.000Z' });
+    const text = JSON.stringify(view);
+    for (const secret of ['紙本已完成', 'scan.pdf', 'inspection-completion']) expect(text).not.toContain(secret);
+  });
+
   it('鍵集合固定，沒有 party ID、建立人、催告記錄人與出租方才用的欄位', () => {
     const view = toTenantInspectionView(inspection(), ME);
-    expect(Object.keys(view).sort()).toEqual(['comparison', 'confirmations', 'demand', 'photos', 'progress', 'record', 'supplements']);
+    expect(Object.keys(view).sort()).toEqual(['certificateExternalCompletion', 'comparison', 'confirmations', 'demand', 'photos', 'progress', 'record', 'supplements']);
     expect(Object.keys(view.record).sort()).toEqual(
       ['caseId', 'confirmedAt', 'createdAt', 'deemedCompletedAt', 'deemedNoticeId', 'id', 'inspectedOn', 'kind', 'meters', 'note', 'rows', 'state', 'submittedAt'].sort(),
     );

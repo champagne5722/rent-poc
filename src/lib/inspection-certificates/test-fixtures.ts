@@ -40,6 +40,7 @@ export function inspectionView(over: Partial<InspectionView['record']> = {}): In
     progress: { requiredCount: 1, confirmedCount: 1 },
     demand: { notices: [], latestDeadlineOn: null, deadlinePassed: false, canDeemCompleted: false },
     comparison: null,
+    certificateExternalCompletion: null,
   };
 }
 

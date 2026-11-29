@@ -56,6 +56,7 @@ export const CASE_INPUT_LABELS: Record<CaseInputType, string> = {
   start_move_out: '發起退租',
   cancel_move_out: '取消退租',
   complete_move_out_inspection: '退租點交完成',
+  complete_move_out_certificate_external: '點交證明在系統外完成',
   advance_after_notice: '登錄催告後推進結算',
   close: '結案',
   terminate_mandate: '終止委託',

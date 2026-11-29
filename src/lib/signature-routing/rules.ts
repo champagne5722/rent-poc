@@ -89,7 +89,18 @@ interface SequenceRule {
   statuteRef: string;
   /** 這一列從哪個規則表版本起存在。沒有寫的列從版本 1 就有。`findSeatRule` 用它擋下舊版解析新列。 */
   sinceVersion?: number;
+  /**
+   * 紙本簽署的「主辦方自己的當事人席位」（MIL-249，事實檔第 4 節）。只有契約的列（租賃、轉租、包租、委託管理）有這個欄位。
+   * 對方席位 = 當事人席位（party_a 與 party_b）減去這個席位，是「誰是對方」的唯一來源。
+   * 值是 `null` 代表主辦方不是任何一方的當事人：代管租賃，承租人與屋主都是對方。
+   * 沒有這個欄位（`undefined`）的列不支援紙本簽署：點交證明、押金結算單與退還證明。
+   * 這個欄位不影響簽署序列，所以不升規則表版本（同 `rules.ts` 版本 2 的先例）。
+   */
+  hostRole?: PaperHostRole;
 }
+
+/** 紙本簽署中主辦方自己的當事人席位。`null` 是主辦方不是當事人（代管租賃）。 */
+export type PaperHostRole = 'party_a' | 'party_b' | null;
 
 /** 居間時加在租賃合約序列最後的席位（決議 5 第 6 列）。 */
 export interface BrokerAppendRule {
@@ -123,6 +134,7 @@ export const SEQUENCE_RULES: readonly SequenceRule[] = [
     // 委託人與受託人只簽本文。這一列在 MIL-212 之前不能送簽，沒有已凍結的簽章紀錄，所以不改規則表版本
     seats: [partyA, manager('party_b', ['body', 'status_annex']), partyB],
     statuteRef: '§32 第 1 款',
+    hostRole: 'party_b',
   },
   // 2
   {
@@ -130,6 +142,7 @@ export const SEQUENCE_RULES: readonly SequenceRule[] = [
     when: { documentType: 'lease', caseKinds: ['lease'], businessType: 'self_managed' },
     seats: [partyB, partyA],
     statuteRef: 'P0-10 AC7（現況）',
+    hostRole: 'party_a',
   },
   // 3
   {
@@ -137,6 +150,7 @@ export const SEQUENCE_RULES: readonly SequenceRule[] = [
     when: { documentType: 'lease', caseKinds: ['lease'], businessType: 'managed' },
     seats: [partyB, partyA],
     statuteRef: '§32 第 2 款（代管不適用）',
+    hostRole: null,
   },
   // 4
   {
@@ -144,6 +158,7 @@ export const SEQUENCE_RULES: readonly SequenceRule[] = [
     when: { documentType: 'lease', caseKinds: ['sublease'] },
     seats: [partyB, manager('party_a', ['body', 'status_annex']), partyA],
     statuteRef: '§32 第 2、3 款',
+    hostRole: 'party_a',
   },
   // 5
   {
@@ -151,6 +166,7 @@ export const SEQUENCE_RULES: readonly SequenceRule[] = [
     when: { documentType: 'lease', caseKinds: ['master_lease'] },
     seats: [partyA, manager('party_b'), partyB],
     statuteRef: '§32 第 2 款（承租人是包租業者）',
+    hostRole: 'party_b',
   },
   // 6 是 BROKER_APPEND_RULE
   // 7（版本 3 起只剩租賃案件自管。包租案件改走第 14 列）
@@ -243,6 +259,14 @@ export function findSeatRule(ruleId: string, ruleVersion: number): FoundSeatRule
     }
   }
   return null;
+}
+
+/**
+ * 紙本簽署的主辦方席位：由規則列的 id（`PlannedSeat.baseRuleId`）找回 `hostRole`。
+ * 回 `undefined` 代表這一列不支援紙本簽署（不是契約的列、或找不到列）。回 `null` 是代管租賃，沒有主辦方的當事人席位。
+ */
+export function paperHostRoleOfRule(rowId: string): PaperHostRole | undefined {
+  return SEQUENCE_RULES.find((rule) => rule.id === rowId)?.hostRole;
 }
 
 export type { SequenceRule, SeatTemplate };

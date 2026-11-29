@@ -70,6 +70,7 @@ MIL-135，依據 ADR-0051 決議 3、PRD P0-17。命名一律用 `inspection`：
 4. 全部承租人確認（`confirmInspection`）：租賃自管案件的案件進 `settling`（`complete_move_out_inspection`）。租賃代管、包租與轉租案件要等點交證明完成（MIL-138，條例第 32 條第 1 項第 4 款），確認完成但案件仍在 `move_out`，回應的 `caseAdvanced` 是 `false`。
 5. 承租人不配合：`POST .../inspections/[id]/demand-notices` 記催告（`inspection.demand_notice`）。記催告不推進案件，也不標為完成。
 6. 所定期限屆至（資料庫的台北日期晚於所定期限，期限當天不算）：`POST .../inspections/[id]/deem-complete` 標記視為完成（`inspection.deem_complete`）。紀錄的 `state` 是 `deemed_completed`，案件進 `settling`（`advance_after_notice`，催告路徑，任何案件種類都能走）。
+7. 承租人確認了點交卻拒簽點交證明，或一直不簽（MIL-254）：`POST .../inspections/[id]/external-completion` 記錄點交證明在系統外完成（`inspection_certificate.record_external`，主辦組織的 `admin`、`staff`）。條件是案件在 `move_out`、退租點交已確認、線上的證明沒有簽署中也沒有簽完（簽署中要先撤回）。記錄與案件進 `settling`（`complete_move_out_certificate_external`）在同一個交易，還沒送簽的證明同時作廢。記錄只增不改，之後這筆點交紀錄不能再產出或送簽證明。模組在 `src/lib/inspection-external-completion/`，表是 `org.inspection_external_completions`（migration 0124）。承租人與出租人在點交資料的 `certificateExternalCompletion` 看到完成日期與記錄時間，沒有備註與掃描檔。
 
 ### 表與欄位
 

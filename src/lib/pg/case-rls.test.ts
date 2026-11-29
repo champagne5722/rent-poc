@@ -413,7 +413,7 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
   }
 
   // org.sign_task_files 在這個矩陣內（MIL-121 補政策）。其餘三張表另有專屬案例，不在通用矩陣
-  const TABLES = Object.keys(CASE_SCOPED_READS).filter((t) => t !== 'org.contract_practitioner_assignments' && t !== 'org.signature_records' && t !== 'org.signing_lapses' && t !== 'org.contract_mandate_items');
+  const TABLES = Object.keys(CASE_SCOPED_READS).filter((t) => t !== 'org.contract_practitioner_assignments' && t !== 'org.signature_records' && t !== 'org.signing_lapses' && t !== 'org.contract_mandate_items' && t !== 'org.inspection_external_completions');
 
   describe.each(CASE_MEMBER_RELATIONS)('%s', (relation) => {
     it.each(TABLES)('讀 %s 的結果符合 CASE_SCOPED_READS', async (table) => {
