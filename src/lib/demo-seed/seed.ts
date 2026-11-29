@@ -13,7 +13,8 @@ import { submitTranscriptFlow } from '../ownership/flows';
 import { getOwnershipGate, recordTranscriptConsent } from '../ownership/repository';
 import { withTx } from '../pg/database';
 import type { OrgTx } from '../pg/with-tx';
-import { getMyRegistration } from '../practice-entities';
+// 種子在 Next 之外用 node 執行，不得 import practice-entities 的 index：它帶進 next/headers，node 解析不到。
+import { getMyRegistration } from '../practice-entities/applicant';
 import { listQueue } from '../practice-entities/desk';
 import { recordCheckFlow, submitLicenseFlow, type FlowDeps, type SubmitActor } from '../practice-entities/flows';
 import { deskTicket } from '../practice-entities/ticket';
