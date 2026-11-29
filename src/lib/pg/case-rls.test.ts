@@ -334,6 +334,25 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
         `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`,
         [newUlid(), host, caseId, inspectionId, partyOf.lessee],
       );
+      // 修繕紀錄（MIL-133）：一筆修繕紀錄加照片與內部備註，只種 caseId。承租人報修的報修人必須是有效的承租人，所以放在成員之後
+      const repairId = newUlid();
+      await tx.query(
+        `INSERT INTO org.repair_records (id, org_id, case_id, reporter_party_id, reporter_relation, description, created_by_party_id)
+         VALUES ($1, $2, $3, $4, 'lessee', '矩陣報修', $4)`,
+        [repairId, host, caseId, partyOf.lessee],
+      );
+      await tx.query(
+        `INSERT INTO org.repair_photos (id, org_id, case_id, record_id, object_key, sha256, content_type, byte_size, file_name, uploaded_by_party_id)
+         VALUES ($1, $2, $3, $4, $5, $6, 'image/jpeg', 10, 'a.jpg', $7)`,
+        [newUlid(), host, caseId, repairId, `org/${host}/repair/${repairId}/matrix.jpg`, 'd'.repeat(64), partyOf.lessee],
+      );
+      await tx.query(`INSERT INTO org.repair_internal_notes (id, org_id, case_id, record_id, author_party_id, body) VALUES ($1, $2, $3, $4, $5, '矩陣內部備註')`, [
+        newUlid(),
+        host,
+        caseId,
+        repairId,
+        partyOf.lessor,
+      ]);
     });
   });
 
