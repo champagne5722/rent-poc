@@ -1,6 +1,6 @@
 // 入住與退租點交紀錄的動作：讀取、建立與送出（MIL-135，事實檔 F1），退租的催告與視為完成（MIL-136）。
 // 承租人的確認走 `inspection.confirm`（move-out.ts），這裡不含承租人的寫入。
-import { ALL_ROLES, ALL_STATES, WRITE_ROLES, type ActionRule } from './rules';
+import { ALL_ROLES, ALL_STATES, OPERATING, WRITE_ROLES, type ActionRule } from './rules';
 
 export const inspectionActions = {
   // 讀點交紀錄：出租方、承租人、共同承租人與主辦組織全部角色。轉租案件的所有權人讀不到。結案後仍可讀。
@@ -46,5 +46,21 @@ export const inspectionActions = {
     hostRoles: { lease_self_managed: WRITE_ROLES, master_lease: WRITE_ROLES, lease_managed: WRITE_ROLES, sublease: WRITE_ROLES },
     relations: { lease_self_managed: ['lessor'], master_lease: ['lessor'], lease_managed: ['lessor'], sublease: ['lessor'] },
     onBehalfScope: 'inspection',
+  },
+  // 承租人新增補充紀錄（MIL-141）：承租人與共同承租人，含標示不同意。結算中也能補充，讓承租人在結算期間留下意見。
+  // 與 inspection.confirm 分開：確認的案件狀態只有 active 與 move_out，也有主辦組織的角色。補充只給承租人，hostRoles 是空的。
+  // 結案後（closed、aborted、terminated、expired）不在狀態內，一律拒絕。
+  'inspection.supplement': {
+    scope: 'case',
+    effect: 'write',
+    states: OPERATING,
+    hostRoles: {},
+    relations: {
+      lease_self_managed: ['lessee', 'co_lessee'],
+      master_lease: ['lessee', 'co_lessee'],
+      lease_managed: ['lessee', 'co_lessee'],
+      sublease: ['lessee', 'co_lessee'],
+    },
+    onBehalfScope: null,
   },
 } as const satisfies Record<string, ActionRule>;
