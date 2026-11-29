@@ -14,6 +14,7 @@ import { GET as getMandateItems } from './[id]/mandate-items/route';
 import { POST as postInspection } from './[id]/inspections/route';
 import { POST as postReceipt } from './[id]/receipts/route';
 import { POST as postRepair } from './[id]/repairs/route';
+import { POST as postMoveOut } from './[id]/move-out/route';
 
 // 代管業者代屋主操作（MIL-212 資料段二）的 route 層：委託範圍含與不含，修繕以外的路徑（修繕 route 在 MIL-133，尚未併入，
 // 動作 repair.manage 的範圍含與不含在 src/lib/authorize/authorize-on-behalf.test.ts）。
@@ -232,6 +233,29 @@ describe('業者代操作：修繕（repair.manage，MIL-133）', () => {
     asOwnerParty(WANG);
     expect(await snap(await postRepair(jsonReq('POST', report), ids(leaseCaseId)))).toEqual(NOT_FOUND);
     expect(await rowsOf(kit.orgA, 'SELECT id FROM org.repair_records')).toEqual([]);
+  });
+});
+
+describe('業者代操作：發起退租（move_out.start，MIL-136）', () => {
+  it('範圍含點交：能發起退租，案件進 move_out', async () => {
+    await seedParties();
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const { leaseCaseId } = await seedManaged(['handover']);
+    asPractice();
+    const res = await postMoveOut(jsonReq('POST'), ids(leaseCaseId));
+    expect({ status: res.status, body: res.status === 200 ? null : await res.text() }).toEqual({ status: 200, body: null });
+    expect((await rowsOf<{ state: string }>(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [leaseCaseId]))[0].state).toBe('move_out');
+  });
+
+  it('範圍不含點交：被拒，回應與案件不存在逐位元相同，案件狀態不變', async () => {
+    await seedParties();
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const { leaseCaseId } = await seedManaged(['repair', 'rent_collection']);
+    asPractice();
+    const outOfScope = await snap(await postMoveOut(jsonReq('POST'), ids(leaseCaseId)));
+    expect(outOfScope).toEqual(NOT_FOUND);
+    expect(await snap(await postMoveOut(jsonReq('POST'), ids(newUlid())))).toEqual(outOfScope);
+    expect((await rowsOf<{ state: string }>(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [leaseCaseId]))[0].state).toBe('active');
   });
 });
 
