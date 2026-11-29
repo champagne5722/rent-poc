@@ -145,7 +145,14 @@ const pdfBytes = Buffer.from(await pdf.arrayBuffer());
 check(pdf.status === 200 && pdfBytes.subarray(0, 4).toString() === '%PDF', '合約 PDF 回 200 且檔頭是 %PDF');
 check(pdfBytes.length > 1_000_000, `合約 PDF ${pdfBytes.length} bytes，字型有進映像`);
 
-// 6. 送簽並用 mock 模式推進到完成
+// 6. 審閱期（MIL-242）：沒有交付日不能送簽。記錄很久以前的交付日（審閱期早已滿）之後才能送簽。
+// 草稿內容改動後交付日會清空，所以放在最後一次存檔之後
+const noDelivery = await call('POST', `/api/contracts/${contractId}/send`);
+check(noDelivery.status === 400, '沒有交付日時送簽被擋下（400）');
+const delivered = await json('POST', `/api/contracts/${contractId}/review-delivery`, { delivered_on: '2026-01-01' });
+check(delivered.data?.review_delivered_on === '2026-01-01' && delivered.data?.review_signable_on === '2026-01-05', '記錄交付日，可簽日是交付日加 4 日');
+
+// 7. 送簽並用 mock 模式推進到完成
 const sentContract = await json('POST', `/api/contracts/${contractId}/send`);
 check(sentContract.data?.id === contractId && sentContract.data?.mock === true, '送簽成功，簽署走 mock 模式');
 const afterSend = await json('GET', `/api/contracts/${contractId}`);
@@ -159,7 +166,7 @@ check(completed.data?.status === 'completed', 'mock 甲方簽署，合約完成'
 const final = await json('GET', `/api/contracts/${contractId}`);
 check(final.data?.status === 'completed', '重新讀取，合約狀態是 completed');
 
-// 7. 下載已簽文件
+// 8. 下載已簽文件
 const signedPdf = await call('GET', `/api/contracts/${contractId}/signed-pdf`);
 const signedBytes = Buffer.from(await signedPdf.arrayBuffer());
 check(signedPdf.status === 200 && signedBytes.subarray(0, 4).toString() === '%PDF', `下載已簽 PDF（${signedBytes.length} bytes）`);
