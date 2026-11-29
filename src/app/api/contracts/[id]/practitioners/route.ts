@@ -5,6 +5,7 @@ import { getContract, getContractCaseId, saveDraft } from '@/lib/contracts';
 import { withParty } from '@/lib/contract-types';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { jsonError, jsonOk } from '@/lib/http';
+import { loadMasterLeaseSendFacts } from '@/lib/master-lease-validity/facts';
 import { loadCoOwnerConsentFacts } from '@/lib/ownership/consent-facts';
 import { loadLeasingAuthorityFacts } from '@/lib/ownership/send-facts';
 import { inOrgTx, readInOrgTx, readJson } from '@/lib/org-route';
@@ -48,12 +49,15 @@ async function loadForAssignment(tx: OrgTx, id: string, action: 'contract.read' 
   const leasingAuthority = await loadLeasingAuthorityFacts(tx, contract);
   // 共有人的同意門檻（MIL-226）：與送簽用同一組事實，原因一致
   const coOwnerConsent = await loadCoOwnerConsentFacts(tx, contract);
+  // 轉租合約對包租案件的事實（MIL-211 資料段二甲）：與送簽用同一組，原因一致
+  const masterLease = await loadMasterLeaseSendFacts(tx, contract);
   return {
     contract,
     routing: await loadContractRoutingFacts(tx, id),
     stored: await getAssignments(tx, id),
     leasingAuthority,
     coOwnerConsent,
+    masterLease,
     brokerChoice,
     // 委託管理合約算現況確認附件頁的頁碼要用清單（MIL-212）
     mandateItems: contract.contract_type === 'management' ? await getMandateItems(tx, id) : undefined,
@@ -67,7 +71,7 @@ export async function GET(request: NextRequest, { params }: ContractRouteCtx) {
   const read = await readInOrgTx((tx) => loadForAssignment(tx, id, 'contract.read', orgKind));
   if (!read.ok) return read.response;
   if (!read.value) return contractNotFound();
-  const { contract, routing, stored, leasingAuthority, coOwnerConsent, brokerChoice, mandateItems } = read.value;
+  const { contract, routing, stored, leasingAuthority, coOwnerConsent, masterLease, brokerChoice, mandateItems } = read.value;
   if (!routing.ok) return jsonError(400, routing.reason);
 
   const assignments = stored.map(({ slot, entityId, practitionerId, partySignerId }) => ({
@@ -81,7 +85,7 @@ export async function GET(request: NextRequest, { params }: ContractRouteCtx) {
     return jsonOk({ data: { printed: await loadPrintedPractitioners(routing.facts, assignments, getPracticeRegistry()) } });
   }
   // 精靈頁的 server component 用同一個函式載入首屏資料（MIL-176）
-  return jsonOk({ data: await buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, brokerChoice, ...(mandateItems ? { mandateItems } : {}) }) });
+  return jsonOk({ data: await buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, brokerChoice, ...(mandateItems ? { mandateItems } : {}) }) });
 }
 
 function parseAssignments(body: unknown): PractitionerAssignmentInput[] | null {

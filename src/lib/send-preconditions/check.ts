@@ -17,6 +17,8 @@
 // 本函式不檢查簽署區域與範本審閱，那兩項由 wizard 與送簽流程各自處理。
 
 import { credentialStatusAt, type CredentialFacts } from '../credential-status';
+import { taipeiToday } from '../jobs/dates';
+import { masterLeaseProblem, type SubleaseMasterLeaseFacts } from '../master-lease-validity/rules';
 import {
   CO_OWNER_CONSENT_NOT_MET_MESSAGE,
   CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE,
@@ -88,6 +90,11 @@ export interface SendPreconditionFacts {
    * 同意門檻的事實只含出面簽約人自己的列與遮罩名單，不含其他共有人在不在平台上。
    */
   coOwnerConsent?: CoOwnerConsentFactsInput;
+  /**
+   * 轉租合約對包租案件的事實（MIL-211 資料段二甲）。呼叫端有事實才傳。合約類型不是轉租時不檢查，傳了也忽略。
+   * 今天的日期取自 `at`（台北日期），不讀系統時鐘。
+   */
+  masterLease?: SubleaseMasterLeaseFacts;
 }
 
 export type SendBlockCode =
@@ -114,6 +121,9 @@ export type SendBlockCode =
   // 共有人的同意門檻（MIL-226），不是七項檢查
   | 'co_owner_consent_below_threshold'
   | 'co_owner_consent_signer_not_on_roster'
+  // 轉租合約對包租案件的檢查（MIL-211 資料段二甲），不是七項檢查
+  | 'no_valid_master_lease'
+  | 'sublease_exceeds_master_period'
   | LeasingAuthorityBlockReason['code'];
 
 /** 正式金鑰下沒有真實 adapter 時，要求執業人員簽章的組合被擋下的原因（ADR-0021）。 */
@@ -262,6 +272,18 @@ function coOwnerConsentReasonsOfUnit(consent: UnitCoOwnerConsentFacts): SendBloc
   return [{ code: 'co_owner_consent_below_threshold', message: consentShortfallMessage(consent.evaluation), coOwnerConsent: consent.evaluation }];
 }
 
+/**
+ * 轉租合約對包租案件的原因（MIL-211 資料段二甲）。只檢查轉租合約。包租無效與租期超出是兩個原因碼，
+ * 包租無效時不再比對期間。判定用 `at` 的台北日期：台北日期小於或等於包租的 lease_end 仍有效。
+ */
+function masterLeaseReasons(facts: SendPreconditionFacts): SendBlockReason[] {
+  if (!facts.masterLease || contractTypeOfFacts(facts.routing) !== 'sublease') return [];
+  const at = new Date(facts.at);
+  if (Number.isNaN(at.getTime())) return [{ code: 'no_valid_master_lease', message: '送簽時間格式不合，無法判斷包租案件是否有效' }];
+  const problem = masterLeaseProblem(facts.masterLease.master, facts.masterLease.sublease, taipeiToday(at));
+  return problem ? [problem] : [];
+}
+
 export function checkSendPreconditions(facts: SendPreconditionFacts): SendPreconditionResult {
   const reasons: SendBlockReason[] = [];
   const notices: SendNotice[] = [];
@@ -294,6 +316,7 @@ export function checkSendPreconditions(facts: SendPreconditionFacts): SendPrecon
   }
 
   reasons.push(...coOwnerConsentReasons(facts));
+  reasons.push(...masterLeaseReasons(facts));
 
   return { ok: reasons.length === 0, reasons, notices };
 }

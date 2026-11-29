@@ -2,6 +2,7 @@ import type { Contract } from '@/lib/types';
 import { getPracticeRegistry } from '@/lib/practice-registry';
 import type { LeasingAuthoritySendFactsInput } from '@/lib/leasing-authority/preconditions';
 import type { MandateItem } from '@/lib/mandate-schedule';
+import type { SubleaseMasterLeaseFacts } from '@/lib/master-lease-validity/rules';
 import type { CoOwnerConsentFactsInput } from '@/lib/ownership/consent-threshold';
 import type { ContractRoutingLoad } from '@/lib/signature-routing/repository';
 import type { MergedSeats } from '@/lib/signature-routing';
@@ -35,19 +36,21 @@ export interface PractitionerPayloadInput {
   leasingAuthority: LeasingAuthoritySendFactsInput | undefined;
   /** 共有人的同意門檻事實（MIL-226）。與 leasingAuthority 一起由伺服器端載入，送簽預覽與送簽用同一組。 */
   coOwnerConsent?: CoOwnerConsentFactsInput;
+  /** 轉租合約對包租案件的事實（MIL-211 資料段二甲）。與送簽用同一組事實，原因一致。只有轉租合約帶。 */
+  masterLease?: SubleaseMasterLeaseFacts;
   /** 委託管理合約的委託標的清單（MIL-212）。算現況確認附件頁的頁碼要用。其他合約類型不帶。 */
   mandateItems?: readonly MandateItem[];
   brokerChoice: BrokerChoice;
 }
 
-export async function buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, brokerChoice, mandateItems }: PractitionerPayloadInput): Promise<PractitionerPayload> {
+export async function buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, brokerChoice, mandateItems }: PractitionerPayloadInput): Promise<PractitionerPayload> {
   if (!routing.ok) throw new Error('分流條件無效時沒有指派資料');
   const resolution = getPracticeRegistry();
   const at = new Date().toISOString();
   const [options, printed, evaluation, annexReasons] = await Promise.all([
     loadSeatOptions(routing.facts, resolution, at),
     loadPrintedPractitioners(routing.facts, assignments, resolution),
-    evaluateSend({ routing: routing.facts, contractType: contract.contract_type, fields: contract.fields, assignments, at, leasingAuthority, coOwnerConsent }, resolution),
+    evaluateSend({ routing: routing.facts, contractType: contract.contract_type, fields: contract.fields, assignments, at, leasingAuthority, coOwnerConsent, masterLease }, resolution),
     // 現況確認附件頁缺少執業人員的簽署區域（MIL-71）。確認頁併入原因清單，與送簽時的檢查一致
     statusAnnexSendReasons(contract, mandateItems),
   ]);

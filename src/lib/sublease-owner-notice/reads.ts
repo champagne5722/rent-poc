@@ -1,0 +1,94 @@
+import type { OrgTx } from '../pg/with-tx';
+
+// 轉租簽約後通知屋主的狀態（MIL-211 資料段二甲）。給主辦組織的案件頁用，屋主與承租人讀不到這張表（org_isolation，沒有 member_read）。
+
+/** 法定通知期限：簽約後 30 日內（條例第 29 條第 3 項）。 */
+export const OWNER_NOTICE_DEADLINE_DAYS = 30;
+
+export interface SubleaseOwnerNoticeRecord {
+  id: string;
+  origin: 'contract_completed' | 'resend';
+  /** 排入寄送的時間。 */
+  queuedAt: string;
+  /** 寄出的時間，取自那一封信。還沒寄出或寄送失敗是 null。 */
+  sentAt: string | null;
+  recipientEmail: string;
+  subject: string;
+  bodyText: string;
+}
+
+export interface SubleaseOwnerNoticeStatus {
+  /** 轉租案件的目前合約已簽完，才有通知的義務。 */
+  applicable: boolean;
+  /** 簽完的日期（台北，YYYY-MM-DD）。取自案件的 `contract_completed` 事件。不適用時是 null。 */
+  completedOn: string | null;
+  /** 通知期限的最後一天（簽完日加 30 日）。 */
+  dueOn: string | null;
+  /** 至少有一封已經寄出。 */
+  notified: boolean;
+  /** 案件現在有沒有能收到通知的屋主（有效的 owner 成員）。 */
+  hasOwner: boolean;
+  /** 新的在前。 */
+  notices: SubleaseOwnerNoticeRecord[];
+}
+
+interface NoticeRow {
+  id: string;
+  origin: SubleaseOwnerNoticeRecord['origin'];
+  created_at: Date;
+  sent_at: Date | null;
+  recipient_email: string;
+  subject: string;
+  body_text: string;
+}
+
+/**
+ * 誰能呼叫：已在 `inOrgTx` 內，而且先 authorize 過 `sublease_owner_notice.read`。
+ * 查詢限定案件屬於目前組織。不是轉租案件、別的組織的案件、不存在，一律回 `applicable: false` 與空陣列。
+ */
+export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string): Promise<SubleaseOwnerNoticeStatus> {
+  const { rows } = await tx.query<{ completed_on: string | null; due_on: string | null; has_owner: boolean }>(
+    `SELECT to_char(d.completed_on, 'YYYY-MM-DD') AS completed_on,
+            to_char(d.completed_on + $2::int, 'YYYY-MM-DD') AS due_on,
+            EXISTS (SELECT 1 FROM org.case_members m WHERE m.org_id = k.org_id AND m.case_id = k.id AND m.relation = 'owner' AND m.valid_period @> now()) AS has_owner
+       FROM org.cases k
+       JOIN org.contracts c ON c.id = k.current_contract_id AND c.org_id = k.org_id AND c.case_id = k.id
+                           AND c.contract_type = 'sublease' AND c.status = 'completed'
+       LEFT JOIN LATERAL (
+         SELECT (e.occurred_at AT TIME ZONE 'Asia/Taipei')::date AS completed_on
+           FROM org.case_events e
+          WHERE e.org_id = k.org_id AND e.case_id = k.id AND e.type = 'contract_completed'
+          ORDER BY e.id DESC LIMIT 1) d ON true
+      WHERE k.id = $1 AND k.case_kind = 'sublease' AND k.org_id = current_setting('app.org_id', true)`,
+    [caseId, OWNER_NOTICE_DEADLINE_DAYS],
+  );
+  const head = rows[0];
+  if (!head) return { applicable: false, completedOn: null, dueOn: null, notified: false, hasOwner: false, notices: [] };
+  const { rows: noticeRows } = await tx.query<NoticeRow>(
+    `SELECT n.id, n.origin, n.created_at, e.sent_at, n.recipient_email, n.subject, n.body_text
+       FROM org.sublease_owner_notices n
+       JOIN org.notification_emails e ON e.org_id = n.org_id AND e.id = n.notification_email_id
+      WHERE n.sublease_case_id = $1 AND n.org_id = current_setting('app.org_id', true)
+      ORDER BY n.id DESC`,
+    [caseId],
+  );
+  const notices = noticeRows.map(
+    (r): SubleaseOwnerNoticeRecord => ({
+      id: r.id,
+      origin: r.origin,
+      queuedAt: r.created_at.toISOString(),
+      sentAt: r.sent_at ? r.sent_at.toISOString() : null,
+      recipientEmail: r.recipient_email,
+      subject: r.subject,
+      bodyText: r.body_text,
+    }),
+  );
+  return {
+    applicable: true,
+    completedOn: head.completed_on,
+    dueOn: head.due_on,
+    notified: notices.some((n) => n.sentAt !== null),
+    hasOwner: head.has_owner,
+    notices,
+  };
+}

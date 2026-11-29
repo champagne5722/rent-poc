@@ -187,9 +187,9 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     ],
     states: { lease: ALL_LEASE_STATES, management: [] },
   },
-  // 屋主報表：自己的、自己產出的。轉租案件的包租業者否，所有權人是
+  // 屋主報表：自己的、自己產出的。轉租案件的包租業者否，所有權人也否（MIL-211 資料段二甲）
   'report.read_owner': {
-    personas: [...hostReaders('self', 'managed'), 'self.lessor', 'managed.owner', 'managed.owner_viewer', 'sublease.owner'],
+    personas: [...hostReaders('self', 'managed'), 'self.lessor', 'managed.owner', 'managed.owner_viewer'],
     states: { lease: ALL_LEASE_STATES, management: [] },
   },
   // 擬約與送簽：代管案件的屋主否，承租人否
@@ -346,6 +346,15 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
   'case_member.manage': {
     personas: hostWriters('self', 'managed', 'sublease', 'mgmt'),
     states: { lease: OPEN_LEASE, management: ['draft', 'signing', 'active'] },
+  },
+  // 轉租簽約後通知屋主（MIL-211 資料段二甲）：只有轉租案件的主辦組織。屋主、承租人與其他成員一律否
+  'sublease_owner_notice.read': {
+    personas: hostReaders('sublease'),
+    states: { lease: ALL_LEASE_STATES, management: [] },
+  },
+  'sublease_owner_notice.send': {
+    personas: hostWriters('sublease'),
+    states: { lease: OPERATING, management: [] },
   },
 };
 

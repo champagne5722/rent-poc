@@ -5,6 +5,7 @@ import { getMandateItems } from './mandate-schedule/repository';
 import type { MandateItem } from './mandate-schedule';
 import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
+import { loadMasterLeaseSendFacts } from './master-lease-validity/facts';
 import { loadCoOwnerConsentFacts } from './ownership/consent-facts';
 import { loadLeasingAuthorityFacts } from './ownership/send-facts';
 import { loadBrokerChoice } from './practitioner-assignment/broker-guard';
@@ -57,6 +58,7 @@ export async function loadContractWizard(id: string): Promise<ContractWizardLoad
         stored: await getAssignments(tx, id),
         leasingAuthority: await loadLeasingAuthorityFacts(tx, contract),
         coOwnerConsent: await loadCoOwnerConsentFacts(tx, contract),
+        masterLease: await loadMasterLeaseSendFacts(tx, contract),
       };
     });
   } catch (error) {
@@ -73,6 +75,7 @@ export async function loadContractWizard(id: string): Promise<ContractWizardLoad
         assignments: read.stored.map(({ slot, entityId, practitionerId, partySignerId }) => ({ slot, entityId, practitionerId, partySignerId })),
         leasingAuthority: read.leasingAuthority,
         coOwnerConsent: read.coOwnerConsent,
+        masterLease: read.masterLease,
         brokerChoice: read.brokerChoice,
         ...(read.mandateItems ? { mandateItems: read.mandateItems } : {}),
       })
