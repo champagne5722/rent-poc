@@ -5,6 +5,7 @@ import { activateMandate, grantPropertyToPractice, seedPracticeOrg, type ActiveM
 import { UNITS_UNAVAILABLE_MESSAGE } from '../mandate-requests/messages';
 import { submitMandateRequest } from '../mandate-requests/owner-repository';
 import { withTx } from './database';
+import type { OrgTx } from './with-tx';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from './route-test-kit';
 import { newUlid } from './ulid';
 
@@ -29,8 +30,8 @@ beforeEach(async () => {
   await seedPracticeOrg(kit, { orgId: kit.orgA });
 });
 
-const asOwnerOrg = <T,>(fn: Parameters<typeof withTx<T>>[1]) => withTx({ kind: 'org', orgId: kit.orgB, partyId: WANG }, fn);
-const asPractice = <T,>(fn: Parameters<typeof withTx<T>>[1]) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
+const asOwnerOrg = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgB, partyId: WANG }, fn);
+const asPractice = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
 
 async function validMandate(validUntil?: string): Promise<{ granted: GrantedProperty; mandate: ActiveMandate }> {
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
