@@ -2,7 +2,7 @@
 // 並為 wizard 提供指派選項。只有這一層同時認得 practiceRegistry 與指派。
 //
 // 指派的來源（MIL-200）：合約掛在案件下時，指派存成案件成員（org.case_members 的席位欄）。
-// 沒有案件的舊合約仍用合約上的指派表（ADR-0021 決議 4 的過渡條件，刪除舊建約路徑時一併移除）。
+// 沒有案件的舊合約仍用合約上的指派表（ADR-0021 決議 4 的過渡條件，包租與轉租的舊路徑已在 MIL-211 資料段二乙關閉，自管租賃的舊路徑與既有合約仍用這張表，留給 MIL-235 剩下的項目）。
 // 兩種來源都由 repository 讀出同一個形狀，這裡的組裝邏輯不變。
 //
 // 簽章人員只從自家組織指派（ADR-0029 決議 3）：登錄查詢只回呼叫者自己組織的執業主體與人員，
@@ -283,22 +283,37 @@ function orderReasons(reasons: SendBlockReason[], seats: readonly PlannedSeat[])
   return reasons.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map(({ r }) => r);
 }
 
+/**
+ * 草稿預覽用：已指派而且查得到的席位印姓名、法定稱謂、執業主體，其餘留底線。不做資格檢查。
+ * `partyIds` 同樣以席位 rule_id 為鍵，給合約詳情查標章用（MIL-189）。
+ */
+export async function loadPrintedPractitionersWithParties(
+  routing: RoutingFacts,
+  assignments: readonly PractitionerAssignmentInput[],
+  resolution: PracticeRegistryResolution,
+): Promise<{ printed: Record<string, PrintedPractitioner>; partyIds: Record<string, string> }> {
+  const route = routeSignatures(routing);
+  const printed: Record<string, PrintedPractitioner> = {};
+  const partyIds: Record<string, string> = {};
+  if (route.kind !== 'sequence' || !resolution.available) return { printed, partyIds };
+  const seats = route.plan.seats.filter((s) => s.practitioner);
+  const resolved = await Promise.all(seats.map((s) => resolveSeat(routing, s, assignments, resolution.registry)));
+  for (const r of resolved) {
+    const p = printedOf(r);
+    if (!p) continue;
+    printed[r.seat.ruleId] = p;
+    if (r.candidate) partyIds[r.seat.ruleId] = r.candidate.partyId;
+  }
+  return { printed, partyIds };
+}
+
 /** 草稿預覽用：已指派而且查得到的席位印姓名、法定稱謂、執業主體，其餘留底線。不做資格檢查。 */
 export async function loadPrintedPractitioners(
   routing: RoutingFacts,
   assignments: readonly PractitionerAssignmentInput[],
   resolution: PracticeRegistryResolution,
 ): Promise<Record<string, PrintedPractitioner>> {
-  const route = routeSignatures(routing);
-  if (route.kind !== 'sequence' || !resolution.available) return {};
-  const seats = route.plan.seats.filter((s) => s.practitioner);
-  const resolved = await Promise.all(seats.map((s) => resolveSeat(routing, s, assignments, resolution.registry)));
-  const printed: Record<string, PrintedPractitioner> = {};
-  for (const r of resolved) {
-    const p = printedOf(r);
-    if (p) printed[r.seat.ruleId] = p;
-  }
-  return printed;
+  return (await loadPrintedPractitionersWithParties(routing, assignments, resolution)).printed;
 }
 
 /** 委託管理合約的受託人必須有代管業別（營業項目 H706011）且業別已驗證（P0-11）。 */
