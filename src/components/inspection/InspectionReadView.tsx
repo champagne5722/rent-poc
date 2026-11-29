@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Alert, Descriptions, Flex, Tag, Typography } from 'antd';
 import { formatTaipei } from '@/lib/case-display';
 import type { CaseMemberRecord } from '@/lib/case-store/types';
@@ -9,29 +10,45 @@ import {
   INSPECTION_STATE_TAG_COLORS,
   INSPECTION_TEXT,
   METER_FIELD_LABELS,
+  MOVE_OUT_TEXT,
   SUPPLEMENT_SIDE_LABELS,
   SUPPLEMENT_STANCE_LABELS,
 } from '@/lib/labels/inspection-labels';
 import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
 import { REPAIR_RESPONSIBILITY_LABELS } from '@/lib/types';
 import { tenantConfirmationRows } from './confirmation-status';
+import DemandNoticeList from './DemandNoticeList';
 import InspectionPhotoGrid from './InspectionPhotoGrid';
+import MoveOutComparison from './MoveOutComparison';
 import styles from './inspection.module.css';
 
 // 已送出與已確認的點交紀錄，唯讀顯示（MIL-135 畫面段）：內容、照片、承租人的確認、補充紀錄。
 // 承租人不上線時只寫「等待承租人確認」。這裡沒有代為確認的按鈕，也沒有任何自動確認的說法。
 // 補充紀錄的列表同時放出租人與承租人的，每筆標明是哪一方，不同意另外標出。
+// 退租點交（MIL-136）多顯示：與入住點交的逐列對照、催告紀錄、視為完成的依據。
+// 視為完成不是承租人確認：狀態標籤用警告色，並寫明依據的催告。畫面沒有自動確認或自動視為完成的說法。
 
 export interface InspectionReadViewProps {
   caseId: string;
   view: InspectionView;
   members: readonly Pick<CaseMemberRecord, 'partyId' | 'displayName' | 'relation' | 'validUntil'>[];
+  /** 案件現在的狀態。退租點交確認後，案件是否還在退租中會影響提示。 */
+  caseState?: string;
+  /** 代管租賃、包租與轉租案件：確認之後要等點交證明完成，案件才進結算中。 */
+  awaitsCertificate?: boolean;
+  /** 催告列表下方的控制項（記催告、標記視為完成）。唯讀時不傳。 */
+  demandActions?: ReactNode;
+  /** 點交證明的位置。MIL-138 畫面段在這裡放證明的狀態。 */
+  certificateSlot?: ReactNode;
 }
 
 const meterText = (value: number | null): string => (value === null ? '未填' : `${value} 度`);
 
-export default function InspectionReadView({ caseId, view, members }: InspectionReadViewProps) {
-  const { record, photos, supplements, confirmations, progress } = view;
+export default function InspectionReadView({ caseId, view, members, caseState, awaitsCertificate = false, demandActions, certificateSlot }: InspectionReadViewProps) {
+  const { record, photos, supplements, confirmations, progress, demand, comparison } = view;
+  const moveOut = record.kind === 'move_out';
+  const deemedNotice = record.deemedNoticeId ? demand.notices.find((n) => n.id === record.deemedNoticeId) : undefined;
+  const waitsForCertificate = moveOut && record.state === 'confirmed' && awaitsCertificate && caseState === 'move_out';
   const recordPhotos = photos.filter((p) => p.supplementId === null);
   const photosOfSupplement = (supplementId: string): InspectionPhoto[] => photos.filter((p) => p.supplementId === supplementId);
   const tenants = tenantConfirmationRows(members, confirmations);
@@ -42,12 +59,38 @@ export default function InspectionReadView({ caseId, view, members }: Inspection
         <Tag color={INSPECTION_STATE_TAG_COLORS[record.state]}>{INSPECTION_STATE_LABELS[record.state]}</Tag>
         {record.submittedAt && <Typography.Text type="secondary">送出時間：{formatTaipei(record.submittedAt)}</Typography.Text>}
         {record.confirmedAt && <Typography.Text type="secondary">確認時間：{formatTaipei(record.confirmedAt)}</Typography.Text>}
+        {record.deemedCompletedAt && (
+          <Typography.Text type="secondary">
+            {MOVE_OUT_TEXT.deemedAt}：{formatTaipei(record.deemedCompletedAt)}
+          </Typography.Text>
+        )}
       </Flex>
 
       {record.state === 'pending_lessee_confirmation' && (
         <Alert type="info" showIcon title={INSPECTION_TEXT.waitingTitle} description={INSPECTION_TEXT.waitingDetail} />
       )}
-      {record.state === 'confirmed' && <Alert type="success" showIcon title={INSPECTION_TEXT.confirmedTitle} description={INSPECTION_TEXT.confirmedDetail} />}
+      {record.state === 'confirmed' && !waitsForCertificate && (
+        <Alert type="success" showIcon title={INSPECTION_TEXT.confirmedTitle} description={INSPECTION_TEXT.confirmedDetail} />
+      )}
+      {waitsForCertificate && <Alert type="info" showIcon title={MOVE_OUT_TEXT.awaitCertificateTitle} description={INSPECTION_TEXT.confirmedDetail} />}
+      {record.state === 'deemed_completed' && (
+        <Alert
+          type="warning"
+          showIcon
+          title={MOVE_OUT_TEXT.deemedTitle}
+          description={
+            <Flex vertical gap="var(--space-xxs)">
+              {deemedNotice && (
+                <span>
+                  {MOVE_OUT_TEXT.deemedBasis}：{MOVE_OUT_TEXT.demandNoticedLabel} {deemedNotice.noticedOn}，{MOVE_OUT_TEXT.demandDeadlineLabel} {deemedNotice.deadlineOn}
+                </span>
+              )}
+              <span>{MOVE_OUT_TEXT.deemedDetail}</span>
+            </Flex>
+          }
+        />
+      )}
+      {waitsForCertificate && certificateSlot}
 
       <Descriptions
         column={1}
@@ -93,6 +136,8 @@ export default function InspectionReadView({ caseId, view, members }: Inspection
         </Flex>
       </section>
 
+      {moveOut && comparison && <MoveOutComparison idPrefix={record.id} data={comparison} />}
+
       <section aria-labelledby={`${record.id}-photos-title`}>
         <Flex vertical gap="small">
           <h3 id={`${record.id}-photos-title`} className="type-section-title">
@@ -130,6 +175,15 @@ export default function InspectionReadView({ caseId, view, members }: Inspection
                 </li>
               ))}
             </ul>
+          </Flex>
+        </section>
+      )}
+
+      {moveOut && record.state !== 'draft' && (
+        <section aria-labelledby={`${record.id}-demand-title`}>
+          <Flex vertical gap="middle">
+            <DemandNoticeList notices={demand.notices} titleId={`${record.id}-demand-title`} />
+            {demandActions}
           </Flex>
         </section>
       )}

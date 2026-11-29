@@ -4,7 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { App as AntApp, Alert, Button, Flex, Input, Modal, Select, Typography } from 'antd';
 import { MAX_PHOTOS_PER_RECORD } from '@/lib/inspection-records/content';
 import type { InspectionView } from '@/lib/inspection-records/types';
-import { INSPECTION_TEXT, METER_FIELD_LABELS } from '@/lib/labels/inspection-labels';
+import { INSPECTION_KIND_TEXT, INSPECTION_TEXT, METER_FIELD_LABELS } from '@/lib/labels/inspection-labels';
 import { REPAIR_RESPONSIBILITY_LABELS } from '@/lib/types';
 import {
   errorSummary,
@@ -21,11 +21,12 @@ import {
   type DraftForm,
 } from './form-state';
 import InspectionPhotoGrid from './InspectionPhotoGrid';
+import MoveOutComparison from './MoveOutComparison';
 import { removeDraftPhoto, saveDraft, submitInspection, uploadDraftPhoto } from './inspection-api';
 import { checkPhotoFile } from './photo-check';
 import styles from './inspection.module.css';
 
-// 入住點交的草稿表單（MIL-135 畫面段）：點交日期、電表、瓦斯表、水表（選填）、設備逐列狀態與備註、整體備註、照片。
+// 入住與退租點交的草稿表單（MIL-135、MIL-136 畫面段）。退租點交在設備列下方多一區與入住點交的逐列對照：點交日期、電表、瓦斯表、水表（選填）、設備逐列狀態與備註、整體備註、照片。
 // 儲存草稿與送出都先在這裡檢查格式。送出前的必填欄位與伺服器的 missingForSubmit 同一組規則，伺服器仍是最後一道檢查。
 // 欄位錯誤在離開欄位或按下按鈕後才顯示（F8），並用 aria-describedby 關聯。送出前用確認視窗寫明送出後不能修改。
 
@@ -296,6 +297,8 @@ export default function InspectionDraftForm({ caseId, view, onChanged, onReload 
         </Flex>
       </section>
 
+      {record.kind === 'move_out' && view.comparison && <MoveOutComparison idPrefix={scope} data={view.comparison} draft />}
+
       <div className={styles.field}>
         <label htmlFor={fieldId(scope, 'note')} className={styles.fieldLabel}>
           {INSPECTION_TEXT.note}
@@ -343,7 +346,7 @@ export default function InspectionDraftForm({ caseId, view, onChanged, onReload 
 
       <Modal
         open={confirmOpen}
-        title={INSPECTION_TEXT.submitConfirmTitle}
+        title={INSPECTION_KIND_TEXT[record.kind].submitConfirmTitle}
         okText={INSPECTION_TEXT.submitConfirmOk}
         cancelText={INSPECTION_TEXT.submitConfirmCancel}
         confirmLoading={busy === 'submit'}
