@@ -95,13 +95,14 @@ describe('建約時的範本綁定與條款快照', () => {
     await setStatus(contract.id, 'awaiting_tenant');
     const sent = await load(contract.id);
     const clauses = buildContractClauses(sent.fields);
-    expect(clauses[7]).toEqual({ title: '第八條　寵物飼養', body: findClause('pet')!.body });
-    expect(clauses[7].body).not.toContain('改版後');
+    // 範本 v5 起第一條是契約審閱期（MIL-242），所以勾選的條款是第九條
+    expect(clauses[8]).toEqual({ title: '第九條　寵物飼養', body: findClause('pet')!.body });
+    expect(clauses[8].body).not.toContain('改版後');
   });
 
-  it('沒勾任何條款的合約條款區維持九條', async () => {
+  it('沒勾任何條款的合約條款區是十條（範本 v5 第一條是契約審閱期，MIL-242）', async () => {
     const contract = await seedDraft(contractFields(bindTemplate()));
-    expect(buildContractClauses(contract.fields)).toHaveLength(9);
+    expect(buildContractClauses(contract.fields)).toHaveLength(10);
   });
 });
 
@@ -179,7 +180,7 @@ describe('範本 v1 草稿升到 v2', () => {
       { name: '洗衣機', quantity: 1, repair: 'landlord', note: '' },
     ]);
     expect(upgraded.fields.equipment).toBeUndefined();
-    expect(buildContractClauses(upgraded.fields)[4].body).toContain('詳如附件');
+    expect(buildContractClauses(upgraded.fields)[5].body).toContain('詳如附件');
     expect(upgradeNotice(upgraded.fields).hasUpgrade).toBe(false);
 
     // 其他 v1 合約不受影響

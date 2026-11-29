@@ -5,6 +5,7 @@ import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { getContract, listContractEvents } from '../contracts';
 import { withTx } from '../pg/database';
 import { newUlid } from '../pg/ulid';
@@ -70,6 +71,8 @@ async function seed(status: ContractStatus, taskRef: string | null = null) {
       [id, status, JSON.stringify(FIELDS)],
     ),
   );
+  // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日。只有草稿能記錄交付日，也只有草稿要送簽
+  if (status === 'draft') await deliverContractAs(kit.orgA, id);
   const subject = { type: 'contract', id } as const;
   const progress = taskRef !== null ? PROGRESS_OF[status] : undefined;
   if (taskRef !== null && progress) {

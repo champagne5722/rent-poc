@@ -25,6 +25,8 @@ function makeContract(o: MakeOptions = {}): Contract {
     property_id: null,
     contract_type: 'lease',
     derived_from: null,
+    review_delivered_on: null,
+    review_delivered_at: null,
     status: o.status ?? 'draft',
     fields: {
       landlordName: '林房東',

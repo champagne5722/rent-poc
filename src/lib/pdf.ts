@@ -265,6 +265,8 @@ function signatureBlockLines(
 export interface LeasePdfAttachments {
   /** 要印的現況確認附件。null 或沒有帶代表不印附件頁。 */
   statusAnnex?: StatusAnnex | null;
+  /** 交付契約全文的日期（MIL-242）。範本 v5 起的審閱期條文印它。 */
+  reviewDeliveredOn?: string | null;
 }
 
 /**
@@ -295,7 +297,7 @@ export async function generateContractPdfWithPages(
   w.text('茲因房屋租賃事宜，雙方合意訂立本契約，約款如下：', BODY_SIZE, { gapAfter: 10 });
 
   // 條款區：範本條款＋建約時勾選的選用條款快照，條號連號（見 contract-clauses.ts）
-  for (const clause of buildContractClauses(fields)) {
+  for (const clause of buildContractClauses(fields, attachments.reviewDeliveredOn)) {
     w.text(clause.title, 12, { gapAfter: 2 });
     w.text(clause.body, BODY_SIZE, { indent: 14, gapAfter: 8 });
   }

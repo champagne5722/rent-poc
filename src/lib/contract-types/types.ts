@@ -52,6 +52,11 @@ export interface ContractAttachments {
    * 但要不要印取決於合約狀態與分流條件（statusAnnexOf），所以由呼叫端算好傳入。null 代表不印。
    */
   statusAnnex?: StatusAnnex | null;
+  /**
+   * 交付契約全文的日期（MIL-242，YYYY-MM-DD，台北日期）。存在合約的 review_delivered_on 欄位，不在 `fields`，
+   * 所以由呼叫端傳入。審閱期條文印它，沒有時委託管理的條文留底線，租賃與轉租不印那一句。
+   */
+  reviewDeliveredOn?: string | null;
 }
 
 export interface InitialFieldsInput {

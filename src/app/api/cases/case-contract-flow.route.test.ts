@@ -12,6 +12,7 @@ import { POST as createProperty } from '../properties/route';
 import { PUT, DELETE } from '../contracts/[id]/route';
 import { POST as copy } from '../contracts/[id]/copy/route';
 import { POST as send } from '../contracts/[id]/send/route';
+import { deliverDraft } from '../contracts/review-delivery-test-kit';
 import { POST as voidContract } from '../contracts/[id]/void/route';
 import { POST as create } from '../contracts/route';
 
@@ -77,6 +78,8 @@ async function newDraft(fields: Record<string, unknown> = READY_FIELDS): Promise
   expect(res.status).toBe(201);
   const contractId = (await json(res)).data.id;
   await PUT(req('PUT', { fields, signature_fields: SIGNATURE_FIELDS }), ctx(contractId));
+  // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日。本檔測的是案件訂閱合約，所以先交付
+  await deliverDraft(contractId);
   const caseId = await caseIdOfContract(contractId);
   return { contractId, caseId };
 }
@@ -198,6 +201,7 @@ describe('案件訂閱合約', () => {
     const { events } = await readCase(caseId!);
     expect(events.at(-1)).toMatchObject({ type: 'contract_attached', payload: { contractId: newId, derivedFrom: contractId } });
 
+    await deliverDraft(newId);
     expect((await send(req('POST'), ctx(newId))).status).toBe(200);
     const { record, members } = await readCase(caseId!);
     expect(record?.state).toBe('signing');
@@ -210,6 +214,7 @@ describe('案件訂閱合約', () => {
     await send(req('POST'), ctx(contractId));
     await voidContract(req('POST'), ctx(contractId));
     const newId = (await json(await copy(req('POST'), ctx(contractId)))).data.id;
+    await deliverDraft(newId);
     await send(req('POST'), ctx(newId));
     // 舊合約已撤回，簽署任務結束，再來的事件被簽署模組擋下，案件維持 signing
     await mockAdvance(contractId, 'completed');

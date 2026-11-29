@@ -5,6 +5,7 @@ import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { getContract, listContractEvents } from '../contracts';
 import { withTx } from '../pg/database';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
@@ -86,6 +87,7 @@ async function newDraft() {
       JSON.stringify(FIELDS),
     ]),
   );
+  await deliverContractAs(kit.orgA, id); // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
   return { type: 'contract', id } as const;
 }
 

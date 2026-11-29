@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { App as AntApp } from 'antd';
 import { describe, expect, it, vi } from 'vitest';
 import { MANDATOR_CONTACT_FIELD_LABELS, MANDATOR_CONTACT_TEXT } from '@/lib/labels/mandator-contact-labels';
+import { MANDATOR_CONTACT_REVIEW_NOTE } from '@/lib/labels/review-period-labels';
 import type { MandatorContactView } from '@/lib/mandator-contact-rules';
 import { MandatorContactPanelBody, type Feedback, type PanelLoad } from './MandatorContactPanel';
 
@@ -45,6 +46,8 @@ describe('委託人資料卡', () => {
     expect(html).toMatch(/儲\s?存/);
     expect(html).toContain('type="submit"');
     expect(html).toContain(MANDATOR_CONTACT_TEXT.editableNote);
+    // 委託人改聯絡資料會清空交付日（MIL-242），表單提示業者要重新記錄
+    expect(html).toContain(MANDATOR_CONTACT_REVIEW_NOTE);
     expect(html).not.toContain('甲方');
   });
 
@@ -68,6 +71,7 @@ describe('委託人資料卡', () => {
     const html = render({ status: 'ready', view: { ...FILLED, editable: false } });
     expect(html).toContain(FILLED.contact.phone);
     expect(html).toContain(MANDATOR_CONTACT_TEXT.readOnlyNote);
+    expect(html).not.toContain(MANDATOR_CONTACT_REVIEW_NOTE);
     expect(html).not.toContain('<textarea');
     expect(html).not.toContain('type="submit"');
   });

@@ -1,0 +1,55 @@
+import { NextRequest } from 'next/server';
+import { authorizeIgnoringState } from '@/lib/authorize';
+import { appendAudit } from '@/lib/audit';
+import { getContract, setReviewDelivery } from '@/lib/contracts';
+import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
+import { jsonError, jsonOk } from '@/lib/http';
+import { inOrgTx, readJson } from '@/lib/org-route';
+import { reviewDeliveryDateIssue, reviewSignableOn } from '@/lib/review-period';
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const NOT_DRAFT = '僅草稿可記錄交付日；已送簽的合約請先撤回';
+
+// 記錄交付契約全文的日期（MIL-242，審閱期）。業者把契約全文交給對方之後，在草稿填交付的日期（台北日期）。
+// 滿三個曆日才能線上送簽，閘門在送簽前的檢查（合約訂閱者的 beforeSend），不在這裡。
+// - 日期由業者填，不得晚於今天：契約可能已在平台外交付，平台記錄業者聲明的日期。
+// - 填寫的時間與填寫的人由資料庫的觸發器寫。請求裡的其他欄位（含任何時間）一律不看。
+// - 只有草稿能填。草稿的內容改動後交付日由觸發器清空，要重新交付。
+// - 租賃、轉租、委託管理受閘門管。包租也能記錄，但不擋送簽。
+export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
+  const id = await contractIdOf(params);
+  if (!id) return contractNotFound();
+  const body = await readJson(request);
+  if (!isRecord(body)) return jsonError(400, '請求內容格式有誤');
+  const issue = reviewDeliveryDateIssue(body.delivered_on, new Date());
+  if (issue) return jsonError(400, issue, 'review_delivery_date_invalid');
+  const deliveredOn = body.delivered_on as string;
+
+  return inOrgTx(async (tx) => {
+    await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
+    const locked = await getContract(tx, id, 'update');
+    if (!locked) return contractNotFound();
+    if (locked.status !== 'draft') return jsonError(409, NOT_DRAFT);
+    if (!(await setReviewDelivery(tx, id, deliveredOn))) return jsonError(409, NOT_DRAFT);
+    // 同一天再填一次是空操作，不重複寫稽核事件
+    if (locked.review_delivered_on !== deliveredOn) {
+      // payload 不放姓名、地址、租金：canonical 寫入後刪不掉（ADR-0019 決議 5）
+      await appendAudit(tx, {
+        action: 'contract.review_delivery',
+        object: { type: 'contract', id },
+        payload: { deliveredOn },
+      });
+    }
+    const saved = await getContract(tx, id);
+    return jsonOk({
+      data: {
+        id,
+        review_delivered_on: saved?.review_delivered_on ?? deliveredOn,
+        review_delivered_at: saved?.review_delivered_at ?? null,
+        review_signable_on: reviewSignableOn(deliveredOn),
+      },
+    });
+  });
+}

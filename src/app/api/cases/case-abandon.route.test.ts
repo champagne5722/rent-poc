@@ -11,6 +11,7 @@ import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, nextAnchorKey, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';
+import { deliverDraft } from '../contracts/review-delivery-test-kit';
 import { POST as postContract } from '../contracts/route';
 import { POST as copyContract } from '../contracts/[id]/copy/route';
 import { DELETE as deleteContract, PUT as putContract } from '../contracts/[id]/route';
@@ -144,6 +145,8 @@ async function selfManagedDraft(): Promise<Draft> {
   expect(res.status).toBe(201);
   const contractId = (await json(res)).data.id as string;
   expect((await putContract(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }), ids(contractId))).status).toBe(200);
+  // 線上送簽要有交付日並滿三個曆日（MIL-242）。在最後一次改動之後記錄
+  await deliverDraft(contractId);
   // 自管路徑的回應沒有案件 ID，從合約讀
   const [caseRow] = await rowsOf<{ case_id: string | null }>(kit.orgA, 'SELECT case_id FROM org.contracts WHERE id = $1', [contractId]);
   expect(caseRow.case_id).not.toBeNull();

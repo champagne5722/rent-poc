@@ -7,7 +7,9 @@
 // 公告的選項（□…□…）存在 `fields.terms`，沒填的用 lease-family-terms.ts 的預設值，預設值待法務確認（MIL-62）。
 //
 // 不得記載事項十點不另成條文，而是用測試守住：條文不得含這十種記載，並且正面寫出相反的記載（見測試）。
-// 審閱期：公告要求審閱期間至少三日，第一條寫明承租人的審閱權利。系統不強制審閱期（MIL-199 決議 8），待法務確認。
+// 審閱期：公告要求審閱期間至少三日，第一條寫明承租人的審閱權利。MIL-242 起系統強制審閱期：業者記錄交付契約全文的日期，
+// 滿三個曆日才能線上送簽（review-period.ts），第一條印交付日。交付日存在合約欄位 review_delivered_on，不在 `fields`。
+// 這一條的文字改動，法務審閱的旗標維持未審閱，待法務確認。
 // 附件：現況確認書是附件一，內容存在 `fields.statusAnnex`，PDF 排在簽署欄之後。公告附件二（同意轉租範圍）與
 // 附件三（修繕項目及範圍）收在第十一條的條文裡，不另做表單頁。
 // 範本 v1 是未經法務審閱的版本（legalReviewed=false），正式金鑰下無法送簽。
@@ -15,7 +17,7 @@
 // 當事人稱謂照公告原文：包租業與承租人，包租契約的出租人稱原出租人。文件上不印「甲方」「乙方」（ADR-0030 決議 7）。
 // 只有純函式與字串（不碰 fs / pdf-lib），所以 client 端的 wizard 也能引用，PDF 與確認頁吃同一份。
 
-import { blank, fmtDate, fmtMoney } from './contract-clauses';
+import { blank, fmtDate, fmtMoney, reviewDeliveryText } from './contract-clauses';
 import {
   depositMonthsText,
   resolveLeaseFamilyTerms,
@@ -100,7 +102,7 @@ function masterLeaseTermText(f: SubleaseContractFields): string {
   return '';
 }
 
-function specs(f: SubleaseContractFields): ClauseSpec[] {
+function specs(f: SubleaseContractFields, reviewDeliveredOn: string | null | undefined): ClauseSpec[] {
   const t: ResolvedLeaseFamilyTerms = resolveLeaseFamilyTerms(f.terms);
   const scopeText = t.scope === 'whole' ? '全部' : `一部：${blank(t.scopeNote)}`;
   const notarized = t.notarization === 'agreed';
@@ -112,6 +114,8 @@ function specs(f: SubleaseContractFields): ClauseSpec[] {
       body: paragraphs(
         `住宅轉租契約（以下簡稱本契約）於${LESSEE}簽署前，${LESSEE}得攜回審閱，契約審閱期間至少三日。`,
         `${OPERATOR}不得要求${LESSEE}拋棄審閱期間。`,
+        // 交付日（MIL-242）：有記錄才印這一句。沒有記錄時條文與原本相同，已簽的合約不變
+        ...(reviewDeliveredOn ? [reviewDeliveryText(LESSEE, reviewDeliveredOn)] : []),
       ),
     },
     // 2
@@ -369,11 +373,11 @@ function specs(f: SubleaseContractFields): ClauseSpec[] {
  * 條文：標題已含條號，並帶公告的點次。欄位進、條文出。
  * 沒有選用條款，也沒有範本以外的結尾條款：其他約定事項收在第二十二條，所以條號永遠與公告的點次相同。
  */
-export function buildSubleaseNoticeClauses(fields: SubleaseContractFields): NoticeClause[] {
-  return numberClauses(specs(fields), '應記載事項');
+export function buildSubleaseNoticeClauses(fields: SubleaseContractFields, reviewDeliveredOn?: string | null): NoticeClause[] {
+  return numberClauses(specs(fields, reviewDeliveredOn), '應記載事項');
 }
 
 /** 與其他合約類型一致的入口，PDF 與確認頁用。 */
-export function buildSubleaseClauses(fields: SubleaseContractFields): { title: string; body: string }[] {
-  return buildSubleaseNoticeClauses(fields).map(({ title, body }) => ({ title, body }));
+export function buildSubleaseClauses(fields: SubleaseContractFields, reviewDeliveredOn?: string | null): { title: string; body: string }[] {
+  return buildSubleaseNoticeClauses(fields, reviewDeliveredOn).map(({ title, body }) => ({ title, body }));
 }

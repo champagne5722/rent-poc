@@ -23,6 +23,7 @@ import { POST as voidContract } from './[id]/void/route';
 import { POST as webhook } from '../webhooks/dottedsign/route';
 import { GET as health } from '../health/route';
 import { POST as create } from './route';
+import { deliverDraft } from './review-delivery-test-kit';
 
 // 簽署模組把文件寫在 DATA_DIR。換成暫存目錄，測試不碰 repo 的 data/
 vi.mock('@/lib/db', async (importOriginal) => {
@@ -88,6 +89,8 @@ async function readyDraft(): Promise<string> {
   const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId }) }));
   const id = (await json(res)).data.id;
   await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }), ctx(id));
+  // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
+  await deliverDraft(id);
   return id;
 }
 

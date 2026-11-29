@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createContractSubscriber } from '../contract-signing';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { getContract } from '../contracts';
 import { sha256Hex, type FileStore } from '../file-store';
 import { createLocalFileStore } from '../file-store/local-file-store';
@@ -88,6 +89,7 @@ async function newDraft(orgId = kit.orgA) {
       JSON.stringify(FIELDS),
     ]),
   );
+  await deliverContractAs(orgId, id); // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
   return { type: 'contract', id } as const;
 }
 

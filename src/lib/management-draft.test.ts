@@ -47,7 +47,7 @@ describe('mergeManagementDraft', () => {
     expect(next.manager).toMatchObject({ name: '管理人員', certificateNo: '112內授營100001', phone: '02' });
     expect(Object.keys(next.units ?? {})).toEqual(['p1']);
     expect(next.units?.p1).toMatchObject({ buildingNo: '10001', platformVerified: true, hasSeizure: false });
-    expect(next.managementTerms?.reviewProvidedAt).toBeUndefined();
+    expect((next.managementTerms as Record<string, unknown> | undefined)?.reviewProvidedAt).toBeUndefined();
   });
 
   it('不認得的報酬形式變成空值', () => {

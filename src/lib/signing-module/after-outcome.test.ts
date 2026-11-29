@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createContractSubscriber } from '../contract-signing';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { createContract, getContract } from '../contracts';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { withTx } from '../pg/database';
@@ -80,6 +81,7 @@ async function setup(afterOutcome: NonNullable<SigningSubscriber['afterOutcome']
       } as ContractFields,
     }),
   );
+  await deliverContractAs(kit.orgA, id); // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
   const subject = { type: 'contract', id } as const;
   const signing = createSigningModule({
     provider: createMockProvider(),
@@ -143,6 +145,7 @@ describe('afterOutcome', () => {
         fields: { landlordName: '林房東', landlordEmail: 'landlord@example.com', tenantName: '王租客', tenantEmail: 'tenant@example.com' } as ContractFields,
       }),
     );
+    await deliverContractAs(kit.orgA, id); // 審閱期（MIL-242）
     const subject = { type: 'contract', id } as const;
     const base = createContractSubscriber();
     const signing = createSigningModule({

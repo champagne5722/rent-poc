@@ -22,13 +22,13 @@ export async function statusAnnexPageMap(contract: Contract, mandateItems?: read
     const renderer = contractPdfRenderer(type);
     if (!renderer) return undefined;
     const statusAnnex = statusAnnexOf(contract.status, type, contract.fields);
-    return (await renderer.renderWithPages(contract.fields, {}, { statusAnnex, mandateItems: mandateItems ? [...mandateItems] : [] })).pages;
+    return (await renderer.renderWithPages(contract.fields, {}, { statusAnnex, mandateItems: mandateItems ? [...mandateItems] : [], reviewDeliveredOn: contract.review_delivered_on })).pages;
   }
   if ((type !== 'lease' && type !== 'sublease') || !statusAnnexRequired(contract.fields.routing, type)) return undefined;
   const renderer = contractPdfRenderer(type);
   if (!renderer) return undefined;
   const statusAnnex = statusAnnexOf(contract.status, type, contract.fields);
-  return (await renderer.renderWithPages(contract.fields, {}, { statusAnnex })).pages;
+  return (await renderer.renderWithPages(contract.fields, {}, { statusAnnex, reviewDeliveredOn: contract.review_delivered_on })).pages;
 }
 
 /** 附件頁缺少簽署區域的送簽前原因。不必附附件的合約、分流條件有問題的合約回空陣列（那些原因另有檢查列出）。 */

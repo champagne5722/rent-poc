@@ -31,12 +31,15 @@ interface ContractRow {
   signature_fields: SignatureField[];
   declined_reason: string | null;
   derived_from: string | null;
+  // date 欄位在 SQL 轉成 YYYY-MM-DD 字串：pg 會把 date 讀成本機時區的 Date，日期會差一天
+  review_delivered_on: string | null;
+  review_delivered_at: Date | null;
   created_at: Date;
   updated_at: Date | null;
 }
 
 const COLUMNS =
-  'id, property_id, contract_type, status, fields, signature_fields, declined_reason, derived_from, created_at, updated_at';
+  "id, property_id, contract_type, status, fields, signature_fields, declined_reason, derived_from, to_char(review_delivered_on, 'YYYY-MM-DD') AS review_delivered_on, review_delivered_at, created_at, updated_at";
 
 function toContract(row: ContractRow): Contract {
   // 欄位形狀由 contract_type 決定（MIL-73）。資料庫的 CHECK 與 createContract 保證兩者一致，
@@ -51,6 +54,8 @@ function toContract(row: ContractRow): Contract {
     signature_fields: row.signature_fields,
     declined_reason: row.declined_reason,
     derived_from: row.derived_from,
+    review_delivered_on: row.review_delivered_on,
+    review_delivered_at: row.review_delivered_at ? row.review_delivered_at.toISOString() : null,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at ? row.updated_at.toISOString() : null,
   } as Contract;
@@ -182,6 +187,21 @@ export async function saveDraft(
     `UPDATE org.contracts SET fields = $2::jsonb, signature_fields = $3::jsonb, updated_at = now()
       WHERE id = $1 AND status = 'draft' RETURNING id`,
     [id, JSON.stringify(next.fields), JSON.stringify(next.signature_fields)],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * 記錄或清除草稿的交付日（MIL-242）。只有草稿能寫，回傳有沒有寫到。
+ * 填寫的時間與填寫的人由資料庫的觸發器 contracts_review_delivery_guard 寫：呼叫端傳不進來。
+ * 日期不得晚於台北日期的今天，也由觸發器擋（23514）。呼叫端先用 reviewDeliveryDateIssue 檢查並回 400。
+ * 呼叫端先用 getContract(tx, id, 'update') 鎖住並確認狀態與合約類型。
+ */
+export async function setReviewDelivery(tx: OrgTx, id: string, deliveredOn: string | null): Promise<boolean> {
+  const { rows } = await tx.query(
+    `UPDATE org.contracts SET review_delivered_on = $2::date, updated_at = now()
+      WHERE id = $1 AND org_id = current_setting('app.org_id', true) AND status = 'draft' RETURNING id`,
+    [id, deliveredOn],
   );
   return rows.length > 0;
 }

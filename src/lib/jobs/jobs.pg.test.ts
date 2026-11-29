@@ -4,7 +4,7 @@ import path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { createContractSubscriber } from '../contract-signing';
-import { getContract } from '../contracts';
+import { getContract, setReviewDelivery } from '../contracts';
 import { pgDriver } from '../pg/drivers';
 import { createPgTestDatabase, type PgTestDatabase } from '../pg/pg-database-kit';
 import { newUlid } from '../pg/ulid';
@@ -25,11 +25,14 @@ describe.skipIf(!adminUrl)('job 的認領（真實 PostgreSQL）', () => {
   let withTx: WithTx;
   let dataDir: string;
   const orgA = newUlid();
+  const partyA = newUlid();
 
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 6);
     withTx = createWithTx(pgDriver(dbh.pool));
     await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${orgA}', 'A', 'owner'); RESET ROLE`);
+    // 審閱期（MIL-242）：交付日的填寫人要是真實的 party
+    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.parties (id, email, display_name) VALUES ('${partyA}', 'jobs-a@example.com', '測試'); RESET ROLE`);
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobs-pg-'));
   });
   afterAll(async () => {
@@ -78,6 +81,8 @@ describe.skipIf(!adminUrl)('job 的認領（真實 PostgreSQL）', () => {
     await inA((tx) =>
       tx.query(`INSERT INTO org.contracts (id, org_id, fields) VALUES ($1, current_setting('app.org_id', true), $2::jsonb)`, [id, JSON.stringify(FIELDS)]),
     );
+    // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
+    await withTx({ kind: 'org', orgId: orgA, partyId: partyA }, (tx) => setReviewDelivery(tx, id, '2026-01-01'));
     const subject = { type: 'contract', id } as const;
     await moduleWith(async () => ({ taskRef })).send(subject, document, signers);
     return subject;

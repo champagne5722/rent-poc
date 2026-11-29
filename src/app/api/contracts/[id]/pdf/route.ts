@@ -39,7 +39,7 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
   const printed = routing.ok ? await loadPrintedPractitioners(routing.facts, assignments, getPracticeRegistry()) : {};
   // 現況確認附件：草稿依分流條件印，送簽後只印凍結的內容（舊的包租合約沒有內容就不印）
   const statusAnnex = statusAnnexOf(contract.status, contract.contract_type, contract.fields);
-  const pdf = await renderer.render(contract.fields, printed, { mandateItems, statusAnnex });
+  const pdf = await renderer.render(contract.fields, printed, { mandateItems, statusAnnex, reviewDeliveredOn: contract.review_delivered_on });
   return new Response(Buffer.from(pdf), {
     headers: {
       'Content-Type': 'application/pdf',

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createContract, getContract, saveDraft } from '../contracts';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { withTx } from '../pg/database';
 import { createVerifiedProperty } from '../ownership/test-kit';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
@@ -79,9 +80,12 @@ async function newContract(signatureFields: SignatureField[], extra: object = {}
     ...extra,
   };
   const propertyId = await createVerifiedProperty(kit);
-  return inA((tx) =>
+  const id = await inA((tx) =>
     createContract(tx, { property_id: propertyId, fields: fields as unknown as ContractFields, signature_fields: signatureFields }),
   );
+  // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日。本檔測的是附件頁的簽署區域
+  await deliverContractAs(kit.orgA, id);
+  return id;
 }
 
 const load = (id: string) => inA((tx) => getContract(tx, id).then((c) => c!));

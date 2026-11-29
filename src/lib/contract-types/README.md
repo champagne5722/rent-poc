@@ -46,7 +46,8 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 |---|---|
 | `src/lib/template-registry.ts` | 範本登錄。`templatesFor`、`currentTemplate`、`boundTemplateOf`、`isLegalReviewed`。法務審閱旗標是 `ContractTemplate.legalReviewed` |
 | `src/lib/template-review.ts` | `templateReviewBlock`。正式金鑰（`DOTTEDSIGN_VERIFY_SIGNERS=1`）下，未審閱範本的送簽被擋下 |
-| `src/lib/practitioner-assignment/send.ts` | `prepareContractSend` 在送簽前原因清單加上 `template_not_reviewed` |
+| `src/lib/practitioner-assignment/send.ts` | `prepareContractSend` 在送簽前原因清單加上 `template_not_reviewed`、`review_not_delivered` 與 `review_period_open` |
+| `src/lib/review-period.ts` | 審閱期（MIL-242）。純函式：`reviewSignableOn(交付日)` 是交付日加 4 日（台北，始日不算入），`reviewGate({ contractType, deliveredOn, now })` 是閘門的判定，租賃、轉租、委託管理受閘門管，包租不受管。「現在」由呼叫端傳入。交付日存在 `org.contracts.review_delivered_on`（不在 `fields`），由 `POST /api/contracts/[id]/review-delivery` 寫入，資料庫觸發器 `contracts_review_delivery_guard` 寫填寫的時間與人、草稿內容改動時清空、送簽後凍結。閘門在合約訂閱者的 `beforeSend`（`ReviewPeriodRefusal`），送簽預覽與送簽 route 用 `reviewPeriodSendReasons` 提早列原因 |
 | `src/lib/contract-pdf.ts` | 依類型產出 PDF。`contractPdfRenderer(type)`，沒有 PDF 的類型回 `null`。`render(fields, practitioners, attachments?)`，委託管理合約的附件頁從 `attachments.mandateItems` 取清單 |
 | `src/lib/management-clauses.ts` | 委託管理契約書條文，`buildManagementClauses(fields, mandateItems?)`，欄位進、條文出（MIL-74）。範本 v3 起分派到 `management-notice-clauses.ts` |
 | `src/lib/management-notice*.ts` | 委託管理範本 v3（MIL-238）：公告的點次與項目代碼（`management-notice.ts`）、十五條條文（`management-notice-clauses.ts`）、欄位檢核與平台資料寫入（`management-notice-fields.ts`） |

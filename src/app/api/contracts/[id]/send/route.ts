@@ -3,8 +3,9 @@ import { authorizeIgnoringState } from '@/lib/authorize';
 import { getContract, saveDraft } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { contractPdfRenderer } from '@/lib/contract-pdf';
+import { ReviewPeriodRefusal } from '@/lib/contract-signing';
 import { contractTypeDefinition, missingFieldsForSendOf } from '@/lib/contract-types';
-import { MANDATOR_CONTACT_LABELS, stampReviewProvided } from '@/lib/management-notice-fields';
+import { MANDATOR_CONTACT_LABELS } from '@/lib/management-notice-fields';
 import { refreshManagementPlatformFields } from '@/lib/management-platform';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { readInOrgTx } from '@/lib/org-route';
@@ -17,7 +18,7 @@ import { statusAnnexOf } from '@/lib/status-annex';
 import { statusAnnexPageMap } from '@/lib/status-annex/server';
 import type { ManagementContract } from '@/lib/types';
 
-// 送簽：驗證欄位 → 產出 PDF → 交給簽署模組（建立簽署任務，合約進入「待乙方簽」）
+// 送簽：驗證欄位 → 審閱期等送簽前檢查 → 產出 PDF → 交給簽署模組（建立簽署任務，合約進入「待乙方簽」）
 export async function POST(_request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
@@ -42,7 +43,9 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
       if (!locked || locked.status !== 'draft' || locked.contract_type !== 'management') return null;
       const fields = await refreshManagementPlatformFields(tx, id, locked.fields, mandateItems);
       await saveDraft(tx, id, { fields, signature_fields: locked.signature_fields });
-      return { ...locked, fields };
+      // 重新帶入改動了內容時，資料庫的觸發器會清空交付日（MIL-242）。送簽前檢查要看清空後的合約，所以重讀
+      const saved = await getContract(tx, id);
+      return saved?.contract_type === 'management' ? saved : { ...locked, fields };
     });
     if (!refreshed.ok) return refreshed.response;
     if (!refreshed.value) return jsonError(409, '僅草稿可送簽');
@@ -69,21 +72,8 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
     return jsonOk({ error: prepared.error, reasons: prepared.reasons }, { status: prepared.status });
   }
 
-  // 契約全文提供給委託人的時間（公告應記載事項第一點）：全部檢查通過、要送出時才記錄，只記錄，不擋簽署（主控決定）
-  if (contract.contract_type === 'management') {
-    const stamped = await readInOrgTx(async (tx): Promise<ManagementContract | null> => {
-      const locked = await getContract(tx, id, 'update');
-      if (!locked || locked.status !== 'draft' || locked.contract_type !== 'management') return null;
-      const fields = stampReviewProvided(locked.fields, new Date().toISOString());
-      await saveDraft(tx, id, { fields, signature_fields: locked.signature_fields });
-      return { ...locked, fields };
-    });
-    if (!stamped.ok) return stamped.response;
-    if (!stamped.value) return jsonError(409, '僅草稿可送簽');
-    contract = stamped.value;
-  }
   const statusAnnex = statusAnnexOf(contract.status, contract.contract_type, contract.fields);
-  const pdf = await renderer.render(contract.fields, prepared.printed, { statusAnnex, ...(mandateItems ? { mandateItems } : {}) });
+  const pdf = await renderer.render(contract.fields, prepared.printed, { statusAnnex, reviewDeliveredOn: contract.review_delivered_on, ...(mandateItems ? { mandateItems } : {}) });
   try {
     const task = await signing.send(
       contractSubject(contract.id),
@@ -95,6 +85,10 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
     // 簽署模組不對外提供服務商任務編號（ADR-0010），回應不帶 task_id
     return jsonOk({ data: { id: contract.id, mock: task.mode === 'mock', notices: prepared.notices } });
   } catch (e) {
+    // 審閱期閘門（MIL-242）：prepareContractSend 已先擋，這裡是交易內的最後防線（例如讀取之後內容被改動、交付日被清空）
+    if (e instanceof ReviewPeriodRefusal) {
+      return jsonError(e.status, e.message, { extra: { code: e.code, ...(e.signableOn ? { signable_on: e.signableOn } : {}) } });
+    }
     return signingErrorResponse(e, '送簽失敗');
   }
 }

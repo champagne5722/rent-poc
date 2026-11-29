@@ -177,6 +177,9 @@ export const AUDIT_ACTIONS = [
   'case.release', // 結束此案件：委託已無效的代管租賃案件轉已結案。payload 放案件 ID 與結束方（host_org 或 lessor）
   'case.mandate_link', // 同一家業者續約生效，舊的代管租賃案件連到新的委託管理案件。物件是新的委託管理案件。payload 放連結的案件數
 
+  // 契約審閱期（MIL-242）：payload 只放合約 ID 與交付日，不放姓名與地址
+  'contract.review_delivery', // 業者記錄交付契約全文的日期。payload 放合約 ID 與交付日（YYYY-MM-DD）
+
   // 放棄草稿案件（MIL-253）：payload 只放案件 ID，不放使用者輸入（放棄不收原因）
   'case.abandon', // 主辦組織的 admin 或 staff 放棄草稿案件，案件轉已中止。payload 放案件 ID
 ] as const;

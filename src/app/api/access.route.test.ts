@@ -17,6 +17,7 @@ import { GET as getMandateItems, PUT as putMandateItems } from './contracts/[id]
 import { GET as getPdf } from './contracts/[id]/pdf/route';
 import { GET as getPractitioners, PUT as putPractitioners } from './contracts/[id]/practitioners/route';
 import { POST as resend } from './contracts/[id]/resend/route';
+import { POST as reviewDelivery } from './contracts/[id]/review-delivery/route';
 import { POST as send } from './contracts/[id]/send/route';
 import { GET as getSigningLapses } from './contracts/[id]/signing-lapses/route';
 import { GET as getSignLink } from './contracts/[id]/sign-link/route';
@@ -159,6 +160,7 @@ describe('viewer：寫入被拒（有 ID 的物件與「不存在」同一個回
       (id) => putContract(req('PUT', { fields: { landlordName: '改名' } }), ctx(id)),
       (id) => deleteContract(req('DELETE'), ctx(id)),
       (id) => send(req('POST'), ctx(id)),
+      (id) => reviewDelivery(req('POST', { delivered_on: '2026-01-01' }), ctx(id)),
       (id) => copyContract(req('POST'), ctx(id)),
       (id) => putPractitioners(req('PUT', { assignments: [] }), ctx(id)),
       (id) => voidContract(req('POST'), ctx(id)),
@@ -295,6 +297,7 @@ describe('別的組織的資料與不存在的資料：回應逐位元相同（P
     ['PUT 修改', (id) => putContract(req('PUT', { fields: {} }), ctx(id))],
     ['DELETE 刪除', (id) => deleteContract(req('DELETE'), ctx(id))],
     ['POST 送簽', (id) => send(req('POST'), ctx(id))],
+    ['POST 記錄交付日', (id) => reviewDelivery(req('POST', { delivered_on: '2026-01-01' }), ctx(id))],
     ['POST 複製', (id) => copyContract(req('POST'), ctx(id))],
     ['GET 指派', (id) => getPractitioners(req('GET'), ctx(id))],
     ['PUT 指派', (id) => putPractitioners(req('PUT', { assignments: [] }), ctx(id))],
