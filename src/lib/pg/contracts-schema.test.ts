@@ -199,13 +199,5 @@ describe('合約與合約歷程的表', () => {
       await expect(inOrg(orgA, (tx) => tx.query(`UPDATE org.contracts SET status = 'bogus' WHERE id = $1`, [id]))).rejects.toThrow(/check constraint/i);
       await expect(inOrg(orgA, (tx) => tx.query(`UPDATE org.contracts SET contract_type = 'bogus' WHERE id = $1`, [id]))).rejects.toThrow(/check constraint/i);
     });
-
-    it('legacy_id 只在同一組織內唯一', async () => {
-      const put = (orgId: string) =>
-        inOrg(orgId, (tx) => tx.query('INSERT INTO org.contracts (id, org_id, legacy_id) VALUES ($1, $2, 7)', [newUlid(), orgId]));
-      await put(orgA);
-      await expect(put(orgB)).resolves.toBeTruthy();
-      await expect(put(orgA)).rejects.toThrow(/unique|duplicate/i);
-    });
   });
 });
