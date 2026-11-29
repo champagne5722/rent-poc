@@ -22,7 +22,6 @@ export function sniffEvidenceType(bytes: Uint8Array): EvidenceContentType | null
 
 /** 顯示用的檔名：去掉路徑、控制字元，最長 200 字。去掉後是空的就用預設名稱。 */
 export function safeEvidenceName(name: string, fallback: string): string {
-  // eslint-disable-next-line no-control-regex -- 要過濾的就是控制字元
   const base = name.split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g, '').trim();
   const cut = [...base].slice(0, 200).join('');
   return cut === '' ? fallback : cut;
