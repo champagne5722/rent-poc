@@ -36,7 +36,7 @@ describe('沒有證明', () => {
   });
 });
 
-describe('已產出（generated）：送簽、預覽 PDF、作廢', () => {
+describe('已產出（generated）：送簽、預覽 PDF、放棄', () => {
   const generated = certificate();
   it('三個按鈕，送簽由檢查的結果決定', () => {
     expect(ids({ certificate: generated })).toEqual(['send', 'preview', 'discard']);
@@ -58,7 +58,7 @@ describe('已產出（generated）：送簽、預覽 PDF、作廢', () => {
     expect(view_.actions.find((a) => a.id === 'send')).toMatchObject({ enabled: false, disabledReason: CERTIFICATE_TEXT.intactBlocked });
   });
 
-  it('預覽與作廢不看檢查結果；作廢在案件進入下一個狀態後仍能按', () => {
+  it('預覽與放棄不看檢查結果；放棄在案件進入下一個狀態後仍能按', () => {
     const settled = view({ certificate: generated, caseState: 'settling', check: BLOCKED });
     expect(settled.actions.find((a) => a.id === 'preview')?.enabled).toBe(true);
     expect(settled.actions.find((a) => a.id === 'discard')?.enabled).toBe(true);
@@ -159,5 +159,27 @@ describe('其他純函式', () => {
       expect(checkStateOf({ ok: false, status: 400, code: null, message: 'x', reasons: [{ code: 'a', message: 'b' }] })).toEqual({ status: 'blocked', reasons: [{ code: 'a', message: 'b' }] });
       expect(checkStateOf({ ok: false, status: 409, code: 'wrong_state', message: '狀態已改變', reasons: [] })).toEqual({ status: 'error', message: '狀態已改變' });
     });
+  });
+});
+
+describe('用字：尚未送簽用「放棄」，不用「撤回」也不用「作廢」（GLOSSARY，MIL-138 留下的修正）', () => {
+  it('按鈕、確認視窗、成功訊息與失效原因都寫「放棄」', () => {
+    expect(CERTIFICATE_TEXT.discard).toBe('放棄這份證明');
+    expect(CERTIFICATE_TEXT.discardConfirmTitle).toBe('放棄點交證明');
+    expect(CERTIFICATE_TEXT.discardConfirmBody).toContain('放棄後');
+    expect(CERTIFICATE_TEXT.discardConfirmOk).toBe('放棄');
+    expect(CERTIFICATE_TEXT.discardDone).toBe('已放棄點交證明');
+    expect(CERTIFICATE_LAPSE_REASON_TEXT.discarded).toBe('送簽前已放棄');
+  });
+
+  it('證明的文字常數沒有「作廢」，簽署中的「撤回」不變', () => {
+    expect(JSON.stringify(CERTIFICATE_TEXT)).not.toContain('作廢');
+    expect(JSON.stringify(CERTIFICATE_LAPSE_REASON_TEXT)).not.toContain('作廢');
+    expect(CERTIFICATE_TEXT.withdraw).toBe('撤回');
+    expect(CERTIFICATE_LAPSE_REASON_TEXT.voided).toBe('簽署已撤回');
+  });
+
+  it('已產出的證明：按鈕標籤是「放棄這份證明」', () => {
+    expect(find({ certificate: certificate({ state: 'generated' }) }, 'discard')?.label).toBe('放棄這份證明');
   });
 });

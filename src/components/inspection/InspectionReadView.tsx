@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Alert, Descriptions, Flex, Tag, Typography } from 'antd';
 import { formatTaipei } from '@/lib/case-display';
 import type { CaseMemberRecord } from '@/lib/case-store/types';
-import type { InspectionPhoto, InspectionView } from '@/lib/inspection-records/types';
+import type { InspectionConfirmation, InspectionProgress, InspectionSupplement, InspectionView, MoveOutComparison as MoveOutComparisonData } from '@/lib/inspection-records/types';
 import {
   INSPECTION_STATE_LABELS,
   INSPECTION_STATE_TAG_COLORS,
@@ -18,8 +18,8 @@ import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
 import { REPAIR_RESPONSIBILITY_LABELS } from '@/lib/types';
 import { showsCertificateSection } from './certificate-view';
 import { tenantConfirmationRows } from './confirmation-status';
-import DemandNoticeList from './DemandNoticeList';
-import InspectionPhotoGrid from './InspectionPhotoGrid';
+import DemandNoticeList, { type ReadableNotice } from './DemandNoticeList';
+import InspectionPhotoGrid, { type GridPhoto } from './InspectionPhotoGrid';
 import MoveOutComparison from './MoveOutComparison';
 import styles from './inspection.module.css';
 
@@ -29,10 +29,45 @@ import styles from './inspection.module.css';
 // 退租點交（MIL-136）多顯示：與入住點交的逐列對照、催告紀錄、視為完成的依據。
 // 視為完成不是承租人確認：狀態標籤用警告色，並寫明依據的催告。畫面沒有自動確認或自動視為完成的說法。
 
+/**
+ * 唯讀顯示用到的欄位。業者端的 InspectionView 與承租人端的 TenantInspectionView（沒有別人的 party ID）都符合。
+ * 承租人端的確認列沒有 partyId，所以確認進度要靠 confirmationRows 另外給。
+ */
+export interface ReadableInspection {
+  record: Pick<
+    InspectionView['record'],
+    'id' | 'kind' | 'state' | 'inspectedOn' | 'meters' | 'rows' | 'note' | 'submittedAt' | 'confirmedAt' | 'deemedCompletedAt' | 'deemedNoticeId'
+  >;
+  photos: readonly (GridPhoto & { supplementId: string | null })[];
+  supplements: readonly Pick<InspectionSupplement, 'id' | 'authorSide' | 'authorName' | 'stance' | 'body' | 'createdAt'>[];
+  confirmations: readonly (Pick<InspectionConfirmation, 'partyName' | 'relation' | 'confirmedAt'> & { partyId?: string })[];
+  progress: InspectionProgress;
+  demand: { notices: readonly ReadableNotice[] };
+  comparison: MoveOutComparisonData | null;
+}
+
+/** 確認進度的一列。 */
+export interface ConfirmationRow {
+  key: string;
+  name: string;
+  /** 不知道關係時是 null，只寫名字。 */
+  relation: 'lessee' | 'co_lessee' | null;
+  confirmedAt: string | null;
+  /** 這一列是目前登入的承租人。承租人端用，業者端不傳。 */
+  isMe?: boolean;
+}
+
+const hasPartyId = (c: ReadableInspection['confirmations'][number]): c is InspectionConfirmation => c.partyId !== undefined;
+
 export interface InspectionReadViewProps {
   caseId: string;
-  view: InspectionView;
-  members: readonly Pick<CaseMemberRecord, 'partyId' | 'displayName' | 'relation' | 'validUntil'>[];
+  view: ReadableInspection;
+  /** 業者端用：案件成員，用來列出尚未確認的承租人。承租人端不傳。 */
+  members?: readonly Pick<CaseMemberRecord, 'partyId' | 'displayName' | 'relation' | 'validUntil'>[];
+  /** 承租人端用：直接給確認進度的每一列，不從 members 推。不傳時從 members 與 view.confirmations 推（業者端原本的行為）。 */
+  confirmationRows?: readonly ConfirmationRow[];
+  /** 照片的網址。不傳時是業者端的 /api/cases 路徑。承租人端傳 /api/tenant/cases 的路徑。 */
+  photoSrc?: (inspectionId: string, photoId: string) => string;
   /** 案件現在的狀態。退租點交確認後，案件是否還在退租中會影響提示。 */
   caseState?: string;
   /** 退租點交：代管租賃、包租與轉租案件確認之後要等點交證明完成，案件才進結算中。 */
@@ -43,18 +78,37 @@ export interface InspectionReadViewProps {
   demandActions?: ReactNode;
   /** 點交證明區塊（MIL-138 畫面段）。顯示條件是 showsCertificateSection：點交紀錄已確認，而且 hasCertificate。證明完成與案件進入結算中之後仍然顯示。 */
   certificateSlot?: ReactNode;
+  /** 待承租人確認時的說明。不傳時用業者端的說明。承租人端換成給承租人看的文字。 */
+  waitingDetail?: ReactNode;
+  /** 已確認時的說明。不傳時用業者端的說明（提醒新增補充紀錄）。承租人端在不能補充時換掉。 */
+  confirmedDetail?: ReactNode;
 }
 
 const meterText = (value: number | null): string => (value === null ? '未填' : `${value} 度`);
 
-export default function InspectionReadView({ caseId, view, members, caseState, awaitsCertificate = false, hasCertificate = false, demandActions, certificateSlot }: InspectionReadViewProps) {
+export default function InspectionReadView({
+  caseId,
+  view,
+  members = [],
+  confirmationRows,
+  photoSrc,
+  caseState,
+  awaitsCertificate = false,
+  hasCertificate = false,
+  demandActions,
+  certificateSlot,
+  waitingDetail = INSPECTION_TEXT.waitingDetail,
+  confirmedDetail = INSPECTION_TEXT.confirmedDetail,
+}: InspectionReadViewProps) {
   const { record, photos, supplements, confirmations, progress, demand, comparison } = view;
   const moveOut = record.kind === 'move_out';
   const deemedNotice = record.deemedNoticeId ? demand.notices.find((n) => n.id === record.deemedNoticeId) : undefined;
   const waitsForCertificate = moveOut && record.state === 'confirmed' && awaitsCertificate && caseState === 'move_out';
   const recordPhotos = photos.filter((p) => p.supplementId === null);
-  const photosOfSupplement = (supplementId: string): InspectionPhoto[] => photos.filter((p) => p.supplementId === supplementId);
-  const tenants = tenantConfirmationRows(members, confirmations);
+  const photosOfSupplement = (supplementId: string) => photos.filter((p) => p.supplementId === supplementId);
+  const tenants: readonly ConfirmationRow[] =
+    confirmationRows ?? tenantConfirmationRows(members, confirmations.filter(hasPartyId)).map((t) => ({ key: t.partyId, name: t.name, relation: t.relation, confirmedAt: t.confirmedAt }));
+  const gridPhotoSrc = photoSrc ? (photoId: string) => photoSrc(record.id, photoId) : undefined;
 
   return (
     <Flex vertical gap="large">
@@ -70,12 +124,12 @@ export default function InspectionReadView({ caseId, view, members, caseState, a
       </Flex>
 
       {record.state === 'pending_lessee_confirmation' && (
-        <Alert type="info" showIcon title={INSPECTION_TEXT.waitingTitle} description={INSPECTION_TEXT.waitingDetail} />
+        <Alert type="info" showIcon title={INSPECTION_TEXT.waitingTitle} description={waitingDetail} />
       )}
       {record.state === 'confirmed' && !waitsForCertificate && (
-        <Alert type="success" showIcon title={INSPECTION_TEXT.confirmedTitle} description={INSPECTION_TEXT.confirmedDetail} />
+        <Alert type="success" showIcon title={INSPECTION_TEXT.confirmedTitle} description={confirmedDetail} />
       )}
-      {waitsForCertificate && <Alert type="info" showIcon title={MOVE_OUT_TEXT.awaitCertificateTitle} description={INSPECTION_TEXT.confirmedDetail} />}
+      {waitsForCertificate && <Alert type="info" showIcon title={MOVE_OUT_TEXT.awaitCertificateTitle} description={confirmedDetail} />}
       {record.state === 'deemed_completed' && (
         <Alert
           type="warning"
@@ -146,7 +200,7 @@ export default function InspectionReadView({ caseId, view, members, caseState, a
           <h3 id={`${record.id}-photos-title`} className="type-section-title">
             {INSPECTION_TEXT.photosTitle}
           </h3>
-          <InspectionPhotoGrid caseId={caseId} inspectionId={record.id} photos={recordPhotos} rows={record.rows} />
+          <InspectionPhotoGrid caseId={caseId} inspectionId={record.id} photos={recordPhotos} rows={record.rows} photoSrc={gridPhotoSrc} />
         </Flex>
       </section>
 
@@ -161,11 +215,10 @@ export default function InspectionReadView({ caseId, view, members, caseState, a
             </Typography.Text>
             <ul className={styles.confirmList}>
               {tenants.map((t) => (
-                <li key={t.partyId}>
+                <li key={t.key}>
                   <Flex align="center" gap="small" wrap>
-                    <Typography.Text>
-                      {t.name}（{CASE_MEMBER_RELATION_LABELS[t.relation]}）
-                    </Typography.Text>
+                    <Typography.Text>{t.relation ? `${t.name}（${CASE_MEMBER_RELATION_LABELS[t.relation]}）` : t.name}</Typography.Text>
+                    {t.isMe && <Tag>{INSPECTION_TEXT.confirmationMe}</Tag>}
                     {t.confirmedAt ? (
                       <>
                         <Tag color="success">{INSPECTION_TEXT.confirmationDone}</Tag>
@@ -210,7 +263,7 @@ export default function InspectionReadView({ caseId, view, members, caseState, a
                       <Typography.Text type="secondary">{formatTaipei(s.createdAt)}</Typography.Text>
                     </Flex>
                     <p className={styles.supplementBody}>{s.body}</p>
-                    {photosOfSupplement(s.id).length > 0 && <InspectionPhotoGrid caseId={caseId} inspectionId={record.id} photos={photosOfSupplement(s.id)} />}
+                    {photosOfSupplement(s.id).length > 0 && <InspectionPhotoGrid caseId={caseId} inspectionId={record.id} photos={photosOfSupplement(s.id)} photoSrc={gridPhotoSrc} />}
                   </li>
                 ))}
               </ul>

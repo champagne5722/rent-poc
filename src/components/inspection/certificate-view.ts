@@ -8,7 +8,7 @@ import type { InspectionKind } from '@/lib/labels/inspection-labels';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
 import type { CertificateApiResult, CertificateBlockReason, CertificateCheckResult, PractitionerChoice } from './certificate-api';
 
-/** 案件在這兩個狀態才能產出與送簽（動作 inspection_certificate.issue）。撤回與作廢不看案件狀態。 */
+/** 案件在這兩個狀態才能產出與送簽（動作 inspection_certificate.issue）。撤回與放棄不看案件狀態。 */
 export const ISSUE_CASE_STATES: readonly string[] = ['active', 'move_out'];
 
 export type CertificateActionId = 'generate' | 'regenerate' | 'send' | 'preview' | 'discard' | 'withdraw' | 'download';
