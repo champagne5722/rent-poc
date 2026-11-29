@@ -1,4 +1,3 @@
-import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as postClaim } from '@/app/api/mandate-requests/link/[code]/claim/route';
 import { POST as postAccept } from '@/app/api/mandate-requests/[id]/accept/route';
