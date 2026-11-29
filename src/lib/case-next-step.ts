@@ -63,7 +63,7 @@ export function caseNextStep({ state, isHost, hasCurrentContract }: CaseNextStep
     case 'move_out':
       return step('完成退租點交', '點交完成後，案件進入結算中。', true);
     case 'settling':
-      return step('完成押金結算與未結事項後結案', '押金餘額與結算單未完成時，案件不能結案。', true);
+      return step('在系統外完成結算後，到「系統外結算」記錄並結案', '押金與款項在系統外結算，系統不經手款項。記錄結算日與備註後，案件結案。');
     case 'terminated':
       return step('委託已終止', '沒有待辦事項。');
     case 'expired':
