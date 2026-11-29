@@ -10,7 +10,10 @@ export interface SettlingFacts extends CaseRuleFacts {
   moveOutRecordState: HandoverRecordState | null;
   /** 租賃代管與轉租案件的點交證明是否已全員完成簽署。租賃自管與包租案件不適用。 */
   certificateCompleted: boolean;
-  /** 是否已登錄催告（一方未會同）。系統只記錄，不判定法律效果。 */
+  /**
+   * 出租方是否已依催告標記退租點交視為完成（MIL-136）。只登錄催告不算：催告的所定期限必須已屆至，
+   * 並由出租方標記。系統只記錄，不判定期限是否相當，也不判定法律效果。
+   */
   demandNoticeRecorded: boolean;
 }
 
@@ -26,6 +29,7 @@ export type SettlingResult =
   | { ok: false; missing: SettlingPrerequisite[] };
 
 /**
+ * （demand_notice 路徑對應 `demandNoticeRecorded`：已標記視為完成，不是單純登錄催告。）
  * 租賃自管與包租案件：雙方已確認（包租案件沿用自管的規則，待法務確認）。
  * 租賃代管與轉租案件：點交證明已完成。任一種都能改走登錄催告。
  * 主要路徑與催告同時成立時，回報主要路徑。案件種類或業務類型不合法時丟 RangeError。

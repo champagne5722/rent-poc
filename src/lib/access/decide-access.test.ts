@@ -256,6 +256,20 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
     states: { lease: ['active', 'move_out'], management: [] },
   },
+  // 記催告與標記視為完成（MIL-136）：與建立點交紀錄同一批人，只在 move_out。承租人否，所有權人否
+  'inspection.demand_notice': {
+    personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
+    states: { lease: ['move_out'], management: [] },
+  },
+  'inspection.deem_complete': {
+    personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
+    states: { lease: ['move_out'], management: [] },
+  },
+  // 取消退租（MIL-136）：與發起退租同一批人，只在 move_out
+  'move_out.cancel': {
+    personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
+    states: { lease: ['move_out'], management: [] },
+  },
   // 發起退租：承租人無此權限（ADR-0016 決議 7）
   'move_out.start': {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'managed.owner', 'sublease.lessor'],
@@ -567,7 +581,10 @@ describe('decideAccess 代操作四個條件（ADR-0023 決議 7）', () => {
     ['repair.manage', 'repair'],
     ['inspection.confirm', 'inspection'],
     ['inspection.record', 'inspection'],
+    ['inspection.demand_notice', 'inspection'],
+    ['inspection.deem_complete', 'inspection'],
     ['move_out.start', 'inspection'],
+    ['move_out.cancel', 'inspection'],
   ] as const;
 
   const managedHost = (onBehalf: OnBehalfFacts | null, state: CaseState = 'active'): AccessFacts => ({
@@ -706,7 +723,7 @@ describe('動作表本身', () => {
     }
   });
 
-  it('標為代操作的動作正好是 ADR-0023 決議 7 列出的六個，加上 MIL-135 的 inspection.record', () => {
+  it('標為代操作的動作正好是 ADR-0023 決議 7 列出的六個，加上 MIL-135 的 inspection.record 與 MIL-136 的三個退租動作', () => {
     const onBehalfActions = ACTION_IDS.filter((id) => {
       const rule = ACTIONS[id];
       return rule.scope === 'case' && rule.onBehalfScope !== null;
@@ -714,10 +731,13 @@ describe('動作表本身', () => {
     expect([...onBehalfActions].sort()).toEqual(
       [
         'inspection.confirm',
+        'inspection.deem_complete',
+        'inspection.demand_notice',
         'inspection.record',
         'ledger.record_deposit',
         'ledger.record_payment',
         'ledger.send_overdue_reminder',
+        'move_out.cancel',
         'move_out.start',
         'repair.manage',
       ].sort(),
@@ -758,7 +778,10 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       'inspection.confirm',
       'inspection.read',
       'inspection.record',
+      'inspection.demand_notice',
+      'inspection.deem_complete',
       'move_out.start',
+      'move_out.cancel',
       'deposit.dispute',
       'handover.initiate',
       'case_member.manage',
@@ -788,6 +811,7 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       建立與處理修繕紀錄: ['repair.manage', 'repair.report'],
       確認點交: ['inspection.confirm'],
       建立與送出點交紀錄: ['inspection.record', 'inspection.read'],
+      退租催告與視為完成: ['inspection.demand_notice', 'inspection.deem_complete', 'move_out.cancel'],
       對押金扣抵標示異議: ['deposit.dispute'],
       讀屋主報表: ['report.read_owner'],
       發起移交: ['handover.initiate'],

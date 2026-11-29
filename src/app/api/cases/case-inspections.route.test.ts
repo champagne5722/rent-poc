@@ -179,9 +179,11 @@ describe('POST /api/cases/[id]/inspections：建立入住點交', () => {
     expect(await auditActions()).toEqual(['inspection.create']);
   });
 
-  it('kind 省略時就是 move_in；退租點交還沒開放（400）', async () => {
+  it('kind 省略時就是 move_in；案件還沒發起退租時建退租點交被拒（409 not_in_move_out）', async () => {
     const { caseId } = await seedCase();
-    expect((await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId))).status).toBe(400);
+    const early = await postCreate(jsonReq('POST', { kind: 'move_out' }), ids(caseId));
+    expect(early.status).toBe(409);
+    expect((await json(early)).code).toBe('not_in_move_out');
     expect((await postCreate(jsonReq('POST', { kind: 'nonsense' }), ids(caseId))).status).toBe(400);
     expect((await postCreate(jsonReq('POST', {}), ids(caseId))).status).toBe(201);
   });

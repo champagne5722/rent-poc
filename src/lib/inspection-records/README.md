@@ -53,4 +53,53 @@ MIL-135，依據 ADR-0051 決議 3、PRD P0-17。命名一律用 `inspection`：
 - 送出時通知承租人只寄 email（`inApp: false`），不放屋況細節。
 - 照片：交易外寫 `FileStore`（`src/lib/file-store/photo-upload.ts`），交易內只存 key 與 SHA-256，下載時核對 SHA-256。
 - 稽核動作：`inspection.create`、`update`、`submit`、`photo_add`、`photo_remove`、`confirm`、`complete`、`supplement`。payload 只放 ID、種類、數量與欄位名稱。
-- 退租點交（`move_out`）的表與純函式已備好，建立與畫面屬 MIL-136。`createInspection` 目前只接受 `move_in`。
+- 退租點交（`move_out`）見下一節（MIL-136 資料段）。
+
+## 退租點交、催告與視為完成（MIL-136 資料段，migration 0110）
+
+依據：租賃住宅市場發展及管理條例第 12 條第 1 項。租賃契約消滅時，返還由雙方共同完成點交。一方未會同，經他方定相當期限催告仍不會同者，視為完成點交。
+**平台不判斷期限是否相當，也不判斷承租人是否仍不會同。** 平台只記錄出租方填的催告與所定期限，期限屆至之後讓出租方標記視為完成。
+任何訊息、欄位名、通知都不得寫「幾天後視為完成」：7 天只是內部提醒的間隔（`REMINDER_INTERVAL_DAYS`），不是法定數字。`reminders.test.ts` 守住。
+
+### 流程
+
+1. `POST /api/cases/[id]/move-out`：發起退租（`move_out.start`）。案件 `active` 進 `move_out`，走 `dispatch()` 的 `start_move_out`。`POST .../move-out/cancel` 取消（`move_out.cancel`）：退租點交已送出時不能取消。
+2. `POST /api/cases/[id]/inspections` 帶 `{ kind: 'move_out' }`：建立退租點交草稿。案件必須在 `move_out`，目前合約已完成。設備列從合約凍結的設備附件快照，與入住點交同一份，`rowNo` 對得上。
+3. 改草稿、送出、承租人確認與補充，與入住點交相同。送出時通知承租人的信，標題與本文寫「退租點交」。
+4. 全部承租人確認（`confirmInspection`）：租賃自管與包租案件的案件進 `settling`（`complete_move_out_inspection`）。租賃代管與轉租案件要等點交證明完成（MIL-138），確認完成但案件仍在 `move_out`，回應的 `caseAdvanced` 是 `false`。
+5. 承租人不配合：`POST .../inspections/[id]/demand-notices` 記催告（`inspection.demand_notice`）。記催告不推進案件，也不標為完成。
+6. 所定期限屆至（資料庫的台北日期晚於所定期限，期限當天不算）：`POST .../inspections/[id]/deem-complete` 標記視為完成（`inspection.deem_complete`）。紀錄的 `state` 是 `deemed_completed`，案件進 `settling`（`advance_after_notice`，催告路徑，任何案件種類都能走）。
+
+### 表與欄位
+
+| 項目 | 內容 |
+| -- | -- |
+| `org.inspection_demand_notices` | 催告。`noticed_on` 催告日、`deadline_on` 所定期限（最後一天，含）、`method`（`registered_letter`、`email`、`sms`、`other`）、`content`、`recorded_by_party_id`、`created_at`（資料庫填）。只增不改。同一份點交可以記多筆 |
+| `inspection_records.state` | 多一個值 `deemed_completed`，只有退租點交能有 |
+| `inspection_records.deemed_completed_at`、`deemed_by_party_id`、`deemed_notice_id` | 視為完成的時間、標記的人、依據的催告。一起有值或一起沒有值 |
+| `org.inspection_today()` | 台北日期。觸發器與提醒計時器共用。測試用 app_owner 覆寫它，不碰系統時鐘 |
+
+### 資料庫守門（觸發器）
+
+- 記催告：只有退租點交、必須在待承租人確認、催告日不得晚於今天、所定期限必須在今天之後。期限已過才記，等於事後補一筆沒有經過期間的催告。
+- 標記視為完成：只有退租點交、待承租人確認、依據的催告屬於這份點交、所定期限已屆至、依據的是所定期限最晚的那一筆、全部承租人還沒有都確認。不符就丟例外，出租方的程式碼與別的模組都繞不過。
+- 視為完成之後全部凍結，承租人不能再確認（確認與視為完成是兩條路），但仍能用補充紀錄表示不同意。
+- 與承租人確認、新記催告同時發生時，觸發器對父列用 `FOR SHARE`，後到的交易等前一個提交後重新檢查。`inspection-demand-rls.pg.test.ts` 在真實 PostgreSQL 驗證。
+
+### 給其他模組的接點
+
+- **MIL-138 段二（點交證明）**：完成狀態用常數，不要手寫字串。`DEEMED_COMPLETED_STATE`（`'deemed_completed'`）、`COMPLETED_HANDOVER_RECORD_STATES`（`['confirmed', 'deemed_completed']`）、`isHandoverRecordCompleted(state)` 都在 `src/lib/tenancy-records/handover-record.ts`，`HandoverRecordState` 型別已含它。是否產出點交證明的規則由 138 決定。視為完成的紀錄沒有承租人確認（`confirmed_at` 是 `NULL`），依據的催告 ID 在 `deemed_notice_id`。
+- 點交證明完成之後，呼叫 `advanceCaseAfterMoveOutInspection(tx, { caseId, certificateCompleted: true, actorPartyId })`（`case-advance.ts`），由它依 `canAdvanceToSettling` 決定是否 `dispatch`。案件不在 `move_out` 時回 `not_in_move_out`，不重複推進。
+- **MIL-141**：承租人確認用既有的 `confirmInspection`，回應多 `caseAdvanced`。催告在承租人端的 `GET /api/tenant/cases/[id]/inspections` 的 `view.demand.notices`，承租人讀得到對自己的催告。
+- **畫面段**：`InspectionView` 多兩個欄位。`demand`：`notices`、`latestDeadlineOn`、`deadlinePassed`、`canDeemCompleted`（按鈕是否可按，以它為準）。`comparison`（退租點交才有）：`baseline`（`move_in_record` 或 `contract_annex`）加 `compareHandoverRecords` 的輸出。
+- **MIL-212（代管業者）**：三個新動作與 `move_out.start`、`inspection.record` 一樣是 `inspection` 範圍的代操作。載入器接上之前，業者被 `no_mandate_link` 擋下。規則用 `decide-access.test.ts` 證明。
+- 結案的未結事實：`MOVE_OUT_CLOSE_FIXED_FACTS`（結算單與退還證明固定沒有）。目前沒有 close 的 route，之後的 close 呼叫端用它。**不做任何押金的結算、扣抵與返還。**
+
+### 提醒計時器（`src/lib/jobs/timers/inspection-reminders.ts`）
+
+組織層級，名稱 `inspection_reminders`，只通知主辦組織（站內，組織全體成員），不寄信給承租人，不改任何狀態。
+
+| 事件 | 條件 | 冪等日期 |
+| -- | -- | -- |
+| `inspection_unconfirmed` | 點交送出滿 7 天（台北日期）、還在待承租人確認、沒有催告。入住與退租都適用，退租的文字多一句能記催告 | 送出日加 7 天 |
+| `inspection_deadline_passed` | 退租點交在待承租人確認，所定期限最晚的那一筆已屆至。文字寫能標記視為完成，標記前請自行確認期限是否相當 | 所定期限的隔天 |

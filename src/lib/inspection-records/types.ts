@@ -1,4 +1,4 @@
-import type { HandoverRecordState } from '../tenancy-records';
+import type { HandoverComparison, HandoverRecordState } from '../tenancy-records';
 import type { RepairResponsibility } from '../types';
 
 // 入住與退租點交紀錄的型別（MIL-135，ADR-0051 決議 3）。命名用 inspection：handover 是移交包，兩者不得混用。
@@ -42,6 +42,10 @@ export interface InspectionRecord {
   createdAt: string;
   submittedAt: string | null;
   confirmedAt: string | null;
+  /** 退租點交視為完成的時間（MIL-136）。狀態是 deemed_completed 時才有值，與承租人確認的 confirmedAt 分開。 */
+  deemedCompletedAt: string | null;
+  /** 視為完成依據的催告。 */
+  deemedNoticeId: string | null;
 }
 
 /** 照片的對外形狀：沒有 object_key 與 SHA-256，下載一律走 route。 */
@@ -86,12 +90,54 @@ export interface InspectionProgress {
   confirmedCount: number;
 }
 
+/** 催告的送達方式：存證信函、email、簡訊、其他。 */
+export const DEMAND_METHODS = ['registered_letter', 'email', 'sms', 'other'] as const;
+export type DemandMethod = (typeof DEMAND_METHODS)[number];
+
+/** 退租點交的催告（MIL-136）。條例第 12 條第 1 項。所定期限由出租方填，平台不判斷是否相當。 */
+export interface InspectionDemandNotice {
+  id: string;
+  recordId: string;
+  /** 催告日，YYYY-MM-DD。 */
+  noticedOn: string;
+  /** 所定期限，YYYY-MM-DD，最後一天（含）。到了隔天才算屆至。 */
+  deadlineOn: string;
+  method: DemandMethod;
+  content: string;
+  recordedByName: string;
+  /** 平台記錄這筆催告的時間。 */
+  createdAt: string;
+}
+
+export interface InspectionDemandState {
+  /** 由早到晚。入住點交與沒有催告時是空陣列。 */
+  notices: InspectionDemandNotice[];
+  /** 所定期限最晚的那一筆的所定期限。沒有催告是 null。 */
+  latestDeadlineOn: string | null;
+  /** 所定期限最晚的那一筆已經屆至（資料庫的台北日期晚於它）。 */
+  deadlinePassed: boolean;
+  /** 出租方現在能標記視為完成：退租點交、待承租人確認、有催告、所定期限已屆至。 */
+  canDeemCompleted: boolean;
+}
+
+/** 退租點交對照的基準：入住點交的紀錄，沒有（或還是草稿）時用合約凍結的設備附件。 */
+export interface MoveOutComparison {
+  baseline: 'move_in_record' | 'contract_annex';
+  moveInRecordId: string | null;
+  /** baseline 是 contract_annex 時，每一列的 from 是空字串，度數都是 not_comparable。 */
+  comparison: HandoverComparison;
+}
+
 export interface InspectionView {
   record: InspectionRecord;
   photos: InspectionPhoto[];
   supplements: InspectionSupplement[];
   confirmations: InspectionConfirmation[];
   progress: InspectionProgress;
+  /** 退租點交的催告與視為完成的前提。入住點交沒有催告，notices 是空陣列，canDeemCompleted 是 false。 */
+  demand: InspectionDemandState;
+  /** 退租點交與入住的逐列對照。入住點交是 null。 */
+  comparison: MoveOutComparison | null;
 }
 
 /** 讀取的對象。承租人看不到草稿。 */

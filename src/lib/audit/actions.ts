@@ -131,6 +131,12 @@ export const AUDIT_ACTIONS = [
   'inspection.confirm', // 承租人確認，寫在案件所在組織的鏈，行為者是承租人。payload 放紀錄 ID、已確認人數與必須確認的人數
   'inspection.complete', // 全部承租人確認，紀錄進入已確認。與最後一筆 inspection.confirm 同一個交易
   'inspection.supplement', // 補充紀錄（含承租人不同意）。payload 放紀錄 ID、補充紀錄 ID、作者一方與立場
+
+  // 退租點交（MIL-136）：payload 只放 ID、種類與送達方式，不放催告內容與日期
+  'move_out.start', // 出租方發起退租，案件進 move_out。payload 放案件 ID
+  'move_out.cancel', // 出租方取消退租，案件回 active。payload 放案件 ID
+  'inspection.demand_notice', // 出租方記催告。payload 放案件 ID、催告 ID 與送達方式
+  'inspection.deem_complete', // 出租方標記視為完成（條例第 12 條第 1 項）。payload 放案件 ID 與依據的催告 ID
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

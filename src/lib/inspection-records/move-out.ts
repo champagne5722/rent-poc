@@ -1,0 +1,154 @@
+import { appendAudit } from '../audit';
+import { dispatch, getCase } from '../case-store';
+import type { OrgTx } from '../pg/with-tx';
+import { newUlid } from '../pg/ulid';
+import { decideHandoverRecordTransition } from '../tenancy-records';
+import { advanceCaseAfterMoveOutInspection, type AdvanceOutcome } from './case-advance';
+import type { DemandNoticeInput } from './content';
+import { confirmedPartyIds, dbToday, findRecord, getInspection, latestDeadlineNotice, listDemandNotices, requiredLessees } from './repository';
+import type { InspectionView } from './types';
+
+// 退租：發起、取消、催告、視為完成（MIL-136 資料段，租賃住宅市場發展及管理條例第 12 條第 1 項）。
+//
+// 呼叫端：出租方的 route，在 authorize() 通過、而且是主辦組織的成員之後呼叫，交易是主辦組織的組織交易。
+// 承租人沒有這些方法。承租人的確認與補充用 confirmInspection 與 addLesseeSupplement。
+//
+// 平台不判斷催告的所定期限是否相當，也不判斷承租人是否仍不會同。平台只記錄出租方填的催告，
+// 在所定期限屆至（資料庫的台北日期晚於所定期限）之後，讓出租方標記視為完成。
+// 資料庫的觸發器守同一條規則（migration 0110），這裡先檢查是為了回傳明確的原因，而不是讓交易因例外回滾。
+//
+// 不做任何押金的結算、扣抵與返還。
+
+// --- 發起與取消退租（F3）-----------------------------------------------------------------------------
+
+export type MoveOutFailure = 'not_found' | 'not_applicable' | 'wrong_state' | 'inspection_submitted';
+
+export type MoveOutResult = { ok: true; state: 'move_out' | 'active' } | { ok: false; reason: MoveOutFailure };
+
+/**
+ * 發起退租：案件從 active 進 move_out（dispatch 的 start_move_out）。委託管理案件沒有退租。
+ * 承租人沒有這個權限（ADR-0016 決議 7），權限由 route 的 authorize('move_out.start') 把關。
+ */
+export async function startMoveOut(tx: OrgTx, input: { caseId: string; actorPartyId: string }): Promise<MoveOutResult> {
+  const kase = await getCase(tx, input.caseId);
+  if (!kase) return { ok: false, reason: 'not_found' };
+  if (kase.kind !== 'lease' || kase.caseKind === 'management') return { ok: false, reason: 'not_applicable' };
+  if (kase.state !== 'active') return { ok: false, reason: 'wrong_state' };
+  const result = await dispatch(tx, input.caseId, { type: 'start_move_out' }, { actor: { partyId: input.actorPartyId } });
+  if (!result.ok) return { ok: false, reason: 'wrong_state' };
+  await appendAudit(tx, { action: 'move_out.start', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId } });
+  return { ok: true, state: 'move_out' };
+}
+
+/**
+ * 取消退租：案件從 move_out 回 active。退租點交已經送出（待承租人確認、已確認或視為完成）時不能取消：
+ * 承租人可能已經確認，或出租方已經記了催告，案件回到 active 會讓這些事實懸空。草稿可以留著，重新發起退租後沿用。
+ */
+export async function cancelMoveOut(tx: OrgTx, input: { caseId: string; actorPartyId: string }): Promise<MoveOutResult> {
+  const kase = await getCase(tx, input.caseId);
+  if (!kase) return { ok: false, reason: 'not_found' };
+  if (kase.kind !== 'lease' || kase.caseKind === 'management') return { ok: false, reason: 'not_applicable' };
+  if (kase.state !== 'move_out') return { ok: false, reason: 'wrong_state' };
+  const record = await findRecord(tx, input.caseId, { kind: 'move_out' }, 'lessor', true);
+  if (record && record.state !== 'draft') return { ok: false, reason: 'inspection_submitted' };
+  const result = await dispatch(tx, input.caseId, { type: 'cancel_move_out' }, { actor: { partyId: input.actorPartyId } });
+  if (!result.ok) return { ok: false, reason: 'wrong_state' };
+  await appendAudit(tx, { action: 'move_out.cancel', object: { type: 'case', id: input.caseId }, payload: { caseId: input.caseId } });
+  return { ok: true, state: 'active' };
+}
+
+// --- 催告 ------------------------------------------------------------------------------------------------
+
+export type DemandNoticeFailure =
+  | 'not_found'
+  | 'not_move_out'
+  | 'invalid_transition'
+  /** 催告日晚於資料庫的今天。 */
+  | 'noticed_in_future'
+  /** 所定期限不在今天之後：期限已過才記，等於事後補一筆沒有經過期間的催告。 */
+  | 'deadline_not_in_future';
+
+export type DemandNoticeResult = { ok: true; view: InspectionView; noticeId: string } | { ok: false; reason: DemandNoticeFailure };
+
+/**
+ * 記一筆催告。退租點交必須在待承租人確認（出租方已送出，承租人還沒有全部確認）。
+ * 同一份點交可以記多筆（例如延長期限）。視為完成依據所定期限最晚的那一筆。
+ * 記了催告不會推進案件，也不會把點交標為完成：所定期限屆至之後，出租方要另外標記視為完成。
+ * 稽核 payload 只放 ID 與送達方式，不放內容。
+ */
+export async function recordDemandNotice(
+  tx: OrgTx,
+  input: { caseId: string; recordId: string; actorPartyId: string; notice: DemandNoticeInput },
+): Promise<DemandNoticeResult> {
+  const record = await findRecord(tx, input.caseId, { id: input.recordId }, 'lessor', true);
+  if (!record) return { ok: false, reason: 'not_found' };
+  if (record.kind !== 'move_out') return { ok: false, reason: 'not_move_out' };
+  if (record.state !== 'pending_lessee_confirmation') return { ok: false, reason: 'invalid_transition' };
+  const today = await dbToday(tx);
+  if (input.notice.noticedOn > today) return { ok: false, reason: 'noticed_in_future' };
+  if (input.notice.deadlineOn <= today) return { ok: false, reason: 'deadline_not_in_future' };
+
+  const id = newUlid();
+  await tx.query(
+    `INSERT INTO org.inspection_demand_notices (id, org_id, case_id, record_id, noticed_on, deadline_on, method, content, recorded_by_party_id)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7, $8)`,
+    [id, input.caseId, record.id, input.notice.noticedOn, input.notice.deadlineOn, input.notice.method, input.notice.content, input.actorPartyId],
+  );
+  await appendAudit(tx, {
+    action: 'inspection.demand_notice',
+    object: { type: 'inspection', id: record.id },
+    payload: { caseId: input.caseId, noticeId: id, method: input.notice.method },
+  });
+  return { ok: true, view: (await getInspection(tx, input.caseId, record.id, 'lessor'))!, noticeId: id };
+}
+
+// --- 視為完成 ---------------------------------------------------------------------------------------------
+
+export type DeemFailure =
+  | 'not_found'
+  | 'not_move_out'
+  | 'invalid_transition'
+  | 'no_demand_notice'
+  /** 所定期限最晚的那一筆還沒屆至。 */
+  | 'deadline_not_passed'
+  /** 全部承租人已經確認：那是確認完成，不是視為完成。 */
+  | 'already_confirmed';
+
+export type DeemResult =
+  | { ok: true; view: InspectionView; noticeId: string; advance: AdvanceOutcome }
+  | { ok: false; reason: DeemFailure; /** deadline_not_passed 時，所定期限最晚的那一筆的所定期限。 */ deadlineOn?: string };
+
+/**
+ * 出租方標記「依條例第 12 條第 1 項視為完成點交」。
+ * 條件：退租點交、待承租人確認、有催告、所定期限最晚的那一筆已屆至（資料庫日期，期限當天不算屆至）、
+ * 全部承租人還沒有都確認。紀錄的狀態是 deemed_completed，與承租人確認的 confirmed 分開，並記下依據的催告與標記的人。
+ * 標記之後案件進 settling（催告路徑，任何案件種類都能推進）。同一個交易，推進失敗時標記一起回滾。
+ */
+export async function markDeemedCompleted(tx: OrgTx, input: { caseId: string; recordId: string; actorPartyId: string }): Promise<DeemResult> {
+  const record = await findRecord(tx, input.caseId, { id: input.recordId }, 'lessor', true);
+  if (!record) return { ok: false, reason: 'not_found' };
+  if (record.kind !== 'move_out') return { ok: false, reason: 'not_move_out' };
+  if (!decideHandoverRecordTransition(record.state, { type: 'deem_completed' }).ok) return { ok: false, reason: 'invalid_transition' };
+
+  const latest = latestDeadlineNotice(await listDemandNotices(tx, input.caseId, record.id));
+  if (!latest) return { ok: false, reason: 'no_demand_notice' };
+  if (!((await dbToday(tx)) > latest.deadlineOn)) return { ok: false, reason: 'deadline_not_passed', deadlineOn: latest.deadlineOn };
+
+  const lessees = await requiredLessees(tx, input.caseId);
+  const confirmed = new Set(await confirmedPartyIds(tx, record.id));
+  if (lessees.length > 0 && lessees.every((l) => confirmed.has(l.partyId))) return { ok: false, reason: 'already_confirmed' };
+
+  await tx.query(
+    `UPDATE org.inspection_records
+        SET state = 'deemed_completed', deemed_completed_at = now(), deemed_by_party_id = $3, deemed_notice_id = $4
+      WHERE id = $1 AND case_id = $2 AND org_id = current_setting('app.org_id', true)`,
+    [record.id, input.caseId, input.actorPartyId, latest.id],
+  );
+  await appendAudit(tx, {
+    action: 'inspection.deem_complete',
+    object: { type: 'inspection', id: record.id },
+    payload: { caseId: input.caseId, noticeId: latest.id },
+  });
+  const advance = await advanceCaseAfterMoveOutInspection(tx, { caseId: input.caseId, actorPartyId: input.actorPartyId });
+  return { ok: true, view: (await getInspection(tx, input.caseId, record.id, 'lessor'))!, noticeId: latest.id, advance };
+}

@@ -44,6 +44,9 @@ describe.each([LEASE_SELF, MASTER_LEASE])('canAdvanceToSettling：$name', (combi
     ['draft', false, blocked('lessor_unconfirmed', 'lessee_unconfirmed')],
     ['pending_lessee_confirmation', false, blocked('lessee_unconfirmed')],
     ['confirmed', false, ok('both_confirmed')],
+    // 視為完成時承租人沒有確認：不走雙方確認的路徑，走「已標記視為完成」的路徑
+    ['deemed_completed', false, blocked('lessee_unconfirmed')],
+    ['deemed_completed', true, ok('demand_notice')],
     [null, true, ok('demand_notice')],
     ['draft', true, ok('demand_notice')],
     ['pending_lessee_confirmation', true, ok('demand_notice')],

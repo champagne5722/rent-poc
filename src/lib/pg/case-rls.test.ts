@@ -334,6 +334,21 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
         `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`,
         [newUlid(), host, caseId, inspectionId, partyOf.lessee],
       );
+      // 退租點交的催告（MIL-136）：退租點交送出後記一筆催告，所定期限用資料庫的今天加 5 天
+      const moveOutId = newUlid();
+      await tx.query(
+        `INSERT INTO org.inspection_records (id, org_id, case_id, kind, created_by_party_id) VALUES ($1, $2, $3, 'move_out', $4)`,
+        [moveOutId, host, caseId, partyOf.lessor],
+      );
+      await tx.query(
+        `UPDATE org.inspection_records SET state = 'pending_lessee_confirmation', submitted_at = now(), submitted_by_party_id = $2 WHERE id = $1`,
+        [moveOutId, partyOf.lessor],
+      );
+      await tx.query(
+        `INSERT INTO org.inspection_demand_notices (id, org_id, case_id, record_id, noticed_on, deadline_on, method, content, recorded_by_party_id)
+         VALUES ($1, $2, $3, $4, org.inspection_today(), org.inspection_today() + 5, 'email', '矩陣催告', $5)`,
+        [newUlid(), host, caseId, moveOutId, partyOf.lessor],
+      );
     });
   });
 
