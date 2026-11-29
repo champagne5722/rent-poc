@@ -1,0 +1,155 @@
+/* 入住點交畫面的版型（MIL-135 畫面段）。顏色、間距、圓角一律引用 DESIGN.md 的 token。
+   窄於 48rem 時單欄，不橫向捲動。 */
+
+.panel {
+  max-inline-size: 100%;
+}
+
+.formBody {
+  max-inline-size: 40rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  min-inline-size: 0;
+}
+
+.fieldLabel {
+  color: var(--color-ink);
+}
+
+.fieldError {
+  color: var(--color-semantic-error);
+}
+
+.fieldHint {
+  color: var(--color-ink-muted);
+}
+
+.meterGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.rowList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rowItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.rowName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs);
+  color: var(--color-ink);
+}
+
+.rowFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-sm);
+}
+
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photoItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  min-inline-size: 0;
+}
+
+.photoImage {
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+.photoCaption {
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.fileInput {
+  max-inline-size: 100%;
+  color: var(--color-ink);
+}
+
+.fileInput:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.supplementList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.supplementItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.supplementBody {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.confirmList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.errorSummary {
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+}
+
+@media (max-width: 48rem) {
+  .meterGrid,
+  .rowFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

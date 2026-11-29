@@ -248,7 +248,7 @@ describe('屋主是別的組織主辦的案件的成員', () => {
     const row = deriveOverview(facts, '2026-11-29').rows[0];
     expect(row.leaseState).toBe('active');
     expect(row.manager?.name).toBe('甲山租賃管理股份有限公司');
-    expect(row.href).toBeNull();
+    expect(row.href).toBe(`/owner/cases/${caseId}`);
   });
 
   it.each(['lessor', 'mandator', 'mandatary'])('%s 關係讀得到', async (relation) => {
