@@ -79,10 +79,12 @@ export async function seedPracticeOrg(kit: RouteDb, options: PracticeSeedOptions
  */
 export async function seedMandateCase(
   kit: RouteDb,
-  input: { orgId: string; propertyId: string; state?: 'draft' | 'active'; rentalUnitId?: string },
+  input: { orgId: string; propertyId: string; state?: 'draft' | 'active'; rentalUnitId?: string; mandatorPartyId?: string },
 ): Promise<string> {
   const caseId = newUlid();
   const contractId = newUlid();
+  // 委託人：代管的租賃案件的出租人取自委託管理案件的 mandator 成員（MIL-212 資料段二）。沒指定時建一個新的當事人
+  const mandatorPartyId = input.mandatorPartyId ?? newUlid();
   // 清單的列指向租賃單位（MIL-212）。沒指定時，用業者自己看得到的物件列對回去（有來源的列在申請有效時看得到）
   const rentalUnitId =
     input.rentalUnitId ??
@@ -105,8 +107,82 @@ export async function seedMandateCase(
        VALUES ($1, $2, $3, 0, $4, '物件', '地址', '["rent"]'::jsonb, $5)`,
       [newUlid(), input.orgId, contractId, input.propertyId, rentalUnitId],
     );
+    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '測試委託人') ON CONFLICT (id) DO NOTHING`, [
+      mandatorPartyId,
+      `mandator-${mandatorPartyId.toLowerCase()}@example.com`,
+    ]);
+    await db.query(
+      `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period)
+       VALUES ($1, $2, $3, $4, 'mandator', tstzrange(now() - interval '1 day', NULL, '[)'))`,
+      [newUlid(), input.orgId, caseId, mandatorPartyId],
+    );
   });
   return caseId;
+}
+
+export interface ActiveMandate {
+  caseId: string;
+  contractId: string;
+  mandatorPartyId: string;
+}
+
+/**
+ * 備好一份真正生效的委託管理（MIL-212 資料段二）：申請已完成，委託管理案件有來源申請、生效中，目前合約已完成，
+ * 清單有申請含的那個單位與指定的委託範圍，屋主是 mandator 成員。結構與正式流程寫出來的一致，`registry.on_behalf_mandate` 讀得到。
+ * 前提：`grantPropertyToPractice` 已備好已接受的申請與業者的物件列。順序與觸發器的守門一致：先寫清單，最後才把申請轉成已完成。
+ * `scopes` 是清單存的範圍字串（`rent_collection`、`deposit_management`、`repair`、`handover`）。
+ */
+export async function activateMandate(
+  kit: RouteDb,
+  input: {
+    practiceOrgId: string;
+    granted: GrantedProperty;
+    mandatorPartyId: string;
+    scopes: string[];
+    /** 委託期間的最後一天（YYYY-MM-DD）。預設沒有期限。 */
+    validUntil?: string | null;
+  },
+): Promise<ActiveMandate> {
+  const caseId = newUlid();
+  const contractId = newUlid();
+  await kit.asOwner(async (db) => {
+    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '測試委託人') ON CONFLICT (id) DO NOTHING`, [
+      input.mandatorPartyId,
+      `mandator-${input.mandatorPartyId.toLowerCase()}@example.com`,
+    ]);
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [input.practiceOrgId]);
+    try {
+      await db.query(
+        `INSERT INTO org.cases (id, org_id, kind, state, case_kind, title, rental_unit_id, source_request_id, valid_until)
+         VALUES ($1, $2, 'management', 'draft', 'management', '測試委託管理案件', $3, $4, $5::date)`,
+        [caseId, input.practiceOrgId, input.granted.unitId, input.granted.requestId, input.validUntil ?? null],
+      );
+      await db.query(
+        `INSERT INTO org.contracts (id, org_id, property_id, contract_type, status, fields, signature_fields, case_id)
+         VALUES ($1, $2, NULL, 'management', 'draft', '{}'::jsonb, '[]'::jsonb, $3)`,
+        [contractId, input.practiceOrgId, caseId],
+      );
+      await db.query(
+        `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id)
+         VALUES ($1, $2, $3, 0, $4, '物件', '地址', $5::jsonb, $6)`,
+        [newUlid(), input.practiceOrgId, contractId, input.granted.propertyId, JSON.stringify(input.scopes), input.granted.unitId],
+      );
+      await db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
+      await db.query(
+        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period)
+         VALUES ($1, $2, $3, $4, 'mandator', tstzrange(now() - interval '1 day', NULL, '[)'))`,
+        [newUlid(), input.practiceOrgId, caseId, input.mandatorPartyId],
+      );
+      await db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]);
+      await db.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [contractId]);
+      await db.query(`UPDATE registry.mandate_requests SET status = 'completed', contract_sent_at = coalesce(contract_sent_at, now()) WHERE id = $1`, [
+        input.granted.requestId,
+      ]);
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
+  });
+  return { caseId, contractId, mandatorPartyId: input.mandatorPartyId };
 }
 
 /**

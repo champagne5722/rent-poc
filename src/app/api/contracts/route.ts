@@ -144,6 +144,11 @@ async function createFromCaseKind(input: {
       if (masterLease?.leaseStart && masterLease.leaseEnd) {
         fields = { ...(fields as SubleaseContractFields), masterLeaseStart: masterLease.leaseStart, masterLeaseEnd: masterLease.leaseEnd };
       }
+    } else if (routing.caseKind === 'lease' && routing.businessType === 'managed') {
+      // 代管的租賃案件：合約的出租人是委託人（屋主）。姓名與 email 取自案件的 lessor 成員，它取自委託管理案件的 mandator（MIL-212 資料段二）
+      const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
+      if (!lessor) throw new Error('代管租賃案件已建立，但找不到出租人成員');
+      fields = withParty({ contract_type: type, fields }, 'party_a', { name: lessor.displayName, email: lessor.email });
     }
     const id = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId });
     await attachContract(tx, caseId, id, { actor: { partyId: rc.partyId } });

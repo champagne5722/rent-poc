@@ -237,7 +237,7 @@ describe('POST /api/cases/[id]/repairs：主辦組織登錄修繕紀錄', () => 
     expect((await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId))).status).toBe(201);
   });
 
-  it('租賃代管案件：委託事實還沒載入（MIL-212），代管業者不能處理修繕，回應與案件不存在逐位元相同', async () => {
+  it('租賃代管案件沒有生效中的委託：代管業者不能處理修繕，回應與案件不存在逐位元相同（範圍含與不含修繕的對照在 on-behalf.route.test.ts）', async () => {
     const { caseId } = await seedCase({ businessType: 'managed' });
     expect(await snap(await postCreate(jsonReq('POST', { description: 'x' }), ids(caseId)))).toEqual(NOT_FOUND);
   });

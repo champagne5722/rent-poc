@@ -74,6 +74,12 @@ export function managementNoticeInputIssues(f: ManagementContractFields): string
 }
 
 /**
+ * 委託人自己填的三個欄位在「送簽前缺少欄位」清單裡的名稱。順序：戶籍地址、通訊地址、聯絡電話。
+ * 這三個欄位只由委託人填（MIL-212 資料段二），送簽被擋下時 route 用它們判斷要回 `mandator_contact_required`。
+ */
+export const MANDATOR_CONTACT_LABELS: readonly string[] = ['委託人戶籍地址', '委託人通訊地址', '委託人聯絡電話'];
+
+/**
  * 範本 v3 送簽前的必填檢核。公告應記載事項的欄位都要有值，沒有的欄位不得用空白讓人事後補寫。
  * 不含 `managementNoticeInputIssues`，呼叫端兩個一起用。
  * @param mandateItems 委託標的清單。沒有帶（呼叫端沒載入）時不檢查租賃單位的標示。
@@ -85,9 +91,9 @@ export function managementNoticeSendIssues(f: ManagementContractFields, mandateI
 
   // 第十五點：當事人與管理人員
   const mandator = f.mandatorContact ?? {};
-  if (!filled(mandator.registeredAddress)) missing.push('委託人戶籍地址');
-  if (!filled(mandator.mailingAddress)) missing.push('委託人通訊地址');
-  if (!filled(mandator.phone)) missing.push('委託人聯絡電話');
+  if (!filled(mandator.registeredAddress)) missing.push(MANDATOR_CONTACT_LABELS[0]);
+  if (!filled(mandator.mailingAddress)) missing.push(MANDATOR_CONTACT_LABELS[1]);
+  if (!filled(mandator.phone)) missing.push(MANDATOR_CONTACT_LABELS[2]);
   const mandatary = f.mandatary ?? {};
   if (!filled(mandatary.entityName)) missing.push('受託人公司名稱');
   if (!filled(mandatary.representative)) missing.push('受託人代表人姓名');
