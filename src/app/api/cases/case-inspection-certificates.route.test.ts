@@ -11,6 +11,7 @@ import type { OrgTx } from '@/lib/pg/with-tx';
 import type { OrgRole } from '@/lib/request-context';
 import { GET as getList, POST as postGenerate } from './[id]/inspections/[inspectionId]/certificates/route';
 import { GET as getOne } from './[id]/inspections/[inspectionId]/certificates/[certId]/route';
+import { GET as getOptions } from './[id]/inspections/[inspectionId]/certificates/[certId]/practitioner-options/route';
 import { POST as postCheck } from './[id]/inspections/[inspectionId]/certificates/[certId]/check/route';
 import { POST as postSend } from './[id]/inspections/[inspectionId]/certificates/[certId]/send/route';
 import { POST as postVoid } from './[id]/inspections/[inspectionId]/certificates/[certId]/void/route';
@@ -258,6 +259,75 @@ describe('POST .../certificates/[certId]/check：送簽前檢查', () => {
     const res = await send(seed, id, { practitioner: { entityId: 'org-pe-beichen', practitionerId: 'pr-nobody' } });
     expect(res.status).toBe(400);
     expect((await json(res)).reasons.map((r: { code: string }) => r.code)).toContain('practitioner_not_found');
+  });
+});
+
+describe('GET .../certificates/[certId]/practitioner-options：專任管理人員的候選清單（MIL-138 畫面段）', () => {
+  const options = (seed: Seeded, certId: string) => getOptions(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, certId));
+
+  it('轉租案件：席位的規則列與當事人簽署人，候選人只有可簽章的專任管理人員，沒有 email', async () => {
+    const seed = await seedCase();
+    const id = await generate(seed);
+    const res = await options(seed, id);
+    expect(res.status).toBe(200);
+    const { data } = await json(res);
+    expect(data).toMatchObject({ available: true, registryKind: 'seed' });
+    expect(data.seats).toHaveLength(1);
+    const seat = data.seats[0];
+    expect(seat).toMatchObject({ ruleId: 'handover_certificate.master_lease.practitioner', partyRole: 'party_a', licenseKind: 'master_lease' });
+    const beichen = seat.entities.find((e: { id: string }) => e.id === 'org-pe-beichen');
+    expect(beichen.partySigners.map((p: { id: string }) => p.id)).toContain('ps-wang');
+    const picks = beichen.practitioners.map((p: { id: string }) => p.id);
+    expect(picks).toContain('pr-chen');
+    // 不是專任與證書已失效的人不列
+    expect(picks).not.toContain('pr-wu');
+    expect(picks).not.toContain('pr-zhou');
+    expect(JSON.stringify(data)).not.toContain('@');
+  });
+
+  it('包租案件：席位的當事人角色是乙方（包租業）', async () => {
+    const seed = await seedCase({ variant: 'master_lease', tenant: WANG });
+    const id = await generate(seed);
+    const { data } = await json(await options(seed, id));
+    expect(data.seats[0]).toMatchObject({ ruleId: 'handover_certificate.lessee_master_lessor.practitioner', partyRole: 'party_b' });
+  });
+
+  it('只有尚未送簽的證明：送簽後、失效後都是 409 wrong_state', async () => {
+    const seed = await seedCase();
+    const id = await generate(seed);
+    expect((await send(seed, id, { practitioner: CHEN })).status).toBe(200);
+    const signing = await options(seed, id);
+    expect(signing.status).toBe(409);
+    expect((await json(signing)).code).toBe('wrong_state');
+    await postVoid(jsonReq('POST'), certCtx(seed.caseId, seed.recordId, id));
+    expect((await options(seed, id)).status).toBe(409);
+  });
+
+  it('權限與送簽相同：別的組織、唯讀角色、格式錯誤的 ID 是 404，承租人是 403', async () => {
+    const seed = await seedCase();
+    const id = await generate(seed);
+    asOrg(kit.orgB);
+    expect(await snap(await options(seed, id))).toEqual(NOT_FOUND);
+    asOrg(kit.orgA, TEST_PARTY_ID, 'viewer');
+    expect((await options(seed, id)).status).toBe(404);
+    asTenant(seed.lessees['lessee1@example.com']);
+    expect((await options(seed, id)).status).toBe(403);
+    actAs(kit.orgA);
+    expect(await snap(await options(seed, 'not-a-ulid'))).toEqual(NOT_FOUND);
+  });
+
+  it('證明不存在、屬於別筆點交紀錄：404', async () => {
+    const seed = await seedCase();
+    const id = await generate(seed);
+    expect((await options(seed, newUlid())).status).toBe(404);
+    const other = await seedCase();
+    expect((await getOptions(jsonReq('GET'), certCtx(seed.caseId, other.recordId, id))).status).toBe(404);
+  });
+
+  it('租賃自管案件沒有證明可選人：產出就是 409，查不到證明', async () => {
+    const seed = await seedCase({ variant: 'self_managed' });
+    expect((await postGenerate(jsonReq('POST'), listCtx(seed.caseId, seed.recordId))).status).toBe(409);
+    expect((await options(seed, newUlid())).status).toBe(404);
   });
 });
 

@@ -48,9 +48,6 @@ import { equipmentAnnexSummary } from '@/lib/contract-detail';
 import { mergeEditableFields, upgradeDraftFields } from '@/lib/contract-types';
 import { TERMS, documentNameOf } from '@/lib/labels';
 import {
-  STATUS_ANNEX_NOTE_MAX,
-  STATUS_ANNEX_STATUSES,
-  STATUS_ANNEX_STATUS_LABELS,
   STATUS_ANNEX_TITLE,
   STATUS_ANNEX_LEGAL_NAME,
   STATUS_ANNEX_VERSION,
@@ -59,11 +56,11 @@ import {
   statusAnnexRequired,
   statusAnnexSummary,
   type StatusAnnex,
-  type StatusAnnexRow,
 } from '@/lib/status-annex';
 import { LEASE_FAMILY_EXTRA_CLAUSE_LABELS } from '@/lib/lease-family-clauses';
 import { currentTemplate, optionalClausesFor } from '@/lib/template-registry';
 import type { FieldsStepProps, PropertyStepProps, SummaryContext, WizardTypeUi } from '../types';
+import StatusAnnexEditor from '../StatusAnnexEditor';
 import { TemplateNotice } from '../TemplateNotice';
 import styles from '../steps.module.css';
 
@@ -231,57 +228,6 @@ function EquipmentAnnexEditor({
         </Button>
       </Space.Compact>
     </Flex>
-  );
-}
-
-/**
- * 現況確認附件編輯表格（MIL-71）：固定項目清單，每列選狀態、填備註。
- * 項目清單是程式內常數（版本 v1，待法務確認），列的標籤在建立時快照進合約。
- * 有瑕疵的項目必須填備註，備註有字數上限，附件才一定放得進 PDF 的一頁。
- */
-function StatusAnnexEditor({ annex, onChange }: { annex: StatusAnnex; onChange: (annex: StatusAnnex) => void }) {
-  const patch = (index: number, values: Partial<StatusAnnexRow>) =>
-    onChange({ ...annex, rows: annex.rows.map((row, i) => (i === index ? { ...row, ...values } : row)) });
-  return (
-    <Table<StatusAnnexRow>
-      size="small"
-      rowKey="id"
-      dataSource={annex.rows}
-      pagination={false}
-      columns={[
-        { title: '項目', dataIndex: 'label' },
-        {
-          title: '狀態',
-          width: 130,
-          render: (_, row, index) => (
-            <Select
-              size="small"
-              className={styles.full}
-              placeholder="請選擇"
-              value={row.status}
-              onChange={(v) => patch(index, { status: v })}
-              options={STATUS_ANNEX_STATUSES.map((status) => ({ value: status, label: STATUS_ANNEX_STATUS_LABELS[status] }))}
-              aria-label={`${row.label}的狀態`}
-            />
-          ),
-        },
-        {
-          title: '備註',
-          width: 260,
-          render: (_, row, index) => (
-            <Input
-              size="small"
-              placeholder={row.status === 'defect' ? '必填' : '選填'}
-              maxLength={STATUS_ANNEX_NOTE_MAX}
-              status={row.status === 'defect' && row.note.trim() === '' ? 'error' : undefined}
-              value={row.note}
-              onChange={(e) => patch(index, { note: e.target.value })}
-              aria-label={`${row.label}的備註`}
-            />
-          ),
-        },
-      ]}
-    />
   );
 }
 

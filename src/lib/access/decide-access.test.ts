@@ -381,6 +381,16 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: hostWriters('self', 'managed', 'sublease', 'mgmt'),
     states: { lease: OPEN_LEASE, management: ['draft', 'signing', 'active'] },
   },
+  // 記錄系統外結算並結案（MIL-243）：與發起退租同一批主辦組織的人員，只在結算中。屋主、承租人與所有權人否
+  'case.close': {
+    personas: hostWriters('self', 'managed', 'sublease'),
+    states: { lease: ['settling'], management: [] },
+  },
+  // 讀系統外結算紀錄（MIL-243）：只有主辦組織的成員，含 viewer。屋主、承租人與所有權人否
+  'case.read_settlement': {
+    personas: hostReaders('self', 'managed', 'sublease'),
+    states: { lease: ALL_LEASE_STATES, management: [] },
+  },
   // 轉租簽約後通知屋主（MIL-211 資料段二甲）：只有轉租案件的主辦組織。屋主、承租人與其他成員一律否
   'sublease_owner_notice.read': {
     personas: hostReaders('sublease'),

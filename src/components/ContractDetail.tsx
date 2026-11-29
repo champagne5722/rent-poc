@@ -33,7 +33,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ContractDetailData } from "@/lib/contract-detail-load";
-import type { LeaseContract, ContractStatus } from "@/lib/types";
+import type { LeaseContract, ContractStatus, ManagementContractFields } from "@/lib/types";
 import { isSigningStatus } from "@/lib/types";
 import { documentNameOf, signerRoleTitle } from "@/lib/labels";
 import StatusTag from "@/components/StatusTag";
@@ -53,6 +53,7 @@ import {
   mockAdvanceActions,
   type ContractFileRow,
 } from "@/lib/contract-detail";
+import { managementSummaryRows } from "@/lib/contract-detail-management";
 import { contractNextStep, headerActionKeys } from "@/lib/contract-next-step";
 import { shortUlid } from "@/lib/pg/ulid";
 import { evaluateRouting } from "@/lib/signature-routing";
@@ -133,6 +134,7 @@ function ContractDetailInner(data: ContractDetailData) {
     displayCode,
     mock,
     coOwnerConsent,
+    mandateItems,
   } = data;
 
   // optimistic 狀態連同它建立當下的伺服器狀態一起存：伺服器狀態一變（router.refresh 載入新資料），就不再套用
@@ -549,35 +551,47 @@ function ContractDetailInner(data: ContractDetailData) {
               </Typography.Text>
             ),
           },
-          {
-            key: "property",
-            label: "物件",
-            children: contract.fields.propertyName,
-          },
-          ...(displayCode === undefined
-            ? []
+          // 委託管理合約沒有物件與出租人，摘要改列委託人、受託人、委託期間與委託標的（MIL-212）
+          ...(data.contract.contract_type === "management"
+            ? managementSummaryRows(
+                data.contract.fields as ManagementContractFields,
+                mandateItems ?? [],
+              ).map((row) => ({
+                key: row.key,
+                label: row.label,
+                children: <Lines lines={row.lines} />,
+              }))
             : [
-                {
-                  key: "display-code",
-                  label: "顯示編碼",
-                  children: <DisplayCode code={displayCode} />,
-                },
-              ]),
-          {
-            key: "address",
-            label: "地址",
-            children: contract.fields.propertyAddress,
-          },
-          {
-            key: "landlord",
-            label: signerRoleTitle("party_a", contract.contract_type),
-            children: `${contract.fields.landlordName}（${contract.fields.landlordEmail}）`,
-          },
-          {
-            key: "tenant",
-            label: signerRoleTitle("party_b", contract.contract_type),
-            children: `${contract.fields.tenantName}（${contract.fields.tenantEmail}）`,
-          },
+              {
+                key: "property",
+                label: "物件",
+                children: contract.fields.propertyName,
+              },
+              ...(displayCode === undefined
+                ? []
+                : [
+                    {
+                      key: "display-code",
+                      label: "顯示編碼",
+                      children: <DisplayCode code={displayCode} />,
+                    },
+                  ]),
+              {
+                key: "address",
+                label: "地址",
+                children: contract.fields.propertyAddress,
+              },
+              {
+                key: "landlord",
+                label: signerRoleTitle("party_a", contract.contract_type),
+                children: `${contract.fields.landlordName}（${contract.fields.landlordEmail}）`,
+              },
+              {
+                key: "tenant",
+                label: signerRoleTitle("party_b", contract.contract_type),
+                children: `${contract.fields.tenantName}（${contract.fields.tenantEmail}）`,
+              },
+            ]),
           ...(Object.keys(practitioners).length > 0
             ? [
                 {
@@ -761,6 +775,8 @@ function ContractDetailInner(data: ContractDetailData) {
         </Card>
       )}
 
+      {/* 委託管理合約的期間與報酬在屬性卡，沒有租金、押金與租期（MIL-212） */}
+      {data.contract.contract_type !== "management" && (
       <Card size="small" title="租賃條件">
         <Descriptions
           column={1}
@@ -784,6 +800,7 @@ function ContractDetailInner(data: ContractDetailData) {
           ]}
         />
       </Card>
+      )}
 
       <Card size="small" title="條款與附件">
         <Descriptions
@@ -804,15 +821,19 @@ function ContractDetailInner(data: ContractDetailData) {
                 ? contract.fields.clauses.map((c) => c.title).join("、")
                 : "無",
             },
-            {
-              key: "equipmentAnnex",
-              label: "設備附件",
-              children: annexSummary.length ? (
-                <Lines lines={annexSummary} />
-              ) : (
-                "無附屬設備"
-              ),
-            },
+            ...(data.contract.contract_type === "management"
+              ? []
+              : [
+                  {
+                    key: "equipmentAnnex",
+                    label: "設備附件",
+                    children: annexSummary.length ? (
+                      <Lines lines={annexSummary} />
+                    ) : (
+                      "無附屬設備"
+                    ),
+                  },
+                ]),
             ...(statusAnnexLines.length > 0
               ? [
                   {

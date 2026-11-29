@@ -87,6 +87,12 @@ function money(value: number | null) {
   return <span className={styles.num}>{value.toLocaleString('zh-TW')}</span>;
 }
 
+/** 未完成修繕數。null 是屋主讀不到任何案件的修繕，不是 0，所以寫「—」，與沒有案件的格一致。 */
+function repairCount(value: number | null) {
+  if (value === null) return <Text type="secondary">—</Text>;
+  return <span className={styles.num}>{value.toLocaleString('zh-TW')}</span>;
+}
+
 function attentionFact(item: AttentionItem): string {
   switch (item.kind) {
     case 'overdue':
@@ -203,7 +209,7 @@ function UnitCell({ row }: { row: OverviewRow }) {
         {row.href ? <Link href={row.href}>{row.address}</Link> : <Text>{row.address}</Text>}
         {row.coOwned && <Tag>{CO_OWNED_LABEL}</Tag>}
       </Flex>
-      <Text type="secondary" className={styles.num}>
+      <Text type="secondary" className={styles.unitMeta}>
         {row.unitLabel}・{row.unitId}
       </Text>
     </Flex>
@@ -374,7 +380,7 @@ function buildColumns(plan: ColumnPlan): ColumnsType<OverviewRow> {
     );
   }
   if (plan.repairs) {
-    columns.push({ title: '修繕', key: 'repairs', align: 'right', width: 64, render: (_, r) => money(r.openRepairs) });
+    columns.push({ title: '修繕', key: 'repairs', align: 'right', width: 64, render: (_, r) => repairCount(r.openRepairs) });
   }
   columns.push({ title: '出租權源', key: 'authority', width: 100, render: (_, r) => <AuthorityTag status={r.authority} /> });
   if (plan.finance) {
@@ -394,7 +400,7 @@ function UnitCard({ row, plan }: { row: OverviewRow; plan: ColumnPlan }) {
           { key: 'deposit', label: '押金餘額／約定', children: <DepositCell row={row} align="flex-start" /> },
         ]
       : []),
-    ...(plan.repairs ? [{ key: 'repairs', label: '未完成修繕', children: money(row.openRepairs) }] : []),
+    ...(plan.repairs ? [{ key: 'repairs', label: '未完成修繕', children: repairCount(row.openRepairs) }] : []),
     { key: 'authority', label: '出租權源', children: <AuthorityTag status={row.authority} /> },
     ...(plan.finance ? [{ key: 'ledger', label: '帳務更新日', children: ledgerUpdated(row) }] : []),
   ];

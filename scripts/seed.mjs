@@ -1,7 +1,8 @@
 // 對 DATABASE_URL 指向的 PostgreSQL 建立示範資料（MIL-91）。
 // 先執行 npm run db:migrate。DATABASE_URL 的身分必須是 app_rw，與應用程式相同。
 // 能重複執行：已存在的資料不會再建一次。成功時以 0 結束。
-// 五個帳號的 email 從環境變數讀（見 src/lib/demo-seed/seed.ts 的 DEMO_SEED_EMAIL_ENV），沒設時用 example.com 的預設值。
+// 六個帳號的 email 從環境變數讀（見 src/lib/demo-seed/seed.ts 的 DEMO_SEED_EMAIL_ENV），沒設時用 example.com 的預設值。
+// 舊版種子跑過的資料庫重跑時，既有五個帳號的 email 必須與第一次相同，否則會建出另一批帳號。步驟見 docs/deployment.md。
 // 用法：DATABASE_URL=postgres://app_rw:...@host/db npm run db:seed
 import { registerTsHooks } from './ts-hooks.mjs';
 

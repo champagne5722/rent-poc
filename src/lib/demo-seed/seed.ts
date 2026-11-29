@@ -19,14 +19,16 @@ import { parsePropertyCreateInput, registerProperty } from '../properties';
 // 示範物件也走正式的核對流程（MIL-205）：同意個資告知、送出謄本、平台營運者判定通過。
 // 物件通過核對後才能建立案件，示範屋主才能直接示範建約。
 // 能重複執行：帳號、組織、物件各自先檢查再建，第二次執行不新增任何資料。
+// 舊版種子跑過的資料庫重跑時，只補新的資料（第二位屋主與共有物件），既有物件不動（MIL-244）。
 // 連線身分是 DATABASE_URL 指定的 app_rw。只有示範用的假值，沒有真實個資。
 
-export const DEMO_SEED_ROLES = ['owner', 'manager', 'masterLessor', 'tenant', 'operator'] as const;
+export const DEMO_SEED_ROLES = ['owner', 'owner2', 'manager', 'masterLessor', 'tenant', 'operator'] as const;
 export type DemoSeedRole = (typeof DEMO_SEED_ROLES)[number];
 
 /** 環境變數名稱。與正式環境的 SEED_OWNER_EMAIL（預設組織的 admin）無關，刻意用不同的名稱。 */
 export const DEMO_SEED_EMAIL_ENV: Record<DemoSeedRole, string> = {
   owner: 'DEMO_SEED_OWNER_EMAIL',
+  owner2: 'DEMO_SEED_OWNER2_EMAIL',
   manager: 'DEMO_SEED_MANAGER_EMAIL',
   masterLessor: 'DEMO_SEED_MASTER_LESSOR_EMAIL',
   tenant: 'DEMO_SEED_TENANT_EMAIL',
@@ -36,6 +38,7 @@ export const DEMO_SEED_EMAIL_ENV: Record<DemoSeedRole, string> = {
 /** 沒設環境變數時的預設值。example.com 是保留網域，收不到信，登入驗證碼看 /demo/otp。 */
 export const DEMO_SEED_DEFAULT_EMAIL: Record<DemoSeedRole, string> = {
   owner: 'demo-owner@example.com',
+  owner2: 'demo-owner2@example.com',
   manager: 'demo-manager@example.com',
   masterLessor: 'demo-master-lessor@example.com',
   tenant: 'demo-tenant@example.com',
@@ -51,6 +54,7 @@ export const DEMO_MASTER_LESSOR_TAX_ID = '00000002';
 
 export const DEMO_ORG_NAME = {
   owner: '示範屋主',
+  owner2: '示範屋主乙',
   manager: '示範代管股份有限公司',
   masterLessor: '示範包租股份有限公司',
 } as const;
@@ -76,9 +80,45 @@ export const DEMO_TRANSCRIPT = {
   reason: '示範資料，種子判定通過',
 } as const;
 
+/**
+ * 示範共有物件（MIL-244）：兩位屋主依序登錄同一個建號，謄本寫兩人各二分之一。
+ * 名稱、地址與建號都與 DEMO_PROPERTY 不同，所以既有的示範物件不受影響。
+ */
+export const DEMO_CO_PROPERTY = {
+  name: '示範共有物件：大安區 5 樓',
+  address: '臺北市大安區示範路 1 號 5 樓',
+  anchor: { key: { city: 'A', town: '02', section: '0021', buildingNo: '99998', subNo: '' } },
+  default_rent: 20000,
+  size: 20,
+  note: '示範資料，不是真實物件。',
+  equipment: [],
+};
+
+/** 共有物件的兩位名義人，遮罩姓名是示範值。第一位是第一位屋主，第二位是第二位屋主。 */
+export const DEMO_CO_HOLDERS = ['示範○甲', '示範○乙'] as const;
+
+/**
+ * 共有物件的所有權部：分別共有，兩列各二分之一。形狀與測試用的 twoHalves 相同，但這裡不 import 測試用的檔。
+ * applicant 是申請人那一列（從 1 起）。列印日期是固定的過去日期，驗證規則不允許未來的日期。
+ */
+export function demoCoRoster(applicant: 1 | 2) {
+  return {
+    printed_on: '2026-11-01',
+    ownership_type: 'common' as const,
+    rows: DEMO_CO_HOLDERS.map((holder, i) => ({
+      registration_seq: `000${i + 1}`,
+      holder_masked: holder,
+      share_num: 1,
+      share_den: 2,
+      is_applicant: i + 1 === applicant,
+    })),
+  };
+}
+
 /** 輸出與步驟名稱用的中文名。用 GLOSSARY.md 的詞。 */
 export const DEMO_SEED_ROLE_LABEL: Record<DemoSeedRole, string> = {
   owner: '屋主',
+  owner2: '屋主（第二位）',
   manager: '代管業者',
   masterLessor: '包租業者',
   tenant: '承租人',
@@ -98,7 +138,7 @@ export function readDemoSeedEmails(env: Readonly<Record<string, string | undefin
     emails[role] = email;
   }
   if (new Set(Object.values(emails)).size !== DEMO_SEED_ROLES.length) {
-    throw new Error('五個種子帳號的 email 必須各不相同');
+    throw new Error('六個種子帳號的 email 必須各不相同');
   }
   return emails;
 }
@@ -148,12 +188,13 @@ async function createOrgFor(account: Account, now: Date, create: (token: string)
   }
 }
 
-type OrgRole = 'owner' | 'manager' | 'masterLessor';
+type OrgRole = 'owner' | 'owner2' | 'manager' | 'masterLessor';
 
 function createOrgByRole(role: OrgRole, token: string, now: Date) {
   switch (role) {
     case 'owner':
-      return createOwnerOrg(token, { name: DEMO_ORG_NAME.owner }, { now });
+    case 'owner2':
+      return createOwnerOrg(token, { name: DEMO_ORG_NAME[role] }, { now });
     case 'manager':
       return createPracticeOrg(
         token,
@@ -184,16 +225,16 @@ async function ensureOrgAccount(role: OrgRole, email: string, ctx: Context, step
   return { account, orgId: org.identity.orgId };
 }
 
-async function ensureProperty(account: Account, orgId: string, steps: DemoSeedStep[]): Promise<void> {
-  const parsed = parsePropertyCreateInput(DEMO_PROPERTY);
-  if (!parsed.ok) throw new Error(`示範物件的內容不合格：${parsed.error}`);
+async function ensureProperty(account: Account, orgId: string, property: typeof DEMO_PROPERTY, stepName: string, steps: DemoSeedStep[]): Promise<void> {
+  const parsed = parsePropertyCreateInput(property);
+  if (!parsed.ok) throw new Error(`${property.name}的內容不合格：${parsed.error}`);
   const created = await withTx({ kind: 'org', orgId, partyId: account.partyId }, async (tx) => {
-    const { rows } = await tx.query('SELECT 1 FROM org.properties WHERE name = $1', [DEMO_PROPERTY.name]);
+    const { rows } = await tx.query('SELECT 1 FROM org.properties WHERE name = $1', [property.name]);
     if (rows.length > 0) return false;
     await registerProperty(tx, parsed.value);
     return true;
   });
-  steps.push({ step: '屋主的示範物件', result: created ? 'created' : 'exists' });
+  steps.push({ step: stepName, result: created ? 'created' : 'exists' });
 }
 
 /** 營運者身分的兩種交易，與 route 用的相同（ownership/operator.ts），只是這裡沒有請求脈絡。 */
@@ -202,6 +243,16 @@ function operatorRunsOf(operatorUserId: string): OperatorRuns {
     platform: (ticketId, fn) => withTx({ kind: 'operator', operatorId: operatorUserId, orgId: PLATFORM_ORG_ID, ticketId }, (tx) => fn(tx as OrgTx)),
     inOrg: (orgId, ticketId, fn) => withTx({ kind: 'operator', operatorId: operatorUserId, orgId, ticketId }, (tx) => fn(tx as OrgTx)),
   };
+}
+
+/** 要核對的物件，以及營運者判定時帶的內容。 */
+interface VerifyTarget {
+  property: typeof DEMO_PROPERTY;
+  claimedOwner: string;
+  holderMasked: string;
+  /** 所有權部。null 代表單獨所有，判定時不帶所有權部。 */
+  roster: ReturnType<typeof demoCoRoster> | null;
+  stepName: string;
 }
 
 /**
@@ -214,19 +265,20 @@ async function ensureOwnershipVerified(
   operatorUserId: string,
   deps: DemoSeedDeps,
   steps: DemoSeedStep[],
+  target: VerifyTarget,
 ): Promise<void> {
   const ctx = { kind: 'org', orgId: owner.orgId, partyId: owner.account.partyId } as const;
   const lookup = () =>
     withTx(ctx, async (tx) => {
-      const { rows } = await tx.query<{ id: string; rental_unit_id: string }>('SELECT id, rental_unit_id FROM org.properties WHERE name = $1', [DEMO_PROPERTY.name]);
-      if (!rows[0]) throw new Error('找不到示範物件');
+      const { rows } = await tx.query<{ id: string; rental_unit_id: string }>('SELECT id, rental_unit_id FROM org.properties WHERE name = $1', [target.property.name]);
+      if (!rows[0]) throw new Error(`找不到${target.property.name}`);
       return { propertyId: rows[0].id, gate: await getOwnershipGate(tx, rows[0].rental_unit_id) };
     });
 
   const { propertyId, gate: initialGate } = await lookup();
   let gate = initialGate;
   if (gate.nodeStatus === 'verified') {
-    steps.push({ step: '示範物件通過文件核對', result: 'exists' });
+    steps.push({ step: target.stepName, result: 'exists' });
     return;
   }
   if (gate.nodeStatus !== 'pending_verification') {
@@ -234,32 +286,35 @@ async function ensureOwnershipVerified(
     const submitted = await submitTranscriptFlow(
       { orgId: owner.orgId, partyId: owner.account.partyId },
       propertyId,
-      { ...DEMO_TRANSCRIPT.form },
+      { claimedOwner: target.claimedOwner, acquiredAt: DEMO_TRANSCRIPT.form.acquiredAt },
       { fileName: DEMO_TRANSCRIPT.fileName, contentType: 'application/pdf', bytes: DEMO_TRANSCRIPT.bytes },
       { store: deps.store ?? getFileStore('general'), now: () => deps.now },
     );
-    if (submitted.status !== 'submitted') throw new Error(`示範謄本送出失敗：${submitted.status}`);
+    if (submitted.status !== 'submitted') throw new Error(`${target.property.name}的謄本送出失敗：${submitted.status}`);
     gate = (await lookup()).gate;
   }
 
   const runs = operatorRunsOf(operatorUserId);
   const items = await runs.platform(deskTicket('queue'), (tx) => listQueue(tx, 'open', deps.now));
   const item = items.find((i) => i.type === 'leasing_authority' && i.subjectId === gate.node?.id);
-  if (!item) throw new Error('找不到示範物件待核對的審核項目');
+  if (!item) throw new Error(`找不到${target.property.name}待核對的審核項目`);
   const decided = await decideOwnershipFlow(runs, item.id, {
     keyMatch: true,
     holderMatch: true,
-    holderMasked: DEMO_TRANSCRIPT.holderMasked,
+    holderMasked: target.holderMasked,
     reason: DEMO_TRANSCRIPT.reason,
+    ...(target.roster ? { roster: target.roster } : {}),
   });
-  if (decided.status !== 'recorded' || decided.outcome !== 'verified') throw new Error(`示範物件核對失敗：${decided.status}`);
-  steps.push({ step: '示範物件通過文件核對', result: 'created' });
+  // 共有物件的第二位屋主走規則 2（加入為共有人），結果也是 recorded 加 verified
+  if (decided.status !== 'recorded' || decided.outcome !== 'verified') throw new Error(`${target.property.name}核對失敗：${decided.status}`);
+  steps.push({ step: target.stepName, result: 'created' });
 }
 
 /**
- * 建立五個示範帳號與最少的資料：屋主組織加一個物件、代管業者與包租業者各一個組織、
+ * 建立六個示範帳號與最少的資料：屋主組織加一個物件、第二位屋主的組織、代管業者與包租業者各一個組織、
  * 承租人與平台營運者的帳號。承租人身分要等有案件才出現，所以只建帳號。
- * 最後讓示範物件通過文件核對，屋主才能直接建立案件。
+ * 讓示範物件通過文件核對，屋主才能直接建立案件。
+ * 再建一筆兩位屋主共有的物件（第二位屋主沒有自己的單獨物件）。
  */
 export async function runDemoSeed(emails: DemoSeedEmails, deps: DemoSeedDeps): Promise<DemoSeedStep[]> {
   // 只有平台營運者的帳號帶營運者名單，其他帳號不得因為環境變數取得平台營運者資格
@@ -269,7 +324,8 @@ export async function runDemoSeed(emails: DemoSeedEmails, deps: DemoSeedDeps): P
   const steps: DemoSeedStep[] = [];
 
   const owner = await ensureOrgAccount('owner', emails.owner, plainCtx, steps);
-  await ensureProperty(owner.account, owner.orgId, steps);
+  await ensureProperty(owner.account, owner.orgId, DEMO_PROPERTY, '屋主的示範物件', steps);
+  const owner2 = await ensureOrgAccount('owner2', emails.owner2, plainCtx, steps);
   await ensureOrgAccount('manager', emails.manager, plainCtx, steps);
   await ensureOrgAccount('masterLessor', emails.masterLessor, plainCtx, steps);
 
@@ -282,6 +338,31 @@ export async function runDemoSeed(emails: DemoSeedEmails, deps: DemoSeedDeps): P
   steps.push({ step: '平台營運者的帳號', result: operatorExisted ? 'exists' : 'created' });
 
   // 營運者帳號建好後，示範物件才能走完核對流程
-  await ensureOwnershipVerified(owner, operator.userId, deps, steps);
+  await ensureOwnershipVerified(owner, operator.userId, deps, steps, {
+    property: DEMO_PROPERTY,
+    claimedOwner: DEMO_TRANSCRIPT.form.claimedOwner,
+    holderMasked: DEMO_TRANSCRIPT.holderMasked,
+    roster: null,
+    stepName: '示範物件通過文件核對',
+  });
+
+  // 共有物件：第一位屋主的判定完成（規則 1，物件成立）之後，第二位屋主才登錄並送謄本（規則 2，加入為共有人）。
+  // 順序倒過來或兩邊同時送，第二位的判定可能走到待處理（規則 4）。
+  await ensureProperty(owner.account, owner.orgId, DEMO_CO_PROPERTY, '屋主的共有物件', steps);
+  await ensureOwnershipVerified(owner, operator.userId, deps, steps, {
+    property: DEMO_CO_PROPERTY,
+    claimedOwner: DEMO_TRANSCRIPT.form.claimedOwner,
+    holderMasked: DEMO_CO_HOLDERS[0],
+    roster: demoCoRoster(1),
+    stepName: '屋主的共有物件通過文件核對',
+  });
+  await ensureProperty(owner2.account, owner2.orgId, DEMO_CO_PROPERTY, '屋主（第二位）的共有物件', steps);
+  await ensureOwnershipVerified(owner2, operator.userId, deps, steps, {
+    property: DEMO_CO_PROPERTY,
+    claimedOwner: DEMO_ORG_NAME.owner2,
+    holderMasked: DEMO_CO_HOLDERS[1],
+    roster: demoCoRoster(2),
+    stepName: '屋主（第二位）的共有物件通過文件核對',
+  });
   return steps;
 }

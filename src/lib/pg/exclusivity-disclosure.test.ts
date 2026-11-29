@@ -132,7 +132,7 @@ describe('寫入路徑：回給呼叫者的只有結論', () => {
     const result = await call(a.ctx, submitSql, submitParams(KEYS.verifiedManager));
     expect(result.failed).toBe(false);
     const rows = (result as Result).rows;
-    expect(rows).toEqual([{ practitioner_id: null, item_id: null, state: null, outcome: 'blocked' }]);
+    expect(rows).toEqual([{ practitioner_id: null, item_id: null, state: null, outcome: 'blocked', consent_required: false }]);
     expect(JSON.stringify(rows)).not.toMatch(DATE_PATTERN);
     expect(JSON.stringify(rows)).not.toContain(world.live.world.chen.employmentId);
     expect(await world.live.owner('SELECT 1 FROM registry.practitioners WHERE party_id = $1', [a.partyId])).toHaveLength(0);
@@ -146,7 +146,7 @@ describe('寫入路徑：回給呼叫者的只有結論', () => {
       expect(result.failed, key).toBe(false);
       outcomes.push(normalize(result));
     }
-    expect(outcomes[0]).toEqual([{ practitioner_id: '<id>', item_id: '<id>', state: 'pending', outcome: 'registered' }]);
+    expect(outcomes[0]).toEqual([{ practitioner_id: '<id>', item_id: '<id>', state: 'pending', outcome: 'registered', consent_required: false }]);
     expect(outcomes[1]).toEqual(outcomes[0]);
     expect(outcomes[2]).toEqual(outcomes[0]);
   });

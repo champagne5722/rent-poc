@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { requestContext } from '@/lib/current-request-context';
-import { buildObjectKey, getFileStore, sha256Hex } from '@/lib/file-store';
+import { buildObjectKey, EVIDENCE_MAX_BYTES, EVIDENCE_TYPES, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenceType } from '@/lib/file-store';
 import { jsonError, jsonOk, readJson } from '@/lib/http';
 import { DEPOSIT_HOLDER_MESSAGE_TEXT } from '@/lib/labels/case-ledger-labels';
 import {
@@ -12,13 +12,7 @@ import {
   type HolderRuleNotice,
   type ReceiptEvidence,
 } from '@/lib/ledger/receipts';
-import {
-  EVIDENCE_MAX_BYTES,
-  EVIDENCE_TYPES,
-  parseReceiptRequest,
-  safeEvidenceName,
-  sniffEvidenceType,
-} from '@/lib/ledger/receipt-request';
+import { parseReceiptRequest } from '@/lib/ledger/receipt-request';
 import { dispatchNotificationEmail } from '@/lib/notifications';
 import { authorizeOnly, inOrgTxAs } from '@/lib/org-route';
 import { newUlid } from '@/lib/pg/ulid';

@@ -37,10 +37,11 @@ describe('物件頁的兩個分頁', () => {
     expect(applications).not.toContain('物件 P1');
   });
 
-  it('頁首有登錄物件的按鈕與建立委託管理合約的按鈕', () => {
+  it('頁首有登錄物件的按鈕，沒有建立委託管理合約的按鈕（委託管理合約從已接受的申請建立）', () => {
     const html = render([], []);
     expect(html).toContain('登錄物件');
     expect(html).toContain('物件列表');
+    expect(html).not.toContain('建立委託管理');
   });
 });
 

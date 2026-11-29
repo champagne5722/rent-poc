@@ -7,6 +7,7 @@
 import type { StatutoryCaseKind } from './cases/case-kind';
 import type { CaseState } from './cases/transitions';
 import type { HandoverState } from './handover/transitions';
+import type { CertificateState } from './inspection-certificates/types';
 import type { DocumentCheckResult, OwnershipItemStatus } from './ownership/review-status';
 import type { LicensePhase } from './practice-entities/applicant';
 import type { QueueStatus } from './practice-entities/queue-status';
@@ -73,6 +74,8 @@ export interface StatusValues {
   mandateRequest: MandateRequestStatus;
   /** 共有人同意書的狀態（MIL-227）。營運者端與屋主端共用。已失效是通過之後共有人撤回同意。 */
   coOwnerConsent: CoOwnerConsentStatus;
+  /** 點交證明的狀態（MIL-138）。失效的原因（拒簽、撤回、作廢）另寫在 labels/certificate-labels.ts，不拆成狀態。 */
+  inspectionCertificate: CertificateState;
 }
 export type StatusKind = keyof StatusValues;
 export type StatusValueOf<K extends StatusKind> = StatusValues[K];
@@ -227,6 +230,12 @@ const PRESENTATION: { [K in StatusKind]: Record<StatusValues[K], StatusView> } =
     rejected: { label: '已退回', tone: 'warning' },
     ended: { label: '已失效', tone: 'warning' },
     withdrawn: { label: '已撤下', tone: 'neutral' },
+  },
+  inspectionCertificate: {
+    generated: { label: '待送簽', tone: 'neutral' },
+    signing: { label: '簽署中', tone: 'progress' },
+    completed: { label: '已完成', tone: 'success' },
+    lapsed: { label: '已失效', tone: 'warning' },
   },
 };
 

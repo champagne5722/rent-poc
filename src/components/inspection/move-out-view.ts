@@ -20,6 +20,12 @@ export function awaitsCertificate(caseKind: string, businessType: string | null)
   }
 }
 
+/**
+ * 案件有沒有點交證明（MIL-138 畫面段）。與「退租後要不要等點交證明」是同一條規則：租賃代管、包租與轉租案件有，租賃自管與委託管理案件沒有。
+ * 入住點交與退租點交都用它決定要不要顯示證明區塊。
+ */
+export const hasCertificate = awaitsCertificate;
+
 /** 退租點交已送出就不能取消退租。沒有退租點交或還是草稿時能取消。 */
 export const isCancelBlocked = (moveOut: InspectionView | undefined): boolean => moveOut !== undefined && moveOut.record.state !== 'draft';
 

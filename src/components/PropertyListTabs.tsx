@@ -8,9 +8,7 @@ import PageHeader from '@/components/page/PageHeader';
 import PropertyEditorModal from '@/components/PropertyEditorModal';
 import PropertyList from '@/components/PropertyList';
 import RegistrationList from '@/components/RegistrationList';
-import { documentNameOf } from '@/lib/labels';
 import { REGISTRATIONS_TAB_HREF, registrationsTabLabel, type PropertiesTab } from '@/lib/properties/registration-display';
-import { MANAGEMENT_ENTRY_HREF } from '@/lib/property-case-entry';
 import type { EquipmentVocabularyItem, PropertyGroup, PropertyGroupUnit, Registration } from '@/lib/types';
 import styles from './PropertyListTabs.module.css';
 
@@ -46,10 +44,6 @@ function PropertyListTabsInner({ groups, registrations, vocabulary, initialTab }
         title="物件列表"
         extra={
           <>
-            {/* 委託管理合約不綁單一物件，從物件建立屬於 MIL-212。在那之前保留原本的建立方式，放在次要動作（MIL-209） */}
-            <Button className={styles.touchTarget} onClick={() => router.push(MANAGEMENT_ENTRY_HREF)}>
-              建立{documentNameOf('management')}
-            </Button>
             <Button type="primary" className={styles.touchTarget} icon={<PlusOutlined />} onClick={() => setEditing('new')}>
               登錄物件
             </Button>

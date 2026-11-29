@@ -206,7 +206,8 @@ Cloud SQL for PostgreSQL 18，Enterprise 版，`db-f1-micro`，SSD 10 GiB，單�
 
 | 帳號 | 環境變數 | 預設值 | 建立的資料 |
 |---|---|---|---|
-| 屋主 | `DEMO_SEED_OWNER_EMAIL` | `demo-owner@example.com` | 屋主組織「示範屋主」，一個示範物件 |
+| 屋主 | `DEMO_SEED_OWNER_EMAIL` | `demo-owner@example.com` | 屋主組織「示範屋主」，一個示範物件，另有與第二位屋主共有的物件 |
+| 屋主（第二位） | `DEMO_SEED_OWNER2_EMAIL` | `demo-owner2@example.com` | 屋主組織「示範屋主乙」。沒有單獨物件，只有共有物件「示範共有物件：大安區 5 樓」 |
 | 代管業者 | `DEMO_SEED_MANAGER_EMAIL` | `demo-manager@example.com` | 組織「示範代管股份有限公司」，業別代管，統編 `00000001` |
 | 包租業者 | `DEMO_SEED_MASTER_LESSOR_EMAIL` | `demo-master-lessor@example.com` | 組織「示範包租股份有限公司」，業別包租，統編 `00000002` |
 | 承租人 | `DEMO_SEED_TENANT_EMAIL` | `demo-tenant@example.com` | 只有帳號。承租人身分要有案件才出現，建立租賃合約時把承租人 email 填這個位址 |
@@ -218,6 +219,25 @@ Cloud SQL for PostgreSQL 18，Enterprise 版，`db-f1-micro`，SSD 10 GiB，單�
 - 代管業者與包租業者的組織是「待驗證」狀態。要走完包租與居間流程，需要平台營運者在審核台核對業別，並登錄執業人員。
 - 登入用 email 驗證碼。`log` adapter 不寄信，驗證碼顯示在 `/demo/otp`。
 - 重跑只印「已存在」。
+- 共有物件的所有權部有兩列，各二分之一，遮罩姓名是「示範○甲」「示範○乙」。第一位屋主先通過核對，第二位屋主才送謄本，結果是加入為共有人。
+
+### 對已有資料的資料庫重跑種子
+
+舊版種子（只有五個帳號）跑過的資料庫，重跑後只補新資料：第二位屋主的帳號與組織、共有物件、兩份謄本與判定。既有的物件與帳號不動。不需要重建資料庫，不需要清資料。
+
+必須由有 Cloud SQL 權限的人執行。部署新版本到 demo 不會自動跑種子。
+
+1. 啟動 Auth Proxy（見「連到 Cloud SQL」）。
+2. 設定環境變數：
+   - `DATABASE_URL`：`app_rw` 的連線字串。
+   - `DEMO_SEED_OWNER_EMAIL`、`DEMO_SEED_MANAGER_EMAIL`、`DEMO_SEED_MASTER_LESSOR_EMAIL`、`DEMO_SEED_TENANT_EMAIL`、`DEMO_SEED_OPERATOR_EMAIL`：必須與第一次執行時相同。
+   - `DEMO_SEED_OWNER2_EMAIL`：第二位屋主的 email。
+   - `FILE_STORE=gcs`，並設定 `GCS_BUCKET_GENERAL` 與 Cloud Storage 的存取憑證（gcloud 登入）。
+3. 執行 `npm run db:seed`。
+
+注意：五個舊 email 與第一次不同時，種子會用不同的帳號建出另一批組織與物件。重跑前先比對。
+
+注意：沒設 `FILE_STORE=gcs` 時，謄本寫在本機磁碟，demo 讀不到，營運者開原檔會失敗。
 
 本機執行：
 

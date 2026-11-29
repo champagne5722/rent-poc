@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { withTx } from '../pg/database';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -178,5 +178,167 @@ describe('回傳的列只有結果，沒有別家任職的任何值', () => {
     expect(Object.keys(row).sort()).toEqual(['consent_required', 'employment_id', 'item_id', 'outcome']);
     expect(row.outcome).toBe('blocked');
     expect(JSON.stringify(row)).not.toContain(addDays(today, -400));
+  });
+});
+
+// MIL-188：補件改證號時重新判定專任（0117）。
+// 宣稱方的證書原本登錄一個無人在職的舊證號，目前執業主體有一筆待驗證任職。補件把證號改成 certOf 的證號，
+// 別家的任職（seed）決定結論。結論要與純函式參考實作相同，並且阻擋時證書與任職都不變。
+
+const OLD = { word: '舊字', serial: '8880001' } as const;
+const oldKeyOf = (kind: CertificateKind): string => `${kind}:112:${OLD.word}:${OLD.serial}`;
+
+interface ResubmitRow {
+  practitioner_id: string | null;
+  item_id: string | null;
+  state: string | null;
+  outcome: string;
+  consent_required: boolean;
+}
+
+interface PrepareOptions {
+  /** 目前執業主體的待驗證任職原本是否要求同意書。 */
+  consentRequired?: boolean;
+  /** 同意書已核對。 */
+  consentVerified?: boolean;
+  /** 同意書項目還在審核台排隊。 */
+  openConsentItem?: boolean;
+}
+
+async function prepareResubmit(kind: CertificateKind, options: PrepareOptions = {}): Promise<string> {
+  const cert = certOf[kind as keyof typeof certOf];
+  const key = oldKeyOf(kind);
+  await t.registry(
+    `UPDATE registry.practitioners SET cert_year = '112', cert_word = $2, cert_serial = $3, certificate_key = $4, state = 'pending' WHERE id = $1`,
+    [cert.id, OLD.word, OLD.serial, key],
+  );
+  const employmentId = newUlid();
+  await t.registry(
+    `INSERT INTO registry.practitioner_employments (id, practitioner_id, certificate_key, certificate_kind, entity_id, state, started_on, consent_required, consent_verified_at)
+     VALUES ($1, $2, $3, $4, $5, 'pending', $6::date, $7, $8)`,
+    [employmentId, cert.id, key, kind, entityOf.self, today, options.consentRequired ?? false, options.consentVerified ? new Date().toISOString() : null],
+  );
+  if (options.openConsentItem) {
+    await t.registry(`INSERT INTO registry.review_items (id, type, subject_type, subject_id) VALUES ($1, 'consent', 'employment', $2)`, [newUlid(), employmentId]);
+  }
+  return employmentId;
+}
+
+async function restoreClaimantCert(kind: CertificateKind): Promise<void> {
+  const cert = certOf[kind as keyof typeof certOf];
+  const [, year, word, serial] = cert.key.split(':');
+  await t.registry(`DELETE FROM registry.review_items WHERE subject_id IN (SELECT id FROM registry.practitioner_employments WHERE practitioner_id = $1)`, [cert.id]);
+  await t.registry(`DELETE FROM registry.review_items WHERE subject_id = $1`, [cert.id]);
+  await t.registry(`DELETE FROM registry.practitioner_employments WHERE practitioner_id = $1`, [cert.id]);
+  await t.registry(
+    `UPDATE registry.practitioners SET cert_year = $2, cert_word = $3, cert_serial = $4, certificate_key = $5, state = 'pending' WHERE id = $1`,
+    [cert.id, year, word, serial, cert.key],
+  );
+}
+
+const resubmitSql = 'SELECT * FROM registry.submit_practitioner($1, $2, $3, $4, $5, $6::date, $7::date, $8, $9, $10)';
+
+/** 以宣稱方的身分補件，證號改成 toKey。交易提交，由呼叫端還原。 */
+async function resubmit(kind: CertificateKind, toKey: string, who: Account = claimant): Promise<ResubmitRow> {
+  const [, year, word, serial] = toKey.split(':');
+  return withTx({ kind: 'org', orgId: who.orgId, partyId: who.partyId }, async (tx) => {
+    const { rows } = await (tx as OrgTx).query<ResubmitRow>(resubmitSql, [newUlid(), kind, year, word, serial, '2024-03-01', '2030-03-01', 'pending', 'pending', newUlid()]);
+    return rows[0];
+  });
+}
+
+async function stateOf(kind: CertificateKind): Promise<{ key: string; consentRequired: boolean[] }> {
+  const cert = certOf[kind as keyof typeof certOf];
+  const [row] = await t.registry<{ certificate_key: string }>('SELECT certificate_key FROM registry.practitioners WHERE id = $1', [cert.id]);
+  const jobs = await t.registry<{ consent_required: boolean }>('SELECT consent_required FROM registry.practitioner_employments WHERE practitioner_id = $1', [cert.id]);
+  return { key: row.certificate_key, consentRequired: jobs.map((j) => j.consent_required) };
+}
+
+describe.each(KINDS)('補件改證號：資料庫判定與純函式參考實作的結論相同：%s', (kind) => {
+  const applicable = scenarios.filter((s) => kind === 'real_estate_broker' || s.others.filter((o) => o.state === 'verified').length <= 1);
+  const newKey = certOf[kind as keyof typeof certOf].key;
+
+  afterEach(async () => {
+    await restoreClaimantCert(kind);
+  });
+
+  it.each(applicable.map((s) => [s.title, s] as const))('%s', async (_title, scenario) => {
+    await clear();
+    await seed(kind, scenario.others);
+    await prepareResubmit(kind);
+    const row = await resubmit(kind, newKey);
+    const expected = reference(kind, scenario.others);
+    const after = await stateOf(kind);
+    expect(Object.keys(row).sort()).toEqual(['consent_required', 'item_id', 'outcome', 'practitioner_id', 'state']);
+    if (expected === 'blocked') {
+      // 阻擋：什麼都不寫。證號與任職都維持舊值，回應沒有證書與項目 ID
+      expect(row).toEqual({ practitioner_id: null, item_id: null, state: null, outcome: 'blocked', consent_required: false });
+      expect(after).toEqual({ key: oldKeyOf(kind), consentRequired: [false] });
+    } else {
+      expect(row).toMatchObject({ outcome: 'registered', state: 'pending', consent_required: expected === 'consent_required' });
+      expect(after).toEqual({ key: newKey, consentRequired: [expected === 'consent_required'] });
+    }
+    // 阻擋與成功的回應都不含日期
+    expect(JSON.stringify(row)).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+});
+
+describe('補件改證號：同意書要求的改回與不變', () => {
+  const kind = 'real_estate_broker' as const;
+  const newKey = certOf[kind].key;
+
+  afterEach(async () => {
+    await restoreClaimantCert(kind);
+  });
+
+  it('證號改成沒有別家在職的證號，同意書還沒核對：改回不要求', async () => {
+    await clear();
+    await prepareResubmit(kind, { consentRequired: true });
+    expect(await resubmit(kind, newKey)).toMatchObject({ outcome: 'registered', consent_required: false });
+    expect(await stateOf(kind)).toEqual({ key: newKey, consentRequired: [false] });
+  });
+
+  it('同意書已核對：維持要求，不違反資料表的約束', async () => {
+    await clear();
+    await prepareResubmit(kind, { consentRequired: true, consentVerified: true });
+    expect(await resubmit(kind, newKey)).toMatchObject({ outcome: 'registered', consent_required: false });
+    expect(await stateOf(kind)).toEqual({ key: newKey, consentRequired: [true] });
+  });
+
+  it('同意書項目還在排隊：維持要求', async () => {
+    await clear();
+    await prepareResubmit(kind, { consentRequired: true, openConsentItem: true });
+    expect(await resubmit(kind, newKey)).toMatchObject({ outcome: 'registered', consent_required: false });
+    expect(await stateOf(kind)).toEqual({ key: newKey, consentRequired: [true] });
+  });
+
+  it('證號沒改：不重新判定，任職維持原樣，即使別家有已驗證在職', async () => {
+    await clear();
+    await seed(kind, [{ entity: 'b', state: 'verified', start: -5, end: null }]);
+    await prepareResubmit(kind, { consentRequired: false });
+    // 先把證書與任職的證號寫成別家在職的證號（模擬舊流程留下的狀態），再用同一個證號補件
+    await t.registry(
+      `UPDATE registry.practitioners SET cert_year = '112', cert_word = '北市經', cert_serial = '7770002', certificate_key = $2 WHERE id = $1`,
+      [certOf[kind].id, newKey],
+    );
+    expect(await resubmit(kind, newKey)).toMatchObject({ outcome: 'registered', consent_required: false });
+    expect(await stateOf(kind)).toEqual({ key: newKey, consentRequired: [false] });
+  });
+
+  it('沒有執業主體登錄的組織補件改證號：也判定，阻擋時什麼都不寫', async () => {
+    await clear();
+    await seed('rental_housing_manager', [{ entity: 'b', state: 'verified', start: -5, end: null }]);
+    // 用已登錄的統編認領：組織建好，但執業主體還在審核，沒有執業主體登錄
+    const bare = await t.practiceAccount('bare@example.com', { name: '乙公司', taxId: '22222222' });
+    const oldKey = oldKeyOf('rental_housing_manager');
+    const id = newUlid();
+    await t.registry(
+      `INSERT INTO registry.practitioners (id, party_id, certificate_kind, cert_year, cert_word, cert_serial, certificate_key, issued_on, valid_until)
+       VALUES ($1, $2, 'rental_housing_manager', '112', $3, $4, $5, '2024-03-01', '2030-03-01')`,
+      [id, bare.partyId, OLD.word, OLD.serial, oldKey],
+    );
+    const row = await resubmit('rental_housing_manager', certOf.rental_housing_manager.key, bare);
+    expect(row).toEqual({ practitioner_id: null, item_id: null, state: null, outcome: 'blocked', consent_required: false });
+    expect((await t.registry<{ certificate_key: string }>('SELECT certificate_key FROM registry.practitioners WHERE id = $1', [id]))[0].certificate_key).toBe(oldKey);
   });
 });

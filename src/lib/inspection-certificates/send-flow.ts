@@ -40,14 +40,15 @@ export function parsePractitionerInput(body: unknown): { ok: true; value: Certif
   };
 }
 
+export type LoadedCertificateForIssue =
+  | { ok: true; certificate: InspectionCertificate; facts: CertificateSendFacts }
+  | { ok: false; response: Response };
+
 /**
- * 權限（inspection_certificate.issue，主辦組織）、讀事實、查登錄、跑送簽前檢查。
+ * 權限（inspection_certificate.issue，主辦組織）與讀事實。送簽前檢查、送簽與專任管理人員候選清單共用。
  * 證明不屬於這筆點交紀錄、不存在與別的組織的，都回同一個 404。
  */
-export async function prepareCertificateSend(
-  ids: { caseId: string; inspectionId: string; certificateId: string },
-  input: CertificatePractitionerInput | null,
-): Promise<PreparedCertificateSend> {
+export async function loadCertificateForIssue(ids: { caseId: string; inspectionId: string; certificateId: string }): Promise<LoadedCertificateForIssue> {
   const read = await readInOrgTx(async (tx) => {
     const grant = await authorize(tx, 'inspection_certificate.issue', { type: 'case', id: ids.caseId });
     if (grant.via !== 'host_org') return { kind: 'not_host' as const };
@@ -62,8 +63,19 @@ export async function prepareCertificateSend(
   if (value.kind === 'not_found') return { ok: false, response: certificateNotFound() };
   const { certificate, loaded } = value;
   if (!loaded.ok) return { ok: false, response: loadFailureResponse(loaded.reason) };
-  const evaluation = await evaluateCertificateSend(loaded.facts, input, getPracticeRegistry(), new Date().toISOString());
-  return { ok: true, certificate, facts: loaded.facts, evaluation };
+  return { ok: true, certificate, facts: loaded.facts };
+}
+
+/** 讀事實之後，在交易外查登錄、跑送簽前檢查。 */
+export async function prepareCertificateSend(
+  ids: { caseId: string; inspectionId: string; certificateId: string },
+  input: CertificatePractitionerInput | null,
+): Promise<PreparedCertificateSend> {
+  const loaded = await loadCertificateForIssue(ids);
+  if (!loaded.ok) return loaded;
+  const { certificate, facts } = loaded;
+  const evaluation = await evaluateCertificateSend(facts, input, getPracticeRegistry(), new Date().toISOString());
+  return { ok: true, certificate, facts, evaluation };
 }
 
 function loadFailureResponse(reason: 'not_found' | 'wrong_state' | 'not_applicable' | 'no_contract' | 'no_lessee'): Response {
