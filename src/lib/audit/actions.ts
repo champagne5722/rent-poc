@@ -169,6 +169,8 @@ export const AUDIT_ACTIONS = [
 
   // 轉租簽約後通知屋主（MIL-211 資料段二甲，條例第 29 條第 3 項）：payload 只放 ID 與來源，不放收件地址、次承租人的姓名與地址
   'sublease_owner_notice.queue', // 排入通知屋主的 email（合約簽完自動排入，或業者補寄）。payload 放通知 ID、合約 ID 與來源
+  'sublease_owner_notice.record_external', // 業者記錄系統外的書面通知（MIL-259）。payload 放通知 ID、合約 ID、通知方式與是否附憑證，不放備註、檔名與憑證的 key
+  'sublease_owner_notice.evidence_read', // 主辦組織的成員讀憑證，在讀檔之前寫入（MIL-259）。payload 放案件 ID 與通知 ID
 
   // 系統外結算紀錄（MIL-243）：payload 只放案件 ID 與方式（method），不放備註、檔名與證明檔的 key
   'case.settlement_record', // 業者記錄系統外結算並結案。與 case.unsettled_close 不同：這筆是結算紀錄，那筆是有未結事項仍結案

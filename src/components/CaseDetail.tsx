@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { App as AntApp, Button, Card, Collapse, Descriptions, Divider, Flex, Form, Input, Modal, Tag, Typography } from 'antd';
+import { App as AntApp, Alert, Button, Card, Collapse, Descriptions, Divider, Flex, Form, Input, Modal, Tag, Typography } from 'antd';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import NextStep from '@/components/page/NextStep';
@@ -16,7 +16,7 @@ import { isTenantRelation } from '@/lib/cases';
 import { caseKindLabel, eventDescription, formatTaipei, leaseBusinessTypeLabel, leasePeriodLabel, monthlyRentLabel } from '@/lib/case-display';
 import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
 import { SETTLEMENT_TAB_LABEL } from '@/lib/labels/case-settlement-labels';
-import { MASTER_LEASE_DOWNLOAD_TEXT } from '@/lib/labels/lease-family-labels';
+import { MASTER_LEASE_DOWNLOAD_TEXT, OWNER_NOTICE_RECORD_TEXT } from '@/lib/labels/lease-family-labels';
 import { hasActionableSection, releasePanelView, showOwnerSettlement, showTerminatePanel, type MandateEndViewInput } from '@/lib/mandate-end-view';
 import { masterLeaseDownloadAvailable, masterLeaseDownloadUrl, showMasterLeaseDownloadColumn } from '@/lib/master-lease-download-view';
 import { shortUlid } from '@/lib/pg/ulid';
@@ -224,7 +224,12 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
       {abandonView && <CaseAbandonPanel caseId={caseId} view={abandonView} />}
 
       {/* 通知屋主（MIL-211 畫面段甲）：轉租案件的主辦組織。元件自己讀 API，applicable 是假或沒有權限時不畫。屋主與承租人不呼叫 */}
-      {detail.isHost && record.caseKind === 'sublease' && <SubleaseOwnerNoticePanel caseId={caseId} canSend={detail.canSendOwnerNotice} />}
+      {detail.isHost && record.caseKind === 'sublease' && <SubleaseOwnerNoticePanel caseId={caseId} canSend={detail.canSendOwnerNotice} canRecord={detail.canRecordOwnerNotice} />}
+
+      {/* 屋主只看到「業者已記錄書面通知」與通知日期（MIL-259）。備註、通知方式與憑證不給屋主 */}
+      {!detail.isHost && record.caseKind === 'sublease' && detail.ownerNoticeRecordedOn && (
+        <Alert type="success" showIcon title={OWNER_NOTICE_RECORD_TEXT.ownerSees(detail.ownerNoticeRecordedOn)} />
+      )}
 
       {(detail.members.length > 0 || canEdit) && (
         <Card size="small" title={`案件成員 ${activeMembers}`}>

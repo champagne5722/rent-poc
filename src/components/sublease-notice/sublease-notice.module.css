@@ -76,3 +76,90 @@
 .action button {
   min-block-size: 2rem;
 }
+
+/* 記錄書面通知的視窗與已記錄的顯示（MIL-259 畫面段）。 */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.recordForm {
+  max-inline-size: 100%;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  min-inline-size: 0;
+}
+
+.fieldLabel {
+  color: var(--color-ink);
+}
+
+.fieldError {
+  color: var(--color-semantic-error);
+}
+
+.fieldHint {
+  color: var(--color-ink-muted);
+}
+
+.counter {
+  align-self: flex-end;
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dateInput {
+  max-inline-size: 14rem;
+}
+
+.methodSelect {
+  max-inline-size: 14rem;
+}
+
+.fileRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.fileInput {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--color-ink);
+}
+
+.fileInput:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.confirmNote {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.recordActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
+
+.recordNote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 48rem) {
+  .dateInput,
+  .methodSelect {
+    max-inline-size: 100%;
+  }
+}

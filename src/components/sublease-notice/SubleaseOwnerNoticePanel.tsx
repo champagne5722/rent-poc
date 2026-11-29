@@ -1,18 +1,22 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { App as AntApp, Alert, Card, Flex, Typography } from 'antd';
+import { App as AntApp, Alert, Card, Descriptions, Flex, Typography } from 'antd';
 import { formatTaipei } from '@/lib/case-display';
-import { OWNER_NOTICE_TEXT } from '@/lib/labels/lease-family-labels';
+import { NOTICE_METHOD_LABELS, OWNER_NOTICE_RECORD_TEXT, OWNER_NOTICE_TEXT } from '@/lib/labels/lease-family-labels';
+import type { ExternalNoticeRecord } from '@/lib/sublease-owner-notice/external-record-types';
 import type { SubleaseOwnerNoticeRecord, SubleaseOwnerNoticeStatus } from '@/lib/sublease-owner-notice/reads';
 import ConfirmButton from '../inspection/ConfirmButton';
 import { ownerNoticeView, type OwnerNoticeView } from './owner-notice-view';
-import { getOwnerNoticeStatus, postOwnerNoticeResend } from './sublease-notice-api';
+import NoticeRecordAction, { type RecordState } from './NoticeRecordAction';
+import { getOwnerNoticeStatus, ownerNoticeEvidenceUrl, postOwnerNoticeRecord, postOwnerNoticeResend } from './sublease-notice-api';
 import styles from './sublease-notice.module.css';
 
 // 案件詳情的「通知屋主」區塊（MIL-211 畫面段甲，條例第 29 條第 3 項）。只給轉租案件的主辦組織，顯示條件由 CaseDetail 判定。
 // 元件自己讀 GET /api/cases/[id]/sublease-owner-notice。回 404（不是主辦組織、沒有權限）或 applicable 是假時什麼都不畫。
 // 文案寫「已寄出通知」與日期，不寫「已完成法定通知」：寄出不等於屋主已收到，法律效果由法務判定。
+// 通知屋主的節點有兩種完成方式（MIL-259）：系統寄 email，與業者在系統外書面通知屋主再回這裡記錄（NoticeRecordAction）。
+// 已記錄時顯示「已記錄書面通知」與日期，備註與憑證只有這個主辦組織的畫面看得到。文字不寫「已送達」。
 // 補寄只給有寫入權限的人，附確認視窗。送出中按鈕 loading 防連點。失敗時顯示固定文字，不顯示伺服器的原始訊息。
 // 信件原文含次承租人的姓名與通訊地址，預設收合，不寫進網址與 console。
 
@@ -20,6 +24,8 @@ export interface SubleaseOwnerNoticePanelProps {
   caseId: string;
   /** 呼叫者有補寄的權限（案件詳情載入的 `canSendOwnerNotice`）。補寄的 route 另有授權與限流。 */
   canSend: boolean;
+  /** 呼叫者有記錄書面通知的權限（案件詳情載入的 `canRecordOwnerNotice`）。記錄的 route 另有授權。 */
+  canRecord: boolean;
 }
 
 export type NoticeLoad =
@@ -43,6 +49,8 @@ export function useOwnerNotice(caseId: string) {
   const [load, setLoad] = useState<NoticeLoad>({ status: 'loading' });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [recordBusy, setRecordBusy] = useState(false);
+  const [recordFailure, setRecordFailure] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     const result = await getOwnerNoticeStatus(caseId);
@@ -75,16 +83,54 @@ export function useOwnerNotice(caseId: string) {
       }
     },
   };
-  return { load, resend };
+  const record: RecordState = {
+    busy: recordBusy,
+    failure: recordFailure,
+    onDismissFailure: () => setRecordFailure(null),
+    onSubmit: async (data) => {
+      setRecordBusy(true);
+      setRecordFailure(null);
+      try {
+        const result = await postOwnerNoticeRecord(caseId, data);
+        if (!result.ok) {
+          setRecordFailure(result.message);
+          return false;
+        }
+        message.success(OWNER_NOTICE_RECORD_TEXT.recorded);
+        await reload();
+        return true;
+      } finally {
+        setRecordBusy(false);
+      }
+    },
+  };
+  return { load, resend, record };
 }
 
-export default function SubleaseOwnerNoticePanel({ caseId, canSend }: SubleaseOwnerNoticePanelProps) {
-  const { load, resend } = useOwnerNotice(caseId);
-  return <SubleaseOwnerNoticePanelBody load={load} canSend={canSend} resend={resend} />;
+export default function SubleaseOwnerNoticePanel({ caseId, canSend, canRecord }: SubleaseOwnerNoticePanelProps) {
+  const { load, resend, record } = useOwnerNotice(caseId);
+  return <SubleaseOwnerNoticePanelBody caseId={caseId} load={load} canSend={canSend} canRecord={canRecord} resend={resend} record={record} />;
 }
 
 /** 區塊的畫面。不碰網路，讀到什麼就畫什麼，方便測試。 */
-export function SubleaseOwnerNoticePanelBody({ load, canSend, resend, today }: { load: NoticeLoad; canSend: boolean; resend: ResendState; /** 測試用：指定台北時間的今天。 */ today?: string }) {
+export function SubleaseOwnerNoticePanelBody({
+  caseId,
+  load,
+  canSend,
+  canRecord,
+  resend,
+  record,
+  today,
+}: {
+  caseId: string;
+  load: NoticeLoad;
+  canSend: boolean;
+  canRecord: boolean;
+  resend: ResendState;
+  record: RecordState;
+  /** 測試用：指定台北時間的今天。 */
+  today?: string;
+}) {
   if (load.status === 'hidden') return null;
   if (load.status === 'loading') return <Card size="small" title={OWNER_NOTICE_TEXT.title} loading />;
   if (load.status === 'error') {
@@ -95,7 +141,7 @@ export function SubleaseOwnerNoticePanelBody({ load, canSend, resend, today }: {
     );
   }
   const { data } = load;
-  const view = ownerNoticeView(data, canSend, today);
+  const view = ownerNoticeView(data, canSend, today, canRecord);
   if (view.kind === 'hidden') return null;
 
   return (
@@ -103,7 +149,8 @@ export function SubleaseOwnerNoticePanelBody({ load, canSend, resend, today }: {
       <Flex vertical gap="middle" className={styles.body}>
         <Typography.Text type="secondary">{OWNER_NOTICE_TEXT.intro}</Typography.Text>
         <NoticeStatus view={view} data={data} />
-        {!data.hasOwner && view.kind !== 'no_owner' && <Alert type="warning" showIcon title={OWNER_NOTICE_TEXT.noOwner} />}
+        {!data.ownerCanReceiveEmail && view.kind !== 'no_owner' && view.kind !== 'recorded' && <Alert type="warning" showIcon title={OWNER_NOTICE_TEXT.noOwner} />}
+        {data.externalRecord && <ExternalRecordView caseId={caseId} record={data.externalRecord} />}
         <dl className={styles.dates}>
           <div>
             <dt>{OWNER_NOTICE_TEXT.completedOn}</dt>
@@ -115,8 +162,10 @@ export function SubleaseOwnerNoticePanelBody({ load, canSend, resend, today }: {
           </div>
         </dl>
         {resend.failure && <Alert type="error" showIcon title={resend.failure} closable onClose={resend.onDismissFailure} />}
-        {canSend && (
-          <div className={styles.action}>
+        {(canSend || view.canRecord) && (
+          <div className={styles.actions}>
+            {view.canRecord && <NoticeRecordAction record={record} primary={view.kind !== 'notified'} />}
+            {canSend && (
             <ConfirmButton
               label={OWNER_NOTICE_TEXT.resendButton}
               title={OWNER_NOTICE_TEXT.resendConfirmTitle}
@@ -127,6 +176,7 @@ export function SubleaseOwnerNoticePanelBody({ load, canSend, resend, today }: {
               loading={resend.busy}
               onConfirm={resend.onResend}
             />
+            )}
           </div>
         )}
         {data.notices.length > 0 && <NoticeHistory notices={data.notices} />}
@@ -137,6 +187,8 @@ export function SubleaseOwnerNoticePanelBody({ load, canSend, resend, today }: {
 
 function NoticeStatus({ view, data }: { view: OwnerNoticeView; data: SubleaseOwnerNoticeStatus }) {
   switch (view.kind) {
+    case 'recorded':
+      return data.externalRecord ? <Alert type="success" showIcon title={OWNER_NOTICE_RECORD_TEXT.recordedTitle(data.externalRecord.notifiedOn)} description={OWNER_NOTICE_RECORD_TEXT.recordedHelp} /> : null;
     case 'notified':
       return <Alert type="success" showIcon title={OWNER_NOTICE_TEXT.notified(view.lastSentAt ? formatTaipei(view.lastSentAt) : '—')} />;
     case 'no_owner':
@@ -150,6 +202,33 @@ function NoticeStatus({ view, data }: { view: OwnerNoticeView; data: SubleaseOwn
     default:
       return null;
   }
+}
+
+/** 已記錄的系統外書面通知：通知日期、方式、備註、憑證與記錄時間。只有主辦組織的畫面看得到。 */
+function ExternalRecordView({ caseId, record }: { caseId: string; record: ExternalNoticeRecord }) {
+  return (
+    <Descriptions
+      column={1}
+      size="small"
+      items={[
+        { key: 'notifiedOn', label: OWNER_NOTICE_RECORD_TEXT.recordNotifiedOn, children: record.notifiedOn },
+        { key: 'method', label: OWNER_NOTICE_RECORD_TEXT.recordMethod, children: NOTICE_METHOD_LABELS[record.method] },
+        { key: 'note', label: OWNER_NOTICE_RECORD_TEXT.recordNote, children: record.note ? <span className={styles.recordNote}>{record.note}</span> : OWNER_NOTICE_RECORD_TEXT.recordNoNote },
+        {
+          key: 'evidence',
+          label: OWNER_NOTICE_RECORD_TEXT.recordEvidence,
+          children: record.hasEvidence ? (
+            <a href={ownerNoticeEvidenceUrl(caseId)} download>
+              {record.evidenceName ? OWNER_NOTICE_RECORD_TEXT.evidenceDownload(record.evidenceName) : OWNER_NOTICE_RECORD_TEXT.evidenceDownloadFallback}
+            </a>
+          ) : (
+            OWNER_NOTICE_RECORD_TEXT.recordNoEvidence
+          ),
+        },
+        { key: 'recordedAt', label: OWNER_NOTICE_RECORD_TEXT.recordRecordedAt, children: formatTaipei(record.recordedAt) },
+      ]}
+    />
+  );
 }
 
 function NoticeHistory({ notices }: { notices: readonly SubleaseOwnerNoticeRecord[] }) {

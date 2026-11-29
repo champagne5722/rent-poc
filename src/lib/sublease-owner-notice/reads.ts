@@ -1,4 +1,7 @@
 import type { OrgTx } from '../pg/with-tx';
+import { getExternalNoticeRecord } from './external-record';
+import type { ExternalNoticeRecord } from './external-record-types';
+import { isMailableOwnerEmail } from './recipient';
 
 // 轉租簽約後通知屋主的狀態（MIL-211 資料段二甲）。給主辦組織的案件頁用，屋主與承租人讀不到這張表（org_isolation，沒有 member_read）。
 
@@ -37,10 +40,17 @@ export interface SubleaseOwnerNoticeStatus {
   completedOn: string | null;
   /** 通知期限的最後一天（簽完日加 30 日）。 */
   dueOn: string | null;
-  /** 至少有一封已經寄出。 */
+  /** 通知屋主的節點已完成：至少有一封已經寄出，或業者已記錄系統外的書面通知。 */
   notified: boolean;
-  /** 案件現在有沒有能收到通知的屋主（有效的 owner 成員）。 */
+  /** 案件現在有沒有有效的 owner 成員。 */
   hasOwner: boolean;
+  /**
+   * 屋主的帳號有沒有可寄的 email（recipient.ts）。沒有時系統不寄 email，只提醒業者去通知，補寄按鈕不出現。
+   * 代辦帳號（MIL-258）出現之後，只改 isMailableOwnerEmail。
+   */
+  ownerCanReceiveEmail: boolean;
+  /** 業者記錄的系統外書面通知。沒有記錄是 null。含備註與憑證名稱，只給主辦組織。 */
+  externalRecord: ExternalNoticeRecord | null;
   /** 新的在前。 */
   notices: SubleaseOwnerNoticeRecord[];
 }
@@ -60,10 +70,13 @@ interface NoticeRow {
  * 查詢限定案件屬於目前組織。不是轉租案件、別的組織的案件、不存在，一律回 `applicable: false` 與空陣列。
  */
 export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string): Promise<SubleaseOwnerNoticeStatus> {
-  const { rows } = await tx.query<{ completed_on: string | null; due_on: string | null; has_owner: boolean }>(
+  const { rows } = await tx.query<{ completed_on: string | null; due_on: string | null; has_owner: boolean; owner_email: string | null }>(
     `SELECT to_char(d.completed_on, 'YYYY-MM-DD') AS completed_on,
             to_char(d.completed_on + $2::int, 'YYYY-MM-DD') AS due_on,
-            EXISTS (SELECT 1 FROM org.case_members m WHERE m.org_id = k.org_id AND m.case_id = k.id AND m.relation = 'owner' AND m.valid_period @> now()) AS has_owner
+            EXISTS (SELECT 1 FROM org.case_members m WHERE m.org_id = k.org_id AND m.case_id = k.id AND m.relation = 'owner' AND m.valid_period @> now()) AS has_owner,
+            (SELECT p.email FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
+              WHERE m.org_id = k.org_id AND m.case_id = k.id AND m.relation = 'owner' AND upper_inf(m.valid_period)
+              ORDER BY m.id LIMIT 1) AS owner_email
        FROM org.cases k
        JOIN org.contracts c ON c.id = k.current_contract_id AND c.org_id = k.org_id AND c.case_id = k.id
                            AND c.contract_type = 'sublease' AND c.status = 'completed'
@@ -76,7 +89,9 @@ export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string): P
     [caseId, OWNER_NOTICE_DEADLINE_DAYS],
   );
   const head = rows[0];
-  if (!head) return { applicable: false, completedOn: null, dueOn: null, notified: false, hasOwner: false, notices: [] };
+  if (!head) {
+    return { applicable: false, completedOn: null, dueOn: null, notified: false, hasOwner: false, ownerCanReceiveEmail: false, externalRecord: null, notices: [] };
+  }
   const { rows: noticeRows } = await tx.query<NoticeRow>(
     `SELECT n.id, n.origin, n.created_at, e.sent_at, n.recipient_email, n.subject, n.body_text
        FROM org.sublease_owner_notices n
@@ -96,12 +111,15 @@ export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string): P
       bodyText: r.body_text,
     }),
   );
+  const externalRecord = await getExternalNoticeRecord(tx, caseId);
   return {
     applicable: true,
     completedOn: head.completed_on,
     dueOn: head.due_on,
-    notified: notices.some((n) => n.sentAt !== null),
+    notified: externalRecord !== null || notices.some((n) => n.sentAt !== null),
     hasOwner: head.has_owner,
+    ownerCanReceiveEmail: head.has_owner && isMailableOwnerEmail(head.owner_email),
+    externalRecord,
     notices,
   };
 }

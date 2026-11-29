@@ -16,6 +16,7 @@ import { requestContext } from './current-request-context';
 import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
 import { toDbContext, type RequestContext } from './request-context';
+import { getRecordedNoticeDateForOwner } from './sublease-owner-notice/external-record';
 
 // 案件詳情的資料載入（MIL-184）。詳情頁在 server component 呼叫它，GET /api/cases/[id] 的內容相同。
 // 主辦組織成員與案件成員都讀得到；成員、合約與事件各依關係過濾（RLS），讀不到的區段是空的。
@@ -43,12 +44,19 @@ export interface CaseDetailData {
   abandonNeedsWithdraw: boolean;
   /** 畫面用它決定要不要顯示「補寄通知」（MIL-211）。轉租案件的主辦組織，管理員與業務人員。真正的檢查在 POST /sublease-owner-notice。 */
   canSendOwnerNotice: boolean;
+  /** 畫面用它決定要不要顯示「記錄書面通知」（MIL-259）。轉租案件的主辦組織，管理員與業務人員。真正的檢查在 POST /sublease-owner-notice/record。 */
+  canRecordOwnerNotice: boolean;
   /**
    * 代管租賃案件的委託已無效（`registry.on_behalf_mandate` 回零列）。只對代管租賃案件在生效中、退租中、結算中與已結案時計算，其他一律 false。
    * 判定必須在案件所在的組織脈絡內做：沒有組織脈絡時函式回零列，會把有效的委託當成無效。
    * 主辦組織在自己的交易內判定，屋主改走 `withCaseMemberTx`。判定失敗或沒有資格時回 false（隱藏入口），寫入的 route 另有同一個檢查。
    */
   mandateEnded: boolean;
+  /**
+   * 業者已記錄系統外的書面通知時的通知日期（YYYY-MM-DD，MIL-259）。只給轉租案件的屋主（owner 成員）：屋主讀得到「業者已記錄書面通知」與日期，
+   * 讀不到備註、通知方式與憑證。主辦組織自己用通知區塊的 GET，這裡是 null。沒有記錄、不是屋主、讀取失敗一律是 null。
+   */
+  ownerNoticeRecordedOn: string | null;
 }
 
 export type CaseDetailLoad =
@@ -71,7 +79,7 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
       await authorize(tx, 'case.read_summary', { type: 'case', id });
       const record = await getCase(tx, id);
       if (!record) return { kind: 'not_found' };
-      const [orgName, members, contracts, events, manage, terminate, release, abandon, sendOwnerNotice] = await Promise.all([
+      const [orgName, members, contracts, events, manage, terminate, release, abandon, sendOwnerNotice, recordOwnerNotice] = await Promise.all([
         getOrgName(tx, record.orgId),
         listCaseMembers(tx, id),
         listContractsOfCase(tx, id),
@@ -81,6 +89,7 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
         checkAccess(tx, 'case.release', { type: 'case', id }),
         checkAccess(tx, 'case.abandon', { type: 'case', id }),
         checkAccess(tx, 'sublease_owner_notice.send', { type: 'case', id }),
+        checkAccess(tx, 'sublease_owner_notice.record', { type: 'case', id }),
       ]);
       // 預設收款帳戶 ID 不給案件的所有成員：承租人用不到，要看走 ledger.read_case_setup（MIL-123）
       const { defaultRentAccountId: _rent, defaultDepositAccountId: _deposit, ...publicRecord } = record;
@@ -104,15 +113,36 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
         // 身分與角色都通過、只差案件狀態：簽署中的案件，撤回送簽之後才能放棄
         abandonNeedsWithdraw: !abandon.allowed && abandon.forbidden.reason === 'state_not_allowed' && record.state === 'signing',
         canSendOwnerNotice: sendOwnerNotice.allowed,
+        canRecordOwnerNotice: recordOwnerNotice.allowed,
         // 主辦組織的交易已經在案件所在的組織脈絡內，就地判定。屋主在下面另開交易
         mandateEnded: isHost && mandateEndedApplies(record) ? !(await hasValidMandate(tx, id)) : false,
+        ownerNoticeRecordedOn: null,
       };
     });
-    if (loaded.kind !== 'ok' || loaded.case.orgId === rc.orgId || !mandateEndedApplies(loaded.case)) return loaded;
-    return { ...loaded, mandateEnded: await memberMandateEnded(rc, id) };
+    if (loaded.kind !== 'ok' || loaded.case.orgId === rc.orgId) return loaded;
+    // 屋主（案件成員）在案件所在的組織之外，兩個旗標各自走 withCaseMemberTx
+    const [mandateEnded, ownerNoticeRecordedOn] = await Promise.all([
+      mandateEndedApplies(loaded.case) ? memberMandateEnded(rc, id) : Promise.resolve(false),
+      loaded.case.caseKind === 'sublease' ? memberRecordedNoticeDate(rc, id) : Promise.resolve(null),
+    ]);
+    return { ...loaded, mandateEnded, ownerNoticeRecordedOn };
   } catch (error) {
     // 沒有權限與不存在對外是同一個畫面
     if (error instanceof Forbidden) return { kind: 'not_found' };
+    throw error;
+  }
+}
+
+/**
+ * 屋主讀業者記錄的書面通知日期（MIL-259）。走 `withCaseMemberTx`，以 `case.read_summary` 授權，只讀通知日期一欄，
+ * 而且只有 owner 關係讀得到（承租人、共同承租人與出租人在轉租案件也是成員，但拿到 null）。
+ * 失敗方向是 null：不是成員、被拒絕就不顯示，不影響案件詳情的其他部分。
+ */
+async function memberRecordedNoticeDate(rc: Extract<RequestContext, { kind: 'org' }>, caseId: string): Promise<string | null> {
+  try {
+    return await withCaseMemberTx(rc, { caseId, action: 'case.read_summary' }, (tx) => getRecordedNoticeDateForOwner(tx));
+  } catch (error) {
+    if (error instanceof Forbidden) return null;
     throw error;
   }
 }

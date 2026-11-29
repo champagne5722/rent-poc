@@ -3,8 +3,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { App as AntApp } from 'antd';
 import { describe, expect, it, vi } from 'vitest';
-import { OWNER_NOTICE_TEXT } from '@/lib/labels/lease-family-labels';
+import { OWNER_NOTICE_RECORD_TEXT, OWNER_NOTICE_TEXT } from '@/lib/labels/lease-family-labels';
 import type { SubleaseOwnerNoticeRecord, SubleaseOwnerNoticeStatus } from '@/lib/sublease-owner-notice/reads';
+import type { RecordState } from './NoticeRecordAction';
 import { SubleaseOwnerNoticePanelBody, type NoticeLoad, type ResendState } from './SubleaseOwnerNoticePanel';
 
 // 案件詳情的「通知屋主」區塊（MIL-211 畫面段甲）：已寄出、失敗、不適用、補寄被限流。
@@ -48,15 +49,26 @@ const data = (over: Partial<SubleaseOwnerNoticeStatus> = {}): SubleaseOwnerNotic
   dueOn: '2026-12-31',
   notified: false,
   hasOwner: true,
+  ownerCanReceiveEmail: true,
+  externalRecord: null,
   notices: [],
   ...over,
 });
 
 const idle: ResendState = { busy: false, failure: null, onResend: async () => undefined, onDismissFailure: () => undefined };
+const idleRecord: RecordState = { busy: false, failure: null, onSubmit: async () => true, onDismissFailure: () => undefined };
 
-function render(load: NoticeLoad, options: { canSend?: boolean; resend?: Partial<ResendState>; today?: string } = {}): string {
+function render(load: NoticeLoad, options: { canSend?: boolean; canRecord?: boolean; resend?: Partial<ResendState>; today?: string } = {}): string {
   const html = renderToStaticMarkup(
-    createElement(AntApp, null, createElement(SubleaseOwnerNoticePanelBody, { load, canSend: options.canSend ?? true, resend: { ...idle, ...options.resend }, today: options.today ?? '2026-12-05' })),
+    createElement(AntApp, null, createElement(SubleaseOwnerNoticePanelBody, {
+        caseId: '01HZ0000000000000000000009',
+        load,
+        canSend: options.canSend ?? true,
+        canRecord: options.canRecord ?? true,
+        resend: { ...idle, ...options.resend },
+        record: idleRecord,
+        today: options.today ?? '2026-12-05',
+      })),
   );
   return html.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 }
@@ -135,10 +147,46 @@ describe('尚未寄出', () => {
 
 describe('沒有能收到通知的屋主', () => {
   it('警示請另以書面通知屋主，補寄按鈕停用', () => {
-    const html = render(ready({ hasOwner: false }));
+    const html = render(ready({ ownerCanReceiveEmail: false }));
     expect(html).toContain(OWNER_NOTICE_TEXT.noOwner);
     expect(html).toContain('ant-alert-warning');
     expect(html).toContain('data-disabled="true"');
+  });
+});
+
+describe('記錄書面通知（MIL-259）', () => {
+  const external = { id: 'x', notifiedOn: '2026-12-03', method: 'hand_delivery_signed' as const, note: '當面交給屋主本人', hasEvidence: true, evidenceName: '簽收單.pdf', recordedAt: '2026-12-04T01:00:00.000Z' };
+
+  it('有權限、還沒記錄：顯示「記錄書面通知」入口', () => {
+    expect(render(ready())).toContain(OWNER_NOTICE_RECORD_TEXT.button);
+    expect(render(ready({ ownerCanReceiveEmail: false }))).toContain(OWNER_NOTICE_RECORD_TEXT.button);
+  });
+
+  it('沒有記錄的權限：不顯示入口', () => {
+    expect(render(ready(), { canRecord: false })).not.toContain(OWNER_NOTICE_RECORD_TEXT.button);
+  });
+
+  it('已記錄：寫「已記錄書面通知」與日期，列出方式、備註、憑證下載，不再顯示入口，不寫「已送達」', () => {
+    const html = render(ready({ notified: true, externalRecord: external }));
+    expect(html).toContain('已記錄書面通知，通知日期 2026-12-03。');
+    expect(html).toContain(OWNER_NOTICE_RECORD_TEXT.recordedHelp);
+    expect(html).toContain('當面交付並簽收');
+    expect(html).toContain('當面交給屋主本人');
+    expect(html).toContain('下載 簽收單.pdf');
+    expect(html).toContain('/api/cases/01HZ0000000000000000000009/sublease-owner-notice/evidence');
+    expect(html).not.toContain(OWNER_NOTICE_RECORD_TEXT.button);
+    expect(html).not.toContain('送達');
+  });
+
+  it('已記錄、沒有備註與憑證：寫沒有備註、沒有附憑證', () => {
+    const html = render(ready({ notified: true, externalRecord: { ...external, note: null, hasEvidence: false, evidenceName: null } }));
+    expect(html).toContain(OWNER_NOTICE_RECORD_TEXT.recordNoNote);
+    expect(html).toContain(OWNER_NOTICE_RECORD_TEXT.recordNoEvidence);
+  });
+
+  it('屋主收不到 email 又已記錄：不再顯示沒有屋主的警示', () => {
+    const html = render(ready({ ownerCanReceiveEmail: false, notified: true, externalRecord: external }));
+    expect(html).not.toContain(OWNER_NOTICE_TEXT.noOwner);
   });
 });
 

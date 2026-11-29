@@ -5,7 +5,8 @@ import type { OrgTimer, TimerFire } from './registry';
 // 轉租簽約後通知屋主的提醒（MIL-211 資料段二甲，條例第 29 條第 3 項）。組織層級：scan 與 fire 只看得到該組織的資料。
 //
 // 法定期限是轉租契約簽訂後 30 日內通知屋主。合約簽完時平台自動排入 email（sublease-owner-notice/queue.ts）。
-// 簽完第 20 日與第 30 日，還沒有「成功通知」時，提醒主辦組織。成功通知是留存表有一列，而且那一封信已經寄出（sent_at 有值）。
+// 簽完第 20 日與第 30 日，還沒有「成功通知」時，提醒主辦組織。成功通知有兩種：留存表有一列 email 通知而且那一封信已經寄出（sent_at 有值），
+// 或業者已記錄系統外的書面通知（origin 是 external_record，MIL-259）。
 // 寄送失敗、還在排隊、案件沒有屋主可以通知，都算還沒有成功通知。
 //
 // 兩個事件，都只寫主辦組織的站內通知，不寄信，不改任何狀態，內文沒有次承租人的資料：
@@ -22,7 +23,10 @@ const DAYS: Record<string, number> = { owner_notice_day_20: 20, owner_notice_day
 
 const IN_ORG = `current_setting('app.org_id', true)`;
 
-/** 轉租案件的目前合約已簽完，沒有任何一封已寄出的通知，案件還在進行中。給 scan 與 fire 共用。 */
+/**
+ * 轉租案件的目前合約已簽完，沒有任何一封已寄出的通知，業者也沒有記錄系統外的書面通知（MIL-259），案件還在進行中。給 scan 與 fire 共用。
+ * 記錄之後這份轉租合約的提醒停止。
+ */
 const PENDING_FROM = `
   FROM org.cases k
   JOIN org.contracts c ON c.id = k.current_contract_id AND c.org_id = k.org_id AND c.case_id = k.id
@@ -35,8 +39,9 @@ const PENDING_FROM = `
  WHERE k.org_id = ${IN_ORG} AND k.case_kind = 'sublease' AND k.state IN ('active', 'move_out', 'settling')
    AND NOT EXISTS (
      SELECT 1 FROM org.sublease_owner_notices n
-       JOIN org.notification_emails m ON m.org_id = n.org_id AND m.id = n.notification_email_id
-      WHERE n.org_id = k.org_id AND n.case_id = k.id AND n.contract_id = c.id AND m.sent_at IS NOT NULL)`;
+       LEFT JOIN org.notification_emails m ON m.org_id = n.org_id AND m.id = n.notification_email_id
+      WHERE n.org_id = k.org_id AND n.case_id = k.id AND n.contract_id = c.id
+        AND (n.origin = 'external_record' OR m.sent_at IS NOT NULL))`;
 
 async function scan(tx: OrgTx, today: string): Promise<TimerFire[]> {
   const fires: TimerFire[] = [];
@@ -57,12 +62,12 @@ export function ownerNoticeReminderText(days: number): { title: string; body: st
   if (days >= 30) {
     return {
       title: '今天是通知屋主的最後一天',
-      body: '轉租合約簽完已滿 30 日，還沒有成功通知屋主。法定期限是簽約後 30 日內。請到案件頁補寄，或另以書面通知屋主。',
+      body: '轉租合約簽完已滿 30 日，還沒有成功通知屋主。法定期限是簽約後 30 日內。請到案件頁補寄，或另以書面通知屋主後記錄。',
     };
   }
   return {
     title: '還沒有成功通知屋主',
-    body: `轉租合約簽完已 ${days} 日，還沒有成功通知屋主。法定期限是簽約後 30 日內。請到案件頁檢查通知狀態，必要時補寄。`,
+    body: `轉租合約簽完已 ${days} 日，還沒有成功通知屋主。法定期限是簽約後 30 日內。請到案件頁檢查通知狀態，必要時補寄，或另以書面通知屋主後記錄。`,
   };
 }
 

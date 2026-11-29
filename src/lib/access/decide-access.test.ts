@@ -441,6 +441,11 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: hostWriters('sublease'),
     states: { lease: OPERATING, management: [] },
   },
+  // 記錄系統外的書面通知（MIL-259）：主辦組織的 admin 與 staff。屋主、承租人與其他成員一律否
+  'sublease_owner_notice.record': {
+    personas: hostWriters('sublease'),
+    states: { lease: OPERATING, management: [] },
+  },
 };
 
 const ORG_EXPECTATIONS: Record<string, { roles: OrgRole[] }> = {

@@ -24,7 +24,8 @@ vi.mock('./inspection/CaseMoveOutPanel', () => ({ default: () => createElement('
 vi.mock('./mandator-contact/MandatorContactPanel', () => ({ default: () => createElement('div', { 'data-stub': 'mandator-contact' }) }));
 vi.mock('./settlement/CaseSettlementPanel', () => ({ default: () => createElement('div', { 'data-stub': 'settlement' }) }));
 vi.mock('./sublease-notice/SubleaseOwnerNoticePanel', () => ({
-  default: (props: { caseId: string; canSend: boolean }) => createElement('div', { 'data-stub': 'owner-notice', 'data-can-send': String(props.canSend) }),
+  default: (props: { caseId: string; canSend: boolean; canRecord: boolean }) =>
+    createElement('div', { 'data-stub': 'owner-notice', 'data-can-send': String(props.canSend), 'data-can-record': String(props.canRecord) }),
 }));
 
 const CASE_ID = '01HZ0000000000000000000001';
@@ -68,6 +69,8 @@ function detail(over: { case?: Partial<CaseDetailData['case']> } & Partial<Omit<
     canAbandon: false,
     abandonNeedsWithdraw: false,
     canSendOwnerNotice: false,
+    canRecordOwnerNotice: false,
+    ownerNoticeRecordedOn: null,
     mandateEnded: false,
     ...rest,
   };
@@ -117,6 +120,22 @@ describe('通知屋主區塊', () => {
   it('轉租案件的主辦組織：顯示，補寄的權限旗標照案件詳情的值', () => {
     expect(render(detail({ ...sublease, isHost: true, canSendOwnerNotice: true }), false)).toContain('data-stub="owner-notice" data-can-send="true"');
     expect(render(detail({ ...sublease, isHost: true, canSendOwnerNotice: false }), false)).toContain('data-stub="owner-notice" data-can-send="false"');
+  });
+
+  it('記錄書面通知的權限旗標（MIL-259）照案件詳情的值', () => {
+    expect(render(detail({ ...sublease, isHost: true, canRecordOwnerNotice: true }), false)).toContain('data-can-record="true"');
+    expect(render(detail({ ...sublease, isHost: true, canRecordOwnerNotice: false }), false)).toContain('data-can-record="false"');
+  });
+
+  it('屋主在轉租案件詳情看到業者記錄的通知日期，沒有備註、方式與憑證（MIL-259）', () => {
+    const html = render(detail({ ...sublease, isHost: false, ownerNoticeRecordedOn: '2026-12-03' }), true);
+    expect(html).toContain('業者已記錄書面通知，通知日期 2026-12-03。');
+    expect(html).not.toContain('送達');
+  });
+
+  it('沒有記錄、或主辦組織自己：不顯示屋主的那一句', () => {
+    expect(render(detail({ ...sublease, isHost: false, ownerNoticeRecordedOn: null }), true)).not.toContain('業者已記錄書面通知');
+    expect(render(detail({ ...sublease, isHost: true, ownerNoticeRecordedOn: '2026-12-03' }), false)).not.toContain('業者已記錄書面通知');
   });
 
   it('轉租案件的屋主與承租人（非主辦組織）：不放，也不會呼叫 API', () => {

@@ -40,7 +40,7 @@ export const MASTER_LEASE_DOWNLOAD_TEXT = {
 export const OWNER_NOTICE_TEXT = {
   title: '通知屋主',
   /** 區塊說明。只寫依據與平台做的事，不寫法律效果。 */
-  intro: '轉租合約簽完後，包租業要在 30 日內以書面通知屋主。通知內容是轉租的範圍、期間與次承租人的資訊。平台會自動寄出，並留存寄出的原文。',
+  intro: '轉租合約簽完後，包租業要在 30 日內以書面通知屋主。通知內容是轉租的範圍、期間與次承租人的資訊。平台會自動寄出 email，並留存寄出的原文。也可以在系統外書面通知屋主，再回這裡記錄。',
   loading: '正在讀取通知狀態。',
   loadFailed: '讀取通知狀態失敗，請重新整理頁面。',
   completedOn: '轉租合約簽完日',
@@ -50,7 +50,7 @@ export const OWNER_NOTICE_TEXT = {
   queuedOnly: '已排入寄送，尚未寄出。寄出後這裡會顯示寄出時間。',
   notYet: (dueOn: string) => `尚未寄出通知。通知期限是 ${dueOn}。`,
   overdue: (dueOn: string) => `尚未寄出通知，已超過通知期限 ${dueOn}。請盡快補寄，或另以書面通知屋主。`,
-  noOwner: '案件沒有能收到通知的屋主，請另以書面通知屋主。',
+  noOwner: '案件沒有能收到 email 的屋主。請另以書面通知屋主，再記錄通知。',
   historyTitle: '寄送紀錄',
   originLabel: { contract_completed: '簽完後自動寄出', resend: '補寄' } as const,
   sentLabel: (sentAt: string) => `寄出時間 ${sentAt}`,
@@ -64,6 +64,75 @@ export const OWNER_NOTICE_TEXT = {
   resendConfirmCancel: '再想一下',
   resendDone: '已排入補寄。寄出後這裡會顯示寄出時間。',
 } as const;
+
+/** 通知方式。值與資料庫的 CHECK 一致（external-record-types.ts）。 */
+export const NOTICE_METHOD_LABELS = {
+  registered_mail: '掛號信',
+  certified_letter: '存證信函',
+  hand_delivery_signed: '當面交付並簽收',
+  other: '其他',
+} as const;
+
+/**
+ * 記錄系統外的書面通知（MIL-259）。文字寫「已記錄書面通知」，不寫「已送達」：平台只記錄業者說的事實，不判斷通知是否送達。
+ * 每句 40 字以內。
+ */
+export const OWNER_NOTICE_RECORD_TEXT = {
+  button: '記錄書面通知',
+  modalTitle: '記錄系統外的書面通知',
+  modalNotice: '在系統外以書面通知屋主之後，回這裡記錄。平台只記錄你填的事實，不判斷通知是否送達。',
+  notifiedOn: '通知日期',
+  notifiedOnHint: '不能晚於今天。',
+  method: '通知方式',
+  methodPlaceholder: '請選擇通知方式',
+  note: '備註（選填）',
+  noteHint: '例如掛號單號。不要填身分證字號與帳號。屋主看不到備註。',
+  noteCounter: (length: number, max: number) => `${length} / ${max}`,
+  evidence: '憑證（選填）',
+  evidenceHint: '只收 PDF，10 MB 以內。屋主看不到憑證。',
+  evidenceRemove: '移除檔案',
+  ok: '記錄',
+  cancel: '取消',
+  confirmNote: '記錄後不能修改或刪除，一份轉租合約只能記錄一次。',
+  recorded: '已記錄書面通知。',
+
+  recordedTitle: (notifiedOn: string) => `已記錄書面通知，通知日期 ${notifiedOn}。`,
+  recordedHelp: '這份轉租合約的通知提醒已停止。',
+  recordNotifiedOn: '通知日期',
+  recordMethod: '通知方式',
+  recordNote: '備註',
+  recordEvidence: '憑證',
+  recordRecordedAt: '記錄時間',
+  recordNoNote: '沒有備註',
+  recordNoEvidence: '沒有附憑證',
+  evidenceDownload: (name: string) => `下載 ${name}`,
+  evidenceDownloadFallback: '下載憑證',
+  /** 屋主在案件詳情看到的一句話。只有日期，沒有備註、方式與憑證。 */
+  ownerSees: (notifiedOn: string) => `業者已記錄書面通知，通知日期 ${notifiedOn}。`,
+} as const;
+
+export const OWNER_NOTICE_RECORD_ERRORS = {
+  notifiedOnRequired: '請填通知日期。',
+  notifiedOnFuture: '通知日期不能晚於今天。',
+  methodRequired: '請選擇通知方式。',
+  noteTooLong: (max: number) => `備註最多 ${max} 字。`,
+  evidenceType: '憑證只收 PDF。',
+  evidenceSize: '憑證不能超過 10 MB。',
+} as const;
+
+const RECORD_FALLBACK = '記錄失敗，請稍後再試。';
+
+/** 記錄失敗的固定文字，依狀態碼與錯誤碼對照。畫面不顯示伺服器的原始訊息。 */
+export function ownerNoticeRecordErrorText(status: number, code: string | null): string {
+  if (status === 0) return '網路連線失敗，請檢查連線後再試。';
+  if (status === 409 && code === 'already_recorded') return '這份轉租合約已經記錄過書面通知。請重新整理頁面。';
+  if (status === 409 && code === 'not_applicable') return '轉租合約還沒有簽完，沒有需要通知屋主的事項。';
+  if (status === 422 && code === 'notified_on_in_future') return OWNER_NOTICE_RECORD_ERRORS.notifiedOnFuture;
+  if (status === 413) return OWNER_NOTICE_RECORD_ERRORS.evidenceSize;
+  if (status === 400 && code === 'evidence_not_pdf') return OWNER_NOTICE_RECORD_ERRORS.evidenceType;
+  if (status === 404 || status === 403) return '找不到這個案件，或你沒有記錄書面通知的權限。';
+  return RECORD_FALLBACK;
+}
 
 const RESEND_FALLBACK = '補寄失敗，請稍後再試。';
 
