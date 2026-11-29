@@ -13,12 +13,13 @@ import { createFailureResponse, inHostOrgTx, readInspectionResponse } from '@/li
 //   先用 POST /api/cases/[id]/move-out 發起退租。同一個案件同一個種類只有一筆。
 //   設備列從合約凍結的設備附件快照，之後不再讀合約。
 //   退租點交的 InspectionView 多一個 comparison：逐列與度數對照入住點交，沒有入住點交時對照合約的設備附件。
-// 回應：GET 200 { data: InspectionView[] }。POST 201 { data: InspectionView }。
+//   GET 另有 meta.canWrite：呼叫者現在能不能寫入點交（主辦組織的寫入角色，案件在 active 或 move_out）。畫面靠它決定要不要顯示按鈕。
+// 回應：GET 200 { data: InspectionView[], meta: { canWrite } }。POST 201 { data: InspectionView }。
 
 export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
   const caseId = await caseIdOf(params);
   if (!caseId) return caseNotFound();
-  return readInspectionResponse(caseId, (tx, id, audience) => listInspections(tx, id, audience));
+  return readInspectionResponse(caseId, (tx, id, audience) => listInspections(tx, id, audience), { withMeta: true });
 }
 
 export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
