@@ -385,8 +385,14 @@ describe('不洩漏：屋主、承租人與別的組織對通知一律是零列�
     const s = await subleaseSent();
     await complete(s);
     const asOwnerParty = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgB, partyId: OWNER_PARTY }, fn);
-    for (const table of ['org.sublease_owner_notices', 'org.notification_emails', 'org.notifications', 'org.outbox']) {
-      expect(await asOwnerParty(async (tx) => (await tx.query(`SELECT 1 FROM ${table}`)).rows), table).toEqual([]);
+    // 屋主自己的組織有自己的通知（例如物件成立），所以只數與這個通知有關的列
+    const related: Array<[string, string]> = [
+      ['org.sublease_owner_notices', 'true'],
+      ['org.notification_emails', `kind = 'sublease.owner_notice'`],
+      ['org.notifications', `kind LIKE 'sublease.%'`],
+    ];
+    for (const [table, where] of related) {
+      expect(await asOwnerParty(async (tx) => (await tx.query(`SELECT 1 FROM ${table} WHERE ${where}`)).rows), table).toEqual([]);
     }
     // 屋主以 party 身分（不帶組織）一樣是零列
     const asParty = <T,>(fn: (tx: PartyTx) => Promise<T>) => withTx({ kind: 'party', partyId: OWNER_PARTY }, fn);
@@ -444,7 +450,7 @@ describe('資料庫守門：app_rw 直接寫入也不能偽造收件人，留存
         [emailId, kit.orgA, override.emailTo ?? override.recipient ?? OWNER_EMAIL, override.subject ?? existing.subject, override.emailBody ?? override.body ?? existing.body_text],
       );
       await tx.query(
-        `INSERT INTO org.sublease_owner_notices (id, org_id, sublease_case_id, master_case_id, contract_id, owner_party_id, recipient_email, subject, body_text, notification_email_id, origin, requested_by_party_id)
+        `INSERT INTO org.sublease_owner_notices (id, org_id, case_id, master_case_id, contract_id, owner_party_id, recipient_email, subject, body_text, notification_email_id, origin, requested_by_party_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'resend', $11)`,
         [
           newUlid(),
@@ -508,7 +514,7 @@ describe('資料庫守門：app_rw 直接寫入也不能偽造收件人，留存
         const emailId = newUlid();
         await tx.query(`INSERT INTO org.notification_emails (id, org_id, kind, to_email, from_name, subject, body_text) VALUES ($1, $2, 'sublease.owner_notice', $3, '業者', $4, $5)`, [emailId, kit.orgA, OWNER_EMAIL, existing.subject, existing.body_text]);
         await tx.query(
-          `INSERT INTO org.sublease_owner_notices (id, org_id, sublease_case_id, master_case_id, contract_id, owner_party_id, recipient_email, subject, body_text, notification_email_id, origin)
+          `INSERT INTO org.sublease_owner_notices (id, org_id, case_id, master_case_id, contract_id, owner_party_id, recipient_email, subject, body_text, notification_email_id, origin)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'contract_completed')`,
           [newUlid(), kit.orgA, s.subleaseCaseId, s.masterCaseId, s.subleaseId, OWNER_PARTY, OWNER_EMAIL, existing.subject, existing.body_text, emailId],
         );

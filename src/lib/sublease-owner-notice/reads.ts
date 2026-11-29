@@ -68,7 +68,7 @@ export async function getSubleaseOwnerNoticeStatus(tx: OrgTx, caseId: string): P
     `SELECT n.id, n.origin, n.created_at, e.sent_at, n.recipient_email, n.subject, n.body_text
        FROM org.sublease_owner_notices n
        JOIN org.notification_emails e ON e.org_id = n.org_id AND e.id = n.notification_email_id
-      WHERE n.sublease_case_id = $1 AND n.org_id = current_setting('app.org_id', true)
+      WHERE n.case_id = $1 AND n.org_id = current_setting('app.org_id', true)
       ORDER BY n.id DESC`,
     [caseId],
   );

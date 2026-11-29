@@ -36,7 +36,7 @@ const PENDING_FROM = `
    AND NOT EXISTS (
      SELECT 1 FROM org.sublease_owner_notices n
        JOIN org.notification_emails m ON m.org_id = n.org_id AND m.id = n.notification_email_id
-      WHERE n.org_id = k.org_id AND n.sublease_case_id = k.id AND n.contract_id = c.id AND m.sent_at IS NOT NULL)`;
+      WHERE n.org_id = k.org_id AND n.case_id = k.id AND n.contract_id = c.id AND m.sent_at IS NOT NULL)`;
 
 async function scan(tx: OrgTx, today: string): Promise<TimerFire[]> {
   const fires: TimerFire[] = [];

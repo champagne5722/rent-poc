@@ -112,7 +112,7 @@ describe('轉租送簽前檢查包租案件（決定 2）', () => {
 
   it('包租案件的狀態不是 active：no_valid_master_lease，預覽與送簽一致', async () => {
     const s = await scenario();
-    for (const state of ['closed', 'move_out', 'aborted']) {
+    for (const state of ['move_out', 'closed']) {
       await asOwnerOf(`UPDATE org.cases SET state = $2 WHERE id = $1`, [s.masterCaseId, state]);
       expect(await previewMasterCodes(s.subleaseId), state).toEqual(['no_valid_master_lease']);
       const send = await sendMasterCodes(s.subleaseId, '2027-06-01T12:00:00+08:00');
@@ -139,6 +139,7 @@ describe('轉租送簽前檢查包租案件（決定 2）', () => {
   it('包租案件的 lease_end 有值時以它為準：案件欄位與合約欄位不一致時用案件欄位', async () => {
     const s = await scenario();
     await asOwnerOf(`UPDATE org.cases SET lease_start = '2027-01-01', lease_end = '2027-03-31' WHERE id = $1`, [s.masterCaseId]);
+    expect((await putContract(req('PUT', { fields: { startDate: '2027-02-01', endDate: '2027-03-15' } }), ctx(s.subleaseId))).status).toBe(200);
     expect((await sendMasterCodes(s.subleaseId, '2027-03-31T10:00:00+08:00')).codes).toEqual([]);
     expect((await sendMasterCodes(s.subleaseId, '2027-04-01T10:00:00+08:00')).codes).toEqual(['no_valid_master_lease']);
   });

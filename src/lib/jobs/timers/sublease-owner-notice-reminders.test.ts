@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withTx } from '../../pg/database';
-import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
+import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../../pg/route-test-kit';
 import { newUlid } from '../../pg/ulid';
 import type { OrgTx } from '../../pg/with-tx';
 import { runScanTimers } from '../scan-timers';
@@ -60,7 +60,7 @@ async function seedSubleaseDone(options: { orgId?: string; state?: string; withO
 }
 
 /** 排入一封通知屋主的信與留存列。sent 為真時標記信已寄出。 */
-async function seedNotice(seed: { caseId: string; contractId: string; ownerId: string; orgId: string }, sent: boolean): Promise<void> {
+async function seedNotice(seed: { caseId: string; contractId: string; ownerId: string; orgId: string }, sent: boolean, origin: 'contract_completed' | 'resend' = 'contract_completed'): Promise<void> {
   await inOrg(seed.orgId, async (tx) => {
     const email = (await tx.query<{ email: string }>('SELECT email FROM control.parties WHERE id = $1', [seed.ownerId])).rows[0].email;
     const emailId = newUlid();
@@ -69,9 +69,9 @@ async function seedNotice(seed: { caseId: string; contractId: string; ownerId: s
       [emailId, seed.orgId, email],
     );
     await tx.query(
-      `INSERT INTO org.sublease_owner_notices (id, org_id, sublease_case_id, contract_id, owner_party_id, recipient_email, subject, body_text, notification_email_id, origin)
-       VALUES ($1, $2, $3, $4, $5, $6, '轉租通知', '內文', $7, 'contract_completed')`,
-      [newUlid(), seed.orgId, seed.caseId, seed.contractId, seed.ownerId, email, emailId],
+      `INSERT INTO org.sublease_owner_notices (id, org_id, case_id, contract_id, owner_party_id, recipient_email, subject, body_text, notification_email_id, origin, requested_by_party_id)
+       VALUES ($1, $2, $3, $4, $5, $6, '轉租通知', '內文', $7, $8, $9)`,
+      [newUlid(), seed.orgId, seed.caseId, seed.contractId, seed.ownerId, email, emailId, origin, origin === 'resend' ? TEST_PARTY_ID : null],
     );
     if (sent) await tx.query('UPDATE org.notification_emails SET sent_at = now() WHERE id = $1', [emailId]);
   });
@@ -123,7 +123,7 @@ describe('sublease_owner_notice_reminders：簽完第 20 日與第 30 日', () =
     const seed = await seedSubleaseDone();
     await seedNotice(seed, false);
     expect(await scan('2027-03-21')).toMatchObject({ fired: 1 });
-    await seedNotice(seed, true);
+    await seedNotice(seed, true, 'resend');
     expect(await scan('2027-03-31')).toMatchObject({ fired: 0 });
   });
 

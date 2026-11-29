@@ -52,7 +52,7 @@ export async function seedSubleaseOwnerNotice(tx: OrgTx, orgId: string): Promise
   const id = newUlid();
   await tx.query(
     `INSERT INTO org.sublease_owner_notices
-       (id, org_id, sublease_case_id, contract_id, owner_party_id, recipient_email, subject, body_text, notification_email_id, origin)
+       (id, org_id, case_id, contract_id, owner_party_id, recipient_email, subject, body_text, notification_email_id, origin)
      VALUES ($1, $2, $3, $4, $5, $6, '轉租通知', '滲透測試內文', $7, 'contract_completed')`,
     [id, orgId, caseId, contractId, PENETRATION_OWNER, PENETRATION_OWNER_EMAIL, emailId],
   );

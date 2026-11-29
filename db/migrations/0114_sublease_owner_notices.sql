@@ -30,7 +30,7 @@
 CREATE TABLE org.sublease_owner_notices (
   id                    text PRIMARY KEY CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
   org_id                text NOT NULL REFERENCES control.orgs (id),
-  sublease_case_id      text NOT NULL,
+  case_id               text NOT NULL,
   master_case_id        text,
   contract_id           text NOT NULL,
   owner_party_id        text NOT NULL REFERENCES control.parties (id),
@@ -43,7 +43,7 @@ CREATE TABLE org.sublease_owner_notices (
   created_at            timestamptz NOT NULL DEFAULT now(),
   UNIQUE (org_id, id),
   -- 外鍵都含 org_id（陷阱 5）：通知只能掛在同一個組織的案件、合約與信上
-  FOREIGN KEY (org_id, sublease_case_id) REFERENCES org.cases (org_id, id),
+  FOREIGN KEY (org_id, case_id) REFERENCES org.cases (org_id, id),
   FOREIGN KEY (org_id, master_case_id) REFERENCES org.cases (org_id, id),
   FOREIGN KEY (org_id, contract_id) REFERENCES org.contracts (org_id, id),
   FOREIGN KEY (org_id, notification_email_id) REFERENCES org.notification_emails (org_id, id),
@@ -53,7 +53,7 @@ CREATE TABLE org.sublease_owner_notices (
 
 -- 同一份轉租合約只自動排入一次。補寄不限次數。org_id 在唯一鍵內（陷阱 6）
 CREATE UNIQUE INDEX sublease_owner_notices_one_auto ON org.sublease_owner_notices (org_id, contract_id) WHERE origin = 'contract_completed';
-CREATE INDEX sublease_owner_notices_by_case ON org.sublease_owner_notices (org_id, sublease_case_id, created_at DESC, id DESC);
+CREATE INDEX sublease_owner_notices_by_case ON org.sublease_owner_notices (org_id, case_id, created_at DESC, id DESC);
 
 -- 2. 觸發器 -------------------------------------------------------------------------------------
 -- 以呼叫者的身分執行（沒有 SECURITY DEFINER），所以讀到的列受呼叫者組織的 RLS 限制：別的組織的案件、合約、信都看不到，
@@ -72,7 +72,7 @@ BEGIN
   SELECT k.case_kind, k.linked_master_lease_case_id, k.current_contract_id
     INTO v_case_kind, v_linked, v_current
     FROM org.cases k
-   WHERE k.org_id = NEW.org_id AND k.id = NEW.sublease_case_id;
+   WHERE k.org_id = NEW.org_id AND k.id = NEW.case_id;
   IF v_case_kind IS DISTINCT FROM 'sublease' THEN
     RAISE EXCEPTION '只有轉租案件能記通知屋主';
   END IF;
@@ -83,7 +83,7 @@ BEGIN
   -- 合約必須是這個案件目前的合約，是轉租合約，而且已經簽完。簽完之前沒有簽約這件事，也就沒有通知的義務
   IF v_current IS DISTINCT FROM NEW.contract_id OR NOT EXISTS (
        SELECT 1 FROM org.contracts c
-        WHERE c.org_id = NEW.org_id AND c.id = NEW.contract_id AND c.case_id = NEW.sublease_case_id
+        WHERE c.org_id = NEW.org_id AND c.id = NEW.contract_id AND c.case_id = NEW.case_id
           AND c.contract_type = 'sublease' AND c.status = 'completed') THEN
     RAISE EXCEPTION '通知必須對應轉租案件目前已簽完的轉租合約';
   END IF;
@@ -91,7 +91,7 @@ BEGIN
   -- 收件人必須是案件現在有效的 owner 成員，地址必須是他帳號的 email。呼叫端不能指定別的地址
   SELECT p.email INTO v_owner_mail
     FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
-   WHERE m.org_id = NEW.org_id AND m.case_id = NEW.sublease_case_id AND m.party_id = NEW.owner_party_id
+   WHERE m.org_id = NEW.org_id AND m.case_id = NEW.case_id AND m.party_id = NEW.owner_party_id
      AND m.relation = 'owner' AND m.valid_period @> now();
   IF v_owner_mail IS NULL OR lower(btrim(v_owner_mail)) <> lower(btrim(NEW.recipient_email)) THEN
     RAISE EXCEPTION '收件人必須是轉租案件現在有效的屋主，地址必須是屋主帳號的 email';

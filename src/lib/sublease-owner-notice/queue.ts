@@ -87,7 +87,7 @@ export async function queueSubleaseOwnerNotice(tx: OrgTx, caseId: string, option
   const noticeId = newUlid();
   await tx.query(
     `INSERT INTO org.sublease_owner_notices
-       (id, org_id, sublease_case_id, master_case_id, contract_id, owner_party_id, recipient_email, subject, body_text,
+       (id, org_id, case_id, master_case_id, contract_id, owner_party_id, recipient_email, subject, body_text,
         notification_email_id, origin, requested_by_party_id)
      VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [
