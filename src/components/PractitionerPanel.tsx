@@ -43,7 +43,7 @@ interface Reply {
   error?: string;
   field?: string;
   code?: string;
-  data?: { employment?: { consentRequired: boolean; notice: string | null } | null; consentRequired?: boolean; notice?: string | null; validUntilHint?: string | null };
+  data?: { employment?: { consentRequired: boolean; notice: string | null } | null; consentRequired?: boolean; notice?: string | null; consentNotice?: string | null; validUntilHint?: string | null };
 }
 
 const formatDate = (iso: string | null) => (iso ? taiwanDate(new Date(iso)) : '—');
@@ -112,7 +112,7 @@ function PractitionerPanelInner({ data }: PractitionerPanelProps) {
       for (const file of values.files ?? []) if (file.originFileObj) body.append('files', file.originFileObj);
       const result = await send('/api/practitioner/certificates', { method: 'POST', body });
       if (showResult(result, '已送出，平台營運者核對後會更新狀態。')) {
-        setNotice(result.body.data?.employment?.notice ?? null);
+        setNotice(result.body.data?.employment?.notice ?? result.body.data?.consentNotice ?? null);
         form.resetFields(['certYear', 'certWord', 'certSerial', 'issuedOn', 'validUntil', 'startedOn', 'files']);
         refresh();
       } else if (result.status === 409) {

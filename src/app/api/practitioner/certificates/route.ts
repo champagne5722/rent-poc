@@ -5,7 +5,7 @@ import { formText, readUploads, requirePracticeActor } from '@/lib/practitioners
 
 // 本人登錄或補件證書，並在目前執業主體建立待驗證任職（MIL-111，ADR-0022 決議 9）。
 // multipart：certificateKind、certYear、certWord、certSerial、issuedOn、validUntil、startedOn（選填）、files。
-// 專任阻擋回 409，訊息固定「此證號已有在職紀錄」，不透露別的組織（P0-05 AC1）。
+// 專任阻擋回 409，訊息固定「此證號已有在職紀錄」，不透露別的組織（P0-05 AC1）。補件改證號也會重新判定（MIL-188）。
 
 export async function POST(request: Request): Promise<Response> {
   const gate = await requirePracticeActor('practitioner.register');
@@ -45,6 +45,7 @@ export async function POST(request: Request): Promise<Response> {
               consentRequired: result.employment.consentRequired,
               notice: result.employment.notice,
             },
+            consentNotice: result.consentNotice,
             validUntilHint: result.validUntilHint,
           },
         },

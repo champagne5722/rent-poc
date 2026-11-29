@@ -15,7 +15,7 @@ MIL-111。依據：ADR-0017（三態、三層、專任四個判定點、核對�
 |---|---|---|
 | `my_practitioner()` | 組織成員 | 自己的證書，以及目前組織的任職，含補件原因 |
 | `org_employments()` | 組織成員 | 目前執業主體的任職清單 |
-| `submit_practitioner(...)` | 組織成員 | 本人登錄或補件證書，排 `certificate` 項目。目前執業主體還沒有未結束的任職時，先判定專任。回傳 `outcome`：`registered` 或 `blocked`（0072，MIL-186） |
+| `submit_practitioner(...)` | 組織成員 | 本人登錄或補件證書，排 `certificate` 項目。目前執業主體還沒有未結束的任職，或補件改了證號時，先判定專任。回傳 `outcome`（`registered` 或 `blocked`）與 `consent_required`（0072 MIL-186，0117 MIL-188） |
 | `create_employment(p_employment_id, p_practitioner_id, p_started_on, p_item_id)` | 組織成員 | 本人建立待驗證任職，排 `employment` 項目。先判定專任。回傳 `outcome`（`created` 或 `blocked`）與 `consent_required`（0072，MIL-186） |
 | `submit_consent(...)` | 組織成員 | 本人送所屬業者同意書，排 `consent` 項目 |
 | `end_employment(...)` | 組織成員 | 結束已驗證任職，執業主體 admin 或任職本人 |

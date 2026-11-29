@@ -138,12 +138,12 @@ describe.skipIf(!adminUrl)('專任判定在寫入函式內：真實 PostgreSQL',
   it('第一次登錄：管理人員的證書鍵在別家有已驗證在職時被阻擋，什麼都不寫，回應只有結論', async () => {
     const written = async () => expect((await admin.query('SELECT 1 FROM registry.practitioners WHERE party_id = $1', [id.partyB])).rows).toHaveLength(0);
     const row = await asAppRw(id.orgB, id.partyB, async () => (await submit(verifiedKey)).rows[0], written);
-    expect(row).toEqual({ practitioner_id: null, item_id: null, state: null, outcome: 'blocked' });
+    expect(row).toEqual({ practitioner_id: null, item_id: null, state: null, outcome: 'blocked', consent_required: false });
   });
 
   it('不存在的證書鍵：登錄成功', async () => {
     const row = await asAppRw(id.orgB, id.partyB, async () => (await submit('rental_housing_manager:112:內授營:999999')).rows[0]);
-    expect(row).toMatchObject({ state: 'pending', outcome: 'registered' });
+    expect(row).toMatchObject({ state: 'pending', outcome: 'registered', consent_required: false });
   });
 
   it('經紀人員的證書鍵在別家有已驗證在職：登錄不被阻擋，建立任職時要求同意書，且列有寫入', async () => {
@@ -154,6 +154,98 @@ describe.skipIf(!adminUrl)('專任判定在寫入函式內：真實 PostgreSQL',
       return created.rows[0];
     });
     expect(row).toMatchObject({ outcome: 'created', consent_required: true });
+  });
+
+  // MIL-188：補件改證號時重新判定專任（0117）。每個案例都在回滾的交易內，先登錄一個無人在職的證號，再補件改證號
+  const safeManagerKey = 'rental_housing_manager:112:內授營:777001';
+  const safeBrokerKey = 'real_estate_broker:112:北市經:777002';
+  const resubmit = (key: string) => {
+    const [kind, year, word, serial] = key.split(':');
+    return admin.query('SELECT * FROM registry.submit_practitioner($1, $2, $3, $4, $5, $6::date, $7::date, $8, $9, $10)', [
+      newUlid(), kind, year, word, serial, '2024-03-01', '2030-03-01', 'pending', 'pending', newUlid(),
+    ]);
+  };
+  const certOfB = async () => (await admin.query('SELECT id, certificate_key FROM registry.practitioners WHERE party_id = $1', [id.partyB])).rows;
+  const employmentsOfB = async () =>
+    (await admin.query('SELECT certificate_key, consent_required FROM registry.practitioner_employments WHERE entity_id = $1 ORDER BY created_at', [id.entityB])).rows;
+
+  it('submit_practitioner：定義者函式固定 search_path，PUBLIC 沒有執行權，app_rw 有（MIL-188）', async () => {
+    const { rows } = await admin.query(
+      `SELECT p.prosecdef AS definer, p.proconfig AS config,
+              has_function_privilege('app_rw', p.oid, 'EXECUTE') AS app_rw,
+              EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS public_has
+         FROM pg_proc p JOIN pg_namespace s ON s.oid = p.pronamespace
+        WHERE s.nspname = 'registry' AND p.proname = 'submit_practitioner'`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ definer: true, app_rw: true, public_has: false });
+    expect(rows[0].config).toContain('search_path=registry, pg_temp');
+  });
+
+  it('補件把證號改成別家已驗證在職的管理人員證號：被阻擋，證書與任職都不變，回應沒有日期與別家 ID', async () => {
+    let first = '';
+    const row = await asAppRw(
+      id.orgB,
+      id.partyB,
+      async () => {
+        const registered = (await submit(safeManagerKey)).rows[0] as { practitioner_id: string };
+        first = registered.practitioner_id;
+        await admin.query('SELECT * FROM registry.create_employment($1, $2, $3::date, $4)', [newUlid(), first, '2026-11-10', newUlid()]);
+        return (await resubmit(verifiedKey)).rows[0];
+      },
+      async () => {
+        expect(await certOfB()).toEqual([{ id: first, certificate_key: safeManagerKey }]);
+        expect(await employmentsOfB()).toEqual([{ certificate_key: safeManagerKey, consent_required: false }]);
+      },
+    );
+    expect(row).toEqual({ practitioner_id: null, item_id: null, state: null, outcome: 'blocked', consent_required: false });
+    expect(JSON.stringify(row)).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(JSON.stringify(row)).not.toContain(id.entityA);
+  });
+
+  it('補件把證號改成別家已驗證在職的經紀人員證號：要求同意書，改回後解除；回應形狀與阻擋相同', async () => {
+    const rows = await asAppRw(
+      id.orgB,
+      id.partyB,
+      async () => {
+        const registered = (await submit(safeBrokerKey)).rows[0] as { practitioner_id: string };
+        await admin.query('SELECT * FROM registry.create_employment($1, $2, $3::date, $4)', [newUlid(), registered.practitioner_id, '2026-11-10', newUlid()]);
+        const toBroker = (await resubmit(brokerKey)).rows[0];
+        await admin.query('RESET ROLE');
+        const mid = { cert: await certOfB(), jobs: await employmentsOfB() };
+        await admin.query('SET LOCAL ROLE app_rw');
+        const back = (await resubmit(safeBrokerKey)).rows[0];
+        await admin.query('RESET ROLE');
+        const end = { cert: await certOfB(), jobs: await employmentsOfB() };
+        await admin.query('SET LOCAL ROLE app_rw');
+        return { toBroker, mid, back, end };
+      },
+    );
+    expect(rows.toBroker).toMatchObject({ state: 'pending', outcome: 'registered', consent_required: true });
+    expect(Object.keys(rows.toBroker).sort()).toEqual(['consent_required', 'item_id', 'outcome', 'practitioner_id', 'state']);
+    expect(rows.mid.cert[0].certificate_key).toBe(brokerKey);
+    expect(rows.mid.jobs).toEqual([{ certificate_key: brokerKey, consent_required: true }]);
+    expect(rows.back).toMatchObject({ outcome: 'registered', consent_required: false });
+    expect(rows.end.cert[0].certificate_key).toBe(safeBrokerKey);
+    expect(rows.end.jobs).toEqual([{ certificate_key: safeBrokerKey, consent_required: false }]);
+    expect(JSON.stringify(rows.toBroker)).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+
+  it('補件改證號：不是成員的人與屋主組織一律被拒', async () => {
+    for (const [org, party] of [[id.ownerOrg, id.partyO], [id.orgA, id.partyB]] as const) {
+      const code = await asAppRw(org, party, async () => {
+        await admin.query('SAVEPOINT s');
+        try {
+          await resubmit(verifiedKey);
+          return 'ok';
+        } catch (error) {
+          return (error as { code?: string }).code;
+        } finally {
+          await admin.query('ROLLBACK TO SAVEPOINT s');
+        }
+      });
+      expect(code).toBe('42501');
+    }
   });
 
   it('屋主組織與不是成員的人不能呼叫寫入函式', async () => {
