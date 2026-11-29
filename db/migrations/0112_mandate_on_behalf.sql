@@ -78,7 +78,11 @@ SECURITY DEFINER
 SET search_path = pg_catalog, registry, pg_temp
 AS $$
 BEGIN
-  IF NEW.source_request_id IS NOT NULL AND NEW.case_kind = 'management'
+  -- 沒有來源申請時先返回，不讀 case_kind（0077 的回填測試會暫時拿掉這個欄位）
+  IF NEW.source_request_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.case_kind = 'management'
      AND EXISTS (SELECT 1 FROM registry.mandate_requests r WHERE r.id = NEW.source_request_id AND r.status = 'completed') THEN
     RAISE EXCEPTION '委託管理申請完成之後，不得再建立它的委託管理案件' USING ERRCODE = '42501';
   END IF;
@@ -223,8 +227,10 @@ SECURITY DEFINER
 SET search_path = pg_catalog, registry, pg_temp
 AS $$
 BEGIN
-  IF NEW.current_contract_id IS DISTINCT FROM OLD.current_contract_id
-     AND OLD.case_kind = 'management' AND OLD.source_request_id IS NOT NULL AND OLD.current_contract_id IS NOT NULL
+  IF NEW.current_contract_id IS NOT DISTINCT FROM OLD.current_contract_id OR OLD.source_request_id IS NULL OR OLD.current_contract_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+  IF OLD.case_kind = 'management'
      AND EXISTS (SELECT 1 FROM registry.mandate_requests r WHERE r.id = OLD.source_request_id AND r.status = 'completed') THEN
     RAISE EXCEPTION '委託管理申請完成之後，案件的目前合約不得改' USING ERRCODE = '42501';
   END IF;

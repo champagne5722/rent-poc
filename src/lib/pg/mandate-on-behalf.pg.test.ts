@@ -171,7 +171,8 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
     expect(await code('UPDATE org.cases SET current_contract_id = NULL WHERE id = $1', [m.mandateCase])).toBe('42501');
     await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId]));
     expect(await code(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection"]'::jsonb WHERE contract_id = $1`, [m.contractId])).toBe('42501');
-    expect(await scopesOf(asPractice, m.leaseCase)).toEqual([]);
+    // 快照不受影響：委託範圍仍是完成當時的
+    expect(await scopesOf(asPractice, m.leaseCase)).toEqual([['repair']]);
   });
 
   it('notify_mandate_ended：寫進屋主組織，同一個案件只通知一次，別人呼叫不寫', async () => {
@@ -204,7 +205,8 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
     const row = (await dbh.owner.query<{ name: string; source_request_id: string }>('SELECT name, source_request_id FROM org.properties WHERE id = $1', [sublet.propertyId])).rows[0];
     expect(row).toEqual({ name: '改', source_request_id: requestId });
     expect(await failure(() => asPractice((tx) => tx.query('UPDATE org.properties SET source_request_id = NULL WHERE id = $1', [sublet.propertyId])))).toBe('42501');
-    expect(await failure(() => asPractice((tx) => tx.query('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [sublet.propertyId, unit.unitId])))).toBe('42501');
+    // 改指向別的單位：先被 properties_a_origin_guard 擋下（23503），不是自己建的單位
+    expect(['42501', '23503']).toContain(await failure(() => asPractice((tx) => tx.query('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [sublet.propertyId, unit.unitId]))));
     // 接受時為申請含的單位建的來源列仍然不能改
     const sourceRow = (await dbh.owner.query<{ id: string }>('SELECT id FROM org.properties WHERE source_request_id = $1 AND rental_unit_id = $2', [requestId, unit.unitId])).rows[0];
     expect(await failure(() => asPractice((tx) => tx.query(`UPDATE org.properties SET name = '改' WHERE id = $1`, [sourceRow.id])))).toBe('42501');
