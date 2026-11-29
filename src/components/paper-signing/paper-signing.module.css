@@ -1,0 +1,102 @@
+/* 紙本簽署業者端的畫面（MIL-250 畫面段甲）。只放 antd 的 Flex 與 gap 排不出來的版面。
+   顏色、間距、圓角引用 DESIGN.md 的 CSS 變數，不寫死色碼。窄螢幕換行，不橫向捲動。 */
+
+/* 選紙本後的三步說明 */
+.paperSteps {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-canvas);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+}
+
+.stepList {
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+}
+
+/* 上傳表單：欄位上下排，標籤在欄位上方 */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  max-inline-size: 100%;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.label {
+  font-weight: 500;
+}
+
+.fileInput {
+  max-inline-size: 100%;
+  min-block-size: var(--space-xl);
+}
+
+.dateInput {
+  min-inline-size: calc(var(--space-xl) * 6);
+}
+
+.declarations {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.declarationList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.legend {
+  padding: 0;
+  margin-block-end: var(--space-xs);
+  font-weight: 500;
+}
+
+.submit {
+  align-self: flex-start;
+  min-block-size: var(--space-xl);
+}
+
+.error {
+  margin: 0;
+  color: var(--color-semantic-error);
+}
+
+/* 確認連結：標題列、網址、複製按鈕。網址在容器內換行 */
+.linkRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+
+.linkBody {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.linkUrl {
+  display: block;
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-canvas);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.linksHeading {
+  margin: 0;
+}
+
+/* 對方的確認狀態表：窄螢幕在表內捲動，不撐開頁面 */
+.seatsTable {
+  max-inline-size: 100%;
+}

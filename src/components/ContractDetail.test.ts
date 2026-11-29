@@ -231,3 +231,21 @@ describe('合約詳情頁：執業人員的證書標章', () => {
     expect(render('draft', undefined)).not.toContain('執業人員');
   });
 });
+
+// MIL-250 畫面段甲：紙本簽署區塊只在讀到紙本任務之後才出現。
+// 伺服器端渲染時還沒有讀取，所以簽署中、草稿與已完成的畫面都沒有紙本簽署的文字。線上送簽的畫面不變。
+describe('合約詳情頁：紙本簽署區塊', () => {
+  it('簽署中的合約在讀到紙本任務之前，沒有紙本簽署的區塊與文字', () => {
+    for (const status of ['awaiting_tenant', 'awaiting_landlord'] as const) {
+      const html = render(status, undefined);
+      expect(html, status).not.toMatch(/紙本簽署|待上傳掃描檔|待對方確認|對方已確認/);
+      expect(html, status).toContain('等待');
+    }
+  });
+
+  it('草稿與已完成的合約沒有紙本簽署的區塊', () => {
+    for (const status of ['draft', 'completed'] as const) {
+      expect(render(status, undefined), status).not.toMatch(/紙本簽署|待上傳掃描檔|待對方確認/);
+    }
+  });
+});

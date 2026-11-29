@@ -57,6 +57,8 @@ import { MANDATOR_CONTACT_REQUIRED_NOTICE } from '@/lib/labels/management-wizard
 import { reviewDeliveryState, reviewSendFailureText, withoutReviewReasons } from '@/lib/labels/review-period-labels';
 import ReviewDeliverySection, { type ReviewDeliveryValue } from '@/components/review-delivery/ReviewDeliverySection';
 import { readReviewDelivery } from '@/components/review-delivery/review-delivery-api';
+import SigningMethodPicker from '@/components/paper-signing/SigningMethodPicker';
+import { SIGNING_METHOD_TEXT, type SigningMethodChoice } from '@/lib/labels/paper-signing-labels';
 import { MANDATOR_CONTACT_REQUIRED_CODE } from '@/lib/management-send-missing';
 import styles from './ContractWizard.module.css';
 
@@ -256,6 +258,8 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   const [pdfVersion, setPdfVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
+  // 送簽方式（MIL-250）。預設線上，選紙本時送簽的請求帶 method: 'paper'
+  const [signingMethod, setSigningMethod] = useState<SigningMethodChoice>('online');
   // 整體錯誤（頁內 Alert）：擋下一步的原因、儲存與送簽失敗。欄位錯誤由表單顯示在欄位旁
   const [stepError, setStepError] = useState<string | null>(null);
   // 草稿的儲存狀態：載入時伺服端已有這份草稿；改了還沒存是 dirty，上一次儲存失敗是 saveFailed
@@ -435,10 +439,11 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   // 審閱期的原因由畫面依目前的交付日判定：預覽在記錄交付日之後會過期，所以預覽裡的審閱期原因不採用
   const { consentNotice, otherMessages: serverReasons } = splitServerSendReasons(withoutReviewReasons(practitionerData?.evaluation.reasons ?? []));
   const reviewState = reviewDeliveryState({ contractType, deliveredOn: review.deliveredOn, now: new Date() });
-  // 審閱期不分簽署序列，兩方序列也擋
+  // 審閱期不分簽署序列，兩方序列也擋。審閱期只擋線上送簽，紙本不擋（MIL-242、MIL-249），選紙本時不列這一條
+  const reviewBlockReason = signingMethod === 'online' ? reviewState.blockReason : null;
   const sendReasons = [
     ...(partiesOnly ? [] : [...new Set([...sendBlockReasons(state), ...serverReasons])]),
-    ...(reviewState.blockReason ? [reviewState.blockReason] : []),
+    ...(reviewBlockReason ? [reviewBlockReason] : []),
   ];
   const renewalNotices = practitionerData?.evaluation.notices ?? [];
   // 執業主體是當事人的角色：姓名與 Email 由當事人簽署人帶入
@@ -546,13 +551,19 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
       setStepError(blocked);
       return;
     }
-    if (reviewState.blockReason) {
+    if (signingMethod === 'online' && reviewState.blockReason) {
       setStepError(reviewState.blockReason);
       return;
     }
     if (!(await saveDraft(fields, sigFields))) return;
     setSending(true);
-    const res = await fetch(`/api/contracts/${contract.id}/send`, { method: 'POST' });
+    // 線上送簽的請求維持原樣（沒有本文）。紙本帶 { method: 'paper' }
+    const res = await fetch(
+      `/api/contracts/${contract.id}/send`,
+      signingMethod === 'paper'
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: 'paper' }) }
+        : { method: 'POST' },
+    );
     const json = await res.json();
     setSending(false);
     if (!res.ok) {
@@ -568,7 +579,13 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
       setStepError(json.code === MANDATOR_CONTACT_REQUIRED_CODE ? `${MANDATOR_CONTACT_REQUIRED_NOTICE}。${reason}` : reason);
       return;
     }
-    message.success(json.data.mock ? '已送簽（mock 模式，未實際呼叫點點簽）' : '已送出至點點簽');
+    message.success(
+      signingMethod === 'paper'
+        ? SIGNING_METHOD_TEXT.paperSent
+        : json.data.mock
+          ? '已送簽（mock 模式，未實際呼叫點點簽）'
+          : '已送出至點點簽',
+    );
     router.push(`/contracts/${contract.id}`);
   };
 
@@ -637,7 +654,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
             blocked={sendReasons.length > 0 || !definition.sendSupported}
             loading={saving || sending}
             onClick={send}
-            reviewNoticeId={reviewState.canSend ? null : reviewStatusId}
+            reviewNoticeId={reviewState.canSend || signingMethod === 'paper' ? null : reviewStatusId}
           />
         )
       }
@@ -717,6 +734,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
             statusId={reviewStatusId}
             disabled={saving || sending}
           />
+          <SigningMethodPicker value={signingMethod} onChange={setSigningMethod} disabled={saving || sending} />
           <Alert
             type="info"
             showIcon

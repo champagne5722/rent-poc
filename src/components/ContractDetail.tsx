@@ -73,6 +73,9 @@ import { earliestSendText, formatFullDate } from "@/lib/labels/review-period-lab
 import { reviewGateApplies, reviewSignableOn } from "@/lib/review-period";
 import ReviewDeliverySection, { type ReviewDeliveryValue } from "@/components/review-delivery/ReviewDeliverySection";
 import { lapseAlerts } from "@/lib/signing-lapse/view";
+import { PAPER_NEXT_STEP } from "@/lib/labels/paper-signing-labels";
+import PaperSigningSection from "@/components/paper-signing/PaperSigningSection";
+import { usePaperSigning } from "@/components/paper-signing/usePaperSigning";
 import styles from "./ContractDetail.module.css";
 
 const FILE_ICONS = {
@@ -224,6 +227,10 @@ function ContractDetailInner(data: ContractDetailData) {
   );
   const isDraft = status === "draft";
   const isSigning = isSigningStatus(status);
+  // 紙本簽署（MIL-250）：簽署中才讀。線上送簽的合約讀到 409，這一區與下面的紙本文字都不出現，畫面不變
+  const paper = usePaperSigning(id, isSigning, serverStatus);
+  const paperTask = isSigning && paper.state.kind === "paper";
+  const paperStage = paper.state.kind === "paper" ? paper.state.status.stage : null;
   const signer = signingProgress?.currentSigner ?? null;
   const declinedRole =
     signingProgress?.signers.find((s) => s.status === "declined")?.role ?? null;
@@ -258,6 +265,11 @@ function ContractDetailInner(data: ContractDetailData) {
     declinedReason: contract.declined_reason ?? null,
     mock,
   });
+
+  const paperNextStep =
+    paperTask && (paperStage === "awaiting_scan" || paperStage === "awaiting_confirmation")
+      ? PAPER_NEXT_STEP[paperStage]
+      : null;
 
   const voidContract = () =>
     changeStatus({
@@ -473,13 +485,13 @@ function ContractDetailInner(data: ContractDetailData) {
 
   const nextStepBlock = (
     <NextStep
-      headline={nextStep.headline}
+      headline={paperNextStep?.headline ?? nextStep.headline}
       owner={nextStep.owner}
-      detail={nextStep.detail}
+      detail={paperNextStep?.detail ?? nextStep.detail}
       tone={nextStep.tone}
       actions={nextStepActions.length > 0 ? nextStepActions : undefined}
     >
-      {isSigning && signer && !mock && (
+      {isSigning && signer && !mock && !paperTask && (
         <Flex vertical gap="small">
           <Flex align="center" gap="small" wrap="wrap">
             <Button
@@ -514,7 +526,7 @@ function ContractDetailInner(data: ContractDetailData) {
           )}
         </Flex>
       )}
-      {mock && isSigning && (
+      {mock && isSigning && !paperTask && (
         <Flex align="center" gap="small" wrap="wrap">
           <Typography.Text type="secondary">模擬 webhook：</Typography.Text>
           {mockActions.map((action) => (
@@ -804,6 +816,7 @@ function ContractDetailInner(data: ContractDetailData) {
           statusId="review-delivery-status"
         />
       )}
+      {!isDraft && <PaperSigningSection contractId={id} handle={paper} />}
       {!isDraft && (
         <Card size="small" title="簽署進度">
           <Steps
