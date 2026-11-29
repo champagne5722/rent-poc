@@ -17,7 +17,7 @@ import { getMyRegistration } from '../practice-entities/applicant';
 import { listOrgEmployments } from '../practitioners/applicant';
 import { signableManagers } from '../practitioners/signable-managers';
 import type { ContractRoutingConditions } from '../types';
-import { createLeaseCase, findSourceRequest } from './commands';
+import { CaseCreationBlocked, createLeaseCase, findSourceRequest, SOURCE_REQUEST_INVALID_CODE, SOURCE_REQUEST_INVALID_MESSAGE } from './commands';
 import { findCoveringMandateCase, findCoveringMasterLeaseCase } from './repository';
 
 // 從物件建立案件的入口（MIL-209，ADR-0030 決議 1、5）。
@@ -97,6 +97,7 @@ export async function loadCaseEntryFacts(
  * 物件能建的案件種類。未核對是空陣列。
  * 業者靠申請持有這個物件（沒有自己的節點）時，只列申請的種類能連的案件種類：委託管理申請不列包租案件與轉租案件，
  * 住宅包租申請不列代管租賃案件（MIL-239）。判定與建案相同，由 `registry.request_may_source_case` 回答。
+ * 業者靠自己的節點持有物件時不列包租案件：包租案件必須來自已接受的住宅包租申請（MIL-211）。
  */
 export async function listAvailableCaseKinds(
   tx: OrgTx,
@@ -107,7 +108,8 @@ export async function listAvailableCaseKinds(
   const kinds = availableCaseKinds(await loadCaseEntryFacts(tx, rc, property, now));
   if (rc.orgKind !== 'practice' || kinds.length === 0) return kinds;
   const gate = await getOwnershipGate(tx, property.rental_unit_id);
-  if (!gate.viaRequest) return kinds;
+  // 包租案件必須有來源申請（MIL-211）。業者靠自己的節點持有物件、沒有申請時，列出來的種類不含包租案件，與建案一致
+  if (!gate.viaRequest) return kinds.filter((kind) => kind !== 'master_lease');
   const candidates = (gate.requestGrants ?? []).map((g) => g.requestId);
   const allowed: NewLeaseCaseKind[] = [];
   for (const kind of kinds) {
@@ -126,13 +128,10 @@ export interface CreateCaseFromPropertyInput {
    * 案件來自哪一份申請（MIL-239）。業者在受託或包租的物件上建案件時帶。
    * 申請必須是這個組織的、現在對這個物件有效，而且種類與案件種類對應，否則丟 `CaseCreationBlocked`（`source_request_invalid`）。
    * 建立後不能修改。業者能用哪一份申請，由 `registry.caller_unit_grants` 回答。
+   * 包租案件必須有來源申請（MIL-211），出租人與合約的出租人欄位由申請的委託人帶入。
+   * 轉租案件的 `owner` 成員（屋主）由包租案件的出租人帶入，這裡不接受呼叫端傳屋主的 party。
    */
   sourceRequestId?: string | null;
-  /**
-   * 屋主的 party（申請的送出者，由 `readRequestPrincipal` 取得）。轉租案件記成 `owner` 成員，屋主讀得到案件。
-   * 這一段只備好參數，不改誰是出租人、誰是委託人：其他案件種類的成員由建案的規則決定（MIL-211、MIL-212）。
-   */
-  ownerPartyId?: string | null;
 }
 
 /**
@@ -144,6 +143,11 @@ export interface CreateCaseFromPropertyInput {
  * 被擋下時丟 `CaseCreationBlocked`，什麼都還沒寫。
  */
 export async function createCaseFromProperty(tx: OrgTx, input: CreateCaseFromPropertyInput, now: Date = new Date()): Promise<string> {
+  // 包租案件一定要明確指定來源申請（MIL-211）：同一個單位可能有多位共有人各送一份申請，不能由伺服端猜。
+  // 沒帶時在寫入前擋下，原因與申請不存在相同。屋主組織不能主辦包租案件，交給 decideCaseCreation 回 host_org_not_allowed
+  if (input.caseKind === 'master_lease' && input.orgKind === 'practice' && !input.sourceRequestId) {
+    throw new CaseCreationBlocked([{ code: SOURCE_REQUEST_INVALID_CODE, message: SOURCE_REQUEST_INVALID_MESSAGE }]);
+  }
   // 組織種類不能建這種案件時，decideCaseCreation 回 host_org_not_allowed
   const businessType = businessTypeForNewCase(input.orgKind, input.caseKind);
   const practice = input.orgKind === 'practice' ? practiceFactsFor(input.caseKind, await loadPracticeEligibility(tx, now)) : null;
@@ -162,7 +166,6 @@ export async function createCaseFromProperty(tx: OrgTx, input: CreateCaseFromPro
       linkedMandateCaseId: mandateCase?.id ?? null,
       property: input.property,
       sourceRequestId: input.sourceRequestId ?? null,
-      ownerPartyId: input.ownerPartyId ?? null,
     },
     now,
   );
