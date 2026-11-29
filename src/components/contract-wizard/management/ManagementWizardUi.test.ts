@@ -96,7 +96,7 @@ describe('第 ② 步：範本 v3 的欄位', () => {
   });
 
   it('審閱期的文案只說明記錄時間，不寫滿三日才能簽', () => {
-    expect(html).toContain('只作記錄，不限制簽署的時點');
+    expect(html).toContain('交付滿三個曆日後才能線上送簽');
     expect(html).not.toMatch(/滿三日|滿 3 日|三日後/);
   });
 });
@@ -169,10 +169,9 @@ describe('第 ② 步：範本 v2 的舊草稿', () => {
 });
 
 describe('確認頁', () => {
-  it('提醒只描述記錄時間，沒有「尚未開放送簽」', () => {
+  it('沒有委託管理專屬的提醒，交付日由共用的審閱期區塊處理，沒有「尚未開放送簽」', () => {
     const html = renderToStaticMarkup(createElement(managementWizardUi.ConfirmNotices, { fields: DRAFT }));
-    expect(html).toContain('只作記錄，不限制簽署的時點');
-    expect(html).not.toContain('尚未開放送簽');
+    expect(html).toBe('');
   });
 
   it('摘要列出管理人員、委託人資料的狀態、選配項目、委託標的、現況確認書與條文說明', () => {

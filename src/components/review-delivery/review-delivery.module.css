@@ -1,0 +1,40 @@
+/* 交付契約全文的日期區塊（MIL-242 畫面段）。尺寸與顏色引用 DESIGN.md 的 CSS 變數，不寫死色碼。
+   日期欄與按鈕同一列，窄螢幕換行，不橫向捲動。 */
+
+.body {
+  max-inline-size: 100%;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-md);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.label {
+  font-weight: 500;
+}
+
+.dateInput {
+  min-inline-size: calc(var(--space-xl) * 6);
+}
+
+.submit {
+  min-block-size: var(--space-xl);
+}
+
+.status {
+  margin: 0;
+}
+
+.error {
+  margin: 0;
+  color: var(--color-semantic-error);
+}

@@ -44,17 +44,17 @@ export interface ContractPdfRenderer<F extends ContractFields = ContractFields> 
 const leaseRenderer: ContractPdfRenderer<LeaseContractFields> = {
   pageSize: PDF_PAGE_SIZE,
   render: async (fields, practitioners, attachments) =>
-    (await generateContractPdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex })).pdf,
+    (await generateContractPdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex, reviewDeliveredOn: attachments?.reviewDeliveredOn })).pdf,
   renderWithPages: (fields, practitioners, attachments) =>
-    generateContractPdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex }),
+    generateContractPdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex, reviewDeliveredOn: attachments?.reviewDeliveredOn }),
 };
 
 const managementRenderer: ContractPdfRenderer<ManagementContractFields> = {
   pageSize: PDF_PAGE_SIZE,
   render: async (fields, practitioners, attachments) =>
-    (await generateManagementPdfWithPages(fields, practitioners, attachments?.mandateItems ?? [], attachments?.statusAnnex ?? null)).pdf,
+    (await generateManagementPdfWithPages(fields, practitioners, attachments?.mandateItems ?? [], attachments?.statusAnnex ?? null, attachments?.reviewDeliveredOn ?? null)).pdf,
   renderWithPages: (fields, practitioners, attachments) =>
-    generateManagementPdfWithPages(fields, practitioners, attachments?.mandateItems ?? [], attachments?.statusAnnex ?? null),
+    generateManagementPdfWithPages(fields, practitioners, attachments?.mandateItems ?? [], attachments?.statusAnnex ?? null, attachments?.reviewDeliveredOn ?? null),
 };
 
 // 包租合約不印現況確認附件（ADR-0030 決議 6），所以不看 attachments。
@@ -68,9 +68,9 @@ const masterLeaseRenderer: ContractPdfRenderer<MasterLeaseContractFields> = {
 const subleaseRenderer: ContractPdfRenderer<SubleaseContractFields> = {
   pageSize: PDF_PAGE_SIZE,
   render: async (fields, practitioners, attachments) =>
-    (await generateSubleasePdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex })).pdf,
+    (await generateSubleasePdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex, reviewDeliveredOn: attachments?.reviewDeliveredOn })).pdf,
   renderWithPages: (fields, practitioners, attachments) =>
-    generateSubleasePdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex }),
+    generateSubleasePdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex, reviewDeliveredOn: attachments?.reviewDeliveredOn }),
 };
 
 const RENDERERS: Readonly<Record<ContractType, ContractPdfRenderer | null>> = {

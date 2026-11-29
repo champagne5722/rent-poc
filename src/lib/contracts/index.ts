@@ -11,5 +11,6 @@ export {
   listContracts,
   propertyHasContracts,
   saveDraft,
+  setReviewDelivery,
 } from './repository';
 export type { ContractEventInput, DeleteDraftResult, NewContract, TransitionCommit } from './repository';

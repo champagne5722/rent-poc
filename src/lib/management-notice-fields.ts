@@ -222,7 +222,7 @@ const USER_UNIT_KEYS = [
   'parkingMotorcycles',
 ] as const satisfies readonly (keyof ManagementUnitMark)[];
 
-/** 使用者（委託人與受託人）在擬約時填的欄位。平台帶入的鍵與審閱時間不在其中。 */
+/** 使用者（委託人與受託人）在擬約時填的欄位。平台帶入的鍵與交付日不在其中。 */
 export interface ManagementNoticeInput {
   /** 委託人的戶籍地址、通訊地址與聯絡電話。 */
   mandatorContact?: Pick<LeasePartyContact, 'registeredAddress' | 'mailingAddress' | 'phone'>;
@@ -231,10 +231,13 @@ export interface ManagementNoticeInput {
   /** 管理人員的通訊地址與聯絡電話。姓名、證書字號與 email 由平台帶入。 */
   manager?: Pick<LeaseManagerContact, 'mailingAddress' | 'phone'>;
   units?: Record<string, Pick<ManagementUnitMark, (typeof USER_UNIT_KEYS)[number]>>;
-  managementTerms?: Omit<ManagementTerms, 'reviewProvidedAt'>;
+  managementTerms?: ManagementTerms;
   statusAnnex?: StatusAnnex;
   extra?: string;
 }
+
+/** 舊版把審閱時間存在 managementTerms，現在由合約欄位 review_delivered_on 取代。請求帶這些鍵一律丟掉。 */
+const DROPPED_TERMS_KEYS: ReadonlySet<string> = new Set(['reviewProvidedAt', 'reviewDeliveredOn', 'reviewDeliveredAt']);
 
 function pick<T extends object, K extends keyof T>(source: T | undefined, keys: readonly K[]): Partial<Pick<T, K>> {
   const out: Partial<Pick<T, K>> = {};
@@ -245,8 +248,8 @@ function pick<T extends object, K extends keyof T>(source: T | undefined, keys: 
 
 /**
  * 把使用者在擬約畫面填的值併回欄位快照，回傳新物件。沒給的區塊沿用底稿。
- * 只收白名單內的鍵：平台帶入的鍵（建號、權利範圍、核對結果、公司名稱、統一編號、登記證字號、證書字號）與
- * 審閱時間一律不收，使用者傳了也丟掉。
+ * 只收白名單內的鍵：平台帶入的鍵（建號、權利範圍、核對結果、公司名稱、統一編號、登記證字號、證書字號）一律不收，使用者傳了也丟掉。
+ * 交付契約全文的日期存在合約欄位 review_delivered_on（MIL-242），不在 `fields`。舊版的 `reviewProvidedAt` 與同名的鍵也丟掉。
  */
 export function applyManagementNoticeInput(f: ManagementContractFields, input: ManagementNoticeInput): ManagementContractFields {
   const next: ManagementContractFields = { ...f };
@@ -265,9 +268,9 @@ export function applyManagementNoticeInput(f: ManagementContractFields, input: M
     next.units = units;
   }
   if (input.managementTerms) {
-    // 審閱時間只由伺服器端寫入（stampReviewProvided），使用者傳了也丟掉
+    // 交付日只由專門的 route 寫在合約欄位（POST /api/contracts/[id]/review-delivery），fields 裡帶同名的值一律丟掉
     const terms: ManagementTerms = Object.fromEntries(
-      Object.entries(input.managementTerms).filter(([key]) => key !== 'reviewProvidedAt'),
+      Object.entries(input.managementTerms).filter(([key]) => !DROPPED_TERMS_KEYS.has(key)),
     );
     next.managementTerms = { ...f.managementTerms, ...terms };
     if (terms.optionalItems) {
@@ -277,12 +280,4 @@ export function applyManagementNoticeInput(f: ManagementContractFields, input: M
   if (input.statusAnnex) next.statusAnnex = input.statusAnnex;
   if (input.extra !== undefined) next.extra = input.extra;
   return next;
-}
-
-/**
- * 記錄契約全文提供給委託人的時間（公告應記載事項第一點）。送簽時由伺服器端呼叫，值取伺服器的時間。
- * 只記錄，不做滿三日才能簽的擋下。
- */
-export function stampReviewProvided(f: ManagementContractFields, at: string): ManagementContractFields {
-  return { ...f, managementTerms: { ...f.managementTerms, reviewProvidedAt: at } };
 }

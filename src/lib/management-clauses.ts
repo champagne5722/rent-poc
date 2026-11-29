@@ -42,13 +42,15 @@ export function managementClauseTerms(binding: TemplateBinding): { a: string; b:
 /**
  * 條文：標題已含條號。欄位進、條文出。
  * v3 起依公告逐點撰寫，標示與委託管理範圍逐一列出 `mandateItems`（委託標的清單）。v2 以下不看它。
+ * `reviewDeliveredOn` 是交付契約全文的日期，v3 的第一條印它（MIL-242）。
  */
 export function buildManagementClauses(
   fields: ManagementContractFields,
   mandateItems: readonly MandateItem[] = [],
+  reviewDeliveredOn?: string | null,
 ): ContractClause[] {
   if (usesManagementNotice(fields)) {
-    return buildManagementNoticeClauses(fields, mandateItems).map(({ title, body }) => ({ title, body }));
+    return buildManagementNoticeClauses(fields, mandateItems, reviewDeliveredOn).map(({ title, body }) => ({ title, body }));
   }
   const { a, b, aFull, bFull } = managementClauseTerms(fields);
   const body: Array<[string, string]> = [

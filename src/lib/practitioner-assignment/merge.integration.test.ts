@@ -4,6 +4,7 @@ import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createContractSubscriber } from '../contract-signing';
 import { createContract, getContract, listContractEvents } from '../contracts';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import { withTx } from '../pg/database';
 import { createVerifiedProperty } from '../ownership/test-kit';
@@ -148,6 +149,8 @@ async function send(options: {
       signature_fields: options.fields,
     }),
   );
+  // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
+  await deliverContractAs(kit.orgA, id);
   await inA((tx) => replaceAssignments(tx, id, options.assignments));
   const prepared = await prepareFor(id);
   if (!prepared.ok) throw new Error(prepared.error);
@@ -381,6 +384,7 @@ describe('兼任合併加經紀人：三位簽署人', () => {
         signature_fields: [FIELD_B, FIELD_P, FIELD_A, FIELD_K],
       }),
     );
+    await deliverContractAs(kit.orgA, id);
     await inA((tx) => replaceAssignments(tx, id, [managerAssignment('ps-wang'), { ...brokerAssignment, practitionerId: 'pr-sun' }]));
     const prepared = await prepareFor(id);
     expect(prepared).toMatchObject({ ok: false, status: 400 });

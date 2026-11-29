@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bindTemplate } from '../clause-library';
+import { bindTemplate, DEFAULT_TEMPLATE } from '../clause-library';
 import { createContract, getContract } from '../contracts';
+import { deliverContractAs } from '../contracts/review-delivery-test-kit';
 import { withTx } from '../pg/database';
 import { createVerifiedProperty } from '../ownership/test-kit';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
@@ -17,7 +18,7 @@ const seed: PracticeRegistryResolution = {
   available: true,
   registry: createSeedPracticeRegistry({ today: () => '2026-11-09' }),
 };
-const NOT_REVIEWED = '住宅租賃契約 v4 尚未經法務審閱，正式環境無法用它送簽';
+const NOT_REVIEWED = `住宅租賃契約 v${DEFAULT_TEMPLATE.version} 尚未經法務審閱，正式環境無法用它送簽`;
 
 let kit: RouteDb;
 
@@ -41,7 +42,7 @@ const SELF_MANAGED_FIELDS_ON_PAGE: SignatureField[] = [
 
 async function newContract(fields: object, signatureFields: SignatureField[] = SELF_MANAGED_FIELDS_ON_PAGE): Promise<string> {
   const propertyId = await createVerifiedProperty(kit);
-  return inA((tx) =>
+  const id = await inA((tx) =>
     createContract(tx, {
       property_id: propertyId,
       fields: {
@@ -55,6 +56,9 @@ async function newContract(fields: object, signatureFields: SignatureField[] = S
       signature_fields: signatureFields,
     }),
   );
+  // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日。本檔測的是範本的審閱閘門，所以先交付
+  await deliverContractAs(kit.orgA, id);
+  return id;
 }
 
 async function prepare(id: string, resolution: PracticeRegistryResolution = seed) {
@@ -98,6 +102,7 @@ describe('正式金鑰（DOTTEDSIGN_VERIFY_SIGNERS=1）', () => {
         signature_fields: SELF_MANAGED_FIELDS_ON_PAGE,
       }),
     );
+    await deliverContractAs(kit.orgA, id);
     const prepared = await prepare(id);
     expect(!prepared.ok && prepared.reasons.map((r) => r.code)).toEqual(['template_not_reviewed']);
   });

@@ -9,7 +9,7 @@ import type { MergedSeats } from '@/lib/signature-routing';
 import { statusAnnexSendReasons } from '@/lib/status-annex/server';
 import type { BrokerChoice } from './broker-choice';
 import type { PractitionerAssignmentInput, PrintedPractitioner } from './seats';
-import type { SendBlockReason, SendNotice } from '@/lib/send-preconditions';
+import { reviewPeriodSendReasons, type SendBlockReason, type SendNotice } from '@/lib/send-preconditions';
 import { evaluateSend, loadPrintedPractitioners, loadSeatOptions, type SeatOptions } from './service';
 
 // 建約精靈的指派資料（MIL-69、MIL-200）：指派選項、目前的指派、簽署欄要印的人與送簽前檢查。
@@ -54,14 +54,16 @@ export async function buildPractitionerPayload({ contract, routing, assignments,
     // 現況確認附件頁缺少執業人員的簽署區域（MIL-71）。確認頁併入原因清單，與送簽時的檢查一致
     statusAnnexSendReasons(contract, mandateItems),
   ]);
+  // 審閱期閘門（MIL-242）。確認頁併入原因清單，與送簽時的檢查一致
+  const reviewReasons = reviewPeriodSendReasons(contract, new Date(at));
   return {
     options,
     brokerChoice,
     assignments,
     printed,
     evaluation: {
-      ok: evaluation.ok && annexReasons.length === 0,
-      reasons: [...evaluation.reasons, ...annexReasons],
+      ok: evaluation.ok && annexReasons.length === 0 && reviewReasons.length === 0,
+      reasons: [...evaluation.reasons, ...annexReasons, ...reviewReasons],
       notices: evaluation.notices,
       // 同一人兼任而合併的席位，附上姓名給畫面提示（MIL-76）
       merges: evaluation.merges.map((m) => ({ ...m, name: printed[m.practitionerRuleId]?.name ?? '' })),

@@ -5,7 +5,7 @@ import { templateReviewBlock, TEMPLATE_NOT_REVIEWED_CODE } from './template-revi
 // 正式金鑰下，綁到未審閱範本的合約不得送簽（P0-10 AC5）。
 // 正式環境以 DOTTEDSIGN_VERIFY_SIGNERS=1 判定，不看部署環境，也不從金鑰字串推斷（MIL-65）。
 
-const BOUND = { templateId: 'residential-lease', templateVersion: 4 };
+const BOUND = { templateId: 'residential-lease', templateVersion: DEFAULT_TEMPLATE.version };
 const PRODUCTION = { DOTTEDSIGN_VERIFY_SIGNERS: '1' };
 
 describe('templateReviewBlock', () => {
@@ -13,7 +13,7 @@ describe('templateReviewBlock', () => {
     const block = templateReviewBlock('lease', BOUND, PRODUCTION);
     expect(block).toEqual({
       code: TEMPLATE_NOT_REVIEWED_CODE,
-      message: '住宅租賃契約 v4 尚未經法務審閱，正式環境無法用它送簽',
+      message: `住宅租賃契約 v${DEFAULT_TEMPLATE.version} 尚未經法務審閱，正式環境無法用它送簽`,
     });
   });
 

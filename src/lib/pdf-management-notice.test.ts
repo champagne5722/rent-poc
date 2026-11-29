@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contractPdfRenderer } from './contract-pdf';
 import type { MandateItem } from './mandate-schedule';
-import { NOTICE_FIELDS, NOTICE_FIELDS_CO_OWNED, NOTICE_ITEMS, NOTICE_PRACTITIONERS } from './management-notice-fixtures';
+import { NOTICE_FIELDS, NOTICE_FIELDS_CO_OWNED, NOTICE_ITEMS, NOTICE_PRACTITIONERS, NOTICE_REVIEW_DELIVERED_ON } from './management-notice-fixtures';
 import { MANAGEMENT_NOTICE_POINTS } from './management-notice';
 import { clauseNumeral } from './contract-clauses';
 import goldenV1 from './pdf-management-v1.golden.json';
@@ -46,7 +46,7 @@ async function readPages(
   items: readonly MandateItem[],
   statusAnnex = statusAnnexOf('draft', 'management', fields),
 ): Promise<TextItem[][]> {
-  const bytes = await contractPdfRenderer('management')!.render(fields, NOTICE_PRACTITIONERS, { mandateItems: items, statusAnnex });
+  const bytes = await contractPdfRenderer('management')!.render(fields, NOTICE_PRACTITIONERS, { mandateItems: items, statusAnnex, reviewDeliveredOn: NOTICE_REVIEW_DELIVERED_ON });
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes) }).promise;
   const pages: TextItem[][] = [];

@@ -16,8 +16,12 @@ export interface ContractClause {
   body: string;
 }
 
-/** 勾選的選用條款插在這幾條之後、「其他約定事項」之前。 */
+/** 勾選的選用條款插在這幾條之後、「其他約定事項」之前。範本 v5 起多一條「契約審閱期」排在第一條（MIL-242）。 */
 const LEADING_CLAUSE_COUNT = 7;
+
+function leadingClauseCount(binding: TemplateBinding): number {
+  return LEADING_CLAUSE_COUNT + (usesReviewClause(binding) ? 1 : 0);
+}
 
 const CN_DIGITS = ['一', '二', '三', '四', '五', '六', '七', '八', '九'] as const;
 
@@ -52,6 +56,23 @@ export const RIGHTS_SCOPE_SINCE_VERSION = 4;
 /** 這份合約是否印權利範圍。v3 以下的合約與已簽的合約條文不變，有欄位也不印。 */
 export function usesRightsScope(binding: TemplateBinding): boolean {
   return boundTemplateVersion(binding) >= RIGHTS_SCOPE_SINCE_VERSION;
+}
+
+/** 租賃合約範本從這個版本起，第一條是契約審閱期（MIL-242，公告應記載事項第 1 點）。v4 以下的合約條文不變。 */
+export const REVIEW_CLAUSE_SINCE_VERSION = 5;
+
+/** 這份合約是否印契約審閱期條文。已建立與已完成的 v4 以下合約不因平台改版而改變。 */
+export function usesReviewClause(binding: TemplateBinding): boolean {
+  return boundTemplateVersion(binding) >= REVIEW_CLAUSE_SINCE_VERSION;
+}
+
+/**
+ * 契約審閱期條文的「交付」一句：契約全文於哪一天提供予承租人。沒有交付日回空字串，條文不印這一句。
+ * 租賃、轉租與委託管理用同一個欄位（合約的 review_delivered_on），條文的日期與送簽的閘門是同一個值。
+ * @param deliveredOn 交付日（YYYY-MM-DD，台北日期）。
+ */
+export function reviewDeliveryText(recipient: string, deliveredOn: string | null | undefined): string {
+  return deliveredOn ? `本契約全文於 ${fmtDate(deliveredOn)}提供予${recipient}。` : '';
 }
 
 /** 權利範圍的文字：全部，或謄本寫法的「N分之M」。 */
@@ -111,9 +132,23 @@ function equipmentClauseBody(f: LeaseContractFields): string {
     : '本房屋無附屬設備。';
 }
 
-function leadingClauses(f: LeaseContractFields): ContractClause[] {
+/** 範本 v5 的第一條。形狀與轉租合約的第一條相同（公告應記載事項第 1 點）。範本的條文是待法務確認的版本。 */
+function reviewClause(f: LeaseContractFields, deliveredOn: string | null | undefined): ContractClause {
+  const { a, b } = leaseClauseTerms(f);
+  const body = [
+    `本契約於${b}簽署前，${b}得攜回審閱，契約審閱期間至少三日。`,
+    `${a}不得要求${b}拋棄審閱期間。`,
+    reviewDeliveryText(b, deliveredOn),
+  ]
+    .filter((line) => line !== '')
+    .join('\n');
+  return { title: '契約審閱期', body };
+}
+
+function leadingClauses(f: LeaseContractFields, deliveredOn: string | null | undefined): ContractClause[] {
   const { a, b } = leaseClauseTerms(f);
   return [
+    ...(usesReviewClause(f) ? [reviewClause(f, deliveredOn)] : []),
     {
       title: '租賃標的',
       body: `${a}將其所有之房屋（下稱本房屋）出租予${b}使用。本房屋座落於：${blank(
@@ -168,11 +203,12 @@ function trailingClauses(f: LeaseContractFields): ContractClause[] {
 
 /**
  * 合約條款區的完整條文（含條號）。
+ * @param reviewDeliveredOn 交付契約全文的日期（合約的 review_delivered_on）。範本 v5 起的審閱期條文印它，沒有時不印那一句。
  * 選用條款一律用合約自己的快照，不回頭查平台條款庫；勾了幾條，後面的條號就往後推幾號。
  */
-export function buildContractClauses(fields: LeaseContractFields): ContractClause[] {
+export function buildContractClauses(fields: LeaseContractFields, reviewDeliveredOn?: string | null): ContractClause[] {
   const optional = clauseSnapshots(fields).map((clause) => ({ title: clause.title, body: clause.body }));
-  return [...leadingClauses(fields), ...optional, ...trailingClauses(fields)].map((clause, index) => ({
+  return [...leadingClauses(fields, reviewDeliveredOn), ...optional, ...trailingClauses(fields)].map((clause, index) => ({
     title: `第${clauseNumeral(index + 1)}條　${clause.title}`,
     body: clause.body,
   }));
@@ -180,5 +216,5 @@ export function buildContractClauses(fields: LeaseContractFields): ContractClaus
 
 /** 「其他約定事項」現在是第幾條（wizard 的欄位標籤要跟著勾選數量走）。 */
 export function extraClauseLabel(binding: TemplateBinding): string {
-  return `第${clauseNumeral(LEADING_CLAUSE_COUNT + clauseSnapshots(binding).length + 1)}條`;
+  return `第${clauseNumeral(leadingClauseCount(binding) + clauseSnapshots(binding).length + 1)}條`;
 }

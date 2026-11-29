@@ -4,7 +4,6 @@ import {
   applyPlatformManagementData,
   managementNoticeInputIssues,
   managementNoticeSendIssues,
-  stampReviewProvided,
 } from './management-notice-fields';
 import { mandateScopesForItems } from './management-notice';
 import { NOTICE_FIELDS, NOTICE_ITEMS } from './management-notice-fixtures';
@@ -177,7 +176,7 @@ describe('平台帶入與使用者輸入的分界', () => {
         '7': { hasSeizure: true, buildingNo: '偽造建號', rightsScope: { kind: 'whole' }, platformVerified: false } as never,
         '11': { range: 'whole' },
       },
-      managementTerms: { feePayDay: 20, reviewProvidedAt: '2000-01-01T00:00:00.000Z', optionalItems: ['repair', 'rent_collection'] as never } as never,
+      managementTerms: { feePayDay: 20, reviewProvidedAt: '2000-01-01T00:00:00.000Z', reviewDeliveredOn: '2000-01-01', optionalItems: ['repair', 'rent_collection'] as never } as never,
       extra: '新的其他約定',
     });
     expect(next.mandatorContact).toEqual({ ...NOTICE_FIELDS.mandatorContact, phone: '0988-000-111' });
@@ -186,7 +185,9 @@ describe('平台帶入與使用者輸入的分界', () => {
     expect(next.units?.['7']).toMatchObject({ hasSeizure: true, buildingNo: '信義段一小段 123 建號', rightsScope: { kind: 'whole' }, platformVerified: true });
     expect(next.units?.['11']).toEqual({ range: 'whole' });
     expect(next.managementTerms?.feePayDay).toBe(20);
-    expect(next.managementTerms?.reviewProvidedAt).toBe(NOTICE_FIELDS.managementTerms?.reviewProvidedAt);
+    // 舊版的審閱時間與交付日的鍵都丟掉（MIL-242）。交付日在合約欄位，不在 fields
+    expect(next.managementTerms).not.toHaveProperty('reviewProvidedAt');
+    expect(next.managementTerms).not.toHaveProperty('reviewDeliveredOn');
     // 勾選的項目依公告順序，不認得的代碼（固定項目）丟掉
     expect(next.managementTerms?.optionalItems).toEqual(['rent_collection']);
     expect(next.extra).toBe('新的其他約定');
@@ -197,9 +198,4 @@ describe('平台帶入與使用者輸入的分界', () => {
     expect(next.mandatorContact).toBeUndefined();
   });
 
-  it('記錄契約全文提供給委託人的時間，不改其他欄位', () => {
-    const next = stampReviewProvided(NOTICE_FIELDS, '2026-12-25T01:00:00.000Z');
-    expect(next.managementTerms?.reviewProvidedAt).toBe('2026-12-25T01:00:00.000Z');
-    expect(next.managementTerms?.reviewDays).toBe(5);
-  });
 });

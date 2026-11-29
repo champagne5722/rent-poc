@@ -22,6 +22,8 @@ function makeContract(o: { id?: number; status?: ContractStatus; derived_from?: 
     property_id: null,
     contract_type: 'lease',
     derived_from: o.derived_from != null ? ulidOf(o.derived_from) : null,
+    review_delivered_on: null,
+    review_delivered_at: null,
     status: o.status ?? 'draft',
     fields: {
       landlordName: '林房東',

@@ -49,12 +49,12 @@ export const MIN_REVIEW_DAYS = 3;
 /** 代收租金或押金後，最遲幾日內交付委託人（公告應記載事項第九點第一項第七款）。 */
 export const MAX_DELIVERY_DAYS = 30;
 
-/** 契約全文提供給委託人的日期，用臺灣時間的日曆日。時間沒填或不合法時留底線。 */
-function reviewDateText(providedAt: string | undefined): string {
-  if (!providedAt) return fmtDate('');
-  const date = new Date(providedAt);
-  if (Number.isNaN(date.getTime())) return fmtDate('');
-  return fmtDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(date));
+/**
+ * 契約全文提供給委託人的日期（YYYY-MM-DD，台北日期）。沒有交付日時留底線。
+ * 取自合約的 review_delivered_on（MIL-242），與送簽的審閱期閘門是同一個欄位，不再讀 `fields` 裡的值。
+ */
+function reviewDateText(deliveredOn: string | null | undefined): string {
+  return fmtDate(deliveredOn ?? '');
 }
 
 const FEE_PAY_METHOD_TEXT: Record<ManagementFeePayMethod, (f: ManagementContractFields) => string> = {
@@ -97,7 +97,7 @@ function consentText(title: string, email: string, consent: ElectronicNoticeCons
   return `${title}${agree(consent?.email)}以本契約所記載之電子郵件信箱（${blank(email)}）、${agree(consent?.platform)}以平台站內通知，作為書面通知。`;
 }
 
-function specs(f: ManagementContractFields, mandateItems: readonly MandateItem[]): ClauseSpec[] {
+function specs(f: ManagementContractFields, mandateItems: readonly MandateItem[], reviewDeliveredOn: string | null | undefined): ClauseSpec[] {
   const t = f.managementTerms ?? {};
   const chosenOptional = selectedOptionalItems(f);
   const reviewDays = t.reviewDays ?? MIN_REVIEW_DAYS;
@@ -118,7 +118,7 @@ function specs(f: ManagementContractFields, mandateItems: readonly MandateItem[]
     {
       title: '契約審閱期間',
       body: paragraphs(
-        `租賃住宅委託管理契約（以下簡稱本契約）全文於 ${reviewDateText(t.reviewProvidedAt)}提供予${A}，經${A}攜回審閱 ${reviewDays} 日。契約審閱期間至少三日。`,
+        `租賃住宅委託管理契約（以下簡稱本契約）全文於 ${reviewDateText(reviewDeliveredOn)}提供予${A}，經${A}攜回審閱 ${reviewDays} 日。契約審閱期間至少三日。`,
       ),
     },
     // 應記載事項第二點：委託管理標的
@@ -286,11 +286,13 @@ function specs(f: ManagementContractFields, mandateItems: readonly MandateItem[]
 /**
  * 條文：標題已含條號，並帶公告的點次。欄位進、條文出。
  * @param mandateItems 委託標的清單。標示與委託管理範圍逐一列出清單的租賃單位，沒有帶時條文印「尚未列入委託標的清單」。
+ * @param reviewDeliveredOn 交付契約全文的日期（合約的 review_delivered_on）。第一條印它，沒有時留底線。
  * 沒有選用條款，也沒有範本以外的結尾條款：其他約定事項收在第十四條，所以條號永遠與公告的點次相同。
  */
 export function buildManagementNoticeClauses(
   fields: ManagementContractFields,
   mandateItems: readonly MandateItem[] = [],
+  reviewDeliveredOn?: string | null,
 ): NoticeClause[] {
-  return numberClauses(specs(fields, mandateItems), '應記載事項');
+  return numberClauses(specs(fields, mandateItems, reviewDeliveredOn), '應記載事項');
 }

@@ -11,6 +11,8 @@ const BASE = {
   signature_fields: [] as SignatureField[],
   declined_reason: null,
   derived_from: null,
+  review_delivered_on: null,
+  review_delivered_at: null,
   created_at: '2026-08-01 00:00:00',
   updated_at: null,
 };

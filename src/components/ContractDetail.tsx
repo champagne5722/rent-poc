@@ -69,6 +69,9 @@ import {
   statusAnnexSummary,
 } from "@/lib/status-annex";
 import { signatureRecordCards } from "@/lib/signature-records/view";
+import { earliestSendText, formatFullDate } from "@/lib/labels/review-period-labels";
+import { reviewGateApplies, reviewSignableOn } from "@/lib/review-period";
+import ReviewDeliverySection, { type ReviewDeliveryValue } from "@/components/review-delivery/ReviewDeliverySection";
 import { lapseAlerts } from "@/lib/signing-lapse/view";
 import styles from "./ContractDetail.module.css";
 
@@ -153,6 +156,11 @@ function ContractDetailInner(data: ContractDetailData) {
   const [resending, setResending] = useState(false);
   const [refetching, setRefetching] = useState(false);
   const [copying, setCopying] = useState(false);
+  // 交付契約全文的日期（MIL-242）。草稿在這裡記錄，記錄後以這份狀態顯示，不等頁面重新載入
+  const [review, setReview] = useState<ReviewDeliveryValue>({
+    deliveredOn: data.contract.review_delivered_on ?? null,
+    deliveredAt: data.contract.review_delivered_at ?? null,
+  });
 
   const serverStatus = contract.status;
   const status =
@@ -594,6 +602,25 @@ function ContractDetailInner(data: ContractDetailData) {
                 children: `${contract.fields.tenantName}（${contract.fields.tenantEmail}）`,
               },
             ]),
+          // 送簽之後交付日凍結，在屬性卡唯讀顯示。草稿在下方的「交付契約全文的日期」區塊記錄
+          ...(!isDraft && review.deliveredOn
+            ? [
+                {
+                  key: "review-delivered-on",
+                  label: "交付日",
+                  children: formatFullDate(review.deliveredOn),
+                },
+                ...(reviewGateApplies(contract.contract_type)
+                  ? [
+                      {
+                        key: "review-signable-on",
+                        label: "可簽日",
+                        children: earliestSendText(reviewSignableOn(review.deliveredOn)),
+                      },
+                    ]
+                  : []),
+              ]
+            : []),
           ...(Object.keys(practitioners).length > 0
             ? [
                 {
@@ -766,6 +793,16 @@ function ContractDetailInner(data: ContractDetailData) {
       {/* 共有人同意書（MIL-227）：只有租賃合約的草稿。面板自己讀狀態，不需要上傳時自己隱藏 */}
       {isDraft && contract.contract_type === "lease" && contract.property_id && (
         <CoOwnerConsentPanel contractId={id} propertyId={contract.property_id} />
+      )}
+      {isDraft && (
+        <ReviewDeliverySection
+          contractId={id}
+          contractType={contract.contract_type}
+          deliveredOn={review.deliveredOn}
+          deliveredAt={review.deliveredAt}
+          onRecorded={setReview}
+          statusId="review-delivery-status"
+        />
       )}
       {!isDraft && (
         <Card size="small" title="簽署進度">
