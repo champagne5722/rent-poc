@@ -18,6 +18,7 @@ import { shortUlid } from '@/lib/pg/ulid';
 import type { ContractStatus } from '@/lib/types';
 import CaseLedgerPanel from './CaseLedgerPanel';
 import CaseInspectionPanel from './inspection/CaseInspectionPanel';
+import CaseRepairPanel from './repairs/CaseRepairPanel';
 import StatusTag from './StatusTag';
 
 // 案件詳情（MIL-115、MIL-184）：套用詳情頁版型。資料由 server component 載入後傳進來，這裡只管版面與操作。
@@ -105,6 +106,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   const collapsibleItems = [
     // 帳務設定（MIL-123）：主辦組織與唯讀的屋主版本看得到。能不能編輯由 API 回傳的旗標決定
     ...(showLedger ? [{ key: 'ledger', label: '帳務設定', children: <CaseLedgerPanel caseId={caseId} /> }] : []),
+    ...(showLedger && record.caseKind !== 'management' ? [{ key: 'repairs', label: '修繕紀錄', children: <CaseRepairPanel caseId={caseId} caseState={record.state} readOnly={readOnly} members={detail.members} /> }] : []),
     ...(showLedger ? [{ key: 'inspection', label: '入住點交', children: <CaseInspectionPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} canWrite={!readOnly && detail.isHost} members={detail.members} /> }] : []),
     ...(detail.events.length > 0
       ? [
