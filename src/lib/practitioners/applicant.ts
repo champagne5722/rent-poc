@@ -260,6 +260,8 @@ export type RegisterCertificateResult =
       certificateId: string;
       /** 這次新建的任職。補件（任職早就存在）時為 null。 */
       employment: EmploymentCreated | null;
+      /** 補件改了證號，新證號在別家有已驗證在職（經紀人員）時的提示，要求上傳所屬業者的同意書。其他情況為 null。 */
+      consentNotice: string | null;
       /** 效期與發證日加 4 年不一致時的提示。 */
       validUntilHint: string | null;
     }
@@ -287,11 +289,11 @@ export async function registerCertificate(tx: OrgTx, input: RegisterCertificateI
   });
   if (!transition) return { status: 'already_verified' };
 
-  // 專任判定在 submit_practitioner 內，寫任何東西之前。補件時任職早就存在，不再判定
+  // 專任判定在 submit_practitioner 內，寫任何東西之前。補件而且證號沒改時不再判定，證號改了就重新判定（MIL-188）
   const hasLiveEmployment = existing !== null && mine.employments.some((e) => e.practitionerId === existing.id && e.state !== 'lapsed');
   const practitionerId = existing?.id ?? newUlid();
 
-  const { rows } = await tx.query<{ practitioner_id: string | null; outcome: 'registered' | 'blocked' }>(
+  const { rows } = await tx.query<{ practitioner_id: string | null; outcome: 'registered' | 'blocked'; consent_required: boolean }>(
     'SELECT * FROM registry.submit_practitioner($1, $2, $3, $4, $5, $6::date, $7::date, $8, $9, $10)',
     [
       practitionerId,
@@ -311,12 +313,18 @@ export async function registerCertificate(tx: OrgTx, input: RegisterCertificateI
     return { status: 'blocked', message: BLOCKED_MESSAGE };
   }
   const certificateId = rows[0].practitioner_id!;
+  // 補件改了證號，新證號在別家有已驗證在職，而且這家的待驗證任職已被設成要求同意書（MIL-188）
+  const resubmitNotice = rows[0].consent_required ? CONSENT_NOTICE : null;
   await registerEvidence(tx, { subjectType: 'practitioner', subjectId: certificateId, kind: input.form.kind, uploadedBy: input.userId, files: input.files });
   await appendAudit(tx, {
     action: 'practitioner.submit',
     object: { type: 'practitioner', id: certificateId },
     payload: { certificate_kind: input.form.kind, from, to: transition.to, files: input.files.length },
   });
+
+  if (resubmitNotice) {
+    await auditVerdict(tx, { practitionerId: certificateId, verdict: 'consent_required', number: input.form.number, now: input.now });
+  }
 
   let employment: EmploymentCreated | null = null;
   if (!hasLiveEmployment) {
@@ -333,7 +341,7 @@ export async function registerCertificate(tx: OrgTx, input: RegisterCertificateI
   }
 
   const hint = checkValidUntilConsistency(input.form.issuedOn, input.form.validUntil);
-  return { status: 'registered', certificateId, employment, validUntilHint: hint.message };
+  return { status: 'registered', certificateId, employment, consentNotice: resubmitNotice, validUntilHint: hint.message };
 }
 
 // ---------------------------------------------------------------------------

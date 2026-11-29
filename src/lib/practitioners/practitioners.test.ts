@@ -327,6 +327,30 @@ describe('專任規則（P0-05）', () => {
     expect(await recordCredentialCheckFlow(op.run, itemB, checkForm({ validUntil: '' }), t.deps)).toMatchObject({ status: 'recorded', to: 'verified' });
   });
 
+  it('補件把證號改成別家已驗證在職的證號：被擋，證書與任職都不變，阻擋寫在宣稱方的鏈（MIL-188）', async () => {
+    const a = await t.practiceAccount('a@example.com');
+    const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
+    await register(a);
+    await verifyBoth(a);
+    expect(await register(b, { certSerial: '999999' })).toMatchObject({ status: 'registered', employment: { status: 'created' } });
+
+    const result = await registerCertificateFlow(b, certForm({ certSerial: '123456' }), t.deps);
+    expect(result).toEqual({ status: 'blocked', message: '此證號已有在職紀錄' });
+    expect((await mine(b)).certificates[0]).toMatchObject({ number: { serial: '999999' } });
+    expect((await mine(b)).employments).toHaveLength(1);
+    const events = (await auditOf(b.orgId)).filter((e) => e.action === 'rule.full_time_block');
+    expect(events).toHaveLength(1);
+    expect(events[0].payload).toMatchObject({ event: 'employment_blocked', certificate_number: '112年內授營字第123456號' });
+    expect(JSON.stringify(events)).not.toContain(a.orgId);
+  });
+
+  it('證號沒改的補件：行為不變，不重新判定', async () => {
+    const a = await t.practiceAccount('a@example.com');
+    await register(a);
+    expect(await registerCertificateFlow(a, certForm({ validUntil: '2029-03-01' }), t.deps)).toMatchObject({ status: 'registered', employment: null, consentNotice: null });
+    expect((await auditOf(a.orgId)).filter((e) => e.action.startsWith('rule.full_time'))).toHaveLength(0);
+  });
+
   it('資料庫排除約束：同一證號不能有兩筆已驗證的管理人員任職，繞過應用程式也一樣', async () => {
     const a = await t.practiceAccount('a@example.com');
     const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
@@ -430,6 +454,28 @@ describe('經紀人員掛第二家與同意書（P0-05 AC3、AC6）', () => {
     expect(notices).toHaveLength(1);
     expect(notices[0].payload).toMatchObject({ reason: 'second_employment_needs_consent', certificate_number: '112年北市經字第123456號' });
     expect(JSON.stringify(result)).not.toMatch(/甲經紀|11111111/);
+  });
+
+  it('補件把證號改成別家已驗證在職的證號（經紀人員）：提示並要求同意書，改回後解除（MIL-188）', async () => {
+    const a = await t.practiceAccount('a@example.com', { name: '甲經紀', taxId: '11111111', kinds: ['brokerage'] });
+    const b = await t.practiceAccount('b@example.com', { name: '乙經紀', taxId: '22222222', kinds: ['brokerage'] });
+    const form = { certificateKind: 'real_estate_broker', certWord: '北市經' };
+    await register(a, form);
+    await verifyBoth(a);
+    await register(b, { ...form, certSerial: '999999' });
+    expect((await employmentsOf(b.orgId))[0].consent_required).toBe(false);
+
+    const toA = await registerCertificateFlow(b, certForm({ ...form, certSerial: '123456' }), t.deps);
+    expect(toA).toMatchObject({ status: 'registered', employment: null, consentNotice: expect.stringContaining('同意書') });
+    expect((await employmentsOf(b.orgId))[0]).toMatchObject({ state: 'pending', consent_required: true });
+    const notices = (await auditOf(b.orgId)).filter((e) => e.action === 'rule.full_time_notice');
+    expect(notices).toHaveLength(1);
+    expect(notices[0].payload).toMatchObject({ reason: 'second_employment_needs_consent', certificate_number: '112年北市經字第123456號' });
+    expect(JSON.stringify(toA)).not.toMatch(/甲經紀|11111111/);
+
+    const back = await registerCertificateFlow(b, certForm({ ...form, certSerial: '999999' }), t.deps);
+    expect(back).toMatchObject({ status: 'registered', consentNotice: null });
+    expect((await employmentsOf(b.orgId))[0].consent_required).toBe(false);
   });
 
   it('上傳同意書、營運者核對相符：任職標示「經所屬業者同意」，同意書保留', async () => {

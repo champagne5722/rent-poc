@@ -134,7 +134,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   },
   'registry.submit_practitioner': {
     probe: null,
-    reason: '呼叫者必須是目前執業主體的成員，只登錄本人的證書，第一次登錄前判定專任（MIL-111、MIL-186）',
+    reason: '呼叫者必須是目前執業主體的成員，只登錄本人的證書，第一次登錄前與補件改證號時判定專任（MIL-111、MIL-186、MIL-188）',
     disclosure: { kind: 'none', reason: EXCLUSIVITY_WRITES_RESULT_ONLY },
   },
 };
