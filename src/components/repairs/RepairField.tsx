@@ -54,9 +54,11 @@ export interface TextFieldProps extends BaseProps {
   suffix?: string;
   maxLength?: number;
   autoComplete?: string;
+  /** 離開欄位時呼叫。承租人端的表單用它在離開欄位後才顯示錯誤。 */
+  onBlur?: () => void;
 }
 
-export function TextField({ value, onChange, type = 'text', inputMode, suffix, maxLength, autoComplete = 'off', ...base }: TextFieldProps) {
+export function TextField({ value, onChange, onBlur, type = 'text', inputMode, suffix, maxLength, autoComplete = 'off', ...base }: TextFieldProps) {
   return (
     <Frame {...base}>
       <Input
@@ -72,6 +74,7 @@ export function TextField({ value, onChange, type = 'text', inputMode, suffix, m
         aria-invalid={base.error ? true : undefined}
         aria-describedby={describedBy(base)}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
       />
     </Frame>
   );
@@ -81,9 +84,11 @@ export interface TextAreaFieldProps extends BaseProps {
   value: string;
   onChange: (value: string) => void;
   rows?: number;
+  /** 離開欄位時呼叫。 */
+  onBlur?: () => void;
 }
 
-export function TextAreaField({ value, onChange, rows = 3, ...base }: TextAreaFieldProps) {
+export function TextAreaField({ value, onChange, onBlur, rows = 3, ...base }: TextAreaFieldProps) {
   return (
     <Frame {...base}>
       <Input.TextArea
@@ -95,6 +100,7 @@ export function TextAreaField({ value, onChange, rows = 3, ...base }: TextAreaFi
         aria-invalid={base.error ? true : undefined}
         aria-describedby={describedBy(base)}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
       />
     </Frame>
   );
