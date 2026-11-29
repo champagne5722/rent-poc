@@ -96,6 +96,11 @@ describe('記錄', () => {
     expect(await recordSettlement(CASE_ID, new FormData())).toMatchObject({ ok: false, status: 413, message: '證明檔不能超過 5 MB，請換較小的檔案。' });
   });
 
+  it('409 mandate_still_valid（屋主結案時委託仍然有效，MIL-246）：固定文字', async () => {
+    mockFetch(409, { error: '委託管理仍然有效，案件由業者處理，不能結案', code: 'mandate_still_valid' });
+    expect(await recordSettlement(CASE_ID, new FormData())).toMatchObject({ ok: false, status: 409, code: 'mandate_still_valid', message: '委託仍然有效，由業者照常處理。' });
+  });
+
   it('400：顯示伺服器的檢查說明', async () => {
     mockFetch(400, { error: '備註必須是 1 到 500 字' });
     expect(await recordSettlement(CASE_ID, new FormData())).toMatchObject({ ok: false, status: 400, message: '備註必須是 1 到 500 字' });
