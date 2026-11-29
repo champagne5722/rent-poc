@@ -24,9 +24,11 @@
 --   7. 重新定義 0105 的 register_co_owner_consent 與 withdraw_co_owner_consent（上傳時建項目，撤下時結案項目），
 --      list_co_owner_consents 多回退回原因碼與失效原因碼，review_queue 多列一種項目。
 --
--- 鎖的順序：這一段的函式只鎖 registry.review_items 的項目列，之後才寫事件與稽核事件（組織自己的鏈）。
---   沒有函式取平台鏈或鍵的鎖，所以沒有新增「組織鏈，再平台鏈」的順序。
---   decide、end 與撤下都先鎖項目列，再寫事件，所以同時操作同一份同意書只會有一個成功，另一個得到 already_resolved 或 not_pending。
+-- 鎖的順序：先組織自己的稽核鏈，再 registry.review_items 的項目列，最後寫事件。
+--   營運者的 operator 脈絡一進交易就寫 operator.access，已經鎖住目標組織的鏈。decide 與 end 之後鎖項目列。
+--   成員的撤下用同一個順序：先寫稽核事件取得鏈的鎖，再鎖項目列（見 7.2，鎖到之後發現已結案就回復子交易）。
+--   上傳只新增列，沒有人會等它。沒有函式取平台鏈或鍵的鎖，所以沒有新增「組織鏈，再平台鏈」的順序。
+--   同時操作同一份同意書只會有一個成功，另一個得到 already_resolved、not_pending 或 already_ended。
 --
 -- 不洩漏（ADR-0028 決議 1）：
 --   1. 同意書只屬於上傳者組織（RLS org_isolation）。同一個物件的其他共有人在別的組織，讀不到，上傳與核對前後他們的任何回應逐位元相同。
@@ -733,7 +735,7 @@ GRANT EXECUTE ON FUNCTION registry.end_co_owner_consent(text, text, date) TO app
 -- 7. 重新定義 0105 的上傳與撤下，與審核台佇列 -----------------------------------------------------------------
 -- 與 0105 的差異各只有一處，其他行逐字相同（權限與簽名不變，CREATE OR REPLACE 保留 app_rw 的 EXECUTE）：
 --   register_co_owner_consent：登記成功時在同交易建審核台項目。
---   withdraw_co_owner_consent：先鎖項目列再寫事件，並把項目結案（withdrawn）。鎖的順序同 decide 與 end，所以撤下與營運者的判定不會死結。
+--   withdraw_co_owner_consent：先寫稽核事件取得鏈的鎖，再鎖項目列、寫事件，並把項目結案（withdrawn）。鎖的順序同 decide 與 end（鏈，再項目列），所以撤下與營運者的判定不會死結。
 -- 7.1 org.register_co_owner_consent：上傳
 CREATE OR REPLACE FUNCTION org.register_co_owner_consent(
   p_id           text,
@@ -916,23 +918,24 @@ BEGIN
     RETURN;
   END IF;
 
-  -- 先鎖審核台的項目列（0113），順序同營運者的判定與失效：先鎖項目，再寫事件。沒有項目的同意書不鎖
-  PERFORM 1 FROM registry.review_items r WHERE r.id = v_consent.id AND r.type = 'co_owner_consent' AND r.payload ->> 'claimant_org_id' = v_org FOR UPDATE;
-  IF EXISTS (SELECT 1 FROM registry.co_owner_consent_resolutions r WHERE r.org_id = v_org AND r.consent_id = v_consent.id) THEN
-    RETURN QUERY SELECT 'not_pending'::text, NULL::text;
-    RETURN;
-  END IF;
-
+  -- 鎖的順序（0113）：營運者的 operator 脈絡一進交易就先寫 operator.access，鎖住組織自己的稽核鏈，之後才鎖項目列。
+  -- 成員脈絡也必須先取稽核鏈的鎖，再鎖項目列，否則兩邊各拿一把等另一把，死結。所以先寫稽核事件，再鎖項目列、寫事件。
+  -- 鎖到項目列之後發現別人已經先結案時，丟自訂的錯誤，由下面的 EXCEPTION 回復這個子交易：稽核事件與事件列都不留下，
+  -- 回 not_pending。其他錯誤（含稽核函式自己的錯誤）照常往外丟。沒有項目的同意書（app_rw 直接 INSERT）不鎖，照常撤下。
   BEGIN
+    PERFORM audit.append('co_owner_consent.withdraw', 'co_owner_consent', v_consent.id, jsonb_build_object('contract_id', v_consent.contract_id));
+    PERFORM 1 FROM registry.review_items r WHERE r.id = v_consent.id AND r.type = 'co_owner_consent' AND r.payload ->> 'claimant_org_id' = v_org FOR UPDATE;
+    IF EXISTS (SELECT 1 FROM registry.co_owner_consent_resolutions r WHERE r.org_id = v_org AND r.consent_id = v_consent.id) THEN
+      RAISE EXCEPTION '同意書已經有事件' USING ERRCODE = 'X0227';
+    END IF;
     INSERT INTO registry.co_owner_consent_resolutions (org_id, consent_id, contract_id, seq, outcome, resolver_kind, resolved_by)
     VALUES (v_org, v_consent.id, v_consent.contract_id, v_consent.seq, 'withdrawn', 'member', v_party);
-  EXCEPTION WHEN unique_violation THEN
+    UPDATE registry.review_items r SET status = 'resolved', resolved_at = now(), resolved_by = v_party, resolution = 'withdrawn'
+     WHERE r.id = v_consent.id AND r.type = 'co_owner_consent' AND r.status = 'open';
+  EXCEPTION WHEN SQLSTATE 'X0227' OR unique_violation THEN
     RETURN QUERY SELECT 'not_pending'::text, NULL::text;
     RETURN;
   END;
-  UPDATE registry.review_items r SET status = 'resolved', resolved_at = now(), resolved_by = v_party, resolution = 'withdrawn'
-   WHERE r.id = v_consent.id AND r.type = 'co_owner_consent' AND r.status = 'open';
-  PERFORM audit.append('co_owner_consent.withdraw', 'co_owner_consent', v_consent.id, jsonb_build_object('contract_id', v_consent.contract_id));
   RETURN QUERY SELECT 'withdrawn'::text, v_consent.object_key;
 END
 $$;
