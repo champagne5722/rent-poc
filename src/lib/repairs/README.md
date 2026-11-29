@@ -67,7 +67,20 @@ MIL-133，依據 ADR-0051 決議 10、PRD P0-16。狀態轉移的純函式在 `s
 | `POST /repairs/[repairId]/notes` | `repair.manage` | 內部備註 `{ body }` |
 | `POST /repair-forwards` | `repair.forward` | 記「已轉知屋主」 |
 
-承租人報修的 route（`/api/tenant/cases/[id]/repairs`）與畫面屬 MIL-141，repository 方法已備好。
+## 承租人的 API（`/api/tenant/cases/[id]/...`，MIL-141）
+
+party 脈絡，經 `withCaseMemberTx`。回應經白名單 mapper `toTenantRepairView`（`src/lib/tenant/views.ts`）：沒有別人的 party ID、內部備註與租賃單位，費用與付款方只在付款方或墊付人是承租人時有值。`reportedByMe` 標示是不是自己報的。
+
+| 方法與路徑 | 動作 | 用途 |
+| -- | -- | -- |
+| `GET /repairs` | `repair.read` | 列出，新的在前。結案後仍可讀。回應 `{ data: TenantRepairView[] }` |
+| `GET /repairs/[repairId]` | `repair.read` | 讀一筆。回應 `{ data: TenantRepairView }` |
+| `POST /repairs` | `repair.report` | 報修。JSON `{ description, location? }`，或 multipart（`description`、`location`、最多 3 張 `photo`，每張 10 MB 以內）。不認得的欄位回 400，包含報修人、管道、報修日與 `annexRowNo`。回 201 |
+| `GET /repairs/[repairId]/photos/[photoId]` | `repair.read` | 下載。先查成員與動作，再核對 SHA-256 |
+
+- 報修後不能補照片（承租人沒有 `addRepairPhoto`），所以照片在報修同一次請求送出。
+- 報修的順序：先過成員、動作與案件狀態檢查，再讀請求本文。非成員的回應與案件不存在逐位元相同，不管請求本文對不對。
+- 通知寫進主辦組織，不放報修內容與承租人聯絡方式。屋主不收通知（決議 10）。
 
 ## Repository（`repository.ts`）
 

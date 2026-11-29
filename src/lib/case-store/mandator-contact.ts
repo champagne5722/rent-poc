@@ -1,4 +1,12 @@
 import { appendAudit } from '../audit';
+import {
+  MANDATOR_CONTACT_KEYS,
+  parseMandatorContact,
+  type MandatorContact,
+  type MandatorContactInput,
+  type MandatorContactKey,
+  type MandatorContactView,
+} from '../mandator-contact-rules';
 import type { CaseMemberTx } from './member-tx';
 
 // 委託人自己填自己的資料（MIL-212 資料段二，公告應記載事項第 15 點）。
@@ -11,31 +19,9 @@ import type { CaseMemberTx } from './member-tx';
 // - 業者存檔時不能改這三個欄位（`mergeManagementDraft` 不收 `mandatorContact`），但讀得到，要印進契約。
 // - 稽核事件只放案件 ID 與欄位名稱，不放地址與電話。
 
-export const MANDATOR_CONTACT_KEYS = ['registeredAddress', 'mailingAddress', 'phone'] as const;
-export type MandatorContactKey = (typeof MANDATOR_CONTACT_KEYS)[number];
-export type MandatorContact = Record<MandatorContactKey, string>;
-
-const ADDRESS_MAX = 200;
-const PHONE_PATTERN = /^[0-9+\-()#\s]{5,30}$/;
-
-export type MandatorContactInput = { ok: true; value: MandatorContact } | { ok: false; message: string };
-
-/** 檢查請求本文。三個欄位都必填，必須是字串，前後空白去掉。多的鍵一律丟掉，不寫進合約。 */
-export function parseMandatorContact(body: unknown): MandatorContactInput {
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return { ok: false, message: '請求內容格式有誤' };
-  const record = body as Record<string, unknown>;
-  const value = {} as MandatorContact;
-  for (const key of MANDATOR_CONTACT_KEYS) {
-    const raw = record[key];
-    if (typeof raw !== 'string' || raw.trim() === '') return { ok: false, message: '戶籍地址、通訊地址與聯絡電話都必須填寫' };
-    value[key] = raw.trim();
-  }
-  if (value.registeredAddress.length > ADDRESS_MAX || value.mailingAddress.length > ADDRESS_MAX) {
-    return { ok: false, message: `地址不得超過 ${ADDRESS_MAX} 個字` };
-  }
-  if (!PHONE_PATTERN.test(value.phone)) return { ok: false, message: '聯絡電話格式有誤' };
-  return { ok: true, value };
-}
+// 規則（欄位、格式、訊息）在純檔 `mandator-contact-rules.ts`，表單共用。這裡重新匯出，既有的呼叫端不用改。
+export { MANDATOR_CONTACT_KEYS, parseMandatorContact };
+export type { MandatorContact, MandatorContactInput, MandatorContactKey, MandatorContactView };
 
 export type WriteMandatorContactResult = { ok: true } | { ok: false; reason: 'not_draft' };
 
@@ -68,14 +54,6 @@ export async function writeMandatorContact(tx: CaseMemberTx, contact: MandatorCo
     payload: { caseId: tx.caseId, fields: [...MANDATOR_CONTACT_KEYS] },
   });
   return { ok: true };
-}
-
-export interface MandatorContactView {
-  contactFilled: boolean;
-  /** 合約是不是草稿。不是草稿時畫面唯讀。 */
-  editable: boolean;
-  /** 已填的值。沒填的鍵是空字串。 */
-  contact: MandatorContact;
 }
 
 /** 讀委託人自己填的三個欄位與是否還能改。案件沒有目前的合約回 null。 */
