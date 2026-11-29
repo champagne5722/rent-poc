@@ -5,6 +5,19 @@ import type { OrgTx } from '../pg/with-tx';
 /** 法定通知期限：簽約後 30 日內（條例第 29 條第 3 項）。 */
 export const OWNER_NOTICE_DEADLINE_DAYS = 30;
 
+/** 補寄的上限：同一個案件 24 小時內最多 3 次。防止人員反覆寄信給屋主。 */
+export const OWNER_NOTICE_RESEND_LIMIT = 3;
+
+/** 這個案件最近 24 小時補寄了幾次。只算目前組織的列。 */
+export async function countRecentResends(tx: OrgTx, caseId: string): Promise<number> {
+  const { rows } = await tx.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM org.sublease_owner_notices
+      WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND origin = 'resend' AND created_at > now() - interval '24 hours'`,
+    [caseId],
+  );
+  return rows[0]?.n ?? 0;
+}
+
 export interface SubleaseOwnerNoticeRecord {
   id: string;
   origin: 'contract_completed' | 'resend';

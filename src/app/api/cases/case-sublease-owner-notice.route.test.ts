@@ -343,6 +343,16 @@ describe('補寄（POST）：收件人由伺服端取，呼叫端不能指定', 
     expect(status.notices[0].origin).toBe('resend');
   });
 
+  it('同一個案件 24 小時內最多補寄 3 次，第 4 次回 429，沒有多寫任何列', async () => {
+    const s = await subleaseSent();
+    await complete(s);
+    for (let i = 0; i < 3; i++) expect((await resendNotice(req('POST'), ctx(s.subleaseCaseId))).status).toBe(201);
+    const res = await resendNotice(req('POST'), ctx(s.subleaseCaseId));
+    expect(res.status).toBe(429);
+    expect(await json(res)).toMatchObject({ code: 'sublease_owner_notice_rate_limited' });
+    expect(await noticeRows()).toHaveLength(4);
+  });
+
   it('唯讀角色不能補寄，也不留任何列；讀得到狀態', async () => {
     const s = await subleaseSent();
     await complete(s);
