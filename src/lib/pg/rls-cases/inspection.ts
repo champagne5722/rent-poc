@@ -1,5 +1,5 @@
 // 入住與退租點交（MIL-135，migration 0102）：點交紀錄、照片、補充紀錄、承租人確認。四張表都是 org 表，沒有 registry 函式，
-// 所以沒有個資揭露登記。
+// 所以沒有個資揭露登記。退租的催告表（MIL-136，migration 0110）同樣是 org 表，沒有 registry 函式。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import { seedLedgerCase } from './ledger';
@@ -21,15 +21,15 @@ async function seedParty(tx: OrgTx): Promise<string> {
 export async function seedInspectionRecord(
   tx: OrgTx,
   orgId: string,
-  options: { pending?: boolean } = {},
+  options: { pending?: boolean; kind?: 'move_in' | 'move_out' } = {},
 ): Promise<{ id: string; caseId: string; partyId: string }> {
   const caseId = await seedLedgerCase(tx, orgId);
   const partyId = await seedParty(tx);
   const id = newUlid();
   await tx.query(
     `INSERT INTO org.inspection_records (id, org_id, case_id, kind, equipment_rows, created_by_party_id)
-     VALUES ($1, $2, $3, 'move_in', '[{"rowNo":0,"name":"冷氣","quantity":1,"repair":"landlord","condition":"正常","note":""}]'::jsonb, $4)`,
-    [id, orgId, caseId, partyId],
+     VALUES ($1, $2, $3, $5, '[{"rowNo":0,"name":"冷氣","quantity":1,"repair":"landlord","condition":"正常","note":""}]'::jsonb, $4)`,
+    [id, orgId, caseId, partyId, options.kind ?? 'move_in'],
   );
   if (options.pending) {
     await tx.query(
@@ -41,6 +41,20 @@ export async function seedInspectionRecord(
 }
 
 const orgTables: Record<string, OrgTableCase> = {
+  // 催告（MIL-136，migration 0110）：只增不改。種子先建送出的退租點交，所定期限用資料庫的今天加 5 天
+  'org.inspection_demand_notices': {
+    appendOnly: true,
+    async seed(tx, orgId) {
+      const record = await seedInspectionRecord(tx, orgId, { pending: true, kind: 'move_out' });
+      const id = newUlid();
+      await tx.query(
+        `INSERT INTO org.inspection_demand_notices (id, org_id, case_id, record_id, noticed_on, deadline_on, method, content, recorded_by_party_id)
+         VALUES ($1, $2, $3, $4, org.inspection_today(), org.inspection_today() + 5, 'email', '滲透測試催告', $5)`,
+        [id, orgId, record.caseId, record.id, record.partyId],
+      );
+      return id;
+    },
+  },
   // 點交紀錄：案件、種類與建立者寫入後不改，送出後內容也不改，都由觸發器擋下；不可刪
   'org.inspection_records': {
     blockedUpdateMessage: /點交紀錄的案件、種類與建立者寫入後不得修改/,
@@ -96,6 +110,10 @@ const orgTables: Record<string, OrgTableCase> = {
 };
 
 const caseScopedReads: Record<string, CaseScopedRead> = {
+  'org.inspection_demand_notices': {
+    readableBy: ['lessor', 'lessee', 'co_lessee'],
+    note: '退租點交的催告（MIL-136）。承租人與共同承租人有權知道自己被催告。只在退租點交送出之後才有列。轉租案件的所有權人（owner）讀不到',
+  },
   'org.inspection_records': {
     readableBy: ['lessor', 'lessee', 'co_lessee'],
     note: '點交紀錄（MIL-135）。承租人與共同承租人讀不到草稿，送出後才讀得到。轉租案件的所有權人（owner）讀不到',

@@ -1,3 +1,4 @@
+import { inspectionRemindersTimer } from './inspection-reminders';
 import { createTimerRegistry } from './registry';
 
 // 正式環境的計時器註冊處。scan-timers 只執行這裡註冊的計時器。
@@ -11,3 +12,6 @@ import { createTimerRegistry } from './registry';
 //
 // A 線（MIL-86）不註冊任何計時器，只用測試用的計時器驗證機制（scan-timers.test.ts）。
 export const timerRegistry = createTimerRegistry();
+
+// E 線 MIL-136：點交提醒。承租人沒確認、催告的所定期限已到，提醒主辦組織。
+timerRegistry.register(inspectionRemindersTimer);

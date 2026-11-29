@@ -14,6 +14,7 @@ import type { RequestContext } from '../request-context';
 import { MAX_PHOTOS_PER_SUPPLEMENT, MISSING_MESSAGES } from './content';
 import type { InspectionAudience, InspectionView } from './types';
 import type { CreateFailure, DraftFailure, PhotoFailure, PhotoFile, SubmitFailure, SupplementFailure } from './repository';
+import type { DeemFailure, DemandNoticeFailure, MoveOutFailure } from './move-out';
 
 // 點交 route 共用的小工具（MIL-135）。出租方的 route 在主辦組織的脈絡內寫入，承租人的 route 在 /api/tenant 底下走 withCaseMemberTx。
 
@@ -37,7 +38,10 @@ export async function idsOf(params: Promise<{ id: string; inspectionId?: string;
  * 代管案件的業者要等委託事實載入（MIL-212）才放行，現在 authorize() 回 no_mandate_link。
  */
 export async function inHostOrgTx(
-  action: Extract<ActionId, 'inspection.record' | 'inspection.read'>,
+  action: Extract<
+    ActionId,
+    'inspection.record' | 'inspection.read' | 'inspection.demand_notice' | 'inspection.deem_complete' | 'move_out.start' | 'move_out.cancel'
+  >,
   caseId: string,
   handler: (tx: OrgTx, rc: Extract<RequestContext, { kind: 'org' }>, grant: AccessGrant) => Promise<Response>,
 ): Promise<Response> {
@@ -92,20 +96,66 @@ export async function dispatchNotices(orgId: string, notices: readonly NotifyRec
   }
 }
 
-export function createFailureResponse(reason: CreateFailure): Response {
+export function createFailureResponse(reason: CreateFailure, kind: 'move_in' | 'move_out' = 'move_in'): Response {
+  const label = kind === 'move_out' ? '退租點交' : '入住點交';
   switch (reason) {
     case 'not_applicable':
-      return jsonError(409, '委託管理案件沒有承租人，不適用入住點交', 'not_applicable');
-    case 'kind_not_supported':
-      return jsonError(400, '目前只能建立入住點交', 'kind_not_supported');
+      return jsonError(409, `委託管理案件沒有承租人，不適用${label}`, 'not_applicable');
     case 'wrong_state':
       return jsonError(409, '案件必須在生效中，才能建立入住點交', 'wrong_state');
+    case 'not_in_move_out':
+      return jsonError(409, '案件必須在退租中，才能建立退租點交。請先發起退租', 'not_in_move_out');
     case 'no_completed_contract':
-      return jsonError(409, '合約尚未完成簽署，還不能建立入住點交', 'no_completed_contract');
+      return jsonError(409, `合約尚未完成簽署，還不能建立${label}`, 'no_completed_contract');
     case 'already_exists':
-      return jsonError(409, '這個案件已經有入住點交了', 'already_exists');
+      return jsonError(409, `這個案件已經有${label}了`, 'already_exists');
     case 'equipment_too_large':
-      return jsonError(422, '合約的設備附件列數超過上限，不能建立入住點交', 'equipment_too_large');
+      return jsonError(422, `合約的設備附件列數超過上限，不能建立${label}`, 'equipment_too_large');
+  }
+}
+
+export function moveOutFailureResponse(reason: MoveOutFailure, action: 'start' | 'cancel'): Response {
+  switch (reason) {
+    case 'not_found':
+      return caseNotFound();
+    case 'not_applicable':
+      return jsonError(409, '委託管理案件沒有退租', 'not_applicable');
+    case 'wrong_state':
+      return jsonError(409, action === 'start' ? '案件必須在生效中，才能發起退租' : '案件不在退租中，不能取消退租', 'wrong_state');
+    case 'inspection_submitted':
+      return jsonError(409, '退租點交已經送出，不能取消退租', 'inspection_submitted');
+  }
+}
+
+export function demandNoticeFailureResponse(reason: DemandNoticeFailure): Response {
+  switch (reason) {
+    case 'not_found':
+      return recordNotFound();
+    case 'not_move_out':
+      return jsonError(409, '只有退租點交能記催告', 'not_move_out');
+    case 'invalid_transition':
+      return jsonError(409, '退租點交必須已經送出，而且承租人還沒有確認，才能記催告', 'invalid_transition');
+    case 'noticed_in_future':
+      return jsonError(422, '催告日不得晚於今天', 'noticed_in_future');
+    case 'deadline_not_in_future':
+      return jsonError(422, '所定期限必須在今天之後。期限已過就不能再記這一筆催告', 'deadline_not_in_future');
+  }
+}
+
+export function deemFailureResponse(failure: { reason: DeemFailure; deadlineOn?: string }): Response {
+  switch (failure.reason) {
+    case 'not_found':
+      return recordNotFound();
+    case 'not_move_out':
+      return jsonError(409, '只有退租點交能標記視為完成', 'not_move_out');
+    case 'invalid_transition':
+      return jsonError(409, '退租點交必須已經送出，而且承租人還沒有確認，才能標記視為完成', 'invalid_transition');
+    case 'no_demand_notice':
+      return jsonError(409, '還沒有催告，不能標記視為完成', 'no_demand_notice');
+    case 'deadline_not_passed':
+      return jsonError(409, `催告的所定期限（${failure.deadlineOn ?? ''}）還沒屆至，期限過了之後才能標記視為完成`, 'deadline_not_passed');
+    case 'already_confirmed':
+      return jsonError(409, '全部承租人已經確認，不需要標記視為完成', 'already_confirmed');
   }
 }
 

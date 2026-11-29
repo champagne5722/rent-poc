@@ -7,7 +7,8 @@ import type { StoredPhoto } from '../file-store';
 import { notify, NotifyInputError, type NotifyReceipt } from '../notifications';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import { decideHandoverRecordTransition, decideLesseeConfirmation, type HandoverRecordState } from '../tenancy-records';
+import { compareHandoverRecords, decideHandoverRecordTransition, decideLesseeConfirmation, type HandoverRecordState } from '../tenancy-records';
+import { advanceCaseAfterMoveOutInspection, type AdvanceOutcome } from './case-advance';
 import {
   applyDraftPatch,
   MAX_PHOTOS_PER_RECORD,
@@ -15,13 +16,17 @@ import {
   missingForSubmit,
   patchedFields,
   snapshotEquipmentRows,
+  toComparableContent,
   type DraftPatch,
   type SubmitMissing,
   type SupplementInput,
 } from './content';
 import type {
+  DemandMethod,
   InspectionAudience,
   InspectionConfirmation,
+  InspectionDemandNotice,
+  InspectionDemandState,
   InspectionKind,
   InspectionPhoto,
   InspectionProgress,
@@ -29,6 +34,7 @@ import type {
   InspectionRow,
   InspectionSupplement,
   InspectionView,
+  MoveOutComparison,
   SupplementSide,
 } from './types';
 
@@ -61,11 +67,13 @@ interface RecordRow {
   created_at: Date;
   submitted_at: Date | null;
   confirmed_at: Date | null;
+  deemed_completed_at: Date | null;
+  deemed_notice_id: string | null;
 }
 
 const RECORD_COLUMNS = `id, case_id, kind, state, to_char(inspected_on, 'YYYY-MM-DD') AS inspected_on,
   electricity_reading::float8 AS electricity, gas_reading::float8 AS gas, water_reading::float8 AS water,
-  equipment_rows, note, created_by_party_id, created_at, submitted_at, confirmed_at`;
+  equipment_rows, note, created_by_party_id, created_at, submitted_at, confirmed_at, deemed_completed_at, deemed_notice_id`;
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
@@ -83,11 +91,13 @@ function toRecord(row: RecordRow): InspectionRecord {
     createdAt: row.created_at.toISOString(),
     submittedAt: iso(row.submitted_at),
     confirmedAt: iso(row.confirmed_at),
+    deemedCompletedAt: iso(row.deemed_completed_at),
+    deemedNoticeId: row.deemed_notice_id,
   };
 }
 
-/** 讀一筆紀錄。lock 'update' 時鎖列，之後在同一個交易改它。承租人不得讀草稿。 */
-async function findRecord(
+/** 讀一筆紀錄。lock 為真時鎖列（FOR UPDATE），之後在同一個交易改它。承租人不得讀草稿。 */
+export async function findRecord(
   tx: OrgTx,
   caseId: string,
   where: { id: string } | { kind: InspectionKind },
@@ -104,7 +114,7 @@ async function findRecord(
   return rows[0] ? toRecord(rows[0]) : null;
 }
 
-interface RequiredLessee {
+export interface RequiredLessee {
   partyId: string;
   relation: 'lessee' | 'co_lessee';
   name: string;
@@ -112,7 +122,7 @@ interface RequiredLessee {
 }
 
 /** 案件目前有效的承租人與共同承租人。必須全部確認，點交紀錄才算確認完成。 */
-async function requiredLessees(tx: OrgTx, caseId: string): Promise<RequiredLessee[]> {
+export async function requiredLessees(tx: OrgTx, caseId: string): Promise<RequiredLessee[]> {
   const { rows } = await tx.query<{ party_id: string; relation: 'lessee' | 'co_lessee'; display_name: string; email: string }>(
     `SELECT DISTINCT ON (m.party_id) m.party_id, m.relation, p.display_name, p.email
        FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
@@ -123,7 +133,7 @@ async function requiredLessees(tx: OrgTx, caseId: string): Promise<RequiredLesse
   return rows.map((r) => ({ partyId: r.party_id, relation: r.relation, name: r.display_name, email: r.email }));
 }
 
-async function confirmedPartyIds(tx: OrgTx, recordId: string): Promise<string[]> {
+export async function confirmedPartyIds(tx: OrgTx, recordId: string): Promise<string[]> {
   const { rows } = await tx.query<{ party_id: string }>(
     `SELECT party_id FROM org.inspection_confirmations WHERE record_id = $1 AND org_id = ${ORG}`,
     [recordId],
@@ -156,6 +166,81 @@ const toPhoto = (r: PhotoRow): InspectionPhoto => ({
   byteSize: r.byte_size,
   createdAt: r.created_at.toISOString(),
 });
+
+/** 資料庫的台北日期（YYYY-MM-DD）。催告的期限一律用它判斷，不用應用程式的時鐘。 */
+export async function dbToday(tx: OrgTx): Promise<string> {
+  const { rows } = await tx.query<{ today: string }>(`SELECT to_char(org.inspection_today(), 'YYYY-MM-DD') AS today`);
+  return rows[0].today;
+}
+
+interface NoticeRow {
+  id: string;
+  record_id: string;
+  noticed_on: string;
+  deadline_on: string;
+  method: DemandMethod;
+  content: string;
+  display_name: string;
+  created_at: Date;
+}
+
+const toNotice = (n: NoticeRow): InspectionDemandNotice => ({
+  id: n.id,
+  recordId: n.record_id,
+  noticedOn: n.noticed_on,
+  deadlineOn: n.deadline_on,
+  method: n.method,
+  content: n.content,
+  recordedByName: n.display_name,
+  createdAt: n.created_at.toISOString(),
+});
+
+/** 一份點交紀錄的催告，由早到晚。 */
+export async function listDemandNotices(tx: OrgTx, caseId: string, recordId: string): Promise<InspectionDemandNotice[]> {
+  const { rows } = await tx.query<NoticeRow>(
+    `SELECT n.id, n.record_id, to_char(n.noticed_on, 'YYYY-MM-DD') AS noticed_on, to_char(n.deadline_on, 'YYYY-MM-DD') AS deadline_on,
+            n.method, n.content, p.display_name, n.created_at
+       FROM org.inspection_demand_notices n JOIN control.parties p ON p.id = n.recorded_by_party_id
+      WHERE n.record_id = $1 AND n.case_id = $2 AND n.org_id = ${ORG} ORDER BY n.created_at, n.id`,
+    [recordId, caseId],
+  );
+  return rows.map(toNotice);
+}
+
+/** 所定期限最晚的那一筆（相同時取 ID 較大的）。沒有催告回 null。視為完成必須依據這一筆。 */
+export function latestDeadlineNotice(notices: readonly InspectionDemandNotice[]): InspectionDemandNotice | null {
+  return notices.reduce<InspectionDemandNotice | null>(
+    (best, n) => (best === null || n.deadlineOn > best.deadlineOn || (n.deadlineOn === best.deadlineOn && n.id > best.id) ? n : best),
+    null,
+  );
+}
+
+async function loadDemandState(tx: OrgTx, record: InspectionRecord): Promise<InspectionDemandState> {
+  if (record.kind !== 'move_out') return { notices: [], latestDeadlineOn: null, deadlinePassed: false, canDeemCompleted: false };
+  const notices = await listDemandNotices(tx, record.caseId, record.id);
+  const latest = latestDeadlineNotice(notices);
+  const deadlinePassed = latest !== null && (await dbToday(tx)) > latest.deadlineOn;
+  return {
+    notices,
+    latestDeadlineOn: latest?.deadlineOn ?? null,
+    deadlinePassed,
+    canDeemCompleted: deadlinePassed && record.state === 'pending_lessee_confirmation',
+  };
+}
+
+/**
+ * 退租點交的逐列對照。基準是入住點交：已送出才算（草稿還會改，不是雙方認得的事實）。
+ * 沒有入住點交時，基準是退租點交自己的設備列（建立時從合約凍結的設備附件快照），每一列入住狀態是空字串，度數不能比較。
+ */
+async function loadMoveOutComparison(tx: OrgTx, record: InspectionRecord): Promise<MoveOutComparison> {
+  const moveIn = await findRecord(tx, record.caseId, { kind: 'move_in' }, 'lessee');
+  const content = toComparableContent(record);
+  if (moveIn) {
+    return { baseline: 'move_in_record', moveInRecordId: moveIn.id, comparison: compareHandoverRecords(toComparableContent(moveIn), content) };
+  }
+  const annex = { meters: {}, rows: record.rows.map((r) => ({ rowNo: r.rowNo, name: r.name, condition: '' })) };
+  return { baseline: 'contract_annex', moveInRecordId: null, comparison: compareHandoverRecords(annex, content) };
+}
 
 async function buildView(tx: OrgTx, record: InspectionRecord): Promise<InspectionView> {
   const photos = await tx.query<PhotoRow>(
@@ -191,6 +276,8 @@ async function buildView(tx: OrgTx, record: InspectionRecord): Promise<Inspectio
   };
   return {
     record,
+    demand: await loadDemandState(tx, record),
+    comparison: record.kind === 'move_out' ? await loadMoveOutComparison(tx, record) : null,
     photos: photos.rows.map(toPhoto),
     supplements: supplements.rows.map(
       (s): InspectionSupplement => ({
@@ -247,17 +334,17 @@ export async function findPhotoFile(tx: OrgTx, caseId: string, recordId: string,
 
 // --- 出租方：建立、改草稿、送出 --------------------------------------------------------------------------
 
-export type CreateFailure = 'not_applicable' | 'kind_not_supported' | 'wrong_state' | 'no_completed_contract' | 'already_exists' | 'equipment_too_large';
+export type CreateFailure = 'not_applicable' | 'wrong_state' | 'not_in_move_out' | 'no_completed_contract' | 'already_exists' | 'equipment_too_large';
 
 export type CreateResult = { ok: true; view: InspectionView } | { ok: false; reason: CreateFailure };
 
 /**
- * 建立入住點交的草稿。條件：租賃、包租或轉租案件（委託管理案件沒有承租人）、案件在 active、目前合約已完成。
+ * 建立點交的草稿。條件：租賃、包租或轉租案件（委託管理案件沒有承租人）、目前合約已完成。
+ * 入住點交（move_in）要案件在 active。退租點交（move_out，MIL-136）要案件在 move_out：先發起退租，才能建退租點交。
  * 同一個案件同一個種類只有一筆：已經有就回 already_exists，不覆蓋。
- * 設備列從目前合約的 equipmentAnnex 整列快照，之後不再讀合約。退租點交（MIL-136）還沒開放。
+ * 設備列從目前合約的 equipmentAnnex 整列快照，之後不再讀合約。入住與退租快照同一份合約，所以 rowNo 對得上。
  */
 export async function createInspection(tx: OrgTx, input: { caseId: string; kind: InspectionKind; actorPartyId: string }): Promise<CreateResult> {
-  if (input.kind !== 'move_in') return { ok: false, reason: 'kind_not_supported' };
   const { rows } = await tx.query<{ kind: string; case_kind: string; state: string; current_contract_id: string | null }>(
     `SELECT kind, case_kind, state, current_contract_id FROM org.cases WHERE id = $1 AND org_id = ${ORG} FOR SHARE`,
     [input.caseId],
@@ -265,7 +352,8 @@ export async function createInspection(tx: OrgTx, input: { caseId: string; kind:
   const kase = rows[0];
   if (!kase) throw new Error(`案件 ${input.caseId} 不存在`);
   if (kase.kind !== 'lease' || kase.case_kind === 'management') return { ok: false, reason: 'not_applicable' };
-  if (kase.state !== 'active') return { ok: false, reason: 'wrong_state' };
+  if (input.kind === 'move_in' && kase.state !== 'active') return { ok: false, reason: 'wrong_state' };
+  if (input.kind === 'move_out' && kase.state !== 'move_out') return { ok: false, reason: 'not_in_move_out' };
   const contract = kase.current_contract_id
     ? (
         await tx.query<{ status: string; fields: Parameters<typeof snapshotEquipmentRows>[0] }>(
@@ -336,13 +424,18 @@ export type SubmitResult =
   | { ok: false; reason: SubmitFailure; missing?: SubmitMissing[] };
 
 /** 通知信的本文：不放屋況細節，只放「有一筆入住點交待你確認」與連結。連結用 APP_ORIGIN，沒設定時請收件人登入後到我的案件。 */
-export function submittedEmailText(caseId: string, origin: string | undefined = process.env.APP_ORIGIN): string {
-  const lines = ['有一筆入住點交待你確認。'];
+export function submittedEmailText(caseId: string, origin: string | undefined = process.env.APP_ORIGIN, kind: InspectionKind = 'move_in'): string {
+  const lines = [`有一筆${KIND_LABEL[kind]}待你確認。`];
   lines.push(origin ? `連結：${origin.replace(/\/+$/, '')}/tenant/cases/${caseId}` : '登入後，到「我的案件」就能找到。');
   return lines.join('\n');
 }
 
+const KIND_LABEL: Record<InspectionKind, string> = { move_in: '入住點交', move_out: '退租點交' };
+
 export const SUBMITTED_NOTICE = { kind: 'inspection.submitted', title: '有一筆入住點交待你確認' } as const;
+
+/** 送出時通知承租人的標題與種類。退租點交也用 inspection.submitted。 */
+export const submittedNotice = (kind: InspectionKind) => ({ kind: 'inspection.submitted', title: `有一筆${KIND_LABEL[kind]}待你確認` }) as const;
 
 /**
  * 出租方送出，視為出租方確認。必填欄位不齊回 incomplete。案件沒有有效的承租人回 no_lessee（沒人能確認）。
@@ -372,8 +465,8 @@ export async function submitInspection(tx: OrgTx, input: { caseId: string; recor
     try {
       notices.push(
         await notify(tx, {
-          ...SUBMITTED_NOTICE,
-          body: submittedEmailText(record.caseId),
+          ...submittedNotice(record.kind),
+          body: submittedEmailText(record.caseId, undefined, record.kind),
           inApp: false,
           email: { to: lessee.email, from },
         }),
@@ -554,7 +647,14 @@ export async function findPhotoFileForLessee(tx: CaseMemberTx, recordId: string,
 export type ConfirmFailure = 'not_found' | 'invalid_transition' | 'not_a_lessee';
 
 export type ConfirmResult =
-  | { ok: true; view: InspectionView; alreadyConfirmed: boolean; completed: boolean }
+  | {
+      ok: true;
+      view: InspectionView;
+      alreadyConfirmed: boolean;
+      completed: boolean;
+      /** 退租點交全部確認後，案件是否因此推進到 settling。入住點交與還沒完成時是 null。租賃代管與轉租案件要等點交證明（MIL-138）。 */
+      advance: AdvanceOutcome | null;
+    }
   | { ok: false; reason: ConfirmFailure };
 
 /**
@@ -597,7 +697,9 @@ export async function confirmInspection(tx: CaseMemberTx, recordId: string): Pro
     );
     await appendAudit(tx, { action: 'inspection.complete', object: { type: 'inspection', id: record.id }, payload: { caseId: tx.caseId, kind: record.kind } });
   }
-  return { ok: true, view: (await getInspection(tx, tx.caseId, record.id, 'lessee'))!, alreadyConfirmed: decision.alreadyConfirmed, completed };
+  // 退租點交完成（承租人全部確認）：案件進 settling。同一個交易，推進失敗時確認一起回滾。
+  const advance = completed && record.kind === 'move_out' ? await advanceCaseAfterMoveOutInspection(tx, { caseId: tx.caseId, actorPartyId: actor }) : null;
+  return { ok: true, view: (await getInspection(tx, tx.caseId, record.id, 'lessee'))!, alreadyConfirmed: decision.alreadyConfirmed, completed, advance };
 }
 
 /** 承租人補充前的檢查（route 在寫 FileStore 之前呼叫，失敗就不寫檔）。成功回案件所在的組織，照片的 key 用它組。 */
