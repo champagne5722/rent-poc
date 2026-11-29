@@ -334,6 +334,33 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
         `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, 'lessee')`,
         [newUlid(), host, caseId, inspectionId, partyOf.lessee],
       );
+      // 點交證明（MIL-138 段二）：退租點交全部確認後產出一列，再送簽（承租人讀得到已送簽的）。只種 caseId
+      const moveOutId = newUlid();
+      await tx.query(
+        `INSERT INTO org.inspection_records (id, org_id, case_id, kind, created_by_party_id) VALUES ($1, $2, $3, 'move_out', $4)`,
+        [moveOutId, host, caseId, partyOf.lessor],
+      );
+      await tx.query(
+        `UPDATE org.inspection_records SET state = 'pending_lessee_confirmation', submitted_at = now(), submitted_by_party_id = $2 WHERE id = $1`,
+        [moveOutId, partyOf.lessor],
+      );
+      for (const [party, relation] of [[partyOf.lessee, 'lessee'], [partyOf.co_lessee, 'co_lessee']] as const) {
+        await tx.query(
+          `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, $2, $3, $4, $5, $6)`,
+          [newUlid(), host, caseId, moveOutId, party, relation],
+        );
+      }
+      await tx.query(`UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1`, [moveOutId]);
+      const certificateId = newUlid();
+      await tx.query(
+        `INSERT INTO org.inspection_certificates (id, org_id, case_id, inspection_id, kind, content, content_sha256, generated_by_party_id)
+         VALUES ($1, $2, $3, $4, 'move_out', '{"version":1}'::jsonb, $5, $6)`,
+        [certificateId, host, caseId, moveOutId, 'e'.repeat(64), partyOf.lessor],
+      );
+      await tx.query(
+        `UPDATE org.inspection_certificates SET state = 'signing', sent_at = now(), rule_id = 'handover_certificate.managed', rule_version = 3 WHERE id = $1`,
+        [certificateId],
+      );
     });
   });
 

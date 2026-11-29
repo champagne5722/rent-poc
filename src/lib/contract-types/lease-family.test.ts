@@ -274,8 +274,9 @@ describe('簽署序列與改之前相同（簽章分流規則表不動）', () =
     ['轉租，經紀居間', 'lease', 'sublease', { caseKind: 'sublease', brokerMediated: true }],
   ];
 
-  it('規則表版本沒有升', () => {
-    expect(SIGNATURE_RULES_VERSION).toBe(2);
+  // MIL-138 段二把規則表升到版本 3（只動點交證明的列）。租賃類合約的列、席位與順序沒有改，下面逐列比對仍然成立
+  it('規則表版本是 3：版本 3 只動點交證明的列，合約的列沒有改', () => {
+    expect(SIGNATURE_RULES_VERSION).toBe(3);
   });
 
   it.each(rows)('%s：新類型與舊的租賃合約簽署序列相同', (_name, oldType, newType, routing) => {

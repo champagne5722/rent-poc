@@ -219,7 +219,7 @@ describe('0111：合約的列的保護沒有降低', () => {
       expect(byName.get(newKey)).toBe('UNIQUE (org_id, subject_type, subject_id, rule_id)');
       expect([...byName.values()]).toContain('FOREIGN KEY (org_id, contract_id) REFERENCES org.contracts(org_id, id)');
       expect(rows.filter((r) => r.conname.includes('subject_shape')).map((r) => r.conname)).toEqual([shape]);
-      expect(byName.get(shape)).toMatch(/subject_type = 'contract'.*contract_id IS NOT NULL.*other_subject_id IS NULL/s);
+      expect(byName.get(shape)).toMatch(/subject_type = 'contract'[\s\S]*contract_id IS NOT NULL[\s\S]*other_subject_id IS NULL/);
     }
   });
 });

@@ -8,12 +8,11 @@ import { actAs, setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import type { OrgTx } from '../pg/with-tx';
 import { createSeedPracticeRegistry, type PracticeRegistryResolution } from '../practice-registry';
 import { listSignatureRecords } from '../signature-records/repository';
-import { listSigningLapses } from '../signing-lapse/repository';
 import type { SigningDb } from '../signing-module/db';
 import { createMockProvider } from '../signing-module/mock-adapter';
 import { createSigningModule } from '../signing-module/module';
 import type { SigningProvider } from '../signing-module/provider';
-import { findCertificate, insertCertificate } from './repository';
+import { findCertificate } from './repository';
 import { contentSha256 } from './content';
 import { generateCertificate } from './service';
 import { evaluateCertificateSend, loadCertificateSendFacts, type CertificateSendEvaluation } from './send';
@@ -263,13 +262,12 @@ describe('內容快照', () => {
     expect(contentSha256(after.content)).toBe(after.contentSha256);
   });
 
-  it('insertCertificate 的雜湊與內容由呼叫端提供：不符不影響寫入，讀取時 contentIntact 為 false', async () => {
+  it('讀取時重算雜湊：內容與雜湊相符 contentIntact 為 true，雜湊被動過為 false', async () => {
     const seeded = await seedCertificateCase(kit, {});
     const generated = await inA((tx) => generateCertificate(tx, { caseId: seeded.caseId, inspectionId: seeded.recordId, actorPartyId: TEST_PARTY_ID, now: SEND_AT }));
     if (!generated.ok) throw new Error('應該產出得了');
     const { toCertificateView } = await import('./repository');
     expect(toCertificateView(generated.certificate).contentIntact).toBe(true);
     expect(toCertificateView({ ...generated.certificate, contentSha256: 'f'.repeat(64) }).contentIntact).toBe(false);
-    void insertCertificate;
   });
 });
