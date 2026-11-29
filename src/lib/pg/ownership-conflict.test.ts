@@ -555,8 +555,11 @@ describe('決定：兩方並存', () => {
     const subEarlier = await asA(async (tx) => (await tx.query<Row>('SELECT * FROM registry.create_sublet_unit($1, $2, $3, $4)', [first.unitId, newUlid(), '甲房', null])).rows[0]);
     // 先前的一方新增的後綴是 0001：沒有因為後來的一方的單位而跳號
     expect(subEarlier.suffix).toBe('0001');
-    // 後來的一方在合併之後不能再從被合併的整戶單位新增分租單位（create_sublet_unit 拒絕已合併的物件）
-    await expect(asB((tx) => tx.query('SELECT * FROM registry.create_sublet_unit($1, $2, $3, $4)', [later.unitId, newUlid(), '二號房', null]))).rejects.toMatchObject({ code: '55000' });
+    // 並存的一方與加入的共有人相同：自己的節點已核對，錨點併入存續的錨點。MIL-225 資料段四（0108）之後能在自己的錨點新增分租單位，
+    // 後綴從 0001 起，與先前的一方各算各的
+    const subLater = await asB(async (tx) => (await tx.query<Row>('SELECT * FROM registry.create_sublet_unit($1, $2, $3, $4)', [later.unitId, newUlid(), '二號房', null])).rows[0]);
+    expect(subLater.suffix).toBe('0001');
+    expect(subLater.anchor_id).not.toBe(subEarlier.anchor_id);
   });
 });
 
