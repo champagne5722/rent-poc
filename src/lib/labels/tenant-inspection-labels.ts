@@ -15,6 +15,7 @@ export const TENANT_INSPECTION_TEXT = {
   closedNotice: '這個案件已結束，點交紀錄只能查看。',
   // 等待確認
   waitingDetail: '請看過內容與照片。沒有問題就按確認。不同意時，請新增補充紀錄並標示不同意。',
+  confirmedClosed: '點交紀錄已鎖定。案件已結束，只能查看。',
   waitingMineDone: '你已確認這份紀錄，等其他承租人確認。',
   waitingSettling: '案件在結算中，這份紀錄不能再確認。你仍然能新增補充紀錄。',
   waitingClosed: '案件已結束，這份紀錄不能再確認。',

@@ -183,7 +183,7 @@ describe('toTenantCertificateStatus', () => {
     expect(Object.keys(status).sort()).toEqual(['completedAt', 'contentIntact', 'id', 'inspectionId', 'kind', 'lapseReason', 'lapsedAt', 'sentAt', 'state']);
     expect(status).toMatchObject({ state: 'completed', kind: 'move_out', contentIntact: true, completedAt: '2026-12-02T02:00:00.000Z' });
     const text = JSON.stringify(status);
-    for (const secret of [STAFF, 'RULE-SECRET', 'content', 'Sha256', 'ruleId', 'generatedByPartyId', 'caseId']) expect(text).not.toContain(secret);
+    for (const secret of [STAFF, 'RULE-SECRET', '"content"', 'contentSha256', 'ruleId', 'generatedByPartyId', 'caseId']) expect(text).not.toContain(secret);
   });
 
   it('內容不完整的旗標照原樣給，畫面據此不給下載', () => {

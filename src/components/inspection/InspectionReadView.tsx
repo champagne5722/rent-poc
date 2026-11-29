@@ -80,6 +80,8 @@ export interface InspectionReadViewProps {
   certificateSlot?: ReactNode;
   /** 待承租人確認時的說明。不傳時用業者端的說明。承租人端換成給承租人看的文字。 */
   waitingDetail?: ReactNode;
+  /** 已確認時的說明。不傳時用業者端的說明（提醒新增補充紀錄）。承租人端在不能補充時換掉。 */
+  confirmedDetail?: ReactNode;
 }
 
 const meterText = (value: number | null): string => (value === null ? '未填' : `${value} 度`);
@@ -96,6 +98,7 @@ export default function InspectionReadView({
   demandActions,
   certificateSlot,
   waitingDetail = INSPECTION_TEXT.waitingDetail,
+  confirmedDetail = INSPECTION_TEXT.confirmedDetail,
 }: InspectionReadViewProps) {
   const { record, photos, supplements, confirmations, progress, demand, comparison } = view;
   const moveOut = record.kind === 'move_out';
@@ -124,9 +127,9 @@ export default function InspectionReadView({
         <Alert type="info" showIcon title={INSPECTION_TEXT.waitingTitle} description={waitingDetail} />
       )}
       {record.state === 'confirmed' && !waitsForCertificate && (
-        <Alert type="success" showIcon title={INSPECTION_TEXT.confirmedTitle} description={INSPECTION_TEXT.confirmedDetail} />
+        <Alert type="success" showIcon title={INSPECTION_TEXT.confirmedTitle} description={confirmedDetail} />
       )}
-      {waitsForCertificate && <Alert type="info" showIcon title={MOVE_OUT_TEXT.awaitCertificateTitle} description={INSPECTION_TEXT.confirmedDetail} />}
+      {waitsForCertificate && <Alert type="info" showIcon title={MOVE_OUT_TEXT.awaitCertificateTitle} description={confirmedDetail} />}
       {record.state === 'deemed_completed' && (
         <Alert
           type="warning"

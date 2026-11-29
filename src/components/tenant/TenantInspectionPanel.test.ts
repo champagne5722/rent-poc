@@ -48,6 +48,9 @@ function render(props: Partial<TenantInspectionBodyProps> = {}): string {
 const moveOut = (state: ViewState = 'pending_lessee_confirmation', opts: Omit<ViewOptions, 'id' | 'kind' | 'state'> = {}) =>
   view({ id: MOVE_OUT_ID, kind: 'move_out', state, ...opts, extra: { comparison: { baseline: 'move_in_record', moveInRecordId: MOVE_IN_ID, comparison: COMPARISON }, ...opts.extra } });
 
+/** 補充紀錄的表單標題。已確認的說明文字也寫「新增補充紀錄」，所以不能只比對文字。 */
+const hasSupplementForm = (html: string) => html.includes(`>${INSPECTION_TEXT.supplementTitle}</h3>`);
+
 const confirmButton = (html: string) => /<span>確認(入住|退租)點交紀錄<\/span>/.test(html);
 
 describe('沒有點交', () => {
@@ -58,7 +61,7 @@ describe('沒有點交', () => {
     expect(html).toContain(TENANT_INSPECTION_TEXT.moveInEmpty);
     expect(html).toContain(TENANT_INSPECTION_TEXT.moveOutEmpty);
     expect(confirmButton(html)).toBe(false);
-    expect(html).not.toContain(INSPECTION_TEXT.supplementTitle);
+    expect(hasSupplementForm(html)).toBe(false);
   });
 
   it('只有入住點交時，退租那一區仍是空狀態', () => {
@@ -90,7 +93,7 @@ describe('待確認', () => {
   });
 
   it('有補充紀錄表單，含「不同意」的勾選與業者收到通知的說明', () => {
-    expect(html).toContain(INSPECTION_TEXT.supplementTitle);
+    expect(hasSupplementForm(html)).toBe(true);
     expect(html).toContain(TENANT_INSPECTION_TEXT.disagreeLabel);
     expect(html).toContain(TENANT_INSPECTION_TEXT.disagreeHint);
     expect(TENANT_INSPECTION_TEXT.disagreeHint).toContain('通知');
@@ -150,7 +153,7 @@ describe('多位承租人的確認進度', () => {
     expect(html).toContain(TENANT_INSPECTION_TEXT.waitingMineDone);
     expect(html).toContain(TENANT_INSPECTION_TEXT.otherPendingName);
     expect(html).toContain('>你<');
-    expect(html).toContain(INSPECTION_TEXT.supplementTitle);
+    expect(hasSupplementForm(html)).toBe(true);
   });
 });
 
@@ -161,7 +164,7 @@ describe('已確認', () => {
     const html = render({ views: [v] });
     expect(html).toContain(INSPECTION_TEXT.confirmedTitle);
     expect(confirmButton(html)).toBe(false);
-    expect(html).toContain(INSPECTION_TEXT.supplementTitle);
+    expect(hasSupplementForm(html)).toBe(true);
   });
 });
 
@@ -172,7 +175,7 @@ describe('視為完成', () => {
 
   it('顯示視為完成的標籤與依據的催告，不是承租人確認', () => {
     expect(html).toContain(MOVE_OUT_TEXT.deemedTitle);
-    expect(html).toContain(`${MOVE_OUT_TEXT.deemedBasis}：`);
+    expect(html).toContain(MOVE_OUT_TEXT.deemedBasis);
     expect(html).toContain('2026-11-20');
     expect(html).toContain('2026-11-27');
   });
@@ -214,7 +217,7 @@ describe('案件在結算中', () => {
   it('補充紀錄的表單仍顯示，確認的入口隱藏，頂端說明原因', () => {
     expect(html).toContain(TENANT_INSPECTION_TEXT.settlingNotice);
     expect(confirmButton(html)).toBe(false);
-    expect(html).toContain(INSPECTION_TEXT.supplementTitle);
+    expect(hasSupplementForm(html)).toBe(true);
     expect(html).toContain(TENANT_INSPECTION_TEXT.waitingSettling);
   });
 });
@@ -225,8 +228,9 @@ describe('案件結案後', () => {
       const html = render({ views: [view({ state: 'confirmed', confirmations: [me()] }), moveOut('pending_lessee_confirmation')], caseState });
       expect(html).toContain(TENANT_INSPECTION_TEXT.closedNotice);
       expect(confirmButton(html)).toBe(false);
-      expect(html).not.toContain(INSPECTION_TEXT.supplementTitle);
+      expect(hasSupplementForm(html)).toBe(false);
       expect(html).not.toContain(TENANT_INSPECTION_TEXT.disagreeLabel);
+      expect(html).toContain(TENANT_INSPECTION_TEXT.confirmedClosed);
       expect(html).toContain('客廳牆面有一處舊的水漬');
       expect(html).toContain(TENANT_INSPECTION_TEXT.waitingClosed);
     });

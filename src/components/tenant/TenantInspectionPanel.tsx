@@ -96,6 +96,7 @@ function KindSection({ kind, caseState, ...props }: TenantInspectionBodyProps & 
               ) : undefined
             }
             waitingDetail={waitingDetailOf(view, caseState)}
+            confirmedDetail={canSupplement(view, caseState) ? undefined : TENANT_INSPECTION_TEXT.confirmedClosed}
           />
           <ConfirmSection caseId={caseId} view={view} kindLabel={text.label} caseState={caseState} onChanged={onChanged} />
           {canSupplement(view, caseState) && (
