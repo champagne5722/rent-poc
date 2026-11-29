@@ -5,6 +5,7 @@ import type { PractitionerAssignmentInput } from './seats';
 import {
   evaluateSend,
   loadPrintedPractitioners,
+  loadPrintedPractitionersWithParties,
   loadSeatOptions,
   validateAssignments,
   type EvaluateSendInput,
@@ -238,6 +239,12 @@ describe('loadPrintedPractitioners：草稿預覽的簽署欄', () => {
     expect(await loadPrintedPractitioners(MASTER_LEASE, [ASSIGNMENT], seed)).toEqual({
       [PRACTITIONER_SLOT]: { name: '陳怡君', title: '租賃住宅管理人員', entityName: '北辰租賃住宅管理股份有限公司' },
     });
+  });
+  it('同時回席位的 party ID，給標章查詢用（MIL-189）', async () => {
+    expect(await loadPrintedPractitionersWithParties(MASTER_LEASE, [ASSIGNMENT], seed)).toMatchObject({
+      partyIds: { [PRACTITIONER_SLOT]: 'party-chen' },
+    });
+    expect(await loadPrintedPractitionersWithParties(MASTER_LEASE, [], seed)).toEqual({ printed: {}, partyIds: {} });
   });
   it('尚未指派或登錄不可用時，不印（留底線）', async () => {
     expect(await loadPrintedPractitioners(MASTER_LEASE, [], seed)).toEqual({});
