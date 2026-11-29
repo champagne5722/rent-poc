@@ -170,7 +170,8 @@ describe('已確認', () => {
 
 describe('視為完成', () => {
   const notice = { id: 'N1', recordId: MOVE_OUT_ID, noticedOn: '2026-11-20', deadlineOn: '2026-11-27', method: 'registered_letter' as const, content: '請於期限前會同點交', createdAt: '2026-11-20T02:00:00.000Z' };
-  const v = moveOut('deemed_completed', { extra: { demand: { notices: [notice], latestDeadlineOn: '2026-11-27', deadlinePassed: true } } });
+  const base = moveOut('deemed_completed', { extra: { demand: { notices: [notice], latestDeadlineOn: '2026-11-27', deadlinePassed: true } } });
+  const v = { ...base, record: { ...base.record, deemedNoticeId: 'N1' } };
   const html = render({ views: [v], caseState: 'settling' });
 
   it('顯示視為完成的標籤與依據的催告，不是承租人確認', () => {

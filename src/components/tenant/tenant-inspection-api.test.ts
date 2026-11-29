@@ -7,7 +7,7 @@ import { TENANT_API_ROOT, confirmInspection, submitTenantSupplement, tenantCerti
 // 承租人端點交 API 的封裝（MIL-141 畫面段 B）：路徑都在 /api/tenant/cases，確認的錯誤文字，補充紀錄的 stance。
 
 function mockFetch(status: number, body: unknown) {
-  const fn = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+  const fn = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
   vi.stubGlobal('fetch', fn);
   return fn;
 }

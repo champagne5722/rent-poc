@@ -130,7 +130,7 @@ describe('DemandNoticeList', () => {
   });
 
   it('沒有記錄人姓名時不顯示那一段（承租人端），內容與時間仍在', () => {
-    const { recordedByName: _omit, ...tenantNotice } = NOTICE;
+    const tenantNotice = { id: NOTICE.id, recordId: NOTICE.recordId, noticedOn: NOTICE.noticedOn, deadlineOn: NOTICE.deadlineOn, method: NOTICE.method, content: NOTICE.content, createdAt: NOTICE.createdAt };
     const html = render(tenantNotice);
     expect(html).not.toContain(MOVE_OUT_TEXT.demandRecordedBy);
     expect(html).toContain('請於期限前會同點交');
@@ -160,7 +160,7 @@ describe('inspection-api：預設行為不變', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   function mockFetch() {
-    const fn = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ data: {} }), { status: 201, headers: { 'Content-Type': 'application/json' } }));
+    const fn = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ data: {} }), { status: 201, headers: { 'Content-Type': 'application/json' } }));
     vi.stubGlobal('fetch', fn);
     return fn;
   }
