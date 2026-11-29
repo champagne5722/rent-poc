@@ -7,6 +7,7 @@
 import type { StatutoryCaseKind } from './cases/case-kind';
 import type { CaseState } from './cases/transitions';
 import type { HandoverState } from './handover/transitions';
+import type { CertificateState } from './inspection-certificates/types';
 import type { DocumentCheckResult, OwnershipItemStatus } from './ownership/review-status';
 import type { LicensePhase } from './practice-entities/applicant';
 import type { QueueStatus } from './practice-entities/queue-status';
@@ -70,6 +71,8 @@ export interface StatusValues {
   leaseAuthority: AuthorityStatus;
   /** 委託管理申請與住宅包租申請的狀態（MIL-206）。值是讀取時判定的狀態，含依期限判定的已失效。 */
   mandateRequest: MandateRequestStatus;
+  /** 點交證明的狀態（MIL-138）。失效的原因（拒簽、撤回、作廢）另寫在 labels/certificate-labels.ts，不拆成狀態。 */
+  inspectionCertificate: CertificateState;
 }
 export type StatusKind = keyof StatusValues;
 export type StatusValueOf<K extends StatusKind> = StatusValues[K];
@@ -217,6 +220,12 @@ const PRESENTATION: { [K in StatusKind]: Record<StatusValues[K], StatusView> } =
     ended: { label: '已結束', tone: 'neutral' },
     completed: { label: '已完成', tone: 'success' },
     expired: { label: '已失效', tone: 'warning' },
+  },
+  inspectionCertificate: {
+    generated: { label: '待送簽', tone: 'neutral' },
+    signing: { label: '簽署中', tone: 'progress' },
+    completed: { label: '已完成', tone: 'success' },
+    lapsed: { label: '已失效', tone: 'warning' },
   },
 };
 

@@ -16,6 +16,7 @@ import {
 } from '@/lib/labels/inspection-labels';
 import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
 import { REPAIR_RESPONSIBILITY_LABELS } from '@/lib/types';
+import { showsCertificateSection } from './certificate-view';
 import { tenantConfirmationRows } from './confirmation-status';
 import DemandNoticeList from './DemandNoticeList';
 import InspectionPhotoGrid from './InspectionPhotoGrid';
@@ -34,17 +35,19 @@ export interface InspectionReadViewProps {
   members: readonly Pick<CaseMemberRecord, 'partyId' | 'displayName' | 'relation' | 'validUntil'>[];
   /** 案件現在的狀態。退租點交確認後，案件是否還在退租中會影響提示。 */
   caseState?: string;
-  /** 代管租賃、包租與轉租案件：確認之後要等點交證明完成，案件才進結算中。 */
+  /** 退租點交：代管租賃、包租與轉租案件確認之後要等點交證明完成，案件才進結算中。 */
   awaitsCertificate?: boolean;
+  /** 案件有點交證明（租賃代管、包租、轉租）。入住與退租點交都傳。點交紀錄已確認時顯示 certificateSlot，不看案件狀態。 */
+  hasCertificate?: boolean;
   /** 催告列表下方的控制項（記催告、標記視為完成）。唯讀時不傳。 */
   demandActions?: ReactNode;
-  /** 點交證明的位置。MIL-138 畫面段在這裡放證明的狀態。 */
+  /** 點交證明區塊（MIL-138 畫面段）。顯示條件是 showsCertificateSection：點交紀錄已確認，而且 hasCertificate。證明完成與案件進入結算中之後仍然顯示。 */
   certificateSlot?: ReactNode;
 }
 
 const meterText = (value: number | null): string => (value === null ? '未填' : `${value} 度`);
 
-export default function InspectionReadView({ caseId, view, members, caseState, awaitsCertificate = false, demandActions, certificateSlot }: InspectionReadViewProps) {
+export default function InspectionReadView({ caseId, view, members, caseState, awaitsCertificate = false, hasCertificate = false, demandActions, certificateSlot }: InspectionReadViewProps) {
   const { record, photos, supplements, confirmations, progress, demand, comparison } = view;
   const moveOut = record.kind === 'move_out';
   const deemedNotice = record.deemedNoticeId ? demand.notices.find((n) => n.id === record.deemedNoticeId) : undefined;
@@ -90,7 +93,7 @@ export default function InspectionReadView({ caseId, view, members, caseState, a
           }
         />
       )}
-      {waitsForCertificate && certificateSlot}
+      {showsCertificateSection(record.state, hasCertificate) && certificateSlot}
 
       <Descriptions
         column={1}
