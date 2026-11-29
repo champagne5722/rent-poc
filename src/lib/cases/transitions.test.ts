@@ -75,14 +75,13 @@ const INPUTS: Record<CaseInputType, CaseInput> = {
   complete_move_out_inspection: { type: 'complete_move_out_inspection' },
   advance_after_notice: { type: 'advance_after_notice', noticeNote: '11/1 已寄存證信函，承租人未到場' },
   close: { type: 'close', unsettled: NO_UNSETTLED, unsettledReason: null },
-  register_paper_contract: { type: 'register_paper_contract', documentId: 'doc-1' },
   terminate_mandate: { type: 'terminate_mandate', reason: '雙方協議終止' },
   mandate_expired: { type: 'mandate_expired' },
   handover_effective: { type: 'handover_effective', handoverId: 'ho-1', effectiveDate: '2026-11-08' },
 };
 const INPUT_TYPES = Object.keys(INPUTS) as CaseInputType[];
 
-// 租賃案件七態乘十四種輸入（ADR-0016 決議 3、7、11，ADR-0024 決議 3）。
+// 租賃案件七態乘十三種輸入（ADR-0016 決議 3、7、11，ADR-0024 決議 3）。
 // 值是下一狀態，缺的欄位表示不接受。業務類型是 managed，所以 handover_effective 可用。
 const LEASE_EXPECTED: Record<LeaseCaseState, Partial<Record<CaseInputType, LeaseCaseState>>> = {
   draft: { contract_sent: 'signing', abandon: 'aborted' },
@@ -99,9 +98,9 @@ const LEASE_EXPECTED: Record<LeaseCaseState, Partial<Record<CaseInputType, Lease
   aborted: {},
 };
 
-// 委託管理案件六態乘十四種輸入（ADR-0016 決議 9，ADR-0023 決議 4，ADR-0024 決議 3）。
+// 委託管理案件六態乘十三種輸入（ADR-0016 決議 9，ADR-0023 決議 4，ADR-0024 決議 3）。
 const MANAGEMENT_EXPECTED: Record<ManagementCaseState, Partial<Record<CaseInputType, ManagementCaseState>>> = {
-  draft: { contract_sent: 'signing', abandon: 'aborted', register_paper_contract: 'active' },
+  draft: { contract_sent: 'signing', abandon: 'aborted' },
   signing: { contract_completed: 'active', contract_declined: 'draft', contract_voided: 'draft' },
   active: { terminate_mandate: 'terminated', mandate_expired: 'expired', handover_effective: 'terminated' },
   terminated: {},
@@ -127,7 +126,7 @@ describe('decideCaseTransition：租賃案件全矩陣', () => {
 
   it('矩陣涵蓋每個狀態與每種輸入', () => {
     expect(Object.keys(LEASE_EXPECTED).sort()).toEqual([...LEASE_CASE_STATES].sort());
-    expect(INPUT_TYPES).toHaveLength(14);
+    expect(INPUT_TYPES).toHaveLength(13);
   });
 });
 
@@ -346,14 +345,6 @@ describe('委託管理案件：事件與 outbox', () => {
     expect(decideCaseTransition(mandate(), INPUTS.contract_sent, NOW)?.outbox).toEqual([]);
     expect(decideCaseTransition(mandate({ state: 'signing' }), INPUTS.contract_declined, NOW)?.outbox).toEqual([]);
     expect(decideCaseTransition(mandate({ state: 'signing' }), INPUTS.contract_voided, NOW)?.outbox).toEqual([]);
-  });
-
-  it('上傳紙本契約書：draft 直接進 active，事件是 paper_contract_registered（ADR-0016 決議 9）', () => {
-    expect(decideCaseTransition(mandate({ currentContractId: null }), INPUTS.register_paper_contract, NOW)).toEqual({
-      state: 'active',
-      event: { type: 'paper_contract_registered', occurredAt: NOW_ISO, payload: { documentId: 'doc-1' } },
-      outbox: [{ type: 'link_managed_lease_cases', mandateCaseId: 'mcase-1' }],
-    });
   });
 
   it('終止：轉 terminated，關閉受託人 valid_period 並通知屋主', () => {

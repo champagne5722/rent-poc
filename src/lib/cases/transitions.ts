@@ -87,7 +87,6 @@ export type CaseInput =
   | { type: 'complete_move_out_inspection' }
   | { type: 'advance_after_notice'; noticeNote: string }
   | { type: 'close'; unsettled: UnsettledFacts; unsettledReason: string | null }
-  | { type: 'register_paper_contract'; documentId: string }
   | { type: 'terminate_mandate'; reason: string }
   // 系統轉移
   | { type: 'mandate_expired' }
@@ -95,6 +94,7 @@ export type CaseInput =
 
 export type CaseInputType = CaseInput['type'];
 
+// 資料庫事件 type 的 CHECK 仍保留 'paper_contract_registered'（MIL-251 不改 migration）。程式不再產生它。
 export const CASE_EVENT_TYPES = [
   'created',
   'succeeded',
@@ -110,7 +110,6 @@ export const CASE_EVENT_TYPES = [
   'move_out_inspection_completed',
   'advanced_after_notice',
   'closed',
-  'paper_contract_registered',
   'terminated',
   'expired',
   'handed_over',
@@ -242,7 +241,6 @@ function decideLease(
         outbox: [{ type: 'audit_unsettled_close', caseId: snapshot.id, reason: input.handoverId }],
       };
     }
-    case 'register_paper_contract':
     case 'terminate_mandate':
     case 'mandate_expired':
       return null;
@@ -292,13 +290,6 @@ function decideManagement(
       const next = decideContractInput(state, input, now);
       return next && { ...next, outbox: [{ type: 'link_managed_lease_cases', mandateCaseId: id }] };
     }
-    case 'register_paper_contract':
-      if (state !== 'draft') return null;
-      return {
-        state: 'active',
-        event: buildCaseEvent('paper_contract_registered', now, { documentId: input.documentId }),
-        outbox: [{ type: 'link_managed_lease_cases', mandateCaseId: id }],
-      };
     case 'abandon':
       return state === 'draft' ? decision('aborted', 'aborted', now) : null;
     case 'terminate_mandate': {

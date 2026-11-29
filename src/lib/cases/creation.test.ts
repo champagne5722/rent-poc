@@ -442,7 +442,7 @@ describe('decideCaseCreation：新委託管理案件', () => {
     expect(result.case).toMatchObject({ validUntil: null });
   });
 
-  // ADR-0030 決議 1：主辦組織是代管業者。屋主不上線時由業者上傳紙本契約書（ADR-0029 決議 7），主辦組織仍是業者
+  // ADR-0030 決議 1：主辦組織是代管業者。屋主不上線時走代辦申請（ADR-0029 決議 7，2026-11-30 修訂），主辦組織仍是業者
   it('屋主組織不得建委託管理案件', () => {
     const owner = newMandate({ hostOrg: { orgId: 'org-owner', kind: 'owner' } });
     expect(reasonCodes(decideCaseCreation(owner, NOW))).toEqual(['host_org_not_allowed']);
@@ -484,14 +484,14 @@ describe('decideCaseCreation：新委託管理案件', () => {
     },
   );
 
-  it('建立出來的 draft 案件接得上 decideCaseTransition：上傳紙本契約書進 active', () => {
+  it('建立出來的 draft 案件接得上 decideCaseTransition：合約送簽進 signing', () => {
     const { case: created } = accepted(decideCaseCreation(newMandate(), NOW));
     const next = decideCaseTransition(
-      { kind: 'management', id: created.id, state: 'draft', stateVersion: 0, currentContractId: null, validUntil: '2027-11-07' },
-      { type: 'register_paper_contract', documentId: 'doc-1' },
+      { kind: 'management', id: created.id, state: 'draft', stateVersion: 0, currentContractId: 'contract-1', validUntil: '2027-11-07' },
+      { type: 'contract_sent', contractId: 'contract-1' },
       NOW,
     );
-    expect(next?.state).toBe('active');
+    expect(next?.state).toBe('signing');
   });
 });
 
