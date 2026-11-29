@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadCaseDetail } from '@/lib/case-detail-load';
 import { onContractOutcomeForCase, onContractSentForCase } from '@/lib/case-store/contract-subscription';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { getContract } from '@/lib/contracts';
@@ -361,6 +362,24 @@ describe('補寄（POST）：收件人由伺服端取，呼叫端不能指定', 
     expect(denied).toEqual(await snap(await resendNotice(req('POST'), ctx(newUlid()))));
     expect(await noticeRows()).toHaveLength(1);
     expect((await getNotice(req('GET'), ctx(s.subleaseCaseId))).status).toBe(200);
+  });
+
+  // 畫面段甲：案件詳情的旗標決定要不要顯示「補寄通知」，與 POST 的授權同一個動作
+  it('案件詳情的 canSendOwnerNotice：管理員與業務人員 true，唯讀角色與屋主 false', async () => {
+    const s = await subleaseSent();
+    await complete(s);
+    const flag = async () => {
+      const result = await loadCaseDetail(s.subleaseCaseId);
+      return result.kind === 'ok' ? result.canSendOwnerNotice : null;
+    };
+    for (const role of ['admin', 'staff'] as const) {
+      actAsPractice(role);
+      expect(await flag()).toBe(true);
+    }
+    actAsPractice('viewer');
+    expect(await flag()).toBe(false);
+    actAsOwner();
+    expect(await flag()).toBe(false);
   });
 
   it('沒有屋主：409 sublease_owner_notice_no_recipient，什麼都沒寫', async () => {

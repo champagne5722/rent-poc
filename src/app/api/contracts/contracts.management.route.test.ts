@@ -204,11 +204,34 @@ describe('不洩漏：被擋下的回應逐位元相同，而且什麼都沒寫'
     expect(await counts()).toEqual({ cases: 0, contracts: 0, items: 0 });
   });
 
-  it('屋主送出時沒有同意告知：業者讀不到委託人，建案回應與沒有權源相同', async () => {
+  // MIL-212 補丁一：預檢通過（申請是自己的、種類對、現在有效）而讀不到委託人，回 request_principal_unavailable，與包租路徑相同。
+  // 這個區分只對持有申請的業者可見：別人的申請、不存在的申請、結束與失效的申請都在預檢前擋下，仍是 source_request_invalid
+  it('屋主送出時沒有同意告知：409 request_principal_unavailable，什麼都沒建', async () => {
     const granted = await acceptedRequest({ principalNoticeVersion: null });
-    const unknown = await snap(await create(newUlid()));
-    expect(await snap(await create(granted.requestId))).toEqual(unknown);
+    const res = await create(granted.requestId);
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ code: 'request_principal_unavailable' });
     expect(await counts()).toEqual({ cases: 0, contracts: 0, items: 0 });
+  });
+
+  it('申請沒有記錄送出者（舊的申請）：409 request_principal_unavailable', async () => {
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management' });
+    actAsOrg(kit.orgA, 'practice');
+    const res = await create(granted.requestId);
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ code: 'request_principal_unavailable' });
+    expect(await counts()).toEqual({ cases: 0, contracts: 0, items: 0 });
+  });
+
+  it('委託人不可用的提示不給沒有權源的呼叫者：別人的申請與不存在的申請仍是 source_request_invalid', async () => {
+    const granted = await acceptedRequest({ principalNoticeVersion: null });
+    await kit.asOwner(async (db) => {
+      await db.query(`UPDATE registry.mandate_requests SET practice_org_id = $2 WHERE id = $1`, [granted.requestId, rivalOrg]);
+    });
+    const unknown = await snap(await create(newUlid()));
+    expect(JSON.parse(unknown.body).code).toBe(INVALID_REQUEST.code);
+    expect(await snap(await create(granted.requestId))).toEqual(unknown);
   });
 
   it('住宅包租申請不能建委託管理案件：與沒有權源相同', async () => {

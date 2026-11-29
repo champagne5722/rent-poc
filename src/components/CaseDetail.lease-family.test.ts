@@ -1,0 +1,130 @@
+// @vitest-environment node
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { CaseContractRow } from '@/lib/case-store';
+import type { CaseDetailData } from '@/lib/case-detail-load';
+import type { CaseState } from '@/lib/cases';
+import { MASTER_LEASE_DOWNLOAD_TEXT } from '@/lib/labels/lease-family-labels';
+import CaseDetail from './CaseDetail';
+
+// 案件詳情裡包租與轉租的畫面（MIL-211 畫面段甲）：屋主下載已簽包租合約、轉租案件主辦組織的「通知屋主」區塊。
+// 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查。子區段只留標記。區塊內部的狀態在 sublease-notice 的測試。
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
+  usePathname: () => '/',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+vi.mock('./CaseLedgerPanel', () => ({ default: () => createElement('div', { 'data-stub': 'ledger' }) }));
+vi.mock('./inspection/CaseInspectionPanel', () => ({ default: () => createElement('div', { 'data-stub': 'inspection' }) }));
+vi.mock('./repairs/CaseRepairPanel', () => ({ default: () => createElement('div', { 'data-stub': 'repairs' }) }));
+vi.mock('./inspection/CaseMoveOutPanel', () => ({ default: () => createElement('div', { 'data-stub': 'move-out' }) }));
+vi.mock('./mandator-contact/MandatorContactPanel', () => ({ default: () => createElement('div', { 'data-stub': 'mandator-contact' }) }));
+vi.mock('./settlement/CaseSettlementPanel', () => ({ default: () => createElement('div', { 'data-stub': 'settlement' }) }));
+vi.mock('./sublease-notice/SubleaseOwnerNoticePanel', () => ({
+  default: (props: { caseId: string; canSend: boolean }) => createElement('div', { 'data-stub': 'owner-notice', 'data-can-send': String(props.canSend) }),
+}));
+
+const CASE_ID = '01HZ0000000000000000000001';
+const DOWNLOAD_HREF = `/api/cases/${CASE_ID}/master-lease-contract`;
+
+const contract = (over: Partial<CaseContractRow> = {}): CaseContractRow => ({
+  id: '01HZ0000000000000000000099',
+  status: 'completed',
+  isCurrent: true,
+  derivedFrom: null,
+  createdAt: '2026-11-01T00:00:00.000Z',
+  ...over,
+});
+
+function detail(over: { case?: Partial<CaseDetailData['case']> } & Partial<Omit<CaseDetailData, 'case'>> = {}): CaseDetailData {
+  const { case: caseOver, ...rest } = over;
+  return {
+    case: {
+      id: CASE_ID,
+      orgId: 'org-a',
+      title: '測試案件',
+      state: 'active' as CaseState,
+      caseKind: 'master_lease',
+      businessType: null,
+      currentContractId: null,
+      leaseStart: null,
+      leaseEnd: null,
+      monthlyRent: null,
+      socialHousing: false,
+      createdAt: '2026-11-01T00:00:00.000Z',
+      ...caseOver,
+    } as CaseDetailData['case'],
+    orgName: '包租業者',
+    isHost: false,
+    members: [],
+    contracts: [contract()],
+    events: [],
+    canManageMembers: false,
+    canTerminate: false,
+    canRelease: false,
+    canSendOwnerNotice: false,
+    mandateEnded: false,
+    ...rest,
+  };
+}
+
+const render = (d: CaseDetailData, readOnly: boolean) =>
+  renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: d, readOnly, backHref: '/owner', backLabel: '返回' }));
+
+describe('屋主下載已簽包租合約', () => {
+  it('屋主頁、包租案件、目前而且已完成的合約：有「下載已簽合約」連到 route', () => {
+    const html = render(detail(), true);
+    expect(html).toContain(MASTER_LEASE_DOWNLOAD_TEXT.column);
+    expect(html).toContain(`href="${DOWNLOAD_HREF}"`);
+    expect(html).toContain(MASTER_LEASE_DOWNLOAD_TEXT.link);
+  });
+
+  it('合約是草稿或簽署中：沒有連結', () => {
+    for (const status of ['draft', 'signing', 'rejected', 'withdrawn']) {
+      const html = render(detail({ contracts: [contract({ status: status as CaseContractRow['status'] })] }), true);
+      expect(html).not.toContain(DOWNLOAD_HREF);
+      expect(html).toContain(MASTER_LEASE_DOWNLOAD_TEXT.column);
+    }
+  });
+
+  it('已完成但不是目前的合約：沒有連結', () => {
+    expect(render(detail({ contracts: [contract({ isCurrent: false })] }), true)).not.toContain(DOWNLOAD_HREF);
+  });
+
+  it('不是包租案件（租賃、轉租）：沒有這一欄', () => {
+    for (const caseKind of ['lease', 'sublease'] as const) {
+      const html = render(detail({ case: { caseKind } }), true);
+      expect(html).not.toContain(MASTER_LEASE_DOWNLOAD_TEXT.column);
+      expect(html).not.toContain(DOWNLOAD_HREF);
+    }
+  });
+
+  it('主辦組織（包租業者）頁：沒有這一欄，合約走合約頁', () => {
+    const html = render(detail({ isHost: true }), false);
+    expect(html).not.toContain(MASTER_LEASE_DOWNLOAD_TEXT.column);
+    expect(html).not.toContain(DOWNLOAD_HREF);
+  });
+});
+
+describe('通知屋主區塊', () => {
+  const sublease = { case: { caseKind: 'sublease' as const } };
+
+  it('轉租案件的主辦組織：顯示，補寄的權限旗標照案件詳情的值', () => {
+    expect(render(detail({ ...sublease, isHost: true, canSendOwnerNotice: true }), false)).toContain('data-stub="owner-notice" data-can-send="true"');
+    expect(render(detail({ ...sublease, isHost: true, canSendOwnerNotice: false }), false)).toContain('data-stub="owner-notice" data-can-send="false"');
+  });
+
+  it('轉租案件的屋主與承租人（非主辦組織）：不放，也不會呼叫 API', () => {
+    expect(render(detail({ ...sublease, isHost: false }), true)).not.toContain('data-stub="owner-notice"');
+    expect(render(detail({ ...sublease, isHost: false, canSendOwnerNotice: true }), false)).not.toContain('data-stub="owner-notice"');
+  });
+
+  it('其他案件種類的主辦組織：不放', () => {
+    for (const caseKind of ['lease', 'master_lease', 'management'] as const) {
+      expect(render(detail({ case: { caseKind }, isHost: true }), false)).not.toContain('data-stub="owner-notice"');
+    }
+  });
+});

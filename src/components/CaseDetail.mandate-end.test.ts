@@ -55,6 +55,7 @@ function detail(over: { case?: Partial<CaseDetailData['case']> } & Partial<Omit<
     canManageMembers: false,
     canTerminate: false,
     canRelease: false,
+    canSendOwnerNotice: false,
     mandateEnded: false,
     ...rest,
   };
