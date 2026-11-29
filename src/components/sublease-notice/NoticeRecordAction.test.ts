@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { App as AntApp } from 'antd';
 import { describe, expect, it } from 'vitest';
-import { NOTICE_METHOD_LABELS, OWNER_NOTICE_RECORD_TEXT } from '@/lib/labels/lease-family-labels';
+import { NOTICE_METHOD_LABELS, OWNER_NOTICE_RECORD_ERRORS, OWNER_NOTICE_RECORD_TEXT } from '@/lib/labels/lease-family-labels';
 import NoticeRecordAction, { NoticeRecordFormView, type RecordState } from './NoticeRecordAction';
 
 // 「記錄書面通知」的入口與視窗內容（MIL-259 畫面段）。專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查畫面。
@@ -59,6 +59,23 @@ describe('視窗內的表單', () => {
     const busy = html(createElement(NoticeRecordFormView, { record: { ...idle, busy: true, failure: '記錄失敗，請稍後再試。' }, onCancel: () => undefined, onDone: () => undefined }));
     expect(busy).toContain('ant-btn-loading');
     expect(busy).toContain('記錄失敗，請稍後再試。');
+  });
+
+  it('通知方式沒選而按過「記錄」：欄位帶 aria-invalid，aria-describedby 指向錯誤文字（F12）', () => {
+    const bad = html(createElement(NoticeRecordFormView, { record: idle, onCancel: () => undefined, onDone: () => undefined, today: '2026-12-05', initialSubmitted: true }));
+    const input = /<input[^>]*role="combobox"[^>]*>/.exec(bad)?.[0] ?? '';
+    expect(input).toContain('aria-invalid="true"');
+    const id = /id="([^"]+-notice-method)"/.exec(input)?.[1];
+    expect(id).toBeTruthy();
+    expect(input).toContain(`aria-describedby="${id}-error"`);
+    expect(bad).toContain(`<span id="${id}-error"`);
+    expect(bad).toContain(OWNER_NOTICE_RECORD_ERRORS.methodRequired);
+  });
+
+  it('通知方式沒有錯誤時：不帶 aria-invalid，也不引用錯誤文字', () => {
+    const input = /<input[^>]*role="combobox"[^>]*>/.exec(out)?.[0] ?? '';
+    expect(input).not.toContain('aria-invalid');
+    expect(input).not.toContain('aria-describedby');
   });
 
   it('四種通知方式的文字固定', () => {

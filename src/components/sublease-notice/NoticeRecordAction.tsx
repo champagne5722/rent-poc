@@ -56,12 +56,26 @@ export default function NoticeRecordAction({ record, primary }: NoticeRecordActi
   );
 }
 
-export function NoticeRecordFormView({ record, onCancel, onDone, today }: { record: RecordState; onCancel: () => void; onDone: () => void; /** 測試用：指定台北時間的今天。 */ today?: string }) {
+export function NoticeRecordFormView({
+  record,
+  onCancel,
+  onDone,
+  today,
+  initialSubmitted = false,
+}: {
+  record: RecordState;
+  onCancel: () => void;
+  onDone: () => void;
+  /** 測試用：指定台北時間的今天。 */
+  today?: string;
+  /** 測試用：一開始就當作已按過「記錄」，顯示所有欄位錯誤。 */
+  initialSubmitted?: boolean;
+}) {
   const scope = useId();
   const [todayValue] = useState(() => today ?? todayInTaipei());
   const [form, setForm] = useState<NoticeRecordForm>(() => emptyNoticeRecordForm(todayValue));
   const [touched, setTouched] = useState<ReadonlySet<NoticeRecordField>>(new Set());
-  const [submitted, setSubmitted] = useState(false);
+  const [submitted, setSubmitted] = useState(initialSubmitted);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const errors = validateNoticeRecord(form, todayValue);
@@ -124,6 +138,7 @@ export function NoticeRecordFormView({ record, onCancel, onDone, today }: { reco
             placeholder={OWNER_NOTICE_RECORD_TEXT.methodPlaceholder}
             value={form.method ?? undefined}
             status={shown('method') ? 'error' : undefined}
+            {...aria('method', false)}
             options={NOTICE_METHODS.map((m) => ({ value: m, label: NOTICE_METHOD_LABELS[m] }))}
             onChange={(value) => {
               set('method', value);
