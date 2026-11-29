@@ -49,12 +49,14 @@ interface CasesPanelProps {
   availableCaseKinds: readonly PropertyCaseKind[];
   /** 所有權已變更的物件（MIL-221）：唯讀，空狀態改寫原因。 */
   ownershipChanged?: boolean;
+  /** 來源的住宅包租申請 ID（MIL-210 畫面段）。建包租案件時帶進精靈。 */
+  requestId?: string;
 }
 
-export default function CasesPanel({ cases, verified, propertyId, availableCaseKinds, ownershipChanged = false }: CasesPanelProps) {
+export default function CasesPanel({ cases, verified, propertyId, availableCaseKinds, ownershipChanged = false, requestId }: CasesPanelProps) {
   const rows = buildRows(cases);
   return (
-    <Card size="small" title="案件" extra={<CreateCaseEntry propertyId={propertyId} kinds={availableCaseKinds} />}>
+    <Card size="small" title="案件" extra={<CreateCaseEntry propertyId={propertyId} kinds={availableCaseKinds} requestId={requestId} />}>
       <Table<CaseRow>
         rowKey="key"
         size="middle"

@@ -24,15 +24,17 @@ export interface CreateCaseEntryProps {
   size?: ButtonProps['size'];
   /** 選單形式的按鈕文字。預設「建立案件」。 */
   label?: string;
+  /** 來源申請的 ID（MIL-210 畫面段）。住宅包租申請持有的物件，建包租案件時帶進精靈的網址。 */
+  requestId?: string;
 }
 
 type Lookup = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; kinds: PropertyCaseKind[] } | { state: 'failed' };
 
-export default function CreateCaseEntry({ propertyId, kinds, type = 'default', size, label = '建立案件' }: CreateCaseEntryProps) {
+export default function CreateCaseEntry({ propertyId, kinds, type = 'default', size, label = '建立案件', requestId }: CreateCaseEntryProps) {
   const router = useRouter();
   const [lookup, setLookup] = useState<Lookup>({ state: 'idle' });
 
-  const go = (kind: PropertyCaseKind) => router.push(newCaseHref(propertyId, kind));
+  const go = (kind: PropertyCaseKind) => router.push(newCaseHref(propertyId, kind, requestId));
 
   const load = async () => {
     setLookup({ state: 'loading' });

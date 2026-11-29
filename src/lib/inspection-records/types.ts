@@ -142,3 +142,8 @@ export interface InspectionView {
 
 /** 讀取的對象。承租人看不到草稿。 */
 export type InspectionAudience = 'lessor' | 'lessee';
+
+/** GET /api/cases/[id]/inspections 的 meta。canWrite 是呼叫者現在能不能寫入點交，畫面靠它決定要不要顯示寫入的控制項。 */
+export interface InspectionListMeta {
+  canWrite: boolean;
+}

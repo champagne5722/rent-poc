@@ -14,6 +14,7 @@ import type { OwnerMandateRequest, OwnerUnitOptions } from '@/lib/types';
 import OwnerRequestFlow from './OwnerRequestFlow';
 
 // 屋主的申請詳情（MIL-206 畫面段）。頁首寫明是哪一家業者的哪一種申請。內容與操作在 OwnerRequestFlow，與登入前連結頁登入後的畫面相同。
+// canEnd 是「身分不是 viewer」（admin 與 staff），也同時決定能不能對告知表態（MIL-210 畫面段）。
 // 資料由 server component 載入。確認、送出、收回之後，這裡更新畫面並請 server component 重新載入。
 
 export default function OwnerRequestDetail({ initial, options, canEnd = true }: { initial: OwnerMandateRequest; options: OwnerUnitOptions; canEnd?: boolean }) {
@@ -57,6 +58,7 @@ export default function OwnerRequestDetail({ initial, options, canEnd = true }: 
         options={options}
         showPractice={false}
         canEnd={canEnd}
+        canConsent={canEnd}
         onChange={(next) => {
           setRequest(next);
           router.refresh();

@@ -710,6 +710,34 @@ describe('讀取與不洩漏', () => {
     expect((await json(await getOne(getReq(), rec(caseId, id)))).data.record.note).toBe('');
   });
 
+  it('GET 列表帶 meta.canWrite：主辦組織的寫入角色是 true，viewer、屋主、承租人是 false', async () => {
+    const { caseId, lessees } = await seedCase();
+    const id = await createDraft(caseId);
+    expect((await json(await getList(getReq(), ids(caseId)))).meta).toEqual({ canWrite: true });
+    asOrg(kit.orgA, TEST_PARTY_ID, 'staff');
+    expect((await json(await getList(getReq(), ids(caseId)))).meta).toEqual({ canWrite: true });
+    // viewer 讀得到，但沒有寫入的權限
+    asOrg(kit.orgA, TEST_PARTY_ID, 'viewer');
+    const viewerRes = await json(await getList(getReq(), ids(caseId)));
+    expect(viewerRes.data).toHaveLength(1);
+    expect(viewerRes.meta).toEqual({ canWrite: false });
+    // 屋主（別的組織、出租人關係）讀得到，寫不進去
+    asOrg(kit.orgB, TEST_PARTY_ID);
+    expect((await json(await getList(getReq(), ids(caseId)))).meta).toEqual({ canWrite: false });
+    // 承租人端沒有 meta
+    asTenant(lessees['lessee1@example.com']);
+    expect((await json(await tenantList(getReq(), ids(caseId)))).meta).toBeUndefined();
+    // 讀單筆的回應形狀不變
+    actAs(kit.orgA);
+    expect((await json(await getOne(getReq(), rec(caseId, id)))).meta).toBeUndefined();
+  });
+
+  it('meta.canWrite 看案件狀態：案件進結算中之後，主辦組織也是 false', async () => {
+    const { caseId } = await seedCase({ state: 'settling' });
+    const res = await json(await getList(getReq(), ids(caseId)));
+    expect(res.meta).toEqual({ canWrite: false });
+  });
+
   it('轉租案件的所有權人（owner 關係）讀不到', async () => {
     const { caseId } = await seedCase({ caseKind: 'sublease', businessType: null });
     await createDraft(caseId);

@@ -1,20 +1,20 @@
-// 入住點交 API 的呼叫（MIL-135 畫面段）。畫面只透過這裡呼叫 /api/cases/[id]/inspections。
+// 點交 API 的呼叫（MIL-135、MIL-136 畫面段）。畫面只透過這裡呼叫 /api/cases/[id]/inspections 與 /api/cases/[id]/move-out。
 // 每個函式回 { ok: true, data } 或 { ok: false, status, code, message }，不丟例外。網路失敗時 status 是 0。
 
-import type { DraftPatch } from '@/lib/inspection-records/content';
-import type { InspectionPhoto, InspectionSupplement, InspectionView } from '@/lib/inspection-records/types';
-import { inspectionErrorText } from '@/lib/labels/inspection-labels';
+import type { DemandNoticeInput, DraftPatch } from '@/lib/inspection-records/content';
+import type { InspectionListMeta, InspectionPhoto, InspectionSupplement, InspectionView } from '@/lib/inspection-records/types';
+import { inspectionErrorText, moveOutActionErrorText, type InspectionKind } from '@/lib/labels/inspection-labels';
 
-export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; code: string | null; message: string };
+export type ApiResult<T, M = never> = { ok: true; data: T; meta?: M } | { ok: false; status: number; code: string | null; message: string };
 
-async function call<T>(url: string, init?: RequestInit): Promise<ApiResult<T>> {
+async function call<T, M = never>(url: string, init?: RequestInit, errorText: (code: string | null, serverMessage?: string) => string = (code, serverMessage) => inspectionErrorText(code, serverMessage)): Promise<ApiResult<T, M>> {
   let res: Response;
   try {
     res = await fetch(url, init);
   } catch {
     return { ok: false, status: 0, code: null, message: inspectionErrorText(null) };
   }
-  let json: { data?: T; error?: string; code?: string } = {};
+  let json: { data?: T; meta?: M; error?: string; code?: string } = {};
   try {
     json = await res.json();
   } catch {
@@ -22,18 +22,46 @@ async function call<T>(url: string, init?: RequestInit): Promise<ApiResult<T>> {
   }
   if (!res.ok) {
     const code = json.code ?? null;
-    return { ok: false, status: res.status, code, message: inspectionErrorText(code, json.error) };
+    return { ok: false, status: res.status, code, message: errorText(code, json.error) };
   }
-  return { ok: true, data: json.data as T };
+  return json.meta === undefined ? { ok: true, data: json.data as T } : { ok: true, data: json.data as T, meta: json.meta };
 }
 
 const base = (caseId: string) => `/api/cases/${caseId}/inspections`;
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
-export const listInspections = (caseId: string) => call<InspectionView[]>(base(caseId));
+export const listInspections = (caseId: string) => call<InspectionView[], InspectionListMeta>(base(caseId));
 
-export const createMoveIn = (caseId: string) =>
-  call<InspectionView>(base(caseId), { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ kind: 'move_in' }) });
+export const createInspection = (caseId: string, kind: InspectionKind) =>
+  call<InspectionView>(base(caseId), { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ kind }) }, (code, message) => inspectionErrorText(code, message, kind));
+
+export const createMoveIn = (caseId: string) => createInspection(caseId, 'move_in');
+
+const moveOutBase = (caseId: string) => `/api/cases/${caseId}/move-out`;
+
+/** 發起退租：案件從生效中進入退租中。 */
+export const startMoveOut = (caseId: string) =>
+  call<{ state: string }>(moveOutBase(caseId), { method: 'POST' }, (code, message) => moveOutActionErrorText('start', code, message));
+
+/** 取消退租：案件回到生效中。退租點交已送出時伺服器會拒絕。 */
+export const cancelMoveOut = (caseId: string) =>
+  call<{ state: string }>(`${moveOutBase(caseId)}/cancel`, { method: 'POST' }, (code, message) => moveOutActionErrorText('cancel', code, message));
+
+/** 記催告。只增不改。 */
+export const addDemandNotice = (caseId: string, inspectionId: string, notice: DemandNoticeInput) =>
+  call<{ view: InspectionView; noticeId: string }>(
+    `${base(caseId)}/${inspectionId}/demand-notices`,
+    { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(notice) },
+    (code, message) => inspectionErrorText(code, message, 'move_out'),
+  );
+
+/** 標記視為完成。所定期限是否相當由出租人自己判斷，伺服器只檢查期限已屆至。 */
+export const deemComplete = (caseId: string, inspectionId: string) =>
+  call<{ view: InspectionView; noticeId: string; caseAdvanced: boolean }>(
+    `${base(caseId)}/${inspectionId}/deem-complete`,
+    { method: 'POST' },
+    (code, message) => inspectionErrorText(code, message, 'move_out'),
+  );
 
 export const saveDraft = (caseId: string, inspectionId: string, patch: DraftPatch) =>
   call<InspectionView>(`${base(caseId)}/${inspectionId}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(patch) });

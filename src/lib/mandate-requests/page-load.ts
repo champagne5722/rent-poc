@@ -12,12 +12,22 @@ import type {
   MandateRequestLinkView,
   OwnerMandateRequest,
   PracticeMandateRequest,
+  PracticeRequestCase,
+  PracticeRequestPrincipal,
+  PracticeRequestUnitMark,
   OwnerUnitOptions,
 } from '../types';
 import { isWellFormedRequestCode } from './code';
 import { deleteTranscriptFiles } from './files';
 import { listManagerCandidates } from './decision-repository';
 import { getOwnerRequest, listOwnerRequests, listUnitOptions } from './owner-repository';
+import {
+  loadRequestCases,
+  loadRequestManagerCertificate,
+  loadRequestPrincipal,
+  loadRequestUnitMarks,
+  requestHasPrincipalData,
+} from './practice-detail-data';
 import { expireMandateRequests, getLinkView, getPracticeRequest, listPracticeRequests } from './repository';
 import { requestKindsFor } from './view';
 
@@ -81,10 +91,20 @@ export type RequestDetailLoad =
       request: PracticeMandateRequest;
       /** 目前身分是組織管理員：只有管理員能接受、不接受與結束。其他角色畫面只顯示說明。 */
       isAdmin: boolean;
+      /** 身分能擬約（admin 與 staff，動作 contract.draft_send）。viewer 畫面不放擬約的按鈕。 */
+      canDraft: boolean;
       /** 接受時能指派的管理人員。只有管理員、而且申請待業者接受時才讀，否則是空陣列。 */
       candidates: MandateManagerCandidate[];
       /** 已接受的申請指派的管理人員姓名。沒有或任職已不在清單時是 null。 */
       managerName: string | null;
+      /** 已接受的申請指派的管理人員的證書字號。沒有或申請已失效時是 null。 */
+      managerCertificateNo: string | null;
+      /** 每個租賃單位的建號與委託人的權利範圍（MIL-210 畫面段）。申請已接受或已完成才讀。 */
+      unitMarks: PracticeRequestUnitMark[];
+      /** 委託人（MIL-210 畫面段）。只有 admin、staff，而且申請已接受或已完成才讀。 */
+      principal: PracticeRequestPrincipal;
+      /** 業者組織自己主辦、來源是這份申請的案件。 */
+      cases: PracticeRequestCase[];
     }
   | {
       kind: 'owner';
@@ -134,7 +154,12 @@ export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> 
         const employments = await listOrgEmployments(tx);
         managerName = employments.find((employment) => employment.id === request.manager_employment_id)?.displayName ?? null;
       }
-      return { kind: 'practice', request, isAdmin, candidates, managerName };
+      const hasData = requestHasPrincipalData(request.status);
+      const unitMarks = hasData ? await loadRequestUnitMarks(tx, id) : [];
+      const managerCertificateNo = request.manager_employment_id && hasData ? await loadRequestManagerCertificate(tx, id) : null;
+      const principal = await loadRequestPrincipal(tx, id, { role: rc.role, status: request.status });
+      const cases = hasData ? await loadRequestCases(tx, id) : [];
+      return { kind: 'practice', request, isAdmin, canDraft: rc.role !== 'viewer', candidates, managerName, managerCertificateNo, unitMarks, principal, cases };
     });
   } catch (error) {
     if (error instanceof Forbidden) return { kind: 'forbidden' };

@@ -1084,6 +1084,33 @@ export interface PracticeRequestUnit {
   address: string;
 }
 
+/**
+ * 業者申請詳情的一個租賃單位的建號與委託人的權利範圍（registry.request_unit_marks，MIL-210 畫面段）。
+ * 只有委託人自己的應有部分，沒有其他共有人的資料。rights 是 null 表示未核對（沒有所有權部的舊物件）。
+ */
+export interface PracticeRequestUnitMark {
+  rental_unit_id: string;
+  building_no: string | null;
+  rights: RightsScope | null;
+}
+
+/** 業者申請詳情的委託人。只在身分是 admin 或 staff、而且申請已接受或已完成時才讀（讀一次寫一筆稽核）。 */
+export type PracticeRequestPrincipal =
+  /** 沒讀：身分是 viewer，或申請不是已接受、已完成。畫面不顯示委託人。 */
+  | { access: 'hidden' }
+  /** 讀不到：屋主還沒有同意資料告知、申請已失效，或舊的申請沒有送出者。三者不可區分。 */
+  | { access: 'unavailable' }
+  | { access: 'granted'; display_name: string; email: string };
+
+/** 業者組織自己主辦、來源是這份申請的案件（MIL-210 畫面段）。畫面用它判斷擬約按鈕要不要出現。 */
+export interface PracticeRequestCase {
+  id: string;
+  case_kind: StatutoryCaseKind;
+  state: string;
+  /** 包租案件的物件（業者組織的營運資料 ID）。委託管理案件是 null。 */
+  property_id: string | null;
+}
+
 /** 產生連結的回應（POST /api/mandate-requests，201）。碼與連結只在這一次回應出現，之後沒有地方能取回。 */
 export interface MandateRequestCreated extends PracticeMandateRequest {
   /** 站內路徑 /request/<碼>。畫面組成完整網址與 QR code。 */
@@ -1129,6 +1156,17 @@ export interface OwnerUnitOptions {
   states: Record<string, UnitOptionState>;
 }
 
+/**
+ * 屋主的申請上，「申請送出者資料告知」的狀態（MIL-210 畫面段，registry.owner_request_principal_notice）。
+ * - recorded：申請上已記下告知版本。業者要有它才讀得到委託人。還沒送出的申請一定是 false。
+ * - is_submitter：呼叫者是不是送出申請的人。還沒送出時是 null。舊的申請沒有記錄送出者，補同意的人會成為送出者，所以是 true。
+ * 補同意的按鈕只在 recorded 是 false 而且 is_submitter 是 true 時顯示。
+ */
+export interface OwnerPrincipalNotice {
+  recorded: boolean;
+  is_submitter: boolean | null;
+}
+
 /** 屋主端讀到的申請（GET /api/mandate-requests/[id]）。 */
 export interface OwnerMandateRequest {
   id: string;
@@ -1157,6 +1195,8 @@ export interface OwnerMandateRequest {
   consent_notice: { notice_type: string; version: number; title: string; text: string } | null;
   /** 申請走到哪一步（MIL-224）。只有屋主端有，業者端的申請沒有這個欄位。連結失效時是 null。 */
   progress: OwnerRequestStep | null;
+  /** 申請送出者資料告知的狀態（MIL-210 畫面段）。 */
+  principal_notice: OwnerPrincipalNotice;
 }
 
 /** 業者接受申請時能指派的管理人員（GET /api/mandate-requests/manager-candidates）。只回自己組織合格的人。 */

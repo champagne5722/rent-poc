@@ -1,0 +1,238 @@
+/* 修繕紀錄畫面的版型（MIL-133 畫面段）。顏色、間距、圓角一律引用 DESIGN.md 的 token。
+   窄於 48rem 時列表改成卡片，表單單欄，不橫向捲動。 */
+
+.panel {
+  max-inline-size: 100%;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.toolbarNote {
+  margin: 0;
+  color: var(--color-ink-muted);
+  max-inline-size: 40rem;
+}
+
+.toolbarActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+/* 桌面用表格，窄螢幕用卡片。兩份都在標記裡，用 CSS 切換，被隱藏的那份不進輔助技術。 */
+.tableView {
+  display: block;
+}
+
+.cardView {
+  display: none;
+}
+
+.cardList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.cardMeta {
+  color: var(--color-ink-muted);
+}
+
+.summary {
+  margin: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.stateCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xxs);
+}
+
+.stateNote {
+  color: var(--color-ink-muted);
+}
+
+/* 表單 */
+.formBody {
+  max-inline-size: 40rem;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  max-inline-size: 40rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  min-inline-size: 0;
+}
+
+.fieldLabel {
+  color: var(--color-ink);
+}
+
+.fieldError {
+  color: var(--color-semantic-error);
+}
+
+.fieldHint {
+  color: var(--color-ink-muted);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.errorSummary {
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+}
+
+/* 詳情 */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.sectionTitle {
+  margin: 0;
+}
+
+.sectionNote {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.longText {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+/* 照片 */
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photoItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  min-inline-size: 0;
+}
+
+.photoImage {
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+.photoCaption {
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.fileInput {
+  max-inline-size: 100%;
+  color: var(--color-ink);
+}
+
+.fileInput:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* 內部備註 */
+.noteList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.noteItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.failedList {
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+}
+
+@media (max-width: 48rem) {
+  .tableView {
+    display: none;
+  }
+
+  .cardView {
+    display: block;
+  }
+
+  .formGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
