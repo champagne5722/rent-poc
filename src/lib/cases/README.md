@@ -73,7 +73,7 @@
 
 | 狀態 | 輸入 → 下一狀態 |
 |---|---|
-| `draft` | `contract_sent` → `signing`；`register_paper_contract` → `active`；`abandon` → `aborted` |
+| `draft` | `contract_sent` → `signing`；`abandon` → `aborted` |
 | `signing` | `contract_completed` → `active`；`contract_declined`、`contract_voided` → `draft` |
 | `active` | `terminate_mandate`、`handover_effective` → `terminated`；`mandate_expired` → `expired` |
 | `terminated`、`expired`、`aborted` | 無 |
@@ -88,7 +88,7 @@
 - `handover_effective`：租賃案件只在業務類型是 `managed`，且狀態是 `active`、`move_out`、`settling` 時轉 `closed`（ADR-0024 決議 3）。事件是 `handed_over`，未結原因填移交包 ID。委託管理案件只從 `active` 轉 `terminated`，不再通知屋主，因為屋主已在移交流程中。
 - 委託管理案件的 `handover_effective`、`terminate_mandate`、`mandate_expired` 都產生 `close_mandatary_valid_period` 任務。`terminate_mandate` 與 `mandate_expired` 另外產生 `notify_mandator_handover`（P0-11 AC5）。
 - `handover_effective` 只在台灣日期大於等於 `effectiveDate` 時接受。
-- `contract_completed` 與 `register_paper_contract` 在委託管理案件產生 `link_managed_lease_cases` 任務（P0-11 AC3）。
+- `contract_completed` 在委託管理案件產生 `link_managed_lease_cases` 任務（P0-11 AC3）。
 
 ## `decideCaseCreation(input, now)`
 
@@ -112,7 +112,7 @@
 
 ### `new_management` 的檢查
 
-檢查 `mandator` 與 `mandatary` 非空且不相同，`validUntil` 是有效的 `YYYY-MM-DD` 或 `null`。主辦組織必須是執業主體組織（`host_org_not_allowed`），對應業別必須已驗證且有可簽章的專任管理人員（ADR-0030 決議 1）。屋主不上線時由業者上傳紙本契約書，主辦組織仍是業者（ADR-0029 決議 7）。
+檢查 `mandator` 與 `mandatary` 非空且不相同，`validUntil` 是有效的 `YYYY-MM-DD` 或 `null`。主辦組織必須是執業主體組織（`host_org_not_allowed`），對應業別必須已驗證且有可簽章的專任管理人員（ADR-0030 決議 1）。屋主不上線時走代辦申請，主辦組織仍是業者（ADR-0029 決議 7，2026-11-30 修訂）。
 
 ### `successor_lease` 的檢查
 
