@@ -141,6 +141,11 @@ export async function activateMandate(
     scopes: string[];
     /** 委託期間的最後一天（YYYY-MM-DD）。預設沒有期限。 */
     validUntil?: string | null;
+    /**
+     * 停在哪個階段（MIL-246）。預設 `active`：案件生效中、申請已完成。`signing` 停在全員簽完的前一刻：案件簽署中、
+     * 合約已簽完、申請仍是已接受，測試再用 `onContractOutcomeForCase` 走真正的完成路徑（案件轉生效、連結任務、申請轉已完成）。
+     */
+    stage?: 'active' | 'signing';
   },
 ): Promise<ActiveMandate> {
   const caseId = newUlid();
@@ -173,11 +178,13 @@ export async function activateMandate(
          VALUES ($1, $2, $3, $4, 'mandator', tstzrange(now() - interval '1 day', NULL, '[)'))`,
         [newUlid(), input.practiceOrgId, caseId, input.mandatorPartyId],
       );
-      await db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]);
+      await db.query(`UPDATE org.cases SET state = $2 WHERE id = $1`, [caseId, input.stage === 'signing' ? 'signing' : 'active']);
       await db.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [contractId]);
-      await db.query(`UPDATE registry.mandate_requests SET status = 'completed', contract_sent_at = coalesce(contract_sent_at, now()) WHERE id = $1`, [
-        input.granted.requestId,
-      ]);
+      if (input.stage !== 'signing') {
+        await db.query(`UPDATE registry.mandate_requests SET status = 'completed', contract_sent_at = coalesce(contract_sent_at, now()) WHERE id = $1`, [
+          input.granted.requestId,
+        ]);
+      }
     } finally {
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     }

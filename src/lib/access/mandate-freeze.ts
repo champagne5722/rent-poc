@@ -15,10 +15,10 @@ import type { CaseActionRule } from './actions/rules';
  * 委託無效時仍然允許主辦組織執行的寫入動作。
  *
  * - `case.close`：結算中的案件仍要能結案（MIL-243）。
- * - `case.release`：結束案件（委託結束後的租賃案件那張票，之後才會加入動作表）。
+ * - `case.release`：結束此案件（MIL-246）。委託無效的案件主辦組織的管理員也要能結束。
  *
- * 這裡存動作 ID 字串，不用 `ActionId` 型別：`case.release` 還不在動作表。
- * 動作加入動作表後，不必再改這裡。`decide-access.test.ts` 檢查清單裡已在動作表的動作都是寫入動作。
+ * 這裡存動作 ID 字串，不用 `ActionId` 型別，讓清單不依賴動作表的載入順序。
+ * `decide-access.test.ts` 檢查清單裡的動作都在動作表，而且都是寫入動作。
  * 讀取動作不需要列在這裡，凍結只管寫入。
  */
 export const MANDATE_FREEZE_EXEMPT_ACTIONS: ReadonlySet<string> = new Set(['case.close', 'case.release']);

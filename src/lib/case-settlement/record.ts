@@ -1,6 +1,6 @@
 import { appendAudit } from '../audit';
 import { getDepositBalance } from '../case-ledger';
-import { dispatch, getCase } from '../case-store';
+import { dispatch, getCase, hasValidMandate } from '../case-store';
 import { MOVE_OUT_CLOSE_FIXED_FACTS } from '../inspection-records/case-advance';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
@@ -15,8 +15,10 @@ import {
 // 記錄系統外結算並結案（MIL-243，事實檔 2.3）。一個動作做兩件事：寫一筆系統外結算紀錄，並呼叫 dispatch(close)。
 // 結案事件、結算紀錄與稽核事件在呼叫端的同一個交易，任一失敗一起回滾。
 //
-// 呼叫端必須先 authorize('case.close', ...)，而且確認通過的是主辦組織的路徑（grant.via 是 host_org）。
-// 這個函式不檢查權限，只檢查案件的事實。資料庫的觸發器 org.case_settlements_before_insert 再檢查一次：
+// 呼叫端必須先 authorize('case.close', ...)。兩條路徑（MIL-246）：主辦組織的人員（`path` 是 host_org），
+// 與委託已無效後的屋主（`path` 是 case_member，走 withCaseMemberTx，寫入的是案件所在組織的表）。
+// 這個函式不檢查權限，只檢查案件的事實。屋主路徑多檢查一條：案件必須是代管租賃案件，而且委託已無效
+// （`registry.on_behalf_mandate` 回零列）。判定必須在案件所在的組織內做，授權當下屋主的交易還沒有組織脈絡。資料庫的觸發器 org.case_settlements_before_insert 再檢查一次：
 // 案件是租賃案件、正在結算中、結算日不晚於今天、記錄人是目前的使用者、包租案件底下沒有未結束的轉租案件。
 //
 // 押金餘額不是 0 時仍然結案。沿用 decideClose：事件放固定原因，dispatch 另寫 case.unsettled_close 稽核。只讀餘額，不寫任何台帳。
@@ -72,6 +74,11 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
   if (!kase) return { ok: false, failure: { reason: 'not_found' } };
   if (kase.kind !== 'lease') return { ok: false, failure: { reason: 'not_applicable' } };
   if (kase.state !== 'settling') return { ok: false, failure: { reason: 'wrong_state' } };
+  if (input.path === 'case_member') {
+    // 屋主只能結自己的代管租賃案件，而且委託已無效。授權已擋過，這裡是防禦：函式不信任呼叫端
+    if (kase.caseKind !== 'lease' || kase.businessType !== 'managed') return { ok: false, failure: { reason: 'not_found' } };
+    if (await hasValidMandate(tx, input.caseId)) return { ok: false, failure: { reason: 'mandate_still_valid' } };
+  }
   if (input.settledOn > (await todayInTaipeiFromDb(tx))) return { ok: false, failure: { reason: 'settled_on_in_future' } };
   if (kase.caseKind === 'master_lease') {
     const open = await openSubleases(tx, input.caseId);
