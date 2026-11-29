@@ -234,11 +234,37 @@
   color: var(--color-ink-muted);
 }
 
-.certificateSlot {
-  padding: var(--space-sm) var(--space-md);
-  border: 1px dashed var(--color-hairline-strong);
+/* 點交證明區塊（MIL-138 畫面段）。一個區塊，細框，不放卡片套卡片 */
+.certificate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--color-hairline);
   border-radius: var(--radius-md);
-  color: var(--color-ink-muted);
+}
+
+.certificateSend {
+  padding-block-start: var(--space-sm);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.certificateReason {
+  display: block;
+}
+
+.reasonList,
+.signerList {
+  margin: 0;
+  padding-inline-start: var(--space-md);
+}
+
+.reasonList {
+  list-style: disc;
+}
+
+.signerList {
+  list-style: decimal;
 }
 
 .lifecycle {

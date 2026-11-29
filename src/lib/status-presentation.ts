@@ -7,6 +7,7 @@
 import type { StatutoryCaseKind } from './cases/case-kind';
 import type { CaseState } from './cases/transitions';
 import type { HandoverState } from './handover/transitions';
+import type { CertificateState } from './inspection-certificates/types';
 import type { DocumentCheckResult, OwnershipItemStatus } from './ownership/review-status';
 import type { LicensePhase } from './practice-entities/applicant';
 import type { QueueStatus } from './practice-entities/queue-status';
@@ -18,6 +19,7 @@ import type { PeriodStatus } from './receivables';
 import { signerRoleTitle, type ContractType } from './labels';
 import {
   CONTRACT_STATUS_LABELS,
+  type CoOwnerConsentStatus,
   type ContractStatus,
   type MandateRequestStatus,
   type PropertyStage,
@@ -70,6 +72,10 @@ export interface StatusValues {
   leaseAuthority: AuthorityStatus;
   /** 委託管理申請與住宅包租申請的狀態（MIL-206）。值是讀取時判定的狀態，含依期限判定的已失效。 */
   mandateRequest: MandateRequestStatus;
+  /** 共有人同意書的狀態（MIL-227）。營運者端與屋主端共用。已失效是通過之後共有人撤回同意。 */
+  coOwnerConsent: CoOwnerConsentStatus;
+  /** 點交證明的狀態（MIL-138）。失效的原因（拒簽、撤回、作廢）另寫在 labels/certificate-labels.ts，不拆成狀態。 */
+  inspectionCertificate: CertificateState;
 }
 export type StatusKind = keyof StatusValues;
 export type StatusValueOf<K extends StatusKind> = StatusValues[K];
@@ -217,6 +223,19 @@ const PRESENTATION: { [K in StatusKind]: Record<StatusValues[K], StatusView> } =
     ended: { label: '已結束', tone: 'neutral' },
     completed: { label: '已完成', tone: 'success' },
     expired: { label: '已失效', tone: 'warning' },
+  },
+  coOwnerConsent: {
+    pending_review: { label: '待核對', tone: 'progress' },
+    verified: { label: '已通過', tone: 'success' },
+    rejected: { label: '已退回', tone: 'warning' },
+    ended: { label: '已失效', tone: 'warning' },
+    withdrawn: { label: '已撤下', tone: 'neutral' },
+  },
+  inspectionCertificate: {
+    generated: { label: '待送簽', tone: 'neutral' },
+    signing: { label: '簽署中', tone: 'progress' },
+    completed: { label: '已完成', tone: 'success' },
+    lapsed: { label: '已失效', tone: 'warning' },
   },
 };
 

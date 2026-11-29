@@ -29,12 +29,6 @@ export interface NewCaseParams {
   requestId?: string;
 }
 
-/**
- * 委託管理合約的暫時入口（MIL-209 決定 6）。委託管理合約不綁單一物件，從物件建立屬於 MIL-212。
- * 在那之前保留原本的建立方式：精靈用 `kind=management` 且不帶 `property`，建立草稿走舊路徑。
- */
-export const MANAGEMENT_ENTRY_HREF = `${NEW_CASE_PATH}?kind=management`;
-
 /** 組出精靈的入口網址。包租案件有來源申請時，帶 `request`（MIL-210 畫面段）。 */
 export function newCaseHref(propertyId: string, kind: PropertyCaseKind, requestId?: string): string {
   const query = new URLSearchParams({ property: propertyId, kind });
@@ -62,7 +56,7 @@ const firstOf = (value: RawParam): string | undefined => (Array.isArray(value) ?
 
 /**
  * 解析精靈的入口參數。沒帶、格式錯誤、案件種類不認得都回 null，呼叫端導到物件列表。
- * 委託管理案件不綁單一物件，不走這個入口（它的案件種類不在 `PROPERTY_CASE_KINDS`）。
+ * 委託管理案件不綁單一物件，不走這個入口（它的案件種類不在 `PROPERTY_CASE_KINDS`），業者從已接受的申請建立。
  * 物件看不看得到由伺服端判斷，這裡只檢查格式。
  */
 export function parseNewCaseParams(raw: { property?: RawParam; kind?: RawParam; request?: RawParam }): NewCaseParams | null {
@@ -73,11 +67,6 @@ export function parseNewCaseParams(raw: { property?: RawParam; kind?: RawParam; 
   const requestId = firstOf(raw.request);
   if (kind === 'master_lease' && isUlid(requestId)) return { propertyId, kind, requestId };
   return { propertyId, kind };
-}
-
-/** 是委託管理合約的暫時入口：`kind=management` 而且沒有 `property`。帶了 `property` 的組合不合法，導到物件列表。 */
-export function isManagementEntry(raw: { property?: RawParam; kind?: RawParam }): boolean {
-  return firstOf(raw.kind) === 'management' && firstOf(raw.property) === undefined;
 }
 
 /** 入口按鈕的文字，案件種類的名稱取自狀態呈現表。例：「建立租賃案件」。 */

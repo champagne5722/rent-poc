@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Flex } from 'antd';
 import EmptyState from '@/components/page/EmptyState';
 import type { CaseMemberRecord } from '@/lib/case-store/types';
@@ -17,7 +17,8 @@ import InspectionDraftForm from './InspectionDraftForm';
 import InspectionReadView from './InspectionReadView';
 import InspectionSupplementForm from './InspectionSupplementForm';
 import MoveOutDemandActions from './MoveOutDemandActions';
-import { awaitsCertificate } from './move-out-view';
+import InspectionCertificateSection from './InspectionCertificateSection';
+import { awaitsCertificate, hasCertificate } from './move-out-view';
 import { createInspection, listInspections } from './inspection-api';
 import styles from './inspection.module.css';
 
@@ -30,7 +31,7 @@ export interface CaseInspectionPanelProps {
   caseId: string;
   caseKind: string;
   caseState: string;
-  /** 租賃案件的業務類型（自管或代管）。退租點交用它判斷確認後要不要等點交證明。 */
+  /** 租賃案件的業務類型（自管或代管）。用它判斷案件有沒有點交證明，與退租點交確認後要不要等點交證明。入住與退租都要傳。 */
   businessType?: string | null;
   canWrite: boolean;
   members: readonly Pick<CaseMemberRecord, 'partyId' | 'displayName' | 'relation' | 'validUntil'>[];
@@ -102,8 +103,6 @@ export interface InspectionPanelBodyProps extends CaseInspectionPanelProps {
   onCreate: () => void | Promise<void>;
   onChanged: (view: InspectionView | null) => void;
   onReload: () => Promise<void>;
-  /** 退租點交確認後要等點交證明時，顯示在提示下方的位置。MIL-138 畫面段放證明的狀態。 */
-  certificateSlot?: ReactNode;
   /** 測試用：指定台北時間的今天。 */
   today?: string;
 }
@@ -123,7 +122,6 @@ export function InspectionPanelBody({
   onCreate,
   onChanged,
   onReload,
-  certificateSlot,
   today,
 }: InspectionPanelBodyProps) {
   if (load.status === 'loading') {
@@ -179,7 +177,10 @@ export function InspectionPanelBody({
         members={members}
         caseState={caseState}
         awaitsCertificate={kind === 'move_out' && awaitsCertificate(caseKind, businessType)}
-        certificateSlot={certificateSlot}
+        hasCertificate={hasCertificate(caseKind, businessType)}
+        certificateSlot={
+          <InspectionCertificateSection caseId={caseId} inspectionId={record.id} kind={kind} caseKind={caseKind} caseState={caseState} canWrite={canWrite} />
+        }
         demandActions={showDemandActions ? <MoveOutDemandActions caseId={caseId} view={view} onChanged={onChanged} today={today} /> : undefined}
       />
       {canWrite && record.state !== 'draft' && <InspectionSupplementForm caseId={caseId} inspectionId={record.id} onAdded={onReload} />}

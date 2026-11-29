@@ -7,12 +7,13 @@ import ListPage from '@/components/page/ListPage';
 import StatusTag from '@/components/StatusTag';
 import { practitionerTitle, statutoryTitle, type LicenseKind } from '@/lib/labels';
 import { ownershipItemStatus } from '@/lib/ownership/review-status';
-import { claimedKeyText, formatWaiting, isBacklogged, queueTypeLabel, resolutionLabel } from '@/lib/practice-entities/display';
+import { claimedKeyText, formatWaiting, isBacklogged, queueTypeLabel, resolutionLabel, reviewHref } from '@/lib/practice-entities/display';
 import type { QueueItem } from '@/lib/practice-entities/desk';
 
 // 審核台佇列（MIL-109、MIL-180，GLOSSARY「審核台」）：平台營運者處理待核對項目。列表頁版型，資料由 server component 載入。
 // 待核對的最久的在前，附等待時間與狀態標籤。非出租權源項目等待超過 3 日標警示（ADR-0017 決議 12 的積壓門檻，假設）。
 // 出租權源項目（MIL-201）：等待時間只算週一到週五，超過 1 個工作日標警示，兩項都相符卻停住的項目標「待處理」，核對畫面在 /desk/ownership/[id]。
+// 共有人同意書項目（MIL-227）：核對畫面在 /desk/co-owner-consents/[id]，連結直接指過去。
 // 只有平台營運者身分開得了。權限在 server component 與 /api/desk/* 的 route 判斷，其他身分看到的是切換身分的提示。
 
 type Status = 'open' | 'resolved';
@@ -24,9 +25,6 @@ function describeKinds(item: QueueItem): string {
   const kinds: LicenseKind[] = item.summary.kind ? [item.summary.kind] : (item.summary.kinds ?? []);
   return kinds.map((k) => statutoryTitle(k)).join('、') || '—';
 }
-
-/** 出租權源項目有自己的核對畫面，其餘項目走 /desk/items/[id]。 */
-const reviewHref = (item: QueueItem): string => (item.type === 'leasing_authority' ? `/desk/ownership/${item.id}` : `/desk/items/${item.id}`);
 
 /** 狀態欄：出租權源項目有自己的狀態（待處理、超過 1 個工作日），其餘項目只有待核對與已結案。 */
 function statusOf(item: QueueItem) {

@@ -1,0 +1,63 @@
+// 系統外結算紀錄的型別（MIL-243）。業者在系統外結算與返還押金，回系統記一筆紀錄，案件就結案。
+// 這是結算節點的第一種完成方式。之後金流接同一個節點時，在 SETTLEMENT_METHODS 加一個值，不另開第二張表。
+
+export const SETTLEMENT_METHODS = ['external'] as const;
+export type SettlementMethod = (typeof SETTLEMENT_METHODS)[number];
+
+/** 備註的字數上限（字元，與資料庫 char_length 一致）。 */
+export const SETTLEMENT_NOTE_MAX = 500;
+
+/**
+ * 押金餘額不是 0 時結案的固定原因。寫進案件事件，事件寫入後刪不掉（ADR-0019 決議 5），
+ * 所以不放使用者輸入。備註只存在 org.case_settlements。
+ */
+export const SETTLEMENT_UNSETTLED_REASON = '押金餘額不是 0，業者已在系統外結算';
+
+/** 已寫入的紀錄。給畫面用，不含證明檔的 key 與雜湊。 */
+export interface SettlementRecord {
+  id: string;
+  caseId: string;
+  method: SettlementMethod;
+  /** 結算日，台北日期 YYYY-MM-DD。 */
+  settledOn: string;
+  note: string;
+  hasEvidence: boolean;
+  evidenceName: string | null;
+  evidenceContentType: string | null;
+  /** 記錄的時間，ISO 8601。 */
+  recordedAt: string;
+}
+
+/** 證明檔在 FileStore 的位置與雜湊。寫入前由 route 在交易外寫好檔再傳進來。 */
+export interface SettlementEvidenceInput {
+  objectKey: string;
+  sha256: string;
+  fileName: string;
+  contentType: string;
+}
+
+export interface RecordSettlementInput {
+  caseId: string;
+  method: SettlementMethod;
+  /** YYYY-MM-DD，必須是存在的日期。 */
+  settledOn: string;
+  note: string;
+  evidence: SettlementEvidenceInput | null;
+  /** 記錄的人，必須等於目前請求的使用者（資料庫觸發器再檢查一次）。 */
+  actorPartyId: string;
+}
+
+export type SettlementFailure =
+  /** 案件不存在，或看不到。 */
+  | { reason: 'not_found' }
+  /** 委託管理案件沒有結算。 */
+  | { reason: 'not_applicable' }
+  /** 案件不在結算中。 */
+  | { reason: 'wrong_state' }
+  | { reason: 'settled_on_in_future' }
+  /** 包租案件底下有未結束的轉租案件。ID 都是主辦組織自己的案件，最多列 100 筆，total 是全部的筆數。 */
+  | { reason: 'open_subleases'; subleaseCaseIds: string[]; total: number };
+
+export type RecordSettlementResult =
+  | { ok: true; record: SettlementRecord; unsettledDeposit: boolean }
+  | { ok: false; failure: SettlementFailure };

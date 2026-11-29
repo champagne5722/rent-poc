@@ -5,6 +5,7 @@ import { App as AntApp } from 'antd';
 import { describe, expect, it, vi } from 'vitest';
 import type { InspectionDemandNotice, InspectionSupplement, InspectionView } from '@/lib/inspection-records/types';
 import type { HandoverComparison } from '@/lib/tenancy-records/compare';
+import { CERTIFICATE_TEXT } from '@/lib/labels/certificate-labels';
 import { INSPECTION_ERROR_TEXT, INSPECTION_TEXT, MOVE_OUT_TEXT } from '@/lib/labels/inspection-labels';
 import { InspectionPanelBody, type PanelLoad } from './CaseInspectionPanel';
 import { MoveOutPanelBody, type MoveOutPanelBodyProps } from './CaseMoveOutPanel';
@@ -423,8 +424,7 @@ describe('確認之後', () => {
   ])('%s案件仍在退租中：寫「等待點交證明完成後，案件進入結算中」，留點交證明的位置，沒有結算按鈕', (_name, kind) => {
     const html = render(ready([confirmed]), kind);
     expect(html).toContain('點交已確認。等待點交證明完成後，案件進入結算中');
-    expect(html).toContain(MOVE_OUT_TEXT.certificateSlotTitle);
-    expect(html).toContain(MOVE_OUT_TEXT.certificateSlotDetail);
+    expect(html).toContain(`>${CERTIFICATE_TEXT.title}<`);
     expect(html).not.toContain(INSPECTION_TEXT.confirmedTitle);
     expect(buttons(html).some((b) => b.includes('結算'))).toBe(false);
   });
@@ -433,12 +433,13 @@ describe('確認之後', () => {
     const html = render(ready([confirmed]), { caseKind: 'lease', businessType: 'self_managed' });
     expect(html).toContain(INSPECTION_TEXT.confirmedTitle);
     expect(html).not.toContain('等待點交證明');
-    expect(html).not.toContain(MOVE_OUT_TEXT.certificateSlotTitle);
+    expect(html).not.toContain(`>${CERTIFICATE_TEXT.title}<`);
   });
 
-  it('案件已進入結算中：不再寫等待點交證明，沒有寫入控制項', () => {
+  it('案件已進入結算中：不再寫等待點交證明，點交證明區塊仍然顯示（完成的狀態與下載），沒有寫入控制項', () => {
     const html = render(ready([confirmed], false), { caseKind: 'lease', businessType: 'managed', caseState: 'settling' });
     expect(html).not.toContain('等待點交證明');
+    expect(html).toContain(`>${CERTIFICATE_TEXT.title}<`);
     expect(buttons(html)).toEqual([]);
   });
 

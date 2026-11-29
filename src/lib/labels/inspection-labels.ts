@@ -265,8 +265,6 @@ export const MOVE_OUT_TEXT = {
   deemedDetail: '案件已進入結算中。',
   // 確認之後
   awaitCertificateTitle: '點交已確認。等待點交證明完成後，案件進入結算中',
-  certificateSlotTitle: '點交證明',
-  certificateSlotDetail: '點交證明完成後，這裡會顯示證明的狀態。',
   settlingNote: '案件已進入結算中。',
   // 逐列對照
   comparisonTitle: '與入住點交對照',

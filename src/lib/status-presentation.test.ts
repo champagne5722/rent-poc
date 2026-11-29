@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HANDOVER_STATES } from './handover/transitions';
+import { CERTIFICATE_STATES } from './inspection-certificates/types';
 import { STATUTORY_CASE_KINDS } from './cases/case-kind';
 import { LEASE_CASE_STATES, MANAGEMENT_CASE_STATES } from './cases/transitions';
 import { DOCUMENT_CHECK_RESULTS, OWNERSHIP_ITEM_STATUSES } from './ownership/review-status';
@@ -35,7 +36,9 @@ const SOURCES: { [K in StatusKind]: readonly StatusValueOf<K>[] } = {
   credentialState: ['pending', 'verified', 'lapsed'],
   leaseState: ['vacant', 'draft', 'signing', 'active', 'move_out', 'settling'],
   leaseAuthority: ['verified', 'pending', 'failed', 'expired'],
+  coOwnerConsent: ['pending_review', 'verified', 'rejected', 'ended', 'withdrawn'],
   mandateRequest: ['pending_owner', 'pending_practice', 'accepted', 'declined', 'withdrawn', 'ended', 'completed', 'expired'],
+  inspectionCertificate: CERTIFICATE_STATES,
 };
 
 describe('狀態呈現表：每個狀態值都有名稱與色調', () => {
@@ -123,6 +126,11 @@ describe('狀態呈現表：名稱與色調對照（預期值取自 GLOSSARY 與
     ['leaseState', 'signing', '簽約中', 'progress'],
     ['leaseAuthority', 'pending', '待驗證', 'warning'],
     ['leaseAuthority', 'expired', '已失效', 'error'],
+    // 點交證明（MIL-138）：簽署中與合約的簽署中同名同色
+    ['inspectionCertificate', 'generated', '待送簽', 'neutral'],
+    ['inspectionCertificate', 'signing', '簽署中', 'progress'],
+    ['inspectionCertificate', 'completed', '已完成', 'success'],
+    ['inspectionCertificate', 'lapsed', '已失效', 'warning'],
   ] as const)('%s %s：%s、%s', (kind, value, label, tone) => {
     expect(statusPresentation(kind, value as never)).toEqual({ label, tone });
   });

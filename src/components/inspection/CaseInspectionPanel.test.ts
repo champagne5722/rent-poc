@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { App as AntApp } from 'antd';
 import { describe, expect, it, vi } from 'vitest';
 import type { InspectionPhoto, InspectionSupplement, InspectionView } from '@/lib/inspection-records/types';
+import { CERTIFICATE_TEXT } from '@/lib/labels/certificate-labels';
 import { INSPECTION_ERROR_TEXT, INSPECTION_TEXT } from '@/lib/labels/inspection-labels';
 import { InspectionPanelBody, type InspectionPanelBodyProps, type PanelLoad } from './CaseInspectionPanel';
 
@@ -285,6 +286,34 @@ describe('已確認與補充紀錄', () => {
 
   it('沒有補充紀錄時顯示空說明', () => {
     expect(render(ready(view('confirmed')))).toContain(INSPECTION_TEXT.supplementsEmpty);
+  });
+});
+
+describe('點交證明區塊（MIL-138 畫面段）：入住點交也放，條件是點交紀錄已確認而且案件有點交證明', () => {
+  const certificateHeading = `>${CERTIFICATE_TEXT.title}<`;
+  it.each([
+    ['租賃代管', { caseKind: 'lease', businessType: 'managed' }],
+    ['包租', { caseKind: 'master_lease', businessType: null }],
+    ['轉租', { caseKind: 'sublease', businessType: null }],
+  ])('%s案件的入住點交已確認：顯示區塊，不看案件狀態', (_name, kind) => {
+    expect(render(ready(view('confirmed')), kind)).toContain(certificateHeading);
+    expect(render(ready(view('confirmed')), { ...kind, caseState: 'settling' })).toContain(certificateHeading);
+  });
+
+  it('租賃自管案件：沒有區塊，也沒有按鈕', () => {
+    const html = render(ready(view('confirmed')), { caseKind: 'lease', businessType: 'self_managed' });
+    expect(html).not.toContain(certificateHeading);
+    expect(html).not.toContain(CERTIFICATE_TEXT.generate);
+  });
+
+  it('沒有業務類型的租賃案件：不猜，沒有區塊', () => {
+    expect(render(ready(view('confirmed')), { caseKind: 'lease', businessType: null })).not.toContain(certificateHeading);
+  });
+
+  it('點交紀錄還沒確認：沒有區塊', () => {
+    const managed = { caseKind: 'lease', businessType: 'managed' };
+    expect(render(ready(view('pending_lessee_confirmation')), managed)).not.toContain(certificateHeading);
+    expect(render(ready(view('draft')), managed)).not.toContain(certificateHeading);
   });
 });
 

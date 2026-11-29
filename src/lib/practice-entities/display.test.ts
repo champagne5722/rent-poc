@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { claimedKeyText, formatWaiting, isBacklogged, phaseView, queueTypeLabel, resolutionLabel, stateLabel } from './display';
+import { claimedKeyText, formatWaiting, isBacklogged, phaseView, queueTypeLabel, resolutionLabel, reviewHref, stateLabel } from './display';
 
 describe('formatWaiting：審核佇列的等待時間', () => {
   it.each([
@@ -67,5 +67,18 @@ describe('撞號項目的顯示（MIL-144）', () => {
   it('參照表查不到名稱時退回編碼', () => {
     expect(claimedKeyText(key, null)).toBe('A 02 0021　建號 01234-000');
     expect(claimedKeyText(key, { cityName: null, townName: null, sectionName: null, sectionSubName: null })).toBe('A 02 0021　建號 01234-000');
+  });
+});
+
+describe('共有人同意書項目的顯示（MIL-227）', () => {
+  it('類型標籤與屋主撤下的結案原因', () => {
+    expect(queueTypeLabel('co_owner_consent')).toBe('共有人同意書');
+    expect(resolutionLabel('withdrawn')).toBe('屋主已撤下');
+  });
+
+  it('佇列連結：出租權源與共有人同意書直接指到自己的核對畫面，其餘走 /desk/items', () => {
+    expect(reviewHref({ type: 'co_owner_consent', id: 'C1' })).toBe('/desk/co-owner-consents/C1');
+    expect(reviewHref({ type: 'leasing_authority', id: 'L1' })).toBe('/desk/ownership/L1');
+    expect(reviewHref({ type: 'license', id: 'X1' })).toBe('/desk/items/X1');
   });
 });

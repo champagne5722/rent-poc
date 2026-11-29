@@ -153,7 +153,7 @@ MIL-200 刪掉了 `selecting`。
 
 - 專任判定在資料庫內，與寫入同一個函式呼叫。別家的任職事實只在函式內部讀取，不回給呼叫者，也不回給應用程式。
 - `registry.exclusivity_verdict` 是內部函式，不授權給 `app_rw`。只有 `submit_practitioner` 與 `create_employment` 呼叫它。
-- `submit_practitioner` 在呼叫者目前執業主體還沒有未結束的任職時判定（第一次登錄，或舊任職失效後換證）。被阻擋時什麼都不寫，回傳 `outcome = 'blocked'`。
+- `submit_practitioner` 在兩種時機判定：呼叫者目前執業主體還沒有未結束的任職（第一次登錄，或舊任職失效後換證），以及補件改了證號（0117，MIL-188）。被阻擋時什麼都不寫，回傳 `outcome = 'blocked'`。補件改證號而且結論是要求同意書時，同一個交易把這張證書的待驗證任職設成 `consent_required`，回傳 `consent_required = true`。
 - `create_employment` 在建立任職前判定。被阻擋時回傳 `outcome = 'blocked'`。經紀人員在別家已有已驗證在職時，`consent_required` 為 true。
 - 阻擋用回傳值表示，不用例外。例外會讓同一個交易回滾，應用程式在同一個交易寫的稽核事件（`rule.full_time_block`、`rule.full_time_notice`）也會消失。稽核事件寫在宣稱方組織的鏈。
 - 「今天」取資料庫的台灣日期。函式不收日期參數，因為呼叫者能指定日期，就能用二分法從阻擋與否推出別家任職的起訖日。

@@ -5,6 +5,12 @@
   white-space: nowrap;
 }
 
+/* 單位編號可能很長，窄螢幕的卡片必須能換行，不得撐出水平捲動（320 CSS px） */
+.unitMeta {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 /* 頁首：單位組與金額組，寬度不足時換列 */
 .stats {
   display: flex;

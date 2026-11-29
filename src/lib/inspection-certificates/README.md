@@ -74,6 +74,7 @@ MIL-138 段二，依據 ADR-0051 決議 1、2、4、5、11，租賃住宅市場�
 | `GET /certificates/[certId]` | 讀一列 |
 | `GET /certificates/[certId]/pdf` | 尚未送簽的證明的 PDF 預覽 |
 | `POST /certificates/[certId]/check` | 送簽前檢查，不送簽。200 `{ data: { ok, sendable, reasons, notices, signers } }` |
+| `GET /certificates/[certId]/practitioner-options` | 專任管理人員的候選清單（MIL-138 畫面段）。200 `{ data: SeatOptions }`。只有主辦組織，只有尚未送簽的證明（其他狀態 409 `wrong_state`） |
 | `POST /certificates/[certId]/send` | 送簽。body `{ practitioner?: { entityId, practitionerId, partySignerId? } }`。檢查不通過回 400 `{ error, reasons }` |
 | `POST /certificates/[certId]/void` | 簽署中：撤回。尚未送簽：作廢。已完成或已失效：409 |
 | `GET /certificates/[certId]/signed-pdf` | 已簽 PDF。主辦組織走簽署模組，別的組織的屋主走 FileStore 並核對 SHA-256 |

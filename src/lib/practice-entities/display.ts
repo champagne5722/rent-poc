@@ -40,6 +40,13 @@ const QUEUE_TYPES: Record<string, string> = {
 
 export const queueTypeLabel = (type: string): string => QUEUE_TYPES[type] ?? type;
 
+/** 審核項目的核對畫面網址。出租權源與共有人同意書有自己的畫面（MIL-201、MIL-227），其餘走 /desk/items/[id]。 */
+export function reviewHref(item: { type: string; id: string }): string {
+  if (item.type === 'leasing_authority') return `/desk/ownership/${item.id}`;
+  if (item.type === 'co_owner_consent') return `/desk/co-owner-consents/${item.id}`;
+  return `/desk/items/${item.id}`;
+}
+
 const RESOLUTIONS: Record<string, string> = {
   match: '相符',
   mismatch: '不符',
@@ -48,6 +55,8 @@ const RESOLUTIONS: Record<string, string> = {
   claim_to_claimant: '改歸認領方',
   claim_keep_registrant: '維持原登錄者',
   superseded: '已被取代',
+  // 共有人同意書的屋主撤下（MIL-227）：項目結案，沒有營運者的判定
+  withdrawn: '屋主已撤下',
 };
 
 export const resolutionLabel = (resolution: string | null): string => (resolution ? (RESOLUTIONS[resolution] ?? resolution) : '');

@@ -20,6 +20,11 @@ export interface CertificateSeedOptions {
   /** 合約的甲方與乙方欄位。轉租與包租案件的業者一方要與登錄的當事人簽署人一致。 */
   landlord?: { name: string; email: string };
   tenant?: { name: string; email: string };
+  /**
+   * 案件與合約已經建好（例如走 POST /api/contracts 建的租賃代管案件）：不建案件、合約與出租人成員，
+   * 只補承租人與點交紀錄。案件與合約由呼叫端保證完成。
+   */
+  existing?: { caseId: string; contractId: string };
 }
 
 export interface CertificateCaseSeed {
@@ -39,34 +44,36 @@ const CONTRACT_TYPES: Record<CertificateCaseVariant, string> = { managed: 'lease
 
 export async function seedCertificateCase(kit: RouteDb, opts: CertificateSeedOptions = {}): Promise<CertificateCaseSeed> {
   const variant = opts.variant ?? 'managed';
-  const caseId = newUlid();
-  const contractId = newUlid();
+  const caseId = opts.existing?.caseId ?? newUlid();
+  const contractId = opts.existing?.contractId ?? newUlid();
   const recordId = newUlid();
   const lessees: Record<string, string> = {};
   const lesseeList = opts.lessees ?? [{ email: 'lessee1@example.com', name: '王大同' }];
   await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
-    const [kind, businessType, caseKind] = CASE_COLUMNS[variant].split(', ');
-    await tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, ${caseKind === 'NULL' ? '' : 'case_kind,'} title)
-       VALUES ($1, $2, ${kind}, $3, ${businessType}, ${caseKind === 'NULL' ? '' : `${caseKind},`} '信義路三段 3 樓')`,
-      [caseId, kit.orgA, opts.state ?? 'active'],
-    );
-    await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, contract_type, status, fields) VALUES ($1, $2, $3, $4, 'completed', $5::jsonb)`, [
-      contractId,
-      kit.orgA,
-      caseId,
-      CONTRACT_TYPES[variant],
-      JSON.stringify({
-        landlordName: opts.landlord?.name ?? '林屋主',
-        landlordEmail: opts.landlord?.email ?? 'owner@example.com',
-        tenantName: opts.tenant?.name ?? lesseeList[0].name,
-        tenantEmail: opts.tenant?.email ?? lesseeList[0].email,
-        equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
-      }),
-    ]);
-    await tx.query(`UPDATE org.cases SET current_contract_id = $2 WHERE id = $1`, [caseId, contractId]);
-    await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '路由測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
-    await insertCaseMember(tx, caseId, { partyId: TEST_PARTY_ID, relation: 'lessor' }, PAST);
+    if (!opts.existing) {
+      const [kind, businessType, caseKind] = CASE_COLUMNS[variant].split(', ');
+      await tx.query(
+        `INSERT INTO org.cases (id, org_id, kind, state, business_type, ${caseKind === 'NULL' ? '' : 'case_kind,'} title)
+         VALUES ($1, $2, ${kind}, $3, ${businessType}, ${caseKind === 'NULL' ? '' : `${caseKind},`} '信義路三段 3 樓')`,
+        [caseId, kit.orgA, opts.state ?? 'active'],
+      );
+      await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, contract_type, status, fields) VALUES ($1, $2, $3, $4, 'completed', $5::jsonb)`, [
+        contractId,
+        kit.orgA,
+        caseId,
+        CONTRACT_TYPES[variant],
+        JSON.stringify({
+          landlordName: opts.landlord?.name ?? '林屋主',
+          landlordEmail: opts.landlord?.email ?? 'owner@example.com',
+          tenantName: opts.tenant?.name ?? lesseeList[0].name,
+          tenantEmail: opts.tenant?.email ?? lesseeList[0].email,
+          equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
+        }),
+      ]);
+      await tx.query(`UPDATE org.cases SET current_contract_id = $2 WHERE id = $1`, [caseId, contractId]);
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '路由測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
+      await insertCaseMember(tx, caseId, { partyId: TEST_PARTY_ID, relation: 'lessor' }, PAST);
+    }
     for (const [i, lessee] of lesseeList.entries()) {
       const partyId = await findOrCreateParty(tx, lessee.email, lessee.name);
       await insertCaseMember(tx, caseId, { partyId, relation: i === 0 ? 'lessee' : 'co_lessee' }, PAST);
