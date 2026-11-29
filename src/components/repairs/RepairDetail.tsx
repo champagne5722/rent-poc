@@ -41,6 +41,18 @@ const channelText = (c: RepairRecord['reportChannel'] | null): string | null => 
 
 /** 處理過程裡有填的欄位，唯讀顯示用。沒填的不列。 */
 export function processItems(record: RepairRecord): DetailItem[] {
+  // 「已轉知屋主」的紀錄只有轉知與屋主回覆，欄位用轉知的說法
+  if (record.kind === 'forwarded_to_owner') {
+    const forwardRows: Array<[string, string, string | null]> = [
+      ['lessorNotifiedOn', REPAIR_TEXT.fieldLessorNotifiedOnForward, record.lessorNotifiedOn],
+      ['lessorNotifiedVia', REPAIR_TEXT.fieldLessorNotifiedViaForward, channelText(record.lessorNotifiedVia)],
+      ['lessorRespondedOn', REPAIR_TEXT.fieldForwardRespondedOn, record.lessorRespondedOn],
+      ['lessorResponse', REPAIR_TEXT.fieldForwardResponse, record.lessorResponse.trim() === '' ? null : record.lessorResponse],
+    ];
+    return forwardRows
+      .filter((r): r is [string, string, string] => r[2] !== null)
+      .map(([key, label, value]) => ({ key, label: label.replace(/（選填.*?）$/, ''), children: <span className={styles.longText}>{value}</span> }));
+  }
   const rows: Array<[string, string, string | null]> = [
     ['liabilityBasis', REPAIR_TEXT.fieldLiabilityBasis, record.liabilityBasis ? LIABILITY_BASIS_LABELS[record.liabilityBasis] : null],
     ['lessorNotifiedOn', REPAIR_TEXT.fieldLessorNotifiedOn, record.lessorNotifiedOn],
@@ -157,8 +169,8 @@ export default function RepairDetail({ caseId, view, meta, readOnly, onChanged }
       </section>
 
       <section className={styles.section} aria-label={REPAIR_TEXT.processTitle}>
-        <h3 className={`${styles.sectionTitle} type-section-title`}>{REPAIR_TEXT.processTitle}</h3>
-        <p className={`${styles.sectionNote} type-caption`}>{REPAIR_TEXT.recordOnlyNote}</p>
+        <h3 className={`${styles.sectionTitle} type-section-title`}>{forwarded ? REPAIR_TEXT.forwardDataTitle : REPAIR_TEXT.processTitle}</h3>
+        {!forwarded && <p className={`${styles.sectionNote} type-caption`}>{REPAIR_TEXT.recordOnlyNote}</p>}
         {editable ? (
           <RepairProcessForm key={`${record.id}-${record.updatedAt ?? ''}`} caseId={caseId} record={record} onSaved={onChanged} />
         ) : processReadOnly.length > 0 ? (

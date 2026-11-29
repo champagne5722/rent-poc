@@ -104,6 +104,7 @@ export const REPAIR_TEXT = {
   detailTitle: '修繕紀錄',
   basicTitle: '報修內容',
   processTitle: '處理過程',
+  forwardDataTitle: '轉知資料',
   completionTitle: '完成資料',
   cancellationTitle: '取消資料',
   photosTitle: '修繕照片',
