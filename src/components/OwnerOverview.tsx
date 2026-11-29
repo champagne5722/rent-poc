@@ -25,7 +25,21 @@ import {
   type PracticeEntityStatus,
 } from '@/lib/owner-overview';
 import { caseKindLabel, leaseBusinessTypeLabel } from '@/lib/case-display';
-import { NO_DATA_LABEL, NO_OWN_CASE_STAT_LABEL } from '@/lib/owner-overview-messages';
+import {
+  CASE_LINK_LABEL,
+  CO_OWNED_LABEL,
+  CO_OWNED_NOTE,
+  EMPTY_OVERVIEW_DESCRIPTION,
+  EMPTY_OVERVIEW_TITLE,
+  NO_DATA_LABEL,
+  NO_OWN_CASE_STAT_LABEL,
+  NO_REQUEST_LABEL,
+  REGISTER_PROPERTY_HREF,
+  REGISTER_PROPERTY_LABEL,
+  REQUEST_KIND_LABEL,
+  REQUEST_LINK_LABEL,
+  requestHref,
+} from '@/lib/owner-overview-messages';
 import { statusPresentation } from '@/lib/status-presentation';
 import EmptyState from './page/EmptyState';
 import FilterBar from './page/FilterBar';
@@ -166,7 +180,9 @@ function AttentionList({ items }: { items: AttentionItem[] }) {
               </Flex>
               {item.href ? (
                 // TODO(MIL-108)：依 authorize() 結果決定是否顯示
-                <Link href={item.href}>查看合約</Link>
+                <Link href={item.href} aria-label={`${CASE_LINK_LABEL}：${item.address}，${item.unitLabel}`}>
+                  {CASE_LINK_LABEL}
+                </Link>
               ) : (
                 <span />
               )}
@@ -182,13 +198,21 @@ function AttentionList({ items }: { items: AttentionItem[] }) {
 
 function UnitCell({ row }: { row: OverviewRow }) {
   return (
-    <Flex vertical gap="var(--space-xxs)">
-      {row.href ? <Link href={row.href}>{row.address}</Link> : <Text>{row.address}</Text>}
+    <Flex vertical gap="var(--space-xxs)" align="flex-start">
+      <Flex wrap align="center" gap="var(--space-xs)">
+        {row.href ? <Link href={row.href}>{row.address}</Link> : <Text>{row.address}</Text>}
+        {row.coOwned && <Tag>{CO_OWNED_LABEL}</Tag>}
+      </Flex>
       <Text type="secondary" className={styles.num}>
         {row.unitLabel}・{row.unitId}
       </Text>
     </Flex>
   );
+}
+
+/** 單位上沒有屋主自己的案件：案件種類、業者與合約的欄位沒有可寫的事實。 */
+function hasOwnCase(row: OverviewRow): boolean {
+  return row.cases.length > 0;
 }
 
 /** 業者的名稱、法定稱謂與驗證狀態（GLOSSARY「經理人」：介面顯示法定稱謂）。表格與卡片共用。 */
@@ -206,11 +230,29 @@ function PractitionerInfo({ row }: { row: OverviewRow }) {
         <Text type="secondary">屋主自管</Text>
       )}
       {row.caseKind === 'master_lease' && <Text type="secondary">屋主與包租業者的合約</Text>}
-      {row.request && (
-        <Text type="secondary">
-          申請：{row.request.practiceName}・{statusPresentation('mandateRequest', row.request.status).label}
-        </Text>
-      )}
+    </Flex>
+  );
+}
+
+/** 屋主送出的申請：委託給哪一家業者、申請的狀態，點了前往屋主的申請頁。表格與卡片共用。 */
+function RequestCell({ row }: { row: OverviewRow }) {
+  const { request } = row;
+  if (!request) return <Text type="secondary">{NO_REQUEST_LABEL}</Text>;
+  return (
+    <Flex vertical gap="var(--space-xxs)" align="flex-start">
+      <Text>{request.practiceName}</Text>
+      <Flex wrap align="center" gap="var(--space-xxs)">
+        <StatusTag kind="mandateRequest" value={request.status} />
+        <Text type="secondary">{REQUEST_KIND_LABEL[request.kind]}</Text>
+      </Flex>
+      {/* 整列可點到案件頁，這個連結去申請頁，所以不讓點擊傳到列 */}
+      <Link
+        href={requestHref(request.requestId)}
+        aria-label={`${REQUEST_LINK_LABEL}：${request.practiceName}，${row.address}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {REQUEST_LINK_LABEL}
+      </Link>
     </Flex>
   );
 }
@@ -235,15 +277,19 @@ function LeaseNotes({ row }: { row: OverviewRow }) {
   return (
     <Flex vertical gap="var(--space-xxs)" align="flex-start">
       {row.leaseState === 'signing' && row.awaitingSigner && <Text>等待{row.awaitingSigner}簽署</Text>}
-      <Text type="secondary" className={styles.num}>
-        {row.leaseEnd ? `${row.leaseEnd} 到期` : '無到期日'}
-      </Text>
+      {hasOwnCase(row) && (
+        <Text type="secondary" className={styles.num}>
+          {row.leaseEnd ? `${row.leaseEnd} 到期` : '無到期日'}
+        </Text>
+      )}
     </Flex>
   );
 }
 
+// 帳務的三個欄位（本月入帳／應收、押金餘額／約定、帳務更新日）只在帳務資料來源存在時出現（summary.finance）。
+// 來源不存在時整欄不出現，不寫「尚無資料」。型別與推導保留，MIL-101 接上後改成 available 即會恢復。
+
 function RentCell({ row, align }: { row: OverviewRow; align: 'flex-start' | 'flex-end' }) {
-  if (row.finance === 'unavailable') return <Text type="secondary">{NO_DATA_LABEL}</Text>;
   if (row.receivable === 0 && row.overdue === 0) return <Text type="secondary">無應收</Text>;
   return (
     <Flex vertical gap="var(--space-xxs)" align={align}>
@@ -263,7 +309,6 @@ function HolderLabel({ holder }: { holder: DepositHolder | null }) {
 }
 
 function DepositCell({ row, align }: { row: OverviewRow; align: 'flex-start' | 'flex-end' }) {
-  if (row.finance === 'unavailable') return <Text type="secondary">{NO_DATA_LABEL}</Text>;
   if (row.depositExpected === 0 && row.depositBalance === 0) return <Text type="secondary">無押金</Text>;
   return (
     <Flex vertical gap="var(--space-xxs)" align={align}>
@@ -276,7 +321,6 @@ function DepositCell({ row, align }: { row: OverviewRow; align: 'flex-start' | '
 }
 
 function ledgerUpdated(row: OverviewRow) {
-  if (row.finance === 'unavailable') return <Text type="secondary">{NO_DATA_LABEL}</Text>;
   return <span className={styles.num}>{row.ledgerUpdatedOn ?? '無'}</span>;
 }
 
@@ -286,77 +330,83 @@ function AuthorityTag({ status }: { status: AuthorityStatus }) {
 
 // ─── 全部租賃單位 ───────────────────────────────────────────────────
 
-const COLUMNS: ColumnsType<OverviewRow> = [
-  { title: '租賃單位', key: 'unit', render: (_, r) => <UnitCell row={r} /> },
-  {
-    title: '案件種類與業者',
-    key: 'manager',
-    width: 220,
-    render: (_, r) => (
-      <Flex vertical gap="var(--space-xxs)" align="flex-start">
-        <CaseKindTags row={r} />
-        <PractitionerInfo row={r} />
-      </Flex>
-    ),
-  },
-  {
-    title: '合約',
-    key: 'lease',
-    width: 150,
-    render: (_, r) => (
-      <Flex vertical gap="var(--space-xxs)" align="flex-start">
-        <LeaseStateTag state={r.leaseState} />
-        <LeaseNotes row={r} />
-      </Flex>
-    ),
-  },
-  {
-    title: '本月入帳／應收',
-    key: 'rent',
-    align: 'right',
-    width: 150,
-    render: (_, r) => <RentCell row={r} align="flex-end" />,
-  },
-  {
-    title: '押金餘額／約定',
-    key: 'deposit',
-    align: 'right',
-    width: 160,
-    render: (_, r) => <DepositCell row={r} align="flex-end" />,
-  },
-  { title: '修繕', key: 'repairs', align: 'right', width: 64, render: (_, r) => money(r.openRepairs) },
-  { title: '出租權源', key: 'authority', width: 100, render: (_, r) => <AuthorityTag status={r.authority} /> },
-  {
-    title: '帳務更新日',
-    key: 'ledger',
-    align: 'right',
-    width: 112,
-    render: (_, r) => ledgerUpdated(r),
-  },
-];
+/** 哪些欄位有資料來源。沒有來源的欄位整欄不出現（MIL-99）。 */
+type ColumnPlan = { finance: boolean; repairs: boolean };
 
-function UnitCard({ row }: { row: OverviewRow }) {
+function planColumns(summary: OverviewSummary): ColumnPlan {
+  return { finance: summary.finance === 'available', repairs: summary.openRepairs !== null };
+}
+
+function buildColumns(plan: ColumnPlan): ColumnsType<OverviewRow> {
+  const columns: ColumnsType<OverviewRow> = [
+    { title: '租賃單位', key: 'unit', render: (_, r) => <UnitCell row={r} /> },
+    {
+      title: '案件種類與業者',
+      key: 'manager',
+      width: 220,
+      render: (_, r) =>
+        hasOwnCase(r) ? (
+          <Flex vertical gap="var(--space-xxs)" align="flex-start">
+            <CaseKindTags row={r} />
+            <PractitionerInfo row={r} />
+          </Flex>
+        ) : (
+          <Text type="secondary">—</Text>
+        ),
+    },
+    { title: '申請與委託業者', key: 'request', width: 220, render: (_, r) => <RequestCell row={r} /> },
+    {
+      title: '合約',
+      key: 'lease',
+      width: 150,
+      render: (_, r) => (
+        <Flex vertical gap="var(--space-xxs)" align="flex-start">
+          <LeaseStateTag state={r.leaseState} />
+          <LeaseNotes row={r} />
+        </Flex>
+      ),
+    },
+  ];
+  if (plan.finance) {
+    columns.push(
+      { title: '本月入帳／應收', key: 'rent', align: 'right', width: 150, render: (_, r) => <RentCell row={r} align="flex-end" /> },
+      { title: '押金餘額／約定', key: 'deposit', align: 'right', width: 160, render: (_, r) => <DepositCell row={r} align="flex-end" /> },
+    );
+  }
+  if (plan.repairs) {
+    columns.push({ title: '修繕', key: 'repairs', align: 'right', width: 64, render: (_, r) => money(r.openRepairs) });
+  }
+  columns.push({ title: '出租權源', key: 'authority', width: 100, render: (_, r) => <AuthorityTag status={r.authority} /> });
+  if (plan.finance) {
+    columns.push({ title: '帳務更新日', key: 'ledger', align: 'right', width: 112, render: (_, r) => ledgerUpdated(r) });
+  }
+  return columns;
+}
+
+function UnitCard({ row, plan }: { row: OverviewRow; plan: ColumnPlan }) {
+  const items = [
+    ...(hasOwnCase(row) ? [{ key: 'manager', label: '業者', children: <PractitionerInfo row={row} /> }] : []),
+    { key: 'request', label: '申請', children: <RequestCell row={row} /> },
+    { key: 'lease', label: '合約', children: <LeaseNotes row={row} /> },
+    ...(plan.finance
+      ? [
+          { key: 'rent', label: '本月入帳／應收', children: <RentCell row={row} align="flex-start" /> },
+          { key: 'deposit', label: '押金餘額／約定', children: <DepositCell row={row} align="flex-start" /> },
+        ]
+      : []),
+    ...(plan.repairs ? [{ key: 'repairs', label: '未完成修繕', children: money(row.openRepairs) }] : []),
+    { key: 'authority', label: '出租權源', children: <AuthorityTag status={row.authority} /> },
+    ...(plan.finance ? [{ key: 'ledger', label: '帳務更新日', children: ledgerUpdated(row) }] : []),
+  ];
   return (
     <Card size="small">
       <Flex vertical gap="small">
         <UnitCell row={row} />
         <Flex wrap gap="var(--space-xxs)">
-          <CaseKindTags row={row} />
+          {hasOwnCase(row) && <CaseKindTags row={row} />}
           <LeaseStateTag state={row.leaseState} />
         </Flex>
-        <Descriptions
-          size="small"
-          column={1}
-          items={[
-            { key: 'manager', label: '業者', children: <PractitionerInfo row={row} /> },
-            { key: 'lease', label: '合約', children: <LeaseNotes row={row} /> },
-            { key: 'rent', label: '本月入帳／應收', children: <RentCell row={row} align="flex-start" /> },
-            { key: 'deposit', label: '押金餘額／約定', children: <DepositCell row={row} align="flex-start" /> },
-            { key: 'repairs', label: '未完成修繕', children: money(row.openRepairs) },
-            { key: 'authority', label: '出租權源', children: <AuthorityTag status={row.authority} /> },
-            { key: 'ledger', label: '帳務更新日', children: ledgerUpdated(row) },
-          ]}
-        />
+        <Descriptions size="small" column={1} items={items} />
       </Flex>
     </Card>
   );
@@ -369,7 +419,7 @@ const KIND_OPTIONS: { value: OverviewFilter['kind']; label: string }[] = [
   ),
 ];
 
-function UnitFilters({ filter, onChange }: { filter: OverviewFilter; onChange: (next: OverviewFilter) => void }) {
+function UnitFilters({ filter, onChange, finance }: { filter: OverviewFilter; onChange: (next: OverviewFilter) => void; finance: boolean }) {
   const toggle = (key: 'overdue' | 'expiringSoon' | 'authorityUnverified', label: string) => (
     <Checkbox checked={filter[key]} onChange={(e) => onChange({ ...filter, [key]: e.target.checked })}>
       {label}
@@ -385,18 +435,21 @@ function UnitFilters({ filter, onChange }: { filter: OverviewFilter; onChange: (
       active={JSON.stringify(filter) !== JSON.stringify(EMPTY_FILTER)}
       onClear={() => onChange(EMPTY_FILTER)}
     >
-      {toggle('overdue', '逾期')}
+      {finance && toggle('overdue', '逾期')}
       {toggle('expiringSoon', '60 天內到期')}
       {toggle('authorityUnverified', '權源未驗證')}
     </FilterBar>
   );
 }
 
-function UnitList({ rows }: { rows: OverviewRow[] }) {
+function UnitList({ rows, plan }: { rows: OverviewRow[]; plan: ColumnPlan }) {
   const router = useRouter();
   const [filter, setFilter] = useState<OverviewFilter>(EMPTY_FILTER);
   const visible = useMemo(() => filterRows(rows, filter), [rows, filter]);
   const filtered = visible.length !== rows.length;
+  const { finance, repairs } = plan;
+  const columns = useMemo(() => buildColumns({ finance, repairs }), [finance, repairs]);
+  const anyCoOwned = rows.some((r) => r.coOwned);
 
   const noMatch = (
     <EmptyState
@@ -411,17 +464,22 @@ function UnitList({ rows }: { rows: OverviewRow[] }) {
         <h2 className="type-section-title">全部租賃單位（{rows.length}）</h2>
         {filtered && <Text type="secondary">符合篩選 {visible.length} 個</Text>}
       </Flex>
-      <UnitFilters filter={filter} onChange={setFilter} />
+      {anyCoOwned && (
+        <Text type="secondary" role="note">
+          {CO_OWNED_LABEL}：{CO_OWNED_NOTE}
+        </Text>
+      )}
+      <UnitFilters filter={filter} onChange={setFilter} finance={plan.finance} />
 
       <Card size="small" className={styles.table} styles={{ body: { padding: 0 } }}>
         <Table<OverviewRow>
           rowKey="unitId"
           size="middle"
           pagination={false}
-          columns={COLUMNS}
+          columns={columns}
           dataSource={visible}
           locale={{ emptyText: noMatch }}
-          // 屋主組織的列可點；其他組織的列等 C 線的案件頁（MIL-94）
+          // 有案件的列可點，前往屋主的案件頁（屋主是別組織案件的成員時也是同一頁）
           onRow={(r) => ({
             onClick: r.href ? () => router.push(r.href as string) : undefined,
             className: r.href ? styles.clickRow : undefined,
@@ -430,7 +488,7 @@ function UnitList({ rows }: { rows: OverviewRow[] }) {
       </Card>
 
       <div className={styles.cards}>
-        {visible.length === 0 ? <Card>{noMatch}</Card> : visible.map((r) => <UnitCard key={r.unitId} row={r} />)}
+        {visible.length === 0 ? <Card>{noMatch}</Card> : visible.map((r) => <UnitCard key={r.unitId} row={r} plan={plan} />)}
       </div>
     </Flex>
   );
@@ -452,7 +510,7 @@ export default function OwnerOverview({
   const header = <PageHeader title="資產總覽" />;
 
   if (rows.length === 0) {
-    // 沒有任何租賃單位時不顯示全為 0 的彙總，只留標題與說明
+    // 沒有任何物件時不顯示全為 0 的彙總，只留標題、說明與登錄物件的入口
     return (
       <Flex vertical gap="large">
         {header}
@@ -460,11 +518,14 @@ export default function OwnerOverview({
           <EmptyState
             description={
               <Flex vertical gap="xs">
-                <Text strong>還沒有任何租賃單位</Text>
-                <Text type="secondary">
-                  你自己的物件、你出租中的租賃單位，以及委託代管業者管理的租賃單位，都會列在這裡。
-                </Text>
+                <Text strong>{EMPTY_OVERVIEW_TITLE}</Text>
+                <Text type="secondary">{EMPTY_OVERVIEW_DESCRIPTION}</Text>
               </Flex>
+            }
+            action={
+              <Button type="primary" href={REGISTER_PROPERTY_HREF}>
+                {REGISTER_PROPERTY_LABEL}
+              </Button>
             }
           />
         </Card>
@@ -475,11 +536,11 @@ export default function OwnerOverview({
   return (
     <Flex vertical gap="large">
       {header}
-      <Text type="secondary">資料截至 {asOfLabel}。金額以銀行紀錄為準。</Text>
+      <Text type="secondary">資料截至 {asOfLabel}。{summary.finance === 'available' && '金額以銀行紀錄為準。'}</Text>
       <OverviewStats summary={summary} />
       <RevokedManagerBanners summary={summary} />
       <AttentionList items={attention} />
-      <UnitList rows={rows} />
+      <UnitList rows={rows} plan={planColumns(summary)} />
     </Flex>
   );
 }

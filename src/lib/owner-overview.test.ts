@@ -275,12 +275,23 @@ describe('deriveOverview：每列', () => {
   });
 
   it.each([
-    { name: '屋主組織且有合約時連到合約詳情頁', o: { orgId: OWNER_ORG, contractId: '7' }, href: '/contracts/7' },
-    { name: '其他組織的案件不可點', o: { orgId: 'org-pm', contractId: '7' }, href: null },
-    { name: '屋主組織但沒有合約時不可點', o: { orgId: OWNER_ORG, contractId: null }, href: null },
+    { name: '屋主組織的案件連到屋主的案件頁', o: { orgId: OWNER_ORG, contractId: '7' }, href: '/owner/cases/c1' },
+    { name: '別組織主辦、屋主是成員的案件連到同一個案件頁', o: { orgId: 'org-pm', contractId: '7' }, href: '/owner/cases/c1' },
+    { name: '沒有合約也連到案件頁', o: { orgId: OWNER_ORG, contractId: null }, href: '/owner/cases/c1' },
   ])('$name', ({ o, href }) => {
     const f = facts({ units: [unit('u1')], leaseCases: [lease('c1', 'u1', o)] });
     expect(deriveOverview(f, TODAY).rows[0].href).toBe(href);
+  });
+
+  it('沒有自己的案件時不可點', () => {
+    expect(deriveOverview(facts({ units: [unit('u1')], ownerOrgUnitIds: ['u1'] }), TODAY).rows[0].href).toBeNull();
+  });
+
+  it('共有標示來自單位事實，沒有提供時是非共有', () => {
+    const f = facts({ units: [unit('u1', { coOwned: true }), unit('u2')], ownerOrgUnitIds: ['u1', 'u2'] });
+    const rows = deriveOverview(f, TODAY).rows;
+    expect(rows.find((r) => r.unitId === 'u1')?.coOwned).toBe(true);
+    expect(rows.find((r) => r.unitId === 'u2')?.coOwned).toBe(false);
   });
 
   it('押金持有人取自代表案件', () => {
