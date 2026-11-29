@@ -1084,6 +1084,33 @@ export interface PracticeRequestUnit {
   address: string;
 }
 
+/**
+ * 業者申請詳情的一個租賃單位的建號與委託人的權利範圍（registry.request_unit_marks，MIL-210 畫面段）。
+ * 只有委託人自己的應有部分，沒有其他共有人的資料。rights 是 null 表示未核對（沒有所有權部的舊物件）。
+ */
+export interface PracticeRequestUnitMark {
+  rental_unit_id: string;
+  building_no: string | null;
+  rights: RightsScope | null;
+}
+
+/** 業者申請詳情的委託人。只在身分是 admin 或 staff、而且申請已接受或已完成時才讀（讀一次寫一筆稽核）。 */
+export type PracticeRequestPrincipal =
+  /** 沒讀：身分是 viewer，或申請不是已接受、已完成。畫面不顯示委託人。 */
+  | { access: 'hidden' }
+  /** 讀不到：屋主還沒有同意資料告知、申請已失效，或舊的申請沒有送出者。三者不可區分。 */
+  | { access: 'unavailable' }
+  | { access: 'granted'; display_name: string; email: string };
+
+/** 業者組織自己主辦、來源是這份申請的案件（MIL-210 畫面段）。畫面用它判斷擬約按鈕要不要出現。 */
+export interface PracticeRequestCase {
+  id: string;
+  case_kind: StatutoryCaseKind;
+  state: string;
+  /** 包租案件的物件（業者組織的營運資料 ID）。委託管理案件是 null。 */
+  property_id: string | null;
+}
+
 /** 產生連結的回應（POST /api/mandate-requests，201）。碼與連結只在這一次回應出現，之後沒有地方能取回。 */
 export interface MandateRequestCreated extends PracticeMandateRequest {
   /** 站內路徑 /request/<碼>。畫面組成完整網址與 QR code。 */
@@ -1129,6 +1156,17 @@ export interface OwnerUnitOptions {
   states: Record<string, UnitOptionState>;
 }
 
+/**
+ * 屋主的申請上，「申請送出者資料告知」的狀態（MIL-210 畫面段，registry.owner_request_principal_notice）。
+ * - recorded：申請上已記下告知版本。業者要有它才讀得到委託人。還沒送出的申請一定是 false。
+ * - is_submitter：呼叫者是不是送出申請的人。還沒送出時是 null。舊的申請沒有記錄送出者，補同意的人會成為送出者，所以是 true。
+ * 補同意的按鈕只在 recorded 是 false 而且 is_submitter 是 true 時顯示。
+ */
+export interface OwnerPrincipalNotice {
+  recorded: boolean;
+  is_submitter: boolean | null;
+}
+
 /** 屋主端讀到的申請（GET /api/mandate-requests/[id]）。 */
 export interface OwnerMandateRequest {
   id: string;
@@ -1157,6 +1195,8 @@ export interface OwnerMandateRequest {
   consent_notice: { notice_type: string; version: number; title: string; text: string } | null;
   /** 申請走到哪一步（MIL-224）。只有屋主端有，業者端的申請沒有這個欄位。連結失效時是 null。 */
   progress: OwnerRequestStep | null;
+  /** 申請送出者資料告知的狀態（MIL-210 畫面段）。 */
+  principal_notice: OwnerPrincipalNotice;
 }
 
 /** 業者接受申請時能指派的管理人員（GET /api/mandate-requests/manager-candidates）。只回自己組織合格的人。 */
@@ -1180,13 +1220,43 @@ export interface CoOwnerConsentView {
   /** 同一份合約從 1 起的序號。 */
   seq: number;
   kind: CoOwnerConsentKind;
-  /** 這一段只會是 pending_review 與 withdrawn。verified、rejected、ended 由資料段二寫入。 */
+  /**
+   * pending_review 待核對、verified 營運者核對通過、rejected 退回、withdrawn 上傳者撤下、ended 通過後失效（共有人撤回同意）。
+   * 通過不代表現在計入門檻：所有權部換新後對不上的列不計入，人數與應有部分合計看 summary。
+   */
   status: CoOwnerConsentStatus;
   covered_row_nos: number[];
   file_name: string;
   content_type: string;
   byte_size: number;
   uploaded_at: string;
+  /** 退回時的固定原因碼（REJECT_REASONS），其他狀態是 null。 */
+  reject_reason: string | null;
+  /** 失效時的固定原因碼（END_REASONS），其他狀態是 null。 */
+  ended_reason: string | null;
+  /** 營運者通過、退回，或上傳者撤下的時間。待核對是 null。 */
+  resolved_at: string | null;
+  /** 通過時記下的文件期間（YYYY-MM-DD）。文件沒寫是 null。 */
+  period_start: string | null;
+  period_end: string | null;
+}
+
+/** 屋主端的同意人數與應有部分合計（MIL-227 資料段二甲）。不含姓名與列號。status 不是 evaluated 時只有 status。 */
+export interface CoOwnerConsentSummary {
+  status: 'not_applicable' | 'no_roster' | 'signer_not_on_roster' | 'evaluated';
+  /** 已核對而且現在計入的共有人數，不含簽約人自己。 */
+  verified_count?: number;
+  /** 同意的人數，含簽約人自己。 */
+  agreed_count?: number;
+  /** 所有權部的列數。 */
+  total?: number;
+  /** 人數過半需要的人數。 */
+  required_count?: number;
+  /** 同意的應有部分合計，分數的字串。 */
+  agreed_share?: { num: string; den: string };
+  met?: boolean;
+  share_over_half?: boolean;
+  share_over_two_thirds?: boolean;
 }
 
 /** GET /api/contracts/[id]/co-owner-consents。notice 是共有人同意書個資告知，agreed 為 true 才能上傳。 */
@@ -1195,6 +1265,8 @@ export interface CoOwnerConsentList {
   consents: CoOwnerConsentView[];
   /** 有一份 pending_review 時為 true，要先撤下才能再上傳。 */
   has_pending: boolean;
+  /** 目前同意的人數與應有部分合計。 */
+  summary: CoOwnerConsentSummary;
   notice: { notice_type: string; version: number; title: string; text: string; agreed: boolean };
   /** 上傳說明：書面、載明房屋、事項與期間、簽名或蓋章、請勿上傳身分證影本。 */
   requirements: string;

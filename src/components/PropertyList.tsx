@@ -9,6 +9,7 @@ import { DisplayCode } from '@/components/DisplayCode';
 import ListPage from '@/components/page/ListPage';
 import ArchivePropertyButton from '@/components/property/ArchivePropertyButton';
 import CreateCaseEntry from '@/components/property/CreateCaseEntry';
+import SourceTag from '@/components/property/SourceTag';
 import StatusTag from '@/components/StatusTag';
 import { formatEquipmentItem } from '@/lib/equipment';
 import { anchorSummary } from '@/lib/properties/anchor-display';
@@ -23,6 +24,7 @@ import {
   type PropertyListFilter,
 } from '@/lib/properties/group-list';
 import { PROPERTIES_EMPTY_TEXT, PROPERTIES_TAB_INTRO } from '@/lib/properties/registration-display';
+import { isSourceLocked, masterLeaseRequestId, SOURCE_LOCKED_NOTE } from '@/lib/properties/source-display';
 import { unitShortText } from '@/lib/properties/unit-display';
 import { statusPresentation } from '@/lib/status-presentation';
 import type { PropertyGroup, PropertyGroupUnit } from '@/lib/types';
@@ -36,6 +38,8 @@ import styles from './PropertyList.module.css';
 // 列表只有已成立的物件，所以列上的動作是「封存」，沒有「刪除」（MIL-233）。確認文字與詳情頁共用 ArchivePropertyButton。
 // 建立案件的入口在物件列與租賃單位列（CreateCaseEntry），只有階段是 property 的物件才出現（ADR-0029 決議 1、MIL-205）。
 // 每一列不預先查能建的案件種類，使用者打開那一列的入口時才查。
+// 來源（MIL-210 畫面段）：業者因為屋主的申請持有的物件，物件列與租賃單位列都有「來自委託管理申請」「來自住宅包租申請」標籤，連到申請。
+// 這些列唯讀：不顯示「編輯」與「封存」，旁邊寫原因。包租申請的列建包租案件時，把申請 ID 帶進精靈。
 
 export interface PropertyListProps {
   groups: PropertyGroup[];
@@ -88,6 +92,7 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
               <Flex align="center" gap="small" wrap>
                 <Link href={`/properties/${unit.id}`}>{name}</Link>
                 {unit.archived_at && <Tag>已封存</Tag>}
+                <SourceTag source={unit.source} />
               </Flex>
             ),
           },
@@ -121,12 +126,20 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
                   <ArchivePropertyButton id={unit.id} name={unit.name} variant="link" onArchived={refresh} />
                 </Flex>
               ) : (
-                <Flex align="center">
-                  {group.stage === 'property' && <CreateCaseEntry propertyId={unit.id} type="link" size="small" />}
-                  <Button type="link" size="small" aria-label={`編輯${unit.name}`} onClick={() => onEdit(unit)}>
-                    編輯
-                  </Button>
-                  <ArchivePropertyButton id={unit.id} name={unit.name} variant="link" onArchived={refresh} />
+                <Flex align="center" wrap>
+                  {group.stage === 'property' && <CreateCaseEntry propertyId={unit.id} type="link" size="small" requestId={masterLeaseRequestId(unit.source)} />}
+                  {isSourceLocked(unit.source) ? (
+                    <Typography.Text type="secondary" className="type-caption">
+                      {SOURCE_LOCKED_NOTE}
+                    </Typography.Text>
+                  ) : (
+                    <>
+                      <Button type="link" size="small" aria-label={`編輯${unit.name}`} onClick={() => onEdit(unit)}>
+                        編輯
+                      </Button>
+                      <ArchivePropertyButton id={unit.id} name={unit.name} variant="link" onArchived={refresh} />
+                    </>
+                  )}
                 </Flex>
               ),
           },
@@ -198,7 +211,12 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
           {
             title: '物件',
             width: 200,
-            render: (_, group) => <Link href={`/properties/${group.id}`}>{representativeUnit(group).name}</Link>,
+            render: (_, group) => (
+              <Flex align="center" gap="small" wrap>
+                <Link href={`/properties/${group.id}`}>{representativeUnit(group).name}</Link>
+                <SourceTag source={group.source} />
+              </Flex>
+            ),
           },
           { title: '地址', dataIndex: 'address', width: 220 },
           { title: '建號', width: 220, render: (_, group) => anchorSummary(group.anchor) },
@@ -214,7 +232,9 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
               return (
                 <Flex align="center">
                   {/* 物件列不預先查能建的種類，打開選單時才查代表單位（整戶）。只有階段是 property 的物件有入口；所有權已變更的物件唯讀，只留封存（MIL-221） */}
-                  {group.stage === 'property' && !unit.archived_at && <CreateCaseEntry propertyId={unit.id} type="link" size="small" />}
+                  {group.stage === 'property' && !unit.archived_at && (
+                    <CreateCaseEntry propertyId={unit.id} type="link" size="small" requestId={masterLeaseRequestId(unit.source)} />
+                  )}
                   {group.stage === 'ownership_changed' && !unit.archived_at && <ArchivePropertyButton id={unit.id} name={unit.name} variant="link" onArchived={refresh} />}
                   <Link href={`/properties/${group.id}`}>
                     <Button type="link" size="small" aria-label={`查看${representativeUnit(group).name}`}>

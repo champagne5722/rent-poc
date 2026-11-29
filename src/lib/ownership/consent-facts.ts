@@ -25,7 +25,7 @@ import { rentalUnitOf } from './send-facts';
  *   2. 委託管理合約（不綁單一物件）：逐個受託單位各問一次 registry.practice_co_owner_consent_met(來源申請, 租賃單位)，回陣列（MIL-212）。
  *      業者主辦的租賃代管與包租合約（物件在有效的申請裡）：呼叫 registry.practice_co_owner_consent_met(申請 ID, 租賃單位)，只得到布林（MIL-210 後半資料段二）。
  *   3. 合約沒有物件，或物件不是呼叫者組織的：前面的出租權源核對（loadLeasingAuthorityFacts）已經 fail closed，這裡不重複。
- * 一律由伺服器端的合約與物件決定，呼叫端不能傳入結果，也不能傳同意書涵蓋的列（MIL-227 由自己的函式傳）。
+ * 一律由伺服器端的合約與物件決定，呼叫端不能傳入結果，也不能傳同意書涵蓋的列（由 check_co_owner_consent_for_contract 從營運者核對的紀錄算出）。
  * 同樣的所有權部，其他共有人在不在平台上，回應逐位元相同。
  */
 export async function loadCoOwnerConsentFacts(
@@ -45,7 +45,9 @@ export async function loadCoOwnerConsentFacts(
   if (!contract.property_id) return undefined;
   const rentalUnitId = await rentalUnitOf(tx, contract.property_id);
   if (!rentalUnitId) return undefined;
-  const facts = await loadCoOwnerConsentFactsForUnit(tx, rentalUnitId);
+  // 有合約 ID 時用 registry.check_co_owner_consent_for_contract：營運者核對通過、仍計入的同意書涵蓋的列會算進門檻（MIL-227 資料段二甲）。
+  // 沒有合約 ID 的呼叫（測試與舊呼叫端）退回只算簽約人自己的舊函式
+  const facts = contract.id ? await loadCoOwnerConsentFactsForContract(tx, contract.id) : await loadCoOwnerConsentFactsForUnit(tx, rentalUnitId);
   // 呼叫者在這個物件上沒有已核對的節點：業者因為有效的申請持有單位時，改用屋主的同意狀態（只有布林）
   if (facts.status !== 'not_applicable') return facts;
   return (await practiceConsentFacts(tx, rentalUnitId)) ?? facts;
@@ -91,7 +93,16 @@ async function practiceConsentFacts(tx: OrgTx, rentalUnitId: string): Promise<Co
   return { status: 'practice', met: false };
 }
 
-/** 以租賃單位讀共有人的同意事實。出面簽約的組織取自 app.org_id。建立合約時算權利範圍也用它。 */
+/**
+ * 以合約讀共有人的同意事實（MIL-227 資料段二甲）。出面簽約的組織取自 app.org_id，涵蓋的列由資料庫從營運者核對的紀錄算出，呼叫端不能傳。
+ * 回傳形狀與 loadCoOwnerConsentFactsForUnit 相同。合約不是呼叫者組織的，或不是租賃合約時回 not_applicable。
+ */
+export async function loadCoOwnerConsentFactsForContract(tx: OrgTx, contractId: string): Promise<CoOwnerConsentFacts> {
+  const { rows } = await tx.query<{ r: RawCoOwnerConsent }>('SELECT registry.check_co_owner_consent_for_contract($1) AS r', [contractId]);
+  return coOwnerConsentFactsOf(rows[0].r);
+}
+
+/** 以租賃單位讀共有人的同意事實。出面簽約的組織取自 app.org_id。建立合約時算權利範圍用它：這時還沒有同意書，涵蓋的列是空的。 */
 export async function loadCoOwnerConsentFactsForUnit(tx: OrgTx, rentalUnitId: string): Promise<CoOwnerConsentFacts> {
   const { rows } = await tx.query<{ r: RawCoOwnerConsent }>('SELECT registry.check_co_owner_consent($1) AS r', [rentalUnitId]);
   return coOwnerConsentFactsOf(rows[0].r);

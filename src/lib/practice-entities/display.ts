@@ -34,6 +34,8 @@ const QUEUE_TYPES: Record<string, string> = {
   // 物件的文件核對（MIL-201）。名稱取自 GLOSSARY「審核台」
   leasing_authority: '出租權源',
   anchor_rekey: '修正建號',
+  // 共有人同意書的核對（MIL-227）
+  co_owner_consent: '共有人同意書',
 };
 
 export const queueTypeLabel = (type: string): string => QUEUE_TYPES[type] ?? type;

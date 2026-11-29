@@ -7,6 +7,8 @@
 // 按「下一步」建立草稿：POST /api/contracts 帶 case_kind。伺服端回 409 時，顯示伺服端的原因與下一步的連結，不顯示錯誤碼。
 // 版型用 WizardFrame（MIL-176）：步驟條與按鈕列固定，整體錯誤用頁內 Alert。
 // 範本區單範本時只是說明，不做選擇（ADR-0005）；選用條款在草稿建立後的第①步勾選。
+// 包租案件有來源申請時（MIL-210 畫面段，入口帶 `request`），送出的 body 多一個 `request_id`。
+// 回 409 source_request_invalid 或 request_principal_unavailable 時，顯示伺服端的固定訊息，並提供「回到申請」。
 
 import { useState } from 'react';
 import { Alert, Button, Card, Flex, Typography } from 'antd';
@@ -22,7 +24,7 @@ import { contractTypeDefinition } from '@/lib/contract-types';
 import { contractTypeForCaseKind } from '@/lib/contract-types/case-kind';
 import { STEP_PROPERTY } from '@/lib/contract-wizard';
 import type { BrokerChoice } from '@/lib/practitioner-assignment/broker-choice';
-import { creationBlockedNext, PROPERTY_LIST_HREF, type CreationBlockedNext } from '@/lib/property-case-entry';
+import { creationBlockedNext, newCaseBody, PROPERTY_LIST_HREF, type CreationBlockedNext } from '@/lib/property-case-entry';
 import type { OrgKind } from '@/lib/request-context';
 import { evaluateRouting } from '@/lib/signature-routing';
 import { statusPresentation } from '@/lib/status-presentation';
@@ -34,6 +36,8 @@ export interface NewContractWizardProps {
   orgKind: Exclude<OrgKind, 'platform'>;
   /** 居間選項的狀態，由伺服端依自家組織的經紀業別算出（MIL-200）。屋主組織與沒有經紀業別的組織是 hidden。 */
   brokerChoice: BrokerChoice;
+  /** 來源的住宅包租申請 ID（網址的 `request`）。只有包租案件用。 */
+  requestId?: string;
 }
 
 interface Blocked {
@@ -42,7 +46,7 @@ interface Blocked {
   next?: CreationBlockedNext;
 }
 
-export default function NewContractWizard({ property, kind, orgKind, brokerChoice }: NewContractWizardProps) {
+export default function NewContractWizard({ property, kind, orgKind, brokerChoice, requestId }: NewContractWizardProps) {
   const router = useRouter();
   const [brokerMediated, setBrokerMediated] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -69,11 +73,7 @@ export default function NewContractWizard({ property, kind, orgKind, brokerChoic
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       // 只送「是否有經紀業者居間」。業務類型與包租業者旗標由案件種類決定，送了伺服端也忽略
-      body: JSON.stringify({
-        property_id: property.id,
-        case_kind: kind,
-        routing: { brokerMediated },
-      }),
+      body: JSON.stringify(newCaseBody({ propertyId: property.id, kind, brokerMediated, requestId })),
     });
     const json = await res.json().catch(() => ({}));
     if (res.ok) {
@@ -85,7 +85,7 @@ export default function NewContractWizard({ property, kind, orgKind, brokerChoic
     if (res.status === 409) {
       setBlocked({
         message: json.error ?? '目前不能建立這個案件',
-        next: creationBlockedNext(json.code, property.id),
+        next: creationBlockedNext(json.code, property.id, requestId),
       });
     } else if (res.status === 404) {
       setBlocked({

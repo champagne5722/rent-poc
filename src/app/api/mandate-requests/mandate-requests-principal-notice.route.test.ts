@@ -25,7 +25,7 @@ import { GET as getNotice, POST as postNotice } from './[id]/principal-notice/ro
 import { POST as postAccept } from './[id]/accept/route';
 import { POST as postSubmit } from './[id]/submit/route';
 import { GET as getOne } from './[id]/route';
-import { POST as postCreate } from './route';
+import { GET as getList, POST as postCreate } from './route';
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
@@ -86,6 +86,7 @@ const notice = () => currentNotice(NOTICE_CATALOG, 'request_principal_sharing');
 
 const asPractice = () => actAsAccount(practice, 'practice');
 const asOwner = (o: { orgId: string; partyId: string; userId: string } = owner) => actAsAccount(o, 'owner');
+const postListOwner = () => getList();
 const getNoticeOf = (id: string) => getNotice(jsonRequest('/x', 'GET'), ctx(id));
 const decide = (id: string, decision: unknown) => postNotice(jsonRequest('/x', 'POST', { decision }), ctx(id));
 const submit = (id: string, unitIds: string[]) => postSubmit(jsonRequest('/x', 'POST', { unit_ids: unitIds }), ctx(id));
@@ -232,13 +233,105 @@ describe('屋主補同意（舊的申請）', () => {
     expect(await requestRow(id)).toEqual(before);
   });
 
-  it('讀申請的回應不帶告知版本與送出者', async () => {
+  it('讀申請的回應只帶告知狀態的兩個布林，不帶告知版本、送出時間與送出者', async () => {
     const { id, unitId } = await boundRequest();
     await decide(id, 'agree');
     await submit(id, [unitId]);
     asOwner();
-    const text = JSON.stringify(await json(await getOne(jsonRequest('/x', 'GET'), ctx(id))));
-    expect(text).not.toContain('principal_notice');
+    const body = await json(await getOne(jsonRequest('/x', 'GET'), ctx(id)));
+    expect(body.data.principal_notice).toEqual({ recorded: true, is_submitter: true });
+    const text = JSON.stringify(body);
+    expect(text).not.toContain('principal_notice_version');
+    expect(text).not.toContain('principal_notice_at');
+    expect(text).not.toContain('submitted_by');
+    expect(text).not.toContain(owner.partyId);
     expect(REQUEST_NOT_FOUND_MESSAGE).toBeTruthy();
+  });
+});
+
+describe('屋主的申請上的告知狀態（MIL-210 畫面段，F1）', () => {
+  const readNotice = async (id: string) => (await json(await getOne(jsonRequest('/x', 'GET'), ctx(id)))).data.principal_notice;
+
+  /** 同一個屋主組織的另一位成員。申請記錄的送出者是 owner，這位不是。 */
+  async function otherMember() {
+    const partyId = newUlid();
+    await pk.kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'colleague-notice@example.com', '同事')`, [partyId]));
+    return { orgId: owner.orgId, partyId, userId: owner.userId };
+  }
+
+  it('還沒送出：recorded 是 false，is_submitter 是 null', async () => {
+    const { id } = await boundRequest();
+    expect(await readNotice(id)).toEqual({ recorded: false, is_submitter: null });
+    // 只同意、還沒送出：同意紀錄不改申請
+    await decide(id, 'agree');
+    expect(await readNotice(id)).toEqual({ recorded: false, is_submitter: null });
+  });
+
+  it('同意後送出：送出者看到 recorded 與 is_submitter 都是 true，另一位成員看到 is_submitter 是 false', async () => {
+    const { id, unitId } = await boundRequest();
+    await decide(id, 'agree');
+    expect((await submit(id, [unitId])).status).toBe(200);
+    expect(await readNotice(id)).toEqual({ recorded: true, is_submitter: true });
+    asOwner(await otherMember());
+    expect(await readNotice(id)).toEqual({ recorded: true, is_submitter: false });
+  });
+
+  it('另一位成員的 agreed 是 false，但申請上的 recorded 是 true：畫面不得要他補同意', async () => {
+    const { id, unitId } = await boundRequest();
+    await decide(id, 'agree');
+    await submit(id, [unitId]);
+    asOwner(await otherMember());
+    expect((await json(await getNoticeOf(id))).data.agreed).toBe(false);
+    expect(await readNotice(id)).toMatchObject({ recorded: true, is_submitter: false });
+  });
+
+  it('舊的申請（沒有版本、沒有送出者）：recorded 是 false，任何成員都是 is_submitter（補同意的人會成為送出者）', async () => {
+    const { id, unitId } = await boundRequest();
+    await decide(id, 'agree');
+    await submit(id, [unitId]);
+    await pk.kit.asOwner((db) => db.query('UPDATE registry.mandate_requests SET principal_notice_version = NULL, principal_notice_at = NULL, submitted_by_party_id = NULL WHERE id = $1', [id]));
+    asOwner();
+    expect(await readNotice(id)).toEqual({ recorded: false, is_submitter: true });
+    asOwner(await otherMember());
+    expect(await readNotice(id)).toEqual({ recorded: false, is_submitter: true });
+  });
+
+  it('舊的申請記錄的送出者是別人：recorded 是 false，is_submitter 是 false（不顯示補同意的按鈕）', async () => {
+    const { id, unitId } = await boundRequest();
+    await decide(id, 'agree');
+    await submit(id, [unitId]);
+    await pk.kit.asOwner((db) => db.query('UPDATE registry.mandate_requests SET principal_notice_version = NULL, principal_notice_at = NULL WHERE id = $1', [id]));
+    asOwner(await otherMember());
+    expect(await readNotice(id)).toEqual({ recorded: false, is_submitter: false });
+  });
+
+  it('補同意之後：recorded 變成 true', async () => {
+    const { id, unitId } = await boundRequest();
+    await decide(id, 'agree');
+    await submit(id, [unitId]);
+    await pk.kit.asOwner((db) => db.query('UPDATE registry.mandate_requests SET principal_notice_version = NULL, principal_notice_at = NULL, submitted_by_party_id = NULL WHERE id = $1', [id]));
+    asOwner();
+    expect((await decide(id, 'agree')).status).toBe(200);
+    expect(await readNotice(id)).toEqual({ recorded: true, is_submitter: true });
+  });
+
+  it('列表也帶告知狀態，業者端的回應沒有這個欄位', async () => {
+    const { id, unitId } = await boundRequest();
+    await decide(id, 'agree');
+    await submit(id, [unitId]);
+    asOwner();
+    const list = (await json(await postListOwner())).data as Array<{ id: string; principal_notice: unknown }>;
+    expect(list.find((r) => r.id === id)?.principal_notice).toEqual({ recorded: true, is_submitter: true });
+    asPractice();
+    const practiceView = JSON.stringify(await json(await getOne(jsonRequest('/x', 'GET'), ctx(id))));
+    expect(practiceView).not.toContain('principal_notice');
+    expect(practiceView).not.toContain('is_submitter');
+  });
+
+  it('函式只給屋主組織的成員：業者組織與營運者脈絡被拒', async () => {
+    const { id } = await boundRequest();
+    await expect(
+      withTx({ kind: 'org', orgId: practice.orgId, partyId: practice.partyId }, (tx) => tx.query('SELECT * FROM registry.owner_request_principal_notice($1)', [id])),
+    ).rejects.toThrow(/必須由屋主組織的成員呼叫/);
   });
 });

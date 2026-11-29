@@ -6,7 +6,7 @@ import { idsOf, inHostOrgTx, readRepairResponse, updateFailureResponse, type Rep
 
 // 一筆修繕紀錄（MIL-133）。
 //
-// GET：讀紀錄、照片清單與內部備註。權限同 GET /api/cases/[id]/repairs。承租人讀不到內部備註（internalNotes 是 null）。
+// GET：讀紀錄、照片清單與內部備註。權限同 GET /api/cases/[id]/repairs。主辦組織以外的人（屋主、承租人）讀不到內部備註（internalNotes 是 null）。承租人讀不到費用與付款方，除非付款方或墊付人是承租人。
 // PATCH：改處理過程的欄位。權限是 repair.manage，只有主辦組織的成員。完成與取消之後回 409 immutable。
 //   body 只收這些欄位，null 代表清掉：{ liabilityBasis, lessorNotifiedOn, lessorNotifiedVia, demandOn, demandVia, demandDeadline,
 //   lessorRespondedOn, lessorResponse, entryNoticeOn, impactScope, impactFrom, impactTo, lesseeTerminatedOn }。

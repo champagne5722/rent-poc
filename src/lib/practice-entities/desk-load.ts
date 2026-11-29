@@ -56,6 +56,8 @@ export async function loadDeskItem(id: string): Promise<DeskItemLoad> {
     if (!detail) return { kind: 'not_found' };
     const type = detail.item.type;
     if (type === 'leasing_authority') return { kind: 'ownership', id };
+    // 共有人同意書（MIL-227）：核對畫面在畫面段，在那之前與不存在的項目同一個回應。API 在 /api/desk/co-owner-consents/[id]
+    if (type === 'co_owner_consent') return { kind: 'not_found' };
     if (isCredentialItemType(type)) {
       const review = await getCredentialReview(tx, id);
       return review ? { kind: 'credential', detail, review, nowIso: new Date().toISOString() } : { kind: 'not_found' };

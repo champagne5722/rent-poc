@@ -1,7 +1,7 @@
 import { currentNotice, latestConsent, NOTICE_CATALOG, recordConsent } from '../consent';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import type { CoOwnerConsentList, CoOwnerConsentView } from '../types';
+import type { CoOwnerConsentList, CoOwnerConsentSummary, CoOwnerConsentView } from '../types';
 import { CONSENT_FILE_MAX_BYTES, CONSENT_NOTICE, FORM_REQUIREMENTS_NOTE, type ConsentKind, type CoveredSelection } from './rules';
 
 // 共有人同意書的資料層（MIL-227 資料段一，migration 0105）。組織脈絡內呼叫。
@@ -21,11 +21,22 @@ interface ListRow {
   byte_size: string | number;
   file_name: string;
   uploaded_at: Date | string;
+  reject_reason: string | null;
+  ended_reason: string | null;
+  resolved_at: Date | string | null;
+  period_start: string | null;
+  period_end: string | null;
 }
 
 /** 一份合約的同意書，新的在前。合約不存在或不是呼叫者組織的，回空陣列。 */
 export async function listConsents(tx: OrgTx, contractId: string): Promise<CoOwnerConsentView[]> {
-  const { rows } = await tx.query<ListRow>('SELECT * FROM org.list_co_owner_consents($1)', [contractId]);
+  // 日期欄位轉文字：不經過驅動程式的時區轉換，YYYY-MM-DD 原樣回來
+  const { rows } = await tx.query<ListRow>(
+    `SELECT id, seq, kind, status, covered_row_nos, content_type, byte_size, file_name, uploaded_at, reject_reason, ended_reason, resolved_at,
+            period_start::text AS period_start, period_end::text AS period_end
+       FROM org.list_co_owner_consents($1)`,
+    [contractId],
+  );
   return rows.map((r) => ({
     id: r.id,
     seq: r.seq,
@@ -36,7 +47,21 @@ export async function listConsents(tx: OrgTx, contractId: string): Promise<CoOwn
     content_type: r.content_type,
     byte_size: Number(r.byte_size),
     uploaded_at: new Date(r.uploaded_at).toISOString(),
+    reject_reason: r.reject_reason,
+    ended_reason: r.ended_reason,
+    resolved_at: r.resolved_at ? new Date(r.resolved_at).toISOString() : null,
+    period_start: r.period_start,
+    period_end: r.period_end,
   }));
+}
+
+/**
+ * 屋主端的同意人數與應有部分合計（資料庫函式 registry.co_owner_consent_summary）。
+ * 只回人數與分數，不回姓名與列號。合約不是呼叫者組織的，或不是租賃合約時 status 是 not_applicable。
+ */
+export async function getConsentSummary(tx: OrgTx, contractId: string): Promise<CoOwnerConsentSummary> {
+  const { rows } = await tx.query<{ r: CoOwnerConsentSummary }>('SELECT registry.co_owner_consent_summary($1) AS r', [contractId]);
+  return rows[0].r;
 }
 
 /** 告知與同意狀態。agreed 為 true 代表使用者最新一筆是同意，而且是目前版本。 */
@@ -59,6 +84,7 @@ export async function getConsentList(tx: OrgTx, contractId: string, partyId: str
     contract_id: contractId,
     consents,
     has_pending: consents.some((c) => c.status === 'pending_review'),
+    summary: await getConsentSummary(tx, contractId),
     notice: await noticeState(tx, partyId),
     requirements: FORM_REQUIREMENTS_NOTE,
     max_bytes: CONSENT_FILE_MAX_BYTES,

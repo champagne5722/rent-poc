@@ -8,6 +8,14 @@ import EmptyState from '@/components/page/EmptyState';
 import SettingsSection from '@/components/page/SettingsSection';
 import { PROPERTY_NOT_ESTABLISHED_MESSAGE } from '@/lib/mandate-requests/messages';
 import {
+  backfillView,
+  noticeAllowsSubmit,
+  principalNoticeRequired,
+  submitNoticeHint,
+  submitNoticePhase,
+  type SubmitNoticePhase,
+} from '@/lib/mandate-requests/principal-notice';
+import {
   canPickUnit,
   linkExpiredText,
   ownerEffectiveStep,
@@ -30,6 +38,7 @@ import {
 } from '@/lib/mandate-requests/view';
 import type { MandateRequestDraft, OwnerMandateRequest, OwnerUnitOptions } from '@/lib/types';
 import OwnerRequestSteps from './OwnerRequestSteps';
+import PrincipalNoticeBlock, { BackfillNotice, type PrincipalNoticeBlockProps } from './PrincipalNoticeBlock';
 import OwnerTranscriptStep from './OwnerTranscriptStep';
 import styles from './mandate-requests.module.css';
 
@@ -40,6 +49,9 @@ import styles from './mandate-requests.module.css';
 // 物件成立才能送出。選單用 GET /api/mandate-requests/unit-options，只有已成立物件的租賃單位能選，其餘列出並說明原因。
 // 送出後、業者接受前，能收回。
 // 狀態一律用 API 回傳的 status，這裡不算日期。租賃單位被佔用時，只顯示伺服端的固定訊息，不提任何業者。
+// 申請送出者資料告知（MIL-210 畫面段）：送出步驟在租賃單位清單與「送出申請」之間顯示告知全文，同意之後才能送出。
+// 送出得到 409 principal_notice_required 時，重新讀告知狀態並顯示告知區塊。舊的申請已送出而申請上沒有告知版本時，
+// 在內容最上方補同意（只有送出者有按鈕）。viewer 只看到說明。
 
 export interface OwnerRequestFlowProps {
   request: OwnerMandateRequest;
@@ -51,6 +63,10 @@ export interface OwnerRequestFlowProps {
   showPractice?: boolean;
   /** 身分能結束已接受的申請（admin 與 staff）。預設 true，伺服端仍會檢查。 */
   canEnd?: boolean;
+  /** 身分能對告知表態（admin 與 staff，動作 request.submit）。預設 true，伺服端仍會檢查。viewer 傳 false，只看到說明。 */
+  canConsent?: boolean;
+  /** 告知的初始狀態，給伺服器端渲染與測試。沒有時，掛載後自己讀。 */
+  initialNotice?: PrincipalNoticeBlockProps['initial'];
 }
 
 interface ApiError {
@@ -153,7 +169,7 @@ export default function OwnerRequestFlow(props: OwnerRequestFlowProps) {
   );
 }
 
-function OwnerRequestFlowBody({ request, options, onChange, showPractice = true, canEnd = true }: OwnerRequestFlowProps) {
+function OwnerRequestFlowBody({ request, options, onChange, showPractice = true, canEnd = true, canConsent = true, initialNotice }: OwnerRequestFlowProps) {
   const { message, modal } = AntApp.useApp();
   const router = useRouter();
   // 自己讀到的選單記著它是對照哪一份 props 讀的。父層重新載入、傳進新的 options 後，改用新的
@@ -166,6 +182,11 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
   const [ending, setEnding] = useState(false);
+  const [noticePhase, setNoticePhase] = useState<SubmitNoticePhase>(() =>
+    submitNoticePhase({ canConsent, state: initialNotice?.state ?? null, loadFailed: false, answer: initialNotice?.answer ?? 'none' }),
+  );
+  // 加一就讓告知區塊重新讀告知狀態（送出得到 409 時）
+  const [noticeReload, setNoticeReload] = useState(0);
 
   const loadOptions = useCallback(async () => {
     const next = await fetchUnitOptions();
@@ -247,6 +268,12 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
       });
       const json = (await res.json().catch(() => ({}))) as { data?: OwnerMandateRequest } & ApiError;
       if (!res.ok || !json.data) {
+        if (principalNoticeRequired(json.code)) {
+          // 別的視窗改過告知的同意：顯示伺服端的固定訊息，重新讀告知狀態並顯示告知區塊
+          setSubmitError(`${json.error ?? '送出失敗'}。`);
+          setNoticeReload((key) => key + 1);
+          return;
+        }
         if (json.code === 'property_not_established') {
           // 物件還沒成立（例如核對在別的視窗被撤銷）：顯示固定訊息，重讀進度與選單，已選的單位清掉
           setSubmitError(`${json.error ?? PROPERTY_NOT_ESTABLISHED_MESSAGE}。`);
@@ -335,8 +362,13 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
       return <Alert type="warning" showIcon title={text.title} description={text.description} />;
     }
     const submittedUnits = choices.filter((o) => request.unit_ids.includes(o.unitId));
+    const backfill = backfillView(request, canConsent);
     return (
       <Flex vertical gap="large">
+        {backfill === 'ask' && (
+          <PrincipalNoticeBlock mode="backfill" requestId={request.id} requestStatus={request.status} canConsent={canConsent} initial={initialNotice} onRecorded={() => void refreshRequest()} />
+        )}
+        {(backfill === 'not_submitter' || backfill === 'viewer') && <BackfillNotice view={backfill} />}
         {stepsView && request.status === 'pending_practice' && <OwnerRequestSteps view={stepsView} />}
         <SettingsSection title="申請內容">
           <Descriptions
@@ -451,6 +483,11 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
 
   const blockedText = pickedUnits.length === 0 ? submitBlockedText(step) : null;
   const waitingForDraft = hasDraft && !draftConfirmed;
+  // 送出步驟才要告知。同意之後才能送出
+  const showNotice = step === 'ready_to_submit' || pickedUnits.length > 0;
+  const noticeHint = showNotice ? submitNoticeHint(noticePhase) : null;
+  const submitHint = blockedText ?? noticeHint;
+  const submitDisabled = pickedUnits.length === 0 || (showNotice && !noticeAllowsSubmit(noticePhase));
 
   return (
     <Flex vertical gap="large">
@@ -485,12 +522,22 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
           </Flex>
         )}
       </SettingsSection>
+      {showNotice && (
+        <PrincipalNoticeBlock
+          mode="submit"
+          requestId={request.id}
+          canConsent={canConsent}
+          reloadKey={noticeReload}
+          initial={initialNotice}
+          onPhaseChange={setNoticePhase}
+        />
+      )}
       <Flex vertical gap="small">
         {waitingForDraft && <Alert type="warning" showIcon title="你還沒確認業者代填的資料。直接送出時，代填的資料會被刪除，不會登錄。" />}
         {submitError && <Alert type="error" showIcon title={submitError} role="alert" />}
-        {blockedText && (
+        {submitHint && (
           <Typography.Paragraph type="secondary" id="owner-submit-blocked" className={styles.blockedText}>
-            {blockedText}
+            {submitHint}
           </Typography.Paragraph>
         )}
         <Typography.Text type="secondary">已選 {pickedUnits.length} 個租賃單位</Typography.Text>
@@ -500,8 +547,8 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
             size="large"
             className={`${styles.submitButton} ${styles.touchTarget}`}
             loading={submitting}
-            disabled={pickedUnits.length === 0}
-            aria-describedby={blockedText ? 'owner-submit-blocked' : undefined}
+            disabled={submitDisabled}
+            aria-describedby={submitHint ? 'owner-submit-blocked' : undefined}
             onClick={() => void submit()}
           >
             送出申請

@@ -1,5 +1,5 @@
 import type { ActionId } from '../access';
-import { authorize, Forbidden, forbiddenResponse, type AccessGrant } from '../authorize';
+import { authorize, checkAccess, Forbidden, forbiddenResponse, type AccessGrant } from '../authorize';
 import { withCaseMemberTx, type CaseMemberTx } from '../case-store';
 import { caseNotFound } from '../case-store/route';
 import { requestContext } from '../current-request-context';
@@ -9,8 +9,8 @@ import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
 import { MAX_PHOTOS_PER_REPAIR } from './content';
-import type { CreateFailure, ForwardFailure, PhotoFailure, TransitionFailure, UpdateFailure } from './repository';
-import type { RepairAudience, RepairView } from './types';
+import { listAnnexRows, type CreateFailure, type ForwardFailure, type PhotoFailure, type TransitionFailure, type UpdateFailure } from './repository';
+import type { RepairAudience, RepairListMeta, RepairView } from './types';
 
 // 修繕 route 共用的小工具（MIL-133）。主辦組織的 route 在主辦組織的脈絡內寫入。
 // 承租人報修的 route（MIL-141）在 /api/tenant 底下走 withCaseMemberTx，這個模組不含它。
@@ -49,28 +49,47 @@ export async function inHostOrgTx(
 
 /**
  * 讀取的 route 骨架。主辦組織的成員讀自己組織的資料（含內部備註）。
- * 其他案件成員（別的組織的屋主）走 withCaseMemberTx：出租人關係讀全部，承租人關係讀不到內部備註。
+ * 其他案件成員（別的組織的屋主）走 withCaseMemberTx：出租人關係讀紀錄，不含內部備註（內部備註只給主辦組織），
+ * 承租人關係讀不到內部備註，也讀不到費用、付款方、墊付人、償還方式與日期（付款方或墊付人是承租人時例外）。濾的動作在伺服端的 repository。
  * read 回 null 代表找不到，回 404。授權與讀取在不同的交易，不得巢狀。
+ *
+ * list 為真時（GET 列表），回應多兩個欄位：
+ * - annexRows：合約凍結的設備附件列，登錄修繕時選「對應設備」用。
+ * - meta：{ canManage, canForward }，用 checkAccess 算。只有主辦組織的成員可能是 true，與寫入 route 的判斷一致。
  */
 export async function readRepairResponse(
   caseId: string,
   read: (tx: OrgTx, caseId: string, audience: RepairAudience) => Promise<RepairView[] | RepairView | { id: string } | null>,
+  options: { list?: boolean } = {},
 ): Promise<Response> {
-  const holder: { via: string | null } = { via: null };
+  const holder: { via: string | null; meta: RepairListMeta } = { via: null, meta: { canManage: false, canForward: false } };
   const first = await inOrgTxAs(async (tx) => {
     holder.via = (await authorize(tx, 'repair.read', { type: 'case', id: caseId })).via;
+    if (options.list && holder.via === 'host_org') {
+      const manage = await checkAccess(tx, 'repair.manage', { type: 'case', id: caseId });
+      const forward = await checkAccess(tx, 'repair.forward', { type: 'case', id: caseId });
+      holder.meta = {
+        canManage: manage.allowed && manage.grant.via === 'host_org',
+        canForward: forward.allowed && forward.grant.via === 'host_org',
+      };
+    }
     return jsonOk({ ok: true });
   });
   if (holder.via === null) return first;
-  const respond = (value: Awaited<ReturnType<typeof read>>) => (value === null ? repairNotFound() : jsonOk({ data: value }));
+  const respond = async (tx: OrgTx, id: string, audience: RepairAudience) => {
+    const value = await read(tx, id, audience);
+    if (value === null) return repairNotFound();
+    if (!options.list) return jsonOk({ data: value });
+    return jsonOk({ data: value, annexRows: await listAnnexRows(tx, id), meta: holder.meta });
+  };
   if (holder.via === 'host_org') {
-    return inHostOrgTx('repair.read', caseId, async (tx) => respond(await read(tx, caseId, 'lessor')));
+    return inHostOrgTx('repair.read', caseId, (tx) => respond(tx, caseId, 'lessor'));
   }
   const rc = await requestContext();
   if (rc.kind === 'operator') return caseNotFound();
   try {
     return await withCaseMemberTx(rc, { caseId, action: 'repair.read' }, async (tx: CaseMemberTx) =>
-      respond(await read(tx, tx.caseId, tx.relations.includes('lessor') ? 'lessor' : 'lessee')),
+      respond(tx, tx.caseId, tx.relations.includes('lessor') ? 'lessor_external' : 'lessee'),
     );
   } catch (error) {
     // 不是成員、被動作表拒絕與案件不存在是同一個回應

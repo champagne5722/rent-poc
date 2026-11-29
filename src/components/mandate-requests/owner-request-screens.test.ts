@@ -50,6 +50,7 @@ const ownerRequest = (extra: Partial<OwnerMandateRequest> = {}): OwnerMandateReq
   unit_ids: [],
   consent_notice: null,
   progress: 'not_confirmed',
+  principal_notice: { recorded: false, is_submitter: null },
   ...extra,
 });
 
@@ -73,8 +74,11 @@ const options = (states: Record<string, UnitOptionState>): OwnerUnitOptions => (
   states,
 });
 
+// 這個檔案的測試看的是步驟與選單，不是告知：預設屋主已同意告知（MIL-210 畫面段），送出鍵才由單位的選取決定。告知本身的畫面在 mil-210-screens.test.ts。
+const AGREED_NOTICE = { state: { notice_type: 'request_principal_sharing', version: 1, title: '申請送出者資料告知', text: '告知全文', agreed: true } };
+
 function renderFlow(request: OwnerMandateRequest, unitOptions: OwnerUnitOptions | null): string {
-  return renderToStaticMarkup(createElement(OwnerRequestFlow, { request, options: unitOptions, onChange: () => undefined }));
+  return renderToStaticMarkup(createElement(OwnerRequestFlow, { request, options: unitOptions, onChange: () => undefined, initialNotice: AGREED_NOTICE }));
 }
 
 /** 「送出申請」按鈕是不是停用的。 */
@@ -287,7 +291,19 @@ describe('業者端的畫面不得因屋主的進度而不同（ADR-0028 決議 
 
   it('業者的申請詳情：五種屋主進度下，輸出的標記相同', () => {
     const outputs = progresses.map((progress) =>
-      renderToStaticMarkup(createElement(PracticeRequestDetail, { request: practiceRequest({ progress }), isAdmin: true, candidates: [], managerName: null })),
+      renderToStaticMarkup(
+        createElement(PracticeRequestDetail, {
+          request: practiceRequest({ progress, units: [] }),
+          isAdmin: true,
+          canDraft: true,
+          candidates: [],
+          managerName: null,
+          managerCertificateNo: null,
+          unitMarks: [],
+          principal: { access: 'hidden' },
+          cases: [],
+        }),
+      ),
     );
     expect(new Set(outputs).size).toBe(1);
   });

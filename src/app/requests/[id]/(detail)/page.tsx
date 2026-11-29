@@ -28,6 +28,18 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
     case 'owner':
       return <OwnerRequestDetail initial={result.request} options={result.options} canEnd={result.canEnd} />;
     case 'practice':
-      return <PracticeRequestDetail request={result.request} isAdmin={result.isAdmin} candidates={result.candidates} managerName={result.managerName} />;
+      return (
+        <PracticeRequestDetail
+          request={result.request}
+          isAdmin={result.isAdmin}
+          canDraft={result.canDraft}
+          candidates={result.candidates}
+          managerName={result.managerName}
+          managerCertificateNo={result.managerCertificateNo}
+          unitMarks={result.unitMarks}
+          principal={result.principal}
+          cases={result.cases}
+        />
+      );
   }
 }

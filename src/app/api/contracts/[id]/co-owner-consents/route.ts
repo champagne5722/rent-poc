@@ -15,7 +15,9 @@ import { Unauthenticated } from '@/lib/request-context';
 
 /**
  * 列出這份合約的同意書與狀態（新的在前）、個資告知與同意狀態、上傳說明。形狀見 src/lib/types.ts 的 CoOwnerConsentList。
- * 狀態：pending_review 待核對、withdrawn 已撤下。verified、rejected、ended 由營運者核對後寫入（資料段二）。
+ * 狀態：pending_review 待核對、withdrawn 已撤下、verified 營運者核對通過、rejected 退回（reject_reason 是固定原因碼）、
+ * ended 通過後失效（共有人撤回同意，ended_reason 是固定原因碼）。resolved_at 是事件時間，period_start 與 period_end 是通過時記下的文件期間。
+ * summary 是目前同意的人數與應有部分合計：只有人數與分數，沒有姓名與列號。所有權部換新後對不上的列不計入，所以 verified 不代表現在仍計入。
  */
 export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);

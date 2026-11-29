@@ -8,6 +8,8 @@
 // 封存（MIL-233）：property 與 ownership_changed 的頁首都有「封存」，確認文字與列表共用。封存後回到物件列表。
 // 登錄申請不走這一頁，/properties/[id] 會導到 /registrations/[id]。
 // 所有權部區塊（MIL-223）：已成立而且自己的節點已核對時顯示共有的類型、人數與每一列，roster 是 null 時不畫。
+// 來源（MIL-210 畫面段）：業者因為屋主的申請持有的物件，頁首狀態旁有「來自委託管理申請」「來自住宅包租申請」標籤，
+// 側欄「物件屬性」有「來源」一列，都連到申請。這樣的物件唯讀，頁首不放「封存」。
 // 單位分頁列出同一個物件下自己組織的租賃單位，並可新增分租單位（ADR-0025 決議 13）。
 // 顯示編碼不含建號，是畫面上識別單位的短編碼（決議 12）。頁首只有一顆 primary（新增分租單位），面板的按鈕都是 default。
 
@@ -21,6 +23,7 @@ import NextStep from '@/components/page/NextStep';
 import AnchorPanel from '@/components/property/AnchorPanel';
 import ArchivePropertyButton from '@/components/property/ArchivePropertyButton';
 import CasesPanel from '@/components/property/CasesPanel';
+import SourceTag from '@/components/property/SourceTag';
 import OwnershipRosterPanel from '@/components/property/OwnershipRosterPanel';
 import SubletModal from '@/components/property/SubletModal';
 import UnitsPanel from '@/components/property/UnitsPanel';
@@ -30,7 +33,9 @@ import { shortUlid } from '@/lib/pg/ulid';
 import type { PropertyDetailData } from '@/lib/property-detail-load';
 import { PROPERTIES_LIST_HREF } from '@/lib/properties/archive-display';
 import { propertyNextStep } from '@/lib/property-next-step';
+import { isSourceLocked, masterLeaseRequestId, sourceHref, sourceTagText, SOURCE_FIELD_LABEL } from '@/lib/properties/source-display';
 import { unitFullText } from '@/lib/properties/unit-display';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 function BasicPanel({ property }: Pick<PropertyDetailData, 'property'>) {
@@ -93,6 +98,7 @@ function PropertyDetailInner({ property, units, ownership, roster, cases, availa
                 <StatusTag kind="propertyVerification" value={property.verification_status} />
               )}
               {archived && <Tag>已封存</Tag>}
+              <SourceTag source={property.source} />
             </Flex>
           ),
           // 已成立的物件（property 與 ownership_changed）都能封存，封存後回到物件列表（MIL-233）。
@@ -104,7 +110,9 @@ function PropertyDetailInner({ property, units, ownership, roster, cases, availa
                   新增分租單位
                 </Button>
               )}
-              <ArchivePropertyButton id={property.id} name={property.name} variant="default" onArchived={() => router.push(PROPERTIES_LIST_HREF)} />
+              {!isSourceLocked(property.source) && (
+                <ArchivePropertyButton id={property.id} name={property.name} variant="default" onArchived={() => router.push(PROPERTIES_LIST_HREF)} />
+              )}
             </Flex>
           ),
           back: { href: '/properties', label: '返回物件列表' },
@@ -124,6 +132,9 @@ function PropertyDetailInner({ property, units, ownership, roster, cases, availa
                     ]
                   : []),
                 { key: 'address', label: '地址', children: property.address },
+                ...(property.source
+                  ? [{ key: 'source', label: SOURCE_FIELD_LABEL, children: <Link href={sourceHref(property.source)}>{sourceTagText(property.source)}</Link> }]
+                  : []),
                 {
                   key: 'id',
                   label: '物件 ID 末碼',
@@ -144,6 +155,7 @@ function PropertyDetailInner({ property, units, ownership, roster, cases, availa
           propertyId={property.id}
           availableCaseKinds={ownershipChanged ? [] : availableCaseKinds}
           ownershipChanged={ownershipChanged}
+          requestId={masterLeaseRequestId(property.source)}
         />
         <OwnershipRosterPanel roster={roster} />
         <Tabs
