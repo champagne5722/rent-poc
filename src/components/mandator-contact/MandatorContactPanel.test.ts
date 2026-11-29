@@ -1,0 +1,92 @@
+// @vitest-environment node
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { App as AntApp } from 'antd';
+import { describe, expect, it, vi } from 'vitest';
+import { MANDATOR_CONTACT_FIELD_LABELS, MANDATOR_CONTACT_TEXT } from '@/lib/labels/mandator-contact-labels';
+import type { MandatorContactView } from '@/lib/mandator-contact-rules';
+import { MandatorContactPanelBody, type Feedback, type PanelLoad } from './MandatorContactPanel';
+
+// 委託人資料卡的畫面（MIL-212 畫面段乙）：能填、已填、唯讀、讀不到不顯示、存檔回饋。
+// 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查畫面文字。API 呼叫在 mandator-contact-api.test.ts。
+
+const EMPTY: MandatorContactView = { contactFilled: false, editable: true, contact: { registeredAddress: '', mailingAddress: '', phone: '' } };
+const FILLED: MandatorContactView = {
+  contactFilled: true,
+  editable: true,
+  contact: { registeredAddress: '台北市中正區仁愛路一段 1 號', mailingAddress: '新北市板橋區文化路一段 2 號', phone: '0912-345-678' },
+};
+
+function render(load: PanelLoad, feedback: Feedback = null, saving = false) {
+  return renderToStaticMarkup(createElement(AntApp, null, createElement(MandatorContactPanelBody, { load, saving, feedback, onSave: vi.fn() })));
+}
+
+describe('委託人資料卡', () => {
+  it('讀不到身分（404）時什麼都不畫，也沒有提示', () => {
+    const html = render({ status: 'hidden' });
+    expect(html).toBe(renderToStaticMarkup(createElement(AntApp, null)));
+    expect(html).not.toContain(MANDATOR_CONTACT_TEXT.title);
+  });
+
+  it('載入中不畫卡片，避免非委託人看到閃一下', () => {
+    expect(render({ status: 'loading' })).not.toContain(MANDATOR_CONTACT_TEXT.title);
+  });
+
+  it('伺服器暫時出錯時顯示固定說明', () => {
+    expect(render({ status: 'error' })).toContain(MANDATOR_CONTACT_TEXT.loadFailed);
+  });
+
+  it('還沒填：顯示三個欄位、儲存按鈕與未填標籤', () => {
+    const html = render({ status: 'ready', view: EMPTY });
+    for (const label of Object.values(MANDATOR_CONTACT_FIELD_LABELS)) expect(html).toContain(label);
+    expect(html).toContain(MANDATOR_CONTACT_TEXT.title);
+    expect(html).toContain(MANDATOR_CONTACT_TEXT.unfilledTag);
+    // antd 在兩個中文字的按鈕文字中間補一個空格
+    expect(html).toMatch(/儲\s?存/);
+    expect(html).toContain('type="submit"');
+    expect(html).toContain(MANDATOR_CONTACT_TEXT.editableNote);
+    expect(html).not.toContain('甲方');
+  });
+
+  it('欄位有具體的 autocomplete，且不是 off', () => {
+    const html = render({ status: 'ready', view: EMPTY });
+    expect(html.match(/autocomplete="street-address"/gi)).toHaveLength(2);
+    expect(html).toMatch(/autocomplete="tel"/i);
+    expect(html).not.toMatch(/autocomplete="off"/i);
+    expect(html).toMatch(/type="tel"/);
+  });
+
+  it('已填：輸入框帶入現值，標籤是已填寫', () => {
+    const html = render({ status: 'ready', view: FILLED });
+    expect(html).toContain(FILLED.contact.registeredAddress);
+    expect(html).toContain(FILLED.contact.mailingAddress);
+    expect(html).toContain(FILLED.contact.phone);
+    expect(html).toContain(MANDATOR_CONTACT_TEXT.filledTag);
+  });
+
+  it('合約已送出簽署：唯讀顯示現值，沒有輸入框與儲存按鈕', () => {
+    const html = render({ status: 'ready', view: { ...FILLED, editable: false } });
+    expect(html).toContain(FILLED.contact.phone);
+    expect(html).toContain(MANDATOR_CONTACT_TEXT.readOnlyNote);
+    expect(html).not.toContain('<textarea');
+    expect(html).not.toContain('type="submit"');
+  });
+
+  it('唯讀且沒填的欄位顯示「尚未填寫」', () => {
+    expect(render({ status: 'ready', view: { ...EMPTY, editable: false } })).toContain(MANDATOR_CONTACT_TEXT.empty);
+  });
+
+  it('存檔成功：在 role=status 的區域顯示已儲存', () => {
+    expect(render({ status: 'ready', view: FILLED }, { kind: 'saved' })).toMatch(/role="status"[^>]*>已儲存</);
+  });
+
+  it('沒有回饋時 role=status 區域是空的', () => {
+    expect(render({ status: 'ready', view: FILLED })).toMatch(/role="status"[^>]*><\/p>/);
+  });
+
+  it('存檔失敗：顯示固定錯誤，輸入的值還在', () => {
+    const html = render({ status: 'ready', view: FILLED }, { kind: 'error', message: MANDATOR_CONTACT_TEXT.saveFailed });
+    expect(html).toContain(MANDATOR_CONTACT_TEXT.saveFailed);
+    expect(html).toContain(FILLED.contact.phone);
+  });
+});
