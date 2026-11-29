@@ -1,0 +1,134 @@
+/* 承租人端修繕分頁的版型（MIL-141）。顏色、間距、圓角一律引用 DESIGN.md 的 token。
+   沒有固定寬度：375 px 寬時單欄，不橫向捲動。表單欄位沿用 src/components/repairs/repairs.module.css。 */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.toolbarNote {
+  margin: 0;
+  color: var(--color-ink-muted);
+  max-inline-size: 40rem;
+  overflow-wrap: anywhere;
+}
+
+.reportSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.sectionTitle {
+  margin: 0;
+}
+
+.sectionNote {
+  margin: 0;
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.cardList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-inline-size: 0;
+  padding: var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.cardDate {
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cardTags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.description {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cardSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-inline-size: 0;
+  padding-block-start: var(--space-sm);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.fileInput {
+  max-inline-size: 100%;
+  color: var(--color-ink);
+}
+
+.fileInput:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.fileField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  min-inline-size: 0;
+}
+
+.fileLabel {
+  color: var(--color-ink);
+}
+
+.fileHint {
+  color: var(--color-ink-muted);
+}
+
+.fileError {
+  color: var(--color-semantic-error);
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
