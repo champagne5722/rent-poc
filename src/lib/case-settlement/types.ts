@@ -45,7 +45,14 @@ export interface RecordSettlementInput {
   evidence: SettlementEvidenceInput | null;
   /** 記錄的人，必須等於目前請求的使用者（資料庫觸發器再檢查一次）。 */
   actorPartyId: string;
+  /**
+   * 這次寫入走哪條路徑（MIL-246）。`host_org` 是主辦組織的人員，`case_member` 是屋主（`lessor` 關係，寫別的組織的案件）。
+   * 屋主只在委託已無效時能結案：資料函式在案件所在的組織內判定，委託仍然有效回 `mandate_still_valid`，什麼都不寫。
+   */
+  path: SettlementPath;
 }
+
+export type SettlementPath = 'host_org' | 'case_member';
 
 export type SettlementFailure =
   /** 案件不存在，或看不到。 */
@@ -55,6 +62,8 @@ export type SettlementFailure =
   /** 案件不在結算中。 */
   | { reason: 'wrong_state' }
   | { reason: 'settled_on_in_future' }
+  /** 屋主結案時委託仍然有效（MIL-246）：案件由業者處理。 */
+  | { reason: 'mandate_still_valid' }
   /** 包租案件底下有未結束的轉租案件。ID 都是主辦組織自己的案件，最多列 100 筆，total 是全部的筆數。 */
   | { reason: 'open_subleases'; subleaseCaseIds: string[]; total: number };
 

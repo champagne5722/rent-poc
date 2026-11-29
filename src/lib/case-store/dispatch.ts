@@ -8,6 +8,7 @@ import {
 } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
 import { endMandate } from './mandate-end';
+import { linkManagedLeaseCases } from './mandate-link';
 import { getCase, insertCaseEvent } from './repository';
 import { CaseNotFound, CaseVersionConflict, type CaseActor, type CaseRecord, type DispatchResult } from './types';
 
@@ -21,7 +22,7 @@ import { CaseNotFound, CaseVersionConflict, type CaseActor, type CaseRecord, typ
 // - 案件拒絕輸入時不丟錯：寫 input_rejected 事件並回 { ok: false }。合約的轉移照常提交，法律事實優先（決議 11）。
 //   通知屋主或出租人的站內通知模組不在這條線，等通知模組併入後由呼叫端掛上。
 // - 純函式回傳的 outbox 任務：audit_unsettled_close 在這裡寫成稽核事件。關閉受託人 valid_period 與通知屋主移交在這裡處理
-//   （`endMandate`，MIL-212 資料段二）。委託連結（link_managed_lease_cases）仍由呼叫端或之後的票處理，原樣放在回傳值裡，不會被吞掉。
+//   （`endMandate`，MIL-212 資料段二）。續約生效時連結既有的代管租賃案件（link_managed_lease_cases，`linkManagedLeaseCases`，MIL-246）也在這裡處理。任務原樣留在回傳值裡。
 
 export interface DispatchOptions {
   /** 時間由呼叫端傳入。預設是現在。 */
@@ -105,6 +106,8 @@ export async function dispatch(
   }
 
   for (const task of decision.outbox) {
+    // 續約生效：舊的代管租賃案件連到新的委託管理案件（MIL-246）。同一個交易
+    if (task.type === 'link_managed_lease_cases') await linkManagedLeaseCases(tx, task.mandateCaseId, now);
     if (task.type === 'audit_unsettled_close') {
       // payload 只放案件 ID 與未結原因的種類。原因文字是使用者輸入，可能含個資，canonical 刪不掉（ADR-0019 決議 5）
       await appendAudit(tx, {

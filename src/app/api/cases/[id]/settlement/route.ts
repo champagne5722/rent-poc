@@ -1,22 +1,29 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
+import { hasValidMandate, writeAsHostOrMember } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import {
   getSettlementRecord,
   parseSettlementRequest,
   recordSettlement,
+  settlementBlocker,
   type RecordSettlementResult,
   type SettlementEvidenceInput,
+  type SettlementFailure,
 } from '@/lib/case-settlement';
 import { checkCloseAccess, readSettlementBody, settlementFailureResponse } from '@/lib/case-settlement/route-support';
 import { requestContext } from '@/lib/current-request-context';
 import { buildObjectKey, EVIDENCE_MAX_BYTES, EVIDENCE_TYPES, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenceType } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
-import { inOrgTxAs, readInOrgTx } from '@/lib/org-route';
+import { inOrgTxAs } from '@/lib/org-route';
 import { newUlid } from '@/lib/pg/ulid';
+import { Unauthenticated } from '@/lib/request-context';
 
 // 記錄系統外結算並結案（MIL-243）。業者在系統外結算與返還押金，回系統記一筆紀錄，案件從結算中進已結案。
-// 權限是 case.close：自管、代管、包租與轉租案件的主辦組織 admin、staff。viewer、承租人、屋主與別的組織的回應都與案件不存在相同。
+// 權限是 case.close：自管、代管、包租與轉租案件的主辦組織 admin、staff。viewer、承租人與別的組織的回應都與案件不存在相同。
+// 代管租賃案件另加一條路徑（MIL-246）：委託已無效之後，屋主（lessor 關係）也能結案，給業者不再處理的案件用。
+// 兩條路徑共用同一個資料函式 recordSettlement：主辦組織走自己的組織交易，屋主走 withCaseMemberTx（寫的是案件所在組織的表）。
+// 委託仍然有效時屋主回 409 mandate_still_valid，什麼都不寫。別的案件變體的屋主（包租、轉租的出租人）與別人的案件回 404。
 // 委託管理案件沒有結算，回 409 not_applicable。
 // 同步完成：結算紀錄、結案事件與稽核事件在一個交易內提交。
 //
@@ -25,9 +32,11 @@ import { newUlid } from '@/lib/pg/ulid';
 // 檔案寫進 FileStore 在交易外，所以先過一次權限，再寫檔，再開交易。失敗時剛寫的檔案刪掉，不留孤兒檔。
 //
 // 回應：201 { data: { state: 'closed', record, unsettledDeposit } }。
-// 錯誤：400 請求不合法、413 證明檔太大、409 wrong_state（不在結算中，含已結案）、409 not_applicable（委託管理案件）、
+// 錯誤：400 請求不合法、413 證明檔太大、409 mandate_still_valid（屋主結案時委託仍然有效）、409 wrong_state（不在結算中，含已結案）、409 not_applicable（委託管理案件）、
 //       409 open_subleases（包租案件底下有未結束的轉租案件，帶 subleaseCaseIds 與 total）、422 settled_on_in_future。
 // 押金餘額不是 0 時仍然結案，unsettledDeposit 是 true，並寫未結稽核（ADR-0016 決議 6）。
+
+type Precheck = { kind: 'ok'; orgId: string } | { kind: 'failure'; failure: SettlementFailure };
 
 export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   const id = await caseIdOf(params);
@@ -49,18 +58,35 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
     if (!contentType) return jsonError(400, '證明檔只收 PDF、JPEG 與 PNG');
   }
 
-  // 寫檔在交易外，所以先過一次權限。沒有權限，或案件不能記錄時就不寫檔
-  const pre = await readInOrgTx((tx) => checkCloseAccess(tx, id));
-  if (!pre.ok) return pre.response;
-  if (pre.value.kind === 'denied') return caseNotFound();
-  if (pre.value.kind === 'blocked') return settlementFailureResponse(pre.value.failure);
+  let rc;
+  try {
+    rc = await requestContext();
+  } catch (error) {
+    if (error instanceof Unauthenticated) return jsonError(401, error.message);
+    throw error;
+  }
+  // 營運者脈絡不是案件成員
+  if (rc.kind === 'operator') return caseNotFound();
+  const hostOrgId = rc.kind === 'org' ? rc.orgId : null;
+
+  // 寫檔在交易外，所以先過一次權限。沒有權限，或案件不能記錄時就不寫檔。
+  // 證明檔的 key 用案件所在的組織：主辦組織是自己的組織，屋主是 withCaseMemberTx 切過去的組織（資料庫的 CHECK 要求一致）
+  const pre = await writeAsHostOrMember<Precheck>(rc, {
+    action: 'case.close',
+    caseId: id,
+    host: async () => ({ kind: 'ok', orgId: hostOrgId as string }),
+    member: async (tx) =>
+      (await hasValidMandate(tx, tx.caseId)) ? { kind: 'failure', failure: { reason: 'mandate_still_valid' } } : { kind: 'ok', orgId: tx.orgId },
+    stateBlocked: async (tx) => ({ kind: 'failure', failure: (tx ? await settlementBlocker(tx, id) : null) ?? { reason: 'wrong_state' } }),
+  });
+  if (pre.kind === 'denied') return caseNotFound();
+  if (pre.value.kind === 'failure') return settlementFailureResponse(pre.value.failure);
+  const caseOrgId = pre.value.orgId;
 
   let evidence: SettlementEvidenceInput | null = null;
   let storedKey: ReturnType<typeof buildObjectKey> | null = null;
   if (bytes && contentType && body.file) {
-    const rc = await requestContext();
-    if (rc.kind !== 'org') return jsonError(403, '請以組織身分操作');
-    storedKey = buildObjectKey(rc.orgId, 'settlement', `${newUlid()}.${EVIDENCE_TYPES[contentType]}`);
+    storedKey = buildObjectKey(caseOrgId, 'settlement', `${newUlid()}.${EVIDENCE_TYPES[contentType]}`);
     await getFileStore('general').write(storedKey, bytes, { contentType });
     evidence = {
       objectKey: storedKey,
@@ -72,25 +98,32 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
 
   // 閉包內賦值，用物件承接，TypeScript 才不會把外層變數窄化成 null
   const outcome: { result: RecordSettlementResult | null } = { result: null };
+  const input = (path: 'host_org' | 'case_member') => ({
+    caseId: id,
+    method: parsed.value.method,
+    settledOn: parsed.value.settledOn,
+    note: parsed.value.note,
+    evidence,
+    actorPartyId: rc.partyId,
+    path,
+  });
   let response: Response;
   try {
-    response = await inOrgTxAs(async (tx, rc) => {
-      // 交易開頭的權限檢查（case.close，等同 authorize() 但狀態不符時回 409）：授權與寫入在同一個交易，只放行主辦組織的路徑
-      const access = await checkCloseAccess(tx, id);
-      if (access.kind === 'denied') return caseNotFound();
-      if (access.kind === 'blocked') return settlementFailureResponse(access.failure);
-      const result = await recordSettlement(tx, {
-        caseId: id,
-        method: parsed.value.method,
-        settledOn: parsed.value.settledOn,
-        note: parsed.value.note,
-        evidence,
-        actorPartyId: rc.partyId,
-      });
-      outcome.result = result;
-      if (!result.ok) return settlementFailureResponse(result.failure);
-      return jsonOk({ data: { state: 'closed' as const, record: result.record, unsettledDeposit: result.unsettledDeposit } }, { status: 201 });
+    // 授權與寫入在同一個交易：兩條路徑都在交易開頭再檢查一次權限（case.close，狀態不符時回 409）
+    const written = await writeAsHostOrMember<Response>(rc, {
+      action: 'case.close',
+      caseId: id,
+      host: async (tx) => {
+        const result = (outcome.result = await recordSettlement(tx, input('host_org')));
+        return result.ok ? created(result) : settlementFailureResponse(result.failure);
+      },
+      member: async (tx) => {
+        const result = (outcome.result = await recordSettlement(tx, { ...input('case_member'), caseId: tx.caseId }));
+        return result.ok ? created(result) : settlementFailureResponse(result.failure);
+      },
+      stateBlocked: async (tx) => settlementFailureResponse((tx ? await settlementBlocker(tx, id) : null) ?? { reason: 'wrong_state' }),
     });
+    response = written.kind === 'done' ? written.value : caseNotFound();
   } catch (error) {
     await discardEvidence(storedKey);
     throw error;
@@ -99,6 +132,10 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   // 沒有寫入紀錄（失敗，或交易被回滾）時，剛寫的檔案不會被任何紀錄引用，刪掉
   if (storedKey && !outcome.result?.ok) await discardEvidence(storedKey);
   return response;
+}
+
+function created(result: Extract<RecordSettlementResult, { ok: true }>): Response {
+  return jsonOk({ data: { state: 'closed' as const, record: result.record, unsettledDeposit: result.unsettledDeposit } }, { status: 201 });
 }
 
 // 讀這個案件的系統外結算紀錄（MIL-243）。權限是 case.read_settlement：只有主辦組織的成員，含 viewer。

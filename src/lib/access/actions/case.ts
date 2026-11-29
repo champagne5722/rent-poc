@@ -38,8 +38,11 @@ export const caseActions = {
     relations: {},
     onBehalfScope: null,
   },
-  // 記錄系統外結算並結案（MIL-243）：結算中的租賃、包租、轉租案件，主辦組織的 admin、staff。承租人、屋主與別的組織都不能。
-  // relations 空：別的組織的成員（例如代管案件的屋主）寫不進主辦組織的資料。onBehalfScope 是 null：
+  // 記錄系統外結算並結案（MIL-243）：結算中的租賃、包租、轉租案件，主辦組織的 admin、staff。承租人與別的組織都不能。
+  // 代管租賃案件加一條（MIL-246）：屋主（lessor 關係）在委託無效之後也能結案，給業者不再處理的案件用。
+  // 動作表只管關係與狀態。「委託已無效」的條件在資料函式內判定（`recordSettlement` 的 `path`），因為屋主的交易在檢查權限時
+  // 還沒有組織脈絡，`registry.on_behalf_mandate` 在那時回零列，把它放進 decideAccess 會讓委託有效時也被當成無效（失敗方向是放行）。
+  // 其他變體的 relations 不列：包租與轉租案件的 lessor 不是屋主，不能結案。onBehalfScope 是 null：
   // 委託終止後的結算中案件仍要能結案。hostRoles 含委託管理，只為了讓 route 能回 not_applicable（409）。委託管理沒有結算中，states 永遠不放行。
   'case.close': {
     scope: 'case',
@@ -52,7 +55,19 @@ export const caseActions = {
       sublease: WRITE_ROLES,
       management: WRITE_ROLES,
     },
-    relations: {},
+    relations: { lease_managed: ['lessor'] },
+    onBehalfScope: null,
+  },
+  // 結束此案件（MIL-246，ADR-0024 修訂）：委託已無效的代管租賃案件，在生效中或退租中結案。
+  // 主辦組織只有 admin（屋主不上線時用），屋主是 lessor 關係。其他變體沒有列，不允許。
+  // 「委託已無效」的條件在資料函式 `releaseCase` 判定，理由同 case.close。
+  // 它在 MANDATE_FREEZE_EXEMPT_ACTIONS：委託無效後主辦組織的寫入全擋，只有它與 case.close 例外。
+  'case.release': {
+    scope: 'case',
+    effect: 'write',
+    states: ['active', 'move_out'],
+    hostRoles: { lease_managed: ['admin'] },
+    relations: { lease_managed: ['lessor'] },
     onBehalfScope: null,
   },
   // 讀系統外結算紀錄與下載證明檔（MIL-243）：只有主辦組織的成員。屋主與承租人只看到案件已結案。

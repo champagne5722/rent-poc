@@ -22,6 +22,8 @@ export function settlementFailureResponse(failure: SettlementFailure): Response 
       return jsonError(409, '案件必須在結算中，才能記錄系統外結算', 'wrong_state');
     case 'settled_on_in_future':
       return jsonError(422, '結算日不得晚於今天', 'settled_on_in_future');
+    case 'mandate_still_valid':
+      return jsonError(409, '委託管理仍然有效，案件由業者處理，不能結案', 'mandate_still_valid');
     case 'open_subleases':
       return jsonOk(
         {
@@ -44,11 +46,13 @@ export type CloseAccess =
   | { kind: 'denied' };
 
 /**
- * `case.close` 的權限檢查。動作表只在結算中放行，但案件不在結算中時要回 409，不是 404（驗收條件 4）。
+ * 主辦組織路徑的 `case.close` 權限檢查，只給 GET 的 `canClose` 用（畫面決定要不要顯示主辦組織的表單）。
+ * POST 兩條路徑（主辦組織與屋主）走 `writeAsHostOrMember`，不經過這裡。動作表只在結算中放行，
+ * 但案件不在結算中時要回 409，不是 404（MIL-243 驗收條件 4）。
  *
- * 為什麼安全：decideAccess 的檢查順序是成員、動作授予、viewer 寫入、組織角色，最後才是案件狀態。
- * 動作表的 `relations` 是空的，只有主辦組織的路徑。所以拿到 `state_not_allowed` 或 `case_closed_read_only` 的人
- * 一定是主辦組織有寫入權限的成員。viewer、承租人、屋主與別的組織都在前面就被拒絕，一律是 `denied`。
+ * 呼叫端必須先確認呼叫者是主辦組織的人員（GET 已先過 `case.read_settlement`，它只有主辦組織的路徑）。
+ * 通過但不是主辦組織的路徑（屋主，MIL-246）回 `denied`。只差案件狀態的人，decideAccess 的檢查順序
+ * （成員、動作授予、viewer 寫入、組織角色，最後才是案件狀態）保證他有寫入權限，所以呼叫端先確認過主辦組織時，回 409 不洩漏任何東西。
  */
 export async function checkCloseAccess(tx: OrgTx, caseId: string): Promise<CloseAccess> {
   const access = await checkAccess(tx, 'case.close', { type: 'case', id: caseId });
