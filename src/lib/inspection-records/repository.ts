@@ -432,6 +432,9 @@ export function submittedEmailText(caseId: string, origin: string | undefined = 
 
 const KIND_LABEL: Record<InspectionKind, string> = { move_in: '入住點交', move_out: '退租點交' };
 
+/** 承租人標示不同意時通知主辦組織的標題與種類。 */
+export const DISAGREED_NOTICE = (kind: InspectionKind) => ({ kind: 'inspection.disagreed', title: `承租人對${KIND_LABEL[kind]}標示不同意` }) as const;
+
 export const SUBMITTED_NOTICE = { kind: 'inspection.submitted', title: '有一筆入住點交待你確認' } as const;
 
 /** 送出時通知承租人的標題與種類。退租點交也用 inspection.submitted。 */
@@ -596,6 +599,11 @@ async function insertSupplement(
     object: { type: 'inspection', id: record.id },
     payload: { caseId: record.caseId, supplementId: id, side: input.side, stance: input.supplement.stance, photoCount: photos.length },
   });
+  // 承租人標示不同意時通知主辦組織（站內，MIL-141）。同一個交易。通知只寫進主辦組織，不放補充內容，也不放承租人的聯絡方式。
+  // 一般補充（note）與出租方的補充不通知。承租人全部確認完成也不通知。
+  if (input.side === 'lessee_side' && input.supplement.stance === 'disagree') {
+    await notify(tx, { ...DISAGREED_NOTICE(record.kind), body: `承租人對${KIND_LABEL[record.kind]}標示不同意。請到案件的「點交」查看。`, linkPath: `/cases/${record.caseId}` });
+  }
   return {
     ok: true,
     supplement: {

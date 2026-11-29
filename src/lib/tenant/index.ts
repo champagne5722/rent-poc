@@ -2,3 +2,18 @@ export { listTenantCases, loadSignedPdf, loadTenantCaseDetail, type PartyRequest
 export type { SignedPdfResult, TenantCaseDetail, TenantCaseSummary, TenantContractView } from './types';
 export type { TenantRelation } from '../cases';
 export { TENANT_CONTRACT_STATUS_LABELS, tenantContractStatusLabel } from './labels';
+export {
+  toTenantInspectionPhoto,
+  toTenantInspectionSupplement,
+  toTenantInspectionView,
+  toTenantRepairView,
+  type TenantDemandNotice,
+  type TenantInspectionConfirmation,
+  type TenantInspectionPhoto,
+  type TenantInspectionRecord,
+  type TenantInspectionSupplement,
+  type TenantInspectionView,
+  type TenantRepairPhoto,
+  type TenantRepairRecord,
+  type TenantRepairView,
+} from './views';
