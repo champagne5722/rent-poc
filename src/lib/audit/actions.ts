@@ -76,6 +76,9 @@ export const AUDIT_ACTIONS = [
   'request.accept', // MIL-210：業者接受申請，寫在業者的鏈。payload 放指派的管理人員的任職 ID，不放管理人員的名稱
   'request.decline', // MIL-210：業者不接受申請，寫在業者的鏈。payload 是空的：不收原因，也不存原因
   'request.end', // MIL-210：業者或屋主結束已接受的申請，寫在呼叫者自己的鏈。payload 是空的：不收原因
+  'request.contract_sent', // MIL-239：業者標記申請的合約已送出，寫在業者的鏈。payload 只放案件 ID
+  'request.complete', // MIL-239：合約全員簽完，申請轉成已完成，寫在業者的鏈。payload 只放案件 ID
+  'request.principal_read', // MIL-239：業者讀委託人（屋主送出者）的姓名與 email，寫在業者的鏈。payload 是空的：不放姓名與 email
   'contract.create', // MIL-83：合約的建立、複製、刪除。payload 只放 ID 與類型，不放姓名、地址、租金
   'contract.copy',
   'contract.delete',

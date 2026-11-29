@@ -17,7 +17,7 @@ import { getMyRegistration } from '../practice-entities/applicant';
 import { listOrgEmployments } from '../practitioners/applicant';
 import { signableManagers } from '../practitioners/signable-managers';
 import type { ContractRoutingConditions } from '../types';
-import { createLeaseCase } from './commands';
+import { createLeaseCase, findSourceRequest } from './commands';
 import { findCoveringMandateCase, findCoveringMasterLeaseCase } from './repository';
 
 // 從物件建立案件的入口（MIL-209，ADR-0030 決議 1、5）。
@@ -93,14 +93,27 @@ export async function loadCaseEntryFacts(
   };
 }
 
-/** 物件能建的案件種類。未核對是空陣列。 */
+/**
+ * 物件能建的案件種類。未核對是空陣列。
+ * 業者靠申請持有這個物件（沒有自己的節點）時，只列申請的種類能連的案件種類：委託管理申請不列包租案件與轉租案件，
+ * 住宅包租申請不列代管租賃案件（MIL-239）。判定與建案相同，由 `registry.request_may_source_case` 回答。
+ */
 export async function listAvailableCaseKinds(
   tx: OrgTx,
   rc: { orgId: string; orgKind: OrgKind },
   property: EntryProperty,
   now: Date = new Date(),
 ): Promise<NewLeaseCaseKind[]> {
-  return availableCaseKinds(await loadCaseEntryFacts(tx, rc, property, now));
+  const kinds = availableCaseKinds(await loadCaseEntryFacts(tx, rc, property, now));
+  if (rc.orgKind !== 'practice' || kinds.length === 0) return kinds;
+  const gate = await getOwnershipGate(tx, property.rental_unit_id);
+  if (!gate.viaRequest) return kinds;
+  const candidates = (gate.requestGrants ?? []).map((g) => g.requestId);
+  const allowed: NewLeaseCaseKind[] = [];
+  for (const kind of kinds) {
+    if ((await findSourceRequest(tx, candidates, property.rental_unit_id, kind, businessTypeForNewCase(rc.orgKind, kind))) !== null) allowed.push(kind);
+  }
+  return allowed;
 }
 
 export interface CreateCaseFromPropertyInput {
@@ -109,6 +122,17 @@ export interface CreateCaseFromPropertyInput {
   lessorPartyId: string;
   property: EntryProperty;
   caseKind: NewLeaseCaseKind;
+  /**
+   * 案件來自哪一份申請（MIL-239）。業者在受託或包租的物件上建案件時帶。
+   * 申請必須是這個組織的、現在對這個物件有效，而且種類與案件種類對應，否則丟 `CaseCreationBlocked`（`source_request_invalid`）。
+   * 建立後不能修改。業者能用哪一份申請，由 `registry.caller_unit_grants` 回答。
+   */
+  sourceRequestId?: string | null;
+  /**
+   * 屋主的 party（申請的送出者，由 `readRequestPrincipal` 取得）。轉租案件記成 `owner` 成員，屋主讀得到案件。
+   * 這一段只備好參數，不改誰是出租人、誰是委託人：其他案件種類的成員由建案的規則決定（MIL-211、MIL-212）。
+   */
+  ownerPartyId?: string | null;
 }
 
 /**
@@ -137,6 +161,8 @@ export async function createCaseFromProperty(tx: OrgTx, input: CreateCaseFromPro
       mandateCase,
       linkedMandateCaseId: mandateCase?.id ?? null,
       property: input.property,
+      sourceRequestId: input.sourceRequestId ?? null,
+      ownerPartyId: input.ownerPartyId ?? null,
     },
     now,
   );

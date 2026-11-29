@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 //   法務確認後，新增一個版本，把 legalReview 改為 approved，並拿掉文字內的標示。
 // - 同意紀錄存文字的 SHA-256，不存文字本身（recordConsent 在寫入時由這裡的文字算出）。
 
-export const NOTICE_TYPES = ['esign', 'transcript_id_pii', 'certificate_pii', 'case_data_sharing', 'co_owner_consent_pii'] as const;
+export const NOTICE_TYPES = ['esign', 'transcript_id_pii', 'certificate_pii', 'case_data_sharing', 'co_owner_consent_pii', 'request_principal_sharing'] as const;
 
 /**
  * esign：電子簽署告知，對象是每位簽署人，送簽前。
@@ -17,6 +17,7 @@ export const NOTICE_TYPES = ['esign', 'transcript_id_pii', 'certificate_pii', 'c
  * certificate_pii：證書資料個資告知，對象是執業人員，登錄證書前。
  * case_data_sharing：案件資料共享告知，對象是委託人，委託管理合約送簽前。
  * co_owner_consent_pii：共有人同意書個資告知，對象是上傳者，第一次上傳同意書前（MIL-227）。
+ * request_principal_sharing：申請送出者資料告知，對象是屋主，送出委託管理申請或住宅包租申請前（MIL-239）。
  */
 export type NoticeType = (typeof NOTICE_TYPES)[number];
 
@@ -144,6 +145,26 @@ export const NOTICE_CATALOG: NoticeCatalog = {
         '請勿上傳身分證影本。\n' +
         '同意書上的其他共有人也可以請求查詢、閱覽、複製、補充、更正、停止蒐集處理利用，或刪除這些資料。\n' +
         '你同意後才能上傳。你反對時，本平台不會接受同意書。',
+    },
+  ],
+  request_principal_sharing: [
+    {
+      // MIL-239：業者接受申請之後，能讀到送出申請的人的姓名與 email（spec「業者看得到的內容」）。
+      // 依據：個資法第 8 條第 1 項（蒐集時的告知，含利用之對象與方式）。
+      version: 1,
+      title: '申請送出者資料告知',
+      legalReview: 'pending',
+      text:
+        PENDING_MARK +
+        '你要把房子交給業者處理。送出申請前，請先閱讀以下告知。\n' +
+        '業者接受你的申請後，業者可以看到你的姓名與電子郵件。\n' +
+        '蒐集機關：本平台營運者。\n' +
+        '蒐集目的：讓業者擬定契約時知道委託人或出租人是誰，並寄送契約與通知。\n' +
+        '蒐集項目：你的姓名與電子郵件。\n' +
+        '利用方式：只提供給你送出申請的那一家業者。業者看不到你所屬組織的其他成員，也看不到你的其他申請與其他物件。\n' +
+        '利用期間：業者接受申請之後，到申請結束、失效或你賣掉房子為止。已經寫進合約與案件的資料，會留在合約與案件裡。保存期限待法務確認。\n' +
+        '你可以請求查詢、閱覽、複製、補充、更正、停止蒐集處理利用，或刪除這些資料。\n' +
+        '你可以不同意。你不同意時，本平台不會送出你的申請。',
     },
   ],
 };

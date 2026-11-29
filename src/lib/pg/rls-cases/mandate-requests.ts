@@ -14,6 +14,10 @@ const registryTables: Record<string, RegistryTableCase> = {
   'registry.mandate_request_units': {
     purpose: '申請含的租賃單位。屋主送出時寫入。屋主送出時查「租賃單位已被佔用」只讀屋主自己組織的申請（MIL-206）',
   },
+  'registry.request_cases': {
+    purpose:
+      '案件與申請的連結的鏡像（案件 ID、申請 ID、組織、租賃單位、案件種類、狀態）。只有 org.cases 的觸發器 cases_source_sync 寫入。已完成的申請的有效判定（registry.request_valid_for_unit）讀它，不讀業者自己能寫的 org.cases（MIL-239）',
+  },
 };
 
 const definerOnlyTables: Record<string, DefinerOnlyTable> = {
@@ -23,6 +27,10 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   },
   'registry.mandate_request_units': {
     reason: '申請含的租賃單位（MIL-206）。只經 registry.submit_mandate_request 寫入，app_rw 沒有任何權限',
+  },
+  'registry.request_cases': {
+    reason:
+      '案件與申請的連結的鏡像（MIL-239）。只由 org.cases 上的定義者觸發器寫入，app_rw 沒有任何權限。業者改自己案件的狀態時，鏡像跟著改，但結束的案件（closed、aborted、terminated、expired）不能改回進行中，所以業者不能靠改案件狀態讓已完成的申請繼續有效',
   },
 };
 
@@ -230,6 +238,39 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason: '只回呼叫者自己的申請 ID 與種類。物件 API 的 source 欄位用它。不回屋主與任何別人的資料（MIL-210）',
+    },
+  },
+  'registry.request_may_source_case': {
+    probe: (tx, { unitId }) => tx.query('SELECT registry.request_may_source_case($1, $2, $3, $4) AS ok', [newUlid(), unitId, 'management', null]),
+    reason: `建案前的預檢，任何脈絡都能呼叫，只回 true 或 false。呼叫者組織必須是那份申請的業者，申請現在對這個租賃單位有效，而且種類與案件種類對應。別的組織拿任何申請 ID 與單位 ID 來問都是 false，與申請不存在、申請無效、種類不對應相同（MIL-239）`,
+    disclosure: {
+      kind: 'none',
+      reason: '只回布林值。呼叫者最多只能問出「這是不是我自己的有效申請，而且能連這種案件」。不回申請、屋主、物件與任何欄位。真正的守門是 org.cases 的觸發器 cases_source_guard（MIL-239）',
+    },
+  },
+  'registry.request_principal': {
+    probe: null,
+    reason: `業者組織專用，只回呼叫者組織自己的申請，而且申請現在至少對一個租賃單位有效。別的組織、屋主自己、不存在的申請、還沒接受、未接受、已結束、已失效、屋主賣掉所有房子、舊的申請沒有記錄送出者，一律回零列，逐位元相同。營運者脈絡 42501。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '設計上回屋主送出申請的那一個人的 party ID、姓名與完整 email，只在申請有效時（spec「業者看得到的內容」，屋主送出前看過告知 request_principal_sharing）。這是屋主的聯絡資料，不是執業登記矩陣管的欄位（證號、統編、任職、核對紀錄），所以矩陣沒有這一列。不回屋主組織、組織的其他成員、其他申請與其他物件。TypeScript 的 readRequestPrincipal 每次讀取寫稽核事件 request.principal_read。零列與申請不存在的比對在 src/lib/pg/request-case-link.test.ts',
+    },
+  },
+  'registry.mark_request_contract_sent': {
+    probe: null,
+    reason: `業者組織專用，呼叫者必須在組織脈絡內（營運者與沒有組織的脈絡 42501）。申請必須是呼叫者組織的，案件必須是這份申請連結的、呼叫者組織的案件，否則回 not_found，與申請不存在相同。p_now 必須在資料庫時間前後 5 分鐘內。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason: '寫入函式。只回結果代碼，不回任何資料。只寫 contract_sent_at，只寫第一次。申請現在不是已接受（含已失效）時不寫，所以已失效的申請不能靠它復活（MIL-239）',
+    },
+  },
+  'registry.complete_request_for_case': {
+    probe: null,
+    reason: `業者組織專用，條件同 mark_request_contract_sent。案件必須是申請的主要案件，而且生效中、案件的合約已全員簽完，否則不改。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason: '寫入函式。只回結果代碼，不回任何資料。申請從已接受轉成已完成，之後業者看得到物件的條件改成連結的主要案件在進行中（MIL-239）',
     },
   },
   'registry.expire_mandate_requests': {

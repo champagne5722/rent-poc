@@ -7,7 +7,8 @@
 //   已接受      業者接受並指派管理人員。合約完成、任一方結束，或 30 天沒送合約後失效。
 //   已完成      合約全員完成。
 // MIL-206 接線「送出」與「收回」。MIL-210 前半接線「接受」「未接受」「結束」，30 天失效在讀取時判定。
-// 已完成屬 MIL-211 與 MIL-212，在這裡先定義好，下游票呼叫 applyTransition，不再改狀態表。
+// 已完成（complete）由 MIL-239 接線：資料庫函式 registry.complete_request_for_case（src/lib/mandate-requests/link-repository.ts 的
+// completeRequestForCase）。合約全員簽完、案件生效之後，由包租合約（MIL-211）與委託管理合約（MIL-212）的完成事件呼叫。
 // 屋主的動作叫「收回」，接受之後的動作叫「結束」，不用「撤回」（GLOSSARY）。
 //
 // 業者看到的狀態就是 effectiveStatus 的結果。屋主還沒送出時，「沒人打開」「有人打開」「已綁定但沒送出」
@@ -101,7 +102,7 @@ interface TransitionRule {
   /** 誰能觸發。結束在接受之後兩方都能做。 */
   by: readonly ('owner' | 'practice' | 'system')[];
   /** 哪一張票接線。 */
-  wiredBy: 'MIL-206' | 'MIL-210' | 'MIL-211' | 'MIL-212';
+  wiredBy: 'MIL-206' | 'MIL-210' | 'MIL-211' | 'MIL-212' | 'MIL-239';
 }
 
 /** 完整的轉移表。 */
@@ -111,7 +112,7 @@ export const TRANSITIONS: Readonly<Record<TransitionEvent, TransitionRule>> = {
   accept: { from: 'pending_practice', to: 'accepted', by: ['practice'], wiredBy: 'MIL-210' },
   decline: { from: 'pending_practice', to: 'declined', by: ['practice'], wiredBy: 'MIL-210' },
   end: { from: 'accepted', to: 'ended', by: ['owner', 'practice'], wiredBy: 'MIL-210' },
-  complete: { from: 'accepted', to: 'completed', by: ['system'], wiredBy: 'MIL-211' },
+  complete: { from: 'accepted', to: 'completed', by: ['system'], wiredBy: 'MIL-239' },
 };
 
 export type TransitionResult = { ok: true; next: StoredStatus } | { ok: false; reason: 'expired' | 'wrong_status' };
