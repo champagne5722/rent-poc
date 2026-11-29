@@ -1,0 +1,90 @@
+/* 系統外結算區段的版型（MIL-243 畫面段）。顏色、間距、圓角一律引用 DESIGN.md 的 token。
+   窄於 48rem 時單欄，不橫向捲動。 */
+
+.panel {
+  max-inline-size: 100%;
+}
+
+.form {
+  max-inline-size: 40rem;
+  padding: var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+}
+
+.formTitle {
+  margin: 0;
+  font-weight: var(--type-section-title-weight);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  min-inline-size: 0;
+}
+
+.fieldLabel {
+  color: var(--color-ink);
+}
+
+.fieldError {
+  color: var(--color-semantic-error);
+}
+
+.fieldHint {
+  color: var(--color-ink-muted);
+}
+
+.counter {
+  align-self: flex-end;
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dateInput {
+  max-inline-size: 14rem;
+}
+
+.fileRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.fileInput {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--color-ink);
+}
+
+.fileInput:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.recordTitle {
+  margin: 0 0 var(--space-sm);
+  font-weight: var(--type-section-title-weight);
+}
+
+.recordNote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.subleaseList {
+  margin: var(--space-xs) 0 0;
+  padding-inline-start: var(--space-lg);
+}
+
+@media (max-width: 48rem) {
+  .form {
+    padding: var(--space-sm);
+  }
+
+  .dateInput {
+    max-inline-size: 100%;
+  }
+}

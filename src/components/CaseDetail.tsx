@@ -14,6 +14,7 @@ import { caseNextStep } from '@/lib/case-next-step';
 import { isTenantRelation } from '@/lib/cases';
 import { caseKindLabel, eventDescription, formatTaipei, leaseBusinessTypeLabel, leasePeriodLabel, monthlyRentLabel } from '@/lib/case-display';
 import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
+import { SETTLEMENT_TAB_LABEL } from '@/lib/labels/case-settlement-labels';
 import { shortUlid } from '@/lib/pg/ulid';
 import type { ContractStatus } from '@/lib/types';
 import CaseLedgerPanel from './CaseLedgerPanel';
@@ -21,6 +22,7 @@ import CaseInspectionPanel from './inspection/CaseInspectionPanel';
 import CaseRepairPanel from './repairs/CaseRepairPanel';
 import CaseMoveOutPanel from './inspection/CaseMoveOutPanel';
 import MandatorContactPanel from './mandator-contact/MandatorContactPanel';
+import CaseSettlementPanel from './settlement/CaseSettlementPanel';
 import StatusTag from './StatusTag';
 
 // 案件詳情（MIL-115、MIL-184）：套用詳情頁版型。資料由 server component 載入後傳進來，這裡只管版面與操作。
@@ -105,6 +107,8 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   };
 
   const businessType = leaseBusinessTypeLabel(record.caseKind, record.businessType);
+  // 展開預設：帳務設定一律展開，退租中多展開退租點交，結算中多展開系統外結算
+  const defaultActiveKeys = !showLedger ? [] : record.state === 'move_out' ? ['ledger', 'move_out'] : record.state === 'settling' ? ['ledger', 'settlement'] : ['ledger'];
   const collapsibleItems = [
     // 帳務設定（MIL-123）：主辦組織與唯讀的屋主版本看得到。能不能編輯由 API 回傳的旗標決定
     ...(showLedger ? [{ key: 'ledger', label: '帳務設定', children: <CaseLedgerPanel caseId={caseId} /> }] : []),
@@ -112,6 +116,8 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
     ...(showLedger ? [{ key: 'inspection', label: '入住點交', children: <CaseInspectionPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} /> }] : []),
     // 退租點交（MIL-136）：委託管理案件沒有退租，不顯示。發起、取消、催告與視為完成都在這一區
     ...(showLedger && record.caseKind !== 'management' ? [{ key: 'move_out', label: '退租點交', children: <CaseMoveOutPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} /> }] : []),
+    // 系統外結算（MIL-243）：只有主辦組織的可寫入版本，委託管理案件沒有結算。結算中時預設展開
+    ...(detail.isHost && !readOnly && record.caseKind !== 'management' ? [{ key: 'settlement', label: SETTLEMENT_TAB_LABEL, children: <CaseSettlementPanel caseId={caseId} caseState={record.state} /> }] : []),
     ...(detail.events.length > 0
       ? [
           {
@@ -163,7 +169,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
         />
       }
       // 帳務設定與案件事件本身很高，放在兩欄下方橫跨全寬，才不會讓主要內容欄比側欄高出一截
-      wide={collapsibleItems.length > 0 ? <Collapse items={collapsibleItems} defaultActiveKey={showLedger ? (record.state === 'move_out' ? ['ledger', 'move_out'] : ['ledger']) : []} /> : undefined}
+      wide={collapsibleItems.length > 0 ? <Collapse items={collapsibleItems} defaultActiveKey={defaultActiveKeys} /> : undefined}
       aside={
         <Card size="small" title="案件屬性">
           <Descriptions
