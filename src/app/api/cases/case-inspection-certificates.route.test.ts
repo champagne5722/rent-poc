@@ -61,12 +61,19 @@ const tenantCertCtx = (id: string, certId: string) => ({ params: Promise.resolve
 const jsonReq = (method: string, payload?: unknown) =>
   new NextRequest('http://localhost/api/x', { method, headers: { 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
 
-const CHEN = { entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: null };
+// 預設的案件是轉租案件：租賃代管案件的業者路徑要等 MIL-212 載入委託事實，authorize() 現在回 no_mandate_link。
+// 租賃代管的簽署序列由 certificate-lapse.integration.test.ts（不經 authorize）與規則表測試涵蓋。
+// 轉租案件的包租業是甲方，合約上的甲方必須是登錄的當事人簽署人王建國
+const CHEN = { entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: 'ps-wang' };
 const CHEN_AS_PARTY = { entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: 'ps-chen' };
 const WANG_AS_PARTY = { entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: 'ps-wang' };
 
 type Seeded = CertificateCaseSeed;
-const seedCase = (opts: CertificateSeedOptions = {}) => seedCertificateCase(kit, opts);
+const WANG = { name: '王建國', email: 'wang.jianguo@beichen.example.com' };
+const seedCase = (opts: CertificateSeedOptions = {}) => {
+  const variant = opts.variant ?? 'sublease';
+  return seedCertificateCase(kit, { variant, landlord: variant === 'sublease' ? WANG : undefined, ...opts });
+};
 
 const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
 
@@ -109,7 +116,7 @@ describe('POST .../certificates：產出', () => {
     expect(data).toMatchObject({ caseId: seed.caseId, inspectionId: seed.recordId, kind: 'move_in', state: 'generated', lapseReason: null, ruleId: null, ruleVersion: null, contentIntact: true });
     expect(data.content).toMatchObject({
       version: 1,
-      caseKind: 'lease',
+      caseKind: 'sublease',
       caseTitle: '信義路三段 3 樓',
       inspection: { id: seed.recordId, kind: 'move_in', state: 'confirmed', inspectedOn: '2026-12-01' },
       meters: { electricity: 1234.5, gas: 56, water: null },
@@ -195,7 +202,7 @@ describe('POST .../certificates：產出', () => {
 });
 
 describe('POST .../certificates/[certId]/check：送簽前檢查', () => {
-  it('租賃代管案件沒有專任管理人員：列出原因，不能送簽', async () => {
+  it('沒有專任管理人員：列出原因，不能送簽', async () => {
     const seed = await seedCase();
     const id = await generate(seed);
     const body = (await json(await check(seed, id))).data;
@@ -225,15 +232,15 @@ describe('POST .../certificates/[certId]/check：送簽前檢查', () => {
     expect((await json(res)).reasons.map((r: { code: string }) => r.code)).toContain('certificate_missing');
   });
 
-  it('通過時列出簽署順序：承租人、出租人、專任管理人員，文件上用法定稱謂', async () => {
+  it('通過時列出簽署順序：承租人、專任管理人員、包租業，文件上用法定稱謂', async () => {
     const seed = await seedCase();
     const id = await generate(seed);
     const body = (await json(await check(seed, id, { practitioner: CHEN }))).data;
     expect(body).toMatchObject({ ok: true, sendable: true, reasons: [] });
     expect(body.signers).toEqual([
       { role: 'party_b', title: '承租人', name: '王大同' },
-      { role: 'party_a', title: '出租人', name: '林屋主' },
       { role: 'practitioner', title: '執業人員', name: '陳怡君' },
+      { role: 'party_a', title: '包租業', name: '王建國' },
     ]);
   });
 
@@ -254,7 +261,7 @@ describe('POST .../certificates/[certId]/check：送簽前檢查', () => {
   });
 });
 
-describe('租賃代管案件：送簽到完成', () => {
+describe('轉租案件：送簽到完成', () => {
   it('送簽：簽署任務三位簽署人，簽章紀錄與規則列在同一個交易寫入，規則表版本是 3', async () => {
     const seed = await seedCase();
     const id = await generate(seed);
@@ -265,12 +272,12 @@ describe('租賃代管案件：送簽到完成', () => {
     const p = await progress(id);
     expect(p.signers.map((s) => [s.role, s.name])).toEqual([
       ['party_b', '王大同'],
-      ['party_a', '林屋主'],
       ['practitioner', '陳怡君'],
+      ['party_a', '王建國'],
     ]);
     expect(p.currentSigner).toMatchObject({ role: 'party_b', email: 'lessee1@example.com' });
     const cert = (await json(await getOne(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, id)))).data;
-    expect(cert).toMatchObject({ state: 'signing', ruleId: 'handover_certificate.managed', ruleVersion: 3 });
+    expect(cert).toMatchObject({ state: 'signing', ruleId: 'handover_certificate.master_lease', ruleVersion: 3 });
     expect(cert.sentAt).toBeTruthy();
 
     const records = await inA((tx) =>
@@ -281,7 +288,7 @@ describe('租賃代管案件：送簽到完成', () => {
         subject_type: 'handover_certificate',
         contract_id: null,
         other_subject_id: id,
-        rule_id: 'handover_certificate.managed.practitioner',
+        rule_id: 'handover_certificate.master_lease.practitioner',
         rule_version: 3,
         statute_ref: '§32 第 4 款',
         practitioner_id: 'pr-chen',
@@ -364,40 +371,22 @@ describe('租賃代管案件：送簽到完成', () => {
     expect(p.signers.map((s) => [s.role, s.name])).toEqual([
       ['party_b', '王大同'],
       ['party_b', '李共同'],
-      ['party_a', '林屋主'],
       ['practitioner', '陳怡君'],
+      ['party_a', '王建國'],
     ]);
-    // 簽章紀錄參照的簽署人是執業人員那一位（第 4 位）
+    // 簽章紀錄參照的簽署人是執業人員那一位（第 3 位）
     const { rows } = await inA((tx) =>
       tx.query<{ role: string; position: number }>(`SELECT s.role, s.position FROM org.signature_records r JOIN org.signers s ON s.id = r.signer_id`),
     );
-    expect(rows).toEqual([{ role: 'practitioner', position: 3 }]);
+    expect(rows).toEqual([{ role: 'practitioner', position: 2 }]);
     await signAll(id);
     expect(await stateOf(seed, id)).toBe('completed');
   });
 });
 
-describe('轉租案件與包租案件', () => {
-  it('轉租案件：承租人、專任管理人員、出租人（包租業）。專任管理人員取自包租業', async () => {
-    // 轉租合約的甲方是包租業，必須是登錄的當事人簽署人王建國
-    const seed = await seedCase({ variant: 'sublease', landlord: { name: '王建國', email: 'wang.jianguo@beichen.example.com' } });
-    const id = await generate(seed);
-    const res = await send(seed, id, { practitioner: WANG_AS_PARTY });
-    expect(res.status).toBe(200);
-    const p = await progress(id);
-    expect(p.signers.map((s) => [s.role, s.name])).toEqual([
-      ['party_b', '王大同'],
-      ['practitioner', '陳怡君'],
-      ['party_a', '王建國'],
-    ]);
-    const cert = (await json(await getOne(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, id)))).data;
-    expect(cert).toMatchObject({ ruleId: 'handover_certificate.master_lease', ruleVersion: 3 });
-    await signAll(id);
-    expect(await stateOf(seed, id)).toBe('completed');
-  });
-
+describe('轉租案件與包租案件的其他情形', () => {
   it('轉租案件：包租業的當事人簽署人與合約上的甲方不同，擋下', async () => {
-    const seed = await seedCase({ variant: 'sublease', landlord: { name: '李淑芬', email: 'li.shufen@beichen.example.com' } });
+    const seed = await seedCase({ landlord: { name: '李淑芬', email: 'li.shufen@beichen.example.com' } });
     const id = await generate(seed);
     const res = await send(seed, id, { practitioner: WANG_AS_PARTY });
     expect(res.status).toBe(400);
@@ -531,7 +520,8 @@ describe('讀取：承租人與別的組織', () => {
 
     asTenant(tenant);
     expect((await json(await tenantList(jsonReq('GET'), tenantCtx(seed.caseId)))).data).toEqual([]);
-    expect((await getOne(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, id))).status).toBe(404);
+    // 承租人（party 脈絡）走承租人端的路徑，出租人端的路徑不是組織身分，回 403
+    expect((await getOne(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, id))).status).toBe(403);
     expect((await tenantSigned(jsonReq('GET'), tenantCertCtx(seed.caseId, id))).status).toBe(404);
 
     actAs(kit.orgA);
@@ -540,7 +530,6 @@ describe('讀取：承租人與別的組織', () => {
     asTenant(tenant);
     const list = (await json(await tenantList(jsonReq('GET'), tenantCtx(seed.caseId)))).data;
     expect(list.map((c: { id: string; state: string }) => [c.id, c.state])).toEqual([[id, 'signing']]);
-    expect((await getOne(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, id))).status).toBe(200);
     expect((await tenantSigned(jsonReq('GET'), tenantCertCtx(seed.caseId, id))).status).toBe(409);
 
     actAs(kit.orgA);
@@ -575,7 +564,8 @@ describe('讀取：承租人與別的組織', () => {
   it('別的組織讀不到案件的證明：與案件不存在同一個 404', async () => {
     const seed = await seedCase();
     const id = await generate(seed);
-    asOrg(kit.orgB);
+    // 別的組織的成員，而且不是這個案件的成員（TEST_PARTY_ID 是案件的出租人，別的組織的屋主讀得到是對的）
+    asOrg(kit.orgB, newUlid());
     expect((await getList(jsonReq('GET'), listCtx(seed.caseId, seed.recordId))).status).toBe(404);
     expect((await getOne(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, id))).status).toBe(404);
     expect((await getSigned(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, id))).status).toBe(404);

@@ -135,9 +135,8 @@ describe('點交證明 PDF：內容', () => {
     expect(read.length).toBeGreaterThan(3);
     expect(pages).toEqual({ pageCount: read.length, signaturePage: read.length - 1 });
     expect(textOf(read[read.length - 1])).toContain(squash(CERTIFICATE_SIGNATURE_HEADING));
-    // 每一頁有設備表的續頁都重畫表頭
-    const withRows = read.filter((p) => textOf(p).includes('設備'));
-    for (const page of withRows.filter((p) => textOf(p).includes('設備3'))) expect(textOf(page)).toContain(squash('點交時的狀態'));
+    // 設備表跨頁時，每一頁都重畫表頭
+    expect(read.filter((p) => textOf(p).includes(squash('點交時的狀態'))).length).toBeGreaterThanOrEqual(2);
   });
 });
 

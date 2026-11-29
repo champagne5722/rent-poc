@@ -67,7 +67,7 @@ function insertContractRecord(id: string, orgId: string, contractId: string, sig
 /** 建案件、已確認的點交紀錄與一列點交證明。證明的簽署任務與簽署人另外建。 */
 async function seedCertificate(orgId: string, caseId: string, certId: string) {
   const partyId = newUlid();
-  await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '測試人')`, [partyId, `${partyId}@example.com`]);
+  await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '測試人')`, [partyId, `${partyId.toLowerCase()}@example.com`]);
   await db.query(
     `INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'managed', '測試案件')`,
     [caseId, orgId],
