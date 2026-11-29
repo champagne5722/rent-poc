@@ -50,7 +50,7 @@
 | `sublease` | 包租業者 | 業別已驗證、有可簽章的專任管理人員、同組織有效（`active`）的包租案件涵蓋這個單位 |
 
 - 轉租案件的連結存在 `linked_master_lease_case_id`（複合外鍵，限同一個組織）。舊的轉租案件沒有連結，資料庫不要求必填，必填由判定函式負責。
-- 包租案件的事實由 `createLeaseCase` 自己用 `findCoveringMasterLeaseCase` 查，呼叫端不能傳入。查詢限目前組織主辦的案件。拒絕訊息不分「沒有」「別的組織的」「沒涵蓋」「不是 active」，不洩漏別的組織有沒有包租案件。
+- 包租案件的事實由 `createLeaseCase` 自己用 `findCoveringMasterLeaseCase` 查，呼叫端不能傳入。查詢限目前組織主辦的案件。拒絕訊息不分「沒有」「別的組織的」「沒涵蓋」「不是 active」「包租合約還沒簽完」，不洩漏別的組織有沒有包租案件。案件狀態在業者自己的表，所以除了案件 `active`，還要包租案件目前的合約已簽完（`completed`，MIL-211）。
 - 物件通過核對才能建立案件（MIL-205，ADR-0028 決議 5）：`createLeaseCase` 開頭呼叫 `getOwnershipGate`，這個組織對這個租賃單位沒有已驗證的所有權節點時丟 `CaseCreationBlocked`（原因碼 `property_not_verified`，文字「物件尚未通過平台的文件核對」）。結果由函式自己查，呼叫端不能傳入。每一種案件種類都檢查，檢查在 `decideCaseCreation` 之前，被擋下時什麼都沒寫。
 - 過渡旗標：舊建約路徑（`POST /api/contracts` 不帶 `case_kind`）由屋主組織建立承租人是包租業者的案件，`createLeaseCase` 的 `transitionalOwnerHosted` 放寬這一種案件的主辦組織。刪除舊路徑時一併移除。
 
@@ -103,10 +103,11 @@
 
 - 輸入可傳 `caseKind`（`lease`、`master_lease`、`sublease`）。不傳時當租賃案件。
 - 租賃案件：屋主組織只能建 `self_managed`，執業主體組織只能建 `managed`（`business_type_not_allowed`）。包租與轉租案件只有執業主體組織能建（`host_org_not_allowed`），包租與轉租案件沒有業務類型，`businessType` 必須是 `null`（`business_type_not_allowed`）。
-- 轉租案件必須連到同組織、`active`、涵蓋這個租賃單位的包租案件（`no_valid_master_lease`，ADR-0030 決議 5）。
+- 轉租案件必須連到同組織、`active`、目前的合約已簽完、涵蓋這個租賃單位的包租案件（`no_valid_master_lease`，ADR-0030 決議 5，MIL-211）。
+- 包租案件必須來自已接受的住宅包租申請：沒有來源申請擋下（`source_request_invalid`），申請讀不到委託人擋下（`request_principal_unavailable`）。出租人是申請的委託人（屋主）。過渡用的舊建約路徑（屋主組織建包租案件）不走申請。
 - 執業主體組織建代管、包租或轉租案件：對應業別必須是 `verified`（`practice_entity_not_verified`），且至少一位可簽章的專任管理人員（`no_signable_manager`）。業別對照在 `PRACTICE_CATEGORY_FOR_CASE_KIND`，由呼叫端查好狀態傳入。
 - 代管案件必須連到 `active` 且涵蓋這個租賃單位的委託管理案件（`no_valid_mandate`，P0-09 AC3）。
-- 成員：`lessor`、轉租案件的 `owner`（取自包租案件的出租人，找不到時沒有）、居間時的 `broker`。`lessee` 在送簽時才加，`practitioner` 由 wizard 指派，都不在建立時處理。出租人：租賃案件是建約的人，代管與包租案件是屋主，轉租案件是包租業者。
+- 成員：`lessor`、轉租案件的 `owner`（取自包租案件的出租人，呼叫端不能指定。包租案件沒有來源申請的舊資料，出租人是業者自己的人員，不是屋主，這時沒有 owner）、居間時的 `broker`。`lessee` 在送簽時才加，`practitioner` 由 wizard 指派，都不在建立時處理。出租人：租賃案件是建約的人，代管案件是屋主，包租案件是申請的委託人（屋主），轉租案件是包租業者（建約的人）。包租案件建案的業者人員不是成員，只記在 `created` 事件的行為者。
 
 ### `new_management` 的檢查
 

@@ -141,21 +141,55 @@ export async function getCaseSourceRequestId(tx: OrgTx, caseId: string): Promise
  * 找這個租賃單位上、目前組織主辦的有效包租案件，給「建立轉租案件」的判定函式當事實（ADR-0030 決議 5）。
  *
  * 誰能呼叫：已在 `inOrgTx` 內的程式碼，由呼叫端先 authorize()。
- * 回什麼：有效（active）且租賃單位相同的包租案件的事實，優先回 active 的那一筆；沒有則回 null。
+ * 回什麼：包租案件的事實。優先回「active 而且目前的合約已經簽完」的那一筆，其次 active，最後是最新的一筆；沒有則回 null。
+ *   - `contractCompleted`：案件目前的合約（`current_contract_id`，而且合約屬於這個案件）狀態是 `completed`（MIL-211）。
+ *   - `ownerPartyId`：包租案件現在有效的 `lessor` 成員。只有案件來自已接受的申請（`source_request_id` 不是空值）時才回，
+ *     因為沒有申請的舊包租案件，`lessor` 是業者自己的人員，不是屋主。
+ *   - `leaseStart`、`leaseEnd`：已完成的包租合約的租期起迄。合約沒完成或沒填時是 null。
  * 為什麼安全：查詢明確限定 `org_id` 等於目前組織，所以即使目前身分因成員關係讀得到別的組織的案件，
- * 這裡也不會回它們。判定函式對「沒有」「別的組織」「沒涵蓋」「不是 active」回完全相同的說明，
- * 呼叫者因此無法由拒絕訊息得知別的組織有沒有包租案件。
+ * 這裡也不會回它們。判定函式對「沒有」「別的組織」「沒涵蓋」「不是 active」「合約沒簽完」回完全相同的說明，
+ * 呼叫者因此無法由拒絕訊息得知別的組織有沒有包租案件。案件與合約的狀態在業者自己的表，不得只靠它們授權（MIL-239 已知缺口）：
+ * 轉租案件的 owner 成員只讓屋主讀得到租期與狀態，不給任何寫入權限。
  */
 export async function findCoveringMasterLeaseCase(tx: OrgTx, rentalUnitId: string): Promise<MasterLeaseCaseFacts | null> {
-  const { rows } = await tx.query<{ id: string; org_id: string; state: MasterLeaseCaseFacts['state'] }>(
-    `SELECT id, org_id, state FROM org.cases
-      WHERE case_kind = 'master_lease' AND rental_unit_id = $1 AND org_id = current_setting('app.org_id', true)
-      ORDER BY (state = 'active') DESC, id DESC
+  const { rows } = await tx.query<{
+    id: string;
+    org_id: string;
+    state: MasterLeaseCaseFacts['state'];
+    contract_completed: boolean;
+    owner_party_id: string | null;
+    lease_start: string | null;
+    lease_end: string | null;
+  }>(
+    `SELECT k.id, k.org_id, k.state,
+            coalesce(c.status = 'completed', false) AS contract_completed,
+            CASE WHEN k.source_request_id IS NOT NULL THEN
+              (SELECT m.party_id FROM org.case_members m
+                WHERE m.case_id = k.id AND m.org_id = k.org_id AND m.relation = 'lessor' AND m.valid_period @> now()
+                ORDER BY m.id LIMIT 1)
+            END AS owner_party_id,
+            CASE WHEN c.status = 'completed' THEN nullif(c.fields->>'startDate', '') END AS lease_start,
+            CASE WHEN c.status = 'completed' THEN nullif(c.fields->>'endDate', '') END AS lease_end
+       FROM org.cases k
+       LEFT JOIN org.contracts c ON c.id = k.current_contract_id AND c.org_id = k.org_id AND c.case_id = k.id
+      WHERE k.case_kind = 'master_lease' AND k.rental_unit_id = $1 AND k.org_id = current_setting('app.org_id', true)
+      ORDER BY (k.state = 'active' AND coalesce(c.status = 'completed', false)) DESC, (k.state = 'active') DESC, k.id DESC
       LIMIT 1`,
     [rentalUnitId],
   );
   const row = rows[0];
-  return row ? { id: row.id, orgId: row.org_id, state: row.state, coversRentalUnit: true } : null;
+  return row
+    ? {
+        id: row.id,
+        orgId: row.org_id,
+        state: row.state,
+        coversRentalUnit: true,
+        contractCompleted: row.contract_completed,
+        ownerPartyId: row.owner_party_id,
+        leaseStart: row.lease_start,
+        leaseEnd: row.lease_end,
+      }
+    : null;
 }
 
 /**
@@ -425,13 +459,21 @@ interface SummaryRow extends CaseRow {
 /**
  * 目前身分看得到的案件，新的在前（含主辦組織的全部案件與自己是成員的別組織案件）。
  * 承租人名稱靠 RLS 篩選：主辦組織與 lessor、mandator、mandatary 讀得到整個案件的成員，其他關係讀不到，名稱是 null。
+ * 別的組織主辦的案件，不給連到的包租案件 ID（轉租案件的 `linkedMasterLeaseCaseId`），與詳情一致。
+ * 月租金只給主辦組織與租賃雙方、委託雙方、執業人員、經紀業者。轉租案件的 `owner` 只讀得到租期與狀態（MIL-211，P0-09 AC5）：
+ * 轉租租金是包租業者與次承租人之間的約定，屋主不需要，也不該讀到。
  */
 export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string } = {}): Promise<CaseSummary[]> {
   const { rows } = await tx.query<SummaryRow>(
     `SELECT k.id, k.org_id, o.name AS org_name, k.kind, k.case_kind, k.state, k.business_type, k.title,
-            k.property_id, k.linked_mandate_case_id, k.linked_master_lease_case_id,
+            k.property_id, k.linked_mandate_case_id,
+            CASE WHEN k.org_id = current_setting('app.org_id', true) THEN k.linked_master_lease_case_id END AS linked_master_lease_case_id,
             to_char(k.lease_start, 'YYYY-MM-DD') AS lease_start, to_char(k.lease_end, 'YYYY-MM-DD') AS lease_end,
-            k.monthly_rent, k.created_at, k.updated_at, c.status AS contract_status,
+            CASE WHEN k.org_id = current_setting('app.org_id', true)
+                   OR org.case_relations_of_current_party(k.id)
+                      && ARRAY['lessor', 'lessee', 'co_lessee', 'mandator', 'mandatary', 'practitioner', 'broker']
+                 THEN k.monthly_rent END AS monthly_rent,
+            k.created_at, k.updated_at, c.status AS contract_status,
             (SELECT string_agg(p.display_name, '、' ORDER BY m.id)
                FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
               WHERE m.case_id = k.id AND m.relation IN ('lessee', 'co_lessee') AND upper_inf(m.valid_period)) AS lessee_names
@@ -462,6 +504,35 @@ export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string
     createdAt: r.created_at.toISOString(),
     updatedAt: r.updated_at ? r.updated_at.toISOString() : null,
   }));
+}
+
+/**
+ * 目前身分（`app.party_id`）在這個案件現在有效的關係。看不到的案件、不是成員、沒有 party 脈絡，都回空陣列。
+ * 用資料庫的 `org.case_relations_of_current_party`，與讀取政策同一個時鐘與同一份判斷。
+ */
+export async function listCurrentPartyRelations(tx: OrgTx, caseId: string): Promise<CaseMemberRelation[]> {
+  const { rows } = await tx.query<{ relations: CaseMemberRelation[] }>('SELECT org.case_relations_of_current_party($1) AS relations', [caseId]);
+  return rows[0]?.relations ?? [];
+}
+
+/**
+ * 案件現在有效的某個關係的成員（最早加入的一位）的姓名與 email。讀不到時回 null。
+ * 建包租合約時，出租人的姓名與 email 取自案件的 `lessor` 成員（由申請帶入的屋主），不取自使用者輸入。
+ */
+export async function findActiveMemberIdentity(
+  tx: OrgTx,
+  caseId: string,
+  relation: CaseMemberRelation,
+): Promise<{ partyId: string; displayName: string; email: string } | null> {
+  const { rows } = await tx.query<{ party_id: string; display_name: string; email: string }>(
+    `SELECT m.party_id, p.display_name, p.email
+       FROM org.case_members m JOIN control.parties p ON p.id = m.party_id
+      WHERE m.case_id = $1 AND m.relation = $2 AND m.valid_period @> now()
+      ORDER BY m.id LIMIT 1`,
+    [caseId, relation],
+  );
+  const row = rows[0];
+  return row ? { partyId: row.party_id, displayName: row.display_name, email: row.email } : null;
 }
 
 export async function getOrgName(tx: OrgTx, orgId: string): Promise<string | null> {

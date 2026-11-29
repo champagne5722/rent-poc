@@ -85,9 +85,9 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
   });
 
   it('精靈、送簽預覽與送簽用的事實讀到同一個結果（四個呼叫點共用 getOwnershipGate）', async () => {
-    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', roster: twoHalves(1) });
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID, roster: twoHalves(1) });
     actAsPractice();
-    const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease' });
+    const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId });
     const { id } = (await json(created)).data as { id: string };
     const previewReasons = (await json(await preview(id))).data.evaluation.reasons;
     actAsPractice();
@@ -100,9 +100,9 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
   });
 
   it('包租案件：出租權源是 master_lease', async () => {
-    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease' });
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID });
     actAsPractice();
-    const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease' });
+    const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId });
     expect(created.status).toBe(201);
     const facts = await asOrg<Awaited<ReturnType<typeof loadLeasingAuthorityFacts>>>(kit.orgA, async (tx) =>
       loadLeasingAuthorityFacts(tx, { contract_type: 'master_lease', property_id: granted.propertyId }),
@@ -112,16 +112,16 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
   });
 
   it('舊路徑（不帶 case_kind）建約也用同一個閘：申請有效時 201', async () => {
-    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease' });
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID });
     actAsPractice();
     const created = await post({ contract_type: 'master_lease', property_id: granted.propertyId });
     expect(created.status).toBe(201);
   });
 
   it('屋主結束申請：建案與舊路徑建約都被擋，與物件不存在的回應逐位元相同；已建的合約的送簽前提與沒有權源相同', async () => {
-    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease' });
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID });
     actAsPractice();
-    const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease' });
+    const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId });
     expect(created.status).toBe(201);
     const { id } = (await json(created)).data as { id: string };
     expect(reasonCodes(await json(await preview(id))).filter((c) => AUTHORITY_CODES.includes(c))).toEqual([]);
@@ -130,7 +130,7 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
 
     actAsPractice();
     const missing = await snap(await post({ property_id: newUlid(), case_kind: 'master_lease' }));
-    expect(await snap(await post({ property_id: granted.propertyId, case_kind: 'master_lease' }))).toEqual(missing);
+    expect(await snap(await post({ property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId }))).toEqual(missing);
     const legacyMissing = await snap(await post({ contract_type: 'master_lease', property_id: newUlid() }));
     expect(await snap(await post({ contract_type: 'master_lease', property_id: granted.propertyId }))).toEqual(legacyMissing);
 
@@ -145,25 +145,26 @@ describe('業者接受申請後：建案、擬約、送簽前提', () => {
   });
 
   it('申請失效（接受後 31 天沒送出合約）：與結束相同', async () => {
-    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease' });
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID });
     await kit.asOwner((db) => db.query(`UPDATE registry.mandate_requests SET accepted_at = accepted_at - interval '31 days' WHERE id = $1`, [granted.requestId]));
     actAsPractice();
     const missing = await snap(await post({ property_id: newUlid(), case_kind: 'master_lease' }));
-    expect(await snap(await post({ property_id: granted.propertyId, case_kind: 'master_lease' }))).toEqual(missing);
+    expect(await snap(await post({ property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId }))).toEqual(missing);
   });
 });
 
 describe('共有的物件：業者送簽只得到布林', () => {
-  const draftOn = async (propertyId: string): Promise<string> => {
+  const draftOn = async (granted: { propertyId: string; requestId: string }): Promise<string> => {
     actAsPractice();
-    const created = await post({ property_id: propertyId, case_kind: 'master_lease' });
+    // 包租案件必須帶來源申請（MIL-211）
+    const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId });
     expect(created.status).toBe(201);
     return ((await json(created)).data as { id: string }).id;
   };
 
   it('王先生與弟弟共有（各 1/2），甲受王先生委託：送簽前提回沒達標，原因碼固定，回應沒有名單、人數與差距', async () => {
-    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', roster: twoHalves(1) });
-    const id = await draftOn(granted.propertyId);
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID, roster: twoHalves(1) });
+    const id = await draftOn(granted);
     const body = await json(await preview(id));
     const consent = (body.data.evaluation.reasons as Array<Record<string, any>>).filter((r) => r.code.startsWith('co_owner_consent')); // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(consent).toEqual([{ code: 'co_owner_consent_below_threshold', message: CO_OWNER_CONSENT_NOT_MET_MESSAGE }]);
@@ -177,15 +178,15 @@ describe('共有的物件：業者送簽只得到布林', () => {
   });
 
   it('各 1/3 三人，一人出面：回應與各 1/2 逐位元相同，業者看不出共有人數', async () => {
-    const half = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', roster: twoHalves(1) });
-    const third = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', roster: threeThirds(1), anchorKey: nextAnchorKey() });
-    const reasonsOf = async (propertyId: string) => JSON.stringify((await json(await preview(await draftOn(propertyId)))).data.evaluation.reasons.filter((r: { code: string }) => r.code.startsWith('co_owner_consent')));
-    expect(await reasonsOf(half.propertyId)).toBe(await reasonsOf(third.propertyId));
+    const half = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID, roster: twoHalves(1) });
+    const third = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID, roster: threeThirds(1), anchorKey: nextAnchorKey() });
+    const reasonsOf = async (g: { propertyId: string; requestId: string }) => JSON.stringify((await json(await preview(await draftOn(g)))).data.evaluation.reasons.filter((r: { code: string }) => r.code.startsWith('co_owner_consent')));
+    expect(await reasonsOf(half)).toBe(await reasonsOf(third));
   });
 
   it('單獨所有：沒有同意的原因；沒有所有權部的舊物件照舊不擋', async () => {
-    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease' });
-    const id = await draftOn(granted.propertyId);
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID });
+    const id = await draftOn(granted);
     const body = await json(await preview(id));
     expect(reasonCodes(body).filter((c) => c.startsWith('co_owner_consent'))).toEqual([]);
     const inputs = await asOrg<Awaited<ReturnType<typeof loadSendInputs>>>(kit.orgA, async (tx) => loadSendInputs(tx, id));
@@ -207,9 +208,9 @@ describe('共有的物件：業者送簽只得到布林', () => {
     const orgC = newUlid();
     await kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '弟弟', 'owner')`, [orgC]));
     const key = nextAnchorKey();
-    const first = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', roster: twoHalves(1), anchorKey: key });
-    const second = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, ownerOrgId: orgC, kind: 'master_lease', roster: twoHalves(2), anchorKey: key });
-    const id = await draftOn(first.propertyId);
+    const first = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID, roster: twoHalves(1), anchorKey: key });
+    const second = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, ownerOrgId: orgC, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID, roster: twoHalves(2), anchorKey: key });
+    const id = await draftOn(first);
     const inputs = await asOrg<Awaited<ReturnType<typeof loadSendInputs>>>(kit.orgA, async (tx) => loadSendInputs(tx, id));
     expect(inputs.coOwnerConsent).toEqual({ status: 'practice', met: false });
     expect(second.requestId).not.toBe(first.requestId);
@@ -243,9 +244,9 @@ describe('業者不能自己植入節點或單位', () => {
   });
 
   it('GET /api/contracts/[id] 以外的合約讀取不受影響：業者自己的合約，申請結束後仍然讀得到（快照）', async () => {
-    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease' });
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID });
     actAsPractice();
-    const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease' });
+    const created = await post({ property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId });
     const { id } = (await json(created)).data as { id: string };
     await endRequest(granted.requestId);
     actAsPractice();

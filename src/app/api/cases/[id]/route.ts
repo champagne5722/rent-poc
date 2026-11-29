@@ -6,11 +6,19 @@ import {
   listCaseEvents,
   listCaseMembers,
   listContractsOfCase,
+  listCurrentPartyRelations,
   type CaseRecord,
 } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonOk } from '@/lib/http';
 import { inOrgTxAs } from '@/lib/org-route';
+import type { OrgTx } from '@/lib/pg/with-tx';
+
+/** 目前身分在這個案件現在有效的關係只有 `owner`。 */
+async function isOwnerOnly(tx: OrgTx, caseId: string): Promise<boolean> {
+  const relations = await listCurrentPartyRelations(tx, caseId);
+  return relations.length > 0 && relations.every((r) => r === 'owner');
+}
 
 // 案件詳情（MIL-115）：案件、成員、合約與案件事件。
 // 主辦組織成員與案件成員都讀得到；成員、合約與事件各依關係過濾（RLS，見 CASE_SCOPED_READS），讀不到的分頁是空的。
@@ -35,6 +43,12 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
     delete publicRecord.defaultDepositAccountId;
     // 轉租案件連到的包租案件是主辦組織自己的案件（ADR-0030 決議 5），別組織的成員（例如承租人）不需要它的 ID
     if (record.orgId !== rc.orgId) delete publicRecord.linkedMasterLeaseCaseId;
+    // 轉租案件的 owner（屋主）只讀得到租期與狀態（MIL-211，P0-09 AC5）。轉租租金是包租業者與次承租人之間的約定，
+    // 目前的合約 ID 讓屋主知道有合約。只有 owner 這一個關係的別組織成員，兩者都不給。案件本身的列由 RLS 放行整列，所以在這裡過濾
+    if (record.orgId !== rc.orgId && (await isOwnerOnly(tx, id))) {
+      publicRecord.monthlyRent = null;
+      publicRecord.currentContractId = null;
+    }
     return jsonOk({
       data: {
         case: publicRecord,

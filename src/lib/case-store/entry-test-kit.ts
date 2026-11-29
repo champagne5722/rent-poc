@@ -19,6 +19,8 @@ export interface PracticeSeedOptions {
   };
   /** 預設有一位已驗證、任職中的租賃住宅管理人員。 */
   withManager?: boolean;
+  /** 管理人員的 party。預設是 route 測試的固定帳號。同一個 party 的同一種證書只能有一位，第二個業者組織要另給一個 party。 */
+  managerPartyId?: string;
 }
 
 /** 把一個組織備成可建包租、轉租與代管案件的執業主體（走資料庫直接寫，不走送件流程）。 */
@@ -49,10 +51,12 @@ export async function seedPracticeOrg(kit: RouteDb, options: PracticeSeedOptions
     );
     if (options.withManager === false) return;
     const practitionerId = newUlid();
+    const managerPartyId = options.managerPartyId ?? TEST_PARTY_ID;
+    await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '管理人員') ON CONFLICT DO NOTHING`, [managerPartyId, `manager-${managerPartyId}@example.com`]);
     await db.query(
       `INSERT INTO registry.practitioners (id, party_id, certificate_kind, cert_year, cert_word, cert_serial, certificate_key, issued_on, valid_until, state)
        VALUES ($1, $2, 'rental_housing_manager', '112', '內授營', $3, $4, '2024-03-01', '2036-03-01', 'verified')`,
-      [practitionerId, TEST_PARTY_ID, key.split(':')[3], key],
+      [practitionerId, managerPartyId, key.split(':')[3], key],
     );
     await db.query(
       `INSERT INTO registry.practitioner_employments (id, practitioner_id, certificate_key, certificate_kind, entity_id, state, started_on)
@@ -88,11 +92,43 @@ export async function seedMandateCase(kit: RouteDb, input: { orgId: string; prop
   return caseId;
 }
 
-/** 把案件推到 active。包租案件建立時是 draft，轉租案件要連到 active 的包租案件。 */
-export async function activateCase(kit: RouteDb, orgId: string, caseId: string): Promise<void> {
+/**
+ * 把案件推到 active，並讓案件目前的合約是已簽完（`completed`）。包租案件建立時是 draft，轉租案件要連到 active 而且合約已簽完的包租案件
+ * （MIL-211：案件狀態在業者自己的表，轉租案件另看包租合約）。案件沒有合約時補一份已完成的合約，有合約時把它改成已完成。
+ * 租期預設 2027-01-01 到 2029-12-31，已經有租期的合約不改。這是測試用的直接寫入，走 app_owner。
+ */
+export async function activateCase(kit: RouteDb, orgId: string, caseId: string, term: { startDate: string; endDate: string } = { startDate: '2027-01-01', endDate: '2029-12-31' }): Promise<void> {
   await kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
-    await db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]);
+    try {
+      const { rows } = await db.query<{ current_contract_id: string | null }>('SELECT current_contract_id FROM org.cases WHERE id = $1', [caseId]);
+      let contractId = rows[0]?.current_contract_id ?? null;
+      if (contractId === null) {
+        contractId = newUlid();
+        await db.query(
+          `INSERT INTO org.contracts (id, org_id, property_id, contract_type, status, fields, signature_fields, case_id)
+           VALUES ($1, $2, NULL, 'master_lease', 'completed', $3::jsonb, '[]'::jsonb, $4)`,
+          [contractId, orgId, JSON.stringify(term), caseId],
+        );
+        await db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
+      } else {
+        await db.query(
+          `UPDATE org.contracts SET status = 'completed',
+                  fields = jsonb_build_object('startDate', $3::text, 'endDate', $4::text) || fields
+            WHERE id = $1 AND org_id = $2`,
+          [contractId, orgId, term.startDate, term.endDate],
+        );
+        // 路由建的合約欄位是空字串。空字串的租期換成預設值
+        await db.query(
+          `UPDATE org.contracts SET fields = jsonb_set(jsonb_set(fields, '{startDate}', to_jsonb($3::text)), '{endDate}', to_jsonb($4::text))
+            WHERE id = $1 AND org_id = $2 AND (coalesce(fields->>'startDate', '') = '' OR coalesce(fields->>'endDate', '') = '')`,
+          [contractId, orgId, term.startDate, term.endDate],
+        );
+      }
+      await db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]);
+    } finally {
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    }
   });
 }
 

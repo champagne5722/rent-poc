@@ -12,6 +12,7 @@ import {
   type PracticeFacts,
 } from '../cases';
 import { resolveSocialHousingDefault } from '../case-ledger/social-housing-default';
+import { readRequestPrincipal } from '../mandate-requests/link-repository';
 import {
   canCreateCase,
   PROPERTY_NOT_VERIFIED_CODE,
@@ -55,7 +56,23 @@ export interface SourceRequestInvalidReason {
   message: typeof SOURCE_REQUEST_INVALID_MESSAGE;
 }
 
-export type CaseCreationBlockReason = CreationBlockReason | PropertyNotVerifiedReason | SourceRequestInvalidReason;
+/**
+ * 包租案件的出租人是屋主，由申請帶入（MIL-211）。讀不到委託人時擋下：申請沒有記錄送出者（舊的申請），
+ * 或屋主送出申請時沒有同意告知（MIL-212 資料段一補上告知檢查後，`registry.request_principal` 在沒有告知時不回資料）。
+ * 不區分原因，也不洩漏屋主是誰。
+ */
+export const REQUEST_PRINCIPAL_UNAVAILABLE_CODE = 'request_principal_unavailable' as const;
+export const REQUEST_PRINCIPAL_UNAVAILABLE_MESSAGE = '讀不到申請的屋主資料，請屋主到申請頁完成告知的同意';
+export interface RequestPrincipalUnavailableReason {
+  code: typeof REQUEST_PRINCIPAL_UNAVAILABLE_CODE;
+  message: typeof REQUEST_PRINCIPAL_UNAVAILABLE_MESSAGE;
+}
+
+export type CaseCreationBlockReason =
+  | CreationBlockReason
+  | PropertyNotVerifiedReason
+  | SourceRequestInvalidReason
+  | RequestPrincipalUnavailableReason;
 
 /** 建立案件被擋下。`reasons` 是全部原因：`decideCaseCreation` 的原因，或物件沒有通過核對。 */
 export class CaseCreationBlocked extends Error {
@@ -77,17 +94,17 @@ export interface NewLeaseCaseInput {
    * 放寬包租案件的主辦組織。新的建立入口不得傳這個欄位。
    */
   transitionalOwnerHosted?: boolean;
-  /** 租賃案件是出租人（建約的使用者），代管是屋主，包租案件是屋主，轉租案件是包租業者。 */
-  lessorPartyId: string;
   /**
-   * 只用於轉租案件：屋主（包租案件的出租人）。轉租案件的 `owner` 成員記這個 party，屋主以成員的身分讀得到案件（member_read）。
-   * MIL-239 備好參數。其他案件種類的出租人與委託人由建案的規則決定，這個欄位不影響它們。
+   * 租賃案件是出租人（建約的使用者），代管是屋主，轉租案件是包租業者（建約的使用者）。
+   * 包租案件的出租人（成員）是屋主，由來源申請帶入（`readRequestPrincipal`），不是這個欄位。包租案件裡它是建立案件的業者人員，
+   * 只寫進 `created` 事件的行為者，不成為成員。舊建約路徑由屋主組織建的包租案件（`transitionalOwnerHosted`）不走申請，出租人仍是這個 party。
    */
-  ownerPartyId?: string | null;
+  lessorPartyId: string;
   /**
    * 案件來自哪一份申請（MIL-239）。申請必須是這個組織的、現在對這個物件有效，而且申請的種類與案件的種類對應
    * （委託管理申請連委託管理案件與代管租賃案件，住宅包租申請連包租案件與轉租案件）。不符時丟 `CaseCreationBlocked`
    * （`source_request_invalid`），什麼都還沒寫。資料庫的觸發器 cases_source_guard 在寫入時再檢查一次。
+   * 包租案件必須有來源申請（MIL-211）。
    */
   sourceRequestId?: string | null;
   brokerPartyId?: string | null;
@@ -114,6 +131,12 @@ export interface NewLeaseCaseInput {
  * 轉租案件的包租案件事實由這裡自己查（`findCoveringMasterLeaseCase`），呼叫端不能傳入，所以無法偽造。
  * 查詢只看目前組織主辦的案件。找不到時丟 `CaseCreationBlocked`，說明不分「沒有」與「別的組織的」。
  * 物件沒有通過平台的文件核對時，在最前面丟 `CaseCreationBlocked`（`property_not_verified`），見 `requireVerifiedProperty`。
+ *
+ * 屋主與案件成員（MIL-211）：
+ * - 包租案件：`lessor` 成員是來源申請的委託人（屋主），不是建立案件的業者。必須有來源申請，申請讀不到委託人時擋下
+ *   （`request_principal_unavailable`）。
+ * - 轉租案件：`lessor` 成員是建立案件的業者人員。包租案件來自申請時，把它的 `lessor`（屋主）記成 `owner` 成員，
+ *   屋主以成員的身分讀得到案件的租期與狀態，讀不到承租人的資料。包租案件的合約必須已簽完，否則擋下。
  */
 export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: Date = new Date()): Promise<string> {
   const gate = await requireVerifiedProperty(tx, input.property.rental_unit_id);
@@ -121,24 +144,28 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
   const caseKind: NewLeaseCaseKind = input.caseKind ?? 'lease';
   const masterLeaseCase =
     caseKind === 'sublease' ? await findCoveringMasterLeaseCase(tx, input.property.rental_unit_id) : null;
-  const result = decideCaseCreation(
-    {
-      type: 'new_lease',
-      caseId,
-      rentalUnitId: input.property.rental_unit_id,
-      hostOrg: { orgId: input.orgId, kind: input.orgKind },
-      caseKind,
-      businessType: input.businessType,
-      lessorPartyId: input.lessorPartyId,
-      ownerPartyId: input.ownerPartyId ?? null,
-      brokerPartyId: input.brokerPartyId ?? null,
-      practice: input.practice ?? null,
-      mandateCase: input.mandateCase ?? null,
-      masterLeaseCase,
-      transitionalOwnerHosted: input.transitionalOwnerHosted === true && input.orgKind === 'owner',
-    },
-    now,
-  );
+  const ownerHostedMasterLease = caseKind === 'master_lease' && input.transitionalOwnerHosted === true && input.orgKind === 'owner';
+  // 轉租案件的 owner 成員是包租案件的出租人（屋主），由包租案件查出，呼叫端不能傳入（MIL-211）
+  const decide = (lessorPartyId: string) =>
+    decideCaseCreation(
+      {
+        type: 'new_lease',
+        caseId,
+        rentalUnitId: input.property.rental_unit_id,
+        hostOrg: { orgId: input.orgId, kind: input.orgKind },
+        caseKind,
+        businessType: input.businessType,
+        lessorPartyId,
+        ownerPartyId: caseKind === 'sublease' ? (masterLeaseCase?.ownerPartyId ?? null) : null,
+        brokerPartyId: input.brokerPartyId ?? null,
+        practice: input.practice ?? null,
+        mandateCase: input.mandateCase ?? null,
+        masterLeaseCase,
+        transitionalOwnerHosted: ownerHostedMasterLease,
+      },
+      now,
+    );
+  let result = decide(input.lessorPartyId);
   if (!result.ok) throw new CaseCreationBlocked(result.reasons);
   // 來源申請（MIL-239）。帶了就檢查。業者靠申請持有這個物件（沒有自己的節點）而沒有帶時，從它的有效申請裡選種類對應的那一份，
   // 沒有對應的就擋下：委託管理申請不能建包租案件，住宅包租申請不能建代管租賃案件。業者自己的節點已核對時，案件不連申請。
@@ -147,6 +174,19 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
     : gate.viaRequest
       ? await requireSourceRequest(tx, (gate.requestGrants ?? []).map((g) => g.requestId), input.property.rental_unit_id, caseKind, input.businessType)
       : null;
+
+  // 包租案件必須來自已接受的住宅包租申請，出租人是屋主（MIL-211 決定 1、2）。沒有申請就擋下。
+  // 讀委託人放在所有檢查之後、寫入之前：被擋下時不讀屋主的聯絡資料。讀不到（沒有記錄送出者、屋主沒同意告知）就擋下，什麼都還沒寫。
+  // 舊建約路徑由屋主組織建的包租案件（過渡用）不走申請，出租人是建約的人。
+  if (caseKind === 'master_lease' && !ownerHostedMasterLease) {
+    if (sourceRequestId === null) throw new CaseCreationBlocked([{ code: SOURCE_REQUEST_INVALID_CODE, message: SOURCE_REQUEST_INVALID_MESSAGE }]);
+    const principal = await readRequestPrincipal(tx, sourceRequestId);
+    if (principal === null) {
+      throw new CaseCreationBlocked([{ code: REQUEST_PRINCIPAL_UNAVAILABLE_CODE, message: REQUEST_PRINCIPAL_UNAVAILABLE_MESSAGE }]);
+    }
+    result = decide(principal.partyId);
+    if (!result.ok) throw new CaseCreationBlocked(result.reasons);
+  }
 
   // 自管租賃與包租案件沒有代管業者，旗標一律 false。轉租案件與代管案件照原規則
   const socialHousing =

@@ -20,7 +20,7 @@ import { activateCase, grantPropertyToPractice, seedMandateCase, seedPracticeOrg
 // 資料庫函式與守門觸發器的逐項測試在 src/lib/pg/request-case-link.test.ts。
 //
 // 涵蓋：
-//   1. createCaseFromProperty 帶 sourceRequestId 與 ownerPartyId：來源記在案件，屋主以成員的身分讀得到轉租案件。
+//   1. createCaseFromProperty 帶 sourceRequestId：來源記在案件。包租案件的出租人是屋主，轉租案件的 owner 成員取自包租案件（MIL-211）。
 //   2. 業者沒帶來源申請時，從有效的申請裡選種類對應的那一份。種類不對應時被擋，什麼都沒寫。
 //   3. 讀委託人、標記已送出、完成：業者的鏈寫稽核事件。完成之後業者仍讀得到物件，案件結束後讀不到。
 //   4. 屋主的讀取回應不因為業者建了案件而洩漏業者其他案件。
@@ -51,7 +51,7 @@ async function grant(kind: 'management' | 'master_lease', options: { submittedBy
   return { ...granted, property };
 }
 
-const createCase = (property: EntryProperty, caseKind: 'lease' | 'master_lease' | 'sublease', extra: { sourceRequestId?: string | null; ownerPartyId?: string | null } = {}) =>
+const createCase = (property: EntryProperty, caseKind: 'lease' | 'master_lease' | 'sublease', extra: { sourceRequestId?: string | null } = {}) =>
   asPractice((tx) => createCaseFromProperty(tx, { orgId: kit.orgA, orgKind: 'practice', lessorPartyId: TEST_PARTY_ID, property, caseKind, ...extra }, NOW()));
 
 const caseCounts = () =>
@@ -95,35 +95,48 @@ describe('createCaseFromProperty：帶來源申請與屋主', () => {
     expect(await caseCounts()).toBe(1);
   });
 
-  it('沒帶 sourceRequestId，業者靠申請持有物件：從有效的申請選種類對應的那一份', async () => {
+  it('沒帶 sourceRequestId，業者靠申請持有物件：從有效的申請選種類對應的那一份（包租案件除外，必須明確指定）', async () => {
     const g = await grant('master_lease');
-    const caseId = await createCase(g.property, 'master_lease');
-    expect(await asPractice((tx) => getCaseSourceRequestId(tx, caseId))).toBe(g.requestId);
+    // 包租案件一定要明確指定來源申請（MIL-211）
+    await expect(createCase(g.property, 'master_lease')).rejects.toMatchObject({ reasons: [{ code: SOURCE_REQUEST_INVALID_CODE }] });
+    expect(await caseCounts()).toBe(0);
+    const masterId = await createCase(g.property, 'master_lease', { sourceRequestId: g.requestId });
+    await activateCase(kit, kit.orgA, masterId);
+    const subleaseId = await createCase(g.property, 'sublease');
+    expect(await asPractice((tx) => getCaseSourceRequestId(tx, subleaseId))).toBe(g.requestId);
     const mgmt = await grant('management');
     await seedMandateCase(kit, { orgId: kit.orgA, propertyId: mgmt.propertyId });
     const leaseId = await createCase(mgmt.property, 'lease');
     expect(await asPractice((tx) => getCaseSourceRequestId(tx, leaseId))).toBe(mgmt.requestId);
   });
 
-  it('業者自己的節點已核對（沒有靠申請）：案件不連申請', async () => {
+  it('業者自己的節點已核對（沒有靠申請）：代管租賃案件不連申請；包租案件沒有申請被擋（MIL-211）', async () => {
     const { createPropertyAt } = await import('../ownership/test-kit');
     const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgA });
     const property = await asPractice(async (tx): Promise<EntryProperty> => (await tx.query<EntryProperty>('SELECT id, name, address, rental_unit_id FROM org.properties WHERE id = $1', [propertyId])).rows[0]);
-    const caseId = await createCase(property, 'master_lease');
+    await expect(createCase(property, 'master_lease')).rejects.toMatchObject({ reasons: [{ code: SOURCE_REQUEST_INVALID_CODE }] });
+    await seedMandateCase(kit, { orgId: kit.orgA, propertyId });
+    const caseId = await createCase(property, 'lease');
     expect(await asPractice((tx) => getCaseSourceRequestId(tx, caseId))).toBeNull();
   });
 
-  it('轉租案件帶 ownerPartyId：屋主記成 owner 成員，屋主以成員的身分讀得到案件，讀不到業者的其他案件', async () => {
+  it('包租案件的出租人是申請的委託人（屋主），轉租案件的 owner 成員取自包租案件；呼叫端不能指定屋主', async () => {
     const g = await grant('master_lease');
-    const master = await createCase(g.property, 'master_lease');
+    const master = await createCase(g.property, 'master_lease', { sourceRequestId: g.requestId });
+    const masterMembers = await asPractice(async (tx) => (await tx.query<{ party_id: string; relation: string }>('SELECT party_id, relation FROM org.case_members WHERE case_id = $1', [master])).rows);
+    // 建案的業者人員（TEST_PARTY_ID）不是成員，出租人是屋主
+    expect(masterMembers).toEqual([{ party_id: OWNER_PARTY, relation: 'lessor' }]);
+    const created = await asPractice(async (tx) => (await tx.query<{ actor_party_id: string }>(`SELECT actor_party_id FROM org.case_events WHERE case_id = $1 AND type = 'created'`, [master])).rows);
+    expect(created).toEqual([{ actor_party_id: TEST_PARTY_ID }]);
+
+    // 包租合約還沒簽完時，轉租案件被擋
+    await expect(createCase(g.property, 'sublease')).rejects.toBeInstanceOf(CaseCreationBlocked);
     await activateCase(kit, kit.orgA, master);
-    const principal = await asPractice((tx) => readRequestPrincipal(tx, g.requestId));
-    expect(principal?.partyId).toBe(OWNER_PARTY);
-    const sublease = await createCase(g.property, 'sublease', { ownerPartyId: principal!.partyId });
+    const sublease = await createCase(g.property, 'sublease');
 
     // 業者另外建的案件（別的物件、別的申請），屋主不是成員
     const other = await grant('master_lease', { submittedBy: TEST_PARTY_ID });
-    const otherCase = await createCase(other.property, 'master_lease');
+    const otherCase = await createCase(other.property, 'master_lease', { sourceRequestId: other.requestId });
     expect(await allCaseIds()).toEqual([master, sublease, otherCase].sort());
 
     const members = await asPractice(async (tx) => (await tx.query<{ party_id: string; relation: string }>('SELECT party_id, relation FROM org.case_members WHERE case_id = $1 ORDER BY relation', [sublease])).rows);
@@ -131,18 +144,18 @@ describe('createCaseFromProperty：帶來源申請與屋主', () => {
       { party_id: TEST_PARTY_ID, relation: 'lessor' },
       { party_id: OWNER_PARTY, relation: 'owner' },
     ]);
-    // 屋主：只讀得到自己是成員的案件。成員表只看得到自己的列（self_read）
-    expect(await asOwner(async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.cases')).rows.map((r) => r.id))).toEqual([sublease]);
-    expect(await asOwner(async (tx) => (await tx.query('SELECT party_id, relation FROM org.case_members')).rows)).toEqual([{ party_id: OWNER_PARTY, relation: 'owner' }]);
-    expect(await asOwner(async (tx) => (await tx.query('SELECT id FROM org.case_events')).rows)).toEqual([]);
-    expect(await asOwner(async (tx) => (await tx.query('SELECT id FROM org.contracts')).rows)).toEqual([]);
+    // 屋主：只讀得到自己是成員的案件（包租案件與轉租案件）。轉租案件的成員表只看得到自己的列（self_read）
+    expect(await asOwner(async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.cases')).rows.map((r) => r.id))).toEqual([master, sublease].sort());
+    expect(await asOwner(async (tx) => (await tx.query('SELECT party_id, relation FROM org.case_members WHERE case_id = $1', [sublease])).rows)).toEqual([{ party_id: OWNER_PARTY, relation: 'owner' }]);
+    expect(await asOwner(async (tx) => (await tx.query('SELECT id FROM org.case_events WHERE case_id = $1', [sublease])).rows)).toEqual([]);
+    expect(await asOwner(async (tx) => (await tx.query('SELECT id FROM org.contracts WHERE case_id = $1', [sublease])).rows)).toEqual([]);
   });
 
   it('屋主的讀取不因為業者建了更多案件而改變', async () => {
     const g = await grant('master_lease');
-    const master = await createCase(g.property, 'master_lease');
+    const master = await createCase(g.property, 'master_lease', { sourceRequestId: g.requestId });
     await activateCase(kit, kit.orgA, master);
-    const sublease = await createCase(g.property, 'sublease', { ownerPartyId: OWNER_PARTY });
+    const sublease = await createCase(g.property, 'sublease');
     const read = async () => ({
       cases: await asOwner(async (tx) => (await tx.query('SELECT id, case_kind, state, title FROM org.cases ORDER BY id')).rows),
       members: await asOwner(async (tx) => (await tx.query('SELECT id, party_id, relation FROM org.case_members ORDER BY id')).rows),
@@ -150,7 +163,7 @@ describe('createCaseFromProperty：帶來源申請與屋主', () => {
     const before = JSON.stringify(await read());
     // 業者在別的物件、別的申請上再建案件
     const other = await grant('master_lease', { submittedBy: TEST_PARTY_ID });
-    await createCase(other.property, 'master_lease');
+    await createCase(other.property, 'master_lease', { sourceRequestId: other.requestId });
     expect(JSON.stringify(await read())).toBe(before);
     expect(sublease).toBeTruthy();
   });
@@ -216,7 +229,7 @@ describe('接點：讀委託人、標記已送出、完成', () => {
     const principal = await asPractice((tx) => readRequestPrincipal(tx, g.requestId));
     expect(principal).toEqual({ partyId: OWNER_PARTY, displayName: '王大明', email: 'owner-wang@example.com' });
 
-    const caseId = await createCase(g.property, 'master_lease', { sourceRequestId: g.requestId, ownerPartyId: principal!.partyId });
+    const caseId = await createCase(g.property, 'master_lease', { sourceRequestId: g.requestId });
     expect(await asPractice((tx) => markRequestContractSent(tx, g.requestId, caseId, NOW()))).toBe('case_not_sent');
     await setCase(caseId, 'signing');
     expect(await asPractice((tx) => markRequestContractSent(tx, g.requestId, caseId, NOW()))).toBe('marked');
@@ -241,8 +254,9 @@ describe('接點：讀委託人、標記已送出、完成', () => {
 
     // 稽核：只有發生過的轉移，payload 不放姓名與 email
     const events = await auditActions();
-    expect(events.map((e) => e.action)).toEqual(['request.principal_read', 'request.contract_sent', 'request.complete']);
-    expect(events[1].payload).toEqual({ case_id: caseId });
+    // 第一筆是上面測試自己讀委託人，第二筆是建包租案件時讀委託人（MIL-211）
+    expect(events.map((e) => e.action)).toEqual(['request.principal_read', 'request.principal_read', 'request.contract_sent', 'request.complete']);
+    expect(events[2].payload).toEqual({ case_id: caseId });
     expect(JSON.stringify(events)).not.toContain('owner-wang@example.com');
     expect(JSON.stringify(events)).not.toContain('王大明');
   });
@@ -262,7 +276,7 @@ describe('接點：讀委託人、標記已送出、完成', () => {
 
   it('第三個組織（屋主、別的業者）讀委託人、標記、完成：與申請不存在相同，而且不寫稽核', async () => {
     const g = await grant('master_lease');
-    const caseId = await createCase(g.property, 'master_lease');
+    const caseId = await createCase(g.property, 'master_lease', { sourceRequestId: g.requestId });
     await setCase(caseId, 'active', 'completed');
     const asThird = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgB, partyId: OWNER_PARTY }, fn);
     expect(await asThird((tx) => readRequestPrincipal(tx, g.requestId))).toBeNull();

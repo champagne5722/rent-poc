@@ -57,8 +57,10 @@ const counts = async (orgId = kit.orgA) => ({
  * 業者組織（kit.orgA）因為一份已接受的申請持有屋主組織（kit.orgB）的已核對物件，回傳業者自己那一列的物件 ID。
  * 業者組織沒有任何所有權節點（MIL-210 後半資料段二：舊寫法給業者植入已核對節點，真實流程不會發生）。
  */
-const practiceProperty = async (kind: 'management' | 'master_lease' = 'management'): Promise<string> =>
-  (await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind })).propertyId;
+const practiceGrant = (kind: 'management' | 'master_lease' = 'management', extra: { lapseManager?: boolean } = {}) =>
+  // 屋主送出申請時記錄了送出者：包租案件的出租人由它帶入（MIL-211）。這裡用測試帳號當屋主
+  grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind, submittedByPartyId: TEST_PARTY_ID, ...extra });
+const practiceProperty = async (kind: 'management' | 'master_lease' = 'management'): Promise<string> => (await practiceGrant(kind)).propertyId;
 
 describe('看不到物件、沒有權限、不存在：回應逐位元相同', () => {
   it('沒帶物件、格式錯誤、不存在、別的組織的物件，都與物件不存在的回應相同', async () => {
@@ -144,8 +146,8 @@ describe('組織種類與案件種類', () => {
   it('執業主體組織的業別沒有通過驗證：409 practice_entity_not_verified', async () => {
     await seedPracticeOrg(kit, { orgId: kit.orgA, licenses: { master_lease: 'pending' } });
     actAsOrg(kit.orgA, 'practice');
-    const propertyId = await practiceProperty();
-    const res = await create(propertyId, 'master_lease');
+    const g = await practiceGrant('master_lease');
+    const res = await create(g.propertyId, 'master_lease', { request_id: g.requestId });
     expect(res.status).toBe(409);
     expect((await json(res)).code).toBe('practice_entity_not_verified');
     expect(await counts()).toEqual({ cases: 0, contracts: 0 });
@@ -154,8 +156,8 @@ describe('組織種類與案件種類', () => {
   it('沒有可簽章的專任管理人員：409 no_signable_manager', async () => {
     await seedPracticeOrg(kit, { orgId: kit.orgA });
     actAsOrg(kit.orgA, 'practice');
-    const propertyId = (await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, lapseManager: true })).propertyId;
-    const res = await create(propertyId, 'master_lease');
+    const g = await practiceGrant('master_lease', { lapseManager: true });
+    const res = await create(g.propertyId, 'master_lease', { request_id: g.requestId });
     expect(res.status).toBe(409);
     expect((await json(res)).code).toBe('no_signable_manager');
   });
@@ -187,8 +189,9 @@ describe('四種正常路徑', () => {
     // 居間只限自己兼營經紀業（MIL-200）：有已驗證的經紀業別才能勾選居間
     await seedPracticeOrg(kit, { orgId: kit.orgA, licenses: { brokerage: 'verified' } });
     actAsOrg(kit.orgA, 'practice');
-    const propertyId = await practiceProperty('master_lease');
-    const res = await create(propertyId, 'master_lease', { routing: { brokerMediated: true } });
+    const g = await practiceGrant('master_lease');
+    const propertyId = g.propertyId;
+    const res = await create(propertyId, 'master_lease', { request_id: g.requestId, routing: { brokerMediated: true } });
     expect(res.status).toBe(201);
     const body = (await json(res)).data;
     const [row] = await rows<{ case_kind: string; business_type: string | null; linked_master_lease_case_id: string | null }>(
@@ -212,10 +215,12 @@ describe('四種正常路徑', () => {
   it('執業主體組織：轉租案件掛在自家有效的包租案件底下', async () => {
     await seedPracticeOrg(kit, { orgId: kit.orgA });
     actAsOrg(kit.orgA, 'practice');
-    const propertyId = await practiceProperty('master_lease');
-    const master = (await json(await create(propertyId, 'master_lease'))).data;
+    const g = await practiceGrant('master_lease');
+    const propertyId = g.propertyId;
+    const master = (await json(await create(propertyId, 'master_lease', { request_id: g.requestId }))).data;
     // 包租案件還是草稿時，轉租案件被拒
     expect((await create(propertyId, 'sublease')).status).toBe(409);
+    // 簽完：案件 active，合約已完成（MIL-211）
     await activateCase(kit, kit.orgA, master.case_id);
 
     const res = await create(propertyId, 'sublease');

@@ -20,7 +20,16 @@ const OWNER: CaseEntryFacts = {
 
 const PRACTICE: CaseEntryFacts = { ...OWNER, orgKind: 'practice', practice: READY };
 
-const ACTIVE_MASTER_LEASE = { id: 'ml-1', orgId: 'org-1', state: 'active', coversRentalUnit: true } as const;
+const ACTIVE_MASTER_LEASE = {
+  id: 'ml-1',
+  orgId: 'org-1',
+  state: 'active',
+  coversRentalUnit: true,
+  contractCompleted: true,
+  ownerPartyId: 'party-owner',
+  leaseStart: '2027-01-01',
+  leaseEnd: '2029-12-31',
+} as const;
 const ACTIVE_MANDATE = { id: 'mg-1', state: 'active', coversRentalUnit: true } as const;
 
 describe('availableCaseKinds', () => {
@@ -44,6 +53,8 @@ describe('availableCaseKinds', () => {
   it('包租案件不是自家的或不是 active：沒有轉租案件', () => {
     expect(availableCaseKinds({ ...PRACTICE, masterLeaseCase: { ...ACTIVE_MASTER_LEASE, orgId: 'org-2' } })).toEqual(['master_lease']);
     expect(availableCaseKinds({ ...PRACTICE, masterLeaseCase: { ...ACTIVE_MASTER_LEASE, state: 'draft' } })).toEqual(['master_lease']);
+    // 案件是 active，但包租合約還沒簽完（MIL-211）
+    expect(availableCaseKinds({ ...PRACTICE, masterLeaseCase: { ...ACTIVE_MASTER_LEASE, contractCompleted: false } })).toEqual(['master_lease']);
   });
 
   it('自家有效的委託管理案件涵蓋這個物件：多出代管的租賃案件', () => {

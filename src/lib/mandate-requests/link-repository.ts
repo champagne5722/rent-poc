@@ -19,7 +19,7 @@ export interface RequestPrincipal {
  * 只回送出者這一個人的三項，不回屋主組織與組織的其他成員。
  * 有回傳時，同交易寫稽核事件 request.principal_read（payload 是空的）。
  *
- * 建案時的用法：把 `partyId` 傳給 `createCaseFromProperty` 的 `ownerPartyId`。
+ * 建案時的用法：包租案件由 `createLeaseCase` 自己呼叫它，把 `partyId` 記成案件的出租人（MIL-211）。呼叫端不傳屋主的 party。
  * 呼叫這個函式之前，屋主送出申請時必須已經看過告知 `request_principal_sharing`（src/lib/consent/notices.ts）。
  */
 export async function readRequestPrincipal(tx: OrgTx, requestId: string): Promise<RequestPrincipal | null> {

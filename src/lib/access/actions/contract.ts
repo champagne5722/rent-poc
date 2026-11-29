@@ -9,9 +9,11 @@ import {
 import type { CaseState } from '../../cases';
 
 /**
- * 合約生命週期動作：與擬約送簽同一批人（主辦組織的 admin、staff，租賃自管、包租與轉租案件的出租人），
+ * 合約生命週期動作：與擬約送簽同一批人（主辦組織的 admin、staff，租賃自管與轉租案件的出租人），
  * 差別只在允許的案件狀態。送簽後撤回或拒簽，案件回 `draft`（cases README），所以複製為新草稿在 `draft`。
  * 代管案件的屋主不在內（P0-09：代管案件的屋主不得擬約與送簽）。
+ * 包租案件的屋主也不在內（MIL-211）：包租案件的出租人是屋主，由申請帶入，不是主辦組織的人員。
+ * 撤回、重寄通知、取得簽署連結只檢查這個動作就進簽署服務，屋主若在內，就能取得業者簽署人的連結代為簽署。
  */
 function contractLifecycle(states: readonly CaseState[]): CaseActionRule {
   return {
@@ -25,7 +27,7 @@ function contractLifecycle(states: readonly CaseState[]): CaseActionRule {
       sublease: WRITE_ROLES,
       management: WRITE_ROLES,
     },
-    relations: { lease_self_managed: ['lessor'], master_lease: ['lessor'], sublease: ['lessor'] },
+    relations: { lease_self_managed: ['lessor'], sublease: ['lessor'] },
     onBehalfScope: null,
     uncased: 'uncased_contract.write',
   };
@@ -103,7 +105,7 @@ export const contractActions = {
       sublease: WRITE_ROLES,
       management: WRITE_ROLES,
     },
-    relations: { lease_self_managed: ['lessor'], master_lease: ['lessor'], sublease: ['lessor'] },
+    relations: { lease_self_managed: ['lessor'], sublease: ['lessor'] },
     onBehalfScope: null,
     uncased: 'uncased_contract.write',
   },

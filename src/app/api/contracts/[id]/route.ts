@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { authorize, authorizeIgnoringState } from '@/lib/authorize';
-import { caseHasContracts, dispatch } from '@/lib/case-store';
+import { caseHasContracts, dispatch, getCaseSourceRequestId } from '@/lib/case-store';
 import {
   deleteDraftContract,
   getContractCaseId,
@@ -79,6 +79,21 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       const stored = (contract.fields as { rightsScope?: unknown }).rightsScope;
       if (stored === undefined) delete (fields as { rightsScope?: unknown }).rightsScope;
       else (fields as { rightsScope?: unknown }).rightsScope = stored;
+    }
+    // 由伺服器端帶入、不讓使用者改的欄位（MIL-211）。使用者傳的值一律丟掉，保留建立時帶入的值：
+    // - 來自申請的包租合約：出租人姓名與 email 是申請的委託人（屋主）。簽署連結寄給這個 email，案件成員也是這個人，兩者必須一致。
+    // - 轉租合約：包租合約的租期。轉租期間不得逾包租期間，使用者不能把它改寬
+    const locked = fields as unknown as Record<string, unknown>;
+    const stored = contract.fields as unknown as Record<string, unknown>;
+    if (contract.contract_type === 'master_lease') {
+      const caseId = await getContractCaseId(tx, id);
+      if (caseId && (await getCaseSourceRequestId(tx, caseId))) {
+        locked.landlordName = stored.landlordName;
+        locked.landlordEmail = stored.landlordEmail;
+      }
+    } else if (contract.contract_type === 'sublease' && stored.masterLeaseStart && stored.masterLeaseEnd) {
+      locked.masterLeaseStart = stored.masterLeaseStart;
+      locked.masterLeaseEnd = stored.masterLeaseEnd;
     }
     const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
     if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();

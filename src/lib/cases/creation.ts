@@ -68,6 +68,20 @@ export interface MasterLeaseCaseFacts {
   state: LeaseCaseState;
   /** 包租案件的租賃單位是否就是這個租賃單位。 */
   coversRentalUnit: boolean;
+  /**
+   * 包租案件目前的合約已經全員簽完（`org.contracts.status = 'completed'`）（MIL-211）。
+   * 案件狀態在業者自己的表，業者的程式能自己改，所以轉租案件的建立除了看案件是 active，還要看包租合約已完成。
+   * 完成的包租合約是出租人同意轉租的書面（條例第 9 條、第 29 條）。
+   */
+  contractCompleted: boolean;
+  /**
+   * 包租案件的出租人（屋主）。轉租案件把它記成 `owner` 成員（MIL-211）。
+   * 只有包租案件來自已接受的申請（`source_request_id` 不是空值）時才有值：沒有申請的舊包租案件，出租人是業者自己的人員，不是屋主。
+   */
+  ownerPartyId: string | null;
+  /** 包租合約的租期起迄（YYYY-MM-DD）。轉租合約的 `masterLeaseStart`、`masterLeaseEnd` 由它帶入。合約沒有填時是 null。 */
+  leaseStart: string | null;
+  leaseEnd: string | null;
 }
 
 /** `new_lease` 能建的案件種類。委託管理案件走 `new_management`。 */
@@ -213,8 +227,8 @@ const MESSAGES: Record<CreationBlockCode, string> = {
   practice_entity_not_verified: '執業主體的對應業別不是已驗證，不得建立這種案件。',
   no_signable_manager: '沒有可簽章的專任管理人員，不得建立這種案件。',
   no_valid_mandate: '代管案件必須連到有效的委託管理案件，且委託標的必須涵蓋這個租賃單位。',
-  // 不區分「沒有包租案件」「包租案件不是這個組織的」「沒涵蓋這個租賃單位」，避免洩漏別的組織的案件
-  no_valid_master_lease: '轉租案件必須連到有效的包租案件，且包租案件必須涵蓋這個租賃單位。',
+  // 不區分「沒有包租案件」「包租案件不是這個組織的」「沒涵蓋這個租賃單位」「包租合約還沒簽完」，避免洩漏別的組織的案件
+  no_valid_master_lease: '轉租案件必須連到有效的包租案件，包租合約必須已經簽完，且包租案件必須涵蓋這個租賃單位。',
   invalid_party: '案件成員的當事人 ID 不得是空白。',
   mandator_equals_mandatary: '委託人與受託人不得是同一個當事人。',
   invalid_valid_until: '委託期間的最後一天必須是有效的 YYYY-MM-DD 日期。',
@@ -263,6 +277,7 @@ function decideNewLease(input: NewLeaseCaseInput, now: Date): CaseCreationResult
     masterLease !== null &&
     masterLease.orgId === hostOrg.orgId &&
     masterLease.state === 'active' &&
+    masterLease.contractCompleted &&
     masterLease.coversRentalUnit;
   if (caseKind === 'sublease' && !masterLeaseValid) codes.push('no_valid_master_lease');
 
