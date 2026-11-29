@@ -224,7 +224,7 @@ export async function copyContractAsDraft(tx: OrgTx, sourceId: string): Promise<
   return id;
 }
 
-export type DeleteDraftResult = 'deleted' | 'not_found' | 'not_draft';
+export type DeleteDraftResult = 'deleted' | 'not_found' | 'not_draft' | 'has_co_owner_consent';
 
 /**
  * 刪除草稿合約。歷程隨合約走，由外鍵一起刪除（UI 沒有單獨刪事件的入口）。
@@ -234,6 +234,9 @@ export async function deleteDraftContract(tx: OrgTx, id: string): Promise<Delete
   const contract = await getContract(tx, id, 'update');
   if (!contract) return 'not_found';
   if (contract.status !== 'draft') return 'not_draft';
+  // 上傳過共有人同意書（含已撤下的）的草稿不能刪（MIL-227）：同意書只增不改，外鍵擋下刪除。同意書含第三人的個資，保存與刪除規則待資料段二與法務確認
+  const { rows: consents } = await tx.query('SELECT 1 FROM org.co_owner_consents WHERE contract_id = $1 LIMIT 1', [id]);
+  if (consents.length > 0) return 'has_co_owner_consent';
   await tx.query('DELETE FROM org.contracts WHERE id = $1', [id]);
   await appendAudit(tx, {
     action: 'contract.delete',

@@ -1,0 +1,179 @@
+import { currentNotice, latestConsent, NOTICE_CATALOG, recordConsent } from '../consent';
+import { newUlid } from '../pg/ulid';
+import type { OrgTx } from '../pg/with-tx';
+import type { CoOwnerConsentList, CoOwnerConsentView } from '../types';
+import { CONSENT_FILE_MAX_BYTES, CONSENT_NOTICE, FORM_REQUIREMENTS_NOTE, type ConsentKind, type CoveredSelection } from './rules';
+
+// 共有人同意書的資料層（MIL-227 資料段一，migration 0105）。組織脈絡內呼叫。
+// 規則：
+// - 寫入與讀原檔一律經資料庫函式（org.register_co_owner_consent、withdraw_co_owner_consent、read_co_owner_consent_file）。
+//   函式同交易寫稽核事件，這裡不再寫。
+// - 不新增任何回給承租人或業者的函式。其他共有人在不在平台上，這裡讀不到，也不會影響任何回應。
+// - 不蒐集其他共有人的 email 與電話。
+
+interface ListRow {
+  id: string;
+  seq: number;
+  kind: ConsentKind;
+  status: CoOwnerConsentView['status'];
+  covered_row_nos: number[];
+  content_type: string;
+  byte_size: string | number;
+  file_name: string;
+  uploaded_at: Date | string;
+}
+
+/** 一份合約的同意書，新的在前。合約不存在或不是呼叫者組織的，回空陣列。 */
+export async function listConsents(tx: OrgTx, contractId: string): Promise<CoOwnerConsentView[]> {
+  const { rows } = await tx.query<ListRow>('SELECT * FROM org.list_co_owner_consents($1)', [contractId]);
+  return rows.map((r) => ({
+    id: r.id,
+    seq: r.seq,
+    kind: r.kind,
+    status: r.status,
+    covered_row_nos: r.covered_row_nos,
+    file_name: r.file_name,
+    content_type: r.content_type,
+    byte_size: Number(r.byte_size),
+    uploaded_at: new Date(r.uploaded_at).toISOString(),
+  }));
+}
+
+/** 告知與同意狀態。agreed 為 true 代表使用者最新一筆是同意，而且是目前版本。 */
+export async function noticeState(tx: OrgTx, partyId: string): Promise<CoOwnerConsentList['notice']> {
+  const notice = currentNotice(NOTICE_CATALOG, CONSENT_NOTICE);
+  const consent = await latestConsent(tx, { notice: CONSENT_NOTICE, subject: { partyId } });
+  return {
+    notice_type: CONSENT_NOTICE,
+    version: notice.version,
+    title: notice.title,
+    text: notice.text,
+    agreed: consent?.decision === 'agree' && consent.isCurrentVersion,
+  };
+}
+
+/** 一份合約的同意書清單加告知狀態與上傳說明。 */
+export async function getConsentList(tx: OrgTx, contractId: string, partyId: string): Promise<CoOwnerConsentList> {
+  const consents = await listConsents(tx, contractId);
+  return {
+    contract_id: contractId,
+    consents,
+    has_pending: consents.some((c) => c.status === 'pending_review'),
+    notice: await noticeState(tx, partyId),
+    requirements: FORM_REQUIREMENTS_NOTE,
+    max_bytes: CONSENT_FILE_MAX_BYTES,
+  };
+}
+
+/** 使用者同意（或反對）共有人同意書個資告知。同交易寫稽核事件（consent.record）。 */
+export async function recordNoticeConsent(tx: OrgTx, partyId: string, decision: 'agree' | 'object'): Promise<void> {
+  await recordConsent(tx, { notice: CONSENT_NOTICE, subject: { partyId }, decision, source: 'in_app' });
+}
+
+export type PrecheckProblem = 'not_found' | 'not_draft' | 'consent_required' | 'pending_exists';
+
+/**
+ * 寫檔之前的檢查，省得為一定會失敗的上傳寫檔。順序固定：合約存在（含是租賃合約、有物件）、草稿、已同意告知、沒有待核對的同意書。
+ * 所有權人、所有權部與涵蓋的列只有資料庫函式查得到，登記時才檢查。
+ */
+export async function precheckUpload(tx: OrgTx, contractId: string, partyId: string): Promise<{ ok: true } | { ok: false; problem: PrecheckProblem }> {
+  const { rows } = await tx.query<{ status: string }>(
+    `SELECT status FROM org.contracts WHERE id = $1 AND contract_type = 'lease' AND property_id IS NOT NULL`,
+    [contractId],
+  );
+  if (!rows[0]) return { ok: false, problem: 'not_found' };
+  if (rows[0].status !== 'draft') return { ok: false, problem: 'not_draft' };
+  if (!(await noticeState(tx, partyId)).agreed) return { ok: false, problem: 'consent_required' };
+  if ((await listConsents(tx, contractId)).some((c) => c.status === 'pending_review')) return { ok: false, problem: 'pending_exists' };
+  return { ok: true };
+}
+
+export interface StoredConsentFile {
+  /** 同意書 ID，也是 FileStore 檔名。 */
+  id: string;
+  objectKey: string;
+  sha256: string;
+  byteSize: number;
+  contentType: string;
+  fileName: string;
+}
+
+export type RegisterOutcome =
+  | 'registered'
+  | 'not_found'
+  | 'not_draft'
+  | 'not_owner'
+  | 'pending_exists'
+  | 'no_roster'
+  | 'signer_not_on_roster'
+  | 'rows_invalid';
+
+export interface RegisterResult {
+  outcome: RegisterOutcome;
+  /** rows_invalid 時是涵蓋的列的問題碼（registry.co_owner_covered_rows_problem）。 */
+  detail: string | null;
+}
+
+/**
+ * 登記一份同意書（資料庫函式 org.register_co_owner_consent）。呼叫前先 precheckUpload，並把檔案存進 FileStore。
+ * 回傳不是 registered 時，呼叫端必須刪掉剛寫的檔。涵蓋的列的遮罩姓名與登記次序由資料庫從所有權部取，不取自呼叫端。
+ */
+export async function registerConsent(
+  tx: OrgTx,
+  contractId: string,
+  kind: ConsentKind,
+  covered: readonly CoveredSelection[],
+  file: StoredConsentFile,
+): Promise<RegisterResult> {
+  const { rows } = await tx.query<{ outcome: RegisterOutcome; detail: string | null }>(
+    'SELECT * FROM org.register_co_owner_consent($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9)',
+    [
+      file.id,
+      contractId,
+      kind,
+      JSON.stringify(covered.map((c) => ({ row_no: c.rowNo, holder_masked: c.holderMasked }))),
+      file.objectKey,
+      file.sha256,
+      file.byteSize,
+      file.contentType,
+      file.fileName,
+    ],
+  );
+  return { outcome: rows[0].outcome, detail: rows[0].detail };
+}
+
+export type WithdrawResult = { outcome: 'withdrawn'; objectKey: string } | { outcome: 'not_found' | 'not_pending' };
+
+/** 撤下待核對的同意書（資料庫函式 org.withdraw_co_owner_consent）。成功時回檔案 key，呼叫端在提交後刪檔。 */
+export async function withdrawConsent(tx: OrgTx, consentId: string): Promise<WithdrawResult> {
+  const { rows } = await tx.query<{ outcome: 'withdrawn' | 'not_found' | 'not_pending'; object_key: string | null }>(
+    'SELECT * FROM org.withdraw_co_owner_consent($1)',
+    [consentId],
+  );
+  const row = rows[0];
+  if (row.outcome === 'withdrawn') return { outcome: 'withdrawn', objectKey: row.object_key! };
+  return { outcome: row.outcome };
+}
+
+export interface OpenedConsentFile {
+  key: string;
+  sha256: string;
+  contentType: string;
+  fileName: string;
+}
+
+/**
+ * 開啟原檔：資料庫函式 org.read_co_owner_consent_file 在同交易寫稽核事件（vault.read），再回 key。
+ * 找不到同意書（含別的組織的、已撤下的）回 null，且不寫事件。
+ */
+export async function openConsentFile(tx: OrgTx, consentId: string): Promise<OpenedConsentFile | null> {
+  const { rows } = await tx.query<{ object_key: string; sha256: string; content_type: string; file_name: string }>(
+    'SELECT object_key, sha256, content_type, file_name FROM org.read_co_owner_consent_file($1)',
+    [consentId],
+  );
+  if (!rows[0]) return null;
+  return { key: rows[0].object_key, sha256: rows[0].sha256, contentType: rows[0].content_type, fileName: rows[0].file_name };
+}
+
+/** 新的同意書 ID。 */
+export const newConsentId = (): string => newUlid();
