@@ -408,16 +408,21 @@ describe('轉租案件：owner 成員取自包租案件的出租人，租期與�
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-describe('包租合約簽完：案件生效，申請可以完成（決定 6）', () => {
-  it('簽完後案件轉 active，目前的合約已完成，轉租案件才建得起來', async () => {
+describe('包租合約簽完：案件生效，申請完成（決定 6，訂閱者由 MIL-212 資料段一接上）', () => {
+  const requestRow = (requestId: string) =>
+    kit.asOwner(async (db) => (await db.query<{ status: string; contract_sent_at: Date | null }>('SELECT status, contract_sent_at FROM registry.mandate_requests WHERE id = $1', [requestId])).rows[0]);
+
+  it('送簽記申請的 contract_sent_at，簽完後案件轉 active、申請轉 completed，轉租案件才建得起來', async () => {
     const g = await grantMasterLease();
     const master = await createMasterLease(g);
     await fillDraft(master.id);
     const asPractice = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
 
-    // 送簽：案件進入 signing，承租人是業者的簽署人，租期同步
+    // 送簽：案件進入 signing，租期同步，申請記合約已送出
+    expect((await requestRow(g.requestId)).contract_sent_at).toBeNull();
     await asPractice(async (tx) => onContractSentForCase(tx, (await getContract(tx, master.id))!));
     expect((await practiceRows<{ state: string }>('SELECT state FROM org.cases WHERE id = $1', [master.caseId]))[0].state).toBe('signing');
+    expect((await requestRow(g.requestId)).contract_sent_at).not.toBeNull();
     expect((await post({ property_id: g.propertyId, case_kind: 'sublease' })).status).toBe(409);
 
     // 全員簽完：簽署模組把合約改成 completed，再通知案件
@@ -428,14 +433,12 @@ describe('包租合約簽完：案件生效，申請可以完成（決定 6）',
     });
     await asPractice((tx) => onContractOutcomeForCase(tx, master.id, { type: 'completed' }));
     expect((await practiceRows<{ state: string }>('SELECT state FROM org.cases WHERE id = $1', [master.caseId]))[0].state).toBe('active');
+    expect((await requestRow(g.requestId)).status).toBe('completed');
+    // 重複呼叫不是錯誤
+    expect(await asPractice((tx) => completeRequestForCase(tx, g.requestId, master.caseId, new Date()))).toBe('already_completed');
 
-    // 申請完成：MIL-239 的函式，條件是案件 active 而且合約已完成。接上共用的訂閱者由 MIL-212 資料段一做
-    expect(await asPractice((tx) => completeRequestForCase(tx, g.requestId, master.caseId, new Date()))).toBe('completed');
     // 申請完成之後，業者仍然讀得到物件，轉租案件建得起來
+    actAsPractice();
     expect((await post({ property_id: g.propertyId, case_kind: 'sublease' })).status).toBe(201);
   });
-
-  // MIL-212 資料段一在共用的訂閱者（contract-subscription.ts）接上 markRequestContractSent 與 completeRequestForCase 之後啟用：
-  // 包租合約送簽，申請記 contract_sent_at；簽完，申請轉 completed。這一段不動 contract-subscription.ts。
-  it.skip('待啟用（MIL-212 併入後）：送簽與簽完由訂閱者自動標記與完成申請', () => {});
 });

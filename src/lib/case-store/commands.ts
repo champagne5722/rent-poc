@@ -12,7 +12,6 @@ import {
   type PracticeFacts,
 } from '../cases';
 import { resolveSocialHousingDefault } from '../case-ledger/social-housing-default';
-import { readRequestPrincipal } from '../mandate-requests/link-repository';
 import {
   canCreateCase,
   PROPERTY_NOT_VERIFIED_CODE,
