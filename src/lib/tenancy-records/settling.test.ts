@@ -121,3 +121,30 @@ describe('moveOutAwaitsCertificate：五種規則分類各一案', () => {
     expect(CASE_RULE_VARIANTS).toHaveLength(5);
   });
 });
+
+// MIL-254：點交證明在系統外完成。只對要等點交證明的案件有意義，兩種完成方式下游相同。
+describe('canAdvanceToSettling：點交證明在系統外完成', () => {
+  const external = (combination: CaseCombination, state: HandoverRecordState | null, extra: Partial<SettlingFacts> = {}): SettlingFacts => ({
+    ...facts(combination, state, false, false),
+    certificateExternallyCompleted: true,
+    ...extra,
+  });
+
+  it.each([LEASE_MANAGED, MASTER_LEASE, SUBLEASE])('$name：記錄在系統外完成就能推進', (combination) => {
+    expect(canAdvanceToSettling(external(combination, 'confirmed'))).toEqual({ ok: true, via: 'certificate_external' });
+  });
+
+  it.each([LEASE_MANAGED, MASTER_LEASE, SUBLEASE])('$name：線上簽完與在系統外完成同時成立時，回報線上簽完', (combination) => {
+    expect(canAdvanceToSettling(external(combination, 'confirmed', { certificateCompleted: true }))).toEqual({ ok: true, via: 'certificate_completed' });
+  });
+
+  it.each([LEASE_MANAGED, MASTER_LEASE, SUBLEASE])('$name：沒有記錄、證明也沒簽完時，缺少證明', (combination) => {
+    expect(canAdvanceToSettling({ ...external(combination, 'confirmed'), certificateExternallyCompleted: false })).toEqual(blocked('certificate_incomplete'));
+    expect(canAdvanceToSettling(facts(combination, 'confirmed', false, false))).toEqual(blocked('certificate_incomplete'));
+  });
+
+  it('租賃自管案件不受影響：由雙方確認，在系統外完成不算數', () => {
+    expect(canAdvanceToSettling(external(LEASE_SELF, 'pending_lessee_confirmation'))).toEqual(blocked('lessee_unconfirmed'));
+    expect(canAdvanceToSettling(external(LEASE_SELF, 'confirmed'))).toEqual({ ok: true, via: 'both_confirmed' });
+  });
+});

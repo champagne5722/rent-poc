@@ -111,6 +111,7 @@
 | `sublease_owner_notice.read`、`sublease_owner_notice.send` | 轉租簽約後通知屋主的狀態與補寄（MIL-211 資料段二甲，條例第 29 條第 3 項）。只有轉租案件的主辦組織：讀取所有角色，補寄 `admin`、`staff`，案件在簽完之後、結案之前。屋主與承租人一律沒有，因為通知內文有次承租人的姓名與通訊地址 |
 | `case.close`、`case.read_settlement` | 記錄系統外結算並結案，與讀紀錄、下載證明檔（MIL-243）。記錄是主辦組織的 `admin`、`staff`，案件在 `settling`，不是代操作。讀取只有主辦組織，含 `viewer`。承租人與別的組織一律沒有。`case.close` 的 `hostRoles` 含委託管理，只為了讓 route 回 409 `not_applicable`：委託管理沒有 `settling`，永遠不放行。MIL-246 起 `case.close` 在代管租賃案件加 `lessor` 關係（屋主）：委託已無效時屋主也能結案。「委託已無效」不在動作表，由資料函式在案件所在的組織內判定（見下一列） |
 | `case.release` | 結束此案件（MIL-246）。只有代管租賃案件：主辦組織只有 `admin`，屋主是 `lessor`，案件在 `active`、`move_out`。不是代操作，在凍結的例外清單。**「委託已無效」的條件不在 `decideAccess`**：屋主的交易在授權當下還沒有組織脈絡，`registry.on_behalf_mandate` 在那時回零列，條件放進 `decideAccess` 會在委託有效時也被當成無效（失敗方向是放行）。條件由 `releaseCase` 與屋主路徑的 `recordSettlement` 在切到案件所在的組織之後判定，委託仍然有效時回 409 `mandate_still_valid`，什麼都不寫 |
+| `inspection_certificate.record_external`、`inspection_certificate.read_external` | 記錄點交證明在系統外完成，與讀記錄全文、下載掃描檔（MIL-254）。記錄是主辦組織的 `admin`、`staff`，案件在 `move_out`，不是代操作。讀取只有主辦組織，含 `viewer`，任何案件狀態。沒有案件關係：屋主、承租人與別的組織一律沒有，他們在點交 API 的 `certificateExternalCompletion` 只看到完成日期與記錄時間。`hostRoles` 含租賃自管，只為了讓 route 回 409 `not_applicable`。不在凍結的例外清單：委託已無效的代管租賃案件，主辦組織不能再記錄 |
 | `case.abandon` | 放棄草稿案件（MIL-253）。五種案件變體的主辦組織 `admin`、`staff`，案件在 `draft`，轉已中止（`aborted`）。沒有案件關係：屋主、承租人與別的組織都不能。不是代操作，在凍結的例外清單。簽署中不能放棄，要先撤回送簽（`contract.void`）。route 是 `POST /api/cases/[id]/abandon`，沒有權限的人一律回案件不存在。放棄不刪合約，案件進終態後合約唯讀 |
 | `deposit.dispute` | 對押金扣抵標示異議 |
 | `handover.initiate` | 發起移交 |

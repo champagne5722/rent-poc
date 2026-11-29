@@ -9,6 +9,7 @@ import {
   openExternalCompletionScan,
   type ExternalCompletionScanRef,
 } from '@/lib/inspection-external-completion';
+import { orgContextOrNotFound } from '@/lib/inspection-external-completion/route-support';
 import { readInOrgTx } from '@/lib/org-route';
 
 // 下載點交證明在系統外完成的掃描檔（MIL-254）。權限是 inspection_certificate.read_external：只有主辦組織的成員，含 viewer。
@@ -20,6 +21,9 @@ import { readInOrgTx } from '@/lib/org-route';
 export async function GET(_request: NextRequest, { params }: InspectionRouteCtx) {
   const ids = await idsOf(params);
   if (!ids) return caseNotFound();
+  // 沒有組織身分的人（承租人、屋主的個人身分、營運者）回應與案件不存在相同
+  const org = await orgContextOrNotFound();
+  if ('response' in org) return org.response;
 
   // 檔案讀取在交易外（交易內不得有檔案 I/O，ADR-0012 決議 10），所以先在交易內過權限、寫稽核並取得位置
   const found = await readInOrgTx(async (tx): Promise<{ allowed: false } | { allowed: true; ref: ExternalCompletionScanRef | null }> => {

@@ -1,8 +1,10 @@
 import type { NextRequest } from 'next/server';
 import { checkAccess } from '../authorize';
 import { caseNotFound } from '../case-store/route';
+import { requestContext } from '../current-request-context';
 import { jsonError, readJson } from '../http';
 import type { OrgTx } from '../pg/with-tx';
+import { Unauthenticated, type RequestContext } from '../request-context';
 import { externalCompletionBlocker } from './record';
 import type { ExternalCompletionFailure } from './types';
 
@@ -88,4 +90,20 @@ export async function readExternalCompletionBody(request: NextRequest): Promise<
     else if (key === 'scan' && value.size > 0) file = value;
   }
   return { fields, file };
+}
+
+/**
+ * 組織身分的請求脈絡。沒有登入回 401。沒有組織身分的人（承租人、屋主的個人身分、營運者）
+ * 不可能是主辦組織的成員，回應與案件不存在相同。
+ */
+export async function orgContextOrNotFound(): Promise<{ rc: Extract<RequestContext, { kind: 'org' }> } | { response: Response }> {
+  let rc;
+  try {
+    rc = await requestContext();
+  } catch (error) {
+    if (error instanceof Unauthenticated) return { response: jsonError(401, error.message) };
+    throw error;
+  }
+  if (rc.kind !== 'org') return { response: caseNotFound() };
+  return { rc };
 }

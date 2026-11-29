@@ -1,7 +1,6 @@
 import { NextRequest } from 'next/server';
 import { bindAccessContext, checkAccess } from '@/lib/authorize';
 import { caseNotFound } from '@/lib/case-store/route';
-import { requestContext } from '@/lib/current-request-context';
 import { buildObjectKey, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenceType } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
 import { idsOf, type InspectionRouteCtx } from '@/lib/inspection-records/route-support';
@@ -16,12 +15,13 @@ import {
 import {
   checkRecordAccess,
   externalCompletionFailureResponse,
+  orgContextOrNotFound,
   readExternalCompletionBody,
 } from '@/lib/inspection-external-completion/route-support';
 import { withTx } from '@/lib/pg/database';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
-import { toDbContext, Unauthenticated, type RequestContext } from '@/lib/request-context';
+import { toDbContext, type RequestContext } from '@/lib/request-context';
 
 // 記錄點交證明在系統外完成（MIL-254）。承租人確認了退租點交卻拒簽證明，或一直不簽時，案件卡在退租中，這是出口：
 // 業者在系統外完成證明，回平台記一筆，案件進入結算中，與證明線上簽完的效果相同。
@@ -51,23 +51,10 @@ async function inHostTx<T>(rc: Extract<RequestContext, { kind: 'org' }>, run: (t
   });
 }
 
-async function orgContext(): Promise<{ rc: Extract<RequestContext, { kind: 'org' }> } | { response: Response }> {
-  let rc;
-  try {
-    rc = await requestContext();
-  } catch (error) {
-    if (error instanceof Unauthenticated) return { response: jsonError(401, error.message) };
-    throw error;
-  }
-  // 沒有組織身分的人（承租人、屋主的個人身分、營運者）不可能是主辦組織的成員，與案件不存在相同
-  if (rc.kind !== 'org') return { response: caseNotFound() };
-  return { rc };
-}
-
 export async function GET(_request: NextRequest, { params }: InspectionRouteCtx) {
   const ids = await idsOf(params);
   if (!ids) return caseNotFound();
-  const ctx = await orgContext();
+  const ctx = await orgContextOrNotFound();
   if ('response' in ctx) return ctx.response;
 
   return inHostTx(ctx.rc, async (tx) => {
@@ -101,7 +88,7 @@ export async function POST(request: NextRequest, { params }: InspectionRouteCtx)
     if (sniffEvidenceType(bytes) !== 'application/pdf') return jsonError(400, '掃描檔只收 PDF', 'scan_not_pdf');
   }
 
-  const ctx = await orgContext();
+  const ctx = await orgContextOrNotFound();
   if ('response' in ctx) return ctx.response;
   const rc = ctx.rc;
 
