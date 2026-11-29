@@ -120,7 +120,8 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
       { context: prepared.sendContext, method }
     );
     // 簽署模組不對外提供服務商任務編號（ADR-0010），回應不帶 task_id
-    return jsonOk({ data: { id: contract.id, mock: task.mode === 'mock', method, notices: prepared.notices } });
+    // 線上送簽的回應形狀不變（既有的呼叫端與測試依賴它），紙本多帶 method: 'paper'
+    return jsonOk({ data: { id: contract.id, mock: task.mode === 'mock', ...(method === 'paper' ? { method } : {}), notices: prepared.notices } });
   } catch (e) {
     // 審閱期閘門（MIL-242）：prepareContractSend 已先擋，這裡是交易內的最後防線（例如讀取之後內容被改動、交付日被清空）
     if (e instanceof ReviewPeriodRefusal) {
