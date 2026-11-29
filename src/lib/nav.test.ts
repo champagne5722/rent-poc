@@ -56,7 +56,6 @@ describe('殼層導覽定義', () => {
       'contracts',
       'requests',
       'payment-accounts',
-      'handovers',
       'notifications',
       'design',
     ]);
@@ -67,15 +66,9 @@ describe('殼層導覽定義', () => {
       '/contracts',
       '/requests',
       '/payment-accounts',
-      '/handovers',
       '/notifications',
       '/design',
     ]);
-  });
-
-  it('移交清單與詳情都高亮移交', () => {
-    expect(resolveNavKey('/handovers')).toBe('handovers');
-    expect(resolveNavKey('/handovers/ho-0003')).toBe('handovers');
   });
 
   it('每個選單項的 href 都會高亮自己', () => {
@@ -99,8 +92,6 @@ describe('shellFor（依路徑選殼層）', () => {
   it.each([
     ['/owner', 'owner'],
     ['/owner/', 'owner'],
-    ['/owner/handovers', 'owner'],
-    ['/owner/handovers/12', 'owner'],
     ['/tenant', 'tenant'],
     ['/tenant/', 'tenant'],
     ['/tenant/cases/01ABC', 'tenant'],
@@ -124,16 +115,14 @@ describe('resolveOwnerNavKey（屋主端選單高亮）', () => {
   it.each([
     ['/owner', 'overview'],
     ['/owner/', 'overview'],
-    ['/owner/handovers', 'handovers'],
-    ['/owner/handovers/12', 'handovers'],
     ['/owner/unknown', null],
   ] as const)('%s 高亮 %s', (pathname, key) => {
     expect(resolveOwnerNavKey(pathname)).toBe(key);
   });
 
-  it('屋主端選單是資產總覽與移交兩項，沒有建立合約', () => {
-    expect(OWNER_NAV_ITEMS.map((i) => i.label)).toEqual(['資產總覽', '移交']);
-    expect(OWNER_NAV_ITEMS.map((i) => i.href)).toEqual(['/owner', '/owner/handovers']);
+  it('屋主端選單只有資產總覽，沒有建立合約', () => {
+    expect(OWNER_NAV_ITEMS.map((i) => i.label)).toEqual(['資產總覽']);
+    expect(OWNER_NAV_ITEMS.map((i) => i.href)).toEqual(['/owner']);
     expect(OWNER_NAV_ITEMS.some((i) => i.href.startsWith(CREATE_CONTRACT_HREF))).toBe(false);
   });
 

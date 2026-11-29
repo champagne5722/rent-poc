@@ -149,7 +149,7 @@ const MLEASE_ANALOGUE: Record<string, string> = {
 };
 
 /** 屋主關係只給代管租賃案件的動作。包租案件的出租人是屋主，沿用代管租賃的規則，但這幾個動作例外。 */
-const MANAGED_LEASE_ONLY_OWNER_ACTIONS = ['handover.initiate', 'case.close', 'case.release'];
+const MANAGED_LEASE_ONLY_OWNER_ACTIONS = ['case.close', 'case.release'];
 
 const NOT_STRANGER = PERSONAS.map((p) => p.id).filter((id) => !id.endsWith('.stranger'));
 
@@ -350,11 +350,6 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
   'deposit.dispute': {
     personas: ['self.lessee', 'self.co_lessee', 'managed.lessee', 'sublease.lessee'],
     states: { lease: ['move_out', 'settling'], management: [] },
-  },
-  // 發起移交：只適用代管租賃案件與它連結的委託管理案件（ADR-0024 決議 1）
-  'handover.initiate': {
-    personas: [...hostWriters('managed', 'mgmt'), 'managed.owner', 'mgmt.mandator', 'mgmt.mandatary'],
-    states: { lease: OPERATING, management: ['active'] },
   },
   // 委託人自己填戶籍地址、通訊地址與聯絡電話（MIL-212 資料段二）：只有委託人，只在案件是草稿時。受託的業者與其他關係都不能
   'management.fill_mandator_contact': {
@@ -974,7 +969,7 @@ describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () =
   it('租賃代管案件的主辦組織寫入動作至少有一批，包含漏洞原本漏掉的 case_member.manage', () => {
     const writes = managedHostActions.filter(isWrite);
     expect(writes.length).toBeGreaterThan(10);
-    expect(writes).toEqual(expect.arrayContaining(['case_member.manage', 'contract.draft_send', 'handover.initiate', 'repair.forward', 'repair.manage', 'ledger.record_payment']));
+    expect(writes).toEqual(expect.arrayContaining(['case_member.manage', 'contract.draft_send', 'repair.forward', 'repair.manage', 'ledger.record_payment']));
   });
 
   const writeRows = managedHostActions
@@ -1223,7 +1218,6 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       'move_out.start',
       'move_out.cancel',
       'deposit.dispute',
-      'handover.initiate',
       'case.release',
       'case.close',
       'case_member.manage',
@@ -1257,7 +1251,6 @@ describe('沒有案件的物件：actionForUncasedObject', () => {
       退租催告與視為完成: ['inspection.demand_notice', 'inspection.deem_complete', 'move_out.cancel'],
       對押金扣抵標示異議: ['deposit.dispute'],
       讀屋主報表: ['report.read_owner'],
-      發起移交: ['handover.initiate'],
     };
     for (const [row, ids] of Object.entries(P0_09_ROWS)) {
       for (const id of ids) expect(ACTION_IDS, `${row} → ${id}`).toContain(id);

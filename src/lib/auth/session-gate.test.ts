@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { decideSessionGate, isSessionExemptPath } from './session-gate';
 
 describe('decideSessionGate（proxy 的樂觀檢查：只看 cookie 在不在）', () => {
-  it.each(['/', '/properties', '/contracts/new', '/owner', '/owner/handovers', '/api/properties', '/api/contracts/abc', '/design'])(
+  it.each(['/', '/properties', '/contracts/new', '/owner', '/owner/cases/abc', '/api/properties', '/api/contracts/abc', '/design'])(
     '%s 沒有 cookie 時擋下',
     (pathname) => {
       expect(decideSessionGate({ pathname, hasSessionCookie: false })).not.toBe('allow');
