@@ -321,7 +321,7 @@ function decideNewLease(input: NewLeaseCaseInput, now: Date): CaseCreationResult
 
 function decideNewManagement(input: NewManagementCaseInput, now: Date): CaseCreationResult {
   const codes: CreationBlockCode[] = [];
-  // 委託管理案件由代管業者主辦（ADR-0030 決議 1）。屋主不上線時由業者上傳紙本契約書，主辦組織仍是業者
+  // 委託管理案件由代管業者主辦（ADR-0030 決議 1）。屋主不上線時走代辦申請（ADR-0029 決議 7，2026-11-30 修訂），主辦組織仍是業者
   if (!HOST_ORG_KINDS_FOR_CASE_KIND.management.includes(input.hostOrg.kind)) {
     codes.push('host_org_not_allowed');
   } else {

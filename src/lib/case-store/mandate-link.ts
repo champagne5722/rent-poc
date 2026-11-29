@@ -3,7 +3,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { getMandatorPartyId } from './repository';
 
 // 同一家業者續約生效時，把舊的代管租賃案件連到新的委託管理案件（MIL-246，事實檔 2.2，P0-11 AC3 的 `link_managed_lease_cases` 任務）。
-// `dispatch()` 在委託管理案件轉成生效中（合約全員完成，或登錄紙本契約書）的同一個交易呼叫這裡。
+// `dispatch()` 在委託管理案件轉成生效中（合約全員完成，含紙本簽署的全部對方確認）的同一個交易呼叫這裡。
 //
 // 代操作的恢復不靠這個連結：`registry.on_behalf_mandate` 看租賃單位，新的委託生效後，舊案件的代操作自動恢復。
 // 連結只影響三件事：委託再次結束時關閉受託人成員、通知屋主的 email、社宅旗標。所以連結錯了不會多給任何權限，
