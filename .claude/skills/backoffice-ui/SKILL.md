@@ -22,7 +22,6 @@ description: 規範 rent-poc 後台（Next.js 加 antd）頁面的類型、區�
 | token 的值（色、字、間距） | `DESIGN.md` |
 | 設計流程與稽核指令 | `impeccable` skill |
 | antd 元件的 API 與 props | `antd` skill |
-| 每種頁面能參考哪個範本頁 | `AGENTS.md` 的「參考 repo」表 |
 | 頁面有哪些區塊、怎麼分組、放哪、動作在哪 | 本 skill |
 
 ## 流程

@@ -118,7 +118,8 @@ Descriptions：
 
 - 危險動作：`danger` 按鈕加 Popconfirm 就地確認。這是 `DESIGN.md` 的規定。
 - 確認時要填原因，或後果要用超過一句話說明：用 `Modal.confirm`。
-- 可撤銷的操作：直接執行，用 `message` 回饋並提供撤銷。
+- 操作結果的回饋用 `message`。可撤銷的操作直接執行，並在回饋中提供撤銷。
+- 頁面級的空狀態用 `EmptyState`（`src/components/page/EmptyState.tsx`）。
 - 同一種動作在全站用同一種確認元件。
 - 危險動作確認的按鈕文案強調後果，例如「撤回合約」，不寫「確定」。
 

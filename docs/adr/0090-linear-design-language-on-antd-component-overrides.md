@@ -38,3 +38,7 @@ status: accepted
 - `src/lib/design-theme.ts` 的 parser 必須支援元件層 token 與字階，並補測試。
 - `DESIGN.md` 本文要新增組合元件清單與使用時機，並修改 Do's and Don'ts 的「不要自訂元件」。修改後寫明組合元件屬於允許範圍。
 - 重構範圍只做桌機與亮色介面，不含鍵盤操作、手機版、深色模式與無障礙標準。
+
+## 2026-12-01 附註
+
+決議 4 的參考 repo 不再是改頁面前必讀的來源。頁面結構的規則改由 `.claude/skills/backoffice-ui` 單一來源負責，`AGENTS.md` 的「參考 repo」一節已拿掉。原因：同一個問題有兩個來源時，每次做出來的結果不同。其餘決議不變。

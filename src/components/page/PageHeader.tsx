@@ -9,10 +9,10 @@ import styles from './PageHeader.module.css';
 // 頁首（MIL-174、ADR-0090）：標題、狀態標籤（選用）、主要動作、返回連結（選用）。
 // 只組合 antd 的 Flex，字階用 DESIGN.md 的 type-page-title class。
 // 標記為 client component，因為 @ant-design/icons 的圖示不能在 server component 載入；server component 仍然能渲染它。
-// 頂部列（ShellHeader）左側放區域名稱，頁首放這一頁自己的標題，兩處不寫同一個詞（用法見 docs/ui/composite-components.md）。
+// 標題怎麼命名照 .claude/skills/backoffice-ui 的 references/navigation.md：列表頁的標題等於選單名稱。
 
 export interface PageHeaderProps {
-  /** 這一頁自己的標題。列表頁寫「X列表」，詳情頁寫物件的識別，例如「合約 #A1B2C3」。 */
+  /** 這一頁的標題。列表頁寫選單名稱，例如「合約」。詳情頁寫物件的識別，例如「合約 #A1B2C3」。 */
   title: string;
   /** 標題右側的狀態標籤，用 StatusTag。 */
   tag?: ReactNode;

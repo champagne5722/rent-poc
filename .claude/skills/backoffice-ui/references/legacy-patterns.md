@@ -49,17 +49,9 @@
 - 移除條件：呼叫端不再傳 `description`，詳情頁與表單頁改用 Card。
 - 受影響的規則：K2、R8。
 
-### PageHeader 與組合元件文件
-
-- 現況：`PageHeader.tsx` 的註解與 `docs/ui/composite-components.md` 寫「列表頁寫 X 列表」「頂部列與頁首不寫同一個詞」。
-- 目標：列表頁標題等於選單名稱，三處用同一個詞。
-- 移除條件：註解與文件改成目標規則。
-- 受影響的規則：K20、R4。
-
 ## 設計文件
 
 - `DESIGN.md` 的 `Table.headerBg` 與 `colors.canvas` 同值。表格放在 canvas 上時，表頭與背景混在一起。表格放進容器後，這個值是否保留，由主控另票決定。
-- `DESIGN.md` 的 Layout 一節寫「詳情頁用分頁（Tabs）分區」。目標是只有弱關聯內容才用頁籤。改 `DESIGN.md` 前先詢問使用者。
 - 移除條件：`DESIGN.md` 改完。
 
 ## 殼層與選單
