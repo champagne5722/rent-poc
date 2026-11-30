@@ -14,7 +14,8 @@ type Ctx = { params: Promise<{ id: string }> };
  *     key_match：新謄本的建號就是申請的新建號。holder_match：新謄本的登記名義人與已核對的遮罩登記名義人相同。兩項必須都是 true。
  *   駁回 { verdict: "reject", reason }
  *     reason：給申請人看的原因，1 到 200 字，單行，不得含證號。原因會原文顯示給申請人，不得寫別人的資料，
- *     也不得說明新建號為什麼不能用。建議用 REKEY_REJECT_DEFAULT_REASON。
+ *     也不得說明新建號為什麼不能用。新建號已有人持有（key_in_use）或物件有開啟中的衝突個案（conflict_open）時，
+ *     系統會改用預設文字 REKEY_REJECT_DEFAULT_REASON，不採用輸入的原因（資料庫函式強制，避免洩漏另一方的存在）。其他情況照輸入的原因。
  * 判定人與時間由伺服器記錄，body 不能指定。
  * 回 200 與 { data: { outcome } }：approved（建號已改）、rejected、unchanged（申請的建號與現在相同，什麼都沒改）。
  * 回 409：

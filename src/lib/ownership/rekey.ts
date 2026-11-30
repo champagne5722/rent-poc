@@ -266,7 +266,7 @@ export async function decideRekeyFlow(runs: OperatorRuns, itemId: string, raw: R
         await notify(tx, { ...REKEY_APPROVED_NOTIFICATION, linkPath });
         return { status: 'approved' };
       case 'rejected':
-        await notify(tx, { kind: REKEY_REJECTED_NOTIFICATION_KIND, title: REKEY_REJECTED_NOTIFICATION_TITLE, body: rekeyRejectedBody(reason!), linkPath });
+        await notify(tx, { kind: REKEY_REJECTED_NOTIFICATION_KIND, title: REKEY_REJECTED_NOTIFICATION_TITLE, body: rekeyRejectedBody(row.detail ?? reason!), linkPath });
         return { status: 'rejected' };
       case 'unchanged':
         return { status: 'unchanged' };

@@ -50,8 +50,10 @@
 -- 2. registry.anchor_rekey_blocker（內部）--------------------------------------------------------------
 -- 誰能呼叫：只有其他定義者函式。app_rw 與 PUBLIC 沒有 EXECUTE。必須在申請組織的脈絡內（app.org_id 是項目的 claimant_org_id）。
 -- 回傳第一個不能核准的原因（見檔頭），可以核准回 NULL。項目不存在、不是這個組織的回 not_found。唯讀。
+-- p_leak_only 為真時，只檢查「會洩漏另一方存在」的兩項：conflict_open 與 key_in_use，其餘一律略過，所以前面的原因（例如沒補傳謄本）
+--   不會遮住它們。有就回那一項，沒有回 NULL。駁回函式用它決定要不要改用固定的預設原因。
 -- 讀組織表（org.ownership_nodes、org.contracts、org.properties）時 RLS 生效，所以只看得到申請組織自己的列。
-CREATE FUNCTION registry.anchor_rekey_blocker(p_item_id text) RETURNS text
+CREATE FUNCTION registry.anchor_rekey_blocker(p_item_id text, p_leak_only boolean DEFAULT false) RETURNS text
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, registry, pg_temp
 AS $$
@@ -73,26 +75,29 @@ BEGIN
   END IF;
   v_new := v_item.payload -> 'claimed_key';
 
-  IF v_item.payload -> 'transcript' IS NULL THEN
+  IF NOT p_leak_only AND v_item.payload -> 'transcript' IS NULL THEN
     RETURN 'no_transcript';
   END IF;
 
   SELECT a.* INTO v_anchor FROM registry.anchors a WHERE a.id = v_item.subject_id;
   IF NOT FOUND THEN
-    RETURN 'not_established';
+    RETURN CASE WHEN p_leak_only THEN NULL ELSE 'not_established' END;
   END IF;
-  IF v_anchor.status = 'merged' OR v_anchor.merged_into_id IS NOT NULL THEN
-    RETURN 'merged_anchor';
-  END IF;
-  IF v_anchor.established_at IS NULL OR v_anchor.status NOT IN ('pending_verification', 'keyed') OR v_anchor.city_code IS NULL THEN
-    RETURN 'not_established';
+  IF NOT p_leak_only THEN
+    IF v_anchor.status = 'merged' OR v_anchor.merged_into_id IS NOT NULL THEN
+      RETURN 'merged_anchor';
+    END IF;
+    IF v_anchor.established_at IS NULL OR v_anchor.status NOT IN ('pending_verification', 'keyed') OR v_anchor.city_code IS NULL THEN
+      RETURN 'not_established';
+    END IF;
   END IF;
 
   SELECT n.* INTO v_node FROM org.ownership_nodes n WHERE n.anchor_id = v_anchor.id AND n.status = 'verified';
-  IF NOT FOUND THEN
+  IF NOT FOUND AND NOT p_leak_only THEN
     RETURN 'node_not_verified';
   END IF;
 
+  IF NOT p_leak_only THEN
   -- 共有：有別的錨點併入，或這個錨點上有別的節點的已驗證列，或這個節點的列有並存標記
   IF EXISTS (SELECT 1 FROM registry.anchors m WHERE m.merged_into_id = v_anchor.id)
      OR EXISTS (SELECT 1 FROM registry.verified_ownership_keys v WHERE v.anchor_id = v_anchor.id AND v.node_id <> v_node.id)
@@ -109,6 +114,7 @@ BEGIN
   IF coalesce(v_rows, 1) > 1 THEN
     RETURN 'roster_co_owned';
   END IF;
+  END IF;
 
   IF EXISTS (
     SELECT 1 FROM registry.ownership_conflicts c
@@ -116,6 +122,7 @@ BEGIN
     RETURN 'conflict_open';
   END IF;
 
+  IF NOT p_leak_only THEN
   -- 進行中的簽署與有效的申請。已簽完（completed）與已結束的不算：它們是簽署當時的快照
   IF EXISTS (
        SELECT 1 FROM org.contracts c
@@ -144,6 +151,7 @@ BEGIN
   IF NOT FOUND OR v_canceled THEN
     RETURN 'section_invalid';
   END IF;
+  END IF;
 
   -- 別的已成立物件或別的已驗證節點已持有新建號。自己的錨點與自己的列不算
   IF EXISTS (
@@ -153,7 +161,7 @@ BEGIN
           AND a.building_no = v_new ->> 'building_no' AND a.sub_no = v_new ->> 'sub_no')
      OR EXISTS (
        SELECT 1 FROM registry.verified_ownership_keys v
-        WHERE v.node_id <> v_node.id
+        WHERE v.node_id IS DISTINCT FROM v_node.id
           AND v.city_code = v_new ->> 'city_code' AND v.town_code = v_new ->> 'town_code' AND v.section_code = v_new ->> 'section_code'
           AND v.building_no = v_new ->> 'building_no' AND v.sub_no = v_new ->> 'sub_no') THEN
     RETURN 'key_in_use';
@@ -162,7 +170,7 @@ BEGIN
   RETURN NULL;
 END
 $$;
-REVOKE ALL ON FUNCTION registry.anchor_rekey_blocker(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION registry.anchor_rekey_blocker(text, boolean) FROM PUBLIC;
 
 -- 3. registry.attach_rekey_transcript：申請人補傳新謄本 ---------------------------------------------------
 -- 誰能呼叫：app_rw，在組織成員脈絡內（有 app.party_id，沒有 app.operator_id）。呼叫者組織必須有物件指向 p_anchor_id：
@@ -401,7 +409,7 @@ GRANT EXECUTE ON FUNCTION registry.read_rekey_transcript(text) TO app_rw;
 -- 回傳一列 (outcome, detail, property_id)：
 --   approved         已核准：建號已改成申請的新建號。property_id 是申請組織在這個錨點上的物件 ID（給通知的連結用）。
 --   unchanged        申請的新建號與現在的建號相同：什麼都沒改，項目以 superseded 結案。
---   rejected         已駁回：項目結案，建號與節點不變。property_id 同上。
+--   rejected         已駁回：項目結案，建號與節點不變。detail 是實際存下的原因（新建號有人持有或有開啟中的衝突個案時，是固定的預設文字，不是營運者輸入的）。property_id 同上。
 --   blocked          核准被擋下，項目不動。detail 是原因（見檔頭）。營運者只能駁回。
 --   checks_failed    approve 的兩項確認有一項不是 true。detail 是 key_match 或 holder_match。什麼都沒寫。
 --   not_found        項目不存在、不是這個組織的、不是修正建號項目。
@@ -529,12 +537,18 @@ BEGIN
    LIMIT 1;
 
   IF p_verdict = 'reject' THEN
+    -- 不洩漏另一方的存在由伺服端強制：新建號已有人持有，或這個物件有開啟中的衝突個案時，不採用營運者輸入的原因，
+    -- 一律存固定的預設文字。文字與 src/lib/ownership/messages.ts 的 REKEY_REJECT_DEFAULT_REASON 逐字相同，測試比對兩邊一致。
+    -- 在項目列鎖之後算，所以與核准、補傳看到同一個狀態。
+    IF registry.anchor_rekey_blocker(v_item.id, true) IS NOT NULL THEN
+      v_reason := '新建號與新謄本的核對未通過，請確認建號與謄本後重新送出';
+    END IF;
     UPDATE registry.review_items r
        SET status = 'resolved', resolved_at = now(), resolved_by = v_op, resolution = 'mismatch',
            payload = r.payload || jsonb_build_object('reject_reason', v_reason)
      WHERE r.id = v_item.id;
     PERFORM audit.append('anchor.rekey.reject', 'anchor_rekey_item', v_item.id, jsonb_build_object('item_id', v_item.id, 'anchor_id', v_item.subject_id));
-    RETURN QUERY SELECT 'rejected'::text, NULL::text, v_prop;
+    RETURN QUERY SELECT 'rejected'::text, v_reason, v_prop;
     RETURN;
   END IF;
 

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as deskDecision } from '@/app/api/desk/ownership/[id]/decision/route';
@@ -6,7 +7,7 @@ import { GET as deskFile } from '@/app/api/desk/ownership/[id]/file/route';
 import { POST as deskRekeyDecision } from '@/app/api/desk/ownership/[id]/rekey-decision/route';
 import { GET as deskDetail } from '@/app/api/desk/ownership/[id]/route';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
-import { REKEY_REJECT_DEFAULT_REASON } from '@/lib/ownership/messages';
+import { REKEY_REJECT_DEFAULT_REASON, rekeyRejectedBody } from '@/lib/ownership/messages';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, nextAnchorKey } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
@@ -335,6 +336,69 @@ describe('營運者：駁回', () => {
     expect((await decide(itemId, { verdict: 'reject' })).status).toBe(400);
     expect((await rekeyItems())[0].status).toBe('open');
     expect((await reject(itemId, '字'.repeat(200))).status).toBe(200);
+  });
+});
+
+describe('駁回原因的不洩漏由伺服端強制', () => {
+  const LEAKY = '已有其他人登記這個建號，請改用登錄申請';
+
+  it('預設文字與 migration 0127 逐字相同', () => {
+    const sql = readFileSync('db/migrations/0127_anchor_rekey_decision.sql', 'utf-8');
+    expect(sql).toContain(`v_reason := '${REKEY_REJECT_DEFAULT_REASON}';`);
+  });
+
+  it('一般情況：照營運者輸入的原因', async () => {
+    const { id } = await establishedProperty();
+    const itemId = await queuedRekey(id, nextAnchorKey());
+    await actAsOperator();
+    expect((await reject(itemId, LEAKY)).status).toBe(200);
+    actAs(kit.kit.orgA);
+    expect((await rekeyOf(id)).reject_reason).toBe(LEAKY);
+    const notes = (await notifications(kit.kit.orgA)).filter((n) => n.kind === 'property.rekey_rejected');
+    expect(notes[0].body).toBe(rekeyRejectedBody(LEAKY));
+  });
+
+  it('新建號已有人持有：營運者輸入別的文字，申請人讀到的與通知裡的都是預設文字，沒補傳謄本也一樣', async () => {
+    const taken = nextAnchorKey();
+    await establishedProperty({ key: taken, orgId: kit.kit.orgB });
+    actAs(kit.kit.orgA);
+    for (const transcript of [true, false]) {
+      const a = await establishedProperty();
+      const itemId = await queuedRekey(a.id, taken, { transcript });
+      await actAsOperator();
+      const res = await reject(itemId, LEAKY);
+      expect(res.status).toBe(200);
+      actAs(kit.kit.orgA);
+      expect((await rekeyOf(a.id)).reject_reason).toBe(REKEY_REJECT_DEFAULT_REASON);
+      expect((await rekeyItems()).find((i) => i.id === itemId)!.payload.reject_reason).toBe(REKEY_REJECT_DEFAULT_REASON);
+    }
+    const notes = (await notifications(kit.kit.orgA)).filter((n) => n.kind === 'property.rekey_rejected');
+    expect(notes).toHaveLength(2);
+    for (const n of notes) {
+      expect(n.body).toBe(rekeyRejectedBody(REKEY_REJECT_DEFAULT_REASON));
+      expect(n.body).not.toContain(LEAKY);
+    }
+    expect(JSON.stringify(await audit(kit.kit.orgA, 'anchor.rekey.reject'))).not.toContain(LEAKY);
+  });
+
+  it('有開啟中的衝突個案：同樣改用預設文字', async () => {
+    const { id } = await establishedProperty();
+    const itemId = await queuedRekey(id, nextAnchorKey());
+    const anchorId = (await rekeyItems())[0].subject_id;
+    await kit.kit.asOwner(async (db) => {
+      await db.query(
+        `INSERT INTO registry.ownership_conflicts
+           (id, item_id, later_org_id, later_node_id, later_submission_id, later_holder_masked,
+            earlier_org_id, earlier_node_id, earlier_anchor_id, city_code, town_code, section_code, building_no, sub_no)
+         VALUES ($1, $2, $3, $4, $5, '李○華', $6, $7, $8, 'A', '02', '0021', '99999', '000')`,
+        [newUlid(), newUlid(), kit.kit.orgB, newUlid(), newUlid(), kit.kit.orgA, newUlid(), anchorId],
+      );
+    });
+    await actAsOperator();
+    expect((await json(await deskDetail(new Request('http://localhost/x'), ctx(itemId)))).data.rekey.blocker).toBe('conflict_open');
+    expect((await reject(itemId, LEAKY)).status).toBe(200);
+    actAs(kit.kit.orgA);
+    expect((await rekeyOf(id)).reject_reason).toBe(REKEY_REJECT_DEFAULT_REASON);
   });
 });
 
