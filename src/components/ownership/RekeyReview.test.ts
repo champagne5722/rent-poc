@@ -10,6 +10,7 @@ import {
   REKEY_CONFIRM_ERROR_ID,
   REKEY_CONFIRM_FORM_ID,
   REKEY_CONFIRM_OK,
+  REKEY_REASON_DEFAULT_NOTICE,
   REKEY_REASON_LOCKED_NOTICE,
   REKEY_REASON_NOTICE,
   REKEY_REJECT_BUTTON,
@@ -127,6 +128,9 @@ describe('RekeyDecision：可以核准', () => {
   it('駁回原因框：預填預設文字，旁邊固定提醒', () => {
     expect(out).toContain(REKEY_REJECT_DEFAULT_REASON);
     expect(out).toContain(REKEY_REASON_NOTICE);
+    // 固定的一句：無論原因框鎖不鎖都在框下（MIL-263 段一）
+    expect(out).toContain(REKEY_REASON_DEFAULT_NOTICE);
+    expect(out).toContain('新建號已有人持有或有開啟中的個案時，系統會改用預設文字。');
     expect(out).toContain('不得寫別人的資料');
     expect(out).toContain('不得說明新建號為什麼不能用');
     expect(out).not.toContain(REKEY_REASON_LOCKED_NOTICE);
@@ -158,6 +162,7 @@ describe('RekeyDecision：核准被擋下（只能駁回）', () => {
   it('駁回仍然可以按，原因框沒有鎖', () => {
     expect(hasButton(noTranscript, REKEY_REJECT_BUTTON)).toBe(true);
     expect(noTranscript).toContain(REKEY_REASON_NOTICE);
+    expect(noTranscript).toContain(REKEY_REASON_DEFAULT_NOTICE);
     expect(noTranscript).not.toContain(REKEY_REASON_LOCKED_NOTICE);
   });
 
@@ -173,6 +178,7 @@ describe('RekeyDecision：核准被擋下（只能駁回）', () => {
     expect(out).toContain(REKEY_BLOCKER_MESSAGES[blocker]);
     expect(out).toContain(REKEY_REASON_LOCKED_NOTICE);
     expect(out).toContain(REKEY_REASON_NOTICE);
+    expect(out).toContain(REKEY_REASON_DEFAULT_NOTICE);
     expect(out).toContain(REKEY_REJECT_DEFAULT_REASON);
     const input = out.match(/<input[^>]*id="rekey-reason"[^>]*>/)?.[0] ?? '';
     expect(input).toContain('readOnly');

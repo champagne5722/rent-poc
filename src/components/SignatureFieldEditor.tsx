@@ -103,7 +103,7 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const pdfjs = await import('pdfjs-dist');
         pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';

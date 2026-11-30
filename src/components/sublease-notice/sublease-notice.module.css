@@ -73,10 +73,6 @@
   font-family: inherit;
 }
 
-.action button {
-  min-block-size: 2rem;
-}
-
 /* 記錄書面通知的視窗與已記錄的顯示（MIL-259 畫面段）。 */
 
 .actions {

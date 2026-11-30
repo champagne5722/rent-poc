@@ -30,6 +30,8 @@ beforeEach(async () => {
   await kit.reset();
   await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang@example.com', '王先生')`, [WANG_PARTY]));
   await seedPracticeOrg(kit, { orgId: kit.orgA });
+  // loadRequestDetail 會先問資料庫這份申請是不是代辦申請（MIL-263 段一），那個函式要求呼叫者的組織在資料庫裡是業者
+  await kit.asOwner((db) => db.query(`UPDATE control.orgs SET kind = 'practice' WHERE id = $1`, [kit.orgA]));
   actAsPractice();
 });
 

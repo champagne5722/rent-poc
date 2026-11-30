@@ -4,7 +4,7 @@ import { getFileStore } from '../file-store';
 import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
 import { getMyRegistration } from '../practice-entities/applicant';
-import { listProxyRequests, type ProxyRequestView } from '../proxy-requests/repository';
+import { getProxyRequest, listProxyRequests, type ProxyRequestView } from '../proxy-requests/repository';
 import { listOrgEmployments } from '../practitioners/applicant';
 import { toDbContext, Unauthenticated } from '../request-context';
 import type {
@@ -124,6 +124,8 @@ export type RequestDetailLoad =
       /** 業者建立的委託管理案件（MIL-252）。還沒建立、沒有讀取案件的權限或申請不是委託管理申請時是 null。 */
       caseId: string | null;
     }
+  // 業者自己的代辦申請，階段還沒到「已送出」（MIL-263 段一）：頁面導向進度頁 /requests/proxy/<id>。舊頁不認得代辦階段。
+  | { kind: 'proxy'; id: string }
   // 不是自己的申請、不存在、或 ID 格式不合：回應相同，畫面顯示同一個「找不到」
   | { kind: 'not_found' }
   | { kind: 'forbidden' };
@@ -160,6 +162,16 @@ export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> 
           }
         }
         return { kind: 'owner', request, options, canEnd: rc.role !== 'viewer', caseId };
+      }
+      // 代辦申請在待屋主確認、核對中與核對未通過時導向進度頁。已送出之後進入一般的業者接受流程，舊頁是對的。
+      // getProxyRequest 只回自己組織的代辦申請，所以這裡不新增可讀的資料，也不透露別的組織有沒有這份申請
+      // 動作表上 proxy_request.read 與 request.read 的角色相同（都是全部角色）。萬一沒有權限，當作不是代辦申請，照舊頁處理
+      try {
+        await authorize(tx, 'proxy_request.read', { type: 'org' });
+        const proxy = await getProxyRequest(tx, id, now);
+        if (proxy && proxy.stage !== 'submitted') return { kind: 'proxy', id };
+      } catch (error) {
+        if (!(error instanceof Forbidden)) throw error;
       }
       const request = await getPracticeRequest(tx, id, now);
       if (!request) return { kind: 'not_found' };

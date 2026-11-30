@@ -2,8 +2,19 @@
 // 純常數與純函式，畫面、必填檢查與測試共用。稱謂用法定稱謂：出租人、包租業、次承租人，畫面不印「甲方」「乙方」。
 // 用詞：寫「已寄出通知」與日期，不寫「已完成法定通知」。寄出不等於屋主已收到，法律效果由法務判定。
 
+/**
+ * 轉租合約在建約精靈畫面上，乙方欄位的稱謂（MIL-263 段一）。只給精靈畫面用。
+ * 合約 PDF 與條文的乙方稱謂仍然是 partyLabels('sublease').partyB（承租人），不得改成這個詞。
+ */
+export const SUBLEASE_TENANT_LABEL = '次承租人';
+
+/** 精靈畫面上乙方的稱謂：轉租合約是「次承租人」，其他合約照 partyLabels 的 partyB。 */
+export function wizardPartyBLabel(contractType: string, partyB: string): string {
+  return contractType === 'sublease' ? SUBLEASE_TENANT_LABEL : partyB;
+}
+
 /** 轉租合約的次承租人通訊地址。必填檢查的缺漏清單與精靈欄位標籤用同一個詞。 */
-export const SUBLEASE_MAILING_ADDRESS_LABEL = '次承租人通訊地址';
+export const SUBLEASE_MAILING_ADDRESS_LABEL = `${SUBLEASE_TENANT_LABEL}通訊地址`;
 
 /** 通訊地址與房間位置的字數上限。伺服器沒有另外限制，畫面擋住過長的輸入。 */
 export const MAILING_ADDRESS_MAX_LENGTH = 200;

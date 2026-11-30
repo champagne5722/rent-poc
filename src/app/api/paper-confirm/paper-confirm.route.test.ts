@@ -170,6 +170,30 @@ describe('各種無效連結回逐位元相同的 404', () => {
     expect(ingest).not.toHaveBeenCalled();
   });
 
+  // MIL-263 段一：登入閘門放行格式不合的碼之後，它們與「查無此碼」必須逐位元相同（狀態碼、標頭、本文）
+  it('各種格式不合的碼：四個入口的回應與查無此碼逐位元相同', async () => {
+    const malformedCodes = ['a', 'short', 'Z'.repeat(42), 'Z'.repeat(44), `${'Z'.repeat(42)}!`, '中文的碼', 'Z'.repeat(300), 'a b', '..', '%'];
+    const calls: Array<[string, (code: string) => Promise<Response>]> = [
+      ['view', get],
+      ['confirm', (code) => post(postConfirm, code, CONFIRM_BODY)],
+      ['decline', (code) => post(postDecline, code, DECLINE_BODY)],
+      ['scan', scan],
+    ];
+    for (const [name, call] of calls) {
+      const unknown = await shape(await call('Z'.repeat(43)));
+      expect(unknown.status, name).toBe(404);
+      for (const code of malformedCodes) expect(await shape(await call(code)), `${name} ${code}`).toEqual(unknown);
+    }
+    // 本文不對的請求也一樣：格式不合的碼與查無此碼得到相同的 400 或 409，不因為碼的格式而多出一種 404
+    for (const body of ['not json', '[]', '{}', JSON.stringify({ ...CONFIRM_BODY, noticeVersion: 'old' }), JSON.stringify({ ...CONFIRM_BODY, statementVersion: 'old' }), 'x'.repeat(3000)]) {
+      for (const [name, handler] of [['confirm', postConfirm], ['decline', postDecline]] as const) {
+        const unknown = await shape(await post(handler, 'Z'.repeat(43), body));
+        for (const code of malformedCodes) expect(await shape(await post(handler, code, body)), `${name} ${code} ${body.slice(0, 20)}`).toEqual(unknown);
+      }
+    }
+    expect(ingest).not.toHaveBeenCalled();
+  });
+
   it('請求本文的錯誤與碼是否有效無關：有效與無效的碼得到相同的 400 與 409', async () => {
     const task = await paperTask();
     const link = await issue(task, 'party_b');

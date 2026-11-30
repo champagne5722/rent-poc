@@ -40,12 +40,29 @@ describe('decideSessionGate（proxy 的樂觀檢查：只看 cookie 在不在）
     `/api/proxy-confirm/${'A'.repeat(43)}`,
     `/api/proxy-confirm/${'A'.repeat(43)}/confirm`,
     `/api/proxy-confirm/${'A'.repeat(43)}/decline`,
+    // 格式不合的碼也放行，讓它得到與查無此碼相同的回應（MIL-263 段一）
+    '/request/short',
+    '/confirm/short',
+    '/proxy-confirm/short',
+    `/request/${'A'.repeat(44)}`,
+    `/confirm/${'A'.repeat(42)}!`,
+    '/proxy-confirm/%E4%B8%AD',
+    '/api/mandate-requests/link/short',
+    '/api/paper-confirm/short',
+    '/api/paper-confirm/short/confirm',
+    '/api/paper-confirm/short/decline',
+    '/api/paper-confirm/short/scan',
+    `/api/paper-confirm/${'A'.repeat(44)}`,
+    '/api/proxy-confirm/short',
+    '/api/proxy-confirm/short/confirm',
+    '/api/proxy-confirm/short/decline',
+    `/api/proxy-confirm/${'A'.repeat(42)}!/confirm`,
   ])('%s 不需要 session', (pathname) => {
     expect(isSessionExemptPath(pathname)).toBe(true);
     expect(decideSessionGate({ pathname, hasSessionCookie: false })).toBe('allow');
   });
 
-  it.each(['/login/extra', '/api/auth/me', '/api/auth/otp/x', '/demo', '/demo/other', '/demo/mail', '/api/demo/notify', '/loginx', '/api/webhooks/other', '/api/internal/jobs', '/api/internal/other', `/api/mandate-requests/link/${'A'.repeat(43)}/claim`, '/api/mandate-requests/link/short', '/api/mandate-requests', `/request/${'A'.repeat(43)}/x`, '/request/short', `/confirm/${'A'.repeat(43)}/x`, '/confirm/short', '/api/paper-confirm', '/api/paper-confirm/short', `/api/paper-confirm/${'A'.repeat(43)}/other`, `/api/paper-confirm/${'A'.repeat(43)}/scan/x`, '/api/proxy-requests', `/api/proxy-requests/${'A'.repeat(26)}/link`, '/api/proxy-confirm', '/api/proxy-confirm/short', `/api/proxy-confirm/${'A'.repeat(43)}/scan`, `/api/proxy-confirm/${'A'.repeat(43)}/confirm/x`, `/proxy-confirm/${'A'.repeat(43)}/x`, '/proxy-confirm/short'])(
+  it.each(['/login/extra', '/api/auth/me', '/api/auth/otp/x', '/demo', '/demo/other', '/demo/mail', '/api/demo/notify', '/loginx', '/api/webhooks/other', '/api/internal/jobs', '/api/internal/other', `/api/mandate-requests/link/${'A'.repeat(43)}/claim`, '/api/mandate-requests/link/short/claim', '/api/mandate-requests/link', '/api/mandate-requests/link/', '/api/mandate-requests', `/request/${'A'.repeat(43)}/x`, '/request/short/x', '/request', '/request/', `/confirm/${'A'.repeat(43)}/x`, '/confirm/a/b', '/confirm', '/api/paper-confirm', '/api/paper-confirm/', '/api/paper-confirm/short/other', `/api/paper-confirm/${'A'.repeat(43)}/other`, `/api/paper-confirm/${'A'.repeat(43)}/scan/x`, '/api/proxy-requests', `/api/proxy-requests/${'A'.repeat(26)}/link`, '/api/proxy-confirm', '/api/proxy-confirm/', '/api/proxy-confirm/short/scan', `/api/proxy-confirm/${'A'.repeat(43)}/scan`, `/api/proxy-confirm/${'A'.repeat(43)}/confirm/x`, `/proxy-confirm/${'A'.repeat(43)}/x`, '/proxy-confirm/a/b', '/proxy-confirm'])(
     '%s 不在白名單：需要 session',
     (pathname) => {
       expect(isSessionExemptPath(pathname)).toBe(false);

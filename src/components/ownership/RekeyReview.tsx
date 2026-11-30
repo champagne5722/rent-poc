@@ -19,6 +19,7 @@ import {
   REKEY_DECISION_ERROR_ID,
   REKEY_REASON_ID,
   REKEY_REASON_LABEL,
+  REKEY_REASON_DEFAULT_NOTICE,
   REKEY_REASON_LOCKED_NOTICE,
   REKEY_REASON_MAX,
   REKEY_REASON_NOTICE,
@@ -342,6 +343,7 @@ export function RekeyDecision({ itemId, rekey }: { itemId: string; rekey: Anchor
             extra={
               <Flex vertical gap="small">
                 <span>{REKEY_REASON_NOTICE}</span>
+                <span>{REKEY_REASON_DEFAULT_NOTICE}</span>
                 {locked && <span>{REKEY_REASON_LOCKED_NOTICE}</span>}
               </Flex>
             }

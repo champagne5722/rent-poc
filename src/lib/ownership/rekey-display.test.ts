@@ -3,6 +3,7 @@ import type { AnchorRekeyBlocker, AnchorRekeyKey, PropertyAnchorRekey } from '..
 import { REKEY_BLOCKER_MESSAGES, REKEY_NEEDS_TRANSCRIPT_MESSAGE, REKEY_REJECT_DEFAULT_REASON } from './messages';
 import {
   REKEY_DEFAULT_REASON_BLOCKERS,
+  REKEY_REASON_DEFAULT_NOTICE,
   REKEY_REASON_NOTICE,
   borrowedNames,
   canSubmitRekey,
@@ -133,6 +134,7 @@ describe('rekeyConfirmLines：確認視窗的說明', () => {
       ...rekeyConfirmLines({ verdict: 'approve' }, keys),
       ...rekeyConfirmLines({ verdict: 'reject', reason: 'x', reasonLocked: true }, keys),
       REKEY_REASON_NOTICE,
+      REKEY_REASON_DEFAULT_NOTICE,
     ];
     for (const line of all) for (const sentence of line.split('。')) expect(Array.from(sentence).length).toBeLessThanOrEqual(40);
   });

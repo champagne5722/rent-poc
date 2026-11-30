@@ -12,17 +12,29 @@ describe('申請連結頁', () => {
     expect(isAuthScreen(`/request/${CODE}`)).toBe(true);
   });
 
+  // 格式不合的碼也算連結頁（MIL-263 段一）：頁面自己回「連結無效」，與查無此碼的畫面相同，不導到登入頁。
+  it.each([
+    '/request/short',
+    `/request/${CODE}x`,
+    `/request/${CODE.slice(0, 42)}!`,
+    `/request/${CODE.slice(0, 42)}`,
+    '/request/a',
+    '/request/%E4%B8%AD%E6%96%87',
+    '/request/..%2Fadmin',
+  ])('%s 格式不合的碼也是連結頁，不套後台殼層', (pathname) => {
+    expect(isRequestLinkPage(pathname)).toBe(true);
+    expect(isAuthScreen(pathname)).toBe(true);
+  });
+
   it.each([
     '/request',
     '/request/',
-    '/request/short',
-    `/request/${CODE}x`,
     `/request/${CODE}/`,
     `/request/${CODE}/extra`,
+    '/request/short/extra',
     `/requests/${CODE}`,
     '/requests',
     '/requests/new',
-    `/request/${CODE.slice(0, 42)}!`,
   ])('%s 不是連結頁，仍套後台殼層', (pathname) => {
     expect(isRequestLinkPage(pathname)).toBe(false);
     expect(isAuthScreen(pathname)).toBe(false);
@@ -42,7 +54,15 @@ describe('確認連結頁', () => {
     expect(isAuthScreen(`/confirm/${CODE}`)).toBe(true);
   });
 
-  it.each(['/confirm', '/confirm/', '/confirm/short', `/confirm/${CODE}x`, `/confirm/${CODE}/`, `/confirm/${CODE}/extra`, `/confirms/${CODE}`])(
+  it.each(['/confirm/short', `/confirm/${CODE}x`, `/confirm/${CODE.slice(0, 42)}!`, '/confirm/a'])(
+    '%s 格式不合的碼也是連結頁，不套後台殼層',
+    (pathname) => {
+      expect(isConfirmLinkPage(pathname)).toBe(true);
+      expect(isAuthScreen(pathname)).toBe(true);
+    },
+  );
+
+  it.each(['/confirm', '/confirm/', `/confirm/${CODE}/`, `/confirm/${CODE}/extra`, '/confirm/a/b', `/confirms/${CODE}`])(
     '%s 不是連結頁，仍套後台殼層',
     (pathname) => {
       expect(isConfirmLinkPage(pathname)).toBe(false);
@@ -58,7 +78,15 @@ describe('代辦申請的確認連結頁', () => {
     expect(isAuthScreen(`/proxy-confirm/${CODE}`)).toBe(true);
   });
 
-  it.each(['/proxy-confirm', '/proxy-confirm/', '/proxy-confirm/short', `/proxy-confirm/${CODE}x`, `/proxy-confirm/${CODE}/`, `/proxy-confirm/${CODE}/extra`, `/proxy-confirms/${CODE}`])(
+  it.each(['/proxy-confirm/short', `/proxy-confirm/${CODE}x`, `/proxy-confirm/${CODE.slice(0, 42)}!`, '/proxy-confirm/a'])(
+    '%s 格式不合的碼也是連結頁，不套後台殼層',
+    (pathname) => {
+      expect(isProxyConfirmLinkPage(pathname)).toBe(true);
+      expect(isAuthScreen(pathname)).toBe(true);
+    },
+  );
+
+  it.each(['/proxy-confirm', '/proxy-confirm/', `/proxy-confirm/${CODE}/`, `/proxy-confirm/${CODE}/extra`, '/proxy-confirm/a/b', `/proxy-confirms/${CODE}`])(
     '%s 不是連結頁，仍套後台殼層',
     (pathname) => {
       expect(isProxyConfirmLinkPage(pathname)).toBe(false);

@@ -205,6 +205,30 @@ describe('讀確認頁資料', () => {
 });
 
 describe('各種無效的連結', () => {
+  // MIL-263 段一：登入閘門放行格式不合的碼之後，它們與「查無此碼」必須逐位元相同（狀態碼、標頭、本文）
+  it('各種格式不合的碼：讀、確認、否認的回應與查無此碼逐位元相同', async () => {
+    const unknown = generateProxyCode();
+    const expected = {
+      view: await shape(await get(unknown)),
+      confirm: await shape(await confirm(unknown)),
+      decline: await shape(await decline(unknown)),
+    };
+    expect(expected.view.status).toBe(404);
+    const malformedCodes = ['a', 'short', 'Z'.repeat(42), 'Z'.repeat(44), `${'Z'.repeat(42)}!`, '中文的碼', 'Z'.repeat(300), 'a b', '..', '%'];
+    for (const code of malformedCodes) {
+      expect(await shape(await get(code)), `view ${code}`).toEqual(expected.view);
+      expect(await shape(await confirm(code)), `confirm ${code}`).toEqual(expected.confirm);
+      expect(await shape(await decline(code)), `decline ${code}`).toEqual(expected.decline);
+    }
+    // 本文不對的確認請求也一樣：格式不合的碼與查無此碼得到相同的 400 或 409，不因為碼的格式而多出一種 404
+    const oldVersion = { ...CONFIRM_BODY, noticeVersion: 'old' };
+    for (const body of ['not json', [], {}, oldVersion, { ...CONFIRM_BODY, statementVersion: 'old' }, 'x'.repeat(3000)]) {
+      const raw = typeof body === 'string' ? body : JSON.stringify(body);
+      const unknownRes = await shape(await confirm(unknown, raw));
+      for (const code of malformedCodes) expect(await shape(await confirm(code, raw)), `confirm ${code} ${raw.slice(0, 20)}`).toEqual(unknownRes);
+    }
+  });
+
   it('格式錯誤、查無此碼、已過期、已作廢、已用過、已否認、一般申請的碼：讀、確認、否認的回應都逐位元相同（404、no-store）', async () => {
     const base = await invalidBaseline();
     expect(base.view.status).toBe(404);
