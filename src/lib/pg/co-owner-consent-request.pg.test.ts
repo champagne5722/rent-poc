@@ -231,7 +231,7 @@ describe.skipIf(!adminUrl)('業者主辦的合約計入共有人的同意書（�
 
   it('同時操作：撤下、通過、退回同時進行，只有一個成功，不丟錯、不死結，項目與事件一致', async () => {
     for (let round = 0; round < 3; round += 1) {
-      const { requestId, unitId } = await wangRequest(`97${round}1`);
+      const { requestId, unitId } = await wangRequest(`98${round}1`);
       const u = await upload(requestId, unitId);
       const results = await Promise.all([withdraw(u.id), decide(u.id), decide(u.id, REJECT), decide(u.id)]);
       const wins = results.filter((r) => ['withdrawn', 'verified', 'rejected'].includes(r.outcome));
