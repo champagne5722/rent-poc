@@ -64,6 +64,7 @@ export interface RegisteredDraft {
  * 回傳 { done } 代表已登錄並記錄確認，呼叫端提交交易後再轉謄本。其他結果代表沒有寫入（交易可以直接結束）。
  * 登錄物件的回應與一般登錄相同，不透露物件是否已在平台。資料庫在確認的當下已不是待確認時，丟 Rollback，呼叫端必須讓交易回滾。
  * consentSource：同意個資告知的來源。屋主登入是 in_app，代辦申請的確認頁是 email_link（免登入的回應頁）。
+ * transcriptNoticeVersion：使用者讀到的謄本個資告知版本，呼叫端已核對是現行版（MIL-262）。同意紀錄記這個版本，不補預設值。
  */
 export async function confirmDraftInTx(
   tx: OrgTx,
@@ -71,7 +72,8 @@ export async function confirmDraftInTx(
   requestId: string,
   consent: 'agree' | 'decline',
   deps: OwnerFlowDeps,
-  consentSource: 'in_app' | 'email_link' = 'in_app',
+  consentSource: 'in_app' | 'email_link',
+  transcriptNoticeVersion: number,
 ): Promise<ConfirmFlowResult | { done: RegisteredDraft }> {
   const row = await getOwnerRow(tx, requestId, deps.now);
   if (!row) return { status: 'not_found' };
@@ -96,7 +98,14 @@ export async function confirmDraftInTx(
         : { status: recorded.outcome === 'unit_not_found' ? 'not_found' : recorded.outcome };
     throw new Rollback(result);
   }
-  await recordTranscriptConsent(tx, property.id, actor.partyId, consent === 'agree' ? 'agree' : 'object', consentSource);
+  await recordTranscriptConsent(
+    tx,
+    property.id,
+    actor.partyId,
+    consent === 'agree' ? 'agree' : 'object',
+    consentSource,
+    transcriptNoticeVersion,
+  );
   const transcript = consent === 'agree' ? await getOwnerTranscript(tx, requestId, deps.now) : null;
   await appendAudit(tx, {
     action: 'request.confirm_draft',
@@ -111,11 +120,12 @@ export async function confirmDraftFlow(
   requestId: string,
   consent: 'agree' | 'decline',
   deps: OwnerFlowDeps,
+  transcriptNoticeVersion: number,
 ): Promise<ConfirmFlowResult> {
   const ctx = { kind: 'org', orgId: actor.orgId, partyId: actor.partyId } as const;
   let registered: RegisteredDraft;
   try {
-    const early = await withTx(ctx, (tx) => confirmDraftInTx(tx, actor, requestId, consent, deps));
+    const early = await withTx(ctx, (tx) => confirmDraftInTx(tx, actor, requestId, consent, deps, 'in_app', transcriptNoticeVersion));
     if (!('done' in early)) return early;
     registered = early.done;
   } catch (error) {

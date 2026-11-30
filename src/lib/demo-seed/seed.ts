@@ -3,6 +3,7 @@ import { PLATFORM_OPERATOR_EMAILS_ENV, PLATFORM_ORG_ID } from '../auth/config';
 import { normalizeEmail } from '../auth/email';
 import { logout } from '../auth/login-flow';
 import { openSession } from '../auth/session-service';
+import { currentNotice, NOTICE_CATALOG } from '../consent';
 import { getFileStore, type FileStore } from '../file-store';
 import type { Mailer } from '../mailer';
 import { acceptInvitation, pendingInvitationsFor } from '../orgs/invitations';
@@ -328,7 +329,7 @@ async function ensureOwnershipVerified(
     return;
   }
   if (gate.nodeStatus !== 'pending_verification') {
-    await withTx(ctx, (tx) => recordTranscriptConsent(tx, propertyId, owner.account.partyId, 'agree'));
+    await withTx(ctx, (tx) => recordTranscriptConsent(tx, propertyId, owner.account.partyId, 'agree', 'in_app', currentNotice(NOTICE_CATALOG, 'transcript_id_pii').version));
     const submitted = await submitTranscriptFlow(
       { orgId: owner.orgId, partyId: owner.account.partyId },
       propertyId,
@@ -474,7 +475,7 @@ async function ensurePractitionerVerified(
     return;
   }
   if (!state.cert) {
-    const consent = await recordConsentFlow(actor, { decision: 'agree' });
+    const consent = await recordConsentFlow(actor, { decision: 'agree', version: currentNotice(NOTICE_CATALOG, 'certificate_pii').version });
     if (consent.status !== 'recorded') throw new Error(`${stepName}：同意告知失敗：${consent.status}`);
     const registered = await registerCertificateFlow(
       actor,

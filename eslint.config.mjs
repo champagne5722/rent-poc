@@ -46,24 +46,6 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-misused-promises": "error",
     },
   },
-  // 新規則的既有違規（MIL-80 開規則時量到：no-floating-promises 14 處、no-misused-promises 22 處）。
-  // 全部在前端 client component 的 fetch 與事件處理，route handler 與 src/lib 沒有。
-  // 這張票只列清單，不清。後續票逐檔修掉後，把該檔從下面移除。清單與逐檔數量在 MIL-80 的留言。
-  // 不得整體關掉這兩條規則，新檔案一律受規則約束。
-  {
-    files: [
-      "src/app/contracts/[[]id]/page.tsx", // floating 4、misused 12
-      "src/app/contracts/new/page.tsx", // floating 1、misused 1
-      "src/app/page.tsx", // floating 1
-      "src/app/properties/page.tsx", // floating 5、misused 4
-      "src/components/ContractWizard.tsx", // floating 1、misused 3
-      "src/components/SignatureFieldEditor.tsx", // floating 1
-    ],
-    rules: {
-      "@typescript-eslint/no-floating-promises": "off",
-      "@typescript-eslint/no-misused-promises": "off",
-    },
-  },
   // 回應與交易的寫法限制（MIL-80）。
   // 1. Response.json 的參數型別是 any，Promise 會被序列化成 {}。一律走 src/lib/http.ts 的 jsonOk、jsonError。
   // 2. withTx 的 callback 內不得有外部 API 呼叫與計時器：交易佔著連線，外部呼叫一慢連線池就被耗盡
@@ -90,20 +72,6 @@ const eslintConfig = defineConfig([
           message: "withTx 的 callback 內不得做 fs 操作。檔案存取放在交易之外。",
         },
       ],
-    },
-  },
-  // 既有違規：CI 接上 eslint 時已存在，暫時降為 warning，修掉後刪除這段。
-  // 只限這 3 個檔案，其他檔案的同類違規仍是 error，CI 會擋下。
-  {
-    files: [
-      "src/app/contracts/[[]id]/page.tsx",
-      "src/app/properties/page.tsx",
-      "src/components/SignatureFieldEditor.tsx",
-    ],
-    rules: {
-      "react-hooks/set-state-in-effect": "warn",
-      "react-hooks/refs": "warn",
-      "react-hooks/purity": "warn",
     },
   },
 ]);

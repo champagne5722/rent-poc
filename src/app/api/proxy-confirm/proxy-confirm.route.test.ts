@@ -10,7 +10,7 @@ import { notify } from '@/lib/notifications/notify';
 import { parseObjectKey } from '@/lib/file-store';
 import { withTx } from '@/lib/pg/database';
 import { generateProxyCode } from '@/lib/proxy-requests/code';
-import { PROXY_NOTICE_VERSION, PROXY_STATEMENT_VERSION } from '@/lib/proxy-requests/texts';
+import { findProxyNoticeParagraphs, PROXY_NOTICE_VERSION, PROXY_STATEMENT_VERSION } from '@/lib/proxy-requests/texts';
 import {
   auditActionsOf,
   codeCtx,
@@ -205,6 +205,30 @@ describe('讀確認頁資料', () => {
 });
 
 describe('各種無效的連結', () => {
+  // MIL-263 段一：登入閘門放行格式不合的碼之後，它們與「查無此碼」必須逐位元相同（狀態碼、標頭、本文）
+  it('各種格式不合的碼：讀、確認、否認的回應與查無此碼逐位元相同', async () => {
+    const unknown = generateProxyCode();
+    const expected = {
+      view: await shape(await get(unknown)),
+      confirm: await shape(await confirm(unknown)),
+      decline: await shape(await decline(unknown)),
+    };
+    expect(expected.view.status).toBe(404);
+    const malformedCodes = ['a', 'short', 'Z'.repeat(42), 'Z'.repeat(44), `${'Z'.repeat(42)}!`, '中文的碼', 'Z'.repeat(300), 'a b', '..', '%'];
+    for (const code of malformedCodes) {
+      expect(await shape(await get(code)), `view ${code}`).toEqual(expected.view);
+      expect(await shape(await confirm(code)), `confirm ${code}`).toEqual(expected.confirm);
+      expect(await shape(await decline(code)), `decline ${code}`).toEqual(expected.decline);
+    }
+    // 本文不對的確認請求也一樣：格式不合的碼與查無此碼得到相同的 400 或 409，不因為碼的格式而多出一種 404
+    const oldVersion = { ...CONFIRM_BODY, noticeVersion: 'old' };
+    for (const body of ['not json', [], {}, oldVersion, { ...CONFIRM_BODY, statementVersion: 'old' }, 'x'.repeat(3000)]) {
+      const raw = typeof body === 'string' ? body : JSON.stringify(body);
+      const unknownRes = await shape(await confirm(unknown, raw));
+      for (const code of malformedCodes) expect(await shape(await confirm(code, raw)), `confirm ${code} ${raw.slice(0, 20)}`).toEqual(unknownRes);
+    }
+  });
+
   it('格式錯誤、查無此碼、已過期、已作廢、已用過、已否認、一般申請的碼：讀、確認、否認的回應都逐位元相同（404、no-store）', async () => {
     const base = await invalidBaseline();
     expect(base.view.status).toBe(404);
@@ -339,6 +363,27 @@ describe('屋主確認', () => {
     expect(row.proxy_ua_sha256).toBe(createHash('sha256').update(UA).digest('hex'));
     expect(row.confirmed_unit_id).not.toBeNull();
     expect(row.draft_confirmed_at).not.toBeNull();
+  });
+
+  it('升版後：帶舊版的請求回 409，升版前已確認的人不必重做，紀錄的舊版仍查得到當時的文字（MIL-262）', async () => {
+    const before = await createProxy(practice);
+    const after = await createProxy(practice);
+    // 升版前就已確認：紀錄的版本是 v1。改成 v1 的做法是直接寫資料庫，模擬升版前留下的列。
+    expect((await confirm(before.code)).status).toBe(200);
+    await pk.kit.asOwner((db) => db.query(`UPDATE registry.mandate_requests SET proxy_notice_version = 'proxy-notice-v1' WHERE id = $1`, [before.id]));
+    const row = await requestRow(pk, before.id);
+    expect(row.proxy_notice_version).toBe('proxy-notice-v1');
+    expect(findProxyNoticeParagraphs(String(row.proxy_notice_version))?.join('')).toContain('資料的保存期間至少五年');
+    // 已確認的連結已作廢，不會再要求屋主確認，也不會建第二組代辦帳號
+    expect((await get(before.code)).status).toBe(404);
+    expect((await confirm(before.code)).status).toBe(404);
+    expect((await ownerSideCounts(pk)).owner_orgs).toBe(1);
+    // 還沒確認的屋主：帶舊版回 409，重新載入後讀到新版
+    const stale = await shape(await confirm(after.code, { ...CONFIRM_BODY, noticeVersion: 'proxy-notice-v1' }));
+    expect(stale.status).toBe(409);
+    expect(JSON.parse(stale.body).code).toBe('notice_stale');
+    expect((await json(await get(after.code))).data.notice.version).toBe('proxy-notice-v2');
+    expect((await confirm(after.code)).status).toBe(200);
   });
 
   it('確認時登錄物件並轉謄本：物件在代辦帳號的組織下，謄本進核對，回應不含物件資訊', async () => {

@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '@/lib/consent';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withTx } from '@/lib/pg/database';
@@ -87,7 +88,7 @@ const upload = (id: string, options: UploadOptions = {}) =>
   postTranscript(new NextRequest('http://localhost/x', { method: 'POST', body: uploadForm(options) }), ctx(id));
 const read = (id: string) => getTranscript(jsonRequest('/x', 'GET'), ctx(id));
 const claim = (code: string, token: string) => postClaim(jsonRequest('/x', 'POST', {}, cookieOf(token)), linkCtx(code));
-const confirm = (id: string, consent: 'agree' | 'decline') => postConfirm(jsonRequest('/x', 'POST', { consent }), ctx(id));
+const confirm = (id: string, consent: 'agree' | 'decline') => postConfirm(jsonRequest('/x', 'POST', { consent, version: currentNoticeVersion('transcript_id_pii') }), ctx(id));
 const rowOf = async (id: string) => (await pk.registry<Record<string, any>>('SELECT * FROM registry.mandate_requests WHERE id = $1', [id]))[0]; // eslint-disable-line @typescript-eslint/no-explicit-any
 const requestFiles = () => pk.storeFiles().filter((f) => f.includes('registry-requests'));
 const auditActionsOf = async (orgId: string) =>

@@ -145,3 +145,34 @@ describe('確認頁摘要', () => {
     expect(summary('lease').map((r) => r.key)).not.toContain('scope');
   });
 });
+
+// 轉租的乙方在精靈畫面叫「次承租人」（MIL-263 段一）。合約 PDF 與條文的稱謂不變，仍然是 partyLabels 的「承租人」。
+describe('轉租精靈的乙方稱謂：次承租人', () => {
+  it('第 ② 步的姓名與 Email 欄位、必填訊息都寫次承租人', () => {
+    const html = render('sublease');
+    expect(html).toContain('次承租人姓名');
+    expect(html).toContain('次承租人 Email');
+    // 沒有單獨的「承租人姓名」標籤（「次承租人姓名」含這四個字，所以排除前面是「次」的）
+    expect(html).not.toMatch(/(?<!次)承租人(姓名| Email)/);
+  });
+
+  it('確認頁摘要的乙方標題是次承租人，甲方不變', () => {
+    const ui = createLeaseWizardUi('sublease');
+    const items = ui.summaryItems(fieldsOf('sublease'), { labels: partyLabels('sublease'), contractId: 'c', mandateItems: [] });
+    expect(items.find((item) => item.key === 'tenant')?.label).toBe('次承租人');
+    expect(items.find((item) => item.key === 'landlord')?.label).toBe('包租業');
+  });
+
+  it('租賃合約與包租合約的欄位稱謂不變', () => {
+    expect(render('lease')).toContain('承租人姓名');
+    expect(render('lease')).not.toContain('次承租人');
+    expect(render('master_lease')).toContain('包租業姓名');
+    expect(render('master_lease')).not.toContain('次承租人');
+    const items = createLeaseWizardUi('lease').summaryItems(fieldsOf('lease'), { labels: partyLabels('lease'), contractId: 'c', mandateItems: [] });
+    expect(items.find((item) => item.key === 'tenant')?.label).toBe('承租人');
+  });
+
+  it('合約 PDF 與條文用的稱謂沒有變：partyLabels 的乙方仍是承租人', () => {
+    expect(partyLabels('sublease')).toMatchObject({ partyA: '包租業', partyB: '承租人', partyAFull: '甲方（包租業）', partyBFull: '乙方（承租人）' });
+  });
+});

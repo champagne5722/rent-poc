@@ -4,15 +4,17 @@ import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileStore } from '@/lib/file-store';
 import { createLocalFileStore } from '@/lib/file-store/local-file-store';
+import { answerConfirmation } from '@/lib/paper-signing/public';
 import { revokeConfirmationLink } from '@/lib/paper-signing/repository';
 import {
   ageConfirmation,
+  inControl,
   inOrg,
   issue,
   newPaperTask,
   type PaperTask,
 } from '@/lib/paper-signing/test-kit';
-import { PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from '@/lib/paper-signing/texts';
+import { findPaperNoticeParagraphs, PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from '@/lib/paper-signing/texts';
 import { setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { GET as getView } from './[code]/route';
 import { POST as postConfirm } from './[code]/confirm/route';
@@ -170,6 +172,30 @@ describe('各種無效連結回逐位元相同的 404', () => {
     expect(ingest).not.toHaveBeenCalled();
   });
 
+  // MIL-263 段一：登入閘門放行格式不合的碼之後，它們與「查無此碼」必須逐位元相同（狀態碼、標頭、本文）
+  it('各種格式不合的碼：四個入口的回應與查無此碼逐位元相同', async () => {
+    const malformedCodes = ['a', 'short', 'Z'.repeat(42), 'Z'.repeat(44), `${'Z'.repeat(42)}!`, '中文的碼', 'Z'.repeat(300), 'a b', '..', '%'];
+    const calls: Array<[string, (code: string) => Promise<Response>]> = [
+      ['view', get],
+      ['confirm', (code) => post(postConfirm, code, CONFIRM_BODY)],
+      ['decline', (code) => post(postDecline, code, DECLINE_BODY)],
+      ['scan', scan],
+    ];
+    for (const [name, call] of calls) {
+      const unknown = await shape(await call('Z'.repeat(43)));
+      expect(unknown.status, name).toBe(404);
+      for (const code of malformedCodes) expect(await shape(await call(code)), `${name} ${code}`).toEqual(unknown);
+    }
+    // 本文不對的請求也一樣：格式不合的碼與查無此碼得到相同的 400 或 409，不因為碼的格式而多出一種 404
+    for (const body of ['not json', '[]', '{}', JSON.stringify({ ...CONFIRM_BODY, noticeVersion: 'old' }), JSON.stringify({ ...CONFIRM_BODY, statementVersion: 'old' }), 'x'.repeat(3000)]) {
+      for (const [name, handler] of [['confirm', postConfirm], ['decline', postDecline]] as const) {
+        const unknown = await shape(await post(handler, 'Z'.repeat(43), body));
+        for (const code of malformedCodes) expect(await shape(await post(handler, code, body)), `${name} ${code} ${body.slice(0, 20)}`).toEqual(unknown);
+      }
+    }
+    expect(ingest).not.toHaveBeenCalled();
+  });
+
   it('請求本文的錯誤與碼是否有效無關：有效與無效的碼得到相同的 400 與 409', async () => {
     const task = await paperTask();
     const link = await issue(task, 'party_b');
@@ -198,6 +224,32 @@ describe('確認與否認', () => {
     expect(await staleStatement.json()).toMatchObject({ code: 'statement_stale' });
     expect((await get(link.code)).status).toBe(200);
     expect(ingest).not.toHaveBeenCalled();
+  });
+
+  it('升版後：帶舊版的請求回 409，升版前已確認的人不必重做，紀錄的舊版仍查得到當時的文字（MIL-262）', async () => {
+    const task = await paperTask({ hostRole: null, seats: ['party_b', 'party_a'] });
+    const tenant = await issue(task, 'party_b');
+    const owner = await issue(task, 'party_a');
+    // 升版前就已確認：紀錄的版本是 v1
+    await inControl((tx) =>
+      answerConfirmation(tx, tenant.code, { answer: 'confirmed', noticeVersion: 'paper-notice-v1', statementVersion: PAPER_STATEMENT_VERSION, userAgent: 'before-upgrade' }),
+    );
+    const row = (await inOrg(task.orgId, (tx) => tx.query<{ notice_version: string }>('SELECT notice_version FROM org.paper_confirmations WHERE id = $1', [tenant.confirmationId]))).rows[0];
+    expect(row.notice_version).toBe('paper-notice-v1');
+    expect(findPaperNoticeParagraphs(row.notice_version)?.join('')).toContain('資料的保存期間至少五年');
+    // 已確認的人不必重做：同一個碼再按確認是冪等，紀錄的版本不被改寫，也不能改成否認
+    expect((await post(postConfirm, tenant.code, CONFIRM_BODY)).status).toBe(200);
+    expect((await post(postDecline, tenant.code, DECLINE_BODY)).status).toBe(404);
+    const rows = (await inOrg(task.orgId, (tx) => tx.query<{ outcome: string; notice_version: string }>('SELECT outcome, notice_version FROM org.paper_confirmations WHERE outcome IS NOT NULL'))).rows;
+    expect(rows).toEqual([{ outcome: 'confirmed', notice_version: 'paper-notice-v1' }]);
+    // 還沒確認的人：帶舊版回 409，重新載入後讀到新版
+    const stale = await post(postConfirm, owner.code, { ...CONFIRM_BODY, noticeVersion: 'paper-notice-v1' });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ code: 'notice_stale' });
+    expect((await (await get(owner.code)).json()).data.notice.version).toBe('paper-notice-v2');
+    expect(ingest).not.toHaveBeenCalled();
+    expect((await post(postConfirm, owner.code, CONFIRM_BODY)).status).toBe(200);
+    expect(ingest).toHaveBeenCalledTimes(1);
   });
 
   it('確認：回自己的結果，不說明合約是否完成。最後一位確認後才送完成事件', async () => {

@@ -48,9 +48,9 @@ describe('告知與確認文字', () => {
     for (const text of all) expect(text).not.toMatch(/電子簽/);
   });
 
-  it('告知涵蓋個資法第 8 條第 1 項第 1 到 5 款與平台的角色', () => {
+  it('告知涵蓋個資法第 8 條第 1 項第 1 到 6 款與平台的角色', () => {
     const text = PROXY_NOTICE_PARAGRAPHS.join('');
-    for (const part of ['蒐集', '受{業者}委託', '蒐集的目的', '資料的類別', '利用的對象', '保存期間至少五年', '請求查詢', '本平台不寄信']) {
+    for (const part of ['蒐集', '受{業者}委託', '蒐集的目的', '資料的類別', '利用的對象', '資料的保存期間，自你確認之日起五年', '三十日內刪除', '請求查詢', '本平台不寄信']) {
       expect(text).toContain(part);
     }
     expect(text).toContain('核對物件的所有權');
