@@ -4,6 +4,7 @@ import { PLATFORM_ORG_ID } from '@/lib/auth/config';
 import { completeLogin, requestLoginCode } from '@/lib/auth/login-flow';
 import { proxyAccountEmail } from '@/lib/auth/reserved-email';
 import { dispatchNotificationEmail, drainNotificationEmails } from '@/lib/notifications/dispatch';
+import { getReviewHeader } from '@/lib/ownership/desk';
 import { notify } from '@/lib/notifications/notify';
 import { withTx } from '@/lib/pg/database';
 import { generateProxyCode } from '@/lib/proxy-requests/code';
@@ -317,6 +318,15 @@ describe('屋主確認', () => {
     expect(properties.rows).toHaveLength(1);
     const nodes = await inProxyOrg(side, (tx) => tx.query<{ status: string }>('SELECT status FROM org.ownership_nodes'));
     expect(nodes.rows.map((r) => r.status)).toEqual(['pending_verification']);
+  });
+
+  it('營運者在核對的畫面看得出這一方是代辦帳號：屋主組織的名稱帶固定的標記，不改審核台的畫面', async () => {
+    const p = await createProxy(practice);
+    await confirm(p.code);
+    const item = (await pk.registry<{ id: string }>(`SELECT id FROM registry.review_items WHERE type = 'leasing_authority' AND status = 'open'`))[0];
+    const op = await pk.operatorAccount();
+    const header = await op.run('T-258', (tx) => getReviewHeader(tx, item.id));
+    expect(header?.claimantOrgName).toBe('王小明（代辦帳號）');
   });
 
   it('記錄告知：謄本個資告知與申請送出者資料告知都記為同意，來源是免登入回應頁', async () => {

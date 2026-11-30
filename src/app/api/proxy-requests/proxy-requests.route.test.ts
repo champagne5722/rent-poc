@@ -298,6 +298,11 @@ describe('業者讀到的階段', () => {
     const { p, side, propertyId } = await confirmed();
     await advanceOwnership(pk.kit, propertyId, 'verified', { orgId: side.org_id, partyId: side.party_id });
     expect((await one(p.id)).stage).toBe('checking');
+    // 平台不寄信：物件成立的通知 email 寄給代辦帳號（保留網域），派送時被略過，沒有任何信寄到保留網域
+    expect(pk.mailer.sent.some((m) => m.to.endsWith('.invalid'))).toBe(false);
+    const skipped = await withTx({ kind: 'org', orgId: side.org_id }, (tx) => tx.query<{ status: string }>(`SELECT status FROM org.outbox WHERE action = 'send_email'`));
+    expect(skipped.rows.length).toBeGreaterThan(0);
+    expect(skipped.rows.every((r) => r.status === 'skipped')).toBe(true);
     // 代辦帳號脈絡內，用既有的送出函式送出（資料段二的補送排程就是做這件事）
     const unit = (await pk.registry<{ confirmed_unit_id: string }>('SELECT confirmed_unit_id FROM registry.mandate_requests WHERE id = $1', [p.id]))[0].confirmed_unit_id;
     const submitted = await withTx({ kind: 'org', orgId: side.org_id, partyId: side.party_id }, (tx) => submitMandateRequest(tx, p.id, [unit], new Date(), 1));

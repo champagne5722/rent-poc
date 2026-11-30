@@ -52,7 +52,7 @@ describe('告知與確認文字', () => {
     for (const part of ['蒐集', '受{業者}委託', '蒐集的目的', '資料的類別', '利用對象', '保存期限', '請求查詢', '本平台不寄信']) {
       expect(text).toContain(part);
     }
-    expect(text).toContain('核對房屋所有權');
+    expect(text).toContain('核對物件的所有權');
     expect(text).toContain('不含你的 IP 位址');
     expect(text).not.toContain('不記錄你的 IP');
   });
