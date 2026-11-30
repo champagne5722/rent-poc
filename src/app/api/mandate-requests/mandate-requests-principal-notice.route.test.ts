@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { currentNotice, NOTICE_CATALOG } from '@/lib/consent';
+import { currentNotice, currentNoticeVersion, NOTICE_CATALOG } from '@/lib/consent';
 import { PRINCIPAL_NOTICE_REQUIRED_MESSAGE, REQUEST_NOT_FOUND_MESSAGE } from '@/lib/mandate-requests/messages';
 import {
   actAsAccount,
@@ -88,7 +88,7 @@ const asPractice = () => actAsAccount(practice, 'practice');
 const asOwner = (o: { orgId: string; partyId: string; userId: string } = owner) => actAsAccount(o, 'owner');
 const postListOwner = () => getList();
 const getNoticeOf = (id: string) => getNotice(jsonRequest('/x', 'GET'), ctx(id));
-const decide = (id: string, decision: unknown) => postNotice(jsonRequest('/x', 'POST', { decision }), ctx(id));
+const decide = (id: string, decision: unknown) => postNotice(jsonRequest('/x', 'POST', { decision, version: currentNoticeVersion('request_principal_sharing') }), ctx(id));
 const submit = (id: string, unitIds: string[]) => postSubmit(jsonRequest('/x', 'POST', { unit_ids: unitIds }), ctx(id));
 
 /** 業者產生連結，屋主綁定，屋主登錄並成立一個物件。回傳申請與租賃單位。 */
@@ -188,6 +188,41 @@ describe('送出申請前必須同意告知', () => {
     expect(await snapshot(await getNoticeOf(id))).toEqual(await snapshot(await getNoticeOf(NO_ID)));
     expect(await snapshot(await decide(id, 'agree'))).toEqual(await snapshot(await decide(NO_ID, 'agree')));
     expect((await requestRow(id)).v).toBeNull();
+  });
+
+  // MIL-262：同意紀錄記的版本必須等於使用者讀到的版本
+  const decideWith = (id: string, body: Record<string, unknown>) => postNotice(jsonRequest('/x', 'POST', body), ctx(id));
+  const consentRows = () =>
+    withTx({ kind: 'org', orgId: owner.orgId, partyId: owner.partyId }, async (tx) =>
+      (await tx.query("SELECT decision, notice_version FROM org.consent_records WHERE notice_type = 'request_principal_sharing' ORDER BY recorded_at")).rows,
+    );
+
+  it('同意與反對都記錄請求帶的版本', async () => {
+    const { id } = await boundRequest();
+    const version = currentNoticeVersion('request_principal_sharing');
+    expect((await decideWith(id, { decision: 'object', version })).status).toBe(200);
+    expect((await decideWith(id, { decision: 'agree', version })).status).toBe(200);
+    expect(await consentRows()).toEqual([
+      { decision: 'object', notice_version: version },
+      { decision: 'agree', notice_version: version },
+    ]);
+  });
+
+  it.each([
+    ['不帶版本', undefined],
+    ['舊版', currentNoticeVersion('request_principal_sharing') - 1],
+    ['比現行版新的版本', currentNoticeVersion('request_principal_sharing') + 1],
+    ['字串', String(currentNoticeVersion('request_principal_sharing'))],
+  ])('%s：409 notice_stale，不寫同意紀錄與申請上的告知版本', async (_name, version) => {
+    const { id, unitId } = await boundRequest();
+    for (const decision of ['agree', 'object']) {
+      const res = await decideWith(id, { decision, version });
+      expect(res.status).toBe(409);
+      expect(await json(res)).toMatchObject({ code: 'notice_stale' });
+    }
+    expect(await consentRows()).toEqual([]);
+    expect((await requestRow(id)).v).toBeNull();
+    expect((await submit(id, [unitId])).status).toBe(409);
   });
 
   it('decision 不是 agree 或 object：400。業者組織呼叫：403', async () => {

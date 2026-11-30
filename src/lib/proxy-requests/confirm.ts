@@ -85,7 +85,7 @@ export async function confirmProxyRequest(code: string, input: ProxyConfirmInput
       await appendAudit(tx, { action: 'member.grant', object: { type: 'membership', id: membershipId }, payload: { role: 'admin', via: 'proxy_request' } });
       await appendAudit(tx, { action: 'proxy_owner.create', object: { type: 'mandate_request', id }, payload: {} });
 
-      const confirmed = await confirmDraftInTx(tx, actor, id, 'agree', deps, 'email_link');
+      const confirmed = await confirmDraftInTx(tx, actor, id, 'agree', deps, 'email_link', input.transcriptNoticeVersion);
       if (!('done' in confirmed)) throw new Rollback(confirmed);
 
       await recordConsent(tx, {

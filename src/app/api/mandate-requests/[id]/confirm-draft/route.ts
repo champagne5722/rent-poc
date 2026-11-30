@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { checkNoticeVersion } from '@/lib/consent';
 import { getFileStore } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
 import { confirmDraftFlow } from '@/lib/mandate-requests/flows';
@@ -17,15 +18,16 @@ import { Unauthenticated } from '@/lib/request-context';
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * 屋主確認業者代填的資料（MIL-206 驗收 9、10）。body：{ consent: 'agree' | 'decline' }，是否同意謄本與身分證件的個資告知
- * （告知文字在讀申請的回應 consent_notice）。
+ * 屋主確認業者代填的資料（MIL-206 驗收 9、10）。body：{ consent: 'agree' | 'decline', version: 整數 }，是否同意謄本個資告知
+ * （告知文字在讀申請的回應 consent_notice）。version 是使用者讀到的告知版本（consent_notice.version）。
+ * 不帶或不是現行版回 409 notice_stale，不登錄物件也不寫任何紀錄（MIL-262）。
  * 做什麼：重新驗證代填資料，走既有的登錄入口（registerProperty）登錄在屋主的組織，回應與一般登錄相同：
  * 新物件 201 與 { id, verification_status: 'pending_verification' }，屋主自己已登錄同一個建號 200 與 { id, existing: true }。
  * 建號有沒有撞到別的組織，回應看不出來。業者代傳了謄本而且 consent 是 agree 時，同時把謄本轉成屋主組織的謄本送核對
  * （回應的 transcript：forwarded）。decline 時謄本不轉（declined），申請仍能送出，核對時屋主要自己補件。
  * 回應多帶 rental_unit_id：確認後要把它列進送出的 unit_ids。重複確認回 200 與 already_confirmed。
  * 這個 route 不改業者讀得到的任何資料。
- * 錯誤：404 申請不是這個組織的（含不存在）。409 已失效（expired）、已送出或已結束（not_pending）、沒有代填資料（no_draft）。
+ * 錯誤：404 申請不是這個組織的（含不存在）。409 notice_stale 告知版本過期。409 已失效（expired）、已送出或已結束（not_pending）、沒有代填資料（no_draft）。
  * 400 代填資料的格式不合。
  */
 export async function POST(request: NextRequest, { params }: Ctx) {
@@ -50,7 +52,16 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   const denied = (await authorizeOnly('request.confirm_draft', { type: 'org' })) ?? (await authorizeOnly('property.manage', { type: 'org' }));
   if (denied) return denied;
 
-  const result = await confirmDraftFlow({ orgId: rc.orgId, partyId: rc.partyId }, id, consent, { store: getFileStore('general'), now: new Date() });
+  const checked = checkNoticeVersion('transcript_id_pii', body?.version);
+  if (!checked.ok) return checked.response;
+
+  const result = await confirmDraftFlow(
+    { orgId: rc.orgId, partyId: rc.partyId },
+    id,
+    consent,
+    { store: getFileStore('general'), now: new Date() },
+    checked.version,
+  );
   switch (result.status) {
     case 'confirmed':
       return result.existing

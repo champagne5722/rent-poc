@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '../consent';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { withTx } from '../pg/database';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
@@ -103,7 +104,7 @@ describe('getOwnershipGate', () => {
 
     const trusted = await createPropertyAt(kit, 'unsubmitted');
     await inOrg(kit.orgA, async (tx) => {
-      await recordTranscriptConsent(tx, trusted, TEST_PARTY_ID, 'agree');
+      await recordTranscriptConsent(tx, trusted, TEST_PARTY_ID, 'agree', 'in_app', currentNoticeVersion('transcript_id_pii'));
       const pre = await precheckSubmission(tx, trusted, TEST_PARTY_ID);
       if (!pre.ok) throw new Error(pre.reason);
       const fileId = newUlid();

@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '@/lib/consent';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
 import { actAsContext } from '@/lib/pg/route-test-kit';
@@ -59,7 +60,7 @@ describe.each([
   it('執業人員：登入、同意告知、登錄證書、查詢，session 都沒有過期', async () => {
     const account = await kit.practiceAccount('b@example.com');
     await actAsToken(account.token);
-    const consent = await consentRoute(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision: 'agree' }) }));
+    const consent = await consentRoute(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision: 'agree', version: currentNoticeVersion('certificate_pii') }) }));
     expect(consent.status).toBe(201);
     const form = new FormData();
     const fields = { certificateKind: 'rental_housing_manager', certYear: '112', certWord: '內授營', certSerial: '123456', issuedOn: '2024-03-01', validUntil: '2028-03-01' };

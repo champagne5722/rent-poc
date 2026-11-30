@@ -174,9 +174,9 @@ export async function getCertificateConsent(tx: OrgTx, partyId: string): Promise
   return latest ? { decision: latest.decision, isCurrentVersion: latest.isCurrentVersion } : null;
 }
 
-/** 記錄對目前版本「證書資料個資告知」的同意或反對。同交易寫稽核事件（recordConsent 負責）。 */
-export async function recordCertificateConsent(tx: OrgTx, partyId: string, decision: ConsentDecision): Promise<void> {
-  await recordConsent(tx, { notice: 'certificate_pii', subject: { partyId }, decision, source: 'in_app' });
+/** 記錄對「證書資料個資告知」的同意或反對，版本是使用者讀到的版本（呼叫端已核對是現行版）。同交易寫稽核事件（recordConsent 負責）。 */
+export async function recordCertificateConsent(tx: OrgTx, partyId: string, decision: ConsentDecision, version: number): Promise<void> {
+  await recordConsent(tx, { notice: 'certificate_pii', version, subject: { partyId }, decision, source: 'in_app' });
 }
 
 async function hasAgreed(tx: OrgTx, partyId: string): Promise<boolean> {
