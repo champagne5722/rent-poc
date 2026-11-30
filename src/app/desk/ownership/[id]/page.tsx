@@ -30,5 +30,5 @@ export default async function OwnershipReviewPage({ params }: { params: Promise<
       </Flex>
     );
   }
-  return <OwnershipReviewPanel detail={result.detail} conflict={result.conflict} />;
+  return <OwnershipReviewPanel detail={result.detail} conflict={result.conflict} rekey={result.rekey} />;
 }

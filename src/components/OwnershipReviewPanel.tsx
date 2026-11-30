@@ -25,9 +25,11 @@ import {
 import { formatWaiting, queueTypeLabel } from '@/lib/practice-entities/display';
 import { statusPresentation } from '@/lib/status-presentation';
 import type { OwnershipReviewDetail } from '@/lib/ownership/desk';
-import type { OwnershipConflictView } from '@/lib/types';
+import { REKEY_DESK_TITLE, REKEY_NEXT_STEP, rekeyResolution } from '@/lib/ownership/rekey-display';
+import type { AnchorRekeyReview, OwnershipConflictView } from '@/lib/types';
 import ConflictCase from './ownership/conflict/ConflictCase';
 import OutcomeConfirmModal from './ownership/OutcomeConfirm';
+import RekeyReview from './ownership/RekeyReview';
 import RosterEditor, { focusRosterField } from './ownership/RosterEditor';
 import RosterReview from './ownership/RosterReview';
 import { trustDescriptionItems } from './ownership/trust';
@@ -43,6 +45,8 @@ import styles from './OwnershipReviewPanel.module.css';
 // 矛盾個案（MIL-225 畫面段二）：項目有個案時，個案區塊取代判定表單（src/components/ownership/conflict/）。
 // 送出判定（MIL-225 畫面段 U1）：表單驗證通過後先打預覽 route，在確認的步驟顯示結果，營運者確認後才送出判定。
 // 流程的規則（預覽失敗不送出、所有權變更帶 confirm_ownership_change、409 後重新預覽）在 lib/ownership/decision-flow.ts。
+// 修正建號項目（item.type 是 anchor_rekey，MIL-219 畫面段）：沒有謄本送件與節點，改顯示 ownership/RekeyReview.tsx 的核准與駁回。
+// 其他種類的項目的畫面與行為不變。
 
 interface DecisionFormValues {
   keyMatch: boolean;
@@ -70,13 +74,33 @@ function validateHolderMasked(_: unknown, value: string | undefined): Promise<vo
   return result.ok || result.field !== 'holderMasked' ? Promise.resolve() : Promise.reject(new Error(result.message));
 }
 
-function nextStepFor(detail: OwnershipReviewDetail, hasSubmission: boolean) {
+/** 修正建號項目的下一步（MIL-219 畫面段）。 */
+function rekeyNextStep(detail: OwnershipReviewDetail, rekey: AnchorRekeyReview | null) {
   const { item } = detail;
+  const tone = statusPresentation('ownershipItem', ownershipItemStatus(item)).tone;
+  if (item.status !== 'open') {
+    const step = REKEY_NEXT_STEP[rekeyResolution(item.resolution)];
+    return { tone, headline: step.headline, owner: step.owner, detail: step.detail };
+  }
+  if (!rekey) return { tone, headline: REKEY_NEXT_STEP.review.headline, owner: REKEY_NEXT_STEP.review.owner, detail: '讀不到這個項目的內容。請重新整理頁面。' };
+  if (!rekey.has_transcript) return { tone, ...REKEY_NEXT_STEP.awaitingTranscript };
+  if (rekey.blocker) return { tone, ...REKEY_NEXT_STEP.rejectOnly, detail: rekey.blocker_message ?? '核准被擋下，只能駁回。' };
+  return {
+    tone,
+    headline: REKEY_NEXT_STEP.review.headline,
+    owner: REKEY_NEXT_STEP.review.owner,
+    detail: `等待時間：${formatWaiting(item.waitingBusinessMs)}（只算週一到週五）。目標是 1 個工作日內完成核對。`,
+  };
+}
+
+function nextStepFor(detail: OwnershipReviewDetail, hasSubmission: boolean, rekey: AnchorRekeyReview | null) {
+  const { item } = detail;
+  if (item.type === 'anchor_rekey') return rekeyNextStep(detail, rekey);
   const status = ownershipItemStatus(item);
   const tone = statusPresentation('ownershipItem', status).tone;
   const waiting = `等待時間：${formatWaiting(item.waitingBusinessMs)}（只算週一到週五）。目標是 1 個工作日內完成核對。`;
   if (!hasSubmission) {
-    return { tone, headline: '審核修正建號', owner: '平台營運者', detail: '這個項目沒有謄本，審核動作尚未提供。' };
+    return { tone, headline: '這個項目沒有謄本送件', owner: '平台營運者', detail: '項目沒有送件資料，無法在這裡核對。' };
   }
   switch (status) {
     case 'pending':
@@ -436,17 +460,18 @@ function ResultPanel({ detail }: { detail: OwnershipReviewDetail }) {
   );
 }
 
-function Inner({ detail, conflict }: { detail: OwnershipReviewDetail; conflict: OwnershipConflictView | null }) {
+function Inner({ detail, conflict, rekey }: { detail: OwnershipReviewDetail; conflict: OwnershipConflictView | null; rekey: AnchorRekeyReview | null }) {
   const { item, submission } = detail;
   const conflictOpen = conflict?.status === 'open';
   const status = ownershipItemStatus(item);
   const open = item.status === 'open';
-  const step = nextStepFor(detail, submission !== null);
+  const isRekey = item.type === 'anchor_rekey';
+  const step = nextStepFor(detail, submission !== null, rekey);
 
   return (
     <DetailPage
       header={{
-        title: '出租權源核對',
+        title: isRekey ? REKEY_DESK_TITLE : '出租權源核對',
         tag: <StatusTag kind="ownershipItem" value={status} />,
         back: { href: '/desk', label: '返回審核台' },
       }}
@@ -473,9 +498,17 @@ function Inner({ detail, conflict }: { detail: OwnershipReviewDetail; conflict: 
         </Card>
       }
     >
-      {submission === null ? (
+      {isRekey ? (
+        rekey ? (
+          <RekeyReview detail={detail} rekey={rekey} />
+        ) : (
+          <Card size="small" title="比對資料">
+            <EmptyState description="讀不到這個修正建號項目的內容。請重新整理頁面，仍然失敗時請稍後再試。" />
+          </Card>
+        )
+      ) : submission === null ? (
         <Card size="small" title="比對資料">
-          <EmptyState description="這個項目沒有謄本送件。修正建號項目的審核動作尚未提供。" />
+          <EmptyState description="這個項目沒有謄本送件。" />
         </Card>
       ) : (
         <>
@@ -505,10 +538,19 @@ function Inner({ detail, conflict }: { detail: OwnershipReviewDetail; conflict: 
 
 // 沿用其他審核台面板的做法：自己包 AntApp，message 才吃得到主題
 // conflict 是項目的矛盾個案（MIL-225 畫面段二），由頁面在伺服器端載入。沒有個案時是 null 或不傳。
-export default function OwnershipReviewPanel({ detail, conflict = null }: { detail: OwnershipReviewDetail; conflict?: OwnershipConflictView | null }) {
+// rekey 是修正建號項目的內容（MIL-219 畫面段），只有 item.type 是 anchor_rekey 時載入。其他種類是 null 或不傳。
+export default function OwnershipReviewPanel({
+  detail,
+  conflict = null,
+  rekey = null,
+}: {
+  detail: OwnershipReviewDetail;
+  conflict?: OwnershipConflictView | null;
+  rekey?: AnchorRekeyReview | null;
+}) {
   return (
     <AntApp>
-      <Inner detail={detail} conflict={conflict} />
+      <Inner detail={detail} conflict={conflict} rekey={rekey} />
     </AntApp>
   );
 }

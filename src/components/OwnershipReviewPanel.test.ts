@@ -3,8 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { OwnershipReviewDetail } from '@/lib/ownership/desk';
-import type { OwnershipConflictView, OwnershipRosterReview } from '@/lib/types';
-import { OWNERSHIP_ROSTER_NOTICE } from '@/lib/ownership/messages';
+import type { AnchorRekeyReview, OwnershipConflictView, OwnershipRosterReview } from '@/lib/types';
+import { OWNERSHIP_ROSTER_NOTICE, REKEY_BLOCKER_MESSAGES } from '@/lib/ownership/messages';
 import { conflictView, draftRoster } from './ownership/conflict/test-fixtures';
 import OwnershipReviewPanel from './OwnershipReviewPanel';
 
@@ -165,5 +165,75 @@ describe('審核台核對面板：有矛盾個案', () => {
     expect(html).toContain('送出判定');
     expect(html).not.toContain('所有權部比對');
     expect(html).not.toContain('送出決定');
+  });
+});
+
+// 修正建號項目（MIL-219 畫面段）：審核台詳情依 item.type 換成核准與駁回。各狀態的細節在 ownership/RekeyReview.test.ts，這裡檢查整頁的接線。
+describe('審核台核對面板：修正建號項目', () => {
+  const rekeyDetail = (over: { status?: 'open' | 'resolved'; resolution?: string | null } = {}) => {
+    const status = over.status ?? 'open';
+    const base = detail({ open: status === 'open', held: false, roster: null });
+    return {
+      ...base,
+      item: { ...base.item, type: 'anchor_rekey' as const, status, resolution: over.resolution ?? null, resolvedAt: status === 'open' ? null : '2026-11-21T01:00:00Z' },
+      node: null,
+      submission: null,
+      fileUrl: '/api/desk/ownership/01JITEM000000000000000001/file',
+    } as OwnershipReviewDetail;
+  };
+  const rekey: AnchorRekeyReview = {
+    current_key: { city_code: 'F', town_code: '18', section_code: '0001', building_no: '00123', sub_no: '000' },
+    claimed_key: { city_code: 'F', town_code: '18', section_code: '0001', building_no: '00456', sub_no: '000' },
+    holder_masked: '王○明',
+    has_transcript: true,
+    transcript_file_name: 'new.pdf',
+    reject_reason: null,
+    blocker: null,
+    blocker_message: null,
+  };
+  const renderRekey = (d: OwnershipReviewDetail, r: AnchorRekeyReview | null) => renderToStaticMarkup(createElement(OwnershipReviewPanel, { detail: d, rekey: r }));
+  const squash = (x: string) => x.replace(/\s+/g, '');
+
+  it('開著：標題是審核修正建號，有核准與駁回，不再寫「審核動作尚未提供」', () => {
+    const html = renderRekey(rekeyDetail(), rekey);
+    expect(html).toContain('審核修正建號');
+    expect(html).not.toContain('尚未提供');
+    expect(squash(html)).toContain('<span>核准修正</span>');
+    expect(squash(html)).toContain('<span>駁回修正</span>');
+    expect(html).toContain('核對新謄本與申請的建號');
+    expect(html).not.toContain('送出判定');
+  });
+
+  it('核准被擋下：下一步寫只能駁回，核准鈕停用', () => {
+    const html = renderRekey(rekeyDetail(), { ...rekey, blocker: 'in_use', blocker_message: REKEY_BLOCKER_MESSAGES.in_use });
+    expect(html).toContain('這個項目只能駁回');
+    expect(html).toContain(REKEY_BLOCKER_MESSAGES.in_use);
+  });
+
+  it('還沒補傳新謄本：下一步等待申請人', () => {
+    const html = renderRekey(rekeyDetail(), { ...rekey, has_transcript: false, transcript_file_name: null, blocker: 'no_transcript', blocker_message: REKEY_BLOCKER_MESSAGES.no_transcript });
+    expect(html).toContain('等待申請人補傳新謄本');
+  });
+
+  it('已核准與已駁回：唯讀，顯示結果', () => {
+    const approved = renderRekey(rekeyDetail({ status: 'resolved', resolution: 'match' }), rekey);
+    expect(approved).toContain('已核准，物件的建號已更新');
+    expect(squash(approved)).not.toContain('<span>核准修正</span>');
+    const rejected = renderRekey(rekeyDetail({ status: 'resolved', resolution: 'mismatch' }), { ...rekey, reject_reason: '請確認謄本' });
+    expect(rejected).toContain('已駁回，物件的建號維持原樣');
+    expect(rejected).toContain('請確認謄本');
+  });
+
+  it('讀不到修正建號的內容：顯示說明，不出現決定的按鈕', () => {
+    const html = renderRekey(rekeyDetail(), null);
+    expect(html).toContain('讀不到這個修正建號項目的內容');
+    expect(squash(html)).not.toContain('<span>核准修正</span>');
+  });
+
+  it('出租權源項目的畫面不變：沒有核准與駁回修正', () => {
+    const html = render(detail({ open: true, held: false, roster: null }));
+    expect(html).toContain('出租權源核對');
+    expect(html).toContain('送出判定');
+    expect(squash(html)).not.toContain('<span>核准修正</span>');
   });
 });

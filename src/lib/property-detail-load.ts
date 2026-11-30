@@ -1,7 +1,7 @@
 import { authorize, bindAccessContext, checkAccess, Forbidden } from './authorize';
 import { listAvailableCaseKinds, listCaseSummaries, type CaseSummary } from './case-store';
 import { requestContext } from './current-request-context';
-import { getPropertyOwnership } from './ownership';
+import { getPropertyOwnership, getRekeyState } from './ownership';
 import { getPropertyRoster } from './ownership/roster-repository';
 import type { BrokerChoice } from './practitioner-assignment/broker-choice';
 import { loadBrokerChoice } from './practitioner-assignment/broker-guard';
@@ -9,7 +9,7 @@ import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
 import { getProperty, listSiblingUnits } from './properties';
 import { toDbContext, type OrgKind } from './request-context';
-import type { Property, PropertyCaseKind, PropertyOwnership, PropertyOwnershipRoster, SiblingUnit } from './types';
+import type { Property, PropertyAnchorRekey, PropertyCaseKind, PropertyOwnership, PropertyOwnershipRoster, SiblingUnit } from './types';
 
 // 物件詳情的資料載入（MIL-177、MIL-209）。詳情頁在 server component 呼叫它，client component 只管畫面與操作。
 // 讀的資料與原本詳情頁打的三支 GET API 相同：物件、同一個物件下的租賃單位、出租權源文件的核對狀態。
@@ -37,6 +37,11 @@ export interface PropertyDetailData {
   orgKind: OrgKind;
   /** 居間選項的狀態（MIL-200）。建約精靈第一步用它決定居間選項顯示、不能選或可選，與草稿續編的 brokerChoice 同一個來源。 */
   brokerChoice: BrokerChoice;
+  /**
+   * 最新一筆修正建號的狀態（MIL-219 畫面段，與 GET /api/properties/[id]/anchor-key 的 rekey 相同）。
+   * 只給已成立的物件：登錄申請不載入，所有權已變更的物件不顯示。沒送過修正是 status 為 none，讀不到是 null。
+   */
+  rekey?: PropertyAnchorRekey | null;
 }
 
 export type PropertyDetailLoad =
@@ -74,7 +79,8 @@ export async function loadPropertyDetail(id: string): Promise<PropertyDetailLoad
       const availableCaseKinds =
         rc.orgKind === 'platform' || property.archived_at ? [] : await listAvailableCaseKinds(tx, { orgId: rc.orgId, orgKind: rc.orgKind }, property);
       const brokerChoice = await loadBrokerChoice(tx, rc.orgKind);
-      return { property, units, ownership, roster, cases, availableCaseKinds, orgKind: rc.orgKind, brokerChoice };
+      const rekey = property.stage === 'property' ? await getRekeyState(tx, id) : null;
+      return { property, units, ownership, roster, cases, availableCaseKinds, orgKind: rc.orgKind, brokerChoice, rekey };
     });
     if (read === 'registration') return { kind: 'registration' };
     return read ? { kind: 'ok', ...read } : { kind: 'not_found' };
