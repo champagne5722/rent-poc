@@ -69,9 +69,9 @@ describe('結束此案件', () => {
     mockFetch(409, { error: '委託管理仍然有效，案件由業者處理，不能結束', code: 'mandate_still_valid' });
     const valid = await postRelease(CASE_ID);
     expect(!valid.ok && valid.message).toBe('委託仍然有效，由業者照常處理。');
-    mockFetch(409, { error: '案件必須在生效中或退租中，才能結束', code: 'wrong_state' });
+    mockFetch(409, { error: '案件目前的狀態不能結束', code: 'wrong_state' });
     const wrong = await postRelease(CASE_ID);
-    expect(!wrong.ok && wrong.message).toContain('案件必須在生效中或退租中');
+    expect(!wrong.ok && wrong.message).toContain('案件目前的狀態不能結束');
   });
 
   it('404 與網路失敗', async () => {

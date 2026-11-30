@@ -109,6 +109,77 @@ describe('caseNextStep', () => {
     });
   });
 
+  describe('委託管理生效中的說明依「終止委託」區段而定（MIL-257 附帶小修）', () => {
+    const mgmt = (canTerminateMandate?: boolean) => caseNextStep({ state: 'active', isHost: true, hasCurrentContract: true, caseKind: 'management', canTerminateMandate });
+
+    it('看得到區段：說明提「終止委託」，標題不變', () => {
+      const step = mgmt(true);
+      expect(step.headline).toBe('委託進行中');
+      expect(step.detail).toBe('要終止委託時，使用本頁的「終止委託」。');
+    });
+
+    it('看不到區段（false 或沒傳）：標題不變，說明是沒有待辦事項', () => {
+      for (const flag of [false, undefined]) {
+        const step = mgmt(flag);
+        expect(step.headline, String(flag)).toBe('委託進行中');
+        expect(step.detail, String(flag)).toBe('沒有待辦事項。');
+      }
+    });
+
+    it('其他合約種類的文字不受影響', () => {
+      for (const caseKind of ['lease', 'master_lease', 'sublease'] as const) {
+        const on = caseNextStep({ state: 'active', isHost: true, hasCurrentContract: true, caseKind, canTerminateMandate: true });
+        const off = caseNextStep({ state: 'active', isHost: true, hasCurrentContract: true, caseKind, canTerminateMandate: false });
+        expect(on, caseKind).toEqual(off);
+      }
+    });
+  });
+
+  describe('包租案件的屋主（MIL-257）', () => {
+    const owner = (masterLeaseRelease: Parameters<typeof caseNextStep>[0]['masterLeaseRelease'], state: CaseState = 'active', isHost = false, caseKind: Parameters<typeof caseNextStep>[0]['caseKind'] = 'master_lease') =>
+      caseNextStep({ state, isHost, hasCurrentContract: true, caseKind, masterLeaseRelease });
+
+    it('ok：租期已屆滿，說明指向結束此案件，負責人是屋主', () => {
+      for (const state of ['active', 'move_out', 'settling'] as const) {
+        const step = owner('ok', state);
+        expect(step.headline, state).toBe('租期已屆滿');
+        expect(step.detail, state).toBe('可以按下方的「結束此案件」記錄案件結束。');
+        expect(step.owner, state).toBe('屋主');
+        expect(step.linkToContract, state).toBe(false);
+      }
+    });
+
+    it('sublease_in_progress：等業者處理轉租案件，說明不帶轉租細節', () => {
+      const step = owner('sublease_in_progress');
+      expect(step.headline).toBe('等業者處理轉租案件');
+      expect(step.detail).toBe('這個物件還有進行中的轉租案件。請等業者處理轉租案件後再結束。');
+      expect(step.owner).toBe('主辦組織');
+    });
+
+    it('term_not_ended、null 與沒傳：照現在的文字', () => {
+      const plain = caseNextStep({ state: 'active', isHost: false, hasCurrentContract: true, caseKind: 'master_lease' });
+      expect(plain.headline).toBe('租期進行中');
+      expect(owner('term_not_ended')).toEqual(plain);
+      expect(owner(null)).toEqual(plain);
+      expect(owner(undefined)).toEqual(plain);
+    });
+
+    it('主辦組織（業者）的文字不動，即使帶了旗標', () => {
+      for (const flag of ['ok', 'sublease_in_progress'] as const) {
+        expect(owner(flag, 'active', true)).toEqual(caseNextStep({ state: 'active', isHost: true, hasCurrentContract: true, caseKind: 'master_lease' }));
+      }
+    });
+
+    it('其他合約種類與其他狀態的文字不動', () => {
+      for (const caseKind of ['lease', 'sublease', 'management'] as const) {
+        expect(owner('ok', 'active', false, caseKind), caseKind).toEqual(caseNextStep({ state: 'active', isHost: false, hasCurrentContract: true, caseKind }));
+      }
+      for (const state of ALL_STATES.filter((s) => s !== 'active' && s !== 'move_out' && s !== 'settling')) {
+        expect(owner('ok', state), state).toEqual(caseNextStep({ state, isHost: false, hasCurrentContract: true, caseKind: 'master_lease' }));
+      }
+    });
+  });
+
   describe('委託已結束（MIL-246 畫面段）', () => {
     const ended = (state: CaseState, isHost: boolean) => caseNextStep({ state, isHost, hasCurrentContract: true, mandateEnded: true });
 

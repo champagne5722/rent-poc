@@ -33,6 +33,11 @@ export const CASE_RELEASE_TEXT = {
   hostLead: `業者不能再處理這個案件。屋主按「${RELEASE_ACTION_LABEL}」後，案件結案。`,
   hostAdmin: '屋主不上線時，管理員也能結束。',
   hostStaff: '只有管理員能代屋主結束。',
+  /** 包租案件屋主頁的說明與確認視窗（MIL-257）。租期屆滿、沒有進行中的轉租時才能結束，兩個不能結束的原因只寫原因。 */
+  masterLeaseReady: '包租合約的租期已經屆滿，這個物件也沒有進行中的轉租案件。你能在這裡記錄案件已經結束。',
+  masterLeaseConfirmBody: '結束後案件變成唯讀，不能復原。房屋的返還、款項與押金的交付在系統外處理。',
+  masterLeaseTermNotEnded: '包租合約的租期還沒有屆滿。租期最後一天的隔天起才能結束案件。',
+  masterLeaseSubleaseInProgress: '這個物件還有進行中的轉租案件。請等業者處理轉租案件後再結束。',
   submit: RELEASE_ACTION_LABEL,
   confirmTitle: RELEASE_ACTION_LABEL,
   /** 確認視窗寫明後果：唯讀、不能復原、點交與款項在系統外。 */
@@ -58,11 +63,16 @@ export function terminateErrorText(status: number, code: string | null, serverMe
 
 const RELEASE_FALLBACK = '結束失敗，請稍後再試。';
 
-/** 結束失敗的固定文字。`mandate_still_valid` 與 `wrong_state` 是兩個 409，各有固定文字。 */
+/**
+ * 結束失敗的固定文字。route 的 409 有四個碼，各有固定文字：
+ * `mandate_still_valid`（代管租賃）、`master_lease_term_not_ended` 與 `sublease_in_progress`（包租，MIL-257）、`wrong_state`。
+ */
 export function releaseErrorText(status: number, code: string | null): string {
   if (status === 0) return '網路連線失敗，請檢查連線後再試。';
   if (status === 409 && code === 'mandate_still_valid') return '委託仍然有效，由業者照常處理。';
-  if (status === 409 && code === 'wrong_state') return '案件必須在生效中或退租中，才能結束。請重新整理頁面確認案件狀態。';
+  if (status === 409 && code === 'master_lease_term_not_ended') return CASE_RELEASE_TEXT.masterLeaseTermNotEnded;
+  if (status === 409 && code === 'sublease_in_progress') return CASE_RELEASE_TEXT.masterLeaseSubleaseInProgress;
+  if (status === 409 && code === 'wrong_state') return '案件目前的狀態不能結束。請重新整理頁面確認案件狀態。';
   if (status === 404 || status === 403) return '找不到這個案件，或你沒有結束案件的權限。';
   return RELEASE_FALLBACK;
 }

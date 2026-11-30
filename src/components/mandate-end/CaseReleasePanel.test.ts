@@ -37,6 +37,38 @@ function render(view: NonNullable<ReleaseView>, patch: Partial<ReleaseSubmit> = 
   return renderToStaticMarkup(createElement(AntApp, null, createElement(CaseReleasePanelBody, { view, submit: { ...idle, ...patch } })));
 }
 
+describe('包租案件的屋主頁（MIL-257）', () => {
+  it('能結束：寫說明，有「結束此案件」按鈕，確認視窗內文是包租的版本', () => {
+    const html = render({ mode: 'owner_master_lease', blocked: null });
+    expect(html).toContain('包租合約的租期已經屆滿，這個物件也沒有進行中的轉租案件。你能在這裡記錄案件已經結束。');
+    expect(html).toContain('>結束此案件</button>');
+    const body = html.match(/data-body="([^"]*)"/)?.[1] ?? '';
+    expect(body).toBe('結束後案件變成唯讀，不能復原。房屋的返還、款項與押金的交付在系統外處理。');
+    expect(html).toContain('data-danger="true"');
+    expect(html).not.toContain(CASE_RELEASE_TEXT.ownerLead);
+    expect(html).not.toContain(CASE_RELEASE_TEXT.hostBadge);
+  });
+
+  it('租期未屆滿：只寫原因，沒有按鈕', () => {
+    const html = render({ mode: 'owner_master_lease', blocked: 'term_not_ended' });
+    expect(html).toContain('包租合約的租期還沒有屆滿。租期最後一天的隔天起才能結束案件。');
+    expect(html).not.toContain('data-confirm');
+    expect(html).not.toContain('<button');
+  });
+
+  it('有進行中的轉租：只寫原因，沒有按鈕，不帶轉租細節', () => {
+    const html = render({ mode: 'owner_master_lease', blocked: 'sublease_in_progress' });
+    expect(html).toContain('這個物件還有進行中的轉租案件。請等業者處理轉租案件後再結束。');
+    expect(html).not.toContain('data-confirm');
+    expect(html).not.toContain('<button');
+  });
+
+  it('失敗文字照樣顯示', () => {
+    const html = render({ mode: 'owner_master_lease', blocked: null }, { failure: '這個物件還有進行中的轉租案件。請等業者處理轉租案件後再結束。' });
+    expect(html).toContain('請等業者處理轉租案件後再結束');
+  });
+});
+
 describe('屋主頁', () => {
   const html = render({ mode: 'owner' });
 

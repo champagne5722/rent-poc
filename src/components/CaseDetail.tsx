@@ -68,6 +68,17 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   const { case: record } = detail;
   const canEdit = !readOnly && detail.isHost && detail.canManageMembers;
   const showLedger = detail.isHost || readOnly;
+  // 終止委託與結束此案件（MIL-245、MIL-246、MIL-257）：顯示條件集中在 mandate-end-view。屋主頁的 readOnly 不擋這兩區，只看權限
+  const endView: MandateEndViewInput = {
+    caseKind: record.caseKind,
+    businessType: record.businessType,
+    state: record.state,
+    isHost: detail.isHost,
+    canTerminate: detail.canTerminate,
+    canRelease: detail.canRelease,
+    mandateEnded: detail.mandateEnded,
+    masterLeaseRelease: detail.masterLeaseRelease,
+  };
   // 前往物件（MIL-263 段二）：只給主辦組織的後台頁。屋主端（readOnly）沒有物件頁，所以不傳物件 ID
   const next = caseNextStep({
     state: record.state,
@@ -77,6 +88,8 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
     caseKind: record.caseKind,
     businessType: record.businessType,
     propertyId: readOnly ? null : record.propertyId,
+    masterLeaseRelease: detail.masterLeaseRelease,
+    canTerminateMandate: showTerminatePanel(endView),
   });
   // 案件在這一頁進入結算中時，把焦點移到結算區段的標題。第一次載入不搶焦點（MIL-263 段二）
   const settlementTitleRef = useRef<HTMLSpanElement>(null);
@@ -85,16 +98,6 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
     if (previousState.current !== record.state && record.state === 'settling') settlementTitleRef.current?.focus();
     previousState.current = record.state;
   }, [record.state]);
-  // 終止委託與結束此案件（MIL-245、MIL-246）：顯示條件集中在 mandate-end-view。屋主頁的 readOnly 不擋這兩區，只看權限
-  const endView: MandateEndViewInput = {
-    caseKind: record.caseKind,
-    businessType: record.businessType,
-    state: record.state,
-    isHost: detail.isHost,
-    canTerminate: detail.canTerminate,
-    canRelease: detail.canRelease,
-    mandateEnded: detail.mandateEnded,
-  };
   const releaseView = releasePanelView(endView);
   // 放棄案件（MIL-253）：草稿的按鈕與簽署中的順序說明。條件在 POST /abandon 再判定一次
   const abandonView = abandonPanelView({ state: record.state, isHost: detail.isHost, readOnly, canAbandon: detail.canAbandon, abandonNeedsWithdraw: detail.abandonNeedsWithdraw });
