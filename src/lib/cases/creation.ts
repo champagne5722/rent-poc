@@ -1,4 +1,4 @@
-// 案件建立（ADR-0023 決議 1、4、5，ADR-0024 決議 2 到 4，ADR-0030 決議 1、3、5）。
+// 案件建立（ADR-0023 決議 1、4、5，ADR-0030 決議 1、3、5）。
 // 四種案件的主辦組織規則在這裡：租賃、委託管理、包租、轉租。案件種類的用詞見 case-kind.ts。
 // 只有租賃案件有業務類型（自管、代管）。包租、轉租與委託管理案件的業務類型是 null。
 // 純函式，沒有 I/O。事實由呼叫端查好傳入，這裡只判斷「能不能建」與「建出什麼」。
@@ -32,12 +32,6 @@ export const PRACTICE_CATEGORY_FOR_CASE_KIND = {
 
 /** 各組織種類在「建立新租賃案件」時允許的業務類型（ADR-0023 決議 1）。包租與轉租案件沒有業務類型，不在這張表內。 */
 export const NEW_LEASE_BUSINESS_TYPES: Record<OrgKind, readonly BusinessType[]> = {
-  owner: ['self_managed'],
-  practice: ['managed'],
-};
-
-/** 接收方在「建立後繼案件」時允許的業務類型。移交只適用代管，結果是改派新受託人或交回屋主（ADR-0024 決議 1、2）。 */
-export const SUCCESSOR_BUSINESS_TYPES: Record<OrgKind, readonly BusinessType[]> = {
   owner: ['self_managed'],
   practice: ['managed'],
 };
@@ -126,36 +120,7 @@ export interface NewManagementCaseInput {
   practice: PracticeFacts | null;
 }
 
-/** 可以有後繼案件的案件種類。移交只適用租賃案件（ADR-0024 決議 1）。 */
-const SUCCESSOR_CASE_KINDS: readonly NewLeaseCaseKind[] = ['lease'];
-
-function isSuccessorCaseKind(kind: StatutoryCaseKind): kind is NewLeaseCaseKind {
-  return (SUCCESSOR_CASE_KINDS as readonly string[]).includes(kind);
-}
-
-/** 移交生效時，接收方組織建立後繼案件（ADR-0024 決議 2 到 4）。 */
-export interface SuccessorCaseInput {
-  type: 'successor_lease';
-  caseId: string;
-  /** 與舊案件相同（ADR-0013 決議 9）。 */
-  rentalUnitId: string;
-  predecessorCaseId: string;
-  /**
-   * 原案件的案件種類。後繼案件沿用它（ADR-0030 決議 2，MIL-198）。
-   * 移交只適用租賃代管案件（ADR-0024 決議 1），所以只接受租賃案件。其他種類被擋下。
-   */
-  predecessorCaseKind: StatutoryCaseKind;
-  handoverId: string;
-  receiverOrg: HostOrg;
-  businessType: BusinessType;
-  /** 接收方案件的出租人：代管是屋主，改自管時是屋主本人。 */
-  lessorPartyId: string;
-  /** 舊案件的承租人與共同承租人，承接原合約，所以一併帶過來。 */
-  lesseePartyIds: readonly string[];
-  coLesseePartyIds: readonly string[];
-}
-
-export type CaseCreationInput = NewLeaseCaseInput | NewManagementCaseInput | SuccessorCaseInput;
+export type CaseCreationInput = NewLeaseCaseInput | NewManagementCaseInput;
 
 interface NewCaseBase {
   id: string;
@@ -196,7 +161,6 @@ export interface NewCaseMember {
 
 export type CreationBlockCode =
   | 'business_type_not_allowed'
-  | 'case_kind_not_allowed'
   | 'host_org_not_allowed'
   | 'practice_entity_not_verified'
   | 'no_signable_manager'
@@ -216,7 +180,6 @@ export type CaseCreationResult =
   | { ok: false; reasons: CreationBlockReason[] };
 
 const MESSAGES: Record<CreationBlockCode, string> = {
-  case_kind_not_allowed: '移交只適用租賃案件。後繼案件沿用原案件的案件種類，其他種類的案件不得建立後繼案件。',
   business_type_not_allowed:
     '這個組織不得建立這種業務類型的案件。屋主組織只得建自管，執業主體組織只得建代管。包租案件、轉租案件與委託管理案件沒有業務類型。',
   host_org_not_allowed: '這個組織不得建立這種案件。委託管理案件、包租案件與轉租案件只得由執業主體組織建立。',
@@ -237,8 +200,6 @@ export function decideCaseCreation(input: CaseCreationInput, now: Date): CaseCre
       return decideNewLease(input, now);
     case 'new_management':
       return decideNewManagement(input, now);
-    case 'successor_lease':
-      return decideSuccessor(input, now);
   }
 }
 
@@ -362,57 +323,6 @@ function practiceBlockCodes(practice: PracticeFacts | null): CreationBlockCode[]
   if (practice?.entityStatus !== 'verified') codes.push('practice_entity_not_verified');
   if (!practice?.hasSignableManager) codes.push('no_signable_manager');
   return codes;
-}
-
-function decideSuccessor(input: SuccessorCaseInput, now: Date): CaseCreationResult {
-  const codes: CreationBlockCode[] = [];
-  const { receiverOrg, businessType } = input;
-
-  // 委託是否有效、接收方是否已驗證，由移交的擋下條件負責（ADR-0024 決議 12），這裡不重查
-  if (!isSuccessorCaseKind(input.predecessorCaseKind)) codes.push('case_kind_not_allowed');
-  if (!SUCCESSOR_BUSINESS_TYPES[receiverOrg.kind].includes(businessType)) codes.push('business_type_not_allowed');
-  if ([input.lessorPartyId, ...input.lesseePartyIds, ...input.coLesseePartyIds].some(isBlank)) {
-    codes.push('invalid_party');
-  }
-
-  if (codes.length > 0 || !isSuccessorCaseKind(input.predecessorCaseKind)) return blocked(codes);
-
-  const members: NewCaseMember[] = [{ partyId: input.lessorPartyId, relation: 'lessor' }];
-  const lessees = new Set(input.lesseePartyIds);
-  for (const partyId of lessees) members.push({ partyId, relation: 'lessee' });
-  // 同一人同時在兩份清單時，只留承租人身分
-  for (const partyId of new Set(input.coLesseePartyIds)) {
-    if (!lessees.has(partyId)) members.push({ partyId, relation: 'co_lessee' });
-  }
-
-  return {
-    ok: true,
-    case: {
-      kind: 'lease',
-      id: input.caseId,
-      orgId: receiverOrg.orgId,
-      // 後繼案件直接生 active（ADR-0024 決議 4），因為承接的是已生效的租約
-      state: 'active',
-      stateVersion: 0,
-      currentContractId: null,
-      caseKind: input.predecessorCaseKind,
-      businessType,
-      rentalUnitId: input.rentalUnitId,
-      linkedMandateCaseId: null,
-      linkedMasterLeaseCaseId: null,
-      predecessorCaseId: input.predecessorCaseId,
-      handoverId: input.handoverId,
-    },
-    members,
-    event: buildCaseEvent('succeeded', now, {
-      kind: 'lease',
-      caseKind: input.predecessorCaseKind,
-      businessType,
-      rentalUnitId: input.rentalUnitId,
-      predecessorCaseId: input.predecessorCaseId,
-      handoverId: input.handoverId,
-    }),
-  };
 }
 
 function blocked(codes: CreationBlockCode[]): CaseCreationResult {

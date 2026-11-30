@@ -69,7 +69,7 @@ const SIGNATURE_FIELDS: SignatureField[] = [
  */
 async function draftOn(propertyId: string | null): Promise<string> {
   const seedProperty = await createVerifiedProperty(kit);
-  const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: seedProperty }) }));
+  const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: seedProperty, case_kind: 'lease' }) }));
   const id = (await json(created)).data.id as string;
   const saved = await PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }) }), ctx(id));
   expect(saved.status).toBe(200);

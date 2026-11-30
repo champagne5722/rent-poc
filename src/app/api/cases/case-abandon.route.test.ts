@@ -141,7 +141,7 @@ async function selfManagedDraft(): Promise<Draft> {
   );
   const propertyId = (await json(propertyRes)).data.id;
   await verifyProperty(kit, propertyId);
-  const res = await postContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId }) }));
+  const res = await postContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   expect(res.status).toBe(201);
   const contractId = (await json(res)).data.id as string;
   expect((await putContract(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }), ids(contractId))).status).toBe(200);

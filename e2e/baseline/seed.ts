@@ -101,7 +101,7 @@ export async function seedOwner(page: Page, browser: Browser): Promise<Partial<O
   });
   world.readyDraftId = await step('合約：草稿（欄位齊全）', () => seedSendableDraft(page, c.id));
   world.bareDraftId = await step('合約：草稿（只有物件）', async () => {
-    const response = await page.request.post('/api/contracts', { data: { property_id: d.id } });
+    const response = await page.request.post('/api/contracts', { data: { property_id: d.id, case_kind: 'lease' } });
     return ((await ok(response, '建立草稿')) as { data: { id: string } }).data.id;
   });
 
@@ -267,10 +267,12 @@ export async function seedMasterLease(practice: Page, browser: Browser): Promise
   const created = await step('包租：物件', () => seedVerifiedProperty(practice, browser, '包租示範物件', '台北市中山區南京東路二段 50 號 6 樓'));
   if (!created) return { masterLeaseContractId: null, masterLeaseDraftId: null };
 
+  // 包租案件必須帶已接受的住宅包租申請（MIL-211）。E2E 暫停中，這裡先是 null，恢復時改成走申請流程取得
+  const masterLeaseRequestId: string | null = null;
   const build = async (label: string, send: boolean): Promise<string | null> => {
     const id = await step(`包租：${label}建立`, async () => {
       const response = await practice.request.post('/api/contracts', {
-        data: { property_id: created.id, routing: { businessType: 'master_lease', lesseeIsMasterLessor: false, brokerMediated: false } },
+        data: { property_id: created.id, case_kind: 'master_lease', request_id: masterLeaseRequestId, routing: { brokerMediated: false } },
       });
       return ((await ok(response, '建立包租草稿')) as { data: { id: string } }).data.id;
     });

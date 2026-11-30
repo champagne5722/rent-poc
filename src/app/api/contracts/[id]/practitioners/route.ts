@@ -31,7 +31,7 @@ import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
 //
 // 簽章人員只從自家組織指派（MIL-200，ADR-0029 決議 3）：登錄只回自家組織的人，別的組織的 ID 與不存在的 ID 回應相同。
 // 回傳的選項只有姓名，不含 email。當事人簽署人的真實 email 由 PUT 在伺服端補進合約欄位，不經過瀏覽器。
-// 合約掛在案件下時，指派存成案件成員（需要 case_member.manage）；沒有案件的舊合約仍存在合約的指派表（包租與轉租的舊路徑已在 MIL-211 資料段二乙關閉，自管租賃的舊路徑與既有合約仍用這張表，留給 MIL-235 剩下的項目）。
+// 合約掛在案件下時，指派存成案件成員（需要 case_member.manage）；沒有案件的舊合約仍存在合約的指派表（舊建約路徑已全部關閉：MIL-211 資料段二乙關包租與轉租，MIL-235 關自管租賃。只有路徑關閉前建立的合約仍用這張表）。
 
 /** 呼叫者的組織種類。要在交易外讀：請求脈絡自己會開交易查 session，不能巢狀在 `inOrgTx` 裡（ADR-0012 決議 10）。 */
 async function callerOrgKind(): Promise<OrgKind> {

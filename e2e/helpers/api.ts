@@ -141,7 +141,7 @@ const SIGNATURE_FIELDS = [
 
 /** 建立一份草稿，只帶物件，其餘欄位維持預設。 */
 export async function seedDraft(page: Page, propertyId: string): Promise<string> {
-  const response = await page.request.post('/api/contracts', { data: { property_id: propertyId } });
+  const response = await page.request.post('/api/contracts', { data: { property_id: propertyId, case_kind: 'lease' } });
   if (!response.ok()) throw new Error(`建立合約草稿失敗：${response.status()} ${await response.text()}`);
   return ((await response.json()) as { data: { id: string } }).data.id;
 }

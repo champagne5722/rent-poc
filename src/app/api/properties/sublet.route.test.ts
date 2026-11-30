@@ -339,7 +339,7 @@ describe('DELETE /api/properties/[id]（刪除或封存）', () => {
     expect((await get(id)).name).toBe('大安區溫馨兩房');
 
     const contract = await createContractRoute(
-      new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: id }) }),
+      new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: id, case_kind: 'lease' }) }),
     );
     expect(contract.status).toBe(409);
     expect(await json(contract)).toEqual({ error: '物件已封存，不能建立合約' });
