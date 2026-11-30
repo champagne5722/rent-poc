@@ -70,6 +70,7 @@ export const AUDIT_ACTIONS = [
   'co_owner_consent.reject', // MIL-227 資料段二甲：營運者退回，同上。payload 只放合約 ID、種類與固定的原因碼，不放任何文字
   'co_owner_consent.end', // MIL-227 資料段二甲：營運者記錄共有人撤回同意，同上。payload 只放合約 ID、固定的原因碼與合約狀態
   'request.create', // MIL-206：業者產生申請連結，寫在業者的鏈。payload 只放申請 ID、種類與是否有代填資料，不放碼與代填內容
+  'request.link_reissue', // GitHub #253：業者重新產生一般申請的連結，寫在業者的鏈。payload 是空的：不放新碼與舊碼
   'request.claim', // MIL-206：屋主組織第一次綁定連結，寫在屋主的鏈。業者的鏈沒有這筆事件
   'request.confirm_draft', // MIL-206：屋主確認業者代填的資料，寫在屋主的鏈。payload 放申請 ID、租賃單位 ID 與是否轉入謄本
   'request.submit', // MIL-206：屋主送出申請，寫在屋主的鏈。payload 放申請 ID 與租賃單位數量

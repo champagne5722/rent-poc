@@ -36,6 +36,7 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
           request={result.request}
           isAdmin={result.isAdmin}
           canDraft={result.canDraft}
+          canReissueLink={result.canReissueLink}
           candidates={result.candidates}
           managerName={result.managerName}
           managerCertificateNo={result.managerCertificateNo}

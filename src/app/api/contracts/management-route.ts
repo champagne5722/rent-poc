@@ -1,5 +1,5 @@
 import { authorize } from '@/lib/authorize';
-import { attachContract, CaseCreationBlocked, createManagementCase, loadPracticeEligibility } from '@/lib/case-store';
+import { attachContract, CaseCreationBlocked, createManagementCase, loadPracticeEligibility, notifyMandatorToFillContact } from '@/lib/case-store';
 import { practiceFactsFor } from '@/lib/cases';
 import { createContract } from '@/lib/contracts';
 import { loadManagementPlatformData } from '@/lib/management-platform';
@@ -23,7 +23,7 @@ import type { ManagementContractFields } from '@/lib/types';
 //   `request_id` 格式錯誤、不存在、別的組織的、已結束、已失效，回應逐位元相同（409 `source_request_invalid`）。
 // - 委託人（甲方）由申請帶入，呼叫端不能指定。只支援自然人的委託人（主控決定）。
 // - 委託標的清單由申請涵蓋的租賃單位帶入，範圍先留空，由業者在擬約時勾選。
-// - 案件、成員、合約、清單與稽核事件同一個交易。被擋下時什麼都沒寫。
+// - 案件、成員、合約、清單、稽核事件與給屋主的「請填資料」通知同一個交易。被擋下時什麼都沒寫。
 
 /** 舊的建立方式（`contract_type: 'management'`，沒有申請）已關閉。 */
 export const MANAGEMENT_LEGACY_PATH_CLOSED_CODE = 'management_requires_request';
@@ -85,6 +85,8 @@ export async function createManagementFromRequest(input: { contract_type?: unkno
     const contractId = await createContract(tx, { property_id: null, fields, contract_type: 'management', case_id: created.caseId });
     await attachContract(tx, created.caseId, contractId, { actor: { partyId: rc.partyId } });
     await replaceMandateItems(tx, contractId, items);
+    // 委託人的戶籍地址、通訊地址與聯絡電話只由委託人自己填：通知屋主去填（#252）。代辦申請的屋主沒有能登入的帳號，函式不通知
+    await notifyMandatorToFillContact(tx, created.caseId);
     return jsonOk({ data: { id: contractId, case_id: created.caseId, case_kind: 'management' } }, { status: 201 });
   });
 }

@@ -10,6 +10,7 @@ import NextStep from '@/components/page/NextStep';
 import SettingsSection from '@/components/page/SettingsSection';
 import StatusTag from '@/components/StatusTag';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
+import { requestLinkUrl } from '@/lib/mandate-requests/view';
 import { draftState, DRAFT_STATE_TEXT, managementEntry, showUnitsSection } from '@/lib/mandate-requests/practice-detail';
 import {
   canEndRequest,
@@ -29,6 +30,7 @@ import {
 } from '@/lib/mandate-requests/view';
 import type { MandateManagerCandidate, PracticeMandateRequest, PracticeRequestCase, PracticeRequestPrincipal, PracticeRequestUnitMark } from '@/lib/types';
 import { DraftFailureAlert, ManagementDraftButton, useManagementDraft } from './DraftContractEntry';
+import RequestLinkPanel from './RequestLinkPanel';
 import RequestPartiesSection from './RequestPartiesSection';
 import RequestUnitsSection from './RequestUnitsSection';
 import styles from './mandate-requests.module.css';
@@ -42,6 +44,9 @@ import styles from './mandate-requests.module.css';
 // 擬約入口在「下一步」的主要動作：委託管理申請一顆「擬定委託管理合約」，已有案件時改成「前往案件」；
 // 住宅包租申請逐租賃單位一列，入口在「受託的租賃單位」。讀不到委託人（屋主還沒同意資料告知）時擬約停用，viewer 不能擬約也看不到委託人。
 // 已接受時，組織管理員另有「結束申請」。其他角色只看到說明。
+// 待屋主確認時，admin 與 staff 在「下一步」有「重新產生連結」（GitHub #253）：連結只在產生的當下顯示，弄丟時用它。
+// 重新產生後舊連結立刻失效，新連結放在記憶體，只顯示這一次。按鈕只看申請的狀態（待屋主確認），
+// 不看屋主有沒有打開或綁定連結，所以畫面不會透露這些。屋主送出後這顆按鈕消失。
 // 狀態一律用 API 回傳的 status，這裡不算日期。
 
 export interface PracticeRequestDetailProps {
@@ -62,6 +67,8 @@ export interface PracticeRequestDetailProps {
   principal: PracticeRequestPrincipal;
   /** 業者自己主辦、來源是這份申請的案件。 */
   cases: PracticeRequestCase[];
+  /** 身分能重新產生連結（admin、staff，動作 request.reissue_link）。viewer 不放按鈕。預設 false。 */
+  canReissueLink?: boolean;
 }
 
 interface ApiResult {
@@ -69,6 +76,21 @@ interface ApiResult {
   error?: string;
   code?: string;
 }
+
+interface ReissueResult {
+  data?: { id: string; link_path: string; link_expires_at: string };
+  error?: string;
+  code?: string;
+}
+
+/** 重新產生後的新連結。只放記憶體，離開頁面或重新整理就沒有。 */
+interface IssuedLink {
+  url: string;
+  expiresAt: string;
+}
+
+const REISSUE_CONFIRM_TEXT = '重新產生後，舊連結立刻失效。新連結只顯示一次。';
+const REISSUE_HINT_TEXT = '平台沒有保存連結本身，看不到舊連結。手上沒有連結時，請重新產生。';
 
 // antd 的 message 與 modal 要在 App 底下才能用，AppConfigProvider 沒有包，各元件自己包一層（同 OwnerRequestFlow）
 export default function PracticeRequestDetail(props: PracticeRequestDetailProps) {
@@ -79,7 +101,18 @@ export default function PracticeRequestDetail(props: PracticeRequestDetailProps)
   );
 }
 
-function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, managerName, canDraft, managerCertificateNo, unitMarks, principal, cases }: PracticeRequestDetailProps) {
+function PracticeRequestDetailBody({
+  request: initial,
+  isAdmin,
+  candidates,
+  managerName,
+  canDraft,
+  managerCertificateNo,
+  unitMarks,
+  principal,
+  cases,
+  canReissueLink = false,
+}: PracticeRequestDetailProps) {
   const { message, modal } = AntApp.useApp();
   const router = useRouter();
   const [request, setRequest] = useState(initial);
@@ -92,6 +125,7 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState<'accept' | 'decline' | 'end' | null>(null);
   const [acceptError, setAcceptError] = useState<string | null>(null);
+  const [issued, setIssued] = useState<IssuedLink | null>(null);
   const draft = useManagementDraft(request.id);
 
   const step = practiceNextStep(request);
@@ -162,6 +196,33 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
     });
   };
 
+  // 重新產生連結。失敗時顯示固定訊息。狀態已改變（屋主剛送出、連結剛失效）時重新載入，畫面才不會留著不能按的按鈕。
+  const reissueLink = async () => {
+    try {
+      const res = await fetch(`/api/mandate-requests/${encodeURIComponent(request.id)}/link`, { method: 'POST' });
+      const json = (await res.json().catch(() => ({}))) as ReissueResult;
+      if (!res.ok || !json.data) {
+        if (json.code === 'not_open') router.refresh();
+        message.error(json.error ?? '重新產生連結失敗，請稍後再試');
+        return;
+      }
+      setIssued({ url: requestLinkUrl(window.location.origin, json.data.link_path), expiresAt: json.data.link_expires_at });
+      router.refresh();
+    } catch {
+      message.error('網路發生問題。請檢查連線後再按一次。');
+    }
+  };
+
+  const askReissue = () => {
+    modal.confirm({
+      title: '重新產生申請連結？',
+      content: REISSUE_CONFIRM_TEXT,
+      okText: '重新產生連結',
+      cancelText: '先不要',
+      onOk: reissueLink,
+    });
+  };
+
   const askEnd = () => {
     modal.confirm({
       title: '結束這份申請？',
@@ -177,9 +238,13 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
     });
   };
 
+  const mayReissue = canReissueLink && request.status === 'pending_owner';
   const hasDraftButton = entry.caseId !== null || entry.state === 'ready' || entry.state === 'principal_unavailable';
-  const actions =
-    isAdmin && canRespond ? (
+  const actions = mayReissue ? (
+    <Button type="primary" onClick={askReissue}>
+      重新產生連結
+    </Button>
+  ) : isAdmin && canRespond ? (
       <>
         <Button danger disabled={busy !== null} onClick={askDecline}>
           不接受
@@ -210,6 +275,7 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
   // 「下一步」下方的說明：擬約停用或不能擬約的原因、擬約失敗、非管理員的說明
   const draftNote = draftStatus === 'none' || draftStatus === 'ready' ? null : DRAFT_STATE_TEXT[draftStatus];
   const nextStepNote = (() => {
+    if (mayReissue) return <Typography.Text type="secondary">{REISSUE_HINT_TEXT}</Typography.Text>;
     if (!isAdmin && canRespond) return <Typography.Text type="secondary">{ONLY_ADMIN_RESPOND_TEXT}</Typography.Text>;
     if (isAdmin && canRespond && noManager) {
       return (
@@ -308,6 +374,21 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
           tag: <StatusTag kind="mandateRequest" value={request.status} />,
           back: { href: '/requests', label: backTo(NAV_LABEL.requests) },
         }}
+        notices={
+          issued ? (
+            <Flex vertical gap="large">
+              <Alert
+                type="warning"
+                showIcon
+                title="舊連結已失效。新連結只顯示這一次"
+                description="離開這一頁後不能再顯示連結。平台不寄信，請自己把連結或 QR code 交給屋主。"
+              />
+              <SettingsSection title="給屋主的新連結">
+                <RequestLinkPanel url={issued.url} kindLabel={request.kind_label} deadline={issued.expiresAt} hasDraft={request.draft !== null} />
+              </SettingsSection>
+            </Flex>
+          ) : undefined
+        }
         nextStep={
           <NextStep headline={step.headline} owner={step.owner} detail={step.detail} tone={step.tone} actions={actions}>
             {nextStepNote}

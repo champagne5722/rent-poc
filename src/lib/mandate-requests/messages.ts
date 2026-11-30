@@ -18,6 +18,12 @@ export const LINK_INVALID_MESSAGE = '連結無效或已失效，請向業者索�
 /** 申請不存在、不屬於呼叫者的組織、或呼叫者不是這份申請的當事人。 */
 export const REQUEST_NOT_FOUND_MESSAGE = '找不到這份申請';
 
+/**
+ * 業者重新產生連結被拒（409）。申請已送出、已收回、已結束、已失效，或對應的業別已不是通過驗證，都回這一句。
+ * 屋主有沒有開過連結、有沒有綁定，這一句與判定都不提：業者讀到的內容不因這些而不同（MIL-206 驗收 13）。
+ */
+export const REQUEST_LINK_NOT_OPEN_MESSAGE = '這份申請不能重新產生連結。申請已送出、已結束或已失效，或對應的業別不再是通過驗證';
+
 export const NOT_OWNER_ORG_MESSAGE = '這個帳號屬於業者或其他類型的組織，不能以屋主身分開啟申請連結。請改用屋主的帳號登入';
 export const OWNER_NAME_REQUIRED_MESSAGE = '第一次使用請填屋主名稱';
 export const IDENTITY_NOT_CHOSEN_MESSAGE = '這個帳號有多個身分，請先切換成屋主身分再開啟連結';
