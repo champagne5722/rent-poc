@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { OwnerSession } from '@/lib/owner-session';
 import OwnerShell from './OwnerShell';
 
-// 屋主端殼層（MIL-263 段一）：選單只有一項時不畫選單列，沒有屋主身分時也不畫。
+// 屋主端殼層（MIL-263 段一、MIL-268）：有屋主身分時畫五項選單，沒有屋主身分時不畫。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查。
 
 vi.mock('next/navigation', () => ({
@@ -23,10 +23,23 @@ const html = (owner: OwnerSession | null) =>
   renderToStaticMarkup(createElement(AntApp, null, createElement(Shell, { session: owner }, createElement('p', null, '頁面內容'))));
 
 describe('OwnerShell 的選單列', () => {
-  it('選單只有一項（資產總覽）：不畫選單列，品牌與頁面內容仍在', () => {
+  it('有屋主身分：畫選單列，依序是資產總覽、物件、案件、申請、通知，連到對應的頁面', () => {
     const out = html(session);
-    expect(out).not.toContain('aria-label="屋主端選單"');
-    expect(out).not.toContain('<nav');
+    expect(out).toContain('aria-label="屋主端選單"');
+    const links = [...out.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[2], m[1]]);
+    expect(links.filter(([label]) => label !== '租房雲端管理平台')).toEqual(
+      expect.arrayContaining([
+        ['資產總覽', '/owner'],
+        ['物件', '/properties'],
+        ['案件', '/cases'],
+        ['申請', '/requests'],
+        ['通知', '/notifications'],
+      ]),
+    );
+    expect(out.indexOf('資產總覽')).toBeLessThan(out.indexOf('物件'));
+    expect(out.indexOf('物件')).toBeLessThan(out.indexOf('案件'));
+    expect(out.indexOf('案件')).toBeLessThan(out.indexOf('申請'));
+    expect(out.indexOf('申請')).toBeLessThan(out.indexOf('通知'));
     expect(out).toContain('租房雲端管理平台');
     expect(out).toContain('頁面內容');
   });

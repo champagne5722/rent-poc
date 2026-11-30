@@ -51,6 +51,7 @@ import { statusPresentation } from '@/lib/status-presentation';
 import EmptyState from './page/EmptyState';
 import FilterBar from './page/FilterBar';
 import PageHeader from './page/PageHeader';
+import { registerPropertyPlacement } from '@/lib/owner-overview-register-entry';
 import StatusTag from './StatusTag';
 import styles from './OwnerOverview.module.css';
 
@@ -563,8 +564,15 @@ export default function OwnerOverview({
   mandates: MandatorCaseList;
   asOfLabel: string;
 }) {
-  const header = <PageHeader title="資產總覽" />;
   const hasMandates = mandates.current.length + mandates.closed.length > 0;
+  // 已有物件時，登錄物件的入口放在頁首右側（MIL-268）。沒有物件時入口在下面的空狀態
+  const registerPlacement = registerPropertyPlacement({ rowCount: rows.length, hasMandates });
+  const header = (
+    <PageHeader
+      title="資產總覽"
+      extra={registerPlacement === 'header' ? <Button href={REGISTER_PROPERTY_HREF}>{REGISTER_PROPERTY_LABEL}</Button> : undefined}
+    />
+  );
 
   if (rows.length === 0 && hasMandates) {
     // 沒有任何物件但有委託管理案件（例如物件已封存）：不顯示全為 0 的彙總，只留委託管理的入口

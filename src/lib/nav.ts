@@ -13,7 +13,6 @@
 import { casesNav } from './nav/cases';
 import { contractsNav } from './nav/contracts';
 import { designNav } from './nav/design';
-import { membersNav } from './nav/members';
 import { notificationsNav } from './nav/notifications';
 import { ownerOverviewNav } from './nav/owner-overview';
 import { paymentAccountsNav } from './nav/payment-accounts';
@@ -28,17 +27,17 @@ export { DESK_HREF, OWNER_ROOT_HREF, PRACTICE_HREF, PRACTITIONER_HREF };
 
 const NAV_MODULES = [
   workbenchNav,
+  // 屋主端上方列的第一項是資產總覽，所以放在最前面（MIL-268）。它沒有後台側邊選單的項目，不影響後台順序
+  ownerOverviewNav,
   propertiesNav,
   casesNav,
   contractsNav,
   requestsNav,
   paymentAccountsNav,
-  ownerOverviewNav,
   notificationsNav,
   designNav,
   practiceNav,
   practitionerNav,
-  membersNav,
 ] as const;
 
 type NavModule = (typeof NAV_MODULES)[number];
@@ -59,7 +58,7 @@ export type NavItem = {
 
 export const NAV_ITEMS: readonly NavItem[] = collect('admin') as readonly NavItem[];
 
-// 成員管理（MIL-106）：後台殼層與屋主端殼層的 header 各有一個入口，頁面用後台殼層。
+// 成員管理（MIL-106）：入口只有頂部列的「成員」按鈕（AccountBar），後台殼層與屋主端殼層共用；側邊選單不放（MIL-268）。頁面用後台殼層。
 export const MEMBERS_HREF = '/settings/members';
 const MEMBERS_TITLE = '成員管理';
 
@@ -136,7 +135,7 @@ export function shellFor(pathname: string): ShellKind {
   return 'admin';
 }
 
-// 屋主端選單項目登記在 ./nav/owner-overview.ts。
+// 屋主端選單項目登記在各模組檔的 `owner` 欄位（MIL-268）：資產總覽在 ./nav/owner-overview.ts，物件、案件、申請、通知在各自的檔。
 export type OwnerNavKey = ItemsOf<NavModule, 'owner'>['key'];
 
 export type OwnerNavItem = {
@@ -147,9 +146,13 @@ export type OwnerNavItem = {
 
 export const OWNER_NAV_ITEMS: readonly OwnerNavItem[] = collect('owner') as readonly OwnerNavItem[];
 
+/** 屋主端的唯讀案件頁在 /owner/cases/[id]，高亮「案件」（MIL-268）。 */
+const OWNER_CASES_HREF = `${OWNER_ROOT_HREF}/cases`;
+
 /** 屋主端上方列的高亮；/owner 本身是資產總覽，其他子路徑比照後台的前綴規則。 */
 export function resolveOwnerNavKey(pathname: string): OwnerNavKey | null {
   if (pathname === OWNER_ROOT_HREF || pathname === `${OWNER_ROOT_HREF}/`) return 'overview';
+  if (matches(pathname, OWNER_CASES_HREF)) return 'cases';
   const hit = OWNER_NAV_ITEMS.find(
     (item) => item.href !== OWNER_ROOT_HREF && matches(pathname, item.href),
   );

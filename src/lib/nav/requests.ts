@@ -6,4 +6,6 @@ export const REQUESTS_HREF = '/requests';
 
 export const requestsNav = {
   admin: [{ key: 'requests', label: '申請', href: REQUESTS_HREF }],
+  // 屋主端上方列的「申請」（MIL-268）：屋主在這裡確認與送出申請（loadRequestList 對屋主組織回屋主版列表）
+  owner: [{ key: 'requests', label: '申請', href: REQUESTS_HREF }],
 } as const satisfies NavRegistration;
