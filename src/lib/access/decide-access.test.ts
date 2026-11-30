@@ -489,6 +489,10 @@ const ORG_EXPECTATIONS: Record<string, { roles: OrgRole[] }> = {
   'request.manager_candidates': { roles: ['admin'] },
   'request.end': { roles: ['admin', 'staff'] },
   'request.end_as_practice': { roles: ['admin'] },
+  // 代辦申請（MIL-258）：建立與管理確認連結 viewer 被拒，讀進度所有角色
+  'proxy_request.create': { roles: ['admin', 'staff'] },
+  'proxy_request.link': { roles: ['admin', 'staff'] },
+  'proxy_request.read': { roles: ['admin', 'staff', 'viewer'] },
   // 執業人員證書與任職（MIL-111）：看所有角色，登錄與結束任職 viewer 被拒
   'practitioner.register': { roles: ['admin', 'staff'] },
   'employment.end': { roles: ['admin', 'staff'] },

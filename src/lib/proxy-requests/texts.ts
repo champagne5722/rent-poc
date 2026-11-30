@@ -1,0 +1,97 @@
+// 代辦申請確認頁的固定文字（MIL-258，ADR-0033）。文字有版本號，確認時一併記錄。
+// 改任何一句文字時，必須同時加一版本號：已記錄的版本號才對得回當時顯示的文字。
+// 法律依據：調研 manager-signs-for-owner-law.md（rent-poc-notes/research/）第三題，與 batch-owner-offline-facts.md 第 5.3、5.4 節。
+//   個資法第 8 條第 1 項（蒐集時的告知，第 1 到 5 款）、第 9 條第 3 項（首次對當事人利用時告知）、
+//   第 19 條第 1 項第 5 款（當事人同意）。第 7 條：同意不要求書面，點確認即可。民法第 170 條第 1 項：本人承認。
+// 用詞：用「屋主已確認」，不用「電子簽署」「已簽署」。不宣稱確認具電子簽章法效力。
+//
+// 告知必須與系統的行為相符，告知不能寫沒有做到的事：
+// - 確認紀錄只存時間與瀏覽器識別字串的 SHA-256，不存 IP（registry.mandate_requests 沒有 IP 欄位）。
+//   主機的存取紀錄（Cloud Run 的請求紀錄）會有 IP，所以不寫「本平台不記錄你的 IP 位址」，只寫「確認紀錄不含你的 IP 位址」。
+// - 平台不寄信，所以告知寫「本平台不寄信給你」。
+// - 平台沒有提供屋主行使權利的直接管道（屋主沒有帳號），所以告知寫「請向業者提出，由業者轉知本平台」。
+//   平台直接的聯絡方式待訪談驗證。
+// 每句 40 字以內。
+
+/** 個資告知的版本。屋主確認或否認前，必須帶上已讀的這個版本。 */
+export const PROXY_NOTICE_VERSION = 'proxy-notice-v1';
+
+/** 確認文字的版本。確認文字含一句獨立的同意句。 */
+export const PROXY_STATEMENT_VERSION = 'proxy-statement-v1';
+
+/**
+ * 個資告知的全文，每個元素是一段。{業者} 在顯示時換成業者名稱。
+ * 各段對應的條號（陣列的順序）：
+ * 1. 這個頁面的目的。業者替屋主提出申請，屋主確認。
+ * 2. 蒐集者與平台的角色。個資法第 8 條第 1 項第 1 款。業者蒐集，平台受託保存（第 4 條，施行細則第 8 條）。
+ *    平台核對所有權是平台自己的目的（調研 5.1 節最後一列），所以另外告知。
+ * 3. 蒐集的目的。第 8 條第 1 項第 2 款。
+ * 4. 資料的類別。第 8 條第 1 項第 3 款。
+ * 5. 其他登記所有權人會看到的資料。第 8 條第 1 項第 4 款（利用之對象與方式）。沿用謄本個資告知第二版的文字。
+ * 6. 業者看到的資料與平台不寄信。第 8 條第 1 項第 4 款。對應「申請送出者資料告知」的內容。
+ * 7. 平台替屋主建立的帳號。這個帳號沒有人能登入，只用來保存這間房屋的資料。
+ * 8. 確認時另外記錄的資料。第 8 條第 1 項第 3 款。
+ * 9. 利用的期間。第 8 條第 1 項第 4 款。保存期限待法務確認。
+ * 10. 當事人的權利與行使方式。第 8 條第 1 項第 5 款，對應第 3 條各款。屋主沒有帳號，所以請業者轉知。
+ * 11. 不提供的影響與否認。第 8 條第 1 項第 6 款。
+ */
+export const PROXY_NOTICE_PARAGRAPHS = [
+  '{業者}替你向本平台提出申請，要管理你的房屋。請先讀完這份告知，再決定要確認或否認。',
+  '你的個人資料由{業者}蒐集。本平台受{業者}委託保存。本平台另為核對房屋所有權處理你的資料。',
+  '蒐集的目的有三項。一是登錄你的房屋。二是核對你是不是房屋的登記所有權人。三是讓{業者}依你的委託處理這間房屋。',
+  '資料的類別有三類。一是{業者}代填的你的姓名。二是房屋的地址與建號。三是{業者}代傳的謄本，內有登記名義人、建號、地號與權利範圍。',
+  '這間房屋有其他登記所有權人使用本平台時，對方會看到謄本所有權部的遮罩姓名與應有部分。對方看不到你的聯絡方式與謄本檔。',
+  '{業者}接受申請後，能看到你的姓名。本平台不寄信給你，也不會通知你。',
+  '你確認後，本平台會替你建立一個帳號。這個帳號沒有人能登入，只用來保存這間房屋的資料。',
+  '你按下確認或否認時，本平台另外記錄時間與你的瀏覽器識別字串的雜湊值。確認紀錄不含你的 IP 位址。',
+  '資料的利用對象是{業者}、本平台與本平台的營運人員。保存期限待法務確認。',
+  '你可以請求查詢、閱覽、複製、補充、更正、停止蒐集處理利用，或刪除你的資料。你沒有帳號，請向{業者}提出，由{業者}轉知本平台。',
+  '你可以不同意。你按下否認時，這個連結立即失效，本平台不會建立你的帳號。',
+] as const;
+
+/** 把業者名稱放進告知全文。 */
+export function proxyNoticeParagraphsFor(practiceName: string): string[] {
+  return PROXY_NOTICE_PARAGRAPHS.map((paragraph) => paragraph.replaceAll('{業者}', practiceName));
+}
+
+/**
+ * 確認文字。固定，不依申請變動。{業者} 在顯示時換成業者名稱。
+ * 涵蓋「這是我的房屋」與「我委託這家業者，委託契約是我簽的或我承認」兩件事（調研 L1 的保守做法）。不稱電子簽章。
+ */
+export const PROXY_STATEMENT_SENTENCES = [
+  '這間房屋是我的，或我有權處理這間房屋。',
+  '我委託{業者}處理這間房屋。委託契約是我簽的，或我承認這份契約。',
+] as const;
+
+/**
+ * 獨立的同意句（個資法第 19 條第 1 項第 5 款）。必須單獨成句，畫面單獨顯示。
+ * 同意的範圍是上方告知所列的目的、類別與利用對象。
+ */
+export const PROXY_CONSENT_SENTENCE = '我已讀完上方的告知，同意本平台與{業者}依告知蒐集、處理與利用我的個人資料。';
+
+export function proxyStatementSentencesFor(practiceName: string): string[] {
+  return PROXY_STATEMENT_SENTENCES.map((sentence) => sentence.replaceAll('{業者}', practiceName));
+}
+
+export function proxyConsentSentenceFor(practiceName: string): string {
+  return PROXY_CONSENT_SENTENCE.replaceAll('{業者}', practiceName);
+}
+
+/**
+ * 公開入口對所有無效連結的回應：查無此碼、格式錯誤、已過期、已作廢、已確認、已否認、碼屬於一般申請。
+ * 狀態碼、本文與標頭必須逐位元相同（ADR-0028 決議 1）。
+ */
+export const PROXY_LINK_INVALID_MESSAGE = '連結無效或已失效，請向業者索取新的連結';
+
+export const PROXY_NOTICE_STALE_MESSAGE = '個資告知已更新，請重新整理頁面並閱讀後再回答';
+export const PROXY_STATEMENT_STALE_MESSAGE = '確認文字已更新，請重新整理頁面後再確認';
+export const PROXY_BAD_ANSWER_MESSAGE = '請求的內容不正確';
+/** 業者代填的資料不合格，確認沒有成立，連結仍然有效。只有持有連結的人看得到，內容固定，不帶原因。 */
+export const PROXY_DRAFT_INVALID_MESSAGE = '業者代填的資料有誤，確認沒有成立。請向業者說明，由業者處理';
+export const PROXY_PROCESSING_FAILED_MESSAGE = '處理時發生錯誤，請稍後再按一次';
+
+// 業者端的固定文字。同一類拒絕一律用同一句。
+export const PROXY_REQUEST_NOT_FOUND_MESSAGE = '找不到這份代辦申請';
+export const PROXY_LINK_NOT_OPEN_MESSAGE = '這份代辦申請的屋主已確認，或申請已送出、已結束、已失效，不能再改連結';
+export const PROXY_OWNER_NAME_REQUIRED_MESSAGE = '請填屋主姓名';
+export const PROXY_DRAFT_REQUIRED_MESSAGE = '代辦申請必須代填物件的地址與建號';

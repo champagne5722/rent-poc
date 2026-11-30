@@ -193,6 +193,14 @@ export const AUDIT_ACTIONS = [
   // 點交證明在系統外完成（MIL-254）：payload 只放案件 ID、點交紀錄 ID 與是否附掃描檔，不放備註、檔名與掃描檔的 key
   'inspection_certificate.external_complete', // 業者記錄點交證明在系統外完成，案件進入結算中
   'inspection_certificate.external_scan_read', // 主辦組織的成員讀掃描檔，在讀檔之前寫入。payload 放案件 ID 與點交紀錄 ID
+
+  // 代辦申請（MIL-258）：payload 只放申請 ID、種類與版本號，不放連結碼、屋主姓名、地址與代填內容
+  'request.proxy_create', // 業者建立代辦申請並產生確認連結，寫在業者的鏈。payload 放種類
+  'request.proxy_link_issue', // 業者重發確認連結（舊連結同時失效），寫在業者的鏈。payload 是空的
+  'request.proxy_link_revoke', // 業者作廢確認連結，寫在業者的鏈。payload 是空的
+  'request.proxy_confirm', // 屋主確認：寫在代辦帳號的鏈（payload 放告知與確認文字的版本），也寫在業者的鏈（行為者是系統，payload 是空的）
+  'request.proxy_decline', // 屋主否認：control 脈絡的事件，寫在平台的鏈。業者的鏈沒有這筆事件，業者讀不到否認。payload 是空的
+  'proxy_owner.create', // 平台替屋主建立代辦帳號，寫在代辦帳號的鏈。物件是申請，payload 是空的
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

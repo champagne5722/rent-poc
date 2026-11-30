@@ -19,13 +19,19 @@ const REQUEST_LINK_API = /^\/api\/mandate-requests\/link\/[A-Za-z0-9_-]{43}$/;
 // 連結頁本身（/confirm/<碼>）由 isAuthScreen 判斷。
 const PAPER_CONFIRM_API = /^\/api\/paper-confirm\/[A-Za-z0-9_-]{43}(\/(confirm|decline|scan))?$/;
 
+// 代辦申請的確認連結（MIL-258）：屋主沒有帳號。頁面資料、確認與否認三個 API 登入前就要能開。
+// 碼固定 43 個字元（base64url）。其他路徑與格式不合的碼仍然需要 session。業者端的 /api/proxy-requests 需要 session。
+// 連結頁本身（/proxy-confirm/<碼>）由 isAuthScreen 判斷。
+const PROXY_CONFIRM_API = /^\/api\/proxy-confirm\/[A-Za-z0-9_-]{43}(\/(confirm|decline))?$/;
+
 export function isSessionExemptPath(pathname: string): boolean {
   return (
     isAuthScreen(pathname) ||
     EXEMPT_API.has(pathname) ||
     isPublicPath(pathname) ||
     REQUEST_LINK_API.test(pathname) ||
-    PAPER_CONFIRM_API.test(pathname)
+    PAPER_CONFIRM_API.test(pathname) ||
+    PROXY_CONFIRM_API.test(pathname)
   );
 }
 

@@ -1,6 +1,7 @@
 import { decideAccess } from '../access';
 import { appendAudit } from '../audit';
 import { normalizeEmail } from '../auth/email';
+import { isReservedEmail } from '../auth/reserved-email';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { OrgRole } from '../request-context';
@@ -92,7 +93,8 @@ export async function inviteMember(
 ): Promise<InviteResult> {
   if (!mayManage(actor)) return { status: 'forbidden' };
   const email = normalizeEmail(input.email);
-  if (!email) return { status: 'invalid_email' };
+  // 保留網域（代辦帳號的 email，MIL-258）沒有信箱，不能邀請
+  if (!email || isReservedEmail(email)) return { status: 'invalid_email' };
   if (!isOrgRole(input.role)) return { status: 'invalid_role' };
 
   const member = await tx.query(
