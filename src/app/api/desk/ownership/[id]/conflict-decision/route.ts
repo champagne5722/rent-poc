@@ -4,6 +4,7 @@ import { decideConflictFlow } from '@/lib/ownership/conflict';
 import { CONFLICT_BLOCK_MESSAGES, CONFLICT_UNCONFIRMED_MESSAGE } from '@/lib/ownership/messages';
 import { requireOwnershipOperator } from '@/lib/ownership/operator';
 import { isUlid } from '@/lib/pg/ulid';
+import { resubmitProxyRequestsAfterDecision } from '@/lib/proxy-requests/resubmit-after-decision';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -24,6 +25,7 @@ type Ctx = { params: Promise<{ id: string }> };
  *   draft_older_than_roster       申請人的謄本列印日期不比平台已有的新，後來的成立與並存都不行。
  *   coexist_roster_mismatch       並存時，申請人的謄本與既有的所有權部內容不同，或他那一列對不起來、已有人。
  *   conflict_needs_reopen         個案開啟之後情況已變，或舊個案的鍵上有兩個以上別的組織的節點。請改選後來的不成立。
+ * 後來的成立與並存時，決定的交易提交之後，對後來的一方的組織立刻補送代辦申請（MIL-261）。補送失敗只記 log，回應不變。
  * 決定前可以先用 POST .../conflict-preview 看這個決定能不能做、會失效幾個節點。
  */
 export async function POST(request: Request, { params }: Ctx): Promise<Response> {
@@ -36,7 +38,7 @@ export async function POST(request: Request, { params }: Ctx): Promise<Response>
     operator.runs,
     id,
     { decision: body?.decision, reason: body?.reason, basis: body?.basis },
-    { confirmOwnershipChange: body?.confirm_ownership_change === true },
+    { confirmOwnershipChange: body?.confirm_ownership_change === true, onEstablished: resubmitProxyRequestsAfterDecision },
   );
   switch (result.status) {
     case 'decided':

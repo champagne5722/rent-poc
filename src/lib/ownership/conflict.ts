@@ -110,7 +110,11 @@ export async function decideConflictFlow(
   runs: OperatorRuns,
   itemId: string,
   raw: Record<string, unknown>,
-  options: { confirmOwnershipChange?: boolean } = {},
+  options: {
+    confirmOwnershipChange?: boolean;
+    /** 後來的一方成立（後來的成立、並存）、決定的交易提交之後呼叫，參數是後來的一方的組織 ID（MIL-261：代辦申請立刻補送）。呼叫端必須保證它不丟例外。 */
+    onEstablished?: (claimantOrgId: string) => Promise<void>;
+  } = {},
 ): Promise<DecideConflictResult> {
   const form = validateConflictDecisionForm(raw);
   if (!form.ok) return { status: 'invalid', field: form.field, message: form.message };
@@ -159,6 +163,9 @@ export async function decideConflictFlow(
       case 'coexist_roster_mismatch':
       case 'conflict_needs_reopen':
         return { status: 'blocked', code: row.outcome };
+    }
+    if ((row.outcome === 'later_prevails' || row.outcome === 'coexist') && options.onEstablished) {
+      await options.onEstablished(header.claimantOrgId).catch((e: unknown) => console.error('[ownership] 物件成立後的收尾失敗', e instanceof Error ? e.message : e));
     }
     return { status: 'decided', decision: row.outcome, affectedCaseCount: row.affectedCaseCount, lapsedCount: row.lapsedCount };
   } catch (error) {
