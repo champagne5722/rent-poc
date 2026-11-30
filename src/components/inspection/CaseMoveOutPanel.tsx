@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { App as AntApp, Alert, Flex, Typography } from 'antd';
+import { App as AntApp, Flex, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
 import EmptyState from '@/components/page/EmptyState';
 import type { InspectionView } from '@/lib/inspection-records/types';
@@ -22,9 +22,9 @@ export type CaseMoveOutPanelProps = Omit<CaseInspectionPanelProps, 'kind'>;
 export interface MoveOutLifecycle {
   busy: 'start' | 'cancel' | null;
   failure: string | null;
-  onStart: () => void | Promise<void>;
-  onCancel: () => void | Promise<void>;
-  onDismissFailure: () => void;
+  /** 回 false 代表失敗，確認視窗維持開啟並顯示 failure。 */
+  onStart: () => boolean | Promise<boolean>;
+  onCancel: () => boolean | Promise<boolean>;
 }
 
 export default function CaseMoveOutPanel(props: CaseMoveOutPanelProps) {
@@ -34,18 +34,19 @@ export default function CaseMoveOutPanel(props: CaseMoveOutPanelProps) {
   const [busy, setBusy] = useState<'start' | 'cancel' | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const run = async (action: 'start' | 'cancel') => {
+  const run = async (action: 'start' | 'cancel'): Promise<boolean> => {
     setBusy(action);
     setFailure(null);
     try {
       const result = await (action === 'start' ? startMoveOut(props.caseId) : cancelMoveOut(props.caseId));
       if (!result.ok) {
         setFailure(result.message);
-        return;
+        return false;
       }
       message.success(action === 'start' ? MOVE_OUT_TEXT.startDone : MOVE_OUT_TEXT.cancelDone);
       await reload();
       router.refresh();
+      return true;
     } finally {
       setBusy(null);
     }
@@ -60,7 +61,7 @@ export default function CaseMoveOutPanel(props: CaseMoveOutPanelProps) {
       onCreate={onCreate}
       onChanged={onChanged}
       onReload={reload}
-      lifecycle={{ busy, failure, onStart: () => run('start'), onCancel: () => run('cancel'), onDismissFailure: () => setFailure(null) }}
+      lifecycle={{ busy, failure, onStart: () => run('start'), onCancel: () => run('cancel') }}
     />
   );
 }
@@ -89,7 +90,6 @@ export function MoveOutPanelBody({ lifecycle, ...props }: MoveOutPanelBodyProps)
   if (caseState === 'active') {
     return (
       <Flex vertical gap="middle" className={styles.panel}>
-        {lifecycle.failure && <Alert type="error" showIcon title={lifecycle.failure} closable onClose={lifecycle.onDismissFailure} />}
         <EmptyState
           description={
             <Flex vertical gap="var(--space-xxs)" align="center">
@@ -107,6 +107,7 @@ export function MoveOutPanelBody({ lifecycle, ...props }: MoveOutPanelBodyProps)
                 okText={MOVE_OUT_TEXT.startConfirmOk}
                 cancelText={MOVE_OUT_TEXT.keepButton}
                 loading={lifecycle.busy === 'start'}
+                error={lifecycle.failure}
                 onConfirm={lifecycle.onStart}
               />
             ) : undefined
@@ -139,13 +140,13 @@ export function MoveOutPanelBody({ lifecycle, ...props }: MoveOutPanelBodyProps)
                 okText={MOVE_OUT_TEXT.cancelConfirmOk}
                 cancelText={MOVE_OUT_TEXT.keepButton}
                 loading={lifecycle.busy === 'cancel'}
+                error={lifecycle.failure}
                 onConfirm={lifecycle.onCancel}
               />
             )
           )}
         </div>
       )}
-      {lifecycle.failure && <Alert type="error" showIcon title={lifecycle.failure} closable onClose={lifecycle.onDismissFailure} />}
       <InspectionPanelBody {...props} kind="move_out" />
     </Flex>
   );

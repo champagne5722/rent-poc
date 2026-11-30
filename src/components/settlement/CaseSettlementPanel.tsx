@@ -42,7 +42,9 @@ export interface SettlementSubmit {
   failure: string | null;
   /** 被未結束的轉租案件擋下時的清單。 */
   subleases: { ids: string[]; total: number } | null;
+  /** 回 false 代表失敗，確認視窗維持開啟並顯示 failure。 */
   onSubmit: (data: FormData) => Promise<boolean>;
+  /** 清掉被擋下的轉租案件清單。 */
   onDismissFailure: () => void;
 }
 
@@ -184,10 +186,8 @@ function SettlementFormView({ submit, today }: { submit: SettlementSubmit; today
     return false;
   };
 
-  const confirm = async () => {
-    // 失敗時不清空輸入。成功後案件已結案，這個表單會被唯讀顯示取代
-    await submit.onSubmit(toSettlementFormData(form));
-  };
+  // 失敗時不清空輸入，視窗維持開啟。成功後案件已結案，這個表單會被唯讀顯示取代
+  const confirm = () => submit.onSubmit(toSettlementFormData(form));
 
   const onFile = (file: File | null) => {
     set('evidence', file);
@@ -208,7 +208,7 @@ function SettlementFormView({ submit, today }: { submit: SettlementSubmit; today
         </h4>
         <Alert type="info" showIcon title={SETTLEMENT_TEXT.formNotice} />
 
-        {submit.subleases ? (
+        {submit.subleases && (
           <Alert
             type="warning"
             showIcon
@@ -229,8 +229,6 @@ function SettlementFormView({ submit, today }: { submit: SettlementSubmit; today
               </div>
             }
           />
-        ) : (
-          submit.failure && <Alert type="error" showIcon title={submit.failure} closable onClose={submit.onDismissFailure} />
         )}
 
         <div className={styles.field}>
@@ -306,6 +304,7 @@ function SettlementFormView({ submit, today }: { submit: SettlementSubmit; today
             okText={SETTLEMENT_TEXT.confirmOk}
             cancelText={SETTLEMENT_TEXT.confirmCancel}
             loading={submit.busy}
+            error={submit.failure}
             onBeforeOpen={beforeOpen}
             onConfirm={confirm}
           />

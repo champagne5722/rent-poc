@@ -40,8 +40,8 @@ export interface ResendState {
   busy: boolean;
   /** 上一次補寄失敗的固定文字。沒有失敗是 null。 */
   failure: string | null;
-  onResend: () => Promise<void>;
-  onDismissFailure: () => void;
+  /** 回 false 代表失敗，確認視窗維持開啟並顯示 failure。 */
+  onResend: () => Promise<boolean>;
 }
 
 export function useOwnerNotice(caseId: string) {
@@ -66,7 +66,6 @@ export function useOwnerNotice(caseId: string) {
   const resend: ResendState = {
     busy,
     failure,
-    onDismissFailure: () => setFailure(null),
     onResend: async () => {
       setBusy(true);
       setFailure(null);
@@ -74,10 +73,11 @@ export function useOwnerNotice(caseId: string) {
         const result = await postOwnerNoticeResend(caseId);
         if (!result.ok) {
           setFailure(result.message);
-          return;
+          return false;
         }
         message.success(OWNER_NOTICE_TEXT.resendDone);
         await reload();
+        return true;
       } finally {
         setBusy(false);
       }
@@ -161,7 +161,6 @@ export function SubleaseOwnerNoticePanelBody({
             <dd>{data.dueOn ?? '—'}</dd>
           </div>
         </dl>
-        {resend.failure && <Alert type="error" showIcon title={resend.failure} closable onClose={resend.onDismissFailure} />}
         {(canSend || view.canRecord) && (
           <div className={styles.actions}>
             {view.canRecord && <NoticeRecordAction record={record} primary={view.kind !== 'notified'} />}
@@ -174,6 +173,7 @@ export function SubleaseOwnerNoticePanelBody({
               cancelText={OWNER_NOTICE_TEXT.resendConfirmCancel}
               disabled={!view.canResend}
               loading={resend.busy}
+              error={resend.failure}
               onConfirm={resend.onResend}
             />
             )}

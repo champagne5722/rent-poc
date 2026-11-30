@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { App as AntApp, Alert, Card, Flex, Typography } from 'antd';
+import { App as AntApp, Card, Flex, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
 import type { AbandonView } from '@/lib/case-abandon-view';
 import { CASE_ABANDON_TEXT } from '@/lib/labels/case-abandon-labels';
@@ -23,8 +23,8 @@ export interface AbandonSubmit {
   busy: boolean;
   /** 上一次放棄失敗的固定文字。沒有失敗是 null。 */
   failure: string | null;
+  /** 回 false 代表失敗，確認視窗維持開啟並顯示 failure。 */
   onSubmit: () => Promise<boolean>;
-  onDismissFailure: () => void;
 }
 
 export function useAbandon(caseId: string): AbandonSubmit {
@@ -50,7 +50,7 @@ export function useAbandon(caseId: string): AbandonSubmit {
     }
   };
 
-  return { busy, failure, onSubmit, onDismissFailure: () => setFailure(null) };
+  return { busy, failure, onSubmit };
 }
 
 export default function CaseAbandonPanel({ caseId, view }: CaseAbandonPanelProps) {
@@ -63,7 +63,6 @@ export function CaseAbandonPanelBody({ view, submit }: { view: NonNullable<Aband
   return (
     <Card size="small" title={CASE_ABANDON_TEXT.title}>
       <Flex vertical gap="middle" className={styles.body}>
-        {submit.failure && <Alert type="error" showIcon title={submit.failure} closable onClose={submit.onDismissFailure} />}
         {view.mode === 'abandon' ? (
           <>
             <ul className={styles.lines}>
@@ -84,9 +83,8 @@ export function CaseAbandonPanelBody({ view, submit }: { view: NonNullable<Aband
                 okText={CASE_ABANDON_TEXT.confirmOk}
                 cancelText={CASE_ABANDON_TEXT.confirmCancel}
                 loading={submit.busy}
-                onConfirm={async () => {
-                  await submit.onSubmit();
-                }}
+                error={submit.failure}
+                onConfirm={submit.onSubmit}
               />
             </div>
           </>

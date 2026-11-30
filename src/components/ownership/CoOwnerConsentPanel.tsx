@@ -119,6 +119,8 @@ export default function CoOwnerConsentPanel({ contractId, request, propertyId, i
   const [withdrawing, setWithdrawing] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
+  // 撤下失敗的原因，顯示在確認視窗內。已不在待核對（409）時那一列會消失，改用 listError 顯示在頁面上
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [form] = Form.useForm<UploadFormValues>();
   const kind = Form.useWatch('kind', form) ?? 'consent_letter';
@@ -275,23 +277,32 @@ export default function CoOwnerConsentPanel({ contractId, request, propertyId, i
     }
   };
 
-  const withdraw = async (consentId: string) => {
+  // 回 false 代表失敗，確認視窗維持開啟並顯示 withdrawError
+  const withdraw = async (consentId: string): Promise<boolean> => {
     setWithdrawing(true);
     setListError(null);
+    setWithdrawError(null);
     setDone(null);
     try {
       const res = await fetch(`${base}/${encodeURIComponent(consentId)}/withdraw`, { method: 'POST' });
       if (res.ok) {
         setDone(WITHDRAWN_TEXT);
         await load();
-        return;
+        return true;
       }
       const json: unknown = await res.json().catch(() => null);
-      setListError(withdrawFailureText(res.status, codeOf(json)));
-      if (res.status === 409) await load();
+      const text = withdrawFailureText(res.status, codeOf(json));
+      if (res.status === 409) {
+        setListError(text);
+        await load();
+        return true;
+      }
+      setWithdrawError(text);
+      return false;
     } catch (error) {
       console.error('撤下共有人同意書失敗', error);
-      setListError(withdrawFailureText(0, undefined));
+      setWithdrawError(withdrawFailureText(0, undefined));
+      return false;
     } finally {
       setWithdrawing(false);
     }
@@ -333,6 +344,7 @@ export default function CoOwnerConsentPanel({ contractId, request, propertyId, i
             okText={WITHDRAW_LABEL}
             cancelText="取消"
             loading={withdrawing}
+            error={withdrawError}
             danger
             onConfirm={() => withdraw(r.id)}
           />
