@@ -119,14 +119,16 @@ describe('函式的授權與屬性', () => {
     }
   });
 
-  it('定義者函式固定 search_path，全部不寫表（不是 VOLATILE），內部函式的簽名沒有重複', async () => {
+  it('定義者函式固定 search_path，全部不寫表（不是 VOLATILE，只有 practice_co_owner_consent_met 例外），內部函式的簽名沒有重複', async () => {
     const rows = await ownerRows(
       `SELECT p.proname, p.prosecdef, p.provolatile, p.proconfig FROM pg_proc p WHERE p.pronamespace = 'registry'::regnamespace AND p.proname = ANY($1) ORDER BY 1`,
       [[...INTERNAL, ...EXTERNAL]],
     );
     expect(rows).toHaveLength(6);
     for (const r of rows) {
-      expect(r.provolatile, r.proname).not.toBe('v');
+      // 0129：業者的判定會暫時切換 app.org_id（set_config），所以是 VOLATILE。它不寫任何表。其他函式仍然不是 VOLATILE
+      if (r.proname === 'practice_co_owner_consent_met') expect(r.provolatile, r.proname).toBe('v');
+      else expect(r.provolatile, r.proname).not.toBe('v');
       expect(String(r.proconfig), r.proname).toMatch(/search_path=/);
       if (r.prosecdef) expect(String(r.proconfig), r.proname).toMatch(/pg_temp$/);
     }

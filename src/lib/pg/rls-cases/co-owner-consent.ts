@@ -1,4 +1,6 @@
-// 共有人同意書（MIL-227 資料段一，migration 0105；資料段二甲，migration 0113）。
+// 共有人同意書（MIL-227 資料段一，migration 0105；資料段二甲，migration 0113；資料段二丙，migration 0129）。
+// 0129 讓同意書綁申請加租賃單位（request_id、rental_unit_id，contract_id 可為空，subject_id 是產生欄位）。表的 RLS 與欄位權限不變：
+// 新欄位不在 app_rw 能 SELECT 的欄位清單。業者的 registry.practice_co_owner_consent_met 仍然只回布林，行為測試在 co-owner-consent-request.test.ts。
 // org.co_owner_consents 只增不改（app_rw 只有 INSERT 與欄位級 SELECT）。object_key 與 sha256 app_rw 讀不到。
 // 狀態事件在 registry 表，只經定義者函式。四個 app_rw 能執行的函式在 org schema（上傳、撤下、讀原檔、列出），
 // 誰能呼叫、回什麼、為什麼寫在 migration 0105 的註解與 Linear MIL-227 的留言，行為測試在 co-owner-consents.test.ts。
@@ -106,4 +108,22 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   },
 };
 
-export const coOwnerConsentRls: RlsRegistration = { orgTables, registryTables, registryFunctions, definerOnlyTables };
+const registryFunctionsRequest: Record<string, RegistryFunctionCase> = {
+  'registry.request_co_owner_consent_summary': {
+    probe: (tx, { unitId }) => tx.query('SELECT registry.request_co_owner_consent_summary($1, $2) AS r', [newUlid(), unitId]),
+    reason:
+      '屋主端的同意人數與應有部分合計，申請版本（MIL-227 資料段二丙）。呼叫者必須是組織的 admin 或 staff，或平台營運者，其他被拒（42501）。申請不是呼叫者組織的（業者、別的屋主組織）、不存在或不含這個租賃單位，一律回 {"status":"not_applicable"}，三者逐位元相同。探測傳隨機的申請 ID，結果與別人的申請相同',
+    disclosure: {
+      kind: 'none',
+      reason:
+        '只回人數與分數：已核對的共有人數、同意的人數與應有部分合計、所有權部的列數、人數門檻、是否達標。不回遮罩姓名、列號、候選的列與任何組織、節點、申請、同意書、所有權部的 ID。業者呼叫得到 not_applicable，所以業者讀不到屋主的同意狀態。其他共有人在不在平台上，回應逐位元相同',
+    },
+  },
+};
+
+export const coOwnerConsentRls: RlsRegistration = {
+  orgTables,
+  registryTables,
+  registryFunctions: { ...registryFunctions, ...registryFunctionsRequest },
+  definerOnlyTables,
+};

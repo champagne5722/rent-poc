@@ -1338,3 +1338,12 @@ export interface CoOwnerConsentList {
   requirements: string;
   max_bytes: number;
 }
+
+/**
+ * GET /api/mandate-requests/[id]/units/[unitId]/co-owner-consents（MIL-227 資料段二丙）。業者主辦的合約，屋主補同意書。
+ * 形狀同 CoOwnerConsentList，目標是申請加租賃單位。summary 是這個單位目前同意的人數與應有部分合計。
+ */
+export interface RequestCoOwnerConsentList extends Omit<CoOwnerConsentList, 'contract_id'> {
+  request_id: string;
+  rental_unit_id: string;
+}
