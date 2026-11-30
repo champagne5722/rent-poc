@@ -636,6 +636,84 @@ describe('registry.complete_request_for_case：完成申請，與完成之後的
     expect(await validForUnit(requestId, b.unitId)).toBe(true);
   });
 
+  // MIL-266：住宅包租申請含多個租賃單位時，每個單位各擬一份包租合約。第一份簽完不能讓其他單位失效。
+  describe('住宅包租申請含兩個租賃單位（MIL-266）', () => {
+    async function twoUnits() {
+      const a = await seedUnit();
+      const b = await seedUnit();
+      const requestId = await seedRequest('accepted', [a.unitId, b.unitId], { kind: 'master_lease', contractSent: true });
+      return { a, b, requestId };
+    }
+    /** 單位的包租案件已生效，合約已全員簽完。 */
+    async function activeMasterLease(requestId: string, unitId: string) {
+      const caseId = await insertPracticeCase({ requestId, unitId, caseKind: 'master_lease' });
+      await attachContract(practiceOrg, caseId, 'completed');
+      await setCaseState(practiceOrg, caseId, 'active');
+      return caseId;
+    }
+    const mayDraft = (requestId: string, unitId: string) =>
+      asPractice(async (tx) => (await tx.query<{ ok: boolean }>(`SELECT registry.request_may_source_case($1, $2, 'master_lease', NULL) AS ok`, [requestId, unitId])).rows[0].ok);
+
+    it('第一份合約全員簽完後，第二個單位仍然能擬約：申請維持已接受，伺服器端的預檢與建案都通過', async () => {
+      const { a, b, requestId } = await twoUnits();
+      const caseA = await activeMasterLease(requestId, a.unitId);
+      expect(await complete(asPractice, requestId, caseA)).toBe('units_pending');
+      expect((await requestRow(requestId)).status).toBe('accepted');
+      expect(await validForUnit(requestId, a.unitId)).toBe(true);
+      expect(await validForUnit(requestId, b.unitId)).toBe(true);
+      expect(await mayDraft(requestId, b.unitId)).toBe(true);
+      const caseB = await insertPracticeCase({ requestId, unitId: b.unitId, caseKind: 'master_lease' });
+      expect(caseB).toBeTruthy();
+    });
+
+    it('每個單位都有生效的包租案件之後，申請才轉成已完成', async () => {
+      const { a, b, requestId } = await twoUnits();
+      const caseA = await activeMasterLease(requestId, a.unitId);
+      expect(await complete(asPractice, requestId, caseA)).toBe('units_pending');
+      const caseB = await activeMasterLease(requestId, b.unitId);
+      expect(await complete(asPractice, requestId, caseB)).toBe('completed');
+      expect((await requestRow(requestId)).status).toBe('completed');
+      expect(await validForUnit(requestId, a.unitId)).toBe(true);
+      expect(await validForUnit(requestId, b.unitId)).toBe(true);
+    });
+
+    it('第二個單位的合約已送簽（signing）：第一份簽完時申請就完成，第二個單位靠自己的案件維持有效', async () => {
+      const { a, b, requestId } = await twoUnits();
+      const caseB = await insertPracticeCase({ requestId, unitId: b.unitId, caseKind: 'master_lease' });
+      await attachContract(practiceOrg, caseB, 'awaiting_tenant');
+      await setCaseState(practiceOrg, caseB, 'signing');
+      const caseA = await activeMasterLease(requestId, a.unitId);
+      expect(await complete(asPractice, requestId, caseA)).toBe('completed');
+      expect(await validForUnit(requestId, b.unitId)).toBe(true);
+    });
+
+    it('第二個單位只有草稿或已中止的案件：申請維持已接受，能重新擬約', async () => {
+      const { a, b, requestId } = await twoUnits();
+      const draftB = await insertPracticeCase({ requestId, unitId: b.unitId, caseKind: 'master_lease' });
+      const caseA = await activeMasterLease(requestId, a.unitId);
+      expect(await complete(asPractice, requestId, caseA)).toBe('units_pending');
+      await setCaseState(practiceOrg, draftB, 'aborted');
+      expect((await requestRow(requestId)).status).toBe('accepted');
+      expect(await mayDraft(requestId, b.unitId)).toBe(true);
+    });
+
+    it('等待其他單位時，沒有標記送出的申請也補上 contract_sent_at，30 天期限不再適用', async () => {
+      const a = await seedUnit();
+      const b = await seedUnit();
+      const requestId = await seedRequest('accepted', [a.unitId, b.unitId], { kind: 'master_lease' });
+      const caseA = await activeMasterLease(requestId, a.unitId);
+      expect(await complete(asPractice, requestId, caseA)).toBe('units_pending');
+      expect((await requestRow(requestId)).contract_sent_at).not.toBeNull();
+    });
+
+    it('屋主賣掉第二個單位：不再等它，第一份簽完就完成', async () => {
+      const { a, b, requestId } = await twoUnits();
+      await kit.removeOwnerKey(b.anchorId);
+      const caseA = await activeMasterLease(requestId, a.unitId);
+      expect(await complete(asPractice, requestId, caseA)).toBe('completed');
+    });
+  });
+
   it('包租申請完成後，轉租案件在進行中也不能讓已結案的包租案件的申請繼續有效', async () => {
     const { unit, requestId, caseId } = await finished('master_lease');
     await complete(asPractice, requestId, caseId);

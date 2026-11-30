@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { completeRequestForCase } from '@/lib/mandate-requests/link-repository';
 import { getContract } from '@/lib/contracts';
+import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { onContractOutcomeForCase, onContractSentForCase } from '@/lib/case-store/contract-subscription';
 import { withTx } from '@/lib/pg/database';
@@ -421,6 +422,63 @@ describe('轉租案件：owner 成員取自包租案件的出租人，租期與�
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
+
+describe('住宅包租申請含兩個租賃單位：每個單位都能擬約（MIL-266）', () => {
+  const asPractice = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
+  const requestStatus = async (requestId: string) =>
+    (await kit.asOwner(async (db) => (await db.query<{ status: string }>('SELECT status FROM registry.mandate_requests WHERE id = $1', [requestId])).rows[0])).status;
+
+  /** 同一份申請再加屋主的第二個已核對物件，業者組織也有對應的物件列。 */
+  async function addSecondUnit(g: { requestId: string }): Promise<{ propertyId: string }> {
+    const ownerPropertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgB });
+    const unitId = await withTx({ kind: 'org', orgId: kit.orgB, partyId: TEST_PARTY_ID }, async (tx) =>
+      (await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [ownerPropertyId])).rows[0].rental_unit_id,
+    );
+    const propertyId = newUlid();
+    await kit.asOwner(async (db) => {
+      await db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [g.requestId, unitId]);
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      try {
+        await db.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, '第二個地址', '第二個地址', $4)`, [
+          propertyId,
+          kit.orgA,
+          unitId,
+          g.requestId,
+        ]);
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
+    return { propertyId };
+  }
+
+  /** 送簽並簽完。 */
+  async function signAndComplete(contract: { id: string; caseId: string }): Promise<void> {
+    await fillDraft(contract.id);
+    await asPractice(async (tx) => onContractSentForCase(tx, (await getContract(tx, contract.id))!));
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [contract.id]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    await asPractice((tx) => onContractOutcomeForCase(tx, contract.id, { type: 'completed' }));
+  }
+
+  it('第一份包租合約全員簽完後，第二個單位仍然能擬約、送簽、簽完，兩份都簽完申請才完成', async () => {
+    const g = await grantMasterLease();
+    const second = await addSecondUnit(g);
+    const first = await createMasterLease(g);
+    await signAndComplete(first);
+    // 申請維持已接受：畫面（以申請狀態決定「擬定包租合約」）與伺服器端的檢查一致
+    expect(await requestStatus(g.requestId)).toBe('accepted');
+
+    actAsPractice();
+    const next = await createMasterLease({ propertyId: second.propertyId, requestId: g.requestId });
+    expect(next.caseId).not.toBe(first.caseId);
+    await signAndComplete(next);
+    expect(await requestStatus(g.requestId)).toBe('completed');
+  });
+});
 
 describe('包租合約簽完：案件生效，申請完成（決定 6，訂閱者由 MIL-212 資料段一接上）', () => {
   const requestRow = (requestId: string) =>

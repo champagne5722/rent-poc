@@ -90,6 +90,7 @@ export async function onContractOutcomeForCase(
   if (caseId === null) return;
   const result = await dispatch(tx, caseId, input, { now: at });
   // 全員完成：案件轉成 active 之後，申請轉成已完成（MIL-239、MIL-212，委託管理案件與包租案件共用）。
+  // 住宅包租申請還有單位沒涵蓋時回 units_pending，申請維持已接受，其餘單位仍然能擬約（MIL-266）。
   // 時間必須用處理當下的時間，不用簽署事件的時間 `at`：事件重送時 `at` 可能比資料庫時間早 5 分鐘以上，資料庫函式會拒絕（22023）
   if (result.ok && input.type === 'contract_completed') {
     const requestId = await getCaseSourceRequestId(tx, caseId);
