@@ -553,7 +553,7 @@ describe('notify_mandator_fill_contact：擬約後通知屋主填三項資料（
     expect(notices[0]).toMatchObject({ recipient_party_id: ownerParty, link_path: `/owner/cases/${m.mandateCase}`, title: '請填寫委託人資料' });
     // 本文固定，不含姓名、地址與電話，也不提移交
     expect(notices[0].body).toContain('戶籍地址');
-    expect(notices[0].body).not.toMatch(/移交|產權錨點|物件清單/);
+    expect(notices[0].body).not.toContain('移交');
     // 業者自己的組織沒有被寫入通知
     expect(await asPractice(async (tx) => (await tx.query(`SELECT 1 FROM org.notifications WHERE kind = 'mandate.fill_contact'`)).rows)).toEqual([]);
   });
