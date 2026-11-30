@@ -9,6 +9,7 @@ import {
   REKEY_NOT_FOUND_MESSAGE,
   REKEY_OUTCOME_MESSAGES,
 } from './rekey-display';
+import { isNoticeStale } from '../labels/consent-notice-labels';
 
 const postJson = (fetcher: typeof fetch, url: string, body: unknown) =>
   fetcher(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -129,19 +130,21 @@ export async function sendRekeyTranscript(fetcher: typeof fetch, propertyId: str
   return { kind: 'failure', failure: classifyTranscriptFailure(res.status, await readJson(res)) };
 }
 
-export type RekeyConsentResult = { kind: 'recorded'; agreed: boolean } | { kind: 'failure'; message: string };
+/** stale：畫面顯示的告知版本已不是現行版（MIL-262）。同意沒有記錄，畫面要重新載入告知。 */
+export type RekeyConsentResult = { kind: 'recorded'; agreed: boolean } | { kind: 'stale' } | { kind: 'failure'; message: string };
 
 export const consentUrl = (propertyId: string) => `/api/properties/${encodeURIComponent(propertyId)}/ownership/consent`;
 
-/** 記錄個資告知的同意或反對。補傳謄本前必須先同意。 */
-export async function sendConsent(fetcher: typeof fetch, propertyId: string, decision: 'agree' | 'object'): Promise<RekeyConsentResult> {
+/** 記錄個資告知的同意或反對。補傳謄本前必須先同意。version 是畫面顯示的那份告知的版本（MIL-262）。 */
+export async function sendConsent(fetcher: typeof fetch, propertyId: string, decision: 'agree' | 'object', version: number): Promise<RekeyConsentResult> {
   let res: Response;
   try {
-    res = await postJson(fetcher, consentUrl(propertyId), { decision });
+    res = await postJson(fetcher, consentUrl(propertyId), { decision, version });
   } catch {
     return { kind: 'failure', message: REKEY_NETWORK_MESSAGE };
   }
   const json = await readJson(res);
+  if (isNoticeStale(res.status, json)) return { kind: 'stale' };
   if (!res.ok) return { kind: 'failure', message: `${text(json.error) ?? '記錄失敗'}。請稍後再按一次。` };
   const data = json.data as { consent?: { agreed?: unknown } } | undefined;
   return { kind: 'recorded', agreed: data?.consent?.agreed === true };

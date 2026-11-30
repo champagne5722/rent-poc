@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App as AntApp, Button, Flex, Typography } from 'antd';
 import SettingsSection from '@/components/page/SettingsSection';
+import { NOTICE_STALE_TEXT, hasNoticeVersion, isNoticeStale } from '@/lib/labels/consent-notice-labels';
 import {
   backfillObjectedText,
   BACKFILL_AGREED_TEXT,
@@ -107,11 +108,20 @@ function PrincipalNoticeBody({ requestId, mode, canConsent, requestStatus = 'pen
   }, [reloadKey, canConsent, load]);
 
   const decide = async (decision: NoticeDecision) => {
+    // 送出的版本是畫面顯示的那份告知的版本（MIL-262）。還沒載入告知時不送
+    const version = state?.version;
+    if (!hasNoticeVersion(version)) return;
     setBusy(decision);
     setError(null);
     try {
-      const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision }) });
+      const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision, version }) });
       const json: unknown = await res.json().catch(() => ({}));
+      if (isNoticeStale(res.status, json)) {
+        // 告知已更新：重新讀告知、清掉本頁的答案，再顯示固定文字。不自動重送
+        await load();
+        setError(NOTICE_STALE_TEXT);
+        return;
+      }
       const parsed = res.ok ? parseNoticeResponse(json) : null;
       if (!parsed) {
         setError(noticeFailureText((json as ApiError).error));
@@ -132,10 +142,10 @@ function PrincipalNoticeBody({ requestId, mode, canConsent, requestStatus = 'pen
 
   const buttons = (
     <Flex gap="small" wrap>
-      <Button type={phase === 'agreed' ? 'default' : 'primary'} size="large" className={styles.touchTarget} loading={busy === 'agree'} disabled={busy !== null} onClick={() => void decide('agree')}>
+      <Button type={phase === 'agreed' ? 'default' : 'primary'} size="large" className={styles.touchTarget} loading={busy === 'agree'} disabled={busy !== null || !hasNoticeVersion(state?.version)} onClick={() => void decide('agree')}>
         {NOTICE_AGREE_LABEL}
       </Button>
-      <Button size="large" className={styles.touchTarget} loading={busy === 'object'} disabled={busy !== null} onClick={() => void decide('object')}>
+      <Button size="large" className={styles.touchTarget} loading={busy === 'object'} disabled={busy !== null || !hasNoticeVersion(state?.version)} onClick={() => void decide('object')}>
         {NOTICE_OBJECT_LABEL}
       </Button>
     </Flex>

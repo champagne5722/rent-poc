@@ -5,6 +5,7 @@ import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Form, Typograph
 import type { UploadFile } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import { validateTranscriptFile } from '@/components/ownership/TranscriptFields';
+import { NOTICE_STALE_TEXT, hasNoticeVersion } from '@/lib/labels/consent-notice-labels';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { TRANSCRIPT_ACCEPT, TRANSCRIPT_FILE_RULE_TEXT } from '@/lib/ownership/forms';
 import { REKEY_APPLICANT_TEXT, rekeyApplicantKeyText, type RekeyApplicantView } from '@/lib/ownership/rekey-display';
@@ -38,19 +39,40 @@ export interface AnchorRekeyStatusProps {
   onChanged: () => void;
 }
 
-function ConsentBlock({ propertyId, consent, onAgreed }: { propertyId: string; consent: NonNullable<AnchorRekeyStatusProps['consent']>; onAgreed: () => void }) {
+function ConsentBlock({
+  propertyId,
+  consent,
+  onAgreed,
+  onStale,
+}: {
+  propertyId: string;
+  consent: NonNullable<AnchorRekeyStatusProps['consent']>;
+  onAgreed: () => void;
+  /** 畫面顯示的告知版本已過期（MIL-262）：請父頁重新載入，換成新的告知。 */
+  onStale: () => void;
+}) {
   const { message } = AntApp.useApp();
   const [busy, setBusy] = useState<'agree' | 'object' | null>(null);
   const [objected, setObjected] = useState(false);
+  const [stale, setStale] = useState(false);
+  const versionReady = hasNoticeVersion(consent.version);
 
   const send = async (decision: 'agree' | 'object') => {
+    if (!hasNoticeVersion(consent.version)) return;
     setBusy(decision);
-    const result = await sendConsent(fetcher, propertyId, decision);
+    const result = await sendConsent(fetcher, propertyId, decision, consent.version);
     setBusy(null);
+    if (result.kind === 'stale') {
+      setStale(true);
+      setObjected(false);
+      onStale();
+      return;
+    }
     if (result.kind === 'failure') {
       message.error(result.message);
       return;
     }
+    setStale(false);
     setObjected(decision === 'object');
     if (result.agreed) onAgreed();
   };
@@ -61,12 +83,13 @@ function ConsentBlock({ propertyId, consent, onAgreed }: { propertyId: string; c
         <h3 className="type-section-title">{consent.title}</h3>
         <Typography.Paragraph className={styles.noticeText}>{consent.text}</Typography.Paragraph>
       </Flex>
+      {stale && <Alert type="warning" showIcon title={NOTICE_STALE_TEXT} role="alert" />}
       {objected && <Alert type="info" showIcon title={REKEY_APPLICANT_TEXT.consentObjected} />}
       <Flex gap="small" wrap>
-        <Button loading={busy === 'agree'} disabled={busy !== null} onClick={() => void send('agree')}>
+        <Button loading={busy === 'agree'} disabled={busy !== null || !versionReady} onClick={() => void send('agree')}>
           {REKEY_APPLICANT_TEXT.consentAgree}
         </Button>
-        <Button loading={busy === 'object'} disabled={busy !== null} onClick={() => void send('object')}>
+        <Button loading={busy === 'object'} disabled={busy !== null || !versionReady} onClick={() => void send('object')}>
           {REKEY_APPLICANT_TEXT.consentObject}
         </Button>
       </Flex>
@@ -182,7 +205,7 @@ function PendingBlock({ propertyId, view, claimed, current, consent, onChanged }
               <Typography.Text type="secondary">{REKEY_APPLICANT_TEXT.transcriptReplace}</Typography.Text>
             </>
           )}
-          {!agreed && consent && <ConsentBlock propertyId={propertyId} consent={consent} onAgreed={() => setAgreedLocally(true)} />}
+          {!agreed && consent && <ConsentBlock propertyId={propertyId} consent={consent} onAgreed={() => setAgreedLocally(true)} onStale={onChanged} />}
           {agreed && consent && (
             <Typography.Text type="secondary" className="type-caption">
               {REKEY_APPLICANT_TEXT.consentAgreed}

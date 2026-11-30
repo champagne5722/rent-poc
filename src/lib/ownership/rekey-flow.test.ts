@@ -144,20 +144,30 @@ describe('sendRekeyTranscript：補傳新謄本', () => {
 });
 
 describe('sendConsent：個資告知', () => {
-  it('同意：POST decision，回傳 agreed', async () => {
+  it('同意：POST decision 與 version，回傳 agreed', async () => {
     const fetcher = fakeFetch(reply(200, { data: { consent: { agreed: true } } }));
-    const result = await sendConsent(fetcher, 'P 1', 'agree');
+    const result = await sendConsent(fetcher, 'P 1', 'agree', 3);
     expect(fetcher.mock.calls[0][0]).toBe('/api/properties/P%201/ownership/consent');
-    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({ decision: 'agree' });
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({ decision: 'agree', version: 3 });
     expect(result).toEqual({ kind: 'recorded', agreed: true });
   });
 
-  it('反對：agreed 是 false', async () => {
-    expect(await sendConsent(fakeFetch(reply(200, { data: { consent: { agreed: false } } })), 'P1', 'object')).toEqual({ kind: 'recorded', agreed: false });
+  it('反對：本文同樣帶 version，agreed 是 false', async () => {
+    const fetcher = fakeFetch(reply(200, { data: { consent: { agreed: false } } }));
+    expect(await sendConsent(fetcher, 'P1', 'object', 2)).toEqual({ kind: 'recorded', agreed: false });
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({ decision: 'object', version: 2 });
+  });
+
+  it('409 加 notice_stale：回傳 stale，讓畫面重新載入告知', async () => {
+    expect(await sendConsent(fakeFetch(reply(409, { error: '個資告知已更新', code: 'notice_stale' })), 'P1', 'agree', 1)).toEqual({ kind: 'stale' });
+  });
+
+  it('其他 409 不算過期', async () => {
+    expect(await sendConsent(fakeFetch(reply(409, { error: '別的狀態', code: 'archived' })), 'P1', 'agree', 1)).toMatchObject({ kind: 'failure' });
   });
 
   it('失敗：回傳說明', async () => {
-    expect(await sendConsent(fakeFetch(reply(500, { error: '記錄失敗' })), 'P1', 'agree')).toMatchObject({ kind: 'failure' });
-    expect(await sendConsent(fakeFetch(new Error('offline')), 'P1', 'agree')).toEqual({ kind: 'failure', message: REKEY_NETWORK_MESSAGE });
+    expect(await sendConsent(fakeFetch(reply(500, { error: '記錄失敗' })), 'P1', 'agree', 1)).toMatchObject({ kind: 'failure' });
+    expect(await sendConsent(fakeFetch(new Error('offline')), 'P1', 'agree', 1)).toEqual({ kind: 'failure', message: REKEY_NETWORK_MESSAGE });
   });
 });
