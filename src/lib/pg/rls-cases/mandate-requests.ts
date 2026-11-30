@@ -62,6 +62,16 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
         '寫入函式。只回傳剛建立的申請本身（ID、種類、狀態、建立與失效時間），不含碼、不含屋主或別的組織的任何資料。代填資料原樣存起來，不查建號有沒有被登錄，所以回應不因別人是否登錄過同一個建號而不同',
     },
   },
+  'registry.reissue_mandate_request_link': {
+    probe: null,
+    reason: `業者組織的 admin 或 staff 專用。別的組織的申請、代辦申請與不存在的申請都回 not_found。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '寫入函式。只回結果代碼（reissued、not_found、not_open）與新的連結失效時間，不含碼（碼由呼叫端產生，函式只收到雜湊）與任何個資。' +
+        '屋主有沒有綁定連結不影響結果代碼，所以業者探不出屋主有沒有開過連結（MIL-206 驗收 13）',
+    },
+  },
   'registry.mandate_request_link_view': {
     probe: null,
     reason: `登入前可呼叫，任何脈絡。碼 256 位元，查不出別的碼。${NO_OBJECT_ID}`,

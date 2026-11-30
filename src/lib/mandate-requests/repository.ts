@@ -110,6 +110,29 @@ export async function createMandateRequest(
   return { ...view, link_path: requestLinkPath(code) };
 }
 
+export type ReissueRequestLinkResult =
+  | { outcome: 'reissued'; link_path: string; link_expires_at: string }
+  | { outcome: 'not_found' }
+  | { outcome: 'not_open' };
+
+/**
+ * 業者重新產生一般申請的連結（GitHub #253）。舊碼立刻無效，新碼 7 天有效，新碼的明碼只回傳這一次。
+ * 只有待屋主確認、沒失效的申請能重新產生。屋主已送出的申請回 not_open。代辦申請與別的組織的申請回 not_found。
+ * 成功時同交易寫稽核事件 request.link_reissue，payload 是空的，不放碼。
+ */
+export async function reissueRequestLink(tx: OrgTx, id: string, now: Date): Promise<ReissueRequestLinkResult> {
+  const code = generateRequestCode();
+  const { rows } = await tx.query<{ outcome: 'reissued' | 'not_found' | 'not_open'; link_expires_at: Date | null }>(
+    'SELECT * FROM registry.reissue_mandate_request_link($1, $2, $3)',
+    [id, hashRequestCode(code), now],
+  );
+  const row = rows[0];
+  if (row.outcome === 'not_found') return { outcome: 'not_found' };
+  if (row.outcome === 'not_open') return { outcome: 'not_open' };
+  await appendAudit(tx, { action: 'request.link_reissue', object: { type: 'mandate_request', id }, payload: {} });
+  return { outcome: 'reissued', link_path: requestLinkPath(code), link_expires_at: row.link_expires_at!.toISOString() };
+}
+
 /**
  * 業者因為申請而看得到的營運資料列，依申請分組。讀的是業者自己組織的 org.properties，RLS 只回申請現在有效的來源列
  * （接受之前、結束、失效、案件終止、屋主賣掉房子之後沒有列），所以不需要另外判定有效。
