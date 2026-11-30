@@ -292,7 +292,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   },
   'registry.complete_request_for_case': {
     probe: null,
-    reason: `業者組織專用，條件同 mark_request_contract_sent。案件必須是申請的主要案件，而且生效中、案件的合約已全員簽完，否則不改。${NO_OBJECT_ID}`,
+    reason: `業者組織專用，條件同 mark_request_contract_sent。案件必須是申請的主要案件，而且生效中、案件的合約已全員簽完，否則不改。住宅包租申請還有租賃單位沒有包租案件涵蓋時，只補 contract_sent_at，申請維持已接受（units_pending，MIL-266）。${NO_OBJECT_ID}`,
     disclosure: {
       kind: 'none',
       reason: '寫入函式。只回結果代碼，不回任何資料。申請從已接受轉成已完成，之後業者看得到物件的條件改成連結的主要案件在進行中（MIL-239）',

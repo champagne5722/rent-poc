@@ -63,11 +63,14 @@ export type CompleteRequestOutcome =
   | 'not_found'
   | 'not_primary_case'
   | 'not_accepted'
+  /** 住宅包租申請還有租賃單位沒有包租案件涵蓋（MIL-266）。申請維持已接受，那些單位仍然能擬約。不是錯誤。 */
+  | 'units_pending'
   /** 案件還不是生效中，或案件目前的合約還沒全員簽完。 */
   | 'contract_not_completed';
 
 /**
  * 完成申請：合約全員簽完、案件生效之後，申請從 accepted 轉成 completed。
+ * 住宅包租申請含多個租賃單位時，每個單位都有包租案件涵蓋才完成，否則回 units_pending，申請維持已接受（MIL-266）。
  * 完成之後，業者看得到物件的條件改成「連結的主要案件在進行中」（signing、active、move_out、settling）。
  * 必須在案件轉成 active 之後呼叫（同一個交易，`onContractOutcomeForCase` 的 dispatch 之後）。
  * `now` 用處理當下的時間（`new Date()`），不用簽署事件的時間：事件重送時，事件時間可能比資料庫時間早 5 分鐘以上，函式會拒絕（22023）。
