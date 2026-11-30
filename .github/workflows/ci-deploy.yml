@@ -1,11 +1,12 @@
-# PR：跑檢查與映像冒煙測試。push main：同樣的檢查通過後部署 demo 環境。
+# PR：跑檢查與映像冒煙測試，不部署。
+# push main 不觸發任何事：main 留給未來的正式環境。部署只從 demo 分支做，流程在 dev 與 demo 分支的這個檔案。
 # 部署用 Workload Identity Federation，repo 內沒有長期金鑰。設定值與步驟見 docs/deployment.md。
 name: ci-deploy
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [dev, demo]
   # 改了 repo variables 或 Secret Manager 之後，用這個重新部署
   workflow_dispatch:
 
@@ -53,8 +54,8 @@ jobs:
         run: deploy/smoke-test.sh rent-poc:smoke
 
   deploy:
-    # 使用者還沒完成 GCP 設定時略過，不讓 main 變紅
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
+    # 只有 demo 分支部署。使用者還沒完成 GCP 設定時略過，不讓 demo 變紅
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/demo' && vars.GCP_PROJECT_ID != ''
     needs: [check, image]
     runs-on: ubuntu-latest
     timeout-minutes: 20
