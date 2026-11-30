@@ -213,7 +213,7 @@
 
 如實列出，沒有抓到的問題如下。
 
-1. 確認容器：頁 4 的「不接受」「結束申請」用 `modal.confirm`（`PracticeRequestDetail.tsx:150`、`:165`），`DESIGN.md` 也寫用 `Modal.confirm`。Ant Design 對不可撤銷操作主張 Popconfirm。skill 只寫「全站同一種」，checklist 沒有對應條目。這個衝突需要使用者決定。
+1. 確認容器：頁 4 的「不接受」「結束申請」用 `modal.confirm`（`PracticeRequestDetail.tsx:150`、`:165`），`DESIGN.md` 也寫用 `Modal.confirm`。Ant Design 對不可撤銷操作主張 Popconfirm。skill 原本只寫「全站同一種」。主控稽核後定案：照 `DESIGN.md`，危險動作用 Popconfirm，要填原因或要多句說明時用 `Modal.confirm`。規則已寫進 `references/surfaces-and-details.md`。checklist 還沒有對應條目。
 2. 類型選錯抓不到：頁 3 是表單，卻用設定頁版型。K1 只檢查有沒有共用版型，不檢查選對。
 3. `Form` 與 `Card` 的包法：精靈把 `Form` 放在卡片外，設定頁把 `Form` 放在卡片內。skill 沒規定。
 4. 按鈕尺寸：屋主確認流程用 `size="large"`，其他頁用預設。skill 沒規定，這是 `DESIGN.md` 的範圍。
