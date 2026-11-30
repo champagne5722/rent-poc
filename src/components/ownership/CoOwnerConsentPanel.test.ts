@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { PANEL_ANCHOR_ID } from '@/lib/co-owner-consent/panel-text';
+import { PANEL_ANCHOR_ID, REQUEST_PANEL_INTRO } from '@/lib/co-owner-consent/panel-text';
 import { CONSENT_FILE_MAX_BYTES, FORM_REQUIREMENTS_NOTE } from '@/lib/co-owner-consent/rules';
 import type { CoOwnerConsentList, CoOwnerConsentSummary, CoOwnerConsentView, PropertyOwnershipRoster } from '@/lib/types';
 import CoOwnerConsentPanel from './CoOwnerConsentPanel';
@@ -224,5 +224,72 @@ describe('CoOwnerConsentPanel：達標之後仍然顯示', () => {
   it('已通過但目前不計入的人數有說明', () => {
     const noted = render(list({ consents: [consent({ status: 'verified', covered_row_nos: [2, 3] })], summary: summary({ verified_count: 1 }) }));
     expect(noted).toContain('已通過的同意書涵蓋 2 位，目前計入 1 位。');
+  });
+});
+
+// 畫面段丙：目標是申請加租賃單位（業者主辦的合約，屋主補同意書）。
+describe('CoOwnerConsentPanel：申請目標', () => {
+  const REQUEST_ID = '01JREQ0000000000000000001';
+  const UNIT_ID = '01JUNIT000000000000000001';
+  const renderRequest = (l: CoOwnerConsentList, open: boolean, unitLabel?: string, r: PropertyOwnershipRoster | null = roster) =>
+    renderToStaticMarkup(
+      createElement(CoOwnerConsentPanel, { request: { requestId: REQUEST_ID, unitId: UNIT_ID, open, unitLabel }, propertyId: 'P1', initial: { list: l, roster: r } }),
+    );
+
+  it('能上傳時顯示說明、上傳表單與涵蓋的共有人，錨點帶單位 ID', () => {
+    const html = renderRequest(list(), true);
+    expect(html).toContain(REQUEST_PANEL_INTRO);
+    expect(html).toContain('選擇檔案');
+    expect(html).toContain('王○華（應有部分 1/3）');
+    expect(html).toContain(`id="${PANEL_ANCHOR_ID}-${UNIT_ID}"`);
+    expect(html).toContain(`co-owner-consent-upload-${UNIT_ID}`);
+  });
+
+  it('合約目標沒有這句說明', () => {
+    expect(render(list())).not.toContain(REQUEST_PANEL_INTRO);
+  });
+
+  it('有 unitLabel 時顯示，用來分辨多個單位', () => {
+    expect(renderRequest(list(), true, '台北市大安區和平東路一段 1 號（分租 301）')).toContain('台北市大安區和平東路一段 1 號（分租 301）');
+  });
+
+  it('total 是 1 或 summary 不是 evaluated 時沒有任何輸出', () => {
+    expect(renderRequest(list({ summary: summary({ total: 1 }) }), true)).toBe('');
+    expect(renderRequest(list({ summary: { status: 'no_roster' } as CoOwnerConsentSummary }), true)).toBe('');
+  });
+
+  it('未同意告知時先顯示告知，沒有上傳表單', () => {
+    const html = renderRequest(list({ notice: { notice_type: 'co_owner_consent_pii', version: 1, title: '共有人同意書個資告知', text: NOTICE_TEXT, agreed: false } }), true, undefined, null);
+    expect(html).toContain('【待法務確認】共有人同意書個資告知全文。');
+    expect(html).not.toContain('<form');
+  });
+
+  it('已有待核對的同意書時，上傳停用並說明', () => {
+    const html = renderRequest(list({ has_pending: true, consents: [consent()] }), true);
+    expect(html).toContain('先撤下它');
+    expect(html).toContain('撤下');
+  });
+
+  describe('申請不是已接受或合約已送出（唯讀）', () => {
+    const readOnly = renderRequest(list({ consents: [consent({ status: 'verified', covered_row_nos: [2] })] }), false);
+
+    it('顯示已有的同意書與狀態', () => {
+      expect(readOnly).toContain('已通過');
+      expect(readOnly).toContain('涵蓋 1 位');
+    });
+
+    it('沒有說明、告知、上傳表單與撤下', () => {
+      expect(readOnly).not.toContain(REQUEST_PANEL_INTRO);
+      expect(readOnly).not.toContain('<form');
+      expect(readOnly).not.toContain('選擇檔案');
+      expect(readOnly).not.toContain('個資告知');
+      const pendingReadOnly = renderRequest(list({ has_pending: true, consents: [consent()] }), false);
+      expect(pendingReadOnly).toContain('待核對');
+      expect(pendingReadOnly).not.toContain('撤下');
+    });
+
+    it('沒有同意書的單位沒有任何輸出', () => {
+      expect(renderRequest(list(), false)).toBe('');
+    });
   });
 });

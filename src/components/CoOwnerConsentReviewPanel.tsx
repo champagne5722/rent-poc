@@ -19,6 +19,8 @@ import ReviewForm from './co-owner-consent/ReviewForm';
 // 營運者開啟原檔（新分頁，每次開啟都寫稽核事件），對照下方涵蓋的共有人（遮罩姓名、登記次序、應有部分）後通過或退回。
 // 重驗的問題不是 null 時（所有權部已換新等）只能退回。已通過而且還沒失效的同意書，營運者能記錄共有人撤回同意。
 // 頁面沒有身分證字號的輸入欄。範圍備註的提示寫明不得含身分證字號。畫面不內嵌原檔，也不把備註放進網址或錯誤訊息。
+// 同意書綁的目標有兩種：合約（屋主自己的租賃合約），或申請加租賃單位（業者主辦的合約，屋主補同意書，畫面段丙）。
+// 申請目標時，同意書資訊標明「委託申請的同意書」，地址顯示租賃單位的地址，沒有合約連結。
 // 平台範本 PDF 與「依當事人請求清除檔案」不在這一段。
 
 interface Step {
@@ -53,6 +55,7 @@ function Inner({ header, preview, today }: { header: CoOwnerReviewHeader; previe
   const closedReason = closedReasonText(status, preview);
   // 待核對而且重驗有問題：只能退回
   const problem = pending ? preview.problem : null;
+  const forRequest = preview.contractId === null && preview.requestId !== null;
 
   return (
     <DetailPage
@@ -83,16 +86,16 @@ function Inner({ header, preview, today }: { header: CoOwnerReviewHeader; previe
         </Card>
       }
     >
-      <Card size="small" title="同意書資訊">
+      <Card size="small" title={forRequest ? '同意書資訊（委託申請的同意書）' : '同意書資訊'}>
         <Flex vertical gap="small">
           <Descriptions
             size="small"
             column={1}
             items={[
               { key: 'kind', label: '種類', children: KIND_LABELS[preview.kind] },
-              { key: 'seq', label: '序號', children: `這份合約的第 ${preview.seq} 份` },
+              { key: 'seq', label: '序號', children: `${forRequest ? '這個租賃單位' : '這份合約'}的第 ${preview.seq} 份` },
               { key: 'uploaded', label: '上傳時間', children: formatTaipeiDateTime(preview.uploadedAt) },
-              { key: 'address', label: '物件地址（核對房屋門牌）', children: preview.address ?? '—' },
+              { key: 'address', label: forRequest ? '租賃單位地址（核對房屋門牌）' : '物件地址（核對房屋門牌）', children: preview.address ?? '—' },
               ...(closedReason ? [{ key: 'reason', label: closedReason.label, children: closedReason.text }] : []),
               { key: 'file', label: '原檔', children: <FileLink preview={preview} status={status} /> },
             ]}

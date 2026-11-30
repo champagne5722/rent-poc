@@ -1233,6 +1233,16 @@ export interface OwnerPrincipalNotice {
   is_submitter: boolean | null;
 }
 
+/**
+ * 屋主的申請詳情上，補共有人同意書的租賃單位（MIL-227 畫面段丙）。只含申請送出的單位，物件編號是讀遮罩名單用的。
+ * label 是地址加單位種類，同一份申請有多個單位時用來分辨。
+ */
+export interface OwnerRequestConsentUnit {
+  unitId: string;
+  propertyId: string;
+  label: string;
+}
+
 /** 屋主端讀到的申請（GET /api/mandate-requests/[id]）。 */
 export interface OwnerMandateRequest {
   id: string;
