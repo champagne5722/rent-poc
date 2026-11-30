@@ -114,7 +114,6 @@ const p1Before = sum(paired.map((r) => r.auditBefore.p1));
 const lines = [];
 const out = (text = '') => lines.push(text);
 
-const inScope = (stats, id) => stats.pages[id];
 const beforeInline = bStats.allUiSources.inlineStyle;
 const afterInline = aStats.allUiSources.inlineStyle;
 

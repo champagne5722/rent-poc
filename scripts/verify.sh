@@ -22,6 +22,6 @@ fi
 
 echo "== typecheck"; npm run --silent typecheck 2>&1 | tail -5; tsc_rc=${PIPESTATUS[0]}
 echo "== test"; npm test --silent -- --testTimeout=60000 --hookTimeout=60000 2>&1 | grep -E "Test Files|Tests |FAIL"; test_rc=${PIPESTATUS[0]}
-echo "== lint"; npm run --silent lint -- --max-warnings=10 2>&1 | tail -2; lint_rc=${PIPESTATUS[0]}
+echo "== lint"; npm run --silent lint -- --max-warnings=0 2>&1 | tail -2; lint_rc=${PIPESTATUS[0]}
 echo "RESULT typecheck=$tsc_rc test=$test_rc lint=$lint_rc ignored=$ign head=$(git rev-parse --short HEAD)"
 [ "$tsc_rc" = 0 ] && [ "$test_rc" = 0 ] && [ "$lint_rc" = 0 ] && [ "$ign" = 0 ]

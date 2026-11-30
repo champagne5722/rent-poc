@@ -81,14 +81,21 @@ const partyOnlyButtons = (contractType: ContractType) =>
   }));
 
 export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly, seats, contractType = 'lease', onPageMap }: Props) {
-  const [pages, setPages] = useState<RenderedPage[] | null>(null);
-  const [pageMap, setPageMap] = useState<PdfPageMap | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // 載入結果連同它對應的 pdfUrl 一起存。pdfUrl 換掉時，舊結果自動視為尚未載入，不必在 effect 內重設 state
+  const [loaded, setLoaded] = useState<{ url: string; pages: RenderedPage[]; pageMap: PdfPageMap } | null>(null);
+  const [failed, setFailed] = useState<{ url: string; message: string } | null>(null);
+  const pages = loaded?.url === pdfUrl ? loaded.pages : null;
+  const pageMap = loaded?.url === pdfUrl ? loaded.pageMap : null;
+  const error = failed?.url === pdfUrl ? failed.message : null;
   const [activeGuides, setActiveGuides] = useState<ActiveGuides | null>(null);
   const idSeq = useRef(0);
+  // 新增框的 id 前綴取自編輯器掛載的時間。render 內不能呼叫 Date.now()，所以放在 state 的初始值
+  const [idPrefix] = useState(() => `sf-${Date.now()}`);
   // 以 ref 持有最新值，避免同一 tick 內連續操作（如快速連點）拿到 stale state
   const valueRef = useRef(value);
-  valueRef.current = value;
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
   const emit = (next: SignatureField[]) => {
     valueRef.current = next;
     onChange?.(next);
@@ -96,9 +103,6 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
 
   useEffect(() => {
     let cancelled = false;
-    setPages(null);
-    setPageMap(null);
-    setError(null);
     (async () => {
       try {
         const pdfjs = await import('pdfjs-dist');
@@ -126,12 +130,11 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
         }
         if (!cancelled) {
           const map = pageMapFromTexts(texts);
-          setPages(rendered);
-          setPageMap(map);
+          setLoaded({ url: pdfUrl, pages: rendered, pageMap: map });
           onPageMap?.(map);
         }
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'PDF 載入失敗');
+        if (!cancelled) setFailed({ url: pdfUrl, message: e instanceof Error ? e.message : 'PDF 載入失敗' });
       }
     })();
     return () => {
@@ -165,7 +168,7 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
       existing: valueRef.current,
     });
     const field: SignatureField = {
-      id: `sf-${Date.now()}-${idSeq.current++}`,
+      id: `${idPrefix}-${idSeq.current++}`,
       signer,
       ...(slot ? { slot } : {}),
       page,
