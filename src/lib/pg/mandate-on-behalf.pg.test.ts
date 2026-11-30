@@ -13,6 +13,7 @@ import { createWithTx, type WithTx } from './with-tx';
 //   2. 申請完成之後，清單與案件的目前合約凍結（42501）。
 //   3. 業者能改自己建的分租單位列的內容欄位，來源欄位不能改。
 //   4. registry.notify_mandate_ended 只寫屋主組織，同一個案件只通知一次。
+//   5. registry.notify_mandator_fill_contact（#252，migration 0135）：同一個案件只通知一次（唯一鍵，兩個交易同時呼叫也只有一則），代辦申請不通知。
 // 只在有 TEST_DATABASE_URL 時執行，說明見 pg-integration.test.ts。
 
 const adminUrl = process.env.TEST_DATABASE_URL;
@@ -190,6 +191,28 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
       async (tx) => ((await tx.query(`SELECT recipient_party_id, link_path FROM org.notifications WHERE kind = 'mandate.ended'`)) as { rows: Array<{ recipient_party_id: string; link_path: string }> }).rows,
     );
     expect(notices).toEqual([{ recipient_party_id: ownerParty, link_path: `/owner/cases/${m.mandateCase}` }]);
+  });
+
+  it('notify_mandator_fill_contact：寫進屋主組織，同時呼叫兩次只有一則，代辦申請與別人呼叫不寫', async () => {
+    const m = await seedMandate(['repair']);
+    const notify = (who: typeof asPractice, caseId: string) =>
+      who<string>(async (tx) => ((await tx.query('SELECT outcome FROM registry.notify_mandator_fill_contact($1, $2)', [caseId, newUlid()])) as { rows: Array<{ outcome: string }> }).rows[0].outcome);
+    const notices = () =>
+      asOwner<Array<{ recipient_party_id: string; link_path: string; title: string }>>(
+        async (tx) => ((await tx.query(`SELECT recipient_party_id, link_path, title FROM org.notifications WHERE kind = 'mandate.fill_contact'`)) as { rows: Array<{ recipient_party_id: string; link_path: string; title: string }> }).rows,
+      );
+    expect(await notify(asRival, m.mandateCase)).toBe('not_found');
+    expect(await notify(asOwner, m.mandateCase)).toBe('not_found');
+    // 同時呼叫：唯一鍵讓其中一個什麼都不寫
+    const outcomes = await Promise.all([notify(asPractice, m.mandateCase), notify(asPractice, m.mandateCase), notify(asPractice, m.mandateCase)]);
+    expect(outcomes.filter((o) => o === 'notified')).toHaveLength(1);
+    expect(outcomes.filter((o) => o === 'already_notified')).toHaveLength(2);
+    expect(await notices()).toEqual([{ recipient_party_id: ownerParty, link_path: `/owner/cases/${m.mandateCase}`, title: '請填寫委託人資料' }]);
+    // 代辦申請：不通知
+    const proxy = await seedMandate(['repair']);
+    await dbh.owner.query(`UPDATE registry.mandate_requests SET proxy_owner = '{"name":"陳先生"}'::jsonb WHERE id = $1`, [proxy.requestId]);
+    expect(await notify(asPractice, proxy.mandateCase)).toBe('proxy_owner');
+    expect(await notices()).toHaveLength(1);
   });
 
   it('業者修改自己建的分租單位列：名稱與設備能改，來源欄位不能改', async () => {

@@ -343,6 +343,15 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
         '寫入函式。只回結果代碼。對屋主組織寫一則固定內容的站內通知（標題與本文不含姓名、地址與案件內容），收件人是送出申請的人，連結是屋主自己的案件頁。通知時間是資料庫的 now()，呼叫端不能指定（MIL-212 資料段二）',
     },
   },
+  'registry.notify_mandator_fill_contact': {
+    probe: null,
+    reason: `業者組織專用，呼叫者必須在組織脈絡內（營運者與沒有組織的脈絡 42501）。案件必須是呼叫者組織的委託管理案件，別的組織、屋主、不存在的案件、沒有來源申請，一律回 not_found，與案件不存在相同。代辦申請回 proxy_owner，合約不是草稿或三項都已填回 not_needed。同一個案件只通知一次，由 org.notifications 的唯一鍵 notifications_mandator_fill_once 保證。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '寫入函式。只回結果代碼。對屋主組織寫一則固定內容的站內通知（標題與本文不含姓名、地址、電話與案件內容），收件人是送出申請的人，連結是屋主自己的案件頁。不回申請與屋主的任何資料。通知時間是資料庫的 now()，呼叫端不能指定（GitHub #252）',
+    },
+  },
   'registry.expire_mandate_requests': {
     probe: null,
     reason: `清除失效申請的代填資料。只回被清掉的檔案 key，不帶申請 ID。p_now 不得晚於資料庫時間，不能靠傳未來的時間清掉還沒失效的資料。${NO_OBJECT_ID}`,

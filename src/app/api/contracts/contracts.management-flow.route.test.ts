@@ -123,6 +123,37 @@ function fillBody(unitId: string) {
   };
 }
 
+describe('擬約後通知屋主填委託人資料（#252）', () => {
+  const fillNotices = () =>
+    rows<{ kind: string; recipient_party_id: string | null; link_path: string; title: string }>(
+      kit.orgB,
+      `SELECT kind, recipient_party_id, link_path, title FROM org.notifications WHERE kind = 'mandate.fill_contact'`,
+      [],
+      WANG_PARTY,
+    );
+
+  it('建立草稿而三項還沒填：屋主收到一則通知，連到案件頁，收件人是送出申請的人', async () => {
+    const { caseId } = await draft();
+    expect(await fillNotices()).toEqual([
+      { kind: 'mandate.fill_contact', recipient_party_id: WANG_PARTY, link_path: `/owner/cases/${caseId}`, title: '請填寫委託人資料' },
+    ]);
+    // 業者自己的組織沒有這則通知
+    expect(await rows(kit.orgA, `SELECT 1 FROM org.notifications WHERE kind = 'mandate.fill_contact'`)).toEqual([]);
+  });
+
+  it('代辦申請的屋主沒有能登入的帳號：不通知', async () => {
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG_PARTY, roster: roster('sole', [row('王○明', '0001', null, true)]) });
+    await kit.asOwner(async (db) => {
+      await db.query(`UPDATE registry.mandate_requests SET proxy_owner = '{"name":"王先生"}'::jsonb WHERE id = $1`, [granted.requestId]);
+    });
+    actAsPractice();
+    const res = await POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ case_kind: 'management', request_id: granted.requestId }) }));
+    expect(res.status).toBe(201);
+    expect(await fillNotices()).toEqual([]);
+  });
+});
+
 describe('擬約：委託人由申請帶入，平台帶入的欄位使用者改不了', () => {
   it('建立草稿時帶入委託人、受託人、管理人員與每個單位的建號與權利範圍', async () => {
     const { id } = await draft();

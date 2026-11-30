@@ -10,7 +10,7 @@ import { closeMemberPeriod } from './repository';
 // 做兩件事：
 //   1. 關閉受託人在連結的租賃案件的成員有效期（`mandatary` 關係）。連結是租賃案件的 `linked_mandate_case_id`。
 //      受託人之後的代操作也被擋下：委託管理案件不在生效中，`registry.on_behalf_mandate` 回零列，authorize() 回 `no_mandate_link`。
-//   2. 站內通知屋主「委託管理已結束，請安排移交或自行管理」。由資料庫函式 `registry.notify_mandate_ended` 寫進屋主組織，
+//   2. 站內通知屋主「委託管理已結束」，本文指向「結束此案件」。由資料庫函式 `registry.notify_mandate_ended` 寫進屋主組織，
 //      同一個案件只通知一次。沒有來源申請的案件（紙本核對，MIL-207）沒有屋主組織可通知，回 `not_found`，略過。
 // 不做移交包。
 
