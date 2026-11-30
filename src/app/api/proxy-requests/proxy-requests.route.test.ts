@@ -121,7 +121,7 @@ describe('建立代辦申請', () => {
     expect(pk.mailer.sent).toHaveLength(sentBefore);
   });
 
-  it.each([
+  it.each<[string, Record<string, unknown>, number, string]>([
     ['沒有屋主姓名', { kind: 'management', draft: 'D' }, 400, 'owner_name'],
     ['屋主姓名是空白', { kind: 'management', owner_name: '   ', draft: 'D' }, 400, 'owner_name'],
     ['屋主姓名太長', { kind: 'management', owner_name: '王'.repeat(101), draft: 'D' }, 400, 'owner_name'],
