@@ -62,3 +62,5 @@ status: accepted
   - 業者擬約與送簽前，平台把三項帶入合約的 `fields.mandatorContact`，與委託人本人登入填寫的是同一個欄位。送簽前的檢查不變。
   - 已確認但缺三項的舊申請：業者產生補填連結（`POST /api/proxy-requests/[id]/contact-link`），屋主打開連結只填三項，不重新確認。補填連結 7 天有效，只能用一次，合約送出之後不能再補。
   - 申請到期時，`registry.expire_mandate_requests` 一併清掉三項。
+  - 告知升到 `proxy-notice-v3`：委託管理申請的全文補三項的目的、類別與利用的對象，其他種類與第二版逐字相同。同意的紀錄存版本號，申請種類還原當時的文字。補填連結的頁面先顯示新增的告知，屋主勾選同意句後才寫入，資料庫記錄版本與時間。
+  - 申請被拒、收回、結束或完成時，觸發器 `mandate_requests_clear_proxy_contact` 清掉三項。

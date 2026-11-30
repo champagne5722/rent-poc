@@ -51,6 +51,9 @@ export const CONTACT_PAGE_TITLE = '補填聯絡資料';
 export const contactPageIntro = (practiceName: string) =>
   `${practiceName}請你補填委託管理契約要記載的三項資料。你已經確認過這份申請，這一頁只填這三項。`;
 export const CONTACT_SUBMIT_LABEL = '送出';
+/** 補填頁新增告知的標題。內文由 API 提供，與代辦告知第三版新增的句子同一個來源。 */
+export const CONTACT_NOTICE_TITLE = '補填聯絡資料的個資告知';
+export const CONTACT_SUBMIT_GATE_HINT = '勾選上面的同意句後，才能按「送出」。';
 
 /** 網路中斷時的後備訊息。其他情況用 API 回的固定訊息。 */
 export const NETWORK_FAILED_MESSAGE = '網路發生問題，請檢查連線後再按一次。';

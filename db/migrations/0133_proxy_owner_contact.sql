@@ -15,15 +15,22 @@
 -- 3. 補填連結沿用 mandate_requests.code_hash，另加期限欄位 proxy_contact_link_expires_at（7 天）。
 --    確認用的函式都要求 proxy_confirmed_at 是空的，所以補填連結的碼拿不到確認頁。
 --    補填成功後碼立刻失效（換成隨機的雜湊），連結只能用一次。
+--    補填時屋主要先讀新增的告知（代辦告知第三版）並勾選同意，函式把讀過的版本與時間記在 proxy_contact_notice_version 與
+--    proxy_contact_notice_at。屋主確認時同意的是第二版，現在多蒐集三項，所以補填要另外記一筆。
+--    在確認頁填三項的，確認時記的 proxy_notice_version 就是第三版，不用另外記。
 -- 4. 無效、過期、已用過、申請已結束或合約已送出、格式錯誤、碼屬於一般申請，補填函式一律回零列。
 -- 5. 申請到期時 registry.expire_mandate_requests 同時清掉這三項（與代填資料同一個保存期間）。
+--    申請走到其他終點（已否認、已收回、已結束、已完成）時，觸發器 mandate_requests_clear_proxy_contact 也清掉：
+--    那時合約已有自己的一份，或用途已消失。觸發器不改任何已發佈的函式。
 --
 -- NOTICE 與 WARNING：這個 migration 不印任何 RAISE NOTICE。
 
 -- 1. 欄位 -----------------------------------------------------------------------------------------------------
 ALTER TABLE registry.mandate_requests
   ADD COLUMN proxy_owner_contact           jsonb,
-  ADD COLUMN proxy_contact_link_expires_at timestamptz;
+  ADD COLUMN proxy_contact_link_expires_at timestamptz,
+  ADD COLUMN proxy_contact_notice_version  text,
+  ADD COLUMN proxy_contact_notice_at       timestamptz;
 
 ALTER TABLE registry.mandate_requests
   ADD CONSTRAINT mandate_requests_proxy_owner_contact_shape CHECK (
@@ -45,6 +52,12 @@ ALTER TABLE registry.mandate_requests
   ),
   ADD CONSTRAINT mandate_requests_proxy_contact_link_only_confirmed CHECK (
     proxy_contact_link_expires_at IS NULL OR (proxy_owner IS NOT NULL AND proxy_confirmed_at IS NOT NULL)
+  ),
+  -- 補填時讀過的告知版本與時間同有同無。只有已確認的代辦申請有。申請清掉三項之後，同意的紀錄仍然留著
+  ADD CONSTRAINT mandate_requests_proxy_contact_notice_complete CHECK (
+    (proxy_contact_notice_version IS NULL) = (proxy_contact_notice_at IS NULL)
+    AND (proxy_contact_notice_version IS NULL OR (proxy_owner IS NOT NULL AND proxy_confirmed_at IS NOT NULL
+                                                  AND proxy_contact_notice_version ~ '^[A-Za-z0-9._-]{1,40}$'))
   );
 
 -- 2. 內部檢查：三項的形狀 --------------------------------------------------------------------------------------
@@ -305,11 +318,12 @@ GRANT EXECUTE ON FUNCTION registry.proxy_contact_link_view(text, timestamptz) TO
 
 -- 7.2 registry.proxy_contact_fill：屋主補填三項
 -- 誰能呼叫：app_rw，交易必須是 control 脈絡。
--- 輸入：p_code_hash、p_contact（三個鍵，形狀不對丟 22023，這個檢查在查碼之前，與碼是否有效無關）、p_now。
--- 做什麼（碼有效時）：寫 proxy_owner_contact，補填期限清空，碼換成隨機的雜湊（連結只能用一次）。
---   在業者的稽核鏈寫 request.proxy_contact_fill（行為者是系統，payload 是空的，不放三項）。
+-- 輸入：p_code_hash、p_contact（三個鍵）、p_notice_version（屋主讀過並同意的代辦告知版本，格式 ^[A-Za-z0-9._-]{1,40}$）、p_now。
+--   形狀不對丟 22023，這個檢查在查碼之前，與碼是否有效無關。呼叫端已核對版本是現行版本。
+-- 做什麼（碼有效時）：寫 proxy_owner_contact，記錄 proxy_contact_notice_version 與 proxy_contact_notice_at，補填期限清空，
+--   碼換成隨機的雜湊（連結只能用一次）。在業者的稽核鏈寫 request.proxy_contact_fill（行為者是系統，payload 只有告知版本，不放三項）。
 -- 回什麼：有效的碼回一列 (申請 ID)，其餘零列。
-CREATE FUNCTION registry.proxy_contact_fill(p_code_hash text, p_contact jsonb, p_now timestamptz)
+CREATE FUNCTION registry.proxy_contact_fill(p_code_hash text, p_contact jsonb, p_notice_version text, p_now timestamptz)
 RETURNS TABLE (request_id text)
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -323,8 +337,9 @@ BEGIN
      OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN
     RAISE EXCEPTION 'registry.proxy_contact_fill 必須在沒有組織脈絡的 control 交易呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 OR NOT registry.proxy_owner_contact_ok(p_contact) THEN
-    RAISE EXCEPTION '時間或聯絡資料的形狀不符' USING ERRCODE = '22023';
+  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 OR NOT registry.proxy_owner_contact_ok(p_contact)
+     OR p_notice_version IS NULL OR p_notice_version !~ '^[A-Za-z0-9._-]{1,40}$' THEN
+    RAISE EXCEPTION '時間、告知版本或聯絡資料的形狀不符' USING ERRCODE = '22023';
   END IF;
   IF p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$' THEN
     RETURN;
@@ -345,18 +360,20 @@ BEGIN
   END IF;
   UPDATE registry.mandate_requests r
      SET proxy_owner_contact = p_contact,
+         proxy_contact_notice_version = p_notice_version,
+         proxy_contact_notice_at = p_now,
          proxy_contact_link_expires_at = NULL,
          code_hash = encode(sha256(convert_to(gen_random_uuid()::text, 'UTF8')), 'hex')
    WHERE r.id = v_req.id;
   -- 業者的稽核鏈：業者看得到屋主已補填是設計（contact_status 變成 filled）。行為者是系統，不放代辦帳號的編號
   PERFORM pg_catalog.set_config('app.org_id', v_req.practice_org_id, true);
-  PERFORM audit.append('request.proxy_contact_fill', 'mandate_request', v_req.id, '{}'::jsonb, 'system', NULL);
+  PERFORM audit.append('request.proxy_contact_fill', 'mandate_request', v_req.id, jsonb_build_object('notice_version', p_notice_version), 'system', NULL);
   PERFORM pg_catalog.set_config('app.org_id', '', true);
   RETURN QUERY SELECT v_req.id;
 END
 $$;
-REVOKE ALL ON FUNCTION registry.proxy_contact_fill(text, jsonb, timestamptz) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION registry.proxy_contact_fill(text, jsonb, timestamptz) TO app_rw;
+REVOKE ALL ON FUNCTION registry.proxy_contact_fill(text, jsonb, text, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION registry.proxy_contact_fill(text, jsonb, text, timestamptz) TO app_rw;
 
 -- 8. 申請到期時清掉三項 ----------------------------------------------------------------------------------------------
 -- 與 0086 逐行相同，差異只有兩處：victims 多選「有三項的申請」，更新時一併把 proxy_owner_contact 清成 NULL。
@@ -390,3 +407,26 @@ END
 $$;
 REVOKE ALL ON FUNCTION registry.expire_mandate_requests(timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.expire_mandate_requests(timestamptz) TO app_rw;
+
+-- 9. 申請走到其他終點時清掉三項 --------------------------------------------------------------------------------------
+-- 申請的狀態變成 declined（被拒）、withdrawn（收回）、ended（結束）或 completed（合約全員簽完，申請完成）時，把 proxy_owner_contact
+-- 清成 NULL。那時合約已有自己的一份，或用途已消失。補填的期限一併清掉，補填連結同時失效。
+-- 用觸發器，不改任何已發佈的狀態轉換函式。觸發器函式以呼叫者的身分執行，只改正在更新的那一列（NEW）。
+-- 補填同意的紀錄（proxy_contact_notice_version 與 proxy_contact_notice_at）留著，那是屋主同意過的證據，不是個資本身。
+CREATE FUNCTION registry.mandate_requests_clear_proxy_contact() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  NEW.proxy_owner_contact := NULL;
+  NEW.proxy_contact_link_expires_at := NULL;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION registry.mandate_requests_clear_proxy_contact() FROM PUBLIC;
+CREATE TRIGGER mandate_requests_clear_proxy_contact
+  BEFORE UPDATE OF status ON registry.mandate_requests
+  FOR EACH ROW
+  WHEN (NEW.status IN ('declined', 'withdrawn', 'ended', 'completed')
+        AND (NEW.proxy_owner_contact IS NOT NULL OR NEW.proxy_contact_link_expires_at IS NOT NULL))
+  EXECUTE FUNCTION registry.mandate_requests_clear_proxy_contact();

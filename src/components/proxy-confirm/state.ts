@@ -63,7 +63,7 @@ function fromLoad(load: PageLoad, updated: boolean): ScreenState {
     };
   }
   if (load.kind === 'contact') {
-    return { phase: 'contact', view: load.view, contact: emptyContact(), contactErrors: {}, submitting: false, error: null };
+    return { phase: 'contact', view: load.view, contact: emptyContact(), contactErrors: {}, consented: false, submitting: false, error: null, updated };
   }
   if (load.kind === 'invalid') return { phase: 'invalid', message: load.message };
   return { phase: 'failed' };
@@ -117,6 +117,9 @@ export function confirmReducer(state: ScreenState, action: ConfirmAction): Scree
 
 function contactReducer(state: Extract<ScreenState, { phase: 'contact' }>, action: ConfirmAction): ScreenState {
   switch (action.type) {
+    case 'consent':
+      if (state.submitting) return state;
+      return { ...state, consented: action.checked };
     case 'contact':
       if (state.submitting) return state;
       return { ...state, contact: { ...state.contact, [action.key]: action.value }, contactErrors: { ...state.contactErrors, [action.key]: undefined } };
@@ -127,15 +130,20 @@ function contactReducer(state: Extract<ScreenState, { phase: 'contact' }>, actio
       if (state.submitting) return state;
       return { ...state, contactErrors: { ...state.contactErrors, [action.key]: mandatorContactFieldIssue(action.key, state.contact[action.key]) ?? undefined } };
     case 'submittingContact':
-      if (state.submitting) return state;
-      return { ...state, submitting: true, error: null };
+      if (state.submitting || !state.consented) return state;
+      return { ...state, submitting: true, error: null, updated: false };
     case 'answeredContact': {
       if (!state.submitting) return state;
       const { result } = action;
       if (result.kind === 'done') return { phase: 'done', outcome: 'filled' };
       if (result.kind === 'invalid') return { phase: 'invalid', message: result.message };
+      // 409：留在送出中，等重新讀取的結果（reloaded）
+      if (result.kind === 'stale') return state;
       return { ...state, submitting: false, error: { message: result.message } };
     }
+    case 'reloaded':
+      if (!state.submitting) return state;
+      return fromLoad(action.load, true);
     default:
       return state;
   }

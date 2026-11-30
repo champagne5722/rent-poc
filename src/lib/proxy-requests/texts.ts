@@ -70,26 +70,83 @@ export const PROXY_NOTICE_V2_PARAGRAPHS = [
   '你可以不同意。你按下否認時，這個連結立即失效，本平台不會建立你的帳號。',
 ] as const;
 
-/** 每一版代辦告知的全文。新增一版時，舊版原樣保留，已記錄的版本號才查得到當時的文字。 */
+// 第三版（MIL-265）：委託管理的代辦申請，屋主在確認頁自己填戶籍地址、通訊地址與聯絡電話（契約第十五點要印這三項）。
+// 個資法第 8 條第 1 項：蒐集之前必須告知目的（第 2 款）、類別（第 3 款）與利用的對象（第 4 款）。第二版沒有寫這三項，所以升版。
+// 第二版的文字原樣保留，舊的同意仍然綁第二版。
+// 三項只有委託管理的契約印出，住宅包租的代辦申請不蒐集，所以第三版的全文依申請種類分兩種：
+// - 委託管理（management）：第 3、4、5 段各補一句，其餘與第二版逐字相同。
+// - 其他種類：與第二版逐字相同，不顯示三項。
+// 同意的紀錄存版本號，申請本身有種類，所以「版本加申請種類」就能還原當時顯示的文字。
+// 補填連結的頁面只顯示新增的部分（PROXY_CONTACT_NOTICE_LINES），每一句都由下面三個常數組成，與全文不會矛盾。
+/** 蒐集的目的。第三版第 3 段的第四項，也是補填頁的「蒐集的目的」。 */
+const CONTACT_PURPOSE = '把你的戶籍地址、通訊地址與聯絡電話記載在你與{業者}的委託管理契約';
+/** 資料的類別。第三版第 4 段的第四類，也是補填頁的「資料的類別」。 */
+const CONTACT_CATEGORY = '你自己填的戶籍地址、通訊地址與聯絡電話';
+/** 利用的對象。第三版第 5 段的兩句，也是補填頁的「利用的對象」。 */
+const CONTACT_USE = ['{業者}也能看到你填的戶籍地址、通訊地址與聯絡電話。', '契約會印出這三項。'] as const;
+
+const V2 = PROXY_NOTICE_V2_PARAGRAPHS;
+
+/** 第三版，委託管理申請的全文。 */
+export const PROXY_NOTICE_V3_PARAGRAPHS = [
+  V2[0],
+  V2[1],
+  `蒐集的目的有四項。一是登錄你的物件。二是核對你是不是物件的登記所有權人。三是讓{業者}依你與{業者}的契約處理這個物件。四是${CONTACT_PURPOSE}。`,
+  `資料的類別有四類。一是{業者}代填的你的姓名。二是物件的地址與建號。三是{業者}代傳的謄本，內有登記名義人、建號、地號與權利範圍。四是${CONTACT_CATEGORY}。`,
+  `{業者}接受申請後，能看到你的姓名。${CONTACT_USE.join('')}本平台不寄信給你，也不會通知你。`,
+  ...V2.slice(5),
+] as const;
+
+/** 第三版，其他種類（住宅包租）申請的全文。不蒐集三項，與第二版逐字相同。 */
+export const PROXY_NOTICE_V3_OTHER_KIND_PARAGRAPHS = V2;
+
+/** 需要蒐集三項、因此顯示第三版新增句子的申請種類。 */
+export const PROXY_CONTACT_KIND = 'management';
+
+/** 每一版代辦告知的全文。新增一版時，舊版原樣保留，已記錄的版本號才查得到當時的文字。第三版這裡放委託管理的全文。 */
 export const PROXY_NOTICE_TEXTS = {
   'proxy-notice-v1': PROXY_NOTICE_V1_PARAGRAPHS,
   'proxy-notice-v2': PROXY_NOTICE_V2_PARAGRAPHS,
+  'proxy-notice-v3': PROXY_NOTICE_V3_PARAGRAPHS,
 } as const;
 
 /** 個資告知的版本。屋主確認或否認前，必須帶上已讀的這個版本。 */
-export const PROXY_NOTICE_VERSION = 'proxy-notice-v2' as const satisfies keyof typeof PROXY_NOTICE_TEXTS;
+export const PROXY_NOTICE_VERSION = 'proxy-notice-v3' as const satisfies keyof typeof PROXY_NOTICE_TEXTS;
 
-/** 現行版的全文。 */
+/** 現行版的全文（委託管理申請）。 */
 export const PROXY_NOTICE_PARAGRAPHS = PROXY_NOTICE_TEXTS[PROXY_NOTICE_VERSION];
 
-/** 查指定版本的全文，包含舊版。找不到回傳 undefined。 */
-export function findProxyNoticeParagraphs(version: string): readonly string[] | undefined {
-  return Object.hasOwn(PROXY_NOTICE_TEXTS, version) ? PROXY_NOTICE_TEXTS[version as keyof typeof PROXY_NOTICE_TEXTS] : undefined;
+/**
+ * 查指定版本的全文，包含舊版。找不到回傳 undefined。
+ * 第三版依申請種類分兩種：沒有給種類或種類是委託管理時，回含三項的全文，其他種類回與第二版相同的全文。
+ */
+export function findProxyNoticeParagraphs(version: string, kind?: string): readonly string[] | undefined {
+  if (!Object.hasOwn(PROXY_NOTICE_TEXTS, version)) return undefined;
+  if (version === 'proxy-notice-v3' && kind !== undefined && kind !== PROXY_CONTACT_KIND) return PROXY_NOTICE_V3_OTHER_KIND_PARAGRAPHS;
+  return PROXY_NOTICE_TEXTS[version as keyof typeof PROXY_NOTICE_TEXTS];
 }
 
-/** 把業者名稱放進告知全文。 */
-export function proxyNoticeParagraphsFor(practiceName: string, version: string = PROXY_NOTICE_VERSION): string[] {
-  return (findProxyNoticeParagraphs(version) ?? PROXY_NOTICE_PARAGRAPHS).map((paragraph) => paragraph.replaceAll('{業者}', practiceName));
+/** 把業者名稱放進告知全文。kind 是申請種類，第三版依它決定顯不顯示三項。 */
+export function proxyNoticeParagraphsFor(practiceName: string, version: string = PROXY_NOTICE_VERSION, kind?: string): string[] {
+  return (findProxyNoticeParagraphs(version, kind) ?? PROXY_NOTICE_PARAGRAPHS).map((paragraph) => paragraph.replaceAll('{業者}', practiceName));
+}
+
+/**
+ * 補填連結的頁面顯示的告知（MIL-265）。屋主確認時同意的是第二版，現在多蒐集三項，所以補填時先顯示新增的目的、類別與利用的對象，
+ * 屋主勾選同意句後才寫入。記錄的版本是第三版，申請種類一定是委託管理。其他事項（蒐集者、保存期間、行使權利、不提供的影響）
+ * 與屋主確認時讀過的告知相同，頁面第一句說明這一點。
+ */
+export const PROXY_CONTACT_NOTICE_LINES = [
+  '{業者}請你補填三項資料。本平台另外告知這三項的蒐集。',
+  '其他告知事項，與你確認申請時讀過的代辦申請個資告知相同。',
+  `蒐集的目的：${CONTACT_PURPOSE}。`,
+  `資料的類別：${CONTACT_CATEGORY}。`,
+  `利用的對象：${CONTACT_USE.join('')}`,
+  '你可以不同意。不同意時，請不要送出，並向{業者}說明。',
+] as const;
+
+export function proxyContactNoticeLinesFor(practiceName: string): string[] {
+  return PROXY_CONTACT_NOTICE_LINES.map((line) => line.replaceAll('{業者}', practiceName));
 }
 
 /**
@@ -123,6 +180,8 @@ export function proxyConsentSentenceFor(practiceName: string): string {
 export const PROXY_LINK_INVALID_MESSAGE = '連結無效或已失效，請向業者索取新的連結';
 
 export const PROXY_NOTICE_STALE_MESSAGE = '個資告知已更新，請重新整理頁面並閱讀後再回答';
+/** 補填頁的告知版本過期。屋主要重新讀過再送出。 */
+export const PROXY_CONTACT_NOTICE_STALE_MESSAGE = '個資告知已更新，請重新整理頁面並閱讀後再送出';
 export const PROXY_STATEMENT_STALE_MESSAGE = '確認文字已更新，請重新整理頁面後再確認';
 export const PROXY_TRANSCRIPT_NOTICE_STALE_MESSAGE = '謄本個資告知已更新，請重新整理頁面並閱讀後再回答';
 export const PROXY_PRINCIPAL_NOTICE_STALE_MESSAGE = '申請送出者資料告知已更新，請重新整理頁面並閱讀後再回答';

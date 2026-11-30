@@ -9,6 +9,7 @@ import { getContract as loadContract } from '../contracts';
 import { getMandateItems as loadMandateItems } from '../mandate-schedule/repository';
 import { actAsAccount, json, verifiedPractice, setupPracticeKit, type Account, type PracticeKit } from '../mandate-requests/test-kit';
 import { hashProxyCode } from './code';
+import { PROXY_NOTICE_VERSION, proxyContactNoticeLinesFor } from './texts';
 import { withTx } from '../pg/database';
 import { defaultManagementStatusAnnex } from '../status-annex';
 import type { SignatureField } from '../types';
@@ -17,7 +18,7 @@ import { GET as getProxyOne } from '@/app/api/proxy-requests/[id]/route';
 import { GET as getContactView, POST as postContactFill } from '@/app/api/proxy-confirm/[code]/contact/route';
 import { GET as getConfirmView } from '@/app/api/proxy-confirm/[code]/route';
 import { jsonRequest } from '../mandate-requests/test-kit';
-import { confirmRequest, createManagementDraft, proxyManagementDraft, proxyToAccepted } from './proxy-management-kit';
+import { confirmRequest, createManagementDraft, proxyManagementDraft, proxyToAccepted, seedManager } from './proxy-management-kit';
 import { confirmBody, codeCtx, createProxy, OWNER_CONTACT, idCtx, requestRow, shape } from './test-kit';
 
 // MIL-265：代辦申請走委託管理時，合約送得出去。
@@ -199,7 +200,8 @@ describe('已確認但缺三項的舊申請：業者請屋主補填', () => {
   };
   const codeOf = async (res: Response) => ((await json(res)).data.link_path as string).replace('/proxy-confirm/', '');
   const viewContact = (code: string) => getContactView(new Request(`http://localhost/api/proxy-confirm/${code}/contact`) as never, codeCtx(code));
-  const fill = (code: string, body: unknown = OWNER_CONTACT) =>
+  // 補填時屋主讀過新增的告知（第三版）並同意：本文帶告知版本加三項
+  const fill = (code: string, body: unknown = { noticeVersion: PROXY_NOTICE_VERSION, ...OWNER_CONTACT }) =>
     postContactFill(
       new Request(`http://localhost/api/proxy-confirm/${code}/contact`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }) as never,
       codeCtx(code),
@@ -222,7 +224,14 @@ describe('已確認但缺三項的舊申請：業者請屋主補填', () => {
     // 補填頁：不回已填的三項，不回核對狀態
     const view = await viewContact(code);
     expect(view.status).toBe(200);
-    expect(Object.keys((await json(view)).data).sort()).toEqual(['kind', 'kind_label', 'owner_name', 'practice', 'property_address']);
+    const viewData = (await json(view)).data;
+    expect(Object.keys(viewData).sort()).toEqual(['consent_sentence', 'kind', 'kind_label', 'notice', 'owner_name', 'practice', 'property_address']);
+    // 先顯示新增的告知：第三版，含蒐集的目的、資料的類別與利用的對象
+    expect(viewData.notice).toEqual({ version: 'proxy-notice-v3', lines: proxyContactNoticeLinesFor(viewData.practice.name) });
+    expect(viewData.notice.lines.join('')).toContain('蒐集的目的');
+    expect(viewData.notice.lines.join('')).toContain('資料的類別');
+    expect(viewData.notice.lines.join('')).toContain('利用的對象');
+    expect(viewData.consent_sentence).toContain('同意');
     // 確認頁讀這個碼回 404：補填連結不能當確認連結
     expect((await getConfirmView(new Request('http://localhost/x') as never, codeCtx(code))).status).toBe(404);
 
@@ -252,7 +261,7 @@ describe('已確認但缺三項的舊申請：業者請屋主補填', () => {
   it('補填的三項不合格回 400，連結仍然有效', async () => {
     const { p } = await legacyConfirmed({ toDraft: false });
     const code = await codeOf(await issue(p.id));
-    expect((await fill(code, { ...OWNER_CONTACT, phone: 'x' })).status).toBe(400);
+    expect((await fill(code, { noticeVersion: PROXY_NOTICE_VERSION, ...OWNER_CONTACT, phone: 'x' })).status).toBe(400);
     expect((await fill(code, 'not json')).status).toBe(400);
     expect((await viewContact(code)).status).toBe(200);
     expect((await fill(code)).status).toBe(200);
@@ -264,6 +273,36 @@ describe('已確認但缺三項的舊申請：業者請屋主補填', () => {
     const second = await codeOf(await issue(p.id));
     expect((await viewContact(first)).status).toBe(404);
     expect((await viewContact(second)).status).toBe(200);
+  });
+
+  it('補填時記錄屋主對第三版的同意（版本與時間），先於三項寫入', async () => {
+    const { p } = await legacyConfirmed({ toDraft: false });
+    // 屋主確認時同意的是確認當時的版本，補填前沒有補填的同意紀錄
+    const before = await requestRow(pk, p.id);
+    expect(before.proxy_contact_notice_version).toBeNull();
+    expect(before.proxy_contact_notice_at).toBeNull();
+    const code = await codeOf(await issue(p.id));
+    expect((await fill(code)).status).toBe(200);
+    const after = await requestRow(pk, p.id);
+    expect(after.proxy_contact_notice_version).toBe('proxy-notice-v3');
+    expect(after.proxy_contact_notice_at).not.toBeNull();
+    expect(after.proxy_owner_contact).toEqual(OWNER_CONTACT);
+    // 確認時記的版本不被改動
+    expect(after.proxy_notice_version).toBe(before.proxy_notice_version);
+  });
+
+  it('補填沒帶告知版本回 400，帶舊版（v2）回 409，兩者都與碼是否有效無關，連結仍然有效', async () => {
+    const { p } = await legacyConfirmed({ toDraft: false });
+    const code = await codeOf(await issue(p.id));
+    expect((await fill(code, OWNER_CONTACT)).status).toBe(400);
+    const stale = await fill(code, { noticeVersion: 'proxy-notice-v2', ...OWNER_CONTACT });
+    expect(stale.status).toBe(409);
+    expect((await json(stale)).code).toBe('notice_stale');
+    // 無效的碼同樣先回 400 與 409，不洩漏碼的狀態
+    expect((await fill('short', OWNER_CONTACT)).status).toBe(400);
+    expect((await fill('short', { noticeVersion: 'proxy-notice-v2', ...OWNER_CONTACT })).status).toBe(409);
+    expect((await requestRow(pk, p.id)).proxy_owner_contact).toBeNull();
+    expect((await viewContact(code)).status).toBe(200);
   });
 
   it('無效的碼回應與確認連結的無效回應逐位元相同', async () => {
@@ -305,7 +344,60 @@ describe('已確認但缺三項的舊申請：業者請屋主補填', () => {
       tx.query<{ action: string; payload: unknown }>(`SELECT action, payload FROM audit.events WHERE action LIKE 'request.proxy_contact_%' ORDER BY seq`),
     );
     expect(events.rows.map((r) => r.action)).toEqual(['request.proxy_contact_link_issue', 'request.proxy_contact_fill']);
+    // 填寫的事件只記告知版本
+    expect(events.rows[1].payload).toEqual({ notice_version: 'proxy-notice-v3' });
     expect(JSON.stringify(events.rows)).not.toContain(OWNER_CONTACT.phone);
     expect(JSON.stringify(events.rows)).not.toContain(hashProxyCode(code));
+  });
+});
+
+describe('申請走到終點時清掉三項（MIL-265）', () => {
+  const contactOf = async (id: string) => (await requestRow(pk, id)).proxy_owner_contact;
+
+  it('已收回、已否認：三項與補填期限清掉，補填連結失效', async () => {
+    for (const closed of [
+      `status = 'withdrawn', submitted_at = now(), withdrawn_at = now()`,
+      `status = 'declined', submitted_at = now(), closed_at = now(), closed_by = 'practice'`,
+    ]) {
+      const p = await createProxy(practice);
+      expect((await confirmRequest(p.code)).status).toBe(200);
+      expect(await contactOf(p.id)).toEqual(OWNER_CONTACT);
+      await pk.registry(`UPDATE registry.mandate_requests SET ${closed} WHERE id = $1`, [p.id]);
+      expect(await contactOf(p.id)).toBeNull();
+    }
+  });
+
+  it('已結束、已完成：三項清掉，補填同意的紀錄留著', async () => {
+    const p = await createProxy(practice);
+    expect((await confirmRequest(p.code)).status).toBe(200);
+    await pk.registry(`UPDATE registry.mandate_requests SET proxy_contact_notice_version = 'proxy-notice-v3', proxy_contact_notice_at = now() WHERE id = $1`, [p.id]);
+    const manager = await seedManager(pk, practice);
+    await pk.registry(
+      `UPDATE registry.mandate_requests SET status = 'ended', submitted_at = now(), accepted_at = now(), manager_employment_id = $2, closed_at = now(), closed_by = 'practice' WHERE id = $1`,
+      [p.id, manager],
+    );
+    const row = await requestRow(pk, p.id);
+    expect(row.proxy_owner_contact).toBeNull();
+    expect(row.proxy_contact_notice_version).toBe('proxy-notice-v3');
+  });
+
+  it('合約全員簽完、申請完成：三項清掉，合約自己有一份', async () => {
+    const { p, contractId } = await proxyManagementDraft(pk, practice);
+    expect(await contactOf(p.id)).toEqual(OWNER_CONTACT);
+    await practiceDrafts(contractId);
+    actAsAccount(practice, 'practice');
+    expect((await send(req('POST', { method: 'paper' }), ctx(contractId))).status).toBe(200);
+    // 申請完成由簽署流程的資料庫函式轉換。這裡直接轉成已完成，驗證觸發器
+    await pk.registry(`UPDATE registry.mandate_requests SET status = 'completed' WHERE id = $1`, [p.id]);
+    expect(await contactOf(p.id)).toBeNull();
+    actAsAccount(practice, 'practice');
+    expect((await json(await getContract(req('GET'), ctx(contractId)))).data.fields.mandatorContact).toEqual(OWNER_CONTACT);
+  }, 60_000);
+
+  it('還在進行的申請不受影響', async () => {
+    const p = await createProxy(practice);
+    expect((await confirmRequest(p.code)).status).toBe(200);
+    await pk.registry(`UPDATE registry.mandate_requests SET status = 'pending_practice', submitted_at = now() WHERE id = $1`, [p.id]);
+    expect(await contactOf(p.id)).toEqual(OWNER_CONTACT);
   });
 });

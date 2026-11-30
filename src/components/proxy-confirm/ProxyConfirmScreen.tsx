@@ -11,6 +11,8 @@ import {
   CONSENT_INTRO,
   CONTACT_PAGE_TITLE,
   CONTACT_SECTION_TITLE,
+  CONTACT_NOTICE_TITLE,
+  CONTACT_SUBMIT_GATE_HINT,
   CONTACT_SUBMIT_LABEL,
   contactIntro,
   contactPageIntro,
@@ -64,8 +66,12 @@ export type ScreenState =
       view: ProxyContactView;
       contact: MandatorContact;
       contactErrors: ContactErrors;
+      /** 獨立的同意句是否已勾選。補填時屋主要先讀新增的告知，勾選後才能送出。 */
+      consented: boolean;
       submitting: boolean;
       error: AnswerError | null;
+      /** 409 之後重新讀取過。顯示提示，請對方從頭再讀一次。 */
+      updated: boolean;
     }
   | { phase: 'done'; outcome: 'confirmed' | 'declined' | 'filled' };
 
@@ -84,6 +90,7 @@ export interface ScreenHandlers {
 type ReadyState = Extract<ScreenState, { phase: 'ready' }>;
 
 const GATE_HINT_ID = 'proxy-confirm-gate-hint';
+const CONTACT_GATE_HINT_ID = 'proxy-contact-gate-hint';
 
 function Summary({ view }: { view: ProxyConfirmView }) {
   const address = view.property.address.trim();
@@ -252,7 +259,7 @@ function ReadyScreen({ state, handlers }: { state: ReadyState; handlers: ScreenH
 }
 
 function ContactScreen({ state, handlers }: { state: Extract<ScreenState, { phase: 'contact' }>; handlers: ScreenHandlers }) {
-  const { view, submitting, error } = state;
+  const { view, submitting, error, consented, updated } = state;
   const address = view.property_address?.trim() ?? '';
   return (
     <PublicFrame>
@@ -260,6 +267,7 @@ function ContactScreen({ state, handlers }: { state: Extract<ScreenState, { phas
         <h1 className="type-page-title">{CONTACT_PAGE_TITLE}</h1>
         <Typography.Paragraph>{contactPageIntro(view.practice.name)}</Typography.Paragraph>
       </Flex>
+      {updated && <Alert type="warning" showIcon title={UPDATED_MESSAGE} />}
       <Descriptions
         bordered
         size="small"
@@ -270,6 +278,21 @@ function ContactScreen({ state, handlers }: { state: Extract<ScreenState, { phas
           ...(address === '' ? [] : [{ key: 'address', label: SUMMARY_LABELS.address, children: address }]),
         ]}
       />
+      <section aria-labelledby="proxy-contact-notice-title">
+        <Flex vertical gap="small">
+          <h2 id="proxy-contact-notice-title" className="type-section-title">
+            {SECTION_TITLES.notices}
+          </h2>
+          <div className={styles.notice}>
+            <h3 className="type-section-title">{CONTACT_NOTICE_TITLE}</h3>
+            <div className={styles.noticeParagraphs}>
+              {view.notice.lines.map((line, index) => (
+                <p key={index}>{line}</p>
+              ))}
+            </div>
+          </div>
+        </Flex>
+      </section>
       <ProxyContactFields
         title={CONTACT_SECTION_TITLE}
         intro={contactIntro(view.practice.name)}
@@ -279,10 +302,30 @@ function ContactScreen({ state, handlers }: { state: Extract<ScreenState, { phas
         onChange={handlers.onContactChange}
         onBlur={handlers.onContactBlur}
       />
+      <div className={styles.consent}>
+        <Checkbox checked={consented} disabled={submitting} onChange={(event) => handlers.onConsent(event.target.checked)}>
+          {view.consent_sentence}
+        </Checkbox>
+      </div>
       {error && <Alert type="error" showIcon title={error.message} />}
-      <Button type="primary" size="large" block autoInsertSpace={false} className={touchTargetClass} loading={submitting} onClick={handlers.onSubmitContact}>
+      <Button
+        type="primary"
+        size="large"
+        block
+        autoInsertSpace={false}
+        className={touchTargetClass}
+        disabled={!consented}
+        loading={submitting}
+        aria-describedby={consented ? undefined : CONTACT_GATE_HINT_ID}
+        onClick={handlers.onSubmitContact}
+      >
         {CONTACT_SUBMIT_LABEL}
       </Button>
+      {!consented && (
+        <Typography.Text id={CONTACT_GATE_HINT_ID} type="secondary" className="type-caption">
+          {CONTACT_SUBMIT_GATE_HINT}
+        </Typography.Text>
+      )}
     </PublicFrame>
   );
 }

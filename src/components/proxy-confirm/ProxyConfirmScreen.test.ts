@@ -4,9 +4,15 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { PROXY_DRAFT_INVALID_MESSAGE, PROXY_LINK_INVALID_MESSAGE, PROXY_STORE_UNAVAILABLE_MESSAGE } from '@/lib/proxy-requests/texts';
-import { parseView, type ProxyConfirmView } from './api';
-import { apiData, PRACTICE } from './fixtures';
+import {
+  PROXY_DRAFT_INVALID_MESSAGE,
+  PROXY_LINK_INVALID_MESSAGE,
+  PROXY_NOTICE_VERSION,
+  PROXY_STORE_UNAVAILABLE_MESSAGE,
+  proxyNoticeParagraphsFor,
+} from '@/lib/proxy-requests/texts';
+import { parseContactView, parseView, type ProxyConfirmView } from './api';
+import { apiData, contactApiData, PRACTICE } from './fixtures';
 import ProxyConfirmScreen, { type ScreenHandlers, type ScreenState } from './ProxyConfirmScreen';
 import {
   BACK_LABEL,
@@ -401,7 +407,8 @@ describe('屋主填三項（MIL-265）', () => {
   });
 
   it('住宅包租申請沒有這三個欄位', () => {
-    const html = render(ready({ view: { ...VIEW, kind: 'master_lease' } }));
+    const paragraphs = proxyNoticeParagraphsFor(PRACTICE, PROXY_NOTICE_VERSION, 'master_lease');
+    const html = render(ready({ view: { ...VIEW, kind: 'master_lease', notice: { ...VIEW.notice, paragraphs } } }));
     expect(html).not.toContain('你的聯絡資料');
     expect(html).not.toContain('戶籍地址');
   });
@@ -410,21 +417,49 @@ describe('屋主填三項（MIL-265）', () => {
     expect(render(ready({ step: 'decline' }))).not.toContain('你的聯絡資料');
   });
 
-  it('補填頁：只有三個欄位與送出按鈕，沒有確認與否認，沒有告知', () => {
-    const html = render({
-      phase: 'contact',
-      view: { kind_label: '委託管理申請', practice: { name: PRACTICE, tax_id: '12345678' }, owner_name: '林屋主', property_address: null },
-      contact: { registeredAddress: '', mailingAddress: '', phone: '' },
-      contactErrors: {},
-      submitting: false,
-      error: null,
-    });
+  const contactState = (extra: Partial<Extract<ScreenState, { phase: 'contact' }>> = {}): ScreenState => ({
+    phase: 'contact',
+    view: parseContactView(contactApiData())!,
+    contact: { registeredAddress: '', mailingAddress: '', phone: '' },
+    contactErrors: {},
+    consented: false,
+    submitting: false,
+    error: null,
+    updated: false,
+    ...extra,
+  });
+
+  it('補填頁：先顯示新增的告知，再填三項，勾選同意句後才能送出，沒有確認與否認', () => {
+    const html = render(contactState());
     expect(html).toContain('補填聯絡資料');
+    expect(html).toContain('補填聯絡資料的個資告知');
+    for (const line of parseContactView(contactApiData())!.notice.lines) expect(html).toContain(escapeHtml(line));
+    expect(html.indexOf('蒐集的目的：')).toBeLessThan(html.indexOf('戶籍地址'));
     for (const label of ['戶籍地址', '通訊地址', '聯絡電話']) expect(html).toContain(label);
-    expect(html).toContain('>送出<');
+    expect(html).toContain('我已讀完上方的告知，同意');
+    expect(html).toContain('勾選上面的同意句後，才能按「送出」');
+    expect(buttonTag(html, '送出')).toContain('disabled');
     expect(html).not.toContain('>確認<');
     expect(html).not.toContain('>否認<');
-    expect(html).not.toContain('個人資料告知');
+  });
+
+  it('補填頁：勾選之後送出鈕能按，也沒有提示', () => {
+    const html = render(contactState({ consented: true }));
+    expect(buttonTag(html, '送出')).not.toContain('disabled');
+    expect(html).not.toContain('勾選上面的同意句後');
+  });
+
+  it('補填頁：告知版本過期後重新讀取，顯示請從頭再讀的提示', () => {
+    expect(render(contactState({ updated: true }))).toContain('告知或確認文字已更新');
+  });
+
+  it('確認頁的告知是第三版：委託管理申請顯示三項，住宅包租申請不顯示', () => {
+    const management = render(ready());
+    expect(management).toContain('蒐集的目的有四項');
+    expect(management).toContain('戶籍地址、通訊地址與聯絡電話記載在你與北辰租賃的委託管理契約');
+    const other = render(ready({ view: { ...VIEW, kind: 'master_lease', notice: { ...VIEW.notice, paragraphs: proxyNoticeParagraphsFor(PRACTICE, PROXY_NOTICE_VERSION, 'master_lease') } } }));
+    expect(other).toContain('蒐集的目的有三項');
+    expect(other).not.toContain('戶籍地址');
   });
 
   it('補填完成的畫面', () => {

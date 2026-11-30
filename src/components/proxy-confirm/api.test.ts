@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PROXY_DRAFT_INVALID_MESSAGE, PROXY_LINK_INVALID_MESSAGE, PROXY_STORE_UNAVAILABLE_MESSAGE } from '@/lib/proxy-requests/texts';
-import { loadProxyConfirmation, parseView, proxyConfirmPath, submitProxyAnswer, submitProxyContact, type ProxyConfirmView } from './api';
-import { apiData } from './fixtures';
+import { loadProxyConfirmation, parseContactView, parseView, proxyConfirmPath, submitProxyAnswer, submitProxyContact, type ProxyConfirmView } from './api';
+import { apiData, contactApiData } from './fixtures';
 import { NETWORK_FAILED_MESSAGE } from './texts';
 
 // 代辦申請確認頁呼叫公開 API 的部分（MIL-258 畫面段乙）。用假的 fetch 檢查請求的內容與各種回應的處理。
@@ -174,12 +174,10 @@ describe('屋主填三項（MIL-265）', () => {
 
   it('確認連結 404 時再讀補填連結，讀到就回補填頁的資料', async () => {
     const calls = stubFetch((call) =>
-      call.url.endsWith('/contact')
-        ? json({ data: { kind: 'management', kind_label: '委託管理申請', practice: { name: '北辰租賃', tax_id: '12345678' }, owner_name: '林屋主', property_address: null } })
-        : json({ error: '連結無效' }, 404),
+      call.url.endsWith('/contact') ? json({ data: contactApiData() }) : json({ error: '連結無效' }, 404),
     );
     const load = await loadProxyConfirmation(CODE);
-    expect(load).toMatchObject({ kind: 'contact', view: { owner_name: '林屋主', property_address: null } });
+    expect(load).toMatchObject({ kind: 'contact', view: { owner_name: '林屋主', property_address: null, notice: { version: 'proxy-notice-v3' } } });
     expect(calls.map((c) => c.url)).toEqual([`/api/proxy-confirm/${CODE}`, `/api/proxy-confirm/${CODE}/contact`]);
   });
 
@@ -188,17 +186,29 @@ describe('屋主填三項（MIL-265）', () => {
     expect(await loadProxyConfirmation(CODE)).toEqual({ kind: 'invalid', message: '連結無效' });
   });
 
-  it('補填：POST contact，本文只有三項，成功回 done', async () => {
-    const calls = stubFetch(() => json({ data: { outcome: 'filled' } }));
-    expect(await submitProxyContact(CODE, CONTACT)).toEqual({ kind: 'done' });
-    expect(calls[0].url).toBe(`/api/proxy-confirm/${CODE}/contact`);
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual(CONTACT);
+  const CONTACT_VIEW = parseContactView(contactApiData())!;
+
+  it('補填頁的資料帶告知（版本與句子）與同意句', () => {
+    expect(CONTACT_VIEW.notice.version).toBe('proxy-notice-v3');
+    expect(CONTACT_VIEW.notice.lines.join('')).toContain('蒐集的目的：把你的戶籍地址、通訊地址與聯絡電話記載在你與北辰租賃的委託管理契約');
+    expect(CONTACT_VIEW.consent_sentence).toContain('同意');
+    expect(parseContactView({ ...contactApiData(), notice: undefined })).toBeNull();
+    expect(parseContactView({ ...contactApiData(), consent_sentence: undefined })).toBeNull();
   });
 
-  it('補填：404 回無效，400 與網路錯誤可以再按一次', async () => {
+  it('補填：POST contact，本文是告知版本加三項，成功回 done', async () => {
+    const calls = stubFetch(() => json({ data: { outcome: 'filled' } }));
+    expect(await submitProxyContact(CODE, CONTACT_VIEW, CONTACT)).toEqual({ kind: 'done' });
+    expect(calls[0].url).toBe(`/api/proxy-confirm/${CODE}/contact`);
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ noticeVersion: 'proxy-notice-v3', ...CONTACT });
+  });
+
+  it('補填：404 回無效，409 回告知過期，400 與網路錯誤可以再按一次', async () => {
     stubFetch(() => json({ error: '連結無效' }, 404));
-    expect(await submitProxyContact(CODE, CONTACT)).toEqual({ kind: 'invalid', message: '連結無效' });
+    expect(await submitProxyContact(CODE, CONTACT_VIEW, CONTACT)).toEqual({ kind: 'invalid', message: '連結無效' });
+    stubFetch(() => json({ error: '個資告知已更新' }, 409));
+    expect(await submitProxyContact(CODE, CONTACT_VIEW, CONTACT)).toEqual({ kind: 'stale' });
     stubFetch(() => json({ error: '聯絡電話格式有誤' }, 400));
-    expect(await submitProxyContact(CODE, CONTACT)).toEqual({ kind: 'retry', message: '聯絡電話格式有誤' });
+    expect(await submitProxyContact(CODE, CONTACT_VIEW, CONTACT)).toEqual({ kind: 'retry', message: '聯絡電話格式有誤' });
   });
 });

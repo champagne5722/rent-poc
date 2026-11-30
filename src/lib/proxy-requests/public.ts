@@ -109,12 +109,13 @@ export async function viewProxyContactLink(tx: ControlTx, code: string, now: Dat
 
 /**
  * 屋主補填三項。碼無效時回 false。成功時連結立刻失效（只能用一次），業者的稽核鏈由資料庫函式寫一筆事件。
- * 三項的值不進稽核事件。
+ * noticeVersion 是屋主讀過並同意的代辦告知版本，呼叫端已核對是現行版本，資料庫記錄版本與時間。三項的值不進稽核事件。
  */
-export async function fillProxyContactLink(tx: ControlTx, code: string, contact: MandatorContact, now: Date): Promise<boolean> {
-  const { rows } = await tx.query<{ request_id: string }>('SELECT * FROM registry.proxy_contact_fill($1, $2::jsonb, $3)', [
+export async function fillProxyContactLink(tx: ControlTx, code: string, contact: MandatorContact, noticeVersion: string, now: Date): Promise<boolean> {
+  const { rows } = await tx.query<{ request_id: string }>('SELECT * FROM registry.proxy_contact_fill($1, $2::jsonb, $3, $4)', [
     hashProxyCode(code),
     JSON.stringify(contact),
+    noticeVersion,
     now,
   ]);
   return rows.length > 0;

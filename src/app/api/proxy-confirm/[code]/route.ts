@@ -41,7 +41,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
         practice: view.practice,
         owner_name: view.owner_name,
         property: view.property,
-        notice: { version: PROXY_NOTICE_VERSION, paragraphs: proxyNoticeParagraphsFor(view.practice.name) },
+        notice: { version: PROXY_NOTICE_VERSION, paragraphs: proxyNoticeParagraphsFor(view.practice.name, PROXY_NOTICE_VERSION, view.kind) },
         transcript_notice: standardNotice(TRANSCRIPT_NOTICE_TYPE),
         principal_notice: standardNotice(PRINCIPAL_NOTICE_TYPE),
         statement: {

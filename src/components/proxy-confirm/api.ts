@@ -35,6 +35,10 @@ export interface ProxyContactView {
   owner_name: string;
   /** 申請送出之後代填資料已清掉，這時沒有地址。 */
   property_address: string | null;
+  /** 補填時新增的告知（第三版新增的目的、類別與利用的對象）。每個元素是一句。 */
+  notice: { version: string; lines: string[] };
+  /** 獨立的同意句。屋主勾選之後才能送出。 */
+  consent_sentence: string;
 }
 
 export type PageLoad =
@@ -99,7 +103,11 @@ export function parseContactView(data: unknown): ProxyContactView | null {
   if (!isText(data.kind_label) || !isText(data.owner_name)) return null;
   if (!isRecord(practice) || !isText(practice.name) || !isText(practice.tax_id)) return null;
   if (!(data.property_address === null || isText(data.property_address))) return null;
+  const { notice } = data;
+  if (!isRecord(notice) || !isText(notice.version) || !isTextList(notice.lines) || !isText(data.consent_sentence)) return null;
   return {
+    notice: { version: notice.version, lines: [...notice.lines] },
+    consent_sentence: data.consent_sentence,
     kind_label: data.kind_label,
     practice: { name: practice.name, tax_id: practice.tax_id },
     owner_name: data.owner_name,
@@ -169,20 +177,23 @@ export async function submitProxyAnswer(code: string, view: ProxyConfirmView, an
 export type ContactResult =
   | { kind: 'done' }
   | { kind: 'invalid'; message: string }
+  /** 409：告知版本過期。頁面重新讀一次，請對方再讀。 */
+  | { kind: 'stale' }
   /** 400、5xx 與網路錯誤：連結仍然有效，對方能再按一次。 */
   | { kind: 'retry'; message: string };
 
-/** 補填三項。成功後連結立刻失效。 */
-export async function submitProxyContact(code: string, contact: MandatorContact): Promise<ContactResult> {
+/** 補填三項。帶屋主讀過的告知版本。成功後連結立刻失效。 */
+export async function submitProxyContact(code: string, view: ProxyContactView, contact: MandatorContact): Promise<ContactResult> {
   try {
     const res = await fetch(proxyConfirmPath(code, '/contact'), {
       ...PUBLIC_REQUEST,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(contact),
+      body: JSON.stringify({ noticeVersion: view.notice.version, ...contact }),
     });
     const body = await readJson(res);
     if (res.status === 404) return { kind: 'invalid', message: errorText(body, PROXY_LINK_INVALID_MESSAGE) };
+    if (res.status === 409) return { kind: 'stale' };
     if (!res.ok) return { kind: 'retry', message: errorText(body, RETRY_FALLBACK_MESSAGE) };
     return { kind: 'done' };
   } catch {

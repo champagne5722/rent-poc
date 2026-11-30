@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { parseView, type ProxyConfirmView } from './api';
-import { apiData } from './fixtures';
+import { parseContactView, parseView, type ProxyConfirmView } from './api';
+import { apiData, contactApiData } from './fixtures';
 import type { ScreenState } from './ProxyConfirmScreen';
 import { confirmReducer, contactIssues, initialState, trimmedContact, type ConfirmAction } from './state';
 
@@ -181,15 +181,32 @@ describe('屋主填三項（MIL-265）', () => {
 });
 
 describe('補填頁（MIL-265）', () => {
-  const contactView = { kind_label: '委託管理申請', practice: { name: '北辰租賃', tax_id: '12345678' }, owner_name: '林屋主', property_address: null };
+  const contactView = parseContactView(contactApiData())!;
   const contactLoaded: ConfirmAction = { type: 'loaded', load: { kind: 'contact', view: contactView } };
 
-  it('讀到補填連結進補填頁', () => {
-    expect(run([contactLoaded])).toMatchObject({ phase: 'contact', submitting: false, error: null });
+  const consented: ConfirmAction[] = [contactLoaded, { type: 'consent', checked: true }];
+
+  it('讀到補填連結進補填頁，還沒勾選同意句', () => {
+    expect(run([contactLoaded])).toMatchObject({ phase: 'contact', submitting: false, error: null, consented: false });
+  });
+
+  it('沒勾選同意句時不能送出，勾選後能送出，取消勾選後又不能', () => {
+    const fresh = run([contactLoaded]);
+    expect(run([{ type: 'submittingContact' }], fresh)).toBe(fresh);
+    const checked = run(consented);
+    expect(run([{ type: 'submittingContact' }], checked)).toMatchObject({ submitting: true });
+    const unchecked = run([{ type: 'consent', checked: false }], checked);
+    expect(run([{ type: 'submittingContact' }], unchecked)).toBe(unchecked);
+  });
+
+  it('告知版本過期（409）：重新讀取後勾選清空，顯示提示', () => {
+    const sending = run([...consented, { type: 'submittingContact' }]);
+    expect(run([{ type: 'answeredContact', result: { kind: 'stale' } }], sending)).toBe(sending);
+    expect(run([{ type: 'reloaded', load: { kind: 'contact', view: contactView } }], sending)).toMatchObject({ phase: 'contact', consented: false, updated: true, submitting: false });
   });
 
   it('送出成功進完成畫面，連結無效進無效畫面，暫時失敗留在頁面並保留輸入', () => {
-    const typed = run([contactLoaded, { type: 'contact', key: 'phone', value: '0912-345-678' }, { type: 'submittingContact' }]);
+    const typed = run([...consented, { type: 'contact', key: 'phone', value: '0912-345-678' }, { type: 'submittingContact' }]);
     expect(typed).toMatchObject({ submitting: true });
     expect(run([{ type: 'answeredContact', result: { kind: 'done' } }], typed)).toEqual({ phase: 'done', outcome: 'filled' });
     expect(run([{ type: 'answeredContact', result: { kind: 'invalid', message: '連結無效' } }], typed)).toEqual({ phase: 'invalid', message: '連結無效' });
@@ -202,7 +219,7 @@ describe('補填頁（MIL-265）', () => {
   });
 
   it('連按兩下不會送出兩次', () => {
-    const sending = run([contactLoaded, { type: 'submittingContact' }]);
+    const sending = run([...consented, { type: 'submittingContact' }]);
     expect(run([{ type: 'submittingContact' }], sending)).toBe(sending);
   });
 });

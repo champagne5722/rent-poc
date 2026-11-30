@@ -168,7 +168,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
       kind: 'none',
       reason:
         '寫入函式。只回申請 ID（呼叫者剛用碼補填的那一份）。補填後碼立刻換成隨機的雜湊，連結只能用一次。' +
-        '在業者的稽核鏈寫一筆行為者是系統的事件，payload 是空的，不放三項',
+        '同時記錄屋主讀過並同意的告知版本與時間。在業者的稽核鏈寫一筆行為者是系統的事件，payload 只有告知版本，不放三項',
     },
   },
 };

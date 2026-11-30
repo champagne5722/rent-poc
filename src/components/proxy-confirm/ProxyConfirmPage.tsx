@@ -55,7 +55,7 @@ export default function ProxyConfirmPage({ code }: { code: string }) {
   };
 
   const submitContact = () => {
-    if (state.phase !== 'contact' || state.submitting || inFlight.current) return;
+    if (state.phase !== 'contact' || state.submitting || inFlight.current || !state.consented) return;
     const errors = contactIssues(state.contact);
     if (Object.keys(errors).length > 0) {
       dispatch({ type: 'contactInvalid', errors });
@@ -64,9 +64,13 @@ export default function ProxyConfirmPage({ code }: { code: string }) {
     }
     inFlight.current = true;
     dispatch({ type: 'submittingContact' });
-    void submitProxyContact(code, trimmedContact(state.contact))
-      .then((result) => dispatch({ type: 'answeredContact', result }))
-      .catch(() => dispatch({ type: 'answeredContact', result: { kind: 'retry', message: '暫時無法完成，請稍後再按一次。' } }))
+    void submitProxyContact(code, state.view, trimmedContact(state.contact))
+      .then(async (result) => {
+        dispatch({ type: 'answeredContact', result });
+        // 409：告知版本過期。重新讀一次，請對方從頭再讀。
+        if (result.kind === 'stale') dispatch({ type: 'reloaded', load: await loadProxyConfirmation(code) });
+      })
+      .catch(() => dispatch({ type: 'reloaded', load: { kind: 'failed' } }))
       .finally(() => {
         inFlight.current = false;
       });
