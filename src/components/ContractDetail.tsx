@@ -76,6 +76,7 @@ import { lapseAlerts } from "@/lib/signing-lapse/view";
 import { PAPER_NEXT_STEP } from "@/lib/labels/paper-signing-labels";
 import PaperSigningSection from "@/components/paper-signing/PaperSigningSection";
 import { usePaperSigning } from "@/components/paper-signing/usePaperSigning";
+import SignLinkControl from "@/components/SignLinkControl";
 import styles from "./ContractDetail.module.css";
 
 const FILE_ICONS = {
@@ -493,39 +494,19 @@ function ContractDetailInner(data: ContractDetailData) {
       actions={nextStepActions.length > 0 ? nextStepActions : undefined}
     >
       {isSigning && signer && !mock && !paperTask && (
-        <Flex vertical gap="small">
-          <Flex align="center" gap="small" wrap="wrap">
-            <Button
-              size="small"
-              loading={linkLoading}
-              onClick={() => void fetchSignLink()}
-            >
-              取得簽署連結
-            </Button>
-            <Button
-              size="small"
-              loading={resending}
-              onClick={() => void resend()}
-            >
-              重寄簽署通知
-            </Button>
-          </Flex>
-          {signLink && (
-            <Flex align="center" gap="small">
-              <Typography.Link
-                href={signLink}
-                target="_blank"
-                ellipsis
-                className={styles.linkText}
-              >
-                {signLink}
-              </Typography.Link>
-              <Typography.Text
-                copyable={{ text: signLink, tooltips: ["複製連結", "已複製"] }}
-              />
-            </Flex>
-          )}
-        </Flex>
+        <SignLinkControl
+          link={signLink}
+          loading={linkLoading}
+          onFetch={() => void fetchSignLink()}
+        >
+          <Button
+            size="small"
+            loading={resending}
+            onClick={() => void resend()}
+          >
+            重寄簽署通知
+          </Button>
+        </SignLinkControl>
       )}
       {mock && isSigning && !paperTask && (
         <Flex align="center" gap="small" wrap="wrap">
