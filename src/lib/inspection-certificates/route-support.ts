@@ -10,6 +10,7 @@ import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { RequestContext } from '../request-context';
 import type { CertificateAudience } from './repository';
+import { findCertificate } from './repository';
 import type { DiscardResult, GenerateFailure } from './service';
 import { loadCaseFacts } from './send';
 import { findSignedCertificatePdf } from './signed-file';
@@ -55,6 +56,25 @@ export async function inHostOrgTx(
     if (!isHost) return caseNotFound();
     return handler(tx, rc);
   });
+}
+
+/**
+ * 簽署輔助的 route 共用（MIL-267）：簽署進度、取得簽署連結、模擬簽署。
+ * 權限與送簽、撤回同一個動作 inspection_certificate.issue，案件狀態不擋（案件進入結算中之後，簽署中的證明仍要能簽）。
+ * 同一個交易確認證明屬於路徑上的點交紀錄。通過回 null，不通過回要送出的回應。
+ * 簽署模組自己開交易並呼叫外部服務，所以呼叫端要在這個交易結束後才呼叫它。
+ */
+export async function refuseUnlessSigningAccess(ids: { caseId: string; inspectionId: string; certificateId: string }): Promise<Response | null> {
+  const answer = await inHostOrgTx(
+    'inspection_certificate.issue',
+    ids.caseId,
+    async (tx) => {
+      const found = await findCertificate(tx, ids.caseId, ids.certificateId, 'lessor');
+      return found && found.inspectionId === ids.inspectionId ? jsonOk({ ok: true }) : certificateNotFound();
+    },
+    { ignoreCaseState: true },
+  );
+  return answer.ok ? null : answer;
 }
 
 /**

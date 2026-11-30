@@ -11,12 +11,6 @@
   color: var(--color-ink-muted);
 }
 
-/* 簽署連結：連結吃掉剩餘寬度並截斷，複製按鈕留在右側 */
-.linkText {
-  flex: 1;
-  min-width: 0;
-}
-
 /* 衍生鏈的一個節點。本約用主文色與粗體區分，其餘用次要色 */
 .chainNode {
   min-width: 0;

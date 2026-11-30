@@ -24,6 +24,7 @@ import {
 } from './certificate-api';
 import { certificateViewOf, checkStateOf, currentCertificateOf, practitionerChoiceOf, type CertificateAction, type CheckState } from './certificate-view';
 import CertificateSendPanel, { type OptionsState } from './CertificateSendPanel';
+import { CertificateSigningAidView, useCertificateSigningAid, type CertificateSigningAidState } from './CertificateSigningAid';
 import ConfirmButton from './ConfirmButton';
 import type { ConfirmResult } from './confirm-outcome';
 import { ExternalCompletionEntry, ExternalCompletionView, externalCompletionDone, externalCompletionEntryKind, useExternalCompletion, type ExternalCompletionState } from './ExternalCompletion';
@@ -34,6 +35,7 @@ import styles from './inspection.module.css';
 // 自己讀 /api/cases/[id]/inspections/[inspectionId]/certificates，不經 case-detail-load。
 // 證明完成、案件進入結算中或結案之後，區塊仍然顯示完成的狀態與下載。
 // 退租點交另有「證明在系統外完成」（MIL-254 畫面段）：入口放在按鈕列下方，記錄之後這個區塊只顯示記錄，不再有產出與送簽。
+// 簽署中而且能寫入時，按鈕列下方有「取得簽署連結」（mock 模式是模擬簽署按鈕），行為與合約頁相同（MIL-267）。
 // 分兩層：InspectionCertificateSection 管網路與狀態，InspectionCertificateSectionBody 只畫畫面，方便測試。
 
 export interface InspectionCertificateSectionProps {
@@ -104,6 +106,7 @@ export default function InspectionCertificateSection(props: InspectionCertificat
   const external = useExternalCompletion(caseId, inspectionId, props.kind === 'move_out', `${current?.id ?? ''}|${current?.state ?? ''}`, props.externalSummary ?? null);
   const awaitingSend = canWrite && current?.state === 'generated';
   const certId = awaitingSend && current ? current.id : null;
+  const signingAid = useCertificateSigningAid(caseId, inspectionId, current, canWrite, reload);
 
   // 專任管理人員的候選清單：每一列待送簽的證明讀一次
   useEffect(() => {
@@ -190,7 +193,7 @@ export default function InspectionCertificateSection(props: InspectionCertificat
     onDismissFailure: () => setFailure(null),
   };
 
-  return <InspectionCertificateSectionBody {...props} load={load} busy={busy} failure={failure} dialogFailure={dialogFailure} send={send} actions={actions} external={external} />;
+  return <InspectionCertificateSectionBody {...props} load={load} busy={busy} failure={failure} dialogFailure={dialogFailure} send={send} actions={actions} external={external} signingAid={signingAid} />;
 }
 
 export interface InspectionCertificateSectionBodyProps extends InspectionCertificateSectionProps {
@@ -203,10 +206,12 @@ export interface InspectionCertificateSectionBodyProps extends InspectionCertifi
   actions: CertificateSectionActions;
   /** 證明在系統外完成的狀態。不傳時區塊的行為與沒有這個功能時相同。 */
   external?: ExternalCompletionState;
+  /** 簽署中的取得簽署連結與模擬簽署。不傳或 null 時不顯示。 */
+  signingAid?: CertificateSigningAidState | null;
 }
 
 /** 區塊的畫面。不碰網路，讀到什麼就畫什麼，方便測試。 */
-export function InspectionCertificateSectionBody({ caseId, inspectionId, kind, caseKind, caseState, canWrite, load, busy, failure, dialogFailure = null, send, actions, external }: InspectionCertificateSectionBodyProps) {
+export function InspectionCertificateSectionBody({ caseId, inspectionId, kind, caseKind, caseState, canWrite, load, busy, failure, dialogFailure = null, send, actions, external, signingAid = null }: InspectionCertificateSectionBodyProps) {
   const headingId = `certificate-${inspectionId}-title`;
   const heading = (
     <h3 id={headingId} className="type-section-title">
@@ -279,6 +284,7 @@ export function InspectionCertificateSectionBody({ caseId, inspectionId, kind, c
           ))}
         </Flex>
       )}
+      {signingAid && canWrite && certificate?.state === 'signing' && <CertificateSigningAidView state={signingAid} contractType={contractTypeOf(caseKind)} />}
       {reasons.map((a) => (
         <Typography.Text key={a.id} type="secondary" className={styles.certificateReason}>
           {a.label}：{a.disabledReason}
