@@ -8,6 +8,7 @@ import { getAssignments } from '../practitioner-assignment/repository';
 import { evaluateSend } from '../practitioner-assignment/service';
 import type { PrintedPractitioner } from '../practitioner-assignment/seats';
 import type { SendBlockReason, SendNotice } from '../send-preconditions';
+import { hasProxyOwnerEmail, PROXY_OWNER_ONLINE_SIGN_CODE, PROXY_OWNER_ONLINE_SIGN_MESSAGE } from '../send-preconditions/proxy-owner';
 import type { ContractSendRecord } from '../signature-records/types';
 import {
   buildSignerSequence,
@@ -270,7 +271,13 @@ export async function evaluateCertificateSend(
     { routing: facts.routing, contractType: contract.contract_type, fields, assignments, at },
     resolution,
   );
-  if (!evaluation.ok) return { ok: false, reasons: evaluation.reasons };
+  // 代辦帳號（MIL-258 資料段二）：簽署人的 email 是保留網域時，線上簽署送不出去。出口是業者記錄點交證明在系統外完成（MIL-254）。
+  // 與其他原因一起列出，所以放在 evaluation 的結果之前判斷
+  const proxyReasons = hasProxyOwnerEmail([partyOf('party_a').email, partyOf('party_b').email, ...lessees.map((l) => l.email)])
+    ? [blockReason(PROXY_OWNER_ONLINE_SIGN_CODE, PROXY_OWNER_ONLINE_SIGN_MESSAGE)]
+    : [];
+  if (!evaluation.ok) return { ok: false, reasons: [...evaluation.reasons, ...proxyReasons] };
+  if (proxyReasons.length > 0) return { ok: false, reasons: proxyReasons };
 
   const seats = seatsForPdf(plan, titleType, partyOf, evaluation.printed, extra);
 

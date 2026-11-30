@@ -46,7 +46,7 @@ export interface SubleaseOwnerNoticeStatus {
   hasOwner: boolean;
   /**
    * 屋主的帳號有沒有可寄的 email（recipient.ts）。沒有時系統不寄 email，只提醒業者去通知，補寄按鈕不出現。
-   * 代辦帳號（MIL-258）出現之後，只改 isMailableOwnerEmail。
+   * 代辦帳號（MIL-258）的 email 是保留網域，isMailableOwnerEmail 回 false，所以代辦帳號的屋主走系統外的書面通知。
    */
   ownerCanReceiveEmail: boolean;
   /** 業者記錄的系統外書面通知。沒有記錄是 null。含備註與憑證名稱，只給主辦組織。 */

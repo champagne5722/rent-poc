@@ -1,7 +1,7 @@
 import { withTx } from '../pg/database';
 import type { Tx } from '../pg/with-tx';
 import { listWorkOrgIds } from './orgs';
-import { invalidFireReason, timerIdempotencyKey, type TimerDefinition, type TimerFire, type TimerRegistry } from './timers/registry';
+import { invalidFireReason, timerIdempotencyKey, type AfterCommit, type TimerDefinition, type TimerFire, type TimerRegistry } from './timers/registry';
 
 // scan-timers：執行已註冊的計時器（ADR-0020 決議 3、7，MIL-86）。
 //
@@ -103,8 +103,11 @@ export async function runScanTimers(registry: TimerRegistry, options: ScanTimers
       }
       budget--;
       try {
-        if ((await fireOne(timer, orgId, fire)) === 'fired') result.fired++;
-        else result.skipped++;
+        const outcome = await fireOne(timer, orgId, fire);
+        if (outcome.kind === 'fired') {
+          result.fired++;
+          await runAfterCommit(timer, fire, outcome.after);
+        } else result.skipped++;
       } catch (e) {
         fail({ timer: timer.name, key: timerIdempotencyKey(fire), error: errorMessage(e) });
       }
@@ -138,7 +141,19 @@ async function scanOne(timer: TimerDefinition, orgId: string | null, today: stri
   return withTx({ kind: 'org', orgId: orgId! }, (tx) => read(tx, () => timer.scan(tx, today)));
 }
 
-async function fireOne(timer: TimerDefinition, orgId: string | null, fire: TimerFire): Promise<'fired' | 'skipped'> {
+type FireOutcome = { kind: 'skipped' } | { kind: 'fired'; after: AfterCommit | null };
+
+/** 提交之後的收尾。丟例外只記 log：效果已經提交，不能算這個項目失敗，也不會重試。 */
+async function runAfterCommit(timer: TimerDefinition, fire: TimerFire, after: AfterCommit | null): Promise<void> {
+  if (!after) return;
+  try {
+    await after();
+  } catch (e) {
+    console.error(`[timers] ${timer.name} ${timerIdempotencyKey(fire)} 的提交後收尾失敗：${errorMessage(e)}`);
+  }
+}
+
+async function fireOne(timer: TimerDefinition, orgId: string | null, fire: TimerFire): Promise<FireOutcome> {
   const claim = async (tx: Tx): Promise<boolean> => {
     const { rows } = await tx.query<{ idempotency_key: string }>(
       `INSERT INTO control.timer_fires (idempotency_key, timer, subject_id, event, fire_date, org_id)
@@ -150,15 +165,15 @@ async function fireOne(timer: TimerDefinition, orgId: string | null, fire: Timer
     return rows.length === 1;
   };
   if (timer.scope === 'global') {
-    return withTx({ kind: 'control' }, async (tx) => {
-      if (!(await claim(tx))) return 'skipped';
-      await timer.fire(tx, fire);
-      return 'fired';
+    return withTx({ kind: 'control' }, async (tx): Promise<FireOutcome> => {
+      if (!(await claim(tx))) return { kind: 'skipped' };
+      const after = await timer.fire(tx, fire);
+      return { kind: 'fired', after: after ?? null };
     });
   }
-  return withTx({ kind: 'org', orgId: orgId! }, async (tx) => {
-    if (!(await claim(tx))) return 'skipped';
-    await timer.fire(tx, fire);
-    return 'fired';
+  return withTx({ kind: 'org', orgId: orgId! }, async (tx): Promise<FireOutcome> => {
+    if (!(await claim(tx))) return { kind: 'skipped' };
+    const after = await timer.fire(tx, fire);
+    return { kind: 'fired', after: after ?? null };
   });
 }

@@ -16,7 +16,7 @@ import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import type { PdfPageMap } from '../pdf-layout';
 import type { PracticeRegistryResolution } from '../practice-registry';
 import type { OrgTx } from '../pg/with-tx';
-import { checkStatusAnnexSignatureFields, reviewPeriodSendReasons, type SendBlockReason, type SendNotice } from '../send-preconditions';
+import { checkStatusAnnexSignatureFields, proxyOwnerSendReasons, reviewPeriodSendReasons, type SendBlockReason, type SendNotice } from '../send-preconditions';
 import { templateReviewBlock } from '../template-review';
 import { loadContractRoutingFacts, type ContractRoutingLoad } from '../signature-routing/repository';
 import { prepareContractSigners } from '../signing';
@@ -113,12 +113,15 @@ export async function prepareContractSend(
     : [];
   // 審閱期閘門（MIL-242）：沒有交付日或還沒滿三個曆日時擋下，與其他原因一起列出。判定時點用 at。紙本不擋（MIL-249）
   const reviewReasons = options.method === 'paper' ? [] : reviewPeriodSendReasons(contract, new Date(at));
-  if (!evaluation.ok || templateBlock || annexReasons.length > 0 || reviewReasons.length > 0) {
+  // 代辦帳號（MIL-258 資料段二）：簽署人的 email 是保留網域時，線上簽署送不出去。紙本不擋
+  const proxyReasons = options.method === 'paper' ? [] : proxyOwnerSendReasons(contract);
+  if (!evaluation.ok || templateBlock || annexReasons.length > 0 || reviewReasons.length > 0 || proxyReasons.length > 0) {
     const reasons: SendBlockReason[] = [
       ...(evaluation.ok ? [] : evaluation.reasons),
       ...(templateBlock ? [templateBlock] : []),
       ...annexReasons,
       ...reviewReasons,
+      ...proxyReasons,
     ];
     return { ok: false, status: 400, error: `無法送簽：${reasons.map((r) => r.message).join('。')}`, reasons };
   }

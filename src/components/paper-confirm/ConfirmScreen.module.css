@@ -1,36 +1,5 @@
-/* 紙本簽署的公開確認頁（MIL-250 畫面段乙）。登入前的獨立頁面，不套後台殼層。顏色與間距引用 DESIGN.md 的 CSS 變數。
-   對方用手機打開：以 375px 寬為底，單欄排列，寬度有上限。沒有第三方字型、圖片與腳本。 */
-.page {
-  display: flex;
-  justify-content: center;
-  min-block-size: 100vh;
-  padding: var(--space-lg);
-  background: var(--color-canvas);
-}
-
-.panel {
-  inline-size: 100%;
-  max-inline-size: calc(var(--space-xxl) * 13);
-  padding-block: var(--space-xl);
-}
-
-@media (max-width: 767.98px) {
-  .page {
-    padding: var(--space-md);
-  }
-
-  .panel {
-    padding-block: var(--space-md);
-  }
-}
-
-/* 品牌名稱放在內容外，用內文字重，不用標題層級 */
-.brand {
-  display: block;
-  margin-block-end: var(--space-md);
-  color: var(--color-ink-muted);
-}
-
+/* 紙本簽署的公開確認頁（MIL-250 畫面段乙）。外殼的樣式在 src/components/public-confirm/PublicScreens.module.css。
+   顏色與間距引用 DESIGN.md 的 CSS 變數。 */
 /* 對方用手機：主要按鈕至少 44 px 高 */
 .touchTarget {
   min-block-size: calc(var(--space-xl) + var(--space-sm));

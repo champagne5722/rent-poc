@@ -2,6 +2,7 @@ import { onContractOutcomeForCase, onContractSentForCase } from './case-store/co
 import { appendContractEvent, getContract } from './contracts';
 import type { OrgTx } from './pg/with-tx';
 import { reviewGate, type ReviewGateCode } from './review-period';
+import { contractHasProxyOwner, ProxyOwnerSignRefusal } from './send-preconditions/proxy-owner';
 import { getPracticeRegistry, type PracticeRegistryResolution, type RegistryRunner } from './practice-registry';
 import { completeSignSnapshot, insertSignatureRecords, listPendingSignRecords } from './signature-records/repository';
 import {
@@ -79,6 +80,8 @@ export function createContractSubscriber({
       // 紙本只警示，不擋（MIL-207）：紙本的送出不經閘門，上傳掃描檔時才比對簽署日與可簽日（MIL-249）。
       // 在服務商建立任務之前執行，拒絕時不會多建任務
       if (sendInfo?.method === 'paper') return;
+      // 代辦帳號（MIL-258 資料段二）：簽署人的 email 是保留網域，邀請永遠寄不到。四種契約都適用，紙本不受影響
+      if (contractHasProxyOwner(contract)) throw new ProxyOwnerSignRefusal();
       const gate = reviewGate({ contractType: contract.contract_type, deliveredOn: contract.review_delivered_on, now: now() });
       if (!gate.ok) throw new ReviewPeriodRefusal(gate.message, gate.code, gate.signableOn);
     },

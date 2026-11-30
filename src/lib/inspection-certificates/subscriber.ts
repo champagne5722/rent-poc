@@ -15,7 +15,10 @@ import type { ProgressOutcome } from '../signing-module/progress';
 import { normalizeEmail } from '../signing-module/progress';
 import type { SigningSubject } from '../signing-module/provider';
 import { SigningRefusal, type SigningSubscriber } from '../signing-module/subscriber';
+import { hasProxyOwnerEmail, ProxyOwnerSignRefusal } from '../send-preconditions/proxy-owner';
+import { partyOfFields } from '../contract-types';
 import { findCertificateById, markCompleted, markLapsed, markSent } from './repository';
+import { loadCertificateSendFacts } from './send';
 import type { InspectionCertificate } from './types';
 
 // 點交證明的簽署訂閱者（MIL-138 段二，ADR-0051 決議 1）。簽署模組不依標的種類分支，完成事件依種類交給這裡。
@@ -66,7 +69,16 @@ export function createCertificateSubscriber({
 
     // 只有已產出、尚未送簽的證明能送簽。失效的證明要重新產出新的一列，不重用舊的 ID
     beforeSend: async (tx, subject) => {
-      if ((await certificateOf(tx, subject)).state !== 'generated') throw new SigningRefusal(409, '僅尚未送簽的點交證明可送簽');
+      const certificate = await certificateOf(tx, subject);
+      if (certificate.state !== 'generated') throw new SigningRefusal(409, '僅尚未送簽的點交證明可送簽');
+      // 代辦帳號（MIL-258 資料段二）：出租人的 email 是保留網域，線上邀請永遠寄不到。送簽 route 已先擋，這裡是交易內的最後防線。
+      // 出口是業者記錄點交證明在系統外完成（MIL-254）
+      const loaded = await loadCertificateSendFacts(tx, certificate);
+      if (loaded.ok) {
+        const { contract, lessees } = loaded.facts;
+        const emails = [partyOfFields(contract.contract_type, contract.fields, 'party_a').email, ...lessees.map((l) => l.email)];
+        if (hasProxyOwnerEmail(emails)) throw new ProxyOwnerSignRefusal();
+      }
     },
 
     onSent: async (tx, subject, { signers, context }) => {

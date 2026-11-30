@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { proxyAccountEmail } from '../../auth/reserved-email';
 import { withTx } from '../../pg/database';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../../pg/route-test-kit';
 import { newUlid } from '../../pg/ulid';
@@ -32,7 +33,7 @@ const OWNER_EMAIL = 'owner-wang@example.com';
 const COMPLETED_AT = '2027-03-01T10:00:00+08:00';
 
 /** 已簽完的轉租案件：案件 active，目前的合約 completed，有 contract_completed 事件。withOwner 為真時加屋主成員。 */
-async function seedSubleaseDone(options: { orgId?: string; state?: string; withOwner?: boolean; completedAt?: string } = {}) {
+async function seedSubleaseDone(options: { orgId?: string; state?: string; withOwner?: boolean; completedAt?: string; ownerEmail?: string } = {}) {
   const orgId = options.orgId ?? kit.orgA;
   const caseId = newUlid();
   const contractId = newUlid();
@@ -52,7 +53,7 @@ async function seedSubleaseDone(options: { orgId?: string; state?: string; withO
       [newUlid(), orgId, caseId, options.completedAt ?? COMPLETED_AT],
     );
     if (options.withOwner !== false) {
-      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '王大明') ON CONFLICT DO NOTHING`, [ownerId, `${ownerId.toLowerCase()}-${OWNER_EMAIL}`]);
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '王大明') ON CONFLICT DO NOTHING`, [ownerId, options.ownerEmail ?? `${ownerId.toLowerCase()}-${OWNER_EMAIL}`]);
       await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'owner')`, [newUlid(), orgId, caseId, ownerId]);
     }
   });
@@ -174,5 +175,16 @@ describe('sublease_owner_notice_reminders：簽完第 20 日與第 30 日', () =
     expect(await inOrg(kit.orgA, async (tx) => (await tx.query('SELECT id, state, state_version FROM org.cases')).rows)).toEqual(before);
     // 沒有排任何 email
     expect(await inOrg(kit.orgA, async (tx) => (await tx.query('SELECT 1 FROM org.notification_emails')).rows)).toEqual([]);
+  });
+
+  it('屋主是代辦帳號（MIL-258，保留網域 email）：第 20 日與第 30 日只提醒業者，不寄信，不排任何 email', async () => {
+    const seed = await seedSubleaseDone({ ownerEmail: proxyAccountEmail(newUlid()) });
+    expect(await scan('2027-03-21')).toMatchObject({ fired: 1, failed: 0 });
+    expect(await scan('2027-03-31')).toMatchObject({ fired: 1, failed: 0 });
+    const all = await notices(kit.orgA);
+    expect(all.map((n) => n.title)).toEqual(['還沒有成功通知屋主', '今天是通知屋主的最後一天']);
+    expect(all.every((n) => n.link_path === `/cases/${seed.caseId}` && n.recipient_party_id === null)).toBe(true);
+    expect(await inOrg(kit.orgA, async (tx) => (await tx.query('SELECT 1 FROM org.notification_emails')).rows)).toEqual([]);
+    expect(await inOrg(kit.orgA, async (tx) => (await tx.query(`SELECT 1 FROM org.outbox WHERE action = 'send_email'`)).rows)).toEqual([]);
   });
 });
