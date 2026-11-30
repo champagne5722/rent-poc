@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { App as AntApp, Alert, Button, DatePicker, Descriptions, Flex, Form, InputNumber, Modal, Radio, Select, Table, Tag, Typography, Upload, theme } from 'antd';
+import { App as AntApp, Alert, Button, DatePicker, Descriptions, Flex, Form, InputNumber, Radio, Select, Table, Tag, Typography, Upload, theme } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { DepositLedger } from '@/lib/case-ledger';
 import { formatTaipei } from '@/lib/case-display';

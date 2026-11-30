@@ -15,7 +15,6 @@ export const CONFLICT_BASES: readonly OwnershipConflictBasis[] = ['key_mismatch'
 export const CONTACT_TARGETS: readonly OwnershipConflictContactTarget[] = ['earlier', 'later'];
 export const CONTACT_CHANNELS: readonly OwnershipConflictContactChannel[] = ['phone', 'email', 'other'];
 
-// eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 const oneOf = <T extends string>(allowed: readonly T[], value: unknown): value is T =>
