@@ -12,6 +12,7 @@ import type { CaseContractRow, CaseEventRecord, CaseMemberRecord } from '@/lib/c
 import type { CaseDetailData } from '@/lib/case-detail-load';
 import { abandonPanelView } from '@/lib/case-abandon-view';
 import { caseNextStep } from '@/lib/case-next-step';
+import { ownerCaseOperateLink } from '@/lib/owner-case-operate-link';
 import { isTenantRelation } from '@/lib/cases';
 import { caseKindLabel, eventDescription, formatTaipei, leaseBusinessTypeLabel, leasePeriodLabel, monthlyRentLabel } from '@/lib/case-display';
 import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
@@ -102,6 +103,8 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   // 放棄案件（MIL-253）：草稿的按鈕與簽署中的順序說明。條件在 POST /abandon 再判定一次
   const abandonView = abandonPanelView({ state: record.state, isHost: detail.isHost, readOnly, canAbandon: detail.canAbandon, abandonNeedsWithdraw: detail.abandonNeedsWithdraw });
   const showMasterLeaseDownload = showMasterLeaseDownloadColumn({ caseKind: record.caseKind, isHost: detail.isHost });
+  // 前往操作（MIL-268）：屋主端的唯讀頁，屋主的組織是主辦組織時，連到後台能操作的案件頁
+  const operateLink = ownerCaseOperateLink({ caseId, readOnly, isHost: detail.isHost });
   const activeMembers = detail.members.filter((m) => m.validUntil === null).length;
 
   const addMember = async (values: { name: string; email: string }) => {
@@ -199,6 +202,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
             {readOnly && <Tag>{hasActionableSection(endView) ? '檢視' : '唯讀'}</Tag>}
           </Flex>
         ),
+        extra: operateLink ? <Button href={operateLink.href}>{operateLink.label}</Button> : undefined,
         back: { href: backHref, label: backLabel },
       }}
       nextStep={

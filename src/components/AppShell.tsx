@@ -13,7 +13,7 @@ import {
   SafetyCertificateOutlined,
   AuditOutlined,
   IdcardOutlined,
-  TeamOutlined,
+  AppstoreOutlined,
   BankOutlined,
   InboxOutlined,
 } from '@ant-design/icons';
@@ -56,7 +56,7 @@ const PERSONAL_NAV_ICONS: Record<PersonalNavKey, React.ReactNode> = {
 const IDENTITY_NAV_ICONS: Record<IdentityNavKey, React.ReactNode> = {
   practice: <SafetyCertificateOutlined />,
   desk: <AuditOutlined />,
-  members: <TeamOutlined />,
+  'owner-overview': <AppstoreOutlined />,
 };
 
 // 殼層依路徑分派（MIL-94，MIL-121）：/owner 底下交給 src/app/owner/layout.tsx 掛 OwnerShell，

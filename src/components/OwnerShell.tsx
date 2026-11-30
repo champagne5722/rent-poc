@@ -8,7 +8,7 @@ import type { OwnerSession } from '@/lib/owner-session';
 import ShellHeader from './ShellHeader';
 import styles from './OwnerShell.module.css';
 
-// 屋主端殼層（MIL-94，MIL-173）：上方列，沒有側邊選單，也沒有「建立合約」。頂部列與後台共用 ShellHeader。375px 寬時不得水平捲動。
+// 屋主端殼層（MIL-94，MIL-173）：上方列放五個入口（MIL-268），沒有側邊選單，也沒有「建立合約」。頂部列與後台共用 ShellHeader。375px 寬時不得水平捲動。
 // 沒有屋主身分時，所有屋主端頁面都改顯示空狀態，不渲染頁面內容。
 export default function OwnerShell({
   session,
@@ -28,10 +28,10 @@ export default function OwnerShell({
             <Typography.Text strong>租房雲端管理平台</Typography.Text>
           </Link>
         }
-        // 選單只有一項時不畫選單列（MIL-263 段一）：一項的選單沒有可選的東西，只佔一列。第二項出現時自動回來
+        // 選單有資產總覽、物件、案件、申請、通知五項（MIL-268），有屋主身分就畫。
+        // MIL-263 段一的「只有一項就不畫」規則拿掉：選單不會再只剩一項
         nav={
-          session &&
-          OWNER_NAV_ITEMS.length > 1 && (
+          session && (
             <nav aria-label="屋主端選單">
               <Menu
                 mode="horizontal"
