@@ -24,7 +24,7 @@ import {
 } from '@/lib/co-owner-consent/review';
 import type { CoOwnerConsentKind } from '@/lib/types';
 import shared from '../ownership/shared.module.css';
-import ConfirmModal from './ConfirmModal';
+import { ConfirmDialog } from '../inspection/ConfirmButton';
 
 // 核對表單（MIL-227 畫面段甲）：通過或退回。通過時依種類顯示核對項，每一項都必須勾選。
 // 退回只有原因下拉選單，不收自由文字（自由文字可能寫進姓名或身分證字號）。
@@ -180,7 +180,7 @@ export default function ReviewForm({ itemId, kind, problem }: { itemId: string; 
           </Button>
         </Form.Item>
       </Form>
-      <ConfirmModal
+      <ConfirmDialog
         open={pending !== null}
         title={pending?.verdict === 'reject' ? '確認退回這份同意書' : '確認通過核對'}
         body={
@@ -189,8 +189,11 @@ export default function ReviewForm({ itemId, kind, problem }: { itemId: string; 
             : '通過後，這份同意書開始計入共有人同意的門檻，不能改回待核對。之後共有人撤回同意時，用「記錄撤回同意」處理。'
         }
         okText={pending?.verdict === 'reject' ? '確認退回' : '確認通過'}
+        cancelText="返回修改"
         busy={busy}
         error={modalError}
+        lockWhileBusy
+        maskClosable={false}
         onOk={() => void confirmNow()}
         onCancel={() => !busy && setPending(null)}
       />
