@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { appendAudit } from '../audit';
+import type { MandatorContact } from '../mandator-contact-rules';
 import { KIND_LABEL } from '../mandate-requests/messages';
 import type { ControlTx } from '../pg/with-tx';
 import type { MandateRequestKind } from '../types';
@@ -77,4 +78,45 @@ export async function peekTranscript(tx: ControlTx, code: string, now: Date): Pr
     now,
   ]);
   return rows[0] ? { objectKey: rows[0].object_key, sha256: rows[0].sha256 } : null;
+}
+
+/** 補填頁的資料（MIL-265）。屋主已確認，業者請屋主補填戶籍地址、通訊地址與聯絡電話。不含已填的值。 */
+export interface ProxyContactLinkView {
+  kind: MandateRequestKind;
+  kind_label: string;
+  practice: { name: string; tax_id: string };
+  owner_name: string;
+  /** 業者代填的物件地址。申請送出之後代填資料已清掉，這時是 null。 */
+  property_address: string | null;
+}
+
+/** 補填頁的資料。碼無效、過期、已用過、申請已結束或合約已送出，都回 null。沒有任何寫入。 */
+export async function viewProxyContactLink(tx: ControlTx, code: string, now: Date): Promise<ProxyContactLinkView | null> {
+  const { rows } = await tx.query<{ kind: MandateRequestKind; practice_name: string; tax_id: string; owner_name: string; property_address: string | null }>(
+    'SELECT kind, practice_name, tax_id, owner_name, property_address FROM registry.proxy_contact_link_view($1, $2)',
+    [hashProxyCode(code), now],
+  );
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    kind: r.kind,
+    kind_label: KIND_LABEL[r.kind],
+    practice: { name: r.practice_name, tax_id: r.tax_id },
+    owner_name: r.owner_name,
+    property_address: r.property_address,
+  };
+}
+
+/**
+ * 屋主補填三項。碼無效時回 false。成功時連結立刻失效（只能用一次），業者的稽核鏈由資料庫函式寫一筆事件。
+ * noticeVersion 是屋主讀過並同意的代辦告知版本，呼叫端已核對是現行版本，資料庫記錄版本與時間。三項的值不進稽核事件。
+ */
+export async function fillProxyContactLink(tx: ControlTx, code: string, contact: MandatorContact, noticeVersion: string, now: Date): Promise<boolean> {
+  const { rows } = await tx.query<{ request_id: string }>('SELECT * FROM registry.proxy_contact_fill($1, $2::jsonb, $3, $4)', [
+    hashProxyCode(code),
+    JSON.stringify(contact),
+    noticeVersion,
+    now,
+  ]);
+  return rows.length > 0;
 }

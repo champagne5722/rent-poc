@@ -203,6 +203,8 @@ export const AUDIT_ACTIONS = [
   'request.proxy_create', // 業者建立代辦申請並產生確認連結，寫在業者的鏈。payload 放種類
   'request.proxy_link_issue', // 業者重發確認連結（舊連結同時失效），寫在業者的鏈。payload 是空的
   'request.proxy_link_revoke', // 業者作廢確認連結，寫在業者的鏈。payload 是空的
+  'request.proxy_contact_link_issue', // 業者請屋主補填戶籍地址、通訊地址與聯絡電話（MIL-265），產生補填連結，寫在業者的鏈。payload 是空的
+  'request.proxy_contact_fill', // 屋主用補填連結填了三項（MIL-265）：寫在業者的鏈（行為者是系統，payload 是空的，不放三項）
   'request.proxy_confirm', // 屋主確認：寫在代辦帳號的鏈（payload 放告知與確認文字的版本），也寫在業者的鏈（行為者是系統，payload 是空的）
   'request.proxy_decline', // 屋主否認：control 脈絡的事件，寫在平台的鏈。業者的鏈沒有這筆事件，業者讀不到否認。payload 是空的
   'proxy_owner.create', // 平台替屋主建立代辦帳號，寫在代辦帳號的鏈。物件是申請，payload 是空的

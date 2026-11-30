@@ -290,7 +290,18 @@ describe('申請列表（PracticeRequestList）', () => {
       createElement(PracticeRequestList, { requests: [practiceRequest(ID, { status: 'pending_practice' })], canCreate: true, proxyRequests: [submitted] }),
     );
     expect(html).toContain(`href="/requests/${ID}"`);
+    // 委託管理申請送出之後，進度頁是請屋主補填戶籍地址、通訊地址與聯絡電話的入口（MIL-265）
+    expect(html).toContain(`href="/requests/proxy/${ID}"`);
+    expect(html).toContain(T.contactListLink);
+  });
+
+  it('已送出的住宅包租代辦申請：沒有屋主聯絡資料的入口，因為不蒐集三項', () => {
+    const submitted = proxy({ kind: 'master_lease', kind_label: '住宅包租申請', stage: 'submitted', stage_label: PROXY_STAGE_LABEL.submitted, status: 'pending_practice' });
+    const html = renderToStaticMarkup(
+      createElement(PracticeRequestList, { requests: [practiceRequest(ID, { status: 'pending_practice' })], canCreate: true, proxyRequests: [submitted] }),
+    );
     expect(html).not.toContain(`href="/requests/proxy/${ID}"`);
+    expect(html).not.toContain(T.contactListLink);
   });
 
   it('有「替屋主建立代辦申請」的按鈕，連到建立頁，頁首只有一顆主要按鈕', () => {

@@ -85,17 +85,27 @@ export function PracticeRequestList({ requests, canCreate, proxyRequests }: Prac
     {
       title: '操作',
       key: 'action',
-      width: 80,
+      width: 160,
       fixed: 'right',
       render: (_, r) => {
         const proxy = proxyById.get(r.id);
         if (!proxy) return detailLink(r.id);
         return (
-          <Link href={proxyDetailHref(proxy)}>
-            <Button type="link" size="small" aria-label={PROXY_TEXT.viewProxyAria(proxy.owner_name)}>
-              {PROXY_TEXT.viewButton}
-            </Button>
-          </Link>
+          <>
+            <Link href={proxyDetailHref(proxy)}>
+              <Button type="link" size="small" aria-label={PROXY_TEXT.viewProxyAria(proxy.owner_name)}>
+                {PROXY_TEXT.viewButton}
+              </Button>
+            </Link>
+            {/* 已送出的代辦申請，進度頁是請屋主補填戶籍地址、通訊地址與聯絡電話的入口（MIL-265） */}
+            {proxy.stage === 'submitted' && proxy.kind === 'management' && (
+              <Link href={`/requests/proxy/${proxy.id}`}>
+                <Button type="link" size="small" aria-label={PROXY_TEXT.contactListLinkAria(proxy.owner_name)}>
+                  {PROXY_TEXT.contactListLink}
+                </Button>
+              </Link>
+            )}
+          </>
         );
       },
     },

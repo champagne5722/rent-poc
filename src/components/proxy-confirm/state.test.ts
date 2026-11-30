@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { parseView, type ProxyConfirmView } from './api';
-import { apiData } from './fixtures';
+import { parseContactView, parseView, type ProxyConfirmView } from './api';
+import { apiData, contactApiData } from './fixtures';
 import type { ScreenState } from './ProxyConfirmScreen';
-import { confirmReducer, initialState, type ConfirmAction } from './state';
+import { confirmReducer, contactIssues, initialState, trimmedContact, type ConfirmAction } from './state';
 
 // 代辦申請確認頁的狀態轉移（MIL-258 畫面段乙）。
 
@@ -11,7 +11,17 @@ const VIEW = parseView(apiData()) as ProxyConfirmView;
 
 const run = (actions: ConfirmAction[], from: ScreenState = initialState) => actions.reduce(confirmReducer, from);
 const loaded: ConfirmAction = { type: 'loaded', load: { kind: 'ready', view: VIEW } };
-const FRESH: ScreenState = { phase: 'ready', view: VIEW, consented: false, step: 'choose', submitting: false, error: null, updated: false };
+const FRESH: ScreenState = {
+  phase: 'ready',
+  view: VIEW,
+  consented: false,
+  step: 'choose',
+  submitting: false,
+  error: null,
+  updated: false,
+  contact: { registeredAddress: '', mailingAddress: '', phone: '' },
+  contactErrors: {},
+};
 
 describe('載入', () => {
   it('一開始是載入中', () => {
@@ -133,5 +143,83 @@ describe('其他畫面', () => {
     for (const state of [initialState, { phase: 'invalid', message: 'x' }, { phase: 'failed' }, { phase: 'done', outcome: 'confirmed' }] as ScreenState[]) {
       expect(run([{ type: 'consent', checked: true }, { type: 'startDecline' }, { type: 'back' }, { type: 'submitting', answer: 'confirmed' }], state)).toBe(state);
     }
+  });
+});
+
+describe('屋主填三項（MIL-265）', () => {
+  const FILLED = { registeredAddress: '台北市某路 1 號', mailingAddress: '台北市某路 2 號', phone: '0912-345-678' };
+
+  it('輸入欄位會更新值，並清掉那一欄的錯誤', () => {
+    const state = run([loaded, { type: 'contactInvalid', errors: { phone: '聯絡電話格式有誤' } }, { type: 'contact', key: 'phone', value: '0912' }]);
+    expect(state).toMatchObject({ contact: { phone: '0912' } });
+    expect((state as { contactErrors: Record<string, unknown> }).contactErrors.phone).toBeUndefined();
+  });
+
+  it('離開欄位時檢查這一欄：不合格顯示錯誤，合格清掉錯誤，不影響其他欄', () => {
+    const typed = run([loaded, { type: 'contact', key: 'phone', value: 'abc' }, { type: 'contactBlur', key: 'phone' }]);
+    expect((typed as { contactErrors: Record<string, unknown> }).contactErrors).toEqual({ phone: '聯絡電話格式有誤' });
+    const fixed = run([{ type: 'contact', key: 'phone', value: '0912-345-678' }, { type: 'contactBlur', key: 'phone' }], typed);
+    expect((fixed as { contactErrors: Record<string, unknown> }).contactErrors.phone).toBeUndefined();
+    expect(Object.keys((fixed as { contactErrors: object }).contactErrors).filter((k) => (fixed as { contactErrors: Record<string, unknown> }).contactErrors[k])).toEqual([]);
+  });
+
+  it('送出中不能改欄位', () => {
+    const sending = run([loaded, { type: 'consent', checked: true }, { type: 'submitting', answer: 'confirmed' }]);
+    expect(run([{ type: 'contact', key: 'phone', value: '1' }], sending)).toBe(sending);
+  });
+
+  it('檢查規則與委託人本人登入填寫相同：空白、電話格式、地址過長', () => {
+    expect(contactIssues(FILLED)).toEqual({});
+    expect(Object.keys(contactIssues({ registeredAddress: ' ', mailingAddress: '', phone: '' })).sort()).toEqual(['mailingAddress', 'phone', 'registeredAddress']);
+    expect(contactIssues({ ...FILLED, phone: 'abc' })).toHaveProperty('phone');
+    expect(contactIssues({ ...FILLED, registeredAddress: '路'.repeat(201) })).toHaveProperty('registeredAddress');
+  });
+
+  it('送出的值前後空白去掉', () => {
+    expect(trimmedContact({ registeredAddress: ' a ', mailingAddress: ' b', phone: 'c ' })).toEqual({ registeredAddress: 'a', mailingAddress: 'b', phone: 'c' });
+  });
+});
+
+describe('補填頁（MIL-265）', () => {
+  const contactView = parseContactView(contactApiData())!;
+  const contactLoaded: ConfirmAction = { type: 'loaded', load: { kind: 'contact', view: contactView } };
+
+  const consented: ConfirmAction[] = [contactLoaded, { type: 'consent', checked: true }];
+
+  it('讀到補填連結進補填頁，還沒勾選同意句', () => {
+    expect(run([contactLoaded])).toMatchObject({ phase: 'contact', submitting: false, error: null, consented: false });
+  });
+
+  it('沒勾選同意句時不能送出，勾選後能送出，取消勾選後又不能', () => {
+    const fresh = run([contactLoaded]);
+    expect(run([{ type: 'submittingContact' }], fresh)).toBe(fresh);
+    const checked = run(consented);
+    expect(run([{ type: 'submittingContact' }], checked)).toMatchObject({ submitting: true });
+    const unchecked = run([{ type: 'consent', checked: false }], checked);
+    expect(run([{ type: 'submittingContact' }], unchecked)).toBe(unchecked);
+  });
+
+  it('告知版本過期（409）：重新讀取後勾選清空，顯示提示', () => {
+    const sending = run([...consented, { type: 'submittingContact' }]);
+    expect(run([{ type: 'answeredContact', result: { kind: 'stale' } }], sending)).toBe(sending);
+    expect(run([{ type: 'reloaded', load: { kind: 'contact', view: contactView } }], sending)).toMatchObject({ phase: 'contact', consented: false, updated: true, submitting: false });
+  });
+
+  it('送出成功進完成畫面，連結無效進無效畫面，暫時失敗留在頁面並保留輸入', () => {
+    const typed = run([...consented, { type: 'contact', key: 'phone', value: '0912-345-678' }, { type: 'submittingContact' }]);
+    expect(typed).toMatchObject({ submitting: true });
+    expect(run([{ type: 'answeredContact', result: { kind: 'done' } }], typed)).toEqual({ phase: 'done', outcome: 'filled' });
+    expect(run([{ type: 'answeredContact', result: { kind: 'invalid', message: '連結無效' } }], typed)).toEqual({ phase: 'invalid', message: '連結無效' });
+    expect(run([{ type: 'answeredContact', result: { kind: 'retry', message: '稍後再按' } }], typed)).toMatchObject({
+      phase: 'contact',
+      submitting: false,
+      contact: { phone: '0912-345-678' },
+      error: { message: '稍後再按' },
+    });
+  });
+
+  it('連按兩下不會送出兩次', () => {
+    const sending = run([...consented, { type: 'submittingContact' }]);
+    expect(run([{ type: 'submittingContact' }], sending)).toBe(sending);
   });
 });

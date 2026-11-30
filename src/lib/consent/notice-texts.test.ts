@@ -15,6 +15,7 @@ const CURRENT_TEXTS: Record<string, string> = {
   ...Object.fromEntries(USED_TYPES.map((type) => [type, currentNotice(NOTICE_CATALOG, type).text])),
   paper: noticeParagraphsFor(PRACTICE).join('\n'),
   proxy: proxyNoticeParagraphsFor(PRACTICE).join('\n'),
+  proxyOtherKind: proxyNoticeParagraphsFor(PRACTICE, 'proxy-notice-v3', 'master_lease').join('\n'),
 };
 
 const sentencesOf = (text: string) =>
@@ -155,11 +156,11 @@ describe('各版本的版本號與舊版保留', () => {
 });
 
 describe('紙本簽署告知與代辦告知的版本對照表（驗收條件 7）', () => {
-  it('現行版是 v2，舊版 v1 的文字原樣留著', () => {
+  it('現行版：紙本是 v2，代辦是 v3（MIL-265）。舊版 v1 的文字原樣留著', () => {
     expect(PAPER_NOTICE_VERSION).toBe('paper-notice-v2');
-    expect(PROXY_NOTICE_VERSION).toBe('proxy-notice-v2');
+    expect(PROXY_NOTICE_VERSION).toBe('proxy-notice-v3');
     expect(Object.keys(PAPER_NOTICE_TEXTS)).toEqual(['paper-notice-v1', 'paper-notice-v2']);
-    expect(Object.keys(PROXY_NOTICE_TEXTS)).toEqual(['proxy-notice-v1', 'proxy-notice-v2']);
+    expect(Object.keys(PROXY_NOTICE_TEXTS)).toEqual(['proxy-notice-v1', 'proxy-notice-v2', 'proxy-notice-v3']);
     expect(findPaperNoticeParagraphs('paper-notice-v1')?.join('')).toContain('資料的保存期間至少五年');
     expect(findProxyNoticeParagraphs('proxy-notice-v1')?.join('')).toContain('資料的保存期間至少五年');
   });
@@ -169,12 +170,16 @@ describe('紙本簽署告知與代辦告知的版本對照表（驗收條件 7�
     expect(hashOf(PAPER_NOTICE_TEXTS['paper-notice-v1'])).toBe('45549509ee3409a07ddbf01537cdf14f65aa6c3923b28008747ffb279ffac680');
     expect(hashOf(PAPER_NOTICE_TEXTS['paper-notice-v2'])).toBe('aa7a6d035c4f0a7df9697da3b0b79126f87736340868f9e521155d8b12708760');
     expect(hashOf(PROXY_NOTICE_TEXTS['proxy-notice-v1'])).toBe('80cd9c8133df5168be20cf1a0b1e78af2988129321785a2bfca5741dda469465');
+    // v2 的文字一個字都沒改：舊的同意仍然綁 v2
     expect(hashOf(PROXY_NOTICE_TEXTS['proxy-notice-v2'])).toBe('5def82c18cddcab351be49e7866e4508cd34f71a90751a389572f407406f4c9f');
+    // v3：委託管理的全文含三項。其他種類（住宅包租）的全文與 v2 相同
+    expect(hashOf(PROXY_NOTICE_TEXTS['proxy-notice-v3'])).toBe('7179bb1d579f3a0ed5ffe577d624662eb0cb19978015e72b4bd6da2b5a0ccbf0');
+    expect(hashOf(findProxyNoticeParagraphs('proxy-notice-v3', 'master_lease') ?? [])).toBe('5def82c18cddcab351be49e7866e4508cd34f71a90751a389572f407406f4c9f');
   });
 
   it('查不到的版本回 undefined，原型鏈上的名稱不當成版本', () => {
     for (const version of ['paper-notice-v0', 'paper-notice-v3', 'toString', '__proto__', '']) expect(findPaperNoticeParagraphs(version)).toBeUndefined();
-    for (const version of ['proxy-notice-v0', 'proxy-notice-v3', 'constructor', '__proto__', '']) expect(findProxyNoticeParagraphs(version)).toBeUndefined();
+    for (const version of ['proxy-notice-v0', 'proxy-notice-v4', 'constructor', '__proto__', '']) expect(findProxyNoticeParagraphs(version)).toBeUndefined();
   });
 
   it('依版本取全文時代入業者名稱；舊版沒有地區，新版有', () => {
@@ -182,5 +187,6 @@ describe('紙本簽署告知與代辦告知的版本對照表（驗收條件 7�
     expect(noticeParagraphsFor(PRACTICE, 'paper-notice-v2').join('')).toContain('利用地區');
     expect(proxyNoticeParagraphsFor(PRACTICE, 'proxy-notice-v1').join('')).not.toContain('利用地區');
     expect(proxyNoticeParagraphsFor(PRACTICE, 'proxy-notice-v2').join('')).toContain('利用地區');
+    expect(proxyNoticeParagraphsFor(PRACTICE, 'proxy-notice-v3').join('')).toContain('利用地區');
   });
 });

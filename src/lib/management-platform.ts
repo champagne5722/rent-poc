@@ -15,7 +15,9 @@ import type { ManagementContractFields, RightsScope } from './types';
 // - 管理人員：申請接受時指派的人員（registry.request_manager）。姓名、證書字號與 email 取自登錄與帳號。
 // - 每個單位的建號與委託人的權利範圍：registry.request_unit_marks。只有委託人自己的應有部分，沒有其他共有人的資料。
 //   沒有所有權部的舊物件，權利範圍不帶，契約印「未填」，送簽前檢核擋下（不放行沒核對過的內容）。
-// 申請無效（結束、失效、屋主賣掉房子）時，兩個函式都回零列，對應的欄位不帶，送簽前也會被出租權源的檢查擋下。
+// - 委託人的戶籍地址、通訊地址與聯絡電話：只有代辦申請有（registry.request_mandator_contact，MIL-265）。屋主在代辦確認頁自己填，
+//   存在申請上。一般申請的委託人自己登入填，函式回零列，不會蓋掉委託人填的值。
+// 申請無效（結束、失效、屋主賣掉房子）時，這些函式都回零列，對應的欄位不帶，送簽前也會被出租權源的檢查擋下。
 
 export interface UnitMarkRow {
   rental_unit_id: string;
@@ -38,6 +40,16 @@ export function rightsScopeOf(row: UnitMarkRow): RightsScope | undefined {
   const divisor = gcd(num, den);
   const reduced = { num: num / divisor, den: den / divisor };
   return reduced.num === reduced.den ? { kind: 'whole' } : { kind: 'share', ...reduced };
+}
+
+/** 代辦申請的屋主填的三項。沒有（一般申請、屋主還沒填、申請無效）時回 undefined。 */
+async function loadProxyMandatorContact(tx: OrgTx, requestId: string): Promise<ManagementPlatformData['mandatorContact']> {
+  const { rows } = await tx.query<{ registered_address: string; mailing_address: string; phone: string }>(
+    'SELECT registered_address, mailing_address, phone FROM registry.request_mandator_contact($1)',
+    [requestId],
+  );
+  const row = rows[0];
+  return row ? { registeredAddress: row.registered_address, mailingAddress: row.mailing_address, phone: row.phone } : undefined;
 }
 
 /**
@@ -73,7 +85,21 @@ export async function loadManagementPlatformData(
     };
   }
   data.units = units;
+
+  const mandatorContact = await loadProxyMandatorContact(tx, requestId);
+  if (mandatorContact) data.mandatorContact = mandatorContact;
   return data;
+}
+
+/**
+ * 草稿合約讀取時帶入代辦申請的屋主填的三項（MIL-265），只在記憶體，不寫回。
+ * 業者請屋主補填之後，不必先存檔，擬約畫面就看得到。沒有來源申請或沒有三項時原樣回傳。
+ */
+export async function withProxyMandatorContact(tx: OrgTx, contractId: string, fields: ManagementContractFields): Promise<ManagementContractFields> {
+  const caseId = await getContractCaseId(tx, contractId);
+  const requestId = caseId ? await getCaseSourceRequestId(tx, caseId) : null;
+  const mandatorContact = requestId ? await loadProxyMandatorContact(tx, requestId) : undefined;
+  return mandatorContact ? applyPlatformManagementData(fields, { mandatorContact }) : fields;
 }
 
 /** 讀合約目前的清單與來源申請，把平台資料寫進欄位快照，回傳新物件。合約沒有來源申請（舊資料）時原樣回傳。 */

@@ -137,6 +137,13 @@ describe('第 ② 步：委託人填的資料（業者唯讀）', () => {
     expect(html).toContain('委託人戶籍地址');
   });
 
+  it('委託人是代辦帳號（保留網域的 email）：沒有人能登入，提示改成請屋主補填（MIL-265）', () => {
+    const html = render({ ...DRAFT, mandatorEmail: 'owner-01abc@proxy.invalid' });
+    expect(html).toContain('委託人是代辦帳號，沒有人能登入填寫');
+    expect(html).toContain('屋主聯絡資料');
+    expect(html).not.toContain(MANDATOR_CONTACT_STATUS.emptyHint);
+  });
+
   it('已填：顯示三個值與已填寫，沒有提示', () => {
     const html = render({ ...DRAFT, mandatorContact: NOTICE_FIELDS.mandatorContact });
     expect(html).toContain('已填寫');

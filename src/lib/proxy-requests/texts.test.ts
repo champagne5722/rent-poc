@@ -6,11 +6,15 @@ import { proxyConfirmLinkPath } from './code';
 import { PROXY_CHECK_FAILED_NEXT_STEP, PROXY_STAGES, PROXY_STAGE_LABEL } from './stage';
 import {
   PROXY_CONSENT_SENTENCE,
+  PROXY_CONTACT_NOTICE_LINES,
   PROXY_NOTICE_PARAGRAPHS,
+  PROXY_NOTICE_V2_PARAGRAPHS,
+  PROXY_NOTICE_V3_PARAGRAPHS,
   PROXY_NOTICE_VERSION,
   PROXY_STATEMENT_SENTENCES,
   PROXY_STATEMENT_VERSION,
   proxyConsentSentenceFor,
+  proxyContactNoticeLinesFor,
   proxyNoticeParagraphsFor,
   proxyStatementSentencesFor,
 } from './texts';
@@ -20,7 +24,7 @@ import {
 const sentencesOf = (text: string) => text.split(/(?<=。)/).map((s) => s.trim()).filter(Boolean);
 
 describe('告知與確認文字', () => {
-  const all = [...PROXY_NOTICE_PARAGRAPHS, ...PROXY_STATEMENT_SENTENCES, PROXY_CONSENT_SENTENCE];
+  const all = [...PROXY_NOTICE_PARAGRAPHS, ...PROXY_CONTACT_NOTICE_LINES, ...PROXY_STATEMENT_SENTENCES, PROXY_CONSENT_SENTENCE];
 
   it('每一句都在 40 字以內（業者名稱用 6 個字代入）', () => {
     const tooLong = all.flatMap((text) => sentencesOf(text.replaceAll('{業者}', '安心代管'))).filter((sentence) => sentence.length > 40);
@@ -67,6 +71,54 @@ describe('告知與確認文字', () => {
   it('版本號格式符合資料庫的檢查', () => {
     expect(PROXY_NOTICE_VERSION).toMatch(/^[A-Za-z0-9._-]{1,40}$/);
     expect(PROXY_STATEMENT_VERSION).toMatch(/^[A-Za-z0-9._-]{1,40}$/);
+  });
+});
+
+describe('第三版告知（MIL-265）：三項只在委託管理申請顯示', () => {
+  const PRACTICE = '安心代管';
+  const THREE = '戶籍地址、通訊地址與聯絡電話';
+
+  it('現行版是第三版，格式符合資料庫的檢查', () => {
+    expect(PROXY_NOTICE_VERSION).toBe('proxy-notice-v3');
+  });
+
+  it('委託管理：目的、類別、利用的對象各補一句，其他段落與第二版逐字相同', () => {
+    const v3 = PROXY_NOTICE_V3_PARAGRAPHS;
+    const v2 = PROXY_NOTICE_V2_PARAGRAPHS;
+    expect(v3).toHaveLength(v2.length);
+    const changed = v3.map((paragraph, index) => (paragraph === v2[index] ? -1 : index)).filter((index) => index >= 0);
+    expect(changed).toEqual([2, 3, 4]);
+    expect(v3[2]).toContain(`四是把你的${THREE}記載在你與{業者}的委託管理契約`);
+    expect(v3[3]).toContain(`四是你自己填的${THREE}`);
+    expect(v3[4]).toContain(`{業者}也能看到你填的${THREE}。契約會印出這三項。`);
+    expect(v3[2]).toContain('蒐集的目的有四項');
+    expect(v3[3]).toContain('資料的類別有四類');
+  });
+
+  it('住宅包租：全文與第二版逐字相同，不出現三項', () => {
+    const other = proxyNoticeParagraphsFor(PRACTICE, 'proxy-notice-v3', 'master_lease');
+    expect(other).toEqual(proxyNoticeParagraphsFor(PRACTICE, 'proxy-notice-v2'));
+    expect(other.join('')).not.toContain('戶籍地址');
+    expect(other.join('')).toContain('蒐集的目的有三項');
+  });
+
+  it('委託管理或沒給種類：顯示三項；舊版不論種類都不顯示', () => {
+    expect(proxyNoticeParagraphsFor(PRACTICE, 'proxy-notice-v3', 'management').join('')).toContain(THREE);
+    expect(proxyNoticeParagraphsFor(PRACTICE, 'proxy-notice-v3').join('')).toContain(THREE);
+    for (const version of ['proxy-notice-v1', 'proxy-notice-v2']) {
+      expect(proxyNoticeParagraphsFor(PRACTICE, version, 'management').join('')).not.toContain('戶籍地址');
+    }
+  });
+
+  it('補填頁的句子與全文同一個來源：目的、類別、利用的對象都在全文裡', () => {
+    const lines = proxyContactNoticeLinesFor(PRACTICE).join('');
+    const full = proxyNoticeParagraphsFor(PRACTICE, 'proxy-notice-v3', 'management').join('');
+    for (const part of [`把你的${THREE}記載在你與${PRACTICE}的委託管理契約`, `你自己填的${THREE}`, `${PRACTICE}也能看到你填的${THREE}。契約會印出這三項。`]) {
+      expect(lines).toContain(part);
+      expect(full).toContain(part);
+    }
+    expect(lines).not.toContain('{業者}');
+    expect(lines).toContain('其他告知事項，與你確認申請時讀過的代辦申請個資告知相同');
   });
 });
 
