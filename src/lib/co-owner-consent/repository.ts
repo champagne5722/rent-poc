@@ -1,10 +1,13 @@
 import { currentNotice, latestConsent, NOTICE_CATALOG, recordConsent } from '../consent';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
-import type { CoOwnerConsentList, CoOwnerConsentSummary, CoOwnerConsentView } from '../types';
+import type { CoOwnerConsentList, CoOwnerConsentSummary, CoOwnerConsentView, RequestCoOwnerConsentList } from '../types';
+import { getOwnerRequest } from '../mandate-requests/owner-repository';
 import { CONSENT_FILE_MAX_BYTES, CONSENT_NOTICE, FORM_REQUIREMENTS_NOTE, type ConsentKind, type CoveredSelection } from './rules';
 
 // 共有人同意書的資料層（MIL-227 資料段一，migration 0105）。組織脈絡內呼叫。
+// 目標有兩種（MIL-227 資料段二丙，migration 0129）：合約（屋主自己的租賃合約），或申請加租賃單位（業者主辦的合約，屋主補同意書）。
+// 撤下與讀原檔以同意書 ID 為鍵，兩種目標共用同一個函式。
 // 規則：
 // - 寫入與讀原檔一律經資料庫函式（org.register_co_owner_consent、withdraw_co_owner_consent、read_co_owner_consent_file）。
 //   函式同交易寫稽核事件，這裡不再寫。
@@ -28,16 +31,11 @@ interface ListRow {
   period_end: string | null;
 }
 
-/** 一份合約的同意書，新的在前。合約不存在或不是呼叫者組織的，回空陣列。 */
-export async function listConsents(tx: OrgTx, contractId: string): Promise<CoOwnerConsentView[]> {
-  // 日期欄位轉文字：不經過驅動程式的時區轉換，YYYY-MM-DD 原樣回來
-  const { rows } = await tx.query<ListRow>(
-    `SELECT id, seq, kind, status, covered_row_nos, content_type, byte_size, file_name, uploaded_at, reject_reason, ended_reason, resolved_at,
-            period_start::text AS period_start, period_end::text AS period_end
-       FROM org.list_co_owner_consents($1)`,
-    [contractId],
-  );
-  return rows.map((r) => ({
+const LIST_COLUMNS = `id, seq, kind, status, covered_row_nos, content_type, byte_size, file_name, uploaded_at, reject_reason, ended_reason, resolved_at,
+            period_start::text AS period_start, period_end::text AS period_end`;
+
+function toView(r: ListRow): CoOwnerConsentView {
+  return {
     id: r.id,
     seq: r.seq,
     kind: r.kind,
@@ -52,7 +50,20 @@ export async function listConsents(tx: OrgTx, contractId: string): Promise<CoOwn
     resolved_at: r.resolved_at ? new Date(r.resolved_at).toISOString() : null,
     period_start: r.period_start,
     period_end: r.period_end,
-  }));
+  };
+}
+
+/** 一份合約的同意書，新的在前。合約不存在或不是呼叫者組織的，回空陣列。 */
+export async function listConsents(tx: OrgTx, contractId: string): Promise<CoOwnerConsentView[]> {
+  // 日期欄位轉文字：不經過驅動程式的時區轉換，YYYY-MM-DD 原樣回來
+  const { rows } = await tx.query<ListRow>(`SELECT ${LIST_COLUMNS} FROM org.list_co_owner_consents($1)`, [contractId]);
+  return rows.map(toView);
+}
+
+/** 一份申請、一個租賃單位的同意書，新的在前。申請不存在、不是呼叫者組織的或不含這個單位，回空陣列（資料庫函式 org.list_request_co_owner_consents）。 */
+export async function listRequestConsents(tx: OrgTx, requestId: string, unitId: string): Promise<CoOwnerConsentView[]> {
+  const { rows } = await tx.query<ListRow>(`SELECT ${LIST_COLUMNS} FROM org.list_request_co_owner_consents($1, $2)`, [requestId, unitId]);
+  return rows.map(toView);
 }
 
 /**
@@ -61,6 +72,12 @@ export async function listConsents(tx: OrgTx, contractId: string): Promise<CoOwn
  */
 export async function getConsentSummary(tx: OrgTx, contractId: string): Promise<CoOwnerConsentSummary> {
   const { rows } = await tx.query<{ r: CoOwnerConsentSummary }>('SELECT registry.co_owner_consent_summary($1) AS r', [contractId]);
+  return rows[0].r;
+}
+
+/** 申請版本的人數與應有部分合計（資料庫函式 registry.request_co_owner_consent_summary）。申請不是呼叫者組織的，或不含這個單位時 status 是 not_applicable。 */
+export async function getRequestConsentSummary(tx: OrgTx, requestId: string, unitId: string): Promise<CoOwnerConsentSummary> {
+  const { rows } = await tx.query<{ r: CoOwnerConsentSummary }>('SELECT registry.request_co_owner_consent_summary($1, $2) AS r', [requestId, unitId]);
   return rows[0].r;
 }
 
@@ -91,6 +108,21 @@ export async function getConsentList(tx: OrgTx, contractId: string, partyId: str
   };
 }
 
+/** 一份申請、一個租賃單位的同意書清單加告知狀態與上傳說明。形狀同 getConsentList，目標是申請加單位。 */
+export async function getRequestConsentList(tx: OrgTx, requestId: string, unitId: string, partyId: string): Promise<RequestCoOwnerConsentList> {
+  const consents = await listRequestConsents(tx, requestId, unitId);
+  return {
+    request_id: requestId,
+    rental_unit_id: unitId,
+    consents,
+    has_pending: consents.some((c) => c.status === 'pending_review'),
+    summary: await getRequestConsentSummary(tx, requestId, unitId),
+    notice: await noticeState(tx, partyId),
+    requirements: FORM_REQUIREMENTS_NOTE,
+    max_bytes: CONSENT_FILE_MAX_BYTES,
+  };
+}
+
 /** 使用者同意（或反對）共有人同意書個資告知。同交易寫稽核事件（consent.record）。 */
 export async function recordNoticeConsent(tx: OrgTx, partyId: string, decision: 'agree' | 'object'): Promise<void> {
   await recordConsent(tx, { notice: CONSENT_NOTICE, subject: { partyId }, decision, source: 'in_app' });
@@ -114,6 +146,27 @@ export async function precheckUpload(tx: OrgTx, contractId: string, partyId: str
   return { ok: true };
 }
 
+export type RequestPrecheckProblem = 'not_found' | 'not_open' | 'consent_required' | 'pending_exists';
+
+/**
+ * 申請版本的寫檔前檢查。順序固定：申請是呼叫者組織的而且含這個單位、申請已接受、已同意告知、沒有待核對的同意書。
+ * 合約已送出、所有權人、所有權部與涵蓋的列只有資料庫函式查得到，登記時才檢查。
+ * 呼叫者必須是屋主組織：業者與其他組織由 route 先擋成同一個 404，這裡不會被它們呼叫。
+ */
+export async function precheckRequestUpload(
+  tx: OrgTx,
+  requestId: string,
+  unitId: string,
+  partyId: string,
+): Promise<{ ok: true } | { ok: false; problem: RequestPrecheckProblem }> {
+  const request = await getOwnerRequest(tx, requestId, new Date());
+  if (!request || !request.unit_ids.includes(unitId)) return { ok: false, problem: 'not_found' };
+  if (request.status !== 'accepted') return { ok: false, problem: 'not_open' };
+  if (!(await noticeState(tx, partyId)).agreed) return { ok: false, problem: 'consent_required' };
+  if ((await listRequestConsents(tx, requestId, unitId)).some((c) => c.status === 'pending_review')) return { ok: false, problem: 'pending_exists' };
+  return { ok: true };
+}
+
 export interface StoredConsentFile {
   /** 同意書 ID，也是 FileStore 檔名。 */
   id: string;
@@ -128,6 +181,7 @@ export type RegisterOutcome =
   | 'registered'
   | 'not_found'
   | 'not_draft'
+  | 'not_open'
   | 'not_owner'
   | 'pending_exists'
   | 'no_roster'
@@ -156,6 +210,36 @@ export async function registerConsent(
     [
       file.id,
       contractId,
+      kind,
+      JSON.stringify(covered.map((c) => ({ row_no: c.rowNo, holder_masked: c.holderMasked }))),
+      file.objectKey,
+      file.sha256,
+      file.byteSize,
+      file.contentType,
+      file.fileName,
+    ],
+  );
+  return { outcome: rows[0].outcome, detail: rows[0].detail };
+}
+
+/**
+ * 登記一份申請版本的同意書（資料庫函式 org.register_request_co_owner_consent）。前置與回傳同 registerConsent，
+ * 另有 not_open（申請不是已接受，或合約已送出）。呼叫前先 precheckRequestUpload，並把檔案存進 FileStore。
+ */
+export async function registerRequestConsent(
+  tx: OrgTx,
+  requestId: string,
+  unitId: string,
+  kind: ConsentKind,
+  covered: readonly CoveredSelection[],
+  file: StoredConsentFile,
+): Promise<RegisterResult> {
+  const { rows } = await tx.query<{ outcome: RegisterOutcome; detail: string | null }>(
+    'SELECT * FROM org.register_request_co_owner_consent($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10)',
+    [
+      file.id,
+      requestId,
+      unitId,
       kind,
       JSON.stringify(covered.map((c) => ({ row_no: c.rowNo, holder_masked: c.holderMasked }))),
       file.objectKey,

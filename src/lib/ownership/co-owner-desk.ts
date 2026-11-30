@@ -1,5 +1,5 @@
 import type { FileStore } from '../file-store';
-import { listConsents, openConsentFile } from '../co-owner-consent/repository';
+import { listConsents, listRequestConsents, openConsentFile } from '../co-owner-consent/repository';
 import { validateDecisionForm, validateEndForm, type DecisionFormError } from '../co-owner-consent/review';
 import type { OrgTx } from '../pg/with-tx';
 import { deskTicket } from '../practice-entities/ticket';
@@ -66,7 +66,11 @@ interface RawEntry {
 interface RawPreview {
   status: 'ok' | 'not_found';
   consent_id?: string;
-  contract_id?: string;
+  /** 綁合約的同意書有值，綁申請的是 null。 */
+  contract_id?: string | null;
+  /** 綁申請的同意書有值（MIL-227 資料段二丙）。 */
+  request_id?: string | null;
+  rental_unit_id?: string | null;
   kind?: 'consent_letter' | 'management_agreement';
   seq?: number;
   uploaded_at?: string;
@@ -79,7 +83,10 @@ interface RawPreview {
 
 export interface CoOwnerPreview {
   consentId: string;
-  contractId: string;
+  /** 同意書綁的目標：合約（屋主自己的租賃合約），或申請加租賃單位（業者主辦的合約，屋主補同意書）。恰好一種有值。 */
+  contractId: string | null;
+  requestId: string | null;
+  rentalUnitId: string | null;
   kind: 'consent_letter' | 'management_agreement';
   seq: number;
   uploadedAt: string;
@@ -92,7 +99,7 @@ export interface CoOwnerPreview {
   endedReason: string | null;
   /** 現在能不能通過。null 是可以通過，否則是重驗的問題碼（RECHECK_MESSAGES）。 */
   problem: string | null;
-  /** 物件地址，核對「房屋門牌」用。 */
+  /** 核對「房屋門牌」用的地址：合約是物件地址，申請是租賃單位的錨點地址。 */
   address: string | null;
   /** 同意書涵蓋的每一筆：上傳當時的列號、現在最新所有權部上的列號（對不上是 null）、遮罩姓名、登記次序與現在的應有部分。 */
   entries: Array<{
@@ -117,9 +124,14 @@ interface PreviewIn {
 async function previewIn(tx: OrgTx, consentId: string): Promise<PreviewIn> {
   const { rows } = await tx.query<{ p: RawPreview }>('SELECT registry.preview_co_owner_consent($1) AS p', [consentId]);
   const raw = rows[0].p;
-  if (raw.status !== 'ok' || !raw.contract_id) return { raw, rejectReason: null, endedReason: null };
-  // 退回與失效的原因碼：org.list_co_owner_consents 在營運者脈絡內只回固定原因碼，不回範圍備註與核對文字
-  const own = (await listConsents(tx, raw.contract_id)).find((c) => c.id === consentId);
+  if (raw.status !== 'ok') return { raw, rejectReason: null, endedReason: null };
+  // 退回與失效的原因碼：列表函式在營運者脈絡內只回固定原因碼，不回範圍備註與核對文字。依同意書的綁定選合約版本或申請版本
+  const listed = raw.contract_id
+    ? await listConsents(tx, raw.contract_id)
+    : raw.request_id && raw.rental_unit_id
+      ? await listRequestConsents(tx, raw.request_id, raw.rental_unit_id)
+      : [];
+  const own = listed.find((c) => c.id === consentId);
   return { raw, rejectReason: own?.reject_reason ?? null, endedReason: own?.ended_reason ?? null };
 }
 
@@ -134,7 +146,9 @@ export async function previewCoOwnerConsentFlow(runs: OperatorRuns, itemId: stri
     header,
     preview: {
       consentId: raw.consent_id!,
-      contractId: raw.contract_id!,
+      contractId: raw.contract_id ?? null,
+      requestId: raw.request_id ?? null,
+      rentalUnitId: raw.rental_unit_id ?? null,
       kind: raw.kind!,
       seq: raw.seq!,
       uploadedAt: new Date(raw.uploaded_at!).toISOString(),
@@ -167,7 +181,7 @@ export type DecideResult =
   | { status: 'not_found' }
   | { status: 'already_resolved' };
 
-const RECHECK_PROBLEMS = ['contract_not_draft', 'not_owner', 'no_roster', 'signer_not_on_roster', 'rows_unmapped', 'signer_row'];
+const RECHECK_PROBLEMS = ['contract_not_draft', 'request_not_open', 'not_owner', 'no_roster', 'signer_not_on_roster', 'rows_unmapped', 'signer_row'];
 
 /**
  * 判定同意書：通過或退回。通過的條件與重驗由資料庫函式 registry.decide_co_owner_consent 負責，這裡只驗證表單的格式。

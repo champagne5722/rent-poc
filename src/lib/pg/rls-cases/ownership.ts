@@ -152,7 +152,7 @@ const consentFunctions: Record<string, RegistryFunctionCase> = {
   'registry.practice_co_owner_consent_met': {
     probe: (tx, { unitId }) => tx.query('SELECT registry.practice_co_owner_consent_met($1, $2) AS r', [newUlid(), unitId]),
     reason:
-      '業者主辦的包租與委託管理，送簽前檢查屋主那一邊的同意門檻（MIL-226）。呼叫者必須是申請的 practice_org_id，申請必須是已接受而且含這個租賃單位。任何一項不符都回 false，與未達門檻相同。申請 ID 是不可猜的 ULID，探測用隨機的 ID 一律得到 false',
+      '業者主辦的包租與委託管理，送簽前檢查屋主那一邊的同意門檻（MIL-226）。呼叫者必須是申請的 practice_org_id，申請必須是已接受而且含這個租賃單位。任何一項不符都回 false，與未達門檻相同。屋主自己的持分沒達標時，函式進申請決定的屋主組織脈絡讀營運者核對通過的同意書涵蓋的列再還原脈絡（MIL-227 資料段二丙，所以是 VOLATILE），結果仍然只有布林。申請 ID 是不可猜的 ULID，探測用隨機的 ID 一律得到 false',
     disclosure: {
       kind: 'none',
       reason: '只回 true 或 false。不回差距、遮罩姓名、列號與任何組織、節點、申請或屋主的資料。業者得不到所有權部的內容',
