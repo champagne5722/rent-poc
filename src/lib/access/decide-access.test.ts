@@ -464,6 +464,7 @@ const ORG_EXPECTATIONS: Record<string, { roles: OrgRole[] }> = {
   'co_owner_consent.read': { roles: ['admin', 'staff'] },
   'co_owner_consent.read_file': { roles: ['admin', 'staff'] },
   'co_owner_consent.consent_notice': { roles: ['admin', 'staff'] },
+  'co_owner_consent.template': { roles: ['admin', 'staff'] },
   'co_owner_consent.upload': { roles: ['admin', 'staff'] },
   'co_owner_consent.withdraw': { roles: ['admin', 'staff'] },
   // 案件清單（MIL-115）：所有角色可讀
