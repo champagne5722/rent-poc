@@ -6,6 +6,7 @@ import {
   listCaseEvents,
   listCaseMembers,
   listContractsOfCase,
+  masterLeaseReleasable,
   withCaseMemberTx,
   type CaseContractRow,
   type CaseEventRecord,
@@ -52,6 +53,14 @@ export interface CaseDetailData {
    * 主辦組織在自己的交易內判定，屋主改走 `withCaseMemberTx`。判定失敗或沒有資格時回 false（隱藏入口），寫入的 route 另有同一個檢查。
    */
   mandateEnded: boolean;
+  /**
+   * 包租案件的屋主能不能記錄「結束此案件」（MIL-257）。值與 `POST /api/cases/[id]/release` 的判斷相同（共用 `masterLeaseReleasable`）：
+   * `ok` 能結束，`term_not_ended` 租期還沒過或沒填租期，`sublease_in_progress` 這個物件有進行中的轉租案件。
+   * 只給有 `case.release` 權限的屋主（`canRelease` 為真），而且案件是包租案件、狀態在生效中、退租中或結算中。
+   * 其他情況一律是 null（不顯示入口）：不是包租案件、不是屋主、狀態不符、沒有來源申請的舊案件、讀取失敗。
+   * 只有原因碼，沒有轉租案件的任何資料。寫入的 route 另有同一個檢查，不靠這個旗標。
+   */
+  masterLeaseRelease: 'ok' | 'term_not_ended' | 'sublease_in_progress' | null;
   /**
    * 業者已記錄系統外的書面通知時的通知日期（YYYY-MM-DD，MIL-259）。只給轉租案件的屋主（owner 成員）：屋主讀得到「業者已記錄書面通知」與日期，
    * 讀不到備註、通知方式與憑證。主辦組織自己用通知區塊的 GET，這裡是 null。沒有記錄、不是屋主、讀取失敗一律是 null。
@@ -108,7 +117,8 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
         events,
         canManageMembers: manage.allowed,
         canTerminate: terminate.allowed,
-        canRelease: release.allowed,
+        // 代管租賃案件在結算中不能結束（動作表的 states 多了結算中，是給包租案件用的）
+        canRelease: release.allowed && !isManagedLeaseSettling(record),
         canAbandon: abandon.allowed,
         // 身分與角色都通過、只差案件狀態：簽署中的案件，撤回送簽之後才能放棄
         abandonNeedsWithdraw: !abandon.allowed && abandon.forbidden.reason === 'state_not_allowed' && record.state === 'signing',
@@ -116,16 +126,18 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
         canRecordOwnerNotice: recordOwnerNotice.allowed,
         // 主辦組織的交易已經在案件所在的組織脈絡內，就地判定。屋主在下面另開交易
         mandateEnded: isHost && mandateEndedApplies(record) ? !(await hasValidMandate(tx, id)) : false,
+        masterLeaseRelease: null,
         ownerNoticeRecordedOn: null,
       };
     });
     if (loaded.kind !== 'ok' || loaded.case.orgId === rc.orgId) return loaded;
     // 屋主（案件成員）在案件所在的組織之外，兩個旗標各自走 withCaseMemberTx
-    const [mandateEnded, ownerNoticeRecordedOn] = await Promise.all([
+    const [mandateEnded, ownerNoticeRecordedOn, masterLeaseRelease] = await Promise.all([
       mandateEndedApplies(loaded.case) ? memberMandateEnded(rc, id) : Promise.resolve(false),
       loaded.case.caseKind === 'sublease' ? memberRecordedNoticeDate(rc, id) : Promise.resolve(null),
+      loaded.canRelease && loaded.case.caseKind === 'master_lease' ? memberMasterLeaseRelease(rc, id) : Promise.resolve(null),
     ]);
-    return { ...loaded, mandateEnded, ownerNoticeRecordedOn };
+    return { ...loaded, mandateEnded, ownerNoticeRecordedOn, masterLeaseRelease };
   } catch (error) {
     // 沒有權限與不存在對外是同一個畫面
     if (error instanceof Forbidden) return { kind: 'not_found' };
@@ -141,6 +153,25 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
 async function memberRecordedNoticeDate(rc: Extract<RequestContext, { kind: 'org' }>, caseId: string): Promise<string | null> {
   try {
     return await withCaseMemberTx(rc, { caseId, action: 'case.read_summary' }, (tx) => getRecordedNoticeDateForOwner(tx));
+  } catch (error) {
+    if (error instanceof Forbidden) return null;
+    throw error;
+  }
+}
+
+function isManagedLeaseSettling(record: { caseKind: string; businessType: string | null; state: string }): boolean {
+  return record.caseKind === 'lease' && record.businessType === 'managed' && record.state === 'settling';
+}
+
+/**
+ * 屋主讀「能不能記錄包租案件結束」（MIL-257）。走 `withCaseMemberTx`，以寫入的動作 `case.release` 授權：不是屋主、狀態不符都丟 Forbidden，
+ * 所以只有 route 會放行的人拿得到旗標。授權後已切到案件所在的組織，才能看到舊的轉租案件。
+ * 失敗方向是 null：被拒絕、沒有來源申請、案件不在這個組織，一律不顯示入口。
+ */
+async function memberMasterLeaseRelease(rc: Extract<RequestContext, { kind: 'org' }>, caseId: string): Promise<CaseDetailData['masterLeaseRelease']> {
+  try {
+    const check = await withCaseMemberTx(rc, { caseId, action: 'case.release' }, (tx) => masterLeaseReleasable(tx, tx.caseId, new Date()));
+    return check === 'ok' || check === 'term_not_ended' || check === 'sublease_in_progress' ? check : null;
   } catch (error) {
     if (error instanceof Forbidden) return null;
     throw error;
