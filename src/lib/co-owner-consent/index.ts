@@ -6,12 +6,13 @@ export {
   withdrawConsentFlow,
   type ConsentActor,
   type ConsentFlowDeps,
+  type ConsentTarget,
   type OpenFileFlowResult,
   type UploadFlowResult,
   type UploadInput,
   type WithdrawFlowResult,
 } from './flows';
-export { getConsentList, listConsents, noticeState, recordNoticeConsent } from './repository';
+export { getConsentList, getRequestConsentList, listConsents, listRequestConsents, noticeState, recordNoticeConsent } from './repository';
 export {
   CONSENT_FILE_MAX_BYTES,
   CONSENT_KINDS,

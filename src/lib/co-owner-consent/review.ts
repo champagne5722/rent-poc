@@ -65,6 +65,7 @@ export const CHECK_FAILED_MESSAGES: Record<string, string> = {
 /** 重驗不過時，資料庫回的 outcome。營運者只能退回。 */
 export const RECHECK_MESSAGES: Record<string, string> = {
   contract_not_draft: '合約已送簽，同意書不能再通過',
+  request_not_open: '申請已不是已接受，或合約已送出，同意書不能再通過',
   not_owner: '簽約的組織不是這個物件已核對的所有權人',
   no_roster: '物件沒有所有權部',
   signer_not_on_roster: '最新的所有權部沒有簽約人的對應',

@@ -63,9 +63,9 @@
 |---|---|
 | `draft` | `contract_sent` → `signing`；`abandon` → `aborted` |
 | `signing` | `contract_completed` → `active`；`contract_declined`、`contract_voided` → `draft` |
-| `active` | `start_move_out` → `move_out`；`handover_effective` → `closed` |
-| `move_out` | `cancel_move_out` → `active`；`complete_move_out_inspection`、`complete_move_out_certificate_external`、`advance_after_notice` → `settling`；`handover_effective` → `closed` |
-| `settling` | `close` → `closed`；`handover_effective` → `closed` |
+| `active` | `start_move_out` → `move_out`；`handover_effective`、`release_master_lease` → `closed` |
+| `move_out` | `cancel_move_out` → `active`；`complete_move_out_inspection`、`complete_move_out_certificate_external`、`advance_after_notice` → `settling`；`handover_effective`、`release_master_lease` → `closed` |
+| `settling` | `close` → `closed`；`handover_effective`、`release_master_lease` → `closed` |
 | `closed`、`aborted` | 無 |
 
 ### 委託管理案件
@@ -85,6 +85,7 @@
 - `complete_move_out_certificate_external`（MIL-254）：業者記錄點交證明在系統外完成。與 `complete_move_out_inspection` 同一個轉移（`move_out` → `settling`），事件類型相同（`move_out_inspection_completed`），payload 只有固定的 `via: 'certificate_external'`。前提（租賃代管、包租與轉租案件，已記錄）由 `canAdvanceToSettling` 判斷，不在這個函式。
 - `mandate_expired`：`validUntil` 是最後一天（含），以台灣日期判斷，隔天起才轉 `expired`。`validUntil` 是 `null` 時不會到期。
 - `handover_effective`：租賃案件只在業務類型是 `managed`，且狀態是 `active`、`move_out`、`settling` 時轉 `closed`（ADR-0024 決議 3）。事件是 `handed_over`，未結原因填移交包 ID。委託管理案件只從 `active` 轉 `terminated`，不再通知屋主，因為屋主已在移交流程中。
+- `release_master_lease`（MIL-257）：屋主記錄包租案件已結束。只有包租案件（`caseKind` 是 `master_lease`），狀態在 `active`、`move_out`、`settling` 時轉 `closed`。事件類型沿用 `closed`（資料庫的事件類型 CHECK 不動），payload 只有固定的 `via: 'owner_release'`，不沿用 `handed_over`（畫面標籤是「移交生效」）。沒有 outbox：包租案件的押金與結算不在平台內，無法判定有沒有未結事項。租期已過、沒有進行中的轉租等條件由資料函式 `masterLeaseReleasable` 判定（`src/lib/case-store/master-lease-release.ts`），不在這個函式。
 - 委託管理案件的 `handover_effective`、`terminate_mandate`、`mandate_expired` 都產生 `close_mandatary_valid_period` 任務。`terminate_mandate` 與 `mandate_expired` 另外產生 `notify_mandator_handover`（P0-11 AC5）。
 - `handover_effective` 只在台灣日期大於等於 `effectiveDate` 時接受。
 - `contract_completed` 在委託管理案件產生 `link_managed_lease_cases` 任務（P0-11 AC3）。

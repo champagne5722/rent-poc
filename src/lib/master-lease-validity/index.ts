@@ -3,6 +3,7 @@ export {
   masterLeaseExpired,
   masterLeaseInForce,
   masterLeaseProblem,
+  masterLeaseTermEnded,
   normalizeDate,
   NO_VALID_MASTER_LEASE_MESSAGE,
   SUBLEASE_EXCEEDS_MASTER_PERIOD_MESSAGE,
