@@ -52,6 +52,16 @@ export function masterLeaseExpired(leaseEnd: string | null, today: string): bool
   return end === null || today > end;
 }
 
+/**
+ * 包租租期的最後一天（含）已經過了（MIL-257，屋主記錄包租案件結束的條件）。today 是台北日期。
+ * 方向與 `masterLeaseExpired` 相反：沒填或格式不合回 false（未過，擋下），屋主不能在不知道租期的情況下結束案件。
+ * 不要用 `masterLeaseExpired` 判斷這件事，它對沒填租期回「已過」，會讓沒填租期的案件被放行。
+ */
+export function masterLeaseTermEnded(leaseEnd: string | null, today: string): boolean {
+  const end = normalizeDate(leaseEnd);
+  return end !== null && today > end;
+}
+
 /** 包租案件目前有效：active、合約已簽完、租期有填而且還沒屆滿。 */
 export function masterLeaseInForce(master: MasterLeaseValidityFacts | null, today: string): master is MasterLeaseValidityFacts {
   return (

@@ -3,6 +3,7 @@ import {
   masterLeaseExpired,
   masterLeaseInForce,
   masterLeaseProblem,
+  masterLeaseTermEnded,
   NO_VALID_MASTER_LEASE_MESSAGE,
   normalizeDate,
   SUBLEASE_EXCEEDS_MASTER_PERIOD_MESSAGE,
@@ -31,6 +32,22 @@ describe('到期的邊界：台北日期小於或等於 lease_end 仍有效，�
     expect(normalizeDate('2028-02-29')).toBe('2028-02-29');
     expect(normalizeDate('2029-02-29')).toBeNull();
     expect(normalizeDate(undefined)).toBeNull();
+  });
+});
+
+// MIL-257：屋主記錄包租案件結束的條件。方向與 masterLeaseExpired 相反
+describe('masterLeaseTermEnded：租期最後一天過了才算，當天還沒過', () => {
+  it('最後一天當天未過，隔天起已過', () => {
+    expect(masterLeaseTermEnded('2029-12-31', '2029-12-31')).toBe(false);
+    expect(masterLeaseTermEnded('2029-12-31', '2030-01-01')).toBe(true);
+    expect(masterLeaseTermEnded('2029-12-31', '2027-01-01')).toBe(false);
+  });
+
+  it('沒填或格式不合：未過（擋下）。與 masterLeaseExpired 的方向相反', () => {
+    for (const bad of [null, '', '2029-12-3', '2029/12/31', '2029-02-30', '2029-13-01']) {
+      expect(masterLeaseTermEnded(bad, '2099-01-01'), String(bad)).toBe(false);
+      expect(masterLeaseExpired(bad, '2027-01-01'), String(bad)).toBe(true);
+    }
   });
 });
 
