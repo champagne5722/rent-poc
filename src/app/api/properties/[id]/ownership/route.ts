@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
+import { currentNotice, NOTICE_CATALOG } from '@/lib/consent/notices';
 import { requestContext } from '@/lib/current-request-context';
 import { getFileStore } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     case 'no_key':
       return jsonError(409, '請先填建號，再上傳謄本', 'key_required');
     case 'consent_required':
-      return jsonError(403, '請先閱讀並同意謄本與身分證件個資告知', 'consent_required');
+      return jsonError(403, `請先閱讀並同意${currentNotice(NOTICE_CATALOG, 'transcript_id_pii').title}`, 'consent_required');
     case 'already_pending':
       return jsonError(409, AWAITING_REVIEW_MESSAGE, 'already_pending');
     case 'already_verified':

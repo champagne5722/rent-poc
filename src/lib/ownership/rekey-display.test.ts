@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { currentNotice, NOTICE_CATALOG } from '../consent/notices';
 import type { AnchorRekeyBlocker, AnchorRekeyKey, PropertyAnchorRekey } from '../types';
 import { REKEY_BLOCKER_MESSAGES, REKEY_NEEDS_TRANSCRIPT_MESSAGE, REKEY_REJECT_DEFAULT_REASON } from './messages';
 import {
+  REKEY_APPLICANT_TEXT,
   REKEY_DEFAULT_REASON_BLOCKERS,
   REKEY_REASON_DEFAULT_NOTICE,
   REKEY_REASON_NOTICE,
@@ -209,5 +211,11 @@ describe('鍵的顯示', () => {
     expect(borrowedNames(key(), key({ section_code: '0002' }), names)).toEqual({ cityName: '臺北市', townName: '大安區', sectionName: null, sectionSubName: null });
     expect(borrowedNames(key(), key({ town_code: '19' }), names)).toEqual({ cityName: '臺北市', townName: null, sectionName: null, sectionSubName: null });
     expect(borrowedNames(key(), key({ city_code: 'A' }), names)).toEqual({ cityName: null, townName: null, sectionName: null, sectionSubName: null });
+  });
+});
+
+describe('謄本個資告知的標題', () => {
+  it('畫面備用標題與現行告知版本的標題相同', () => {
+    expect(REKEY_APPLICANT_TEXT.consentTitleFallback).toBe(currentNotice(NOTICE_CATALOG, 'transcript_id_pii').title);
   });
 });

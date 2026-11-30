@@ -17,7 +17,7 @@ export const NOTICE_TYPES = ['esign', 'transcript_id_pii', 'certificate_pii', 'c
 
 /**
  * esign：電子簽署告知，對象是每位簽署人，送簽前。
- * transcript_id_pii：謄本與身分證件個資告知，對象是上傳者，第一次上傳前。
+ * transcript_id_pii：謄本個資告知（第三版起改名，舊版標題是「謄本與身分證件個資告知」），對象是上傳者，第一次上傳前。
  * certificate_pii：證書資料個資告知，對象是執業人員，登錄證書前。
  * case_data_sharing：案件資料共享告知，對象是委託人，委託管理合約送簽前。
  * co_owner_consent_pii：共有人同意書個資告知，對象是上傳者，第一次上傳同意書前（MIL-227）。

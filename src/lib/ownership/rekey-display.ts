@@ -206,7 +206,8 @@ export const REKEY_APPLICANT_TEXT = {
   submitButton: '補傳新謄本',
   replaceButton: '換新謄本',
   uploadedMessage: '新謄本已補傳，等待平台審核',
-  consentTitleFallback: '謄本與身分證件個資告知',
+  // 與 NOTICE_CATALOG 的 transcript_id_pii 現行標題相同（rekey-display.test.ts 檢查）。這個檔給畫面用，不能引入 node:crypto。
+  consentTitleFallback: '謄本個資告知',
   consentNeeded: '同意個資告知後，才能補傳新謄本。',
   consentAgree: '同意並繼續',
   consentObject: '不同意',
