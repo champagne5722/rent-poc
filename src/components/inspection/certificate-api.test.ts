@@ -6,9 +6,12 @@ import {
   certificateSignedPdfUrl,
   checkCertificate,
   generateCertificate,
+  getCertificateSignLink,
+  getCertificateSigning,
   listCertificates,
   loadPractitionerOptions,
   sendCertificate,
+  simulateCertificateSigning,
   voidCertificate,
 } from './certificate-api';
 
@@ -101,6 +104,36 @@ describe('API 呼叫', () => {
   it('預覽與已簽 PDF 的網址', () => {
     expect(certificatePreviewUrl(CASE_ID, REC_ID, CERT_ID)).toBe(`${BASE}/${CERT_ID}/pdf`);
     expect(certificateSignedPdfUrl(CASE_ID, REC_ID, CERT_ID)).toBe(`${BASE}/${CERT_ID}/signed-pdf`);
+  });
+});
+
+describe('簽署輔助的 API 呼叫（MIL-267）', () => {
+  it('簽署進度：GET .../signing', async () => {
+    const info = { mode: 'mock', currentSigner: { role: 'party_b', name: '王大同' }, pendingCount: 3 };
+    const fn = mockFetch(200, { data: info });
+    expect(await getCertificateSigning(CASE_ID, REC_ID, CERT_ID)).toEqual({ ok: true, data: info });
+    expect(lastCall(fn)).toEqual([`${BASE}/${CERT_ID}/signing`, undefined]);
+  });
+
+  it('取得簽署連結：GET .../sign-link，回連結', async () => {
+    const fn = mockFetch(200, { data: { role: 'party_b', name: '王大同', email: 'a@example.com', signLink: 'https://sign.example.com/x' } });
+    const result = await getCertificateSignLink(CASE_ID, REC_ID, CERT_ID);
+    expect(result).toMatchObject({ ok: true, data: { signLink: 'https://sign.example.com/x' } });
+    expect(lastCall(fn)[0]).toBe(`${BASE}/${CERT_ID}/sign-link`);
+  });
+
+  it('取得簽署連結失敗：用伺服器的訊息', async () => {
+    mockFetch(409, { error: '簽署服務商沒有待簽方' });
+    expect(await getCertificateSignLink(CASE_ID, REC_ID, CERT_ID)).toMatchObject({ ok: false, status: 409, message: '簽署服務商沒有待簽方' });
+  });
+
+  it('模擬簽署：POST .../simulate，帶 event 與 reason', async () => {
+    const fn = mockFetch(200, { data: { id: CERT_ID, status: 'signing' } });
+    expect(await simulateCertificateSigning(CASE_ID, REC_ID, CERT_ID, 'declined', '內容有誤')).toEqual({ ok: true, data: { id: CERT_ID, status: 'signing' } });
+    const [url, init] = lastCall(fn);
+    expect(url).toBe(`${BASE}/${CERT_ID}/simulate`);
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(init?.body as string)).toEqual({ event: 'declined', reason: '內容有誤' });
   });
 });
 
