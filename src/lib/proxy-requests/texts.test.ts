@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isReservedEmail, proxyAccountEmail } from '../auth/reserved-email';
+import * as texts from './texts';
 import { buildingTextOf } from './building-text';
 import { proxyConfirmLinkPath } from './code';
 import { PROXY_CHECK_FAILED_NEXT_STEP, PROXY_STAGES, PROXY_STAGE_LABEL } from './stage';
@@ -49,12 +50,18 @@ describe('告知與確認文字', () => {
 
   it('告知涵蓋個資法第 8 條第 1 項第 1 到 5 款與平台的角色', () => {
     const text = PROXY_NOTICE_PARAGRAPHS.join('');
-    for (const part of ['蒐集', '受{業者}委託', '蒐集的目的', '資料的類別', '利用對象', '保存期限', '請求查詢', '本平台不寄信']) {
+    for (const part of ['蒐集', '受{業者}委託', '蒐集的目的', '資料的類別', '利用的對象', '保存期間至少五年', '請求查詢', '本平台不寄信']) {
       expect(text).toContain(part);
     }
     expect(text).toContain('核對物件的所有權');
     expect(text).toContain('不含你的 IP 位址');
     expect(text).not.toContain('不記錄你的 IP');
+  });
+
+  it('給屋主看的字串不得有「待法務確認」與「待訪談驗證」', () => {
+    const strings = Object.values(texts).flatMap((value) => (typeof value === 'string' ? [value] : Array.isArray(value) ? value.map(String) : []));
+    expect(strings.length).toBeGreaterThan(10);
+    for (const text of strings) expect(text).not.toMatch(/待法務確認|待訪談驗證/);
   });
 
   it('版本號格式符合資料庫的檢查', () => {

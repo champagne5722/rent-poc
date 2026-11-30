@@ -3,9 +3,9 @@
 //
 // 不回：屋主有沒有開過連結、有沒有否認、核對未通過的原因、個案的存在。個案處理中一律是 checking。
 // 核對未通過時，業者的出口是重新建立一個代辦申請。這一段不做「業者替代辦帳號補件」。
-// 舊的代辦申請怎麼收掉：照既有申請的失效。待屋主確認的申請到連結失效時間（7 天）後自動失效，
-// 代填資料與謄本由 registry.expire_mandate_requests 清掉。核對未通過的申請在屋主已確認之後仍是待屋主確認的狀態，
-// 同樣到連結失效時間失效。
+// 舊的代辦申請怎麼收掉：照既有申請的失效。待屋主確認的申請到連結失效時間（7 天）後自動失效。
+// 屋主確認後，期限改成確認時間起 30 天（核對與個案不能因連結期限而失效）。到期後代填資料與謄本由
+// registry.expire_mandate_requests 清掉。屋主確認後謄本沒有轉成（proxy_forward_failed_at 有值）也算核對未通過，出口相同。
 
 export const PROXY_STAGES = ['awaiting_owner', 'checking', 'check_failed', 'submitted'] as const;
 export type ProxyStage = (typeof PROXY_STAGES)[number];

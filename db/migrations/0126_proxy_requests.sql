@@ -31,6 +31,8 @@
 -- link_revoked_at：業者作廢連結的時間。重發連結時清空。
 -- proxy_notice_version、proxy_statement_version、proxy_ua_sha256：屋主確認時讀的個資告知版本、確認文字版本、
 --   使用者代理字串的 SHA-256。不存 IP 與使用者代理原文。
+-- proxy_forward_failed_at：屋主確認的交易提交之後，謄本沒有轉成屋主組織的謄本的時間。只由 registry.proxy_record_forward_failure
+--   寫入，而且只能在該代辦帳號的組織脈絡呼叫。業者讀進度時，這種申請算成核對未通過，出口是重新建立一個代辦申請。
 -- 這些欄位只由本檔的定義者函式寫入，申請表 app_rw 沒有任何權限（0086）。
 ALTER TABLE registry.mandate_requests
   ADD COLUMN proxy_owner             jsonb,
@@ -39,7 +41,8 @@ ALTER TABLE registry.mandate_requests
   ADD COLUMN link_revoked_at         timestamptz,
   ADD COLUMN proxy_notice_version    text,
   ADD COLUMN proxy_statement_version text,
-  ADD COLUMN proxy_ua_sha256         text;
+  ADD COLUMN proxy_ua_sha256         text,
+  ADD COLUMN proxy_forward_failed_at timestamptz;
 
 ALTER TABLE registry.mandate_requests
   ADD CONSTRAINT mandate_requests_proxy_owner_shape CHECK (
@@ -55,7 +58,8 @@ ALTER TABLE registry.mandate_requests
   ADD CONSTRAINT mandate_requests_proxy_columns_only_for_proxy CHECK (
     proxy_owner IS NOT NULL
     OR (proxy_confirmed_at IS NULL AND proxy_declined_at IS NULL AND link_revoked_at IS NULL
-        AND proxy_notice_version IS NULL AND proxy_statement_version IS NULL AND proxy_ua_sha256 IS NULL)
+        AND proxy_notice_version IS NULL AND proxy_statement_version IS NULL AND proxy_ua_sha256 IS NULL
+        AND proxy_forward_failed_at IS NULL)
   ),
   -- 確認的四個欄位同有同無
   ADD CONSTRAINT mandate_requests_proxy_confirm_complete CHECK (
@@ -71,6 +75,10 @@ ALTER TABLE registry.mandate_requests
   -- 確認與否認不能並存。確認後申請一定已綁定屋主組織
   ADD CONSTRAINT mandate_requests_proxy_outcome_exclusive CHECK (
     proxy_confirmed_at IS NULL OR (proxy_declined_at IS NULL AND owner_org_id IS NOT NULL)
+  ),
+  -- 謄本轉不成只可能發生在確認之後
+  ADD CONSTRAINT mandate_requests_proxy_forward_failed_after_confirm CHECK (
+    proxy_forward_failed_at IS NULL OR proxy_confirmed_at IS NOT NULL
   );
 
 -- 2. registry.proxy_owners：代辦帳號的對照 ----------------------------------------------------------------------
@@ -365,7 +373,8 @@ GRANT EXECUTE ON FUNCTION registry.reissue_proxy_link(text, text, timestamptz) T
 -- 階段只有四個值：
 --   awaiting_owner  待屋主確認（沒確認，不論連結有沒有被開過或被否認）。
 --   checking        屋主已確認且平台核對中（含被個案擋住、已核對但物件還沒成立、補送還沒執行。業者分不出個案的存在）。
---   check_failed    核對未通過（屋主組織的節點核對沒通過）。業者的出口是重新建立一個代辦申請。
+--   check_failed    核對未通過（屋主組織的節點核對沒通過，或屋主確認後謄本沒有轉成，proxy_forward_failed_at 有值）。
+--                   業者的出口是重新建立一個代辦申請。
 --   submitted       已送出（申請已不是待屋主確認，含已接受、已收回、已結束等，由申請本身的狀態說明）。
 -- 不回：屋主有沒有開過連結、有沒有否認、核對未通過的原因、個案、屋主組織與代辦帳號的任何編號。
 -- 讀節點的做法：暫時把 app.org_id 設成屋主組織，讀完還原（0122 的做法）。org 表的 RLS 照常生效。
@@ -416,7 +425,7 @@ BEGIN
     v_stage := CASE
       WHEN r.status <> 'pending_owner' THEN 'submitted'
       WHEN r.proxy_confirmed_at IS NULL THEN 'awaiting_owner'
-      WHEN v_node = 'failed' THEN 'check_failed'
+      WHEN r.proxy_forward_failed_at IS NOT NULL OR v_node = 'failed' THEN 'check_failed'
       ELSE 'checking'
     END;
     request_id := r.id; kind := r.kind; stage := v_stage; status := v_status;
@@ -491,6 +500,8 @@ GRANT EXECUTE ON FUNCTION registry.proxy_link_view(text, timestamptz) TO app_rw;
 --      control.org_memberships（一位 admin）。
 --   3. registry.proxy_owners。
 --   4. 申請：綁定屋主組織（owner_org_id、claimed_at），寫確認時間與三個紀錄欄位。申請仍是待屋主確認。
+--      期限改成 p_now 起 30 日（link_expires_at）：確認後沒有人能重新綁定，核對或個案超過 7 日時，申請不能因連結期限而失效。
+--      連結已用掉，期限只決定申請到期的時間，到期後代填資料與謄本照既有的失效流程清掉。
 --   5. 業者的稽核鏈寫 request.proxy_confirm（行為者是系統，payload 只有申請 ID），寫完還原 app.org_id。
 -- 回什麼：有效的碼回一列 (申請 ID)，其餘零列，什麼都不寫。呼叫之後交易仍在新屋主組織的脈絡，呼叫端接著走登錄物件與轉謄本。
 -- 為什麼鎖：先鎖申請列，所以同一個碼同時確認兩次，後到的看到已確認，回零列（呼叫端回 404）。
@@ -552,6 +563,7 @@ BEGIN
 
   UPDATE registry.mandate_requests r
      SET owner_org_id = p_org_id, claimed_at = p_now, proxy_confirmed_at = p_now,
+         link_expires_at = p_now + interval '720 hours',
          proxy_notice_version = p_notice_version, proxy_statement_version = p_statement_version, proxy_ua_sha256 = p_ua_sha256
    WHERE r.id = v_req.id;
 
@@ -612,3 +624,82 @@ END
 $$;
 REVOKE ALL ON FUNCTION registry.proxy_decline(text, timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.proxy_decline(text, timestamptz) TO app_rw;
+
+-- 6.4 registry.proxy_confirm_peek：確認之前，讀出代傳謄本的位置
+-- 誰能呼叫：app_rw，交易必須是 control 脈絡（同 proxy_link_view）。
+-- 做什麼：碼有效（條件同 proxy_confirm_begin）時，回代傳謄本的 FileStore key 與 SHA-256，其餘零列。沒有任何寫入。
+-- 為什麼：呼叫端在開確認的交易之前，先把謄本讀進記憶體。讀不到就不開交易，什麼都不建立，連結仍然有效，屋主能再按一次。
+--   讀檔是外部 I/O，不能放在交易內（ADR-0012 決議 10）。key 只給伺服器端程式，route 不得回給前端。
+CREATE FUNCTION registry.proxy_confirm_peek(p_code_hash text, p_now timestamptz)
+RETURNS TABLE (object_key text, sha256 text)
+LANGUAGE plpgsql STABLE
+SECURITY DEFINER
+SET search_path = registry, pg_temp
+AS $$
+#variable_conflict use_column
+BEGIN
+  IF coalesce(current_setting('app.org_id', true), '') <> '' OR coalesce(current_setting('app.party_id', true), '') <> ''
+     OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN
+    RAISE EXCEPTION 'registry.proxy_confirm_peek 必須在沒有組織脈絡的 control 交易呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 THEN
+    RAISE EXCEPTION '時間必須由呼叫端提供，而且與資料庫時間相差不得超過 5 分鐘' USING ERRCODE = '22023';
+  END IF;
+  IF p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$' THEN
+    RETURN;
+  END IF;
+  RETURN QUERY
+  SELECT r.draft_transcript ->> 'object_key', r.draft_transcript ->> 'sha256'
+    FROM registry.mandate_requests r
+   WHERE r.code_hash = p_code_hash
+     AND r.proxy_owner IS NOT NULL
+     AND r.status = 'pending_owner'
+     AND r.owner_org_id IS NULL
+     AND r.proxy_confirmed_at IS NULL AND r.proxy_declined_at IS NULL AND r.link_revoked_at IS NULL
+     AND p_now < r.link_expires_at
+     AND r.draft IS NOT NULL AND r.draft_transcript IS NOT NULL
+     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = r.entity_id AND l.kind = r.kind AND l.state = 'verified');
+END
+$$;
+REVOKE ALL ON FUNCTION registry.proxy_confirm_peek(text, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION registry.proxy_confirm_peek(text, timestamptz) TO app_rw;
+
+-- 6.5 registry.proxy_record_forward_failure：記錄謄本沒有轉成
+-- 誰能呼叫：app_rw，而且交易必須開在該代辦帳號的組織脈絡：app.org_id 與 app.party_id 必須等於 registry.proxy_owners
+--   裡這份申請的組織與 party，營運者脈絡被拒。不是就丟 42501。
+-- 做什麼：申請已確認、還是待屋主確認、還沒記錄過時，寫 proxy_forward_failed_at。其餘什麼都不寫。
+-- 回什麼：寫入時回一列 (申請 ID)，其餘零列。
+-- 為什麼：確認的交易已提交，帳號與登錄不能還原。業者要看得到這份申請卡住了：proxy_requests_for_practice 把它算成核對未通過，
+--   出口是重新建立一個代辦申請。公開的回應不受影響，仍然回 confirmed。
+CREATE FUNCTION registry.proxy_record_forward_failure(p_request_id text, p_now timestamptz)
+RETURNS TABLE (request_id text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = registry, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_org   text := nullif(current_setting('app.org_id', true), '');
+  v_party text := nullif(current_setting('app.party_id', true), '');
+  v_id    text;
+BEGIN
+  IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
+     OR NOT EXISTS (SELECT 1 FROM registry.proxy_owners po WHERE po.org_id = v_org AND po.party_id = v_party AND po.request_id = p_request_id) THEN
+    RAISE EXCEPTION 'registry.proxy_record_forward_failure 必須在該代辦帳號的組織脈絡呼叫' USING ERRCODE = '42501';
+  END IF;
+  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 THEN
+    RAISE EXCEPTION '時間必須由呼叫端提供，而且與資料庫時間相差不得超過 5 分鐘' USING ERRCODE = '22023';
+  END IF;
+  UPDATE registry.mandate_requests r
+     SET proxy_forward_failed_at = p_now
+   WHERE r.id = p_request_id AND r.owner_org_id = v_org
+     AND r.proxy_confirmed_at IS NOT NULL AND r.status = 'pending_owner' AND r.proxy_forward_failed_at IS NULL
+  RETURNING r.id INTO v_id;
+  IF v_id IS NULL THEN
+    RETURN;
+  END IF;
+  RETURN QUERY SELECT v_id;
+END
+$$;
+REVOKE ALL ON FUNCTION registry.proxy_record_forward_failure(text, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION registry.proxy_record_forward_failure(text, timestamptz) TO app_rw;

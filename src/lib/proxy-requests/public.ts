@@ -63,3 +63,18 @@ export async function declineProxyLink(tx: ControlTx, code: string, now: Date): 
   });
   return true;
 }
+
+/** 代傳謄本在 FileStore 的位置。只給伺服器端程式，不得回給前端。 */
+export interface TranscriptLocation {
+  objectKey: string;
+  sha256: string;
+}
+
+/** 確認之前讀代傳謄本的位置（registry.proxy_confirm_peek）。碼無效回 null。沒有任何寫入。 */
+export async function peekTranscript(tx: ControlTx, code: string, now: Date): Promise<TranscriptLocation | null> {
+  const { rows } = await tx.query<{ object_key: string; sha256: string }>('SELECT object_key, sha256 FROM registry.proxy_confirm_peek($1, $2)', [
+    hashProxyCode(code),
+    now,
+  ]);
+  return rows[0] ? { objectKey: rows[0].object_key, sha256: rows[0].sha256 } : null;
+}

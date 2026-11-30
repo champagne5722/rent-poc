@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { withTx } from '../pg/database';
 import { newUlid } from '../pg/ulid';
 import { ownerAccount, setupPracticeKit, verifiedPractice, type Account, type PracticeKit } from '../mandate-requests/test-kit';
-import { createProxy, ownerSideCounts, requestRow } from './test-kit';
+import { POST as postConfirm } from '@/app/api/proxy-confirm/[code]/confirm/route';
+import { codeCtx, confirmBody, createProxy, ownerSideCounts, requestRow } from './test-kit';
 import { hashProxyCode } from './code';
 
 // 代辦申請的資料庫函式（MIL-258，migration 0126）：脈絡守門、輸入檢查、資料表的約束。
@@ -96,6 +97,37 @@ describe('公開函式的脈絡守門', () => {
     expect(row.owner_org_id).toBeNull();
     expect(row.proxy_confirmed_at).toBeNull();
     expect(await ownerSideCounts(pk)).toMatchObject({ proxy_owners: 0 });
+  });
+});
+
+describe('確認前讀謄本與記錄轉不成', () => {
+  it('讀謄本位置必須是 control 脈絡；無效的碼零列；有效的碼回 key 與雜湊', async () => {
+    const p = await createProxy(practice);
+    await expect(withTx({ kind: 'org', orgId: practice.orgId, partyId: practice.partyId }, (tx) => tx.query('SELECT * FROM registry.proxy_confirm_peek($1, now())', [hash]))).rejects.toThrow(/control 交易/);
+    expect(await control('SELECT * FROM registry.proxy_confirm_peek($1, now())', [hash])).toEqual([]);
+    const rows = await control<{ object_key: string; sha256: string }>('SELECT * FROM registry.proxy_confirm_peek($1, now())', [hashProxyCode(p.code)]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].object_key).toContain(`registry-requests/${p.id}/`);
+  });
+
+  it('記錄轉不成只能在該代辦帳號的組織脈絡呼叫，寫一次，其餘情況丟 42501', async () => {
+    const p = await createProxy(practice);
+    const res = await postConfirm(
+      new Request('http://localhost/x', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(confirmBody()) }) as never,
+      codeCtx(p.code),
+    );
+    expect(res.status).toBe(200);
+    const side = (await pk.registry<{ org_id: string; party_id: string }>('SELECT org_id, party_id FROM registry.proxy_owners'))[0];
+    const sql = 'SELECT * FROM registry.proxy_record_forward_failure($1, now())';
+    await expect(control(sql, [p.id])).rejects.toThrow(/代辦帳號的組織脈絡/);
+    await expect(withTx({ kind: 'org', orgId: practice.orgId, partyId: practice.partyId }, (tx) => tx.query(sql, [p.id]))).rejects.toThrow(/代辦帳號的組織脈絡/);
+    const owner = await ownerAccount(pk, 'wang@example.com');
+    await expect(withTx({ kind: 'org', orgId: owner.orgId, partyId: owner.partyId }, (tx) => tx.query(sql, [p.id]))).rejects.toThrow(/代辦帳號的組織脈絡/);
+    expect((await requestRow(pk, p.id)).proxy_forward_failed_at).toBeNull();
+    const own = { kind: 'org' as const, orgId: side.org_id, partyId: side.party_id };
+    expect((await withTx(own, (tx) => tx.query(sql, [p.id]))).rows).toHaveLength(1);
+    expect((await withTx(own, (tx) => tx.query(sql, [p.id]))).rows).toHaveLength(0);
+    expect((await requestRow(pk, p.id)).proxy_forward_failed_at).not.toBeNull();
   });
 });
 

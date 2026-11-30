@@ -1,11 +1,14 @@
+import { currentNotice, NOTICE_CATALOG } from '../consent';
 import { jsonError } from '../http';
 import {
   PROXY_BAD_ANSWER_MESSAGE,
   PROXY_LINK_INVALID_MESSAGE,
   PROXY_NOTICE_STALE_MESSAGE,
   PROXY_NOTICE_VERSION,
+  PROXY_PRINCIPAL_NOTICE_STALE_MESSAGE,
   PROXY_STATEMENT_STALE_MESSAGE,
   PROXY_STATEMENT_VERSION,
+  PROXY_TRANSCRIPT_NOTICE_STALE_MESSAGE,
 } from './texts';
 
 // 代辦申請公開入口的 route 共用部分（MIL-258）。
@@ -28,10 +31,19 @@ export const badAnswer = (message: string = PROXY_BAD_ANSWER_MESSAGE, code?: str
 
 const MAX_BODY_CHARS = 2048;
 
-export type ParsedConfirmBody = { ok: true; noticeVersion: string; statementVersion: string } | { ok: false; response: Response };
+/** 確認頁另外顯示的兩份既有告知。屋主確認時必須帶上讀過的版本，伺服端核對是現行版本。 */
+export const TRANSCRIPT_NOTICE_TYPE = 'transcript_id_pii';
+export const PRINCIPAL_NOTICE_TYPE = 'request_principal_sharing';
+export const currentTranscriptNoticeVersion = () => currentNotice(NOTICE_CATALOG, TRANSCRIPT_NOTICE_TYPE).version;
+export const currentPrincipalNoticeVersion = () => currentNotice(NOTICE_CATALOG, PRINCIPAL_NOTICE_TYPE).version;
+
+export type ParsedConfirmBody =
+  | { ok: true; noticeVersion: string; statementVersion: string; transcriptNoticeVersion: number; principalNoticeVersion: number }
+  | { ok: false; response: Response };
 
 /**
- * 解析確認的請求本文：{ noticeVersion, statementVersion }，兩個版本必須是目前的版本。
+ * 解析確認的請求本文：{ noticeVersion, statementVersion, transcriptNoticeVersion, principalNoticeVersion }，四個版本必須是目前的版本。
+ * 前兩個是代辦告知與確認文字（字串），後兩個是確認頁另外顯示的兩份既有告知（整數）。版本過期回 409，code 各自不同。
  * 這一層的錯誤（400、409）只取決於請求本文，與碼是否有效無關，所以不會讓呼叫者藉此分辨碼的狀態。
  */
 export async function parseConfirmBody(request: Request): Promise<ParsedConfirmBody> {
@@ -45,10 +57,29 @@ export async function parseConfirmBody(request: Request): Promise<ParsedConfirmB
   }
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, response: badAnswer() };
   const body = raw as Record<string, unknown>;
-  if (typeof body.noticeVersion !== 'string' || typeof body.statementVersion !== 'string') return { ok: false, response: badAnswer() };
+  if (
+    typeof body.noticeVersion !== 'string' ||
+    typeof body.statementVersion !== 'string' ||
+    !Number.isInteger(body.transcriptNoticeVersion) ||
+    !Number.isInteger(body.principalNoticeVersion)
+  ) {
+    return { ok: false, response: badAnswer() };
+  }
   if (body.noticeVersion !== PROXY_NOTICE_VERSION) return { ok: false, response: badAnswer(PROXY_NOTICE_STALE_MESSAGE, 'notice_stale') };
   if (body.statementVersion !== PROXY_STATEMENT_VERSION) {
     return { ok: false, response: badAnswer(PROXY_STATEMENT_STALE_MESSAGE, 'statement_stale') };
   }
-  return { ok: true, noticeVersion: body.noticeVersion, statementVersion: body.statementVersion };
+  if (body.transcriptNoticeVersion !== currentTranscriptNoticeVersion()) {
+    return { ok: false, response: badAnswer(PROXY_TRANSCRIPT_NOTICE_STALE_MESSAGE, 'transcript_notice_stale') };
+  }
+  if (body.principalNoticeVersion !== currentPrincipalNoticeVersion()) {
+    return { ok: false, response: badAnswer(PROXY_PRINCIPAL_NOTICE_STALE_MESSAGE, 'principal_notice_stale') };
+  }
+  return {
+    ok: true,
+    noticeVersion: body.noticeVersion,
+    statementVersion: body.statementVersion,
+    transcriptNoticeVersion: body.transcriptNoticeVersion as number,
+    principalNoticeVersion: body.principalNoticeVersion as number,
+  };
 }

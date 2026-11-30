@@ -5,6 +5,8 @@ import { POST as postCreate } from '@/app/api/proxy-requests/route';
 import { actAsAccount, jsonRequest, json, sampleDraft, type Account, type PracticeKit } from '../mandate-requests/test-kit';
 import { withTx } from '../pg/database';
 import { hashProxyCode } from './code';
+import { currentPrincipalNoticeVersion, currentTranscriptNoticeVersion } from './route-support';
+import { PROXY_NOTICE_VERSION, PROXY_STATEMENT_VERSION } from './texts';
 
 // 代辦申請（MIL-258）的測試工具：業者用真實的 route 建立申請、代傳謄本，屋主用公開入口確認。
 // 呼叫的測試檔必須自己 vi.mock '@/lib/current-request-context'（stubRequestContext）與 '@/lib/file-store'（pk.store）。
@@ -26,6 +28,14 @@ function transcriptForm(): FormData {
   form.set('file', new File([PDF as BlobPart], '謄本.pdf', { type: 'application/pdf' }));
   return form;
 }
+
+/** 確認的請求本文：四個現行版本。 */
+export const confirmBody = () => ({
+  noticeVersion: PROXY_NOTICE_VERSION,
+  statementVersion: PROXY_STATEMENT_VERSION,
+  transcriptNoticeVersion: currentTranscriptNoticeVersion(),
+  principalNoticeVersion: currentPrincipalNoticeVersion(),
+});
 
 export const idCtx = (id: string) => ({ params: Promise.resolve({ id }) });
 export const codeCtx = (code: string) => ({ params: Promise.resolve({ code }) });

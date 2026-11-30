@@ -1,12 +1,12 @@
 import { appendAudit } from '../audit';
 import { recordConsent } from '../consent';
-import type { FileStore } from '../file-store';
+import { parseObjectKey, sha256Hex, type FileStore } from '../file-store';
 import { confirmDraftInTx, forwardTranscript, Rollback, type ConfirmFlowResult, type RegisteredDraft } from '../mandate-requests/flows';
 import { withTx } from '../pg/database';
 import { newUlid } from '../pg/ulid';
 import { AnchorKeyRejectedError } from '../properties';
 import { hashProxyCode } from './code';
-import { userAgentSha256 } from './public';
+import { peekTranscript, userAgentSha256 } from './public';
 
 // 代辦申請的確認流程（MIL-258，ADR-0033）。公開 route 呼叫，沒有登入，不發 cookie，不建立 session。
 //
@@ -19,13 +19,21 @@ import { userAgentSha256 } from './public';
 //   3. confirmDraftInTx：與屋主登入確認共用同一份。登錄物件（registerProperty）、記錄確認、記錄謄本個資告知的同意、寫稽核事件。
 //   4. 記錄「申請送出者資料告知」的同意：補送時（資料段二）要用它。
 //   5. 代辦帳號那一條鏈寫 request.proxy_confirm。
-// 交易提交之後才轉謄本（讀 FileStore 是外部 I/O，不能放在交易內，ADR-0012 決議 10）。轉謄本失敗不回滾帳號與登錄：
-// 回應與一般登錄相同，不透露物件是否已在平台，也不透露謄本有沒有轉成。轉不成時申請停在核對之前，
-// 連結失效時間到了，申請自動失效，業者重新建立一個代辦申請。
+// 讀 FileStore 是外部 I/O，不能放在交易內（ADR-0012 決議 10），所以拆成兩段：
+// 1. 開交易之前：registry.proxy_confirm_peek 取代傳謄本的位置（碼無效回 404），把謄本讀進記憶體並核對雜湊。
+//    讀不到或雜湊不符回 store_unavailable（route 回 503），什麼都不建立，連結仍然有效，屋主能再按一次。
+// 2. 交易提交之後：用記憶體裡的謄本轉成屋主組織的謄本（forwardTranscript）。轉不成不回滾帳號與登錄，
+//    改在申請上記 proxy_forward_failed_at（registry.proxy_record_forward_failure，只能在該代辦帳號的組織脈絡呼叫）。
+//    業者讀進度時，這種申請算成核對未通過，出口是重新建立一個代辦申請。
+// 公開的回應仍然只有 confirmed：不透露物件是否已在平台，也不透露謄本有沒有轉成。
 
 export interface ProxyConfirmInput {
   noticeVersion: string;
   statementVersion: string;
+  /** 屋主讀過的謄本個資告知版本（transcript_id_pii）。呼叫端已核對是現行版本。 */
+  transcriptNoticeVersion: number;
+  /** 屋主讀過的申請送出者資料告知版本（request_principal_sharing）。呼叫端已核對是現行版本。 */
+  principalNoticeVersion: number;
   userAgent: string | null;
 }
 
@@ -40,7 +48,9 @@ export type ProxyConfirmResult =
   /** 碼無效、過期、已作廢、已確認、已否認、碼屬於一般申請。route 回同一個 404。 */
   | { status: 'invalid' }
   /** 業者代填的資料不合格。整個交易已還原，連結仍然有效。 */
-  | { status: 'draft_invalid' };
+  | { status: 'draft_invalid' }
+  /** 確認之前讀不到代傳的謄本。什麼都沒有建立，連結仍然有效。route 回 503。 */
+  | { status: 'store_unavailable' };
 
 class InvalidCode extends Error {
   constructor() {
@@ -49,6 +59,12 @@ class InvalidCode extends Error {
 }
 
 export async function confirmProxyRequest(code: string, input: ProxyConfirmInput, deps: ProxyConfirmDeps): Promise<ProxyConfirmResult> {
+  // 開交易之前先把謄本讀進記憶體。碼無效在這裡就回 invalid，不讀檔
+  const location = await withTx({ kind: 'control' }, (tx) => peekTranscript(tx, code, deps.now));
+  if (!location) return { status: 'invalid' };
+  const bytes = await readTranscript(deps.store, location);
+  if (!bytes) return { status: 'store_unavailable' };
+
   const orgId = newUlid();
   const partyId = newUlid();
   const actor = { orgId, partyId };
@@ -77,6 +93,7 @@ export async function confirmProxyRequest(code: string, input: ProxyConfirmInput
         subject: { partyId },
         decision: 'agree',
         source: 'email_link',
+        version: input.principalNoticeVersion,
         relatedTo: { type: 'mandate_request', id },
       });
       await appendAudit(tx, {
@@ -95,11 +112,29 @@ export async function confirmProxyRequest(code: string, input: ProxyConfirmInput
     throw error;
   }
 
-  const transcript = await forwardTranscript(actor, registered, 'agree', deps);
+  let transcript = 'error';
+  try {
+    transcript = await forwardTranscript(actor, registered, 'agree', deps, bytes);
+  } catch (error) {
+    console.error(`[proxy-requests] 轉謄本時發生錯誤：申請 ${requestId}`, error);
+  }
   if (transcript !== 'forwarded') {
     console.error(`[proxy-requests] 謄本沒有轉成屋主組織的謄本：申請 ${requestId}，結果 ${transcript}`);
+    await withTx({ kind: 'org', orgId, partyId }, (tx) =>
+      tx.query('SELECT * FROM registry.proxy_record_forward_failure($1, $2)', [requestId, deps.now]),
+    );
   }
   return { status: 'confirmed' };
+}
+
+/** 把代傳的謄本讀進記憶體並核對雜湊。讀不到或雜湊不符回 null。 */
+async function readTranscript(store: FileStore, location: { objectKey: string; sha256: string }): Promise<Uint8Array | null> {
+  try {
+    const bytes = await store.read(parseObjectKey(location.objectKey));
+    return bytes && sha256Hex(bytes) === location.sha256 ? bytes : null;
+  } catch {
+    return null;
+  }
 }
 
 /** confirmDraftInTx 在確認的當下不是 done：交易已還原。代填資料不合格是業者的問題，其餘代表碼剛好失效。 */

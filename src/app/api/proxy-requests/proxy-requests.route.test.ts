@@ -4,8 +4,7 @@ import { advanceOwnership, createPropertyAt } from '@/lib/ownership/test-kit';
 import { submitMandateRequest } from '@/lib/mandate-requests/owner-repository';
 import { withTx } from '@/lib/pg/database';
 import { PROXY_CHECK_FAILED_NEXT_STEP } from '@/lib/proxy-requests/stage';
-import { auditActionsOf, codeCtx, codeHashOf, createProxy, idCtx, ownerSideCounts, requestRow, shape, uploadTranscript } from '@/lib/proxy-requests/test-kit';
-import { PROXY_NOTICE_VERSION, PROXY_STATEMENT_VERSION } from '@/lib/proxy-requests/texts';
+import { auditActionsOf, codeCtx, confirmBody, codeHashOf, createProxy, idCtx, ownerSideCounts, requestRow, shape, uploadTranscript } from '@/lib/proxy-requests/test-kit';
 import {
   actAsAccount,
   jsonRequest,
@@ -62,7 +61,7 @@ const publicConfirm = (code: string) =>
     new Request(`http://localhost/api/proxy-confirm/${code}/confirm`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'user-agent': 'practice-side-test' },
-      body: JSON.stringify({ noticeVersion: PROXY_NOTICE_VERSION, statementVersion: PROXY_STATEMENT_VERSION }),
+      body: JSON.stringify(confirmBody()),
     }) as never,
     codeCtx(code),
   );
@@ -292,6 +291,35 @@ describe('業者讀到的階段', () => {
     view = await one(p.id);
     expect(view).toMatchObject({ stage: 'check_failed', stage_label: '核對未通過', next_step: PROXY_CHECK_FAILED_NEXT_STEP });
     expect(Object.keys(view).sort()).toEqual(VIEW_KEYS);
+  });
+
+  it('確認後期限改成 30 日：第 8 日仍是待屋主確認而且補送能做，第 31 日失效', async () => {
+    const shift = (id: string, days: number) =>
+      pk.kit.asOwner((db) =>
+        db.query(
+          `UPDATE registry.mandate_requests SET created_at = created_at - make_interval(days => $2), link_expires_at = link_expires_at - make_interval(days => $2),
+                  claimed_at = claimed_at - make_interval(days => $2), proxy_confirmed_at = proxy_confirmed_at - make_interval(days => $2) WHERE id = $1`,
+          [id, days],
+        ),
+      );
+    const a = await confirmed();
+    const seconds = (
+      await pk.registry<{ s: string }>(
+        `SELECT EXTRACT(EPOCH FROM link_expires_at - proxy_confirmed_at)::text AS s FROM registry.mandate_requests WHERE id = $1`,
+        [a.p.id],
+      )
+    )[0].s;
+    expect(Number(seconds)).toBe(30 * 24 * 60 * 60);
+    await advanceOwnership(pk.kit, a.propertyId, 'verified', { orgId: a.side.org_id, partyId: a.side.party_id });
+    await shift(a.p.id, 8);
+    expect(await one(a.p.id)).toMatchObject({ status: 'pending_owner', stage: 'checking' });
+    const unit = (await pk.registry<{ confirmed_unit_id: string }>('SELECT confirmed_unit_id FROM registry.mandate_requests WHERE id = $1', [a.p.id]))[0].confirmed_unit_id;
+    const submitted = await withTx({ kind: 'org', orgId: a.side.org_id, partyId: a.side.party_id }, (tx) => submitMandateRequest(tx, a.p.id, [unit], new Date(), 1));
+    expect(submitted.outcome).toBe('submitted');
+
+    const b = await confirmed();
+    await shift(b.p.id, 31);
+    expect(await one(b.p.id)).toMatchObject({ status: 'expired' });
   });
 
   it('核對通過、物件成立但還沒補送：仍是「屋主已確認且平台核對中」；送出之後是「已送出」。下游的送出函式不用改', async () => {

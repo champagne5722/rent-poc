@@ -1,17 +1,20 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLATFORM_ORG_ID } from '@/lib/auth/config';
+import { currentNotice, NOTICE_CATALOG, textSha256 } from '@/lib/consent';
 import { completeLogin, requestLoginCode } from '@/lib/auth/login-flow';
 import { proxyAccountEmail } from '@/lib/auth/reserved-email';
 import { dispatchNotificationEmail, drainNotificationEmails } from '@/lib/notifications/dispatch';
 import { getReviewHeader } from '@/lib/ownership/desk';
 import { notify } from '@/lib/notifications/notify';
+import { parseObjectKey } from '@/lib/file-store';
 import { withTx } from '@/lib/pg/database';
 import { generateProxyCode } from '@/lib/proxy-requests/code';
 import { PROXY_NOTICE_VERSION, PROXY_STATEMENT_VERSION } from '@/lib/proxy-requests/texts';
 import {
   auditActionsOf,
   codeCtx,
+  confirmBody,
   createProxy,
   idCtx,
   ownerSideCounts,
@@ -65,7 +68,7 @@ beforeEach(async () => {
 });
 
 const UA = 'proxy-route-test';
-const CONFIRM_BODY = { noticeVersion: PROXY_NOTICE_VERSION, statementVersion: PROXY_STATEMENT_VERSION };
+const CONFIRM_BODY = confirmBody();
 const get = (code: string) => getView(new Request(`http://localhost/api/proxy-confirm/${code}`) as never, codeCtx(code));
 const post = (handler: typeof postConfirm, code: string, body: unknown = CONFIRM_BODY, headers: Record<string, string> = {}) =>
   handler(
@@ -125,7 +128,22 @@ describe('讀確認頁資料', () => {
     expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(res.headers.get('set-cookie')).toBeNull();
     const data = (await json(res)).data;
-    expect(Object.keys(data).sort()).toEqual(['kind', 'kind_label', 'notice', 'owner_name', 'practice', 'property', 'statement']);
+    expect(Object.keys(data).sort()).toEqual([
+      'kind',
+      'kind_label',
+      'notice',
+      'owner_name',
+      'practice',
+      'principal_notice',
+      'property',
+      'statement',
+      'transcript_notice',
+    ]);
+    for (const [key, type] of [['transcript_notice', 'transcript_id_pii'], ['principal_notice', 'request_principal_sharing']] as const) {
+      expect(Object.keys(data[key]).sort()).toEqual(['text', 'title', 'version']);
+      const current = currentNotice(NOTICE_CATALOG, type);
+      expect(data[key]).toEqual({ version: current.version, title: current.title, text: current.text });
+    }
     expect(Object.keys(data.practice).sort()).toEqual(['name', 'tax_id']);
     expect(Object.keys(data.property).sort()).toEqual(['address', 'building_text']);
     expect(Object.keys(data.notice).sort()).toEqual(['paragraphs', 'version']);
@@ -231,6 +249,20 @@ describe('各種無效的連結', () => {
     const staleStatement = await shape(await confirm(p.code, { ...CONFIRM_BODY, statementVersion: 'proxy-statement-v0' }));
     expect(staleStatement.status).toBe(409);
     expect(JSON.parse(staleStatement.body).code).toBe('statement_stale');
+    for (const [field, code] of [
+      ['transcriptNoticeVersion', 'transcript_notice_stale'],
+      ['principalNoticeVersion', 'principal_notice_stale'],
+    ] as const) {
+      const stale = await shape(await confirm(p.code, { ...CONFIRM_BODY, [field]: 999 }));
+      expect(stale.status).toBe(409);
+      expect(JSON.parse(stale.body).code).toBe(code);
+      expect(await shape(await confirm(unknown, { ...CONFIRM_BODY, [field]: 999 }))).toEqual(stale);
+      // 沒帶這個版本或型別不對是 400
+      const { [field]: _omitted, ...rest } = CONFIRM_BODY;
+      expect(_omitted).toBeDefined();
+      expect((await confirm(p.code, rest)).status).toBe(400);
+      expect((await confirm(p.code, { ...CONFIRM_BODY, [field]: '1' })).status).toBe(400);
+    }
     // 錯誤的請求不消耗連結
     expect((await get(p.code)).status).toBe(200);
     expect(await ownerSideCounts(pk)).toMatchObject({ proxy_owners: 0 });
@@ -334,8 +366,8 @@ describe('屋主確認', () => {
     await confirm(p.code);
     const side = (await proxySide())[0];
     const consents = await inProxyOrg(side, (tx) =>
-      tx.query<{ notice_type: string; decision: string; source: string; subject_party_id: string; related_type: string | null; related_id: string | null }>(
-        'SELECT notice_type, decision, source, subject_party_id, related_type, related_id FROM org.consent_records ORDER BY seq',
+      tx.query<{ notice_type: string; notice_version: number; text_sha256: string; decision: string; source: string; subject_party_id: string; related_type: string | null; related_id: string | null }>(
+        'SELECT notice_type, notice_version, text_sha256, decision, source, subject_party_id, related_type, related_id FROM org.consent_records ORDER BY seq',
       ),
     );
     const byType = Object.fromEntries(consents.rows.map((r) => [r.notice_type, r]));
@@ -346,6 +378,12 @@ describe('屋主確認', () => {
       expect(record.subject_party_id).toBe(side.party_id);
     }
     expect(byType.request_principal_sharing.related_id).toBe(p.id);
+    // 記錄的版本與文字雜湊，就是確認頁顯示、屋主帶回來的那一份
+    for (const type of ['transcript_id_pii', 'request_principal_sharing'] as const) {
+      const shown = currentNotice(NOTICE_CATALOG, type);
+      expect(byType[type].notice_version).toBe(shown.version);
+      expect(byType[type].text_sha256).toBe(textSha256(shown.text));
+    }
   });
 
   it('稽核：代辦帳號的鏈有建立與確認的事件，業者的鏈有「屋主已確認」（行為者是系統），平台的鏈沒有', async () => {
@@ -411,6 +449,65 @@ describe('屋主確認', () => {
     expect(await auditActionsOf(practice.orgId)).not.toContain('request.proxy_confirm');
     expect(await auditActionsOf(PLATFORM_ORG_ID)).toEqual(platformBefore);
     expect((await get(p.code)).status).toBe(200);
+  });
+});
+
+describe('謄本讀不到與轉不成', () => {
+  it('確認之前讀不到代傳的謄本：回 503 與固定訊息，什麼都不建立，連結仍然有效，補回檔案後屋主能再按一次', async () => {
+    const p = await createProxy(practice);
+    const key = parseObjectKey((await requestRow(pk, p.id)).draft_transcript.object_key);
+    const bytes = (await pk.store.read(key))!;
+    await pk.store.delete(key);
+    const before = await requestRow(pk, p.id);
+    const res = await confirm(p.code);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await json(res)).toEqual({ error: '暫時無法完成確認，請稍後再按一次' });
+    expect(await ownerSideCounts(pk)).toEqual({ owner_orgs: 0, proxy_parties: 0, proxy_users: 0, proxy_owners: 0, proxy_memberships: 0 });
+    expect(await requestRow(pk, p.id)).toEqual(before);
+    expect((await get(p.code)).status).toBe(200);
+    // 無效的碼仍然回 404，不因檔案讀不到而不同
+    const base = await invalidBaseline();
+    expect(await shape(await confirm(generateProxyCode()))).toEqual(base.confirm);
+
+    await pk.store.write(key, bytes, { contentType: 'application/pdf' });
+    expect((await confirm(p.code)).status).toBe(200);
+    expect((await ownerSideCounts(pk)).proxy_owners).toBe(1);
+  });
+
+  it('讀檔丟錯、檔案內容與登記的雜湊不符，也回 503，什麼都不建立', async () => {
+    const p = await createProxy(practice);
+    const key = parseObjectKey((await requestRow(pk, p.id)).draft_transcript.object_key);
+    const read = vi.spyOn(pk.store, 'read').mockRejectedValueOnce(new Error('storage down'));
+    expect((await confirm(p.code)).status).toBe(503);
+    read.mockRestore();
+    await pk.store.write(key, new TextEncoder().encode('被換掉的檔案'), { contentType: 'application/pdf' });
+    expect((await confirm(p.code)).status).toBe(503);
+    expect((await ownerSideCounts(pk)).proxy_owners).toBe(0);
+    expect((await get(p.code)).status).toBe(200);
+  });
+
+  it('提交後轉不成：公開回應仍是 confirmed，與轉成時逐位元相同。申請記下失敗，業者讀到核對未通過', async () => {
+    const ok = await createProxy(practice);
+    const okRes = await shape(await confirm(ok.code));
+    expect(okRes.status).toBe(200);
+    const broken = await createProxy(practice);
+    // 謄本表單的主張所有權人是空的：送件路徑拒絕，交易提交後轉不成
+    await pk.kit.asOwner((db) =>
+      db.query(`UPDATE registry.mandate_requests SET draft_transcript = jsonb_set(draft_transcript, '{form,claimed_owner}', '""') WHERE id = $1`, [broken.id]),
+    );
+    const brokenRes = await shape(await confirm(broken.code));
+    expect(brokenRes).toEqual(okRes);
+    const row = await requestRow(pk, broken.id);
+    expect(row.proxy_confirmed_at).not.toBeNull();
+    expect(row.proxy_forward_failed_at).not.toBeNull();
+    expect((await requestRow(pk, ok.id)).proxy_forward_failed_at).toBeNull();
+    const view = (await listAsPractice()).find((r) => r.id === broken.id)!;
+    expect(view).toMatchObject({ stage: 'check_failed', stage_label: '核對未通過' });
+    expect(view.next_step).toContain('重新建立');
+    expect((await listAsPractice()).find((r) => r.id === ok.id)!.stage).toBe('checking');
+    // 帳號與登錄仍在：交易已提交，不回滾
+    expect((await ownerSideCounts(pk)).proxy_owners).toBe(2);
   });
 });
 

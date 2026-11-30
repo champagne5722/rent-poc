@@ -138,11 +138,13 @@ export async function forwardTranscript(
   registered: { propertyId: string; transcript: Awaited<ReturnType<typeof getOwnerTranscript>> },
   consent: 'agree' | 'decline',
   deps: OwnerFlowDeps,
+  /** 呼叫端已經讀好的檔案內容（代辦申請在開交易之前讀好，MIL-258）。有給時不再讀 FileStore，雜湊仍然核對。 */
+  preloaded?: Uint8Array,
 ): Promise<TranscriptOutcome> {
   if (consent === 'decline') return 'declined';
   const stored = registered.transcript;
   if (!stored) return 'none';
-  const bytes = await deps.store.read(parseObjectKey(stored.objectKey));
+  const bytes = preloaded ?? (await deps.store.read(parseObjectKey(stored.objectKey)));
   if (!bytes || sha256Hex(bytes) !== stored.sha256) return 'not_forwarded';
   const form = stored.form;
   const result = await submitTranscriptFlow(

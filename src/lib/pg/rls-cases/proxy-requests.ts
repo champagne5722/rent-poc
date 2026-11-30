@@ -1,4 +1,4 @@
-// 代辦申請（MIL-258，migration 0126，ADR-0033）。一張新的 registry 表，七個 app_rw 能執行的定義者函式。
+// 代辦申請（MIL-258，migration 0126，ADR-0033）。一張新的 registry 表，九個 app_rw 能執行的定義者函式。
 // 申請本體沿用 registry.mandate_requests（已在 mandate-requests.ts 登記），0126 只加欄位。
 // 這些函式的參數是申請 ID 或碼的雜湊，不是物件、錨點或租賃單位 ID，所以沒有「A 組織的物件」可探測，probe 填 null。
 // 跨組織與無效碼的逐位元比對寫在 src/lib/proxy-requests/*.test.ts 與 src/app/api/proxy-confirm、proxy-requests 的 route 測試。
@@ -84,6 +84,22 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason: '寫入函式。只回申請 ID（呼叫者剛用碼否認的那一份）。不建立任何屋主的資料。業者端讀不到否認',
+    },
+  },
+  'registry.proxy_confirm_peek': {
+    probe: null,
+    reason: `公開入口專用，必須是 control 脈絡，否則 42501。無效的碼回零列。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason: '只回代傳謄本的 FileStore key 與 SHA-256，給伺服器端程式在開交易之前讀檔。route 不回給前端。不含任何個資，沒有寫入',
+    },
+  },
+  'registry.proxy_record_forward_failure': {
+    probe: null,
+    reason: `必須在該代辦帳號的組織脈絡呼叫（app.org_id 與 app.party_id 等於 proxy_owners 裡這份申請的組織與 party），否則 42501。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason: '寫入函式。只回申請 ID，寫入 proxy_forward_failed_at。業者端只經 proxy_requests_for_practice 讀到「核對未通過」，讀不到原因',
     },
   },
 };
