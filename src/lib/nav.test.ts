@@ -7,6 +7,7 @@ import {
   CREATE_CONTRACT_HREF,
   MEMBERS_HREF,
   OWNER_NAV_ITEMS,
+  OWNER_ROOT_HREF,
   resolveIdentityNavKey,
   resolveNavKey,
   resolvePageTitle,
@@ -115,22 +116,41 @@ describe('resolveOwnerNavKey（屋主端選單高亮）', () => {
   it.each([
     ['/owner', 'overview'],
     ['/owner/', 'overview'],
+    ['/owner/cases/01ABC', 'cases'],
     ['/owner/unknown', null],
+    ['/properties', 'properties'],
+    ['/requests/01ABC', 'requests'],
+    ['/notifications', 'notifications'],
   ] as const)('%s 高亮 %s', (pathname, key) => {
     expect(resolveOwnerNavKey(pathname)).toBe(key);
   });
 
-  it('屋主端選單只有資產總覽，沒有建立合約', () => {
-    expect(OWNER_NAV_ITEMS.map((i) => i.label)).toEqual(['資產總覽']);
-    expect(OWNER_NAV_ITEMS.map((i) => i.href)).toEqual(['/owner']);
-    expect(OWNER_NAV_ITEMS.some((i) => i.href.startsWith(CREATE_CONTRACT_HREF))).toBe(false);
+  it('屋主端選單依序是資產總覽、物件、案件、申請、通知，連到屋主有權限的頁面（MIL-268）', () => {
+    expect(OWNER_NAV_ITEMS.map((i) => [i.label, i.href])).toEqual([
+      ['資產總覽', '/owner'],
+      ['物件', '/properties'],
+      ['案件', '/cases'],
+      ['申請', '/requests'],
+      ['通知', '/notifications'],
+    ]);
   });
 
-  it('屋主端每個選單項都在屋主端殼層內', () => {
+  it('屋主端選單沒有建立合約，也沒有業者專屬的頁面', () => {
+    expect(OWNER_NAV_ITEMS.some((i) => i.label.includes('建立合約'))).toBe(false);
+    const operatorOnlyHrefs = ['/contracts', '/desk', '/practice', '/practitioner', '/payment-accounts', '/design'];
+    for (const item of OWNER_NAV_ITEMS) expect(operatorOnlyHrefs).not.toContain(item.href);
+  });
+
+  it('屋主端的選單項目在後台也有同名同址的項目，確保連得到的頁面真的存在', () => {
     for (const item of OWNER_NAV_ITEMS) {
-      expect(shellFor(item.href)).toBe('owner');
-      expect(resolveOwnerNavKey(item.href)).toBe(item.key);
+      if (item.href === OWNER_ROOT_HREF) continue;
+      expect(NAV_ITEMS.find((a) => a.href === item.href)?.label).toBe(item.label);
     }
+  });
+
+  it('屋主端的選單項目不重複', () => {
+    expect(new Set(OWNER_NAV_ITEMS.map((i) => i.key)).size).toBe(OWNER_NAV_ITEMS.length);
+    expect(new Set(OWNER_NAV_ITEMS.map((i) => i.href)).size).toBe(OWNER_NAV_ITEMS.length);
   });
 });
 
@@ -143,7 +163,8 @@ describe('resolvePageTitle（後台 header 標題，MIL-106）', () => {
   it('成員管理頁不在選單內，另有標題，且用後台殼層', () => {
     expect(resolvePageTitle(MEMBERS_HREF)).toBe('成員管理');
     expect(resolveNavKey(MEMBERS_HREF)).toBeNull();
-    expect(resolveIdentityNavKey(MEMBERS_HREF)).toBe('members');
+    // 成員入口只留頂部列的按鈕（MIL-268），側邊選單沒有「成員管理」，所以這一頁沒有選單高亮
+    expect(resolveIdentityNavKey(MEMBERS_HREF)).toBeNull();
     expect(shellFor(MEMBERS_HREF)).toBe('admin');
   });
 
@@ -184,14 +205,12 @@ describe('後台每一頁都有頂部列的區域名稱（MIL-174）', () => {
 });
 
 describe('依身分出現的入口（MIL-109）', () => {
-  it('執業主體組織看到「執業主體」，平台營運者看到「審核台」，其他身分沒有專屬入口', async () => {
+  it('執業主體組織看到「執業主體」，平台營運者看到「審核台」，屋主看到「資產總覽」，承租人沒有專屬入口', async () => {
     const { identityNavItems } = await import('./nav');
-    expect(identityNavItems('practice').map((i) => [i.label, i.href])).toEqual([
-      ['執業主體', '/practice'],
-      ['成員管理', '/settings/members'],
-    ]);
+    expect(identityNavItems('practice').map((i) => [i.label, i.href])).toEqual([['執業主體', '/practice']]);
     expect(identityNavItems('operator').map((i) => [i.label, i.href])).toEqual([['審核台', '/desk']]);
-    expect(identityNavItems('owner').map((i) => i.label)).toEqual(['成員管理']);
+    // 屋主身分在後台多一個回到資產總覽的入口（MIL-268）。成員管理只留頂部列的按鈕
+    expect(identityNavItems('owner').map((i) => [i.label, i.href])).toEqual([['資產總覽', '/owner']]);
     expect(identityNavItems('party')).toEqual([]);
     expect(identityNavItems(null)).toEqual([]);
   });

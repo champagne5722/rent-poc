@@ -279,6 +279,19 @@ describe('空狀態', () => {
   });
 });
 
+describe('登錄物件的入口（MIL-268）', () => {
+  it('已有物件時，頁首有「登錄物件」，連到物件列表', () => {
+    const html = render(facts({ units: [unit('U1')] }));
+    expect(html).toContain('>登錄物件<');
+    expect(html).toContain('href="/properties"');
+  });
+
+  it('沒有物件時只有空狀態裡的一個入口，不重複', () => {
+    const html = render(facts());
+    expect(html.split('>登錄物件<').length - 1).toBe(1);
+  });
+});
+
 describe('頁首', () => {
   it('帳務沒有資料時，「資料截至」不寫金額以銀行紀錄為準', () => {
     expect(render(facts({ units: [unit('U1')] }))).not.toContain('金額以銀行紀錄為準');

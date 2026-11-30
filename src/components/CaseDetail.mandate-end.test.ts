@@ -198,6 +198,24 @@ describe('屋主的系統外結算', () => {
   });
 });
 
+describe('前往操作（MIL-268）', () => {
+  const link = `href="/cases/${CASE_ID}"`;
+
+  it('屋主端的唯讀頁，屋主的組織是主辦組織：頁首有「前往操作」，連到後台的案件頁', () => {
+    const html = render(detail({ isHost: true }), true);
+    expect(html).toContain('前往操作');
+    expect(html).toContain(link);
+  });
+
+  it('屋主的組織不是主辦組織（業者代管、包租、委託管理）：沒有', () => {
+    expect(render(detail({ isHost: false }), true)).not.toContain('前往操作');
+  });
+
+  it('後台的案件頁（不是唯讀）：沒有，已經在能操作的頁面', () => {
+    expect(render(detail({ isHost: true }), false)).not.toContain('前往操作');
+  });
+});
+
 describe('放棄案件區段（MIL-253）', () => {
   const host = { isHost: true, canAbandon: true, case: { state: 'draft' as CaseState } };
 
