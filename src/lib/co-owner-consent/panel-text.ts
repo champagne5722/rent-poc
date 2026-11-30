@@ -1,7 +1,7 @@
 // 屋主端共有人同意書面板的文字與規則（MIL-227 畫面段乙）。純函式與固定文字，沒有 I/O 與 React，前端與測試都能匯入。
 // 面板只顯示 API 回的欄位。錯誤一律用固定文字，不顯示伺服端的訊息。
 // 已上傳的清單只顯示「涵蓋 N 位」，不把涵蓋的列對回姓名。承租人與業者的畫面不使用這個檔。
-// 每句 40 字以內。範本下載的按鈕還沒有，文字只寫「請使用平台提供的同意書範本」，不承諾上線時間。
+// 每句 40 字以內。範本下載的連結在種類欄的說明處（MIL-269），只有共有人同意書有範本。
 
 import { CONSENT_BASIS, CONSENT_RULE_LINES, fractionLabel } from '../ownership/consent-notice';
 import type { CoOwnerConsentKind, CoOwnerConsentList, CoOwnerConsentSummary, CoOwnerConsentView, PropertyOwnershipRoster } from '../types';
@@ -63,6 +63,14 @@ export const KIND_OPTIONS: Array<{ value: CoOwnerConsentKind; label: string }> =
   { value: 'consent_letter', label: KIND_LABELS.consent_letter },
   { value: 'management_agreement', label: KIND_LABELS.management_agreement },
 ];
+
+/** 下載平台同意書範本的 route（MIL-269）。屋主的租賃合約草稿與申請頁共用同一個面板，連結相同。 */
+export const TEMPLATE_DOWNLOAD_PATH = '/api/co-owner-consents/template';
+export const TEMPLATE_DOWNLOAD_LABEL = '下載同意書範本';
+
+/** 這個種類的範本下載連結。管理約定是共有人之間既有的約定，沒有平台範本，回 null。 */
+export const templateDownload = (kind: CoOwnerConsentKind): { href: string; label: string } | null =>
+  kind === 'consent_letter' ? { href: TEMPLATE_DOWNLOAD_PATH, label: TEMPLATE_DOWNLOAD_LABEL } : null;
 
 export const kindHint = (kind: CoOwnerConsentKind): string => (kind === 'management_agreement' ? MANAGEMENT_AGREEMENT_HINT : TEMPLATE_HINT);
 

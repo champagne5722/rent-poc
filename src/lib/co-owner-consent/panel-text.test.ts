@@ -15,6 +15,7 @@ import {
   ruleLines,
   summaryHeadline,
   summaryItems,
+  templateDownload,
   uploadFailure,
   withdrawFailureText,
 } from './panel-text';
@@ -258,5 +259,15 @@ describe('申請目標（MIL-227 畫面段丙）', () => {
     expect(panelVisibleFor({ summary: single, consents: [{}] }, false)).toBe(false);
     expect(panelVisibleFor({ summary: evaluated, consents: [] }, true)).toBe(false);
     expect(panelVisibleFor({ summary: single, consents: [{}] }, true)).toBe(true);
+  });
+});
+
+describe('templateDownload：範本下載連結（MIL-269）', () => {
+  it('共有人同意書有連結，指向下載 route', () => {
+    expect(templateDownload('consent_letter')).toEqual({ href: '/api/co-owner-consents/template', label: '下載同意書範本' });
+  });
+
+  it('管理約定沒有平台範本，沒有連結', () => {
+    expect(templateDownload('management_agreement')).toBeNull();
   });
 });
