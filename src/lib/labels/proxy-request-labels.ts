@@ -38,7 +38,7 @@ export const PROXY_REQUEST_TEXT = {
 
   // 謄本沒有傳成
   transcriptFailedTitle: '代辦申請已建立，謄本沒有傳成',
-  transcriptFailedDescription: (reason: string) => `${reason}。謄本傳完才會產生確認連結。請在下方重傳。`,
+  transcriptFailedDescription: (reason: string) => `${reason.replace(/[。.]+$/, '')}。謄本傳完才會產生確認連結。請在下方重傳。`,
   transcriptRetryTitle: '重傳謄本',
   transcriptRetryButton: '傳送謄本',
   transcriptUploadFailed: '謄本上傳失敗',
