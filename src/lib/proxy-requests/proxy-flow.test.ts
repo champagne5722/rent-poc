@@ -22,14 +22,17 @@ import { codeCtx, confirmBody, createProxy, idCtx, requestRow } from './test-kit
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
+// 合約的 route 在載入時就會取檔案儲存（簽署模組），那時 pk 還沒建好，所以用 hoisted 的容器，沒有設定時退回原本的實作
+const holder = vi.hoisted(() => ({ store: undefined as import('@/lib/file-store').FileStore | undefined }));
+vi.mock('@/lib/file-store', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/file-store')>();
+  return { ...original, getFileStore: (...args: Parameters<typeof original.getFileStore>) => holder.store ?? original.getFileStore(...args) };
+});
 let pk: PracticeKit;
-vi.mock('@/lib/file-store', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/file-store')>()),
-  getFileStore: () => pk.store,
-}));
 
 beforeAll(async () => {
   pk = await setupPracticeKit();
+  holder.store = pk.store;
 }, 60_000);
 afterAll(() => pk.close());
 

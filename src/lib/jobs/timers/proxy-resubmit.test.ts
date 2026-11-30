@@ -186,8 +186,13 @@ describe('補送：不符合條件的申請，排程一律不動作', () => {
   it('已失效（確認起超過 30 日）：什麼都不做，申請維持失效', async () => {
     const c = await confirmed();
     await establish(c);
+    // 確認時間與期限一起往前推 31 日，與 proxy-requests.route.test.ts 的做法相同（資料庫的 CHECK 要求時間順序）
     await pk.kit.asOwner((db) =>
-      db.query(`UPDATE registry.mandate_requests SET link_expires_at = now() - interval '1 day' WHERE id = $1`, [c.p.id]),
+      db.query(
+        `UPDATE registry.mandate_requests SET created_at = created_at - make_interval(days => 31), link_expires_at = link_expires_at - make_interval(days => 31),
+                claimed_at = claimed_at - make_interval(days => 31), proxy_confirmed_at = proxy_confirmed_at - make_interval(days => 31) WHERE id = $1`,
+        [c.p.id],
+      ),
     );
     expect(await scan()).toMatchObject({ fired: 0, failed: 0 });
     expect((await requestRow(pk, c.p.id)).submitted_at).toBeNull();
