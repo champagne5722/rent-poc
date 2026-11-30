@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256Hex } from '@/lib/file-store';
+import { proxyAccountEmail } from '@/lib/auth/reserved-email';
 import { seedCertificateCase, type CertificateCaseVariant } from '@/lib/inspection-certificates/test-kit';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -9,6 +10,8 @@ import type { OrgTx } from '@/lib/pg/with-tx';
 import type { OrgRole } from '@/lib/request-context';
 import { GET as tenantInspections } from '../tenant/cases/[id]/inspections/route';
 import { GET as hostInspections } from './[id]/inspections/route';
+import { POST as postCheck } from './[id]/inspections/[inspectionId]/certificates/[certId]/check/route';
+import { POST as postSend } from './[id]/inspections/[inspectionId]/certificates/[certId]/send/route';
 import { GET as getExternal, POST as postExternal } from './[id]/inspections/[inspectionId]/external-completion/route';
 import { GET as getScan } from './[id]/inspections/[inspectionId]/external-completion/scan/route';
 
@@ -76,8 +79,11 @@ interface Seeded {
   lessee: string;
 }
 
-async function seed(opts: { variant?: CertificateCaseVariant; state?: string; kind?: 'move_in' | 'move_out'; record?: 'draft' | 'pending' | 'confirmed' } = {}): Promise<Seeded> {
+async function seed(
+  opts: { variant?: CertificateCaseVariant; state?: string; kind?: 'move_in' | 'move_out'; record?: 'draft' | 'pending' | 'confirmed'; landlordEmail?: string } = {},
+): Promise<Seeded> {
   const seeded = await seedCertificateCase(kit, {
+    ...(opts.landlordEmail ? { landlord: { name: '林屋主', email: opts.landlordEmail } } : {}),
     variant: opts.variant ?? 'sublease',
     state: opts.state ?? 'move_out',
     recordKind: opts.kind ?? 'move_out',
@@ -458,5 +464,37 @@ describe('承租人與出租人讀點交資料：多一個欄位，沒有備註�
     await postExternal(jsonReq(OK_BODY), ctx(caseId, recordId));
     const body = await json(await hostInspections(getReq(), caseCtx(caseId)));
     expect(body.data[0].certificateExternalCompletion).toEqual({ completedOn: '2026-01-15', recordedAt: expect.any(String) });
+  });
+});
+
+describe('屋主是代辦帳號（MIL-258 資料段二）：點交證明不能線上送簽，記錄系統外完成是出口', () => {
+  const certCtx = (caseId: string, inspectionId: string, certId: string) => ({ params: Promise.resolve({ id: caseId, inspectionId, certId }) });
+  const PROXY_CODE = 'proxy_owner_online_sign_unavailable';
+
+  it('包租案件（屋主是出租人）：送簽前檢查與送簽都列出固定的原因，不建立簽署任務', async () => {
+    const seeded = await seed({ variant: 'master_lease', landlordEmail: proxyAccountEmail(newUlid()) });
+    const certId = await seedCertificate(seeded, 'generated');
+    const checked = await json(await postCheck(jsonReq({}), certCtx(seeded.caseId, seeded.recordId, certId)));
+    expect(checked.data.ok).toBe(false);
+    expect(checked.data.reasons).toContainEqual({ code: PROXY_CODE, message: '這位屋主沒有帳號，請改用紙本簽署' });
+    const sent = await postSend(jsonReq({}), certCtx(seeded.caseId, seeded.recordId, certId));
+    expect(sent.status).toBe(400);
+    expect((await json(sent)).reasons).toContainEqual({ code: PROXY_CODE, message: '這位屋主沒有帳號，請改用紙本簽署' });
+    expect((await certificatesOf(seeded.recordId)).map((c) => c.state)).toEqual(['generated']);
+  });
+
+  it('對照：出租人是真的 email，原因清單沒有這個碼', async () => {
+    const seeded = await seed({ variant: 'master_lease' });
+    const certId = await seedCertificate(seeded, 'generated');
+    const checked = await json(await postCheck(jsonReq({}), certCtx(seeded.caseId, seeded.recordId, certId)));
+    expect(checked.data.reasons.map((r: { code: string }) => r.code)).not.toContain(PROXY_CODE);
+  });
+
+  it('出口：業者記錄系統外完成之後，案件進結算中，還沒送簽的證明作廢', async () => {
+    const seeded = await seed({ variant: 'master_lease', landlordEmail: proxyAccountEmail(newUlid()) });
+    const certId = await seedCertificate(seeded, 'generated');
+    expect((await postExternal(jsonReq(OK_BODY), ctx(seeded.caseId, seeded.recordId))).status).toBe(201);
+    expect(await caseState(seeded.caseId)).toBe('settling');
+    expect((await certificatesOf(seeded.recordId)).find((c) => c.id === certId)).toMatchObject({ state: 'lapsed', lapse_reason: 'discarded' });
   });
 });

@@ -127,6 +127,8 @@ export type SendBlockCode =
   // 審閱期（MIL-242），由 review-period.ts 產生，不是七項檢查。沒有交付日，或交付後還沒滿三個曆日
   | 'review_not_delivered'
   | 'review_period_open'
+  // 代辦帳號（MIL-258 資料段二），由 proxy-owner.ts 產生，不是七項檢查。簽署人的 email 是保留網域，線上簽署送不出去，要改紙本
+  | 'proxy_owner_online_sign_unavailable'
   | LeasingAuthorityBlockReason['code'];
 
 /** 正式金鑰下沒有真實 adapter 時，要求執業人員簽章的組合被擋下的原因（ADR-0021）。 */

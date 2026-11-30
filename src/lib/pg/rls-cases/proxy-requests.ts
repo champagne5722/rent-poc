@@ -94,6 +94,18 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
       reason: '只回代傳謄本的 FileStore key 與 SHA-256，給伺服器端程式在開交易之前讀檔。route 不回給前端。不含任何個資，沒有寫入',
     },
   },
+  'registry.proxy_requests_ready_to_submit': {
+    probe: null,
+    reason:
+      `補送排程專用（MIL-258 資料段二，migration 0128）。必須在沒有成員身分的組織脈絡呼叫（有 app.party_id 或營運者脈絡丟 42501）。` +
+      `只回呼叫者組織自己的代辦申請，不是代辦帳號的組織回零列。${NO_OBJECT_ID}`,
+    disclosure: {
+      kind: 'none',
+      reason:
+        '唯讀函式。只回呼叫者組織自己的代辦申請 ID、代辦帳號的 party 與租賃單位 ID，給排程設定脈絡用，route 不回給前端。' +
+        '沒確認、已否認、已失效、謄本轉不成與物件還沒成立的申請一律零列。物件已成立的判斷呼叫既有的 registry.submittable_unit_ids',
+    },
+  },
   'registry.proxy_record_forward_failure': {
     probe: null,
     reason: `必須在該代辦帳號的組織脈絡呼叫（app.org_id 與 app.party_id 等於 proxy_owners 裡這份申請的組織與 party），否則 42501。${NO_OBJECT_ID}`,

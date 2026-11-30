@@ -294,6 +294,56 @@ describe('執行', () => {
   });
 });
 
+describe('提交後的收尾（fire 回傳的函式）', () => {
+  const todoTimer = (afterEffects: string[], over: { failOn?: string; afterFails?: boolean } = {}) => ({
+    ...orgTimer('probe', []),
+    fire: async (tx: OrgTx, fire: TimerFire) => {
+      await tx.query(`UPDATE org.contracts SET updated_at = now() WHERE id = $1`, [fire.subjectId]);
+      if (over.failOn === fire.subjectId) throw new Error('效果失敗');
+      return async () => {
+        afterEffects.push(fire.subjectId);
+        if (over.afterFails) throw new Error('收尾失敗');
+      };
+    },
+  });
+
+  it('交易提交之後才呼叫，每個成功的項目一次', async () => {
+    const a = newUlid();
+    await seedTodo(kit.orgA, a);
+    const after: string[] = [];
+    const registry = createTimerRegistry();
+    registry.register(todoTimer(after));
+    expect(await runScanTimers(registry, { today: TODAY, limit: 100 })).toMatchObject({ fired: 1, failed: 0 });
+    expect(after).toEqual([a]);
+    // 重跑：冪等鍵已存在，不再呼叫收尾
+    await runScanTimers(registry, { today: TODAY, limit: 100 });
+    expect(after).toEqual([a]);
+  });
+
+  it('效果失敗（交易回滾）時不呼叫收尾', async () => {
+    const a = newUlid();
+    await seedTodo(kit.orgA, a);
+    const after: string[] = [];
+    const registry = createTimerRegistry();
+    registry.register(todoTimer(after, { failOn: a }));
+    expect(await runScanTimers(registry, { today: TODAY, limit: 100 })).toMatchObject({ fired: 0, failed: 1 });
+    expect(after).toEqual([]);
+  });
+
+  it('收尾丟例外：只記 log，效果已經提交，不算失敗，也不會重試', async () => {
+    const a = newUlid();
+    await seedTodo(kit.orgA, a);
+    const after: string[] = [];
+    const registry = createTimerRegistry();
+    registry.register(todoTimer(after, { afterFails: true }));
+    expect(await runScanTimers(registry, { today: TODAY, limit: 100 })).toMatchObject({ fired: 1, failed: 0 });
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('提交後收尾失敗'));
+    expect((await fireRows()).map((r) => r.idempotency_key)).toHaveLength(1);
+    await runScanTimers(registry, { today: TODAY, limit: 100 });
+    expect(after).toEqual([a]);
+  });
+});
+
 describe('今天的日期', () => {
   it('以台灣日期計：UTC 16:00 之後已是台灣的隔天', () => {
     expect(taipeiToday(new Date('2026-11-09T15:59:59Z'))).toBe('2026-11-09');

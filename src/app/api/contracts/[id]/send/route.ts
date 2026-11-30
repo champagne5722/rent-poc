@@ -4,6 +4,7 @@ import { getContract, saveDraft } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { contractPdfRenderer } from '@/lib/contract-pdf';
 import { ReviewPeriodRefusal } from '@/lib/contract-signing';
+import { ProxyOwnerSignRefusal } from '@/lib/send-preconditions/proxy-owner';
 import { contractTypeDefinition, missingFieldsForSendOf } from '@/lib/contract-types';
 import { MANDATOR_CONTACT_LABELS } from '@/lib/management-notice-fields';
 import { refreshManagementPlatformFields } from '@/lib/management-platform';
@@ -124,6 +125,8 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
     return jsonOk({ data: { id: contract.id, mock: task.mode === 'mock', ...(method === 'paper' ? { method } : {}), notices: prepared.notices } });
   } catch (e) {
     // 審閱期閘門（MIL-242）：prepareContractSend 已先擋，這裡是交易內的最後防線（例如讀取之後內容被改動、交付日被清空）
+    // 代辦帳號的線上簽署擋（MIL-258 資料段二）：prepareContractSend 已先擋，這裡是交易內的最後防線
+    if (e instanceof ProxyOwnerSignRefusal) return jsonError(e.status, e.message, { extra: { code: e.code } });
     if (e instanceof ReviewPeriodRefusal) {
       return jsonError(e.status, e.message, { extra: { code: e.code, ...(e.signableOn ? { signable_on: e.signableOn } : {}) } });
     }

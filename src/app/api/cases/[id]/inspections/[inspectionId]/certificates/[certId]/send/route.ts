@@ -6,6 +6,7 @@ import { certificateIdsOf, type CertificateRouteCtx } from '@/lib/inspection-cer
 import { parsePractitionerInput, prepareCertificateSend, sendBlockedResponse } from '@/lib/inspection-certificates/send-flow';
 import { signersOnPage } from '@/lib/inspection-certificates/send';
 import type { CertificateSendContext } from '@/lib/inspection-certificates/subscriber';
+import { ProxyOwnerSignRefusal } from '@/lib/send-preconditions/proxy-owner';
 import { certificateSubject, signing, signingErrorResponse } from '@/lib/signing-module';
 
 // 點交證明送簽（MIL-138 段二決定 4、5、6）：權限、檢查、產出 PDF、交給簽署模組。
@@ -49,6 +50,8 @@ export async function POST(request: NextRequest, { params }: CertificateRouteCtx
     );
     return jsonOk({ data: { id: certificate.id, mock: task.mode === 'mock', notices: evaluation.notices } });
   } catch (e) {
+    // 代辦帳號的線上簽署擋（MIL-258 資料段二）：prepareCertificateSend 已先擋，這裡是交易內的最後防線
+    if (e instanceof ProxyOwnerSignRefusal) return jsonError(e.status, e.message, { extra: { code: e.code } });
     return signingErrorResponse(e, '送簽失敗');
   }
 }

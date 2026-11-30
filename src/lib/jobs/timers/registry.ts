@@ -32,19 +32,25 @@ interface TimerBase {
   name: string;
 }
 
+/**
+ * fire 回傳的提交後動作（選填）。scan-timers 在交易提交之後才呼叫它，例如刪除不再被引用的檔案。
+ * 交易內不得有外部呼叫，所以需要外部 I/O 的收尾放在這裡。它丟例外只記 log，不影響已提交的效果，也不算失敗項目。
+ */
+export type AfterCommit = () => Promise<void>;
+
 /** 資料在組織內的計時器（org schema）。scan-timers 逐組織開組織交易，所以 scan 與 fire 只看得到該組織的資料。 */
 export interface OrgTimer extends TimerBase {
   scope: 'org';
   /** today 是台灣日期（YYYY-MM-DD）。 */
   scan(tx: OrgTx, today: string): Promise<TimerFire[]>;
-  fire(tx: OrgTx, fire: TimerFire): Promise<void>;
+  fire(tx: OrgTx, fire: TimerFire): Promise<void | AfterCommit>;
 }
 
 /** 資料不屬於任何組織的計時器（registry 的執業主體、證書、任職）。用 control 脈絡。 */
 export interface GlobalTimer extends TimerBase {
   scope: 'global';
   scan(tx: ControlTx, today: string): Promise<TimerFire[]>;
-  fire(tx: ControlTx, fire: TimerFire): Promise<void>;
+  fire(tx: ControlTx, fire: TimerFire): Promise<void | AfterCommit>;
 }
 
 export type TimerDefinition = OrgTimer | GlobalTimer;

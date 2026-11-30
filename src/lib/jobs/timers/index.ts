@@ -1,6 +1,7 @@
 import { inspectionRemindersTimer } from './inspection-reminders';
 import { mandateExpiryTimer } from './mandate-expiry';
 import { masterLeaseExpiryTimer } from './master-lease-expiry';
+import { proxyResubmitTimer } from './proxy-resubmit';
 import { createTimerRegistry } from './registry';
 import { subleaseOwnerNoticeRemindersTimer } from './sublease-owner-notice-reminders';
 
@@ -25,3 +26,6 @@ timerRegistry.register(mandateExpiryTimer);
 // MIL-211 資料段二甲：包租到期與退租通知主辦組織，轉租簽完後 20 日與 30 日還沒成功通知屋主就提醒主辦組織。
 timerRegistry.register(masterLeaseExpiryTimer);
 timerRegistry.register(subleaseOwnerNoticeRemindersTimer);
+
+// MIL-258 資料段二：代辦申請補送。屋主確認後物件成立，替屋主送出申請。
+timerRegistry.register(proxyResubmitTimer);
