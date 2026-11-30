@@ -38,6 +38,10 @@ const req = (method: string, payload?: unknown) =>
   new NextRequest('http://localhost/api/contracts/x', { method, body: payload === undefined ? undefined : JSON.stringify(payload) });
 
 const createContract = (propertyId: unknown, extra: Record<string, unknown> = {}) =>
+  POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease', ...extra }) }));
+
+// 不帶 case_kind 的舊請求。舊路徑已全部關閉（MIL-235），只用來斷言 400
+const createWithoutCaseKind = (propertyId: unknown, extra: Record<string, unknown> = {}) =>
   POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, ...extra }) }));
 
 /**
@@ -112,7 +116,7 @@ describe('POST /api/contracts', () => {
     expect(one.data.fields.routing).toEqual(routing);
   });
 
-  it('案件種類（MIL-195）：自管合約歸為租賃案件。承租人是包租業者的舊建約方式已關閉（MIL-211 資料段二乙）', async () => {
+  it('案件種類（MIL-195）：自管合約歸為租賃案件。不帶 case_kind 的舊建約方式已全部關閉（MIL-211 資料段二乙、MIL-235）', async () => {
     const caseKindOf = async (id: string) =>
       withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
         const { rows } = await tx.query<{ case_kind: string; business_type: string | null }>(
@@ -128,28 +132,37 @@ describe('POST /api/contracts', () => {
 
     const propertyId = await newProperty();
     for (const routing of [
+      undefined,
+      { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false },
       { caseKind: 'master_lease', brokerMediated: false },
       { caseKind: 'sublease', brokerMediated: false },
       { businessType: 'self_managed', lesseeIsMasterLessor: true, brokerMediated: false },
     ]) {
-      const res = await createContract(propertyId, { routing });
+      const res = await createWithoutCaseKind(propertyId, { routing });
       expect(res.status).toBe(400);
       expect((await json(res)).code).toBe('case_kind_required');
     }
-    // 舊路徑直接指定包租或轉租合約類型也一樣
-    for (const contract_type of ['master_lease', 'sublease']) {
-      const res = await createContract(propertyId, { contract_type });
+    // 舊路徑直接指定租賃、包租或轉租合約類型也一樣
+    for (const contract_type of ['lease', 'master_lease', 'sublease']) {
+      const res = await createWithoutCaseKind(propertyId, { contract_type });
       expect(res.status).toBe(400);
       expect((await json(res)).code).toBe('case_kind_required');
     }
     expect((await json(await getList())).data).toHaveLength(2);
   });
 
-  it('分流條件格式不對回 400，什麼都沒建', async () => {
+  it('不帶 case_kind 的自管租賃：回 400 與固定的碼，不論物件是誰的，什麼都沒建（MIL-235）', async () => {
     const propertyId = await newProperty();
-    const res = await createContract(propertyId, { routing: { businessType: 'sublease' } });
+    const res = await createWithoutCaseKind(propertyId);
     expect(res.status).toBe(400);
-    expect((await json(res)).error).toEqual(expect.any(String));
+    expect(await json(res)).toEqual({
+      error: '建立合約必須帶 case_kind 建立案件，包租案件另須帶已接受的申請',
+      code: 'case_kind_required',
+    });
+    // 物件不存在或不是自己的，回應相同，不洩漏物件是否在平台
+    const same = await snap(await createWithoutCaseKind(propertyId));
+    expect(await snap(await createWithoutCaseKind(newUlid()))).toEqual(same);
+    expect(await snap(await createWithoutCaseKind(undefined))).toEqual(same);
     expect((await json(await getList())).data).toEqual([]);
   });
 
@@ -158,7 +171,7 @@ describe('POST /api/contracts', () => {
     const bProperty = await newProperty();
     actAs(kit.orgA);
     const cross = await snap(await createContract(bProperty));
-    expect(cross).toEqual({ status: 400, body: JSON.stringify({ error: '請指定有效的物件' }) });
+    expect(cross).toEqual({ status: 404, body: JSON.stringify({ error: '物件不存在' }) });
     expect(await snap(await createContract(newUlid()))).toEqual(cross);
     for (const bad of [3, '3', 'abc', null, undefined]) expect(await snap(await createContract(bad))).toEqual(cross);
     expect((await json(await getList())).data).toEqual([]);
@@ -285,17 +298,19 @@ describe('PUT /api/contracts/[id]', () => {
 
   it('分流條件格式不對回 400，內容不變', async () => {
     const { id } = await newContract();
+    const before = (await json(await getOne(req('GET'), ctx(id)))).data.fields.routing;
     const res = await PUT(req('PUT', { fields: { routing: { businessType: 'sublease' } } }), ctx(id));
     expect(res.status).toBe(400);
-    expect((await json(await getOne(req('GET'), ctx(id)))).data.fields.routing).toBeUndefined();
+    expect((await json(await getOne(req('GET'), ctx(id)))).data.fields.routing).toEqual(before);
   });
 
   it('居間只限自己兼營經紀業（MIL-200）：沒有經紀業別的組織把條件改成有居間，回 409，內容不變', async () => {
     const { id } = await newContract();
+    const before = (await json(await getOne(req('GET'), ctx(id)))).data.fields.routing;
     const routing = { caseKind: 'sublease', brokerMediated: true };
     const res = await PUT(req('PUT', { fields: { routing } }), ctx(id));
     expect(await snap(res)).toEqual({ status: 409, body: JSON.stringify({ error: '這個組織不能勾選居間', code: 'broker_not_allowed' }) });
-    expect((await json(await getOne(req('GET'), ctx(id)))).data.fields.routing).toBeUndefined();
+    expect((await json(await getOne(req('GET'), ctx(id)))).data.fields.routing).toEqual(before);
   });
 
   it('居間：既有合約快照已經是有居間時，原樣再存不擋（快照不回寫）', async () => {

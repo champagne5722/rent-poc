@@ -86,7 +86,7 @@ async function readyDraft(): Promise<string> {
   );
   const propertyId = (await json(propertyRes)).data.id;
   await verifyProperty(kit, propertyId);
-  const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId }) }));
+  const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   const id = (await json(res)).data.id;
   await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }), ctx(id));
   // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
@@ -123,7 +123,7 @@ describe('POST /api/contracts/[id]/send', () => {
     const emptyPropertyId = (await json(propertyRes)).data.id;
     await verifyProperty(kit, emptyPropertyId);
     const created = await create(
-      new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: emptyPropertyId }) }),
+      new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: emptyPropertyId, case_kind: 'lease' }) }),
     );
     const empty = (await json(created)).data.id;
     const missing = await send(req('POST'), ctx(empty));

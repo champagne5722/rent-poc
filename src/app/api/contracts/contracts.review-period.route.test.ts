@@ -80,7 +80,7 @@ async function readyDraft(): Promise<string> {
   );
   const propertyId = (await json(propertyRes)).data.id;
   await verifyProperty(kit, propertyId);
-  const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId }) }));
+  const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   const id = (await json(res)).data.id;
   expect((await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }), ctx(id))).status).toBe(200);
   return id;

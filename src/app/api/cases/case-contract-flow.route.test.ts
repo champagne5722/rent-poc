@@ -74,7 +74,7 @@ async function newDraft(fields: Record<string, unknown> = READY_FIELDS): Promise
   );
   const propertyId = (await json(propertyRes)).data.id;
   await verifyProperty(kit, propertyId);
-  const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId }) }));
+  const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   expect(res.status).toBe(201);
   const contractId = (await json(res)).data.id;
   await PUT(req('PUT', { fields, signature_fields: SIGNATURE_FIELDS }), ctx(contractId));
@@ -115,10 +115,20 @@ describe('建約第一步建立自管租賃案件', () => {
     expect(events.map((e) => e.type)).toEqual(['created', 'contract_attached']);
   });
 
-  it('執業主體組織建約：本票不建案件，合約沒有 case_id（MIL-116 接手）', async () => {
+  it('執業主體組織建自管租賃：沒有有效的委託管理案件，回 409，不建沒有案件的合約（MIL-235）', async () => {
+    const propertyRes = await createProperty(
+      new NextRequest('http://localhost/api/properties', {
+        method: 'POST',
+        body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, equipment: [], anchor: { key: nextAnchorKey() } }),
+      }),
+    );
+    const propertyId = (await json(propertyRes)).data.id;
+    await verifyProperty(kit, propertyId);
     actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
-    const { caseId } = await newDraft();
-    expect(caseId).toBeNull();
+    const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
+    expect(res.status).toBe(409);
+    const count = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.contracts')).rows[0].n);
+    expect(count).toBe(0);
   });
 });
 

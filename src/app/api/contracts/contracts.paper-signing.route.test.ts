@@ -105,7 +105,7 @@ async function readyDraft(deliveredOn?: string): Promise<string> {
   );
   const propertyId = (await json(propertyRes)).data.id;
   await verifyProperty(kit, propertyId);
-  const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId }) }));
+  const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   const id = (await json(res)).data.id;
   expect((await PUT(req('PUT', { fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }), ctx(id))).status).toBe(200);
   if (deliveredOn) await deliverDraft(id, deliveredOn);
@@ -196,7 +196,7 @@ describe('紙本送出：與線上送簽共用同一個入口', () => {
     );
     const propertyId = (await json(propertyRes)).data.id;
     await verifyProperty(kit, propertyId);
-    const id = (await json(await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId }) })))).data.id;
+    const id = (await json(await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) })))).data.id;
     const online = await send(req('POST'), ctx(id));
     const paper = await sendPaper(id);
     expect(online.status).toBe(400);

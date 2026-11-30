@@ -66,7 +66,7 @@ const SIGNATURE_FIELDS: SignatureField[] = [
 
 /** 王先生（甲）在已核對、帶所有權部的物件上備一份欄位齊全的草稿。 */
 async function draftOn(propertyId: string): Promise<string> {
-  const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId }) }));
+  const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   expect(created.status).toBe(201);
   const id = (await json(created)).data.id as string;
   const saved = await PUT(new NextRequest('http://localhost/api/contracts/x', { method: 'PUT', body: JSON.stringify({ fields: READY_FIELDS, signature_fields: SIGNATURE_FIELDS }) }), ctx(id));

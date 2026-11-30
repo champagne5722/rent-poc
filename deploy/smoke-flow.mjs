@@ -113,9 +113,9 @@ check(typeof createdId === 'string' && createdId.length === 26, '建立物件，
 const demo = listed.data.find((p) => p.name.includes('示範物件'));
 check(demo?.verification_status === 'verified', '種子的示範物件已通過文件核對');
 const propertyId = demo.id;
-const blocked = await call('POST', '/api/contracts', { property_id: createdId });
+const blocked = await call('POST', '/api/contracts', { property_id: createdId, case_kind: 'lease' });
 check(blocked.status === 409, '剛建立、還沒核對的物件建立合約被拒（409）');
-const draft = await json('POST', '/api/contracts', { property_id: propertyId }, 201);
+const draft = await json('POST', '/api/contracts', { property_id: propertyId, case_kind: 'lease' }, 201);
 const contractId = draft.data?.id;
 check(typeof contractId === 'string' && contractId.length === 26, '建立合約，回傳合約 ID');
 const read = await json('GET', `/api/contracts/${contractId}`);
