@@ -10,12 +10,21 @@ import SettingsSection from '@/components/page/SettingsSection';
 import { PROXY_REQUEST_TEXT as T } from '@/lib/labels/proxy-request-labels';
 import { requestLinkUrl } from '@/lib/mandate-requests/view';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
-import { reissueProxyLinkCall, revokeProxyLinkCall } from './proxy-request-api';
+import { issueProxyContactLinkCall, reissueProxyLinkCall, revokeProxyLinkCall } from './proxy-request-api';
 import ProxyLinkDialog, { type ProxyLinkDialogKind } from './ProxyLinkDialog';
 import ProxyLinkReveal from './ProxyLinkReveal';
 import ProxyStageTag from './ProxyStageTag';
 import ProxyTranscriptForm from './ProxyTranscriptForm';
 import { PROXY_NEW_HREF, proxyActions, proxyDetailHref, proxyNextStep, proxyDisplay, type ProxyRequestView } from './proxy-request-view';
+
+/** 視窗種類對應的 API 呼叫。重發與補填回新連結，作廢回作廢結果。 */
+const DIALOG_CALLS: Record<ProxyLinkDialogKind, (id: string) => ReturnType<typeof reissueProxyLinkCall> | ReturnType<typeof revokeProxyLinkCall>> = {
+  reissue: reissueProxyLinkCall,
+  contact: issueProxyContactLinkCall,
+  revoke: revokeProxyLinkCall,
+};
+
+const OWNER_CONTACT_TEXT = { filled: T.ownerContactFilled, missing: T.ownerContactMissing, closed: T.ownerContactClosed } as const;
 
 // 代辦申請的進度頁（MIL-258 畫面段甲，ADR-0033）。業者讀自己的代辦申請：階段、下一步、能做的動作。
 // 階段只有四個值。畫面不顯示屋主有沒有開過連結，不顯示核對未通過的原因。
@@ -40,7 +49,7 @@ function ProxyRequestDetailBody({ request }: { request: ProxyRequestView }) {
   const [dialog, setDialog] = useState<ProxyLinkDialogKind | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [issued, setIssued] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [issued, setIssued] = useState<{ url: string; expiresAt: string; variant: 'confirm' | 'contact' } | null>(null);
 
   const actions = proxyActions(request);
   const next = proxyNextStep(request);
@@ -56,7 +65,7 @@ function ProxyRequestDetailBody({ request }: { request: ProxyRequestView }) {
     if (!dialog) return;
     setPending(true);
     setDialogError(null);
-    const result = dialog === 'reissue' ? await reissueProxyLinkCall(request.id) : await revokeProxyLinkCall(request.id);
+    const result = await DIALOG_CALLS[dialog](request.id);
     setPending(false);
     if (!result.ok) {
       setDialogError(result.message);
@@ -65,7 +74,7 @@ function ProxyRequestDetailBody({ request }: { request: ProxyRequestView }) {
       return;
     }
     if ('link_path' in result.data) {
-      setIssued({ url: requestLinkUrl(window.location.origin, result.data.link_path), expiresAt: result.data.link_expires_at });
+      setIssued({ url: requestLinkUrl(window.location.origin, result.data.link_path), expiresAt: result.data.link_expires_at, variant: dialog === 'contact' ? 'contact' : 'confirm' });
     } else {
       // 作廢後，剛才顯示的連結也已失效
       setIssued(null);
@@ -80,6 +89,11 @@ function ProxyRequestDetailBody({ request }: { request: ProxyRequestView }) {
       {actions.reissue && (
         <Button type="primary" onClick={() => setDialog('reissue')}>
           {T.reissueButton}
+        </Button>
+      )}
+      {actions.contact && (
+        <Button type="primary" onClick={() => setDialog('contact')}>
+          {T.contactButton}
         </Button>
       )}
       {actions.revoke && (
@@ -110,10 +124,11 @@ function ProxyRequestDetailBody({ request }: { request: ProxyRequestView }) {
           tag: <ProxyStageTag request={request} />,
           back: { href: '/requests', label: T.backToList },
         }}
-        notices={issued ? <ProxyLinkReveal url={issued.url} expiresAt={issued.expiresAt} /> : undefined}
+        notices={issued ? <ProxyLinkReveal url={issued.url} expiresAt={issued.expiresAt} variant={issued.variant} /> : undefined}
         nextStep={
           <NextStep headline={next.headline} owner={next.owner} detail={next.detail} tone={next.tone} actions={nextActions}>
             {showLinkNote && <Typography.Text type="secondary">{T.linkActionsDescription}</Typography.Text>}
+            {actions.contact && <Typography.Text type="secondary">{T.contactSectionDescription}</Typography.Text>}
           </NextStep>
         }
         aside={null}
@@ -142,6 +157,9 @@ function ProxyRequestDetailBody({ request }: { request: ProxyRequestView }) {
                 : []),
               ...(display === 'awaiting_owner' && request.link_revoked
                 ? [{ key: 'revoked', label: T.linkActionsTitle, children: T.linkRevokedNote }]
+                : []),
+              ...(request.owner_contact === 'filled' || request.owner_contact === 'missing' || request.owner_contact === 'closed'
+                ? [{ key: 'ownerContact', label: T.infoOwnerContact, children: OWNER_CONTACT_TEXT[request.owner_contact] }]
                 : []),
               ...(display === 'awaiting_owner'
                 ? [{ key: 'transcript', label: T.infoTranscript, children: request.has_transcript ? T.transcriptDone : T.transcriptNone }]

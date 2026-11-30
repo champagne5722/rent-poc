@@ -10,7 +10,7 @@ import { notify } from '@/lib/notifications/notify';
 import { parseObjectKey } from '@/lib/file-store';
 import { withTx } from '@/lib/pg/database';
 import { generateProxyCode } from '@/lib/proxy-requests/code';
-import { findProxyNoticeParagraphs, PROXY_NOTICE_VERSION, PROXY_STATEMENT_VERSION } from '@/lib/proxy-requests/texts';
+import { findProxyNoticeParagraphs, PROXY_NOTICE_VERSION, PROXY_STATEMENT_VERSION, proxyNoticeParagraphsFor } from '@/lib/proxy-requests/texts';
 import {
   auditActionsOf,
   codeCtx,
@@ -382,8 +382,51 @@ describe('屋主確認', () => {
     const stale = await shape(await confirm(after.code, { ...CONFIRM_BODY, noticeVersion: 'proxy-notice-v1' }));
     expect(stale.status).toBe(409);
     expect(JSON.parse(stale.body).code).toBe('notice_stale');
-    expect((await json(await get(after.code))).data.notice.version).toBe('proxy-notice-v2');
+    expect((await json(await get(after.code))).data.notice.version).toBe(PROXY_NOTICE_VERSION);
     expect((await confirm(after.code)).status).toBe(200);
+  });
+
+  describe('第三版告知（MIL-265）', () => {
+    it('第二版已經過期：帶 v2 的請求回 409，舊的同意仍然綁 v2，查得到當時的文字，文字沒有被改', async () => {
+      const p = await createProxy(practice);
+      const stale = await shape(await confirm(p.code, { ...CONFIRM_BODY, noticeVersion: 'proxy-notice-v2' }));
+      expect(stale.status).toBe(409);
+      expect(JSON.parse(stale.body).code).toBe('notice_stale');
+      expect(PROXY_NOTICE_VERSION).toBe('proxy-notice-v3');
+      const v2 = findProxyNoticeParagraphs('proxy-notice-v2')!.join('');
+      expect(v2).not.toContain('戶籍地址');
+      expect(v2).toContain('蒐集的目的有三項');
+    });
+
+    it('委託管理申請：確認頁顯示 v3，含三項的目的、類別與利用的對象，確認後記錄 v3，申請種類能還原當時的文字', async () => {
+      const p = await createProxy(practice);
+      const data = (await json(await get(p.code))).data;
+      expect(data.kind).toBe('management');
+      expect(data.notice.version).toBe('proxy-notice-v3');
+      const text = data.notice.paragraphs.join('');
+      expect(text).toContain('蒐集的目的有四項');
+      expect(text).toContain('戶籍地址、通訊地址與聯絡電話記載在你與');
+      expect(text).toContain('也能看到你填的戶籍地址、通訊地址與聯絡電話');
+      expect(await confirm(p.code)).toHaveProperty('status', 200);
+      const row = await requestRow(pk, p.id);
+      expect(row.proxy_notice_version).toBe('proxy-notice-v3');
+      // 版本加申請種類，還原當時顯示的文字（業者名稱代入後逐字相同）
+      expect(proxyNoticeParagraphsFor(data.practice.name, String(row.proxy_notice_version), String(row.kind))).toEqual(data.notice.paragraphs);
+    });
+
+    it('住宅包租申請：顯示的 v3 與 v2 逐字相同，不出現三項，確認時不蒐集三項', async () => {
+      const p = await createProxy(practice, { body: { kind: 'master_lease' } });
+      const data = (await json(await get(p.code))).data;
+      expect(data.kind).toBe('master_lease');
+      expect(data.notice.version).toBe('proxy-notice-v3');
+      expect(data.notice.paragraphs.join('')).not.toContain('戶籍地址');
+      expect(data.notice.paragraphs).toEqual(proxyNoticeParagraphsFor(data.practice.name, 'proxy-notice-v2'));
+      expect(await confirm(p.code, { ...CONFIRM_BODY, mandatorContact: undefined })).toHaveProperty('status', 200);
+      const row = await requestRow(pk, p.id);
+      expect(row.proxy_notice_version).toBe('proxy-notice-v3');
+      expect(row.proxy_owner_contact).toBeNull();
+      expect(proxyNoticeParagraphsFor(data.practice.name, String(row.proxy_notice_version), String(row.kind))).toEqual(data.notice.paragraphs);
+    });
   });
 
   it('確認時登錄物件並轉謄本：物件在代辦帳號的組織下，謄本進核對，回應不含物件資訊', async () => {

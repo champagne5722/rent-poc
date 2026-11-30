@@ -16,7 +16,7 @@ import { contractSubject, signing } from '@/lib/signing-module';
 import { jsonOk, jsonError } from '@/lib/http';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { mergeManagementDraft } from '@/lib/management-draft';
-import { refreshManagementPlatformFields } from '@/lib/management-platform';
+import { refreshManagementPlatformFields, withProxyMandatorContact } from '@/lib/management-platform';
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
 import { BROKER_NOT_ALLOWED_CODE, BROKER_NOT_ALLOWED_MESSAGE } from '@/lib/practitioner-assignment/broker-choice';
 import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
@@ -36,7 +36,12 @@ export async function GET(_request: NextRequest, { params }: ContractRouteCtx) {
   if (!id) return contractNotFound();
   const read = await readInOrgTx(async (tx) => {
     await authorize(tx, 'contract.read', { type: 'contract', id });
-    const contract = await getContract(tx, id);
+    const found = await getContract(tx, id);
+    // 代辦申請的屋主填的三項（MIL-265）：草稿讀取時帶入，業者請屋主補填之後不必先存檔就看得到
+    const contract =
+      found && found.status === 'draft' && found.contract_type === 'management'
+        ? { ...found, fields: await withProxyMandatorContact(tx, id, found.fields) }
+        : found;
     return contract ? { contract, relations: await getContractRelations(tx, contract) } : null;
   });
   if (!read.ok) return read.response;

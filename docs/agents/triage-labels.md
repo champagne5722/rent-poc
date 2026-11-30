@@ -13,3 +13,13 @@
 當 skill 提到某個角色（例如「套用 AFK-ready 的 triage 標籤」），使用此表右欄對應的標籤字串。
 
 若您實際使用的詞彙不同，直接修改右欄即可。
+
+## GitHub 上的標籤
+
+五個標籤都已建立在 `champagne5722/rent-poc`。`wontfix` 是 GitHub 預設就有的標籤。
+
+從 Linear 搬來的 issue 另外帶這些標籤：
+
+- `backlog`：原本的狀態是 Backlog。
+- `Improvement`、`Feature`：Linear 原有的類型標籤。
+- `wayfinder:map`、`wayfinder:research`、`wayfinder:prototype`、`wayfinder:grilling`、`wayfinder:task`：wayfinder 地圖與子票。

@@ -59,19 +59,19 @@ describe('階段與顯示狀態', () => {
 
 describe('能做的動作', () => {
   it('待屋主確認、有謄本、連結有效：能重發與作廢，不能傳謄本', () => {
-    expect(proxyActions(view())).toEqual({ upload: false, reissue: true, revoke: true, recreate: false, openRequest: false });
+    expect(proxyActions(view())).toEqual({ upload: false, reissue: true, revoke: true, recreate: false, openRequest: false, contact: false });
   });
 
   it('待屋主確認、還沒代傳謄本：只能傳謄本。連結從未顯示，所以不顯示重發與作廢', () => {
-    expect(proxyActions(view({ has_transcript: false }))).toEqual({ upload: true, reissue: false, revoke: false, recreate: false, openRequest: false });
+    expect(proxyActions(view({ has_transcript: false }))).toEqual({ upload: true, reissue: false, revoke: false, recreate: false, openRequest: false, contact: false });
   });
 
   it('連結已作廢：只能重發，不能再作廢', () => {
-    expect(proxyActions(view({ link_revoked: true }))).toEqual({ upload: false, reissue: true, revoke: false, recreate: false, openRequest: false });
+    expect(proxyActions(view({ link_revoked: true }))).toEqual({ upload: false, reissue: true, revoke: false, recreate: false, openRequest: false, contact: false });
   });
 
   it('屋主已確認、平台核對中：沒有任何動作', () => {
-    expect(proxyActions(view({ stage: 'checking' }))).toEqual({ upload: false, reissue: false, revoke: false, recreate: false, openRequest: false });
+    expect(proxyActions(view({ stage: 'checking' }))).toEqual({ upload: false, reissue: false, revoke: false, recreate: false, openRequest: false, contact: false });
   });
 
   it('核對未通過與已失效：出口是重新建立', () => {
@@ -87,6 +87,7 @@ describe('能做的動作', () => {
       revoke: false,
       recreate: false,
       openRequest: true,
+      contact: false,
     });
   });
 });
@@ -131,5 +132,19 @@ describe('連結位址', () => {
 
   it('建立頁在申請列表的路徑底下，選單高亮申請', () => {
     expect(PROXY_NEW_HREF).toBe('/requests/proxy/new');
+  });
+});
+
+describe('請屋主補填三項（MIL-265）', () => {
+  it('屋主已確認但缺三項（舊申請）：不論階段，都能請屋主補填', () => {
+    expect(proxyActions(view({ stage: 'checking', owner_contact: 'missing' })).contact).toBe(true);
+    expect(proxyActions(view({ stage: 'submitted', status: 'accepted', owner_contact: 'missing' })).contact).toBe(true);
+  });
+
+  it('已填、不需要、還沒確認、申請已結束：沒有補填的動作', () => {
+    for (const owner_contact of ['filled', 'not_needed', 'awaiting', 'closed'] as const) {
+      expect(proxyActions(view({ owner_contact })).contact).toBe(false);
+    }
+    expect(proxyActions(view()).contact).toBe(false);
   });
 });

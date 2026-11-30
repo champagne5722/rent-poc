@@ -68,3 +68,8 @@ export function reissueProxyLinkCall(id: string): Promise<ApiResult<ProxyLinkRei
 export function revokeProxyLinkCall(id: string): Promise<ApiResult<{ id: string; link_revoked: boolean }>> {
   return call<{ id: string; link_revoked: boolean }>(`/api/proxy-requests/${encodeURIComponent(id)}/link`, { method: 'DELETE' }, T.actionFailed);
 }
+
+/** 請屋主補填戶籍地址、通訊地址與聯絡電話（MIL-265）。回補填連結，明碼只在這次回應出現。 */
+export function issueProxyContactLinkCall(id: string): Promise<ApiResult<ProxyLinkReissuedData>> {
+  return call<ProxyLinkReissuedData>(`/api/proxy-requests/${encodeURIComponent(id)}/contact-link`, { method: 'POST' }, T.actionFailed);
+}

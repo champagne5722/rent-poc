@@ -9,6 +9,13 @@ import { PROXY_CHECK_FAILED_NEXT_STEP, PROXY_STAGE_LABEL, type ProxyStage } from
 // 代辦申請的業者端資料存取（MIL-258）。每個函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0126 的函式註解。
 // 時間由呼叫端傳入，這裡不呼叫 new Date()。稽核事件寫在業者自己的鏈，payload 只放 ID 與種類，不放碼、屋主姓名與代填內容。
 
+/**
+ * 屋主的戶籍地址、通訊地址與聯絡電話填了沒有（MIL-265）。只有狀態，業者在這裡讀不到內容。
+ * not_needed 不是委託管理申請，awaiting 屋主還沒確認（確認時一併填），filled 已填，
+ * missing 屋主已確認但沒填（舊申請）而且申請仍然開著，業者能請屋主補填，closed 沒填但申請已結束或合約已送出。
+ */
+export type ProxyOwnerContactState = 'not_needed' | 'awaiting' | 'filled' | 'missing' | 'closed';
+
 /** 業者讀到的代辦申請。階段只有四個值。不含屋主有沒有開過連結、有沒有否認、核對未通過的原因與個案。 */
 export interface ProxyRequestView {
   id: string;
@@ -27,6 +34,8 @@ export interface ProxyRequestView {
   /** 業者有沒有作廢連結。這是業者自己的動作，與屋主的行為無關。 */
   link_revoked: boolean;
   has_transcript: boolean;
+  /** 屋主填三項的狀態。只有讀單一申請時有值，列表不帶。 */
+  owner_contact?: ProxyOwnerContactState;
 }
 
 export interface ProxyRequestCreated extends ProxyRequestView {
@@ -71,10 +80,12 @@ export async function listProxyRequests(tx: OrgTx, now: Date): Promise<ProxyRequ
   return rows.map(toView);
 }
 
-/** 業者讀自己的一份代辦申請。別的組織的、一般申請與不存在的申請都回 null。 */
+/** 業者讀自己的一份代辦申請，含屋主填三項的狀態。別的組織的、一般申請與不存在的申請都回 null。 */
 export async function getProxyRequest(tx: OrgTx, id: string, now: Date): Promise<ProxyRequestView | null> {
   const { rows } = await tx.query<ProxyRow>(`SELECT ${COLUMNS} FROM registry.proxy_requests_for_practice($1, $2)`, [id, now]);
-  return rows[0] ? toView(rows[0]) : null;
+  if (!rows[0]) return null;
+  const state = await tx.query<{ status: ProxyOwnerContactState }>('SELECT status FROM registry.proxy_contact_status($1, $2)', [id, now]);
+  return { ...toView(rows[0]), ...(state.rows[0] ? { owner_contact: state.rows[0].status } : {}) };
 }
 
 /**
@@ -135,4 +146,27 @@ export async function reissueProxyLink(tx: OrgTx, id: string, now: Date): Promis
   if (row.outcome === 'not_open') return { outcome: 'not_open' };
   await appendAudit(tx, { action: 'request.proxy_link_issue', object: { type: 'mandate_request', id }, payload: {} });
   return { outcome: 'reissued', link_path: proxyConfirmLinkPath(code), link_expires_at: row.link_expires_at!.toISOString() };
+}
+
+export type IssueProxyContactLinkResult =
+  | { outcome: 'issued'; link_path: string; link_expires_at: string }
+  | { outcome: 'not_found' }
+  | { outcome: 'not_open' };
+
+/**
+ * 業者請屋主補填戶籍地址、通訊地址與聯絡電話（MIL-265）。用在屋主已確認、但缺這三項的申請。
+ * 產生補填連結：舊的補填連結立刻無效，新碼 7 天有效，只能用一次。新碼的明碼只回傳這一次。
+ * 成功時同交易寫稽核事件 request.proxy_contact_link_issue，payload 不放碼。
+ */
+export async function issueProxyContactLink(tx: OrgTx, id: string, now: Date): Promise<IssueProxyContactLinkResult> {
+  const code = generateProxyCode();
+  const { rows } = await tx.query<{ outcome: 'issued' | 'not_found' | 'not_open'; link_expires_at: Date | null }>(
+    'SELECT * FROM registry.issue_proxy_contact_link($1, $2, $3)',
+    [id, hashProxyCode(code), now],
+  );
+  const row = rows[0];
+  if (row.outcome === 'not_found') return { outcome: 'not_found' };
+  if (row.outcome === 'not_open') return { outcome: 'not_open' };
+  await appendAudit(tx, { action: 'request.proxy_contact_link_issue', object: { type: 'mandate_request', id }, payload: {} });
+  return { outcome: 'issued', link_path: proxyConfirmLinkPath(code), link_expires_at: row.link_expires_at!.toISOString() };
 }

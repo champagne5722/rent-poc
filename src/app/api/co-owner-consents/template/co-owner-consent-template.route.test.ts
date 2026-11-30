@@ -66,6 +66,6 @@ describe('GET /api/co-owner-consents/template', () => {
     const a = new Uint8Array(await (await GET()).arrayBuffer());
     actAs(kit.orgB);
     const b = new Uint8Array(await (await GET()).arrayBuffer());
-    expect(a.length).toBe(b.length);
+    expect(Buffer.compare(Buffer.from(a), Buffer.from(b))).toBe(0);
   });
 });

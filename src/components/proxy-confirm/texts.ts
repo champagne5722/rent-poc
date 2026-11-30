@@ -39,7 +39,21 @@ export const CONFIRM_GATE_HINT = '勾選上面的同意句後，才能按「確�
 export const DECLINE_STEP_TITLE = '再確認一次';
 export const DECLINE_STEP_BODY = '你要否認這份申請嗎？送出後，這個連結立即失效，不能更改。';
 
-export const DONE_TITLES = { confirmed: '已記錄你的確認', declined: '已記錄你的否認' } as const;
+export const DONE_TITLES = { confirmed: '已記錄你的確認', declined: '已記錄你的否認', filled: '已記錄你的聯絡資料' } as const;
+
+/** 委託管理申請的確認頁：屋主自己填的三項（MIL-265）。欄位名稱與提示共用委託人本人登入填寫的文字。 */
+export const CONTACT_SECTION_TITLE = '你的聯絡資料';
+export const contactIntro = (practiceName: string) =>
+  `委託管理契約必須記載你的戶籍地址、通訊地址與聯絡電話。${practiceName}看得到你填的這三項，契約會印出這三項。`;
+
+/** 補填頁（業者請屋主補填三項）。屋主已經確認過申請，這一頁不再確認。 */
+export const CONTACT_PAGE_TITLE = '補填聯絡資料';
+export const contactPageIntro = (practiceName: string) =>
+  `${practiceName}請你補填委託管理契約要記載的三項資料。你已經確認過這份申請，這一頁只填這三項。`;
+export const CONTACT_SUBMIT_LABEL = '送出';
+/** 補填頁新增告知的標題。內文由 API 提供，與代辦告知第三版新增的句子同一個來源。 */
+export const CONTACT_NOTICE_TITLE = '補填聯絡資料的個資告知';
+export const CONTACT_SUBMIT_GATE_HINT = '勾選上面的同意句後，才能按「送出」。';
 
 /** 網路中斷時的後備訊息。其他情況用 API 回的固定訊息。 */
 export const NETWORK_FAILED_MESSAGE = '網路發生問題，請檢查連線後再按一次。';

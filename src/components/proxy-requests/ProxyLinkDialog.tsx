@@ -9,11 +9,12 @@ import styles from './proxy-requests.module.css';
 // 放在 <form> 裡，不用 onOk，這樣 Enter 與按鈕走同一條路（前端指引 F14）。
 // 兩個動作都讓已交給屋主的連結立刻失效，所以都要確認。視窗有標題與看得見的關閉鈕，Esc 能關閉（H15）。
 
-export type ProxyLinkDialogKind = 'revoke' | 'reissue';
+export type ProxyLinkDialogKind = 'revoke' | 'reissue' | 'contact';
 
 const COPY: Record<ProxyLinkDialogKind, { title: string; body: string; submit: string; danger: boolean }> = {
   revoke: { title: T.revokeDialogTitle, body: T.revokeDialogBody, submit: T.revokeDialogSubmit, danger: true },
   reissue: { title: T.reissueDialogTitle, body: T.reissueDialogBody, submit: T.reissueDialogSubmit, danger: false },
+  contact: { title: T.contactDialogTitle, body: T.contactDialogBody, submit: T.contactDialogSubmit, danger: false },
 };
 
 export interface ProxyLinkDialogFormProps {

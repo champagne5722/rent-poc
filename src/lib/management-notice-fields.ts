@@ -166,6 +166,11 @@ export interface ManagementPlatformData {
   manager?: { name: string; certificateNo?: string; email?: string };
   /** 以委託標的清單的 propertyId 為鍵。 */
   units?: Record<string, { buildingNo?: string; rightsScope?: RightsScope; platformVerified?: boolean }>;
+  /**
+   * 代辦申請的屋主在確認頁填的三項（MIL-265）。代辦帳號沒有人能登入，所以由申請帶入合約草稿，
+   * 與本人登入填寫的是同一個欄位 `mandatorContact`。一般申請的委託人自己登入填，這裡沒有值。
+   */
+  mandatorContact?: { registeredAddress: string; mailingAddress: string; phone: string };
 }
 
 /**
@@ -189,6 +194,9 @@ export function applyPlatformManagementData(f: ManagementContractFields, data: M
       ...(data.manager.certificateNo !== undefined ? { certificateNo: data.manager.certificateNo } : {}),
       ...(data.manager.email !== undefined ? { email: data.manager.email } : {}),
     };
+  }
+  if (data.mandatorContact) {
+    next.mandatorContact = { ...f.mandatorContact, ...data.mandatorContact };
   }
   if (data.units) {
     const units: Record<string, ManagementUnitMark> = { ...f.units };

@@ -2,6 +2,7 @@
 // 法定稱謂取自 TERMS，委託管理項目的名稱取自 management-notice.ts 的常數，不在這裡重寫。
 // 畫面不印「甲方」「乙方」。
 
+import { isReservedEmail } from '../auth/reserved-email';
 import { MANAGEMENT_OPTIONAL_ITEMS } from '../management-notice';
 import { TERMS } from './index';
 import type { ManagementFeePayMethod } from '../types';
@@ -63,6 +64,25 @@ export const MANDATOR_CONTACT_STATUS = {
 
 /** 送簽被擋時，提示業者請委託人到平台填寫。 */
 export const MANDATOR_CONTACT_REQUIRED_NOTICE = `請${TERMS.mandator}到平台填寫`;
+
+/**
+ * 委託人是代辦帳號（email 是保留網域，MIL-258）時，沒有人能登入填寫。三項在代辦確認頁由屋主填，
+ * 缺的舊申請由業者請屋主用補填連結補填（MIL-265）。業者不能代填。
+ */
+export const MANDATOR_CONTACT_PROXY_REQUIRED_NOTICE = `${TERMS.mandator}是代辦帳號，請屋主補填`;
+export const MANDATOR_CONTACT_PROXY_EMPTY_HINT =
+  '尚未填寫。委託人是代辦帳號，沒有人能登入填寫。請到「申請」列表，在這份代辦申請的列按「屋主聯絡資料」，請屋主補填';
+
+/** 從合約欄位讀委託人的 email。只有委託管理合約有這個欄位，其他類型回 undefined。 */
+export function mandatorEmailOf(fields: object): string | undefined {
+  const email = (fields as { mandatorEmail?: unknown }).mandatorEmail;
+  return typeof email === 'string' ? email : undefined;
+}
+
+/** 依委託人的 email 選提示。代辦帳號用補填的提示，其餘維持原樣。 */
+export function mandatorContactRequiredNotice(mandatorEmail: string | null | undefined): string {
+  return isReservedEmail(mandatorEmail) ? MANDATOR_CONTACT_PROXY_REQUIRED_NOTICE : MANDATOR_CONTACT_REQUIRED_NOTICE;
+}
 
 export const FEE_PAY_METHOD_LABELS: Record<ManagementFeePayMethod, string> = {
   cash: '現金繳付',

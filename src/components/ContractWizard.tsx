@@ -53,7 +53,7 @@ import {
   signingSequenceTitle,
   stepStatuses,
 } from '@/lib/contract-wizard';
-import { MANDATOR_CONTACT_REQUIRED_NOTICE } from '@/lib/labels/management-wizard-labels';
+import { mandatorContactRequiredNotice, mandatorEmailOf } from '@/lib/labels/management-wizard-labels';
 import { reviewDeliveryState, reviewSendFailureText, withoutReviewReasons } from '@/lib/labels/review-period-labels';
 import ReviewDeliverySection, { type ReviewDeliveryValue } from '@/components/review-delivery/ReviewDeliverySection';
 import { readReviewDelivery } from '@/components/review-delivery/review-delivery-api';
@@ -576,7 +576,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
         await syncReview();
         return;
       }
-      setStepError(json.code === MANDATOR_CONTACT_REQUIRED_CODE ? `${MANDATOR_CONTACT_REQUIRED_NOTICE}。${reason}` : reason);
+      setStepError(json.code === MANDATOR_CONTACT_REQUIRED_CODE ? `${mandatorContactRequiredNotice(mandatorEmailOf(fields))}。${reason}` : reason);
       return;
     }
     message.success(

@@ -17,6 +17,15 @@ const SIGN_ROW_BLANK_LINES = 2;
 const DATE_BLANK = '民國＿＿＿年＿＿月＿＿日';
 const LINE_BLANK = '＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿＿';
 
+/**
+ * 各版本固定的 PDF 建立與修改日期。範本是固定版本的文件，同一版每次產出的位元組必須相同。
+ * pdf-lib 預設把這兩個日期寫成「現在」，日期文字被壓進物件串流，壓縮後長度會隨秒數差 1 byte。
+ * 新增範本版本時，這裡必須補上該版的發佈日（型別會擋下漏補）。
+ */
+export const CONSENT_TEMPLATE_PDF_DATES: Record<ConsentTemplateVersion, Date> = {
+  v1: new Date('2026-11-30T00:00:00Z'),
+};
+
 function drawTable(w: Writer, block: Extract<TemplateBlock, { kind: 'table' }>): void {
   const widths = block.columns.map((c) => c.width);
   const head = block.columns.map((c) => c.label);
@@ -77,6 +86,8 @@ function drawFooters(w: Writer, version: ConsentTemplateVersion): void {
 export async function generateConsentTemplatePdf(version: ConsentTemplateVersion): Promise<Uint8Array> {
   const w = await createPdfWriter();
   w.doc.setTitle(`${CONSENT_TEMPLATE_TITLE}範本 ${version}`);
+  w.doc.setCreationDate(CONSENT_TEMPLATE_PDF_DATES[version]);
+  w.doc.setModificationDate(CONSENT_TEMPLATE_PDF_DATES[version]);
   for (const block of consentTemplateBlocks(version)) drawBlock(w, block);
   drawFooters(w, version);
   return w.doc.save();

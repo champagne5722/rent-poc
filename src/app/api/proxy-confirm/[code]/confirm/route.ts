@@ -4,12 +4,14 @@ import { jsonError, jsonOk } from '@/lib/http';
 import { confirmProxyRequest } from '@/lib/proxy-requests/confirm';
 import { isWellFormedProxyCode } from '@/lib/proxy-requests/code';
 import { invalidLink, parseConfirmBody, PUBLIC_HEADERS } from '@/lib/proxy-requests/route-support';
-import { PROXY_DRAFT_INVALID_MESSAGE, PROXY_STORE_UNAVAILABLE_MESSAGE } from '@/lib/proxy-requests/texts';
+import { PROXY_CONTACT_REQUIRED_MESSAGE, PROXY_DRAFT_INVALID_MESSAGE, PROXY_STORE_UNAVAILABLE_MESSAGE } from '@/lib/proxy-requests/texts';
 
 type Ctx = { params: Promise<{ code: string }> };
 
-// 屋主確認（MIL-258）。本文 { noticeVersion, statementVersion, transcriptNoticeVersion, principalNoticeVersion }：
+// 屋主確認（MIL-258）。本文 { noticeVersion, statementVersion, transcriptNoticeVersion, principalNoticeVersion, mandatorContact }：
 // 屋主讀過的代辦告知版本、確認文字版本，與確認頁另外顯示的兩份既有告知的版本（整數）。四個都必須是現行版本。
+// mandatorContact 是屋主自己填的戶籍地址、通訊地址與聯絡電話（MIL-265）。委託管理申請必填，沒帶回 400（連結仍然有效），有帶但不合格也回 400。
+// 其他種類的申請不蒐集，帶了也丟掉。確認時一併寫入申請。
 // 不需要登入，不發 cookie，不建立 session。順序固定：
 // 1. 請求本文不正確回 400，版本過期回 409（code：notice_stale、statement_stale、transcript_notice_stale、principal_notice_stale）。
 //    這兩個錯誤與碼無關，連碼的格式也不看。
@@ -33,6 +35,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       statementVersion: body.statementVersion,
       transcriptNoticeVersion: body.transcriptNoticeVersion,
       principalNoticeVersion: body.principalNoticeVersion,
+      mandatorContact: body.mandatorContact,
       userAgent: request.headers.get('user-agent'),
     },
     { store: getFileStore('general'), now: new Date() },
@@ -42,6 +45,8 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       return invalidLink();
     case 'draft_invalid':
       return jsonError(422, PROXY_DRAFT_INVALID_MESSAGE, { headers: PUBLIC_HEADERS });
+    case 'contact_required':
+      return jsonError(400, PROXY_CONTACT_REQUIRED_MESSAGE, { headers: PUBLIC_HEADERS });
     case 'store_unavailable':
       return jsonError(503, PROXY_STORE_UNAVAILABLE_MESSAGE, { headers: PUBLIC_HEADERS });
     case 'confirmed':

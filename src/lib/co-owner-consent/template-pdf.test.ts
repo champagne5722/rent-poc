@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CURRENT_CONSENT_TEMPLATE_VERSION } from './review';
 import { consentTemplateBlocks } from './template';
 import { generateConsentTemplatePdf } from './template-pdf';
@@ -17,6 +17,8 @@ async function pageTexts(pdf: Uint8Array): Promise<string[]> {
 }
 
 describe('同意書範本 PDF', () => {
+  afterEach(() => vi.useRealTimers());
+
   it('是 PDF 檔，每一頁都印範本版本', async () => {
     const pdf = await generateConsentTemplatePdf(CURRENT_CONSENT_TEMPLATE_VERSION);
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-');
@@ -49,6 +51,15 @@ describe('同意書範本 PDF', () => {
     ]) {
       expect(text, expected).toContain(expected);
     }
+  });
+
+  it('連續產生兩次（中間跨過一秒與一天）位元組相同', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-03-01T09:59:59Z'));
+    const first = await generateConsentTemplatePdf(CURRENT_CONSENT_TEMPLATE_VERSION);
+    vi.setSystemTime(new Date('2027-03-02T10:00:01Z'));
+    const second = await generateConsentTemplatePdf(CURRENT_CONSENT_TEMPLATE_VERSION);
+    expect(Buffer.compare(Buffer.from(first), Buffer.from(second))).toBe(0);
   });
 
   it('簽名表格的欄寬合計等於版心寬', () => {

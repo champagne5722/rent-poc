@@ -4,6 +4,7 @@ import { parseObjectKey, sha256Hex, type FileStore } from '../file-store';
 import { confirmDraftInTx, forwardTranscript, Rollback, type ConfirmFlowResult, type RegisteredDraft } from '../mandate-requests/flows';
 import { withTx } from '../pg/database';
 import { newUlid } from '../pg/ulid';
+import type { MandatorContact } from '../mandator-contact-rules';
 import { AnchorKeyRejectedError } from '../properties';
 import { hashProxyCode } from './code';
 import { peekTranscript, userAgentSha256 } from './public';
@@ -15,6 +16,7 @@ import { peekTranscript, userAgentSha256 } from './public';
 //   control 的表不掛組織 RLS，新組織的交易寫得進去）。交易內依序：
 //   1. registry.proxy_confirm_begin：碼有效才建代辦帳號（party、user、屋主組織、一位 admin 成員、proxy_owners 的列），
 //      綁定申請，記錄告知版本、確認文字版本與使用者代理字串的雜湊，在業者的稽核鏈寫 request.proxy_confirm。碼無效回零列，什麼都不寫。
+//   1.1 registry.proxy_record_owner_contact：屋主填的戶籍地址、通訊地址與聯絡電話（MIL-265）。業者擬約時由平台帶入合約草稿。
 //   2. 代辦帳號那一條鏈的稽核事件：org.create、member.grant、proxy_owner.create。
 //   3. confirmDraftInTx：與屋主登入確認共用同一份。登錄物件（registerProperty）、記錄確認、記錄謄本個資告知的同意、寫稽核事件。
 //   4. 記錄「申請送出者資料告知」的同意：補送時（資料段二）要用它。
@@ -34,6 +36,8 @@ export interface ProxyConfirmInput {
   transcriptNoticeVersion: number;
   /** 屋主讀過的申請送出者資料告知版本（request_principal_sharing）。呼叫端已核對是現行版本。 */
   principalNoticeVersion: number;
+  /** 屋主填的戶籍地址、通訊地址與聯絡電話。呼叫端已用 parseMandatorContact 檢查過（MIL-265）。委託管理申請必填，其他種類不蒐集。 */
+  mandatorContact: MandatorContact | null;
   userAgent: string | null;
 }
 
@@ -49,12 +53,20 @@ export type ProxyConfirmResult =
   | { status: 'invalid' }
   /** 業者代填的資料不合格。整個交易已還原，連結仍然有效。 */
   | { status: 'draft_invalid' }
+  /** 委託管理申請沒有帶屋主的戶籍地址、通訊地址與聯絡電話（MIL-265）。整個交易已還原，連結仍然有效。 */
+  | { status: 'contact_required' }
   /** 確認之前讀不到代傳的謄本。什麼都沒有建立，連結仍然有效。route 回 503。 */
   | { status: 'store_unavailable' };
 
 class InvalidCode extends Error {
   constructor() {
     super('invalid code');
+  }
+}
+
+class ContactRequired extends Error {
+  constructor() {
+    super('contact required');
   }
 }
 
@@ -80,6 +92,14 @@ export async function confirmProxyRequest(code: string, input: ProxyConfirmInput
       );
       const id = begun.rows[0]?.request_id;
       if (!id) throw new InvalidCode();
+
+      // 屋主填的三項：與確認同一個交易，確認成立的申請一定有這三項（MIL-265）
+      const recorded = await tx.query<{ outcome: 'recorded' | 'required' | 'not_needed' }>(
+        'SELECT outcome FROM registry.proxy_record_owner_contact($1, $2::jsonb, $3)',
+        [id, input.mandatorContact === null ? null : JSON.stringify(input.mandatorContact), deps.now],
+      );
+      if (recorded.rows.length === 0) throw new Error('屋主的聯絡資料沒有寫入：申請不在待確認的狀態');
+      if (recorded.rows[0].outcome === 'required') throw new ContactRequired();
 
       await appendAudit(tx, { action: 'org.create', object: { type: 'org', id: orgId }, payload: { kind: 'owner', via: 'proxy_request' } });
       await appendAudit(tx, { action: 'member.grant', object: { type: 'membership', id: membershipId }, payload: { role: 'admin', via: 'proxy_request' } });
@@ -107,6 +127,7 @@ export async function confirmProxyRequest(code: string, input: ProxyConfirmInput
     registered = done.registered;
   } catch (error) {
     if (error instanceof InvalidCode) return { status: 'invalid' };
+    if (error instanceof ContactRequired) return { status: 'contact_required' };
     if (error instanceof AnchorKeyRejectedError) return { status: 'draft_invalid' };
     if (error instanceof Rollback) return rolledBack(error.result);
     throw error;

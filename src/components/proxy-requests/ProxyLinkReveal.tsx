@@ -16,9 +16,11 @@ export interface ProxyLinkRevealProps {
   url: string;
   /** 連結失效時間（ISO）。 */
   expiresAt: string | null;
+  /** 補填連結（MIL-265）。標題與說明換成補填的文字，其餘相同。 */
+  variant?: 'confirm' | 'contact';
 }
 
-export default function ProxyLinkReveal({ url, expiresAt }: ProxyLinkRevealProps) {
+export default function ProxyLinkReveal({ url, expiresAt, variant = 'confirm' }: ProxyLinkRevealProps) {
   const { message } = AntApp.useApp();
 
   const copy = async () => {
@@ -31,7 +33,10 @@ export default function ProxyLinkReveal({ url, expiresAt }: ProxyLinkRevealProps
   };
 
   return (
-    <SettingsSection title={T.linkSectionTitle} description={T.linkSectionDescription}>
+    <SettingsSection
+      title={variant === 'contact' ? T.contactLinkSectionTitle : T.linkSectionTitle}
+      description={variant === 'contact' ? T.contactLinkSectionDescription : T.linkSectionDescription}
+    >
       <Alert type="warning" showIcon title={T.linkOnceTitle} description={T.linkOnceDescription} />
       <Flex vertical gap="middle" className={styles.linkColumn}>
         <Input readOnly value={url} aria-label={T.linkInputLabel} />

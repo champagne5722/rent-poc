@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mandateItemsForFields } from '@/components/contract-wizard/management/management-form';
-import { MANDATOR_CONTACT_REQUIRED_NOTICE } from './labels/management-wizard-labels';
+import { MANDATOR_CONTACT_REQUIRED_NOTICE, mandatorContactRequiredNotice } from './labels/management-wizard-labels';
 import { NOTICE_FIELDS, NOTICE_ITEMS } from './management-notice-fixtures';
 import { STEP_FIELDS, nextStepBlockReason, sendBlockReasons } from './contract-wizard';
 import type { ManagementContractFields, SignatureField } from './types';
@@ -74,5 +74,13 @@ describe('確認頁的送簽缺漏清單（範本 v3）', () => {
 
   it('第②步按下一步不被送簽才要的欄位擋住，只擋格式與基本欄位', () => {
     expect(nextStepBlockReason(STEP_FIELDS, { ...state(DRAFT), signatureFields: [] })).toBeNull();
+  });
+});
+
+describe('委託人是代辦帳號時的提示（MIL-265）', () => {
+  it('保留網域的 email 用補填的提示，其他 email 與沒有 email 維持原樣', () => {
+    expect(mandatorContactRequiredNotice('owner-01abc@proxy.invalid')).toBe('委託人是代辦帳號，請屋主補填');
+    expect(mandatorContactRequiredNotice('wang@example.com')).toBe(MANDATOR_CONTACT_REQUIRED_NOTICE);
+    expect(mandatorContactRequiredNotice(undefined)).toBe(MANDATOR_CONTACT_REQUIRED_NOTICE);
   });
 });
