@@ -128,6 +128,60 @@ describe('結束此案件區段', () => {
   });
 });
 
+describe('包租案件的結束此案件區段（MIL-257）', () => {
+  const master = { case: { caseKind: 'master_lease' as const, businessType: null }, canRelease: true };
+
+  it('屋主頁、旗標 ok：說明與按鈕，標籤是「檢視」，下一步是租期已屆滿', () => {
+    const html = render(detail({ ...master, masterLeaseRelease: 'ok' }), true);
+    expect(html).toContain('包租合約的租期已經屆滿');
+    expect(html).toContain('data-confirm="結束此案件"');
+    expect(html).toMatch(/ant-tag[^>]*>檢視</);
+    expect(html).toContain('租期已屆滿');
+  });
+
+  it('屋主頁、租期未屆滿：只有原因，沒有按鈕，標籤維持「唯讀」，下一步照舊', () => {
+    const html = render(detail({ ...master, masterLeaseRelease: 'term_not_ended' }), true);
+    expect(html).toContain('包租合約的租期還沒有屆滿');
+    expect(html).not.toContain('data-confirm="結束此案件"');
+    expect(html).toMatch(/ant-tag[^>]*>唯讀</);
+    expect(html).toContain('租期進行中');
+  });
+
+  it('屋主頁、有進行中的轉租：只有原因，沒有按鈕，下一步等業者', () => {
+    const html = render(detail({ ...master, masterLeaseRelease: 'sublease_in_progress' }), true);
+    expect(html).toContain('這個物件還有進行中的轉租案件');
+    expect(html).not.toContain('data-confirm="結束此案件"');
+    expect(html).toContain('等業者處理轉租案件');
+  });
+
+  it('屋主頁、旗標是 null：不顯示區段', () => {
+    const html = render(detail({ ...master, masterLeaseRelease: null }), true);
+    expect(html).not.toContain('包租合約的租期');
+    expect(html).not.toContain('data-confirm="結束此案件"');
+  });
+
+  it('主辦組織（業者）的頁面不顯示', () => {
+    const html = render(detail({ ...master, isHost: true, masterLeaseRelease: 'ok' }), false);
+    expect(html).not.toContain('包租合約的租期');
+    expect(html).not.toContain('data-confirm="結束此案件"');
+  });
+});
+
+describe('委託管理案件的下一步依權限而定（MIL-257 附帶小修）', () => {
+  const mgmt = { case: { caseKind: 'management' as const, businessType: null }, isHost: true };
+
+  it('有權限：下一步提「終止委託」，頁上有區段', () => {
+    const html = render(detail({ ...mgmt, canTerminate: true }), false);
+    expect(html).toContain('要終止委託時，使用本頁的');
+  });
+
+  it('沒有權限：頁上沒有區段，下一步不提終止委託', () => {
+    const html = render(detail({ ...mgmt, canTerminate: false }), false);
+    expect(html).not.toContain('要終止委託時');
+    expect(html).toContain('委託進行中');
+  });
+});
+
 describe('屋主的系統外結算', () => {
   it('屋主頁：結算中且委託已無效：放系統外結算區段', () => {
     expect(render(detail({ case: { state: 'settling' as CaseState }, mandateEnded: true }), true)).toContain('data-stub="settlement"');

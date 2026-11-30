@@ -60,8 +60,18 @@ describe('結束失敗的固定文字', () => {
     const valid = releaseErrorText(409, 'mandate_still_valid');
     const wrong = releaseErrorText(409, 'wrong_state');
     expect(valid).toBe('委託仍然有效，由業者照常處理。');
-    expect(wrong).toContain('案件必須在生效中或退租中');
+    expect(wrong).toBe('案件目前的狀態不能結束。請重新整理頁面確認案件狀態。');
     expect(valid).not.toBe(wrong);
+  });
+
+  it('包租案件的兩個 409 各有固定文字，不帶案件編號與數量（MIL-257）', () => {
+    expect(releaseErrorText(409, 'master_lease_term_not_ended')).toBe('包租合約的租期還沒有屆滿。租期最後一天的隔天起才能結束案件。');
+    expect(releaseErrorText(409, 'sublease_in_progress')).toBe('這個物件還有進行中的轉租案件。請等業者處理轉租案件後再結束。');
+  });
+
+  it('包租案件的說明與確認視窗內文（MIL-257）', () => {
+    expect(CASE_RELEASE_TEXT.masterLeaseReady).toBe('包租合約的租期已經屆滿，這個物件也沒有進行中的轉租案件。你能在這裡記錄案件已經結束。');
+    expect(CASE_RELEASE_TEXT.masterLeaseConfirmBody).toBe('結束後案件變成唯讀，不能復原。房屋的返還、款項與押金的交付在系統外處理。');
   });
 
   it('404、403、網路失敗、保底', () => {
