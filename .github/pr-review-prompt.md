@@ -88,7 +88,7 @@
 
 PR 本文沒有「驗收條件對照」一節時：`criteria` 輸出空陣列，並在 `spec.note` 寫「PR 本文沒有驗收條件，Spec 面只能對照標題與 diff」。這時只對照標題與 diff 的意圖。
 
-CI 不讀 Linear。Spec 面的依據只有 PR 本文。
+CI 不讀 GitHub issue。Spec 面的依據只有 PR 本文。
 
 ### 安全面
 
