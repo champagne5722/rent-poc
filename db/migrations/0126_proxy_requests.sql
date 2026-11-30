@@ -45,6 +45,7 @@ ALTER TABLE registry.mandate_requests
   ADD CONSTRAINT mandate_requests_proxy_owner_shape CHECK (
     proxy_owner IS NULL
     OR (jsonb_typeof(proxy_owner) = 'object'
+        AND proxy_owner ? 'name'
         AND (proxy_owner - 'name') = '{}'::jsonb
         AND jsonb_typeof(proxy_owner -> 'name') = 'string'
         AND btrim(proxy_owner ->> 'name') <> ''
@@ -202,8 +203,8 @@ GRANT EXECUTE ON FUNCTION registry.claim_mandate_request(text, timestamptz) TO a
 
 -- 5. 業者端的函式 ---------------------------------------------------------------------------------------------
 -- 業者端函式共同的規則：
---   誰能呼叫：app_rw，在業者組織的成員脈絡內，而且呼叫者在組織的角色是 admin 或 staff。營運者脈絡、沒有組織脈絡、
---     viewer 都丟 42501。別的組織的申請、一般申請與不存在的申請，一律回同一個結果（not_found 或零列）。
+--   誰能呼叫：app_rw，在業者組織（control.orgs.kind 是 practice）的成員脈絡內，而且呼叫者在組織的角色是 admin 或 staff。
+--     營運者脈絡、沒有組織脈絡、屋主組織、viewer 都丟 42501。別的組織的申請、一般申請與不存在的申請，一律回同一個結果（not_found 或零列）。
 --   時間：p_now 與資料庫時間相差不得超過 5 分鐘（前後都擋），否則 22023。
 
 -- 5.1 registry.create_proxy_request：業者建立代辦申請
@@ -229,8 +230,8 @@ DECLARE
 BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
-       SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id
-        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff')) THEN
+       SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
+        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND o.kind = 'practice') THEN
     RAISE EXCEPTION 'registry.create_proxy_request 必須由業者組織的 admin 或 staff 呼叫' USING ERRCODE = '42501';
   END IF;
   v_name := btrim(p_owner_name);
@@ -280,8 +281,8 @@ DECLARE
 BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
-       SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id
-        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff')) THEN
+       SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
+        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND o.kind = 'practice') THEN
     RAISE EXCEPTION 'registry.revoke_proxy_link 必須由業者組織的 admin 或 staff 呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 THEN
@@ -329,8 +330,8 @@ DECLARE
 BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
-       SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id
-        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff')) THEN
+       SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
+        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND o.kind = 'practice') THEN
     RAISE EXCEPTION 'registry.reissue_proxy_link 必須由業者組織的 admin 或 staff 呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300
@@ -389,8 +390,8 @@ DECLARE
 BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
-       SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id
-        WHERE m.org_id = v_org AND u.party_id = v_party) THEN
+       SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
+        WHERE m.org_id = v_org AND u.party_id = v_party AND o.kind = 'practice') THEN
     RAISE EXCEPTION 'registry.proxy_requests_for_practice 必須由業者組織的成員呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_now IS NULL THEN
