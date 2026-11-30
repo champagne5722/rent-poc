@@ -94,11 +94,12 @@ describe('「物件」分頁', () => {
     }
   });
 
-  it('階段篩選的分段選單用 stage 的名稱與筆數', () => {
+  it('頁面已有頁籤，階段篩選用下拉選單，選中項帶筆數（MIL-279）', () => {
     const html = render([propertyGroup('P1', 'property'), propertyGroup('P2', 'ownership_changed')], []);
+    expect(html).toContain('ant-select');
+    expect(html).not.toContain('ant-segmented');
+    // 下拉選單的選項在展開前不輸出，所以只看到選中的「全部」
     expect(html).toContain('全部 2');
-    expect(html).toContain('已成立 1');
-    expect(html).toContain('所有權登記已變更 1');
   });
 });
 

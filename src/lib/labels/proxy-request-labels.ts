@@ -6,7 +6,6 @@
 export const PROXY_REQUEST_TEXT = {
   // 申請列表
   listCreateButton: '替屋主建立代辦申請',
-  listIntro: '屋主不上線時，業者可以替屋主建立代辦申請，再把確認連結交給屋主。',
   proxyTag: '代辦申請',
   ownerNameInList: (name: string) => `屋主：${name}`,
   viewButton: '查看',

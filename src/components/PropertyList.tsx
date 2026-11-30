@@ -23,7 +23,7 @@ import {
   selectPropertyGroups,
   type PropertyListFilter,
 } from '@/lib/properties/group-list';
-import { PROPERTIES_EMPTY_TEXT, PROPERTIES_TAB_INTRO } from '@/lib/properties/registration-display';
+import { PROPERTIES_EMPTY_TEXT } from '@/lib/properties/registration-display';
 import { isSourceLocked, masterLeaseRequestId, SOURCE_LOCKED_NOTE } from '@/lib/properties/source-display';
 import { unitShortText } from '@/lib/properties/unit-display';
 import { statusPresentation } from '@/lib/status-presentation';
@@ -150,8 +150,9 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
 
   return (
     <ListPage<PropertyGroup, PropertyListFilter['stage']>
-      intro={PROPERTIES_TAB_INTRO}
       filter={{
+        // 頁面上方已有「物件」「登錄申請」頁籤，狀態篩選用下拉選單，一頁只留一層切換（MIL-279）
+        statusAs: 'select',
         status: {
           value: filter.stage,
           onChange: (stage) => patchFilter({ stage }),
@@ -200,8 +201,9 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
       table={{
         rowKey: 'id',
         dataSource: rows,
-        // 欄寬明確，1440 寬、側欄展開時不必橫向捲動；視窗更窄時才捲動，操作欄固定在右側（比照合約列表）
-        scroll: { x: 1116 },
+        // 欄寬明確。1440 寬、側欄展開時，容器內可用寬約 1118px，欄寬總和 1016 加展開欄 48，不必橫向捲動（MIL-279）
+        // 視窗更窄時才捲動，操作欄固定在右側（比照合約列表）
+        scroll: { x: 1016 },
         expandable: {
           expandedRowRender: unitTable,
           expandedRowKeys: rows.map((g) => g.id).filter((id) => !collapsed.includes(id)),
@@ -210,7 +212,7 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
         columns: [
           {
             title: '物件',
-            width: 200,
+            width: 180,
             render: (_, group) => (
               <Flex align="center" gap="small" wrap>
                 <Link href={`/properties/${group.id}`}>{representativeUnit(group).name}</Link>
@@ -218,14 +220,14 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
               </Flex>
             ),
           },
-          { title: '地址', dataIndex: 'address', width: 220 },
-          { title: '建號', width: 220, render: (_, group) => anchorSummary(group.anchor) },
+          { title: '地址', dataIndex: 'address', width: 200 },
+          { title: '建號', width: 200, render: (_, group) => anchorSummary(group.anchor) },
           // 階段用 stage 判斷：所有權已變更的物件，核對狀態仍是待核對，不能拿來顯示（MIL-221）
-          { title: '狀態', width: 150, render: (_, group) => <StatusTag kind="propertyStage" value={group.stage} /> },
+          { title: '狀態', width: 140, render: (_, group) => <StatusTag kind="propertyStage" value={group.stage} /> },
           { title: '租賃單位', width: 96, render: (_, group) => `${group.units.length} 個` },
           {
             title: '操作',
-            width: 230,
+            width: 200,
             fixed: 'right',
             render: (_, group) => {
               const unit = representativeUnit(group);

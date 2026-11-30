@@ -7,7 +7,6 @@ import StatusTag from '@/components/StatusTag';
 import { anchorSummary } from '@/lib/properties/anchor-display';
 import {
   REGISTRATIONS_EMPTY_TEXT,
-  REGISTRATIONS_TAB_INTRO,
   registrationHref,
   registrationStepSummary,
 } from '@/lib/properties/registration-display';
@@ -32,11 +31,10 @@ const hasKey = (registration: Registration): boolean => registration.anchor?.bui
 export default function RegistrationList({ registrations, onRegister }: RegistrationListProps) {
   return (
     <ListPage<Registration>
-      intro={REGISTRATIONS_TAB_INTRO}
       empty={{
         description: REGISTRATIONS_EMPTY_TEXT,
         action: (
-          <Button type="primary" className={styles.touchTarget} onClick={onRegister}>
+          <Button className={styles.touchTarget} onClick={onRegister}>
             登錄物件
           </Button>
         ),
