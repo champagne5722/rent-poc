@@ -38,7 +38,9 @@
     ".next-dev3001/types/**/*.ts",
     ".next-dev3001/dev/types/**/*.ts",
     ".next-preview/types/**/*.ts",
-    ".next-preview/dev/types/**/*.ts"
+    ".next-preview/dev/types/**/*.ts",
+    ".next-ux-preview-3210/types/**/*.ts",
+    ".next-ux-preview-3210/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

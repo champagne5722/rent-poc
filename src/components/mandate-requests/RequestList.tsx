@@ -134,7 +134,7 @@ export function OwnerRequestList({ requests }: { requests: OwnerMandateRequest[]
     <ListPage<OwnerMandateRequest>
       header={{ title: '申請列表' }}
       table={{ rowKey: 'id', dataSource: requests, columns, scroll: { x: 'max-content' } }}
-      empty={{ description: '還沒有申請。業者給你連結後，用連結登入，申請會出現在這裡。' }}
+      empty={{ description: '還沒有申請。業者給你連結後，用連結登入，申請會出現在這裡。業者不會因為你打開連結而收到通知，送出申請後才會。' }}
     />
   );
 }
