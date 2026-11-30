@@ -10,6 +10,7 @@ import SettingsPage from '@/components/page/SettingsPage';
 import SettingsSection from '@/components/page/SettingsSection';
 import StatusTag from '@/components/StatusTag';
 import { practitionerTitle, type CertificateKind } from '@/lib/labels';
+import { NOTICE_STALE_TEXT, hasNoticeVersion, isNoticeStale } from '@/lib/labels/consent-notice-labels';
 import type { PractitionerPhase } from '@/lib/practice-entities/display';
 import { EVIDENCE_MAX_BYTES, EVIDENCE_MAX_FILES } from '@/lib/practice-entities/rules';
 import { CERTIFICATE_KINDS, certificateBadge, checkValidUntilConsistency, prefillValidUntil } from '@/lib/registry-rules';
@@ -65,6 +66,7 @@ function PractitionerPanelInner({ data }: PractitionerPanelProps) {
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeStale, setNoticeStale] = useState(false);
   const [form] = Form.useForm<FormValues>();
   const kind = Form.useWatch('certificateKind', form);
   const issuedOn = Form.useWatch('issuedOn', form);
@@ -72,10 +74,18 @@ function PractitionerPanelInner({ data }: PractitionerPanelProps) {
   const refresh = () => startRefresh(() => router.refresh());
 
   async function decide(decision: 'agree' | 'object') {
+    const version = data.notice.version;
+    if (!hasNoticeVersion(version)) return;
     setBusy(true);
+    setNoticeStale(false);
     try {
-      const result = await send('/api/practitioner/consent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision }) });
-      if (!result.ok) message.error(result.body.error ?? '送出失敗，請稍後再試');
+      const result = await send('/api/practitioner/consent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision, version }) });
+      if (isNoticeStale(result.status, result.body)) {
+        // 告知版本過期：重新載入換成新的告知，顯示固定文字，不自動重送
+        setNoticeStale(true);
+      } else if (!result.ok) {
+        message.error(result.body.error ?? '送出失敗，請稍後再試');
+      }
       refresh();
     } catch {
       message.error('網路發生問題，請稍後再試');
@@ -187,14 +197,15 @@ function PractitionerPanelInner({ data }: PractitionerPanelProps) {
       <SettingsPage header={header}>
         <SettingsSection title={data.notice.title}>
           <Typography.Paragraph className={styles.noticeText}>{data.notice.text}</Typography.Paragraph>
+          {noticeStale && <Alert type="warning" showIcon title={NOTICE_STALE_TEXT} role="alert" />}
           {objected && <Alert type="info" showIcon title="你選擇了不同意，所以不能登錄證書。如果改變心意，可以隨時同意。" />}
           {data.canWrite ? (
             <Flex gap="small" wrap>
-              <Button type="primary" loading={busy} onClick={() => void decide('agree')}>
+              <Button type="primary" loading={busy} disabled={!hasNoticeVersion(data.notice.version)} onClick={() => void decide('agree')}>
                 我已閱讀並同意
               </Button>
               {!objected && (
-                <Button loading={busy} onClick={() => void decide('object')}>
+                <Button loading={busy} disabled={!hasNoticeVersion(data.notice.version)} onClick={() => void decide('object')}>
                   不同意
                 </Button>
               )}

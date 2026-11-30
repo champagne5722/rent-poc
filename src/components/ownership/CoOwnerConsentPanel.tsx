@@ -54,6 +54,7 @@ import {
   type ConsentRowView,
   type UploadField,
 } from '@/lib/co-owner-consent/panel-text';
+import { NOTICE_STALE_TEXT, hasNoticeVersion, isNoticeStale } from '@/lib/labels/consent-notice-labels';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import type { CoOwnerConsentKind, CoOwnerConsentList, PropertyOwnershipRoster } from '@/lib/types';
 import styles from './CoOwnerConsentPanel.module.css';
@@ -174,11 +175,21 @@ export default function CoOwnerConsentPanel({ contractId, propertyId, initial }:
   }
 
   const decideNotice = async (decision: 'agree' | 'object') => {
+    // 送出的版本是畫面顯示的那份告知的版本（MIL-262）。沒有版本時不送
+    const version = list.notice.version;
+    if (!hasNoticeVersion(version)) return;
     setNoticeBusy(decision);
     setNoticeError(null);
     try {
-      const res = await fetch(`${base}/notice`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision }) });
+      const res = await fetch(`${base}/notice`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision, version }) });
       const json: unknown = await res.json().catch(() => null);
+      if (isNoticeStale(res.status, json)) {
+        // 告知已更新：重新讀清單換成新的告知，清掉答案，再顯示固定文字。不自動重送
+        setAnswer('none');
+        await load();
+        setNoticeError(NOTICE_STALE_TEXT);
+        return;
+      }
       const parsed = res.ok ? parseConsentList(json) : null;
       if (!parsed) {
         setNoticeError(noticeFailureText(res.status));
@@ -325,10 +336,10 @@ export default function CoOwnerConsentPanel({ contractId, propertyId, initial }:
             {answer === 'object' && <Alert type="warning" showIcon title={NOTICE_OBJECTED_TEXT} role="status" />}
             {noticeError && <Alert type="error" showIcon title={noticeError} role="alert" />}
             <Flex gap="small" wrap>
-              <Button type="primary" loading={noticeBusy === 'agree'} disabled={noticeBusy !== null} onClick={() => void decideNotice('agree')}>
+              <Button type="primary" loading={noticeBusy === 'agree'} disabled={noticeBusy !== null || !hasNoticeVersion(list.notice.version)} onClick={() => void decideNotice('agree')}>
                 {NOTICE_AGREE_LABEL}
               </Button>
-              <Button loading={noticeBusy === 'object'} disabled={noticeBusy !== null} onClick={() => void decideNotice('object')}>
+              <Button loading={noticeBusy === 'object'} disabled={noticeBusy !== null || !hasNoticeVersion(list.notice.version)} onClick={() => void decideNotice('object')}>
                 {NOTICE_OBJECT_LABEL}
               </Button>
             </Flex>
