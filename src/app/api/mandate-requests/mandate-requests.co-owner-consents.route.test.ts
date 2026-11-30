@@ -5,6 +5,7 @@ import { POST as createContract } from '@/app/api/contracts/route';
 import { GET as getPractitioners } from '@/app/api/contracts/[id]/practitioners/route';
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { CONSENT_FILE_MAX_BYTES, FORM_REQUIREMENTS_NOTE } from '@/lib/co-owner-consent';
+import { NOTICE_CATALOG, currentNotice } from '@/lib/consent';
 import type { FileStore } from '@/lib/file-store';
 import { twoHalves } from '@/lib/ownership/outcome-cases';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
@@ -129,7 +130,7 @@ describe('列表與告知', () => {
     expect(res.status).toBe(200);
     const { data } = await json(res);
     expect(data).toMatchObject({ request_id: requestId, rental_unit_id: unitId, consents: [], has_pending: false, requirements: FORM_REQUIREMENTS_NOTE, max_bytes: CONSENT_FILE_MAX_BYTES });
-    expect(data.notice).toMatchObject({ notice_type: 'co_owner_consent_pii', version: 1, agreed: false });
+    expect(data.notice).toMatchObject({ notice_type: 'co_owner_consent_pii', version: currentNotice(NOTICE_CATALOG, 'co_owner_consent_pii').version, agreed: false });
     expect(data.summary).toMatchObject({ status: 'evaluated', verified_count: 0, agreed_count: 1, total: 2, met: false });
     expect(JSON.stringify(data.summary)).not.toMatch(/王|row_no|holder/);
   });
