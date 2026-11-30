@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { createElement } from 'react';
+import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { App as AntApp } from 'antd';
 import { describe, expect, it, vi } from 'vitest';
@@ -71,7 +71,7 @@ function rekey(over: Partial<AnchorRekeyReview> = {}): AnchorRekeyReview {
 
 const blocked = (blocker: AnchorRekeyBlocker) => rekey({ blocker, blocker_message: REKEY_BLOCKER_MESSAGES[blocker] });
 
-const html = (node: Parameters<typeof createElement>[0], props: Record<string, unknown>) => renderToStaticMarkup(createElement(AntApp, null, createElement(node as never, props)));
+const html = <P extends object>(node: (props: P) => ReactElement | null, props: P) => renderToStaticMarkup(createElement(AntApp, null, createElement(node, props)));
 
 // antd 的按鈕在兩個中文字之間插入空白，所以「核准修正」的標記是「核 准 修 正」。比對時拿掉空白
 const squash = (s: string) => s.replace(/\s+/g, '');
