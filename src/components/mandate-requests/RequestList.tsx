@@ -45,8 +45,9 @@ export function PracticeRequestList({ requests, canCreate, proxyRequests }: Prac
       <Button>{PROXY_TEXT.listCreateButton}</Button>
     </Link>
   ) : null;
-  const create = (
-    <Button type="primary" onClick={() => router.push('/requests/new')}>
+  // 頁首那顆是 primary。空狀態的同一個動作用 default，每個畫面至多一顆 primary（backoffice-ui）。
+  const createButton = (primary: boolean) => (
+    <Button type={primary ? 'primary' : 'default'} onClick={() => router.push('/requests/new')}>
       產生申請連結
     </Button>
   );
@@ -117,15 +118,15 @@ export function PracticeRequestList({ requests, canCreate, proxyRequests }: Prac
         extra: (
           <>
             {createProxy}
-            {create}
+            {createButton(true)}
           </>
         ),
       }}
       table={{ rowKey: 'id', dataSource: requests, columns, scroll: { x: 'max-content' } }}
       empty={{
         description: canCreate ? '還沒有申請。產生申請連結，交給屋主。' : '還沒有申請。貴公司需要先通過代管業或包租業的核對，才能產生申請連結。',
-        // 頁首已有 primary「產生申請連結」，空狀態的同一個動作用 default
-        action: <Button onClick={() => router.push('/requests/new')}>產生申請連結</Button>,
+        // 還沒通過核對的業者不能產生連結，空狀態只說明原因，不放動作
+        action: canCreate ? createButton(false) : undefined,
       }}
     />
   );
