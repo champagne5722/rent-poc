@@ -232,3 +232,14 @@ describe('住宅轉租契約範本：不得記載事項反向檢查', () => {
     expect(text).toContain('依相關法令規定辦理');
   });
 });
+
+// 精靈畫面的乙方稱謂是「次承租人」（MIL-263 段一），但合約條文的稱謂照法定稱謂：只印「承租人」，不印精靈的畫面用詞。
+describe('條文的乙方稱謂不受精靈畫面用詞影響（MIL-263 段一）', () => {
+  it('轉租條文印承租人，不出現次承租人', () => {
+    const text = buildSubleaseNoticeClauses(FIELDS)
+      .map((c) => `${c.title}\n${c.body}`)
+      .join('\n');
+    expect(text).toContain('承租人');
+    expect(text).not.toContain('次承租人');
+  });
+});

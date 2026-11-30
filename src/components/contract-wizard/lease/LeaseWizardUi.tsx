@@ -64,7 +64,7 @@ import type { FieldsStepProps, PropertyStepProps, SummaryContext, WizardTypeUi }
 import StatusAnnexEditor from '../StatusAnnexEditor';
 import { LeaseScopeCard, SubleaseMailingAddressField } from './LeaseFamilyTermsEditor';
 import { hasLeaseScope, hasSubleaseAddress, leaseTermsFormValuesOf, mergeLeaseTerms, type LeaseTermsFormValues } from './lease-terms-form';
-import { LEASE_SCOPE_TEXT, SUBLEASE_MAILING_ADDRESS_LABEL } from '@/lib/labels/lease-family-labels';
+import { LEASE_SCOPE_TEXT, SUBLEASE_MAILING_ADDRESS_LABEL, wizardPartyBLabel } from '@/lib/labels/lease-family-labels';
 import { TemplateNotice } from '../TemplateNotice';
 import styles from '../steps.module.css';
 
@@ -352,6 +352,8 @@ function LeaseFieldsStep({
   const statusAnnexShown = statusAnnexRequired(fields.routing, contractType);
   // 包租與轉租合約的設備列在租賃標的條文，沒有範本版本之分，也沒有設備附件頁
   const equipmentInClauses = contractType !== LEASE_TYPE;
+  // 轉租的乙方在畫面上叫「次承租人」。合約 PDF 與條文的稱謂照 labels，不受影響（MIL-263 段一）
+  const partyBTitle = wizardPartyBLabel(contractType, labels.partyB);
   const extraLabel = LEASE_FAMILY_EXTRA_CLAUSE_LABELS[contractType] ?? extraClauseLabel(fields);
   const statusAnnex = fields.statusAnnex ?? defaultStatusAnnex();
   const changeStatusAnnex = (next: StatusAnnex) => onFieldsChange({ ...fields, statusAnnex: next });
@@ -394,8 +396,8 @@ function LeaseFieldsStep({
               <Col span={12}>
                 <Form.Item
                   name="tenantName"
-                  label={`${labels.partyB}姓名`}
-                  rules={partyBLocked ? [] : [{ required: true, message: `請輸入${labels.partyB}姓名` }]}
+                  label={`${partyBTitle}姓名`}
+                  rules={partyBLocked ? [] : [{ required: true, message: `請輸入${partyBTitle}姓名` }]}
                 >
                   <Input disabled={partyBLocked} />
                 </Form.Item>
@@ -403,8 +405,8 @@ function LeaseFieldsStep({
               <Col span={12}>
                 <Form.Item
                   name="tenantEmail"
-                  label={`${labels.partyB} Email`}
-                  rules={partyBLocked ? [] : [{ required: true, type: 'email', message: `請輸入有效的${labels.partyB} Email` }]}
+                  label={`${partyBTitle} Email`}
+                  rules={partyBLocked ? [] : [{ required: true, type: 'email', message: `請輸入有效的${partyBTitle} Email` }]}
                 >
                   <Input disabled={partyBLocked} />
                 </Form.Item>
@@ -528,7 +530,7 @@ function leaseSummaryItems(fields: LeaseUiFields, { labels }: SummaryContext, co
     },
     {
       key: 'tenant',
-      label: labels.partyB,
+      label: wizardPartyBLabel(contractType, labels.partyB),
       children: `${fields.tenantName}（${fields.tenantEmail}）`,
     },
     { key: 'rent', label: '月租金', children: money(fields.rent) },
