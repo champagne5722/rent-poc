@@ -17,7 +17,7 @@ import { jsonOk, jsonError } from '@/lib/http';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
 import { mergeManagementDraft } from '@/lib/management-draft';
 import { refreshManagementPlatformFields } from '@/lib/management-platform';
-import { inOrgTx, inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
+import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
 import { BROKER_NOT_ALLOWED_CODE, BROKER_NOT_ALLOWED_MESSAGE } from '@/lib/practitioner-assignment/broker-choice';
 import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
 import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';

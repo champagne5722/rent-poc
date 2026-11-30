@@ -1,11 +1,9 @@
 import { NextRequest } from 'next/server';
-import { checkAccess, Forbidden, forbiddenResponse } from '@/lib/authorize';
-import { terminateMandate, withCaseMemberTx, type CaseMemberTx, type TerminatedBy } from '@/lib/case-store';
+import { terminateMandate, writeAsHostOrMember, type TerminatedBy } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { requestContext } from '@/lib/current-request-context';
 import { jsonError, jsonOk, readJson } from '@/lib/http';
 import { parseTerminateReason, type ParsedTerminateReason } from '@/lib/mandate-terminate-rules';
-import { inOrgTxAs } from '@/lib/org-route';
 import { Unauthenticated } from '@/lib/request-context';
 
 // 終止委託管理（MIL-245，事實檔 3.3）。一個 route、一個資料函式、兩條路徑：
@@ -23,9 +21,6 @@ import { Unauthenticated } from '@/lib/request-context';
 // 平台只記錄終止，不判斷終止的事由合不合法。
 
 const wrongState = () => jsonError(409, '委託管理案件不在生效中，不能終止', 'wrong_state');
-
-/** 通過身分與角色的檢查，只差案件狀態。這兩個原因在 decideAccess 都排在角色與成員檢查之後。 */
-const STATE_DENIALS: readonly string[] = ['state_not_allowed', 'case_closed_read_only'];
 
 /** 已通過授權（或只差案件狀態）的人：先看請求格式，再看狀態。 */
 function stateDenialResponse(parsed: ParsedTerminateReason): Response {
@@ -47,37 +42,22 @@ export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   // 營運者脈絡不是案件成員
   if (rc.kind === 'operator') return caseNotFound();
 
-  // 組織脈絡先在自己的組織判斷：受託人的管理員直接寫。委託人（屋主組織的成員）通過但不是主辦組織成員，改走 withCaseMemberTx
-  if (rc.kind === 'org') {
-    const holder: { member: boolean } = { member: false };
-    const first = await inOrgTxAs(async (tx, org) => {
-      const check = await checkAccess(tx, 'mandate.terminate', { type: 'case', id: caseId });
-      if (!check.allowed) {
-        return STATE_DENIALS.includes(check.forbidden.reason) ? stateDenialResponse(parsed) : forbiddenResponse(check.forbidden);
-      }
-      if (check.grant.via !== 'host_org') {
-        holder.member = true;
-        return jsonOk({ ok: true });
-      }
+  // 兩條路徑的授權與寫入骨架在 writeAsHostOrMember。這裡只決定 by 與請求格式的回應
+  const outcome = await writeAsHostOrMember<Response>(rc, {
+    action: 'mandate.terminate',
+    caseId,
+    host: async (tx) => {
       if (!parsed.ok) return jsonError(400, parsed.message);
-      return terminateResponse(await terminateMandate(tx, caseId, { reason: parsed.reason, actorPartyId: org.partyId, by: 'host_org' }));
-    });
-    if (!holder.member) return first;
-  }
-
-  // 委託人。授權在 withCaseMemberTx 內再做一次，關係與案件狀態都以那一次為準
-  try {
-    return await withCaseMemberTx(rc, { caseId, action: 'mandate.terminate' }, async (tx: CaseMemberTx) => {
+      return terminateResponse(await terminateMandate(tx, caseId, { reason: parsed.reason, actorPartyId: rc.partyId, by: 'host_org' }));
+    },
+    member: async (tx) => {
       if (!parsed.ok) return jsonError(400, parsed.message);
       const by: TerminatedBy = 'mandator';
       return terminateResponse(await terminateMandate(tx, tx.caseId, { reason: parsed.reason, actorPartyId: rc.partyId, by }));
-    });
-  } catch (error) {
-    if (error instanceof Forbidden) {
-      return STATE_DENIALS.includes(error.reason) ? stateDenialResponse(parsed) : forbiddenResponse(error);
-    }
-    throw error;
-  }
+    },
+    stateBlocked: async () => stateDenialResponse(parsed),
+  });
+  return outcome.kind === 'done' ? outcome.value : caseNotFound();
 }
 
 function terminateResponse(result: Awaited<ReturnType<typeof terminateMandate>>): Response {
