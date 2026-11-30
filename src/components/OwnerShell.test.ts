@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { createElement } from 'react';
+import { createElement, type ComponentType, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { App as AntApp } from 'antd';
 import { describe, expect, it, vi } from 'vitest';
@@ -16,8 +16,11 @@ vi.mock('next/navigation', () => ({
 
 const session: OwnerSession = { partyId: 'party-1', ownerOrgId: 'org-1', displayName: '王先生' };
 
+// children 在 OwnerShell 的型別是必填的 prop，createElement 的第三個引數傳不進去，所以轉成 children 可省略的型別
+const Shell = OwnerShell as ComponentType<{ session: OwnerSession | null; children?: ReactNode }>;
+
 const html = (owner: OwnerSession | null) =>
-  renderToStaticMarkup(createElement(AntApp, null, createElement(OwnerShell, { session: owner, children: createElement('p', null, '頁面內容') })));
+  renderToStaticMarkup(createElement(AntApp, null, createElement(Shell, { session: owner }, createElement('p', null, '頁面內容'))));
 
 describe('OwnerShell 的選單列', () => {
   it('選單只有一項（資產總覽）：不畫選單列，品牌與頁面內容仍在', () => {
