@@ -165,6 +165,3 @@ export function registrationsTabLabel(count: number): string {
 /** 兩個分頁的空狀態說明。每一段只描述自己的申請與物件。 */
 export const PROPERTIES_EMPTY_TEXT = '尚無物件。登錄申請通過平台核對後，才會成為物件，就能建立案件。';
 export const REGISTRATIONS_EMPTY_TEXT = '沒有登錄申請。登錄物件時會先送出登錄申請，平台核對文件通過後，才會成為物件。';
-/** 兩個分頁上方各一句說明。 */
-export const PROPERTIES_TAB_INTRO = '已成立的物件。登錄申請通過平台核對後，會出現在這裡。';
-export const REGISTRATIONS_TAB_INTRO = '還在申請階段的登錄。平台核對文件通過後，申請才會成為物件。';

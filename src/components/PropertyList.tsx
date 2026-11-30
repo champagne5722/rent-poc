@@ -23,7 +23,7 @@ import {
   selectPropertyGroups,
   type PropertyListFilter,
 } from '@/lib/properties/group-list';
-import { PROPERTIES_EMPTY_TEXT, PROPERTIES_TAB_INTRO } from '@/lib/properties/registration-display';
+import { PROPERTIES_EMPTY_TEXT } from '@/lib/properties/registration-display';
 import { isSourceLocked, masterLeaseRequestId, SOURCE_LOCKED_NOTE } from '@/lib/properties/source-display';
 import { unitShortText } from '@/lib/properties/unit-display';
 import { statusPresentation } from '@/lib/status-presentation';
@@ -150,8 +150,9 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
 
   return (
     <ListPage<PropertyGroup, PropertyListFilter['stage']>
-      intro={PROPERTIES_TAB_INTRO}
       filter={{
+        // 頁面上方已有「物件」「登錄申請」頁籤，狀態篩選用下拉選單，一頁只留一層切換（MIL-279）
+        statusAs: 'select',
         status: {
           value: filter.stage,
           onChange: (stage) => patchFilter({ stage }),

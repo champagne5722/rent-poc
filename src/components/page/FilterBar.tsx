@@ -1,10 +1,11 @@
 'use client';
 
-import { Button, Flex, Segmented } from 'antd';
+import { Button, Flex, Segmented, Select } from 'antd';
 import type { ReactNode } from 'react';
 
-// 篩選列（MIL-174、ADR-0090）：左側是狀態分段選單（每段帶筆數），右側放其他篩選控制項，有篩選時多一顆「清除篩選」。
-// 只組合 antd 的 Segmented、Button 與 Flex。篩選的狀態由頁面持有，這裡只畫畫面。
+// 篩選列（MIL-174、ADR-0090）：左側是狀態篩選（每項帶筆數），右側放其他篩選控制項，有篩選時多一顆「清除篩選」。
+// 狀態篩選預設是 Segmented。頁面已有頁籤時用 `statusAs="select"` 改成下拉選單，一頁只留一層切換（MIL-279）。
+// 只組合 antd 的 Segmented、Select、Button 與 Flex。篩選的狀態由頁面持有，這裡只畫畫面。
 
 export interface FilterStatusOption<V extends string> {
   value: V;
@@ -19,6 +20,8 @@ export interface FilterBarProps<V extends string = string> {
     options: readonly FilterStatusOption<V>[];
     onChange: (value: V) => void;
   };
+  /** 狀態篩選的呈現方式。預設 segmented。頁面已有頁籤時用 select。 */
+  statusAs?: 'segmented' | 'select';
   /** 其他篩選控制項，例如 Select、DatePicker.RangePicker。 */
   children?: ReactNode;
   /** 目前有沒有任何篩選條件。為 true 時顯示「清除篩選」。 */
@@ -26,18 +29,20 @@ export interface FilterBarProps<V extends string = string> {
   onClear: () => void;
 }
 
-export default function FilterBar<V extends string = string>({ status, children, active, onClear }: FilterBarProps<V>) {
+export default function FilterBar<V extends string = string>({ status, statusAs = 'segmented', children, active, onClear }: FilterBarProps<V>) {
+  const options = status?.options.map((o) => ({
+    value: o.value,
+    label: o.count === undefined ? o.label : `${o.label} ${o.count}`,
+  }));
+
   return (
     <Flex justify="space-between" align="center" gap="middle" wrap="wrap">
-      {status ? (
-        <Segmented<V>
-          value={status.value}
-          onChange={status.onChange}
-          options={status.options.map((o) => ({
-            value: o.value,
-            label: o.count === undefined ? o.label : `${o.label} ${o.count}`,
-          }))}
-        />
+      {status && options ? (
+        statusAs === 'select' ? (
+          <Select<V> value={status.value} onChange={status.onChange} options={options} aria-label="狀態" popupMatchSelectWidth={false} />
+        ) : (
+          <Segmented<V> value={status.value} onChange={status.onChange} options={options} />
+        )
       ) : (
         <span />
       )}

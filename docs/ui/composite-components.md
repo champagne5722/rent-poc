@@ -71,7 +71,8 @@
 
 | prop | 型別 | 說明 |
 |---|---|---|
-| `status` | `{ value, options, onChange }` | 狀態分段選單。`options` 的每項有 `value`、`label`、`count` |
+| `status` | `{ value, options, onChange }` | 狀態篩選。`options` 的每項有 `value`、`label`、`count` |
+| `statusAs` | `'segmented' \| 'select'` | 狀態篩選的呈現方式。預設 `segmented`。頁面已有頁籤時必須用 `select`，一頁只留一層切換 |
 | `children` | `ReactNode` | 其他篩選控制項，例如 `Select`、`DatePicker.RangePicker` |
 | `active` | `boolean` | 有任何篩選條件時為 `true`，顯示「清除篩選」 |
 | `onClear` | `() => void` | 按下「清除篩選」時呼叫，必須把所有條件還原 |
@@ -134,7 +135,7 @@ export default function Loading() {
 規則：
 
 - 載入中必須顯示骨架畫面，不整頁轉圈。
-- 骨架的版面與 `ListPage` 對齊：頁首、篩選列、八列表格。
+- 骨架的版面與 `ListPage` 對齊：頁首在容器外，容器（Card）內是篩選列與八列表格。
 
 何時不用：詳情頁。詳情頁用 `DetailPageSkeleton`。
 
@@ -151,6 +152,10 @@ export default function Loading() {
 
 版型固定的行為：
 
+- 頁首在容器外。工具列（篩選與搜尋）、表格、空狀態、分頁在同一張不加標題的 `Card` 內。頁面層不再自己包卡片。
+- 沒有 `intro` 欄位，不放常駐說明。說明只放空狀態的 `description`、欄位旁的一句提示，或動作前必須知道的限制（用 `Alert`）。
+- 空狀態的動作與頁首的 primary 相同時，呼叫端把空狀態那顆改成 default。「清除篩選」一律是 default。
+- 頁面有頁籤時，每個頁籤各放一個 `ListPage`（省略 `header`），巢狀的展開列表格留在同一個容器內。
 - 表格 `size="middle"`。
 - 操作欄放最右，用文字連結（`Button type="link" size="small"`），不用有邊框的按鈕群。1440 寬、側欄展開時，欄位不必橫向捲動；窄於表格最小寬度時，操作欄固定在右側。
 - 分頁每頁 `LIST_PAGE_SIZE` 筆（20），不顯示筆數切換，只有一頁時隱藏，並顯示「共 N 筆」。

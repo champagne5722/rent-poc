@@ -100,7 +100,6 @@ export function PracticeRequestList({ requests, canCreate, proxyRequests }: Prac
       },
     },
   ];
-  const intro = '產生連結後，自己把連結或 QR code 交給屋主。屋主登入、確認並送出後，申請會變成待業者接受。';
   return (
     <ListPage<PracticeMandateRequest>
       header={{
@@ -112,11 +111,11 @@ export function PracticeRequestList({ requests, canCreate, proxyRequests }: Prac
           </>
         ),
       }}
-      intro={createProxy ? `${intro}${PROXY_TEXT.listIntro}` : intro}
       table={{ rowKey: 'id', dataSource: requests, columns, scroll: { x: 'max-content' } }}
       empty={{
         description: canCreate ? '還沒有申請。產生申請連結，交給屋主。' : '還沒有申請。貴公司需要先通過代管業或包租業的核對，才能產生申請連結。',
-        action: create,
+        // 頁首已有 primary「產生申請連結」，空狀態的同一個動作用 default
+        action: <Button onClick={() => router.push('/requests/new')}>產生申請連結</Button>,
       }}
     />
   );
@@ -134,7 +133,6 @@ export function OwnerRequestList({ requests }: { requests: OwnerMandateRequest[]
   return (
     <ListPage<OwnerMandateRequest>
       header={{ title: '申請列表' }}
-      intro="這裡列出你用業者的連結開啟過的申請。業者不會因為你打開連結而收到任何通知，送出申請後才會。"
       table={{ rowKey: 'id', dataSource: requests, columns, scroll: { x: 'max-content' } }}
       empty={{ description: '還沒有申請。業者給你連結後，用連結登入，申請會出現在這裡。' }}
     />
