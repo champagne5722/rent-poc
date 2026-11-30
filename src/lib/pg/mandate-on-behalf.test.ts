@@ -11,7 +11,8 @@ import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 //   1. registry.on_behalf_mandate：代操作事實的資料來源。逐條驗證「為什麼是零列」。
 //   2. 業者新增的分租單位列入清單，清單與案件的目前合約在申請完成之後凍結。
 //   3. 業者修改自己建的分租單位列：內容欄位能改，來源欄位與其他有來源的列不能改。
-//   4. registry.notify_mandate_ended：只通知一次，只寫屋主組織，別人呼叫零效果。
+//   4. registry.notify_mandate_ended：只通知一次，只寫屋主組織，別人呼叫零效果。標題不提移交（#252，migration 0135）。
+//   5. registry.notify_mandator_fill_contact：業者擬好委託管理合約草稿，委託人三項資料還沒填，通知屋主一次。代辦帳號不通知（#252）。
 
 let testDb: TestDb;
 let db: PGliteInterface;
@@ -483,8 +484,12 @@ describe('notify_mandate_ended：只通知屋主一次', () => {
     expect(await notify(asPractice, m.mandateCase)).toBe('notified');
     const notices = await ownerNotices();
     expect(notices).toEqual([
-      { kind: 'mandate.ended', recipient_party_id: ownerParty, link_path: `/owner/cases/${m.mandateCase}`, title: '委託管理已結束，請安排移交或自行管理' },
+      { kind: 'mandate.ended', recipient_party_id: ownerParty, link_path: `/owner/cases/${m.mandateCase}`, title: '委託管理已結束' },
     ]);
+    // 標題與本文都不提移交，本文指向「結束此案件」（#252）
+    const texts = await asOwnerOrg(async (tx) => (await tx.query<{ title: string; body: string }>(`SELECT title, body FROM org.notifications WHERE kind = 'mandate.ended'`)).rows);
+    expect(texts.map((t) => t.title + t.body).join('')).not.toContain('移交');
+    expect(texts[0].body).toContain('結束此案件');
     // 同一個案件只通知一次
     expect(await notify(asPractice, m.mandateCase)).toBe('already_notified');
     expect(await ownerNotices()).toHaveLength(1);
@@ -510,6 +515,140 @@ describe('notify_mandate_ended：只通知屋主一次', () => {
   it('沒有組織脈絡：42501', async () => {
     const m = await ended('terminated');
     const e = await failure(() => withTx({ kind: 'party', partyId: practiceParty }, (tx) => tx.query('SELECT * FROM registry.notify_mandate_ended($1, $2)', [m.mandateCase, newUlid()])));
+    expect(e?.code).toBe('42501');
+  });
+});
+
+describe('notify_mandator_fill_contact：擬約後通知屋主填三項資料（#252）', () => {
+  const notify = (run: <T>(fn: (tx: OrgTx) => Promise<T>) => Promise<T>, caseId: string) =>
+    run(async (tx) => (await tx.query<{ outcome: string }>('SELECT outcome FROM registry.notify_mandator_fill_contact($1, $2)', [caseId, newUlid()])).rows[0].outcome);
+  const fillNotices = () =>
+    asOwnerOrg(async (tx) =>
+      (await tx.query<{ recipient_party_id: string | null; link_path: string; title: string; body: string }>(
+        `SELECT recipient_party_id, link_path, title, body FROM org.notifications WHERE kind = 'mandate.fill_contact'`,
+      )).rows,
+    );
+  /** 把案件目前合約的 mandatorContact 直接寫成指定的值（業者看不到屋主填的值，測試用 app_owner 寫）。 */
+  async function setContact(caseId: string, contact: Record<string, string>) {
+    await owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [practiceOrg]);
+      try {
+        await db.query(
+          `UPDATE org.contracts SET fields = jsonb_build_object('mandatorContact', $2::jsonb)
+            WHERE id = (SELECT current_contract_id FROM org.cases WHERE id = $1)`,
+          [caseId, JSON.stringify(contact)],
+        );
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
+  }
+  const FILLED = { registeredAddress: '台北市某路 1 號', mailingAddress: '台北市某路 1 號', phone: '0912345678' };
+
+  it('三項還沒填：通知寫進屋主組織，收件人是送出申請的人，連到案件頁，內容固定', async () => {
+    const m = await seedMandate();
+    expect(await notify(asPractice, m.mandateCase)).toBe('notified');
+    const notices = await fillNotices();
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ recipient_party_id: ownerParty, link_path: `/owner/cases/${m.mandateCase}`, title: '請填寫委託人資料' });
+    // 本文固定，不含姓名、地址與電話，也不提移交
+    expect(notices[0].body).toContain('戶籍地址');
+    expect(notices[0].body).not.toContain('移交');
+    // 業者自己的組織沒有被寫入通知
+    expect(await asPractice(async (tx) => (await tx.query(`SELECT 1 FROM org.notifications WHERE kind = 'mandate.fill_contact'`)).rows)).toEqual([]);
+  });
+
+  it('只填了兩項也算沒填完：通知', async () => {
+    const m = await seedMandate();
+    await setContact(m.mandateCase, { registeredAddress: '台北市某路 1 號', mailingAddress: '', phone: '0912345678' });
+    expect(await notify(asPractice, m.mandateCase)).toBe('notified');
+  });
+
+  it('同一份合約不重複通知：再呼叫回 already_notified，屋主只有一則', async () => {
+    const m = await seedMandate();
+    expect(await notify(asPractice, m.mandateCase)).toBe('notified');
+    expect(await notify(asPractice, m.mandateCase)).toBe('already_notified');
+    expect(await notify(asPractice, m.mandateCase)).toBe('already_notified');
+    expect(await fillNotices()).toHaveLength(1);
+  });
+
+  it('屋主已讀之後再呼叫，仍不重發', async () => {
+    const m = await seedMandate();
+    expect(await notify(asPractice, m.mandateCase)).toBe('notified');
+    await asOwnerOrg((tx) => tx.query(`UPDATE org.notifications SET read_at = now(), read_by_party_id = $1 WHERE kind = 'mandate.fill_contact'`, [ownerParty]));
+    expect(await notify(asPractice, m.mandateCase)).toBe('already_notified');
+    expect(await fillNotices()).toHaveLength(1);
+  });
+
+  it('資料庫的唯一鍵擋住同一個案件的第二則（不靠函式的檢查）', async () => {
+    const m = await seedMandate();
+    expect(await notify(asPractice, m.mandateCase)).toBe('notified');
+    const e = await failure(() =>
+      asOwnerOrg((tx) =>
+        tx.query(
+          `INSERT INTO org.notifications (id, org_id, kind, title, body, link_path) VALUES ($1, $2, 'mandate.fill_contact', 't', 'b', $3)`,
+          [newUlid(), ownerOrg, `/owner/cases/${m.mandateCase}`],
+        ),
+      ),
+    );
+    expect(e?.code).toBe('23505');
+  });
+
+  it('三項都已填：not_needed，不寫通知', async () => {
+    const m = await seedMandate();
+    await setContact(m.mandateCase, FILLED);
+    expect(await notify(asPractice, m.mandateCase)).toBe('not_needed');
+    expect(await fillNotices()).toEqual([]);
+  });
+
+  it('代辦申請的屋主沒有能登入的帳號：proxy_owner，不寫通知', async () => {
+    const m = await seedMandate();
+    await owner(async () => {
+      await db.query(`UPDATE registry.mandate_requests SET proxy_owner = '{"name":"陳先生"}'::jsonb WHERE id = $1`, [m.requestId]);
+    });
+    expect(await notify(asPractice, m.mandateCase)).toBe('proxy_owner');
+    expect(await fillNotices()).toEqual([]);
+  });
+
+  it('合約已送簽（不是草稿）：not_needed，不寫通知', async () => {
+    const m = await seedMandate();
+    await owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [practiceOrg]);
+      try {
+        await db.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [m.contractId]);
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
+    expect(await notify(asPractice, m.mandateCase)).toBe('not_needed');
+    expect(await fillNotices()).toEqual([]);
+  });
+
+  it('申請沒有記錄送出者的舊申請：收件人是空值，屋主組織的成員都看得到', async () => {
+    const unit = await seedUnit();
+    const requestId = await seedRequest('accepted', [unit.unitId], { contractSent: true, submittedBy: null });
+    const caseId = await seedCase(requestId, unit.unitId, { caseKind: 'management' });
+    expect(await notify(asPractice, caseId)).toBe('notified');
+    expect((await fillNotices()).map((n) => n.recipient_party_id)).toEqual([null]);
+  });
+
+  it('別的業者、屋主、不存在的案件：not_found，不寫通知', async () => {
+    const m = await seedMandate();
+    expect(await notify(asRival, m.mandateCase)).toBe('not_found');
+    expect(await notify(asOwnerOrg, m.mandateCase)).toBe('not_found');
+    expect(await notify(asPractice, newUlid())).toBe('not_found');
+    expect(await fillNotices()).toEqual([]);
+  });
+
+  it('不是委託管理案件（代管租賃案件）：not_found', async () => {
+    const m = await seedMandate();
+    expect(await notify(asPractice, m.leaseCase)).toBe('not_found');
+    expect(await fillNotices()).toEqual([]);
+  });
+
+  it('沒有組織脈絡：42501', async () => {
+    const m = await seedMandate();
+    const e = await failure(() => withTx({ kind: 'party', partyId: practiceParty }, (tx) => tx.query('SELECT * FROM registry.notify_mandator_fill_contact($1, $2)', [m.mandateCase, newUlid()])));
     expect(e?.code).toBe('42501');
   });
 });

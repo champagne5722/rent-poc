@@ -54,6 +54,7 @@ export {
 export { withCaseMemberTx, type CaseMemberAccess, type CaseMemberTarget, type CaseMemberTx } from './member-tx';
 export { closeMandataryMembers, endMandate, type MandateEndResult } from './mandate-end';
 export { expireMandateCase } from './mandate-expiry';
+export { notifyMandatorToFillContact, type MandatorFillNoticeOutcome } from './mandator-fill-notice';
 export { hasValidMandate, releaseCase, type ReleaseCaseResult, type ReleasedBy } from './case-release';
 export {
   hasSubleaseInProgress,
