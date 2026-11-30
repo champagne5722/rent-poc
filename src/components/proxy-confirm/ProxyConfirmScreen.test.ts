@@ -33,6 +33,8 @@ const handlers: ScreenHandlers = {
   onSubmitDecline: () => undefined,
   onBack: () => undefined,
   onReload: () => undefined,
+  onContactChange: () => undefined,
+  onSubmitContact: () => undefined,
 };
 
 const render = (state: ScreenState) => renderToStaticMarkup(createElement(ProxyConfirmScreen, { state, handlers }));
@@ -45,6 +47,8 @@ const ready = (extra: Partial<Extract<ScreenState, { phase: 'ready' }>> = {}): S
   submitting: false,
   error: null,
   updated: false,
+  contact: { registeredAddress: '', mailingAddress: '', phone: '' },
+  contactErrors: {},
   ...extra,
 });
 
@@ -263,7 +267,7 @@ describe('送出後', () => {
     const html = render({ phase: 'done', outcome: 'declined' });
     expect(html).toContain('已記錄你的否認');
     expect(html).not.toContain('已記錄你的確認');
-    expect(DONE_TITLES).toEqual({ confirmed: '已記錄你的確認', declined: '已記錄你的否認' });
+    expect(DONE_TITLES).toEqual({ confirmed: '已記錄你的確認', declined: '已記錄你的否認', filled: '已記錄你的聯絡資料' });
   });
 });
 
@@ -378,5 +382,51 @@ describe('原始碼的守門', () => {
 
   it('畫面文字不寫「電子簽署」', () => {
     for (const { file, text } of sources) expect(code(text), file).not.toMatch(/電子簽署/);
+  });
+});
+
+describe('屋主填三項（MIL-265）', () => {
+  it('委託管理申請：確認之前顯示戶籍地址、通訊地址與聯絡電話三個欄位，業者名稱在說明裡', () => {
+    const html = render(ready());
+    expect(html).toContain('你的聯絡資料');
+    for (const label of ['戶籍地址', '通訊地址', '聯絡電話']) expect(html).toContain(label);
+    expect(html).toContain(`${PRACTICE}看得到你填的這三項`);
+  });
+
+  it('欄位的錯誤顯示在欄位下，值保留', () => {
+    const html = render(ready({ contact: { registeredAddress: '台北市某路 1 號', mailingAddress: '', phone: 'abc' }, contactErrors: { phone: '聯絡電話格式有誤' } }));
+    expect(html).toContain('聯絡電話格式有誤');
+    expect(html).toContain('台北市某路 1 號');
+  });
+
+  it('住宅包租申請沒有這三個欄位', () => {
+    const html = render(ready({ view: { ...VIEW, kind: 'master_lease' } }));
+    expect(html).not.toContain('你的聯絡資料');
+    expect(html).not.toContain('戶籍地址');
+  });
+
+  it('否認的第二步不顯示三個欄位', () => {
+    expect(render(ready({ step: 'decline' }))).not.toContain('你的聯絡資料');
+  });
+
+  it('補填頁：只有三個欄位與送出按鈕，沒有確認與否認，沒有告知', () => {
+    const html = render({
+      phase: 'contact',
+      view: { kind_label: '委託管理申請', practice: { name: PRACTICE, tax_id: '12345678' }, owner_name: '林屋主', property_address: null },
+      contact: { registeredAddress: '', mailingAddress: '', phone: '' },
+      contactErrors: {},
+      submitting: false,
+      error: null,
+    });
+    expect(html).toContain('補填聯絡資料');
+    for (const label of ['戶籍地址', '通訊地址', '聯絡電話']) expect(html).toContain(label);
+    expect(html).toContain('>送出<');
+    expect(html).not.toContain('>確認<');
+    expect(html).not.toContain('>否認<');
+    expect(html).not.toContain('個人資料告知');
+  });
+
+  it('補填完成的畫面', () => {
+    expect(render({ phase: 'done', outcome: 'filled' })).toContain('已記錄你的聯絡資料');
   });
 });

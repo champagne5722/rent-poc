@@ -88,6 +88,21 @@ export const PROXY_REQUEST_TEXT = {
   reissueDialogBody: '重發後，舊連結立刻失效。新連結只顯示一次。',
   reissueDialogSubmit: '重發連結',
   dialogCancel: '先不要',
+
+  // 請屋主補填戶籍地址、通訊地址與聯絡電話（MIL-265）。屋主確認時沒填的舊申請用這個出口。
+  infoOwnerContact: '屋主聯絡資料',
+  ownerContactFilled: '屋主已填寫',
+  ownerContactMissing: '屋主還沒填寫',
+  ownerContactClosed: '屋主沒有填寫，申請已結束或合約已送出',
+  contactSectionDescription: '委託管理合約必須記載屋主的戶籍地址、通訊地址與聯絡電話。這三項只由屋主自己填，業者不能代填。',
+  contactButton: '請屋主補填',
+  contactDialogTitle: '請屋主補填聯絡資料？',
+  contactDialogBody: '產生補填連結後，自己把連結交給屋主。屋主只填三項，不用重新確認。再產生一次，舊的補填連結立刻失效。新連結只顯示一次。',
+  contactDialogSubmit: '產生補填連結',
+  contactLinkSectionTitle: '補填連結',
+  contactLinkSectionDescription: '屋主打開連結，只填戶籍地址、通訊地址與聯絡電話。填完後連結立刻失效。平台不寄信，請自己把連結交給屋主。',
+  contactListLink: '屋主聯絡資料',
+  contactListLinkAria: (ownerName: string) => `查看代辦申請「${ownerName}」的屋主聯絡資料`,
   revoked: '連結已作廢',
   actionFailed: '操作失敗，請稍後再試',
 

@@ -56,3 +56,9 @@ status: accepted
   - 補送：計時器 `proxy_resubmit` 逐組織掃描。只處理屋主已確認、沒有否認、沒有失效、謄本沒有轉不成、物件已成立的申請。在代辦帳號的組織脈絡呼叫既有的送出函式，送出函式與它的閘一行都沒有改。稽核事件 `request.proxy_submit` 寫在代辦帳號的鏈，行為者是系統。不寄信。
   - 線上簽署的擋：簽署人的 email 是保留網域時，合約與點交證明都不能線上送簽，固定錯誤碼 `proxy_owner_online_sign_unavailable`。紙本簽署不受影響。點交證明的出口是業者記錄系統外完成（MIL-254）。
   - 轉租通知：`isMailableOwnerEmail` 對保留網域回 false，通知走系統外的書面通知（MIL-259），提醒的排程不寄信。
+- 委託人的聯絡資料（MIL-265，migration 0133）：
+  - 委託管理合約送簽前，檢查要求委託人的戶籍地址、通訊地址與聯絡電話。代辦帳號沒有人能登入，業者也不得代填，所以由屋主在確認頁自己填。
+  - 三項在確認的同一個交易寫入 `registry.mandate_requests.proxy_owner_contact`。只有委託管理申請蒐集，住宅包租申請不蒐集。
+  - 業者擬約與送簽前，平台把三項帶入合約的 `fields.mandatorContact`，與委託人本人登入填寫的是同一個欄位。送簽前的檢查不變。
+  - 已確認但缺三項的舊申請：業者產生補填連結（`POST /api/proxy-requests/[id]/contact-link`），屋主打開連結只填三項，不重新確認。補填連結 7 天有效，只能用一次，合約送出之後不能再補。
+  - 申請到期時，`registry.expire_mandate_requests` 一併清掉三項。

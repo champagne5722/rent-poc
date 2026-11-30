@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PROXY_DRAFT_INVALID_MESSAGE, PROXY_LINK_INVALID_MESSAGE, PROXY_STORE_UNAVAILABLE_MESSAGE } from '@/lib/proxy-requests/texts';
-import { loadProxyConfirmation, parseView, proxyConfirmPath, submitProxyAnswer, type ProxyConfirmView } from './api';
+import { loadProxyConfirmation, parseView, proxyConfirmPath, submitProxyAnswer, submitProxyContact, type ProxyConfirmView } from './api';
 import { apiData } from './fixtures';
 import { NETWORK_FAILED_MESSAGE } from './texts';
 
@@ -158,5 +158,47 @@ describe('否認', () => {
   it('404：連結已失效，回無效', async () => {
     stubFetch(() => json({ error: PROXY_LINK_INVALID_MESSAGE }, 404));
     expect(await submitProxyAnswer(CODE, VIEW, 'declined')).toEqual({ kind: 'invalid', message: PROXY_LINK_INVALID_MESSAGE });
+  });
+});
+
+describe('屋主填三項（MIL-265）', () => {
+  const CONTACT = { registeredAddress: '台北市某路 1 號', mailingAddress: '台北市某路 2 號', phone: '0912-345-678' };
+
+  it('確認時帶 mandatorContact', async () => {
+    const calls = stubFetch(() => json({ data: { outcome: 'confirmed' } }));
+    await submitProxyAnswer(CODE, VIEW, 'confirmed', CONTACT);
+    expect(JSON.parse(String(calls[0].init?.body)).mandatorContact).toEqual(CONTACT);
+    await submitProxyAnswer(CODE, VIEW, 'confirmed');
+    expect(JSON.parse(String(calls[1].init?.body))).not.toHaveProperty('mandatorContact');
+  });
+
+  it('確認連結 404 時再讀補填連結，讀到就回補填頁的資料', async () => {
+    const calls = stubFetch((call) =>
+      call.url.endsWith('/contact')
+        ? json({ data: { kind: 'management', kind_label: '委託管理申請', practice: { name: '北辰租賃', tax_id: '12345678' }, owner_name: '林屋主', property_address: null } })
+        : json({ error: '連結無效' }, 404),
+    );
+    const load = await loadProxyConfirmation(CODE);
+    expect(load).toMatchObject({ kind: 'contact', view: { owner_name: '林屋主', property_address: null } });
+    expect(calls.map((c) => c.url)).toEqual([`/api/proxy-confirm/${CODE}`, `/api/proxy-confirm/${CODE}/contact`]);
+  });
+
+  it('兩個連結都 404 才算無效', async () => {
+    stubFetch(() => json({ error: '連結無效' }, 404));
+    expect(await loadProxyConfirmation(CODE)).toEqual({ kind: 'invalid', message: '連結無效' });
+  });
+
+  it('補填：POST contact，本文只有三項，成功回 done', async () => {
+    const calls = stubFetch(() => json({ data: { outcome: 'filled' } }));
+    expect(await submitProxyContact(CODE, CONTACT)).toEqual({ kind: 'done' });
+    expect(calls[0].url).toBe(`/api/proxy-confirm/${CODE}/contact`);
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual(CONTACT);
+  });
+
+  it('補填：404 回無效，400 與網路錯誤可以再按一次', async () => {
+    stubFetch(() => json({ error: '連結無效' }, 404));
+    expect(await submitProxyContact(CODE, CONTACT)).toEqual({ kind: 'invalid', message: '連結無效' });
+    stubFetch(() => json({ error: '聯絡電話格式有誤' }, 400));
+    expect(await submitProxyContact(CODE, CONTACT)).toEqual({ kind: 'retry', message: '聯絡電話格式有誤' });
   });
 });

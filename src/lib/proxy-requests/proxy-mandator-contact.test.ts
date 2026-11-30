@@ -8,11 +8,17 @@ import { statusAnnexPageMap } from '@/lib/status-annex/server';
 import { getContract as loadContract } from '../contracts';
 import { getMandateItems as loadMandateItems } from '../mandate-schedule/repository';
 import { actAsAccount, json, verifiedPractice, setupPracticeKit, type Account, type PracticeKit } from '../mandate-requests/test-kit';
+import { hashProxyCode } from './code';
 import { withTx } from '../pg/database';
 import { defaultManagementStatusAnnex } from '../status-annex';
 import type { SignatureField } from '../types';
-import { proxyManagementDraft } from './proxy-management-kit';
-import { OWNER_CONTACT, idCtx } from './test-kit';
+import { POST as postContactLink } from '@/app/api/proxy-requests/[id]/contact-link/route';
+import { GET as getProxyOne } from '@/app/api/proxy-requests/[id]/route';
+import { GET as getContactView, POST as postContactFill } from '@/app/api/proxy-confirm/[code]/contact/route';
+import { GET as getConfirmView } from '@/app/api/proxy-confirm/[code]/route';
+import { jsonRequest } from '../mandate-requests/test-kit';
+import { confirmRequest, createManagementDraft, proxyManagementDraft, proxyToAccepted } from './proxy-management-kit';
+import { confirmBody, codeCtx, createProxy, OWNER_CONTACT, idCtx, requestRow, shape } from './test-kit';
 
 // MIL-265：代辦申請走委託管理時，合約送得出去。
 // 屋主在確認頁自己填戶籍地址、通訊地址與聯絡電話。這三項沒有人能登入填寫，業者也不能代填。
@@ -103,4 +109,203 @@ describe('代辦申請走委託管理：屋主在確認頁填三項，合約送�
     expect(after.status).not.toBe('draft');
     expect(after.fields.mandatorContact).toEqual(OWNER_CONTACT);
   }, 60_000);
+});
+
+describe('屋主確認時的三項', () => {
+  it('委託管理申請沒帶三項：回 400，連結仍然有效，什麼都沒建立', async () => {
+    const p = await createProxy(practice);
+    const { mandatorContact: omitted, ...withoutContact } = confirmBody();
+    expect(omitted).toBeDefined();
+    const res = await confirmRequest(p.code, withoutContact);
+    expect(res.status).toBe(400);
+    expect((await json(res)).error).toBe('請填寫戶籍地址、通訊地址與聯絡電話');
+    expect(await pk.registry('SELECT 1 FROM registry.proxy_owners')).toEqual([]);
+    expect((await requestRow(pk, p.id)).proxy_confirmed_at).toBeNull();
+    // 連結仍然有效，補上三項就能確認
+    expect((await confirmRequest(p.code)).status).toBe(200);
+    expect((await requestRow(pk, p.id)).proxy_owner_contact).toEqual(OWNER_CONTACT);
+  });
+
+  it('三項不合格：回 400，什麼都沒建立。規則與委託人本人登入填寫相同', async () => {
+    const p = await createProxy(practice);
+    for (const bad of [
+      { ...OWNER_CONTACT, phone: 'abc' },
+      { ...OWNER_CONTACT, registeredAddress: '   ' },
+      { ...OWNER_CONTACT, mailingAddress: '路'.repeat(201) },
+      { registeredAddress: OWNER_CONTACT.registeredAddress },
+    ]) {
+      expect((await confirmRequest(p.code, { ...confirmBody(), mandatorContact: bad })).status).toBe(400);
+    }
+    expect(await pk.registry('SELECT 1 FROM registry.proxy_owners')).toEqual([]);
+  });
+
+  it('前後空白去掉，多的鍵丟掉', async () => {
+    const p = await createProxy(practice);
+    const body = { ...confirmBody(), mandatorContact: { registeredAddress: '  戶籍  ', mailingAddress: ' 通訊 ', phone: ' 02-2345-6789 ', extra: 'x' } };
+    expect((await confirmRequest(p.code, body)).status).toBe(200);
+    expect((await requestRow(pk, p.id)).proxy_owner_contact).toEqual({ registeredAddress: '戶籍', mailingAddress: '通訊', phone: '02-2345-6789' });
+  });
+
+  it('住宅包租申請不蒐集三項：沒帶也能確認，帶了也丟掉', async () => {
+    const a = await createProxy(practice, { body: { kind: 'master_lease' } });
+    const { mandatorContact: omitted, ...withoutContact } = confirmBody();
+    expect(omitted).toBeDefined();
+    expect((await confirmRequest(a.code, withoutContact)).status).toBe(200);
+    expect((await requestRow(pk, a.id)).proxy_owner_contact).toBeNull();
+    const b = await createProxy(practice, { body: { kind: 'master_lease' } });
+    expect((await confirmRequest(b.code)).status).toBe(200);
+    expect((await requestRow(pk, b.id)).proxy_owner_contact).toBeNull();
+  });
+
+  it('業者讀申請只看到填了沒有，讀不到內容', async () => {
+    const p = await createProxy(practice);
+    expect((await confirmRequest(p.code)).status).toBe(200);
+    actAsAccount(practice, 'practice');
+    const detail = await json(await getProxyOne(jsonRequest('/x', 'GET') as never, idCtx(p.id)));
+    expect(detail.data.owner_contact).toBe('filled');
+    expect(JSON.stringify(detail)).not.toContain(OWNER_CONTACT.phone);
+    expect(JSON.stringify(detail)).not.toContain(OWNER_CONTACT.registeredAddress);
+  });
+});
+
+describe('業者不能代填', () => {
+  it('業者存檔帶三項沒有用', async () => {
+    const { contractId } = await proxyManagementDraft(pk, practice);
+    actAsAccount(practice, 'practice');
+    const tampered = { fields: { mandatorContact: { registeredAddress: '業者偷填', mailingAddress: '業者偷填', phone: '0000000' } } };
+    expect((await putContract(req('PUT', tampered), ctx(contractId))).status).toBe(200);
+    const stored = (await json(await getContract(req('GET'), ctx(contractId)))).data.fields;
+    expect(stored.mandatorContact).toEqual(OWNER_CONTACT);
+    // 資料庫裡的值沒有變
+    const rows = await pk.registry<{ proxy_owner_contact: unknown }>(`SELECT proxy_owner_contact FROM registry.mandate_requests WHERE proxy_owner IS NOT NULL`);
+    expect(rows[0].proxy_owner_contact).toEqual(OWNER_CONTACT);
+  });
+});
+
+describe('已確認但缺三項的舊申請：業者請屋主補填', () => {
+  /** 舊申請：確認時沒有三項。用 app_owner 把欄位清空，模擬 MIL-265 之前確認的申請。 */
+  async function legacyConfirmed(options: { toDraft: boolean }) {
+    const p = await createProxy(practice);
+    expect((await confirmRequest(p.code)).status).toBe(200);
+    await pk.registry(`UPDATE registry.mandate_requests SET proxy_owner_contact = NULL WHERE id = $1`, [p.id]);
+    if (!options.toDraft) return { p, contractId: null as string | null };
+    await proxyToAccepted(pk, practice, p);
+    const draft = await createManagementDraft(practice, p.id);
+    return { p, contractId: draft.contractId as string | null };
+  }
+  const issue = async (id: string, account: Account = practice) => {
+    actAsAccount(account, 'practice');
+    return postContactLink(jsonRequest('/x', 'POST') as never, idCtx(id));
+  };
+  const codeOf = async (res: Response) => ((await json(res)).data.link_path as string).replace('/proxy-confirm/', '');
+  const viewContact = (code: string) => getContactView(new Request(`http://localhost/api/proxy-confirm/${code}/contact`) as never, codeCtx(code));
+  const fill = (code: string, body: unknown = OWNER_CONTACT) =>
+    postContactFill(
+      new Request(`http://localhost/api/proxy-confirm/${code}/contact`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }) as never,
+      codeCtx(code),
+    );
+  const statusOf = async (id: string) => {
+    actAsAccount(practice, 'practice');
+    return (await json(await getProxyOne(jsonRequest('/x', 'GET') as never, idCtx(id)))).data.owner_contact as string;
+  };
+
+  it('業者看到缺三項、產生補填連結，屋主只填三項，合約草稿帶入，送簽通過', async () => {
+    const { p, contractId } = await legacyConfirmed({ toDraft: true });
+    expect(await statusOf(p.id)).toBe('missing');
+    // 草稿還沒有三項
+    actAsAccount(practice, 'practice');
+    expect((await json(await getContract(req('GET'), ctx(contractId!)))).data.fields.mandatorContact).toBeUndefined();
+
+    const issued = await issue(p.id);
+    expect(issued.status).toBe(201);
+    const code = await codeOf(issued);
+    // 補填頁：不回已填的三項，不回核對狀態
+    const view = await viewContact(code);
+    expect(view.status).toBe(200);
+    expect(Object.keys((await json(view)).data).sort()).toEqual(['kind', 'kind_label', 'owner_name', 'practice', 'property_address']);
+    // 確認頁讀這個碼回 404：補填連結不能當確認連結
+    expect((await getConfirmView(new Request('http://localhost/x') as never, codeCtx(code))).status).toBe(404);
+
+    expect((await fill(code)).status).toBe(200);
+    expect(await statusOf(p.id)).toBe('filled');
+    // 連結只能用一次
+    expect((await fill(code)).status).toBe(404);
+    expect((await viewContact(code)).status).toBe(404);
+
+    // 業者讀草稿就看得到，不必先存檔，擬約後送簽通過
+    actAsAccount(practice, 'practice');
+    expect((await json(await getContract(req('GET'), ctx(contractId!)))).data.fields.mandatorContact).toEqual(OWNER_CONTACT);
+    await practiceDrafts(contractId!);
+    const sent = await send(req('POST', { method: 'paper' }), ctx(contractId!));
+    expect({ status: sent.status, body: sent.status === 200 ? null : await sent.clone().json() }).toEqual({ status: 200, body: null });
+  }, 60_000);
+
+  it('還沒補填時送簽被擋，原因碼不變', async () => {
+    const { contractId } = await legacyConfirmed({ toDraft: true });
+    await practiceDrafts(contractId!);
+    actAsAccount(practice, 'practice');
+    const blocked = await send(req('POST', { method: 'paper' }), ctx(contractId!));
+    expect(blocked.status).toBe(400);
+    expect((await json(blocked)).code).toBe('mandator_contact_required');
+  }, 60_000);
+
+  it('補填的三項不合格回 400，連結仍然有效', async () => {
+    const { p } = await legacyConfirmed({ toDraft: false });
+    const code = await codeOf(await issue(p.id));
+    expect((await fill(code, { ...OWNER_CONTACT, phone: 'x' })).status).toBe(400);
+    expect((await fill(code, 'not json')).status).toBe(400);
+    expect((await viewContact(code)).status).toBe(200);
+    expect((await fill(code)).status).toBe(200);
+  });
+
+  it('再產生一次補填連結，舊的立刻無效', async () => {
+    const { p } = await legacyConfirmed({ toDraft: false });
+    const first = await codeOf(await issue(p.id));
+    const second = await codeOf(await issue(p.id));
+    expect((await viewContact(first)).status).toBe(404);
+    expect((await viewContact(second)).status).toBe(200);
+  });
+
+  it('無效的碼回應與確認連結的無效回應逐位元相同', async () => {
+    const { p } = await legacyConfirmed({ toDraft: false });
+    const code = await codeOf(await issue(p.id));
+    await fill(code);
+    const baseline = await shape(await getConfirmView(new Request('http://localhost/x') as never, codeCtx('short')));
+    expect(await shape(await viewContact('short'))).toEqual(baseline);
+    expect(await shape(await viewContact(code))).toEqual(baseline);
+    expect(await shape(await fill('short'))).toEqual(baseline);
+    expect(await shape(await fill(code))).toEqual(baseline);
+  });
+
+  it('屋主還沒確認、別的業者、不存在的申請：不能產生補填連結', async () => {
+    const waiting = await createProxy(practice);
+    expect((await issue(waiting.id)).status).toBe(409);
+    const other = await verifiedPractice(pk, 'practice-b@example.com');
+    const { p } = await legacyConfirmed({ toDraft: false });
+    expect((await issue(p.id, other)).status).toBe(404);
+    expect((await issue('01ARZ3NDEKTSV4RRFFQ69G5FAV')).status).toBe(404);
+    expect(await statusOf(waiting.id)).toBe('awaiting');
+  });
+
+  it('合約已送出之後不能再補填', async () => {
+    const { p, contractId } = await legacyConfirmed({ toDraft: true });
+    const code = await codeOf(await issue(p.id));
+    expect((await fill(code)).status).toBe(200);
+    await practiceDrafts(contractId!);
+    actAsAccount(practice, 'practice');
+    expect((await send(req('POST', { method: 'paper' }), ctx(contractId!))).status).toBe(200);
+    expect((await issue(p.id)).status).toBe(409);
+  }, 60_000);
+
+  it('稽核事件寫在業者的鏈，不放三項與碼', async () => {
+    const { p } = await legacyConfirmed({ toDraft: false });
+    const code = await codeOf(await issue(p.id));
+    await fill(code);
+    const events = await withTx({ kind: 'org', orgId: practice.orgId }, (tx) =>
+      tx.query<{ action: string; payload: unknown }>(`SELECT action, payload FROM audit.events WHERE action LIKE 'request.proxy_contact_%' ORDER BY seq`),
+    );
+    expect(events.rows.map((r) => r.action)).toEqual(['request.proxy_contact_link_issue', 'request.proxy_contact_fill']);
+    expect(JSON.stringify(events.rows)).not.toContain(OWNER_CONTACT.phone);
+    expect(JSON.stringify(events.rows)).not.toContain(hashProxyCode(code));
+  });
 });

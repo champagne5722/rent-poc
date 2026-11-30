@@ -50,9 +50,11 @@ export interface ProxyActions {
   recreate: boolean;
   /** 已送出之後，接受與建案件走一般申請的詳情頁 */
   openRequest: boolean;
+  /** 屋主確認了但沒填戶籍地址、通訊地址與聯絡電話（舊申請），而且申請仍然開著：請屋主補填（MIL-265） */
+  contact: boolean;
 }
 
-export function proxyActions(view: Pick<ProxyRequestView, 'stage' | 'status' | 'link_revoked' | 'has_transcript'>): ProxyActions {
+export function proxyActions(view: Pick<ProxyRequestView, 'stage' | 'status' | 'link_revoked' | 'has_transcript' | 'owner_contact'>): ProxyActions {
   const open = proxyLinkIsOpen(view);
   const display = proxyDisplay(view);
   return {
@@ -61,6 +63,7 @@ export function proxyActions(view: Pick<ProxyRequestView, 'stage' | 'status' | '
     revoke: open && view.has_transcript && !view.link_revoked,
     recreate: display === 'check_failed' || display === 'expired',
     openRequest: display === 'submitted',
+    contact: view.owner_contact === 'missing',
   };
 }
 

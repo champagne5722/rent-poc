@@ -1,12 +1,19 @@
 import { Alert, Button, Checkbox, Descriptions, Flex, Typography } from 'antd';
 import { DoneScreen, FailedScreen, focusOnMount, InvalidScreen, LoadingScreen, PublicFrame, touchTargetClass } from '@/components/public-confirm/PublicScreens';
-import type { StandardNotice, ProxyConfirmView } from './api';
+import type { MandatorContact, MandatorContactKey } from '@/lib/mandator-contact-rules';
+import type { ProxyContactView, StandardNotice, ProxyConfirmView } from './api';
+import ProxyContactFields, { type ContactErrors } from './ProxyContactFields';
 import styles from './ProxyConfirmScreen.module.css';
 import {
   BACK_LABEL,
   CONFIRM_BUTTON_LABEL,
   CONFIRM_GATE_HINT,
   CONSENT_INTRO,
+  CONTACT_PAGE_TITLE,
+  CONTACT_SECTION_TITLE,
+  CONTACT_SUBMIT_LABEL,
+  contactIntro,
+  contactPageIntro,
   DECLINE_BUTTON_LABEL,
   DECLINE_STEP_BODY,
   DECLINE_STEP_TITLE,
@@ -47,8 +54,20 @@ export type ScreenState =
       error: AnswerError | null;
       /** 409 之後重新讀取過。顯示提示，請對方從頭再讀一次。 */
       updated: boolean;
+      /** 屋主填的三項（MIL-265）。只有委託管理申請會顯示與送出。 */
+      contact: MandatorContact;
+      contactErrors: ContactErrors;
     }
-  | { phase: 'done'; outcome: 'confirmed' | 'declined' };
+  | {
+      /** 補填頁：屋主已確認過，業者請屋主補填三項（MIL-265）。 */
+      phase: 'contact';
+      view: ProxyContactView;
+      contact: MandatorContact;
+      contactErrors: ContactErrors;
+      submitting: boolean;
+      error: AnswerError | null;
+    }
+  | { phase: 'done'; outcome: 'confirmed' | 'declined' | 'filled' };
 
 export interface ScreenHandlers {
   onConsent: (checked: boolean) => void;
@@ -57,6 +76,8 @@ export interface ScreenHandlers {
   onSubmitDecline: () => void;
   onBack: () => void;
   onReload: () => void;
+  onContactChange: (key: MandatorContactKey, value: string) => void;
+  onSubmitContact: () => void;
 }
 
 type ReadyState = Extract<ScreenState, { phase: 'ready' }>;
@@ -211,9 +232,54 @@ function ReadyScreen({ state, handlers }: { state: ReadyState; handlers: ScreenH
       <Summary view={view} />
       <Notices view={view} />
       <Statement view={view} />
+      {view.kind === 'management' && state.step === 'choose' && (
+        <ProxyContactFields
+          title={CONTACT_SECTION_TITLE}
+          intro={contactIntro(view.practice.name)}
+          contact={state.contact}
+          errors={state.contactErrors}
+          disabled={state.submitting}
+          onChange={handlers.onContactChange}
+        />
+      )}
       <section aria-label={SECTION_TITLES.answer}>
         {state.step === 'decline' ? <DeclinePanel state={state} handlers={handlers} /> : <ChoicePanel state={state} handlers={handlers} />}
       </section>
+    </PublicFrame>
+  );
+}
+
+function ContactScreen({ state, handlers }: { state: Extract<ScreenState, { phase: 'contact' }>; handlers: ScreenHandlers }) {
+  const { view, submitting, error } = state;
+  const address = view.property_address?.trim() ?? '';
+  return (
+    <PublicFrame>
+      <Flex vertical gap="small">
+        <h1 className="type-page-title">{CONTACT_PAGE_TITLE}</h1>
+        <Typography.Paragraph>{contactPageIntro(view.practice.name)}</Typography.Paragraph>
+      </Flex>
+      <Descriptions
+        bordered
+        size="small"
+        column={1}
+        items={[
+          { key: 'practice', label: SUMMARY_LABELS.practice, children: view.practice.name },
+          { key: 'owner', label: SUMMARY_LABELS.owner, children: view.owner_name },
+          ...(address === '' ? [] : [{ key: 'address', label: SUMMARY_LABELS.address, children: address }]),
+        ]}
+      />
+      <ProxyContactFields
+        title={CONTACT_SECTION_TITLE}
+        intro={contactIntro(view.practice.name)}
+        contact={state.contact}
+        errors={state.contactErrors}
+        disabled={submitting}
+        onChange={handlers.onContactChange}
+      />
+      {error && <Alert type="error" showIcon title={error.message} />}
+      <Button type="primary" size="large" block autoInsertSpace={false} className={touchTargetClass} loading={submitting} onClick={handlers.onSubmitContact}>
+        {CONTACT_SUBMIT_LABEL}
+      </Button>
     </PublicFrame>
   );
 }
@@ -230,5 +296,7 @@ export default function ProxyConfirmScreen({ state, handlers }: { state: ScreenS
       return <DoneScreen title={DONE_TITLES[state.outcome]} />;
     case 'ready':
       return <ReadyScreen state={state} handlers={handlers} />;
+    case 'contact':
+      return <ContactScreen state={state} handlers={handlers} />;
   }
 }

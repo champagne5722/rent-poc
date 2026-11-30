@@ -127,6 +127,8 @@ export const PROXY_STATEMENT_STALE_MESSAGE = '確認文字已更新，請重新�
 export const PROXY_TRANSCRIPT_NOTICE_STALE_MESSAGE = '謄本個資告知已更新，請重新整理頁面並閱讀後再回答';
 export const PROXY_PRINCIPAL_NOTICE_STALE_MESSAGE = '申請送出者資料告知已更新，請重新整理頁面並閱讀後再回答';
 export const PROXY_BAD_ANSWER_MESSAGE = '請求的內容不正確';
+/** 委託管理申請的確認沒有帶屋主的戶籍地址、通訊地址與聯絡電話（MIL-265）。確認沒有成立，連結仍然有效。 */
+export const PROXY_CONTACT_REQUIRED_MESSAGE = '請填寫戶籍地址、通訊地址與聯絡電話';
 /** 業者代填的資料不合格，確認沒有成立，連結仍然有效。只有持有連結的人看得到，內容固定，不帶原因。 */
 export const PROXY_DRAFT_INVALID_MESSAGE = '業者代填的資料有誤，確認沒有成立。請向業者說明，由業者處理';
 /** 確認之前讀不到業者代傳的謄本。什麼都沒有建立，連結仍然有效，屋主能再按一次。固定訊息，不帶原因。 */
@@ -135,5 +137,7 @@ export const PROXY_STORE_UNAVAILABLE_MESSAGE = '暫時無法完成確認，請�
 // 業者端的固定文字。同一類拒絕一律用同一句。
 export const PROXY_REQUEST_NOT_FOUND_MESSAGE = '找不到這份代辦申請';
 export const PROXY_LINK_NOT_OPEN_MESSAGE = '這份代辦申請的屋主已確認，或申請已送出、已結束、已失效，不能再改連結';
+export const PROXY_CONTACT_LINK_NOT_OPEN_MESSAGE =
+  '這份代辦申請不能請屋主補填：屋主還沒確認、不是委託管理申請、申請已結束或失效，或合約已送出';
 export const PROXY_OWNER_NAME_REQUIRED_MESSAGE = '請填屋主姓名';
 export const PROXY_DRAFT_REQUIRED_MESSAGE = '代辦申請必須代填物件的地址與建號';

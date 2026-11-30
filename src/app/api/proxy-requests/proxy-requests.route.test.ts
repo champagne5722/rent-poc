@@ -69,7 +69,7 @@ const reissue = (id: string) => postReissue(jsonRequest('/x', 'POST') as never, 
 const revoke = (id: string) => deleteLink(jsonRequest('/x', 'DELETE') as never, idCtx(id));
 const codeOf = (linkPath: string) => linkPath.replace('/proxy-confirm/', '');
 
-const VIEW_KEYS = ['created_at', 'has_transcript', 'id', 'kind', 'kind_label', 'link_expires_at', 'link_revoked', 'next_step', 'owner_name', 'stage', 'stage_label', 'status'];
+const VIEW_KEYS = ['created_at', 'has_transcript', 'id', 'kind', 'kind_label', 'link_expires_at', 'link_revoked', 'next_step', 'owner_contact', 'owner_name', 'stage', 'stage_label', 'status'];
 
 describe('建立代辦申請', () => {
   it('建立：201 回申請與確認連結，屋主姓名必填，連結 7 天，階段是待屋主確認', async () => {
