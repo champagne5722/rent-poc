@@ -148,8 +148,8 @@ const MLEASE_ANALOGUE: Record<string, string> = {
   'mlease.lessor_viewer': 'managed.owner_viewer',
 };
 
-/** 屋主關係只給代管租賃案件的動作。包租案件的出租人是屋主，沿用代管租賃的規則，但這幾個動作例外。 */
-const MANAGED_LEASE_ONLY_OWNER_ACTIONS = ['case.close', 'case.release'];
+/** 屋主關係只給代管租賃案件的動作。包租案件的出租人是屋主，沿用代管租賃的規則，但這個動作例外。case.release 包租案件也給屋主（MIL-257）。 */
+const MANAGED_LEASE_ONLY_OWNER_ACTIONS = ['case.close'];
 
 const NOT_STRANGER = PERSONAS.map((p) => p.id).filter((id) => !id.endsWith('.stranger'));
 
@@ -416,11 +416,12 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'managed.owner'],
     states: { lease: ['settling'], management: [] },
   },
-  // 結束此案件（MIL-246）：只有代管租賃案件。主辦組織只有 admin，屋主（lessor）也能。staff、viewer、承租人與其他變體否。
-  // 「委託已無效」的條件在資料函式內判定，不在這張表
+  // 結束此案件（MIL-246）：代管租賃案件。主辦組織只有 admin，屋主（lessor）也能。staff、viewer、承租人與其他變體否。
+  // 包租案件（MIL-257）的屋主也能（mlease.lessor 對應 managed.owner），主辦組織的人員不能。states 多了結算中，給包租案件用。
+  // 「委託已無效」與包租案件的條件（租期已過、沒有進行中的轉租）在資料函式內判定，不在這張表
   'case.release': {
     personas: ['managed.host_admin', 'managed.owner'],
-    states: { lease: ['active', 'move_out'], management: [] },
+    states: { lease: ['active', 'move_out', 'settling'], management: [] },
   },
   // 放棄草稿案件（MIL-253）：五種案件變體的主辦組織 admin、staff，只在草稿。沒有案件關係：屋主、承租人、出租人與所有權人都否
   'case.abandon': {
@@ -1076,17 +1077,32 @@ describe('結束此案件與屋主結案（MIL-246）', () => {
     expect(decideAccess(lease(MANAGED, 'active', { host: false, role: 'viewer', relations: ['lessor'] }), 'case.release')).toEqual({ allowed: false, reason: 'viewer_read_only' });
   });
 
-  it('case.release：只適用代管租賃案件，其他變體與委託管理案件一律 not_granted', () => {
-    for (const spec of [SELF, MASTER_LEASE, SUBLEASE]) {
+  it('case.release：租賃自管、轉租與委託管理案件一律 not_granted，包租案件只有屋主通過', () => {
+    for (const spec of [SELF, SUBLEASE]) {
       expect(decideAccess(lease(spec, 'active', admin), 'case.release'), JSON.stringify(spec)).toEqual({ allowed: false, reason: 'not_granted' });
       expect(decideAccess(lease(spec, 'active', owner), 'case.release'), JSON.stringify(spec)).toEqual({ allowed: false, reason: 'not_granted' });
     }
+    // 包租案件（MIL-257）：主辦組織的 admin 沒有這個動作，屋主在生效中、退租中、結算中通過
+    expect(decideAccess(lease(MASTER_LEASE, 'active', admin), 'case.release')).toEqual({ allowed: false, reason: 'not_granted' });
+    for (const state of ['active', 'move_out', 'settling'] as const) {
+      expect(decideAccess(lease(MASTER_LEASE, state, owner), 'case.release'), state).toEqual({ allowed: true, via: 'case_relation', onBehalf: false });
+    }
+    for (const state of ['draft', 'signing'] as const) {
+      expect(decideAccess(lease(MASTER_LEASE, state, owner), 'case.release'), state).toEqual({ allowed: false, reason: 'state_not_allowed' });
+    }
+    for (const state of ['closed', 'aborted'] as const) {
+      expect(decideAccess(lease(MASTER_LEASE, state, owner), 'case.release'), state).toEqual({ allowed: false, reason: 'case_closed_read_only' });
+    }
+    for (const relation of ['lessee', 'co_lessee', 'broker', 'practitioner'] as const) {
+      expect(decideAccess(lease(MASTER_LEASE, 'active', { host: false, role: null, relations: [relation] }), 'case.release'), relation).toEqual({ allowed: false, reason: 'not_granted' });
+    }
+    expect(decideAccess(lease(MASTER_LEASE, 'active', { host: false, role: 'viewer', relations: ['lessor'] }), 'case.release')).toEqual({ allowed: false, reason: 'viewer_read_only' });
     const management: AccessFacts = { orgRole: 'admin', caseFacts: { kind: 'management', state: 'active', isHostOrgMember: true, relations: [] } };
     expect(decideAccess(management, 'case.release')).toEqual({ allowed: false, reason: 'not_granted' });
   });
 
   it('case.release：只差狀態的人得到狀態原因，route 才能回 409', () => {
-    for (const state of ['draft', 'signing', 'settling'] as const) {
+    for (const state of ['draft', 'signing'] as const) {
       expect(decideAccess(lease(MANAGED, state, admin), 'case.release'), state).toEqual({ allowed: false, reason: 'state_not_allowed' });
       expect(decideAccess(lease(MANAGED, state, owner), 'case.release'), state).toEqual({ allowed: false, reason: 'state_not_allowed' });
     }
@@ -1154,7 +1170,7 @@ describe('動作表本身', () => {
       if (rule.scope !== 'case') continue;
       const relations = rule.relations as Partial<Record<CaseRuleVariant, readonly string[]>>;
       // 移交只適用代管租賃案件（ADR-0024 決議 1），包租案件沒有這個動作
-      // 移交、結算結案與結束案件只適用代管租賃案件，包租案件的出租人沒有這幾個動作（MIL-246）
+      // 結算結案只適用代管租賃案件，包租案件的出租人沒有這個動作（MIL-246）。結束此案件包租案件的出租人也有（MIL-257）
       expect(relations.master_lease ?? [], id).toEqual(MANAGED_LEASE_ONLY_OWNER_ACTIONS.includes(id) ? [] : (relations.lease_managed ?? []));
     }
   });
