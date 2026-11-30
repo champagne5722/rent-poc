@@ -170,8 +170,10 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
             <Typography.Text strong>{collapsed ? '租' : '租房雲端管理平台'}</Typography.Text>
           </div>
 
+          {/* 側欄有兩個選單，各給不同的名稱，輔助技術才分得出來（frontend-guidance H5） */}
           <Menu
             mode="inline"
+            aria-label="主選單"
             className={styles.mainMenu}
             selectedKeys={selectedKeys}
             items={[
@@ -188,7 +190,7 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
 
           {/* 底部一段：無標題，貼在側欄底部，與上面的項目之間留出空間 */}
           {menu.bottom.length > 0 && (
-            <Menu mode="inline" className={styles.bottomMenu} selectedKeys={selectedKeys} items={menu.bottom.map(toItem)} />
+            <Menu mode="inline" aria-label="設定" className={styles.bottomMenu} selectedKeys={selectedKeys} items={menu.bottom.map(toItem)} />
           )}
         </div>
       </Layout.Sider>
