@@ -121,11 +121,17 @@ describe('CoOwnerConsentPanel：能上傳', () => {
     expect(html).toContain('PDF、PNG 或 JPEG，大小不超過 10 MB。');
   });
 
-  it('種類兩選一，文字寫請使用平台提供的同意書範本，沒有下載按鈕與即將提供', () => {
+  it('種類兩選一，文字寫請使用平台提供的同意書範本，旁邊有下載連結（MIL-269）', () => {
     expect(html).toContain('共有人同意書');
     expect(html).toContain('管理約定');
     expect(html).toContain('請使用平台提供的同意書範本。');
-    expect(html).not.toMatch(/下載|即將提供/);
+    expect(html).toMatch(/<a [^>]*href="\/api\/co-owner-consents\/template"[^>]*>下載同意書範本<\/a>/);
+    expect(html).toMatch(/<a [^>]*href="\/api\/co-owner-consents\/template"[^>]*download/);
+    expect(html).not.toContain('即將提供');
+  });
+
+  it('頁面上只有一個下載連結', () => {
+    expect(html.match(/下載同意書範本/g)).toHaveLength(1);
   });
 
   it('涵蓋的共有人：遮罩姓名加應有部分，排除自己那一列', () => {

@@ -3,8 +3,8 @@
 // 原因碼是固定選項，不收自由文字（自由文字可能寫進姓名或身分證字號）。資料庫的 CHECK 與這裡的清單必須一致，review.test.ts 比對 migration。
 
 /**
- * 平台提供的同意書範本版本。範本 PDF 在資料段二乙才做，這一段只有版本號。
- * 營運者核對時填文件上印的版本，必須是這個清單裡的值。新範本上線時加一個值，舊版本留著（舊版文件仍可通過核對）。
+ * 平台提供的同意書範本版本。範本的內容與 PDF 在 template.ts 與 template-pdf.ts（MIL-269），範本上印的版本取自這個清單。
+ * 營運者核對時填文件上印的版本，必須是這個清單裡的值。新範本上線時加一個值並在 template.ts 加新版的內容，舊版本留著（舊版文件仍可通過核對）。
  */
 export const CONSENT_TEMPLATE_VERSIONS = ['v1'] as const;
 export type ConsentTemplateVersion = (typeof CONSENT_TEMPLATE_VERSIONS)[number];

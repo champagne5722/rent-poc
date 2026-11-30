@@ -51,6 +51,7 @@ import {
   ruleLines,
   summaryHeadline,
   summaryItems,
+  templateDownload,
   uploadFailure,
   withdrawFailureText,
   type ConsentRowView,
@@ -100,6 +101,24 @@ type PanelStatus = 'loading' | 'ready' | 'hidden' | 'failed';
 type NoticeAnswer = 'none' | 'agree' | 'object';
 
 const codeOf = (json: unknown): unknown => (typeof json === 'object' && json !== null ? (json as { code?: unknown }).code : undefined);
+
+/** 種類欄的說明：固定文字，共有人同意書另有下載範本的連結（MIL-269）。連結是檔案下載，所以用 download。 */
+function KindHint({ kind }: { kind: CoOwnerConsentKind }) {
+  const download = templateDownload(kind);
+  return (
+    <>
+      {kindHint(kind)}
+      {download && (
+        <>
+          {' '}
+          <Typography.Link href={download.href} download>
+            {download.label}
+          </Typography.Link>
+        </>
+      )}
+    </>
+  );
+}
 
 export default function CoOwnerConsentPanel({ contractId, request, propertyId, initial }: CoOwnerConsentPanelProps) {
   const base = request
@@ -414,7 +433,7 @@ export default function CoOwnerConsentPanel({ contractId, request, propertyId, i
                 initialValues={{ kind: 'consent_letter', file: [], covered: [] }}
                 onFinish={(values) => void upload(values)}
               >
-                <Form.Item label={KIND_FIELD_LABEL} name="kind" validateTrigger="onChange" extra={kindHint(kind)}>
+                <Form.Item label={KIND_FIELD_LABEL} name="kind" validateTrigger="onChange" extra={<KindHint kind={kind} />}>
                   <Radio.Group options={KIND_OPTIONS} />
                 </Form.Item>
                 <Form.Item
