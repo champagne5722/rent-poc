@@ -88,6 +88,8 @@ export type CaseInput =
   /** 業者記錄點交證明在系統外完成（MIL-254）。與 complete_move_out_inspection 同一個轉移，事件多一個固定的 via，說明走哪一條路。 */
   | { type: 'complete_move_out_certificate_external' }
   | { type: 'advance_after_notice'; noticeNote: string }
+  /** 屋主記錄包租案件已結束（MIL-257）。租期已過、沒有進行中的轉租等條件由資料函式判定，純函式只管狀態與案件種類。 */
+  | { type: 'release_master_lease' }
   | { type: 'close'; unsettled: UnsettledFacts; unsettledReason: string | null }
   | { type: 'terminate_mandate'; reason: string }
   // 系統轉移
@@ -248,6 +250,13 @@ function decideLease(
         outbox: [{ type: 'audit_unsettled_close', caseId: snapshot.id, reason: input.handoverId }],
       };
     }
+    case 'release_master_lease': {
+      // 只適用包租案件（MIL-257）。事件沿用 closed（資料庫的事件類型 CHECK 不動），不沿用 handed_over：它的標籤是「移交生效」。
+      // payload 固定，不放使用者輸入。沒有 outbox：包租案件的押金與結算不在平台內，無法判定有沒有未結事項
+      if (snapshot.caseKind !== 'master_lease') return null;
+      if (state !== 'active' && state !== 'move_out' && state !== 'settling') return null;
+      return decision('closed', 'closed', now, { via: 'owner_release' });
+    }
     case 'terminate_mandate':
     case 'mandate_expired':
       return null;
@@ -330,6 +339,7 @@ function decideManagement(
     case 'complete_move_out_inspection':
     case 'complete_move_out_certificate_external':
     case 'advance_after_notice':
+    case 'release_master_lease':
     case 'close':
       return null;
   }

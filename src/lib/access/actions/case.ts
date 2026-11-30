@@ -59,15 +59,20 @@ export const caseActions = {
     onBehalfScope: null,
   },
   // 結束此案件（MIL-246，ADR-0024 修訂）：委託已無效的代管租賃案件，在生效中或退租中結案。
-  // 主辦組織只有 admin（屋主不上線時用），屋主是 lessor 關係。其他變體沒有列，不允許。
+  // 主辦組織只有 admin（屋主不上線時用），屋主是 lessor 關係。
+  // 包租案件（MIL-257）：只有屋主（lessor）能結束，主辦組織的角色不列。包租業者走正流程（退租、點交、結算、結案），不需要這個出口。
+  // 條件（租期已過、沒有進行中的轉租、案件有來源申請）在資料函式 `releaseCase` 判定，載入旗標共用同一個函式 `masterLeaseReleasable`。
+  // 租賃自管、轉租與委託管理案件沒有列，不允許。
   // 「委託已無效」的條件在資料函式 `releaseCase` 判定，理由同 case.close。
+  // states 是整個動作共用，所以多了結算中（包租案件進結算後，屋主要有出口）。代管租賃案件在結算中仍不能結束：
+  // 資料函式回 `wrong_state`，route 回應與以前相同（409）。
   // 它在 MANDATE_FREEZE_EXEMPT_ACTIONS：委託無效後主辦組織的寫入全擋，只有它與 case.close 例外。
   'case.release': {
     scope: 'case',
     effect: 'write',
-    states: ['active', 'move_out'],
+    states: ['active', 'move_out', 'settling'],
     hostRoles: { lease_managed: ['admin'] },
-    relations: { lease_managed: ['lessor'] },
+    relations: { lease_managed: ['lessor'], master_lease: ['lessor'] },
     onBehalfScope: null,
   },
   // 讀系統外結算紀錄與下載證明檔（MIL-243）：只有主辦組織的成員。屋主與承租人只看到案件已結案。

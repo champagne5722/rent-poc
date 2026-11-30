@@ -9,21 +9,33 @@ import { Unauthenticated } from '@/lib/request-context';
 // 屋主或主辦組織的管理員按「結束此案件」，案件轉成已結案。不搬資料，不通知承租人，不選去向，不收備註。
 // 款項與押金的交付、事務顛末報告在系統外處理。要在系統內繼續，從物件開新的租賃案件（承租人重簽）。
 //
+// 包租案件（MIL-257）：同一個 route 與資料函式，只有屋主（`lessor`）能結束。條件是包租租期的最後一天已過（沒填租期擋下），
+// 而且這個物件沒有進行中的轉租案件。平台只記錄案件已結束，不判斷法律效力。
+// 業者不處理時，屋主有這個出口。狀態在生效中、退租中或結算中。主辦組織的人員不能結束包租案件。
+//
 // 一個 route、一個資料函式、兩條路徑（寫法同 POST /api/cases/[id]/terminate）：
 // - 主辦組織（受託的業者）的管理員：在組織脈絡內寫。屋主不上線時用。
 // - 屋主：是案件成員（`lessor` 關係），寫的是業者組織的案件，走 withCaseMemberTx。
-// 動作是 `case.release`：只給代管租賃案件，案件在生效中（`active`）或退租中（`move_out`）才能結束。
+// 動作是 `case.release`：給代管租賃案件與包租案件。代管租賃案件在生效中（`active`）或退租中（`move_out`）才能結束，
+// 包租案件在生效中、退租中或結算中才能結束。
 // 「委託已無效」的條件由資料函式在案件所在的組織內判定（`registry.on_behalf_mandate` 回零列，與凍結規則同一個判定）。
+// 包租案件的條件由資料函式的 `masterLeaseReleasable` 判定。
 //
 // 請求：POST，不需要本文。本文會被忽略。
 // 回應：
-//   200 `{ data: { state: 'closed' } }`。結束立刻生效。案件事件是 `handed_over`，同交易寫 `case.release` 與 `case.unsettled_close` 稽核。
-//   409 `mandate_still_valid`：委託仍然有效，由業者照常處理。什麼都沒有寫。
-//   409 `wrong_state`：案件不在生效中或退租中（草稿、簽署中、結算中、已結案）。
-//   404：案件不存在、不是代管租賃案件、不是成員、承租人、別的屋主、viewer、staff，回應逐位元相同。
-//   409 只有通過授權的人看得到，所以不洩漏案件存在。
+//   200 `{ data: { state: 'closed' } }`。結束立刻生效。
+//       代管租賃案件：案件事件是 `handed_over`，同交易寫 `case.release` 與 `case.unsettled_close` 稽核。
+//       包租案件：案件事件是 `closed`，payload 是 `{ via: 'owner_release' }`，同交易只寫 `case.release` 稽核。
+//   409 `mandate_still_valid`：代管租賃案件的委託仍然有效，由業者照常處理。什麼都沒有寫。
+//   409 `master_lease_term_not_ended`：包租案件的租期還沒過，或沒填租期。什麼都沒有寫。
+//   409 `sublease_in_progress`：包租案件的物件有進行中的轉租案件。固定文字，不帶案件 ID、次承租人與數量。什麼都沒有寫。
+//   409 `wrong_state`：案件的狀態不能結束（草稿、簽署中、已結案，代管租賃案件另加結算中）。
+//   404：案件不存在、不是代管租賃案件或包租案件、沒有來源申請的舊包租案件、不是成員、承租人、別的屋主、viewer、staff，
+//       回應逐位元相同。409 只有通過授權的人看得到，所以不洩漏案件存在。
 
-const wrongState = () => jsonError(409, '案件必須在生效中或退租中，才能結束', 'wrong_state');
+const wrongState = () => jsonError(409, '案件目前的狀態不能結束', 'wrong_state');
+const masterLeaseTermNotEnded = () => jsonError(409, '包租合約的租期還沒有屆滿，不能結束', 'master_lease_term_not_ended');
+const subleaseInProgress = () => jsonError(409, '這個物件還有進行中的轉租案件，不能結束', 'sublease_in_progress');
 const mandateStillValid = () => jsonError(409, '委託管理仍然有效，案件由業者處理，不能結束', 'mandate_still_valid');
 
 function releaseResponse(result: ReleaseCaseResult): Response {
@@ -33,6 +45,10 @@ function releaseResponse(result: ReleaseCaseResult): Response {
       return wrongState();
     case 'mandate_still_valid':
       return mandateStillValid();
+    case 'master_lease_term_not_ended':
+      return masterLeaseTermNotEnded();
+    case 'sublease_in_progress':
+      return subleaseInProgress();
     case 'not_found':
       // 授權通過後不會發生，防禦用，回應與案件不存在相同
       return caseNotFound();
