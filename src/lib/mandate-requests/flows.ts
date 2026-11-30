@@ -3,6 +3,7 @@ import { parseObjectKey, sha256Hex, type FileStore } from '../file-store';
 import { recordTranscriptConsent } from '../ownership/repository';
 import { submitTranscriptFlow } from '../ownership';
 import { withTx } from '../pg/database';
+import type { OrgTx } from '../pg/with-tx';
 import { AnchorKeyRejectedError, registerProperty } from '../properties';
 import { draftToPropertyInput } from './draft';
 import { getOwnerRow, getOwnerTranscript, recordDraftConfirmed } from './owner-repository';
@@ -44,10 +45,65 @@ export interface OwnerActor {
 }
 
 /** 資料庫在確認的當下已不是待確認（並發的請求）：讓交易回滾，回傳對應結果。 */
-class Rollback extends Error {
+export class Rollback extends Error {
   constructor(readonly result: ConfirmFlowResult) {
     super('rollback');
   }
+}
+
+/** 在屋主組織的交易內登錄物件的結果。交易提交之後，呼叫端才轉謄本（forwardTranscript）。 */
+export interface RegisteredDraft {
+  propertyId: string;
+  rentalUnitId: string;
+  existing: boolean;
+  transcript: Awaited<ReturnType<typeof getOwnerTranscript>>;
+}
+
+/**
+ * 確認流程的資料庫部分，用呼叫端自己的屋主組織交易。屋主登入確認（confirmDraftFlow）與代辦申請確認（MIL-258）共用同一份。
+ * 回傳 { done } 代表已登錄並記錄確認，呼叫端提交交易後再轉謄本。其他結果代表沒有寫入（交易可以直接結束）。
+ * 登錄物件的回應與一般登錄相同，不透露物件是否已在平台。資料庫在確認的當下已不是待確認時，丟 Rollback，呼叫端必須讓交易回滾。
+ * consentSource：同意個資告知的來源。屋主登入是 in_app，代辦申請的確認頁是 email_link（免登入的回應頁）。
+ */
+export async function confirmDraftInTx(
+  tx: OrgTx,
+  actor: OwnerActor,
+  requestId: string,
+  consent: 'agree' | 'decline',
+  deps: OwnerFlowDeps,
+  consentSource: 'in_app' | 'email_link' = 'in_app',
+): Promise<ConfirmFlowResult | { done: RegisteredDraft }> {
+  const row = await getOwnerRow(tx, requestId, deps.now);
+  if (!row) return { status: 'not_found' };
+  if (effectiveStatus(factsOf(row), deps.now) === 'expired') return { status: 'expired' };
+  if (row.status !== 'pending_owner') return { status: 'not_pending' };
+  if (row.draft === null) return { status: 'no_draft' };
+  if (row.confirmed_unit_id !== null) return { status: 'already_confirmed', rentalUnitId: row.confirmed_unit_id };
+
+  // 存放的值不信任，重新驗證。格式不合格是業者端的問題，屋主看到固定訊息
+  const parsed = draftToPropertyInput(row.draft);
+  if (!parsed.ok) return { status: 'draft_invalid', message: parsed.error };
+
+  // 登錄申請不能帶設備（MIL-222）。業者代填的設備只是建議，屋主確認時不帶進申請，物件成立後屋主自己加
+  const property = await registerProperty(tx, { ...parsed.input, equipment: [] });
+  const unit = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [property.id]);
+  const rentalUnitId = unit.rows[0].rental_unit_id;
+  const recorded = await recordDraftConfirmed(tx, requestId, rentalUnitId, deps.now);
+  if (recorded.outcome !== 'confirmed') {
+    const result: ConfirmFlowResult =
+      recorded.outcome === 'already_confirmed'
+        ? { status: 'already_confirmed', rentalUnitId: recorded.unitId }
+        : { status: recorded.outcome === 'unit_not_found' ? 'not_found' : recorded.outcome };
+    throw new Rollback(result);
+  }
+  await recordTranscriptConsent(tx, property.id, actor.partyId, consent === 'agree' ? 'agree' : 'object', consentSource);
+  const transcript = consent === 'agree' ? await getOwnerTranscript(tx, requestId, deps.now) : null;
+  await appendAudit(tx, {
+    action: 'request.confirm_draft',
+    object: { type: 'mandate_request', id: requestId },
+    payload: { rental_unit_id: rentalUnitId, existing: property.kind === 'existing', consent },
+  });
+  return { done: { propertyId: property.id, rentalUnitId, existing: property.kind === 'existing', transcript } };
 }
 
 export async function confirmDraftFlow(
@@ -57,41 +113,9 @@ export async function confirmDraftFlow(
   deps: OwnerFlowDeps,
 ): Promise<ConfirmFlowResult> {
   const ctx = { kind: 'org', orgId: actor.orgId, partyId: actor.partyId } as const;
-  let registered: { propertyId: string; rentalUnitId: string; existing: boolean; transcript: Awaited<ReturnType<typeof getOwnerTranscript>> };
+  let registered: RegisteredDraft;
   try {
-    const early = await withTx(ctx, async (tx): Promise<ConfirmFlowResult | { done: typeof registered }> => {
-      const row = await getOwnerRow(tx, requestId, deps.now);
-      if (!row) return { status: 'not_found' };
-      if (effectiveStatus(factsOf(row), deps.now) === 'expired') return { status: 'expired' };
-      if (row.status !== 'pending_owner') return { status: 'not_pending' };
-      if (row.draft === null) return { status: 'no_draft' };
-      if (row.confirmed_unit_id !== null) return { status: 'already_confirmed', rentalUnitId: row.confirmed_unit_id };
-
-      // 存放的值不信任，重新驗證。格式不合格是業者端的問題，屋主看到固定訊息
-      const parsed = draftToPropertyInput(row.draft);
-      if (!parsed.ok) return { status: 'draft_invalid', message: parsed.error };
-
-      // 登錄申請不能帶設備（MIL-222）。業者代填的設備只是建議，屋主確認時不帶進申請，物件成立後屋主自己加
-      const property = await registerProperty(tx, { ...parsed.input, equipment: [] });
-      const unit = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [property.id]);
-      const rentalUnitId = unit.rows[0].rental_unit_id;
-      const recorded = await recordDraftConfirmed(tx, requestId, rentalUnitId, deps.now);
-      if (recorded.outcome !== 'confirmed') {
-        const result: ConfirmFlowResult =
-          recorded.outcome === 'already_confirmed'
-            ? { status: 'already_confirmed', rentalUnitId: recorded.unitId }
-            : { status: recorded.outcome === 'unit_not_found' ? 'not_found' : recorded.outcome };
-        throw new Rollback(result);
-      }
-      await recordTranscriptConsent(tx, property.id, actor.partyId, consent === 'agree' ? 'agree' : 'object');
-      const transcript = consent === 'agree' ? await getOwnerTranscript(tx, requestId, deps.now) : null;
-      await appendAudit(tx, {
-        action: 'request.confirm_draft',
-        object: { type: 'mandate_request', id: requestId },
-        payload: { rental_unit_id: rentalUnitId, existing: property.kind === 'existing', consent },
-      });
-      return { done: { propertyId: property.id, rentalUnitId, existing: property.kind === 'existing', transcript } };
-    });
+    const early = await withTx(ctx, (tx) => confirmDraftInTx(tx, actor, requestId, consent, deps));
     if (!('done' in early)) return early;
     registered = early.done;
   } catch (error) {
@@ -109,16 +133,18 @@ export async function confirmDraftFlow(
   };
 }
 
-async function forwardTranscript(
+export async function forwardTranscript(
   actor: OwnerActor,
   registered: { propertyId: string; transcript: Awaited<ReturnType<typeof getOwnerTranscript>> },
   consent: 'agree' | 'decline',
   deps: OwnerFlowDeps,
+  /** 呼叫端已經讀好的檔案內容（代辦申請在開交易之前讀好，MIL-258）。有給時不再讀 FileStore，雜湊仍然核對。 */
+  preloaded?: Uint8Array,
 ): Promise<TranscriptOutcome> {
   if (consent === 'decline') return 'declined';
   const stored = registered.transcript;
   if (!stored) return 'none';
-  const bytes = await deps.store.read(parseObjectKey(stored.objectKey));
+  const bytes = preloaded ?? (await deps.store.read(parseObjectKey(stored.objectKey)));
   if (!bytes || sha256Hex(bytes) !== stored.sha256) return 'not_forwarded';
   const form = stored.form;
   const result = await submitTranscriptFlow(

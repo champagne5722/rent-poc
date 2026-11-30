@@ -26,6 +26,7 @@ import { paymentAccountActions } from './actions/payment-account';
 import { practiceRegistryActions } from './actions/practice-registry';
 import { practitionerActions } from './actions/practitioner';
 import { propertyActions } from './actions/property';
+import { proxyRequestActions } from './actions/proxy-request';
 import { registrationActions } from './actions/registration';
 import { repairActions } from './actions/repair';
 import { requestActions } from './actions/request';
@@ -63,6 +64,7 @@ export const ACTIONS = {
   ...practiceRegistryActions,
   ...practitionerActions,
   ...propertyActions,
+  ...proxyRequestActions,
   ...registrationActions,
   ...repairActions,
   ...requestActions,

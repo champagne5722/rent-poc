@@ -304,10 +304,16 @@ export async function getOwnershipNodeStatus(tx: OrgTx, propertyId: string): Pro
 }
 
 /** 使用者同意（或反對）謄本個資告知。同交易寫稽核事件。找不到物件回 false。 */
-export async function recordTranscriptConsent(tx: OrgTx, propertyId: string, partyId: string, decision: 'agree' | 'object'): Promise<boolean> {
+export async function recordTranscriptConsent(
+  tx: OrgTx,
+  propertyId: string,
+  partyId: string,
+  decision: 'agree' | 'object',
+  source: 'in_app' | 'email_link' = 'in_app',
+): Promise<boolean> {
   const anchor = await lookupAnchor(tx, propertyId);
   if (!anchor) return false;
-  await recordConsent(tx, { notice: TRANSCRIPT_NOTICE, subject: { partyId }, decision, source: 'in_app' });
+  await recordConsent(tx, { notice: TRANSCRIPT_NOTICE, subject: { partyId }, decision, source });
   return true;
 }
 
