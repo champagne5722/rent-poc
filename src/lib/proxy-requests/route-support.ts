@@ -1,4 +1,4 @@
-import { currentNotice, NOTICE_CATALOG } from '../consent';
+import { checkNoticeVersion, currentNotice, NOTICE_CATALOG } from '../consent';
 import { jsonError } from '../http';
 import {
   PROXY_BAD_ANSWER_MESSAGE,
@@ -69,17 +69,24 @@ export async function parseConfirmBody(request: Request): Promise<ParsedConfirmB
   if (body.statementVersion !== PROXY_STATEMENT_VERSION) {
     return { ok: false, response: badAnswer(PROXY_STATEMENT_STALE_MESSAGE, 'statement_stale') };
   }
-  if (body.transcriptNoticeVersion !== currentTranscriptNoticeVersion()) {
-    return { ok: false, response: badAnswer(PROXY_TRANSCRIPT_NOTICE_STALE_MESSAGE, 'transcript_notice_stale') };
-  }
-  if (body.principalNoticeVersion !== currentPrincipalNoticeVersion()) {
-    return { ok: false, response: badAnswer(PROXY_PRINCIPAL_NOTICE_STALE_MESSAGE, 'principal_notice_stale') };
-  }
+  // 兩份既有告知的版本核對與 409 回應用共用函式（MIL-262），code 與訊息維持代辦頁原本的
+  const transcript = checkNoticeVersion(TRANSCRIPT_NOTICE_TYPE, body.transcriptNoticeVersion, {
+    code: 'transcript_notice_stale',
+    message: PROXY_TRANSCRIPT_NOTICE_STALE_MESSAGE,
+    headers: PUBLIC_HEADERS,
+  });
+  if (!transcript.ok) return transcript;
+  const principal = checkNoticeVersion(PRINCIPAL_NOTICE_TYPE, body.principalNoticeVersion, {
+    code: 'principal_notice_stale',
+    message: PROXY_PRINCIPAL_NOTICE_STALE_MESSAGE,
+    headers: PUBLIC_HEADERS,
+  });
+  if (!principal.ok) return principal;
   return {
     ok: true,
     noticeVersion: body.noticeVersion,
     statementVersion: body.statementVersion,
-    transcriptNoticeVersion: body.transcriptNoticeVersion as number,
-    principalNoticeVersion: body.principalNoticeVersion as number,
+    transcriptNoticeVersion: transcript.version,
+    principalNoticeVersion: principal.version,
   };
 }

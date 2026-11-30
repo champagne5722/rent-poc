@@ -1,4 +1,4 @@
-import type { ConsentDecision } from '../consent';
+import { matchCurrentVersion, type ConsentDecision } from '../consent';
 import { withTx } from '../pg/database';
 import {
   confirmFilesRemoved,
@@ -66,14 +66,26 @@ function conflictOf(error: unknown): Conflict | null {
 // ---------------------------------------------------------------------------
 // 告知與同意
 
-export type ConsentFlowResult = { status: 'recorded'; decision: ConsentDecision } | { status: 'forbidden' } | { status: 'invalid' };
+export type ConsentFlowResult =
+  | { status: 'recorded'; decision: ConsentDecision }
+  | { status: 'forbidden' }
+  | { status: 'invalid' }
+  /** 請求帶的版本不是現行版（含沒帶）。什麼都沒寫。route 回 409 notice_stale（MIL-262）。 */
+  | { status: 'stale' };
 
-/** 開啟證書登錄頁後，成員對「證書資料個資告知」目前版本表態（P0-24 AC3）。 */
-export async function recordConsentFlow(actor: SubmitActor, raw: { decision?: unknown }): Promise<ConsentFlowResult> {
+/**
+ * 開啟證書登錄頁後，成員對「證書資料個資告知」表態（P0-24 AC3）。
+ * 請求必須帶使用者讀到的版本（MIL-262）：同意紀錄記這個版本，不是寫入當下的最新版。
+ */
+export async function recordConsentFlow(actor: SubmitActor, raw: { decision?: unknown; version?: unknown }): Promise<ConsentFlowResult> {
   if (!isPracticeMember(actor)) return { status: 'forbidden' };
   if (raw.decision !== 'agree' && raw.decision !== 'object') return { status: 'invalid' };
   const decision: ConsentDecision = raw.decision;
-  await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) => recordCertificateConsent(tx, actor.partyId, decision));
+  const match = matchCurrentVersion('certificate_pii', raw.version);
+  if (!match.ok) return { status: 'stale' };
+  await withTx({ kind: 'org', orgId: actor.orgId, partyId: actor.partyId }, (tx) =>
+    recordCertificateConsent(tx, actor.partyId, decision, match.version),
+  );
   return { status: 'recorded', decision };
 }
 

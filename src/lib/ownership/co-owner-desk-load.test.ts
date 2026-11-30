@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '../consent';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as postDecision } from '@/app/api/desk/co-owner-consents/[id]/decision/route';
@@ -68,7 +69,7 @@ async function wangUploaded() {
   const propertyId = await createPropertyAt(kit.kit, 'verified', { roster: twoHalves(1), anchorKey: nextAnchorKey() });
   const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   const contractId = (await json(created)).data.id as string;
-  await postNotice(post({ decision: 'agree' }), ctx(contractId));
+  await postNotice(post({ decision: 'agree', version: currentNoticeVersion('co_owner_consent_pii') }), ctx(contractId));
   const form = new FormData();
   form.set('kind', 'consent_letter');
   form.set('covered_rows', JSON.stringify([{ row_no: 2, holder_masked: '王○華' }]));

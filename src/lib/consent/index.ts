@@ -14,6 +14,16 @@ export {
   type RelatedObject,
 } from './consent';
 export {
+  NOTICE_STALE_CODE,
+  NOTICE_STALE_MESSAGE,
+  checkNoticeVersion,
+  currentNoticeVersion,
+  matchCurrentVersion,
+  noticeStaleResponse,
+  type NoticeStaleOptions,
+  type NoticeVersionMatch,
+} from './version-check';
+export {
   NOTICE_CATALOG,
   NOTICE_TYPES,
   currentNotice,

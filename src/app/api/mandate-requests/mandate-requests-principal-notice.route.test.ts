@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '@/lib/consent';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { currentNotice, NOTICE_CATALOG } from '@/lib/consent';
@@ -88,7 +89,7 @@ const asPractice = () => actAsAccount(practice, 'practice');
 const asOwner = (o: { orgId: string; partyId: string; userId: string } = owner) => actAsAccount(o, 'owner');
 const postListOwner = () => getList();
 const getNoticeOf = (id: string) => getNotice(jsonRequest('/x', 'GET'), ctx(id));
-const decide = (id: string, decision: unknown) => postNotice(jsonRequest('/x', 'POST', { decision }), ctx(id));
+const decide = (id: string, decision: unknown) => postNotice(jsonRequest('/x', 'POST', { decision, version: currentNoticeVersion('request_principal_sharing') }), ctx(id));
 const submit = (id: string, unitIds: string[]) => postSubmit(jsonRequest('/x', 'POST', { unit_ids: unitIds }), ctx(id));
 
 /** 業者產生連結，屋主綁定，屋主登錄並成立一個物件。回傳申請與租賃單位。 */

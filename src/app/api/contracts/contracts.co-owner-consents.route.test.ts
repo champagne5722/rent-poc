@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '@/lib/consent';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DELETE as deleteContract } from './[id]/route';
@@ -63,7 +64,7 @@ const BROTHER = [{ row_no: 2, holder_masked: '王○華' }];
 
 const list = (id: string) => listConsents(new NextRequest('http://localhost/x'), ctx(id));
 const notice = (id: string, decision: unknown = 'agree') =>
-  postNotice(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision }) }), ctx(id));
+  postNotice(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision, version: currentNoticeVersion('co_owner_consent_pii') }) }), ctx(id));
 
 interface UploadOptions {
   kind?: string | null;

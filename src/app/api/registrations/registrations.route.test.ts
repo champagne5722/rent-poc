@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '@/lib/consent';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLATFORM_ORG_ID } from '@/lib/auth/config';
@@ -264,7 +265,7 @@ describe('收回', () => {
   it('收回成功：申請消失，建號可以被別人成立，謄本檔從 FileStore 刪除，稽核事件寫在自己的鏈', async () => {
     const id = await register(orgA());
     actAs(orgA());
-    expect((await postConsent(req({ method: 'POST', body: JSON.stringify({ decision: 'agree' }) }), ctx(id))).status).toBe(200);
+    expect((await postConsent(req({ method: 'POST', body: JSON.stringify({ decision: 'agree', version: currentNoticeVersion('transcript_id_pii') }) }), ctx(id))).status).toBe(200);
     const form = new FormData();
     form.set('claimed_owner', '王大明');
     form.set('acquired_at', '2026-11-01');

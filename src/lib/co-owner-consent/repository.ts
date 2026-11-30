@@ -91,9 +91,9 @@ export async function getConsentList(tx: OrgTx, contractId: string, partyId: str
   };
 }
 
-/** 使用者同意（或反對）共有人同意書個資告知。同交易寫稽核事件（consent.record）。 */
-export async function recordNoticeConsent(tx: OrgTx, partyId: string, decision: 'agree' | 'object'): Promise<void> {
-  await recordConsent(tx, { notice: CONSENT_NOTICE, subject: { partyId }, decision, source: 'in_app' });
+/** 使用者同意（或反對）共有人同意書個資告知，記錄使用者讀到的版本（呼叫端已核對是現行版）。同交易寫稽核事件（consent.record）。 */
+export async function recordNoticeConsent(tx: OrgTx, partyId: string, decision: 'agree' | 'object', version: number): Promise<void> {
+  await recordConsent(tx, { notice: CONSENT_NOTICE, version, subject: { partyId }, decision, source: 'in_app' });
 }
 
 export type PrecheckProblem = 'not_found' | 'not_draft' | 'consent_required' | 'pending_exists';

@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '../consent';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { withTx } from '../pg/database';
@@ -50,7 +51,7 @@ const checkForm = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const agree = (a: Account) => recordConsentFlow(a, { decision: 'agree' });
+const agree = (a: Account) => recordConsentFlow(a, { decision: 'agree', version: currentNoticeVersion('certificate_pii') });
 const register = async (a: Account, over: Record<string, unknown> = {}) => {
   await agree(a);
   return registerCertificateFlow(a, certForm(over), t.deps);
@@ -104,7 +105,7 @@ describe('證書登錄頁：告知與同意（P0-24 AC3）', () => {
 
   it('反對告知時不能登錄', async () => {
     const a = await t.practiceAccount('a@example.com');
-    await recordConsentFlow(a, { decision: 'object' });
+    await recordConsentFlow(a, { decision: 'object', version: currentNoticeVersion('certificate_pii') });
     expect(await registerCertificateFlow(a, certForm(), t.deps)).toEqual({ status: 'consent_required' });
   });
 });

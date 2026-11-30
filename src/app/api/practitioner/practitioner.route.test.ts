@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '@/lib/consent';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
 import { newUlid } from '@/lib/pg/ulid';
@@ -39,7 +40,7 @@ function certificateRequest(over: Record<string, string> = {}): Request {
   return new Request('http://localhost/api/practitioner/certificates', { method: 'POST', body: form });
 }
 const consent = (decision: string) =>
-  consentRoute(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision }) }));
+  consentRoute(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision, version: currentNoticeVersion('certificate_pii') }) }));
 
 async function registered(email = 'a@example.com'): Promise<Account> {
   const account = await kit.practiceAccount(email);

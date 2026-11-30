@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '@/lib/consent';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as deskDetail } from '@/app/api/desk/ownership/[id]/route';
@@ -73,7 +74,7 @@ async function createProperty(name: string): Promise<string> {
 }
 
 async function consentAndUpload(propertyId: string, claimedOwner: string) {
-  expect((await postConsent(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision: 'agree' }) }), ctx(propertyId))).status).toBe(200);
+  expect((await postConsent(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision: 'agree', version: currentNoticeVersion('transcript_id_pii') }) }), ctx(propertyId))).status).toBe(200);
   const form = new FormData();
   form.set('claimed_owner', claimedOwner);
   form.set('acquired_at', '2026-11-01');
