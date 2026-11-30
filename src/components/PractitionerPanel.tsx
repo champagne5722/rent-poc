@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { useState, useTransition } from 'react';
 import { Alert, App as AntApp, Button, Flex, Form, Input, Popconfirm, Select, Typography, Upload, type UploadFile } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
@@ -187,7 +188,7 @@ function PractitionerPanelInner({ data }: PractitionerPanelProps) {
     }
   }
 
-  const header = { title: '證書與任職' };
+  const header = { title: NAV_LABEL.practitioner };
 
   // 第一步：個資告知。目前版本沒有同意就只顯示告知
   const agreed = data.consent?.decision === 'agree' && data.consent.isCurrentVersion;

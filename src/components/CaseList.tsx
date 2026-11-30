@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { useMemo, useState } from 'react';
 import { Button } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -42,7 +43,7 @@ export default function CaseList({ rows }: { rows: CaseListRow[] }) {
 
   return (
     <ListPage<CaseListRow, GroupKey>
-      header={{ title: '案件列表' }}
+      header={{ title: NAV_LABEL.cases }}
       filter={{
         status: {
           value: group,

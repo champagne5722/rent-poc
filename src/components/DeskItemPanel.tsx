@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useState } from 'react';
 import { Alert, App as AntApp, Button, Card, Col, Descriptions, Flex, Form, Input, Popconfirm, Radio, Row, Select } from 'antd';
 import { useRouter } from 'next/navigation';
@@ -132,7 +133,7 @@ function Inner({ detail, nowIso }: { detail: ReviewDetail; nowIso: string }) {
 
   return (
     <DetailPage
-      header={{ title: queueTypeLabel(item.type), tag: <StatusTag kind="reviewItem" value={item.status} />, back: { href: '/desk', label: '返回審核台' } }}
+      header={{ title: queueTypeLabel(item.type), tag: <StatusTag kind="reviewItem" value={item.status} />, back: { href: '/desk', label: backTo(NAV_LABEL.desk) } }}
       nextStep={<NextStep headline={step.headline} owner={step.owner} detail={step.detail} tone={step.tone} />}
       aside={
         <>

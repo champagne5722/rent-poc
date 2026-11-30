@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { useMemo, useState, useTransition } from 'react';
 import {
   App as AntApp,
@@ -171,7 +172,7 @@ function ContractListInner({ contracts, progress, displayCodes }: ContractListPr
 
   return (
     <ListPage<Contract, StatusFilter>
-      header={{ title: '合約列表' }}
+      header={{ title: NAV_LABEL.contracts }}
       filter={{
         status: {
           value: status,

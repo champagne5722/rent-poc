@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { useState, useTransition } from 'react';
 import { Alert, App as AntApp, Button, Descriptions, Flex, Form, Input, Select, Upload, type UploadFile } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
@@ -81,7 +82,7 @@ function PracticePanelInner({ registration, canSubmit, orgEmployments, isAdmin }
 
   if (!registration) {
     return (
-      <SettingsPage header={{ title: '執業主體登錄' }}>
+      <SettingsPage header={{ title: NAV_LABEL.practice }}>
         <EmptyState description="這個組織沒有執業主體登錄。請向平台營運者確認組織的類型。" />
       </SettingsPage>
     );
@@ -91,7 +92,7 @@ function PracticePanelInner({ registration, canSubmit, orgEmployments, isAdmin }
 
   return (
     <SettingsPage
-      header={{ title: '執業主體登錄' }}
+      header={{ title: NAV_LABEL.practice }}
       notices={
         needsAction.length > 0 && (
           <Flex vertical gap="small">

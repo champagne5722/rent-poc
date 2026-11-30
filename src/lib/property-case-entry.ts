@@ -1,6 +1,7 @@
 // 從物件建立案件的入口（MIL-209、MIL-205，ADR-0029 決議 1、ADR-0030）。純函式，沒有 I/O，client 與 server 都能引用。
 // 三處入口（物件詳情、租賃單位列、物件列表的每一列）與建約精靈共用這裡的網址、文字與錯誤去向。
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { isPropertyCaseKind, PROPERTY_CASE_KINDS } from './cases';
 import { PROPERTY_NOT_VERIFIED_CODE } from './ownership/gate';
 import { isUlid } from './pg/ulid';
@@ -101,7 +102,7 @@ export function creationBlockedNext(code: string | undefined, propertyId: string
     case 'no_signable_manager':
       return { href: PRACTICE_PAGE_HREF, label: '前往執業人員頁' };
     case 'host_org_not_allowed':
-      return { href: PROPERTY_LIST_HREF, label: '返回物件列表' };
+      return { href: PROPERTY_LIST_HREF, label: backTo(NAV_LABEL.properties) };
     default:
       return { href: `${PROPERTY_LIST_HREF}/${propertyId}`, label: '查看物件' };
   }

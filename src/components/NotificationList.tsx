@@ -3,6 +3,7 @@
 // 通知清單（MIL-120、MIL-179）：套用列表頁版型。資料由 server component 載入後傳進來。
 // 未讀的列有圓點、粗體標題與「未讀」字樣，已讀的列用次要文字色。
 // 標已讀成功後呼叫 router.refresh()，並通知殼層重讀未讀數。
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { useMemo, useState, useTransition } from 'react';
 import { App as AntApp, Badge, Button, Flex, Typography } from 'antd';
 import Link from 'next/link';
@@ -48,7 +49,7 @@ function NotificationListInner({ items }: NotificationListProps) {
   return (
     <ListPage<NotificationDto, ReadFilter>
       header={{
-        title: '通知列表',
+        title: NAV_LABEL.notifications,
         extra: (
           <Button disabled={unread === 0 || busy} onClick={() => void post('/api/notifications/read-all', '全部標為已讀失敗，請再試一次')}>
             全部標為已讀

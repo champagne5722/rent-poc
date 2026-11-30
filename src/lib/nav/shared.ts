@@ -26,8 +26,10 @@ export interface PersonalNavEntry extends NavEntry {
  * - `identity`：依身分才出現的入口（執業主體、審核台）。
  * - `personal`：依身分才出現的個人入口（我的證書）。
  * - `owner`：屋主端上方列。
+ * - `hidden`：有頁面、沒有選單入口的項目（設計）。只用來在頂部列顯示名稱。
  */
 export interface NavRegistration {
+  readonly hidden?: readonly NavEntry[];
   readonly admin?: readonly NavEntry[];
   readonly identity?: readonly IdentityNavEntry[];
   readonly personal?: readonly PersonalNavEntry[];

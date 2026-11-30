@@ -1,3 +1,4 @@
+import { NAV_LABEL, documentTitle } from '@/lib/nav/labels';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import PropertyListTabs from '@/components/PropertyListTabs';
@@ -6,7 +7,7 @@ import { loadPropertyList, type PropertyListLoad } from '@/lib/property-list-loa
 import { Unauthenticated } from '@/lib/request-context';
 import ForbiddenList from './ForbiddenList';
 
-export const metadata: Metadata = { title: '物件列表｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle(NAV_LABEL.properties) };
 
 // 物件列表（MIL-177、MIL-221）。資料在 server component 載入，PropertyListTabs 管兩個分頁：物件與登錄申請。
 // 網址的 tab=registrations 開在「登錄申請」分頁。

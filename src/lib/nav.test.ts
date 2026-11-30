@@ -8,12 +8,15 @@ import {
   MEMBERS_HREF,
   OWNER_NAV_ITEMS,
   OWNER_ROOT_HREF,
+  adminMenuFor,
   resolveIdentityNavKey,
   resolveNavKey,
-  resolvePageTitle,
+  resolveNavLabel,
+  resolveRegionName,
   resolveOwnerNavKey,
   shellFor,
 } from './nav';
+import { NAV_GROUP_LABEL, NAV_LABEL, backTo } from './nav/labels';
 
 describe('resolveNavKey（側邊選單高亮）', () => {
   it('根路徑對應工作台', () => {
@@ -23,7 +26,8 @@ describe('resolveNavKey（側邊選單高亮）', () => {
   it('一級頁面對應各自的選單項', () => {
     expect(resolveNavKey('/properties')).toBe('properties');
     expect(resolveNavKey('/contracts')).toBe('contracts');
-    expect(resolveNavKey('/design')).toBe('design');
+    // 設計不在選單內（#249），網址保留，所以沒有選單高亮
+    expect(resolveNavKey('/design')).toBeNull();
   });
 
   it('子頁面沿用一級頁面的高亮', () => {
@@ -49,7 +53,7 @@ describe('resolveNavKey（側邊選單高亮）', () => {
 });
 
 describe('殼層導覽定義', () => {
-  it('選單是工作台、物件、案件、合約、申請、收款帳戶、移交、通知、設計九項', () => {
+  it('各身分共用的選單項目是七項，不含設計（#249）', () => {
     expect(NAV_ITEMS.map((i) => i.key)).toEqual([
       'workbench',
       'properties',
@@ -58,7 +62,6 @@ describe('殼層導覽定義', () => {
       'requests',
       'payment-accounts',
       'notifications',
-      'design',
     ]);
     expect(NAV_ITEMS.map((i) => i.href)).toEqual([
       '/',
@@ -68,7 +71,6 @@ describe('殼層導覽定義', () => {
       '/requests',
       '/payment-accounts',
       '/notifications',
-      '/design',
     ]);
   });
 
@@ -154,22 +156,122 @@ describe('resolveOwnerNavKey（屋主端選單高亮）', () => {
   });
 });
 
-describe('resolvePageTitle（後台 header 標題，MIL-106）', () => {
-  it('一級頁面用選單標籤', () => {
-    expect(resolvePageTitle('/')).toBe('工作台');
-    expect(resolvePageTitle('/contracts/new')).toBe('合約');
+describe('resolveNavLabel 與 resolveRegionName（頂部列的區域名稱，#249）', () => {
+  it('一級頁面不顯示區域名稱，二級以下顯示上層的選單名稱', () => {
+    expect(resolveRegionName('/')).toBe('');
+    expect(resolveRegionName('/contracts')).toBe('');
+    expect(resolveRegionName('/contracts/')).toBe('');
+    expect(resolveRegionName('/contracts/new')).toBe('合約');
+    expect(resolveRegionName('/contracts/42')).toBe('合約');
+    expect(resolveRegionName('/properties/7/edit')).toBe('物件');
+    expect(resolveRegionName('/registrations/01ABC')).toBe('物件');
+    expect(resolveRegionName('/requests/proxy/new')).toBe('申請');
+    expect(resolveRegionName('/desk/items/01ABC')).toBe('審核台');
   });
 
-  it('成員管理頁不在選單內，另有標題，且用後台殼層', () => {
-    expect(resolvePageTitle(MEMBERS_HREF)).toBe('成員管理');
+  it('設計頁沒有選單入口，仍有名稱；它是一級頁面所以頂部列不顯示', () => {
+    expect(resolveNavLabel('/design')).toBe('設計');
+    expect(resolveRegionName('/design')).toBe('');
+  });
+
+  it('成員頁在側邊選單底部，用後台殼層，高亮成員', () => {
+    expect(resolveNavLabel(MEMBERS_HREF)).toBe('成員');
+    expect(resolveRegionName(MEMBERS_HREF)).toBe('');
     expect(resolveNavKey(MEMBERS_HREF)).toBeNull();
-    // 成員入口只留頂部列的按鈕（MIL-268），側邊選單沒有「成員管理」，所以這一頁沒有選單高亮
-    expect(resolveIdentityNavKey(MEMBERS_HREF)).toBeNull();
+    expect(resolveIdentityNavKey(MEMBERS_HREF)).toBe('members');
     expect(shellFor(MEMBERS_HREF)).toBe('admin');
   });
 
-  it('不認得的路徑沒有標題', () => {
-    expect(resolvePageTitle('/nowhere')).toBe('');
+  it('不認得的路徑沒有名稱', () => {
+    expect(resolveNavLabel('/nowhere')).toBe('');
+    expect(resolveRegionName('/nowhere')).toBe('');
+  });
+});
+
+describe('adminMenuFor（後台側邊選單，#203 的決定）', () => {
+  const labels = (entries: readonly { label: string }[]) => entries.map((e) => e.label);
+
+  it('業者：頂部是工作台、通知。中間一群「租賃業務」是物件、申請、合約、案件。底部是執業主體、我的證書、成員、收款帳戶', () => {
+    const menu = adminMenuFor('practice');
+    expect(labels(menu.top)).toEqual(['工作台', '通知']);
+    expect(menu.groups.map((g) => g.title)).toEqual(['租賃業務']);
+    expect(labels(menu.groups[0].items)).toEqual(['物件', '申請', '合約', '案件']);
+    expect(labels(menu.bottom)).toEqual(['執業主體', '我的證書', '成員', '收款帳戶']);
+  });
+
+  it('屋主：頂部多資產總覽排在最前面，中間同業者，底部只有成員與收款帳戶', () => {
+    const menu = adminMenuFor('owner');
+    expect(labels(menu.top)).toEqual(['資產總覽', '工作台', '通知']);
+    expect(labels(menu.groups[0].items)).toEqual(['物件', '申請', '合約', '案件']);
+    expect(labels(menu.bottom)).toEqual(['成員', '收款帳戶']);
+  });
+
+  it('平台營運者：只有審核台，不分群', () => {
+    const menu = adminMenuFor('operator');
+    expect(labels(menu.top)).toEqual(['審核台']);
+    expect(menu.groups).toEqual([]);
+    expect(menu.bottom).toEqual([]);
+  });
+
+  it('個人身分與身分還沒載入：只有各身分共用的項目，沒有成員，也沒有身分專屬的入口', () => {
+    for (const kind of ['party', null]) {
+      const menu = adminMenuFor(kind);
+      expect(labels(menu.top)).toEqual(['工作台', '通知']);
+      expect(labels(menu.groups[0].items)).toEqual(['物件', '申請', '合約', '案件']);
+      expect(labels(menu.bottom)).toEqual(['收款帳戶']);
+    }
+  });
+
+  it('每個項目連到自己的頁面，且成員連到 /settings/members', () => {
+    const menu = adminMenuFor('practice');
+    const all = [...menu.top, ...menu.groups.flatMap((g) => g.items), ...menu.bottom];
+    expect(Object.fromEntries(all.map((e) => [e.label, e.href]))).toEqual({
+      工作台: '/',
+      通知: '/notifications',
+      物件: '/properties',
+      申請: '/requests',
+      合約: '/contracts',
+      案件: '/cases',
+      執業主體: '/practice',
+      我的證書: '/practitioner',
+      成員: '/settings/members',
+      收款帳戶: '/payment-accounts',
+    });
+  });
+
+  it('任何身分的選單都不含設計，也不含 /design', () => {
+    for (const kind of ['practice', 'owner', 'operator', 'party', null]) {
+      const menu = adminMenuFor(kind);
+      const all = [...menu.top, ...menu.groups.flatMap((g) => g.items), ...menu.bottom];
+      expect(all.map((e) => e.label)).not.toContain('設計');
+      expect(all.map((e) => e.href)).not.toContain('/design');
+    }
+  });
+
+  it('群組標題與項目名稱都取自 labels.ts', () => {
+    expect(NAV_GROUP_LABEL).toBe('租賃業務');
+    expect(adminMenuFor('practice').groups[0].items.map((e) => e.label)).toEqual([
+      NAV_LABEL.properties,
+      NAV_LABEL.requests,
+      NAV_LABEL.contracts,
+      NAV_LABEL.cases,
+    ]);
+  });
+
+  it('屋主端上方列的名稱與後台選單同名', () => {
+    const menu = adminMenuFor('owner');
+    const all = [...menu.top, ...menu.groups.flatMap((g) => g.items), ...menu.bottom];
+    for (const item of OWNER_NAV_ITEMS) {
+      expect(all.find((e) => e.href === item.href)?.label).toBe(item.label);
+    }
+  });
+});
+
+describe('backTo（返回連結的文字）', () => {
+  it('「返回」加選單名稱', () => {
+    expect(backTo(NAV_LABEL.contracts)).toBe('返回合約');
+    expect(backTo(NAV_LABEL.requests)).toBe('返回申請');
+    expect(backTo(NAV_LABEL.desk)).toBe('返回審核台');
   });
 });
 
@@ -194,23 +296,23 @@ function adminPagePaths(): string[] {
   return paths.filter((p) => !p.startsWith('/api') && !p.startsWith('/demo') && !p.startsWith('/request/') && !p.startsWith('/confirm/') && !p.startsWith('/proxy-confirm/') && !isAuthScreen(p) && shellFor(p) === 'admin');
 }
 
-describe('後台每一頁都有頂部列的區域名稱（MIL-174）', () => {
+describe('後台每一頁都屬於一個選單名稱（MIL-174、#249）', () => {
   it('找得到後台頁面', () => {
     expect(adminPagePaths()).toEqual(expect.arrayContaining(['/', '/contracts', '/desk', '/practice', '/practitioner', '/settings/members']));
   });
 
-  it.each(adminPagePaths())('%s 有區域名稱', (pathname) => {
-    expect(resolvePageTitle(pathname)).not.toBe('');
+  it.each(adminPagePaths())('%s 有選單名稱', (pathname) => {
+    expect(resolveNavLabel(pathname)).not.toBe('');
   });
 });
 
 describe('依身分出現的入口（MIL-109）', () => {
   it('執業主體組織看到「執業主體」，平台營運者看到「審核台」，屋主看到「資產總覽」，承租人沒有專屬入口', async () => {
     const { identityNavItems } = await import('./nav');
-    expect(identityNavItems('practice').map((i) => [i.label, i.href])).toEqual([['執業主體', '/practice']]);
+    expect(identityNavItems('practice').map((i) => [i.label, i.href])).toEqual([['成員', '/settings/members'], ['執業主體', '/practice']]);
     expect(identityNavItems('operator').map((i) => [i.label, i.href])).toEqual([['審核台', '/desk']]);
-    // 屋主身分在後台多一個回到資產總覽的入口（MIL-268）。成員管理只留頂部列的按鈕
-    expect(identityNavItems('owner').map((i) => [i.label, i.href])).toEqual([['資產總覽', '/owner']]);
+    // 屋主身分在後台多一個回到資產總覽的入口（MIL-268）。成員在側邊選單底部（#249）
+    expect(identityNavItems('owner').map((i) => [i.label, i.href])).toEqual([['資產總覽', '/owner'], ['成員', '/settings/members']]);
     expect(identityNavItems('party')).toEqual([]);
     expect(identityNavItems(null)).toEqual([]);
   });
@@ -221,7 +323,7 @@ describe('依身分出現的入口（MIL-109）', () => {
     expect(resolveIdentityNavKey('/desk/items/01ABC')).toBe('desk');
     expect(resolveIdentityNavKey('/practice')).toBe('practice');
     expect(resolveIdentityNavKey('/desktop')).toBeNull();
-    expect(resolvePageTitle('/desk/items/01ABC')).toBe('審核台');
-    expect(resolvePageTitle('/practice')).toBe('執業主體');
+    expect(resolveNavLabel('/desk/items/01ABC')).toBe('審核台');
+    expect(resolveNavLabel('/practice')).toBe('執業主體');
   });
 });

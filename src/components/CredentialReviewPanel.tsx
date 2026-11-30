@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useState } from 'react';
 import { Alert, App as AntApp, Button, Card, Col, DatePicker, Descriptions, Form, Input, Radio, Row, Select } from 'antd';
 import dayjs from 'dayjs';
@@ -109,7 +110,7 @@ function Inner({ review, nowIso }: { review: CredentialReview; nowIso: string })
 
   return (
     <DetailPage
-      header={{ title: queueTypeLabel(item.type), tag: <StatusTag kind="reviewItem" value={item.status} />, back: { href: '/desk', label: '返回審核台' } }}
+      header={{ title: queueTypeLabel(item.type), tag: <StatusTag kind="reviewItem" value={item.status} />, back: { href: '/desk', label: backTo(NAV_LABEL.desk) } }}
       notices={
         type === 'employment' && competing.length > 0 ? (
           <Alert

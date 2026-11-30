@@ -3,6 +3,8 @@
 // 階段的名稱與核對未通過的下一步在 src/lib/proxy-requests/stage.ts，這裡不重寫。
 // 畫面不得顯示或暗示屋主有沒有開過連結、有沒有否認、核對未通過的原因（ADR-0033）。每句 40 字以內。
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
+
 export const PROXY_REQUEST_TEXT = {
   // 申請列表
   listCreateButton: '替屋主建立代辦申請',
@@ -13,7 +15,7 @@ export const PROXY_REQUEST_TEXT = {
 
   // 建立頁
   newTitle: '替屋主建立代辦申請',
-  backToList: '返回申請列表',
+  backToList: backTo(NAV_LABEL.requests),
   newIntro: '屋主不上線時，由你代填物件資料、代傳謄本。完成後，把確認連結交給屋主。屋主確認一次，申請才往下走。',
   noKindsDescription: '貴公司還沒有通過驗證的代管業或包租業，不能建立代辦申請。請先完成業別的核對。',
   noKindsAction: '前往執業主體',

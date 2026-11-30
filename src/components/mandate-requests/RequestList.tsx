@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { Button, Flex, Tag, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import Link from 'next/link';
@@ -114,7 +115,7 @@ export function PracticeRequestList({ requests, canCreate, proxyRequests }: Prac
   return (
     <ListPage<PracticeMandateRequest>
       header={{
-        title: '申請列表',
+        title: NAV_LABEL.requests,
         extra: (
           <>
             {createProxy}
@@ -143,7 +144,7 @@ export function OwnerRequestList({ requests }: { requests: OwnerMandateRequest[]
   ];
   return (
     <ListPage<OwnerMandateRequest>
-      header={{ title: '申請列表' }}
+      header={{ title: NAV_LABEL.requests }}
       table={{ rowKey: 'id', dataSource: requests, columns, scroll: { x: 'max-content' } }}
       empty={{ description: '還沒有申請。業者給你連結後，用連結登入，申請會出現在這裡。業者不會因為你打開連結而收到通知，送出申請後才會。' }}
     />

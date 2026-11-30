@@ -1,14 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Badge, Button, Flex, Layout, Menu, Tooltip, Typography } from 'antd';
+import { Badge, Flex, Layout, Menu, Typography } from 'antd';
+import type { MenuProps } from 'antd';
 import {
   DashboardOutlined,
   HomeOutlined,
   FileTextOutlined,
-  PlusOutlined,
   BellOutlined,
-  BgColorsOutlined,
   ProfileOutlined,
   SafetyCertificateOutlined,
   AuditOutlined,
@@ -16,21 +15,21 @@ import {
   AppstoreOutlined,
   BankOutlined,
   InboxOutlined,
+  TeamOutlined,
 } from '@ant-design/icons';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import ShellHeader from './ShellHeader';
 import { isAuthScreen } from '@/lib/auth/auth-screens';
 import {
-  NAV_ITEMS,
-  CREATE_CONTRACT_HREF,
-  identityNavItems,
-  personalNavItems,
+  adminMenuFor,
   resolveIdentityNavKey,
   resolvePersonalNavKey,
   resolveNavKey,
-  resolvePageTitle,
+  resolveRegionName,
   shellFor,
+  type AdminMenuEntry,
+  type AdminMenuKey,
   type IdentityNavKey,
   type NavKey,
   type PersonalNavKey,
@@ -46,7 +45,6 @@ const NAV_ICONS: Record<NavKey, React.ReactNode> = {
   requests: <InboxOutlined />,
   'payment-accounts': <BankOutlined />,
   notifications: <BellOutlined />,
-  design: <BgColorsOutlined />,
 };
 
 const PERSONAL_NAV_ICONS: Record<PersonalNavKey, React.ReactNode> = {
@@ -57,7 +55,10 @@ const IDENTITY_NAV_ICONS: Record<IdentityNavKey, React.ReactNode> = {
   practice: <SafetyCertificateOutlined />,
   desk: <AuditOutlined />,
   'owner-overview': <AppstoreOutlined />,
+  members: <TeamOutlined />,
 };
+
+const MENU_ICONS: Record<AdminMenuKey, React.ReactNode> = { ...NAV_ICONS, ...PERSONAL_NAV_ICONS, ...IDENTITY_NAV_ICONS };
 
 // 殼層依路徑分派（MIL-94，MIL-121）：/owner 底下交給 src/app/owner/layout.tsx 掛 OwnerShell，
 // /tenant 底下交給 src/app/tenant/layout.tsx 掛 TenantShell，因為這兩種身分要在 server 端讀；其他路徑用後台殼層。
@@ -103,13 +104,13 @@ const SIDER_NARROW_COLLAPSED_WIDTH = 0;
 // 後台殼層＝亮色 collapsible side menu（規格 §4，MIL-173）：antd Layout＋Sider＋Menu mode="inline"，不引入 ProLayout。
 // 顏色、高度、選中態都來自 DESIGN.md 的 Layout 與 Menu token，這裡沒有色碼、px 與 inline style。
 function AdminShell({ pathname, children }: { pathname: string; children: React.ReactNode }) {
-  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [narrow, setNarrow] = useState(false);
 
   const unread = useUnreadCount(pathname);
   const selected = resolveNavKey(pathname) ?? resolveIdentityNavKey(pathname) ?? resolvePersonalNavKey(pathname);
-  const currentLabel = resolvePageTitle(pathname);
+  // 一級頁面沒有區域名稱，二級以下顯示上層的選單名稱（#249）
+  const regionName = resolveRegionName(pathname);
 
   // 執業主體與審核台的入口依目前身分顯示（MIL-109）。身分載入前不顯示，抓不到也不顯示
   const [identityKind, setIdentityKind] = useState<string | null>(null);
@@ -130,8 +131,25 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
     };
   }, []);
 
-  // 平台營運者只處理審核台，不顯示屋主功能的選單與「建立合約」（MIL-191、MIL-185）
-  const isOperator = identityKind === 'operator';
+  // 側邊選單的項目、分段與順序由 adminMenuFor 決定：頂部、中間一群「租賃業務」、底部。平台營運者只有審核台（MIL-191、#249）
+  const menu = adminMenuFor(identityKind);
+  const toItem = (item: AdminMenuEntry): NonNullable<MenuProps['items']>[number] => {
+    const badge = item.key === 'notifications' ? unread : 0;
+    return {
+      key: item.key,
+      // 收合時只剩 icon，用小圓點提示有未讀
+      icon: badge > 0 && collapsed ? <Badge dot>{MENU_ICONS[item.key]}</Badge> : MENU_ICONS[item.key],
+      label: (
+        <Link href={item.href}>
+          <Flex gap="small" align="center" component="span">
+            {item.label}
+            {badge > 0 && !collapsed && <Badge count={badge} overflowCount={99} size="small" aria-label={`${badge} 則未讀`} />}
+          </Flex>
+        </Link>
+      ),
+    };
+  };
+  const selectedKeys = selected ? [selected] : [];
 
   return (
     <Layout className={styles.root}>
@@ -146,64 +164,41 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
         onBreakpoint={setNarrow}
         collapsedWidth={narrow ? SIDER_NARROW_COLLAPSED_WIDTH : SIDER_COLLAPSED_WIDTH}
       >
-        <div className={collapsed ? styles.brandCollapsed : styles.brand}>
-          <Typography.Text strong>{collapsed ? '租' : '租房雲端管理平台'}</Typography.Text>
-        </div>
-
-        {/* 常駐建約入口：任何頁面都看得到；收合時縮成 icon，靠 tooltip 說明。
-            用 default 按鈕：DESIGN.md 規定每個畫面至多一顆 primary，primary 留給頁面自己的主要動作（MIL-185）。 */}
-        {!isOperator && (
-          <div className={collapsed ? styles.ctaCollapsed : styles.cta}>
-            <Tooltip title={collapsed ? '建立合約' : undefined} placement="right">
-              <Button
-                block
-                icon={<PlusOutlined />}
-                // 用 router.push 而非 Link 包 Button，避免 <a> 內嵌 <button> 的無效巢狀
-                onClick={() => router.push(CREATE_CONTRACT_HREF)}
-              >
-                {collapsed ? null : '建立合約'}
-              </Button>
-            </Tooltip>
+        <div className={styles.siderBody}>
+          {/* 選單頂端只放品牌，不放頁內操作按鈕（#249）。收合時品牌縮成單字 */}
+          <div className={collapsed ? styles.brandCollapsed : styles.brand}>
+            <Typography.Text strong>{collapsed ? '租' : '租房雲端管理平台'}</Typography.Text>
           </div>
-        )}
 
-        <Menu
-          mode="inline"
-          selectedKeys={selected ? [selected] : []}
-          items={[
-            ...(isOperator ? [] : NAV_ITEMS).map((item) => {
-              const badge = item.key === 'notifications' ? unread : 0;
-              return {
-                key: item.key,
-                // 收合時只剩 icon，用小圓點提示有未讀
-                icon: badge > 0 && collapsed ? <Badge dot>{NAV_ICONS[item.key]}</Badge> : NAV_ICONS[item.key],
-                label: (
-                  <Link href={item.href}>
-                    <Flex gap="small" align="center" component="span">
-                      {item.label}
-                      {badge > 0 && !collapsed && <Badge count={badge} overflowCount={99} size="small" aria-label={`${badge} 則未讀`} />}
-                    </Flex>
-                  </Link>
-                ),
-              };
-            }),
-            ...identityNavItems(identityKind).map((item) => ({
-              key: item.key,
-              icon: IDENTITY_NAV_ICONS[item.key],
-              label: <Link href={item.href}>{item.label}</Link>,
-            })),
-            ...personalNavItems(identityKind).map((item) => ({
-              key: item.key,
-              icon: PERSONAL_NAV_ICONS[item.key],
-              label: <Link href={item.href}>{item.label}</Link>,
-            })),
-          ]}
-        />
+          {/* 側欄有兩個選單，各給不同的名稱，輔助技術才分得出來（frontend-guidance H5） */}
+          <Menu
+            mode="inline"
+            aria-label="主選單"
+            className={styles.mainMenu}
+            selectedKeys={selectedKeys}
+            items={[
+              ...menu.top.map(toItem),
+              // 收合時群組標題不顯示，項目的 icon 與提示文字照常
+              ...menu.groups.map((group) => ({
+                type: 'group' as const,
+                key: `group-${group.title}`,
+                label: collapsed ? null : group.title,
+                children: group.items.map(toItem),
+              })),
+            ]}
+          />
+
+          {/* 底部一段：無標題，貼在側欄底部，與上面的項目之間留出空間 */}
+          {menu.bottom.length > 0 && (
+            <Menu mode="inline" aria-label="設定" className={styles.bottomMenu} selectedKeys={selectedKeys} items={menu.bottom.map(toItem)} />
+          )}
+        </div>
       </Layout.Sider>
 
       <Layout>
-        {/* 頂部列左側是區域名稱，用次要文字色，不與頁首的頁面標題競爭。頁面標題由頁面的 PageHeader 負責（MIL-174） */}
-        <ShellHeader start={<Typography.Text type="secondary">{currentLabel}</Typography.Text>} />
+        {/* 頂部列左側是區域名稱，用次要文字色，不與頁首的頁面標題競爭。頁面標題由頁面的 PageHeader 負責（MIL-174）。
+            一級頁面不顯示，二級以下顯示上層的選單名稱（#249） */}
+        <ShellHeader start={regionName ? <Typography.Text type="secondary">{regionName}</Typography.Text> : null} />
         <Layout.Content className={styles.content}>{children}</Layout.Content>
       </Layout>
     </Layout>

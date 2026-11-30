@@ -1,3 +1,4 @@
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { Flex } from 'antd';
 import EmptyState from '@/components/page/EmptyState';
 import PageHeader from '@/components/page/PageHeader';
@@ -6,7 +7,7 @@ import PageHeader from '@/components/page/PageHeader';
 export default function ContractNotFound() {
   return (
     <Flex vertical gap="large">
-      <PageHeader title="找不到合約" back={{ href: '/contracts', label: '返回合約列表' }} />
+      <PageHeader title="找不到合約" back={{ href: '/contracts', label: backTo(NAV_LABEL.contracts) }} />
       <EmptyState description="這份合約不存在，或目前的身分不能查看。請回到合約列表選擇合約。" />
     </Flex>
   );

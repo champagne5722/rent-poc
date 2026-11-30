@@ -1,10 +1,11 @@
 "use client";
 
 // 合約詳情頁的畫面與操作（規格 §8，MIL-175、ADR-0090）。資料由 server component（contracts/[id]/(detail)/page.tsx）載入後傳進來。
-// 版面用 DetailPage：頁首（狀態、主要動作、返回列表）、「下一步」區塊、主要內容、屬性側欄。
+// 版面用 DetailPage：頁首（狀態、主要動作、返回連結）、「下一步」區塊、主要內容、屬性側欄。
 // 草稿不在此頁編輯欄位，編輯一律回建約 wizard（規格 §7、MIL-12 決議）。
 // 狀態變更（撤回、模擬拒簽）用 optimistic update：按下就先顯示新狀態，失敗時還原並顯示原因與下一步。
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useEffect, useState, useTransition } from "react";
 import {
   Alert,
@@ -720,7 +721,7 @@ function ContractDetailInner(data: ContractDetailData) {
           </>
         ),
         extra: headerExtra.length > 0 ? headerExtra : undefined,
-        back: { href: "/contracts", label: "返回合約列表" },
+        back: { href: "/contracts", label: backTo(NAV_LABEL.contracts) },
       }}
       notices={notices}
       nextStep={nextStepBlock}

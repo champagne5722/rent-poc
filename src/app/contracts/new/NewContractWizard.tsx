@@ -10,6 +10,7 @@
 // 包租案件有來源申請時（MIL-210 畫面段，入口帶 `request`），送出的 body 多一個 `request_id`。
 // 回 409 source_request_invalid 或 request_principal_unavailable 時，顯示伺服端的固定訊息，並提供「回到申請」。
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useState } from 'react';
 import { Alert, Button, Card, Flex, Typography } from 'antd';
 import { LeftOutlined, RightOutlined } from '@ant-design/icons';
@@ -90,7 +91,7 @@ export default function NewContractWizard({ property, kind, orgKind, brokerChoic
     } else if (res.status === 404) {
       setBlocked({
         message: json.error ?? '物件不存在',
-        next: { href: PROPERTY_LIST_HREF, label: '返回物件列表' },
+        next: { href: PROPERTY_LIST_HREF, label: backTo(NAV_LABEL.properties) },
       });
     } else {
       setBlocked({ message: json.error ?? '建立草稿失敗' });

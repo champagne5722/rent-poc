@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { useState, useTransition } from 'react';
 import { App as AntApp, Button, Flex, Form, Input, Popconfirm, Select, Tag, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
@@ -68,7 +69,7 @@ function MembersPanelInner({ members, invitations, me }: MembersPanelProps) {
   }
 
   return (
-    <SettingsPage header={{ title: '成員管理' }}>
+    <SettingsPage header={{ title: NAV_LABEL.members }}>
       {isAdmin && (
         <SettingsSection title="邀請成員" description="對方用這個 email 登入後，就會加入這個組織。">
           <Form

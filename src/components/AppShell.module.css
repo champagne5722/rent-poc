@@ -8,6 +8,32 @@ div.root {
 /* 亮色側欄與畫布之間用 hairline 分隔，層級靠亮度差與邊線，不用陰影 */
 aside.sider {
   border-inline-end: 1px solid var(--color-hairline);
+  /* 側欄固定在視窗高度，底部的選單才會貼在視窗底部，不隨長頁面往下掉（#249） */
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  align-self: flex-start;
+}
+
+/* 品牌、主選單、底部選單縱向排列。底部留出收合鈕的高度（antd 預設 48px，等於 --space-xxl），選單才不被鈕蓋住 */
+.siderBody {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding-block-end: var(--space-xxl);
+}
+
+/* 主選單吃掉剩下的高度，項目多時自己捲動；底部選單固定在下方，兩段之間自然留出空間 */
+ul.mainMenu {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  border-inline-end: 0;
+}
+
+ul.bottomMenu {
+  flex: 0 0 auto;
+  border-inline-end: 0;
 }
 
 .brand,
@@ -21,14 +47,6 @@ aside.sider {
 
 .brandCollapsed {
   justify-content: center;
-}
-
-.cta {
-  padding: 0 var(--space-md) var(--space-sm);
-}
-
-.ctaCollapsed {
-  padding: 0 var(--space-xs) var(--space-sm);
 }
 
 .content {
