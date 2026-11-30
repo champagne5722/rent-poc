@@ -3,6 +3,8 @@
 // 負責人寫組織，不寫個人姓名：案件的狀態不記錄目前輪到誰。簽署輪到誰看合約詳情。
 
 import type { CaseState } from './cases';
+import type { StatutoryCaseKind } from './cases/case-kind';
+import type { BusinessType } from './cases/transitions';
 import { RELEASE_ACTION_LABEL } from './labels/mandate-end-labels';
 import { statusPresentation, type StatusTone } from './status-presentation';
 
@@ -17,6 +19,12 @@ export interface CaseNextStepInput {
    * 只在生效中、退租中、結算中與已結案時有意義，其他狀態的文字不變。
    */
   mandateEnded?: boolean;
+  /** 案件種類。沒傳時生效中的文字用中性的「合約生效中」（MIL-263 段二）。 */
+  caseKind?: StatutoryCaseKind;
+  /** 租賃案件的業務類型。只用來判斷結案後要不要放「前往物件」。 */
+  businessType?: BusinessType | null;
+  /** 案件的物件 ID。空值或沒傳時不放「前往物件」。屋主端與承租人端呼叫時不傳，沒有物件頁。 */
+  propertyId?: string | null;
 }
 
 export interface CaseNextStep {
@@ -30,11 +38,16 @@ export interface CaseNextStep {
   tone: StatusTone;
   /** 下一步在合約頁處理時為 true，畫面放前往目前合約的連結。 */
   linkToContract: boolean;
+  /**
+   * 下一步要回物件頁時為 true，畫面放前往物件的連結（MIL-263 段二）。
+   * 只在主辦組織的自管租賃案件已結案時為 true。代管、委託管理、包租與轉租結案後，業者可能已讀不到物件。
+   */
+  linkToProperty: boolean;
 }
 
 const HOST = '主辦組織';
 
-export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded = false }: CaseNextStepInput): CaseNextStep {
+export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded = false, caseKind, businessType, propertyId }: CaseNextStepInput): CaseNextStep {
   const tone = statusPresentation('case', state).tone;
   const step = (headline: string, detail: string, toContract = false): CaseNextStep => ({
     headline,
@@ -42,6 +55,7 @@ export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded =
     detail,
     tone,
     linkToContract: toContract && isHost && hasCurrentContract,
+    linkToProperty: false,
   });
   // 委託已結束：業者不能再處理，下一步在屋主（MIL-246）。結算中的主辦組織仍能記錄系統外結算，用原本的文字
   if (mandateEnded) {
@@ -70,7 +84,7 @@ export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded =
     case 'signing':
       return step('等待合約全員簽署', '輪到哪一位簽署人，看目前合約的簽署進度。', true);
     case 'active':
-      return step('依期別登錄入帳', '租金與押金入帳在下方的帳務設定登錄。', true);
+      return activeHostStep(caseKind, step);
     case 'move_out':
       return step('完成退租點交', '點交完成後，案件進入結算中。', true);
     case 'settling':
@@ -79,10 +93,28 @@ export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded =
       return step('委託已終止', '沒有待辦事項。');
     case 'expired':
       return step('委託已到期', '需要續約時，建立新的委託管理案件。');
-    case 'closed':
-      return step('案件已結案', '沒有待辦事項。');
+    case 'closed': {
+      const closed = step('案件已結案', '沒有待辦事項。');
+      // 只有自管租賃放前往物件：其他種類結案後，業者可能已讀不到物件（MIL-263 段二）
+      closed.linkToProperty = caseKind === 'lease' && businessType === 'self_managed' && Boolean(propertyId);
+      return closed;
+    }
     case 'aborted':
       return step('案件已放棄', '沒有待辦事項。');
+  }
+}
+
+/** 主辦組織在生效中的下一步。這一階段不做金流，文字不提入帳與帳務（MIL-263 段二）。 */
+function activeHostStep(caseKind: StatutoryCaseKind | undefined, step: (headline: string, detail: string, toContract?: boolean) => CaseNextStep): CaseNextStep {
+  switch (caseKind) {
+    case 'management':
+      return step('委託進行中', '要終止委託時，使用本頁的「終止委託」。', true);
+    case 'lease':
+    case 'master_lease':
+    case 'sublease':
+      return step('租期進行中', '修繕、入住點交與退租點交，在下方各區段處理。', true);
+    default:
+      return step('合約生效中', '修繕與點交等紀錄，在下方各區段處理。', true);
   }
 }
 
@@ -91,7 +123,7 @@ export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded =
  * 負責人寫「屋主」：委託結束後案件只有屋主能處理，主辦組織的管理員是代屋主結束。已結案沒有待辦，負責人照原本寫組織。
  */
 function mandateEndedStep(state: CaseState, isHost: boolean, tone: StatusTone): CaseNextStep | null {
-  const step = (headline: string, detail: string, owner = '屋主'): CaseNextStep => ({ headline, owner, detail, tone, linkToContract: false });
+  const step = (headline: string, detail: string, owner = '屋主'): CaseNextStep => ({ headline, owner, detail, tone, linkToContract: false, linkToProperty: false });
   switch (state) {
     case 'active':
     case 'move_out':
