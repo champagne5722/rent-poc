@@ -74,6 +74,7 @@ const INPUTS: Record<CaseInputType, CaseInput> = {
   cancel_move_out: { type: 'cancel_move_out' },
   complete_move_out_inspection: { type: 'complete_move_out_inspection' },
   complete_move_out_certificate_external: { type: 'complete_move_out_certificate_external' },
+  release_master_lease: { type: 'release_master_lease' },
   advance_after_notice: { type: 'advance_after_notice', noticeNote: '11/1 已寄存證信函，承租人未到場' },
   close: { type: 'close', unsettled: NO_UNSETTLED, unsettledReason: null },
   terminate_mandate: { type: 'terminate_mandate', reason: '雙方協議終止' },
@@ -82,7 +83,7 @@ const INPUTS: Record<CaseInputType, CaseInput> = {
 };
 const INPUT_TYPES = Object.keys(INPUTS) as CaseInputType[];
 
-// 租賃案件七態乘十四種輸入（ADR-0016 決議 3、7、11，ADR-0024 決議 3）。
+// 租賃案件七態乘十五種輸入（ADR-0016 決議 3、7、11，ADR-0024 決議 3）。
 // 值是下一狀態，缺的欄位表示不接受。業務類型是 managed，所以 handover_effective 可用。
 const LEASE_EXPECTED: Record<LeaseCaseState, Partial<Record<CaseInputType, LeaseCaseState>>> = {
   draft: { contract_sent: 'signing', abandon: 'aborted' },
@@ -100,7 +101,7 @@ const LEASE_EXPECTED: Record<LeaseCaseState, Partial<Record<CaseInputType, Lease
   aborted: {},
 };
 
-// 委託管理案件六態乘十四種輸入（ADR-0016 決議 9，ADR-0023 決議 4，ADR-0024 決議 3）。
+// 委託管理案件六態乘十五種輸入（ADR-0016 決議 9，ADR-0023 決議 4，ADR-0024 決議 3）。
 const MANAGEMENT_EXPECTED: Record<ManagementCaseState, Partial<Record<CaseInputType, ManagementCaseState>>> = {
   draft: { contract_sent: 'signing', abandon: 'aborted' },
   signing: { contract_completed: 'active', contract_declined: 'draft', contract_voided: 'draft' },
@@ -128,7 +129,7 @@ describe('decideCaseTransition：租賃案件全矩陣', () => {
 
   it('矩陣涵蓋每個狀態與每種輸入', () => {
     expect(Object.keys(LEASE_EXPECTED).sort()).toEqual([...LEASE_CASE_STATES].sort());
-    expect(INPUT_TYPES).toHaveLength(14);
+    expect(INPUT_TYPES).toHaveLength(15);
   });
 });
 
@@ -192,6 +193,36 @@ describe('租賃案件：事件與 outbox', () => {
     expect(decided?.state).toBe('settling');
     expect(decided?.event).toEqual({ type: 'move_out_inspection_completed', occurredAt: NOW.toISOString(), payload: { via: 'certificate_external' } });
     expect(decided?.outbox).toEqual([]);
+  });
+
+  // MIL-257：屋主記錄包租案件結束。事件沿用 closed，不沿用 handed_over（標籤是「移交生效」）
+  describe('release_master_lease：只適用包租案件', () => {
+    const master = (state: LeaseCaseState) => lease({ state, caseKind: 'master_lease', businessType: null });
+
+    it('生效中、退租中、結算中轉已結案，事件是 closed 加固定的 via，沒有 outbox', () => {
+      for (const state of ['active', 'move_out', 'settling'] as const) {
+        const decided = decideCaseTransition(master(state), INPUTS.release_master_lease, NOW);
+        expect(decided, state).toEqual({
+          state: 'closed',
+          event: { type: 'closed', occurredAt: NOW_ISO, payload: { via: 'owner_release' } },
+          outbox: [],
+        });
+      }
+    });
+
+    it('草稿、簽署中、已結案、已放棄不接受', () => {
+      for (const state of ['draft', 'signing', 'closed', 'aborted'] as const) {
+        expect(decideCaseTransition(master(state), INPUTS.release_master_lease, NOW), state).toBeNull();
+      }
+    });
+
+    it('代管租賃、租賃自管、轉租案件不接受', () => {
+      for (const combination of [LEASE_MANAGED, LEASE_SELF, SUBLEASE]) {
+        for (const state of ['active', 'move_out', 'settling'] as const) {
+          expect(decideCaseTransition(lease({ state, ...combination }), INPUTS.release_master_lease, NOW), `${combination.caseKind} ${state}`).toBeNull();
+        }
+      }
+    });
   });
 
   it('租賃案件的合約完成不產生連結任務', () => {
