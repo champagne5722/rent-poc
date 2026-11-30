@@ -141,3 +141,16 @@ test('情況 4：查詢失敗：跑全部', async () => {
   const r = await plan({ env: pushEnv('M'), api: async () => { throw new Error('rate limit'); } });
   assert.deepEqual([r.static, r.test, r.reuse], [true, true, false]);
 });
+
+// deploy 的條件：check 的上游被略過時，隱含的 success() 是 false，deploy 會被略過（推 demo 沒有部署）。
+// 這一項守住條件的寫法，不能取代推 demo 的實際觀察。
+test('deploy 的條件有 always()，並明確要求 check 與 image 是 success', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
+  const deploy = yml.slice(yml.indexOf('\n  deploy:\n'));
+  const condition = deploy.match(/\n    if: (.+)\n/)[1];
+  for (const part of ['always()', "needs.check.result == 'success'", "needs.image.result == 'success'",
+    "github.event_name != 'pull_request'", "github.ref == 'refs/heads/demo'", "vars.GCP_PROJECT_ID != ''"]) {
+    assert.ok(condition.includes(part), part);
+  }
+});

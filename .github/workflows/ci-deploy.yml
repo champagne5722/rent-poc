@@ -237,7 +237,11 @@ jobs:
 
   deploy:
     # 只有 demo 分支部署。使用者還沒完成 GCP 設定時略過，不讓 demo 變紅
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/demo' && vars.GCP_PROJECT_ID != ''
+    # `check` 的上游 static 與 test 可能被 plan 略過（draft、沿用已通過的結果）。隱含的 success() 在祖先鏈有略過的工作時
+    # 是 false，deploy 會被略過，demo 就沒有部署（issue 239 合併後推 demo 的 run 46492630301 發生過）。
+    # 所以加 always()，並明確要求 check 與 image 都是 success：失敗、取消、略過都不部署。
+    # 檢查過其他工作：image 沒有 needs，reuse 與 check 已有明確的 if，沒有同樣的問題。
+    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/demo' && vars.GCP_PROJECT_ID != '' && needs.check.result == 'success' && needs.image.result == 'success' }}
     needs: [check, image]
     runs-on: ubuntu-latest
     timeout-minutes: 20
