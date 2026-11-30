@@ -162,3 +162,35 @@ describe('核對面板：其他結果', () => {
     expect(html).toContain('管理約定');
   });
 });
+
+// 畫面段丙：同意書綁的目標是申請加租賃單位（業者主辦的合約，屋主補同意書）。
+describe('核對面板：申請目標', () => {
+  const requestPreview = (over: Partial<CoOwnerPreview> = {}) =>
+    preview({ contractId: null, requestId: 'REQ1', rentalUnitId: 'UNIT1', address: '臺北市中山區南京東路二段 2 號', ...over });
+
+  it('標明是委託申請的同意書，顯示租賃單位的地址與序號', () => {
+    const html = render(header(), requestPreview());
+    expect(html).toContain('同意書資訊（委託申請的同意書）');
+    expect(html).toContain('租賃單位地址（核對房屋門牌）');
+    expect(html).toContain('臺北市中山區南京東路二段 2 號');
+    expect(html).toContain('這個租賃單位的第 2 份');
+    expect(html).not.toContain('這份合約的第');
+  });
+
+  it('沒有合約連結', () => {
+    expect(render(header(), requestPreview())).not.toMatch(/href="[^"]*\/contracts\//);
+  });
+
+  it('申請已不在可上傳的狀態時，只能退回，顯示既有的問題文字', () => {
+    const html = render(header(), requestPreview({ problem: 'request_not_open' }));
+    expect(html).toContain('現在只能退回這份同意書');
+    expect(html).toContain('申請已不是已接受，或合約已送出，同意書不能再通過');
+  });
+
+  it('合約目標的文字不變', () => {
+    const html = render(header(), preview());
+    expect(html).not.toContain('委託申請的同意書');
+    expect(html).toContain('這份合約的第 2 份');
+    expect(html).toContain('物件地址（核對房屋門牌）');
+  });
+});

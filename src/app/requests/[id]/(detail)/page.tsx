@@ -26,7 +26,7 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
     case 'not_found':
       return <RequestNotFound />;
     case 'owner':
-      return <OwnerRequestDetail initial={result.request} options={result.options} canEnd={result.canEnd} caseId={result.caseId} />;
+      return <OwnerRequestDetail initial={result.request} options={result.options} canEnd={result.canEnd} caseId={result.caseId} consentUnits={result.consentUnits} />;
     case 'practice':
       return (
         <PracticeRequestDetail

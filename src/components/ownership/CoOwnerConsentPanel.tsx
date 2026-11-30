@@ -27,6 +27,7 @@ import {
   PANEL_TITLE,
   PENDING_BLOCK_TEXT,
   RELOAD_LABEL,
+  REQUEST_PANEL_INTRO,
   ROSTER_LOADING_TEXT,
   ROSTER_LOAD_FAILED_TEXT,
   UPLOADED_TEXT,
@@ -44,6 +45,7 @@ import {
   noticeFailureText,
   notCountedNote,
   panelVisible,
+  panelVisibleFor,
   parseConsentList,
   parseRoster,
   ruleLines,
@@ -55,7 +57,7 @@ import {
   type UploadField,
 } from '@/lib/co-owner-consent/panel-text';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
-import type { CoOwnerConsentKind, CoOwnerConsentList, PropertyOwnershipRoster } from '@/lib/types';
+import type { CoOwnerConsentKind, CoOwnerConsentList, PropertyOwnershipRoster, RequestCoOwnerConsentList } from '@/lib/types';
 import styles from './CoOwnerConsentPanel.module.css';
 
 // 屋主端的共有人同意書面板（MIL-227 畫面段乙），掛在合約詳情的草稿區（租賃合約）。
@@ -65,13 +67,27 @@ import styles from './CoOwnerConsentPanel.module.css';
 // 先顯示告知全文與同意按鈕，同意之後才顯示上傳表單。告知照伺服端的原文，含【待法務確認】，不改字。
 // 已上傳的清單只顯示「涵蓋 N 位」，不把涵蓋的列對回姓名。屋主不開自己上傳的原檔。
 // `initial` 給伺服器端渲染與測試：沒有它時，掛載後自己讀 GET。
+// 畫面段丙：目標有兩種。合約（屋主自己的租賃合約）讀 /api/contracts/[id]/co-owner-consents。
+// 申請加租賃單位（業者主辦的合約，屋主補同意書）讀 /api/mandate-requests/[id]/units/[unitId]/co-owner-consents。
+// 申請不是「已接受而且合約還沒送出」時（open 為 false），只顯示已有的同意書，沒有告知、上傳與撤下。沒有同意書時隱藏。
 
-export interface CoOwnerConsentPanelProps {
-  contractId: string;
-  /** 合約的物件。選涵蓋的共有人時，用它讀遮罩名單。 */
-  propertyId: string;
-  initial?: { list: CoOwnerConsentList; roster?: PropertyOwnershipRoster | null };
+/** 申請目標：這份申請的哪一個租賃單位。open 是申請目前還能不能上傳。 */
+export interface RequestConsentTarget {
+  requestId: string;
+  unitId: string;
+  open: boolean;
+  /** 同一份申請有多個租賃單位時，用來分辨面板的文字（地址與單位種類）。 */
+  unitLabel?: string;
 }
+
+interface PanelCommonProps {
+  /** 租賃單位所在的物件。選涵蓋的共有人時，用它讀遮罩名單。 */
+  propertyId: string;
+  initial?: { list: CoOwnerConsentList | RequestCoOwnerConsentList; roster?: PropertyOwnershipRoster | null };
+}
+
+export type CoOwnerConsentPanelProps = PanelCommonProps &
+  ({ contractId: string; request?: undefined } | { contractId?: undefined; request: RequestConsentTarget });
 
 interface UploadFormValues {
   kind?: CoOwnerConsentKind;
@@ -84,10 +100,15 @@ type NoticeAnswer = 'none' | 'agree' | 'object';
 
 const codeOf = (json: unknown): unknown => (typeof json === 'object' && json !== null ? (json as { code?: unknown }).code : undefined);
 
-export default function CoOwnerConsentPanel({ contractId, propertyId, initial }: CoOwnerConsentPanelProps) {
-  const base = `/api/contracts/${encodeURIComponent(contractId)}/co-owner-consents`;
-  const [list, setList] = useState<CoOwnerConsentList | null>(initial?.list ?? null);
-  const [status, setStatus] = useState<PanelStatus>(initial ? (panelVisible(initial.list.summary) ? 'ready' : 'hidden') : 'loading');
+export default function CoOwnerConsentPanel({ contractId, request, propertyId, initial }: CoOwnerConsentPanelProps) {
+  const base = request
+    ? `/api/mandate-requests/${encodeURIComponent(request.requestId)}/units/${encodeURIComponent(request.unitId)}/co-owner-consents`
+    : `/api/contracts/${encodeURIComponent(contractId)}/co-owner-consents`;
+  const target = request ? 'request' : 'contract';
+  const readOnly = request !== undefined && !request.open;
+  const anchorId = request ? `${PANEL_ANCHOR_ID}-${request.unitId}` : PANEL_ANCHOR_ID;
+  const [list, setList] = useState<CoOwnerConsentList | RequestCoOwnerConsentList | null>(initial?.list ?? null);
+  const [status, setStatus] = useState<PanelStatus>(initial ? (panelVisibleFor(initial.list, readOnly) ? 'ready' : 'hidden') : 'loading');
   const [roster, setRoster] = useState<PropertyOwnershipRoster | null>(initial?.roster ?? null);
   const [rosterFailed, setRosterFailed] = useState(false);
   const [answer, setAnswer] = useState<NoticeAnswer>('none');
@@ -101,10 +122,13 @@ export default function CoOwnerConsentPanel({ contractId, propertyId, initial }:
   const [form] = Form.useForm<UploadFormValues>();
   const kind = Form.useWatch('kind', form) ?? 'consent_letter';
 
-  const apply = useCallback((next: CoOwnerConsentList) => {
-    setList(next);
-    setStatus(panelVisible(next.summary) ? 'ready' : 'hidden');
-  }, []);
+  const apply = useCallback(
+    (next: CoOwnerConsentList | RequestCoOwnerConsentList) => {
+      setList(next);
+      setStatus(panelVisibleFor(next, readOnly) ? 'ready' : 'hidden');
+    },
+    [readOnly],
+  );
 
   const load = useCallback(async () => {
     try {
@@ -162,7 +186,7 @@ export default function CoOwnerConsentPanel({ contractId, propertyId, initial }:
 
   if (status === 'failed' || list === null) {
     return (
-      <div id={PANEL_ANCHOR_ID} className={styles.anchor}>
+      <div id={anchorId} className={styles.anchor}>
         <SettingsSection title={PANEL_TITLE}>
           <Alert type="warning" showIcon title={PANEL_LOAD_FAILED_TEXT} role="alert" />
           <div>
@@ -224,7 +248,7 @@ export default function CoOwnerConsentPanel({ contractId, propertyId, initial }:
         await load();
         return;
       }
-      const failed = uploadFailure(res.status, codeOf(json), list.max_bytes);
+      const failed = uploadFailure(res.status, codeOf(json), list.max_bytes, target);
       // 所有權部換新：只清掉已選的列，檔案與種類留著
       if (failed.rereadRoster) {
         form.setFieldValue('covered', []);
@@ -234,7 +258,7 @@ export default function CoOwnerConsentPanel({ contractId, propertyId, initial }:
       if (failed.reloadList) await load();
     } catch (error) {
       console.error('上傳共有人同意書失敗', error);
-      setFormError(uploadFailure(0, undefined, list.max_bytes).text);
+      setFormError(uploadFailure(0, undefined, list.max_bytes, target).text);
     } finally {
       setBusy(false);
     }
@@ -267,6 +291,8 @@ export default function CoOwnerConsentPanel({ contractId, propertyId, initial }:
   const countedNote = notCountedNote(list.summary, list.consents);
   const rows = list.consents.map(consentRowView);
   const met = list.summary.met === true;
+  // 唯讀時，summary 不是已評估（或只有一位共有人）就不顯示人數與門檻，只列已有的同意書
+  const showSummary = panelVisible(list.summary);
 
   const columns = [
     { title: '種類', key: 'kind', render: (_: unknown, r: ConsentRowView) => `${r.kindLabel}（第 ${r.seq} 份）` },
@@ -288,7 +314,7 @@ export default function CoOwnerConsentPanel({ contractId, propertyId, initial }:
       title: '操作',
       key: 'actions',
       render: (_: unknown, r: ConsentRowView) =>
-        r.canWithdraw ? (
+        r.canWithdraw && !readOnly ? (
           <ConfirmButton
             label={WITHDRAW_LABEL}
             title={WITHDRAW_TITLE}
@@ -304,20 +330,26 @@ export default function CoOwnerConsentPanel({ contractId, propertyId, initial }:
   ];
 
   return (
-    <div id={PANEL_ANCHOR_ID} className={styles.anchor}>
+    <div id={anchorId} className={styles.anchor}>
       <SettingsSection title={PANEL_TITLE} description={PANEL_DESCRIPTION}>
         <Flex vertical gap="middle">
-          <Alert type={met ? 'success' : 'info'} showIcon title={summaryHeadline(met)} role="status" />
-          {items && <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={items.map((i) => ({ key: i.key, label: i.label, children: i.value }))} />}
-          <ul className={styles.rules}>
-            {ruleLines().map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-          {countedNote && <Alert type="warning" showIcon title={countedNote} role="status" />}
+          {request?.unitLabel && <Typography.Text strong>{request.unitLabel}</Typography.Text>}
+          {request && !readOnly && <Typography.Text>{REQUEST_PANEL_INTRO}</Typography.Text>}
+          {showSummary && (
+            <>
+              <Alert type={met ? 'success' : 'info'} showIcon title={summaryHeadline(met)} role="status" />
+              {items && <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 3 }} items={items.map((i) => ({ key: i.key, label: i.label, children: i.value }))} />}
+              <ul className={styles.rules}>
+                {ruleLines().map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              {countedNote && <Alert type="warning" showIcon title={countedNote} role="status" />}
+            </>
+          )}
         </Flex>
 
-        {!list.notice.agreed ? (
+        {readOnly ? null : !list.notice.agreed ? (
           <Flex vertical gap="small">
             <Typography.Text strong>{list.notice.title}</Typography.Text>
             <Typography.Text type="secondary">{NOTICE_INTRO}</Typography.Text>
@@ -350,7 +382,7 @@ export default function CoOwnerConsentPanel({ contractId, propertyId, initial }:
             {roster !== null && (
               <Form<UploadFormValues>
                 form={form}
-                name="co-owner-consent-upload"
+                name={request ? `co-owner-consent-upload-${request.unitId}` : 'co-owner-consent-upload'}
                 layout="vertical"
                 requiredMark={false}
                 validateTrigger="onBlur"
