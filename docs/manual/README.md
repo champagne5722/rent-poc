@@ -23,8 +23,8 @@
 
 屋主不上線時，改走[代辦申請：屋主不上線](flows/proxy-request.md)。
 
-{% hint style="warning" %}
-開始試用前，先知道兩個會卡住的地方。代辦申請接著簽委託管理時，合約現在送不出去，見[代辦申請](flows/proxy-request.md)。一份住宅包租申請含多個租賃單位時，只有第一份合約能擬約，見[住宅包租](flows/master-lease.md)，裡面有兩條繞路。
+{% hint style="info" %}
+代辦申請走委託管理時，屋主在確認頁自己填戶籍地址、通訊地址與聯絡電話，見[代辦申請](flows/proxy-request.md)。住宅包租申請含多個租賃單位時，每個單位各擬一份合約，見[住宅包租](flows/master-lease.md)。
 {% endhint %}
 
 {% hint style="info" %}

@@ -1,11 +1,26 @@
 # PR 與 push dev：跑檢查與映像冒煙測試，不部署。
 # push demo：同樣的檢查通過後，先用 app_owner 跑 migration，再部署 demo 環境（Cloud Run 加 Cloud SQL）。
 # push main 不觸發任何事：main 留給未來的正式環境。
+#
+# 省用量（issue 239）：`plan` 工作先判斷這次要不要跑 `static` 與 `test`（8 片 test 約佔全部工作分鐘的 88%）。
+# 判斷邏輯在 scripts/ci/plan.mjs，單元測試在 scripts/ci/plan.test.mjs。四種情況：
+# 1. draft 的 PR：略過 static 與 test。轉成 ready 時（ready_for_review）跑全部。
+# 2. 只改文件的 PR（Markdown 與 docs/ 下的檔，用 PR 與 base 的差異判斷）：略過 test，static 照跑。
+#    測試會讀的檔（AGENTS.md、GLOSSARY.md、DESIGN.md、.github/、docs/agents/ 等）不算文件，見 plan.mjs。
+# 3. 有程式碼改動的 ready PR：跑全部，與以前相同。
+# 4. push dev、push demo 與手動重跑：這個 commit 自己或它的某個 parent，tree 與它相同而且有一次成功的 `check`，
+#    而且那次 run 真的跑過測試，就略過 static 與 test，只建置映像並部署。找不到就跑全部（例如有人直接推 dev）。
+#    依據的鏈條：PR 的 head 真的跑過測試 -> 合併 commit 推 dev（第二個 parent 是 PR 的 head，tree 相同，略過測試，
+#    `reuse` 工作成功）-> 同一個 commit 推 demo（依據是推 dev 那次的 run，它的鏈條最後回到真的跑過測試的 run）。
+#    略過測試的 run，它的 `check` 也是成功，但只有 static 與 test 都成功或 `reuse` 成功的 run 才算依據。
+#    draft 與只改文件的 PR 的 `check` 沒有這兩者，所以不會被當成依據。
 # 部署用 Workload Identity Federation，repo 內沒有長期金鑰。設定值與步驟見 docs/deployment.md。
 name: ci-deploy
 
 on:
   pull_request:
+    # 預設不含 ready_for_review。draft 轉成 ready 時必須重新跑，才會補上被略過的 static 與 test。
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [dev, demo]
   # 改了 repo variables 或 Secret Manager 之後，用這個重新部署
@@ -19,8 +34,50 @@ env:
   SERVICE: rent-poc-demo
 
 jobs:
+  # 前置判斷：輸出 static、test、reuse 三個布林值。查詢失敗時一律跑全部（見 scripts/ci/plan.mjs）。
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # actions: read 查歷史 run 與它的工作，pull-requests: read 列出 PR 改了哪些檔
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      static: ${{ steps.plan.outputs.static }}
+      test: ${{ steps.plan.outputs.test }}
+      reuse: ${{ steps.plan.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci
+      - id: plan
+        # runner 內建 Node 與 gh，不需要安裝套件
+        run: node scripts/ci/plan.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+
+  # 沿用已通過的結果時，這個工作是「沿用」的標記。之後的推送靠它辨認依據（見 plan.mjs 的 judgeRunJobs）。
+  # 只有 plan 判斷沿用時才會出現。名稱不得改。
+  reuse:
+    needs: plan
+    if: ${{ needs.plan.outputs.reuse == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "static 與 test 沿用已通過的結果，依據見 plan 工作的輸出"
+
   # 型別檢查與 ESLint 只跑一次，不放進每一片（MIL-228）。
+  # plan 判斷略過時（draft 的 PR、沿用已通過的結果），這個工作是「略過」。
   static:
+    needs: plan
+    if: ${{ needs.plan.outputs.static == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -42,8 +99,11 @@ jobs:
   # vitest 分 8 片平行跑（MIL-228）。每一片有自己的 PostgreSQL service，各自輸出一份 JSON 報告。
   # 片數寫在三個地方，改的時候必須一起改：matrix 的 shard 清單、matrix 的 total、`check` 工作的 --expect-reports。
   # 三者不一致時，`check` 會因為報告份數不對而失敗。
+  # plan 判斷略過時（draft 的 PR、只改文件的 PR、沿用已通過的結果），這個工作是「略過」。
   test:
     name: test (${{ matrix.shard }}/${{ matrix.total }})
+    needs: plan
+    if: ${{ needs.plan.outputs.test == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -88,30 +148,55 @@ jobs:
           retention-days: 1
 
   # 彙整工作。名稱必須維持 `check`：派工單、文件、`gh pr checks` 與 `deploy` 的 needs 都用這個名稱。
-  # 型別檢查、ESLint 與所有分片都通過，它才通過。
+  # 通過的條件：plan 成功，而且 static、test 與 reuse 各自符合 plan 的決定。
+  # plan 決定要跑的工作，必須是 success。plan 決定略過的工作，必須是 skipped（略過視為通過）。
+  # 失敗與取消都不是 success，plan 本身失敗時也會失敗，所以 `check` 不會因為上游壞掉而變成綠燈。
   check:
-    needs: [static, test]
+    needs: [plan, static, test, reuse]
     # 上游失敗時它也要執行並回報失敗，不能停在「略過」
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: 確認型別檢查、ESLint 與所有分片都成功
+      - name: 確認 plan、型別檢查、ESLint 與所有分片的結果符合預期
         env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          PLAN_STATIC: ${{ needs.plan.outputs.static }}
+          PLAN_TEST: ${{ needs.plan.outputs.test }}
+          PLAN_REUSE: ${{ needs.plan.outputs.reuse }}
           STATIC_RESULT: ${{ needs.static.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          REUSE_RESULT: ${{ needs.reuse.result }}
         run: |
+          echo "plan: $PLAN_RESULT（static=$PLAN_STATIC test=$PLAN_TEST reuse=$PLAN_REUSE）"
           echo "static: $STATIC_RESULT"
           echo "test: $TEST_RESULT"
-          if [ "$STATIC_RESULT" != "success" ] || [ "$TEST_RESULT" != "success" ]; then
-            echo "::error::型別檢查、ESLint 或某一片測試沒有成功"
+          echo "reuse: $REUSE_RESULT"
+          expect() { # 名稱 plan 的決定 實際結果
+            if [ "$2" = "true" ]; then want=success; else want=skipped; fi
+            if [ "$3" != "$want" ]; then
+              echo "::error::$1 應為 $want，實際是 $3"
+              return 1
+            fi
+          }
+          if [ "$PLAN_RESULT" != "success" ]; then
+            echo "::error::plan 沒有成功"
             exit 1
           fi
+          bad=0
+          expect static "$PLAN_STATIC" "$STATIC_RESULT" || bad=1
+          expect test "$PLAN_TEST" "$TEST_RESULT" || bad=1
+          expect reuse "$PLAN_REUSE" "$REUSE_RESULT" || bad=1
+          [ "$bad" = 0 ] || exit 1
+      # 以下三步只在有跑測試時需要。略過測試時沒有報告可看。
       - uses: actions/checkout@v7
+        if: ${{ needs.plan.outputs.test == 'true' }}
       - uses: actions/setup-node@v7
+        if: ${{ needs.plan.outputs.test == 'true' }}
         with:
           node-version: 26
       - uses: actions/download-artifact@v8
+        if: ${{ needs.plan.outputs.test == 'true' }}
         with:
           pattern: vitest-report-*
           merge-multiple: true
@@ -121,6 +206,7 @@ jobs:
       # 而且報告剛好有 8 份。這個工作不連資料庫。TEST_DATABASE_URL 只是讓腳本的第 1 條規則通過，
       # 各片有沒有真的連上資料庫，由第 2 到 4 條規則從報告判斷。
       - name: 確認真實 PostgreSQL 的測試有執行
+        if: ${{ needs.plan.outputs.test == 'true' }}
         run: node scripts/ci/check-pg-tests-ran.mjs reports/*.json --min 100 --expect-reports 8
         env:
           TEST_DATABASE_URL: postgres://postgres:ci-password@localhost:5432/postgres
