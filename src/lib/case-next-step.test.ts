@@ -45,6 +45,70 @@ describe('caseNextStep', () => {
     expect(step.linkToContract).toBe(false);
   });
 
+  describe('前往物件（MIL-263 段二）', () => {
+    const closed = (over: Partial<Parameters<typeof caseNextStep>[0]>) =>
+      caseNextStep({ state: 'closed', isHost: true, hasCurrentContract: true, caseKind: 'lease', businessType: 'self_managed', propertyId: 'prop-1', ...over });
+
+    it('主辦組織的自管租賃案件已結案：有前往物件', () => {
+      expect(closed({}).linkToProperty).toBe(true);
+    });
+
+    it('代管租賃、包租、轉租、委託管理：沒有前往物件', () => {
+      expect(closed({ businessType: 'managed' }).linkToProperty).toBe(false);
+      expect(closed({ caseKind: 'master_lease', businessType: null }).linkToProperty).toBe(false);
+      expect(closed({ caseKind: 'sublease', businessType: null }).linkToProperty).toBe(false);
+      expect(closed({ caseKind: 'management', businessType: null }).linkToProperty).toBe(false);
+    });
+
+    it('別組織與屋主端（不傳物件 ID）：沒有前往物件', () => {
+      expect(closed({ isHost: false }).linkToProperty).toBe(false);
+      expect(closed({ propertyId: null }).linkToProperty).toBe(false);
+      expect(closed({ propertyId: undefined }).linkToProperty).toBe(false);
+    });
+
+    it('沒傳案件種類時沒有前往物件', () => {
+      expect(closed({ caseKind: undefined, businessType: undefined }).linkToProperty).toBe(false);
+    });
+
+    it('委託已結束的已結案文字沒有前往物件', () => {
+      expect(closed({ mandateEnded: true }).linkToProperty).toBe(false);
+    });
+
+    it('已結案以外的狀態沒有前往物件', () => {
+      for (const state of ALL_STATES.filter((s) => s !== 'closed')) {
+        expect(closed({ state }).linkToProperty, state).toBe(false);
+      }
+    });
+  });
+
+  describe('生效中的下一步不寫入帳與帳務（MIL-263 段二）', () => {
+    const active = (caseKind?: Parameters<typeof caseNextStep>[0]['caseKind']) => caseNextStep({ state: 'active', isHost: true, hasCurrentContract: true, caseKind });
+
+    it('主辦組織的標題與說明都不含入帳與帳務', () => {
+      for (const kind of [undefined, 'lease', 'management', 'master_lease', 'sublease'] as const) {
+        const step = active(kind);
+        expect(`${step.headline}${step.detail}`, String(kind)).not.toMatch(/入帳|帳務/);
+        expect([...step.detail].length, String(kind)).toBeLessThanOrEqual(30);
+      }
+    });
+
+    it('依合約種類寫標題', () => {
+      expect(active('lease').headline).toBe('租期進行中');
+      expect(active('master_lease').headline).toBe('租期進行中');
+      expect(active('sublease').headline).toBe('租期進行中');
+      expect(active('management').headline).toBe('委託進行中');
+      expect(active().headline).toBe('合約生效中');
+    });
+
+    it('下一步仍在合約頁，有連結', () => {
+      expect(active('lease').linkToContract).toBe(true);
+    });
+
+    it('別組織的文字不動', () => {
+      expect(caseNextStep({ state: 'active', isHost: false, hasCurrentContract: true, caseKind: 'lease' }).headline).toBe('租期進行中');
+    });
+  });
+
   describe('委託已結束（MIL-246 畫面段）', () => {
     const ended = (state: CaseState, isHost: boolean) => caseNextStep({ state, isHost, hasCurrentContract: true, mandateEnded: true });
 
