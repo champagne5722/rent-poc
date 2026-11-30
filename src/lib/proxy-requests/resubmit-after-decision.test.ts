@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { POST as deskDecision } from '@/app/api/desk/ownership/[id]/decision/route';
 import { POST as postConfirm } from '@/app/api/proxy-confirm/[code]/confirm/route';
 import { GET as getOne } from '@/app/api/proxy-requests/[id]/route';
@@ -34,7 +34,7 @@ beforeAll(async () => {
 afterAll(() => pk.close());
 
 let practice: Account;
-let errorLog: ReturnType<typeof vi.spyOn>;
+let errorLog: MockInstance<typeof console.error>;
 beforeEach(async () => {
   await pk.reset();
   practice = await verifiedPractice(pk, 'practice-a@example.com');
@@ -209,7 +209,7 @@ describe('補送不影響核對的結果與回應', () => {
     expect(await statusOf(good.p.id)).toBe('pending_practice');
     expect(await proxySubmits(bad.side.org_id)).toBe(0);
     // log 只有申請 ID 與錯誤文字
-    const logged = errorLog.mock.calls.map((a) => String(a[0])).join('\n');
+    const logged = errorLog.mock.calls.map((args) => String(args[0])).join('\n');
     expect(logged).toContain(bad.p.id);
     expect(logged).not.toContain('甲屋主');
     // 隔天的排程再試（原因還在，所以仍然失敗，但不影響別的申請）
@@ -224,6 +224,6 @@ describe('補送不影響核對的結果與回應', () => {
     del.mockRestore();
     expect(res.status).toBe(200);
     expect(await statusOf(c.p.id)).toBe('pending_practice');
-    expect(errorLog.mock.calls.map((a) => String(a[0])).join('\n')).toContain('代傳謄本檔刪除失敗');
+    expect(errorLog.mock.calls.map((args) => String(args[0])).join('\n')).toContain('代傳謄本檔刪除失敗');
   });
 });
