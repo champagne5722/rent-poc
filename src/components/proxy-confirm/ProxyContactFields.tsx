@@ -49,6 +49,7 @@ export default function ProxyContactFields({ title, intro, contact, errors, disa
             <Form.Item
               key={key}
               label={MANDATOR_CONTACT_FIELD_LABELS[key]}
+              htmlFor={fieldId(key)}
               extra={MANDATOR_CONTACT_FIELD_HINTS[key]}
               required
               validateStatus={errors[key] ? 'error' : undefined}
