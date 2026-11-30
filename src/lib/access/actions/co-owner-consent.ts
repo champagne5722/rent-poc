@@ -11,6 +11,8 @@ export const coOwnerConsentActions = {
   'co_owner_consent.read_file': { scope: 'org', effect: 'write', orgRoles: WRITE_ROLES },
   // 同意或反對共有人同意書個資告知
   'co_owner_consent.consent_notice': { scope: 'org', effect: 'write', orgRoles: WRITE_ROLES },
+  // 下載平台的同意書範本（MIL-269）。範本沒有個人資料，權限與上傳相同
+  'co_owner_consent.template': { scope: 'org', effect: 'read', orgRoles: WRITE_ROLES },
   // 上傳與撤下待核對的同意書
   'co_owner_consent.upload': { scope: 'org', effect: 'write', orgRoles: WRITE_ROLES },
   'co_owner_consent.withdraw': { scope: 'org', effect: 'write', orgRoles: WRITE_ROLES },
