@@ -1,10 +1,11 @@
-import { Alert, Button, Checkbox, Descriptions, Flex, Input, Skeleton, Typography } from 'antd';
-import { PRODUCT_NAME } from '@/components/AuthPanel';
+import { Alert, Button, Checkbox, Descriptions, Flex, Input, Typography } from 'antd';
+import { DoneScreen, FailedScreen, focusOnMount, InvalidScreen, LoadingScreen, PublicFrame as Frame } from '@/components/public-confirm/PublicScreens';
 import { scanPath, type Answer, type ConfirmationView } from './api';
 import styles from './ConfirmScreen.module.css';
 
 // 紙本簽署的公開確認頁畫面（MIL-250 畫面段乙，spec MIL-207，ADR-0032）。
 // 這個檔案只畫畫面，不呼叫 API，也不持有狀態。狀態與請求在 ConfirmPage.tsx。
+// 外殼、載入、無效、失敗與送出後的畫面與代辦申請的確認頁共用，在 src/components/public-confirm/PublicScreens.tsx。
 // 畫面只有五種：載入、有效、無效、送出後、錯誤。每一種對應 ConfirmScreen.test.ts 的一組測試。
 // 不顯示：物件是否在平台、合約或物件的編號、別的對方的資料、連結的期限。這些資料 API 本來就不回。
 // 用詞：用「確認」，不用「電子簽署」，不宣稱確認有電子簽章的效力（ADR-0032 決議 3）。
@@ -40,73 +41,6 @@ export interface ScreenHandlers {
   onBack: () => void;
   onSubmit: () => void;
   onReload: () => void;
-}
-
-/** 元素掛上畫面時，把焦點移進去。步驟換畫面後，讀螢幕的人與鍵盤使用者才會從新內容開始。 */
-const focusOnMount = (node: HTMLElement | null) => node?.focus();
-
-function Frame({ children }: { children: React.ReactNode }) {
-  return (
-    <main className={styles.page}>
-      <div className={styles.panel}>
-        <Typography.Text strong className={styles.brand}>
-          {PRODUCT_NAME}
-        </Typography.Text>
-        <Flex vertical gap="large">
-          {children}
-        </Flex>
-      </div>
-    </main>
-  );
-}
-
-/** 所有無效連結共用的畫面。不得依原因改字或改版面，文字用 API 回的訊息。 */
-export function InvalidScreen({ message }: { message: string }) {
-  return (
-    <Frame>
-      <h1 className="type-page-title">連結無法使用</h1>
-      <Alert type="warning" showIcon title={message} />
-    </Frame>
-  );
-}
-
-function FailedScreen({ onReload }: Pick<ScreenHandlers, 'onReload'>) {
-  return (
-    <Frame>
-      <h1 className="type-page-title">暫時無法開啟</h1>
-      <Alert type="error" showIcon title="頁面載入失敗，請稍後再試。" />
-      <Flex>
-        <Button size="large" className={styles.touchTarget} onClick={onReload}>
-          重新整理頁面
-        </Button>
-      </Flex>
-    </Frame>
-  );
-}
-
-function LoadingScreen() {
-  return (
-    <Frame>
-      <div role="progressbar" aria-label="正在開啟確認頁" aria-busy="true">
-        <Skeleton active />
-      </div>
-    </Frame>
-  );
-}
-
-function DoneScreen({ outcome }: { outcome: Answer }) {
-  return (
-    <Frame>
-      <div role="status">
-        <Flex vertical gap="small">
-          <h1 className="type-page-title" tabIndex={-1} ref={focusOnMount}>
-            {DONE_TITLES[outcome]}
-          </h1>
-          <Typography.Paragraph>你可以關閉這個頁面。</Typography.Paragraph>
-        </Flex>
-      </div>
-    </Frame>
-  );
 }
 
 const SIGNED_ON = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -324,7 +258,7 @@ export default function ConfirmScreen({ code, state, handlers }: { code: string;
     case 'failed':
       return <FailedScreen onReload={handlers.onReload} />;
     case 'done':
-      return <DoneScreen outcome={state.outcome} />;
+      return <DoneScreen title={DONE_TITLES[state.outcome]} />;
     case 'ready':
       return <ReadyScreen code={code} view={state.view} acknowledged={state.acknowledged} review={state.review} handlers={handlers} />;
   }

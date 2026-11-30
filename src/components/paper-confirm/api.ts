@@ -1,3 +1,4 @@
+import { errorText, isRecord, isText, PUBLIC_REQUEST, readJson } from '@/components/public-confirm/request';
 import { PAPER_LINK_INVALID_MESSAGE, PAPER_PROCESSING_FAILED_MESSAGE } from '@/lib/paper-signing/texts';
 
 // 紙本簽署確認頁呼叫公開 API 的部分（MIL-250 畫面段乙，API 在 MIL-248）。
@@ -43,8 +44,6 @@ export type AnswerResult =
 export const NETWORK_FAILED_MESSAGE = '網路發生問題，請檢查連線後再按一次。';
 export const STALE_FALLBACK_MESSAGE = '頁面的內容已更新，請重新整理頁面。';
 
-const PUBLIC_REQUEST = { cache: 'no-store', credentials: 'same-origin', referrerPolicy: 'no-referrer' } as const;
-
 export function confirmApiPath(code: string, suffix = ''): string {
   return `/api/paper-confirm/${encodeURIComponent(code)}${suffix}`;
 }
@@ -53,11 +52,6 @@ export function confirmApiPath(code: string, suffix = ''): string {
 export function scanPath(code: string): string {
   return confirmApiPath(code, '/scan');
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
-
-const isText = (value: unknown): value is string => typeof value === 'string';
 
 const isParty = (value: unknown): value is ConfirmationParty => isRecord(value) && isText(value.title) && isText(value.name);
 
@@ -82,18 +76,6 @@ export function parseView(data: unknown): ConfirmationView | null {
     statement: { version: statement.version, text: statement.text },
   };
 }
-
-async function readJson(res: Response): Promise<Record<string, unknown>> {
-  try {
-    const body: unknown = await res.json();
-    return isRecord(body) ? body : {};
-  } catch {
-    return {};
-  }
-}
-
-const errorText = (body: Record<string, unknown>, fallback: string): string =>
-  isText(body.error) && body.error !== '' ? body.error : fallback;
 
 export async function loadConfirmation(code: string): Promise<PageLoad> {
   try {
