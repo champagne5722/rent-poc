@@ -55,7 +55,6 @@ export interface TranscriptFormInput {
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
-// eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 function truthy(value: unknown): boolean {

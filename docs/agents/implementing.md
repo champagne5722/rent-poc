@@ -22,7 +22,7 @@ worktree 自帶的 `node_modules` 可能缺套件，特別是 `@electric-sql/pgl
 |---|---|---|
 | 完整測試 | `npm test` | 4 GB |
 | 指定檔案或目錄的測試 | `npm test -- <路徑>` | 3 GB |
-| eslint | `npm run lint -- --max-warnings=10` | 3 GB |
+| eslint | `npm run lint -- --max-warnings=0` | 3 GB |
 | 型別檢查 | `npm run typecheck` | 1 GB |
 | 三項檢查加被忽略檔案檢查 | `npm run verify` | 4 GB |
 | 正式建置 | `npm run build:local` | 3 GB |
@@ -244,7 +244,7 @@ docker stop rentpoc-pg-verify
 ## 回報前
 
 1. 執行 `git fetch origin && git merge origin/<主幹分支>`。
-2. 執行 `npm run verify`。它依序跑 typecheck、test、lint（`--max-warnings=10`），三項都必須通過。
+2. 執行 `npm run verify`。它依序跑 typecheck、test、lint（`--max-warnings=0`），三項都必須通過。
 3. PR 本文必須有「驗收條件對照」一節：把票上的驗收條件逐條列出，每條寫做到了沒有與對應的檔或測試。CI 的自動審查靠這一節對照 Spec（MIL-215，見 `docs/agents/pr-review.md`）。
 4. 單一步驟卡住超過 10 分鐘時，放棄那一步並寫進回報。
 

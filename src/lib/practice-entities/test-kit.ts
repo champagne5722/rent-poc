@@ -40,22 +40,42 @@ export interface Account extends SubmitActor {
   token: string;
 }
 
-// 假時鐘的起點用真實的現在，不寫死日期。route 用 new Date() 判斷 session 有沒有到期（存活 7 天），
+// 假時鐘的起點取自資料庫的 now()，不寫死日期。route 用 new Date() 判斷 session 有沒有到期（存活 7 天），
 // 起點寫死的話，過了那一天加 7 天之後，所有 route 測試都會回 Unauthenticated: expired（MIL-231）。
-const clockOrigin = () => new Date();
+// 資料庫函式用自己的 now() 判斷「今天」（台北日期，例如專任規則的 exclusivity_verdict）。
+// 測試的流程時鐘與資料庫用同一個時鐘，台北午夜前後才不會一邊已跨日、另一邊還沒（MIL-260）。
+async function databaseNow(kit: RouteDb): Promise<Date> {
+  const rows = await kit.asOwner(async (db) => (await db.query<{ ms: string }>(`SELECT (extract(epoch FROM now()) * 1000)::bigint::text AS ms`)).rows);
+  return new Date(Number(rows[0].ms));
+}
 
-export async function setupPracticeKit(): Promise<PracticeKit> {
+export interface PracticeKitOptions {
+  /**
+   * 登入時鐘的起點，只給測試注入。預設取自資料庫的 now()。
+   * 登入時鐘每次登入前進 120 秒（躲驗證碼的重寄間隔），只用在登入與 session。
+   * 流程時鐘（`deps.now`）不受它影響，永遠跟著資料庫的時鐘走。
+   */
+  loginClockOrigin?: Date;
+}
+
+export async function setupPracticeKit(options: PracticeKitOptions = {}): Promise<PracticeKit> {
   const kit = await setupRouteDb();
   const storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'practice-entities-'));
   const store = createLocalFileStore(storeRoot);
   let mailer = createMockMailer();
-  let T0 = clockOrigin();
+  // 流程時鐘：起點是資料庫現在的時間，之後跟著真實經過的時間走，所以任何時候都與資料庫的 now() 差不到幾秒。
+  // 測試庫在第一次 reset() 才建立，之後每次 reset() 都重新對時。在那之前用本機時間。
+  let dbOrigin = new Date();
+  let localOrigin = Date.now();
+  // 登入時鐘：起點可注入，每次登入前進 120 秒。
+  let T0 = options.loginClockOrigin ?? dbOrigin;
   let clock = 0;
   const env = { PLATFORM_OPERATOR_EMAILS: 'ops@example.com' };
-  const now = () => new Date(T0.getTime() + clock);
+  const loginNow = () => new Date(T0.getTime() + clock);
+  const now = () => new Date(dbOrigin.getTime() + (Date.now() - localOrigin));
   const deps = (): LoginDeps => {
     clock += 120_000;
-    return { now: new Date(T0.getTime() + clock), secret: 'test-secret', mailer, env };
+    return { now: loginNow(), secret: 'test-secret', mailer, env };
   };
 
   async function login(email: string) {
@@ -88,16 +108,16 @@ export async function setupPracticeKit(): Promise<PracticeKit> {
       const result = await createPracticeOrg(
         token,
         { name: '安心代管有限公司', taxId: '12345678', entityType: 'company', kinds: ['management'], ...form },
-        { now: now() },
+        { now: loginNow() },
       );
       if (result.status !== 'ok') throw new Error(`建執業主體組織失敗：${JSON.stringify(result)}`);
-      const rc = await resolveRequestContext(token, now(), 'test');
+      const rc = await resolveRequestContext(token, loginNow(), 'test');
       if (rc.kind !== 'org') throw new Error('建完組織後應該是組織身分');
       return { token, orgId: rc.orgId, orgKind: rc.orgKind, role: rc.role, userId: rc.userId, partyId: rc.partyId };
     },
     async operatorAccount(email = 'ops@example.com') {
       const { token } = await login(email);
-      const session = await loadLiveSession(token, now());
+      const session = await loadLiveSession(token, loginNow());
       if (!session) throw new Error('沒有 session');
       return { token, userId: session.userId, run: operatorRunFor(session.userId) };
     },
@@ -122,7 +142,9 @@ export async function setupPracticeKit(): Promise<PracticeKit> {
     async reset() {
       await kit.reset();
       mailer = createMockMailer();
-      T0 = clockOrigin();
+      dbOrigin = await databaseNow(kit);
+      localOrigin = Date.now();
+      T0 = options.loginClockOrigin ?? dbOrigin;
       clock = 0;
       fs.rmSync(storeRoot, { recursive: true, force: true });
       fs.mkdirSync(storeRoot, { recursive: true });
