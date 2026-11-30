@@ -252,6 +252,16 @@ describe('GET /api/mandate-requests/link/[code]：登入前的連結頁', () => 
     for (const c of cases) expectSameResponse(c, invalid);
   });
 
+  // MIL-263 段一：登入閘門放行格式不合的碼之後，它們與「查無此碼」必須逐位元相同（狀態碼、標頭、本文）
+  it('各種格式不合的碼：回應與查無此碼逐位元相同', async () => {
+    actAsError(new Unauthenticated());
+    const unknown = await link('A'.repeat(43));
+    expect(unknown.status).toBe(404);
+    for (const code of ['a', 'short', 'A'.repeat(42), 'A'.repeat(44), `${'A'.repeat(42)}!`, '中文的碼', 'A'.repeat(300), 'a b', '..', '%']) {
+      expectSameResponse(await link(code), unknown);
+    }
+  });
+
   it('綁定判斷只對屋主組織生效：登入前、業者自己、綁定的屋主組織都看到有效的連結，業者探不出屋主有沒有開過', async () => {
     const unclaimed = await createOk();
     const claimed = await createOk();
