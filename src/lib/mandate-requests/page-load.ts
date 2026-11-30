@@ -105,6 +105,8 @@ export type RequestDetailLoad =
       isAdmin: boolean;
       /** 身分能擬約（admin 與 staff，動作 contract.draft_send）。viewer 畫面不放擬約的按鈕。 */
       canDraft: boolean;
+      /** 身分能重新產生連結（admin 與 staff，動作 request.reissue_link，GitHub #253）。viewer 畫面不放按鈕。 */
+      canReissueLink: boolean;
       /** 接受時能指派的管理人員。只有管理員、而且申請待業者接受時才讀，否則是空陣列。 */
       candidates: MandateManagerCandidate[];
       /** 已接受的申請指派的管理人員姓名。沒有或任職已不在清單時是 null。 */
@@ -225,7 +227,7 @@ export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> 
       const managerCertificateNo = request.manager_employment_id && hasData ? await loadRequestManagerCertificate(tx, id) : null;
       const principal = await loadRequestPrincipal(tx, id, { role: rc.role, status: request.status });
       const cases = hasData ? await loadRequestCases(tx, id) : [];
-      return { kind: 'practice', request, isAdmin, canDraft: rc.role !== 'viewer', candidates, managerName, managerCertificateNo, unitMarks, principal, cases };
+      return { kind: 'practice', request, isAdmin, canDraft: rc.role !== 'viewer', canReissueLink: rc.role !== 'viewer', candidates, managerName, managerCertificateNo, unitMarks, principal, cases };
     });
   } catch (error) {
     if (error instanceof Forbidden) return { kind: 'forbidden' };

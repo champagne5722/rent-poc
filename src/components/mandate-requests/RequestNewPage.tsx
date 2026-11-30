@@ -2,23 +2,22 @@
 
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useState } from 'react';
-import { Alert, App as AntApp, Button, Checkbox, Flex, Form, Input, QRCode, Radio, Typography } from 'antd';
-import { CopyOutlined } from '@ant-design/icons';
+import { Alert, App as AntApp, Button, Checkbox, Flex, Form, Radio } from 'antd';
 import { useRouter } from 'next/navigation';
 import EmptyState from '@/components/page/EmptyState';
 import PageHeader from '@/components/page/PageHeader';
 import SettingsPage from '@/components/page/SettingsPage';
 import SettingsSection from '@/components/page/SettingsSection';
 import TranscriptFields, { transcriptFormData, type TranscriptFormValues } from '@/components/ownership/TranscriptFields';
-import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { buildAnchorPayload, type AnchorFormValues } from '@/lib/properties/anchor-form';
 import { kindOptions, requestLinkUrl } from '@/lib/mandate-requests/view';
 import type { MandateRequestCreated, MandateRequestKind, PropertyType } from '@/lib/types';
 import DraftFields from './DraftFields';
-import styles from './mandate-requests.module.css';
+import RequestLinkPanel from './RequestLinkPanel';
 
 // 業者產生申請連結（MIL-206 畫面段，驗收 1、2、3）。一頁完成：選種類、選填代填物件資料與代傳謄本、產生連結。
-// 產生後同一頁顯示連結、QR code 與複製按鈕。連結只在這一次回應出現，離開這一頁後沒有地方能再看到，要重新產生。
+// 產生後同一頁顯示連結、QR code 與複製按鈕。連結只在這一次回應出現，離開這一頁後沒有地方能再看到。
+// 沒複製時，到申請詳情頁重新產生連結（GitHub #253，PracticeRequestDetail）。
 // 平台不寄信給屋主：沒有「寄給屋主」的功能，業者自己把連結或 QR code 交給屋主。
 // 只列已驗證業別對應的種類。業別都沒驗證時不顯示表單，說明要先完成業別的核對。
 
@@ -49,18 +48,8 @@ interface Generated {
 }
 
 function GeneratedLinkView({ generated, onAgain }: { generated: Generated; onAgain: () => void }) {
-  const { message } = AntApp.useApp();
   const router = useRouter();
   const { created, url } = generated;
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      message.success('已複製連結');
-    } catch {
-      message.error('這個瀏覽器不能自動複製。請選取連結文字後自己複製。');
-    }
-  };
 
   return (
     <Flex vertical gap="large">
@@ -69,7 +58,7 @@ function GeneratedLinkView({ generated, onAgain }: { generated: Generated; onAga
         type="warning"
         showIcon
         title="離開這一頁後不能再顯示連結，需要時重新產生"
-        description="平台沒有保存連結本身，之後沒有地方能取回。請現在複製連結，或讓屋主掃描 QR code。"
+        description="平台沒有保存連結本身。請現在複製連結，或讓屋主掃描 QR code。沒複製時，到這份申請的詳情頁按「重新產生連結」。"
       />
       {generated.transcriptError && (
         <Alert
@@ -80,19 +69,7 @@ function GeneratedLinkView({ generated, onAgain }: { generated: Generated; onAga
         />
       )}
       <SettingsSection title="給屋主的連結" description="平台不寄信給屋主。請自己把連結或 QR code 交給屋主。">
-        <Flex gap="large" wrap align="flex-start">
-          <QRCode value={url} type="svg" aria-label={`${created.kind_label}連結的 QR code`} />
-          <Flex vertical gap="middle" className={styles.linkColumn}>
-            <Input readOnly value={url} aria-label="申請連結" />
-            <Flex gap="small" wrap>
-              <Button type="primary" icon={<CopyOutlined />} onClick={() => void copy()}>
-                複製連結
-              </Button>
-            </Flex>
-            <Typography.Text type="secondary">連結有效到 {formatTaipeiDateTime(created.deadline)}，之後失效。</Typography.Text>
-            {created.draft && <Typography.Text type="secondary">連結帶有你代填的物件資料。屋主確認前，這些資料不算登錄。</Typography.Text>}
-          </Flex>
-        </Flex>
+        <RequestLinkPanel url={url} kindLabel={created.kind_label} deadline={created.deadline} hasDraft={Boolean(created.draft)} />
       </SettingsSection>
       <Flex gap="small" wrap>
         <Button onClick={onAgain}>再產生一個</Button>
