@@ -335,7 +335,6 @@ function PaymentAccountListInner({ items }: PaymentAccountListProps) {
             </Button>
           ),
         }}
-        intro="只記帳戶名稱、銀行代碼與帳號末四碼。平台不經手款項。"
         filter={{
           status: {
             value: status,
@@ -350,8 +349,9 @@ function PaymentAccountListInner({ items }: PaymentAccountListProps) {
         }}
         empty={{
           description: '尚無收款帳戶。新增第一個收款帳戶，收款時才能記錄入帳。',
+          // 頁首已有 primary，空狀態的動作用 default
           action: (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => openEditor({ kind: 'new' })}>
+            <Button icon={<PlusOutlined />} onClick={() => openEditor({ kind: 'new' })}>
               新增收款帳戶
             </Button>
           ),

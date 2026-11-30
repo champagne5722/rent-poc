@@ -14,20 +14,6 @@
 
 ## 版型元件
 
-### ListPage
-
-- 現況：沒有容器。頁首、篩選列、表格直接放在 canvas 上（`src/components/page/ListPage.tsx`）。有 `intro` 欄位。
-- 目標：篩選列、表格、分頁在同一張不加標題的卡片內。沒有 `intro`。
-- 移除條件：`ListPage` 加了容器並刪掉 `intro`，全站呼叫端都不再傳 `intro`。
-- 受影響的規則：K2、R2、R8。
-
-### FilterBar
-
-- 現況：永遠畫 Segmented 狀態切換，沒有「一頁一層切換」的限制。
-- 目標：頁面已有頁籤時，狀態篩選用 Select。
-- 移除條件：`FilterBar` 支援 Select 形式的狀態篩選，或版型能檢查切換層數。
-- 受影響的規則：K12。
-
 ### DetailPage
 
 - 現況：`nextStep` 是選填。`aside` 可放多張卡片。有 `wide` 區。沒有頂層頁籤的結構。`header.extra` 可放 primary。
