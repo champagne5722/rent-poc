@@ -5,7 +5,6 @@ import {
   type CaseCreationResult,
   type NewLeaseCaseInput,
   type NewManagementCaseInput,
-  type SuccessorCaseInput,
 } from './creation';
 import { decideCaseTransition } from './transitions';
 
@@ -62,23 +61,6 @@ function newMandate(overrides: Partial<NewManagementCaseInput> = {}): NewManagem
     mandataryPartyId: 'party-pm',
     validUntil: '2027-11-07',
     practice: VERIFIED_PRACTICE,
-    ...overrides,
-  };
-}
-
-function successor(overrides: Partial<SuccessorCaseInput> = {}): SuccessorCaseInput {
-  return {
-    type: 'successor_lease',
-    caseId: 'case-2',
-    rentalUnitId: 'unit-1',
-    predecessorCaseId: 'case-1',
-    predecessorCaseKind: 'lease',
-    handoverId: 'ho-1',
-    receiverOrg: { orgId: 'org-pm-2', kind: 'practice' },
-    businessType: 'managed',
-    lessorPartyId: 'party-owner',
-    lesseePartyIds: ['party-lessee'],
-    coLesseePartyIds: [],
     ...overrides,
   };
 }
@@ -495,133 +477,10 @@ describe('decideCaseCreation：新委託管理案件', () => {
   });
 });
 
-describe('decideCaseCreation：後繼案件（ADR-0024 決議 2 到 4）', () => {
-  it('接收方是新受託人：managed、直接 active、沒有合約、記移交包 ID', () => {
-    expect(decideCaseCreation(successor(), NOW)).toEqual({
-      ok: true,
-      case: {
-        kind: 'lease',
-        id: 'case-2',
-        orgId: 'org-pm-2',
-        state: 'active',
-        stateVersion: 0,
-        currentContractId: null,
-        caseKind: 'lease',
-        businessType: 'managed',
-        rentalUnitId: 'unit-1',
-        linkedMandateCaseId: null,
-        linkedMasterLeaseCaseId: null,
-        predecessorCaseId: 'case-1',
-        handoverId: 'ho-1',
-      },
-      members: [
-        { partyId: 'party-owner', relation: 'lessor' },
-        { partyId: 'party-lessee', relation: 'lessee' },
-      ],
-      event: {
-        type: 'succeeded',
-        occurredAt: NOW_ISO,
-        payload: {
-          kind: 'lease',
-          caseKind: 'lease',
-          businessType: 'managed',
-          rentalUnitId: 'unit-1',
-          predecessorCaseId: 'case-1',
-          handoverId: 'ho-1',
-        },
-      },
-    });
-  });
-
-  it('改自管：接收方是屋主組織，業務類型 self_managed', () => {
-    const result = accepted(
-      decideCaseCreation(successor({ receiverOrg: { orgId: 'org-owner', kind: 'owner' }, businessType: 'self_managed' }), NOW),
-    );
-    expect(result.case).toMatchObject({ orgId: 'org-owner', businessType: 'self_managed', state: 'active' });
-  });
-
-  it('承租人與共同承租人都帶過來，相同 party 只留一筆', () => {
-    const { members } = accepted(
-      decideCaseCreation(
-        successor({ lesseePartyIds: ['p-1', 'p-1'], coLesseePartyIds: ['p-2', 'p-2', 'p-3'] }),
-        NOW,
-      ),
-    );
-    expect(members).toEqual([
-      { partyId: 'party-owner', relation: 'lessor' },
-      { partyId: 'p-1', relation: 'lessee' },
-      { partyId: 'p-2', relation: 'co_lessee' },
-      { partyId: 'p-3', relation: 'co_lessee' },
-    ]);
-  });
-
-  it('同一人同時在承租人與共同承租人清單時，只留承租人', () => {
-    const { members } = accepted(
-      decideCaseCreation(successor({ lesseePartyIds: ['p-1'], coLesseePartyIds: ['p-1', 'p-2'] }), NOW),
-    );
-    expect(members.filter((m) => m.partyId === 'p-1')).toEqual([{ partyId: 'p-1', relation: 'lessee' }]);
-    expect(members).toContainEqual({ partyId: 'p-2', relation: 'co_lessee' });
-  });
-
-  it('租賃單位沒有承租人（空置）：只有 lessor 成員', () => {
-    const { members } = accepted(decideCaseCreation(successor({ lesseePartyIds: [] }), NOW));
-    expect(members).toEqual([{ partyId: 'party-owner', relation: 'lessor' }]);
-  });
-
-  it.each([
-    ['owner', 'self_managed', true],
-    ['owner', 'managed', false],
-    ['practice', 'managed', true],
-    ['practice', 'self_managed', false],
-  ] as const)('接收方 %s 組織、業務類型 %s：允許 %s（移交只適用代管，結果只會是代管或自管）', (kind, businessType, allowed) => {
-    const result = decideCaseCreation(successor({ receiverOrg: { orgId: 'org-x', kind }, businessType }), NOW);
-    expect(result.ok).toBe(allowed);
-    if (!allowed) expect(reasonCodes(result)).toEqual(['business_type_not_allowed']);
-  });
-
-  it('接收方檢查不重複 F 線的擋下條件：不需要委託與執業主體事實', () => {
-    // SuccessorCaseInput 沒有 mandateCase、practice 欄位，建立時不檢查委託與驗證
-    expect(decideCaseCreation(successor(), NOW).ok).toBe(true);
-  });
-
-  it('承租人的 party ID 是空白 → 擋下', () => {
-    expect(reasonCodes(decideCaseCreation(successor({ lesseePartyIds: ['  '] }), NOW))).toEqual(['invalid_party']);
-  });
-
-  it('後繼案件沿用原案件的案件種類（MIL-198）：案件與案件事件都記原案件的種類', () => {
-    const result = accepted(decideCaseCreation(successor({ predecessorCaseKind: 'lease' }), NOW));
-    expect(result.case).toMatchObject({ kind: 'lease', caseKind: 'lease' });
-    expect(result.event.payload).toMatchObject({ caseKind: 'lease' });
-  });
-
-  it.each(['management', 'master_lease', 'sublease'] as const)(
-    '原案件是 %s：移交只適用租賃案件 → 擋下 case_kind_not_allowed',
-    (predecessorCaseKind) => {
-      expect(reasonCodes(decideCaseCreation(successor({ predecessorCaseKind }), NOW))).toEqual(['case_kind_not_allowed']);
-    },
-  );
-
-  it('後繼案件是 active，接得上 decideCaseTransition：可發起退租', () => {
-    const { case: created } = accepted(decideCaseCreation(successor(), NOW));
-    const next = decideCaseTransition(
-      { kind: 'lease', id: created.id, state: 'active', stateVersion: 0, caseKind: 'lease', businessType: 'managed', currentContractId: null },
-      { type: 'start_move_out' },
-      NOW,
-    );
-    expect(next?.state).toBe('move_out');
-  });
-
-  it('後繼案件沒有合約，合約輸入一律不接受', () => {
-    const snapshot = { kind: 'lease', id: 'case-2', state: 'active', stateVersion: 0, caseKind: 'lease', businessType: 'managed', currentContractId: null } as const;
-    expect(decideCaseTransition(snapshot, { type: 'contract_completed', contractId: 'contract-1' }, NOW)).toBeNull();
-  });
-});
-
 describe('decideCaseCreation：共通', () => {
   const inputs: [string, CaseCreationInput][] = [
     ['新租賃案件', newLease()],
     ['新委託管理案件', newMandate()],
-    ['後繼案件', successor()],
   ];
 
   it.each(inputs)('%s：時間取自參數，不讀系統時鐘', (_name, input) => {

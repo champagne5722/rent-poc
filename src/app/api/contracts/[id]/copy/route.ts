@@ -23,7 +23,7 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
     const source = await getContract(tx, id);
     if (source?.contract_type === 'sublease') {
       const facts = await loadMasterLeaseSendFacts(tx, source);
-      // 沒有案件的舊轉租合約沒有事實，不檢查（舊建約路徑在資料段二乙關閉）
+      // 沒有案件的舊轉租合約沒有事實，不檢查（舊建約路徑已關閉，MIL-211 資料段二乙、MIL-235）
       const problem = facts ? masterLeaseProblem(facts.master, facts.sublease, taipeiToday(new Date())) : null;
       if (problem) return jsonError(409, problem.message, problem.code);
     }

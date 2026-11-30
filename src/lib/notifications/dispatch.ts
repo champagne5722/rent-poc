@@ -1,3 +1,4 @@
+import { isReservedEmail } from '../auth/reserved-email';
 import { getMailer, type Mailer } from '../mailer';
 import { withTx } from '../pg/database';
 import type { OrgContext, OrgTx } from '../pg/with-tx';
@@ -58,6 +59,11 @@ export async function dispatchNotificationEmail(
     const email = await loadEmail(tx, row);
     if (!email) {
       await failOutbox(tx, row, '找不到通知 email 的內容');
+      return null;
+    }
+    // 保留網域（代辦帳號的 email，MIL-258）沒有信箱：不寄，outbox 標成略過，不重試
+    if (isReservedEmail(email.to_email)) {
+      await completeOutbox(tx, row.id, { status: 'skipped', note: '收件人是保留網域，沒有信箱' });
       return null;
     }
     return { row, email };

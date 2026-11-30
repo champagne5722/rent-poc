@@ -23,7 +23,6 @@
 - 包租案件沿用自管的規則，這個假設待法務確認。轉租案件走轉租案件自己的規則。
 - `isManagerOperated(variant)`：租賃代管與轉租案件是。它們有管理人員簽章的點交證明與退還證明，社宅旗標適用。退租要不要等點交證明另看 `moveOutAwaitsCertificate`（包租案件也要等）。
 - 租賃案件沒有業務類型時丟 `RangeError`，資料不一致時不猜。包租、轉租與委託管理案件不讀業務類型。
-- 後繼案件沿用原案件的案件種類：`SuccessorCaseInput.predecessorCaseKind` 必須是租賃案件（移交只適用租賃代管案件），其他種類被擋下（`case_kind_not_allowed`）。
 
 ## 案件種類（MIL-195，ADR-0030）
 
@@ -52,7 +51,7 @@
 - 轉租案件的連結存在 `linked_master_lease_case_id`（複合外鍵，限同一個組織）。舊的轉租案件沒有連結，資料庫不要求必填，必填由判定函式負責。
 - 包租案件的事實由 `createLeaseCase` 自己用 `findCoveringMasterLeaseCase` 查，呼叫端不能傳入。查詢限目前組織主辦的案件。拒絕訊息不分「沒有」「別的組織的」「沒涵蓋」「不是 active」「包租合約還沒簽完」，不洩漏別的組織有沒有包租案件。案件狀態在業者自己的表，所以除了案件 `active`，還要包租案件目前的合約已簽完（`completed`，MIL-211）。
 - 物件通過核對才能建立案件（MIL-205，ADR-0028 決議 5）：`createLeaseCase` 開頭呼叫 `getOwnershipGate`，這個組織對這個租賃單位沒有已驗證的所有權節點時丟 `CaseCreationBlocked`（原因碼 `property_not_verified`，文字「物件尚未通過平台的文件核對」）。結果由函式自己查，呼叫端不能傳入。每一種案件種類都檢查，檢查在 `decideCaseCreation` 之前，被擋下時什麼都沒寫。
-- 包租與轉租的舊建約路徑（`POST /api/contracts` 不帶 `case_kind`）已關閉（MIL-211 資料段二乙），回 400 與 `case_kind_required`。屋主組織不能主辦包租案件，過渡旗標 `transitionalOwnerHosted` 已刪除。
+- 舊建約路徑（`POST /api/contracts` 不帶 `case_kind`）已全部關閉：包租與轉租在 MIL-211 資料段二乙，自管租賃在 MIL-235。一律回 400 與 `case_kind_required`。屋主組織不能主辦包租案件，過渡旗標 `transitionalOwnerHosted` 已刪除。
 
 ## `decideCaseTransition(snapshot, input, now)`
 
@@ -98,7 +97,6 @@
 |---|---|---|---|
 | `new_lease` | 建約 wizard 第一步（ADR-0023 決議 1） | `draft` | `created` |
 | `new_management` | 建立委託管理案件（ADR-0016 決議 9） | `draft` | `created` |
-| `successor_lease` | 移交生效後的後繼案件（ADR-0024 決議 2 到 4） | `active` | `succeeded` |
 
 ### `new_lease` 的檢查
 
@@ -114,20 +112,13 @@
 
 檢查 `mandator` 與 `mandatary` 非空且不相同，`validUntil` 是有效的 `YYYY-MM-DD` 或 `null`。主辦組織必須是執業主體組織（`host_org_not_allowed`），對應業別必須已驗證且有可簽章的專任管理人員（ADR-0030 決議 1）。屋主不上線時走代辦申請，主辦組織仍是業者（ADR-0029 決議 7，2026-11-30 修訂）。
 
-### `successor_lease` 的檢查
-
-- 接收方是屋主組織時業務類型必須是 `self_managed`，是執業主體組織時必須是 `managed`。
-- 後繼案件的案件種類沿用原案件（`predecessorCaseKind`），目前只接受租賃案件。
-- 委託是否有效、接收方是否已驗證，不在這裡重查。原本由 `checkHandoverPreconditions()` 檢查（ADR-0024 決議 12），該函式已隨 `src/lib/handover/` 刪除。
-- 成員：`lessor`，加上舊案件的 `lessee` 與 `co_lessee`（相同 party 只留一筆）。後繼案件沒有合約列，租期與租金欄位由呼叫端寫入案件。
-
 ## 移交包程式已刪除（MIL-255）
 
 `src/lib/handover/`（移交包的狀態機、擋下條件、示範資料）與它的頁面、選單、動作 `handover.initiate` 已在 2026-11-30 刪除。ADR-0024 決議 1、2、4 到 9 不實作（MIL-246）。案件側保留：
 
 1. 舊租賃案件轉 `closed`：`decideCaseTransition(..., { type: 'handover_effective', ... })`。入口是「結束此案件」（`case.release`，`src/lib/case-store/case-release.ts`）。
 2. 舊委託管理案件轉 `terminated`：同一個輸入。
-3. `successor_lease` 的建立檢查沒有呼叫者，因為後繼案件不再建立。要在系統內繼續時，從物件開新的租賃案件。
+3. 後繼案件不再建立，`successor_lease` 的輸入型別、檢查與測試已在 MIL-235 刪除。要在系統內繼續時，從物件開新的租賃案件。
 
 ## 資料層：`src/lib/case-store/`（MIL-115）
 

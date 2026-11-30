@@ -14,6 +14,7 @@ import {
 } from './account-service';
 import { AUTH_CONFIG, type AuthConfig } from './config';
 import { normalizeEmail } from './email';
+import { isReservedEmail } from './reserved-email';
 import { checkOtp, discardOtp, issueOtp } from './otp-service';
 import {
   auditContextFor,
@@ -48,6 +49,8 @@ export type RequestCodeResult =
 export async function requestLoginCode(rawEmail: unknown, deps: LoginDeps): Promise<RequestCodeResult> {
   const email = normalizeEmail(rawEmail);
   if (!email) return { status: 'invalid_email' };
+  // 保留網域（代辦帳號，MIL-258）沒有信箱：不發驗證碼、不寄信，回應與一般 email 相同
+  if (isReservedEmail(email)) return { status: 'sent' };
   const config = deps.config ?? AUTH_CONFIG;
 
   const issued = await withTx({ kind: 'control' }, (tx) => issueOtp(tx, { email, now: deps.now, secret: deps.secret }, config));
@@ -85,7 +88,8 @@ export async function completeLogin(rawEmail: unknown, rawCode: unknown, deps: L
   const email = normalizeEmail(rawEmail);
   const config = deps.config ?? AUTH_CONFIG;
   // 格式不對的輸入不算一次嘗試，也不查資料庫；回應與驗證碼錯誤相同
-  if (!email || typeof rawCode !== 'string' || rawCode.length !== config.otpLength || !CODE_PATTERN.test(rawCode)) {
+  // 保留網域（代辦帳號，MIL-258）不能登入：不查驗證碼，回應與驗證碼錯誤相同
+  if (!email || isReservedEmail(email) || typeof rawCode !== 'string' || rawCode.length !== config.otpLength || !CODE_PATTERN.test(rawCode)) {
     return { status: 'invalid_code' };
   }
   const code = rawCode;

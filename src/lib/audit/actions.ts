@@ -198,6 +198,14 @@ export const AUDIT_ACTIONS = [
   'anchor.rekey.transcript', // 申請人為開著的修正建號項目補傳新謄本。payload 放謄本 ID 與檔案大小
   'anchor.rekey.approve', // 營運者核准修正建號，建號已改。行為者是營運者（由資料庫函式寫入）。payload 放項目 ID、錨點 ID 與新建號
   'anchor.rekey.reject', // 營運者駁回修正建號。行為者是營運者（由資料庫函式寫入）。payload 放項目 ID 與錨點 ID，不放原因文字
+
+  // 代辦申請（MIL-258）：payload 只放申請 ID、種類與版本號，不放連結碼、屋主姓名、地址與代填內容
+  'request.proxy_create', // 業者建立代辦申請並產生確認連結，寫在業者的鏈。payload 放種類
+  'request.proxy_link_issue', // 業者重發確認連結（舊連結同時失效），寫在業者的鏈。payload 是空的
+  'request.proxy_link_revoke', // 業者作廢確認連結，寫在業者的鏈。payload 是空的
+  'request.proxy_confirm', // 屋主確認：寫在代辦帳號的鏈（payload 放告知與確認文字的版本），也寫在業者的鏈（行為者是系統，payload 是空的）
+  'request.proxy_decline', // 屋主否認：control 脈絡的事件，寫在平台的鏈。業者的鏈沒有這筆事件，業者讀不到否認。payload 是空的
+  'proxy_owner.create', // 平台替屋主建立代辦帳號，寫在代辦帳號的鏈。物件是申請，payload 是空的
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

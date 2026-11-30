@@ -275,6 +275,9 @@ describe('邀請與成員管理', () => {
     const admin = await ownerAccount('admin@example.com');
     const invite = (email: unknown, role: unknown = 'staff') => asMember(admin.token, (tx, actor) => inviteMember(tx, actor, { email, role, now: now() }));
     expect((await invite('nope')).status).toBe('invalid_email');
+    // 保留網域（代辦帳號的 email，MIL-258）沒有信箱，不能邀請
+    expect((await invite('owner-abc@proxy.invalid')).status).toBe('invalid_email');
+    expect((await invite('x@sub.INVALID')).status).toBe('invalid_email');
     expect((await invite('a@example.com', 'owner')).status).toBe('invalid_role');
     expect((await invite('ADMIN@example.com')).status).toBe('already_member');
     expect((await invite('new@example.com')).status).toBe('invited');

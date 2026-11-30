@@ -5,7 +5,6 @@ import {
   CaseCreationBlocked,
   contractTypeForNewCase,
   createCaseFromProperty,
-  createLeaseCase,
   findActiveMemberIdentity,
   findCoveringMasterLeaseCase,
   routingForNewCase,
@@ -19,7 +18,6 @@ import {
   contractTypeDefinition,
   initialFieldsFor,
   withParty,
-  type InitialFieldsInput,
 } from '@/lib/contract-types';
 import type { ContractType } from '@/lib/labels';
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
@@ -31,8 +29,6 @@ import { getProperty } from '@/lib/properties';
 import { propertyNotFound } from '@/lib/properties/not-found';
 import { BROKER_NOT_ALLOWED_CODE, BROKER_NOT_ALLOWED_MESSAGE } from '@/lib/practitioner-assignment/broker-choice';
 import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
-import { routingInputError } from '@/lib/signature-routing';
-import { isLegacyRoutingSnapshot, withCurrentRouting } from '@/lib/signature-routing/legacy-routing-snapshot';
 import { jsonOk, jsonError } from '@/lib/http';
 import type { SubleaseContractFields } from '@/lib/types';
 import { caseKindRequired } from './legacy-path';
@@ -52,25 +48,20 @@ export async function GET() {
   return jsonOk({ data: contracts, signing_progress: signingProgress });
 }
 
-// 建立合約草稿，欄位快照由合約類型定義產生（綁定範本版本，見 contract-types）。`contract_type` 沒帶是租賃合約。
-// - 租賃合約：從物件建立，物件資料帶入成快照。分流條件由建約 wizard 第一步填寫，存進欄位快照
-//   隨草稿保存（ADR-0021 決議 1）；沒帶則視為自管。
+// 建立合約草稿，欄位快照由合約類型定義產生（綁定範本版本，見 contract-types）。
+// - 租賃、包租、轉租合約：必須帶 `case_kind`，從物件與案件種類建立（createFromCaseKind）。不帶 `case_kind` 回 400 `case_kind_required`。
 // - 委託管理合約（MIL-74）：不綁單一物件，只能由業者從已接受的申請建立（MIL-212，`case_kind: 'management'` 加 `request_id`，
 //   見 management-route.ts）。舊的建立方式（`contract_type: 'management'`）回 400 `management_requires_request`。
 //
-// 建約第一步先建立案件，合約掛在案件下（ADR-0023 決議 1，MIL-115）。屋主組織的租賃合約只能建自管案件。
-// 執業主體組織的代管與轉租案件要查業別與委託，屬 MIL-116：這裡仍建沒有案件的合約，走原本的 uncased 路徑。
-// 委託管理合約不建租賃案件（它的案件是 management 類型，屬 MIL-116、119），權限走 uncased_contract.write。
+// 建約第一步先建立案件，合約掛在案件下（ADR-0023 決議 1，MIL-115）。
 //
-// 物件通過平台的文件核對後才能建立（ADR-0028 決議 5，MIL-205）。兩條路都擋，回 409 與 code `property_not_verified`：
-// - 有案件的路：檢查在 createLeaseCase 裡，丟 CaseCreationBlocked，這裡轉成回應。
-// - 沒有案件的路（代管業者與包租業者的組織）：不經 createLeaseCase，所以這裡用同一個讀取入口 getOwnershipGate 檢查。
+// 物件通過平台的文件核對後才能建立（ADR-0028 決議 5，MIL-205）。檢查在 createCaseFromProperty 裡，丟 CaseCreationBlocked，
+// 這裡轉成 409 與 code `property_not_verified`。
 function propertyNotVerified(): Response {
   return jsonError(409, PROPERTY_NOT_VERIFIED_MESSAGE, PROPERTY_NOT_VERIFIED_CODE);
 }
 
-// 從物件與案件種類建立（MIL-209，ADR-0030）。body 帶 `case_kind` 時走這條新路徑，沒帶走下面的舊路徑，舊路徑行為不變。
-// 舊路徑只剩自管租賃（包租與轉租的舊路徑已關閉，見 `legacy-path.ts`）。舊路徑收到舊形狀的分流條件時，經轉接檔換成新形狀才存，不寫舊值。新路徑的規則：
+// 從物件與案件種類建立（MIL-209，ADR-0030）。body 必須帶 `case_kind`。不帶 `case_kind` 的舊路徑已全部關閉（見 `legacy-path.ts`）。新路徑的規則：
 // - 物件識別：`property_id` 是呼叫者組織自己的物件（一列一個租賃單位）。沒帶、格式錯誤、別的組織的、不存在、沒有權限，
 //   回應與 GET /api/properties/[id] 的「不存在」逐位元相同（`propertyNotFound()`，ADR-0028）。
 // - 案件種類：`lease`、`master_lease`、`sublease`。委託管理案件不綁單一物件，不走這裡（MIL-212）。
@@ -174,67 +165,7 @@ export async function POST(request: NextRequest) {
   // 委託管理合約不綁單一物件，只能由業者從已接受的申請建立（MIL-212）。舊的建立方式不檢查組織種類與申請，已關閉
   if (!contractTypeDefinition(type).requiresProperty) return legacyManagementPathClosed();
 
-  // 包租與轉租的舊建立方式已關閉（MIL-211 資料段二乙）。只認 case_kind 的新路徑
-  if (type === 'master_lease' || type === 'sublease') return caseKindRequired();
-
-  if (!isUlid(input.property_id)) return jsonError(400, '請指定有效的物件');
-  const propertyId = input.property_id;
-  // 分流條件由建約 wizard 第一步填寫，存進欄位快照隨草稿保存（ADR-0021 決議 1）；沒帶則視為自管。
-  const routing = withCurrentRouting(type, { routing: input.routing }).routing;
-  // 租賃合約的分流條件說承租人是包租業者或案件是轉租，等於用舊方式建包租與轉租案件，同樣關閉
-  const routedCaseKind = (routing as { caseKind?: unknown } | undefined)?.caseKind;
-  if (routedCaseKind === 'master_lease' || routedCaseKind === 'sublease') return caseKindRequired();
-
-  // 讀物件與建合約在同一個交易。別的組織的物件與不存在的物件同樣回 400；
-  // 即使讀到之後物件被刪，複合外鍵 (org_id, property_id) 也會讓建立失敗並回滾
-  return inOrgTxAs(async (tx, rc) => {
-    await authorize(tx, 'contract.draft_send', { type: 'org' });
-    const property = await getProperty(tx, propertyId);
-    if (!property) return jsonError(400, '請指定有效的物件');
-    if (property.archived_at) return jsonError(409, '物件已封存，不能建立合約');
-    const routingError = routingInputError(routing, type);
-    if (routingError) return jsonError(400, routingError);
-    // 舊路徑同樣由伺服端檢查居間（MIL-200）
-    if ((routing as { brokerMediated?: unknown } | undefined)?.brokerMediated === true && !(await canMediateBroker(tx, rc.orgKind))) {
-      return jsonError(409, BROKER_NOT_ALLOWED_MESSAGE, BROKER_NOT_ALLOWED_CODE);
-    }
-    // 沒有案件的路不經 createLeaseCase，所以在這裡檢查。有案件的路由 createLeaseCase 自己檢查
-    if (rc.orgKind !== 'owner' && !canCreateCase(await getOwnershipGate(tx, property.rental_unit_id))) {
-      return propertyNotVerified();
-    }
-
-    // 舊形狀換不成新形狀的組合（欄位互相矛盾）不存：新合約不再寫舊值
-    if (isLegacyRoutingSnapshot(routing)) return jsonError(400, '分流條件的欄位互相矛盾，請重新選擇分流條件');
-    const checkedRouting = routing as InitialFieldsInput['routing'];
-    // 權利範圍由伺服器端依最新核對的所有權部帶入（MIL-226）
-    const fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, routing: checkedRouting }));
-
-    // 案件、合約、兩者的歷程事件與稽核事件同交易寫入（ADR-0007、ADR-0016、ADR-0019）
-    let caseId: string | null = null;
-    if (rc.orgKind === 'owner') {
-      try {
-        caseId = await createLeaseCase(tx, {
-          orgId: rc.orgId,
-          orgKind: 'owner',
-          businessType: 'self_managed' as const,
-          lessorPartyId: rc.partyId,
-          property,
-        });
-      } catch (error) {
-        // createLeaseCase 在寫入任何資料前就丟錯，這裡回應不會留下半套資料
-        if (error instanceof CaseCreationBlocked && error.reasons.some((r) => r.code === PROPERTY_NOT_VERIFIED_CODE)) {
-          return propertyNotVerified();
-        }
-        throw error;
-      }
-    }
-    const id = await createContract(tx, {
-      property_id: property.id,
-      fields,
-      contract_type: type,
-      case_id: caseId,
-    });
-    if (caseId) await attachContract(tx, caseId, id, { actor: { partyId: rc.partyId } });
-    return jsonOk({ data: { id } }, { status: 201 });
-  });
+  // 舊建立方式（不帶 case_kind）已全部關閉（MIL-211 資料段二乙關包租與轉租，MIL-235 關自管租賃）。
+  // 案件從物件往下建：租賃、包租、轉租都只走帶 case_kind 的新路徑，伺服端才會建案件並檢查委託管理案件
+  return caseKindRequired();
 }

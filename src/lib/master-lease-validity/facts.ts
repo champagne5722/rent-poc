@@ -46,7 +46,7 @@ export async function loadMasterLeaseFactsOfSubleaseCase(tx: OrgTx, subleaseCase
 
 /**
  * 轉租合約送簽前的包租事實。不是轉租合約回 undefined（不檢查）。
- * 沒有案件的轉租合約（舊建約路徑建的，資料段二乙關閉該路徑）也回 undefined：它從來沒有連到包租案件，沒有可以比對的對象。
+ * 沒有案件的轉租合約（舊建約路徑建的，該路徑已在 MIL-211 資料段二乙關閉）也回 undefined：它從來沒有連到包租案件，沒有可以比對的對象。
  * 有案件但沒有連到有效的包租案件，回 `master: null`，送簽被擋下。
  */
 export async function loadMasterLeaseSendFacts(

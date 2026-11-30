@@ -37,7 +37,7 @@ async function newContractWithProperty(): Promise<{ contractId: string; property
   const propertyId = ((await property.json()) as { data: { id: string } }).data.id;
   await verifyProperty(kit, propertyId);
   const res = await createContractRoute(
-    new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId }) }),
+    new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }),
   );
   return { contractId: ((await res.json()) as { data: { id: string } }).data.id, propertyId };
 }
