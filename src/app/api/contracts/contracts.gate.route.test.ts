@@ -14,8 +14,7 @@ vi.mock('@/lib/current-request-context', async () => ({
 }));
 
 // MIL-205：物件通過平台的文件核對後才能建立案件與合約（ADR-0028 決議 5）。
-// 接縫是 POST /api/contracts 的公開回應。有案件的路（屋主組織）由 createLeaseCase 自己檢查，
-// 沒有案件的路（代管業者與包租業者的組織）由 route 用同一個讀取入口檢查。
+// 接縫是 POST /api/contracts 的公開回應。不帶 case_kind 的舊路徑已關閉（MIL-235），建案件的檢查都在 createCaseFromProperty。
 
 let kit: RouteDb;
 beforeAll(async () => {
@@ -29,6 +28,9 @@ beforeEach(async () => {
 
 const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const create = (propertyId: string, extra: Record<string, unknown> = {}) =>
+  POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease', ...extra }) }));
+// 不帶 case_kind 的舊請求。舊路徑已全部關閉（MIL-235），只用來斷言 400
+const createWithoutCaseKind = (propertyId: string, extra: Record<string, unknown> = {}) =>
   POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, ...extra }) }));
 const snap = async (res: Response) => ({ status: res.status, body: await res.text() });
 
@@ -105,11 +107,10 @@ describe('屋主組織建約（有案件的路）', () => {
     expect(bodies[0]).toEqual(BLOCKED);
   });
 
-  // 舊的過渡路徑（屋主組織用分流條件建包租案件）已在 MIL-211 資料段二乙關閉：不論物件有沒有核對，都是同一個 400
-  it('分流條件說承租人是包租業者（舊的過渡路徑）：回 400 與 case_kind_required，不論物件有沒有核對，沒有建任何資料', async () => {
-    const routing = { caseKind: 'master_lease', brokerMediated: false };
-    const unverified = await snap(await create(await createPropertyAt(kit, 'pending_verification'), { routing }));
-    const verified = await snap(await create(await createPropertyAt(kit, 'verified'), { routing }));
+  // 舊路徑（不帶 case_kind）已全部關閉（MIL-211 資料段二乙、MIL-235）：不論物件有沒有核對，都是同一個 400
+  it('不帶 case_kind（舊路徑）：回 400 與 case_kind_required，不論物件有沒有核對，沒有建任何資料', async () => {
+    const unverified = await snap(await createWithoutCaseKind(await createPropertyAt(kit, 'pending_verification')));
+    const verified = await snap(await createWithoutCaseKind(await createPropertyAt(kit, 'verified')));
     expect(unverified.status).toBe(400);
     expect(JSON.parse(unverified.body).code).toBe('case_kind_required');
     expect(verified).toEqual(unverified);
@@ -118,7 +119,7 @@ describe('屋主組織建約（有案件的路）', () => {
   });
 });
 
-describe('代管業者與包租業者的組織建約（沒有案件的路）', () => {
+describe('代管業者與包租業者的組織建約', () => {
   beforeEach(() => actAsPracticeOrg(kit.orgA));
 
   it.each(NOT_VERIFIED_STAGES)('$name：拒絕，與屋主組織同一個回應，沒有建合約', async ({ stage }) => {
@@ -137,22 +138,23 @@ describe('代管業者與包租業者的組織建約（沒有案件的路）', (
     expect(await snap(await create(await legacyPropertyWithoutKey(kit.orgA)))).toEqual(BLOCKED);
   });
 
-  it('已驗證：建立沒有案件的合約，合約不掛案件', async () => {
+  it('已驗證但沒有有效的委託管理案件：拒絕，不建沒有案件的合約（MIL-235）', async () => {
     const propertyId = await createPropertyAt(kit, 'verified');
     const res = await create(propertyId);
-    expect(res.status).toBe(201);
-    expect(await countRows('org.contracts')).toBe(1);
+    expect(res.status).toBe(409);
+    expect(await countRows('org.contracts')).toBe(0);
     expect(await countRows('org.cases')).toBe(0);
   });
 
-  it('分流條件說是轉租或包租（舊路徑）：回 400 與 case_kind_required，沒有建合約', async () => {
+  it('不帶 case_kind（舊路徑）：回 400 與 case_kind_required，不建沒有案件的合約（MIL-235）', async () => {
     const propertyId = await createPropertyAt(kit, 'verified');
-    for (const caseKind of ['sublease', 'master_lease']) {
-      const res = await create(propertyId, { routing: { caseKind, brokerMediated: false } });
+    for (const extra of [{}, { routing: { caseKind: 'sublease', brokerMediated: false } }, { routing: { caseKind: 'master_lease', brokerMediated: false } }]) {
+      const res = await createWithoutCaseKind(propertyId, extra);
       expect(res.status).toBe(400);
       expect((await json(res)).code).toBe('case_kind_required');
     }
     expect(await countRows('org.contracts')).toBe(0);
+    expect(await countRows('org.cases')).toBe(0);
   });
 });
 

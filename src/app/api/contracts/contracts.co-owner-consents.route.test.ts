@@ -89,7 +89,7 @@ const withdraw = (id: string, consentId: string) => withdrawConsent(new NextRequ
 async function wangDraft(input: RosterInput = twoHalves(1), anchorKey = nextAnchorKey()) {
   actAs(kit.kit.orgA);
   const propertyId = await createPropertyAt(kit.kit, 'verified', { roster: input, anchorKey });
-  const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId }) }));
+  const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   expect(created.status).toBe(201);
   return { contractId: (await json(created)).data.id as string, anchorKey };
 }
@@ -98,7 +98,7 @@ async function wangDraft(input: RosterInput = twoHalves(1), anchorKey = nextAnch
 async function brotherJoins(anchorKey: ReturnType<typeof nextAnchorKey>) {
   actAs(kit.kit.orgB);
   const propertyId = await createPropertyAt(kit.kit, 'verified', { roster: twoHalves(2), anchorKey });
-  const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId }) }));
+  const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   expect(created.status).toBe(201);
   actAs(kit.kit.orgA);
   return (await json(created)).data.id as string;

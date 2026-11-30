@@ -87,7 +87,7 @@ async function seed(orgId: string): Promise<{ propertyId: string; contractId: st
   const property = await json(await createProperty(req('POST', { ...PROPERTY_BODY, anchor: { key: nextAnchorKey() } })));
   const propertyId = property.data.id as string;
   await verifyProperty(kit, propertyId, { orgId });
-  const contract = await json(await createContract(req('POST', { property_id: propertyId })));
+  const contract = await json(await createContract(req('POST', { property_id: propertyId, case_kind: 'lease' })));
   return { propertyId, contractId: contract.data.id as string };
 }
 
@@ -153,8 +153,9 @@ describe('viewer：寫入被拒（有 ID 的物件與「不存在」同一個回
     const { propertyId, contractId } = await seed(kit.orgA);
     actAsRole(kit.orgA, 'viewer');
 
-    // 建立沒有 ID 可以裝成不存在，回 403
-    expect(await snap(await createContract(req('POST', { property_id: propertyId })))).toEqual(FORBIDDEN);
+    // 建約從物件往下建（MIL-235）：沒有權限的物件與不存在的物件同一個回應，不洩漏物件是否在平台
+    expect(await snap(await createContract(req('POST', { property_id: propertyId, case_kind: 'lease' })))).toEqual(PROPERTY_NOT_FOUND);
+    expect(await snap(await createContract(req('POST', { property_id: newUlid(), case_kind: 'lease' })))).toEqual(PROPERTY_NOT_FOUND);
     // 指到合約的寫入，與不存在的合約同一個回應（ADR-0023 決議 6）
     const calls: Array<(id: string) => Promise<Response>> = [
       (id) => putContract(req('PUT', { fields: { landlordName: '改名' } }), ctx(id)),

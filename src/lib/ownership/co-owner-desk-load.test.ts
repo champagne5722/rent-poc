@@ -66,7 +66,7 @@ async function actAsOperator() {
 async function wangUploaded() {
   actAs(kit.kit.orgA);
   const propertyId = await createPropertyAt(kit.kit, 'verified', { roster: twoHalves(1), anchorKey: nextAnchorKey() });
-  const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId }) }));
+  const created = await createRoute(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
   const contractId = (await json(created)).data.id as string;
   await postNotice(post({ decision: 'agree' }), ctx(contractId));
   const form = new FormData();
