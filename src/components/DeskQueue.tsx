@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { useState } from 'react';
 import { Flex, Typography, type TableColumnsType } from 'antd';
 import Link from 'next/link';
@@ -102,7 +103,7 @@ export default function DeskQueue({ open, resolved }: { open: QueueItem[]; resol
 
   return (
     <ListPage<QueueItem, Status>
-      header={{ title: '審核項目列表' }}
+      header={{ title: NAV_LABEL.desk }}
       filter={{
         status: {
           value: status,

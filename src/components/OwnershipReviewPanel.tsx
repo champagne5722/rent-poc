@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useMemo, useRef, useState } from 'react';
 import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Form, Input, Radio, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
@@ -473,7 +474,7 @@ function Inner({ detail, conflict, rekey }: { detail: OwnershipReviewDetail; con
       header={{
         title: isRekey ? REKEY_DESK_TITLE : '出租權源核對',
         tag: <StatusTag kind="ownershipItem" value={status} />,
-        back: { href: '/desk', label: '返回審核台' },
+        back: { href: '/desk', label: backTo(NAV_LABEL.desk) },
       }}
       notices={
         item.held ? (

@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import { Alert, App as AntApp, Button, Flex, Form, Input, Modal, Popconfirm, Radio, Select, Tag, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -328,7 +329,7 @@ function PaymentAccountListInner({ items }: PaymentAccountListProps) {
     <>
       <ListPage<PaymentAccount, StatusFilter>
         header={{
-          title: '收款帳戶列表',
+          title: NAV_LABEL.paymentAccounts,
           extra: (
             <Button type="primary" icon={<PlusOutlined />} onClick={() => openEditor({ kind: 'new' })}>
               新增收款帳戶

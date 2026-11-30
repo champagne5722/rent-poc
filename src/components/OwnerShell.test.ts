@@ -44,6 +44,12 @@ describe('OwnerShell 的選單列', () => {
     expect(out).toContain('頁面內容');
   });
 
+  it('屋主端上方列的「成員」按鈕不變，仍連到 /settings/members', () => {
+    const out = html(session);
+    expect(out).toMatch(/href="\/settings\/members"/);
+    expect(out).toContain('成員');
+  });
+
   it('沒有屋主身分：不畫選單列，改顯示空狀態', () => {
     const out = html(null);
     expect(out).not.toContain('aria-label="屋主端選單"');

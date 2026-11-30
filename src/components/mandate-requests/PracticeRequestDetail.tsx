@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useState } from 'react';
 import { Alert, App as AntApp, Button, Descriptions, Flex, Modal, Radio, Typography } from 'antd';
 import Link from 'next/link';
@@ -305,7 +306,7 @@ function PracticeRequestDetailBody({ request: initial, isAdmin, candidates, mana
         header={{
           title: request.kind_label,
           tag: <StatusTag kind="mandateRequest" value={request.status} />,
-          back: { href: '/requests', label: '返回申請列表' },
+          back: { href: '/requests', label: backTo(NAV_LABEL.requests) },
         }}
         nextStep={
           <NextStep headline={step.headline} owner={step.owner} detail={step.detail} tone={step.tone} actions={actions}>

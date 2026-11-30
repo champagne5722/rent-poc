@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { useState, useTransition } from 'react';
 import { App as AntApp, Button, Tabs } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -41,7 +42,7 @@ function PropertyListTabsInner({ groups, registrations, vocabulary, initialTab }
   return (
     <div className={styles.page}>
       <PageHeader
-        title="物件列表"
+        title={NAV_LABEL.properties}
         extra={
           <>
             <Button type="primary" className={styles.touchTarget} icon={<PlusOutlined />} onClick={() => setEditing('new')}>

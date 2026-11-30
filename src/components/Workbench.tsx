@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { useMemo } from 'react';
 import { Alert, Button, Card, Col, Flex, Row, Statistic, Table, Typography, type TableColumnsType } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -95,7 +96,7 @@ export default function Workbench({ contracts, progress, propertyCount, requestR
   return (
     <Flex vertical gap="large">
       <PageHeader
-        title="待處理的事"
+        title={NAV_LABEL.workbench}
         extra={
           CREATE_LINK && (
             <Link href={CREATE_LINK.href}>

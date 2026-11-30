@@ -1,3 +1,4 @@
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { notFound } from 'next/navigation';
 import CaseDetail from '@/components/CaseDetail';
 import { loadCaseDetail } from '@/lib/case-detail-load';
@@ -13,5 +14,5 @@ export default async function OwnerCaseDetailPage({ params }: { params: Promise<
   if (result.kind !== 'ok') notFound();
   const { kind: _kind, ...detail } = result;
   void _kind;
-  return <CaseDetail caseId={id} detail={detail} readOnly backHref="/owner" backLabel="返回資產總覽" />;
+  return <CaseDetail caseId={id} detail={detail} readOnly backHref="/owner" backLabel={backTo(NAV_LABEL.overview)} />;
 }

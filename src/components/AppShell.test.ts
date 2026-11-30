@@ -1,0 +1,82 @@
+// @vitest-environment node
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { App as AntApp } from 'antd';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import AppShell from './AppShell';
+
+// 後台殼層（#249）：側邊選單分三段、頂端只有品牌、頂部列沒有「成員」、一級頁面沒有區域名稱。
+// 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查。身分在 effect 裡才載入，所以伺服端輸出對應「身分還沒載入」；
+// 各身分的項目與順序由 src/lib/nav.test.ts 的 adminMenuFor 測試負責。
+
+let pathname = '/contracts';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
+  usePathname: () => pathname,
+}));
+
+const render = (path: string) => {
+  pathname = path;
+  return renderToStaticMarkup(createElement(AntApp, null, createElement(AppShell, null, createElement('p', null, '頁面內容'))));
+};
+
+beforeEach(() => {
+  pathname = '/contracts';
+});
+
+describe('後台側邊選單', () => {
+  it('頂端只有品牌，沒有「建立合約」按鈕', () => {
+    const out = render('/contracts');
+    expect(out).toContain('租房雲端管理平台');
+    expect(out).not.toContain('建立合約');
+  });
+
+  it('依序是頂部（工作台、通知）、群組「租賃業務」（物件、申請、合約、案件）、底部（收款帳戶）', () => {
+    const out = render('/contracts');
+    const order = ['工作台', '通知', '租賃業務', '物件', '申請', '合約', '案件', '收款帳戶'].map((label) => out.indexOf(`>${label}<`));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('群組用 antd Menu 的 group，有標題', () => {
+    const out = render('/contracts');
+    expect(out).toContain('ant-menu-item-group-title');
+  });
+
+  it('底部是另一個選單，在主選單之後', () => {
+    const out = render('/contracts');
+    expect(out.match(/<ul[^>]*ant-menu-root/g)?.length).toBe(2);
+    expect(out.indexOf('收款帳戶')).toBeGreaterThan(out.indexOf('案件'));
+  });
+
+  it('沒有設計，也沒有連到 /design 的連結', () => {
+    const out = render('/contracts');
+    expect(out).not.toContain('href="/design"');
+    expect(out).not.toContain('>設計<');
+  });
+});
+
+describe('後台頂部列', () => {
+  it('右側沒有「成員」按鈕', () => {
+    const out = render('/contracts');
+    expect(out).not.toContain('href="/settings/members"');
+    expect(out).not.toContain('>成員<');
+  });
+
+  it('一級頁面的左側沒有區域名稱', () => {
+    const out = render('/contracts');
+    expect(out).not.toContain('ant-typography-secondary');
+  });
+
+  it('二級以下的頁面顯示上層的選單名稱', () => {
+    const out = render('/contracts/42');
+    expect(out).toMatch(/ant-typography-secondary[^>]*>合約</);
+  });
+
+  it('設計頁仍然能開，頂部列不顯示名稱', () => {
+    const out = render('/design');
+    expect(out).toContain('頁面內容');
+    expect(out).not.toContain('ant-typography-secondary');
+  });
+});

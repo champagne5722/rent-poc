@@ -2,17 +2,22 @@
 // 純資料＋純函式放這裡，讓高亮規則可以直接測（見 nav.test.ts）；icon 留在 AppShell.tsx。
 //
 // 選單項目登記在 `./nav/<模組>.ts`，每個模組一個檔。這個檔只負責組合與放判斷函式，不放項目內容。
+// 項目的名稱在 `./nav/labels.ts`（單一來源）。後台側邊選單分三段（頂部、中間一群、底部），
+// 每段有哪些項目與順序由下面的 TOP_KEYS、MAIN_KEYS、BOTTOM_KEYS 決定（#249），不由 NAV_MODULES 的順序決定。
 // 新模組登記選單項目的步驟（MIL-164）：
 //   1. 新增 `./nav/<模組>.ts`，匯出 `export const <模組>Nav = { admin: [...] } as const satisfies NavRegistration`。
-//      `admin` 是後台側邊選單，`owner` 是屋主端上方列，`identity` 與 `personal` 是依身分才出現的入口，四個欄位都可省略。
+//      `admin` 是後台側邊選單，`owner` 是屋主端上方列，`identity` 與 `personal` 是依身分才出現的入口，`hidden` 是沒有選單入口的頁面，欄位都可省略。
+//      新項目要放進側邊選單的哪一段，在下面的 TOP_KEYS、MAIN_KEYS、BOTTOM_KEYS 補上 key。
 //   2. 在下面加一行 import，再在 NAV_MODULES 加一行。
 //   3. NavKey 等型別由 NAV_MODULES 推出來，不用手寫。AppShell.tsx 的 NAV_ICONS 要補新 key 的 icon，tsc 會提醒。
-// NAV_MODULES 的排列順序就是畫面上的選單順序，所以依畫面順序插入，不依字母順序。
+// NAV_MODULES 的排列順序決定屋主端上方列的順序（collect('owner')），所以依畫面順序插入，不依字母順序。
 // 兩個模組同時插在相鄰的兩行時，git 會要求手動解衝突；插在不相鄰的位置則自動合併。
 
 import { casesNav } from './nav/cases';
 import { contractsNav } from './nav/contracts';
 import { designNav } from './nav/design';
+import { NAV_GROUP_LABEL } from './nav/labels';
+import { MEMBERS_NAV_HREF, membersNav } from './nav/members';
 import { notificationsNav } from './nav/notifications';
 import { ownerOverviewNav } from './nav/owner-overview';
 import { paymentAccountsNav } from './nav/payment-accounts';
@@ -20,7 +25,7 @@ import { DESK_HREF, PRACTICE_HREF, practiceNav } from './nav/practice';
 import { PRACTITIONER_HREF, practitionerNav } from './nav/practitioner';
 import { propertiesNav } from './nav/properties';
 import { requestsNav } from './nav/requests';
-import { OWNER_ROOT_HREF, type IdentityKind, type NavRegistration } from './nav/shared';
+import { OWNER_ROOT_HREF, type IdentityKind, type NavEntry, type NavRegistration } from './nav/shared';
 import { workbenchNav } from './nav/workbench';
 
 export { DESK_HREF, OWNER_ROOT_HREF, PRACTICE_HREF, PRACTITIONER_HREF };
@@ -36,6 +41,7 @@ const NAV_MODULES = [
   paymentAccountsNav,
   notificationsNav,
   designNav,
+  membersNav,
   practiceNav,
   practitionerNav,
 ] as const;
@@ -58,9 +64,8 @@ export type NavItem = {
 
 export const NAV_ITEMS: readonly NavItem[] = collect('admin') as readonly NavItem[];
 
-// 成員管理（MIL-106）：入口只有頂部列的「成員」按鈕（AccountBar），後台殼層與屋主端殼層共用；側邊選單不放（MIL-268）。頁面用後台殼層。
-export const MEMBERS_HREF = '/settings/members';
-const MEMBERS_TITLE = '成員管理';
+// 成員（MIL-106、#249）：後台的入口在側邊選單底部（./nav/members.ts）。屋主端沒有側邊選單，入口是上方列的「成員」按鈕（AccountBar）。頁面用後台殼層。
+export const MEMBERS_HREF = MEMBERS_NAV_HREF;
 
 // 執業主體與審核台（MIL-109）：依目前身分才出現的入口，不放進 NAV_ITEMS（它是所有身分共用的項目）。
 // 項目登記在 ./nav/practice.ts。
@@ -159,15 +164,77 @@ export function resolveOwnerNavKey(pathname: string): OwnerNavKey | null {
   return hit?.key ?? null;
 }
 
-/** 後台 header 的頁面標題：一級頁面用選單標籤，成員管理不在選單內，另外給標題。 */
-export function resolvePageTitle(pathname: string): string {
-  if (matches(pathname, MEMBERS_HREF)) return MEMBERS_TITLE;
+/** 沒有選單入口、但有頁面的項目（設計）。 */
+const HIDDEN_NAV_ITEMS: readonly NavEntry[] = collect('hidden');
+
+/** 這個路徑屬於哪個選單項目，回傳該項目的名稱。不屬於任何項目時是空字串。 */
+export function resolveNavLabel(pathname: string): string {
   const identityKey = resolveIdentityNavKey(pathname);
   if (identityKey) return IDENTITY_NAV_ITEMS.find((item) => item.key === identityKey)?.label ?? '';
   const personalKey = resolvePersonalNavKey(pathname);
   if (personalKey) return PERSONAL_NAV_ITEMS.find((item) => item.key === personalKey)?.label ?? '';
   const key = resolveNavKey(pathname);
-  return NAV_ITEMS.find((item) => item.key === key)?.label ?? '';
+  if (key) return NAV_ITEMS.find((item) => item.key === key)?.label ?? '';
+  return HIDDEN_NAV_ITEMS.find((item) => matches(pathname, item.href))?.label ?? '';
+}
+
+/** 選單項目本身的頁面（一級頁面）：路徑等於項目的 href，尾端斜線不算。 */
+function isFirstLevel(pathname: string): boolean {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const hrefs = [
+    ...NAV_ITEMS,
+    ...IDENTITY_NAV_ITEMS,
+    ...PERSONAL_NAV_ITEMS,
+    ...HIDDEN_NAV_ITEMS,
+  ].map((item) => item.href);
+  return hrefs.includes(path);
+}
+
+/**
+ * 後台頂部列左側的區域名稱。一級頁面不顯示（選單高亮與頁面標題已說明位置），
+ * 二級以下的頁面（詳情、新增、編輯）顯示上層的選單名稱（#249）。
+ */
+export function resolveRegionName(pathname: string): string {
+  return isFirstLevel(pathname) ? '' : resolveNavLabel(pathname);
+}
+
+// 後台側邊選單的三段（#249，#203 的決定）。key 的順序就是畫面順序。
+// 頂部與底部沒有群組標題。中間一群的標題是 NAV_GROUP_LABEL。
+// 平台營運者只有審核台（desk），所以它放在頂部，營運者看到的選單只有這一項、不分群。
+const TOP_KEYS: readonly AdminMenuKey[] = ['owner-overview', 'workbench', 'notifications', 'desk'];
+const MAIN_KEYS: readonly AdminMenuKey[] = ['properties', 'requests', 'contracts', 'cases'];
+const BOTTOM_KEYS: readonly AdminMenuKey[] = ['practice', 'practitioner', 'members', 'payment-accounts'];
+
+export type AdminMenuKey = NavKey | IdentityNavKey | PersonalNavKey;
+export type AdminMenuEntry = { key: AdminMenuKey; label: string; href: string };
+
+export interface AdminMenu {
+  /** 頂部：沒有標題。 */
+  top: readonly AdminMenuEntry[];
+  /** 中間的群組。沒有項目時是空陣列（平台營運者）。 */
+  groups: readonly { title: string; items: readonly AdminMenuEntry[] }[];
+  /** 底部：沒有標題，貼在選單底部。 */
+  bottom: readonly AdminMenuEntry[];
+}
+
+/**
+ * 目前身分在後台側邊選單看到的項目、分段與順序。
+ * 平台營運者只看到審核台。身分還沒載入（null）時只有所有身分共用的項目。
+ * 選單只是入口：頁面自己的守門邏輯不變。
+ */
+export function adminMenuFor(identityKind: string | null): AdminMenu {
+  const operator = identityKind === 'operator';
+  const available = new Map<AdminMenuKey, AdminMenuEntry>();
+  for (const item of [...(operator ? [] : NAV_ITEMS), ...identityNavItems(identityKind), ...personalNavItems(identityKind)]) {
+    available.set(item.key, { key: item.key, label: item.label, href: item.href });
+  }
+  const pick = (keys: readonly AdminMenuKey[]) => keys.flatMap((key) => available.get(key) ?? []);
+  const main = pick(MAIN_KEYS);
+  return {
+    top: pick(TOP_KEYS),
+    groups: main.length > 0 ? [{ title: NAV_GROUP_LABEL, items: main }] : [],
+    bottom: pick(BOTTOM_KEYS),
+  };
 }
 
 /** 依目前路徑決定側邊選單要高亮哪一項；不屬於任何一級頁面時回傳 null。 */

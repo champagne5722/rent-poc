@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { Alert, App as AntApp, Card, Descriptions, Flex, Typography } from 'antd';
 import DetailPage from '@/components/page/DetailPage';
 import NextStep from '@/components/page/NextStep';
@@ -62,7 +63,7 @@ function Inner({ header, preview, today }: { header: CoOwnerReviewHeader; previe
       header={{
         title: '共有人同意書核對',
         tag: <StatusTag kind="coOwnerConsent" value={status} />,
-        back: { href: '/desk', label: '返回審核台' },
+        back: { href: '/desk', label: backTo(NAV_LABEL.desk) },
       }}
       notices={
         problem !== null ? (

@@ -1,3 +1,4 @@
+import { NAV_LABEL, documentTitle } from '@/lib/nav/labels';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import CaseList from '@/components/CaseList';
@@ -5,7 +6,7 @@ import { loadCaseList, type CaseListLoad } from '@/lib/case-list-load';
 import { Unauthenticated } from '@/lib/request-context';
 import ForbiddenList from './ForbiddenList';
 
-export const metadata: Metadata = { title: '案件列表｜租房雲端管理平台' };
+export const metadata: Metadata = { title: documentTitle(NAV_LABEL.cases) };
 
 // 案件列表（MIL-115、MIL-184）：目前組織主辦的案件，加上自己是成員的別組織案件（ADR-0023 決議 1）。
 // 資料在 server component 載入，CaseList 只管狀態分組與欄位。載入中的骨架畫面在同資料夾的 loading.tsx。

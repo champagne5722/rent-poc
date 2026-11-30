@@ -52,16 +52,18 @@
 | `title` | `string` | 這一頁自己的標題，必填 |
 | `tag` | `ReactNode` | 標題右側的狀態標籤，用 `StatusTag` |
 | `extra` | `ReactNode` | 右側的動作。每個畫面至多一顆 primary Button |
-| `back` | `{ href: string; label?: string }` | 返回連結。`label` 預設「返回列表」 |
+| `back` | `{ href: string; label: string }` | 返回連結。`label` 必填，沒有預設文字。寫「返回」加選單名稱，用 `backTo(NAV_LABEL.contracts)`（`src/lib/nav/labels.ts`），例如「返回合約」 |
 
 ```tsx
 <PageHeader
   title="合約 #A1B2C3"
   tag={<StatusTag kind="contract" value="signing" />}
   extra={<Button type="primary">送簽</Button>}
-  back={{ href: '/contracts' }}
+  back={{ href: '/contracts', label: backTo(NAV_LABEL.contracts) }}
 />
 ```
+
+一級頁面（選單項目本身）的 `title` 取自 `NAV_LABEL`，例如 `title={NAV_LABEL.contracts}`，不在各頁另寫字串。
 
 何時不用：登入頁、建約精靈這類沒有「標題加動作」結構的畫面。
 
@@ -216,7 +218,7 @@ export default function Loading() {
 
 ```tsx
 <DetailPage
-  header={{ title: '合約 #A1B2C3', tag: <StatusTag kind="contract" value="draft" />, back: { href: '/contracts', label: '返回合約列表' } }}
+  header={{ title: '合約 #A1B2C3', tag: <StatusTag kind="contract" value="draft" />, back: { href: '/contracts', label: backTo(NAV_LABEL.contracts) } }}
   nextStep={<NextStep headline="等待乙方簽署" owner="乙方 王租客" tone="progress" />}
   aside={<Card size="small" title="合約屬性">…</Card>}
 >

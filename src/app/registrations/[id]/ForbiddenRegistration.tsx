@@ -1,3 +1,4 @@
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { Flex } from 'antd';
 import EmptyState from '@/components/page/EmptyState';
 import PageHeader from '@/components/page/PageHeader';
@@ -7,7 +8,7 @@ import { REGISTRATIONS_TAB_HREF } from '@/lib/properties/registration-display';
 export default function ForbiddenRegistration() {
   return (
     <Flex vertical gap="large">
-      <PageHeader title="登錄申請" back={{ href: REGISTRATIONS_TAB_HREF, label: '返回登錄申請列表' }} />
+      <PageHeader title="登錄申請" back={{ href: REGISTRATIONS_TAB_HREF, label: backTo(NAV_LABEL.properties) }} />
       <EmptyState description="目前的身分沒有查看登錄申請的權限。請從右上角切換身分。" />
     </Flex>
   );

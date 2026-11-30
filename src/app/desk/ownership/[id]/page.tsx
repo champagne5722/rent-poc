@@ -1,3 +1,4 @@
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { Flex } from 'antd';
@@ -25,7 +26,7 @@ export default async function OwnershipReviewPage({ params }: { params: Promise<
   if (result.kind === 'forbidden') {
     return (
       <Flex vertical gap="large">
-        <PageHeader title="出租權源核對" back={{ href: '/desk', label: '返回審核台' }} />
+        <PageHeader title="出租權源核對" back={{ href: '/desk', label: backTo(NAV_LABEL.desk) }} />
         <EmptyState description="只有平台營運者身分能開啟審核台。請從右上角切換身分。" />
       </Flex>
     );

@@ -46,6 +46,7 @@ export default function OwnerShell({
           )
         }
         accountName={session?.displayName}
+        showMembers
       />
 
       <Layout.Content className={styles.content}>

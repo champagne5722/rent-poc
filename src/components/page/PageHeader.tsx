@@ -10,6 +10,7 @@ import styles from './PageHeader.module.css';
 // 只組合 antd 的 Flex，字階用 DESIGN.md 的 type-page-title class。
 // 標記為 client component，因為 @ant-design/icons 的圖示不能在 server component 載入；server component 仍然能渲染它。
 // 標題怎麼命名照 .claude/skills/backoffice-ui 的 references/navigation.md：列表頁的標題等於選單名稱。
+// 一級頁面的標題與返回連結的文字都取自 src/lib/nav/labels.ts（NAV_LABEL、backTo），不在各頁另寫字串（#249）。
 
 export interface PageHeaderProps {
   /** 這一頁的標題。列表頁寫選單名稱，例如「合約」。詳情頁寫物件的識別，例如「合約 #A1B2C3」。 */
@@ -18,8 +19,8 @@ export interface PageHeaderProps {
   tag?: ReactNode;
   /** 右側的動作。每個畫面至多一顆 primary Button。 */
   extra?: ReactNode;
-  /** 返回上一層列表的連結。詳情頁必須給。 */
-  back?: { href: string; label?: string };
+  /** 返回上一層的連結。詳情頁必須給。label 必填，寫「返回」加選單名稱，用 backTo(NAV_LABEL.x)，例如「返回合約」。沒有預設文字。 */
+  back?: { href: string; label: string };
 }
 
 export default function PageHeader({ title, tag, extra, back }: PageHeaderProps) {
@@ -29,7 +30,7 @@ export default function PageHeader({ title, tag, extra, back }: PageHeaderProps)
         <Link href={back.href} className={styles.back}>
           <Flex component="span" gap="small" align="center">
             <ArrowLeftOutlined aria-hidden />
-            {back.label ?? '返回列表'}
+            {back.label}
           </Flex>
         </Link>
       )}

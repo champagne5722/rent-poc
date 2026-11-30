@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useEffect, useRef, useState } from 'react';
 import { App as AntApp, Alert, Button, Card, Collapse, Descriptions, Divider, Flex, Form, Input, Modal, Tag, Typography } from 'antd';
 import Link from 'next/link';
@@ -56,7 +57,7 @@ export default function CaseDetail(props: CaseDetailProps) {
   );
 }
 
-function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel = '返回案件列表' }: CaseDetailProps) {
+function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel = backTo(NAV_LABEL.cases) }: CaseDetailProps) {
   const { message } = AntApp.useApp();
   const router = useRouter();
   const [adding, setAdding] = useState(false);

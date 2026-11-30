@@ -13,6 +13,7 @@
 // 單位分頁列出同一個物件下自己組織的租賃單位，並可新增分租單位（ADR-0025 決議 13）。
 // 顯示編碼不含建號，是畫面上識別單位的短編碼（決議 12）。頁首只有一顆 primary（新增分租單位），面板的按鈕都是 default。
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useState, useTransition } from 'react';
 import { App as AntApp, Button, Card, Descriptions, Flex, Tabs, Tag, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -115,7 +116,7 @@ function PropertyDetailInner({ property, units, ownership, roster, cases, availa
               )}
             </Flex>
           ),
-          back: { href: '/properties', label: '返回物件列表' },
+          back: { href: '/properties', label: backTo(NAV_LABEL.properties) },
         }}
         nextStep={<NextStep headline={next.headline} owner={next.owner} detail={next.detail} tone={next.tone} />}
         aside={

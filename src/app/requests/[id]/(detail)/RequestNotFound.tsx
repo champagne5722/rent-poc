@@ -1,3 +1,4 @@
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { Flex } from 'antd';
 import EmptyState from '@/components/page/EmptyState';
 import PageHeader from '@/components/page/PageHeader';
@@ -7,7 +8,7 @@ import { REQUEST_NOT_FOUND_MESSAGE } from '@/lib/mandate-requests/messages';
 export default function RequestNotFound() {
   return (
     <Flex vertical gap="large">
-      <PageHeader title={REQUEST_NOT_FOUND_MESSAGE} back={{ href: '/requests', label: '返回申請列表' }} />
+      <PageHeader title={REQUEST_NOT_FOUND_MESSAGE} back={{ href: '/requests', label: backTo(NAV_LABEL.requests) }} />
       <EmptyState description="這份申請不存在，或目前的身分不能查看。請回到申請列表選擇申請。" />
     </Flex>
   );

@@ -10,6 +10,7 @@
 // - 每一段文字只描述這一份申請，不提別的組織有沒有登錄過同一個建號。
 // - 屋主多半用手機：主要按鈕至少 44px 高，長文字換行。
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useState, useTransition } from 'react';
 import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Typography } from 'antd';
 import { EditOutlined } from '@ant-design/icons';
@@ -73,7 +74,7 @@ function RegistrationDetailInner({ registration }: RegistrationDetailProps) {
               <WithdrawRegistrationButton id={registration.id} />
             </>
           ),
-          back: { href: REGISTRATIONS_TAB_HREF, label: '返回登錄申請列表' },
+          back: { href: REGISTRATIONS_TAB_HREF, label: backTo(NAV_LABEL.properties) },
         }}
         notices={<Alert type="info" showIcon title={REGISTRATION_NOTICE.title} description={REGISTRATION_NOTICE.description} />}
         nextStep={<NextStep headline={next.headline} owner={next.owner} detail={next.detail} tone={next.tone} />}

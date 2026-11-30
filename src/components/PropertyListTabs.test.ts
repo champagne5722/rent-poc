@@ -40,7 +40,9 @@ describe('物件頁的兩個分頁', () => {
   it('頁首有登錄物件的按鈕，沒有建立委託管理合約的按鈕（委託管理合約從已接受的申請建立）', () => {
     const html = render([], []);
     expect(html).toContain('登錄物件');
-    expect(html).toContain('物件列表');
+    // 一級頁面的標題等於選單名稱（#249）
+    expect(html).toContain('<h1 class="type-page-title">物件</h1>');
+    expect(html).not.toContain('物件列表');
     expect(html).not.toContain('建立委託管理');
   });
 });

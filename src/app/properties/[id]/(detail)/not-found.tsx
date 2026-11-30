@@ -1,3 +1,4 @@
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { Flex } from 'antd';
 import EmptyState from '@/components/page/EmptyState';
 import PageHeader from '@/components/page/PageHeader';
@@ -6,7 +7,7 @@ import PageHeader from '@/components/page/PageHeader';
 export default function PropertyNotFound() {
   return (
     <Flex vertical gap="large">
-      <PageHeader title="找不到物件" back={{ href: '/properties', label: '返回物件列表' }} />
+      <PageHeader title="找不到物件" back={{ href: '/properties', label: backTo(NAV_LABEL.properties) }} />
       <EmptyState description="這個物件不存在，或目前的身分不能查看。請回到物件列表選擇物件。" />
     </Flex>
   );

@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useState } from 'react';
 import { Descriptions, Flex } from 'antd';
 import { useRouter } from 'next/navigation';
@@ -48,7 +49,7 @@ export default function OwnerRequestDetail({ initial, options, canEnd = true, ca
       header={{
         title: `${request.practice.name} 的${request.kind_label}`,
         tag: <StatusTag kind="mandateRequest" value={request.status} />,
-        back: { href: '/requests', label: '返回申請列表' },
+        back: { href: '/requests', label: backTo(NAV_LABEL.requests) },
       }}
       nextStep={<NextStep headline={step.headline} owner={step.owner} detail={step.detail} tone={step.tone} />}
       aside={

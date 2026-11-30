@@ -1,5 +1,6 @@
 'use client';
 
+import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useState } from 'react';
 import { Alert, App as AntApp, Button, Checkbox, Flex, Form, Input, QRCode, Radio, Typography } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
@@ -63,7 +64,7 @@ function GeneratedLinkView({ generated, onAgain }: { generated: Generated; onAga
 
   return (
     <Flex vertical gap="large">
-      <PageHeader title={`已產生${created.kind_label}連結`} back={{ href: '/requests', label: '返回申請列表' }} />
+      <PageHeader title={`已產生${created.kind_label}連結`} back={{ href: '/requests', label: backTo(NAV_LABEL.requests) }} />
       <Alert
         type="warning"
         showIcon
@@ -117,7 +118,7 @@ function RequestNewPageBody({ creatableKinds }: { creatableKinds: MandateRequest
   if (creatableKinds.length === 0) {
     return (
       <Flex vertical gap="large">
-        <PageHeader title="產生申請連結" back={{ href: '/requests', label: '返回申請列表' }} />
+        <PageHeader title="產生申請連結" back={{ href: '/requests', label: backTo(NAV_LABEL.requests) }} />
         <EmptyState
           description="貴公司還沒有通過驗證的代管業或包租業，不能產生申請連結。請先完成業別的核對。"
           action={
@@ -208,7 +209,7 @@ function GenerateForm({ creatableKinds, onGenerated }: { creatableKinds: Mandate
       }}
     >
       <SettingsPage
-        header={{ title: '產生申請連結', back: { href: '/requests', label: '返回申請列表' } }}
+        header={{ title: '產生申請連結', back: { href: '/requests', label: backTo(NAV_LABEL.requests) } }}
         notices={error ? <Alert type="error" showIcon title={error} /> : undefined}
       >
         <SettingsSection title="申請的種類" description="只列貴公司已通過驗證的業別對應的種類。連結 7 天後失效。">
