@@ -9,14 +9,15 @@ import {
   type NoticeCatalog,
 } from './notices';
 
-// MIL-84 AC1：每一種告知都是程式內常數，帶類型與版本，文字標示待法務確認。
+// MIL-84 AC1：每一種告知都是程式內常數，帶類型與版本。舊版文字標示待法務確認。
+// MIL-262 起，使用者看得到的告知有新版，新版全文不含標示（見 notice-texts.test.ts）。
 
 describe('謄本與身分證件個資告知：其他登記所有權人會看到的資料（MIL-225 畫面段二）', () => {
   const versions = NOTICE_CATALOG.transcript_id_pii;
 
-  it('第二版是目前版本，第一版仍留在清單裡', () => {
-    expect(versions.map((v) => v.version)).toEqual([1, 2]);
-    expect(currentNotice(NOTICE_CATALOG, 'transcript_id_pii').version).toBe(2);
+  it('第二版仍留在清單裡，第三版（MIL-262）是目前版本', () => {
+    expect(versions.map((v) => v.version)).toEqual([1, 2, 3]);
+    expect(currentNotice(NOTICE_CATALOG, 'transcript_id_pii').version).toBe(3);
   });
 
   it('第一版的文字沒有改（舊的同意紀錄存的是它的雜湊）', () => {
@@ -46,15 +47,20 @@ describe('告知文字常數', () => {
     expect([...NOTICE_TYPES].sort()).toEqual(['case_data_sharing', 'certificate_pii', 'co_owner_consent_pii', 'esign', 'request_principal_sharing', 'transcript_id_pii']);
   });
 
-  it.each(NOTICE_TYPES)('%s：版本從 1 連續遞增，文字非空，標示待法務確認', (type) => {
+  // 沒有人使用的兩份沒有升版，仍是第一版，仍標示待法務確認。其餘四份的新版不含標示，舊版保留標示。
+  const UPGRADED_FROM = { transcript_id_pii: 3, certificate_pii: 2, co_owner_consent_pii: 2, request_principal_sharing: 2 } as const;
+
+  it.each(NOTICE_TYPES)('%s：版本從 1 連續遞增，文字非空，舊版標示待法務確認，新版不標示', (type) => {
     const versions = NOTICE_CATALOG[type];
     expect(versions.length).toBeGreaterThanOrEqual(1);
+    const firstClean = UPGRADED_FROM[type as keyof typeof UPGRADED_FROM] ?? Infinity;
     versions.forEach((v, i) => {
       expect(v.version).toBe(i + 1);
       expect(v.title.trim()).not.toBe('');
       expect(v.text.trim().length).toBeGreaterThan(50);
       expect(v.legalReview).toBe('pending');
-      expect(v.text).toContain('待法務確認');
+      if (v.version < firstClean) expect(v.text).toContain('待法務確認');
+      else expect(v.text).not.toContain('待法務確認');
     });
   });
 
@@ -89,7 +95,7 @@ describe('告知文字常數', () => {
 });
 
 describe('申請送出者資料告知（MIL-239）', () => {
-  const [v1] = NOTICE_CATALOG.request_principal_sharing;
+  const [v1] = NOTICE_CATALOG.request_principal_sharing; // 第一版。第二版（MIL-262）的檢查在 notice-texts.test.ts
 
   it('寫明業者接受後會看到姓名與 email，看不到的是組織的其他成員、其他申請與其他物件', () => {
     expect(v1.text).toContain('業者接受你的申請後，業者可以看到你的姓名與電子郵件');

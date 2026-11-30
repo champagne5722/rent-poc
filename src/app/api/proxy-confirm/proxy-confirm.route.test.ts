@@ -10,7 +10,7 @@ import { notify } from '@/lib/notifications/notify';
 import { parseObjectKey } from '@/lib/file-store';
 import { withTx } from '@/lib/pg/database';
 import { generateProxyCode } from '@/lib/proxy-requests/code';
-import { PROXY_NOTICE_VERSION, PROXY_STATEMENT_VERSION } from '@/lib/proxy-requests/texts';
+import { findProxyNoticeParagraphs, PROXY_NOTICE_VERSION, PROXY_STATEMENT_VERSION } from '@/lib/proxy-requests/texts';
 import {
   auditActionsOf,
   codeCtx,
@@ -363,6 +363,27 @@ describe('屋主確認', () => {
     expect(row.proxy_ua_sha256).toBe(createHash('sha256').update(UA).digest('hex'));
     expect(row.confirmed_unit_id).not.toBeNull();
     expect(row.draft_confirmed_at).not.toBeNull();
+  });
+
+  it('升版後：帶舊版的請求回 409，升版前已確認的人不必重做，紀錄的舊版仍查得到當時的文字（MIL-262）', async () => {
+    const before = await createProxy(practice);
+    const after = await createProxy(practice);
+    // 升版前就已確認：紀錄的版本是 v1。改成 v1 的做法是直接寫資料庫，模擬升版前留下的列。
+    expect((await confirm(before.code)).status).toBe(200);
+    await pk.kit.asOwner((db) => db.query(`UPDATE registry.mandate_requests SET proxy_notice_version = 'proxy-notice-v1' WHERE id = $1`, [before.id]));
+    const row = await requestRow(pk, before.id);
+    expect(row.proxy_notice_version).toBe('proxy-notice-v1');
+    expect(findProxyNoticeParagraphs(String(row.proxy_notice_version))?.join('')).toContain('資料的保存期間至少五年');
+    // 已確認的連結已作廢，不會再要求屋主確認，也不會建第二組代辦帳號
+    expect((await get(before.code)).status).toBe(404);
+    expect((await confirm(before.code)).status).toBe(404);
+    expect((await ownerSideCounts(pk)).owner_orgs).toBe(1);
+    // 還沒確認的屋主：帶舊版回 409，重新載入後讀到新版
+    const stale = await shape(await confirm(after.code, { ...CONFIRM_BODY, noticeVersion: 'proxy-notice-v1' }));
+    expect(stale.status).toBe(409);
+    expect(JSON.parse(stale.body).code).toBe('notice_stale');
+    expect((await json(await get(after.code))).data.notice.version).toBe('proxy-notice-v2');
+    expect((await confirm(after.code)).status).toBe(200);
   });
 
   it('確認時登錄物件並轉謄本：物件在代辦帳號的組織下，謄本進核對，回應不含物件資訊', async () => {

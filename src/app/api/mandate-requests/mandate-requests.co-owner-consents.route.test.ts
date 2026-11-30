@@ -131,7 +131,7 @@ describe('列表與告知', () => {
     expect(res.status).toBe(200);
     const { data } = await json(res);
     expect(data).toMatchObject({ request_id: requestId, rental_unit_id: unitId, consents: [], has_pending: false, requirements: FORM_REQUIREMENTS_NOTE, max_bytes: CONSENT_FILE_MAX_BYTES });
-    expect(data.notice).toMatchObject({ notice_type: 'co_owner_consent_pii', version: 1, agreed: false });
+    expect(data.notice).toMatchObject({ notice_type: 'co_owner_consent_pii', version: currentNoticeVersion('co_owner_consent_pii'), agreed: false });
     expect(data.summary).toMatchObject({ status: 'evaluated', verified_count: 0, agreed_count: 1, total: 2, met: false });
     expect(JSON.stringify(data.summary)).not.toMatch(/王|row_no|holder/);
   });

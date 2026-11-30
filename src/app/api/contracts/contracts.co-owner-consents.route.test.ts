@@ -8,6 +8,7 @@ import { POST as postNotice } from './[id]/co-owner-consents/notice/route';
 import { GET as listConsents, POST as uploadConsent } from './[id]/co-owner-consents/route';
 import { POST as createRoute } from './route';
 import { CONSENT_FILE_MAX_BYTES, FORM_REQUIREMENTS_NOTE } from '@/lib/co-owner-consent';
+import { NOTICE_CATALOG, currentNotice } from '@/lib/consent';
 import { twoHalves } from '@/lib/ownership/outcome-cases';
 import type { RosterInput } from '@/lib/ownership/roster';
 import type { FileStore } from '@/lib/file-store';
@@ -122,7 +123,7 @@ describe('列表與告知', () => {
     expect(res.status).toBe(200);
     const { data } = await json(res);
     expect(data).toMatchObject({ contract_id: contractId, consents: [], has_pending: false, requirements: FORM_REQUIREMENTS_NOTE, max_bytes: CONSENT_FILE_MAX_BYTES });
-    expect(data.notice).toMatchObject({ notice_type: 'co_owner_consent_pii', version: 1, agreed: false });
+    expect(data.notice).toMatchObject({ notice_type: 'co_owner_consent_pii', version: currentNotice(NOTICE_CATALOG, 'co_owner_consent_pii').version, agreed: false });
     expect(data.notice.text).toContain('不提供給承租人與業者');
     expect(data.requirements).toContain('請勿上傳身分證影本');
   });

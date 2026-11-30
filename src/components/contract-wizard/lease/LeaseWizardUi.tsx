@@ -496,7 +496,7 @@ function LeaseFieldsStep({
           <Flex vertical gap="small">
             <Typography.Paragraph type="secondary" className={`type-caption ${styles.note}`}>
               {contractType === LEASE_TYPE ? `承租人是包租業者的${documentNameOf(LEASE_TYPE)}` : documentNameOf(contractType)}必附。每一項選擇狀態，有瑕疵的項目要填備註。附件另成一頁排在簽署欄之後，
-              與合約同一份文件送簽，並由執業人員簽章。項目清單為第 {STATUS_ANNEX_VERSION} 版，待法務確認。
+              與合約同一份文件送簽，並由執業人員簽章。項目清單為第 {STATUS_ANNEX_VERSION} 版。
             </Typography.Paragraph>
             <StatusAnnexEditor annex={statusAnnex} onChange={changeStatusAnnex} />
           </Flex>

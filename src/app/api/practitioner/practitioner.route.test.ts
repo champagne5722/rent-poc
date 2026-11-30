@@ -1,6 +1,7 @@
 import { currentNoticeVersion } from '@/lib/consent';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
+import { NOTICE_CATALOG, currentNotice } from '@/lib/consent';
 import { newUlid } from '@/lib/pg/ulid';
 import { actAsContext, actAsError } from '@/lib/pg/route-test-kit';
 import { pdf, setupPracticeKit, type Account, type PracticeKit } from '@/lib/practice-entities/test-kit';
@@ -68,7 +69,7 @@ describe('本人端 route', () => {
     const a = await kit.practiceAccount('a@example.com');
     await actAsToken(a.token);
     const before = await json(await meRoute());
-    expect(before.data).toMatchObject({ consent: null, notice: { version: 1, legalReview: 'pending' }, canWrite: true, certificates: [] });
+    expect(before.data).toMatchObject({ consent: null, notice: { version: currentNotice(NOTICE_CATALOG, 'certificate_pii').version, legalReview: 'pending' }, canWrite: true, certificates: [] });
 
     expect((await certificateRoute(certificateRequest())).status).toBe(409);
     expect((await consent('agree')).status).toBe(201);

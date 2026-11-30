@@ -1,6 +1,7 @@
 import { currentNoticeVersion } from '../consent';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
+import { NOTICE_CATALOG, currentNotice } from '../consent';
 import { withTx } from '../pg/database';
 import type { OrgTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
@@ -100,7 +101,7 @@ describe('證書登錄頁：告知與同意（P0-24 AC3）', () => {
     const records = await withTx({ kind: 'org', orgId: a.orgId }, async (tx) =>
       (await tx.query<{ notice_type: string; notice_version: number; decision: string }>('SELECT notice_type, notice_version, decision FROM org.consent_records')).rows,
     );
-    expect(records).toEqual([{ notice_type: 'certificate_pii', notice_version: 1, decision: 'agree' }]);
+    expect(records).toEqual([{ notice_type: 'certificate_pii', notice_version: currentNotice(NOTICE_CATALOG, 'certificate_pii').version, decision: 'agree' }]);
   });
 
   it('反對告知時不能登錄', async () => {

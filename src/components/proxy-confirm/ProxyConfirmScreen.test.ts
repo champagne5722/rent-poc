@@ -114,10 +114,10 @@ describe('可確認：順序與內容', () => {
     expect(html).toContain(escapeHtml(VIEW.principal_notice.text));
   });
 
-  it('既有告知照 API 的文字顯示，開頭的標示文字也不刪', () => {
-    expect(VIEW.transcript_notice.text).toMatch(/^【待法務確認】/);
-    expect(VIEW.principal_notice.text).toMatch(/^【待法務確認】/);
-    expect(html).toContain('【待法務確認】');
+  it('既有告知照 API 的文字顯示，不加不刪，現行版沒有草稿標示（MIL-262）', () => {
+    expect(VIEW.transcript_notice.text).not.toContain('待法務確認');
+    expect(VIEW.principal_notice.text).not.toContain('待法務確認');
+    expect(html).not.toContain('待法務確認');
   });
 
   it('告知不摺疊、不截斷：沒有展開鈕、details、line-clamp', () => {
