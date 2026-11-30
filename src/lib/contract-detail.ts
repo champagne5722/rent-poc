@@ -145,11 +145,26 @@ export function mockAdvanceActions(
 ): MockAdvanceAction[] {
   const role = signerRoleOfStatus(status);
   if (!role) return [];
-  const label = signerRoleTitle(role, contractType);
   const pendingCount = progress ? progress.signers.filter((s) => s.status === 'pending').length : null;
+  return mockSignActions({ role, pendingCount, contractType, subject: '合約' });
+}
+
+/**
+ * 模擬簽署按鈕的共用部分（合約與點交證明，MIL-267）。
+ * pendingCount 是還沒簽的人數，null 代表不知道，這時甲方視為最後一位。
+ * subject 是簽完之後完成的文件名稱，寫在成功訊息裡。
+ */
+export function mockSignActions(opts: {
+  role: 'party_a' | 'party_b' | 'practitioner';
+  pendingCount: number | null;
+  contractType: ContractType;
+  subject: string;
+}): MockAdvanceAction[] {
+  const { role, pendingCount, contractType, subject } = opts;
+  const label = signerRoleTitle(role, contractType);
   const isLast = pendingCount === null ? role === 'party_a' : pendingCount <= 1;
   const sign: MockAdvanceAction = isLast
-    ? { event: 'completed', label: `模擬${label}簽署完成`, message: `已模擬${label}簽署，合約完成` }
+    ? { event: 'completed', label: `模擬${label}簽署完成`, message: `已模擬${label}簽署，${subject}完成` }
     : { event: 'signed', label: `模擬${label}簽署`, message: `已模擬${label}簽署` };
   // 最後一位甲方原本沒有拒簽按鈕，維持不變
   if (isLast && role === 'party_a') return [sign];
