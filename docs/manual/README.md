@@ -23,6 +23,10 @@
 
 屋主不上線時，改走[代辦申請：屋主不上線](flows/proxy-request.md)。
 
+{% hint style="warning" %}
+開始試用前，先知道兩個會卡住的地方。代辦申請接著簽委託管理時，合約現在送不出去，見[代辦申請](flows/proxy-request.md)。一份住宅包租申請含多個租賃單位時，只有第一份合約能擬約，見[住宅包租](flows/master-lease.md)，裡面有兩條繞路。
+{% endhint %}
+
 {% hint style="info" %}
 每一種合約都用到共用的節點：擬約、簽署、點交、修繕、退租與結算。流程頁只寫那一種合約特有的步驟，並連到[共用的節點](nodes/drafting.md)。
 {% endhint %}
