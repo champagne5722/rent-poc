@@ -82,6 +82,9 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
       return contractNotFound();
     case 'not_draft':
       return jsonError(409, '合約已送簽，不能再上傳同意書', 'not_draft');
+    case 'not_open':
+      // 只有申請版本會回 not_open（合約版本沒有這個結果），這裡為了窮盡所有結果而處理
+      return jsonError(409, '申請已不是已接受，或合約已送出，不能再上傳同意書', 'not_open');
     case 'consent_required':
       return jsonError(403, '請先閱讀並同意共有人同意書個資告知', 'consent_required');
     case 'pending_exists':
