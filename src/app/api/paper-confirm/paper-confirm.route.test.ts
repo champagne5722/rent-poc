@@ -4,15 +4,17 @@ import path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileStore } from '@/lib/file-store';
 import { createLocalFileStore } from '@/lib/file-store/local-file-store';
+import { answerConfirmation } from '@/lib/paper-signing/public';
 import { revokeConfirmationLink } from '@/lib/paper-signing/repository';
 import {
   ageConfirmation,
+  inControl,
   inOrg,
   issue,
   newPaperTask,
   type PaperTask,
 } from '@/lib/paper-signing/test-kit';
-import { PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from '@/lib/paper-signing/texts';
+import { findPaperNoticeParagraphs, PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from '@/lib/paper-signing/texts';
 import { setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { GET as getView } from './[code]/route';
 import { POST as postConfirm } from './[code]/confirm/route';
@@ -198,6 +200,32 @@ describe('確認與否認', () => {
     expect(await staleStatement.json()).toMatchObject({ code: 'statement_stale' });
     expect((await get(link.code)).status).toBe(200);
     expect(ingest).not.toHaveBeenCalled();
+  });
+
+  it('升版後：帶舊版的請求回 409，升版前已確認的人不必重做，紀錄的舊版仍查得到當時的文字（MIL-262）', async () => {
+    const task = await paperTask({ hostRole: null, seats: ['party_b', 'party_a'] });
+    const tenant = await issue(task, 'party_b');
+    const owner = await issue(task, 'party_a');
+    // 升版前就已確認：紀錄的版本是 v1
+    await inControl((tx) =>
+      answerConfirmation(tx, tenant.code, { answer: 'confirmed', noticeVersion: 'paper-notice-v1', statementVersion: PAPER_STATEMENT_VERSION, userAgent: 'before-upgrade' }),
+    );
+    const row = (await inOrg(task.orgId, (tx) => tx.query<{ notice_version: string }>('SELECT notice_version FROM org.paper_confirmations WHERE id = $1', [tenant.confirmationId]))).rows[0];
+    expect(row.notice_version).toBe('paper-notice-v1');
+    expect(findPaperNoticeParagraphs(row.notice_version)?.join('')).toContain('資料的保存期間至少五年');
+    // 已確認的人不必重做：同一個碼再按確認是冪等，紀錄的版本不被改寫，也不能改成否認
+    expect((await post(postConfirm, tenant.code, CONFIRM_BODY)).status).toBe(200);
+    expect((await post(postDecline, tenant.code, DECLINE_BODY)).status).toBe(404);
+    const rows = (await inOrg(task.orgId, (tx) => tx.query<{ outcome: string; notice_version: string }>('SELECT outcome, notice_version FROM org.paper_confirmations WHERE outcome IS NOT NULL'))).rows;
+    expect(rows).toEqual([{ outcome: 'confirmed', notice_version: 'paper-notice-v1' }]);
+    // 還沒確認的人：帶舊版回 409，重新載入後讀到新版
+    const stale = await post(postConfirm, owner.code, { ...CONFIRM_BODY, noticeVersion: 'paper-notice-v1' });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ code: 'notice_stale' });
+    expect((await (await get(owner.code)).json()).data.notice.version).toBe('paper-notice-v2');
+    expect(ingest).not.toHaveBeenCalled();
+    expect((await post(postConfirm, owner.code, CONFIRM_BODY)).status).toBe(200);
+    expect(ingest).toHaveBeenCalledTimes(1);
   });
 
   it('確認：回自己的結果，不說明合約是否完成。最後一位確認後才送完成事件', async () => {

@@ -147,8 +147,9 @@ describe('個資告知的文字與事實相符（MIL-249）', () => {
     expect(all).not.toContain('限制檢視');
     expect(all).toContain('檔案仍會保留，供{業者}作為爭議的證據。');
   });
-  it('版本號維持 v1：兩句改的是與事實不符的文字，改的時候還沒有任何確認紀錄', async () => {
-    const { PAPER_NOTICE_VERSION } = await import('./texts');
-    expect(PAPER_NOTICE_VERSION).toBe('paper-notice-v1');
+  it('版本號是 v2（MIL-262），v1 的文字留在版本對照表', async () => {
+    const { PAPER_NOTICE_VERSION, findPaperNoticeParagraphs } = await import('./texts');
+    expect(PAPER_NOTICE_VERSION).toBe('paper-notice-v2');
+    expect(findPaperNoticeParagraphs('paper-notice-v1')?.join('')).toContain('檔案仍會保留，供{業者}作為爭議的證據。');
   });
 });
