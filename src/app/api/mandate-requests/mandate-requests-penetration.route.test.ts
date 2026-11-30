@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '@/lib/consent';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { actAsError } from '@/lib/pg/route-test-kit';
@@ -93,7 +94,7 @@ async function walkTo(stage: 'created' | 'claimed' | 'confirmed' | 'submitted' |
   }
   if (['confirmed', 'submitted', 'withdrawn'].includes(stage)) {
     asOwner();
-    const confirmed = (await json(await postConfirm(jsonRequest('/x', 'POST', { consent: 'agree' }), ctx(req.id)))).data;
+    const confirmed = (await json(await postConfirm(jsonRequest('/x', 'POST', { consent: 'agree', version: currentNoticeVersion('transcript_id_pii') }), ctx(req.id)))).data;
     propertyId = confirmed.id;
     unitId = confirmed.rental_unit_id;
   }

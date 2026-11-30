@@ -12,34 +12,16 @@
 // - 平台沒有提供屋主行使權利的直接管道（屋主沒有帳號），所以告知寫「請向業者提出，由業者轉知本平台」。
 //   平台直接的聯絡方式待訪談驗證。
 // 每句 40 字以內。
+// MIL-262 資料段二：個資告知升到 `proxy-notice-v2`。每一版的正文都留在 PROXY_NOTICE_TEXTS，已記錄的版本號查得到當時的文字。
+// 版本號必須符合資料庫的檢查 `^[A-Za-z0-9._-]{1,40}$`。
 
-/** 個資告知的版本。屋主確認或否認前，必須帶上已讀的這個版本。 */
-export const PROXY_NOTICE_VERSION = 'proxy-notice-v1';
+import { NOTICE_REGION, NOTICE_RESPONSE_DEADLINE, PLATFORM_OPERATOR_NAME } from '@/lib/consent/notice-constants';
 
 /** 確認文字的版本。確認文字含一句獨立的同意句。 */
 export const PROXY_STATEMENT_VERSION = 'proxy-statement-v1';
 
-/**
- * 代辦告知的全文，每個元素是一段。{業者} 在顯示時換成業者名稱。
- * 確認頁另外原樣顯示兩份既有告知：謄本與身分證件個資告知（transcript_id_pii，含其他登記所有權人會看到的資料）
- * 與申請送出者資料告知（request_principal_sharing）。屋主確認時帶上這兩份的版本，伺服端記錄的同意對得上屋主讀到的文字。
- * 所以這裡只寫代辦才有的事，不重複那兩份已寫的內容。
- * 各段對應的條號（陣列的順序）：
- * 1. 這個頁面的目的。業者替屋主提出申請，屋主確認。
- * 2. 蒐集者與平台的角色。個資法第 8 條第 1 項第 1 款。業者蒐集，平台受託保存（第 4 條，施行細則第 8 條）。
- *    平台核對所有權是平台自己的目的（調研 batch-owner-offline-facts.md 5.1 節最後一列），所以另外告知。
- * 3. 蒐集的目的。第 8 條第 1 項第 2 款。
- * 4. 資料的類別。第 8 條第 1 項第 3 款。
- * 5. 業者看到的資料與平台不寄信。第 8 條第 1 項第 4 款。
- * 6. 平台替屋主建立的帳號。這個帳號沒有人能登入，只用來保存這個物件的資料。
- * 7. 確認時另外記錄的資料。第 8 條第 1 項第 3 款。
- * 8. 利用的期間與對象。第 8 條第 1 項第 3 款與第 4 款。期間「至少五年」沿用紙本簽署確認頁的告知（`src/lib/paper-signing/texts.ts`），
- *    依據是租賃住宅市場發展及管理條例施行細則第 28 條第 2 項：執行業務有關紀錄與文件至少保存五年
- *    （調研 paper-signing-settlement-expiry-law.md 第 65 行與第 300 行）。既有的兩份告知沒有具體期限。
- * 9. 當事人的權利與行使方式。第 8 條第 1 項第 5 款，對應第 3 條各款。屋主沒有帳號，所以請業者轉知。
- * 10. 不提供的影響與否認。第 8 條第 1 項第 6 款。
- */
-export const PROXY_NOTICE_PARAGRAPHS = [
+/** 第一版的代辦告知全文。已發佈，不得修改。 */
+const PROXY_NOTICE_V1_PARAGRAPHS = [
   '{業者}替你向本平台提出申請，要管理或承租你的物件。請先讀完這份告知，再決定要確認或否認。',
   '你的個人資料由{業者}蒐集。本平台受{業者}委託保存。本平台另為核對物件的所有權處理你的資料。',
   '蒐集的目的有三項。一是登錄你的物件。二是核對你是不是物件的登記所有權人。三是讓{業者}依你與{業者}的契約處理這個物件。',
@@ -52,9 +34,62 @@ export const PROXY_NOTICE_PARAGRAPHS = [
   '你可以不同意。你按下否認時，這個連結立即失效，本平台不會建立你的帳號。',
 ] as const;
 
+/**
+ * 代辦告知的全文（第二版，MIL-262），每個元素是一段。{業者} 在顯示時換成業者名稱。
+ * 確認頁另外原樣顯示兩份既有告知：謄本與身分證件個資告知（transcript_id_pii，含其他登記所有權人會看到的資料）
+ * 與申請送出者資料告知（request_principal_sharing）。屋主確認時帶上這兩份的版本，伺服端記錄的同意對得上屋主讀到的文字。
+ * 所以這裡只寫代辦才有的事，不重複那兩份已寫的內容。
+ * 契約語境：義務用「應」，許可用「得」。
+ * 各段對應的條號（陣列的順序）：
+ * 1. 這個頁面的目的。業者替屋主提出申請，屋主確認。
+ * 2. 蒐集者、資料來源與平台的角色。個資法第 8 條第 1 項第 1 款與第 9 條（資料來源）。業者蒐集，平台受託保存（第 4 條，施行細則第 8 條）。
+ *    平台核對所有權是平台自己的目的（調研 batch-owner-offline-facts.md 5.1 節最後一列），所以另外告知。
+ * 3. 蒐集的目的。第 8 條第 1 項第 2 款。
+ * 4. 資料的類別。第 8 條第 1 項第 3 款。
+ * 5. 業者看到的資料與平台不寄信。第 8 條第 1 項第 4 款。
+ * 6. 利用地區。第 4 款。值在 consent/notice-constants.ts。
+ * 7. 平台替屋主建立的帳號。這個帳號沒有人能登入，只用來保存這個物件的資料。
+ * 8. 確認時另外記錄的資料。第 8 條第 1 項第 3 款。
+ * 9. 保存期間與利用的對象。第 4 款。自確認之日起五年，物件仍在平台使用時保存到物件結束使用後五年，
+ *    依租賃住宅市場發展及管理條例施行細則第 28 條第 2 項（調研 paper-signing-settlement-expiry-law.md 第 65 行與第 300 行）。
+ *    期間屆滿後三十日內刪除，依個資法第 11 條第 3 項。
+ * 10. 當事人的權利、行使方式與答覆期限。第 5 款，對應第 3 條各款，期限依第 13 條。屋主沒有帳號，所以請業者轉知。
+ * 11. 不提供的影響與否認。第 8 條第 1 項第 6 款。
+ */
+export const PROXY_NOTICE_V2_PARAGRAPHS = [
+  '{業者}替你向本平台提出申請，要管理或承租你的物件。請先讀完這份告知，再決定要確認或否認。',
+  `你的個人資料由{業者}蒐集。資料來源是{業者}代填與代傳。本平台由${PLATFORM_OPERATOR_NAME}營運。本平台受{業者}委託保存，也為核對物件的所有權處理你的資料。`,
+  '蒐集的目的有三項。一是登錄你的物件。二是核對你是不是物件的登記所有權人。三是讓{業者}依你與{業者}的契約處理這個物件。',
+  '資料的類別有三類。一是{業者}代填的你的姓名。二是物件的地址與建號。三是{業者}代傳的謄本，內有登記名義人、建號、地號與權利範圍。',
+  '{業者}接受申請後，能看到你的姓名。本平台不寄信給你，也不會通知你。',
+  `利用地區：${NOTICE_REGION}。`,
+  '你確認後，本平台會替你建立一個帳號。這個帳號沒有人能登入，只用來保存這個物件的資料。',
+  '你按下確認或否認時，本平台另外記錄時間與你的瀏覽器識別字串的雜湊值。確認紀錄不含你的 IP 位址。',
+  '資料的保存期間，自你確認之日起五年。物件仍在本平台使用時，保存到物件結束使用後五年。期間屆滿後，本平台應在三十日內刪除。利用的對象是{業者}、本平台與本平台的營運人員。',
+  `你得請求查詢、閱覽、複製、補充、更正、停止蒐集處理利用，或刪除你的資料。你沒有帳號。行使方式：你得向{業者}提出，由{業者}轉知本平台。${NOTICE_RESPONSE_DEADLINE}`,
+  '你可以不同意。你按下否認時，這個連結立即失效，本平台不會建立你的帳號。',
+] as const;
+
+/** 每一版代辦告知的全文。新增一版時，舊版原樣保留，已記錄的版本號才查得到當時的文字。 */
+export const PROXY_NOTICE_TEXTS = {
+  'proxy-notice-v1': PROXY_NOTICE_V1_PARAGRAPHS,
+  'proxy-notice-v2': PROXY_NOTICE_V2_PARAGRAPHS,
+} as const;
+
+/** 個資告知的版本。屋主確認或否認前，必須帶上已讀的這個版本。 */
+export const PROXY_NOTICE_VERSION = 'proxy-notice-v2' as const satisfies keyof typeof PROXY_NOTICE_TEXTS;
+
+/** 現行版的全文。 */
+export const PROXY_NOTICE_PARAGRAPHS = PROXY_NOTICE_TEXTS[PROXY_NOTICE_VERSION];
+
+/** 查指定版本的全文，包含舊版。找不到回傳 undefined。 */
+export function findProxyNoticeParagraphs(version: string): readonly string[] | undefined {
+  return Object.hasOwn(PROXY_NOTICE_TEXTS, version) ? PROXY_NOTICE_TEXTS[version as keyof typeof PROXY_NOTICE_TEXTS] : undefined;
+}
+
 /** 把業者名稱放進告知全文。 */
-export function proxyNoticeParagraphsFor(practiceName: string): string[] {
-  return PROXY_NOTICE_PARAGRAPHS.map((paragraph) => paragraph.replaceAll('{業者}', practiceName));
+export function proxyNoticeParagraphsFor(practiceName: string, version: string = PROXY_NOTICE_VERSION): string[] {
+  return (findProxyNoticeParagraphs(version) ?? PROXY_NOTICE_PARAGRAPHS).map((paragraph) => paragraph.replaceAll('{業者}', practiceName));
 }
 
 /**

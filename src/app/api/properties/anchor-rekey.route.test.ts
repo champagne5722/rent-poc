@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '@/lib/consent';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { NextRequest } from 'next/server';
@@ -69,7 +70,7 @@ async function createProperty(key: Key = nextAnchorKey(), name = '大安區溫�
 }
 
 const consent = (id: string) =>
-  postConsent(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision: 'agree' }) }), ctx(id));
+  postConsent(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision: 'agree', version: currentNoticeVersion('transcript_id_pii') }) }), ctx(id));
 
 function pdfForm(): FormData {
   const form = new FormData();

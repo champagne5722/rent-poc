@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '../consent';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { newUlid } from '../pg/ulid';
 import { pdf, setupPracticeKit, type Account, type PracticeKit } from '../practice-entities/test-kit';
@@ -49,7 +50,7 @@ describe('專任規則：登入時鐘起點在台北 23:59', () => {
   it('甲方任職已核對後，同一個人在乙方建任職被專任規則擋下', async () => {
     const a = await t.practiceAccount('a@example.com');
     const b = await t.practiceAccount('b@example.com', { name: '乙公司', taxId: '22222222' });
-    await recordConsentFlow(a, { decision: 'agree' });
+    await recordConsentFlow(a, { decision: 'agree', version: currentNoticeVersion('certificate_pii') });
     expect(await registerCertificateFlow(a, certForm(), t.deps)).toMatchObject({ status: 'registered' });
 
     const op = await t.operatorAccount();
@@ -66,7 +67,7 @@ describe('專任規則：登入時鐘起點在台北 23:59', () => {
 
     await t.registry('INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, $4)', [newUlid(), b.orgId, a.userId, 'staff']);
     const bAsPerson: Account = { ...b, userId: a.userId, partyId: a.partyId, role: 'staff' };
-    await recordConsentFlow(bAsPerson, { decision: 'agree' });
+    await recordConsentFlow(bAsPerson, { decision: 'agree', version: currentNoticeVersion('certificate_pii') });
 
     expect(await createEmploymentFlow(bAsPerson, { certificateId: cert.id }, t.deps)).toEqual({ status: 'blocked', message: '此證號已有在職紀錄' });
   });

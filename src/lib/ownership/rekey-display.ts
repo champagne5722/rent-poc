@@ -47,6 +47,8 @@ export const REKEY_BLOCKED_PREFIX = '現在不能核准，只能駁回';
 
 export const REKEY_REASON_LABEL = '駁回原因（給申請人看）';
 export const REKEY_REASON_NOTICE = '原因會原文顯示給申請人。不得寫別人的資料，也不得說明新建號為什麼不能用。';
+// 固定寫在原因框下（MIL-263 段一）。只有審核台的營運者看得到，不給申請人看。「個案」是審核台的衝突個案
+export const REKEY_REASON_DEFAULT_NOTICE = '新建號已有人持有或有開啟中的個案時，系統會改用預設文字。';
 export const REKEY_REASON_LOCKED_NOTICE = '原因固定為預設文字，不能修改。這樣申請人看不出新建號為什麼不能用。';
 export const REKEY_REASON_ID = 'rekey-reason';
 export const REKEY_REASON_MAX = 200;

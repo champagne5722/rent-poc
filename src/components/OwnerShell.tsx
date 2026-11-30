@@ -28,8 +28,10 @@ export default function OwnerShell({
             <Typography.Text strong>租房雲端管理平台</Typography.Text>
           </Link>
         }
+        // 選單只有一項時不畫選單列（MIL-263 段一）：一項的選單沒有可選的東西，只佔一列。第二項出現時自動回來
         nav={
-          session && (
+          session &&
+          OWNER_NAV_ITEMS.length > 1 && (
             <nav aria-label="屋主端選單">
               <Menu
                 mode="horizontal"

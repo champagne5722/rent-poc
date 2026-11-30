@@ -645,7 +645,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
       }
       next={
         step < STEP_CONFIRM ? (
-          <Button type="primary" loading={saving} onClick={goNext}>
+          <Button type="primary" loading={saving} onClick={() => void goNext()}>
             下一步 <RightOutlined />
           </Button>
         ) : (
@@ -653,7 +653,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
             consentNotice={consentNotice}
             blocked={sendReasons.length > 0 || !definition.sendSupported}
             loading={saving || sending}
-            onClick={send}
+            onClick={() => void send()}
             reviewNoticeId={reviewState.canSend || signingMethod === 'paper' ? null : reviewStatusId}
           />
         )

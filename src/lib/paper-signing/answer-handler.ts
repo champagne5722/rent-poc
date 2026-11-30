@@ -19,9 +19,9 @@ export async function handleAnswer(
   answer: 'confirmed' | 'declined',
   ingest: PaperEventIngest,
 ): Promise<Response> {
-  if (!isWellFormedConfirmationCode(code)) return invalidLink();
   const body = await parseAnswerBody(request, answer);
   if (!body.ok) return body.response;
+  if (!isWellFormedConfirmationCode(code)) return invalidLink();
 
   const result = await withTx({ kind: 'control' }, (tx) =>
     answerConfirmation(tx, code, {

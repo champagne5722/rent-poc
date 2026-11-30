@@ -11,6 +11,7 @@ export const metadata: Metadata = { title: '申請詳情｜租房雲端管理平
 
 // 申請詳情（MIL-206 畫面段）。站內通知的連結指到這裡。業者與屋主共用路徑，依組織的種類顯示各自的內容。
 // 不是自己的申請與不存在的申請，畫面相同。
+// 業者自己的代辦申請在送出之前導向進度頁（MIL-263 段一）。
 export default async function RequestDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   let result: RequestDetailLoad;
@@ -23,6 +24,8 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
   switch (result.kind) {
     case 'forbidden':
       return <NoAccess title="申請詳情" description="目前的身分不是業者或屋主的組織。請從右上角切換身分。" />;
+    case 'proxy':
+      redirect(`/requests/proxy/${result.id}`);
     case 'not_found':
       return <RequestNotFound />;
     case 'owner':
