@@ -239,7 +239,12 @@ export async function decideOwnershipFlow(
   runs: OperatorRuns,
   itemId: string,
   raw: Record<string, unknown>,
-  options: Pick<CheckFormOptions, 'requireRoster'> & { now?: Date; confirmOwnershipChange?: boolean } = {},
+  options: Pick<CheckFormOptions, 'requireRoster'> & {
+    now?: Date;
+    confirmOwnershipChange?: boolean;
+    /** 物件成立（結果是 verified）、決定的交易提交之後呼叫，參數是登錄方的組織 ID（MIL-261：代辦申請立刻補送）。呼叫端必須保證它不丟例外。 */
+    onEstablished?: (claimantOrgId: string) => Promise<void>;
+  } = {},
 ): Promise<DecideFlowResult> {
   const form = validateCheckForm(raw, { requireRoster: options.requireRoster, now: options.now });
   if (!form.ok) return { status: 'invalid', field: form.field, message: form.message, code: form.code, rowIndex: form.rowIndex };
@@ -328,5 +333,8 @@ export async function decideOwnershipFlow(
     return { status: 'recorded', outcome };
   });
   for (const receipt of emails) await dispatchNotificationEmail(header.claimantOrgId, receipt.outboxId).catch(() => undefined);
+  if (result.status === 'recorded' && result.outcome === 'verified' && options.onEstablished) {
+    await options.onEstablished(header.claimantOrgId).catch((e: unknown) => console.error('[ownership] 物件成立後的收尾失敗', e instanceof Error ? e.message : e));
+  }
   return result;
 }

@@ -623,6 +623,38 @@ describe('物件成立的通知與 email', () => {
     expect((await emailRows(kit.orgA)).map((r) => r.subject)).toEqual(['物件已成立']);
   });
 
+  /** 兩方都有節點，後來的一方（乙）核對被個案停住。回審核台項目編號。 */
+  async function heldLater() {
+    await unitAt(kit.orgA, 'verified', KEY);
+    await pendingWithRequest(kit.orgB, {}, KEY);
+    await ensureOperator();
+    const nodeId = (await inOrg(kit.orgB, (tx) => tx.query<{ id: string }>(`SELECT id FROM org.ownership_nodes WHERE status = 'pending_verification'`))).rows[0].id;
+    const itemId = (await owner<{ id: string }>(`SELECT id FROM registry.review_items WHERE type = 'leasing_authority' AND status = 'open' AND subject_id = $1`, [nodeId]))[0].id;
+    return itemId;
+  }
+
+  it('MIL-261：核對被個案停住、後來的不成立，都不呼叫 onEstablished', async () => {
+    const itemId = await heldLater();
+    const calls: string[] = [];
+    const onEstablished = async (orgId: string) => {
+      calls.push(orgId);
+    };
+    expect(await decideOwnershipFlow(runs, itemId, { keyMatch: true, holderMatch: true, holderMasked: '王○明', reason: '相符' }, { onEstablished })).toEqual({ status: 'held' });
+    expect(await decideConflictFlow(runs, itemId, { decision: 'later_rejected', reason: '不符', basis: 'key_mismatch' }, { onEstablished })).toMatchObject({ status: 'decided' });
+    expect(calls).toEqual([]);
+  });
+
+  it('MIL-261：後來的一方並存而成立時，決定提交之後呼叫 onEstablished，參數是後來的一方的組織', async () => {
+    const itemId = await heldLater();
+    const calls: string[] = [];
+    const onEstablished = async (orgId: string) => {
+      calls.push(orgId);
+    };
+    expect(await decideOwnershipFlow(runs, itemId, { keyMatch: true, holderMatch: true, holderMasked: '王○明', reason: '相符' }, { onEstablished })).toEqual({ status: 'held' });
+    expect(await decideConflictFlow(runs, itemId, { decision: 'coexist', reason: '共有', basis: null }, { onEstablished })).toMatchObject({ status: 'decided' });
+    expect(calls).toEqual([kit.orgB]);
+  });
+
   it('業者不產生任何寄給屋主的 email：業者的通知與 email 列都是空的，寄出的信只有屋主自己收到', async () => {
     const made = await pendingWithRequest(kit.orgA);
     await establish(kit.orgA, made.id);

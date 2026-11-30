@@ -4,6 +4,7 @@ import { decideOwnershipFlow } from '@/lib/ownership';
 import { HELD_MESSAGE, OWNERSHIP_CHANGE_UNCONFIRMED_MESSAGE } from '@/lib/ownership/messages';
 import { requireOwnershipOperator } from '@/lib/ownership/operator';
 import { isUlid } from '@/lib/pg/ulid';
+import { resubmitProxyRequestsAfterDecision } from '@/lib/proxy-requests/resubmit-after-decision';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -28,6 +29,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * row_index 是出錯的列（從 0 起）。
  * 兩項都相符轉已驗證，任一項不符轉驗證失敗。通過或不通過時，登錄的一方收到站內通知。
  * 回 200 與 { data: { outcome } }：verified、failed，或 held（項目停在待處理，節點不變，不通知）。
+ * 物件成立（verified）時，決定的交易提交之後，對登錄方的組織立刻補送代辦申請（MIL-261）。補送失敗只記 log，回應不變。
  * 規則 3 確認後，申請人的回應與「同樣輸入、規則 1 自己成立」相同：verified。
  */
 export async function POST(request: Request, { params }: Ctx): Promise<Response> {
@@ -46,7 +48,7 @@ export async function POST(request: Request, { params }: Ctx): Promise<Response>
       reason: body?.reason,
       roster: body?.roster,
     },
-    { requireRoster: true, confirmOwnershipChange: body?.confirm_ownership_change === true },
+    { requireRoster: true, confirmOwnershipChange: body?.confirm_ownership_change === true, onEstablished: resubmitProxyRequestsAfterDecision },
   );
   switch (result.status) {
     case 'recorded':
