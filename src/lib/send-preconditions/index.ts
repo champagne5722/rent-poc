@@ -10,4 +10,12 @@ export {
   type SendPreconditionResult,
 } from './check';
 export { reviewPeriodSendReasons } from './review-period';
+export {
+  contractHasProxyOwner,
+  hasProxyOwnerEmail,
+  PROXY_OWNER_ONLINE_SIGN_CODE,
+  PROXY_OWNER_ONLINE_SIGN_MESSAGE,
+  ProxyOwnerSignRefusal,
+  proxyOwnerSendReasons,
+} from './proxy-owner';
 export { checkStatusAnnexSignatureFields } from './status-annex';

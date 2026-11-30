@@ -201,6 +201,7 @@ export const AUDIT_ACTIONS = [
   'request.proxy_confirm', // 屋主確認：寫在代辦帳號的鏈（payload 放告知與確認文字的版本），也寫在業者的鏈（行為者是系統，payload 是空的）
   'request.proxy_decline', // 屋主否認：control 脈絡的事件，寫在平台的鏈。業者的鏈沒有這筆事件，業者讀不到否認。payload 是空的
   'proxy_owner.create', // 平台替屋主建立代辦帳號，寫在代辦帳號的鏈。物件是申請，payload 是空的
+  'request.proxy_submit', // 補送排程替屋主送出代辦申請（MIL-258 資料段二），寫在代辦帳號的鏈，行為者是系統。物件是申請，payload 放租賃單位數量
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
