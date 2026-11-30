@@ -9,6 +9,7 @@ export const metadata: Metadata = { title: '申請列表｜租房雲端管理平
 
 // 申請列表（MIL-206 畫面段）。業者與屋主共用這個路徑，依組織的種類顯示各自的內容。
 // 資料在 server component 載入，載入中的骨架畫面在同資料夾的 loading.tsx。
+// 業者端同時載入自己的代辦申請（MIL-258 畫面段甲），列表用它在同一份清單裡標出代辦申請。
 export default async function RequestsPage() {
   let result: RequestListLoad;
   try {
@@ -22,5 +23,5 @@ export default async function RequestsPage() {
     return <NoAccess title="申請列表" description="目前的身分不是業者或屋主的組織。請從右上角切換身分。" />;
   }
   if (result.kind === 'owner') return <OwnerRequestList requests={result.requests} />;
-  return <PracticeRequestList requests={result.requests} canCreate={result.creatableKinds.length > 0} />;
+  return <PracticeRequestList requests={result.requests} canCreate={result.creatableKinds.length > 0} proxyRequests={result.proxyRequests} />;
 }

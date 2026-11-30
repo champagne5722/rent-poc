@@ -4,6 +4,7 @@ import { getFileStore } from '../file-store';
 import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
 import { getMyRegistration } from '../practice-entities/applicant';
+import { listProxyRequests, type ProxyRequestView } from '../proxy-requests/repository';
 import { listOrgEmployments } from '../practitioners/applicant';
 import { toDbContext, Unauthenticated } from '../request-context';
 import type {
@@ -37,7 +38,8 @@ import { requestKindsFor } from './view';
 // 這個檔案沒有任何寫入屋主資料的動作。業者讀列表時順手清掉失效申請，與 GET /api/mandate-requests 相同。
 
 export type RequestListLoad =
-  | { kind: 'practice'; requests: PracticeMandateRequest[]; creatableKinds: MandateRequestKind[] }
+  // proxyRequests：業者自己的代辦申請（MIL-258）。它們也在 requests 裡，列表用這份資料加標記與階段
+  | { kind: 'practice'; requests: PracticeMandateRequest[]; creatableKinds: MandateRequestKind[]; proxyRequests: ProxyRequestView[] }
   | { kind: 'owner'; requests: OwnerMandateRequest[] }
   // 不是業者或屋主的組織，或身分沒有查看申請的權限
   | { kind: 'forbidden' };
@@ -55,7 +57,13 @@ export async function loadRequestList(): Promise<RequestListLoad> {
       expiredKeys = await expireMandateRequests(tx, now);
       const registration = await getMyRegistration(tx);
       const verified = (registration?.licenses ?? []).filter((l) => l.state === 'verified').map((l) => l.kind);
-      return { kind: 'practice', requests: await listPracticeRequests(tx, now), creatableKinds: requestKindsFor(verified) };
+      await authorize(tx, 'proxy_request.read', { type: 'org' });
+      return {
+        kind: 'practice',
+        requests: await listPracticeRequests(tx, now),
+        creatableKinds: requestKindsFor(verified),
+        proxyRequests: await listProxyRequests(tx, now),
+      };
     });
     await deleteTranscriptFiles(getFileStore('general'), expiredKeys);
     return result;

@@ -1,0 +1,23 @@
+/* 代辦申請業者端畫面（MIL-258 畫面段甲）。尺寸與顏色引用 DESIGN.md 的 CSS 變數，不寫死數值與色碼。 */
+
+/* 確認連結的欄：窄螢幕時整欄撐滿寬度，長連結在輸入框內捲動，不撐出水平捲動 */
+.linkColumn {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* 重發與作廢的確認視窗：按鈕列在窄螢幕換行 */
+.dialogActions {
+  flex-wrap: wrap;
+}
+
+/* 列表的第二行說明（屋主姓名）：長姓名換行 */
+.subLine {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* 屋主姓名欄位的寬度上限 */
+.ownerNameInput {
+  max-inline-size: calc(var(--space-xxl) * 6);
+}
