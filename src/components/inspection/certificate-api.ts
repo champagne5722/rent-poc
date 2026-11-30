@@ -90,3 +90,25 @@ export const loadPractitionerOptions = (caseId: string, inspectionId: string, ce
 /** 預覽 PDF 與已簽 PDF 是檔案下載，畫面用連結，不經 fetch。 */
 export const certificatePreviewUrl = (caseId: string, inspectionId: string, certId: string): string => `${one(caseId, inspectionId, certId)}/pdf`;
 export const certificateSignedPdfUrl = (caseId: string, inspectionId: string, certId: string): string => `${one(caseId, inspectionId, certId)}/signed-pdf`;
+
+/** 簽署模式與進度（MIL-267）。mode 是 mock 時畫面給模擬簽署按鈕，live 時給「取得簽署連結」。不含簽署人的 email。 */
+export interface CertificateSigningInfo {
+  mode: 'mock' | 'live';
+  currentSigner: { role: 'party_a' | 'party_b' | 'practitioner'; name: string } | null;
+  pendingCount: number;
+}
+
+export const getCertificateSigning = (caseId: string, inspectionId: string, certId: string) =>
+  call<CertificateSigningInfo>(`${one(caseId, inspectionId, certId)}/signing`);
+
+/** 向簽署服務商現查當前簽署人的連結。email 沒收到時的備案，與合約頁的同名功能同一套簽署模組。 */
+export const getCertificateSignLink = (caseId: string, inspectionId: string, certId: string) =>
+  call<{ role: string; name: string; email: string; signLink: string }>(`${one(caseId, inspectionId, certId)}/sign-link`);
+
+/** 僅 mock 模式：模擬簽署事件，與合約的模擬簽署走同一個簽署模組。 */
+export const simulateCertificateSigning = (caseId: string, inspectionId: string, certId: string, event: 'signed' | 'completed' | 'declined', reason?: string) =>
+  call<{ id: string; status: string }>(`${one(caseId, inspectionId, certId)}/simulate`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify(reason === undefined ? { event } : { event, reason }),
+  });
