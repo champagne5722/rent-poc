@@ -37,6 +37,7 @@ export default function ProxyConfirmPage({ code }: { code: string }) {
         // 409：告知或確認文字的版本過期。重新讀一次，請對方從頭再讀。
         if (result.kind === 'stale') dispatch({ type: 'reloaded', load: await loadProxyConfirmation(code) });
       })
+      .catch(() => dispatch({ type: 'reloaded', load: { kind: 'failed' } }))
       .finally(() => {
         inFlight.current = false;
       });
