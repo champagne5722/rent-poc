@@ -82,6 +82,19 @@ describe('本人端 route', () => {
     expect(after.data.orgEmployments).toMatchObject([{ certificateKind: 'rental_housing_manager', isSelf: true }]);
   });
 
+  it('同意的請求不帶版本或不是現行版：409 notice_stale，不留下同意紀錄（MIL-262）', async () => {
+    const a = await kit.practiceAccount('a@example.com');
+    await actAsToken(a.token);
+    const current = currentNoticeVersion('certificate_pii');
+    for (const version of [undefined, current - 1, current + 1, String(current)]) {
+      const res = await consentRoute(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision: 'agree', version }) }));
+      expect(res.status).toBe(409);
+      expect(await json(res)).toMatchObject({ code: 'notice_stale' });
+    }
+    expect((await json(await meRoute())).data.consent).toBeNull();
+    expect((await certificateRoute(certificateRequest())).status).toBe(409);
+  });
+
   it('欄位錯誤回 400 並指出欄位，不留下資料', async () => {
     const a = await kit.practiceAccount('a@example.com');
     await actAsToken(a.token);

@@ -177,6 +177,41 @@ describe('個資告知與上傳', () => {
     expect((await consent(id, 'yes')).status).toBe(400);
   });
 
+  // MIL-262：同意紀錄記的版本必須等於使用者讀到的版本
+  const consentWith = (id: string, body: Record<string, unknown>) =>
+    postConsent(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify(body) }), ctx(id));
+  const current = currentNoticeVersion('transcript_id_pii');
+
+  it('同意與反對都記錄請求帶的版本', async () => {
+    const id = await createProperty();
+    expect((await consentWith(id, { decision: 'agree', version: current })).status).toBe(200);
+    expect((await consentWith(id, { decision: 'object', version: current })).status).toBe(200);
+    const rows = await asOrg(kit.kit.orgA, async (tx) => (await tx.query('SELECT decision, notice_version FROM org.consent_records ORDER BY recorded_at')).rows);
+    expect(rows).toEqual([
+      { decision: 'agree', notice_version: current },
+      { decision: 'object', notice_version: current },
+    ]);
+  });
+
+  it.each([
+    ['不帶版本', undefined],
+    ['舊版', current - 1],
+    ['比現行版新的版本', current + 1],
+    ['字串', String(current)],
+    ['非整數', current + 0.5],
+  ])('%s：409 notice_stale，不寫同意紀錄與稽核事件', async (_name, version) => {
+    const id = await createProperty();
+    for (const decision of ['agree', 'object']) {
+      const res = await consentWith(id, { decision, version });
+      expect(res.status).toBe(409);
+      expect(await json(res)).toMatchObject({ code: 'notice_stale' });
+    }
+    const rows = await asOrg(kit.kit.orgA, async (tx) => (await tx.query('SELECT 1 FROM org.consent_records')).rows);
+    expect(rows).toEqual([]);
+    expect((await audit(kit.kit.orgA, 'consent.record')).length).toBe(0);
+    expect((await ownership(id)).data.consent.agreed).toBe(false);
+  });
+
   it('同意後上傳：201，節點待驗證，最新送件可讀，不能再送第二份，審核台排一個項目', async () => {
     const id = await createProperty();
     const res = await consentAndUpload(id);

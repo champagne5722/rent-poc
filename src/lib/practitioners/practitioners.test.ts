@@ -108,6 +108,34 @@ describe('證書登錄頁：告知與同意（P0-24 AC3）', () => {
     await recordConsentFlow(a, { decision: 'object', version: currentNoticeVersion('certificate_pii') });
     expect(await registerCertificateFlow(a, certForm(), t.deps)).toEqual({ status: 'consent_required' });
   });
+
+  // MIL-262：同意紀錄記的版本必須等於使用者讀到的版本
+  it.each([
+    ['不帶版本', undefined],
+    ['舊版', currentNoticeVersion('certificate_pii') - 1],
+    ['比現行版新的版本', currentNoticeVersion('certificate_pii') + 1],
+    ['字串', String(currentNoticeVersion('certificate_pii'))],
+  ])('%s：回 stale，不寫同意紀錄', async (_name, version) => {
+    const a = await t.practiceAccount('a@example.com');
+    expect(await recordConsentFlow(a, { decision: 'agree', version })).toEqual({ status: 'stale' });
+    expect(await recordConsentFlow(a, { decision: 'object', version })).toEqual({ status: 'stale' });
+    const records = await withTx({ kind: 'org', orgId: a.orgId }, async (tx) => (await tx.query('SELECT 1 FROM org.consent_records')).rows);
+    expect(records).toEqual([]);
+  });
+
+  it('同意與反對都記錄請求帶的版本', async () => {
+    const a = await t.practiceAccount('a@example.com');
+    const version = currentNoticeVersion('certificate_pii');
+    await recordConsentFlow(a, { decision: 'agree', version });
+    await recordConsentFlow(a, { decision: 'object', version });
+    const records = await withTx({ kind: 'org', orgId: a.orgId }, async (tx) =>
+      (await tx.query<{ decision: string; notice_version: number }>('SELECT decision, notice_version FROM org.consent_records ORDER BY recorded_at')).rows,
+    );
+    expect(records).toEqual([
+      { decision: 'agree', notice_version: version },
+      { decision: 'object', notice_version: version },
+    ]);
+  });
 });
 
 describe('登錄證書與待驗證任職', () => {

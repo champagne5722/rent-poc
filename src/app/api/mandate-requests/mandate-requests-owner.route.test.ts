@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '@/lib/consent';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { actAsError } from '@/lib/pg/route-test-kit';
@@ -78,7 +79,7 @@ async function createOk(body: Record<string, unknown> = { kind: 'management' }) 
 
 const claim = (code: string, token: string, body: unknown = {}) =>
   postClaim(jsonRequest(`/api/mandate-requests/link/${code}/claim`, 'POST', body, cookieOf(token)), linkCtx(code));
-const confirm = (id: string, consent: unknown = 'agree') => postConfirm(jsonRequest('/x', 'POST', { consent }), ctx(id));
+const confirm = (id: string, consent: unknown = 'agree') => postConfirm(jsonRequest('/x', 'POST', { consent, version: currentNoticeVersion('transcript_id_pii') }), ctx(id));
 const submit = (id: string, unitIds: unknown) => postSubmit(jsonRequest('/x', 'POST', { unit_ids: unitIds }), ctx(id));
 const withdraw = (id: string) => postWithdraw(jsonRequest('/x', 'POST'), ctx(id));
 const readOne = async (id: string) => json(await getOne(jsonRequest('/x', 'GET'), ctx(id)));
@@ -336,6 +337,51 @@ describe('確認業者代填的資料（confirm-draft）', () => {
     asPractice();
     expect(((await json(await getProperties())).data as unknown[]).length).toBe(0);
     expect((await getPropertyOne(jsonRequest('/x', 'GET'), ctx(body.id))).status).toBe(404);
+  });
+
+  // MIL-262：同意紀錄記的版本必須等於使用者讀到的版本
+  const confirmWith = (id: string, body: Record<string, unknown>) => postConfirm(jsonRequest('/x', 'POST', body), ctx(id));
+  const transcriptConsentRows = async () => {
+    const { withTx } = await import('@/lib/pg/database');
+    return withTx({ kind: 'org', orgId: owner.orgId, partyId: owner.partyId }, async (tx) =>
+      (await tx.query('SELECT decision, notice_version FROM org.consent_records ORDER BY recorded_at')).rows,
+    );
+  };
+
+  it('確認時同意紀錄記請求帶的版本；不同意（decline）也記', async () => {
+    const version = currentNoticeVersion('transcript_id_pii');
+    const first = await createOk({ kind: 'management', draft: sampleDraft() });
+    await claimOk(first.code);
+    asOwner();
+    expect((await confirmWith(first.id, { consent: 'agree', version })).status).toBe(201);
+    const second = await createOk({ kind: 'management', draft: sampleDraft() });
+    await claimOk(second.code);
+    asOwner();
+    expect((await confirmWith(second.id, { consent: 'decline', version })).status).toBeLessThan(300);
+    expect(await transcriptConsentRows()).toEqual([
+      { decision: 'agree', notice_version: version },
+      { decision: 'object', notice_version: version },
+    ]);
+  });
+
+  it.each([
+    ['不帶版本', undefined],
+    ['舊版', currentNoticeVersion('transcript_id_pii') - 1],
+    ['比現行版新的版本', currentNoticeVersion('transcript_id_pii') + 1],
+    ['字串', String(currentNoticeVersion('transcript_id_pii'))],
+  ])('%s：409 notice_stale，不登錄物件，不寫同意紀錄與稽核事件', async (_name, version) => {
+    const data = await createOk({ kind: 'management', draft: sampleDraft() });
+    await claimOk(data.code);
+    asOwner();
+    const before = await auditActionsOf(owner.orgId);
+    const res = await confirmWith(data.id, { consent: 'agree', version });
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ code: 'notice_stale' });
+    expect(await transcriptConsentRows()).toEqual([]);
+    expect(await auditActionsOf(owner.orgId)).toEqual(before);
+    expect(((await json(await getProperties())).data as unknown[]).length).toBe(0);
+    // 帶現行版之後可以確認：409 沒有讓申請進入別的狀態
+    expect((await confirmWith(data.id, { consent: 'agree', version: currentNoticeVersion('transcript_id_pii') })).status).toBe(201);
   });
 
   it('代填的建號與別的組織已登錄的相同時，回應與不相同時相同（形狀、狀態碼）', async () => {
