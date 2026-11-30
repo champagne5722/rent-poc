@@ -246,15 +246,19 @@ describe.skipIf(!adminUrl)('業者主辦的合約計入共有人的同意書（�
     }
   });
 
-  it('同時上傳：同一個目標兩個上傳同時進行，只有一個 registered，另一個 pending_exists', async () => {
-    const { requestId, unitId } = await wangRequest('9731');
-    const results = await Promise.all([upload(requestId, unitId), upload(requestId, unitId), upload(requestId, unitId)]);
-    expect(results.map((r) => r.outcome).sort()).toEqual(['pending_exists', 'pending_exists', 'registered']);
-    const { rows } = await dbh.owner.query<Row>('SELECT count(*)::int AS n FROM org.co_owner_consents WHERE request_id = $1', [requestId]).catch(async () => {
-      // org.co_owner_consents 有 FORCE RLS，管理者連線沒有設 app.org_id 時讀不到：改用事件之前的審核項目計數
-      return dbh.owner.query<Row>(`SELECT count(*)::int AS n FROM registry.review_items WHERE type = 'co_owner_consent' AND payload ->> 'request_id' = $1`, [requestId]);
-    });
-    expect(rows[0].n).toBe(1);
+  it('同時上傳：同一個目標 8 個上傳同時進行，重複 5 輪，每輪剛好 1 個 registered，其餘 pending_exists，沒有例外（migration 0130 的鎖）', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const { requestId, unitId } = await wangRequest(`973${round + 1}`);
+      const settled = await Promise.allSettled(Array.from({ length: 8 }, () => upload(requestId, unitId)));
+      expect(settled.filter((r) => r.status === 'rejected').map((r) => String((r as PromiseRejectedResult).reason)), `第 ${round + 1} 輪`).toEqual([]);
+      const outcomes = settled.map((r) => (r as PromiseFulfilledResult<{ outcome: string }>).value.outcome).sort();
+      expect(outcomes, `第 ${round + 1} 輪`).toEqual([...Array(7).fill('pending_exists'), 'registered']);
+      const { rows } = await dbh.owner.query<Row>('SELECT count(*)::int AS n FROM org.co_owner_consents WHERE request_id = $1', [requestId]).catch(async () => {
+        // org.co_owner_consents 有 FORCE RLS，管理者連線沒有設 app.org_id 時讀不到：改用事件之前的審核項目計數
+        return dbh.owner.query<Row>(`SELECT count(*)::int AS n FROM registry.review_items WHERE type = 'co_owner_consent' AND payload ->> 'request_id' = $1`, [requestId]);
+      });
+      expect(rows[0].n, `第 ${round + 1} 輪`).toBe(1);
+    }
   });
 
   it('業者的函式與屋主的上傳同時進行：兩個連線各自的 app.org_id 不互相污染', async () => {

@@ -243,6 +243,17 @@ describe.skipIf(!adminUrl)('共有人同意書（真實 PostgreSQL）', () => {
     expect(await list(0, contractId)).toHaveLength(1);
   });
 
+  it('同一份合約 8 個上傳同時進行，重複 5 輪：每輪剛好 1 個 registered，其餘 pending_exists，沒有例外（migration 0130 的鎖）', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const { contractId } = await wangReady(`941${round + 1}`);
+      const settled = await Promise.allSettled(Array.from({ length: 8 }, () => upload(0, contractId)));
+      expect(settled.filter((r) => r.status === 'rejected').map((r) => String((r as PromiseRejectedResult).reason)), `第 ${round + 1} 輪`).toEqual([]);
+      const outcomes = settled.map((r) => (r as PromiseFulfilledResult<{ outcome: string }>).value.outcome).sort();
+      expect(outcomes, `第 ${round + 1} 輪`).toEqual([...Array(7).fill('pending_exists'), 'registered']);
+      expect(await list(0, contractId), `第 ${round + 1} 輪`).toHaveLength(1);
+    }
+  });
+
   it('上傳、撤下、讀原檔同時進行：不丟錯、不死結，最後狀態一致', async () => {
     const { contractId } = await wangReady('9407');
     const first = await upload(0, contractId);
