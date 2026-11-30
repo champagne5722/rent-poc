@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { App as AntApp, Alert, Button, Card, Collapse, Descriptions, Divider, Flex, Form, Input, Modal, Tag, Typography } from 'antd';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -32,6 +32,7 @@ import MandateTerminatePanel from './mandate-end/MandateTerminatePanel';
 import CaseSettlementPanel from './settlement/CaseSettlementPanel';
 import SubleaseOwnerNoticePanel from './sublease-notice/SubleaseOwnerNoticePanel';
 import StatusTag from './StatusTag';
+import styles from './CaseDetail.module.css';
 
 // 案件詳情（MIL-115、MIL-184）：套用詳情頁版型。資料由 server component 載入後傳進來，這裡只管版面與操作。
 // 由上而下：頁首（案件狀態）、下一步、案件成員、合約、帳務設定（可收合）、案件事件（可收合）。右側是案件屬性。
@@ -67,7 +68,23 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   const { case: record } = detail;
   const canEdit = !readOnly && detail.isHost && detail.canManageMembers;
   const showLedger = detail.isHost || readOnly;
-  const next = caseNextStep({ state: record.state, isHost: detail.isHost, hasCurrentContract: Boolean(record.currentContractId), mandateEnded: detail.mandateEnded });
+  // 前往物件（MIL-263 段二）：只給主辦組織的後台頁。屋主端（readOnly）沒有物件頁，所以不傳物件 ID
+  const next = caseNextStep({
+    state: record.state,
+    isHost: detail.isHost,
+    hasCurrentContract: Boolean(record.currentContractId),
+    mandateEnded: detail.mandateEnded,
+    caseKind: record.caseKind,
+    businessType: record.businessType,
+    propertyId: readOnly ? null : record.propertyId,
+  });
+  // 案件在這一頁進入結算中時，把焦點移到結算區段的標題。第一次載入不搶焦點（MIL-263 段二）
+  const settlementTitleRef = useRef<HTMLSpanElement>(null);
+  const previousState = useRef(record.state);
+  useEffect(() => {
+    if (previousState.current !== record.state && record.state === 'settling') settlementTitleRef.current?.focus();
+    previousState.current = record.state;
+  }, [record.state]);
   // 終止委託與結束此案件（MIL-245、MIL-246）：顯示條件集中在 mandate-end-view。屋主頁的 readOnly 不擋這兩區，只看權限
   const endView: MandateEndViewInput = {
     caseKind: record.caseKind,
@@ -129,7 +146,8 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   };
 
   const businessType = leaseBusinessTypeLabel(record.caseKind, record.businessType);
-  // 展開預設：帳務設定一律展開，退租中多展開退租點交，結算中多展開系統外結算
+  // 展開預設：帳務設定一律展開，退租中多展開退租點交，結算中多展開系統外結算。
+  // Collapse 的 key 用案件狀態：同一頁狀態改變（例如點交完成後 router.refresh）時重掛載，預設展開會重新套用。使用者手動開關的狀態會重置
   const defaultActiveKeys = !showLedger ? [] : record.state === 'move_out' ? ['ledger', 'move_out'] : record.state === 'settling' ? ['ledger', 'settlement'] : ['ledger'];
   const collapsibleItems = [
     // 帳務設定（MIL-123）：主辦組織與唯讀的屋主版本看得到。能不能編輯由 API 回傳的旗標決定
@@ -140,7 +158,11 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
     ...(showLedger && record.caseKind !== 'management' ? [{ key: 'move_out', label: '退租點交', children: <CaseMoveOutPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} /> }] : []),
     // 系統外結算（MIL-243）：主辦組織的可寫入版本，委託管理案件沒有結算。結算中時預設展開
     // 屋主頁在代管租賃案件的委託已無效時也放這一區（MIL-246）。元件自己讀 canClose，屋主只在能記錄時看到表單
-    ...((detail.isHost && !readOnly && record.caseKind !== 'management') || showOwnerSettlement(endView) ? [{ key: 'settlement', label: SETTLEMENT_TAB_LABEL, children: <CaseSettlementPanel caseId={caseId} caseState={record.state} /> }] : []),
+    ...((detail.isHost && !readOnly && record.caseKind !== 'management') || showOwnerSettlement(endView) ? [{ key: 'settlement', label: (
+              <span ref={settlementTitleRef} tabIndex={-1} className={styles.settlementTitle}>
+                {SETTLEMENT_TAB_LABEL}
+              </span>
+            ), children: <CaseSettlementPanel caseId={caseId} caseState={record.state} /> }] : []),
     ...(detail.events.length > 0
       ? [
           {
@@ -187,12 +209,16 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
               <Link href={`/contracts/${record.currentContractId}`}>
                 <Button>前往目前合約</Button>
               </Link>
+            ) : next.linkToProperty && record.propertyId ? (
+              <Link href={`/properties/${record.propertyId}`}>
+                <Button>前往物件</Button>
+              </Link>
             ) : undefined
           }
         />
       }
       // 帳務設定與案件事件本身很高，放在兩欄下方橫跨全寬，才不會讓主要內容欄比側欄高出一截
-      wide={collapsibleItems.length > 0 ? <Collapse items={collapsibleItems} defaultActiveKey={defaultActiveKeys} /> : undefined}
+      wide={collapsibleItems.length > 0 ? <Collapse key={record.state} items={collapsibleItems} defaultActiveKey={defaultActiveKeys} /> : undefined}
       aside={
         <Card size="small" title="案件屬性">
           <Descriptions
