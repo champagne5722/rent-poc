@@ -17,7 +17,7 @@ vi.mock('next/navigation', () => ({
 const session: OwnerSession = { partyId: 'party-1', ownerOrgId: 'org-1', displayName: '王先生' };
 
 const html = (owner: OwnerSession | null) =>
-  renderToStaticMarkup(createElement(AntApp, null, createElement(OwnerShell, { session: owner }, createElement('p', null, '頁面內容'))));
+  renderToStaticMarkup(createElement(AntApp, null, createElement(OwnerShell, { session: owner, children: createElement('p', null, '頁面內容') })));
 
 describe('OwnerShell 的選單列', () => {
   it('選單只有一項（資產總覽）：不畫選單列，品牌與頁面內容仍在', () => {
