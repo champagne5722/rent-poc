@@ -7,8 +7,13 @@
 ## 開始前
 
 1. 用 Skill tool 載入 `diagram-design:diagram-design`。
-2. 確認品牌設定檔 `~/.diagram-design/profiles/rent-cloud-admin.md` 存在。
-3. 如果品牌設定檔不存在，停止工作並回報主控。主控照「品牌設定檔的來源」一節重建。
+2. 安裝品牌設定檔。
+
+   ```bash
+   mkdir -p ~/.diagram-design/profiles && cp docs/agents/diagram-design/rent-cloud-admin.md ~/.diagram-design/profiles/rent-cloud-admin.md
+   ```
+
+品牌設定檔以 repo 的 `docs/agents/diagram-design/rent-cloud-admin.md` 為準。skill 只讀 `~/.diagram-design/profiles/` 裡的副本，所以每次開始前都重新安裝。
 
 repo 根目錄的 `.diagram-design` 指向這個品牌設定檔，所以 skill 會略過品牌樣式的提問。
 
@@ -68,23 +73,15 @@ repo 根目錄的 `.diagram-design` 指向這個品牌設定檔，所以 skill �
 
 完成條件：兩支檢查腳本都回報 0 個問題，預覽圖沒有缺陷，而且 `<slug>.svg` 已由腳本重新匯出。
 
-## 品牌設定檔的來源
+## 品牌設定檔
 
-品牌設定檔的色彩取自 `DESIGN.md`。下表的值與 `DESIGN.md` 不同時，原因在最後一欄。
+品牌設定檔是 `docs/agents/diagram-design/rent-cloud-admin.md`。它的色彩取自 `DESIGN.md`，字型來源（Font source）是 `system`。
 
-| skill 的角色 | 值 | `DESIGN.md` 的來源 | 調整的原因 |
-|---|---|---|---|
-| `paper` | `#f7f8f8` | `colors.canvas` | 無 |
-| `ink` | `#232529` | `colors.ink` | 無 |
-| `muted` | `#5d606b` | `colors.ink-muted` | 無 |
-| `rule-solid` | `#d0d3d8` | `colors.hairline-strong` | 無 |
-| `ink-strong` | `#ffffff` | `colors.on-primary` | 無 |
-| `accent` | `#5c68ce` | `colors.primary` 是 `#5e6ad2` | 原值在 `paper` 上的對比是 4.42:1，文字需要 4.5:1 |
-| `soft` | `#6b6f7a` | `colors.ink-subtle` 是 `#8a8f98` | 原值在 `paper` 上的對比是 3.05:1 |
-| `link` | `#414ba6` | 由 `colors.primary` 加深 | `DESIGN.md` 只有一個彩色強調，所以沿用同一個色相 |
+檔案的前半是 skill 的樣式指南原文，所以是英文。專案只改了 Semantic roles 表格、Typography 表格與 Font source。最後一節「品牌來源」列出每個值的來源，以及與 `DESIGN.md` 不同的原因。
 
-字型來源（Font source）是 `system`。`title` 與 `node-name` 的字型堆疊見基準圖。
+`DESIGN.md` 的色彩改動時，照下列順序處理：
 
-重建品牌設定檔的方法：照 skill 的 `references/profiles.md` 執行 `save`，slug 是 `rent-cloud-admin`，並把上表的值寫進 Semantic roles 表格。
-
-`DESIGN.md` 的色彩改動時，同步更新品牌設定檔、這張表與所有圖的來源 HTML，再重新匯出 SVG。
+1. 修改 `docs/agents/diagram-design/rent-cloud-admin.md` 的 Semantic roles 表格與「品牌來源」一節。
+2. 照「開始前」的第 2 步重新安裝品牌設定檔。
+3. 更新每一張圖的來源 HTML。
+4. 照「檢查與匯出」重新匯出每一張 SVG。
