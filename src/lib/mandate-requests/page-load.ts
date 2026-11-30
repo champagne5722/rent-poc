@@ -25,7 +25,7 @@ import type {
 import { isWellFormedRequestCode } from './code';
 import { deleteTranscriptFiles } from './files';
 import { listManagerCandidates } from './decision-repository';
-import { getOwnerRequest, getRequestMandatorCaseId, listOwnerRequests, listUnitOptions } from './owner-repository';
+import { getOwnerRequest, getRequestMandatorCaseId, isOwnerRequestContractSent, listOwnerRequests, listUnitOptions } from './owner-repository';
 import {
   loadRequestCases,
   loadRequestManagerCertificate,
@@ -129,6 +129,8 @@ export type RequestDetailLoad =
       caseId: string | null;
       /** 補共有人同意書的租賃單位（MIL-227 畫面段丙）。申請已接受、已完成或已結束才讀，其餘是空陣列。 */
       consentUnits: OwnerRequestConsentUnit[];
+      /** 業者已送出合約。送出後申請仍是已接受，但不能再上傳共有人同意書，畫面只讀。 */
+      contractSent: boolean;
     }
   // 不是自己的申請、不存在、或 ID 格式不合：回應相同，畫面顯示同一個「找不到」
   | { kind: 'not_found' }
@@ -190,7 +192,8 @@ export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> 
             if (!(error instanceof Forbidden)) throw error;
           }
         }
-        return { kind: 'owner', request, options, canEnd: rc.role !== 'viewer', caseId, consentUnits };
+        const contractSent = request.status === 'accepted' ? await isOwnerRequestContractSent(tx, id, now) : false;
+        return { kind: 'owner', request, options, canEnd: rc.role !== 'viewer', caseId, consentUnits, contractSent };
       }
       const request = await getPracticeRequest(tx, id, now);
       if (!request) return { kind: 'not_found' };

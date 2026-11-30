@@ -57,8 +57,8 @@ const units: OwnerRequestConsentUnit[] = [
   { unitId: 'U2', propertyId: 'P2', label: '台北市中山區南京東路二段 2 號（分租 301）' },
 ];
 
-const render = (r: OwnerMandateRequest, consentUnits?: OwnerRequestConsentUnit[]) =>
-  renderToStaticMarkup(createElement(OwnerRequestDetail, { initial: r, options, consentUnits }));
+const render = (r: OwnerMandateRequest, consentUnits?: OwnerRequestConsentUnit[], contractSent?: boolean) =>
+  renderToStaticMarkup(createElement(OwnerRequestDetail, { initial: r, options, consentUnits, contractSent }));
 
 const panels = (html: string) => html.match(/<div data-testid="consent-panel"[^>]*>/g) ?? [];
 
@@ -83,6 +83,17 @@ describe('OwnerRequestDetail：共有人同意書面板', () => {
     const found = panels(render(request({ unit_ids: ['U1'] }), [units[0]]));
     expect(found).toHaveLength(1);
     expect(found[0]).toContain('data-label=""');
+  });
+
+  it('已接受而且合約已送出：面板是唯讀（open 為 false）', () => {
+    const found = panels(render(request(), units, true));
+    expect(found).toHaveLength(2);
+    expect(found[0]).toContain('data-open="false"');
+    expect(found[1]).toContain('data-open="false"');
+  });
+
+  it('已接受而且合約還沒送出：open 為 true', () => {
+    expect(panels(render(request(), units, false))[0]).toContain('data-open="true"');
   });
 
   it('已完成與已結束：面板是唯讀（open 為 false）', () => {
