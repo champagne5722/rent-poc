@@ -221,7 +221,7 @@ export function validateRekeyReason(raw: unknown): { ok: true; value: string } |
   if (typeof raw !== 'string' || raw.trim() === '') return { ok: false, message: '駁回必須寫原因' };
   const value = raw.trim();
   if (Array.from(value).length > 200) return { ok: false, message: '原因不得超過 200 字' };
-  // eslint-disable-next-line no-control-regex -- 擋控制字元（含換行），與資料庫函式相同
+  // 擋控制字元（含換行），與資料庫函式相同
   if (/[\x01-\x1f\x7f]/.test(value)) return { ok: false, message: '原因必須是單行文字' };
   if (/[A-Za-z][12][0-9]{8}|[0-9]{6,}/.test(value)) return { ok: false, message: '原因不得含證號或 6 位以上的連續數字' };
   return { ok: true, value };
