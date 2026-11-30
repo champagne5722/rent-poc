@@ -13,8 +13,8 @@
 - 屋主組織的角色必須是管理員或業務人員。
 - 物件必須已通過平台核對，見[登錄物件](../property/register.md)與[平台核對謄本](../property/verification.md)。
 - 物件是共有時，共有人的同意必須達標，見[共有物件與共有人同意書](../property/co-ownership.md)。
-- 屋主只有屋主身分時，登入後落在 `/owner`（資產總覽）。自管的操作在後台頁面 `/properties`、`/cases`、`/contracts`。屋主端 `/owner` 沒有這些頁面的連結，必須直接輸入網址。
-- `/owner/cases/<案件 ID>` 是唯讀頁。屋主要操作時，必須改用 `/cases/<案件 ID>`。
+- 屋主只有屋主身分時，登入後落在 `/owner`（資產總覽）。自管的操作在後台頁面 `/properties`、`/cases`、`/contracts`。屋主端頂部列的「物件」連到 `/properties`，「案件」連到 `/cases`。
+- `/owner/cases/<案件 ID>` 是唯讀頁。屋主要操作時，必須改用 `/cases/<案件 ID>`。唯讀頁頁首右側的「前往操作」會連到這個路徑。
 - 登入方式見[進入 demo 與登入](../getting-started/login.md)。
 
 ## 步驟
@@ -66,7 +66,7 @@
 | 物件還沒通過核對 | 「物件尚未通過平台的文件核對」 | 完成[平台核對謄本](../property/verification.md) |
 | 共有人同意不夠 | 「共有人的同意還沒達到門檻，目前無法送簽」 | 見[共有物件與共有人同意書](../property/co-ownership.md) |
 | 審閱期還沒滿 | 「審閱期還沒滿，最早 M 月 D 日能送簽。」 | 等可簽日，或改用[紙本簽署](../nodes/signing-paper.md) |
-| 在 `/owner/cases` 找不到操作按鈕 | 頁面標籤是「唯讀」或「檢視」，沒有點交與結算的按鈕 | 改用 `/cases/<案件 ID>` |
+| 在 `/owner/cases` 找不到操作按鈕 | 頁面標籤是「唯讀」或「檢視」，沒有點交與結算的按鈕 | 按頁首右側的「前往操作」，或改用 `/cases/<案件 ID>` |
 | 屋主組織想建代管案件 | 「這個組織不得建立這種業務類型的案件。屋主組織只得建自管，執業主體組織只得建代管。」 | 用業者帳號，見[租賃（代管）](managed-lease.md) |
 
 各節點的完整訊息見[擬約與審閱期](../nodes/drafting.md)、[線上簽署](../nodes/signing-online.md)與[被系統擋下時怎麼辦](../reference/troubleshooting.md)。
@@ -79,7 +79,6 @@
 
 ## 目前的限制
 
-- 屋主端 `/owner` 沒有連到 `/properties` 的選單，也沒有連到可操作的 `/cases` 頁的連結。
 - 簽署連結只在屋主的合約詳情頁。承租人的 `/tenant` 頁沒有簽署連結，屋主必須轉交。
 - 租金與押金的收付在系統外。見[這一階段不做的項目與系統外處理](../reference/not-in-scope.md)。
 - 簽署逾期不會自動偵測。承租人一直不簽時，屋主必須撤回，再複製為新草稿。
