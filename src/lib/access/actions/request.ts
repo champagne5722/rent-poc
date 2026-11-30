@@ -7,6 +7,8 @@ import { ALL_ROLES, WRITE_ROLES, type ActionRule } from './rules';
 export const requestActions = {
   // 業者端：產生連結、代傳謄本。viewer 被拒
   'request.create': { scope: 'org', effect: 'write', orgRoles: WRITE_ROLES },
+  // 業者重新產生還沒送出的申請連結（GitHub #253）。viewer 被拒
+  'request.reissue_link': { scope: 'org', effect: 'write', orgRoles: WRITE_ROLES },
   'request.attach_file': { scope: 'org', effect: 'write', orgRoles: WRITE_ROLES },
   // 業者讀自己代傳的謄本原檔：個資敏感，只有 admin 與 staff，每次讀取寫稽核事件
   'request.read_file': { scope: 'org', effect: 'write', orgRoles: WRITE_ROLES },

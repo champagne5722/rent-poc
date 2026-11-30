@@ -480,6 +480,7 @@ const ORG_EXPECTATIONS: Record<string, { roles: OrgRole[] }> = {
   // 申請（MIL-206）：雙方讀自己的申請所有角色。產生連結、代傳謄本、讀原檔、綁定、確認代填資料、送出、收回 viewer 被拒
   'request.read': { roles: ['admin', 'staff', 'viewer'] },
   'request.create': { roles: ['admin', 'staff'] },
+  'request.reissue_link': { roles: ['admin', 'staff'] },
   'request.attach_file': { roles: ['admin', 'staff'] },
   'request.read_file': { roles: ['admin', 'staff'] },
   'request.claim': { roles: ['admin', 'staff'] },
