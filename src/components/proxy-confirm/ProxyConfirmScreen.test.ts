@@ -34,6 +34,7 @@ const handlers: ScreenHandlers = {
   onBack: () => undefined,
   onReload: () => undefined,
   onContactChange: () => undefined,
+  onContactBlur: () => undefined,
   onSubmitContact: () => undefined,
 };
 

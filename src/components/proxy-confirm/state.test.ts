@@ -155,6 +155,14 @@ describe('屋主填三項（MIL-265）', () => {
     expect((state as { contactErrors: Record<string, unknown> }).contactErrors.phone).toBeUndefined();
   });
 
+  it('離開欄位時檢查這一欄：不合格顯示錯誤，合格清掉錯誤，不影響其他欄', () => {
+    const typed = run([loaded, { type: 'contact', key: 'phone', value: 'abc' }, { type: 'contactBlur', key: 'phone' }]);
+    expect((typed as { contactErrors: Record<string, unknown> }).contactErrors).toEqual({ phone: '聯絡電話格式有誤' });
+    const fixed = run([{ type: 'contact', key: 'phone', value: '0912-345-678' }, { type: 'contactBlur', key: 'phone' }], typed);
+    expect((fixed as { contactErrors: Record<string, unknown> }).contactErrors.phone).toBeUndefined();
+    expect(Object.keys((fixed as { contactErrors: object }).contactErrors).filter((k) => (fixed as { contactErrors: Record<string, unknown> }).contactErrors[k])).toEqual([]);
+  });
+
   it('送出中不能改欄位', () => {
     const sending = run([loaded, { type: 'consent', checked: true }, { type: 'submitting', answer: 'confirmed' }]);
     expect(run([{ type: 'contact', key: 'phone', value: '1' }], sending)).toBe(sending);

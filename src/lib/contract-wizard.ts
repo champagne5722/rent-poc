@@ -33,7 +33,7 @@ import type {
   SignatureField,
 } from './types';
 import { signerRoleTitle, type ContractType } from './labels';
-import { mandatorContactRequiredNotice } from './labels/management-wizard-labels';
+import { mandatorContactRequiredNotice, mandatorEmailOf } from './labels/management-wizard-labels';
 import { splitSendMissing } from './management-send-missing';
 
 export const WIZARD_STEPS = [
@@ -190,7 +190,7 @@ function sendFieldReasons(contractType: ContractType, fields: ContractFields, at
   const { practice, mandator } = splitSendMissing(missing);
   return [
     ...(practice.length ? [`請先完成欄位：${practice.join('、')}`] : []),
-    ...(mandator.length ? [`${mandatorContactRequiredNotice((fields as { mandatorEmail?: string }).mandatorEmail)}：${mandator.join('、')}`] : []),
+    ...(mandator.length ? [`${mandatorContactRequiredNotice(mandatorEmailOf(fields))}：${mandator.join('、')}`] : []),
   ];
 }
 

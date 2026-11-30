@@ -73,6 +73,12 @@ export const MANDATOR_CONTACT_PROXY_REQUIRED_NOTICE = `${TERMS.mandator}是代�
 export const MANDATOR_CONTACT_PROXY_EMPTY_HINT =
   '尚未填寫。委託人是代辦帳號，沒有人能登入填寫。請到「申請」列表，在這份代辦申請的列按「屋主聯絡資料」，請屋主補填';
 
+/** 從合約欄位讀委託人的 email。只有委託管理合約有這個欄位，其他類型回 undefined。 */
+export function mandatorEmailOf(fields: object): string | undefined {
+  const email = (fields as { mandatorEmail?: unknown }).mandatorEmail;
+  return typeof email === 'string' ? email : undefined;
+}
+
 /** 依委託人的 email 選提示。代辦帳號用補填的提示，其餘維持原樣。 */
 export function mandatorContactRequiredNotice(mandatorEmail: string | null | undefined): string {
   return isReservedEmail(mandatorEmail) ? MANDATOR_CONTACT_PROXY_REQUIRED_NOTICE : MANDATOR_CONTACT_REQUIRED_NOTICE;

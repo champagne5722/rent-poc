@@ -10,6 +10,15 @@ export type ContactErrors = Partial<Record<MandatorContactKey, string>>;
 
 export const emptyContact = (): MandatorContact => ({ registeredAddress: '', mailingAddress: '', phone: '' });
 
+const fieldId = (key: MandatorContactKey) => `proxy-contact-${key}`;
+
+/** 送出失敗後，把焦點移到第一個有錯誤的欄位（前端指引 F9）。等畫面換上錯誤之後再移。 */
+export function focusFirstContactError(errors: ContactErrors): void {
+  const first = MANDATOR_CONTACT_KEYS.find((key) => errors[key]);
+  if (!first) return;
+  requestAnimationFrame(() => document.getElementById(fieldId(first))?.focus());
+}
+
 const AUTO_COMPLETE: Record<MandatorContactKey, string> = {
   registeredAddress: 'street-address',
   mailingAddress: 'street-address',
@@ -23,9 +32,11 @@ interface Props {
   errors: ContactErrors;
   disabled: boolean;
   onChange: (key: MandatorContactKey, value: string) => void;
+  /** 離開欄位時檢查這一欄（前端指引 F8）。 */
+  onBlur: (key: MandatorContactKey) => void;
 }
 
-export default function ProxyContactFields({ title, intro, contact, errors, disabled, onChange }: Props) {
+export default function ProxyContactFields({ title, intro, contact, errors, disabled, onChange, onBlur }: Props) {
   return (
     <section aria-labelledby="proxy-contact-title">
       <Flex vertical gap="small">
@@ -44,6 +55,7 @@ export default function ProxyContactFields({ title, intro, contact, errors, disa
             >
               {key === 'phone' ? (
                 <Input
+                  id={fieldId(key)}
                   type="tel"
                   inputMode="tel"
                   size="large"
@@ -52,15 +64,18 @@ export default function ProxyContactFields({ title, intro, contact, errors, disa
                   aria-invalid={errors[key] ? true : undefined}
                   aria-describedby={errors[key] ? `proxy-contact-error-${key}` : undefined}
                   onChange={(event) => onChange(key, event.target.value)}
+                  onBlur={() => onBlur(key)}
                 />
               ) : (
                 <Input.TextArea
+                  id={fieldId(key)}
                   autoSize={{ minRows: 2, maxRows: 4 }}
                   autoComplete={AUTO_COMPLETE[key]}
                   value={contact[key]}
                   aria-invalid={errors[key] ? true : undefined}
                   aria-describedby={errors[key] ? `proxy-contact-error-${key}` : undefined}
                   onChange={(event) => onChange(key, event.target.value)}
+                  onBlur={() => onBlur(key)}
                 />
               )}
               {errors[key] && (

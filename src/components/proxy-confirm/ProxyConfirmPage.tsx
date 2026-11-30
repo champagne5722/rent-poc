@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useRef } from 'react';
 import { loadProxyConfirmation, submitProxyAnswer, submitProxyContact, type Answer } from './api';
 import ProxyConfirmScreen, { type ScreenHandlers } from './ProxyConfirmScreen';
+import { focusFirstContactError } from './ProxyContactFields';
 import { confirmReducer, contactIssues, initialState, trimmedContact } from './state';
 
 // 代辦申請的公開確認頁（MIL-258 畫面段乙）。網址是 /proxy-confirm/<碼>，屋主沒有帳號，也不必登入。
@@ -33,7 +34,11 @@ export default function ProxyConfirmPage({ code }: { code: string }) {
     const withContact = answer === 'confirmed' && view.kind === 'management';
     if (withContact) {
       const errors = contactIssues(state.contact);
-      if (Object.keys(errors).length > 0) return dispatch({ type: 'contactInvalid', errors });
+      if (Object.keys(errors).length > 0) {
+        dispatch({ type: 'contactInvalid', errors });
+        focusFirstContactError(errors);
+        return;
+      }
     }
     inFlight.current = true;
     dispatch({ type: 'submitting', answer });
@@ -52,7 +57,11 @@ export default function ProxyConfirmPage({ code }: { code: string }) {
   const submitContact = () => {
     if (state.phase !== 'contact' || state.submitting || inFlight.current) return;
     const errors = contactIssues(state.contact);
-    if (Object.keys(errors).length > 0) return dispatch({ type: 'contactInvalid', errors });
+    if (Object.keys(errors).length > 0) {
+      dispatch({ type: 'contactInvalid', errors });
+      focusFirstContactError(errors);
+      return;
+    }
     inFlight.current = true;
     dispatch({ type: 'submittingContact' });
     void submitProxyContact(code, trimmedContact(state.contact))
@@ -71,6 +80,7 @@ export default function ProxyConfirmPage({ code }: { code: string }) {
     onBack: () => dispatch({ type: 'back' }),
     onReload: () => window.location.reload(),
     onContactChange: (key, value) => dispatch({ type: 'contact', key, value }),
+    onContactBlur: (key) => dispatch({ type: 'contactBlur', key }),
     onSubmitContact: submitContact,
   };
 

@@ -17,6 +17,13 @@ import ProxyStageTag from './ProxyStageTag';
 import ProxyTranscriptForm from './ProxyTranscriptForm';
 import { PROXY_NEW_HREF, proxyActions, proxyDetailHref, proxyNextStep, proxyDisplay, type ProxyRequestView } from './proxy-request-view';
 
+/** 視窗種類對應的 API 呼叫。重發與補填回新連結，作廢回作廢結果。 */
+const DIALOG_CALLS: Record<ProxyLinkDialogKind, (id: string) => ReturnType<typeof reissueProxyLinkCall> | ReturnType<typeof revokeProxyLinkCall>> = {
+  reissue: reissueProxyLinkCall,
+  contact: issueProxyContactLinkCall,
+  revoke: revokeProxyLinkCall,
+};
+
 const OWNER_CONTACT_TEXT = { filled: T.ownerContactFilled, missing: T.ownerContactMissing, closed: T.ownerContactClosed } as const;
 
 // 代辦申請的進度頁（MIL-258 畫面段甲，ADR-0033）。業者讀自己的代辦申請：階段、下一步、能做的動作。
@@ -58,12 +65,7 @@ function ProxyRequestDetailBody({ request }: { request: ProxyRequestView }) {
     if (!dialog) return;
     setPending(true);
     setDialogError(null);
-    const result =
-      dialog === 'reissue'
-        ? await reissueProxyLinkCall(request.id)
-        : dialog === 'contact'
-          ? await issueProxyContactLinkCall(request.id)
-          : await revokeProxyLinkCall(request.id);
+    const result = await DIALOG_CALLS[dialog](request.id);
     setPending(false);
     if (!result.ok) {
       setDialogError(result.message);

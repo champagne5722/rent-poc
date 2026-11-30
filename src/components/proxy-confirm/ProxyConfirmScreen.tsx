@@ -77,6 +77,7 @@ export interface ScreenHandlers {
   onBack: () => void;
   onReload: () => void;
   onContactChange: (key: MandatorContactKey, value: string) => void;
+  onContactBlur: (key: MandatorContactKey) => void;
   onSubmitContact: () => void;
 }
 
@@ -240,6 +241,7 @@ function ReadyScreen({ state, handlers }: { state: ReadyState; handlers: ScreenH
           errors={state.contactErrors}
           disabled={state.submitting}
           onChange={handlers.onContactChange}
+          onBlur={handlers.onContactBlur}
         />
       )}
       <section aria-label={SECTION_TITLES.answer}>
@@ -275,6 +277,7 @@ function ContactScreen({ state, handlers }: { state: Extract<ScreenState, { phas
         errors={state.contactErrors}
         disabled={submitting}
         onChange={handlers.onContactChange}
+        onBlur={handlers.onContactBlur}
       />
       {error && <Alert type="error" showIcon title={error.message} />}
       <Button type="primary" size="large" block autoInsertSpace={false} className={touchTargetClass} loading={submitting} onClick={handlers.onSubmitContact}>

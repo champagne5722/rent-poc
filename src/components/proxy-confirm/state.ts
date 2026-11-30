@@ -24,6 +24,8 @@ export type ConfirmAction =
   /** 409 之後重新讀的結果。 */
   | { type: 'reloaded'; load: PageLoad }
   | { type: 'contact'; key: MandatorContactKey; value: string }
+  /** 離開欄位時檢查這一欄（前端指引 F8）。 */
+  | { type: 'contactBlur'; key: MandatorContactKey }
   /** 按「確認」或「送出」時三項不合格。畫面顯示錯誤，不送出。 */
   | { type: 'contactInvalid'; errors: ContactErrors }
   | { type: 'submittingContact' }
@@ -105,6 +107,9 @@ export function confirmReducer(state: ScreenState, action: ConfirmAction): Scree
     case 'contactInvalid':
       if (state.submitting) return state;
       return { ...state, contactErrors: action.errors };
+    case 'contactBlur':
+      if (state.submitting || state.step !== 'choose') return state;
+      return { ...state, contactErrors: { ...state.contactErrors, [action.key]: mandatorContactFieldIssue(action.key, state.contact[action.key]) ?? undefined } };
     default:
       return state;
   }
@@ -118,6 +123,9 @@ function contactReducer(state: Extract<ScreenState, { phase: 'contact' }>, actio
     case 'contactInvalid':
       if (state.submitting) return state;
       return { ...state, contactErrors: action.errors };
+    case 'contactBlur':
+      if (state.submitting) return state;
+      return { ...state, contactErrors: { ...state.contactErrors, [action.key]: mandatorContactFieldIssue(action.key, state.contact[action.key]) ?? undefined } };
     case 'submittingContact':
       if (state.submitting) return state;
       return { ...state, submitting: true, error: null };
