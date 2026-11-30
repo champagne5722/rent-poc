@@ -2,6 +2,8 @@
 
 本文說明後台列表頁與詳情頁的組合元件（MIL-174、MIL-175，ADR-0090）。新的列表頁與詳情頁必須用這些元件，不另寫頁首、篩選列、空狀態、骨架畫面與「下一步」區塊。
 
+本文只說明元件的 props 與檔案怎麼放。頁面該由哪些區塊組成、標題怎麼命名、動作放哪，規則在 `.claude/skills/backoffice-ui`，與本文不一致時以 skill 為準。
+
 組合元件只組合 antd 元件，不覆寫外觀。顏色、字級、列高來自 `DESIGN.md`。元件放在 `src/components/page/`。
 
 `src/components/page/` 的每個元件都標記為 client component。原因是 antd 的靜態成員（`Skeleton.Input`、`Empty.PRESENTED_IMAGE_SIMPLE`）與 `@ant-design/icons` 在 server component 取不到。server component 照常 import 並渲染它們，只是不能傳事件處理函式當 prop。
@@ -27,11 +29,11 @@
 
 `loading.tsx` 會套用到同資料夾底下的所有路由。合約列表放進 `(list)` 群組，骨架畫面就只出現在列表，不會出現在 `/contracts/[id]` 與 `/contracts/new`。`(list)` 不會出現在網址。
 
-### 頂部列與頁首不重複
+### 頂部列與頁首的名稱
 
-- 頂部列左側顯示區域名稱，例如「合約」。它來自 `resolvePageTitle()`，用次要文字色。
-- 頁首顯示這一頁自己的標題。列表頁寫「X列表」，詳情頁寫物件的識別，例如「合約 #A1B2C3」。
-- 兩處不寫同一個詞。
+- 選單名稱、頂部列的區域名稱、列表頁的標題用同一個詞，例如「合約」。不加「列表」「管理」後綴。
+- 詳情頁的標題寫物件的識別，例如「合約 #A1B2C3」。頂部列左側顯示上層的選單名稱。
+- 完整的規則在 `backoffice-ui` skill 的 `references/navigation.md`。
 
 ### 資料載入
 

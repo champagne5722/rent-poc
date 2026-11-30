@@ -32,34 +32,31 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 ### UI/UX skills
 
-實作或修改任何前端畫面（頁面、元件、表單、空狀態、PDF 以外的視覺）時，必須先用 Skill tool 載入專案 `.claude/skills/impeccable`，照它的流程做，並以 `DESIGN.md` 為 token 單一來源（ADR-0009）。需要查設計決策（配色、字體配對、UX 準則、圖表類型）時用 `ui-ux-pro-max`。`design-taste-frontend` 只用於行銷網站，後台不用。純後端、資料層、測試的工作不受此限。
+實作或修改任何前端畫面（頁面、元件、表單、空狀態、PDF 以外的視覺）時，必須先用 Skill tool 載入這兩個專案 skill，並照它們的流程做：
 
-實作或修改前端畫面時，必須遵守 `docs/agents/frontend-guidance.md`。瀏覽器支援的目標是 Baseline Widely available，較新的功能必須有後備。Skill 清單裡有 `modern-web-guidance:modern-web-guidance` 時，實作畫面前先載入它查對應的指南。沒有時讀 `docs/agents/frontend-guidance.md`。兩者與 `DESIGN.md` 衝突時，以 `DESIGN.md` 為準。PR 的自動審查會對照這份清單。
+1. `.claude/skills/impeccable`：設計流程與稽核指令。
+2. `.claude/skills/backoffice-ui`：頁面類型、區塊分組、容器、主要動作位置、說明文字、選單與標題。
 
-UI 重構（MIL-167、ADR-0090）另外用兩個 skill：
+每一類問題只有一個來源。不得從別處另找答案，也不得照抄既有頁面。
+
+| 問題 | 唯一來源 |
+| -- | -- |
+| 頁面結構與佈局 | `backoffice-ui` skill |
+| 色彩、字級、間距、圓角的值 | `DESIGN.md`（ADR-0009） |
+| antd 元件的 props、semantic 欄位、token 名稱 | `antd` skill |
+| HTML、CSS、瀏覽器支援 | `docs/agents/frontend-guidance.md` |
+
+- 既有頁面與 `backoffice-ui` 不一致時，以 skill 為準。
+- 來源之間衝突時，頁面結構以 `backoffice-ui` 為準，外觀以 `DESIGN.md` 為準。
+- `ui-ux-pro-max` 只用來選圖表類型。`design-taste-frontend` 只用於行銷網站，後台不用。
+- 純後端、資料層、測試的工作不受此限。
+
+瀏覽器支援的目標是 Baseline Widely available，較新的功能必須有後備。Skill 清單裡有 `modern-web-guidance:modern-web-guidance` 時，實作畫面前先載入它查對應的指南。沒有時讀 `docs/agents/frontend-guidance.md`。PR 的自動審查會對照這份清單。
+
+另外兩個 skill：
 
 - `antd`：寫 antd 程式碼前，查 props、semantic 欄位與 token。改完後用 `antd lint` 掃已棄用的 API。CLI 由主控安裝，agent 不得自行安裝或升級。
 - `react-best-practices`：資料改在 server component 載入，client component 只管互動。
-
-#### 參考 repo
-
-重構任何一頁前，必須先讀下表對應的參考頁。只取資訊元件的選用與組合，不搬框架與套件，不加入依賴。外觀一律來自 `DESIGN.md`。
-
-參考 repo 放在專案外：`/Users/miles_jian/Side-project/GitHub/ui-refs/`。三個都是淺層 clone，antd v6，MIT 授權。
-
-| 本專案的頁面 | ant-design-pro | 補充參考 |
-| -- | -- | -- |
-| 建約精靈 | `src/pages/form/step-form` | colony `src/pages/form/StepForm.tsx` |
-| 合約、案件、移交的詳情 | `src/pages/profile/advanced` | colony `src/pages/profile/Advanced.tsx` |
-| 合約、物件、案件的列表 | `src/pages/table-list`、`src/pages/list/search` | antd-admin `apps/basic/src/routes/_auth/users` |
-| 工作台 | `src/pages/dashboard/workplace` | colony `src/pages/dashboard/Workplace.tsx` |
-| 審核台項目詳情 | `src/pages/profile/basic` | colony `src/pages/profile/Basic.tsx` |
-| 操作結果 | `src/pages/result` | 無 |
-| 登入頁 | `src/pages/user/login` | antd-admin `apps/basic/src/routes/login` |
-
-- ant-design-pro 用 Umi 與 pro-components。只讀版面與資訊架構，用 antd 原生元件重寫（ADR-0090）。
-- colony 的使用者少，只當輔助參考。
-- 參考 repo 不存在時，執行 `git clone --depth 1 https://github.com/<owner>/<repo>.git` 補回。三個 repo 是 `ant-design/ant-design-pro`、`zuiidea/antd-admin`、`ColorlibHQ/colony`。
 
 ### 操作手冊的圖
 

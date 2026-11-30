@@ -220,7 +220,7 @@ components:
 
 - 版面留白引用 spacing scale，不寫魔術數字：頁面區塊之間 `lg`（24px）、同群組欄位之間 `sm`（12px）、行內元素間 `xs`（8px）、頁面外框 padding `xl`（32px）。
 - 排版容器優先用 antd 的 `Flex`、`Space`、`Row/Col`，以 `gap` 屬性吃 spacing 值，不用 margin 串接。
-- 一頁一個主題：列表頁就是列表，詳情頁用分頁（Tabs）分區，不做長捲動混排。
+- 頁面由哪些區塊組成、怎麼分組、動作放哪，不寫在這份檔案。規則在 `.claude/skills/backoffice-ui`。
 
 ## Components
 
@@ -251,11 +251,11 @@ components:
 
 ### 使用慣例
 
-- **Table**：`size="middle"`，一定給 `rowKey`；操作欄放最右、用文字連結不用按鈕群；狀態欄用 `StatusTag`（`src/components/StatusTag.tsx`）。合約、案件、移交、審核台項目的狀態名稱與色調只在 `src/lib/status-presentation.ts` 定義，頁面不另寫顏色對照。
-- **Form**：`layout="vertical"`；必填靠 rules 標示；送出鈕在表單底部靠左，primary 一顆。
-- **Button**：每個畫面至多一顆 primary（當前主要動作）；危險動作（撤回、刪除）用 `danger` 並掛 `Popconfirm`；次要動作用 default。
-- **回饋**：操作結果用 `message`，需要打斷的確認用 `Modal.confirm`，頁面級空態用 `Empty`。
-- **資訊呈現**：唯讀欄位群用 `Descriptions`，可互動列表用 `Table`，摘要卡用 `Card`。
+這一節只寫元件的外觀與屬性。按鈕的數量與位置、確認元件、回饋方式、資訊用哪種容器呈現，規則在 `.claude/skills/backoffice-ui`。
+
+- **Table**：`size="middle"`，一定給 `rowKey`；狀態欄用 `StatusTag`（`src/components/StatusTag.tsx`）。合約、案件、移交、審核台項目的狀態名稱與色調只在 `src/lib/status-presentation.ts` 定義，頁面不另寫顏色對照。
+- **Form**：`layout="vertical"`；必填靠 rules 標示。
+- **Button**：危險動作用 `danger`，次要動作用 default。
 
 ### 什麼時候加新 token
 
@@ -276,7 +276,7 @@ components:
 
 ## Do's and Don'ts
 
-- Do：新頁面先找既有頁面的相同 pattern 沿用，維持一致性優先於局部最佳。
+- Do：頁面結構照 `backoffice-ui` skill。既有頁面與 skill 不一致時以 skill 為準，不照抄既有頁面。
 - Do：色彩、圓角、間距一律引用 token 名稱思考，需要新值先回這份檔案加 token。
 - Do：需要版面或資訊結構的重複 pattern 時，用組合元件。組合元件只組合 antd 元件，不改外觀（ADR-0090）。
 - Don't：不要 inline style 寫死色碼與 px 間距（版面 gap 引用 spacing 值除外）。
