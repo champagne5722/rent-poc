@@ -16,11 +16,11 @@ Spec、ticket 與需求描述的義務詞固定：義務用「必須」，禁止
 
 ### Issue tracker
 
-Issue 追蹤在 Linear（team **Miles-rent-poc**，前綴 `MIL`，此 repo 專用），透過 Linear MCP 工具操作。詳見 `docs/agents/issue-tracker.md`。
+Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操作，文字用 `#<n>` 稱呼。2026-12-01 之前的 Linear 編號 `MIL-<n>` 只供查閱，對照表在 `docs/agents/linear-to-github.md`。詳見 `docs/agents/issue-tracker.md`。
 
 ### Triage labels
 
-使用預設詞彙：五個標準標籤原樣使用。詳見 `docs/agents/triage-labels.md`。
+使用預設詞彙：五個標準標籤原樣使用，已建立在 GitHub。詳見 `docs/agents/triage-labels.md`。
 
 ### Domain docs
 
