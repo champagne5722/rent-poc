@@ -33,6 +33,10 @@ jobs:
       - name: 型別檢查
         run: npx next typegen && npx tsc --noEmit
       - name: ESLint
+        # 型別感知規則（projectService）讓堆積接近 Node 預設的 2 GB 上限，PR 187 因此記憶體不足而失敗。
+        # ubuntu-latest 至少有 7 GB，4 GB 的堆積上限有餘裕。
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npm run lint
 
   # vitest 分 8 片平行跑（MIL-228）。每一片有自己的 PostgreSQL service，各自輸出一份 JSON 報告。
