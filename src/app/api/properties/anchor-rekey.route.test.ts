@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as deskDecision } from '@/app/api/desk/ownership/[id]/decision/route';
@@ -405,6 +406,36 @@ describe('其他情況擋下核准', () => {
     const res = await approve(itemId);
     expect(res.status).toBe(409);
     expect(await json(res)).toMatchObject({ code: 'blocked', reason: 'in_use' });
+  });
+
+  it('有效的委託管理申請：in_use。已過期的申請不算', async () => {
+    const { id } = await establishedProperty();
+    const itemId = await queuedRekey(id, nextAnchorKey());
+    const partyId = newUlid();
+    const entityId = newUlid();
+    const unitId = await asOrg(kit.kit.orgA, async (tx) => (await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [id])).rows[0].rental_unit_id);
+    await kit.kit.asOwner(async (db) => {
+      await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'rekey-practice@example.com', '業者')`, [partyId]);
+      await db.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '12345678', '測試業者', 'company', $2)`, [entityId, kit.kit.orgB]);
+    });
+    const insertRequest = (submittedDaysAgo: number) =>
+      kit.kit.asOwner(async (db) => {
+        const requestId = newUlid();
+        await db.query(
+          `INSERT INTO registry.mandate_requests
+             (id, kind, practice_org_id, entity_id, created_by_party_id, code_hash, status, created_at, link_expires_at, owner_org_id, claimed_at, submitted_at)
+           VALUES ($1, 'management', $2, $3, $4, $5, 'pending_practice', now() - make_interval(days => $6 + 1), now() + interval '7 days', $7, now(), now() - make_interval(days => $6))`,
+          [requestId, kit.kit.orgB, entityId, partyId, createHash('sha256').update(requestId).digest('hex'), submittedDaysAgo, kit.kit.orgA],
+        );
+        await db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [requestId, unitId]);
+        return requestId;
+      });
+    await insertRequest(10);
+    await actAsOperator();
+    const blockerOf = async () => (await json(await deskDetail(new Request('http://localhost/x'), ctx(itemId)))).data.rekey.blocker;
+    expect(await blockerOf()).toBeNull();
+    await insertRequest(1);
+    expect(await blockerOf()).toBe('in_use');
   });
 
   it('申請的新建號與現在相同：unchanged，項目以 superseded 結案，建號不變', async () => {

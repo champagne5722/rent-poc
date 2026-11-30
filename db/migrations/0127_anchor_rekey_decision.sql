@@ -26,7 +26,7 @@
 --   has_co_owner       有別的節點併入這個錨點，或這個鍵的已驗證列有並存標記。
 --   roster_co_owned    最新所有權部有多於一列。新謄本的共有人名單無法在這裡更新。
 --   conflict_open      有開啟中的衝突個案，這個物件是先前的一方。
---   in_use             有進行中的簽署（待簽署的合約）或有效的委託管理申請。已簽完的合約不改。
+--   in_use             有進行中的簽署（待簽署的合約）或有效的委託管理申請（依讀取時的狀態，已過期的不算）。已簽完的合約不改。
 --   section_invalid    新建號的段不存在或已註銷。
 --   key_in_use         別的已成立物件或別的已驗證節點已持有新建號。只有營運者讀得到這個原因。
 --
@@ -126,11 +126,15 @@ BEGIN
        SELECT 1 FROM registry.mandate_request_units m
          JOIN registry.mandate_requests r ON r.id = m.request_id
          JOIN registry.rental_units u ON u.id = m.rental_unit_id
-        WHERE u.anchor_id = v_anchor.id AND r.status IN ('pending_owner', 'pending_practice', 'accepted'))
+        WHERE u.anchor_id = v_anchor.id
+          AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now())
+              IN ('pending_owner', 'pending_practice', 'accepted'))
      OR EXISTS (
        SELECT 1 FROM registry.mandate_requests r
          JOIN registry.rental_units u ON u.id = r.confirmed_unit_id
-        WHERE u.anchor_id = v_anchor.id AND r.status IN ('pending_owner', 'pending_practice', 'accepted')) THEN
+        WHERE u.anchor_id = v_anchor.id
+          AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now())
+              IN ('pending_owner', 'pending_practice', 'accepted')) THEN
     RETURN 'in_use';
   END IF;
 
