@@ -165,9 +165,14 @@ export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> 
       }
       // 代辦申請在待屋主確認、核對中與核對未通過時導向進度頁。已送出之後進入一般的業者接受流程，舊頁是對的。
       // getProxyRequest 只回自己組織的代辦申請，所以這裡不新增可讀的資料，也不透露別的組織有沒有這份申請
-      await authorize(tx, 'proxy_request.read', { type: 'org' });
-      const proxy = await getProxyRequest(tx, id, now);
-      if (proxy && proxy.stage !== 'submitted') return { kind: 'proxy', id };
+      // 動作表上 proxy_request.read 與 request.read 的角色相同（都是全部角色）。萬一沒有權限，當作不是代辦申請，照舊頁處理
+      try {
+        await authorize(tx, 'proxy_request.read', { type: 'org' });
+        const proxy = await getProxyRequest(tx, id, now);
+        if (proxy && proxy.stage !== 'submitted') return { kind: 'proxy', id };
+      } catch (error) {
+        if (!(error instanceof Forbidden)) throw error;
+      }
       const request = await getPracticeRequest(tx, id, now);
       if (!request) return { kind: 'not_found' };
       const isAdmin = rc.role === 'admin';
