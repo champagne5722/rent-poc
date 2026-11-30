@@ -25,7 +25,7 @@ interface PropertyAnchorRow {
 }
 
 /** 物件所屬的錨點。物件不存在（含別的組織的）回 null。建號用呼叫者看到的鍵（撞號時是宣稱的鍵）。 */
-async function lookupAnchor(
+export async function lookupAnchor(
   tx: OrgTx,
   propertyId: string,
 ): Promise<{ anchorId: string; hasKey: boolean; archived: boolean; viaRequest: boolean } | null> {

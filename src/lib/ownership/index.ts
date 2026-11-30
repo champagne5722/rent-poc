@@ -44,6 +44,17 @@ export {
   PROPERTY_NOT_VERIFIED_MESSAGE,
   type OwnershipGate,
 } from './gate';
+export {
+  attachRekeyTranscriptFlow,
+  decideRekeyFlow,
+  getRekeyReview,
+  getRekeyState,
+  openAnyOwnershipReviewFile,
+  validateRekeyReason,
+  type DecideRekeyResult,
+  type RekeyDecisionInput,
+  type RekeyTranscriptResult,
+} from './rekey';
 export { getPropertyRoster, getRosterForReview } from './roster-repository';
 export {
   fetchOwnershipStatuses,

@@ -146,3 +146,45 @@ export const REGISTRATION_LABELS = {
 
 /** 申請人那一列有項目沒填時顯示。不擋送出。 */
 export const APPLICANT_REGISTRATION_HINT = '建議填寫，之後處理所有權移轉會用到';
+
+/**
+ * 修正建號的站內通知（MIL-219）。只通知申請組織。文字不提到任何別人，也不說明建號有沒有人用。
+ * 駁回的原因是營運者寫的文字，資料庫函式已擋下證號與過長的文字。待法務確認（MIL-62）。
+ */
+export const REKEY_APPROVED_NOTIFICATION = {
+  kind: 'property.rekey_approved',
+  title: '修正建號已核准',
+  body: '平台已核准你的修正建號申請，物件的建號已更新。',
+} as const;
+
+export const REKEY_REJECTED_NOTIFICATION_KIND = 'property.rekey_rejected';
+export const REKEY_REJECTED_NOTIFICATION_TITLE = '修正建號未核准';
+
+/** 修正建號被駁回的通知本文。原因照營運者寫的文字。 */
+export function rekeyRejectedBody(reason: string): string {
+  return `平台未核准你的修正建號申請。\n原因：${reason}\n你可以修正後重新送出。`;
+}
+
+/**
+ * 營運者駁回時建議用的原因。新建號有人持有、謄本不符等情況共用這一句，申請人從原因看不出是哪一種。
+ * 新建號已有人持有或物件有開啟中的衝突個案時，系統一定改用這一句，不採用營運者輸入的原因（資料庫函式強制，
+ * 文字與 migration 0127 的 decide_anchor_rekey 逐字相同，測試比對）。其他情況照營運者輸入的原因。
+ */
+export const REKEY_REJECT_DEFAULT_REASON = '新建號與新謄本的核對未通過，請確認建號與謄本後重新送出';
+
+/** 申請人還沒補傳新謄本時顯示。 */
+export const REKEY_NEEDS_TRANSCRIPT_MESSAGE = '修正建號需要新的第二類謄本，請補傳後等待平台審核';
+
+/** 營運者看到的核准被擋下的原因。只給營運者，申請人看不到。 */
+export const REKEY_BLOCKER_MESSAGES = {
+  no_transcript: '申請人還沒補傳新謄本',
+  merged_anchor: '這個物件是加入的共有人，修正建號會影響其他共有人，只能駁回',
+  not_established: '物件不是已成立的物件，只能駁回',
+  node_not_verified: '申請組織在這個物件沒有已核對的所有權，只能駁回',
+  has_co_owner: '這個物件有其他共有人，修正建號會影響他們，只能駁回',
+  roster_co_owned: '這個物件的所有權部有多位共有人，新謄本的名單無法在這裡更新，只能駁回',
+  conflict_open: '這個物件有開啟中的衝突個案，處理完才能核准。駁回時系統會改用預設原因，你輸入的原因不會顯示給申請人',
+  in_use: '這個物件有進行中的簽署或有效的申請，結束後才能核准',
+  section_invalid: '新建號的段不存在或已註銷，只能駁回',
+  key_in_use: '新建號已有其他已核對的物件，只能駁回。駁回時系統會改用預設原因，你輸入的原因不會顯示給申請人',
+} as const;
