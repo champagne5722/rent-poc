@@ -29,12 +29,16 @@ function transcriptForm(): FormData {
   return form;
 }
 
-/** 確認的請求本文：四個現行版本。 */
+/** 屋主在確認頁填的三項（戶籍地址、通訊地址、聯絡電話，MIL-265）。 */
+export const OWNER_CONTACT = { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678' };
+
+/** 確認的請求本文：四個現行版本，加上屋主填的三項。 */
 export const confirmBody = () => ({
   noticeVersion: PROXY_NOTICE_VERSION,
   statementVersion: PROXY_STATEMENT_VERSION,
   transcriptNoticeVersion: currentTranscriptNoticeVersion(),
   principalNoticeVersion: currentPrincipalNoticeVersion(),
+  mandatorContact: { ...OWNER_CONTACT },
 });
 
 export const idCtx = (id: string) => ({ params: Promise.resolve({ id }) });
