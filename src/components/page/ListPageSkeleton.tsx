@@ -1,8 +1,8 @@
 'use client';
 
-import { Flex, Skeleton } from 'antd';
+import { Card, Flex, Skeleton } from 'antd';
 
-// 列表頁的骨架畫面（MIL-174、ADR-0090）：頁首、篩選列、表格各用一塊 antd Skeleton，版面與 ListPage 對齊。
+// 列表頁的骨架畫面（MIL-174、ADR-0090）：頁首在容器外，容器內是篩選列與表格，各用一塊 antd Skeleton，版面與 ListPage 對齊（MIL-279）。
 // 放進 Next.js 的 loading.tsx，資料載入時顯示，取代整頁轉圈。
 // 標記為 client component：Skeleton.Input 這類 antd 的靜態成員在 server component 取不到；server component 仍然能渲染它。
 
@@ -20,8 +20,12 @@ export default function ListPageSkeleton({ withAction = true }: ListPageSkeleton
         <Skeleton.Input active />
         {withAction && <Skeleton.Button active />}
       </Flex>
-      <Skeleton.Input active block />
-      <Skeleton active title={false} paragraph={{ rows: TABLE_ROWS }} />
+      <Card>
+        <Flex vertical gap="middle">
+          <Skeleton.Input active block />
+          <Skeleton active title={false} paragraph={{ rows: TABLE_ROWS }} />
+        </Flex>
+      </Card>
     </Flex>
   );
 }
