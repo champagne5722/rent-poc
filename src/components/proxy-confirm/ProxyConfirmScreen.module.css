@@ -1,0 +1,73 @@
+/* 代辦申請的公開確認頁（MIL-258 畫面段乙）。外殼的樣式在 src/components/public-confirm/PublicScreens.module.css。
+   顏色與間距引用 DESIGN.md 的 CSS 變數。對方用手機打開，年長的屋主也會用：
+   告知與確認文字用 16 px 的字級，段落之間留空隙，單欄排列。 */
+
+.intro {
+  margin: 0;
+}
+
+/* 告知全文：白底面板，hairline 邊線。每份告知各一個面板，標題在面板內 */
+.notice {
+  padding: var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  font-size: var(--type-section-title-size);
+  line-height: var(--type-section-title-line-height);
+  overflow-wrap: anywhere;
+}
+
+.notice h3 {
+  margin: 0 0 var(--space-sm);
+}
+
+/* 代辦告知的段落，段落之間留 sm 的距離 */
+.noticeParagraphs p {
+  margin: 0;
+}
+
+.noticeParagraphs p + p {
+  margin-block-start: var(--space-sm);
+}
+
+/* 既有告知的全文含換行。照原文的換行顯示，不重排、不刪空行 */
+.noticeText {
+  margin: 0;
+  white-space: pre-line;
+}
+
+/* 確認文字：邊線比告知深一階，讓對方看出這是要回答的句子 */
+.statement {
+  padding: var(--space-md);
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  font-size: var(--type-section-title-size);
+  line-height: var(--type-section-title-line-height);
+  overflow-wrap: anywhere;
+}
+
+.statement p {
+  margin: 0;
+}
+
+.statement p + p {
+  margin-block-start: var(--space-sm);
+}
+
+/* 獨立的同意句：自己一個面板，與確認文字分開。整塊都是點擊區 */
+.consent {
+  padding: var(--space-md);
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  font-size: var(--type-section-title-size);
+  line-height: var(--type-section-title-line-height);
+  overflow-wrap: anywhere;
+}
+
+.consent label {
+  display: flex;
+  align-items: flex-start;
+  min-block-size: calc(var(--space-xl) + var(--space-sm));
+}
