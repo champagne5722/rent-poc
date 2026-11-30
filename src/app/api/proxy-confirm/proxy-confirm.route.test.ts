@@ -220,6 +220,13 @@ describe('各種無效的連結', () => {
       expect(await shape(await confirm(code)), `confirm ${code}`).toEqual(expected.confirm);
       expect(await shape(await decline(code)), `decline ${code}`).toEqual(expected.decline);
     }
+    // 本文不對的確認請求也一樣：格式不合的碼與查無此碼得到相同的 400 或 409，不因為碼的格式而多出一種 404
+    const oldVersion = { ...CONFIRM_BODY, noticeVersion: 'old' };
+    for (const body of ['not json', [], {}, oldVersion, { ...CONFIRM_BODY, statementVersion: 'old' }, 'x'.repeat(3000)]) {
+      const raw = typeof body === 'string' ? body : JSON.stringify(body);
+      const unknownRes = await shape(await confirm(unknown, raw));
+      for (const code of malformedCodes) expect(await shape(await confirm(code, raw)), `confirm ${code} ${raw.slice(0, 20)}`).toEqual(unknownRes);
+    }
   });
 
   it('格式錯誤、查無此碼、已過期、已作廢、已用過、已否認、一般申請的碼：讀、確認、否認的回應都逐位元相同（404、no-store）', async () => {

@@ -184,6 +184,13 @@ describe('各種無效連結回逐位元相同的 404', () => {
       expect(unknown.status, name).toBe(404);
       for (const code of malformedCodes) expect(await shape(await call(code)), `${name} ${code}`).toEqual(unknown);
     }
+    // 本文不對的請求也一樣：格式不合的碼與查無此碼得到相同的 400 或 409，不因為碼的格式而多出一種 404
+    for (const body of ['not json', '[]', '{}', JSON.stringify({ ...CONFIRM_BODY, noticeVersion: 'old' }), JSON.stringify({ ...CONFIRM_BODY, statementVersion: 'old' }), 'x'.repeat(3000)]) {
+      for (const [name, handler] of [['confirm', postConfirm], ['decline', postDecline]] as const) {
+        const unknown = await shape(await post(handler, 'Z'.repeat(43), body));
+        for (const code of malformedCodes) expect(await shape(await post(handler, code, body)), `${name} ${code} ${body.slice(0, 20)}`).toEqual(unknown);
+      }
+    }
     expect(ingest).not.toHaveBeenCalled();
   });
 
