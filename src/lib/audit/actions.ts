@@ -194,6 +194,11 @@ export const AUDIT_ACTIONS = [
   'inspection_certificate.external_complete', // 業者記錄點交證明在系統外完成，案件進入結算中
   'inspection_certificate.external_scan_read', // 主辦組織的成員讀掃描檔，在讀檔之前寫入。payload 放案件 ID 與點交紀錄 ID
 
+  // 已成立物件的修正建號（MIL-219）：寫在申請組織的鏈。payload 只放項目 ID、錨點 ID 與申請組織自己的建號，不放原因文字與檔名
+  'anchor.rekey.transcript', // 申請人為開著的修正建號項目補傳新謄本。payload 放謄本 ID 與檔案大小
+  'anchor.rekey.approve', // 營運者核准修正建號，建號已改。行為者是營運者（由資料庫函式寫入）。payload 放項目 ID、錨點 ID 與新建號
+  'anchor.rekey.reject', // 營運者駁回修正建號。行為者是營運者（由資料庫函式寫入）。payload 放項目 ID 與錨點 ID，不放原因文字
+
   // 代辦申請（MIL-258）：payload 只放申請 ID、種類與版本號，不放連結碼、屋主姓名、地址與代填內容
   'request.proxy_create', // 業者建立代辦申請並產生確認連結，寫在業者的鏈。payload 放種類
   'request.proxy_link_issue', // 業者重發確認連結（舊連結同時失效），寫在業者的鏈。payload 是空的
