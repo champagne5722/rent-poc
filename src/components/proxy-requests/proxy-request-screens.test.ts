@@ -357,9 +357,9 @@ describe('路徑與文字', () => {
     }
   });
 
-  it('用詞照 GLOSSARY.md：不用「代理申請」「代簽」「物件清單」「房源」', () => {
+  it('用詞照 GLOSSARY.md：不用「代理申請」與「業者代簽」。其他舊用詞由 raw-text-terms.lint.test.ts 守住', () => {
     const labels = readFileSync(join(__dirname, '../../lib/labels/proxy-request-labels.ts'), 'utf8');
-    expect(labels).not.toMatch(/代理申請|業者代簽|物件清單|房源|代管方|產權錨點/);
+    expect(labels).not.toMatch(/代理申請|業者代簽/);
   });
 
   it('畫面元件沒有 inline style，也不把確認連結寫進瀏覽器的儲存空間', () => {
