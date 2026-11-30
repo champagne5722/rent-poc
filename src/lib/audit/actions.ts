@@ -193,6 +193,11 @@ export const AUDIT_ACTIONS = [
   // 點交證明在系統外完成（MIL-254）：payload 只放案件 ID、點交紀錄 ID 與是否附掃描檔，不放備註、檔名與掃描檔的 key
   'inspection_certificate.external_complete', // 業者記錄點交證明在系統外完成，案件進入結算中
   'inspection_certificate.external_scan_read', // 主辦組織的成員讀掃描檔，在讀檔之前寫入。payload 放案件 ID 與點交紀錄 ID
+
+  // 已成立物件的修正建號（MIL-219）：寫在申請組織的鏈。payload 只放項目 ID、錨點 ID 與申請組織自己的建號，不放原因文字與檔名
+  'anchor.rekey.transcript', // 申請人為開著的修正建號項目補傳新謄本。payload 放謄本 ID 與檔案大小
+  'anchor.rekey.approve', // 營運者核准修正建號，建號已改。行為者是營運者（由資料庫函式寫入）。payload 放項目 ID、錨點 ID 與新建號
+  'anchor.rekey.reject', // 營運者駁回修正建號。行為者是營運者（由資料庫函式寫入）。payload 放項目 ID 與錨點 ID，不放原因文字
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

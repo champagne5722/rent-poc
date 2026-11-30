@@ -35,6 +35,7 @@ import { repairsRls } from './rls-cases/repairs';
 import { signingRls } from './rls-cases/signing';
 import { subleaseOwnerNoticeRls } from './rls-cases/sublease-owner-notice';
 import { vaultCredentialsRls } from './rls-cases/vault-credentials';
+import { anchorRekeyRls } from './rls-cases/anchor-rekey';
 
 export type {
   AuditTable,
@@ -103,6 +104,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   signingRls,
   subleaseOwnerNoticeRls,
   vaultCredentialsRls,
+  anchorRekeyRls,
 ];
 
 /** 依 RLS_MODULES 的順序，合併每個模組在某個欄位的登記。同名登記丟出錯誤，不靜默覆蓋。 */

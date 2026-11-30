@@ -243,6 +243,70 @@ export interface PropertyOwnership {
 }
 
 // ---------------------------------------------------------------------------
+// 已成立物件的修正建號（MIL-219）。
+
+/** 修正建號的鍵，資料庫的五欄。 */
+export interface AnchorRekeyKey {
+  city_code: string;
+  town_code: string;
+  section_code: string;
+  building_no: string;
+  sub_no: string;
+}
+
+/** 修正建號的狀態：沒送過、等營運者決定、已核准、已駁回。 */
+export type AnchorRekeyStatus = 'none' | 'pending' | 'approved' | 'rejected';
+
+/**
+ * 申請人讀到的最新一筆修正建號（GET /api/properties/[id]/anchor-key）。只含呼叫者自己組織的資料。
+ * 新建號有沒有人持有、營運者為什麼核准或駁回的內部原因，這裡看不出來。駁回時只有營運者寫的原因文字。
+ */
+export interface PropertyAnchorRekey {
+  status: AnchorRekeyStatus;
+  /** 申請的新建號。沒送過是 null。 */
+  claimed_key: AnchorRekeyKey | null;
+  /** pending 時：新謄本補傳了沒有。沒補傳之前營運者不能核准。 */
+  has_transcript: boolean;
+  transcript_file_name: string | null;
+  /** 只有 rejected 有值：營運者寫的原因。 */
+  reject_reason: string | null;
+  decided_at: string | null;
+  /** 給使用者看的固定文字。pending 且還沒補傳謄本時提示補傳，其他是 null。 */
+  message: string | null;
+}
+
+/** 核准被擋下的原因。只給營運者的審核台。 */
+export type AnchorRekeyBlocker =
+  | 'no_transcript'
+  | 'merged_anchor'
+  | 'not_established'
+  | 'node_not_verified'
+  | 'has_co_owner'
+  | 'roster_co_owned'
+  | 'conflict_open'
+  | 'in_use'
+  | 'section_invalid'
+  | 'key_in_use';
+
+/** 審核台的修正建號項目內容（只給營運者）。 */
+export interface AnchorRekeyReview {
+  /** 物件現在的建號。 */
+  current_key: AnchorRekeyKey;
+  /** 申請的新建號。 */
+  claimed_key: AnchorRekeyKey;
+  /** 申請組織已核對的遮罩登記名義人。核對新謄本的登記名義人時對照用。 */
+  holder_masked: string | null;
+  has_transcript: boolean;
+  transcript_file_name: string | null;
+  /** 已駁回時營運者寫的原因。 */
+  reject_reason: string | null;
+  /** 現在核准會被擋下的原因。可以核准或項目已結案是 null。預覽，以核准時的檢查為準。 */
+  blocker: AnchorRekeyBlocker | null;
+  /** blocker 對應的營運者用說明。 */
+  blocker_message: string | null;
+}
+
+// ---------------------------------------------------------------------------
 // 所有權部（MIL-223）。謄本的所有權部是物件的屬性，全系統一份，以列印日期最新者為準。
 
 export type { OwnershipType };
