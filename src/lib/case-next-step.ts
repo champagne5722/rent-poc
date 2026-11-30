@@ -5,7 +5,8 @@
 import type { CaseState } from './cases';
 import type { StatutoryCaseKind } from './cases/case-kind';
 import type { BusinessType } from './cases/transitions';
-import { RELEASE_ACTION_LABEL } from './labels/mandate-end-labels';
+import { CASE_RELEASE_TEXT, RELEASE_ACTION_LABEL } from './labels/mandate-end-labels';
+import type { MasterLeaseReleaseFlag } from './mandate-end-view';
 import { statusPresentation, type StatusTone } from './status-presentation';
 
 export interface CaseNextStepInput {
@@ -25,6 +26,16 @@ export interface CaseNextStepInput {
   businessType?: BusinessType | null;
   /** 案件的物件 ID。空值或沒傳時不放「前往物件」。屋主端與承租人端呼叫時不傳，沒有物件頁。 */
   propertyId?: string | null;
+  /**
+   * 包租案件屋主端的「結束此案件」旗標（`CaseDetailData.masterLeaseRelease`，MIL-257）。
+   * 只改屋主（不是主辦組織）在包租案件生效中、退租中與結算中的文字。沒傳或 null 時與原本相同。
+   */
+  masterLeaseRelease?: MasterLeaseReleaseFlag | null;
+  /**
+   * 目前的使用者看得到「終止委託」區段（`showTerminatePanel` 的結果）。只影響委託管理案件生效中的說明。
+   * 沒傳或 false 時，說明不提「終止委託」，因為使用者找不到那個區段。
+   */
+  canTerminateMandate?: boolean;
 }
 
 export interface CaseNextStep {
@@ -47,7 +58,7 @@ export interface CaseNextStep {
 
 const HOST = '主辦組織';
 
-export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded = false, caseKind, businessType, propertyId }: CaseNextStepInput): CaseNextStep {
+export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded = false, caseKind, businessType, propertyId, masterLeaseRelease = null, canTerminateMandate = false }: CaseNextStepInput): CaseNextStep {
   const tone = statusPresentation('case', state).tone;
   const step = (headline: string, detail: string, toContract = false): CaseNextStep => ({
     headline,
@@ -61,6 +72,11 @@ export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded =
   if (mandateEnded) {
     const ended = mandateEndedStep(state, isHost, tone);
     if (ended) return ended;
+  }
+  // 包租案件的屋主：租期已屆滿時下一步在屋主，底下還有轉租案件時等業者（MIL-257）
+  if (!isHost && caseKind === 'master_lease') {
+    const release = masterLeaseOwnerStep(state, masterLeaseRelease, tone);
+    if (release) return release;
   }
   // 別組織的成員沒有待辦，只看進度
   if (!isHost) {
@@ -84,7 +100,7 @@ export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded =
     case 'signing':
       return step('等待合約全員簽署', '輪到哪一位簽署人，看目前合約的簽署進度。', true);
     case 'active':
-      return activeHostStep(caseKind, step);
+      return activeHostStep(caseKind, canTerminateMandate, step);
     case 'move_out':
       return step('完成退租點交', '點交完成後，案件進入結算中。', true);
     case 'settling':
@@ -105,10 +121,11 @@ export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded =
 }
 
 /** 主辦組織在生效中的下一步。這一階段不做金流，文字不提入帳與帳務（MIL-263 段二）。 */
-function activeHostStep(caseKind: StatutoryCaseKind | undefined, step: (headline: string, detail: string, toContract?: boolean) => CaseNextStep): CaseNextStep {
+function activeHostStep(caseKind: StatutoryCaseKind | undefined, canTerminateMandate: boolean, step: (headline: string, detail: string, toContract?: boolean) => CaseNextStep): CaseNextStep {
   switch (caseKind) {
     case 'management':
-      return step('委託進行中', '要終止委託時，使用本頁的「終止委託」。', true);
+      // 「終止委託」區段只給有權限的人。沒有權限的成員找不到區段，說明不提它
+      return step('委託進行中', canTerminateMandate ? '要終止委託時，使用本頁的「終止委託」。' : '沒有待辦事項。', true);
     case 'lease':
     case 'master_lease':
     case 'sublease':
@@ -138,4 +155,16 @@ function mandateEndedStep(state: CaseState, isHost: boolean, tone: StatusTone): 
     default:
       return null;
   }
+}
+
+/**
+ * 包租案件屋主的下一步（MIL-257）。旗標 `ok`：租期已屆滿，屋主能結束。`sublease_in_progress`：等業者處理轉租案件。
+ * 租期未屆滿（`term_not_ended`）、沒有旗標與其他狀態回 null，用一般的文字。不顯示轉租案件的任何細節。
+ */
+function masterLeaseOwnerStep(state: CaseState, flag: MasterLeaseReleaseFlag | null, tone: StatusTone): CaseNextStep | null {
+  if (state !== 'active' && state !== 'move_out' && state !== 'settling') return null;
+  const step = (headline: string, detail: string, owner: string): CaseNextStep => ({ headline, owner, detail, tone, linkToContract: false, linkToProperty: false });
+  if (flag === 'ok') return step('租期已屆滿', `可以按下方的「${RELEASE_ACTION_LABEL}」記錄案件結束。`, '屋主');
+  if (flag === 'sublease_in_progress') return step('等業者處理轉租案件', CASE_RELEASE_TEXT.masterLeaseSubleaseInProgress, HOST);
+  return null;
 }

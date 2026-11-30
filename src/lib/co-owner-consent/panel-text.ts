@@ -16,6 +16,10 @@ export const PANEL_TITLE = '共有人同意書';
 export const PANEL_DESCRIPTION = '出租共有物要先取得共有人的同意。上傳同意書後，由平台營運者核對。';
 export const TEMPLATE_HINT = '請使用平台提供的同意書範本。';
 export const MANAGEMENT_AGREEMENT_HINT = '管理約定必須明文授權簽約人出租這個租賃單位。';
+/** 申請目標（業者主辦的合約，屋主補同意書）才顯示的說明。 */
+export const REQUEST_PANEL_INTRO = '這個物件有其他共有人。業者送出合約前，需要其他共有人的同意書或管理約定。請在這裡上傳。';
+/** 上傳回 not_open（申請已不是已接受，或合約已送出）時的固定文字。 */
+export const REQUEST_NOT_OPEN_TEXT = '這份申請目前不能上傳同意書。請重新整理頁面確認申請的狀態。';
 export const PANEL_LOAD_FAILED_TEXT = '讀不到共有人同意書的狀態。請重新讀取。';
 export const ROSTER_LOADING_TEXT = '讀取共有人名單中';
 export const ROSTER_LOAD_FAILED_TEXT = '讀不到共有人名單。請重新讀取。';
@@ -45,6 +49,14 @@ const FILE_EXTENSIONS = CONSENT_FILE_ACCEPT.split(',');
 /** 面板顯示的條件：已評估，而且共有人多於一位。單獨所有、沒有所有權部、簽約人不在所有權部與業者持有時隱藏。 */
 export function panelVisible(summary: CoOwnerConsentSummary | undefined): boolean {
   return summary?.status === 'evaluated' && typeof summary.total === 'number' && summary.total > 1;
+}
+
+/**
+ * 面板顯示的條件。能上傳時沿用 panelVisible。唯讀（申請已不是已接受，或合約已送出）時，只要已有同意書就顯示。
+ * 唯讀時沒有告知與上傳，沒有同意書的單位沒有東西可看。
+ */
+export function panelVisibleFor(list: { summary: CoOwnerConsentSummary; consents: readonly unknown[] }, readOnly: boolean): boolean {
+  return readOnly ? list.consents.length > 0 : panelVisible(list.summary);
 }
 
 export const KIND_OPTIONS: Array<{ value: CoOwnerConsentKind; label: string }> = [
@@ -160,7 +172,7 @@ const failure = (text: string, over: Partial<FailureView> = {}): FailureView => 
 export const UPLOAD_FALLBACK_TEXT = '上傳失敗。請檢查連線後再試一次。';
 
 /** 上傳失敗的固定文字。status 是 HTTP 狀態，code 是回應的 code 欄位（沒有就 undefined）。 */
-export function uploadFailure(status: number, code: unknown, maxBytes: number): FailureView {
+export function uploadFailure(status: number, code: unknown, maxBytes: number, target: 'contract' | 'request' = 'contract'): FailureView {
   if (status === 400) {
     if (isCoveredProblem(code)) {
       const reread = code === 'name_mismatch' || code === 'row_not_on_roster';
@@ -180,9 +192,11 @@ export function uploadFailure(status: number, code: unknown, maxBytes: number): 
   if (status === 403) {
     return code === 'consent_required' ? failure('請先閱讀並同意個資告知。', { reloadList: true }) : failure('你的身分只能查看，不能上傳同意書。');
   }
-  if (status === 404) return failure('找不到這份合約。請回到合約列表。');
+  if (status === 404) return failure(target === 'request' ? '找不到這份申請。請回到申請列表。' : '找不到這份合約。請回到合約列表。');
   if (status === 409) {
     switch (code) {
+      case 'not_open':
+        return failure(REQUEST_NOT_OPEN_TEXT);
       case 'not_draft':
         return failure('合約已送簽，不能再上傳同意書。', { reloadList: true });
       case 'pending_exists':

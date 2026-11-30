@@ -7,6 +7,9 @@ import {
   fileProblemText,
   notCountedNote,
   panelVisible,
+  panelVisibleFor,
+  REQUEST_NOT_OPEN_TEXT,
+  REQUEST_PANEL_INTRO,
   parseConsentList,
   parseRoster,
   ruleLines,
@@ -230,5 +233,30 @@ describe('回應的檢查', () => {
     const data = { consents: [], summary: { status: 'no_roster' }, notice: { agreed: false, text: 'x' }, max_bytes: 1 };
     expect(parseConsentList({ data })).toBe(data);
     expect(parseRoster({ data: { rows: [] } })).toEqual({ rows: [] });
+  });
+});
+
+describe('申請目標（MIL-227 畫面段丙）', () => {
+  it('固定文字照主控定案的原文', () => {
+    expect(REQUEST_PANEL_INTRO).toBe('這個物件有其他共有人。業者送出合約前，需要其他共有人的同意書或管理約定。請在這裡上傳。');
+    expect(REQUEST_NOT_OPEN_TEXT).toBe('這份申請目前不能上傳同意書。請重新整理頁面確認申請的狀態。');
+  });
+
+  it('上傳回 not_open：顯示固定文字，不重讀清單，不對到欄位', () => {
+    expect(uploadFailure(409, 'not_open', MAX, 'request')).toEqual({ text: REQUEST_NOT_OPEN_TEXT, field: null, rereadRoster: false, reloadList: false });
+  });
+
+  it('找不到：申請目標寫申請，合約目標維持原文', () => {
+    expect(uploadFailure(404, undefined, MAX, 'request').text).toBe('找不到這份申請。請回到申請列表。');
+    expect(uploadFailure(404, undefined, MAX).text).toBe('找不到這份合約。請回到合約列表。');
+  });
+
+  it('panelVisibleFor：能上傳時照 panelVisible，唯讀時只看有沒有同意書', () => {
+    const evaluated = { status: 'evaluated', total: 3 } as CoOwnerConsentSummary;
+    const single = { status: 'evaluated', total: 1 } as CoOwnerConsentSummary;
+    expect(panelVisibleFor({ summary: evaluated, consents: [] }, false)).toBe(true);
+    expect(panelVisibleFor({ summary: single, consents: [{}] }, false)).toBe(false);
+    expect(panelVisibleFor({ summary: evaluated, consents: [] }, true)).toBe(false);
+    expect(panelVisibleFor({ summary: single, consents: [{}] }, true)).toBe(true);
   });
 });

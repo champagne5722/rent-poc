@@ -71,6 +71,45 @@ describe('結束此案件區段', () => {
   });
 });
 
+describe('包租案件的結束此案件區段（MIL-257）', () => {
+  const master: MandateEndViewInput = { ...base, caseKind: 'master_lease', businessType: null, mandateEnded: false, masterLeaseRelease: 'ok' };
+
+  it('屋主頁、旗標 ok：能結束，沒有阻擋原因', () => {
+    expect(releasePanelView(master)).toEqual({ mode: 'owner_master_lease', blocked: null });
+  });
+
+  it('屋主頁、旗標是原因：顯示區段，帶原因', () => {
+    expect(releasePanelView({ ...master, masterLeaseRelease: 'term_not_ended' })).toEqual({ mode: 'owner_master_lease', blocked: 'term_not_ended' });
+    expect(releasePanelView({ ...master, masterLeaseRelease: 'sublease_in_progress' })).toEqual({ mode: 'owner_master_lease', blocked: 'sublease_in_progress' });
+  });
+
+  it('旗標是 null 或沒傳：不顯示', () => {
+    expect(releasePanelView({ ...master, masterLeaseRelease: null })).toBeNull();
+    expect(releasePanelView({ ...master, masterLeaseRelease: undefined })).toBeNull();
+  });
+
+  it('主辦組織（業者）的頁面不顯示，即使旗標是 ok', () => {
+    expect(releasePanelView({ ...master, isHost: true })).toBeNull();
+  });
+
+  it('只有生效中、退租中與結算中顯示', () => {
+    for (const state of ALL_STATES) {
+      const shown = releasePanelView({ ...master, state }) !== null;
+      expect(shown, state).toBe(state === 'active' || state === 'move_out' || state === 'settling');
+    }
+  });
+
+  it('委託已無效的旗標不影響包租案件', () => {
+    expect(releasePanelView({ ...master, mandateEnded: true })).toEqual({ mode: 'owner_master_lease', blocked: null });
+  });
+
+  it('代管租賃的既有結果不變：有旗標也不改成包租的樣子', () => {
+    expect(releasePanelView({ ...base, masterLeaseRelease: 'ok' })).toEqual({ mode: 'owner' });
+    expect(releasePanelView({ ...base, isHost: true, masterLeaseRelease: 'ok' })).toEqual({ mode: 'host', canRelease: true });
+    expect(releasePanelView({ ...base, caseKind: 'sublease', businessType: null, masterLeaseRelease: 'ok' })).toBeNull();
+  });
+});
+
 describe('屋主的系統外結算', () => {
   const settling: MandateEndViewInput = { ...base, state: 'settling' };
 
@@ -92,6 +131,15 @@ describe('頁首標籤：唯讀或檢視', () => {
     expect(hasActionableSection(base)).toBe(true);
     expect(hasActionableSection({ ...base, state: 'settling' })).toBe(true);
     expect(hasActionableSection({ ...base, caseKind: 'management', businessType: null, canTerminate: true, canRelease: false, mandateEnded: false })).toBe(true);
+  });
+
+  it('包租案件：能結束時是檢視，只有原因或沒有旗標時是唯讀（MIL-257）', () => {
+    const master: MandateEndViewInput = { ...base, caseKind: 'master_lease', businessType: null, mandateEnded: false, masterLeaseRelease: 'ok' };
+    expect(hasActionableSection(master)).toBe(true);
+    expect(hasActionableSection({ ...master, masterLeaseRelease: 'term_not_ended' })).toBe(false);
+    expect(hasActionableSection({ ...master, masterLeaseRelease: 'sublease_in_progress' })).toBe(false);
+    expect(hasActionableSection({ ...master, masterLeaseRelease: null })).toBe(false);
+    expect(hasActionableSection({ ...master, isHost: true })).toBe(false);
   });
 
   it('沒有能操作的區段時是唯讀：委託有效、沒有權限、已結案、主辦組織的說明（沒有按鈕不算）', () => {

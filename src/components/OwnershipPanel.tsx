@@ -8,6 +8,7 @@ import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import EmptyState from '@/components/page/EmptyState';
 import StatusTag from '@/components/StatusTag';
+import { NOTICE_STALE_TEXT, hasNoticeVersion, isNoticeStale } from '@/lib/labels/consent-notice-labels';
 import { formatFileSize, formatTaipeiDate, formatTaipeiDateTime } from '@/lib/ownership/format';
 import {
   CLAIMED_OWNER_MAX,
@@ -169,20 +170,37 @@ function ConsentBlock({ ownership, onChange, buttonClassName }: { ownership: Pro
   const { message } = AntApp.useApp();
   const [busy, setBusy] = useState<'agree' | 'object' | null>(null);
   const [objected, setObjected] = useState(false);
+  const [stale, setStale] = useState(false);
+  const version = ownership.consent.version;
+
+  // 告知版本過期（MIL-262）：重新讀物件的出租權源文件狀態，換成新的告知，清掉先前的答案
+  const reloadNotice = async () => {
+    setObjected(false);
+    setStale(true);
+    const res = await fetch(`/api/properties/${encodeURIComponent(ownership.property_id)}/ownership`);
+    const json = (await res.json().catch(() => ({}))) as { data?: PropertyOwnership };
+    if (res.ok && json.data) onChange(json.data);
+  };
 
   const send = async (decision: 'agree' | 'object') => {
+    if (!hasNoticeVersion(version)) return;
     setBusy(decision);
     try {
       const res = await fetch(`/api/properties/${encodeURIComponent(ownership.property_id)}/ownership/consent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, version }),
       });
       const json = (await res.json().catch(() => ({}))) as { data?: PropertyOwnership } & ApiError;
+      if (isNoticeStale(res.status, json)) {
+        await reloadNotice();
+        return;
+      }
       if (!res.ok || !json.data) {
         message.error(`${json.error ?? '記錄失敗'}。請稍後再按一次。`);
         return;
       }
+      setStale(false);
       setObjected(decision === 'object');
       onChange(json.data);
     } catch {
@@ -198,12 +216,13 @@ function ConsentBlock({ ownership, onChange, buttonClassName }: { ownership: Pro
         <h3 className="type-section-title">{ownership.consent.title}</h3>
         <Typography.Paragraph className={styles.noticeText}>{ownership.consent.text}</Typography.Paragraph>
       </Flex>
+      {stale && <Alert type="warning" showIcon title={NOTICE_STALE_TEXT} role="alert" />}
       {objected && <Alert type="info" showIcon title="你選了不同意，所以不能上傳謄本。想上傳時，請再按「同意並繼續」。" />}
       <Flex gap="small" wrap>
-        <Button className={buttonClassName} loading={busy === 'agree'} disabled={busy !== null} onClick={() => void send('agree')}>
+        <Button className={buttonClassName} loading={busy === 'agree'} disabled={busy !== null || !hasNoticeVersion(version)} onClick={() => void send('agree')}>
           同意並繼續
         </Button>
-        <Button className={buttonClassName} loading={busy === 'object'} disabled={busy !== null} onClick={() => void send('object')}>
+        <Button className={buttonClassName} loading={busy === 'object'} disabled={busy !== null || !hasNoticeVersion(version)} onClick={() => void send('object')}>
           不同意
         </Button>
       </Flex>

@@ -139,6 +139,12 @@ export async function listOwnerRequests(tx: OrgTx, now: Date): Promise<OwnerMand
 }
 
 /** 屋主讀一份申請。不是呼叫者組織綁定的申請（含不存在）回 null。 */
+/** 申請的合約是不是已經送出（有 contract_sent_at）。屋主的畫面用它判斷能不能再上傳共有人同意書。找不到申請回 false。 */
+export async function isOwnerRequestContractSent(tx: OrgTx, id: string, now: Date): Promise<boolean> {
+  const row = await getOwnerRow(tx, id, now);
+  return row?.contract_sent_at != null;
+}
+
 export async function getOwnerRequest(tx: OrgTx, id: string, now: Date): Promise<OwnerMandateRequest | null> {
   const row = await getOwnerRow(tx, id, now);
   if (!row) return null;

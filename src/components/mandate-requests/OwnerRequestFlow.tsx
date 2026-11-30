@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import EmptyState from '@/components/page/EmptyState';
 import SettingsSection from '@/components/page/SettingsSection';
+import { NOTICE_STALE_TEXT, hasNoticeVersion, isNoticeStale } from '@/lib/labels/consent-notice-labels';
 import { ownerCaseHref, REQUEST_CASE_LINK_LABEL } from '@/lib/owner-overview-messages';
 import { PROPERTY_NOT_ESTABLISHED_MESSAGE } from '@/lib/mandate-requests/messages';
 import {
@@ -233,17 +234,26 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
   const reloadAll = () => Promise.all([loadOptions(), refreshRequest()]);
 
   const confirmDraft = async (consent: 'agree' | 'decline') => {
+    // 送出的版本是畫面顯示的那份告知的版本（MIL-262）。沒有告知版本時不送
+    const version = request.consent_notice?.version;
+    if (!hasNoticeVersion(version)) return;
     setConfirming(consent);
     setConfirmError(null);
     try {
       const res = await fetch(`/api/mandate-requests/${encodeURIComponent(request.id)}/confirm-draft`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ consent }),
+        body: JSON.stringify({ consent, version }),
       });
       const json = (await res.json().catch(() => ({}))) as {
         data?: { rental_unit_id?: string; existing?: boolean; already_confirmed?: boolean; transcript?: TranscriptOutcome };
       } & ApiError;
+      if (isNoticeStale(res.status, json)) {
+        // 告知已更新：重新讀申請，畫面換成新的告知，再顯示固定文字。不自動重送
+        await refreshRequest();
+        setConfirmError(NOTICE_STALE_TEXT);
+        return;
+      }
       if (!res.ok || !json.data) {
         setConfirmError(`${json.error ?? '確認失敗'}。請稍後再按一次。`);
         return;
@@ -482,10 +492,10 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
             )}
             {confirmError && <Alert type="error" showIcon title={confirmError} />}
             <Flex gap="small" wrap>
-              <Button size="large" className={styles.touchTarget} loading={confirming === 'agree'} disabled={confirming !== null} onClick={() => void confirmDraft('agree')}>
+              <Button size="large" className={styles.touchTarget} loading={confirming === 'agree'} disabled={confirming !== null || !hasNoticeVersion(notice?.version)} onClick={() => void confirmDraft('agree')}>
                 同意並確認資料
               </Button>
-              <Button size="large" className={styles.touchTarget} loading={confirming === 'decline'} disabled={confirming !== null} onClick={() => void confirmDraft('decline')}>
+              <Button size="large" className={styles.touchTarget} loading={confirming === 'decline'} disabled={confirming !== null || !hasNoticeVersion(notice?.version)} onClick={() => void confirmDraft('decline')}>
                 不同意，仍確認資料
               </Button>
             </Flex>

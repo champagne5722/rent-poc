@@ -3,6 +3,8 @@ import { requestContext } from '../current-request-context';
 import { getFileStore } from '../file-store';
 import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
+import { listPropertyGroups } from '../properties';
+import { unitShortText } from '../properties/unit-display';
 import { getMyRegistration } from '../practice-entities/applicant';
 import { getProxyRequest, listProxyRequests, type ProxyRequestView } from '../proxy-requests/repository';
 import { listOrgEmployments } from '../practitioners/applicant';
@@ -12,16 +14,18 @@ import type {
   MandateRequestKind,
   MandateRequestLinkView,
   OwnerMandateRequest,
+  OwnerRequestConsentUnit,
   PracticeMandateRequest,
   PracticeRequestCase,
   PracticeRequestPrincipal,
   PracticeRequestUnitMark,
   OwnerUnitOptions,
+  PropertyGroup,
 } from '../types';
 import { isWellFormedRequestCode } from './code';
 import { deleteTranscriptFiles } from './files';
 import { listManagerCandidates } from './decision-repository';
-import { getOwnerRequest, getRequestMandatorCaseId, listOwnerRequests, listUnitOptions } from './owner-repository';
+import { getOwnerRequest, getRequestMandatorCaseId, isOwnerRequestContractSent, listOwnerRequests, listUnitOptions } from './owner-repository';
 import {
   loadRequestCases,
   loadRequestManagerCertificate,
@@ -123,12 +127,31 @@ export type RequestDetailLoad =
       canEnd: boolean;
       /** 業者建立的委託管理案件（MIL-252）。還沒建立、沒有讀取案件的權限或申請不是委託管理申請時是 null。 */
       caseId: string | null;
+      /** 補共有人同意書的租賃單位（MIL-227 畫面段丙）。申請已接受、已完成或已結束才讀，其餘是空陣列。 */
+      consentUnits: OwnerRequestConsentUnit[];
+      /** 業者已送出合約。送出後申請仍是已接受，但不能再上傳共有人同意書，畫面只讀。 */
+      contractSent: boolean;
     }
   // 業者自己的代辦申請，階段還沒到「已送出」（MIL-263 段一）：頁面導向進度頁 /requests/proxy/<id>。舊頁不認得代辦階段。
   | { kind: 'proxy'; id: string }
   // 不是自己的申請、不存在、或 ID 格式不合：回應相同，畫面顯示同一個「找不到」
   | { kind: 'not_found' }
   | { kind: 'forbidden' };
+
+/** 申請送出的租賃單位，對到各自的物件與地址。找不到的單位略過，順序依申請的單位順序。 */
+export function requestConsentUnits(groups: readonly PropertyGroup[], unitIds: readonly string[]): OwnerRequestConsentUnit[] {
+  const found = new Map<string, OwnerRequestConsentUnit>();
+  for (const group of groups) {
+    for (const unit of group.units) {
+      found.set(unit.rental_unit_id, {
+        unitId: unit.rental_unit_id,
+        propertyId: unit.id,
+        label: unit.unit ? `${group.address}（${unitShortText(unit.unit)}）` : group.address,
+      });
+    }
+  }
+  return unitIds.flatMap((id) => found.get(id) ?? []);
+}
 
 export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> {
   const rc = await requestContext();
@@ -161,7 +184,18 @@ export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> 
             if (!(error instanceof Forbidden)) throw error;
           }
         }
-        return { kind: 'owner', request, options, canEnd: rc.role !== 'viewer', caseId };
+        // 共有人同意書的面板要每個單位所在的物件與地址。不依選單的狀態列（送出後的單位可能不在選單裡）
+        let consentUnits: OwnerRequestConsentUnit[] = [];
+        if (['accepted', 'completed', 'ended'].includes(request.status) && request.unit_ids.length > 0) {
+          try {
+            await authorize(tx, 'property.read', { type: 'org' });
+            consentUnits = requestConsentUnits(await listPropertyGroups(tx, { scope: 'all' }), request.unit_ids);
+          } catch (error) {
+            if (!(error instanceof Forbidden)) throw error;
+          }
+        }
+        const contractSent = request.status === 'accepted' ? await isOwnerRequestContractSent(tx, id, now) : false;
+        return { kind: 'owner', request, options, canEnd: rc.role !== 'viewer', caseId, consentUnits, contractSent };
       }
       // 代辦申請在待屋主確認、核對中與核對未通過時導向進度頁。已送出之後進入一般的業者接受流程，舊頁是對的。
       // getProxyRequest 只回自己組織的代辦申請，所以這裡不新增可讀的資料，也不透露別的組織有沒有這份申請
