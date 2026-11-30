@@ -1,4 +1,5 @@
 import { PLATFORM_ORG_ID } from '../auth/config';
+import { currentNotice, NOTICE_CATALOG } from '../consent';
 import { withTx } from '../pg/database';
 import { actingOrgId, nextAnchorKey, TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
@@ -68,7 +69,7 @@ export async function advanceOwnership(
   const ctx = { kind: 'org', orgId, partyId } as const;
 
   const submitted = await withTx(ctx, async (tx) => {
-    if (!(await recordTranscriptConsent(tx, propertyId, partyId, 'agree'))) throw new Error(`物件不存在：${propertyId}`);
+    if (!(await recordTranscriptConsent(tx, propertyId, partyId, 'agree', 'in_app', currentNotice(NOTICE_CATALOG, 'transcript_id_pii').version))) throw new Error(`物件不存在：${propertyId}`);
     const pre = await precheckSubmission(tx, propertyId, partyId);
     if (!pre.ok) {
       if (pre.reason === 'already_pending' || pre.reason === 'already_verified') return null;

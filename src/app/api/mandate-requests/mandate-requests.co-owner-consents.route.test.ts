@@ -5,7 +5,7 @@ import { POST as createContract } from '@/app/api/contracts/route';
 import { GET as getPractitioners } from '@/app/api/contracts/[id]/practitioners/route';
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { CONSENT_FILE_MAX_BYTES, FORM_REQUIREMENTS_NOTE } from '@/lib/co-owner-consent';
-import { NOTICE_CATALOG, currentNotice } from '@/lib/consent';
+import { currentNoticeVersion } from '@/lib/consent';
 import type { FileStore } from '@/lib/file-store';
 import { twoHalves } from '@/lib/ownership/outcome-cases';
 import { resolveRequestContext } from '@/lib/auth/login-flow';
@@ -79,7 +79,8 @@ async function actAsOperator() {
 }
 
 const list = (id: string, unitId: string) => listConsents(new NextRequest('http://localhost/x'), idCtx(id, unitId));
-const notice = (id: string, unitId: string, decision: unknown = 'agree') => postNotice(post({ decision }), idCtx(id, unitId));
+const notice = (id: string, unitId: string, decision: unknown = 'agree') => postNotice(post({ decision, version: currentNoticeVersion('co_owner_consent_pii') }), idCtx(id, unitId));
+const noticeWith = (id: string, unitId: string, body: Json) => postNotice(post(body), idCtx(id, unitId));
 
 interface UploadOptions {
   kind?: string | null;
@@ -130,7 +131,7 @@ describe('列表與告知', () => {
     expect(res.status).toBe(200);
     const { data } = await json(res);
     expect(data).toMatchObject({ request_id: requestId, rental_unit_id: unitId, consents: [], has_pending: false, requirements: FORM_REQUIREMENTS_NOTE, max_bytes: CONSENT_FILE_MAX_BYTES });
-    expect(data.notice).toMatchObject({ notice_type: 'co_owner_consent_pii', version: currentNotice(NOTICE_CATALOG, 'co_owner_consent_pii').version, agreed: false });
+    expect(data.notice).toMatchObject({ notice_type: 'co_owner_consent_pii', version: currentNoticeVersion('co_owner_consent_pii'), agreed: false });
     expect(data.summary).toMatchObject({ status: 'evaluated', verified_count: 0, agreed_count: 1, total: 2, met: false });
     expect(JSON.stringify(data.summary)).not.toMatch(/王|row_no|holder/);
   });
@@ -143,6 +144,49 @@ describe('列表與告知', () => {
     const recorded = (await auditActions(kit.kit.orgB)).filter((e) => e.action === 'consent.record' && e.payload.notice_type === 'co_owner_consent_pii');
     expect(recorded.map((e) => e.payload.decision)).toEqual(['agree', 'object']);
     expect(JSON.stringify(recorded)).not.toMatch(/@|王/);
+  });
+
+  // MIL-262：同意紀錄記的版本必須等於使用者讀到的版本
+  const current = currentNoticeVersion('co_owner_consent_pii');
+  const consentRows = () =>
+    withTx({ kind: 'org', orgId: kit.kit.orgB, partyId: TEST_PARTY_ID }, async (tx) =>
+      (await tx.query("SELECT decision, notice_version FROM org.consent_records WHERE notice_type = 'co_owner_consent_pii' ORDER BY recorded_at")).rows,
+    );
+
+  it('同意與反對都記錄請求帶的版本', async () => {
+    const { requestId, unitId } = await wangRequest();
+    expect((await noticeWith(requestId, unitId, { decision: 'agree', version: current })).status).toBe(200);
+    expect((await noticeWith(requestId, unitId, { decision: 'object', version: current })).status).toBe(200);
+    expect(await consentRows()).toEqual([
+      { decision: 'agree', notice_version: current },
+      { decision: 'object', notice_version: current },
+    ]);
+  });
+
+  it.each([
+    ['不帶版本', undefined],
+    ['舊版', current - 1],
+    ['比現行版新的版本', current + 1],
+    ['字串', String(current)],
+  ])('%s：409 notice_stale，不寫同意紀錄與稽核事件', async (_name, version) => {
+    const { requestId, unitId } = await wangRequest();
+    for (const decision of ['agree', 'object']) {
+      const res = await noticeWith(requestId, unitId, { decision, version });
+      expect(res.status).toBe(409);
+      expect(await json(res)).toMatchObject({ code: 'notice_stale' });
+    }
+    expect(await consentRows()).toEqual([]);
+    expect((await auditActions(kit.kit.orgB)).filter((e) => e.action === 'consent.record' && e.payload.notice_type === 'co_owner_consent_pii')).toEqual([]);
+    expect((await json(await list(requestId, unitId))).data.notice.agreed).toBe(false);
+  });
+
+  it('不存在的申請：不帶版本也回 404，不因版本不同而洩漏目標是否存在', async () => {
+    await wangRequest();
+    const ghost = newUlid();
+    const stale = await noticeWith(ghost, ghost, { decision: 'agree' });
+    const valid = await notice(ghost, ghost);
+    expect(stale.status).toBe(404);
+    expect(await stale.text()).toBe(await valid.text());
   });
 });
 

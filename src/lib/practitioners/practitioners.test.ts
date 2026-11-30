@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '../consent';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { NOTICE_CATALOG, currentNotice } from '../consent';
@@ -51,7 +52,7 @@ const checkForm = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const agree = (a: Account) => recordConsentFlow(a, { decision: 'agree' });
+const agree = (a: Account) => recordConsentFlow(a, { decision: 'agree', version: currentNoticeVersion('certificate_pii') });
 const register = async (a: Account, over: Record<string, unknown> = {}) => {
   await agree(a);
   return registerCertificateFlow(a, certForm(over), t.deps);
@@ -105,8 +106,36 @@ describe('證書登錄頁：告知與同意（P0-24 AC3）', () => {
 
   it('反對告知時不能登錄', async () => {
     const a = await t.practiceAccount('a@example.com');
-    await recordConsentFlow(a, { decision: 'object' });
+    await recordConsentFlow(a, { decision: 'object', version: currentNoticeVersion('certificate_pii') });
     expect(await registerCertificateFlow(a, certForm(), t.deps)).toEqual({ status: 'consent_required' });
+  });
+
+  // MIL-262：同意紀錄記的版本必須等於使用者讀到的版本
+  it.each([
+    ['不帶版本', undefined],
+    ['舊版', currentNoticeVersion('certificate_pii') - 1],
+    ['比現行版新的版本', currentNoticeVersion('certificate_pii') + 1],
+    ['字串', String(currentNoticeVersion('certificate_pii'))],
+  ])('%s：回 stale，不寫同意紀錄', async (_name, version) => {
+    const a = await t.practiceAccount('a@example.com');
+    expect(await recordConsentFlow(a, { decision: 'agree', version })).toEqual({ status: 'stale' });
+    expect(await recordConsentFlow(a, { decision: 'object', version })).toEqual({ status: 'stale' });
+    const records = await withTx({ kind: 'org', orgId: a.orgId }, async (tx) => (await tx.query('SELECT 1 FROM org.consent_records')).rows);
+    expect(records).toEqual([]);
+  });
+
+  it('同意與反對都記錄請求帶的版本', async () => {
+    const a = await t.practiceAccount('a@example.com');
+    const version = currentNoticeVersion('certificate_pii');
+    await recordConsentFlow(a, { decision: 'agree', version });
+    await recordConsentFlow(a, { decision: 'object', version });
+    const records = await withTx({ kind: 'org', orgId: a.orgId }, async (tx) =>
+      (await tx.query<{ decision: string; notice_version: number }>('SELECT decision, notice_version FROM org.consent_records ORDER BY recorded_at')).rows,
+    );
+    expect(records).toEqual([
+      { decision: 'agree', notice_version: version },
+      { decision: 'object', notice_version: version },
+    ]);
   });
 });
 

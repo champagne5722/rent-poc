@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '@/lib/consent';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as deskDecision } from '@/app/api/desk/ownership/[id]/decision/route';
@@ -64,7 +65,7 @@ async function submitted(orgId: string) {
   actAs(orgId);
   const res = await postProperty(new NextRequest('http://localhost/api/properties', { method: 'POST', body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區和平東路二段 100 號 3 樓', equipment: [], anchor: { key: KEY } }) }));
   const id = (await json(res)).data.id as string;
-  await postConsent(nreq('POST', { decision: 'agree' }), ctx(id));
+  await postConsent(nreq('POST', { decision: 'agree', version: currentNoticeVersion('transcript_id_pii') }), ctx(id));
   const form = new FormData();
   form.set('claimed_owner', '王大明');
   form.set('acquired_at', '2026-11-01');

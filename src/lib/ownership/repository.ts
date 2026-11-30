@@ -303,17 +303,19 @@ export async function getOwnershipNodeStatus(tx: OrgTx, propertyId: string): Pro
   return (await findActiveNode(tx, anchor.anchorId))?.status ?? null;
 }
 
-/** 使用者同意（或反對）謄本個資告知。同交易寫稽核事件。找不到物件回 false。 */
+/** 使用者同意（或反對）謄本個資告知，記錄使用者讀到的版本。同交易寫稽核事件。找不到物件回 false。 */
 export async function recordTranscriptConsent(
   tx: OrgTx,
   propertyId: string,
   partyId: string,
   decision: 'agree' | 'object',
-  source: 'in_app' | 'email_link' = 'in_app',
+  source: 'in_app' | 'email_link',
+  /** 使用者讀到的告知版本。呼叫端已核對是現行版（MIL-262），這裡原樣記錄，不補預設值。 */
+  version: number,
 ): Promise<boolean> {
   const anchor = await lookupAnchor(tx, propertyId);
   if (!anchor) return false;
-  await recordConsent(tx, { notice: TRANSCRIPT_NOTICE, subject: { partyId }, decision, source });
+  await recordConsent(tx, { notice: TRANSCRIPT_NOTICE, version, subject: { partyId }, decision, source });
   return true;
 }
 

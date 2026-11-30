@@ -1,3 +1,4 @@
+import { currentNoticeVersion } from '@/lib/consent';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DELETE as deleteContract } from './[id]/route';
@@ -64,7 +65,7 @@ const BROTHER = [{ row_no: 2, holder_masked: '王○華' }];
 
 const list = (id: string) => listConsents(new NextRequest('http://localhost/x'), ctx(id));
 const notice = (id: string, decision: unknown = 'agree') =>
-  postNotice(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision }) }), ctx(id));
+  postNotice(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision, version: currentNoticeVersion('co_owner_consent_pii') }) }), ctx(id));
 
 interface UploadOptions {
   kind?: string | null;
@@ -135,6 +136,39 @@ describe('列表與告知', () => {
     const recorded = (await auditActions(kit.kit.orgA)).filter((e) => e.action === 'consent.record' && e.payload.notice_type === 'co_owner_consent_pii');
     expect(recorded.map((e) => e.payload.decision)).toEqual(['agree', 'object']);
     expect(JSON.stringify(recorded)).not.toMatch(/@|王/);
+  });
+
+  // MIL-262：同意紀錄記的版本必須等於使用者讀到的版本
+  const noticeWith = (id: string, body: Json) => postNotice(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify(body) }), ctx(id));
+  const current = currentNoticeVersion('co_owner_consent_pii');
+  const consentRows = (orgId: string) =>
+    withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, async (tx) => (await tx.query("SELECT decision, notice_version FROM org.consent_records WHERE notice_type = 'co_owner_consent_pii' ORDER BY recorded_at")).rows);
+
+  it('同意與反對都記錄請求帶的版本', async () => {
+    const { contractId } = await wangDraft();
+    expect((await noticeWith(contractId, { decision: 'agree', version: current })).status).toBe(200);
+    expect((await noticeWith(contractId, { decision: 'object', version: current })).status).toBe(200);
+    expect(await consentRows(kit.kit.orgA)).toEqual([
+      { decision: 'agree', notice_version: current },
+      { decision: 'object', notice_version: current },
+    ]);
+  });
+
+  it.each([
+    ['不帶版本', undefined],
+    ['舊版', current - 1],
+    ['比現行版新的版本', current + 1],
+    ['字串', String(current)],
+  ])('%s：409 notice_stale，不寫同意紀錄與稽核事件', async (_name, version) => {
+    const { contractId } = await wangDraft();
+    for (const decision of ['agree', 'object']) {
+      const res = await noticeWith(contractId, { decision, version });
+      expect(res.status).toBe(409);
+      expect(await json(res)).toMatchObject({ code: 'notice_stale' });
+    }
+    expect(await consentRows(kit.kit.orgA)).toEqual([]);
+    expect((await auditActions(kit.kit.orgA)).filter((e) => e.action === 'consent.record' && e.payload.notice_type === 'co_owner_consent_pii')).toEqual([]);
+    expect((await json(await list(contractId))).data.notice.agreed).toBe(false);
   });
 });
 
