@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { App as AntApp, Alert, Card, Flex, Input, Typography } from 'antd';
+import { App as AntApp, Card, Flex, Input, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
 import { MANDATE_TERMINATE_TEXT } from '@/lib/labels/mandate-end-labels';
 import { parseTerminateReason, TERMINATE_REASON_MAX_LENGTH, TERMINATE_REASON_PRIVACY_HINT } from '@/lib/mandate-terminate-rules';
@@ -25,7 +25,6 @@ export interface TerminateSubmit {
   failure: string | null;
   /** 回 true 代表已終止。 */
   onSubmit: (reason: string) => Promise<boolean>;
-  onDismissFailure: () => void;
 }
 
 /** 終止的狀態與動作。 */
@@ -52,7 +51,7 @@ export function useTerminate(caseId: string): TerminateSubmit {
     }
   };
 
-  return { busy, failure, onSubmit, onDismissFailure: () => setFailure(null) };
+  return { busy, failure, onSubmit };
 }
 
 export default function MandateTerminatePanel({ caseId }: MandateTerminatePanelProps) {
@@ -80,10 +79,10 @@ export function MandateTerminatePanelBody({ submit }: { submit: TerminateSubmit 
     return false;
   };
 
-  const confirm = async () => {
-    if (!parsed.ok) return;
-    // 失敗時不清空輸入。成功後案件已終止，這一區會被頁面重新載入取代
-    await submit.onSubmit(parsed.reason);
+  // 失敗時不清空輸入，視窗維持開啟。成功後案件已終止，這一區會被頁面重新載入取代
+  const confirm = async (): Promise<boolean> => {
+    if (!parsed.ok) return true;
+    return submit.onSubmit(parsed.reason);
   };
 
   const describedBy = [error ? `${fieldId}-error` : null, `${fieldId}-hint`].filter(Boolean).join(' ');
@@ -93,7 +92,6 @@ export function MandateTerminatePanelBody({ submit }: { submit: TerminateSubmit 
       <form className={styles.form} noValidate onSubmit={(e) => e.preventDefault()} aria-label={MANDATE_TERMINATE_TEXT.title}>
         <Flex vertical gap="middle" className={styles.body}>
           <Typography.Text type="secondary">{MANDATE_TERMINATE_TEXT.intro}</Typography.Text>
-          {submit.failure && <Alert type="error" showIcon title={submit.failure} closable onClose={submit.onDismissFailure} />}
           <div className={styles.field}>
             <label htmlFor={fieldId} className={styles.fieldLabel}>
               {MANDATE_TERMINATE_TEXT.reasonLabel}
@@ -129,6 +127,7 @@ export function MandateTerminatePanelBody({ submit }: { submit: TerminateSubmit 
               okText={MANDATE_TERMINATE_TEXT.confirmOk}
               cancelText={MANDATE_TERMINATE_TEXT.confirmCancel}
               loading={submit.busy}
+              error={submit.failure}
               onBeforeOpen={beforeOpen}
               onConfirm={confirm}
             />

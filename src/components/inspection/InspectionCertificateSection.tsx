@@ -25,6 +25,7 @@ import {
 import { certificateViewOf, checkStateOf, currentCertificateOf, practitionerChoiceOf, type CertificateAction, type CheckState } from './certificate-view';
 import CertificateSendPanel, { type OptionsState } from './CertificateSendPanel';
 import ConfirmButton from './ConfirmButton';
+import type { ConfirmResult } from './confirm-outcome';
 import { ExternalCompletionEntry, ExternalCompletionView, externalCompletionDone, externalCompletionEntryKind, useExternalCompletion, type ExternalCompletionState } from './ExternalCompletion';
 import styles from './inspection.module.css';
 
@@ -51,9 +52,10 @@ export type CertificateLoad = { status: 'loading' } | { status: 'unavailable' } 
 export type CertificateBusy = 'generate' | 'send' | 'void' | null;
 
 export interface CertificateSectionActions {
-  onGenerate: () => void | Promise<void>;
-  onSend: () => void | Promise<void>;
-  onVoid: () => void | Promise<void>;
+  onGenerate: () => unknown;
+  /** 送簽與作廢在確認視窗內執行。回 false 代表失敗，視窗維持開啟並顯示 dialogFailure。 */
+  onSend: () => ConfirmResult | Promise<ConfirmResult>;
+  onVoid: () => ConfirmResult | Promise<ConfirmResult>;
   onDismissFailure: () => void;
 }
 
@@ -79,7 +81,9 @@ export default function InspectionCertificateSection(props: InspectionCertificat
   const { message } = AntApp.useApp();
   const [load, setLoad] = useState<CertificateLoad>({ status: 'loading' });
   const [busy, setBusy] = useState<CertificateBusy>(null);
+  // 產出失敗顯示在頁面上。送簽與作廢失敗顯示在它們的確認視窗內，兩處不重複
   const [failure, setFailure] = useState<string | null>(null);
+  const [dialogFailure, setDialogFailure] = useState<string | null>(null);
   const [assignments, setAssignments] = useState<{ certId: string; list: PractitionerAssignmentInput[] }>({ certId: '', list: [] });
   const [optionsState, setOptionsState] = useState<{ certId: string; value: OptionsState } | null>(null);
   const [checkResult, setCheckResult] = useState<{ key: string; value: CheckState } | null>(null);
@@ -132,17 +136,20 @@ export default function InspectionCertificateSection(props: InspectionCertificat
     };
   }, [caseId, inspectionId, certId, choiceKey, checkKey]);
 
-  const run = async (action: Exclude<CertificateBusy, null>, task: () => Promise<{ ok: true; text: string } | { ok: false; message: string }>) => {
+  const run = async (action: Exclude<CertificateBusy, null>, task: () => Promise<{ ok: true; text: string } | { ok: false; message: string }>): Promise<boolean> => {
     setBusy(action);
     setFailure(null);
+    setDialogFailure(null);
     try {
       const outcome = await task();
       if (outcome.ok) {
         message.success(outcome.text);
         await reload();
-      } else {
-        setFailure(outcome.message);
+        return true;
       }
+      if (action === 'generate') setFailure(outcome.message);
+      else setDialogFailure(outcome.message);
+      return false;
     } finally {
       setBusy(null);
     }
@@ -183,13 +190,15 @@ export default function InspectionCertificateSection(props: InspectionCertificat
     onDismissFailure: () => setFailure(null),
   };
 
-  return <InspectionCertificateSectionBody {...props} load={load} busy={busy} failure={failure} send={send} actions={actions} external={external} />;
+  return <InspectionCertificateSectionBody {...props} load={load} busy={busy} failure={failure} dialogFailure={dialogFailure} send={send} actions={actions} external={external} />;
 }
 
 export interface InspectionCertificateSectionBodyProps extends InspectionCertificateSectionProps {
   load: CertificateLoad;
   busy: CertificateBusy;
   failure: string | null;
+  /** 送簽與作廢的失敗原因，顯示在確認視窗內。 */
+  dialogFailure?: string | null;
   send: CertificateSendState | null;
   actions: CertificateSectionActions;
   /** 證明在系統外完成的狀態。不傳時區塊的行為與沒有這個功能時相同。 */
@@ -197,7 +206,7 @@ export interface InspectionCertificateSectionBodyProps extends InspectionCertifi
 }
 
 /** 區塊的畫面。不碰網路，讀到什麼就畫什麼，方便測試。 */
-export function InspectionCertificateSectionBody({ caseId, inspectionId, kind, caseKind, caseState, canWrite, load, busy, failure, send, actions, external }: InspectionCertificateSectionBodyProps) {
+export function InspectionCertificateSectionBody({ caseId, inspectionId, kind, caseKind, caseState, canWrite, load, busy, failure, dialogFailure = null, send, actions, external }: InspectionCertificateSectionBodyProps) {
   const headingId = `certificate-${inspectionId}-title`;
   const heading = (
     <h3 id={headingId} className="type-section-title">
@@ -266,7 +275,7 @@ export function InspectionCertificateSectionBody({ caseId, inspectionId, kind, c
       {model.actions.length > 0 && (
         <Flex wrap align="center" gap="small">
           {model.actions.map((item) => (
-            <CertificateActionButton key={item.id} action={item} busy={busy} caseId={caseId} inspectionId={inspectionId} certificateId={certificate?.id ?? null} actions={actions} />
+            <CertificateActionButton key={item.id} action={item} busy={busy} caseId={caseId} inspectionId={inspectionId} certificateId={certificate?.id ?? null} actions={actions} dialogFailure={dialogFailure} />
           ))}
         </Flex>
       )}
@@ -287,9 +296,10 @@ interface ActionButtonProps {
   inspectionId: string;
   certificateId: string | null;
   actions: CertificateSectionActions;
+  dialogFailure: string | null;
 }
 
-function CertificateActionButton({ action, busy, caseId, inspectionId, certificateId, actions }: ActionButtonProps) {
+function CertificateActionButton({ action, busy, caseId, inspectionId, certificateId, actions, dialogFailure }: ActionButtonProps) {
   const disabled = !action.enabled || (busy !== null && busy !== actionBusy(action.id));
   switch (action.id) {
     case 'generate':
@@ -309,6 +319,7 @@ function CertificateActionButton({ action, busy, caseId, inspectionId, certifica
           okText={CERTIFICATE_TEXT.sendConfirmOk}
           cancelText={CERTIFICATE_TEXT.keep}
           loading={busy === 'send'}
+          error={dialogFailure}
           disabled={disabled}
           onConfirm={actions.onSend}
         />
@@ -324,6 +335,7 @@ function CertificateActionButton({ action, busy, caseId, inspectionId, certifica
           okText={withdraw ? CERTIFICATE_TEXT.withdrawConfirmOk : CERTIFICATE_TEXT.discardConfirmOk}
           cancelText={CERTIFICATE_TEXT.keep}
           loading={busy === 'void'}
+          error={dialogFailure}
           disabled={disabled}
           danger
           onConfirm={actions.onVoid}

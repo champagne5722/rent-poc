@@ -54,7 +54,7 @@ export function ownership(id: string, step: RegistrationStep, overrides: Partial
     submission_count: 0,
     has_key: true,
     can_submit: step !== 'under_review',
-    consent: { notice_type: 'transcript', version: 1, title: '謄本與身分證件的個資告知', text: '個資告知全文', agreed: true },
+    consent: { notice_type: 'transcript', version: 1, title: '謄本個資告知', text: '個資告知全文', agreed: true },
     ...overrides,
   };
 }

@@ -238,7 +238,7 @@ export interface PropertyOwnership {
   has_key: boolean;
   /** 能送出謄本：有建號、物件未封存，而且沒有節點或節點驗證失敗。 */
   can_submit: boolean;
-  /** 謄本與身分證件個資告知。agreed 為 true 才能開啟上傳頁。 */
+  /** 謄本個資告知。agreed 為 true 才能開啟上傳頁。 */
   consent: { notice_type: string; version: number; title: string; text: string; agreed: boolean };
 }
 

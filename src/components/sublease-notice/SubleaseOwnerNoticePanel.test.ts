@@ -14,7 +14,7 @@ import { SubleaseOwnerNoticePanelBody, type NoticeLoad, type ResendState } from 
 vi.mock('../inspection/ConfirmButton', async () => {
   const { createElement: h } = await import('react');
   return {
-    default: (props: { label: string; title: string; body: string; okText: string; cancelText: string; disabled?: boolean; loading: boolean }) =>
+    default: (props: { label: string; title: string; body: string; okText: string; cancelText: string; disabled?: boolean; loading: boolean; error?: string | null }) =>
       h(
         'button',
         {
@@ -26,6 +26,7 @@ vi.mock('../inspection/ConfirmButton', async () => {
           'data-cancel': props.cancelText,
           'data-disabled': String(props.disabled === true),
           'data-loading': String(props.loading),
+          'data-error': props.error ?? '',
         },
         props.label,
       ),
@@ -55,7 +56,7 @@ const data = (over: Partial<SubleaseOwnerNoticeStatus> = {}): SubleaseOwnerNotic
   ...over,
 });
 
-const idle: ResendState = { busy: false, failure: null, onResend: async () => undefined, onDismissFailure: () => undefined };
+const idle: ResendState = { busy: false, failure: null, onResend: async () => true };
 const idleRecord: RecordState = { busy: false, failure: null, onSubmit: async () => true, onDismissFailure: () => undefined };
 
 function render(load: NoticeLoad, options: { canSend?: boolean; canRecord?: boolean; resend?: Partial<ResendState>; today?: string } = {}): string {
@@ -196,10 +197,10 @@ describe('補寄的狀態', () => {
     expect(render(ready(), { resend: { busy: true } })).toContain('data-loading="true"');
   });
 
-  it('被限流（429）：顯示固定文字，可關閉', () => {
+  it('被限流（429）：固定文字傳給確認視窗，頁面上不重複顯示', () => {
     const html = render(ready(), { resend: { failure: '24 小時內最多補寄 3 次，已達上限，請稍後再試。' } });
-    expect(html).toContain('24 小時內最多補寄 3 次，已達上限，請稍後再試。');
-    expect(html).toContain('ant-alert-error');
+    expect(html).toContain('data-error="24 小時內最多補寄 3 次，已達上限，請稍後再試。"');
+    expect(html).not.toContain('ant-alert-error');
   });
 });
 

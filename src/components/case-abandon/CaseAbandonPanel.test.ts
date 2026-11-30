@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('../inspection/ConfirmButton', () => ({
-  default: (props: { label: string; title: string; body: string; okText: string; cancelText: string; danger?: boolean; loading: boolean }) =>
+  default: (props: { label: string; title: string; body: string; okText: string; cancelText: string; danger?: boolean; loading: boolean; error?: string | null }) =>
     createElement(
       'button',
       {
@@ -26,12 +26,13 @@ vi.mock('../inspection/ConfirmButton', () => ({
         'data-ok': props.okText,
         'data-danger': String(props.danger === true),
         'data-loading': String(props.loading),
+        'data-error': props.error ?? '',
       },
       props.label,
     ),
 }));
 
-const idle: AbandonSubmit = { busy: false, failure: null, onSubmit: async () => true, onDismissFailure: () => undefined };
+const idle: AbandonSubmit = { busy: false, failure: null, onSubmit: async () => true };
 
 function render(view: NonNullable<AbandonView>, patch: Partial<AbandonSubmit> = {}): string {
   return renderToStaticMarkup(createElement(AntApp, null, createElement(CaseAbandonPanelBody, { view, submit: { ...idle, ...patch } })));
@@ -64,9 +65,10 @@ describe('草稿', () => {
     expect(html).toContain('data-loading="false"');
   });
 
-  it('失敗：顯示固定文字', () => {
+  it('失敗：固定文字傳給確認視窗，頁面上不重複顯示', () => {
     const failed = render({ mode: 'abandon' }, { failure: '放棄失敗，請稍後再試。' });
-    expect(failed).toContain('放棄失敗，請稍後再試。');
+    expect(failed).toContain('data-error="放棄失敗，請稍後再試。"');
+    expect(failed).not.toContain('role="alert"');
     expect(html).not.toContain('放棄失敗');
   });
 });

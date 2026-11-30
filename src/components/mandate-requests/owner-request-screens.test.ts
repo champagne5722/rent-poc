@@ -137,7 +137,7 @@ describe('謄本上傳的入口（重用物件頁的謄本區塊）', () => {
 
   it('代填資料還沒確認時，仍有同意與不同意的按鈕，按鈕至少 44 px 高', () => {
     const html = renderFlow(
-      ownerRequest({ progress: 'not_confirmed', consent_notice: { notice_type: 'transcript_id_pii', version: 1, title: '謄本與身分證件個資告知', text: '告知全文' } }),
+      ownerRequest({ progress: 'not_confirmed', consent_notice: { notice_type: 'transcript_id_pii', version: 3, title: '謄本個資告知', text: '告知全文' } }),
       options({}),
     );
     expect(html).toContain('同意並確認資料');

@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('../inspection/ConfirmButton', () => ({
-  default: (props: { label: string; title: string; body: string; okText: string; cancelText: string; danger?: boolean; loading: boolean }) =>
+  default: (props: { label: string; title: string; body: string; okText: string; cancelText: string; danger?: boolean; loading: boolean; error?: string | null }) =>
     createElement(
       'button',
       {
@@ -26,12 +26,13 @@ vi.mock('../inspection/ConfirmButton', () => ({
         'data-ok': props.okText,
         'data-danger': String(props.danger === true),
         'data-loading': String(props.loading),
+        'data-error': props.error ?? '',
       },
       props.label,
     ),
 }));
 
-const idle: ReleaseSubmit = { busy: false, failure: null, onSubmit: async () => true, onDismissFailure: () => undefined };
+const idle: ReleaseSubmit = { busy: false, failure: null, onSubmit: async () => true };
 
 function render(view: NonNullable<ReleaseView>, patch: Partial<ReleaseSubmit> = {}): string {
   return renderToStaticMarkup(createElement(AntApp, null, createElement(CaseReleasePanelBody, { view, submit: { ...idle, ...patch } })));
@@ -63,9 +64,9 @@ describe('包租案件的屋主頁（MIL-257）', () => {
     expect(html).not.toContain('<button');
   });
 
-  it('失敗文字照樣顯示', () => {
+  it('失敗文字傳給確認視窗', () => {
     const html = render({ mode: 'owner_master_lease', blocked: null }, { failure: '這個物件還有進行中的轉租案件。請等業者處理轉租案件後再結束。' });
-    expect(html).toContain('請等業者處理轉租案件後再結束');
+    expect(html).toContain('data-error="這個物件還有進行中的轉租案件。請等業者處理轉租案件後再結束。"');
   });
 });
 
@@ -115,10 +116,10 @@ describe('主辦組織頁', () => {
 });
 
 describe('結束失敗', () => {
-  it('顯示固定文字，說明與按鈕仍在', () => {
+  it('固定文字傳給確認視窗，頁面上不重複顯示，說明與按鈕仍在', () => {
     const html = render({ mode: 'owner' }, { failure: '委託仍然有效，由業者照常處理。' });
-    expect(html).toContain('委託仍然有效，由業者照常處理。');
-    expect(html).toContain('role="alert"');
+    expect(html).toContain('data-error="委託仍然有效，由業者照常處理。"');
+    expect(html).not.toContain('role="alert"');
     expect(html).toContain('data-confirm="true"');
   });
 

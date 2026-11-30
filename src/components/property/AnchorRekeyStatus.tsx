@@ -16,7 +16,7 @@ import styles from './AnchorRekeyStatus.module.css';
 // 物件頁建號區塊的修正建號狀態（MIL-219 畫面段，ADR-0031）。只給已成立物件的申請人。
 // 狀態：審核中（還沒補傳新謄本時提示補傳並提供上傳，補傳之後顯示檔名並能換檔）、已核准（顯示新的建號）、已駁回（顯示原因，能再送一次修正）。
 // 審核中不能再送第二筆修正：這個元件不放送出修正的按鈕，AnchorPanel 依 rekeyApplicantView 決定。
-// 補傳新謄本必須先同意謄本與身分證件個資告知（API 回 403 consent_required）。同意用既有的 ownership/consent route。
+// 補傳新謄本必須先同意謄本個資告知（API 回 403 consent_required）。同意用既有的 ownership/consent route。
 // 文字不提到任何別人，也不說明新建號有沒有人持有（ADR-0028 決議 1）。駁回原因是營運者寫的文字，照原樣顯示。
 // 狀態、文字與流程的判斷在 lib/ownership/rekey-display.ts 與 rekey-flow.ts。
 

@@ -32,7 +32,7 @@ const state = (over: Partial<PropertyAnchorRekey>): PropertyAnchorRekey => ({
   ...over,
 });
 
-const consent = (agreed: boolean): PropertyOwnership['consent'] => ({ notice_type: 'transcript', version: 1, title: '謄本與身分證件的個資告知', text: '個資告知全文', agreed });
+const consent = (agreed: boolean): PropertyOwnership['consent'] => ({ notice_type: 'transcript', version: 1, title: '謄本個資告知', text: '個資告知全文', agreed });
 
 const pendingNoTranscript = state({ status: 'pending', claimed_key: CLAIMED, message: REKEY_NEEDS_TRANSCRIPT_MESSAGE });
 const pendingWithTranscript = state({ status: 'pending', claimed_key: CLAIMED, has_transcript: true, transcript_file_name: '新謄本.pdf' });

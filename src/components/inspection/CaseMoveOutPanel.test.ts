@@ -92,7 +92,7 @@ function view(state: MoveOutState, extra: Partial<InspectionView> = {}): Inspect
   };
 }
 
-const lifecycle = { busy: null, failure: null, onStart: () => undefined, onCancel: () => undefined, onDismissFailure: () => undefined } as const;
+const lifecycle = { busy: null, failure: null, onStart: async () => true, onCancel: async () => true } as const;
 
 function render(load: PanelLoad, props: Partial<MoveOutPanelBodyProps> = {}): string {
   const base: MoveOutPanelBodyProps = {
@@ -162,9 +162,10 @@ describe('發起退租', () => {
     expect(has(html, MOVE_OUT_TEXT.startButton)).toBe(false);
   });
 
-  it('發起失敗：顯示原因', () => {
+  it('發起失敗：原因只顯示在確認視窗內（視窗關著時頁面上不重複），按鈕仍在', () => {
     const html = render(ready([]), { caseState: 'active', lifecycle: { ...lifecycle, failure: '案件必須在生效中，才能發起退租。請重新整理頁面。' } });
-    expect(html).toContain('才能發起退租');
+    expect(html).not.toContain('才能發起退租');
+    expect(has(html, MOVE_OUT_TEXT.startButton)).toBe(true);
   });
 
   it('案件還沒生效：不顯示按鈕，說明生效後才能發起', () => {

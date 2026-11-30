@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('../inspection/ConfirmButton', () => ({
-  default: (props: { label: string; title: string; body: string; okText: string; cancelText: string; danger?: boolean; loading: boolean; onBeforeOpen?: () => boolean }) =>
+  default: (props: { label: string; title: string; body: string; okText: string; cancelText: string; danger?: boolean; loading: boolean; error?: string | null; onBeforeOpen?: () => boolean }) =>
     createElement(
       'button',
       {
@@ -27,13 +27,14 @@ vi.mock('../inspection/ConfirmButton', () => ({
         'data-cancel': props.cancelText,
         'data-danger': String(props.danger === true),
         'data-loading': String(props.loading),
+        'data-error': props.error ?? '',
         'data-guarded': String(typeof props.onBeforeOpen === 'function'),
       },
       props.label,
     ),
 }));
 
-const idle: TerminateSubmit = { busy: false, failure: null, onSubmit: async () => true, onDismissFailure: () => undefined };
+const idle: TerminateSubmit = { busy: false, failure: null, onSubmit: async () => true };
 
 function render(patch: Partial<TerminateSubmit> = {}): string {
   return renderToStaticMarkup(createElement(AntApp, null, createElement(MandateTerminatePanelBody, { submit: { ...idle, ...patch } })));
@@ -98,11 +99,11 @@ describe('終止委託區段', () => {
 });
 
 describe('終止失敗', () => {
-  it('顯示固定文字，原因欄仍在（輸入不清空）', () => {
+  it('固定文字傳給確認視窗，頁面上不重複顯示，原因欄仍在（輸入不清空）', () => {
     const html = render({ failure: '案件不在生效中，不能終止。請重新整理頁面確認案件狀態。' });
-    expect(html).toContain('案件不在生效中，不能終止');
+    expect(html).toContain('data-error="案件不在生效中，不能終止。請重新整理頁面確認案件狀態。"');
     expect(html).toContain('name="reason"');
-    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('role="alert"');
   });
 
   it('處理中：確認鈕是載入狀態', () => {

@@ -130,17 +130,18 @@ function ConfirmAction({ caseId, view, kindLabel, onChanged }: { caseId: string;
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const onConfirm = async () => {
+  const onConfirm = async (): Promise<boolean> => {
     setBusy(true);
     setFailure(null);
     try {
       const result = await confirmInspection(caseId, view.record.id);
       if (!result.ok) {
         setFailure(result.message);
-        return;
+        return false;
       }
       message.success(result.data.completed ? TENANT_INSPECTION_TEXT.confirmDoneAllDone : TENANT_INSPECTION_TEXT.confirmDone);
       await onChanged();
+      return true;
     } finally {
       setBusy(false);
     }
@@ -150,7 +151,6 @@ function ConfirmAction({ caseId, view, kindLabel, onChanged }: { caseId: string;
     <Flex vertical gap="small" className={styles.confirm}>
       <h3 className="type-section-title">{TENANT_INSPECTION_TEXT.confirmTitle(kindLabel)}</h3>
       <Typography.Text type="secondary">{TENANT_INSPECTION_TEXT.confirmHint}</Typography.Text>
-      {failure && <Alert type="error" showIcon title={failure} closable onClose={() => setFailure(null)} />}
       <div>
         <ConfirmButton
           type="primary"
@@ -160,6 +160,7 @@ function ConfirmAction({ caseId, view, kindLabel, onChanged }: { caseId: string;
           okText={TENANT_INSPECTION_TEXT.confirmOk}
           cancelText={TENANT_INSPECTION_TEXT.confirmCancel}
           loading={busy}
+          error={failure}
           onConfirm={onConfirm}
         />
       </div>

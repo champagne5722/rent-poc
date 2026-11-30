@@ -121,7 +121,7 @@ describe('sendRekeyTranscript：補傳新謄本', () => {
 
   it('失敗的回應依 API 的 code 分類', async () => {
     const cases: Array<[number, Record<string, unknown>, string]> = [
-      [403, { code: 'consent_required', error: '請先閱讀並同意謄本與身分證件個資告知' }, 'consent_required'],
+      [403, { code: 'consent_required', error: '請先閱讀並同意謄本個資告知' }, 'consent_required'],
       [409, { code: 'no_open_request', error: '沒有等待審核的修正建號' }, 'no_open_request'],
       [409, { code: 'not_verified', error: '物件目前不能修正建號' }, 'not_verified'],
       [409, { code: 'archived', error: '物件已封存' }, 'archived'],

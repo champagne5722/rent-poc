@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { currentNotice, NOTICE_CATALOG } from '@/lib/consent/notices';
 import { requestContext } from '@/lib/current-request-context';
 import { getFileStore } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     case 'archived':
       return jsonError(409, '物件已封存，不能補傳謄本', 'archived');
     case 'consent_required':
-      return jsonError(403, '請先閱讀並同意謄本與身分證件個資告知', 'consent_required');
+      return jsonError(403, `請先閱讀並同意${currentNotice(NOTICE_CATALOG, 'transcript_id_pii').title}`, 'consent_required');
     case 'no_open_request':
       return jsonError(409, '這個物件沒有等待審核的修正建號，請先送出修正', 'no_open_request');
     case 'not_verified':

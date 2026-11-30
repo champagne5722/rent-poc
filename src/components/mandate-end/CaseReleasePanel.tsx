@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { App as AntApp, Alert, Card, Flex, Tag, Typography } from 'antd';
+import { App as AntApp, Card, Flex, Tag, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
 import { CASE_RELEASE_TEXT } from '@/lib/labels/mandate-end-labels';
 import type { ReleaseView } from '@/lib/mandate-end-view';
@@ -26,8 +26,8 @@ export interface ReleaseSubmit {
   busy: boolean;
   /** 上一次結束失敗的固定文字。沒有失敗是 null。 */
   failure: string | null;
+  /** 回 false 代表失敗，確認視窗維持開啟並顯示 failure。 */
   onSubmit: () => Promise<boolean>;
-  onDismissFailure: () => void;
 }
 
 export function useRelease(caseId: string): ReleaseSubmit {
@@ -53,7 +53,7 @@ export function useRelease(caseId: string): ReleaseSubmit {
     }
   };
 
-  return { busy, failure, onSubmit, onDismissFailure: () => setFailure(null) };
+  return { busy, failure, onSubmit };
 }
 
 export default function CaseReleasePanel({ caseId, view }: CaseReleasePanelProps) {
@@ -79,7 +79,6 @@ export function CaseReleasePanelBody({ view, submit }: { view: NonNullable<Relea
       extra={view.mode === 'host' ? <Tag color="warning">{CASE_RELEASE_TEXT.hostBadge}</Tag> : undefined}
     >
       <Flex vertical gap="middle" className={styles.body}>
-        {submit.failure && <Alert type="error" showIcon title={submit.failure} closable onClose={submit.onDismissFailure} />}
         {view.mode === 'owner_master_lease' ? (
           <Typography.Text>{masterLeaseLine(view.blocked)}</Typography.Text>
         ) : view.mode === 'owner' ? (
@@ -118,9 +117,8 @@ export function CaseReleasePanelBody({ view, submit }: { view: NonNullable<Relea
               okText={CASE_RELEASE_TEXT.confirmOk}
               cancelText={CASE_RELEASE_TEXT.confirmCancel}
               loading={submit.busy}
-              onConfirm={async () => {
-                await submit.onSubmit();
-              }}
+              error={submit.failure}
+              onConfirm={submit.onSubmit}
             />
           </div>
         )}

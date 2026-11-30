@@ -10,7 +10,7 @@ import { propertyNotFound } from '@/lib/properties/not-found';
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * 記錄謄本與身分證件個資告知的同意或反對（MIL-201，ADR-0026 決議 8，P0-08 AC9）。body：{ decision: 'agree' | 'object', version: 整數 }。
+ * 記錄謄本個資告知的同意或反對（MIL-201，ADR-0026 決議 8，P0-08 AC9）。body：{ decision: 'agree' | 'object', version: 整數 }。
  * version 是使用者讀到的告知版本（GET .../ownership 的 consent.version）。不帶或不是現行版回 409 notice_stale，不寫任何紀錄（MIL-262）。
  * 以 recordConsent 記錄，對象是目前的使用者，同交易寫稽核事件。同意後 GET .../ownership 的 consent.agreed 為 true，才能開啟上傳頁。
  * 回應是更新後的所有權文件狀態（PropertyOwnership）。

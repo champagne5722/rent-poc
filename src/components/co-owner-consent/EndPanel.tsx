@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { endDoneText, postEnd, validateEndFormValues, type DeskFailure, type EndFormField } from '@/lib/co-owner-consent/desk-view';
 import { END_REASONS, END_REASON_LABELS, type EndReason } from '@/lib/co-owner-consent/review';
 import shared from '../ownership/shared.module.css';
-import ConfirmModal from './ConfirmModal';
+import { ConfirmDialog } from '../inspection/ConfirmButton';
 
 // 記錄撤回同意（MIL-227 畫面段甲）。只在已通過而且還沒失效的同意書顯示。
 // 營運者依當事人的通知記錄：原因兩選一，加上當事人通知平台的日期（不得晚於今天，臺北時間）。
@@ -89,13 +89,16 @@ export default function EndPanel({ itemId, today }: { itemId: string; today: str
           <Button htmlType="submit">記錄撤回同意</Button>
         </Form.Item>
       </Form>
-      <ConfirmModal
+      <ConfirmDialog
         open={pending !== null}
         title="確認記錄撤回同意"
         body={`記錄後不能還原。原因：${pending ? END_REASON_LABELS[pending.reason] : ''}。當事人通知平台的日期：${pending?.requested_on ?? ''}。`}
         okText="確認記錄"
+        cancelText="返回修改"
         busy={busy}
         error={modalError}
+        lockWhileBusy
+        maskClosable={false}
         onOk={() => void confirmNow()}
         onCancel={() => !busy && setPending(null)}
       />

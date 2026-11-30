@@ -165,9 +165,9 @@ describe('被擋下與失敗', () => {
     expect(html).toContain('value="2026-11-29"');
   });
 
-  it('其他錯誤顯示固定文字，表單仍在', () => {
+  it('其他錯誤只顯示在確認視窗內，頁面上不重複，表單仍在', () => {
     const html = render(ready, { submit: { ...noSubmit, failure: '案件目前不在結算中，不能記錄。請重新整理頁面確認案件狀態。' } });
-    expect(html).toContain('案件目前不在結算中');
+    expect(html).not.toContain('案件目前不在結算中');
     expect(html).toContain('<form');
     expect(html).not.toContain(SETTLEMENT_TEXT.subleasesTitle);
   });
