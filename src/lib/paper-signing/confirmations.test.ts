@@ -89,9 +89,10 @@ describe('紙本簽署登記的守門', () => {
     await expect(
       inOrg(task.orgId, async (tx) => {
         const taskId = newUlid();
+        // 合約編號每次都取新的 ULID。曾經把 task.contractId 的末碼改成 0，末碼剛好是 0 時會與 newPaperTask 建的任務撞 (org_id, subject_type, subject_id) 唯一鍵，約 1/32 機率。
         await tx.query(
           `INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id) VALUES ($1, $2, 'mock', $3, 'contract', $4)`,
-          [taskId, task.orgId, newUlid(), task.contractId.replace(/.$/, '0')],
+          [taskId, task.orgId, newUlid(), newUlid()],
         );
         await tx.query(
           `INSERT INTO org.paper_signings (id, org_id, sign_task_id, signed_on, declared_scan_complete, declared_counterparty_informed, declared_authorized,
