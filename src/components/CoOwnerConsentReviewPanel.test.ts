@@ -31,6 +31,8 @@ const header = (over: Partial<CoOwnerReviewHeader> = {}): CoOwnerReviewHeader =>
 const preview = (over: Partial<CoOwnerPreview> = {}): CoOwnerPreview => ({
   consentId: ITEM,
   contractId: 'C1',
+  requestId: null,
+  rentalUnitId: null,
   kind: 'consent_letter',
   seq: 2,
   uploadedAt: '2026-11-20T01:00:00.000Z',

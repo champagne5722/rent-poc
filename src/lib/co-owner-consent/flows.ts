@@ -3,12 +3,17 @@ import { withTx } from '../pg/database';
 import type { CoOwnerConsentView } from '../types';
 import {
   listConsents,
+  listRequestConsents,
   newConsentId,
   openConsentFile,
+  precheckRequestUpload,
   precheckUpload,
   registerConsent,
+  registerRequestConsent,
   withdrawConsent,
+  type PrecheckProblem,
   type RegisterOutcome,
+  type RequestPrecheckProblem,
   type StoredConsentFile,
 } from './repository';
 import {
@@ -40,6 +45,12 @@ export interface ConsentActor {
   partyId: string;
 }
 
+/**
+ * 上傳的目標（MIL-227 資料段二丙）：屋主自己的租賃合約，或業者主辦的申請加租賃單位。
+ * 撤下與讀原檔以同意書 ID 為鍵，不分目標。
+ */
+export type ConsentTarget = { kind: 'contract'; contractId: string } | { kind: 'request'; requestId: string; unitId: string };
+
 export interface UploadInput {
   kind: unknown;
   /** 表單欄位 covered_rows 的原始字串：[{"row_no":2,"holder_masked":"王○華"}]。 */
@@ -52,6 +63,8 @@ export type UploadFlowResult =
   | { status: 'invalid'; field: 'kind' | 'covered_rows' | 'file'; message: string; code?: CoveredRowsProblem | 'file_empty' | 'file_too_large' | 'file_bad_type' }
   | { status: 'not_found' }
   | { status: 'not_draft' }
+  /** 申請目標：申請不是已接受，或合約已送出。 */
+  | { status: 'not_open' }
   | { status: 'consent_required' }
   | { status: 'pending_exists' }
   | { status: 'not_owner' }
@@ -60,7 +73,9 @@ export type UploadFlowResult =
 
 const FILE_CODES = { empty: 'file_empty', too_large: 'file_too_large', bad_type: 'file_bad_type' } as const;
 
-export async function uploadConsentFlow(actor: ConsentActor, contractId: string, input: UploadInput, deps: ConsentFlowDeps): Promise<UploadFlowResult> {
+export async function uploadConsentFlow(actor: ConsentActor, target: string | ConsentTarget, input: UploadInput, deps: ConsentFlowDeps): Promise<UploadFlowResult> {
+  // 字串是合約 ID（資料段一的呼叫方式）
+  const to: ConsentTarget = typeof target === 'string' ? { kind: 'contract', contractId: target } : target;
   if (!isConsentKind(input.kind)) return { status: 'invalid', field: 'kind', message: 'kind 必須是 consent_letter 或 management_agreement' };
   const covered = parseCoveredSelection(input.coveredRows);
   if (covered === null) return { status: 'invalid', field: 'covered_rows', message: COVERED_ROWS_MESSAGES.malformed, code: 'malformed' };
@@ -69,7 +84,9 @@ export async function uploadConsentFlow(actor: ConsentActor, contractId: string,
   if (!file.ok) return { status: 'invalid', field: 'file', message: CONSENT_FILE_MESSAGES[file.problem], code: FILE_CODES[file.problem] };
 
   const ctx = { kind: 'org', orgId: actor.orgId, partyId: actor.partyId } as const;
-  const pre = await withTx(ctx, (tx) => precheckUpload(tx, contractId, actor.partyId));
+  const pre = await withTx(ctx, async (tx): Promise<{ ok: true } | { ok: false; problem: PrecheckProblem | RequestPrecheckProblem }> =>
+    to.kind === 'contract' ? precheckUpload(tx, to.contractId, actor.partyId) : precheckRequestUpload(tx, to.requestId, to.unitId, actor.partyId),
+  );
   if (!pre.ok) return { status: pre.problem };
 
   const id = newConsentId();
@@ -86,9 +103,14 @@ export async function uploadConsentFlow(actor: ConsentActor, contractId: string,
 
   try {
     const result = await withTx(ctx, async (tx) => {
-      const registered = await registerConsent(tx, contractId, input.kind as 'consent_letter' | 'management_agreement', covered, stored);
+      const kind = input.kind as 'consent_letter' | 'management_agreement';
+      const registered =
+        to.kind === 'contract'
+          ? await registerConsent(tx, to.contractId, kind, covered, stored)
+          : await registerRequestConsent(tx, to.requestId, to.unitId, kind, covered, stored);
       if (registered.outcome !== 'registered') return { registered, consent: null };
-      const consent = (await listConsents(tx, contractId)).find((c) => c.id === id) ?? null;
+      const listed = to.kind === 'contract' ? await listConsents(tx, to.contractId) : await listRequestConsents(tx, to.requestId, to.unitId);
+      const consent = listed.find((c) => c.id === id) ?? null;
       return { registered, consent };
     });
     if (result.registered.outcome === 'registered' && result.consent) return { status: 'registered', consent: result.consent };
