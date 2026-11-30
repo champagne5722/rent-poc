@@ -1,0 +1,65 @@
+/* 審核台的修正建號項目（MIL-219 畫面段）。只放 antd 排不出來的版面，尺寸與顏色引用 DESIGN.md 的 CSS 變數。 */
+
+/* 現在的建號與申請的新建號並排。窄於 lg 時改成上下排 */
+.compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 992px) {
+  .compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 核准的兩個比對勾選，與下方按鈕保持同一個間距 */
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-block-end: var(--space-md);
+}
+
+.hint {
+  margin-block: 0 var(--space-md);
+}
+
+/* 確認視窗 */
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-inline-size: 0;
+}
+
+.confirmLines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+}
+
+/* 駁回原因原文。申請人會讀到一模一樣的文字 */
+.reasonQuote {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+  overflow-wrap: anywhere;
+}
+
+.reasonLabel {
+  margin: 0;
+  color: var(--color-ink-muted);
+}
+
+.error {
+  margin: 0;
+}

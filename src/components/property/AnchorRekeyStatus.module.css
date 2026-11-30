@@ -1,0 +1,12 @@
+/* 物件頁建號區塊的修正建號狀態（MIL-219 畫面段）。只放 antd 排不出來的版面，尺寸引用 DESIGN.md 的 CSS 變數。 */
+
+/* 個資告知本文帶換行，照原樣顯示 */
+.noticeText {
+  white-space: pre-line;
+}
+
+/* 駁回原因原文。營運者寫的文字，照原樣顯示 */
+.reason {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

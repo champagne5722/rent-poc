@@ -68,7 +68,7 @@ function BasicPanel({ property }: Pick<PropertyDetailData, 'property'>) {
   );
 }
 
-function PropertyDetailInner({ property, units, ownership, roster, cases, availableCaseKinds }: PropertyDetailData) {
+function PropertyDetailInner({ property, units, ownership, roster, cases, availableCaseKinds, rekey }: PropertyDetailData) {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [subletOpen, setSubletOpen] = useState(false);
@@ -166,7 +166,7 @@ function PropertyDetailInner({ property, units, ownership, roster, cases, availa
               label: '建號與核對',
               children: (
                 <Flex vertical gap="large">
-                  <AnchorPanel property={property} onChanged={reload} readOnly={ownershipChanged} />
+                  <AnchorPanel property={property} onChanged={reload} readOnly={ownershipChanged} rekey={rekey ?? null} consent={ownership.consent} />
                   <OwnershipPanel ownership={ownership} archived={archived} ownershipChanged={ownershipChanged} onChanged={reload} />
                 </Flex>
               ),
