@@ -8,7 +8,7 @@ import type { BusinessType } from './cases/transitions';
 import { CASE_RELEASE_TEXT, RELEASE_ACTION_LABEL } from './labels/mandate-end-labels';
 import type { MasterLeaseReleaseFlag } from './mandate-end-view';
 import { statusPresentation, type StatusTone } from './status-presentation';
-import { CASE_TAB, type CaseTabKey } from './case-detail-tabs';
+import { CASE_TAB, CASE_TAB_LABEL, type CaseTabKey } from './case-detail-tabs';
 
 export interface CaseNextStepInput {
   state: CaseState;
@@ -139,17 +139,17 @@ function activeHostStep(caseKind: StatutoryCaseKind | undefined, canTerminateMan
     case 'management':
       // 「終止委託」區段只給有權限的人。沒有權限的成員找不到區段，說明不提它
       return canTerminateMandate
-        ? withTab(step('委託進行中', '要終止委託時，到「概況」頁籤最下方的「終止委託」。', true), CASE_TAB.overview)
+        ? withTab(step('委託進行中', `要終止委託時，到「${CASE_TAB_LABEL.overview}」頁籤最下方的「終止委託」。`, true), CASE_TAB.overview)
         : step('委託進行中', '沒有待辦事項。', true);
     case 'lease':
     case 'master_lease':
     case 'sublease':
       return withTab(
-        step('租期進行中', canOperate ? '要退租時，到「點交與修繕」頁籤按「發起退租」。' : '修繕與點交紀錄，在「點交與修繕」頁籤查看。', true),
+        step('租期進行中', canOperate ? `要退租時，到「${CASE_TAB_LABEL.handoverLease}」頁籤按「發起退租」。` : `修繕與點交紀錄，在「${CASE_TAB_LABEL.handoverLease}」頁籤查看。`, true),
         CASE_TAB.handover,
       );
     default:
-      return withTab(step('合約生效中', '修繕與點交紀錄，在「點交與修繕」頁籤處理。', true), CASE_TAB.handover);
+      return withTab(step('合約生效中', `修繕與點交紀錄，在「${CASE_TAB_LABEL.handoverLease}」頁籤處理。`, true), CASE_TAB.handover);
   }
 }
 

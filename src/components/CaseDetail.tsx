@@ -44,6 +44,9 @@ import styles from './CaseDetail.module.css';
 // readOnly 是案件成員的唯讀版本，屋主從資產總覽進入（MIL-94）。主辦組織的管理員與業務人員另有加入共同承租人。
 // 加入成員或更新 email 成功後呼叫 router.refresh()，讓 server component 重新載入資料。
 
+// 加入共同承租人的表單 id：Modal 的送出按鈕用 form 屬性指向它，保留原生的送出按鈕
+const ADD_MEMBER_FORM_ID = 'case-add-member-form';
+
 export interface CaseDetailProps {
   caseId: string;
   detail: CaseDetailData;
@@ -230,19 +233,23 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
           <Modal
             open={addOpen}
             title="加入共同承租人"
-            okText="加入"
-            cancelText="取消"
-            confirmLoading={adding}
-            onOk={() => form.submit()}
             onCancel={() => setAddOpen(false)}
+            footer={
+              <Flex justify="flex-end" gap="small">
+                <Button onClick={() => setAddOpen(false)}>取消</Button>
+                <Button type="primary" htmlType="submit" form={ADD_MEMBER_FORM_ID} loading={adding}>
+                  加入
+                </Button>
+              </Flex>
+            }
             destroyOnHidden
           >
-            <Form form={form} layout="vertical" validateTrigger="onBlur" onFinish={(values) => void addMember(values)}>
+            <Form id={ADD_MEMBER_FORM_ID} form={form} layout="vertical" validateTrigger="onBlur" onFinish={(values) => void addMember(values)}>
               <Form.Item name="name" label="姓名" rules={[{ required: true, message: '請填寫姓名' }]}>
-                <Input />
+                <Input autoComplete="off" />
               </Form.Item>
               <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email', message: '請填寫有效的 email' }]}>
-                <Input />
+                <Input type="email" inputMode="email" autoComplete="off" />
               </Form.Item>
             </Form>
           </Modal>
