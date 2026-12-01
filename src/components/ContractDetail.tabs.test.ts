@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import ContractDetail from '@/components/ContractDetail';
+import ContractDetail, { HISTORY_NOTE } from '@/components/ContractDetail';
 import type { ContractDetailData } from '@/lib/contract-detail-load';
 import type { SignerRecord } from '@/lib/signing-module/sign-task-store';
 import type { SignatureRecordDetail } from '@/lib/signature-records/types';
@@ -138,7 +138,7 @@ function render(status: ContractStatus, tab: string | null, overrides: Partial<C
 
 /** 目前頁籤裡的卡片標題，依畫面順序。「下一步」區塊沒有標題，不算。 */
 function cardTitles(html: string): string[] {
-  return [...html.matchAll(/class="ant-card-head-title"[^>]*>([^<]*)</g)].map((m) => m[1]);
+  return [...html.matchAll(/class="ant-card-head-title"[^>]*>([^<]*)</g)].map((m) => m[1].trim());
 }
 
 const count = (html: string, pattern: RegExp) => (html.match(pattern) ?? []).length;
@@ -266,5 +266,15 @@ describe('合約詳情頁：三個頁籤', () => {
     expect(cardTitles(html)).toEqual(['簽署進度', '簽章紀錄']);
     expect(html).not.toContain('資料留存，只供查看');
     expect(html).toContain('type-section-title');
+  });
+
+  it('合約歷程的說明在標題旁的說明圖示，卡片內文沒有常駐說明段落', () => {
+    const html = render('draft', 'files');
+    expect(HISTORY_NOTE).toBe(
+      '此為活動歷程（只記里程碑事件）。草稿編輯與下載、查看不記錄。法律舉證以點點簽 Audit Trail File 為準（ADR-0007）。',
+    );
+    expect(html).not.toContain('只記里程碑事件');
+    expect(html).toContain('aria-label="合約歷程的說明"');
+    expect(html).toContain('tabindex="0"');
   });
 });
