@@ -8,6 +8,7 @@ import { NOTICE_FIELDS, NOTICE_ITEMS } from '@/lib/management-notice-fixtures';
 import { MANDATOR_CONTACT_STATUS } from '@/lib/labels/management-wizard-labels';
 import type { MandateItem } from '@/lib/mandate-schedule';
 import type { ContractPartyRole, ManagementContractFields } from '@/lib/types';
+import PractitionerAssignmentPanel from '@/components/PractitionerAssignmentPanel';
 import { managementWizardUi } from './ManagementWizardUi';
 
 // 建約精靈第 ② 步與確認頁的委託管理畫面（MIL-212 畫面段甲）。
@@ -292,5 +293,40 @@ describe('雙方卡片的小標題與受託人的提示', () => {
     const html = renderStep('parties', DRAFT, ['party_a', 'party_b']);
     expect(html).toContain('受託人是執業主體，姓名與 Email 由下方選定的當事人簽署人帶入。');
     expect(renderStep('parties', DRAFT, ['party_a'])).not.toContain('由下方選定的當事人簽署人帶入');
+  });
+});
+
+describe('第 2 步的執業人員指派區（委託管理版）', () => {
+  const INTRO = '依簽署序列，這份合約需要執業人員簽章。人選來自自家組織在平台登錄的人員，只列目前可簽章的人。';
+
+  it('「這份合約需要執業人員簽章」原文在「執業人員」欄位的提示，欄位單欄', () => {
+    const slot = createElement(PractitionerAssignmentPanel, {
+      contractType: 'management',
+      options: {
+        available: true,
+        registryKind: 'live',
+        seats: [{ ruleId: 'seat-1', label: '執業人員（租賃住宅管理人員）', partyRole: 'party_b', licenseKind: 'management', entities: [] }],
+      },
+      assignments: [],
+      onChange: () => undefined,
+      onPartySigner: () => undefined,
+      compact: true,
+    });
+    const Wrapper = () => {
+      const [form] = Form.useForm();
+      return createElement(managementWizardUi.PartiesStep, {
+        form,
+        fields: DRAFT,
+        labels: partyLabels('management'),
+        lockedPartyRoles: ['party_a'],
+        practitionerSlot: slot,
+        onFieldsChange: () => undefined,
+        onDirty: () => undefined,
+        mandateItems: [],
+      });
+    };
+    const html = renderToStaticMarkup(createElement(Wrapper));
+    expect(html).toContain(INTRO);
+    expect(html).not.toMatch(/ant-col-12/);
   });
 });

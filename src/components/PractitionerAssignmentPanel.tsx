@@ -24,6 +24,9 @@ export interface PartySignerPick {
   signer: { name: string } | null;
 }
 
+/** 這份合約需要執業人員簽章，以及人選的來源與限制。compact 時放在「執業人員」欄位的 extra，不刪（#261）。 */
+const PRACTITIONER_INTRO = '依簽署序列，這份合約需要執業人員簽章。人選來自自家組織在平台登錄的人員，只列目前可簽章的人。';
+
 interface Props {
   /** 合約類型，決定當事人的法定稱謂（MIL-204）。 */
   contractType: ContractType;
@@ -36,7 +39,7 @@ interface Props {
   /** 合併的席位。送簽時這位簽署人只簽一次。 */
   merges?: readonly MergedSeatNotice[];
   disabled?: boolean;
-  /** 單欄排列，且不寫「依簽署序列…」的介面說明（委託管理精靈，#261）。預設兩欄並帶說明。 */
+  /** 單欄排列，說明改放在「執業人員」欄位的 extra（委託管理精靈，#261）。預設兩欄，說明在標題下。 */
   compact?: boolean;
 }
 
@@ -125,7 +128,7 @@ function SeatAssignment({
           </Col>
         )}
         <Col span={span}>
-          <Form.Item label="執業人員" className={styles.flush}>
+          <Form.Item label="執業人員" className={styles.flush} extra={compact ? PRACTITIONER_INTRO : undefined}>
             <Select
               disabled={disabled || !entity}
               placeholder={entity ? '選擇執業人員' : '請先選擇執業主體'}
@@ -195,11 +198,7 @@ export default function PractitionerAssignmentPanel({ contractType, options, ass
   return (
     <Flex vertical gap={12}>
       <Typography.Text strong>執業人員簽章</Typography.Text>
-      {!compact && (
-        <Typography.Text type="secondary">
-          依簽署序列，這份合約需要執業人員簽章。人選來自自家組織在平台登錄的人員，只列目前可簽章的人。
-        </Typography.Text>
-      )}
+      {!compact && <Typography.Text type="secondary">{PRACTITIONER_INTRO}</Typography.Text>}
       {options.registryKind === 'seed' && (
         <Alert
           type="info"
