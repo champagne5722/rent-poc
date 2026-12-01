@@ -118,7 +118,7 @@ export function resolvePersonalNavKey(pathname: string): PersonalNavKey | null {
 }
 
 // 常駐建約 CTA 的目的地＝物件列表（MIL-209，ADR-0029 決議 1）。案件從物件往下建立，建約精靈不再選物件，
-// 入口在物件列表的每一列與物件詳情，帶 `?property=&kind=` 進 /contracts/new。名稱沿用，以免動到其他畫面的匯入。
+// 入口在租賃單位列與物件詳情，帶 `?property=&kind=` 進 /contracts/new。名稱沿用，以免動到其他畫面的匯入。
 export const CREATE_CONTRACT_HREF = '/properties';
 
 /** 登錄申請的頁面都在這個路徑底下（MIL-221）。沒有自己的選單項目，歸在「物件」。 */

@@ -83,13 +83,6 @@ const eslintConfig = defineConfig([
       "rent/ui-no-hardcoded-style": "error",
     },
   },
-  // K6 的既有違反用基準記下（#277、#278）：空狀態的「建立合約」是 primary。
-  // 票 #272 會把它改成 default 的「前往物件」，那張票必須把這兩筆 allow 拿掉。
-  {
-    files: ["src/components/CaseList.tsx", "src/components/ContractList.tsx"],
-    plugins: { rent: rentPlugin },
-    rules: { "rent/ui-list-create-in-header": ["error", { allow: 1 }] },
-  },
   // 型別感知的規則（MIL-80，ADR-0012 決議 14）：漏寫 await 時 tsc 不一定報錯，這兩條補上。
   // 需要 projectService，所以只套用在 src 的 TypeScript 檔案。
   {

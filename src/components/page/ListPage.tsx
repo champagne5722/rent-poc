@@ -25,7 +25,7 @@ export interface ListPageProps<T, V extends string = string> {
 }
 
 export default function ListPage<T extends object, V extends string = string>({ header, filter, table, empty }: ListPageProps<T, V>) {
-  // 頁首已有 primary，空狀態的動作一律用 default（每個畫面至多一顆 primary）
+  // 空狀態的動作一律用 default（每個畫面至多一顆 primary），由各頁決定動作內容
   const filteredEmpty = filter?.active ? (
     <EmptyState description="沒有符合篩選條件的資料" action={<Button onClick={filter.onClear}>清除篩選</Button>} />
   ) : (

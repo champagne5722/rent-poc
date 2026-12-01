@@ -3,7 +3,6 @@
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { useMemo, useState } from 'react';
 import { Button } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
 import Link from 'next/link';
 import ListPage from '@/components/page/ListPage';
 import StatusTag from '@/components/StatusTag';
@@ -54,13 +53,9 @@ export default function CaseList({ rows }: { rows: CaseListRow[] }) {
         onClear: () => setGroup('all'),
       }}
       empty={{
-        description: '還沒有案件。從物件列表選一個已核對的物件，就能建立案件。',
+        description: '還沒有案件。案件從物件往下建立，先選一個已核對的物件。',
         action: (
-          <Link href={CREATE_CONTRACT_HREF}>
-            <Button type="primary" icon={<PlusOutlined />}>
-              建立合約
-            </Button>
-          </Link>
+          <Button href={CREATE_CONTRACT_HREF}>{`前往${NAV_LABEL.properties}`}</Button>
         ),
       }}
       table={{

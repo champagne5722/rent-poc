@@ -87,6 +87,16 @@ describe('「物件」分頁', () => {
     expect(html).not.toContain('刪除');
   });
 
+  it('建立案件的入口只在租賃單位列，物件列沒有（#272）', () => {
+    const html = render([propertyGroup('P1', 'property')], []);
+    const split = html.indexOf('ant-table-expanded-row');
+    expect(split).toBeGreaterThan(0);
+    // 物件列在展開列之前，租賃單位列在展開列之內
+    expect(html.slice(0, split)).not.toContain('建立案件');
+    expect(html.slice(split)).toContain('建立案件');
+    expect(html.match(/建立案件/g)).toHaveLength(1);
+  });
+
   it('封存按鈕不用 danger 樣式', () => {
     const html = render([propertyGroup('P1', 'property'), propertyGroup('P2', 'ownership_changed')], []);
     for (const id of ['P1', 'P2']) {
