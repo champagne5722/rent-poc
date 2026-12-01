@@ -271,6 +271,17 @@ describe('案件詳情頁：委託管理案件的頁籤', () => {
 });
 
 describe('案件詳情頁：其他案件種類與唯讀版本', () => {
+  it('案件屬性：委託管理案件沒有「租期」一列（業者與屋主都是），其他種類仍有，欄數固定兩欄', () => {
+    const mgmt = detail({ case: { caseKind: 'management', businessType: null } });
+    expect(render(mgmt, 'overview')).not.toContain('租期');
+    expect(render({ ...mgmt, isHost: false, canManageMembers: false }, 'overview', true)).not.toContain('租期');
+    for (const caseKind of ['lease', 'master_lease', 'sublease'] as const) {
+      const html = render(detail({ case: { caseKind } }), 'overview');
+      expect(html, caseKind).toContain('租期');
+      expect(html, caseKind).toContain('ant-descriptions-row');
+    }
+  });
+
   it('轉租：通知屋主排在案件屬性之後，原文說明在內容之後（元件測試另有）', () => {
     const d = detail({ case: { caseKind: 'sublease', businessType: null }, canSendOwnerNotice: true });
     expect(cardTitles(render(d, 'overview'))).toEqual(['案件屬性', '通知屋主', '案件成員 1', '合約 1']);

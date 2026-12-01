@@ -181,12 +181,13 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
 
       <Card size="small" title="案件屬性">
         <Descriptions
-          column={{ xs: 1, lg: 2 }}
+          column={2}
           size="small"
           items={[
             { key: 'kind', label: '案件種類', children: caseKindLabel(record.caseKind, record.businessType) },
             ...(businessType ? [{ key: 'type', label: '業務類型', children: businessType }] : []),
-            { key: 'period', label: '租期', children: leasePeriodLabel(record.leaseStart, record.leaseEnd) },
+            // 委託管理案件沒有租期，不列這一列
+            ...(record.caseKind === 'management' ? [] : [{ key: 'period', label: '租期', children: leasePeriodLabel(record.leaseStart, record.leaseEnd) }]),
             { key: 'rent', label: '月租金', children: monthlyRentLabel(record.monthlyRent) },
             { key: 'social', label: '社宅代管', children: record.socialHousing ? '是' : '否' },
             { key: 'org', label: '主辦', children: detail.isHost ? '本組織' : (detail.orgName ?? '—') },
