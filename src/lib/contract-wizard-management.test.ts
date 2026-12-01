@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  STEP_FIELDS,
-  STEP_PROPERTY,
-  STEP_SIGNATURE,
+  MGMT_STEP_CONTENT,
+  MGMT_STEP_PARTIES,
+  MGMT_STEP_PROPERTY,
+  MGMT_STEP_SIGNATURE,
   nextStepBlockReason,
   pruneAssignments,
   resumeStepIndex,
@@ -47,13 +48,13 @@ const ALL_FIELDS = [field('party_a', 'management.managed.party_a'), field('pract
 
 describe('委託管理合約的 wizard 檢核', () => {
   it('第①步沒有分流條件要填，不擋', () => {
-    expect(nextStepBlockReason(STEP_PROPERTY, { contractType: 'management', fields: FIELDS, signatureFields: [] })).toBeNull();
+    expect(nextStepBlockReason(MGMT_STEP_PROPERTY, { contractType: 'management', fields: FIELDS, signatureFields: [] })).toBeNull();
   });
 
-  it('第②步：受託人是執業主體，還沒選當事人簽署人時提示先選，不把乙方欄位列為缺漏', () => {
+  it('第 2 步：受託人是執業主體，還沒選當事人簽署人時提示先選，不把乙方欄位列為缺漏', () => {
     const blank = { ...FIELDS, mandataryName: '', mandataryEmail: '' };
     expect(
-      nextStepBlockReason(STEP_FIELDS, {
+      nextStepBlockReason(MGMT_STEP_PARTIES, {
         contractType: 'management',
         fields: blank,
         signatureFields: [],
@@ -63,20 +64,22 @@ describe('委託管理合約的 wizard 檢核', () => {
     ).toBe('請先指派受託人的當事人簽署人');
   });
 
-  it('第②步：委託期間、報酬與委託標的清單缺漏時列出標籤', () => {
-    const reason = nextStepBlockReason(STEP_FIELDS, {
-      contractType: 'management',
+  it('第 2 步：委託期間、報酬與委託標的清單缺漏時列出標籤', () => {
+    const state = {
+      contractType: 'management' as const,
       fields: { ...FIELDS, termEnd: '', feeMode: null },
       signatureFields: [],
       assignments: [ASSIGNMENT],
       mandateItems: [],
-    });
-    expect(reason).toBe('請先完成欄位：委託期間迄日、報酬約定、委託標的清單');
+    };
+    // 委託期間與報酬在「雙方與期間」，委託標的清單在「委託內容」（#261）
+    expect(nextStepBlockReason(MGMT_STEP_PARTIES, state)).toBe('請先完成欄位：委託期間迄日、報酬約定');
+    expect(nextStepBlockReason(MGMT_STEP_CONTENT, state)).toBe('請先完成欄位：委託標的清單');
   });
 
-  it('第②步：欄位、指派與清單都齊全時通過', () => {
+  it('第 2 步：欄位、指派與清單都齊全時通過', () => {
     expect(
-      nextStepBlockReason(STEP_FIELDS, {
+      nextStepBlockReason(MGMT_STEP_PARTIES, {
         contractType: 'management',
         fields: FIELDS,
         signatureFields: [],
@@ -86,8 +89,8 @@ describe('委託管理合約的 wizard 檢核', () => {
     ).toBeNull();
   });
 
-  it('第③步：每個席位至少一個簽署區域，缺的席位用委託人與受託人的稱謂說明', () => {
-    const reason = nextStepBlockReason(STEP_SIGNATURE, {
+  it('第 4 步：每個席位至少一個簽署區域，缺的席位用委託人與受託人的稱謂說明', () => {
+    const reason = nextStepBlockReason(MGMT_STEP_SIGNATURE, {
       contractType: 'management',
       fields: FIELDS,
       signatureFields: [field('party_a', 'management.managed.party_a')],
@@ -145,19 +148,19 @@ describe('委託管理合約的 wizard 檢核', () => {
       contract_type: 'management',
       fields,
     });
-    expect(resumeStepIndex(contract({ ...FIELDS, termStart: '' }, []), { mandateItems: ITEMS })).toBe(STEP_FIELDS);
-    expect(resumeStepIndex(contract(FIELDS, []), { mandateItems: [] })).toBe(STEP_FIELDS);
-    expect(resumeStepIndex(contract(FIELDS, []), { mandateItems: ITEMS })).toBe(STEP_SIGNATURE);
+    expect(resumeStepIndex(contract({ ...FIELDS, termStart: '' }, []), { mandateItems: ITEMS })).toBe(MGMT_STEP_PARTIES);
+    expect(resumeStepIndex(contract(FIELDS, []), { mandateItems: [] })).toBe(MGMT_STEP_CONTENT);
+    expect(resumeStepIndex(contract(FIELDS, []), { mandateItems: ITEMS })).toBe(MGMT_STEP_SIGNATURE);
   });
 
   it('步驟列：走過但檢核未過的步驟標 error', () => {
-    const statuses = stepStatuses(STEP_SIGNATURE, {
+    const statuses = stepStatuses(MGMT_STEP_SIGNATURE, {
       contractType: 'management',
       fields: { ...FIELDS, termStart: '' },
       signatureFields: [],
       assignments: [ASSIGNMENT],
       mandateItems: ITEMS,
     });
-    expect(statuses[STEP_FIELDS]).toBe('error');
+    expect(statuses[MGMT_STEP_PARTIES]).toBe('error');
   });
 });

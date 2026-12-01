@@ -1,8 +1,8 @@
 'use client';
 
-// 委託管理合約的建約 wizard 畫面（MIL-74、MIL-212 畫面段甲）：第①步的範本說明、第②步的欄位、確認頁摘要。
+// 委託管理合約的建約 wizard 畫面（MIL-74、MIL-212 畫面段甲，#261）：第 1 步的範本、第 2 步的雙方與期間、第 3 步的委託內容、確認頁摘要。
 // 步驟、儲存、執業人員指派、簽署區與送簽的共用流程在 ContractWizard，不判斷合約類型。
-// 第②步依範本 v3（公告應記載事項）分成幾張卡，每張卡一個元件，在同一個目錄：
+// 第 2、3 步依範本 v3（公告應記載事項）分成幾張卡，每張卡一個元件，在同一個目錄：
 // - MandataryInfoCard：受託人與管理人員。平台帶入的唯讀，其餘由業者填。
 // - MandatorContactReadout：委託人自己填的三個值，業者唯讀。
 // - ManagementTermsCards：報酬的給付、委託管理項目、催收與交付、電子通知與其他約定。
@@ -11,8 +11,11 @@
 // 受託人是執業主體：乙方的姓名與 Email 由共用流程的指派區帶入，委託人由申請帶入，兩者都鎖住不開放手填（ADR-0018 決議 2）。
 // 表單值與合約欄位的轉換在 management-form.ts，與畫面分開，才能單獨測試。
 
-import { Alert, Card, Col, DatePicker, Descriptions, Flex, Form, Input, InputNumber, Row, Select, Typography } from 'antd';
+import type { ReactNode } from 'react';
+import { Card, Col, DatePicker, Descriptions, Flex, Form, Input, InputNumber, Row, Select, Typography } from 'antd';
+import ContractNotice, { type NoticeItem } from '@/components/ContractNotice';
 import { contractTypeDefinition } from '@/lib/contract-types';
+import { currentTemplate } from '@/lib/template-registry';
 import { TERMS } from '@/lib/labels';
 import {
   MANAGEMENT_WIZARD_CARDS,
@@ -33,30 +36,53 @@ import {
   type ManagementContractFields,
   type ManagementFeeMode,
 } from '@/lib/types';
-import type { FieldsStepProps, SummaryContext, WizardTypeUi } from '../types';
-import { TemplateNotice } from '../TemplateNotice';
-import MandatorContactReadout from './MandatorContactReadout';
+import type { FieldsStepProps, PropertyStepProps, SplitFieldsWizardUi, StepErrorProps, SummaryContext } from '../types';
+import MandatorContactReadout, { mandatorContactNotice } from './MandatorContactReadout';
 import MandataryInfoCard from './MandataryInfoCard';
 import { DeliveryCard, FeePaymentCard, ItemsCard, NoticeCard } from './ManagementTermsCards';
-import ManagementStatusAnnexCard from './ManagementStatusAnnexCard';
-import UnitMarksCard from './UnitMarksCard';
+import ManagementStatusAnnexCard, { statusAnnexNotice } from './ManagementStatusAnnexCard';
+import UnitMarksCard, { unitListEmptyNotice } from './UnitMarksCard';
 import { managementFormValuesOf, mandateItemsForFields, mergeManagementFormValues } from './management-form';
 import styles from '../steps.module.css';
+import groupStyles from './management.module.css';
 
-/** 第①步：委託管理合約沒有物件與分流條件要填，只說明範本與租賃單位的帶入方式。 */
-function ManagementPropertyStep() {
+/** 步驟內的提示項目加上擋下一步的原因，合併成一個提示框（#261）。 */
+function StepNotice({ items, stepError }: { items: ReadonlyArray<NoticeItem | null>; stepError?: string | null }) {
+  const all = [
+    ...items.filter((item): item is NoticeItem => item !== null),
+    ...(stepError ? [{ key: 'step-error', type: 'error' as const, title: stepError, body: null }] : []),
+  ];
+  return <ContractNotice items={all} />;
+}
+
+/**
+ * 第 1 步「範本」：委託管理合約沒有物件與分流條件要填，只顯示範本。
+ * 範本的使用限制（尚未經法務審閱）是動作前必須知道的限制，用唯一的提示框，原文取自範本的 note。
+ * 「由受託的業者建立」與「租賃單位由申請帶入」的說明刪掉：委託人欄位旁有「由申請帶入」的提示，清單本身也看得出。
+ */
+function ManagementPropertyStep({ stepError }: PropertyStepProps<ManagementContractFields> & StepErrorProps) {
+  const definition = contractTypeDefinition('management');
+  const template = currentTemplate('management');
   return (
-    <Card size="small" title={contractTypeDefinition('management').documentName}>
-      <Flex vertical gap="middle">
-        <Alert
-          type="info"
-          showIcon
-          title={contractTypeDefinition('management').draftNotice?.title}
-          description={contractTypeDefinition('management').draftNotice?.description}
-        />
-        <TemplateNotice contractType="management" />
-      </Flex>
-    </Card>
+    <>
+      <StepNotice
+        stepError={stepError}
+        items={[template ? { key: 'template-limit', type: 'info', title: '範本的使用限制', body: template.note } : null]}
+      />
+      <Card size="small" title={definition.documentName}>
+        {template && (
+          <Descriptions
+            column={1}
+            size="small"
+            items={[
+              { key: 'name', label: '範本', children: template.name },
+              { key: 'version', label: '版本', children: `v${template.version}` },
+              { key: 'provider', label: '提供者', children: template.provider },
+            ]}
+          />
+        )}
+      </Card>
+    </>
   );
 }
 
@@ -84,21 +110,8 @@ function LegacyMandateList({ items }: { items: SummaryContext['mandateItems'] })
   );
 }
 
-/** 第②步：當事人、受託人與管理人員、委託期間與報酬、報酬的給付、委託管理項目、委託標的、現況確認書與電子通知。 */
-function ManagementFieldsStep({
-  form,
-  fields,
-  labels,
-  lockedPartyRoles,
-  practitionerSlot,
-  onFieldsChange,
-  onDirty,
-  mandateItems,
-}: FieldsStepProps<ManagementContractFields>) {
-  const feeMode = Form.useWatch('feeMode', form) as ManagementFeeMode | undefined;
-  const mandatorLocked = lockedPartyRoles.includes('party_a');
-  const mandataryLocked = lockedPartyRoles.includes('party_b');
-  const notice = usesManagementNotice(fields);
+/** 兩個步驟共用的表單外框。表單值存在 form 實例，換步驟不會遺失。 */
+function StepForm({ form, onDirty, children }: Pick<FieldsStepProps<ManagementContractFields>, 'form' | 'onDirty'> & { children: ReactNode }) {
   return (
     <Form
       form={form}
@@ -109,55 +122,78 @@ function ManagementFieldsStep({
       scrollToFirstError={{ focus: true }}
       onValuesChange={onDirty}
     >
-      <Flex vertical gap="middle">
+      <Flex vertical gap="large">
+        {children}
+      </Flex>
+    </Form>
+  );
+}
+
+/**
+ * 第 2 步「雙方與期間」：3 張卡片。
+ * 雙方（當事人、受託人與管理人員、委託人填寫的資料，同一張卡片內用小標題分組）、委託期間與報酬、電子通知與其他約定。
+ */
+function ManagementPartiesStep({
+  form,
+  fields,
+  labels,
+  lockedPartyRoles,
+  practitionerSlot,
+  onDirty,
+  stepError,
+}: FieldsStepProps<ManagementContractFields> & StepErrorProps) {
+  const feeMode = Form.useWatch('feeMode', form) as ManagementFeeMode | undefined;
+  const mandatorLocked = lockedPartyRoles.includes('party_a');
+  const mandataryLocked = lockedPartyRoles.includes('party_b');
+  const notice = usesManagementNotice(fields);
+  return (
+    <>
+      <StepNotice stepError={stepError} items={[notice ? mandatorContactNotice(fields) : null]} />
+      <StepForm form={form} onDirty={onDirty}>
         <Card size="small" title={MANAGEMENT_WIZARD_CARDS.parties}>
-          <Row gutter={12}>
-            <Col xs={24} md={12}>
-              <Form.Item
-                name="mandatorName"
-                label={`${labels.partyA}姓名`}
-                extra={mandatorLocked ? MANDATOR_LOCKED_HINT : undefined}
-                rules={mandatorLocked ? [] : [{ required: true, message: `請輸入${TERMS.mandator}姓名` }]}
-              >
-                <Input disabled={mandatorLocked} autoComplete="name" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item
-                name="mandatorEmail"
-                label={`${TERMS.mandator} Email`}
-                extra={mandatorLocked ? MANDATOR_LOCKED_HINT : undefined}
-                rules={mandatorLocked ? [] : [{ required: true, type: 'email', message: `請輸入有效的${TERMS.mandator} Email` }]}
-              >
-                <Input type="email" inputMode="email" disabled={mandatorLocked} autoComplete="email" />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item
-                name="mandataryName"
-                label={`${labels.partyB}姓名`}
-                rules={mandataryLocked ? [] : [{ required: true, message: `請輸入${TERMS.mandatary}姓名` }]}
-              >
-                <Input disabled={mandataryLocked} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item
-                name="mandataryEmail"
-                label={`${TERMS.mandatary} Email`}
-                rules={mandataryLocked ? [] : [{ required: true, type: 'email', message: `請輸入有效的${TERMS.mandatary} Email` }]}
-              >
-                <Input type="email" inputMode="email" disabled={mandataryLocked} />
-              </Form.Item>
-            </Col>
-          </Row>
-          {practitionerSlot}
+          <Flex vertical gap="middle">
+            <section className={groupStyles.group} aria-label="當事人">
+              <Flex vertical>
+                <Form.Item
+                  name="mandatorName"
+                  label={`${labels.partyA}姓名`}
+                  extra={mandatorLocked ? MANDATOR_LOCKED_HINT : undefined}
+                  rules={mandatorLocked ? [] : [{ required: true, message: `請輸入${TERMS.mandator}姓名` }]}
+                >
+                  <Input disabled={mandatorLocked} autoComplete="name" />
+                </Form.Item>
+                <Form.Item
+                  name="mandatorEmail"
+                  label={`${TERMS.mandator} Email`}
+                  extra={mandatorLocked ? MANDATOR_LOCKED_HINT : undefined}
+                  rules={mandatorLocked ? [] : [{ required: true, type: 'email', message: `請輸入有效的${TERMS.mandator} Email` }]}
+                >
+                  <Input type="email" inputMode="email" disabled={mandatorLocked} autoComplete="email" />
+                </Form.Item>
+                <Form.Item
+                  name="mandataryName"
+                  label={`${labels.partyB}姓名`}
+                  rules={mandataryLocked ? [] : [{ required: true, message: `請輸入${TERMS.mandatary}姓名` }]}
+                >
+                  <Input disabled={mandataryLocked} />
+                </Form.Item>
+                <Form.Item
+                  name="mandataryEmail"
+                  label={`${TERMS.mandatary} Email`}
+                  rules={mandataryLocked ? [] : [{ required: true, type: 'email', message: `請輸入有效的${TERMS.mandatary} Email` }]}
+                >
+                  <Input type="email" inputMode="email" disabled={mandataryLocked} />
+                </Form.Item>
+              </Flex>
+              {practitionerSlot}
+            </section>
+            {notice && <MandataryInfoCard fields={fields} />}
+            {notice && <MandatorContactReadout fields={fields} />}
+          </Flex>
         </Card>
 
-        {notice && <MandataryInfoCard fields={fields} />}
-        {notice && <MandatorContactReadout fields={fields} />}
-
         <Card size="small" title={MANAGEMENT_WIZARD_CARDS.term}>
+          {/* 起日與迄日短而相關，同一排（K15） */}
           <Row gutter={12}>
             <Col xs={24} md={12}>
               <Form.Item name="termStart" label="委託期間起日" validateTrigger="onChange" rules={[{ required: true, message: '請選擇委託期間起日' }]}>
@@ -169,6 +205,9 @@ function ManagementFieldsStep({
                 <DatePicker className={styles.full} />
               </Form.Item>
             </Col>
+          </Row>
+          {/* 報酬約定的形式與金額短而相關，同一排（K15） */}
+          <Row gutter={12}>
             <Col xs={24} md={12}>
               <Form.Item name="feeMode" label="報酬約定" validateTrigger="onChange" rules={[{ required: true, message: '請選擇報酬約定的形式' }]}>
                 <Select
@@ -192,16 +231,35 @@ function ManagementFieldsStep({
           </Row>
         </Card>
 
-        {notice && <FeePaymentCard form={form} />}
-        {notice && <ItemsCard form={form} />}
-        {notice && <DeliveryCard form={form} />}
-        {notice ? <UnitMarksCard form={form} fields={fields} items={mandateItems} /> : <LegacyMandateList items={mandateItems} />}
-        {notice && (
-          <ManagementStatusAnnexCard fields={fields} onChange={(statusAnnex) => onFieldsChange({ ...fields, statusAnnex })} />
-        )}
         {notice && <NoticeCard />}
-      </Flex>
-    </Form>
+      </StepForm>
+    </>
+  );
+}
+
+/**
+ * 第 3 步「委託內容」：5 張卡片。委託管理項目、報酬的給付、催收與交付、委託標的的標示與範圍、現況確認書。
+ * 範本 v2 以下的舊草稿只有委託標的清單一張卡。
+ */
+function ManagementContentStep({ form, fields, onFieldsChange, onDirty, mandateItems, stepError }: FieldsStepProps<ManagementContractFields> & StepErrorProps) {
+  const notice = usesManagementNotice(fields);
+  return (
+    <>
+      <StepNotice stepError={stepError} items={notice ? [unitListEmptyNotice(mandateItems), statusAnnexNotice(fields)] : []} />
+      <StepForm form={form} onDirty={onDirty}>
+        {notice ? (
+          <>
+            <ItemsCard form={form} />
+            <FeePaymentCard form={form} />
+            <DeliveryCard form={form} />
+            <UnitMarksCard form={form} fields={fields} items={mandateItems} />
+            <ManagementStatusAnnexCard fields={fields} onChange={(statusAnnex) => onFieldsChange({ ...fields, statusAnnex })} />
+          </>
+        ) : (
+          <LegacyMandateList items={mandateItems} />
+        )}
+      </StepForm>
+    </>
   );
 }
 
@@ -280,10 +338,11 @@ function managementSummaryItems(fields: ManagementContractFields, { labels, cont
   ] satisfies NonNullable<React.ComponentProps<typeof Descriptions>['items']>;
 }
 
-export const managementWizardUi: WizardTypeUi<ManagementContractFields> = {
+export const managementWizardUi: SplitFieldsWizardUi<ManagementContractFields> = {
   hasMandateItems: true,
   PropertyStep: ManagementPropertyStep,
-  FieldsStep: ManagementFieldsStep,
+  PartiesStep: ManagementPartiesStep,
+  ContentStep: ManagementContentStep,
   ConfirmNotices: ManagementConfirmNotices,
   summaryItems: managementSummaryItems,
   mandateItemsFor: mandateItemsForFields,

@@ -18,9 +18,10 @@ import type { PdfPageMap } from '@/lib/pdf-layout';
 import SignatureFieldEditor from '@/components/SignatureFieldEditor';
 import RoutingConditionsPanel from '@/components/RoutingConditionsPanel';
 import PractitionerAssignmentPanel, { type PartySignerPick } from '@/components/PractitionerAssignmentPanel';
-import { wizardUiFor, type WizardTypeUi } from '@/components/contract-wizard';
+import { isSplitFieldsUi, wizardUiFor, type WizardTypeUi } from '@/components/contract-wizard';
+import ContractNotice, { type NoticeItem } from '@/components/ContractNotice';
 import WizardFrame, { type DraftState } from '@/components/contract-wizard/WizardFrame';
-import CoOwnerConsentNotice, { CO_OWNER_CONSENT_NOTICE_ID } from '@/components/ownership/CoOwnerConsentNotice';
+import CoOwnerConsentNotice, { CoOwnerConsentBody, CO_OWNER_CONSENT_NOTICE_ID } from '@/components/ownership/CoOwnerConsentNotice';
 import { consentNoticeOfReasons, isCoOwnerConsentReason, type ConsentNotice, type ConsentReasonShape } from '@/lib/ownership/consent-notice';
 import type { PractitionerPayload } from '@/lib/practitioner-assignment/payload';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
@@ -37,10 +38,6 @@ import { contractTypeDefinition } from '@/lib/contract-types';
 import { shortUlid } from '@/lib/pg/ulid';
 import { signerRoleTitle, type ContractType, type PartyLabels } from '@/lib/labels';
 import {
-  STEP_CONFIRM,
-  STEP_FIELDS,
-  STEP_PROPERTY,
-  STEP_SIGNATURE,
   applyPartySigner,
   applyRoutingChange,
   checkSignatureFields,
@@ -52,6 +49,8 @@ import {
   signingSequenceNotice,
   signingSequenceTitle,
   stepStatuses,
+  wizardStepKey,
+  wizardStepsFor,
 } from '@/lib/contract-wizard';
 import { mandatorContactRequiredNotice, mandatorEmailOf } from '@/lib/labels/management-wizard-labels';
 import { reviewDeliveryState, reviewSendFailureText, withoutReviewReasons } from '@/lib/labels/review-period-labels';
@@ -298,11 +297,14 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   }, [contract.id, applyReview]);
 
   // 欄位表單第一次出現時填入草稿的值。表單掛上之後才填，所以放在 layout effect，不會閃一下空白
+  // 填欄位的步驟：租賃類是「填寫欄位」，委託管理是「雙方與期間」與「委託內容」（#261）
+  const stepKey = wizardStepKey(contract.contract_type, step);
+  const isFieldsStep = stepKey === 'fields' || stepKey === 'parties' || stepKey === 'content';
   useLayoutEffect(() => {
-    if (step !== STEP_FIELDS || formSeeded.current || !ui) return;
+    if (!isFieldsStep || formSeeded.current || !ui) return;
     formSeeded.current = true;
     form.setFieldsValue(ui.formValuesOf(contract.fields));
-  }, [step, ui, form, contract.fields]);
+  }, [isFieldsStep, ui, form, contract.fields]);
 
   // 指派選項與送簽前檢查依已存的草稿計算，所以存檔後要重讀。這是操作後的更新，首屏資料由 server component 載入
   const loadPractitioners = useCallback(
@@ -451,11 +453,49 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   // 第②步停用的角色：執業主體，加上伺服器鎖住的甲方（MIL-212 畫面段甲，補丁二）
   const fieldLockedRoles = [...new Set([...entityRoles, ...initial.lockedPartyRoles])];
 
+  // 委託管理（欄位拆成兩步）的每一步至多一個提示框：擋下一步的原因與其他提示合併（#261）
+  const mergedNotices = isSplitFieldsUi(ui);
+  const lastStep = wizardStepsFor(contractType).length - 1;
+  // 確認送簽步驟的提示：擋下原因、共有人同意、換證期限與簽署順序合成一個提示框，由嚴重的排在前面
+  const confirmNoticeItems: NoticeItem[] = [
+    ...(stepError ? [{ key: 'step-error', type: 'error' as const, title: stepError, body: null }] : []),
+    ...(sendReasons.length > 0
+      ? [
+          {
+            key: 'send-reasons',
+            type: 'error' as const,
+            title: '目前無法送簽，請先處理下列事項',
+            body: (
+              <Flex vertical gap={4}>
+                {sendReasons.map((reason) => (
+                  <Typography.Text key={reason}>・{reason}</Typography.Text>
+                ))}
+              </Flex>
+            ),
+          },
+        ]
+      : []),
+    ...(consentNotice
+      ? [{ key: 'consent', type: 'warning' as const, title: consentNotice.title, body: <CoOwnerConsentBody notice={consentNotice} /> }]
+      : []),
+    ...renewalNotices.map((notice) => ({
+      key: `renewal-${notice.seatRuleId}`,
+      type: 'warning' as const,
+      title: '換證期限將到',
+      body: `${notice.message}。換證窗口內仍可送簽。`,
+    })),
+    {
+      key: 'sequence',
+      type: 'info' as const,
+      title: signingSequenceTitle(fields, contractType, practitionerData?.evaluation.merges),
+      body: signingSequenceNotice(fields, contractType, practitionerData?.evaluation.merges),
+    },
+  ];
   const draft: DraftState = saving || sending ? 'saving' : saveFailed ? 'failed' : dirty ? 'unsaved' : 'saved';
 
   const goNext = async () => {
     setStepError(null);
-    const nextFields = step === STEP_FIELDS ? readFields() : fields;
+    const nextFields = isFieldsStep ? readFields() : fields;
     const blocked = nextStepBlockReason(step, {
       contractType,
       fields: nextFields,
@@ -466,8 +506,8 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
     });
     if (blocked) {
       setStepError(blocked);
-      // 第②步同時觸發表單的欄位錯誤提示，顯示在欄位旁，焦點移到第一個錯誤欄位
-      if (step === STEP_FIELDS) {
+      // 填欄位的步驟同時觸發表單的欄位錯誤提示，顯示在欄位旁，焦點移到第一個錯誤欄位
+      if (isFieldsStep) {
         form.validateFields().catch((info: { errorFields?: Array<{ name: (string | number)[] }> }) => {
           const first = info.errorFields?.[0];
           if (first) form.scrollToField(first.name, { focus: true });
@@ -539,7 +579,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
 
   const goPrev = () => {
     setStepError(null);
-    if (step === STEP_FIELDS) setFields(readFields());
+    if (isFieldsStep) setFields(readFields());
     setStep(step - 1);
   };
 
@@ -634,17 +674,18 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
       title={`建立合約：草稿 #${shortUlid(contract.id)}`}
       current={step}
       statuses={stepStatuses(step, state)}
-      wide={step === STEP_SIGNATURE}
-      error={stepError}
+      steps={wizardStepsFor(contractType)}
+      wide={stepKey === 'signature'}
+      error={mergedNotices && stepKey !== 'signature' ? null : stepError}
       draft={draft}
       leave={<Link href="/contracts">先離開</Link>}
       prev={
-        <Button icon={<LeftOutlined />} onClick={goPrev} disabled={step === STEP_PROPERTY || saving || sending}>
+        <Button icon={<LeftOutlined />} onClick={goPrev} disabled={step === 0 || saving || sending}>
           上一步
         </Button>
       }
       next={
-        step < STEP_CONFIRM ? (
+        step < lastStep ? (
           <Button type="primary" loading={saving} onClick={() => void goNext()}>
             下一步 <RightOutlined />
           </Button>
@@ -659,8 +700,9 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
         )
       }
     >
-      {step === STEP_PROPERTY && (
+      {stepKey === 'property' && (
         <ui.PropertyStep
+          stepError={stepError}
           fields={fields}
           routingPanel={
             <RoutingConditionsPanel
@@ -676,20 +718,26 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
         />
       )}
 
-      {step === STEP_FIELDS && (
-        <ui.FieldsStep
-          form={form}
-          fields={fields}
-          labels={labels}
-          lockedPartyRoles={fieldLockedRoles}
-          practitionerSlot={practitionerSlot}
-          onFieldsChange={changeFields}
-          onDirty={markDirty}
-          mandateItems={effectiveItems ?? []}
-        />
-      )}
+      {isFieldsStep && (() => {
+        const stepProps = {
+          form,
+          fields,
+          labels,
+          lockedPartyRoles: fieldLockedRoles,
+          practitionerSlot,
+          onFieldsChange: changeFields,
+          onDirty: markDirty,
+          mandateItems: effectiveItems ?? [],
+        };
+        if (!isSplitFieldsUi(ui)) return <ui.FieldsStep {...stepProps} />;
+        return stepKey === 'parties' ? (
+          <ui.PartiesStep {...stepProps} stepError={stepError} />
+        ) : (
+          <ui.ContentStep {...stepProps} stepError={stepError} />
+        );
+      })()}
 
-      {step === STEP_SIGNATURE && (
+      {stepKey === 'signature' && (
         // 檢核卡在上、預覽在下：預覽很高，放在兩欄的一欄會讓另一欄在首屏下方留一大片空白（impeccable：first-viewport-column-overflow）
         <Flex vertical gap="middle">
           <Card size="small" title="簽署區檢核">
@@ -721,9 +769,15 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
         </Flex>
       )}
 
-      {step === STEP_CONFIRM && (
+      {stepKey === 'confirm' && (
         <>
-          <SendBlockNotices consentNotice={consentNotice} sendReasons={sendReasons} />
+          {mergedNotices ? (
+            <div id={consentNotice ? CO_OWNER_CONSENT_NOTICE_ID : undefined}>
+              <ContractNotice items={confirmNoticeItems} />
+            </div>
+          ) : (
+            <SendBlockNotices consentNotice={consentNotice} sendReasons={sendReasons} />
+          )}
           <ReviewDeliverySection
             contractId={contract.id}
             contractType={contractType}
@@ -733,16 +787,19 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
             onRecorded={applyReview}
             statusId={reviewStatusId}
             disabled={saving || sending}
+            submitType={mergedNotices ? 'default' : undefined}
           />
           <SigningMethodPicker value={signingMethod} onChange={setSigningMethod} disabled={saving || sending} />
-          <Alert
-            type="info"
-            showIcon
-            title={signingSequenceTitle(fields, contractType, practitionerData?.evaluation.merges)}
-            description={signingSequenceNotice(fields, contractType, practitionerData?.evaluation.merges)}
-          />
+          {!mergedNotices && (
+            <Alert
+              type="info"
+              showIcon
+              title={signingSequenceTitle(fields, contractType, practitionerData?.evaluation.merges)}
+              description={signingSequenceNotice(fields, contractType, practitionerData?.evaluation.merges)}
+            />
+          )}
           <ui.ConfirmNotices fields={fields} />
-          {renewalNotices.map((notice) => (
+          {!mergedNotices && renewalNotices.map((notice) => (
             <Alert key={notice.seatRuleId} type="warning" showIcon title="換證期限將到" description={`${notice.message}。換證窗口內仍可送簽。`} />
           ))}
           <Card size="small" title="送出前摘要">

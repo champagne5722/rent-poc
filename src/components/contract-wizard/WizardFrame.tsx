@@ -7,16 +7,24 @@
 import type { ReactNode } from 'react';
 import { Alert, Flex, Steps, Typography } from 'antd';
 import { CheckCircleOutlined, CloseCircleOutlined, LoadingOutlined, MinusCircleOutlined } from '@ant-design/icons';
-import { WIZARD_STEPS, type stepStatuses } from '@/lib/contract-wizard';
+import { WIZARD_STEPS, type WizardStepDef, type stepStatuses } from '@/lib/contract-wizard';
 import styles from './WizardFrame.module.css';
 
-/** 四步進度條；`/contracts/new` 的第①步也共用這一條。 */
-export function WizardStepsBar({ current, statuses }: { current: number; statuses?: ReturnType<typeof stepStatuses> }) {
+/** 進度條，預設是租賃類的四步；委託管理傳 `MANAGEMENT_WIZARD_STEPS`。`/contracts/new` 的第①步也共用這一條。 */
+export function WizardStepsBar({
+  current,
+  statuses,
+  steps = WIZARD_STEPS,
+}: {
+  current: number;
+  statuses?: ReturnType<typeof stepStatuses>;
+  steps?: readonly WizardStepDef[];
+}) {
   return (
     <Steps
       size="small"
       current={current}
-      items={WIZARD_STEPS.map((step, index) => ({
+      items={steps.map((step, index) => ({
         key: step.key,
         title: step.title,
         status: statuses?.[index],
@@ -41,6 +49,8 @@ export interface WizardFrameProps {
   title: string;
   current: number;
   statuses?: ReturnType<typeof stepStatuses>;
+  /** 步驟定義。沒有帶是租賃類的四步。 */
+  steps?: readonly WizardStepDef[];
   /** 這一步需要整個內容寬度，例如預覽與簽署區。 */
   wide?: boolean;
   /** 整體錯誤。欄位錯誤顯示在欄位旁，不放這裡。 */
@@ -57,13 +67,13 @@ export interface WizardFrameProps {
   children: ReactNode;
 }
 
-export default function WizardFrame({ title, current, statuses, wide, error, errorAction, draft, leave, prev, next, children }: WizardFrameProps) {
+export default function WizardFrame({ title, current, statuses, steps, wide, error, errorAction, draft, leave, prev, next, children }: WizardFrameProps) {
   const draftText = DRAFT_TEXT[draft];
   return (
     <div className={wide ? `${styles.root} ${styles.rootWide}` : styles.root}>
       <div className={styles.top}>
         <h1 className={`type-page-title ${styles.title}`}>{title}</h1>
-        <WizardStepsBar current={current} statuses={statuses} />
+        <WizardStepsBar current={current} statuses={statuses} steps={steps} />
       </div>
 
       <div className={styles.body}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WIZARD_STEPS } from '@/lib/contract-wizard';
+import { MANAGEMENT_WIZARD_STEPS, WIZARD_STEPS } from '@/lib/contract-wizard';
 import { OWNER_STEP_TITLES } from '@/lib/mandate-requests/owner-steps';
 import { readRepoFile, stripComments, uiStructureSources } from './source-scan';
 
@@ -18,6 +18,11 @@ interface StepSite {
 
 const STEP_SITES: readonly StepSite[] = [
   { file: 'src/components/contract-wizard/WizardFrame.tsx', labels: WIZARD_STEPS.map((s) => s.title), note: 'WIZARD_STEPS（合約精靈）' },
+  {
+    file: 'src/components/contract-wizard/WizardFrame.tsx',
+    labels: MANAGEMENT_WIZARD_STEPS.map((s) => s.title),
+    note: 'MANAGEMENT_WIZARD_STEPS（委託管理精靈，同一個 <Steps>，#261）',
+  },
   {
     file: 'src/components/mandate-requests/OwnerRequestSteps.tsx',
     labels: Object.values(OWNER_STEP_TITLES),

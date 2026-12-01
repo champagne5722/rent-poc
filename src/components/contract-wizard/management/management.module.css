@@ -30,3 +30,19 @@ ul.itemList {
   padding-inline-start: var(--space-md);
   color: var(--color-ink-muted);
 }
+
+/* 「雙方」卡片裡的一組（受託人與管理人員、委託人填寫的資料）：卡片不巢狀，用小標題分組 */
+section.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+section.group + section.group {
+  padding-block-start: var(--space-md);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+h4.groupTitle {
+  margin: 0;
+}

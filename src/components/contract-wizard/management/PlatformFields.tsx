@@ -5,7 +5,7 @@
 
 import type { ReactNode } from 'react';
 import { Descriptions, Flex, Tag, Typography } from 'antd';
-import { PLATFORM_FILLED_HINT, PLATFORM_FILLED_TAG, PLATFORM_NOT_FILLED } from '@/lib/labels/management-wizard-labels';
+import { PLATFORM_FILLED_TAG, PLATFORM_NOT_FILLED } from '@/lib/labels/management-wizard-labels';
 
 export interface PlatformItem {
   key: string;
@@ -21,12 +21,9 @@ export default function PlatformFields({ items }: { items: readonly PlatformItem
     <Flex vertical gap="small">
       <Flex align="center" gap="small" wrap>
         <Tag>{PLATFORM_FILLED_TAG}</Tag>
-        <Typography.Text type="secondary" className="type-caption">
-          {PLATFORM_FILLED_HINT}
-        </Typography.Text>
       </Flex>
       <Descriptions
-        column={{ xs: 1, md: 2 }}
+        column={1}
         size="small"
         items={items.map((item) => ({
           key: item.key,

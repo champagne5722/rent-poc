@@ -4,22 +4,22 @@
 // 清單唯讀：租賃單位由申請帶入，擬約時不能增加或減少。委託範圍由委託管理項目的勾選推導，畫面不讓逐列勾選。
 // 建號與權利範圍由平台帶入。他項權利、查封與委託管理的範圍必須由使用者明選，畫面不用預設值代填（待法務確認）。
 
-import { Alert, Card, Descriptions, Flex, Form, Input, Radio, Typography, type FormInstance } from 'antd';
+import { Card, Descriptions, Flex, Form, Input, Radio, Typography, type FormInstance } from 'antd';
 import { rightsScopeText } from '@/lib/contract-clauses';
 import { mandateScopesForItems, unitMarkOf } from '@/lib/management-notice';
 import { mandateScopeText, type MandateItem } from '@/lib/mandate-schedule';
 import {
   MANAGEMENT_WIZARD_CARDS,
   MANDATE_LIST_EMPTY,
-  MANDATE_LIST_HINT,
+  MANDATE_LIST_SNAPSHOT_NOTE,
   PLATFORM_FILLED_TAG,
   PLATFORM_NOT_FILLED,
   RIGHTS_SCOPE_UNFILLED,
-  UNIT_CHOICE_HINT,
   UNIT_FIELD_LABELS,
   UNIT_RANGE_LABELS,
   UNIT_RANGE_NOTE_HINT,
 } from '@/lib/labels/management-wizard-labels';
+import type { NoticeItem } from '@/components/ContractNotice';
 import type { ManagementContractFields, ManagementOptionalItemCode } from '@/lib/types';
 import type { UnitFormValues } from './management-form';
 import styles from './management.module.css';
@@ -43,7 +43,7 @@ function UnitBlock({ item, fields, scopesText, values }: UnitBlockProps) {
     <section className={styles.unit} aria-label={item.propertyName}>
       <h4 className={`type-section-title ${styles.unitTitle}`}>{item.propertyName}</h4>
       <Descriptions
-        column={{ xs: 1, md: 2 }}
+        column={1}
         size="small"
         items={[
           { key: 'address', label: '門牌', children: item.propertyAddress || PLATFORM_NOT_FILLED },
@@ -109,6 +109,11 @@ interface Props {
   items: readonly MandateItem[];
 }
 
+/** 清單沒有租賃單位時的提示項目。 */
+export function unitListEmptyNotice(items: readonly MandateItem[]): NoticeItem | null {
+  return items.length === 0 ? { key: 'unit-list-empty', type: 'warning', title: MANDATE_LIST_EMPTY, body: null } : null;
+}
+
 export default function UnitMarksCard({ form, fields, items }: Props) {
   const units = Form.useWatch('units', form) as Record<string, UnitFormValues> | undefined;
   const chosen = (Form.useWatch(['terms', 'optionalItems'], form) ?? []) as ManagementOptionalItemCode[];
@@ -116,16 +121,14 @@ export default function UnitMarksCard({ form, fields, items }: Props) {
   return (
     <Card size="small" title={MANAGEMENT_WIZARD_CARDS.units}>
       <Flex vertical gap="middle">
-        <Typography.Text type="secondary" className="type-caption">
-          {MANDATE_LIST_HINT}
-        </Typography.Text>
-        <Typography.Text type="secondary" className="type-caption">
-          {UNIT_CHOICE_HINT}
-        </Typography.Text>
-        {items.length === 0 ? (
-          <Alert type="warning" showIcon title={MANDATE_LIST_EMPTY} />
-        ) : (
-          items.map((item) => <UnitBlock key={item.propertyId} item={item} fields={fields} scopesText={scopesText} values={units?.[item.propertyId]} />)
+        {items.map((item) => (
+          <UnitBlock key={item.propertyId} item={item} fields={fields} scopesText={scopesText} values={units?.[item.propertyId]} />
+        ))}
+        {/* 清單的快照提醒，原文搬到內容之後 */}
+        {items.length > 0 && (
+          <Typography.Text type="secondary" className="type-caption">
+            {MANDATE_LIST_SNAPSHOT_NOTE}
+          </Typography.Text>
         )}
       </Flex>
     </Card>

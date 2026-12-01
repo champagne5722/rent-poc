@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mandateItemsForFields } from '@/components/contract-wizard/management/management-form';
 import { MANDATOR_CONTACT_REQUIRED_NOTICE, mandatorContactRequiredNotice } from './labels/management-wizard-labels';
 import { NOTICE_FIELDS, NOTICE_ITEMS } from './management-notice-fixtures';
-import { STEP_FIELDS, nextStepBlockReason, sendBlockReasons } from './contract-wizard';
+import { MGMT_STEP_CONTENT, MGMT_STEP_PARTIES, nextStepBlockReason, sendBlockReasons } from './contract-wizard';
 import type { ManagementContractFields, SignatureField } from './types';
 
 // 建約 wizard 確認頁的缺漏清單改用送簽的必填檢核（MIL-212 畫面段甲，決定 8）。
@@ -72,8 +72,9 @@ describe('確認頁的送簽缺漏清單（範本 v3）', () => {
     expect(sendBlockReasons(state(fields)).join('')).not.toContain('委託範圍與委託管理項目不一致');
   });
 
-  it('第②步按下一步不被送簽才要的欄位擋住，只擋格式與基本欄位', () => {
-    expect(nextStepBlockReason(STEP_FIELDS, { ...state(DRAFT), signatureFields: [] })).toBeNull();
+  it('雙方與期間、委託內容按下一步不被送簽才要的欄位擋住，只擋格式與基本欄位', () => {
+    expect(nextStepBlockReason(MGMT_STEP_PARTIES, { ...state(DRAFT), signatureFields: [] })).toBeNull();
+    expect(nextStepBlockReason(MGMT_STEP_CONTENT, { ...state(DRAFT), signatureFields: [] })).toBeNull();
   });
 });
 
