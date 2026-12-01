@@ -359,3 +359,13 @@ export function contractChainNodes(
   for (const s of successors) nodes.push(chainNode('successor', s.id, s.status));
   return nodes;
 }
+
+/**
+ * 簽署中的合約，標題旁顯示的「第 N 位，共 M 位」（#259）。N 是目前輪到的簽署人序位，M 是簽署人總數。
+ * 取自簽署進度的步驟，兼任的簽署人算一位。不在簽署流程，或找不到目前待簽的步驟時是 null。
+ */
+export function signingOrdinalText(steps: { steps: readonly unknown[]; position: number | null }): string | null {
+  const { position } = steps;
+  if (position === null || position >= steps.steps.length) return null;
+  return `第 ${position + 1} 位，共 ${steps.steps.length} 位`;
+}

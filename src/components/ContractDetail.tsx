@@ -1,14 +1,14 @@
 "use client";
 
 // 合約詳情頁的畫面與操作（規格 §8，MIL-175、ADR-0090）。資料由 server component（contracts/[id]/(detail)/page.tsx）載入後傳進來。
-// 版面用 DetailPage：頁首（狀態、主要動作、返回連結）、「下一步」區塊、主要內容、屬性側欄。
+// 版面用 DetailPage（#259）：頁首（標題、狀態、返回連結、下載）、至多一個提醒、「下一步」區塊，其下是三個頂層頁籤。
+// 頁籤是「簽署」「合約內容」「文件與歷程」，網址的 tab 參數記住目前的頁籤，不畫側欄。主要動作只在「下一步」區塊。
 // 草稿不在此頁編輯欄位，編輯一律回建約 wizard（規格 §7、MIL-12 決議）。
 // 狀態變更（撤回、模擬拒簽）用 optimistic update：按下就先顯示新狀態，失敗時還原並顯示原因與下一步。
 
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { useEffect, useState, useTransition } from "react";
 import {
-  Alert,
   App as AntApp,
   Button,
   Card,
@@ -39,7 +39,8 @@ import { isSigningStatus } from "@/lib/types";
 import { documentNameOf, signerRoleTitle } from "@/lib/labels";
 import StatusTag from "@/components/StatusTag";
 import DetailPage from "@/components/page/DetailPage";
-import CoOwnerConsentNotice from "@/components/ownership/CoOwnerConsentNotice";
+import { CoOwnerConsentBody } from "@/components/ownership/CoOwnerConsentNotice";
+import ContractNotice, { type NoticeItem } from "@/components/ContractNotice";
 import CoOwnerConsentPanel from "@/components/ownership/CoOwnerConsentPanel";
 import { PANEL_ANCHOR_ID } from "@/lib/co-owner-consent/panel-text";
 import NextStep from "@/components/page/NextStep";
@@ -54,6 +55,7 @@ import {
   detailActions,
   equipmentAnnexSummary,
   mockAdvanceActions,
+  signingOrdinalText,
   type ContractFileRow,
 } from "@/lib/contract-detail";
 import { managementSummaryRows } from "@/lib/contract-detail-management";
@@ -79,6 +81,11 @@ import PaperSigningSection from "@/components/paper-signing/PaperSigningSection"
 import { usePaperSigning } from "@/components/paper-signing/usePaperSigning";
 import SignLinkControl from "@/components/SignLinkControl";
 import styles from "./ContractDetail.module.css";
+
+// 頁籤的網址值（#259）。與頁面的 ?tab= 參數對應，提醒裡的連結也用它
+const TAB_SIGN = "sign";
+const TAB_CONTENT = "content";
+const TAB_FILES = "files";
 
 const FILE_ICONS = {
   signed_pdf: <FileDoneOutlined />,
@@ -123,6 +130,19 @@ function Lines({ lines }: { lines: string[] }) {
       ))}
     </Flex>
   );
+}
+
+/** 合約歷程卡片的說明。含法律舉證的範圍，不得刪。放在卡片內容之後，不放在標題下方。 */
+export const HISTORY_NOTE =
+  "此為活動歷程（只記里程碑事件）。草稿編輯與下載、查看不記錄。法律舉證以點點簽 Audit Trail File 為準（ADR-0007）。";
+
+/** 簽章紀錄卡片的說明。含法律舉證的範圍，不得刪。放在所有執業人員的紀錄之後。 */
+export const RECORDS_NOTE =
+  "送簽與簽署當下的執業人員資料留存，只供查看。法律舉證以點點簽的 Audit Trail File 為準。";
+
+/** 卡片內容之後的一行註記，兩張卡片共用。 */
+function CardNote({ children }: { children: string }) {
+  return <Typography.Text type="secondary">{children}</Typography.Text>;
 }
 
 function ContractDetailInner(data: ContractDetailData) {
@@ -362,19 +382,10 @@ function ContractDetailInner(data: ContractDetailData) {
 
   const headerExtra = headerActionKeys(status, { mock }).map((key) => {
     switch (key) {
-      case "edit":
-        return (
-          <Link key={key} href={`/contracts/${id}/edit`}>
-            <Button type="primary" icon={<EditOutlined />}>
-              繼續編輯
-            </Button>
-          </Link>
-        );
       case "signed_pdf":
         return (
           <Button
             key={key}
-            type="primary"
             icon={<DownloadOutlined />}
             href={contractFileDownloadHref(id, "signed_pdf")}
           >
@@ -394,10 +405,18 @@ function ContractDetailInner(data: ContractDetailData) {
     }
   });
 
-  const nextStepActions = nextStep.actionKeys.map((key) =>
-    key === "void" ? (
-      <span key={key}>{voidButton()}</span>
-    ) : (
+  const nextStepActions = nextStep.actionKeys.map((key) => {
+    if (key === "void") return <span key={key}>{voidButton()}</span>;
+    // 草稿的主要動作：回建約流程繼續編輯（#259，從頁首移到這裡）
+    if (key === "edit")
+      return (
+        <Link key={key} href={`/contracts/${id}/edit`}>
+          <Button type="primary" icon={<EditOutlined />}>
+            繼續編輯
+          </Button>
+        </Link>
+      );
+    return (
       <Button
         key={key}
         type="primary"
@@ -408,8 +427,8 @@ function ContractDetailInner(data: ContractDetailData) {
       >
         {copyAction?.label ?? "複製為新草稿"}
       </Button>
-    ),
-  );
+    );
+  });
 
   const fileAction = (row: ContractFileRow) => {
     switch (row.state) {
@@ -457,34 +476,49 @@ function ContractDetailInner(data: ContractDetailData) {
     }
   };
 
-  const notices = (
-    <>
-      {isDraft && coOwnerConsent && <CoOwnerConsentNotice notice={coOwnerConsent} uploadHref={`/contracts/${id}#${PANEL_ANCHOR_ID}`} />}
-      {failure && (
-        <Alert
-          type="error"
-          showIcon
-          closable={{ onClose: () => setFailure(null) }}
-          title={failure.title}
-          description={`原因：${failure.reason}。${failure.next}`}
-        />
-      )}
-      {lapseNotices.length > 0 && (
-        <Flex vertical gap="small">
-          {lapseNotices.map((notice) => (
-            <Alert
-              key={notice.key}
-              type={notice.type}
-              showIcon
-              title={notice.title}
-              description={notice.description}
-              action={notice.canVoid ? voidButton("small") : undefined}
-            />
-          ))}
-        </Flex>
-      )}
-    </>
-  );
+  // 提醒合併成同一個 Alert（#259）：共有人同意書、操作失敗、簽署中失效警示。撤回按鈕留在失效警示那一項裡
+  const noticeItems: NoticeItem[] = [
+    ...(isDraft && coOwnerConsent
+      ? [
+          {
+            key: "co-owner-consent",
+            type: "warning" as const,
+            title: coOwnerConsent.title,
+            body: (
+              <div data-consent-code={coOwnerConsent.code}>
+                <CoOwnerConsentBody
+                  notice={coOwnerConsent}
+                  uploadHref={`/contracts/${id}?tab=${TAB_SIGN}#${PANEL_ANCHOR_ID}`}
+                />
+              </div>
+            ),
+          },
+        ]
+      : []),
+    ...(failure
+      ? [
+          {
+            key: "failure",
+            type: "error" as const,
+            title: failure.title,
+            body: <Typography.Text>{`原因：${failure.reason}。${failure.next}`}</Typography.Text>,
+            action: (
+              <Button size="small" aria-label="關閉操作失敗提醒" onClick={() => setFailure(null)}>
+                關閉
+              </Button>
+            ),
+          },
+        ]
+      : []),
+    ...lapseNotices.map((notice) => ({
+      key: notice.key,
+      type: notice.type,
+      title: notice.title,
+      body: <Typography.Text>{notice.description}</Typography.Text>,
+      action: notice.canVoid ? voidButton("small") : undefined,
+    })),
+  ];
+  const notices = <ContractNotice items={noticeItems} />;
 
   const nextStepBlock = (
     <NextStep
@@ -597,7 +631,7 @@ function ContractDetailInner(data: ContractDetailData) {
                 children: `${contract.fields.tenantName}（${contract.fields.tenantEmail}）`,
               },
             ]),
-          // 送簽之後交付日凍結，在屬性卡唯讀顯示。草稿在下方的「交付契約全文的日期」區塊記錄
+          // 送簽之後交付日凍結，在屬性卡唯讀顯示。草稿在「簽署」頁籤的「交付契約全文的日期」卡片記錄
           ...(!isDraft && review.deliveredOn
             ? [
                 {
@@ -651,10 +685,6 @@ function ContractDetailInner(data: ContractDetailData) {
   const history = (
     <Card size="small" title="合約歷程">
       <Flex vertical gap="middle">
-        <Typography.Text type="secondary">
-          此為活動歷程（只記里程碑事件）。草稿編輯與下載、查看不記錄。法律舉證以點點簽
-          Audit Trail File 為準（ADR-0007）。
-        </Typography.Text>
         {eventEntries.length === 0 ? (
           <Typography.Text type="secondary">尚無歷程事件</Typography.Text>
         ) : (
@@ -680,6 +710,7 @@ function ContractDetailInner(data: ContractDetailData) {
             }))}
           />
         )}
+        <CardNote>{HISTORY_NOTE}</CardNote>
       </Flex>
     </Card>
   );
@@ -710,84 +741,46 @@ function ContractDetailInner(data: ContractDetailData) {
     </Card>
   );
 
-  return (
-    <DetailPage
-      header={{
-        title: `合約 #${shortUlid(contract.id)}`,
-        tag: (
-          <>
-            <StatusTag kind="contract" value={status} contractType={contract.contract_type} />
-            {mock && <Tag>mock 模式</Tag>}
-          </>
-        ),
-        extra: headerExtra.length > 0 ? headerExtra : undefined,
-        back: { href: "/contracts", label: backTo(NAV_LABEL.contracts) },
-      }}
-      notices={notices}
-      nextStep={nextStepBlock}
-      wide={
-        <>
-          {recordCards.length > 0 && (
-            <Card size="small" title="簽章紀錄">
-              <Flex vertical gap="large">
-                <Typography.Text type="secondary">
-                  送簽與簽署當下的執業人員資料留存，只供查看。法律舉證以點點簽的
-                  Audit Trail File 為準。
-                </Typography.Text>
-                {recordCards.map((card) => (
-                  <Flex key={card.key} vertical gap="middle">
-                    <h3 className="type-section-title">{card.title}</h3>
-                    <Descriptions
-                      column={{ xs: 1, md: 2 }}
-                      size="small"
-                      items={card.summary.map((item) => ({
-                        key: item.label,
-                        label: item.label,
-                        children: item.value,
-                      }))}
-                    />
-                    <Table
-                      size="middle"
-                      rowKey="key"
-                      pagination={false}
-                      scroll={{ x: "max-content" }}
-                      dataSource={card.snapshotRows}
-                      columns={[
-                        { title: "證書快照", dataIndex: "label" },
-                        { title: "送簽時", dataIndex: "atSend", width: "38%" },
-                        { title: "簽署時", dataIndex: "atSign", width: "38%" },
-                      ]}
-                    />
-                  </Flex>
-                ))}
-              </Flex>
-            </Card>
-          )}
-          <Card
-            size="small"
-            title={isDraft ? "合約預覽（唯讀）" : "合約內容與簽署區域"}
-          >
-            <SignatureFieldEditor
-              pdfUrl={`/api/contracts/${id}/pdf`}
-              value={contract.signature_fields}
-              readOnly
-              seats={routing.ok ? routing.seats : undefined}
-              contractType={contract.contract_type}
+  const signatureRecordsCard = recordCards.length > 0 && (
+    <Card size="small" title="簽章紀錄">
+      <Flex vertical gap="large">
+        {recordCards.map((card) => (
+          <Flex key={card.key} vertical gap="middle">
+            <h3 className="type-section-title">{card.title}</h3>
+            <Descriptions
+              column={{ xs: 1, md: 2 }}
+              size="small"
+              items={card.summary.map((item) => ({
+                key: item.label,
+                label: item.label,
+                children: item.value,
+              }))}
             />
-          </Card>
-        </>
-      }
-      aside={
-        <>
-          {attributes}
-          {documents}
-          {history}
-        </>
-      }
-    >
-      {/* 共有人同意書（MIL-227）：只有租賃合約的草稿。面板自己讀狀態，不需要上傳時自己隱藏 */}
+            <Table
+              size="middle"
+              rowKey="key"
+              pagination={false}
+              scroll={{ x: "max-content" }}
+              dataSource={card.snapshotRows}
+              columns={[
+                { title: "證書快照", dataIndex: "label" },
+                { title: "送簽時", dataIndex: "atSend", width: "38%" },
+                { title: "簽署時", dataIndex: "atSign", width: "38%" },
+              ]}
+            />
+          </Flex>
+        ))}
+        <CardNote>{RECORDS_NOTE}</CardNote>
+      </Flex>
+    </Card>
+  );
+
+  // 「簽署」頁籤：草稿才有的動作表單卡片排最上面，其下是簽署進度與簽章紀錄
+  const signTab = (
+    <>
+      {/* 共有人同意書（MIL-227）：只有租賃合約的草稿。面板自己讀狀態，不需要上傳時自己隱藏。送出按鈕用 default：這個畫面的主要動作是「下一步」區的繼續編輯 */}
       {isDraft && contract.contract_type === "lease" && contract.property_id && (
-        <CoOwnerConsentPanel contractId={id} propertyId={contract.property_id} />
+        <CoOwnerConsentPanel contractId={id} propertyId={contract.property_id} submitType="default" />
       )}
       {isDraft && (
         <ReviewDeliverySection
@@ -797,6 +790,7 @@ function ContractDetailInner(data: ContractDetailData) {
           deliveredAt={review.deliveredAt}
           onRecorded={setReview}
           statusId="review-delivery-status"
+          submitType="default"
         />
       )}
       {!isDraft && <PaperSigningSection contractId={id} handle={paper} />}
@@ -813,32 +807,39 @@ function ContractDetailInner(data: ContractDetailData) {
           />
         </Card>
       )}
+      {signatureRecordsCard}
+    </>
+  );
 
+  // 「合約內容」頁籤：合約屬性、租賃條件、條款與附件、關聯合約、合約預覽，至多 5 張卡片
+  const contentTab = (
+    <>
+      {attributes}
       {/* 委託管理合約的期間與報酬在屬性卡，沒有租金、押金與租期（MIL-212） */}
       {data.contract.contract_type !== "management" && (
-      <Card size="small" title="租賃條件">
-        <Descriptions
-          column={1}
-          size="small"
-          items={[
-            {
-              key: "rent",
-              label: "月租金",
-              children: formatMoney(contract.fields.rent),
-            },
-            {
-              key: "deposit",
-              label: "押金",
-              children: formatMoney(contract.fields.deposit),
-            },
-            {
-              key: "lease",
-              label: "租期",
-              children: `${contract.fields.startDate} ~ ${contract.fields.endDate}`,
-            },
-          ]}
-        />
-      </Card>
+        <Card size="small" title="租賃條件">
+          <Descriptions
+            column={1}
+            size="small"
+            items={[
+              {
+                key: "rent",
+                label: "月租金",
+                children: formatMoney(contract.fields.rent),
+              },
+              {
+                key: "deposit",
+                label: "押金",
+                children: formatMoney(contract.fields.deposit),
+              },
+              {
+                key: "lease",
+                label: "租期",
+                children: `${contract.fields.startDate} ~ ${contract.fields.endDate}`,
+              },
+            ]}
+          />
+        </Card>
       )}
 
       <Card size="small" title="條款與附件">
@@ -919,7 +920,53 @@ function ContractDetailInner(data: ContractDetailData) {
           </Flex>
         </Card>
       )}
-    </DetailPage>
+
+      <Card
+        size="small"
+        title={isDraft ? "合約預覽（唯讀）" : "合約內容與簽署區域"}
+      >
+        <SignatureFieldEditor
+          pdfUrl={`/api/contracts/${id}/pdf`}
+          value={contract.signature_fields}
+          readOnly
+          seats={routing.ok ? routing.seats : undefined}
+          contractType={contract.contract_type}
+        />
+      </Card>
+    </>
+  );
+
+  const ordinal = isSigning ? signingOrdinalText(signingSteps) : null;
+
+  return (
+    <DetailPage
+      header={{
+        title: `合約 #${shortUlid(contract.id)}`,
+        tag: (
+          <>
+            <StatusTag kind="contract" value={status} contractType={contract.contract_type} />
+            {ordinal && <Tag>{ordinal}</Tag>}
+            {mock && <Tag>mock 模式</Tag>}
+          </>
+        ),
+        extra: headerExtra.length > 0 ? headerExtra : undefined,
+        back: { href: "/contracts", label: backTo(NAV_LABEL.contracts) },
+      }}
+      notices={notices}
+      nextStep={nextStepBlock}
+      tabs={{
+        items: [
+          { key: TAB_SIGN, label: "簽署", children: signTab },
+          { key: TAB_CONTENT, label: "合約內容", children: contentTab },
+          { key: TAB_FILES, label: "文件與歷程", children: (
+            <>
+              {documents}
+              {history}
+            </>
+          ) },
+        ],
+      }}
+    />
   );
 }
 

@@ -205,34 +205,48 @@ export default function Loading() {
 
 詳情頁版型。檔案：`src/components/page/DetailPage.tsx`。標記為 client component，server component 仍然能渲染它。
 
-版面由上而下：返回連結與頁首、提醒、「下一步」區塊。其下左側是主要內容，右側是屬性側欄。窄於 xl 時側欄排到主要內容下方。
+版面由上而下：返回連結與頁首、提醒、「下一步」區塊，其下是內容。內容有兩種寫法，只能選一種：
+
+- 單欄或兩欄：左側是主要內容，右側是屬性側欄。窄於 xl 時側欄排到主要內容下方。
+- 頂層頁籤（`tabs`）：頁籤列在「下一步」之下，橫跨全寬，沒有底色。用頁籤時不畫側欄，型別不接受 `children`、`aside` 與 `wide`，`nextStep` 必填。
 
 | prop | 型別 | 說明 |
 |---|---|---|
 | `header` | `PageHeaderProps` | 傳給 `PageHeader`。必須給 `back` |
-| `nextStep` | `ReactNode` | 「下一步」區塊，用 `NextStep` |
-| `notices` | `ReactNode` | 「下一步」上方的提醒，例如失敗說明或警示 |
-| `children` | `ReactNode` | 主要內容，由上而下依重要性排列的區段 |
-| `aside` | `ReactNode` | 屬性側欄，例如屬性與歷程 |
-| `wide` | `ReactNode` | 兩欄下方、橫跨全寬的區段，放本身很高的內容，例如合約 PDF 預覽 |
+| `nextStep` | `ReactNode` | 「下一步」區塊，用 `NextStep`。用頁籤時必填 |
+| `notices` | `ReactNode` | 「下一步」上方的提醒，至多一個 Alert，多個原因合併在同一個 Alert 裡逐項列出 |
+| `tabs` | `{ items: { key, label, children }[] }` | 頂層頁籤，2 到 6 個。網址的 `tab` 參數對得上 `key` 就開那個，否則開第一個 |
+| `children` | `ReactNode` | 沒有 `tabs` 時的主要內容，由上而下依重要性排列的區段 |
+| `aside` | `ReactNode` | 沒有 `tabs` 時的屬性側欄，沒有屬性時傳 `null` |
+| `wide` | `ReactNode` | 沒有 `tabs` 時，兩欄下方、橫跨全寬的區段，放本身很高的內容 |
+
+頁籤的行為：
+
+- 切換頁籤時，用 `window.history.replaceState` 改網址的 `tab` 參數，不重新載入伺服器資料。重新整理會停在同一個頁籤。
+- 網址在頁內換頁時（例如提醒裡的連結帶了 `?tab=sign`），頁籤跟著網址走。
+- 未開過的頁籤不渲染，頁籤內的重內容（例如 PDF 預覽）到使用者開啟時才載入。
+- 每個頁籤的卡片至多 5 張，每張有標題。頁籤沒有底色，內容必須在卡片裡。
 
 ```tsx
 <DetailPage
   header={{ title: '合約 #A1B2C3', tag: <StatusTag kind="contract" value="draft" />, back: { href: '/contracts', label: backTo(NAV_LABEL.contracts) } }}
   nextStep={<NextStep headline="等待乙方簽署" owner="乙方 王租客" tone="progress" />}
-  aside={<Card size="small" title="合約屬性">…</Card>}
->
-  <Card size="small" title="簽署進度">…</Card>
-</DetailPage>
+  tabs={{
+    items: [
+      { key: 'sign', label: '簽署', children: <Card size="small" title="簽署進度">…</Card> },
+      { key: 'content', label: '合約內容', children: <Card size="small" title="合約屬性">…</Card> },
+    ],
+  }}
+/>
 ```
 
 規則：
 
 - 區段用 `Card size="small"` 加標題。卡片裡不再放卡片。
-- 主要內容放這份資料自己的內容，屬性側欄放識別、對象與歷程。
-- 頁首的動作放進入編輯與下載。處理異常的動作放在「下一步」區塊。每個畫面至多一顆 primary Button。
+- 頁首的動作只放次要動作，例如下載。主要動作放在「下一步」區塊，每個畫面至多一顆 primary Button。
 - 沒有內容的區段不顯示，不放空狀態。
-- 本身很高的內容放 `wide`。放進主要內容欄會讓它比側欄高出一截，impeccable 會報 `first-viewport-column-overflow`。
+- 不用頁籤時，本身很高的內容放 `wide`。放進主要內容欄會讓它比側欄高出一截，impeccable 會報 `first-viewport-column-overflow`。
+- 目前只有合約詳情用頁籤，範例見 `src/components/ContractDetail.tsx`。案件、物件、申請、審核項目的詳情頁仍用 `children` 加 `aside`。
 
 何時不用：列表頁、表單頁、建約精靈。
 
@@ -246,7 +260,7 @@ export default function Loading() {
 | `owner` | `string` | 負責人。簽署中寫角色加姓名 |
 | `detail` | `string \| null` | 補充說明，例如拒簽原因 |
 | `tone` | `StatusTone` | 狀態呈現表的 5 種色調，顯示成狀態點 |
-| `actions` | `ReactNode` | 處理動作，例如撤回、複製為新草稿 |
+| `actions` | `ReactNode` | 處理動作，例如繼續編輯、撤回、複製為新草稿。詳情頁的主要動作只在這裡 |
 | `children` | `ReactNode` | 動作下方的補充內容，例如簽署連結 |
 
 規則：
@@ -271,8 +285,9 @@ export default function Loading() {
 | prop | 型別 | 說明 |
 |---|---|---|
 | `withAction` | `boolean` | 頁首右側有沒有動作。預設 `true` |
+| `withTabs` | `boolean` | 詳情頁用頂層頁籤時傳 `true`：畫頁籤列加全寬內容，不畫側欄。預設 `false` |
 
-骨架的版面與 `DetailPage` 對齊：返回連結與頁首、「下一步」區塊、主要內容、屬性側欄。
+骨架的版面與 `DetailPage` 對齊：返回連結與頁首、「下一步」區塊，其下是主要內容加屬性側欄，用頁籤時是頁籤列加全寬內容。
 
 ## 不寫 inline style
 
