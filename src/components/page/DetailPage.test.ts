@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveDetailTab, writeTabToUrl, type DetailTabItem } from './DetailPage';
+import { resolveDetailTab, writeTabToUrl, type DetailPageProps, type DetailTabItem } from './DetailPage';
 
 // DetailPage 的頂層頁籤（#259）：網址的 tab 參數對得上就開那一個，否則開第一個。
 const items: DetailTabItem[] = [
@@ -40,5 +40,16 @@ describe('writeTabToUrl', () => {
     expect(state).toBeNull();
     expect(unused).toBe('');
     expect(String(url)).toBe('https://example.test/contracts/c1?foo=1&tab=content');
+  });
+});
+
+// K5：詳情頁一定要傳 nextStep。這是型別測試，由 tsc 檢查：下面兩行少了 @ts-expect-error 或多了錯誤，npm run typecheck 都會失敗。
+describe('DetailPage 的 nextStep 必填（K5）', () => {
+  it('沒有傳 nextStep 的寫法會被型別擋下', () => {
+    // @ts-expect-error 非頁籤的寫法缺少 nextStep
+    const missing: DetailPageProps = { header: { title: '物件', back: { href: '/properties', label: '返回物件' } }, aside: null, children: null };
+    const given: DetailPageProps = { header: { title: '物件', back: { href: '/properties', label: '返回物件' } }, nextStep: null, aside: null, children: null };
+    expect(missing).toBeDefined();
+    expect(given.nextStep).toBeNull();
   });
 });
