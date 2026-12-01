@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { resolveDetailTab, type DetailTabItem } from './DetailPage';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resolveDetailTab, writeTabToUrl, type DetailTabItem } from './DetailPage';
 
 // DetailPage 的頂層頁籤（#259）：網址的 tab 參數對得上就開那一個，否則開第一個。
 const items: DetailTabItem[] = [
@@ -15,5 +15,23 @@ describe('resolveDetailTab', () => {
   it('沒有參數或參數無效：開第一個頁籤', () => {
     expect(resolveDetailTab(items, null)).toBe('sign');
     expect(resolveDetailTab(items, 'nope')).toBe('sign');
+  });
+});
+
+describe('writeTabToUrl', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('replaceState 的第一個參數是 null，不帶 Next.js 的內部狀態，網址帶正確的 tab 值', () => {
+    const replaceState = vi.fn();
+    vi.stubGlobal('window', {
+      location: { href: 'https://example.test/contracts/c1?foo=1&tab=sign' },
+      history: { state: { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: [] }, replaceState },
+    });
+    writeTabToUrl('content');
+    expect(replaceState).toHaveBeenCalledTimes(1);
+    const [state, unused, url] = replaceState.mock.calls[0];
+    expect(state).toBeNull();
+    expect(unused).toBe('');
+    expect(String(url)).toBe('https://example.test/contracts/c1?foo=1&tab=content');
   });
 });

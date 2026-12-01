@@ -71,6 +71,17 @@ export function resolveDetailTab(items: readonly DetailTabItem[], param: string 
   return items.find((item) => item.key === param)?.key ?? items[0].key;
 }
 
+/**
+ * 把頁籤寫進網址的 tab 參數，不重新載入伺服器資料。
+ * 第一個參數必須是 null：window.history.state 帶 Next.js 的內部鍵，Next.js 會把帶這些鍵的呼叫當成自己發出的，
+ * 不更新 router 內部的網址，之後 router.refresh() 就用舊網址把 tab 參數洗掉。
+ */
+export function writeTabToUrl(key: string): void {
+  const url = new URL(window.location.href);
+  url.searchParams.set(DETAIL_TAB_PARAM, key);
+  window.history.replaceState(null, '', url);
+}
+
 function DetailTabs({ items }: DetailTabsConfig) {
   const searchParams = useSearchParams();
   const fromUrl = resolveDetailTab(items, searchParams.get(DETAIL_TAB_PARAM));
@@ -84,10 +95,7 @@ function DetailTabs({ items }: DetailTabsConfig) {
 
   const change = (key: string) => {
     setActive(key);
-    // 只換網址的 tab 參數，不重新載入伺服器資料。Next.js 把 replaceState 接進 useSearchParams
-    const url = new URL(window.location.href);
-    url.searchParams.set(DETAIL_TAB_PARAM, key);
-    window.history.replaceState(window.history.state, '', url);
+    writeTabToUrl(key);
   };
 
   return (

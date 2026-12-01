@@ -490,7 +490,7 @@ function ContractDetailInner(data: ContractDetailData) {
             title: failure.title,
             body: <Typography.Text>{`原因：${failure.reason}。${failure.next}`}</Typography.Text>,
             action: (
-              <Button size="small" onClick={() => setFailure(null)}>
+              <Button size="small" aria-label="關閉操作失敗提醒" onClick={() => setFailure(null)}>
                 關閉
               </Button>
             ),
