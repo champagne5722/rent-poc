@@ -14,7 +14,7 @@ export function reportWithAllow(context, found, ruleLabel, program) {
   if (found.length < allow) {
     context.report({
       node: program,
-      message: `${ruleLabel}：這個檔案的違反從 ${allow} 處降到 ${found.length} 處。改法：把 allow 改成 ${found.length}，降到 0 就刪除該選項。`,
+      message: `${ruleLabel}：這個檔案的違反從 ${allow} 處降到 ${found.length} 處。改法：把 allow 改成 ${found.length}，降到 0 就刪除該選項。見 backoffice-ui 的「核心規則」。`,
     });
   }
 }

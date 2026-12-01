@@ -1,6 +1,8 @@
 // K7：Card 內沒有 Card（backoffice-ui 的 references/checklist.md）。
 // 同一個檔內，Card 的後代含 Card、SettingsSection、NextStep 時回報，指在內層元素。
 // 跨檔案的情況（元件 A 的 Card 內渲染元件 B 的 Card）看不到，靠 review 與渲染測試。
+// 已知限制：改名匯入（import { Card as C }）與成員表示式（<Antd.Card>）抓不到。
+// <Card title={<Card />}> 這種寫在屬性裡的內層也抓不到，只看 children。
 // 選項 allow：這個檔案容許的違反數量，預設 0。
 
 import { allowSchema, jsxName, reportWithAllow, walk } from './ui-structure-support.mjs';

@@ -22,9 +22,14 @@ describe('rent/ui-list-create-in-header（K6）', () => {
     expect(messages[0].message).toContain('backoffice-ui');
   });
 
-  it('table 的欄位 render 裡有 primary 時回報，{"primary"} 的寫法也算', () => {
-    const messages = lint(`const a = <ListPage table={{ columns: [{ render: () => <Button type={'primary'}>建立</Button> }] }} />;`);
+  it('table 直接寫的 primary 回報，{"primary"} 的寫法也算', () => {
+    const messages = lint(`const a = <ListPage table={{ footer: <Button type={'primary'}>建立</Button> }} />;`);
     expect(messages).toHaveLength(1);
+  });
+
+  it('欄位 render 裡的列內 primary 不報（那是 K27）', () => {
+    expect(lint(`const a = <ListPage table={{ columns: [{ render: () => <Button type="primary">處理</Button> }] }} />;`)).toEqual([]);
+    expect(lint(`const a = <ListPage table={{ columns }} empty={{ action: () => <Button type="primary">x</Button> }} />;`)).toEqual([]);
   });
 
   it('不是 ListPage 的元件不管', () => {
@@ -33,7 +38,7 @@ describe('rent/ui-list-create-in-header（K6）', () => {
 
   it('基準法：等於基準通過，超過報錯，少於也報錯並提示改成 N', () => {
     const one = `const a = <ListPage empty={{ action: <Button type="primary">建立</Button> }} />;`;
-    const two = `const a = <ListPage empty={{ action: <Button type="primary">建立</Button> }} table={{ columns: [{ render: () => <Button type="primary">新增</Button> }] }} />;`;
+    const two = `const a = <ListPage empty={{ action: <Button type="primary">建立</Button> }} table={{ footer: <Button type="primary">新增</Button> }} />;`;
     expect(lint(one, { allow: 1 })).toEqual([]);
     expect(lint(two, { allow: 1 })).toHaveLength(1);
     const fewer = lint(one, { allow: 3 });

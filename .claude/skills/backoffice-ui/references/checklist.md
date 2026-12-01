@@ -20,7 +20,7 @@
 編號是固定的，分組後不連續。「自動化」欄有兩種寫法：
 
 - 寫了機制：已經實作，由 `npm run lint`、守門測試或型別檢查。機制是規則名稱（`rent/` 開頭，在 `eslint-rules/`）、守門測試的檔名（在 `src/lib/ui-structure/` 或 `src/lib/nav.test.ts`），或「型別」。機制寫的範圍之外要人工看（例如「同檔」「跨檔要渲染測試」）。
-- 只寫「可」或「部分」：這條能不能寫成程式的標註，目前沒有實作。「可」是能用 ESLint 規則、腳本或測試判斷。「部分」是能抓到多數，條件式或跨檔案的情況要人工。
+- 只寫「可」或「部分」：這條能不能寫成程式的標註，沒有實作。「可」是能用 ESLint 規則、腳本或測試判斷。「部分」是能抓到多數，條件式或跨檔案的情況要人工。
 
 SKILL.md 流程第 7 步要先跑 lint 與守門測試，再回答這份清單。
 
@@ -28,7 +28,7 @@ SKILL.md 流程第 7 步要先跑 lint 與守門測試，再回答這份清單�
 
 | 編號 | 檢查 | 自動化 |
 | --- | --- | --- |
-| K1 | 頁面最外層是共用版型（列表、詳情、設定、精靈、公開頁外框），或是以 `PageHeader` 開頭的表單頁 | 守門測試 `page-shell.guard.test.ts`（後台頁面與主元件的明列清單） |
+| K1 | 頁面最外層是共用版型（列表、詳情、設定、精靈、公開頁外框），或是以 `PageHeader` 開頭的表單頁 | 守門測試 `page-shell.guard.test.ts`（後台頁面與主元件的明列清單）。只保證主元件有用共用版型，「在最外層」仍要人看 |
 | K2 | 沒有常駐說明段落：`ListPage` 沒有常駐說明（已無 `intro` 欄位），`SettingsSection` 沒傳 `description`，卡片內沒有整句的次要文字說明 | 部分：前兩項可，卡片內文字要人工 |
 | K3 | 同一個畫面同時可見的 primary Button 至多一顆 | 部分：條件式與跨元件要人工 |
 | K7 | Card 內沒有 Card | 規則 `rent/ui-no-nested-card`（同檔）；跨檔要渲染測試 |
@@ -45,7 +45,7 @@ SKILL.md 流程第 7 步要先跑 lint 與守門測試，再回答這份清單�
 
 | 編號 | 檢查 | 自動化 |
 | --- | --- | --- |
-| K6 | 建立動作在 `header.extra` | 規則 `rent/ui-list-create-in-header`（只抓 `table`、`empty` 裡的 primary，抓不到「沒放」）。目前有 2 筆基準（`CaseList.tsx`、`ContractList.tsx` 各 `allow: 1`），#272 改好後必須拿掉 |
+| K6 | 建立動作在 `header.extra` | 規則 `rent/ui-list-create-in-header`（只抓 `table`、`empty` 裡的 primary，抓不到「沒放」） |
 | K20 | `PageHeader.title` 等於選單名稱 | 可：標題改用選單常數 |
 | K27 | 表格操作欄的按鈕是 `type="link"`、`size="small"` | 可 |
 | K32 | 表格固定欄寬的總和（或 `scroll.x`）不超過 1118 | 部分：腳本讀欄寬，`max-content` 的表格要看畫面 |

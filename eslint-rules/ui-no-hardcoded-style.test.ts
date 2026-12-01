@@ -11,6 +11,14 @@ describe('rent/ui-no-hardcoded-style（K29）', () => {
     expect(lint(code)).toEqual([]);
   });
 
+  it('字串中間的 #、像色碼的字都不誤報', () => {
+    expect(lint(`const a = '#anchor'; const b = '第 #278 項'; const c = '#12345'; const d = 'see #fff here';`)).toEqual([]);
+  });
+
+  it('hsl( 與 hsla( 回報', () => {
+    expect(lint(`const a = 'hsl(0, 0%, 0%)'; const b = 'hsla(0, 0%, 0%, .5)';`)).toHaveLength(2);
+  });
+
   it('boxShadow 屬性回報，訊息寫出編號與改法', () => {
     const messages = lint(`const s = { boxShadow: '0 1px 2px var(--shadow)' };`);
     expect(messages).toHaveLength(1);
@@ -19,8 +27,8 @@ describe('rent/ui-no-hardcoded-style（K29）', () => {
     expect(messages[0].message).toContain('backoffice-ui');
   });
 
-  it('字串裡的 #hex（3、6、8 位）回報', () => {
-    expect(lint(`const a = '#fff'; const b = '#A1B2C3'; const c = "border: 1px solid #a1b2c3d4";`)).toHaveLength(3);
+  it('整個字串就是 #hex（3、4、6、8 位）時回報', () => {
+    expect(lint(`const a = '#fff'; const b = '#A1B2C3'; const c = '#a1b2c3d4'; const d = '#fff8';`)).toHaveLength(4);
   });
 
   it('字串與樣板字串裡的 rgb( 與 rgba( 回報', () => {

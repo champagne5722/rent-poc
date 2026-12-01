@@ -78,10 +78,13 @@ function sitesOf(file: string, source: string): TabsSite[] {
     }
     if (ts.isJsxAttribute(node) && node.name.getText(sf) === 'tabs' && node.initializer && ts.isJsxExpression(node.initializer)) {
       const value = node.initializer.expression;
-      if (value && ts.isObjectLiteralExpression(value)) {
-        const items = value.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(sf) === 'items');
-        if (items) readItems(items.initializer, node);
-      }
+      const items =
+        value && ts.isObjectLiteralExpression(value)
+          ? value.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(sf) === 'items')
+          : undefined;
+      // tabs 的值不是物件字面量（變數、函式呼叫、展開）時，記成動態，沒登記的檔案會讓測試失敗。
+      if (items) readItems(items.initializer, node);
+      else sites.push({ file, line: lineOf(node), kind: 'dynamic', count: 0, labels: [] });
     }
     ts.forEachChild(node, visit);
   };
@@ -105,6 +108,12 @@ describe('K19 頁籤', () => {
     ]) {
       expect(files.has(f), `掃不到 ${f} 的頁籤`).toBe(true);
     }
+  });
+
+  it('tabs 的值是變數時，偵測得到並標成動態（不會靜默略過）', () => {
+    expect(sitesOf('x.tsx', 'const a = <DetailPage tabs={cfg} />;').map((s) => s.kind)).toEqual(['dynamic']);
+    expect(sitesOf('x.tsx', 'const a = <DetailPage tabs={{ ...cfg }} />;').map((s) => s.kind)).toEqual(['dynamic']);
+    expect(sitesOf('x.tsx', "const a = <DetailPage tabs={{ items: [{ key: 'a', label: '概況' }] }} />;").map((s) => s.kind)).toEqual(['array']);
   });
 
   it('items 不是陣列字面量的地方都有登記', () => {
