@@ -36,7 +36,7 @@ import styles from './PropertyList.module.css';
 // 資料由 server component 載入後傳進來，這裡只管篩選、展開與列上操作。頁首與登錄表單在 PropertyListTabs。
 // 列上操作成功後呼叫 router.refresh()，讓 server component 重新載入資料。
 // 列表只有已成立的物件，所以列上的動作是「封存」，沒有「刪除」（MIL-233）。確認文字與詳情頁共用 ArchivePropertyButton。
-// 建立案件的入口在物件列與租賃單位列（CreateCaseEntry），只有階段是 property 的物件才出現（ADR-0029 決議 1、MIL-205）。
+// 建立案件的入口只在租賃單位列（CreateCaseEntry），物件列沒有（#272）。只有階段是 property 的物件才出現（ADR-0029 決議 1、MIL-205）。
 // 每一列不預先查能建的案件種類，使用者打開那一列的入口時才查。
 // 來源（MIL-210 畫面段）：業者因為屋主的申請持有的物件，物件列與租賃單位列都有「來自委託管理申請」「來自住宅包租申請」標籤，連到申請。
 // 這些列唯讀：不顯示「編輯」與「封存」，旁邊寫原因。包租申請的列建包租案件時，把申請 ID 帶進精靈。
@@ -233,10 +233,7 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
               const unit = representativeUnit(group);
               return (
                 <Flex align="center">
-                  {/* 物件列不預先查能建的種類，打開選單時才查代表單位（整戶）。只有階段是 property 的物件有入口；所有權已變更的物件唯讀，只留封存（MIL-221） */}
-                  {group.stage === 'property' && !unit.archived_at && (
-                    <CreateCaseEntry propertyId={unit.id} type="link" size="small" requestId={masterLeaseRequestId(unit.source)} />
-                  )}
+                  {/* 建立案件的入口只在租賃單位列，物件列不放（#272）。所有權已變更的物件唯讀，只留封存（MIL-221） */}
                   {group.stage === 'ownership_changed' && !unit.archived_at && <ArchivePropertyButton id={unit.id} name={unit.name} variant="link" onArchived={refresh} />}
                   <Link href={`/properties/${group.id}`}>
                     <Button type="link" size="small" aria-label={`查看${representativeUnit(group).name}`}>
