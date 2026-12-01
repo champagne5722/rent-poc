@@ -91,7 +91,6 @@ export function MandateTerminatePanelBody({ submit }: { submit: TerminateSubmit 
     <Card size="small" title={MANDATE_TERMINATE_TEXT.title}>
       <form className={styles.form} noValidate onSubmit={(e) => e.preventDefault()} aria-label={MANDATE_TERMINATE_TEXT.title}>
         <Flex vertical gap="middle" className={styles.body}>
-          <Typography.Text type="secondary">{MANDATE_TERMINATE_TEXT.intro}</Typography.Text>
           <div className={styles.field}>
             <label htmlFor={fieldId} className={styles.fieldLabel}>
               {MANDATE_TERMINATE_TEXT.reasonLabel}
@@ -132,6 +131,8 @@ export function MandateTerminatePanelBody({ submit }: { submit: TerminateSubmit 
               onConfirm={confirm}
             />
           </div>
+          {/* 原本在標題下的說明，移到內容之後的註記（#260）：終止的法律效果，原文不改 */}
+          <Typography.Text type="secondary">{MANDATE_TERMINATE_TEXT.intro}</Typography.Text>
         </Flex>
       </form>
     </Card>

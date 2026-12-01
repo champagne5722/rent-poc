@@ -100,7 +100,6 @@ export function MoveOutPanelBody({ lifecycle, ...props }: MoveOutPanelBodyProps)
           action={
             canWrite ? (
               <ConfirmButton
-                type="primary"
                 label={MOVE_OUT_TEXT.startButton}
                 title={MOVE_OUT_TEXT.startConfirmTitle}
                 body={MOVE_OUT_TEXT.startConfirmBody}

@@ -152,7 +152,7 @@ export function InspectionPanelBody({
           }
           action={
             canWrite && !blocked ? (
-              <Button type="primary" loading={creating} onClick={() => void onCreate()}>
+              <Button loading={creating} onClick={() => void onCreate()}>
                 {text.createButton}
               </Button>
             ) : undefined

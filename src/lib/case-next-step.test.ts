@@ -107,6 +107,27 @@ describe('caseNextStep', () => {
     it('別組織的文字不動', () => {
       expect(caseNextStep({ state: 'active', isHost: false, hasCurrentContract: true, caseKind: 'lease' }).headline).toBe('租期進行中');
     });
+
+    it('租賃類案件：說明寫出退租從「點交與修繕」頁籤的「發起退租」開始，入口指向 handover（#260）', () => {
+      for (const kind of ['lease', 'master_lease', 'sublease'] as const) {
+        const step = active(kind);
+        expect(step.detail, kind).toBe('要退租時，到「點交與修繕」頁籤按「發起退租」。');
+        expect(step.linkToTab, kind).toBe('handover');
+      }
+      expect(active().linkToTab).toBe('handover');
+    });
+
+    it('唯讀的畫面不叫人按發起退租，入口仍然指向 handover', () => {
+      const step = caseNextStep({ state: 'active', isHost: true, hasCurrentContract: true, caseKind: 'lease', canOperate: false });
+      expect(step.detail).not.toContain('發起退租');
+      expect(step.linkToTab).toBe('handover');
+    });
+
+    it('退租中與結算中的主辦組織：入口指向點交與修繕、結算；別組織沒有入口', () => {
+      expect(caseNextStep({ state: 'move_out', isHost: true, hasCurrentContract: true, caseKind: 'lease' }).linkToTab).toBe('handover');
+      expect(caseNextStep({ state: 'settling', isHost: true, hasCurrentContract: true, caseKind: 'lease' }).linkToTab).toBe('settlement');
+      expect(caseNextStep({ state: 'settling', isHost: false, hasCurrentContract: true, caseKind: 'lease' }).linkToTab).toBeNull();
+    });
   });
 
   describe('委託管理生效中的說明依「終止委託」區段而定（MIL-257 附帶小修）', () => {
@@ -115,7 +136,8 @@ describe('caseNextStep', () => {
     it('看得到區段：說明提「終止委託」，標題不變', () => {
       const step = mgmt(true);
       expect(step.headline).toBe('委託進行中');
-      expect(step.detail).toBe('要終止委託時，使用本頁的「終止委託」。');
+      expect(step.detail).toBe('要終止委託時，到「概況」頁籤最下方的「終止委託」。');
+      expect(step.linkToTab).toBe('overview');
     });
 
     it('看不到區段（false 或沒傳）：標題不變，說明是沒有待辦事項', () => {
@@ -123,6 +145,7 @@ describe('caseNextStep', () => {
         const step = mgmt(flag);
         expect(step.headline, String(flag)).toBe('委託進行中');
         expect(step.detail, String(flag)).toBe('沒有待辦事項。');
+        expect(step.linkToTab, String(flag)).toBeNull();
       }
     });
 

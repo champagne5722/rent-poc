@@ -27,8 +27,10 @@ export interface DetailTabItem {
 }
 
 export interface DetailTabsConfig {
-  /** 2 到 6 個頁籤，依序排列。網址沒有 `tab` 參數或參數無效時，開第一個。 */
+  /** 2 到 6 個頁籤，依序排列。網址沒有 `tab` 參數或參數無效時，開 `defaultKey` 指的頁籤，沒給或對不上時開第一個。 */
   items: readonly DetailTabItem[];
+  /** 預設開的頁籤，例如案件詳情依狀態決定（#260）。只在網址沒有有效的 `tab` 參數時生效。 */
+  defaultKey?: string;
 }
 
 interface DetailPageBaseProps {
@@ -66,9 +68,9 @@ export type DetailPageProps = DetailPageSectionsProps | DetailPageTabsProps;
 const MAIN_SPAN = 16;
 const ASIDE_SPAN = 8;
 
-/** 網址的 `tab` 參數對得上某個頁籤就用它，否則開第一個。 */
-export function resolveDetailTab(items: readonly DetailTabItem[], param: string | null): string {
-  return items.find((item) => item.key === param)?.key ?? items[0].key;
+/** 網址的 `tab` 參數對得上某個頁籤就用它，否則開預設頁籤（`defaultKey`），預設也對不上時開第一個。 */
+export function resolveDetailTab(items: readonly DetailTabItem[], param: string | null, defaultKey?: string): string {
+  return (items.find((item) => item.key === param) ?? items.find((item) => item.key === defaultKey) ?? items[0]).key;
 }
 
 /**
@@ -82,9 +84,9 @@ export function writeTabToUrl(key: string): void {
   window.history.replaceState(null, '', url);
 }
 
-function DetailTabs({ items }: DetailTabsConfig) {
+function DetailTabs({ items, defaultKey }: DetailTabsConfig) {
   const searchParams = useSearchParams();
-  const fromUrl = resolveDetailTab(items, searchParams.get(DETAIL_TAB_PARAM));
+  const fromUrl = resolveDetailTab(items, searchParams.get(DETAIL_TAB_PARAM), defaultKey);
   const [active, setActive] = useState(fromUrl);
   // 網址在頁內換頁（例如提醒裡的連結帶了 ?tab=）或上一頁時，跟著網址走。網址變了就在這次渲染內改，不用 effect
   const [seenUrl, setSeenUrl] = useState(fromUrl);
@@ -128,7 +130,7 @@ export default function DetailPage(props: DetailPageProps) {
     return (
       <Flex vertical gap="large">
         {top}
-        <DetailTabs items={props.tabs.items} />
+        <DetailTabs items={props.tabs.items} defaultKey={props.tabs.defaultKey} />
       </Flex>
     );
   }

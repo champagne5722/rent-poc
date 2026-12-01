@@ -1,18 +1,19 @@
 'use client';
 
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
-import { useEffect, useRef, useState } from 'react';
-import { App as AntApp, Alert, Button, Card, Collapse, Descriptions, Divider, Flex, Form, Input, Modal, Tag, Typography } from 'antd';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { App as AntApp, Alert, Button, Card, Descriptions, Flex, Form, Input, Modal, Tag, Typography } from 'antd';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import NextStep from '@/components/page/NextStep';
-import DetailPage from '@/components/page/DetailPage';
+import DetailPage, { DETAIL_TAB_PARAM } from '@/components/page/DetailPage';
 import ListTable from '@/components/page/ListTable';
 import EmptyState from '@/components/page/EmptyState';
 import type { CaseContractRow, CaseEventRecord, CaseMemberRecord } from '@/lib/case-store';
 import type { CaseDetailData } from '@/lib/case-detail-load';
 import { abandonPanelView } from '@/lib/case-abandon-view';
 import { caseNextStep } from '@/lib/case-next-step';
+import { CASE_TAB, caseTabsPlan, type CaseTabKey } from '@/lib/case-detail-tabs';
 import { ownerCaseOperateLink } from '@/lib/owner-case-operate-link';
 import { isTenantRelation } from '@/lib/cases';
 import { caseKindLabel, eventDescription, formatTaipei, leaseBusinessTypeLabel, leasePeriodLabel, monthlyRentLabel } from '@/lib/case-display';
@@ -36,8 +37,10 @@ import SubleaseOwnerNoticePanel from './sublease-notice/SubleaseOwnerNoticePanel
 import StatusTag from './StatusTag';
 import styles from './CaseDetail.module.css';
 
-// 案件詳情（MIL-115、MIL-184）：套用詳情頁版型。資料由 server component 載入後傳進來，這裡只管版面與操作。
-// 由上而下：頁首（案件狀態）、下一步、案件成員、合約、帳務設定（可收合）、案件事件（可收合）。右側是案件屬性。
+// 案件詳情（MIL-115、MIL-184、#260）：套用詳情頁版型。資料由 server component 載入後傳進來，這裡只管版面與操作。
+// 由上而下：頁首（案件狀態）、至多一個提示、下一步，接著是依階段分的頂層頁籤。頁籤的清單與預設頁籤在 case-detail-tabs。
+// 概況：委託人資料（屋主）、案件屬性、通知屋主、案件成員、合約，最後是危險動作（終止委託、結束此案件、放棄案件）。
+// 帳務、點交（租賃是點交與修繕）、結算、事件各一個頁籤。沒有內容或沒有權限的頁籤不顯示。
 // readOnly 是案件成員的唯讀版本，屋主從資產總覽進入（MIL-94）。主辦組織的管理員與業務人員另有加入共同承租人。
 // 加入成員或更新 email 成功後呼叫 router.refresh()，讓 server component 重新載入資料。
 
@@ -61,6 +64,8 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   const { message } = AntApp.useApp();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
+  // 加入共同承租人只有姓名與 email 兩個欄位，用 Modal
+  const [addOpen, setAddOpen] = useState(false);
   const [form] = Form.useForm<{ name: string; email: string }>();
   // 更新承租人 email（MIL-121）：正在更新哪一位成員。null 表示 Modal 關閉
   const [replacing, setReplacing] = useState<CaseMemberRecord | null>(null);
@@ -92,8 +97,9 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
     propertyId: readOnly ? null : record.propertyId,
     masterLeaseRelease: detail.masterLeaseRelease,
     canTerminateMandate: showTerminatePanel(endView),
+    canOperate: !readOnly,
   });
-  // 案件在這一頁進入結算中時，把焦點移到結算區段的標題。第一次載入不搶焦點（MIL-263 段二）
+  // 案件在這一頁進入結算中時，把焦點移到結算區段的標題。第一次載入不搶焦點（MIL-263 段二）。結算頁籤沒開過時沒有標題，不移焦點
   const settlementTitleRef = useRef<HTMLSpanElement>(null);
   const previousState = useRef(record.state);
   useEffect(() => {
@@ -123,6 +129,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
       }
       message.success('已加入共同承租人');
       form.resetFields();
+      setAddOpen(false);
       router.refresh();
     } finally {
       setAdding(false);
@@ -153,169 +160,92 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   };
 
   const businessType = leaseBusinessTypeLabel(record.caseKind, record.businessType);
-  // 展開預設：帳務設定一律展開，退租中多展開退租點交，結算中多展開系統外結算。
-  // Collapse 的 key 用案件狀態：同一頁狀態改變（例如點交完成後 router.refresh）時重掛載，預設展開會重新套用。使用者手動開關的狀態會重置
-  const defaultActiveKeys = !showLedger ? [] : record.state === 'move_out' ? ['ledger', 'move_out'] : record.state === 'settling' ? ['ledger', 'settlement'] : ['ledger'];
-  const collapsibleItems = [
-    // 帳務設定（MIL-123）：主辦組織與唯讀的屋主版本看得到。能不能編輯由 API 回傳的旗標決定
-    ...(showLedger ? [{ key: 'ledger', label: '帳務設定', children: <CaseLedgerPanel caseId={caseId} /> }] : []),
-    ...(showLedger && record.caseKind !== 'management' ? [{ key: 'repairs', label: '修繕紀錄', children: <CaseRepairPanel caseId={caseId} caseState={record.state} readOnly={readOnly} members={detail.members} /> }] : []),
-    ...(showLedger ? [{ key: 'inspection', label: '入住點交', children: <CaseInspectionPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} /> }] : []),
-    // 退租點交（MIL-136）：委託管理案件沒有退租，不顯示。發起、取消、催告與視為完成都在這一區
-    ...(showLedger && record.caseKind !== 'management' ? [{ key: 'move_out', label: '退租點交', children: <CaseMoveOutPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} /> }] : []),
-    // 系統外結算（MIL-243）：主辦組織的可寫入版本，委託管理案件沒有結算。結算中時預設展開
-    // 屋主頁在代管租賃案件的委託已無效時也放這一區（MIL-246）。元件自己讀 canClose，屋主只在能記錄時看到表單
-    ...((detail.isHost && !readOnly && record.caseKind !== 'management') || showOwnerSettlement(endView) ? [{ key: 'settlement', label: (
-              <span ref={settlementTitleRef} tabIndex={-1} className={styles.settlementTitle}>
-                {SETTLEMENT_TAB_LABEL}
-              </span>
-            ), children: <CaseSettlementPanel caseId={caseId} caseState={record.state} /> }] : []),
-    ...(detail.events.length > 0
-      ? [
-          {
-            key: 'events',
-            label: `案件事件 ${detail.events.length}`,
-            children: (
-              <ListTable<CaseEventRecord>
-                table={{
-                  rowKey: 'id',
-                  dataSource: detail.events,
-                  columns: [
-                    { title: '時間', width: 160, render: (_, e) => formatTaipei(e.occurredAt) },
-                    { title: '事件', render: (_, e) => eventDescription(e) },
-                  ],
-                }}
-                emptyNode={<EmptyState description="沒有可顯示的案件事件" />}
-              />
-            ),
-          },
-        ]
-      : []),
-  ];
+  // 結算頁籤：主辦組織的可寫入版本（委託管理案件沒有結算，MIL-243），或屋主頁在代管租賃案件的委託已無效時（MIL-246）。
+  // 元件自己讀 canClose，屋主只在能記錄時看到表單
+  const showSettlement = (detail.isHost && !readOnly && record.caseKind !== 'management') || showOwnerSettlement(endView);
+  const plan = caseTabsPlan({ caseKind: record.caseKind, state: record.state, showLedger, showSettlement, hasEvents: detail.events.length > 0 });
+  const gotoLabel = next.linkToTab ? plan.tabs.find((t) => t.key === next.linkToTab)?.label : undefined;
+  const gotoTab = next.linkToTab && gotoLabel ? (
+    <Link href={`?${DETAIL_TAB_PARAM}=${next.linkToTab}`}>
+      <Button>{`前往${gotoLabel}`}</Button>
+    </Link>
+  ) : null;
 
-  return (
-    <DetailPage
-      header={{
-        title: record.title || '（未命名案件）',
-        tag: (
-          <Flex gap="small" align="center">
-            <StatusTag kind="case" value={record.state} />
-            {readOnly && <Tag>{hasActionableSection(endView) ? '檢視' : '唯讀'}</Tag>}
-          </Flex>
-        ),
-        extra: operateLink ? <Button href={operateLink.href}>{operateLink.label}</Button> : undefined,
-        back: { href: backHref, label: backLabel },
-      }}
-      nextStep={
-        <NextStep
-          headline={next.headline}
-          owner={next.owner}
-          detail={next.detail}
-          tone={next.tone}
-          actions={
-            next.linkToContract && record.currentContractId ? (
-              <Link href={`/contracts/${record.currentContractId}`}>
-                <Button>前往目前合約</Button>
-              </Link>
-            ) : next.linkToProperty && record.propertyId ? (
-              <Link href={`/properties/${record.propertyId}`}>
-                <Button>前往物件</Button>
-              </Link>
-            ) : undefined
-          }
-        />
-      }
-      // 帳務設定與案件事件本身很高，放在兩欄下方橫跨全寬，才不會讓主要內容欄比側欄高出一截
-      wide={collapsibleItems.length > 0 ? <Collapse key={record.state} items={collapsibleItems} defaultActiveKey={defaultActiveKeys} /> : undefined}
-      aside={
-        <Card size="small" title="案件屬性">
-          <Descriptions
-            column={1}
-            size="small"
-            items={[
-              { key: 'kind', label: '案件種類', children: caseKindLabel(record.caseKind, record.businessType) },
-              ...(businessType ? [{ key: 'type', label: '業務類型', children: businessType }] : []),
-              { key: 'period', label: '租期', children: leasePeriodLabel(record.leaseStart, record.leaseEnd) },
-              { key: 'rent', label: '月租金', children: monthlyRentLabel(record.monthlyRent) },
-              { key: 'social', label: '社宅代管', children: record.socialHousing ? '是' : '否' },
-              { key: 'org', label: '主辦', children: detail.isHost ? '本組織' : (detail.orgName ?? '—') },
-              { key: 'created', label: '建立時間', children: formatTaipei(record.createdAt) },
-            ]}
-          />
-        </Card>
-      }
-    >
+  const overview = (
+    <>
       {/* 委託人填自己的三個欄位（MIL-212 畫面段乙）：只在屋主的委託管理案件。元件自己讀 API，不是委託人時（404）不畫任何東西 */}
       {readOnly && record.caseKind === 'management' && <MandatorContactPanel caseId={caseId} />}
 
-      {/* 終止委託（MIL-245 畫面段）：委託管理案件生效中，受託的管理員與委託人都有。授權在 POST /terminate */}
-      {showTerminatePanel(endView) && <MandateTerminatePanel caseId={caseId} />}
-
-      {/* 結束此案件（MIL-246 畫面段）：代管租賃案件的委託已無效，屋主頁與主辦組織頁各有說明。條件在 POST /release 再判定一次 */}
-      {releaseView && <CaseReleasePanel caseId={caseId} view={releaseView} />}
-
-      {/* 放棄案件（MIL-253）：草稿有按鈕，簽署中說明要先撤回送簽。委託已無效的代管租賃案件也一樣能放棄 */}
-      {abandonView && <CaseAbandonPanel caseId={caseId} view={abandonView} />}
+      <Card size="small" title="案件屬性">
+        <Descriptions
+          column={1}
+          size="small"
+          items={[
+            { key: 'kind', label: '案件種類', children: caseKindLabel(record.caseKind, record.businessType) },
+            ...(businessType ? [{ key: 'type', label: '業務類型', children: businessType }] : []),
+            { key: 'period', label: '租期', children: leasePeriodLabel(record.leaseStart, record.leaseEnd) },
+            { key: 'rent', label: '月租金', children: monthlyRentLabel(record.monthlyRent) },
+            { key: 'social', label: '社宅代管', children: record.socialHousing ? '是' : '否' },
+            { key: 'org', label: '主辦', children: detail.isHost ? '本組織' : (detail.orgName ?? '—') },
+            { key: 'created', label: '建立時間', children: formatTaipei(record.createdAt) },
+          ]}
+        />
+      </Card>
 
       {/* 通知屋主（MIL-211 畫面段甲）：轉租案件的主辦組織。元件自己讀 API，applicable 是假或沒有權限時不畫。屋主與承租人不呼叫 */}
       {detail.isHost && record.caseKind === 'sublease' && <SubleaseOwnerNoticePanel caseId={caseId} canSend={detail.canSendOwnerNotice} canRecord={detail.canRecordOwnerNotice} />}
 
-      {/* 屋主只看到「業者已記錄書面通知」與通知日期（MIL-259）。備註、通知方式與憑證不給屋主 */}
-      {!detail.isHost && record.caseKind === 'sublease' && detail.ownerNoticeRecordedOn && (
-        <Alert type="success" showIcon title={OWNER_NOTICE_RECORD_TEXT.ownerSees(detail.ownerNoticeRecordedOn)} />
-      )}
-
       {(detail.members.length > 0 || canEdit) && (
-        <Card size="small" title={`案件成員 ${activeMembers}`}>
-          <Flex vertical gap="middle">
-            <ListTable<CaseMemberRecord>
-              table={{
-                rowKey: 'id',
-                dataSource: detail.members,
-                scroll: { x: 'max-content' },
-                columns: [
-                  { title: '關係', width: 110, render: (_, m) => CASE_MEMBER_RELATION_LABELS[m.relation] },
-                  { title: '姓名', dataIndex: 'displayName' },
-                  { title: 'Email', dataIndex: 'email' },
-                  { title: '加入時間', width: 150, render: (_, m) => formatTaipei(m.validFrom) },
-                  { title: '狀態', width: 80, render: (_, m) => (m.validUntil === null ? '有效' : '已結束') },
-                  ...(canEdit
-                    ? [
-                        {
-                          title: '操作',
-                          width: 110,
-                          fixed: 'right' as const,
-                          render: (_: unknown, m: CaseMemberRecord) =>
-                            m.validUntil === null && isTenantRelation(m.relation) ? (
-                              <Button type="link" size="small" onClick={() => setReplacing(m)}>
-                                更新 email
-                              </Button>
-                            ) : null,
-                        },
-                      ]
-                    : []),
-                ],
-              }}
-              emptyNode={<EmptyState description="沒有可顯示的成員" />}
-            />
-            {canEdit && (
-              <>
-                <Divider />
-                <Typography.Text strong>加入共同承租人</Typography.Text>
-                <Form form={form} layout="inline" onFinish={(values) => void addMember(values)}>
-                  <Form.Item name="name" label="姓名" rules={[{ required: true, message: '請填寫姓名' }]}>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email', message: '請填寫有效的 email' }]}>
-                    <Input />
-                  </Form.Item>
-                  <Button htmlType="submit" loading={adding}>
-                    加入
-                  </Button>
-                </Form>
-              </>
-            )}
-          </Flex>
+        <Card size="small" title={`案件成員 ${activeMembers}`} extra={canEdit ? <Button onClick={() => setAddOpen(true)}>加入共同承租人</Button> : undefined}>
+          <ListTable<CaseMemberRecord>
+            table={{
+              rowKey: 'id',
+              dataSource: detail.members,
+              scroll: { x: 'max-content' },
+              columns: [
+                { title: '關係', width: 110, render: (_, m) => CASE_MEMBER_RELATION_LABELS[m.relation] },
+                { title: '姓名', dataIndex: 'displayName' },
+                { title: 'Email', dataIndex: 'email' },
+                { title: '加入時間', width: 150, render: (_, m) => formatTaipei(m.validFrom) },
+                { title: '狀態', width: 80, render: (_, m) => (m.validUntil === null ? '有效' : '已結束') },
+                ...(canEdit
+                  ? [
+                      {
+                        title: '操作',
+                        width: 110,
+                        fixed: 'right' as const,
+                        render: (_: unknown, m: CaseMemberRecord) =>
+                          m.validUntil === null && isTenantRelation(m.relation) ? (
+                            <Button type="link" size="small" onClick={() => setReplacing(m)}>
+                              更新 email
+                            </Button>
+                          ) : null,
+                      },
+                    ]
+                  : []),
+              ],
+            }}
+            emptyNode={<EmptyState description="沒有可顯示的成員" />}
+          />
+          <Modal
+            open={addOpen}
+            title="加入共同承租人"
+            okText="加入"
+            cancelText="取消"
+            confirmLoading={adding}
+            onOk={() => form.submit()}
+            onCancel={() => setAddOpen(false)}
+            destroyOnHidden
+          >
+            <Form form={form} layout="vertical" validateTrigger="onBlur" onFinish={(values) => void addMember(values)}>
+              <Form.Item name="name" label="姓名" rules={[{ required: true, message: '請填寫姓名' }]}>
+                <Input />
+              </Form.Item>
+              <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email', message: '請填寫有效的 email' }]}>
+                <Input />
+              </Form.Item>
+            </Form>
+          </Modal>
           <Modal
             open={replacing !== null}
             title={`更新${replacing ? CASE_MEMBER_RELATION_LABELS[replacing.relation] : ''}的 email`}
@@ -374,6 +304,132 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
         </Card>
       )}
 
-    </DetailPage>
+      {/* 危險動作排在概況的最後，確認的方式不變 */}
+      {/* 終止委託（MIL-245 畫面段）：委託管理案件生效中，受託的管理員與委託人都有。授權在 POST /terminate */}
+      {showTerminatePanel(endView) && <MandateTerminatePanel caseId={caseId} />}
+
+      {/* 結束此案件（MIL-246 畫面段）：代管租賃案件的委託已無效，屋主頁與主辦組織頁各有說明。條件在 POST /release 再判定一次 */}
+      {releaseView && <CaseReleasePanel caseId={caseId} view={releaseView} />}
+
+      {/* 放棄案件（MIL-253）：草稿有按鈕，簽署中說明要先撤回送簽。委託已無效的代管租賃案件也一樣能放棄 */}
+      {abandonView && <CaseAbandonPanel caseId={caseId} view={abandonView} />}
+    </>
   );
+
+  // 帳務設定（MIL-123）：主辦組織與唯讀的屋主版本看得到。能不能編輯由 API 回傳的旗標決定。面板內部的區段不重排（#260）
+  const billing = (
+    <Card size="small" title="帳務設定">
+      <CaseLedgerPanel caseId={caseId} />
+    </Card>
+  );
+
+  // 點交與修繕：入住點交、退租點交（MIL-136）、修繕紀錄。委託管理案件沒有退租與修繕，只有入住點交
+  const handover = (
+    <>
+      <Card size="small" title="入住點交">
+        <CaseInspectionPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} />
+      </Card>
+      {record.caseKind !== 'management' && (
+        <Card size="small" title="退租點交">
+          <CaseMoveOutPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} />
+        </Card>
+      )}
+      {record.caseKind !== 'management' && (
+        <Card size="small" title="修繕紀錄">
+          <CaseRepairPanel caseId={caseId} caseState={record.state} readOnly={readOnly} members={detail.members} />
+        </Card>
+      )}
+    </>
+  );
+
+  // 系統外結算（MIL-243）。屋主頁在代管租賃案件的委託已無效時也放這一區（MIL-246）
+  const settlement = (
+    <Card
+      size="small"
+      title={
+        <span ref={settlementTitleRef} tabIndex={-1} className={styles.settlementTitle}>
+          {SETTLEMENT_TAB_LABEL}
+        </span>
+      }
+    >
+      <CaseSettlementPanel caseId={caseId} caseState={record.state} />
+    </Card>
+  );
+
+  const events = (
+    <Card size="small" title={`案件事件 ${detail.events.length}`}>
+      <ListTable<CaseEventRecord>
+        table={{
+          rowKey: 'id',
+          dataSource: detail.events,
+          columns: [
+            { title: '時間', width: 160, render: (_, e) => formatTaipei(e.occurredAt) },
+            { title: '事件', render: (_, e) => eventDescription(e) },
+          ],
+        }}
+        emptyNode={<EmptyState description="沒有可顯示的案件事件" />}
+      />
+    </Card>
+  );
+
+  const panes: Record<CaseTabKey, ReactNode> = {
+    [CASE_TAB.overview]: overview,
+    [CASE_TAB.billing]: billing,
+    [CASE_TAB.handover]: handover,
+    [CASE_TAB.settlement]: settlement,
+    [CASE_TAB.events]: events,
+  };
+
+  const common = {
+    header: {
+      title: record.title || '（未命名案件）',
+      tag: (
+        <Flex gap="small" align="center">
+          <StatusTag kind="case" value={record.state} />
+          {readOnly && <Tag>{hasActionableSection(endView) ? '檢視' : '唯讀'}</Tag>}
+        </Flex>
+      ),
+      extra: operateLink ? <Button href={operateLink.href}>{operateLink.label}</Button> : undefined,
+      back: { href: backHref, label: backLabel },
+    },
+    // 屋主只看到「業者已記錄書面通知」與通知日期（MIL-259）。備註、通知方式與憑證不給屋主。提示至多一個，放在頁首之下
+    notices:
+      !detail.isHost && record.caseKind === 'sublease' && detail.ownerNoticeRecordedOn ? (
+        <Alert type="success" showIcon title={OWNER_NOTICE_RECORD_TEXT.ownerSees(detail.ownerNoticeRecordedOn)} />
+      ) : undefined,
+    nextStep: (
+      <NextStep
+        headline={next.headline}
+        owner={next.owner}
+        detail={next.detail}
+        tone={next.tone}
+        actions={
+          next.linkToContract && record.currentContractId ? (
+            <>
+              <Link href={`/contracts/${record.currentContractId}`}>
+                <Button>前往目前合約</Button>
+              </Link>
+              {gotoTab}
+            </>
+          ) : next.linkToProperty && record.propertyId ? (
+            <Link href={`/properties/${record.propertyId}`}>
+              <Button>前往物件</Button>
+            </Link>
+          ) : (
+            (gotoTab ?? undefined)
+          )
+        }
+      />
+    ),
+  };
+
+  // 只有概況一個頁籤時（沒有帳務與點交的權限，也沒有結算與事件），不畫只有一個項目的頁籤列
+  if (plan.tabs.length < 2) {
+    return (
+      <DetailPage {...common} aside={null}>
+        {overview}
+      </DetailPage>
+    );
+  }
+  return <DetailPage {...common} tabs={{ items: plan.tabs.map((t) => ({ key: t.key, label: t.label, children: panes[t.key] })), defaultKey: plan.defaultKey }} />;
 }
