@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { EQUIPMENT_AFTER_ESTABLISHED_NOTE } from '@/lib/properties/editor-form';
+import NoAccess from '@/components/page/NoAccess';
 import PropertyNewPage from './PropertyNewPage';
 
 // 登錄物件的獨立表單頁（#273）。專案沒有 DOM 測試環境，用 react-dom/server 輸出標記來檢查畫面。
@@ -69,5 +70,17 @@ describe('登錄物件頁', () => {
 
   it('不是彈出視窗', () => {
     expect(html).not.toContain('ant-modal');
+  });
+});
+
+describe('登錄物件頁沒有權限時', () => {
+  // page.tsx 在沒有權限時回傳這個元件（標題與 page.tsx 相同）：頁首保留，空狀態只寫原因，沒有任何動作
+  const denied = renderToStaticMarkup(createElement(NoAccess, { title: '登錄物件', description: '目前的身分沒有登錄物件的權限。請從右上角切換身分，或回到物件。' }));
+
+  it('保留標題，沒有表單與按鈕', () => {
+    expect(denied).toContain('<h1 class="type-page-title">登錄物件</h1>');
+    expect(denied).toContain('沒有登錄物件的權限');
+    expect(denied).not.toContain('<form');
+    expect(denied).not.toContain('ant-btn');
   });
 });
