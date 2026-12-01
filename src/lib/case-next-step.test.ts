@@ -104,6 +104,12 @@ describe('caseNextStep', () => {
       expect(active('lease').linkToContract).toBe(true);
     });
 
+    it('委託管理案件的屋主端：不寫租期，寫「委託進行中」（#260）', () => {
+      const step = caseNextStep({ state: 'active', isHost: false, hasCurrentContract: true, caseKind: 'management' });
+      expect(step.headline).toBe('委託進行中');
+      expect(`${step.headline}${step.detail}`).not.toContain('租期');
+    });
+
     it('別組織的文字不動', () => {
       expect(caseNextStep({ state: 'active', isHost: false, hasCurrentContract: true, caseKind: 'lease' }).headline).toBe('租期進行中');
     });

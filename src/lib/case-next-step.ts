@@ -98,7 +98,8 @@ export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded =
       case 'signing':
         return step('等待合約全員簽署', '簽署完成後，案件進入生效中。');
       case 'active':
-        return step('租期進行中', '帳務與合約變動會記在案件事件。');
+        // 委託管理案件沒有租期，用「委託進行中」，與主辦組織的標題一致（#260）
+        return caseKind === 'management' ? step('委託進行中', '合約變動會記在案件事件。') : step('租期進行中', '帳務與合約變動會記在案件事件。');
       case 'move_out':
       case 'settling':
         return step('退租處理中', '主辦組織完成點交與結算後，案件結案。');
@@ -145,11 +146,11 @@ function activeHostStep(caseKind: StatutoryCaseKind | undefined, canTerminateMan
     case 'master_lease':
     case 'sublease':
       return withTab(
-        step('租期進行中', canOperate ? `要退租時，到「${CASE_TAB_LABEL.handoverLease}」頁籤按「發起退租」。` : `修繕與點交紀錄，在「${CASE_TAB_LABEL.handoverLease}」頁籤查看。`, true),
+        step('租期進行中', canOperate ? `要退租時，到「${CASE_TAB_LABEL.handover}」頁籤按「發起退租」。` : `修繕與點交紀錄，在「${CASE_TAB_LABEL.handover}」頁籤查看。`, true),
         CASE_TAB.handover,
       );
     default:
-      return withTab(step('合約生效中', `修繕與點交紀錄，在「${CASE_TAB_LABEL.handoverLease}」頁籤處理。`, true), CASE_TAB.handover);
+      return withTab(step('合約生效中', `修繕與點交紀錄，在「${CASE_TAB_LABEL.handover}」頁籤處理。`, true), CASE_TAB.handover);
   }
 }
 

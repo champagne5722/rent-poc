@@ -181,7 +181,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
 
       <Card size="small" title="案件屬性">
         <Descriptions
-          column={1}
+          column={{ xs: 1, lg: 2 }}
           size="small"
           items={[
             { key: 'kind', label: '案件種類', children: caseKindLabel(record.caseKind, record.businessType) },
@@ -331,22 +331,18 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
     </Card>
   );
 
-  // 點交與修繕：入住點交、退租點交（MIL-136）、修繕紀錄。委託管理案件沒有退租與修繕，只有入住點交
+  // 點交與修繕：入住點交、退租點交（MIL-136）、修繕紀錄。委託管理案件沒有點交與修繕，這個頁籤不顯示（case-detail-tabs）
   const handover = (
     <>
       <Card size="small" title="入住點交">
         <CaseInspectionPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} />
       </Card>
-      {record.caseKind !== 'management' && (
-        <Card size="small" title="退租點交">
-          <CaseMoveOutPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} />
-        </Card>
-      )}
-      {record.caseKind !== 'management' && (
-        <Card size="small" title="修繕紀錄">
-          <CaseRepairPanel caseId={caseId} caseState={record.state} readOnly={readOnly} members={detail.members} />
-        </Card>
-      )}
+      <Card size="small" title="退租點交">
+        <CaseMoveOutPanel caseId={caseId} caseKind={record.caseKind} caseState={record.state} businessType={record.businessType} canWrite={!readOnly && detail.isHost} members={detail.members} />
+      </Card>
+      <Card size="small" title="修繕紀錄">
+        <CaseRepairPanel caseId={caseId} caseState={record.state} readOnly={readOnly} members={detail.members} />
+      </Card>
     </>
   );
 

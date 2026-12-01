@@ -120,6 +120,7 @@ export function MandateTerminatePanelBody({ submit }: { submit: TerminateSubmit 
           <div className={styles.action}>
             <ConfirmButton
               danger
+              dangerTrigger
               label={MANDATE_TERMINATE_TEXT.submit}
               title={MANDATE_TERMINATE_TEXT.confirmTitle}
               body={MANDATE_TERMINATE_TEXT.confirmBody}

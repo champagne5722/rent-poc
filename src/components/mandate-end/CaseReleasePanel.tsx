@@ -79,6 +79,23 @@ export function CaseReleasePanelBody({ view, submit }: { view: NonNullable<Relea
       extra={view.mode === 'host' ? <Tag color="warning">{CASE_RELEASE_TEXT.hostBadge}</Tag> : undefined}
     >
       <Flex vertical gap="middle" className={styles.body}>
+        {/* 說明在內容之後的註記（#260），原文不改 */}
+        {showButton && (
+          <div className={styles.action}>
+            <ConfirmButton
+              danger
+              dangerTrigger
+              label={CASE_RELEASE_TEXT.submit}
+              title={CASE_RELEASE_TEXT.confirmTitle}
+              body={isMasterLease ? CASE_RELEASE_TEXT.masterLeaseConfirmBody : CASE_RELEASE_TEXT.confirmBody}
+              okText={CASE_RELEASE_TEXT.confirmOk}
+              cancelText={CASE_RELEASE_TEXT.confirmCancel}
+              loading={submit.busy}
+              error={submit.failure}
+              onConfirm={submit.onSubmit}
+            />
+          </div>
+        )}
         {view.mode === 'owner_master_lease' ? (
           <Typography.Text>{masterLeaseLine(view.blocked)}</Typography.Text>
         ) : view.mode === 'owner' ? (
@@ -105,22 +122,6 @@ export function CaseReleasePanelBody({ view, submit }: { view: NonNullable<Relea
               <Typography.Text type="secondary">{CASE_RELEASE_TEXT.ownerOutside}</Typography.Text>
             </li>
           </ul>
-        )}
-        {showButton && (
-          <div className={styles.action}>
-            <ConfirmButton
-              type="primary"
-              danger
-              label={CASE_RELEASE_TEXT.submit}
-              title={CASE_RELEASE_TEXT.confirmTitle}
-              body={isMasterLease ? CASE_RELEASE_TEXT.masterLeaseConfirmBody : CASE_RELEASE_TEXT.confirmBody}
-              okText={CASE_RELEASE_TEXT.confirmOk}
-              cancelText={CASE_RELEASE_TEXT.confirmCancel}
-              loading={submit.busy}
-              error={submit.failure}
-              onConfirm={submit.onSubmit}
-            />
-          </div>
         )}
       </Flex>
     </Card>

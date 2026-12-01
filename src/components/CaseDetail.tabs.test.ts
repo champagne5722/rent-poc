@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CaseDetailData } from '@/lib/case-detail-load';
 import type { CaseMemberRecord } from '@/lib/case-store';
 import type { CaseState } from '@/lib/cases';
+import { CASE_ABANDON_TEXT } from '@/lib/labels/case-abandon-labels';
 import { MANDATE_TERMINATE_TEXT } from '@/lib/labels/mandate-end-labels';
 import { OWNER_NOTICE_TEXT } from '@/lib/labels/lease-family-labels';
 import { MANDATOR_CONTACT_TEXT } from '@/lib/labels/mandator-contact-labels';
@@ -34,9 +35,6 @@ vi.mock('./sublease-notice/SubleaseOwnerNoticePanel', async () => {
   const { Card } = await import('antd');
   return { default: () => createElement(Card, { size: 'small', title: '通知屋主' }, '通知狀態') };
 });
-vi.mock('./inspection/ConfirmButton', () => ({
-  default: (props: { label: string }) => createElement('button', { type: 'button', 'data-confirm': props.label }, props.label),
-}));
 
 beforeEach(() => {
   url.tab = null;
@@ -95,7 +93,9 @@ const activeLabel = (html: string) => html.match(/ant-tabs-tab-active"><div role
 /** 目前頁籤裡的卡片標題，依畫面順序。「下一步」區塊沒有標題，不算。 */
 const cardTitles = (html: string) => [...html.matchAll(/class="ant-card-head-title"[^>]*>(?:<span[^>]*>)?([^<]*)</g)].map((m) => m[1].trim());
 const count = (html: string, pattern: RegExp) => (html.match(pattern) ?? []).length;
-const PRIMARY = /ant-btn-color-primary/g;
+// 實心按鈕：primary 與實心的危險按鈕都算。頁面上的危險動作必須是框線樣式，所以實心按鈕的數量就是 primary 的數量
+const PRIMARY = /ant-btn-variant-solid/g;
+const DANGER_OUTLINED = /ant-btn-color-dangerous ant-btn-variant-outlined/g;
 const ALERT = /class="ant-alert[ "]/g;
 const nextStepPart = (html: string) => html.slice(html.indexOf('aria-label="下一步"'));
 const headerPart = (html: string) => html.slice(0, html.indexOf('aria-label="下一步"'));
@@ -105,8 +105,20 @@ const TAB_VALUES = ['overview', 'billing', 'handover', 'settlement', 'events'];
 describe('案件詳情頁：租賃案件的頁籤', () => {
   const lease = (state: CaseState) => detail({ case: { state } });
 
-  it('頁籤依序是概況、帳務、點交與修繕、結算、事件', () => {
-    expect(tabLabels(render(lease('active')))).toEqual(['概況', '帳務', '點交與修繕', '結算', '事件']);
+  it('頁籤依序是概況、帳務、點交與修繕、結算、事件（結算中五個都有）', () => {
+    expect(tabLabels(render(lease('settling')))).toEqual(['概況', '帳務', '點交與修繕', '結算', '事件']);
+  });
+
+  it('結算頁籤只在結算中與已結案顯示，生效中沒有', () => {
+    expect(tabLabels(render(lease('active')))).toEqual(['概況', '帳務', '點交與修繕', '事件']);
+    expect(tabLabels(render(lease('move_out')))).toEqual(['概況', '帳務', '點交與修繕', '事件']);
+    expect(tabLabels(render(lease('closed')))).toEqual(['概況', '帳務', '點交與修繕', '結算', '事件']);
+  });
+
+  it('草稿與簽署中：沒有點交與修繕、結算（沒有紀錄也不能建立），帳務仍在', () => {
+    for (const state of ['draft', 'signing'] as const) {
+      expect(tabLabels(render(lease(state))), state).toEqual(['概況', '帳務', '事件']);
+    }
   });
 
   it('預設頁籤跟著狀態：生效中與已結案開概況，退租中開點交與修繕，結算中開結算', () => {
@@ -119,6 +131,8 @@ describe('案件詳情頁：租賃案件的頁籤', () => {
   it('網址有 tab 參數時照網址，無效的值開狀態的預設頁籤', () => {
     expect(activeLabel(render(lease('settling'), 'overview'))).toBe('概況');
     expect(activeLabel(render(lease('active'), 'events'))).toBe('事件');
+    // 不顯示的頁籤：網址指到它時開狀態的預設頁籤
+    expect(activeLabel(render(lease('active'), 'settlement'))).toBe('概況');
     expect(activeLabel(render(lease('settling'), 'nope'))).toBe('結算');
   });
 
@@ -139,7 +153,8 @@ describe('案件詳情頁：租賃案件的頁籤', () => {
       const handover = render(lease(state), 'handover');
       expect(cardTitles(handover), '點交與修繕').toEqual(['入住點交', '退租點交', '修繕紀錄']);
       const settlement = render(lease(state), 'settlement');
-      expect(cardTitles(settlement), '結算').toEqual(['系統外結算']);
+      if (state === 'settling' || state === 'closed') expect(cardTitles(settlement), '結算').toEqual(['系統外結算']);
+      else expect(tabLabels(settlement), '結算頁籤不顯示').not.toContain('結算');
       const events = render(lease(state), 'events');
       expect(cardTitles(events), '事件').toEqual(['案件事件 1']);
 
@@ -161,6 +176,13 @@ describe('案件詳情頁：租賃案件的頁籤', () => {
     expect(count(html, PRIMARY)).toBe(0);
   });
 
+  it('不顯示的頁籤不掛載面板：生效中沒有結算面板，草稿沒有點交與修繕面板', () => {
+    for (const tab of TAB_VALUES) {
+      expect(render(lease('active'), tab), `active ${tab}`).not.toContain('data-stub="settlement"');
+      expect(render(lease('draft'), tab), `draft ${tab}`).not.toContain('data-stub="inspection"');
+    }
+  });
+
   it('結算中：下一步有前往結算的入口', () => {
     expect(nextStepPart(render(lease('settling')))).toContain('href="?tab=settlement"');
   });
@@ -178,7 +200,7 @@ describe('案件詳情頁：租賃案件的頁籤', () => {
   });
 
   it('沒有事件：沒有事件頁籤', () => {
-    expect(tabLabels(render(detail({ events: [] })))).toEqual(['概況', '帳務', '點交與修繕', '結算']);
+    expect(tabLabels(render(detail({ events: [] })))).toEqual(['概況', '帳務', '點交與修繕']);
   });
 
   it('草稿：放棄案件在概況的最後一張卡片', () => {
@@ -186,6 +208,11 @@ describe('案件詳情頁：租賃案件的頁籤', () => {
     const titles = cardTitles(html);
     expect(titles[titles.length - 1]).toBe('放棄案件');
     expect(titles.length).toBeLessThanOrEqual(5);
+    // 頁面上的危險動作是框線樣式，沒有實心按鈕。說明在按鈕之後，原文不改
+    expect(count(html, PRIMARY)).toBe(0);
+    expect(count(html, DANGER_OUTLINED)).toBe(1);
+    expect(html.indexOf(CASE_ABANDON_TEXT.draftLead)).toBeGreaterThan(html.indexOf('>放棄案件</span></button>'));
+    expect(CASE_ABANDON_TEXT.draftLead.length).toBeGreaterThan(0);
   });
 });
 
@@ -193,14 +220,17 @@ describe('案件詳情頁：委託管理案件的頁籤', () => {
   const mgmt = (over: Partial<CaseDetailData> = {}, state: CaseState = 'active') =>
     detail({ case: { caseKind: 'management', businessType: null, state }, canTerminate: true, ...over });
 
-  it('頁籤是概況、帳務、點交、事件，沒有結算', () => {
-    expect(tabLabels(render(mgmt()))).toEqual(['概況', '帳務', '點交', '事件']);
+  it('頁籤只有概況與事件：委託管理案件沒有帳務、點交與修繕、結算', () => {
+    expect(tabLabels(render(mgmt()))).toEqual(['概況', '事件']);
   });
 
-  it('點交頁籤只有入住點交，與租賃共用同一個網址值 handover', () => {
-    const html = render(mgmt(), 'handover');
-    expect(cardTitles(html)).toEqual(['入住點交']);
-    expect(count(html, PRIMARY)).toBeLessThanOrEqual(1);
+  it('帳務與點交的面板不掛載，所以不會呼叫 ledger 與 inspections 的 API', () => {
+    for (const tab of TAB_VALUES) {
+      const html = render(mgmt(), tab);
+      expect(html, tab).not.toContain('data-stub="ledger"');
+      expect(html, tab).not.toContain('data-stub="inspection"');
+      expect(activeLabel(html), tab).toBe(tab === 'events' ? '事件' : '概況');
+    }
   });
 
   it('概況：終止委託排在最後，用 danger 的確認按鈕，說明原文在內容之後', () => {
@@ -208,8 +238,9 @@ describe('案件詳情頁：委託管理案件的頁籤', () => {
     const titles = cardTitles(html);
     expect(titles).toEqual(['案件屬性', '案件成員 1', '合約 1', '終止委託']);
     expect(count(html, PRIMARY)).toBe(0);
+    expect(count(html, DANGER_OUTLINED)).toBe(1);
     expect(html).toContain(MANDATE_TERMINATE_TEXT.intro);
-    expect(html.indexOf(MANDATE_TERMINATE_TEXT.intro)).toBeGreaterThan(html.indexOf('data-confirm="終止委託"'));
+    expect(html.indexOf(MANDATE_TERMINATE_TEXT.intro)).toBeGreaterThan(html.indexOf('>終止委託</span></button>'));
   });
 
   it('下一步：終止委託在概況，入口指向 overview', () => {
@@ -222,7 +253,10 @@ describe('案件詳情頁：委託管理案件的頁籤', () => {
     const d = mgmt({ isHost: false, canManageMembers: false });
     const overview = render(d, 'overview', true);
     expect(cardTitles(overview)).toEqual(['委託人資料', '案件屬性', '案件成員 1', '合約 1', '終止委託']);
-    for (const tab of ['overview', 'billing', 'handover', 'events']) {
+    expect(tabLabels(render(d, null, true))).toEqual(['概況', '事件']);
+    expect(nextStepPart(render(d, null, true))).toContain('委託進行中');
+    expect(nextStepPart(render(d, null, true)).split('ant-tabs')[0]).not.toContain('租期');
+    for (const tab of ['overview', 'events']) {
       const html = render(d, tab, true);
       expect(count(html, PRIMARY), tab).toBeLessThanOrEqual(1);
       expect(count(html, ALERT), tab).toBeLessThanOrEqual(1);
@@ -259,6 +293,9 @@ describe('案件詳情頁：其他案件種類與唯讀版本', () => {
     expect(titles[titles.length - 1]).toBe('結束此案件');
     expect(titles.length).toBeLessThanOrEqual(5);
     expect(count(html, PRIMARY)).toBe(0);
+    expect(count(html, DANGER_OUTLINED)).toBe(1);
+    // 說明在按鈕之後
+    expect(html.indexOf('包租合約的租期已經屆滿')).toBeGreaterThan(html.indexOf('>結束此案件</span></button>'));
   });
 
   it('屋主的結算：委託已結束的代管租賃案件在結算中，有結算頁籤並預設開它', () => {
@@ -286,5 +323,47 @@ describe('案件詳情頁：其他案件種類與唯讀版本', () => {
   it('隱私與法律效果的說明原文沒有刪：委託人資料、終止委託', () => {
     expect(MANDATOR_CONTACT_TEXT.intro).toBe('委託管理合約必須記載委託人的戶籍地址、通訊地址與聯絡電話。業者要等你填完這三項，才能送出合約簽署。');
     expect(MANDATE_TERMINATE_TEXT.intro).toBe('平台只記錄終止，不判斷終止的事由。終止立刻生效，沒有終止日。');
+  });
+});
+
+// 規格要求：各案件種類乘上它實際會有的狀態，斷言頁籤清單與預設頁籤。表驅動，主辦組織的可寫入版本，有事件
+describe('案件詳情頁：案件種類乘狀態的頁籤表', () => {
+  type Row = { kind: 'lease' | 'master_lease' | 'sublease' | 'management'; state: CaseState; tabs: string[]; open: string };
+  const LEASE_FAMILY: Array<[CaseState, string[], string]> = [
+    ['draft', ['概況', '帳務', '事件'], '概況'],
+    ['signing', ['概況', '帳務', '事件'], '概況'],
+    ['active', ['概況', '帳務', '點交與修繕', '事件'], '概況'],
+    ['move_out', ['概況', '帳務', '點交與修繕', '事件'], '點交與修繕'],
+    ['settling', ['概況', '帳務', '點交與修繕', '結算', '事件'], '結算'],
+    ['closed', ['概況', '帳務', '點交與修繕', '結算', '事件'], '概況'],
+    ['aborted', ['概況', '帳務', '事件'], '概況'],
+  ];
+  const MANAGEMENT: Array<[CaseState, string[], string]> = (['draft', 'signing', 'active', 'terminated', 'expired', 'aborted'] as CaseState[]).map((state) => [state, ['概況', '事件'], '概況']);
+  const rows: Row[] = [
+    ...(['lease', 'master_lease', 'sublease'] as const).flatMap((kind) => LEASE_FAMILY.map(([state, tabs, open]) => ({ kind, state, tabs, open }))),
+    ...MANAGEMENT.map(([state, tabs, open]) => ({ kind: 'management' as const, state, tabs, open })),
+  ];
+
+  for (const { kind, state, tabs, open } of rows) {
+    it(`${kind} ${state}：頁籤 ${tabs.join('、')}，預設開${open}`, () => {
+      const d = detail({ case: { caseKind: kind, businessType: kind === 'lease' ? 'self_managed' : null, state } });
+      const html = render(d, null);
+      expect(tabLabels(html)).toEqual(tabs);
+      expect(activeLabel(html)).toBe(open);
+      // 每個頁籤的 primary 與提示框都在上限內
+      for (const key of ['overview', 'billing', 'handover', 'settlement', 'events']) {
+        const pane = render(d, key);
+        expect(count(pane, PRIMARY), `${kind} ${state} ${key} primary`).toBeLessThanOrEqual(1);
+        expect(count(pane, ALERT), `${kind} ${state} ${key} alert`).toBeLessThanOrEqual(1);
+        expect(cardTitles(pane).length).toBeLessThanOrEqual(5);
+      }
+    });
+  }
+
+  it('屋主的唯讀版本：同樣的條件，只多不了結算（權限不同）', () => {
+    const d = detail({ isHost: false, canManageMembers: false, case: { state: 'active' as CaseState } });
+    expect(tabLabels(render(d, null, true))).toEqual(['概況', '帳務', '點交與修繕', '事件']);
+    const draft = detail({ isHost: false, canManageMembers: false, case: { state: 'draft' as CaseState } });
+    expect(tabLabels(render(draft, null, true))).toEqual(['概況', '帳務', '事件']);
   });
 });

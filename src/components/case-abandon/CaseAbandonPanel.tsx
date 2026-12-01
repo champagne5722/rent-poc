@@ -63,20 +63,13 @@ export function CaseAbandonPanelBody({ view, submit }: { view: NonNullable<Aband
   return (
     <Card size="small" title={CASE_ABANDON_TEXT.title}>
       <Flex vertical gap="middle" className={styles.body}>
+        {/* 說明在內容之後的註記（#260），原文不改 */}
         {view.mode === 'abandon' ? (
           <>
-            <ul className={styles.lines}>
-              <li>
-                <Typography.Text>{CASE_ABANDON_TEXT.draftLead}</Typography.Text>
-              </li>
-              <li>
-                <Typography.Text type="secondary">{CASE_ABANDON_TEXT.draftContracts}</Typography.Text>
-              </li>
-            </ul>
             <div className={styles.action}>
               <ConfirmButton
-                type="primary"
                 danger
+                dangerTrigger
                 label={CASE_ABANDON_TEXT.submit}
                 title={CASE_ABANDON_TEXT.confirmTitle}
                 body={CASE_ABANDON_TEXT.confirmBody}
@@ -87,6 +80,14 @@ export function CaseAbandonPanelBody({ view, submit }: { view: NonNullable<Aband
                 onConfirm={submit.onSubmit}
               />
             </div>
+            <ul className={styles.lines}>
+              <li>
+                <Typography.Text>{CASE_ABANDON_TEXT.draftLead}</Typography.Text>
+              </li>
+              <li>
+                <Typography.Text type="secondary">{CASE_ABANDON_TEXT.draftContracts}</Typography.Text>
+              </li>
+            </ul>
           </>
         ) : (
           <ul className={styles.lines}>
