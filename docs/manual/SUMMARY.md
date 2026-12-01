@@ -1,9 +1,15 @@
 # 目錄
 
-* [這本手冊怎麼用](README.md)
+* [我們能做什麼](README.md)
+
+## 我是屋主
+
+* [從這裡開始：把房子放上平台](owner/start.md)
+* [我想找代管業者](owner/managed.md)
 
 ## 開始之前
 
+* [開始使用 demo](steps/getting-started.md)
 * [進入 demo 與登入](getting-started/login.md)
 * [示範帳號與角色](getting-started/accounts.md)
 * [各角色的工作台與選單](getting-started/navigation.md)
