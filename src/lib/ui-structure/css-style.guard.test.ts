@@ -37,6 +37,8 @@ describe('K29 CSS 模組沒有 box-shadow 與寫死的色碼', () => {
     expect(HEX.test('color: #fff;')).toBe(true);
     expect(HEX.test('border: 1px solid #A1B2C3;')).toBe(true);
     expect(HEX.test('color: var(--color-ink);')).toBe(false);
-    expect(HEX.test('/* 見 #249 */'.replace(/\/\*[\s\S]*?\*\//g, ''))).toBe(false);
+    // 註解裡的 #249 這類編號不算色碼：先去註解再比對。
+    expect(HEX.test('/* 見 #249 */')).toBe(true);
+    expect(HEX.test(stripComments('/* 見 #249 */\ncolor: var(--color-ink);'))).toBe(false);
   });
 });
