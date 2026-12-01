@@ -78,12 +78,17 @@ const eslintConfig = defineConfig([
     ignores: uiStructureExempt,
     plugins: { rent: rentPlugin },
     rules: {
-      // K6 先關閉：dev 上有 2 處命中（CaseList.tsx 與 ContractList.tsx 的 empty 動作是 primary），
-      // 開規則前要先決定是改頁面還是改規則。決定後把 "off" 改成 "error"。
-      "rent/ui-list-create-in-header": "off",
+      "rent/ui-list-create-in-header": "error",
       "rent/ui-no-nested-card": "error",
       "rent/ui-no-hardcoded-style": "error",
     },
+  },
+  // K6 的既有違反用基準記下（#277、#278）：空狀態的「建立合約」是 primary。
+  // 票 #272 會把它改成 default 的「前往物件」，那張票必須把這兩筆 allow 拿掉。
+  {
+    files: ["src/components/CaseList.tsx", "src/components/ContractList.tsx"],
+    plugins: { rent: rentPlugin },
+    rules: { "rent/ui-list-create-in-header": ["error", { allow: 1 }] },
   },
   // 型別感知的規則（MIL-80，ADR-0012 決議 14）：漏寫 await 時 tsc 不一定報錯，這兩條補上。
   // 需要 projectService，所以只套用在 src 的 TypeScript 檔案。

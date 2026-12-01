@@ -45,7 +45,7 @@ SKILL.md 流程第 7 步要先跑 lint 與守門測試，再回答這份清單�
 
 | 編號 | 檢查 | 自動化 |
 | --- | --- | --- |
-| K6 | 建立動作在 `header.extra` | 規則 `rent/ui-list-create-in-header`（只抓 `table`、`empty` 裡的 primary，抓不到「沒放」）。目前在 `eslint.config.mjs` 設為 off，等主控決定 |
+| K6 | 建立動作在 `header.extra` | 規則 `rent/ui-list-create-in-header`（只抓 `table`、`empty` 裡的 primary，抓不到「沒放」）。目前有 2 筆基準（`CaseList.tsx`、`ContractList.tsx` 各 `allow: 1`），#272 改好後必須拿掉 |
 | K20 | `PageHeader.title` 等於選單名稱 | 可：標題改用選單常數 |
 | K27 | 表格操作欄的按鈕是 `type="link"`、`size="small"` | 可 |
 | K32 | 表格固定欄寬的總和（或 `scroll.x`）不超過 1118 | 部分：腳本讀欄寬，`max-content` 的表格要看畫面 |
