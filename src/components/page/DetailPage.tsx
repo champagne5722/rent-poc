@@ -41,8 +41,8 @@ interface DetailPageBaseProps {
 }
 
 interface DetailPageSectionsProps extends DetailPageBaseProps {
-  /** 頁首下方的「下一步」區塊，用 NextStep。 */
-  nextStep?: ReactNode;
+  /** 頁首下方的「下一步」區塊，用 NextStep。必填（K5）：沒有待辦時也要傳，寫出目前沒有下一步的原因。 */
+  nextStep: ReactNode;
   tabs?: undefined;
   /** 主要內容：依重要性由上而下排列的區段。 */
   children: ReactNode;

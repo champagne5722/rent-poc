@@ -35,9 +35,10 @@ description: 規範 rent-poc 後台（Next.js 加 antd）頁面的類型、區�
 - [ ] 4 套用核心規則，寫出改動清單
 - [ ] 5 改之前跑 impeccable detect，記下基準
 - [ ] 6 修改
-- [ ] 7 回答 references/checklist.md 中適用的條目
-- [ ] 8 再跑 impeccable detect，與基準比較
-- [ ] 9 依問題跑 impeccable 的收尾指令
+- [ ] 7 跑 npm run lint 與頁面結構的守門測試
+- [ ] 8 回答 references/checklist.md 中適用的條目
+- [ ] 9 再跑 impeccable detect，與基準比較
+- [ ] 10 依問題跑 impeccable 的收尾指令
 ```
 
 1. 載入 `impeccable`，模式是 Operate。完成條件：已執行它的 `context` 指令。
@@ -46,9 +47,10 @@ description: 規範 rent-poc 後台（Next.js 加 antd）頁面的類型、區�
 4. 套用「核心規則」。完成條件：列出要刪、要搬、要合併的項目，每項一行。改動屬於最優先規則第 2 條時，先停下來回報主控。
 5. 執行 `.claude/skills/impeccable/scripts/impeccable detect --json <要改的檔案>`。完成條件：記下違規的數量與種類。
 6. 修改程式。
-7. 回答 `references/checklist.md`。只回答適用本頁類型的分組。有「否」就回頭改，改完重答。R 開頭的條目必須看渲染後的畫面才能答。看不到畫面時逐條寫「未驗證」，不得答「是」。
-8. 對同一批檔案再跑一次 detect。完成條件：沒有比基準多的違規。有就修正後重跑。
-9. 只在主控要求評分或收尾時做，其他情況略過。要評分用 `critique`。要刪多餘元素用 `distill`。要修分組與間距用 `layout`。要修名稱與文案用 `clarify`。收尾用 `polish`。
+7. 跑 `npm run lint` 與 `npx vitest run src/lib/ui-structure eslint-rules src/lib/nav.test.ts`。完成條件：兩者都沒有錯誤。有錯誤時，訊息會寫出條目編號與改法，先照改法修正，再跑一次。checklist 的「自動化」欄寫了機制的條目，通過這一步就是「是」，機制範圍之外的部分仍要人工看。
+8. 回答 `references/checklist.md`。只回答適用本頁類型的分組。有「否」就回頭改，改完重答。R 開頭的條目必須看渲染後的畫面才能答。看不到畫面時逐條寫「未驗證」，不得答「是」。
+9. 對同一批檔案再跑一次 detect。完成條件：沒有比基準多的違規。有就修正後重跑。
+10. 只在主控要求評分或收尾時做，其他情況略過。要評分用 `critique`。要刪多餘元素用 `distill`。要修分組與間距用 `layout`。要修名稱與文案用 `clarify`。收尾用 `polish`。
 
 ## 頁面類型
 

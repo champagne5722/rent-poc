@@ -248,6 +248,29 @@ describe('adminMenuFor（後台側邊選單，#203 的決定）', () => {
     }
   });
 
+  // K22：不綁特定選單內容。選單加減項目時，只要結構規則仍成立，這條不用改。
+  it('每個身分的選單：有標題的群組各有 3 到 5 項，底部那一段沒有標題（K22）', () => {
+    for (const kind of ['practice', 'owner', 'operator', 'party', null]) {
+      const menu = adminMenuFor(kind);
+      for (const group of menu.groups) {
+        expect(group.title, `${String(kind)} 的群組要有標題`).toBeTruthy();
+        expect(group.items.length, `${String(kind)} 的群組「${group.title}」項數`).toBeGreaterThanOrEqual(3);
+        expect(group.items.length, `${String(kind)} 的群組「${group.title}」項數`).toBeLessThanOrEqual(5);
+      }
+      // 底部（設定那一段）是項目陣列，型別上沒有標題欄位。
+      for (const entry of menu.bottom) expect(entry).not.toHaveProperty('title');
+    }
+  });
+
+  // K25：不綁特定選單內容。同一個目的地在殼層只有一個常駐入口。
+  it('每個身分的選單：沒有兩個項目連到同一個目的地（K25）', () => {
+    for (const kind of ['practice', 'owner', 'operator', 'party', null]) {
+      const menu = adminMenuFor(kind);
+      const hrefs = [...menu.top, ...menu.groups.flatMap((g) => g.items), ...menu.bottom].map((e) => e.href);
+      expect(new Set(hrefs).size, `${String(kind)} 的選單 href 不得重複：${hrefs.join(', ')}`).toBe(hrefs.length);
+    }
+  });
+
   it('群組標題與項目名稱都取自 labels.ts', () => {
     expect(NAV_GROUP_LABEL).toBe('租賃業務');
     expect(adminMenuFor('practice').groups[0].items.map((e) => e.label)).toEqual([
