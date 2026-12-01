@@ -68,7 +68,7 @@ Descriptions：
 ## 主要動作與按鈕
 
 - 每個畫面至多一顆 primary。位置的判定順序寫在 SKILL.md 的「核心規則」。
-- 空狀態的動作與頁首的動作相同時，空狀態那顆用 default。
+- 空狀態的動作一律用 default（見 SKILL.md）。
 - 一個動作區內的順序：推薦動作最先被讀到，危險動作最後。返回類動作在左側。
 - 動作區超過 3 顆時，把次要動作收進「更多」下拉。
 
@@ -83,7 +83,7 @@ Descriptions：
 規則：
 
 - 頁面層級不放常駐說明段落。列表頁版型的 `intro` 必須移除。
-- 卡片標題下不放說明段落。需要時改成欄位提示，或標籤旁的說明圖示加 Tooltip。Tooltip 只放補充，不放使用者必須知道的事（依據 `docs/agents/frontend-guidance.md` 的 H18）。含隱私、金流或法律效果的事實不得只放在 Tooltip，搬法見 SKILL.md 的「說明文字」。
+- 卡片標題下不放說明段落。需要時改成欄位提示，或標籤旁的說明圖示加 Tooltip。Tooltip 的限制見 SKILL.md 的「說明文字」。`docs/agents/frontend-guidance.md` 的 H18 規定 Tooltip 不得是唯一的操作資訊。
 - 欄位提示不寫廢話，例如姓名欄不寫「請輸入姓名」。
 - Alert 要說明限制的後果，不只寫「注意」。
 - 失敗訊息寫出結果與下一步。
