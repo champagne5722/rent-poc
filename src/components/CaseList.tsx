@@ -55,9 +55,7 @@ export default function CaseList({ rows }: { rows: CaseListRow[] }) {
       empty={{
         description: '還沒有案件。案件從物件往下建立，先選一個已核對的物件。',
         action: (
-          <Link href={CREATE_CONTRACT_HREF}>
-            <Button>{`前往${NAV_LABEL.properties}`}</Button>
-          </Link>
+          <Button href={CREATE_CONTRACT_HREF}>{`前往${NAV_LABEL.properties}`}</Button>
         ),
       }}
       table={{

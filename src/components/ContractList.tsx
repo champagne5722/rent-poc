@@ -204,9 +204,7 @@ function ContractListInner({ contracts, progress, displayCodes }: ContractListPr
       empty={{
         description: '尚無合約。合約從物件往下建立。',
         action: (
-          <Link href={CREATE_CONTRACT_HREF}>
-            <Button>{`前往${NAV_LABEL.properties}`}</Button>
-          </Link>
+          <Button href={CREATE_CONTRACT_HREF}>{`前往${NAV_LABEL.properties}`}</Button>
         ),
       }}
       table={{

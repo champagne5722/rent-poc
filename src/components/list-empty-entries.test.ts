@@ -2,7 +2,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { CREATE_CONTRACT_HREF } from '@/lib/nav';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import CaseList from './CaseList';
 import ContractList from './ContractList';
@@ -18,11 +17,13 @@ vi.mock('next/navigation', () => ({
 const GO_LABEL = `前往${NAV_LABEL.properties}`;
 
 function expectGoToProperties(html: string) {
-  const link = html.match(new RegExp(`<a href="${CREATE_CONTRACT_HREF}">(.*?)</a>`))?.[1] ?? '';
+  const link = html.match(/<a [^>]*href="\/properties"[^>]*>(.*?)<\/a>/)?.[0] ?? '';
+  expect(link).toContain('href="/properties"');
   expect(link).toContain(`<span>${GO_LABEL}</span>`);
   expect(link).toContain('ant-btn-default');
   expect(link).not.toContain('ant-btn-primary');
   expect(link).not.toContain('anticon');
+  expect(html).not.toContain('<a href="/properties"><button');
   expect(html).not.toContain('ant-btn-primary');
   expect(html).not.toContain('建立合約');
 }
