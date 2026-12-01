@@ -67,6 +67,8 @@ export interface ConfirmButtonProps {
   disabled?: boolean;
   /** 確認鈕用警示色，給撤回與放棄這類不能還原的動作。 */
   danger?: boolean;
+  /** 觸發按鈕本身也用危險色（框線樣式，不加 primary）。給頁面上的危險動作：終止委託、放棄案件、結束此案件（#260）。 */
+  dangerTrigger?: boolean;
   /** 開視窗前先呼叫。回 false 就不開視窗，給表單在開確認視窗前先檢查欄位。 */
   onBeforeOpen?: () => boolean;
   /** 送出失敗的原因（MIL-263 段三）。只在 onConfirm 回 false 之後，顯示在視窗內。 */
@@ -75,7 +77,7 @@ export interface ConfirmButtonProps {
   onConfirm: () => ConfirmResult | Promise<ConfirmResult>;
 }
 
-export default function ConfirmButton({ label, title, body, okText, cancelText, loading, type, disabled, danger, onBeforeOpen, error, onConfirm }: ConfirmButtonProps) {
+export default function ConfirmButton({ label, title, body, okText, cancelText, loading, type, disabled, danger, dangerTrigger, onBeforeOpen, error, onConfirm }: ConfirmButtonProps) {
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -95,6 +97,7 @@ export default function ConfirmButton({ label, title, body, okText, cancelText, 
     <>
       <Button
         type={type}
+        danger={dangerTrigger}
         onClick={() => {
           if (onBeforeOpen && !onBeforeOpen()) return;
           setOpen(true);

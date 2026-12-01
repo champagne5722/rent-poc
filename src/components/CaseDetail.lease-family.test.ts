@@ -11,10 +11,12 @@ import CaseDetail from './CaseDetail';
 // 案件詳情裡包租與轉租的畫面（MIL-211 畫面段甲）：屋主下載已簽包租合約、轉租案件主辦組織的「通知屋主」區塊。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查。子區段只留標記。區塊內部的狀態在 sublease-notice 的測試。
 
+// 案件詳情是頂層頁籤（#260）：伺服器端只畫出目前的頁籤，網址的 tab 參數決定哪一個
+const url = vi.hoisted(() => ({ tab: null as string | null }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
   usePathname: () => '/',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(url.tab ? `tab=${url.tab}` : ''),
 }));
 
 vi.mock('./CaseLedgerPanel', () => ({ default: () => createElement('div', { 'data-stub': 'ledger' }) }));
@@ -77,8 +79,10 @@ function detail(over: { case?: Partial<CaseDetailData['case']> } & Partial<Omit<
   };
 }
 
-const render = (d: CaseDetailData, readOnly: boolean) =>
-  renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: d, readOnly, backHref: '/owner', backLabel: '返回' }));
+const render = (d: CaseDetailData, readOnly: boolean, tab: string | null = null) => {
+  url.tab = tab;
+  return renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: d, readOnly, backHref: '/owner', backLabel: '返回' }));
+};
 
 describe('屋主下載已簽包租合約', () => {
   it('屋主頁、包租案件、目前而且已完成的合約：有「下載已簽合約」連到 route', () => {

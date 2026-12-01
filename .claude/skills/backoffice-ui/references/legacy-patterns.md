@@ -15,7 +15,7 @@
 
 ### DetailPage
 
-- 現況：已支援頂層頁籤（`tabs` prop，網址的 `tab` 參數記住頁籤，用頁籤時型別不接受 `aside` 與 `wide`）。只有合約詳情用頁籤。其他詳情頁（案件、物件、申請、審核項目）仍用 `children` 加 `aside` 加 `wide`，且沒有遷移。在非頁籤的寫法裡，`nextStep` 是選填，`aside` 可放多張卡片，有 `wide` 區，`header.extra` 型別上可放 primary。
+- 現況：已支援頂層頁籤（`tabs` prop，網址的 `tab` 參數記住頁籤，用頁籤時型別不接受 `aside` 與 `wide`）。頁籤能用 `defaultKey` 指定預設頁籤（#260）。合約詳情與案件詳情已用頁籤。其他詳情頁（物件、申請、審核項目）仍用 `children` 加 `aside` 加 `wide`，且沒有遷移。案件詳情只剩一個頁籤時（沒有帳務、點交的權限，也沒有結算與事件）改用 `children` 加 `aside={null}`。在非頁籤的寫法裡，`nextStep` 是選填，`aside` 可放多張卡片，有 `wide` 區，`header.extra` 型別上可放 primary。
 - 目標：`nextStep` 必填。`aside` 至多一張卡片。`header.extra` 只放次要動作。
 - 移除條件：其他詳情頁遷移完，`nextStep` 改必填，非頁籤的寫法補上 `aside` 至多一張卡片的限制。
 - 受影響的規則：K4、K5、K11。

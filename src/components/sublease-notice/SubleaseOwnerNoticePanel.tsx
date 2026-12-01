@@ -147,7 +147,6 @@ export function SubleaseOwnerNoticePanelBody({
   return (
     <Card size="small" title={OWNER_NOTICE_TEXT.title}>
       <Flex vertical gap="middle" className={styles.body}>
-        <Typography.Text type="secondary">{OWNER_NOTICE_TEXT.intro}</Typography.Text>
         <NoticeStatus view={view} data={data} />
         {!data.ownerCanReceiveEmail && view.kind !== 'no_owner' && view.kind !== 'recorded' && <Alert type="warning" showIcon title={OWNER_NOTICE_TEXT.noOwner} />}
         {data.externalRecord && <ExternalRecordView caseId={caseId} record={data.externalRecord} />}
@@ -180,6 +179,8 @@ export function SubleaseOwnerNoticePanelBody({
           </div>
         )}
         {data.notices.length > 0 && <NoticeHistory notices={data.notices} />}
+        {/* 原本在標題下的說明，移到內容之後的註記（#260）：通知期限與依據，原文不改 */}
+        <Typography.Text type="secondary">{OWNER_NOTICE_TEXT.intro}</Typography.Text>
       </Flex>
     </Card>
   );

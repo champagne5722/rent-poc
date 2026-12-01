@@ -16,6 +16,13 @@ describe('resolveDetailTab', () => {
     expect(resolveDetailTab(items, null)).toBe('sign');
     expect(resolveDetailTab(items, 'nope')).toBe('sign');
   });
+
+  it('有預設頁籤：沒有參數或參數無效時開預設，有效的參數優先，預設對不上時開第一個（#260）', () => {
+    expect(resolveDetailTab(items, null, 'content')).toBe('content');
+    expect(resolveDetailTab(items, 'nope', 'content')).toBe('content');
+    expect(resolveDetailTab(items, 'sign', 'content')).toBe('sign');
+    expect(resolveDetailTab(items, null, 'gone')).toBe('sign');
+  });
 });
 
 describe('writeTabToUrl', () => {

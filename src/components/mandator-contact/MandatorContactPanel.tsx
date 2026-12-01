@@ -115,7 +115,6 @@ export function MandatorContactPanelBody({ load, saving, feedback, onSave }: Man
       extra={<Tag color={view.contactFilled ? 'success' : 'warning'}>{view.contactFilled ? MANDATOR_CONTACT_TEXT.filledTag : MANDATOR_CONTACT_TEXT.unfilledTag}</Tag>}
     >
       <Flex vertical gap="middle" className={styles.body}>
-        <Typography.Text type="secondary">{MANDATOR_CONTACT_TEXT.intro}</Typography.Text>
         {view.editable ? (
           <Form
             form={form}
@@ -164,6 +163,8 @@ export function MandatorContactPanelBody({ load, saving, feedback, onSave }: Man
             <Typography.Text type="secondary">{MANDATOR_CONTACT_TEXT.readOnlyNote}</Typography.Text>
           </>
         )}
+        {/* 原本在標題下的說明，移到內容之後的註記（#260）：業者要等三項填完才能送簽，原文不改 */}
+        <Typography.Text type="secondary">{MANDATOR_CONTACT_TEXT.intro}</Typography.Text>
         {feedback?.kind === 'error' && <Alert type="error" showIcon title={feedback.message} />}
         <p role="status" className={styles.status}>
           {feedback?.kind === 'saved' ? MANDATOR_CONTACT_TEXT.saved : ''}

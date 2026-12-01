@@ -117,12 +117,12 @@ export function RepairPanelBody({ caseId, caseState, readOnly, members, load, se
         <p className={`${styles.toolbarNote} type-caption`}>{note}</p>
         <div className={styles.toolbarActions}>
           {canCreate && (
-            <Button type="primary" onClick={() => onCreateOpen(true)}>
+            <Button onClick={() => onCreateOpen(true)}>
               {REPAIR_TEXT.createButton}
             </Button>
           )}
           {canForward && (
-            <Button type="primary" onClick={() => onForwardOpen(true)}>
+            <Button onClick={() => onForwardOpen(true)}>
               {REPAIR_TEXT.forwardButton}
             </Button>
           )}

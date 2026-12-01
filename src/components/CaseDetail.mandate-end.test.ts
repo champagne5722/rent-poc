@@ -10,10 +10,12 @@ import CaseDetail from './CaseDetail';
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查。子區段（帳務、點交、結算）只在伺服器端畫出骨架，不呼叫網路。
 // 顯示條件的完整組合在 src/lib/mandate-end-view.test.ts，這裡驗證 CaseDetail 有接上。
 
+// 案件詳情是頂層頁籤（#260）：伺服器端只畫出目前的頁籤，網址的 tab 參數決定哪一個
+const url = vi.hoisted(() => ({ tab: null as string | null }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
   usePathname: () => '/',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(url.tab ? `tab=${url.tab}` : ''),
 }));
 
 // 子區段的內容與這裡無關，換成只留標記的替身，避免它們各自的資料讀取干擾
@@ -66,8 +68,10 @@ function detail(over: { case?: Partial<CaseDetailData['case']> } & Partial<Omit<
   };
 }
 
-const render = (d: CaseDetailData, readOnly: boolean) =>
-  renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: d, readOnly, backHref: '/owner', backLabel: '返回' }));
+const render = (d: CaseDetailData, readOnly: boolean, tab: string | null = null) => {
+  url.tab = tab;
+  return renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: d, readOnly, backHref: '/owner', backLabel: '返回' }));
+};
 
 describe('終止委託區段', () => {
   const mgmt = { case: { caseKind: 'management' as const, businessType: null }, canTerminate: true };
@@ -172,7 +176,7 @@ describe('委託管理案件的下一步依權限而定（MIL-257 附帶小修�
 
   it('有權限：下一步提「終止委託」，頁上有區段', () => {
     const html = render(detail({ ...mgmt, canTerminate: true }), false);
-    expect(html).toContain('要終止委託時，使用本頁的');
+    expect(html).toContain('要終止委託時，到「概況」頁籤最下方的「終止委託」。');
   });
 
   it('沒有權限：頁上沒有區段，下一步不提終止委託', () => {
