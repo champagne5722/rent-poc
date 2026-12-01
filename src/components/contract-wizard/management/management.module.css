@@ -43,6 +43,6 @@ section.group + section.group {
   border-block-start: 1px solid var(--color-hairline);
 }
 
-h4.groupTitle {
+h2.groupTitle {
   margin: 0;
 }

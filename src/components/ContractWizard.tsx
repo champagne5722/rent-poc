@@ -40,6 +40,7 @@ import { signerRoleTitle, type ContractType, type PartyLabels } from '@/lib/labe
 import {
   applyPartySigner,
   applyRoutingChange,
+  isFieldsStepKey,
   checkSignatureFields,
   isPartiesOnly,
   nextStepBlockReason,
@@ -299,7 +300,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   // 欄位表單第一次出現時填入草稿的值。表單掛上之後才填，所以放在 layout effect，不會閃一下空白
   // 填欄位的步驟：租賃類是「填寫欄位」，委託管理是「雙方與期間」與「委託內容」（#261）
   const stepKey = wizardStepKey(contract.contract_type, step);
-  const isFieldsStep = stepKey === 'fields' || stepKey === 'parties' || stepKey === 'content';
+  const isFieldsStep = isFieldsStepKey(stepKey);
   useLayoutEffect(() => {
     if (!isFieldsStep || formSeeded.current || !ui) return;
     formSeeded.current = true;

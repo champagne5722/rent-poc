@@ -71,6 +71,11 @@ export function wizardStepsFor(contractType?: ContractType): readonly WizardStep
   return contractType === 'management' ? MANAGEMENT_WIZARD_STEPS : WIZARD_STEPS;
 }
 
+/** 這一步是填欄位的步驟：租賃類的「填寫欄位」，委託管理的「雙方與期間」與「委託內容」。 */
+export function isFieldsStepKey(key: WizardStepKey): boolean {
+  return key === 'fields' || key === 'parties' || key === 'content';
+}
+
 export function wizardStepKey(contractType: ContractType | undefined, index: number): WizardStepKey {
   return wizardStepsFor(contractType)[index].key;
 }
@@ -181,7 +186,7 @@ function unassignedPartySigners(
 type FieldsScope = 'all' | 'parties' | 'content';
 
 /** 委託管理必填檢核的標籤中，屬於「雙方與期間」那一步的：雙方、委託期間、報酬約定與金額、其他約定事項。 */
-const PARTIES_STEP_LABEL = /^(委託人|受託人|委託期間|報酬約定|報酬金額|其他約定事項)/;
+const PARTIES_STEP_LABEL = /^(委託人|受託人|租賃住宅管理人員|委託期間|報酬約定|報酬金額|其他約定事項)/;
 
 /**
  * 第②步的擋下理由。執業主體是甲方或乙方時，那一方的姓名與 email 由當事人簽署人帶入，
@@ -237,8 +242,8 @@ export function nextStepBlockReason(stepIndex: number, state: WizardState): stri
   const contractType = typeOfState(state);
   const key = wizardStepKey(contractType, stepIndex);
   if (key === 'property') return routingBlockReason(state.fields, contractType);
-  if (key === 'fields' || key === 'parties' || key === 'content') {
-    const scope: FieldsScope = key === 'fields' ? 'all' : key;
+  if (isFieldsStepKey(key)) {
+    const scope: FieldsScope = key === 'parties' || key === 'content' ? key : 'all';
     return fieldsBlockReason(contractType, state.fields, state.assignments, attachmentsOf(state), scope);
   }
   if (key === 'signature') return signatureBlockReason(state.fields, state.signatureFields, contractType, state.pages);

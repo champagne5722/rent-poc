@@ -24,7 +24,7 @@ export default function MandataryInfoCard({ fields }: { fields: ManagementContra
   return (
     // 「雙方」卡片裡的一組，不是獨立的卡片（卡片不巢狀）
     <section className={styles.group} aria-label={MANAGEMENT_WIZARD_CARDS.mandatary}>
-      <h4 className={`type-section-title ${styles.groupTitle}`}>{MANAGEMENT_WIZARD_CARDS.mandatary}</h4>
+      <h2 className={`type-section-title ${styles.groupTitle}`}>{MANAGEMENT_WIZARD_CARDS.mandatary}</h2>
       <Flex vertical gap="middle">
         <PlatformFields
           items={[

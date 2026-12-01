@@ -35,7 +35,7 @@ export default function MandatorContactReadout({ fields }: { fields: ReadoutFiel
   return (
     <section className={styles.group} aria-label={MANAGEMENT_WIZARD_CARDS.mandatorContact}>
       <Flex align="center" gap="small" wrap>
-        <h4 className={`type-section-title ${styles.groupTitle}`}>{MANAGEMENT_WIZARD_CARDS.mandatorContact}</h4>
+        <h2 className={`type-section-title ${styles.groupTitle}`}>{MANAGEMENT_WIZARD_CARDS.mandatorContact}</h2>
         <Tag color={filled ? 'success' : undefined}>{filled ? MANDATOR_CONTACT_STATUS.filled : MANDATOR_CONTACT_STATUS.empty}</Tag>
       </Flex>
       <Descriptions
