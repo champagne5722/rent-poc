@@ -7,12 +7,12 @@ import type { StatusTone } from './status-presentation';
 import type { ContractStatus, SignerRole } from './types';
 import { signerRoleOfStatus } from './signing-steps';
 
-/** 放在「下一步」區塊的動作。撤回處理簽署中的合約，複製為新草稿處理拒簽與撤回後的合約。 */
-export const NEXT_STEP_ACTION_KEYS = ['void', 'copy'] as const;
+/** 放在「下一步」區塊的動作。繼續編輯處理草稿，撤回處理簽署中的合約，複製為新草稿處理拒簽與撤回後的合約。 */
+export const NEXT_STEP_ACTION_KEYS = ['edit', 'void', 'copy'] as const;
 export type NextStepActionKey = (typeof NEXT_STEP_ACTION_KEYS)[number];
 
-/** 放在頁首的動作：進入編輯與下載文件。 */
-export type HeaderActionKey = 'edit' | 'signed_pdf' | 'audit_trail';
+/** 放在頁首的動作：下載文件。頁首只放次要動作（#259），進入編輯在「下一步」區塊。 */
+export type HeaderActionKey = 'signed_pdf' | 'audit_trail';
 
 export interface NextStepInput {
   status: ContractStatus;
@@ -45,9 +45,9 @@ export function contractNextStep(input: NextStepInput): ContractNextStep {
       return {
         headline: '完成欄位與簽署區後送簽',
         owner,
-        detail: '草稿的欄位與簽署區都在建約流程內編輯，按右上「繼續編輯」進入。',
+        detail: '草稿的欄位與簽署區都在建約流程內編輯，按「繼續編輯」進入。',
         tone: 'neutral',
-        actionKeys: [],
+        actionKeys: ['edit'],
       };
     case 'awaiting_tenant':
     case 'awaiting_practitioner':
@@ -93,13 +93,11 @@ export function contractNextStep(input: NextStepInput): ContractNextStep {
 }
 
 /**
- * 頁首的動作鍵：草稿是繼續編輯，已完成是下載文件。其他狀態頁首沒有動作，處理動作在「下一步」區塊。
+ * 頁首的動作鍵：只有已完成的下載文件。其他狀態頁首沒有動作，處理動作（繼續編輯、撤回、複製為新草稿）在「下一步」區塊。
  * mock 模式沒有真實簽署任務，點點簽端沒有 Audit Trail File 可下載。
  */
 export function headerActionKeys(status: ContractStatus, opts: { mock: boolean }): HeaderActionKey[] {
   switch (status) {
-    case 'draft':
-      return ['edit'];
     case 'completed':
       return opts.mock ? ['signed_pdf'] : ['signed_pdf', 'audit_trail'];
     default:

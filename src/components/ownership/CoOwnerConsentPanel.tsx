@@ -86,6 +86,8 @@ interface PanelCommonProps {
   /** 租賃單位所在的物件。選涵蓋的共有人時，用它讀遮罩名單。 */
   propertyId: string;
   initial?: { list: CoOwnerConsentList | RequestCoOwnerConsentList; roster?: PropertyOwnershipRoster | null };
+  /** 面板內送出按鈕的樣式。預設 primary。同一個畫面已有主要動作時傳 default（合約詳情頁，#259）。 */
+  submitType?: 'primary' | 'default';
 }
 
 export type CoOwnerConsentPanelProps = PanelCommonProps &
@@ -120,7 +122,7 @@ function KindHint({ kind }: { kind: CoOwnerConsentKind }) {
   );
 }
 
-export default function CoOwnerConsentPanel({ contractId, request, propertyId, initial }: CoOwnerConsentPanelProps) {
+export default function CoOwnerConsentPanel({ contractId, request, propertyId, initial, submitType = 'primary' }: CoOwnerConsentPanelProps) {
   const base = request
     ? `/api/mandate-requests/${encodeURIComponent(request.requestId)}/units/${encodeURIComponent(request.unitId)}/co-owner-consents`
     : `/api/contracts/${encodeURIComponent(contractId)}/co-owner-consents`;
@@ -399,7 +401,7 @@ export default function CoOwnerConsentPanel({ contractId, request, propertyId, i
             {answer === 'object' && <Alert type="warning" showIcon title={NOTICE_OBJECTED_TEXT} role="status" />}
             {noticeError && <Alert type="error" showIcon title={noticeError} role="alert" />}
             <Flex gap="small" wrap>
-              <Button type="primary" loading={noticeBusy === 'agree'} disabled={noticeBusy !== null || !hasNoticeVersion(list.notice.version)} onClick={() => void decideNotice('agree')}>
+              <Button type={submitType} loading={noticeBusy === 'agree'} disabled={noticeBusy !== null || !hasNoticeVersion(list.notice.version)} onClick={() => void decideNotice('agree')}>
                 {NOTICE_AGREE_LABEL}
               </Button>
               <Button loading={noticeBusy === 'object'} disabled={noticeBusy !== null || !hasNoticeVersion(list.notice.version)} onClick={() => void decideNotice('object')}>
@@ -470,7 +472,7 @@ export default function CoOwnerConsentPanel({ contractId, request, propertyId, i
                   </Checkbox.Group>
                 </Form.Item>
                 <Form.Item>
-                  <Button type="primary" htmlType="submit" loading={busy}>
+                  <Button type={submitType} htmlType="submit" loading={busy}>
                     {UPLOAD_LABEL}
                   </Button>
                 </Form.Item>

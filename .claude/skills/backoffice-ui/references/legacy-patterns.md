@@ -15,16 +15,16 @@
 
 ### DetailPage
 
-- 現況：`nextStep` 是選填。`aside` 可放多張卡片。有 `wide` 區。沒有頂層頁籤的結構。`header.extra` 可放 primary。
-- 目標：`nextStep` 必填。`aside` 至多一張卡片。用頁籤時不用側欄。`header.extra` 只放次要動作。
-- 移除條件：`DetailPage` 的 props 改成符合目標，既有詳情頁遷移完。
-- 受影響的規則：K4、K5、K10、K11。
+- 現況：已支援頂層頁籤（`tabs` prop，網址的 `tab` 參數記住頁籤，用頁籤時型別不接受 `aside` 與 `wide`）。只有合約詳情用頁籤。其他詳情頁（案件、物件、申請、審核項目）仍用 `children` 加 `aside` 加 `wide`，且沒有遷移。在非頁籤的寫法裡，`nextStep` 是選填，`aside` 可放多張卡片，有 `wide` 區，`header.extra` 型別上可放 primary。
+- 目標：`nextStep` 必填。`aside` 至多一張卡片。`header.extra` 只放次要動作。
+- 移除條件：其他詳情頁遷移完，`nextStep` 改必填，非頁籤的寫法補上 `aside` 至多一張卡片的限制。
+- 受影響的規則：K4、K5、K11。
 
 ### NextStep
 
-- 現況：註解寫「頁首已有 primary 時這裡不放」，把主要動作的位置留給頁首或這裡。
-- 目標：主要動作在這裡的動作欄。頁首不放 primary。
-- 移除條件：註解與實作改成目標。
+- 現況：註解與合約詳情已符合目標。其他詳情頁的頁首 `extra` 仍可能放 primary，沒有遷移。
+- 目標：主要動作在「下一步」的動作欄。頁首不放 primary。
+- 移除條件：其他詳情頁的主要動作搬進 `NextStep` 的 `actions`。
 - 受影響的規則：K3、K4。
 
 ### SettingsSection

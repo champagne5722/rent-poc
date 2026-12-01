@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ContractDetail from '@/components/ContractDetail';
 import type { ContractDetailData } from '@/lib/contract-detail-load';
 import type { PrintedPractitioner } from '@/lib/practitioner-assignment/seats';
@@ -14,9 +14,16 @@ import type { Contract, ContractStatus } from '@/lib/types';
 // 合約詳情頁的共有人同意說明（MIL-226 畫面段）：只有草稿顯示，已送簽與已完成不顯示。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記來檢查畫面文字。
 
+// 頁籤選擇寫在網址的 tab 參數（#259）。測試用 currentTab 模擬網址，沒有設定時開預設的「簽署」
+const url = vi.hoisted(() => ({ tab: null as string | null }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
+  useSearchParams: () => new URLSearchParams(url.tab ? `tab=${url.tab}` : ''),
 }));
+
+beforeEach(() => {
+  url.tab = null;
+});
 
 function contract(status: ContractStatus, contractType: 'lease' | 'sublease' = 'lease'): Contract {
   const base = {
@@ -160,8 +167,9 @@ describe('合約詳情頁（委託管理合約）：委託標的摘要', () => {
       },
     }) as unknown as Contract;
 
-  const renderManagement = (mandateItems: ContractDetailData['mandateItems']): string =>
-    renderToStaticMarkup(
+  const renderManagement = (mandateItems: ContractDetailData['mandateItems']): string => {
+    url.tab = 'content';
+    return renderToStaticMarkup(
       createElement(ContractDetail, {
         contract: managementContract(),
         relations: { derived_from: null, derived_contracts: [] },
@@ -178,6 +186,7 @@ describe('合約詳情頁（委託管理合約）：委託標的摘要', () => {
         mandateItems,
       } satisfies ContractDetailData),
     );
+  };
 
   it('列出委託人、受託人、委託期間與每個租賃單位的名稱、地址與委託範圍', () => {
     const html = renderManagement([
@@ -200,6 +209,7 @@ describe('合約詳情頁（委託管理合約）：委託標的摘要', () => {
   });
 
   it('租賃合約不受影響：仍列物件與地址，沒有委託標的列', () => {
+    url.tab = 'content';
     const html = render('draft', undefined);
     expect(html).toContain('信義套房');
     expect(html).toContain('台北市測試路 1 號');
@@ -215,6 +225,7 @@ describe('合約詳情頁：執業人員的證書標章', () => {
   };
 
   it('有標章：顯示「證書資料已核對」加核對日，不含禁用字樣', () => {
+    url.tab = 'content';
     const html = render('draft', undefined, 'lease', undefined, { printed, badges: { [SLOT]: certificateBadge('2026-11-20') } });
     expect(html).toContain('陳怡君');
     expect(html).toContain('證書資料已核對 2026-11-20');
@@ -222,12 +233,14 @@ describe('合約詳情頁：執業人員的證書標章', () => {
   });
 
   it('沒有標章：只顯示人員，不出現任何核對狀態的字', () => {
+    url.tab = 'content';
     const html = render('draft', undefined, 'lease', undefined, { printed, badges: {} });
     expect(html).toContain('陳怡君');
     expect(html).not.toMatch(/證書資料已核對|未核對|已失效|待驗證/);
   });
 
   it('沒有指派執業人員：整列不顯示', () => {
+    url.tab = 'content';
     expect(render('draft', undefined)).not.toContain('執業人員');
   });
 });
