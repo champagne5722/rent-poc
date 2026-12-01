@@ -60,7 +60,7 @@ import {
 } from '@/lib/status-annex';
 import { LEASE_FAMILY_EXTRA_CLAUSE_LABELS } from '@/lib/lease-family-clauses';
 import { currentTemplate, optionalClausesFor } from '@/lib/template-registry';
-import type { FieldsStepProps, PropertyStepProps, SummaryContext, WizardTypeUi } from '../types';
+import type { FieldsStepProps, PropertyStepProps, SingleFieldsWizardUi, SummaryContext, WizardTypeUi } from '../types';
 import StatusAnnexEditor from '../StatusAnnexEditor';
 import { LeaseScopeCard, SubleaseMailingAddressField } from './LeaseFamilyTermsEditor';
 import { hasLeaseScope, hasSubleaseAddress, leaseTermsFormValuesOf, mergeLeaseTerms, type LeaseTermsFormValues } from './lease-terms-form';
@@ -618,7 +618,7 @@ interface LeaseFormValues {
  * 租賃類合約的建約畫面：租賃合約、包租合約與轉租合約共用（MIL-199）。
  * 版面與文字相同，差別只在範本、選用條款、設備附件、現況確認附件與其他約定事項的條號，這些依合約類型取。
  */
-export function createLeaseWizardUi(contractType: ContractType): WizardTypeUi<LeaseUiFields> {
+export function createLeaseWizardUi(contractType: ContractType): SingleFieldsWizardUi<LeaseUiFields> {
   return {
     PropertyStep: (props) => <LeasePropertyStep {...props} contractType={contractType} />,
     FieldsStep: (props) => <LeaseFieldsStep {...props} contractType={contractType} />,

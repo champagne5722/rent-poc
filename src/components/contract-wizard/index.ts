@@ -7,6 +7,7 @@ import { managementWizardUi } from './management/ManagementWizardUi';
 import type { WizardTypeUi } from './types';
 
 export type { FieldsStepProps, PropertyStepProps, SummaryContext, WizardTypeUi } from './types';
+export { isSplitFieldsUi } from './types';
 export { TemplateNotice } from './TemplateNotice';
 export { default as WizardFrame, WizardStepsBar, type DraftState } from './WizardFrame';
 export { default as WizardSkeleton } from './WizardSkeleton';

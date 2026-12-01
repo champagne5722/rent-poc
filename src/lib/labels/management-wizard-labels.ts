@@ -8,7 +8,8 @@ import { TERMS } from './index';
 import type { ManagementFeePayMethod } from '../types';
 
 export const MANAGEMENT_WIZARD_CARDS = {
-  parties: '當事人',
+  parties: '雙方',
+  partiesGroup: '當事人',
   mandatary: `${TERMS.mandatary}與管理人員`,
   mandatorContact: `${TERMS.mandator}填寫的資料`,
   term: '委託期間與報酬',
@@ -20,6 +21,9 @@ export const MANAGEMENT_WIZARD_CARDS = {
   statusAnnex: '委託管理標的現況確認書',
   mandateList: '委託標的清單',
 } as const;
+
+/** 受託人是執業主體時，姓名與 Email 由下方選定的當事人簽署人帶入。原本寫在執業人員指派區的上方，搬到欄位的提示（#261）。 */
+export const MANDATARY_LOCKED_HINT = `${TERMS.mandatary}是執業主體，姓名與 Email 由下方選定的當事人簽署人帶入。`;
 
 export const PLATFORM_FILLED_TAG = '由平台帶入';
 /** 委託人姓名與 Email 由申請帶入，伺服器鎖住，業者不能改。 */
@@ -57,7 +61,7 @@ export const MANDATOR_CONTACT_FIELD_LABELS = {
 export const MANDATOR_CONTACT_STATUS = {
   filled: '已填寫',
   empty: '尚未填寫',
-  emptyHint: '尚未填寫，請通知委託人登入平台，到資產總覽的這個案件填寫',
+  emptyHint: '尚未填寫。平台建立草稿時會自動寄站內通知給屋主，屋主在資產總覽的這個案件填寫',
   readonlyHint: `這三項只由${TERMS.mandator}自己填。${TERMS.mandatary}唯讀，契約條文會印出這三項。`,
   notFilled: '（未填）',
 } as const;
@@ -105,7 +109,6 @@ export const UNIT_FIELD_LABELS = {
 
 export const UNIT_RANGE_LABELS = { whole: '租賃住宅全部', part: '租賃住宅一部' } as const;
 export const UNIT_RANGE_NOTE_HINT = '寫出房間、面積與車位。';
-export const UNIT_CHOICE_HINT = '這幾項必須明選。畫面不替你預先填。';
 
 export const RIGHTS_SCOPE_UNFILLED = '尚未帶入（物件沒有已核對的所有權部）';
 
@@ -128,7 +131,8 @@ export const NOTICE_CONSENT_LABELS = {
   hint: '沒有勾選的項目，條文印「不同意」。兩項都不預先勾選。',
 } as const;
 
-export const MANDATE_LIST_HINT = `這份清單由${TERMS.mandator}的申請帶入，擬約時不能增加或減少租賃單位。名稱與地址是帶入當下的快照。範圍依「${MANAGEMENT_WIZARD_CARDS.items}」推導，存檔時一併寫入。`;
+/** 清單的來源與快照。原 `MANDATE_LIST_HINT` 的前兩句，原文不改；第三句（範圍依項目推導）畫面已看得出，刪除（#261）。 */
+export const MANDATE_LIST_NOTE = `這份清單由${TERMS.mandator}的申請帶入，擬約時不能增加或減少租賃單位。名稱與地址是帶入當下的快照。`;
 export const MANDATE_LIST_EMPTY = '清單沒有租賃單位。請回申請頁確認申請涵蓋的租賃單位。';
 
 /** 審閱期的說明（MIL-242）。交付日由業者在草稿記錄，滿三個曆日才能線上送簽。記錄交付日的畫面屬畫面段。 */

@@ -45,6 +45,8 @@ export interface ReviewDeliveryBodyProps {
   disabled?: boolean;
   /** 記錄按鈕的樣式。預設 primary。同一個畫面已有主要動作時傳 default（合約詳情頁，#259）。 */
   submitType?: 'primary' | 'default';
+  /** 「內容已改動」的警示畫在區塊內（預設），或由呼叫端併進自己的提示框（委託管理精靈，#261）。 */
+  clearedNotice?: 'inline' | 'external';
 }
 
 /** 狀態說明的文字。受閘門管的合約沒有交付日時，說明送簽前要先記錄。 */
@@ -55,7 +57,7 @@ function statusText(state: ReviewDeliveryState): string {
 }
 
 /** 區塊的畫面。不碰網路，讀到什麼就畫什麼，方便測試。 */
-export function ReviewDeliveryBody({ state, deliveredAt, cleared, value, onValueChange, onSubmit, saving, error, statusId, today, disabled, submitType = 'primary' }: ReviewDeliveryBodyProps) {
+export function ReviewDeliveryBody({ state, deliveredAt, cleared, value, onValueChange, onSubmit, saving, error, statusId, today, disabled, submitType = 'primary', clearedNotice = 'inline' }: ReviewDeliveryBodyProps) {
   const inputId = useId();
   const errorId = `${inputId}-error`;
   const recordedAt = formatRecordedAt(deliveredAt);
@@ -80,7 +82,7 @@ export function ReviewDeliveryBody({ state, deliveredAt, cleared, value, onValue
           <Typography.Text type="secondary">{REVIEW_DELIVERY_TEXT.help}</Typography.Text>
           <Typography.Text type="secondary">{state.required ? REVIEW_DELIVERY_TEXT.gateRule : REVIEW_DELIVERY_TEXT.optionalNote}</Typography.Text>
         </Flex>
-        {cleared && !state.deliveredOn && <Alert type="warning" showIcon title={REVIEW_DELIVERY_TEXT.cleared} />}
+        {cleared && !state.deliveredOn && clearedNotice === 'inline' && <Alert type="warning" showIcon title={REVIEW_DELIVERY_TEXT.cleared} />}
         {rows.length > 0 && <Descriptions column={1} size="small" items={rows} />}
         {!(cleared && !state.deliveredOn) && (
           <p id={statusId} role="status" className={styles.status}>
@@ -134,9 +136,10 @@ export interface ReviewDeliverySectionProps {
   disabled?: boolean;
   /** 記錄按鈕的樣式，見 ReviewDeliveryBodyProps。 */
   submitType?: 'primary' | 'default';
+  clearedNotice?: 'inline' | 'external';
 }
 
-function SectionInner({ contractId, contractType, deliveredOn, deliveredAt, cleared = false, onRecorded, statusId, disabled, submitType }: ReviewDeliverySectionProps) {
+function SectionInner({ contractId, contractType, deliveredOn, deliveredAt, cleared = false, onRecorded, statusId, disabled, submitType, clearedNotice }: ReviewDeliverySectionProps) {
   // 日期欄預設空白，不替使用者填今天。已記錄時帶入記錄的日期，讓使用者在原值上修改
   const [value, setValue] = useState(deliveredOn ?? '');
   const [saving, setSaving] = useState(false);
@@ -179,6 +182,7 @@ function SectionInner({ contractId, contractType, deliveredOn, deliveredAt, clea
       today={today}
       disabled={disabled}
       submitType={submitType}
+      clearedNotice={clearedNotice}
     />
   );
 }

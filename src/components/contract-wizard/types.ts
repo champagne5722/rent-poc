@@ -42,7 +42,12 @@ export interface SummaryContext {
   mandateItems: readonly MandateItem[];
 }
 
-export interface WizardTypeUi<F extends ContractFields = ContractFields> {
+/** 每一步的畫面都拿得到的錯誤。委託管理的步驟把它與其他提示合併成一個提示框（#261）。 */
+export interface StepErrorProps {
+  stepError?: string | null;
+}
+
+interface WizardTypeUiBase<F extends ContractFields = ContractFields> {
   /** 這個類型的草稿有委託標的清單：wizard 載入時讀、按下一步時一併存。 */
   readonly hasMandateItems?: boolean;
   /**
@@ -50,8 +55,7 @@ export interface WizardTypeUi<F extends ContractFields = ContractFields> {
    * wizard 在載入、檢核、存檔與顯示時，都先經過它。沒有定義時清單原樣使用。
    */
   mandateItemsFor?(fields: F, items: readonly MandateItem[]): MandateItem[];
-  PropertyStep(props: PropertyStepProps<F>): ReactNode;
-  FieldsStep(props: FieldsStepProps<F>): ReactNode;
+  PropertyStep(props: PropertyStepProps<F> & StepErrorProps): ReactNode;
   /** 確認頁在簽署順序說明之下的提醒，例如押金警告。 */
   ConfirmNotices(props: { fields: F }): ReactNode;
   /** 確認頁摘要的合約類型部分。執業人員、簽署序列與簽署區由共用流程接在後面。 */
@@ -62,4 +66,21 @@ export interface WizardTypeUi<F extends ContractFields = ContractFields> {
   mergeFormValues(base: F, values: Record<string, unknown>): F;
   /** 選定當事人簽署人後，填進表單的那一方姓名與 Email。 */
   partyFormValues(role: ContractPartyRole, person: { name: string; email: string }): Record<string, string>;
+}
+
+/** 租賃類：欄位在同一步填完（4 步）。 */
+export interface SingleFieldsWizardUi<F extends ContractFields = ContractFields> extends WizardTypeUiBase<F> {
+  FieldsStep(props: FieldsStepProps<F>): ReactNode;
+}
+
+/** 委託管理：欄位依卡片拆成「雙方與期間」「委託內容」兩步（5 步，#261）。 */
+export interface SplitFieldsWizardUi<F extends ContractFields = ContractFields> extends WizardTypeUiBase<F> {
+  PartiesStep(props: FieldsStepProps<F> & StepErrorProps): ReactNode;
+  ContentStep(props: FieldsStepProps<F> & StepErrorProps): ReactNode;
+}
+
+export type WizardTypeUi<F extends ContractFields = ContractFields> = SingleFieldsWizardUi<F> | SplitFieldsWizardUi<F>;
+
+export function isSplitFieldsUi<F extends ContractFields>(ui: WizardTypeUi<F>): ui is SplitFieldsWizardUi<F> {
+  return 'PartiesStep' in ui;
 }

@@ -166,11 +166,9 @@ describe('依合約類型檢核必填欄位', () => {
 });
 
 describe('是否需要物件、建約入口的說明', () => {
-  it('租賃合約從物件建立，委託管理合約不需要物件而且有說明', () => {
+  it('租賃合約從物件建立，委託管理合約不需要物件', () => {
     expect(contractTypeDefinition('lease').requiresProperty).toBe(true);
-    expect(contractTypeDefinition('lease').draftNotice).toBeUndefined();
     expect(contractTypeDefinition('management').requiresProperty).toBe(false);
-    expect(contractTypeDefinition('management').draftNotice?.title).toBe('委託管理合約由受託的業者建立');
   });
 });
 

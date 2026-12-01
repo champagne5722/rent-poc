@@ -54,21 +54,36 @@ function freeTexts(f: ManagementContractFields): Array<[string, string | undefin
  * 回傳的字串是畫面上的欄位名稱加原因，與 `missingFields` 的其他項目並列。
  */
 export function managementNoticeInputIssues(f: ManagementContractFields): string[] {
+  return managementNoticeInputIssueItems(f).map((item) => item.label);
+}
+
+/** 精靈的哪一步填這個欄位：parties 是「雙方與期間」，content 是「委託內容」（#261）。 */
+export type ManagementWizardStepGroup = 'parties' | 'content';
+
+/** 「其他約定事項」在「雙方與期間」的通知卡片填，其餘欄位都在「委託內容」。 */
+const FREE_TEXT_STEP: Record<string, ManagementWizardStepGroup> = { 其他約定事項: 'parties' };
+
+/**
+ * 同 `managementNoticeInputIssues`，每一項多標明填這個欄位的精靈步驟。順序與標籤和 `managementNoticeInputIssues` 完全相同。
+ * 步驟歸屬跟著檢查項走，不靠比對顯示文字。
+ */
+export function managementNoticeInputIssueItems(f: ManagementContractFields): Array<{ label: string; step: ManagementWizardStepGroup }> {
   if (!usesManagementNotice(f)) return [];
-  const issues: string[] = [];
+  const issues: Array<{ label: string; step: ManagementWizardStepGroup }> = [];
+  const add = (label: string, step: ManagementWizardStepGroup = 'content') => issues.push({ label, step });
   const t = f.managementTerms ?? {};
   if (t.reviewDays != null && !(isInteger(t.reviewDays) && t.reviewDays >= MIN_REVIEW_DAYS)) {
-    issues.push(`審閱日數（至少 ${MIN_REVIEW_DAYS} 日）`);
+    add(`審閱日數（至少 ${MIN_REVIEW_DAYS} 日）`);
   }
-  if (t.feePeriodMonths != null && !(isInteger(t.feePeriodMonths) && t.feePeriodMonths >= 1)) issues.push('報酬給付週期（至少 1 個月）');
-  if (t.feePayDay != null && !(isInteger(t.feePayDay) && t.feePayDay >= 1 && t.feePayDay <= 31)) issues.push('報酬給付日（1 到 31）');
-  if (t.dunningDays != null && !(isInteger(t.dunningDays) && t.dunningDays >= 1)) issues.push('催收租金的期限日數（至少 1 日）');
+  if (t.feePeriodMonths != null && !(isInteger(t.feePeriodMonths) && t.feePeriodMonths >= 1)) add('報酬給付週期（至少 1 個月）');
+  if (t.feePayDay != null && !(isInteger(t.feePayDay) && t.feePayDay >= 1 && t.feePayDay <= 31)) add('報酬給付日（1 到 31）');
+  if (t.dunningDays != null && !(isInteger(t.dunningDays) && t.dunningDays >= 1)) add('催收租金的期限日數（至少 1 日）');
   if (t.deliveryDays != null && !(isInteger(t.deliveryDays) && t.deliveryDays >= 1 && t.deliveryDays <= MAX_DELIVERY_DAYS)) {
-    issues.push(`交付代收款項的期限日數（1 到 ${MAX_DELIVERY_DAYS} 日）`);
+    add(`交付代收款項的期限日數（1 到 ${MAX_DELIVERY_DAYS} 日）`);
   }
   for (const [label, text] of freeTexts(f)) {
     if (!text) continue;
-    for (const point of prohibitedPointsIn(text)) issues.push(`${label}（${point.title}）`);
+    for (const point of prohibitedPointsIn(text)) add(`${label}（${point.title}）`, FREE_TEXT_STEP[label] ?? 'content');
   }
   return issues;
 }

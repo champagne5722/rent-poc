@@ -39,6 +39,8 @@ interface Props {
   contractType?: ContractType;
   /** PDF 載入完成後回報頁面地圖（簽名頁與現況確認附件頁的頁碼）。必須是穩定的函式（例如 useState 的 setter），否則每次繪製都會重新載入 PDF。 */
   onPageMap?: (pages: PdfPageMap) => void;
+  /** 現況確認附件頁缺簽名框時，是否在預覽上方顯示警示。預設顯示。委託管理精靈關掉，同一件事由檢核卡片說明（#261）。 */
+  annexAlert?: boolean;
 }
 
 interface RenderedPage {
@@ -80,7 +82,7 @@ const partyOnlyButtons = (contractType: ContractType) =>
     label: signerRoleTitle(role, contractType),
   }));
 
-export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly, seats, contractType = 'lease', onPageMap }: Props) {
+export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly, seats, contractType = 'lease', onPageMap, annexAlert = true }: Props) {
   // 載入結果連同它對應的 pdfUrl 一起存。pdfUrl 換掉時，舊結果自動視為尚未載入，不必在 effect 內重設 state
   const [loaded, setLoaded] = useState<{ url: string; pages: RenderedPage[]; pageMap: PdfPageMap } | null>(null);
   const [failed, setFailed] = useState<{ url: string; message: string } | null>(null);
@@ -199,7 +201,7 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
       {warning && (
         <Alert type="warning" showIcon title={warning} />
       )}
-      {!readOnly && annexMissing.length > 0 && (
+      {!readOnly && annexAlert && annexMissing.length > 0 && (
         <Alert
           type="warning"
           showIcon

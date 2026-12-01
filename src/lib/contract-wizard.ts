@@ -28,6 +28,7 @@ import {
 import type {
   Contract,
   ContractFields,
+  ManagementContractFields,
   ContractPartyRole,
   ContractRoutingConditions,
   SignatureField,
@@ -43,12 +44,42 @@ export const WIZARD_STEPS = [
   { key: 'confirm', title: '確認送簽' },
 ] as const;
 
-export type WizardStepKey = (typeof WIZARD_STEPS)[number]['key'];
+/** 委託管理的精靈 5 步（#261）：欄位依卡片拆成「雙方與期間」「委託內容」兩步。租賃類不用這組。 */
+export const MANAGEMENT_WIZARD_STEPS = [
+  { key: 'property', title: '範本' },
+  { key: 'parties', title: '雙方與期間' },
+  { key: 'content', title: '委託內容' },
+  { key: 'signature', title: '預覽與簽署區' },
+  { key: 'confirm', title: '確認送簽' },
+] as const;
+
+export type WizardStepKey = (typeof WIZARD_STEPS)[number]['key'] | (typeof MANAGEMENT_WIZARD_STEPS)[number]['key'];
+export type WizardStepDef = { readonly key: WizardStepKey; readonly title: string };
 
 export const STEP_PROPERTY = 0;
 export const STEP_FIELDS = 1;
 export const STEP_SIGNATURE = 2;
 export const STEP_CONFIRM = 3;
+
+export const MGMT_STEP_PROPERTY = 0;
+export const MGMT_STEP_PARTIES = 1;
+export const MGMT_STEP_CONTENT = 2;
+export const MGMT_STEP_SIGNATURE = 3;
+export const MGMT_STEP_CONFIRM = 4;
+
+/** 這個合約類型的步驟。沒有帶視為租賃類。 */
+export function wizardStepsFor(contractType?: ContractType): readonly WizardStepDef[] {
+  return contractType === 'management' ? MANAGEMENT_WIZARD_STEPS : WIZARD_STEPS;
+}
+
+/** 這一步是填欄位的步驟：租賃類的「填寫欄位」，委託管理的「雙方與期間」與「委託內容」。 */
+export function isFieldsStepKey(key: WizardStepKey): boolean {
+  return key === 'fields' || key === 'parties' || key === 'content';
+}
+
+export function wizardStepKey(contractType: ContractType | undefined, index: number): WizardStepKey {
+  return wizardStepsFor(contractType)[index].key;
+}
 
 // 平台提供的範本與選用條款庫定義在 src/lib/clause-library.ts（ADR-0005）。
 // 單範本時第①步的範本區顯示為說明不做選擇，選用條款則在該步逐約勾選。
@@ -152,6 +183,22 @@ function unassignedPartySigners(
   });
 }
 
+/** 委託管理精靈把欄位檢查切成兩段（#261）：parties 是雙方、期間與通知，content 是其餘。租賃類用 all。 */
+type FieldsScope = 'all' | 'parties' | 'content';
+
+/**
+ * 某一步要檢查的缺漏標籤。委託管理的每個檢查項自己標明所屬的步驟（`missingFieldsByStep`），不靠比對顯示文字。
+ * 沒有提供步驟標記的合約類型只有 `all`。
+ */
+function missingLabelsOfScope(fields: ContractFields, contractType: ContractType, attachments: ContractAttachments | undefined, scope: FieldsScope): string[] {
+  const definition = contractTypeDefinition(contractType);
+  if (scope === 'all' || !definition.missingFieldsByStep) return missingFieldLabels(fields, contractType, attachments);
+  return definition
+    .missingFieldsByStep(fields, attachments)
+    .filter((item) => item.step === scope)
+    .map((item) => item.label);
+}
+
 /**
  * 第②步的擋下理由。執業主體是甲方或乙方時，那一方的姓名與 email 由當事人簽署人帶入，
  * 所以還沒選簽署人時，不把那一方的欄位列為缺漏，改提示先選簽署人。
@@ -161,14 +208,15 @@ function fieldsBlockReason(
   fields: ContractFields,
   assignments?: readonly PractitionerAssignmentInput[],
   attachments?: ContractAttachments,
+  scope: FieldsScope = 'all',
 ): string | null {
-  const unassigned = assignments ? unassignedPartySigners(fields, assignments, contractType) : [];
+  const unassigned = assignments && scope !== 'content' ? unassignedPartySigners(fields, assignments, contractType) : [];
   // 執業主體是甲方或乙方時，那一方的姓名與 email 由伺服端依所選的當事人簽署人補進欄位（MIL-200：email 不經過瀏覽器），
   // 所以這些欄位不在瀏覽器檢查缺漏。缺少簽署人由上面的 unassigned 說明，姓名與 email 是否相符由伺服端的送簽前檢查判定
   const evaluation = evaluateRouting(fields.routing, contractType);
   const serverFilled = evaluation.ok ? entityPartyRoles(evaluation.plan) : [];
   const skipped = new Set([...unassigned, ...serverFilled].flatMap((role) => partyFieldLabels(contractType, role)));
-  const missing = missingFieldLabels(fields, contractType, attachments).filter((label) => !skipped.has(label));
+  const missing = missingLabelsOfScope(fields, contractType, attachments, scope).filter((label) => !skipped.has(label));
   if (missing.length) return `請先完成欄位：${missing.join('、')}`;
   if (unassigned.length) return `請先指派${signerRoleTitle(unassigned[0], contractType)}的當事人簽署人`;
   return null;
@@ -201,11 +249,13 @@ function typeOfState(state: WizardState): ContractType {
 /** 按「下一步」時的擋下理由；通過回 null。第①步的物件在建立草稿時已綁定，只檢查分流條件。 */
 export function nextStepBlockReason(stepIndex: number, state: WizardState): string | null {
   const contractType = typeOfState(state);
-  if (stepIndex === STEP_PROPERTY) return routingBlockReason(state.fields, contractType);
-  if (stepIndex === STEP_FIELDS) {
-    return fieldsBlockReason(contractType, state.fields, state.assignments, attachmentsOf(state));
+  const key = wizardStepKey(contractType, stepIndex);
+  if (key === 'property') return routingBlockReason(state.fields, contractType);
+  if (isFieldsStepKey(key)) {
+    const scope: FieldsScope = key === 'parties' || key === 'content' ? key : 'all';
+    return fieldsBlockReason(contractType, state.fields, state.assignments, attachmentsOf(state), scope);
   }
-  if (stepIndex === STEP_SIGNATURE) return signatureBlockReason(state.fields, state.signatureFields, contractType, state.pages);
+  if (key === 'signature') return signatureBlockReason(state.fields, state.signatureFields, contractType, state.pages);
   return null;
 }
 
@@ -272,10 +322,49 @@ export function sendBlockReason(state: WizardState): string | null {
  * 分流條件正常時第①步只是物件與範本說明，續作不會停在那裡。
  */
 export function resumeStepIndex(contract: Contract, attachments?: ContractAttachments): number {
+  if (contract.contract_type === 'management') return resumeManagementStepIndex(contract, attachments);
   if (routingBlockReason(contract.fields, contract.contract_type)) return STEP_PROPERTY;
   if (missingFieldLabels(contract.fields, contract.contract_type, attachments).length) return STEP_FIELDS;
   if (signatureBlockReason(contract.fields, contract.signature_fields, contract.contract_type)) return STEP_SIGNATURE;
   return STEP_CONFIRM;
+}
+
+const hasText = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
+
+/**
+ * 委託管理草稿裡，使用者能填的欄位有沒有任何一個有值。平台帶入的欄位（受託人公司名稱、統編、登記證字號、
+ * 管理人員姓名與證書字號、建號與權利範圍）與申請帶入的當事人，建立草稿時就有值，不算使用者填的。
+ */
+function managementUserFilled(fields: ContractFields): boolean {
+  const f = fields as Partial<ManagementContractFields>;
+  if (hasText(f.termStart) || hasText(f.termEnd) || f.feeMode != null || f.feeValue != null || hasText(f.extra)) return true;
+  if (Object.values(f.managementTerms ?? {}).some((v) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== '' && v !== false))) return true;
+  const mandatary = f.mandatary;
+  if (hasText(mandatary?.representative) || hasText(mandatary?.phone) || hasText(mandatary?.registeredAddress)) return true;
+  if (hasText(f.manager?.phone) || hasText(f.manager?.mailingAddress)) return true;
+  const unitFilled = Object.values(f.units ?? {}).some(
+    (u) => u.hasEncumbrance != null || hasText(u.encumbranceKinds) || u.hasSeizure != null || u.range !== undefined || hasText(u.rangeNote),
+  );
+  if (unitFilled) return true;
+  return (f.statusAnnex?.rows ?? []).some((row) => row.status !== null || hasText(row.note));
+}
+
+/** 使用者還沒填任何欄位的委託管理草稿：新草稿，從第 1 步開始。 */
+function isFreshManagementDraft(fields: ContractFields): boolean {
+  return !managementUserFilled(fields);
+}
+
+/**
+ * 委託管理草稿的續作步驟（#261）。草稿存的是欄位，不是步驟，所以舊草稿（4 步時存的）也由欄位推導：
+ * 新草稿落在第 1 步，其餘落在第一個沒完成的步驟（雙方與期間、委託內容、預覽與簽署區），欄位已填完就不退回前面。
+ */
+function resumeManagementStepIndex(contract: Contract, attachments?: ContractAttachments): number {
+  if (routingBlockReason(contract.fields, contract.contract_type)) return MGMT_STEP_PROPERTY;
+  if (isFreshManagementDraft(contract.fields)) return MGMT_STEP_PROPERTY;
+  if (missingLabelsOfScope(contract.fields, contract.contract_type, attachments, 'parties').length) return MGMT_STEP_PARTIES;
+  if (missingLabelsOfScope(contract.fields, contract.contract_type, attachments, 'content').length) return MGMT_STEP_CONTENT;
+  if (signatureBlockReason(contract.fields, contract.signature_fields, contract.contract_type)) return MGMT_STEP_SIGNATURE;
+  return MGMT_STEP_CONFIRM;
 }
 
 // 確認頁的簽署序列。草稿由規則表算出，兼任合併的席位併成一位簽署人。
@@ -379,7 +468,7 @@ export type WizardStepStatus = 'wait' | 'process' | 'finish' | 'error';
 
 /** Steps 各步的狀態：目前步驟 process、未走到 wait、走過但檢核未過標 error。 */
 export function stepStatuses(current: number, state: WizardState): WizardStepStatus[] {
-  return WIZARD_STEPS.map((_, index) => {
+  return wizardStepsFor(state.contractType).map((_, index) => {
     if (index > current) return 'wait';
     if (index === current) return 'process';
     return nextStepBlockReason(index, state) ? 'error' : 'finish';

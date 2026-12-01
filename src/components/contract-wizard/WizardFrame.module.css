@@ -7,10 +7,16 @@
   flex-direction: column;
   gap: var(--space-md);
   min-height: calc(100vh - var(--space-xxl) - var(--space-xl) * 2);
+}
+
+/* 步驟條與底部的動作列每一步都同寬、同位置。只有內容區在需要整個寬度的步驟（預覽）放寬（#261） */
+.top,
+.footer,
+.body {
   max-width: calc(var(--space-xxl) * 20);
 }
 
-.rootWide {
+.root.rootWide > .body {
   max-width: none;
 }
 
@@ -32,7 +38,7 @@
 .body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   flex: 1;
 }
 
@@ -45,6 +51,8 @@
   justify-content: space-between;
   gap: var(--space-md);
   padding: var(--space-sm) var(--space-md);
+  /* 內容少時動作列的自然位置高於視窗底部，與內容多時固定在視窗底部對齊：抵銷內容區的下方留白 */
+  margin-block-end: calc(-1 * var(--space-xl));
   background: var(--color-surface-1);
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-lg);

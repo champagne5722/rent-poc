@@ -4,7 +4,7 @@
 // 公司名稱、統一編號、登記證字號與管理人員的姓名、證書字號、email 由平台帶入，唯讀。
 // 代表人姓名、營業地址、聯絡電話與管理人員的通訊地址、聯絡電話由受託人（業者）擬約時填。
 
-import { Card, Col, Flex, Form, Input, Row } from 'antd';
+import { Flex, Form, Input } from 'antd';
 import {
   MANAGER_FIELD_LABELS,
   MANAGER_TITLE,
@@ -14,6 +14,7 @@ import {
 import { TERMS } from '@/lib/labels';
 import type { ManagementContractFields } from '@/lib/types';
 import PlatformFields from './PlatformFields';
+import styles from './management.module.css';
 
 export default function MandataryInfoCard({ fields }: { fields: ManagementContractFields }) {
   const mandatary = fields.mandatary;
@@ -21,7 +22,9 @@ export default function MandataryInfoCard({ fields }: { fields: ManagementContra
   const mandataryLabel = (key: keyof typeof MANDATARY_FIELD_LABELS) => `${TERMS.mandatary}${MANDATARY_FIELD_LABELS[key]}`;
   const managerLabel = (key: keyof typeof MANAGER_FIELD_LABELS) => `${MANAGER_TITLE}${MANAGER_FIELD_LABELS[key]}`;
   return (
-    <Card size="small" title={MANAGEMENT_WIZARD_CARDS.mandatary}>
+    // 「雙方」卡片裡的一組，不是獨立的卡片（卡片不巢狀）
+    <section className={styles.group} aria-label={MANAGEMENT_WIZARD_CARDS.mandatary}>
+      <h2 className={`type-section-title ${styles.groupTitle}`}>{MANAGEMENT_WIZARD_CARDS.mandatary}</h2>
       <Flex vertical gap="middle">
         <PlatformFields
           items={[
@@ -33,54 +36,44 @@ export default function MandataryInfoCard({ fields }: { fields: ManagementContra
             { key: 'managerEmail', label: managerLabel('email'), value: manager?.email },
           ]}
         />
-        <Row gutter={12}>
-          <Col xs={24} md={12}>
-            <Form.Item
-              name={['mandatary', 'representative']}
-              label={mandataryLabel('representative')}
-              rules={[{ required: true, message: `請輸入${mandataryLabel('representative')}` }]}
-            >
-              <Input autoComplete="name" />
-            </Form.Item>
-          </Col>
-          <Col xs={24} md={12}>
-            <Form.Item
-              name={['mandatary', 'phone']}
-              label={mandataryLabel('phone')}
-              rules={[{ required: true, message: `請輸入${mandataryLabel('phone')}` }]}
-            >
-              <Input type="tel" inputMode="tel" autoComplete="tel" />
-            </Form.Item>
-          </Col>
-          <Col span={24}>
-            <Form.Item
-              name={['mandatary', 'registeredAddress']}
-              label={mandataryLabel('registeredAddress')}
-              rules={[{ required: true, message: `請輸入${mandataryLabel('registeredAddress')}` }]}
-            >
-              <Input autoComplete="street-address" />
-            </Form.Item>
-          </Col>
-          <Col xs={24} md={12}>
-            <Form.Item
-              name={['manager', 'phone']}
-              label={managerLabel('phone')}
-              rules={[{ required: true, message: `請輸入${managerLabel('phone')}` }]}
-            >
-              <Input type="tel" inputMode="tel" autoComplete="tel" />
-            </Form.Item>
-          </Col>
-          <Col xs={24} md={12}>
-            <Form.Item
-              name={['manager', 'mailingAddress']}
-              label={managerLabel('mailingAddress')}
-              rules={[{ required: true, message: `請輸入${managerLabel('mailingAddress')}` }]}
-            >
-              <Input autoComplete="street-address" />
-            </Form.Item>
-          </Col>
-        </Row>
+        <Flex vertical>
+          <Form.Item
+            name={['mandatary', 'representative']}
+            label={mandataryLabel('representative')}
+            rules={[{ required: true, message: `請輸入${mandataryLabel('representative')}` }]}
+          >
+            <Input autoComplete="name" />
+          </Form.Item>
+          <Form.Item
+            name={['mandatary', 'phone']}
+            label={mandataryLabel('phone')}
+            rules={[{ required: true, message: `請輸入${mandataryLabel('phone')}` }]}
+          >
+            <Input type="tel" inputMode="tel" autoComplete="tel" />
+          </Form.Item>
+          <Form.Item
+            name={['mandatary', 'registeredAddress']}
+            label={mandataryLabel('registeredAddress')}
+            rules={[{ required: true, message: `請輸入${mandataryLabel('registeredAddress')}` }]}
+          >
+            <Input autoComplete="street-address" />
+          </Form.Item>
+          <Form.Item
+            name={['manager', 'phone']}
+            label={managerLabel('phone')}
+            rules={[{ required: true, message: `請輸入${managerLabel('phone')}` }]}
+          >
+            <Input type="tel" inputMode="tel" autoComplete="tel" />
+          </Form.Item>
+          <Form.Item
+            name={['manager', 'mailingAddress']}
+            label={managerLabel('mailingAddress')}
+            rules={[{ required: true, message: `請輸入${managerLabel('mailingAddress')}` }]}
+          >
+            <Input autoComplete="street-address" />
+          </Form.Item>
+        </Flex>
       </Flex>
-    </Card>
+    </section>
   );
 }
