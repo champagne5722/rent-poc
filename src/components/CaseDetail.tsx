@@ -230,6 +230,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
             }}
             emptyNode={<EmptyState description="沒有可顯示的成員" />}
           />
+          {/* 填的是別人的資料：autocomplete 用 section 前綴，瀏覽器不把使用者自己的資料填進去 */}
           <Modal
             open={addOpen}
             title="加入共同承租人"
@@ -246,10 +247,10 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
           >
             <Form id={ADD_MEMBER_FORM_ID} form={form} layout="vertical" validateTrigger="onBlur" onFinish={(values) => void addMember(values)}>
               <Form.Item name="name" label="姓名" rules={[{ required: true, message: '請填寫姓名' }]}>
-                <Input autoComplete="off" />
+                <Input autoComplete="section-cotenant name" />
               </Form.Item>
               <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email', message: '請填寫有效的 email' }]}>
-                <Input type="email" inputMode="email" autoComplete="off" />
+                <Input type="email" inputMode="email" autoComplete="section-cotenant email" />
               </Form.Item>
             </Form>
           </Modal>
