@@ -262,15 +262,35 @@ describe('各步的卡片與提示框（#261）', () => {
     expect(html).toContain('沒有勾選的項目，條文印「不同意」。兩項都不預先勾選。');
     expect(html).toContain('交付滿三個曆日後才能線上送簽');
     expect(html).toContain('委託範圍由這裡的勾選推導');
-    expect(html).not.toContain('這一欄由平台依登錄資料');
+    // 事實句照原文放回：平台帶入（欄位提示）、清單來源與快照（清單之後）、現況確認書的規則（原位）
+    expect(html).toContain('這一欄由平台依登錄資料與已核對的所有權部帶入，不能在這裡改。');
+    expect(html).toContain('這份清單由委託人的申請帶入，擬約時不能增加或減少租賃單位。名稱與地址是帶入當下的快照。');
+    expect(html).toContain('逐項選擇現況。選了有瑕疵的項目，必須在備註說明。送簽前十二項都必須填完。');
+    // 介面說明已刪
     expect(html).not.toContain('這幾項必須明選');
-    expect(html).not.toContain('逐項選擇現況');
-    expect(html).not.toContain('擬約時不能增加或減少租賃單位');
+    expect(html).not.toContain('範圍依「委託管理項目」推導');
   });
 
   it('欄位單欄：只有起迄日、報酬約定與金額、給付週期與給付日各占半排', () => {
     const html = render(DRAFT);
     expect((html.match(/ant-col-md-12/g) ?? []).length).toBe(6);
     expect(html).not.toMatch(/ant-col-md-8/);
+  });
+});
+
+describe('雙方卡片的小標題與受託人的提示', () => {
+  it('三組都有看得到的小標題，標題層級一致（h2）', () => {
+    const html = renderStep('parties', DRAFT);
+    for (const title of ['當事人', '受託人與管理人員', '委託人填寫的資料']) {
+      expect(html).toMatch(new RegExp(`<h2[^>]*>${title}</h2>`));
+    }
+    expect(html).not.toMatch(/<h[34]/);
+    expect(renderStep('content', DRAFT)).not.toMatch(/<h[34]/);
+  });
+
+  it('受託人是執業主體：「由下方選定的當事人簽署人帶入」搬到欄位的提示，不在指派區上方另寫一行', () => {
+    const html = renderStep('parties', DRAFT, ['party_a', 'party_b']);
+    expect(html).toContain('受託人是執業主體，姓名與 Email 由下方選定的當事人簽署人帶入。');
+    expect(renderStep('parties', DRAFT, ['party_a'])).not.toContain('由下方選定的當事人簽署人帶入');
   });
 });

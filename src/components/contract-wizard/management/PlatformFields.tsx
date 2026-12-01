@@ -4,8 +4,8 @@
 // 這些值由伺服器端依登錄資料與已核對的所有權部寫入，使用者的輸入一律丟掉，所以畫面不給輸入框。
 
 import type { ReactNode } from 'react';
-import { Descriptions, Flex, Tag, Typography } from 'antd';
-import { PLATFORM_FILLED_TAG, PLATFORM_NOT_FILLED } from '@/lib/labels/management-wizard-labels';
+import { Descriptions, Form, Tag, Typography } from 'antd';
+import { PLATFORM_FILLED_HINT, PLATFORM_FILLED_TAG, PLATFORM_NOT_FILLED } from '@/lib/labels/management-wizard-labels';
 
 export interface PlatformItem {
   key: string;
@@ -18,10 +18,8 @@ const hasValue = (value: PlatformItem['value']): boolean => value !== null && va
 
 export default function PlatformFields({ items }: { items: readonly PlatformItem[] }) {
   return (
-    <Flex vertical gap="small">
-      <Flex align="center" gap="small" wrap>
-        <Tag>{PLATFORM_FILLED_TAG}</Tag>
-      </Flex>
+    // 「這一欄由平台帶入，不能在這裡改」是欄位的提示（extra），原文不改
+    <Form.Item label={<Tag>{PLATFORM_FILLED_TAG}</Tag>} extra={PLATFORM_FILLED_HINT}>
       <Descriptions
         column={1}
         size="small"
@@ -31,6 +29,6 @@ export default function PlatformFields({ items }: { items: readonly PlatformItem
           children: hasValue(item.value) ? item.value : <Typography.Text type="secondary">{PLATFORM_NOT_FILLED}</Typography.Text>,
         }))}
       />
-    </Flex>
+    </Form.Item>
   );
 }

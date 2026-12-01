@@ -4,7 +4,7 @@
 
 import { TERMS, documentNameOf, partyLabels } from '../labels';
 import { mandateItemsIssues } from '../mandate-schedule';
-import { managementNoticeInputIssues, managementNoticeSendIssues } from '../management-notice-fields';
+import { managementNoticeInputIssueItems, managementNoticeSendIssues, type ManagementWizardStepGroup } from '../management-notice-fields';
 import { currentTemplate, OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
 import type { ContractPartyRole, ManagementContractFields } from '../types';
 import type {
@@ -40,21 +40,33 @@ function missingFee(f: ManagementContractFields): string[] {
  * 範本 v3（MIL-238）起另檢查有填的值的格式與不得記載事項；必填的公告欄位只在送簽前檢核（`missingManagementFieldsForSend`）。
  */
 function missingManagementFields(f: ManagementContractFields, attachments?: ContractAttachments): string[] {
-  const missing: string[] = [];
+  return missingManagementFieldsByStep(f, attachments).map((item) => item.label);
+}
+
+/**
+ * 同 `missingManagementFields`，每一項多標明填這個欄位的精靈步驟（#261）。標籤與順序和 `missingManagementFields` 相同。
+ * 雙方、期間、報酬約定與其他約定事項在「雙方與期間」，其餘在「委託內容」。
+ */
+function missingManagementFieldsByStep(
+  f: ManagementContractFields,
+  attachments?: ContractAttachments,
+): Array<{ label: string; step: ManagementWizardStepGroup }> {
+  const missing: Array<{ label: string; step: ManagementWizardStepGroup }> = [];
+  const add = (label: string, step: ManagementWizardStepGroup) => missing.push({ label, step });
   const [mandatorName, mandatorEmail] = PARTY_FIELD_LABELS.party_a;
   const [mandataryName, mandataryEmail] = PARTY_FIELD_LABELS.party_b;
-  if (!f.mandatorName.trim()) missing.push(mandatorName);
-  if (!EMAIL_PATTERN.test(f.mandatorEmail)) missing.push(mandatorEmail);
-  if (!f.mandataryName.trim()) missing.push(mandataryName);
-  if (!EMAIL_PATTERN.test(f.mandataryEmail)) missing.push(mandataryEmail);
-  if (!f.termStart) missing.push('委託期間起日');
-  if (!f.termEnd) missing.push('委託期間迄日');
-  else if (f.termStart && f.termEnd < f.termStart) missing.push('委託期間迄日（不得早於起日）');
-  missing.push(...missingFee(f));
+  if (!f.mandatorName.trim()) add(mandatorName, 'parties');
+  if (!EMAIL_PATTERN.test(f.mandatorEmail)) add(mandatorEmail, 'parties');
+  if (!f.mandataryName.trim()) add(mandataryName, 'parties');
+  if (!EMAIL_PATTERN.test(f.mandataryEmail)) add(mandataryEmail, 'parties');
+  if (!f.termStart) add('委託期間起日', 'parties');
+  if (!f.termEnd) add('委託期間迄日', 'parties');
+  else if (f.termStart && f.termEnd < f.termStart) add('委託期間迄日（不得早於起日）', 'parties');
+  for (const label of missingFee(f)) add(label, 'parties');
   if (attachments?.mandateItems && mandateItemsIssues(attachments.mandateItems).length > 0) {
-    missing.push('委託標的清單');
+    add('委託標的清單', 'content');
   }
-  missing.push(...managementNoticeInputIssues(f));
+  for (const item of managementNoticeInputIssueItems(f)) add(item.label, item.step);
   return missing;
 }
 
@@ -87,15 +99,12 @@ export const managementDefinition: ContractTypeDefinition<ManagementContractFiel
 
   partyFieldLabels: (role) => PARTY_FIELD_LABELS[role],
   missingFields: missingManagementFields,
+  missingFieldsByStep: missingManagementFieldsByStep,
   missingFieldsForSend: missingManagementFieldsForSend,
   // MIL-212 資料段一開放送簽：簽署序列照規則表（委託人、專任管理人員、受託人，§32 第 1 項第 1 款），
   // 送出與完成由案件與合約的訂閱者接線（case-store/contract-subscription.ts）
   sendSupported: true,
   requiresProperty: false,
-  draftNotice: {
-    title: '委託管理合約由受託的業者建立',
-    description: `${TERMS.mandator}送出委託管理申請，${TERMS.mandatary}接受後，由${TERMS.mandatary}從申請建立合約。一份合約可涵蓋申請裡的多個租賃單位，委託人由申請帶入。`,
-  },
 
   // 建立草稿：綁定範本最新版本。沒有選用條款，租賃單位在委託標的清單，不在欄位快照
   initialFields({ routing }: InitialFieldsInput): ManagementContractFields {

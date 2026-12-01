@@ -11,7 +11,7 @@ import { mandateScopeText, type MandateItem } from '@/lib/mandate-schedule';
 import {
   MANAGEMENT_WIZARD_CARDS,
   MANDATE_LIST_EMPTY,
-  MANDATE_LIST_SNAPSHOT_NOTE,
+  MANDATE_LIST_NOTE,
   PLATFORM_FILLED_TAG,
   PLATFORM_NOT_FILLED,
   RIGHTS_SCOPE_UNFILLED,
@@ -41,7 +41,7 @@ function UnitBlock({ item, fields, scopesText, values }: UnitBlockProps) {
   const base = ['units', item.propertyId] as const;
   return (
     <section className={styles.unit} aria-label={item.propertyName}>
-      <h4 className={`type-section-title ${styles.unitTitle}`}>{item.propertyName}</h4>
+      <h2 className={`type-section-title ${styles.groupTitle}`}>{item.propertyName}</h2>
       <Descriptions
         column={1}
         size="small"
@@ -124,10 +124,10 @@ export default function UnitMarksCard({ form, fields, items }: Props) {
         {items.map((item) => (
           <UnitBlock key={item.propertyId} item={item} fields={fields} scopesText={scopesText} values={units?.[item.propertyId]} />
         ))}
-        {/* 清單的快照提醒，原文搬到內容之後 */}
+        {/* 清單的來源與快照，原文搬到清單之後（#261） */}
         {items.length > 0 && (
           <Typography.Text type="secondary" className="type-caption">
-            {MANDATE_LIST_SNAPSHOT_NOTE}
+            {MANDATE_LIST_NOTE}
           </Typography.Text>
         )}
       </Flex>

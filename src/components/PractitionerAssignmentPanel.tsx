@@ -36,6 +36,8 @@ interface Props {
   /** 合併的席位。送簽時這位簽署人只簽一次。 */
   merges?: readonly MergedSeatNotice[];
   disabled?: boolean;
+  /** 單欄排列，且不寫「依簽署序列…」的介面說明（委託管理精靈，#261）。預設兩欄並帶說明。 */
+  compact?: boolean;
 }
 
 function replaceSlot(
@@ -54,6 +56,7 @@ function SeatAssignment({
   onPartySigner,
   merged,
   disabled,
+  compact,
 }: {
   contractType: ContractType;
   seat: SeatOption;
@@ -62,7 +65,9 @@ function SeatAssignment({
   onPartySigner: (pick: PartySignerPick) => void;
   merged?: MergedSeatNotice;
   disabled?: boolean;
+  compact?: boolean;
 }) {
+  const span = compact ? 24 : 12;
   const entity = seat.entities.find((e) => e.id === current?.entityId);
   const blockedEntities = seat.entities.filter((e) => e.blockedReason);
   const practitioner = entity?.practitioners.find((p) => p.id === current?.practitionerId);
@@ -91,7 +96,7 @@ function SeatAssignment({
     <Flex vertical gap={8}>
       <Typography.Text strong>{seat.label}</Typography.Text>
       <Row gutter={[12, 12]}>
-        <Col span={12}>
+        <Col span={span}>
           <Form.Item label="執業主體" className={styles.flush}>
             <Select
               disabled={disabled}
@@ -107,7 +112,7 @@ function SeatAssignment({
           </Form.Item>
         </Col>
         {seat.partyRole && (
-          <Col span={12}>
+          <Col span={span}>
             <Form.Item label={`${signerRoleTitle(seat.partyRole, contractType)}的當事人簽署人`} className={styles.flush}>
               <Select
                 disabled={disabled || !entity}
@@ -119,7 +124,7 @@ function SeatAssignment({
             </Form.Item>
           </Col>
         )}
-        <Col span={12}>
+        <Col span={span}>
           <Form.Item label="執業人員" className={styles.flush}>
             <Select
               disabled={disabled || !entity}
@@ -180,7 +185,7 @@ function SeatAssignment({
   );
 }
 
-export default function PractitionerAssignmentPanel({ contractType, options, assignments, onChange, onPartySigner, merges = [], disabled }: Props) {
+export default function PractitionerAssignmentPanel({ contractType, options, assignments, onChange, onPartySigner, merges = [], disabled, compact }: Props) {
   if (!options) return <Skeleton active paragraph={{ rows: 3 }} title={false} />;
   if (!options.available) {
     return <Alert type="error" showIcon title="目前無法指派執業人員" description={options.reason} />;
@@ -190,9 +195,11 @@ export default function PractitionerAssignmentPanel({ contractType, options, ass
   return (
     <Flex vertical gap={12}>
       <Typography.Text strong>執業人員簽章</Typography.Text>
-      <Typography.Text type="secondary">
-        依簽署序列，這份合約需要執業人員簽章。人選來自自家組織在平台登錄的人員，只列目前可簽章的人。
-      </Typography.Text>
+      {!compact && (
+        <Typography.Text type="secondary">
+          依簽署序列，這份合約需要執業人員簽章。人選來自自家組織在平台登錄的人員，只列目前可簽章的人。
+        </Typography.Text>
+      )}
       {options.registryKind === 'seed' && (
         <Alert
           type="info"
@@ -211,6 +218,7 @@ export default function PractitionerAssignmentPanel({ contractType, options, ass
           onPartySigner={onPartySigner}
           merged={merges.find((m) => m.practitionerRuleId === seat.ruleId)}
           disabled={disabled}
+          compact={compact}
         />
       ))}
     </Flex>

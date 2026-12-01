@@ -20,6 +20,7 @@ import { TERMS } from '@/lib/labels';
 import {
   MANAGEMENT_WIZARD_CARDS,
   MANDATOR_CONTACT_STATUS,
+  MANDATARY_LOCKED_HINT,
   MANDATOR_LOCKED_HINT,
   OPTIONAL_ITEM_NAMES,
   PLATFORM_NOT_FILLED,
@@ -152,7 +153,8 @@ function ManagementPartiesStep({
       <StepForm form={form} onDirty={onDirty}>
         <Card size="small" title={MANAGEMENT_WIZARD_CARDS.parties}>
           <Flex vertical gap="middle">
-            <section className={groupStyles.group} aria-label="當事人">
+            <section className={groupStyles.group} aria-label={MANAGEMENT_WIZARD_CARDS.partiesGroup}>
+              <h2 className={`type-section-title ${groupStyles.groupTitle}`}>{MANAGEMENT_WIZARD_CARDS.partiesGroup}</h2>
               <Flex vertical>
                 <Form.Item
                   name="mandatorName"
@@ -173,6 +175,7 @@ function ManagementPartiesStep({
                 <Form.Item
                   name="mandataryName"
                   label={`${labels.partyB}姓名`}
+                  extra={mandataryLocked ? MANDATARY_LOCKED_HINT : undefined}
                   rules={mandataryLocked ? [] : [{ required: true, message: `請輸入${TERMS.mandatary}姓名` }]}
                 >
                   <Input disabled={mandataryLocked} />
@@ -180,6 +183,7 @@ function ManagementPartiesStep({
                 <Form.Item
                   name="mandataryEmail"
                   label={`${TERMS.mandatary} Email`}
+                  extra={mandataryLocked ? MANDATARY_LOCKED_HINT : undefined}
                   rules={mandataryLocked ? [] : [{ required: true, type: 'email', message: `請輸入有效的${TERMS.mandatary} Email` }]}
                 >
                   <Input type="email" inputMode="email" disabled={mandataryLocked} />

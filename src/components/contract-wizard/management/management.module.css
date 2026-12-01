@@ -16,11 +16,6 @@ section.unit:first-of-type {
   border-block-start: 0;
 }
 
-/* 單位標題：去掉標題的預設邊距 */
-h4.unitTitle {
-  margin: 0;
-}
-
 /* 固定項目的清單：寬螢幕多欄，窄螢幕一欄 */
 ul.itemList {
   display: grid;

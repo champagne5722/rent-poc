@@ -3,8 +3,8 @@
 // 委託管理標的現況確認書的編輯卡（MIL-212 畫面段甲，公告應記載事項第八點第一項的附件）。
 // 十二個項目由平台定義，業者逐項選狀態、有瑕疵時填備註。編輯表格與租賃的現況確認附件共用同一個元件（StatusAnnexEditor），
 // 差別只有每列能選的狀態與用字。
-// 未完成的項目不在卡片裡畫提示，由「委託內容」步驟合併成一個提示框（#261）。有瑕疵必須填備註、十二項必須填完，
-// 這兩件事由提示框逐項說明（status-annex 的未完成項目），所以卡片標題下的常駐說明不留。
+// 未完成的項目不在卡片裡畫提示，由「委託內容」步驟合併成一個提示框（#261）。
+// 「逐項選擇現況，有瑕疵必須填備註，送簽前十二項都要填完」是動作前就要知道的規則，原文留在原位。
 
 import { Card, Flex, Typography } from 'antd';
 import type { NoticeItem } from '@/components/ContractNotice';
@@ -41,7 +41,12 @@ export default function ManagementStatusAnnexCard({ fields, onChange }: Props) {
   const annex = fields.statusAnnex ?? defaultManagementStatusAnnex();
   return (
     <Card size="small" title={MANAGEMENT_WIZARD_CARDS.statusAnnex}>
-      <StatusAnnexEditor annex={annex} onChange={onChange} statusOptionsOf={managementStatusOptions} />
+      <Flex vertical gap="middle">
+        <Typography.Text type="secondary" className="type-caption">
+          逐項選擇現況。選了有瑕疵的項目，必須在備註說明。送簽前十二項都必須填完。
+        </Typography.Text>
+        <StatusAnnexEditor annex={annex} onChange={onChange} statusOptionsOf={managementStatusOptions} />
+      </Flex>
     </Card>
   );
 }

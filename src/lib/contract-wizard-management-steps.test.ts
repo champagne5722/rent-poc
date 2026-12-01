@@ -17,6 +17,8 @@ import type { MandateItem } from './mandate-schedule';
 import type { ManagementContract, ManagementContractFields, SignatureField } from './types';
 import { ulidOf } from './test-ids';
 import { NOTICE_FIELDS } from './management-notice-fixtures';
+import { contractTypeDefinition } from './contract-types';
+import { defaultManagementStatusAnnex } from './status-annex';
 
 // 委託管理精靈 5 步（#261）：範本、雙方與期間、委託內容、預覽與簽署區、確認送簽。租賃類維持 4 步。
 
@@ -123,5 +125,55 @@ describe('resumeStepIndex 的新對應（草稿存欄位，打開時推導）', 
   it('欄位都填完、簽署區沒設，落在第 4 步；都齊全落在第 5 步', () => {
     expect(resumeStepIndex(contract(FIELDS, []), { mandateItems: ITEMS })).toBe(MGMT_STEP_SIGNATURE);
     expect(resumeStepIndex(contract(FIELDS, ALL), { mandateItems: ITEMS })).toBe(MGMT_STEP_CONFIRM);
+  });
+});
+
+describe('只填一部分的舊草稿不退回第 1 步', () => {
+  const blank = { ...FIELDS, termStart: '', termEnd: '', feeMode: null, feeValue: null };
+  const resume = (fields: ManagementContractFields) => resumeStepIndex(contract(fields, []), { mandateItems: ITEMS });
+
+  it('只填受託人代表人', () => {
+    expect(resume({ ...blank, mandatary: { representative: '林代表' } })).not.toBe(MGMT_STEP_PROPERTY);
+  });
+
+  it('只填現況確認書的一項', () => {
+    const annex = defaultManagementStatusAnnex();
+    annex.rows[0] = { ...annex.rows[0], status: annex.rows[0].status ?? 'none' } as never;
+    expect(resume({ ...blank, statusAnnex: { ...annex, rows: annex.rows.map((r, i) => (i === 0 ? { ...r, note: '有備註' } : r)) } })).not.toBe(MGMT_STEP_PROPERTY);
+  });
+
+  it('只填其他約定', () => {
+    expect(resume({ ...blank, extra: '押金依現況處理' })).not.toBe(MGMT_STEP_PROPERTY);
+  });
+
+  it('只填租賃單位的標示', () => {
+    expect(resume({ ...blank, units: { '7': { hasSeizure: false } } })).not.toBe(MGMT_STEP_PROPERTY);
+  });
+});
+
+describe('檢查項的步驟歸屬：每一項都歸到第 2 步或第 3 步，且與 missingFields 一致', () => {
+  it('所有欄位都壞的草稿：標籤與順序同 missingFields，沒有落空', () => {
+    const bad = {
+      ...NOTICE_FIELDS,
+      mandatorName: '',
+      mandatorEmail: 'x',
+      mandataryName: '',
+      mandataryEmail: 'x',
+      termStart: '2027-02-01',
+      termEnd: '2027-01-01',
+      feeMode: 'rent_percentage' as const,
+      feeValue: 500,
+      extra: '本契約廣告僅供參考',
+      managementTerms: { ...NOTICE_FIELDS.managementTerms, reviewDays: 1, feePeriodMonths: 0, feePayDay: 40, dunningDays: 0, deliveryDays: 99999, rentDeliveryNote: '廣告僅供參考' },
+    };
+    const definition = contractTypeDefinition('management');
+    const tagged = definition.missingFieldsByStep!(bad, { mandateItems: [] });
+    expect(tagged.map((i) => i.label)).toEqual(definition.missingFields(bad, { mandateItems: [] }));
+    expect(tagged.length).toBeGreaterThan(8);
+    expect(tagged.every((i) => i.step === 'parties' || i.step === 'content')).toBe(true);
+    expect(tagged.find((i) => i.label.startsWith('其他約定事項'))?.step).toBe('parties');
+    expect(tagged.find((i) => i.label === '委託標的清單')?.step).toBe('content');
+    expect(tagged.find((i) => i.label.startsWith('報酬給付週期'))?.step).toBe('content');
+    expect(tagged.find((i) => i.label === '報酬約定' || i.label.startsWith('報酬金額'))?.step).toBe('parties');
   });
 });

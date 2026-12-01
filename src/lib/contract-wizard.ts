@@ -28,6 +28,7 @@ import {
 import type {
   Contract,
   ContractFields,
+  ManagementContractFields,
   ContractPartyRole,
   ContractRoutingConditions,
   SignatureField,
@@ -185,8 +186,18 @@ function unassignedPartySigners(
 /** 委託管理精靈把欄位檢查切成兩段（#261）：parties 是雙方、期間與通知，content 是其餘。租賃類用 all。 */
 type FieldsScope = 'all' | 'parties' | 'content';
 
-/** 委託管理必填檢核的標籤中，屬於「雙方與期間」那一步的：雙方、委託期間、報酬約定與金額、其他約定事項。 */
-const PARTIES_STEP_LABEL = /^(委託人|受託人|租賃住宅管理人員|委託期間|報酬約定|報酬金額|其他約定事項)/;
+/**
+ * 某一步要檢查的缺漏標籤。委託管理的每個檢查項自己標明所屬的步驟（`missingFieldsByStep`），不靠比對顯示文字。
+ * 沒有提供步驟標記的合約類型只有 `all`。
+ */
+function missingLabelsOfScope(fields: ContractFields, contractType: ContractType, attachments: ContractAttachments | undefined, scope: FieldsScope): string[] {
+  const definition = contractTypeDefinition(contractType);
+  if (scope === 'all' || !definition.missingFieldsByStep) return missingFieldLabels(fields, contractType, attachments);
+  return definition
+    .missingFieldsByStep(fields, attachments)
+    .filter((item) => item.step === scope)
+    .map((item) => item.label);
+}
 
 /**
  * 第②步的擋下理由。執業主體是甲方或乙方時，那一方的姓名與 email 由當事人簽署人帶入，
@@ -205,9 +216,7 @@ function fieldsBlockReason(
   const evaluation = evaluateRouting(fields.routing, contractType);
   const serverFilled = evaluation.ok ? entityPartyRoles(evaluation.plan) : [];
   const skipped = new Set([...unassigned, ...serverFilled].flatMap((role) => partyFieldLabels(contractType, role)));
-  const missing = missingFieldLabels(fields, contractType, attachments)
-    .filter((label) => !skipped.has(label))
-    .filter((label) => scope === 'all' || (scope === 'parties') === PARTIES_STEP_LABEL.test(label));
+  const missing = missingLabelsOfScope(fields, contractType, attachments, scope).filter((label) => !skipped.has(label));
   if (missing.length) return `請先完成欄位：${missing.join('、')}`;
   if (unassigned.length) return `請先指派${signerRoleTitle(unassigned[0], contractType)}的當事人簽署人`;
   return null;
@@ -320,10 +329,29 @@ export function resumeStepIndex(contract: Contract, attachments?: ContractAttach
   return STEP_CONFIRM;
 }
 
-/** 還沒填任何期間與報酬的委託管理草稿：新草稿，從第 1 步開始。 */
+const hasText = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
+
+/**
+ * 委託管理草稿裡，使用者能填的欄位有沒有任何一個有值。平台帶入的欄位（受託人公司名稱、統編、登記證字號、
+ * 管理人員姓名與證書字號、建號與權利範圍）與申請帶入的當事人，建立草稿時就有值，不算使用者填的。
+ */
+function managementUserFilled(fields: ContractFields): boolean {
+  const f = fields as Partial<ManagementContractFields>;
+  if (hasText(f.termStart) || hasText(f.termEnd) || f.feeMode != null || f.feeValue != null || hasText(f.extra)) return true;
+  if (Object.values(f.managementTerms ?? {}).some((v) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== '' && v !== false))) return true;
+  const mandatary = f.mandatary;
+  if (hasText(mandatary?.representative) || hasText(mandatary?.phone) || hasText(mandatary?.registeredAddress)) return true;
+  if (hasText(f.manager?.phone) || hasText(f.manager?.mailingAddress)) return true;
+  const unitFilled = Object.values(f.units ?? {}).some(
+    (u) => u.hasEncumbrance != null || hasText(u.encumbranceKinds) || u.hasSeizure != null || u.range !== undefined || hasText(u.rangeNote),
+  );
+  if (unitFilled) return true;
+  return (f.statusAnnex?.rows ?? []).some((row) => row.status !== null || hasText(row.note));
+}
+
+/** 使用者還沒填任何欄位的委託管理草稿：新草稿，從第 1 步開始。 */
 function isFreshManagementDraft(fields: ContractFields): boolean {
-  const f = fields as { termStart?: string; termEnd?: string; feeMode?: unknown; managementTerms?: unknown };
-  return !f.termStart && !f.termEnd && f.feeMode == null && !f.managementTerms;
+  return !managementUserFilled(fields);
 }
 
 /**
@@ -333,9 +361,8 @@ function isFreshManagementDraft(fields: ContractFields): boolean {
 function resumeManagementStepIndex(contract: Contract, attachments?: ContractAttachments): number {
   if (routingBlockReason(contract.fields, contract.contract_type)) return MGMT_STEP_PROPERTY;
   if (isFreshManagementDraft(contract.fields)) return MGMT_STEP_PROPERTY;
-  const missing = missingFieldLabels(contract.fields, contract.contract_type, attachments);
-  if (missing.some((label) => PARTIES_STEP_LABEL.test(label))) return MGMT_STEP_PARTIES;
-  if (missing.length) return MGMT_STEP_CONTENT;
+  if (missingLabelsOfScope(contract.fields, contract.contract_type, attachments, 'parties').length) return MGMT_STEP_PARTIES;
+  if (missingLabelsOfScope(contract.fields, contract.contract_type, attachments, 'content').length) return MGMT_STEP_CONTENT;
   if (signatureBlockReason(contract.fields, contract.signature_fields, contract.contract_type)) return MGMT_STEP_SIGNATURE;
   return MGMT_STEP_CONFIRM;
 }

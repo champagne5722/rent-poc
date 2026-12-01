@@ -86,6 +86,11 @@ export interface ContractTypeDefinition<F extends ContractFields = ContractField
   partyFieldLabels(role: ContractPartyRole): readonly [string, string];
   /** 建約 wizard 第②步的必填欄位檢核，回傳缺漏欄位的標籤。 */
   missingFields(fields: F, attachments?: ContractAttachments): string[];
+  /**
+   * 同 `missingFields`，每一項多標明填這個欄位的精靈步驟（#261）。只有欄位拆成兩步的合約類型（委託管理）提供。
+   * 標籤與順序必須與 `missingFields` 相同。
+   */
+  missingFieldsByStep?(fields: F, attachments?: ContractAttachments): Array<{ label: string; step: 'parties' | 'content' }>;
   /** 送簽前伺服器端的必填欄位檢核，回傳缺漏欄位的標籤。 */
   missingFieldsForSend(fields: F, attachments?: ContractAttachments): string[];
   /**
@@ -95,8 +100,6 @@ export interface ContractTypeDefinition<F extends ContractFields = ContractField
   readonly sendSupported: boolean;
   /** 建立草稿時要不要選物件。租賃合約從物件建立，委託管理合約的租賃單位在委託標的清單。 */
   readonly requiresProperty: boolean;
-  /** 不需要選物件的類型，在建約入口與第①步顯示的說明。 */
-  readonly draftNotice?: { title: string; description: string };
   /** 建立草稿時的欄位快照。 */
   initialFields(input: InitialFieldsInput): F;
   listSummary(fields: F): ContractListSummary;
