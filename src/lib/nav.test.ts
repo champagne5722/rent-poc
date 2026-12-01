@@ -85,6 +85,10 @@ describe('殼層導覽定義', () => {
     expect(resolveNavKey(CREATE_CONTRACT_HREF)).toBe('properties');
   });
 
+  it('登錄物件頁屬於物件一級頁面，側邊選單高亮「物件」（#273）', () => {
+    expect(resolveNavKey('/properties/new')).toBe('properties');
+  });
+
   it('建約 wizard 與草稿續編屬於合約一級頁面', () => {
     expect(resolveNavKey('/contracts/new')).toBe('contracts');
     expect(resolveNavKey('/contracts/42/edit')).toBe('contracts');

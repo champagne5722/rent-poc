@@ -29,6 +29,7 @@ const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[
   ['src/app/practitioner/(page)/page.tsx', ['src/components/PractitionerPanel.tsx']],
   ['src/app/properties/(list)/page.tsx', ['src/components/PropertyListTabs.tsx']],
   ['src/app/properties/[id]/(detail)/page.tsx', ['src/components/PropertyDetail.tsx']],
+  ['src/app/properties/new/page.tsx', ['src/components/PropertyNewPage.tsx']],
   ['src/app/registrations/[id]/page.tsx', ['src/components/RegistrationDetail.tsx']],
   ['src/app/requests/(list)/page.tsx', ['src/components/mandate-requests/RequestList.tsx']],
   [

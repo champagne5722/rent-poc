@@ -4,7 +4,7 @@
 // 物件建立（列表頁的 Modal）與補建號、修正建號（物件詳情頁）共用。元件一律用 antd，間距走 Row 的 gutter。
 // 選單資料來自 /api/registry/*（伺服器端的 seed 檔），不呼叫外部服務。
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Col, Form, Input, InputNumber, Row, Select, Typography } from 'antd';
 import type { FormInstance } from 'antd';
 import styles from './AnchorFields.module.css';
@@ -162,11 +162,14 @@ const pairedWith =
     },
   });
 
-/** 建立物件時的「建號」區塊：鍵（必填）加選填的座標。欄位路徑是 ['anchor', ...]。 */
-export function AnchorSection({ form }: { form: FormInstance }) {
+/**
+ * 建立物件時的「建號」區塊：鍵（必填）加選填的座標。欄位路徑是 ['anchor', ...]。
+ * heading：小標題。預設是 level 5 的「建號」。頁面自己有 h2 小標題時（登錄頁，#273）傳入同樣式的 h2，讓標題層級連續。
+ */
+export function AnchorSection({ form, heading }: { form: FormInstance; heading?: ReactNode }) {
   return (
     <>
-      <Typography.Title level={5}>建號</Typography.Title>
+      {heading ?? <Typography.Title level={5}>建號</Typography.Title>}
       <AnchorKeyFields form={form} prefix={['anchor', 'key']} />
       <Row gutter={16}>
         <Col xs={24} sm={8}>

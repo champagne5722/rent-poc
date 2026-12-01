@@ -1,11 +1,11 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { App as AntApp, Button, Checkbox, Flex, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd';
+import { App as AntApp, Button, Checkbox, Flex, Form, Input, InputNumber, Modal, Space, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
 import type { EquipmentItem, EquipmentVocabularyItem, PropertyGroupUnit, Registration } from '@/lib/types';
-import { PROPERTY_TYPES } from '@/lib/types';
 import { AnchorSection } from '@/components/AnchorFields';
+import PropertyBasicFields from '@/components/PropertyBasicFields';
 import {
   buildPropertyPayload,
   EQUIPMENT_AFTER_ESTABLISHED_NOTE,
@@ -22,6 +22,7 @@ import styles from './PropertyEditorModal.module.css';
 // 設備與分租單位、照片一樣，物件成立後才能使用（MIL-222）：登錄新物件與編輯登錄申請都不出現設備欄位。
 // 登錄新物件改放一句說明，送出的設備是空陣列。編輯登錄申請把現有設備原樣送回。判定與 payload 在 editor-form.ts。
 // 欄位錯誤在離開欄位時才顯示，送出失敗時焦點移到第一個錯誤欄位（docs/agents/frontend-guidance.md F8、F9）。
+// 登錄新物件改在獨立的頁面（PropertyNewPage，#273），這裡保留 'new' 模式只因為元件仍支援它。基本資料欄位與登錄頁共用 PropertyBasicFields。
 // 成功後呼叫 onSaved，由列表或詳情請 server component 重新載入。建號只在登錄時填，修正建號在詳情頁。
 
 interface EquipmentPickerProps {
@@ -235,27 +236,7 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
       destroyOnHidden
     >
       <Form form={form} layout="vertical" initialValues={initialValues} validateTrigger="onBlur">
-        <Form.Item name="name" label="物件名稱" rules={[{ required: true, message: '請輸入名稱' }]}>
-          <Input placeholder="例：大安區溫馨兩房" />
-        </Form.Item>
-        <Form.Item name="address" label="完整地址" rules={[{ required: true, message: '請輸入地址' }]}>
-          <Input placeholder="例：台北市大安區和平東路二段 100 號 3 樓" />
-        </Form.Item>
-        <Flex gap="large" wrap>
-          <Form.Item name="type" label="型態">
-            <Select className={styles.typeSelect} options={PROPERTY_TYPES.map((t) => ({ value: t, label: t }))} />
-          </Form.Item>
-          <Form.Item name="size" label="坪數">
-            <InputNumber min={0} className={styles.sizeInput} />
-          </Form.Item>
-          <Form.Item name="default_rent" label="預設租金（元/月）">
-            <InputNumber min={0} step={1000} className={styles.rentInput} />
-          </Form.Item>
-        </Flex>
-        {mode && <EquipmentSection mode={mode} vocabulary={vocabulary} onAddCustom={addCustomEquipment} />}
-        <Form.Item name="note" label="備註">
-          <Input.TextArea rows={2} />
-        </Form.Item>
+        <PropertyBasicFields beforeNote={mode && <EquipmentSection mode={mode} vocabulary={vocabulary} onAddCustom={addCustomEquipment} />} />
         {editing === 'new' ? (
           <AnchorSection form={form} />
         ) : (

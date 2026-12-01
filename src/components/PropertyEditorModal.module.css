@@ -15,15 +15,3 @@
   width: calc(var(--space-xxl) * 6);
   margin-top: var(--space-xs);
 }
-
-.typeSelect {
-  width: calc(var(--space-xxl) * 2 + var(--space-md));
-}
-
-.sizeInput {
-  width: calc(var(--space-xxl) * 2);
-}
-
-.rentInput {
-  width: calc(var(--space-xxl) * 3);
-}

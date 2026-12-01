@@ -1,0 +1,13 @@
+/* 物件基本資料欄位的寬度（#273，從 PropertyEditorModal.module.css 搬來）。尺寸引用 DESIGN.md 的 CSS 變數，不寫死數值。 */
+
+.typeSelect {
+  width: calc(var(--space-xxl) * 2 + var(--space-md));
+}
+
+.sizeInput {
+  width: calc(var(--space-xxl) * 2);
+}
+
+.rentInput {
+  width: calc(var(--space-xxl) * 3);
+}
