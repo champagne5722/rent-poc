@@ -43,6 +43,8 @@ export interface ReviewDeliveryBodyProps {
   today: string;
   /** 外部讓區塊整個停用，例如草稿儲存中。 */
   disabled?: boolean;
+  /** 記錄按鈕的樣式。預設 primary。同一個畫面已有主要動作時傳 default（合約詳情頁，#259）。 */
+  submitType?: 'primary' | 'default';
 }
 
 /** 狀態說明的文字。受閘門管的合約沒有交付日時，說明送簽前要先記錄。 */
@@ -53,7 +55,7 @@ function statusText(state: ReviewDeliveryState): string {
 }
 
 /** 區塊的畫面。不碰網路，讀到什麼就畫什麼，方便測試。 */
-export function ReviewDeliveryBody({ state, deliveredAt, cleared, value, onValueChange, onSubmit, saving, error, statusId, today, disabled }: ReviewDeliveryBodyProps) {
+export function ReviewDeliveryBody({ state, deliveredAt, cleared, value, onValueChange, onSubmit, saving, error, statusId, today, disabled, submitType = 'primary' }: ReviewDeliveryBodyProps) {
   const inputId = useId();
   const errorId = `${inputId}-error`;
   const recordedAt = formatRecordedAt(deliveredAt);
@@ -104,7 +106,7 @@ export function ReviewDeliveryBody({ state, deliveredAt, cleared, value, onValue
               onChange={(event) => onValueChange(event.target.value)}
             />
           </div>
-          <Button type="primary" htmlType="submit" loading={saving} disabled={disabled} className={styles.submit}>
+          <Button type={submitType} htmlType="submit" loading={saving} disabled={disabled} className={styles.submit}>
             {state.deliveredOn ? REVIEW_DELIVERY_TEXT.rerecord : REVIEW_DELIVERY_TEXT.record}
           </Button>
         </form>
@@ -130,9 +132,11 @@ export interface ReviewDeliverySectionProps {
   /** 狀態說明的 id。送簽按鈕用 aria-describedby 連到它。 */
   statusId: string;
   disabled?: boolean;
+  /** 記錄按鈕的樣式，見 ReviewDeliveryBodyProps。 */
+  submitType?: 'primary' | 'default';
 }
 
-function SectionInner({ contractId, contractType, deliveredOn, deliveredAt, cleared = false, onRecorded, statusId, disabled }: ReviewDeliverySectionProps) {
+function SectionInner({ contractId, contractType, deliveredOn, deliveredAt, cleared = false, onRecorded, statusId, disabled, submitType }: ReviewDeliverySectionProps) {
   // 日期欄預設空白，不替使用者填今天。已記錄時帶入記錄的日期，讓使用者在原值上修改
   const [value, setValue] = useState(deliveredOn ?? '');
   const [saving, setSaving] = useState(false);
@@ -174,6 +178,7 @@ function SectionInner({ contractId, contractType, deliveredOn, deliveredAt, clea
       statusId={statusId}
       today={today}
       disabled={disabled}
+      submitType={submitType}
     />
   );
 }

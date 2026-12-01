@@ -18,7 +18,7 @@ describe('contractNextStep', () => {
     expect(step.owner).toBe('出租人');
     expect(step.headline).toContain('送簽');
     expect(step.tone).toBe('neutral');
-    expect(step.actionKeys).toEqual([]);
+    expect(step.actionKeys).toEqual(['edit']);
   });
 
   it('等乙方簽署：負責人是目前待簽的簽署人，可以撤回', () => {
@@ -86,7 +86,7 @@ describe('contractNextStep', () => {
 });
 
 describe('動作的擺放', () => {
-  it('撤回與複製為新草稿只放在下一步區塊，頁首不重複', () => {
+  it('繼續編輯、撤回與複製為新草稿只放在下一步區塊，頁首不重複', () => {
     const statuses: ContractStatus[] = [...CONTRACT_STATUSES];
     for (const status of statuses) {
       const header = headerActionKeys(status, { mock: false });
@@ -94,8 +94,8 @@ describe('動作的擺放', () => {
     }
   });
 
-  it('頁首：草稿是繼續編輯，已完成是下載文件，mock 模式沒有 Audit Trail File', () => {
-    expect(headerActionKeys('draft', { mock: false })).toEqual(['edit']);
+  it('頁首：只有已完成放下載文件，草稿沒有頁首動作，mock 模式沒有 Audit Trail File', () => {
+    expect(headerActionKeys('draft', { mock: false })).toEqual([]);
     expect(headerActionKeys('completed', { mock: false })).toEqual(['signed_pdf', 'audit_trail']);
     expect(headerActionKeys('completed', { mock: true })).toEqual(['signed_pdf']);
     expect(headerActionKeys('awaiting_tenant', { mock: false })).toEqual([]);
