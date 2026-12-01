@@ -41,23 +41,23 @@ export default function DetailPageSkeleton({ withAction = true, withTabs = false
           </Card>
         </Flex>
       ) : (
-      <Row gutter={[24, 24]}>
-        <Col xs={24} xl={16}>
-          <Flex vertical gap="large">
+        <Row gutter={[24, 24]}>
+          <Col xs={24} xl={16}>
+            <Flex vertical gap="large">
+              <Card size="small">
+                <Skeleton active paragraph={{ rows: 2 }} />
+              </Card>
+              <Card size="small">
+                <Skeleton active paragraph={{ rows: 6 }} />
+              </Card>
+            </Flex>
+          </Col>
+          <Col xs={24} xl={8}>
             <Card size="small">
-              <Skeleton active paragraph={{ rows: 2 }} />
+              <Skeleton active title={false} paragraph={{ rows: 8 }} />
             </Card>
-            <Card size="small">
-              <Skeleton active paragraph={{ rows: 6 }} />
-            </Card>
-          </Flex>
-        </Col>
-        <Col xs={24} xl={8}>
-          <Card size="small">
-            <Skeleton active title={false} paragraph={{ rows: 8 }} />
-          </Card>
-        </Col>
-      </Row>
+          </Col>
+        </Row>
       )}
     </Flex>
   );

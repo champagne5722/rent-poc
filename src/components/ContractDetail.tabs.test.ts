@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import ContractDetail, { HISTORY_NOTE } from '@/components/ContractDetail';
+import ContractDetail, { HISTORY_NOTE, RECORDS_NOTE } from '@/components/ContractDetail';
 import type { ContractDetailData } from '@/lib/contract-detail-load';
 import type { SignerRecord } from '@/lib/signing-module/sign-task-store';
 import type { SignatureRecordDetail } from '@/lib/signature-records/types';
@@ -17,6 +17,16 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
   useSearchParams: () => new URLSearchParams(url.tab ? `tab=${url.tab}` : ''),
 }));
+
+// 共有人同意書面板掛載後才讀 API，伺服器端渲染是空的，所以用替身：只保留面板的標題與送出按鈕樣式（取自 submitType），
+// 驗證合約詳情頁有掛面板、位置在「交付契約全文的日期」之前、傳 default。面板本身的畫面由 CoOwnerConsentPanel.test.ts 測。
+vi.mock('@/components/ownership/CoOwnerConsentPanel', async () => {
+  const { Card, Button } = await import('antd');
+  return {
+    default: ({ submitType = 'primary' }: { submitType?: 'primary' | 'default' }) =>
+      createElement(Card, { size: 'small', title: '共有人同意書' }, createElement(Button, { type: submitType }, '送出')),
+  };
+});
 
 beforeEach(() => {
   url.tab = null;
@@ -261,20 +271,30 @@ describe('合約詳情頁：三個頁籤', () => {
     expect(html).not.toContain('件事需要處理');
   });
 
-  it('簽章紀錄卡片在簽署頁籤，沒有常駐說明段落，仍有小標題', () => {
+  it('簽章紀錄卡片在簽署頁籤，說明原文在所有紀錄之後，仍有小標題', () => {
     const html = render('completed', 'sign', { signatureRecords: [RECORD] });
     expect(cardTitles(html)).toEqual(['簽署進度', '簽章紀錄']);
-    expect(html).not.toContain('資料留存，只供查看');
     expect(html).toContain('type-section-title');
+    expect(RECORDS_NOTE).toBe('送簽與簽署當下的執業人員資料留存，只供查看。法律舉證以點點簽的 Audit Trail File 為準。');
+    expect(html).toContain(RECORDS_NOTE);
+    expect(html.indexOf(RECORDS_NOTE)).toBeGreaterThan(html.lastIndexOf('ant-table'));
   });
 
-  it('合約歷程的說明在標題旁的說明圖示，卡片內文沒有常駐說明段落', () => {
+  it('合約歷程的說明原文在卡片內容之後，標題旁沒有說明圖示', () => {
     const html = render('draft', 'files');
     expect(HISTORY_NOTE).toBe(
       '此為活動歷程（只記里程碑事件）。草稿編輯與下載、查看不記錄。法律舉證以點點簽 Audit Trail File 為準（ADR-0007）。',
     );
-    expect(html).not.toContain('只記里程碑事件');
-    expect(html).toContain('aria-label="合約歷程的說明"');
-    expect(html).toContain('tabindex="0"');
+    expect(html).toContain(HISTORY_NOTE);
+    expect(html.indexOf(HISTORY_NOTE)).toBeGreaterThan(html.indexOf('尚無歷程事件'));
+    expect(html).not.toContain('aria-label="合約歷程的說明"');
+  });
+
+  it('租賃草稿：共有人同意書與交付日期都在簽署頁籤，只有繼續編輯是 primary', () => {
+    const html = render('draft', 'sign', { contract: { ...contract('draft'), property_id: '01HZ0000000000000000000P01' } });
+    expect(cardTitles(html)).toEqual(['共有人同意書', '交付契約全文的日期']);
+    expect(count(html, PRIMARY)).toBe(1);
+    expect(html.slice(html.indexOf('aria-label="下一步"'))).toContain('繼續編輯');
+    expect(count(html, ALERT)).toBeLessThanOrEqual(1);
   });
 });

@@ -19,10 +19,8 @@ import {
   Table,
   Tag,
   Timeline,
-  Tooltip,
   Typography,
 } from "antd";
-import { InfoCircleOutlined } from "@ant-design/icons";
 import {
   ArrowRightOutlined,
   CopyOutlined,
@@ -134,9 +132,18 @@ function Lines({ lines }: { lines: string[] }) {
   );
 }
 
-/** 合約歷程卡片的說明。含法律舉證的範圍，不得刪。放在標題旁的說明圖示，不放在卡片內文。 */
+/** 合約歷程卡片的說明。含法律舉證的範圍，不得刪。放在卡片內容之後，不放在標題下方。 */
 export const HISTORY_NOTE =
   "此為活動歷程（只記里程碑事件）。草稿編輯與下載、查看不記錄。法律舉證以點點簽 Audit Trail File 為準（ADR-0007）。";
+
+/** 簽章紀錄卡片的說明。含法律舉證的範圍，不得刪。放在所有執業人員的紀錄之後。 */
+export const RECORDS_NOTE =
+  "送簽與簽署當下的執業人員資料留存，只供查看。法律舉證以點點簽的 Audit Trail File 為準。";
+
+/** 卡片內容之後的一行註記，兩張卡片共用。 */
+function CardNote({ children }: { children: string }) {
+  return <Typography.Text type="secondary">{children}</Typography.Text>;
+}
 
 function ContractDetailInner(data: ContractDetailData) {
   const { message } = AntApp.useApp();
@@ -676,17 +683,7 @@ function ContractDetailInner(data: ContractDetailData) {
   );
 
   const history = (
-    <Card
-      size="small"
-      title={
-        <>
-          合約歷程{" "}
-          <Tooltip title={HISTORY_NOTE}>
-            <InfoCircleOutlined tabIndex={0} role="img" aria-label="合約歷程的說明" />
-          </Tooltip>
-        </>
-      }
-    >
+    <Card size="small" title="合約歷程">
       <Flex vertical gap="middle">
         {eventEntries.length === 0 ? (
           <Typography.Text type="secondary">尚無歷程事件</Typography.Text>
@@ -713,6 +710,7 @@ function ContractDetailInner(data: ContractDetailData) {
             }))}
           />
         )}
+        <CardNote>{HISTORY_NOTE}</CardNote>
       </Flex>
     </Card>
   );
@@ -772,6 +770,7 @@ function ContractDetailInner(data: ContractDetailData) {
             />
           </Flex>
         ))}
+        <CardNote>{RECORDS_NOTE}</CardNote>
       </Flex>
     </Card>
   );
