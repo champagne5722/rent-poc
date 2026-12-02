@@ -1,0 +1,158 @@
+// 完成檢查的 hook 入口（#307）。事件：Stop、SubagentStop，以及工人用交接工具（SubagentHandback）回報前的 PreToolUse。
+//
+// 流程：
+// 1. 取得工人的報告。交接工具的報告在 tool_input.message，Stop 與 SubagentStop 的報告在 last_assistant_message。
+// 2. 問 resolveContext 這個工人被指派哪個 skill，以及總開關 enforce。沒指派 skill 就放行。
+// 3. 用 checkCompletion 檢查產出物。通過就放行。
+// 4. 沒過：enforce 是 false 時只記錄，結束碼 0。enforce 是 true 時結束碼 2 加 stderr 的缺少項目，工人會繼續工作。
+//
+// 防無限迴圈：同一個工人（agent_id，沒有時用 session_id）最多被擋下 MAX_BLOCKS 次，之後放行並記錄。
+// 交接工具通過後會留下標記，之後同一個工人的 SubagentStop 直接放行，因為那時的最後訊息不一定重述編號。
+// 放行優先：hook 自己出錯、逾時、讀不到 issue、gh 失敗時一律放行（結束碼 0）並在 errors.jsonl 寫一筆 error 紀錄，不卡住任何對話。
+//
+// 紀錄（only-log、release-after-limit、error）都是 JSON Lines，帶 agent_id、agent_type 與事件頂層欄位名稱（event_keys），不記欄位內容，做法與 lib.mjs 的 baseRecord 一致。
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { checkCompletion, DEFAULT_REPO, fetchIssueWithGh, hasChecklist } from './completion-checks.mjs';
+import { appendRecord, baseRecord, defaultLogDir, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadMapChecked } from './lib.mjs';
+
+export const MAX_BLOCKS = 2;
+const HANDBACK_TOOL = 'SubagentHandback';
+
+/**
+ * 這個工人被指派哪個 skill，以及總開關。
+ * enforce 只有一個來源：skill-map.json 的 enforce 欄位（lib.mjs 的 loadMapChecked 與 isEnforced）。讀不到時當成 false。
+ * 「工人被指派哪個 skill」暫時讀環境變數 SKILL_FLOW_SKILL 與 SKILL_FLOW_SOURCE（來源 issue 編號）、SKILL_FLOW_REPO。之後的票改接派工紀錄。
+ * @returns {{ skill: string|null, source: number|null, repo: string, enforce: boolean }}
+ */
+export function resolveContext(_event, env = process.env, { mapPath = DEFAULT_MAP_PATH } = {}) {
+  const source = env.SKILL_FLOW_SOURCE ? Number(env.SKILL_FLOW_SOURCE) : null;
+  return {
+    skill: env.SKILL_FLOW_SKILL || null,
+    source: Number.isInteger(source) ? source : null,
+    repo: env.SKILL_FLOW_REPO || DEFAULT_REPO,
+    enforce: isEnforced(loadMapChecked(mapPath).map),
+  };
+}
+
+/** 擋下次數、通過標記與紀錄的儲存。放在本機暫存目錄，不進版本控制。 */
+export function createFileStore(dir) {
+  const file = (key, kind) => path.join(dir, `${kind}-${key.replace(/[^A-Za-z0-9_-]/g, '_')}`);
+  return {
+    dir,
+    blocks(key) {
+      try {
+        return Number(fs.readFileSync(file(key, 'blocks'), 'utf8')) || 0;
+      } catch {
+        return 0;
+      }
+    },
+    addBlock(key) {
+      fs.mkdirSync(dir, { recursive: true });
+      const n = this.blocks(key) + 1;
+      fs.writeFileSync(file(key, 'blocks'), String(n));
+      return n;
+    },
+    markPassed(key) {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file(key, 'passed'), '1');
+    },
+    isPassed(key) {
+      return fs.existsSync(file(key, 'passed'));
+    },
+  };
+}
+
+function reportOf(event) {
+  if (event.hook_event_name === 'PreToolUse') {
+    return event.tool_name === HANDBACK_TOOL ? String(event.tool_input?.message ?? '') : null;
+  }
+  if (event.hook_event_name === 'Stop' || event.hook_event_name === 'SubagentStop') {
+    return String(event.last_assistant_message ?? '');
+  }
+  return null;
+}
+
+/**
+ * 判斷一個事件。任何例外都放行並寫 error 紀錄。
+ * @returns {Promise<{ block: boolean, message?: string }>}
+ */
+export async function decide(event, deps) {
+  const { store, fetchIssue, env, mapPath } = deps;
+  const record = (type, extra) => {
+    try {
+      appendRecord(path.join(store.dir, 'completion.jsonl'), { ...baseRecord(type, event), ...extra });
+    } catch {
+      // 紀錄寫不進去也不能卡住工作
+    }
+  };
+  const key = event?.agent_id || event?.session_id || 'unknown';
+  try {
+    const report = reportOf(event);
+    if (report === null) return { block: false };
+
+    const ctx = resolveContext(event, env, { mapPath });
+    if (!ctx.skill || !hasChecklist(ctx.skill)) return { block: false };
+
+    if (event.hook_event_name !== 'PreToolUse' && store.isPassed(key)) return { block: false };
+
+    const result = await checkCompletion({ skill: ctx.skill, report, source: ctx.source, repo: ctx.repo, fetchIssue });
+    if (result.ok) {
+      store.markPassed(key);
+      return { block: false };
+    }
+
+    const list = result.missing.map((m) => `- ${m}`).join('\n');
+    if (!ctx.enforce) {
+      record('only-log', { key, skill: ctx.skill, missing: result.missing });
+      return { block: false };
+    }
+    if (store.blocks(key) >= MAX_BLOCKS) {
+      record('release-after-limit', { key, skill: ctx.skill, missing: result.missing });
+      return { block: false };
+    }
+    const n = store.addBlock(key);
+    return {
+      block: true,
+      message: `完成檢查未通過（skill：${ctx.skill}，第 ${n} 次，上限 ${MAX_BLOCKS} 次）。補齊下列項目後再回報：\n${list}`,
+    };
+  } catch (err) {
+    try {
+      appendRecord(errorLogPath(store.dir), { ...baseRecord('error', event), hook: 'completion-gate', key, message: String(err?.message ?? err) });
+    } catch {
+      // 無處可記，放行
+    }
+    return { block: false };
+  }
+}
+
+async function readStdin() {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function main() {
+  const store = createFileStore(defaultLogDir(process.env));
+  let event = null;
+  try {
+    event = JSON.parse(await readStdin());
+    const result = await decide(event, { store, fetchIssue: fetchIssueWithGh, env: process.env });
+    if (!result.block) return 0;
+    process.stderr.write(`${result.message}\n`);
+    return 2;
+  } catch (err) {
+    try {
+      appendRecord(errorLogPath(store.dir), { ...baseRecord('error', event), hook: 'completion-gate', message: String(err?.message ?? err) });
+    } catch {
+      // 無處可記，放行
+    }
+    return 0;
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = await main();
+}
