@@ -1,56 +1,46 @@
-# Issue tracker：GitHub
+# Issue tracker: GitHub
 
-此 repo 的 issue 與 PRD 都放在 GitHub Issues，repo 是 `champagne5722/rent-poc`。所有操作一律用 `gh` CLI。
+Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
-2026-12-01 起，issue tracker 從 Linear 改成 GitHub。原因是 Linear 的工作區到了免費方案的 issue 上限，不能再開新票。舊的 `MIL-<n>` 編號見本文最後一節。
+## Conventions
 
-## 慣例
+- **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
+- **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
+- **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
+- **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
+- **Comment on an issue**: `gh issue comment <number> --body "..."`
+- **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
+- **Close**: `gh issue close <number> --comment "..."`
 
-- **建立 issue**：`gh issue create --title "..." --body "..."`。多行內文用 heredoc 或 `--body-file`。已知標籤時用 `--label` 在建立當下一併套用。
-- **讀取 issue**：`gh issue view <編號> --json number,title,body,labels,comments`。
-- **列出 issue**：`gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'`。用 `--label` 與 `--state` 篩選。
-- **建立子 issue**：`gh issue create --parent <母票編號> ...`。已存在的 issue 用 `gh issue edit <編號> --parent <母票編號>`，或用 `gh issue edit <母票編號> --add-sub-issue <子票編號>`。需要 `gh` 2.94 以上。
-- **在 issue 留言**：`gh issue comment <編號> --body "..."`。
-- **套用與移除標籤**：`gh issue edit <編號> --add-label "..."` 與 `--remove-label "..."`。需要的標籤還不存在時，用 `gh label create` 建立。不要拿近似的標籤充數。
-- **結案**：`gh issue close <編號> --comment "..."`。不做的 issue 加 `wontfix` 標籤，並用 `--reason "not planned"` 結案。
+Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
-`gh` 在 clone 內執行時會自動推斷 repo。在 worktree 以外的目錄執行時，加 `-R champagne5722/rent-poc`。
+## Pull requests as a triage surface
 
-在文字與 commit 訊息中一律用 `#<n>` 稱呼 issue，不要用網址或內部 ID。
+**PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
 
-此 repo 是公開的。issue 內文與留言不得放密碼、金鑰、token、email 與個資。
+When set to `yes`, PRs run through the same labels and states as issues, using the `gh pr` equivalents:
 
-## PR 是否作為 triage 來源
+- **Read a PR**: `gh pr view <number> --comments` and `gh pr diff <number>` for the diff.
+- **List external PRs for triage**: `gh api --paginate 'repos/{owner}/{repo}/pulls?state=open' --jq '.[] | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR") | not) | {number, title, author: .user.login, author_association, labels: [.labels[].name]}'`.
+- **Comment / label / close**: `gh pr comment`, `gh pr edit --add-label`/`--remove-label`, `gh pr close`.
 
-**PR 作為需求來源：否。** 此 repo 的 PR 不納入 triage 佇列。triage 只處理 issue。
+GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
 
-GitHub 的 issue 與 PR 共用同一個編號空間。`#42` 可能是 issue，也可能是 PR。不確定時先用 `gh issue view 42`，失敗再用 `gh pr view 42`。
+## When a skill says "publish to the issue tracker"
 
-## 當 skill 說「發佈到 issue tracker」
+Create a GitHub issue.
 
-建立一個 GitHub issue。
+## When a skill says "fetch the relevant ticket"
 
-## 當 skill 說「取得相關 ticket」
+Read it as in **Read an issue** above.
 
-用 `gh issue view <編號> --json number,title,body,labels,comments` 讀取，包含留言。
+## Wayfinding operations
 
-## Wayfinding 操作
+Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
 
-供 `/wayfinder` 使用。**地圖（map）**是一個 issue，其**子 issue** 就是各個 ticket。
-
-- **地圖**：一個帶有 `wayfinder:map` 標籤的 issue，內容包含 Notes、Decisions-so-far、Fog。建立時用 `gh issue create --label wayfinder:map`。
-- **子 ticket**：地圖的 GitHub 子 issue。建立時用 `--parent <地圖編號>`。標籤是 `wayfinder:<type>`，type 有 `research`、`prototype`、`grilling`、`task`。被認領後，指派給負責的開發者。
-- **阻擋關係**：用 GitHub 原生的「blocked by」關聯。命令是 `gh issue edit <子票> --add-blocked-by <阻擋者>`。移除用 `--remove-blocked-by`。原生功能不可用時，在子 issue 內文最上方寫一行 `被阻擋：#<n>、#<n>`。所有阻擋者都結案後，該 ticket 即解除阻擋。
-- **前緣查詢（frontier）**：列出地圖尚未結案的子 issue，排除仍有未結案阻擋者或已有指派人的項目。依地圖順序取第一個。子 issue 的清單用 `gh issue view <地圖編號> --json subIssues`。阻擋者的狀態用 `gh issue view <編號> --json blockedBy`。查不到時，讀子 issue 內文最上方的「被阻擋」行。
-- **認領**：`gh issue edit <編號> --add-assignee @me`。這是該 session 的第一個寫入動作。
-- **結案**：用 `gh issue comment <編號> --body "<答案>"` 留言寫下答案，用 `gh issue close <編號>` 結案，再把 context 指標補到地圖的 Decisions-so-far。
-
-## 舊的 Linear issue
-
-`MIL-<n>` 是 2026-12-01 之前的 Linear 編號。規則如下：
-
-- 已結案的 `MIL-<n>` 留在 Linear，只供查閱。程式碼註解、ADR、handover 文件與 commit 裡的 `MIL-<n>` 不改寫。
-- 還沒結案的 issue 已搬到 GitHub。每張的內文最上方寫「原 Linear 編號：MIL-<n>」，Linear 的原票有留言指向新網址。
-- 新的 issue 一律開在 GitHub，不再開在 Linear。文字與 commit 用 `#<n>` 稱呼。
-- 搬移的對照表在 `docs/agents/linear-to-github.md`。查到 `MIL-<n>` 時先查這張表。表裡沒有的編號是已結案的票。
-- 查閱已結案的 Linear 票時，用 `.mcp.json` 的 `linear-rent-poc` 伺服器，工具是 `get_issue` 與 `list_comments`。這個伺服器只用來讀，不寫入新票。
+- **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
+- **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
+- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). GitHub reports `issue_dependencies_summary.blocked_by` (open blockers only, the live gate). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
+- **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
+- **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
+- **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.

@@ -16,7 +16,14 @@ Spec、ticket 與需求描述的義務詞固定：義務用「必須」，禁止
 
 ### Issue tracker
 
-Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操作，文字用 `#<n>` 稱呼。2026-12-01 之前的 Linear 編號 `MIL-<n>` 只供查閱，對照表在 `docs/agents/linear-to-github.md`。詳見 `docs/agents/issue-tracker.md`。
+Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操作。操作方式照 `docs/agents/issue-tracker.md`，那份是 Matt 的原版，不放此 repo 的規則。此 repo 的規則如下：
+
+- 文字與 commit 訊息中，issue 一律以 `#<n>` 稱呼。
+- 在 clone 以外的目錄執行 `gh` 時，加 `-R champagne5722/rent-poc`。
+- 此 repo 是公開的。issue 內文與留言不得放密碼、金鑰、token、email 與個資。
+- `MIL-<n>` 是 2026-12-01 之前的 Linear 編號。程式碼註解、ADR、handover 文件與 commit 裡的 `MIL-<n>` 不改寫。
+- 還沒結案的舊票已搬到 GitHub，內文最上方寫「原 Linear 編號：MIL-<n>」。對照表在 `docs/agents/linear-to-github.md`，表裡沒有的編號是已結案的票。
+- 新的 issue 一律開在 GitHub。查閱已結案的 Linear 票時，用 `.mcp.json` 的 `linear-rent-poc` 伺服器，工具是 `get_issue` 與 `list_comments`，只讀不寫。
 
 ### Triage labels
 
