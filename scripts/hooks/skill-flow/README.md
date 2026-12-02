@@ -58,11 +58,37 @@
 `skill-map.json` 有四個頂層欄位：
 
 - `enforce`：總開關。
-- `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`。
+- `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`、`criteria`（判準，見下一節）。
 - `artifacts`：每種產出物與它負責的 skill（`owner`）。
 - `protectedFiles`：受保護的檔案清單與各自的負責 skill。目前只有資料，沒有程式讀它（見下方）。
 
 `skillMd` 用樣式，`*` 代表單一層目錄名稱。外掛升版時不必改對照表。新增或改名 skill 時只改對照表。
+
+## 選 skill 的判準
+
+`criteria` 欄位寫兩個相近的 skill 怎麼分，與接續的下一步。主控選 skill 時，先看情境，兩個以上的 skill 都像時再看判準。#371 補了下列幾組：
+
+| 情況 | 選這個 | 不選 |
+|---|---|---|
+| 使用者已給出決定，但還沒定案 | `grill-with-docs` | `to-spec` |
+| 定案涉及領域用詞、要寫 `GLOSSARY.md` 或 ADR | `grill-with-docs` | `grilling` |
+| 其餘的定案（不涉及領域用詞） | `grilling` | `grill-with-docs` |
+| 成品或解釋內容要用到圖 | `diagram-design` | 只選 `eli5` |
+| 圖要外行人看得懂 | `eli5` 與 `diagram-design` 都選 | 只選其中一個 |
+| 立完 `wayfinder` 地圖之後 | `to-spec` | `to-tickets` |
+
+判準只在對照表寫一次，這張表是摘要。兩者不一致時，以 `skill-map.json` 為準。
+
+比對樣式（`triggers`）只在派工指令沒有「skill：」行時使用。#371 依 2026-12-02 的真實派工指令校準六個誤中的樣式：
+
+- `pr`：實作派工裡「用 `pr` skill 對 `dev` 開好 PR」是步驟，不是派工的目標。「開 PR」必須在行首，或前面有「請」「幫我」「負責」才觸發。
+- `diagram-design`：需求類別清單裡的「要畫圖」不觸發。「畫圖」必須在行首，或前面有「請」「幫我」「負責」。
+- `tdd`、`code-review`：實作派工列出的巢狀 skill 全文位置（寫在反引號或路徑裡）不觸發。
+- `deep-research`：協調者讀自己的 `references` 檔路徑不觸發。
+- `wayfinder`：「屬於 wayfinder 地圖 #336」是指地圖票，不觸發。
+- `research`：需求類別清單裡的「要查法規」不觸發。
+
+測試在 `map-criteria.test.mjs`，每個樣式都含一個原本誤中的真實句子。評估題與答案放在 repo 外，不進 repo。
 
 ## 已實作的檢查程式
 
