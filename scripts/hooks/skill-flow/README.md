@@ -36,7 +36,7 @@
 - 對照表的 `runIn` 標記每個 skill 的執行者：主對話、工作對話、子代理、CI。執行者只有主對話的 skill（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`handoff`）派工時被擋下，派工指令不指名它們，要求留在主對話。
 - 調研（對照表標了 `reportRequired` 的 `research`、`deep-research`）的派工指令必須有「報告位置：<絕對路徑>」。沒寫時被擋下。
 - 工人遇到需要使用者決定的問題，把問題與建議寫在回報裡送回主控。範本在 `dispatch-template.md`。
-- 工人回報完成時，完成檢查程式檢查產出物。涵蓋 `to-spec`、`to-tickets`、`wayfinder`、`implement`、`pr`、`retro`（內容見下方）。
+- 工人回報完成時，完成檢查程式檢查產出物。涵蓋 `to-spec`、`to-tickets`、`wayfinder`、`implement`、`pr`、`retro`、`diagram-design`（內容見下方）。
 
 ## 詞彙
 
@@ -106,6 +106,7 @@
 | `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR，以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
 | `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `issueCreateOwners` 其中一個 skill，主控自己改程式碼時擋下。 |
 | `protected-gate.mjs`（#310） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。 |
+| `tool-run-recorder.mjs`（#384） | PostToolUse（Bash） | 工人用 python 執行 `self_check.py` 或 `verify_geometry.py` 時，寫一筆 `tool-run` 紀錄（檢查種類、檢查的 HTML、結果）。完成檢查用它判斷工人有沒有執行 `diagram-design` 的檢查。 |
 | `mark-worker.mjs`（#314、#319） | SubagentStart | 標記工作對話、綁定指派、交付 SKILL.md 全文。 |
 | `ci-protected-check.mjs`（#311） | CI（`.github/workflows/skill-flow-check.yml`） | 比對 PR 內每個 commit 的受保護檔案與 trailer。 |
 | `skip-flow.mjs`（#312） | UserPromptSubmit | 使用者送出的提示含 `[skip-flow]` 時，寫一筆放行授權。其他事件含這個標記都不算。 |
@@ -121,7 +122,12 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - `implement`（#308）：必須呼叫過 `tdd` 與 `code-review`。
 - `pr`（#308）：PR 本文必須有 `Summary`、`Evidence`、`Merge Danger` 與「驗收條件對照」。
 - `retro`（#308）：必須呼叫過 `writing-for-agents`，結論寫在票上的留言。
-- 工人的報告必須寫出產出物的編號，格式是「產出物：#編號」。
+- `diagram-design`（#384）：必須呼叫過 `diagram-design`，而且載入紀錄查得到下列事實。
+  - 工人執行過自我檢查（`self_check.py`）與幾何檢查（`verify_geometry.py`）。依 `tool-run` 紀錄判斷，只算同一個工人的紀錄。檢查對象是別的 HTML 時不算。最後一次結果有問題時，視為沒通過。缺哪一項，訊息就寫哪一項。
+  - 報告寫出圖的來源檔（`.html`）與匯出檔（`.svg`、`.png` 或 `.pdf`）的位置，而且檔案存在。
+  - 來源檔在 `docs/manual/` 時，來源檔必須含 `docs/agents/diagram-design/rent-cloud-admin.md` 的 Semantic roles 表（light 欄）至少 3 種顏色。這是間接判斷，程式查不到品牌設定檔是否已安裝，也查不到 skill 是否讀了它。設定檔或來源檔讀不到時不擋下。
+  - 手寫腳本產生圖時沒有 `tool-run` 紀錄，所以被擋下。
+- 工人的報告必須寫出產出物的編號，格式是「產出物：#編號」。`diagram-design` 例外，它的報告寫來源檔與匯出檔的位置。
 - 工人的 skill 與來源 issue 取自指派紀錄（`assignments.jsonl`，由派工閘門寫入，見下方「指派紀錄與綁定」）。程式不讀環境變數。repo 固定是 `champagne5722/rent-poc`。
 - 查不到指派時，完成檢查放行，並在 `completion.jsonl` 留一筆 `no-assignment` 紀錄。事件沒有 `agent_id`（例如主控自己的 Stop）時不記。
 - 指派的 skill 是 `none` 時放行，不記錄。

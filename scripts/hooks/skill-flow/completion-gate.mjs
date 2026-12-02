@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 import { checkCompletion, DEFAULT_REPO, fetchCommentsWithGh, fetchIssueWithGh, fetchPrWithGh, hasChecklist } from './completion-checks.mjs';
 import { findAssignment } from './dispatch-rules.mjs';
-import { appendRecord, baseRecord, defaultLogDir, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadLogPath, loadMapChecked } from './lib.mjs';
+import { appendRecord, baseRecord, defaultLogDir, defaultRoot, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadLogPath, loadMapChecked } from './lib.mjs';
 
 export const MAX_BLOCKS = 2;
 const HANDBACK_TOOL = 'SubagentHandback';
@@ -90,6 +90,26 @@ export function loadedSkills(logDir, event) {
   return [...names];
 }
 
+/**
+ * 這個工人執行過的檢查腳本（tool-run-recorder 寫的紀錄），由舊到新。規則與 loadedSkills 相同：子代理只算同一個 agent_id。
+ */
+export function toolRuns(logDir, event) {
+  let text;
+  try {
+    text = fs.readFileSync(loadLogPath(logDir, event?.session_id), 'utf8');
+  } catch (err) {
+    if (err?.code === 'ENOENT') return [];
+    throw err;
+  }
+  const agentId = event?.agent_id || null;
+  const runs = [];
+  for (const line of text.split('\n').filter(Boolean)) {
+    const r = JSON.parse(line);
+    if (r.type === 'tool-run' && (!agentId || r.agent_id === agentId)) runs.push({ kind: r.kind, target: r.target ?? null, ok: r.ok ?? null });
+  }
+  return runs;
+}
+
 function reportOf(event) {
   if (event.hook_event_name === 'PreToolUse') {
     return event.tool_name === HANDBACK_TOOL ? String(event.tool_input?.message ?? '') : null;
@@ -105,7 +125,7 @@ function reportOf(event) {
  * @returns {Promise<{ block: boolean, message?: string }>}
  */
 export async function decide(event, deps) {
-  const { store, fetchIssue, fetchPr, fetchComments, mapPath } = deps;
+  const { store, fetchIssue, fetchPr, fetchComments, mapPath, root, fileExists, readFile } = deps;
   const record = (type, extra) => {
     try {
       appendRecord(path.join(store.dir, 'completion.jsonl'), { ...baseRecord(type, event), ...extra });
@@ -129,7 +149,21 @@ export async function decide(event, deps) {
     if (event.hook_event_name !== 'PreToolUse' && store.isPassed(key)) return { block: false };
 
     const loaded = loadedSkills(store.dir, event);
-    const result = await checkCompletion({ skill: ctx.skill, report, source: ctx.source, repo: ctx.repo, fetchIssue, fetchPr, fetchComments, loaded });
+    const runs = ctx.skill === 'diagram-design' ? toolRuns(store.dir, event) : [];
+    const result = await checkCompletion({
+      skill: ctx.skill,
+      report,
+      source: ctx.source,
+      repo: ctx.repo,
+      fetchIssue,
+      fetchPr,
+      fetchComments,
+      loaded,
+      toolRuns: runs,
+      root: root ?? defaultRoot(),
+      ...(fileExists ? { fileExists } : {}),
+      ...(readFile ? { readFile } : {}),
+    });
     if (result.ok) {
       store.markPassed(key);
       return { block: false };
