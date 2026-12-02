@@ -33,10 +33,7 @@ export default function ProxyLinkReveal({ url, expiresAt, variant = 'confirm' }:
   };
 
   return (
-    <SettingsSection
-      title={variant === 'contact' ? T.contactLinkSectionTitle : T.linkSectionTitle}
-      description={variant === 'contact' ? T.contactLinkSectionDescription : T.linkSectionDescription}
-    >
+    <SettingsSection title={variant === 'contact' ? T.contactLinkSectionTitle : T.linkSectionTitle}>
       <Alert type="warning" showIcon title={T.linkOnceTitle} description={T.linkOnceDescription} />
       <Flex vertical gap="middle" className={styles.linkColumn}>
         <Input readOnly value={url} aria-label={T.linkInputLabel} />
@@ -47,6 +44,7 @@ export default function ProxyLinkReveal({ url, expiresAt, variant = 'confirm' }:
         </Flex>
         {expiresAt && <Typography.Text type="secondary">{T.linkValidUntil(formatTaipeiDateTime(expiresAt))}</Typography.Text>}
       </Flex>
+      <Typography.Text type="secondary">{variant === 'contact' ? T.contactLinkSectionDescription : T.linkSectionDescription}</Typography.Text>
     </SettingsSection>
   );
 }

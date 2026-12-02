@@ -134,7 +134,7 @@ function ProxyRequestDetailBody({ request }: { request: ProxyRequestView }) {
         aside={null}
       >
         {actions.upload && (
-          <SettingsSection title={T.transcriptSectionTitleDetail} description={T.transcriptNeededDescription}>
+          <SettingsSection title={T.transcriptSectionTitleDetail}>
             <ProxyTranscriptForm
               requestId={request.id}
               onUploaded={() => {

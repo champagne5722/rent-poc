@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Skeleton } from 'antd';
+import { Alert, Skeleton, Typography } from 'antd';
 import OwnershipPanel from '@/components/OwnershipPanel';
 import SettingsSection from '@/components/page/SettingsSection';
 import type { OwnerRequestStep, PropertyOwnership, RegistrationStep } from '@/lib/types';
@@ -63,7 +63,7 @@ export default function OwnerTranscriptStep({ propertyId, step, onChanged }: Own
   }, [propertyId]);
 
   return (
-    <SettingsSection title="謄本" description="上傳第二類謄本，平台核對後，物件才會成立。">
+    <SettingsSection title="謄本">
       {ownership ? (
         <OwnershipPanel
           ownership={ownership}
@@ -80,6 +80,7 @@ export default function OwnerTranscriptStep({ propertyId, step, onChanged }: Own
       ) : (
         <Skeleton active aria-busy="true" aria-label="正在讀取謄本的狀態" />
       )}
+      <Typography.Text type="secondary">上傳第二類謄本，平台核對後，物件才會成立。</Typography.Text>
     </SettingsSection>
   );
 }

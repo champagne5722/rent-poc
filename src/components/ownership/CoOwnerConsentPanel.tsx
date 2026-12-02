@@ -375,7 +375,7 @@ export default function CoOwnerConsentPanel({ contractId, request, propertyId, i
 
   return (
     <div id={anchorId} className={styles.anchor}>
-      <SettingsSection title={PANEL_TITLE} description={PANEL_DESCRIPTION}>
+      <SettingsSection title={PANEL_TITLE}>
         <Flex vertical gap="middle">
           {request?.unitLabel && <Typography.Text strong>{request.unitLabel}</Typography.Text>}
           {request && !readOnly && <Typography.Text>{REQUEST_PANEL_INTRO}</Typography.Text>}
@@ -490,6 +490,7 @@ export default function CoOwnerConsentPanel({ contractId, request, propertyId, i
             <Table<ConsentRowView> size="small" rowKey="id" pagination={false} dataSource={rows} columns={columns} scroll={{ x: 'max-content' }} aria-label="已上傳的同意書" />
           )}
         </Flex>
+        <Typography.Text type="secondary">{PANEL_DESCRIPTION}</Typography.Text>
       </SettingsSection>
     </div>
   );

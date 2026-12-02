@@ -460,11 +460,9 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
   const notice = request.consent_notice;
   const draftSection =
     hasDraft && draft ? (
-      <SettingsSection
-        title="業者代填的物件資料"
-        description="請確認內容。確認後，這份資料成為你的登錄申請。平台核對謄本通過後，物件才成立。確認前，這些資料不算登錄。"
-      >
+      <SettingsSection title="業者代填的物件資料">
         <Descriptions size="small" column={1} items={draftItems(draft)} />
+        <Typography.Text type="secondary">確認後，這份資料成為你的登錄申請。平台核對謄本通過後，物件才成立。確認前，這些資料不算登錄。</Typography.Text>
         {draftConfirmed ? (
           <Alert
             type="success"
@@ -519,7 +517,7 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
       {showTranscript && step && transcriptPropertyId && (
         <OwnerTranscriptStep propertyId={transcriptPropertyId} step={step} onChanged={() => void reloadAll()} />
       )}
-      <SettingsSection title="選擇要交出的租賃單位" description="只有物件已成立的租賃單位能選，一次能選多個。送出前，業者看不到你選的租賃單位。">
+      <SettingsSection title="選擇要交出的租賃單位">
         {choices.length === 0 ? (
           <EmptyState
             description={
@@ -544,6 +542,7 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
             ))}
           </Flex>
         )}
+        <Typography.Text type="secondary">送出前，業者看不到你選的租賃單位。</Typography.Text>
       </SettingsSection>
       {showNotice && (
         <PrincipalNoticeBlock

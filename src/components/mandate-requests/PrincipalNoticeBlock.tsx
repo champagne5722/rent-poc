@@ -18,7 +18,6 @@ import {
   NOTICE_LOADING_TEXT,
   NOTICE_OBJECT_LABEL,
   NOTICE_SAVE_FAILED_TEXT,
-  NOTICE_SECTION_DESCRIPTION,
   NOTICE_SECTION_TITLE,
   NOTICE_VIEWER_TEXT,
   parseNoticeResponse,
@@ -154,7 +153,7 @@ function PrincipalNoticeBody({ requestId, mode, canConsent, requestStatus = 'pen
   if (mode === 'backfill') {
     // 補同意：viewer 與不是送出者的成員在父層已分流，不會進到這裡。這裡只處理有按鈕的版本
     return (
-      <SettingsSection title={BACKFILL_TITLE} description={BACKFILL_DESCRIPTION}>
+      <SettingsSection title={BACKFILL_TITLE}>
         {phase === 'viewer' ? (
           <Typography.Text type="secondary">{BACKFILL_VIEWER_TEXT}</Typography.Text>
         ) : (
@@ -167,12 +166,13 @@ function PrincipalNoticeBody({ requestId, mode, canConsent, requestStatus = 'pen
             {state !== null && buttons}
           </Flex>
         )}
+        <Typography.Text type="secondary">{BACKFILL_DESCRIPTION}</Typography.Text>
       </SettingsSection>
     );
   }
 
   return (
-    <SettingsSection title={NOTICE_SECTION_TITLE} description={NOTICE_SECTION_DESCRIPTION}>
+    <SettingsSection title={NOTICE_SECTION_TITLE}>
       {phase === 'viewer' ? (
         <Typography.Text type="secondary">{NOTICE_VIEWER_TEXT}</Typography.Text>
       ) : (

@@ -135,6 +135,12 @@ describe('謄本上傳的入口（重用物件頁的謄本區塊）', () => {
     expect(renderFlow(ownerRequest({ progress: 'ready_to_submit', confirmed_unit_id: 'U1' }), options({ U1: 'submittable' }))).not.toContain('上傳第二類謄本');
   });
 
+  it('代填資料的登錄效力與物件成立的條件，原文留在代填資料之後', () => {
+    const html = renderFlow(ownerRequest({ progress: 'not_confirmed' }), options({}));
+    expect(html).toContain('確認後，這份資料成為你的登錄申請。平台核對謄本通過後，物件才成立。確認前，這些資料不算登錄。');
+    expect(html).not.toContain('請確認內容。');
+  });
+
   it('代填資料還沒確認時，仍有同意與不同意的按鈕，按鈕至少 44 px 高', () => {
     const html = renderFlow(
       ownerRequest({ progress: 'not_confirmed', consent_notice: { notice_type: 'transcript_id_pii', version: 3, title: '謄本個資告知', text: '告知全文' } }),

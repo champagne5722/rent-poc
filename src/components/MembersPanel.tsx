@@ -71,7 +71,7 @@ function MembersPanelInner({ members, invitations, me }: MembersPanelProps) {
   return (
     <SettingsPage header={{ title: NAV_LABEL.members }}>
       {isAdmin && (
-        <SettingsSection title="邀請成員" description="對方用這個 email 登入後，就會加入這個組織。">
+        <SettingsSection title="邀請成員">
           <Form
             form={form}
             layout="vertical"
@@ -89,6 +89,7 @@ function MembersPanelInner({ members, invitations, me }: MembersPanelProps) {
               <Form.Item
                 label="email"
                 name="email"
+                extra="對方用這個 email 登入後，就會加入這個組織。"
                 className={styles.emailField}
                 rules={[
                   { required: true, message: '請輸入 email' },

@@ -42,7 +42,6 @@ export function principalNoticeRequired(code: string | undefined): boolean {
 // 送出前 -------------------------------------------------------------------------------------------------------------
 
 export const NOTICE_SECTION_TITLE = '申請送出者資料告知';
-export const NOTICE_SECTION_DESCRIPTION = '送出申請前，請先閱讀這份告知，並選擇同意或不同意。';
 export const NOTICE_AGREE_LABEL = '同意';
 export const NOTICE_OBJECT_LABEL = '不同意';
 export const NOTICE_LOADING_TEXT = '載入告知中';

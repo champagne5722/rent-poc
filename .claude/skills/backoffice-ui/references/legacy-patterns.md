@@ -28,9 +28,9 @@
 
 ### SettingsSection
 
-- 現況：有 `description`，詳情頁與表單頁也拿它當一般卡片用。登錄物件頁（#273）、產生申請連結頁（#274）與申請詳情的業者版（#275）已改用 `Card size="small"`，代辦申請頁（`ProxyRequestNewPage`）與其他詳情頁仍在用。
-- 目標：不用 `description` 寫常駐說明。詳情頁與表單頁用 `Card size="small"`。
-- 移除條件：呼叫端不再傳 `description`，詳情頁與表單頁改用 Card。
+- 現況：沒有 `description`，詳情頁與表單頁仍有人拿它當一般卡片。登錄物件頁（#273）、產生申請連結頁（#274）與申請詳情的業者版（#275）已改用 `Card size="small"`，代辦申請頁（`ProxyRequestNewPage`）與其他詳情頁仍在用。
+- 目標：詳情頁與表單頁用 `Card size="small"`，`SettingsSection` 只留給設定頁。
+- 移除條件：詳情頁與表單頁改用 Card。
 - 受影響的規則：K2、R8。
 
 ## 設計文件

@@ -11,7 +11,7 @@
 import { allowSchema, jsxAttr, jsxAttrExpression, jsxName, reportWithAllow, walk } from './ui-structure-support.mjs';
 
 const MESSAGE =
-  'K10 頂層頁籤沒有走版型：DetailPage 的 children 或 aside 裡直接放了 Tabs。改法：改傳 tabs 屬性（tabs={{ items }}），頁籤列由版型畫在「下一步」區之下，不再用 aside。見 backoffice-ui 的 references/page-types.md 的「詳情」一節。';
+  'K10 頂層頁籤沒有走版型：DetailPage 的 children 或 aside 裡放了 Tabs。改法：改傳 tabs 屬性（tabs={{ items }}），頁籤列由版型畫在「下一步」區之下，不再用 aside。見 backoffice-ui 的 references/page-types.md 的「詳情」一節。';
 
 /** @type {import('eslint').Rule.RuleModule} */
 const rule = {

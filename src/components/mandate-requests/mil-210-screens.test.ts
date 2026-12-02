@@ -105,6 +105,14 @@ describe('送出步驟的告知區塊', () => {
     expect(html.indexOf('蒐集目的')).toBeLessThan(html.indexOf('已選 1 個租賃單位'));
   });
 
+  it('隱私的事實：送出前業者看不到屋主選的租賃單位，原文在清單之後', () => {
+    const html = renderFlow(ownerRequest(), { initialNotice: notice(false) });
+    expect(html).toContain('送出前，業者看不到你選的租賃單位。');
+    expect(html.indexOf('送出前，業者看不到你選的租賃單位。')).toBeGreaterThan(html.indexOf('選擇要交出的租賃單位'));
+    expect(html).not.toContain('一次能選多個');
+    expect(html).not.toContain('請先閱讀這份告知，並選擇同意或不同意');
+  });
+
   it('已同意：送出啟用，沒有停用的說明，仍顯示全文', () => {
     const html = renderFlow(ownerRequest(), { initialNotice: notice(true) });
     expect(submitDisabled(html)).toBe(false);

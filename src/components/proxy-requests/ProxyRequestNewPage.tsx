@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, App as AntApp, Button, Flex, Form, Input, Radio } from 'antd';
+import { Alert, App as AntApp, Button, Flex, Form, Input, Radio, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
 import DraftFields from '@/components/mandate-requests/DraftFields';
 import EmptyState from '@/components/page/EmptyState';
@@ -190,16 +190,17 @@ function CreateForm({ creatableKinds, onCreated }: { creatableKinds: MandateRequ
           </Flex>
         }
       >
-        <SettingsSection title={T.kindSectionTitle} description={T.kindSectionDescription}>
+        <SettingsSection title={T.kindSectionTitle}>
           <Form.Item name="kind" noStyle>
             <Radio.Group options={kindOptions(creatableKinds)} />
           </Form.Item>
         </SettingsSection>
 
-        <SettingsSection title={T.ownerSectionTitle} description={T.ownerSectionDescription}>
+        <SettingsSection title={T.ownerSectionTitle}>
           <Form.Item
             name="ownerName"
             label={T.ownerNameLabel}
+            extra={T.ownerSectionDescription}
             rules={[
               { required: true, whitespace: true, message: T.ownerNameRequired },
               { max: OWNER_NAME_MAX, message: T.ownerNameTooLong },
@@ -210,12 +211,14 @@ function CreateForm({ creatableKinds, onCreated }: { creatableKinds: MandateRequ
           </Form.Item>
         </SettingsSection>
 
-        <SettingsSection title={T.propertySectionTitle} description={T.propertySectionDescription}>
+        <SettingsSection title={T.propertySectionTitle}>
           <DraftFields form={form} />
+          <Typography.Text type="secondary">{T.propertySectionDescription}</Typography.Text>
         </SettingsSection>
 
-        <SettingsSection title={T.transcriptSectionTitle} description={T.transcriptSectionDescription}>
+        <SettingsSection title={T.transcriptSectionTitle}>
           <TranscriptFields form={form} prefix={['transcript']} />
+          <Typography.Text type="secondary">{T.transcriptSectionDescription}</Typography.Text>
         </SettingsSection>
 
         <Flex>
