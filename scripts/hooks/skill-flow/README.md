@@ -211,6 +211,23 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 派工閘門的每一筆判斷紀錄多存兩項（#389）：`parsed_skills` 是程式從 `skill：` 那一行解析出的 skill 名稱清單，`skill_line` 是那一行的原文，超過 200 字元時截斷。派工指令沒有 `skill：` 行時，`parsed_skills` 是空陣列，`skill_line` 是 `null`。紀錄不存派工指令的其他內容。閘門誤判時，用這兩項看出指令寫了什麼，不必找回提示全文。
 - 照規則寫了 skill 的派工放行時，派工閘門也留一筆判斷紀錄（`reason` 是 `skill-ok`，`action` 是 `allow`），統計指令才算得出放行次數。
 
+### 閘門統計指令（#390）
+
+用來看各閘門擋下與放行的次數，例如決定唯讀的代理類型要不要免寫 `skill：` 行。指令只讀判斷紀錄（`<session_id>.decisions.jsonl`），只統計，不改紀錄。
+
+```text
+npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
+```
+
+- 預設讀主要工作目錄與其下各 worktree 的 `.claude/skill-flow-loads/`。
+- `--dir` 可重複，加讀其他資料夾，例如封存在 repo 外的筆記資料夾。每個資料夾本身與往下三層內的判斷紀錄都會讀。同一個檔案從多個路徑讀到只算一次。
+- `--since` 與 `--until` 用 `ts` 的日期限定範圍，含頭含尾。範圍外的筆數另外列出。
+- 輸出分兩部分：各閘門（`dispatch`、`artifact`、`checkpoint`、`commit-gate`）的次數，以及依原因代碼、來源、代理類型分組的次數。每組有四種次數：`block` 擋下、`warn` 開關關閉時本會擋下而只記錄、`allow` 放行、`note` 放行並留註記。
+- 來源是 `controller`、`worker`、`subagent` 或 `unknown`。派工紀錄直接有來源，產出物紀錄取自 `role`，其餘紀錄有 `agent_id` 時算 `subagent`，否則是 `unknown`。
+- 壞掉或格式不符的行略過並計數，指令不中斷，結束碼一律是 0。
+- 輸出只含閘門、原因代碼、來源、代理類型與次數。不含提示內容、`skill_line` 與個資。字串欄位只留英數字與 `_.:-`。
+- 派工閘門的放行次數只算 `skill-ok`（照規則寫了 skill）與 `none-with-reason`。#389 之前的紀錄沒有 `skill-ok`，所以舊紀錄的派工放行次數偏低。
+
 ### 緊急出口 `[skip-flow]`
 
 - 只有使用者親自送出的提示算數。程式用事件 `UserPromptSubmit` 的 `prompt` 欄位判斷。模型寫的文字、工具輸入與輸出、檔案內容、子代理的回報都是別的事件，含這個標記也不放行。
