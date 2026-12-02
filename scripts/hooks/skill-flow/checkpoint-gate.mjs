@@ -6,8 +6,8 @@
 // 紀錄不含指令全文與留言內容。逾時由 Claude Code 的 timeout 終止行程，視為放行，此時無法留紀錄。
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hasLoadedBy } from './artifact-gate-lib.mjs';
-import { decideCheckpoint } from './checkpoint-lib.mjs';
+import { readLoads } from './artifact-gate-lib.mjs';
+import { decideCheckpoints } from './checkpoint-lib.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 import { appendRecord, baseRecord, decisionLogPath, defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 
@@ -38,21 +38,41 @@ export async function main(env = process.env) {
       return 0;
     }
     const logDir = defaultLogDir(env);
-    const result = decideCheckpoint(event, map, { hasLoaded: (skill) => hasLoadedBy(logDir, event, skill) });
-    if (result.action === 'allow') return 0;
-    appendRecord(decisionLogPath(logDir, event.session_id), {
-      ...baseRecord('checkpoint', event),
-      checkpoint: result.checkpoint ?? null,
-      stage: result.stage ?? null,
-      skill: result.skill ?? null,
-      reason: result.reason,
-      action: result.action,
+    const loads = readLoads(logDir, event);
+    const results = decideCheckpoints(event, map, {
+      hasLoaded: (skill) => loads.records.some((r) => r.skill === skill),
+      loadUnreadable: () => loads.unreadable,
     });
-    // 使用者寫了 [skip-flow]：放行這一次操作（#312）。note 不是違規，不消耗
-    const skipped = result.action !== 'note' && consumeSkipFlow(logDir, event, HOOK, { skill: result.skill ?? null, reason: result.reason });
-    if (result.action === 'block' && !skipped) {
-      process.stderr.write(`${result.message}\n`);
+    // 每個受檢查的操作各留一筆紀錄，放行的操作也留（#372）。沒有操作的指令不記。
+    let blockMessage = null;
+    let blockedResult = null;
+    results.forEach((result, index) => {
+      if (result.action === 'allow' && !result.op) return;
+      appendRecord(decisionLogPath(logDir, event.session_id), {
+        ...baseRecord('checkpoint', event),
+        checkpoint: result.checkpoint ?? null,
+        stage: result.stage ?? null,
+        skill: result.skill ?? null,
+        reason: result.reason,
+        action: result.action,
+        op_index: index,
+        op_count: results.length,
+      });
+      if (result.action === 'block' && !blockedResult) {
+        blockedResult = result;
+        blockMessage = result.message;
+      }
+    });
+    // 使用者寫了 [skip-flow]：放行這一次操作（#312）。note 與 allow 不是違規，不消耗
+    const skipped = blockedResult && consumeSkipFlow(logDir, event, HOOK, { skill: blockedResult.skill ?? null, reason: blockedResult.reason });
+    if (blockedResult && !skipped) {
+      process.stderr.write(`${blockMessage}\n`);
       return 2;
+    }
+    // enforce 是 false 時，warn 也走 skip-flow 的紀錄，維持原行為
+    if (!blockedResult) {
+      const warned = results.find((r) => r.action === 'warn');
+      if (warned) consumeSkipFlow(logDir, event, HOOK, { skill: warned.skill ?? null, reason: warned.reason });
     }
     return 0;
   } catch (e) {

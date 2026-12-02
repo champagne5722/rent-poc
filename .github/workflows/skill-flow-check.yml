@@ -7,6 +7,8 @@
 # 檢查自身出錯時：enforce 是 true 或讀不到對照表就失敗。
 #
 # 安全：用 pull_request，不用 pull_request_target。沒有任何 secret，權限只有 contents: read。
+# 檢查程式與對照表從 base 取（git archive），不用 PR 分支的版本。限制：PR 仍能修改這個 workflow 檔本身，
+# 要防住需要分支保護或 CODEOWNERS，不在這張票的範圍。
 # 工作的名稱 skill-flow-protected-files 固定。#313 會把它設成必要檢查，改名前必須先改分支保護。
 name: skill-flow
 
@@ -29,8 +31,30 @@ jobs:
           # 需要 PR 內每個 commit 的訊息與差異
           fetch-depth: 0
       # runner 內建 Node 與 git，不需要安裝套件
-      - name: 比對受保護檔案的載入紀錄與放行紀錄
-        run: node scripts/hooks/skill-flow/ci-protected-check.mjs
+      - name: 比對受保護檔案的載入紀錄與放行紀錄（檢查程式與對照表取自 base）
+        run: |
+          # trusted-run:begin
+          # 檢查程式與對照表從 base（dev）取，不用 PR 分支的版本，PR 不能靠改檢查程式讓自己通過（#372）。
+          # 只取 scripts/hooks/skill-flow。取不到時失敗，不退回 PR 的版本。
+          set -euo pipefail
+          trusted="${RUNNER_TEMP:-/tmp}/skill-flow-trusted"
+          rm -rf "$trusted"
+          mkdir -p "$trusted"
+          if ! git archive "$BASE_SHA" scripts/hooks/skill-flow | tar -x -C "$trusted"; then
+            echo "::error::base 沒有 scripts/hooks/skill-flow，無法取得受信任的檢查程式"
+            exit 1
+          fi
+          check=scripts/hooks/skill-flow/ci-protected-check.mjs
+          if [ ! -f "$trusted/$check" ]; then
+            echo "::error::base 沒有 $check"
+            exit 1
+          fi
+          changed=否
+          if ! git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- scripts/hooks/skill-flow; then changed=是; fi
+          echo "PR 修改了檢查程式：$changed"
+          echo "使用的檢查程式來自 base $BASE_SHA"
+          node "$trusted/$check"
+          # trusted-run:end
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}

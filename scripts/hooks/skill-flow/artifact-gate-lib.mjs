@@ -4,6 +4,9 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { commentBodyHead } from './checkpoint-lib.mjs';
+import { findOperations } from './command-ops.mjs';
+import { sharedLogDirs } from './dispatch-rules.mjs';
 import { baseRecord, describeMap, isEnforced, loadLogPath } from './lib.mjs';
 
 // ---- 角色標記 ----
@@ -42,22 +45,37 @@ export function roleOf(logDir, event) {
 
 // ---- 載入紀錄 ----
 
-/** 這個事件的發出者（同一個 agent_id，主控是沒有 agent_id）是否載入過某個 skill。子代理不能借主控的載入。 */
-export function hasLoadedBy(logDir, event, skill) {
-  try {
-    const agent = event?.agent_id || null;
-    return fs
-      .readFileSync(loadLogPath(logDir, event?.session_id), 'utf8')
-      .split('\n')
-      .filter(Boolean)
-      .some((line) => {
+/**
+ * 讀這個事件發出者自己的載入紀錄（同一個 agent_id，主控是沒有 agent_id）。子代理不能借主控的載入。
+ * 先讀 hook 執行處的資料夾，再讀主要工作目錄的資料夾（worktree 內的工人，#372）。
+ * 檔案不存在算沒有紀錄。其他讀取失敗（權限、是資料夾）回報 unreadable，呼叫端放行並留紀錄。
+ */
+export function readLoads(logDir, event) {
+  const agent = event?.agent_id || null;
+  const records = [];
+  let unreadable = false;
+  for (const dir of sharedLogDirs(logDir)) {
+    let text;
+    try {
+      text = fs.readFileSync(loadLogPath(dir, event?.session_id), 'utf8');
+    } catch (e) {
+      if (e?.code !== 'ENOENT') unreadable = true;
+      continue;
+    }
+    for (const line of text.split('\n').filter(Boolean)) {
+      try {
         const r = JSON.parse(line);
-        return r.type === 'load' && r.skill === skill && (r.agent_id || null) === agent;
-      });
-  } catch {
-    return false;
+        if (r.type === 'load' && (r.agent_id || null) === agent) records.push(r);
+      } catch {
+        // 壞掉的一行略過
+      }
+    }
   }
+  return { records, unreadable };
 }
+
+/** 這個事件的發出者是否載入過某個 skill。 */
+export const hasLoadedBy = (logDir, event, skill) => readLoads(logDir, event).records.some((r) => r.skill === skill);
 
 // ---- 建 issue 的偵測 ----
 
@@ -130,48 +148,85 @@ export function isCodeFile(filePath, { patterns = DEFAULT_DOCUMENT_PATTERNS, cwd
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 export const ISSUE_SKILL = 'to-tickets';
 
+const SEVERITY = { allow: 0, note: 1, warn: 2, block: 3 };
+
+/** 多個結果取最嚴重的一個。全部放行時回傳 { action: 'allow' }。 */
+export function worstResult(results) {
+  const worst = results.reduce((w, r) => (SEVERITY[r.action] > SEVERITY[w.action] ? r : w), { action: 'allow' });
+  return worst.action === 'allow' ? { action: 'allow' } : worst;
+}
+
 /**
- * 判斷一次工具呼叫。
- * ctx：{ role, hasLoaded(skill), isCodeFile(path), home }。
+ * 判斷一次工具呼叫，一個指令含多個建 issue 時各回傳一筆（#372）。
+ * ctx：{ role, hasLoaded(skill), loadUnreadable(), isCodeFile(path), readFile, home }。
  * 對照表的 enforce 是 true 時，違規回傳 action: 'block'。不是 true 時，同樣情況回傳 'warn'（只記錄，不擋下）。
+ * 載入紀錄讀不到（loadUnreadable）時不擋，回傳 action: 'note'、reason: 'load-log-unreadable'。
+ * 建 issue 的內文用 --body-file 傳入且讀不到時，放行並回傳 note、reason: 'body-unreadable'。
+ * 放行的操作回傳 { action: 'allow', reason: 'loaded', op: true }，閘門把它也寫成一筆紀錄。
  */
-export function decideArtifact(event, map, ctx = {}) {
+export function decideArtifacts(event, map, ctx = {}) {
   const tool = event?.tool_name;
   const input = event?.tool_input ?? {};
-  if (!map) return { action: 'allow' };
+  if (!map) return [{ action: 'allow' }];
   const level = isEnforced(map) ? 'block' : 'warn';
   const home = ctx.home ?? os.homedir();
   const table = () => ['對照表：', describeMap(map, home)].join('\n');
 
-  if (tool === 'Bash' && detectIssueCreate(input.command)) {
-    const entry = map.skills.find((e) => e.name === ISSUE_SKILL);
-    if (!entry || ctx.hasLoaded?.(ISSUE_SKILL)) return { action: 'allow' };
-    return {
-      action: level,
-      reason: 'skill-not-loaded',
-      skill: ISSUE_SKILL,
-      message: [
-        `建 issue 被擋下：這個對話還沒載入 ${ISSUE_SKILL}，而它負責「${entry.artifact}」。`,
-        `先讀完 ${ISSUE_SKILL} 的 SKILL.md（或用 Skill 工具載入），再重新建 issue。`,
-        table(),
-      ].join('\n'),
-    };
+  if (tool === 'Bash' && typeof input.command === 'string') {
+    let ops;
+    try {
+      ops = findOperations(input.command, (t) => (detectIssueCreate(t) ? 'issue-create' : null), { cwd: event.cwd || process.cwd() });
+    } catch {
+      ops = detectIssueCreate(input.command) ? [{ kind: 'issue-create', text: input.command, heredoc: null, cwd: event.cwd || process.cwd(), written: new Map() }] : [];
+    }
+    if (ops.length > 0) {
+      const entry = map.skills.find((e) => e.name === ISSUE_SKILL);
+      return ops.map((op) => {
+        if (!entry) return { action: 'allow', op: true, reason: 'no-owner-skill' };
+        if (ctx.hasLoaded?.(ISSUE_SKILL)) {
+          const noteBody = bodyFileUnreadable(op, ctx);
+          return noteBody ? { action: 'note', reason: 'body-unreadable', skill: ISSUE_SKILL } : { action: 'allow', reason: 'loaded', skill: ISSUE_SKILL, op: true };
+        }
+        if (ctx.loadUnreadable?.()) return { action: 'note', reason: 'load-log-unreadable', skill: ISSUE_SKILL };
+        return {
+          action: level,
+          reason: 'skill-not-loaded',
+          skill: ISSUE_SKILL,
+          message: [
+            `建 issue 被擋下：這個對話還沒載入 ${ISSUE_SKILL}，而它負責「${entry.artifact}」。`,
+            `先讀完 ${ISSUE_SKILL} 的 SKILL.md（或用 Skill 工具載入），再重新建 issue。`,
+            table(),
+          ].join('\n'),
+        };
+      });
+    }
   }
 
   if (EDIT_TOOLS.has(tool) && ctx.role !== 'worker') {
     const file = input.file_path ?? input.notebook_path;
-    if (typeof file !== 'string' || !ctx.isCodeFile?.(file)) return { action: 'allow' };
-    return {
-      action: level,
-      reason: 'controller-edits-code',
-      message: [
-        '修改被擋下：沒有工作對話標記的對話是主控，主控不得自己改程式碼（受版本控制且不屬於文件類的檔案）。',
-        `這次修改的檔案是 ${file}。請把工作派給工作對話，並照對照表寫明該用的 skill。`,
-        table(),
-      ].join('\n'),
-    };
+    if (typeof file !== 'string' || !ctx.isCodeFile?.(file)) return [{ action: 'allow' }];
+    return [
+      {
+        action: level,
+        reason: 'controller-edits-code',
+        message: [
+          '修改被擋下：沒有工作對話標記的對話是主控，主控不得自己改程式碼（受版本控制且不屬於文件類的檔案）。',
+          `這次修改的檔案是 ${file}。請把工作派給工作對話，並照對照表寫明該用的 skill。`,
+          table(),
+        ].join('\n'),
+      },
+    ];
   }
-  return { action: 'allow' };
+  return [{ action: 'allow' }];
 }
+
+/** 建 issue 的內文用 --body-file 傳入、而且讀不到時為 true。讀不到不影響判斷，只留紀錄。 */
+function bodyFileUnreadable(op, ctx) {
+  if (!/(?:^|\s)(?:--body-file|-F)(?:=|\s)/.test(op.text)) return false;
+  return commentBodyHead(op.text, { cwd: op.cwd, readFile: ctx.readFile, heredoc: op.heredoc, written: op.written }) === null;
+}
+
+/** 單一結果版：回傳最嚴重的一筆。 */
+export const decideArtifact = (event, map, ctx = {}) => worstResult(decideArtifacts(event, map, ctx));
 
 export { baseRecord };
