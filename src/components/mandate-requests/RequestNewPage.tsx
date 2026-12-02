@@ -1,11 +1,12 @@
 'use client';
 
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button, Card, Checkbox, Flex, Form, Radio } from 'antd';
 import type { FormInstance } from 'antd';
 import { useRouter } from 'next/navigation';
 import ContractNotice, { type NoticeItem } from '@/components/ContractNotice';
+import FocusOnShow from '@/components/page/FocusOnShow';
 import EmptyState from '@/components/page/EmptyState';
 import PageHeader from '@/components/page/PageHeader';
 import FormGroupTitle from '@/components/page/FormGroupTitle';
@@ -224,19 +225,14 @@ export interface RequestFormViewProps {
 
 /** 表單的畫面部分：只由屬性決定輸出，勾選與失敗狀態不在這裡，所以測試能渲染五種狀態。 */
 export function RequestFormView({ form, creatableKinds, withDraft, withTranscript, error, submitting, onFinish }: RequestFormViewProps) {
-  // 送出失敗後把提示框捲進可視範圍並移焦點：送出鈕在卡片底部，提示框在頁首下，頁面長時使用者看不到它
-  const noticeRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (error) noticeRef.current?.focus();
-  }, [error]);
-
   return (
     <Flex vertical gap="large">
       <PageHeader title="產生申請連結" back={{ href: '/requests', label: backTo(NAV_LABEL.requests) }} />
       {error && (
-        <div ref={noticeRef} tabIndex={-1}>
+        // 送出失敗後把提示框捲進可視範圍並移焦點：送出鈕在卡片底部，提示框在頁首下，頁面長時使用者看不到它
+        <FocusOnShow trigger={error}>
           <ContractNotice items={formNoticeItems(error)} />
-        </div>
+        </FocusOnShow>
       )}
       <Card size="small">
         <FormPageFields<FormValues>

@@ -235,6 +235,8 @@ describe('欄位驗證失敗與送出失敗的焦點', () => {
   });
 
   it('送出失敗後把提示框移焦點（focus 會捲進可視範圍）', () => {
-    expect(source).toMatch(/noticeRef\.current\?\.focus\(\)/);
+    // 聚焦的做法抽到共用元件 FocusOnShow（#275）：頁面用它包提示框，元件在 trigger 改變時呼叫 focus()
+    expect(source).toMatch(/<FocusOnShow trigger=\{error\}>/);
+    expect(readFileSync(join(__dirname, '../page/FocusOnShow.tsx'), 'utf8')).toMatch(/ref\.current\?\.focus\(\)/);
   });
 });

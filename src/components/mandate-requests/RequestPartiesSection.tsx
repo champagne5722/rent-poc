@@ -1,7 +1,6 @@
 'use client';
 
-import { Descriptions, Typography } from 'antd';
-import SettingsSection from '@/components/page/SettingsSection';
+import { Card, Descriptions, Flex, Typography } from 'antd';
 import { PARTIES_SECTION_TITLE, PRINCIPAL_UNAVAILABLE_TEXT } from '@/lib/mandate-requests/practice-detail';
 import type { PracticeRequestPrincipal } from '@/lib/types';
 
@@ -29,9 +28,11 @@ export default function RequestPartiesSection({ principal, managerName, managerC
     { key: 'certificate', label: '證號', children: managerCertificateNo ?? '—' },
   ];
   return (
-    <SettingsSection title={PARTIES_SECTION_TITLE}>
-      <Descriptions size="small" column={1} items={items} />
-      {principal.access === 'hidden' && <Typography.Text type="secondary">你的身分只能查看，不顯示委託人的姓名與 email。</Typography.Text>}
-    </SettingsSection>
+    <Card size="small" title={PARTIES_SECTION_TITLE}>
+      <Flex vertical gap="middle">
+        <Descriptions size="small" column={1} items={items} />
+        {principal.access === 'hidden' && <Typography.Text type="secondary">你的身分只能查看，不顯示委託人的姓名與 email。</Typography.Text>}
+      </Flex>
+    </Card>
   );
 }

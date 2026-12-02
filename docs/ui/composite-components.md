@@ -348,3 +348,15 @@ lint 規則 `rent/no-inline-style` 擋下所有 JSX 的 `style` 屬性（規則�
 - 送出鈕與「取消」在卡片底部靠左。「取消」是連結樣式，用 `<Button href>`，不用 `Link` 包 `Button`。
 - 送出成功後要在換頁後仍顯示的訊息，用後台殼層 `AppShell` 的 `AntApp`，頁面自己不包 `AntApp`。
 - 表單的畫面部分拆成只由屬性決定輸出的元件（例如 `RequestFormView`），勾選與失敗狀態由屬性帶入，測試用 `renderToStaticMarkup` 渲染各種狀態。
+
+## 申請詳情（業者版，#275）
+
+`PracticeRequestDetail` 用 `DetailPage`，不用頁籤。同時至多一個提示框、至多一顆主要按鈕。
+
+- 提示框：剛重新產生連結的警告在頁首下（`notices`）。沒有管理人員、擬約停用的原因、擬約失敗放在「下一步」內：沒有管理人員單獨出現，後兩者合併進同一個 `ContractNotice`，用 `draftNoticeItems` 組項目，兩項以上時標題用 `ContractNotice` 預設的「有 N 件事需要處理」（兩項都擋住擬約，是待辦）。警告只在待屋主確認出現，其餘三者只在其他狀態出現，兩組不同時出現。
+- 新連結放在內容區最上面的一張 `Card size="small"`，標題「給屋主的新連結」，緊接在「下一步」之後。
+- 主要按鈕：待屋主確認時是「重新產生連結」。剛重新產生時，「複製連結」是唯一的主要按鈕，「重新產生連結」改 default。管理員的「接受」與「不接受」是決策，兩顆都 default，「接受」在前，主要按鈕 0 顆。已接受時是擬約按鈕，「結束申請」是 danger。
+- 卡片標題下沒有常駐說明。含隱私與法律效果的說明（代填資料不算登錄、不佔建號，受託租賃單位只列委託人自己的部分）移到卡片內容之後，用一行次要文字，原文不改。
+- 擬約失敗後，用 `FocusOnShow`（`src/components/page/FocusOnShow.tsx`）讓提示框取得焦點並捲進可視範圍。容器只有 `tabIndex={-1}`，不加 `role`，播報靠提示框自己的 `role="alert"`。產生申請連結頁用同一個元件。
+- 剛重新產生的連結只在待屋主確認時畫（新連結卡片與頁首下的警告），申請離開這個狀態就忽略。
+- `initialIssued` 與 `initialDraftFailure` 是元件內狀態的初始值，給測試與預覽用。測試在 `request-detail-notices.test.ts`。

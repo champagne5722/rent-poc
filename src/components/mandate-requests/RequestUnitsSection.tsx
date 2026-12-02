@@ -1,9 +1,7 @@
 'use client';
 
-import { Button, Table, Typography } from 'antd';
+import { Button, Card, Flex, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
-import Link from 'next/link';
-import SettingsSection from '@/components/page/SettingsSection';
 import {
   masterLeaseEntry,
   MASTER_LEASE_DRAFT_LABEL,
@@ -49,17 +47,13 @@ export default function RequestUnitsSection({ request, marks, cases, canDraft, p
       width: 160,
       render: (_, row) =>
         row.caseId ? (
-          <Link href={`/cases/${row.caseId}`}>
-            <Button type="link" size="small" aria-label={`${OPEN_CASE_LABEL}，${row.name}`}>
-              {OPEN_CASE_LABEL}
-            </Button>
-          </Link>
+          <Button type="link" size="small" href={`/cases/${row.caseId}`} aria-label={`${OPEN_CASE_LABEL}，${row.name}`}>
+            {OPEN_CASE_LABEL}
+          </Button>
         ) : row.draftHref ? (
-          <Link href={row.draftHref}>
-            <Button type="link" size="small" aria-label={`${MASTER_LEASE_DRAFT_LABEL}，${row.name}`}>
-              {MASTER_LEASE_DRAFT_LABEL}
-            </Button>
-          </Link>
+          <Button type="link" size="small" href={row.draftHref} aria-label={`${MASTER_LEASE_DRAFT_LABEL}，${row.name}`}>
+            {MASTER_LEASE_DRAFT_LABEL}
+          </Button>
         ) : (
           <Typography.Text type="secondary">—</Typography.Text>
         ),
@@ -67,8 +61,12 @@ export default function RequestUnitsSection({ request, marks, cases, canDraft, p
   }
 
   return (
-    <SettingsSection title={UNITS_SECTION_TITLE} description={UNITS_SECTION_DESCRIPTION}>
-      <Table<Row> rowKey="propertyId" size="small" pagination={false} dataSource={rows} columns={columns} scroll={{ x: 'max-content' }} aria-label={UNITS_SECTION_TITLE} />
-    </SettingsSection>
+    <Card size="small" title={UNITS_SECTION_TITLE}>
+      <Flex vertical gap="middle">
+        <Table<Row> rowKey="propertyId" size="small" pagination={false} dataSource={rows} columns={columns} scroll={{ x: 'max-content' }} aria-label={UNITS_SECTION_TITLE} />
+        {/* 說明含隱私的事實（只列委託人自己的部分），放在表格之後，原文不改 */}
+        <Typography.Text type="secondary">{UNITS_SECTION_DESCRIPTION}</Typography.Text>
+      </Flex>
+    </Card>
   );
 }
