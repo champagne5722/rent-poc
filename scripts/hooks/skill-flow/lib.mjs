@@ -25,13 +25,18 @@ export const isEnforced = (map) => map?.enforce === true;
 
 const expandHome = (p, home) => (p === '~' || p.startsWith('~/') ? path.join(home, p.slice(1)) : p);
 
+/** 專案內的 skill 用相對路徑（例如 .claude/skills/x/SKILL.md），以專案根目錄為基準。 */
+export const defaultRoot = (env = process.env) => env.SKILL_FLOW_ROOT || env.CLAUDE_PROJECT_DIR || process.cwd();
+const isRelative = (p) => !(p.startsWith('/') || p === '~' || p.startsWith('~/'));
+
 function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** 展開含 `*` 的路徑樣式（`*` 只代表單一層目錄名稱），回傳存在的檔案路徑，已排序。 */
-export function resolveSkillMd(pattern, home = os.homedir()) {
-  const parts = expandHome(pattern, home).split('/');
+export function resolveSkillMd(pattern, home = os.homedir(), root = defaultRoot()) {
+  const expanded = isRelative(pattern) ? path.join(root, pattern) : expandHome(pattern, home);
+  const parts = expanded.split('/');
   let bases = [parts[0] === '' ? '/' : parts[0]];
   for (const part of parts.slice(1)) {
     const next = [];
@@ -65,7 +70,7 @@ function patternToRegex(pattern, home) {
 /** 檔案路徑是否符合某個 skill 的 SKILL.md 樣式（整條路徑必須吻合）。 */
 export function matchesSkillMd(filePath, entry, home = os.homedir()) {
   if (typeof filePath !== 'string') return false;
-  const prefix = entry.skillMd.startsWith('~/') ? `(?:~/|${escapeRegex(home)}/)` : '';
+  const prefix = entry.skillMd.startsWith('~/') ? `(?:~/|${escapeRegex(home)}/)` : isRelative(entry.skillMd) ? '(?:.*/)?' : '';
   const normalized = entry.skillMd.startsWith('~/') ? entry.skillMd.slice(2) : entry.skillMd;
   const body = normalized.split('*').map(escapeRegex).join('[^/]+');
   return new RegExp(`^${prefix}${body}$`).test(filePath);
@@ -81,7 +86,7 @@ export function describeMap(map, home = os.homedir()) {
     .map((e) => {
       const found = resolveSkillMd(e.skillMd, home);
       const where = found.length > 0 ? found[found.length - 1] : `找不到（樣式：${e.skillMd}）`;
-      return `- skill：${e.name}\n  情境：${e.scenario}\n  負責的產出物：${e.artifact}\n  SKILL.md：${where}`;
+      return `- skill：${e.name}\n  情境：${e.scenario}\n  負責的產出物：${e.artifact || '無'}\n  SKILL.md：${where}`;
     })
     .join('\n');
 }

@@ -2,11 +2,443 @@
   "enforce": false,
   "skills": [
     {
+      "name": "wayfinder",
+      "scenario": "立地圖，並在決策都定案後關票",
+      "artifact": "wayfinder 地圖與決策票",
+      "stage": "立地圖、關票",
+      "runIn": "主對話",
+      "wraps": [
+        "grilling",
+        "domain-modeling",
+        "research",
+        "prototype"
+      ],
+      "triggers": [
+        "wayfinder"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/wayfinder/SKILL.md"
+    },
+    {
+      "name": "deep-research",
+      "scenario": "查市場事實（多來源研究與綜合報告）",
+      "artifact": "市場研究報告",
+      "stage": "市場事實",
+      "runIn": "工作對話當協調者",
+      "triggers": [
+        "deep-research"
+      ],
+      "skillMd": "~/.claude/skills/synced/*/deep-research/SKILL.md"
+    },
+    {
+      "name": "research",
+      "scenario": "查法規與外部文件的一手事實",
+      "artifact": "法規與外部事實的研究筆記",
+      "stage": "法規事實",
+      "runIn": "子代理",
+      "triggers": [
+        "法規事實",
+        "查法規",
+        "`research`"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/research/SKILL.md"
+    },
+    {
+      "name": "think",
+      "scenario": "套用策略框架時的總入口（沒安裝的 skill 會報錯，所以派工直接指定 jtbd、blue-ocean、bmc）",
+      "artifact": null,
+      "stage": "套框架",
+      "runIn": "子代理",
+      "triggers": [
+        "strategy-frameworks:think"
+      ],
+      "skillMd": "~/.claude/plugins/synced/*/*/think/SKILL.md"
+    },
+    {
+      "name": "jtbd",
+      "scenario": "用待完成工作（Jobs to be Done）框架分析需求",
+      "artifact": "JTBD 分析",
+      "stage": "套框架",
+      "runIn": "子代理",
+      "triggers": [
+        "(?<![\\w-])jtbd(?![\\w-])",
+        "Jobs.to.be.Done"
+      ],
+      "skillMd": "~/.claude/plugins/synced/*/*/jtbd/SKILL.md"
+    },
+    {
+      "name": "blue-ocean",
+      "scenario": "用藍海策略框架找差異化空間",
+      "artifact": "藍海策略分析",
+      "stage": "套框架",
+      "runIn": "子代理",
+      "triggers": [
+        "blue-ocean",
+        "藍海策略"
+      ],
+      "skillMd": "~/.claude/plugins/synced/*/*/blue-ocean/SKILL.md"
+    },
+    {
+      "name": "bmc",
+      "scenario": "用商業模式圖（Business Model Canvas）框架整理模式",
+      "artifact": "商業模式圖分析",
+      "stage": "套框架",
+      "runIn": "子代理",
+      "triggers": [
+        "(?<![\\w-])bmc(?![\\w-])",
+        "商業模式圖"
+      ],
+      "skillMd": "~/.claude/plugins/synced/*/*/bmc/SKILL.md"
+    },
+    {
+      "name": "product-brainstorming",
+      "scenario": "對打收斂：把想法與選項收斂成少數方向",
+      "artifact": null,
+      "stage": "對打收斂",
+      "runIn": "主對話",
+      "triggers": [
+        "product-brainstorming",
+        "對打收斂"
+      ],
+      "skillMd": "~/.claude/plugins/synced/*/product-management/skills/product-brainstorming/SKILL.md"
+    },
+    {
+      "name": "grilling",
+      "scenario": "逐題追問，把計畫或決策定案",
+      "artifact": null,
+      "stage": "定案",
+      "runIn": "主對話",
+      "triggers": [
+        "grilling"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/grilling/SKILL.md"
+    },
+    {
+      "name": "grill-with-docs",
+      "scenario": "定案時同步寫 GLOSSARY.md 與 ADR",
+      "artifact": null,
+      "stage": "定案",
+      "runIn": "主對話",
+      "wraps": [
+        "grilling",
+        "domain-modeling"
+      ],
+      "triggers": [
+        "grill-with-docs"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/grill-with-docs/SKILL.md"
+    },
+    {
+      "name": "domain-modeling",
+      "scenario": "寫或改 GLOSSARY.md 與 ADR，整理領域術語",
+      "artifact": "GLOSSARY.md 與 ADR",
+      "triggers": [
+        "domain-modeling",
+        "(寫|新增|更新|修改).{0,4}(ADR|GLOSSARY)"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/domain-modeling/SKILL.md"
+    },
+    {
+      "name": "to-spec",
+      "scenario": "把已定案的決策轉成規格",
+      "artifact": "規格 issue",
+      "stage": "轉規格",
+      "runIn": "工作對話",
+      "triggers": [
+        "to-spec",
+        "轉成?規格"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/to-spec/SKILL.md"
+    },
+    {
       "name": "to-tickets",
       "scenario": "把已定案的 spec 拆成可獨立實作的票",
       "artifact": "子 issue 加原生阻擋關係",
-      "triggers": ["to-tickets", "拆票", "拆成.{0,4}票", "子 issue"],
+      "stage": "拆票",
+      "runIn": "工作對話",
+      "triggers": [
+        "to-tickets",
+        "拆票",
+        "拆成.{0,4}票",
+        "子 issue"
+      ],
       "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/to-tickets/SKILL.md"
+    },
+    {
+      "name": "implement",
+      "scenario": "實作單張票",
+      "artifact": "票的實作與測試",
+      "stage": "實作",
+      "runIn": "工作對話",
+      "wraps": [
+        "tdd",
+        "code-review"
+      ],
+      "triggers": [
+        "(?<![\\w-])implement(?![\\w-])",
+        "`implement`"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/implement/SKILL.md"
+    },
+    {
+      "name": "implement-spec",
+      "scenario": "照規格依序實作整份規格的所有票",
+      "artifact": null,
+      "stage": "實作",
+      "runIn": "工作對話",
+      "wraps": [
+        "tdd",
+        "code-review"
+      ],
+      "triggers": [
+        "implement-spec"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/implement-spec/SKILL.md"
+    },
+    {
+      "name": "tdd",
+      "scenario": "測試先行：紅燈、綠燈、重構",
+      "artifact": null,
+      "triggers": [
+        "(?<![\\w-])tdd(?![\\w-])"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/tdd/SKILL.md"
+    },
+    {
+      "name": "diagnosing-bugs",
+      "scenario": "系統化診斷與除錯",
+      "artifact": null,
+      "triggers": [
+        "diagnosing-bugs"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/diagnosing-bugs/SKILL.md"
+    },
+    {
+      "name": "code-review",
+      "scenario": "審查變更的規範與規格符合度",
+      "artifact": null,
+      "stage": "審查",
+      "runIn": "CI",
+      "triggers": [
+        "code-review"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/code-review/SKILL.md"
+    },
+    {
+      "name": "pr",
+      "scenario": "寫 PR 本文並開 PR",
+      "artifact": "PR 本文",
+      "stage": "開 PR",
+      "runIn": "工作對話",
+      "triggers": [
+        "開.{0,2}PR",
+        "\\bpr skill"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/pr/SKILL.md"
+    },
+    {
+      "name": "retro",
+      "scenario": "回顧：整理做法並更新相關文件",
+      "artifact": null,
+      "stage": "回顧",
+      "runIn": "工作對話",
+      "wraps": [
+        "writing-for-agents"
+      ],
+      "triggers": [
+        "(?<![\\w-])retro(?![\\w-])"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/retro/SKILL.md"
+    },
+    {
+      "name": "handoff",
+      "scenario": "寫交接文件給下一個對話",
+      "artifact": "交接文件",
+      "stage": "交接",
+      "runIn": "主對話",
+      "triggers": [
+        "`handoff`",
+        "\\bhandoff skill",
+        "寫交接"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/handoff/SKILL.md"
+    },
+    {
+      "name": "prototype",
+      "scenario": "做拋棄式原型回答設計問題",
+      "artifact": "原型",
+      "triggers": [
+        "`prototype`"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/prototype/SKILL.md"
+    },
+    {
+      "name": "writing-for-agents",
+      "scenario": "寫給 agent 讀的文件、skill、AGENTS.md",
+      "artifact": null,
+      "triggers": [
+        "writing-for-agents"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/writing-for-agents/SKILL.md"
+    },
+    {
+      "name": "diagram-design",
+      "scenario": "畫任何圖，並匯出 SVG 或 PNG",
+      "artifact": "圖的來源檔與匯出檔",
+      "triggers": [
+        "diagram-design",
+        "畫圖",
+        "畫.{0,6}(流程圖|架構圖|示意圖|時序圖)"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/diagram-design/*/skills/diagram-design/SKILL.md"
+    },
+    {
+      "name": "eli5",
+      "scenario": "用圖向外行人解釋一個主題",
+      "artifact": null,
+      "triggers": [
+        "eli5"
+      ],
+      "skillMd": "~/.claude/skills/eli5/SKILL.md"
+    },
+    {
+      "name": "backoffice-ui",
+      "scenario": "後台頁面的類型、區塊分組、容器與選單",
+      "artifact": "畫面檔（src 內的頁面與元件）",
+      "triggers": [
+        "backoffice-ui"
+      ],
+      "skillMd": ".claude/skills/backoffice-ui/SKILL.md"
+    },
+    {
+      "name": "impeccable",
+      "scenario": "前端設計流程、稽核，與 DESIGN.md、PRODUCT.md 的撰寫",
+      "artifact": "DESIGN.md 與 PRODUCT.md",
+      "triggers": [
+        "impeccable"
+      ],
+      "skillMd": ".claude/skills/impeccable/SKILL.md"
+    }
+  ],
+  "artifacts": [
+    {
+      "name": "wayfinder 地圖與決策票",
+      "owner": "wayfinder"
+    },
+    {
+      "name": "市場研究報告",
+      "owner": "deep-research"
+    },
+    {
+      "name": "法規與外部事實的研究筆記",
+      "owner": "research"
+    },
+    {
+      "name": "JTBD 分析",
+      "owner": "jtbd"
+    },
+    {
+      "name": "藍海策略分析",
+      "owner": "blue-ocean"
+    },
+    {
+      "name": "商業模式圖分析",
+      "owner": "bmc"
+    },
+    {
+      "name": "GLOSSARY.md 與 ADR",
+      "owner": "domain-modeling"
+    },
+    {
+      "name": "規格 issue",
+      "owner": "to-spec"
+    },
+    {
+      "name": "子 issue 加原生阻擋關係",
+      "owner": "to-tickets"
+    },
+    {
+      "name": "票的實作與測試",
+      "owner": "implement"
+    },
+    {
+      "name": "PR 本文",
+      "owner": "pr"
+    },
+    {
+      "name": "交接文件",
+      "owner": "handoff"
+    },
+    {
+      "name": "原型",
+      "owner": "prototype"
+    },
+    {
+      "name": "圖的來源檔與匯出檔",
+      "owner": "diagram-design"
+    },
+    {
+      "name": "畫面檔（src 內的頁面與元件）",
+      "owner": "backoffice-ui"
+    },
+    {
+      "name": "DESIGN.md 與 PRODUCT.md",
+      "owner": "impeccable"
+    }
+  ],
+  "protectedFiles": [
+    {
+      "name": "GLOSSARY.md",
+      "globs": [
+        "GLOSSARY.md",
+        "CONTEXT.md"
+      ],
+      "owner": "domain-modeling"
+    },
+    {
+      "name": "ADR",
+      "globs": [
+        "docs/adr/*.md"
+      ],
+      "owner": "domain-modeling"
+    },
+    {
+      "name": "畫面檔",
+      "globs": [
+        "src/app/**/*.tsx",
+        "src/app/**/*.css",
+        "src/components/**/*.tsx"
+      ],
+      "owner": "backoffice-ui"
+    },
+    {
+      "name": "DESIGN.md",
+      "globs": [
+        "DESIGN.md"
+      ],
+      "owner": "impeccable"
+    },
+    {
+      "name": "PRODUCT.md",
+      "globs": [
+        "PRODUCT.md"
+      ],
+      "owner": "impeccable"
+    },
+    {
+      "name": "圖的來源檔",
+      "globs": [
+        "docs/manual/assets/diagrams/*.html"
+      ],
+      "owner": "diagram-design"
+    },
+    {
+      "name": "圖的匯出檔",
+      "globs": [
+        "docs/manual/assets/diagrams/*.svg",
+        "docs/manual/assets/diagrams/*.png",
+        "docs/manual/assets/diagrams/*.pdf"
+      ],
+      "owner": "diagram-design"
     }
   ]
 }
