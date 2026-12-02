@@ -1,0 +1,18 @@
+/* 物件基本資料欄位的寬度（#273，從 PropertyEditorModal.module.css 搬來）。尺寸引用 DESIGN.md 的 CSS 變數，不寫死數值。 */
+
+.typeSelect {
+  width: calc(var(--space-xxl) * 2 + var(--space-md));
+}
+
+.sizeInput {
+  width: calc(var(--space-xxl) * 2);
+}
+
+.rentInput {
+  width: calc(var(--space-xxl) * 3);
+}
+
+/* 登錄頁的三等分欄：欄位撐滿自己的欄。選擇器帶元素名稱，壓過 antd InputNumber 預設的固定寬度（特異性 0,1,0），不選取 antd 的內部 class */
+div.fullWidth {
+  width: 100%;
+}

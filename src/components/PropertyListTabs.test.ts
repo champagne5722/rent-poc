@@ -39,6 +39,8 @@ describe('物件頁的兩個分頁', () => {
 
   it('頁首有登錄物件的按鈕，沒有建立委託管理合約的按鈕（委託管理合約從已接受的申請建立）', () => {
     const html = render([], []);
+    // 頁首的入口是連到登錄頁的 primary 連結（#273）
+    expect(html).toMatch(/<a[^>]*href="\/properties\/new"[^>]*>(?:(?!<\/a>).)*登錄物件/);
     expect(html).toContain('登錄物件');
     // 一級頁面的標題等於選單名稱（#249）
     expect(html).toContain('<h1 class="type-page-title">物件</h1>');
@@ -52,6 +54,9 @@ describe('「物件」分頁', () => {
     const html = render([], []);
     expect(html).toContain(PROPERTIES_EMPTY_TEXT);
     expect(html).not.toContain('查看登錄申請');
+    // 空狀態的「登錄物件」是 default 連結，頁首那一顆才是 primary
+    expect(html.match(/<a[^>]*href="\/properties\/new"/g)).toHaveLength(2);
+    expect(html.match(/ant-btn-color-primary/g)).toHaveLength(1);
   });
 
   it('沒有物件但有申請時，空狀態多一個前往申請分頁的按鈕', () => {

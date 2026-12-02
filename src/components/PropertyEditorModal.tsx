@@ -1,28 +1,18 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { App as AntApp, Button, Checkbox, Flex, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd';
-import { useRouter } from 'next/navigation';
+import { App as AntApp, Button, Checkbox, Flex, Form, Input, InputNumber, Modal, Space, Typography } from 'antd';
 import type { EquipmentItem, EquipmentVocabularyItem, PropertyGroupUnit, Registration } from '@/lib/types';
-import { PROPERTY_TYPES } from '@/lib/types';
-import { AnchorSection } from '@/components/AnchorFields';
-import {
-  buildPropertyPayload,
-  EQUIPMENT_AFTER_ESTABLISHED_NOTE,
-  propertyEditorMode,
-  saveErrorMessage,
-  showsEquipmentField,
-  type PropertyEditorMode,
-} from '@/lib/properties/editor-form';
-import { registerOutcome, REGISTRATION_UPDATED_MESSAGE } from '@/lib/properties/registration-display';
+import PropertyBasicFields from '@/components/PropertyBasicFields';
+import { buildPropertyPayload, propertyEditorMode, saveErrorMessage, type PropertyEditorMode } from '@/lib/properties/editor-form';
+import { REGISTRATION_UPDATED_MESSAGE } from '@/lib/properties/registration-display';
 import styles from './PropertyEditorModal.module.css';
 
-// 物件的登錄與編輯表單（MIL-177、MIL-221）。從物件列表拆出來：列表只管列與篩選，表單的狀態與 API 呼叫都在這裡。
-// 登錄是送出登錄申請，不是建立物件（ADR-0031）：送出成功後導到那一份申請的詳情頁，訊息寫「已送出登錄申請」。
-// 設備與分租單位、照片一樣，物件成立後才能使用（MIL-222）：登錄新物件與編輯登錄申請都不出現設備欄位。
-// 登錄新物件改放一句說明，送出的設備是空陣列。編輯登錄申請把現有設備原樣送回。判定與 payload 在 editor-form.ts。
+// 已成立的物件與登錄申請的編輯表單（MIL-177、MIL-221）。從物件列表拆出來：列表只管列與篩選，表單的狀態與 API 呼叫都在這裡。
+// 登錄新物件在獨立的頁面（PropertyNewPage，#273），不在這裡。基本資料欄位與登錄頁共用 PropertyBasicFields。
+// 設備與分租單位、照片一樣，物件成立後才能使用（MIL-222）：編輯登錄申請不出現設備欄位，現有設備原樣送回。判定與 payload 在 editor-form.ts。
 // 欄位錯誤在離開欄位時才顯示，送出失敗時焦點移到第一個錯誤欄位（docs/agents/frontend-guidance.md F8、F9）。
-// 成功後呼叫 onSaved，由列表或詳情請 server component 重新載入。建號只在登錄時填，修正建號在詳情頁。
+// 成功後呼叫 onSaved，由列表或詳情請 server component 重新載入。建號在詳情頁查看與修正，這裡不改。
 
 interface EquipmentPickerProps {
   vocabulary: EquipmentVocabularyItem[];
@@ -114,24 +104,19 @@ interface EquipmentSectionProps {
   onAddCustom: (name: string) => Promise<boolean>;
 }
 
-// 設備欄位區。已成立的物件顯示編輯器，登錄新物件顯示說明，登錄申請不顯示。放在 Form 裡使用。
+// 設備欄位區。只有已成立的物件顯示編輯器，登錄申請不顯示。放在 Form 裡使用。
 export function EquipmentSection({ mode, vocabulary, onAddCustom }: EquipmentSectionProps) {
-  if (showsEquipmentField(mode)) {
-    return (
-      <Form.Item name="equipment" label="附屬設備">
-        <EquipmentPicker vocabulary={vocabulary} onAddCustom={onAddCustom} />
-      </Form.Item>
-    );
-  }
-  if (mode === 'new') {
-    return <Typography.Paragraph type="secondary">{EQUIPMENT_AFTER_ESTABLISHED_NOTE}</Typography.Paragraph>;
-  }
-  return null;
+  if (mode !== 'property') return null;
+  return (
+    <Form.Item name="equipment" label="附屬設備">
+      <EquipmentPicker vocabulary={vocabulary} onAddCustom={onAddCustom} />
+    </Form.Item>
+  );
 }
 
 export interface PropertyEditorModalProps {
-  /** 要編輯的單位或登錄申請，或 'new' 表示登錄物件。null 表示關閉。 */
-  editing: PropertyGroupUnit | Registration | 'new' | null;
+  /** 要編輯的單位或登錄申請。null 表示關閉。 */
+  editing: PropertyGroupUnit | Registration | null;
   vocabulary: EquipmentVocabularyItem[];
   onClose: () => void;
   /** 儲存成功後呼叫，列表藉此重新載入。 */
@@ -140,7 +125,6 @@ export interface PropertyEditorModalProps {
 
 export default function PropertyEditorModal({ editing, vocabulary: initialVocabulary, onClose, onSaved }: PropertyEditorModalProps) {
   const { message } = AntApp.useApp();
-  const router = useRouter();
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
   // 詞彙庫由 server component 載入。就地新增自訂項目後，在這裡重讀，讓表單馬上看得到
@@ -177,7 +161,7 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
   const mode = editing === null ? null : propertyEditorMode(editing);
   const registration = mode === 'registration';
   const initialValues = useMemo(() => {
-    if (editing === null || editing === 'new') return { type: '整層住家' };
+    if (editing === null) return {};
     const { unit: _unit, archived_at: _archivedAt, ...rest } = editing;
     void _unit;
     void _archivedAt;
@@ -191,12 +175,12 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
       return null;
     });
     if (!values) return;
-    const isNew = editing === 'new';
-    const payload = buildPropertyPayload(editing as PropertyGroupUnit | Registration | 'new', values);
+    if (editing === null) return;
+    const payload = buildPropertyPayload(editing, values);
     setSaving(true);
     try {
-      const res = await fetch(isNew ? '/api/properties' : `/api/properties/${(editing as PropertyGroupUnit).id}`, {
-        method: isNew ? 'POST' : 'PUT',
+      const res = await fetch(`/api/properties/${(editing as PropertyGroupUnit).id}`, {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
@@ -205,16 +189,7 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
         message.error(saveErrorMessage(await res.json().catch(() => null)));
         return;
       }
-      const json = (await res.json().catch(() => ({}))) as { data?: { id?: string; existing?: boolean } };
       onClose();
-      const registered = isNew ? registerOutcome(json.data) : null;
-      if (registered) {
-        // 登錄是送出申請：成功後導到那一份申請的詳情頁。自己已登錄過同一個建號時，導到既有的那一筆
-        if (registered.kind === 'existing') message.info(registered.message);
-        else message.success(registered.message);
-        router.push(registered.href);
-        return;
-      }
       message.success(registration ? REGISTRATION_UPDATED_MESSAGE : '物件已更新');
       onSaved();
     } finally {
@@ -224,43 +199,19 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
 
   return (
     <Modal
-      title={editing === 'new' ? '登錄物件' : registration ? '編輯登錄申請' : '編輯物件'}
+      title={registration ? '編輯登錄申請' : '編輯物件'}
       open={editing !== null}
       onOk={() => void save()}
       confirmLoading={saving}
       onCancel={onClose}
-      okText={editing === 'new' ? '送出登錄申請' : '儲存'}
+      okText="儲存"
       cancelText="取消"
       width={720}
       destroyOnHidden
     >
       <Form form={form} layout="vertical" initialValues={initialValues} validateTrigger="onBlur">
-        <Form.Item name="name" label="物件名稱" rules={[{ required: true, message: '請輸入名稱' }]}>
-          <Input placeholder="例：大安區溫馨兩房" />
-        </Form.Item>
-        <Form.Item name="address" label="完整地址" rules={[{ required: true, message: '請輸入地址' }]}>
-          <Input placeholder="例：台北市大安區和平東路二段 100 號 3 樓" />
-        </Form.Item>
-        <Flex gap="large" wrap>
-          <Form.Item name="type" label="型態">
-            <Select className={styles.typeSelect} options={PROPERTY_TYPES.map((t) => ({ value: t, label: t }))} />
-          </Form.Item>
-          <Form.Item name="size" label="坪數">
-            <InputNumber min={0} className={styles.sizeInput} />
-          </Form.Item>
-          <Form.Item name="default_rent" label="預設租金（元/月）">
-            <InputNumber min={0} step={1000} className={styles.rentInput} />
-          </Form.Item>
-        </Flex>
-        {mode && <EquipmentSection mode={mode} vocabulary={vocabulary} onAddCustom={addCustomEquipment} />}
-        <Form.Item name="note" label="備註">
-          <Input.TextArea rows={2} />
-        </Form.Item>
-        {editing === 'new' ? (
-          <AnchorSection form={form} />
-        ) : (
-          <Typography.Text type="secondary">{registration ? '建號在詳情頁的「建號」區塊查看與修正。' : '建號在物件詳情頁查看與修正。'}</Typography.Text>
-        )}
+        <PropertyBasicFields beforeNote={mode && <EquipmentSection mode={mode} vocabulary={vocabulary} onAddCustom={addCustomEquipment} />} />
+        <Typography.Text type="secondary">{registration ? '建號在詳情頁的「建號」區塊查看與修正。' : '建號在物件詳情頁查看與修正。'}</Typography.Text>
       </Form>
     </Modal>
   );

@@ -6,6 +6,7 @@ import ListPage from '@/components/page/ListPage';
 import StatusTag from '@/components/StatusTag';
 import { anchorSummary } from '@/lib/properties/anchor-display';
 import {
+  REGISTER_PROPERTY_HREF,
   REGISTRATIONS_EMPTY_TEXT,
   registrationHref,
   registrationStepSummary,
@@ -21,20 +22,18 @@ import styles from './RegistrationList.module.css';
 
 export interface RegistrationListProps {
   registrations: Registration[];
-  /** 打開登錄表單。 */
-  onRegister: () => void;
 }
 
 /** 這一份申請有沒有建號。沒填建號的舊資料是 false。 */
 const hasKey = (registration: Registration): boolean => registration.anchor?.building_no != null;
 
-export default function RegistrationList({ registrations, onRegister }: RegistrationListProps) {
+export default function RegistrationList({ registrations }: RegistrationListProps) {
   return (
     <ListPage<Registration>
       empty={{
         description: REGISTRATIONS_EMPTY_TEXT,
         action: (
-          <Button className={styles.touchTarget} onClick={onRegister}>
+          <Button className={styles.touchTarget} href={REGISTER_PROPERTY_HREF}>
             登錄物件
           </Button>
         ),

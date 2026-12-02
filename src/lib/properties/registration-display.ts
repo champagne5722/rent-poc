@@ -36,6 +36,8 @@ export const REGISTRATION_LOCKED_NOTE = {
 
 /** 登錄表單送出成功。申請不是物件，所以不寫「已建立物件」。 */
 export const REGISTRATION_SUBMITTED_MESSAGE = '已送出登錄申請';
+/** 登錄物件的獨立頁面（#273）。物件列表的三個入口都連到這裡。 */
+export const REGISTER_PROPERTY_HREF = '/properties/new';
 /** 修改申請內容成功。 */
 export const REGISTRATION_UPDATED_MESSAGE = '登錄申請已更新';
 /** 補建號或修正建號成功。申請階段改建號不用審核，直接儲存。 */

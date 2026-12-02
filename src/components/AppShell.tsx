@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Badge, Flex, Layout, Menu, Typography } from 'antd';
+import { App as AntApp, Badge, Flex, Layout, Menu, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   DashboardOutlined,
@@ -199,7 +199,13 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
         {/* 頂部列左側是區域名稱，用次要文字色，不與頁首的頁面標題競爭。頁面標題由頁面的 PageHeader 負責（MIL-174）。
             一級頁面不顯示，二級以下顯示上層的選單名稱（#249） */}
         <ShellHeader start={regionName ? <Typography.Text type="secondary">{regionName}</Typography.Text> : null} />
-        <Layout.Content className={styles.content}>{children}</Layout.Content>
+        {/* 殼層的 App：只提供 message 與 notification 的容器。頁面送出後換頁時，訊息不會跟著頁面卸載。
+            component 必須是有效的元素（component=false 在 cssVar 下會讓 antd 警告），所以用 div 並設 display: contents，不產生盒子 */}
+        <Layout.Content className={styles.content}>
+          <AntApp component="div" className={styles.messageHost}>
+            {children}
+          </AntApp>
+        </Layout.Content>
       </Layout>
     </Layout>
   );

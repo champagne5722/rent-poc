@@ -30,7 +30,7 @@ function sourced(id: string, source: PropertySource | null): PropertyGroup {
 }
 
 const renderList = (groups: PropertyGroup[]) =>
-  renderToStaticMarkup(createElement(PropertyList, { groups, onEdit: () => undefined, onRegister: () => undefined, registrationCount: 0, onOpenRegistrations: () => undefined }));
+  renderToStaticMarkup(createElement(PropertyList, { groups, onEdit: () => undefined, registrationCount: 0, onOpenRegistrations: () => undefined }));
 
 describe('SourceTag', () => {
   it('委託管理申請與住宅包租申請各有標籤，連到申請', () => {

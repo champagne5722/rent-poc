@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 function render(registrations: Registration[]): string {
-  return renderToStaticMarkup(createElement(RegistrationList, { registrations, onRegister: () => undefined }));
+  return renderToStaticMarkup(createElement(RegistrationList, { registrations }));
 }
 
 describe('登錄申請列表', () => {
@@ -58,7 +58,9 @@ describe('登錄申請列表', () => {
   it('沒有申請時，顯示空狀態說明與登錄物件的按鈕', () => {
     const html = render([]);
     expect(html).toContain(REGISTRATIONS_EMPTY_TEXT);
-    expect(html).toContain('登錄物件');
+    // 空狀態的動作是連到登錄頁的 default 連結（#273），不是 primary
+    expect(html).toMatch(/<a[^>]*href="\/properties\/new"[^>]*>(?:(?!<\/a>).)*登錄物件/);
+    expect(html).not.toContain('ant-btn-color-primary');
   });
 
   it('說明文字不出現別人的資料帶來的字，也不用「撤回」', () => {

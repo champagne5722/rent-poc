@@ -23,7 +23,7 @@ import {
   selectPropertyGroups,
   type PropertyListFilter,
 } from '@/lib/properties/group-list';
-import { PROPERTIES_EMPTY_TEXT } from '@/lib/properties/registration-display';
+import { PROPERTIES_EMPTY_TEXT, REGISTER_PROPERTY_HREF } from '@/lib/properties/registration-display';
 import { isSourceLocked, masterLeaseRequestId, SOURCE_LOCKED_NOTE } from '@/lib/properties/source-display';
 import { unitShortText } from '@/lib/properties/unit-display';
 import { statusPresentation } from '@/lib/status-presentation';
@@ -45,8 +45,6 @@ export interface PropertyListProps {
   groups: PropertyGroup[];
   /** 打開編輯表單（編輯某個租賃單位）。 */
   onEdit: (unit: PropertyGroupUnit) => void;
-  /** 打開登錄表單。 */
-  onRegister: () => void;
   /** 有登錄申請時，空狀態多一個前往申請分頁的按鈕。 */
   registrationCount: number;
   onOpenRegistrations: () => void;
@@ -55,7 +53,7 @@ export interface PropertyListProps {
 /** 金額固定用 en-US 分組：server 與瀏覽器的語系不同時，輸出也一致。 */
 const formatRent = (rent: number | null): string => (rent != null ? `$${rent.toLocaleString('en-US')}` : '—');
 
-export default function PropertyList({ groups, onEdit, onRegister, registrationCount, onOpenRegistrations }: PropertyListProps) {
+export default function PropertyList({ groups, onEdit, registrationCount, onOpenRegistrations }: PropertyListProps) {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [filter, setFilter] = useState<PropertyListFilter>(EMPTY_PROPERTY_LIST_FILTER);
@@ -191,7 +189,7 @@ export default function PropertyList({ groups, onEdit, onRegister, registrationC
         description: PROPERTIES_EMPTY_TEXT,
         action: (
           <Flex gap="small" justify="center" wrap>
-            <Button icon={<PlusOutlined />} onClick={onRegister}>
+            <Button icon={<PlusOutlined />} href={REGISTER_PROPERTY_HREF}>
               登錄物件
             </Button>
             {registrationCount > 0 && <Button onClick={onOpenRegistrations}>查看登錄申請（{registrationCount}）</Button>}
