@@ -48,12 +48,14 @@ export interface PropertyListProps {
   /** 有登錄申請時，空狀態多一個前往申請分頁的按鈕。 */
   registrationCount: number;
   onOpenRegistrations: () => void;
+  /** 有登錄物件的權限（property.manage）。沒有時空狀態不放「登錄物件」（#288） */
+  canRegister: boolean;
 }
 
 /** 金額固定用 en-US 分組：server 與瀏覽器的語系不同時，輸出也一致。 */
 const formatRent = (rent: number | null): string => (rent != null ? `$${rent.toLocaleString('en-US')}` : '—');
 
-export default function PropertyList({ groups, onEdit, registrationCount, onOpenRegistrations }: PropertyListProps) {
+export default function PropertyList({ groups, onEdit, registrationCount, onOpenRegistrations, canRegister }: PropertyListProps) {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [filter, setFilter] = useState<PropertyListFilter>(EMPTY_PROPERTY_LIST_FILTER);
@@ -187,14 +189,18 @@ export default function PropertyList({ groups, onEdit, registrationCount, onOpen
       }}
       empty={{
         description: PROPERTIES_EMPTY_TEXT,
-        action: (
-          <Flex gap="small" justify="center" wrap>
-            <Button icon={<PlusOutlined />} href={REGISTER_PROPERTY_HREF}>
-              登錄物件
-            </Button>
-            {registrationCount > 0 && <Button onClick={onOpenRegistrations}>查看登錄申請（{registrationCount}）</Button>}
-          </Flex>
-        ),
+        // 沒有權限登錄，也沒有登錄申請可看時，空狀態只留說明
+        action:
+          canRegister || registrationCount > 0 ? (
+            <Flex gap="small" justify="center" wrap>
+              {canRegister && (
+                <Button icon={<PlusOutlined />} href={REGISTER_PROPERTY_HREF}>
+                  登錄物件
+                </Button>
+              )}
+              {registrationCount > 0 && <Button onClick={onOpenRegistrations}>查看登錄申請（{registrationCount}）</Button>}
+            </Flex>
+          ) : undefined,
       }}
       table={{
         rowKey: 'id',

@@ -91,10 +91,10 @@ function facts(o: Partial<OverviewFacts> = {}): OverviewFacts {
   };
 }
 
-function render(f: OverviewFacts): string {
+function render(f: OverviewFacts, canRegister = true): string {
   const { summary, rows } = deriveOverview(f, TODAY);
   return renderToStaticMarkup(
-    createElement(OwnerOverview, { summary, rows, attention: deriveAttention(rows, TODAY), mandates: deriveMandatorCases(f), asOfLabel: '2026-11-29 09:00' }),
+    createElement(OwnerOverview, { summary, rows, attention: deriveAttention(rows, TODAY), mandates: deriveMandatorCases(f), asOfLabel: '2026-11-29 09:00', canRegister }),
   );
 }
 
@@ -289,6 +289,20 @@ describe('登錄物件的入口（MIL-268）', () => {
   it('沒有物件時只有空狀態裡的一個入口，不重複', () => {
     const html = render(facts());
     expect(html.split('>登錄物件<').length - 1).toBe(1);
+  });
+
+  it('沒有登錄物件的權限、已有物件：頁首沒有入口，總覽照常顯示（#288）', () => {
+    const html = render(facts({ units: [unit('U1')] }), false);
+    expect(html).not.toContain('>登錄物件<');
+    expect(html).toContain('全部租賃單位');
+  });
+
+  it('沒有登錄物件的權限、沒有物件：空狀態只留說明，沒有入口與按鈕（#288）', () => {
+    const html = render(facts(), false);
+    expect(html).toContain(EMPTY_OVERVIEW_TITLE);
+    expect(html).not.toContain('>登錄物件<');
+    expect(html).not.toContain('href="/properties"');
+    expect(html).not.toContain('ant-btn');
   });
 });
 

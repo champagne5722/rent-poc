@@ -10,7 +10,8 @@ import type { EquipmentVocabularyItem, PropertyGroup, Registration } from './typ
 // 物件分頁只列物件與所有權已變更，登錄申請在另一個分頁（MIL-221）。
 
 export type PropertyListLoad =
-  | { kind: 'ok'; groups: PropertyGroup[]; registrations: Registration[]; vocabulary: EquipmentVocabularyItem[] }
+  // canRegister：有登錄物件的權限（property.manage）。決定三個「登錄物件」入口要不要顯示（#288）
+  | { kind: 'ok'; groups: PropertyGroup[]; registrations: Registration[]; vocabulary: EquipmentVocabularyItem[]; canRegister: boolean }
   // 不是組織身分，或身分沒有查看物件的權限
   | { kind: 'forbidden' };
 
@@ -28,7 +29,8 @@ export async function loadPropertyList(): Promise<PropertyListLoad> {
       const groups = await listPropertyGroups(tx);
       // 申請是另一個動作的資料。沒有查看申請的權限時，申請分頁顯示空狀態，物件分頁照常
       const registrations = (await checkAccess(tx, 'registration.read', { type: 'org' })).allowed ? await listRegistrations(tx) : [];
-      return { kind: 'ok' as const, groups, registrations, vocabulary: await listVocabulary(tx) };
+      const canRegister = (await checkAccess(tx, 'property.manage', { type: 'org' })).allowed;
+      return { kind: 'ok' as const, groups, registrations, vocabulary: await listVocabulary(tx), canRegister };
     });
   } catch (error) {
     if (error instanceof Forbidden) return { kind: 'forbidden' };

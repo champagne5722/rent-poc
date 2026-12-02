@@ -24,6 +24,12 @@ export default async function PropertiesPage({ searchParams }: { searchParams: P
   }
   if (result.kind === 'forbidden') return <ForbiddenList />;
   return (
-    <PropertyListTabs groups={result.groups} registrations={result.registrations} vocabulary={result.vocabulary} initialTab={parsePropertiesTab(tab)} />
+    <PropertyListTabs
+      groups={result.groups}
+      registrations={result.registrations}
+      vocabulary={result.vocabulary}
+      initialTab={parsePropertiesTab(tab)}
+      canRegister={result.canRegister}
+    />
   );
 }

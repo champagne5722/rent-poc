@@ -16,8 +16,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/properties',
 }));
 
-function render(groups: PropertyGroup[], registrations: Registration[], initialTab: PropertiesTab = 'properties'): string {
-  return renderToStaticMarkup(createElement(PropertyListTabs, { groups, registrations, vocabulary: [], initialTab }));
+function render(groups: PropertyGroup[], registrations: Registration[], initialTab: PropertiesTab = 'properties', canRegister = true): string {
+  return renderToStaticMarkup(createElement(PropertyListTabs, { groups, registrations, vocabulary: [], initialTab, canRegister }));
 }
 
 describe('物件頁的兩個分頁', () => {
@@ -141,5 +141,33 @@ describe('「登錄申請」分頁', () => {
     expect(html).not.toContain('所有權登記已變更');
     expect(html).not.toContain('建立案件');
     expect(html).toContain('待交謄本');
+  });
+});
+
+describe('沒有登錄物件的權限（唯讀成員，#288）', () => {
+  it('頁首沒有「登錄物件」，也沒有任何主要按鈕，列表照常顯示', () => {
+    const html = render([propertyGroup('P1', 'property')], [], 'properties', false);
+    expect(html).toContain('物件 P1');
+    expect(html).not.toContain('/properties/new');
+    expect(html).not.toMatch(/>登錄物件</);
+    expect(html).not.toContain('ant-btn-color-primary');
+  });
+
+  it('「物件」分頁的空狀態只留說明，沒有登錄物件', () => {
+    const html = render([], [], 'properties', false);
+    expect(html).toContain(PROPERTIES_EMPTY_TEXT);
+    expect(html).not.toContain('/properties/new');
+  });
+
+  it('沒有物件但有登錄申請時，空狀態仍可前往登錄申請分頁，沒有登錄物件', () => {
+    const html = render([], [registration('R1', 'under_review')], 'properties', false);
+    expect(html).toContain('查看登錄申請（1）');
+    expect(html).not.toContain('/properties/new');
+  });
+
+  it('「登錄申請」分頁的空狀態只留說明，沒有登錄物件', () => {
+    const html = render([], [], 'registrations', false);
+    expect(html).toContain(REGISTRATIONS_EMPTY_TEXT);
+    expect(html).not.toContain('/properties/new');
   });
 });

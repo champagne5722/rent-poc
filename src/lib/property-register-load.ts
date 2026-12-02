@@ -1,11 +1,11 @@
-import { authorize, bindAccessContext, Forbidden } from './authorize';
+import { authorize, bindAccessContext, checkAccess, Forbidden } from './authorize';
 import { requestContext } from './current-request-context';
 import { withTx } from './pg/database';
 import { toDbContext } from './request-context';
 
-// 登錄物件頁（/properties/new，#273）的權限判斷。與物件列表頁首的「登錄物件」按鈕相同：
-// 組織身分，而且有查看物件的權限（property.read），列表頁就會顯示那顆按鈕（loadPropertyList）。
-// 這一頁不需要任何資料，所以不載入物件列表與設備詞彙庫。送出時的寫入權限仍由 POST /api/properties 檢查。
+// 登錄物件的權限判斷（#273、#288）。入口與頁面都用登錄物件的寫入權限（property.manage），與 POST /api/properties 相同。
+// 只有 property.read 的唯讀成員看不到入口，也不能開 /properties/new。
+// 這一頁不需要任何資料，所以不載入物件列表與設備詞彙庫。
 
 export type PropertyRegisterAccess = { kind: 'ok' } | { kind: 'forbidden' };
 
@@ -16,11 +16,24 @@ export async function loadPropertyRegisterAccess(): Promise<PropertyRegisterAcce
   try {
     return await withTx(toDbContext(rc), async (tx) => {
       bindAccessContext(tx, rc);
-      await authorize(tx, 'property.read', { type: 'org' });
+      await authorize(tx, 'property.manage', { type: 'org' });
       return { kind: 'ok' as const };
     });
   } catch (error) {
     if (error instanceof Forbidden) return { kind: 'forbidden' };
     throw error;
   }
+}
+
+/**
+ * 目前身分能不能登錄物件，給畫面決定要不要顯示「登錄物件」入口（資產總覽）。
+ * 不是組織身分時是 false。沒登入時丟 Unauthenticated。只給 server component 用。
+ */
+export async function loadCanRegisterProperty(): Promise<boolean> {
+  const rc = await requestContext();
+  if (rc.kind !== 'org') return false;
+  return withTx(toDbContext(rc), async (tx) => {
+    bindAccessContext(tx, rc);
+    return (await checkAccess(tx, 'property.manage', { type: 'org' })).allowed;
+  });
 }

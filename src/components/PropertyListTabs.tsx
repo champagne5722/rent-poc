@@ -24,9 +24,11 @@ export interface PropertyListTabsProps {
   registrations: Registration[];
   vocabulary: EquipmentVocabularyItem[];
   initialTab: PropertiesTab;
+  /** 有登錄物件的權限（property.manage）。沒有時三個入口都不顯示，頁首沒有主要按鈕（#288） */
+  canRegister: boolean;
 }
 
-function PropertyListTabsInner({ groups, registrations, vocabulary, initialTab }: PropertyListTabsProps) {
+function PropertyListTabsInner({ groups, registrations, vocabulary, initialTab, canRegister }: PropertyListTabsProps) {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [tab, setTab] = useState<PropertiesTab>(initialTab);
@@ -45,11 +47,11 @@ function PropertyListTabsInner({ groups, registrations, vocabulary, initialTab }
       <PageHeader
         title={NAV_LABEL.properties}
         extra={
-          <>
+          canRegister ? (
             <Button type="primary" className={styles.touchTarget} icon={<PlusOutlined />} href={REGISTER_PROPERTY_HREF}>
               登錄物件
             </Button>
-          </>
+          ) : undefined
         }
       />
       <Tabs
@@ -65,13 +67,14 @@ function PropertyListTabsInner({ groups, registrations, vocabulary, initialTab }
                 onEdit={setEditing}
                 registrationCount={registrations.length}
                 onOpenRegistrations={() => changeTab('registrations')}
+                canRegister={canRegister}
               />
             ),
           },
           {
             key: 'registrations',
             label: registrationsTabLabel(registrations.length),
-            children: <RegistrationList registrations={registrations} />,
+            children: <RegistrationList registrations={registrations} canRegister={canRegister} />,
           },
         ]}
       />
