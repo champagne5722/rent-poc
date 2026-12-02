@@ -119,7 +119,8 @@ for (const enforce of [true, false]) {
         assert.equal(result.source, source);
         assert.match(result.message, /留在主對話/);
         assert.ok(result.message.includes(MAIN_ONLY_MESSAGE_HINT));
-        assert.ok(result.message.includes(paths.implement), '訊息必須含對照表');
+        assert.ok(result.message.includes(paths[skill]), '訊息必須含這個 skill 的 SKILL.md 位置');
+        assert.ok(!result.message.includes(paths.implement), '訊息不列整份對照表（#385）');
       });
     }
 

@@ -29,9 +29,14 @@
 
 閘門的規則：
 
-- 派工指令缺少 skill 名稱或 SKILL.md 位置時，派工閘門回傳缺少的項目與對照表。`enforce` 是 `false` 時只記錄。
+- 派工指令缺少 skill 名稱或 SKILL.md 位置時，派工閘門回傳缺少的項目。`enforce` 是 `false` 時只記錄。
 - 「skill：」那一行可以用反引號包住名稱，也可以在同一行接句號與 SKILL.md 位置，程式只讀第一句的名稱。名稱可以帶外掛前綴（`mattpocock-skills:tdd`、`mattpocock-skills 的 tdd`）。測試在 `dispatch-parse-373.test.mjs`（#373），含真實的寫法。
-- 派工被擋下時，訊息列出情境、該 skill 的判準（對照表的 `criteria`）與對照表。
+- 派工被擋下時，訊息只給修正這一次需要的內容（#385）。每種訊息不超過 1,500 字元（`lib.mjs` 的 `MESSAGE_MAX`），超過時先刪判準。
+  - 指令比對到某個 skill，但缺名稱或位置：列出這個 skill 的名稱、SKILL.md 位置與判準（對照表的 `criteria`）。主對話限定、缺報告位置、缺票號等違規也一樣。
+  - 指令沒有 `skill：` 行：列出所有 skill 的名稱（只有名稱），並指向對照表（`skill-map.json`）。
+  - skill 名稱不在對照表：列出最接近的名稱與所有 skill 的名稱（只有名稱）。
+  - 每種訊息都保留缺少的項目、派工範本的位置（`dispatch-template.md`）與「`skill：none，理由`」的寫法。
+  - 產出物閘門的擋下訊息（主控改程式碼、未載入負責 skill 就建 issue）同樣只列名稱，不列情境與位置。
 - 主控、工作對話與子代理派出下一層時，同樣經過派工閘門（hook 在每一層都會執行）。決策紀錄的 `source` 欄位記下來源：`controller`、`worker` 或 `subagent`（`dispatch-roles.mjs`，#314）。
 - 對照表的 `runIn` 標記每個 skill 的執行者：主對話、工作對話、子代理、CI。執行者只有主對話的 skill（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`handoff`）派工時被擋下，派工指令不指名它們，要求留在主對話。
 - 調研（對照表標了 `reportRequired` 的 `research`、`deep-research`）的派工指令必須有「報告位置：<絕對路徑>」。沒寫時被擋下。
