@@ -1,8 +1,8 @@
 'use client';
 
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
-import { useState } from 'react';
-import { App as AntApp, Button, Card, Checkbox, Flex, Form, Radio } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { Button, Card, Checkbox, Flex, Form, Radio } from 'antd';
 import type { FormInstance } from 'antd';
 import { useRouter } from 'next/navigation';
 import ContractNotice, { type NoticeItem } from '@/components/ContractNotice';
@@ -19,8 +19,8 @@ import RequestLinkPanel from './RequestLinkPanel';
 
 // 業者產生申請連結（MIL-206 畫面段，驗收 1、2、3）。一頁完成：選種類、選填代填物件資料與代傳謄本、產生連結。
 // 頁面類型是表單（#274，規格 #271）：PageHeader 加一張沒有標題的卡片，卡片內用 h2 小標題分三組，送出鈕與取消在卡片底部靠左。
-// 沒有常駐說明：連結效期與代填資料的事實是欄位提示（Form.Item 的 extra），代傳謄本的個資限制在頁首下的提示框。
-// 提示框用 ContractNotice，同合約詳情的合併做法：送出失敗與個資限制同時出現時合併成一個，至多一個提示框。
+// 沒有常駐說明段落：連結效期、代填資料與代傳謄本個資限制的事實都是欄位提示（Form.Item 的 extra）。
+// 表單狀態的提示框只有送出失敗的那一個（ContractNotice）：送出失敗後捲進可視範圍並移焦點。欄位驗證失敗時捲到第一個錯誤欄位並移焦點。
 // 產生後同一頁顯示連結、QR code 與複製按鈕。連結只在這一次回應出現，離開這一頁後沒有地方能再看到。
 // 結果畫面也只有一個提示框，primary 只有 RequestLinkPanel 的「複製連結」。沒複製時，到申請詳情頁重新產生連結（GitHub #253，PracticeRequestDetail）。
 // 平台不寄信給屋主：沒有「寄給屋主」的功能，業者自己把連結或 QR code 交給屋主。
@@ -53,7 +53,7 @@ export interface Generated {
   transcriptError: string | null;
 }
 
-/** 代傳謄本的個資限制。勾選代傳謄本時，在頁首下的提示框出現。 */
+/** 代傳謄本的個資限制。放在「代傳這個物件的謄本」勾選項底下，常駐顯示：勾選項在頁面的第二屏，頁首下的提示框看不到。 */
 const TRANSCRIPT_NOTICE = '業者代傳謄本不代表屋主同意個資告知。屋主確認代填資料並同意後，平台才把謄本轉成屋主的謄本送核對。';
 /** 代填物件資料的提示。放在「替屋主代填物件資料」勾選項底下。 */
 const DRAFT_HINT = '屋主確認前，這些資料不算登錄，不佔建號，別人查不到。7 天後連同連結一起失效。';
@@ -84,12 +84,9 @@ export function generatedNoticeItems(transcriptError: string | null): NoticeItem
   return items;
 }
 
-/** 送出前的提示框內容：勾選代傳謄本時列個資限制，送出失敗時列失敗訊息。 */
-export function formNoticeItems({ withTranscript, error }: { withTranscript: boolean; error: string | null }): NoticeItem[] {
-  const items: NoticeItem[] = [];
-  if (error) items.push({ key: 'error', type: 'error', title: error, body: null });
-  if (withTranscript) items.push({ key: 'transcript-privacy', type: 'warning', title: TRANSCRIPT_NOTICE, body: null });
-  return items;
+/** 送出前的提示框內容：只有送出失敗時的一項，標題就是失敗訊息。 */
+export function formNoticeItems(error: string | null): NoticeItem[] {
+  return error ? [{ key: 'error', type: 'error', title: error, body: null }] : [];
 }
 
 export function GeneratedLinkView({ generated, onAgain }: { generated: Generated; onAgain: () => void }) {
@@ -145,7 +142,6 @@ function RequestNewPageBody({ creatableKinds }: { creatableKinds: MandateRequest
 }
 
 function GenerateForm({ creatableKinds, onGenerated }: { creatableKinds: MandateRequestKind[]; onGenerated: (generated: Generated) => void }) {
-  const { message } = AntApp.useApp();
   const [form] = Form.useForm<FormValues>();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -210,9 +206,6 @@ function GenerateForm({ creatableKinds, onGenerated }: { creatableKinds: Mandate
       error={error}
       submitting={submitting}
       onFinish={(values) => void submit(values)}
-      onFinishFailed={() => {
-        void message.error('欄位有誤，請修正後再按一次');
-      }}
     />
   );
 }
@@ -227,17 +220,24 @@ export interface RequestFormViewProps {
   error: string | null;
   submitting: boolean;
   onFinish: (values: FormValues) => void;
-  onFinishFailed: () => void;
 }
 
 /** 表單的畫面部分：只由屬性決定輸出，勾選與失敗狀態不在這裡，所以測試能渲染五種狀態。 */
-export function RequestFormView({ form, creatableKinds, withDraft, withTranscript, error, submitting, onFinish, onFinishFailed }: RequestFormViewProps) {
-  const showTranscript = withDraft && withTranscript;
+export function RequestFormView({ form, creatableKinds, withDraft, withTranscript, error, submitting, onFinish }: RequestFormViewProps) {
+  // 送出失敗後把提示框捲進可視範圍並移焦點：送出鈕在卡片底部，提示框在頁首下，頁面長時使用者看不到它
+  const noticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) noticeRef.current?.focus();
+  }, [error]);
 
   return (
     <Flex vertical gap="large">
       <PageHeader title="產生申請連結" back={{ href: '/requests', label: backTo(NAV_LABEL.requests) }} />
-      <ContractNotice items={formNoticeItems({ withTranscript: showTranscript, error })} />
+      {error && (
+        <div ref={noticeRef} tabIndex={-1}>
+          <ContractNotice items={formNoticeItems(error)} />
+        </div>
+      )}
       <Card size="small">
         <FormPageFields<FormValues>
           form={form}
@@ -246,7 +246,7 @@ export function RequestFormView({ form, creatableKinds, withDraft, withTranscrip
           disabled={submitting}
           initialValues={{ kind: creatableKinds[0], type: '整層住家', withDraft: false, withTranscript: false }}
           onFinish={onFinish}
-          onFinishFailed={onFinishFailed}
+          scrollToFirstError={{ focus: true }}
           gap="large"
         >
           <Flex vertical gap="middle">
@@ -267,7 +267,7 @@ export function RequestFormView({ form, creatableKinds, withDraft, withTranscrip
           {withDraft && (
             <Flex vertical gap="middle">
               <FormGroupTitle>代傳謄本（選填）</FormGroupTitle>
-              <Form.Item name="withTranscript" valuePropName="checked">
+              <Form.Item name="withTranscript" valuePropName="checked" extra={TRANSCRIPT_NOTICE}>
                 <Checkbox>代傳這個物件的謄本</Checkbox>
               </Form.Item>
               {withTranscript && <TranscriptFields form={form} prefix={['transcript']} />}

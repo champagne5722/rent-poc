@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Form } from 'antd';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -28,7 +30,6 @@ function Harness(props: { withDraft: boolean; withTranscript: boolean; error: st
     creatableKinds: ['management', 'master_lease'],
     submitting: false,
     onFinish: () => undefined,
-    onFinishFailed: () => undefined,
     ...props,
   });
 }
@@ -132,25 +133,21 @@ describe('狀態二：勾選代填物件資料', () => {
     expect(html).toContain('title="完整地址"');
   });
 
-  it('沒有提示框，primary 一顆，欄位提示的兩段事實在', () => {
+  it('沒有提示框，primary 一顆，三段事實都是欄位提示，個資限制常駐在「代傳這個物件的謄本」底下', () => {
     expect(alertCount(html)).toBe(0);
     expect(primaryCount(html)).toBe(1);
-    expect(html).toContain(LINK_EXPIRY);
-    expect(html).toContain(DRAFT_HINT);
-    expect(html).not.toContain(TRANSCRIPT_NOTICE);
+    for (const text of [LINK_EXPIRY, DRAFT_HINT, TRANSCRIPT_NOTICE]) expect(html).toMatch(new RegExp(`ant-form-item-extra[^>]*>${text}<`));
+    expect(html.indexOf('代傳這個物件的謄本')).toBeLessThan(html.indexOf(TRANSCRIPT_NOTICE));
   });
 });
 
 describe('狀態三：勾選代傳謄本', () => {
   const html = renderForm({ withDraft: true, withTranscript: true });
 
-  it('頁首下一個 warning 提示框，標題就是個資限制，內文不重複', () => {
-    expect(alertCount(html)).toBe(1);
-    expect(html).toContain('ant-alert-warning');
+  it('頁首下沒有提示框，個資限制只出現一次，在勾選項底下', () => {
+    expect(alertCount(html)).toBe(0);
     expect(html.split(TRANSCRIPT_NOTICE)).toHaveLength(2);
-    expect(html).not.toContain('ant-alert-description');
-    expect(html.indexOf('type-page-title')).toBeLessThan(html.indexOf(TRANSCRIPT_NOTICE));
-    expect(html.indexOf(TRANSCRIPT_NOTICE)).toBeLessThan(html.indexOf('ant-card'));
+    expect(html.indexOf('代傳這個物件的謄本')).toBeLessThan(html.indexOf(TRANSCRIPT_NOTICE));
   });
 
   it('展開謄本欄位，小標題與 primary 數量不變，三段事實原文都在', () => {
@@ -160,7 +157,7 @@ describe('狀態三：勾選代傳謄本', () => {
     for (const text of [LINK_EXPIRY, DRAFT_HINT, TRANSCRIPT_NOTICE]) expect(html).toContain(text);
   });
 
-  it('沒有勾選代填時，代傳謄本的區塊不存在，提示框也不出現', () => {
+  it('沒有勾選代填時，代傳謄本的區塊不存在，個資限制也不出現', () => {
     const hidden = renderForm({ withDraft: false, withTranscript: true });
     expect(alertCount(hidden)).toBe(0);
     expect(hidden).not.toContain(TRANSCRIPT_NOTICE);
@@ -175,19 +172,25 @@ describe('狀態四：送出失敗', () => {
     expect(html.split('網路發生問題。請檢查連線後再按一次。')).toHaveLength(2);
     expect(html).not.toContain('產生連結失敗');
     expect(html).not.toContain('ant-alert-description');
-    expect(html).not.toContain(TRANSCRIPT_NOTICE);
     expect(primaryCount(html)).toBe(1);
   });
 
-  it('勾選謄本時失敗訊息與個資限制合併在同一個 error 提示框，逐項列出', () => {
+  it('提示框能被程式聚焦（tabindex -1），失敗訊息在頁首下、卡片之前，仍是 role=alert', () => {
+    const html = renderForm({ error: '網路發生問題。請檢查連線後再按一次。' });
+    expect(html).toMatch(/<div tabindex="-1"><div[^>]*class="ant-alert [^"]*"[^>]*role="alert"|<div tabindex="-1"><div[^>]*role="alert"/);
+    expect(html.indexOf('type-page-title')).toBeLessThan(html.indexOf('tabindex="-1"'));
+    expect(html.indexOf('tabindex="-1"')).toBeLessThan(html.indexOf('ant-card'));
+  });
+
+  it('勾選謄本時失敗：仍然只有一個提示框（失敗訊息），個資限制在欄位提示，表單內容保留', () => {
     const html = renderForm({ withDraft: true, withTranscript: true, error: '產生連結失敗。請檢查欄位後再按一次。' });
     expect(alertCount(html)).toBe(1);
     expect(html).toContain('ant-alert-error');
-    expect(html).not.toContain('ant-alert-warning');
-    expect(html).toContain('有 2 件事需要處理');
+    expect(html).not.toContain('件事需要處理');
     expect(html.split('產生連結失敗。請檢查欄位後再按一次。')).toHaveLength(2);
     expect(html.split(TRANSCRIPT_NOTICE)).toHaveLength(2);
     expect(h2s(html)).toHaveLength(4);
+    expect(html).toContain('謄本檔案');
     expect(primaryCount(html)).toBe(1);
     for (const text of [LINK_EXPIRY, DRAFT_HINT]) expect(html).toContain(text);
   });
@@ -219,5 +222,19 @@ describe('狀態五：連結已產生', () => {
     expect(html).toContain('連結有效到');
     expect(html.split(NO_MAIL)).toHaveLength(2);
     expect(html).toContain('給屋主的連結');
+  });
+});
+
+describe('欄位驗證失敗與送出失敗的焦點', () => {
+  // 捲動與焦點要 DOM 才看得到，這裡檢查原始碼有設定；行為由預覽複查
+  const source = readFileSync(join(__dirname, 'RequestNewPage.tsx'), 'utf8');
+
+  it('欄位驗證失敗時捲到第一個錯誤欄位並聚焦，不再跳一閃而過的訊息', () => {
+    expect(source).toContain('scrollToFirstError={{ focus: true }}');
+    expect(source).not.toContain('欄位有誤，請修正後再按一次');
+  });
+
+  it('送出失敗後把提示框移焦點（focus 會捲進可視範圍）', () => {
+    expect(source).toMatch(/noticeRef\.current\?\.focus\(\)/);
   });
 });
