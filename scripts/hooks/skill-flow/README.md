@@ -63,7 +63,7 @@
 - `enforce`：總開關。
 - `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`、`criteria`（判準，見下一節）。
 - `artifacts`：每種產出物與它負責的 skill（`owner`）。
-- `protectedFiles`：受保護的檔案清單與各自的負責 skill。commit 前檢查（`protected-gate.mjs`）與 CI 的受保護檔案檢查讀它。
+- `protectedFiles`：受保護的檔案清單與各自的負責 skill（`owner`，選填的 `alsoOwners` 是同樣可以負責的 skill，載入任一個即可）。commit 前檢查（`protected-gate.mjs`）與 CI 的受保護檔案檢查讀它。機制自己的關鍵檔案也在清單內（#391）：`AGENTS.md`（`writing-for-agents`）、CI 的 skill-flow workflow 檔與對照表（`implement` 或 `implement-spec`）。沒載入負責的 skill 就 commit 這些檔案，commit 前檢查擋下；使用者的 `[skip-flow]` 仍然放行。限制：CI 擋不住 PR 修改 workflow 檔本身，因為檢查由 workflow 檔執行；只有本機的 commit 前檢查擋得住。
 - `checkpoints`：檢查點閘門的設定（階段標記、關票、開 PR、圖）。
 
 `skillMd` 用樣式，`*` 代表單一層目錄名稱。外掛升版時不必改對照表。新增或改名 skill 時只改對照表。

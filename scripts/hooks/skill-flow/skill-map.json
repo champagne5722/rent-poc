@@ -486,6 +486,23 @@
         "docs/manual/assets/diagrams/*.pdf"
       ],
       "owner": "diagram-design"
+    },
+    {
+      "name": "AGENTS.md",
+      "globs": ["AGENTS.md"],
+      "owner": "writing-for-agents"
+    },
+    {
+      "name": "skill-flow workflow 檔",
+      "globs": [".github/workflows/skill-flow-check.yml"],
+      "owner": "implement",
+      "alsoOwners": ["implement-spec"]
+    },
+    {
+      "name": "對照表",
+      "globs": ["scripts/hooks/skill-flow/skill-map.json"],
+      "owner": "implement",
+      "alsoOwners": ["implement-spec"]
     }
   ],
   "checkpoints": {

@@ -92,15 +92,27 @@ test('每種產出物只有一個負責的 skill，且沒有重複', () => {
   for (const a of map.artifacts) assert.equal(byName.get(a.owner).artifact, a.name, `${a.name} 與負責 skill 的 artifact 欄位不一致`);
 });
 
-test('受保護檔案清單有第一版七類，且負責者唯一、存在', () => {
+test('受保護檔案清單有七類加 #391 的三類，且負責者唯一、存在', () => {
   assert.deepEqual(
     map.protectedFiles.map((p) => p.name),
-    ['GLOSSARY.md', 'ADR', '畫面檔', 'DESIGN.md', 'PRODUCT.md', '圖的來源檔', '圖的匯出檔'],
+    ['GLOSSARY.md', 'ADR', '畫面檔', 'DESIGN.md', 'PRODUCT.md', '圖的來源檔', '圖的匯出檔', 'AGENTS.md', 'skill-flow workflow 檔', '對照表'],
   );
-  const owners = { 'GLOSSARY.md': 'domain-modeling', ADR: 'domain-modeling', 畫面檔: 'backoffice-ui', 'DESIGN.md': 'impeccable', 'PRODUCT.md': 'impeccable', 圖的來源檔: 'diagram-design', 圖的匯出檔: 'diagram-design' };
+  const owners = {
+    'GLOSSARY.md': 'domain-modeling',
+    ADR: 'domain-modeling',
+    畫面檔: 'backoffice-ui',
+    'DESIGN.md': 'impeccable',
+    'PRODUCT.md': 'impeccable',
+    圖的來源檔: 'diagram-design',
+    圖的匯出檔: 'diagram-design',
+    'AGENTS.md': 'writing-for-agents',
+    'skill-flow workflow 檔': 'implement',
+    對照表: 'implement',
+  };
   for (const p of map.protectedFiles) {
     assert.equal(p.owner, owners[p.name]);
     assert.ok(byName.has(p.owner));
+    for (const o of p.alsoOwners ?? []) assert.ok(byName.has(o), `${p.name} 的 alsoOwners ${o} 不在對照表`);
     assert.ok(Array.isArray(p.globs) && p.globs.length > 0);
   }
   const allGlobs = map.protectedFiles.flatMap((p) => p.globs);
