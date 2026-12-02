@@ -72,3 +72,12 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 ### DottedSign API 文件
 
 查點點簽 API 規格一律用 `dottedsign-api` MCP server（已設定在 `.mcp.json`）：先 `search-endpoints` 或 `list-endpoints` 找目標，再用 `get-endpoint` 取得完整定義。不要憑記憶或舊文件寫 API 呼叫。`execute-request` 只用來查文件範例，不要帶真實 token 呼叫正式 API。
+
+### Skill 對照表
+
+主控選 skill、派工、檢查產出物前，先讀 `scripts/hooks/skill-flow/README.md`，再查 `scripts/hooks/skill-flow/skill-map.json`。對照表是唯一來源，這裡不複製它的內容。詞彙（主控、工作對話、子代理、工人、閘門等）的定義也在那份 README，不在 `GLOSSARY.md`。
+
+- 派工指令必須寫明 skill 名稱與 SKILL.md 位置，只給輸入：skill 名稱、票號、檔案位置、完成條件。做法由 skill 決定，派工指令不重寫。
+- 工人開工前必須先讀指定的 SKILL.md。
+- 開場內容出現 `[skill-flow 警告]` 時，主控必須在第一則回覆轉述給使用者。
+- 總開關 `enforce` 目前是 `false`：閘門與完成檢查只記錄，不擋下。README 的「尚未實作」列出還沒做的閘門。
