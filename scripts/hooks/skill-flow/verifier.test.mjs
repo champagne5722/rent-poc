@@ -14,9 +14,12 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-verifier-'))
 const issue = (number, over = {}) => ({ number, body: '', labels: [], parent: null, blockedBy: [], blocking: [], ...over });
 const specBody = SPEC_SECTIONS.map((s) => `## ${s}\n\n內容`).join('\n\n');
 const fakeFetch = (issues) => async (_repo, n) => issues.find((i) => i.number === n) ?? null;
-const mapFile = (enforce) => {
+const skillMdFile = path.join(tmp(), 'SKILL.md');
+fs.writeFileSync(skillMdFile, 'SKILL 全文');
+const mapFile = (enforce, skills) => {
   const f = path.join(tmp(), 'skill-map.json');
-  fs.writeFileSync(f, JSON.stringify({ enforce, skills: [] }));
+  const entries = skills ?? ['to-spec', 'to-tickets'].map((name) => ({ name, scenario: 's', artifact: 'a', triggers: [], skillMd: skillMdFile }));
+  fs.writeFileSync(f, JSON.stringify({ enforce, skills: entries }));
   return f;
 };
 const readJsonl = (file) => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -91,7 +94,7 @@ test('formatComment：缺項只列出，並聲明不修改產出物', () => {
   assert.match(formatComment({ skill: 'to-spec', ok: true, missing: [] }), /：通過$/);
 });
 
-function run(argv, { enforce, issues = [], stdin = null } = {}) {
+function run(argv, { enforce, issues = [], skills } = {}) {
   const logDir = tmp();
   const posted = [];
   const out = [];
@@ -99,11 +102,10 @@ function run(argv, { enforce, issues = [], stdin = null } = {}) {
   const origErr = process.stderr.write;
   process.stdout.write = (s) => (out.push(String(s)), true);
   process.stderr.write = () => true;
-  const env = { SKILL_FLOW_LOG_DIR: logDir, SKILL_FLOW_MAP: mapFile(enforce) };
+  const env = { SKILL_FLOW_LOG_DIR: logDir, SKILL_FLOW_MAP: mapFile(enforce, skills) };
   return main(argv, env, {
     fetchIssue: fakeFetch(issues),
     postComment: (repo, n, body) => posted.push({ repo, n, body }),
-    skillMdText: 'SKILL 全文',
   }).then(
     (code) => ({ code, posted, out: out.join(''), logDir }),
   ).finally(() => {
@@ -164,4 +166,23 @@ test('comment：skill 不在清單時拒絕，結束碼 2', async () => {
   const r = await run(['comment', '--skill', 'tdd', '--issue', '298', '--verdict-file', f], { enforce: false });
   assert.equal(r.code, 2);
   assert.equal(r.posted.length, 0);
+});
+
+test('prompt：SKILL.md 位置從對照表查（測試用的對照表指到暫存檔）', async () => {
+  const r = await run(['prompt', '--skill', 'to-tickets', '--issues', '9'], { enforce: false, issues: [issue(9, { parent: 1 })] });
+  assert.equal(r.code, 0);
+  assert.match(r.out, /SKILL 全文/);
+});
+
+test('prompt：對照表查不到該 skill 時結束碼 1 並留錯誤紀錄', async () => {
+  const r = await run(['prompt', '--skill', 'to-spec', '--issues', '9'], { enforce: false, issues: [issue(9)], skills: [] });
+  assert.equal(r.code, 1);
+  assert.match(readJsonl(path.join(r.logDir, 'errors.jsonl'))[0].message, /對照表沒有 to-spec/);
+});
+
+test('prompt：對照表指到的檔案不存在時結束碼 1 並留錯誤紀錄', async () => {
+  const skills = [{ name: 'to-spec', scenario: 's', artifact: 'a', triggers: [], skillMd: '/nonexistent/dir/SKILL.md' }];
+  const r = await run(['prompt', '--skill', 'to-spec', '--issues', '9'], { enforce: true, issues: [issue(9)], skills });
+  assert.equal(r.code, 1);
+  assert.match(readJsonl(path.join(r.logDir, 'errors.jsonl'))[0].message, /找不到 to-spec 的 SKILL\.md/);
 });

@@ -161,10 +161,18 @@ export function exitCodeFor({ ok }, map) {
   return !ok && isEnforced(map) ? 3 : 0;
 }
 
-/** 依 skill 名稱找 SKILL.md 全文。找不到時回傳 null。 */
-export function readSkillMd(skill, home = os.homedir()) {
-  const found = resolveSkillMd(`~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/${skill}/SKILL.md`, home);
-  return found.length === 0 ? null : fs.readFileSync(found[found.length - 1], 'utf8');
+/**
+ * 依對照表（skill-map.json，SKILL.md 位置的唯一來源）找 SKILL.md 全文。
+ * 對照表讀不到、查不到該 skill、或找不到檔案時丟出 Error。
+ */
+export function readSkillMd(skill, { mapPath = DEFAULT_MAP_PATH, home = os.homedir() } = {}) {
+  const { map, error } = loadMapChecked(mapPath);
+  if (!map) throw new Error(error);
+  const entry = map.skills.find((e) => e.name === skill);
+  if (!entry) throw new Error(`對照表沒有 ${skill}`);
+  const found = resolveSkillMd(entry.skillMd, home);
+  if (found.length === 0) throw new Error(`找不到 ${skill} 的 SKILL.md（樣式 ${entry.skillMd}）`);
+  return fs.readFileSync(found[found.length - 1], 'utf8');
 }
 
 /** 正式用的留言函式，透過 gh CLI。 */
@@ -177,9 +185,8 @@ export function postCommentWithGh(repo, number, body) {
  * 準備驗收：讀 SKILL.md 與產出物，組出輸入，並附上機械檢查結果。
  * 機械檢查沿用完成檢查表（completion-checks.mjs），它的輸入只有產出物編號，不含工人的報告。
  */
-export async function prepareVerification({ skill, issues, source = null, repo = DEFAULT_REPO, fetchIssue = fetchIssueWithGh, skillMdText }) {
-  const text = skillMdText ?? readSkillMd(skill);
-  if (text == null) throw new Error(`找不到 ${skill} 的 SKILL.md`);
+export async function prepareVerification({ skill, issues, source = null, repo = DEFAULT_REPO, fetchIssue = fetchIssueWithGh, skillMdText, mapPath = DEFAULT_MAP_PATH }) {
+  const text = skillMdText ?? readSkillMd(skill, { mapPath });
   const artifacts = [];
   for (const n of issues) {
     const issue = await fetchIssue(repo, n);
@@ -223,7 +230,7 @@ export async function main(argv, env = process.env, deps = {}) {
   const source = opts.source ? Number(opts.source) : null;
   try {
     if (cmd === 'prompt') {
-      const r = await prepareVerification({ skill, issues: numList(opts.issues ?? ''), source, repo, fetchIssue, skillMdText: deps.skillMdText });
+      const r = await prepareVerification({ skill, issues: numList(opts.issues ?? ''), source, repo, fetchIssue, mapPath });
       const note = r.mechanical.length > 0 ? `\n\n## 機械檢查（由程式從產出物算出，供參考）\n${r.mechanical.map((m) => `- ${m}`).join('\n')}` : '';
       process.stdout.write(`${r.prompt}${note}\n`);
       if (r.stripped.length > 0) process.stderr.write(`已剔除自我報告章節：${r.stripped.join('、')}\n`);
