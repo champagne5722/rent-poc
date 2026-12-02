@@ -10,7 +10,7 @@
 
 選你的身分，就能看到你在平台上能做的事。
 
-<table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>我是屋主</strong></td><td>想出租房子，不知從哪開始</td><td><a href="owner/README.md">README.md</a></td></tr><tr><td><strong>我是代管或包租業者</strong></td><td>想接屋主的委託或包租</td><td></td></tr><tr><td><strong>我是承租人</strong></td><td>收到簽約通知，想知道怎麼做</td><td></td></tr></tbody></table>
+<table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>我是屋主</strong></td><td>想出租房子，不知從哪開始</td><td><a href="owner/README.md">README.md</a></td></tr><tr><td><strong>我是代管或包租業者</strong></td><td>想接屋主的委託或包租</td><td></td></tr><tr><td><strong>我是承租人</strong></td><td>收到簽約通知，想知道怎麼做</td><td><a href="tenant/README.md">README.md</a></td></tr></tbody></table>
 
 ## 相關文章
 
