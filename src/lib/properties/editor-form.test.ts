@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { propertyGroup, registration } from '@/components/registration/registration-fixtures';
 import type { EquipmentItem } from '@/lib/types';
-import { buildPropertyPayload, propertyEditorMode, SAVE_FAILED_MESSAGE, saveErrorMessage, showsEquipmentField } from './editor-form';
+import { buildPropertyPayload, propertyEditorMode, SAVE_FAILED_MESSAGE, saveErrorMessage } from './editor-form';
 
 // 物件登錄與編輯表單的模式與送出內容（MIL-222 畫面段）。
 
@@ -26,11 +26,6 @@ describe('propertyEditorMode', () => {
   });
   it('已成立物件的單位是 property', () => {
     expect(propertyEditorMode(propertyGroup('P1', 'property').units[0])).toBe('property');
-  });
-  it('只有 property 顯示設備欄位', () => {
-    expect(showsEquipmentField('new')).toBe(false);
-    expect(showsEquipmentField('registration')).toBe(false);
-    expect(showsEquipmentField('property')).toBe(true);
   });
 });
 

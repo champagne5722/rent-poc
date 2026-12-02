@@ -19,7 +19,7 @@ import styles from './PropertyNewPage.module.css';
 // 自己已登錄過同一個建號時，導到既有的那一筆。去向與訊息由 registerOutcome 決定。
 // 設備與分租單位、照片一樣，物件成立後才能使用：登錄時只放一行說明，送出的設備是空陣列（MIL-222）。
 
-// 與 PropertyEditorModal 的登錄模式相同：預設型態是整層住家
+// 預設型態是整層住家
 const INITIAL_VALUES = { type: '整層住家' };
 
 function PropertyNewPageBody() {
@@ -51,6 +51,9 @@ function PropertyNewPageBody() {
         return;
       }
       // 回應沒有 id：留在這一頁，不清空欄位，使用者能再送一次
+      message.error(saveErrorMessage(null));
+    } catch {
+      // 網路錯誤：fetch 拋錯時也要告訴使用者，欄位內容保留
       message.error(saveErrorMessage(null));
     } finally {
       setSaving(false);

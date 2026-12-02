@@ -85,8 +85,9 @@ describe('殼層導覽定義', () => {
     expect(resolveNavKey(CREATE_CONTRACT_HREF)).toBe('properties');
   });
 
-  it('登錄物件頁屬於物件一級頁面，側邊選單高亮「物件」（#273）', () => {
+  it('登錄物件頁屬於物件一級頁面，側邊選單高亮「物件」，頂部列左側顯示「物件」（#273）', () => {
     expect(resolveNavKey('/properties/new')).toBe('properties');
+    expect(resolveRegionName('/properties/new')).toBe('物件');
   });
 
   it('建約 wizard 與草稿續編屬於合約一級頁面', () => {

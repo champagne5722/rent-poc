@@ -23,11 +23,6 @@ export function propertyEditorMode(editing: PropertyEditing): PropertyEditorMode
   return 'stage' in editing && editing.stage === 'registration' ? 'registration' : 'property';
 }
 
-/** 只有編輯已成立的物件才顯示設備欄位。 */
-export function showsEquipmentField(mode: PropertyEditorMode): boolean {
-  return mode === 'property';
-}
-
 /** 送給 `POST /api/properties` 或 `PUT /api/properties/[id]` 的內容。只有登錄時送建號，修改物件或申請不動建號。 */
 export function buildPropertyPayload(editing: PropertyEditing, values: Record<string, unknown>): Record<string, unknown> {
   const mode = propertyEditorMode(editing);
