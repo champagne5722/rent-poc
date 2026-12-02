@@ -1,7 +1,10 @@
 // 緊急出口 [skip-flow]（#312）。規格是 #298。
 // 偵測：UserPromptSubmit hook。只有使用者親自送出的提示（hook_event_name 是 UserPromptSubmit，
-// 欄位 prompt）含 [skip-flow] 時，才寫一筆放行授權。模型自己寫的文字、工具輸入與輸出、檔案內容、
-// 子代理的回報都不是 UserPromptSubmit 事件，不會產生授權。
+// 欄位 prompt）含 [skip-flow] 時，才寫一筆放行授權。模型自己寫的文字、工具輸入與輸出、檔案內容
+// 都不是 UserPromptSubmit 事件，不會產生授權。
+// 例外（#447）：子代理的回報、其他對話的訊息與背景工作的通知，送達時也是沒有 agent_id 的
+// UserPromptSubmit，欄位與使用者輸入相同。這時改用訊息固定的包裝標記判斷（isRelayedMessage），
+// 判為轉送就不授權、不讓既有授權失效，只留一筆 skip-flow-ignored 紀錄。
 // 消耗：閘門要擋下或警告時，呼叫 consumeSkipFlow。有未消耗的授權就放行該次操作並記錄，授權用掉即失效。
 // 授權在使用者送出下一則提示時也失效。授權只給沒有 agent_id 的事件（子代理的操作不消耗）。
 // 紀錄放在 <session_id>.skip-flow.jsonl，不記提示全文。統計見 skip-flow-stats.mjs。
@@ -27,6 +30,23 @@ export function hasMarker(prompt) {
 /** 只有使用者親自送出的提示事件算數。 */
 export const isUserPromptEvent = (event) =>
   Boolean(event) && event.hook_event_name === 'UserPromptSubmit' && typeof event.prompt === 'string' && !event.agent_id;
+
+/**
+ * 提示是否是轉送的訊息（子代理回報、其他對話的訊息、背景工作通知）。
+ * 事件欄位分辨不出來，所以看包裝標記。反引號包住的不算，讓使用者能討論這些名稱。
+ * 限制：包裝標記改版後，判斷會失效，要更新這份清單。
+ */
+const RELAY_PATTERNS = [
+  /^\s*Another Claude session sent a message/i,
+  /^\s*\[SYSTEM NOTIFICATION/i,
+  /^\s*<system-reminder>/i,
+  /<(agent-message|cross-session-message|task-notification)[\s>]/i,
+];
+export function isRelayedMessage(prompt) {
+  if (typeof prompt !== 'string') return false;
+  const stripped = prompt.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
+  return RELAY_PATTERNS.some((re) => re.test(stripped));
+}
 
 function readRecords(file) {
   try {
@@ -60,11 +80,17 @@ export function activeGrant(logDir, sessionId) {
 
 /**
  * 處理一則使用者提示。含標記時寫授權。不含標記時，若有未消耗的授權就寫一筆取代紀錄。
- * 回傳 'granted'、'reset' 或 'none'。
+ * 回傳 'granted'、'reset'、'ignored'（轉送的訊息含標記）或 'none'。
  */
 export function handlePrompt(logDir, event) {
   if (!isUserPromptEvent(event)) return 'none';
   const file = skipFlowLogPath(logDir, event.session_id);
+  if (isRelayedMessage(event.prompt)) {
+    // 轉送的訊息：不授權，也不讓使用者先前沒用掉的授權失效
+    if (!hasMarker(event.prompt)) return 'none';
+    appendRecord(file, { ...baseRecord('skip-flow-ignored', event), reason: 'relayed-message', prompt_chars: event.prompt.length });
+    return 'ignored';
+  }
   const open = activeGrant(logDir, event.session_id);
   if (open) appendRecord(file, { ...baseRecord('skip-flow-reset', event), grant_id: open.id });
   if (!hasMarker(event.prompt)) return open ? 'reset' : 'none';
