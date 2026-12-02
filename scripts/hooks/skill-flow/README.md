@@ -145,6 +145,17 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 圖的來源檔或匯出檔（對照表 `protectedFiles` 中由 `diagram-design` 負責的樣式）被 Edit 或 Write 修改前，必須載入 `diagram-design`。成品或解釋內容用到圖，必須用 `diagram-design`。`eli5` 與它互補。
 - 載入以發出者自己為準，子代理不能借主控的載入。`enforce` 是 `false` 時只記錄。
 
+### 閘門在真實工作方式下的判斷（#372）
+
+- 載入紀錄跨資料夾：產出物閘門與檢查點閘門查載入時，先查 hook 執行處的資料夾，再查主要工作目錄的資料夾（`sharedLogDirs`，在 worktree 內才有第二個）。載入仍以發出者自己為準：同一個 `agent_id`（主控沒有 `agent_id`），子代理不能借主控的載入。
+- 一個 Bash 指令切成陳述（`command-ops.mjs`）：以分號、`&`、`|`、換行、括號與 `$(` 為界，引號內、反斜線之後與 heredoc 內文不切。`cd`、變數指定與 heredoc 之後的操作都找得到。
+- 每個受檢查的操作（留言、關票、開 PR、建 issue）各檢查一次，各留一筆判斷紀錄，包括放行的（`reason` 是 `loaded`）。紀錄有 `op_index` 與 `op_count`。指令裡沒有受檢查的操作時不記。指令有任一操作被擋下，整個指令被擋下。
+- 內文用檔案傳入（`--body-file`）時，程式讀該檔案判斷階段標記。相對路徑以指令內最近的 `cd` 為準。同一個指令先用 heredoc 寫檔再傳入時，用 heredoc 的內容。內文是變數或檔案讀不到時放行，留 `body-unreadable`。
+- 載入紀錄讀不到（檔案存在但讀取失敗）時放行，留 `load-log-unreadable`。檔案不存在算沒載入。
+- 程式出錯、讀不到對照表時放行，留 `errors.jsonl`。
+- CI 的受保護檔案檢查用 `git archive` 從 PR 的 base（`dev`）取 `scripts/hooks/skill-flow`，執行 base 的檢查程式與對照表，不用 PR 分支的版本。base 取不到時失敗，不退回 PR 的版本。輸出會寫「PR 修改了檢查程式：是或否」。限制：PR 仍能修改 workflow 檔本身，要防住需要分支保護或 CODEOWNERS。
+- 測試 `gate-fixes.test.mjs` 在 `enforce` 是 `true` 的條件下證明三條主控路徑放行（載入 `to-tickets` 後建 issue、載入四個 skill 之一後關票、照派工範本寫的派工指令），也證明反例被擋下。
+
 ### 由程式交付 SKILL.md 全文（#319）
 
 工人啟動時，`mark-worker.mjs`（SubagentStart）綁定指派後，呼叫 `skill-deliver.mjs`，用 `hookSpecificOutput.additionalContext` 把派工指令寫的 skill 的 SKILL.md 全文交給工人。

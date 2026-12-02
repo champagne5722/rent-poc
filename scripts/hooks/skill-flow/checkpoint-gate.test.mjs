@@ -228,8 +228,15 @@ test('腳本：enforce=false，同樣情況結束碼 0，只留一筆 warn 紀�
   assert.equal(decisions(r.logDir)[0].action, 'warn');
 });
 
-test('腳本：已載入放行，不寫判斷紀錄', () => {
+test('腳本：已載入放行，仍留一筆 allow 紀錄（#372：每個受檢查的操作都有紀錄）', () => {
   const r = runGate({ enforce: true, skills: ['pr'], event: bash('gh pr create') });
+  assert.equal(r.status, 0);
+  const recs = decisions(r.logDir);
+  assert.equal(recs.length, 1);
+  assert.deepEqual([recs[0].checkpoint, recs[0].action, recs[0].reason], ['pr', 'allow', 'loaded']);
+});
+test('腳本：其他指令不寫判斷紀錄', () => {
+  const r = runGate({ enforce: true, event: bash('npm test') });
   assert.equal(r.status, 0);
   assert.ok(!fs.existsSync(path.join(r.logDir, 's1.decisions.jsonl')));
 });
