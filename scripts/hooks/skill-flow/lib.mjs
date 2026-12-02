@@ -87,15 +87,78 @@ export function criteriaBlock(map, name) {
   return [`判準（${name}）：`, ...criteria.map((c) => `- ${c}`)].join('\n');
 }
 
-/** 把對照表整理成要回傳給呼叫端的文字。 */
-export function describeMap(map, home = os.homedir()) {
-  return map.skills
+export const TEMPLATE_PATH = 'scripts/hooks/skill-flow/dispatch-template.md';
+export const MAP_PATH_HINT = 'scripts/hooks/skill-flow/skill-map.json';
+export const NONE_HINT = '確實不需要 skill 時，寫「skill：none，理由」。';
+/** 擋下訊息的字元上限（#385）。 */
+export const MESSAGE_MAX = 1500;
+
+/** 對照表所有 skill 的名稱，用頓號分隔。只有名稱，不含情境、產出物與位置。 */
+export const skillNames = (map) => (map?.skills ?? []).map((e) => e.name).join('、');
+
+function editDistance(a, b) {
+  const row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    let prev = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const tmp = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return row[b.length];
+}
+
+/** 與輸入最接近的 skill 名稱（編輯距離，包含關係優先），最多 limit 個。 */
+export function closestSkillNames(map, input, limit = 3) {
+  const q = String(input ?? '').toLowerCase();
+  return (map?.skills ?? [])
     .map((e) => {
-      const found = resolveSkillMd(e.skillMd, home);
-      const where = found.length > 0 ? found[found.length - 1] : `找不到（樣式：${e.skillMd}）`;
-      return `- skill：${e.name}\n  情境：${e.scenario}\n  負責的產出物：${e.artifact || '無'}\n  SKILL.md：${where}`;
+      const n = e.name.toLowerCase();
+      const contained = q && (n.includes(q) || q.includes(n));
+      return { name: e.name, score: contained ? 0 : editDistance(q, n) };
     })
-    .join('\n');
+    .sort((x, y) => x.score - y.score)
+    .slice(0, limit)
+    .map((x) => x.name);
+}
+
+/** 縮到上限以內。超過時，從最後面的行開始整行刪除，保留前面的行。 */
+export function capMessage(lines, max = MESSAGE_MAX) {
+  const kept = [...lines].filter(Boolean);
+  while (kept.join('\n').length > max && kept.length > 1) kept.pop();
+  const text = kept.join('\n');
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** 某個 skill 的說明：名稱、SKILL.md 位置、判準。 */
+export function skillBlock(map, name, home = os.homedir()) {
+  const entry = map?.skills?.find((e) => e.name === name);
+  if (!entry) return [];
+  const found = resolveSkillMd(entry.skillMd, home);
+  const where = found.length > 0 ? found[found.length - 1] : `找不到（樣式：${entry.skillMd}）`;
+  return [`skill：${entry.name}`, `SKILL.md：${where}`, criteriaBlock(map, entry.name)].filter(Boolean);
+}
+
+/**
+ * 擋下訊息的組合（#385）。只放修正這一次派工需要的內容。
+ * head：說明缺什麼的行。skill：比對到的 skill 名稱。
+ * 有 skill 時列 skill 的名稱、位置與判準。沒有時列所有 skill 的名稱，並指向對照表。
+ * 最後固定放範本位置與 none 的寫法。判準放在最後，超過 1,500 字元時先被刪掉。
+ */
+export function dispatchMessage(map, { head, skill = null, input = null, listNames = false, home = os.homedir() }) {
+  const known = skill && map?.skills?.some((e) => e.name === skill);
+  const block = known ? skillBlock(map, skill, home) : [];
+  const criteria = block.filter((l) => l.startsWith('判準（'));
+  const lines = [...head];
+  lines.push(...block.filter((l) => !l.startsWith('判準（')));
+  if (listNames) {
+    if (input) lines.push(`最接近：${closestSkillNames(map, input).join('、')}`);
+    lines.push(`所有 skill 的名稱：${skillNames(map)}`, `名稱、情境與 SKILL.md 位置查對照表：${MAP_PATH_HINT}`);
+  }
+  lines.push(`範本在 ${TEMPLATE_PATH}。${NONE_HINT}`, ...criteria);
+  return capMessage(lines);
 }
 
 /**
@@ -118,12 +181,11 @@ export function decideDispatch(event, map, { home = os.homedir() } = {}) {
         action: level,
         reason: 'skill-md-not-found',
         skill: entry.name,
-        message: [
-          `派工被擋下：對照表要求用 ${entry.name}，但找不到它的 SKILL.md（樣式 ${entry.skillMd}）。`,
-          '不要派工。請把這件事回報給主控，確認外掛是否已安裝。',
-          '對照表：',
-          describeMap(map, home),
-        ].join('\n'),
+        message: dispatchMessage(map, {
+          head: [`派工被擋下：對照表要求用 ${entry.name}，但找不到它的 SKILL.md（樣式 ${entry.skillMd}）。`, '不要派工。請把這件事回報給主控，確認外掛是否已安裝。'],
+          skill: entry.name,
+          home,
+        }),
       };
     }
     const nameOk = new RegExp(`(^|[^A-Za-z0-9-])${escapeRegex(entry.name)}($|[^A-Za-z0-9-])`).test(prompt);
@@ -133,14 +195,15 @@ export function decideDispatch(event, map, { home = os.homedir() } = {}) {
       action: level,
       reason: 'missing-skill',
       skill: entry.name,
-      message: [
-        `派工被擋下：這個派工屬於「${entry.scenario}」，指令必須同時寫明 skill 名稱「${entry.name}」與它的 SKILL.md 位置。`,
-        `缺少：${[nameOk ? null : 'skill 名稱', pathOk ? null : 'SKILL.md 位置'].filter(Boolean).join('、')}。`,
-        '派工指令只給輸入：skill 名稱、SKILL.md 位置、票號、完成條件。不要重寫做法。工人必須先讀那份 SKILL.md。',
-        criteriaBlock(map, entry.name),
-        '對照表：',
-        describeMap(map, home),
-      ].filter(Boolean).join('\n'),
+      message: dispatchMessage(map, {
+        head: [
+          `派工被擋下：這個派工屬於「${entry.scenario}」，指令必須同時寫明 skill 名稱「${entry.name}」與它的 SKILL.md 位置。`,
+          `缺少：${[nameOk ? null : 'skill 名稱', pathOk ? null : 'SKILL.md 位置'].filter(Boolean).join('、')}。`,
+          '派工指令只給輸入：skill 名稱、SKILL.md 位置、票號、完成條件。不要重寫做法。工人必須先讀那份 SKILL.md。',
+        ],
+        skill: entry.name,
+        home,
+      }),
     };
   }
   return { action: 'allow' };
