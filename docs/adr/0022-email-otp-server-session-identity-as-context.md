@@ -6,6 +6,8 @@ status: accepted
 
 **2026-12-02 更新（#348）：** 決議 5 中「平台營運者是平台組織的成員，不另設角色」一項，以及決議 6 與決議 7 中的平台營運者部分，已被 [ADR-0091](0091-operator-accounts-separate-from-user-accounts-ops-side-department-role-permissions.md) 取代。Consequences 的「平台營運者帳號由 migration 或環境變數建立，沒有自助註冊」一項也改成 ADR-0091 決議 6。平台營運者的帳號與使用者的帳號分開，不再是可切換的身分。其餘決議仍有效，原文保留，被取代的段落在原處標註。
 
+**2026-12-03 更新（#345）：** 決議 4 的組織種類已由 [ADR-0093](0093-titleholders-users-holdings-separate-org-three-forms-manager-is-a-capability.md) 修訂。`orgs.kind` 的 `owner` 與 `practice` 兩個值，改成個人、家族、法人三種型態，加上通過經理人核對後取得的管理方能力。決議 5 的三種組織角色與決議 6 的身分切換不變。
+
 現有系統沒有登入，打開即是出租人視角。P0-01、P0-02 要求帳號一律是自然人，一個帳號得屬於多個組織，被移出組織後下一個請求就拒絕。決議：屋主、經理人、承租人與平台營運者用同一套 email OTP 登入，session 存在資料庫，cookie 只放隨機 token。帳號在當下操作所用的脈絡稱為身分，由使用者切換，`requestContext()` 把它轉成 A 線的 `withTx` 脈絡。
 
 本決議延伸 ADR-0012 決議 5 的「登入」入口，以及 A 線 spec MIL-78 的 `requestContext()`。A 線過渡期回傳環境變數指定的預設組織，C 線只換這個函式的實作。
