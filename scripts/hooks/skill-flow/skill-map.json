@@ -1,0 +1,12 @@
+{
+  "enforce": false,
+  "skills": [
+    {
+      "name": "to-tickets",
+      "scenario": "把已定案的 spec 拆成可獨立實作的票",
+      "artifact": "子 issue 加原生阻擋關係",
+      "triggers": ["to-tickets", "拆票", "拆成.{0,4}票", "子 issue"],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/to-tickets/SKILL.md"
+    }
+  ]
+}
