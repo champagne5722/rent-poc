@@ -20,6 +20,12 @@
   * [請業者代辦申請](owner/proxy.md)
   * [處理出租後的點交、修繕與退租](owner/after-letting.md)
 
+## 我是承租人
+
+* [我是承租人](tenant/README.md)
+  * [簽署租賃合約](tenant/signing.md)
+  * [處理入住、報修與退租](tenant/tenancy.md)
+
 ## 物件
 
 * [登錄物件](property/register.md)
