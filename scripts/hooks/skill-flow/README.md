@@ -21,6 +21,8 @@
 - 派工指令必須寫明 skill 名稱與 SKILL.md 位置。指令只給輸入：skill 名稱、票號、檔案位置、完成條件。
 - 不要在派工指令裡重寫 skill 的做法。
 - 對話開始時收到 `[skill-flow 警告]`，必須在第一則回覆轉述給使用者。
+- 交接文件提到未合併的 PR 時，必須寫分支名稱、最新 commit 的編號與 CI 狀態。這三項會過期，所以寫下時間。
+- 接手時，先用 `gh` 讀回交接文件提到的每個 PR 與票的狀態，以 GitHub 為準，再決定是否派工。
 
 工人：
 
@@ -68,7 +70,7 @@
 - `enforce`：總開關。
 - `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`、`criteria`（判準，見下一節）。
 - `artifacts`：每種產出物與它負責的 skill（`owner`）。
-- `protectedFiles`：受保護的檔案清單與各自的負責 skill。commit 前檢查（`protected-gate.mjs`）與 CI 的受保護檔案檢查讀它。
+- `protectedFiles`：受保護的檔案清單與各自的負責 skill（`owner`，選填的 `alsoOwners` 是同樣可以負責的 skill，載入任一個即可）。commit 前檢查（`protected-gate.mjs`）與 CI 的受保護檔案檢查讀它。機制自己的關鍵檔案也在清單內（#391）：`AGENTS.md`（`writing-for-agents`）、CI 的 skill-flow workflow 檔與對照表（`implement` 或 `implement-spec`）。沒載入負責的 skill 就 commit 這些檔案，commit 前檢查擋下；使用者的 `[skip-flow]` 仍然放行。限制：CI 擋不住 PR 修改 workflow 檔本身，因為檢查由 workflow 檔執行；只有本機的 commit 前檢查擋得住。
 - `checkpoints`：檢查點閘門的設定（階段標記、關票、開 PR、圖）。
 
 `skillMd` 用樣式，`*` 代表單一層目錄名稱。外掛升版時不必改對照表。新增或改名 skill 時只改對照表。
@@ -84,6 +86,8 @@
 | 其餘的定案（不涉及領域用詞） | `grilling` | `grill-with-docs` |
 | 成品或解釋內容要用到圖 | `diagram-design` | 只選 `eli5` |
 | 圖要外行人看得懂 | `eli5` 與 `diagram-design` 都選 | 只選其中一個 |
+| 只要圖，沒有要求給外行人看；圖是成品的一部分，讀者不熟該領域不算要求（#393） | 只選 `diagram-design` | `eli5` |
+| 決策已經定案：使用者說已定案，或需求只是文件的寫法規則，不改產品行為、不涉及新詞（#393） | `to-spec` | `grilling`、`grill-with-docs` |
 | 立完 `wayfinder` 地圖之後 | `to-spec` | `to-tickets` |
 
 判準只在對照表寫一次，這張表是摘要。兩者不一致時，以 `skill-map.json` 為準。
