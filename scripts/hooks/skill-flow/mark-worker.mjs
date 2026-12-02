@@ -6,12 +6,35 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { markWorker } from './artifact-gate-lib.mjs';
-import { bindAssignment } from './dispatch-rules.mjs';
-import { appendRecord, baseRecord, defaultLogDir, logError, readStdinJson } from './lib.mjs';
+import { bindAssignment, findAssignment } from './dispatch-rules.mjs';
+import { appendRecord, baseRecord, defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
+import { buildDelivery, recordDelivery } from './skill-deliver.mjs';
 
 const HOOK = 'mark-worker';
 
-export async function main(env = process.env, argv = process.argv.slice(2)) {
+/**
+ * 把指派的 SKILL.md 全文注入工人（#319）。不受 enforce 控制，因為不擋下任何操作。
+ * 出錯一律只記錄，不輸出任何內容，工人照派工指令自己讀。
+ */
+function deliverSkills(env, event, out) {
+  try {
+    const logDir = defaultLogDir(env);
+    const a = findAssignment(logDir, { agentId: event.agent_id });
+    if (!a || !a.skills || a.skills.length === 0) return;
+    const { map, error } = loadMapChecked(env.SKILL_FLOW_MAP || undefined);
+    if (!map) {
+      logError(env, 'skill-deliver', event, error);
+      return;
+    }
+    const { context, results } = buildDelivery({ skills: a.skills, map, home: env.SKILL_FLOW_HOME || undefined, root: env.SKILL_FLOW_ROOT || undefined });
+    recordDelivery(logDir, event, results);
+    if (context) out.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: context } })}\n`);
+  } catch (e) {
+    logError(env, 'skill-deliver', event, e);
+  }
+}
+
+export async function main(env = process.env, argv = process.argv.slice(2), out = process.stdout) {
   let event = null;
   try {
     const flag = (name) => {
@@ -46,6 +69,7 @@ export async function main(env = process.env, argv = process.argv.slice(2)) {
     bindAssignment(defaultLogDir(env), { agentId: event.agent_id, sessionId: event.session_id });
     // 記 SubagentStart 事件有哪些欄位（只記欄位名稱，不記內容），用來判斷能不能依欄位比對派工（#330）。
     appendRecord(path.join(defaultLogDir(env), 'subagent-starts.jsonl'), baseRecord('subagent-start', event));
+    deliverSkills(env, event, out);
   } catch (e) {
     logError(env, HOOK, event, e);
   }
