@@ -134,6 +134,15 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 限制：指派與工人依先後順序綁定（見上一節）。同時派多個工人且啟動順序與派工順序不同時，全文可能交給錯的工人。
 - 選用 SubagentStart 注入，沒有改寫派工指令的 `prompt`。原因：文件明載 SubagentStart 能注入 `additionalContext`，而 PreToolUse 的 `updatedInput` 改寫 Agent 工具的 `prompt`，文件沒有說明，也沒有真實資料。
 
+### 包裝 skill（#306）
+
+`wayfinder` 與 `grill-with-docs` 在外掛裡設了不讓模型自動呼叫的旗標，主控用 Skill 工具叫不到。專案在 `.claude/skills/` 放同名的包裝 skill，不設旗標，也不複製原檔內文。
+
+- 對照表的 `wrapperMd` 欄位寫包裝檔位置，`skillMd` 仍是外掛原檔的樣式（不含版本號）。
+- 包裝檔不帶權限設定，也不在載入時執行指令。它要求先用 Glob 找到原檔並用 Read 讀全文，多個版本並存時讀最新的一份。讀取會記進載入紀錄。
+- 原檔找不到時，必須停下回報，不憑記憶做。開場檢查（`session-start-check.mjs`）也檢查包裝檔與原檔。
+- 用 Skill 工具載入包裝 skill，或讀包裝檔，都算載入了它包的 skill（`wayfinder`、`grill-with-docs`），閘門照常判斷。
+
 ### 紀錄與出錯時的行為
 
 - 載入紀錄放在 `.claude/skill-flow-loads/`，每個對話一份 `<session_id>.jsonl`。判斷紀錄在同一個資料夾，檔名是 `<session_id>.decisions.jsonl`。這個資料夾已列入 `.gitignore`。
@@ -157,7 +166,6 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 - #303：產出物閘門（建 issue 前檢查）與角色標記。
 - #305：派工規則（`none` 加理由、名稱不在表、票號、起點規則）。
-- #306：包裝 skill（`wayfinder`、`grill-with-docs`）。
 - #308：完成檢查表補齊 `wayfinder`、`implement`、`pr`、`retro`。
 - #309：驗收者。
 - #310：受保護檔案的 commit 前檢查，加載入紀錄與放行紀錄的格式。
