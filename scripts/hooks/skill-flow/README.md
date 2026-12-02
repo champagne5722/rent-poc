@@ -215,7 +215,10 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 ### 緊急出口 `[skip-flow]`
 
-- 只有使用者親自送出的提示算數。程式用事件 `UserPromptSubmit` 的 `prompt` 欄位判斷。模型寫的文字、工具輸入與輸出、檔案內容、子代理的回報都是別的事件，含這個標記也不放行。
+- 只有使用者親自送出的提示算數。程式用事件 `UserPromptSubmit` 的 `prompt` 欄位判斷。模型寫的文字、工具輸入與輸出、檔案內容都是別的事件，含這個標記也不放行。
+- 子代理的回報、其他對話的訊息與背景工作的通知，送達時也是沒有 `agent_id` 的 `UserPromptSubmit`。真實事件的欄位與使用者親自輸入時完全相同：`cwd`、`hook_event_name`、`permission_mode`、`prompt`、`prompt_id`、`scratchpad_dir`、`session_id`、`session_title`、`transcript_path`。欄位分辨不出來，所以程式再看 `prompt` 的包裝標記：開頭是 `Another Claude session sent a message`、`[SYSTEM NOTIFICATION` 或 `<system-reminder>`，或任何位置有 `<agent-message`、`<cross-session-message`、`<task-notification` 標籤，就判為轉送的訊息。
+- 判為轉送的訊息含標記時，不寫授權，在 `.skip-flow.jsonl` 留一筆 `skip-flow-ignored`（原因 `relayed-message`）。這類訊息也不會讓使用者先前沒用掉的授權失效。
+- 限制：這個判斷靠包裝標記。標記改版時判斷會失效，出現未辨識的包裝時必須更新 `skip-flow.mjs` 的 `RELAY_PATTERNS`。使用者自己貼上這些標記時，程式不授權，使用者必須重新輸入。hook 實際收到的 `prompt` 內容是否與主控看到的包裝相同，沒有取得提示內容佐證，只有上面的欄位紀錄。
 - 反引號包住的 `[skip-flow]` 不算，方便使用者在說明文字裡討論這個標記。
 - 授權放行「下一個被擋下或警告的操作」，用掉就失效。使用者送出下一則提示時，沒用掉的授權也失效。
 - 子代理的操作（事件有 `agent_id`）不消耗授權。工作對話是獨立的對話，使用者在那個對話寫標記。

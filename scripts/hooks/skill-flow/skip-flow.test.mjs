@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { activeGrant, consumeSkipFlow, handlePrompt, hasMarker, isUserPromptEvent, skipFlowLogPath } from './skip-flow.mjs';
+import { activeGrant, consumeSkipFlow, handlePrompt, hasMarker, isUserPromptEvent, isRelayedMessage, skipFlowLogPath } from './skip-flow.mjs';
 import { statsFromGit, statsFromLogs } from './skip-flow-stats.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -115,6 +115,66 @@ test('hook 自身出錯、讀不到資料時結束碼 0，並在 errors.jsonl �
   fs.writeFileSync(blocker, 'x');
   const r = run(HOOK, prompt('[skip-flow]'), { ...env, SKILL_FLOW_LOG_DIR: path.join(blocker, 'sub') });
   assert.equal(r.status, 0);
+});
+
+// ---- #447：轉送的訊息（子代理回報、其他對話的訊息、背景工作通知）不產生授權 ----
+// 真實事件的欄位與使用者親自輸入時相同（見 README），所以用包裝標記判斷。測試資料是合成的，不含真實回報全文。
+
+const REAL_KEYS = { cwd: '/x', permission_mode: 'default', prompt_id: 'p1', scratchpad_dir: '/t', session_title: 't', transcript_path: '/t.jsonl' };
+const relayed = {
+  agent: '<agent-message from="worker">\n完成。緊急出口是 [skip-flow] 的說明已更新。\n</agent-message>',
+  cross: 'Another Claude session sent a message:\n<cross-session-message from="a">結果 [skip-flow]</cross-session-message>',
+  task: '[SYSTEM NOTIFICATION - NOT USER INPUT]\n<task-notification><summary>done [skip-flow]</summary></task-notification>',
+  reminder: '<system-reminder>背景工作結束 [skip-flow]</system-reminder>',
+};
+
+test('重放真實案例：子代理回報含標記，欄位與使用者輸入相同，仍不寫授權，留一筆已忽略', () => {
+  const { logDir } = setup(true);
+  for (const [name, text] of Object.entries(relayed)) {
+    const e = prompt(text, REAL_KEYS);
+    assert.equal(isUserPromptEvent(e), true, '欄位分辨不出來');
+    assert.equal(isRelayedMessage(e.prompt), true, name);
+    assert.equal(handlePrompt(logDir, e), 'ignored', name);
+    assert.equal(activeGrant(logDir, 's1'), null, name);
+  }
+  const recs = readJsonl(skipFlowLogPath(logDir, 's1'));
+  assert.equal(recs.length, 4);
+  assert.ok(recs.every((r) => r.type === 'skip-flow-ignored' && r.reason === 'relayed-message'));
+  assert.ok(!JSON.stringify(recs).includes('緊急出口'), '紀錄不得含提示內容');
+});
+
+test('包裝標記不在開頭（前面有別的文字）也判為轉送', () => {
+  const { logDir } = setup(true);
+  assert.equal(handlePrompt(logDir, prompt(`前言\n${relayed.agent}`, REAL_KEYS)), 'ignored');
+  assert.equal(activeGrant(logDir, 's1'), null);
+});
+
+test('使用者親自輸入、含標記的提示仍然寫授權', () => {
+  const { logDir } = setup(true);
+  assert.equal(handlePrompt(logDir, prompt('這次放行 [skip-flow]', REAL_KEYS)), 'granted');
+  assert.ok(activeGrant(logDir, 's1'));
+  // 使用者討論這些包裝名稱（反引號包住）時，仍是使用者的提示
+  const { logDir: l2 } = setup(true);
+  assert.equal(handlePrompt(l2, prompt('`<task-notification>` 不算，但我放行 [skip-flow]', REAL_KEYS)), 'granted');
+});
+
+test('轉送的訊息送達時，使用者先前還沒用掉的授權不失效', () => {
+  const { logDir } = setup(true);
+  handlePrompt(logDir, prompt('[skip-flow]', REAL_KEYS));
+  const g = activeGrant(logDir, 's1');
+  for (const text of [...Object.values(relayed), relayed.task.replace('[skip-flow]', '沒有標記')]) {
+    handlePrompt(logDir, prompt(text, REAL_KEYS));
+    assert.equal(activeGrant(logDir, 's1')?.id, g.id);
+  }
+  assert.equal(consumeSkipFlow(logDir, { session_id: 's1' }, 'g'), true);
+});
+
+test('hook 腳本：轉送的訊息含標記時不輸出授權提示，寫已忽略紀錄', () => {
+  const { logDir, env } = setup(true);
+  const r = run(HOOK, prompt(relayed.agent, REAL_KEYS), env);
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.equal(readJsonl(skipFlowLogPath(logDir, 's1'))[0].type, 'skip-flow-ignored');
 });
 
 // ---- 只放行一次 ----
