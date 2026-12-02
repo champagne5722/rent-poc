@@ -5,6 +5,11 @@ h2.groupTitle {
   margin: 0;
 }
 
+/* 小標題在欄位群組裡面時，與之後的欄位拉開 md 的距離（例如「建號」） */
+h2.groupTitle.spaced {
+  margin-block-end: var(--space-md);
+}
+
 /* 欄位區限制寬度並靠左：寬度同建約精靈的內容寬度（WizardFrame），卡片本身維持全寬 */
 .fields {
   max-width: calc(var(--space-xxl) * 20);

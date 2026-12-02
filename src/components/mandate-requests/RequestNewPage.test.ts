@@ -19,7 +19,7 @@ const LINK_EXPIRY = '連結 7 天後失效。';
 const DRAFT_HINT = '屋主確認前，這些資料不算登錄，不佔建號，別人查不到。7 天後連同連結一起失效。';
 const TRANSCRIPT_NOTICE = '業者代傳謄本不代表屋主同意個資告知。屋主確認代填資料並同意後，平台才把謄本轉成屋主的謄本送核對。';
 const NO_MAIL = '平台不寄信給屋主。請自己把連結或 QR code 交給屋主。';
-const LEAVE_PAGE = '離開這一頁後不能再顯示連結';
+const LEAVE_PAGE = '離開這一頁後不能再顯示連結，需要時重新產生';
 
 function Harness(props: { withDraft: boolean; withTranscript: boolean; error: string | null }) {
   const [form] = Form.useForm<FormValues>();
@@ -77,6 +77,13 @@ describe('狀態一：沒有勾選', () => {
     ]);
   });
 
+  it('申請種類的單選群組用上方的小標題當名稱', () => {
+    const id = html.match(/<h2 id="([^"]+)"[^>]*>申請的種類<\/h2>/)?.[1];
+    expect(id).toBeTruthy();
+    expect(html).toContain(`aria-labelledby="${id}"`);
+    expect(html).toMatch(/role="radiogroup"/);
+  });
+
   it('沒有提示框，primary 只有「產生申請連結」', () => {
     expect(alertCount(html)).toBe(0);
     expect(primaryCount(html)).toBe(1);
@@ -112,13 +119,15 @@ describe('狀態一：沒有勾選', () => {
 describe('狀態二：勾選代填物件資料', () => {
   const html = renderForm({ withDraft: true });
 
-  it('展開代填欄位，多一個「代傳謄本（選填）」小標題，仍是一張卡片', () => {
+  it('展開代填欄位與「建號」，多一個「代傳謄本（選填）」小標題，仍是一張卡片，標題層級連續沒有 h5', () => {
     expect(cardCount(html)).toBe(1);
     expect(h2s(html)).toEqual([
       ['2', '申請的種類'],
       ['2', '代填物件資料（選填）'],
+      ['2', '建號'],
       ['2', '代傳謄本（選填）'],
     ]);
+    expect(headings(html).map(([level]) => level)).not.toContain('5');
     expect(html).toContain('title="物件名稱"');
     expect(html).toContain('title="完整地址"');
   });
@@ -139,12 +148,13 @@ describe('狀態三：勾選代傳謄本', () => {
     expect(alertCount(html)).toBe(1);
     expect(html).toContain('ant-alert-warning');
     expect(html.split(TRANSCRIPT_NOTICE)).toHaveLength(2);
+    expect(html).not.toContain('ant-alert-description');
     expect(html.indexOf('type-page-title')).toBeLessThan(html.indexOf(TRANSCRIPT_NOTICE));
     expect(html.indexOf(TRANSCRIPT_NOTICE)).toBeLessThan(html.indexOf('ant-card'));
   });
 
   it('展開謄本欄位，小標題與 primary 數量不變，三段事實原文都在', () => {
-    expect(h2s(html)).toHaveLength(3);
+    expect(h2s(html)).toHaveLength(4);
     expect(html).toContain('謄本檔案');
     expect(primaryCount(html)).toBe(1);
     for (const text of [LINK_EXPIRY, DRAFT_HINT, TRANSCRIPT_NOTICE]) expect(html).toContain(text);
@@ -162,7 +172,9 @@ describe('狀態四：送出失敗', () => {
     const html = renderForm({ error: '網路發生問題。請檢查連線後再按一次。' });
     expect(alertCount(html)).toBe(1);
     expect(html).toContain('ant-alert-error');
-    expect(html).toContain('網路發生問題。請檢查連線後再按一次。');
+    expect(html.split('網路發生問題。請檢查連線後再按一次。')).toHaveLength(2);
+    expect(html).not.toContain('產生連結失敗');
+    expect(html).not.toContain('ant-alert-description');
     expect(html).not.toContain(TRANSCRIPT_NOTICE);
     expect(primaryCount(html)).toBe(1);
   });
@@ -173,9 +185,9 @@ describe('狀態四：送出失敗', () => {
     expect(html).toContain('ant-alert-error');
     expect(html).not.toContain('ant-alert-warning');
     expect(html).toContain('有 2 件事需要處理');
-    expect(html).toContain('產生連結失敗。請檢查欄位後再按一次。');
+    expect(html.split('產生連結失敗。請檢查欄位後再按一次。')).toHaveLength(2);
     expect(html.split(TRANSCRIPT_NOTICE)).toHaveLength(2);
-    expect(h2s(html)).toHaveLength(3);
+    expect(h2s(html)).toHaveLength(4);
     expect(primaryCount(html)).toBe(1);
     for (const text of [LINK_EXPIRY, DRAFT_HINT]) expect(html).toContain(text);
   });
@@ -185,7 +197,8 @@ describe('狀態五：連結已產生', () => {
   it('只有一個提示框：沒有謄本警告時兩項，依序是離開頁面、平台不寄信', () => {
     const html = renderGenerated();
     expect(alertCount(html)).toBe(1);
-    expect(html).toContain('有 2 件事需要處理');
+    expect(html).toContain('有 2 件事要注意');
+    expect(html).not.toContain('需要處理');
     expect(html.indexOf(LEAVE_PAGE)).toBeLessThan(html.indexOf(NO_MAIL));
     expect(html).not.toContain('謄本沒有送出');
   });
@@ -193,18 +206,18 @@ describe('狀態五：連結已產生', () => {
   it('有謄本警告時三項依序：離開頁面、謄本沒有送出、平台不寄信', () => {
     const html = renderGenerated({ transcriptError: '謄本上傳失敗' });
     expect(alertCount(html)).toBe(1);
-    expect(html).toContain('有 3 件事需要處理');
+    expect(html).toContain('有 3 件事要注意');
     const order = [LEAVE_PAGE, '代填的物件資料已存下，謄本沒有送出', '謄本上傳失敗。需要代傳謄本時，請重新產生連結。', NO_MAIL].map((t) => html.indexOf(t));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it('primary 只有「複製連結」，連結有效期維持原樣，平台不寄信只出現一次', () => {
+  it('primary 只有「複製連結」，連結有效期維持原樣，卡片標題「給屋主的連結」在，平台不寄信只出現一次', () => {
     const html = renderGenerated();
     expect(primaryCount(html)).toBe(1);
     expect(html).toMatch(/ant-btn-color-primary[^>]*>(?:(?!<\/button>).)*複製連結/);
     expect(html).toContain('連結有效到');
     expect(html.split(NO_MAIL)).toHaveLength(2);
-    expect(html).not.toContain('給屋主的連結');
+    expect(html).toContain('給屋主的連結');
   });
 });

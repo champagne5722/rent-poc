@@ -337,8 +337,9 @@ lint 規則 `rent/no-inline-style` 擋下所有 JSX 的 `style` 屬性（規則�
 | 元件 | 檔案 | 用途 |
 |---|---|---|
 | `FormPageSkeleton` | `src/components/page/FormPageSkeleton.tsx` | `loading.tsx` 用的骨架畫面，頁首加一張卡片 |
-| `FormPageLayout.module.css` | `src/components/page/FormPageLayout.module.css` | `.fields`：欄位區限寬並靠左，卡片維持全寬。`.groupTitle`：h2 小標題去掉預設外距 |
-| `ContractNotice` | `src/components/ContractNotice.tsx` | 頁首下的提示框。多個原因合併成一個，取最嚴重的類型，逐項列出。一項時標題就是那一項，`body` 給 `null` 不重複內文 |
+| `FormPageFields` | `src/components/page/FormPageFields.tsx` | 卡片內的 `Form` 包裝：欄位間距（留出錯誤訊息的位置）加欄位區寬度上限並靠左，卡片維持全寬。其餘屬性交給 antd 的 `Form` |
+| `FormGroupTitle` | `src/components/page/FormGroupTitle.tsx` | 卡片內的小標題：h2 加 `type-section-title`，收 `id`（給單選群組的 `aria-labelledby`）與 `spaced`（在欄位群組裡面時與之後的欄位拉開距離） |
+| `ContractNotice` | `src/components/ContractNotice.tsx` | 頁首下的提示框。多個原因合併成一個，取最嚴重的類型，逐項列出。一項時標題就是那一項，`body` 給 `null` 時不渲染內文區。多於一項時的標題預設「有 N 件事需要處理」，項目是提醒時用 `mergedTitle` 改成「有 N 件事要注意」 |
 
 規則：
 

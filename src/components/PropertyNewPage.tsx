@@ -1,16 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { App as AntApp, Button, Card, ConfigProvider, Flex, Form, theme, Typography } from 'antd';
+import { App as AntApp, Button, Card, Flex, Form, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
 import { AnchorSection } from '@/components/AnchorFields';
+import FormGroupTitle from '@/components/page/FormGroupTitle';
+import FormPageFields from '@/components/page/FormPageFields';
 import PageHeader from '@/components/page/PageHeader';
 import PropertyBasicFields from '@/components/PropertyBasicFields';
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { buildPropertyPayload, EQUIPMENT_AFTER_ESTABLISHED_NOTE } from '@/lib/properties/editor-form';
 import { submitRegistration } from '@/lib/properties/register-submit';
-import layout from '@/components/page/FormPageLayout.module.css';
-import styles from './PropertyNewPage.module.css';
 
 // 登錄物件的獨立表單頁（#273，規格 #271）。原本是物件列表上的彈出視窗，登錄時有 13 個欄位，所以改成獨立頁。
 // 頁面類型是表單：PageHeader 加一張卡片，卡片內用 h2 小標題分「基本資料」與「建號」，送出鈕在卡片底部靠左。
@@ -28,7 +28,6 @@ function PropertyNewPageBody() {
   const router = useRouter();
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
-  const { token } = theme.useToken();
 
   // 驗證由 Form 在送出時做，失敗時 scrollToFirstError 把焦點移到第一個錯誤欄位
   const save = async (values: Record<string, unknown>) => {
@@ -46,38 +45,32 @@ function PropertyNewPageBody() {
     <Flex vertical gap="large">
       <PageHeader title="登錄物件" back={{ href: '/properties', label: backTo(NAV_LABEL.properties) }} />
       <Card size="small">
-        {/* 欄位之間留出錯誤訊息的位置：錯誤文字不貼著下一個欄位的標籤。間距用 antd 的 token，不選取 antd 內部 class（C4） */}
-        <ConfigProvider theme={{ components: { Form: { itemMarginBottom: token.marginLG + token.marginXS } } }}>
-          <Form
-            form={form}
-            layout="vertical"
-            initialValues={INITIAL_VALUES}
-            validateTrigger="onBlur"
-            scrollToFirstError={{ focus: true }}
-            onFinish={(values) => void save(values)}
-          >
-            {/* 卡片維持全寬，欄位區限制寬度並靠左（同建約精靈的內容寬度） */}
-            <Flex vertical gap="middle" className={layout.fields}>
-              <h2 className={`type-section-title ${layout.groupTitle}`}>基本資料</h2>
-              <div>
-                <PropertyBasicFields columns />
-                {/* 登錄時不能編輯設備：沒有編輯器，用同一個欄位標籤放說明原文 */}
-                <Form.Item label="附屬設備">
-                  <Typography.Text type="secondary">{EQUIPMENT_AFTER_ESTABLISHED_NOTE}</Typography.Text>
-                </Form.Item>
-              </div>
-              <div>
-                <AnchorSection form={form} heading={<h2 className={`type-section-title ${layout.groupTitle} ${styles.anchorTitle}`}>建號</h2>} />
-              </div>
-              <Flex gap="small">
-                <Button type="primary" htmlType="submit" loading={saving}>
-                  送出登錄申請
-                </Button>
-                <Button href="/properties">取消</Button>
-              </Flex>
-            </Flex>
-          </Form>
-        </ConfigProvider>
+        <FormPageFields
+          form={form}
+          layout="vertical"
+          initialValues={INITIAL_VALUES}
+          validateTrigger="onBlur"
+          scrollToFirstError={{ focus: true }}
+          onFinish={(values) => void save(values)}
+        >
+          <FormGroupTitle>基本資料</FormGroupTitle>
+          <div>
+            <PropertyBasicFields columns />
+            {/* 登錄時不能編輯設備：沒有編輯器，用同一個欄位標籤放說明原文 */}
+            <Form.Item label="附屬設備">
+              <Typography.Text type="secondary">{EQUIPMENT_AFTER_ESTABLISHED_NOTE}</Typography.Text>
+            </Form.Item>
+          </div>
+          <div>
+            <AnchorSection form={form} heading={<FormGroupTitle spaced>建號</FormGroupTitle>} />
+          </div>
+          <Flex gap="small">
+            <Button type="primary" htmlType="submit" loading={saving}>
+              送出登錄申請
+            </Button>
+            <Button href="/properties">取消</Button>
+          </Flex>
+        </FormPageFields>
       </Card>
     </Flex>
   );
