@@ -77,6 +77,12 @@ export function hasSpread(opening) {
   return opening.attributes.some((a) => a.type === 'JSXSpreadAttribute');
 }
 
+/** 物件屬性的名稱（識別字或字串鍵）。展開、方法以外的計算鍵回傳 null。 */
+export function propName(prop) {
+  if (prop.type !== 'Property' || prop.computed) return null;
+  return prop.key.type === 'Identifier' ? prop.key.name : prop.key.value;
+}
+
 /** 節點是不是 type="primary" 的 Button。 */
 export function isPrimaryButton(node) {
   return node.type === 'JSXElement' && jsxName(node) === 'Button' && jsxStringAttr(node.openingElement, 'type') === 'primary';

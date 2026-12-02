@@ -7,7 +7,7 @@
 // - 只認名稱是 DetailPage 的元件，改名匯入抓不到。
 // 選項 allow：這個檔案容許的違反數量，預設 0，基準法與 no-inline-style 相同。
 
-import { allowSchema, isPrimaryButton, jsxAttr, jsxAttrExpression, jsxName, reportWithAllow, walk } from './ui-structure-support.mjs';
+import { allowSchema, isPrimaryButton, jsxAttr, jsxAttrExpression, jsxName, propName, reportWithAllow, walk } from './ui-structure-support.mjs';
 
 const MESSAGE =
   'K4 詳情頁的頁首放了 primary：DetailPage 的 header.extra 裡有 type="primary" 的 Button。改法：頁首右側只放次要動作，把 Button 改成 default。主要動作放在「下一步」區。見 backoffice-ui 的「核心規則」主要動作第 4 點。';
@@ -27,9 +27,7 @@ const rule = {
         const header = jsxAttrExpression(jsxAttr(node.openingElement, 'header'));
         if (!header || header.type !== 'ObjectExpression') return;
         for (const prop of header.properties) {
-          if (prop.type !== 'Property' || prop.computed) continue;
-          const key = prop.key.type === 'Identifier' ? prop.key.name : prop.key.value;
-          if (key !== 'extra') continue;
+          if (propName(prop) !== 'extra') continue;
           walk(prop.value, (inner) => {
             if (isPrimaryButton(inner)) found.push({ node: inner, message: MESSAGE });
           });

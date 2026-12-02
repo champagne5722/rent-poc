@@ -14,7 +14,7 @@
 import { allowSchema, hasSpread, jsxAttr, jsxName, reportWithAllow } from './ui-structure-support.mjs';
 
 const MESSAGE =
-  'K8 卡片沒有標題：同一個檔案有多張 Card，這張沒有 title。改法：加上 title，寫出這張卡片的主題。內容與別張卡片同一個主題時，合併成一張。見 backoffice-ui 的「關聯度與容器」。';
+  'K8 卡片沒有標題：同一個檔案有多張 Card，這張沒有 title。改法：加上 title，寫出這張卡片的主題。內容與別張卡片同一個主題時，合併成一張。見 backoffice-ui 的 references/surfaces-and-details.md 的「容器規則」。';
 
 /** @type {import('eslint').Rule.RuleModule} */
 const rule = {

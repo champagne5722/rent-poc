@@ -10,7 +10,7 @@
 import { allowSchema, jsxName, reportWithAllow } from './ui-structure-support.mjs';
 
 const MESSAGE =
-  'K9 頁面層用了摺疊面板：這裡有 Collapse。改法：複雜度低時把內容平鋪成卡片。內容之間是弱關聯時，改成頂層頁籤。見 backoffice-ui 的「關聯度與容器」。';
+  'K9 頁面層用了摺疊面板：這裡有 Collapse。改法：複雜度低時把內容平鋪成卡片。內容之間是弱關聯時，改成頂層頁籤。見 backoffice-ui 的 references/surfaces-and-details.md 的「容器規則」摺疊面板。';
 
 /** @type {import('eslint').Rule.RuleModule} */
 const rule = {

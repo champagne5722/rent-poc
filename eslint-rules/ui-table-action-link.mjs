@@ -10,14 +10,12 @@
 // - 帶 {...props} 展開的 Button 看不出屬性，不報。
 // 選項 allow：這個檔案容許的違反數量，預設 0，基準法與 no-inline-style 相同。
 
-import { allowSchema, hasSpread, jsxName, jsxStringAttr, reportWithAllow, walk } from './ui-structure-support.mjs';
+import { allowSchema, hasSpread, jsxName, jsxStringAttr, propName, reportWithAllow, walk } from './ui-structure-support.mjs';
 
 const FUNCTIONS = new Set(['ArrowFunctionExpression', 'FunctionExpression']);
 
 const MESSAGE =
-  'K27 表格操作欄的按鈕不是小的連結樣式：欄位 render 裡的 Button 沒有同時設 type="link" 與 size="small"。改法：改成 type="link" size="small"。危險動作再加 danger。見 backoffice-ui 的 references/surfaces-and-details.md。';
-
-const propName = (prop) => (prop.type === 'Property' && !prop.computed ? (prop.key.type === 'Identifier' ? prop.key.name : prop.key.value) : null);
+  'K27 表格操作欄的按鈕不是小的連結樣式：欄位 render 裡的 Button 沒有同時設 type="link" 與 size="small"。改法：改成 type="link" size="small"。危險動作再加 danger。見 backoffice-ui 的 references/checklist.md 的 K27。';
 
 /** @type {import('eslint').Rule.RuleModule} */
 const rule = {

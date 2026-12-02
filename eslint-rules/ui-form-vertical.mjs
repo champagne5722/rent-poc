@@ -11,7 +11,7 @@
 import { allowSchema, hasSpread, jsxAttr, jsxAttrExpression, jsxName, jsxStringAttr, reportWithAllow } from './ui-structure-support.mjs';
 
 const MESSAGE =
-  'K14 表單的標籤不在上方：這個 Form 沒有 layout="vertical"。改法：加上 layout="vertical"。只拿來分組欄位的 Form 改寫 component={false}。見 backoffice-ui 的 references/surfaces-and-details.md。';
+  'K14 表單的標籤不在上方：這個 Form 沒有 layout="vertical"。改法：加上 layout="vertical"。只拿來分組欄位的 Form 改寫 component={false}。見 backoffice-ui 的 references/page-types.md 的「表單」一節。';
 
 /** @type {import('eslint').Rule.RuleModule} */
 const rule = {

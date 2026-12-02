@@ -33,7 +33,7 @@ SKILL.md 流程第 7 步要先跑 lint 與守門測試，再回答這份清單�
 | K3 | 同一個畫面同時可見的 primary Button 至多一顆 | 部分：條件式與跨元件要人工 |
 | K7 | Card 內沒有 Card | 規則 `rent/ui-no-nested-card`（同檔）；跨檔要渲染測試 |
 | K8 | 多卡片頁的每張 Card 有 `title`（列表容器與「下一步」區除外） | 規則 `rent/ui-card-needs-title`（同檔 `Card` 多於一張時，每張要有 `title`；列表容器與「下一步」在共用版型的檔，不會被誤抓） |
-| K9 | 頁面層沒有用 `Collapse` 當結構 | 規則 `rent/ui-no-collapse` |
+| K9 | 頁面層沒有用 `Collapse` 當結構 | 規則 `rent/ui-no-collapse`（範圍內所有的 `Collapse` 都報錯，不分用途）。規範允許的用法（長、互不相關、不常看的唯讀內容，且不放表單與主要動作）用基準記下並寫原因 |
 | K12 | 同一頁至多一種切換檢視的控制（Tabs 或 Segmented） | 部分 |
 | K13 | 同一頁同時可見的 Alert 至多一個 | 部分：條件式要人工 |
 | K19 | `Tabs` 有 2 到 6 項，每個標籤 2 到 6 個中文字 | 守門測試 `tabs.guard.test.ts`（案件詳情只剩 1 個頁籤時不畫頁籤列，算合規） |
@@ -57,7 +57,7 @@ SKILL.md 流程第 7 步要先跑 lint 與守門測試，再回答這份清單�
 | --- | --- | --- |
 | K4 | `header.extra` 沒有 primary | 規則 `rent/ui-detail-header-no-primary`（只抓 `header` 裡直接寫的 primary；extra 是變數時要人工） |
 | K5 | 有傳 `nextStep` | 型別：`DetailPage` 的 `nextStep` 必填 |
-| K10 | 用頁籤時沒有 `aside`，頁籤在「下一步」區之下 | 規則 `rent/ui-detail-tabs-via-prop`（`DetailPage` 的 children 與 `aside` 不得直接放 `Tabs`）；型別：`tabs` 屬性不接受 `aside`、`wide` 與 `children` |
+| K10 | 用頁籤時沒有 `aside`，頁籤在「下一步」區之下 | 規則 `rent/ui-detail-tabs-via-prop`（`DetailPage` 的 children 與 `aside` 內任何層級都不得有 `Tabs`，包在條件式、Card 或其他元素裡也算）；型別：`tabs` 屬性不接受 `aside`、`wide` 與 `children` |
 | K11 | `aside` 至多一張卡片 | 部分 |
 | K21 | 返回連結文字等於「返回」加選單名稱 | 可 |
 | K31 | 同一個頁籤或同一個主欄的卡片至多 5 張 | 部分：條件式要人工 |

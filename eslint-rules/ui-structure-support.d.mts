@@ -13,4 +13,5 @@ export declare function jsxStringAttr(opening: unknown, attrName: string): strin
 export declare function jsxAttr(opening: unknown, attrName: string): unknown;
 export declare function jsxAttrExpression(attr: unknown): unknown;
 export declare function hasSpread(opening: unknown): boolean;
+export declare function propName(prop: unknown): string | null;
 export declare function isPrimaryButton(node: unknown): boolean;
