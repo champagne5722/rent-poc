@@ -7,6 +7,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_DOCUMENT_PATTERNS, decideArtifact, hasLoadedBy, isCodeFile, roleOf } from './artifact-gate-lib.mjs';
+import { consumeSkipFlow } from './skip-flow.mjs';
 import { appendRecord, baseRecord, decisionLogPath, defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 
 const HOOK = 'artifact-gate';
@@ -58,7 +59,9 @@ export async function main(env = process.env) {
       reason: result.reason,
       action: result.action,
     });
-    if (result.action === 'block') {
+    // 使用者寫了 [skip-flow]：放行這一次操作（#312）
+    const skipped = consumeSkipFlow(logDir, event, HOOK, { skill: result.skill ?? null, reason: result.reason });
+    if (result.action === 'block' && !skipped) {
       process.stderr.write(`${result.message}\n`);
       return 2;
     }
