@@ -72,13 +72,15 @@ function PropertyNewPageBody() {
           scrollToFirstError={{ focus: true }}
           onFinish={(values) => void save(values)}
         >
-          <Flex vertical gap="middle">
+          {/* 卡片維持全寬，欄位區限制寬度並靠左（同建約精靈的內容寬度） */}
+          <Flex vertical gap="middle" className={styles.fields}>
             <h2 className={`type-section-title ${styles.groupTitle}`}>基本資料</h2>
             <div>
-              <PropertyBasicFields />
-              <Typography.Paragraph type="secondary" className={styles.note}>
-                {EQUIPMENT_AFTER_ESTABLISHED_NOTE}
-              </Typography.Paragraph>
+              <PropertyBasicFields columns />
+              {/* 登錄時不能編輯設備：沒有編輯器，用同一個欄位標籤放說明原文 */}
+              <Form.Item label="附屬設備">
+                <Typography.Text type="secondary">{EQUIPMENT_AFTER_ESTABLISHED_NOTE}</Typography.Text>
+              </Form.Item>
             </div>
             <div>
               <AnchorSection form={form} heading={<h2 className={`type-section-title ${styles.groupTitle} ${styles.anchorTitle}`}>建號</h2>} />
@@ -96,11 +98,8 @@ function PropertyNewPageBody() {
   );
 }
 
-// antd 的 message 要在 App 底下才能用，各元件自己包一層（同 PropertyListTabs、RequestNewPage）
+// 不自己包 AntApp：送出成功後馬上換頁，頁面自己的 App 會連同訊息一起卸載，使用者看不到「已送出登錄申請」。
+// 訊息放在後台殼層的 App（AppShell），換頁後仍然顯示。
 export default function PropertyNewPage() {
-  return (
-    <AntApp>
-      <PropertyNewPageBody />
-    </AntApp>
-  );
+  return <PropertyNewPageBody />;
 }

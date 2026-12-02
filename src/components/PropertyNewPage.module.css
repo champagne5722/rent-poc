@@ -10,7 +10,12 @@ h2.anchorTitle {
   margin-block-end: var(--space-md);
 }
 
-/* 附屬設備的說明：基本資料的最後一行，貼在備註欄位下方 */
-.note {
-  margin: 0;
+/* 欄位區限制寬度並靠左：寬度同建約精靈的內容寬度（WizardFrame），卡片本身維持全寬 */
+.fields {
+  max-width: calc(var(--space-xxl) * 20);
+}
+
+/* 欄位之間留出錯誤訊息的位置：錯誤文字不貼著下一個欄位的標籤 */
+.fields :global(.ant-form-item) {
+  margin-block-end: calc(var(--space-lg) + var(--space-xs));
 }

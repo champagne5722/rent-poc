@@ -11,3 +11,8 @@
 .rentInput {
   width: calc(var(--space-xxl) * 3);
 }
+
+/* 登錄頁的三等分欄：欄位撐滿自己的欄 */
+.fullWidth {
+  width: 100%;
+}

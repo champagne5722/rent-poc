@@ -33,7 +33,8 @@ describe('登錄物件頁', () => {
 
   it('欄位共 13 個：基本資料 6 個加建號區 7 個', () => {
     const labels = [...html.matchAll(/<label[^>]*title="([^"]+)"/g)].map((m) => m[1]);
-    expect(labels).toEqual([
+    // 「附屬設備」是說明欄位，不是輸入欄位，不算在 13 個內
+    expect(labels.filter((label) => label !== '附屬設備')).toEqual([
       '物件名稱',
       '完整地址',
       '型態',
@@ -50,8 +51,10 @@ describe('登錄物件頁', () => {
     ]);
   });
 
-  it('附屬設備的說明原文保留，不放在 Tooltip，位置在備註之後、建號小標題之前', () => {
+  it('附屬設備的說明原文保留，有「附屬設備」標籤，不放在 Tooltip，位置在備註之後、建號小標題之前', () => {
     expect(html).toContain(EQUIPMENT_AFTER_ESTABLISHED_NOTE);
+    expect(html).toMatch(/<label[^>]*title="附屬設備"/);
+    expect(html.indexOf('title="附屬設備"')).toBeLessThan(html.indexOf(EQUIPMENT_AFTER_ESTABLISHED_NOTE));
     expect(html).not.toContain('ant-tooltip');
     expect(html.indexOf('備註')).toBeLessThan(html.indexOf(EQUIPMENT_AFTER_ESTABLISHED_NOTE));
     expect(html.indexOf(EQUIPMENT_AFTER_ESTABLISHED_NOTE)).toBeLessThan(html.indexOf('>建號</h2>'));
