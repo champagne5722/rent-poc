@@ -32,8 +32,8 @@ SKILL.md 流程第 7 步要先跑 lint 與守門測試，再回答這份清單�
 | K2 | 沒有常駐說明段落：`ListPage` 沒有常駐說明（已無 `intro` 欄位），`SettingsSection` 沒傳 `description`，卡片內沒有整句的次要文字說明 | 部分：前兩項可，卡片內文字要人工 |
 | K3 | 同一個畫面同時可見的 primary Button 至多一顆 | 部分：條件式與跨元件要人工 |
 | K7 | Card 內沒有 Card | 規則 `rent/ui-no-nested-card`（同檔）；跨檔要渲染測試 |
-| K8 | 多卡片頁的每張 Card 有 `title`（列表容器與「下一步」區除外） | 可 |
-| K9 | 頁面層沒有用 `Collapse` 當結構 | 可 |
+| K8 | 多卡片頁的每張 Card 有 `title`（列表容器與「下一步」區除外） | 規則 `rent/ui-card-needs-title`（同檔 `Card` 多於一張時，每張要有 `title`；列表容器與「下一步」在共用版型的檔，不會被誤抓） |
+| K9 | 頁面層沒有用 `Collapse` 當結構 | 規則 `rent/ui-no-collapse` |
 | K12 | 同一頁至多一種切換檢視的控制（Tabs 或 Segmented） | 部分 |
 | K13 | 同一頁同時可見的 Alert 至多一個 | 部分：條件式要人工 |
 | K19 | `Tabs` 有 2 到 6 項，每個標籤 2 到 6 個中文字 | 守門測試 `tabs.guard.test.ts`（案件詳情只剩 1 個頁籤時不畫頁籤列，算合規） |
@@ -47,17 +47,17 @@ SKILL.md 流程第 7 步要先跑 lint 與守門測試，再回答這份清單�
 | --- | --- | --- |
 | K6 | 建立動作在 `header.extra` | 規則 `rent/ui-list-create-in-header`（只抓 `table`、`empty` 裡的 primary，抓不到「沒放」） |
 | K20 | `PageHeader.title` 等於選單名稱 | 可：標題改用選單常數 |
-| K27 | 表格操作欄的按鈕是 `type="link"`、`size="small"` | 可 |
+| K27 | 表格操作欄的按鈕是 `type="link"`、`size="small"` | 規則 `rent/ui-table-action-link`（欄位物件的 `render` 內的 `Button`；按鈕包在別的元件裡要人工） |
 | K32 | 表格固定欄寬的總和（或 `scroll.x`）不超過 1118 | 部分：腳本讀欄寬，`max-content` 的表格要看畫面 |
-| K33 | 空狀態的動作不是 primary；沒有權限時空狀態不放動作 | 部分 |
+| K33 | 空狀態的動作一律是 default；沒有權限時空狀態不放動作 | 規則 `rent/ui-empty-action-default`（`EmptyState` 的 `action` 與 `ListPage` 的 `empty`）；沒有權限時不放動作要人工 |
 
 ## 詳情頁
 
 | 編號 | 檢查 | 自動化 |
 | --- | --- | --- |
-| K4 | `header.extra` 沒有 primary | 部分：extra 是變數時抓不到 |
+| K4 | `header.extra` 沒有 primary | 規則 `rent/ui-detail-header-no-primary`（只抓 `header` 裡直接寫的 primary；extra 是變數時要人工） |
 | K5 | 有傳 `nextStep` | 型別：`DetailPage` 的 `nextStep` 必填 |
-| K10 | 用頁籤時沒有 `aside`，頁籤在「下一步」區之下 | 可：由版型的 props 保證 |
+| K10 | 用頁籤時沒有 `aside`，頁籤在「下一步」區之下 | 規則 `rent/ui-detail-tabs-via-prop`（`DetailPage` 的 children 與 `aside` 不得直接放 `Tabs`）；型別：`tabs` 屬性不接受 `aside`、`wide` 與 `children` |
 | K11 | `aside` 至多一張卡片 | 部分 |
 | K21 | 返回連結文字等於「返回」加選單名稱 | 可 |
 | K31 | 同一個頁籤或同一個主欄的卡片至多 5 張 | 部分：條件式要人工 |
@@ -66,8 +66,8 @@ SKILL.md 流程第 7 步要先跑 lint 與守門測試，再回答這份清單�
 
 | 編號 | 檢查 | 自動化 |
 | --- | --- | --- |
-| K14 | `Form` 有 `layout="vertical"` | 可 |
-| K15 | `Form` 內沒有用 `Col` 排成多欄（短且相關的欄位例外並加註解） | 部分 |
+| K14 | `Form` 有 `layout="vertical"` | 規則 `rent/ui-form-vertical`（`component={false}` 的分組容器略過） |
+| K15 | `Form` 內沒有用 `Col` 排成多欄（短且相關的欄位例外並加註解） | 規則 `rent/ui-form-no-columns`（同檔；例外寫 `// ui-exempt K15: <原因>`，原因至少 4 個字，沒有原因的註解不算） |
 | K16 | `Form.Item` 多於 18 個的頁面有分卡片，18 個以下沒有分 | 部分：腳本估算 |
 | K17 | 步驟條至多 5 步，每步標籤至多 12 個字元 | 守門測試 `steps.guard.test.ts`（讀步驟常數；合約詳情的簽署進度是動態標籤，不檢查） |
 | K18 | 精靈每一步的卡片至多 5 張 | 部分：腳本估算 |
