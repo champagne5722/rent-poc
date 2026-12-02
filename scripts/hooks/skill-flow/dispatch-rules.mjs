@@ -14,7 +14,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { appendRecord, baseRecord, decideDispatch, describeMap, isEnforced, patternToRegex, resolveSkillMd } from './lib.mjs';
+import { appendRecord, baseRecord, criteriaBlock, decideDispatch, describeMap, isEnforced, patternToRegex, resolveSkillMd } from './lib.mjs';
 
 export const HIGH_RISK_CATEGORIES = ['金流', '契約', '法律', '資料遷移'];
 export const IMPLEMENT_SKILLS = ['implement', 'implement-spec'];
@@ -26,6 +26,26 @@ const labelLine = (prompt, labels) => {
   const m = prompt.match(new RegExp(`^[ \\t>*-]*(?:${labels.join('|')})[ \\t]*[:：][ \\t]*(.+)$`, 'im'));
   return m ? m[1].trim() : null;
 };
+
+
+/**
+ * 取出「skill：」那一行的 skill 名稱（#373）。
+ * 反引號先拿掉。同一行後面接句號與其他內容（例如「`implement`。SKILL.md：…」）時，只看第一句。
+ * 每一項可以帶外掛前綴（`mattpocock-skills:tdd`、`mattpocock-skills：tdd`、`mattpocock-skills 的 tdd`、`mattpocock-skills（tdd）`），取後面的名稱。
+ */
+function parseSkillNames(skillLine) {
+  const firstSentence = skillLine.replace(/`/g, '').split(/[。]|[,，、]?\s*SKILL\.md/i)[0];
+  return firstSentence
+    .split(/[,，、]/)
+    .map((s) => {
+      const t = s
+        .trim()
+        .replace(/^[\w-]+(?:\s*[:：]|\s+的\s+)\s*(?=[A-Za-z])/, '')
+        .replace(/^[\w-]+-skills\s*[（(]\s*(?=[A-Za-z])/, '');
+      return t.split(/[\s（()）]/)[0];
+    })
+    .filter(Boolean);
+}
 
 /** 從派工指令取出結構化欄位。取不到的欄位是 null 或空陣列。 */
 export function parseDispatch(prompt) {
@@ -39,10 +59,7 @@ export function parseDispatch(prompt) {
       noneReason = skillLine.replace(/^none/i, '').replace(/^[\s,，、;；:：—–-]+/, '').trim();
       if (!noneReason) noneReason = labelLine(prompt, ['理由', 'reason']) ?? '';
     } else {
-      skills = skillLine
-        .split(/[,，、]/)
-        .map((s) => s.trim().split(/[\s（(]/)[0].replace(/^.*:/, ''))
-        .filter(Boolean);
+      skills = parseSkillNames(skillLine);
     }
   }
   const ticketLine = labelLine(prompt, ['票號', 'tickets?']);
@@ -63,9 +80,10 @@ function blockResult(level, reason, skill, lines, map, home) {
     message: [
       ...lines,
       `派工指令只給輸入：skill 名稱、票號、SKILL.md 位置、完成條件。範本在 ${TEMPLATE_PATH}。不要重寫做法。`,
+      criteriaBlock(map, skill),
       '對照表：',
       describeMap(map, home),
-    ].join('\n'),
+    ].filter(Boolean).join('\n'),
   };
 }
 

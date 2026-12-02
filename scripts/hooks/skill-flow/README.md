@@ -6,9 +6,10 @@
 
 總開關 `enforce` 目前是 `false`（`skill-map.json` 最上方的欄位）。此時所有閘門與完成檢查只記錄，不擋下任何操作。
 
-- `dev` 由多條線共用。對照表補全之前就擋下，會卡住其他主控的派工。
-- 整條線做完後，最後一張票把 `enforce` 改成 `true`。
+- #298 規劃的檢查程式都已合併進 `dev`：派工閘門、產出物閘門、檢查點閘門、完成檢查、commit 前檢查、CI 的受保護檔案檢查、驗收者、評估題比對程式、由程式交付 SKILL.md 全文、包裝 skill。`skill-flow-protected-files` 是 `dev` 的必要檢查。
+- #373 用本機真實的判斷紀錄算過 `enforce` 是 `true` 時會擋下幾筆。算出的結果有照規則做的操作會被擋下（見「未完成的項目」），所以開關維持 `false`，等補完再打開。
 - 只有明確的 `true` 會擋下。欄位缺少或寫成其他值，都當作 `false`。
+- 打開與關閉的方式見「打開與關閉」。
 
 ## 規則
 
@@ -29,11 +30,13 @@
 閘門的規則：
 
 - 派工指令缺少 skill 名稱或 SKILL.md 位置時，派工閘門回傳缺少的項目與對照表。`enforce` 是 `false` 時只記錄。
+- 「skill：」那一行可以用反引號包住名稱，也可以在同一行接句號與 SKILL.md 位置，程式只讀第一句的名稱。名稱可以帶外掛前綴（`mattpocock-skills:tdd`、`mattpocock-skills 的 tdd`）。測試在 `dispatch-parse-373.test.mjs`（#373），含真實的寫法。
+- 派工被擋下時，訊息列出情境、該 skill 的判準（對照表的 `criteria`）與對照表。
 - 主控、工作對話與子代理派出下一層時，同樣經過派工閘門（hook 在每一層都會執行）。決策紀錄的 `source` 欄位記下來源：`controller`、`worker` 或 `subagent`（`dispatch-roles.mjs`，#314）。
 - 對照表的 `runIn` 標記每個 skill 的執行者：主對話、工作對話、子代理、CI。執行者只有主對話的 skill（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`handoff`）派工時被擋下，派工指令不指名它們，要求留在主對話。
 - 調研（對照表標了 `reportRequired` 的 `research`、`deep-research`）的派工指令必須有「報告位置：<絕對路徑>」。沒寫時被擋下。
 - 工人遇到需要使用者決定的問題，把問題與建議寫在回報裡送回主控。範本在 `dispatch-template.md`。
-- 工人回報完成時，完成檢查程式檢查產出物。目前只涵蓋 `to-spec` 與 `to-tickets`。
+- 工人回報完成時，完成檢查程式檢查產出物。涵蓋 `to-spec`、`to-tickets`、`wayfinder`、`implement`、`pr`、`retro`（內容見下方）。
 
 ## 詞彙
 
@@ -49,18 +52,19 @@
 | 產出物 | 一個 skill 負責產生的成品，例如規格 issue、PR 本文、`GLOSSARY.md`。 |
 | 閘門 | 在操作發生前檢查條件的 hook 程式。條件不符時，回傳擋下加理由。 |
 | 完成檢查表 | 每個 skill 對應的一組檢查項目，內容是查得到的產出物與必要的巢狀 skill。 |
-| 驗收者 | 只拿到 SKILL.md 與產出物的全新子代理，用來檢查規格與拆票。尚未實作，見下方。 |
-| 評估題 | 20 到 30 則真實需求加兩個已知失敗案例，各標註必須用的 skill，用來量測選對 skill 的比率。尚未實作，見下方。 |
+| 驗收者 | 只拿到 SKILL.md 與產出物的全新子代理，用來檢查規格與拆票。輸入組裝與結果解析在 `verifier.mjs`。 |
+| 評估題 | 20 到 30 則真實需求加兩個已知失敗案例，各標註必須用的 skill，用來量測選對 skill 的比率。比對程式是 `eval-runner.mjs`，題目放在 repo 外。 |
 | 載入紀錄 | 程式在工人讀取 SKILL.md 或用 Skill 工具載入時寫下的紀錄。放在本機，每個對話一份，不納入版本控制。 |
 
 ## 對照表的欄位
 
-`skill-map.json` 有四個頂層欄位：
+`skill-map.json` 有下列頂層欄位：
 
 - `enforce`：總開關。
 - `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`、`criteria`（判準，見下一節）。
 - `artifacts`：每種產出物與它負責的 skill（`owner`）。
-- `protectedFiles`：受保護的檔案清單與各自的負責 skill。目前只有資料，沒有程式讀它（見下方）。
+- `protectedFiles`：受保護的檔案清單與各自的負責 skill。commit 前檢查（`protected-gate.mjs`）與 CI 的受保護檔案檢查讀它。
+- `checkpoints`：檢查點閘門的設定（階段標記、關票、開 PR、圖）。
 
 `skillMd` 用樣式，`*` 代表單一層目錄名稱。外掛升版時不必改對照表。新增或改名 skill 時只改對照表。
 
@@ -100,6 +104,10 @@
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
 | `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。目前涵蓋兩個 skill，見下方。 |
 | `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR，以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
+| `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `to-tickets`，主控自己改程式碼時擋下。 |
+| `protected-gate.mjs`（#310） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。 |
+| `mark-worker.mjs`（#314、#319） | SubagentStart | 標記工作對話、綁定指派、交付 SKILL.md 全文。 |
+| `ci-protected-check.mjs`（#311） | CI（`.github/workflows/skill-flow-check.yml`） | 比對 PR 內每個 commit 的受保護檔案與 trailer。 |
 | `skip-flow.mjs`（#312） | UserPromptSubmit | 使用者送出的提示含 `[skip-flow]` 時，寫一筆放行授權。其他事件含這個標記都不算。 |
 | `skip-flow-stats.mjs`（#312） | 手動執行 | 列出 `[skip-flow]` 的使用次數。見下方。 |
 
@@ -109,6 +117,10 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 - `to-spec`：規格 issue 必須有七個固定章節（`Problem Statement`、`Solution`、`User Stories`、`Implementation Decisions`、`Testing Decisions`、`Out of Scope`、`Further Notes`），並帶 `ready-for-agent` 標籤。
 - `to-tickets`：每張票必須是來源 issue 的子 issue。票多於一張時，每張票必須帶原生阻擋關係。
+- `wayfinder`（#308）：產出物必須有一個帶 `wayfinder:map` 標籤的地圖 issue，章節齊全，並呼叫過 `grilling` 與 `domain-modeling`（已有關閉的票時不要求）。
+- `implement`（#308）：必須呼叫過 `tdd` 與 `code-review`。
+- `pr`（#308）：PR 本文必須有 `Summary`、`Evidence`、`Merge Danger` 與「驗收條件對照」。
+- `retro`（#308）：必須呼叫過 `writing-for-agents`，結論寫在票上的留言。
 - 工人的報告必須寫出產出物的編號，格式是「產出物：#編號」。
 - 工人的 skill 與來源 issue 取自指派紀錄（`assignments.jsonl`，由派工閘門寫入，見下方「指派紀錄與綁定」）。程式不讀環境變數。repo 固定是 `champagne5722/rent-poc`。
 - 查不到指派時，完成檢查放行，並在 `completion.jsonl` 留一筆 `no-assignment` 紀錄。事件沒有 `agent_id`（例如主控自己的 Stop）時不記。
@@ -197,24 +209,35 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 紀錄在 `.claude/skill-flow-loads/<session_id>.skip-flow.jsonl`，不記提示全文。
 - 統計：`npm run skill-flow:skip-stats`。加 `-- --git <範圍>` 可數 commit 上的放行行，加 `-- --since YYYY-MM-DD` 限定日期，加 `-- --json` 輸出 JSON。
 
-## 尚未實作
+## 未完成的項目
 
-下列項目還沒有程式，也還沒有合併進 `dev`。其他文件必須標明它們尚未實作。
+#298 規劃的程式都已合併。打開 `enforce` 之前還有一項必須先補：
 
-- #303：產出物閘門（建 issue 前檢查）與角色標記。
-- #305：派工規則（`none` 加理由、名稱不在表、票號、起點規則）。
-- #308：完成檢查表補齊 `wayfinder`、`implement`、`pr`、`retro`。
-- #309：驗收者。
-- #310：受保護檔案的 commit 前檢查，加載入紀錄與放行紀錄的格式。
-- #311：CI 的受保護檔案檢查。
-- #313：把 CI 檢查設成必要檢查（需要使用者同意）。
-- #316：評估題的比對程式。
+- 產出物閘門只認 `to-tickets` 為建 issue 的負責 skill（`artifact-gate-lib.mjs` 的 `ISSUE_SKILL`）。對照表的 `artifacts` 另指定規格 issue 歸 `to-spec`、地圖與決策票歸 `wayfinder`。載入 `to-spec` 或 `wayfinder` 後建它們負責的 issue，`enforce` 是 `true` 時會被擋下。#373 的統計在 2026-12-02 的真實紀錄找到這一類案例。補法是讓建 issue 的負責 skill 清單來自對照表，而不是寫死一個。
 
-在這些票完成之前：
+已知限制（不擋打開）：
 
-- 閘門不會檢查建 issue 與受保護的檔案（圖的檔案除外）。
-- 對照表的 `protectedFiles` 沒有程式讀它。
-- 主控與工作對話之間沒有角色標記。
+- 指派與工人依先後順序綁定（見「指派紀錄與綁定」）。
+- 評估題的題目放在 repo 外，由使用者增修。
+- 在沒有這些 hook 的舊分支或舊 worktree 內建立的 commit 沒有 trailer。`enforce` 是 `true` 時，CI 的受保護檔案檢查會擋下動到受保護檔案的這類 PR。處理方式是先把分支併上 `dev`，在有 hook 的環境重新建立那些 commit。#373 重放最近 40 個合併的 PR，擋下的 12 個都是這一類。
+
+## 打開與關閉
+
+- 打開：把 `skill-map.json` 的 `enforce` 改成 `true`，同步改 `docs.test.mjs` 的預期值、本文件的「目前狀態」與 `AGENTS.md` 的 Skill 對照表一節，合併進 `dev`。
+- 關閉：把 `skill-map.json` 的 `enforce` 改回 `false` 並合併。合併後所有閘門與完成檢查回到只記錄。其他檔案不必改。
+- 只有 `skill-map.json` 一個來源。hook 與 CI 每次執行都重讀它，不必重新安裝。
+- 檢查程式自己出錯、讀不到對照表、逾時、找不到腳本時，一律放行並在 `errors.jsonl` 留一筆紀錄，與 `enforce` 的值無關。CI 的受保護檔案檢查是例外：它自己出錯時，`enforce` 是 `true` 就讓 PR 失敗。
+- 每個 hook 在 `.claude/settings.json` 都設了逾時。逾時由 Claude Code 終止行程，視為放行。
+
+## 被擋下時怎麼處理
+
+`enforce` 是 `true` 時，閘門回傳擋下與訊息。訊息寫出缺的項目、該 skill 的判準（對照表的 `criteria`）與對照表。
+
+1. 照訊息補上缺的項目，再重做同一個操作。缺 skill 就讀完 SKILL.md 或用 Skill 工具載入。派工指令缺名稱或位置就補寫。
+2. 補不了、或認為擋錯時，把操作、訊息與理由回報主控。主控決定是否問使用者。
+3. 使用者確認放行時，由使用者在自己的提示寫 `[skip-flow]`（見「緊急出口」），放行下一個被擋下的操作。模型自己寫這個標記不算。
+4. 完成檢查最多擋同一個工人 2 次，之後放行並記錄。
+5. 擋錯的案例必須開 issue 記錄，供修正對照表或閘門。
 
 ## 測試
 

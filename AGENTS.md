@@ -80,4 +80,5 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 - 派工指令必須寫明 skill 名稱與 SKILL.md 位置，只給輸入：skill 名稱、票號、檔案位置、完成條件。做法由 skill 決定，派工指令不重寫。
 - 工人開工前必須先讀指定的 SKILL.md。
 - 開場內容出現 `[skill-flow 警告]` 時，主控必須在第一則回覆轉述給使用者。
-- 總開關 `enforce` 目前是 `false`：閘門與完成檢查只記錄，不擋下。README 的「尚未實作」列出還沒做的閘門。
+- 總開關 `enforce` 目前是 `false`：閘門與完成檢查只記錄，不擋下。打開前必須補的項目在 README 的「未完成的項目」。
+- `enforce` 是 `true` 時，閘門回傳擋下與訊息。補上缺的項目後重做同一個操作；擋錯時回報主控，由使用者用 `[skip-flow]` 放行。細節在 README 的「被擋下時怎麼處理」，關閉方式在「打開與關閉」。

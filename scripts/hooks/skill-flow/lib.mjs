@@ -80,6 +80,13 @@ function entryTriggered(prompt, entry) {
   return (entry.triggers ?? []).some((t) => new RegExp(t, 'i').test(prompt));
 }
 
+/** 某個 skill 在對照表的判準（#373）。沒有判準或名稱不在表時回傳空字串。 */
+export function criteriaBlock(map, name) {
+  const criteria = map?.skills?.find((e) => e.name === name)?.criteria;
+  if (!Array.isArray(criteria) || criteria.length === 0) return '';
+  return [`判準（${name}）：`, ...criteria.map((c) => `- ${c}`)].join('\n');
+}
+
 /** 把對照表整理成要回傳給呼叫端的文字。 */
 export function describeMap(map, home = os.homedir()) {
   return map.skills
@@ -130,9 +137,10 @@ export function decideDispatch(event, map, { home = os.homedir() } = {}) {
         `派工被擋下：這個派工屬於「${entry.scenario}」，指令必須同時寫明 skill 名稱「${entry.name}」與它的 SKILL.md 位置。`,
         `缺少：${[nameOk ? null : 'skill 名稱', pathOk ? null : 'SKILL.md 位置'].filter(Boolean).join('、')}。`,
         '派工指令只給輸入：skill 名稱、SKILL.md 位置、票號、完成條件。不要重寫做法。工人必須先讀那份 SKILL.md。',
+        criteriaBlock(map, entry.name),
         '對照表：',
         describeMap(map, home),
-      ].join('\n'),
+      ].filter(Boolean).join('\n'),
     };
   }
   return { action: 'allow' };
