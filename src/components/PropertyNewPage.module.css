@@ -14,8 +14,3 @@ h2.anchorTitle {
 .fields {
   max-width: calc(var(--space-xxl) * 20);
 }
-
-/* 欄位之間留出錯誤訊息的位置：錯誤文字不貼著下一個欄位的標籤 */
-.fields :global(.ant-form-item) {
-  margin-block-end: calc(var(--space-lg) + var(--space-xs));
-}
