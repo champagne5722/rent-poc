@@ -2,7 +2,7 @@
 //
 // 流程：
 // 1. 取得工人的報告。交接工具的報告在 tool_input.message，Stop 與 SubagentStop 的報告在 last_assistant_message。
-// 2. 問 resolveContext 這個工人被指派哪個 skill，以及總開關 enforce。沒指派 skill 就放行。
+// 2. 問 resolveContext 這個工人被指派哪個 skill（讀派工紀錄），以及總開關 enforce。查不到指派或沒指派 skill 就放行；工人查不到指派時留一筆 no-assignment 紀錄。
 // 3. 用 checkCompletion 檢查產出物。通過就放行。
 // 4. 沒過：enforce 是 false 時只記錄，結束碼 0。enforce 是 true 時結束碼 2 加 stderr 的缺少項目，工人會繼續工作。
 //
@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { checkCompletion, DEFAULT_REPO, fetchCommentsWithGh, fetchIssueWithGh, fetchPrWithGh, hasChecklist } from './completion-checks.mjs';
+import { findAssignment } from './dispatch-rules.mjs';
 import { appendRecord, baseRecord, defaultLogDir, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadLogPath, loadMapChecked } from './lib.mjs';
 
 export const MAX_BLOCKS = 2;
@@ -23,17 +24,20 @@ const HANDBACK_TOOL = 'SubagentHandback';
 
 /**
  * 這個工人被指派哪個 skill，以及總開關。
+ * 指派來自派工紀錄（dispatch-rules.mjs 的 findAssignment，#305），不讀環境變數。查不到指派時 assigned 是 false、skill 是 null。
+ * 指派的 skill 是 none 時，skill 也是 null，assigned 是 true。
  * enforce 只有一個來源：skill-map.json 的 enforce 欄位（lib.mjs 的 loadMapChecked 與 isEnforced）。讀不到時當成 false。
- * 「工人被指派哪個 skill」暫時讀環境變數 SKILL_FLOW_SKILL 與 SKILL_FLOW_SOURCE（來源 issue 編號）、SKILL_FLOW_REPO。之後的票改接派工紀錄。
- * @returns {{ skill: string|null, source: number|null, repo: string, enforce: boolean }}
+ * @returns {{ skill: string|null, source: number|null, repo: string, enforce: boolean, assigned: boolean }}
  */
-export function resolveContext(_event, env = process.env, { mapPath = DEFAULT_MAP_PATH } = {}) {
-  const source = env.SKILL_FLOW_SOURCE ? Number(env.SKILL_FLOW_SOURCE) : null;
+export function resolveContext(event, { mapPath = DEFAULT_MAP_PATH, logDir } = {}) {
+  const assignment = findAssignment(logDir, { agentId: event?.agent_id });
+  const source = assignment?.source;
   return {
-    skill: env.SKILL_FLOW_SKILL || null,
+    skill: assignment?.skill && assignment.skill !== 'none' ? assignment.skill : null,
     source: Number.isInteger(source) ? source : null,
-    repo: env.SKILL_FLOW_REPO || DEFAULT_REPO,
+    repo: DEFAULT_REPO,
     enforce: isEnforced(loadMapChecked(mapPath).map),
+    assigned: assignment !== null,
   };
 }
 
@@ -101,7 +105,7 @@ function reportOf(event) {
  * @returns {Promise<{ block: boolean, message?: string }>}
  */
 export async function decide(event, deps) {
-  const { store, fetchIssue, fetchPr, fetchComments, env, mapPath } = deps;
+  const { store, fetchIssue, fetchPr, fetchComments, mapPath } = deps;
   const record = (type, extra) => {
     try {
       appendRecord(path.join(store.dir, 'completion.jsonl'), { ...baseRecord(type, event), ...extra });
@@ -114,7 +118,12 @@ export async function decide(event, deps) {
     const report = reportOf(event);
     if (report === null) return { block: false };
 
-    const ctx = resolveContext(event, env, { mapPath });
+    const ctx = resolveContext(event, { mapPath, logDir: store.dir });
+    if (!ctx.assigned) {
+      // 工人（有 agent_id）查不到指派：放行並留一筆紀錄。主控自己的 Stop 沒有 agent_id，不是工人，不記。
+      if (event.agent_id) record('no-assignment', { key });
+      return { block: false };
+    }
     if (!ctx.skill || !hasChecklist(ctx.skill)) return { block: false };
 
     if (event.hook_event_name !== 'PreToolUse' && store.isPassed(key)) return { block: false };
@@ -161,7 +170,7 @@ async function main() {
   let event = null;
   try {
     event = JSON.parse(await readStdin());
-    const result = await decide(event, { store, fetchIssue: fetchIssueWithGh, fetchPr: fetchPrWithGh, fetchComments: fetchCommentsWithGh, env: process.env });
+    const result = await decide(event, { store, fetchIssue: fetchIssueWithGh, fetchPr: fetchPrWithGh, fetchComments: fetchCommentsWithGh });
     if (!result.block) return 0;
     process.stderr.write(`${result.message}\n`);
     return 2;

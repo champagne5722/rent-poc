@@ -77,8 +77,20 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - `to-spec`：規格 issue 必須有七個固定章節（`Problem Statement`、`Solution`、`User Stories`、`Implementation Decisions`、`Testing Decisions`、`Out of Scope`、`Further Notes`），並帶 `ready-for-agent` 標籤。
 - `to-tickets`：每張票必須是來源 issue 的子 issue。票多於一張時，每張票必須帶原生阻擋關係。
 - 工人的報告必須寫出產出物的編號，格式是「產出物：#編號」。
-- 目前由環境變數 `SKILL_FLOW_SKILL`、`SKILL_FLOW_SOURCE`、`SKILL_FLOW_REPO` 指定工人的 skill、來源 issue 與 repo。之後的票會改接派工紀錄。環境變數沒有設定 skill 時，完成檢查放行。
+- 工人的 skill 與來源 issue 取自指派紀錄（`assignments.jsonl`，由派工閘門寫入，見下方「指派紀錄與綁定」）。程式不讀環境變數。repo 固定是 `champagne5722/rent-poc`。
+- 查不到指派時，完成檢查放行，並在 `completion.jsonl` 留一筆 `no-assignment` 紀錄。事件沒有 `agent_id`（例如主控自己的 Stop）時不記。
+- 指派的 skill 是 `none` 時放行，不記錄。
 - `enforce` 是 `true` 時，同一個工人最多被擋下 2 次，之後放行並記錄。
+
+### 指派紀錄與綁定
+
+派工通過時，派工閘門把一筆指派（skill、來源票號、起點）寫進 `assignments.jsonl`。工人啟動時，`mark-worker.mjs`（SubagentStart）把這個工人的 `agent_id` 綁到一筆指派。完成檢查用 `agent_id` 查綁定的指派。
+
+- 綁定依先後順序：`agent_id` 綁到最早一筆未綁定、且派工者 `session_id` 相同的指派。
+- 這是已知限制。2026-12-02 的真實紀錄只確認 SubagentStart 事件帶 `agent_id`、`session_id`、`agent_type`。子代理的 `session_id` 與派工的主控相同，`agent_type` 多半相同（例如 `general-purpose`），所以沒有欄位能對應到某一次派工。同一個主控連續派多個工人，且工人的啟動順序與派工順序不同時，指派可能綁反。
+- SubagentStart 事件是否帶 prompt、description 或 `tool_use_id` 之類的欄位，目前沒有資料。`mark-worker.mjs` 現在把事件的欄位名稱（不含內容）記進 `subagent-starts.jsonl`。看到有可比對的欄位時，再改成依欄位比對。
+- 工人在 worktree 內時，主控的派工 hook 以主要工作目錄為根，指派寫在主要工作目錄的 `.claude/skill-flow-loads/`。工人的 hook 以 worktree 為根。綁定與查詢因此先找 worktree 自己的資料夾，再找主要工作目錄的資料夾（`sharedLogDirs`）。綁定紀錄寫在指派所在的資料夾。
+- 工人的載入紀錄（`<session_id>.jsonl`）與其他紀錄仍寫在 hook 執行處的資料夾。
 
 ### 紀錄與出錯時的行為
 
@@ -114,3 +126,5 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 ## 測試
 
 單元測試放在同一個資料夾，檔名是 `*.test.mjs`。執行 `npm run test:scripts`。
+
+執行測試的 hook 腳本時，必須帶 `SKILL_FLOW_LOG_DIR` 指向暫存目錄，測試不寫進 repo 的 `.claude/skill-flow-loads/`。跑完 `npm run test:scripts` 後，那個資料夾必須沒有新檔案或新內容。

@@ -18,7 +18,8 @@ import {
   MAP_SECTIONS,
   RETRO_CATEGORIES,
 } from './completion-checks.mjs';
-import { createFileStore, decide, loadedSkills } from './completion-gate.mjs';
+import { createFileStore, decide as realDecide, loadedSkills } from './completion-gate.mjs';
+import { assignmentLogPath } from './dispatch-rules.mjs';
 import { appendRecord, baseRecord, loadLogPath } from './lib.mjs';
 
 const CLI = fileURLToPath(new URL('./completion-gate.sh', import.meta.url));
@@ -225,7 +226,21 @@ const handback = (message, extra = {}) => ({
   agent_id: 'w1',
   ...extra,
 });
+// 完成檢查從指派紀錄讀 skill 與來源票號（#330）。env(skill) 只描述這個測試要派給工人 w1 的指派，
+// decide 這層把它寫成指派紀錄，再交給正式的 decide。
 const env = (skill) => ({ SKILL_FLOW_SKILL: skill });
+let assignmentSeq = 0;
+function seedAssignment(dir, { agentId, skill, source = null }) {
+  assignmentSeq += 1;
+  const id = `as-${assignmentSeq}`;
+  appendRecord(assignmentLogPath(dir), { type: 'assignment', session_id: 's1', assignment_id: id, skill, skills: [skill], source });
+  appendRecord(assignmentLogPath(dir), { type: 'assignment-bound', assignment_id: id, agent_id: agentId, session_id: 's1' });
+}
+function decide(event, { env: assigned, ...deps }) {
+  const skill = assigned?.SKILL_FLOW_SKILL;
+  if (skill) seedAssignment(deps.store.dir, { agentId: 'w1', skill, source: assigned.SKILL_FLOW_SOURCE ? Number(assigned.SKILL_FLOW_SOURCE) : null });
+  return realDecide(event, deps);
+}
 function recordLoad(store, skill, over = {}) {
   appendRecord(loadLogPath(store.dir, 's1'), { ...baseRecord('load', { session_id: 's1', agent_id: 'w1' }), skill, via: 'skill-tool', path: null, ...over });
 }
@@ -326,10 +341,11 @@ test('CLI（completion-gate.sh）：implement 缺 skill 時，commit 的對照�
   const dir = tmpDir();
   const base = { ...process.env };
   for (const k of Object.keys(base)) if (k.startsWith('SKILL_FLOW_')) delete base[k];
+  seedAssignment(dir, { agentId: 'w1', skill: 'implement' });
   const r = spawnSync('sh', [CLI], {
     input: JSON.stringify(handback('完成')),
     encoding: 'utf8',
-    env: { ...base, SKILL_FLOW_SKILL: 'implement', SKILL_FLOW_LOG_DIR: dir },
+    env: { ...base, SKILL_FLOW_LOG_DIR: dir },
   });
   assert.equal(r.status, 0);
   assert.equal(r.stderr, '');

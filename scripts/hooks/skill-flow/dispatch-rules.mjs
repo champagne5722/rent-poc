@@ -159,36 +159,71 @@ function readAssignmentLog(logDir) {
 }
 
 /**
+ * 指派紀錄可能在兩個資料夾（#330）：
+ * - 主控的 PreToolUse hook 以主要工作目錄為根，指派寫在主要工作目錄的 .claude/skill-flow-loads/。
+ * - 工人在 worktree 內時，SubagentStart 與完成檢查以 worktree 為根，logDir 是 worktree 自己的資料夾。
+ * logDir 在 worktree 內時，回傳 [worktree 的資料夾, 主要工作目錄的資料夾]。其他情況只回傳 [logDir]。
+ * 判斷方式只看 worktree 根目錄的 .git 檔案（內容是 gitdir: <主要>/.git/worktrees/<名稱>），不呼叫外部命令。
+ */
+export function sharedLogDirs(logDir) {
+  const dirs = [logDir];
+  try {
+    if (path.basename(logDir) !== 'skill-flow-loads' || path.basename(path.dirname(logDir)) !== '.claude') return dirs;
+    const root = path.dirname(path.dirname(logDir));
+    const dotGit = path.join(root, '.git');
+    if (!fs.statSync(dotGit).isFile()) return dirs;
+    const m = fs.readFileSync(dotGit, 'utf8').match(/^gitdir:\s*(.+)$/m);
+    if (!m) return dirs;
+    const gitdir = path.resolve(root, m[1].trim());
+    if (path.basename(path.dirname(gitdir)) !== 'worktrees') return dirs;
+    const shared = path.join(path.dirname(path.dirname(path.dirname(gitdir))), '.claude', 'skill-flow-loads');
+    if (shared !== logDir) dirs.push(shared);
+  } catch {
+    // 判斷不出來就只用自己的資料夾
+  }
+  return dirs;
+}
+
+/**
  * SubagentStart 時呼叫：把 agent_id 綁到最早一筆未綁定的指派（同一個派工者 session_id）。
+ * 先找 logDir，找不到再找主要工作目錄的資料夾（見 sharedLogDirs）。綁定紀錄寫在找到指派的那個資料夾。
+ * 限制：SubagentStart 事件沒有能對應到某一次派工的欄位。真實紀錄只確認事件帶 agent_id、session_id、agent_type，
+ * 其中 session_id 與派工的主控相同，agent_type 多半相同，所以只能依先後順序綁定。
  * 找不到未綁定的指派時回傳 null。
  */
 export function bindAssignment(logDir, { agentId, sessionId }) {
   if (!agentId) return null;
-  const records = readAssignmentLog(logDir);
-  const bound = new Set(records.filter((r) => r.type === 'assignment-bound').map((r) => r.assignment_id));
-  const pending = records.find((r) => r.type === 'assignment' && !bound.has(r.assignment_id) && (!sessionId || r.session_id === sessionId));
-  if (!pending) return null;
-  appendRecord(assignmentLogPath(logDir), {
-    type: 'assignment-bound',
-    ts: new Date().toISOString(),
-    assignment_id: pending.assignment_id,
-    agent_id: agentId,
-    session_id: sessionId ?? null,
-  });
-  return pending.assignment_id;
+  for (const dir of sharedLogDirs(logDir)) {
+    const records = readAssignmentLog(dir);
+    const bound = new Set(records.filter((r) => r.type === 'assignment-bound').map((r) => r.assignment_id));
+    const pending = records.find((r) => r.type === 'assignment' && !bound.has(r.assignment_id) && (!sessionId || r.session_id === sessionId));
+    if (!pending) continue;
+    appendRecord(assignmentLogPath(dir), {
+      type: 'assignment-bound',
+      ts: new Date().toISOString(),
+      assignment_id: pending.assignment_id,
+      agent_id: agentId,
+      session_id: sessionId ?? null,
+    });
+    return pending.assignment_id;
+  }
+  return null;
 }
 
 /**
- * 查這個工人被指派的 skill 與票號，只找綁定該 agent_id 的指派。
+ * 查這個工人被指派的 skill 與票號，只找綁定該 agent_id 的指派。logDir 與主要工作目錄的資料夾都找。
  * 回傳 { assignment_id, skill, skills, source, start, category, none_reason } 或 null。
  */
 export function findAssignment(logDir, { agentId } = {}) {
   if (!agentId) return null;
-  const records = readAssignmentLog(logDir);
-  const bind = [...records].reverse().find((r) => r.type === 'assignment-bound' && r.agent_id === agentId);
-  if (!bind) return null;
-  const a = records.find((r) => r.type === 'assignment' && r.assignment_id === bind.assignment_id);
-  if (!a) return null;
-  const { assignment_id, skill, skills, source, start, category, none_reason } = a;
-  return { assignment_id, skill, skills, source, start, category, none_reason };
+  for (const dir of sharedLogDirs(logDir)) {
+    const records = readAssignmentLog(dir);
+    const bind = [...records].reverse().find((r) => r.type === 'assignment-bound' && r.agent_id === agentId);
+    if (!bind) continue;
+    const a = records.find((r) => r.type === 'assignment' && r.assignment_id === bind.assignment_id);
+    if (!a) continue;
+    const { assignment_id, skill, skills, source, start, category, none_reason } = a;
+    return { assignment_id, skill, skills, source, start, category, none_reason };
+  }
+  return null;
 }
