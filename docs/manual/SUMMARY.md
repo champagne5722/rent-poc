@@ -22,6 +22,13 @@
 * [共有物件與共有人同意書](property/co-ownership.md)
 * [維護、封存與修正建號](property/maintain.md)
 
+## 申請
+
+* [送出委託管理或住宅包租申請](requests/submit.md)
+* [接受或退回申請](requests/review.md)
+* [建立代辦申請](requests/proxy-create.md)
+* [確認代辦申請](requests/proxy-confirm.md)
+
 ## 合約
 
 * [線上簽署](nodes/signing-online.md)
