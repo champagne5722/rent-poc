@@ -19,7 +19,7 @@ import type { NoticeItem } from '@/components/ContractNotice';
 // 住宅包租申請逐租賃單位一列，入口在 RequestUnitsSection（連到建約精靈）。
 // 失敗時（409）：source_request_invalid 與 request_principal_unavailable 顯示伺服端的固定訊息，提供「回到申請」並重新載入申請。
 // 狀態與錯誤分開：按鈕放在「下一步」的動作區，錯誤放在動作區下方，兩者共用 useManagementDraft。
-// 錯誤與「擬約停用的原因」同屬頁首以下的提示框，由 draftNoticeItems 組成項目，交給 ContractNotice 合併成至多一個提示框（#275）。
+// 錯誤與「擬約停用的原因」都放在「下一步」內，由 draftNoticeItems 組成項目，交給 ContractNotice 合併成一個提示框（#275）。
 
 export interface ManagementDraft {
   busy: boolean;
@@ -81,9 +81,6 @@ export function ManagementDraftButton({ entry, draft }: { entry: ManagementEntry
   }
   return null;
 }
-
-/** 兩項以上時的提示框標題。這些項目是提醒，不是待辦。 */
-export const draftNoticeMergedTitle = (count: number): string => `有 ${count} 件事要注意`;
 
 /**
  * 「下一步」下方的提示框項目：擬約停用的原因（reason，沒有時傳 null）與擬約失敗。

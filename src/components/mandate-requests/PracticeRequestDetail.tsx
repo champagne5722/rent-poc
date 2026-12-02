@@ -1,9 +1,10 @@
 'use client';
 
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Modal, Radio, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
+import FocusOnShow from '@/components/page/FocusOnShow';
 import DetailPage from '@/components/page/DetailPage';
 import NextStep from '@/components/page/NextStep';
 import ContractNotice from '@/components/ContractNotice';
@@ -28,7 +29,7 @@ import {
   PRACTICE_END_CONFIRM_TEXT,
 } from '@/lib/mandate-requests/view';
 import type { MandateManagerCandidate, PracticeMandateRequest, PracticeRequestCase, PracticeRequestPrincipal, PracticeRequestUnitMark } from '@/lib/types';
-import { draftNoticeItems, draftNoticeMergedTitle, ManagementDraftButton, useManagementDraft } from './DraftContractEntry';
+import { draftNoticeItems, ManagementDraftButton, useManagementDraft } from './DraftContractEntry';
 import RequestLinkPanel from './RequestLinkPanel';
 import RequestPartiesSection from './RequestPartiesSection';
 import RequestUnitsSection from './RequestUnitsSection';
@@ -133,11 +134,8 @@ function PracticeRequestDetailBody({
   const [acceptError, setAcceptError] = useState<string | null>(null);
   const [issued, setIssued] = useState<IssuedLink | null>(initialIssued ?? null);
   const draft = useManagementDraft(request.id, initialDraftFailure ?? null);
-  // 擬約失敗時把提示框移進可視範圍並移焦點：提示框在「下一步」下方，頁面長時使用者可能看不到它
-  const noticeRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (draft.failure) noticeRef.current?.focus();
-  }, [draft.failure]);
+  // 剛重新產生的連結只在待屋主確認時有意義。重新載入後申請離開這個狀態，就不畫新連結的卡片與那個警告，提示框才至多一個。
+  const shownIssued = request.status === 'pending_owner' ? issued : null;
 
   const step = practiceNextStep(request);
   const draftData = request.draft;
@@ -254,7 +252,7 @@ function PracticeRequestDetailBody({
   // 主要按鈕至多一顆：剛重新產生時，「複製連結」是 primary，這裡的「重新產生連結」改 default。
   // 「接受」與「不接受」是決策，兩顆都 default（不替使用者預設答案）。
   const actions = mayReissue ? (
-    <Button type={issued ? 'default' : 'primary'} onClick={askReissue}>
+    <Button type={shownIssued ? 'default' : 'primary'} onClick={askReissue}>
       重新產生連結
     </Button>
   ) : isAdmin && canRespond ? (
@@ -285,7 +283,9 @@ function PracticeRequestDetailBody({
     ) : undefined;
 
   // 「下一步」下方的說明：擬約停用或不能擬約的原因、擬約失敗、非管理員的說明。
-  // 提示框至多一個：沒有管理人員、擬約停用的原因、擬約失敗都放進同一個 ContractNotice（A 在頁首下，與這裡不同時出現）。
+  // 提示框至多一個。頁首下只有「舊連結已失效」（剛重新產生連結、待屋主確認時）。
+  // 「下一步」內有沒有管理人員、擬約停用的原因、擬約失敗三種：沒有管理人員單獨出現，後兩者合併進同一個 ContractNotice。
+  // 頁首下那個與「下一步」內的提示框不會同時出現（狀態不同）。
   const draftNote = draftStatus === 'none' || draftStatus === 'ready' ? null : DRAFT_STATE_TEXT[draftStatus];
   const nextStepNote = (() => {
     if (mayReissue) return <Typography.Text type="secondary">{REISSUE_HINT_TEXT}</Typography.Text>;
@@ -316,9 +316,9 @@ function PracticeRequestDetailBody({
         {draftNote && draftStatus === 'no_permission' && <Typography.Text type="secondary">{draftNote}</Typography.Text>}
         {!isAdmin && canEnd && <Typography.Text type="secondary">{ONLY_ADMIN_END_TEXT}</Typography.Text>}
         {noticeItems.length > 0 && (
-          <div ref={noticeRef} tabIndex={-1} role="group" aria-label="擬約提示">
-            <ContractNotice items={noticeItems} mergedTitle={draftNoticeMergedTitle} />
-          </div>
+          <FocusOnShow trigger={draft.failure}>
+            <ContractNotice items={noticeItems} />
+          </FocusOnShow>
         )}
       </Flex>
     );
@@ -399,7 +399,7 @@ function PracticeRequestDetailBody({
           back: { href: '/requests', label: backTo(NAV_LABEL.requests) },
         }}
         notices={
-          issued ? (
+          shownIssued ? (
             <Alert
               type="warning"
               showIcon
@@ -415,9 +415,9 @@ function PracticeRequestDetailBody({
         }
         aside={hasMain ? info : null}
       >
-        {issued && (
+        {shownIssued && (
           <Card size="small" title="給屋主的新連結">
-            <RequestLinkPanel url={issued.url} kindLabel={request.kind_label} deadline={issued.expiresAt} hasDraft={request.draft !== null} />
+            <RequestLinkPanel url={shownIssued.url} kindLabel={request.kind_label} deadline={shownIssued.expiresAt} hasDraft={request.draft !== null} />
           </Card>
         )}
         {hasMain ? mainSections : info}

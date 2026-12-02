@@ -217,10 +217,24 @@ describe('申請詳情（業者版）：已接受', () => {
   it('擬約停用加擬約失敗：合併成一個提示框，兩項原文逐項列出', () => {
     const html = render(accepted(), { principal: { access: 'unavailable' }, initialDraftFailure: FAILURE });
     expect(alertCount(html)).toBe(1);
-    expect(html).toContain('有 2 件事要注意');
+    expect(html).toContain('有 2 件事需要處理');
     expect(html).toContain(UNAVAILABLE);
     expect(html).toContain('擬約失敗。請稍後再試。');
     expect(primaryCount(html)).toBe(1);
+  });
+
+  it('擬約失敗的提示框帶 role="alert"，讓螢幕閱讀器播報；聚焦用的容器沒有 role', () => {
+    const html = render(accepted(), { initialDraftFailure: FAILURE });
+    expect(html).toMatch(/<div tabindex="-1"><div[^>]*role="alert"/);
+    expect(html).not.toContain('role="group"');
+  });
+
+  it('剛重新產生的連結，在申請離開待屋主確認後不畫卡片也不畫警告，提示框至多一個', () => {
+    const html = render(accepted(), { principal: { access: 'unavailable' }, canReissueLink: true, initialIssued: ISSUED });
+    expect(html).not.toContain('給屋主的新連結');
+    expect(html).not.toContain('舊連結已失效');
+    expect(alertCount(html)).toBe(1);
+    expect(html).toContain(UNAVAILABLE);
   });
 
   it('申請已失效加擬約失敗：也是一個提示框', () => {
