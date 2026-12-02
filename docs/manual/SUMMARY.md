@@ -7,35 +7,16 @@
 * [從這裡開始：把房子放上平台](owner/start.md)
 * [我想找代管業者](owner/managed.md)
 
-## 開始之前
-
-* [開始使用 demo](steps/getting-started.md)
-* [進入 demo 與登入](getting-started/login.md)
-* [示範帳號與角色](getting-started/accounts.md)
-* [各角色的工作台與選單](getting-started/navigation.md)
-
 ## 物件
 
 * [登錄物件](property/register.md)
-* [平台核對謄本](property/verification.md)
 * [切分租賃單位](property/units.md)
 * [共有物件與共有人同意書](property/co-ownership.md)
 * [維護、封存與修正建號](property/maintain.md)
 
-## 合約流程
-
-* [委託管理：屋主委託業者](flows/management-mandate.md)
-* [代辦申請：屋主不上線](flows/proxy-request.md)
-* [租賃：業者代屋主出租](flows/managed-lease.md)
-* [住宅包租：屋主租給包租業者](flows/master-lease.md)
-* [轉租：包租業者租給次承租人](flows/sublease.md)
-* [租賃：屋主自己出租](flows/self-managed-lease.md)
-
 ## 共用的節點
 
 * [個資告知與同意](nodes/notices.md)
-* [通知與信件](nodes/notifications.md)
-* [擬約與審閱期](nodes/drafting.md)
 * [線上簽署](nodes/signing-online.md)
 * [紙本簽署：上傳加確認](nodes/signing-paper.md)
 * [入住點交、退租點交與點交證明](nodes/handover.md)
@@ -44,14 +25,31 @@
 
 ## 各角色
 
-* [平台人員的工作](roles/desk.md)
 * [專任管理人員與證書](roles/practitioner.md)
 * [組織成員](roles/members.md)
-* [屋主的總覽與案件](roles/owner.md)
 * [承租人的畫面](roles/tenant.md)
 
 ## 參考
 
+* [名詞表](reference/terms.md)
 * [案件、合約與申請的狀態表](reference/status.md)
 * [這一階段不做的項目與系統外處理](reference/not-in-scope.md)
 * [被系統擋下時怎麼辦](reference/troubleshooting.md)
+
+## demo 試用（上線前移除）
+
+* [開始使用 demo](steps/getting-started.md)
+* [進入 demo 與登入](getting-started/login.md)
+* [示範帳號與角色](getting-started/accounts.md)
+* [各角色的工作台與選單](getting-started/navigation.md)
+* [平台核對謄本](property/verification.md)
+* [平台人員的工作](roles/desk.md)
+* [屋主的總覽與案件](roles/owner.md)
+* [委託管理：屋主委託業者](flows/management-mandate.md)
+* [代辦申請：屋主不上線](flows/proxy-request.md)
+* [租賃：業者代屋主出租](flows/managed-lease.md)
+* [住宅包租：屋主租給包租業者](flows/master-lease.md)
+* [轉租：包租業者租給次承租人](flows/sublease.md)
+* [租賃：屋主自己出租](flows/self-managed-lease.md)
+* [擬約與審閱期](nodes/drafting.md)
+* [通知與信件](nodes/notifications.md)
