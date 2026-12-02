@@ -5,6 +5,7 @@ import { Alert, Button, Checkbox, Descriptions, Flex, Form, Radio, Table, Typogr
 import type { UploadFile } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import ConfirmButton from '@/components/inspection/ConfirmButton';
+import CardNote from '@/components/page/CardNote';
 import SettingsSection from '@/components/page/SettingsSection';
 import StatusTag from '@/components/StatusTag';
 import {
@@ -22,7 +23,7 @@ import {
   NOTICE_OBJECT_LABEL,
   NO_COVER_OPTIONS_TEXT,
   PANEL_ANCHOR_ID,
-  PANEL_DESCRIPTION,
+  PANEL_NOTE,
   PANEL_LOAD_FAILED_TEXT,
   PANEL_TITLE,
   PENDING_BLOCK_TEXT,
@@ -375,7 +376,7 @@ export default function CoOwnerConsentPanel({ contractId, request, propertyId, i
 
   return (
     <div id={anchorId} className={styles.anchor}>
-      <SettingsSection title={PANEL_TITLE} description={PANEL_DESCRIPTION}>
+      <SettingsSection title={PANEL_TITLE}>
         <Flex vertical gap="middle">
           {request?.unitLabel && <Typography.Text strong>{request.unitLabel}</Typography.Text>}
           {request && !readOnly && <Typography.Text>{REQUEST_PANEL_INTRO}</Typography.Text>}
@@ -412,6 +413,7 @@ export default function CoOwnerConsentPanel({ contractId, request, propertyId, i
         ) : (
           <Flex vertical gap="small">
             {answer === 'agree' && <Alert type="success" showIcon title={NOTICE_AGREED_TEXT} role="status" />}
+            <CardNote>{PANEL_NOTE}</CardNote>
             <Typography.Text strong>{UPLOAD_LABEL}</Typography.Text>
             <Typography.Paragraph className={styles.line}>{list.requirements}</Typography.Paragraph>
             {list.has_pending && <Alert type="info" showIcon title={PENDING_BLOCK_TEXT} role="status" />}
@@ -490,6 +492,7 @@ export default function CoOwnerConsentPanel({ contractId, request, propertyId, i
             <Table<ConsentRowView> size="small" rowKey="id" pagination={false} dataSource={rows} columns={columns} scroll={{ x: 'max-content' }} aria-label="已上傳的同意書" />
           )}
         </Flex>
+        {(readOnly || !list.notice.agreed) && <CardNote>{PANEL_NOTE}</CardNote>}
       </SettingsSection>
     </div>
   );

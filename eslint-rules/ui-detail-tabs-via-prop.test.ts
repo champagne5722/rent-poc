@@ -21,8 +21,11 @@ describe('rent/ui-detail-tabs-via-prop（K10）', () => {
     expect(lint(`const a = <DetailPage aside={<Card><Tabs items={items} /></Card>}>內容</DetailPage>;`)).toHaveLength(1);
   });
 
-  it('Tabs 在條件式或外層元素裡也算', () => {
-    expect(lint(`const a = <DetailPage>{ok && <div><Tabs /></div>}</DetailPage>;`)).toHaveLength(1);
+  it('Tabs 在條件式或外層元素裡也算，訊息不寫「直接放了」', () => {
+    const messages = lint(`const a = <DetailPage>{ok && <div><Tabs /></div>}</DetailPage>;`);
+    expect(messages).toHaveLength(1);
+    expect(messages[0].message).toContain('裡放了 Tabs');
+    expect(messages[0].message).not.toContain('直接放了');
   });
 
   it('DetailPage 以外的頁面放 Tabs 不管', () => {

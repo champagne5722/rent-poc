@@ -38,6 +38,7 @@ import type { LeaseContract, ContractStatus, ManagementContractFields } from "@/
 import { isSigningStatus } from "@/lib/types";
 import { documentNameOf, signerRoleTitle } from "@/lib/labels";
 import StatusTag from "@/components/StatusTag";
+import CardNote from "@/components/page/CardNote";
 import DetailPage from "@/components/page/DetailPage";
 import { CoOwnerConsentBody } from "@/components/ownership/CoOwnerConsentNotice";
 import ContractNotice, { type NoticeItem } from "@/components/ContractNotice";
@@ -139,11 +140,6 @@ export const HISTORY_NOTE =
 /** 簽章紀錄卡片的說明。含法律舉證的範圍，不得刪。放在所有執業人員的紀錄之後。 */
 export const RECORDS_NOTE =
   "送簽與簽署當下的執業人員資料留存，只供查看。法律舉證以點點簽的 Audit Trail File 為準。";
-
-/** 卡片內容之後的一行註記，兩張卡片共用。 */
-function CardNote({ children }: { children: string }) {
-  return <Typography.Text type="secondary">{children}</Typography.Text>;
-}
 
 function ContractDetailInner(data: ContractDetailData) {
   const { message } = AntApp.useApp();

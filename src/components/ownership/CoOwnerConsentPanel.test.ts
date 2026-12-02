@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { PANEL_ANCHOR_ID, REQUEST_PANEL_INTRO } from '@/lib/co-owner-consent/panel-text';
+import { PANEL_ANCHOR_ID, PANEL_NOTE, REQUEST_PANEL_INTRO } from '@/lib/co-owner-consent/panel-text';
 import { CONSENT_FILE_MAX_BYTES, FORM_REQUIREMENTS_NOTE } from '@/lib/co-owner-consent/rules';
 import type { CoOwnerConsentList, CoOwnerConsentSummary, CoOwnerConsentView, PropertyOwnershipRoster } from '@/lib/types';
 import CoOwnerConsentPanel from './CoOwnerConsentPanel';
@@ -95,6 +95,11 @@ describe('CoOwnerConsentPanel：未同意告知', () => {
     expect(html).toContain('不同意');
   });
 
+  it('法律要求的說明原文仍在畫面上，放在卡片內容之後', () => {
+    expect(html).toContain('出租共有物要先取得共有人的同意。上傳同意書後，由平台營運者核對。');
+    expect(html.lastIndexOf(PANEL_NOTE)).toBeGreaterThan(html.indexOf('應有部分合計'));
+  });
+
   it('同意之前沒有上傳表單', () => {
     expect(html).not.toContain('<form');
     expect(html).not.toContain('type="submit"');
@@ -114,6 +119,11 @@ describe('CoOwnerConsentPanel：能上傳', () => {
     expect(html).toContain(`id="${PANEL_ANCHOR_ID}"`);
     expect(html).toContain('共有人同意書');
     expect(html).toContain('出租共有物要先取得共有人的同意');
+  });
+
+  it('有上傳控制項時，法律要求的說明原文在上傳控制項之前，只出現一次', () => {
+    expect(html.split(PANEL_NOTE).length - 1).toBe(1);
+    expect(html.indexOf(PANEL_NOTE)).toBeLessThan(html.indexOf('選擇檔案'));
   });
 
   it('顯示請勿上傳身分證影本、檔案類型與大小上限（用 API 回的值）', () => {
@@ -292,6 +302,11 @@ describe('CoOwnerConsentPanel：申請目標', () => {
       const pendingReadOnly = renderRequest(list({ has_pending: true, consents: [consent()] }), false);
       expect(pendingReadOnly).toContain('待核對');
       expect(pendingReadOnly).not.toContain('撤下');
+    });
+
+    it('法律要求的說明原文仍在畫面上，在卡片內容之後', () => {
+      expect(readOnly).toContain(PANEL_NOTE);
+      expect(readOnly.lastIndexOf(PANEL_NOTE)).toBeGreaterThan(readOnly.indexOf('已通過'));
     });
 
     it('沒有同意書的單位沒有任何輸出', () => {

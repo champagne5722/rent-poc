@@ -5,6 +5,7 @@ import { Alert, App as AntApp, Button, Checkbox, Descriptions, Flex, Typography 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import EmptyState from '@/components/page/EmptyState';
+import CardNote from '@/components/page/CardNote';
 import SettingsSection from '@/components/page/SettingsSection';
 import { NOTICE_STALE_TEXT, hasNoticeVersion, isNoticeStale } from '@/lib/labels/consent-notice-labels';
 import { ownerCaseHref, REQUEST_CASE_LINK_LABEL } from '@/lib/owner-overview-messages';
@@ -163,6 +164,12 @@ function UnitRow({ choice, checked, disabled, onChange }: { choice: UnitChoice; 
     </Checkbox>
   );
 }
+
+/** 代填資料的登錄效力。含法律效果，原文不改。 */
+const DRAFT_NOTE = '確認後，這份資料成為你的登錄申請。平台核對謄本通過後，物件才成立。確認前，這些資料不算登錄。';
+
+/** 選租賃單位的資格與可見性。含隱私，原文不改。 */
+const UNIT_PICK_NOTE = '只有物件已成立的租賃單位能選，一次能選多個。送出前，業者看不到你選的租賃單位。';
 
 // antd 的 message 與 modal 要在 App 底下才能用，各元件自己包一層（同 PropertyList、ContractList）
 export default function OwnerRequestFlow(props: OwnerRequestFlowProps) {
@@ -460,11 +467,9 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
   const notice = request.consent_notice;
   const draftSection =
     hasDraft && draft ? (
-      <SettingsSection
-        title="業者代填的物件資料"
-        description="請確認內容。確認後，這份資料成為你的登錄申請。平台核對謄本通過後，物件才成立。確認前，這些資料不算登錄。"
-      >
+      <SettingsSection title="業者代填的物件資料">
         <Descriptions size="small" column={1} items={draftItems(draft)} />
+        <CardNote>{DRAFT_NOTE}</CardNote>
         {draftConfirmed ? (
           <Alert
             type="success"
@@ -519,7 +524,7 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
       {showTranscript && step && transcriptPropertyId && (
         <OwnerTranscriptStep propertyId={transcriptPropertyId} step={step} onChanged={() => void reloadAll()} />
       )}
-      <SettingsSection title="選擇要交出的租賃單位" description="只有物件已成立的租賃單位能選，一次能選多個。送出前，業者看不到你選的租賃單位。">
+      <SettingsSection title="選擇要交出的租賃單位">
         {choices.length === 0 ? (
           <EmptyState
             description={
@@ -544,6 +549,7 @@ function OwnerRequestFlowBody({ request, options, onChange, showPractice = true,
             ))}
           </Flex>
         )}
+        <CardNote>{UNIT_PICK_NOTE}</CardNote>
       </SettingsSection>
       {showNotice && (
         <PrincipalNoticeBlock

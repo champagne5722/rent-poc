@@ -17,6 +17,7 @@ import {
 } from '@/lib/types';
 import OwnerRequestFlow from './OwnerRequestFlow';
 import OwnerRequestSteps from './OwnerRequestSteps';
+import OwnerTranscriptStep from './OwnerTranscriptStep';
 import PracticeRequestDetail from './PracticeRequestDetail';
 import { PracticeRequestList } from './RequestList';
 import { ownerSteps } from '@/lib/mandate-requests/owner-steps';
@@ -130,9 +131,23 @@ describe('謄本上傳的入口（重用物件頁的謄本區塊）', () => {
     expect(withUnit(progress)).toContain('上傳第二類謄本，平台核對後，物件才會成立。');
   });
 
+  it('謄本說明的原文在畫面上，在內容區（上傳控制項載入前的位置）之前', () => {
+    const html = renderToStaticMarkup(createElement(OwnerTranscriptStep, { propertyId: 'P1', step: 'confirmed_awaiting_transcript', onChanged: () => undefined }));
+    const note = '上傳第二類謄本，平台核對後，物件才會成立。';
+    expect(html).toContain(note);
+    // 靜態渲染時上傳控制項還沒載入，內容區是讀取中的骨架；說明必須在它之前，載入後上傳控制項取代骨架的位置
+    expect(html.indexOf(note)).toBeLessThan(html.indexOf('ant-skeleton'));
+  });
+
   it('還沒確認資料或物件已成立時，沒有謄本區塊', () => {
     expect(renderFlow(ownerRequest({ progress: 'not_confirmed' }), options({ U1: 'no_transcript' }))).not.toContain('上傳第二類謄本');
     expect(renderFlow(ownerRequest({ progress: 'ready_to_submit', confirmed_unit_id: 'U1' }), options({ U1: 'submittable' }))).not.toContain('上傳第二類謄本');
+  });
+
+  it('代填資料的登錄效力與物件成立的條件，原文留在代填資料之後', () => {
+    const html = renderFlow(ownerRequest({ progress: 'not_confirmed' }), options({}));
+    expect(html).toContain('確認後，這份資料成為你的登錄申請。平台核對謄本通過後，物件才成立。確認前，這些資料不算登錄。');
+    expect(html).not.toContain('請確認內容。');
   });
 
   it('代填資料還沒確認時，仍有同意與不同意的按鈕，按鈕至少 44 px 高', () => {

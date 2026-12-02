@@ -7,6 +7,7 @@ import DraftFields from '@/components/mandate-requests/DraftFields';
 import EmptyState from '@/components/page/EmptyState';
 import PageHeader from '@/components/page/PageHeader';
 import SettingsPage from '@/components/page/SettingsPage';
+import CardNote from '@/components/page/CardNote';
 import SettingsSection from '@/components/page/SettingsSection';
 import TranscriptFields, { transcriptFormData, type TranscriptFormValues } from '@/components/ownership/TranscriptFields';
 import { PROXY_REQUEST_TEXT as T } from '@/lib/labels/proxy-request-labels';
@@ -190,16 +191,17 @@ function CreateForm({ creatableKinds, onCreated }: { creatableKinds: MandateRequ
           </Flex>
         }
       >
-        <SettingsSection title={T.kindSectionTitle} description={T.kindSectionDescription}>
-          <Form.Item name="kind" noStyle>
+        <SettingsSection title={T.kindSectionTitle}>
+          <Form.Item name="kind" extra={T.kindHint}>
             <Radio.Group options={kindOptions(creatableKinds)} />
           </Form.Item>
         </SettingsSection>
 
-        <SettingsSection title={T.ownerSectionTitle} description={T.ownerSectionDescription}>
+        <SettingsSection title={T.ownerSectionTitle}>
           <Form.Item
             name="ownerName"
             label={T.ownerNameLabel}
+            extra={T.ownerNameHint}
             rules={[
               { required: true, whitespace: true, message: T.ownerNameRequired },
               { max: OWNER_NAME_MAX, message: T.ownerNameTooLong },
@@ -210,12 +212,14 @@ function CreateForm({ creatableKinds, onCreated }: { creatableKinds: MandateRequ
           </Form.Item>
         </SettingsSection>
 
-        <SettingsSection title={T.propertySectionTitle} description={T.propertySectionDescription}>
+        <SettingsSection title={T.propertySectionTitle}>
           <DraftFields form={form} />
+          <CardNote>{T.propertySectionNote}</CardNote>
         </SettingsSection>
 
-        <SettingsSection title={T.transcriptSectionTitle} description={T.transcriptSectionDescription}>
+        <SettingsSection title={T.transcriptSectionTitle}>
           <TranscriptFields form={form} prefix={['transcript']} />
+          <CardNote>{T.transcriptSectionNote}</CardNote>
         </SettingsSection>
 
         <Flex>
