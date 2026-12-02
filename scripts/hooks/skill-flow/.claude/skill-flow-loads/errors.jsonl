@@ -1,0 +1,2 @@
+{"type":"error","ts":"2026-12-02T06:35:19.064Z","session_id":null,"agent_id":null,"agent_type":null,"event_keys":[],"hook":"dispatch-gate","message":"事件不是合法 JSON：Unexpected token 'o', \"not json\" is not valid JSON"}
+{"type":"error","ts":"2026-12-02T06:35:19.104Z","session_id":null,"agent_id":null,"agent_type":null,"event_keys":[],"hook":"load-recorder","message":"事件不是合法 JSON：Unexpected token 'o', \"not json\" is not valid JSON"}

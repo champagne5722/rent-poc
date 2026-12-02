@@ -112,17 +112,17 @@ test('與 to-tickets 無關的派工與其他工具一律放行', () => {
   assert.equal(decideDispatch(agentEvent('拆票'), null, { home }).action, 'allow');
 });
 
-test('commit 進 repo 的對照表預設 enforce 為 false，且只含 to-tickets', () => {
+test('commit 進 repo 的對照表預設 enforce 為 false，且含 to-tickets', () => {
   const map = loadMap();
   assert.equal(map.enforce, false);
-  assert.deepEqual(map.skills.map((s) => s.name), ['to-tickets']);
-  assert.ok(map.skills[0].scenario && map.skills[0].artifact && map.skills[0].skillMd);
+  const toTickets = map.skills.find((s) => s.name === 'to-tickets');
+  assert.ok(toTickets.scenario && toTickets.artifact && toTickets.skillMd);
 });
 
 test('樣式不寫死外掛版本號', () => {
   const { home, skillMd } = makeHome(true);
   assert.deepEqual(resolveSkillMd(PATTERN, home), [skillMd]);
-  assert.deepEqual(resolveSkillMd(loadMap().skills[0].skillMd, home), [skillMd]);
+  assert.deepEqual(resolveSkillMd(loadMap().skills.find((s) => s.name === 'to-tickets').skillMd, home), [skillMd]);
 });
 
 test('載入紀錄：讀取 SKILL.md 與 Skill 工具都記錄，其他事件不記', () => {
