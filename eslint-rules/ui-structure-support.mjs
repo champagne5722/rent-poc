@@ -60,3 +60,30 @@ export function jsxStringAttr(opening, attrName) {
   }
   return null;
 }
+
+/** JSX 屬性節點（JSXAttribute）。找不到回傳 undefined。 */
+export function jsxAttr(opening, attrName) {
+  return opening.attributes.find((a) => a.type === 'JSXAttribute' && a.name.type === 'JSXIdentifier' && a.name.name === attrName);
+}
+
+/** 屬性的值：{...} 取出裡面的運算式，字串字面量直接回傳。沒有值（<A foo />）回傳 null。 */
+export function jsxAttrExpression(attr) {
+  if (!attr || !attr.value) return null;
+  return attr.value.type === 'JSXExpressionContainer' ? attr.value.expression : attr.value;
+}
+
+/** 開頭標籤是否有 {...props} 展開。有展開時，屬性有沒有寫、寫了什麼都看不出來。 */
+export function hasSpread(opening) {
+  return opening.attributes.some((a) => a.type === 'JSXSpreadAttribute');
+}
+
+/** 物件屬性的名稱（識別字或字串鍵）。展開、方法以外的計算鍵回傳 null。 */
+export function propName(prop) {
+  if (prop.type !== 'Property' || prop.computed) return null;
+  return prop.key.type === 'Identifier' ? prop.key.name : prop.key.value;
+}
+
+/** 節點是不是 type="primary" 的 Button。 */
+export function isPrimaryButton(node) {
+  return node.type === 'JSXElement' && jsxName(node) === 'Button' && jsxStringAttr(node.openingElement, 'type') === 'primary';
+}
