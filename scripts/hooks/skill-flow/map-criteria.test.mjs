@@ -113,3 +113,30 @@ test('wayfinder：說「屬於 wayfinder 地圖 #336」是指地圖票，不是�
   assert.ok(!hits(real).includes('wayfinder'));
   assert.ok(hits('用 wayfinder 立地圖').includes('wayfinder'));
 });
+
+// ---- #393：評估題剩下選錯的兩類。判準不得引用題目原句，也不得含題號。 ----
+
+test('判準（#393）：只要圖、沒有要求給外行人看時，只選 diagram-design，不選 eli5', () => {
+  for (const name of ['diagram-design', 'eli5']) {
+    assert.match(criteria(name), /沒有要求給外行人看/, name);
+    assert.match(criteria(name), /只選 `diagram-design`/, name);
+  }
+  assert.match(criteria('diagram-design'), /不選 `eli5`/);
+});
+
+test('判準（#393）：決策已經定案時用 to-spec，不再用 grilling 或 grill-with-docs 重新追問', () => {
+  for (const name of ['to-spec', 'grilling', 'grill-with-docs']) {
+    const c = criteria(name);
+    assert.match(c, /決策已經定案/, name);
+    assert.match(c, /`to-spec`/, name);
+    assert.match(c, /不再用 `grilling` 或 `grill-with-docs`/, name);
+  }
+});
+
+test('判準（#393）：新增的判準不含題號與家目錄路徑', () => {
+  for (const name of ['diagram-design', 'eli5', 'to-spec', 'grilling', 'grill-with-docs']) {
+    const c = criteria(name);
+    assert.ok(!/\b[ref]\d{2}\b/.test(c), `${name} 含題號`);
+    assert.ok(!/\/Users\//.test(c), `${name} 含家目錄路徑`);
+  }
+});

@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classifyFiles } from './protected-files.mjs';
+import { classifyFiles, ownersOf } from './protected-files.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -46,7 +46,7 @@ export function evaluate({ commits, netFiles, map }) {
       c.files.filter((f) => net.has(f)),
       map,
     )) {
-      if (t.loaded.has(hit.owner)) continue;
+      if (ownersOf(hit).some((o) => t.loaded.has(o))) continue;
       const pass = t.passes.find((p) => p.path === hit.file && ACCEPTED_REASONS.includes(p.reason));
       if (pass) waived.push({ ...hit, sha: c.sha, reason: pass.reason });
       else violations.push({ ...hit, sha: c.sha, hasRecord: t.record !== null });
@@ -61,8 +61,8 @@ export function formatReport(r) {
   else {
     lines.push('受保護檔案檢查：以下檔案沒有載入紀錄也沒有放行紀錄。');
     for (const v of r.violations) {
-      const why = v.hasRecord ? `commit 的 Skill-Loaded 沒有 ${v.owner}` : 'commit 沒有 Skill-Flow-Record';
-      lines.push(`- ${v.file}（${v.name}，需要 skill：${v.owner}，commit ${v.sha.slice(0, 8)}，${why}）`);
+      const why = v.hasRecord ? `commit 的 Skill-Loaded 沒有 ${ownersOf(v).join(' 或 ')}` : 'commit 沒有 Skill-Flow-Record';
+      lines.push(`- ${v.file}（${v.name}，需要 skill：${ownersOf(v).join(' 或 ')}，commit ${v.sha.slice(0, 8)}，${why}）`);
     }
   }
   if (r.waived.length > 0) {
@@ -89,7 +89,7 @@ export function collect(base, head) {
 
 function annotate(r, enforce) {
   const level = enforce ? 'error' : 'warning';
-  for (const v of r.violations) console.log(`::${level}::${v.file} 沒有載入紀錄也沒有放行紀錄（需要 skill：${v.owner}）`);
+  for (const v of r.violations) console.log(`::${level}::${v.file} 沒有載入紀錄也沒有放行紀錄（需要 skill：${ownersOf(v).join(' 或 ')}）`);
   for (const w of r.waived) console.log(`::notice::${w.file} 被放行（原因：${w.reason}）`);
 }
 

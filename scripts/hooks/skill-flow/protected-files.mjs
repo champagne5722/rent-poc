@@ -21,13 +21,16 @@ export function globToRegex(glob) {
   return new RegExp(`^${re}$`);
 }
 
+/** 一個類別的負責 skill：`owner` 加上選填的 `alsoOwners`。載入其中任一個就算載入。 */
+export const ownersOf = (entry) => [entry.owner, ...(entry.alsoOwners ?? [])].filter(Boolean);
+
 /** 找出屬於受保護類別的檔案。每個檔案只歸第一個符合的類別。 */
 export function classifyFiles(files, map) {
   const classes = (map?.protectedFiles ?? []).map((c) => ({ ...c, res: c.globs.map(globToRegex) }));
   const out = [];
   for (const file of files) {
     const hit = classes.find((c) => c.res.some((r) => r.test(file)));
-    if (hit) out.push({ file, name: hit.name, owner: hit.owner });
+    if (hit) out.push({ file, name: hit.name, owner: hit.owner, alsoOwners: hit.alsoOwners ?? [] });
   }
   return out;
 }
@@ -51,17 +54,16 @@ export function commitsAll(command) {
  */
 export function decideCommit({ files, map, loaded, enforce }) {
   const touched = classifyFiles(files, map);
-  const missing = touched.filter((t) => !loaded.has(t.owner));
+  const missing = touched.filter((t) => !ownersOf(t).some((o) => loaded.has(o)));
   if (missing.length === 0) return { action: 'allow', touched, missing };
   return { action: enforce ? 'block' : 'warn', touched, missing };
 }
 
 export function blockMessage(missing) {
-  const owners = [...new Set(missing.map((m) => m.owner))];
   return [
     'commit 被擋下：這次 commit 變動了受保護檔案，但負責的 skill 在這個對話沒有載入。',
-    ...missing.map((m) => `- ${m.file}（${m.name}）需要 skill：${m.owner}`),
-    `先用 Skill 工具載入 ${owners.join('、')}，照它的流程修改，再重新 commit。`,
+    ...missing.map((m) => `- ${m.file}（${m.name}）需要 skill：${ownersOf(m).join(' 或 ')}`),
+    '先用 Skill 工具載入上面列的 skill（列出多個時載入任一個即可），照它的流程修改，再重新 commit。',
     '確實不能載入時，由使用者在指令中寫 [skip-flow]。',
   ].join('\n');
 }

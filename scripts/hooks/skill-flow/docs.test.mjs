@@ -46,6 +46,27 @@ test('說明文件的程式檔名都存在', () => {
   for (const n of names) assert.ok(fs.existsSync(path.join(here, n)), n);
 });
 
+// 主控規則一節的某一條（以「- 」開頭到下一個項目前）
+const controllerRule = (re) => {
+  const section = readme.split('\n## 規則\n')[1]?.split('\n工人：')[0] ?? '';
+  return section.split('\n').filter((l) => l.startsWith('- ')).find((l) => re.test(l));
+};
+const sentences = (line) => line.replace(/^- /, '').split('。').filter((s) => s.trim()).length;
+
+test('主控規則：交接文件寫未合併 PR 的分支、commit 與 CI 狀態（#392）', () => {
+  const rule = controllerRule(/交接文件/);
+  assert.ok(rule, '主控規則缺少交接文件那一條');
+  for (const s of ['未合併', '分支名稱', 'commit', 'CI 狀態']) assert.ok(rule.includes(s), s);
+  assert.ok(sentences(rule) <= 2, '不超過兩句');
+});
+
+test('主控規則：接手時先用 gh 讀回 PR 與票的狀態，以 GitHub 為準（#392）', () => {
+  const rule = controllerRule(/接手/);
+  assert.ok(rule, '主控規則缺少接手那一條');
+  for (const s of ['gh', 'PR', '票', 'GitHub 為準']) assert.ok(rule.includes(s), s);
+  assert.ok(sentences(rule) <= 2, '不超過兩句');
+});
+
 test('說明文件用詞：不用禁止詞，不含家目錄路徑與 emoji', () => {
   assert.ok(!readme.includes('不得'));
   assert.ok(!/(?<!對)應/.test(readme));
