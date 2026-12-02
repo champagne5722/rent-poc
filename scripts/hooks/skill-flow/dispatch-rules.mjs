@@ -14,11 +14,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { appendRecord, baseRecord, criteriaBlock, decideDispatch, describeMap, isEnforced, patternToRegex, resolveSkillMd } from './lib.mjs';
+import { appendRecord, baseRecord, decideDispatch, dispatchMessage, isEnforced, patternToRegex, resolveSkillMd, TEMPLATE_PATH } from './lib.mjs';
+
+export { TEMPLATE_PATH };
 
 export const HIGH_RISK_CATEGORIES = ['金流', '契約', '法律', '資料遷移'];
 export const IMPLEMENT_SKILLS = ['implement', 'implement-spec'];
-export const TEMPLATE_PATH = 'scripts/hooks/skill-flow/dispatch-template.md';
 export const assignmentLogPath = (logDir) => path.join(logDir, 'assignments.jsonl');
 
 const NONE_REASON_MIN = 4;
@@ -72,18 +73,17 @@ export function parseDispatch(prompt) {
   return { skills, none, noneReason, ticket: ticketMatch ? Number(ticketMatch[1]) : null, categories, start };
 }
 
-function blockResult(level, reason, skill, lines, map, home) {
+function blockResult(level, reason, skill, lines, map, home, extra = {}) {
   return {
     action: level,
     reason,
     skill,
-    message: [
-      ...lines,
-      `派工指令只給輸入：skill 名稱、票號、SKILL.md 位置、完成條件。範本在 ${TEMPLATE_PATH}。不要重寫做法。`,
-      criteriaBlock(map, skill),
-      '對照表：',
-      describeMap(map, home),
-    ].filter(Boolean).join('\n'),
+    message: dispatchMessage(map, {
+      head: [...lines, '派工指令只給輸入：skill 名稱、票號、SKILL.md 位置、完成條件。不要重寫做法。'],
+      skill,
+      home,
+      ...extra,
+    }),
   };
 }
 
@@ -98,7 +98,7 @@ export function evaluateDispatch(event, map, { home = os.homedir() } = {}) {
   if (typeof prompt !== 'string' || !map) return { action: 'allow' };
   const level = isEnforced(map) ? 'block' : 'warn';
   const parsed = parseDispatch(prompt);
-  const fail = (reason, skill, lines) => ({ ...blockResult(level, reason, skill, lines, map, home), parsed });
+  const fail = (reason, skill, lines, extra) => ({ ...blockResult(level, reason, skill, lines, map, home, extra), parsed });
 
   if (parsed.none) {
     if (parsed.noneReason.length < NONE_REASON_MIN) {
@@ -107,12 +107,12 @@ export function evaluateDispatch(event, map, { home = os.homedir() } = {}) {
   } else if (parsed.skills.length === 0) {
     const legacy = decideDispatch(event, map, { home });
     if (legacy.action !== 'allow') return { ...legacy, parsed };
-    return fail('no-skill', null, ['派工被擋下：指令沒有「skill：<名稱>」這一行。', '必須從對照表選一個 skill。確實不需要 skill 的查詢，寫「skill：none，理由」。']);
+    return fail('no-skill', null, ['派工被擋下：指令沒有「skill：<名稱>」這一行。', '必須從對照表選一個 skill。'], { listNames: true });
   } else {
     const names = new Set(map.skills.map((e) => e.name));
     const unknown = parsed.skills.filter((n) => !names.has(n));
     if (unknown.length > 0) {
-      return fail('unknown-skill', unknown[0], [`派工被擋下：skill 名稱「${unknown.join('、')}」不在對照表。`, '必須用對照表裡的名稱。']);
+      return fail('unknown-skill', unknown[0], [`派工被擋下：skill 名稱「${unknown.join('、')}」不在對照表。`, '必須用對照表裡的名稱。'], { listNames: true, input: unknown[0] });
     }
     for (const name of parsed.skills) {
       const entry = map.skills.find((e) => e.name === name);
@@ -122,7 +122,7 @@ export function evaluateDispatch(event, map, { home = os.homedir() } = {}) {
       }
       const tilde = prompt.split(home).join('~');
       if (!(patternToRegex(entry.skillMd, home).test(tilde) || found.some((f) => prompt.includes(f)))) {
-        return fail('missing-skill', name, [`派工被擋下：指令寫了 skill「${name}」，但沒有寫它的 SKILL.md 位置。`, `SKILL.md：${found[found.length - 1]}`]);
+        return fail('missing-skill', name, [`派工被擋下：指令寫了 skill「${name}」，但沒有寫它的 SKILL.md 位置。`, '缺少：SKILL.md 位置。位置寫在下面。']);
       }
     }
   }

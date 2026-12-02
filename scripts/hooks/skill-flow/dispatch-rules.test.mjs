@@ -53,21 +53,23 @@ for (const enforce of [true, false]) {
     assert.equal(decide(implementPrompt()).action, 'allow');
   });
 
-  test(`enforce=${enforce}：沒寫 skill，${enforce ? '擋下' : '只記錄'}並回傳對照表`, () => {
+  test(`enforce=${enforce}：沒寫 skill，${enforce ? '擋下' : '只記錄'}並回傳 skill 名稱`, () => {
     const r = decide('查一下 #305 的內容\n完成條件：回報行數');
     assert.equal(r.action, blocked);
     assert.equal(r.reason, 'no-skill');
     assert.match(r.message, /skill：none/);
-    assert.ok(r.message.includes(paths.implement), '訊息必須含對照表的 SKILL.md 位置');
+    assert.ok(r.message.includes('scripts/hooks/skill-flow/skill-map.json'), '訊息必須指向對照表');
+    assert.ok(!r.message.includes(paths.implement), '訊息不列 SKILL.md 位置（#385）');
     assert.ok(r.message.includes(TEMPLATE_PATH));
   });
 
-  test(`enforce=${enforce}：skill 名稱不在表裡，${enforce ? '擋下' : '只記錄'}並回傳對照表`, () => {
+  test(`enforce=${enforce}：skill 名稱不在表裡，${enforce ? '擋下' : '只記錄'}並回傳 skill 名稱`, () => {
     const r = decide('skill：make-it-up\n票號：#305');
     assert.equal(r.action, blocked);
     assert.equal(r.reason, 'unknown-skill');
     assert.match(r.message, /make-it-up/);
-    assert.ok(r.message.includes(paths.tdd));
+    assert.ok(r.message.includes('implement'), '訊息列出所有 skill 的名稱（#385）');
+    assert.ok(!r.message.includes(paths.tdd));
   });
 
   test(`enforce=${enforce}：none 加理由放行，沒有理由${enforce ? '擋下' : '只記錄'}`, () => {

@@ -8,9 +8,13 @@
 // fetchIssue(repo, number) 回傳 { number, body, state: 'OPEN'|'CLOSED', labels: string[], parent: number|null, blockedBy: number[], blocking: number[] }。
 // fetchPr(repo, number) 回傳 { number, body }。fetchComments(repo, number) 回傳留言本文的字串陣列。
 // 讀不到（gh 失敗、逾時、不存在）時回傳 null，checkCompletion 會丟出 Error。
+// toolRuns、root、fileExists、readFile 只有 diagram-design 用（#384）：檢查腳本的執行紀錄、repo 根目錄、讀檔函式。
 // loaded 是這個工人載入過的 skill 名稱（Set 或陣列），由呼叫端從載入紀錄取得。
 // 呼叫端（completion-gate）接住這個 Error 並放行，因為讀不到不等於產出物有缺。
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 export const DEFAULT_REPO = 'champagne5722/rent-poc';
 
@@ -61,7 +65,19 @@ export const CHECKLISTS = {
   pr: { artifact: 'PR', kind: 'pr', requires: [] },
   // retro SKILL.md 步驟 1：「Call the Skill tool with writing-for-agents」。結論寫在票上的留言是 #298 的規定。
   retro: { artifact: '票上的留言', kind: 'comment', requires: ['writing-for-agents'] },
+  // diagram-design（#384）：skill 規定的自我檢查與幾何檢查必須執行過，報告必須寫出來源檔與匯出檔，手冊的圖必須用品牌設定檔的顏色。
+  // 執行過與否看 tool-run-recorder 寫的紀錄，不採用工人的自述。
+  'diagram-design': { artifact: '圖的來源檔與匯出檔', kind: 'diagram', requires: ['diagram-design'] },
 };
+
+// diagram-design 的檢查腳本，與報告缺少時要寫出的名稱。
+export const DIAGRAM_CHECKS = [
+  { kind: 'self-check', label: '自我檢查（self_check.py）' },
+  { kind: 'geometry', label: '幾何檢查（verify_geometry.py）' },
+];
+export const BRAND_PROFILE_PATH = 'docs/agents/diagram-design/rent-cloud-admin.md';
+// 手冊的圖至少要出現品牌設定檔的幾種顏色，才算套用了它。
+export const BRAND_MIN_COLORS = 3;
 
 /** 這個 skill 有沒有完成檢查表。 */
 export function hasChecklist(skill) {
@@ -165,6 +181,64 @@ function checkRequired(required, loaded) {
     .map((name) => `沒有呼叫過 skill「${name}」（用 Skill 工具載入，或讀它的 SKILL.md）`);
 }
 
+const expandHome = (p) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
+
+/** 從報告取出圖的來源檔（.html）與匯出檔（.svg、.png、.pdf）的路徑。 */
+export function extractDiagramPaths(report) {
+  const all = [...String(report ?? '').matchAll(/[A-Za-z0-9_.~/@-]+\.(html|svg|png|pdf)\b/g)].map((m) => ({ file: m[0], ext: m[1] }));
+  return {
+    sources: [...new Set(all.filter((x) => x.ext === 'html').map((x) => x.file))],
+    exports: [...new Set(all.filter((x) => x.ext !== 'html').map((x) => x.file))],
+  };
+}
+
+/** 品牌設定檔 Semantic roles 表格 light 欄的色碼。 */
+export function brandColors(profileText) {
+  const colors = new Set();
+  for (const line of String(profileText).split('\n')) {
+    const m = line.match(/^\|\s*`[\w-]+`\s*\|[^|]*\|([^|]*)\|/);
+    const hex = m?.[1].match(/#[0-9a-fA-F]{6}\b/);
+    if (hex) colors.add(hex[0].toLowerCase());
+  }
+  return [...colors];
+}
+
+/**
+ * diagram-design 的檢查。工具紀錄（toolRuns）每筆是 { kind, target, ok }，依時間由舊到新。
+ * 每種檢查必須有一筆針對這張圖（target 沒記錄，或檔名與來源檔相同）的紀錄，而且最新一筆的 ok 不是 false。
+ * 品牌檢查只在來源檔路徑含 docs/manual/ 時做，看來源檔是否含品牌設定檔至少 BRAND_MIN_COLORS 種顏色。設定檔或來源檔讀不到時不擋下。
+ */
+function checkDiagram({ report, toolRuns, root, fileExists, readFile }) {
+  const missing = [];
+  const { sources, exports: outs } = extractDiagramPaths(report);
+  const resolve = (f) => (path.isAbsolute(expandHome(f)) ? expandHome(f) : path.join(root, f));
+  if (sources.length === 0) missing.push('報告沒有寫出圖的來源檔位置（.html，寫成「來源檔：路徑」）');
+  if (outs.length === 0) missing.push('報告沒有寫出圖的匯出檔位置（.svg 或 .png，寫成「匯出檔：路徑」）');
+  for (const f of [...sources, ...outs]) {
+    if (!fileExists(resolve(f))) missing.push(`${f} 不存在（報告寫了這個位置）`);
+  }
+  const names = new Set(sources.map((s) => path.basename(s)));
+  for (const { kind, label } of DIAGRAM_CHECKS) {
+    const runs = toolRuns.filter((r) => r.kind === kind && (!r.target || names.size === 0 || names.has(path.basename(r.target))));
+    if (runs.length === 0) missing.push(`沒有執行過${label}。照 diagram-design 的流程執行，不用手寫腳本取代`);
+    else if (runs[runs.length - 1].ok === false) missing.push(`最後一次${label}回報有問題。修正後重新執行`);
+  }
+  for (const src of sources.filter((s) => s.includes('docs/manual/'))) {
+    let colors;
+    let html;
+    try {
+      colors = brandColors(readFile(path.join(root, BRAND_PROFILE_PATH)));
+      html = String(readFile(resolve(src))).toLowerCase();
+    } catch {
+      continue; // 查不到套用與否，不擋下
+    }
+    if (colors.length < BRAND_MIN_COLORS) continue;
+    const used = colors.filter((c) => html.includes(c)).length;
+    if (used < BRAND_MIN_COLORS) missing.push(`${src} 沒有套用品牌設定檔 rent-cloud-admin（${BRAND_PROFILE_PATH}）的顏色，只找到 ${used} 種`);
+  }
+  return missing;
+}
+
 const RETRO_RE = new RegExp(RETRO_CATEGORIES.map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');
 
 async function mustFetch(fn, repo, n, what) {
@@ -177,9 +251,13 @@ async function mustFetch(fn, repo, n, what) {
  * 檢查一份報告對應的產出物與必要的巢狀 skill。讀不到 GitHub 資料時丟出 Error。
  * @returns {Promise<{ ok: boolean, missing: string[] }>}
  */
-export async function checkCompletion({ skill, report, source = null, repo = DEFAULT_REPO, fetchIssue, fetchPr, fetchComments, loaded = [] }) {
+export async function checkCompletion({ skill, report, source = null, repo = DEFAULT_REPO, fetchIssue, fetchPr, fetchComments, loaded = [], toolRuns = [], root = process.cwd(), fileExists = fs.existsSync, readFile = (f) => fs.readFileSync(f, 'utf8') }) {
   const entry = CHECKLISTS[skill];
   if (!entry) return { ok: true, missing: [] };
+  if (entry.kind === 'diagram') {
+    const missing = [...checkRequired(entry.requires, loaded), ...checkDiagram({ report, toolRuns, root, fileExists, readFile })];
+    return { ok: missing.length === 0, missing };
+  }
   const numbers = extractIssueNumbers(report, source);
   const noNumber = [`報告沒有寫出${entry.artifact}的編號（寫成「產出物：#編號」）`];
   let missing = [];
