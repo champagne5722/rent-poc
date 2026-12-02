@@ -48,6 +48,10 @@ function makeFiles({ skip = [], version = '1.3.1' } = {}) {
     const file = e.skillMd.startsWith('~/') ? path.join(home, ...fixed.slice(1)) : path.join(root, ...fixed);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, `# ${e.name}\n`);
+    if (e.wrapperMd) {
+      fs.mkdirSync(path.dirname(path.join(root, e.wrapperMd)), { recursive: true });
+      fs.writeFileSync(path.join(root, e.wrapperMd), `# wrapper ${e.name}\n`);
+    }
   }
   return { home, root };
 }
