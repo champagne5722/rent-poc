@@ -12,7 +12,7 @@ description: "物件通過平台核對後，你就能選擇出租方式。"
 
 * 你有登錄物件的權限。沒有時，請組織的管理員調整，見[成員](../roles/members.md)。
 * 一份第二類[謄本](../reference/terms.md)。你自己向地政機關申請，平台不代辦。
-* 房子有[共有人](../reference/terms.md)時，合約[送簽](../reference/terms.md)前必須備齊[共有人同意書](../reference/terms.md)，見「出租共有的房子」。
+* 房子有[共有人](../reference/terms.md)時，合約[送簽](../reference/terms.md)前必須備齊[共有人同意書](../reference/terms.md)，見[出租共有的房子](co-owned.md)。
 
 ## 路線圖
 
@@ -54,7 +54,7 @@ description: "物件通過平台核對後，你就能選擇出租方式。"
 
 物件通過核對後，選一種出租方式。
 
-<table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>自己出租</strong></td><td>你直接和承租人簽租賃合約</td><td></td></tr><tr><td><strong>找代管業者</strong></td><td>委託代管業者替你出租與管理</td><td><a href="managed.md">managed.md</a></td></tr><tr><td><strong>找包租業者</strong></td><td>把房子租給包租業者，由它轉租</td><td></td></tr></tbody></table>
+<table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>自己出租</strong></td><td>你直接和承租人簽租賃合約</td><td><a href="self-managed.md">self-managed.md</a></td></tr><tr><td><strong>找代管業者</strong></td><td>委託代管業者替你出租與管理</td><td><a href="managed.md">managed.md</a></td></tr><tr><td><strong>找包租業者</strong></td><td>把房子租給包租業者，由它轉租</td><td><a href="master-lease.md">master-lease.md</a></td></tr></tbody></table>
 
 ## 相關文章
 

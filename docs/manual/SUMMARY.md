@@ -11,7 +11,12 @@
 
 * [我是屋主](owner/README.md)
   * [在平台登錄房子](owner/start.md)
+  * [出租共有的房子](owner/co-owned.md)
+  * [自己出租房子](owner/self-managed.md)
   * [委託代管業者出租房子](owner/managed.md)
+  * [把房子租給包租業者](owner/master-lease.md)
+  * [請業者代辦申請](owner/proxy.md)
+  * [處理出租後的點交、修繕與退租](owner/after-letting.md)
 
 ## 物件
 
