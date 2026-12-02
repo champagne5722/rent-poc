@@ -1,4 +1,4 @@
-/* 建號欄位（MIL-177）。座標輸入框撐滿欄寬。 */
-.fullWidth {
+/* 建號欄位（MIL-177）。座標輸入框撐滿欄寬。選擇器帶元素名稱，壓過 antd InputNumber 預設的固定寬度（特異性 0,1,0）。 */
+div.fullWidth {
   width: 100%;
 }

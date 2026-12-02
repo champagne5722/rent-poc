@@ -49,6 +49,11 @@ ul.bottomMenu {
   justify-content: center;
 }
 
+/* 殼層 App 的外層 div 不產生盒子：頁面內容仍是 Layout.Content 的直接子元素，高度、捲動與 flex 版面不變 */
+div.messageHost {
+  display: contents;
+}
+
 .content {
   padding: var(--space-xl);
   min-width: 0;
