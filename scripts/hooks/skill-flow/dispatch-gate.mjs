@@ -15,7 +15,7 @@ import {
   readStdinJson,
 } from './lib.mjs';
 import { evaluateDispatchRoles } from './dispatch-roles.mjs';
-import { recordAssignment } from './dispatch-rules.mjs';
+import { recordAssignment, skillLineSummary } from './dispatch-rules.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 
 export async function main(env = process.env) {
@@ -35,6 +35,8 @@ export async function main(env = process.env) {
     }
     const logDir = defaultLogDir(env);
     const result = evaluateDispatchRoles(event, map, { home: env.SKILL_FLOW_HOME || undefined, logDir });
+    // 判斷紀錄多存 skill 行的摘要（#389）。不存指令的其他內容。
+    const lineInfo = skillLineSummary(event.tool_input?.prompt);
     if (result.action !== 'allow') {
       appendRecord(decisionLogPath(logDir, event.session_id), {
         ...baseRecord('dispatch', event),
@@ -42,12 +44,23 @@ export async function main(env = process.env) {
         reason: result.reason,
         action: result.action,
         source: result.source,
+        ...lineInfo,
+      });
+    } else if (result.parsed && !result.parsed.none && result.parsed.skills.length > 0) {
+      // 照規則寫了 skill 的放行也留一筆，統計才算得出放行次數
+      appendRecord(decisionLogPath(logDir, event.session_id), {
+        ...baseRecord('dispatch', event),
+        skill: result.parsed.skills[0],
+        reason: 'skill-ok',
+        action: 'allow',
+        source: result.source,
+        ...lineInfo,
       });
     }
     if (result.action !== 'block' && result.parsed && (result.parsed.none || result.parsed.skills.length > 0)) {
       // none 加理由的放行，也在決策紀錄留一筆
       if (result.parsed.none && result.action === 'allow') {
-        appendRecord(decisionLogPath(logDir, event.session_id), { ...baseRecord('dispatch', event), skill: 'none', reason: 'none-with-reason', action: 'allow', none_reason: result.parsed.noneReason });
+        appendRecord(decisionLogPath(logDir, event.session_id), { ...baseRecord('dispatch', event), skill: 'none', reason: 'none-with-reason', action: 'allow', source: result.source, ...lineInfo, none_reason: result.parsed.noneReason });
       }
       recordAssignment(logDir, event, result.parsed, { level: result.action });
     }

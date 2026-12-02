@@ -208,6 +208,8 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 載入紀錄放在 `.claude/skill-flow-loads/`，每個對話一份 `<session_id>.jsonl`。判斷紀錄在同一個資料夾，檔名是 `<session_id>.decisions.jsonl`。這個資料夾已列入 `.gitignore`。
 - 程式出錯、讀不到對照表、逾時或找不到腳本時，本機一律放行，並在 `errors.jsonl` 留一筆紀錄。逾時時無法留紀錄。
 - 紀錄只記事件頂層的欄位名稱，不記內容。
+- 派工閘門的每一筆判斷紀錄多存兩項（#389）：`parsed_skills` 是程式從 `skill：` 那一行解析出的 skill 名稱清單，`skill_line` 是那一行的原文，超過 200 字元時截斷。派工指令沒有 `skill：` 行時，`parsed_skills` 是空陣列，`skill_line` 是 `null`。紀錄不存派工指令的其他內容。閘門誤判時，用這兩項看出指令寫了什麼，不必找回提示全文。
+- 照規則寫了 skill 的派工放行時，派工閘門也留一筆判斷紀錄（`reason` 是 `skill-ok`，`action` 是 `allow`），統計指令才算得出放行次數。
 
 ### 緊急出口 `[skip-flow]`
 
