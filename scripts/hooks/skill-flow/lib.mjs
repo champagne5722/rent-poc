@@ -60,7 +60,7 @@ export function resolveSkillMd(pattern, home = os.homedir(), root = defaultRoot(
 }
 
 /** 把路徑樣式轉成正則。`~` 與家目錄視為相同。 */
-function patternToRegex(pattern, home) {
+export function patternToRegex(pattern, home) {
   const normalized = pattern.startsWith('~/') ? pattern.slice(2) : pattern;
   const body = normalized.split('*').map(escapeRegex).join('[^/\\s]+');
   const prefix = pattern.startsWith('~/') ? `(?:~/|${escapeRegex(home)}/)` : '';
