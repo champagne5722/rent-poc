@@ -116,11 +116,16 @@ test('每個 skill-flow hook 在 .claude/settings.json 都設了逾時（上限 
   assert.ok(seen.length >= 8);
 });
 
+test('對照表的 enforce 是 true，AGENTS.md 與說明文件同步', () => {
+  assert.equal(loadMap().enforce, true);
+  assert.match(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'), /`enforce` 目前是 `true`/);
+});
+
 test('說明文件寫出打開、關閉與被擋下時的處理，AGENTS.md 指向它們', () => {
   const readme = fs.readFileSync(path.join(here, 'README.md'), 'utf8');
   const agents = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8');
   for (const h of ['## 目前狀態', '## 未完成的項目', '## 打開與關閉', '## 被擋下時怎麼處理']) assert.ok(readme.includes(h), h);
   assert.match(readme, /把 `skill-map\.json` 的 `enforce` 改回 `false` 並合併/);
   assert.ok(!readme.includes('## 尚未實作'));
-  for (const s of ['被擋下時怎麼處理', '打開與關閉', '未完成的項目']) assert.ok(agents.includes(s), s);
+  for (const s of ['被擋下時怎麼處理', '打開與關閉']) assert.ok(agents.includes(s), s);
 });

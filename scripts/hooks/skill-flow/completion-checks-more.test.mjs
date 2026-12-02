@@ -337,7 +337,7 @@ test('正式的讀取函式在 gh 不在 PATH 時回傳 null，不丟例外', ()
   }
 });
 
-test('CLI（completion-gate.sh）：implement 缺 skill 時，commit 的對照表是 enforce false，結束碼 0 且 stderr 無輸出', () => {
+test('CLI（completion-gate.sh）：implement 缺 skill 時，commit 的對照表是 enforce true，結束碼 2 並說明缺的 skill', () => {
   const dir = tmpDir();
   const base = { ...process.env };
   for (const k of Object.keys(base)) if (k.startsWith('SKILL_FLOW_')) delete base[k];
@@ -347,7 +347,6 @@ test('CLI（completion-gate.sh）：implement 缺 skill 時，commit 的對照�
     encoding: 'utf8',
     env: { ...base, SKILL_FLOW_LOG_DIR: dir },
   });
-  assert.equal(r.status, 0);
-  assert.equal(r.stderr, '');
-  assert.equal(readJsonl(path.join(dir, 'completion.jsonl'))[0].type, 'only-log');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /tdd/);
 });

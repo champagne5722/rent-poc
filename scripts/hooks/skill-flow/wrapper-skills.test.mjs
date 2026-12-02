@@ -45,8 +45,8 @@ test('包裝 skill 檔案：存在、名稱對、不設旗標、不帶權限、�
   }
 });
 
-test('對照表：兩個包裝 skill 有 wrapperMd，指向 repo 內存在的檔案；enforce 維持 false', () => {
-  assert.equal(map.enforce, false);
+test('對照表：兩個包裝 skill 有 wrapperMd，指向 repo 內存在的檔案；enforce 是 true', () => {
+  assert.equal(map.enforce, true);
   for (const name of WRAPPED) {
     const e = map.skills.find((s) => s.name === name);
     assert.equal(e.wrapperMd, `.claude/skills/${name}/SKILL.md`);

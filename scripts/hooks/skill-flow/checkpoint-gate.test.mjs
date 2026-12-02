@@ -22,9 +22,9 @@ const edit = (file_path, extra = {}) => ({ session_id: 's1', tool_name: 'Edit', 
 const loaded = (...names) => ({ hasLoaded: (s) => names.includes(s) });
 const comment = (body) => `gh issue comment 315 -R champagne5722/rent-poc --body "${body}"`;
 
-test('對照表的 checkpoints 欄位：五個階段、標記、落點、略過規則齊全，enforce 維持 false', () => {
+test('對照表的 checkpoints 欄位：五個階段、標記、落點、略過規則齊全，enforce 是 true', () => {
   const cp = REAL_MAP.checkpoints;
-  assert.equal(REAL_MAP.enforce, false);
+  assert.equal(REAL_MAP.enforce, true);
   assert.deepEqual(cp.comment.stages.map((s) => s.name), ['定案', '對打收斂', '套框架', '審查', '回顧']);
   for (const s of cp.comment.stages) {
     assert.ok(s.marker.startsWith('【') && s.marker.endsWith('】'), s.name);

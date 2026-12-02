@@ -4,12 +4,12 @@
 
 ## 目前狀態
 
-總開關 `enforce` 目前是 `false`（`skill-map.json` 最上方的欄位）。此時所有閘門與完成檢查只記錄，不擋下任何操作。
+總開關 `enforce` 目前是 `true`（`skill-map.json` 最上方的欄位）。閘門與完成檢查會擋下不合規的操作，CI 的受保護檔案檢查會讓 PR 失敗。
 
 - #298 規劃的檢查程式都已合併進 `dev`：派工閘門、產出物閘門、檢查點閘門、完成檢查、commit 前檢查、CI 的受保護檔案檢查、驗收者、評估題比對程式、由程式交付 SKILL.md 全文、包裝 skill。`skill-flow-protected-files` 是 `dev` 的必要檢查。
-- #373 用本機真實的判斷紀錄算過 `enforce` 是 `true` 時會擋下幾筆。算出的結果有照規則做的操作會被擋下（見「未完成的項目」），所以開關維持 `false`，等補完再打開。
+- #373 打開開關前，用本機真實的判斷紀錄算過會擋下的操作。照規則做卻被擋下的一類（載入 `to-spec` 或 `wayfinder` 後建 issue）已修，之後沒有照規則做的操作被擋下。
 - 只有明確的 `true` 會擋下。欄位缺少或寫成其他值，都當作 `false`。
-- 打開與關閉的方式見「打開與關閉」。
+- 出問題時把開關改回 `false`，見「打開與關閉」。
 
 ## 規則
 
@@ -104,7 +104,7 @@
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
 | `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。涵蓋的 skill 見下方。 |
 | `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR，以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
-| `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `to-tickets`，主控自己改程式碼時擋下。 |
+| `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `issueCreateOwners` 其中一個 skill，主控自己改程式碼時擋下。 |
 | `protected-gate.mjs`（#310） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。 |
 | `mark-worker.mjs`（#314、#319） | SubagentStart | 標記工作對話、綁定指派、交付 SKILL.md 全文。 |
 | `ci-protected-check.mjs`（#311） | CI（`.github/workflows/skill-flow-check.yml`） | 比對 PR 內每個 commit 的受保護檔案與 trailer。 |
@@ -211,11 +211,9 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 ## 未完成的項目
 
-#298 規劃的程式都已合併。打開 `enforce` 之前還有一項必須先補：
+#298 規劃的程式都已合併，`enforce` 已打開。建 issue 的負責 skill 是 `to-spec`（規格 issue）、`to-tickets`（實作票）、`wayfinder`（地圖與地圖的子票），寫在對照表的 `issueCreateOwners`。載入其中任一個後建 issue 放行。只載入 `grilling` 或 `domain-modeling` 就建 issue，照設計擋下。
 
-- 產出物閘門只認 `to-tickets` 為建 issue 的負責 skill（`artifact-gate-lib.mjs` 的 `ISSUE_SKILL`）。對照表的 `artifacts` 另指定規格 issue 歸 `to-spec`、地圖與決策票歸 `wayfinder`。載入 `to-spec` 或 `wayfinder` 後建它們負責的 issue，`enforce` 是 `true` 時會被擋下。#373 的統計在 2026-12-02 的真實紀錄找到這一類案例。補法是讓建 issue 的負責 skill 清單來自對照表，而不是寫死一個。
-
-已知限制（不擋打開）：
+已知限制：
 
 - 指派與工人依先後順序綁定（見「指派紀錄與綁定」）。
 - 評估題的題目放在 repo 外，由使用者增修。
@@ -223,7 +221,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 ## 打開與關閉
 
-- 打開：把 `skill-map.json` 的 `enforce` 改成 `true`，同步改 `docs.test.mjs` 的預期值、本文件的「目前狀態」與 `AGENTS.md` 的 Skill 對照表一節，合併進 `dev`。
+- 打開：把 `skill-map.json` 的 `enforce` 改成 `true`，同步改 `docs.test.mjs` 的預期值、本文件的「目前狀態」與 `AGENTS.md` 的 Skill 對照表一節，合併進 `dev`。#373 已打開。
 - 關閉：把 `skill-map.json` 的 `enforce` 改回 `false` 並合併。合併後所有閘門與完成檢查回到只記錄。其他檔案不必改。
 - 只有 `skill-map.json` 一個來源。hook 與 CI 每次執行都重讀它，不必重新安裝。
 - 檢查程式自己出錯、讀不到對照表、逾時、找不到腳本時，一律放行並在 `errors.jsonl` 留一筆紀錄，與 `enforce` 的值無關。CI 的受保護檔案檢查是例外：它自己出錯時，`enforce` 是 `true` 就讓 PR 失敗。
