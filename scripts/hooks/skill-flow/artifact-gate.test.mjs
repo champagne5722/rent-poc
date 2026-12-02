@@ -188,7 +188,7 @@ test('腳本：文件類與被 .gitignore 排除的檔案，主控改了也放�
 test('腳本：標記寫在 root 時，該 worktree 內所有對話都是工作對話', () => {
   const f = fixture(true);
   const env = { ...f.env };
-  delete env.SKILL_FLOW_LOG_DIR;
+  env.SKILL_FLOW_LOG_DIR = path.join(f.repo, '.claude/skill-flow-loads'); // 外部設了 SKILL_FLOW_LOG_DIR 時，仍用 repo 內的預設位置
   assert.equal(run(GATE, edit(path.join(f.repo, 'src/a.ts'), { session_id: 'zzz' }), env).status, 2);
   assert.equal(run(MARKER, '', env, ['--root', f.repo]).status, 0);
   assert.ok(fs.existsSync(path.join(f.repo, '.claude/skill-flow-loads/roles/root.json')));

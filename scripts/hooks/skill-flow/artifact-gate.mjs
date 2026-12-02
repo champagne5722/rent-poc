@@ -6,7 +6,7 @@
 // 逾時由 Claude Code 的 timeout 終止行程，視為放行，此時無法留紀錄。
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_DOCUMENT_PATTERNS, decideArtifact, hasLoadedBy, isCodeFile, roleOf } from './artifact-gate-lib.mjs';
+import { DEFAULT_DOCUMENT_PATTERNS, decideArtifacts, isCodeFile, readLoads, roleOf } from './artifact-gate-lib.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 import { appendRecord, baseRecord, decisionLogPath, defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 
@@ -45,24 +45,34 @@ export async function main(env = process.env) {
       // 讀不到標記：視為無標記（主控）
     }
     const patterns = Array.isArray(map.documentPatterns) ? map.documentPatterns : DEFAULT_DOCUMENT_PATTERNS;
-    const result = decideArtifact(event, map, {
+    const loads = readLoads(logDir, event);
+    const results = decideArtifacts(event, map, {
       role,
       home: env.SKILL_FLOW_HOME || undefined,
-      hasLoaded: (skill) => hasLoadedBy(logDir, event, skill),
+      hasLoaded: (skill) => loads.records.some((r) => r.skill === skill),
+      loadUnreadable: () => loads.unreadable,
       isCodeFile: (file) => isCodeFile(file, { patterns, cwd: event.cwd || process.cwd() }),
     });
-    if (result.action === 'allow') return 0;
-    appendRecord(decisionLogPath(logDir, event.session_id), {
-      ...baseRecord('artifact', event),
-      role,
-      skill: result.skill ?? null,
-      reason: result.reason,
-      action: result.action,
+    // 每個受檢查的操作各留一筆紀錄，放行的建 issue 也留（#372）
+    let blockedResult = null;
+    results.forEach((result, index) => {
+      if (result.action === 'allow' && !result.op) return;
+      appendRecord(decisionLogPath(logDir, event.session_id), {
+        ...baseRecord('artifact', event),
+        role,
+        skill: result.skill ?? null,
+        reason: result.reason,
+        action: result.action,
+        op_index: index,
+        op_count: results.length,
+      });
+      if (result.action === 'block' && !blockedResult) blockedResult = result;
     });
     // 使用者寫了 [skip-flow]：放行這一次操作（#312）
-    const skipped = consumeSkipFlow(logDir, event, HOOK, { skill: result.skill ?? null, reason: result.reason });
-    if (result.action === 'block' && !skipped) {
-      process.stderr.write(`${result.message}\n`);
+    const flagged = blockedResult ?? results.find((r) => r.action === 'warn');
+    const skipped = flagged && consumeSkipFlow(logDir, event, HOOK, { skill: flagged.skill ?? null, reason: flagged.reason });
+    if (blockedResult && !skipped) {
+      process.stderr.write(`${blockedResult.message}\n`);
       return 2;
     }
     return 0;

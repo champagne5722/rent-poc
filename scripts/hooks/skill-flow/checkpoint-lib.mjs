@@ -2,6 +2,7 @@
 // 不依賴 Claude Code：輸入事件、對照表與載入狀態，輸出決策。檢查點的設定放在對照表的 `checkpoints` 欄位。
 import fs from 'node:fs';
 import path from 'node:path';
+import { findOperations } from './command-ops.mjs';
 import { isEnforced } from './lib.mjs';
 import { globToRegex } from './protected-files.mjs';
 
@@ -61,17 +62,23 @@ function bodyHead(rest) {
  * 取出留言內文的開頭（只回傳開頭的一小段，用來比對階段標記）。
  * 讀不到時回傳 null。readFile 可注入，單元測試不碰真實檔案。
  */
-export function commentBodyHead(command, { cwd = process.cwd(), readFile = (p) => fs.readFileSync(p, 'utf8') } = {}) {
+export function commentBodyHead(command, { cwd = process.cwd(), readFile = (p) => fs.readFileSync(p, 'utf8'), heredoc = null, written = null } = {}) {
   const inline = command.match(/(?:^|\s)(?:--body|-b)(?:=|\s+)([\s\S]*)/) ?? command.match(/(?:^|\s)(?:-f|-F|--field|--raw-field)\s+body=([\s\S]*)/);
-  if (inline) return bodyHead(inline[1]);
+  if (inline) {
+    const head = bodyHead(inline[1]);
+    return /^\$(?!\()/.test(head) ? null : head; // 內文是變數時讀不到
+  }
   const file = command.match(/(?:^|\s)(?:--body-file|-F)(?:=|\s+)(\S+)([\s\S]*)/);
   if (!file) return null;
   if (file[1] === '-') {
     const doc = file[2].match(/<<-?\s*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?[^\n]*\n([\s\S]*)/);
-    return doc ? doc[1].trimStart().slice(0, 120) : null;
+    if (doc) return doc[1].trimStart().slice(0, 120);
+    return typeof heredoc === 'string' ? heredoc.trimStart().slice(0, 120) : null;
   }
+  const target = path.resolve(cwd, file[1].replace(/^["']|["']$/g, ''));
+  if (written?.has(target)) return written.get(target).trimStart().slice(0, 120);
   try {
-    return readFile(path.resolve(cwd, file[1].replace(/^["']|["']$/g, ''))).trimStart().slice(0, 120);
+    return readFile(target).trimStart().slice(0, 120);
   } catch {
     return null;
   }
@@ -109,70 +116,97 @@ export function isOwnedFile(file, map, owner, cwd = process.cwd()) {
   return globs.some((g) => (!rel.startsWith('..') && globToRegex(g).test(rel)) || globToRegex(`**/${g}`).test(abs.replace(/^\/+/, '')));
 }
 
+const SEVERITY = { allow: 0, note: 1, warn: 2, block: 3 };
+const worst = (results) => {
+  const w = results.reduce((m, r) => (SEVERITY[r.action] > SEVERITY[m.action] ? r : m), { action: 'allow' });
+  return w.action === 'allow' ? { action: 'allow' } : w;
+};
+
 /**
- * 判斷一次工具呼叫。
- * ctx：{ hasLoaded(skill), readFile }。
+ * 判斷一次工具呼叫。一個指令含多個操作（留言、關票、開 PR）時，各回傳一筆結果（#372）。
+ * ctx：{ hasLoaded(skill), loadUnreadable(), readFile }。
  * 對照表的 enforce 是 true 時，違規回傳 action: 'block'。不是 true 時，同樣情況回傳 'warn'（只記錄，不擋下）。
- * 沒有違規但值得記錄的情況（沒有標記的留言、略過階段）回傳 action: 'note'，一律放行。
+ * 沒有違規但值得記錄的情況（沒有標記的留言、略過階段、內文讀不到、載入紀錄讀不到）回傳 action: 'note'，一律放行。
+ * 放行的操作回傳 { action: 'allow', op: true, checkpoint, reason: 'loaded' }，閘門把它也寫成一筆紀錄。
  */
-export function decideCheckpoint(event, map, ctx = {}) {
+export function decideCheckpoints(event, map, ctx = {}) {
   const cp = map?.checkpoints;
-  if (!map || !cp) return { action: 'allow' };
+  if (!map || !cp) return [{ action: 'allow' }];
   const tool = event?.tool_name;
   const input = event?.tool_input ?? {};
   const level = isEnforced(map) ? 'block' : 'warn';
   const hasAny = (owners) => owners.some((o) => ctx.hasLoaded?.(o));
-  const need = (checkpoint, owners, what, extra = {}) => ({
-    action: level,
-    reason: 'skill-not-loaded',
-    checkpoint,
-    skill: owners[0],
-    message: [`${what}被擋下：這個對話還沒載入 ${list(owners)}（任一個即可）。`, '先用 Skill 工具載入，照它的流程做，再重新執行。', table(cp)].join('\n'),
-    ...extra,
-  });
+  const okLoaded = (checkpoint, extra = {}) => ({ action: 'allow', op: true, checkpoint, reason: 'loaded', ...extra });
+  const need = (checkpoint, owners, what, extra = {}) => {
+    if (ctx.loadUnreadable?.()) return { action: 'note', reason: 'load-log-unreadable', checkpoint, skill: owners[0], ...extra };
+    return {
+      action: level,
+      reason: 'skill-not-loaded',
+      checkpoint,
+      skill: owners[0],
+      message: [`${what}被擋下：這個對話還沒載入 ${list(owners)}（任一個即可）。`, '先用 Skill 工具載入，照它的流程做，再重新執行。', table(cp)].join('\n'),
+      ...extra,
+    };
+  };
 
-  if (tool === 'Bash') {
-    const kind = detectCheckpoint(input.command);
+  const decideOp = (op) => {
+    const kind = op.kind;
     if (kind === 'close') {
       const owners = cp.close?.owners ?? [];
-      return owners.length === 0 || hasAny(owners) ? { action: 'allow' } : need('close', owners, '關票');
+      return owners.length === 0 || hasAny(owners) ? okLoaded('close') : need('close', owners, '關票');
     }
     if (kind === 'pr') {
       const owners = cp.pr?.owners ?? [];
-      return owners.length === 0 || hasAny(owners) ? { action: 'allow' } : need('pr', owners, '開 PR');
+      return owners.length === 0 || hasAny(owners) ? okLoaded('pr') : need('pr', owners, '開 PR');
     }
-    if (kind === 'comment') {
-      const head = commentBodyHead(input.command, { cwd: event.cwd || process.cwd(), readFile: ctx.readFile });
-      const c = classifyComment(head, cp.comment);
-      if (c.kind === 'none') return { action: 'note', reason: head === null ? 'body-unreadable' : 'no-stage-marker', checkpoint: 'comment' };
-      if (c.kind === 'skip') {
-        const bad = c.skipTargets.filter((t) => !(cp.comment.stages ?? []).some((s) => s.name === t && s.skippable));
-        if (bad.length === 0) return { action: 'note', reason: 'stage-skipped', checkpoint: 'comment', stage: c.skipTargets.join('、') };
-        return {
-          action: level,
-          reason: 'stage-not-skippable',
-          checkpoint: 'comment',
-          stage: bad.join('、'),
-          message: [`留言被擋下：階段「${bad.join('、')}」不在可略過的清單內。只有方向已確定時的套框架與對打收斂得略過。`, table(cp)].join('\n'),
-        };
-      }
-      return hasAny(c.stage.owners) ? { action: 'allow' } : need('comment', c.stage.owners, `階段「${c.stage.name}」的結論留言`, { stage: c.stage.name });
+    const head = commentBodyHead(op.text, { cwd: op.cwd, readFile: ctx.readFile, heredoc: op.heredoc, written: op.written });
+    const c = classifyComment(head, cp.comment);
+    if (c.kind === 'none') return { action: 'note', reason: head === null ? 'body-unreadable' : 'no-stage-marker', checkpoint: 'comment' };
+    if (c.kind === 'skip') {
+      const bad = c.skipTargets.filter((t) => !(cp.comment.stages ?? []).some((s) => s.name === t && s.skippable));
+      if (bad.length === 0) return { action: 'note', reason: 'stage-skipped', checkpoint: 'comment', stage: c.skipTargets.join('、') };
+      return {
+        action: level,
+        reason: 'stage-not-skippable',
+        checkpoint: 'comment',
+        stage: bad.join('、'),
+        message: [`留言被擋下：階段「${bad.join('、')}」不在可略過的清單內。只有方向已確定時的套框架與對打收斂得略過。`, table(cp)].join('\n'),
+      };
     }
-    return { action: 'allow' };
+    return hasAny(c.stage.owners) ? okLoaded('comment', { stage: c.stage.name }) : need('comment', c.stage.owners, `階段「${c.stage.name}」的結論留言`, { stage: c.stage.name });
+  };
+
+  if (tool === 'Bash') {
+    if (typeof input.command !== 'string') return [{ action: 'allow' }];
+    const cwd = event.cwd || process.cwd();
+    let ops;
+    try {
+      ops = findOperations(input.command, detectCheckpoint, { cwd });
+    } catch {
+      const kind = detectCheckpoint(input.command);
+      ops = kind ? [{ kind, text: input.command, heredoc: null, cwd, written: new Map() }] : [];
+    }
+    return ops.length === 0 ? [{ action: 'allow' }] : ops.map(decideOp);
   }
 
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool)) {
     const owner = cp.diagram?.owner;
     const file = input.file_path ?? input.notebook_path;
-    if (!owner || typeof file !== 'string' || ctx.hasLoaded?.(owner)) return { action: 'allow' };
-    if (!isOwnedFile(file, map, owner, event.cwd || process.cwd())) return { action: 'allow' };
-    return {
-      action: level,
-      reason: 'skill-not-loaded',
-      checkpoint: 'diagram',
-      skill: owner,
-      message: [`修改被擋下：${file} 是圖的來源檔或匯出檔，這個對話還沒載入 ${owner}。`, `先用 Skill 工具載入 ${owner}，照它的流程畫圖與匯出，再重新修改。`, cp.diagram?.note ?? ''].join('\n'),
-    };
+    if (!owner || typeof file !== 'string' || ctx.hasLoaded?.(owner)) return [{ action: 'allow' }];
+    if (!isOwnedFile(file, map, owner, event.cwd || process.cwd())) return [{ action: 'allow' }];
+    if (ctx.loadUnreadable?.()) return [{ action: 'note', reason: 'load-log-unreadable', checkpoint: 'diagram', skill: owner }];
+    return [
+      {
+        action: level,
+        reason: 'skill-not-loaded',
+        checkpoint: 'diagram',
+        skill: owner,
+        message: [`修改被擋下：${file} 是圖的來源檔或匯出檔，這個對話還沒載入 ${owner}。`, `先用 Skill 工具載入 ${owner}，照它的流程畫圖與匯出，再重新修改。`, cp.diagram?.note ?? ''].join('\n'),
+      },
+    ];
   }
-  return { action: 'allow' };
+  return [{ action: 'allow' }];
 }
+
+/** 單一結果版：回傳最嚴重的一筆。 */
+export const decideCheckpoint = (event, map, ctx = {}) => worst(decideCheckpoints(event, map, ctx));
