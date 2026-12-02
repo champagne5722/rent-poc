@@ -102,7 +102,7 @@
 | `dispatch-gate.mjs`（#302） | PreToolUse（Agent、Task） | 派工指令符合某個 skill 的 `triggers` 時，檢查指令是否同時寫明 skill 名稱與 SKILL.md 位置。找不到 SKILL.md 時也回報。 |
 | `load-recorder.mjs`（#302） | PostToolUse（Read、Skill） | 工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫一筆載入紀錄。 |
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
-| `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。目前涵蓋兩個 skill，見下方。 |
+| `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。涵蓋的 skill 見下方。 |
 | `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR，以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
 | `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `to-tickets`，主控自己改程式碼時擋下。 |
 | `protected-gate.mjs`（#310） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。 |
@@ -237,7 +237,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 2. 補不了、或認為擋錯時，把操作、訊息與理由回報主控。主控決定是否問使用者。
 3. 使用者確認放行時，由使用者在自己的提示寫 `[skip-flow]`（見「緊急出口」），放行下一個被擋下的操作。模型自己寫這個標記不算。
 4. 完成檢查最多擋同一個工人 2 次，之後放行並記錄。
-5. 擋錯的案例必須開 issue 記錄，供修正對照表或閘門。
+5. 擋錯的案例建議開 issue 記錄，供修正對照表或閘門。
 
 ## 測試
 
