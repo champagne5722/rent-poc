@@ -230,7 +230,7 @@ describe('欄位驗證失敗與送出失敗的焦點', () => {
   const source = readFileSync(join(__dirname, 'RequestNewPage.tsx'), 'utf8');
 
   it('欄位驗證失敗時捲到第一個錯誤欄位並聚焦，不再跳一閃而過的訊息', () => {
-    expect(source).toContain('scrollToFirstError={{ focus: true }}');
+    expect(source).toContain("scrollToFirstError={{ focus: true, block: 'center' }}");
     expect(source).not.toContain('欄位有誤，請修正後再按一次');
   });
 

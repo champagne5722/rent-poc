@@ -246,7 +246,7 @@ export function RequestFormView({ form, creatableKinds, withDraft, withTranscrip
           disabled={submitting}
           initialValues={{ kind: creatableKinds[0], type: '整層住家', withDraft: false, withTranscript: false }}
           onFinish={onFinish}
-          scrollToFirstError={{ focus: true }}
+          scrollToFirstError={{ focus: true, block: 'center' }}
           gap="large"
         >
           <Flex vertical gap="middle">

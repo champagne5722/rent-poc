@@ -50,7 +50,7 @@ function PropertyNewPageBody() {
           layout="vertical"
           initialValues={INITIAL_VALUES}
           validateTrigger="onBlur"
-          scrollToFirstError={{ focus: true }}
+          scrollToFirstError={{ focus: true, block: 'center' }}
           onFinish={(values) => void save(values)}
         >
           <FormGroupTitle>基本資料</FormGroupTitle>
