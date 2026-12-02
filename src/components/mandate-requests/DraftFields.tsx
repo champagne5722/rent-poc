@@ -2,6 +2,7 @@
 
 import { Flex, Form, Input, InputNumber, Select } from 'antd';
 import type { FormInstance } from 'antd';
+import type { ReactNode } from 'react';
 import { AnchorSection } from '@/components/AnchorFields';
 import { PROPERTY_TYPES } from '@/lib/types';
 import styles from './mandate-requests.module.css';
@@ -10,7 +11,8 @@ import styles from './mandate-requests.module.css';
 // 附屬設備不在這裡填：設備詞彙庫屬於屋主的組織，屋主確認後自己補。
 // 放在呼叫端的 Form 裡，欄位路徑在 Form 的根，建號是 ['anchor', ...]。
 
-export default function DraftFields({ form }: { form: FormInstance }) {
+/** heading：「建號」小標題，轉傳給 AnchorSection。頁面自己有 h2 小標題時傳入 h2，標題層級才連續；不傳時用預設（代辦申請頁）。 */
+export default function DraftFields({ form, heading }: { form: FormInstance; heading?: ReactNode }) {
   return (
     <>
       <Form.Item name="name" label="物件名稱" rules={[{ required: true, whitespace: true, message: '請輸入名稱' }]}>
@@ -33,7 +35,7 @@ export default function DraftFields({ form }: { form: FormInstance }) {
       <Form.Item name="note" label="備註">
         <Input.TextArea rows={2} />
       </Form.Item>
-      <AnchorSection form={form} />
+      <AnchorSection form={form} heading={heading} />
     </>
   );
 }

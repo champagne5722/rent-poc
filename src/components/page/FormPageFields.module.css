@@ -1,12 +1,12 @@
-/* 登錄物件頁（#273）。尺寸引用 DESIGN.md 的 CSS 變數，不寫死數值。 */
+/* 表單頁的共用版面（#273、#274）。尺寸引用 DESIGN.md 的 CSS 變數，不寫死數值。 */
 
 /* 小標題與委託管理精靈「雙方」卡片的小標題同樣式：h2 加 type-section-title，去掉瀏覽器預設的外距 */
 h2.groupTitle {
   margin: 0;
 }
 
-/* 建號小標題在欄位群組裡面，與小標題之後的欄位拉開 md 的距離，和「基本資料」小標題下方的間距一致 */
-h2.anchorTitle {
+/* 小標題在欄位群組裡面時，與之後的欄位拉開 md 的距離（例如「建號」） */
+h2.groupTitle.spaced {
   margin-block-end: var(--space-md);
 }
 
