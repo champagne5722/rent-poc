@@ -68,6 +68,17 @@
             "statusMessage": "檢查產出物是否用對 skill"
           }
         ]
+      },
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/checkpoint-gate.mjs\" ] || { mkdir -p \"$root/.claude/skill-flow-loads\"; printf '{\"type\":\"error\",\"hook\":\"checkpoint-gate\",\"message\":\"找不到腳本 checkpoint-gate.mjs，已放行\",\"ts\":\"%s\"}\\n' \"$(date -u +%FT%TZ)\" >> \"$root/.claude/skill-flow-loads/errors.jsonl\"; echo \"skill-flow 警告：找不到 checkpoint-gate.mjs，已放行\" >&2; exit 0; }; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/checkpoint-gate.mjs\"",
+            "timeout": 10,
+            "statusMessage": "檢查留言、關票、開 PR 與圖的 skill"
+          }
+        ]
       }
     ],
     "Stop": [
