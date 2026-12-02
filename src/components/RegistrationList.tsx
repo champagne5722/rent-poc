@@ -22,21 +22,23 @@ import styles from './RegistrationList.module.css';
 
 export interface RegistrationListProps {
   registrations: Registration[];
+  /** 有登錄物件的權限（property.manage）。沒有時空狀態只留說明，沒有動作（#288） */
+  canRegister: boolean;
 }
 
 /** 這一份申請有沒有建號。沒填建號的舊資料是 false。 */
 const hasKey = (registration: Registration): boolean => registration.anchor?.building_no != null;
 
-export default function RegistrationList({ registrations }: RegistrationListProps) {
+export default function RegistrationList({ registrations, canRegister }: RegistrationListProps) {
   return (
     <ListPage<Registration>
       empty={{
         description: REGISTRATIONS_EMPTY_TEXT,
-        action: (
+        action: canRegister ? (
           <Button className={styles.touchTarget} href={REGISTER_PROPERTY_HREF}>
             登錄物件
           </Button>
-        ),
+        ) : undefined,
       }}
       table={{
         rowKey: 'id',

@@ -6,6 +6,7 @@ import OwnerOverview from '@/components/OwnerOverview';
 import { currentOwnerSession } from '@/lib/current-owner-session';
 import { deriveAttention, deriveMandatorCases, deriveOverview } from '@/lib/owner-overview';
 import { createPgOverviewSource } from '@/lib/owner-overview-pg-source';
+import { loadCanRegisterProperty } from '@/lib/property-register-load';
 import { formatAsOf, todayInTaipei } from '@/lib/owner-overview-source';
 
 const source = createPgOverviewSource();
@@ -16,6 +17,8 @@ export default async function OwnerHomePage() {
   if (!session) return null;
 
   const facts = await source.load(session);
+  // 判斷在伺服器端做：沒有登錄物件的權限（property.manage）時，畫面沒有入口
+  const canRegister = await loadCanRegisterProperty();
   const today = todayInTaipei(new Date(facts.asOf));
   const { summary, rows } = deriveOverview(facts, today);
 
@@ -26,6 +29,7 @@ export default async function OwnerHomePage() {
       attention={deriveAttention(rows, today)}
       mandates={deriveMandatorCases(facts)}
       asOfLabel={formatAsOf(summary.asOf)}
+      canRegister={canRegister}
     />
   );
 }
