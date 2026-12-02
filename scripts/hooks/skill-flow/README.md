@@ -81,6 +81,8 @@
 | 其餘的定案（不涉及領域用詞） | `grilling` | `grill-with-docs` |
 | 成品或解釋內容要用到圖 | `diagram-design` | 只選 `eli5` |
 | 圖要外行人看得懂 | `eli5` 與 `diagram-design` 都選 | 只選其中一個 |
+| 只要圖，沒有要求給外行人看（#393） | 只選 `diagram-design` | `eli5` |
+| 決策已經定案（使用者說已定案，或沒有未決的問題）（#393） | `to-spec` | `grilling`、`grill-with-docs` |
 | 立完 `wayfinder` 地圖之後 | `to-spec` | `to-tickets` |
 
 判準只在對照表寫一次，這張表是摘要。兩者不一致時，以 `skill-map.json` 為準。

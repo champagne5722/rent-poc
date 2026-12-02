@@ -115,7 +115,8 @@
       "scenario": "逐題追問，把計畫或決策定案",
       "criteria": [
         "決策還沒定案，而且不涉及領域用詞、不必寫 `GLOSSARY.md` 或 ADR 時，用 `grilling` 逐題定案。",
-        "定案涉及領域用詞、要寫 `GLOSSARY.md` 或 ADR 時，改用 `grill-with-docs`。其餘的定案都用 `grilling`。"
+        "定案涉及領域用詞、要寫 `GLOSSARY.md` 或 ADR 時，改用 `grill-with-docs`。其餘的定案都用 `grilling`。",
+        "決策已經定案（使用者說已定案，或沒有未決的問題）時，第一步用 `to-spec`，不再用 `grilling` 或 `grill-with-docs` 重新追問。"
       ],
       "artifact": null,
       "stage": "定案",
@@ -131,7 +132,8 @@
       "criteria": [
         "使用者已給出決定，但還沒定案時，用 `grill-with-docs` 逐題定案，不用 `to-spec`。",
         "定案涉及領域用詞、要寫 `GLOSSARY.md` 或 ADR 時，必須用 `grill-with-docs`。其餘的定案用 `grilling`。",
-        "新功能或新流程帶有新詞、改了既有詞的意思，或改了物件模型時，屬於涉及領域用詞。"
+        "新功能或新流程帶有新詞、改了既有詞的意思，或改了物件模型時，屬於涉及領域用詞。",
+        "決策已經定案（使用者說已定案，或沒有未決的問題）時，第一步用 `to-spec`，不再用 `grilling` 或 `grill-with-docs` 重新追問。"
       ],
       "artifact": null,
       "stage": "定案",
@@ -163,7 +165,8 @@
       "criteria": [
         "只有決策已定案時，才用 `to-spec` 轉成規格。",
         "使用者給出決定但還沒定案時，不選 `to-spec`，先用 `grill-with-docs` 或 `grilling` 定案。",
-        "立完 `wayfinder` 地圖之後，下一步用 `to-spec`，不是 `to-tickets`。"
+        "立完 `wayfinder` 地圖之後，下一步用 `to-spec`，不是 `to-tickets`。",
+        "決策已經定案（使用者說已定案，或沒有未決的問題）時，第一步用 `to-spec`，不再用 `grilling` 或 `grill-with-docs` 重新追問。"
       ],
       "artifact": "規格 issue",
       "stage": "轉規格",
@@ -319,7 +322,8 @@
       "scenario": "畫任何圖，並匯出 SVG 或 PNG",
       "criteria": [
         "成品或解釋內容要用到圖時，必須選 `diagram-design`，不限於操作手冊。",
-        "同時要外行人看得懂時，`eli5` 與 `diagram-design` 都選。"
+        "同時要外行人看得懂時，`eli5` 與 `diagram-design` 都選。",
+        "只要圖、沒有要求給外行人看時，只選 `diagram-design`，不選 `eli5`。"
       ],
       "artifact": "圖的來源檔與匯出檔",
       "runIn": "工作對話或子代理",
@@ -336,7 +340,8 @@
       "scenario": "用圖向外行人解釋一個主題",
       "criteria": [
         "要用圖向外行人解釋一個主題時，用 `eli5`。",
-        "同時要產出可保留的圖（成品或內容裡的圖）時，`eli5` 與 `diagram-design` 都選，不能只選 `eli5`。"
+        "同時要產出可保留的圖（成品或內容裡的圖）時，`eli5` 與 `diagram-design` 都選，不能只選 `eli5`。",
+        "只要圖、沒有要求給外行人看時，只選 `diagram-design`，不選 `eli5`。"
       ],
       "artifact": null,
       "runIn": "主對話或子代理",
