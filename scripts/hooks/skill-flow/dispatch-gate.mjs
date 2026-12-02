@@ -14,7 +14,8 @@ import {
   logError,
   readStdinJson,
 } from './lib.mjs';
-import { evaluateDispatch, recordAssignment } from './dispatch-rules.mjs';
+import { evaluateDispatchRoles } from './dispatch-roles.mjs';
+import { recordAssignment } from './dispatch-rules.mjs';
 
 export async function main(env = process.env) {
   let event = null;
@@ -31,14 +32,15 @@ export async function main(env = process.env) {
       logError(env, 'dispatch-gate', event, error);
       return 0;
     }
-    const result = evaluateDispatch(event, map, { home: env.SKILL_FLOW_HOME || undefined });
     const logDir = defaultLogDir(env);
+    const result = evaluateDispatchRoles(event, map, { home: env.SKILL_FLOW_HOME || undefined, logDir });
     if (result.action !== 'allow') {
       appendRecord(decisionLogPath(logDir, event.session_id), {
         ...baseRecord('dispatch', event),
         skill: result.skill,
         reason: result.reason,
         action: result.action,
+        source: result.source,
       });
     }
     if (result.action !== 'block' && result.parsed && (result.parsed.none || result.parsed.skills.length > 0)) {

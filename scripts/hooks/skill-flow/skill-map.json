@@ -27,7 +27,8 @@
       "triggers": [
         "deep-research"
       ],
-      "skillMd": "~/.claude/skills/synced/*/deep-research/SKILL.md"
+      "skillMd": "~/.claude/skills/synced/*/deep-research/SKILL.md",
+      "reportRequired": true
     },
     {
       "name": "research",
@@ -40,7 +41,8 @@
         "查法規",
         "`research`"
       ],
-      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/research/SKILL.md"
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/research/SKILL.md",
+      "reportRequired": true
     },
     {
       "name": "think",
@@ -131,6 +133,7 @@
       "name": "domain-modeling",
       "scenario": "寫或改 GLOSSARY.md 與 ADR，整理領域術語",
       "artifact": "GLOSSARY.md 與 ADR",
+      "runIn": "主對話或工作對話",
       "triggers": [
         "domain-modeling",
         "(寫|新增|更新|修改).{0,4}(ADR|GLOSSARY)"
@@ -198,6 +201,7 @@
       "name": "tdd",
       "scenario": "測試先行：紅燈、綠燈、重構",
       "artifact": null,
+      "runIn": "工作對話",
       "triggers": [
         "(?<![\\w-])tdd(?![\\w-])"
       ],
@@ -207,6 +211,7 @@
       "name": "diagnosing-bugs",
       "scenario": "系統化診斷與除錯",
       "artifact": null,
+      "runIn": "工作對話或子代理",
       "triggers": [
         "diagnosing-bugs"
       ],
@@ -266,6 +271,7 @@
       "name": "prototype",
       "scenario": "做拋棄式原型回答設計問題",
       "artifact": "原型",
+      "runIn": "工作對話或子代理",
       "triggers": [
         "`prototype`"
       ],
@@ -275,6 +281,7 @@
       "name": "writing-for-agents",
       "scenario": "寫給 agent 讀的文件、skill、AGENTS.md",
       "artifact": null,
+      "runIn": "工作對話或子代理",
       "triggers": [
         "writing-for-agents"
       ],
@@ -284,6 +291,7 @@
       "name": "diagram-design",
       "scenario": "畫任何圖，並匯出 SVG 或 PNG",
       "artifact": "圖的來源檔與匯出檔",
+      "runIn": "工作對話或子代理",
       "triggers": [
         "diagram-design",
         "畫圖",
@@ -295,6 +303,7 @@
       "name": "eli5",
       "scenario": "用圖向外行人解釋一個主題",
       "artifact": null,
+      "runIn": "主對話或子代理",
       "triggers": [
         "eli5"
       ],
@@ -304,6 +313,7 @@
       "name": "backoffice-ui",
       "scenario": "後台頁面的類型、區塊分組、容器與選單",
       "artifact": "畫面檔（src 內的頁面與元件）",
+      "runIn": "工作對話",
       "triggers": [
         "backoffice-ui"
       ],
@@ -313,6 +323,7 @@
       "name": "impeccable",
       "scenario": "前端設計流程、稽核，與 DESIGN.md、PRODUCT.md 的撰寫",
       "artifact": "DESIGN.md 與 PRODUCT.md",
+      "runIn": "工作對話",
       "triggers": [
         "impeccable"
       ],

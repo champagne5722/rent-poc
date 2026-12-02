@@ -29,6 +29,10 @@
 閘門的規則：
 
 - 派工指令缺少 skill 名稱或 SKILL.md 位置時，派工閘門回傳缺少的項目與對照表。`enforce` 是 `false` 時只記錄。
+- 主控、工作對話與子代理派出下一層時，同樣經過派工閘門（hook 在每一層都會執行）。決策紀錄的 `source` 欄位記下來源：`controller`、`worker` 或 `subagent`（`dispatch-roles.mjs`，#314）。
+- 對照表的 `runIn` 標記每個 skill 的執行者：主對話、工作對話、子代理、CI。執行者只有主對話的 skill（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`handoff`）派工時被擋下，派工指令不指名它們，要求留在主對話。
+- 調研（對照表標了 `reportRequired` 的 `research`、`deep-research`）的派工指令必須有「報告位置：<絕對路徑>」。沒寫時被擋下。
+- 工人遇到需要使用者決定的問題，把問題與建議寫在回報裡送回主控。範本在 `dispatch-template.md`。
 - 工人回報完成時，完成檢查程式檢查產出物。目前只涵蓋 `to-spec` 與 `to-tickets`。
 
 ## 詞彙
@@ -99,7 +103,6 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - #311：CI 的受保護檔案檢查。
 - #312：緊急出口 `[skip-flow]`。
 - #313：把 CI 檢查設成必要檢查（需要使用者同意）。
-- #314：派工分工與巢狀 skill 規則。
 - #315：落點與檢查點（留言、關票、開 PR），加圖與框架規則。
 - #316：評估題的比對程式。
 - #319：升級版，由程式把 SKILL.md 全文交給工人。

@@ -1,0 +1,245 @@
+// #314 的單元測試：派工分工與巢狀 skill 規則。用固定事件樣本，紀錄一律寫進暫存目錄。
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { markWorker } from './artifact-gate-lib.mjs';
+import { dispatchSource, EXECUTORS, evaluateDispatchRoles, executorsOf, MAIN_ONLY_MESSAGE_HINT, mainOnlySkills, parseReportLocation } from './dispatch-roles.mjs';
+import { loadMap } from './lib.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const GATE = path.join(here, 'dispatch-gate.mjs');
+const TEMPLATE = path.join(here, 'dispatch-template.md');
+
+const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `skill-flow-${name}-`));
+const readJsonl = (file) => fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+const withEnforce = (enforce) => ({ ...loadMap(), enforce });
+
+/** 建一個假家目錄，替對照表裡以 ~ 開頭的每個 skill 放一份 SKILL.md。專案內的 skill 由 SKILL_FLOW_ROOT 指向的假根目錄放。 */
+function makeFiles() {
+  const home = tmp('home');
+  const root = tmp('root');
+  const paths = {};
+  for (const e of loadMap().skills) {
+    const home_ = e.skillMd.startsWith('~/');
+    const file = home_ ? path.join(home, e.skillMd.slice(2).replace(/\*/g, 'x')) : path.join(root, e.skillMd.replace(/\*/g, 'x'));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `# ${e.name}\n`);
+    paths[e.name] = file;
+  }
+  return { home, root, paths };
+}
+
+const { home, root, paths } = makeFiles();
+process.env.SKILL_FLOW_ROOT = root;
+
+const agentEvent = (prompt, extra = {}) => ({
+  session_id: 's1',
+  hook_event_name: 'PreToolUse',
+  tool_name: 'Agent',
+  tool_input: { description: '工作', prompt },
+  ...extra,
+});
+const prompt = (skill, extra = '') => [`skill：${skill}`, `SKILL.md：${paths[skill]}`, '票號：#314', '完成條件：回報', extra].filter(Boolean).join('\n');
+
+/** 三種派工來源：主控（沒有標記、沒有 agent_id）、工作對話（有 session 標記）、子代理（事件有 agent_id）。 */
+function makeSources() {
+  const logDir = tmp('log');
+  markWorker(logDir, { sessionId: 'worker-session', source: 'session' });
+  return {
+    logDir,
+    controller: agentEvent('x', { session_id: 'main-session' }),
+    worker: agentEvent('x', { session_id: 'worker-session' }),
+    subagent: agentEvent('x', { session_id: 'main-session', agent_id: 'agent-1' }),
+  };
+}
+const SOURCES = ['controller', 'worker', 'subagent'];
+const dispatchFrom = (src, source, p, map) => {
+  const event = { ...src[source], tool_input: { description: '工作', prompt: p } };
+  return { event, result: evaluateDispatchRoles(event, map, { home, logDir: src.logDir }) };
+};
+
+test('對照表標記每個 skill 的執行者，值只能是主對話、工作對話、子代理、CI', () => {
+  const map = loadMap();
+  for (const e of map.skills) {
+    const ex = executorsOf(e);
+    assert.ok(ex.length > 0, `${e.name} 沒有標記執行者`);
+    for (const x of ex) assert.ok(EXECUTORS.includes(x), `${e.name} 的執行者 ${x} 不合法`);
+  }
+  assert.deepEqual(executorsOf({ runIn: '工作對話當協調者' }), ['工作對話']);
+  assert.deepEqual(executorsOf({ runIn: '主對話或子代理' }), ['主對話', '子代理']);
+  assert.deepEqual(executorsOf({}), []);
+  assert.deepEqual(executorsOf(null), []);
+});
+
+test('只能在主對話執行的 skill：立地圖與關票、對打收斂、定案、交接', () => {
+  assert.deepEqual(
+    mainOnlySkills(loadMap()).sort(),
+    ['grill-with-docs', 'grilling', 'handoff', 'product-brainstorming', 'wayfinder'].sort(),
+  );
+});
+
+test('派工來源：沒有標記是主控，有標記是工作對話，有 agent_id 是子代理', () => {
+  const src = makeSources();
+  assert.equal(dispatchSource(src.logDir, src.controller), 'controller');
+  assert.equal(dispatchSource(src.logDir, src.worker), 'worker');
+  assert.equal(dispatchSource(src.logDir, src.subagent), 'subagent');
+  assert.equal(dispatchSource(src.logDir, null), 'controller');
+  assert.equal(dispatchSource(src.logDir, {}), 'controller');
+});
+
+for (const enforce of [true, false]) {
+  const blocked = enforce ? 'block' : 'warn';
+  const map = withEnforce(enforce);
+  const src = makeSources();
+
+  for (const source of SOURCES) {
+    test(`enforce=${enforce}，來源 ${source}：正常的實作派工放行，並標出來源`, () => {
+      const { result } = dispatchFrom(src, source, prompt('implement'), map);
+      assert.equal(result.action, 'allow');
+      assert.equal(result.source, source);
+    });
+
+    test(`enforce=${enforce}，來源 ${source}：派出的指令同樣經過閘門，沒寫 skill ${enforce ? '擋下' : '只記錄'}`, () => {
+      const { result } = dispatchFrom(src, source, '查一下內容', map);
+      assert.equal(result.action, blocked);
+      assert.equal(result.reason, 'no-skill');
+      assert.equal(result.source, source);
+    });
+
+    for (const skill of ['wayfinder', 'product-brainstorming', 'grilling', 'grill-with-docs']) {
+      test(`enforce=${enforce}，來源 ${source}：派工指名 ${skill}，${enforce ? '擋下' : '只記錄'}並要求留在主對話`, () => {
+        const { result } = dispatchFrom(src, source, prompt(skill), map);
+        assert.equal(result.action, blocked);
+        assert.equal(result.reason, 'main-conversation-only');
+        assert.equal(result.skill, skill);
+        assert.equal(result.source, source);
+        assert.match(result.message, /留在主對話/);
+        assert.ok(result.message.includes(MAIN_ONLY_MESSAGE_HINT));
+        assert.ok(result.message.includes(paths.implement), '訊息必須含對照表');
+      });
+    }
+
+    test(`enforce=${enforce}，來源 ${source}：多個 skill 其中一個只能在主對話，${enforce ? '擋下' : '只記錄'}`, () => {
+      const p = ['skill：implement，grilling', `SKILL.md：${paths.implement} ${paths.grilling}`, '票號：#314'].join('\n');
+      const { result } = dispatchFrom(src, source, p, map);
+      assert.equal(result.action, blocked);
+      assert.equal(result.skill, 'grilling');
+    });
+
+    for (const skill of ['research', 'deep-research']) {
+      test(`enforce=${enforce}，來源 ${source}：${skill} 沒寫報告位置，${enforce ? '擋下' : '只記錄'}`, () => {
+        const { result } = dispatchFrom(src, source, prompt(skill), map);
+        assert.equal(result.action, blocked);
+        assert.equal(result.reason, 'missing-report-location');
+        assert.equal(result.skill, skill);
+        assert.match(result.message, /報告位置/);
+      });
+    }
+  }
+
+  test(`enforce=${enforce}：調研有寫報告位置放行，報告位置不是絕對路徑或是範本佔位字時${enforce ? '擋下' : '只記錄'}`, () => {
+    const s = makeSources();
+    for (const good of ['報告位置：~/notes/market.md', '報告位置：/shared/notes/market.md', '報告位置：/shared/notes/（共用筆記資料夾）']) {
+      assert.equal(dispatchFrom(s, 'controller', prompt('research', good), map).result.action, 'allow', good);
+    }
+    assert.equal(dispatchFrom(s, 'worker', prompt('deep-research', 'report：~/notes/x.md'), map).result.action, 'allow');
+    for (const bad of ['報告位置：', '報告位置：<共用筆記資料夾的路徑>', '報告位置：report.md', '報告位置：無']) {
+      const { result } = dispatchFrom(s, 'controller', prompt('research', bad), map);
+      assert.equal(result.action, blocked, bad);
+      assert.equal(result.reason, 'missing-report-location', bad);
+    }
+  });
+
+  test(`enforce=${enforce}：不是調研的 skill 不要求報告位置`, () => {
+    const s = makeSources();
+    for (const skill of ['jtbd', 'to-spec', 'pr', 'retro']) {
+      assert.equal(dispatchFrom(s, 'controller', prompt(skill), map).result.action, 'allow', skill);
+    }
+  });
+
+  test(`enforce=${enforce}：skill：none 加理由不受角色規則影響，其他工具一律放行`, () => {
+    const s = makeSources();
+    assert.equal(dispatchFrom(s, 'worker', 'skill：none，只讀一個設定值', map).result.action, 'allow');
+    const bash = { tool_name: 'Bash', tool_input: { command: 'skill：wayfinder' }, session_id: 's1' };
+    assert.equal(evaluateDispatchRoles(bash, map, { home, logDir: s.logDir }).action, 'allow');
+    assert.equal(evaluateDispatchRoles(agentEvent(prompt('wayfinder')), null, { home, logDir: s.logDir }).action, 'allow');
+  });
+}
+
+test('parseReportLocation：取出報告位置，沒有或是佔位字時回傳 null', () => {
+  assert.equal(parseReportLocation('報告位置：~/notes/a.md'), '~/notes/a.md');
+  assert.equal(parseReportLocation('- 報告位置: /a/b.md'), '/a/b.md');
+  assert.equal(parseReportLocation('Report：/a/b.md'), '/a/b.md');
+  assert.equal(parseReportLocation('報告路徑：/a/b.md'), '/a/b.md');
+  assert.equal(parseReportLocation('完成條件：把報告寫到 /a/b.md'), null);
+  assert.equal(parseReportLocation('報告位置：<路徑>'), null);
+});
+
+test('派工指令範本含「問題寫在回報裡送回主控」與報告位置', () => {
+  const text = fs.readFileSync(TEMPLATE, 'utf8');
+  assert.ok(text.includes('問題寫在回報裡送回主控'));
+  assert.ok(text.includes('報告位置'));
+  assert.ok(text.includes('主對話'));
+});
+
+test('CLI：寫入決策紀錄時含派工來源，且結束碼符合 enforce', () => {
+  for (const enforce of [true, false]) {
+    for (const source of SOURCES) {
+      const logDir = tmp('cli');
+      markWorker(logDir, { sessionId: 'worker-session', source: 'session' });
+      const mapFile = path.join(logDir, 'map.json');
+      fs.writeFileSync(mapFile, JSON.stringify(withEnforce(enforce)));
+      const sessionId = source === 'worker' ? 'worker-session' : 'main-session';
+      const event = agentEvent(prompt('wayfinder'), { session_id: sessionId, ...(source === 'subagent' ? { agent_id: 'agent-9', agent_type: 'general-purpose' } : {}) });
+      const run = spawnSync('node', [GATE], {
+        input: JSON.stringify(event),
+        encoding: 'utf8',
+        env: { ...process.env, SKILL_FLOW_HOME: home, SKILL_FLOW_MAP: mapFile, SKILL_FLOW_LOG_DIR: logDir },
+      });
+      assert.equal(run.status, enforce ? 2 : 0, `${enforce} ${source}`);
+      assert.equal(enforce ? /留在主對話/.test(run.stderr) : run.stderr === '', true);
+      const rec = readJsonl(path.join(logDir, `${sessionId}.decisions.jsonl`)).at(-1);
+      assert.equal(rec.reason, 'main-conversation-only');
+      assert.equal(rec.source, source);
+      assert.equal(rec.action, enforce ? 'block' : 'warn');
+      assert.ok(!JSON.stringify(rec).includes('完成條件'), '紀錄不得含提示全文');
+    }
+  }
+});
+
+test('hook 自身出錯、讀不到資料時放行並留錯誤紀錄', () => {
+  const logDir = tmp('err');
+  const badMap = path.join(logDir, 'map.json');
+  // skills 陣列內有 null，會讓判斷丟出例外
+  fs.writeFileSync(badMap, JSON.stringify({ enforce: true, skills: [null] }));
+  const env = { ...process.env, SKILL_FLOW_HOME: home, SKILL_FLOW_MAP: badMap, SKILL_FLOW_LOG_DIR: logDir };
+  const throwing = spawnSync('node', [GATE], { input: JSON.stringify(agentEvent(prompt('wayfinder'))), encoding: 'utf8', env });
+  assert.equal(throwing.status, 0);
+  const empty = spawnSync('node', [GATE], { input: '', encoding: 'utf8', env });
+  assert.equal(empty.status, 0);
+  const missingMap = spawnSync('node', [GATE], {
+    input: JSON.stringify(agentEvent(prompt('wayfinder'))),
+    encoding: 'utf8',
+    env: { ...env, SKILL_FLOW_MAP: path.join(logDir, 'nope.json') },
+  });
+  assert.equal(missingMap.status, 0);
+  const errors = readJsonl(path.join(logDir, 'errors.jsonl'));
+  assert.equal(errors.length, 3);
+  for (const e of errors) {
+    assert.equal(e.type, 'error');
+    assert.equal(e.hook, 'dispatch-gate');
+    assert.ok(e.message);
+    assert.ok(Array.isArray(e.event_keys));
+    assert.ok(!JSON.stringify(e).includes('完成條件'), '紀錄不得含提示全文');
+  }
+});
+
+test('commit 進 repo 的對照表 enforce 仍是 false，research 與 deep-research 要求報告位置', () => {
+  const map = loadMap();
+  assert.equal(map.enforce, false);
+  for (const e of map.skills) assert.equal(e.reportRequired === true, ['research', 'deep-research'].includes(e.name), e.name);
+});
