@@ -2,7 +2,6 @@
 // 不依賴 Claude Code：輸入事件、對照表與環境，輸出決策。共用函式留在 lib.mjs，這裡只放 #303 的新邏輯。
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { commentBodyHead } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
