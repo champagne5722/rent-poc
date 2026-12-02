@@ -142,9 +142,9 @@ test('交付不受 enforce 控制：enforce 為 false 與 true 都交付；既�
   }
 });
 
-test('commit 進 dev 的 enforce 仍是 false，settings.json 沿用既有的 SubagentStart 項目', () => {
+test('commit 進 dev 的 enforce 是 true，settings.json 沿用既有的 SubagentStart 項目', () => {
   const root = path.resolve(here, '../../..');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(here, 'skill-map.json'), 'utf8')).enforce, false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(here, 'skill-map.json'), 'utf8')).enforce, true);
   const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));
   assert.ok(settings.hooks.SubagentStart.some((e) => e.hooks.some((h) => h.command.includes('mark-worker.mjs'))));
 });
