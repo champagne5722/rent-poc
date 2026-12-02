@@ -4,6 +4,11 @@
     {
       "name": "wayfinder",
       "scenario": "立地圖，並在決策都定案後關票",
+      "criteria": [
+        "需求範圍大、決策多、還沒有地圖時，第一步用 `wayfinder` 立地圖。",
+        "立完地圖之後，下一步是 `to-spec`，不是 `to-tickets`。決策定案後必須先轉成規格，再拆票。",
+        "UX 線用 `wayfinder` 找完路後，必須走規格與拆票，不要手寫實作票跳過。"
+      ],
       "artifact": "wayfinder 地圖與決策票",
       "stage": "立地圖、關票",
       "runIn": "主對話",
@@ -14,7 +19,7 @@
         "prototype"
       ],
       "triggers": [
-        "wayfinder"
+        "(?<![\\w-])wayfinder(?![\\w-]| 地圖)"
       ],
       "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/wayfinder/SKILL.md",
       "wrapperMd": ".claude/skills/wayfinder/SKILL.md"
@@ -26,7 +31,7 @@
       "stage": "市場事實",
       "runIn": "工作對話當協調者",
       "triggers": [
-        "deep-research"
+        "(?<![\\w/-])deep-research(?![\\w/-])"
       ],
       "skillMd": "~/.claude/skills/synced/*/deep-research/SKILL.md",
       "reportRequired": true
@@ -39,7 +44,7 @@
       "runIn": "子代理",
       "triggers": [
         "法規事實",
-        "查法規",
+        "(?<![要、])查法規",
         "`research`"
       ],
       "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/research/SKILL.md",
@@ -107,6 +112,10 @@
     {
       "name": "grilling",
       "scenario": "逐題追問，把計畫或決策定案",
+      "criteria": [
+        "決策還沒定案，而且不涉及領域用詞、不必寫 `GLOSSARY.md` 或 ADR 時，用 `grilling` 逐題定案。",
+        "定案涉及領域用詞、要寫 `GLOSSARY.md` 或 ADR 時，改用 `grill-with-docs`。其餘的定案都用 `grilling`。"
+      ],
       "artifact": null,
       "stage": "定案",
       "runIn": "主對話",
@@ -118,6 +127,11 @@
     {
       "name": "grill-with-docs",
       "scenario": "定案時同步寫 GLOSSARY.md 與 ADR",
+      "criteria": [
+        "使用者已給出決定，但還沒定案時，用 `grill-with-docs` 逐題定案，不用 `to-spec`。",
+        "定案涉及領域用詞、要寫 `GLOSSARY.md` 或 ADR 時，必須用 `grill-with-docs`。其餘的定案用 `grilling`。",
+        "新功能或新流程帶有新詞、改了既有詞的意思，或改了物件模型時，屬於涉及領域用詞。"
+      ],
       "artifact": null,
       "stage": "定案",
       "runIn": "主對話",
@@ -145,6 +159,11 @@
     {
       "name": "to-spec",
       "scenario": "把已定案的決策轉成規格",
+      "criteria": [
+        "只有決策已定案時，才用 `to-spec` 轉成規格。",
+        "使用者給出決定但還沒定案時，不選 `to-spec`，先用 `grill-with-docs` 或 `grilling` 定案。",
+        "立完 `wayfinder` 地圖之後，下一步用 `to-spec`，不是 `to-tickets`。"
+      ],
       "artifact": "規格 issue",
       "stage": "轉規格",
       "runIn": "工作對話",
@@ -157,6 +176,10 @@
     {
       "name": "to-tickets",
       "scenario": "把已定案的 spec 拆成可獨立實作的票",
+      "criteria": [
+        "只有規格已存在且定案時，才用 `to-tickets` 拆票。",
+        "還沒有規格時，必須先用 `to-spec`。不要直接手寫實作票。"
+      ],
       "artifact": "子 issue 加原生阻擋關係",
       "stage": "拆票",
       "runIn": "工作對話",
@@ -205,7 +228,7 @@
       "artifact": null,
       "runIn": "工作對話",
       "triggers": [
-        "(?<![\\w-])tdd(?![\\w-])"
+        "(?<![\\w`/-])tdd(?![\\w`/-])"
       ],
       "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/tdd/SKILL.md"
     },
@@ -226,7 +249,7 @@
       "stage": "審查",
       "runIn": "CI",
       "triggers": [
-        "code-review"
+        "(?<![\\w`/-])code-review(?![\\w`/-])"
       ],
       "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/code-review/SKILL.md"
     },
@@ -237,7 +260,8 @@
       "stage": "開 PR",
       "runIn": "工作對話",
       "triggers": [
-        "開.{0,2}PR",
+        "(?:^|\\n)[ \\t>*\\d.、-]*(?:請|幫我|負責)?開.{0,2}PR",
+        "(?:請|幫我|負責|只要|只需)開.{0,2}PR",
         "\\bpr skill"
       ],
       "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/pr/SKILL.md"
@@ -292,11 +316,16 @@
     {
       "name": "diagram-design",
       "scenario": "畫任何圖，並匯出 SVG 或 PNG",
+      "criteria": [
+        "成品或解釋內容要用到圖時，必須選 `diagram-design`，不限於操作手冊。",
+        "同時要外行人看得懂時，`eli5` 與 `diagram-design` 都選。"
+      ],
       "artifact": "圖的來源檔與匯出檔",
       "runIn": "工作對話或子代理",
       "triggers": [
         "diagram-design",
-        "畫圖",
+        "(?:^|\\n)[ \\t>*\\d.、-]*(?:請|幫我|負責)?畫圖",
+        "(?:請|幫我|負責)畫圖",
         "畫.{0,6}(流程圖|架構圖|示意圖|時序圖)"
       ],
       "skillMd": "~/.claude/plugins/cache/*/diagram-design/*/skills/diagram-design/SKILL.md"
@@ -304,6 +333,10 @@
     {
       "name": "eli5",
       "scenario": "用圖向外行人解釋一個主題",
+      "criteria": [
+        "要用圖向外行人解釋一個主題時，用 `eli5`。",
+        "同時要產出可保留的圖（成品或內容裡的圖）時，`eli5` 與 `diagram-design` 都選，不能只選 `eli5`。"
+      ],
       "artifact": null,
       "runIn": "主對話或子代理",
       "triggers": [
