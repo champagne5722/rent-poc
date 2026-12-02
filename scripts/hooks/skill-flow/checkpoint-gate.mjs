@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hasLoadedBy } from './artifact-gate-lib.mjs';
 import { decideCheckpoint } from './checkpoint-lib.mjs';
+import { consumeSkipFlow } from './skip-flow.mjs';
 import { appendRecord, baseRecord, decisionLogPath, defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 
 const HOOK = 'checkpoint-gate';
@@ -47,7 +48,9 @@ export async function main(env = process.env) {
       reason: result.reason,
       action: result.action,
     });
-    if (result.action === 'block') {
+    // 使用者寫了 [skip-flow]：放行這一次操作（#312）。note 不是違規，不消耗
+    const skipped = result.action !== 'note' && consumeSkipFlow(logDir, event, HOOK, { skill: result.skill ?? null, reason: result.reason });
+    if (result.action === 'block' && !skipped) {
       process.stderr.write(`${result.message}\n`);
       return 2;
     }

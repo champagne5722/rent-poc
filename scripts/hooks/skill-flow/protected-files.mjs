@@ -75,7 +75,7 @@ const shellQuote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 export function buildTrailers({ loadedSkills, passed }) {
   const trailers = ['Skill-Flow-Record: v1'];
   if (loadedSkills.length > 0) trailers.push(`Skill-Loaded: ${[...loadedSkills].sort().join(', ')}`);
-  for (const m of passed) trailers.push(`Skill-Flow-Pass: enforce-off ${m.file}`);
+  for (const m of passed) trailers.push(`Skill-Flow-Pass: ${m.reason ?? 'enforce-off'} ${m.file}`);
   return trailers;
 }
 
