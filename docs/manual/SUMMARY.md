@@ -6,6 +6,8 @@
 
 * [我們能做什麼](platform/what-we-do.md)
 * [模組總覽](platform/README.md)
+* [三種出租方式](overview/three-ways.md)
+* [一份合約從開始到結束](overview/lifecycle.md)
 
 ## 我是屋主
 

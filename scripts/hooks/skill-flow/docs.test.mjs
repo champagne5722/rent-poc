@@ -34,10 +34,10 @@ test('說明文件寫出十一個詞的定義，GLOSSARY.md 不含這些定義',
   for (const t of TERMS) assert.ok(!glossary.includes(`**${t}**`), `GLOSSARY.md 含有 ${t}`);
 });
 
-test('說明文件寫明 enforce 目前是 false，且與對照表一致', () => {
+test('說明文件寫明 enforce 目前是 true，且與對照表一致', () => {
   const map = JSON.parse(read(MAP));
-  assert.match(readme, /`enforce` 目前是 `false`/);
-  assert.equal(map.enforce, false);
+  assert.match(readme, /`enforce` 目前是 `true`/);
+  assert.equal(map.enforce, true);
 });
 
 test('說明文件的程式檔名都存在', () => {

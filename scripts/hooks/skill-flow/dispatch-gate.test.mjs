@@ -112,9 +112,9 @@ test('與 to-tickets 無關的派工與其他工具一律放行', () => {
   assert.equal(decideDispatch(agentEvent('拆票'), null, { home }).action, 'allow');
 });
 
-test('commit 進 repo 的對照表預設 enforce 為 false，且含 to-tickets', () => {
+test('commit 進 repo 的對照表enforce 為 true，且含 to-tickets', () => {
   const map = loadMap();
-  assert.equal(map.enforce, false);
+  assert.equal(map.enforce, true);
   const toTickets = map.skills.find((s) => s.name === 'to-tickets');
   assert.ok(toTickets.scenario && toTickets.artifact && toTickets.skillMd);
 });
