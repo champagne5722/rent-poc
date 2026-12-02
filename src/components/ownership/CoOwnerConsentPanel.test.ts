@@ -304,6 +304,11 @@ describe('CoOwnerConsentPanel：申請目標', () => {
       expect(pendingReadOnly).not.toContain('撤下');
     });
 
+    it('法律要求的說明原文仍在畫面上，在卡片內容之後', () => {
+      expect(readOnly).toContain(PANEL_NOTE);
+      expect(readOnly.lastIndexOf(PANEL_NOTE)).toBeGreaterThan(readOnly.indexOf('已通過'));
+    });
+
     it('沒有同意書的單位沒有任何輸出', () => {
       expect(renderRequest(list(), false)).toBe('');
     });

@@ -17,6 +17,7 @@ import {
 } from '@/lib/types';
 import OwnerRequestFlow from './OwnerRequestFlow';
 import OwnerRequestSteps from './OwnerRequestSteps';
+import OwnerTranscriptStep from './OwnerTranscriptStep';
 import PracticeRequestDetail from './PracticeRequestDetail';
 import { PracticeRequestList } from './RequestList';
 import { ownerSteps } from '@/lib/mandate-requests/owner-steps';
@@ -128,6 +129,14 @@ describe('謄本上傳的入口（重用物件頁的謄本區塊）', () => {
 
   it.each(['confirmed_awaiting_transcript', 'under_review', 'not_passed'] as const)('%s：已確認的租賃單位有謄本區塊', (progress) => {
     expect(withUnit(progress)).toContain('上傳第二類謄本，平台核對後，物件才會成立。');
+  });
+
+  it('謄本說明的原文在畫面上，在內容區（上傳控制項載入前的位置）之前', () => {
+    const html = renderToStaticMarkup(createElement(OwnerTranscriptStep, { propertyId: 'P1', step: 'confirmed_awaiting_transcript', onChanged: () => undefined }));
+    const note = '上傳第二類謄本，平台核對後，物件才會成立。';
+    expect(html).toContain(note);
+    // 靜態渲染時上傳控制項還沒載入，內容區是讀取中的骨架；說明必須在它之前，載入後上傳控制項取代骨架的位置
+    expect(html.indexOf(note)).toBeLessThan(html.indexOf('ant-skeleton'));
   });
 
   it('還沒確認資料或物件已成立時，沒有謄本區塊', () => {

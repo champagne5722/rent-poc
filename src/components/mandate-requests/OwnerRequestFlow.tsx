@@ -165,13 +165,13 @@ function UnitRow({ choice, checked, disabled, onChange }: { choice: UnitChoice; 
   );
 }
 
-// antd 的 message 與 modal 要在 App 底下才能用，各元件自己包一層（同 PropertyList、ContractList）
 /** 代填資料的登錄效力。含法律效果，原文不改。 */
 const DRAFT_NOTE = '確認後，這份資料成為你的登錄申請。平台核對謄本通過後，物件才成立。確認前，這些資料不算登錄。';
 
 /** 選租賃單位的資格與可見性。含隱私，原文不改。 */
 const UNIT_PICK_NOTE = '只有物件已成立的租賃單位能選，一次能選多個。送出前，業者看不到你選的租賃單位。';
 
+// antd 的 message 與 modal 要在 App 底下才能用，各元件自己包一層（同 PropertyList、ContractList）
 export default function OwnerRequestFlow(props: OwnerRequestFlowProps) {
   return (
     <AntApp>

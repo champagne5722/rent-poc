@@ -92,6 +92,17 @@ describe('建立頁（ProxyRequestNewPage）', () => {
     expect(html).toContain('謄本必須傳完，才會產生確認連結。業者代傳不代表屋主同意個資告知。屋主確認後，平台才把謄本轉成屋主的謄本送核對。');
   });
 
+  it('四段說明的位置：種類與屋主姓名的提示在各自欄位的提示區，物件資料與代傳謄本的註記在各自的卡片內', () => {
+    const extra = (text: string) => new RegExp(`ant-form-item-extra[^>]*>(?:<[^>]+>)*${text}`);
+    expect(html).toMatch(extra(T.kindHint));
+    expect(html).toMatch(extra(T.ownerNameHint));
+    const cards = html.split('ant-card-head-title').slice(1);
+    const cardOf = (title: string) => cards.find((c) => c.startsWith(`">${title}<`));
+    expect(cardOf(T.propertySectionTitle)).toContain(T.propertySectionNote);
+    expect(cardOf(T.transcriptSectionTitle)).toContain(T.transcriptSectionNote);
+    expect(cardOf(T.propertySectionTitle)).not.toContain(T.transcriptSectionNote);
+  });
+
   it('種類欄位旁的提示原文在畫面上', () => {
     expect(html).toContain('只列貴公司已通過驗證的業別對應的種類。');
   });
