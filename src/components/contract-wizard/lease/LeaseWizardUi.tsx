@@ -435,11 +435,13 @@ function LeaseFieldsStep({
                   </Form.Item>
                 </Col>
               )}
+              {/* ui-exempt K15: 租期起日與迄日短而相關 */}
               <Col span={8}>
                 <Form.Item name="startDate" label="租期起日" rules={[{ required: true, message: '請選擇租期起日' }]}>
                   <DatePicker className={styles.full} />
                 </Form.Item>
               </Col>
+              {/* ui-exempt K15: 租期起日與迄日短而相關 */}
               <Col span={8}>
                 <Form.Item name="endDate" label="租期迄日" rules={[{ required: true, message: '請選擇租期迄日' }]}>
                   <DatePicker className={styles.full} />

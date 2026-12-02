@@ -2,9 +2,17 @@
 // ESLint 不接受同名但不同物件的外掛，所以每個設定區塊都引用這裡匯出的同一個 rentPlugin。
 
 import noInlineStyle from './no-inline-style.mjs';
+import uiCardNeedsTitle from './ui-card-needs-title.mjs';
+import uiDetailHeaderNoPrimary from './ui-detail-header-no-primary.mjs';
+import uiDetailTabsViaProp from './ui-detail-tabs-via-prop.mjs';
+import uiEmptyActionDefault from './ui-empty-action-default.mjs';
+import uiFormNoColumns from './ui-form-no-columns.mjs';
+import uiFormVertical from './ui-form-vertical.mjs';
 import uiListCreateInHeader from './ui-list-create-in-header.mjs';
+import uiNoCollapse from './ui-no-collapse.mjs';
 import uiNoHardcodedStyle from './ui-no-hardcoded-style.mjs';
 import uiNoNestedCard from './ui-no-nested-card.mjs';
+import uiTableActionLink from './ui-table-action-link.mjs';
 
 export const rentPlugin = {
   rules: {
@@ -13,6 +21,14 @@ export const rentPlugin = {
     'ui-list-create-in-header': uiListCreateInHeader,
     'ui-no-nested-card': uiNoNestedCard,
     'ui-no-hardcoded-style': uiNoHardcodedStyle,
+    'ui-detail-header-no-primary': uiDetailHeaderNoPrimary,
+    'ui-card-needs-title': uiCardNeedsTitle,
+    'ui-no-collapse': uiNoCollapse,
+    'ui-detail-tabs-via-prop': uiDetailTabsViaProp,
+    'ui-form-vertical': uiFormVertical,
+    'ui-form-no-columns': uiFormNoColumns,
+    'ui-table-action-link': uiTableActionLink,
+    'ui-empty-action-default': uiEmptyActionDefault,
   },
 };
 

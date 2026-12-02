@@ -81,7 +81,83 @@ const eslintConfig = defineConfig([
       "rent/ui-list-create-in-header": "error",
       "rent/ui-no-nested-card": "error",
       "rent/ui-no-hardcoded-style": "error",
+      "rent/ui-detail-header-no-primary": "error",
+      "rent/ui-card-needs-title": "error",
+      "rent/ui-no-collapse": "error",
+      "rent/ui-detail-tabs-via-prop": "error",
+      "rent/ui-form-vertical": "error",
+      "rent/ui-form-no-columns": "error",
+      "rent/ui-table-action-link": "error",
+      "rent/ui-empty-action-default": "error",
     },
+  },
+  // 頁面結構規則的基準（#279）：既有頁面還沒改完的違反。allow 是該檔容許的筆數。
+  // 超過報錯，少於也報錯（要求把 allow 改成實際筆數，降到 0 就刪掉那一行）。所以頁面改好後必須回來降低基準。
+  // 每個檔寫原因與預計移除的票。目前沒有對應的頁面票的，寫「尚未開票」，開票時把移除寫進那張票的驗收條件。
+  // 原因與票號只寫在這裡，不寫進 backoffice-ui skill。
+  {
+    // K4、K10：物件詳情頁把「新增分租」primary 放在頁首，頁籤直接放在內容區，沒有走 DetailPage 的 tabs 屬性。
+    // 改成 tabs 屬性會改變頁面的版面，這張票不改畫面。預計移除：尚未開票（母票 #197）。
+    files: ["src/components/PropertyDetail.tsx"],
+    rules: {
+      "rent/ui-detail-header-no-primary": ["error", { allow: 1 }],
+      "rent/ui-detail-tabs-via-prop": ["error", { allow: 1 }],
+    },
+  },
+  {
+    // K8：精靈同檔有多張卡片，裝分流條件的那張沒有標題。預計移除：尚未開票（母票 #197）。
+    files: ["src/app/contracts/new/NewContractWizard.tsx"],
+    rules: { "rent/ui-card-needs-title": ["error", { allow: 1 }] },
+  },
+  {
+    // 租賃精靈的 UI。#271 只改委託管理，不改這個檔。預計移除：尚未開票（母票 #197）。
+    // K8：1 張卡片沒有標題。K15：8 個 Col 排多欄（雙方資訊、租金與押金、付款日）。租期起迄日已用 ui-exempt K15 註解豁免。
+    // K27：設備附件表格的刪除鈕是 type="text"。
+    files: ["src/components/contract-wizard/lease/LeaseWizardUi.tsx"],
+    rules: {
+      "rent/ui-card-needs-title": ["error", { allow: 1 }],
+      "rent/ui-form-no-columns": ["error", { allow: 8 }],
+      "rent/ui-table-action-link": ["error", { allow: 1 }],
+    },
+  },
+  {
+    // K8：同檔多張卡片，裝表單的那張沒有標題。K33：沒有通過驗證的業別時，空狀態的動作「前往執業主體」是 primary。
+    // 預計移除：尚未開票（母票 #197）。
+    files: ["src/components/mandate-requests/RequestNewPage.tsx"],
+    rules: {
+      "rent/ui-card-needs-title": ["error", { allow: 1 }],
+      "rent/ui-empty-action-default": ["error", { allow: 1 }],
+    },
+  },
+  {
+    // K33：沒有可申請的業別時，空狀態的動作是 primary。預計移除：尚未開票（母票 #197）。
+    files: ["src/components/proxy-requests/ProxyRequestNewPage.tsx"],
+    rules: { "rent/ui-empty-action-default": ["error", { allow: 1 }] },
+  },
+  {
+    // K15：核對管道與查詢頁別並排。兩欄各有三個以上的字，不屬於「短而相關」。預計移除：尚未開票（母票 #197）。
+    files: ["src/components/CredentialReviewPanel.tsx"],
+    rules: { "rent/ui-form-no-columns": ["error", { allow: 2 }] },
+  },
+  {
+    // K15：審核台的核對表單有兩排，各用兩欄並排。預計移除：尚未開票（母票 #197）。
+    files: ["src/components/DeskItemPanel.tsx"],
+    rules: { "rent/ui-form-no-columns": ["error", { allow: 4 }] },
+  },
+  {
+    // K15：分流條件的三個單選用欄並排。預計移除：尚未開票（母票 #197）。
+    files: ["src/components/RoutingConditionsPanel.tsx"],
+    rules: { "rent/ui-form-no-columns": ["error", { allow: 3 }] },
+  },
+  {
+    // K27：執業主體的列內「上傳同意書」按鈕沒有 type。預計移除：尚未開票（母票 #197）。
+    files: ["src/components/PractitionerPanel.tsx"],
+    rules: { "rent/ui-table-action-link": ["error", { allow: 1 }] },
+  },
+  {
+    // K27：修繕列表的列內按鈕沒有 size="small"。預計移除：尚未開票（母票 #197）。
+    files: ["src/components/repairs/RepairList.tsx"],
+    rules: { "rent/ui-table-action-link": ["error", { allow: 1 }] },
   },
   // 型別感知的規則（MIL-80，ADR-0012 決議 14）：漏寫 await 時 tsc 不一定報錯，這兩條補上。
   // 需要 projectService，所以只套用在 src 的 TypeScript 檔案。
