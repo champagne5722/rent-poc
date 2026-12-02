@@ -238,8 +238,8 @@ test('hook 自身出錯、讀不到資料時放行並留錯誤紀錄', () => {
   }
 });
 
-test('commit 進 repo 的對照表 enforce 仍是 false，research 與 deep-research 要求報告位置', () => {
+test('commit 進 repo 的對照表 enforce 是 true，research 與 deep-research 要求報告位置', () => {
   const map = loadMap();
-  assert.equal(map.enforce, false);
+  assert.equal(map.enforce, true);
   for (const e of map.skills) assert.equal(e.reportRequired === true, ['research', 'deep-research'].includes(e.name), e.name);
 });

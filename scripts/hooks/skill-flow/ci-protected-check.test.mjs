@@ -225,6 +225,6 @@ test('CLI：缺少 BASE_SHA 時失敗（enforce 是 true）', () => {
   assert.equal(r.status, 1);
 });
 
-test('commit 進 repo 的 enforce 仍是 false（總開關只有對照表一個來源）', () => {
-  assert.equal(MAP.enforce, false);
+test('commit 進 repo 的 enforce 是 true（總開關只有對照表一個來源）', () => {
+  assert.equal(MAP.enforce, true);
 });

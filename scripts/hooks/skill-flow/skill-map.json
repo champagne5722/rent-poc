@@ -1,5 +1,6 @@
 {
-  "enforce": false,
+  "enforce": true,
+  "issueCreateOwners": ["to-spec", "to-tickets", "wayfinder"],
   "skills": [
     {
       "name": "wayfinder",

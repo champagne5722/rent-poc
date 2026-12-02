@@ -148,6 +148,12 @@ export function isCodeFile(filePath, { patterns = DEFAULT_DOCUMENT_PATTERNS, cwd
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 export const ISSUE_SKILL = 'to-tickets';
 
+/** 建 issue 的負責 skill 清單（#373）。取自對照表的 issueCreateOwners，沒有時退回只有 to-tickets。 */
+export function issueCreateOwners(map) {
+  const list = Array.isArray(map?.issueCreateOwners) ? map.issueCreateOwners.filter((n) => typeof n === 'string' && n) : [];
+  return list.length > 0 ? list : [ISSUE_SKILL];
+}
+
 const SEVERITY = { allow: 0, note: 1, warn: 2, block: 3 };
 
 /** 多個結果取最嚴重的一個。全部放行時回傳 { action: 'allow' }。 */
@@ -180,21 +186,23 @@ export function decideArtifacts(event, map, ctx = {}) {
       ops = detectIssueCreate(input.command) ? [{ kind: 'issue-create', text: input.command, heredoc: null, cwd: event.cwd || process.cwd(), written: new Map() }] : [];
     }
     if (ops.length > 0) {
-      const entry = map.skills.find((e) => e.name === ISSUE_SKILL);
+      const owners = issueCreateOwners(map);
+      const entries = owners.map((n) => map.skills.find((e) => e.name === n)).filter(Boolean);
       return ops.map((op) => {
-        if (!entry) return { action: 'allow', op: true, reason: 'no-owner-skill' };
-        if (ctx.hasLoaded?.(ISSUE_SKILL)) {
+        if (entries.length === 0) return { action: 'allow', op: true, reason: 'no-owner-skill' };
+        const loadedOwner = entries.find((e) => ctx.hasLoaded?.(e.name));
+        if (loadedOwner) {
           const noteBody = bodyFileUnreadable(op, ctx);
-          return noteBody ? { action: 'note', reason: 'body-unreadable', skill: ISSUE_SKILL } : { action: 'allow', reason: 'loaded', skill: ISSUE_SKILL, op: true };
+          return noteBody ? { action: 'note', reason: 'body-unreadable', skill: loadedOwner.name } : { action: 'allow', reason: 'loaded', skill: loadedOwner.name, op: true };
         }
-        if (ctx.loadUnreadable?.()) return { action: 'note', reason: 'load-log-unreadable', skill: ISSUE_SKILL };
+        if (ctx.loadUnreadable?.()) return { action: 'note', reason: 'load-log-unreadable', skill: entries[0].name };
         return {
           action: level,
           reason: 'skill-not-loaded',
-          skill: ISSUE_SKILL,
+          skill: entries[0].name,
           message: [
-            `建 issue 被擋下：這個對話還沒載入 ${ISSUE_SKILL}，而它負責「${entry.artifact}」。`,
-            `先讀完 ${ISSUE_SKILL} 的 SKILL.md（或用 Skill 工具載入），再重新建 issue。`,
+            `建 issue 被擋下：這個對話還沒載入負責建 issue 的 skill。${entries.map((e) => `${e.name}（${e.artifact}）`).join('、')}，載入其中一個即可。`,
+            `先讀完它的 SKILL.md（或用 Skill 工具載入），再重新建 issue。`,
             table(),
           ].join('\n'),
         };

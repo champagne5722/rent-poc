@@ -142,8 +142,8 @@ test('非 Agent 與 Task 的工具、沒有 prompt 的事件一律放行', () =>
   assert.equal(evaluateDispatch(agentEvent('x'), null, { home }).action, 'allow');
 });
 
-test('commit 進 repo 的對照表 enforce 仍是 false', () => {
-  assert.equal(loadMap().enforce, false);
+test('commit 進 repo 的對照表 enforce 是 true', () => {
+  assert.equal(loadMap().enforce, true);
 });
 
 // CLI 與指派紀錄
