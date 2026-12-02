@@ -316,7 +316,7 @@ function PracticeRequestDetailBody({
         {draftNote && draftStatus === 'no_permission' && <Typography.Text type="secondary">{draftNote}</Typography.Text>}
         {!isAdmin && canEnd && <Typography.Text type="secondary">{ONLY_ADMIN_END_TEXT}</Typography.Text>}
         {noticeItems.length > 0 && (
-          <div ref={noticeRef} tabIndex={-1}>
+          <div ref={noticeRef} tabIndex={-1} role="group" aria-label="擬約提示">
             <ContractNotice items={noticeItems} mergedTitle={draftNoticeMergedTitle} />
           </div>
         )}
