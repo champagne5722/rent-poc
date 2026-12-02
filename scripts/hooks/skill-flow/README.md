@@ -119,6 +119,21 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 圖的來源檔或匯出檔（對照表 `protectedFiles` 中由 `diagram-design` 負責的樣式）被 Edit 或 Write 修改前，必須載入 `diagram-design`。成品或解釋內容用到圖，必須用 `diagram-design`。`eli5` 與它互補。
 - 載入以發出者自己為準，子代理不能借主控的載入。`enforce` 是 `false` 時只記錄。
 
+### 由程式交付 SKILL.md 全文（#319）
+
+工人啟動時，`mark-worker.mjs`（SubagentStart）綁定指派後，呼叫 `skill-deliver.mjs`，用 `hookSpecificOutput.additionalContext` 把派工指令寫的 skill 的 SKILL.md 全文交給工人。
+
+- 只處理派工指令有 `skill：` 行的指派。`skill：none` 與沒有 `skill：` 行的派工不交付，派工指令維持原樣。
+- 交付不受 `enforce` 控制，因為它不擋下任何操作。
+- 內容用起訖標記框起來：`===== skill-flow 程式交付開始：<skill>（...）=====` 到 `===== skill-flow 程式交付結束：<skill> =====`。標記以外的文字不是程式加的。
+- 官方文件規定 `additionalContext` 每個欄位上限 10,000 字元。整段文字（含標記與標頭）超過上限的 skill，只給位置並要求先讀。因為標記占約 150 字元，SKILL.md 超過約 9,800 字元就退回位置，`backoffice-ui` 目前屬於這一類。
+- 多個 skill 依指派順序放入，放不下的退回位置。
+- SKILL.md 找不到、讀不到或對照表壞掉時，派工不受影響，工人照派工指令的位置自己讀。
+- 程式交付時寫一筆載入紀錄：`via` 是 `hook-inject`，`delivered_by` 是 `program`，與工人自己讀取（`via` 是 `read`）分開。產出物閘門與完成檢查認得這筆紀錄。
+- 另寫一筆 `skill-deliveries.jsonl`，欄位有 skill、結果（`delivered`、`too-large`、`not-found`、`read-error`、`unknown-skill`）、路徑與字元數。所有紀錄不含 SKILL.md 內文。
+- 限制：指派與工人依先後順序綁定（見上一節）。同時派多個工人且啟動順序與派工順序不同時，全文可能交給錯的工人。
+- 選用 SubagentStart 注入，沒有改寫派工指令的 `prompt`。原因：文件明載 SubagentStart 能注入 `additionalContext`，而 PreToolUse 的 `updatedInput` 改寫 Agent 工具的 `prompt`，文件沒有說明，也沒有真實資料。
+
 ### 紀錄與出錯時的行為
 
 - 載入紀錄放在 `.claude/skill-flow-loads/`，每個對話一份 `<session_id>.jsonl`。判斷紀錄在同一個資料夾，檔名是 `<session_id>.decisions.jsonl`。這個資料夾已列入 `.gitignore`。
@@ -149,7 +164,6 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - #311：CI 的受保護檔案檢查。
 - #313：把 CI 檢查設成必要檢查（需要使用者同意）。
 - #316：評估題的比對程式。
-- #319：升級版，由程式把 SKILL.md 全文交給工人。
 
 在這些票完成之前：
 
