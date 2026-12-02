@@ -4,6 +4,8 @@ status: accepted
 
 # 登入用自建 email OTP 與伺服器端 session，身分是可切換的脈絡
 
+**2026-12-02 更新（#348）：** 決議 5 中「平台營運者是平台組織的成員，不另設角色」一項，以及決議 6 與決議 7 中的平台營運者部分，已被 [ADR-0091](0091-operator-accounts-separate-from-user-accounts-ops-side-department-role-permissions.md) 取代。Consequences 的「平台營運者帳號由 migration 或環境變數建立，沒有自助註冊」一項也改成 ADR-0091 決議 6。平台營運者的帳號與使用者的帳號分開，不再是可切換的身分。其餘決議仍有效，原文保留，被取代的段落在原處標註。
+
 現有系統沒有登入，打開即是出租人視角。P0-01、P0-02 要求帳號一律是自然人，一個帳號得屬於多個組織，被移出組織後下一個請求就拒絕。決議：屋主、經理人、承租人與平台營運者用同一套 email OTP 登入，session 存在資料庫，cookie 只放隨機 token。帳號在當下操作所用的脈絡稱為身分，由使用者切換，`requestContext()` 把它轉成 A 線的 `withTx` 脈絡。
 
 本決議延伸 ADR-0012 決議 5 的「登入」入口，以及 A 線 spec MIL-78 的 `requestContext()`。A 線過渡期回傳環境變數指定的預設組織，C 線只換這個函式的實作。
@@ -59,7 +61,7 @@ status: accepted
    | `viewer` | 唯讀 |
 
    - 執業人員不是角色。帳號綁定執業人員，且任職可簽章時，才能被指派為簽章人。
-   - 平台營運者是平台組織的成員，不另設角色。
+   - ~~平台營運者是平台組織的成員，不另設角色。~~ 已被 ADR-0091 取代：營運端用部門、員工、角色管權限。
    - 架構 4.5 的 `accountant`、`signing_practitioner`、`platform_reviewer` 不建，因為 P0 沒有對應的動作。之後加角色只改動作表。
 
 6. **身分是可切換的脈絡。** 切換器列出帳號目前可用的身分，選擇存在 session。
@@ -68,7 +70,7 @@ status: accepted
    |---|---|---|
    | 一個組織 | 帳號是該組織的成員 | `org` |
    | 承租人 | 帳號的 party 有 `lessee` 或 `co_lessee` 案件成員關係 | `party` |
-   | 平台營運者 | 帳號是平台組織的成員 | `operator`，目標組織與工單號由審核台的動作另外帶入 |
+   | ~~平台營運者~~ | ~~帳號是平台組織的成員~~ | ~~`operator`，目標組織與工單號由審核台的動作另外帶入~~ 已被 ADR-0091 取代：平台營運者的帳號不是身分 |
 
    只有一種身分時不顯示切換器。介面上的稱謂由標籤對照表依組織的業別與案件的業務類型決定（P0-01 AC2、AC5），不由身分決定。
 
@@ -80,6 +82,8 @@ status: accepted
      | { kind: 'party'; userId: string; partyId: string; requestId: string }
      | { kind: 'operator'; userId: string; partyId: string; requestId: string };
    ```
+
+   > 已被 ADR-0091 部分取代：`operator` 這一支不再是使用者的身分。其餘兩支不變。
 
    - 沒有 session 時丟 `Unauthenticated`，頁面導向登入。
    - 成員資格失效時丟 `Unauthenticated`，並寫稽核紀錄。
@@ -110,6 +114,6 @@ status: accepted
 
 - 每個請求多一次 `control` 查詢。session 與成員資格得放在同一個查詢。
 - demo 的 OTP 在 log 與 demo 專用頁面可見。這只因 demo 只放測試資料才成立，pilot 前必須換真實寄信服務。
-- 平台營運者帳號由 migration 或環境變數建立，沒有自助註冊。
+- ~~平台營運者帳號由 migration 或環境變數建立，沒有自助註冊。~~ 已被 ADR-0091 決議 6 取代：由系統管理員建立並寄出邀請信，環境變數只留給第一位系統管理員。
 - 承租人第一次登入時，若 email 還不屬於任何案件，系統只顯示「沒有案件」，不建組織。
 - 架構文件第 2.4 節的 `RequestContext` 與第 4.5 節的角色清單，由 MIL-61 修正。
