@@ -1,0 +1,36 @@
+# 合併到 dev 前，比對 PR 變動的受保護檔案有沒有 skill 載入紀錄或放行紀錄（#311，規格 #298）。
+# 與 ci-deploy 是兩個獨立的 workflow：這裡出錯，不會影響 check、test、deploy 等既有工作。
+# 檢查程式是 scripts/hooks/skill-flow/ci-protected-check.mjs，單元測試在同一個資料夾。
+# 紀錄格式見 scripts/hooks/skill-flow/COMMIT-RECORDS.md。
+#
+# 總開關 enforce 只有 skill-map.json 一個來源。值是 false 時，這個工作只回報，不讓 PR 失敗。
+# 檢查自身出錯時：enforce 是 true 或讀不到對照表就失敗。
+#
+# 安全：用 pull_request，不用 pull_request_target。沒有任何 secret，權限只有 contents: read。
+# 工作的名稱 skill-flow-protected-files 固定。#313 會把它設成必要檢查，改名前必須先改分支保護。
+name: skill-flow
+
+on:
+  pull_request:
+    branches: [dev]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  skill-flow-protected-files:
+    name: skill-flow-protected-files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 需要 PR 內每個 commit 的訊息與差異
+          fetch-depth: 0
+      # runner 內建 Node 與 git，不需要安裝套件
+      - name: 比對受保護檔案的載入紀錄與放行紀錄
+        run: node scripts/hooks/skill-flow/ci-protected-check.mjs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
