@@ -1,16 +1,17 @@
 # 目錄
 
-* [我們能做什麼](README.md)
+* [首頁](README.md)
+
+## 平台總覽
+
+* [我們能做什麼](platform/what-we-do.md)
+* [模組總覽](platform/README.md)
 
 ## 我是屋主
 
 * [我是屋主](owner/README.md)
-  * [從這裡開始：把房子放上平台](owner/start.md)
-  * [我想找代管業者](owner/managed.md)
-
-## 平台總覽
-
-* [平台總覽](platform/README.md)
+  * [在平台登錄房子](owner/start.md)
+  * [委託代管業者出租房子](owner/managed.md)
 
 ## 物件
 
