@@ -14,6 +14,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const HOOK = path.join(here, 'skip-flow.mjs');
 const DISPATCH = path.join(here, 'dispatch-gate.mjs');
 const PROTECTED = path.join(here, 'protected-gate.mjs');
+const CHECKPOINT = path.join(here, 'checkpoint-gate.mjs');
 const ARTIFACT = path.join(here, 'artifact-gate.mjs');
 const STATS = path.join(here, 'skip-flow-stats.mjs');
 const REAL_MAP = JSON.parse(fs.readFileSync(path.join(here, 'skill-map.json'), 'utf8'));
@@ -186,6 +187,19 @@ for (const enforce of [true, false]) {
     run(HOOK, prompt('[skip-flow]'), env);
     assert.equal(run(ARTIFACT, issue, env).status, 0);
     assert.equal(run(ARTIFACT, issue, env).status, enforce ? 2 : 0);
+  });
+
+  test(`${label}：檢查點閘門，含標記放行當次關票，下一次照常檢查`, () => {
+    const { logDir, env } = setup(enforce);
+    fs.writeFileSync(env.SKILL_FLOW_MAP, JSON.stringify({ ...REAL_MAP, enforce }));
+    const close = { session_id: 's1', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'gh issue close 1 -R a/b' } };
+    assert.equal(run(CHECKPOINT, close, env).status, enforce ? 2 : 0, '沒有標記：照常檢查');
+    run(HOOK, prompt('[skip-flow]'), env);
+    assert.equal(run(CHECKPOINT, close, env).status, 0, '含標記：放行當次');
+    assert.equal(run(CHECKPOINT, close, env).status, enforce ? 2 : 0, '下一次：照常檢查');
+    const uses = readJsonl(skipFlowLogPath(logDir, 's1')).filter((r) => r.type === 'skip-flow-use');
+    assert.equal(uses.length, 1);
+    assert.equal(uses[0].gate, 'checkpoint-gate');
   });
 
   test(`${label}：commit 閘門，含標記放行當次並在 commit 寫 skip-flow 放行紀錄`, () => {

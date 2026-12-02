@@ -131,7 +131,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 反引號包住的 `[skip-flow]` 不算，方便使用者在說明文字裡討論這個標記。
 - 授權放行「下一個被擋下或警告的操作」，用掉就失效。使用者送出下一則提示時，沒用掉的授權也失效。
 - 子代理的操作（事件有 `agent_id`）不消耗授權。工作對話是獨立的對話，使用者在那個對話寫標記。
-- 已接上的閘門：派工閘門、產出物閘門、commit 檢查。完成檢查尚未接上。
+- 已接上的閘門：派工閘門、產出物閘門、檢查點閘門、commit 檢查。完成檢查不接。
 - commit 檢查放行時，commit 帶 `Skill-Flow-Pass: skip-flow <路徑>`（見 `COMMIT-RECORDS.md`）。
 - 紀錄在 `.claude/skill-flow-loads/<session_id>.skip-flow.jsonl`，不記提示全文。
 - 統計：`npm run skill-flow:skip-stats`。加 `-- --git <範圍>` 可數 commit 上的放行行，加 `-- --since YYYY-MM-DD` 限定日期，加 `-- --json` 輸出 JSON。
