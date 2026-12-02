@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>目前的定位：哪些現在做，哪些之後</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f7f8f8;
+      --color-ink:     #232529;
+      --color-muted:   #5d606b;
+      --color-accent:  #5c68ce;
+      --font-sans:     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 960px; width: 100%; }
+    /* min-width 等於 viewBox 寬度。窄螢幕只捲動這個容器。 */
+    .diagram-container { width: 100%; overflow-x: auto; }
+    h1 {
+      font-family: var(--font-sans);
+      font-size: 1.75rem;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; height: auto; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <h1>目前的定位：哪些現在做，哪些之後</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 544" width="960" height="544" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="positioning-scope-title positioning-scope-desc">
+        <title id="positioning-scope-title">目前的定位：哪些現在做，哪些之後</title>
+        <desc id="positioning-scope-desc">四欄看板：現在做的功能、地基先留位置但這一輪不做功能的項目、系統外處理的項目，以及定位走到管理公司才做的項目。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5d606b"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5c68ce"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#f7f8f8"/>
+        <rect x="40" y="24" width="208" height="496" rx="8" fill="rgba(35,37,41,0.02)" stroke="rgba(35,37,41,0.10)" stroke-width="0.8"/>
+        <rect x="48" y="32" width="192" height="52" rx="6" fill="#f3f4f4"/><rect x="48" y="32" width="192" height="52" rx="6" fill="rgba(92,104,206,0.08)" stroke="#5c68ce" stroke-width="1"/>
+        <text x="144" y="63" fill="#232529" font-size="14" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">現在做</text>
+        <rect x="48" y="96" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="48" y="96" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="144" y="120.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">登記資產：物件、動產</text>
+        <rect x="48" y="148" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="48" y="148" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="144" y="172.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">所有權人與持有關係</text>
+        <rect x="48" y="200" width="192" height="76" rx="6" fill="#f3f4f4"/><rect x="48" y="200" width="192" height="76" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="144" y="224.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">使用權的業務：</text>
+        <text x="144" y="242.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">租賃、委託管理、</text>
+        <text x="144" y="260.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">包租、轉租</text>
+        <rect x="48" y="288" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="48" y="288" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="144" y="312.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">裝修（納入設計）</text>
+        <rect x="48" y="340" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="48" y="340" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="144" y="364.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">合約與簽署</text>
+        <rect x="48" y="392" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="48" y="392" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="144" y="416.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">使用者的入口</text>
+        <rect x="48" y="444" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="48" y="444" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="144" y="468.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">營運端的權限</text>
+        <rect x="264" y="24" width="208" height="496" rx="8" fill="rgba(35,37,41,0.02)" stroke="rgba(35,37,41,0.10)" stroke-width="0.8"/>
+        <rect x="272" y="32" width="192" height="52" rx="6" fill="#f3f4f4"/><rect x="272" y="32" width="192" height="52" rx="6" fill="rgba(93,96,107,0.10)" stroke="#6b6f7a" stroke-width="1"/>
+        <text x="368" y="56" fill="#232529" font-size="14" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">地基先留位置</text><text x="368" y="74" fill="#5d606b" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">這一輪不做功能</text>
+        <rect x="272" y="96" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="272" y="96" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="368" y="120.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">土地、其他類資產</text>
+        <rect x="272" y="148" width="192" height="58" rx="6" fill="#f3f4f4"/><rect x="272" y="148" width="192" height="58" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="368" y="172.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">所有權的業務：</text>
+        <text x="368" y="190.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">買賣、贈與、繼承</text>
+        <rect x="272" y="218" width="192" height="58" rx="6" fill="#f3f4f4"/><rect x="272" y="218" width="192" height="58" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="368" y="242.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">資產上的負擔：</text>
+        <text x="368" y="260.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">貸款、抵押</text>
+        <rect x="272" y="288" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="272" y="288" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="368" y="312.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">估值：價值、日期、來源</text>
+        <rect x="272" y="340" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="272" y="340" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="368" y="364.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">資產的分組</text>
+        <rect x="272" y="392" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="272" y="392" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="368" y="416.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">信託的受託人與受益人</text>
+        <rect x="488" y="24" width="208" height="496" rx="8" fill="rgba(35,37,41,0.02)" stroke="rgba(35,37,41,0.10)" stroke-width="0.8"/>
+        <rect x="496" y="32" width="192" height="52" rx="6" fill="#f3f4f4"/><rect x="496" y="32" width="192" height="52" rx="6" fill="rgba(93,96,107,0.10)" stroke="#6b6f7a" stroke-width="1"/>
+        <text x="592" y="56" fill="#232529" font-size="14" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">系統外處理</text><text x="592" y="74" fill="#5d606b" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">系統內只記錄發生的事</text>
+        <rect x="496" y="96" width="192" height="58" rx="6" fill="#f3f4f4"/><rect x="496" y="96" width="192" height="58" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="592" y="120.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">收租與押金：</text>
+        <text x="592" y="138.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">記什麼時候收了多少</text>
+        <rect x="496" y="166" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="496" y="166" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="592" y="190.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">對帳</text>
+        <rect x="496" y="218" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="496" y="218" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="592" y="242.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">信託專戶</text>
+        <rect x="496" y="270" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="496" y="270" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="592" y="294.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">押金結算</text>
+        <rect x="712" y="24" width="208" height="496" rx="8" fill="rgba(35,37,41,0.02)" stroke="rgba(35,37,41,0.10)" stroke-width="0.8"/>
+        <rect x="720" y="32" width="192" height="52" rx="6" fill="#f3f4f4"/><rect x="720" y="32" width="192" height="52" rx="6" fill="rgba(93,96,107,0.10)" stroke="#6b6f7a" stroke-width="1"/>
+        <text x="816" y="63" fill="#232529" font-size="14" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">定位走到管理公司才做</text>
+        <rect x="720" y="96" width="192" height="58" rx="6" fill="#f3f4f4"/><rect x="720" y="96" width="192" height="58" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="816" y="120.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">決策層的資產管理：</text>
+        <text x="816" y="138.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">買賣與配置的建議</text>
+        <rect x="720" y="166" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="720" y="166" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="816" y="190.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">定期報告</text>
+        <rect x="720" y="218" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="720" y="218" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="816" y="242.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">媒合</text>
+        <rect x="720" y="270" width="192" height="40" rx="6" fill="#f3f4f4"/><rect x="720" y="270" width="192" height="40" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="816" y="294.0" fill="#232529" font-size="14" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">折舊與帳務</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
