@@ -14,7 +14,7 @@
 
 ## 相關文章
 
-* 一份合約從開始到結束
+* [一份合約從開始到結束](overview/lifecycle.md)
 * [名詞表](reference/terms.md)
 * 聯絡客服
 
