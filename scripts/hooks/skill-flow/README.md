@@ -73,6 +73,7 @@
 | `load-recorder.mjs`（#302） | PostToolUse（Read、Skill） | 工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫一筆載入紀錄。 |
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
 | `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。目前涵蓋兩個 skill，見下方。 |
+| `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR，以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
 
 hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查並存。
 
@@ -96,6 +97,26 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 工人在 worktree 內時，主控的派工 hook 以主要工作目錄為根，指派寫在主要工作目錄的 `.claude/skill-flow-loads/`。工人的 hook 以 worktree 為根。綁定與查詢因此先找 worktree 自己的資料夾，再找主要工作目錄的資料夾（`sharedLogDirs`）。綁定紀錄寫在指派所在的資料夾。
 - 工人的載入紀錄（`<session_id>.jsonl`）與其他紀錄仍寫在 hook 執行處的資料夾。
 
+### 檢查點與階段標記（#315）
+
+沒有產出物的 skill（`grilling`、`product-brainstorming`、框架分析、`code-review`、`retro`）只在對話裡產出。每個階段結束時，結論必須寫成票上的一則留言，留言必須以階段標記開頭。
+
+| 階段 | 標記 | 載入下列任一個 skill 才能寫 | 可略過 |
+|---|---|---|---|
+| 定案 | `【定案】` | `grilling`、`grill-with-docs` | 否 |
+| 對打收斂 | `【對打收斂】` | `product-brainstorming` | 是 |
+| 套框架 | `【套框架】` | `think`、`jtbd`、`blue-ocean`、`bmc` | 是 |
+| 審查 | `【審查】` | `code-review` | 否 |
+| 回顧 | `【回顧】` | `retro` | 否 |
+
+- 落點是票上的一則留言（`gh issue comment`，或 `gh api` 對 `issues/<n>/comments` 的 POST）。
+- 沒有階段標記的留言放行，判斷紀錄留一筆 `no-stage-marker`。主控的狀態留言屬於這一類。
+- 方向已確定時，得略過套框架與對打收斂。留言以 `【略過：<階段>】` 開頭並寫出理由，此時不要求載入 skill。其他階段不能略過。
+- 關票前，必須載入 `wayfinder`、`implement`、`implement-spec`、`code-review` 其中之一。
+- 開 PR 前，必須載入 `pr`。
+- 圖的來源檔或匯出檔（對照表 `protectedFiles` 中由 `diagram-design` 負責的樣式）被 Edit 或 Write 修改前，必須載入 `diagram-design`。成品或解釋內容用到圖，必須用 `diagram-design`。`eli5` 與它互補。
+- 載入以發出者自己為準，子代理不能借主控的載入。`enforce` 是 `false` 時只記錄。
+
 ### 紀錄與出錯時的行為
 
 - 載入紀錄放在 `.claude/skill-flow-loads/`，每個對話一份 `<session_id>.jsonl`。判斷紀錄在同一個資料夾，檔名是 `<session_id>.decisions.jsonl`。這個資料夾已列入 `.gitignore`。
@@ -115,13 +136,12 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - #311：CI 的受保護檔案檢查。
 - #312：緊急出口 `[skip-flow]`。
 - #313：把 CI 檢查設成必要檢查（需要使用者同意）。
-- #315：落點與檢查點（留言、關票、開 PR），加圖與框架規則。
 - #316：評估題的比對程式。
 - #319：升級版，由程式把 SKILL.md 全文交給工人。
 
 在這些票完成之前：
 
-- 閘門不會檢查建 issue、寫留言、關票、開 PR 與受保護的檔案。
+- 閘門不會檢查建 issue 與受保護的檔案（圖的檔案除外）。
 - `[skip-flow]` 沒有任何作用。
 - 對照表的 `protectedFiles` 沒有程式讀它。
 - 主控與工作對話之間沒有角色標記。

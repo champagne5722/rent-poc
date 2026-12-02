@@ -451,5 +451,84 @@
       ],
       "owner": "diagram-design"
     }
-  ]
+  ],
+  "checkpoints": {
+    "comment": {
+      "landing": "票上的一則留言（gh issue comment，或 gh api 對 issues/<n>/comments 的 POST）。每個階段結束時，結論必須寫成一則留言，留言必須以階段標記開頭。",
+      "unmarked": "allow",
+      "unmarkedNote": "沒有階段標記的留言放行，只在判斷紀錄留一筆 no-stage-marker。主控的狀態留言、PR 連結留言都屬於這一類。",
+      "skipMarker": "【略過：<階段>】",
+      "skipNote": "方向已確定時，得略過套框架與對打收斂兩個階段：留言以略過標記開頭並寫出理由，此時不要求載入負責的 skill。其他階段不得略過。",
+      "stages": [
+        {
+          "name": "定案",
+          "marker": "【定案】",
+          "owners": [
+            "grilling",
+            "grill-with-docs"
+          ],
+          "skippable": false,
+          "landing": "票上的一則留言，結論寫在階段標記之後"
+        },
+        {
+          "name": "對打收斂",
+          "marker": "【對打收斂】",
+          "owners": [
+            "product-brainstorming"
+          ],
+          "skippable": true,
+          "landing": "票上的一則留言，結論寫在階段標記之後"
+        },
+        {
+          "name": "套框架",
+          "marker": "【套框架】",
+          "owners": [
+            "think",
+            "jtbd",
+            "blue-ocean",
+            "bmc"
+          ],
+          "skippable": true,
+          "landing": "票上的一則留言，結論寫在階段標記之後"
+        },
+        {
+          "name": "審查",
+          "marker": "【審查】",
+          "owners": [
+            "code-review"
+          ],
+          "skippable": false,
+          "landing": "票上的一則留言，結論寫在階段標記之後"
+        },
+        {
+          "name": "回顧",
+          "marker": "【回顧】",
+          "owners": [
+            "retro"
+          ],
+          "skippable": false,
+          "landing": "票上的一則留言，結論寫在階段標記之後"
+        }
+      ]
+    },
+    "close": {
+      "note": "關票前，發出者必須載入下列任一個 skill。wayfinder 在決策定案時關票，其餘在票實作完成並審查後關票。",
+      "owners": [
+        "wayfinder",
+        "implement",
+        "implement-spec",
+        "code-review"
+      ]
+    },
+    "pr": {
+      "note": "開 PR 前，發出者必須載入 pr。",
+      "owners": [
+        "pr"
+      ]
+    },
+    "diagram": {
+      "note": "成品或解釋內容用到圖，必須用 diagram-design。圖的來源檔或匯出檔變動時，發出者必須載入它。eli5 與它互補，圖的標準是最簡單、最快理解、不偏離原意。",
+      "owner": "diagram-design"
+    }
+  }
 }
