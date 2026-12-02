@@ -74,6 +74,8 @@
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
 | `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。目前涵蓋兩個 skill，見下方。 |
 | `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR，以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
+| `skip-flow.mjs`（#312） | UserPromptSubmit | 使用者送出的提示含 `[skip-flow]` 時，寫一筆放行授權。其他事件含這個標記都不算。 |
+| `skip-flow-stats.mjs`（#312） | 手動執行 | 列出 `[skip-flow]` 的使用次數。見下方。 |
 
 hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查並存。
 
@@ -123,6 +125,17 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 程式出錯、讀不到對照表、逾時或找不到腳本時，本機一律放行，並在 `errors.jsonl` 留一筆紀錄。逾時時無法留紀錄。
 - 紀錄只記事件頂層的欄位名稱，不記內容。
 
+### 緊急出口 `[skip-flow]`
+
+- 只有使用者親自送出的提示算數。程式用事件 `UserPromptSubmit` 的 `prompt` 欄位判斷。模型寫的文字、工具輸入與輸出、檔案內容、子代理的回報都是別的事件，含這個標記也不放行。
+- 反引號包住的 `[skip-flow]` 不算，方便使用者在說明文字裡討論這個標記。
+- 授權放行「下一個被擋下或警告的操作」，用掉就失效。使用者送出下一則提示時，沒用掉的授權也失效。
+- 子代理的操作（事件有 `agent_id`）不消耗授權。工作對話是獨立的對話，使用者在那個對話寫標記。
+- 已接上的閘門：派工閘門、產出物閘門、commit 檢查。完成檢查尚未接上。
+- commit 檢查放行時，commit 帶 `Skill-Flow-Pass: skip-flow <路徑>`（見 `COMMIT-RECORDS.md`）。
+- 紀錄在 `.claude/skill-flow-loads/<session_id>.skip-flow.jsonl`，不記提示全文。
+- 統計：`npm run skill-flow:skip-stats`。加 `-- --git <範圍>` 可數 commit 上的放行行，加 `-- --since YYYY-MM-DD` 限定日期，加 `-- --json` 輸出 JSON。
+
 ## 尚未實作
 
 下列項目還沒有程式，也還沒有合併進 `dev`。其他文件必須標明它們尚未實作。
@@ -134,7 +147,6 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - #309：驗收者。
 - #310：受保護檔案的 commit 前檢查，加載入紀錄與放行紀錄的格式。
 - #311：CI 的受保護檔案檢查。
-- #312：緊急出口 `[skip-flow]`。
 - #313：把 CI 檢查設成必要檢查（需要使用者同意）。
 - #316：評估題的比對程式。
 - #319：升級版，由程式把 SKILL.md 全文交給工人。
@@ -142,7 +154,6 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 在這些票完成之前：
 
 - 閘門不會檢查建 issue 與受保護的檔案（圖的檔案除外）。
-- `[skip-flow]` 沒有任何作用。
 - 對照表的 `protectedFiles` 沒有程式讀它。
 - 主控與工作對話之間沒有角色標記。
 
