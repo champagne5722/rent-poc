@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg viewBox="0 0 768 784" width="768" height="784" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="flow-managed-lease-title flow-managed-lease-desc" id="flow-managed-lease-root">
+<svg viewBox="0 0 768 864" width="768" height="864" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="flow-managed-lease-title flow-managed-lease-desc" id="flow-managed-lease-root">
         <title id="flow-managed-lease-title">代管業者替屋主出租的路線</title>
-        <desc id="flow-managed-lease-desc">代管業者擬租賃合約並交付全文，審閱期滿後送簽。承租人先簽，屋主後簽，合約生效後業者建立入住點交，承租人確認，租期中業者依委託範圍處理事務。</desc>
+        <desc id="flow-managed-lease-desc">代管業者擬租賃合約並交付全文，審閱期滿後送簽。承租人先簽，屋主後簽，合約生效後業者建立入住點交，承租人確認，屋主簽署入住點交證明，租期中業者依委託範圍處理事務。</desc>
         <defs>
       <style>#flow-managed-lease-root { --color-paper:   #f7f8f8;   
       --color-ink:     #232529;   
@@ -21,8 +21,8 @@
 
         <rect width="100%" height="100%" fill="#f7f8f8"/>
 
-        <line x1="268" y1="60" x2="268" y2="720" stroke="#232529" stroke-width="0.8" stroke-opacity="0.14"/>
-        <line x1="500" y1="60" x2="500" y2="720" stroke="#232529" stroke-width="0.8" stroke-opacity="0.14"/>
+        <line x1="268" y1="60" x2="268" y2="800" stroke="#232529" stroke-width="0.8" stroke-opacity="0.14"/>
+        <line x1="500" y1="60" x2="500" y2="800" stroke="#232529" stroke-width="0.8" stroke-opacity="0.14"/>
         <rect x="36" y="32" width="232" height="28" fill="#232529" stroke="#232529" stroke-width="0.8" fill-opacity="0.04" stroke-opacity="0.14"/>
         <text x="152" y="51" fill="#232529" font-size="12" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">屋主</text>
         <rect x="268" y="32" width="232" height="28" fill="#232529" stroke="#232529" stroke-width="0.8" fill-opacity="0.04" stroke-opacity="0.14"/>
@@ -41,7 +41,8 @@
         <path d="M 480 516 L 608 516 A 8 8 0 0 1 616 524 L 616 568" fill="none" stroke="#5d606b" stroke-width="1.2" marker-end="url(#flow-managed-lease-arrow)"/>
         <rect x="548" y="494" width="64" height="16" rx="2" fill="#f7f8f8"/>
         <text x="580" y="506" fill="#6b6f7a" font-size="12" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">點交內容</text>
-        <path d="M 520 596 L 392 596 A 8 8 0 0 0 384 604 L 384 648" fill="none" stroke="#5d606b" stroke-width="1.2" marker-end="url(#flow-managed-lease-arrow)"/>
+        <path d="M 520 596 L 160 596 A 8 8 0 0 0 152 604 L 152 648" fill="none" stroke="#5d606b" stroke-width="1.2" marker-end="url(#flow-managed-lease-arrow)"/>
+        <path d="M 248 676 L 376 676 A 8 8 0 0 1 384 684 L 384 728" fill="none" stroke="#5d606b" stroke-width="1.2" marker-end="url(#flow-managed-lease-arrow)"/>
         <rect x="288" y="88" width="192" height="56" rx="6" fill="#f7f8f8"/>
         <rect x="288" y="88" width="192" height="56" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
         <text x="384" y="120" fill="#232529" font-size="12" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">擬租賃合約</text>
@@ -73,13 +74,18 @@
         <rect x="520" y="568" width="192" height="56" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
         <text x="616" y="600" fill="#232529" font-size="12" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">確認入住點交</text>
         <text x="530" y="586" fill="#6b6f7a" font-size="12" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">7</text>
-        <rect x="288" y="648" width="192" height="56" rx="6" fill="#f7f8f8"/>
-        <rect x="288" y="648" width="192" height="56" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
-        <text x="384" y="671" fill="#232529" font-size="12" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">依委託範圍處理</text>
-        <text x="384" y="689" fill="#232529" font-size="12" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">租期中事務</text>
-        <text x="298" y="666" fill="#6b6f7a" font-size="12" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">8</text>
-        <line x1="40" y1="736" x2="728" y2="736" stroke="#232529" stroke-width="0.8" stroke-opacity="0.10"/>
-        <text x="40" y="760" fill="#5d606b" font-size="12" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">圖例</text>
-        <rect x="96" y="750" width="16" height="12" rx="2" fill="#5c68ce" stroke="#5c68ce" stroke-width="1" fill-opacity="0.08"/>
-        <text x="120" y="760" fill="#5d606b" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">合約生效</text>
+        <rect x="56" y="648" width="192" height="56" rx="6" fill="#f7f8f8"/>
+        <rect x="56" y="648" width="192" height="56" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="152" y="671" fill="#232529" font-size="12" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">簽署入住點交證明</text>
+        <text x="152" y="689" fill="#5d606b" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">（承租人先簽）</text>
+        <text x="66" y="666" fill="#6b6f7a" font-size="12" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">8</text>
+        <rect x="288" y="728" width="192" height="56" rx="6" fill="#f7f8f8"/>
+        <rect x="288" y="728" width="192" height="56" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="384" y="751" fill="#232529" font-size="12" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">依委託範圍處理</text>
+        <text x="384" y="769" fill="#232529" font-size="12" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">租期中事務</text>
+        <text x="298" y="746" fill="#6b6f7a" font-size="12" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">9</text>
+        <line x1="40" y1="816" x2="728" y2="816" stroke="#232529" stroke-width="0.8" stroke-opacity="0.10"/>
+        <text x="40" y="840" fill="#5d606b" font-size="12" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">圖例</text>
+        <rect x="96" y="830" width="16" height="12" rx="2" fill="#5c68ce" stroke="#5c68ce" stroke-width="1" fill-opacity="0.08"/>
+        <text x="120" y="840" fill="#5d606b" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">合約生效</text>
       </svg>

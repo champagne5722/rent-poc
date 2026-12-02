@@ -4,8 +4,13 @@
 
 ## 我是屋主
 
-* [從這裡開始：把房子放上平台](owner/start.md)
-* [我想找代管業者](owner/managed.md)
+* [我是屋主](owner/README.md)
+  * [從這裡開始：把房子放上平台](owner/start.md)
+  * [我想找代管業者](owner/managed.md)
+
+## 平台總覽
+
+* [平台總覽](platform/README.md)
 
 ## 物件
 
@@ -14,27 +19,33 @@
 * [共有物件與共有人同意書](property/co-ownership.md)
 * [維護、封存與修正建號](property/maintain.md)
 
-## 共用的節點
+## 合約
 
-* [個資告知與同意](nodes/notices.md)
 * [線上簽署](nodes/signing-online.md)
-* [紙本簽署：上傳加確認](nodes/signing-paper.md)
-* [入住點交、退租點交與點交證明](nodes/handover.md)
+* [紙本簽署](nodes/signing-paper.md)
+
+## 案件
+
+* [點交與點交證明](nodes/handover.md)
 * [修繕](nodes/repair.md)
 * [退租、結算與結案](nodes/move-out-settlement.md)
 
-## 各角色
+## 組織與設定
 
-* [專任管理人員與證書](roles/practitioner.md)
-* [組織成員](roles/members.md)
-* [承租人的畫面](roles/tenant.md)
+* [我的證書](roles/practitioner.md)
+* [成員](roles/members.md)
+
+## 承租人端
+
+* [承租人端：我的案件](roles/tenant.md)
 
 ## 參考
 
 * [名詞表](reference/terms.md)
 * [案件、合約與申請的狀態表](reference/status.md)
-* [這一階段不做的項目與系統外處理](reference/not-in-scope.md)
+* [系統外要自己處理的事](reference/not-in-scope.md)
 * [被系統擋下時怎麼辦](reference/troubleshooting.md)
+* [個資告知與同意](nodes/notices.md)
 
 ## demo 試用（上線前移除）
 
