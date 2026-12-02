@@ -48,6 +48,19 @@ function parseSkillNames(skillLine) {
     .filter(Boolean);
 }
 
+export const SKILL_LINE_MAX = 200;
+
+/**
+ * 判斷紀錄用的 skill 行摘要（#389）：解析出的 skill 名稱清單，與「skill：」那一行的原文（超過 200 字元截斷）。
+ * 沒有 skill 行時是 { parsed_skills: [], skill_line: null }。只取這一行，不取指令的其他內容。
+ */
+export function skillLineSummary(prompt) {
+  if (typeof prompt !== 'string') return { parsed_skills: [], skill_line: null };
+  const m = prompt.match(/^[ \t>*-]*skills?[ \t]*[:：][ \t]*.+$/im);
+  const line = m ? m[0].trim().slice(0, SKILL_LINE_MAX) : null;
+  return { parsed_skills: m ? parseDispatch(prompt).skills : [], skill_line: line };
+}
+
 /** 從派工指令取出結構化欄位。取不到的欄位是 null 或空陣列。 */
 export function parseDispatch(prompt) {
   const skillLine = labelLine(prompt, ['skills?']);
