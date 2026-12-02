@@ -7,8 +7,8 @@ import { AnchorSection } from '@/components/AnchorFields';
 import PageHeader from '@/components/page/PageHeader';
 import PropertyBasicFields from '@/components/PropertyBasicFields';
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
-import { buildPropertyPayload, EQUIPMENT_AFTER_ESTABLISHED_NOTE, saveErrorMessage } from '@/lib/properties/editor-form';
-import { registerOutcome } from '@/lib/properties/registration-display';
+import { buildPropertyPayload, EQUIPMENT_AFTER_ESTABLISHED_NOTE } from '@/lib/properties/editor-form';
+import { submitRegistration } from '@/lib/properties/register-submit';
 import styles from './PropertyNewPage.module.css';
 
 // 登錄物件的獨立表單頁（#273，規格 #271）。原本是物件列表上的彈出視窗，登錄時有 13 個欄位，所以改成獨立頁。
@@ -32,33 +32,13 @@ function PropertyNewPageBody() {
   // 驗證由 Form 在送出時做，失敗時 scrollToFirstError 把焦點移到第一個錯誤欄位
   const save = async (values: Record<string, unknown>) => {
     setSaving(true);
-    try {
-      const res = await fetch('/api/properties', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildPropertyPayload('new', values)),
-      });
-      if (!res.ok) {
-        message.error(saveErrorMessage(await res.json().catch(() => null)));
-        return;
-      }
-      const json = (await res.json().catch(() => ({}))) as { data?: { id?: string; existing?: boolean } };
-      const registered = registerOutcome(json.data);
-      if (registered) {
-        // 自己已登錄過同一個建號時，導到既有的那一筆
-        if (registered.kind === 'existing') message.info(registered.message);
-        else message.success(registered.message);
-        router.push(registered.href);
-        return;
-      }
-      // 回應沒有 id：留在這一頁，不清空欄位，使用者能再送一次
-      message.error(saveErrorMessage(null));
-    } catch {
-      // 網路錯誤：fetch 拋錯時也要告訴使用者，欄位內容保留
-      message.error(saveErrorMessage(null));
-    } finally {
-      setSaving(false);
-    }
+    const result = await submitRegistration(buildPropertyPayload('new', values), fetch);
+    setSaving(false);
+    // 送出的邏輯與五種結果在 register-submit.ts。失敗時留在這一頁，欄位內容保留，使用者能再送一次
+    if (result.kind === 'submitted') message.success(result.message);
+    else if (result.kind === 'existing') message.info(result.message);
+    else message.error(result.message);
+    if (result.kind === 'submitted' || result.kind === 'existing') router.push(result.href);
   };
 
   return (
