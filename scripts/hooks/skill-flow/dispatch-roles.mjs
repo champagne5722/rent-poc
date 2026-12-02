@@ -6,8 +6,8 @@
 // 共用函式留在 lib.mjs 與 dispatch-rules.mjs，這裡只放 #314 的新邏輯。
 import os from 'node:os';
 import { roleOf } from './artifact-gate-lib.mjs';
-import { evaluateDispatch, TEMPLATE_PATH } from './dispatch-rules.mjs';
-import { criteriaBlock, describeMap, isEnforced } from './lib.mjs';
+import { evaluateDispatch } from './dispatch-rules.mjs';
+import { dispatchMessage, isEnforced } from './lib.mjs';
 
 export const EXECUTORS = ['主對話', '工作對話', '子代理', 'CI'];
 export const MAIN_ONLY_MESSAGE_HINT = '需要使用者決定的問題，由主控在主對話問使用者。';
@@ -54,7 +54,7 @@ function violation(map, home, level, reason, skill, lines) {
     action: level,
     reason,
     skill,
-    message: [...lines, `範本在 ${TEMPLATE_PATH}。`, criteriaBlock(map, skill), '對照表：', describeMap(map, home)].filter(Boolean).join('\n'),
+    message: dispatchMessage(map, { head: lines, skill, home }),
   };
 }
 
