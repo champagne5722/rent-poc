@@ -6,6 +6,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { markWorker } from './artifact-gate-lib.mjs';
+import { bindAssignment } from './dispatch-rules.mjs';
 import { defaultLogDir, logError, readStdinJson } from './lib.mjs';
 
 const HOOK = 'mark-worker';
@@ -41,6 +42,8 @@ export async function main(env = process.env, argv = process.argv.slice(2)) {
       agentType: event.agent_type,
       source: 'subagent-start',
     });
+    // 把這個工人綁到派工時寫下的指派（#305）。綁不到不是錯誤。
+    bindAssignment(defaultLogDir(env), { agentId: event.agent_id, sessionId: event.session_id });
   } catch (e) {
     logError(env, HOOK, event, e);
   }

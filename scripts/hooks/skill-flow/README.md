@@ -1,0 +1,116 @@
+# skill-flow：skill 對照表與檢查機制
+
+這份文件說明 `skill-map.json` 與它旁邊的檢查程式。規格是 #298。文件只寫已合併進 `dev` 的行為，以程式為準。
+
+## 目前狀態
+
+總開關 `enforce` 目前是 `false`（`skill-map.json` 最上方的欄位）。此時所有閘門與完成檢查只記錄，不擋下任何操作。
+
+- `dev` 由多條線共用。對照表補全之前就擋下，會卡住其他主控的派工。
+- 整條線做完後，最後一張票把 `enforce` 改成 `true`。
+- 只有明確的 `true` 會擋下。欄位缺少或寫成其他值，都當作 `false`。
+
+## 規則
+
+這一節是主控與工人的規則。每個新對話都必須套用。
+
+主控：
+
+- 選 skill 時，查 `skill-map.json` 的 `skills`。每種產出物只有一個負責的 skill。
+- 派工指令必須寫明 skill 名稱與 SKILL.md 位置。指令只給輸入：skill 名稱、票號、檔案位置、完成條件。
+- 不要在派工指令裡重寫 skill 的做法。
+- 對話開始時收到 `[skill-flow 警告]`，必須在第一則回覆轉述給使用者。
+
+工人：
+
+- 開工前必須先讀派工指令指定的 SKILL.md，並照全文做。
+- 遇到需要使用者決定的問題，回報主控，由主控決定是否問使用者。
+
+閘門的規則：
+
+- 派工指令缺少 skill 名稱或 SKILL.md 位置時，派工閘門回傳缺少的項目與對照表。`enforce` 是 `false` 時只記錄。
+- 工人回報完成時，完成檢查程式檢查產出物。目前只涵蓋 `to-spec` 與 `to-tickets`。
+
+## 詞彙
+
+規格用到十一個 `GLOSSARY.md` 沒有的詞。術語表只放產品領域的詞，所以定義寫在這裡。
+
+| 詞 | 定義 |
+|---|---|
+| 主控 | 直接與使用者對話的主對話。選 skill、派工、檢查結果、回報使用者。 |
+| 工作對話 | 主控為一項工作開的獨立對話。有自己的 context 與完成檢查。 |
+| 子代理 | 由 Agent 工具派出的代理。適合單一來源的查詢與不需要使用者參與的工作。 |
+| 工人 | 工作對話與子代理的統稱。 |
+| 對照表 | `skill-map.json`。唯一來源，含情境對應 skill、產出物對應負責的 skill、skill 對應 SKILL.md 位置，以及受保護的檔案清單。 |
+| 產出物 | 一個 skill 負責產生的成品，例如規格 issue、PR 本文、`GLOSSARY.md`。 |
+| 閘門 | 在操作發生前檢查條件的 hook 程式。條件不符時，回傳擋下加理由。 |
+| 完成檢查表 | 每個 skill 對應的一組檢查項目，內容是查得到的產出物與必要的巢狀 skill。 |
+| 驗收者 | 只拿到 SKILL.md 與產出物的全新子代理，用來檢查規格與拆票。尚未實作，見下方。 |
+| 評估題 | 20 到 30 則真實需求加兩個已知失敗案例，各標註必須用的 skill，用來量測選對 skill 的比率。尚未實作，見下方。 |
+| 載入紀錄 | 程式在工人讀取 SKILL.md 或用 Skill 工具載入時寫下的紀錄。放在本機，每個對話一份，不納入版本控制。 |
+
+## 對照表的欄位
+
+`skill-map.json` 有四個頂層欄位：
+
+- `enforce`：總開關。
+- `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`。
+- `artifacts`：每種產出物與它負責的 skill（`owner`）。
+- `protectedFiles`：受保護的檔案清單與各自的負責 skill。目前只有資料，沒有程式讀它（見下方）。
+
+`skillMd` 用樣式，`*` 代表單一層目錄名稱。外掛升版時不必改對照表。新增或改名 skill 時只改對照表。
+
+## 已實作的檢查程式
+
+| 程式 | 掛在哪個事件 | 作用 |
+|---|---|---|
+| `session-start-check.mjs`（#304） | SessionStart（`startup`、`resume`、`clear`） | 檢查對照表每個 SKILL.md 位置都找得到，包括包裝 skill 指向的原檔。找不到時，把警告放進開場內容。全部找得到時不輸出任何內容。 |
+| `dispatch-gate.mjs`（#302） | PreToolUse（Agent、Task） | 派工指令符合某個 skill 的 `triggers` 時，檢查指令是否同時寫明 skill 名稱與 SKILL.md 位置。找不到 SKILL.md 時也回報。 |
+| `load-recorder.mjs`（#302） | PostToolUse（Read、Skill） | 工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫一筆載入紀錄。 |
+| `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
+| `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。目前涵蓋兩個 skill，見下方。 |
+
+hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查並存。
+
+### 完成檢查表的內容
+
+- `to-spec`：規格 issue 必須有七個固定章節（`Problem Statement`、`Solution`、`User Stories`、`Implementation Decisions`、`Testing Decisions`、`Out of Scope`、`Further Notes`），並帶 `ready-for-agent` 標籤。
+- `to-tickets`：每張票必須是來源 issue 的子 issue。票多於一張時，每張票必須帶原生阻擋關係。
+- 工人的報告必須寫出產出物的編號，格式是「產出物：#編號」。
+- 目前由環境變數 `SKILL_FLOW_SKILL`、`SKILL_FLOW_SOURCE`、`SKILL_FLOW_REPO` 指定工人的 skill、來源 issue 與 repo。之後的票會改接派工紀錄。環境變數沒有設定 skill 時，完成檢查放行。
+- `enforce` 是 `true` 時，同一個工人最多被擋下 2 次，之後放行並記錄。
+
+### 紀錄與出錯時的行為
+
+- 載入紀錄放在 `.claude/skill-flow-loads/`，每個對話一份 `<session_id>.jsonl`。判斷紀錄在同一個資料夾，檔名是 `<session_id>.decisions.jsonl`。這個資料夾已列入 `.gitignore`。
+- 程式出錯、讀不到對照表、逾時或找不到腳本時，本機一律放行，並在 `errors.jsonl` 留一筆紀錄。逾時時無法留紀錄。
+- 紀錄只記事件頂層的欄位名稱，不記內容。
+
+## 尚未實作
+
+下列項目還沒有程式，也還沒有合併進 `dev`。其他文件必須標明它們尚未實作。
+
+- #303：產出物閘門（建 issue 前檢查）與角色標記。
+- #305：派工規則（`none` 加理由、名稱不在表、票號、起點規則）。
+- #306：包裝 skill（`wayfinder`、`grill-with-docs`）。
+- #308：完成檢查表補齊 `wayfinder`、`implement`、`pr`、`retro`。
+- #309：驗收者。
+- #310：受保護檔案的 commit 前檢查，加載入紀錄與放行紀錄的格式。
+- #311：CI 的受保護檔案檢查。
+- #312：緊急出口 `[skip-flow]`。
+- #313：把 CI 檢查設成必要檢查（需要使用者同意）。
+- #314：派工分工與巢狀 skill 規則。
+- #315：落點與檢查點（留言、關票、開 PR），加圖與框架規則。
+- #316：評估題的比對程式。
+- #319：升級版，由程式把 SKILL.md 全文交給工人。
+
+在這些票完成之前：
+
+- 閘門不會檢查建 issue、寫留言、關票、開 PR 與受保護的檔案。
+- `[skip-flow]` 沒有任何作用。
+- 對照表的 `protectedFiles` 沒有程式讀它。
+- 主控與工作對話之間沒有角色標記。
+
+## 測試
+
+單元測試放在同一個資料夾，檔名是 `*.test.mjs`。執行 `npm run test:scripts`。

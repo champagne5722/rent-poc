@@ -112,7 +112,7 @@ test('報告沒有編號時視為缺少；讀不到 issue 時丟出 Error', asyn
 });
 
 test('沒有檢查表的 skill 一律通過', async () => {
-  const r = await checkCompletion({ skill: 'implement', report: '', fetchIssue: fakeFetch([]) });
+  const r = await checkCompletion({ skill: 'grilling', report: '', fetchIssue: fakeFetch([]) });
   assert.equal(r.ok, true);
 });
 
@@ -301,6 +301,6 @@ test('CLI：gh 不在 PATH 時結束碼 0 並留 error 紀錄，stderr 無輸出
 });
 
 test('CLI：沒有檢查表的 skill 結束碼 0，不呼叫 gh', () => {
-  const r = runCli(handback('完成'), { SKILL_FLOW_SKILL: 'implement' });
+  const r = runCli(handback('完成'), { SKILL_FLOW_SKILL: 'grilling' });
   assert.equal(r.status, 0);
 });

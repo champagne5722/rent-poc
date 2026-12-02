@@ -8,13 +8,13 @@ import { fileURLToPath } from 'node:url';
 import {
   appendRecord,
   baseRecord,
-  decideDispatch,
   decisionLogPath,
   defaultLogDir,
   loadMapChecked,
   logError,
   readStdinJson,
 } from './lib.mjs';
+import { evaluateDispatch, recordAssignment } from './dispatch-rules.mjs';
 
 export async function main(env = process.env) {
   let event = null;
@@ -31,14 +31,23 @@ export async function main(env = process.env) {
       logError(env, 'dispatch-gate', event, error);
       return 0;
     }
-    const result = decideDispatch(event, map, { home: env.SKILL_FLOW_HOME || undefined });
-    if (result.action === 'allow') return 0;
-    appendRecord(decisionLogPath(defaultLogDir(env), event.session_id), {
-      ...baseRecord('dispatch', event),
-      skill: result.skill,
-      reason: result.reason,
-      action: result.action,
-    });
+    const result = evaluateDispatch(event, map, { home: env.SKILL_FLOW_HOME || undefined });
+    const logDir = defaultLogDir(env);
+    if (result.action !== 'allow') {
+      appendRecord(decisionLogPath(logDir, event.session_id), {
+        ...baseRecord('dispatch', event),
+        skill: result.skill,
+        reason: result.reason,
+        action: result.action,
+      });
+    }
+    if (result.action !== 'block' && result.parsed && (result.parsed.none || result.parsed.skills.length > 0)) {
+      // none 加理由的放行，也在決策紀錄留一筆
+      if (result.parsed.none && result.action === 'allow') {
+        appendRecord(decisionLogPath(logDir, event.session_id), { ...baseRecord('dispatch', event), skill: 'none', reason: 'none-with-reason', action: 'allow', none_reason: result.parsed.noneReason });
+      }
+      recordAssignment(logDir, event, result.parsed, { level: result.action });
+    }
     if (result.action === 'block') {
       process.stderr.write(`${result.message}\n`);
       return 2;

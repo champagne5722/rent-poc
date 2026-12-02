@@ -15,8 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { checkCompletion, DEFAULT_REPO, fetchIssueWithGh, hasChecklist } from './completion-checks.mjs';
-import { appendRecord, baseRecord, defaultLogDir, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadMapChecked } from './lib.mjs';
+import { checkCompletion, DEFAULT_REPO, fetchCommentsWithGh, fetchIssueWithGh, fetchPrWithGh, hasChecklist } from './completion-checks.mjs';
+import { appendRecord, baseRecord, defaultLogDir, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadLogPath, loadMapChecked } from './lib.mjs';
 
 export const MAX_BLOCKS = 2;
 const HANDBACK_TOOL = 'SubagentHandback';
@@ -65,6 +65,27 @@ export function createFileStore(dir) {
   };
 }
 
+/**
+ * 這個工人載入過的 skill 名稱。資料來源是 load-recorder 寫的載入紀錄（lib.mjs 的 loadLogPath）。
+ * 工人是子代理（事件有 agent_id）時，只算同一個 agent_id 的紀錄。檔案不存在代表沒載入過。其他讀取錯誤丟出例外，由 decide 放行。
+ */
+export function loadedSkills(logDir, event) {
+  let text;
+  try {
+    text = fs.readFileSync(loadLogPath(logDir, event?.session_id), 'utf8');
+  } catch (err) {
+    if (err?.code === 'ENOENT') return [];
+    throw err;
+  }
+  const agentId = event?.agent_id || null;
+  const names = new Set();
+  for (const line of text.split('\n').filter(Boolean)) {
+    const r = JSON.parse(line);
+    if (r.type === 'load' && (!agentId || r.agent_id === agentId)) names.add(r.skill);
+  }
+  return [...names];
+}
+
 function reportOf(event) {
   if (event.hook_event_name === 'PreToolUse') {
     return event.tool_name === HANDBACK_TOOL ? String(event.tool_input?.message ?? '') : null;
@@ -80,7 +101,7 @@ function reportOf(event) {
  * @returns {Promise<{ block: boolean, message?: string }>}
  */
 export async function decide(event, deps) {
-  const { store, fetchIssue, env, mapPath } = deps;
+  const { store, fetchIssue, fetchPr, fetchComments, env, mapPath } = deps;
   const record = (type, extra) => {
     try {
       appendRecord(path.join(store.dir, 'completion.jsonl'), { ...baseRecord(type, event), ...extra });
@@ -98,7 +119,8 @@ export async function decide(event, deps) {
 
     if (event.hook_event_name !== 'PreToolUse' && store.isPassed(key)) return { block: false };
 
-    const result = await checkCompletion({ skill: ctx.skill, report, source: ctx.source, repo: ctx.repo, fetchIssue });
+    const loaded = loadedSkills(store.dir, event);
+    const result = await checkCompletion({ skill: ctx.skill, report, source: ctx.source, repo: ctx.repo, fetchIssue, fetchPr, fetchComments, loaded });
     if (result.ok) {
       store.markPassed(key);
       return { block: false };
@@ -139,7 +161,7 @@ async function main() {
   let event = null;
   try {
     event = JSON.parse(await readStdin());
-    const result = await decide(event, { store, fetchIssue: fetchIssueWithGh, env: process.env });
+    const result = await decide(event, { store, fetchIssue: fetchIssueWithGh, fetchPr: fetchPrWithGh, fetchComments: fetchCommentsWithGh, env: process.env });
     if (!result.block) return 0;
     process.stderr.write(`${result.message}\n`);
     return 2;
