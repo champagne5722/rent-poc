@@ -1,16 +1,6 @@
 /* 登錄物件頁（#273）。尺寸引用 DESIGN.md 的 CSS 變數，不寫死數值。 */
 
-/* 小標題與委託管理精靈「雙方」卡片的小標題同樣式：h2 加 type-section-title，去掉瀏覽器預設的外距 */
-h2.groupTitle {
-  margin: 0;
-}
-
 /* 建號小標題在欄位群組裡面，與小標題之後的欄位拉開 md 的距離，和「基本資料」小標題下方的間距一致 */
 h2.anchorTitle {
   margin-block-end: var(--space-md);
-}
-
-/* 欄位區限制寬度並靠左：寬度同建約精靈的內容寬度（WizardFrame），卡片本身維持全寬 */
-.fields {
-  max-width: calc(var(--space-xxl) * 20);
 }

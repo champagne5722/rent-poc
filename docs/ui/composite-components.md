@@ -329,3 +329,21 @@ lint 規則 `rent/no-inline-style` 擋下所有 JSX 的 `style` 屬性（規則�
 - 資料在 server component 載入。載入函式回傳 `{ kind: 'forbidden' }`，頁面顯示 `NoAccess`。
 - `ListPage` 的 `intro` 放頁首下方的一句說明，例如清單的範圍或限制。
 - 執業主體端與證書端的送件進度共用「尚未送件」這個詞，定義在 `src/lib/status-presentation.ts` 的 `licensePhase` 與 `practitionerPhase`。
+
+## 表單頁（#273、#274）
+
+使用者填一組資料、一次送出的頁面（登錄物件、產生申請連結），用 `PageHeader` 加一張 `Card size="small"`，不用 `SettingsPage`。
+
+| 元件 | 檔案 | 用途 |
+|---|---|---|
+| `FormPageSkeleton` | `src/components/page/FormPageSkeleton.tsx` | `loading.tsx` 用的骨架畫面，頁首加一張卡片 |
+| `FormPageLayout.module.css` | `src/components/page/FormPageLayout.module.css` | `.fields`：欄位區限寬並靠左，卡片維持全寬。`.groupTitle`：h2 小標題去掉預設外距 |
+| `ContractNotice` | `src/components/ContractNotice.tsx` | 頁首下的提示框。多個原因合併成一個，取最嚴重的類型，逐項列出。一項時標題就是那一項，`body` 給 `null` 不重複內文 |
+
+規則：
+
+- 卡片內用 h2 加 `type-section-title` 當小標題，卡片本身不放標題。
+- 說明放在欄位的 `extra`，一句為限。常駐說明段落不用。
+- 送出鈕與「取消」在卡片底部靠左。「取消」是連結樣式，用 `<Button href>`，不用 `Link` 包 `Button`。
+- 送出成功後要在換頁後仍顯示的訊息，用後台殼層 `AppShell` 的 `AntApp`，頁面自己不包 `AntApp`。
+- 表單的畫面部分拆成只由屬性決定輸出的元件（例如 `RequestFormView`），勾選與失敗狀態由屬性帶入，測試用 `renderToStaticMarkup` 渲染各種狀態。

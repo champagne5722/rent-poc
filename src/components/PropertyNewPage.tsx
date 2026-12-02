@@ -9,6 +9,7 @@ import PropertyBasicFields from '@/components/PropertyBasicFields';
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
 import { buildPropertyPayload, EQUIPMENT_AFTER_ESTABLISHED_NOTE } from '@/lib/properties/editor-form';
 import { submitRegistration } from '@/lib/properties/register-submit';
+import layout from '@/components/page/FormPageLayout.module.css';
 import styles from './PropertyNewPage.module.css';
 
 // 登錄物件的獨立表單頁（#273，規格 #271）。原本是物件列表上的彈出視窗，登錄時有 13 個欄位，所以改成獨立頁。
@@ -56,8 +57,8 @@ function PropertyNewPageBody() {
             onFinish={(values) => void save(values)}
           >
             {/* 卡片維持全寬，欄位區限制寬度並靠左（同建約精靈的內容寬度） */}
-            <Flex vertical gap="middle" className={styles.fields}>
-              <h2 className={`type-section-title ${styles.groupTitle}`}>基本資料</h2>
+            <Flex vertical gap="middle" className={layout.fields}>
+              <h2 className={`type-section-title ${layout.groupTitle}`}>基本資料</h2>
               <div>
                 <PropertyBasicFields columns />
                 {/* 登錄時不能編輯設備：沒有編輯器，用同一個欄位標籤放說明原文 */}
@@ -66,7 +67,7 @@ function PropertyNewPageBody() {
                 </Form.Item>
               </div>
               <div>
-                <AnchorSection form={form} heading={<h2 className={`type-section-title ${styles.groupTitle} ${styles.anchorTitle}`}>建號</h2>} />
+                <AnchorSection form={form} heading={<h2 className={`type-section-title ${layout.groupTitle} ${styles.anchorTitle}`}>建號</h2>} />
               </div>
               <Flex gap="small">
                 <Button type="primary" htmlType="submit" loading={saving}>
