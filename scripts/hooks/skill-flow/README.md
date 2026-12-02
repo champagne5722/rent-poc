@@ -73,6 +73,9 @@
 | `load-recorder.mjs`（#302） | PostToolUse（Read、Skill） | 工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫一筆載入紀錄。 |
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
 | `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。目前涵蓋兩個 skill，見下方。 |
+| `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR，以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
+| `skip-flow.mjs`（#312） | UserPromptSubmit | 使用者送出的提示含 `[skip-flow]` 時，寫一筆放行授權。其他事件含這個標記都不算。 |
+| `skip-flow-stats.mjs`（#312） | 手動執行 | 列出 `[skip-flow]` 的使用次數。見下方。 |
 
 hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查並存。
 
@@ -96,11 +99,42 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 工人在 worktree 內時，主控的派工 hook 以主要工作目錄為根，指派寫在主要工作目錄的 `.claude/skill-flow-loads/`。工人的 hook 以 worktree 為根。綁定與查詢因此先找 worktree 自己的資料夾，再找主要工作目錄的資料夾（`sharedLogDirs`）。綁定紀錄寫在指派所在的資料夾。
 - 工人的載入紀錄（`<session_id>.jsonl`）與其他紀錄仍寫在 hook 執行處的資料夾。
 
+### 檢查點與階段標記（#315）
+
+沒有產出物的 skill（`grilling`、`product-brainstorming`、框架分析、`code-review`、`retro`）只在對話裡產出。每個階段結束時，結論必須寫成票上的一則留言，留言必須以階段標記開頭。
+
+| 階段 | 標記 | 載入下列任一個 skill 才能寫 | 可略過 |
+|---|---|---|---|
+| 定案 | `【定案】` | `grilling`、`grill-with-docs` | 否 |
+| 對打收斂 | `【對打收斂】` | `product-brainstorming` | 是 |
+| 套框架 | `【套框架】` | `think`、`jtbd`、`blue-ocean`、`bmc` | 是 |
+| 審查 | `【審查】` | `code-review` | 否 |
+| 回顧 | `【回顧】` | `retro` | 否 |
+
+- 落點是票上的一則留言（`gh issue comment`，或 `gh api` 對 `issues/<n>/comments` 的 POST）。
+- 沒有階段標記的留言放行，判斷紀錄留一筆 `no-stage-marker`。主控的狀態留言屬於這一類。
+- 方向已確定時，得略過套框架與對打收斂。留言以 `【略過：<階段>】` 開頭並寫出理由，此時不要求載入 skill。其他階段不能略過。
+- 關票前，必須載入 `wayfinder`、`implement`、`implement-spec`、`code-review` 其中之一。
+- 開 PR 前，必須載入 `pr`。
+- 圖的來源檔或匯出檔（對照表 `protectedFiles` 中由 `diagram-design` 負責的樣式）被 Edit 或 Write 修改前，必須載入 `diagram-design`。成品或解釋內容用到圖，必須用 `diagram-design`。`eli5` 與它互補。
+- 載入以發出者自己為準，子代理不能借主控的載入。`enforce` 是 `false` 時只記錄。
+
 ### 紀錄與出錯時的行為
 
 - 載入紀錄放在 `.claude/skill-flow-loads/`，每個對話一份 `<session_id>.jsonl`。判斷紀錄在同一個資料夾，檔名是 `<session_id>.decisions.jsonl`。這個資料夾已列入 `.gitignore`。
 - 程式出錯、讀不到對照表、逾時或找不到腳本時，本機一律放行，並在 `errors.jsonl` 留一筆紀錄。逾時時無法留紀錄。
 - 紀錄只記事件頂層的欄位名稱，不記內容。
+
+### 緊急出口 `[skip-flow]`
+
+- 只有使用者親自送出的提示算數。程式用事件 `UserPromptSubmit` 的 `prompt` 欄位判斷。模型寫的文字、工具輸入與輸出、檔案內容、子代理的回報都是別的事件，含這個標記也不放行。
+- 反引號包住的 `[skip-flow]` 不算，方便使用者在說明文字裡討論這個標記。
+- 授權放行「下一個被擋下或警告的操作」，用掉就失效。使用者送出下一則提示時，沒用掉的授權也失效。
+- 子代理的操作（事件有 `agent_id`）不消耗授權。工作對話是獨立的對話，使用者在那個對話寫標記。
+- 已接上的閘門：派工閘門、產出物閘門、檢查點閘門、commit 檢查。完成檢查不接。
+- commit 檢查放行時，commit 帶 `Skill-Flow-Pass: skip-flow <路徑>`（見 `COMMIT-RECORDS.md`）。
+- 紀錄在 `.claude/skill-flow-loads/<session_id>.skip-flow.jsonl`，不記提示全文。
+- 統計：`npm run skill-flow:skip-stats`。加 `-- --git <範圍>` 可數 commit 上的放行行，加 `-- --since YYYY-MM-DD` 限定日期，加 `-- --json` 輸出 JSON。
 
 ## 尚未實作
 
@@ -113,16 +147,13 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - #309：驗收者。
 - #310：受保護檔案的 commit 前檢查，加載入紀錄與放行紀錄的格式。
 - #311：CI 的受保護檔案檢查。
-- #312：緊急出口 `[skip-flow]`。
 - #313：把 CI 檢查設成必要檢查（需要使用者同意）。
-- #315：落點與檢查點（留言、關票、開 PR），加圖與框架規則。
 - #316：評估題的比對程式。
 - #319：升級版，由程式把 SKILL.md 全文交給工人。
 
 在這些票完成之前：
 
-- 閘門不會檢查建 issue、寫留言、關票、開 PR 與受保護的檔案。
-- `[skip-flow]` 沒有任何作用。
+- 閘門不會檢查建 issue 與受保護的檔案（圖的檔案除外）。
 - 對照表的 `protectedFiles` 沒有程式讀它。
 - 主控與工作對話之間沒有角色標記。
 

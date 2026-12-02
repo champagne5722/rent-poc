@@ -16,6 +16,7 @@ import {
 } from './lib.mjs';
 import { evaluateDispatchRoles } from './dispatch-roles.mjs';
 import { recordAssignment } from './dispatch-rules.mjs';
+import { consumeSkipFlow } from './skip-flow.mjs';
 
 export async function main(env = process.env) {
   let event = null;
@@ -50,7 +51,9 @@ export async function main(env = process.env) {
       }
       recordAssignment(logDir, event, result.parsed, { level: result.action });
     }
-    if (result.action === 'block') {
+    // 使用者寫了 [skip-flow]：放行這一次被擋下的派工（#312）
+    const skipped = result.action !== 'allow' && consumeSkipFlow(logDir, event, 'dispatch-gate', { skill: result.skill ?? null, reason: result.reason });
+    if (result.action === 'block' && !skipped) {
       process.stderr.write(`${result.message}\n`);
       return 2;
     }

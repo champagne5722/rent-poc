@@ -19,6 +19,7 @@ import {
   logError,
   readStdinJson,
 } from './lib.mjs';
+import { consumeSkipFlow } from './skip-flow.mjs';
 import { blockMessage, buildTrailers, commitsAll, decideCommit, injectTrailers, isGitCommit } from './protected-files.mjs';
 
 const GIT_TIMEOUT_MS = 5000;
@@ -64,14 +65,16 @@ export async function main(env = process.env, out = process.stdout) {
         files: result.missing.map((m) => ({ file: m.file, class: m.name, owner: m.owner })),
       });
     }
+    // 使用者寫了 [skip-flow]：放行這一次 commit，Skill-Flow-Pass 的原因寫 skip-flow（#312）
+    const skipped = result.action !== 'allow' && consumeSkipFlow(logDir, event, 'protected-gate', { files: result.missing.map((m) => m.file) });
     const emit = (fields) => out.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...fields } })}\n`);
-    if (result.action === 'block') {
+    if (result.action === 'block' && !skipped) {
       emit({ permissionDecision: 'deny', permissionDecisionReason: blockMessage(result.missing) });
       return 0;
     }
-    const trailers = buildTrailers({ loadedSkills, passed: result.action === 'warn' ? result.missing : [] });
+    const trailers = buildTrailers({ loadedSkills, passed: result.action === 'allow' ? [] : result.missing.map((m) => ({ ...m, reason: skipped ? 'skip-flow' : 'enforce-off' })) });
     const update = { updatedInput: { ...event.tool_input, command: injectTrailers(command, trailers) } };
-    if (result.action === 'warn') {
+    if (result.action === 'warn' && !skipped) {
       update.additionalContext = `警告：受保護檔案有變動，但負責的 skill 沒載入（${result.missing.map((m) => `${m.file} 需要 ${m.owner}`).join('；')}）。總開關 enforce 是 false，只記錄，不擋下。`;
     }
     emit(update);
