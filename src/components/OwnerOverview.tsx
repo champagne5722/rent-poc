@@ -557,16 +557,19 @@ export default function OwnerOverview({
   attention,
   mandates,
   asOfLabel,
+  canRegister,
 }: {
   summary: OverviewSummary;
   rows: OverviewRow[];
   attention: AttentionItem[];
   mandates: MandatorCaseList;
   asOfLabel: string;
+  /** 有登錄物件的權限（property.manage）。沒有時沒有「登錄物件」入口（#288） */
+  canRegister: boolean;
 }) {
   const hasMandates = mandates.current.length + mandates.closed.length > 0;
   // 已有物件時，登錄物件的入口放在頁首右側（MIL-268）。沒有物件時入口在下面的空狀態
-  const registerPlacement = registerPropertyPlacement({ rowCount: rows.length, hasMandates });
+  const registerPlacement = registerPropertyPlacement({ rowCount: rows.length, hasMandates, canRegister });
   const header = (
     <PageHeader
       title="資產總覽"
@@ -598,9 +601,11 @@ export default function OwnerOverview({
               </Flex>
             }
             action={
-              <Button type="primary" href={REGISTER_PROPERTY_HREF}>
-                {REGISTER_PROPERTY_LABEL}
-              </Button>
+              registerPlacement === 'empty_state' ? (
+                <Button type="primary" href={REGISTER_PROPERTY_HREF}>
+                  {REGISTER_PROPERTY_LABEL}
+                </Button>
+              ) : undefined
             }
           />
         </Card>

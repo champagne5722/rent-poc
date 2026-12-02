@@ -15,8 +15,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/properties',
 }));
 
-function render(registrations: Registration[]): string {
-  return renderToStaticMarkup(createElement(RegistrationList, { registrations }));
+function render(registrations: Registration[], canRegister = true): string {
+  return renderToStaticMarkup(createElement(RegistrationList, { registrations, canRegister }));
 }
 
 describe('登錄申請列表', () => {
@@ -71,5 +71,20 @@ describe('登錄申請列表', () => {
   it('列上的查看連結寫出對象', () => {
     const html = render([registration('R1', 'under_review', { name: '大安區溫馨兩房' })]);
     expect(html).toContain('aria-label="查看大安區溫馨兩房"');
+  });
+});
+
+describe('登錄申請列表的登錄入口（#288）', () => {
+  it('有登錄物件的權限時，空狀態有「登錄物件」連結', () => {
+    const html = render([], true);
+    expect(html).toContain(REGISTRATIONS_EMPTY_TEXT);
+    expect(html).toContain('href="/properties/new"');
+  });
+
+  it('沒有登錄物件的權限時，空狀態只留說明，沒有任何動作', () => {
+    const html = render([], false);
+    expect(html).toContain(REGISTRATIONS_EMPTY_TEXT);
+    expect(html).not.toContain('/properties/new');
+    expect(html).not.toMatch(/>登錄物件</);
   });
 });

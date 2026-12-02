@@ -8,7 +8,7 @@ import { Unauthenticated } from '@/lib/request-context';
 
 export const metadata: Metadata = { title: documentTitle('登錄物件') };
 
-// 登錄物件（#273）。權限與物件列表頁首的「登錄物件」按鈕相同。沒有權限時只寫原因，沒有動作。
+// 登錄物件（#273、#288）。權限是 property.manage，與物件列表頁首的「登錄物件」按鈕相同。沒有權限時只寫原因，沒有動作。
 // 頁面不載入資料：登錄時沒有設備編輯器，不需要設備詞彙庫。
 export default async function NewPropertyPage() {
   let access: PropertyRegisterAccess;
