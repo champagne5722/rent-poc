@@ -12,7 +12,7 @@ description: "物件通過平台核對後，你就能選擇出租方式。"
 
 * 你有登錄物件的權限。沒有時，請組織的管理員調整，見[成員](../roles/members.md)。
 * 一份第二類[謄本](../reference/terms.md)。你自己向地政機關申請，平台不代辦。
-* 房子有[共有人](../reference/terms.md)時，合約[送簽](../reference/terms.md)前必須備齊[共有人同意書](../reference/terms.md)，見[出租共有的房子](co-owned.md)。
+* 房子有[共有人](../reference/terms.md)時，[送簽](../reference/terms.md)前必須備齊[共有人同意書](../reference/terms.md)。做法見[出租共有的房子](co-owned.md)。
 
 ## 路線圖
 
