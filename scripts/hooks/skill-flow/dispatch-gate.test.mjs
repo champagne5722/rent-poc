@@ -158,7 +158,8 @@ test('載入紀錄 CLI：寫入每個對話一份的檔案，hasLoaded 讀得到
 
 test('壞輸入一律放行', () => {
   for (const script of ['dispatch-gate.mjs', 'load-recorder.mjs']) {
-    const run = spawnSync('node', [path.join(here, script)], { input: 'not json', encoding: 'utf8' });
+    const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-log-'));
+    const run = spawnSync('node', [path.join(here, script)], { input: 'not json', encoding: 'utf8', env: { ...process.env, SKILL_FLOW_LOG_DIR: logDir } });
     assert.equal(run.status, 0);
   }
 });

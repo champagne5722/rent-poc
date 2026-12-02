@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { markWorker } from './artifact-gate-lib.mjs';
 import { bindAssignment } from './dispatch-rules.mjs';
-import { defaultLogDir, logError, readStdinJson } from './lib.mjs';
+import { appendRecord, baseRecord, defaultLogDir, logError, readStdinJson } from './lib.mjs';
 
 const HOOK = 'mark-worker';
 
@@ -44,6 +44,8 @@ export async function main(env = process.env, argv = process.argv.slice(2)) {
     });
     // 把這個工人綁到派工時寫下的指派（#305）。綁不到不是錯誤。
     bindAssignment(defaultLogDir(env), { agentId: event.agent_id, sessionId: event.session_id });
+    // 記 SubagentStart 事件有哪些欄位（只記欄位名稱，不記內容），用來判斷能不能依欄位比對派工（#330）。
+    appendRecord(path.join(defaultLogDir(env), 'subagent-starts.jsonl'), baseRecord('subagent-start', event));
   } catch (e) {
     logError(env, HOOK, event, e);
   }
