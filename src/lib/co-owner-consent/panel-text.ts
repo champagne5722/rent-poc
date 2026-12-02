@@ -13,7 +13,7 @@ import { COVERED_ROWS_MESSAGES, NO_ID_COPY_NOTE, type CoveredRowsProblem } from 
 export const PANEL_ANCHOR_ID = 'co-owner-consent';
 
 export const PANEL_TITLE = '共有人同意書';
-export const PANEL_DESCRIPTION = '出租共有物要先取得共有人的同意。上傳同意書後，由平台營運者核對。';
+export const PANEL_NOTE = '出租共有物要先取得共有人的同意。上傳同意書後，由平台營運者核對。';
 export const TEMPLATE_HINT = '請使用平台提供的同意書範本。';
 export const MANAGEMENT_AGREEMENT_HINT = '管理約定必須明文授權簽約人出租這個租賃單位。';
 /** 申請目標（業者主辦的合約，屋主補同意書）才顯示的說明。 */

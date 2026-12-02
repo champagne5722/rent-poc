@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Skeleton, Typography } from 'antd';
+import { Alert, Skeleton } from 'antd';
 import OwnershipPanel from '@/components/OwnershipPanel';
+import CardNote from '@/components/page/CardNote';
 import SettingsSection from '@/components/page/SettingsSection';
 import type { OwnerRequestStep, PropertyOwnership, RegistrationStep } from '@/lib/types';
 import styles from './mandate-requests.module.css';
@@ -36,6 +37,9 @@ export interface OwnerTranscriptStepProps {
   onChanged: () => void;
 }
 
+/** 物件成立的條件，放在上傳控制項之前。含法律效果，原文不改。 */
+const TRANSCRIPT_NOTE = '上傳第二類謄本，平台核對後，物件才會成立。';
+
 export default function OwnerTranscriptStep({ propertyId, step, onChanged }: OwnerTranscriptStepProps) {
   const [ownership, setOwnership] = useState<PropertyOwnership | null>(null);
   const [failed, setFailed] = useState(false);
@@ -64,6 +68,7 @@ export default function OwnerTranscriptStep({ propertyId, step, onChanged }: Own
 
   return (
     <SettingsSection title="謄本">
+      <CardNote>{TRANSCRIPT_NOTE}</CardNote>
       {ownership ? (
         <OwnershipPanel
           ownership={ownership}
@@ -80,7 +85,6 @@ export default function OwnerTranscriptStep({ propertyId, step, onChanged }: Own
       ) : (
         <Skeleton active aria-busy="true" aria-label="正在讀取謄本的狀態" />
       )}
-      <Typography.Text type="secondary">上傳第二類謄本，平台核對後，物件才會成立。</Typography.Text>
     </SettingsSection>
   );
 }

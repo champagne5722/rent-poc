@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, App as AntApp, Button, Flex, Form, Input, Radio, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Flex, Form, Input, Radio } from 'antd';
 import { useRouter } from 'next/navigation';
 import DraftFields from '@/components/mandate-requests/DraftFields';
 import EmptyState from '@/components/page/EmptyState';
 import PageHeader from '@/components/page/PageHeader';
 import SettingsPage from '@/components/page/SettingsPage';
+import CardNote from '@/components/page/CardNote';
 import SettingsSection from '@/components/page/SettingsSection';
 import TranscriptFields, { transcriptFormData, type TranscriptFormValues } from '@/components/ownership/TranscriptFields';
 import { PROXY_REQUEST_TEXT as T } from '@/lib/labels/proxy-request-labels';
@@ -191,7 +192,7 @@ function CreateForm({ creatableKinds, onCreated }: { creatableKinds: MandateRequ
         }
       >
         <SettingsSection title={T.kindSectionTitle}>
-          <Form.Item name="kind" noStyle>
+          <Form.Item name="kind" extra={T.kindHint}>
             <Radio.Group options={kindOptions(creatableKinds)} />
           </Form.Item>
         </SettingsSection>
@@ -200,7 +201,7 @@ function CreateForm({ creatableKinds, onCreated }: { creatableKinds: MandateRequ
           <Form.Item
             name="ownerName"
             label={T.ownerNameLabel}
-            extra={T.ownerSectionDescription}
+            extra={T.ownerNameHint}
             rules={[
               { required: true, whitespace: true, message: T.ownerNameRequired },
               { max: OWNER_NAME_MAX, message: T.ownerNameTooLong },
@@ -213,12 +214,12 @@ function CreateForm({ creatableKinds, onCreated }: { creatableKinds: MandateRequ
 
         <SettingsSection title={T.propertySectionTitle}>
           <DraftFields form={form} />
-          <Typography.Text type="secondary">{T.propertySectionDescription}</Typography.Text>
+          <CardNote>{T.propertySectionNote}</CardNote>
         </SettingsSection>
 
         <SettingsSection title={T.transcriptSectionTitle}>
           <TranscriptFields form={form} prefix={['transcript']} />
-          <Typography.Text type="secondary">{T.transcriptSectionDescription}</Typography.Text>
+          <CardNote>{T.transcriptSectionNote}</CardNote>
         </SettingsSection>
 
         <Flex>

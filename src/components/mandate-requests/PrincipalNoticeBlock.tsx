@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App as AntApp, Button, Flex, Typography } from 'antd';
+import CardNote from '@/components/page/CardNote';
 import SettingsSection from '@/components/page/SettingsSection';
 import { NOTICE_STALE_TEXT, hasNoticeVersion, isNoticeStale } from '@/lib/labels/consent-notice-labels';
 import {
   backfillObjectedText,
   BACKFILL_AGREED_TEXT,
-  BACKFILL_DESCRIPTION,
+  BACKFILL_NOTE,
   BACKFILL_NOT_SUBMITTER_TEXT,
   BACKFILL_TITLE,
   BACKFILL_VIEWER_TEXT,
@@ -18,6 +19,7 @@ import {
   NOTICE_LOADING_TEXT,
   NOTICE_OBJECT_LABEL,
   NOTICE_SAVE_FAILED_TEXT,
+  NOTICE_SECTION_HINT,
   NOTICE_SECTION_TITLE,
   NOTICE_VIEWER_TEXT,
   parseNoticeResponse,
@@ -155,18 +157,21 @@ function PrincipalNoticeBody({ requestId, mode, canConsent, requestStatus = 'pen
     return (
       <SettingsSection title={BACKFILL_TITLE}>
         {phase === 'viewer' ? (
-          <Typography.Text type="secondary">{BACKFILL_VIEWER_TEXT}</Typography.Text>
+          <>
+            <CardNote>{BACKFILL_NOTE}</CardNote>
+            <Typography.Text type="secondary">{BACKFILL_VIEWER_TEXT}</Typography.Text>
+          </>
         ) : (
           <Flex vertical gap="middle">
             {state === null && <Typography.Text type="secondary">{loadFailed ? NOTICE_LOAD_FAILED_TEXT : NOTICE_LOADING_TEXT}</Typography.Text>}
             {fullText}
+            <CardNote>{BACKFILL_NOTE}</CardNote>
             {answer === 'agree' && <Alert type="success" showIcon title={BACKFILL_AGREED_TEXT} role="status" />}
             {answer === 'object' && <Alert type="warning" showIcon title={backfillObjectedText(requestStatus)} role="status" />}
             {error && <Alert type="error" showIcon title={error} role="alert" />}
             {state !== null && buttons}
           </Flex>
         )}
-        <Typography.Text type="secondary">{BACKFILL_DESCRIPTION}</Typography.Text>
       </SettingsSection>
     );
   }
@@ -174,11 +179,15 @@ function PrincipalNoticeBody({ requestId, mode, canConsent, requestStatus = 'pen
   return (
     <SettingsSection title={NOTICE_SECTION_TITLE}>
       {phase === 'viewer' ? (
-        <Typography.Text type="secondary">{NOTICE_VIEWER_TEXT}</Typography.Text>
+        <>
+          <CardNote>{NOTICE_SECTION_HINT}</CardNote>
+          <Typography.Text type="secondary">{NOTICE_VIEWER_TEXT}</Typography.Text>
+        </>
       ) : (
         <Flex vertical gap="middle">
           {state === null && <Typography.Text type="secondary">{loadFailed ? NOTICE_LOAD_FAILED_TEXT : NOTICE_LOADING_TEXT}</Typography.Text>}
           {fullText}
+          <CardNote>{NOTICE_SECTION_HINT}</CardNote>
           {phase === 'agreed' && <Alert type="success" showIcon title={NOTICE_AGREED_TEXT} role="status" />}
           {error && <Alert type="error" showIcon title={error} role="alert" />}
           {state !== null && buttons}

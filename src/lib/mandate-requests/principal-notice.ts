@@ -42,6 +42,7 @@ export function principalNoticeRequired(code: string | undefined): boolean {
 // 送出前 -------------------------------------------------------------------------------------------------------------
 
 export const NOTICE_SECTION_TITLE = '申請送出者資料告知';
+export const NOTICE_SECTION_HINT = '送出申請前，請先閱讀這份告知，並選擇同意或不同意。';
 export const NOTICE_AGREE_LABEL = '同意';
 export const NOTICE_OBJECT_LABEL = '不同意';
 export const NOTICE_LOADING_TEXT = '載入告知中';
@@ -94,7 +95,7 @@ export function submitNoticeHint(phase: SubmitNoticePhase): string | null {
 // 補同意 -------------------------------------------------------------------------------------------------------------
 
 export const BACKFILL_TITLE = '申請送出者資料告知';
-export const BACKFILL_DESCRIPTION = '這份申請送出時，系統沒有記錄你同意這份告知。同意後，業者才能讀到你的姓名與 email，擬定契約。';
+export const BACKFILL_NOTE = '這份申請送出時，系統沒有記錄你同意這份告知。同意後，業者才能讀到你的姓名與 email，擬定契約。';
 export const BACKFILL_NOT_SUBMITTER_TEXT = '請由送出申請的人同意這份告知。同意後，業者才能讀到送出者的姓名與 email，擬定契約。';
 export const BACKFILL_VIEWER_TEXT = '你的身分只能查看，不能對這份告知表態。請由送出申請的人同意。';
 export const BACKFILL_AGREED_TEXT = '已記錄你的同意。業者現在能讀到你的姓名與 email。';

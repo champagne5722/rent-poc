@@ -105,12 +105,18 @@ describe('送出步驟的告知區塊', () => {
     expect(html.indexOf('蒐集目的')).toBeLessThan(html.indexOf('已選 1 個租賃單位'));
   });
 
-  it('隱私的事實：送出前業者看不到屋主選的租賃單位，原文在清單之後', () => {
+  it('租賃單位的資格與隱私：原文整段在清單之後', () => {
     const html = renderFlow(ownerRequest(), { initialNotice: notice(false) });
-    expect(html).toContain('送出前，業者看不到你選的租賃單位。');
-    expect(html.indexOf('送出前，業者看不到你選的租賃單位。')).toBeGreaterThan(html.indexOf('選擇要交出的租賃單位'));
-    expect(html).not.toContain('一次能選多個');
-    expect(html).not.toContain('請先閱讀這份告知，並選擇同意或不同意');
+    expect(html).toContain('只有物件已成立的租賃單位能選，一次能選多個。送出前，業者看不到你選的租賃單位。');
+    expect(html.indexOf('只有物件已成立的租賃單位能選')).toBeGreaterThan(html.indexOf('選擇要交出的租賃單位'));
+  });
+
+  it('告知區塊的前置程序：原文在同意與不同意的鍵之前，viewer 也看得到（與改前相同）', () => {
+    const hint = '送出申請前，請先閱讀這份告知，並選擇同意或不同意。';
+    const html = renderFlow(ownerRequest(), { initialNotice: notice(false) });
+    expect(html).toContain(hint);
+    expect(html.indexOf(hint)).toBeLessThan(html.search(/<button[^>]*>\s*<span>同\s?意<\/span>/));
+    expect(renderFlow(ownerRequest(), { canConsent: false, initialNotice: notice(false) })).toContain(hint);
   });
 
   it('已同意：送出啟用，沒有停用的說明，仍顯示全文', () => {
@@ -186,6 +192,15 @@ describe('補同意（舊的申請）', () => {
       expect(hasButton(html, AGREE)).toBe(true);
       expect(hasButton(html, OBJECT)).toBe(true);
     }
+  });
+
+  it('補同意的隱私說明：送出者看得到，原文在同意鍵之前；不是送出者與 viewer 的版本沒有這句（與改前相同）', () => {
+    const note = '這份申請送出時，系統沒有記錄你同意這份告知。同意後，業者才能讀到你的姓名與 email，擬定契約。';
+    const html = renderFlow(submitted('accepted', false, true), { initialNotice: notice(false) });
+    expect(html).toContain(note);
+    expect(html.indexOf(note)).toBeLessThan(html.search(/<button[^>]*>\s*<span>同\s?意<\/span>/));
+    expect(renderFlow(submitted('accepted', false, false), { initialNotice: notice(false) })).not.toContain(note);
+    expect(renderFlow(submitted('accepted', false, null), { canConsent: false, initialNotice: notice(false) })).not.toContain(note);
   });
 
   it('不是送出者的成員：只有「請由送出申請的人同意」，沒有按鈕與全文', () => {

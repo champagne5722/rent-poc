@@ -81,7 +81,7 @@ describe('建立頁（ProxyRequestNewPage）', () => {
 
   it('屋主姓名必填，欄位有看得見的標籤；不收屋主的 email 與電話', () => {
     expect(html).toContain(T.ownerNameLabel);
-    expect(html).toContain(T.ownerSectionDescription);
+    expect(html).toContain(T.ownerNameHint);
     expect(html).not.toContain('type="email"');
     expect(html).not.toContain('type="tel"');
   });
@@ -92,8 +92,8 @@ describe('建立頁（ProxyRequestNewPage）', () => {
     expect(html).toContain('謄本必須傳完，才會產生確認連結。業者代傳不代表屋主同意個資告知。屋主確認後，平台才把謄本轉成屋主的謄本送核對。');
   });
 
-  it('介面說明已刪：卡片標題下沒有「只列貴公司已通過驗證的業別」', () => {
-    expect(html).not.toContain('只列貴公司已通過驗證的業別對應的種類');
+  it('種類欄位旁的提示原文在畫面上', () => {
+    expect(html).toContain('只列貴公司已通過驗證的業別對應的種類。');
   });
 
   it('種類只列傳進來的種類', () => {
@@ -179,7 +179,7 @@ describe('進度頁（ProxyRequestDetail）', () => {
   it('待屋主確認、還沒代傳謄本：顯示傳謄本的表單，不顯示重發與作廢', () => {
     const html = renderDetail(proxy({ has_transcript: false }));
     expect(html).toContain(T.nextNoTranscriptHeadline);
-    expect(html).toContain(T.nextNoTranscriptDetail);
+    expect(html).toContain('還沒代傳謄本，屋主打不開連結。請先傳謄本，再重發連結。');
     expect(html).toContain('謄本檔案');
     expect(html).not.toContain(`>${T.reissueButton}<`);
     expect(html).not.toContain(`>${T.revokeButton}<`);

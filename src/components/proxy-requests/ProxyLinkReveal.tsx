@@ -2,6 +2,7 @@
 
 import { Alert, App as AntApp, Button, Flex, Input, Typography } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
+import CardNote from '@/components/page/CardNote';
 import SettingsSection from '@/components/page/SettingsSection';
 import { PROXY_REQUEST_TEXT as T } from '@/lib/labels/proxy-request-labels';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
@@ -44,7 +45,7 @@ export default function ProxyLinkReveal({ url, expiresAt, variant = 'confirm' }:
         </Flex>
         {expiresAt && <Typography.Text type="secondary">{T.linkValidUntil(formatTaipeiDateTime(expiresAt))}</Typography.Text>}
       </Flex>
-      <Typography.Text type="secondary">{variant === 'contact' ? T.contactLinkSectionDescription : T.linkSectionDescription}</Typography.Text>
+      <CardNote>{variant === 'contact' ? T.contactLinkSectionNote : T.linkSectionNote}</CardNote>
     </SettingsSection>
   );
 }
