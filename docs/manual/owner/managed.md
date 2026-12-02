@@ -12,8 +12,8 @@ description: "把房子交給代管業者出租與管理。"
 
 * 一個通過[核對](../reference/terms.md)的[物件](../reference/terms.md)。沒有時，見[在平台登錄房子](start.md)。
 * 物件底下的[租賃單位](../reference/terms.md)。沒有時，見[切分租賃單位](../property/units.md)。
-* 一份代管業者給你的申請連結。申請從業者開始，你不能自己發起。沒有連結時，請業者在系統外交給你，交的時間不固定。連結的規則見[送出委託管理或住宅包租申請](../requests/submit.md)。
-* 房子有[共有人](../reference/terms.md)時，合約[送簽](../reference/terms.md)前必須備齊[共有人同意書](../reference/terms.md)，見「出租共有的房子」。
+* 一份代管業者給你的申請連結，連結 7 天有效。申請從業者開始，你不能自己發起。沒有連結時，請業者在系統外交給你，交的時間不固定。
+* 房子有[共有人](../reference/terms.md)時，[送簽](../reference/terms.md)前必須備齊[共有人同意書](../reference/terms.md)。做法見[出租共有的房子](co-owned.md)。
 
 ## 誰跟誰簽約
 
@@ -29,9 +29,9 @@ description: "把房子交給代管業者出租與管理。"
 {% step %}
 ### 開連結並送出申請
 
-進入「申請」，使用[送出委託管理或住宅包租申請](../requests/submit.md)。用業者給你的連結送出申請。
+進入「申請」，使用「送出委託管理或住宅包租申請」。用業者給你的連結送出申請。
 
-業者必須在期限內回覆，期限見[送出委託管理或住宅包租申請](../requests/submit.md)。業者接受時，你會收到站內通知「申請已接受」。不接受時，通知是「申請未接受」。業者擬好合約時，你會收到「請填寫委託人資料」。業者接受前，你能收回申請。
+業者的回覆期限見[接受或不接受申請](../requests/review.md)。業者接受時，你會收到站內通知「申請已接受」。不接受時，通知是「申請未接受」。業者擬好合約時，你會收到「請填寫委託人資料」。業者接受前，你能收回申請。
 {% endstep %}
 {% step %}
 ### 補齊委託人資料
@@ -65,7 +65,7 @@ description: "把房子交給代管業者出租與管理。"
 {% endstep %}
 {% endstepper %}
 
-你不想上線操作時，見「請業者代辦申請」。
+你不想上線操作時，見[請業者代辦申請](proxy.md)。
 
 ## 第二段：出租
 
@@ -103,7 +103,7 @@ description: "把房子交給代管業者出租與管理。"
 
 租賃合約生效後，房子進入出租中。
 
-<table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>看案件進度</strong></td><td>在案件看合約與案件的狀態</td><td></td></tr><tr><td><strong>退租</strong></td><td>退租時的點交與結算</td><td><a href="../nodes/move-out-settlement.md">move-out-settlement.md</a></td></tr></tbody></table>
+<table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>看案件進度</strong></td><td>在案件看合約與案件的狀態</td><td></td></tr><tr><td><strong>處理出租後的點交、修繕與退租</strong></td><td>租期中與退租時要處理的事</td><td><a href="after-letting.md">after-letting.md</a></td></tr></tbody></table>
 
 ## 相關文章
 
