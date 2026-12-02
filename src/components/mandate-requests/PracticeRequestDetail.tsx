@@ -1,17 +1,16 @@
 'use client';
 
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
-import { useState } from 'react';
-import { Alert, App as AntApp, Button, Descriptions, Flex, Modal, Radio, Typography } from 'antd';
-import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Modal, Radio, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
 import DetailPage from '@/components/page/DetailPage';
 import NextStep from '@/components/page/NextStep';
-import SettingsSection from '@/components/page/SettingsSection';
+import ContractNotice from '@/components/ContractNotice';
 import StatusTag from '@/components/StatusTag';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { requestLinkUrl } from '@/lib/mandate-requests/view';
-import { draftState, DRAFT_STATE_TEXT, managementEntry, showUnitsSection } from '@/lib/mandate-requests/practice-detail';
+import { draftState, DRAFT_STATE_TEXT, managementEntry, showUnitsSection, type DraftFailure } from '@/lib/mandate-requests/practice-detail';
 import {
   canEndRequest,
   DECLINE_CONFIRM_TEXT,
@@ -29,7 +28,7 @@ import {
   PRACTICE_END_CONFIRM_TEXT,
 } from '@/lib/mandate-requests/view';
 import type { MandateManagerCandidate, PracticeMandateRequest, PracticeRequestCase, PracticeRequestPrincipal, PracticeRequestUnitMark } from '@/lib/types';
-import { DraftFailureAlert, ManagementDraftButton, useManagementDraft } from './DraftContractEntry';
+import { draftNoticeItems, draftNoticeMergedTitle, ManagementDraftButton, useManagementDraft } from './DraftContractEntry';
 import RequestLinkPanel from './RequestLinkPanel';
 import RequestPartiesSection from './RequestPartiesSection';
 import RequestUnitsSection from './RequestUnitsSection';
@@ -69,6 +68,10 @@ export interface PracticeRequestDetailProps {
   cases: PracticeRequestCase[];
   /** 身分能重新產生連結（admin、staff，動作 request.reissue_link）。viewer 不放按鈕。預設 false。 */
   canReissueLink?: boolean;
+  /** 剛重新產生的連結。元件內的狀態，這裡只給初始值，讓測試與預覽能畫出重新產生之後的畫面。 */
+  initialIssued?: IssuedLink;
+  /** 擬約失敗。元件內的狀態，這裡只給初始值，讓測試與預覽能畫出失敗之後的畫面。 */
+  initialDraftFailure?: DraftFailure;
 }
 
 interface ApiResult {
@@ -84,12 +87,13 @@ interface ReissueResult {
 }
 
 /** 重新產生後的新連結。只放記憶體，離開頁面或重新整理就沒有。 */
-interface IssuedLink {
+export interface IssuedLink {
   url: string;
   expiresAt: string;
 }
 
 const REISSUE_CONFIRM_TEXT = '重新產生後，舊連結立刻失效。新連結只顯示一次。';
+const DRAFT_SECTION_NOTE = '這是你替屋主填的資料。屋主確認前，不算登錄，不佔建號。連結失效、屋主送出或收回後，資料會刪除。';
 const REISSUE_HINT_TEXT = '平台沒有保存連結本身，看不到舊連結。手上沒有連結時，請重新產生。';
 
 // antd 的 message 與 modal 要在 App 底下才能用，AppConfigProvider 沒有包，各元件自己包一層（同 OwnerRequestFlow）
@@ -112,6 +116,8 @@ function PracticeRequestDetailBody({
   principal,
   cases,
   canReissueLink = false,
+  initialIssued,
+  initialDraftFailure,
 }: PracticeRequestDetailProps) {
   const { message, modal } = AntApp.useApp();
   const router = useRouter();
@@ -125,8 +131,13 @@ function PracticeRequestDetailBody({
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState<'accept' | 'decline' | 'end' | null>(null);
   const [acceptError, setAcceptError] = useState<string | null>(null);
-  const [issued, setIssued] = useState<IssuedLink | null>(null);
-  const draft = useManagementDraft(request.id);
+  const [issued, setIssued] = useState<IssuedLink | null>(initialIssued ?? null);
+  const draft = useManagementDraft(request.id, initialDraftFailure ?? null);
+  // 擬約失敗時把提示框移進可視範圍並移焦點：提示框在「下一步」下方，頁面長時使用者可能看不到它
+  const noticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (draft.failure) noticeRef.current?.focus();
+  }, [draft.failure]);
 
   const step = practiceNextStep(request);
   const draftData = request.draft;
@@ -240,17 +251,15 @@ function PracticeRequestDetailBody({
 
   const mayReissue = canReissueLink && request.status === 'pending_owner';
   const hasDraftButton = entry.caseId !== null || entry.state === 'ready' || entry.state === 'principal_unavailable';
+  // 主要按鈕至多一顆：剛重新產生時，「複製連結」是 primary，這裡的「重新產生連結」改 default。
+  // 「接受」與「不接受」是決策，兩顆都 default（不替使用者預設答案）。
   const actions = mayReissue ? (
-    <Button type="primary" onClick={askReissue}>
+    <Button type={issued ? 'default' : 'primary'} onClick={askReissue}>
       重新產生連結
     </Button>
   ) : isAdmin && canRespond ? (
       <>
-        <Button danger disabled={busy !== null} onClick={askDecline}>
-          不接受
-        </Button>
         <Button
-          type="primary"
           disabled={noManager || busy !== null}
           onClick={() => {
             setPicked(null);
@@ -259,6 +268,9 @@ function PracticeRequestDetailBody({
           }}
         >
           接受
+        </Button>
+        <Button disabled={busy !== null} onClick={askDecline}>
+          不接受
         </Button>
       </>
     ) : hasDraftButton || (isAdmin && canEnd) ? (
@@ -272,38 +284,49 @@ function PracticeRequestDetailBody({
       </>
     ) : undefined;
 
-  // 「下一步」下方的說明：擬約停用或不能擬約的原因、擬約失敗、非管理員的說明
+  // 「下一步」下方的說明：擬約停用或不能擬約的原因、擬約失敗、非管理員的說明。
+  // 提示框至多一個：沒有管理人員、擬約停用的原因、擬約失敗都放進同一個 ContractNotice（A 在頁首下，與這裡不同時出現）。
   const draftNote = draftStatus === 'none' || draftStatus === 'ready' ? null : DRAFT_STATE_TEXT[draftStatus];
   const nextStepNote = (() => {
     if (mayReissue) return <Typography.Text type="secondary">{REISSUE_HINT_TEXT}</Typography.Text>;
     if (!isAdmin && canRespond) return <Typography.Text type="secondary">{ONLY_ADMIN_RESPOND_TEXT}</Typography.Text>;
     if (isAdmin && canRespond && noManager) {
       return (
-        <Alert
-          type="warning"
-          showIcon
-          title={NO_MANAGER_HINT}
-          action={
-            <Link href="/practice">
-              <Button size="small">前往執業主體</Button>
-            </Link>
-          }
+        <ContractNotice
+          items={[
+            {
+              key: 'no-manager',
+              type: 'warning',
+              title: NO_MANAGER_HINT,
+              body: null,
+              action: (
+                <Button size="small" href="/practice">
+                  前往執業主體
+                </Button>
+              ),
+            },
+          ]}
         />
       );
     }
     if (!canEnd && !draftNote && !draft.failure) return undefined;
+    const noticeItems = draftNoticeItems(draftStatus === 'no_permission' ? null : draftNote, draft.failure);
     return (
       <Flex vertical gap="small">
-        {draftNote && (draftStatus === 'no_permission' ? <Typography.Text type="secondary">{draftNote}</Typography.Text> : <Alert type="warning" showIcon title={draftNote} />)}
+        {draftNote && draftStatus === 'no_permission' && <Typography.Text type="secondary">{draftNote}</Typography.Text>}
         {!isAdmin && canEnd && <Typography.Text type="secondary">{ONLY_ADMIN_END_TEXT}</Typography.Text>}
-        <DraftFailureAlert failure={draft.failure} />
+        {noticeItems.length > 0 && (
+          <div ref={noticeRef} tabIndex={-1}>
+            <ContractNotice items={noticeItems} mergedTitle={draftNoticeMergedTitle} />
+          </div>
+        )}
       </Flex>
     );
   })();
 
   // 申請資訊：接受之前在右側欄，左邊是代填資料。接受之後在右側欄，左邊是受託的租賃單位與委託人。
   const info = (
-    <SettingsSection title="申請資訊">
+    <Card size="small" title="申請資訊">
       <Descriptions
         size="small"
         column={1}
@@ -330,29 +353,30 @@ function PracticeRequestDetailBody({
           ...(request.unit_count !== null && mayShowUnits ? [{ key: 'units', label: '租賃單位', children: `${request.unit_count} 個` }] : []),
         ]}
       />
-    </SettingsSection>
+    </Card>
   );
 
+  // 說明含隱私與法律效果的事實（不算登錄、不佔建號、資料刪除的時機），從標題下移到卡片內容之後，原文不改
   const draftSection = (
-    <SettingsSection
-      title="代填的物件資料"
-      description="這是你替屋主填的資料。屋主確認前，不算登錄，不佔建號。連結失效、屋主送出或收回後，資料會刪除。"
-    >
-      {draftData ? (
-        <Descriptions
-          size="small"
-          column={1}
-          items={[
-            { key: 'name', label: '物件名稱', children: draftData.name },
-            { key: 'address', label: '地址', children: draftData.address },
-            ...(building ? [{ key: 'building', label: '建號', children: building }] : []),
-            { key: 'transcript', label: '代傳的謄本', children: request.transcript_file_name ?? '沒有代傳' },
-          ]}
-        />
-      ) : (
-        <span>{request.status === 'pending_owner' ? '沒有代填資料。屋主會從自己已登錄的租賃單位選。' : '沒有代填資料，或資料已刪除。'}</span>
-      )}
-    </SettingsSection>
+    <Card size="small" title="代填的物件資料">
+      <Flex vertical gap="middle">
+        {draftData ? (
+          <Descriptions
+            size="small"
+            column={1}
+            items={[
+              { key: 'name', label: '物件名稱', children: draftData.name },
+              { key: 'address', label: '地址', children: draftData.address },
+              ...(building ? [{ key: 'building', label: '建號', children: building }] : []),
+              { key: 'transcript', label: '代傳的謄本', children: request.transcript_file_name ?? '沒有代傳' },
+            ]}
+          />
+        ) : (
+          <span>{request.status === 'pending_owner' ? '沒有代填資料。屋主會從自己已登錄的租賃單位選。' : '沒有代填資料，或資料已刪除。'}</span>
+        )}
+        <Typography.Text type="secondary">{DRAFT_SECTION_NOTE}</Typography.Text>
+      </Flex>
+    </Card>
   );
 
   // 主要內容：接受之前是代填資料。接受之後是受託的租賃單位與委託人。接受後沒有任何區塊可放時（已結束、已失效），申請資訊占滿寬度
@@ -376,17 +400,12 @@ function PracticeRequestDetailBody({
         }}
         notices={
           issued ? (
-            <Flex vertical gap="large">
-              <Alert
-                type="warning"
-                showIcon
-                title="舊連結已失效。新連結只顯示這一次"
-                description="離開這一頁後不能再顯示連結。平台不寄信，請自己把連結或 QR code 交給屋主。"
-              />
-              <SettingsSection title="給屋主的新連結">
-                <RequestLinkPanel url={issued.url} kindLabel={request.kind_label} deadline={issued.expiresAt} hasDraft={request.draft !== null} />
-              </SettingsSection>
-            </Flex>
+            <Alert
+              type="warning"
+              showIcon
+              title="舊連結已失效。新連結只顯示這一次"
+              description="離開這一頁後不能再顯示連結。平台不寄信，請自己把連結或 QR code 交給屋主。"
+            />
           ) : undefined
         }
         nextStep={
@@ -396,6 +415,11 @@ function PracticeRequestDetailBody({
         }
         aside={hasMain ? info : null}
       >
+        {issued && (
+          <Card size="small" title="給屋主的新連結">
+            <RequestLinkPanel url={issued.url} kindLabel={request.kind_label} deadline={issued.expiresAt} hasDraft={request.draft !== null} />
+          </Card>
+        )}
         {hasMain ? mainSections : info}
       </DetailPage>
       <Modal
