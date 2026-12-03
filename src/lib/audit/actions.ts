@@ -224,6 +224,9 @@ export const AUDIT_ACTIONS = [
   // 所有權人（GitHub #463，規格 #416）：寫在動作所屬組織的鏈（由資料庫函式寫入）。payload 只放所有權人編號與欄位名稱，不放姓名、統一編號與代表人
   'titleholder.create', // 組織的管理員建立所有權人，同交易寫入認領。payload 放所有權人編號與寫入的欄位名稱
   'titleholder.update', // 組織的管理員修改所有權人，新增一筆版本。payload 放所有權人編號與被修改的欄位名稱
+
+  // 第三人資料的聲明（GitHub #464，規格 #416）：寫在動作所屬組織的鏈（由資料庫函式寫入）。payload 不放法定依據的說明
+  'third_party_declaration.record', // 管理員或業務人員記錄聲明。payload 放聲明編號、對象種類、對象編號與依據種類
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
