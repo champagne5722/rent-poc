@@ -153,6 +153,12 @@ test('enforce 是 false 時，違規只記錄（warn）', () => {
   assert.equal(result.reason, 'precondition-no-ticket');
 });
 
+test('票在地圖底下兩層（地圖的子票的子票）時放行', () => {
+  const grandchild = { number: 30, labels: ['wayfinder:research'], body: '', comments: [], parent: { number: 20, labels: ['wayfinder:task'], body: '', parent: { number: 10, labels: ['wayfinder:map'], body: '' } } };
+  assert.equal(evalWith(prompt('research', 30), grandchild).result.action, 'allow');
+  assert.equal(evalWith(prompt('to-spec', 30), grandchild).result.action, 'allow');
+});
+
 test('擋下訊息不超過 1,500 字元', () => {
   for (const [skill, ticket, t] of [['research', null, T.map], ['prototype', 700, T.plain], ['to-spec', 700, T.plain]]) {
     assert.ok(evalWith(prompt(skill, ticket), t).result.message.length <= 1500);

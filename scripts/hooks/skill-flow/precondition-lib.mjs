@@ -16,11 +16,11 @@ export const SPEC_STEP_SKILLS = ['to-spec'];
 export const PRECONDITION_SKILLS = [...FOUNDATION_SKILLS, ...SPEC_STEP_SKILLS];
 
 const QUERY = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issue(number:$n){
-number body labels(first:50){nodes{name}} comments(last:30){nodes{body}}
-parent{number body labels(first:50){nodes{name}}}}}}`;
+number body labels(first:50){nodes{name}} comments(last:100){nodes{body}}
+parent{number body labels(first:50){nodes{name}} parent{number body labels(first:50){nodes{name}}}}}}}`;
 
 /**
- * 正式用的函式：用一次 gh 查票、上層票與票的最近 30 則留言。
+ * 正式用的函式：用一次 gh 查票、上層票與票的最近 100 則留言。
  * 回傳 { number, body, labels, comments, parent: { number, body, labels } | null }，查不到回傳 null。
  * 逾時取環境變數 SKILL_FLOW_PRECONDITION_TIMEOUT_MS，沒設用 PRECONDITION_TIMEOUT_MS。
  */
@@ -37,7 +37,7 @@ export function fetchTicketWithGh(repo, number, env = process.env) {
     const i = JSON.parse(r.stdout).data.repository.issue;
     if (!i) return null;
     const shape = (x) => ({ number: x.number, body: x.body ?? '', labels: x.labels.nodes.map((l) => l.name) });
-    return { ...shape(i), comments: i.comments.nodes.map((c) => c.body ?? ''), parent: i.parent ? shape(i.parent) : null };
+    return { ...shape(i), comments: i.comments.nodes.map((c) => c.body ?? ''), parent: i.parent ? { ...shape(i.parent), parent: i.parent.parent ? shape(i.parent.parent) : null } : null };
   } catch {
     return null;
   }
@@ -91,7 +91,8 @@ export function checkPreconditions(parsed, map, { fetchTicket, repo = DEFAULT_RE
   if (!ticket) return { status: 'unknown', reason: 'precondition-unknown', skill };
 
   if (foundation) {
-    const ok = isMapIssue(ticket) || isSpecIssue(ticket) || (ticket.parent && (isMapIssue(ticket.parent) || isSpecIssue(ticket.parent)));
+    const chain = [ticket, ticket.parent, ticket.parent?.parent].filter(Boolean);
+    const ok = chain.some((t) => isMapIssue(t) || isSpecIssue(t));
     if (!ok) {
       return {
         status: 'block',
@@ -107,7 +108,7 @@ export function checkPreconditions(parsed, map, { fetchTicket, repo = DEFAULT_RE
     }
   }
   if (specStep) {
-    const ok = isMapIssue(ticket) || (ticket.parent && isMapIssue(ticket.parent)) || hasDecisionComment(ticket, map);
+    const ok = [ticket, ticket.parent, ticket.parent?.parent].some((t) => t && isMapIssue(t)) || hasDecisionComment(ticket, map);
     if (!ok) {
       return {
         status: 'block',
