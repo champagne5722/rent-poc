@@ -6,7 +6,7 @@
 
 | 事項 | 什麼時候會遇到 | 到哪一頁看 |
 |---|---|---|
-| 租金與押金的收付、退租結算、修繕費用 | 租期中，與退租時 | [退租、結算與結案](../nodes/move-out-settlement.md)、[修繕](../nodes/repair.md)、查看案件與進度 |
+| 租金與押金的收付、退租結算、修繕費用 | 租期中，與退租時 | [退租、結算與結案](../nodes/move-out-settlement.md)、[修繕](../nodes/repair.md)、[查看案件與進度](../cases/progress.md) |
 | 簽署人一直不簽 | 線上簽署與紙本簽署 | [線上簽署](../nodes/signing-online.md)、[紙本簽署](../nodes/signing-paper.md) |
 | 物件的所有權登記變更 | 租期中 | [維護、封存與修正建號](../property/maintain.md)、[退租、結算與結案](../nodes/move-out-settlement.md) |
 | 合約簽完之後要改內容 | 租期中 | [線上簽署](../nodes/signing-online.md) |
