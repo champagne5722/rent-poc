@@ -53,7 +53,8 @@
 
 ## 哪些情境會用到這一頁
 
-- 接受屋主的委託
-- 向屋主包租房子
+- [接受屋主的委託](../business/mandate.md)
+- [向屋主包租房子](../business/master-lease.md)
+- [替屋主建立代辦申請](../business/proxy.md)
 
 找不到答案時，聯絡平台客服。

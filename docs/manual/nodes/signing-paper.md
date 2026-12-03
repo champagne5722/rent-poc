@@ -149,10 +149,11 @@
 - [委託代管業者出租房子](../owner/managed.md)
 - [把房子租給包租業者](../owner/master-lease.md)
 - [請業者代辦申請](../owner/proxy.md)
-- 接受屋主的委託
-- 替屋主出租房子
-- 向屋主包租房子
-- 替屋主建立代辦申請
+- [接受屋主的委託](../business/mandate.md)
+- [替屋主出租房子](../business/managed-lease.md)
+- [向屋主包租房子](../business/master-lease.md)
+- [把房子轉租給承租人](../business/sublease.md)
+- [替屋主建立代辦申請](../business/proxy.md)
 - [簽署租賃合約](../tenant/signing.md)
 
 找不到答案時，聯絡平台客服。

@@ -73,7 +73,7 @@ description: "包租合約生效後，與承租人簽轉租合約，並在簽完
 
 ## 下一步
 
-轉租合約生效後，案件進入租期中。
+轉租合約生效後，案件進入租期中。入住點交見[點交與點交證明](../nodes/handover.md)。
 
 <table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>處理租期中到退租的事務</strong></td><td>主辦入住點交、修繕、退租與結案</td><td><a href="tenancy.md">tenancy.md</a></td></tr></tbody></table>
 
