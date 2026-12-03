@@ -140,7 +140,7 @@ Cloud Run 的環境變數：
 | `GCS_BUCKET_GENERAL` | workflow 組出 `<專案 ID>-files-general` | 其他檔案的 bucket，例如謄本上傳、帳單匯入。`FILE_STORE=gcs` 時必須設定 |
 | `K_SERVICE` | Cloud Run 自動注入 | `src/proxy.ts` 用來判斷是否必須要求密碼 |
 | `AUTH_SECRET` | Secret Manager `auth-secret` | 登入驗證碼雜湊用的 HMAC 金鑰（MIL-103）。正式環境沒設定時，登入功能拒絕啟動，驗證碼寄不出去也驗不了。換金鑰會讓尚未使用的驗證碼全部失效，已建立的 session 不受影響 |
-| `SEED_OWNER_EMAIL` | workflow 不注入，需要時手動設定 | 預設組織（既有資料所在的屋主組織）的 `admin`。這個 email 第一次通過驗證碼時建帳號並加入預設組織，所以必須在該帳號第一次登入前設定，帳號建立後才設不會補成員資格（admin 移除成員的結果也因此不會被登入蓋回來）。沒設定時沒有人能進入既有資料 |
+| `SEED_OWNER_EMAIL` | workflow 不注入，需要時手動設定 | 預設組織（既有資料所在的屋主組織）的 `admin`。這個 email 的帳號必須先明確建立：設定後執行 `npm run db:seed-owner`（`DATABASE_URL` 用 `app_rw`），它建立帳號並加入預設組織，能重複執行。這個帳號必須在登入關閉自動建帳號之前就存在，目前登入第一次通過驗證碼時仍會建帳號並補成員資格，但帳號已存在後才設這個變數，不會補成員資格（admin 移除成員的結果也因此不會被蓋回來）。沒設定時沒有人能進入既有資料 |
 | `PLATFORM_OPERATOR_EMAILS` | repo variable | 平台營運者的 email。workflow 的 `env_vars` 以逗號分隔，所以這個 variable 只放一個 email（多個時手動用 `gcloud run services update --update-env-vars "^;^…"`）。第一次通過驗證碼時建帳號並加入平台組織，同樣必須在帳號第一次登入前設定。沒有自助註冊 |
 | `MAILER_ADAPTER` | workflow 寫死 `log` | 寄信 adapter。目前只有 `log`：驗證碼寫進 server log，並顯示在 `/demo/otp`（Basic Auth 之後，不需登入）。正式環境（`NODE_ENV=production`）沒設定時拒絕寄信，且 `/demo/otp` 回 404，避免忘了設定就把驗證碼公開。真實寄信服務在 pilot 前由使用者選定，選定前不得放真實個資。通知 email 另有 `/demo/mail`（Mock 模式才存在，需要登入）：它列出所有組織的信，含登入驗證碼，**上線前必須收掉或加權限** |
 | `JOBS_OIDC_AUDIENCE` | workflow 寫入 `APP_ORIGIN` | 內部 job route 驗證 OIDC token 的 `aud`，值是服務網址。見「內部 job 與 Cloud Scheduler」 |

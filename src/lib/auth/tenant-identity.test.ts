@@ -5,6 +5,7 @@ import { withTx } from '../pg/database';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import { PLATFORM_ORG_ID } from './config';
+import { createTestAccount } from './test-accounts';
 import { completeLogin, listSessionIdentities, requestLoginCode, resolveRequestContext, type LoginDeps } from './login-flow';
 
 // 承租人身分（MIL-121，ADR-0022 決議 6）：email 對應的 party 是任何案件的有效承租人或共同承租人時，
@@ -34,6 +35,7 @@ function lastCode(): string {
 }
 
 async function loginAs(email: string) {
+  await createTestAccount(email, deps());
   expect(await requestLoginCode(email, deps())).toEqual({ status: 'sent' });
   const result = await completeLogin(email, lastCode(), deps());
   if (result.status !== 'ok') throw new Error('登入失敗');

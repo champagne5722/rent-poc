@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { expect } from 'vitest';
 import { SESSION_COOKIE } from '../auth/config';
+import { createTestAccount } from '../auth/test-accounts';
 import { completeLogin, requestLoginCode, resolveRequestContext } from '../auth/login-flow';
 import { createOwnerOrg, createPracticeOrg } from '../orgs/onboarding';
 import { actAsContext, nextAnchorKey } from '../pg/route-test-kit';
@@ -33,6 +34,7 @@ let taxSeq = 0;
  */
 export async function loginNow(pk: PracticeKit, email: string): Promise<{ token: string }> {
   const deps = { now: new Date(), secret: 'test-secret', mailer: pk.mailer, env: { PLATFORM_OPERATOR_EMAILS: 'ops@example.com' } };
+  await createTestAccount(email, deps);
   const sent = await requestLoginCode(email, deps);
   if (sent.status !== 'sent') throw new Error(`寄驗證碼失敗：${sent.status}`);
   const code = pk.mailer.sent.at(-1)!.text.match(/\d{6}/)![0];

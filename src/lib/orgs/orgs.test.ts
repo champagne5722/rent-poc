@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PLATFORM_ORG_ID } from '../auth/config';
+import { createTestAccount } from '../auth/test-accounts';
 import { completeLogin, listSessionIdentities, loadLiveSession, requestLoginCode, resolveRequestContext, switchIdentity, type LoginDeps } from '../auth/login-flow';
 import { createMockMailer, type MockMailer } from '../mailer/mock-mailer';
 import { withTx } from '../pg/database';
@@ -34,6 +35,7 @@ function deps(over: Partial<LoginDeps> = {}): LoginDeps {
 
 async function login(email: string) {
   const d = deps();
+  await createTestAccount(email, d);
   expect(await requestLoginCode(email, d)).toEqual({ status: 'sent' });
   const code = mailer.sent.at(-1)!.text.match(/\d{6}/)![0];
   const result = await completeLogin(email, code, d);
