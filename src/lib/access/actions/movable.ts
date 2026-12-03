@@ -1,4 +1,4 @@
-// 動產的動作：讀取、登記、修改（#509，規格 #461）。
+// 動產的動作：讀取、登記、修改、照片上傳與移除（#509、#513，規格 #461）。
 import { ALL_ROLES, WRITE_ROLES, type ActionRule } from './rules';
 
 export const movableActions = {

@@ -217,7 +217,7 @@ export function describeMovablePhotos(label: string, open: () => Promise<Movable
       it('移除後資料列消失，回物件鍵讓呼叫端刪檔，再新增不受上限影響', async () => {
         const [org] = await h.createOrgs();
         const movableId = await registerMovableIn(org);
-        const photos = [];
+        const photos: { id: string }[] = [];
         for (let i = 0; i < 5; i++) photos.push(await add(org, movableId));
         const key = (await run(org, (tx) => findMovablePhotoFile(tx, movableId, photos[2].id)))!.objectKey;
         expect(await run(org, (tx) => removeMovablePhoto(tx, movableId, photos[2].id))).toEqual({ ok: true, objectKey: key });
