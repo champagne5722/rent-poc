@@ -68,4 +68,4 @@
 - [替屋主出租房子](../business/managed-lease.md)
 - [把房子轉租給承租人](../business/sublease.md)
 
-找不到答案時，聯絡平台客服。
+找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。

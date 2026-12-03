@@ -170,4 +170,4 @@
 - [向屋主包租房子](../business/master-lease.md)
 - [把房子轉租給承租人](../business/sublease.md)
 
-找不到答案時，聯絡平台客服。
+找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。

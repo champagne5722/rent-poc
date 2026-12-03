@@ -130,4 +130,4 @@
 - [替屋主建立代辦申請](../business/proxy.md)
 - [處理租期中到退租的事務](../business/tenancy.md)
 
-找不到答案時，聯絡平台客服。
+找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。

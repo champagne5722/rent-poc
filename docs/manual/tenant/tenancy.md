@@ -17,7 +17,7 @@ description: "合約生效後，確認入住與退租的點交，租期中報修
 
 ![承租人確認入住點交，租期中報修，退租時確認退租點交，案件結案](../assets/diagrams/flow-after-letting.svg)
 
-圖中的[點交證明](../reference/terms.md)，見步驟 3。
+圖中的[點交證明](../reference/terms.md)，見步驟 3。圖裡屋主簽署的部分，只在租賃（代管）案件出現。
 
 ## 步驟
 
