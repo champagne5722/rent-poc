@@ -135,6 +135,8 @@ export const AUDIT_ACTIONS = [
   // 動產（#509，規格 #461）：payload 只放編號、列舉值與被修改的欄位名稱，不放名稱、型號、狀況與自由文字
   'movable.create', // 登記動產，payload 放種類 ID，帶取代的動產或拆分來源時再放它們的 ID
   'movable.update', // 修改動產，payload 放被修改的欄位名稱
+  'movable.photo_add', // 新增動產照片（#513），payload 放照片編號與檔案類型
+  'movable.photo_remove', // 移除動產照片（#513），payload 放照片編號
 
   // 點交證明（MIL-138 段二）：payload 只放 ID、種類、規則列、雜湊與原因，不放姓名、度數、屋況與補充內容
   'inspection_certificate.generate', // 出租人從已確認的點交紀錄產出證明，payload 放紀錄 ID、種類與內容快照的 SHA-256

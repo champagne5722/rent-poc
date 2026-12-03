@@ -1,5 +1,6 @@
 import { MOVABLE_QUANTITY_MAX, MOVABLE_TEXT_MAX } from './repository';
 import type { MovableFailure, MovableFields } from './repository';
+import { MAX_PHOTOS_PER_MOVABLE, type MovablePhotoFailure } from './photos';
 
 // 動產 API 的請求本文解析與失敗訊息（#509）。只檢查型別。長度、範圍、日期的規則在 repository 與資料庫。
 
@@ -59,5 +60,19 @@ export function movableFailure(reason: MovableFailure | 'not_found' | 'retired')
       return { status: 404, message: '找不到這件動產' };
     case 'retired':
       return { status: 409, message: '不再使用的動產不能修改' };
+  }
+}
+
+/** 照片失敗原因對應的 HTTP 狀態與訊息。別的組織的與不存在的動產是同一個 not_found。 */
+export function movablePhotoFailure(reason: MovablePhotoFailure): { status: number; message: string } {
+  switch (reason) {
+    case 'not_found':
+      return movableFailure('not_found');
+    case 'retired':
+      return { status: 409, message: '不再使用的動產不能新增或移除照片' };
+    case 'too_many':
+      return { status: 409, message: `每件動產最多 ${MAX_PHOTOS_PER_MOVABLE} 張照片` };
+    case 'bad_object_key':
+      return { status: 400, message: '照片的物件鍵不屬於這件動產' };
   }
 }

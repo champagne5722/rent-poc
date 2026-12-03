@@ -6,4 +6,7 @@ export const movableActions = {
   'movable.read': { scope: 'org', effect: 'read', orgRoles: ALL_ROLES },
   'movable.register': { scope: 'org', effect: 'write', orgRoles: WRITE_ROLES },
   'movable.update': { scope: 'org', effect: 'write', orgRoles: WRITE_ROLES },
+  // 照片（#513）：上傳與移除 admin 與 staff，viewer 被拒。讀取用 movable.read
+  'movable.photo.add': { scope: 'org', effect: 'write', orgRoles: WRITE_ROLES },
+  'movable.photo.remove': { scope: 'org', effect: 'write', orgRoles: WRITE_ROLES },
 } as const satisfies Record<string, ActionRule>;
