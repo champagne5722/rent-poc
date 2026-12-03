@@ -90,7 +90,6 @@ test('extractRuns：紀錄只有種類、範圍與結果，沒有指令全文與
 
 const T = (ok, scope = 'partial') => ({ kind: 'test', scope, ok, ts: '2026-12-03T01:00:00.000Z' });
 const PRC = (ts) => ({ kind: 'pr-create', scope: null, ok: true, ts });
-const fetchPr = async (repo, n) => (n === 500 ? { number: 500, body: '' } : null);
 const fetchPrState = async (repo, n) => (n === 500 ? 'pr' : n === 502 ? 'issue' : 'missing');
 const REPORT = '完成。產出物：#500';
 const LOADED = ['tdd', 'code-review', 'pr'];
