@@ -29,14 +29,14 @@ description: "委託生效後，替屋主擬租賃合約並送簽，合約生效
 {% step %}
 ### 建立租賃案件
 
-進入「物件」，使用「建立案件」。
+進入「物件」，使用[建立案件](../cases/create.md)。
 
 簽署順序是承租人、出租人。
 {% endstep %}
 {% step %}
 ### 擬約並交付合約全文
 
-進入「合約」，使用「建立合約與審閱期」，擬租賃合約並記錄[交付日](../reference/terms.md)。
+建立案件後，在建約精靈使用[建立合約與審閱期](../contracts/drafting.md)，擬租賃合約並記錄[交付日](../reference/terms.md)。
 
 租賃合約的[審閱期](../reference/terms.md)，是交付日之後至少三個曆日，交付日不算。規則見[一份合約從開始到結束](../overview/lifecycle.md)。
 {% endstep %}
@@ -45,7 +45,7 @@ description: "委託生效後，替屋主擬租賃合約並送簽，合約生效
 
 進入「合約」，使用[線上簽署](../nodes/signing-online.md)。審閱期滿，你就能線上送簽。選紙本簽署時，見[紙本簽署](../nodes/signing-paper.md)。
 
-承租人先簽，屋主後簽，時間不固定。簽署進度沒有[站內通知](../reference/terms.md)。這時你能進入「案件」，使用「查看案件與進度」查看進度。承租人怎麼簽，見[簽署租賃合約](../tenant/signing.md)。屋主怎麼簽，見[委託代管業者出租房子](../owner/managed.md)。
+承租人先簽，屋主後簽，時間不固定。簽署進度沒有[站內通知](../reference/terms.md)。這時你能進入「案件」，使用[查看案件與進度](../cases/progress.md)查看進度。承租人怎麼簽，見[簽署租賃合約](../tenant/signing.md)。屋主怎麼簽，見[委託代管業者出租房子](../owner/managed.md)。
 {% endstep %}
 {% step %}
 ### 建立並送出入住點交

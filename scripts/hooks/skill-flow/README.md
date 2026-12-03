@@ -112,10 +112,10 @@
 | `load-recorder.mjs`（#302） | PostToolUse（Read、Skill） | 工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫一筆載入紀錄。 |
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
 | `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。涵蓋的 skill 見下方。 |
-| `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR，以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
+| `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR、合併 PR 前的 CI（#453，函式在 `merge-check.mjs`），以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
 | `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `issueCreateOwners` 其中一個 skill，主控自己改程式碼時擋下。 |
 | `protected-gate.mjs`（#310） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。 |
-| `tool-run-recorder.mjs`（#384） | PostToolUse（Bash） | 工人用 python 執行 `self_check.py` 或 `verify_geometry.py` 時，寫一筆 `tool-run` 紀錄（檢查種類、檢查的 HTML、結果）。完成檢查用它判斷工人有沒有執行 `diagram-design` 的檢查。 |
+| `tool-run-recorder.mjs`（#384、#454） | PostToolUse（Bash）、PostToolUseFailure（Bash） | 工人用 python 執行 `self_check.py` 或 `verify_geometry.py` 時，寫一筆 `tool-run` 紀錄（檢查種類、檢查的 HTML、結果）。#454 起另記測試、型別檢查與 `gh pr create`（`test-run-lib.mjs`）。指令結束碼不是 0 時，Claude Code 送的是 PostToolUseFailure，所以兩個事件都掛。完成檢查用這些紀錄判斷工人做過什麼。 |
 | `mark-worker.mjs`（#314、#319） | SubagentStart | 標記工作對話、綁定指派、交付 SKILL.md 全文。 |
 | `ci-protected-check.mjs`（#311） | CI（`.github/workflows/skill-flow-check.yml`） | 比對 PR 內每個 commit 的受保護檔案與 trailer。 |
 | `skip-flow.mjs`（#312） | UserPromptSubmit | 使用者送出的提示含 `[skip-flow]` 時，寫一筆放行授權。其他事件含這個標記都不算。 |
@@ -128,7 +128,14 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - `to-spec`：規格 issue 必須有七個固定章節（`Problem Statement`、`Solution`、`User Stories`、`Implementation Decisions`、`Testing Decisions`、`Out of Scope`、`Further Notes`），並帶 `ready-for-agent` 標籤。
 - `to-tickets`：每張票必須是來源 issue 的子 issue。票多於一張時，每張票必須帶原生阻擋關係。
 - `wayfinder`（#308）：產出物必須有一個帶 `wayfinder:map` 標籤的地圖 issue，章節齊全，並呼叫過 `grilling` 與 `domain-modeling`（已有關閉的票時不要求）。
-- `implement`（#308）：必須呼叫過 `tdd` 與 `code-review`。
+- `implement`（#308、#454）：必須呼叫過 `tdd` 與 `code-review`。#454 起另查三件事，依 `tool-run` 紀錄判斷，不採用工人的自述。
+  - 查得到工人執行過測試，而且最後一次測試通過。
+  - 派工指令同時指定 `tdd` 時，查得到「先有一次失敗的測試執行，之後有一次通過」。
+  - 報告寫出的編號必須是 PR（`產出物：#編號`），開 PR 前必須載入過 `pr`。有 `gh pr create` 的紀錄時，比對載入時間與開 PR 的時間。
+  - 報告寫的編號在 GitHub 上查不到 PR 時擋下：GitHub 回 404 時訊息是「報告寫的 PR 不存在」，編號是 issue 時訊息是「是 issue，不是 PR」。查詢本身出錯（`gh` 出錯、沒有網路、逾時、非 404 的錯誤）不是沒開 PR，一律放行並在 `errors.jsonl` 留紀錄。
+  - 票只改文件時，報告寫「沒有可測試的變更：<理由>」（理由至少 4 個字），程式不查測試與 `tdd`，放行並在 `completion.jsonl` 留一筆 `release-note`。PR 與 `pr` 的檢查仍然要做。
+  - 派工指令的 `skill：` 有多個時，只要含 `implement` 就以 `implement` 檢查。
+  - 缺哪一步，擋下訊息就寫哪一步與怎麼補。同一個工人最多被擋下 2 次。
 - `pr`（#308）：PR 本文必須有 `Summary`、`Evidence`、`Merge Danger` 與「驗收條件對照」。
 - `retro`（#308）：必須呼叫過 `writing-for-agents`，結論寫在票上的留言。
 - `diagram-design`（#384）：必須呼叫過 `diagram-design`，而且載入紀錄查得到下列事實。
@@ -141,6 +148,134 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 查不到指派時，完成檢查放行，並在 `completion.jsonl` 留一筆 `no-assignment` 紀錄。事件沒有 `agent_id`（例如主控自己的 Stop）時不記。
 - 指派的 skill 是 `none` 時放行，不記錄。
 - `enforce` 是 `true` 時，同一個工人最多被擋下 2 次，之後放行並記錄。
+
+### 步驟查證表（#454）
+
+這張表列出對照表（`skill-map.json`）中，執行者含工作對話或子代理的 21 個 skill，每個步驟程式查不查得到。步驟以各 skill 的 SKILL.md 為準，沒有編號的依出現順序列。
+
+程式查得到的依據只有三類：載入紀錄、`tool-run` 紀錄（執行過的種類與結果，不含指令全文與輸出）、GitHub 上的產出物。工人的自述不算。
+
+- 查得到（擋下）：完成檢查或閘門會擋下。
+- 查得到（只記錄）：程式留下紀錄，但不要求這一步。
+- 靠主控看：程式查不到。主控驗收時必須看。
+
+工人不能問使用者。skill 裡「先和使用者確認」的步驟，由派工指令的完成條件代替，所以標為靠主控看。
+
+| skill | 步驟 | 程式查得到嗎 | 怎麼查 |
+|---|---|---|---|
+| `implement` | 依票實作（先 `gh issue view` 讀票） | 靠主控看 | 指令不記錄。看 PR 內容是否對得上票的驗收條件。 |
+| `implement` | 在適當的地方用 `tdd` | 查得到（擋下） | 載入紀錄必須有 `tdd`（`requires`）。 |
+| `implement` | 定期跑型別檢查與單一測試檔 | 查得到（只記錄） | `tool-run` 記 `typecheck` 與 `test`（範圍 `partial`）。有沒有「定期」靠主控看。 |
+| `implement` | 最後跑一次完整測試 | 查得到（擋下） | 至少有一次測試，而且最後一次通過。範圍（`full` 或 `partial`）有記錄但不要求。 |
+| `implement` | 做審查（`code-review`） | 查得到（擋下） | 載入紀錄必須有 `code-review`。審查本身在 CI。 |
+| `implement` | commit 並開 PR | 查得到（擋下） | 報告寫出的編號必須查得到 PR，開 PR 前必須載入 `pr`（以 `gh pr create` 的 `tool-run` 與載入時間比對）。 |
+| `implement` | 先和使用者確認（`tdd` 的接縫） | 靠主控看 | 工人不能問使用者，由派工指令的完成條件代替。 |
+| `implement` | 票沒有可測試的程式 | 查得到（只記錄） | 報告寫「沒有可測試的變更：理由」時放行，`completion.jsonl` 記 `release-note`。 |
+| `implement-spec` | 讀規格與票，理解任務圖 | 靠主控看 | 完成檢查表沒有涵蓋 `implement-spec`。 |
+| `implement-spec` | （選用）探索子代理 | 靠主控看 | 同上。 |
+| `implement-spec` | 建整合分支，必要時開 draft PR | 靠主控看 | 同上。 |
+| `implement-spec` | 實作子代理用 `tdd` 做每張票 | 靠主控看 | 同上。實作子代理是另一個工人，它自己的指派決定檢查。 |
+| `implement-spec` | 合併子代理的成果 | 靠主控看 | 同上。 |
+| `implement-spec` | frontier 改變時派新工人 | 靠主控看 | 同上。 |
+| `implement-spec` | 整合分支跑 `code-review` | 靠主控看 | 同上。 |
+| `implement-spec` | draft PR 轉 ready，或依 tracker 關票 | 靠主控看 | 同上。檢查點閘門只查關票前載入過 `implement-spec`。 |
+| `implement-spec` | 清理工人的 worktree | 靠主控看 | 同上。 |
+| `tdd` | 先和使用者確認接縫 | 靠主控看 | 工人不能問使用者，由派工指令的完成條件代替。 |
+| `tdd` | 先寫一個會失敗的測試（紅） | 查得到（擋下） | 被指派 `tdd` 時，`tool-run` 必須有一次失敗的測試，之後有一次通過。看不出失敗的測試是不是新寫的那一個。 |
+| `tdd` | 只寫剛好讓測試通過的程式（綠） | 查得到（只記錄） | 同上一步的「之後有一次通過」。程式是不是「剛好」靠主控看。 |
+| `tdd` | 一次一個接縫、一個測試、一份最小實作 | 靠主控看 | 提交順序查不到。 |
+| `tdd` | 避開反模式（綁定實作、自證式斷言、水平切片） | 靠主控看 | 審查在 CI。 |
+| `tdd` | 重構留給審查階段 | 靠主控看 | 查不到。 |
+| `pr` | 用範本寫 PR 本文 | 查得到（擋下） | 被指派 `pr` 時，本文必須有 Summary、Evidence、Merge Danger、驗收條件對照、Door、Blast Radius。被指派 `implement` 時不查本文。 |
+| `pr` | Summary 選最小的視圖 | 靠主控看 | 查不到。 |
+| `pr` | Evidence 放前後對照 | 靠主控看 | 章節存在查得到，內容是不是前後對照靠主控看。 |
+| `pr` | Merge Danger 寫門的種類與影響範圍 | 查得到（擋下） | 欄位存在查得到（同第一步），內容靠主控看。 |
+| `to-spec` | 探索 repo，用術語表的詞 | 靠主控看 | 查不到。 |
+| `to-spec` | 畫出測試接縫並和使用者確認 | 靠主控看 | 工人不能問使用者，由派工指令的完成條件代替。 |
+| `to-spec` | 用範本寫規格並發佈，加 `ready-for-agent` | 查得到（擋下） | 報告的 issue 必須有七個固定章節與 `ready-for-agent` 標籤。 |
+| `to-tickets` | 收集脈絡（讀規格與留言） | 靠主控看 | 查不到。 |
+| `to-tickets` | 探索程式碼、預先重構 | 靠主控看 | 查不到。 |
+| `to-tickets` | 切成垂直切片並標出阻擋關係 | 查得到（擋下） | 每張票必須是來源 issue 的子 issue；票多於一張時必須有原生阻擋關係。切片的好壞靠主控看。 |
+| `to-tickets` | 和使用者確認拆法 | 靠主控看 | 工人不能問使用者，由派工指令的完成條件代替。 |
+| `to-tickets` | 依相依順序發佈票 | 查得到（擋下） | 同上，阻擋關係與父層查得到。 |
+| `retro` | 載入 `writing-for-agents` | 查得到（擋下） | 載入紀錄必須有 `writing-for-agents`。 |
+| `retro` | 讀指定對話的原始紀錄 | 靠主控看 | 查不到。 |
+| `retro` | 依七個類別找改善點 | 查得到（擋下） | 票上的留言必須寫出七個類別至少一項。找得夠不夠靠主控看。 |
+| `retro` | 依嚴重度呈現給使用者 | 查得到（只記錄） | 留言以 `【回顧】` 開頭時，檢查點閘門查載入過 `retro`。 |
+| `research` | 派背景代理做調研 | 靠主控看 | 工人本身就是那個代理。 |
+| `research` | 對照第一手來源，每個說法追到來源 | 靠主控看 | 查不到。 |
+| `research` | 寫成一份 Markdown 並引用來源 | 查得到（只記錄） | 派工指令必須有「報告位置」（派工閘門）。檔案有沒有寫、引用對不對靠主控看。 |
+| `deep-research` | 必要時追問使用者 | 靠主控看 | 查不到。 |
+| `deep-research` | 取標題，建立筆記與報告資料夾 | 靠主控看 | 查不到。 |
+| `deep-research` | 拆題並決定子代理數量 | 靠主控看 | 只在思考中。 |
+| `deep-research` | 平行派研究子代理，各寫筆記 | 靠主控看 | 查不到。 |
+| `deep-research` | 有缺口才補一輪 | 靠主控看 | 查不到。 |
+| `deep-research` | 派一個報告撰寫子代理 | 靠主控看 | 查不到。 |
+| `deep-research` | 交付報告並摘要 | 查得到（只記錄） | 派工指令必須有「報告位置」（派工閘門）。檔案有沒有寫靠主控看。 |
+| `think` | 聽取並分類問題 | 靠主控看 | 只在思考中。 |
+| `think` | 選一個主框架與最多兩個次框架 | 靠主控看 | 只在思考中。 |
+| `think` | 用 Skill 工具執行所選框架 | 查得到（只記錄） | 載入紀錄。留言以 `【套框架】` 開頭時，檢查點閘門查載入過框架 skill。 |
+| `think` | 整合、定出核心洞察、最多三項行動 | 靠主控看 | 只在思考中。 |
+| `jtbd` | 找核心工作、分三個面向、建工作地圖、算機會分數、看競爭、提策略行動（六步） | 靠主控看 | 只在思考中。載入由檢查點閘門在留言時查（`【套框架】`）。 |
+| `blue-ocean` | 畫策略畫布、ERRC、三層非顧客、六路徑、BOI 驗證（五步） | 靠主控看 | 只在思考中。載入由檢查點閘門在留言時查（`【套框架】`）。 |
+| `bmc` | MAP、RANK、TEST、LEARN、ITERATE（五步） | 靠主控看 | 只在思考中。載入由檢查點閘門在留言時查（`【套框架】`）。 |
+| `domain-modeling` | 用術語表挑戰用詞 | 靠主控看 | 查不到。 |
+| `domain-modeling` | 釐清模糊用語 | 靠主控看 | 查不到。 |
+| `domain-modeling` | 用具體情境壓測關係 | 靠主控看 | 查不到。 |
+| `domain-modeling` | 對照程式碼找矛盾 | 靠主控看 | 查不到。 |
+| `domain-modeling` | 用詞定案時立刻更新 `GLOSSARY.md` | 查得到（擋下） | commit 前檢查：改 `GLOSSARY.md` 或 ADR 前必須載入 `domain-modeling`。只查載入，內容靠主控看。 |
+| `domain-modeling` | 三個條件都成立才提 ADR | 靠主控看 | 查不到。 |
+| `diagnosing-bugs` | 建立緊的回饋迴路 | 靠主控看 | 完成檢查表沒有涵蓋 `diagnosing-bugs`。 |
+| `diagnosing-bugs` | 重現並縮到最小 | 靠主控看 | 同上。 |
+| `diagnosing-bugs` | 列出可證偽的假設 | 靠主控看 | 同上。 |
+| `diagnosing-bugs` | 用除錯器或帶標籤的 log 探測 | 靠主控看 | 同上。 |
+| `diagnosing-bugs` | 先寫迴歸測試再修 | 靠主控看 | `tool-run` 有測試的紀錄，但沒有檢查表使用它。 |
+| `diagnosing-bugs` | 清理並確認原問題消失 | 靠主控看 | 同上。 |
+| `prototype` | 選分支（邏輯或畫面） | 靠主控看 | 完成檢查表沒有涵蓋 `prototype`。 |
+| `prototype` | 標明是拋棄式程式 | 靠主控看 | 同上。 |
+| `prototype` | 一個指令就能跑 | 靠主控看 | 同上。 |
+| `prototype` | 預設不存資料 | 靠主控看 | 同上。 |
+| `prototype` | 不修飾 | 靠主控看 | 同上。 |
+| `prototype` | 每次動作都顯示完整狀態 | 靠主控看 | 同上。 |
+| `prototype` | 收尾：決定回寫程式、原型放拋棄分支、答案留在票上 | 靠主控看 | 同上。 |
+| `writing-for-agents` | 用 context pointer 寫觸發條件 | 靠主控看 | 查不到。 |
+| `writing-for-agents` | 權衡 context load 與 cognitive load | 靠主控看 | 查不到。 |
+| `writing-for-agents` | 決定資訊階層 | 靠主控看 | 查不到。 |
+| `writing-for-agents` | 每個步驟寫完成標準 | 靠主控看 | 查不到。 |
+| `writing-for-agents` | 決定是否拆檔 | 靠主控看 | 查不到。 |
+| `writing-for-agents` | 用 leading word、用正面寫法 | 靠主控看 | 查不到。 |
+| `writing-for-agents` | 修剪重複與無效句，編輯文件 | 查得到（擋下） | commit 前檢查：改 `AGENTS.md` 前必須載入 `writing-for-agents`。只查載入。 |
+| `diagram-design` | 第一次使用時查風格指南是否為預設 | 靠主控看 | 間接：手冊的圖查品牌設定檔的顏色（至少 3 種）。有沒有讀設定檔查不到。 |
+| `diagram-design` | 選語意模式與視覺類型 | 靠主控看 | 只在思考中。 |
+| `diagram-design` | 繪圖前用一則短訊息說明 | 靠主控看 | 查不到。 |
+| `diagram-design` | 複製最近的範本並寫成單一 `.html` | 查得到（擋下） | 報告必須寫出來源檔，檔案必須存在。 |
+| `diagram-design` | 轉預覽 PNG 並看圖，跑幾何檢查 | 查得到（擋下） | `verify_geometry.py` 必須執行過，最後一次沒有問題。看圖與重畫靠主控看。 |
+| `diagram-design` | 跑品味檢查清單 | 查得到（擋下） | `self_check.py` 必須執行過，最後一次沒有問題。逐項勾選靠主控看。 |
+| `diagram-design` | 匯出 SVG、PNG 或 PDF | 查得到（擋下） | 報告必須寫出匯出檔，檔案必須存在。 |
+| `backoffice-ui` | 載入 `impeccable` 並跑 context 指令 | 查得到（只記錄） | 載入紀錄。指令不記錄。 |
+| `backoffice-ui` | 判定頁面類型並讀 page-types | 靠主控看 | 查不到。 |
+| `backoffice-ui` | 列出區塊、判定關聯度、選容器 | 靠主控看 | 查不到。 |
+| `backoffice-ui` | 套用核心規則並寫出改動清單 | 靠主控看 | 查不到。 |
+| `backoffice-ui` | 改之前跑 detect 記基準 | 靠主控看 | 指令不記錄。 |
+| `backoffice-ui` | 修改程式 | 查得到（擋下） | commit 前檢查：改畫面檔（`src/app`、`src/components`）前必須載入 `backoffice-ui`。 |
+| `backoffice-ui` | 跑 lint 與結構守門測試 | 查得到（只記錄） | 被指派 `implement` 時，測試必須通過。lint 不記錄。 |
+| `backoffice-ui` | 回答 checklist 的適用條目 | 靠主控看 | 查不到。 |
+| `backoffice-ui` | 再跑 detect 並與基準比較 | 靠主控看 | 指令不記錄。 |
+| `backoffice-ui` | 主控要求時跑 critique 等子指令 | 靠主控看 | 查不到。 |
+| `impeccable` | 每個對話跑一次 context 指令 | 靠主控看 | 指令不記錄。 |
+| `impeccable` | 載入該請求的 playbook 並先看現有畫面 | 靠主控看 | 查不到。 |
+| `impeccable` | 改 UI 前讀 craft-floor | 靠主控看 | 讀檔記載入紀錄，但不查是哪一份 reference。 |
+| `impeccable` | 依路由載入對應 reference | 靠主控看 | 同上。 |
+| `impeccable` | 被要求時跑 pin、hooks、doctor | 靠主控看 | 指令不記錄。改 `DESIGN.md` 或 `PRODUCT.md` 前必須載入 `impeccable`（commit 前檢查）。 |
+| `eli5` | 產出一份大圖少字的 HTML 說明 | 靠主控看 | 圖用到時，檢查點閘門要求載入 `diagram-design`。說明是否淺白靠主控看。 |
+
+限制：
+
+- 測試的結果依 Claude Code 的事件判斷。指令結束碼不是 0 時，事件是 PostToolUseFailure，記為失敗。結束碼是 0 時，輸出有 vitest 或 `node --test` 的失敗摘要也記為失敗。其餘記為通過。測試指令後面接 `|| true` 又沒有失敗摘要時，會被記為通過。
+- 認得的測試指令是 `npm test`、`npm run test:*`、`npm run verify`、`vitest`、`node --test`、`verify.sh` 與 `pg-test.sh`，前面可以有環境變數與 `scripts/heavy.sh <標籤>`。別的寫法查不到，會被當成沒有執行。
+- 先失敗後通過只看測試執行的順序，看不出失敗的測試是不是新寫的那一個。
+- 表裡三個框架 skill（`jtbd`、`blue-ocean`、`bmc`）的步驟合成一列。
+- 「查得到」與「靠主控看」的數量隨 skill 與 SKILL.md 改版變動。新增或改版時更新這張表，`implement-steps-454.test.mjs` 檢查表有涵蓋對照表中所有執行者含工作對話或子代理的 skill。
 
 ### 指派紀錄與綁定
 
@@ -171,6 +306,20 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 開 PR 前，必須載入 `pr`。
 - 圖的來源檔或匯出檔（對照表 `protectedFiles` 中由 `diagram-design` 負責的樣式）被 Edit 或 Write 修改前，必須載入 `diagram-design`。成品或解釋內容用到圖，必須用 `diagram-design`。`eli5` 與它互補。
 - 載入以發出者自己為準，子代理不能借主控的載入。`enforce` 是 `false` 時只記錄。
+
+### 合併前的 CI 檢查（#453）
+
+這個 repo 的規則是「CI 全過且能合併才合併」。檢查點閘門在合併 PR 之前，用 `gh pr checks` 查這個 PR 的檢查狀態。審查由 CI 執行，所以這一步同時確保審查做過。
+
+- 檢查的操作：`gh pr merge`，以及 `gh api` 對 `repos/<o>/<r>/pulls/<n>/merge` 的 PUT。一個指令含多個操作時，合併的那一個同樣被檢查。
+- 判斷用 `gh pr checks --json` 的 `bucket` 欄位。`fail` 與 `cancel` 算失敗，`pending` 算還在跑或排隊，全部擋下，訊息列出檢查名稱。`pass` 與 `skipping` 算通過。沒有任何檢查時算完成。
+- 2026-12-03 的真實情況：測試、靜態檢查與映像檔建置都通過，只有彙總工作 `check` 在佇列裡排隊。這種狀態被擋下。
+- 查不到時放行：沒有網路、`gh` 出錯、輸出不是預期的 JSON、逾時。判斷紀錄的原因是 `ci-unknown`，動作是 `note`。`gh` 逾時是 6 秒（環境變數 `SKILL_FLOW_MERGE_TIMEOUT_MS` 可改），小於 hook 的 10 秒上限，所以逾時仍留得下紀錄。只有合併指令才呼叫 `gh`，一般的 Bash 指令不受影響。
+- `gh pr merge --auto` 與一般合併用同一套判斷。`dev` 的分支保護只把 `skill-flow-protected-files` 設成必要檢查，自動合併在它通過後就合併，不等測試、`check`、`ai-review`。所以檢查還沒全部完成或有失敗時擋下，訊息說明要等 CI 全部跑完再合併。`--disable-auto` 不算合併。
+- 使用者在提示寫 `[skip-flow]` 時，放行下一個被擋下的操作，用法同其他檢查點。
+- 每一次判斷留一筆紀錄（`type` 是 `checkpoint`，`checkpoint` 是 `merge`）。`reason` 是 `ci-incomplete`（`block`）、`ci-complete`（`allow`）、`ci-unknown`（`note`）。`npm run skill-flow:gate-stats` 算得到。紀錄不含指令全文與檢查名稱。
+- 限制：在本機合併再直接推送到 `dev` 的做法不經過這個檢查，因為閘門只看 `gh` 的合併指令。分支保護是 GitHub 的設定，不在這個閘門的範圍。
+- `enforce` 維持 `true`。
 
 ### 閘門在真實工作方式下的判斷（#372）
 
