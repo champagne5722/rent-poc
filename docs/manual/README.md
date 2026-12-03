@@ -16,6 +16,6 @@
 
 * [一份合約從開始到結束](overview/lifecycle.md)
 * [名詞表](reference/terms.md)
-* 聯絡客服
+* [聯絡客服](reference/contact.md)
 
-找不到答案時，聯絡平台客服。
+找不到答案時，聯絡平台客服，方式見[聯絡客服](reference/contact.md)。
