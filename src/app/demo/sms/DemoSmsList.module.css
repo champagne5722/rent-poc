@@ -1,0 +1,9 @@
+/* demo 簡訊紀錄頁的外框。間距引用 DESIGN.md 的 CSS 變數。 */
+.page {
+  padding: var(--space-xl);
+}
+
+.body {
+  white-space: pre-wrap;
+  margin: 0;
+}
