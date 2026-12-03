@@ -18,7 +18,7 @@
 
 import type { StatutoryCaseKind } from '../cases';
 import type { SignerVerifyMethod } from '../signing-module/verification';
-import type { SignerRole } from '../types';
+import type { ContractSignerRole } from '../types';
 import type {
   PractitionerEntitySource,
   PractitionerRequirement,
@@ -45,7 +45,7 @@ export const SIGNATURE_RULES_VERSION = 3;
 export const SUPPORTED_RULE_VERSIONS: readonly number[] = [1, 2, 3];
 
 interface SeatTemplate {
-  role: SignerRole;
+  role: ContractSignerRole;
   /**
    * 這個席位的驗證方式覆寫。沒有預設值：驗證方式的來源是簽署模組的簽署人驗證設定（ADR-0098）。
    * 第一版沒有任何席位覆寫。
@@ -239,7 +239,7 @@ export interface FoundSeatRule {
   /** rule_id 的最後一段：角色，或覆蓋過的席位名（經紀人席位是 broker）。 */
   seatName: string;
   /** 該列這個席位的角色。 */
-  role: SignerRole;
+  role: ContractSignerRole;
   /** 該席位在列內的順序，從 0 起算。經紀人席位排在列之後，回傳 null。 */
   index: number | null;
 }

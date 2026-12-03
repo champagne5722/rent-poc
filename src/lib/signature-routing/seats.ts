@@ -3,7 +3,7 @@
 
 import { PRACTITIONER_TITLE, practitionerTitle, signerRoleTitle, type ContractType } from '../labels';
 import { signatureBlockLayout } from '../pdf-layout';
-import type { SignerRole } from '../types';
+import type { ContractSignerRole } from '../types';
 import { routingFactsOf } from './facts';
 import type { MergedSeats } from './sequence';
 import { routeSignatures } from './route';
@@ -13,7 +13,7 @@ import type { SignaturePlan } from './types';
 export interface SeatView {
   /** 規則列的 rule_id，也是簽署區域 `slot` 的值。 */
   ruleId: string;
-  role: SignerRole;
+  role: ContractSignerRole;
   /** 簡稱，餵簽署進度的點：出租人、承租人、執業人員（租賃住宅管理人員）。用法定稱謂（MIL-232）。 */
   label: string;
   /** 完整稱謂，用在序列說明與進度。當事人席位與 `label` 相同，都是法定稱謂（MIL-232）。 */

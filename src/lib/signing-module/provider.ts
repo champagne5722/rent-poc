@@ -6,13 +6,15 @@ export type { CreateTaskOptions, SignerVerifyMethod, VerifyOccasion } from './ve
 // 簽署模組與簽署服務商之間的 seam（ADR-0010）。adapter 只翻譯服務商 API，不含領域邏輯。
 
 // 簽署標的的種類（ADR-0010 決議 2、ADR-0051 決議 1）。每種對到一個訂閱者，模組不依種類分支。
-// 後三種是 E 線的文件，識別字與簽章分流規則表的文件類型相同（signature-routing 的 DOCUMENT_TYPES）。
+// 中間三種是 E 線的文件，識別字與簽章分流規則表的文件類型相同（signature-routing 的 DOCUMENT_TYPES）。
 // 新增一種標的：加進這裡、提供訂閱者、在 index.ts 註冊。
 export const SIGNING_SUBJECT_TYPES = [
   'contract',
   'handover_certificate',
   'deposit_settlement',
   'deposit_refund_certificate',
+  // 共有人同意書的簽署要求（#536）。簽署人角色是 co_owner，每個任務一位簽署人。
+  'co_owner_consent',
 ] as const;
 export type SigningSubjectType = (typeof SIGNING_SUBJECT_TYPES)[number];
 

@@ -87,7 +87,7 @@ describe('通知相關的表', () => {
   it('outbox 接受 send_email，仍擋未知動作，舊動作不受影響', async () => {
     const insert = (action: string) =>
       inOrg(orgA, (tx) =>
-        tx.query(`INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id) VALUES ($1, $2, $3, 'x', $4)`, [newUlid(), orgA, action, newUlid()]),
+        tx.query(`INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id) VALUES ($1, $2, $3, 'contract', $4)`, [newUlid(), orgA, action, newUlid()]),
       );
     await insert('send_email');
     await insert('void_sign_task');

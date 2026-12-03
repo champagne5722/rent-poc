@@ -846,7 +846,7 @@ describe('N 位簽署人經 seam 走完', () => {
   const PARTY_B: Signer = { role: 'party_b', name: '王租客', email: 'tenant@example.com', signatureFields: [] };
   const PRACTITIONER: Signer = { role: 'practitioner', name: '陳管理', email: 'manager@example.com', signatureFields: [] };
   const PARTY_A: Signer = { role: 'party_a', name: '林房東', email: 'landlord@example.com', signatureFields: [] };
-  const STATUS_OF = { party_b: 'awaiting_tenant', practitioner: 'awaiting_practitioner', party_a: 'awaiting_landlord' };
+  const STATUS_OF: Record<string, string> = { party_b: 'awaiting_tenant', practitioner: 'awaiting_practitioner', party_a: 'awaiting_landlord' };
 
   // 只用 webhook 推進，與真實路徑相同。任務編號固定，webhook 才對得到。
   const webhookProvider = (): SigningProvider => ({

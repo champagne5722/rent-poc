@@ -56,6 +56,7 @@ const BOX_CLASS: Record<SignerRole, string> = {
   party_a: styles.boxPartyA,
   party_b: styles.boxPartyB,
   practitioner: '',
+  co_owner: '',
 };
 
 const RENDER_WIDTH = 680;
