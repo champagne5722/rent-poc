@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestAccount } from '../auth/test-accounts';
 import { completeLogin, requestLoginCode, resolveRequestContext } from '../auth/login-flow';
 import { useTxDriver as installTxDriver, withTx } from '../pg/database';
 import { pgDriver } from '../pg/drivers';
@@ -31,6 +32,7 @@ describe.skipIf(!adminUrl)('組織與成員：真實 PostgreSQL 的併發', () =
   async function login(email: string) {
     clock += 120_000;
     const deps = { now: now(), secret: 'test-secret', mailer, env: {} };
+    await createTestAccount(email, deps);
     await requestLoginCode(email, deps);
     const code = mailer.sent.at(-1)!.text.match(/\d{6}/)![0];
     const result = await completeLogin(email, code, deps);

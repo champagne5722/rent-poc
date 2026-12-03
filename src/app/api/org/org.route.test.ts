@@ -6,6 +6,7 @@ import { createMockMailer, type MockMailer } from '@/lib/mailer/mock-mailer';
 import { actAsContext, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
 import { POST as identityRoute } from '../auth/identity/route';
 import { GET as identitiesRoute } from '../auth/identities/route';
+import { createTestAccount } from '@/lib/auth/test-accounts';
 import { POST as otpRoute } from '../auth/otp/route';
 import { POST as verifyRoute } from '../auth/verify/route';
 import { POST as ownerOnboarding } from '../onboarding/owner/route';
@@ -65,6 +66,7 @@ async function login(email: string) {
   // 每次登入往後走 2 分鐘，避開每分鐘 1 次的限制
   tick += 1;
   vi.useFakeTimers({ now: Date.now() + tick * 120_000, toFake: ['Date'] });
+  await createTestAccount(email, { now: new Date(), env: { PLATFORM_OPERATOR_EMAILS: 'ops@example.com' } });
   expect((await call(otpRoute, 'POST', '/api/auth/otp', { email })).status).toBe(200);
   const code = mailer.sent.at(-1)!.text.match(/\d{6}/)![0];
   const res = await call(verifyRoute, 'POST', '/api/auth/verify', { email, code });

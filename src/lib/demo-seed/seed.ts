@@ -1,4 +1,4 @@
-import { listIdentityOptions, provisionAccount, type Account } from '../auth/account-service';
+import { createAccount, listIdentityOptions, provisionAccount, type Account } from '../auth/account-service';
 import { PLATFORM_OPERATOR_EMAILS_ENV, PLATFORM_ORG_ID } from '../auth/config';
 import { normalizeEmail } from '../auth/email';
 import { logout } from '../auth/login-flow';
@@ -196,7 +196,7 @@ export interface DemoSeedStep {
 
 interface Context {
   now: Date;
-  /** 帳號第一次建立時，provisionAccount 依這份環境補成員資格。 */
+  /** 營運者帳號第一次建立時，provisionAccount 依這份環境補成員資格。其他帳號不讀它。 */
   env: Readonly<Record<string, string | undefined>>;
 }
 
@@ -210,7 +210,13 @@ export interface DemoSeedDeps {
   mailer?: Mailer;
 }
 
+/** 明確建立帳號（#424），已存在時沿用。這些帳號沒有環境變數指定的成員資格，成員資格由後面的步驟建立。 */
 function ensureAccount(email: string, ctx: Context): Promise<Account> {
+  return withTx({ kind: 'control' }, async (tx) => (await createAccount(tx, { email, now: ctx.now })).account);
+}
+
+/** 平台營運者的帳號：成員資格仍由環境變數決定，由 #400、#414 處理。 */
+function ensureOperatorAccount(email: string, ctx: Context): Promise<Account> {
   return withTx({ kind: 'control' }, (tx) => provisionAccount(tx, { email, now: ctx.now, env: ctx.env }));
 }
 
@@ -534,7 +540,7 @@ export async function runDemoSeed(emails: DemoSeedEmails, deps: DemoSeedDeps): P
   steps.push({ step: '承租人的帳號', result: tenantExisted ? 'exists' : 'created' });
 
   const operatorExisted = await partyExists(emails.operator);
-  const operator = await ensureAccount(emails.operator, operatorCtx);
+  const operator = await ensureOperatorAccount(emails.operator, operatorCtx);
   steps.push({ step: '平台營運者的帳號', result: operatorExisted ? 'exists' : 'created' });
 
   // 營運者帳號建好後，示範物件才能走完核對流程
