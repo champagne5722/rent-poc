@@ -23,12 +23,31 @@ export const EQUIPMENT_OPTIONS = [
   '瓦斯爐',
 ] as const;
 
-// 設備詞彙庫的一筆項目：房東層的設備字典，平台預設與自訂項目差在 is_custom
+// 動產類別的性質（#508，規格 #461）：實體或服務。建立後不得改。服務不計入動產的數量。
+export const MOVABLE_CATEGORY_NATURES = ['physical', 'service'] as const;
+export type MovableCategoryNature = (typeof MOVABLE_CATEGORY_NATURES)[number];
+
+// 動產類別：動產的上層分類，平台預設六個，組織能新增自己的。不得刪除，只能停用。
+export interface MovableCategory {
+  id: string; // ULID
+  name: string;
+  nature: MovableCategoryNature;
+  is_custom: boolean;
+  is_disabled: boolean;
+  created_at: string;
+}
+
+// 設備詞彙庫的一筆項目（動產的「種類」）：組織層級的字典，平台預設與自訂項目差在 is_custom。
+// 每個種類屬於一個類別（#508）。停用的種類，或停用類別底下的種類，新登記時不出現。
 export interface EquipmentVocabularyItem {
   id: string; // ULID（ADR-0012 決議 9）
   name: string;
   is_custom: boolean;
   created_at: string;
+  category_id: string;
+  category_name: string;
+  category_nature: MovableCategoryNature;
+  is_disabled: boolean;
 }
 
 // 設備清單的一列：詞彙庫項目＋數量（quantity 為 >= 1 的整數）。

@@ -141,12 +141,19 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
     setVocabulary(json.data ?? []);
   }, []);
 
-  // 新增自訂項目：成功後刷新詞彙庫，讓其他物件也選得到
+  // 新增自訂項目：成功後刷新詞彙庫，讓其他物件也選得到。
+  // 種類必須屬於一個類別（#508）。這個表單沒有類別欄位，一律放進預設的「其他」，類別選擇由動產登記畫面提供。
   const addCustomEquipment = async (name: string) => {
+    const catalog = await (await fetch('/api/equipment-vocabulary')).json();
+    const fallback = (catalog.categories ?? []).find((c: { name: string; is_custom: boolean }) => c.name === '其他' && !c.is_custom);
+    if (!fallback) {
+      message.error('新增設備項目失敗');
+      return false;
+    }
     const res = await fetch('/api/equipment-vocabulary', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, category_id: fallback.id }),
     });
     if (!res.ok) {
       message.error((await res.json()).error ?? '新增設備項目失敗');
