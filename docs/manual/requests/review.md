@@ -53,6 +53,7 @@
 
 ## 哪些情境會用到這一頁
 
+- [委託代管業者出租房子](../owner/managed.md)
 - [接受屋主的委託](../business/mandate.md)
 - [向屋主包租房子](../business/master-lease.md)
 - [替屋主建立代辦申請](../business/proxy.md)

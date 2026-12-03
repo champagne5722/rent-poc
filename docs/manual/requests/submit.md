@@ -60,7 +60,8 @@
 
 ## 哪些情境會用到這一頁
 
+- [出租共有的房子](../owner/co-owned.md)
 - [委託代管業者出租房子](../owner/managed.md)
-- 把房子租給包租業者
+- [把房子租給包租業者](../owner/master-lease.md)
 
 找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。

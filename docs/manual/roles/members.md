@@ -93,6 +93,9 @@
 
 ## 哪些情境會用到這一頁
 
-- 設定組織、成員與證書
+- [設定組織、成員與證書](../business/start.md)
+- [在平台登錄房子](../owner/start.md)
+- [自己出租房子](../owner/self-managed.md)
+- [處理出租後的點交、修繕與退租](../owner/after-letting.md)
 
 找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。

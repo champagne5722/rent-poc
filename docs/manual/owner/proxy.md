@@ -12,7 +12,7 @@ description: "你不上線時，由業者建立申請，你用連結確認一次
 
 * 一位替你建立代辦申請的業者。申請從業者開始，你不能自己發起。
 * 業者在系統外交給你的確認連結。連結 7 天有效，平台不寄信。
-* 房子有[共有人](../reference/terms.md)時，[送簽](../reference/terms.md)前必須備齊[共有人同意書](../reference/terms.md)。做法見[出租共有的房子](co-owned.md)。
+* 房子有[共有人](../reference/terms.md)時，[送簽](../reference/terms.md)前必須備齊[共有人同意書](../reference/terms.md)。規則見[共有物件與共有人同意書](../property/co-ownership.md)。
 
 ## 路線圖
 
@@ -24,7 +24,7 @@ description: "你不上線時，由業者建立申請，你用連結確認一次
 {% step %}
 ### 確認代辦申請
 
-使用「確認代辦申請」，開啟業者交給你的[確認連結](../reference/terms.md)，不必登入。讀完個資告知與申請內容，再確認。你也能否認，連結隨即失效。
+使用[確認代辦申請](../requests/proxy-confirm.md)，開啟業者交給你的[確認連結](../reference/terms.md)，不必登入。讀完個資告知與申請內容，再確認。你也能否認，連結隨即失效。
 
 委託管理申請要另外填你的戶籍地址、通訊地址與聯絡電話。業者不能代填。
 

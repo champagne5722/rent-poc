@@ -10,7 +10,7 @@ description: "把房子交給代管業者出租與管理。"
 
 ## 開始前
 
-* 一個通過[核對](../reference/terms.md)的[物件](../reference/terms.md)。沒有時，見[在平台登錄房子](start.md)。
+* 一個通過[核對](../reference/terms.md)的[物件](../reference/terms.md)。沒有時，見[在平台登錄房子](start.md)。登錄的做法見[登錄物件](../property/register.md)。
 * 物件底下的[租賃單位](../reference/terms.md)。沒有時，見[切分租賃單位](../property/units.md)。
 * 一份代管業者給你的申請連結，連結 7 天有效。申請從業者開始，你不能自己發起。沒有連結時，請業者在系統外交給你，交的時間不固定。
 * 房子有[共有人](../reference/terms.md)時，[送簽](../reference/terms.md)前必須備齊[共有人同意書](../reference/terms.md)。做法見[出租共有的房子](co-owned.md)。
@@ -29,7 +29,7 @@ description: "把房子交給代管業者出租與管理。"
 {% step %}
 ### 開連結並送出申請
 
-進入「申請」，使用「送出委託管理或住宅包租申請」。用業者給你的連結送出申請。
+進入「申請」，使用[送出委託管理或住宅包租申請](../requests/submit.md)。用業者給你的連結送出申請。
 
 業者的回覆期限見[接受或不接受申請](../requests/review.md)。業者接受時，你會收到站內通知「申請已接受」，看法見[查看通知](../modules/notifications.md)。不接受時，通知是「申請未接受」。業者擬好合約時，你會收到「請填寫委託人資料」。業者接受前，你能收回申請。
 {% endstep %}
@@ -59,7 +59,7 @@ description: "把房子交給代管業者出租與管理。"
 {% step %}
 ### 簽署委託管理合約
 
-你會收到點點簽的簽署通知。開啟通知中的連結，在點點簽的頁面簽署。做法見[線上簽署](../nodes/signing-online.md)。順序是你、[專任管理人員](../reference/terms.md)、業者。
+你會收到點點簽的簽署通知。開啟通知中的連結，在點點簽的頁面簽署。做法見[線上簽署](../nodes/signing-online.md)。順序是你、[專任管理人員](../reference/terms.md)、業者。業者選紙本簽署時，你在紙本上簽章，再用業者交給你的確認連結確認。做法見[紙本簽署](../nodes/signing-paper.md)。
 
 專任管理人員與業者簽署的時間不固定。這時你能進入[資產總覽](../modules/asset-overview.md)，在「合約」欄查看合約的狀態。全部簽完，委託管理合約生效。之後業者擬租賃合約並送簽，承租人先簽，時間不固定。
 {% endstep %}

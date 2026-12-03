@@ -47,9 +47,9 @@ description: "分辨自己出租、找代管與找包租，看誰跟誰簽約。
 ## 相關文章
 
 * [在平台登錄房子](../owner/start.md)
-* 自己出租房子
+* [自己出租房子](../owner/self-managed.md)
 * [委託代管業者出租房子](../owner/managed.md)
-* 把房子租給包租業者
+* [把房子租給包租業者](../owner/master-lease.md)
 * [一份合約從開始到結束](lifecycle.md)
 * [名詞表](../reference/terms.md)
 * [聯絡客服](../reference/contact.md)

@@ -13,7 +13,7 @@ description: "屋主不上線時，由你建立代辦申請，屋主用連結確
 * 組織已完成[業別](../reference/terms.md)、成員、[專任管理人員](../reference/terms.md)與證書的設定。沒有時，見[設定組織、成員與證書](start.md)。
 * 你的角色是管理員或業務人員。唯讀成員只能看進度。
 * 屋主的姓名、房子的地址與建號，以及一份第二類[謄本](../reference/terms.md)的檔案。
-* 房子有[共有人](../reference/terms.md)時，[共有人同意書](../reference/terms.md)只有屋主能上傳。代辦申請的屋主沒有帳號，這種物件請屋主自己送出申請。
+* 房子有[共有人](../reference/terms.md)時，[共有人同意書](../reference/terms.md)只有屋主能上傳。代辦申請的屋主沒有帳號，這種物件請屋主自己送出申請。規則見[共有物件與共有人同意書](../property/co-ownership.md)。
 
 ## 路線圖
 
