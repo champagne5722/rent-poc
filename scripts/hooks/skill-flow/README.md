@@ -112,7 +112,7 @@
 | `load-recorder.mjs`（#302） | PostToolUse（Read、Skill） | 工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫一筆載入紀錄。 |
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
 | `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。涵蓋的 skill 見下方。 |
-| `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR，以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
+| `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR、合併 PR 前的 CI（#453，函式在 `merge-check.mjs`），以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
 | `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `issueCreateOwners` 其中一個 skill，主控自己改程式碼時擋下。 |
 | `protected-gate.mjs`（#310） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。 |
 | `tool-run-recorder.mjs`（#384） | PostToolUse（Bash） | 工人用 python 執行 `self_check.py` 或 `verify_geometry.py` 時，寫一筆 `tool-run` 紀錄（檢查種類、檢查的 HTML、結果）。完成檢查用它判斷工人有沒有執行 `diagram-design` 的檢查。 |
@@ -171,6 +171,20 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 開 PR 前，必須載入 `pr`。
 - 圖的來源檔或匯出檔（對照表 `protectedFiles` 中由 `diagram-design` 負責的樣式）被 Edit 或 Write 修改前，必須載入 `diagram-design`。成品或解釋內容用到圖，必須用 `diagram-design`。`eli5` 與它互補。
 - 載入以發出者自己為準，子代理不能借主控的載入。`enforce` 是 `false` 時只記錄。
+
+### 合併前的 CI 檢查（#453）
+
+這個 repo 的規則是「CI 全過且能合併才合併」。檢查點閘門在合併 PR 之前，用 `gh pr checks` 查這個 PR 的檢查狀態。審查由 CI 執行，所以這一步同時確保審查做過。
+
+- 檢查的操作：`gh pr merge`，以及 `gh api` 對 `repos/<o>/<r>/pulls/<n>/merge` 的 PUT。一個指令含多個操作時，合併的那一個同樣被檢查。
+- 判斷用 `gh pr checks --json` 的 `bucket` 欄位。`fail` 與 `cancel` 算失敗，`pending` 算還在跑或排隊，全部擋下，訊息列出檢查名稱。`pass` 與 `skipping` 算通過。沒有任何檢查時算完成。
+- 2026-12-03 的真實情況：測試、靜態檢查與映像檔建置都通過，只有彙總工作 `check` 在佇列裡排隊。這種狀態被擋下。
+- 查不到時放行：沒有網路、`gh` 出錯、輸出不是預期的 JSON、逾時。判斷紀錄的原因是 `ci-unknown`，動作是 `note`。`gh` 逾時是 6 秒（環境變數 `SKILL_FLOW_MERGE_TIMEOUT_MS` 可改），小於 hook 的 10 秒上限，所以逾時仍留得下紀錄。只有合併指令才呼叫 `gh`，一般的 Bash 指令不受影響。
+- `gh pr merge --auto` 與一般合併用同一套判斷。`dev` 的分支保護只把 `skill-flow-protected-files` 設成必要檢查，自動合併在它通過後就合併，不等測試、`check`、`ai-review`。所以檢查還沒全部完成或有失敗時擋下，訊息說明要等 CI 全部跑完再合併。`--disable-auto` 不算合併。
+- 使用者在提示寫 `[skip-flow]` 時，放行下一個被擋下的操作，用法同其他檢查點。
+- 每一次判斷留一筆紀錄（`type` 是 `checkpoint`，`checkpoint` 是 `merge`）。`reason` 是 `ci-incomplete`（`block`）、`ci-complete`（`allow`）、`ci-unknown`（`note`）。`npm run skill-flow:gate-stats` 算得到。紀錄不含指令全文與檢查名稱。
+- 限制：在本機合併再直接推送到 `dev` 的做法不經過這個檢查，因為閘門只看 `gh` 的合併指令。分支保護是 GitHub 的設定，不在這個閘門的範圍。
+- `enforce` 維持 `true`。
 
 ### 閘門在真實工作方式下的判斷（#372）
 
