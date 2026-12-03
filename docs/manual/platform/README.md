@@ -23,13 +23,13 @@ description: "平台的模組分成四組，一個物件依序經過租賃業務
    * [建立代辦申請](../requests/proxy-create.md)
    * [確認代辦申請](../requests/proxy-confirm.md)
 3. **案件**：案件列出你的全部案件與進度，從建立案件到點交、修繕、退租與結案。建立案件時同時建立合約草稿，點交、退租與結案在簽約之後。
-   * 建立案件
-   * 查看案件與進度
+   * [建立案件](../cases/create.md)
+   * [查看案件與進度](../cases/progress.md)
    * [點交與點交證明](../nodes/handover.md)
    * [修繕](../nodes/repair.md)
    * [退租、結算與結案](../nodes/move-out-settlement.md)
 4. **合約**：擬約、審閱與簽署都在這裡完成。
-   * 建立合約與審閱期
+   * [建立合約與審閱期](../contracts/drafting.md)
    * [線上簽署](../nodes/signing-online.md)
    * [紙本簽署](../nodes/signing-paper.md)
 

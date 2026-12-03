@@ -24,8 +24,8 @@ description: "代管或包租業者用平台設定組織、接屋主的委託或
 * [我的證書](../roles/practitioner.md)
 * [成員](../roles/members.md)
 * 執業主體
-* 建立案件
-* 查看案件與進度
+* [建立案件](../cases/create.md)
+* [查看案件與進度](../cases/progress.md)
 
 ## 相關文章
 

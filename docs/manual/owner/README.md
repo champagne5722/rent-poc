@@ -24,7 +24,7 @@ description: "屋主用平台登錄房子、選出租方式、簽約，並追蹤
 * [共有物件與共有人同意書](../property/co-ownership.md)
 * [維護、封存與修正建號](../property/maintain.md)
 * 資產總覽
-* 查看案件與進度
+* [查看案件與進度](../cases/progress.md)
 
 ## 相關文章
 
