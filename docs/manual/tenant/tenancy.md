@@ -83,7 +83,7 @@ description: "合約生效後，確認入住與退租的點交，租期中報修
 * 案件不在租賃中，或已結案，你不能報修。見[修繕](../nodes/repair.md)。
 * 出租人或業者一直沒有回應報修。平台只記錄，不判斷期限。你能在「修繕」分頁看記錄。
 
-各種被擋下的情況，見[被系統擋下時怎麼辦](../reference/troubleshooting.md)。找不到答案時，聯絡平台客服。
+各種被擋下的情況，見[被系統擋下時怎麼辦](../reference/troubleshooting.md)。找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。
 
 ## 下一步
 
@@ -96,4 +96,4 @@ description: "合約生效後，確認入住與退租的點交，租期中報修
 * [我是承租人](README.md)
 * [一份合約從開始到結束](../overview/lifecycle.md)
 * [名詞表](../reference/terms.md)
-* 聯絡客服
+* [聯絡客服](../reference/contact.md)
