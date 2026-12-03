@@ -16,6 +16,7 @@ import {
 } from './lib.mjs';
 import { evaluateDispatchRoles } from './dispatch-roles.mjs';
 import { recordAssignment, skillLineSummary } from './dispatch-rules.mjs';
+import { fetchTicketWithGh } from './precondition-lib.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 
 export async function main(env = process.env) {
@@ -34,7 +35,11 @@ export async function main(env = process.env) {
       return 0;
     }
     const logDir = defaultLogDir(env);
-    const result = evaluateDispatchRoles(event, map, { home: env.SKILL_FLOW_HOME || undefined, logDir });
+    const result = evaluateDispatchRoles(event, map, {
+      home: env.SKILL_FLOW_HOME || undefined,
+      logDir,
+      fetchTicket: (repo, n) => fetchTicketWithGh(repo, n, env),
+    });
     // 判斷紀錄多存 skill 行的摘要（#389）。不存指令的其他內容。
     const lineInfo = skillLineSummary(event.tool_input?.prompt);
     if (result.action !== 'allow') {
@@ -53,6 +58,17 @@ export async function main(env = process.env) {
         skill: result.parsed.skills[0],
         reason: 'skill-ok',
         action: 'allow',
+        source: result.source,
+        ...lineInfo,
+      });
+    }
+    // 前置檢查放行或查不到時，也留一筆判斷紀錄（#574）
+    if (result.precondition) {
+      appendRecord(decisionLogPath(logDir, event.session_id), {
+        ...baseRecord('dispatch', event),
+        skill: result.precondition.skill,
+        reason: result.precondition.reason,
+        action: result.precondition.action,
         source: result.source,
         ...lineInfo,
       });
