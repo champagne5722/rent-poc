@@ -142,12 +142,21 @@ export interface DefinerOnlyTable {
 }
 
 /**
- * 一個模組在滲透測試清單的登記。七個欄位都可省略，模組只填自己有的部分。
+ * org 表中 app_rw 沒有任何直接權限的表（#537）：RLS 照常（ENABLE、FORCE、org_isolation），但讀寫只經定義者函式。
+ * 這類表不登記 `orgTables`：通用探測要以 app_rw 寫入再讀回，這裡做不到。改由「app_rw 沒有任何權限」的檢查把關，
+ * 列的跨組織隔離由登記的模組自己的行為測試驗證。
+ */
+export type OrgDefinerOnlyTable = DefinerOnlyTable;
+
+/**
+ * 一個模組在滲透測試清單的登記。八個欄位都可省略，模組只填自己有的部分。
  * 各欄位的規則見 `../rls-cases.ts` 對應常數上方的說明。
  */
 export interface RlsRegistration {
   /** 對應 `ORG_TABLE_CASES`。 */
   orgTables?: Record<string, OrgTableCase>;
+  /** 對應 `ORG_DEFINER_ONLY_TABLES`：org 表，但 app_rw 沒有任何直接權限。 */
+  orgDefinerOnlyTables?: Record<string, OrgDefinerOnlyTable>;
   /** 對應 `CASE_SCOPED_READS`。 */
   caseScopedReads?: Record<string, CaseScopedRead>;
   /** 對應 `REGISTRY_TABLE_CASES`。 */
