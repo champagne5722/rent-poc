@@ -50,6 +50,39 @@ export interface EquipmentVocabularyItem {
   is_disabled: boolean;
 }
 
+// 動產的使用狀態（#509，規格 #461）：只能從使用中到不再使用，不能恢復。
+export const MOVABLE_STATUSES = ['in_use', 'retired'] as const;
+export type MovableStatus = (typeof MOVABLE_STATUSES)[number];
+
+// 不再使用的原因：汰換、報廢、移出、登錄錯誤。
+export const MOVABLE_RETIRE_REASONS = ['replaced', 'scrapped', 'removed_out', 'entry_error'] as const;
+export type MovableRetireReason = (typeof MOVABLE_RETIRE_REASONS)[number];
+
+// 動產：使用者自己申報的資產，屬於登記它的組織。類別由種類決定，不存在動產上（這裡的類別欄位來自種類）。
+// 性質是服務的類別沒有數量欄位，quantity 固定是 1。日期欄位是 YYYY-MM-DD。
+export interface Movable {
+  id: string; // ULID
+  kind_id: string;
+  kind_name: string;
+  category_id: string;
+  category_name: string;
+  category_nature: MovableCategoryNature;
+  name: string | null;
+  quantity: number;
+  condition_note: string | null;
+  acquired_on: string | null;
+  location_note: string | null;
+  status: MovableStatus;
+  retired_reason: MovableRetireReason | null;
+  retired_on: string | null;
+  replaces_id: string | null;
+  split_from_id: string | null;
+  created_at: string;
+  updated_at: string;
+  created_by_party_id: string | null;
+  updated_by_party_id: string | null;
+}
+
 // 設備清單的一列：詞彙庫項目＋數量（quantity 為 >= 1 的整數）。
 // 修繕責任與備註屬合約層的設備附件，不在物件這裡（GLOSSARY.md）。
 export interface EquipmentItem {

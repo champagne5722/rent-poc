@@ -47,6 +47,29 @@ const orgTables: Record<string, OrgTableCase> = {
       return id;
     },
   },
+  // 守門觸發器擋下改編號與組織（#509），所以探測 3 的錯誤是觸發器的訊息。別的組織看不到列，UPDATE 不觸發它，探測 2 仍是 0 列。
+  'org.movables': {
+    blockedUpdateMessage: /不得修改/,
+    async seed(tx, orgId) {
+      const categoryId = newUlid();
+      await tx.query('INSERT INTO org.movable_categories (id, org_id, name, nature, is_custom) VALUES ($1, $2, $3, $4, true)', [
+        categoryId,
+        orgId,
+        '滲透測試動產類別',
+        'physical',
+      ]);
+      const kindId = newUlid();
+      await tx.query('INSERT INTO org.equipment_vocabulary (id, org_id, name, is_custom, category_id) VALUES ($1, $2, $3, true, $4)', [
+        kindId,
+        orgId,
+        '滲透測試動產種類',
+        categoryId,
+      ]);
+      const id = newUlid();
+      await tx.query('INSERT INTO org.movables (id, org_id, kind_id, name) VALUES ($1, $2, $3, $4)', [id, orgId, kindId, '滲透測試動產']);
+      return id;
+    },
+  },
 };
 
 export const propertiesRls: RlsRegistration = { orgTables };
