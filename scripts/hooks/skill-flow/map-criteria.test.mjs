@@ -140,3 +140,24 @@ test('判準（#393）：新增的判準不含題號與家目錄路徑', () => {
     assert.ok(!/\/Users\//.test(c), `${name} 含家目錄路徑`);
   }
 });
+
+test('判準（#580）：to-spec 派給工人前，定案寫在票上或票屬於地圖；沒有票也沒有地圖時由主控做', () => {
+  const c = criteria('to-spec');
+  assert.match(c, /派給工人之前/);
+  assert.match(c, /「【定案】」開頭的留言/);
+  assert.match(c, /屬於一張地圖/);
+  assert.match(c, /沒有票也沒有地圖[^\n]*主控在主對話做 `to-spec`，不派工/);
+});
+
+test('說明文件（#580）：摘要表與流程第一步卡與 to-spec 的派工判準一致，卡不超過 20 行', () => {
+  const readme = fs.readFileSync(path.join(here, 'README.md'), 'utf8');
+  const card = readme.split('<!-- first-step-card:start -->')[1].split('<!-- first-step-card:end -->')[0].trim();
+  assert.ok(card.split('\n').length <= 20);
+  const item5 = card.split('\n').find((l) => l.startsWith('5. '));
+  assert.match(item5, /「【定案】」/);
+  assert.match(item5, /主控在主對話做/);
+  const row = readme.split('\n').find((l) => l.startsWith('| 決策已定案，要派 `to-spec` 給工人'));
+  assert.ok(row, '摘要表缺這一列');
+  assert.match(row, /「【定案】」開頭的留言/);
+  assert.match(row, /主控在主對話做 `to-spec`/);
+});
