@@ -63,6 +63,12 @@
 * [修繕](nodes/repair.md)
 * [退租、結算與結案](nodes/move-out-settlement.md)
 
+## 總覽與提醒
+
+* [資產總覽](modules/asset-overview.md)
+* [工作台](modules/workbench.md)
+* [查看通知](modules/notifications.md)
+
 ## 組織與設定
 
 * [執業主體](modules/practice.md)
@@ -73,13 +79,19 @@
 
 * [承租人端：我的案件](roles/tenant.md)
 
+## 進入平台
+
+* [切換身分](modules/switch-identity.md)
+
 ## 參考
 
 * [名詞表](reference/terms.md)
 * [案件、合約與申請的狀態表](reference/status.md)
+* [通知一覽](reference/notifications.md)
 * [系統外要自己處理的事](reference/not-in-scope.md)
 * [被系統擋下時怎麼辦](reference/troubleshooting.md)
 * [個資告知與同意](nodes/notices.md)
+* [聯絡客服](reference/contact.md)
 
 ## demo 試用（上線前移除）
 
