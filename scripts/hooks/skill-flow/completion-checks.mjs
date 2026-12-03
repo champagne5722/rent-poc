@@ -87,7 +87,7 @@ export const NO_TESTABLE_RE = /沒有可測試的變更\s*[：:，,（(]?\s*\S{4
  * implement 的檢查（#454）。runs 是這個工人的執行紀錄（kind、scope、ok、ts），由舊到新。loadTimes 是各 skill 第一次載入的時間。
  * 回傳 { missing, notes }。notes 是放行但要記錄的事。
  */
-export async function checkImplement({ skills, report, source, repo, fetchIssue, fetchPr, runs, loadTimes }) {
+export async function checkImplement({ skills, report, source, repo, fetchPrState, runs, loadTimes }) {
   const missing = [];
   const notes = [];
   const tests = runs.filter((r) => r.kind === 'test');
@@ -112,11 +112,18 @@ export async function checkImplement({ skills, report, source, repo, fetchIssue,
   if (numbers.length === 0) {
     missing.push('報告沒有寫出 PR 的編號（寫成「產出物：#編號」）。用 `pr` skill 開 PR 後再回報');
   } else {
-    let found = false;
-    for (const n of numbers) if (await fetchPr(repo, n)) found = true;
-    // 查不到 PR 時，確認 gh 讀得到 GitHub。讀不到時丟出 Error，由 decide 放行。
-    if (!found && !(await fetchIssue(repo, numbers[0]))) throw new Error(`讀不到 PR #${numbers[0]}`);
-    if (!found) missing.push(`報告寫的編號 ${numbers.map((n) => `#${n}`).join('、')} 都不是 PR。開 PR 後再回報`);
+    // 每個編號的狀態是 pr、issue、missing（GitHub 上沒有這個編號）或 error（查詢本身出錯）。
+    const states = [];
+    for (const n of numbers) states.push({ n, state: await fetchPrState(repo, n) });
+    if (!states.some((x) => x.state === 'pr')) {
+      // 查詢出錯不等於沒開 PR。丟出 Error，由 decide 放行並留紀錄。
+      const failed = states.find((x) => x.state === 'error');
+      if (failed) throw new Error(`讀不到 PR #${failed.n}`);
+      const gone = states.filter((x) => x.state === 'missing').map((x) => `#${x.n}`);
+      const issues = states.filter((x) => x.state === 'issue').map((x) => `#${x.n}`);
+      if (gone.length) missing.push(`報告寫的 PR 不存在：${gone.join('、')}。確認編號後重新回報`);
+      if (issues.length) missing.push(`報告寫的編號 ${issues.join('、')} 是 issue，不是 PR。開 PR 後再回報`);
+    }
   }
   const loadedAt = loadTimes?.pr;
   if (!loadedAt) {
@@ -300,7 +307,7 @@ async function mustFetch(fn, repo, n, what) {
  * 檢查一份報告對應的產出物與必要的巢狀 skill。讀不到 GitHub 資料時丟出 Error。
  * @returns {Promise<{ ok: boolean, missing: string[] }>}
  */
-export async function checkCompletion({ skill, report, source = null, repo = DEFAULT_REPO, fetchIssue, fetchPr, fetchComments, loaded = [], toolRuns = [], loadTimes = {}, skills = [], root = process.cwd(), fileExists = fs.existsSync, readFile = (f) => fs.readFileSync(f, 'utf8') }) {
+export async function checkCompletion({ skill, report, source = null, repo = DEFAULT_REPO, fetchIssue, fetchPr, fetchPrState, fetchComments, loaded = [], toolRuns = [], loadTimes = {}, skills = [], root = process.cwd(), fileExists = fs.existsSync, readFile = (f) => fs.readFileSync(f, 'utf8') }) {
   const entry = CHECKLISTS[skill];
   if (!entry) return { ok: true, missing: [] };
   if (entry.kind === 'diagram') {
@@ -308,7 +315,7 @@ export async function checkCompletion({ skill, report, source = null, repo = DEF
     return { ok: missing.length === 0, missing };
   }
   if (entry.kind === 'implement') {
-    const r = await checkImplement({ skills: skills.length ? skills : [skill], report, source, repo, fetchIssue, fetchPr, runs: toolRuns, loadTimes });
+    const r = await checkImplement({ skills: skills.length ? skills : [skill], report, source, repo, fetchPrState, runs: toolRuns, loadTimes });
     const missing = [...checkRequired(entry.requires, loaded), ...r.missing];
     return { ok: missing.length === 0, missing, notes: r.notes };
   }
@@ -381,6 +388,21 @@ export function fetchPrWithGh(repo, number) {
     return { number: p.number, body: p.body ?? '' };
   } catch {
     return null;
+  }
+}
+
+/**
+ * 正式用的函式：查一個編號在 GitHub 上是 PR、issue、不存在（missing）還是查詢出錯（error，#454）。
+ * 只有 GitHub 回 404 才算 missing。gh 不在 PATH、沒有網路、逾時、其他錯誤一律是 error。
+ */
+export function fetchPrStateWithGh(repo, number) {
+  const r = spawnSync('gh', ['api', `repos/${repo}/issues/${number}`], { encoding: 'utf8', timeout: 15000 });
+  if (r.error) return 'error';
+  if (r.status !== 0) return /HTTP 404|Not Found/i.test(`${r.stderr ?? ''}${r.stdout ?? ''}`) ? 'missing' : 'error';
+  try {
+    return JSON.parse(r.stdout).pull_request ? 'pr' : 'issue';
+  } catch {
+    return 'error';
   }
 }
 

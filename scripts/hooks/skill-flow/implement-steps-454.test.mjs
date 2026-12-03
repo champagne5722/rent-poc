@@ -91,7 +91,7 @@ test('extractRuns：紀錄只有種類、範圍與結果，沒有指令全文與
 const T = (ok, scope = 'partial') => ({ kind: 'test', scope, ok, ts: '2026-12-03T01:00:00.000Z' });
 const PRC = (ts) => ({ kind: 'pr-create', scope: null, ok: true, ts });
 const fetchPr = async (repo, n) => (n === 500 ? { number: 500, body: '' } : null);
-const fetchIssue = async (repo, n) => ({ number: n, body: '', state: 'OPEN', labels: [], parent: null, blockedBy: [], blocking: [] });
+const fetchPrState = async (repo, n) => (n === 500 ? 'pr' : n === 502 ? 'issue' : 'missing');
 const REPORT = '完成。產出物：#500';
 const LOADED = ['tdd', 'code-review', 'pr'];
 const check = (over = {}) =>
@@ -100,8 +100,7 @@ const check = (over = {}) =>
     skills: ['implement', 'tdd', 'pr'],
     report: REPORT,
     source: 454,
-    fetchIssue,
-    fetchPr,
+    fetchPrState,
     loaded: LOADED,
     loadTimes: { pr: '2026-12-03T01:00:00.000Z' },
     toolRuns: [T(false), T(true), PRC('2026-12-03T02:00:00.000Z')],
@@ -138,15 +137,24 @@ test('先通過、後失敗（沒有失敗之後的通過），擋下', async ()
   assert.ok(r.missing.some((m) => /先有一次失敗/.test(m)));
 });
 
-test('沒有 PR 編號、編號不是 PR 時擋下', async () => {
+test('沒有 PR 編號時擋下；編號是 issue 時擋下', async () => {
   const none = await check({ report: '完成' });
   assert.match(none.missing.join('\n'), /沒有寫出 PR 的編號/);
-  const notPr = await check({ report: '產出物：#501' });
-  assert.match(notPr.missing.join('\n'), /都不是 PR/);
+  const notPr = await check({ report: '產出物：#502' });
+  assert.match(notPr.missing.join('\n'), /#502 是 issue，不是 PR/);
 });
 
-test('讀不到 GitHub 時丟出 Error（decide 會放行）', async () => {
-  await assert.rejects(check({ report: '產出物：#501', fetchIssue: async () => null }), /讀不到/);
+test('報告寫的 PR 在 GitHub 上不存在時擋下，訊息寫「報告寫的 PR 不存在」', async () => {
+  const r = await check({ report: '產出物：#501' });
+  assert.equal(r.ok, false);
+  assert.match(r.missing.join('\n'), /報告寫的 PR 不存在：#501/);
+  // 寫了多個編號，其中一個是 PR 時放行
+  const some = await check({ report: '產出物：#501 #500' });
+  assert.equal(some.ok, true);
+});
+
+test('查詢本身出錯（gh 出錯、沒有網路、逾時）時丟出 Error，不擋下（decide 會放行）', async () => {
+  await assert.rejects(check({ report: '產出物：#501', fetchPrState: async () => 'error' }), /讀不到/);
 });
 
 test('沒載入過 pr、或載入晚於開 PR 時擋下', async () => {
@@ -175,7 +183,7 @@ function setup({ runs = [], skills = ['implement', 'tdd', 'pr'], load = ['tdd', 
   for (const r of runs) rec('tool-run', r);
   return store;
 }
-const deps = (store) => ({ store, mapPath: ON, fetchPr, fetchIssue });
+const deps = (store) => ({ store, mapPath: ON, fetchPrState });
 
 test('decide：真實案例，載入了 skill 沒有測試紀錄，擋下，訊息寫出缺哪一步', async () => {
   const r = await decide(handback(REPORT), deps(setup()));
@@ -212,7 +220,7 @@ test('decide：紀錄壞掉或讀不到 GitHub 時放行並留 error 紀錄', as
   fs.writeFileSync(loadLogPath(store.dir, 's1'), '{壞掉\n');
   assert.equal((await decide(handback(REPORT), deps(store))).block, false);
   const s2 = setup({ runs: [{ kind: 'test', scope: 'full', ok: true }], skills: ['implement', 'pr'] });
-  const r = await decide(handback('產出物：#501'), { ...deps(s2), fetchIssue: async () => null });
+  const r = await decide(handback('產出物：#501'), { ...deps(s2), fetchPrState: async () => 'error' });
   assert.equal(r.block, false);
   assert.equal(readJsonl(path.join(s2.dir, 'errors.jsonl')).at(-1).type, 'error');
 });
@@ -252,4 +260,15 @@ test('settings.json 有掛 PostToolUseFailure，找不到腳本時放行', () =>
   const c = settings.hooks.PostToolUseFailure.filter((e) => e.matcher === 'Bash').flatMap((e) => e.hooks.map((h) => h.command)).find((x) => x.includes('tool-run-recorder.mjs'));
   assert.ok(c);
   assert.match(c, /\|\| exit 0/);
+});
+
+test('fetchPrStateWithGh：gh 不在 PATH 時是 error，不是 missing', async () => {
+  const { fetchPrStateWithGh } = await import('./completion-checks.mjs');
+  const saved = process.env.PATH;
+  process.env.PATH = path.dirname(process.execPath);
+  try {
+    assert.equal(fetchPrStateWithGh('o/r', 1), 'error');
+  } finally {
+    process.env.PATH = saved;
+  }
 });

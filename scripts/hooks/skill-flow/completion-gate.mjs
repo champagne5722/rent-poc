@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { checkCompletion, DEFAULT_REPO, fetchCommentsWithGh, fetchIssueWithGh, fetchPrWithGh, hasChecklist } from './completion-checks.mjs';
+import { checkCompletion, DEFAULT_REPO, fetchCommentsWithGh, fetchIssueWithGh, fetchPrStateWithGh, fetchPrWithGh, hasChecklist } from './completion-checks.mjs';
 import { findAssignment } from './dispatch-rules.mjs';
 import { appendRecord, baseRecord, defaultLogDir, defaultRoot, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadLogPath, loadMapChecked } from './lib.mjs';
 
@@ -144,7 +144,7 @@ function reportOf(event) {
  * @returns {Promise<{ block: boolean, message?: string }>}
  */
 export async function decide(event, deps) {
-  const { store, fetchIssue, fetchPr, fetchComments, mapPath, root, fileExists, readFile } = deps;
+  const { store, fetchIssue, fetchPr, fetchPrState, fetchComments, mapPath, root, fileExists, readFile } = deps;
   const record = (type, extra) => {
     try {
       appendRecord(path.join(store.dir, 'completion.jsonl'), { ...baseRecord(type, event), ...extra });
@@ -180,6 +180,7 @@ export async function decide(event, deps) {
       repo: ctx.repo,
       fetchIssue,
       fetchPr,
+      fetchPrState,
       fetchComments,
       loaded,
       toolRuns: runs,
@@ -228,7 +229,7 @@ async function main() {
   let event = null;
   try {
     event = JSON.parse(await readStdin());
-    const result = await decide(event, { store, fetchIssue: fetchIssueWithGh, fetchPr: fetchPrWithGh, fetchComments: fetchCommentsWithGh });
+    const result = await decide(event, { store, fetchIssue: fetchIssueWithGh, fetchPr: fetchPrWithGh, fetchPrState: fetchPrStateWithGh, fetchComments: fetchCommentsWithGh });
     if (!result.block) return 0;
     process.stderr.write(`${result.message}\n`);
     return 2;

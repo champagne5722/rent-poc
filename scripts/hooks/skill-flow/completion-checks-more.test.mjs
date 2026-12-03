@@ -121,8 +121,7 @@ test('wayfinder：報告沒有編號時缺少', async () => {
 const IMPL_OK = {
   skill: 'implement',
   report: '產出物：#500',
-  fetchPr: async (_r, n) => (n === 500 ? { number: 500, body: '' } : null),
-  fetchIssue: async (_r, n) => ({ number: n, body: '', state: 'OPEN', labels: [], parent: null, blockedBy: [], blocking: [] }),
+  fetchPrState: async (_r, n) => (n === 500 ? 'pr' : 'missing'),
   toolRuns: [{ kind: 'test', scope: 'full', ok: true, ts: '2026-12-03T01:00:00.000Z' }],
   loadTimes: { pr: '2026-12-03T00:00:00.000Z' },
 };
@@ -278,7 +277,7 @@ test('decide：implement 兩個 skill 都載入過就放行（enforce 為 true �
     recordLoad(store, 'code-review', { via: 'read', path: '/x/SKILL.md' });
     recordLoad(store, 'pr');
     appendRecord(loadLogPath(store.dir, 's1'), { ...baseRecord('tool-run', { session_id: 's1', agent_id: 'w1' }), kind: 'test', scope: 'full', ok: true });
-    const r = await decide(handback('產出物：#500'), { store, env: env('implement'), mapPath, fetchPr: IMPL_OK.fetchPr, fetchIssue: IMPL_OK.fetchIssue });
+    const r = await decide(handback('產出物：#500'), { store, env: env('implement'), mapPath, fetchPrState: IMPL_OK.fetchPrState });
     assert.equal(r.block, false);
   }
 });
