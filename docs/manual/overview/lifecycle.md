@@ -8,11 +8,11 @@ description: "合約從擬約到簽署完成的階段、審閱期與兩種簽署
 
 ![合約經過擬約、交付審閱、審閱期滿、送簽與簽署](../assets/diagrams/contract-lifecycle.svg)
 
-共有人同意與門檻的規則，見[共有物件與共有人同意書](../property/co-ownership.md)。
+[共有人](../reference/terms.md)同意與門檻的規則，見[共有物件與共有人同意書](../property/co-ownership.md)。
 
 ## 審閱期
 
-審閱期是你把合約全文交給合約另一方之後，他審閱的期間。[交付日](../reference/terms.md)不算，之後至少三個[曆日](../reference/terms.md)。
+[審閱期](../reference/terms.md)是你把合約全文交給合約另一方之後，他審閱的期間。[交付日](../reference/terms.md)不算，之後至少三個[曆日](../reference/terms.md)。
 
 擬約的一方記錄交付日。平台用交付日算出[可簽日](../reference/terms.md)，可簽日的 0 點起，你就能線上送簽。
 
@@ -32,7 +32,7 @@ description: "合約從擬約到簽署完成的階段、審閱期與兩種簽署
 
 ![送簽後選線上簽署或紙本簽署，兩種都到合約完成](../assets/diagrams/signing-ways.svg)
 
-送簽時，主辦組織選其中一種。
+送簽時，[主辦組織](../reference/terms.md)選其中一種。
 
 ### 兩種方式的差別
 
@@ -45,13 +45,13 @@ description: "合約從擬約到簽署完成的階段、審閱期與兩種簽署
 合約狀態是「已完成」，案件進入生效中。
 
 * 租賃與轉租案件之後有：
-  * 入住點交與租期中的修繕。
+  * 入住[點交](../reference/terms.md)與租期中的修繕。
   * 退租、結算與結案。
 * 包租案件之後有：
   * 入住點交與租期中的修繕。
   * 退租與結案。
   * 押金與結算不在平台內。
-* 委託管理案件沒有承租人：
+* 委託管理案件沒有[承租人](../reference/terms.md)：
   * 沒有入住點交與退租結算。
   * 生效後可終止。
 

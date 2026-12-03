@@ -2,11 +2,11 @@
 
 適用：代管業者與包租業者的管理員、業務人員。
 
-前置條件：你的組織是代管業者或包租業者。你在組織的角色是管理員或業務人員。角色不符時，請組織的管理員調整，見[成員](../roles/members.md)。
+前置條件：你的組織是[代管業者](../reference/terms.md)或[包租業者](../reference/terms.md)。你在組織的角色是管理員或業務人員。角色不符時，請組織的管理員調整，見[成員](../roles/members.md)。
 
 ## 這個功能做什麼
 
-登錄你的組織的[業別](../reference/terms.md)，送件並看核對進度，也看組織內的[執業人員](../reference/terms.md)任職。業別通過核對，是專任管理人員[可簽章](../reference/terms.md)的條件之一。
+登錄你的組織的[業別](../reference/terms.md)，送件並看核對進度，也看組織內的[執業人員](../reference/terms.md)[任職](../reference/terms.md)。業別通過核對，是[專任管理人員](../reference/terms.md)[可簽章](../reference/terms.md)的條件之一。
 
 ## 步驟
 

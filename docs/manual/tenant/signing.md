@@ -18,7 +18,7 @@ description: "審閱租賃合約全文，用線上或紙本簽署，簽完就能
 
 ![屋主擬約並送簽，承租人先簽，屋主後簽，合約生效後承租人確認入住點交](../assets/diagrams/flow-self-managed.svg)
 
-圖畫的是自己出租，代管與轉租時由業者送簽，承租人同樣先簽。
+圖畫的是[自己出租](../reference/terms.md)，代管與轉租時由業者[送簽](../reference/terms.md)，承租人同樣先簽。
 
 ## 步驟
 
@@ -35,7 +35,7 @@ description: "審閱租賃合約全文，用線上或紙本簽署，簽完就能
 {% step %}
 ### 審閱合約全文
 
-出租人或業者在系統外把合約全文交給你。租賃合約與轉租合約要線上簽署時，交付日不算，之後至少三個曆日是[審閱期](../reference/terms.md)。規則見[一份合約從開始到結束](../overview/lifecycle.md)。
+出租人或業者在系統外把合約全文交給你。租賃合約與轉租合約要線上簽署時，[交付日](../reference/terms.md)不算，之後至少三個[曆日](../reference/terms.md)是[審閱期](../reference/terms.md)。規則見[一份合約從開始到結束](../overview/lifecycle.md)。
 
 對方這時在做什麼，見[自己出租房子](../owner/self-managed.md)。業者的做法，見[替屋主出租房子](../business/managed-lease.md)與[把房子轉租給承租人](../business/sublease.md)。
 
