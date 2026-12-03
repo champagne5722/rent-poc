@@ -74,7 +74,7 @@ description: "合約從擬約到簽署完成的階段、審閱期與兩種簽署
 * [線上簽署](../nodes/signing-online.md)
 * [紙本簽署](../nodes/signing-paper.md)
 * [共有物件與共有人同意書](../property/co-ownership.md)
-* 建立合約與審閱期
+* [建立合約與審閱期](../contracts/drafting.md)
 * [名詞表](../reference/terms.md)
 * [聯絡客服](../reference/contact.md)
 
