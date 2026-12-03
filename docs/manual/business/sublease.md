@@ -53,7 +53,7 @@ description: "包租合約生效後，與承租人簽轉租合約，並在簽完
 
 進入「案件」，使用[查看案件與進度](../cases/progress.md)。轉租合約簽完時，平台會排入一封 email 給屋主。
 
-屋主沒有能收的 email 時，你必須另以書面通知屋主，再回案件頁記錄。屋主是代辦帳號時，也必須如此。還沒成功通知時，你會收到提醒。提醒的標題見[通知一覽](../reference/notifications.md)。進入「通知」，使用[查看通知](../modules/notifications.md)查看。
+屋主沒有能收的 email 時，你必須另以書面通知屋主，再回案件頁記錄。屋主是[代辦帳號](../reference/terms.md)時，也必須如此。還沒成功通知時，你會收到提醒。提醒的標題見[通知一覽](../reference/notifications.md)。進入「通知」，使用[查看通知](../modules/notifications.md)查看。
 
 屋主收到轉租通知的 email，見[把房子租給包租業者](../owner/master-lease.md)。
 {% endstep %}

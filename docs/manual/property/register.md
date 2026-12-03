@@ -2,7 +2,7 @@
 
 適用：屋主
 
-前置條件：你在組織的角色是管理員或業務人員。你已備好一份[謄本](../reference/terms.md)檔案與建號資料。角色不符時，請組織的管理員調整，見[成員](../roles/members.md)。
+前置條件：你在組織的角色是管理員或業務人員。你已備好一份[謄本](../reference/terms.md)檔案與[建號](../reference/terms.md)資料。角色不符時，請組織的管理員調整，見[成員](../roles/members.md)。
 
 送出登錄申請並上傳[謄本](../reference/terms.md)，平台[核對](../reference/terms.md)通過後，申請成為[物件](../reference/terms.md)。
 
@@ -117,6 +117,8 @@
 
 - 謄本由你自己向地政機關申請，平台不代辦。
 - 共有物件要由你自己向其他[共有人](../reference/terms.md)取得同意書，見[共有物件與共有人同意書](../property/co-ownership.md)。
+
+其他要在系統外處理的事，見[系統外要自己處理的事](../reference/not-in-scope.md)。
 
 ## 做完之後
 

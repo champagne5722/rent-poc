@@ -59,7 +59,7 @@
 
 案件狀態是「草稿」。狀態見[案件、合約與申請的狀態表](../reference/status.md)。
 
-下一步是填合約，見[建立合約與審閱期](../contracts/drafting.md)。撤回或拒簽後複製的新草稿，留在同一個案件。
+下一步是填合約，見[建立合約與審閱期](../contracts/drafting.md)。[撤回](../reference/terms.md)或[拒簽](../reference/terms.md)後複製的新草稿，留在同一個案件。
 
 ## 哪些情境會用到這一頁
 

@@ -59,7 +59,7 @@ description: "你直接和承租人簽租賃合約，合約生效後做入住點
 
 承租人確認的時間不固定。這時你能進入「案件」，使用[查看案件與進度](../cases/progress.md)看點交的狀態。承租人標示不同意時，你會收到[站內通知](../reference/terms.md)，看法見[查看通知](../modules/notifications.md)。送出 7 天後承租人還沒確認，你也會收到站內通知。
 
-有[共同承租人](../reference/terms.md)時，在案件成員加入對方。他們也要確認。
+有[共同承租人](../reference/terms.md)時，在[案件成員](../reference/terms.md)加入對方。他們也要確認。
 {% endstep %}
 {% endstepper %}
 
@@ -68,7 +68,7 @@ description: "你直接和承租人簽租賃合約，合約生效後做入住點
 * 畫面顯示「物件尚未通過平台的文件核對」。你先完成核對，見[在平台登錄房子](start.md)。
 * 畫面顯示「共有人的同意還沒達到門檻，目前無法送簽」。見[出租共有的房子](co-owned.md)。
 * 畫面顯示「審閱期還沒滿，最早 M 月 D 日能送簽。」你等[可簽日](../reference/terms.md)，或改用[紙本簽署](../nodes/signing-paper.md)。
-* 承租人一直不簽。系統不偵測簽署逾期。你必須撤回合約。再複製為新草稿，見[線上簽署](../nodes/signing-online.md)。
+* 承租人一直不簽。系統不偵測簽署逾期。你必須[撤回](../reference/terms.md)合約。再複製為新草稿，見[線上簽署](../nodes/signing-online.md)。
 
 各種被擋下的情況，見[被系統擋下時怎麼辦](../reference/troubleshooting.md)。找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。
 

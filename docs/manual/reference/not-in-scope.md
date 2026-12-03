@@ -12,7 +12,7 @@
 | 合約簽完之後要改內容 | 租期中 | [線上簽署](../nodes/signing-online.md) |
 | 送簽後改約或改派簽署人 | 簽署中 | [線上簽署](../nodes/signing-online.md) |
 | 代辦帳號的屋主要接回資料 | 代辦申請之後 | [請業者代辦申請](../owner/proxy.md)、[確認代辦申請](../requests/proxy-confirm.md) |
-| 設備清單只記項目與數量，序號與維修史要自己記錄 | 修繕時 | [修繕](../nodes/repair.md) |
+| 設備的序號與維修史（設備清單只記項目與數量） | 修繕時 | [修繕](../nodes/repair.md) |
 | 合約設備附件的逐項照片 | 點交時 | [點交與點交證明](../nodes/handover.md) |
 | 線上簽署的簽署動作在點點簽的頁面完成，不在平台內 | 線上簽署 | [線上簽署](../nodes/signing-online.md) |
 | 委託管理案件的退租與結算 | 委託結束時 | [退租、結算與結案](../nodes/move-out-settlement.md) |

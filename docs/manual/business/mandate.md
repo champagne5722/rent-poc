@@ -12,7 +12,7 @@ description: "接受屋主的申請，擬委託管理合約並送簽，三方簽
 
 * 組織已完成[業別](../reference/terms.md)、成員、[專任管理人員](../reference/terms.md)與證書的設定。沒有時，見[設定組織、成員與證書](start.md)。
 * 一位要委託你的屋主。申請從屋主用你交給他的連結開始，屋主不能自己發起。
-* 房子有[共有人](../reference/terms.md)時，[送簽](../reference/terms.md)前必須備齊[共有人同意書](../reference/terms.md)。規則見[共有物件與共有人同意書](../property/co-ownership.md)。
+* 房子有[共有人](../reference/terms.md)時，送簽前必須備齊[共有人同意書](../reference/terms.md)。規則見[共有物件與共有人同意書](../property/co-ownership.md)。
 
 ## 誰跟誰簽約
 
