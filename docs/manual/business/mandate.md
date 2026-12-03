@@ -4,7 +4,7 @@ description: "接受屋主的申請，擬委託管理合約並送簽，三方簽
 
 # 接受屋主的委託
 
-你接受屋主的申請，擬[委託管理合約](../reference/terms.md)並送簽。三方簽完，委託就生效，你就能替屋主出租房子。
+你接受屋主的申請，擬[委託管理合約](../reference/terms.md)並[送簽](../reference/terms.md)。三方簽完，委託就生效，你就能替屋主出租房子。
 
 適用：代管業者
 
@@ -12,7 +12,7 @@ description: "接受屋主的申請，擬委託管理合約並送簽，三方簽
 
 * 組織已完成[業別](../reference/terms.md)、成員、[專任管理人員](../reference/terms.md)與證書的設定。沒有時，見[設定組織、成員與證書](start.md)。
 * 一位要委託你的屋主。申請從屋主用你交給他的連結開始，屋主不能自己發起。
-* 房子有[共有人](../reference/terms.md)時，[送簽](../reference/terms.md)前必須備齊[共有人同意書](../reference/terms.md)。
+* 房子有[共有人](../reference/terms.md)時，送簽前必須備齊[共有人同意書](../reference/terms.md)。規則見[共有物件與共有人同意書](../property/co-ownership.md)。
 
 ## 誰跟誰簽約
 
@@ -53,7 +53,7 @@ description: "接受屋主的申請，擬委託管理合約並送簽，三方簽
 {% step %}
 ### 請屋主備齊共有人同意書（房子有共有人時）
 
-共有人同意書由屋主備齊。你接受申請後，屋主就能備齊。共有人同意不擋擬約，送簽前必須備齊。
+共有人同意書由屋主備齊。你接受申請後，屋主就能備齊。共有人同意不擋[擬約](../reference/terms.md)，送簽前必須備齊。
 
 平台人工核對同意書，時間不固定。這時你能先處理擬約。核對通過且達到門檻，你就能送簽。未達門檻時，送簽前的檢查會擋下，請與屋主確認。屋主怎麼備齊，見[出租共有的房子](../owner/co-owned.md)。
 {% endstep %}
@@ -62,7 +62,7 @@ description: "接受屋主的申請，擬委託管理合約並送簽，三方簽
 
 進入「合約」，使用[建立合約與審閱期](../contracts/drafting.md)，記錄[交付日](../reference/terms.md)。
 
-委託管理合約的[審閱期](../reference/terms.md)，是交付日之後至少三個曆日，交付日不算。審閱期滿，進入「合約」，使用[線上簽署](../nodes/signing-online.md)送簽。選紙本簽署時，審閱期不擋送簽，見[紙本簽署](../nodes/signing-paper.md)。規則見[一份合約從開始到結束](../overview/lifecycle.md)。
+委託管理合約的[審閱期](../reference/terms.md)，是交付日之後至少三個[曆日](../reference/terms.md)，交付日不算。審閱期滿，進入「合約」，使用[線上簽署](../nodes/signing-online.md)送簽。選紙本簽署時，審閱期不擋送簽，見[紙本簽署](../nodes/signing-paper.md)。規則見[一份合約從開始到結束](../overview/lifecycle.md)。
 
 你必須在接受申請後 30 天內送簽，否則申請失效。送簽後，[點點簽](../reference/terms.md)會寄簽署通知給輪到的人。
 {% endstep %}

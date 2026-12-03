@@ -10,7 +10,7 @@ description: "包租合約生效後，與承租人簽轉租合約，並在簽完
 
 ## 開始前
 
-* 一個生效中的包租案件，包租合約已簽完，租期還沒屆滿。沒有時，見[向屋主包租房子](master-lease.md)。
+* 一個生效中的包租案件，[包租合約](../reference/terms.md)已簽完，租期還沒屆滿。沒有時，見[向屋主包租房子](master-lease.md)。
 * 包租案件涵蓋這個租賃單位，而且是你組織的案件。
 * 一位[可簽章](../reference/terms.md)的[專任管理人員](../reference/terms.md)。沒有時，見[設定組織、成員與證書](start.md)。
 
@@ -37,9 +37,9 @@ description: "包租合約生效後，與承租人簽轉租合約，並在簽完
 
 建立案件後，在建約精靈使用[建立合約與審閱期](../contracts/drafting.md)，擬轉租合約並記錄[交付日](../reference/terms.md)。
 
-轉租的租期必須在包租合約的租期內。送簽前必須填寫[次承租人](../reference/terms.md)的通訊地址。
+轉租的租期必須在包租合約的租期內。[送簽](../reference/terms.md)前必須填寫[次承租人](../reference/terms.md)的通訊地址。
 
-轉租合約的[審閱期](../reference/terms.md)，是交付日之後至少三個曆日，交付日不算。期滿後，你就能線上送簽。規則見[一份合約從開始到結束](../overview/lifecycle.md)。
+轉租合約的[審閱期](../reference/terms.md)，是交付日之後至少三個[曆日](../reference/terms.md)，交付日不算。期滿後，你就能線上送簽。規則見[一份合約從開始到結束](../overview/lifecycle.md)。
 {% endstep %}
 {% step %}
 ### 審閱期滿後送簽
@@ -53,7 +53,7 @@ description: "包租合約生效後，與承租人簽轉租合約，並在簽完
 
 進入「案件」，使用[查看案件與進度](../cases/progress.md)。轉租合約簽完時，平台會排入一封 email 給屋主。
 
-屋主沒有能收的 email 時，你必須另以書面通知屋主，再回案件頁記錄。屋主是代辦帳號時，也必須如此。還沒成功通知時，你會收到提醒。提醒的標題見[通知一覽](../reference/notifications.md)。
+屋主沒有能收的 email 時，你必須另以書面通知屋主，再回案件頁記錄。屋主是[代辦帳號](../reference/terms.md)時，也必須如此。還沒成功通知時，你會收到提醒。提醒的標題見[通知一覽](../reference/notifications.md)。進入「通知」，使用[查看通知](../modules/notifications.md)查看。
 
 屋主收到轉租通知的 email，見[把房子租給包租業者](../owner/master-lease.md)。
 {% endstep %}
@@ -71,7 +71,7 @@ description: "包租合約生效後，與承租人簽轉租合約，並在簽完
 
 ## 下一步
 
-轉租合約生效後，案件進入租期中。入住點交見[點交與點交證明](../nodes/handover.md)。
+轉租合約生效後，案件進入租期中。入住[點交](../reference/terms.md)見[點交與點交證明](../nodes/handover.md)。
 
 <table data-view="cards"><thead><tr><th></th><th></th><th data-hidden data-card-target data-type="content-ref"></th></tr></thead><tbody><tr><td><strong>處理租期中到退租的事務</strong></td><td>主辦入住點交、修繕、退租與結案</td><td><a href="tenancy.md">tenancy.md</a></td></tr></tbody></table>
 

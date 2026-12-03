@@ -2,7 +2,7 @@
 
 適用：屋主（自己出租）、代管或包租業者
 
-前置條件：一個通過核對的[物件](../reference/terms.md)，見[登錄物件](../property/register.md)。業者另需有可簽章的[專任管理人員](../reference/terms.md)，見[我的證書](../roles/practitioner.md)。
+前置條件：一個通過核對的[物件](../reference/terms.md)，見[登錄物件](../property/register.md)。業者另需有[可簽章](../reference/terms.md)的[專任管理人員](../reference/terms.md)，見[我的證書](../roles/practitioner.md)。
 
 ## 這個功能做什麼
 
@@ -33,10 +33,10 @@
 | 包租案件 | 包租業者 | 已接受的住宅包租申請 |
 | 轉租案件 | 包租業者 | 有效的包租案件，包租合約已簽完，且涵蓋這個租賃單位 |
 
-- 從住宅包租申請的物件建包租案件時，系統自動帶入來源申請。
-- 委託管理案件不從這裡建立。業者從已接受的申請擬約，見[接受或不接受申請](../requests/review.md)。
+- 從[住宅包租申請](../reference/terms.md)的物件建包租案件時，系統自動帶入來源申請。
+- 委託管理案件不從這裡建立。業者從已接受的申請[擬約](../reference/terms.md)，見[接受或不接受申請](../requests/review.md)。
 - 物件沒通過核對時，沒有「建立案件」。物件頁上方的「下一步」寫明原因。
-- 封存的物件與所有權登記已變更的物件，也沒有「建立案件」。
+- [封存](../reference/terms.md)的物件與所有權登記已變更的物件，也沒有「建立案件」。
 
 ### 系統會擋下的情況
 
@@ -59,7 +59,7 @@
 
 案件狀態是「草稿」。狀態見[案件、合約與申請的狀態表](../reference/status.md)。
 
-下一步是填合約，見[建立合約與審閱期](../contracts/drafting.md)。撤回或拒簽後複製的新草稿，留在同一個案件。
+下一步是填合約，見[建立合約與審閱期](../contracts/drafting.md)。[撤回](../reference/terms.md)或[拒簽](../reference/terms.md)後複製的新草稿，留在同一個案件。
 
 ## 哪些情境會用到這一頁
 
@@ -68,4 +68,4 @@
 - [替屋主出租房子](../business/managed-lease.md)
 - [把房子轉租給承租人](../business/sublease.md)
 
-找不到答案時，聯絡平台客服。
+找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。

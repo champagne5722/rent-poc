@@ -91,8 +91,8 @@
 * [名詞表](reference/terms.md)
 * [案件、合約與申請的狀態表](reference/status.md)
 * [通知一覽](reference/notifications.md)
-* [系統外要自己處理的事](reference/not-in-scope.md)
 * [被系統擋下時怎麼辦](reference/troubleshooting.md)
+* [系統外要自己處理的事](reference/not-in-scope.md)
 * [個資告知與同意](nodes/notices.md)
 * [聯絡客服](reference/contact.md)
 
