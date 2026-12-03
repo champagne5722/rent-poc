@@ -124,14 +124,12 @@ describe('routeSignatures：每個席位的欄位', () => {
         ruleId: 'lease.master_lease.party_b',
         role: 'party_b',
         statuteRef: '§32 第 2、3 款',
-        verifyMethods: ['email'],
         requiredFieldPages: ['body'],
       },
       {
         ruleId: 'lease.master_lease.practitioner',
         role: 'practitioner',
         statuteRef: '§32 第 2、3 款',
-        verifyMethods: ['email'],
         requiredFieldPages: ['body', 'status_annex'],
         practitioner: { certificateKinds: ['rental_housing_manager'], fullTime: true, entitySource: 'party_a' },
       },
@@ -139,7 +137,6 @@ describe('routeSignatures：每個席位的欄位', () => {
         ruleId: 'lease.master_lease.party_a',
         role: 'party_a',
         statuteRef: '§32 第 2、3 款',
-        verifyMethods: ['email'],
         requiredFieldPages: ['body'],
       },
     ]);
@@ -160,9 +157,9 @@ describe('routeSignatures：每個席位的欄位', () => {
   it('自管租賃合約維持現況：只有乙方與甲方，沒有執業人員資料', () => {
     const route = routeSignatures(lease('self_managed'));
     if (route.kind !== 'sequence') throw new Error('預期有簽署序列');
-    expect(route.plan.seats.map((s) => [s.ruleId, s.role, s.verifyMethods])).toEqual([
-      ['lease.self_managed.party_b', 'party_b', ['email']],
-      ['lease.self_managed.party_a', 'party_a', ['email']],
+    expect(route.plan.seats.map((s) => [s.ruleId, s.role])).toEqual([
+      ['lease.self_managed.party_b', 'party_b'],
+      ['lease.self_managed.party_a', 'party_a'],
     ]);
     expect(route.plan.seats.every((s) => !('practitioner' in s))).toBe(true);
   });
@@ -173,7 +170,8 @@ describe('routeSignatures：每個席位的欄位', () => {
       if (route.kind !== 'sequence') continue;
       for (const seat of route.plan.seats) {
         expect(seat.statuteRef).toBeTruthy();
-        expect(seat.verifyMethods).toEqual(['email']);
+        // 驗證方式的來源是簽署人驗證設定（ADR-0098），規則表沒有逐席位的預設，第一版也沒有席位覆寫
+        expect(seat.verifyMethods).toBeUndefined();
         expect(seat.requiredFieldPages.length).toBeGreaterThan(0);
         if (seat.role === 'practitioner') {
           expect(seat.practitioner?.certificateKinds.length).toBeGreaterThan(0);

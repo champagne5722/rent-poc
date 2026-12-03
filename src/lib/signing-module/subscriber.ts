@@ -1,6 +1,6 @@
 import type { OrgTx } from '../pg/with-tx';
 import type { ProgressOutcome } from './progress';
-import type { Signer, SigningEvent, SigningMethod, SigningSubject, SigningSubjectType } from './provider';
+import type { Signer, SignerVerifyMethod, SigningEvent, SigningMethod, SigningSubject, SigningSubjectType } from './provider';
 
 // 模組拒絕操作。status 與 message 就是對外的回應碼與訊息。
 export class SigningRefusal extends Error {
@@ -11,6 +11,13 @@ export class SigningRefusal extends Error {
   ) {
     super(message);
   }
+}
+
+// 送簽時實際送給簽署服務商的驗證資訊：各簽署人驗證方式的聯集（服務商不送驗證時是空清單）與簽署人數量。
+// 不含姓名、手機號碼與 email，能放進稽核事件的 payload。
+export interface SentVerification {
+  methods: SignerVerifyMethod[];
+  signerCount: number;
 }
 
 // 送簽時，呼叫端交給訂閱者的業務資料。簽署模組不讀、不改，原樣傳給 onSent。
@@ -58,7 +65,12 @@ export interface SigningSubscriber {
   beforeSend?(tx: OrgTx, subject: SigningSubject, sendInfo?: { method: SigningMethod }): Promise<void>;
   // 不帶服務商任務編號：訂閱者看不到它（ADR-0010）。
   // sent.context 是 signing.send 選項的 context，原樣傳入（MIL-70）
-  onSent(tx: OrgTx, subject: SigningSubject, sent: { signers: Signer[]; context?: SendContext }): Promise<void>;
+  // sent.signers 沒有手機號碼（只在記憶體）。sent.verification 是實際送出的驗證方式與簽署人數量，供稽核事件對帳（ADR-0098 決議 8）
+  onSent(
+    tx: OrgTx,
+    subject: SigningSubject,
+    sent: { signers: Signer[]; context?: SendContext; verification: SentVerification },
+  ): Promise<void>;
   // outcomeContext 的 eventAt 是事件時間，prepared 是 prepareOutcome 的回傳值（MIL-70）
   onOutcome(
     tx: OrgTx,

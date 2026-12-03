@@ -12,6 +12,7 @@ import { createMockProvider } from './mock-adapter';
 import { createPaperProvider } from './paper-adapter';
 import { createSigningModule, signingErrorResponse } from './module';
 import type { SigningSubject } from './provider';
+import { signerVerificationFromEnv } from './verification';
 
 // 已簽 PDF、Audit Trail File 與紙本掃描檔。本機是 data/files/signed-document/，demo 是 Cloud Storage（FILE_STORE=gcs）
 const signedDocuments = getFileStore('signed-document');
@@ -47,6 +48,8 @@ export const signing = createSigningModule({
   // （deposit_settlement、deposit_refund_certificate）。
   subscribers: { contract: createContractSubscriber(), handover_certificate: createCertificateSubscriber() },
   files: signedDocuments,
+  // 簽署人驗證設定（ADR-0098）：環境變數 SIGNER_VERIFICATION，預設空清單。寫錯時啟動失敗，不退回不驗證。
+  signerVerification: signerVerificationFromEnv(),
 });
 
 export function contractSubject(id: string): SigningSubject {

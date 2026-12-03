@@ -53,8 +53,8 @@ describe('prepareContractSigners（送簽的簽署序列，來自規則表）', 
     expect(prepareContractSigners(contract, SELF_MANAGED)).toEqual({
       ok: true,
       signers: [
-        { role: 'party_b', name: '王租客', email: 'tenant@example.com', verifyMethods: ['email'], signatureFields: [partyBField] },
-        { role: 'party_a', name: '林房東', email: 'landlord@example.com', verifyMethods: ['email'], signatureFields: [partyAField] },
+        { role: 'party_b', name: '王租客', email: 'tenant@example.com', signatureFields: [partyBField] },
+        { role: 'party_a', name: '林房東', email: 'landlord@example.com', signatureFields: [partyAField] },
       ],
     });
   });

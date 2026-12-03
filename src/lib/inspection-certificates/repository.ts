@@ -2,6 +2,7 @@ import { appendAudit } from '../audit';
 import type { InspectionKind } from '../inspection-records';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import type { SentVerification } from '../signing-module/subscriber';
 import { isContentIntact } from './content';
 import type {
   CertificateContent,
@@ -181,8 +182,16 @@ export async function insertCertificate(tx: OrgTx, input: NewCertificate): Promi
   return { ok: true, certificate: toCertificate(rows[0]) };
 }
 
-/** 送簽：generated 變 signing，凍結規則列與規則表版本。回傳是否有寫入（不在 generated 時回 false）。 */
-export async function markSent(tx: OrgTx, certificateId: string, rule: { ruleId: string; ruleVersion: number }): Promise<boolean> {
+/**
+ * 送簽：generated 變 signing，凍結規則列與規則表版本。回傳是否有寫入（不在 generated 時回 false）。
+ * verification 是實際送出的驗證方式與簽署人數量，寫進稽核事件供對帳（ADR-0098 決議 8）。不放姓名、手機號碼與 email。
+ */
+export async function markSent(
+  tx: OrgTx,
+  certificateId: string,
+  rule: { ruleId: string; ruleVersion: number },
+  verification: SentVerification,
+): Promise<boolean> {
   const { rows } = await tx.query<{ case_id: string; kind: string }>(
     `UPDATE org.inspection_certificates
         SET state = 'signing', sent_at = now(), rule_id = $2, rule_version = $3
@@ -193,7 +202,14 @@ export async function markSent(tx: OrgTx, certificateId: string, rule: { ruleId:
   await appendAudit(tx, {
     action: 'inspection_certificate.send',
     object: { type: 'inspection_certificate', id: certificateId },
-    payload: { caseId: rows[0].case_id, kind: rows[0].kind, ruleId: rule.ruleId, ruleVersion: rule.ruleVersion },
+    payload: {
+      caseId: rows[0].case_id,
+      kind: rows[0].kind,
+      ruleId: rule.ruleId,
+      ruleVersion: rule.ruleVersion,
+      verifyMethods: verification.methods,
+      signerCount: verification.signerCount,
+    },
   });
   return true;
 }
