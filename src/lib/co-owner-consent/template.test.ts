@@ -18,9 +18,10 @@ import {
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 // 每個版本的全文雜湊。範本的文字改了，必須新增版本，不得改已發佈版本的文字（與告知文字的規則相同）。
-// 這裡的值是 v1 發佈時算出來的，不是用程式現算的。
+// 這裡的值是各版發佈時算出來的，不是用程式現算的。v2 是空白範本（沒有預填值）的全文。
 const PUBLISHED_TEXT_HASHES: Record<string, string> = {
   v1: 'e5fc517e0c79e414786dad02835efc56b5b871cf49d586659260a2b41db59a9d',
+  v2: 'ca46c4a835f318084d4743243852a0376030938b056c3bc9c8fc659f3dc5b38d',
 };
 
 describe('範本版本', () => {

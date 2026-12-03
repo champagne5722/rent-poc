@@ -6,9 +6,9 @@
  * 平台提供的同意書範本版本。範本的內容與 PDF 在 template.ts 與 template-pdf.ts（MIL-269），範本上印的版本取自這個清單。
  * 營運者核對時填文件上印的版本，必須是這個清單裡的值。新範本上線時加一個值並在 template.ts 加新版的內容，舊版本留著（舊版文件仍可通過核對）。
  */
-export const CONSENT_TEMPLATE_VERSIONS = ['v1'] as const;
+export const CONSENT_TEMPLATE_VERSIONS = ['v1', 'v2'] as const;
 export type ConsentTemplateVersion = (typeof CONSENT_TEMPLATE_VERSIONS)[number];
-/** 目前的版本。核對表單預設帶這個值。 */
+/** 目前的版本。核對表單預設帶這個值。紙本下載用它。v2 是電子簽署版，由系統預填，不是紙本下載的版本。 */
 export const CURRENT_CONSENT_TEMPLATE_VERSION: ConsentTemplateVersion = 'v1';
 
 export const isTemplateVersion = (value: unknown): value is ConsentTemplateVersion => (CONSENT_TEMPLATE_VERSIONS as readonly unknown[]).includes(value);
