@@ -1,0 +1,273 @@
+// #454 的測試：implement 的步驟檢查（跑過測試、最後一次通過、先失敗後通過、已開 PR 且開之前載入過 pr）。
+// 縫：extractRuns（從 Bash 事件認出執行）、checkCompletion（檢查）、decide（事件進、擋或放行出）、recorder CLI。
+// 所有紀錄寫進暫存目錄，不寫真實的紀錄資料夾。
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { checkCompletion, NO_TESTABLE_RE } from './completion-checks.mjs';
+import { createFileStore, decide, MAX_BLOCKS } from './completion-gate.mjs';
+import { assignmentLogPath } from './dispatch-rules.mjs';
+import { appendRecord, baseRecord, loadLogPath } from './lib.mjs';
+import { classifyStatement, extractRuns } from './test-run-lib.mjs';
+
+const RECORDER = fileURLToPath(new URL('./tool-run-recorder.mjs', import.meta.url));
+const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-454-'));
+const readJsonl = (file) => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const mapFile = (enforce) => {
+  const f = path.join(tmpDir(), 'skill-map.json');
+  fs.writeFileSync(f, JSON.stringify({ enforce, skills: [] }));
+  return f;
+};
+const ON = mapFile(true);
+
+// extractRuns
+
+const ev = (command, { stdout, failed = false } = {}) => ({
+  hook_event_name: failed ? 'PostToolUseFailure' : 'PostToolUse',
+  tool_name: 'Bash',
+  tool_input: { command },
+  tool_response: stdout === undefined ? undefined : { stdout },
+});
+
+test('classifyStatement：認得測試、型別檢查、開 PR，含記憶體排程外殼與環境變數', () => {
+  assert.deepEqual(classifyStatement('npm test'), { kind: 'test', scope: 'full' });
+  assert.deepEqual(classifyStatement('npm test -- scripts/a.test.mjs'), { kind: 'test', scope: 'partial' });
+  assert.deepEqual(classifyStatement('npm run test:scripts'), { kind: 'test', scope: 'full' });
+  assert.deepEqual(classifyStatement('SKILL_FLOW_LOG_DIR=/tmp/x node --test scripts/hooks/skill-flow/a.test.mjs'), { kind: 'test', scope: 'partial' });
+  assert.deepEqual(classifyStatement('scripts/heavy.sh test vitest run'), { kind: 'test', scope: 'full' });
+  assert.deepEqual(classifyStatement('scripts/heavy.sh t vitest run src/a.test.ts'), { kind: 'test', scope: 'partial' });
+  assert.deepEqual(classifyStatement('npm run verify'), { kind: 'test', scope: 'full' });
+  assert.deepEqual(classifyStatement('npm run typecheck'), { kind: 'typecheck', scope: null });
+  assert.deepEqual(classifyStatement('gh pr create --base dev --title x'), { kind: 'pr-create', scope: null });
+  assert.deepEqual(classifyStatement('gh -R a/b pr create --base dev'), { kind: 'pr-create', scope: null });
+});
+
+test('classifyStatement：sh -c 與 bash -c 包住的測試指令也認得', () => {
+  assert.deepEqual(classifyStatement("scripts/heavy.sh t sh -c 'vitest run src/a.test.ts'"), { kind: 'test', scope: 'partial' });
+  assert.deepEqual(classifyStatement('bash -c "npm test"'), { kind: 'test', scope: 'full' });
+  assert.equal(classifyStatement("sh -c 'echo npm test'"), null);
+});
+
+test('classifyStatement：讀檔、搜尋、其他指令都不算', () => {
+  for (const c of ['cat package.json', 'grep -n "npm test" README.md', 'echo npm test', 'git commit -m "npm test"', 'gh pr view 3', 'npm install', 'npm run lint']) {
+    assert.equal(classifyStatement(c), null, c);
+  }
+});
+
+test('extractRuns：成功的測試記 true，輸出有失敗標記記 false', () => {
+  assert.deepEqual(extractRuns(ev('npm test', { stdout: ' Test Files  1 passed (1)\n      Tests  3 passed (3)' })), [{ kind: 'test', scope: 'full', ok: true }]);
+  assert.equal(extractRuns(ev('npm test | tee o.txt', { stdout: ' Test Files  1 failed | 1 passed (2)\n      Tests  2 failed | 3 passed (5)' }))[0].ok, false);
+  assert.equal(extractRuns(ev('node --test a.test.mjs', { stdout: '# tests 3\n# pass 2\n# fail 1' }))[0].ok, false);
+  assert.equal(extractRuns(ev('node --test a.test.mjs', { stdout: '# tests 3\n# pass 3\n# fail 0' }))[0].ok, true);
+  assert.equal(extractRuns(ev('node --test a.test.mjs | grep ℹ', { stdout: 'ℹ tests 597\nℹ pass 592\nℹ fail 5' }))[0].ok, false);
+  assert.equal(extractRuns(ev('node --test a.test.mjs | grep ℹ', { stdout: 'ℹ tests 597\nℹ pass 597\nℹ fail 0' }))[0].ok, true);
+});
+
+test('extractRuns：結束碼不是 0（PostToolUseFailure）記 false', () => {
+  assert.deepEqual(extractRuns(ev('npm test -- a', { failed: true })), [{ kind: 'test', scope: 'partial', ok: false }]);
+});
+
+test('extractRuns：一個指令串起多個操作時各記一筆；其他工具與無關指令不記', () => {
+  const runs = extractRuns(ev('cd /x && npm run typecheck && npm test', { stdout: 'ok' }));
+  assert.deepEqual(runs.map((r) => r.kind), ['typecheck', 'test']);
+  assert.deepEqual(extractRuns({ tool_name: 'Read', tool_input: { command: 'npm test' } }), []);
+  assert.deepEqual(extractRuns(ev('ls')), []);
+  assert.deepEqual(extractRuns(null), []);
+});
+
+test('extractRuns：紀錄只有種類、範圍與結果，沒有指令全文與輸出', () => {
+  const [r] = extractRuns(ev('npm test -- secret-path/a.test.ts', { stdout: 'TOKEN=abc123 Tests 1 passed' }));
+  assert.deepEqual(Object.keys(r).sort(), ['kind', 'ok', 'scope']);
+  assert.ok(!JSON.stringify(r).includes('secret'));
+});
+
+// checkCompletion
+
+const T = (ok, scope = 'partial') => ({ kind: 'test', scope, ok, ts: '2026-12-03T01:00:00.000Z' });
+const PRC = (ts) => ({ kind: 'pr-create', scope: null, ok: true, ts });
+const fetchPrState = async (repo, n) => (n === 500 ? 'pr' : n === 502 ? 'issue' : 'missing');
+const REPORT = '完成。產出物：#500';
+const LOADED = ['tdd', 'code-review', 'pr'];
+const check = (over = {}) =>
+  checkCompletion({
+    skill: 'implement',
+    skills: ['implement', 'tdd', 'pr'],
+    report: REPORT,
+    source: 454,
+    fetchPrState,
+    loaded: LOADED,
+    loadTimes: { pr: '2026-12-03T01:00:00.000Z' },
+    toolRuns: [T(false), T(true), PRC('2026-12-03T02:00:00.000Z')],
+    ...over,
+  });
+
+test('完整做完：先失敗後通過、最後一次通過、已開 PR 且先載入 pr，通過', async () => {
+  const r = await check();
+  assert.equal(r.ok, true, r.missing.join('\n'));
+});
+
+test('真實案例重放：載入了 skill，沒有執行測試就回報完成，擋下並寫出怎麼補', async () => {
+  const r = await check({ toolRuns: [PRC('2026-12-03T02:00:00.000Z')] });
+  assert.equal(r.ok, false);
+  assert.match(r.missing.join('\n'), /沒有執行過測試.*npm test/);
+  assert.match(r.missing.join('\n'), /先有一次失敗/);
+});
+
+test('最後一次測試失敗時擋下', async () => {
+  const r = await check({ toolRuns: [T(true), T(false), PRC('2026-12-03T02:00:00.000Z')] });
+  assert.match(r.missing.join('\n'), /最後一次測試沒有通過/);
+});
+
+test('被指派 tdd：只有通過、沒有先失敗，擋下；沒被指派 tdd 時不要求', async () => {
+  const onlyGreen = await check({ toolRuns: [T(true), PRC('2026-12-03T02:00:00.000Z')] });
+  assert.equal(onlyGreen.missing.length, 1);
+  assert.match(onlyGreen.missing[0], /先有一次失敗的測試執行/);
+  const noTdd = await check({ skills: ['implement', 'pr'], toolRuns: [T(true), PRC('2026-12-03T02:00:00.000Z')] });
+  assert.equal(noTdd.ok, true);
+});
+
+test('先通過、後失敗（沒有失敗之後的通過），擋下', async () => {
+  const r = await check({ toolRuns: [T(true), T(false), PRC('2026-12-03T02:00:00.000Z')] });
+  assert.ok(r.missing.some((m) => /先有一次失敗/.test(m)));
+});
+
+test('沒有 PR 編號時擋下；編號是 issue 時擋下', async () => {
+  const none = await check({ report: '完成' });
+  assert.match(none.missing.join('\n'), /沒有寫出 PR 的編號/);
+  const notPr = await check({ report: '產出物：#502' });
+  assert.match(notPr.missing.join('\n'), /#502 是 issue，不是 PR/);
+});
+
+test('報告寫的 PR 在 GitHub 上不存在時擋下，訊息寫「報告寫的 PR 不存在」', async () => {
+  const r = await check({ report: '產出物：#501' });
+  assert.equal(r.ok, false);
+  assert.match(r.missing.join('\n'), /報告寫的 PR 不存在：#501/);
+  // 寫了多個編號，其中一個是 PR 時放行
+  const some = await check({ report: '產出物：#501 #500' });
+  assert.equal(some.ok, true);
+});
+
+test('查詢本身出錯（gh 出錯、沒有網路、逾時）時丟出 Error，不擋下（decide 會放行）', async () => {
+  await assert.rejects(check({ report: '產出物：#501', fetchPrState: async () => 'error' }), /讀不到/);
+});
+
+test('沒載入過 pr、或載入晚於開 PR 時擋下', async () => {
+  const never = await check({ loadTimes: {} });
+  assert.match(never.missing.join('\n'), /沒有載入過 skill「pr」/);
+  const late = await check({ loadTimes: { pr: '2026-12-03T03:00:00.000Z' } });
+  assert.match(late.missing.join('\n'), /晚於開 PR/);
+});
+
+test('票只改文件：報告寫「沒有可測試的變更：理由」，不查測試與 tdd，放行並帶註記', async () => {
+  const r = await check({ report: '產出物：#500\n沒有可測試的變更：只改說明文件', toolRuns: [PRC('2026-12-03T02:00:00.000Z')] });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.notes, ['no-testable-change']);
+  assert.ok(!NO_TESTABLE_RE.test('沒有可測試的變更'));
+});
+
+// decide
+
+const handback = (message) => ({ hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', tool_input: { message }, session_id: 's1', agent_id: 'w1', cwd: '/x' });
+function setup({ runs = [], skills = ['implement', 'tdd', 'pr'], load = ['tdd', 'code-review', 'pr'] } = {}) {
+  const store = createFileStore(tmpDir());
+  appendRecord(assignmentLogPath(store.dir), { type: 'assignment', session_id: 's1', assignment_id: 'a1', skill: skills[0], skills, source: 454 });
+  appendRecord(assignmentLogPath(store.dir), { type: 'assignment-bound', assignment_id: 'a1', agent_id: 'w1', session_id: 's1' });
+  const rec = (type, extra) => appendRecord(loadLogPath(store.dir, 's1'), { ...baseRecord(type, { session_id: 's1', agent_id: 'w1' }), ...extra });
+  for (const s of load) rec('load', { skill: s, via: 'skill-tool', path: null });
+  for (const r of runs) rec('tool-run', r);
+  return store;
+}
+const deps = (store) => ({ store, mapPath: ON, fetchPrState });
+
+test('decide：真實案例，載入了 skill 沒有測試紀錄，擋下，訊息寫出缺哪一步', async () => {
+  const r = await decide(handback(REPORT), deps(setup()));
+  assert.equal(r.block, true);
+  assert.match(r.message, /沒有執行過測試/);
+});
+
+test('decide：照流程做完放行', async () => {
+  const r = await decide(handback(REPORT), deps(setup({ runs: [{ kind: 'test', scope: 'partial', ok: false }, { kind: 'test', scope: 'full', ok: true }] })));
+  assert.equal(r.block, false);
+});
+
+test('decide：同一個工人最多被擋下 2 次，之後放行並留紀錄', async () => {
+  const store = setup();
+  for (let i = 0; i < MAX_BLOCKS; i++) assert.equal((await decide(handback(REPORT), deps(store))).block, true);
+  assert.equal((await decide(handback(REPORT), deps(store))).block, false);
+  assert.equal(readJsonl(path.join(store.dir, 'completion.jsonl')).at(-1).type, 'release-after-limit');
+});
+
+test('decide：沒有可測試的變更時放行並留一筆紀錄', async () => {
+  const store = setup();
+  const r = await decide(handback('產出物：#500\n沒有可測試的變更：只改說明文件'), deps(store));
+  assert.equal(r.block, false);
+  assert.equal(readJsonl(path.join(store.dir, 'completion.jsonl'))[0].notes[0], 'no-testable-change');
+});
+
+test('decide：派工同時寫 tdd 在前、implement 在後，仍以 implement 檢查', async () => {
+  const r = await decide(handback(REPORT), deps(setup({ skills: ['tdd', 'implement', 'pr'] })));
+  assert.equal(r.block, true);
+});
+
+test('decide：紀錄壞掉或讀不到 GitHub 時放行並留 error 紀錄', async () => {
+  const store = setup();
+  fs.writeFileSync(loadLogPath(store.dir, 's1'), '{壞掉\n');
+  assert.equal((await decide(handback(REPORT), deps(store))).block, false);
+  const s2 = setup({ runs: [{ kind: 'test', scope: 'full', ok: true }], skills: ['implement', 'pr'] });
+  const r = await decide(handback('產出物：#501'), { ...deps(s2), fetchPrState: async () => 'error' });
+  assert.equal(r.block, false);
+  assert.equal(readJsonl(path.join(s2.dir, 'errors.jsonl')).at(-1).type, 'error');
+});
+
+// recorder CLI
+
+function runRecorder(event, dir) {
+  const base = { ...process.env };
+  for (const k of Object.keys(base)) if (k.startsWith('SKILL_FLOW_')) delete base[k];
+  return spawnSync('node', [RECORDER], { input: JSON.stringify(event), encoding: 'utf8', env: { ...base, SKILL_FLOW_LOG_DIR: dir } });
+}
+
+test('recorder CLI：測試與失敗的測試各寫一筆，只含種類、範圍、結果', () => {
+  const dir = tmpDir();
+  assert.equal(runRecorder({ session_id: 's9', agent_id: 'w9', ...ev('npm test -- a.test.ts', { stdout: 'Tests 1 passed' }) }, dir).status, 0);
+  assert.equal(runRecorder({ session_id: 's9', agent_id: 'w9', ...ev('npm test', { failed: true }) }, dir).status, 0);
+  assert.equal(runRecorder({ session_id: 's9', ...ev('ls') }, dir).status, 0);
+  const rows = readJsonl(loadLogPath(dir, 's9'));
+  assert.deepEqual(rows.map((r) => [r.type, r.kind, r.scope, r.ok]), [['tool-run', 'test', 'partial', true], ['tool-run', 'test', 'full', false]]);
+  assert.ok(!JSON.stringify(rows).includes('a.test.ts'));
+});
+
+test('README 的步驟查證表涵蓋對照表中執行者含工作對話或子代理的每個 skill', () => {
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const map = JSON.parse(fs.readFileSync(path.join(dir, 'skill-map.json'), 'utf8'));
+  const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
+  const section = readme.slice(readme.indexOf('### 步驟查證表'), readme.indexOf('### 指派紀錄與綁定'));
+  const expected = map.skills.filter((e) => /工作對話|子代理/.test(e.runIn ?? '')).map((e) => e.name);
+  assert.ok(expected.length >= 20);
+  for (const name of expected) assert.ok(section.includes(`| \`${name}\` |`), `步驟查證表缺 ${name}`);
+  assert.match(section, /靠主控看/);
+});
+
+test('settings.json 有掛 PostToolUseFailure，找不到腳本時放行', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
+  const c = settings.hooks.PostToolUseFailure.filter((e) => e.matcher === 'Bash').flatMap((e) => e.hooks.map((h) => h.command)).find((x) => x.includes('tool-run-recorder.mjs'));
+  assert.ok(c);
+  assert.match(c, /\|\| exit 0/);
+});
+
+test('fetchPrStateWithGh：gh 不在 PATH 時是 error，不是 missing', async () => {
+  const { fetchPrStateWithGh } = await import('./completion-checks.mjs');
+  const saved = process.env.PATH;
+  process.env.PATH = path.dirname(process.execPath);
+  try {
+    assert.equal(fetchPrStateWithGh('o/r', 1), 'error');
+  } finally {
+    process.env.PATH = saved;
+  }
+});

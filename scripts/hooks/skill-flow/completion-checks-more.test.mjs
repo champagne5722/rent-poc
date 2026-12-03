@@ -117,17 +117,26 @@ test('wayfinder：報告沒有編號時缺少', async () => {
 
 // implement
 
-test('implement：tdd 與 code-review 都呼叫過時通過，報告不必有編號', async () => {
-  const r = await checkCompletion({ skill: 'implement', report: '完成', loaded: ['tdd', 'code-review', 'other'] });
-  assert.deepEqual(r, { ok: true, missing: [] });
+// #454 起 implement 另查測試、PR 與 pr 的載入。這一組只看 tdd 與 code-review 的載入，其餘條件都先滿足。
+const IMPL_OK = {
+  skill: 'implement',
+  report: '產出物：#500',
+  fetchPrState: async (_r, n) => (n === 500 ? 'pr' : 'missing'),
+  toolRuns: [{ kind: 'test', scope: 'full', ok: true, ts: '2026-12-03T01:00:00.000Z' }],
+  loadTimes: { pr: '2026-12-03T00:00:00.000Z' },
+};
+
+test('implement：tdd 與 code-review 都呼叫過時通過', async () => {
+  const r = await checkCompletion({ ...IMPL_OK, loaded: ['tdd', 'code-review', 'pr', 'other'] });
+  assert.deepEqual(r, { ok: true, missing: [], notes: [] });
 });
 
 test('implement：沒呼叫 tdd 或 code-review 時要求繼續', async () => {
-  const noTdd = await checkCompletion({ skill: 'implement', report: '完成', loaded: ['code-review'] });
+  const noTdd = await checkCompletion({ ...IMPL_OK, loaded: ['code-review', 'pr'] });
   assert.deepEqual(noTdd.missing, ['沒有呼叫過 skill「tdd」（用 Skill 工具載入，或讀它的 SKILL.md）']);
-  const noReview = await checkCompletion({ skill: 'implement', report: '完成', loaded: ['tdd'] });
+  const noReview = await checkCompletion({ ...IMPL_OK, loaded: ['tdd', 'pr'] });
   assert.deepEqual(noReview.missing, ['沒有呼叫過 skill「code-review」（用 Skill 工具載入，或讀它的 SKILL.md）']);
-  const none = await checkCompletion({ skill: 'implement', report: '完成', loaded: [] });
+  const none = await checkCompletion({ ...IMPL_OK, loaded: [] });
   assert.equal(none.missing.length, 2);
 });
 
@@ -258,7 +267,7 @@ test('decide：implement 沒載入 tdd 時，enforce 為 true 擋下、為 false
   assert.equal(off.block, false);
   const [rec] = readJsonl(path.join(store2.dir, 'completion.jsonl'));
   assert.equal(rec.type, 'only-log');
-  assert.deepEqual(rec.missing, ['沒有呼叫過 skill「tdd」（用 Skill 工具載入，或讀它的 SKILL.md）']);
+  assert.ok(rec.missing.includes('沒有呼叫過 skill「tdd」（用 Skill 工具載入，或讀它的 SKILL.md）'));
 });
 
 test('decide：implement 兩個 skill 都載入過就放行（enforce 為 true 與 false）', async () => {
@@ -266,7 +275,9 @@ test('decide：implement 兩個 skill 都載入過就放行（enforce 為 true �
     const store = newStore();
     recordLoad(store, 'tdd');
     recordLoad(store, 'code-review', { via: 'read', path: '/x/SKILL.md' });
-    const r = await decide(handback('完成'), { store, env: env('implement'), mapPath });
+    recordLoad(store, 'pr');
+    appendRecord(loadLogPath(store.dir, 's1'), { ...baseRecord('tool-run', { session_id: 's1', agent_id: 'w1' }), kind: 'test', scope: 'full', ok: true });
+    const r = await decide(handback('產出物：#500'), { store, env: env('implement'), mapPath, fetchPrState: IMPL_OK.fetchPrState });
     assert.equal(r.block, false);
   }
 });

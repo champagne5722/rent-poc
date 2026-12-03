@@ -318,6 +318,7 @@ test('resolveContext：skill 與來源取自指派紀錄，enforce 只讀 skill-
   const ev = { agent_id: 'w' };
   assert.deepEqual(resolveContext(ev, { mapPath: ON, logDir: dir }), {
     skill: 'to-tickets',
+    skills: ['to-tickets'],
     source: 10,
     repo: 'champagne5722/rent-poc',
     enforce: true,
@@ -325,6 +326,7 @@ test('resolveContext：skill 與來源取自指派紀錄，enforce 只讀 skill-
   });
   assert.deepEqual(resolveContext({ agent_id: 'other' }, { mapPath: ON, logDir: dir }), {
     skill: null,
+    skills: [],
     source: null,
     repo: 'champagne5722/rent-poc',
     enforce: true,
