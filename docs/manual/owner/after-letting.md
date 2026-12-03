@@ -93,5 +93,5 @@ description: "合約生效後，處理入住點交、租期中的修繕，以及
 * [我是屋主](README.md)
 * [名詞表](../reference/terms.md)
 * [處理租期中到退租的事務](../business/tenancy.md)
-* 處理入住、報修與退租
+* [處理入住、報修與退租](../tenant/tenancy.md)
 * 聯絡客服
