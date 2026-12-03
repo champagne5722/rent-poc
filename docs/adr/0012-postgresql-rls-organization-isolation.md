@@ -4,6 +4,8 @@ status: accepted
 
 # PostgreSQL 與 RLS 組織隔離，直接切換不做 SQLite 非同步過渡
 
+> 2026-12-03 補註（#416）：全域登錄區新增所有權人與持有關係兩組表，屬於 registry 的例外。這兩組表只經定義者函式讀寫。組織來源的所有權人是組織私有資料，卻放在沒有組織隔離的區，這個取捨記在 ADR-0095。組織隔離單位與 RLS 不變。
+
 > 2026-11-10：決議 8 第 4 項已由 ADR-0028 修訂。回應不得說明建號已在平台登錄。
 
 現有資料庫是 SQLite 單檔，沒有 RLS。P0-02 要求每張組織表以 RLS 隔離並設定 FORCE。決議：資料庫換成 PostgreSQL，採共用資料庫加 RLS，應用程式完全沒有 `BYPASSRLS`。呼叫點量測不改變這個選項，因為否決 SQLite 的原因是沒有 RLS，與工作量無關。遷移時不做 SQLite 的非同步過渡，直接寫 PostgreSQL 版 repository。其他 P0 線也要等 PostgreSQL，所以過渡狀態沒有使用者。
