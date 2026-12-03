@@ -180,9 +180,9 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 判斷用 `gh pr checks --json` 的 `bucket` 欄位。`fail` 與 `cancel` 算失敗，`pending` 算還在跑或排隊，全部擋下，訊息列出檢查名稱。`pass` 與 `skipping` 算通過。沒有任何檢查時算完成。
 - 2026-12-03 的真實情況：測試、靜態檢查與映像檔建置都通過，只有彙總工作 `check` 在佇列裡排隊。這種狀態被擋下。
 - 查不到時放行：沒有網路、`gh` 出錯、輸出不是預期的 JSON、逾時。判斷紀錄的原因是 `ci-unknown`，動作是 `note`。`gh` 逾時是 6 秒（環境變數 `SKILL_FLOW_MERGE_TIMEOUT_MS` 可改），小於 hook 的 10 秒上限，所以逾時仍留得下紀錄。只有合併指令才呼叫 `gh`，一般的 Bash 指令不受影響。
-- `gh pr merge --auto` 放行（原因 `auto-merge`）。GitHub 會自己等檢查完成才合併。`--disable-auto` 不算合併。
+- `gh pr merge --auto` 與一般合併用同一套判斷。`dev` 的分支保護只把 `skill-flow-protected-files` 設成必要檢查，自動合併在它通過後就合併，不等測試、`check`、`ai-review`。所以檢查還沒全部完成或有失敗時擋下，訊息說明要等 CI 全部跑完再合併。`--disable-auto` 不算合併。
 - 使用者在提示寫 `[skip-flow]` 時，放行下一個被擋下的操作，用法同其他檢查點。
-- 每一次判斷留一筆紀錄（`type` 是 `checkpoint`，`checkpoint` 是 `merge`）。`reason` 是 `ci-incomplete`（`block`）、`ci-complete`（`allow`）、`ci-unknown` 或 `auto-merge`（`note`）。`npm run skill-flow:gate-stats` 算得到。紀錄不含指令全文與檢查名稱。
+- 每一次判斷留一筆紀錄（`type` 是 `checkpoint`，`checkpoint` 是 `merge`）。`reason` 是 `ci-incomplete`（`block`）、`ci-complete`（`allow`）、`ci-unknown`（`note`）。`npm run skill-flow:gate-stats` 算得到。紀錄不含指令全文與檢查名稱。
 - 限制：在本機合併再直接推送到 `dev` 的做法不經過這個檢查，因為閘門只看 `gh` 的合併指令。分支保護是 GitHub 的設定，不在這個閘門的範圍。
 - `enforce` 維持 `true`。
 

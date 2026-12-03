@@ -76,8 +76,15 @@ test('decideCheckpoints：合併被擋下、放行、查不到放行並留註記
   assert.deepEqual([unk[0].action, unk[0].reason], ['note', 'ci-unknown']);
   const none = decideCheckpoints(ev, REAL_MAP, {});
   assert.equal(none[0].action, 'note', '沒有查詢函式：視為查不到');
-  const auto = decideCheckpoints(bash('gh pr merge 5 --auto --squash'), REAL_MAP, { mergeChecks: () => assert.fail('不得查') });
-  assert.deepEqual([auto[0].action, auto[0].reason], ['note', 'auto-merge']);
+  const autoCmd = bash('gh pr merge 5 --auto --squash');
+  const autoBlock = decideCheckpoints(autoCmd, REAL_MAP, { mergeChecks: () => ({ status: 'incomplete', failed: [], pending: ['check'] }) });
+  assert.deepEqual([autoBlock[0].action, autoBlock[0].reason], ['block', 'ci-incomplete'], '--auto 與一般合併同樣擋下');
+  assert.match(autoBlock[0].message, /--auto/);
+  assert.match(autoBlock[0].message, /check/);
+  const autoOk = decideCheckpoints(autoCmd, REAL_MAP, { mergeChecks: () => ({ status: 'complete' }) });
+  assert.deepEqual([autoOk[0].action, autoOk[0].reason], ['allow', 'ci-complete']);
+  const dis = decideCheckpoints(bash('gh pr merge 5 --disable-auto'), REAL_MAP, { mergeChecks: () => assert.fail('不得查') });
+  assert.deepEqual(dis, [{ action: 'allow' }]);
 });
 
 test('一個指令含多個操作：合併那一個也被檢查', () => {

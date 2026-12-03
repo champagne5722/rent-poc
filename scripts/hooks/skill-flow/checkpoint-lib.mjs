@@ -157,7 +157,8 @@ export function decideCheckpoints(event, map, ctx = {}) {
 
   // 合併前查 PR 的檢查（#453）。查不到時放行並記 ci-unknown。
   const decideMerge = (op) => {
-    if (parseMergeTarget(op.text).auto) return { action: 'note', reason: 'auto-merge', checkpoint: 'merge' };
+    // --auto 與一般合併用同一套判斷。dev 的分支保護只要求 skill-flow-protected-files，自動合併不會等其他檢查。
+    const auto = parseMergeTarget(op.text).auto;
     let r;
     try {
       r = ctx.mergeChecks ? ctx.mergeChecks(op) : { status: 'unknown', error: 'no-checker' };
@@ -173,7 +174,7 @@ export function decideCheckpoints(event, map, ctx = {}) {
       action: level,
       reason: 'ci-incomplete',
       checkpoint: 'merge',
-      message: ['合併被擋下：這個 PR 的 CI 還沒全部通過。', ...lines, '等這些檢查完成且沒有失敗後，再重新合併。', '使用者在提示寫 `[skip-flow]` 時，得放行這一次合併。'].join('\n'),
+      message: ['合併被擋下：這個 PR 的 CI 還沒全部通過。', ...lines, auto ? '自動合併（--auto）只等必要檢查，不等其他檢查。等 CI 全部跑完且沒有失敗後，再重新合併。' : '等這些檢查完成且沒有失敗後，再重新合併。', '使用者在提示寫 `[skip-flow]` 時，得放行這一次合併。'].join('\n'),
     };
   };
 
