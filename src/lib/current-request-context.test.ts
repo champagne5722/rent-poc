@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE } from './auth/config';
 import { completeLogin, requestLoginCode } from './auth/login-flow';
+import { createTestAccount } from './auth/test-accounts';
 import { whoAmI } from './auth/whoami';
 import { createMockMailer } from './mailer/mock-mailer';
 import { setupRouteDb, type RouteDb } from './pg/route-test-kit';
@@ -34,6 +35,7 @@ afterEach(() => vi.unstubAllEnvs());
 async function loginAs(email: string, env: Record<string, string>, offsetMs = 0): Promise<string> {
   const mailer = createMockMailer();
   const deps = { now: new Date(Date.now() + offsetMs), secret: 'test-secret', mailer, env };
+  await createTestAccount(email, deps);
   await requestLoginCode(email, deps);
   const result = await completeLogin(email, mailer.sent[0].text.match(/\d{6}/)![0], deps);
   if (result.status !== 'ok') throw new Error('登入失敗');

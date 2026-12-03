@@ -20,7 +20,8 @@
     "e2e": "HEAVY_COST=6 scripts/heavy.sh e2e scripts/e2e/run-e2e.sh flows",
     "e2e:visual": "HEAVY_COST=6 scripts/heavy.sh e2e-visual scripts/e2e/run-e2e.sh visual",
     "db:migrate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/migrate.mjs",
-    "db:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed.mjs"
+    "db:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed.mjs",
+    "db:seed-owner": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-owner.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.2",

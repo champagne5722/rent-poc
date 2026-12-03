@@ -45,8 +45,13 @@ PG_PORT=$PG_PORT node --experimental-strip-types --disable-warning=MODULE_TYPELE
 PG_PID=$!
 wait_for "$PG_LOG" ready 120 || exit 1
 
+# 預設屋主的帳號必須先明確建立（#424）。app 啟動前建好，pg socket 只有一個連線
+SEED_OWNER_EMAIL=${SEED_OWNER_EMAIL:-owner-smoke@example.com}
+DATABASE_URL="postgres://app_rw:x@127.0.0.1:$PG_PORT/postgres" SEED_OWNER_EMAIL=$SEED_OWNER_EMAIL \
+  npm run --silent db:seed-owner || exit 1
+
 NEXT_DIST_DIR=$DIST DATABASE_URL="postgres://app_rw:x@127.0.0.1:$PG_PORT/postgres" PG_POOL_MAX=1 \
-  MAILER_ADAPTER=${MAILER_ADAPTER:-log} SEED_OWNER_EMAIL=${SEED_OWNER_EMAIL:-owner-smoke@example.com} \
+  MAILER_ADAPTER=${MAILER_ADAPTER:-log} SEED_OWNER_EMAIL=$SEED_OWNER_EMAIL \
   npx next dev --webpack -p "$PORT" > "$NEXT_LOG" 2>&1 &
 NEXT_PID=$!
 wait_for "$NEXT_LOG" "Ready in" 180 || exit 1
