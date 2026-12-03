@@ -207,13 +207,20 @@ describe('物件與設備詞彙庫的表', () => {
 
   describe('org.equipment_vocabulary', () => {
     const add = (orgId: string, name: string) =>
-      withTx({ kind: 'org', orgId }, (tx) =>
-        tx.query('INSERT INTO org.equipment_vocabulary (id, org_id, name, is_custom) VALUES ($1, $2, $3, true)', [
+      withTx({ kind: 'org', orgId }, async (tx) => {
+        const categoryId = newUlid();
+        await tx.query(`INSERT INTO org.movable_categories (id, org_id, name, nature, is_custom) VALUES ($1, $2, $3, 'physical', true)`, [
+          categoryId,
+          orgId,
+          `測試類別 ${categoryId}`,
+        ]);
+        return tx.query('INSERT INTO org.equipment_vocabulary (id, org_id, name, is_custom, category_id) VALUES ($1, $2, $3, true, $4)', [
           newUlid(),
           orgId,
           name,
-        ]),
-      );
+          categoryId,
+        ]);
+      });
 
     it('兩個組織能有同名的設備項目', async () => {
       await add(orgA, '掃地機器人');

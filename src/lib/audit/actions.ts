@@ -126,6 +126,12 @@ export const AUDIT_ACTIONS = [
   'report.generate',
   'rent_reminder.manual',
 
+  // 動產的類別與種類（#508，規格 #461）：payload 只放編號、列舉值與被修改的欄位名稱，不放名稱
+  'movable_category.create', // 組織新增自己的類別，payload 放性質
+  'movable_category.disable', // 停用類別，payload 放欄位名稱
+  'movable_kind.create', // 新增種類（設備詞彙庫項目），payload 放類別 ID
+  'movable_kind.disable', // 停用種類，payload 放欄位名稱
+
   // 點交證明（MIL-138 段二）：payload 只放 ID、種類、規則列、雜湊與原因，不放姓名、度數、屋況與補充內容
   'inspection_certificate.generate', // 出租人從已確認的點交紀錄產出證明，payload 放紀錄 ID、種類與內容快照的 SHA-256
   'inspection_certificate.send', // 送簽，payload 放規則列 ID 與規則表版本
