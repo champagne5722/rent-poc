@@ -41,7 +41,7 @@ description: "你直接和承租人簽租賃合約，合約生效後做入住點
 
 進入「案件」，使用「前往目前合約」，再使用[線上簽署](../nodes/signing-online.md)送簽。順序是承租人先簽，你後簽。
 
-也能改用[紙本簽署](../nodes/signing-paper.md)。這時雙方在紙本簽章，你上傳掃描檔，再把[確認連結（紙本簽署）](../reference/terms.md)交給承租人。
+也能改用[紙本簽署](../nodes/signing-paper.md)。這時雙方在紙本簽章，你上傳掃描檔。再把[確認連結（紙本簽署）](../reference/terms.md)交給承租人。
 
 承租人簽署的時間不固定。這時你能進入「案件」，使用[查看案件與進度](../cases/progress.md)看簽署進度。承租人怎麼簽，見[簽署租賃合約](../tenant/signing.md)。
 {% endstep %}
