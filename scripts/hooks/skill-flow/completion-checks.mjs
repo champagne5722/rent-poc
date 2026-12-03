@@ -47,6 +47,12 @@ export const RETRO_CATEGORIES = [
   'Information access',
 ];
 
+// 判斷一張票是不是地圖或規格。完成檢查表與派工前置檢查（#574、#575）共用這一處，不另立標準。
+// 地圖：帶 wayfinder:map 標籤。規格：有 SPEC_SECTIONS 的全部章節，而且帶 ready-for-agent 標籤（checkSpecIssue 的標準）。
+export const MAP_LABEL = 'wayfinder:map';
+export const isMapIssue = (issue) => Array.isArray(issue?.labels) && issue.labels.includes(MAP_LABEL);
+export const isSpecIssue = (issue) => Boolean(issue) && checkSpecIssue({ number: issue.number, body: issue.body ?? '', labels: issue.labels ?? [] }).length === 0;
+
 // kind：issues（issue 的結構）、wayfinder（地圖與子 issue）、pr（PR 本文）、comment（票上的留言）、none（沒有可查的產出物，只查巢狀 skill）。
 // requires：必須呼叫過的巢狀 skill。可以是函式，輸入已讀到的 issue 陣列，輸出 skill 名稱陣列。
 export const CHECKLISTS = {
@@ -155,7 +161,7 @@ export function extractIssueNumbers(report, source = null) {
   return [...found];
 }
 
-function checkSpecIssue(issue) {
+export function checkSpecIssue(issue) {
   const missing = [];
   const headings = new Set([...(issue.body ?? '').matchAll(/^#{1,6}\s+(.+?)\s*$/gm)].map((m) => m[1].trim()));
   for (const section of SPEC_SECTIONS) {

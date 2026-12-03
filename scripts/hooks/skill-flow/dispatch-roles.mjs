@@ -8,6 +8,7 @@ import os from 'node:os';
 import { roleOf } from './artifact-gate-lib.mjs';
 import { evaluateDispatch } from './dispatch-rules.mjs';
 import { dispatchMessage, isEnforced } from './lib.mjs';
+import { checkPreconditions } from './precondition-lib.mjs';
 
 export const EXECUTORS = ['主對話', '工作對話', '子代理', 'CI'];
 export const MAIN_ONLY_MESSAGE_HINT = '需要使用者決定的問題，由主控在主對話問使用者。';
@@ -62,7 +63,7 @@ function violation(map, home, level, reason, skill, lines) {
  * 判斷一次派工：先套 #305 的派工規則，通過後再套來源標示、主對話限定與報告位置。
  * 回傳 { action: allow | warn | block, reason?, skill?, message?, parsed?, source }。enforce 不是 true 時，違規回傳 warn。
  */
-export function evaluateDispatchRoles(event, map, { home = os.homedir(), logDir } = {}) {
+export function evaluateDispatchRoles(event, map, { home = os.homedir(), logDir, fetchTicket } = {}) {
   const base = evaluateDispatch(event, map, { home });
   const source = dispatchSource(logDir, event);
   if (base.action !== 'allow' || !base.parsed || !map) return { ...base, source };
@@ -95,5 +96,17 @@ export function evaluateDispatchRoles(event, map, { home = os.homedir(), logDir 
       source,
     };
   }
-  return { ...base, source };
+
+  // 前置檢查（#574）：調研、原型與規格的派工必須掛在地圖或規格底下。出錯一律放行。
+  let pre = null;
+  try {
+    pre = checkPreconditions(parsed, map, { fetchTicket });
+  } catch {
+    pre = { status: 'unknown', reason: 'precondition-error', skill: parsed.skills[0] };
+  }
+  if (pre?.status === 'block') {
+    return { ...violation(map, home, level, pre.reason, pre.skill, pre.lines), parsed, source };
+  }
+  const precondition = pre ? { reason: pre.reason, skill: pre.skill, action: pre.status === 'ok' ? 'allow' : 'note' } : undefined;
+  return { ...base, source, ...(precondition ? { precondition } : {}) };
 }

@@ -42,6 +42,7 @@
 - 主控、工作對話與子代理派出下一層時，同樣經過派工閘門（hook 在每一層都會執行）。決策紀錄的 `source` 欄位記下來源：`controller`、`worker` 或 `subagent`（`dispatch-roles.mjs`，#314）。
 - 對照表的 `runIn` 標記每個 skill 的執行者：主對話、工作對話、子代理、CI。執行者只有主對話的 skill（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`handoff`）派工時被擋下，派工指令不指名它們，要求留在主對話。
 - 調研（對照表標了 `reportRequired` 的 `research`、`deep-research`）的派工指令必須有「報告位置：<絕對路徑>」。沒寫時被擋下。
+- 調研、原型與規格的派工必須掛在地圖或規格底下（#574，見「派工的前置檢查」）：`research`、`deep-research`、`prototype` 必須有票號，票或它的上層票必須是地圖或規格。`to-spec` 必須有票號，票或它的上層票必須是地圖，或票有「定案」階段標記的留言。不符合時被擋下，訊息說明新的範圍先用 `wayfinder` 立地圖。
 - 工人遇到需要使用者決定的問題，把問題與建議寫在回報裡送回主控。範本在 `dispatch-template.md`。
 - 工人回報完成時，完成檢查程式檢查產出物。涵蓋 `to-spec`、`to-tickets`、`wayfinder`、`implement`、`pr`、`retro`、`diagram-design`（內容見下方）。
 
@@ -319,6 +320,28 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 使用者在提示寫 `[skip-flow]` 時，放行下一個被擋下的操作，用法同其他檢查點。
 - 每一次判斷留一筆紀錄（`type` 是 `checkpoint`，`checkpoint` 是 `merge`）。`reason` 是 `ci-incomplete`（`block`）、`ci-complete`（`allow`）、`ci-unknown`（`note`）。`npm run skill-flow:gate-stats` 算得到。紀錄不含指令全文與檢查名稱。
 - 限制：在本機合併再直接推送到 `dev` 的做法不經過這個檢查，因為閘門只看 `gh` 的合併指令。分支保護是 GitHub 的設定，不在這個閘門的範圍。
+- `enforce` 維持 `true`。
+
+### 派工的前置檢查（#574）
+
+2026-12-03 的事件：使用者要把租屋前台納入 Phase 1，這是新的大範圍。主控沒有先立地圖，直接派了盤點、兩份 `research`、一個 `deep-research` 與一個 `prototype`。每份派工單都寫了 `skill：` 行，派工閘門全部放行，因為它只檢查格式。
+
+程式判斷不出需求算不算大範圍，所以改查一個查得到的事實：派工單的票是否掛在地圖或規格底下。函式在 `precondition-lib.mjs`，由 `dispatch-roles.mjs` 呼叫。
+
+| 派工單含的 skill | 必須有票號 | 票必須符合下列任一項 |
+|---|---|---|
+| `research`、`deep-research`、`prototype` | 是 | 票是地圖、票的上層票是地圖、票是規格、票的上層票是規格 |
+| `to-spec` | 是 | 票是地圖、票的上層票是地圖、票有以「【定案】」開頭的留言 |
+
+- 地圖與規格的判斷用 `completion-checks.mjs` 的 `isMapIssue` 與 `isSpecIssue`，與完成檢查表同一處，不另立標準。地圖是帶 `wayfinder:map` 標籤的 issue。規格是有七個固定章節而且帶 `ready-for-agent` 標籤的 issue（`checkSpecIssue` 的標準）。「定案」階段標記取自對照表 `checkpoints.comment.stages`。
+- 沒有票號時，直接擋下，不呼叫 GitHub。訊息寫明：新的範圍先用 `wayfinder` 立地圖，再把這項工作開成地圖的子票。
+- 有票號時，用一次 `gh api graphql` 查票、上層票與最近 30 則留言。票不符合時擋下，訊息列出查到的票（標籤、上層票）與缺少的關係。
+- 只有派工單含上表的 skill 時才呼叫 `gh`。其他派工（`none`、`implement`、`tdd` 等）不查，不會變慢。
+- 查不到時放行：沒有網路、`gh` 出錯、輸出不是預期的 JSON、逾時、前置檢查自身出錯。`gh` 逾時是 6 秒（環境變數 `SKILL_FLOW_PRECONDITION_TIMEOUT_MS` 可改），小於 hook 的 10 秒上限。
+- 確實不需要 skill 的查詢，維持寫「`skill：none`，理由」，不受影響。
+- 使用者在提示寫 `[skip-flow]` 時，放行下一個被擋下的派工，用法同其他閘門。
+- 每一次判斷留一筆紀錄（`type` 是 `dispatch`）。`reason` 是 `precondition-no-ticket`、`precondition-not-under-map-or-spec`、`precondition-spec-not-decided`（都是 `block`）、`precondition-ok`（`allow`）、`precondition-unknown`（`note`）。`npm run skill-flow:gate-stats` 算得到。紀錄不含提示全文。
+- 限制：票的父子關係與標籤是查詢當下的狀態。立了地圖卻沒把票掛成子票，會被擋下，這是預期的結果。
 - `enforce` 維持 `true`。
 
 ### 閘門在真實工作方式下的判斷（#372）
