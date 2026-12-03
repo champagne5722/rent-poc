@@ -206,14 +206,15 @@ for (const enforce of [true, false]) {
     assert.ok(rec.missing.some((m) => m.skill === 'grilling'));
   });
 
-  test(`enforce=${enforce}：全部找得到時不輸出，也不記錄`, () => {
+  test(`enforce=${enforce}：全部找得到時沒有警告，也不記錄`, () => {
     const { home, root } = makeFiles();
     const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-log-'));
     const mapFile = path.join(logDir, 'map.json');
     fs.writeFileSync(mapFile, JSON.stringify({ ...map, enforce }));
     const run = runCheck({ session_id: 's2', hook_event_name: 'SessionStart' }, { SKILL_FLOW_HOME: home, SKILL_FLOW_ROOT: root, SKILL_FLOW_MAP: mapFile, SKILL_FLOW_LOG_DIR: logDir });
     assert.equal(run.status, 0);
-    assert.equal(run.stdout, '');
+    // 沒有位置警告。開場內容只有流程第一步卡（#573）。
+    assert.ok(!run.stdout.includes('[skill-flow 警告]'));
     assert.equal(fs.existsSync(path.join(logDir, 's2.decisions.jsonl')), false);
   });
 

@@ -2,6 +2,23 @@
 
 這份文件說明 `skill-map.json` 與它旁邊的檢查程式。規格是 #298。文件只寫已合併進 `dev` 的行為，以程式為準。
 
+<!-- first-step-card:start -->
+## 流程第一步卡
+
+收到新需求時，依序回答下面的問題。第一個答「是」的，就用它對應的第一個 skill。
+
+1. 先查既有的地圖：`wayfinder:map` 標籤的 issue，包含它的「Out of scope」段。
+2. 有地圖涵蓋這件事嗎？是：照地圖上的決策票做。
+3. 沒有地圖涵蓋，而且範圍大、決策多、一個對話放不下嗎？是：`wayfinder` 立地圖。
+4. 既有地圖把這件事列在範圍外嗎？是：另立地圖，第一步用 `wayfinder`。
+5. 範圍小，使用者已給出定案的決定嗎？是：`to-spec`。
+6. 範圍小，決策還沒定案嗎？是：涉及領域用詞用 `grill-with-docs`，其餘用 `grilling`。
+7. 已有規格，要拆票嗎？是：`to-tickets`。
+8. 已有票，要動手做嗎？是：`implement`。
+9. 立完地圖之後，下一步是 `to-spec`，不是 `to-tickets`。
+10. 都不像或不確定時，查 `skill-map.json` 的情境與 `criteria`。
+<!-- first-step-card:end -->
+
 ## 目前狀態
 
 總開關 `enforce` 目前是 `true`（`skill-map.json` 最上方的欄位）。閘門與完成檢查會擋下不合規的操作，CI 的受保護檔案檢查會讓 PR 失敗。
@@ -88,6 +105,8 @@
 | 圖要外行人看得懂 | `eli5` 與 `diagram-design` 都選 | 只選其中一個 |
 | 只要圖，沒有要求給外行人看；圖是成品的一部分，讀者不熟該領域不算要求（#393） | 只選 `diagram-design` | `eli5` |
 | 決策已經定案：使用者說已定案，或需求只是文件的寫法規則，不改產品行為、不涉及新詞（#393） | `to-spec` | `grilling`、`grill-with-docs` |
+| 新的大範圍、還沒有地圖（#573） | `wayfinder` | `to-spec`、`to-tickets` |
+| 既有地圖把這件事列在範圍外（#573） | 另立地圖，用 `wayfinder` | 沿用舊地圖 |
 | 立完 `wayfinder` 地圖之後 | `to-spec` | `to-tickets` |
 
 判準只在對照表寫一次，這張表是摘要。兩者不一致時，以 `skill-map.json` 為準。
@@ -380,6 +399,15 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 - 壞掉或格式不符的行略過並計數，指令不中斷，結束碼一律是 0。
 - 輸出只含閘門、原因代碼、來源、代理類型與次數。不含提示內容、`skill_line` 與個資。字串欄位只留英數字與 `_.:-`。
 - 派工閘門的放行次數只算 `skill-ok`（照規則寫了 skill）與 `none-with-reason`。#389 之前的紀錄沒有 `skill-ok`，所以舊紀錄的派工放行次數偏低。
+
+### 流程第一步卡與提示提醒（#573）
+
+- 卡在這份文件最前面，起訖標記是 `<!-- first-step-card:start -->` 與 `<!-- first-step-card:end -->`。卡只有這一個來源，程式與測試都從這裡讀，不另存副本。
+- 主控的對話開始時，`session-start-check.mjs` 把卡的全文放進開場內容，與 `[skill-flow 警告]` 同一則。卡讀不到時只在 `errors.jsonl` 留紀錄。
+- 使用者親自送出提示時，`skip-flow.mjs` 把 `first-step-card.mjs` 的 `REMINDER`（400 字元以內）放進 `additionalContext`，要求主控先判斷流程位置，並指向卡。判斷「親自送出」的方式與緊急出口相同：沒有 `agent_id`，而且 `prompt` 沒有轉送訊息的包裝標記。
+- 子代理的回報、其他對話的訊息、背景通知，與工作對話內的工人，不收到卡與提醒。工作對話用 `mark-worker.mjs` 的角色標記判斷，讀不到標記時當作主控。
+- 提醒與卡不受 `enforce` 控制，因為它們不擋下任何操作。程式出錯時一律放行，結束碼是 0。
+- 限制：每一則使用者提示都會收到這段提醒，包含接續目前工作的提示。提醒文字要求接續工作時照原計畫做。
 
 ### 緊急出口 `[skip-flow]`
 
