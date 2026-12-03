@@ -231,9 +231,9 @@
 - [自己出租房子](../owner/self-managed.md)
 - [委託代管業者出租房子](../owner/managed.md)
 - [處理出租後的點交、修繕與退租](../owner/after-letting.md)
-- 替屋主出租房子
-- 把房子轉租給承租人
-- 處理租期中到退租的事務
+- [替屋主出租房子](../business/managed-lease.md)
+- [把房子轉租給承租人](../business/sublease.md)
+- [處理租期中到退租的事務](../business/tenancy.md)
 - [處理入住、報修與退租](../tenant/tenancy.md)
 
 找不到答案時，聯絡平台客服。
