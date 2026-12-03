@@ -44,7 +44,7 @@ description: "接受屋主的申請，與屋主簽包租合約，生效後就能
 {% step %}
 ### 為每個租賃單位擬包租合約
 
-進入「合約」，使用[建立合約與審閱期](../contracts/drafting.md)。每個租賃單位各擬一份包租合約。
+進入「申請」，使用[建立合約與審閱期](../contracts/drafting.md)。在每個租賃單位列按「擬定包租合約」，各擬一份包租合約。
 
 住宅包租合約的[審閱期](../reference/terms.md)，不擋線上送簽，[交付日](../reference/terms.md)能選填。
 {% endstep %}
