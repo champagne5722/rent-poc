@@ -100,7 +100,7 @@ describe('viewer：讀取成功', () => {
     expect((await getProperty(req('GET'), ctx(propertyId))).status).toBe(200);
     // 同一產權的單位（MIL-145）：唯讀角色讀得到
     expect((await listSubletUnits(req('GET'), ctx(propertyId))).status).toBe(200);
-    expect((await getEquipment()).status).toBe(200);
+    expect((await getEquipment(req('GET'))).status).toBe(200);
     expect((await listContracts()).status).toBe(200);
     expect((await getContract(req('GET'), ctx(contractId))).status).toBe(200);
     expect((await getEvents(req('GET'), ctx(contractId))).status).toBe(200);
@@ -126,7 +126,7 @@ describe('viewer：寫入被拒（有 ID 的物件與「不存在」同一個回
     expect(await snap(await createProperty(req('POST', PROPERTY_BODY)))).toEqual(FORBIDDEN);
     expect(await snap(await putProperty(req('PUT', PROPERTY_BODY), ctx(propertyId)))).toEqual(PROPERTY_NOT_FOUND);
     expect(await snap(await deleteProperty(req('DELETE'), ctx(propertyId)))).toEqual(PROPERTY_NOT_FOUND);
-    expect(await snap(await addEquipment(req('POST', { name: '投影機' })))).toEqual(FORBIDDEN);
+    expect(await snap(await addEquipment(req('POST', { name: '投影機', category_id: '01JBKQ0000000000000000000A' })))).toEqual(FORBIDDEN);
 
     actAsRole(kit.orgA, 'admin');
     expect((await json(await listProperties())).data).toHaveLength(1);

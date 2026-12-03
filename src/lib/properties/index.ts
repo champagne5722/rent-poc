@@ -36,4 +36,13 @@ export { isListedAsProperty, propertyStage, registrationStep } from './stage';
 export type { StageFacts } from './stage';
 export { parseSubletInput } from './sublet';
 export type { SubletInput, SubletInputResult } from './sublet';
-export { addCustomItem, listVocabulary } from './vocabulary';
+export {
+  addCategory,
+  addCustomItem,
+  DEFAULT_MOVABLE_CATEGORIES,
+  disableCategory,
+  disableItem,
+  listCategories,
+  listVocabulary,
+} from './vocabulary';
+export type { AddCategoryResult, AddItemResult, DisableResult, ListOptions } from './vocabulary';

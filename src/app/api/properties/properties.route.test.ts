@@ -165,7 +165,7 @@ describe('POST /api/properties（建立）', () => {
 
   it('清單裡詞彙庫沒有的設備補成自訂項目', async () => {
     await createWithEquipment([{ name: '按摩浴缸', quantity: 1 }]);
-    const { data } = await json(await getVocabulary());
+    const { data } = await json(await getVocabulary(new NextRequest('http://localhost/api/equipment-vocabulary')));
     expect(data.at(-1)).toMatchObject({ name: '按摩浴缸', is_custom: true });
     expect(data.filter((v: { name: string }) => v.name === '按摩浴缸')).toHaveLength(1);
   });
