@@ -64,6 +64,7 @@ const textOf = (data: Uint8Array | null) => (data ? new TextDecoder().decode(dat
 const completedProvider = (taskRef: string, overrides: Partial<SigningProvider> = {}): SigningProvider => ({
   id: 'dottedsign',
   mode: 'live',
+  sendsVerification: false,
   unsupported: { simulate: 'live 模式下請走真實 webhook' },
   createTask: async () => ({ taskRef }),
   getSignLink: async () => 'https://sign.example/abc',

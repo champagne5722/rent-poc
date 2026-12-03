@@ -72,7 +72,7 @@
 | `not_required` | 規則表有定義，但不送簽（點交證明，自管） |
 | `rejected` | 規則表沒有這個組合，或事實不合法（不認得的文件類型、案件種類、業務類型）。沒有預設序列 |
 
-每個席位（`PlannedSeat`）有 `ruleId`、`role`、`statuteRef`、`verifyMethods`、`requiredFieldPages`。執業人員席位另有 `practitioner`：`certificateKinds`、`fullTime`、`entitySource`。
+每個席位（`PlannedSeat`）有 `ruleId`、`role`、`statuteRef`、`requiredFieldPages`。`verifyMethods` 是選填的席位覆寫，第一版沒有任何席位覆寫。驗證方式的來源是簽署模組的簽署人驗證設定（ADR-0098），規則表沒有預設值。執業人員席位另有 `practitioner`：`certificateKinds`、`fullTime`、`entitySource`。
 
 `ruleId` 在同一份序列內唯一，同時是簽署區域 `slot` 的值。
 

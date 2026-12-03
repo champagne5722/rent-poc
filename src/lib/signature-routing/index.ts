@@ -1,7 +1,6 @@
 export * from './types';
 export {
   BROKER_APPEND_RULE,
-  DEFAULT_VERIFY_METHODS,
   findSeatRule,
   paperHostRoleOfRule,
   SEQUENCE_RULES,

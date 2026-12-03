@@ -4,7 +4,6 @@
 import { isStatutoryCaseKind } from '../cases';
 import {
   BROKER_APPEND_RULE,
-  DEFAULT_VERIFY_METHODS,
   SEQUENCE_RULES,
   SIGNATURE_RULES_VERSION,
   type SeatTemplate,
@@ -23,9 +22,9 @@ function planSeat(ruleId: string, statuteRef: string, template: SeatTemplate): P
     ruleId,
     role: template.role,
     statuteRef: template.statuteRef ?? statuteRef,
-    verifyMethods: DEFAULT_VERIFY_METHODS,
     requiredFieldPages: template.requiredFieldPages ?? ['body'],
   };
+  if (template.verifyMethods) seat.verifyMethods = template.verifyMethods;
   if (template.practitioner) seat.practitioner = template.practitioner;
   return seat;
 }

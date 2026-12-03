@@ -9,6 +9,15 @@ import type {
   SigningEventType,
   SigningProvider,
 } from './provider';
+import {
+  findPhoneProblems,
+  phoneProblemMessage,
+  redactPhones,
+  SignerVerificationError,
+  toVerifySource,
+  type CreateTaskOptions,
+  type VerifyFailureCode,
+} from './verification';
 
 // 點點簽 adapter：把簽署服務商的 API 細節集中在這裡。踩坑紀錄見 docs/dottedsign-integration.md。
 // HTTP 與 token 在 ../dottedsign.ts，這裡只負責翻譯請求與 webhook。
@@ -22,8 +31,10 @@ export function createDottedSignProvider(deps: {
   request: DottedSignRequest;
   clientSecret: string;
   fetchFile?: FetchFile;
-  // 建立任務時是否替每位簽署人帶驗證（ADR-0018 決議 13）。預設不送。
-  // 沙盒停用驗證，帶了會回 400428，所以由部署設定（DOTTEDSIGN_VERIFY_SIGNERS）決定，不從金鑰字串推斷。
+  // 建立任務時是否送簽署人的驗證方式（ADR-0018、ADR-0098）。預設不送。
+  // 沙盒停用驗證，帶了會回 400428，所以由全域開關（DOTTEDSIGN_VERIFY_SIGNERS）決定，不從金鑰字串推斷。
+  // 開關已開時，每位簽署人的驗證方式（Signer.verifyMethods，簽署模組已把簽署人驗證設定合進來）才會送出。
+  // 簽署人沒有驗證方式時不送 verify_methods。沒有退回 email 的行為。
   verifySigners?: boolean;
 }): SigningProvider {
   const { request, clientSecret, fetchFile = (url) => fetch(url), verifySigners = false } = deps;
@@ -34,15 +45,22 @@ export function createDottedSignProvider(deps: {
   return {
     id: 'dottedsign',
     mode: 'live',
+    sendsVerification: verifySigners,
     unsupported: { simulate: 'live 模式下請走真實 webhook' },
 
-    async createTask({ document, signers }) {
-      const body = JSON.stringify(buildCreateTaskBody(document, signers, verifySigners));
+    async createTask({ document, signers, options }) {
+      // 失敗封閉：驗證方式含 sms 而缺手機號碼時，在送出任何請求之前就失敗，不建立任務
+      if (verifySigners) {
+        const problems = findPhoneProblems(signers);
+        if (problems.length > 0) throw new Error(phoneProblemMessage(problems));
+      }
+      const body = JSON.stringify(buildCreateTaskBody(document, signers, verifySigners, options));
       let json: { data: { task_id: number } };
       try {
         json = (await request('/v1/sign_tasks', { method: 'POST', body })) as typeof json;
       } catch (e) {
-        throw verifySigners ? explainVerifyFailure(e) : e;
+        // 服務商的錯誤回應可能帶回請求內容，丟出前先移除手機號碼
+        throw explainFailure(e, signers, verifySigners && hasVerifyMethods(signers));
       }
       return { taskRef: String(json.data.task_id) };
     },
@@ -123,17 +141,47 @@ export function toDsCoord(
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function buildCreateTaskBody(document: SignableDocument, signers: Signer[], verifySigners: boolean) {
+function buildCreateTaskBody(
+  document: SignableDocument,
+  signers: Signer[],
+  verifySigners: boolean,
+  options: CreateTaskOptions = {},
+) {
+  const taskSetting = buildTaskSetting(options);
   return {
     file_name: document.fileName.replace(/[."*:<>?/\\|~#%&{}]/g, ''),
     base64_file: Buffer.from(document.pdf).toString('base64'),
     has_order: true, // stages 順序即簽署順序
     start: true, // 預設 false 只會建立草稿、不寄信給簽署人（實測踩過）
-    stages: signers.map((signer) => buildStage(signer, document.pageSize, verifySigners)),
+    stages: signers.map((signer) => buildStage(signer, document.pageSize, verifySigners, options)),
+    ...(taskSetting ? { task_setting: taskSetting } : {}),
   };
 }
 
-function buildStage(signer: Signer, pageSize: SignableDocument['pageSize'], verifySigners: boolean) {
+// 沒給的選項不送，維持點點簽的預設（現行行為）。
+// forget_remind 是簽署提醒，expire_remind 是到期提醒，兩個一起開關。
+function buildTaskSetting(options: CreateTaskOptions): { forget_remind: boolean; expire_remind: boolean } | null {
+  if (options.reminders === undefined) return null;
+  return { forget_remind: options.reminders, expire_remind: options.reminders };
+}
+
+// informable 是「任務更新時用 email 通知簽署人」，forward_enable 是「簽署人能換人」。
+// ⚠️ forward_enable 對 task owner 同時是簽署人的情況必須是 true，所以只在呼叫者明確要求時才送。
+function buildStageSetting(options: CreateTaskOptions): { informable?: boolean; forward_enable?: boolean } | null {
+  const setting: { informable?: boolean; forward_enable?: boolean } = {};
+  if (options.informable !== undefined) setting.informable = options.informable;
+  if (options.allowForward !== undefined) setting.forward_enable = options.allowForward;
+  return Object.keys(setting).length > 0 ? setting : null;
+}
+
+function buildStage(
+  signer: Signer,
+  pageSize: SignableDocument['pageSize'],
+  verifySigners: boolean,
+  options: CreateTaskOptions,
+) {
+  const stageSetting = buildStageSetting(options);
+  const verifyMethods = verifySigners ? toVerifyMethods(signer, options) : [];
   return {
     name: signer.name,
     email: signer.email,
@@ -144,29 +192,61 @@ function buildStage(signer: Signer, pageSize: SignableDocument['pageSize'], veri
       coord: toDsCoord(f, pageSize),
       options: { force: true },
     })),
-    ...(verifySigners ? { verify_methods: toVerifyMethods(signer) } : {}),
+    ...(stageSetting ? { stage_setting: stageSetting } : {}),
+    ...(verifyMethods.length > 0 ? { verify_methods: verifyMethods } : {}),
     // decline_enable 不硬帶 true：signer 同時是 task owner（同帳號信箱）時 API 會回 400417，
     // 交由 API 預設（owner 預設 false、其他簽署人預設 true）
   };
 }
 
-// 送驗證時每位簽署人都要有驗證，簽署人沒指定就用 email。
+interface DsVerifyMethod {
+  verify_type: string;
+  verify_source?: string;
+  occasion?: string;
+}
+
+// 簽署人沒有驗證方式時不送。驗證方式已由簽署模組把簽署人驗證設定合進來，這裡沒有退回 email 的行為。
 // ⚠️ email 驗證不送 verify_source：官方文件只在 sms 與 twca_mid 要求它，email 驗證用簽署人的 email。
-function toVerifyMethods(signer: Signer): { verify_type: string }[] {
-  const methods = signer.verifyMethods?.length ? signer.verifyMethods : (['email'] as const);
-  return methods.map((verify_type) => ({ verify_type }));
+// sms 的 verify_source 是區碼加號碼，實際格式待前置驗證確認（#533），轉換集中在 toVerifySource。
+function toVerifyMethods(signer: Signer, options: CreateTaskOptions): DsVerifyMethod[] {
+  return (signer.verifyMethods ?? []).map((verifyType): DsVerifyMethod => {
+    const method: DsVerifyMethod = { verify_type: verifyType };
+    if (verifyType === 'sms') {
+      // createTask 已檢查過手機號碼。這裡再擋一次，轉換失敗時不得送出沒有 verify_source 的 sms
+      const source = signer.phone ? toVerifySource(signer.phone) : null;
+      if (!source) throw new Error('簽署人的手機號碼無法轉成驗證來源');
+      method.verify_source = source;
+    }
+    if (options.verifyOccasion) method.occasion = options.verifyOccasion;
+    return method;
+  });
+}
+
+function hasVerifyMethods(signers: readonly Signer[]): boolean {
+  return signers.some((s) => (s.verifyMethods?.length ?? 0) > 0);
 }
 
 // 驗證相關的錯誤碼：400428 invalid_verify_params（方案或群組沒開驗證，sandbox 實測）、
-// 403068 over_verify_method_usage（驗證額度用完）。送簽失敗並說明原因，不降級成不驗證（ADR-0018 決議 13）。
+// 403068 over_verify_method_usage（驗證額度用完）。送簽失敗並說明原因，不降級成不驗證（ADR-0098 決議 6）。
 const VERIFY_ERROR_CODES = /\b(400428|403068)\b/;
 
-function explainVerifyFailure(e: unknown): unknown {
-  if (!(e instanceof Error) || !VERIFY_ERROR_CODES.test(e.message)) return e;
-  return new Error(
-    `點點簽拒絕簽署人 email 驗證，送簽失敗。方案或群組可能沒有開放驗證，或驗證額度已用完。系統不會自動改成不驗證。原始回應：${e.message}`,
-    { cause: e }
-  );
+const VERIFY_FAILURE_TEXT: Record<VerifyFailureCode, string> = {
+  '400428': '點點簽拒絕簽署人驗證設定，送簽失敗。方案或群組沒有開放驗證。系統不會自動改成不驗證。',
+  '403068': '點點簽的驗證額度已用完，送簽失敗。請聯絡平台營運者。系統不會自動改成不驗證。',
+};
+
+// 把服務商的錯誤整理成送簽失敗的原因。訊息一律先移除手機號碼。
+// 帶了驗證方式而收到驗證相關的錯誤碼時，丟 SignerVerificationError，簽署模組靠它的 code 通知營運者。
+function explainFailure(e: unknown, signers: readonly Signer[], sentVerification: boolean): unknown {
+  if (!(e instanceof Error)) return e;
+  const message = redactPhones(e.message, signers);
+  const code = sentVerification ? VERIFY_ERROR_CODES.exec(e.message)?.[1] : undefined;
+  if (code === '400428' || code === '403068') {
+    // cause 不放原始例外：它的訊息沒有移除手機號碼
+    return new SignerVerificationError(code, `${VERIFY_FAILURE_TEXT[code]}原始回應：${message}`);
+  }
+  if (message === e.message) return e;
+  return new Error(message);
 }
 
 // webhook 簽章（已實測確認）：header `Signature` = HMAC-SHA256(client_secret, raw body) 的 hex

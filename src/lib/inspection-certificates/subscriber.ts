@@ -81,13 +81,13 @@ export function createCertificateSubscriber({
       }
     },
 
-    onSent: async (tx, subject, { signers, context }) => {
+    onSent: async (tx, subject, { signers, context, verification }) => {
       if (!isCertificateSendContext(context)) {
         throw new SigningRefusal(400, '點交證明送簽缺少規則列與簽章紀錄資料，請重新送簽');
       }
       // 鎖列，同時送簽的另一個請求等這個交易提交，再看到已不在 generated
       await findCertificateById(tx, subject.id, true);
-      if (!(await markSent(tx, subject.id, { ruleId: context.ruleId, ruleVersion: context.ruleVersion }))) {
+      if (!(await markSent(tx, subject.id, { ruleId: context.ruleId, ruleVersion: context.ruleVersion }, verification))) {
         throw new SigningRefusal(409, '僅尚未送簽的點交證明可送簽');
       }
       const records = context.records.map((record) => {

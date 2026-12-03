@@ -28,7 +28,7 @@ const selfManaged = planOf({
 });
 
 describe('buildSignerSequence：兩方租賃合約', () => {
-  it('乙方在前、甲方在後，各自帶自己的簽署區域與驗證方式', () => {
+  it('乙方在前、甲方在後，各自帶自己的簽署區域，沒有驗證方式預設', () => {
     const b = field('f1', 'party_b');
     const a = field('f2', 'party_a', 1);
     const result = buildSignerSequence(
@@ -43,8 +43,8 @@ describe('buildSignerSequence：兩方租賃合約', () => {
     expect(result).toEqual({
       ok: true,
       signers: [
-        { role: 'party_b', name: '王租客', email: 'tenant@example.com', verifyMethods: ['email'], signatureFields: [b] },
-        { role: 'party_a', name: '林房東', email: 'landlord@example.com', verifyMethods: ['email'], signatureFields: [a] },
+        { role: 'party_b', name: '王租客', email: 'tenant@example.com', signatureFields: [b] },
+        { role: 'party_a', name: '林房東', email: 'landlord@example.com', signatureFields: [a] },
       ],
     });
   });

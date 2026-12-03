@@ -225,3 +225,105 @@ describeProviderContract('紙本', () => ({
   headersFor: () => new Headers(),
   noWebhook: true,
 }));
+
+// 簽署人驗證（#533，ADR-0098 決議 6）：「會送驗證」的服務商用同一套失敗封閉與選項規則。
+// 會送驗證的是 mock，以及全域開關已開的點點簽。紙本與開關沒開的點點簽不送驗證，也不要求手機號碼。
+interface VerificationSetup {
+  provider: SigningProvider;
+  sendsVerification: boolean;
+  // 目前為止實際建立（或送出建立請求）的任務數
+  createdTasks(): number;
+}
+
+const verifyTarget = (overrides: Partial<Signer> = {}): Signer[] => [
+  { ...signers[0]!, verifyMethods: ['sms'], phone: '0955123456', ...overrides },
+  { ...signers[1]!, verifyMethods: ['email'] },
+];
+
+function describeVerificationContract(name: string, setup: () => VerificationSetup) {
+  describe(`SigningProvider 驗證契約：${name}`, () => {
+    const { sendsVerification } = setup();
+
+    if (sendsVerification) {
+      it('驗證方式含 sms 且有手機號碼時建立任務成功', async () => {
+        const { provider, createdTasks } = setup();
+        await expect(provider.createTask({ subject, document, signers: verifyTarget() })).resolves.toMatchObject({ taskRef: expect.any(String) });
+        expect(createdTasks()).toBe(1);
+      });
+
+      it.each([
+        ['沒有手機號碼', undefined, '第 1 位簽署人（角色 party_b）沒有手機號碼'],
+        ['手機號碼是空白', '   ', '第 1 位簽署人（角色 party_b）沒有手機號碼'],
+        ['手機號碼格式不正確', '12345', '第 1 位簽署人（角色 party_b）的手機號碼格式不正確'],
+      ])('驗證方式含 sms 而%s：失敗封閉，不建立任務，訊息寫角色與序號', async (_label, phone, expected) => {
+        const { provider, createdTasks } = setup();
+        const error = await provider
+          .createTask({ subject, document, signers: verifyTarget({ phone }) })
+          .then(() => null, (e: unknown) => e as Error);
+
+        expect(error?.message).toContain(expected);
+        for (const secret of ['王租客', 'tenant@example.com', '12345']) expect(error?.message).not.toContain(secret);
+        expect(createdTasks()).toBe(0);
+      });
+
+      it('只有 email 驗證時不要求手機號碼', async () => {
+        const { provider } = setup();
+        await expect(provider.createTask({ subject, document, signers: signers.map((s) => ({ ...s, verifyMethods: ['email' as const] })) })).resolves.toBeDefined();
+      });
+    } else {
+      it('不送驗證：驗證方式含 sms 而沒有手機號碼也不擋', async () => {
+        const { provider } = setup();
+        await expect(provider.createTask({ subject, document, signers: verifyTarget({ phone: undefined }) })).resolves.toBeDefined();
+      });
+    }
+
+    it('宣告自己會不會送驗證', () => {
+      expect(setup().provider.sendsVerification).toBe(sendsVerification);
+    });
+
+    it('建立任務的選項（邀請信、提醒、轉交、驗證時機）都接受', async () => {
+      const { provider } = setup();
+      await expect(
+        provider.createTask({
+          subject,
+          document,
+          signers: verifyTarget(),
+          options: { informable: false, reminders: false, allowForward: false, verifyOccasion: 'read' },
+        }),
+      ).resolves.toMatchObject({ taskRef: expect.any(String) });
+    });
+  });
+}
+
+describeVerificationContract('Mock', () => {
+  const provider = createMockProvider();
+  let created = 0;
+  const createTask = provider.createTask.bind(provider);
+  provider.createTask = async (input) => {
+    const result = await createTask(input);
+    created += 1;
+    return result;
+  };
+  return { provider, sendsVerification: true, createdTasks: () => created };
+});
+
+function dottedSignVerification(verifySigners: boolean): VerificationSetup {
+  let requests = 0;
+  const provider = createDottedSignProvider({
+    clientSecret: 'test-secret',
+    verifySigners,
+    request: async () => {
+      requests += 1;
+      return { data: { task_id: 470 + requests } };
+    },
+  });
+  return { provider, sendsVerification: verifySigners, createdTasks: () => requests };
+}
+describeVerificationContract('點點簽（全域開關已開）', () => dottedSignVerification(true));
+describeVerificationContract('點點簽（全域開關沒開，沙盒）', () => dottedSignVerification(false));
+
+describeVerificationContract('紙本', () => ({
+  provider: createPaperProvider({ readScan: async () => null }),
+  sendsVerification: false,
+  createdTasks: () => 0,
+}));
