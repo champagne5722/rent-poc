@@ -59,4 +59,4 @@ demo 的網址是 `https://rent-poc-demo-6ttgtwfzlq-de.a.run.app`。開啟時先
 
 1. 先查[被系統擋下時怎麼辦](../reference/troubleshooting.md)。
 2. 查[案件、合約與申請的狀態表](../reference/status.md)，確認目前的狀態。
-3. 查[這一階段不做的項目與系統外處理](../reference/not-in-scope.md)，確認該功能是否已做。
+3. 查[系統外要自己處理的事](../reference/not-in-scope.md)，確認該功能是否已做。
