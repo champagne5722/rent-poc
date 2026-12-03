@@ -47,6 +47,10 @@
 ## 申請
 
 * [產生申請連結](requests/create-link.md)
+* [送出委託管理或住宅包租申請](requests/submit.md)
+* [接受或不接受申請](requests/review.md)
+* [建立代辦申請](requests/proxy-create.md)
+* [確認代辦申請](requests/proxy-confirm.md)
 
 ## 合約
 

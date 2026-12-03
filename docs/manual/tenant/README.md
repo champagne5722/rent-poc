@@ -21,8 +21,8 @@ description: "承租人簽署租賃合約，確認點交、報修，並追蹤到
 ## 其他常用功能
 
 * [線上簽署](../nodes/signing-online.md)
-* [紙本簽署：上傳加確認](../nodes/signing-paper.md)
-* [入住點交、退租點交與點交證明](../nodes/handover.md)
+* [紙本簽署](../nodes/signing-paper.md)
+* [點交與點交證明](../nodes/handover.md)
 * [修繕](../nodes/repair.md)
 
 ## 相關文章

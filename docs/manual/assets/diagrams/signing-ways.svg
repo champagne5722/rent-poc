@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 768 352" width="768" height="352" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="signing-ways-title signing-ways-desc" id="signing-ways-root">
         <title id="signing-ways-title">送簽後的兩種簽署方式</title>
-        <desc id="signing-ways-desc">送簽時選一種方式：線上簽署由簽署人依序簽署，紙本簽署由雙方簽章後主辦方上傳掃描檔、對方確認，兩種都到合約完成。</desc>
+        <desc id="signing-ways-desc">送簽時選一種方式：線上簽署由簽署人依序簽署，紙本簽署由雙方簽章後主辦組織上傳掃描檔、對方確認，兩種都到合約完成。</desc>
         <defs>
       <style>#signing-ways-root { --color-paper:   #f7f8f8;   
       --color-ink:     #232529;   
@@ -57,7 +57,7 @@
         <rect x="328" y="200" width="104" height="64" rx="6" fill="#f3f4f4"/>
         <rect x="328" y="200" width="104" height="64" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1" fill-opacity="0.10"/>
         <text x="380" y="227" fill="#232529" font-size="12" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">上傳掃描檔</text>
-        <text x="380" y="245" fill="#5d606b" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">主辦方上傳並交連結</text>
+        <text x="380" y="245" fill="#5d606b" font-size="12" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">主辦組織上傳</text>
         <text x="338" y="218" fill="#6b6f7a" font-size="12" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">5</text>
         <rect x="472" y="200" width="104" height="64" rx="6" fill="#f3f4f4"/>
         <rect x="472" y="200" width="104" height="64" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1" fill-opacity="0.10"/>
