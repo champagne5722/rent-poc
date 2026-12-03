@@ -15,6 +15,7 @@ import {
   resolveSkillMd,
 } from './lib.mjs';
 import os from 'node:os';
+import { isController, readCard } from './first-step-card.mjs';
 
 // SessionStart 的 additionalContext 每個欄位上限 10,000 字元。留餘裕。
 export const MAX_CONTEXT_CHARS = 9000;
@@ -82,21 +83,28 @@ export async function main(env = process.env, write = (s) => process.stdout.writ
       logError(env, 'session-start-check', null, input.error);
       return 0;
     }
+    const parts = [];
     const { map, error } = loadMapChecked(env.SKILL_FLOW_MAP || undefined);
     if (!map) {
       logError(env, 'session-start-check', event, error);
-      return 0;
+    } else {
+      const home = env.SKILL_FLOW_HOME || os.homedir();
+      const { missing } = checkLocations(map, { home, root: defaultRoot(env) });
+      if (missing.length > 0) {
+        appendRecord(decisionLogPath(defaultLogDir(env), event.session_id), {
+          ...baseRecord('location-check', event),
+          missing: missing.map((m) => ({ skill: m.skill, via: m.via })),
+        });
+        parts.push(buildWarning(missing));
+      }
     }
-    const home = env.SKILL_FLOW_HOME || os.homedir();
-    const { missing } = checkLocations(map, { home, root: defaultRoot(env) });
-    if (missing.length === 0) return 0;
-    appendRecord(decisionLogPath(defaultLogDir(env), event.session_id), {
-      ...baseRecord('location-check', event),
-      missing: missing.map((m) => ({ skill: m.skill, via: m.via })),
-    });
-    write(
-      `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: buildWarning(missing) } })}\n`,
-    );
+    // 流程第一步卡（#573）：只給主控。卡的來源是說明文件，讀不到時只記錄。
+    if (isController(defaultLogDir(env), event)) {
+      const card = readCard(env, event);
+      if (card) parts.push(card);
+    }
+    if (parts.length === 0) return 0;
+    write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: parts.join('\n\n') } })}\n`);
   } catch (e) {
     logError(env, 'session-start-check', event, e);
   }

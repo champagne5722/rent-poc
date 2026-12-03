@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendRecord, baseRecord, defaultLogDir, loadLogPath, logError, readStdinJson } from './lib.mjs';
+import { isController, REMINDER } from './first-step-card.mjs';
 
 export const MARKER = '[skip-flow]';
 const HOOK = 'skip-flow';
@@ -128,14 +129,16 @@ export async function main(env = process.env, out = process.stdout) {
       logError(env, HOOK, null, input.error);
       return 0;
     }
-    if (handlePrompt(defaultLogDir(env), event) === 'granted') {
+    const logDir = defaultLogDir(env);
+    const parts = [];
+    if (handlePrompt(logDir, event) === 'granted') {
+      parts.push('skill-flow：使用者寫了 [skip-flow]。閘門只放行下一個被擋下的操作，之後照常檢查。');
+    }
+    // 提醒（#573）：只給主控，且只在使用者親自送出提示時。轉送的訊息與工人不收到。
+    if (isUserPromptEvent(event) && !isRelayedMessage(event.prompt) && isController(logDir, event)) parts.push(REMINDER);
+    if (parts.length > 0) {
       out.write(
-        `${JSON.stringify({
-          hookSpecificOutput: {
-            hookEventName: 'UserPromptSubmit',
-            additionalContext: 'skill-flow：使用者寫了 [skip-flow]。閘門只放行下一個被擋下的操作，之後照常檢查。',
-          },
-        })}\n`,
+        `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: parts.join('\n') } })}\n`,
       );
     }
   } catch (e) {
