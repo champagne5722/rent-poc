@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PLATFORM_ORG_ID } from '../auth/config';
+import { createTestAccount } from '../auth/test-accounts';
 import { completeLogin, loadLiveSession, requestLoginCode, resolveRequestContext, type LoginDeps } from '../auth/login-flow';
 import { createLocalFileStore } from '../file-store/local-file-store';
 import type { FileStore } from '../file-store';
@@ -80,6 +81,7 @@ export async function setupPracticeKit(options: PracticeKitOptions = {}): Promis
 
   async function login(email: string) {
     const d = deps();
+    await createTestAccount(email, d);
     const sent = await requestLoginCode(email, d);
     if (sent.status !== 'sent') throw new Error(`寄驗證碼失敗：${sent.status}`);
     const code = mailer.sent.at(-1)!.text.match(/\d{6}/)![0];

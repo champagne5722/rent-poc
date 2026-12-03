@@ -1,6 +1,6 @@
 import type { ControlTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
-import { bootstrapGrants } from './bootstrap';
+import { bootstrapGrants, seedOwnerEmails, seedOwnerGrants, type BootstrapGrant } from './bootstrap';
 import { displayNameFromEmail } from './email';
 
 // 帳號與可用身分（control.parties、users、org_memberships）。都在 control 脈絡的交易內呼叫。
@@ -12,18 +12,19 @@ export interface Account {
 }
 
 /**
- * 通過驗證碼的 email 找或建帳號（party 與 user）。帳號第一次建立時，補上環境變數指定的成員資格。
+ * 明確建立帳號：依 email 找或建帳號（party 與 user），不補任何成員資格（#424）。
+ * 登入、註冊、種子與測試工具都呼叫這一個函式，帳號種類只需在這裡加。能重複呼叫：帳號已存在時沿用，created 是 false。
  * party 可能早就存在：承租人在登入前，送簽時就會依 email 建 party（MIL-115）。
- * 沒有任何成員資格的帳號照樣建立，session 的身分為空，建組織的流程由 MIL-106 接手。
+ * 並發建立同一個 email 只會有一個 party 與一個 user：UNIQUE(email) 與 UNIQUE(party_id) 擋下重複，
+ * ON CONFLICT 讓後到的請求直接沿用。同一時間只有一個請求的 created 是 true。
  */
-export async function provisionAccount(
+export async function createAccount(
   tx: ControlTx,
-  input: { email: string; now: Date; env: Readonly<Record<string, string | undefined>> },
-): Promise<Account> {
-  const { email, now, env } = input;
+  input: { email: string; now: Date },
+): Promise<{ account: Account; created: boolean }> {
+  const { email, now } = input;
   const at = now.toISOString();
 
-  // 並發的第一次登入不得建出兩個 party：UNIQUE(email) 會擋，ON CONFLICT 讓第二個請求直接沿用
   await tx.query(
     `INSERT INTO control.parties (id, email, display_name, created_at) VALUES ($1, $2, $3, $4)
      ON CONFLICT (email) DO NOTHING`,
@@ -35,26 +36,61 @@ export async function provisionAccount(
   );
   const partyId = party.rows[0].id;
 
-  // 只有帳號第一次建立時才補環境變數指定的成員資格。之後 admin 把這個帳號移出組織是有效的，
-  // 不得在下次登入時又被加回來（ADR-0022 決議 2）。所以 SEED_OWNER_EMAIL 必須在該帳號第一次登入前設定
-  const created = await tx.query<{ id: string }>(
+  const inserted = await tx.query<{ id: string }>(
     `INSERT INTO control.users (id, party_id, created_at) VALUES ($1, $2, $3)
      ON CONFLICT (party_id) DO NOTHING RETURNING id`,
     [newUlid(), partyId, at],
   );
-  let userId = created.rows[0]?.id;
-  if (userId) {
-    for (const grant of bootstrapGrants(email, env)) {
-      await tx.query(
-        `INSERT INTO control.org_memberships (id, org_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (org_id, user_id) DO NOTHING`,
-        [newUlid(), grant.orgId, userId, grant.role, at],
-      );
-    }
-  } else {
-    userId = (await tx.query<{ id: string }>('SELECT id FROM control.users WHERE party_id = $1', [partyId])).rows[0].id;
+  const created = inserted.rows.length > 0;
+  const userId = created
+    ? inserted.rows[0].id
+    : (await tx.query<{ id: string }>('SELECT id FROM control.users WHERE party_id = $1', [partyId])).rows[0].id;
+  return { account: { userId, partyId, displayName: party.rows[0].display_name }, created };
+}
+
+/**
+ * 通過驗證碼的 email 找或建帳號。帳號第一次建立時，補上環境變數指定的成員資格。
+ * 帳號的建立交給 createAccount。沒有任何成員資格的帳號照樣建立，session 的身分為空，建組織的流程由 MIL-106 接手。
+ * 只有登入流程、營運者的種子帳號與測試工具（test-accounts.ts）呼叫它（營運者的環境變數由 #400、#414 處理）。其他地方呼叫 createAccount。
+ */
+export async function provisionAccount(
+  tx: ControlTx,
+  input: { email: string; now: Date; env: Readonly<Record<string, string | undefined>> },
+): Promise<Account> {
+  const { email, now, env } = input;
+  // 只有帳號第一次建立時才補環境變數指定的成員資格。之後 admin 把這個帳號移出組織是有效的，
+  // 不得在下次登入時又被加回來（ADR-0022 決議 2）。所以 SEED_OWNER_EMAIL 的帳號必須在第一次登入前建好
+  const { account, created } = await createAccount(tx, { email, now });
+  if (created) await grantBootstrapMemberships(tx, account.userId, bootstrapGrants(email, env), now);
+  return account;
+}
+
+async function grantBootstrapMemberships(tx: ControlTx, userId: string, grants: BootstrapGrant[], now: Date): Promise<void> {
+  for (const grant of grants) {
+    await tx.query(
+      `INSERT INTO control.org_memberships (id, org_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (org_id, user_id) DO NOTHING`,
+      [newUlid(), grant.orgId, userId, grant.role, now.toISOString()],
+    );
   }
-  return { userId, partyId, displayName: party.rows[0].display_name };
+}
+
+/**
+ * 明確建立 SEED_OWNER_EMAIL 指定的帳號，並加入預設組織（admin）。部署時在第一次登入前執行（npm run db:seed-owner）。
+ * 能重複執行：帳號已存在時沿用，不補成員資格，admin 移除成員的結果不會被蓋回來。
+ * 營運者（PLATFORM_OPERATOR_EMAILS）不在這裡處理，由 #400、#414 處理。
+ */
+export async function ensureSeedOwnerAccounts(
+  tx: ControlTx,
+  input: { now: Date; env: Readonly<Record<string, string | undefined>> },
+): Promise<{ email: string; created: boolean }[]> {
+  const results: { email: string; created: boolean }[] = [];
+  for (const email of seedOwnerEmails(input.env)) {
+    const { account, created } = await createAccount(tx, { email, now: input.now });
+    if (created) await grantBootstrapMemberships(tx, account.userId, seedOwnerGrants(), input.now);
+    results.push({ email, created });
+  }
+  return results;
 }
 
 /** session 記下的目前身分。null 代表帳號還沒有任何可用身分。 */
