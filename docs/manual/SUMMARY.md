@@ -54,11 +54,14 @@
 
 ## 合約
 
+* [建立合約與審閱期](contracts/drafting.md)
 * [線上簽署](nodes/signing-online.md)
 * [紙本簽署](nodes/signing-paper.md)
 
 ## 案件
 
+* [建立案件](cases/create.md)
+* [查看案件與進度](cases/progress.md)
 * [點交與點交證明](nodes/handover.md)
 * [修繕](nodes/repair.md)
 * [退租、結算與結案](nodes/move-out-settlement.md)
