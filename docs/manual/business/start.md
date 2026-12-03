@@ -29,7 +29,7 @@ description: "完成業別、成員、專任管理人員與證書的設定，組
 
 進入「成員」，使用[成員](../roles/members.md)，邀請專任管理人員，角色選「業務人員」。
 
-對方用被邀請的 email 登入，就會加入組織。對方的帳號有多種身分時，見[切換身分](../modules/switch-identity.md)。登入的時間不固定，平台不會通知你。這時你能進入「成員」查看邀請的狀態。
+對方用被邀請的 email 登入，就會加入組織。登入的時間不固定，平台不會通知你。這時你能進入「成員」查看邀請的狀態。
 {% endstep %}
 {% step %}
 ### 請專任管理人員登錄證書與任職
@@ -65,5 +65,6 @@ description: "完成業別、成員、專任管理人員與證書的設定，組
 
 * [我是代管或包租業者](README.md)
 * [我的證書](../roles/practitioner.md)
+* [切換身分](../modules/switch-identity.md)
 * [名詞表](../reference/terms.md)
 * [聯絡客服](../reference/contact.md)

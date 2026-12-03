@@ -27,8 +27,6 @@ description: "合約生效後，主辦入住點交、修繕與退租，直到結
 進入「案件」，使用「查看案件與進度」，看現在輪到誰。
 
 包租案件與租賃案件的狀態相同。狀態是生效中、退租中、結算中、已結案。
-
-要看輪到你處理的合約，進入[工作台](../modules/workbench.md)。
 {% endstep %}
 {% step %}
 ### 建立入住點交並產出點交證明
@@ -86,5 +84,6 @@ description: "合約生效後，主辦入住點交、修繕與退租，直到結
 * [我是代管或包租業者](README.md)
 * [替屋主出租房子](managed-lease.md)
 * [把房子轉租給承租人](sublease.md)
+* [工作台](../modules/workbench.md)
 * [名詞表](../reference/terms.md)
 * [聯絡客服](../reference/contact.md)

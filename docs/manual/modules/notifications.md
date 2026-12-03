@@ -26,7 +26,7 @@ description: "看平台通知你的事，標為已讀，並前往要處理的頁
 
 3. 按通知的標題，前往通知指向的頁面。
 
-   畫面顯示：該頁面。不是每則通知都有連結，有連結的標題才能按。
+   畫面顯示：該頁面。標題有連結的通知，按標題就能前往。沒有連結的通知只能閱讀。
 
 ### 標為已讀
 
@@ -66,7 +66,6 @@ description: "看平台通知你的事，標為已讀，並前往要處理的頁
 * [自己出租房子](../owner/self-managed.md)
 * [委託代管業者出租房子](../owner/managed.md)
 * [把房子租給包租業者](../owner/master-lease.md)
-* [請業者代辦申請](../owner/proxy.md)
 * [處理出租後的點交、修繕與退租](../owner/after-letting.md)
 * [接受屋主的委託](../business/mandate.md)
 * [替屋主出租房子](../business/managed-lease.md)
