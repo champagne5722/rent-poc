@@ -100,4 +100,4 @@ description: "業者產生一條申請連結，在系統外交給屋主，屋主
 * [接受屋主的委託](../business/mandate.md)
 * [向屋主包租房子](../business/master-lease.md)
 
-找不到答案時，聯絡平台客服。
+找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。

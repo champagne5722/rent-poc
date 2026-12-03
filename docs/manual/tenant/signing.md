@@ -77,7 +77,7 @@ description: "審閱租賃合約全文，用線上或紙本簽署，簽完就能
 * 合約狀態顯示「已拒簽」。等對方修改合約並重新送簽，你必須重簽。
 * 合約狀態顯示「已撤回」。對方撤回了送簽，等對方重新送簽。
 
-各種被擋下的情況，見[被系統擋下時怎麼辦](../reference/troubleshooting.md)。找不到答案時，聯絡平台客服。
+各種被擋下的情況，見[被系統擋下時怎麼辦](../reference/troubleshooting.md)。找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。
 
 ## 下一步
 
@@ -90,4 +90,4 @@ description: "審閱租賃合約全文，用線上或紙本簽署，簽完就能
 * [我是承租人](README.md)
 * [一份合約從開始到結束](../overview/lifecycle.md)
 * [名詞表](../reference/terms.md)
-* 聯絡客服
+* [聯絡客服](../reference/contact.md)
