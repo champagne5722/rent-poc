@@ -220,6 +220,10 @@ export const AUDIT_ACTIONS = [
   'request.proxy_decline', // 屋主否認：control 脈絡的事件，寫在平台的鏈。業者的鏈沒有這筆事件，業者讀不到否認。payload 是空的
   'proxy_owner.create', // 平台替屋主建立代辦帳號，寫在代辦帳號的鏈。物件是申請，payload 是空的
   'request.proxy_submit', // 補送排程替屋主送出代辦申請（MIL-258 資料段二），寫在代辦帳號的鏈，行為者是系統。物件是申請，payload 放租賃單位數量
+
+  // 所有權人（GitHub #463，規格 #416）：寫在動作所屬組織的鏈（由資料庫函式寫入）。payload 只放所有權人編號與欄位名稱，不放姓名、統一編號與代表人
+  'titleholder.create', // 組織的管理員建立所有權人，同交易寫入認領。payload 放所有權人編號與寫入的欄位名稱
+  'titleholder.update', // 組織的管理員修改所有權人，新增一筆版本。payload 放所有權人編號與被修改的欄位名稱
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
