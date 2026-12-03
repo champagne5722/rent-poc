@@ -53,7 +53,7 @@ description: "完成業別、成員、專任管理人員與證書的設定，組
 * 畫面說貴公司沒有通過核對的租賃住宅管理人員，不能接受申請。你先完成他的證書與任職核對。
 * 畫面顯示「此證號已有在職紀錄」。你請對方先結束舊任職。
 
-各種被擋下的情況，見[被系統擋下時怎麼辦](../reference/troubleshooting.md)。找不到答案時，聯絡平台客服。
+各種被擋下的情況，見[被系統擋下時怎麼辦](../reference/troubleshooting.md)。找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。
 
 ## 下一步
 
@@ -65,5 +65,6 @@ description: "完成業別、成員、專任管理人員與證書的設定，組
 
 * [我是代管或包租業者](README.md)
 * [我的證書](../roles/practitioner.md)
+* [切換身分](../modules/switch-identity.md)
 * [名詞表](../reference/terms.md)
-* 聯絡客服
+* [聯絡客服](../reference/contact.md)

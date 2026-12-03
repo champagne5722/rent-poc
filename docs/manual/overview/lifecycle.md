@@ -76,6 +76,6 @@ description: "合約從擬約到簽署完成的階段、審閱期與兩種簽署
 * [共有物件與共有人同意書](../property/co-ownership.md)
 * 建立合約與審閱期
 * [名詞表](../reference/terms.md)
-* 聯絡客服
+* [聯絡客服](../reference/contact.md)
 
-找不到答案時，聯絡平台客服。
+找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。

@@ -31,7 +31,7 @@ description: "物件通過平台核對後，你就能選擇出租方式。"
 {% step %}
 ### 查看核對結果
 
-進入「通知」，使用「查看通知」讀核對結果。通過的通知標題是「物件已成立」。未通過的通知標題是「物件的文件核對未通過」。
+進入「通知」，使用[查看通知](../modules/notifications.md)讀核對結果。通過的通知標題是「物件已成立」。未通過的通知標題是「物件的文件核對未通過」。
 {% endstep %}
 {% step %}
 ### 需要分租時，切分租賃單位
@@ -48,7 +48,7 @@ description: "物件通過平台核對後，你就能選擇出租方式。"
 * 登記名義人與你主張的所有權人不符。你換一份登記名義人相符的謄本，也能補上說明兩者關係的文件。
 * 物件已成立後，發現資料有誤。你編輯或封存物件，見[維護、封存與修正建號](../property/maintain.md)。
 
-各種被擋下的情況，見[登錄物件](../property/register.md)與[被系統擋下時怎麼辦](../reference/troubleshooting.md)。找不到答案時，聯絡平台客服。
+各種被擋下的情況，見[登錄物件](../property/register.md)與[被系統擋下時怎麼辦](../reference/troubleshooting.md)。找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。
 
 ## 下一步
 
@@ -61,4 +61,4 @@ description: "物件通過平台核對後，你就能選擇出租方式。"
 * [我是屋主](README.md)
 * [登錄物件](../property/register.md)
 * [名詞表](../reference/terms.md)
-* 聯絡客服
+* [聯絡客服](../reference/contact.md)
