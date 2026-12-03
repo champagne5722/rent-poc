@@ -34,6 +34,7 @@ export function resolveContext(event, { mapPath = DEFAULT_MAP_PATH, logDir } = {
   const source = assignment?.source;
   return {
     skill: assignment?.skill && assignment.skill !== 'none' ? assignment.skill : null,
+    skills: Array.isArray(assignment?.skills) ? assignment.skills : [],
     source: Number.isInteger(source) ? source : null,
     repo: DEFAULT_REPO,
     enforce: isEnforced(loadMapChecked(mapPath).map),
@@ -105,9 +106,27 @@ export function toolRuns(logDir, event) {
   const runs = [];
   for (const line of text.split('\n').filter(Boolean)) {
     const r = JSON.parse(line);
-    if (r.type === 'tool-run' && (!agentId || r.agent_id === agentId)) runs.push({ kind: r.kind, target: r.target ?? null, ok: r.ok ?? null });
+    if (r.type === 'tool-run' && (!agentId || r.agent_id === agentId)) runs.push({ kind: r.kind, target: r.target ?? null, ok: r.ok ?? null, scope: r.scope ?? null, ts: r.ts ?? null });
   }
   return runs;
+}
+
+/** 這個工人第一次載入各 skill 的時間（ISO 字串）。規則與 loadedSkills 相同。 */
+export function loadTimes(logDir, event) {
+  let text;
+  try {
+    text = fs.readFileSync(loadLogPath(logDir, event?.session_id), 'utf8');
+  } catch (err) {
+    if (err?.code === 'ENOENT') return {};
+    throw err;
+  }
+  const agentId = event?.agent_id || null;
+  const times = {};
+  for (const line of text.split('\n').filter(Boolean)) {
+    const r = JSON.parse(line);
+    if (r.type === 'load' && (!agentId || r.agent_id === agentId) && (!times[r.skill] || r.ts < times[r.skill])) times[r.skill] = r.ts;
+  }
+  return times;
 }
 
 function reportOf(event) {
@@ -144,14 +163,18 @@ export async function decide(event, deps) {
       if (event.agent_id) record('no-assignment', { key });
       return { block: false };
     }
-    if (!ctx.skill || !hasChecklist(ctx.skill)) return { block: false };
+    // 派工同時指定 implement 與別的 skill 時，以 implement 為準（#454）。
+    const skill = ctx.skills.includes('implement') ? 'implement' : ctx.skill;
+    if (!skill || !hasChecklist(skill)) return { block: false };
 
     if (event.hook_event_name !== 'PreToolUse' && store.isPassed(key)) return { block: false };
 
     const loaded = loadedSkills(store.dir, event);
-    const runs = ctx.skill === 'diagram-design' ? toolRuns(store.dir, event) : [];
+    const runs = skill === 'diagram-design' || skill === 'implement' ? toolRuns(store.dir, event) : [];
     const result = await checkCompletion({
-      skill: ctx.skill,
+      skill,
+      skills: ctx.skills,
+      loadTimes: skill === 'implement' ? loadTimes(store.dir, event) : {},
       report,
       source: ctx.source,
       repo: ctx.repo,
@@ -164,6 +187,7 @@ export async function decide(event, deps) {
       ...(fileExists ? { fileExists } : {}),
       ...(readFile ? { readFile } : {}),
     });
+    if (result.notes?.length) record('release-note', { key, skill, notes: result.notes });
     if (result.ok) {
       store.markPassed(key);
       return { block: false };
@@ -171,17 +195,17 @@ export async function decide(event, deps) {
 
     const list = result.missing.map((m) => `- ${m}`).join('\n');
     if (!ctx.enforce) {
-      record('only-log', { key, skill: ctx.skill, missing: result.missing });
+      record('only-log', { key, skill, missing: result.missing });
       return { block: false };
     }
     if (store.blocks(key) >= MAX_BLOCKS) {
-      record('release-after-limit', { key, skill: ctx.skill, missing: result.missing });
+      record('release-after-limit', { key, skill, missing: result.missing });
       return { block: false };
     }
     const n = store.addBlock(key);
     return {
       block: true,
-      message: `完成檢查未通過（skill：${ctx.skill}，第 ${n} 次，上限 ${MAX_BLOCKS} 次）。補齊下列項目後再回報：\n${list}`,
+      message: `完成檢查未通過（skill：${skill}，第 ${n} 次，上限 ${MAX_BLOCKS} 次）。補齊下列項目後再回報：\n${list}`,
     };
   } catch (err) {
     try {

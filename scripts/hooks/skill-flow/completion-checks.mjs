@@ -61,7 +61,8 @@ export const CHECKLISTS = {
       issues.some((i) => i.state === 'CLOSED' && !i.labels.includes('wayfinder:map')) ? [] : ['grilling', 'domain-modeling'],
   },
   // implement SKILL.md：「Call the Skill tool with "tdd"」與完成後「call the Skill tool with "code-review"」。
-  implement: { artifact: null, kind: 'none', requires: ['tdd', 'code-review'] },
+  // #454 起另查三件事：跑過測試且最後一次通過、被指派 tdd 時先失敗後通過、已開 PR 且開之前載入過 pr。
+  implement: { artifact: 'PR', kind: 'implement', requires: ['tdd', 'code-review'] },
   pr: { artifact: 'PR', kind: 'pr', requires: [] },
   // retro SKILL.md 步驟 1：「Call the Skill tool with writing-for-agents」。結論寫在票上的留言是 #298 的規定。
   retro: { artifact: '票上的留言', kind: 'comment', requires: ['writing-for-agents'] },
@@ -78,6 +79,54 @@ export const DIAGRAM_CHECKS = [
 export const BRAND_PROFILE_PATH = 'docs/agents/diagram-design/rent-cloud-admin.md';
 // 手冊的圖至少要出現品牌設定檔的幾種顏色，才算套用了它。
 export const BRAND_MIN_COLORS = 3;
+
+// 報告寫明沒有可測試的變更與理由時，不查測試（#454）。理由至少 4 個字。
+export const NO_TESTABLE_RE = /沒有可測試的變更\s*[：:，,（(]?\s*\S{4,}/;
+
+/**
+ * implement 的檢查（#454）。runs 是這個工人的執行紀錄（kind、scope、ok、ts），由舊到新。loadTimes 是各 skill 第一次載入的時間。
+ * 回傳 { missing, notes }。notes 是放行但要記錄的事。
+ */
+export async function checkImplement({ skills, report, source, repo, fetchIssue, fetchPr, runs, loadTimes }) {
+  const missing = [];
+  const notes = [];
+  const tests = runs.filter((r) => r.kind === 'test');
+  if (NO_TESTABLE_RE.test(String(report ?? ''))) {
+    notes.push('no-testable-change');
+  } else {
+    if (tests.length === 0) {
+      missing.push('沒有執行過測試。執行 `npm test -- <測試檔路徑>`，回報前再執行一次 `npm test`。票只改文件時，在回報寫「沒有可測試的變更：<理由>」');
+    } else if (tests[tests.length - 1].ok === false) {
+      missing.push('最後一次測試沒有通過。修正後重新執行測試');
+    }
+    if ((skills ?? []).includes('tdd')) {
+      const red = tests.findIndex((r) => r.ok === false);
+      const redThenGreen = red >= 0 && tests.slice(red + 1).some((r) => r.ok === true);
+      if (!redThenGreen) {
+        missing.push('查不到「先有一次失敗的測試執行，之後有一次通過」。先寫會失敗的測試並執行它，再寫程式讓它通過，並再執行一次');
+      }
+    }
+  }
+
+  const numbers = extractIssueNumbers(report, source);
+  if (numbers.length === 0) {
+    missing.push('報告沒有寫出 PR 的編號（寫成「產出物：#編號」）。用 `pr` skill 開 PR 後再回報');
+  } else {
+    let found = false;
+    for (const n of numbers) if (await fetchPr(repo, n)) found = true;
+    // 查不到 PR 時，確認 gh 讀得到 GitHub。讀不到時丟出 Error，由 decide 放行。
+    if (!found && !(await fetchIssue(repo, numbers[0]))) throw new Error(`讀不到 PR #${numbers[0]}`);
+    if (!found) missing.push(`報告寫的編號 ${numbers.map((n) => `#${n}`).join('、')} 都不是 PR。開 PR 後再回報`);
+  }
+  const loadedAt = loadTimes?.pr;
+  if (!loadedAt) {
+    missing.push('開 PR 前沒有載入過 skill「pr」（用 Skill 工具載入，或讀它的 SKILL.md）');
+  } else {
+    const created = runs.find((r) => r.kind === 'pr-create' && r.ok !== false);
+    if (created && created.ts && created.ts < loadedAt) missing.push('載入 skill「pr」的時間晚於開 PR。開 PR 前必須先載入它');
+  }
+  return { missing, notes };
+}
 
 /** 這個 skill 有沒有完成檢查表。 */
 export function hasChecklist(skill) {
@@ -251,12 +300,17 @@ async function mustFetch(fn, repo, n, what) {
  * 檢查一份報告對應的產出物與必要的巢狀 skill。讀不到 GitHub 資料時丟出 Error。
  * @returns {Promise<{ ok: boolean, missing: string[] }>}
  */
-export async function checkCompletion({ skill, report, source = null, repo = DEFAULT_REPO, fetchIssue, fetchPr, fetchComments, loaded = [], toolRuns = [], root = process.cwd(), fileExists = fs.existsSync, readFile = (f) => fs.readFileSync(f, 'utf8') }) {
+export async function checkCompletion({ skill, report, source = null, repo = DEFAULT_REPO, fetchIssue, fetchPr, fetchComments, loaded = [], toolRuns = [], loadTimes = {}, skills = [], root = process.cwd(), fileExists = fs.existsSync, readFile = (f) => fs.readFileSync(f, 'utf8') }) {
   const entry = CHECKLISTS[skill];
   if (!entry) return { ok: true, missing: [] };
   if (entry.kind === 'diagram') {
     const missing = [...checkRequired(entry.requires, loaded), ...checkDiagram({ report, toolRuns, root, fileExists, readFile })];
     return { ok: missing.length === 0, missing };
+  }
+  if (entry.kind === 'implement') {
+    const r = await checkImplement({ skills: skills.length ? skills : [skill], report, source, repo, fetchIssue, fetchPr, runs: toolRuns, loadTimes });
+    const missing = [...checkRequired(entry.requires, loaded), ...r.missing];
+    return { ok: missing.length === 0, missing, notes: r.notes };
   }
   const numbers = extractIssueNumbers(report, source);
   const noNumber = [`報告沒有寫出${entry.artifact}的編號（寫成「產出物：#編號」）`];
