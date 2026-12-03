@@ -188,6 +188,15 @@ describe('簽署人驗證設定', () => {
     return { provider, holder };
   }
 
+  // 取出失敗的原因。沒有失敗時讓測試失敗
+  const failure = async (promise: Promise<unknown>): Promise<Error> =>
+    (await promise.then(
+      () => {
+        throw new Error('預期失敗，但成功了');
+      },
+      (e: unknown) => e,
+    )) as Error;
+
   it('送驗證時，每位簽署人帶自己的驗證方式。sms 帶 verify_source，email 不帶', async () => {
     const { provider, holder } = recording(true);
     await sent(provider);
@@ -263,9 +272,9 @@ describe('簽署人驗證設定', () => {
       requests += 1;
       return { data: { task_id: 470 } };
     });
-    const error = await provider
-      .createTask({ subject, document, signers: [signers[1], { ...signers[0], phone: undefined }, { ...signers[2], phone: '  ' }] })
-      .catch((e: unknown) => e as Error);
+    const error = await failure(
+      provider.createTask({ subject, document, signers: [signers[1], { ...signers[0], phone: undefined }, { ...signers[2], phone: '  ' }] }),
+    );
 
     expect(requests).toBe(0);
     expect(error.message).toContain('第 2 位簽署人（角色 party_b）沒有手機號碼');
@@ -311,7 +320,7 @@ describe('簽署人驗證設定', () => {
     const provider = verifying(true, async () => {
       throw new Error(`點點簽 API /v1/sign_tasks 失敗（400）：invalid verify_source ${PHONE_A} and 886987654321`);
     });
-    const error = await provider.createTask({ subject, document, signers }).catch((e: unknown) => e as Error);
+    const error = await failure(provider.createTask({ subject, document, signers }));
     for (const digits of ['912345678', '987654321']) expect(error.message).not.toContain(digits);
   });
 

@@ -366,6 +366,10 @@ describe('轉租案件：送簽到完成', () => {
       },
     ]);
     expect(await auditActions()).toEqual(['inspection_certificate.generate', 'inspection_certificate.send']);
+    // 送簽稽核事件記實際送出的驗證方式與簽署人數量，供對帳（#533）。簽署人驗證設定預設是空清單。只放這兩項，不放姓名、號碼與 email
+    const { rows: sent } = await inA((tx) => tx.query<{ payload: Record<string, unknown> }>(`SELECT payload FROM audit.events WHERE action = 'inspection_certificate.send'`));
+    expect(sent[0].payload).toMatchObject({ verifyMethods: [], signerCount: (await progress(id)).signers.length });
+    expect(JSON.stringify(sent[0].payload)).not.toMatch(/@|phone/);
   });
 
   it('送簽後不能再送、不能預覽（409）；重送的簽署任務不會建第二個', async () => {

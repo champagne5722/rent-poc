@@ -141,14 +141,60 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
 5. 呼叫 `POST /v1/sign_tasks/sign`，每個欄位帶 `field_value: <signature_id>`、`field_value_type: "signature"`。用 `/v1/sign_tasks/images` 的 `image_id` 會回 `400062 field_content_invalid`。
 6. 拒簽呼叫 `POST /v1/sign_tasks/decline`，必填 `decline_option_id` 與 `reason`。
 
-## 簽署人驗證（MIL-65）
+## 簽署人驗證（MIL-65、ADR-0098、#533）
 
-- 環境變數 `DOTTEDSIGN_VERIFY_SIGNERS` 設為 `1` 時，建立任務替每位簽署人帶 `verify_methods: [{ "verify_type": "email" }]`。未設定時不送。設定方式見 `docs/deployment.md`。
-- 判定不從金鑰字串推斷，由部署明確設定。sandbox 與 Mock 不設定，正式環境上線前設定。
-- 不送 `verify_source`。官方文件只在 `sms` 與 `twca_mid` 要求它。
+簽署人驗證有兩個開關，必須同時成立才會送驗證方式給點點簽。設定方式見 `docs/deployment.md`。
+
+- 全域開關：環境變數 `DOTTEDSIGN_VERIFY_SIGNERS` 設為 `1`。判定不從金鑰字串推斷，由部署明確設定。sandbox 不設定，正式環境上線前設定。`mock` 服務商不受這個開關限制。
+- 簽署人驗證設定：環境變數 `SIGNER_VERIFICATION`，值是驗證方式的清單，元素是 `email` 或 `sms`。預設是空清單，代表不驗證。同意書與四種合約的線上簽署都讀這一份設定。
+
+兩者合起來的行為如下。
+
+- 空清單時不送 `verify_methods`。adapter 沒有退回 `email` 的行為。
+- 設定是 `["email"]` 時，每位簽署人帶 `verify_methods: [{ "verify_type": "email" }]`。不送 `verify_source`，官方文件只在 `sms` 與 `twca_mid` 要求它。
+- 設定是 `["sms"]` 時，每位簽署人帶 `verify_methods: [{ "verify_type": "sms", "verify_source": "<區碼加號碼>" }]`。號碼由送簽的人在送簽時輸入。
+- 規則表保留逐席位覆寫的欄位，第一版沒有任何席位覆寫。驗證方式只有設定這一個來源。
+
+手機號碼的規則：
+
+- 電話與身分證字號仍不得寫入 `signers` 表。
+- 簽署模組只在記憶體傳遞手機號碼，第一版支援 `sms`，不支援 `twca_mid`。
+- 手機號碼不得出現在 outbox、簽署事件、稽核事件、日誌與錯誤訊息。服務商的錯誤回應帶回號碼時，簽署模組先移除再丟出。
+- `verify_source` 的格式是「+區碼號碼」，例如 `+886912345678`。這是暫定寫法，前置驗證確認服務商接受的格式後，只改 `src/lib/signing-module/verification.ts` 的 `toVerifySource`。
+
+失敗封閉：
+
+- 「會送驗證」的定義是點點簽 adapter 且全域開關已開，或 `mock`。
+- 會送驗證、設定含 `sms`，而簽署人沒有手機號碼或格式不正確時，送簽失敗，不建立任務。訊息寫簽署角色與序號，不寫姓名、email 與號碼。
+- 全域開關沒開的點點簽（sandbox）不要求手機號碼，也不送驗證。
 - 建立任務收到 `400428`（`invalid_verify_params`）或 `403068`（`over_verify_method_usage`）時，送簽失敗並回報原因。系統不會自動改成不驗證。
-- `sms` 與 `twca_mid` 需要電話或身分證字號。這兩項不得寫入 `signers` 表，第一版不支援。
-- ⚠️ 正式環境的 `email` 驗證尚未實測。上線前要用正式金鑰送一張測試合約，確認建立成功且簽署人收到驗證。
+- `403068` 是驗證額度用完，和任務額度的 `403032` 分開。簽署模組在 `403068` 時呼叫 `onVerifyQuotaExhausted`。目前沒有接上通道，只記一筆 log。
+
+建立任務的選項由呼叫者帶入，沒給的欄位不送，維持點點簽的預設。
+
+| 選項 | 點點簽欄位 |
+|---|---|
+| `informable: false` | `stages[].stage_setting.informable` |
+| `reminders: false` | `task_setting.forget_remind` 與 `task_setting.expire_remind` |
+| `allowForward: false` | `stages[].stage_setting.forward_enable` |
+| `verifyOccasion: 'read'` 或 `'sign'` | `stages[].verify_methods[].occasion` |
+
+### 前置驗證實測表（未完成）
+
+前置驗證必須用點點簽正式環境的測試帳號做。sandbox 不寄信，也會對驗證設定回 `400428`，測不到下列六件事。測試用開發人員自己的手機號碼與 email，不用真實共有人的資料。每次測試會用掉正式環境的用量。
+
+在六件事全部有結果之前，電子簽署的部署設定必須保持關閉。結果寫在這張表，不放號碼、token 與 email。
+
+| 項目 | 結果 |
+|---|---|
+| 1. 點點簽接受別名 email | 未測 |
+| 2. 正式環境的 `informable: false` 真的不寄邀請信 | 未測 |
+| 3. `sms` 驗證能建立任務，並確認 `verify_source` 的號碼格式 | 未測 |
+| 4. 驗證碼確實傳到該號碼 | 未測 |
+| 5. `occasion: read` 在驗證前不顯示文件 | 未測 |
+| 6. 簽署紀錄檔是否含驗證結果 | 未測 |
+
+別名被拒絕時的備案（改用申請人填的真實 email，仍用 `informable: false`）要使用者確認後才啟用。實測發現別名被當成點點簽會員時，回報主控。
 
 ## Mock 模式
 
