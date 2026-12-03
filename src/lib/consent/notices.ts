@@ -13,7 +13,16 @@ import { NOTICE_REGION, NOTICE_RESPONSE_DEADLINE, PLATFORM_OPERATOR_NAME } from 
 // - 蒐集者名稱、利用地區與答覆期限在 notice-constants.ts。改任何一個值，用到它的告知必須升版。
 // - 同意紀錄存文字的 SHA-256，不存文字本身（recordConsent 在寫入時由這裡的文字算出）。
 
-export const NOTICE_TYPES = ['esign', 'transcript_id_pii', 'certificate_pii', 'case_data_sharing', 'co_owner_consent_pii', 'request_principal_sharing'] as const;
+export const NOTICE_TYPES = [
+  'esign',
+  'transcript_id_pii',
+  'certificate_pii',
+  'case_data_sharing',
+  'co_owner_consent_pii',
+  'request_principal_sharing',
+  'co_owner_esign_pii',
+  'co_owner_esign_electronic_form',
+] as const;
 
 /**
  * esign：電子簽署告知，對象是每位簽署人，送簽前。
@@ -22,6 +31,8 @@ export const NOTICE_TYPES = ['esign', 'transcript_id_pii', 'certificate_pii', 'c
  * case_data_sharing：案件資料共享告知，對象是委託人，委託管理合約送簽前。
  * co_owner_consent_pii：共有人同意書個資告知，對象是上傳者，第一次上傳同意書前（MIL-227）。
  * request_principal_sharing：申請送出者資料告知，對象是屋主，送出委託管理申請或住宅包租申請前（MIL-239）。
+ * co_owner_esign_pii：共有人電子簽署的個資告知，對象是共有人，在確認頁、簽署前（#535，規格 #505 決議 52）。
+ * co_owner_esign_electronic_form：同意採用電子形式的告知，對象是共有人，在確認頁、簽署前。採用電子形式的相對人是申請人與本平台（電子簽章法第 5 條第 4 項，#535）。
  */
 export type NoticeType = (typeof NOTICE_TYPES)[number];
 
@@ -242,6 +253,61 @@ export const NOTICE_CATALOG: NoticeCatalog = {
         '你得不上傳同意書。不上傳時，本平台無法核對共有人的同意。\n' +
         '這份合約不能送簽。\n' +
         '你同意後才能上傳。你反對時，本平台不接受同意書。',
+    },
+  ],
+  co_owner_esign_pii: [
+    {
+      // #535：共有人用電子簽署時看到的個資告知。資料來自申請人（間接蒐集），所以寫明來源。
+      // 依據：個資法第 8 條第 1 項、第 9 條、第 11 條第 3 項、第 13 條，與規格 #505 決議 52、58、59、64、65。
+      // 簽署服務商保存簽署資料，平台刪不到它那一端的副本，所以告知必須說明。
+      version: 1,
+      title: '共有人電子簽署個資告知',
+      legalReview: 'pending',
+      text:
+        '申請人請你用電子方式簽署共有人同意書。簽署前，請先閱讀以下告知。\n' +
+        OPERATOR_LINE +
+        '資料來源：申請人。申請人提供你的姓名、應有部分與手機號碼。\n' +
+        '申請人可能也提供你的電子郵件。\n' +
+        '蒐集目的：核對你對出租或委託管理的同意。\n' +
+        '申請人依民法第 820 條第 1 項送簽，需要這項核對。\n' +
+        '蒐集項目：姓名、應有部分、手機號碼、電子郵件，以及簽署紀錄。\n' +
+        '簽署紀錄含簽署時間、驗證方式、網路位址與裝置資訊。\n' +
+        '利用對象：本平台營運者、申請人所屬組織的成員、簡訊通道與簽署服務商。\n' +
+        '利用方式：傳送邀請與驗證碼，辨識你的身分，核對同意，並保存簽署證據。\n' +
+        REGION_LINE +
+        '簽署服務商的保存地區，依其服務條款。\n' +
+        '利用期間：手機號碼與電子郵件，在這次簽署結束時刪除。\n' +
+        '二十四小時內，邀請都沒有被通道接受時，也刪除。\n' +
+        '同意書與簽署紀錄：申請人撤下尚未核對的文件時，本平台應立即刪除。\n' +
+        '核對沒有通過時，本平台應在三十日內刪除。\n' +
+        '核對通過的同意書，自合約屆滿或終止之日起保存五年。期間屆滿後，本平台應在三十日內刪除。\n' +
+        '簽署服務商依其服務條款保存簽署資料。簽署服務商有自己的服務條款與隱私權政策。\n' +
+        '本平台無法刪除簽署服務商端的副本。\n' +
+        RIGHTS_LINE +
+        '行使方式：你得在確認頁選擇「不要再聯絡我」，本平台應立即刪除手機號碼與電子郵件。\n' +
+        '其他請求，你得向與這份合約有關的業者提出，由業者轉知本平台。\n' +
+        '沒有業者時，你得請申請人經由本平台的帳號登入後，向本平台營運者提出。\n' +
+        DEADLINE_LINE +
+        '你得不同意個人資料處理。不同意時，本平台無法核對你的同意，請改用紙本。\n' +
+        '你同意後才能繼續簽署。你反對時，本平台不接受電子簽署。',
+    },
+  ],
+  co_owner_esign_electronic_form: [
+    {
+      // #535：電子簽章法第 5 條第 4 項，使用電子形式前，相對人已同意或給予反對的機會並告知。第 5 項，相對人得隨時停止採用。
+      // 採用電子形式的相對人是申請人與本平台（規格 #505 決議 52）。
+      version: 1,
+      title: '同意採用電子形式告知',
+      legalReview: 'pending',
+      text:
+        '申請人請你用電子形式簽署共有人同意書。簽署前，請先閱讀以下告知。\n' +
+        '採用電子形式的對象：申請人與本平台。\n' +
+        '你同意後，同意書以電子文件呈現，並以電子簽章簽署，不使用紙本。\n' +
+        '簽署前，簽署服務商會先驗證你的身分。\n' +
+        '依電子簽章法第 5 條第 5 項，你得隨時停止採用電子形式，改用紙本。\n' +
+        '停止前已完成的行為，不受影響。\n' +
+        '你得不同意採用電子形式。不同意時，請改用紙本。\n' +
+        '你的同意或不同意、告知版本與時間，都會被保存。',
     },
   ],
   request_principal_sharing: [
