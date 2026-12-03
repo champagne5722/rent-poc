@@ -131,6 +131,16 @@ BEGIN
      AND (NEW.status IS DISTINCT FROM OLD.status OR NEW.end_reason IS DISTINCT FROM OLD.end_reason OR NEW.ended_at IS DISTINCT FROM OLD.ended_at) THEN
     RAISE EXCEPTION '同意簽署要求已結束，狀態不能再變更';
   END IF;
+  -- 結束後兩項確認的時間是證據，不能再改
+  IF OLD.status <> 'pending'
+     AND (NEW.privacy_consented_at IS DISTINCT FROM OLD.privacy_consented_at OR NEW.e_form_consented_at IS DISTINCT FROM OLD.e_form_consented_at) THEN
+    RAISE EXCEPTION '同意簽署要求已結束，兩項確認的時間不能再改';
+  END IF;
+  -- 結束要求必須在列所屬組織的脈絡內：刪聯絡列受 RLS 限制，脈絡不符會讓聯絡列被靜默留下
+  IF OLD.status = 'pending' AND NEW.status <> 'pending'
+     AND coalesce(current_setting('app.org_id', true), '') <> NEW.org_id THEN
+    RAISE EXCEPTION '結束同意簽署要求必須在所屬組織的脈絡內進行';
+  END IF;
   RETURN NEW;
 END
 $$;
@@ -156,6 +166,24 @@ REVOKE ALL ON FUNCTION org.consent_sign_requests_delete_contact() FROM PUBLIC;
 CREATE TRIGGER consent_sign_requests_delete_contact AFTER UPDATE ON org.consent_sign_requests
   FOR EACH ROW WHEN (OLD.status = 'pending' AND NEW.status <> 'pending')
   EXECUTE FUNCTION org.consent_sign_requests_delete_contact();
+
+-- 4.1 已結束的要求不能再寫入聯絡列 -----------------------------------------------------------------------
+-- 刪除只在 pending 轉結束時發生。結束後遲到的寫入（競態或重試）會讓個資永遠留下，所以在寫入時擋下。
+CREATE FUNCTION org.consent_sign_request_contacts_guard_insert() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM org.consent_sign_requests r WHERE r.org_id = NEW.org_id AND r.id = NEW.request_id AND r.status = 'pending') THEN
+    RAISE EXCEPTION '同意簽署要求已結束，不能再寫入聯絡資料';
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.consent_sign_request_contacts_guard_insert() FROM PUBLIC;
+
+CREATE TRIGGER consent_sign_request_contacts_guard_insert BEFORE INSERT ON org.consent_sign_request_contacts
+  FOR EACH ROW EXECUTE FUNCTION org.consent_sign_request_contacts_guard_insert();
 
 -- 5. 權限與 RLS ---------------------------------------------------------------------------------------
 -- org schema 的預設權限會給 app_rw 四種 DML，這裡全部收回。讀寫只經下面的定義者函式。

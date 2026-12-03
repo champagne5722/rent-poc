@@ -283,7 +283,7 @@ export function defineConsentSignRequestSuite(env: ConsentSignRequestEnv): void 
       const { id } = await seedRequest({ withContact: false });
       await expect(
         env.owner(orgB(), (q) => q(`INSERT INTO org.consent_sign_request_contacts (org_id, request_id, phone) VALUES ($1, $2, $3)`, [orgB(), id, PHONE])),
-      ).rejects.toThrow(/foreign key/);
+      ).rejects.toThrow(/foreign key|不能再寫入聯絡資料/);
     });
   });
 
@@ -386,6 +386,38 @@ export function defineConsentSignRequestSuite(env: ConsentSignRequestEnv): void 
         q(`UPDATE org.consent_sign_requests SET status = 'expired', end_reason = 'expired', ended_at = now() WHERE id = $1`, [id]),
       );
       expect(await contactCount(orgA(), id)).toBe(0);
+    });
+
+    it('沒有對應組織脈絡時結束要求被擋下，聯絡列不會被靜默留下', async () => {
+      await beforeEachTest();
+      const { id } = await seedRequest();
+      const endSql = `UPDATE org.consent_sign_requests SET status = 'expired', end_reason = 'expired', ended_at = now() WHERE id = $1`;
+      // 脈絡是別的組織：RLS 讓更新看不到列，更新 0 列，聯絡列保留
+      await env.owner(orgB(), (q) => q(endSql, [id]));
+      expect((await requestRow(orgA(), id)).status).toBe('pending');
+      // 脈絡與列的組織相同才能結束，結束時聯絡列一定被刪
+      await env.owner(orgA(), (q) => q(endSql, [id]));
+      expect(await contactCount(orgA(), id)).toBe(0);
+    });
+
+    it('要求已結束後，不能再寫入聯絡列', async () => {
+      await beforeEachTest();
+      const { id } = await seedRequest({ withContact: false });
+      await end(orgA(), people.adminA.party, id, 'provider_declined');
+      await expect(
+        env.owner(orgA(), (q) => q(`INSERT INTO org.consent_sign_request_contacts (org_id, request_id, phone) VALUES ($1, $2, $3)`, [orgA(), id, PHONE])),
+      ).rejects.toThrow(/已結束/);
+      expect(await contactCount(orgA(), id)).toBe(0);
+    });
+
+    it('要求已結束後，兩項確認的時間不能再改', async () => {
+      await beforeEachTest();
+      const { id } = await seedRequest();
+      await env.owner(orgA(), (q) => q(`UPDATE org.consent_sign_requests SET privacy_consented_at = now(), e_form_consented_at = now() WHERE id = $1`, [id]));
+      await end(orgA(), people.adminA.party, id, 'signed');
+      await expect(
+        env.owner(orgA(), (q) => q(`UPDATE org.consent_sign_requests SET e_form_consented_at = now() + interval '1 day' WHERE id = $1`, [id])),
+      ).rejects.toThrow(/兩項確認的時間不能再改/);
     });
 
     it('處理中的要求能更新連結與確認時間的欄位，聯絡列保留', async () => {
