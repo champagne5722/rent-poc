@@ -57,7 +57,7 @@ description: "你把租賃單位租給包租業者，由它轉租給承租人。
 {% step %}
 ### 簽署包租合約
 
-用點點簽的簽署通知開啟簽署頁，完成簽署，做法見[線上簽署](../nodes/signing-online.md)。順序是你、[專任管理人員](../reference/terms.md)、包租業者。選紙本簽署時，業者把[確認連結](../reference/terms.md)交給你，見[紙本簽署](../nodes/signing-paper.md)。
+用點點簽的簽署通知開啟簽署頁，完成簽署，做法見[線上簽署](../nodes/signing-online.md)。順序是你、[專任管理人員](../reference/terms.md)、包租業者。選紙本簽署時，業者把[確認連結（紙本簽署）](../reference/terms.md)交給你，見[紙本簽署](../nodes/signing-paper.md)。
 
 專任管理人員與包租業者簽署的時間不固定。這時你能進入[資產總覽](../modules/asset-overview.md)，在「合約」欄查看合約的狀態。全部簽完，包租合約生效。
 {% endstep %}
