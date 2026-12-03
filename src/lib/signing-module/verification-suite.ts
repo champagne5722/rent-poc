@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SigningSubject, SignableDocument, Signer, SigningProvider } from './provider';
 import type { SigningModule, SigningModuleDeps } from './module';
-import { SignerVerificationError } from './verification';
+import { SignerVerificationError, withoutPhone } from './verification';
 
 // 簽署人驗證設定的模組層測試本體（#533，ADR-0098）。PGlite 與真實 PostgreSQL 共用同一份：
 // - module.verification.test.ts：PGlite。
@@ -30,10 +30,10 @@ const PHONE_A = '+886966654321';
 const SENTINELS = ['955123456', '966654321'];
 
 const signers: Signer[] = [
-  { role: 'party_b', name: '王租客', email: 'tenant@example.com', phone: PHONE_B, signatureFields: [] },
-  { role: 'party_a', name: '林房東', email: 'landlord@example.com', phone: PHONE_A, signatureFields: [] },
+  { role: 'party_b', name: '王小明', email: 'tenant@example.com', phone: PHONE_B, signatureFields: [] },
+  { role: 'party_a', name: '林小華', email: 'landlord@example.com', phone: PHONE_A, signatureFields: [] },
 ];
-const withoutPhones = signers.map(({ phone: _phone, ...rest }) => rest);
+const withoutPhones = signers.map(withoutPhone);
 
 function stubProvider(overrides: Partial<SigningProvider> = {}): SigningProvider {
   return {
@@ -124,7 +124,7 @@ export function defineVerificationSuite(env: VerificationSuiteEnv): void {
       expect(error).toMatchObject({ name: 'SigningRefusal', status: 400 });
       expect(error.message).toContain('第 2 位簽署人（角色 party_a）沒有手機號碼');
       expect(error.message).not.toContain('第 1 位');
-      for (const secret of ['王租客', '林房東', 'tenant@example.com', 'landlord@example.com', ...SENTINELS]) {
+      for (const secret of ['王小明', '林小華', 'tenant@example.com', 'landlord@example.com', ...SENTINELS]) {
         expect(error.message).not.toContain(secret);
       }
       expect(createTask).not.toHaveBeenCalled();

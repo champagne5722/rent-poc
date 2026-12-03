@@ -105,6 +105,13 @@ export function phoneProblemMessage(problems: readonly PhoneProblem[]): string {
   return `簽署人驗證設定含簡訊驗證，但${parts.join('，')}。系統不會自動改成不驗證，請補上後再送簽。`;
 }
 
+/** 去掉手機號碼的簽署人。手機號碼只在記憶體，寫入與交給訂閱者之前一律先去掉。 */
+export function withoutPhone<T extends { phone?: string }>(signer: T): Omit<T, 'phone'> {
+  const copy = { ...signer };
+  delete copy.phone;
+  return copy;
+}
+
 /** 設定與席位覆寫合成這位簽署人的驗證方式。席位有覆寫時用覆寫，沒有時用設定。 */
 export function effectiveVerifyMethods(
   signer: Pick<VerifiableSigner, 'verifyMethods'>,

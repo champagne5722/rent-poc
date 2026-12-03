@@ -46,6 +46,7 @@ import {
   findPhoneProblems,
   phoneProblemMessage,
   SignerVerificationError,
+  withoutPhone,
   type CreateTaskOptions,
   type SignerVerifyMethod,
 } from './verification';
@@ -569,7 +570,7 @@ export function createSigningModule({
         throw e;
       }
       // 之後的寫入與訂閱者都看不到手機號碼
-      const stored = signers.map(({ phone: _phone, ...rest }) => rest);
+      const stored = signers.map(withoutPhone);
       const verification = {
         // 實際送出的驗證方式（各簽署人的聯集）。服務商不送驗證時是空清單
         methods: chosen.sendsVerification ? [...new Set(verifying.flatMap((s) => s.verifyMethods))] : [],

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SignatureField } from '../types';
 import { createDottedSignProvider, toDsCoord, type DottedSignRequest } from './dottedsign-adapter';
 import type { SignableDocument, Signer } from './provider';
-import { SignerVerificationError } from './verification';
+import { SignerVerificationError, withoutPhone } from './verification';
 import { ulidOf } from '../test-ids';
 
 const A4 = { width: 595.28, height: 841.89 };
@@ -210,7 +210,7 @@ describe('簽署人驗證設定', () => {
 
   it('設定是空清單（簽署人沒有驗證方式）時不送 verify_methods，沒有退回 email 的行為', async () => {
     const { provider, holder } = recording(true);
-    await sent(provider, { signers: signers.map(({ verifyMethods: _v, phone: _p, ...rest }) => rest) });
+    await sent(provider, { signers: signers.map((s) => ({ ...withoutPhone(s), verifyMethods: undefined })) });
 
     expect(holder.body?.stages.every((s) => !('verify_methods' in s))).toBe(true);
     expect(holder.raw).not.toContain('verify_');
