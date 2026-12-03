@@ -36,6 +36,7 @@ draft（草稿）
 
 - **Property**：id、name、address、type（整層/套房/雅房）、size（坪）、default_rent、note、設備清單（每項：詞彙庫項目＋數量）
 - **Equipment Vocabulary（設備詞彙庫）**：房東層的設備項目字典，平台預設項目＋房東自訂項目同一份；各物件設備清單由此挑選（ADR-0008）。每個種類屬於一個動產類別（`org.movable_categories`，平台預設六個，組織能新增），類別有性質（實體或服務，建立後不得改）。類別與種類都不得刪除，只能停用（#508）
+- **Movable（動產）**：`org.movables`，屬於登記它的組織，只必須填種類。類別由種類決定，種類建立後不得改。性質是服務的類別數量固定 1。使用狀態只能從使用中到不再使用，不再使用的整筆唯讀，不得刪除。取代的動產與拆分來源建立後不得改。登記與修改走 `src/lib/movables`，API 是 `/api/movables`（#509）
 - **Contract**：id、property_id、狀態、欄位值（租金、押金、租期起迄、付款日、雙方姓名/email 等）、補充合約內容（自由文字，含 `{{合約變數}}`，產出時解析）、設備附件列（每列：項目＋數量＋修繕責任＋備註，建約由物件帶入後逐約調整）、signature_fields（JSON：簽署角色＋頁碼＋座標）、拒簽原因、衍生自（derived from，撤回修約路徑才記錄，ADR-0006）。合約不存服務商任務編號，也不存已簽文件。這兩者都屬簽署任務。
 - **Sign Task（簽署任務，`sign_tasks`）**：服務商、服務商任務編號、簽署標的（`subject_type` 加 `subject_id`）、狀態（`in_progress` / `completed` / `declined` / `voided`）、時間戳。一個簽署標的最多一筆，一個服務商任務編號最多一筆。只有簽署模組讀寫（ADR-0010）
 - **Signer（簽署人，`signers`）**：簽署任務、順序、簽署角色、姓名、email、狀態（`pending` / `signed` / `declined`）、簽署時間。順序就是簽署序列，送簽時凍結。當前簽署人是順序最前面的待簽者，不另存指標。電話與身分證字號不寫入這張表

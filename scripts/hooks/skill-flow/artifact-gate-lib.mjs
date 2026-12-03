@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { commentBodyHead } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
+import { MAP_LABEL, WAYFINDER_PREREQS } from './completion-checks.mjs';
 import { sharedLogDirs } from './dispatch-rules.mjs';
 import { baseRecord, isEnforced, loadLogPath, MAP_PATH_HINT, skillNames } from './lib.mjs';
 
@@ -89,6 +90,37 @@ export function detectIssueCreate(command) {
   if (GH_CREATE.test(command)) return true;
   const api = command.match(GH_API);
   return Boolean(api && ISSUES_ENDPOINT.test(api[1]) && WRITES.test(` ${api[1]}`));
+}
+
+// ---- 建地圖 issue 的偵測（#575） ----
+
+const tokenizeCommand = (text) => {
+  const out = [];
+  const re = /"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g;
+  for (let m = re.exec(String(text)); m; m = re.exec(String(text))) out.push(m[1] ?? m[2] ?? m[3]);
+  return out;
+};
+const hasMapLabel = (value) => String(value ?? '').split(/[\s,\[\]"']+/).includes(MAP_LABEL);
+
+/**
+ * 這個建 issue 的陳述是否帶 wayfinder:map 標籤。看三種寫法：
+ * `gh issue create` 的 `--label`、`-l`（含 `=` 寫法與逗號分隔），以及 `gh api` 的 `-f`、`-F`、`--field`、`--raw-field` 欄位 `labels[]=` 或 `labels=`。
+ * 限制：標籤放在 `--input` 檔案或變數裡時看不到，視為不帶標籤。
+ */
+export function detectMapCreate(text) {
+  const tokens = tokenizeCommand(text);
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    if (t === '--label' || t === '-l') {
+      if (hasMapLabel(tokens[i + 1])) return true;
+    } else if (/^--label=/.test(t)) {
+      if (hasMapLabel(t.slice('--label='.length))) return true;
+    } else if (t === '-f' || t === '-F' || t === '--field' || t === '--raw-field') {
+      const v = tokens[i + 1] ?? '';
+      if (/^labels(?:\[\])?=/.test(v) && hasMapLabel(v.slice(v.indexOf('=') + 1))) return true;
+    }
+  }
+  return false;
 }
 
 // ---- 文件類與程式碼 ----
@@ -187,6 +219,25 @@ export function decideArtifacts(event, map, ctx = {}) {
       const owners = issueCreateOwners(map);
       const entries = owners.map((n) => map.skills.find((e) => e.name === n)).filter(Boolean);
       return ops.map((op) => {
+        // 建地圖 issue（#575）：wayfinder 步驟 1 的前置 skill 必須載入過。標準與完成檢查表同一處（WAYFINDER_PREREQS）。
+        if (detectMapCreate(op.text)) {
+          const groups = [{ any: ['wayfinder'], role: '立地圖的流程本身' }, ...WAYFINDER_PREREQS];
+          const lacking = groups.filter((g) => !g.any.some((n) => ctx.hasLoaded?.(n)));
+          if (lacking.length === 0) return { action: 'allow', reason: 'map-prereqs-loaded', skill: 'wayfinder', op: true };
+          if (ctx.loadUnreadable?.()) return { action: 'note', reason: 'load-log-unreadable', skill: 'wayfinder' };
+          return {
+            action: level,
+            reason: 'map-prereq-missing',
+            skill: lacking[0].any[0],
+            message: [
+              '建地圖 issue 被擋下：這個對話還沒載入 `wayfinder` 流程規定的前置 skill。',
+              ...lacking.map((g) => `缺少 ${g.any.map((n) => `\`${n}\``).join(' 或 ')}：${g.role}。`),
+              '先讀完缺少的 SKILL.md（或用 Skill 工具載入），照 `wayfinder` 步驟 1 與 2 做完，再重新建地圖 issue。',
+              '使用者能用 `[skip-flow]` 放行這一次。',
+              table(),
+            ].join('\n'),
+          };
+        }
         if (entries.length === 0) return { action: 'allow', op: true, reason: 'no-owner-skill' };
         const loadedOwner = entries.find((e) => ctx.hasLoaded?.(e.name));
         if (loadedOwner) {

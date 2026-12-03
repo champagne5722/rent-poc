@@ -132,6 +132,10 @@ export const AUDIT_ACTIONS = [
   'movable_kind.create', // 新增種類（設備詞彙庫項目），payload 放類別 ID
   'movable_kind.disable', // 停用種類，payload 放欄位名稱
 
+  // 動產（#509，規格 #461）：payload 只放編號、列舉值與被修改的欄位名稱，不放名稱、型號、狀況與自由文字
+  'movable.create', // 登記動產，payload 放種類 ID，帶取代的動產或拆分來源時再放它們的 ID
+  'movable.update', // 修改動產，payload 放被修改的欄位名稱
+
   // 點交證明（MIL-138 段二）：payload 只放 ID、種類、規則列、雜湊與原因，不放姓名、度數、屋況與補充內容
   'inspection_certificate.generate', // 出租人從已確認的點交紀錄產出證明，payload 放紀錄 ID、種類與內容快照的 SHA-256
   'inspection_certificate.send', // 送簽，payload 放規則列 ID 與規則表版本
@@ -216,6 +220,10 @@ export const AUDIT_ACTIONS = [
   'request.proxy_decline', // 屋主否認：control 脈絡的事件，寫在平台的鏈。業者的鏈沒有這筆事件，業者讀不到否認。payload 是空的
   'proxy_owner.create', // 平台替屋主建立代辦帳號，寫在代辦帳號的鏈。物件是申請，payload 是空的
   'request.proxy_submit', // 補送排程替屋主送出代辦申請（MIL-258 資料段二），寫在代辦帳號的鏈，行為者是系統。物件是申請，payload 放租賃單位數量
+
+  // 所有權人（GitHub #463，規格 #416）：寫在動作所屬組織的鏈（由資料庫函式寫入）。payload 只放所有權人編號與欄位名稱，不放姓名、統一編號與代表人
+  'titleholder.create', // 組織的管理員建立所有權人，同交易寫入認領。payload 放所有權人編號與寫入的欄位名稱
+  'titleholder.update', // 組織的管理員修改所有權人，新增一筆版本。payload 放所有權人編號與被修改的欄位名稱
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

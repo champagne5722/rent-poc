@@ -462,6 +462,10 @@ const ORG_EXPECTATIONS: Record<string, { roles: OrgRole[] }> = {
   'movable.category.add': { roles: ['admin'] },
   'movable.category.disable': { roles: ['admin'] },
   'movable.kind.disable': { roles: ['admin'] },
+  // 動產（#509）：讀取所有角色，登記與修改 admin 與 staff，viewer 被拒
+  'movable.read': { roles: ['admin', 'staff', 'viewer'] },
+  'movable.register': { roles: ['admin', 'staff'] },
+  'movable.update': { roles: ['admin', 'staff'] },
   // 登錄申請（MIL-221）：與物件相同，讀取所有角色，收回 viewer 被拒
   'registration.read': { roles: ['admin', 'staff', 'viewer'] },
   'registration.withdraw': { roles: ['admin', 'staff'] },

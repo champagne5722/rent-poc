@@ -19,6 +19,7 @@ import { inspectionCertificateActions } from './actions/inspection-certificate';
 import { ledgerActions } from './actions/ledger';
 import { managementMandatorActions } from './actions/management-mandator';
 import { moveOutActions } from './actions/move-out';
+import { movableActions } from './actions/movable';
 import { notificationActions } from './actions/notification';
 import { orgMemberActions } from './actions/org-member';
 import { paperSigningActions } from './actions/paper-signing';
@@ -59,6 +60,7 @@ export const ACTIONS = {
   ...moveOutActions,
   ...notificationActions,
   ...orgMemberActions,
+  ...movableActions,
   ...paperSigningActions,
   ...paymentAccountActions,
   ...practiceRegistryActions,
