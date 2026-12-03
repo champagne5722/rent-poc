@@ -949,8 +949,12 @@ export type ContractFields =
   | SubleaseContractFields;
 
 // 簽署角色（ADR-0010）：簽署人在文件上的地位。`party_a`、`party_b` 是平台內部的角色鍵，不是顯示的稱謂。
-export const SIGNER_ROLES = ['party_a', 'party_b', 'practitioner'] as const;
+// `co_owner` 是共有人同意書的簽署人（#536）。共有人不是執業人員，不寫簽章紀錄與簽署失效紀錄。
+export const SIGNER_ROLES = ['party_a', 'party_b', 'practitioner', 'co_owner'] as const;
 export type SignerRole = (typeof SIGNER_ROLES)[number];
+
+// 合約與簽章規則表用的簽署角色：不含共有人。合約的簽署序列與歷程只有這三種。
+export type ContractSignerRole = Exclude<SignerRole, 'co_owner'>;
 
 // 合約當事人的簽署角色。簽署區編輯器與範本簽署欄只有這兩種，執業人員的簽署欄屬 P0-12。
 export const CONTRACT_PARTY_ROLES = ['party_a', 'party_b'] as const satisfies readonly SignerRole[];
@@ -1091,7 +1095,8 @@ export const CONTRACT_EVENT_TYPE_LABELS: Record<ContractEventType, string> = {
 };
 
 // 簽署人的行為者一律用簽署角色。landlord 是送簽與撤回的發動者，tenant 只有舊資料。
-export const CONTRACT_EVENT_ACTORS = ['landlord', 'tenant', 'system', ...SIGNER_ROLES] as const;
+// 合約歷程的行動者。清單必須和 contract_events 的 actor CHECK 一致（0004），共有人不會出現在合約歷程。
+export const CONTRACT_EVENT_ACTORS = ['landlord', 'tenant', 'system', 'party_a', 'party_b', 'practitioner'] as const;
 export type ContractEventActor = (typeof CONTRACT_EVENT_ACTORS)[number];
 
 // 簽署角色 party_a、party_b 的稱謂依合約類型決定，不在這張表：用 `contract-detail.ts` 的 `contractEventActorLabel(actor, contractType)`（MIL-232）。

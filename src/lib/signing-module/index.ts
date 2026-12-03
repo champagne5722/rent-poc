@@ -1,4 +1,5 @@
 import path from 'path';
+import { createCoOwnerConsentSubscriber } from '../co-owner-consent/signing-subscriber';
 import { createContractSubscriber } from '../contract-signing';
 import { createCertificateSubscriber } from '../inspection-certificates/subscriber';
 import { DATA_DIR } from '../db';
@@ -46,7 +47,12 @@ export const signing = createSigningModule({
   // 一種簽署標的一個訂閱者。沒註冊的種類，模組回 404「不支援的簽署標的」。
   // 點交證明的訂閱者在 MIL-138 段二加入。押金結算單、退還證明的訂閱者在 E 線 MIL-137、139 完成後加在這裡
   // （deposit_settlement、deposit_refund_certificate）。
-  subscribers: { contract: createContractSubscriber(), handover_certificate: createCertificateSubscriber() },
+  // 共有人同意書（co_owner_consent）先登記空的訂閱者，實際行為由 #545 實作（#536）。
+  subscribers: {
+    contract: createContractSubscriber(),
+    handover_certificate: createCertificateSubscriber(),
+    co_owner_consent: createCoOwnerConsentSubscriber(),
+  },
   files: signedDocuments,
   // 簽署人驗證設定（ADR-0098）：環境變數 SIGNER_VERIFICATION，預設空清單。寫錯時啟動失敗，不退回不驗證。
   signerVerification: signerVerificationFromEnv(),

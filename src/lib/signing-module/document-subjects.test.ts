@@ -54,6 +54,7 @@ const PEOPLE: Record<SignerRole, { name: string; email: string }> = {
   party_a: { name: '林屋主', email: 'owner@example.com' },
   party_b: { name: '王租客', email: 'tenant@example.com' },
   practitioner: { name: '陳經理', email: 'practitioner@example.com' },
+  co_owner: { name: '共*人', email: 'co-owner@example.com' },
 };
 
 /** 代管案件的簽署序列，由規則表產生：點交證明與退還證明三位，結算單兩位。 */
@@ -94,18 +95,19 @@ function setup(provider: SigningProvider = createMockProvider()) {
 }
 
 describe('簽署標的的種類', () => {
-  it('有合約、點交證明、押金結算單、退還證明四種', () => {
+  it('有合約、點交證明、押金結算單、退還證明、共有人同意書五種', () => {
     expect([...SIGNING_SUBJECT_TYPES]).toEqual([
       'contract',
       'handover_certificate',
       'deposit_settlement',
       'deposit_refund_certificate',
+      'co_owner_consent',
     ]);
   });
 
-  it('規則表的文件類型與簽署標的的種類用同一組識別字', () => {
+  it('規則表的文件類型與簽署標的的種類用同一組識別字（共有人同意書不走簽章分流規則表）', () => {
     const documentTypesOfSubjects = DOCUMENT_TYPES.filter((t) => t !== 'lease' && t !== 'management');
-    expect([...documentTypesOfSubjects]).toEqual(SIGNING_SUBJECT_TYPES.filter((t) => t !== 'contract'));
+    expect([...documentTypesOfSubjects]).toEqual(SIGNING_SUBJECT_TYPES.filter((t) => t !== 'contract' && t !== 'co_owner_consent'));
   });
 });
 

@@ -4,7 +4,7 @@
 
 import { signerRoleTitle, type ContractType } from './labels';
 import type { SignerRecord, SigningProgress } from './signing-module/sign-task-store';
-import type { ContractStatus, SignerRole } from './types';
+import type { ContractSignerRole, ContractStatus, SignerRole } from './types';
 import { isSigningStatus } from './types';
 
 /** 簽署序列中的一個席位。簽章分流的 `SeatView` 符合這個形狀。 */
@@ -77,14 +77,14 @@ export interface BuildSigningStepsInput {
 }
 
 // 合約狀態由當前簽署人的角色投影（ADR-0010）。這裡是反向對應，只在沒有簽署任務時用來找位置。
-const SIGNING_STATUS_ROLE: Partial<Record<ContractStatus, SignerRole>> = {
+const SIGNING_STATUS_ROLE: Partial<Record<ContractStatus, ContractSignerRole>> = {
   awaiting_tenant: 'party_b',
   awaiting_practitioner: 'practitioner',
   awaiting_landlord: 'party_a',
 };
 
 /** 簽署中的合約狀態對應的當前簽署人角色。不在簽署中回 null。 */
-export function signerRoleOfStatus(status: ContractStatus): SignerRole | null {
+export function signerRoleOfStatus(status: ContractStatus): ContractSignerRole | null {
   return SIGNING_STATUS_ROLE[status] ?? null;
 }
 

@@ -3,7 +3,7 @@ import type { OrgTx } from './pg/with-tx';
 import type { ProgressOutcome } from './signing-module/progress';
 import type { CurrentSigner } from './signing-module/provider';
 import { signerRoleTitle, type ContractType } from './labels';
-import { isSigningStatus, type ContractStatus, type SignerRole } from './types';
+import { isSigningStatus, type ContractSignerRole, type ContractStatus, type SignerRole } from './types';
 
 // 簽署結果 → 合約狀態轉移（ADR-0010 決議 7）。合約狀態是簽署進度的投影，
 // 由當前簽署人的角色決定，順序改變時對照表不變。
@@ -16,11 +16,17 @@ export interface TransitionDecision {
   event: ContractEventInput;
 }
 
-const STATUS_BY_ROLE: Record<SignerRole, ContractStatus> = {
+const STATUS_BY_ROLE: Record<ContractSignerRole, ContractStatus> = {
   party_b: 'awaiting_tenant',
   party_a: 'awaiting_landlord',
   practitioner: 'awaiting_practitioner',
 };
+
+// 合約的簽署序列只有合約當事人與執業人員。共有人（co_owner）屬共有人同意書，不會出現在合約的簽署進度（#536）。
+function contractRole(role: SignerRole): ContractSignerRole {
+  if (role === 'co_owner') throw new Error('共有人不是合約的簽署人');
+  return role;
+}
 
 // 純函式 seam：由合約狀態與簽署結果決定「下一狀態」與「要記的歷程事件」。
 // 回 null 表示合約不轉移也不寫歷程。沒有任何 I/O，可獨立測試（ADR-0007 要求兩者一致）。
@@ -34,7 +40,7 @@ export function decideTransition(
     if (status !== 'draft') return null;
     const { role, email } = result.first;
     return {
-      status: STATUS_BY_ROLE[role],
+      status: STATUS_BY_ROLE[contractRole(role)],
       event: { type: 'sent', actor: 'landlord', note: `寄送給${signerRoleTitle(role, contractType)} ${email}` },
     };
   }
@@ -45,15 +51,15 @@ export function decideTransition(
       // 最後一位簽完不動狀態，等全員完成才完成
       if (!result.next) return null;
       return {
-        status: STATUS_BY_ROLE[result.next.role],
-        event: { type: 'signer_signed', actor: result.signer.role, note: null },
+        status: STATUS_BY_ROLE[contractRole(result.next.role)],
+        event: { type: 'signer_signed', actor: contractRole(result.signer.role), note: null },
       };
     case 'completed':
       return { status: 'completed', event: { type: 'completed', actor: 'system', note: null } };
     case 'declined':
       return {
         status: 'declined',
-        event: { type: 'declined', actor: result.signer?.role ?? 'system', note: result.reason ?? null },
+        event: { type: 'declined', actor: result.signer ? contractRole(result.signer.role) : 'system', note: result.reason ?? null },
       };
     case 'voided':
       return { status: 'voided', event: { type: 'voided', actor: 'landlord', note: null } };

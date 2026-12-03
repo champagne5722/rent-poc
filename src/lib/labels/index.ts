@@ -77,11 +77,15 @@ export function usesStatutoryTitles(contractType: ContractType, templateVersion:
  * 簽署角色在這種合約上的稱謂：當事人是法定稱謂（出租人、承租人等），執業人員是「執業人員」。
  * 畫面與文件顯示簽署角色時用這個函式，不用 types.ts 裡舊的簽署角色稱呼常數（MIL-204）。
  */
-export function signerRoleTitle(role: 'party_a' | 'party_b' | 'practitioner', contractType: ContractType): string {
+export function signerRoleTitle(role: 'party_a' | 'party_b' | 'practitioner' | 'co_owner',contractType: ContractType): string {
   if (role === 'practitioner') return PRACTITIONER_TITLE;
+  if (role === 'co_owner') return CO_OWNER_TITLE;
   const { partyA, partyB } = PARTY_TITLES[contractType];
   return role === 'party_a' ? partyA : partyB;
 }
+
+/** 共有人簽署人的稱謂（GLOSSARY「共有人」）。共有人同意書的簽署人角色是 co_owner。 */
+export const CO_OWNER_TITLE = '共有人';
 
 /** 執業人員簽署欄的稱謂。 */
 export const PRACTITIONER_TITLE = '執業人員';

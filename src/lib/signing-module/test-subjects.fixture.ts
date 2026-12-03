@@ -9,6 +9,7 @@ const LABELS: Record<Exclude<SigningSubjectType, 'contract'>, string> = {
   handover_certificate: '點交證明',
   deposit_settlement: '押金結算單',
   deposit_refund_certificate: '退還證明',
+  co_owner_consent: '共有人同意書',
 };
 
 export type DocumentSubjectStatus = 'draft' | 'signing' | 'completed' | 'declined' | 'voided';

@@ -3,7 +3,7 @@
 import type { BusinessType, StatutoryCaseKind } from '../cases';
 import type { CertificateKind } from '../labels';
 import type { SignerVerifyMethod } from '../signing-module/provider';
-import type { SignerRole } from '../types';
+import type { ContractSignerRole } from '../types';
 
 /**
  * 文件類型。`lease` 涵蓋三種租賃類合約（租賃、包租、轉租，MIL-199），案件種類由 `caseKind` 區分。`management` 與 `contracts.contract_type` 相同。
@@ -60,7 +60,7 @@ export interface PractitionerRequirement {
 /** 簽署序列中的一個席位。`ruleId` 在同一份序列內唯一，同時是簽署區域的 `slot`（ADR-0021 決議 5）。 */
 export interface PlannedSeat {
   ruleId: string;
-  role: SignerRole;
+  role: ContractSignerRole;
   statuteRef: string;
   /** 席位覆寫。沒有時用簽署人驗證設定（ADR-0098）。第一版沒有任何席位覆寫。 */
   verifyMethods?: readonly SignerVerifyMethod[];
