@@ -4,6 +4,7 @@ import path from 'path';
 import { CONTRACT_FILE_LABELS } from '../types';
 import { parseDottedSignPayload } from './dottedsign-adapter';
 import type { SigningProvider } from './provider';
+import { findPhoneProblems, phoneProblemMessage } from './verification';
 
 const UNSUPPORTED = {
   signLink: 'mock 模式無簽署連結',
@@ -50,8 +51,12 @@ export function createMockProvider(options: { rejectWebhookEvents?: boolean; sto
   return {
     id: 'mock',
     mode: 'mock',
+    // mock 與點點簽走同一套失敗封閉規則（ADR-0098 決議 6）：驗證方式含 sms 而缺手機號碼時，建立任務失敗
+    sendsVerification: true,
     unsupported: UNSUPPORTED,
-    createTask: async ({ subject, document }) => {
+    createTask: async ({ subject, document, signers }) => {
+      const problems = findPhoneProblems(signers);
+      if (problems.length > 0) throw new Error(phoneProblemMessage(problems));
       const taskRef = `mock-${subject.id}-${crypto.randomUUID().slice(0, 8)}`;
       documents.put(taskRef, document.pdf);
       return { taskRef };

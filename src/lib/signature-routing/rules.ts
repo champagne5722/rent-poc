@@ -17,6 +17,7 @@
 // 押金結算單與退還證明的包租案件仍沿用自管那一列，這一階段不動。
 
 import type { StatutoryCaseKind } from '../cases';
+import type { SignerVerifyMethod } from '../signing-module/verification';
 import type { SignerRole } from '../types';
 import type {
   PractitionerEntitySource,
@@ -43,11 +44,13 @@ export const SIGNATURE_RULES_VERSION = 3;
  */
 export const SUPPORTED_RULE_VERSIONS: readonly number[] = [1, 2, 3];
 
-/** 第一版全部用 email 驗證（ADR-0018 決議 13）。改用其他方式時只改這裡。 */
-export const DEFAULT_VERIFY_METHODS = ['email'] as const;
-
 interface SeatTemplate {
   role: SignerRole;
+  /**
+   * 這個席位的驗證方式覆寫。沒有預設值：驗證方式的來源是簽署模組的簽署人驗證設定（ADR-0098）。
+   * 第一版沒有任何席位覆寫。
+   */
+  verifyMethods?: readonly SignerVerifyMethod[];
   /** 覆蓋列的依據。經紀人席位的依據與所在列不同。 */
   statuteRef?: string;
   requiredFieldPages?: readonly SignatureFieldPage[];

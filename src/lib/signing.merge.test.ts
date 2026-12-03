@@ -71,13 +71,13 @@ describe('prepareContractSigners：同一人兼任', () => {
     expect(result).toEqual({
       ok: true,
       signers: [
-        { role: 'party_b', name: '王租客', email: 'tenant@example.com', verifyMethods: ['email'], signatureFields: [B] },
+        { role: 'party_b', name: '王租客', email: 'tenant@example.com', signatureFields: [B] },
         {
           role: 'practitioner',
           name: '陳怡君',
           email: 'chen.yijun@beichen.example.com',
           concurrentRoles: ['party_a'],
-          verifyMethods: ['email'],
+         
           signatureFields: [P, A],
         },
       ],

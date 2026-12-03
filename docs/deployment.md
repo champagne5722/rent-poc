@@ -133,7 +133,8 @@ Cloud Run 的環境變數：
 | `PG_POOL_MAX` | workflow 寫死 `5` | 每個實例的連線池上限。見「連線數」 |
 | `DOTTEDSIGN_CLIENT_ID` | Secret Manager `dottedsign-client-id` | 點點簽 demo Application。只在 `DOTTEDSIGN_ENABLED=true` 時掛載 |
 | `DOTTEDSIGN_CLIENT_SECRET` | Secret Manager `dottedsign-client-secret` | 同上 |
-| `DOTTEDSIGN_VERIFY_SIGNERS` | 目前 workflow 不注入，正式環境上線前手動設定 | 設為 `1` 時，送簽替每位簽署人帶 `email` 驗證。未設定時不送。sandbox 停用驗證，帶了會回 400428，所以 demo 必須維持未設定。正式環境的 `email` 驗證尚未實測。這個變數同時是「正式環境」的判定：設為 `1` 時，執業人員登錄一律用真實 adapter（MIL-113），不接受 `PRACTICE_REGISTRY=seed`：兩者並用時，要求執業人員簽章的合約（包租、承租人是包租業者、居間）一律無法送簽（ADR-0021）。設為 `1` 時，綁定未經法務審閱範本的合約也一律無法送簽（MIL-73、P0-10 AC5）。現有的租賃範本 v2 是未審閱，所以上線前要先完成範本審閱（MIL-48）並把範本登錄的 `legalReviewed` 改為 `true`，否則正式環境任何合約都送不出去 |
+| `DOTTEDSIGN_VERIFY_SIGNERS` | 目前 workflow 不注入，正式環境上線前手動設定 | 設為 `1` 時，簽署人驗證設定（下一列 `SIGNER_VERIFICATION`）的驗證方式才會送給點點簽。未設定時不送。sandbox 停用驗證，帶了會回 400428，所以 demo 必須維持未設定。正式環境的驗證尚未實測（前置驗證，見 `docs/dottedsign-integration.md`）。這個變數同時是「正式環境」的判定：設為 `1` 時，執業人員登錄一律用真實 adapter（MIL-113），不接受 `PRACTICE_REGISTRY=seed`：兩者並用時，要求執業人員簽章的合約（包租、承租人是包租業者、居間）一律無法送簽（ADR-0021）。設為 `1` 時，綁定未經法務審閱範本的合約也一律無法送簽（MIL-73、P0-10 AC5）。現有的租賃範本 v2 是未審閱，所以上線前要先完成範本審閱（MIL-48）並把範本登錄的 `legalReviewed` 改為 `true`，否則正式環境任何合約都送不出去 |
+| `SIGNER_VERIFICATION` | 不注入，預設空清單 | 簽署人驗證設定（ADR-0098）。值是驗證方式的清單，用逗號分隔，元素是 `email` 或 `sms`。沒設或空字串代表不驗證。同意書與四種合約的線上簽署共用這一份設定。寫錯（不認得的值或重複）時伺服器啟動失敗，不會退回不驗證。設定含 `sms` 時，會送驗證的服務商要求每位簽署人有手機號碼，缺了送簽失敗。「會送驗證」是點點簽且 `DOTTEDSIGN_VERIFY_SIGNERS=1`，或 mock。示範站接點點簽 sandbox 時必須是空清單。**前置驗證完成之前，電子簽署的部署設定必須保持關閉**：不得在正式環境設成 `sms` 或 `email`。預設值由 #540 切成 `sms` |
 | `PRACTICE_REGISTRY` | 不注入 | 執業人員登錄的來源（MIL-113）。未設定時讀真實登錄資料。設為 `seed` 改用假資料，只給本機或 mock 示範，正式環境不得設定。說明見 `src/lib/practice-registry/README.md` |
 | `FILE_STORE` | workflow 寫死 `gcs` | `gcs` 時文件存進 Cloud Storage。未設定時存實例的本機磁碟（`data/files/`），換實例就會遺失 |
 | `GCS_BUCKET_SIGNED` | workflow 組出 `<專案 ID>-files-signed` | 已簽 PDF 與 Audit Trail File 的 bucket。`FILE_STORE=gcs` 時必須設定 |

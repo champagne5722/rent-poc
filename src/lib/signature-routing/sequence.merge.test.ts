@@ -121,7 +121,7 @@ describe('buildSignerSequence：同一人合併', () => {
     expect(result.signers.map((s) => s.role)).toEqual(kept.map((s) => s.role));
   });
 
-  it('合併後的 email 取自執業人員帳號，驗證方式沿用執業人員席位', () => {
+  it('合併後的 email 取自執業人員帳號，沒有驗證方式預設', () => {
     const plan = planOf(sublease());
     const result = buildSignerSequence(
       plan,
@@ -133,7 +133,8 @@ describe('buildSignerSequence：同一人合併', () => {
       [],
     );
     if (!result.ok) throw new Error('預期成功');
-    expect(result.signers[1]).toMatchObject({ role: 'practitioner', email: 'account@example.com', verifyMethods: ['email'] });
+    expect(result.signers[1]).toMatchObject({ role: 'practitioner', email: 'account@example.com' });
+    expect(result.signers[1]).not.toHaveProperty('verifyMethods');
   });
 
   it('兩個角色的簽署區域放進同一位簽署人，維持輸入順序', () => {

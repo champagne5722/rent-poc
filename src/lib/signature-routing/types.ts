@@ -62,7 +62,8 @@ export interface PlannedSeat {
   ruleId: string;
   role: SignerRole;
   statuteRef: string;
-  verifyMethods: readonly SignerVerifyMethod[];
+  /** 席位覆寫。沒有時用簽署人驗證設定（ADR-0098）。第一版沒有任何席位覆寫。 */
+  verifyMethods?: readonly SignerVerifyMethod[];
   requiredFieldPages: readonly SignatureFieldPage[];
   /** 只有執業人員席位有。 */
   practitioner?: PractitionerRequirement;

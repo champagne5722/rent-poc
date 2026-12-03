@@ -41,6 +41,15 @@ import type {
   WebhookHeaders,
 } from './provider';
 import { SIGNING_METHODS } from './provider';
+import {
+  effectiveVerifyMethods,
+  findPhoneProblems,
+  phoneProblemMessage,
+  SignerVerificationError,
+  withoutPhone,
+  type CreateTaskOptions,
+  type SignerVerifyMethod,
+} from './verification';
 import { getSignTaskFile, listSignTaskFiles, upsertSignTaskFile, type SignTaskFile } from './sign-task-files';
 import {
   currentSignerOf,
@@ -103,6 +112,12 @@ export interface SigningModuleDeps {
   now?: () => Date;
   // 取得資料庫交易的方式。預設用目前請求的組織脈絡與 withTx，測試可以換成固定組織。
   db?: SigningDb;
+  // 簽署人驗證設定（ADR-0098）：同意書與四種合約的線上簽署共用的驗證方式清單。預設是空清單，不驗證。
+  // 席位有覆寫時用覆寫（Signer.verifyMethods）。驗證方式只有這一個來源，adapter 沒有退回 email 的行為。
+  signerVerification?: readonly SignerVerifyMethod[];
+  // 簽署服務商回 403068（驗證額度用完）時呼叫。送簽照常失敗，這個函式只負責通知平台營運者。
+  // 它拋例外時模組只記 log。沒給時只記 log。既有的通知機制沒有給平台營運者的站內通道，所以這裡只是接點（#533）。
+  onVerifyQuotaExhausted?: () => Promise<void>;
 }
 
 // 保存一種文件的結果
@@ -125,6 +140,8 @@ export interface SendOptions {
   // 業務資料，原樣交給訂閱者的 onSent，在送簽交易內使用（MIL-70）。例如簽章紀錄的送簽資料。
   // 模組不讀、不改。丟例外時整個送簽回滾。
   context?: SendContext;
+  // 建立簽署任務的選項：關閉服務商的邀請信與提醒、轉交、驗證時機。沒給的欄位維持服務商的預設（現行行為）。
+  taskOptions?: CreateTaskOptions;
   // 與建立簽署任務同一個交易執行（簽署進度、合約狀態與歷程已寫入後）。
   // 丟例外時整個送簽回滾。交易內不得有外部 API 呼叫。
   alsoInTx?: (tx: OrgTx) => Promise<void>;
@@ -169,6 +186,8 @@ export function createSigningModule({
   files,
   now = () => new Date(),
   db = defaultSigningDb,
+  signerVerification = [],
+  onVerifyQuotaExhausted,
 }: SigningModuleDeps) {
   // 啟用的服務商。provider 是線上的預設服務商，其餘依 id 分派。
   const registry = new Map<SigningProviderId, SigningProvider>([[provider.id, provider]]);
@@ -510,9 +529,17 @@ export function createSigningModule({
       const method = options.method ?? 'online';
       if (!SIGNING_METHODS.includes(method)) throw new SigningRefusal(400, '不支援的簽署方式');
       const chosen = providerForMethod(method);
+      // 簽署人驗證設定合進每位簽署人（席位覆寫優先）。手機號碼只在記憶體，建立任務之後就丟掉
+      const verifying = signers.map((signer) => ({ ...signer, verifyMethods: effectiveVerifyMethods(signer, signerVerification) }));
       const { outboxId, subscriber } = await db.inOrg(ctx, async (tx) => {
         const subscriber = await requireSubscriber(tx, subject);
         refuseInvalidSequence(signers);
+        // 失敗封閉（ADR-0098 決議 6）：會送驗證的服務商，驗證方式含 sms 而缺手機號碼時，送簽失敗。
+        // 在寫 outbox 之前擋下，不建立任務，也不降級成不驗證
+        if (chosen.sendsVerification) {
+          const problems = findPhoneProblems(verifying);
+          if (problems.length > 0) throw new SigningRefusal(400, phoneProblemMessage(problems));
+        }
         // 先擋下來，才不會在服務商多建一個用不到的任務
         if (await findSignTask(tx, subject)) throw new SigningRefusal(409, '這個簽署標的已有簽署任務');
         await subscriber.beforeSend?.(tx, subject, { method });
@@ -525,18 +552,37 @@ export function createSigningModule({
 
       let taskRef: string;
       try {
-        ({ taskRef } = await chosen.createTask({ subject, document, signers }));
+        ({ taskRef } = await chosen.createTask({
+          subject,
+          document,
+          signers: verifying,
+          ...(options.taskOptions ? { options: options.taskOptions } : {}),
+        }));
       } catch (e) {
         await markCreateFailed(ctx, outbox, errorMessage(e));
+        // 驗證額度用完：送簽失敗之外，通知平台營運者
+        if (e instanceof SignerVerificationError && e.code === '403068') {
+          await Promise.resolve(onVerifyQuotaExhausted?.()).catch((notifyError: unknown) =>
+            console.error(`[signing] 驗證額度用完的通知失敗：${errorMessage(notifyError)}`),
+          );
+          console.error('[signing] 簽署服務商回報驗證額度用完（403068），送簽失敗');
+        }
         throw e;
       }
+      // 之後的寫入與訂閱者都看不到手機號碼
+      const stored = signers.map(withoutPhone);
+      const verification = {
+        // 實際送出的驗證方式（各簽署人的聯集）。服務商不送驗證時是空清單
+        methods: chosen.sendsVerification ? [...new Set(verifying.flatMap((s) => s.verifyMethods))] : [],
+        signerCount: verifying.length,
+      };
 
       try {
         await db.inOrg(ctx, async (tx) => {
-          const inserted = await insertSignTask(tx, { provider: chosen.id, taskRef, subject, signers });
+          const inserted = await insertSignTask(tx, { provider: chosen.id, taskRef, subject, signers: stored });
           // 簽署標的或服務商任務編號已有簽署任務：丟例外讓交易回滾，合約維持草稿
           if (!inserted) throw new SigningRefusal(409, '簽署標的或服務商任務編號已有簽署任務');
-          await subscriber.onSent(tx, subject, { signers, context: options.context });
+          await subscriber.onSent(tx, subject, { signers: stored, context: options.context, verification });
           await options.alsoInTx?.(tx);
           await completeOutbox(tx, outbox.id, { status: 'done', providerTaskRef: taskRef });
         });

@@ -136,7 +136,7 @@ export function buildSignerSequence(
         name,
         email,
         ...(concurrent.length > 0 ? { concurrentRoles: concurrent.map((m) => m.partyRole) } : {}),
-        verifyMethods: [...seat.verifyMethods],
+        ...(seat.verifyMethods ? { verifyMethods: [...seat.verifyMethods] } : {}),
         signatureFields: signatureFields.filter((f) => owned.has(f)),
       };
     });

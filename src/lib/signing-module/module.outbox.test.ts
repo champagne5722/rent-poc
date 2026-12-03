@@ -56,6 +56,7 @@ const moduleWith = (provider: SigningProvider = createMockProvider(), orgId = ki
 const liveProvider = (overrides: Partial<SigningProvider> = {}): SigningProvider => ({
   id: 'dottedsign',
   mode: 'live',
+  sendsVerification: false,
   unsupported: { simulate: 'live 模式下請走真實 webhook' },
   createTask: async () => ({ taskRef: crypto.randomUUID() }),
   getSignLink: async () => 'https://sign.example/abc',

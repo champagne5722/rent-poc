@@ -53,6 +53,7 @@ let voidOk = false;
 const provider = (taskRef: string): SigningProvider => ({
   id: 'dottedsign',
   mode: 'live',
+  sendsVerification: false,
   unsupported: {},
   createTask: async () => ({ taskRef }),
   getSignLink: async () => 'https://sign.example/abc',

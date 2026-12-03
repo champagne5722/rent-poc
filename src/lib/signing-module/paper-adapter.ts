@@ -26,6 +26,8 @@ export function createPaperProvider({ readScan }: PaperProviderOptions): Signing
   return {
     id: 'paper',
     mode: 'live',
+    // 紙本沒有簽署服務商，不送驗證
+    sendsVerification: false,
     unsupported: UNSUPPORTED,
     // 只有對方確認（全員確認才算完成）與對方否認（任何一位否認就是拒簽）
     directEvents: ['completed', 'declined'],

@@ -59,6 +59,7 @@ describe.skipIf(!adminUrl)('job 的認領（真實 PostgreSQL）', () => {
   const provider = (createTask: SigningProvider['createTask']): SigningProvider => ({
     id: 'dottedsign',
     mode: 'live',
+    sendsVerification: false,
     unsupported: {},
     createTask,
     getSignLink: async () => 'https://sign.example/abc',

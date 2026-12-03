@@ -309,7 +309,7 @@ export async function evaluateCertificateSend(
         role: 'party_b',
         name: lessee.name,
         email: lessee.email,
-        verifyMethods: [...verify],
+        ...(verify ? { verifyMethods: [...verify] } : {}),
         signatureFields: signatureFields.filter((f) => f.slot === slot),
       }),
     ),

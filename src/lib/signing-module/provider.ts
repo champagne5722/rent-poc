@@ -1,4 +1,7 @@
 import type { ContractFileKind, SignatureField, SignerRole } from '../types';
+import type { CreateTaskOptions, SignerVerifyMethod } from './verification';
+
+export type { CreateTaskOptions, SignerVerifyMethod, VerifyOccasion } from './verification';
 
 // 簽署模組與簽署服務商之間的 seam（ADR-0010）。adapter 只翻譯服務商 API，不含領域邏輯。
 
@@ -38,10 +41,6 @@ export interface SignableDocument {
   pageSize: { width: number; height: number };
 }
 
-// 簽署人驗證方式。第一版只有 email（ADR-0018 決議 13）。
-// sms 與 twca_mid 需要電話或身分證字號，兩者都不得寫入 signers 表，評估時再設計傳遞方式。
-export type SignerVerifyMethod = 'email';
-
 // 簽署序列的一位簽署人。陣列順序就是簽署順序。
 export interface Signer {
   // 主要角色
@@ -51,9 +50,12 @@ export interface Signer {
   // 同一人兼任時的其他角色（ADR-0018 決議 9）。記在 signers 表，查簽署進度時回傳。
   // 兼任角色的簽署區域放在 signatureFields，該區域的 signer 欄位是對應的角色。
   concurrentRoles?: SignerRole[];
-  // 這位簽署人要用的驗證方式，合約層依規則表填入。不填時由 adapter 的部署設定決定。
-  // 只在 adapter 設定為送驗證時才會送出，不會存進 signers 表。
+  // 這位簽署人的驗證方式覆寫，規則表的席位填入。第一版沒有任何席位覆寫。
+  // 不填時用簽署人驗證設定（verification.ts，ADR-0098）。只在服務商會送驗證時才會送出，不會存進 signers 表。
   verifyMethods?: SignerVerifyMethod[];
+  // 手機號碼，驗證方式含 sms 時必填。只在記憶體傳遞：不得寫入簽署人表、outbox、簽署事件、稽核事件與日誌。
+  // 電話與身分證字號不得寫入 signers 表（ADR-0098 決議 4）。twca_mid 第一版不支援。
+  phone?: string;
   signatureFields: SignatureField[];
 }
 
@@ -91,10 +93,15 @@ export interface SigningProvider {
   // 沒有這個欄位的服務商，模組不接受 ingestDirectEvent。
   // webhook 有驗簽，直接送入的事件沒有，所以必須逐種列出。
   readonly directEvents?: readonly SigningEventType[];
+  // 這個服務商會不會把驗證方式送出去：點點簽要全域開關 DOTTEDSIGN_VERIFY_SIGNERS 已開，mock 一律會，紙本不會。
+  // 會送驗證時，驗證方式含 sms 而簽署人沒有手機號碼，送簽必須失敗（ADR-0098 決議 6）。
+  readonly sendsVerification: boolean;
+  // 驗證方式含 sms 而簽署人沒有手機號碼時丟例外，不建立任務。服務商拒絕驗證設定時丟 SignerVerificationError。
   createTask(input: {
     subject: SigningSubject;
     document: SignableDocument;
     signers: Signer[];
+    options?: CreateTaskOptions;
   }): Promise<{ taskRef: string }>;
   getSignLink(taskRef: string, email: string, redirectUrl?: string): Promise<string>;
   resend(taskRef: string): Promise<void>;

@@ -128,6 +128,7 @@ const signers: Signer[] = [
 const liveProvider = (overrides: Partial<SigningProvider> = {}): SigningProvider => ({
   id: 'dottedsign',
   mode: 'live',
+  sendsVerification: false,
   unsupported: { simulate: 'live 模式下請走真實 webhook' },
   createTask: async () => ({ taskRef: '470' }),
   getSignLink: async () => 'https://sign.example/abc',

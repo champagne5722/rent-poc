@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SignatureField } from '../types';
 import { createDottedSignProvider, toDsCoord, type DottedSignRequest } from './dottedsign-adapter';
 import type { SignableDocument, Signer } from './provider';
+import { SignerVerificationError, withoutPhone } from './verification';
 import { ulidOf } from '../test-ids';
 
 const A4 = { width: 595.28, height: 841.89 };
@@ -147,73 +148,180 @@ describe('建立任務的請求組裝', () => {
   });
 });
 
-// 驗證設定（MIL-65、ADR-0018 決議 13）。是否送驗證由部署決定：未設定時不送（Mock 與 sandbox 停用驗證），
-// 設定後每位簽署人都帶 email 驗證。判定不從金鑰字串推斷，由環境變數 DOTTEDSIGN_VERIFY_SIGNERS 提供。
+// 驗證設定（MIL-65、ADR-0098）。是否送驗證由部署決定：全域開關 DOTTEDSIGN_VERIFY_SIGNERS 沒開時不送（Mock 與 sandbox 停用驗證）。
+// 開關已開時，送的是簽署人自己的驗證方式（簽署模組已把簽署人驗證設定合進來）。沒有驗證方式就不送，沒有退回 email 的行為。
+// 判定不從金鑰字串推斷，由環境變數提供。
 describe('簽署人驗證設定', () => {
   const document: SignableDocument = {
     fileName: '租賃合約',
     pdf: new Uint8Array([37, 80, 68, 70]),
     pageSize: A4,
   };
+  // 特徵值：測試掃描請求本文與錯誤訊息，手機號碼不得出現在不該出現的位置
+  const PHONE_A = '0912345678';
+  const PHONE_B = '+886987654321';
   const signers: Signer[] = [
-    { role: 'party_b', name: '王租客', email: 'tenant@example.com', signatureFields: [] },
-    {
-      role: 'practitioner',
-      name: '陳管理',
-      email: 'manager@example.com',
-      verifyMethods: ['email'],
-      signatureFields: [],
-    },
-    { role: 'party_a', name: '林房東', email: 'landlord@example.com', signatureFields: [] },
+    { role: 'party_b', name: '王租客', email: 'tenant@example.com', verifyMethods: ['sms'], phone: PHONE_A, signatureFields: [] },
+    { role: 'practitioner', name: '陳管理', email: 'manager@example.com', verifyMethods: ['email'], signatureFields: [] },
+    { role: 'party_a', name: '林房東', email: 'landlord@example.com', verifyMethods: ['sms', 'email'], phone: PHONE_B, signatureFields: [] },
   ];
   const subject = { type: 'contract', id: ulidOf(7) } as const;
 
   function verifying(verifySigners: boolean | undefined, request: DottedSignRequest) {
     return createDottedSignProvider({ request, clientSecret: 'test-secret', verifySigners });
   }
-  const bodyOf = (init?: RequestInit) =>
-    JSON.parse(String(init?.body)) as { stages: { verify_methods?: unknown[] }[] };
-
-  it('設定送驗證時，每位簽署人都帶 email 驗證，不送 verify_source', async () => {
-    let body: ReturnType<typeof bodyOf> | undefined;
-    const provider = verifying(true, async (_path, init) => {
-      body = bodyOf(init);
+  interface TaskBody {
+    stages: { verify_methods?: Record<string, unknown>[]; stage_setting?: Record<string, unknown> }[];
+    task_setting?: Record<string, unknown>;
+  }
+  const bodyOf = (init?: RequestInit) => JSON.parse(String(init?.body)) as TaskBody;
+  async function sent(provider: ReturnType<typeof verifying>, input: Partial<Parameters<typeof provider.createTask>[0]> = {}) {
+    await provider.createTask({ subject, document, signers, ...input });
+  }
+  function recording(verifySigners: boolean | undefined) {
+    const holder: { body?: TaskBody; raw?: string } = {};
+    const provider = verifying(verifySigners, async (_path, init) => {
+      holder.raw = String(init?.body);
+      holder.body = bodyOf(init);
       return { data: { task_id: 470 } };
     });
-    await provider.createTask({ subject, document, signers });
+    return { provider, holder };
+  }
 
-    expect(body?.stages.map((s) => s.verify_methods)).toEqual([
+  // 取出失敗的原因。沒有失敗時讓測試失敗
+  const failure = async (promise: Promise<unknown>): Promise<Error> =>
+    (await promise.then(
+      () => {
+        throw new Error('預期失敗，但成功了');
+      },
+      (e: unknown) => e,
+    )) as Error;
+
+  it('送驗證時，每位簽署人帶自己的驗證方式。sms 帶 verify_source，email 不帶', async () => {
+    const { provider, holder } = recording(true);
+    await sent(provider);
+
+    expect(holder.body?.stages.map((s) => s.verify_methods)).toEqual([
+      [{ verify_type: 'sms', verify_source: '+886912345678' }],
       [{ verify_type: 'email' }],
-      [{ verify_type: 'email' }],
-      [{ verify_type: 'email' }],
+      [{ verify_type: 'sms', verify_source: '+886987654321' }, { verify_type: 'email' }],
     ]);
-    expect(JSON.stringify(body)).not.toContain('verify_source');
   });
 
-  it.each([[undefined], [false]])('未設定送驗證（%s）時，stage 沒有 verify_methods，即使簽署人帶了驗證設定', async (flag) => {
-    let body: ReturnType<typeof bodyOf> | undefined;
-    const provider = verifying(flag, async (_path, init) => {
-      body = bodyOf(init);
+  it('設定是空清單（簽署人沒有驗證方式）時不送 verify_methods，沒有退回 email 的行為', async () => {
+    const { provider, holder } = recording(true);
+    await sent(provider, { signers: signers.map((s) => ({ ...withoutPhone(s), verifyMethods: undefined })) });
+
+    expect(holder.body?.stages.every((s) => !('verify_methods' in s))).toBe(true);
+    expect(holder.raw).not.toContain('verify_');
+  });
+
+  it('設定是 email 時只帶 email，不送 verify_source', async () => {
+    const { provider, holder } = recording(true);
+    await sent(provider, { signers: signers.map((s) => ({ ...s, verifyMethods: ['email'] as const }) as Signer) });
+
+    expect(holder.body?.stages.map((s) => s.verify_methods)).toEqual(Array(3).fill([{ verify_type: 'email' }]));
+    expect(holder.raw).not.toContain('verify_source');
+  });
+
+  it.each([[undefined], [false]])('全域開關沒開（%s）時，stage 沒有 verify_methods，即使簽署人帶了驗證方式', async (flag) => {
+    const { provider, holder } = recording(flag);
+    await sent(provider);
+
+    expect(holder.body?.stages.every((s) => !('verify_methods' in s))).toBe(true);
+  });
+
+  it('全域開關沒開時，sms 缺手機號碼也不擋（沙盒不要求手機號碼）', async () => {
+    const { provider } = recording(false);
+    await expect(sent(provider, { signers: [{ ...signers[0], phone: undefined }] })).resolves.toBeUndefined();
+  });
+
+  it('驗證時機 read 與 sign 帶在每個驗證方式上，沒給時不送 occasion', async () => {
+    const read = recording(true);
+    await sent(read.provider, { options: { verifyOccasion: 'read' } });
+    expect(read.holder.body?.stages.flatMap((s) => s.verify_methods ?? []).every((m) => m.occasion === 'read')).toBe(true);
+
+    const sign = recording(true);
+    await sent(sign.provider, { options: { verifyOccasion: 'sign' } });
+    expect(sign.holder.body?.stages.flatMap((s) => s.verify_methods ?? []).every((m) => m.occasion === 'sign')).toBe(true);
+
+    const none = recording(true);
+    await sent(none.provider);
+    expect(none.holder.raw).not.toContain('occasion');
+  });
+
+  it('建立任務的選項：關閉邀請信、關閉提醒、轉交關閉，各自帶進對應欄位', async () => {
+    const { provider, holder } = recording(true);
+    await sent(provider, { options: { informable: false, reminders: false, allowForward: false } });
+
+    expect(holder.body?.stages.every((s) => JSON.stringify(s.stage_setting) === '{"informable":false,"forward_enable":false}')).toBe(true);
+    expect(holder.body?.task_setting).toEqual({ forget_remind: false, expire_remind: false });
+  });
+
+  it('沒給選項時不送 stage_setting 與 task_setting，維持現行行為', async () => {
+    const { provider, holder } = recording(true);
+    await sent(provider);
+
+    expect(holder.body?.stages.every((s) => !('stage_setting' in s))).toBe(true);
+    expect(holder.body).not.toHaveProperty('task_setting');
+  });
+
+  it('失敗封閉：sms 缺手機號碼時，不送出任何請求，訊息寫簽署角色與序號，不寫姓名、email 與號碼', async () => {
+    let requests = 0;
+    const provider = verifying(true, async () => {
+      requests += 1;
       return { data: { task_id: 470 } };
     });
-    await provider.createTask({ subject, document, signers });
+    const error = await failure(
+      provider.createTask({ subject, document, signers: [signers[1], { ...signers[0], phone: undefined }, { ...signers[2], phone: '  ' }] }),
+    );
 
-    expect(body?.stages.every((s) => !('verify_methods' in s))).toBe(true);
+    expect(requests).toBe(0);
+    expect(error.message).toContain('第 2 位簽署人（角色 party_b）沒有手機號碼');
+    expect(error.message).toContain('第 3 位簽署人（角色 party_a）沒有手機號碼');
+    expect(error.message).not.toContain('第 1 位');
+    for (const secret of ['王租客', '林房東', 'tenant@example.com', 'landlord@example.com']) {
+      expect(error.message).not.toContain(secret);
+    }
+  });
+
+  it('失敗封閉：手機號碼格式不正確時也失敗，不送出請求', async () => {
+    let requests = 0;
+    const provider = verifying(true, async () => {
+      requests += 1;
+      return { data: { task_id: 470 } };
+    });
+    await expect(provider.createTask({ subject, document, signers: [{ ...signers[0], phone: '12345' }] })).rejects.toThrow(
+      /第 1 位簽署人（角色 party_b）的手機號碼格式不正確/,
+    );
+    expect(requests).toBe(0);
   });
 
   it.each([
     ['400428', '點點簽 API /v1/sign_tasks 失敗（400）：{"error_code":400428,"error_key":"invalid_verify_params"}'],
     ['403068', '點點簽 API /v1/sign_tasks 失敗（403）：{"error_code":403068,"error_key":"over_verify_method_usage"}'],
-  ])('送了驗證卻收到 %s 時，送簽失敗並說明原因，不降級重送', async (_code, message) => {
+  ])('送了驗證卻收到 %s 時，送簽失敗並說明原因，不降級重送', async (code, message) => {
     let attempts = 0;
     const provider = verifying(true, async () => {
       attempts += 1;
       throw new Error(message);
     });
 
-    await expect(provider.createTask({ subject, document, signers })).rejects.toThrow(/簽署人 email 驗證.*不會自動改成不驗證/);
-    await expect(provider.createTask({ subject, document, signers })).rejects.toThrow(message);
+    const error = await provider.createTask({ subject, document, signers }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SignerVerificationError);
+    expect((error as SignerVerificationError).code).toBe(code);
+    expect((error as Error).message).toContain('不會自動改成不驗證');
+    expect((error as Error).message).toContain(message);
+    await expect(provider.createTask({ subject, document, signers })).rejects.toThrow(/不會自動改成不驗證/);
     expect(attempts).toBe(2);
+  });
+
+  it('服務商的錯誤回應帶回手機號碼時，丟出的訊息已移除號碼', async () => {
+    const provider = verifying(true, async () => {
+      throw new Error(`點點簽 API /v1/sign_tasks 失敗（400）：invalid verify_source ${PHONE_A} and 886987654321`);
+    });
+    const error = await failure(provider.createTask({ subject, document, signers }));
+    for (const digits of ['912345678', '987654321']) expect(error.message).not.toContain(digits);
   });
 
   it('沒送驗證時收到的錯誤原樣往外拋，不加驗證說明', async () => {
@@ -226,6 +334,16 @@ describe('簽署人驗證設定', () => {
     );
   });
 
+  it('簽署人都沒有驗證方式時，收到 400428 也原樣往外拋（不是驗證設定造成的）', async () => {
+    const message = '點點簽 API /v1/sign_tasks 失敗（400）：{"error_code":400428}';
+    const provider = verifying(true, async () => {
+      throw new Error(message);
+    });
+    await expect(sent(provider, { signers: [{ ...signers[1], verifyMethods: undefined }] })).rejects.toThrow(
+      expect.objectContaining({ message }),
+    );
+  });
+
   it('送了驗證時，其他錯誤也原樣往外拋', async () => {
     const provider = verifying(true, async () => {
       throw new Error('點點簽 API /v1/sign_tasks 失敗（500）');
@@ -233,6 +351,12 @@ describe('簽署人驗證設定', () => {
     await expect(provider.createTask({ subject, document, signers })).rejects.toThrow(
       expect.objectContaining({ message: '點點簽 API /v1/sign_tasks 失敗（500）' })
     );
+  });
+
+  it('sendsVerification 反映全域開關', () => {
+    expect(verifying(true, async () => ({})).sendsVerification).toBe(true);
+    expect(verifying(false, async () => ({})).sendsVerification).toBe(false);
+    expect(verifying(undefined, async () => ({})).sendsVerification).toBe(false);
   });
 });
 
