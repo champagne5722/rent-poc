@@ -65,6 +65,7 @@
 
 ## 組織與設定
 
+* [執業主體](modules/practice.md)
 * [我的證書](roles/practitioner.md)
 * [成員](roles/members.md)
 
