@@ -457,6 +457,11 @@ const ORG_EXPECTATIONS: Record<string, { roles: OrgRole[] }> = {
   // 物件在組織層，沒有案件：讀取所有角色，寫入 viewer 被拒（MIL-108 剩餘範圍）
   'property.read': { roles: ['admin', 'staff', 'viewer'] },
   'property.manage': { roles: ['admin', 'staff'] },
+  // 動產的類別與種類（#508）：新增種類 admin 與 staff，新增類別與停用只有 admin，viewer 全部被拒
+  'movable.kind.add': { roles: ['admin', 'staff'] },
+  'movable.category.add': { roles: ['admin'] },
+  'movable.category.disable': { roles: ['admin'] },
+  'movable.kind.disable': { roles: ['admin'] },
   // 登錄申請（MIL-221）：與物件相同，讀取所有角色，收回 viewer 被拒
   'registration.read': { roles: ['admin', 'staff', 'viewer'] },
   'registration.withdraw': { roles: ['admin', 'staff'] },
