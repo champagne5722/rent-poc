@@ -53,6 +53,13 @@ export const MAP_LABEL = 'wayfinder:map';
 export const isMapIssue = (issue) => Array.isArray(issue?.labels) && issue.labels.includes(MAP_LABEL);
 export const isSpecIssue = (issue) => Boolean(issue) && checkSpecIssue({ number: issue.number, body: issue.body ?? '', labels: issue.labels ?? [] }).length === 0;
 
+// wayfinder SKILL.md「Chart the map」步驟 1：立地圖前，必須用 grilling（或包裝它的 grill-with-docs）與 domain-modeling。
+// 完成檢查表的 wayfinder 項目與建地圖 issue 前的檢查（#575）共用這一處。any 是任一個就算。
+export const WAYFINDER_PREREQS = [
+  { any: ['grilling', 'grill-with-docs'], role: '步驟 1：逐題定案這張地圖的目的地' },
+  { any: ['domain-modeling'], role: '步驟 1：整理這張地圖用到的領域用詞' },
+];
+
 // kind：issues（issue 的結構）、wayfinder（地圖與子 issue）、pr（PR 本文）、comment（票上的留言）、none（沒有可查的產出物，只查巢狀 skill）。
 // requires：必須呼叫過的巢狀 skill。可以是函式，輸入已讀到的 issue 陣列，輸出 skill 名稱陣列。
 export const CHECKLISTS = {
@@ -64,7 +71,7 @@ export const CHECKLISTS = {
     artifact: '地圖 issue 與子 issue',
     kind: 'wayfinder',
     requires: (issues) =>
-      issues.some((i) => i.state === 'CLOSED' && !i.labels.includes('wayfinder:map')) ? [] : ['grilling', 'domain-modeling'],
+      issues.some((i) => i.state === 'CLOSED' && !i.labels.includes('wayfinder:map')) ? [] : WAYFINDER_PREREQS.map((g) => g.any),
   },
   // implement SKILL.md：「Call the Skill tool with "tdd"」與完成後「call the Skill tool with "code-review"」。
   // #454 起另查三件事：跑過測試且最後一次通過、被指派 tdd 時先失敗後通過、已開 PR 且開之前載入過 pr。
@@ -239,8 +246,12 @@ function checkTicketIssues(issues, source) {
 function checkRequired(required, loaded) {
   const have = new Set(loaded ?? []);
   return required
-    .filter((name) => !have.has(name))
-    .map((name) => `沒有呼叫過 skill「${name}」（用 Skill 工具載入，或讀它的 SKILL.md）`);
+    .filter((name) => !(Array.isArray(name) ? name.some((n) => have.has(n)) : have.has(name)))
+    .map((name) => {
+      const names = Array.isArray(name) ? name : [name];
+      const alt = names.length > 1 ? `，${names.slice(1).map((n) => `「${n}」`).join('、')}也可以` : '';
+      return `沒有呼叫過 skill「${names[0]}」${alt}（用 Skill 工具載入，或讀它的 SKILL.md）`;
+    });
 }
 
 const expandHome = (p) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
