@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { findOperations } from './command-ops.mjs';
+import { parseMergeTarget } from './merge-check.mjs';
 import { isEnforced } from './lib.mjs';
 import { globToRegex } from './protected-files.mjs';
 
@@ -10,6 +11,8 @@ const START = '(?:^|[;&|(\\n])\\s*(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*gh\\b';
 const GH_ISSUE_COMMENT = new RegExp(`${START}[^;&|\\n]*?\\bissue\\s+comment\\b`);
 const GH_ISSUE_CLOSE = new RegExp(`${START}[^;&|\\n]*?\\bissue\\s+close\\b`);
 const GH_PR_CREATE = new RegExp(`${START}[^;&|\\n]*?\\bpr\\s+create\\b`);
+const GH_PR_MERGE = new RegExp(`${START}[^;&|\\n]*?\\bpr\\s+merge\\b(?![^;&|\\n]*--disable-auto)`);
+const API_MERGE_WRITES = /(?:-X\s*PUT|--method[\s=]PUT)/i;
 const GH_API = new RegExp(`(?:^|[;&|(\\n])\\s*(?:[A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*gh\\s+api\\b([^;&|\\n]*)`);
 const WRITES = /(?:-X\s*(?:POST|PATCH)|--method[\s=](?:POST|PATCH)|\s-[fF]\s|\s--(?:field|raw-field)[\s=]|\s--input\s)/i;
 const REPO = '\\/?repos\\/[^\\s/"\']+\\/[^\\s/"\']+';
@@ -17,6 +20,7 @@ const END = '(?=$|[\\s"\'])';
 const LEAD = '(?:^|[\\s"\'])';
 const API_COMMENT = new RegExp(`${LEAD}${REPO}\\/issues\\/\\d+\\/comments${END}`);
 const API_PULLS = new RegExp(`${LEAD}${REPO}\\/pulls${END}`);
+const API_MERGE = new RegExp(`${LEAD}${REPO}\\/pulls\\/\\d+\\/merge${END}`);
 const API_ISSUE = new RegExp(`${LEAD}${REPO}\\/issues\\/\\d+${END}`);
 
 /** 刪掉 heredoc 的內文，避免留言內文裡剛好以 `gh ...` 開頭的行被當成指令。 */
@@ -35,14 +39,16 @@ export function stripHeredocs(command) {
   return out.join('\n');
 }
 
-/** 命令的種類：'comment'、'close'、'pr'，或 null。 */
+/** 命令的種類：'comment'、'close'、'pr'、'merge'，或 null。 */
 export function detectCheckpoint(command) {
   if (typeof command !== 'string') return null;
   const c = stripHeredocs(command);
   if (GH_ISSUE_COMMENT.test(c)) return 'comment';
   if (GH_ISSUE_CLOSE.test(c)) return 'close';
   if (GH_PR_CREATE.test(c)) return 'pr';
+  if (GH_PR_MERGE.test(c)) return 'merge';
   const api = c.match(GH_API)?.[1];
+  if (api !== undefined && API_MERGE_WRITES.test(` ${api}`) && API_MERGE.test(api)) return 'merge';
   if (api !== undefined && WRITES.test(` ${api}`)) {
     if (API_COMMENT.test(api)) return 'comment';
     if (API_PULLS.test(api)) return 'pr';
@@ -149,12 +155,35 @@ export function decideCheckpoints(event, map, ctx = {}) {
     };
   };
 
+  // 合併前查 PR 的檢查（#453）。查不到時放行並記 ci-unknown。
+  const decideMerge = (op) => {
+    if (parseMergeTarget(op.text).auto) return { action: 'note', reason: 'auto-merge', checkpoint: 'merge' };
+    let r;
+    try {
+      r = ctx.mergeChecks ? ctx.mergeChecks(op) : { status: 'unknown', error: 'no-checker' };
+    } catch (e) {
+      r = { status: 'unknown', error: String(e?.message ?? e).slice(0, 80) };
+    }
+    if (r?.status === 'complete') return okLoaded('merge', { reason: 'ci-complete' });
+    if (r?.status !== 'incomplete') return { action: 'note', reason: 'ci-unknown', checkpoint: 'merge' };
+    const lines = [];
+    if (r.failed?.length) lines.push(`失敗：${list(r.failed)}`);
+    if (r.pending?.length) lines.push(`還在跑或排隊：${list(r.pending)}`);
+    return {
+      action: level,
+      reason: 'ci-incomplete',
+      checkpoint: 'merge',
+      message: ['合併被擋下：這個 PR 的 CI 還沒全部通過。', ...lines, '等這些檢查完成且沒有失敗後，再重新合併。', '使用者在提示寫 `[skip-flow]` 時，得放行這一次合併。'].join('\n'),
+    };
+  };
+
   const decideOp = (op) => {
     const kind = op.kind;
     if (kind === 'close') {
       const owners = cp.close?.owners ?? [];
       return owners.length === 0 || hasAny(owners) ? okLoaded('close') : need('close', owners, '關票');
     }
+    if (kind === 'merge') return decideMerge(op);
     if (kind === 'pr') {
       const owners = cp.pr?.owners ?? [];
       return owners.length === 0 || hasAny(owners) ? okLoaded('pr') : need('pr', owners, '開 PR');
