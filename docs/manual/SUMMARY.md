@@ -20,6 +20,17 @@
   * [請業者代辦申請](owner/proxy.md)
   * [處理出租後的點交、修繕與退租](owner/after-letting.md)
 
+## 我是代管或包租業者
+
+* [我是代管或包租業者](business/README.md)
+  * [設定組織、成員與證書](business/start.md)
+  * [接受屋主的委託](business/mandate.md)
+  * [替屋主出租房子](business/managed-lease.md)
+  * [向屋主包租房子](business/master-lease.md)
+  * [把房子轉租給承租人](business/sublease.md)
+  * [替屋主建立代辦申請](business/proxy.md)
+  * [處理租期中到退租的事務](business/tenancy.md)
+
 ## 我是承租人
 
 * [我是承租人](tenant/README.md)
@@ -32,6 +43,10 @@
 * [切分租賃單位](property/units.md)
 * [共有物件與共有人同意書](property/co-ownership.md)
 * [維護、封存與修正建號](property/maintain.md)
+
+## 申請
+
+* [產生申請連結](requests/create-link.md)
 
 ## 合約
 
