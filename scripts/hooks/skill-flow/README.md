@@ -59,6 +59,7 @@
 - 主控、工作對話與子代理派出下一層時，同樣經過派工閘門（hook 在每一層都會執行）。決策紀錄的 `source` 欄位記下來源：`controller`、`worker` 或 `subagent`（`dispatch-roles.mjs`，#314）。
 - 對照表的 `runIn` 標記每個 skill 的執行者：主對話、工作對話、子代理、CI。執行者只有主對話的 skill（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`handoff`）派工時被擋下，派工指令不指名它們，要求留在主對話。
 - 調研（對照表標了 `reportRequired` 的 `research`、`deep-research`）的派工指令必須有「報告位置：<絕對路徑>」。沒寫時被擋下。
+- 調研、原型與規格的派工必須掛在地圖或規格底下（#574，見「派工的前置檢查」）：`research`、`deep-research`、`prototype` 必須有票號，票或它的上層票必須是地圖或規格。`to-spec` 必須有票號，票或它的上層票必須是地圖，或票有「定案」階段標記的留言。不符合時被擋下，訊息說明新的範圍先用 `wayfinder` 立地圖。
 - 工人遇到需要使用者決定的問題，把問題與建議寫在回報裡送回主控。範本在 `dispatch-template.md`。
 - 工人回報完成時，完成檢查程式檢查產出物。涵蓋 `to-spec`、`to-tickets`、`wayfinder`、`implement`、`pr`、`retro`、`diagram-design`（內容見下方）。
 
@@ -132,7 +133,7 @@
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
 | `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。涵蓋的 skill 見下方。 |
 | `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR、合併 PR 前的 CI（#453，函式在 `merge-check.mjs`），以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
-| `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `issueCreateOwners` 其中一個 skill，主控自己改程式碼時擋下。 |
+| `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `issueCreateOwners` 其中一個 skill。建帶 `wayfinder:map` 標籤的地圖 issue 時，另查 `wayfinder` 的前置 skill（#575）。主控自己改程式碼時擋下。 |
 | `protected-gate.mjs`（#310） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。 |
 | `tool-run-recorder.mjs`（#384、#454） | PostToolUse（Bash）、PostToolUseFailure（Bash） | 工人用 python 執行 `self_check.py` 或 `verify_geometry.py` 時，寫一筆 `tool-run` 紀錄（檢查種類、檢查的 HTML、結果）。#454 起另記測試、型別檢查與 `gh pr create`（`test-run-lib.mjs`）。指令結束碼不是 0 時，Claude Code 送的是 PostToolUseFailure，所以兩個事件都掛。完成檢查用這些紀錄判斷工人做過什麼。 |
 | `mark-worker.mjs`（#314、#319） | SubagentStart | 標記工作對話、綁定指派、交付 SKILL.md 全文。 |
@@ -146,7 +147,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 - `to-spec`：規格 issue 必須有七個固定章節（`Problem Statement`、`Solution`、`User Stories`、`Implementation Decisions`、`Testing Decisions`、`Out of Scope`、`Further Notes`），並帶 `ready-for-agent` 標籤。
 - `to-tickets`：每張票必須是來源 issue 的子 issue。票多於一張時，每張票必須帶原生阻擋關係。
-- `wayfinder`（#308）：產出物必須有一個帶 `wayfinder:map` 標籤的地圖 issue，章節齊全，並呼叫過 `grilling` 與 `domain-modeling`（已有關閉的票時不要求）。
+- `wayfinder`（#308）：產出物必須有一個帶 `wayfinder:map` 標籤的地圖 issue，章節齊全，並呼叫過 `grilling`（`grill-with-docs` 也算）與 `domain-modeling`（已有關閉的票時不要求）。這組前置 skill 與建地圖 issue 前的檢查共用同一份定義（`WAYFINDER_PREREQS`，#575）。
 - `implement`（#308、#454）：必須呼叫過 `tdd` 與 `code-review`。#454 起另查三件事，依 `tool-run` 紀錄判斷，不採用工人的自述。
   - 查得到工人執行過測試，而且最後一次測試通過。
   - 派工指令同時指定 `tdd` 時，查得到「先有一次失敗的測試執行，之後有一次通過」。
@@ -338,6 +339,49 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 使用者在提示寫 `[skip-flow]` 時，放行下一個被擋下的操作，用法同其他檢查點。
 - 每一次判斷留一筆紀錄（`type` 是 `checkpoint`，`checkpoint` 是 `merge`）。`reason` 是 `ci-incomplete`（`block`）、`ci-complete`（`allow`）、`ci-unknown`（`note`）。`npm run skill-flow:gate-stats` 算得到。紀錄不含指令全文與檢查名稱。
 - 限制：在本機合併再直接推送到 `dev` 的做法不經過這個檢查，因為閘門只看 `gh` 的合併指令。分支保護是 GitHub 的設定，不在這個閘門的範圍。
+- `enforce` 維持 `true`。
+
+### 派工的前置檢查（#574）
+
+2026-12-03 的事件：使用者要把租屋前台納入 Phase 1，這是新的大範圍。主控沒有先立地圖，直接派了盤點、兩份 `research`、一個 `deep-research` 與一個 `prototype`。每份派工單都寫了 `skill：` 行，派工閘門全部放行，因為它只檢查格式。
+
+程式判斷不出需求算不算大範圍，所以改查一個查得到的事實：派工單的票是否掛在地圖或規格底下。函式在 `precondition-lib.mjs`，由 `dispatch-roles.mjs` 呼叫。
+
+| 派工單含的 skill | 必須有票號 | 票必須符合下列任一項 |
+|---|---|---|
+| `research`、`deep-research`、`prototype` | 是 | 票是地圖、票的上層票是地圖、票是規格、票的上層票是規格 |
+| `to-spec` | 是 | 票是地圖、票的上層票是地圖、票有以「【定案】」開頭的留言 |
+
+- 地圖與規格的判斷用 `completion-checks.mjs` 的 `isMapIssue` 與 `isSpecIssue`，與完成檢查表同一處，不另立標準。地圖是帶 `wayfinder:map` 標籤的 issue。規格是有七個固定章節而且帶 `ready-for-agent` 標籤的 issue（`checkSpecIssue` 的標準）。「定案」階段標記取自對照表 `checkpoints.comment.stages`。
+- 沒有票號時，直接擋下，不呼叫 GitHub。訊息寫明：新的範圍先用 `wayfinder` 立地圖，再把這項工作開成地圖的子票。
+- 有票號時，用一次 `gh api graphql` 查票、上層票與最近 30 則留言。票不符合時擋下，訊息列出查到的票（標籤、上層票）與缺少的關係。
+- 只有派工單含上表的 skill 時才呼叫 `gh`。其他派工（`none`、`implement`、`tdd` 等）不查，不會變慢。
+- 查不到時放行：沒有網路、`gh` 出錯、輸出不是預期的 JSON、逾時、前置檢查自身出錯。`gh` 逾時是 6 秒（環境變數 `SKILL_FLOW_PRECONDITION_TIMEOUT_MS` 可改），小於 hook 的 10 秒上限。
+- 確實不需要 skill 的查詢，維持寫「`skill：none`，理由」，不受影響。
+- 使用者在提示寫 `[skip-flow]` 時，放行下一個被擋下的派工，用法同其他閘門。
+- 每一次判斷留一筆紀錄（`type` 是 `dispatch`）。`reason` 是 `precondition-no-ticket`、`precondition-not-under-map-or-spec`、`precondition-spec-not-decided`（都是 `block`）、`precondition-ok`（`allow`）、`precondition-unknown`（`note`）。`npm run skill-flow:gate-stats` 算得到。紀錄不含提示全文。
+- 限制：票的父子關係與標籤是查詢當下的狀態。立了地圖卻沒把票掛成子票，會被擋下，這是預期的結果。
+- `enforce` 維持 `true`。
+
+### 建地圖 issue 的前置檢查（#575）
+
+2026-12-03 的事件：主控補立地圖時，目的地直接取自使用者的原話，沒有照 `wayfinder` 的步驟 1 先逐題定案、整理用詞。完成檢查表已有 `wayfinder` 項目，但它只在工人回報完成時執行。`wayfinder` 的執行者是主對話，主控建地圖 issue 時只經過產出物閘門，而產出物閘門只查有沒有載入 `to-spec`、`to-tickets` 或 `wayfinder`。
+
+現在產出物閘門在建帶 `wayfinder:map` 標籤的 issue 之前，另查發出者在同一個對話載入過下列三項。
+
+| 必須載入 | 在 `wayfinder` 流程裡的作用 |
+|---|---|
+| `wayfinder` | 立地圖的流程本身 |
+| `grilling` 或 `grill-with-docs` 其中之一 | 步驟 1：逐題定案這張地圖的目的地 |
+| `domain-modeling` | 步驟 1：整理這張地圖用到的領域用詞 |
+
+- 標準與完成檢查表的 `wayfinder` 項目來自同一處：`completion-checks.mjs` 的 `WAYFINDER_PREREQS` 與 `MAP_LABEL`，不重複定義。完成檢查表因此也接受 `grill-with-docs` 代替 `grilling`，因為它包裝了 `grilling`。
+- 缺任一項時擋下。訊息寫出缺哪一個與它在 `wayfinder` 流程裡的作用。判斷紀錄的 `reason` 是 `map-prereq-missing`。
+- 三項都載入時放行，`reason` 是 `map-prereqs-loaded`。
+- 建一般的子票（沒有 `wayfinder:map` 標籤）不受影響，仍照 `issueCreateOwners` 判斷。
+- 偵測的寫法：`gh issue create` 的 `--label`、`-l`（含 `=` 與逗號分隔），以及 `gh api` 對 `repos/<o>/<r>/issues` 的 `labels[]=` 欄位。限制：標籤放在 `--input` 檔案或變數裡時看不到，視為一般 issue。
+- 載入紀錄讀不到、程式出錯時放行並留紀錄（`load-log-unreadable` 或 `errors.jsonl`）。使用者在提示寫 `[skip-flow]` 時，放行下一個被擋下的操作。
+- 這一項不呼叫 GitHub。載入以發出者自己為準，子代理不能借主控的載入。
 - `enforce` 維持 `true`。
 
 ### 閘門在真實工作方式下的判斷（#372）
