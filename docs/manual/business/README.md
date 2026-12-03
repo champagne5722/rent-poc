@@ -8,8 +8,8 @@ description: "代管或包租業者用平台設定組織、接屋主的委託或
 
 ## 先看
 
-* 工作台：看你現在要處理的事。
-* 通知：看平台通知你的事。
+* [工作台](../modules/workbench.md)：看你現在要處理的事。
+* [查看通知](../modules/notifications.md)：看平台通知你的事。
 
 ## 你想做什麼
 
@@ -29,8 +29,8 @@ description: "代管或包租業者用平台設定組織、接屋主的委託或
 
 ## 相關文章
 
-* 切換身分
+* [切換身分](../modules/switch-identity.md)
 * [名詞表](../reference/terms.md)
-* 聯絡客服
+* [聯絡客服](../reference/contact.md)
 
-找不到答案時，聯絡平台客服。
+找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。

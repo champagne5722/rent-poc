@@ -53,7 +53,7 @@ description: "包租合約生效後，與承租人簽轉租合約，並在簽完
 
 進入「案件」，使用[查看案件與進度](../cases/progress.md)。轉租合約簽完時，平台會排入一封 email 給屋主。
 
-屋主沒有能收的 email 時，你必須另以書面通知屋主，再回案件頁記錄。屋主是代辦帳號時，也必須如此。還沒成功通知時，你會收到提醒。提醒的標題見[查看案件與進度](../cases/progress.md)。
+屋主沒有能收的 email 時，你必須另以書面通知屋主，再回案件頁記錄。屋主是代辦帳號時，也必須如此。還沒成功通知時，你會收到提醒。提醒的標題見[通知一覽](../reference/notifications.md)。
 
 屋主收到轉租通知的 email，見[把房子租給包租業者](../owner/master-lease.md)。
 {% endstep %}
@@ -67,7 +67,7 @@ description: "包租合約生效後，與承租人簽轉租合約，並在簽完
 * 包租租期屆滿。你不能再建立轉租案件，也不能再送簽轉租合約。已簽完與簽署中的轉租合約不會被自動終止。
 * 屋主沒收到 email。你在案件頁補寄，或另以書面通知屋主再記錄。
 
-各種被擋下的情況，見[被系統擋下時怎麼辦](../reference/troubleshooting.md)。找不到答案時，聯絡平台客服。
+各種被擋下的情況，見[被系統擋下時怎麼辦](../reference/troubleshooting.md)。找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。
 
 ## 下一步
 
@@ -81,4 +81,4 @@ description: "包租合約生效後，與承租人簽轉租合約，並在簽完
 * [向屋主包租房子](master-lease.md)
 * [一份合約從開始到結束](../overview/lifecycle.md)
 * [名詞表](../reference/terms.md)
-* 聯絡客服
+* [聯絡客服](../reference/contact.md)

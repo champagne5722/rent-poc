@@ -8,8 +8,8 @@ description: "屋主用平台登錄房子、選出租方式、簽約，並追蹤
 
 ## 先看
 
-* 工作台：看你現在要處理的事。
-* 通知：看平台通知你的事。
+* [工作台](../modules/workbench.md)：看你現在要處理的事。
+* [查看通知](../modules/notifications.md)：看平台通知你的事。
 
 ## 你想做什麼
 
@@ -23,13 +23,13 @@ description: "屋主用平台登錄房子、選出租方式、簽約，並追蹤
 * [切分租賃單位](../property/units.md)
 * [共有物件與共有人同意書](../property/co-ownership.md)
 * [維護、封存與修正建號](../property/maintain.md)
-* 資產總覽
+* [資產總覽](../modules/asset-overview.md)
 * [查看案件與進度](../cases/progress.md)
 
 ## 相關文章
 
-* 切換身分
+* [切換身分](../modules/switch-identity.md)
 * [名詞表](../reference/terms.md)
-* 聯絡客服
+* [聯絡客服](../reference/contact.md)
 
-找不到答案時，聯絡平台客服。
+找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。

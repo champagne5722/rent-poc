@@ -52,6 +52,6 @@ description: "分辨自己出租、找代管與找包租，看誰跟誰簽約。
 * 把房子租給包租業者
 * [一份合約從開始到結束](lifecycle.md)
 * [名詞表](../reference/terms.md)
-* 聯絡客服
+* [聯絡客服](../reference/contact.md)
 
-找不到答案時，聯絡平台客服。
+找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。

@@ -133,4 +133,4 @@
 * [委託代管業者出租房子](../owner/managed.md)
 * [把房子租給包租業者](../owner/master-lease.md)
 
-找不到答案時，聯絡平台客服。
+找不到答案時，聯絡平台客服，方式見[聯絡客服](../reference/contact.md)。
