@@ -36,6 +36,7 @@ import { registryCoreRls } from './rls-cases/registry-core';
 import { repairsRls } from './rls-cases/repairs';
 import { signingRls } from './rls-cases/signing';
 import { subleaseOwnerNoticeRls } from './rls-cases/sublease-owner-notice';
+import { orgFormRls } from './rls-cases/org-form';
 import { thirdPartyDeclarationsRls } from './rls-cases/third-party-declarations';
 import { titleholdersRls } from './rls-cases/titleholders';
 import { vaultCredentialsRls } from './rls-cases/vault-credentials';
@@ -109,6 +110,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   repairsRls,
   signingRls,
   subleaseOwnerNoticeRls,
+  orgFormRls,
   thirdPartyDeclarationsRls,
   titleholdersRls,
   vaultCredentialsRls,

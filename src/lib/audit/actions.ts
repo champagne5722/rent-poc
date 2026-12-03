@@ -229,6 +229,10 @@ export const AUDIT_ACTIONS = [
 
   // 第三人資料的聲明（GitHub #464，規格 #416）：寫在動作所屬組織的鏈（由資料庫函式寫入）。payload 不放法定依據的說明
   'third_party_declaration.record', // 管理員或業務人員記錄聲明。payload 放聲明編號、對象種類、對象編號與依據種類
+
+  // 組織型態（GitHub #466，規格 #416）：寫在動作所屬組織的鏈（由資料庫函式寫入）。payload 只放列舉值與是否改名，不放名稱
+  'org_form.assign', // 型態指派：組織註冊時寫入一次。payload 放型態
+  'org_form.convert', // 型態轉換：個人改成家族。payload 放原型態、新型態與是否改名
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
