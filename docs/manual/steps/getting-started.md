@@ -22,19 +22,19 @@
 |---|---|---|---|
 | 1 | 物件 | 屋主登錄，平台人員核對 | [登錄物件](../property/register.md)、[平台核對謄本](../property/verification.md) |
 | 2 | 委託管理 | 代管業者 | [委託管理：屋主委託業者](../flows/management-mandate.md) |
-| 3 | 租賃（代管） | 代管業者，要先有委託管理 | [租賃：業者代屋主出租](../flows/managed-lease.md) |
+| 3 | 租賃（代管） | 代管業者，要先有委託管理 | [租賃（代管）：業者代屋主出租](../flows/managed-lease.md) |
 | 4 | 住宅包租 | 包租業者 | [住宅包租：屋主租給包租業者](../flows/master-lease.md) |
 | 5 | 轉租 | 包租業者，要先有住宅包租 | [轉租：包租業者租給次承租人](../flows/sublease.md) |
-| 6 | 租賃（自管） | 屋主 | [租賃：屋主自己出租](../flows/self-managed-lease.md) |
+| 6 | 租賃（自管） | 屋主 | [租賃（自管）：屋主自己出租](../flows/self-managed-lease.md) |
 
 屋主不上線時，改走[代辦申請：屋主不上線](../flows/proxy-request.md)。
 
 {% hint style="info" %}
-代辦申請走委託管理時，屋主在確認頁自己填戶籍地址、通訊地址與聯絡電話，見[代辦申請](../flows/proxy-request.md)。住宅包租申請含多個租賃單位時，每個單位各擬一份合約，見[住宅包租](../flows/master-lease.md)。
+代辦申請走委託管理時，屋主在確認頁自己填戶籍地址、通訊地址與聯絡電話，見[代辦申請：屋主不上線](../flows/proxy-request.md)。住宅包租申請含多個租賃單位時，每個單位各擬一份合約，見[住宅包租：屋主租給包租業者](../flows/master-lease.md)。
 {% endhint %}
 
 {% hint style="info" %}
-每一種合約都用到共用的節點：擬約、簽署、點交、修繕、退租與結算。流程頁只寫那一種合約特有的步驟，並連到[共用的節點](../nodes/drafting.md)。
+每一種合約都用到共用的節點：擬約、簽署、點交、修繕、退租與結算。流程頁只寫那一種合約特有的步驟，並連到[擬約與審閱期](../nodes/drafting.md)。
 {% endhint %}
 
 ## 每一頁的結構
