@@ -1,5 +1,5 @@
 // PreToolUse hook（matcher: Bash|Edit|Write|MultiEdit|NotebookEdit）：檢查點閘門（#315）。
-// 檢查四件事：結論留言的階段標記、關票、開 PR、圖的來源檔與匯出檔。設定在對照表的 `checkpoints`。
+// 檢查五件事：結論留言的階段標記、關票、開 PR、合併 PR 前的 CI（#453）、圖的來源檔與匯出檔。設定在對照表的 `checkpoints`。
 // 對照表 enforce 不是 true 時只記錄（<session>.decisions.jsonl），不擋下。
 // 輸入：標準輸入的 JSON。輸出：要擋時結束碼 2 加 stderr 訊息，其他情況結束碼 0。
 // hook 自身出錯、對照表讀不到或格式錯誤時一律放行，並在 errors.jsonl 留一筆紀錄與 stderr 警告。
@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLoads } from './artifact-gate-lib.mjs';
 import { decideCheckpoints } from './checkpoint-lib.mjs';
+import { runMergeChecks } from './merge-check.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 import { appendRecord, baseRecord, decisionLogPath, defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 
@@ -42,6 +43,7 @@ export async function main(env = process.env) {
     const results = decideCheckpoints(event, map, {
       hasLoaded: (skill) => loads.records.some((r) => r.skill === skill),
       loadUnreadable: () => loads.unreadable,
+      mergeChecks: (op) => runMergeChecks(op, env),
     });
     // 每個受檢查的操作各留一筆紀錄，放行的操作也留（#372）。沒有操作的指令不記。
     let blockMessage = null;
