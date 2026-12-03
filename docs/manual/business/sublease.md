@@ -35,7 +35,7 @@ description: "包租合約生效後，與承租人簽轉租合約，並在簽完
 {% step %}
 ### 擬約並交付合約全文
 
-建立案件後，在合約精靈使用[建立合約與審閱期](../contracts/drafting.md)，擬轉租合約並記錄[交付日](../reference/terms.md)。
+建立案件後，在建約精靈使用[建立合約與審閱期](../contracts/drafting.md)，擬轉租合約並記錄[交付日](../reference/terms.md)。
 
 轉租的租期必須在包租合約的租期內。送簽前必須填寫[次承租人](../reference/terms.md)的通訊地址。
 

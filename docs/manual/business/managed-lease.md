@@ -36,7 +36,7 @@ description: "委託生效後，替屋主擬租賃合約並送簽，合約生效
 {% step %}
 ### 擬約並交付合約全文
 
-建立案件後，在合約精靈使用[建立合約與審閱期](../contracts/drafting.md)，擬租賃合約並記錄[交付日](../reference/terms.md)。
+建立案件後，在建約精靈使用[建立合約與審閱期](../contracts/drafting.md)，擬租賃合約並記錄[交付日](../reference/terms.md)。
 
 租賃合約的[審閱期](../reference/terms.md)，是交付日之後至少三個曆日，交付日不算。規則見[一份合約從開始到結束](../overview/lifecycle.md)。
 {% endstep %}
