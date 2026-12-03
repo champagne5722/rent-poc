@@ -5,6 +5,7 @@ import {
   controlTablesWithoutException,
   DEFINER_ONLY_TABLES,
   definerOnlyTablesWithoutEntry,
+  ORG_DEFINER_ONLY_TABLES,
   ORG_TABLE_CASES,
   REGISTRY_FUNCTION_CASES,
   REGISTRY_TABLE_CASES,
@@ -46,7 +47,7 @@ describe('案例清單機制', () => {
 
   it('案例清單裡沒有不存在的表（表改名或刪除時要同步清單）', async () => {
     const tables = new Set(await orgTables());
-    const stale = Object.keys(ORG_TABLE_CASES).filter((t) => !tables.has(t));
+    const stale = [...Object.keys(ORG_TABLE_CASES), ...Object.keys(ORG_DEFINER_ONLY_TABLES)].filter((t) => !tables.has(t));
     expect(stale, `案例清單有不存在的表：${stale.join('、')}`).toEqual([]);
   });
 
@@ -165,6 +166,27 @@ describe('control schema 的表（不掛組織 RLS，登記為例外）', () => 
       );
       expect({ table, privileges: rows.map((r) => r.p) }).toEqual({ table, privileges: [...exception.appRw].sort() });
     }
+  });
+});
+
+describe('org 表中只經定義者函式存取的表（#537）', () => {
+  it('app_rw 與 PUBLIC 對這些表沒有任何權限，直接查會被拒', async () => {
+    const tables = Object.keys(ORG_DEFINER_ONLY_TABLES);
+    expect(tables.length).toBeGreaterThan(0);
+    for (const table of tables) {
+      const { rows } = await testDb.base.query<{ p: string }>(
+        `SELECT p FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS p
+          WHERE has_table_privilege('app_rw', $1, p)`,
+        [table],
+      );
+      expect({ table, privileges: rows.map((r) => r.p) }).toEqual({ table, privileges: [] });
+      const acl = await testDb.base.query<{ acl: string | null }>('SELECT relacl::text AS acl FROM pg_class WHERE oid = $1::regclass', [table]);
+      expect({ table, publicGrant: /(^|[{,])=/.test(acl.rows[0].acl ?? '') }).toEqual({ table, publicGrant: false });
+    }
+  });
+
+  it('沒有同時登記在通用探測的清單', () => {
+    expect(Object.keys(ORG_DEFINER_ONLY_TABLES).filter((t) => t in ORG_TABLE_CASES)).toEqual([]);
   });
 });
 

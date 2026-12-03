@@ -2,6 +2,7 @@ import type {
   AuditTable,
   ControlTableException,
   DefinerOnlyTable,
+  OrgDefinerOnlyTable,
   OrgTableCase,
   RegistryFunctionCase,
   RegistryTableCase,
@@ -13,6 +14,7 @@ import { caseSettlementRls } from './rls-cases/case-settlement';
 import { casesRls } from './rls-cases/cases';
 import { coOwnerConsentRls } from './rls-cases/co-owner-consent';
 import { consentRls } from './rls-cases/consent';
+import { consentSignRequestsRls } from './rls-cases/consent-sign-requests';
 import { contractsRls } from './rls-cases/contracts';
 import { controlCoreRls } from './rls-cases/control-core';
 import { inboxTimersRls } from './rls-cases/inbox-timers';
@@ -51,6 +53,7 @@ export type {
   DisclosureVariant,
   Exposure,
   ExposureTable,
+  OrgDefinerOnlyTable,
   OrgTableCase,
   PiiField,
   RegistryFunctionCase,
@@ -87,6 +90,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   casesRls,
   coOwnerConsentRls,
   consentRls,
+  consentSignRequestsRls,
   contractsRls,
   controlCoreRls,
   inboxTimersRls,
@@ -131,9 +135,15 @@ function compose<K extends keyof RlsRegistration>(part: K): NonNullable<RlsRegis
 
 export const ORG_TABLE_CASES: Record<string, OrgTableCase> = compose('orgTables');
 
-/** 傳入系統目錄列出的 org 表名（schema.table），回傳沒有登記案例的表。 */
+/**
+ * org 表中 app_rw 沒有任何直接權限的表（#537）。RLS 照常，讀寫只經定義者函式，所以不跑通用探測。
+ * rls-penetration.test.ts 另外檢查 app_rw 與 PUBLIC 對它們沒有任何權限。
+ */
+export const ORG_DEFINER_ONLY_TABLES: Record<string, OrgDefinerOnlyTable> = compose('orgDefinerOnlyTables');
+
+/** 傳入系統目錄列出的 org 表名（schema.table），回傳沒有登記案例的表（兩種登記都算）。 */
 export function tablesWithoutCase(tables: readonly string[]): string[] {
-  return tables.filter((t) => !(t in ORG_TABLE_CASES));
+  return tables.filter((t) => !(t in ORG_TABLE_CASES) && !(t in ORG_DEFINER_ONLY_TABLES));
 }
 
 /**

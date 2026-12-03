@@ -3,6 +3,7 @@ import {
   CONTROL_TABLE_EXCEPTIONS,
   CROSS_ORG_UNIQUE_KEY_EXCEPTIONS,
   DEFINER_ONLY_TABLES,
+  ORG_DEFINER_ONLY_TABLES,
   ORG_TABLE_CASES,
 } from './rls-cases';
 
@@ -22,7 +23,7 @@ export const APP_ROLES = ['app_owner', 'app_rw', 'audit_owner', 'vault_owner'] a
 
 /** 每個 schema 的表由哪一份登記管。不在這張表內的 schema 有表就是違規。 */
 const SCHEMA_REGISTRIES: Record<string, Record<string, unknown>> = {
-  org: ORG_TABLE_CASES,
+  org: { ...ORG_TABLE_CASES, ...ORG_DEFINER_ONLY_TABLES },
   control: CONTROL_TABLE_EXCEPTIONS,
   registry: DEFINER_ONLY_TABLES,
   vault: DEFINER_ONLY_TABLES,
