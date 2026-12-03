@@ -43,12 +43,22 @@ describe('謄本與身分證件個資告知：其他登記所有權人會看到�
 });
 
 describe('告知文字常數', () => {
-  it('六種告知類型齊全', () => {
-    expect([...NOTICE_TYPES].sort()).toEqual(['case_data_sharing', 'certificate_pii', 'co_owner_consent_pii', 'esign', 'request_principal_sharing', 'transcript_id_pii']);
+  it('八種告知類型齊全', () => {
+    expect([...NOTICE_TYPES].sort()).toEqual([
+      'case_data_sharing',
+      'certificate_pii',
+      'co_owner_consent_pii',
+      'co_owner_esign_electronic_form',
+      'co_owner_esign_pii',
+      'esign',
+      'request_principal_sharing',
+      'transcript_id_pii',
+    ]);
   });
 
   // 沒有人使用的兩份沒有升版，仍是第一版，仍標示待法務確認。其餘四份的新版不含標示，舊版保留標示。
-  const UPGRADED_FROM = { transcript_id_pii: 3, certificate_pii: 2, co_owner_consent_pii: 2, request_principal_sharing: 2 } as const;
+  // 電子簽署用的兩份新告知（#535）第一版就不標示。
+  const UPGRADED_FROM = { transcript_id_pii: 3, certificate_pii: 2, co_owner_consent_pii: 2, request_principal_sharing: 2, co_owner_esign_pii: 1, co_owner_esign_electronic_form: 1 } as const;
 
   it.each(NOTICE_TYPES)('%s：版本從 1 連續遞增，文字非空，舊版標示待法務確認，新版不標示', (type) => {
     const versions = NOTICE_CATALOG[type];
@@ -81,6 +91,8 @@ describe('告知文字常數', () => {
       case_data_sharing: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
       co_owner_consent_pii: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
       request_principal_sharing: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
+      co_owner_esign_pii: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
+      co_owner_esign_electronic_form: [{ version: 1, title: 't', text: 'x', legalReview: 'pending' }],
     };
 
     it('currentNotice 回傳最高版本', () => {
