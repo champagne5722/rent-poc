@@ -58,16 +58,16 @@ test('目錄每一列的編號、分類、標題、狀態與依據都不是空�
 test('來源檔的位置已填的列，來源檔與匯出檔都存在', () => {
   const rows = catalogRows();
   const filled = rows.filter((r) => /`[^`]+`/.test(r['來源檔']));
-  assert.deepEqual(filled.map((r) => r['編號']).sort(), ['D-01', 'D-02', 'D-03', 'D-11', 'D-12']);
+  assert.deepEqual(filled.map((r) => r['編號']).sort(), ['D-01', 'D-02', 'D-03', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11', 'D-12']);
   for (const r of filled) {
     const base = r['來源檔'].match(/`([^`]+)`/)[1];
     for (const ext of ['html', 'svg', 'png']) assert.ok(exists(`${base}.${ext}`), `${r['編號']} 缺 ${base}.${ext}`);
   }
 });
 
-test('D-07 到 D-10 的來源檔位置留空，狀態仍是定案', () => {
+test('D-07 到 D-10 的來源檔位置已填（#633 重畫稿），狀態仍是定案', () => {
   for (const r of catalogRows().filter((x) => ['D-07', 'D-08', 'D-09', 'D-10'].includes(x['編號']))) {
-    assert.ok(!/`[^`]+`/.test(r['來源檔']), r['編號']);
+    assert.ok(/`docs\/design-atlas\/diagrams\/[^`]+`/.test(r['來源檔']), r['編號']);
     assert.ok(r['狀態'].startsWith('定案'), r['編號']);
   }
 });
