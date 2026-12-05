@@ -1,6 +1,6 @@
 # 實作子對話的環境與規則
 
-實作票（`/implement`）的 agent 開工前讀一次。派工單只寫這份文件沒有的值：主幹分支名、快取目錄、`npm_config_cache`、冒煙用的 port、migration 編號區段。
+實作票（`/implement`）的 agent 開工前讀一次。派工單只寫這份文件沒有的值：主幹分支名、`npm_config_cache`、冒煙用的 port、migration 編號區段。快取目錄固定是 `${XDG_CACHE_HOME:-$HOME/.cache}/rent-poc`，環境文件 `docs/agents/environment.md` 有說明。
 
 開發機只有 16 GB 記憶體。多個重命令同時執行會讓整台機器停止回應，所以重命令必須經過記憶體排程（下一節）。
 
@@ -9,8 +9,8 @@
 1. 執行 `git status --short`，確認工作區乾淨。
 2. 執行 `git fetch origin && git reset --hard origin/<主幹分支>`。主幹分支名由派工單提供。
 3. 派工單說 `main` 已凍結時，不要併 `origin/main`。
-4. 執行 `export PATH=/opt/homebrew/bin:$PATH`，並把 `npm_config_cache` 設成派工單提供的目錄。
-5. 執行 `ls node_modules/@electric-sql/pglite`。目錄不存在時，執行 `cp -Rc <快取目錄>/node_modules ./node_modules`。
+4. 執行 `export PATH=/opt/homebrew/bin:$PATH`，並把 `npm_config_cache` 設成派工單提供的目錄。其他環境事實看 `docs/agents/environment.md`。
+5. 執行 `ls node_modules/@electric-sql/pglite`。目錄不存在時，執行 `cp -Rc ${XDG_CACHE_HOME:-$HOME/.cache}/rent-poc/node_modules ./node_modules`。
 
 worktree 自帶的 `node_modules` 可能缺套件，特別是 `@electric-sql/pglite` 與 `pglite-socket`。`package.json` 有變動時才用 `npm install`。
 

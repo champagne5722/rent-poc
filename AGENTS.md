@@ -37,6 +37,14 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 實作前讀 `docs/agents/implementing.md`：worktree 設定、重命令必須經記憶體排程、冒煙、真實 PostgreSQL 測試、commit 前檢查。
 
+### 環境事實
+
+查開發機的 Node 與 npm、demo、圖的匯出環境、點點簽 webhook 的本機通道、共用 PostgreSQL 容器、派工單的快取目錄時，讀 `docs/agents/environment.md`。
+
+### 流程的說明
+
+不確定使用者下一步要下什麼指令、畫圖要不要問、提問怎麼寫，或要查 Linear 舊票與舊對話紀錄時，讀 `docs/agents/workflow.md`。
+
 ### UI/UX skills
 
 實作或修改任何前端畫面（頁面、元件、表單、空狀態、PDF 以外的視覺）時，必須先用 Skill tool 載入這兩個專案 skill，並照它們的流程做：
