@@ -47,7 +47,7 @@ export const PAPER_WARNING_MESSAGES = {
 } as const;
 
 /**
- * 簽署日與審閱期的比對。紙本不擋，只回警示（消費者保護法第 11 條之 1，研究 paper-signing-settlement-expiry-law.md 第四題）。
+ * 簽署日與審閱期的比對。紙本不擋，只回警示（消費者保護法第 11 條之 1，研究 docs/research/paper-signing-settlement-expiry-law.md 第四題）。
  * 受審閱期管的契約（租賃、轉租、委託管理）沒有交付日時，無法比對，回另一個警示。包租與其他類型不適用，沒有警示。
  */
 export function paperSigningWarnings(

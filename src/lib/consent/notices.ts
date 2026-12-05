@@ -131,7 +131,7 @@ export const NOTICE_CATALOG: NoticeCatalog = {
     },
     {
       // 第二版（MIL-225 畫面段二）：在「利用方式」之後加一段，寫明同物件的其他登記所有權人會看到哪些資料。
-      // 依據：個資法第 8 條第 1 項第 4 款（利用之對象與方式）。調研 rent-poc-notes/research/co-ownership-disclosure-law.md 的 A1。
+      // 依據：個資法第 8 條第 1 項第 4 款（利用之對象與方式）。調研 docs/research/co-ownership-disclosure-law.md 的 A1。
       // 第一版的文字不改。
       version: 2,
       title: '謄本與身分證件個資告知',
@@ -209,7 +209,7 @@ export const NOTICE_CATALOG: NoticeCatalog = {
     {
       // MIL-227：同意書含其他共有人的姓名與簽名，上傳者不是本人（間接蒐集）。
       // 依據：個資法第 8 條（直接蒐集的告知）、第 9 條（間接蒐集）、第 19 條（蒐集的特定目的）。
-      // 調研 rent-poc-notes/research/co-ownership-disclosure-law.md。
+      // 調研 docs/research/co-ownership-disclosure-law.md。
       version: 1,
       title: '共有人同意書個資告知',
       legalReview: 'pending',

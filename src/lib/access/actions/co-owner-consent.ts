@@ -1,4 +1,4 @@
-// 共有人同意書的動作（MIL-227，spec 事實檔 batch-consent-facts.md）。
+// 共有人同意書的動作（MIL-227，spec 事實檔 docs/research/batch-consent-facts.md）。
 // 同意書掛在合約上，但動作是組織層：誰能動由組織角色決定，合約是不是自己組織的、是不是租賃合約、是不是草稿，
 // 由資料庫函式檢查（org.register_co_owner_consent 等）。不是自己組織的合約與不存在的合約，route 回同一個 404。
 // 同意書含其他共有人的姓名與簽名，所以讀取也限 admin 與 staff，viewer 被拒。
