@@ -129,7 +129,7 @@ export const CONFLICT_ALREADY_DECIDED_MESSAGE = '這個個案已經決定過。�
 /**
  * 所有權部區塊的固定提示。審核台與屋主的物件頁各顯示一次。
  * 平台存的是核對謄本時所記的值，不是地政機關的原始資料。這句也當作 MIL-225 要補的「所有權資料可能已有變動」那一句。
- * 登記日期與原因發生日期並列顯示，文字不得說明哪一個日期是所有權變動的日期。依據：repair-inspection-registry-law.md 第 5 題。
+ * 登記日期與原因發生日期並列顯示，文字不得說明哪一個日期是所有權變動的日期。依據：docs/research/repair-inspection-registry-law.md 第 5 題。
  */
 export const OWNERSHIP_ROSTER_NOTICE = '所有權資料依平台核對謄本時所記，可能已有變動，以地政機關最新謄本為準。';
 

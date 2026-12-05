@@ -36,7 +36,7 @@ export type SettlingResult =
 /**
  * 退租點交確認後，案件要不要等點交證明完成才推進。租賃代管、包租與轉租案件要等，租賃自管案件不用。
  * 依據：租賃住宅市場發展及管理條例第 32 條第 1 項第 4 款，屋況與附屬設備點交證明文件要專任管理人員簽章，
- * 代管業務與包租業務都適用（罰則第 38 條第 4 款）。調研：rent-poc-notes/research/repair-inspection-registry-law.md 第 3 題。
+ * 代管業務與包租業務都適用（罰則第 38 條第 4 款）。調研：docs/research/repair-inspection-registry-law.md 第 3 題。
  * 這個判斷與 isManagerOperated（簽章分流、社宅旗標、退還證明）分開：包租案件在那些用途維持原本的規則。
  */
 export function moveOutAwaitsCertificate(variant: CaseRuleVariant): boolean {

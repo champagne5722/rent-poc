@@ -2,7 +2,7 @@
 // 範本內容的依據：
 // - 審核台的核對項與退回原因（desk-view.ts、review.ts）：範本的欄位必須讓照範本填寫的同意書能通過核對。CHECK_COVERAGE 與 REJECT_COVERAGE 逐項登記，template.test.ts 驗證。
 // - 民法第 820 條第 1 項（共有物的管理）。
-// - 調研 rent-poc-notes/research/co-owner-consent-pii-law.md 第七節「給實作的規則」：欄位、不得含的欄位、告知、兩個各自獨立的簽名。
+// - 調研 docs/research/co-owner-consent-pii-law.md 第七節「給實作的規則」：欄位、不得含的欄位、告知、兩個各自獨立的簽名。
 // - 告知文字的蒐集機關、利用地區與答覆期限取自 consent/notice-constants.ts，與共有人同意書告知第二版同一個來源。
 // 版本字串取自 review.ts 的 CONSENT_TEMPLATE_VERSIONS，審核台核對時選的版本與範本上印的版本是同一個來源。
 // 範本的文字改了，必須在 CONSENT_TEMPLATE_VERSIONS 新增版本，並讓 consentTemplateBlocks 依版本回傳新文字，不得改已發佈版本的文字（template.test.ts 的全文雜湊會擋）。

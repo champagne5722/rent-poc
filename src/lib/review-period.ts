@@ -4,7 +4,7 @@
 // 點點簽沒有「最早簽署時間」的參數，所以閘門放在平台的送簽：業者先記錄交付契約全文的日期，滿三個曆日才能線上送簽。
 //
 // 起算：民法第 120 條第 2 項，始日不算入。交付日是 D，審閱期是 D+1、D+2、D+3，最早可簽的時點是 D+4 的 0 點（台北）。
-// 曆日，不用工作日，休息日不順延。依據：rent-poc-notes 的 research/paper-signing-settlement-expiry-law.md 第四題。
+// 曆日，不用工作日，休息日不順延。依據：docs/research/paper-signing-settlement-expiry-law.md 第四題。
 //
 // 沒有任何參數、旗標或環境變數能跳過或縮短這個閘門。紙本的警示（MIL-249）用同一個 `reviewSignableOn`。
 // 「現在」一律由呼叫端傳入，這裡不讀系統時鐘。

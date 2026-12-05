@@ -8,7 +8,7 @@ status: accepted
 
 使用者同日修訂：只受託招租的經紀業者也必須能刊登，條件是有出租委託。原話：「法律上可以，那就要做」「基本上所有租賃的情境都要處理」。
 
-決策票是 #568，所屬地圖是 #561。調研在共用筆記的 `research/rental-listing-law-2026-12-03.md` 與 `research/property-manager-listing-law-2026-12-03.md`。技術題依 `research/front-backoffice-impact-2026-12-03.md` 的提案定案。
+決策票是 #568，所屬地圖是 #561。調研在 `docs/research/rental-listing-law-2026-12-03.md` 與 `docs/research/property-manager-listing-law-2026-12-03.md`。技術題依 `docs/research/front-backoffice-impact-2026-12-03.md` 的提案定案。
 
 ## 決議內容
 
