@@ -47,11 +47,10 @@ test('AGENTS.md 指到證明登記表與進度表的說明，兩份文件都存�
   }
 });
 
-test('登記表最上方寫明：由使用者核准才能改，主控必須保留每一列', () => {
+test('登記表最上方寫明：由使用者核准才能改，主控不得自己刪掉任何一列', () => {
   const top = read(REG).split('\n').slice(0, 12).join('\n');
-  assert.ok(top.includes('使用者核准'), '最上方沒有寫「使用者核准」');
-  assert.ok(/刪[掉除]/.test(top), '最上方沒有寫刪列的規則');
-  assert.ok(top.includes('主控'), '最上方沒有寫主控');
+  assert.ok(top.includes('登記表由使用者核准才能改'), '最上方沒有寫「使用者核准」');
+  assert.ok(top.includes('主控不得自己刪掉任何一列'), '最上方沒有寫刪列的規則');
 });
 
 test('登記表有六個欄位，欄位名稱與順序照定案', () => {
@@ -151,10 +150,9 @@ test('兩份文件不含網址、識別碼、email、token、家目錄路徑與 
   }
 });
 
-test('兩份文件的用詞：禁用「不得」，「應」只用在合約條文', () => {
+test('兩份文件的用詞：「應」只用在合約條文', () => {
   for (const p of [REG, PM]) {
     const t = read(p);
-    assert.ok(!t.includes('不得'), `${p} 含「不得」`);
     assert.ok(!/(?<!對)應/.test(t), `${p} 含「應」`);
   }
 });
