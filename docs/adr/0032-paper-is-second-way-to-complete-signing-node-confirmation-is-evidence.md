@@ -6,7 +6,7 @@ status: accepted
 
 業者與屋主、承租人常在紙本上簽約。舊設計只認線上簽署。唯一的紙本路徑是 `register_paper_contract`。它讓業者上傳紙本契約書，案件直接由 `draft` 進 `active`。這條路徑跳過屋主與承租人的確認，也沒有任何呼叫者。決議：簽署是案件骨幹的一個節點，節點有兩種完成方式，下游完全相同。紙本方式由對方用確認連結確認。刪除 `register_paper_contract`。
 
-本決議修訂五份舊 ADR：0016 決議 9、0023 決議 4、0024 決議 12、0029 決議 2 與決議 7、0030 的包租後果。對照表在「修訂的舊決議」。法律假設待法務確認。調研筆記在 `rent-poc-notes/research/`，檔名是 `paper-signing-settlement-expiry-law.md` 與 `manager-signs-for-owner-law.md`。spec 是 Linear 的 MIL-207。
+本決議修訂五份舊 ADR：0016 決議 9、0023 決議 4、0024 決議 12、0029 決議 2 與決議 7、0030 的包租後果。對照表在「修訂的舊決議」。法律假設待法務確認。調研筆記在 `docs/research/`，檔名是 `paper-signing-settlement-expiry-law.md` 與 `manager-signs-for-owner-law.md`。spec 是 Linear 的 MIL-207。
 
 ## 決議內容
 

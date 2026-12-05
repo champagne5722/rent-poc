@@ -13,7 +13,7 @@
 //   id 中的 lessee_master_lessor 包租案件（案件種類 master_lease，屋主租給包租業者那一份）
 // 版本 2 之前，點交證明、押金結算單與退還證明不帶「承租人是否為包租業者」，所以包租案件沿用自管那一列（待法務確認）。
 // 版本 3 起，點交證明的包租案件有自己的列（第 14 列，id `handover_certificate.lessee_master_lessor`）：
-// 條例第 32 條第 1 項第 4 款對代管與包租業務都適用，罰則是第 38 條第 4 款（調研 repair-inspection-registry-law.md 第 3 題）。
+// 條例第 32 條第 1 項第 4 款對代管與包租業務都適用，罰則是第 38 條第 4 款（調研 docs/research/repair-inspection-registry-law.md 第 3 題）。
 // 押金結算單與退還證明的包租案件仍沿用自管那一列，這一階段不動。
 
 import type { StatutoryCaseKind } from '../cases';

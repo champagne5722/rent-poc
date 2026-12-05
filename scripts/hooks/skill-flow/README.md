@@ -38,8 +38,8 @@
 - 派工指令必須寫明 skill 名稱與 SKILL.md 位置。指令只給輸入：skill 名稱、票號、檔案位置、完成條件。
 - 不要在派工指令裡重寫 skill 的做法。
 - 對話開始時收到 `[skill-flow 警告]`，必須在第一則回覆轉述給使用者。
-- 交接文件提到未合併的 PR 時，必須寫分支名稱、最新 commit 的編號與 CI 狀態。這三項會過期，所以寫下時間。
-- 接手時，先用 `gh` 讀回交接文件提到的每個 PR 與票的狀態，以 GitHub 為準，再決定是否派工。
+- 每個對話從地圖與票讀起。狀態以 GitHub 為準，不讀也不寫跨對話的文件。
+- `handoff` 只能由使用者下指令啟動。主控與工人不自己啟動，也不派工指名它。
 
 工人：
 
@@ -57,8 +57,8 @@
   - 每種訊息都保留缺少的項目、派工範本的位置（`dispatch-template.md`）與「`skill：none，理由`」的寫法。
   - 產出物閘門的擋下訊息（主控改程式碼、未載入負責 skill 就建 issue）同樣只列名稱，不列情境與位置。
 - 主控、工作對話與子代理派出下一層時，同樣經過派工閘門（hook 在每一層都會執行）。決策紀錄的 `source` 欄位記下來源：`controller`、`worker` 或 `subagent`（`dispatch-roles.mjs`，#314）。
-- 對照表的 `runIn` 標記每個 skill 的執行者：主對話、工作對話、子代理、CI。執行者只有主對話的 skill（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`handoff`）派工時被擋下，派工指令不指名它們，要求留在主對話。
-- 調研（對照表標了 `reportRequired` 的 `research`、`deep-research`）的派工指令必須有「報告位置：<絕對路徑>」。沒寫時被擋下。
+- 對照表的 `runIn` 標記每個 skill 的執行者：主對話、工作對話、子代理、CI。執行者只有主對話的 skill（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`handoff`）派工時被擋下，派工指令不指名它們。前四個要求留在主對話。`handoff` 只能由使用者啟動，對照表用 `startedBy`（使用者）與 `outputLocation`（系統的暫存目錄）記下。
+- 調研（對照表標了 `reportRequired` 的 `research`、`deep-research`）的派工指令必須有「報告位置：docs/research/<檔名>.md」，值是 repo 的 `docs/research/` 下的相對路徑，不含 `..`（#629）。沒寫時被擋下。絕對路徑、家目錄開頭的路徑、其他資料夾的路徑與佔位文字也被擋下，訊息寫出正確的寫法。
 - 調研、原型與規格的派工必須掛在地圖或規格底下（#574，見「派工的前置檢查」）：`research`、`deep-research`、`prototype` 必須有票號，票或它的上層票必須是地圖或規格。`to-spec` 必須有票號，票或它的上層票必須是地圖，或票有「定案」階段標記的留言。不符合時被擋下，訊息說明新的範圍先用 `wayfinder` 立地圖。
 - 工人遇到需要使用者決定的問題，把問題與建議寫在回報裡送回主控。範本在 `dispatch-template.md`。
 - 工人回報完成時，完成檢查程式檢查產出物。涵蓋 `to-spec`、`to-tickets`、`wayfinder`、`implement`、`pr`、`retro`、`diagram-design`（內容見下方）。
@@ -86,7 +86,7 @@
 `skill-map.json` 有下列頂層欄位：
 
 - `enforce`：總開關。
-- `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`、`criteria`（判準，見下一節）。
+- `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`、`criteria`（判準，見下一節）。`handoff` 另有 `startedBy`（啟動者）與 `outputLocation`（產出位置）。
 - `artifacts`：每種產出物與它負責的 skill（`owner`）。
 - `protectedFiles`：受保護的檔案清單與各自的負責 skill（`owner`，選填的 `alsoOwners` 是同樣可以負責的 skill，載入任一個即可）。commit 前檢查（`protected-gate.mjs`）與 CI 的受保護檔案檢查讀它。機制自己的關鍵檔案也在清單內（#391）：`AGENTS.md`（`writing-for-agents`）、CI 的 skill-flow workflow 檔與對照表（`implement` 或 `implement-spec`）。沒載入負責的 skill 就 commit 這些檔案，commit 前檢查擋下；使用者的 `[skip-flow]` 仍然放行。限制：CI 擋不住 PR 修改 workflow 檔本身，因為檢查由 workflow 檔執行；只有本機的 commit 前檢查擋得住。
 - `checkpoints`：檢查點閘門的設定（階段標記、關票、開 PR、圖）。
