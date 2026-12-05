@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rent-poc 設計圖冊</title>
+<style>
+:root{--bg:#f7f6f2;--card:#ffffff;--ink:#1f1f1c;--sub:#5f5e5a;--line:#e3e1d9;--ok-bg:#e1f5ee;--ok:#085041;--draft-bg:#faeeda;--draft:#633806;--link:#185fa5}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#1f1f1e;--ink:#ecebe6;--sub:#a9a79f;--line:#33322f;--ok-bg:#04342c;--ok:#9fe1cb;--draft-bg:#412402;--draft:#fac775;--link:#85b7eb}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;line-height:1.7}
+main{max-width:1040px;margin:0 auto;padding:40px 20px 80px}
+h1{font-size:28px;font-weight:600;margin:0 0 4px}
+h2{font-size:18px;font-weight:600;margin:48px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+h3{font-size:17px;font-weight:600;margin:0}
+p{margin:0}
+.lead{color:var(--sub);font-size:15px}
+.meta{color:var(--sub);font-size:13px;margin-top:8px}
+a{color:var(--link)}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--sub);font-size:13px}
+.pill{display:inline-block;font-size:12px;padding:1px 9px;border-radius:999px;white-space:nowrap}
+.ok{background:var(--ok-bg);color:var(--ok)}
+.draft{background:var(--draft-bg);color:var(--draft)}
+figure{margin:0 0 28px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+figure header{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:16px 20px 4px}
+figure .no{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+figure .q{padding:0 20px 14px;color:var(--sub);font-size:14px}
+figure img{display:block;width:100%;height:auto;border-top:1px solid var(--line);background:#fff}
+h2.cat{font-size:22px;margin:64px 0 4px;padding-bottom:10px;border-bottom:2px solid var(--ink)}
+h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
+.catlead{color:var(--sub);font-size:14px;margin:8px 0 0}
+.jump{margin-top:16px;font-size:15px;display:flex;gap:20px;flex-wrap:wrap}
+.grp{font-size:14px;font-weight:600;margin:20px 0 0}
+.log li{font-size:14px;margin:4px 0}
+.log time{color:var(--sub);font-variant-numeric:tabular-nums;margin-right:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>rent-poc 設計圖冊</h1>
+<p class="lead">目前有效的架構圖與流程圖都在這一頁，分成兩類。設計有更新時，同一個編號的圖會直接換成新版，不另外留舊圖。</p>
+<p class="jump"><a href="#req">需求：產品要做什麼（3 張）</a><a href="#flow">工作流程：主控怎麼工作（6 張）</a></p>
+<p class="meta">最後更新：2026-12-06。這一頁只放你確認過、已定案的圖。草案掛在它的決策票上，不放這一頁。</p>
+
+<h2>目錄</h2>
+<p class="grp">需求：產品要做什麼</p>
+<table>
+<thead><tr><th style="width:70px">編號</th><th>圖</th><th style="width:150px">狀態</th></tr></thead>
+<tbody>
+<tr><td>D-01</td><td><a href="#d-01">每個案件各自獨立，只有先後</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
+<tr><td>D-02</td><td><a href="#d-02">三個物件是三組，一次申請、一張清單看進度</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
+<tr><td>D-03</td><td><a href="#d-03">包租到期、提前終止、續約時，轉租怎麼辦</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
+</tbody>
+</table>
+<p class="grp">工作流程：主控怎麼工作，怎麼向你證明</p>
+<table>
+<thead><tr><th style="width:70px">編號</th><th>圖</th><th style="width:150px">狀態</th></tr></thead>
+<tbody>
+<tr><td>D-07</td><td><a href="#d-07">證明登記表：你要看什麼，我就必須交什麼</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
+<tr><td>D-08</td><td><a href="#d-08">我說「做完」之前，程式先查</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
+<tr><td>D-09</td><td><a href="#d-09">你要看新的證明時</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
+<tr><td>D-10</td><td><a href="#d-10">出一次錯之後，怎麼變成一道檢查</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
+<tr><td>D-11</td><td><a href="#d-11">主控能當依據的來源</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
+<tr><td>D-12</td><td><a href="#d-12">決定查核：規格與設計圖交給你之前，先對照你的決定查一遍</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
+</tbody>
+</table>
+
+<h2>更新紀錄</h2>
+<ul class="log">
+<li><time>2026-12-06</time>拿下 D-13，編號作廢。它是一次性的交接計畫，兩份規格寫好後就過期。你在對話裡決定不放（原話：「拿下 D-13」）。圖仍留在它的決策票上。從這一次起，定案的圖放不放圖冊，我先問你並附建議。</li>
+<li><time>2026-12-06</time>新增 D-13：這張地圖的決定怎麼交給規格。內容是輸入的形式、分成兩份規格與先後、每一份規格怎麼做、哪些不含。你在對話裡確認過（原話：「照圖定案，關票」）。這張圖做過一次決定查核，查出 14 條，13 條已修。</li>
+<li><time>2026-12-05</time>新增 D-12：決定查核。內容是規格與設計圖交給你之前，由一個看不到主控對話的代理對照你的決定查一遍，查核報告和產出一起交給你。你在對話裡確認過（原話：「都照建議，關票」）。這張圖自己做過兩次決定查核。</li>
+<li><time>2026-12-05</time>新增 D-11：主控能當依據的來源。內容是主控只讀哪三個地方、哪四項停用、進行中的東西寫在哪裡、換對話時怎麼判斷。你在對話裡確認過（原話：「對，關票」）。</li>
+<li><time>2026-12-05</time>拿下 D-04、D-05、D-06 三張草案，編號作廢。屋主的畫面會照流程從頭逐題定案，定案後用新的編號放回來。從這一次起，圖冊只放定案的圖。</li>
+<li><time>2026-12-05</time>圖冊分成兩類：「需求」是產品要做什麼（D-01 到 D-06），「工作流程」是主控怎麼工作、怎麼向你證明（D-07 到 D-10）。圖的內容沒有變。</li>
+<li><time>2026-12-05</time>新增 D-07 到 D-10 四張定案的圖，內容是主控怎麼工作、怎麼向你證明。這四張圖你已經在對話裡確認過，之前只存在筆記，沒有放進圖冊。</li>
+<li><time>2026-12-05</time>新增 D-06 草案：代租、代管、包租哪些能並存。D-05 的第 3 步改字，原本的「四選一」會讓人以為只能有一種生效。</li>
+<li><time>2026-12-05</time>新增 D-04、D-05 兩張草案，內容是屋主的資訊架構與流程。</li>
+<li><time>2026-12-05</time>D-01、D-02：圖上的「房產」改成術語表的「物件」，內容沒有變。</li>
+<li><time>2026-12-05</time>建立圖冊。放入 D-01、D-02、D-03，三張都是你在 2026-12-05 確認的。</li>
+</ul>
+
+<h2 class="cat" id="req">需求</h2>
+<p class="catlead">產品要做什麼：租賃的情境、案件與文件。</p>
+
+<h3 class="sub">租賃情境的架構</h3>
+
+<figure id="d-01">
+<header><span class="no">D-01</span><h3>每個案件各自獨立，只有先後</h3><span class="pill ok">定案 2026-12-05</span></header>
+<p class="q">回答的問題：五種出租方式，各自有哪些案件，各簽哪一份文件。</p>
+<img src="img/d-01.png" alt="五種出租方式各有哪些案件的架構圖" width="1440" height="960">
+</figure>
+
+<figure id="d-02">
+<header><span class="no">D-02</span><h3>三個物件是三組，一次申請、一張清單看進度</h3><span class="pill ok">定案 2026-12-05</span></header>
+<p class="q">回答的問題：同一位屋主把三個物件都交給同一家業者時，案件與文件怎麼算。</p>
+<img src="img/d-02.png" alt="三個物件各有一組案件的示意圖" width="1440" height="700">
+</figure>
+
+<figure id="d-03">
+<header><span class="no">D-03</span><h3>包租到期、提前終止、續約時，轉租怎麼辦</h3><span class="pill ok">定案 2026-12-05</span></header>
+<p class="q">回答的問題：包租結束或續約時，下游的轉租跟著怎麼變。</p>
+<img src="img/d-03.png" alt="包租與轉租的時間軸" width="1440" height="1040">
+</figure>
+
+<h2 class="cat" id="flow">工作流程</h2>
+<p class="catlead">主控怎麼工作，怎麼向你證明做對了。這一類不是產品的功能。</p>
+
+<h3 class="sub">做完要交證明</h3>
+
+<figure id="d-07">
+<header><span class="no">D-07</span><h3>證明登記表：你要看什麼，我就必須交什麼</h3><span class="pill ok">定案 2026-12-05</span></header>
+<p class="q">回答的問題：你要看哪些證明，各自從哪裡產生，什麼時候必須更新。「現在的狀況」一欄是 2026-12-05 的狀況，檢查做好後會改。</p>
+<img src="img/d-07.png" alt="證明登記表的三列與四條規則" width="1440" height="770">
+</figure>
+
+<figure id="d-08">
+<header><span class="no">D-08</span><h3>我說「做完」之前，程式先查</h3><span class="pill ok">定案 2026-12-05</span></header>
+<p class="q">回答的問題：主控說「做完」之前，誰檢查證明有沒有交齊。</p>
+<img src="img/d-08.png" alt="主控說做完之前由程式逐列檢查證明登記表的流程圖" width="1440" height="748">
+</figure>
+
+<figure id="d-09">
+<header><span class="no">D-09</span><h3>你要看新的證明時</h3><span class="pill ok">定案 2026-12-05</span></header>
+<p class="q">回答的問題：你想多看一種證明時，要做什麼，什麼時候生效。</p>
+<img src="img/d-09.png" alt="新增一種證明的三個步驟" width="1440" height="536">
+</figure>
+
+<h3 class="sub">出錯之後</h3>
+
+<figure id="d-10">
+<header><span class="no">D-10</span><h3>出一次錯之後，怎麼變成一道檢查</h3><span class="pill ok">定案 2026-12-05</span></header>
+<p class="q">回答的問題：主控出錯之後，誰在什麼時候把這個錯變成一道會擋下的檢查。</p>
+<img src="img/d-10.png" alt="出錯之後由使用者下回顧指令、主控回顧、交給程式做成檢查的泳道圖" width="1440" height="780">
+</figure>
+
+<h3 class="sub">主控讀什麼</h3>
+
+<figure id="d-11">
+<header><span class="no">D-11</span><h3>主控能當依據的來源</h3><span class="pill ok">定案 2026-12-05</span></header>
+<p class="q">回答的問題：主控做事時能讀哪些地方當依據，哪些停用，換對話時怎麼不漏。</p>
+<img src="img/d-11.png" alt="主控能當依據的三個地方、停用的四項、進行中的東西寫在哪裡、換對話時照順序問的五個問題" width="1440" height="1700">
+</figure>
+
+<h3 class="sub">交給你之前先查</h3>
+
+<figure id="d-12">
+<header><span class="no">D-12</span><h3>決定查核：規格與設計圖交給你之前，先對照你的決定查一遍</h3><span class="pill ok">定案 2026-12-05</span></header>
+<p class="q">回答的問題：哪些產出交給你之前要先查，誰查，拿什麼對照，查到問題怎麼處理，程式擋什麼。</p>
+<img src="img/d-12.png" alt="決定查核要查的產出、五個步驟、對照的決定範圍、程式擋下的三種情況、證明登記表新增的一列" width="1440" height="1620">
+</figure>
+
+</main>
+</body>
+</html>
