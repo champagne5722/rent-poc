@@ -14,7 +14,7 @@ MIL-133，依據 ADR-0051 決議 10、PRD P0-16。狀態轉移的純函式在 `s
 | 租賃住宅委託管理定型化契約應記載事項第 9 點第 5 款 | 委託範圍含修繕時，修繕紀錄就是代管業的執行紀錄，委託人（屋主）能查閱 |
 | 租賃住宅市場發展及管理條例施行細則第 28 條第 2 項 | 紀錄至少保存 5 年：資料庫的觸發器擋刪除與清空 |
 
-欄位對照在 `rent-poc-notes/research/repair-inspection-registry-law.md` 第 1 題 1.5、第 2 題 2.3。
+欄位對照在 `docs/research/repair-inspection-registry-law.md` 第 1 題 1.5、第 2 題 2.3。
 
 ## 表（migration 0109）
 
