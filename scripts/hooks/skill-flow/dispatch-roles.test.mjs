@@ -7,8 +7,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { markWorker } from './artifact-gate-lib.mjs';
-import { dispatchSource, EXECUTORS, evaluateDispatchRoles, executorsOf, MAIN_ONLY_MESSAGE_HINT, mainOnlySkills, parseReportLocation } from './dispatch-roles.mjs';
-import { loadMap } from './lib.mjs';
+import { classifyReportLocation, dispatchSource, EXECUTORS, evaluateDispatchRoles, executorsOf, MAIN_ONLY_MESSAGE_HINT, mainOnlySkills, parseReportLocation } from './dispatch-roles.mjs';
+import { loadMap, MESSAGE_MAX } from './lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const GATE = path.join(here, 'dispatch-gate.mjs');
@@ -142,18 +142,36 @@ for (const enforce of [true, false]) {
     }
   }
 
-  test(`enforce=${enforce}：調研有寫報告位置放行，報告位置不是絕對路徑或是範本佔位字時${enforce ? '擋下' : '只記錄'}`, () => {
+  test(`enforce=${enforce}：調研的報告位置在 docs/research/ 下的相對路徑時放行（#629）`, () => {
     const s = makeSources();
-    for (const good of ['報告位置：~/notes/market.md', '報告位置：/shared/notes/market.md', '報告位置：/shared/notes/（共用筆記資料夾）']) {
+    for (const good of ['報告位置：docs/research/market.md', '報告位置：docs/research/phase1/legal.md', '- 報告位置: docs/research/a.md']) {
       assert.equal(dispatchFrom(s, 'controller', prompt('research', good), map).result.action, 'allow', good);
     }
-    assert.equal(dispatchFrom(s, 'worker', prompt('deep-research', 'report：~/notes/x.md'), map).result.action, 'allow');
-    for (const bad of ['報告位置：', '報告位置：<共用筆記資料夾的路徑>', '報告位置：report.md', '報告位置：無']) {
-      const { result } = dispatchFrom(s, 'controller', prompt('research', bad), map);
-      assert.equal(result.action, blocked, bad);
-      assert.equal(result.reason, 'missing-report-location', bad);
-    }
+    assert.equal(dispatchFrom(s, 'worker', prompt('deep-research', 'report：docs/research/x.md'), map).result.action, 'allow');
   });
+
+  // 四種擋下的寫法，各一個案例（#629）。訊息必須寫出正確的寫法，且不超過 MESSAGE_MAX。
+  const BAD_LOCATIONS = [
+    ['絕對路徑', '報告位置：/shared/notes/market.md', /絕對路徑/],
+    ['家目錄開頭的路徑', '報告位置：~/notes/market.md', /家目錄/],
+    ['其他資料夾的路徑', '報告位置：docs/handover/market.md', /其他資料夾/],
+    ['其他資料夾的路徑（只有檔名）', '報告位置：report.md', /其他資料夾/],
+    ['其他資料夾的路徑（用 .. 跳出）', '報告位置：docs/research/../handover/a.md', /其他資料夾/],
+    ['佔位文字', '報告位置：<docs/research/ 下的相對路徑>', /佔位/],
+  ];
+  for (const [label, line, kindRe] of BAD_LOCATIONS) {
+    for (const source of SOURCES) {
+      test(`enforce=${enforce}，來源 ${source}：報告位置是${label}，${enforce ? '擋下' : '只記錄'}並寫出正確的寫法`, () => {
+        const { result } = dispatchFrom(src, source, prompt('research', line), map);
+        assert.equal(result.action, blocked, line);
+        assert.equal(result.reason, 'invalid-report-location', line);
+        assert.equal(result.skill, 'research');
+        assert.match(result.message, kindRe);
+        assert.ok(result.message.includes('docs/research/'), '訊息必須寫出正確的寫法');
+        assert.ok(result.message.length <= MESSAGE_MAX);
+      });
+    }
+  }
 
   test(`enforce=${enforce}：不是調研的 skill 不要求報告位置`, () => {
     const s = makeSources();
@@ -171,13 +189,24 @@ for (const enforce of [true, false]) {
   });
 }
 
-test('parseReportLocation：取出報告位置，沒有或是佔位字時回傳 null', () => {
-  assert.equal(parseReportLocation('報告位置：~/notes/a.md'), '~/notes/a.md');
-  assert.equal(parseReportLocation('- 報告位置: /a/b.md'), '/a/b.md');
-  assert.equal(parseReportLocation('Report：/a/b.md'), '/a/b.md');
-  assert.equal(parseReportLocation('報告路徑：/a/b.md'), '/a/b.md');
+test('parseReportLocation：取出報告位置，沒有時回傳 null', () => {
+  assert.equal(parseReportLocation('報告位置：docs/research/a.md'), 'docs/research/a.md');
+  assert.equal(parseReportLocation('- 報告位置: docs/research/a.md'), 'docs/research/a.md');
+  assert.equal(parseReportLocation('Report：docs/research/a.md'), 'docs/research/a.md');
   assert.equal(parseReportLocation('完成條件：把報告寫到 /a/b.md'), null);
-  assert.equal(parseReportLocation('報告位置：<路徑>'), null);
+  assert.equal(parseReportLocation('報告位置：'), null);
+});
+
+test('classifyReportLocation：五種結果（#629）', () => {
+  assert.equal(classifyReportLocation('docs/research/a.md'), 'ok');
+  assert.equal(classifyReportLocation('docs/research/x/y.md'), 'ok');
+  assert.equal(classifyReportLocation('/a/b.md'), 'absolute');
+  assert.equal(classifyReportLocation('~/a.md'), 'home');
+  assert.equal(classifyReportLocation('<路徑>'), 'placeholder');
+  assert.equal(classifyReportLocation('docs/research/'), 'other-folder');
+  assert.equal(classifyReportLocation('docs/research/../a.md'), 'other-folder');
+  assert.equal(classifyReportLocation('docs/other/a.md'), 'other-folder');
+  assert.equal(classifyReportLocation('report.md'), 'other-folder');
 });
 
 test('派工指令範本含「問題寫在回報裡送回主控」與報告位置', () => {
@@ -186,6 +215,36 @@ test('派工指令範本含「問題寫在回報裡送回主控」與報告位�
   assert.ok(text.includes('報告位置'));
   assert.ok(text.includes('主對話'));
 });
+
+test('派工指令範本：報告位置寫 docs/research/ 的相對路徑，不提共用筆記；handoff 只能由使用者啟動（#629）', () => {
+  const text = fs.readFileSync(TEMPLATE, 'utf8');
+  assert.ok(text.includes('docs/research/'));
+  assert.ok(!text.includes('共用筆記'));
+  assert.ok(text.includes('`handoff` 只能由使用者啟動'));
+  assert.ok(!text.includes('交接必須留在主對話'));
+  const mainLine = text.split('\n').find((l) => l.includes('必須留在主對話'));
+  assert.ok(mainLine && !mainLine.includes('handoff'), '留在主對話的那一行不再列 handoff');
+});
+
+test('對照表的 handoff：啟動者是使用者，產出位置是系統的暫存目錄，情境是 Matt 的四種情況（#629）', () => {
+  const e = loadMap().skills.find((x) => x.name === 'handoff');
+  assert.equal(e.startedBy, '使用者');
+  assert.equal(e.outputLocation, '系統的暫存目錄');
+  for (const s of ['換工具', '換目錄或換 repo', '交給同事', '做到一半分出旁支']) assert.ok(e.scenario.includes(s), s);
+  for (const other of loadMap().skills.filter((x) => x.name !== 'handoff')) {
+    assert.equal(other.startedBy, undefined, `${other.name} 不該有 startedBy`);
+  }
+});
+
+for (const enforce of [true, false]) {
+  test(`enforce=${enforce}：派工指名 handoff 被擋下，訊息寫「只能由使用者啟動」（#629）`, () => {
+    const src = makeSources();
+    const { result } = dispatchFrom(src, 'controller', prompt('handoff'), withEnforce(enforce));
+    assert.equal(result.action, enforce ? 'block' : 'warn');
+    assert.equal(result.reason, 'main-conversation-only');
+    assert.match(result.message, /只能由使用者啟動/);
+  });
+}
 
 test('CLI：寫入決策紀錄時含派工來源，且結束碼符合 enforce', () => {
   for (const enforce of [true, false]) {
