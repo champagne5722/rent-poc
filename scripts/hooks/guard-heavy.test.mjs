@@ -67,9 +67,9 @@ const ALLOWED = [
   'bash scripts/heavy.sh t npx tsc --noEmit',
   'scripts/heavy.sh smoke scripts/smoke/run-smoke.sh 3192 smoke.mjs',
   // 過渡期：repo 外的排程腳本
-  '/Users/someone/rent-poc-notes/scripts/heavy.sh t-1 npx vitest run src/lib',
-  'zsh /Users/someone/rent-poc-notes/scripts/verify.sh /wt branch --no-main',
-  '/Users/someone/rent-poc-notes/scripts/verify.sh /wt branch',
+  '/Users/someone/tools/scripts/heavy.sh t-1 npx vitest run src/lib',
+  'zsh /Users/someone/tools/scripts/verify.sh /wt branch --no-main',
+  '/Users/someone/tools/scripts/verify.sh /wt branch',
   // npm script
   'npm test',
   'npm test -- src/lib/foo.test.ts',
