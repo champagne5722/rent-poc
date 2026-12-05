@@ -81,6 +81,10 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 設計、起草規格或畫架構圖與流程圖前，先讀 `docs/design-atlas/README.md`：目錄列出定案的圖與依據的決定，新設計不得和它們衝突。草案圖與不放圖冊的定案的圖的位置，也寫在那份說明檔。
 
+### 證明登記表
+
+向使用者說「做完」、交接，或要新增、更新、查找證明（專案進度、設計圖、demo、出錯紀錄、查核報告）時，讀 `docs/agents/proof-registry.md`：每種證明的成品位置與更新步驟位置都在表裡。改進度表與儀表板的步驟在 `docs/agents/pm-dashboard.md`。登記表由使用者核准才能改。
+
 ### DottedSign API 文件
 
 查點點簽 API 規格一律用 `dottedsign-api` MCP server（已設定在 `.mcp.json`）：先 `search-endpoints` 或 `list-endpoints` 找目標，再用 `get-endpoint` 取得完整定義。不要憑記憶或舊文件寫 API 呼叫。`execute-request` 只用來查文件範例，不要帶真實 token 呼叫正式 API。
