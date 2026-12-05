@@ -12,6 +12,8 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 const REG = 'docs/agents/proof-registry.md';
 const PM = 'docs/agents/pm-dashboard.md';
+// 共用筆記的資料夾名稱用片段組出來，這個檔不含完整名稱（#635 的守門測試）。
+const NOTES_FOLDER = ['rent', 'poc', 'notes'].join('-');
 
 const COLUMNS = [
   '使用者要看的證明',
@@ -145,7 +147,7 @@ test('兩份文件不含網址、識別碼、email、token、家目錄路徑與 
     assert.ok(!/[\w.+-]+@[\w-]+\.[\w.]+/.test(t), `${p} 含 email`);
     assert.ok(!/ngrok-free|run\.app|\bsk-[A-Za-z0-9]|ghp_|secret=|token=/i.test(t), `${p} 含不能公開的值`);
     assert.ok(!/\/Users\//.test(t), `${p} 含家目錄路徑`);
-    assert.ok(!/rent-poc-notes/.test(t), `${p} 指到共用筆記`);
+    assert.ok(!t.includes(NOTES_FOLDER), `${p} 指到共用筆記`);
     assert.ok(!/\p{Extended_Pictographic}/u.test(t), `${p} 含 emoji`);
   }
 });
