@@ -34,7 +34,7 @@ function makeFiles() {
 const { home, root, paths } = makeFiles();
 process.env.SKILL_FLOW_ROOT = root;
 
-const REPORT = '報告位置：/Users/x/notes/report.md';
+const REPORT = '報告位置：docs/research/report.md';
 const prompt = (skill, ticket) =>
   [`skill：${skill}`, `SKILL.md：${paths[skill]}`, ticket ? `票號：#${ticket}` : null, '完成條件：回報', ['research', 'deep-research'].includes(skill) ? REPORT : null].filter(Boolean).join('\n');
 const event = (p, extra = {}) => ({ session_id: 's1', hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { description: '工作', prompt: p }, ...extra });

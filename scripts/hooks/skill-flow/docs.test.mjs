@@ -53,18 +53,30 @@ const controllerRule = (re) => {
 };
 const sentences = (line) => line.replace(/^- /, '').split('。').filter((s) => s.trim()).length;
 
-test('主控規則：交接文件寫未合併 PR 的分支、commit 與 CI 狀態（#392）', () => {
-  const rule = controllerRule(/交接文件/);
-  assert.ok(rule, '主控規則缺少交接文件那一條');
-  for (const s of ['未合併', '分支名稱', 'commit', 'CI 狀態']) assert.ok(rule.includes(s), s);
+test('主控規則：每個對話從地圖與票讀起，不再要求讀寫跨對話交接文件（#629）', () => {
+  const rule = controllerRule(/從地圖與票讀起/);
+  assert.ok(rule, '主控規則缺少「每個對話從地圖與票讀起」');
+  assert.ok(rule.includes('每個對話'));
+  assert.ok(sentences(rule) <= 2, '不超過兩句');
+  const section = readme.split('\n## 規則\n')[1]?.split('\n## 詞彙')[0] ?? '';
+  assert.ok(!/交接文件/.test(section), '規則一節不再提交接文件');
+  assert.ok(!/接手時/.test(section), '規則一節不再有接手那一條');
+});
+
+test('主控規則：handoff 只能由使用者下指令啟動（#629）', () => {
+  const rule = controllerRule(/`handoff`/);
+  assert.ok(rule, '主控規則缺少 handoff 那一條');
+  assert.ok(rule.includes('只能由使用者下指令啟動'));
   assert.ok(sentences(rule) <= 2, '不超過兩句');
 });
 
-test('主控規則：接手時先用 gh 讀回 PR 與票的狀態，以 GitHub 為準（#392）', () => {
-  const rule = controllerRule(/接手/);
-  assert.ok(rule, '主控規則缺少接手那一條');
-  for (const s of ['gh', 'PR', '票', 'GitHub 為準']) assert.ok(rule.includes(s), s);
-  assert.ok(sentences(rule) <= 2, '不超過兩句');
+test('說明文件：報告位置的段落寫 repo 的 docs/research/，不再提絕對路徑與共用筆記（#629）', () => {
+  const rule = readme.split('\n').find((l) => l.startsWith('- 調研（對照表標了 `reportRequired`'));
+  assert.ok(rule, '找不到報告位置的段落');
+  assert.ok(rule.includes('docs/research/'));
+  assert.ok(!rule.includes('<絕對路徑>'));
+  assert.ok(!rule.includes('共用筆記'));
+  for (const kind of ['絕對路徑', '家目錄', '其他資料夾', '佔位']) assert.ok(rule.includes(kind), kind);
 });
 
 test('說明文件用詞：不用禁止詞，不含家目錄路徑與 emoji', () => {
