@@ -30,7 +30,7 @@
 - 跨線：MIL-78、MIL-64 已留言告知。F 線 MIL-94 的 7 項介面需求對應的票號已送 F 線主控。`currentOwnerSession()` 由 MIL-103 實作，介面換字 MIL-122 只動 `AppShell` 內容與標籤對照表，不碰 `OwnerShell` 與 `shellFor`。
 - 待法務確認的 4 項已補進 MIL-62 第 11 到 14 題。真實寄信服務的選定是上線閘門，由使用者 pilot 前決定。
 - seam 名稱以 ADR-0021 的 `practiceRegistry` 為準，本文上方的 `practitionerDirectory` 是舊名。
-- 採用的決定清單在共用筆記 `line-c-spec-handover.md`。
+- 採用的決定見上方的 spec、ADR 與 GLOSSARY 新增項目。
 
 ## 下一步
 

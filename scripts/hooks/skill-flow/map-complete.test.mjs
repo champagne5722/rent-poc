@@ -275,7 +275,7 @@ test('triggers 保守：一般派工與常見路徑不會誤判，列出的每�
   const home = os.homedir();
   const ordinary = [
     '查 #302 的內容並回報',
-    '讀 rent-poc-notes/top-controller-handoff.md 然後接手',
+    '讀 docs/handover/line-c.md 然後接手',
     '修正 src/app/cases/page.tsx 的型別錯誤，跑 npm test',
     '查 research/foo 分支的 diff',
     '用 vitest 補 contract 的測試，接著合併 PR',

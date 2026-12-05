@@ -437,7 +437,7 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 ```
 
 - 預設讀主要工作目錄與其下各 worktree 的 `.claude/skill-flow-loads/`。
-- `--dir` 可重複，加讀其他資料夾，例如封存在 repo 外的筆記資料夾。每個資料夾本身與往下三層內的判斷紀錄都會讀。同一個檔案從多個路徑讀到只算一次。
+- `--dir` 可重複，加讀其他資料夾，例如封存在 repo 外的資料夾。每個資料夾本身與往下三層內的判斷紀錄都會讀。同一個檔案從多個路徑讀到只算一次。
 - `--since` 與 `--until` 用 `ts` 的日期限定範圍，含頭含尾。範圍外的筆數另外列出。
 - 輸出分兩部分：各閘門（`dispatch`、`artifact`、`checkpoint`、`commit-gate`）的次數，以及依原因代碼、來源、代理類型分組的次數。每組有四種次數：`block` 擋下、`warn` 開關關閉時本會擋下而只記錄、`allow` 放行、`note` 放行並留註記。
 - 來源是 `controller`、`worker`、`subagent` 或 `unknown`。派工紀錄直接有來源，產出物紀錄取自 `role`，其餘紀錄有 `agent_id` 時算 `subagent`，否則是 `unknown`。

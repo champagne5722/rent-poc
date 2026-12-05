@@ -1,7 +1,7 @@
 // 閘門統計指令（#390）：各閘門擋下與放行的次數，依原因代碼、來源、代理類型分組。
 // 用法：node scripts/hooks/skill-flow/gate-stats.mjs [--dir <資料夾>]... [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
 // 預設讀主要工作目錄與各 worktree 的 .claude/skill-flow-loads/ 裡的 <session_id>.decisions.jsonl。
-// --dir 可重複，加讀其他資料夾（例如封存在 repo 外的筆記資料夾）。資料夾本身與往下三層內的判斷紀錄都會讀。
+// --dir 可重複，加讀其他資料夾（例如封存在 repo 外的資料夾）。資料夾本身與往下三層內的判斷紀錄都會讀。
 // 輸出只含閘門、原因代碼、來源、代理類型與次數，不含提示內容與個資。
 // 壞掉或格式不符的行略過並計數，指令不中斷，結束碼一律是 0。
 import fs from 'node:fs';
