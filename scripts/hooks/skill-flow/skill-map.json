@@ -483,7 +483,10 @@
     {
       "name": "圖的來源檔",
       "globs": [
-        "docs/manual/assets/diagrams/*.html"
+        "docs/manual/assets/diagrams/*.html",
+        "docs/design-atlas/**",
+        "docs/diagrams/drafts/**/*.html",
+        "docs/diagrams/decided/**/*.html"
       ],
       "owner": "diagram-design"
     },
@@ -492,7 +495,13 @@
       "globs": [
         "docs/manual/assets/diagrams/*.svg",
         "docs/manual/assets/diagrams/*.png",
-        "docs/manual/assets/diagrams/*.pdf"
+        "docs/manual/assets/diagrams/*.pdf",
+        "docs/diagrams/drafts/**/*.svg",
+        "docs/diagrams/drafts/**/*.png",
+        "docs/diagrams/drafts/**/*.pdf",
+        "docs/diagrams/decided/**/*.svg",
+        "docs/diagrams/decided/**/*.png",
+        "docs/diagrams/decided/**/*.pdf"
       ],
       "owner": "diagram-design"
     },

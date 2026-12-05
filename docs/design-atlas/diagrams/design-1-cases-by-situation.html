@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>每個案件各自獨立，只有先後</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #f7f8f8; color: #232529; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
+    .frame { max-width: 1440px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 1440px; height: auto; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="diagram-container">
+<svg viewBox="0 0 1440 960" width="1440" height="960" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="design-1-cases-by-situation-title design-1-cases-by-situation-desc">
+<title id="design-1-cases-by-situation-title">每個案件各自獨立，只有先後</title>
+<desc id="design-1-cases-by-situation-desc">一個物件有五種出租方式。每列是一種方式，列出屋主陳太太、她與 A 公司之間的案件、和承租人小林之間的案件。箭頭只表示前提：左邊的案件要先有。</desc>
+<defs><marker id="design-1-cases-by-situation-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5d606b"/></marker></defs>
+<rect width="100%" height="100%" fill="#f7f8f8"/>
+<line x1="48" y1="152" x2="1392" y2="152" stroke="#d0d3d8" stroke-width="1"/>
+<line x1="48" y1="284" x2="1392" y2="284" stroke="#d0d3d8" stroke-width="1"/>
+<line x1="48" y1="404" x2="1392" y2="404" stroke="#d0d3d8" stroke-width="1"/>
+<line x1="48" y1="524" x2="1392" y2="524" stroke="#d0d3d8" stroke-width="1"/>
+<line x1="48" y1="744" x2="1392" y2="744" stroke="#d0d3d8" stroke-width="1"/>
+<path d="M352 224 H1000" fill="none" stroke="#5d606b" stroke-width="1.2"/>
+<path d="M352 344 H440" fill="none" stroke="#5d606b" stroke-width="1.2"/>
+<path d="M780 344 H1000" fill="none" stroke="#5d606b" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#design-1-cases-by-situation-arrow)"/>
+<path d="M352 464 H440" fill="none" stroke="#5d606b" stroke-width="1.2"/>
+<path d="M780 464 H1000" fill="none" stroke="#5d606b" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#design-1-cases-by-situation-arrow)"/>
+<path d="M352 804 H440" fill="none" stroke="#5d606b" stroke-width="1.2"/>
+<path d="M780 804 H1000" fill="none" stroke="#5d606b" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#design-1-cases-by-situation-arrow)"/>
+<path d="M352 620 H392 Q400 620 400 612 V592 Q400 584 408 584 H440" fill="none" stroke="#5d606b" stroke-width="1.2"/>
+<path d="M352 652 H392 Q400 652 400 660 V676 Q400 684 408 684 H440" fill="none" stroke="#5d606b" stroke-width="1.2"/>
+<path d="M780 584 H812 Q820 584 820 592 V612 Q820 620 828 620 H1000" fill="none" stroke="#5d606b" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#design-1-cases-by-situation-arrow)"/>
+<path d="M780 684 H812 Q820 684 820 676 V660 Q820 652 828 652 H1000" fill="none" stroke="#5d606b" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#design-1-cases-by-situation-arrow)"/>
+<line x1="48" y1="880" x2="1392" y2="880" stroke="#d0d3d8" stroke-width="1"/>
+<line x1="48" y1="918" x2="128" y2="918" stroke="#5d606b" stroke-width="1.2"/>
+<path d="M520 918 H600" stroke="#5d606b" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#design-1-cases-by-situation-arrow)"/>
+<rect x="858.0" y="308" width="64" height="24" rx="2" fill="#f7f8f8"/>
+<text x="890" y="326" fill="#6b6f7a" font-size="16" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">要先有</text>
+<rect x="858.0" y="428" width="64" height="24" rx="2" fill="#f7f8f8"/>
+<text x="890" y="446" fill="#6b6f7a" font-size="16" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">要先有</text>
+<rect x="858.0" y="768" width="64" height="24" rx="2" fill="#f7f8f8"/>
+<text x="890" y="786" fill="#6b6f7a" font-size="16" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">要先有</text>
+<rect x="852.0" y="592" width="120" height="24" rx="2" fill="#f7f8f8"/>
+<text x="912" y="610" fill="#6b6f7a" font-size="16" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">居間時要先有</text>
+<rect x="880.0" y="660" width="64" height="24" rx="2" fill="#f7f8f8"/>
+<text x="912" y="678" fill="#6b6f7a" font-size="16" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">要先有</text>
+<text x="48" y="56" fill="#232529" font-size="34" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">每個案件各自獨立，只有先後</text>
+<text x="48" y="92" fill="#5d606b" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">一個物件，五種出租方式；箭頭只表示前提，左邊的案件要先生效</text>
+<text x="292.0" y="136" fill="#6b6f7a" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">屋主</text>
+<text x="610.0" y="136" fill="#6b6f7a" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">屋主與 A 公司之間</text>
+<text x="1196.0" y="136" fill="#6b6f7a" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">承租人小林這一段</text>
+<text x="48" y="232" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">屋主自己出租</text>
+<rect x="232" y="196" width="120" height="56" rx="6" fill="#f7f8f8"/>
+<rect x="232" y="196" width="120" height="56" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="292.0" y="231.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">陳太太</text>
+<text x="48" y="352" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">純代租</text>
+<rect x="232" y="316" width="120" height="56" rx="6" fill="#f7f8f8"/>
+<rect x="232" y="316" width="120" height="56" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="292.0" y="351.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">陳太太</text>
+<text x="48" y="472" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">純代管</text>
+<rect x="232" y="436" width="120" height="56" rx="6" fill="#f7f8f8"/>
+<rect x="232" y="436" width="120" height="56" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="292.0" y="471.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">陳太太</text>
+<text x="48" y="644" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">代租代管</text>
+<rect x="232" y="608" width="120" height="56" rx="6" fill="#f7f8f8"/>
+<rect x="232" y="608" width="120" height="56" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="292.0" y="643.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">陳太太</text>
+<text x="48" y="812" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">包租包管</text>
+<rect x="232" y="776" width="120" height="56" rx="6" fill="#f7f8f8"/>
+<rect x="232" y="776" width="120" height="56" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="292.0" y="811.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">陳太太</text>
+<rect x="1000" y="184" width="392" height="80" rx="6" fill="#f7f8f8"/>
+<rect x="1000" y="184" width="392" height="80" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="1196.0" y="218.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">租賃案件</text>
+<text x="1196.0" y="246.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">住宅租賃契約書</text>
+<rect x="440" y="304" width="340" height="80" rx="6" fill="#f7f8f8"/>
+<rect x="440" y="304" width="340" height="80" rx="6" fill="#5c68ce" stroke="#5c68ce" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="610.0" y="338.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">委託租賃案件</text>
+<text x="610.0" y="366.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">房屋委託租賃契約書</text>
+<rect x="1000" y="304" width="392" height="80" rx="6" fill="#f7f8f8"/>
+<rect x="1000" y="304" width="392" height="80" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="1196.0" y="338.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">租賃案件</text>
+<text x="1196.0" y="366.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">住宅租賃契約書</text>
+<rect x="440" y="424" width="340" height="80" rx="6" fill="#f7f8f8"/>
+<rect x="440" y="424" width="340" height="80" rx="6" fill="#5c68ce" stroke="#5c68ce" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="610.0" y="458.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">委託管理案件</text>
+<text x="610.0" y="486.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">租賃住宅委託管理契約書</text>
+<rect x="1000" y="424" width="392" height="80" rx="6" fill="#f7f8f8"/>
+<rect x="1000" y="424" width="392" height="80" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="1196.0" y="458.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">租賃案件</text>
+<text x="1196.0" y="486.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">住宅租賃契約書</text>
+<rect x="440" y="764" width="340" height="80" rx="6" fill="#f7f8f8"/>
+<rect x="440" y="764" width="340" height="80" rx="6" fill="#5c68ce" stroke="#5c68ce" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="610.0" y="798.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">包租案件</text>
+<text x="610.0" y="826.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">住宅包租契約書</text>
+<rect x="1000" y="764" width="392" height="80" rx="6" fill="#f7f8f8"/>
+<rect x="1000" y="764" width="392" height="80" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="1196.0" y="798.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">轉租案件</text>
+<text x="1196.0" y="826.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">住宅轉租契約書</text>
+<rect x="440" y="544" width="340" height="80" rx="6" fill="#f7f8f8"/>
+<rect x="440" y="544" width="340" height="80" rx="6" fill="#5c68ce" stroke="#5c68ce" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="610.0" y="578.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">委託租賃案件</text>
+<text x="610.0" y="606.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">房屋委託租賃契約書</text>
+<rect x="440" y="644" width="340" height="80" rx="6" fill="#f7f8f8"/>
+<rect x="440" y="644" width="340" height="80" rx="6" fill="#5c68ce" stroke="#5c68ce" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="610.0" y="678.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">委託管理案件</text>
+<text x="610.0" y="706.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">租賃住宅委託管理契約書</text>
+<rect x="1000" y="596" width="392" height="80" rx="6" fill="#f7f8f8"/>
+<rect x="1000" y="596" width="392" height="80" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="1196.0" y="630.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">租賃案件</text>
+<text x="1196.0" y="658.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">住宅租賃契約書</text>
+<text x="144" y="924" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">從屋主連到她簽的案件</text>
+<text x="616" y="924" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">前提：左邊的案件要先有</text>
+</svg>
+    </div>
+  </div>
+</body>
+</html>

@@ -77,6 +77,10 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 畫或修改操作手冊（`docs/manual/`）的圖前，先讀 `docs/agents/manual-diagrams.md`：用 `diagram-design` skill 畫，套用品牌設定檔 `rent-cloud-admin`，匯出 GitBook 用的 SVG。
 
+### 設計圖冊
+
+設計、起草規格或畫架構圖與流程圖前，先讀 `docs/design-atlas/README.md`：目錄列出定案的圖與依據的決定，新設計不得和它們衝突。草案圖與不放圖冊的定案的圖的位置，也寫在那份說明檔。
+
 ### DottedSign API 文件
 
 查點點簽 API 規格一律用 `dottedsign-api` MCP server（已設定在 `.mcp.json`）：先 `search-endpoints` 或 `list-endpoints` 找目標，再用 `get-endpoint` 取得完整定義。不要憑記憶或舊文件寫 API 呼叫。`execute-request` 只用來查文件範例，不要帶真實 token 呼叫正式 API。

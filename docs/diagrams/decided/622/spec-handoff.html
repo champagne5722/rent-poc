@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>這張地圖的決定怎麼交給規格</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #f7f8f8; color: #232529; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
+    .frame { max-width: 1440px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 1440px; height: auto; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="diagram-container">
+<svg viewBox="0 0 1440 1508" width="1440" height="1508" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="spec-handoff-title spec-handoff-desc">
+<title id="spec-handoff-title">這張地圖的決定怎麼交給規格</title>
+<desc id="spec-handoff-desc">分兩份規格先後交付，第 2 份在第 1 份的自動記憶關掉之後才開；每份規格走五個步驟；另有兩項不在範圍內。</desc>
+<defs><marker id="spec-handoff-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5d606b"/></marker><marker id="spec-handoff-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2f7a6d"/></marker></defs>
+<rect width="100%" height="100%" fill="#f7f8f8"/>
+<text x="48" y="56" fill="#232529" font-size="34" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">這張地圖的決定怎麼交給規格</text>
+<text x="48" y="92" fill="#5d606b" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">定案 2026-12-06。不放圖冊，之後不更新。</text>
+<rect x="1176" y="28" width="216" height="40" rx="6" fill="#f7f8f8" stroke="#5d606b" stroke-width="1.2" stroke-dasharray="5,4"/>
+<text x="1284" y="55" fill="#5d606b" font-size="18" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">定案 2026-12-06</text>
+<text x="48" y="132" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">輸入的形式</text>
+<rect x="48" y="152" width="1344" height="108" rx="6" fill="#f7f8f8"/>
+<rect x="48" y="152" width="1344" height="108" rx="6" fill="#ffffff" stroke="#5d606b" stroke-width="1.2"/>
+<text x="72" y="192" fill="#232529" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">不另寫彙整文件。寫規格的對話直接讀各票的定案留言。</text>
+<text x="72" y="232" fill="#232529" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">回顧裡還沒決定的 12 項，我列成一張表，你回「都照建議」：11 項做，1 項另開票。</text>
+<line x1="48" y1="296" x2="1392" y2="296" stroke="#d0d3d8" stroke-width="1"/>
+<text x="48" y="342" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">分成兩份規格，先後固定</text>
+<rect x="48" y="362" width="548" height="626" rx="6" fill="#f7f8f8"/>
+<rect x="48" y="362" width="548" height="626" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="72" y="400" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">第 1 份：搬移與停用</text>
+<text x="72" y="432" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">先寫先做。不寫檢查程式。</text>
+<circle cx="84" cy="477" r="5" fill="#2f7a6d"/>
+<text x="112" y="486" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">最前面：環境事實搬進 repo。證明登記表寫出成品在哪裡、</text>
+<text x="112" y="514" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">怎麼更新。關掉自動記憶。</text>
+<circle cx="84" cy="547" r="5" fill="#2f7a6d"/>
+<text x="112" y="556" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">調研報告只搬被 repo 引用的與這張地圖自己的，搬之前</text>
+<text x="112" y="584" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">檢查有沒有密碼與個資。</text>
+<circle cx="84" cy="617" r="5" fill="#2f7a6d"/>
+<text x="112" y="626" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">圖的來源檔、圖冊與進度表的說明檔搬進 repo。D-07 到 </text>
+<text x="112" y="654" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">D-10 搬的時候重畫。草案圖定一個固定位置。</text>
+<circle cx="84" cy="687" r="5" fill="#2f7a6d"/>
+<text x="112" y="696" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">只寫在「在途」與「已結束」分頁的內容，搬到票與地圖。</text>
+<text x="112" y="724" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">只寫在交接文件的內容，搬到票。</text>
+<circle cx="84" cy="757" r="5" fill="#2f7a6d"/>
+<text x="112" y="766" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">repo 裡指到共用筆記的地方全部改掉，含派工範本與派工</text>
+<text x="112" y="794" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">閘門的報告位置。對照表的 handoff 改成由你啟動，產出</text>
+<text x="112" y="822" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">放暫存目錄。圖冊規則加一條：草案不放圖冊。</text>
+<circle cx="84" cy="855" r="5" fill="#2f7a6d"/>
+<text x="112" y="864" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">搬完之後停用：共用筆記、「在途」與「已結束」分頁、</text>
+<text x="112" y="892" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">跨對話的交接文件。</text>
+<circle cx="84" cy="925" r="5" fill="#2f7a6d"/>
+<text x="112" y="934" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">最後：搬移完成後我交一張統計，你說「刪」，我才刪共</text>
+<text x="112" y="962" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">用筆記、兩個分頁與舊的記憶檔。</text>
+<rect x="844" y="362" width="548" height="626" rx="6" fill="#f7f8f8"/>
+<rect x="844" y="362" width="548" height="626" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="868" y="400" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">第 2 份：檢查程式</text>
+<text x="868" y="432" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">十三項檢查，加上回顧補進來的項目。</text>
+<circle cx="880" cy="477" r="5" fill="#2f7a6d"/>
+<text x="908" y="486" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">第一段：補三類結構上的洞。圖有沒有進圖冊的檢查排在</text>
+<text x="908" y="514" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">這一段。</text>
+<circle cx="880" cy="547" r="5" fill="#2f7a6d"/>
+<text x="908" y="556" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">第二段：補證明的同步，含決定查核。</text>
+<circle cx="880" cy="589" r="5" fill="#2f7a6d"/>
+<text x="908" y="598" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">回顧補進來的檢查：引用前有沒有讀過原檔全文；提案與</text>
+<text x="908" y="626" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">定案留言有沒有「依據」；對話的指令有沒有放錯到終端</text>
+<text x="908" y="654" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">機區塊；草案圖的全文或來源檔路徑有沒有在票上。</text>
+<circle cx="880" cy="687" r="5" fill="#2f7a6d"/>
+<text x="908" y="696" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">修正兩個擋錯：圖的路徑誤報；「回顧」的檢查。</text>
+<circle cx="880" cy="729" r="5" fill="#2f7a6d"/>
+<text x="908" y="738" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">15 萬上限的檢查，只在階段的邊界提示。算總量或訊息量，</text>
+<text x="908" y="766" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">量過再定。</text>
+<circle cx="880" cy="799" r="5" fill="#2f7a6d"/>
+<text x="908" y="808" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">決定查核做成專用的子代理，先量花費。排在第二段。</text>
+<circle cx="880" cy="841" r="5" fill="#2f7a6d"/>
+<text x="908" y="850" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">詞彙寫進 skill-flow 的說明。證明登記表的第四列與第</text>
+<text x="908" y="878" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">五列補齊。</text>
+<circle cx="880" cy="911" r="5" fill="#2f7a6d"/>
+<text x="908" y="920" fill="#232529" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">檢查做好後，刪掉地圖 Notes 的五條暫時提醒。</text>
+<text x="720" y="603" fill="#2f7a6d" font-size="17" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">自動記憶關掉之後，</text>
+<text x="720" y="627" fill="#2f7a6d" font-size="17" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">才開第 2 份的對話。</text>
+<text x="720" y="651" fill="#2f7a6d" font-size="17" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">不用等你說「刪」。</text>
+<path d="M608 675 H832" fill="none" stroke="#2f7a6d" stroke-width="2" marker-end="url(#spec-handoff-arrow-accent)"/>
+<line x1="48" y1="1024" x2="1392" y2="1024" stroke="#d0d3d8" stroke-width="1"/>
+<text x="48" y="1070" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">每一份規格怎麼做</text>
+<rect x="48" y="1090" width="232" height="132" rx="6" fill="#f7f8f8"/>
+<rect x="48" y="1090" width="232" height="132" rx="6" fill="#ffffff" stroke="#5d606b" stroke-width="1.2"/>
+<circle cx="80" cy="1124" r="12" fill="#2f7a6d"/>
+<text x="80" y="1130" fill="#ffffff" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">1</text>
+<text x="68" y="1170" fill="#232529" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">你開一個新對話，</text>
+<text x="68" y="1198" fill="#232529" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">下指令。</text>
+<path d="M286 1156 H320" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#spec-handoff-arrow)"/>
+<rect x="326" y="1090" width="232" height="132" rx="6" fill="#f7f8f8"/>
+<rect x="326" y="1090" width="232" height="132" rx="6" fill="#ffffff" stroke="#5d606b" stroke-width="1.2"/>
+<circle cx="358" cy="1124" r="12" fill="#2f7a6d"/>
+<text x="358" y="1130" fill="#ffffff" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">2</text>
+<text x="346" y="1170" fill="#232529" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">那個對話從地圖與票的</text>
+<text x="346" y="1198" fill="#232529" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">定案讀起，寫規格。</text>
+<path d="M564 1156 H598" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#spec-handoff-arrow)"/>
+<rect x="604" y="1090" width="232" height="132" rx="6" fill="#f7f8f8"/>
+<rect x="604" y="1090" width="232" height="132" rx="6" fill="#ffffff" stroke="#5d606b" stroke-width="1.2"/>
+<circle cx="636" cy="1124" r="12" fill="#2f7a6d"/>
+<text x="636" y="1130" fill="#ffffff" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">3</text>
+<text x="624" y="1170" fill="#232529" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">決定查核：另一個代理</text>
+<text x="624" y="1198" fill="#232529" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">對照你的決定查一遍。</text>
+<path d="M842 1156 H876" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#spec-handoff-arrow)"/>
+<rect x="882" y="1090" width="232" height="132" rx="6" fill="#f7f8f8"/>
+<rect x="882" y="1090" width="232" height="132" rx="6" fill="#ffffff" stroke="#5d606b" stroke-width="1.2"/>
+<circle cx="914" cy="1124" r="12" fill="#2f7a6d"/>
+<text x="914" y="1130" fill="#ffffff" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">4</text>
+<text x="902" y="1170" fill="#232529" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">規格與查核報告交給你</text>
+<text x="902" y="1198" fill="#232529" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">確認。</text>
+<path d="M1120 1156 H1154" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#spec-handoff-arrow)"/>
+<rect x="1160" y="1090" width="232" height="132" rx="6" fill="#f7f8f8"/>
+<rect x="1160" y="1090" width="232" height="132" rx="6" fill="#ffffff" stroke="#5d606b" stroke-width="1.2"/>
+<circle cx="1192" cy="1124" r="12" fill="#2f7a6d"/>
+<text x="1192" y="1130" fill="#ffffff" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">5</text>
+<text x="1180" y="1170" fill="#232529" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">拆票，你核准。</text>
+<text x="48" y="1258" fill="#5d606b" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">「skill 機制線」指做第 2 份規格與它的票的那些對話，不是固定的一個對話。</text>
+<line x1="48" y1="1294" x2="1392" y2="1294" stroke="#d0d3d8" stroke-width="1"/>
+<text x="48" y="1340" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">這兩份都不含</text>
+<rect x="48" y="1360" width="432" height="100" rx="6" fill="#f7f8f8"/>
+<rect x="48" y="1360" width="432" height="100" rx="6" fill="none" stroke="#9a9da6" stroke-width="1.4" stroke-dasharray="6,5"/>
+<text x="72" y="1396" fill="#5d606b" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">AGENTS.md 減少指示，只留索引與說明。另</text>
+<text x="72" y="1424" fill="#5d606b" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">開一張票記下方向。</text>
+<rect x="504" y="1360" width="432" height="100" rx="6" fill="#f7f8f8"/>
+<rect x="504" y="1360" width="432" height="100" rx="6" fill="none" stroke="#9a9da6" stroke-width="1.4" stroke-dasharray="6,5"/>
+<text x="528" y="1396" fill="#5d606b" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">個別 skill 的 127 個步驟。不預先做，等出</text>
+<text x="528" y="1424" fill="#5d606b" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">錯才逐條加。</text>
+<rect x="960" y="1360" width="432" height="100" rx="6" fill="#f7f8f8"/>
+<rect x="960" y="1360" width="432" height="100" rx="6" fill="none" stroke="#9a9da6" stroke-width="1.4" stroke-dasharray="6,5"/>
+<text x="984" y="1396" fill="#5d606b" font-size="19" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">補定案簿的差異。它屬於另一張地圖。</text>
+</svg>
+    </div>
+  </div>
+</body>
+</html>
