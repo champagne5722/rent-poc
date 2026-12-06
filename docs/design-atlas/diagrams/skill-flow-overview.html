@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>skill-flow 圖解</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f7f8f8;
+      --color-ink:     #232529;
+      --color-muted:   #5d606b;
+      --color-accent:  #5c68ce;
+      --font-sans:     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1320px; width: 100%; }
+    /* SVG 維持可讀的寬度（min-width 等於 viewBox 寬度）。窄螢幕只捲動這個容器。 */
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-sans);
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-sans);
+      font-size: 1.75rem;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; height: auto; min-width: 1320px; display: block; }
+    svg text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
+    /* 列印時沒有捲軸，讓圖縮小到紙張內。這條規則必須放在 svg 規則後面。 */
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">給不熟的人看 · skill-flow</p>
+    <h1>skill-flow：照對照表做事，沒照做就被擋下</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1320 772" width="1320" height="772" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="skill-flow-overview-title skill-flow-overview-desc">
+        <title id="skill-flow-overview-title">skill-flow：照對照表做事，沒照做就被擋下</title>
+        <desc id="skill-flow-overview-desc">三種角色透過對照表選 skill 並派工。一件工作依序碰到開場檢查、選 skill、派工閘門、載入紀錄、動手前檢查、完成檢查、關票與合併，每一關是擋下、只記錄、只警告或只是規則。被擋下時照四步處理，總開關 enforce 目前是 true。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5d606b"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f7f8f8"/>
+
+        <!-- 箭頭：先畫箭頭，再畫節點 -->
+        <line x1="360" y1="88" x2="500" y2="88" stroke="#5d606b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="408" y="66" width="44" height="16" rx="2" fill="#f7f8f8"/>
+        <text x="430" y="78" fill="#6b6f7a" font-size="12" font-weight="500" text-anchor="middle">新需求</text>
+        <line x1="500" y1="112" x2="360" y2="112" stroke="#5d606b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="414" y="118" width="32" height="16" rx="2" fill="#f7f8f8"/>
+        <text x="430" y="130" fill="#6b6f7a" font-size="12" font-weight="500" text-anchor="middle">回報</text>
+        <line x1="820" y1="88" x2="960" y2="88" stroke="#5d606b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="874" y="66" width="32" height="16" rx="2" fill="#f7f8f8"/>
+        <text x="890" y="78" fill="#6b6f7a" font-size="12" font-weight="500" text-anchor="middle">派工</text>
+        <line x1="960" y1="112" x2="820" y2="112" stroke="#5d606b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="862" y="118" width="56" height="16" rx="2" fill="#f7f8f8"/>
+        <text x="890" y="130" fill="#6b6f7a" font-size="12" font-weight="500" text-anchor="middle">回報完成</text>
+        <line x1="200" y1="306" x2="220" y2="306" stroke="#5d606b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="380" y1="306" x2="400" y2="306" stroke="#5d606b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="560" y1="306" x2="580" y2="306" stroke="#5d606b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="740" y1="306" x2="760" y2="306" stroke="#5d606b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="920" y1="306" x2="940" y2="306" stroke="#5d606b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="1100" y1="306" x2="1120" y2="306" stroke="#5d606b" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="40" y="44" fill="#6b6f7a" font-size="12" font-weight="500" text-anchor="start">三種角色</text>
+        <text x="40" y="188" fill="#6b6f7a" font-size="12" font-weight="500" text-anchor="start">一件工作碰到的關卡</text>
+        <text x="40" y="512" fill="#6b6f7a" font-size="12" font-weight="500" text-anchor="start">被擋下時，照這四步做</text>
+        <rect x="40" y="60" width="320" height="80" rx="6" fill="#f7f8f8"/>
+        <rect x="40" y="60" width="320" height="80" rx="6" fill="rgba(35,37,41,0.03)" stroke="rgba(35,37,41,0.30)" stroke-width="1"/>
+        <text x="200" y="88" fill="#232529" font-size="14" font-weight="600" text-anchor="middle">使用者</text>
+        <text x="200" y="110" fill="#5d606b" font-size="12" font-weight="400" text-anchor="middle">回答需求的決定。</text>
+        <text x="200" y="128" fill="#5d606b" font-size="12" font-weight="400" text-anchor="middle">要放行時，自己寫 [skip-flow]。</text>
+        <rect x="500" y="60" width="320" height="80" rx="6" fill="#f7f8f8"/>
+        <rect x="500" y="60" width="320" height="80" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="660" y="88" fill="#232529" font-size="14" font-weight="600" text-anchor="middle">主控</text>
+        <text x="660" y="110" fill="#5d606b" font-size="12" font-weight="400" text-anchor="middle">直接和使用者對話的主對話。</text>
+        <text x="660" y="128" fill="#5d606b" font-size="12" font-weight="400" text-anchor="middle">選 skill、派工、檢查結果。</text>
+        <rect x="960" y="60" width="320" height="80" rx="6" fill="#f7f8f8"/>
+        <rect x="960" y="60" width="320" height="80" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="1120" y="88" fill="#232529" font-size="14" font-weight="600" text-anchor="middle">工人</text>
+        <text x="1120" y="110" fill="#5d606b" font-size="12" font-weight="400" text-anchor="middle">工作對話與子代理的統稱。</text>
+        <text x="1120" y="128" fill="#5d606b" font-size="12" font-weight="400" text-anchor="middle">開工前先讀指定的 SKILL.md。</text>
+        <rect x="40" y="204" width="160" height="204" rx="6" fill="#f7f8f8"/>
+        <rect x="40" y="204" width="160" height="204" rx="6" fill="rgba(93,96,107,0.18)" stroke="#6b6f7a" stroke-width="1"/>
+        <rect x="52" y="216" width="52" height="20" rx="2" fill="none" stroke="#6b6f7a" stroke-width="1"/>
+        <text x="78" y="231" fill="#232529" font-size="12" font-weight="500" text-anchor="middle">只警告</text>
+        <text x="52" y="260" fill="#232529" font-size="14" font-weight="600" text-anchor="start">開場檢查</text>
+        <text x="52" y="284" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">SKILL.md 位置、旗標</text>
+        <text x="52" y="302" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">或專案進度有問題時，警</text>
+        <text x="52" y="320" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">告放進開場內容。主控必</text>
+        <text x="52" y="338" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">須在第一則回覆轉述。壓</text>
+        <text x="52" y="356" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">縮後再查一次。</text>
+        <rect x="220" y="204" width="160" height="204" rx="6" fill="#f7f8f8"/>
+        <rect x="220" y="204" width="160" height="204" rx="6" fill="rgba(35,37,41,0.02)" stroke="rgba(35,37,41,0.40)" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="232" y="216" width="64" height="20" rx="2" fill="none" stroke="rgba(35,37,41,0.40)" stroke-width="1"/>
+        <text x="264" y="231" fill="#232529" font-size="12" font-weight="500" text-anchor="middle">只是規則</text>
+        <text x="232" y="260" fill="#232529" font-size="14" font-weight="600" text-anchor="start">選 skill</text>
+        <text x="232" y="284" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">主控查對照表選 skill。</text>
+        <text x="232" y="302" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">每種產出物只有一個負</text>
+        <text x="232" y="320" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">責的 skill。</text>
+        <rect x="400" y="204" width="160" height="204" rx="6" fill="#f7f8f8"/>
+        <rect x="400" y="204" width="160" height="204" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <rect x="412" y="216" width="40" height="20" rx="2" fill="#232529"/>
+        <text x="432" y="231" fill="#ffffff" font-size="12" font-weight="500" text-anchor="middle">擋下</text>
+        <text x="412" y="260" fill="#232529" font-size="14" font-weight="600" text-anchor="start">派工閘門</text>
+        <text x="412" y="284" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">派工指令沒寫 skill 名</text>
+        <text x="412" y="302" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">稱或 SKILL.md 位置。</text>
+        <rect x="580" y="204" width="160" height="204" rx="6" fill="#f7f8f8"/>
+        <rect x="580" y="204" width="160" height="204" rx="6" fill="rgba(35,37,41,0.05)" stroke="#5d606b" stroke-width="1"/>
+        <rect x="592" y="216" width="52" height="20" rx="2" fill="none" stroke="#5d606b" stroke-width="1"/>
+        <text x="618" y="231" fill="#232529" font-size="12" font-weight="500" text-anchor="middle">只記錄</text>
+        <text x="592" y="260" fill="#232529" font-size="14" font-weight="600" text-anchor="start">載入紀錄</text>
+        <text x="592" y="284" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">工人讀 SKILL.md 或載</text>
+        <text x="592" y="302" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">入 skill 時，程式寫一</text>
+        <text x="592" y="320" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">筆紀錄。</text>
+        <rect x="760" y="204" width="160" height="204" rx="6" fill="#f7f8f8"/>
+        <rect x="760" y="204" width="160" height="204" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <rect x="772" y="216" width="40" height="20" rx="2" fill="#232529"/>
+        <text x="792" y="231" fill="#ffffff" font-size="12" font-weight="500" text-anchor="middle">擋下</text>
+        <text x="772" y="260" fill="#232529" font-size="14" font-weight="600" text-anchor="start">動手前檢查</text>
+        <text x="772" y="284" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">建 issue、送出定案留</text>
+        <text x="772" y="302" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">言、開 PR、commit 受</text>
+        <text x="772" y="320" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">保護的檔案前，必須已載</text>
+        <text x="772" y="338" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">入負責的 skill。</text>
+        <rect x="940" y="204" width="160" height="204" rx="6" fill="#f7f8f8"/>
+        <rect x="940" y="204" width="160" height="204" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <rect x="952" y="216" width="40" height="20" rx="2" fill="#232529"/>
+        <text x="972" y="231" fill="#ffffff" font-size="12" font-weight="500" text-anchor="middle">擋下</text>
+        <text x="952" y="260" fill="#232529" font-size="14" font-weight="600" text-anchor="start">完成檢查</text>
+        <text x="952" y="284" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">工人回報完成時，查產出</text>
+        <text x="952" y="302" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">物。主控結束回合時，查</text>
+        <text x="952" y="320" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">證明。</text>
+        <rect x="1120" y="204" width="160" height="204" rx="6" fill="#f7f8f8"/>
+        <rect x="1120" y="204" width="160" height="204" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <rect x="1132" y="216" width="40" height="20" rx="2" fill="#232529"/>
+        <text x="1152" y="231" fill="#ffffff" font-size="12" font-weight="500" text-anchor="middle">擋下</text>
+        <text x="1132" y="260" fill="#232529" font-size="14" font-weight="600" text-anchor="start">關票與合併</text>
+        <text x="1132" y="284" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">關票前必須載入</text>
+        <text x="1132" y="302" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">wayfinder、</text>
+        <text x="1132" y="320" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">implement、</text>
+        <text x="1132" y="338" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">implement-spec 或</text>
+        <text x="1132" y="356" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">code-review。合併</text>
+        <text x="1132" y="374" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">PR 前，CI 必須全過。</text>
+        <text x="1132" y="392" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">不能直接推送到 dev。</text>
+        <rect x="40" y="424" width="1240" height="56" rx="6" fill="#f7f8f8"/>
+        <rect x="40" y="424" width="1240" height="56" rx="6" fill="rgba(35,37,41,0.05)" stroke="#5d606b" stroke-width="1"/>
+        <text x="56" y="448" fill="#232529" font-size="14" font-weight="600" text-anchor="start">對照表（skill-map.json）</text>
+        <text x="56" y="468" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">情境對應 skill，產出物對應負責的 skill，另有受保護的檔案清單。檢查程式與 CI 每次執行都重讀它。</text>
+        <rect x="40" y="528" width="204" height="160" rx="6" fill="#f7f8f8"/>
+        <rect x="40" y="528" width="204" height="160" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="56" y="556" fill="#5d606b" font-size="14" font-weight="600" text-anchor="start">01</text>
+        <text x="56" y="580" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">照訊息補上缺的項目，再重做同</text>
+        <text x="56" y="598" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">一個操作。</text>
+        <rect x="272" y="528" width="204" height="160" rx="6" fill="#f7f8f8"/>
+        <rect x="272" y="528" width="204" height="160" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="288" y="556" fill="#5d606b" font-size="14" font-weight="600" text-anchor="start">02</text>
+        <text x="288" y="580" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">補不了，或認為擋錯：回報主控，</text>
+        <text x="288" y="598" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">由主控決定是否問使用者。</text>
+        <rect x="504" y="528" width="204" height="160" rx="6" fill="#f7f8f8"/>
+        <rect x="504" y="528" width="204" height="160" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="520" y="556" fill="#5d606b" font-size="14" font-weight="600" text-anchor="start">03</text>
+        <text x="520" y="580" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">使用者確認放行：在自己的提示</text>
+        <text x="520" y="598" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">寫 [skip-flow]，放行下一個</text>
+        <text x="520" y="616" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">被擋下的操作。模型自己寫不算。</text>
+        <rect x="736" y="528" width="204" height="160" rx="6" fill="#f7f8f8"/>
+        <rect x="736" y="528" width="204" height="160" rx="6" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="752" y="556" fill="#5d606b" font-size="14" font-weight="600" text-anchor="start">04</text>
+        <text x="752" y="580" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">完成檢查擋同一個工人、結束回</text>
+        <text x="752" y="598" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">合的檢查擋同一個回合，各最多</text>
+        <text x="752" y="616" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">2 次，之後放行並記錄。</text>
+        <rect x="980" y="528" width="300" height="160" rx="6" fill="#f7f8f8"/>
+        <rect x="980" y="528" width="300" height="160" rx="6" fill="rgba(92,104,206,0.08)" stroke="#5c68ce" stroke-width="1"/>
+        <text x="996" y="556" fill="#232529" font-size="14" font-weight="600" text-anchor="start">總開關 enforce，目前是 true</text>
+        <text x="996" y="582" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">狀態是「擋下」的檢查，會擋下不合規的操作。新</text>
+        <text x="996" y="600" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">的檢查先只記錄。</text>
+        <text x="996" y="618" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">CI 的受保護檔案檢查讓 PR 失敗。</text>
+        <text x="996" y="636" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">改回 false，全部回到只記錄。</text>
+        <text x="996" y="654" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">檢查程式出錯、逾時或查不到 GitHub 時，一律</text>
+        <text x="996" y="672" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">放行並留紀錄。</text>
+        <line x1="40" y1="712" x2="1280" y2="712" stroke="rgba(35,37,41,0.10)" stroke-width="0.8"/>
+        <text x="40" y="744" fill="#6b6f7a" font-size="12" font-weight="500" text-anchor="start">關卡的種類</text>
+        <rect x="168" y="732" width="28" height="16" rx="2" fill="#ffffff" stroke="#232529" stroke-width="1"/>
+        <text x="204" y="744" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">擋下：操作不執行</text>
+        <rect x="332" y="732" width="28" height="16" rx="2" fill="rgba(35,37,41,0.05)" stroke="#5d606b" stroke-width="1"/>
+        <text x="368" y="744" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">只記錄：寫一筆紀錄，不擋</text>
+        <rect x="544" y="732" width="28" height="16" rx="2" fill="rgba(93,96,107,0.18)" stroke="#6b6f7a" stroke-width="1"/>
+        <text x="580" y="744" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">只警告：發出警告，不擋</text>
+        <rect x="744" y="732" width="28" height="16" rx="2" fill="rgba(35,37,41,0.02)" stroke="rgba(35,37,41,0.40)" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="780" y="744" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">只是規則：沒有程式擋下</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

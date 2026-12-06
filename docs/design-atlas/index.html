@@ -41,8 +41,8 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <main>
 <h1>rent-poc 設計圖冊</h1>
 <p class="lead">目前有效的架構圖與流程圖都在這一頁，分成兩類。設計有更新時，同一個編號的圖會直接換成新版，不另外留舊圖。</p>
-<p class="jump"><a href="#req">需求：產品要做什麼（3 張）</a><a href="#flow">工作流程：主控怎麼工作（8 張）</a></p>
-<p class="meta">最後更新：2026-12-06。這一頁只放你確認過、已定案的圖。草案掛在它的決策票上，不放這一頁。</p>
+<p class="jump"><a href="#req">需求：產品要做什麼（3 張）</a><a href="#flow">工作流程：主控怎麼工作（9 張）</a></p>
+<p class="meta">最後更新：2026-12-07。這一頁只放你確認過、已定案的圖。草案掛在它的決策票上，不放這一頁。</p>
 
 <h2>目錄</h2>
 <p class="grp">需求：產品要做什麼</p>
@@ -66,11 +66,13 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <tr><td>D-12</td><td><a href="#d-12">決定查核：規格與設計圖交給你之前，先對照你的決定查一遍</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
 <tr><td>D-14</td><td><a href="#d-14">Matt 的 skill：一件事從想法到上線，走哪些 skill</a></td><td><span class="pill ok">定案 2026-12-06</span></td></tr>
 <tr><td>D-15</td><td><a href="#d-15">你回答需求的決定，地圖之後由我做，兩種情況才停下找你</a></td><td><span class="pill ok">定案 2026-12-06</span></td></tr>
+<tr><td>D-16</td><td><a href="#d-16">skill-flow：照對照表做事，沒照做就被擋下</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
 </tbody>
 </table>
 
 <h2>更新紀錄</h2>
 <ul class="log">
+<li><time>2026-12-07</time>新增 D-16：skill-flow：照對照表做事，沒照做就被擋下。內容有五件事。前三件是三種角色、對照表、一件工作經過的關卡與每一關擋不擋。後兩件是被擋下時的四步，以及總開關 enforce 的現況。你在對話裡確認過（原話：「這張圖加到圖冊中」「都照建議」）。這張圖做過一次決定查核，查核改了 8 處。圖上的「關卡」「動手前檢查」「只警告」「只是規則」只當分類標籤，不是新的術語。</li>
 <li><time>2026-12-06</time>D-11、D-14、D-15 的「15 萬 token」改成「30 萬 token」。你選了「30 萬（建議）」，理由是開新對話光載入就要 10 萬多。其他內容沒有改。</li>
 <li><time>2026-12-06</time>D-07、D-08、D-10 照第二次決定查核的報告改了文字。你同意過（原話：「你就改吧」）。D-07 的新證明列改成由我補齊三樣、你說好才生效，少一樣就不算數；「缺一項」改成「有一項沒過」；「查核報告」列加上兩種不用重查的例外。D-08 拿掉「簽約清單」的例子，只查圖冊的圖。D-10 的出錯紀錄加上「同一類有沒有再發生」。</li>
 <li><time>2026-12-06</time>D-07、D-08、D-10 拿掉「還沒生效」。「出錯紀錄」與「查核報告」兩列已在 #688 生效。D-07 的「出錯紀錄」列填上 #688 生效的內容：從回顧留言與檢查的案例產生，每次回顧留言送出之後更新，有回顧留言對不到任何一筆就算過期。你同意了這次修改（原話：「ok」「第二件圖可以改」）。圖的其他內容沒有改。</li>
@@ -177,6 +179,14 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <header><span class="no">D-15</span><h3>你回答需求的決定，地圖之後由我做，兩種情況才停下找你</h3><span class="pill ok">定案 2026-12-06</span></header>
 <p class="q">回答的問題：誰回答需求的決定、誰做地圖之後的工作、什麼時候停下來找你。</p>
 <img src="img/d-15.png" alt="你回答需求的決定、主控做地圖之後的工作、技術的確認列在證明裡、主控停下的兩種情況、context 接近 30 萬 token 時在階段的邊界換對話" width="1440" height="1480">
+</figure>
+
+<h3 class="sub">skill-flow 的檢查</h3>
+
+<figure id="d-16">
+<header><span class="no">D-16</span><h3>skill-flow：照對照表做事，沒照做就被擋下</h3><span class="pill ok">定案 2026-12-07</span></header>
+<p class="q">回答的問題：一件工作經過哪些關卡，每一關擋不擋，被擋下時怎麼辦。</p>
+<img src="img/d-16.png" alt="三種角色透過對照表選 skill 並派工、一件工作依序碰到的七個關卡與每一關的種類、被擋下時的四步、總開關 enforce 的現況" width="1320" height="773">
 </figure>
 
 </main>
