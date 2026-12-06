@@ -160,18 +160,30 @@ export function hasChecklist(skill) {
 
 /**
  * 從報告找出產出物的 issue 編號。
- * 報告有「產出物：」那一行時，只取那一行。沒有時取全文的 #N 與 issues/N。
- * 回傳去重後的編號，不含 source。
+ * 報告有「產出物：」行時，只取所有這類行，不看全文。沒有這類行時取全文。
+ * 認得 #N、issues/N、pull/N，以及範圍「#A 到 #B」（也接受至、~、～、-、–、—）。
+ * 回傳去重、由小到大排列的編號，不含 source。
  */
 export function extractIssueNumbers(report, source = null) {
   const text = String(report ?? '');
-  const line = text.split('\n').find((l) => /^\s*[-*]?\s*產出物\s*[:：]/.test(l));
-  const scope = line ?? text;
-  const found = new Set();
-  for (const m of scope.matchAll(/(?:#|issues\/|pull\/)(\d+)\b/g)) found.add(Number(m[1]));
-  if (source != null) found.delete(Number(source));
-  return [...found];
+  const lines = text.split('\n').filter((l) => /^\s*[-*]?\s*產出物\s*[:：]/.test(l));
+  const fromScope = (scope) => {
+    const found = new Set();
+    for (const m of scope.matchAll(/(?:#|issues\/|pull\/)(\d+)\b/g)) found.add(Number(m[1]));
+    // 範圍寫法「#659 到 #690」「#659-#690」「#659～690」展開成每個編號。反向或超過 RANGE_MAX 張的範圍不展開。
+    for (const m of scope.matchAll(/#(\d+)\s*(?:到|至|~|～|-|–|—)\s*#?(\d+)\b/g)) {
+      const a = Number(m[1]);
+      const b = Number(m[2]);
+      if (b > a && b - a < RANGE_MAX) for (let n = a; n <= b; n++) found.add(n);
+    }
+    if (source != null) found.delete(Number(source));
+    return [...found].sort((x, y) => x - y);
+  };
+  // 有「產出物：」行時，只取所有這類行（不只第一行）。這些行扣掉來源後沒有編號時，不看全文，回傳空陣列。
+  if (lines.length) return fromScope(lines.join('\n'));
+  return fromScope(text);
 }
+const RANGE_MAX = 500;
 
 export function checkSpecIssue(issue) {
   const missing = [];
@@ -376,7 +388,12 @@ export async function checkCompletion({ basisRequired = false, skill, report, so
     return { ok: missing.length === 0, missing, notes: r.notes };
   }
   const numbers = extractIssueNumbers(report, source);
-  const noNumber = [`報告沒有寫出${entry.artifact}的編號（寫成「產出物：#編號」）`];
+  const hasLine = /^\s*[-*]?\s*產出物\s*[:：]/m.test(String(report ?? ''));
+  const noNumber = [
+    hasLine && source != null
+      ? `「產出物：」行只有來源票 #${source}，沒有${entry.artifact}的編號。必須把建立的票號寫在「產出物：」行，例如「產出物：#659 到 #690」或「產出物：#659、#660」`
+      : `報告沒有寫出${entry.artifact}的編號（寫成「產出物：#編號」）`,
+  ];
   let missing = [];
   let issues = [];
 
