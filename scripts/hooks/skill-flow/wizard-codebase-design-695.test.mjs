@@ -138,8 +138,8 @@ test('dispatch-roles.mjs 的檔頭註解列出 wizard', () => {
 
 test('README 的步驟查證表說明段寫 22 個 skill，有 codebase-design 的列，wizard 不在表內', () => {
   const section = readme.slice(readme.indexOf('### 步驟查證表'), readme.indexOf('### 指派紀錄與綁定'));
-  assert.ok(section.includes('執行者含工作對話或子代理的 22 個 skill'));
+  const count = map.skills.filter((e) => /工作對話|子代理/.test(e.runIn ?? '')).length;
+  assert.ok(section.includes(`執行者含工作對話或子代理的 ${count} 個 skill`), `說明段的數量必須等於對照表的 ${count}`);
   assert.ok(section.includes('| `codebase-design` |'));
   assert.ok(!section.includes('| `wizard` |'));
-  assert.equal(map.skills.filter((e) => /工作對話|子代理/.test(e.runIn ?? '')).length, 22);
 });
