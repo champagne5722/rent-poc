@@ -131,7 +131,8 @@ function run(script, { enforce = true, event, logDir = tmp('log'), skills = [], 
   });
   return { ...r, logDir };
 }
-const decisions = (logDir) => readJsonl(path.join(logDir, 's1.decisions.jsonl'));
+// 共用檢查（runCheck，type 是 check:<編號>）的判斷紀錄不算閘門本身的紀錄，例如 S2-05（#681）
+const decisions = (logDir) => readJsonl(path.join(logDir, 's1.decisions.jsonl')).filter((x) => !String(x.type).startsWith('check:'));
 
 test('檢查點閘門：cd 開頭的關票（已載入）留一筆 allow 紀錄', () => {
   const r = run('checkpoint-gate.mjs', { skills: ['implement'], event: bash('cd /repo && gh issue close 300 && jq . x') });
