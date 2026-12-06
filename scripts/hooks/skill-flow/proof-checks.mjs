@@ -12,6 +12,7 @@ import { GithubUnavailable } from './check-lib.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
 import { capMessage } from './lib.mjs';
+import { hasTrigger, judgeProgress } from './progress-checks.mjs';
 
 export const PROOF_REGISTRY = 'docs/agents/proof-registry.md';
 const NOT_READY = '尚未';
@@ -62,10 +63,13 @@ export const PROGRESS_TRIGGERS = {
 
 const READS = { stop: '結束回合', close: '關票' };
 
-// 專案進度：條件由 #677（S2-01）補上，條件是「最近一次寫入試算表的摘要值等於指令現在算出的摘要值」。
-// 規格 S1-06：第一段上線時，只有 S1-09 與 S1-10 有條件能查。「呼叫過寫試算表的工具」不是這個條件。
-function progressRow() {
-  return null;
+// 專案進度（#677，S2-01）：條件是「最近一次寫入試算表的摘要值等於指令現在算出的摘要值」，判斷在 progress-checks.mjs。
+// 這個回合有五種觸發之一（開票、關票、定案留言、合併 PR、工人回報完成）才查。
+// S2-01 還是 log-only 時，這一列不擋（S2-01 自己記錄）；S2-01 改成 block 之後，由這一列擋下。「呼叫過寫試算表的工具」不是這個條件。
+async function progressRow(ctx) {
+  if (ctx.map?.checks?.['S2-01']?.status !== 'block') return null;
+  const v = await judgeProgress({ triggered: hasTrigger(ctx.records()), deps: { ...ctx.progressDeps, logDir: ctx.logDir, cwd: ctx.cwd }, head: `${READS[ctx.phase]}被擋下（S1-06，` });
+  return v.violation ? { reason: v.reason, message: v.message.replace(/專案進度被擋下：/, '專案進度）：') } : null;
 }
 
 async function atlasRow(ctx) {
@@ -110,6 +114,7 @@ export function createProofChecks({
   fetchComments = ghFetchComments,
   readAtlas = gitReadAtlas,
   conditions = ROW_CONDITIONS,
+  progress = {},
 } = {}) {
   // 同一組檢查內，同一張票只查一次。結束回合的 hook 每次是新的行程，試跑才會多次用到。
   const memo = new Map();
@@ -127,7 +132,7 @@ export function createProofChecks({
         if (!memo.has(n)) memo.set(n, await fetchComments(n, opts));
         return memo.get(n);
       };
-      const rowCtx = { phase, cwd, comments, readAtlas, legacyIds: ctx.map?.atlasLegacy?.ids, records: ctx.records };
+      const rowCtx = { phase, cwd, comments, readAtlas, legacyIds: ctx.map?.atlasLegacy?.ids, records: ctx.records, map: ctx.map, logDir: ctx.logDir, progressDeps: progress };
       const violations = [];
       let unavailable = null;
       for (const row of rows) {

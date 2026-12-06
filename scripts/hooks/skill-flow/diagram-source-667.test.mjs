@@ -281,7 +281,7 @@ test('tool-gate：位置以外的圖，狀態 block 時結束碼 2，log-only �
 
 test('對照表登記 S1-02，輸出工具表的三種工具都套用它，S1-01 只登記一次', () => {
   assert.equal(REAL_MAP.checks['S1-02'].status, 'block');
-  for (const t of REAL_MAP.outputTools.tools) assert.ok(t.checks?.includes('S1-02'), t.kind);
+  for (const t of REAL_MAP.outputTools.tools.filter((x) => x.kind !== '寫進度表')) assert.ok(t.checks?.includes('S1-02'), t.kind);
   const raw = fs.readFileSync(path.join(here, 'skill-map.json'), 'utf8');
   assert.equal((raw.match(/"S1-01"\s*:/g) ?? []).length, 1);
 });
