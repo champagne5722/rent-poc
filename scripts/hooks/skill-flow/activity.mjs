@@ -53,7 +53,11 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
   if (tool === 'Bash') {
     const command = event.tool_input?.command;
     if (typeof command !== 'string') return [];
-    const classify = (text) => (detectIssueCreate(text) ? 'issue-create' : parseEditTarget(text) !== null ? 'issue-edit' : ['comment', 'close', 'merge'].includes(detectCheckpoint(text)) ? detectCheckpoint(text) : null);
+    // 迴圈與條件裡的陳述以 do、then、else 開頭（例如 `for f in a b; do gh issue comment …; done`），先去掉再判斷（#681 試跑誤擋）
+    const classify = (raw) => {
+      const text = raw.replace(/^(?:do|then|else)\s+/, '');
+      return detectIssueCreate(text) ? 'issue-create' : parseEditTarget(text) !== null ? 'issue-edit' : ['comment', 'close', 'merge'].includes(detectCheckpoint(text)) ? detectCheckpoint(text) : null;
+    };
     let ops;
     try {
       ops = findOperations(command, classify, { cwd });

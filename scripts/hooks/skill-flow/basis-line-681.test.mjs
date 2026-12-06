@@ -132,8 +132,8 @@ test('#681 狀態是 log-only：缺那一行只記錄不擋下', async () => {
   assert.equal(decisions(dir)[0].action, 'warn');
 });
 
-test('對照表登記 S2-05，狀態合法', () => {
-  assert.ok(['log-only', 'block'].includes(REAL_MAP.checks['S2-05'].status));
+test('對照表登記 S2-05 的狀態是 block（試跑：建 issue 擋下 17 筆、規格改本文擋下 19 筆，經判斷都是該擋）', () => {
+  assert.equal(REAL_MAP.checks['S2-05'].status, 'block');
 });
 
 test('basisLine 與 parseBasis 的解析', () => {

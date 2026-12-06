@@ -161,7 +161,7 @@ test('產出物閘門：一個指令建三張 issue，每張一筆紀錄；hered
 });
 
 test('產出物閘門：載入 to-tickets 後三張 issue 放行，各留一筆 allow 紀錄', () => {
-  const cmd = 'gh issue create --title a --body a && gh issue create --title b --body b';
+  const cmd = 'gh issue create --title a --body "依據的決定：沒有" && gh issue create --title b --body "依據的決定：沒有"';
   const r = run('artifact-gate.mjs', { skills: ['to-tickets'], event: bash(cmd) });
   assert.equal(r.status, 0);
   assert.deepEqual(decisions(r.logDir).map((x) => x.action), ['allow', 'allow']);
@@ -176,7 +176,7 @@ test('產出物閘門：issue 內文檔案讀不到，放行並記 body-unreadab
 test('worktree 內的工人：載入在主要工作目錄的資料夾，產出物閘門放行', () => {
   const { main, wt } = makeWorktreePair();
   appendRecord(loadLogPath(main, 's1'), { type: 'load', skill: 'to-tickets', agent_id: null });
-  const r = run('artifact-gate.mjs', { logDir: wt, event: bash('gh issue create --title a --body a') });
+  const r = run('artifact-gate.mjs', { logDir: wt, event: bash('gh issue create --title a --body "依據的決定：沒有"') });
   assert.equal(r.status, 0);
   assert.equal(decisions(wt)[0].action, 'allow');
 });
@@ -225,7 +225,7 @@ const TEMPLATE = [
 ].join('\n');
 
 test('enforce=true 放行：載入 to-tickets 後建 issue', () => {
-  const r = run('artifact-gate.mjs', { skills: ['to-tickets'], event: bash('gh issue create --title a --body a') });
+  const r = run('artifact-gate.mjs', { skills: ['to-tickets'], event: bash('gh issue create --title a --body "依據的決定：沒有"') });
   assert.equal(r.status, 0);
 });
 test('enforce=true 放行：載入四個 skill 之一後關票', () => {

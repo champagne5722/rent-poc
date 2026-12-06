@@ -45,6 +45,22 @@ test('extractProofActivities：gh issue edit --body 記成 issue-edit 含票號'
   assert.deepEqual(extractProofActivities(ev, REAL_MAP, '/repo'), [{ kind: 'issue-edit', issue: 658 }]);
 });
 
+// 試跑誤擋 69ca48cb（2026-12-06 07:40）：同一個指令先改規格 #691 的本文，再用 for 迴圈留言。
+// 迴圈裡的陳述以「do 」開頭，原本認不出是留言。
+test('試跑誤擋 69ca48cb：同一個指令先改本文、再在 for 迴圈裡留言，兩筆活動依指令內的先後記下', () => {
+  const command = 'S=/tmp && gh issue edit 691 -R champagne5722/rent-poc --body-file $S/spec.md\nfor f in c1 c2; do gh issue comment 691 -R champagne5722/rent-poc --body-file $S/$f.md; done';
+  const acts = extractProofActivities({ tool_name: 'Bash', tool_input: { command } }, REAL_MAP, '/repo');
+  assert.deepEqual(acts.map((a) => [a.kind, a.issue]), [['issue-edit', 691], ['comment-issue', 691]]);
+  assert.deepEqual(uncommentedEdits(acts.map((a) => ({ type: 'activity', ...a }))), []);
+});
+
+test('相反的情況（db8af553）：先留言再改本文，仍要擋', () => {
+  const command = 'gh issue comment 691 -R champagne5722/rent-poc --body "x" && gh issue edit 691 -R champagne5722/rent-poc --body-file /tmp/spec.md';
+  const acts = extractProofActivities({ tool_name: 'Bash', tool_input: { command } }, REAL_MAP, '/repo');
+  assert.deepEqual(acts.map((a) => a.kind), ['comment-issue', 'issue-edit']);
+  assert.deepEqual(uncommentedEdits(acts.map((a) => ({ type: 'activity', ...a }))), [691]);
+});
+
 test('uncommentedEdits：改過之後有留言就算補上；使用者新的回覆重新算回合', () => {
   const r = (kind, issue) => ({ type: 'activity', kind, issue });
   assert.deepEqual(uncommentedEdits([r('issue-edit', 658)]), [658]);
