@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 1440 1700" width="1440" height="1700" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="controller-sources-title controller-sources-desc" id="controller-sources-root">
 <title id="controller-sources-title">主控能當依據的來源</title>
-<desc id="controller-sources-desc">主控只以 GitHub、repo、暫存目錄三處為依據。記憶、共用筆記、進度試算表分頁與跨對話交接文件停用。進行中的東西寫在票、地圖與規格。換對話時照五個問題的順序決定。</desc>
+<desc id="controller-sources-desc">主控只以 GitHub、repo、暫存目錄三處為依據。記憶、共用筆記、進度試算表分頁與跨對話交接文件停用。主控得啟動 handoff，把交接文件寫在暫存目錄，只用在四種情況。進行中的東西寫在票、地圖與規格。換對話時照五個問題的順序決定。</desc>
 <defs>
       <style>#controller-sources-root { color: #232529; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
       #controller-sources-root .diagram-container { width: 100%; overflow-x: auto; }
@@ -29,10 +29,10 @@
 <rect x="960" y="152" width="432" height="224" rx="6" fill="#f7f8f8"/>
 <rect x="960" y="152" width="432" height="224" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
 <text x="984" y="192" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">暫存目錄</text>
-<text x="984" y="232" fill="#5d606b" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">交接文件。只用在四種情況：</text>
-<text x="984" y="264" fill="#5d606b" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">換工具、換目錄、</text>
-<text x="984" y="296" fill="#5d606b" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">交給同事、做到一半分出旁支。</text>
-<text x="984" y="328" fill="#5d606b" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">用完就丟。</text>
+<text x="984" y="232" fill="#5d606b" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">交接文件。主控得啟動 handoff，</text>
+<text x="984" y="264" fill="#5d606b" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">只用在四種情況：換工具、</text>
+<text x="984" y="296" fill="#5d606b" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">換目錄、交給同事、</text>
+<text x="984" y="328" fill="#5d606b" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">做到一半分出旁支。用完就丟。</text>
 <text x="48" y="414" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">設計圖冊、進度儀表板、demo 是給使用者看的證明。證明由來源產生，主控不拿證明當依據。</text>
 <line x1="48" y1="446" x2="1392" y2="446" stroke="#d0d3d8" stroke-width="1"/>
 <text x="48" y="492" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">停用，不讀</text>
@@ -116,9 +116,12 @@
 <path d="M308 1440 V1484" fill="none" stroke="#5d606b" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#controller-sources-controller-sources-arrow)"/>
 <path d="M568 1512 H700" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#controller-sources-controller-sources-arrow)"/>
 <path d="M308 1540 V1584" fill="none" stroke="#5d606b" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#controller-sources-controller-sources-arrow)"/>
-<line x1="1080" y1="1184" x2="1080" y2="1408" stroke="#232529" stroke-width="2"/>
+<line x1="1080" y1="1184" x2="1080" y2="1440" stroke="#232529" stroke-width="2"/>
 <text x="1104" y="1214" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">只在階段的邊界問。</text>
 <text x="1104" y="1248" fill="#5d606b" font-size="20" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">階段中途只能繼續，</text>
 <text x="1104" y="1282" fill="#5d606b" font-size="20" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">或把剩下的工作</text>
 <text x="1104" y="1316" fill="#5d606b" font-size="20" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">派給子代理。</text>
+<text x="1104" y="1350" fill="#5d606b" font-size="20" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">context 接近 15 萬 token 時，</text>
+<text x="1104" y="1384" fill="#5d606b" font-size="20" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">在邊界停下，給使用者一行</text>
+<text x="1104" y="1418" fill="#5d606b" font-size="20" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">指令，使用者開新對話貼上。</text>
 </svg>
