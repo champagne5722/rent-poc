@@ -48,10 +48,6 @@ function makeFiles({ skip = [], version = '1.3.1' } = {}) {
     const file = e.skillMd.startsWith('~/') ? path.join(home, ...fixed.slice(1)) : path.join(root, ...fixed);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, `# ${e.name}\n`);
-    if (e.wrapperMd) {
-      fs.mkdirSync(path.dirname(path.join(root, e.wrapperMd)), { recursive: true });
-      fs.writeFileSync(path.join(root, e.wrapperMd), `# wrapper ${e.name}\n`);
-    }
   }
   return { home, root };
 }
@@ -120,7 +116,7 @@ test('受保護檔案清單有七類加 #391 的三類，且負責者唯一、�
 });
 
 test('wraps 指的 skill 都在對照表內', () => {
-  for (const e of map.skills) for (const w of e.wraps ?? []) assert.ok(byName.has(w), `${e.name} 包裝的 ${w} 不在對照表`);
+  for (const e of map.skills) for (const w of e.wraps ?? []) assert.ok(byName.has(w), `${e.name} 內含的 ${w} 不在對照表`);
   assert.deepEqual(byName.get('grill-with-docs').wraps, ['grilling', 'domain-modeling']);
   assert.deepEqual(byName.get('implement').wraps, ['tdd', 'code-review']);
 });
@@ -130,7 +126,7 @@ test('位置檢查：全部找得到時沒有缺少項目', () => {
   assert.deepEqual(checkLocations(map, { home, root }), { missing: [] });
 });
 
-test('位置檢查：有位置找不到時逐一列出，包裝 skill 所指的原檔也檢查', () => {
+test('位置檢查：有位置找不到時逐一列出，內含的 skill 的原檔也檢查', () => {
   const { home, root } = makeFiles({ skip: ['tdd', 'eli5'] });
   const { missing } = checkLocations(map, { home, root });
   const keys = missing.map((m) => `${m.via ?? '-'}>${m.skill}`).sort();
@@ -199,7 +195,7 @@ for (const enforce of [true, false]) {
     const ctx = out.hookSpecificOutput.additionalContext;
     assert.match(ctx, /第一則回覆/);
     assert.match(ctx, /grilling：找不到/);
-    assert.match(ctx, /（grill-with-docs 包裝的原檔）/);
+    assert.match(ctx, /（grill-with-docs 內含的原檔）/);
     assert.ok(ctx.length <= 10000);
     const rec = JSON.parse(fs.readFileSync(path.join(logDir, 's1.decisions.jsonl'), 'utf8').trim());
     assert.equal(rec.type, 'location-check');
