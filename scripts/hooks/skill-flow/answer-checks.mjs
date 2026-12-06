@@ -10,6 +10,22 @@ import { capMessage } from './lib.mjs';
 export const CHECK_ID = 'S1-07';
 
 /**
+ * 提問之後使用者的提示是不是回答（用詞判斷，會有漏擋與誤擋）。兩組詞在 skill-map.json 的 answerWords：
+ * 1. 斜線指令開頭的不算。
+ * 2. 含 notAnswer 任一詞的不算。詞裡有「+」表示每一段都要出現（「給我+圖」）。
+ * 3. 剩下的，含 Q 加數字的引用，或含 answer 任一詞，才算。
+ */
+export function isAnswerPrompt(prompt, map) {
+  if (typeof prompt !== 'string') return false;
+  const text = prompt.trim();
+  if (/^(<command-name>\s*)?\//.test(text)) return false;
+  const words = map?.answerWords ?? {};
+  const has = (w) => String(w).split('+').every((part) => text.includes(part));
+  if ((words.notAnswer ?? []).some(has)) return false;
+  return /Q\d/i.test(text) || (words.answer ?? []).some(has);
+}
+
+/**
  * 掃描活動紀錄（依寫入順序），回傳 { answered, everAnswered, tickets }。
  * answered：最近一次回答之後還沒有票的留言。tickets：這個對話送出過留言的票號。
  */
@@ -21,7 +37,7 @@ export function scanAnswers(records) {
   for (const r of records) {
     if (r?.type !== 'activity') continue;
     if (r.kind === 'question-asked') asked = true;
-    else if (r.kind === 'user-answer' || (r.kind === 'user-reply' && asked)) {
+    else if (r.kind === 'user-answer' || (r.kind === 'user-reply' && asked && r.answerLike === true)) {
       answered = true;
       everAnswered = true;
       if (r.kind === 'user-reply') asked = false;

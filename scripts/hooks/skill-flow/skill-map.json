@@ -16,7 +16,12 @@
     "R-03": { "status": "block" },
     "R-05": { "status": "block" },
     "R-04": { "status": "block" },
-    "S1-07": { "status": "log-only" }
+    "S1-07": { "status": "block" }
+  },
+  "answerWords": {
+    "comment": "S1-07（#675）：提問之後使用者的提示是不是回答，用詞判斷。斜線指令開頭的不算。含 notAnswer 任一詞的不算（詞裡的「+」表示每一段都要出現）。其餘含 Q 加數字，或含 answer 任一詞的才算。會有漏擋與誤擋，之後依試跑調整。",
+    "notAnswer": ["看不懂", "不懂", "不太懂", "你的意思", "給我+說明", "給我+圖", "給我+方式"],
+    "answer": ["照建議", "都可以", "可以", "同意", "選"]
   },
   "stopChecks": {
     "comment": "主控結束回合的檢查（#668，S1-06；#672，R-03）。progressTools：算「更新專案進度」的工具名稱（正規表示式）。Claude Docs 連接器的 update 與 batch、Google Sheets 連接器的寫入工具、儀表板的 ArtifactData。chatCommands：R-03 認得的對話指令，加上對照表的 skill 名稱。",
