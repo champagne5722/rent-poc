@@ -16,7 +16,8 @@
     "R-03": { "status": "block" },
     "R-05": { "status": "block" },
     "R-04": { "status": "block" },
-    "S1-07": { "status": "block" }
+    "S1-07": { "status": "block" },
+    "S2-04": { "status": "block" }
   },
   "answerWords": {
     "comment": "S1-07（#675）：提問之後使用者的提示是不是回答，用詞判斷。斜線指令開頭的不算。含 notAnswer 任一詞的不算（詞裡的「+」表示每一段都要出現）。其餘含 Q 加數字，或含 answer 任一詞的才算。會有漏擋與誤擋，之後依試跑調整。",
