@@ -4,6 +4,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extractActivity, extractProofActivities } from './activity.mjs';
+import { digestPayload, recordWrite, sheetPayloadOf } from './progress-sheet.mjs';
 import { extractMattRead, mattSkillFiles, recordMattRead, wrapperNames } from './matt-files.mjs';
 import { appendRecord, baseRecord, defaultLogDir, extractLoad, loadLogPath, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 
@@ -28,6 +29,9 @@ export async function main(env = process.env) {
     if (activity) appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('activity', event), ...activity });
     // 證明登記表的活動（#668，S1-06）：開票、關票、定案留言、合併 PR、更新進度的工具
     for (const a of extractProofActivities(event, map)) appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('activity', event), ...a });
+    // 寫進度表的 update（#677，S2-01）：另記在所有對話共用的寫入紀錄，檢查用它比對摘要值
+    const written = sheetPayloadOf(event);
+    if (written) recordWrite(logDir, digestPayload(written), event);
     const load = extractLoad(event, map, { home });
     if (load) appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('load', event), ...load });
     // R-01（#670）：讀 Matt 的任何 .md 檔，或載入外掛的 skill，都記一筆，含這次是不是全文。

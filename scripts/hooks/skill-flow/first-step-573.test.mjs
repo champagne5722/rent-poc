@@ -16,7 +16,7 @@ const readme = fs.readFileSync(path.join(here, 'README.md'), 'utf8');
 const map = JSON.parse(fs.readFileSync(path.join(here, 'skill-map.json'), 'utf8'));
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), `skill-flow-${n}-`));
 const runHook = (script, event, env) =>
-  spawnSync('node', [path.join(here, script)], { input: typeof event === 'string' ? event : JSON.stringify(event), encoding: 'utf8', env: { ...process.env, ...env } });
+  spawnSync('node', [path.join(here, script)], { input: typeof event === 'string' ? event : JSON.stringify(event), encoding: 'utf8', env: { ...process.env, SKILL_FLOW_NO_PROGRESS: '1', ...env } });
 const submit = (prompt, extra = {}) => ({ session_id: 's573', hook_event_name: 'UserPromptSubmit', prompt, ...extra });
 const ctxOf = (r) => (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : '');
 const START = { session_id: 's573', hook_event_name: 'SessionStart', source: 'startup' };

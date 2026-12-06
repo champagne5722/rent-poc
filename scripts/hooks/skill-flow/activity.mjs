@@ -20,6 +20,7 @@ function commentIdOf(event) {
   const text = typeof r === 'string' ? r : [r?.stdout, r?.output, r?.content].filter((x) => typeof x === 'string').join('\n');
   return /issuecomment-(\d+)/.exec(text ?? '')?.[1] ?? null;
 }
+import { digestPayload, sheetPayloadOf } from './progress-sheet.mjs';
 
 export const REPLY_KINDS = ['user-reply', 'user-answer'];
 /** 術語表與決策紀錄的負責 skill，檔案樣式取自對照表的 protectedFiles。 */
@@ -100,12 +101,15 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
       // 壞掉的樣式略過
     }
   }
+  // 寫進度表的 update（#677，S2-01）：記下 payload 的摘要值。progress-update 照舊記。
+  const written = sheetPayloadOf(event);
+  const writeActivity = written ? [{ kind: 'progress-write', digest: digestPayload(written) }] : [];
   for (const pattern of map?.stopChecks?.progressTools ?? []) {
     try {
-      if (new RegExp(pattern).test(tool)) return [{ kind: 'progress-update' }];
+      if (new RegExp(pattern).test(tool)) return [{ kind: 'progress-update' }, ...writeActivity];
     } catch {
       // 壞掉的樣式略過
     }
   }
-  return [];
+  return writeActivity;
 }

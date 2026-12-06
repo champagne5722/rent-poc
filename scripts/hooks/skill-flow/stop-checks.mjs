@@ -6,10 +6,17 @@ import { createAtlasFreshCheck } from './atlas-fresh-checks.mjs';
 import { createChatCommandCheck } from './chat-command-check.mjs';
 import { createDiagramDraftCheck } from './diagram-draft-checks.mjs';
 import { createErrorLogCheck } from './error-log-checks.mjs';
+import { createProgressCheck } from './progress-checks.mjs';
 import { createProofChecks } from './proof-checks.mjs';
 import { createQuestionChecks } from './ticket-text-checks.mjs';
 
 /** deps 只給測試注入假的 GitHub 查詢與讀檔函式。 */
 export function createStopChecks(deps = {}) {
-  return [createProofChecks(deps).s106, createChatCommandCheck(), createQuestionChecks(deps).r05, createDiagramDraftCheck(deps), createAnswerCheck(), createErrorLogCheck(deps), createAtlasFreshCheck(deps.fresh ? { deps: deps.fresh } : {}).s202];
+  // S2-01（#677）：block 時由 S1-06 的專案進度列擋下，這裡只在 log-only 時記錄
+  const s201 = createProgressCheck(deps.progress);
+  const progress = {
+    id: s201.id,
+    evaluate: (event, ctx) => (ctx.map?.checks?.['S2-01']?.status === 'block' ? { violation: false, reason: 'covered-by-s1-06' } : s201.evaluate(event, ctx)),
+  };
+  return [createProofChecks(deps).s106, progress, createChatCommandCheck(), createQuestionChecks(deps).r05, createDiagramDraftCheck(deps), createAnswerCheck(), createErrorLogCheck(deps), createAtlasFreshCheck(deps.fresh ? { deps: deps.fresh } : {}).s202];
 }
