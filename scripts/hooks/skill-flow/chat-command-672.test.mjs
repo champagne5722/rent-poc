@@ -28,8 +28,8 @@ const lastDecision = (dir) => {
   return rows.filter((d) => d.check === 'R-03').at(-1);
 };
 
-test('R-03 登記在對照表，狀態是 log-only', () => {
-  assert.equal(REAL_MAP.checks['R-03'].status, 'log-only');
+test('R-03 登記在對照表，狀態是 block（試跑 41590 筆，擋下 1 筆，該擋）', () => {
+  assert.equal(REAL_MAP.checks['R-03'].status, 'block');
 });
 
 test('擋下：#608 關票後的回覆把 /retro 放在 bash 區塊', async () => {
