@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1440 640" width="1440" height="640" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="case-backbone-title case-backbone-desc" id="d-03-case-backbone-root">
+<title id="case-backbone-title">每一件案件走同一條六步的骨幹</title>
+<desc id="case-backbone-desc">案件的六個步驟：建立、確認當事人、準備合約與文件、簽署、進行中、結束。每一種業務定義自己的五件事，每一件案件都走這六步。</desc>
+<defs>
+      <style>#d-03-case-backbone-root { color: #232529; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
+      #d-03-case-backbone-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#d-03-case-backbone-root .diagram-container { overflow-x: visible; }
+}</style><marker id="d-03-case-backbone-case-backbone-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5d606b"/></marker></defs>
+<rect width="100%" height="100%" fill="#f7f8f8"/>
+<text x="48" y="56" fill="#232529" font-size="34" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">每一件案件走同一條六步的骨幹</text>
+<text x="48" y="92" fill="#5d606b" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">每一種業務定義自己的五件事，每一件案件都走這六步。每一步只有一個模組，完成的方式能替換</text>
+<circle cx="64" cy="176" r="12" fill="#232529"/>
+<text x="64" y="182" fill="#f7f8f8" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">1</text>
+<rect x="48" y="200" width="192" height="128" rx="6" fill="#f7f8f8"/>
+<rect x="48" y="200" width="192" height="128" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="144.0" y="246.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">建立</text>
+<text x="144.0" y="274.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">選資產（一件以上）</text>
+<text x="144.0" y="298.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">選業務</text>
+<line x1="244" y1="264" x2="274" y2="264" stroke="#5d606b" stroke-width="1.2" marker-end="url(#d-03-case-backbone-case-backbone-arrow)"/>
+<circle cx="294" cy="176" r="12" fill="#232529"/>
+<text x="294" y="182" fill="#f7f8f8" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">2</text>
+<rect x="278" y="200" width="192" height="128" rx="6" fill="#f7f8f8"/>
+<rect x="278" y="200" width="192" height="128" rx="6" fill="#5c68ce" stroke="#5c68ce" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="374.0" y="246.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">確認當事人</text>
+<text x="374.0" y="274.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">系統查持有關係</text>
+<text x="374.0" y="298.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">與授權</text>
+<line x1="474" y1="264" x2="504" y2="264" stroke="#5d606b" stroke-width="1.2" marker-end="url(#d-03-case-backbone-case-backbone-arrow)"/>
+<circle cx="524" cy="176" r="12" fill="#232529"/>
+<text x="524" y="182" fill="#f7f8f8" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">3</text>
+<rect x="508" y="200" width="192" height="128" rx="6" fill="#f7f8f8"/>
+<rect x="508" y="200" width="192" height="128" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="604.0" y="246.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">準備合約與文件</text>
+<text x="604.0" y="274.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">依業務準備需要的</text>
+<text x="604.0" y="298.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">合約與文件</text>
+<line x1="704" y1="264" x2="734" y2="264" stroke="#5d606b" stroke-width="1.2" marker-end="url(#d-03-case-backbone-case-backbone-arrow)"/>
+<circle cx="754" cy="176" r="12" fill="#232529"/>
+<text x="754" y="182" fill="#f7f8f8" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">4</text>
+<rect x="738" y="200" width="192" height="128" rx="6" fill="#f7f8f8"/>
+<rect x="738" y="200" width="192" height="128" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="834.0" y="246.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">簽署</text>
+<text x="834.0" y="274.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">線上簽署，</text>
+<text x="834.0" y="298.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">或上傳紙本</text>
+<line x1="934" y1="264" x2="964" y2="264" stroke="#5d606b" stroke-width="1.2" marker-end="url(#d-03-case-backbone-case-backbone-arrow)"/>
+<circle cx="984" cy="176" r="12" fill="#232529"/>
+<text x="984" y="182" fill="#f7f8f8" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">5</text>
+<rect x="968" y="200" width="192" height="128" rx="6" fill="#f7f8f8"/>
+<rect x="968" y="200" width="192" height="128" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="1064.0" y="246.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">進行中</text>
+<text x="1064.0" y="274.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">記錄發生的事，</text>
+<text x="1064.0" y="298.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">例如點交、修繕、收款</text>
+<line x1="1164" y1="264" x2="1194" y2="264" stroke="#5d606b" stroke-width="1.2" marker-end="url(#d-03-case-backbone-case-backbone-arrow)"/>
+<circle cx="1214" cy="176" r="12" fill="#232529"/>
+<text x="1214" y="182" fill="#f7f8f8" font-size="16" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">6</text>
+<rect x="1198" y="200" width="192" height="128" rx="6" fill="#f7f8f8"/>
+<rect x="1198" y="200" width="192" height="128" rx="6" fill="#5c68ce" stroke="#5c68ce" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="1294.0" y="258.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">結束</text>
+<text x="1294.0" y="286.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">把結果寫回資產</text>
+<text x="48" y="136" fill="#6b6f7a" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">案件的六個步驟</text>
+<line x1="48" y1="152" x2="1392" y2="152" stroke="#d0d3d8" stroke-width="1"/>
+<line x1="48" y1="372" x2="1392" y2="372" stroke="#d0d3d8" stroke-width="1"/>
+<text x="48" y="404" fill="#6b6f7a" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">每一種業務自己定義五件事</text>
+<rect x="48" y="424" width="256" height="104" rx="6" fill="#f7f8f8"/>
+<rect x="48" y="424" width="256" height="104" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="176.0" y="458.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">適用的資產類別與標的</text>
+<text x="176.0" y="486.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">能建在哪一類資產上，</text>
+<text x="176.0" y="510.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">標的能不能是多件</text>
+<rect x="320" y="424" width="256" height="104" rx="6" fill="#f7f8f8"/>
+<rect x="320" y="424" width="256" height="104" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="448.0" y="470.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">當事人的席位</text>
+<text x="448.0" y="498.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">案件有哪幾方</text>
+<rect x="592" y="424" width="256" height="104" rx="6" fill="#f7f8f8"/>
+<rect x="592" y="424" width="256" height="104" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="720.0" y="470.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">需要的合約與文件</text>
+<text x="720.0" y="498.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">簽什麼，附什麼</text>
+<rect x="864" y="424" width="256" height="104" rx="6" fill="#f7f8f8"/>
+<rect x="864" y="424" width="256" height="104" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="992.0" y="458.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">成立前必須滿足的條件</text>
+<text x="992.0" y="486.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">例如共有的同意門檻，</text>
+<text x="992.0" y="510.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">或對方接受申請</text>
+<rect x="1136" y="424" width="256" height="104" rx="6" fill="#f7f8f8"/>
+<rect x="1136" y="424" width="256" height="104" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="1264.0" y="458.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">結束時寫回資產的內容</text>
+<text x="1264.0" y="486.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">案件結束後，</text>
+<text x="1264.0" y="510.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">資產上多什麼</text>
+<line x1="48" y1="560" x2="1392" y2="560" stroke="#d0d3d8" stroke-width="1"/>
+<text x="48" y="592" fill="#232529" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">申請不是多出來的一步：委託管理與包租要先有屋主送出的申請，業者接受後案件才成立。</text>
+<text x="48" y="620" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">新增一種業務，只是在清單加一筆定義，不改持有關係，也不改既有的業務。</text>
+</svg>

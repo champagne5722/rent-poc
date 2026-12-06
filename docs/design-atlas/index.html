@@ -41,7 +41,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <main>
 <h1>rent-poc 設計圖冊</h1>
 <p class="lead">目前有效的架構圖與流程圖都在這一頁，分成兩類。設計有更新時，同一個編號的圖會直接換成新版，不另外留舊圖。</p>
-<p class="jump"><a href="#req">需求：產品要做什麼（3 張）</a><a href="#flow">工作流程：主控怎麼工作（9 張）</a></p>
+<p class="jump"><a href="#req">需求：產品要做什麼（11 張）</a><a href="#flow">工作流程：主控怎麼工作（9 張）</a></p>
 <p class="meta">最後更新：2026-12-07。這一頁只放你確認過、已定案的圖。草案掛在它的決策票上，不放這一頁。</p>
 
 <h2>目錄</h2>
@@ -52,6 +52,14 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <tr><td>D-01</td><td><a href="#d-01">每個案件各自獨立，只有先後</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
 <tr><td>D-02</td><td><a href="#d-02">三個物件是三組，一次申請、一張清單看進度</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
 <tr><td>D-03</td><td><a href="#d-03">包租到期、提前終止、續約時，轉租怎麼辦</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
+<tr><td>D-17</td><td><a href="#d-17">誰，擁有什麼，拿來做什麼</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
+<tr><td>D-18</td><td><a href="#d-18">資產能做的事：業務與案件</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
+<tr><td>D-19</td><td><a href="#d-19">每一件案件走同一條六步的骨幹</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
+<tr><td>D-20</td><td><a href="#d-20">例子：陳家的一間房子，從登記到簽約</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
+<tr><td>D-21</td><td><a href="#d-21">產權擁有方的三種型態</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
+<tr><td>D-22</td><td><a href="#d-22">目前的定位：哪些現在做，哪些之後，哪些在系統外</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
+<tr><td>D-23</td><td><a href="#d-23">接下來的規格與順序</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
+<tr><td>D-24</td><td><a href="#d-24">小林從找租屋到退租，每一步在哪裡發生</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
 </tbody>
 </table>
 <p class="grp">工作流程：主控怎麼工作，怎麼向你證明</p>
@@ -72,6 +80,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 
 <h2>更新紀錄</h2>
 <ul class="log">
+<li><time>2026-12-07</time>新增 D-17 到 D-24，八張都是需求類。它們是 2026-12-03 畫的資產方向圖與承租人流程，照現在的決策紀錄重畫，每張都查核過。你說過：「其餘都留，要改的一起改掉」與「可以放圖冊」。</li>
 <li><time>2026-12-07</time>D-16 的總開關方框改了兩句。第一句加上「CI 的受保護檔案檢查除外」，因為這道檢查自己出錯時會讓 PR 失敗。第二句改成「閘門與狀態是『擋下』的檢查」，因為閘門沒有狀態，也會擋下。你確認過（原話：「照建議改圖」「確認放進圖冊」）。這張圖重做一次決定查核。圖的其他內容沒有改。</li>
 <li><time>2026-12-07</time>新增 D-16：skill-flow：照對照表做事，沒照做就被擋下。內容有五件事。前三件是三種角色、對照表、一件工作經過的關卡與每一關擋不擋。後兩件是被擋下時的四步，以及總開關 enforce 的現況。你在對話裡確認過（原話：「這張圖加到圖冊中」「都照建議」）。這張圖做過一次決定查核，查核改了 8 處。圖上的「關卡」「動手前檢查」「只警告」「只是規則」只當分類標籤，不是新的術語。</li>
 <li><time>2026-12-06</time>D-11、D-14、D-15 的「15 萬 token」改成「30 萬 token」。你選了「30 萬（建議）」，理由是開新對話光載入就要 10 萬多。其他內容沒有改。</li>
@@ -117,6 +126,56 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <header><span class="no">D-03</span><h3>包租到期、提前終止、續約時，轉租怎麼辦</h3><span class="pill ok">定案 2026-12-05</span></header>
 <p class="q">回答的問題：包租結束或續約時，下游的轉租跟著怎麼變。</p>
 <img src="img/d-03.png" alt="包租與轉租的時間軸" width="1440" height="1040">
+</figure>
+
+<h3 class="sub">資產管理的架構</h3>
+
+<figure id="d-17">
+<header><span class="no">D-17</span><h3>誰，擁有什麼，拿來做什麼</h3><span class="pill ok">定案 2026-12-07</span></header>
+<p class="q">回答的問題：誰擁有資產、誰登入操作、資產拿來做什麼，彼此怎麼連。</p>
+<img src="img/d-17.png" alt="產權擁有方與管理方、所有權人與持有關係、資產三類、業務、案件與合約的架構圖" width="1440" height="1084">
+</figure>
+
+<figure id="d-18">
+<header><span class="no">D-18</span><h3>資產能做的事：業務與案件</h3><span class="pill ok">定案 2026-12-07</span></header>
+<p class="q">回答的問題：資產能做哪些事，哪些會成立案件，哪些只是紀錄或待辦。</p>
+<img src="img/d-18.png" alt="資產、業務、案件、合約四個層級與這一輪和之後的業務" width="1440" height="868">
+</figure>
+
+<figure id="d-19">
+<header><span class="no">D-19</span><h3>每一件案件走同一條六步的骨幹</h3><span class="pill ok">定案 2026-12-07</span></header>
+<p class="q">回答的問題：每一件案件從建立到結束走哪幾步，每一種業務各自定義什麼。</p>
+<img src="img/d-19.png" alt="案件的六個步驟與每種業務定義的五件事" width="1440" height="640">
+</figure>
+
+<figure id="d-20">
+<header><span class="no">D-20</span><h3>例子：陳家的一間房子，從登記到簽約</h3><span class="pill ok">定案 2026-12-07</span></header>
+<p class="q">回答的問題：一個家族從登錄物件、委託代管到出租，每一步誰做什麼。</p>
+<img src="img/d-20.png" alt="陳家、平台、A 公司、小林四條泳道的十個步驟" width="1440" height="1178">
+</figure>
+
+<figure id="d-21">
+<header><span class="no">D-21</span><h3>產權擁有方的三種型態</h3><span class="pill ok">定案 2026-12-07</span></header>
+<p class="q">回答的問題：個人、家族、法人三種產權擁有方，使用者、所有權人與資產各怎麼記。</p>
+<img src="img/d-21.png" alt="個人、家族、法人三欄，各有組織、使用者、所有權人與持有的物件" width="1440" height="860">
+</figure>
+
+<figure id="d-22">
+<header><span class="no">D-22</span><h3>目前的定位：哪些現在做，哪些之後，哪些在系統外</h3><span class="pill ok">定案 2026-12-07</span></header>
+<p class="q">回答的問題：現在做哪些、之後做哪些、哪些在系統外、哪些還沒定案。</p>
+<img src="img/d-22.png" alt="現在做、之後再做、系統外與還沒定案的項目" width="1440" height="1076">
+</figure>
+
+<figure id="d-23">
+<header><span class="no">D-23</span><h3>接下來的規格與順序</h3><span class="pill ok">定案 2026-12-07</span></header>
+<p class="q">回答的問題：資產方向的規格照什麼順序寫，哪些能同時進行，哪些已經寫好。</p>
+<img src="img/d-23.png" alt="地基四份規格的順序、能同時進行的三份與要配合修改的既有規格" width="1440" height="860">
+</figure>
+
+<figure id="d-24">
+<header><span class="no">D-24</span><h3>小林從找租屋到退租，每一步在哪裡發生</h3><span class="pill ok">定案 2026-12-07</span></header>
+<p class="q">回答的問題：承租人小林不登入，從找租屋到退租每一步怎麼做，業者做什麼。</p>
+<img src="img/d-24.png" alt="小林與業者在九個步驟各做什麼，以及和現在的系統比是新增、修改或不變" width="1440" height="1538">
 </figure>
 
 <h2 class="cat" id="flow">工作流程</h2>
