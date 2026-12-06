@@ -1,4 +1,4 @@
-// #676 的測試：R-06 對話超過 15 萬 token 時，在階段的邊界提示。
+// #676 的測試：R-06 對話超過 30 萬 token 時，在階段的邊界提示。
 // 紀錄一律寫進暫存目錄（SKILL_FLOW_LOG_DIR）。對話紀錄檔用假的，格式取自真實的 transcript：
 // assistant 項目的 message.usage 有 input_tokens、cache_creation_input_tokens、cache_read_input_tokens。
 import assert from 'node:assert/strict';
@@ -35,15 +35,15 @@ const bash = (command, transcript_path) => ({ session_id: 's1', hook_event_name:
 const comment = (body) => `gh issue comment 676 -R champagne5722/rent-poc --body "${body}"`;
 const env = () => ({ ...process.env, SKILL_FLOW_LOG_DIR: tmp('log') });
 
-test('上限是 15 萬 token', () => {
-  assert.equal(CONTEXT_LIMIT, 150000);
+test('上限是 30 萬 token', () => {
+  assert.equal(CONTEXT_LIMIT, 300000);
 });
 
 test('超過上限的對話送出定案留言：輸出含提示，寫明數字、上限、在這個邊界結束對話與下一個對話的讀法', async () => {
-  const r = await contextNotice(bash(comment('【定案】決定如下'), transcript(162345)), REAL_MAP, { env: env() });
+  const r = await contextNotice(bash(comment('【定案】決定如下'), transcript(312345)), REAL_MAP, { env: env() });
   assert.ok(r, '必須有提示');
-  assert.match(r.message, /162345/);
-  assert.match(r.message, /150000/);
+  assert.match(r.message, /312345/);
+  assert.match(r.message, /300000/);
   assert.match(r.message, /在這個邊界結束對話/);
   assert.match(r.message, /地圖與票重新讀起/);
   assert.match(r.message, /該開新對話/);
@@ -51,12 +51,12 @@ test('超過上限的對話送出定案留言：輸出含提示，寫明數字�
 });
 
 test('沒超過上限的對話在邊界不提示', async () => {
-  const r = await contextNotice(bash(comment('【定案】決定如下'), transcript(149999)), REAL_MAP, { env: env() });
+  const r = await contextNotice(bash(comment('【定案】決定如下'), transcript(299999)), REAL_MAP, { env: env() });
   assert.equal(r, null);
 });
 
 test('超過上限但不在邊界不提示：一般指令、非定案的留言、建立規格 issue', async () => {
-  const t = transcript(200000);
+  const t = transcript(400000);
   for (const cmd of ['npm test', 'gh issue view 676', comment('【審查】結果'), comment('進度更新'), 'gh issue create --title 規格 --body x']) {
     assert.equal(await contextNotice(bash(cmd, t), REAL_MAP, { env: env() }), null, cmd);
   }
@@ -82,14 +82,14 @@ test('子代理的 sidechain 項目不算 context 總量；讀不到時不提示
 
 test('不擋下：就算有人把 R-06 登記成 block，提示的結果也不是 block', async () => {
   const map = { ...REAL_MAP, checks: { 'R-06': { status: 'block' } } };
-  const r = await contextNotice(bash(comment('【定案】x'), transcript(200000)), map, { env: env() });
+  const r = await contextNotice(bash(comment('【定案】x'), transcript(400000)), map, { env: env() });
   assert.ok(r);
   assert.notEqual(r.action, 'block');
 });
 
 test('判斷紀錄有 R-06，不含留言內容', async () => {
   const e = env();
-  await contextNotice(bash(comment('【定案】SECRET-BODY-1'), transcript(200000)), REAL_MAP, { env: e });
+  await contextNotice(bash(comment('【定案】SECRET-BODY-1'), transcript(400000)), REAL_MAP, { env: e });
   const recs = readJsonl(path.join(e.SKILL_FLOW_LOG_DIR, 's1.decisions.jsonl'));
   const rec = recs.find((r) => r.check === 'R-06');
   assert.ok(rec);
@@ -111,11 +111,11 @@ test('腳本：閘門在邊界輸出 additionalContext，結束碼 0；沒超過
       env: { ...process.env, SKILL_FLOW_LOG_DIR: logDir },
     });
   };
-  const over = run(180000);
+  const over = run(360000);
   assert.equal(over.status, 0);
   const out = JSON.parse(over.stdout);
   assert.equal(out.hookSpecificOutput.hookEventName, 'PreToolUse');
-  assert.match(out.hookSpecificOutput.additionalContext, /180000/);
+  assert.match(out.hookSpecificOutput.additionalContext, /360000/);
   const under = run(1000);
   assert.equal(under.status, 0);
   assert.equal(under.stdout.trim(), '');

@@ -86,11 +86,11 @@ test('分工：旗標被蓋回來時，第一則回覆告訴使用者並附重�
   assert.ok(readme.includes('\n## 旗標與重套指令\n'));
 });
 
-test('實作的對話：15 萬 token 以內同一個對話派工人，接近時在邊界停下寫一行指令（#698 第 11 條）', () => {
+test('實作的對話：30 萬 token 以內同一個對話派工人，接近時在邊界停下寫一行指令（#698 第 11 條）', () => {
   const s = section(wf, '規格與實作的對話');
   assert.ok(s.includes('#698 的第 11 條'));
-  assert.ok(s.includes('如果 context 還沒接近 15 萬 token，主控在同一個對話接著用 `implement-spec` 派工人實作'));
-  assert.ok(s.includes('如果 context 接近 15 萬 token，主控在階段的邊界停下，並寫出一行指令'));
+  assert.ok(s.includes('如果 context 還沒接近 30 萬 token，主控在同一個對話接著用 `implement-spec` 派工人實作'));
+  assert.ok(s.includes('如果 context 接近 30 萬 token，主控在階段的邊界停下，並寫出一行指令'));
   assert.ok(s.includes('使用者開新對話，貼上那一行指令'));
   assert.ok(!s.includes('由使用者下指令啟動'));
 });
