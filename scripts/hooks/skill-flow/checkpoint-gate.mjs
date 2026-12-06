@@ -1,7 +1,7 @@
 // PreToolUse hook（matcher: Bash|Edit|Write|MultiEdit|NotebookEdit）：檢查點閘門（#315）。
 // R-06（#676）在操作放行時，於階段的邊界輸出對話長度提示（additionalContext），不擋下。
 // 定案留言另查三件事：使用者有回覆、文件有改或寫明不改的理由、產品地圖底下載入 grill-with-docs（#665，final-comment-checks.mjs）。
-// S2-04（#680）另擋直接推送到 dev。
+// S2-04（#680）另擋直接推送到 dev。S2-06（#682）在合併前查決策紀錄的擴散清單。
 // 檢查五件事：結論留言的階段標記、關票、開 PR、合併 PR 前的 CI（#453）、圖的來源檔與匯出檔。設定在對照表的 `checkpoints`。
 // 對照表 enforce 不是 true 時只記錄（<session>.decisions.jsonl），不擋下。
 // 輸入：標準輸入的 JSON。輸出：要擋時結束碼 2 加 stderr 訊息，其他情況結束碼 0。
@@ -10,8 +10,9 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLoads } from './artifact-gate-lib.mjs';
-import { decideCheckpoints } from './checkpoint-lib.mjs';
+import { decideCheckpoints, detectCheckpoint } from './checkpoint-lib.mjs';
 import r02Check from './basis-checks.mjs';
+import spreadCheck from './adr-spread-checks.mjs';
 import { runCheck } from './check-lib.mjs';
 import { contextNotice } from './context-notice.mjs';
 import { runFinalCommentChecks } from './final-comment-checks.mjs';
@@ -103,6 +104,14 @@ export async function main(env = process.env) {
       if (s204.action === 'block') {
         blockMessage = s204.message;
         blockedResult = { action: 'block', reason: s204.reason, skill: null };
+      }
+    }
+    // S2-06（#682）：改到決策紀錄的 PR，合併前必須有擴散清單。不是合併的指令不跑，不留紀錄。
+    if (!blockedResult && event.tool_name === 'Bash' && detectCheckpoint(String(event.tool_input?.command ?? '')) === 'merge') {
+      const s206 = await runCheck(spreadCheck, event, map, { env });
+      if (s206.action === 'block') {
+        blockMessage = s206.message;
+        blockedResult = { action: 'block', reason: s206.reason, skill: null };
       }
     }
     // S2-07（#685）：決定查核留言的格式、「畫」的定案留言、建規格的子票，必須有不過期的查核報告。只在 gh 的留言與建票指令跑。
