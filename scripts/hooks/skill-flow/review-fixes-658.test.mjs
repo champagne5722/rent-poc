@@ -72,3 +72,56 @@ test('第 6 條：真的推送到 dev 仍擋下，heredoc 之後的推送也擋�
   assert.equal(gateRun(`cat > notes.md <<'EOF'\n內文\nEOF\n${PUSH_DEV}`).r.status, 2);
   assert.equal(gateRun('git push origin feature/x').r.status, 0);
 });
+
+// ---------- 第 7 條：covered-by-s1-06 的包裝只有一個函式 ----------
+test('第 7 條：S2-01、S2-03 是 block 時回報 covered-by-s1-06；包裝的形狀只寫一次', async () => {
+  const { createStopChecks } = await import('./stop-checks.mjs');
+  const checks = createStopChecks();
+  const blockMap = { checks: { 'S2-01': { status: 'block' }, 'S2-03': { status: 'block' }, 'S2-07': { status: 'block' } } };
+  for (const id of ['S2-01', 'S2-03']) {
+    const c = checks.find((x) => x.id === id);
+    assert.ok(c, id);
+    assert.deepEqual(await c.evaluate({}, { map: blockMap }), { violation: false, reason: 'covered-by-s1-06' });
+  }
+  assert.ok(checks.some((x) => x.id === 'S2-07'));
+  assert.equal(read('stop-checks.mjs').split("reason: 'covered-by-s1-06'").length - 1, 1);
+});
+
+// ---------- 第 8 條：README 檢查表的狀態與對照表一致 ----------
+const checkTableRows = () => {
+  const lines = read('README.md').split('\n');
+  const start = lines.findIndex((l) => l.startsWith('| 編號'));
+  const rows = [];
+  for (let i = start + 2; i < lines.length && lines[i].startsWith('|'); i += 1) rows.push(lines[i]);
+  return rows;
+};
+
+test('第 8 條：檢查表每一列都寫狀態，值和 skill-map.json 的 checks 一致；對照表的每道檢查都有一列', () => {
+  const seen = new Set();
+  for (const row of checkTableRows()) {
+    const head = row.split(' | ')[0];
+    const m = head.match(/^\| (\S+?)（([^）]*)）/);
+    assert.ok(m, `第一欄的格式不對：${head.slice(0, 40)}`);
+    const [, id, inner] = m;
+    const registered = REAL_MAP.checks[id];
+    if (registered) {
+      seen.add(id);
+      const status = inner.match(/狀態 (block|log-only)/)?.[1];
+      assert.equal(status, registered.status, `${id} 的狀態：README 寫 ${status}，對照表是 ${registered.status}`);
+    } else {
+      assert.match(inner, /沒有狀態/, `${id} 不在對照表的 checks，必須寫「沒有狀態」`);
+    }
+  }
+  assert.deepEqual(Object.keys(REAL_MAP.checks).filter((id) => !seen.has(id)), [], '對照表的檢查在 README 找不到列');
+});
+
+// ---------- 第 13 條：outputTools 與 stopChecks.progressTools 列的寫試算表工具一致 ----------
+test('第 13 條：outputTools 的「寫進度表」列與 progressTools 逐條相同', () => {
+  const fromOutput = REAL_MAP.outputTools.tools.filter((t) => t.kind === '寫進度表').map((t) => t.match);
+  const fromStop = REAL_MAP.stopChecks.progressTools;
+  assert.deepEqual([...fromOutput].sort(), [...fromStop].sort());
+  for (const name of ['mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__update', 'mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__batch', 'mcp__549ab070-2536-4d52-86cf-73f88fc43b45__update_values', 'mcp__549ab070-2536-4d52-86cf-73f88fc43b45__append_values', 'mcp__549ab070-2536-4d52-86cf-73f88fc43b45__update_formulas', 'mcp__549ab070-2536-4d52-86cf-73f88fc43b45__update_spreadsheet', 'ArtifactData']) {
+    assert.ok(fromOutput.some((m) => new RegExp(m).test(name)), `outputTools 沒有涵蓋 ${name}`);
+    assert.ok(fromStop.some((m) => new RegExp(m).test(name)), `progressTools 沒有涵蓋 ${name}`);
+  }
+});

@@ -98,7 +98,7 @@ test('對照表登記 S1-01 為只記錄，並有「輸出工具」表', () => {
 });
 
 test('說明文件：檢查表有 S1-01 一列，並寫明出錯之後在表上加規則', () => {
-  assert.match(readme, /\| S1-01（#664）/);
+  assert.match(readme, /\| S1-01（#664，狀態 log-only）/);
   const part = readme.split('### 輸出工具表（#664）')[1]?.split('\n## ')[0] ?? '';
   assert.match(part, /輸出工具/);
   assert.match(part, /出錯之後/);
