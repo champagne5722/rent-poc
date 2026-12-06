@@ -85,3 +85,13 @@ webhook 接收端是 `/api/webhooks/dottedsign`。簽署流程與 Quick Sign 代
 - worktree 缺套件時，執行 `cp -Rc ${XDG_CACHE_HOME:-$HOME/.cache}/rent-poc/node_modules ./node_modules`。`-c` 在 macOS 的 APFS 上用 clone，不佔用額外空間。
 - 複製後執行 `ls node_modules/@electric-sql/pglite`，確認目錄存在。
 - `package.json` 的依賴有變動時，由主控更新快取。工人不要改寫快取目錄。
+
+## skill-flow 的評估題
+
+評估題是真實需求與答案，不進 repo。它是資料，不是快取，所以放在資料目錄，不放在快取目錄。
+
+- 位置：`${XDG_DATA_HOME:-$HOME/.local/share}/rent-poc/skill-eval`。
+- 內容：`questions.json`（題目與標註的答案）、`requests-only.json`（只有需求原文）、`choices-baseline.json`（基準的選擇紀錄）、`README.md`（使用說明）。
+- 比對程式 `scripts/hooks/skill-flow/eval-runner.mjs` 不寫死位置。用 `--questions` 與 `--choices` 參數，或環境變數 `SKILL_FLOW_EVAL_QUESTIONS` 與 `SKILL_FLOW_EVAL_CHOICES` 指定檔案。
+- 題目檔的格式在 `scripts/hooks/skill-flow/eval-format.md`。
+- 使用者增修題目。工人不要改寫這個目錄。

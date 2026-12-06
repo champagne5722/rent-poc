@@ -78,7 +78,7 @@
 | 閘門 | 在操作發生前檢查條件的 hook 程式。條件不符時，回傳擋下加理由。 |
 | 完成檢查表 | 每個 skill 對應的一組檢查項目，內容是查得到的產出物與必要的巢狀 skill。 |
 | 驗收者 | 只拿到 SKILL.md 與產出物的全新子代理，用來檢查規格與拆票。輸入組裝與結果解析在 `verifier.mjs`。 |
-| 評估題 | 20 到 30 則真實需求加兩個已知失敗案例，各標註必須用的 skill，用來量測選對 skill 的比率。比對程式是 `eval-runner.mjs`，題目放在 repo 外。 |
+| 評估題 | 20 到 30 則真實需求加兩個已知失敗案例，各標註必須用的 skill，用來量測選對 skill 的比率。比對程式是 `eval-runner.mjs`，題目放在 repo 外的 `${XDG_DATA_HOME:-$HOME/.local/share}/rent-poc/skill-eval`。 |
 | 載入紀錄 | 程式在工人讀取 SKILL.md 或用 Skill 工具載入時寫下的紀錄。放在本機，每個對話一份，不納入版本控制。 |
 
 ## 對照表的欄位
@@ -122,7 +122,7 @@
 - `wayfinder`：「屬於 wayfinder 地圖 #336」是指地圖票，不觸發。
 - `research`：需求類別清單裡的「要查法規」不觸發。
 
-測試在 `map-criteria.test.mjs`，每個樣式都含一個原本誤中的真實句子。評估題與答案放在 repo 外，不進 repo。
+測試在 `map-criteria.test.mjs`，每個樣式都含一個原本誤中的真實句子。評估題與答案放在 repo 外的 `${XDG_DATA_HOME:-$HOME/.local/share}/rent-poc/skill-eval`，不進 repo。位置寫在 `docs/agents/environment.md`。
 
 ## 已實作的檢查程式
 
@@ -475,7 +475,7 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 已知限制：
 
 - 指派與工人依先後順序綁定（見「指派紀錄與綁定」）。
-- 評估題的題目放在 repo 外，由使用者增修。
+- 評估題的題目放在 repo 外的 `${XDG_DATA_HOME:-$HOME/.local/share}/rent-poc/skill-eval`，由使用者增修。
 - 在沒有這些 hook 的舊分支或舊 worktree 內建立的 commit 沒有 trailer。`enforce` 是 `true` 時，CI 的受保護檔案檢查會擋下動到受保護檔案的這類 PR。處理方式是先把分支併上 `dev`，在有 hook 的環境重新建立那些 commit。#373 重放最近 40 個合併的 PR，擋下的 12 個都是這一類。
 
 ## 打開與關閉
