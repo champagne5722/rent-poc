@@ -149,6 +149,70 @@ test('commit -a 會看到未暫存的已追蹤檔案', () => {
   assert.equal(parse(run('git commit -m x')).permissionDecision, undefined);
 });
 
+// #738：合併中只算和 HEAD 與每一個 MERGE_HEAD 都不同的檔案。
+// dev 改 GLOSSARY.md 與 DESIGN.md（受保護），分支改 DESIGN.md 的另一處，合併後 DESIGN.md 有衝突。
+function setupMerge(resolveDesign) {
+  const ctx = setup({ enforce: true });
+  const { repo } = ctx;
+  git(repo, 'branch', '-m', 'dev');
+  write(repo, 'DESIGN.md', 'base\n');
+  write(repo, 'GLOSSARY.md', 'base\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '--no-verify', '-m', 'base');
+  git(repo, 'checkout', '-q', '-b', 'feat');
+  write(repo, 'src/feat.ts', 'feat\n');
+  write(repo, 'DESIGN.md', 'feat\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '--no-verify', '-m', 'feat');
+  git(repo, 'checkout', '-q', 'dev');
+  write(repo, 'GLOSSARY.md', 'dev\n');
+  write(repo, 'DESIGN.md', 'dev\n');
+  git(repo, 'commit', '-qam', 'dev');
+  git(repo, 'checkout', '-q', 'feat');
+  try {
+    git(repo, 'merge', '--no-commit', 'dev');
+  } catch {
+    // DESIGN.md 衝突，預期會失敗
+  }
+  write(repo, 'DESIGN.md', resolveDesign);
+  return ctx;
+}
+
+test('合併 dev：dev 已有的受保護檔案不算，解衝突的結果和 dev 相同時放行', () => {
+  const { repo, run } = setupMerge('dev\n');
+  git(repo, 'add', '.');
+  const out = parse(run('git commit -m merge'));
+  assert.equal(out.permissionDecision, undefined);
+  assert.ok(out.updatedInput.command.includes('Skill-Flow-Record'));
+});
+
+test('合併時解衝突改到受保護檔案：擋下，訊息只列這個檔案', () => {
+  const { repo, run } = setupMerge('resolved\n');
+  git(repo, 'add', '.');
+  const out = parse(run('git commit -m merge'));
+  assert.equal(out.permissionDecision, 'deny');
+  assert.match(out.permissionDecisionReason, /DESIGN\.md/);
+  assert.doesNotMatch(out.permissionDecisionReason, /GLOSSARY\.md/);
+});
+
+test('合併時用 -a：未暫存的受保護檔案改動和兩邊都不同時擋下', () => {
+  const { repo, run } = setupMerge('dev\n');
+  git(repo, 'add', '.');
+  write(repo, 'DESIGN.md', 'resolved\n');
+  const out = parse(run('git commit -am merge'));
+  assert.equal(out.permissionDecision, 'deny');
+  assert.match(out.permissionDecisionReason, /DESIGN\.md/);
+  assert.doesNotMatch(out.permissionDecisionReason, /GLOSSARY\.md/);
+});
+
+test('不是合併時：dev 的檔案照舊算，擋下', () => {
+  const { repo, run } = setupMerge('dev\n');
+  git(repo, 'merge', '--abort');
+  write(repo, 'GLOSSARY.md', 'again\n');
+  git(repo, 'add', '.');
+  assert.equal(parse(run('git commit -m x')).permissionDecision, 'deny');
+});
+
 test('不是 git commit 的 Bash 指令：不輸出、不改寫', () => {
   const { run } = setup({ enforce: true });
   const r = run('git status');
