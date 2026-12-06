@@ -544,6 +544,37 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 | 編號 | 條件 | 時間點 | 擋下什麼 | 限制 |
 |---|---|---|---|---|
 
+## 上線前試跑（#663）
+
+一道檢查從 `log-only` 改成 `block` 之前，主控用 `trial-run.mjs` 拿最近 7 天的真實工作紀錄試跑。目的是確認它不會擋到照規則做的事。
+
+### 執行
+
+主控對一道檢查執行：
+
+```
+node scripts/hooks/skill-flow/trial-run.mjs --check <檢查模組的路徑> [--days 7] [--dir <紀錄資料夾>] [--json]
+```
+
+- 檢查模組的預設匯出是 `{ id, evaluate }`，與 `runCheck` 收的檢查相同。
+- 預設讀 `~/.claude/projects` 底下最近 7 天的 `.jsonl`。程式把每個工具呼叫當作 `PreToolUse` 事件，把每則回覆當作 `Stop` 事件，交給檢查。檢查一律以 `block` 狀態計算。
+- `Skill` 工具的呼叫會寫進暫存的載入紀錄，所以 `ctx.hasLoaded` 與實際順序一致。只用 Read 讀 SKILL.md 不算載入。
+- 輸出只有四種欄位：次數（對話紀錄檔數、試跑的筆數、會被擋下的筆數、各原因代號的筆數）、原因代號、對話的識別碼、時間。輸出不含對話的內容與紀錄檔的路徑。
+- 判斷紀錄寫進暫存目錄，跑完刪除，不寫進 repo 的 `.claude/skill-flow-loads/`。
+- 試跑只在這台電腦做。環境變數 `CI` 有值時程式拒絕執行，CI 不執行試跑。
+
+### 三條限制
+
+1. 紀錄檔只由這個程式讀。主控與其他工人不直接讀對話紀錄檔。
+2. 主控只為了判斷是不是誤擋，讀會被擋下的那幾筆操作的內容。其他筆不讀。
+3. 讀到的內容不作為決定或進度的依據。決定與進度只看票、規格與 repo。
+
+### PR 的 Evidence 必須有三項
+
+- 試跑的筆數。
+- 會被擋下的筆數。
+- 會被擋下的每一筆的判斷：誤擋或該擋下，附一句理由。有誤擋時，先修檢查再試跑，沒有誤擋才改成 `block`。
+
 ## 未完成的項目
 
 #298 規劃的程式都已合併，`enforce` 已打開。建 issue 的負責 skill 是 `to-spec`（規格 issue）、`to-tickets`（實作票）、`wayfinder`（地圖與地圖的子票），寫在對照表的 `issueCreateOwners`。載入其中任一個後建 issue 放行。只載入 `grilling` 或 `domain-modeling` 就建 issue，照設計擋下。

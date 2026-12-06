@@ -1,0 +1,160 @@
+// 上線前試跑（#663，規格 #658「上線前試跑」與 #658 第二則留言「主控的處理」第 2 點）。
+// 用法：node scripts/hooks/skill-flow/trial-run.mjs --check <檢查模組> [--days 7] [--dir <紀錄資料夾>] [--json]
+// 檢查模組的預設匯出是 { id, evaluate }，與 runCheck 收的檢查相同。
+// 程式讀這台電腦最近 N 天的對話紀錄檔，把每個工具呼叫與每則回覆交給檢查。
+// 輸出只有：次數、原因代號、對話的識別碼、時間。輸出不含對話的內容，也不含紀錄檔的路徑。
+// 這個程式只在使用者的電腦執行，CI 不執行。判斷紀錄寫進暫存目錄，跑完刪除，不寫進 repo。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runCheck } from './check-lib.mjs';
+import { appendRecord, baseRecord, loadLogPath } from './lib.mjs';
+
+export const DEFAULT_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 預設的紀錄資料夾：Claude Code 放對話紀錄檔的地方。 */
+export const defaultTranscriptDir = (env = process.env) => path.join(env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
+
+/** 列出資料夾底下所有 .jsonl，且修改時間在期限內。 */
+export function listTranscripts(dir, sinceMs) {
+  const out = [];
+  const walk = (d) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.isFile() && e.name.endsWith('.jsonl')) {
+        try {
+          if (fs.statSync(p).mtimeMs >= sinceMs) out.push(p);
+        } catch {
+          // 讀不到就略過
+        }
+      }
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
+
+/** 把一行紀錄轉成 hook 事件。一行可能含多個工具呼叫與一則回覆。 */
+export function eventsFromLine(line, sessionId) {
+  const content = line?.message?.content;
+  if (line?.type !== 'assistant' || !Array.isArray(content)) return [];
+  const base = { session_id: sessionId, ...(line.isSidechain ? { agent_id: line.agentId || 'sidechain' } : {}) };
+  const events = [];
+  const texts = [];
+  for (const block of content) {
+    if (block?.type === 'text' && typeof block.text === 'string') texts.push(block.text);
+    if (block?.type === 'tool_use') events.push({ ...base, hook_event_name: 'PreToolUse', tool_name: block.name, tool_input: block.input ?? {} });
+  }
+  if (texts.length) events.push({ ...base, hook_event_name: 'Stop', last_assistant_message: texts.join('\n') });
+  return events;
+}
+
+/**
+ * 試跑一道檢查。回傳 { transcripts, events, blocked, byReason, blocks: [{ session, ts, reason }] }。
+ * 檢查一律以「擋下」狀態、enforce 為 true 計算。
+ */
+export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEFAULT_DAYS, now = Date.now(), map = null } = {}) {
+  const sinceMs = now - days * DAY_MS;
+  const trialMap = { ...(map ?? {}), enforce: true, checks: { ...(map?.checks ?? {}), [check.id]: { status: 'block' } } };
+  const result = { transcripts: 0, events: 0, blocked: 0, byReason: {}, blocks: [] };
+  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-trial-'));
+  const env = { ...process.env, SKILL_FLOW_LOG_DIR: logDir };
+  try {
+    for (const file of listTranscripts(dir, sinceMs)) {
+      let text;
+      try {
+        text = fs.readFileSync(file, 'utf8');
+      } catch {
+        continue;
+      }
+      result.transcripts += 1;
+      const fallbackId = path.basename(file, '.jsonl');
+      for (const raw of text.split('\n')) {
+        if (!raw) continue;
+        let line;
+        try {
+          line = JSON.parse(raw);
+        } catch {
+          continue;
+        }
+        const ts = Date.parse(line?.timestamp);
+        if (Number.isFinite(ts) && ts < sinceMs) continue;
+        const session = typeof line?.sessionId === 'string' ? line.sessionId : fallbackId;
+        for (const event of eventsFromLine(line, session)) {
+          result.events += 1;
+          const r = await runCheck(check, event, trialMap, { env });
+          if (r.action === 'block') {
+            result.blocked += 1;
+            result.byReason[r.reason] = (result.byReason[r.reason] ?? 0) + 1;
+            result.blocks.push({ session, ts: Number.isFinite(ts) ? new Date(ts).toISOString() : null, reason: r.reason });
+          }
+          // 載入 skill 的紀錄，讓 ctx.hasLoaded 與實際的順序一致
+          if (event.tool_name === 'Skill' && typeof event.tool_input?.skill === 'string') {
+            appendRecord(loadLogPath(logDir, session), { ...baseRecord('load', event), skill: event.tool_input.skill });
+          }
+        }
+      }
+    }
+  } finally {
+    fs.rmSync(logDir, { recursive: true, force: true });
+  }
+  return result;
+}
+
+/** 輸出的欄位只有四種：次數、原因代號、對話的識別碼、時間。 */
+export function formatReport(checkId, r) {
+  const lines = [
+    `檢查：${checkId}`,
+    `試跑的對話紀錄檔數：${r.transcripts}`,
+    `試跑的筆數：${r.events}`,
+    `會被擋下的筆數：${r.blocked}`,
+  ];
+  for (const [reason, n] of Object.entries(r.byReason).sort()) lines.push(`原因 ${reason}：${n}`);
+  for (const b of r.blocks) lines.push(`擋下 對話 ${b.session} 時間 ${b.ts ?? '未知'} 原因 ${b.reason}`);
+  return lines.join('\n');
+}
+
+function parseArgs(argv) {
+  const a = { days: DEFAULT_DAYS, json: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--check') a.check = argv[++i];
+    else if (argv[i] === '--days') a.days = Number(argv[++i]);
+    else if (argv[i] === '--dir') a.dir = argv[++i];
+    else if (argv[i] === '--json') a.json = true;
+  }
+  return a;
+}
+
+export async function main(argv = process.argv.slice(2), env = process.env) {
+  if (env.CI) {
+    process.stderr.write('CI 不執行試跑。試跑只在使用者的電腦做。\n');
+    return 1;
+  }
+  const args = parseArgs(argv);
+  if (!args.check || !Number.isFinite(args.days) || args.days <= 0) {
+    process.stderr.write('用法：node scripts/hooks/skill-flow/trial-run.mjs --check <檢查模組> [--days 7] [--dir <紀錄資料夾>] [--json]\n');
+    return 1;
+  }
+  const mod = await import(pathToFileURL(path.resolve(args.check)).href);
+  const check = mod.default ?? mod.check;
+  if (!check?.id || typeof check.evaluate !== 'function') {
+    process.stderr.write('檢查模組的預設匯出必須是 { id, evaluate }。\n');
+    return 1;
+  }
+  const r = await trialRun(check, { dir: args.dir || defaultTranscriptDir(env), days: args.days });
+  process.stdout.write(`${args.json ? JSON.stringify({ check: check.id, ...r }, null, 2) : formatReport(check.id, r)}\n`);
+  return 0;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = await main();
+}
