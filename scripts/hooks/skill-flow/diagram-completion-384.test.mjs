@@ -134,6 +134,33 @@ test('報告沒寫來源檔或匯出檔的位置時，擋下', async () => {
   assert.match(onlySrc.missing[0], /匯出檔/);
 });
 
+// #659（F-01）：只讀「來源檔：」與「匯出檔：」之後的路徑。
+
+test('F-01 誤報重放：報告只寫圖的檔名、沒有欄位標籤時，擋下並要求用欄位寫路徑', async () => {
+  const r = await check({ report: '完成。圖是 flow.html，匯出成 flow.svg。' });
+  assert.equal(r.ok, false);
+  assert.match(r.missing.join('\n'), /來源檔/);
+  assert.match(r.missing.join('\n'), /匯出檔/);
+});
+
+test('F-01：報告其他段落提到別的檔名時，照欄位的路徑檢查並放行', async () => {
+  const report = `完成。順便參考過 old-draft.html 與 docs/other/ghost.svg，兩者不是這張圖。\n${GOOD_REPORT}\n備註：舊稿 legacy.png 已不用。`;
+  assert.deepEqual(await check({ report }), { ok: true, missing: [] });
+});
+
+test('F-01：欄位只寫檔名時，訊息要求寫成相對於 repo 的路徑，程式不接到 repo 根目錄去找', async () => {
+  const root = fixtureRoot();
+  fs.writeFileSync(path.join(root, 'flow.html'), '<svg/>'); // 根目錄剛好有同名檔，也不能因此放行
+  const r = await check({ root, report: '來源檔：flow.html\n匯出檔：docs/manual/assets/diagrams/flow.svg' });
+  assert.equal(r.ok, false);
+  assert.match(r.missing.join('\n'), /flow\.html.*相對於 repo 的路徑/);
+});
+
+test('F-01：欄位標籤帶粗體或反引號、一行寫多個路徑時，都讀得到', async () => {
+  const report = '**來源檔**：`docs/manual/assets/diagrams/flow.html`\n匯出檔：docs/manual/assets/diagrams/flow.svg、docs/manual/assets/diagrams/flow.svg';
+  assert.deepEqual(await check({ report }), { ok: true, missing: [] });
+});
+
 test('報告寫的檔案不存在時，擋下並寫出路徑', async () => {
   const r = await check({ root: fixtureRoot({ svg: false }) });
   assert.equal(r.ok, false);
