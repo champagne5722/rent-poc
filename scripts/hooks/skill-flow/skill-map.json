@@ -13,10 +13,12 @@
     "S1-09": { "status": "block" },
     "S1-10": { "status": "block" },
     "S1-06": { "status": "block" },
+    "R-03": { "status": "block" },
     "R-04": { "status": "log-only" }
   },
   "stopChecks": {
-    "comment": "主控結束回合的檢查（#668，S1-06）。progressTools：算「更新專案進度」的工具名稱（正規表示式）。Claude Docs 連接器的 update 與 batch、Google Sheets 連接器的寫入工具、儀表板的 ArtifactData。",
+    "comment": "主控結束回合的檢查（#668，S1-06；#672，R-03）。progressTools：算「更新專案進度」的工具名稱（正規表示式）。Claude Docs 連接器的 update 與 batch、Google Sheets 連接器的寫入工具、儀表板的 ArtifactData。chatCommands：R-03 認得的對話指令，加上對照表的 skill 名稱。",
+    "chatCommands": ["clear", "compact", "help", "init", "model", "review", "plan", "resume", "config", "mcp", "agents", "status", "cost", "context", "login", "logout", "memory", "permissions", "hooks", "loop", "schedule", "ship", "steward", "simplify", "security-review", "code-review", "fast", "effort", "rewind", "export", "skills", "plugin", "doctor", "terminal-setup", "ide", "bug", "vim", "usage"],
     "progressTools": [
       "^ArtifactData$",
       "^mcp__[0-9a-f-]{36}__(update|batch)$",
