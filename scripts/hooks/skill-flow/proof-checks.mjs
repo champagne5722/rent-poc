@@ -121,6 +121,8 @@ export function createProofChecks({
   readAtlas = gitReadAtlas,
   conditions = ROW_CONDITIONS,
 } = {}) {
+  // 同一組檢查內，同一張票只查一次。結束回合的 hook 每次是新的行程，試跑才會多次用到。
+  const memo = new Map();
   const s106 = {
     id: 'S1-06',
     evaluate: async (event, ctx) => {
@@ -131,7 +133,6 @@ export function createProofChecks({
       const cwd = event.cwd || process.cwd();
       const rows = parseProofRegistry(readRegistry({ cwd })).filter((r) => r.inEffect);
       if (rows.length === 0) throw new Error('登記表沒有已生效的列');
-      const memo = new Map();
       const comments = async (n, opts) => {
         if (!memo.has(n)) memo.set(n, await fetchComments(n, opts));
         return memo.get(n);
