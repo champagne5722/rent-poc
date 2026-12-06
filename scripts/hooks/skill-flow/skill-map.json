@@ -3,9 +3,9 @@
   "issueCreateOwners": ["to-spec", "to-tickets", "wayfinder"],
   "checks": {
     "S1-01": { "status": "log-only" },
-    "S1-08": { "status": "log-only" },
-    "S1-09": { "status": "log-only" },
-    "S1-10": { "status": "log-only" }
+    "S1-08": { "status": "block" },
+    "S1-09": { "status": "block" },
+    "S1-10": { "status": "block" }
   },
   "atlasLegacy": {
     "basis": "#624 定案第 4 點「全部留著」：現有九張圖不向票查答案",

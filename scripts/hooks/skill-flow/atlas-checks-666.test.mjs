@@ -236,6 +236,53 @@ test('S1-10：不是 git commit 的指令放行', async () => {
   assert.equal((await runCheck(m.s110, bash('git status'), mapBlock, { env })).action, 'allow');
 });
 
+// ---------- 同一個指令先留言再關票（主控試跑時發現：留言還沒上票） ----------
+const OLD_DECISION = { body: '【定案】舊的定案，沒有答案行。' };
+const LINE = '圖的答案：畫，放圖冊。使用者原話：「畫，放進去」';
+const FORMS = {
+  '--body': `gh issue comment 700 --body "【定案】照建議。\n${LINE}" && gh issue close 700`,
+  heredoc: `gh issue comment 700 --body-file - <<'EOF'\n【定案】照建議。\n${LINE}\nEOF\ngh issue close 700`,
+  'command substitution': `gh issue comment 700 --body "$(cat <<'EOF'\n【定案】照建議。\n${LINE}\nEOF\n)"\ngh issue close 700`,
+  '--body-file': `cat > /tmp/body.md <<'EOF'\n【定案】照建議。\n${LINE}\nEOF\ngh issue comment 700 --body-file /tmp/body.md && gh issue close 700`,
+  'close --comment': `gh issue close 700 --comment "【定案】照建議。\n${LINE}"`,
+};
+
+for (const [name, command] of Object.entries(FORMS)) {
+  test(`S1-08：同一個指令先送含答案行的定案留言再關票（${name}），票上舊的定案沒有答案行，放行`, async () => {
+    const { env } = setup();
+    const { s108 } = make({ comments: { 700: [OLD_DECISION] } });
+    assert.equal((await runCheck(s108, bash(command), mapBlock, { env })).action, 'allow');
+  });
+
+  test(`S1-09：同一個指令送出答「畫，放圖冊」的定案留言再關票（${name}），圖冊目錄沒有這張票，擋下`, async () => {
+    const { env } = setup();
+    const { s109 } = make({ comments: { 700: [] }, atlas: ATLAS([ROW('D-07', '#604')]) });
+    const r = await runCheck(s109, bash(command), mapBlock, { env });
+    assert.equal(r.action, 'block');
+    assert.equal(r.reason, 'not-in-atlas');
+  });
+}
+
+test('S1-08：同一個指令的定案留言沒有答案行，照樣擋下', async () => {
+  const { env } = setup();
+  const { s108 } = make({ comments: { 700: [] } });
+  const r = await runCheck(s108, bash('gh issue comment 700 --body "【定案】照建議。" && gh issue close 700'), mapBlock, { env });
+  assert.equal(r.action, 'block');
+});
+
+test('S1-08：留言送到別張票，或排在關票之後，不算', async () => {
+  const { env } = setup();
+  const { s108 } = make({ comments: { 700: [OLD_DECISION], 701: [] } });
+  assert.equal((await runCheck(s108, bash(`gh issue comment 701 --body "【定案】x\n${LINE}" && gh issue close 700`), mapBlock, { env })).action, 'block');
+  assert.equal((await runCheck(s108, bash(`gh issue close 700 && gh issue comment 700 --body "【定案】x\n${LINE}"`), mapBlock, { env })).action, 'block');
+});
+
+test('S1-08：不是定案的留言碰巧提到【定案】，不算定案', async () => {
+  const { env } = setup();
+  const { s108 } = make({ comments: { 700: [OLD_DECISION] } });
+  assert.equal((await runCheck(s108, bash(`gh issue comment 700 --body "進度：不是【定案】\n${LINE}" && gh issue close 700`), mapBlock, { env })).action, 'block');
+});
+
 // ---------- 閘門的入口：假的 gh 放在 PATH 前面，不連線 ----------
 const GATE = path.join(here, 'atlas-gate.mjs');
 const runGate = (command, { ghBody, map }) => {
@@ -276,6 +323,6 @@ test('閘門：照規則做的關票放行；不相干的指令放行且不留�
 });
 
 // ---------- 對照表 ----------
-test('對照表登記三道檢查，狀態是只記錄', () => {
-  for (const id of ['S1-08', 'S1-09', 'S1-10']) assert.equal(REAL_MAP.checks[id]?.status, 'log-only', id);
+test('對照表登記三道檢查，狀態是擋下', () => {
+  for (const id of ['S1-08', 'S1-09', 'S1-10']) assert.equal(REAL_MAP.checks[id]?.status, 'block', id);
 });

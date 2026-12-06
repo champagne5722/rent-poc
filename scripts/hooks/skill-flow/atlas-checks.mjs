@@ -123,6 +123,52 @@ export function parseCloseTarget(text) {
   return { number, repo };
 }
 
+const COMMENT_VALUE_FLAGS = new Set(['-R', '--repo', '-b', '--body', '-F', '--body-file']);
+
+/** 從留言的陳述取出票號。取不到時回傳 null。 */
+export function parseCommentTarget(text) {
+  const api = String(text).match(/\brepos\/[^\s/"']+\/[^\s/"']+\/issues\/(\d+)\/comments/);
+  if (api) return Number(api[1]);
+  const tokens = tokenize(text);
+  const at = tokens.findIndex((t, i) => t === 'comment' && tokens[i - 1] === 'issue');
+  for (let i = at + 1; at >= 0 && i < tokens.length; i += 1) {
+    const t = tokens[i];
+    if (/^--?[A-Za-z-]+=/.test(t)) continue;
+    if (COMMENT_VALUE_FLAGS.has(t)) i += 1;
+    else if (!t.startsWith('-')) {
+      const n = t.match(/^#?(\d+)$/) ?? t.match(/\/issues\/(\d+)\b/);
+      return n ? Number(n[1]) : null;
+    }
+  }
+  return null;
+}
+
+/**
+ * 同一個指令裡這個操作要送出的內文：指令本身（含 --body、--comment）、heredoc，以及 --body-file 指到的檔案。
+ * 讀不到的檔案略過。結果用來找「【定案】」與答案行，不要求是完整的留言。
+ */
+export function pendingBodyText(op, readFile = (f) => fs.readFileSync(f, 'utf8')) {
+  const parts = [String(op.text)];
+  if (typeof op.heredoc === 'string') parts.push(op.heredoc);
+  const m = String(op.text).match(/(?:^|\s)(?:--body-file|-F)(?:=|\s+)(\S+)/);
+  if (m && m[1] !== '-') {
+    const file = path.resolve(op.cwd ?? process.cwd(), m[1].replace(/^["']|["']$/g, ''));
+    try {
+      parts.push(op.written?.has(file) ? op.written.get(file) : readFile(file));
+    } catch {
+      // 讀不到就略過
+    }
+  }
+  return parts.join('\n');
+}
+
+/** 把還沒上票的內文轉成假的留言，讓 answerOf 一起算。含【定案】時從標記起算。沒有標記但有答案行（關票的 --comment）也算定案。 */
+export function pendingComment(text, { allowBare = false } = {}) {
+  const at = text.match(new RegExp(`(?:^|\\n|["'=])\\s*${DECISION_MARKER}`));
+  if (at) return { body: text.slice(text.indexOf(DECISION_MARKER, at.index)) };
+  return allowBare && findAnswer(text) ?{ body: `${DECISION_MARKER}${text}` } : null;
+}
+
 /** 預設的查詢：gh issue view。查不到一律丟 GithubUnavailable。 */
 export function ghFetchComments(number, { repo = REPO, cwd, env = process.env } = {}) {
   const r = spawnSync('gh', ['issue', 'view', String(number), '-R', repo || REPO, '--json', 'comments'], { cwd, encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL', env });
@@ -167,7 +213,7 @@ export function gitReadAtlas({ cwd, command = '', mode = 'commit' }) {
 }
 
 const ANSWER_HELP = '答案只有三種：「不畫」、「畫，不放圖冊」、「畫，放圖冊」。';
-const closeOps = (event) => (event?.tool_name === 'Bash' && typeof event.tool_input?.command === 'string' ? safeOps(event.tool_input.command, (t) => (detectCheckpoint(t) === 'close' ? 'close' : null), event) : []);
+const closeOps = (event) => (event?.tool_name === 'Bash' && typeof event.tool_input?.command === 'string' ? safeOps(event.tool_input.command, (t) => (['close', 'comment'].includes(detectCheckpoint(t)) ? detectCheckpoint(t) : null), event) : []);
 const commitOps = (event) => (event?.tool_name === 'Bash' && typeof event.tool_input?.command === 'string' ? safeOps(event.tool_input.command, (t) => (isGitCommit(t) ? 'commit' : null), event) : []);
 function safeOps(command, classify, event) {
   try {
@@ -190,12 +236,18 @@ export function createAtlasChecks({ fetchComments = ghFetchComments, readAtlas =
     return memo.get(key);
   };
 
+  // 同一個指令裡，排在關票之前、送到同一張票的留言，以及關票的 --comment，內文還沒上票，一併算入。
   const forEachClose = async (event, judge) => {
     let verdict = { violation: false, reason: 'not-applicable' };
-    for (const op of closeOps(event)) {
+    const ops = closeOps(event);
+    for (const [index, op] of ops.entries()) {
+      if (op.kind !== 'close') continue;
       const { number, repo } = parseCloseTarget(op.text);
       if (number === null) continue;
-      verdict = await judge(number, await comments(number, { repo, cwd: op.cwd }), op);
+      const pending = [...ops.slice(0, index).filter((o) => o.kind === 'comment' && parseCommentTarget(o.text) === number), op]
+        .map((o) => pendingComment(pendingBodyText(o), { allowBare: o.kind === 'close' }))
+        .filter(Boolean);
+      verdict = await judge(number, [...(await comments(number, { repo, cwd: op.cwd })), ...pending], op);
       if (verdict.violation) return verdict;
     }
     return verdict;
