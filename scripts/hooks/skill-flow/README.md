@@ -261,6 +261,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
   - 報告寫出圖的來源檔（`.html`）與匯出檔（`.svg`、`.png` 或 `.pdf`）的位置，而且檔案存在。
   - 來源檔在 `docs/manual/` 時，來源檔必須含 `docs/agents/diagram-design/rent-cloud-admin.md` 的 Semantic roles 表（light 欄）至少 3 種顏色。這是間接判斷，程式查不到品牌設定檔是否已安裝，也查不到 skill 是否讀了它。設定檔或來源檔讀不到時不擋下。
   - 手寫腳本產生圖時沒有 `tool-run` 紀錄，所以被擋下。
+  - 這一輪沒有畫圖、只改圖冊的文字時（#658），報告寫「沒有畫圖：<理由>」（理由至少 4 個字）。程式不查載入、檢查腳本、來源檔與匯出檔，放行並在 `completion.jsonl` 留一筆 `release-note`（`no-diagram`）。報告同時寫了來源檔或匯出檔，或這個工人執行過自我檢查或幾何檢查，代表畫過圖，這句宣告不算，照常檢查。起因：2026-12-06 派工寫了 `diagram-design` 的工人只改圖冊文字，沒有出口，回報被擋下。
 - 工人的報告必須寫出產出物的編號，格式是「產出物：#編號」。`diagram-design` 例外，它的報告寫來源檔與匯出檔的位置。
 - 工人的 skill 與來源 issue 取自指派紀錄（`assignments.jsonl`，由派工閘門寫入，見下方「指派紀錄與綁定」）。程式不讀環境變數。repo 固定是 `champagne5722/rent-poc`。
 - 查不到指派時，完成檢查放行，並在 `completion.jsonl` 留一筆 `no-assignment` 紀錄。事件沒有 `agent_id`（例如主控自己的 Stop）時不記。
