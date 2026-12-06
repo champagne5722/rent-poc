@@ -19,6 +19,12 @@ const runHook = (script, event, env) =>
   spawnSync('node', [path.join(here, script)], { input: typeof event === 'string' ? event : JSON.stringify(event), encoding: 'utf8', env: { ...process.env, SKILL_FLOW_NO_PROGRESS: '1', ...env } });
 const submit = (prompt, extra = {}) => ({ session_id: 's573', hook_event_name: 'UserPromptSubmit', prompt, ...extra });
 const ctxOf = (r) => (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : '');
+// 不依賴這台電腦裝了哪些外掛：給開場檢查一份沒有 skill 的對照表，位置檢查不會有警告（CI 沒有外掛）。
+const noSkillsMap = (dir) => {
+  const f = path.join(dir, 'empty-map.json');
+  fs.writeFileSync(f, JSON.stringify({ enforce: true, skills: [] }));
+  return f;
+};
 const START = { session_id: 's573', hook_event_name: 'SessionStart', source: 'startup' };
 
 // ---- 說明文件 ----
@@ -77,12 +83,12 @@ test('卡與警告同時存在時，兩者都交付，總長不超過 10000 字�
 test('工作對話的開場不交付卡', () => {
   const logDir = tmp('log');
   markWorker(logDir, { sessionId: 's573', source: 'session' });
-  assert.equal(runHook('session-start-check.mjs', START, { SKILL_FLOW_LOG_DIR: logDir }).stdout, '');
+  assert.equal(runHook('session-start-check.mjs', START, { SKILL_FLOW_LOG_DIR: logDir, SKILL_FLOW_MAP: noSkillsMap(logDir) }).stdout, '');
 });
 
 test('讀不到卡時放行，留錯誤紀錄，不輸出卡', () => {
   const logDir = tmp('log');
-  const r = runHook('session-start-check.mjs', START, { SKILL_FLOW_LOG_DIR: logDir, SKILL_FLOW_CARD_FILE: path.join(logDir, 'none.md') });
+  const r = runHook('session-start-check.mjs', START, { SKILL_FLOW_LOG_DIR: logDir, SKILL_FLOW_CARD_FILE: path.join(logDir, 'none.md'), SKILL_FLOW_MAP: noSkillsMap(logDir) });
   assert.equal(r.status, 0);
   assert.equal(r.stdout, '');
   assert.equal(JSON.parse(fs.readFileSync(path.join(logDir, 'errors.jsonl'), 'utf8').trim().split('\n')[0]).hook, 'first-step-card');
@@ -92,7 +98,7 @@ test('說明文件沒有卡的標記時放行，不輸出', () => {
   const logDir = tmp('log');
   const f = path.join(logDir, 'README.md');
   fs.writeFileSync(f, '# 沒有卡\n');
-  const r = runHook('session-start-check.mjs', START, { SKILL_FLOW_LOG_DIR: logDir, SKILL_FLOW_CARD_FILE: f });
+  const r = runHook('session-start-check.mjs', START, { SKILL_FLOW_LOG_DIR: logDir, SKILL_FLOW_CARD_FILE: f, SKILL_FLOW_MAP: noSkillsMap(logDir) });
   assert.equal(r.status, 0);
   assert.equal(r.stdout, '');
 });
@@ -114,7 +120,7 @@ test('壓縮事件：主控重新收到流程第一步卡與警告（S1-11）', 
 test('壓縮事件：工作對話不收到卡', () => {
   const logDir = tmp('log');
   markWorker(logDir, { sessionId: 's573', source: 'session' });
-  assert.equal(runHook('session-start-check.mjs', COMPACT, { SKILL_FLOW_LOG_DIR: logDir }).stdout, '');
+  assert.equal(runHook('session-start-check.mjs', COMPACT, { SKILL_FLOW_LOG_DIR: logDir, SKILL_FLOW_MAP: noSkillsMap(logDir) }).stdout, '');
 });
 
 test('settings.json 的 SessionStart 比對含 compact，壓縮後才會觸發（S1-11）', () => {
