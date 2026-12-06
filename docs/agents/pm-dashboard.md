@@ -85,7 +85,7 @@ Sheets 的寫入走 Claude Docs 連接器：
 
 - `read` 取得分頁。
 - `update` 送 `applyEdits`，`base` 用最近一次讀到的 `revision`。
-- 日期的格式是 `{"date":"2026-12-03"}`，指令已照這個格式輸出。
+- payload 只有 `kind`、`base`、`edits` 三個鍵。每個 edit 是 `writeCells`，日期是字串（`"2026-12-03"`），空格是 `null`。H 欄「查證依據」不寫。
 
 ## 寫入後的自我檢查
 

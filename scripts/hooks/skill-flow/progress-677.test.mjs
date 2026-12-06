@@ -79,12 +79,12 @@ test('功能的狀態五條規則：暫緩的功能固定是 Backlog，不依規
 
 test('「功能」分頁的列：編號、目標、功能、階段、狀態、備註、最後更新日', () => {
   const rows = computeSheetRows({ features: [F('F2', [S(3)])] }, FACTS, '2026-12-06');
-  assert.deepEqual(rows.features[0], ['F2', '目標', '功能F2', 'Phase 1', 'In progress', '備註', { date: '2026-12-06' }]);
+  assert.deepEqual(rows.features[0], ['F2', '目標', '功能F2', 'Phase 1', 'In progress', '備註', '2026-12-06']);
 });
 test('「規格」分頁的列：功能編號、名稱、連結、子票已關、子票總數、進度、旗標', () => {
   const rows = computeSheetRows({ features: [F('F2', [S(3, { flag: '共用規格' })]), F('F1', [{ name: '舊', issue: null, legacyProgress: '已完成' }])] }, FACTS, 'd');
   assert.deepEqual(rows.specs[0], ['F2', '規格3', 'https://github.com/champagne5722/rent-poc/issues/3', 2, 5, '實作中', '共用規格']);
-  assert.deepEqual(rows.specs[1], ['F1', '舊', '', '', '', '已完成', '']);
+  assert.deepEqual(rows.specs[1], ['F1', '舊', null, null, null, '已完成', null]);
 });
 test('功能清單的格式錯誤時丟錯：沒有 GitHub 票又沒寫 legacyProgress', () => {
   assert.throws(() => parseFeatureList(JSON.stringify({ features: [F('F1', [{ name: 'x', issue: null }])] })), /legacyProgress/);
@@ -95,6 +95,25 @@ test('這個 repo 的功能清單：19 個功能、26 個規格列，格式正�
   assert.equal(list.features.length, 19);
   assert.equal(list.features.flatMap((f) => f.specs).length, 26);
   assert.doesNotMatch(text, /https?:\/\/|@[a-z0-9-]+\./i);
+});
+
+// ---------- payload 的格式（Claude Sheets 的 applyEdits） ----------
+test('payload：只有 kind、base、edits 三個鍵；每個 edit 是 writeCells，鍵是 kind、sheet、topLeft、rows，每列一樣長', () => {
+  const p = buildPayload(computeSheetRows(LIST, FACTS, '2026-12-06'));
+  assert.deepEqual(Object.keys(p).sort(), ['base', 'edits', 'kind']);
+  assert.equal(p.kind, 'applyEdits');
+  assert.deepEqual(p.edits.map((e) => [e.kind, e.sheet, e.topLeft]), [['writeCells', '功能', 'A2'], ['writeCells', '規格', 'A2']]);
+  for (const e of p.edits) {
+    assert.deepEqual(Object.keys(e).sort(), ['kind', 'rows', 'sheet', 'topLeft']);
+    assert.ok(e.rows.every((r) => r.length === 7), 'A 到 G 共 7 欄，H 欄不寫');
+  }
+  assert.equal(p.edits[0].rows[0][6], '2026-12-06', '日期是字串');
+});
+test('payload：列數比上次少時，多出的舊列用 null 清掉', () => {
+  const p = buildPayload(computeSheetRows({ features: [F('F1', [S(1)])] }, FACTS, 'd'));
+  assert.equal(p.edits[0].rows.length, 60);
+  assert.deepEqual(p.edits[0].rows[59], Array(7).fill(null));
+  assert.deepEqual(p.edits[1].rows[5], Array(7).fill(null));
 });
 
 // ---------- 摘要值 ----------
@@ -242,8 +261,8 @@ test('對話開始的比對：沒寫過、過期、相符、查不到各一個�
 });
 
 // ---------- 對照表與說明文件 ----------
-test('對照表：S2-01 登記為 log-only；輸出工具表有 Claude Docs 的 update；progressTools 保留', () => {
-  assert.equal(REAL_MAP.checks['S2-01'].status, 'log-only');
+test('對照表：S2-01 登記為 block；輸出工具表有 Claude Docs 的 update；progressTools 保留', () => {
+  assert.equal(REAL_MAP.checks['S2-01'].status, 'block');
   const row = REAL_MAP.outputTools.tools.find((t) => new RegExp(t.match).test('mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__update'));
   assert.equal(row.rule, 'record');
   assert.ok(REAL_MAP.stopChecks.progressTools.some((p) => /update\|batch/.test(p)));

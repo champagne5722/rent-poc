@@ -70,37 +70,41 @@ export function computeSheetRows(list, factsByIssue, date) {
       const facts = s.issue == null ? null : factsByIssue[s.issue];
       const progress = specProgress(facts, s);
       progresses.push(progress);
-      specs.push([f.id, s.name, s.issue == null ? '' : issueUrl(s.issue), s.issue == null ? '' : facts.closed, s.issue == null ? '' : facts.total, progress, s.flag ?? '']);
+      specs.push([f.id, s.name, s.issue == null ? null : issueUrl(s.issue), s.issue == null ? null : facts.closed, s.issue == null ? null : facts.total, progress, s.flag ?? null]);
     }
-    features.push([f.id, f.goal, f.name, f.phase, featureStatus(f, progresses), f.note, { date }]);
+    features.push([f.id, f.goal, f.name, f.phase, featureStatus(f, progresses), f.note, date]);
   }
   return { features, specs };
 }
 
-/** 要送給 Claude Docs 連接器 update 的 payload。base 由主控填最近一次讀到的 revision。 */
+// 每個分頁至少寫這麼多列。列數比上次少時，多出的舊列由 null 清掉（寫 null 會清空格子）。
+export const MIN_ROWS = 60;
+const COLS = 7;
+
+const padRows = (rows) => [...rows, ...Array.from({ length: Math.max(0, MIN_ROWS - rows.length) }, () => Array(COLS).fill(null))];
+
+/**
+ * 要送給 Claude Docs 連接器 update 的 payload（Claude Sheets 的 applyEdits）。只有 kind、base、edits 三個鍵。
+ * base 由主控填最近一次讀到的 revision。H 欄「查證依據」不寫。日期是字串，空格是 null。
+ */
 export function buildPayload(rows) {
   return {
     kind: 'applyEdits',
     base: null,
     edits: [
-      { sheet: '功能', range: `A2:G${rows.features.length + 1}`, values: rows.features },
-      { sheet: '規格', range: `A2:G${rows.specs.length + 1}`, values: rows.specs },
+      { kind: 'writeCells', sheet: '功能', topLeft: 'A2', rows: padRows(rows.features) },
+      { kind: 'writeCells', sheet: '規格', topLeft: 'A2', rows: padRows(rows.specs) },
     ],
   };
 }
 
-const canonical = (v) => {
-  if (Array.isArray(v)) return v.map(canonical);
-  if (v && typeof v === 'object') {
-    if (Object.keys(v).length === 1 && typeof v.date === 'string') return '<date>';
-    return Object.fromEntries(Object.keys(v).filter((k) => k !== 'base').sort().map((k) => [k, canonical(v[k])]));
-  }
-  return v;
-};
-
-/** 摘要值：payload 去掉 base，日期換成固定字樣，再算 sha256。日期與 revision 一變，摘要值不跟著變。 */
+/**
+ * 摘要值：只取 writeCells 的 rows，不含 base。「功能」分頁的最後更新日（G 欄）不算，日期一變摘要值不跟著變。
+ * 寫進試算表的 payload 與指令算出的 payload 用同一個算法。
+ */
 export function digestPayload(payload) {
-  return crypto.createHash('sha256').update(JSON.stringify(canonical(payload))).digest('hex');
+  const edits = (payload?.edits ?? []).filter((e) => e?.kind === 'writeCells').map((e) => ({ sheet: e.sheet, topLeft: e.topLeft, rows: (e.rows ?? []).map((r) => (e.sheet === '功能' ? r.map((c, i) => (i === 6 ? null : c)) : r)) }));
+  return crypto.createHash('sha256').update(JSON.stringify(edits)).digest('hex');
 }
 
 /** 從工具事件取出寫進進度表的 payload。只認 Claude Docs 的 update，而且 payload.kind 是 applyEdits。 */
