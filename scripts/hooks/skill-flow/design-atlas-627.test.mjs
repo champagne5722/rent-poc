@@ -12,7 +12,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const exists = (p) => fs.existsSync(path.join(root, p));
 const ATLAS = 'docs/design-atlas/README.md';
 
-const VALID = ['D-01', 'D-02', 'D-03', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11', 'D-12', 'D-14', 'D-15', 'D-16'];
+const VALID = ['D-01', 'D-02', 'D-03', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11', 'D-12', 'D-14', 'D-15', 'D-16', 'D-17', 'D-18', 'D-19', 'D-20', 'D-21', 'D-22', 'D-23', 'D-24'];
 const VOID = ['D-04', 'D-05', 'D-06', 'D-13'];
 const COLUMNS = ['編號', '分類', '標題', '狀態', '來源檔', '依據'];
 
