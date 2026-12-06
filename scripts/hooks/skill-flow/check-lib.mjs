@@ -38,6 +38,7 @@ export function checkStatus(map, id) {
  *   warn：違規，但狀態是 log-only 或 enforce 不是 true。只記錄。
  *   note：檢查自己出錯、逾時、查不到 GitHub。一律放行。
  * 每次呼叫留一筆判斷紀錄，欄位：type（check:<編號>）、check、status、reason、action，加 baseRecord 的欄位。
+ * check.recordTool 是 true 時，紀錄另有 tool_name 欄位（工具名稱）。
  * 紀錄不含提示、回覆與留言內容。寫不進紀錄時照樣回傳決策，不丟錯。
  */
 export async function runCheck(check, event, map, { env = process.env, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
@@ -67,11 +68,11 @@ export async function runCheck(check, event, map, { env = process.env, timeoutMs
     result = { action: 'note', reason, status };
     logError(env, `check:${id}`, event, e);
   }
-  writeDecision(env, id, event, result);
+  writeDecision(env, id, event, result, check?.recordTool === true);
   return result;
 }
 
-function writeDecision(env, id, event, result) {
+function writeDecision(env, id, event, result, recordTool = false) {
   try {
     appendRecord(decisionLogPath(defaultLogDir(env), event?.session_id), {
       ...baseRecord(checkType(String(id)), event),
@@ -79,6 +80,8 @@ function writeDecision(env, id, event, result) {
       status: result.status,
       reason: result.reason,
       action: result.action,
+      // 檢查設 recordTool 時，紀錄多一個欄位：工具名稱（S1-01，#664）。只記名稱，不記工具的輸入。
+      ...(recordTool && typeof event?.tool_name === 'string' ? { tool_name: event.tool_name.slice(0, 200) } : {}),
     });
   } catch {
     // 無處可記，放行

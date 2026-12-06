@@ -168,6 +168,7 @@
 | `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `issueCreateOwners` 其中一個 skill。建帶 `wayfinder:map` 標籤的地圖 issue 時，另查 `wayfinder` 的前置 skill（#575）。主控自己改程式碼時擋下。 |
 | `protected-gate.mjs`（#310） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。 |
 | `tool-run-recorder.mjs`（#384、#454） | PostToolUse（Bash）、PostToolUseFailure（Bash） | 工人用 python 執行 `self_check.py` 或 `verify_geometry.py` 時，寫一筆 `tool-run` 紀錄（檢查種類、檢查的 HTML、結果）。#454 起另記測試、型別檢查與 `gh pr create`（`test-run-lib.mjs`）。指令結束碼不是 0 時，Claude Code 送的是 PostToolUseFailure，所以兩個事件都掛。完成檢查用這些紀錄判斷工人做過什麼。 |
+| `tool-gate.mjs`（#664） | PreToolUse（不設 matcher，涵蓋全部工具，含 MCP 工具） | S1-01。每次工具呼叫都放行並留一筆紀錄。見「輸出工具表」。 |
 | `mark-worker.mjs`（#314、#319） | SubagentStart | 標記工作對話、綁定指派、交付 SKILL.md 全文。 |
 | `ci-protected-check.mjs`（#311） | CI（`.github/workflows/skill-flow-check.yml`） | 比對 PR 內每個 commit 的受保護檔案與 trailer。 |
 | `skip-flow.mjs`（#312） | UserPromptSubmit | 使用者送出的提示含 `[skip-flow]` 時，寫一筆放行授權。其他事件含這個標記都不算。 |
@@ -539,11 +540,21 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 
 ### 檢查表
 
-每道檢查一列。目前沒有實際的檢查，後面的檢查票各加一列。
+每道檢查一列。後面的檢查票各加一列。
 
 | 編號 | 條件 | 時間點 | 擋下什麼 | 限制 |
 |---|---|---|---|---|
+| S1-01（#664）所有工具都經過檢查程式 | 任何工具呼叫。包含 MCP 工具、送檔、發佈頁面、對話內的示意。 | 工具呼叫前（PreToolUse，不設 matcher）。程式在 `tool-gate.mjs`。 | 不擋下任何操作。預設動作是放行並留一筆紀錄，沒有「擋下」的條件，所以沒有試跑與改成「擋下」的步驟。狀態登記為 `log-only`。 | 紀錄只含工具名稱與發出者（`agent_id`、`agent_type`），不含工具的輸入。判斷紀錄的原因代號：`output-tool-<規則>`（工具在輸出工具表）、`not-in-table`（表上沒有，只記錄）。出錯、逾時一律放行並留 `check-error`、`check-timeout`。 |
 | R-06（#676）對話長度提示 | 對話的 context 總量超過 15 萬 token（150000）。總量取自對話紀錄檔最後一筆主對話 assistant 項目的 usage：`input_tokens`、`cache_creation_input_tokens`、`cache_read_input_tokens` 三項相加。 | 階段的邊界，在操作放行時：送出定案留言、關票、拆票完成（留言以「拆票完成」開頭）、開 PR、合併 PR。建立規格 issue 不算邊界。程式在 `checkpoint-gate.mjs` 呼叫 `context-notice.mjs`。 | 不擋下任何操作。R-06 是提示，不是檢查，沒有「擋下」的狀態，不登記在 `checks`，也沒有試跑。超過上限時，程式交給主控一段提示：目前的數字、上限、在這個邊界結束對話。下一個對話從地圖與票重新讀起。主控收到後，回覆必須寫出「該開新對話」與下一個指令，這一句不做成檢查。 | 對話紀錄檔讀不到時不提示。只有超過上限的提示留判斷紀錄（原因代號 `over-limit`），其他情況不記。子代理自己的項目不算。總量是最後一次呼叫模型時的輸入量，不含這個操作之後新增的內容。 |
+
+### 輸出工具表（#664）
+
+對照表的 `outputTools.tools` 是「輸出工具」表：哪些工具把東西交給使用者，各自套用哪一條規則。每一列有 `kind`（種類）、`match`（工具名稱的正規表示式）與 `rule`（規則）。
+
+- 目前的種類：送檔（`SendUserFile`）、發佈頁面（內建的 `Artifact`、`mcp__claude-artifacts__publish_version`、`publish_files`、`edit_version`）、對話內的示意（`mcp__visualize__show_widget`）。三種都套用 `record`（放行並記錄）。
+- 表上沒有的工具只記錄，原因代號是 `not-in-table`。
+- `tool-gate.mjs` 在 `.claude/settings.json` 的 PreToolUse 不設 matcher。依 Claude Code 文件，省略 matcher 或寫 `*` 會在每次工具呼叫時觸發，MCP 工具（`mcp__<server>__<tool>`）也是一般的工具事件。測試 `tool-gate-664.test.mjs` 照這個比對規則執行設定檔裡的 hook，涵蓋 MCP 工具與送檔。
+- 之後某一種工具出錯時，照出錯之後的步驟在表上加一條規則：先在出錯紀錄寫下這一類，再在 `outputTools.tools` 加一列（`kind`、`match`、`rule`），並在 `tool-gate-664.test.mjs` 先寫會失敗的案例。新規則需要擋下時，另登記成新的檢查編號，照「新檢查的共用做法」接上，狀態先是 `log-only`。
 
 ## 上線前試跑（#663）
 
