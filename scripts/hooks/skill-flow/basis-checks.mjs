@@ -12,11 +12,34 @@ export const CHECK_ID = 'R-02';
 const EXPLAIN = '整個指令沒有執行，同一個指令裡寫檔的部分也沒有執行。補上之後必須整個指令重做。';
 
 const PROPOSAL_HEAD = /^\s*(?:#{1,6}\s+)?(?:\*\*)?(?:【提案】|提案(?=\s*(?:\*\*)?(?:[:：]|$|\n)))/;
-const QUESTION_LINE = /^\s*(?:#{1,6}\s+)?(?:\*\*)?Q\d+(?![A-Za-z0-9])/m;
+// 提問只認兩種開頭：粗體 **Q1，或標題 # 加 Q1（標題後可再加粗）。不加粗、不是標題的行首 Q 加數字是引用（#674 試跑的誤擋）。
+const QUESTION_LINE = /^\s*(?:#{1,6}\s+(?:\*\*)?|\*\*)Q\d+(?![A-Za-z0-9])/m;
+const QUESTION_LINE_ONE = new RegExp(QUESTION_LINE.source);
 const BASIS_HEADING = /^\s*(?:#{1,6}\s+)?(?:\*\*)?依據(?:\*\*)?(?:\s*[:：]\s*(?:\*\*)?(.*))?$/;
 const NEXT_SECTION = /^\s*(?:#{1,6}\s|\*\*[^*]+\*\*)/;
 const NO_RULE = /Matt\s*沒有規定/;
 const MD_NAME = /[A-Za-z0-9_.\/-]*[A-Za-z0-9_-]\.md(?![A-Za-z0-9_.-])/g;
+
+/** 這一行是不是提問段落的開頭。清單項目 `- Q3 照建議` 不算。R-05（#674）共用這個判斷。 */
+export const isQuestionLine = (line) => QUESTION_LINE_ONE.test(String(line));
+
+/** 全文裡每一個提問段落：從提問開頭的那一行起，到空行、下一個提問或標題之前。R-05（#674）共用。 */
+export function questionParagraphs(text) {
+  const out = [];
+  let cur = null;
+  for (const line of String(text).split('\n')) {
+    if (isQuestionLine(line)) {
+      if (cur) out.push(cur.join('\n'));
+      cur = [line];
+    } else if (cur && line.trim() !== '' && !/^\s*#{1,6}\s/.test(line)) cur.push(line);
+    else if (cur) {
+      out.push(cur.join('\n'));
+      cur = null;
+    }
+  }
+  if (cur) out.push(cur.join('\n'));
+  return out;
+}
 
 /** 留言屬於哪幾種：['定案', '提案', '提問'] 的子集。 */
 export function commentKinds(body) {

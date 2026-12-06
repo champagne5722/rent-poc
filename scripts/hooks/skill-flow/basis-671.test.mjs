@@ -41,7 +41,7 @@ const readJsonl = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8')
 const r02 = (t) => readJsonl(decisionLogPath(t.logDir, 's1')).filter((d) => d.check === 'R-02');
 
 // 真實事件：#608【回顧】第 2 項。第一輪提案沒有查 Matt 就提了四題，留言沒有「依據」段。
-const R608_FIRST_ROUND = '提案：對話長度的管理\n\nQ1 要不要用壓縮？\nQ2 上限設多少？\nQ3 誰來提醒？\nQ4 要不要自動開新對話？\n\n## 做法\n照目前的流程做。';
+const R608_FIRST_ROUND = '提案：對話長度的管理\n\n**Q1** 要不要用壓縮？\n**Q2** 上限設多少？\n**Q3** 誰來提醒？\n**Q4** 要不要自動開新對話？\n\n## 做法\n照目前的流程做。';
 const WITH_BASIS = (basis) => `提案：對話長度的管理\n\n## 依據\n${basis}\n\n## 做法\n照目前的流程做。`;
 
 test('#608 回顧第 2 項：以「提案」開頭、含 Q1 到 Q4、沒有「依據」段的留言被擋下，訊息寫出缺什麼與怎麼補', () => {
@@ -65,7 +65,7 @@ test('含提問、沒有提案或定案標記的留言，沒有「依據」段�
   const t = setup();
   assert.equal(run(CHECKPOINT, comment('進度更新\n\n**Q1** 要不要加欄位？'), t.env).status, 2);
   assert.equal(run(CHECKPOINT, comment('進度更新\n\n### Q2：要不要加欄位？'), t.env).status, 2);
-  assert.equal(run(CHECKPOINT, comment('進度更新\n\nQ3. 要不要加欄位？'), t.env).status, 2);
+  assert.equal(run(CHECKPOINT, comment('進度更新\n\n## Q3. 要不要加欄位？'), t.env).status, 2);
 });
 
 test('不屬於三種的留言放行：進度更新、句中提到 Q 的文字、不是 Q 加數字', () => {
@@ -84,9 +84,9 @@ test('試跑誤擋 #604（e4dbd35b）與 #622（103f9993）：記錄使用者回
   assert.ok(r02(t).every((d) => d.action === 'allow' && d.reason === 'not-covered'));
 });
 
-test('行首的 Q 加數字仍是提問：**Q1**、### Q2、行首 Q3', () => {
+test('提問只認粗體 **Q1** 與標題 ### Q2', () => {
   const t = setup();
-  for (const body of ['**Q1** 要不要？', '### Q2 要不要？', 'Q3 要不要？']) {
+  for (const body of ['**Q1** 要不要？', '### Q2 要不要？', '## **Q3** 要不要？']) {
     assert.equal(run(CHECKPOINT, comment(body), t.env).status, 2, body);
   }
 });
@@ -210,5 +210,12 @@ test('試跑：沒有「依據」段的提案算一筆會被擋下，有依據�
   } finally {
     if (before === undefined) delete process.env.SKILL_FLOW_HOME;
     else process.env.SKILL_FLOW_HOME = before;
+  }
+});
+
+test('試跑誤擋（#674）：行首是 Q 加數字、但不加粗也不是標題的狀態回報與確認句是引用，不算提問', () => {
+  const t = setup();
+  for (const body of ['Q1 的選項圖已送上。我打開 PNG 逐格對過。', 'Q3、Q4 與「專案進度用現有兩個成品」已記到票上。', 'Q5 的兩張圖畫好了，我檢查後發現…', 'Q1 照建議選「選項二」嗎？', 'Q1 選兩份、Q2 選 C，都照建議嗎？']) {
+    assert.equal(run(CHECKPOINT, comment(`進度更新\n\n${body}`), t.env).status, 0, body);
   }
 });
