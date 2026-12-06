@@ -148,12 +148,12 @@
         <rect x="980" y="528" width="300" height="160" rx="6" fill="#f7f8f8"/>
         <rect x="980" y="528" width="300" height="160" rx="6" fill="#5c68ce" stroke="#5c68ce" stroke-width="1" fill-opacity="0.08"/>
         <text x="996" y="556" fill="#232529" font-size="14" font-weight="600" text-anchor="start">總開關 enforce，目前是 true</text>
-        <text x="996" y="582" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">狀態是「擋下」的檢查，會擋下不合規的操作。新</text>
-        <text x="996" y="600" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">的檢查先只記錄。</text>
+        <text x="996" y="582" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">閘門與狀態是「擋下」的檢查，會擋下不合規的</text>
+        <text x="996" y="600" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">操作。新的檢查先只記錄。</text>
         <text x="996" y="618" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">CI 的受保護檔案檢查讓 PR 失敗。</text>
         <text x="996" y="636" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">改回 false，全部回到只記錄。</text>
         <text x="996" y="654" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">檢查程式出錯、逾時或查不到 GitHub 時，一律</text>
-        <text x="996" y="672" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">放行並留紀錄。</text>
+        <text x="996" y="672" fill="#5d606b" font-size="12" font-weight="400" text-anchor="start">放行並留紀錄。CI 的受保護檔案檢查除外。</text>
         <line x1="40" y1="712" x2="1280" y2="712" stroke="#232529" stroke-width="0.8" stroke-opacity="0.10"/>
         <text x="40" y="744" fill="#6b6f7a" font-size="12" font-weight="500" text-anchor="start">關卡的種類</text>
         <rect x="168" y="732" width="28" height="16" rx="2" fill="#ffffff" stroke="#232529" stroke-width="1"/>
