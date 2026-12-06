@@ -13,6 +13,8 @@ import { runCheck } from './check-lib.mjs';
 import { appendRecord, baseRecord, extractLoad, extractSlashLoad, loadLogPath, loadMap } from './lib.mjs';
 import { extractMattRead, extractMattSlash, mattSkillFiles, recordMattRead, wrapperNames } from './matt-files.mjs';
 import { isRelayedMessage } from './skip-flow.mjs';
+import { isAnswerPrompt } from './answer-checks.mjs';
+import { recordQuestionAsked } from './stop-lib.mjs';
 
 export const DEFAULT_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -127,8 +129,10 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
           }
           // 活動紀錄照正式的 hook（#665）：使用者親自送出的提示，提問的回答，改術語表與決策紀錄。
           // 先寫回覆再寫載入，與 skip-flow.mjs 的順序相同。
-          const activity = isPrompt ? (isRelayedMessage(event.prompt) ? null : { kind: 'user-reply' }) : extractActivity(event, trialMap);
+          const activity = isPrompt ? (isRelayedMessage(event.prompt) ? null : { kind: 'user-reply', answerLike: isAnswerPrompt(event.prompt, trialMap) }) : extractActivity(event, trialMap);
           if (activity) appendRecord(loadLogPath(logDir, session), { ...baseRecord('activity', event), ...activity });
+          // S1-07（#675）：主控的回覆有提問段落，記 question-asked，與 stop-lib.mjs 一致。
+          if (event.hook_event_name === 'Stop') recordQuestionAsked(logDir, event);
           // 證明登記表的活動（#668）：試跑沒有 PostToolUse，用工具呼叫代替，所以失敗的呼叫也會算。
           if (!isPrompt && !isAnswer) for (const a of extractProofActivities(event, trialMap)) appendRecord(loadLogPath(logDir, session), { ...baseRecord('activity', event), ...a });
           // 載入的規則照正式的 hook：Read 讀 SKILL.md 與 Skill 工具（load-recorder），使用者親自送出的斜線提示（skip-flow）。

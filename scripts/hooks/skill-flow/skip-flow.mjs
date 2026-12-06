@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isAnswerPrompt } from './answer-checks.mjs';
 import { extractMattSlash, mattSkillFiles, recordMattRead } from './matt-files.mjs';
 import { appendRecord, baseRecord, defaultLogDir, extractSlashLoad, loadLogPath, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 
@@ -120,6 +121,11 @@ export function consumeSkipFlow(logDir, event, gate, detail = {}) {
   }
 }
 
+/** 活動 user-reply：使用者親自送出的提示。answerLike 是 S1-07 的用詞判斷結果（#675），只記是或否，不記提示內容。 */
+export function recordUserReply(logDir, event, map) {
+  appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('activity', event), kind: 'user-reply', answerLike: isAnswerPrompt(event.prompt, map) });
+}
+
 export async function main(env = process.env, out = process.stdout) {
   let event = null;
   try {
@@ -137,8 +143,8 @@ export async function main(env = process.env, out = process.stdout) {
     // 斜線指令啟動的 skill 算一次載入（#660）。判斷「親自送出」的方式與 [skip-flow] 相同。
     if (isUserPromptEvent(event) && !isRelayedMessage(event.prompt)) {
       // 活動紀錄（#665）：使用者的回覆。先寫回覆再寫載入，斜線啟動 skill 的那則提示不算載入之後的回覆。
-      appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('activity', event), kind: 'user-reply' });
       const { map, error } = loadMapChecked(env.SKILL_FLOW_MAP || undefined);
+      recordUserReply(logDir, event, map);
       if (!map) logError(env, HOOK, event, error);
       const load = extractSlashLoad(event.prompt, map);
       if (load) appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('load', event), ...load });
