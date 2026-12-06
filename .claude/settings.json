@@ -150,6 +150,16 @@
         ]
       },
       {
+        "matcher": "AskUserQuestion|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/load-recorder.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/load-recorder.mjs\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "Bash",
         "hooks": [
           {

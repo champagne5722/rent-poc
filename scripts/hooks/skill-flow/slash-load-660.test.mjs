@@ -67,7 +67,7 @@ test('不算載入：句中提到、子代理事件、轉送訊息、對照表�
 test('載入紀錄與 Skill 工具的載入等效：type 是 load，agent_id 是 null，來源標明 slash-command', () => {
   const logDir = tmp();
   run(PROMPT_HOOK, prompt('/mattpocock-skills:retro'), logDir);
-  const rec = JSON.parse(fs.readFileSync(path.join(logDir, 's1.jsonl'), 'utf8').trim().split('\n')[0]);
+  const rec = fs.readFileSync(path.join(logDir, 's1.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).find((r) => r.type === 'load');
   assert.equal(rec.type, 'load');
   assert.equal(rec.skill, 'retro');
   assert.equal(rec.agent_id, null);
