@@ -12,6 +12,37 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 Spec、ticket 與需求描述的義務詞固定：義務用「必須」，禁止用「不得」，許可用「得」，建議用「建議」並附條件。「應」只用在合約條文。領域詞以 `GLOSSARY.md` 為準：用定義欄的詞，避開 `_Avoid_` 欄的詞。
 
+## 分工
+
+使用者是產品經理，回答產品要做什麼。工程的事由主控決定：PR、分支、合併、CI、測試接縫、拆票。主控把技術的選擇列在交給使用者的證明裡。依據是 #698 與 #620 的【定案】留言。
+
+主控只在三種情況停下來找使用者：
+
+1. 缺一個需求的決定，而且地圖與定案留言裡都找不到。
+2. 要付費、永久刪除資料或對外發佈之前。
+3. 做完，交證明。
+
+第 2 種的三類事：
+
+- 付費：例如買一個服務的付費方案。
+- 永久刪除資料：例如刪除共用筆記的資料夾。主控等使用者說「刪」才刪。
+- 對外發佈：讓 repo 與 issue 以外的人看到東西。例如寄信、發訊息給別人、發佈公開網頁。
+
+### 成果併入 `dev`
+
+- 主控推送功能分支、開 PR，CI 全部通過後由主控合併。使用者不 push。
+- 成果只經合併 PR 併入 `dev`。檢查點閘門擋下直接推送到 `dev`（#680）。
+- CI 還沒全部跑完或有失敗時，閘門擋下合併（#453）。
+- 主控只用一般推送。強制推送、改分支保護、刪除還沒合併的遠端分支，主控一律不做。合併後刪除功能分支是例行清理，不在此限。
+
+### 流程的說明
+
+不確定誰啟動哪個 skill、主控何時停下、使用者得下什麼指令、畫圖要不要問、提問怎麼寫，或要查 Linear 舊票與舊對話紀錄時，讀 `docs/agents/workflow.md`。
+
+### 證明登記表
+
+向使用者說「做完」、交接，或要新增、更新、查找證明（專案進度、設計圖、demo、出錯紀錄、查核報告）時，讀 `docs/agents/proof-registry.md`：每種證明的成品位置與更新步驟位置都在表裡。改進度表與儀表板的步驟在 `docs/agents/pm-dashboard.md`。登記表由使用者核准才能改。
+
 ## Agent skills
 
 ### Issue tracker
@@ -33,6 +64,18 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 單一 context：repo 根目錄放一份 `GLOSSARY.md` 與 `docs/adr/`。詳見 `docs/agents/domain.md`。
 
+### Skill 對照表
+
+主控選 skill、派工、檢查產出物前，先讀 `scripts/hooks/skill-flow/README.md`，再查 `scripts/hooks/skill-flow/skill-map.json`。對照表是唯一來源，這裡不複製它的內容。詞彙（主控、工作對話、子代理、工人、閘門等）的定義也在那份 README，不在 `GLOSSARY.md`。
+
+- 派工指令必須寫明 skill 名稱與 SKILL.md 位置，只給輸入：skill 名稱、票號、檔案位置、完成條件。做法由 skill 決定，派工指令不重寫。
+- 工人開工前必須先讀指定的 SKILL.md。
+- 開場內容出現 `[skill-flow 警告]` 時，主控必須在第一則回覆轉述給使用者。
+- 總開關 `enforce` 目前是 `true`：閘門與完成檢查會擋下不合規的操作，CI 的受保護檔案檢查會讓 PR 失敗。關閉方式在 README 的「打開與關閉」。
+- 被擋下時，閘門回傳擋下與訊息。補上缺的項目後重做同一個操作；擋錯時回報主控，由使用者用 `[skip-flow]` 放行。細節在 README 的「被擋下時怎麼處理」。
+
+## 實作
+
 ### 實作環境
 
 實作前讀 `docs/agents/implementing.md`：worktree 設定、重命令必須經記憶體排程、冒煙、真實 PostgreSQL 測試、commit 前檢查。
@@ -41,11 +84,11 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 查開發機的 Node 與 npm、demo、圖的匯出環境、點點簽 webhook 的本機通道、共用 PostgreSQL 容器、派工單的快取目錄時，讀 `docs/agents/environment.md`。
 
-### 流程的說明
+### DottedSign API 文件
 
-不確定誰啟動哪個 skill、主控何時停下、使用者得下什麼指令、畫圖要不要問、提問怎麼寫，或要查 Linear 舊票與舊對話紀錄時，讀 `docs/agents/workflow.md`。
+查點點簽 API 規格一律用 `dottedsign-api` MCP server（已設定在 `.mcp.json`）：先 `search-endpoints` 或 `list-endpoints` 找目標，再用 `get-endpoint` 取得完整定義。API 呼叫一律照這裡查到的定義寫。`execute-request` 只用來查文件範例，不帶真實 token 呼叫正式 API。
 
-### UI/UX skills
+## 畫面
 
 實作或修改任何前端畫面（頁面、元件、表單、空狀態、PDF 以外的視覺）時，必須先用 Skill tool 載入這兩個專案 skill，並照它們的流程做：
 
@@ -73,28 +116,12 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 - `antd`：寫 antd 程式碼前，查 props、semantic 欄位與 token。改完後用 `antd lint` 掃已棄用的 API。CLI 由主控安裝，agent 不得自行安裝或升級。
 - `react-best-practices`：資料改在 server component 載入，client component 只管互動。
 
-### 操作手冊的圖
-
-畫或修改操作手冊（`docs/manual/`）的圖前，先讀 `docs/agents/manual-diagrams.md`：用 `diagram-design` skill 畫，套用品牌設定檔 `rent-cloud-admin`，匯出 GitBook 用的 SVG。
+## 圖
 
 ### 設計圖冊
 
 設計、起草規格或畫架構圖與流程圖前，先讀 `docs/design-atlas/README.md`：目錄列出定案的圖與依據的決定，新設計不得和它們衝突。草案圖與不放圖冊的定案的圖的位置，也寫在那份說明檔。
 
-### 證明登記表
+### 操作手冊的圖
 
-向使用者說「做完」、交接，或要新增、更新、查找證明（專案進度、設計圖、demo、出錯紀錄、查核報告）時，讀 `docs/agents/proof-registry.md`：每種證明的成品位置與更新步驟位置都在表裡。改進度表與儀表板的步驟在 `docs/agents/pm-dashboard.md`。登記表由使用者核准才能改。
-
-### DottedSign API 文件
-
-查點點簽 API 規格一律用 `dottedsign-api` MCP server（已設定在 `.mcp.json`）：先 `search-endpoints` 或 `list-endpoints` 找目標，再用 `get-endpoint` 取得完整定義。不要憑記憶或舊文件寫 API 呼叫。`execute-request` 只用來查文件範例，不要帶真實 token 呼叫正式 API。
-
-### Skill 對照表
-
-主控選 skill、派工、檢查產出物前，先讀 `scripts/hooks/skill-flow/README.md`，再查 `scripts/hooks/skill-flow/skill-map.json`。對照表是唯一來源，這裡不複製它的內容。詞彙（主控、工作對話、子代理、工人、閘門等）的定義也在那份 README，不在 `GLOSSARY.md`。
-
-- 派工指令必須寫明 skill 名稱與 SKILL.md 位置，只給輸入：skill 名稱、票號、檔案位置、完成條件。做法由 skill 決定，派工指令不重寫。
-- 工人開工前必須先讀指定的 SKILL.md。
-- 開場內容出現 `[skill-flow 警告]` 時，主控必須在第一則回覆轉述給使用者。
-- 總開關 `enforce` 目前是 `true`：閘門與完成檢查會擋下不合規的操作，CI 的受保護檔案檢查會讓 PR 失敗。關閉方式在 README 的「打開與關閉」。
-- 被擋下時，閘門回傳擋下與訊息。補上缺的項目後重做同一個操作；擋錯時回報主控，由使用者用 `[skip-flow]` 放行。細節在 README 的「被擋下時怎麼處理」。
+畫或修改操作手冊（`docs/manual/`）的圖前，先讀 `docs/agents/manual-diagrams.md`：用 `diagram-design` skill 畫，套用品牌設定檔 `rent-cloud-admin`，匯出 GitBook 用的 SVG。
