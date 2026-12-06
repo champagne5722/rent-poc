@@ -17,7 +17,9 @@ import { fileURLToPath } from 'node:url';
 
 import { checkCompletion, DEFAULT_REPO, fetchCommentsWithGh, fetchIssueWithGh, fetchPrStateWithGh, fetchPrWithGh, hasChecklist } from './completion-checks.mjs';
 import { findAssignment } from './dispatch-rules.mjs';
-import { appendRecord, baseRecord, defaultLogDir, defaultRoot, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadLogPath, loadMapChecked } from './lib.mjs';
+import { isMainStop, recordWorkerDone, runStopChecks } from './stop-lib.mjs';
+import { createStopChecks } from './stop-checks.mjs';
+import { appendRecord, baseRecord, defaultLogDir, defaultRoot, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadLogPath, loadMap, loadMapChecked } from './lib.mjs';
 
 export const MAX_BLOCKS = 2;
 const HANDBACK_TOOL = 'SubagentHandback';
@@ -144,7 +146,7 @@ function reportOf(event) {
  * @returns {Promise<{ block: boolean, message?: string }>}
  */
 export async function decide(event, deps) {
-  const { store, fetchIssue, fetchPr, fetchPrState, fetchComments, mapPath, root, fileExists, readFile } = deps;
+  const { store, fetchIssue, fetchPr, fetchPrState, fetchComments, mapPath, root, fileExists, readFile, stopChecks } = deps;
   const record = (type, extra) => {
     try {
       appendRecord(path.join(store.dir, 'completion.jsonl'), { ...baseRecord(type, event), ...extra });
@@ -154,6 +156,13 @@ export async function decide(event, deps) {
   };
   const key = event?.agent_id || event?.session_id || 'unknown';
   try {
+    // 工人回報完成：在主控的活動紀錄記一筆，S1-06 的專案進度那一列用它判斷（#668）
+    if (event?.hook_event_name === 'SubagentStop') recordWorkerDone(store.dir, event);
+    // 主控自己的結束回合（#668）：交給結束回合的共用入口，不走工人的完成檢查表
+    if (stopChecks && isMainStop(event)) {
+      const r = await stopChecks(event);
+      return r?.block ? { block: true, message: r.message } : { block: false };
+    }
     const report = reportOf(event);
     if (report === null) return { block: false };
 
@@ -229,7 +238,8 @@ async function main() {
   let event = null;
   try {
     event = JSON.parse(await readStdin());
-    const result = await decide(event, { store, fetchIssue: fetchIssueWithGh, fetchPr: fetchPrWithGh, fetchPrState: fetchPrStateWithGh, fetchComments: fetchCommentsWithGh });
+    const stopChecks = (e) => runStopChecks(e, loadMap(process.env.SKILL_FLOW_MAP || undefined), createStopChecks(), { env: process.env });
+    const result = await decide(event, { store, stopChecks, fetchIssue: fetchIssueWithGh, fetchPr: fetchPrWithGh, fetchPrState: fetchPrStateWithGh, fetchComments: fetchCommentsWithGh });
     if (!result.block) return 0;
     process.stderr.write(`${result.message}\n`);
     return 2;

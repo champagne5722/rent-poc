@@ -185,7 +185,7 @@ export function ghFetchComments(number, { repo = REPO, cwd, env = process.env } 
 const git = (cwd, args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL' });
 const COMMIT_ALL = /(?:^|\s)(?:--all|-[A-Za-z]*a[A-Za-z]*)(?=\s|$)/;
 
-function repoRoot(cwd) {
+export function repoRoot(cwd) {
   const top = git(cwd, ['rev-parse', '--show-toplevel']);
   if (top.error || top.status !== 0) throw new Error('git rev-parse 失敗');
   return top.stdout.trim();
@@ -221,6 +221,59 @@ function safeOps(command, classify, event) {
   } catch {
     return [];
   }
+}
+
+const S109_HEAD = (n) => `關票被擋下（S1-09）：#${n}`;
+
+/**
+ * S1-09 的判斷。cs 是這張票的留言（含還沒上票的內文）。readText() 回傳目前的圖冊目錄全文，只在答案是「畫，放圖冊」時才讀。
+ * head 是訊息的開頭，結束回合的檢查（S1-06）用自己的開頭。
+ */
+export function judgeS109(n, cs, readText, { head = S109_HEAD(n) } = {}) {
+  const { answer } = answerOf(cs);
+  if (answer !== 'draw-atlas') return { violation: false, reason: 'not-atlas-answer' };
+  const text = readText();
+  if (typeof text !== 'string') throw new Error('讀不到圖冊目錄');
+  if (parseAtlasDirectory(text).some((row) => row.basis.includes(n))) return { violation: false, reason: 'in-atlas' };
+  return {
+    violation: true,
+    reason: 'not-in-atlas',
+    message: [
+      `${head}的圖的答案是「畫，放圖冊」，但圖冊目錄沒有一列的「依據」含 #${n}。`,
+      `補法：照 docs/design-atlas/README.md 的規則 6，在目錄加一列並把「依據」寫成 #${n}，改頁面並重新發佈。`,
+      '使用者改答「畫，不放圖冊」或「不畫」時，在定案留言補一則以【定案】開頭的新留言，寫出新答案與原話。補完後重做原本的操作。',
+    ].join('\n'),
+  };
+}
+
+/**
+ * S1-10 的判斷。text 是圖冊目錄全文，legacyIds 是不向票查的列。getComments(n) 回傳那張票的留言。
+ * head 是訊息的開頭，結束回合的檢查（S1-06）用自己的開頭。
+ */
+export async function judgeS110(text, legacyIds, getComments, { head = '提交被擋下（S1-10）：' } = {}) {
+  const legacy = new Set(legacyIds ?? []);
+  const bad = [];
+  for (const row of parseAtlasDirectory(text)) {
+    if (legacy.has(row.id)) continue;
+    if (row.basis.length === 0) {
+      bad.push({ row, reason: 'row-without-basis' });
+      continue;
+    }
+    let ok = false;
+    for (const n of row.basis) if (answerOf(await getComments(n)).answer === 'draw-atlas') ok = true;
+    if (!ok) bad.push({ row, reason: 'no-atlas-answer' });
+  }
+  if (bad.length === 0) return { violation: false, reason: 'all-rows-have-answer' };
+  const list = bad.map(({ row }) => `${row.id}（依據：${row.basis.map((n) => `#${n}`).join('、') || '空'}）`).join('、');
+  return {
+    violation: true,
+    reason: bad[0].reason,
+    message: [
+      `${head}圖冊目錄的這幾列對不到「畫，放圖冊」的答案：${list}。`,
+      '補法：先問使用者這張圖要不要放圖冊。使用者答「畫，放圖冊」時，在依據的票補一則以【定案】開頭的留言，寫「圖的答案：畫，放圖冊。使用者原話：「…」」。',
+      '使用者沒答放進圖冊時，從目錄拿掉那一列，把圖放到 docs/diagrams/decided/<票號>/。補完後重做原本的操作。',
+    ].join('\n'),
+  };
 }
 
 /**
@@ -278,22 +331,7 @@ export function createAtlasChecks({ fetchComments = ghFetchComments, readAtlas =
   const s109 = {
     id: 'S1-09',
     evaluate: (event) => {
-      return forEachClose(event, async (n, cs, op) => {
-        const { answer } = answerOf(cs);
-        if (answer !== 'draw-atlas') return { violation: false, reason: 'not-atlas-answer' };
-        const text = readAtlas({ cwd: op.cwd, mode: 'current' });
-        if (typeof text !== 'string') throw new Error('讀不到圖冊目錄');
-        if (parseAtlasDirectory(text).some((row) => row.basis.includes(n))) return { violation: false, reason: 'in-atlas' };
-        return {
-          violation: true,
-          reason: 'not-in-atlas',
-          message: [
-            `關票被擋下（S1-09）：#${n} 的圖的答案是「畫，放圖冊」，但圖冊目錄沒有一列的「依據」含 #${n}。`,
-            `補法：照 docs/design-atlas/README.md 的規則 6，在目錄加一列並把「依據」寫成 #${n}，改頁面並重新發佈。`,
-            '使用者改答「畫，不放圖冊」或「不畫」時，在定案留言補一則以【定案】開頭的新留言，寫出新答案與原話。補完後重新關票。',
-          ].join('\n'),
-        };
-      });
+      return forEachClose(event, (n, cs, op) => judgeS109(n, cs, () => readAtlas({ cwd: op.cwd, mode: 'current' })));
     },
   };
 
@@ -304,29 +342,7 @@ export function createAtlasChecks({ fetchComments = ghFetchComments, readAtlas =
       if (ops.length === 0) return { violation: false, reason: 'not-commit' };
       const text = readAtlas({ cwd: ops[0].cwd, command: ops[0].text, mode: 'commit' });
       if (typeof text !== 'string') return { violation: false, reason: 'atlas-unchanged' };
-      const legacy = new Set(ctx?.map?.atlasLegacy?.ids ?? []);
-      const bad = [];
-      for (const row of parseAtlasDirectory(text)) {
-        if (legacy.has(row.id)) continue;
-        if (row.basis.length === 0) {
-          bad.push({ row, reason: 'row-without-basis' });
-          continue;
-        }
-        let ok = false;
-        for (const n of row.basis) if (answerOf(await comments(n, { cwd: ops[0].cwd })).answer === 'draw-atlas') ok = true;
-        if (!ok) bad.push({ row, reason: 'no-atlas-answer' });
-      }
-      if (bad.length === 0) return { violation: false, reason: 'all-rows-have-answer' };
-      const list = bad.map(({ row }) => `${row.id}（依據：${row.basis.map((n) => `#${n}`).join('、') || '空'}）`).join('、');
-      return {
-        violation: true,
-        reason: bad[0].reason,
-        message: [
-          `提交被擋下（S1-10）：圖冊目錄的這幾列對不到「畫，放圖冊」的答案：${list}。`,
-          '補法：先問使用者這張圖要不要放圖冊。使用者答「畫，放圖冊」時，在依據的票補一則以【定案】開頭的留言，寫「圖的答案：畫，放圖冊。使用者原話：「…」」。',
-          '使用者沒答放進圖冊時，從目錄拿掉那一列，把圖放到 docs/diagrams/decided/<票號>/。補完後重新提交。',
-        ].join('\n'),
-      };
+      return judgeS110(text, ctx?.map?.atlasLegacy?.ids, (n) => comments(n, { cwd: ops[0].cwd }));
     },
   };
 

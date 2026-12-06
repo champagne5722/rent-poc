@@ -5,7 +5,10 @@
 //   user-reply：使用者親自送出的提示（不含子代理的回報、轉送的訊息）。寫入處是 skip-flow.mjs。
 //   user-answer：使用者對提問工具（AskUserQuestion）的回答。寫入處是 load-recorder.mjs。
 //   doc-edit：用 Edit、Write、MultiEdit 改了術語表或決策紀錄。寫入處是 load-recorder.mjs。
-import { isOwnedFile } from './checkpoint-lib.mjs';
+import { parseCloseTarget, pendingBodyText, pendingComment } from './atlas-checks.mjs';
+import { detectIssueCreate } from './artifact-gate-lib.mjs';
+import { detectCheckpoint, isOwnedFile } from './checkpoint-lib.mjs';
+import { findOperations } from './command-ops.mjs';
 
 export const REPLY_KINDS = ['user-reply', 'user-answer'];
 /** 術語表與決策紀錄的負責 skill，檔案樣式取自對照表的 protectedFiles。 */
@@ -24,4 +27,45 @@ export function extractActivity(event, map, cwd = event?.cwd || process.cwd()) {
     if (typeof file === 'string' && isOwnedFile(file, map, DOC_OWNER, cwd)) return { kind: 'doc-edit' };
   }
   return null;
+}
+
+/**
+ * 證明登記表的活動（#668，S1-06）。回傳 [{ kind, issue? }]，可以有多筆。紀錄只記種類與票號，不記內容。
+ *   issue-create：開 issue。  issue-close：關票（含票號）。  decision-comment：送出以「【定案】」開頭的留言。
+ *   pr-merge：合併 PR。  progress-update：用了更新專案進度的工具（對照表 stopChecks.progressTools）。
+ * 寫入處是 load-recorder.mjs（PostToolUse，操作成功之後）。試跑用 PreToolUse 的事件，所以不看事件名稱。
+ * 限制：只認 Bash 的 gh 指令。更新進度的工具只比對工具名稱，不看更新的是不是進度表。
+ */
+export function extractProofActivities(event, map, cwd = event?.cwd || process.cwd()) {
+  const tool = event?.tool_name;
+  if (typeof tool !== 'string') return [];
+  if (tool === 'Bash') {
+    const command = event.tool_input?.command;
+    if (typeof command !== 'string') return [];
+    const classify = (text) => (detectIssueCreate(text) ? 'issue-create' : ['comment', 'close', 'merge'].includes(detectCheckpoint(text)) ? detectCheckpoint(text) : null);
+    let ops;
+    try {
+      ops = findOperations(command, classify, { cwd });
+    } catch {
+      return [];
+    }
+    const out = [];
+    for (const op of ops) {
+      if (op.kind === 'issue-create') out.push({ kind: 'issue-create' });
+      else if (op.kind === 'close') {
+        const { number } = parseCloseTarget(op.text);
+        out.push(Number.isInteger(number) ? { kind: 'issue-close', issue: number } : { kind: 'issue-close' });
+      } else if (op.kind === 'merge') out.push({ kind: 'pr-merge' });
+      else if (op.kind === 'comment' && pendingComment(pendingBodyText(op))) out.push({ kind: 'decision-comment' });
+    }
+    return out;
+  }
+  for (const pattern of map?.stopChecks?.progressTools ?? []) {
+    try {
+      if (new RegExp(pattern).test(tool)) return [{ kind: 'progress-update' }];
+    } catch {
+      // 壞掉的樣式略過
+    }
+  }
+  return [];
 }

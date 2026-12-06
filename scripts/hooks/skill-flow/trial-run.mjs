@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { extractActivity } from './activity.mjs';
+import { extractActivity, extractProofActivities } from './activity.mjs';
 import { runCheck } from './check-lib.mjs';
 import { appendRecord, baseRecord, extractLoad, extractSlashLoad, loadLogPath, loadMap } from './lib.mjs';
 import { extractMattRead, extractMattSlash, mattSkillFiles, recordMattRead, wrapperNames } from './matt-files.mjs';
@@ -72,7 +72,9 @@ export function eventsFromLine(line, sessionId, agentId = null, toolNames = new 
     if (block?.type === 'tool_use' && block.id) toolNames.set(block.id, block.name);
     if (block?.type === 'tool_use') events.push({ ...base, hook_event_name: 'PreToolUse', tool_name: block.name, tool_input: block.input ?? {} });
   }
-  if (texts.length) events.push({ ...base, hook_event_name: 'Stop', last_assistant_message: texts.join('\n') });
+  // stop_reason 是 end_turn 才是回合的結尾。結束回合的檢查（#668）只看回合的結尾，其他回覆標 turn_end: false。
+  const turnEnd = typeof line.message?.stop_reason === 'string' ? { turn_end: line.message.stop_reason === 'end_turn' } : {};
+  if (texts.length) events.push({ ...base, hook_event_name: 'Stop', last_assistant_message: texts.join('\n'), ...turnEnd });
   return events;
 }
 
@@ -127,6 +129,8 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
           // 先寫回覆再寫載入，與 skip-flow.mjs 的順序相同。
           const activity = isPrompt ? (isRelayedMessage(event.prompt) ? null : { kind: 'user-reply' }) : extractActivity(event, trialMap);
           if (activity) appendRecord(loadLogPath(logDir, session), { ...baseRecord('activity', event), ...activity });
+          // 證明登記表的活動（#668）：試跑沒有 PostToolUse，用工具呼叫代替，所以失敗的呼叫也會算。
+          if (!isPrompt && !isAnswer) for (const a of extractProofActivities(event, trialMap)) appendRecord(loadLogPath(logDir, session), { ...baseRecord('activity', event), ...a });
           // 載入的規則照正式的 hook：Read 讀 SKILL.md 與 Skill 工具（load-recorder），使用者親自送出的斜線提示（skip-flow）。
           const load = event.hook_event_name === 'UserPromptSubmit' ? (isRelayedMessage(event.prompt) ? null : extractSlashLoad(event.prompt, trialMap)) : extractLoad(event, trialMap);
           if (load) appendRecord(loadLogPath(logDir, session), { ...baseRecord('load', event), ...load });
