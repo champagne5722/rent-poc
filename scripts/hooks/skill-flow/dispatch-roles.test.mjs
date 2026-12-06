@@ -75,10 +75,10 @@ test('對照表標記每個 skill 的執行者，值只能是主對話、工作�
   assert.deepEqual(executorsOf(null), []);
 });
 
-test('只能在主對話執行的 skill：立地圖與關票、對打收斂、定案、交接', () => {
+test('只能在主對話執行的 skill：立地圖與關票、對打收斂、定案、交接、帶使用者做只有使用者能做的步驟', () => {
   assert.deepEqual(
     mainOnlySkills(loadMap()).sort(),
-    ['grill-with-docs', 'grilling', 'handoff', 'product-brainstorming', 'wayfinder'].sort(),
+    ['grill-with-docs', 'grilling', 'handoff', 'product-brainstorming', 'wayfinder', 'wizard'].sort(),
   );
 });
 
