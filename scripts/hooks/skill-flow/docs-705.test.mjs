@@ -138,7 +138,7 @@ test('詞彙：旗標、需求的決定、技術的確認有定義，詞數是�
   assert.ok(need && need.includes('產品要做什麼的決定') && need.includes('`wayfinder` 的決策票'));
   const tech = rows.find((l) => l.startsWith('| 技術的確認 |'));
   assert.ok(tech && tech.includes('怎麼做的確認') && tech.includes('`to-spec` 的測試接縫'));
-  const termRows = section(readme, '詞彙').split('\n').filter((l) => /^\| [^|-]/.test(l) && !l.startsWith('| 詞 |'));
+  const termRows = section(readme, '詞彙').split('### 規格 #658')[0].split('\n').filter((l) => /^\| [^|-]/.test(l) && !l.startsWith('| 詞 |'));
   assert.equal(termRows.length, 14);
 });
 

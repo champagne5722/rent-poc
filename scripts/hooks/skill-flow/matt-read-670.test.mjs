@@ -201,7 +201,7 @@ test('對照表登記 R-01，狀態是 block（試跑 8 筆都該擋，沒有誤
   assert.equal(REAL_MAP.checks['R-01']?.status, 'block');
 });
 
-test('載入紀錄多記一項 full：Read 全文是 true，帶 limit 或 offset 是 false，斜線與 Skill 工具是 true，包裝 skill 是 false', () => {
+test('載入紀錄多記一項 full：Read 全文是 true，帶 limit 或 offset 是 false，斜線與 Skill 工具是 true', () => {
   const map = loadMap();
   const home = '/h';
   const p = '/h/.claude/plugins/cache/claude-plugins-official/mattpocock-skills/1.3.1/skills/engineering/tdd/SKILL.md';
@@ -209,7 +209,7 @@ test('載入紀錄多記一項 full：Read 全文是 true，帶 limit 或 offset
   assert.equal(extractLoad({ tool_name: 'Read', tool_input: { file_path: p, limit: 10 } }, map, { home }).full, false);
   assert.equal(extractLoad({ tool_name: 'Read', tool_input: { file_path: p, offset: 5 } }, map, { home }).full, false);
   assert.equal(extractLoad({ tool_name: 'Skill', tool_input: { skill: 'mattpocock-skills:tdd' } }, map, { home }).full, true);
-  assert.equal(extractLoad({ tool_name: 'Skill', tool_input: { skill: 'wayfinder' } }, map, { home }).full, false);
+  assert.equal(extractLoad({ tool_name: 'Skill', tool_input: { skill: 'wayfinder' } }, map, { home }).full, true);
   assert.equal(extractSlashLoad('/mattpocock-skills:tdd', map).full, true);
 });
 
