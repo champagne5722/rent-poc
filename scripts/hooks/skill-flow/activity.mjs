@@ -11,6 +11,7 @@ import { detectIssueCreate } from './artifact-gate-lib.mjs';
 import { detectCheckpoint, isOwnedFile } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
 import { parseDispatch } from './dispatch-rules.mjs';
+import { parseEditTarget } from './spec-edit-checks.mjs';
 import { publishesAtlasPage } from './atlas-fresh-checks.mjs';
 
 const RETRO_MARKER = /(?:^|\n|["'=])\s*【回顧】/;
@@ -63,7 +64,11 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
   if (tool === 'Bash') {
     const command = event.tool_input?.command;
     if (typeof command !== 'string') return [];
-    const classify = (text) => (detectIssueCreate(text) ? 'issue-create' : ['comment', 'close', 'merge'].includes(detectCheckpoint(text)) ? detectCheckpoint(text) : null);
+    // 迴圈與條件裡的陳述以 do、then、else 開頭（例如 `for f in a b; do gh issue comment …; done`），先去掉再判斷（#681 試跑誤擋）
+    const classify = (raw) => {
+      const text = raw.replace(/^(?:do|then|else)\s+/, '');
+      return detectIssueCreate(text) ? 'issue-create' : parseEditTarget(text) !== null ? 'issue-edit' : ['comment', 'close', 'merge'].includes(detectCheckpoint(text)) ? detectCheckpoint(text) : null;
+    };
     let ops;
     try {
       ops = findOperations(command, classify, { cwd });
@@ -73,6 +78,7 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
     const out = [];
     for (const op of ops) {
       if (op.kind === 'issue-create') out.push({ kind: 'issue-create' });
+      else if (op.kind === 'issue-edit') out.push({ kind: 'issue-edit', issue: parseEditTarget(op.text) });
       else if (op.kind === 'close') {
         const { number } = parseCloseTarget(op.text);
         out.push(Number.isInteger(number) ? { kind: 'issue-close', issue: number } : { kind: 'issue-close' });

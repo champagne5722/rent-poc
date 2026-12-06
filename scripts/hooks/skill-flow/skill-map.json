@@ -20,6 +20,7 @@
     "S2-01": { "status": "block" },
     "S2-02": { "status": "block" },
     "S2-04": { "status": "block" },
+    "S2-05": { "status": "block" },
     "S2-09": { "status": "block" }
   },
   "answerWords": {
