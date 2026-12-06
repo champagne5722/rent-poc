@@ -44,7 +44,7 @@
 工人：
 
 - 開工前必須先讀派工指令指定的 SKILL.md，並照全文做。
-- 遇到需要使用者決定的問題，回報主控，由主控決定是否問使用者。
+- 遇到需要使用者決定的問題，或只有使用者能做的步驟，回報主控，由主控決定是否問使用者。
 
 閘門的規則：
 
@@ -57,10 +57,10 @@
   - 每種訊息都保留缺少的項目、派工範本的位置（`dispatch-template.md`）與「`skill：none，理由`」的寫法。
   - 產出物閘門的擋下訊息（主控改程式碼、未載入負責 skill 就建 issue）同樣只列名稱，不列情境與位置。
 - 主控、工作對話與子代理派出下一層時，同樣經過派工閘門（hook 在每一層都會執行）。決策紀錄的 `source` 欄位記下來源：`controller`、`worker` 或 `subagent`（`dispatch-roles.mjs`，#314）。
-- 對照表的 `runIn` 標記每個 skill 的執行者：主對話、工作對話、子代理、CI。執行者只有主對話的 skill（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`handoff`）派工時被擋下，派工指令不指名它們。前四個要求留在主對話。`handoff` 只能由使用者啟動，對照表用 `startedBy`（使用者）與 `outputLocation`（系統的暫存目錄）記下。
+- 對照表的 `runIn` 標記每個 skill 的執行者：主對話、工作對話、子代理、CI。執行者只有主對話的 skill（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`handoff`、`wizard`）派工時被擋下，派工指令不指名它們。前五個要求留在主對話。`wizard` 留在主對話的原因：它帶使用者做只有使用者能做的步驟。`handoff` 只能由使用者啟動，對照表用 `startedBy`（使用者）與 `outputLocation`（系統的暫存目錄）記下。
 - 調研（對照表標了 `reportRequired` 的 `research`、`deep-research`）的派工指令必須有「報告位置：docs/research/<檔名>.md」，值是 repo 的 `docs/research/` 下的相對路徑，不含 `..`（#629）。沒寫時被擋下。絕對路徑、家目錄開頭的路徑、其他資料夾的路徑與佔位文字也被擋下，訊息寫出正確的寫法。
 - 調研、原型與規格的派工必須掛在地圖或規格底下（#574，見「派工的前置檢查」）：`research`、`deep-research`、`prototype` 必須有票號，票或它的上層票必須是地圖或規格。`to-spec` 必須有票號，票或它的上層票必須是地圖，或票有「定案」階段標記的留言。不符合時被擋下，訊息說明新的範圍先用 `wayfinder` 立地圖。
-- 工人遇到需要使用者決定的問題，把問題與建議寫在回報裡送回主控。範本在 `dispatch-template.md`。
+- 工人遇到需要使用者決定的問題，或只有使用者能做的步驟時，把問題與建議寫在回報裡送回主控。範本在 `dispatch-template.md`。
 - 工人回報完成時，完成檢查程式檢查產出物。涵蓋 `to-spec`、`to-tickets`、`wayfinder`、`implement`、`pr`、`retro`、`diagram-design`（內容見下方）。
 
 ## 詞彙
@@ -172,7 +172,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 ### 步驟查證表（#454）
 
-這張表列出對照表（`skill-map.json`）中，執行者含工作對話或子代理的 21 個 skill，每個步驟程式查不查得到。步驟以各 skill 的 SKILL.md 為準，沒有編號的依出現順序列。
+這張表列出對照表（`skill-map.json`）中，執行者含工作對話或子代理的 22 個 skill，每個步驟程式查不查得到。步驟以各 skill 的 SKILL.md 為準，沒有編號的依出現順序列。
 
 程式查得到的依據只有三類：載入紀錄、`tool-run` 紀錄（執行過的種類與結果，不含指令全文與輸出）、GitHub 上的產出物。工人的自述不算。
 
@@ -246,6 +246,11 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 | `domain-modeling` | 對照程式碼找矛盾 | 靠主控看 | 查不到。 |
 | `domain-modeling` | 用詞定案時立刻更新 `GLOSSARY.md` | 查得到（擋下） | commit 前檢查：改 `GLOSSARY.md` 或 ADR 前必須載入 `domain-modeling`。只查載入，內容靠主控看。 |
 | `domain-modeling` | 三個條件都成立才提 ADR | 靠主控看 | 查不到。 |
+| `codebase-design` | 用術語表的詞（模組、介面、實作、深度、接縫、轉接器），不換成別的詞 | 靠主控看 | 完成檢查表沒有涵蓋 `codebase-design`。 |
+| `codebase-design` | 設計介面時問能不能減少方法、簡化參數、藏更多複雜度 | 靠主控看 | 同上。 |
+| `codebase-design` | 用刪除測試判斷模組有沒有價值 | 靠主控看 | 同上。 |
+| `codebase-design` | 為可測試性設計：接受相依、回傳結果、縮小介面 | 靠主控看 | 同上。 |
+| `codebase-design` | 需要時讀 `DEEPENING.md` 或 `DESIGN-IT-TWICE.md` 往下做 | 靠主控看 | 同上。 |
 | `diagnosing-bugs` | 建立緊的回饋迴路 | 靠主控看 | 完成檢查表沒有涵蓋 `diagnosing-bugs`。 |
 | `diagnosing-bugs` | 重現並縮到最小 | 靠主控看 | 同上。 |
 | `diagnosing-bugs` | 列出可證偽的假設 | 靠主控看 | 同上。 |

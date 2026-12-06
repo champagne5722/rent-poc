@@ -239,6 +239,21 @@
       "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/tdd/SKILL.md"
     },
     {
+      "name": "codebase-design",
+      "scenario": "設計程式模組的介面時，查程式架構的用詞",
+      "criteria": [
+        "設計或修改程式模組的介面、決定測試下在哪裡時，載入 `codebase-design` 查用詞。",
+        "`codebase-design` 是查用詞的參考，不是要從頭做到尾的流程。不單獨為它派工。",
+        "產品的用詞仍以 `GLOSSARY.md` 為準。`codebase-design` 只管程式架構的用詞。"
+      ],
+      "artifact": null,
+      "runIn": "主對話、工作對話或子代理",
+      "triggers": [
+        "(?<![\\w`/-])codebase-design(?![\\w`/-])"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/codebase-design/SKILL.md"
+    },
+    {
       "name": "diagnosing-bugs",
       "scenario": "系統化診斷與除錯",
       "artifact": null,
@@ -300,6 +315,24 @@
         "寫交接"
       ],
       "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/handoff/SKILL.md"
+    },
+    {
+      "name": "wizard",
+      "scenario": "使用者必須自己做的步驟，用互動式腳本帶使用者一步一步做",
+      "criteria": [
+        "步驟只有使用者能做時，用 `wizard`。例如建帳號、設定金鑰或 CI 的密碼、操作不熟的第三方後台、一次性的資料遷移。",
+        "主控或工人自己能做的步驟，不用 `wizard`，直接做。",
+        "密碼、金鑰與驗證碼由使用者在腳本裡輸入，主控不經手。",
+        "腳本寫在 repo 以外的暫存目錄。要把腳本留在 repo 時，用 `implement` 派給工人，附票號，由工人寫入並 commit。",
+        "資料遷移的程式仍派給工人，走完整流程。`wizard` 只帶使用者做需要使用者自己操作的步驟。"
+      ],
+      "artifact": null,
+      "runIn": "主對話",
+      "triggers": [
+        "`wizard`",
+        "\\bwizard skill"
+      ],
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/wizard/SKILL.md"
     },
     {
       "name": "prototype",
