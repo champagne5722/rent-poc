@@ -2,24 +2,36 @@
 # push demo：同樣的檢查通過後，先用 app_owner 跑 migration，再部署 demo 環境（Cloud Run 加 Cloud SQL）。
 # push main 不觸發任何事：main 留給未來的正式環境。
 #
-# 省用量（issue 239）：`plan` 工作先判斷這次要不要跑 `static` 與 `test`（8 片 test 約佔全部工作分鐘的 88%）。
-# 判斷邏輯在 scripts/ci/plan.mjs，單元測試在 scripts/ci/plan.test.mjs。四種情況：
-# 1. draft 的 PR：略過 static 與 test。轉成 ready 時（ready_for_review）跑全部。
-# 2. 只改文件的 PR（Markdown 與 docs/ 下的檔，用 PR 與 base 的差異判斷）：略過 test，static 照跑。
-#    測試會讀的檔（AGENTS.md、GLOSSARY.md、DESIGN.md、.github/、docs/agents/ 等）不算文件，見 plan.mjs。
-# 3. 有程式碼改動的 ready PR：跑全部，與以前相同。
-# 4. push dev、push demo 與手動重跑：這個 commit 自己或它的某個 parent，tree 與它相同而且有一次成功的 `check`，
-#    而且那次 run 真的跑過測試，就略過 static 與 test，只建置映像並部署。找不到就跑全部（例如有人直接推 dev）。
-#    依據的鏈條：PR 的 head 真的跑過測試 -> 合併 commit 推 dev（第二個 parent 是 PR 的 head，tree 相同，略過測試，
-#    `reuse` 工作成功）-> 同一個 commit 推 demo（依據是推 dev 那次的 run，它的鏈條最後回到真的跑過測試的 run）。
-#    略過測試的 run，它的 `check` 也是成功，但只有 static 與 test 都成功或 `reuse` 成功的 run 才算依據。
-#    draft 與只改文件的 PR 的 `check` 沒有這兩者，所以不會被當成依據。
+# 省用量（issue 239、#713、#714）：`plan` 工作先判斷這次要不要跑 `static`、`test` 與 `image`
+# （8 片 test 約佔全部工作分鐘的 88%，image 約 4 分鐘）。
+# 判斷邏輯在 scripts/ci/plan.mjs，單元測試在 scripts/ci/plan.test.mjs。
+# 檔分三類：後台程式、工作習慣環境（.claude/、scripts/hooks/、docs/agents/、AGENTS.md 等）、文件。
+# 工作習慣環境與文件的規則都沒登記的路徑一律當成後台程式，所以忘了登記只會多跑，不會漏跑。情況如下：
+# 1. draft 的 PR：略過 static、test 與 image。轉成 ready 時（ready_for_review）依類別判斷。
+# 2. 只改文件的 PR：略過 test 與 image，static 照跑。
+# 3. 【新增的略過條件 1】只改工作習慣環境、base 是 dev 的 PR：略過 test 與 image，static 照跑。
+#    它們的測試是 test:scripts，由 skill-flow workflow 的 skill-flow-tests 負責，而 skill-flow-tests 只在 base 是 dev 的 PR 執行。
+#    base 不是 dev 時跑全部。
+# 4. 有後台程式改動的 ready PR：跑全部，與以前相同。混合後台程式與工作習慣環境的 PR 也跑全部。
+# 5. push dev、push demo 與手動重跑：image 一律跑（deploy 的條件不變）。static 與 test 這樣判斷：
+#    a. 這個 commit 自己或它的某個 parent，tree 與它相同而且有一次成功的 `check`，
+#       而且那次 run 真的跑過測試，就略過 static 與 test。
+#       依據的鏈條：PR 的 head 真的跑過測試 -> 合併 commit 推 dev（第二個 parent 是 PR 的 head，tree 相同，略過測試，
+#       `reuse` 工作成功）-> 同一個 commit 推 demo（依據是推 dev 那次的 run，它的鏈條最後回到真的跑過測試的 run）。
+#       略過測試的 run，它的 `check` 也是成功，但只有 static 與 test 都成功或 `reuse` 成功的 run 才算依據。
+#       draft、只改文件與只改工作習慣環境的 PR 的 `check` 沒有這兩者，所以不會被當成依據。
+#    b. 【新增的略過條件 3】只有推 dev：找不到 a 的依據時，取這個 commit 的第一個 parent，用比較 API 列出兩者之間改的檔。
+#       全部是工作習慣環境或文件，而且第一個 parent 有依據（判斷同 a），就沿用。
+#       檔案清單被截斷、查詢失敗或有後台程式改動時，跑全部。
+#    找不到依據就跑全部（例如有人直接推 dev）。
+# 【新增的略過條件 2】`image` 工作依賴 plan 的 `image` 輸出。只有 PR 會輸出 false（情況 1、2、3：draft、只改文件、base 是 dev 且只改工作習慣環境），
+# 推 dev、推 demo、手動重跑與判斷失敗時一律輸出 true。
 # 部署用 Workload Identity Federation，repo 內沒有長期金鑰。設定值與步驟見 docs/deployment.md。
 name: ci-deploy
 
 on:
   pull_request:
-    # 預設不含 ready_for_review。draft 轉成 ready 時必須重新跑，才會補上被略過的 static 與 test。
+    # 預設不含 ready_for_review。draft 轉成 ready 時必須重新跑，才會補上被略過的 static、test 與 image。
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [dev, demo]
@@ -34,7 +46,7 @@ env:
   SERVICE: rent-poc-demo
 
 jobs:
-  # 前置判斷：輸出 static、test、reuse 三個布林值。查詢失敗時一律跑全部（見 scripts/ci/plan.mjs）。
+  # 前置判斷：輸出 static、test、image、reuse 四個布林值。查詢失敗時一律跑全部（見 scripts/ci/plan.mjs）。
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -46,6 +58,7 @@ jobs:
     outputs:
       static: ${{ steps.plan.outputs.static }}
       test: ${{ steps.plan.outputs.test }}
+      image: ${{ steps.plan.outputs.image }}
       reuse: ${{ steps.plan.outputs.reuse }}
     steps:
       - uses: actions/checkout@v7
@@ -62,6 +75,10 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
+          # PR 的 base 分支：工作習慣環境的略過規則只在 base 是 dev 時適用
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
+          # 推送的分支名：推 dev 才適用第一個 parent 的沿用規則
+          REF_NAME: ${{ github.ref_name }}
 
   # 沿用已通過的結果時，這個工作是「沿用」的標記。之後的推送靠它辨認依據（見 plan.mjs 的 judgeRunJobs）。
   # 只有 plan 判斷沿用時才會出現。名稱不得改。
@@ -99,7 +116,7 @@ jobs:
   # vitest 分 8 片平行跑（MIL-228）。每一片有自己的 PostgreSQL service，各自輸出一份 JSON 報告。
   # 片數寫在三個地方，改的時候必須一起改：matrix 的 shard 清單、matrix 的 total、`check` 工作的 --expect-reports。
   # 三者不一致時，`check` 會因為報告份數不對而失敗。
-  # plan 判斷略過時（draft 的 PR、只改文件的 PR、沿用已通過的結果），這個工作是「略過」。
+  # plan 判斷略過時（draft 的 PR、只改文件或工作習慣環境的 PR、沿用已通過的結果），這個工作是「略過」。
   test:
     name: test (${{ matrix.shard }}/${{ matrix.total }})
     needs: plan
@@ -211,7 +228,11 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://postgres:ci-password@localhost:5432/postgres
 
+  # 映像建置與冒煙測試。依賴 plan 的 image 輸出：只有 PR 會是 false（draft、只改文件、base 是 dev 且只改工作習慣環境）。
+  # 推 dev、推 demo、手動重跑與 plan 失敗時一律是 true，所以 deploy 的條件不變。名稱不得改，deploy 的 needs 用它。
   image:
+    needs: plan
+    if: ${{ needs.plan.outputs.image == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -240,7 +261,7 @@ jobs:
     # `check` 的上游 static 與 test 可能被 plan 略過（draft、沿用已通過的結果）。隱含的 success() 在祖先鏈有略過的工作時
     # 是 false，deploy 會被略過，demo 就沒有部署（issue 239 合併後推 demo 的 run 46492630301 發生過）。
     # 所以加 always()，並明確要求 check 與 image 都是 success：失敗、取消、略過都不部署。
-    # 檢查過其他工作：image 沒有 needs，reuse 與 check 已有明確的 if，沒有同樣的問題。
+    # 檢查過其他工作：image 依賴 plan，但 plan 只讓 PR 略過它，推 demo 時一律會跑。reuse 與 check 已有明確的 if，沒有同樣的問題。
     if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/demo' && vars.GCP_PROJECT_ID != '' && needs.check.result == 'success' && needs.image.result == 'success' }}
     needs: [check, image]
     runs-on: ubuntu-latest
