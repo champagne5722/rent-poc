@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GithubUnavailable, REPO as GH_REPO, ghText, git } from './gh-lib.mjs';
+import { sharedLogDirs } from './dispatch-rules.mjs';
 import { appendRecord, baseRecord, defaultLogDir } from './lib.mjs';
 
 export const FEATURE_LIST = 'docs/agents/feature-list.json';
@@ -99,12 +100,22 @@ export function buildPayload(rows) {
   };
 }
 
+const isBlankRow = (r) => !Array.isArray(r) || r.every((c) => c === null);
+
+/** 去掉尾端全空的列。中間的空白列保留，因為它會讓下面的資料錯位。 */
+const trimTrailingBlank = (rows) => {
+  let end = rows.length;
+  while (end > 0 && isBlankRow(rows[end - 1])) end--;
+  return rows.slice(0, end);
+};
+
 /**
  * 摘要值：只取 writeCells 的 rows，不含 base。「功能」分頁的最後更新日（G 欄）不算，日期一變摘要值不跟著變。
+ * 尾端的空白填充列不算。主控把 payload 抄進 update 時，可能少抄或多抄幾列 null，資料列相同就算同一份內容。
  * 寫進試算表的 payload 與指令算出的 payload 用同一個算法。
  */
 export function digestPayload(payload) {
-  const edits = (payload?.edits ?? []).filter((e) => e?.kind === 'writeCells').map((e) => ({ sheet: e.sheet, topLeft: e.topLeft, rows: (e.rows ?? []).map((r) => (e.sheet === '功能' ? r.map((c, i) => (i === 6 ? null : c)) : r)) }));
+  const edits = (payload?.edits ?? []).filter((e) => e?.kind === 'writeCells').map((e) => ({ sheet: e.sheet, topLeft: e.topLeft, rows: trimTrailingBlank((e.rows ?? []).map((r) => (e.sheet === '功能' && Array.isArray(r) ? r.map((c, i) => (i === 6 ? null : c)) : r))) }));
   return crypto.createHash('sha256').update(JSON.stringify(edits)).digest('hex');
 }
 
@@ -127,8 +138,8 @@ export function recordWrite(logDir, digest, event = null) {
   appendRecord(path.join(logDir, WRITES_FILE), { ...baseRecord('progress-write', event), digest });
 }
 
-/** 最近一次寫入。沒有時回傳 null。 */
-export function readLastWrite(logDir) {
+/** 一個紀錄夾裡最近一次寫入。沒有時回傳 null。 */
+function lastWriteIn(logDir) {
   try {
     const lines = fs.readFileSync(path.join(logDir, WRITES_FILE), 'utf8').trim().split('\n').filter(Boolean);
     for (let i = lines.length - 1; i >= 0; i--) {
@@ -143,6 +154,20 @@ export function readLastWrite(logDir) {
     // 沒有檔案
   }
   return null;
+}
+
+/**
+ * 最近一次寫入。沒有時回傳 null。
+ * hook 以執行當下的 git 根目錄為根，所以主目錄與每個 worktree 各有一份寫入紀錄。
+ * 讀全部共用的紀錄夾（sharedLogDirs），取時間最新的一筆。
+ */
+export function readLastWrite(logDir) {
+  let latest = null;
+  for (const dir of sharedLogDirs(logDir)) {
+    const r = lastWriteIn(dir);
+    if (r && (!latest || String(r.ts ?? '') > String(latest.ts ?? ''))) latest = r;
+  }
+  return latest;
 }
 
 const isDirection = (i) => {
