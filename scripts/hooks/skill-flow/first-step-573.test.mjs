@@ -1,4 +1,4 @@
-// #573 的測試：流程第一步卡、開場交付卡、使用者提示的提醒。
+// #573、#669 的測試：流程第一步卡、開場與壓縮之後交付卡、使用者提示不附提醒。
 // 所有紀錄都寫進暫存資料夾（SKILL_FLOW_LOG_DIR）。用固定事件樣本，不啟動 Claude Code。
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { markWorker } from './artifact-gate-lib.mjs';
-import { MAX_REMINDER_CHARS, readCard, REMINDER } from './first-step-card.mjs';
+import { readCard } from './first-step-card.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');
@@ -97,26 +97,42 @@ test('說明文件沒有卡的標記時放行，不輸出', () => {
   assert.equal(r.stdout, '');
 });
 
-// ---- 使用者提示的提醒 ----
+// ---- 壓縮之後的交付與使用者提示（#669）----
 
-test('提醒不超過 400 字元，要求先判斷流程位置，並指向卡', () => {
-  assert.ok(REMINDER.length <= 400 && MAX_REMINDER_CHARS === 400, `${REMINDER.length} 字元`);
-  assert.match(REMINDER, /流程第一步卡/);
-  assert.match(REMINDER, /scripts\/hooks\/skill-flow\/README\.md/);
-  assert.match(REMINDER, /判斷/);
+const COMPACT = { ...START, source: 'compact' };
+
+test('壓縮事件：主控重新收到流程第一步卡與警告（S1-11）', () => {
+  const logDir = tmp('log');
+  const home = tmp('home');
+  const mapFile = path.join(logDir, 'map.json');
+  fs.writeFileSync(mapFile, JSON.stringify({ enforce: true, skills: [{ name: 'x', skillMd: '~/nope/*/SKILL.md' }] }));
+  const ctx = ctxOf(runHook('session-start-check.mjs', COMPACT, { SKILL_FLOW_LOG_DIR: logDir, SKILL_FLOW_MAP: mapFile, SKILL_FLOW_HOME: home, SKILL_FLOW_ROOT: home }));
+  assert.match(ctx, /\[skill-flow 警告\]/);
+  assert.ok(ctx.includes(readCard()));
 });
 
-test('使用者親自送出提示：交付提醒', () => {
+test('壓縮事件：工作對話不收到卡', () => {
+  const logDir = tmp('log');
+  markWorker(logDir, { sessionId: 's573', source: 'session' });
+  assert.equal(runHook('session-start-check.mjs', COMPACT, { SKILL_FLOW_LOG_DIR: logDir }).stdout, '');
+});
+
+test('settings.json 的 SessionStart 比對含 compact，壓縮後才會觸發（S1-11）', () => {
+  const s = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
+  const matchers = s.hooks.SessionStart.map((e) => e.matcher).join('|').split('|');
+  for (const m of ['startup', 'resume', 'clear', 'compact']) assert.ok(matchers.includes(m), m);
+});
+
+test('使用者親自送出提示：輸出不含流程提醒（S1-12）', () => {
   const r = runHook('skip-flow.mjs', submit('把租屋前台納入 Phase 1'), { SKILL_FLOW_LOG_DIR: tmp('log') });
   assert.equal(r.status, 0);
-  assert.equal(ctxOf(r), REMINDER);
-  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+  assert.equal(r.stdout, '');
 });
 
-test('提示含 [skip-flow]：授權說明與提醒一起交付', () => {
+test('提示含 [skip-flow]：只交付授權說明，不含流程提醒', () => {
   const ctx = ctxOf(runHook('skip-flow.mjs', submit('放行 [skip-flow]'), { SKILL_FLOW_LOG_DIR: tmp('log') }));
-  assert.ok(ctx.includes(REMINDER));
   assert.match(ctx, /skill-flow：使用者寫了/);
+  assert.ok(!ctx.includes('流程第一步卡'));
 });
 
 for (const [label, text] of [
@@ -127,18 +143,18 @@ for (const [label, text] of [
   ['系統通知', '[SYSTEM NOTIFICATION] 背景工作結束'],
   ['system-reminder', '<system-reminder>提醒</system-reminder>'],
 ]) {
-  test(`${label}送達時，不交付提醒`, () => {
+  test(`${label}送達時，不輸出任何內容`, () => {
     const r = runHook('skip-flow.mjs', submit(text), { SKILL_FLOW_LOG_DIR: tmp('log') });
     assert.equal(r.status, 0);
     assert.equal(r.stdout, '');
   });
 }
 
-test('有 agent_id 的事件（子代理）不收到提醒', () => {
+test('有 agent_id 的事件（子代理）不輸出任何內容', () => {
   assert.equal(runHook('skip-flow.mjs', submit('做這個', { agent_id: 'ag1' }), { SKILL_FLOW_LOG_DIR: tmp('log') }).stdout, '');
 });
 
-test('工作對話內的工人不收到提醒（session 標記與 root 標記）', () => {
+test('工作對話內的工人不輸出任何內容（session 標記與 root 標記）', () => {
   const a = tmp('log');
   markWorker(a, { sessionId: 's573', source: 'session' });
   assert.equal(runHook('skip-flow.mjs', submit('做這個'), { SKILL_FLOW_LOG_DIR: a }).stdout, '');

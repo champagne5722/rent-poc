@@ -1,4 +1,4 @@
-// 流程第一步卡與提示提醒（#573）。規格是 #298。
+// 流程第一步卡（#573、#669）。規格是 #298。
 // 卡只有一個來源：README.md 最前面，起訖標記之間的文字。開場交付與測試都從那裡讀。
 // 這個檔案的函式永遠不丟例外：出錯時回傳 null 或 false，呼叫端放行，使用者的提示與對話開場不受影響。
 import fs from 'node:fs';
@@ -10,9 +10,6 @@ import { logError } from './lib.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const CARD_START = '<!-- first-step-card:start -->';
 export const CARD_END = '<!-- first-step-card:end -->';
-export const MAX_REMINDER_CHARS = 400;
-export const REMINDER =
-  'skill-flow 提醒：先判斷這則提示在流程的哪一步。它是新需求時，先查有沒有涵蓋它的地圖，再照「流程第一步卡」選第一個 skill，之後才動手或派工。卡在 scripts/hooks/skill-flow/README.md 最前面，開場已交付全文。這則提示只是接續目前的工作時，照原計畫做。';
 
 /** 卡的檔案。測試用 SKILL_FLOW_CARD_FILE 指到別處。 */
 export const cardFile = (env = process.env) => env.SKILL_FLOW_CARD_FILE || path.join(here, 'README.md');
