@@ -8,7 +8,7 @@
 
 | 使用者要看的證明 | 從哪裡產生 | 什麼時候必須更新 | 怎樣算過期 | 成品的位置 | 更新步驟的位置 |
 | -- | -- | -- | -- | -- | -- |
-| 專案進度，含「做到哪」（階段、狀態、規格的進度） | 工作票與地圖 | 票的狀態一改 | 和票的狀態對不上 | Sheets「rent-poc 專案管理」與儀表板「rent-poc 專案進度」。用 artifact 清單依標題找。 | `docs/agents/pm-dashboard.md` |
+| 專案進度，含「做到哪」（階段、狀態、規格的進度） | 工作票與地圖 | 產品相關的票或 PR 一改。產品相關是指規格票、規格票的子票、改到後台程式的 PR。判斷不出來時當成產品相關。 | 和票的狀態對不上 | Sheets「rent-poc 專案管理」與儀表板「rent-poc 專案進度」。用 artifact 清單依標題找。 | `docs/agents/pm-dashboard.md` |
 | 高層設計圖 | 決策紀錄加圖的來源檔 | 圖依據的決定一改 | 圖比它依據的決定舊 | 設計圖冊，頁面名稱「rent-poc 設計圖冊」。用 artifact 清單依標題找。來源檔在 `docs/design-atlas/`。 | `docs/design-atlas/README.md` |
 | 產品 demo | 程式碼 | 儀表板上一項功能變成 Done 時 | Done 的功能在 demo 上看不到 | Cloud Run 服務 `rent-poc-demo`。查網址的方法在 `docs/agents/environment.md` 的「demo」。 | `docs/deployment.md` |
 | 出錯紀錄 | 回顧留言與檢查的案例 | 每次回顧留言送出之後 | 有回顧留言對不到任何一筆 | repo 的出錯紀錄文件 `docs/agents/error-log.md`。每筆記錄出錯屬於哪一類、加了哪道檢查、同一類有沒有再發生。 | `docs/agents/workflow.md` 的「出錯之後怎麼記出錯紀錄」 |

@@ -71,7 +71,7 @@ test('前三列的定案文字照 #604 原樣', () => {
   const { rows } = parseTable(read(REG));
   const [progress, atlas, demo] = rows;
   assert.equal(progress[0], '專案進度，含「做到哪」（階段、狀態、規格的進度）');
-  assert.deepEqual(progress.slice(1, 4), ['工作票與地圖', '票的狀態一改', '和票的狀態對不上']);
+  assert.deepEqual(progress.slice(1, 4), ['工作票與地圖', '產品相關的票或 PR 一改。產品相關是指規格票、規格票的子票、改到後台程式的 PR。判斷不出來時當成產品相關。', '和票的狀態對不上']);
   assert.deepEqual(atlas.slice(0, 4), ['高層設計圖', '決策紀錄加圖的來源檔', '圖依據的決定一改', '圖比它依據的決定舊']);
   assert.deepEqual(demo.slice(0, 4), ['產品 demo', '程式碼', '儀表板上一項功能變成 Done 時', 'Done 的功能在 demo 上看不到']);
 });

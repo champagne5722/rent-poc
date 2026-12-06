@@ -23,6 +23,7 @@ function commentIdOf(event) {
   return /issuecomment-(\d+)/.exec(text ?? '')?.[1] ?? null;
 }
 import { digestPayload, sheetPayloadOf } from './progress-sheet.mjs';
+import { issueNumbersInOutput, parseMergeTarget } from './progress-trigger.mjs';
 
 export const REPLY_KINDS = ['user-reply', 'user-answer'];
 /** 術語表與決策紀錄的負責 skill，檔案樣式取自對照表的 protectedFiles。 */
@@ -48,7 +49,7 @@ export function extractActivity(event, map, cwd = event?.cwd || process.cwd()) {
  *   issue-create：開 issue。  issue-close：關票（含票號）。  decision-comment：送出以「【定案】」開頭的留言（取得到票號時含票號）。
  *   retro-comment：送出以「【回顧】」開頭的留言（#686，S2-09），含票號與留言編號（取得到時）。
  *   comment-issue：送出票的留言（含票號，R-05 #674 用它找出對話送出過留言的票）。
- *   atlas-publish：發佈設計圖冊的頁面（S2-02，#678）。  diagram-dispatch：派工單含 diagram-design 與票號（#673），含票號與是否背景執行。  pr-merge：合併 PR。  progress-update：用了更新專案進度的工具（對照表 stopChecks.progressTools）。
+ *   atlas-publish：發佈設計圖冊的頁面（S2-02，#678）。  diagram-dispatch：派工單含 diagram-design 與票號（#673），含票號與是否背景執行。  pr-merge：合併 PR（含 PR 號，取得到時，#720）。  worker-dispatch：所有派工（含派工單的票號，取得到時，#720）。  progress-update：用了更新專案進度的工具（對照表 stopChecks.progressTools）。
  * 寫入處是 load-recorder.mjs（PostToolUse，操作成功之後）。試跑用 PreToolUse 的事件，所以不看事件名稱。
  * 限制：只認 Bash 的 gh 指令。更新進度的工具只比對工具名稱，不看更新的是不是進度表。
  */
@@ -60,7 +61,10 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
     const input = event.tool_input;
     if (typeof input?.prompt !== 'string') return [];
     const parsed = parseDispatch(input.prompt);
-    return parsed.skills.includes('diagram-design') && Number.isInteger(parsed.ticket) ? [{ kind: 'diagram-dispatch', issue: parsed.ticket, background: input.run_in_background === true }] : [];
+    const ticket = Number.isInteger(parsed.ticket) ? { issue: parsed.ticket } : {};
+    // worker-dispatch（#720）：所有派工都記，只記票號。專案進度的檢查用它判斷工人回報完成是不是產品相關。
+    const dispatch = { kind: 'worker-dispatch', ...ticket };
+    return parsed.skills.includes('diagram-design') && Number.isInteger(parsed.ticket) ? [{ kind: 'diagram-dispatch', issue: parsed.ticket, background: input.run_in_background === true }, dispatch] : [dispatch];
   }
   if (tool === 'Bash') {
     const command = event.tool_input?.command;
@@ -77,14 +81,21 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
       return [];
     }
     const out = [];
+    // 新票的票號取自工具輸出的網址（#720）。一個指令開多張票時，依先後對應。
+    const created = issueNumbersInOutput(event);
+    let createdCount = 0;
     for (const op of ops) {
-      if (op.kind === 'issue-create') out.push({ kind: 'issue-create' });
-      else if (op.kind === 'issue-edit') out.push({ kind: 'issue-edit', issue: parseEditTarget(op.text) });
+      if (op.kind === 'issue-create') {
+        const n = created[createdCount++];
+        out.push(Number.isInteger(n) ? { kind: 'issue-create', issue: n } : { kind: 'issue-create' });
+      } else if (op.kind === 'issue-edit') out.push({ kind: 'issue-edit', issue: parseEditTarget(op.text) });
       else if (op.kind === 'close') {
         const { number } = parseCloseTarget(op.text);
         out.push(Number.isInteger(number) ? { kind: 'issue-close', issue: number } : { kind: 'issue-close' });
-      } else if (op.kind === 'merge') out.push({ kind: 'pr-merge' });
-      else if (op.kind === 'comment') {
+      } else if (op.kind === 'merge') {
+        const pr = parseMergeTarget(op.text);
+        out.push(Number.isInteger(pr) ? { kind: 'pr-merge', pr } : { kind: 'pr-merge' });
+      } else if (op.kind === 'comment') {
         const target = parseCommentTarget(op.text);
         if (Number.isInteger(target)) out.push({ kind: 'comment-issue', issue: target });
         const body = pendingBodyText(op);
