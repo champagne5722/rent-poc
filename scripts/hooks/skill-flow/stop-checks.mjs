@@ -5,9 +5,10 @@ import { createAnswerCheck } from './answer-checks.mjs';
 import { createChatCommandCheck } from './chat-command-check.mjs';
 import { createDiagramDraftCheck } from './diagram-draft-checks.mjs';
 import { createProofChecks } from './proof-checks.mjs';
+import { createSpecEditCheck } from './spec-edit-checks.mjs';
 import { createQuestionChecks } from './ticket-text-checks.mjs';
 
 /** deps 只給測試注入假的 GitHub 查詢與讀檔函式。 */
 export function createStopChecks(deps = {}) {
-  return [createProofChecks(deps).s106, createChatCommandCheck(), createQuestionChecks(deps).r05, createDiagramDraftCheck(deps), createAnswerCheck()];
+  return [createProofChecks(deps).s106, createChatCommandCheck(), createQuestionChecks(deps).r05, createDiagramDraftCheck(deps), createAnswerCheck(), createSpecEditCheck(deps)];
 }

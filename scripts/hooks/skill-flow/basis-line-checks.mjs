@@ -6,32 +6,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { basisLine, parseBasis } from './basis-line-parse.mjs';
 import { detectIssueCreate } from './artifact-gate-lib.mjs';
 import { GithubUnavailable } from './check-lib.mjs';
 import { commentBodyHead } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
-import { DEFAULT_REPO } from './completion-checks.mjs';
+import { DEFAULT_REPO, isMapIssue } from './completion-checks.mjs';
+import { fetchTicketWithGh } from './precondition-lib.mjs';
+
+export { basisLine, parseBasis };
 
 export const CHECK_ID = 'S2-05';
 export const OWNER_SKILLS = ['to-spec', 'to-tickets'];
 const EXPLAIN = '整個指令沒有執行，同一個指令裡寫檔的部分也沒有執行。補上之後必須整個指令重做。';
 const GH_TIMEOUT_MS = 6000;
-const LINE = /^\s*(?:[-*]\s+)?(?:\*\*)?依據的決定(?:\*\*)?\s*[:：]\s*(?:\*\*)?(.*)$/m;
-const NONE = /^[\s*_`。.]*沒有[\s*_`。.]*$/;
-
-/** 本文裡「依據的決定：」那一行的內容。沒有這一行回傳 null。 */
-export function basisLine(body) {
-  const m = String(body).match(LINE);
-  return m ? m[1].trim() : null;
-}
-
-/** 那一行列出的東西：{ issues: [票號], adrs: [四位數編號字串], none: boolean }。 */
-export function parseBasis(text) {
-  const issues = [...new Set([...text.matchAll(/(?:^|[^A-Za-z0-9])#(\d+)\b/g)].map((m) => Number(m[1])))];
-  const adrs = [...new Set([...text.matchAll(/\bADR[-\s]?(\d{1,4})\b/gi)].map((m) => m[1].padStart(4, '0')))];
-  return { issues, adrs, none: NONE.test(text) };
-}
-
 /** 這次工具呼叫裡每一個建 issue 的操作的本文。內文讀不到時 body 是 null。 */
 export function createOps(event) {
   const command = event?.tool_input?.command;
@@ -44,7 +32,7 @@ export function createOps(event) {
   } catch {
     ops = classify(command) ? [{ kind: 'issue-create', text: command, heredoc: null, cwd, written: new Map() }] : [];
   }
-  return ops.map((op) => ({ cwd: op.cwd, body: commentBodyHead(op.text, { cwd: op.cwd, heredoc: op.heredoc, written: op.written, limit: Infinity }) }));
+  return ops.map((op) => ({ cwd: op.cwd, parent: parentOf(op.text), body: commentBodyHead(op.text, { cwd: op.cwd, heredoc: op.heredoc, written: op.written, limit: Infinity }) }));
 }
 
 /** 正式用的查詢：票存在回傳 true，確定不存在回傳 false，查不到丟 GithubUnavailable。 */
@@ -54,6 +42,19 @@ export function ghIssueExists(number, { repo = DEFAULT_REPO, cwd, env = process.
   if (r.status === 0) return true;
   if (/Could not resolve to an issue|not found|HTTP 404/i.test(String(r.stderr))) return false;
   throw new GithubUnavailable(`gh issue view 失敗：${r.status}`);
+}
+
+/** 建 issue 的指令帶 --parent <n> 時的上層票號。沒有回傳 null。 */
+export function parentOf(text) {
+  const m = String(text).match(/--parent(?:=|\s+)#?(\d+)\b/);
+  return m ? Number(m[1]) : null;
+}
+
+/** 正式用的上層票查詢：回傳 { labels }，查不到丟 GithubUnavailable。 */
+export function ghFetchParent(number, { repo = DEFAULT_REPO, env = process.env } = {}) {
+  const t = fetchTicketWithGh(repo, number, env);
+  if (!t) throw new GithubUnavailable('查不到上層票');
+  return t;
 }
 
 const repoRootOf = (cwd) => {
@@ -77,7 +78,7 @@ const fail = (reason, lines) => ({ violation: true, reason, message: [`建 issue
 const HOW = '補法：在本文加一行「依據的決定：」，列出票號與決策紀錄編號，例如「依據的決定：#658，ADR-0009」。沒有決策紀錄時寫「依據的決定：沒有」。';
 
 /** deps.issueExists(number, { cwd })、deps.adrExists(id, { cwd }) 可注入，查不到時丟 GithubUnavailable。 */
-export function createBasisLineCheck({ issueExists = ghIssueExists, adrExists = fsAdrExists } = {}) {
+export function createBasisLineCheck({ issueExists = ghIssueExists, adrExists = fsAdrExists, fetchParent = ghFetchParent } = {}) {
   return {
     id: CHECK_ID,
     evaluate: async (event, ctx) => {
@@ -86,6 +87,8 @@ export function createBasisLineCheck({ issueExists = ghIssueExists, adrExists = 
       if (!OWNER_SKILLS.some((s) => ctx.hasLoaded(s))) return { violation: false, reason: 'not-spec-or-ticket' };
       let sawBody = false;
       for (const op of ops) {
+        // 地圖的子票不是規格拆出的票，不適用（#681 試跑加入，#611 的上層是地圖 #610）
+        if (op.parent !== null && isMapIssue(await fetchParent(op.parent, { cwd: op.cwd }))) return { violation: false, reason: 'map-child' };
         if (typeof op.body !== 'string') continue;
         sawBody = true;
         const line = basisLine(op.body);

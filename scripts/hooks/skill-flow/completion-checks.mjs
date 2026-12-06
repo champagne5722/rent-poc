@@ -11,6 +11,7 @@
 // toolRuns、root、fileExists、readFile 只有 diagram-design 用（#384）：檢查腳本的執行紀錄、repo 根目錄、讀檔函式。
 // loaded 是這個工人載入過的 skill 名稱（Set 或陣列），由呼叫端從載入紀錄取得。
 // 呼叫端（completion-gate）接住這個 Error 並放行，因為讀不到不等於產出物有缺。
+import { basisLine, parseBasis } from './basis-line-parse.mjs';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -225,10 +226,22 @@ function checkPrBody(pr) {
   return missing;
 }
 
-function checkTicketIssues(issues, source) {
-  // 沒給來源時，被其他票當成父層的那張視為來源，不當成票檢查。
+// 沒給來源時，被其他票當成父層的那張視為來源，不當成票檢查。
+function ticketsOf(issues, source) {
   const parents = new Set(issues.map((i) => i.parent).filter((p) => p != null));
-  const tickets = issues.filter((i) => source != null || !parents.has(i.number));
+  return issues.filter((i) => source != null || !parents.has(i.number));
+}
+
+/** S2-05（#681）：規格與票的本文必須有「依據的決定」，列出票號、決策紀錄編號或「沒有」。只查有沒有，不查查不查得到。 */
+function checkBasisLine(issue) {
+  const line = basisLine(issue.body ?? '');
+  if (line === null) return [`#${issue.number} 本文沒有「依據的決定：」那一行（列出票號與決策紀錄編號，沒有決策紀錄時寫「沒有」）`];
+  const b = parseBasis(line);
+  return b.none || b.issues.length > 0 || b.adrs.length > 0 ? [] : [`#${issue.number} 的「依據的決定」沒有列出任何票號、決策紀錄編號或「沒有」`];
+}
+
+function checkTicketIssues(issues, source) {
+  const tickets = ticketsOf(issues, source);
   const missing = [];
   for (const t of tickets) {
     if (t.parent == null) missing.push(`#${t.number} 不是任何 issue 的子 issue`);
@@ -340,7 +353,7 @@ async function mustFetch(fn, repo, n, what) {
  * 檢查一份報告對應的產出物與必要的巢狀 skill。讀不到 GitHub 資料時丟出 Error。
  * @returns {Promise<{ ok: boolean, missing: string[] }>}
  */
-export async function checkCompletion({ skill, report, source = null, repo = DEFAULT_REPO, fetchIssue, fetchPr, fetchPrState, fetchComments, loaded = [], toolRuns = [], loadTimes = {}, skills = [], root = process.cwd(), fileExists = fs.existsSync, readFile = (f) => fs.readFileSync(f, 'utf8') }) {
+export async function checkCompletion({ basisRequired = false, skill, report, source = null, repo = DEFAULT_REPO, fetchIssue, fetchPr, fetchPrState, fetchComments, loaded = [], toolRuns = [], loadTimes = {}, skills = [], root = process.cwd(), fileExists = fs.existsSync, readFile = (f) => fs.readFileSync(f, 'utf8') }) {
   const entry = CHECKLISTS[skill];
   if (!entry) return { ok: true, missing: [] };
   if (entry.kind === 'diagram') {
@@ -360,8 +373,8 @@ export async function checkCompletion({ skill, report, source = null, repo = DEF
   if (entry.kind === 'issues' || entry.kind === 'wayfinder') {
     if (numbers.length === 0) return { ok: false, missing: noNumber };
     for (const n of numbers) issues.push(await mustFetch(fetchIssue, repo, n, 'issue'));
-    if (skill === 'to-spec') missing = issues.flatMap(checkSpecIssue);
-    else if (skill === 'to-tickets') missing = checkTicketIssues(issues, source);
+    if (skill === 'to-spec') missing = [...issues.flatMap(checkSpecIssue), ...(basisRequired ? issues.flatMap(checkBasisLine) : [])];
+    else if (skill === 'to-tickets') missing = [...checkTicketIssues(issues, source), ...(basisRequired ? ticketsOf(issues, source).flatMap(checkBasisLine) : [])];
     else missing = checkWayfinderIssues(issues);
   } else if (entry.kind === 'pr') {
     if (numbers.length === 0) return { ok: false, missing: noNumber };

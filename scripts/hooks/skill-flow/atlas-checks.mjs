@@ -184,8 +184,8 @@ export function ghFetchComments(number, { repo = REPO, cwd, env = process.env } 
   }
 }
 
-const git = (cwd, args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL' });
-const COMMIT_ALL = /(?:^|\s)(?:--all|-[A-Za-z]*a[A-Za-z]*)(?=\s|$)/;
+export const git = (cwd, args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL' });
+export const COMMIT_ALL = /(?:^|\s)(?:--all|-[A-Za-z]*a[A-Za-z]*)(?=\s|$)/;
 
 export function repoRoot(cwd) {
   const top = git(cwd, ['rev-parse', '--show-toplevel']);
@@ -236,7 +236,7 @@ export async function atlasRowProblems(text, map, commentsOf) {
 
 const ANSWER_HELP = '答案只有三種：「不畫」、「畫，不放圖冊」、「畫，放圖冊」。';
 const closeOps = (event) => (event?.tool_name === 'Bash' && typeof event.tool_input?.command === 'string' ? safeOps(event.tool_input.command, (t) => (['close', 'comment'].includes(detectCheckpoint(t)) ? detectCheckpoint(t) : null), event) : []);
-const commitOps = (event) => (event?.tool_name === 'Bash' && typeof event.tool_input?.command === 'string' ? safeOps(event.tool_input.command, (t) => (isGitCommit(t) ? 'commit' : null), event) : []);
+export const commitOps = (event) => (event?.tool_name === 'Bash' && typeof event.tool_input?.command === 'string' ? safeOps(event.tool_input.command, (t) => (isGitCommit(t) ? 'commit' : null), event) : []);
 function safeOps(command, classify, event) {
   try {
     return findOperations(command, classify, { cwd: event.cwd || process.cwd() });

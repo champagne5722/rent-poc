@@ -166,6 +166,50 @@ test('#681 artifact-gate：狀態 block，寫「沒有」的建 issue 放行', (
   assert.equal(r.status, 0);
 });
 
+// 試跑的真實事件（2026-12-06 判斷為誤擋）：規格 #658 用標題「### 依據的決定」加清單。
+test('#681 試跑誤擋 9b1cf655（規格 #658）：標題加清單的寫法放行', async () => {
+  const { env } = setup();
+  const body = '## Further Notes\n\n### 依據的決定\n\n- 票：#658、#675\n- 決策紀錄：沒有。\n\n### 其他\n內容';
+  const r = await runCheck(createBasisLineCheck(fakes()), create(body), mapWith('block'), { env });
+  assert.equal(r.action, 'allow');
+  assert.equal(r.reason, 'basis-ok');
+});
+
+test('#681 標題寫法：標題底下沒有任何東西，仍被擋下', async () => {
+  const { env } = setup();
+  const r = await runCheck(createBasisLineCheck(fakes()), create('### 依據的決定\n\n### 其他\n內容'), mapWith('block'), { env });
+  assert.equal(r.reason, 'basis-line-empty');
+});
+
+// 試跑的真實事件（誤擋）：#611 以 --parent 建在地圖 #610 底下。
+const withParent = (body) => {
+  const ev = create(body);
+  ev.tool_input.command = ev.tool_input.command.replace('gh issue create', 'gh issue create --parent 610');
+  return ev;
+};
+test('#681 試跑誤擋 c5f3be54（#611）：上層票是地圖的子票放行', async () => {
+  const { env } = setup();
+  const deps = { ...fakes(), fetchParent: async () => ({ labels: ['wayfinder:map'] }) };
+  const r = await runCheck(createBasisLineCheck(deps), withParent(WITHOUT), mapWith('block'), { env });
+  assert.equal(r.action, 'allow');
+  assert.equal(r.reason, 'map-child');
+});
+
+test('#681 上層票不是地圖（規格拆出的票）仍要有那一行', async () => {
+  const { env } = setup();
+  const deps = { ...fakes(), fetchParent: async () => ({ labels: [] }) };
+  const r = await runCheck(createBasisLineCheck(deps), withParent(WITHOUT), mapWith('block'), { env });
+  assert.equal(r.reason, 'no-basis-line');
+});
+
+test('#681 查不到上層票：放行並留紀錄', async () => {
+  const { env } = setup();
+  const deps = { ...fakes(), fetchParent: async () => { throw new GithubUnavailable(); } };
+  const r = await runCheck(createBasisLineCheck(deps), withParent(WITHOUT), mapWith('block'), { env });
+  assert.equal(r.reason, 'github-unavailable');
+  assert.equal(r.action, 'note');
+});
+
 test('#681 artifact-gate：狀態 log-only，缺那一行放行並留紀錄', () => {
   const t = setup();
   const r = gate(t, WITHOUT, 'log-only');

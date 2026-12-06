@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { checkStatus } from './check-lib.mjs';
 import { checkCompletion, DEFAULT_REPO, fetchCommentsWithGh, fetchIssueWithGh, fetchPrStateWithGh, fetchPrWithGh, hasChecklist } from './completion-checks.mjs';
 import { findAssignment } from './dispatch-rules.mjs';
 import { isMainStop, recordWorkerDone, runStopChecks } from './stop-lib.mjs';
@@ -181,6 +182,7 @@ export async function decide(event, deps) {
     const loaded = loadedSkills(store.dir, event);
     const runs = skill === 'diagram-design' || skill === 'implement' ? toolRuns(store.dir, event) : [];
     const result = await checkCompletion({
+      basisRequired: basisRequired(mapPath),
       skill,
       skills: ctx.skills,
       loadTimes: skill === 'implement' ? loadTimes(store.dir, event) : {},
@@ -255,4 +257,14 @@ async function main() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exitCode = await main();
+}
+
+/** S2-05（#681）：狀態是 block 且 enforce 是 true 時，完成檢查表才要求「依據的決定」。 */
+function basisRequired(mapPath) {
+  try {
+    const { map } = loadMapChecked(mapPath);
+    return isEnforced(map) && checkStatus(map, 'S2-05') === 'block';
+  } catch {
+    return false;
+  }
 }

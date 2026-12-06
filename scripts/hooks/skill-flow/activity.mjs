@@ -11,6 +11,7 @@ import { detectIssueCreate } from './artifact-gate-lib.mjs';
 import { detectCheckpoint, isOwnedFile } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
 import { parseDispatch } from './dispatch-rules.mjs';
+import { parseEditTarget } from './spec-edit-checks.mjs';
 
 export const REPLY_KINDS = ['user-reply', 'user-answer'];
 /** 術語表與決策紀錄的負責 skill，檔案樣式取自對照表的 protectedFiles。 */
@@ -52,7 +53,7 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
   if (tool === 'Bash') {
     const command = event.tool_input?.command;
     if (typeof command !== 'string') return [];
-    const classify = (text) => (detectIssueCreate(text) ? 'issue-create' : ['comment', 'close', 'merge'].includes(detectCheckpoint(text)) ? detectCheckpoint(text) : null);
+    const classify = (text) => (detectIssueCreate(text) ? 'issue-create' : parseEditTarget(text) !== null ? 'issue-edit' : ['comment', 'close', 'merge'].includes(detectCheckpoint(text)) ? detectCheckpoint(text) : null);
     let ops;
     try {
       ops = findOperations(command, classify, { cwd });
@@ -62,6 +63,7 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
     const out = [];
     for (const op of ops) {
       if (op.kind === 'issue-create') out.push({ kind: 'issue-create' });
+      else if (op.kind === 'issue-edit') out.push({ kind: 'issue-edit', issue: parseEditTarget(op.text) });
       else if (op.kind === 'close') {
         const { number } = parseCloseTarget(op.text);
         out.push(Number.isInteger(number) ? { kind: 'issue-close', issue: number } : { kind: 'issue-close' });
