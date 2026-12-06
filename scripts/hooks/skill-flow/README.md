@@ -81,11 +81,42 @@
 | 評估題 | 20 到 30 則真實需求加兩個已知失敗案例，各標註必須用的 skill，用來量測選對 skill 的比率。比對程式是 `eval-runner.mjs`，題目放在 repo 外的 `${XDG_DATA_HOME:-$HOME/.local/share}/rent-poc/skill-eval`。 |
 | 載入紀錄 | 程式在工人讀取 SKILL.md 或用 Skill 工具載入時寫下的紀錄。放在本機，每個對話一份，不納入版本控制。 |
 
+### 規格 #658 的詞彙（#662）
+
+規格 #658 再加十五個詞。定義照規格「詞彙」表。
+
+| 詞 | 定義 |
+|---|---|
+| 證明 | 使用者指定要看的東西，用來驗證一項工作有沒有做對。 |
+| 檢查 | 由程式執行、不通過就擋下的判斷。 |
+| 出錯 | 只指兩種：沒有正確使用該用的工具。做完沒有交對證明（沒交、過期、內容和使用者定過的決定不符）。 |
+| 出錯紀錄 | 每次出錯屬於哪一類、加了哪道檢查、同一類有沒有再發生。 |
+| 證明登記表 | 列出使用者要看的每一種證明，以及它從哪裡產生、什麼時候必須更新。 |
+| 過期 | 證明比它的來源舊。每一種證明的條件寫在證明登記表。 |
+| 來源 | 主控能當依據的地方。只有 GitHub 的票與規格、repo、暫存目錄的交接文件。 |
+| 共用筆記 | repo 外的資料夾。已停用，不是來源。 |
+| 設計圖冊 | 高層設計圖這項證明的成品。只放使用者說要放的定案的圖。 |
+| 定案的圖 | 使用者確認過、並登記了依據哪些決定的圖。分成放圖冊與不放圖冊兩種。 |
+| 草案 | 還沒經使用者確認的圖或畫面。掛在決策票上，不是成品。 |
+| 選項圖 | 提問時用來並列方案的圖。使用者回答後作廢。 |
+| 決定查核 | 規格或設計圖交給使用者之前，由一個看不到主控對話的代理，拿使用者定過的決定對照產出。 |
+| 查核報告 | 決定查核的產出。只有三類：漏了、多了、不符。它是證明登記表的一列。 |
+| skill 機制線 | 做這份規格與它的票的那些對話。它不是固定的一個對話。 |
+
+「證明登記表」與「過期」的定義句是規格 #658 照 #604 的規則寫的，#604 沒有給定義句。
+
+決定查核與驗收者不同，兩者不互換：
+
+- 驗收者看 skill。它只拿到 SKILL.md 與產出物，檢查規格與拆票有沒有照那個 skill 的做法。依據是完成檢查表。
+- 決定查核看使用者的決定。它拿到產出與整個範圍的決定，看不到主控的對話，找出漏了、多了、不符。依據是使用者定過的決定。
+- 驗收者的結果是通過或不通過。決定查核的結果是查核報告，主控必須逐條處理。
+
 ## 對照表的欄位
 
 `skill-map.json` 有下列頂層欄位：
 
 - `enforce`：總開關。
+- `checks`：每道檢查的狀態，見「新檢查的共用做法」。沒登記的檢查是「只記錄」。
 - `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`、`criteria`（判準，見下一節）。`handoff` 另有 `startedBy`（啟動者）與 `outputLocation`（產出位置）。
 - `artifacts`：每種產出物與它負責的 skill（`owner`）。
 - `protectedFiles`：受保護的檔案清單與各自的負責 skill（`owner`，選填的 `alsoOwners` 是同樣可以負責的 skill，載入任一個即可）。commit 前檢查（`protected-gate.mjs`）與 CI 的受保護檔案檢查讀它。機制自己的關鍵檔案也在清單內（#391）：`AGENTS.md`（`writing-for-agents`）、CI 的 skill-flow workflow 檔與對照表（`implement` 或 `implement-spec`）。沒載入負責的 skill 就 commit 這些檔案，commit 前檢查擋下；使用者的 `[skip-flow]` 仍然放行。限制：CI 擋不住 PR 修改 workflow 檔本身，因為檢查由 workflow 檔執行；只有本機的 commit 前檢查擋得住。
@@ -439,7 +470,7 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 - 預設讀主要工作目錄與其下各 worktree 的 `.claude/skill-flow-loads/`。
 - `--dir` 可重複，加讀其他資料夾，例如封存在 repo 外的資料夾。每個資料夾本身與往下三層內的判斷紀錄都會讀。同一個檔案從多個路徑讀到只算一次。
 - `--since` 與 `--until` 用 `ts` 的日期限定範圍，含頭含尾。範圍外的筆數另外列出。
-- 輸出分兩部分：各閘門（`dispatch`、`artifact`、`checkpoint`、`commit-gate`）的次數，以及依原因代碼、來源、代理類型分組的次數。每組有四種次數：`block` 擋下、`warn` 開關關閉時本會擋下而只記錄、`allow` 放行、`note` 放行並留註記。
+- 輸出分兩部分：各閘門（`dispatch`、`artifact`、`checkpoint`、`commit-gate`，與每道新檢查的 `check:<編號>`）的次數，以及依原因代碼、來源、代理類型分組的次數。每組有四種次數：`block` 擋下、`warn` 開關關閉時本會擋下而只記錄、`allow` 放行、`note` 放行並留註記。
 - 來源是 `controller`、`worker`、`subagent` 或 `unknown`。派工紀錄直接有來源，產出物紀錄取自 `role`，其餘紀錄有 `agent_id` 時算 `subagent`，否則是 `unknown`。
 - 壞掉或格式不符的行略過並計數，指令不中斷，結束碼一律是 0。
 - 輸出只含閘門、原因代碼、來源、代理類型與次數。不含提示內容、`skill_line` 與個資。字串欄位只留英數字與 `_.:-`。
@@ -467,6 +498,51 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 - commit 檢查放行時，commit 帶 `Skill-Flow-Pass: skip-flow <路徑>`（見 `COMMIT-RECORDS.md`）。
 - 紀錄在 `.claude/skill-flow-loads/<session_id>.skip-flow.jsonl`，不記提示全文。
 - 統計：`npm run skill-flow:skip-stats`。加 `-- --git <範圍>` 可數 commit 上的放行行，加 `-- --since YYYY-MM-DD` 限定日期，加 `-- --json` 輸出 JSON。
+
+## 新檢查的共用做法（#662）
+
+規格 #658 的每道檢查都照這一節做。共用的程式是 `check-lib.mjs`，測試是 `check-lib.test.mjs`。
+
+### 狀態
+
+- 對照表的 `checks` 欄位登記每道檢查：`"R-01": { "status": "log-only" }`。`status` 只有 `log-only`（只記錄）與 `block`（擋下）。沒登記或寫錯時是 `log-only`。
+- 新的檢查一開始是 `log-only`。試跑沒有誤擋之後，改成 `block`。
+- 總開關 `enforce` 不是 `true` 時，所有檢查都只記錄。
+- 狀態是 `block` 且 `enforce` 是 `true` 時，違規才擋下。其他情況違規只留紀錄，操作放行。
+
+### 接上一道新檢查
+
+1. 在對照表的 `checks` 加 `"<編號>": { "status": "log-only" }`。
+2. 寫判斷函式 `evaluate(event, ctx)`，回傳 `{ violation, reason, message }`。`reason` 是原因代號，只用小寫英數與 `-`。`message` 寫出缺哪一項與怎麼補。
+3. 在 hook 入口呼叫 `await runCheck({ id: '<編號>', evaluate }, event, map)`。回傳的 `action` 是 `block` 時，入口把 `message` 寫到 stderr 並以結束碼 2 結束，其他情況結束碼 0。
+4. 先寫會被擋下的案例（狀態 `block`），再寫狀態 `log-only` 時放行並留紀錄的案例。範例在 `check-lib.test.mjs`。
+5. 在下方的檢查表加一列。
+
+### 判斷紀錄
+
+- 每次呼叫 `runCheck` 留一筆，寫在 `<session_id>.decisions.jsonl`。欄位：`type`（`check:<編號>`）、`check`（編號）、`status`、`reason`（原因代號）、`action`，加上每筆紀錄共用的 `ts`、`session_id`、`agent_id`、`agent_type`、`event_keys`。
+- `action` 的值：`allow` 沒違規、`block` 擋下、`warn` 違規但只記錄、`note` 檢查自己出錯而放行。
+- 紀錄不含提示、回覆與留言的內容，也不含 `message`。
+- 閘門統計指令（`npm run skill-flow:gate-stats`）依 `type` 分組，所以每道檢查各有一列，算得出擋下與放行的次數。
+
+### 出錯時放行
+
+`runCheck` 在下列情況一律放行，留一筆 `action: note` 的紀錄，並在 `errors.jsonl` 記一筆錯誤（逾時與查不到 GitHub 也記）：
+
+| 情況 | 原因代號 |
+|---|---|
+| 判斷函式丟出錯誤 | `check-error` |
+| 判斷函式超過逾時（預設 5,000 ms） | `check-timeout` |
+| 判斷函式丟出 `GithubUnavailable`（查不到 GitHub） | `github-unavailable` |
+
+載入紀錄由 `ctx.hasLoaded(skill)` 提供。它只看發出者自己的紀錄，子代理借不到主控的載入。
+
+### 檢查表
+
+每道檢查一列。目前沒有實際的檢查，後面的檢查票各加一列。
+
+| 編號 | 條件 | 時間點 | 擋下什麼 | 限制 |
+|---|---|---|---|---|
 
 ## 未完成的項目
 
