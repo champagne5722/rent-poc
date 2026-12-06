@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 1440 996" width="1440" height="996" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="error-to-check-title error-to-check-desc" id="error-to-check-root">
 <title id="error-to-check-title">出一次錯之後，怎麼變成一道檢查</title>
-<desc id="error-to-check-desc">發現錯後，主控自己啟動 /retro。錯在你正在用的對話時，在那個對話啟動，清空之前啟動；錯在別的對話時，在主對話啟動，主控把回顧指到那個對話的紀錄檔。能寫成程式的條件就先寫會被擋下的案例再寫檢查；不能就加一種你要看的證明。最後記進出錯紀錄，同一類錯沒再發生才結案。</desc>
+<desc id="error-to-check-desc">發現錯後，主控自己啟動 /retro。錯在你正在用的對話時，在那個對話啟動，清空之前啟動；錯在別的對話時，在主對話啟動，主控把回顧指到那個對話的紀錄檔。能寫成程式的條件就先寫會被擋下的案例再寫檢查；不能就加一種你要看的證明。最後記進出錯紀錄，寫明哪一類、加了哪道檢查、同一類有沒有再發生；同一類錯沒再發生才結案。</desc>
 <defs>
       <style>#error-to-check-root { color: #232529; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
       #error-to-check-root .diagram-container { width: 100%; overflow-x: auto; }
@@ -84,9 +84,10 @@
 <rect x="1176" y="438" width="216" height="196" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
 <text x="1192" y="474" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">記進出錯紀錄</text>
 <text x="1192" y="506" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">寫明這個錯屬於哪一類、</text>
-<text x="1192" y="530" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">加了哪道檢查</text>
-<text x="1192" y="554" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">註記：出錯紀錄是你</text>
-<text x="1192" y="578" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">看得到的證明</text>
+<text x="1192" y="530" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">加了哪道檢查、</text>
+<text x="1192" y="554" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">同一類有沒有再發生</text>
+<text x="1192" y="578" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">註記：出錯紀錄是你</text>
+<text x="1192" y="602" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">看得到的證明</text>
 <rect x="1176" y="152" width="216" height="168" rx="6" fill="#f7f8f8"/>
 <rect x="1176" y="152" width="216" height="168" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
 <text x="1192" y="188" fill="#6b6f7a" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">終點</text>
