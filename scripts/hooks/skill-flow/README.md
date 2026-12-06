@@ -164,7 +164,7 @@
 | `load-recorder.mjs`（#302） | PostToolUse（Read、Skill） | 工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫一筆載入紀錄。 |
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
 | `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。涵蓋的 skill 見下方。 |
-| `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR、合併 PR 前的 CI（#453，函式在 `merge-check.mjs`），以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
+| `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR、合併 PR 前的 CI（#453，函式在 `merge-check.mjs`），以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。操作放行時，另在階段的邊界提示對話太長（R-06，#676，見「檢查表」）。 |
 | `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `issueCreateOwners` 其中一個 skill。建帶 `wayfinder:map` 標籤的地圖 issue 時，另查 `wayfinder` 的前置 skill（#575）。主控自己改程式碼時擋下。 |
 | `protected-gate.mjs`（#310） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。 |
 | `tool-run-recorder.mjs`（#384、#454） | PostToolUse（Bash）、PostToolUseFailure（Bash） | 工人用 python 執行 `self_check.py` 或 `verify_geometry.py` 時，寫一筆 `tool-run` 紀錄（檢查種類、檢查的 HTML、結果）。#454 起另記測試、型別檢查與 `gh pr create`（`test-run-lib.mjs`）。指令結束碼不是 0 時，Claude Code 送的是 PostToolUseFailure，所以兩個事件都掛。完成檢查用這些紀錄判斷工人做過什麼。 |
@@ -543,6 +543,7 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 
 | 編號 | 條件 | 時間點 | 擋下什麼 | 限制 |
 |---|---|---|---|---|
+| R-06（#676）對話長度提示 | 對話的 context 總量超過 15 萬 token（150000）。總量取自對話紀錄檔最後一筆主對話 assistant 項目的 usage：`input_tokens`、`cache_creation_input_tokens`、`cache_read_input_tokens` 三項相加。 | 階段的邊界，在操作放行時：送出定案留言、關票、拆票完成（留言以「拆票完成」開頭）、開 PR、合併 PR。建立規格 issue 不算邊界。程式在 `checkpoint-gate.mjs` 呼叫 `context-notice.mjs`。 | 不擋下任何操作。R-06 是提示，不是檢查，沒有「擋下」的狀態，不登記在 `checks`，也沒有試跑。超過上限時，程式交給主控一段提示：目前的數字、上限、在這個邊界結束對話。下一個對話從地圖與票重新讀起。主控收到後，回覆必須寫出「該開新對話」與下一個指令，這一句不做成檢查。 | 對話紀錄檔讀不到時不提示。只有超過上限的提示留判斷紀錄（原因代號 `over-limit`），其他情況不記。子代理自己的項目不算。總量是最後一次呼叫模型時的輸入量，不含這個操作之後新增的內容。 |
 
 ## 未完成的項目
 
