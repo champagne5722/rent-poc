@@ -60,8 +60,8 @@ test('解析答案行：三種答案、原話必須有', () => {
 test('解析目錄：取出每一列的編號與依據的票號', () => {
   const rows = parseAtlasDirectory(ATLAS([ROW('D-07', '#604、#633'), ROW('D-13', '#622')]));
   assert.deepEqual(rows, [
-    { id: 'D-07', basis: [604, 633] },
-    { id: 'D-13', basis: [622] },
+    { id: 'D-07', source: 'docs/design-atlas/diagrams/x', basis: [604, 633] },
+    { id: 'D-13', source: 'docs/design-atlas/diagrams/x', basis: [622] },
   ]);
 });
 

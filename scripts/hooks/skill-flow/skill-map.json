@@ -3,11 +3,11 @@
   "issueCreateOwners": ["to-spec", "to-tickets", "wayfinder"],
   "checks": {
     "S1-01": { "status": "log-only" },
+    "S1-02": { "status": "log-only" },
     "S1-03": { "status": "block" },
     "S1-04": { "status": "block" },
     "S1-05": { "status": "block" },
     "R-01": { "status": "block" },
-    "S1-01": { "status": "log-only" },
     "S1-08": { "status": "block" },
     "S1-09": { "status": "block" },
     "S1-10": { "status": "block" }
@@ -20,11 +20,11 @@
     { "number": 599, "note": "主控怎麼不出錯地完成工作，並向使用者證明。這張地圖管工具與流程，不管產品。" }
   ],
   "outputTools": {
-    "comment": "把東西交給使用者的工具（#664，S1-01）。每一列：kind（種類）、match（工具名稱的正規表示式）、rule（套用的規則）。表上沒有的工具只記錄。之後某一種工具出錯時，照出錯之後的步驟在這裡加一條規則。",
+    "comment": "把東西交給使用者的工具（#664，S1-01）。每一列：kind（種類）、match（工具名稱的正規表示式）、rule（套用的規則）、checks（另外套用的檢查編號，S1-02 查圖的來源檔）。表上沒有的工具只記錄。之後某一種工具出錯時，照出錯之後的步驟在這裡加一條規則。",
     "tools": [
-      { "kind": "送檔", "match": "^SendUserFile$", "rule": "record" },
-      { "kind": "發佈頁面", "match": "^(Artifact|mcp__claude-artifacts__(publish_version|publish_files|edit_version))$", "rule": "record" },
-      { "kind": "對話內的示意", "match": "^mcp__visualize__show_widget$", "rule": "record" }
+      { "kind": "送檔", "match": "^SendUserFile$", "rule": "record", "checks": ["S1-02"] },
+      { "kind": "發佈頁面", "match": "^(Artifact|mcp__claude-artifacts__(publish_version|publish_files|edit_version))$", "rule": "record", "checks": ["S1-02"] },
+      { "kind": "對話內的示意", "match": "^mcp__visualize__show_widget$", "rule": "record", "checks": ["S1-02"] }
     ]
   },
   "skills": [
