@@ -1,5 +1,5 @@
 // PreToolUse hook（matcher: Bash）：S1-08、S1-09、S1-10 圖的答案與設計圖冊（#666）。
-// 關票之前跑 S1-08 與 S1-09。git commit 之前跑 S1-10。其他指令直接放行，不留紀錄。
+// 關票之前跑 S1-08、S1-09，以及 S1-06 每次都查的列（#668）。git commit 之前跑 S1-10。其他指令直接放行，不留紀錄。
 // 每道檢查的狀態在對照表的 `checks`。狀態是 log-only 或 enforce 不是 true 時只記錄，不擋下。
 // 輸入：標準輸入的 JSON。輸出：要擋時結束碼 2 加 stderr 訊息，其他情況結束碼 0。
 // hook 自身出錯、對照表讀不到、查不到 GitHub 時一律放行並留紀錄。
@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAtlasChecks } from './atlas-checks.mjs';
 import { runCheck } from './check-lib.mjs';
+import { createProofChecks } from './proof-checks.mjs';
 import { defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 
@@ -31,7 +32,7 @@ export async function main(env = process.env) {
       return 0;
     }
     const checks = createAtlasChecks();
-    const todo = [...(CLOSE.test(command) ? [checks.s108, checks.s109] : []), ...(COMMIT.test(command) ? [checks.s110] : [])];
+    const todo = [...(CLOSE.test(command) ? [checks.s108, checks.s109, createProofChecks().s106] : []), ...(COMMIT.test(command) ? [checks.s110] : [])];
     for (const check of todo) {
       const r = await runCheck(check, event, map, { env });
       if (r.action !== 'block') continue;

@@ -150,7 +150,7 @@
         ]
       },
       {
-        "matcher": "AskUserQuestion|Edit|Write|MultiEdit",
+        "matcher": "AskUserQuestion|Edit|Write|MultiEdit|Bash|ArtifactData|mcp__.*",
         "hooks": [
           {
             "type": "command",
