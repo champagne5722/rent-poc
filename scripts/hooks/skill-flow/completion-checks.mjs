@@ -95,8 +95,22 @@ export const BRAND_PROFILE_PATH = 'docs/agents/diagram-design/rent-cloud-admin.m
 // 手冊的圖至少要出現品牌設定檔的幾種顏色，才算套用了它。
 export const BRAND_MIN_COLORS = 3;
 
+// 報告寫「沒有畫圖：理由」時（#658），
+// 不做 diagram-design 的完成檢查。
+// 理由至少 4 個字。
+export const NO_DIAGRAM_RE = /沒有畫圖\s*[：:]\s*\S{4,}/;
+
 // 報告寫明沒有可測試的變更與理由時，不查測試（#454）。理由至少 4 個字。
 export const NO_TESTABLE_RE = /沒有可測試的變更\s*[：:，,（(]?\s*\S{4,}/;
+
+// 報告的「產出物：」行（#658）。取編號與判斷有沒有這一行共用。
+const OUTPUT_LINE_RE = /^\s*[-*]?\s*產出物\s*[:：]/;
+
+// 範圍「#A 到 #B」接受的連接詞（#658）。README 的票號寫法逐字列出同一份。
+export const RANGE_CONNECTORS = ['到', '至', '~', '～', '-', '–', '—'];
+const RANGE_RE = new RegExp(`#(\\d+)\\s*(?:${RANGE_CONNECTORS.map((c) => c.replace(/[-\\^$*+?.()|[\]{}]/g, '\\$&')).join('|')})\\s*#?(\\d+)\\b`, 'g');
+// 一個範圍最多展開幾張票。
+const RANGE_MAX = 500;
 
 /**
  * implement 的檢查（#454）。runs 是這個工人的執行紀錄（kind、scope、ok、ts），由舊到新。loadTimes 是各 skill 第一次載入的時間。
@@ -157,17 +171,32 @@ export function hasChecklist(skill) {
 
 /**
  * 從報告找出產出物的 issue 編號。
- * 報告有「產出物：」那一行時，只取那一行。沒有時取全文的 #N 與 issues/N。
- * 回傳去重後的編號，不含 source。
+ * 報告有「產出物：」行時，只取所有這類行，不看全文。
+ * 沒有這類行時取全文。
+ * 認得 #N、issues/N、pull/N 與範圍「#A 到 #B」。
+ * 範圍的連接詞見 RANGE_CONNECTORS。
+ * 回傳去重、由小到大排列的編號，不含 source。
  */
 export function extractIssueNumbers(report, source = null) {
   const text = String(report ?? '');
-  const line = text.split('\n').find((l) => /^\s*[-*]?\s*產出物\s*[:：]/.test(l));
-  const scope = line ?? text;
-  const found = new Set();
-  for (const m of scope.matchAll(/(?:#|issues\/|pull\/)(\d+)\b/g)) found.add(Number(m[1]));
-  if (source != null) found.delete(Number(source));
-  return [...found];
+  const outputLines = text.split('\n').filter((l) => OUTPUT_LINE_RE.test(l));
+  const numbersIn = (scope) => {
+    const found = new Set();
+    for (const m of scope.matchAll(/(?:#|issues\/|pull\/)(\d+)\b/g)) found.add(Number(m[1]));
+    // 範圍展開成每個編號。
+    // 反向的範圍不展開。
+    // 超過 RANGE_MAX 張的範圍也不展開。
+    for (const m of scope.matchAll(RANGE_RE)) {
+      const first = Number(m[1]);
+      const last = Number(m[2]);
+      if (last > first && last - first < RANGE_MAX) for (let n = first; n <= last; n++) found.add(n);
+    }
+    if (source != null) found.delete(Number(source));
+    return [...found].sort((x, y) => x - y);
+  };
+  // 有「產出物：」行時，只取這些行，不看全文。
+  // 扣掉來源後沒有編號，就回傳空陣列。
+  return numbersIn(outputLines.length ? outputLines.join('\n') : text);
 }
 
 export function checkSpecIssue(issue) {
@@ -358,6 +387,14 @@ export async function checkCompletion({ basisRequired = false, skill, report, so
   const entry = CHECKLISTS[skill];
   if (!entry) return { ok: true, missing: [] };
   if (entry.kind === 'diagram') {
+    // 沒有畫圖（#658）：報告寫「沒有畫圖：理由」就放行。
+    // 報告同時寫了來源檔或匯出檔，代表畫過圖，宣告不算。
+    // 工人執行過自我檢查或幾何檢查，也代表畫過圖。
+    if (NO_DIAGRAM_RE.test(String(report ?? ''))) {
+      const { sources, exports: exportFiles } = extractDiagramPaths(report);
+      const drewDiagram = sources.length > 0 || exportFiles.length > 0 || toolRuns.some((r) => DIAGRAM_CHECKS.some((check) => check.kind === r.kind));
+      if (!drewDiagram) return { ok: true, missing: [], notes: ['no-diagram'] };
+    }
     const missing = [...checkRequired(entry.requires, loaded), ...checkDiagram({ report, toolRuns, root, fileExists, readFile })];
     return { ok: missing.length === 0, missing };
   }
@@ -367,7 +404,12 @@ export async function checkCompletion({ basisRequired = false, skill, report, so
     return { ok: missing.length === 0, missing, notes: r.notes };
   }
   const numbers = extractIssueNumbers(report, source);
-  const noNumber = [`報告沒有寫出${entry.artifact}的編號（寫成「產出物：#編號」）`];
+  const hasLine = String(report ?? '').split('\n').some((l) => OUTPUT_LINE_RE.test(l));
+  const noNumber = [
+    hasLine && source != null
+      ? `「產出物：」行只有來源票 #${source}，沒有${entry.artifact}的編號。必須把建立的票號寫在「產出物：」行，例如「產出物：#659 到 #690」或「產出物：#659、#660」`
+      : `報告沒有寫出${entry.artifact}的編號（寫成「產出物：#編號」）`,
+  ];
   let missing = [];
   let issues = [];
 

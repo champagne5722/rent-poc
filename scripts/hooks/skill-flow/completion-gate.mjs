@@ -20,10 +20,9 @@ import { checkCompletion, DEFAULT_REPO, fetchCommentsWithGh, fetchIssueWithGh, f
 import { findAssignment } from './dispatch-rules.mjs';
 import { isMainStop, recordAuditReport, recordWorkerDone, runStopChecks } from './stop-lib.mjs';
 import { createStopChecks } from './stop-checks.mjs';
-import { appendRecord, baseRecord, defaultLogDir, defaultRoot, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadLogPath, loadMap, loadMapChecked } from './lib.mjs';
+import { appendRecord, baseRecord, defaultLogDir, defaultRoot, DEFAULT_MAP_PATH, errorLogPath, HANDBACK_TOOL, isEnforced, loadLogPath, loadMap, loadMapChecked } from './lib.mjs';
 
 export const MAX_BLOCKS = 2;
-const HANDBACK_TOOL = 'SubagentHandback';
 
 /**
  * 這個工人被指派哪個 skill，以及總開關。

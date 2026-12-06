@@ -346,3 +346,46 @@ test('對照表登記 S2-07 是 block，stop-checks 接上這道檢查', () => {
   assert.equal(REAL_MAP.checks['S2-07'].status, 'block');
   assert.ok(createStopChecks().some((c) => c.id === 'S2-07'));
 });
+
+// ---------- #658：交接工具回報的報告 ----------
+// 真實事件（2026-12-06 主對話 5e4c2f7d）：
+// SubagentStop 沒有 last_assistant_message。
+// 事件只有 agent_transcript_path。
+// 報告在逐字稿最後的 SubagentHandback 呼叫裡。
+const handbackTranscriptText = (message) =>
+  [
+    { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: '先讀規格' }] } },
+    { type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', name: 'SubagentHandback', input: { message } }] } },
+    { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: 'Report delivered to your caller.' }] } },
+  ]
+    .map((l) => JSON.stringify(l))
+    .join('\n') + '\n';
+const handbackEvent = (file) => ({ session_id: SID, hook_event_name: 'SubagentStop', agent_type: 'decision-auditor', agent_id: 'a1', agent_transcript_path: file });
+
+test('#658 交接工具回報：事件沒有 last_assistant_message 時，從逐字稿的交接呼叫讀報告，記下原樣的摘要值', async () => {
+  const { dir } = setup();
+  const file = path.join(dir, 'agent-handback.jsonl');
+  fs.writeFileSync(file, handbackTranscriptText(`\`\`\`report\n${REPORT}\n\`\`\``));
+  const ev = handbackEvent(file);
+  assert.deepEqual(auditReportActivity(ev), { kind: 'audit-report', digest: reportDigest(REPORT) });
+  const store = { dir, isPassed: () => false };
+  await decide(ev, { store, mapPath: path.join(here, 'skill-map.json') });
+  const recs = readJsonl(loadLogPath(dir, SID)).filter((r) => r.kind === 'audit-report');
+  assert.equal(recs.length, 1);
+  assert.equal(recs[0].digest, reportDigest(REPORT));
+});
+
+test('#658 交接工具回報：逐字稿讀不到、沒有報告或不是專用子代理時不記', () => {
+  const event = handbackEvent('/fake/agent.jsonl');
+  const readFake = (text) => (file) => {
+    assert.equal(file, '/fake/agent.jsonl');
+    return text;
+  };
+  const unreadable = () => {
+    throw new Error('ENOENT');
+  };
+  assert.deepEqual(auditReportActivity(event, readFake(handbackTranscriptText(REPORT))), { kind: 'audit-report', digest: reportDigest(REPORT) });
+  assert.equal(auditReportActivity(event, unreadable), null);
+  assert.equal(auditReportActivity({ ...event, agent_type: 'general-purpose' }, readFake(handbackTranscriptText(REPORT))), null);
+  assert.equal(auditReportActivity(event, readFake(handbackTranscriptText('沒有報告'))), null);
+});

@@ -111,13 +111,41 @@ expect_eq "排隊逾時回傳 75" 75 $?
 kill "$a_pid" 2>/dev/null; wait "$a_pid" 2>/dev/null
 
 # --- 命令逾時：回傳 124，整個行程群組收掉 ---
+# 標記必須每次執行都不同，所以含本行程編號。
+# 舊測試用固定的 sleep 31337。
+# 同時執行的另一份測試會被它影響。
+# pgrep 會誤判對方的行程是殘留。
+# pkill 會收掉對方的 heavy.sh。
+# 對方因此得到 130 或 143（#658 留言第 6 項）。
+mark="31$$"
 d=$(new_dir)
 t0=$(date +%s)
-heavy HEAVY_DIR="$d" HEAVY_TIMEOUT=1 "$HEAVY" t sh -c 'sleep 31337 & wait' >/dev/null 2>&1
+heavy HEAVY_DIR="$d" HEAVY_TIMEOUT=1 "$HEAVY" t sh -c "sleep $mark & wait" >/dev/null 2>&1
 rc=$?
 expect_eq "命令逾時回傳 124" 124 "$rc"
-if pgrep -f 'sleep 31337' >/dev/null; then bad "逾時後沒有殘留行程"; pkill -f 'sleep 31337'; else ok "逾時後沒有殘留行程"; fi
+if pgrep -f "sleep $mark( |\$)" >/dev/null; then bad "逾時後沒有殘留行程"; pkill -f "sleep $mark( |\$)"; else ok "逾時後沒有殘留行程"; fi
 if [ $(( $(date +%s) - t0 )) -le 10 ]; then ok "逾時後 10 秒內收完"; else bad "逾時後 10 秒內收完"; fi
+
+# --- 回歸（#658 留言第 6 項）：逾時案例不得收掉旁邊的命令 ---
+# 旁邊的命令和逾時案例的命令形狀相同。
+# 旁邊的命令用的數字，以本案例的標記開頭。
+# 這樣能確認比對有加字尾界線。
+d=$(new_dir)
+heavy HEAVY_DIR="$d" "$HEAVY" other sh -c "sleep ${mark}9 & wait" >/dev/null 2>&1 &
+other_pid=$!
+sleep 1
+d2=$(new_dir)
+heavy HEAVY_DIR="$d2" HEAVY_TIMEOUT=1 "$HEAVY" t sh -c "sleep $mark & wait" >/dev/null 2>&1
+if pgrep -f "sleep $mark( |\$)" >/dev/null; then pkill -f "sleep $mark( |\$)"; fi
+sleep 1  # 給 pkill 的訊號時間送達
+if pgrep -f "sleep ${mark}9" >/dev/null; then ok "逾時案例不影響旁邊同形狀的命令"; else bad "逾時案例不影響旁邊同形狀的命令" "旁邊的命令被收掉了"; fi
+# 只殺子殼層會讓 heavy.sh 與 sleep 掛到 PID 1，所以直接收掉 sleep。
+# sleep 結束後，sh 與 heavy.sh 會跟著結束。
+kill "$other_pid" 2>/dev/null
+pkill -f "sleep ${mark}9( |\$)" 2>/dev/null
+wait "$other_pid" 2>/dev/null
+sleep 1  # 給收尾的訊號時間送達
+if pgrep -f "sleep ${mark}9( |\$)" >/dev/null; then bad "旁邊的命令收乾淨" "收尾後仍有 sleep ${mark}9"; pkill -9 -f "sleep ${mark}9( |\$)"; else ok "旁邊的命令收乾淨"; fi
 
 # --- 記憶體不足回傳 76（只在有 memory_pressure 的 macOS 測）---
 if command -v memory_pressure >/dev/null 2>&1; then

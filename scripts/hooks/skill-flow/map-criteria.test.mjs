@@ -153,7 +153,8 @@ test('說明文件（#580）：摘要表與流程第一步卡與 to-spec 的派�
   const readme = fs.readFileSync(path.join(here, 'README.md'), 'utf8');
   const card = readme.split('<!-- first-step-card:start -->')[1].split('<!-- first-step-card:end -->')[0].trim();
   assert.ok(card.split('\n').length <= 20);
-  const item5 = card.split('\n').find((l) => l.startsWith('5. '));
+  const item5 = card.split('\n').find((l) => /^\d+\. /.test(l) && l.includes('`to-spec`') && l.includes('【定案】'));
+  assert.ok(item5, '卡缺 to-spec 那一條');
   assert.match(item5, /「【定案】」/);
   assert.match(item5, /主控在主對話做/);
   const row = readme.split('\n').find((l) => l.startsWith('| 決策已定案，要派 `to-spec` 給工人'));

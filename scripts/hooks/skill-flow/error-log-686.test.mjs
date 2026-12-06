@@ -282,10 +282,19 @@ test('出錯紀錄的文件：同一類錯的次數遞增，再發生之後舊�
 });
 
 test('出錯紀錄的文件：每一筆「加一道檢查」寫的案例名稱，在測試檔裡找得到', () => {
-  const tests = fs
-    .readdirSync(here)
-    .filter((f) => f.endsWith('.test.mjs') && f !== path.basename(fileURLToPath(import.meta.url)))
-    .map((f) => fs.readFileSync(path.join(here, f), 'utf8'))
+  // 搜尋範圍：本目錄的 *.test.mjs（不含本檔），加上 scripts/*.test.sh。
+  const scriptsDir = path.join(REPO, 'scripts');
+  const tests = [
+    ...fs
+      .readdirSync(here)
+      .filter((f) => f.endsWith('.test.mjs') && f !== path.basename(fileURLToPath(import.meta.url)))
+      .map((f) => path.join(here, f)),
+    ...fs
+      .readdirSync(scriptsDir)
+      .filter((f) => f.endsWith('.test.sh'))
+      .map((f) => path.join(scriptsDir, f)),
+  ]
+    .map((f) => fs.readFileSync(f, 'utf8'))
     .join('\n');
   let checked = 0;
   for (const e of ENTRIES.filter((x) => x.handling.startsWith('加一道檢查'))) {
