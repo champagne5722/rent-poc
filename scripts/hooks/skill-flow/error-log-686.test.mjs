@@ -322,8 +322,8 @@ test('出錯紀錄的文件：公開的 repo 不放網址、email、token 與家
 });
 
 // ---------- 登記與說明文件 ----------
-test('對照表登記 S2-09，狀態先是 log-only；結束回合清單有它', () => {
-  assert.equal(REAL_MAP.checks['S2-09'].status, 'log-only');
+test('對照表登記 S2-09，狀態是 block（試跑 40421 筆擋下 37 筆，都來自一個對話，經判斷都是該擋）；結束回合清單有它', () => {
+  assert.equal(REAL_MAP.checks['S2-09'].status, 'block');
 });
 
 const README = fs.readFileSync(path.join(here, 'README.md'), 'utf8');
