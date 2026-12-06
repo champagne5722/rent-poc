@@ -157,7 +157,7 @@ export function hasChecklist(skill) {
 
 /**
  * 從報告找出產出物的 issue 編號。
- * 報告有「產出物：」行時，取所有這類行；這些行除了 source 之外沒有編號時，改取全文。沒有這類行時取全文。
+ * 報告有「產出物：」行時，只取所有這類行，不看全文。沒有這類行時取全文。
  * 認得 #N、issues/N、pull/N，以及範圍「#A 到 #B」（也接受至、~、～、-、–、—）。
  * 回傳去重、由小到大排列的編號，不含 source。
  */
@@ -176,12 +176,8 @@ export function extractIssueNumbers(report, source = null) {
     if (source != null) found.delete(Number(source));
     return [...found].sort((x, y) => x - y);
   };
-  // 有「產出物：」行時，取所有這類行（不只第一行）。這些行除了來源之外沒有編號時，改看全文，
-  // 因為工人常在第一行寫「產出物：#<來源>」，把票號寫在內文。
-  if (lines.length) {
-    const scoped = fromScope(lines.join('\n'));
-    if (scoped.length) return scoped;
-  }
+  // 有「產出物：」行時，只取所有這類行（不只第一行）。這些行扣掉來源後沒有編號時，不看全文，回傳空陣列。
+  if (lines.length) return fromScope(lines.join('\n'));
   return fromScope(text);
 }
 const RANGE_MAX = 500;
@@ -383,7 +379,12 @@ export async function checkCompletion({ basisRequired = false, skill, report, so
     return { ok: missing.length === 0, missing, notes: r.notes };
   }
   const numbers = extractIssueNumbers(report, source);
-  const noNumber = [`報告沒有寫出${entry.artifact}的編號（寫成「產出物：#編號」）`];
+  const hasLine = /^\s*[-*]?\s*產出物\s*[:：]/m.test(String(report ?? ''));
+  const noNumber = [
+    hasLine && source != null
+      ? `「產出物：」行只有來源票 #${source}，沒有${entry.artifact}的編號。必須把建立的票號寫在「產出物：」行，例如「產出物：#659 到 #690」或「產出物：#659、#660」`
+      : `報告沒有寫出${entry.artifact}的編號（寫成「產出物：#編號」）`,
+  ];
   let missing = [];
   let issues = [];
 

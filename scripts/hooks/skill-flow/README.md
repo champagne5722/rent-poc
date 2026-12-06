@@ -245,7 +245,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 - `to-spec`：規格 issue 必須有七個固定章節（`Problem Statement`、`Solution`、`User Stories`、`Implementation Decisions`、`Testing Decisions`、`Out of Scope`、`Further Notes`），並帶 `ready-for-agent` 標籤。
 - `to-tickets`：每張票必須是來源 issue 的子 issue。票多於一張時，每張票必須帶原生阻擋關係。
-- 報告的票號寫法（#658，`to-spec`、`to-tickets`、`wayfinder`、`implement`、`pr`、`retro` 共用）：認得 `#659`、`issues/659`、`pull/659`，以及範圍「#659 到 #690」（連接詞也接受「至」「~」「～」與半形連字號，後面的 `#` 可省略）。範圍必須由小到大，而且少於 500 張，否則不展開。報告有「產出物：」行時，取所有這類行，不只第一行；這些行除了來源之外沒有編號時，改看全文。來源票號一律排除。報告沒有任何票號時仍擋下。
+- 報告的票號寫法（#658，`to-spec`、`to-tickets`、`wayfinder`、`implement`、`pr`、`retro` 共用）：認得 `#659`、`issues/659`、`pull/659`，以及範圍「#659 到 #690」（連接詞也接受「至」「~」「～」與半形連字號，後面的 `#` 可省略）。範圍必須由小到大，而且少於 500 張，否則不展開。報告有「產出物：」行時，只取所有這類行（不只第一行），不看全文。來源票號一律排除。這些行扣掉來源後沒有編號時擋下，訊息寫明「產出物：」行只有來源票，必須把建立的票號寫在該行，並給例子「產出物：#659 到 #690」。報告沒有任何票號時也擋下。
 - `wayfinder`（#308）：產出物必須有一個帶 `wayfinder:map` 標籤的地圖 issue，章節齊全，並呼叫過 `grilling`（`grill-with-docs` 也算）與 `domain-modeling`（已有關閉的票時不要求）。這組前置 skill 與建地圖 issue 前的檢查共用同一份定義（`WAYFINDER_PREREQS`，#575）。
 - `implement`（#308、#454）：必須呼叫過 `tdd` 與 `code-review`。#454 起另查三件事，依 `tool-run` 紀錄判斷，不採用工人的自述。
   - 查得到工人執行過測試，而且最後一次測試通過。
