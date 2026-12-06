@@ -12,13 +12,13 @@
 // loaded 是這個工人載入過的 skill 名稱（Set 或陣列），由呼叫端從載入紀錄取得。
 // 呼叫端（completion-gate）接住這個 Error 並放行，因為讀不到不等於產出物有缺。
 import { basisLine, parseBasis } from './basis-line-parse.mjs';
-import { spawnSync } from 'node:child_process';
+import { REPO, runGh } from './gh-lib.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ERROR_LOG, entryOf, parseErrorLog, pointsTo } from './error-log-checks.mjs';
 
-export const DEFAULT_REPO = 'champagne5722/rent-poc';
+export const DEFAULT_REPO = REPO;
 
 export const SPEC_SECTIONS = [
   'Problem Statement',
@@ -409,17 +409,16 @@ export async function checkCompletion({ basisRequired = false, skill, report, so
   return { ok: missing.length === 0, missing };
 }
 
+// 完成檢查跑在 SubagentHandback 的 hook（逾時 30 秒），要讀整張票與全部留言，所以逾時給 15 秒。
+const GH_TIMEOUT_MS = 15000;
+
 const QUERY = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issue(number:$n){
 number body state labels(first:50){nodes{name}} parent{number} blockedBy(first:50){nodes{number}} blocking(first:50){nodes{number}}}}}`;
 
 /** 正式用的讀 issue 函式，透過 gh CLI。失敗或逾時時回傳 null。 */
 export function fetchIssueWithGh(repo, number) {
   const [owner, name] = repo.split('/');
-  const r = spawnSync(
-    'gh',
-    ['api', 'graphql', '-H', 'GraphQL-Features: sub_issues', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${number}`],
-    { encoding: 'utf8', timeout: 15000 },
-  );
+  const r = runGh(['api', 'graphql', '-H', 'GraphQL-Features: sub_issues', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${number}`], { timeoutMs: GH_TIMEOUT_MS });
   if (r.error || r.status !== 0) return null;
   try {
     const i = JSON.parse(r.stdout).data.repository.issue;
@@ -440,7 +439,7 @@ export function fetchIssueWithGh(repo, number) {
 
 /** 正式用的讀 PR 函式。失敗或逾時時回傳 null。 */
 export function fetchPrWithGh(repo, number) {
-  const r = spawnSync('gh', ['pr', 'view', String(number), '-R', repo, '--json', 'number,body'], { encoding: 'utf8', timeout: 15000 });
+  const r = runGh(['pr', 'view', String(number), '-R', repo, '--json', 'number,body'], { timeoutMs: GH_TIMEOUT_MS });
   if (r.error || r.status !== 0) return null;
   try {
     const p = JSON.parse(r.stdout);
@@ -455,7 +454,7 @@ export function fetchPrWithGh(repo, number) {
  * 只有 GitHub 回 404 才算 missing。gh 不在 PATH、沒有網路、逾時、其他錯誤一律是 error。
  */
 export function fetchPrStateWithGh(repo, number) {
-  const r = spawnSync('gh', ['api', `repos/${repo}/issues/${number}`], { encoding: 'utf8', timeout: 15000 });
+  const r = runGh(['api', `repos/${repo}/issues/${number}`], { timeoutMs: GH_TIMEOUT_MS });
   if (r.error) return 'error';
   if (r.status !== 0) return /HTTP 404|Not Found/i.test(`${r.stderr ?? ''}${r.stdout ?? ''}`) ? 'missing' : 'error';
   try {
@@ -467,7 +466,7 @@ export function fetchPrStateWithGh(repo, number) {
 
 /** 正式用的讀留言函式（issue 與 PR 通用）。失敗或逾時時回傳 null。 */
 export function fetchCommentsWithGh(repo, number) {
-  const r = spawnSync('gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${number}/comments`], { encoding: 'utf8', timeout: 15000 });
+  const r = runGh(['api', '--paginate', '--slurp', `repos/${repo}/issues/${number}/comments`], { timeoutMs: GH_TIMEOUT_MS });
   if (r.error || r.status !== 0) return null;
   try {
     return JSON.parse(r.stdout).flat().map((c) => c.body ?? '');

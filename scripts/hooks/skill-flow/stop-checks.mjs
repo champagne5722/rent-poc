@@ -1,4 +1,4 @@
-// 主控結束回合的檢查清單（#668）。之後 R-03、R-04、R-05、S1-07 各把自己的 { id, evaluate } 加進這裡。
+// 主控結束回合的檢查清單（#668）。新的檢查把自己的 { id, evaluate } 加進 createStopChecks 的回傳陣列。
 // 擋下的次數（同一個回合最多 2 次）與 [skip-flow] 由 stop-lib.mjs 的 runStopChecks 共用，檢查自己不處理。
 // 做法：1. 對照表的 checks 登記狀態 log-only。2. 在下面的陣列加一筆。3. 在 README 的檢查表加一列。
 import fs from 'node:fs';

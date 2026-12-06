@@ -8,14 +8,14 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { GithubUnavailable } from './check-lib.mjs';
+import { GithubUnavailable, REPO as GH_REPO, ghText, git } from './gh-lib.mjs';
 import { appendRecord, baseRecord, defaultLogDir } from './lib.mjs';
 
 export const FEATURE_LIST = 'docs/agents/feature-list.json';
-export const REPO = 'champagne5722/rent-poc';
+export const REPO = GH_REPO;
 export const SHEET_TOOL = /^mcp__[0-9a-f-]{36}__update$/;
+// 專案進度的查詢跑在 Stop hook（逾時 30 秒），一次查全部規格票，所以比預設逾時多等一倍。
 const GH_TIMEOUT_MS = 8000;
 const PROGRESS = ['方向已定', '規格中', '已拆票', '實作中', '已完成'];
 const WRITES_FILE = 'progress-writes.jsonl';
@@ -158,10 +158,9 @@ export async function ghFetchFacts(numbers, { cwd, env = process.env } = {}) {
   const [owner, name] = REPO.split('/');
   const fields = 'state subIssuesSummary{total completed} title labels(first:30){nodes{name}}';
   const query = `query{repository(owner:"${owner}",name:"${name}"){${numbers.map((n) => `i${n}:issue(number:${n}){${fields}}`).join(' ')}}}`;
-  const r = spawnSync('gh', ['api', 'graphql', '-f', `query=${query}`], { cwd, encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL', env });
-  if (r.error || r.status !== 0) throw new GithubUnavailable(`gh api 失敗：${r.error?.code ?? r.status}`);
+  const stdout = ghText(['api', 'graphql', '-f', `query=${query}`], { cwd, env, timeoutMs: GH_TIMEOUT_MS });
   try {
-    const repo = JSON.parse(r.stdout).data.repository;
+    const repo = JSON.parse(stdout).data.repository;
     const out = {};
     for (const n of numbers) {
       const i = repo[`i${n}`];
@@ -181,7 +180,7 @@ export async function ghFetchFacts(numbers, { cwd, env = process.env } = {}) {
 }
 
 export const readFeatureList = ({ cwd = process.cwd() } = {}) => {
-  const root = spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  const root = git(cwd, ['rev-parse', '--show-toplevel']);
   const base = root.status === 0 ? root.stdout.trim() : cwd;
   return parseFeatureList(fs.readFileSync(path.join(base, FEATURE_LIST), 'utf8'));
 };
@@ -220,9 +219,7 @@ export function demoLine(iso) {
 
 /** 預設查詢：demo 分支最新提交的時間。查不到丟 GithubUnavailable。 */
 export function ghFetchDemoTime({ cwd, env = process.env } = {}) {
-  const r = spawnSync('gh', ['api', `repos/${REPO}/commits/demo`, '--jq', '.commit.committer.date'], { cwd, encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL', env });
-  if (r.error || r.status !== 0) throw new GithubUnavailable(`gh api 失敗：${r.error?.code ?? r.status}`);
-  return r.stdout.trim();
+  return ghText(['api', `repos/${REPO}/commits/demo`, '--jq', '.commit.committer.date'], { cwd, env, timeoutMs: GH_TIMEOUT_MS }).trim();
 }
 
 async function cli(argv) {

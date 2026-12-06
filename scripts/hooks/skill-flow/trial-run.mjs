@@ -135,7 +135,8 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
           if (event.hook_event_name === 'Stop') recordQuestionAsked(logDir, event);
           // 證明登記表的活動（#668）：試跑沒有 PostToolUse，用工具呼叫代替，所以失敗的呼叫也會算。
           if (!isPrompt && !isAnswer) for (const a of extractProofActivities(event, trialMap)) appendRecord(loadLogPath(logDir, session), { ...baseRecord('activity', event), ...a });
-          // 載入的規則照正式的 hook：Read 讀 SKILL.md 與 Skill 工具（load-recorder），使用者親自送出的斜線提示（skip-flow）。
+          // 載入的規則照正式的 hook。
+          // Read 讀 SKILL.md 與 Skill 工具照 load-recorder。使用者親自送出的斜線提示照 skip-flow。
           const load = event.hook_event_name === 'UserPromptSubmit' ? (isRelayedMessage(event.prompt) ? null : extractSlashLoad(event.prompt, trialMap)) : extractLoad(event, trialMap);
           if (load) appendRecord(loadLogPath(logDir, session), { ...baseRecord('load', event), ...load });
           // R-01（#670）：讀 Matt 的檔與斜線啟動，也照正式的 hook 記一筆 matt-read。

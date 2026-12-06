@@ -2,7 +2,7 @@
 // 不依賴 Claude Code：輸入事件、對照表與載入狀態，輸出決策。檢查點的設定放在對照表的 `checkpoints` 欄位。
 import fs from 'node:fs';
 import path from 'node:path';
-import { findOperations } from './command-ops.mjs';
+import { findOperationsOrWhole } from './command-ops.mjs';
 import { parseMergeTarget } from './merge-check.mjs';
 import { isEnforced } from './lib.mjs';
 import { globToRegex } from './protected-files.mjs';
@@ -209,13 +209,7 @@ export function decideCheckpoints(event, map, ctx = {}) {
   if (tool === 'Bash') {
     if (typeof input.command !== 'string') return [{ action: 'allow' }];
     const cwd = event.cwd || process.cwd();
-    let ops;
-    try {
-      ops = findOperations(input.command, detectCheckpoint, { cwd });
-    } catch {
-      const kind = detectCheckpoint(input.command);
-      ops = kind ? [{ kind, text: input.command, heredoc: null, cwd, written: new Map() }] : [];
-    }
+    const ops = findOperationsOrWhole(input.command, detectCheckpoint, { cwd });
     return ops.length === 0 ? [{ action: 'allow' }] : ops.map(decideOp);
   }
 

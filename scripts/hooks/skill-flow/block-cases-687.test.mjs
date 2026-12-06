@@ -1,4 +1,4 @@
-// #687 的測試：S2-09 整體測試。對照表的每一道檢查都有一個以上會被擋下的案例，CI 在每個 PR 重跑全部案例。
+// #687 的測試：整體測試。對照表的每一道檢查都有一個以上會被擋下的案例，CI 在每個 PR 重跑全部案例。
 // 接縫是 block-cases.mjs 的 findUncoveredChecks。案例的登記表也在那個檔。
 // 這張票沒有新增擋下的條件，所以沒有 log-only 與試跑。紀錄不寫進 repo。
 import assert from 'node:assert/strict';
@@ -114,9 +114,9 @@ test('這個工作沒有秘密，權限仍是 contents: read', () => {
   assert.doesNotMatch(WORKFLOW, /secrets\./);
 });
 
-test('README 的檢查表有 S2-09 整體測試一列，寫出登記表、工作名稱與 #689', () => {
-  const line = README.split('\n').find((l) => l.startsWith('| S2-09 整體測試'));
-  assert.ok(line, '沒有 S2-09 整體測試的列');
+test('README 的檢查表有整體測試一列，寫出登記表、工作名稱與 #689', () => {
+  const line = README.split('\n').find((l) => l.startsWith('| 整體測試'));
+  assert.ok(line, '沒有整體測試的列');
   assert.equal(line.split('|').length - 2, 5);
   for (const word of ['block-cases.mjs', 'skill-flow-tests', '#689']) assert.ok(line.includes(word), word);
 });

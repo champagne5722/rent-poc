@@ -5,13 +5,12 @@
 // 不依賴 Claude Code。GitHub 查詢與決策紀錄查詢可注入，測試不連線。
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { basisLine, parseBasis } from './basis-line-parse.mjs';
 import { detectIssueCreate } from './artifact-gate-lib.mjs';
-import { GithubUnavailable } from './check-lib.mjs';
+import { GithubUnavailable, REPO as DEFAULT_REPO, ghIssueExists } from './gh-lib.mjs';
 import { commentBodyHead } from './checkpoint-lib.mjs';
-import { findOperations } from './command-ops.mjs';
-import { DEFAULT_REPO, isMapIssue } from './completion-checks.mjs';
+import { findOperationsOrWhole } from './command-ops.mjs';
+import { isMapIssue } from './completion-checks.mjs';
 import { fetchTicketWithGh } from './precondition-lib.mjs';
 
 export { basisLine, parseBasis };
@@ -19,29 +18,14 @@ export { basisLine, parseBasis };
 export const CHECK_ID = 'S2-05';
 export const OWNER_SKILLS = ['to-spec', 'to-tickets'];
 const EXPLAIN = '整個指令沒有執行，同一個指令裡寫檔的部分也沒有執行。補上之後必須整個指令重做。';
-const GH_TIMEOUT_MS = 6000;
 /** 這次工具呼叫裡每一個建 issue 的操作的本文。內文讀不到時 body 是 null。 */
 export function createOps(event) {
   const command = event?.tool_input?.command;
   if (event?.tool_name !== 'Bash' || typeof command !== 'string') return [];
   const cwd = event.cwd || process.cwd();
   const classify = (t) => (detectIssueCreate(t) ? 'issue-create' : null);
-  let ops;
-  try {
-    ops = findOperations(command, classify, { cwd });
-  } catch {
-    ops = classify(command) ? [{ kind: 'issue-create', text: command, heredoc: null, cwd, written: new Map() }] : [];
-  }
+  const ops = findOperationsOrWhole(command, classify, { cwd });
   return ops.map((op) => ({ cwd: op.cwd, parent: parentOf(op.text), body: commentBodyHead(op.text, { cwd: op.cwd, heredoc: op.heredoc, written: op.written, limit: Infinity }) }));
-}
-
-/** 正式用的查詢：票存在回傳 true，確定不存在回傳 false，查不到丟 GithubUnavailable。 */
-export function ghIssueExists(number, { repo = DEFAULT_REPO, cwd, env = process.env } = {}) {
-  const r = spawnSync('gh', ['issue', 'view', String(number), '-R', repo, '--json', 'number'], { cwd, encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL', env });
-  if (r.error) throw new GithubUnavailable(`gh issue view 失敗：${r.error.code ?? 'error'}`);
-  if (r.status === 0) return true;
-  if (/Could not resolve to an issue|not found|HTTP 404/i.test(String(r.stderr))) return false;
-  throw new GithubUnavailable(`gh issue view 失敗：${r.status}`);
 }
 
 /** 建 issue 的指令帶 --parent <n> 時的上層票號。沒有回傳 null。 */

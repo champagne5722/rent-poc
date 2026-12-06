@@ -4,7 +4,7 @@
 // 內容對不對由使用者看。不依賴 Claude Code：輸入事件，輸出判斷。
 import os from 'node:os';
 import { commentBodyHead, detectCheckpoint } from './checkpoint-lib.mjs';
-import { findOperations } from './command-ops.mjs';
+import { findOperationsOrWhole } from './command-ops.mjs';
 import { FINAL_MARKER } from './final-comment-checks.mjs';
 import { fullyReadKeys, isCommentCommand, mattSkillFiles, mentionedMattFiles } from './matt-files.mjs';
 
@@ -68,13 +68,7 @@ export function commentBodies(event) {
   const command = event?.tool_input?.command;
   if (event?.tool_name !== 'Bash' || typeof command !== 'string') return [];
   const cwd = event.cwd || process.cwd();
-  let ops;
-  try {
-    ops = findOperations(command, detectCheckpoint, { cwd });
-  } catch {
-    const kind = detectCheckpoint(command);
-    ops = kind ? [{ kind, text: command, heredoc: null, cwd, written: new Map() }] : [];
-  }
+  const ops = findOperationsOrWhole(command, detectCheckpoint, { cwd });
   return ops
     .filter((op) => op.kind === 'comment')
     .map((op) => commentBodyHead(op.text, { cwd: op.cwd, heredoc: op.heredoc, written: op.written, limit: Infinity }))

@@ -3,18 +3,16 @@
 // S1-09：答「畫，放圖冊」的票，圖冊目錄必須有一列的「依據」含這張票。關票之前查。
 // S1-10：圖冊目錄每一列，「依據」的票必須有一筆「畫，放圖冊」的答案。改目錄的提交之前查。
 // 不依賴 Claude Code。每道檢查是 { id, evaluate }，交給 runCheck。GitHub 查詢與目錄讀取可注入，測試不連線。
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { GithubUnavailable } from './check-lib.mjs';
+import { GithubUnavailable, REPO, ghJson, git } from './gh-lib.mjs';
 import { findOperations } from './command-ops.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
 import { isGitCommit } from './protected-files.mjs';
 
-export const REPO = 'champagne5722/rent-poc';
+export { REPO, git };
 export const ATLAS_README = 'docs/design-atlas/README.md';
 export const DECISION_MARKER = '【定案】';
-const GH_TIMEOUT_MS = 4000;
 
 /** 圖的答案有三種。key 是程式用的代號，label 是寫在留言裡的字。 */
 export const ANSWERS = [
@@ -173,18 +171,11 @@ export function pendingComment(text, { allowBare = false } = {}) {
 
 /** 預設的查詢：gh issue view。查不到一律丟 GithubUnavailable。 */
 export function ghFetchComments(number, { repo = REPO, cwd, env = process.env } = {}) {
-  const r = spawnSync('gh', ['issue', 'view', String(number), '-R', repo || REPO, '--json', 'comments'], { cwd, encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL', env });
-  if (r.error || r.status !== 0) throw new GithubUnavailable(`gh issue view 失敗：${r.error?.code ?? r.status}`);
-  try {
-    const comments = JSON.parse(r.stdout)?.comments;
-    if (!Array.isArray(comments)) throw new Error('no comments');
-    return comments;
-  } catch {
-    throw new GithubUnavailable('gh 輸出不是預期的 JSON');
-  }
+  const comments = ghJson(['issue', 'view', String(number), '-R', repo || REPO, '--json', 'comments'], { cwd, env })?.comments;
+  if (!Array.isArray(comments)) throw new GithubUnavailable('gh 輸出不是預期的 JSON');
+  return comments;
 }
 
-export const git = (cwd, args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL' });
 export const COMMIT_ALL = /(?:^|\s)(?:--all|-[A-Za-z]*a[A-Za-z]*)(?=\s|$)/;
 
 export function repoRoot(cwd) {

@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import { runCheck } from './check-lib.mjs';
 import { commentBodyHead, detectCheckpoint } from './checkpoint-lib.mjs';
-import { findOperations } from './command-ops.mjs';
+import { findOperationsOrWhole } from './command-ops.mjs';
 
 export const CONTEXT_LIMIT = 150000;
 const CHECK_ID = 'R-06';
@@ -26,13 +26,7 @@ export function detectBoundaries(event) {
   const command = event?.tool_input?.command;
   if (event?.tool_name !== 'Bash' || typeof command !== 'string') return [];
   const cwd = event.cwd || process.cwd();
-  let ops;
-  try {
-    ops = findOperations(command, detectCheckpoint, { cwd });
-  } catch {
-    const kind = detectCheckpoint(command);
-    ops = kind ? [{ kind, text: command, heredoc: null, cwd, written: new Map() }] : [];
-  }
+  const ops = findOperationsOrWhole(command, detectCheckpoint, { cwd });
   const found = [];
   for (const op of ops) {
     if (op.kind === 'close' || op.kind === 'pr' || op.kind === 'merge') found.push(op.kind);

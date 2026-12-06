@@ -2,6 +2,7 @@
 // 每道新檢查只寫「判斷函式」，狀態、出錯放行、逾時、判斷紀錄與統計都由 runCheck 處理。
 // 不依賴 Claude Code：輸入事件、對照表與判斷函式，輸出決策並寫一筆判斷紀錄。
 import { readLoads, readSessionRecords } from './artifact-gate-lib.mjs';
+import { GithubUnavailable } from './gh-lib.mjs';
 import { appendRecord, baseRecord, capMessage, decisionLogPath, defaultLogDir, isEnforced, logError } from './lib.mjs';
 
 /** 檢查的兩種狀態。對照表 `checks.<編號>.status` 沒寫時是 log-only。 */
@@ -10,13 +11,8 @@ export const DEFAULT_TIMEOUT_MS = 5000;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 const REASON_RE = /^[a-z0-9][a-z0-9-]*$/;
 
-/** 判斷函式查不到 GitHub 時丟這個錯。runCheck 放行並留 github-unavailable。 */
-export class GithubUnavailable extends Error {
-  constructor(message = '查不到 GitHub') {
-    super(message);
-    this.name = 'GithubUnavailable';
-  }
-}
+// GithubUnavailable 定義在 gh-lib.mjs。這裡再匯出，舊的匯入路徑照用。
+export { GithubUnavailable };
 
 /** 紀錄裡的 type 欄位。統計指令依 type 分組，所以每道檢查在統計裡各有一列。 */
 export const checkType = (id) => `check:${id}`;
@@ -31,7 +27,9 @@ export function checkStatus(map, id) {
  * check.id：檢查的編號（例如 R-01）。
  * check.evaluate(event, ctx)：回傳 { violation: boolean, reason, message? }，可以是 async。
  *   reason 是原因代號（小寫英數與 -）。違規時 message 寫出缺哪一項與怎麼補。
- *   ctx：{ hasLoaded(skill), loadUnreadable(), records(), logDir, env, map }。records() 回傳發出者自己的載入與活動紀錄，依寫入的先後排列（#665）。hasLoaded 只看發出者自己的載入紀錄，子代理借不到主控的。
+ *   ctx：{ hasLoaded(skill), loadUnreadable(), records(), logDir, env, map }。
+ *   records() 回傳發出者自己的載入與活動紀錄，依寫入的先後排列（#665）。
+ *   hasLoaded 只看發出者自己的載入紀錄。子代理借不到主控的紀錄。
  * 回傳 { action, reason, status, message? }。
  *   allow：沒有違規。
  *   block：違規，狀態是 block，而且總開關 enforce 是 true。

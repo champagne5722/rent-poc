@@ -5,7 +5,7 @@
 // 另查兩件事：頁面的編號與張數和目錄一致（讀 index.html 比對）；結束回合時，圖冊資料夾最後一次提交之後必須有發佈紀錄。
 // 不依賴 Claude Code。檢查是 { id, evaluate }，交給 runCheck。時間與檔案的讀取可注入，測試不連線。
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { git } from './gh-lib.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ATLAS_README, ghFetchComments, isDecisionComment, parseAtlasDirectory, repoRoot } from './atlas-checks.mjs';
@@ -17,10 +17,7 @@ export const CHECK_ID = 'S2-02';
 export const NO_CHANGE = '這次不需要換';
 export const ATLAS_DIR = 'docs/design-atlas';
 export const ATLAS_PAGE = 'docs/design-atlas/index.html';
-const GIT_TIMEOUT_MS = 4000;
 const REASON_MIN = 4;
-
-const git = (root, args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', timeout: GIT_TIMEOUT_MS, killSignal: 'SIGKILL' });
 
 /** 路徑最後一次提交的時間（毫秒）。沒有提交過時回傳 null。 */
 export function gitCommitMs(root, paths) {

@@ -1,5 +1,7 @@
-// PostToolUse hook（matcher: Read|Skill，另一筆 AskUserQuestion|Edit|Write|MultiEdit，#665）：工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫進載入紀錄（#302）。使用者回答提問與改術語表、決策紀錄時，寫活動紀錄（#665）。
-// 紀錄由程式寫入，放在 .claude/skill-flow-loads/<session_id>.jsonl，不納入版本控制。
+// PostToolUse hook。matcher 有兩筆：Read|Skill，以及 AskUserQuestion|Edit|Write|MultiEdit（#665）。
+// 工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫進載入紀錄（#302）。
+// 使用者回答提問，或改術語表與決策紀錄時，寫活動紀錄（#665）。
+// 紀錄由程式寫入，放在 .claude/skill-flow-loads/<session_id>.jsonl。紀錄檔不納入版本控制。
 // 永遠結束碼 0。出錯、對照表讀不到時放行，並在 errors.jsonl 留一筆紀錄。
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
