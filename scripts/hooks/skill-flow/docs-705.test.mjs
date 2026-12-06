@@ -62,11 +62,19 @@ test('分工：技術的確認由主控決定，並列在證明裡；偏離 Matt
   assert.ok(s.includes('偏離 Matt 的原文'));
 });
 
-test('分工：主控只在兩種情況停下來找使用者（#698 第 8 條）', () => {
-  const s = section(wf, '分工');
-  assert.ok(s.includes('主控只在兩種情況停下來找使用者'));
+test('分工：主控只在三種情況停下來找使用者（#698 第 8 條，#620 加第 2 種）', () => {
+  const s = section(agents, '分工');
+  assert.ok(s.includes('主控只在三種情況停下來找使用者'));
   assert.ok(s.includes('缺一個需求的決定，而且地圖與定案留言裡都找不到'));
+  assert.ok(s.includes('要付費、永久刪除資料或對外發佈之前'));
   assert.ok(s.includes('做完，交證明'));
+  assert.ok(section(wf, '分工').includes('`AGENTS.md` 的「分工」'));
+  assert.ok(!wf.includes('主控只在兩種情況停下來找使用者'));
+});
+
+test('AGENTS.md 的「成果併入 dev」：CI 通過後由主控合併，閘門擋直接推送與強制推送', () => {
+  const s = section(agents, '成果併入 `dev`');
+  for (const c of ['CI 全部通過後由主控合併', '使用者不 push', '#680', '#453', '強制推送']) assert.ok(s.includes(c), c);
 });
 
 test('分工：主控得啟動 handoff，用途限四種情況，只能在主對話執行（#698 第 9 條）', () => {
