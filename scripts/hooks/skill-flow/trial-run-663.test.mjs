@@ -91,4 +91,61 @@ test('說明文件寫明三條限制與 Evidence 的三項', () => {
   assert.match(part, /不作為決定或進度的依據/);
   for (const s of ['試跑的筆數', '會被擋下的筆數', '每一筆的判斷']) assert.ok(part.includes(s), s);
   assert.match(part, /CI 不執行試跑/);
+  assert.match(part, /Read 讀對照表裡的 SKILL\.md/);
+  assert.match(part, /斜線/);
+  assert.match(part, /子代理的載入只算子代理自己的/);
+});
+
+// 載入判斷與正式的 hook 一致（#663 補修）。
+const needsTdd = { id: 'DEMO-04', evaluate: (e, ctx) => (e.tool_name === 'Bash' && !ctx.hasLoaded('tdd') ? { violation: true, reason: 'no-tdd' } : { violation: false, reason: 'ok' }) };
+const userLine = (sessionId, ts, content, extra = {}) => JSON.stringify({ type: 'user', sessionId, timestamp: ts, message: { role: 'user', content }, ...extra });
+const write = (dir, name, lines) => {
+  fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+  fs.writeFileSync(path.join(dir, name), `${lines.join('\n')}\n`);
+};
+const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-663-'));
+const skillLine = (ts) => assistant('s1', ts, [{ type: 'tool_use', name: 'Skill', input: { skill: 'tdd' } }]);
+const sub = (ts, content) => JSON.stringify({ type: 'assistant', sessionId: 's1', agentId: 'ag1', isSidechain: true, timestamp: ts, message: { content } });
+
+test('用 Read 讀對照表裡的 SKILL.md 算一次載入', async () => {
+  const dir = tmpDir();
+  const skillMd = path.join(os.homedir(), '.claude/plugins/cache/x/mattpocock-skills/1.0.0/skills/engineering/tdd/SKILL.md');
+  write(dir, 's.jsonl', [
+    assistant('s1', '2026-12-06T09:00:00Z', [tool('a')]),
+    assistant('s1', '2026-12-06T09:01:00Z', [{ type: 'tool_use', name: 'Read', input: { file_path: skillMd } }]),
+    assistant('s1', '2026-12-06T09:02:00Z', [tool('b')]),
+  ]);
+  assert.equal((await trialRun(needsTdd, { dir, now: NOW })).blocked, 1);
+});
+
+test('使用者親自送出的斜線提示算一次載入，含 command-name 包裝', async () => {
+  for (const prompt of ['/mattpocock-skills:tdd 做這張票', '<command-message>tdd</command-message>\n<command-name>/mattpocock-skills:tdd</command-name>']) {
+    const dir = tmpDir();
+    write(dir, 's.jsonl', [userLine('s1', '2026-12-06T09:00:00Z', prompt), assistant('s1', '2026-12-06T09:02:00Z', [tool('b')])]);
+    assert.equal((await trialRun(needsTdd, { dir, now: NOW })).blocked, 0, prompt);
+  }
+});
+
+test('不是使用者親自送出的斜線文字不算載入：工具結果、子代理的提示、轉送的訊息', async () => {
+  const dir = tmpDir();
+  write(dir, 's.jsonl', [
+    userLine('s1', '2026-12-06T09:00:00Z', [{ type: 'tool_result', content: '/tdd' }]),
+    userLine('s1', '2026-12-06T09:00:30Z', '/tdd', { isSidechain: true }),
+    userLine('s1', '2026-12-06T09:00:40Z', '<task-notification>/tdd</task-notification>'),
+    assistant('s1', '2026-12-06T09:02:00Z', [tool('b')]),
+  ]);
+  assert.equal((await trialRun(needsTdd, { dir, now: NOW })).blocked, 1);
+});
+
+test('子代理的載入只算子代理自己的，主控的只算主控的', async () => {
+  const dir = tmpDir();
+  // 主控載入 tdd，子代理載入前的操作被擋，載入後放行；主控的操作放行
+  write(dir, 's.jsonl', [skillLine('2026-12-06T09:00:00Z'), assistant('s1', '2026-12-06T09:01:00Z', [tool('a')])]);
+  write(dir, 's/subagents/agent-ag1.jsonl', [sub('2026-12-06T09:02:00Z', [tool('b')]), sub('2026-12-06T09:03:00Z', [{ type: 'tool_use', name: 'Skill', input: { skill: 'tdd' } }]), sub('2026-12-06T09:04:00Z', [tool('c')])]);
+  assert.equal((await trialRun(needsTdd, { dir, now: NOW })).blocked, 1);
+  // 子代理的載入不能讓主控放行
+  const dir2 = tmpDir();
+  write(dir2, 's/subagents/agent-ag1.jsonl', [sub('2026-12-06T09:03:00Z', [{ type: 'tool_use', name: 'Skill', input: { skill: 'tdd' } }])]);
+  write(dir2, 'z.jsonl', [assistant('s1', '2026-12-06T09:05:00Z', [tool('d')])]);
+  assert.equal((await trialRun(needsTdd, { dir: dir2, now: NOW })).blocked, 1);
 });

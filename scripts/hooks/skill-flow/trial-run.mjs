@@ -9,7 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runCheck } from './check-lib.mjs';
-import { appendRecord, baseRecord, loadLogPath } from './lib.mjs';
+import { appendRecord, baseRecord, extractLoad, extractSlashLoad, loadLogPath, loadMap } from './lib.mjs';
+import { isRelayedMessage } from './skip-flow.mjs';
 
 export const DEFAULT_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -43,11 +44,20 @@ export function listTranscripts(dir, sinceMs) {
   return out.sort();
 }
 
-/** 把一行紀錄轉成 hook 事件。一行可能含多個工具呼叫與一則回覆。 */
-export function eventsFromLine(line, sessionId) {
+/**
+ * 把一行紀錄轉成 hook 事件。一行可能含多個工具呼叫與一則回覆。
+ * 使用者親自送出的提示（純文字、不是子代理的、不是工具結果）轉成 UserPromptSubmit 事件，只用來算斜線載入。
+ * 子代理的紀錄（isSidechain，或放在 subagents 資料夾）帶 agent_id，載入只算子代理自己的。
+ */
+export function eventsFromLine(line, sessionId, agentId = null) {
   const content = line?.message?.content;
+  const agent = line?.isSidechain || agentId ? line?.agentId || agentId || 'sidechain' : null;
+  const base = { session_id: sessionId, ...(agent ? { agent_id: agent } : {}) };
+  if (line?.type === 'user' && !agent && !line.isMeta) {
+    const prompt = typeof content === 'string' ? content : Array.isArray(content) && content.every((b) => b?.type === 'text') ? content.map((b) => b.text).join('\n') : null;
+    return typeof prompt === 'string' ? [{ ...base, hook_event_name: 'UserPromptSubmit', prompt }] : [];
+  }
   if (line?.type !== 'assistant' || !Array.isArray(content)) return [];
-  const base = { session_id: sessionId, ...(line.isSidechain ? { agent_id: line.agentId || 'sidechain' } : {}) };
   const events = [];
   const texts = [];
   for (const block of content) {
@@ -62,7 +72,7 @@ export function eventsFromLine(line, sessionId) {
  * 試跑一道檢查。回傳 { transcripts, events, blocked, byReason, blocks: [{ session, ts, reason }] }。
  * 檢查一律以「擋下」狀態、enforce 為 true 計算。
  */
-export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEFAULT_DAYS, now = Date.now(), map = null } = {}) {
+export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEFAULT_DAYS, now = Date.now(), map = loadMap() } = {}) {
   const sinceMs = now - days * DAY_MS;
   const trialMap = { ...(map ?? {}), enforce: true, checks: { ...(map?.checks ?? {}), [check.id]: { status: 'block' } } };
   const result = { transcripts: 0, events: 0, blocked: 0, byReason: {}, blocks: [] };
@@ -78,6 +88,7 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
       }
       result.transcripts += 1;
       const fallbackId = path.basename(file, '.jsonl');
+      const fileAgent = path.basename(path.dirname(file)) === 'subagents' ? fallbackId : null;
       for (const raw of text.split('\n')) {
         if (!raw) continue;
         let line;
@@ -89,18 +100,19 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
         const ts = Date.parse(line?.timestamp);
         if (Number.isFinite(ts) && ts < sinceMs) continue;
         const session = typeof line?.sessionId === 'string' ? line.sessionId : fallbackId;
-        for (const event of eventsFromLine(line, session)) {
-          result.events += 1;
-          const r = await runCheck(check, event, trialMap, { env });
-          if (r.action === 'block') {
-            result.blocked += 1;
-            result.byReason[r.reason] = (result.byReason[r.reason] ?? 0) + 1;
-            result.blocks.push({ session, ts: Number.isFinite(ts) ? new Date(ts).toISOString() : null, reason: r.reason });
+        for (const event of eventsFromLine(line, session, fileAgent)) {
+          if (event.hook_event_name !== 'UserPromptSubmit') result.events += 1;
+          if (event.hook_event_name !== 'UserPromptSubmit') {
+            const r = await runCheck(check, event, trialMap, { env });
+            if (r.action === 'block') {
+              result.blocked += 1;
+              result.byReason[r.reason] = (result.byReason[r.reason] ?? 0) + 1;
+              result.blocks.push({ session, ts: Number.isFinite(ts) ? new Date(ts).toISOString() : null, reason: r.reason });
+            }
           }
-          // 載入 skill 的紀錄，讓 ctx.hasLoaded 與實際的順序一致
-          if (event.tool_name === 'Skill' && typeof event.tool_input?.skill === 'string') {
-            appendRecord(loadLogPath(logDir, session), { ...baseRecord('load', event), skill: event.tool_input.skill });
-          }
+          // 載入的規則照正式的 hook：Read 讀 SKILL.md 與 Skill 工具（load-recorder），使用者親自送出的斜線提示（skip-flow）。
+          const load = event.hook_event_name === 'UserPromptSubmit' ? (isRelayedMessage(event.prompt) ? null : extractSlashLoad(event.prompt, trialMap)) : extractLoad(event, trialMap);
+          if (load) appendRecord(loadLogPath(logDir, session), { ...baseRecord('load', event), ...load });
         }
       }
     }
