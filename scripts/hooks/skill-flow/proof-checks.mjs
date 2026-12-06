@@ -12,6 +12,7 @@ import { checkStatus, GithubUnavailable } from './check-lib.mjs';
 import { defaultFreshDeps, evaluateFreshness } from './atlas-fresh-checks.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
 import { createAuditCheck } from './decision-audit-checks.mjs';
+import { createErrorLogCheck } from './error-log-checks.mjs';
 import { demoRow } from './demo-checks.mjs';
 import { findOperations } from './command-ops.mjs';
 import { capMessage } from './lib.mjs';
@@ -104,6 +105,14 @@ async function auditRow(ctx) {
   return v.violation ? { reason: v.reason, message: v.message.replace(/^結束回合被擋下（S2-07）：/, `${READS[ctx.phase]}被擋下（S1-06，查核報告）：`) } : null;
 }
 
+// 出錯紀錄（#686，S2-09）：登記表有這一列、而且已生效之後，S1-06 也查它。條件是「這個對話送出的回顧留言，出錯紀錄都有一筆指到」，判斷在 error-log-checks.mjs。
+// S2-09 還是 log-only 時，這一列不擋（S2-09 自己記錄）。登記表那一列還沒生效時，這一列不動作。
+async function errorLogRow(ctx) {
+  if (ctx.map?.checks?.['S2-09']?.status !== 'block' || ctx.phase !== 'stop') return null;
+  const v = await createErrorLogCheck(ctx.errorLogDeps).evaluate({ hook_event_name: 'Stop', cwd: ctx.cwd }, { records: ctx.records });
+  return v.violation ? { reason: v.reason, message: v.message.replace(/^結束回合被擋下（S2-09，出錯紀錄）：/, `${READS[ctx.phase]}被擋下（S1-06，出錯紀錄）：`) } : null;
+}
+
 /**
  * 每一列的條件。key 是列名稱的開頭。phases 是在哪些時間點查：stop（結束回合）、close（關票之前）。
  * check(ctx) 回傳 null（通過）或 { reason, message }，可以是 async。
@@ -114,6 +123,7 @@ export const ROW_CONDITIONS = [
   { key: '高層設計圖', phases: ['stop', 'close'], check: atlasRow },
   { key: '產品 demo', phases: ['stop'], check: demoRow },
   { key: '查核報告', phases: ['stop'], check: auditRow },
+  { key: '出錯紀錄', phases: ['stop'], check: errorLogRow },
 ];
 
 /**
@@ -130,6 +140,7 @@ export function createProofChecks({
   progress = {},
   demo = {},
   audit = {},
+  errorLog = {},
 } = {}) {
   // 同一組檢查內，同一張票只查一次。結束回合的 hook 每次是新的行程，試跑才會多次用到。
   const memo = new Map();
@@ -147,7 +158,7 @@ export function createProofChecks({
         if (!memo.has(n)) memo.set(n, await fetchComments(n, opts));
         return memo.get(n);
       };
-      const rowCtx = { phase, cwd, comments, readAtlas, legacyIds: ctx.map?.atlasLegacy?.ids, records: ctx.records, map: ctx.map, fresh, logDir: ctx.logDir, progressDeps: progress, demoDeps: demo, auditDeps: audit };
+      const rowCtx = { phase, cwd, comments, readAtlas, legacyIds: ctx.map?.atlasLegacy?.ids, records: ctx.records, map: ctx.map, fresh, logDir: ctx.logDir, progressDeps: progress, demoDeps: demo, auditDeps: audit, errorLogDeps: errorLog };
       const violations = [];
       let unavailable = null;
       for (const row of rows) {

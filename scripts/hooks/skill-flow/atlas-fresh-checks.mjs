@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { git } from './gh-lib.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ATLAS_README, ghFetchComments, isDecisionComment, parseAtlasDirectory, repoRoot } from './atlas-checks.mjs';
+import { ATLAS_README, ghFetchComments, gitReadAtlas, isDecisionComment, judgeS109, parseAtlasDirectory, repoRoot } from './atlas-checks.mjs';
 import { checkStatus } from './check-lib.mjs';
 import { classifyPath, collectPaths, defaultRepoRoots, fixedLocationIndex, toRepoRelative } from './diagram-source-checks.mjs';
 import { capMessage } from './lib.mjs';
@@ -229,4 +229,27 @@ function memoDeps(deps, memo) {
     return memo.get(key);
   };
   return { ...deps, readReadme: once('readReadme'), readPage: once('readPage'), diagramTime: once('diagramTime'), adrTime: once('adrTime'), ticketTime: once('ticketTime'), folderTime: once('folderTime') };
+}
+
+/**
+ * 發佈設計圖冊的頁面之前查 S1-09（規格 S1-02 的最後一句）。
+ * 這個對話送過定案留言的每一張票（活動 decision-comment 的票號），答「畫，放圖冊」時，圖冊目錄必須有一列的「依據」含它。
+ * 檢查的編號是 S1-09，狀態用對照表 checks 的 S1-09。
+ * fetchComments(number, { cwd })：票的留言，查不到丟 GithubUnavailable。readAtlas({ cwd, mode })：圖冊目錄全文。
+ */
+export function createAtlasPublishCheck({ fetchComments = ghFetchComments, readAtlas = gitReadAtlas } = {}) {
+  return {
+    id: 'S1-09',
+    evaluate: async (event, ctx) => {
+      if (!publishesAtlasPage(event)) return { violation: false, reason: 'not-applicable' };
+      const tickets = [...new Set((ctx?.records?.() ?? []).filter((r) => r?.type === 'activity' && r.kind === 'decision-comment' && Number.isInteger(r.issue)).map((r) => r.issue))];
+      if (tickets.length === 0) return { violation: false, reason: 'no-decision-ticket' };
+      const cwd = event.cwd || process.cwd();
+      for (const n of tickets) {
+        const v = judgeS109(n, await fetchComments(n, { cwd }), () => readAtlas({ cwd, mode: 'current' }), { head: `發佈被擋下（S1-09）：#${n}` });
+        if (v.violation) return v;
+      }
+      return { violation: false, reason: 'in-atlas-or-not-atlas-answer' };
+    },
+  };
 }

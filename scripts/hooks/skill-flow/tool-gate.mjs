@@ -9,7 +9,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runCheck } from './check-lib.mjs';
-import { createAtlasFreshCheck } from './atlas-fresh-checks.mjs';
+import { createAtlasFreshCheck, createAtlasPublishCheck } from './atlas-fresh-checks.mjs';
 import { createDiagramSourceCheck } from './diagram-source-checks.mjs';
 import { defaultLogDir, loadMap, logError, readStdinJson } from './lib.mjs';
 import { createQuestionChecks } from './ticket-text-checks.mjs';
@@ -62,6 +62,14 @@ export async function main(env = process.env) {
     if (findOutputTool(map, event.tool_name)?.checks?.includes('S2-02')) {
       const r = await runCheck(createAtlasFreshCheck().s202, event, map, { env });
       if (r.action === 'block' && !consumeSkipFlow(defaultLogDir(env), event, 'tool-gate', { reason: r.reason, check: 'S2-02' })) {
+        process.stderr.write(`${r.message}\n`);
+        return 2;
+      }
+    }
+    // 發佈設計圖冊的頁面之前，S1-09 也要通過：這個對話送過定案留言的票答「畫，放圖冊」，目錄必須有那一列。
+    if (findOutputTool(map, event.tool_name)?.checks?.includes('S2-02')) {
+      const r = await runCheck(createAtlasPublishCheck(), event, map, { env });
+      if (r.action === 'block' && !consumeSkipFlow(defaultLogDir(env), event, 'tool-gate', { reason: r.reason, check: 'S1-09' })) {
         process.stderr.write(`${r.message}\n`);
         return 2;
       }

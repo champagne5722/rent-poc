@@ -17,7 +17,10 @@ export const BLOCK_CASES = {
   'R-01': [{ file: 'matt-read-670.test.mjs', name: '#608 第二輪：留言引用 ask-matt/SKILL.md，只讀了片段' }],
   'R-02': [{ file: 'basis-671.test.mjs', name: '#608 回顧第 2 項：以「提案」開頭、含 Q1 到 Q4、沒有「依據」段的留言' }],
   'S1-08': [{ file: 'atlas-checks-666.test.mjs', name: 'S1-08：假操作，定案留言沒有圖的答案那一行' }],
-  'S1-09': [{ file: 'atlas-checks-666.test.mjs', name: 'S1-09：取自關 #605 時' }],
+  'S1-09': [
+    { file: 'atlas-checks-666.test.mjs', name: 'S1-09：取自關 #605 時' },
+    { file: 'review-fixes-658-spec.test.mjs', name: '第 9 條：這個對話送過定案留言的票答「畫，放圖冊」，圖冊目錄沒有那張票，發佈頁面被擋下' },
+  ],
   'S1-10': [{ file: 'atlas-checks-666.test.mjs', name: 'S1-10：取自 #622，定案圖被主控自己放進圖冊' }],
   'S1-06': [{ file: 'stop-checks-668.test.mjs', name: '關 #605 時：答「畫，放圖冊」的票，圖不在圖冊的目錄，主控結束回合' }],
   'R-03': [{ file: 'chat-command-672.test.mjs', name: '擋下：#608 關票後的回覆把 /retro 放在 bash 區塊' }],

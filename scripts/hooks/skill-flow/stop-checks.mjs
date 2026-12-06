@@ -16,11 +16,12 @@ import { PROOF_REGISTRY, createProofChecks, parseProofRegistry } from './proof-c
 import { createSpecEditCheck } from './spec-edit-checks.mjs';
 import { createQuestionChecks } from './ticket-text-checks.mjs';
 
-function auditRowInEffect(event, deps) {
+/** 證明登記表有名稱以 name 開頭、而且已生效的列。讀不到登記表時回傳 false。 */
+function rowInEffect(event, deps, name) {
   try {
     const cwd = event?.cwd || process.cwd();
     const text = deps.readRegistry ? deps.readRegistry({ cwd }) : fs.readFileSync(path.join(repoRoot(cwd), PROOF_REGISTRY), 'utf8');
-    return parseProofRegistry(text).some((r) => r.inEffect && r.name.startsWith('查核報告'));
+    return parseProofRegistry(text).some((r) => r.inEffect && r.name.startsWith(name));
   } catch {
     return false;
   }
@@ -44,6 +45,8 @@ export function createStopChecks(deps = {}) {
   // S2-03（#679）：block 時由 S1-06 的產品 demo 列擋下
   const demo = coveredByS106(createDemoCheck(deps.demo));
   // S2-07（#685）：證明登記表的「查核報告」列生效、而且 S2-07 是 block 時，由 S1-06 的那一列擋下
-  const audit = coveredByS106(createAuditCheck(deps.audit), (event) => auditRowInEffect(event, deps));
-  return [createProofChecks(deps).s106, progress, demo, createChatCommandCheck(), createQuestionChecks(deps).r05, createDiagramDraftCheck(deps), createAnswerCheck(), createErrorLogCheck(deps), createAtlasFreshCheck(deps.fresh ? { deps: deps.fresh } : {}).s202, createSpecEditCheck(deps), audit];
+  const audit = coveredByS106(createAuditCheck(deps.audit), (event) => rowInEffect(event, deps, '查核報告'));
+  // S2-09（#686）：證明登記表的「出錯紀錄」列生效、而且 S2-09 是 block 時，由 S1-06 的那一列擋下
+  const errorLog = coveredByS106(createErrorLogCheck(deps), (event) => rowInEffect(event, deps, '出錯紀錄'));
+  return [createProofChecks({ ...deps, errorLog: { readLog: deps.readLog } }).s106, progress, demo, createChatCommandCheck(), createQuestionChecks(deps).r05, createDiagramDraftCheck(deps), createAnswerCheck(), errorLog, createAtlasFreshCheck(deps.fresh ? { deps: deps.fresh } : {}).s202, createSpecEditCheck(deps), audit];
 }

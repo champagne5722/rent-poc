@@ -16,7 +16,7 @@ import { REPO, runGh } from './gh-lib.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ERROR_LOG, entryOf, parseErrorLog, pointsTo } from './error-log-checks.mjs';
+import { ERROR_LOG, NO_NEW_ERROR, entryOf, parseErrorLog, pointsTo } from './error-log-checks.mjs';
 
 export const DEFAULT_REPO = REPO;
 
@@ -385,13 +385,16 @@ export async function checkCompletion({ basisRequired = false, skill, report, so
     const targets = [...new Set([...numbers, ...(source != null ? [Number(source)] : [])])];
     if (targets.length === 0) return { ok: false, missing: noNumber };
     let found = false;
+    let noNewError = false;
     for (const n of targets) {
       const comments = await mustFetch(fetchComments, repo, n, '留言所在的 issue');
       if (comments.some((c) => RETRO_RE.test(c))) found = true;
+      if (comments.some((c) => RETRO_RE.test(c) && NO_NEW_ERROR.test(c))) noNewError = true;
     }
     if (!found) missing.push(`票 ${targets.map((n) => `#${n}`).join('、')} 沒有留言寫出改善類別（${RETRO_CATEGORIES.join('、')} 其中至少一項）`);
     // retro 的出錯紀錄（#686，S2-09）：出錯紀錄必須有一筆指到這張票的回顧留言。完成檢查拿到的留言只有內文，沒有編號，所以比對票號。
-    if (skill === 'retro') {
+    // 回顧留言有一行「出錯紀錄：沒有新增」時，不要求出錯紀錄有一筆指到它。
+    if (skill === 'retro' && !noNewError) {
       let entries = null;
       try {
         entries = parseErrorLog(readFile(path.join(root, ERROR_LOG))).rows.map(entryOf);

@@ -10,6 +10,7 @@ import { parseCloseTarget, parseCommentTarget, pendingBodyText, pendingComment }
 import { detectIssueCreate } from './artifact-gate-lib.mjs';
 import { detectCheckpoint, isOwnedFile } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
+import { NO_NEW_ERROR } from './error-log-checks.mjs';
 import { parseDispatch } from './dispatch-rules.mjs';
 import { parseEditTarget } from './spec-edit-checks.mjs';
 import { publishesAtlasPage } from './atlas-fresh-checks.mjs';
@@ -90,7 +91,7 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
         // 回顧留言（#686，S2-09）：內文有一行以「【回顧】」開頭。留言編號取自工具輸出的網址，PreToolUse 與輸出沒有網址時不記編號。
         if (RETRO_MARKER.test(body)) {
           const commentId = commentIdOf(event);
-          out.push({ kind: 'retro-comment', ...(Number.isInteger(target) ? { issue: target } : {}), ...(commentId ? { commentId } : {}) });
+          out.push({ kind: 'retro-comment', ...(Number.isInteger(target) ? { issue: target } : {}), ...(commentId ? { commentId } : {}), ...(NO_NEW_ERROR.test(body) ? { noNewError: true } : {}) });
         }
         if (pendingComment(body)) {
           out.push(Number.isInteger(target) ? { kind: 'decision-comment', issue: target } : { kind: 'decision-comment' });
