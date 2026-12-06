@@ -95,6 +95,9 @@ export const BRAND_PROFILE_PATH = 'docs/agents/diagram-design/rent-cloud-admin.m
 // 手冊的圖至少要出現品牌設定檔的幾種顏色，才算套用了它。
 export const BRAND_MIN_COLORS = 3;
 
+// 報告寫明「沒有畫圖：理由」時，不做 diagram-design 的完成檢查（#658）。理由至少 4 個字。
+export const NO_DIAGRAM_RE = /沒有畫圖\s*[：:]\s*\S{4,}/;
+
 // 報告寫明沒有可測試的變更與理由時，不查測試（#454）。理由至少 4 個字。
 export const NO_TESTABLE_RE = /沒有可測試的變更\s*[：:，,（(]?\s*\S{4,}/;
 
@@ -358,6 +361,12 @@ export async function checkCompletion({ basisRequired = false, skill, report, so
   const entry = CHECKLISTS[skill];
   if (!entry) return { ok: true, missing: [] };
   if (entry.kind === 'diagram') {
+    // 沒有畫圖（#658）：報告寫「沒有畫圖：理由」放行。報告同時寫了來源檔或匯出檔，或工人執行過自我檢查或幾何檢查，代表畫過圖，宣告不算。
+    if (NO_DIAGRAM_RE.test(String(report ?? ''))) {
+      const { sources, exports: outs } = extractDiagramPaths(report);
+      const drew = sources.length > 0 || outs.length > 0 || toolRuns.some((r) => DIAGRAM_CHECKS.some((c) => c.kind === r.kind));
+      if (!drew) return { ok: true, missing: [], notes: ['no-diagram'] };
+    }
     const missing = [...checkRequired(entry.requires, loaded), ...checkDiagram({ report, toolRuns, root, fileExists, readFile })];
     return { ok: missing.length === 0, missing };
   }
