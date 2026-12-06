@@ -17,8 +17,11 @@
     "R-05": { "status": "block" },
     "R-04": { "status": "block" },
     "S1-07": { "status": "block" },
+    "S2-01": { "status": "block" },
+    "S2-02": { "status": "block" },
+    "S2-04": { "status": "block" },
     "S2-05": { "status": "block" },
-    "S2-04": { "status": "block" }
+    "S2-09": { "status": "block" }
   },
   "answerWords": {
     "comment": "S1-07（#675）：提問之後使用者的提示是不是回答，用詞判斷。斜線指令開頭的不算。含 notAnswer 任一詞的不算（詞裡的「+」表示每一段都要出現）。其餘含 Q 加數字，或含 answer 任一詞的才算。會有漏擋與誤擋，之後依試跑調整。",
@@ -45,8 +48,9 @@
     "comment": "把東西交給使用者的工具（#664，S1-01）。每一列：kind（種類）、match（工具名稱的正規表示式）、rule（套用的規則）、checks（另外套用的檢查編號，S1-02 查圖的來源檔）。表上沒有的工具只記錄。之後某一種工具出錯時，照出錯之後的步驟在這裡加一條規則。",
     "tools": [
       { "kind": "送檔", "match": "^SendUserFile$", "rule": "record", "checks": ["S1-02"] },
-      { "kind": "發佈頁面", "match": "^(Artifact|mcp__claude-artifacts__(publish_version|publish_files|edit_version))$", "rule": "record", "checks": ["S1-02"] },
-      { "kind": "對話內的示意", "match": "^mcp__visualize__show_widget$", "rule": "record", "checks": ["S1-02"] }
+      { "kind": "發佈頁面", "match": "^(Artifact|mcp__claude-artifacts__(publish_version|publish_files|edit_version))$", "rule": "record", "checks": ["S1-02", "S2-02"] },
+      { "kind": "對話內的示意", "match": "^mcp__visualize__show_widget$", "rule": "record", "checks": ["S1-02"] },
+      { "kind": "寫進度表", "match": "^mcp__[0-9a-f-]{36}__update$", "rule": "record", "checks": [] }
     ]
   },
   "skills": [

@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { ERROR_LOG, entryOf, parseErrorLog, pointsTo } from './error-log-checks.mjs';
 
 export const DEFAULT_REPO = 'champagne5722/rent-poc';
 
@@ -389,6 +390,18 @@ export async function checkCompletion({ basisRequired = false, skill, report, so
       if (comments.some((c) => RETRO_RE.test(c))) found = true;
     }
     if (!found) missing.push(`票 ${targets.map((n) => `#${n}`).join('、')} 沒有留言寫出改善類別（${RETRO_CATEGORIES.join('、')} 其中至少一項）`);
+    // retro 的出錯紀錄（#686，S2-09）：出錯紀錄必須有一筆指到這張票的回顧留言。完成檢查拿到的留言只有內文，沒有編號，所以比對票號。
+    if (skill === 'retro') {
+      let entries = null;
+      try {
+        entries = parseErrorLog(readFile(path.join(root, ERROR_LOG))).rows.map(entryOf);
+      } catch {
+        missing.push(`出錯紀錄 ${ERROR_LOG} 讀不到`);
+      }
+      if (entries && !targets.some((n) => entries.some((e) => pointsTo(e, { issue: n })))) {
+        missing.push(`出錯紀錄 ${ERROR_LOG} 沒有一筆的「來源的回顧留言」指到票 ${targets.map((n) => `#${n}`).join('、')} 的回顧留言（來源欄寫 \`#<票號> 留言 <留言編號>\`）`);
+      }
+    }
   }
 
   const required = typeof entry.requires === 'function' ? entry.requires(issues) : entry.requires;

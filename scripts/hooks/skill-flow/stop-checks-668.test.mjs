@@ -16,8 +16,8 @@ import { blocksThisTurn, runStopChecks } from './stop-lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REAL_MAP = JSON.parse(fs.readFileSync(path.join(here, 'skill-map.json'), 'utf8'));
-const mapBlock = { ...REAL_MAP, enforce: true, checks: { ...REAL_MAP.checks, 'S1-06': { status: 'block' } } };
-const mapLog = { ...REAL_MAP, enforce: true, checks: { ...REAL_MAP.checks, 'S1-06': { status: 'log-only' } } };
+const mapBlock = { ...REAL_MAP, enforce: true, checks: { ...REAL_MAP.checks, 'S1-06': { status: 'block' }, 'S2-01': { status: 'log-only' } } };
+const mapLog = { ...REAL_MAP, enforce: true, checks: { ...REAL_MAP.checks, 'S1-06': { status: 'log-only' }, 'S2-01': { status: 'log-only' } } };
 
 const setup = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-668-'));
@@ -56,6 +56,8 @@ const make = ({ comments = {}, atlas = ATLAS([]), unavailable = false } = {}) =>
       return comments[n];
     },
     readAtlas: () => atlas,
+    // S2-02（#678）已是 block：注入一份「圖與頁面都新」的假資料，不讀真的 repo
+    fresh: { readReadme: () => '## 目錄\n', readPage: () => '（0 張）', diagramTime: () => null, adrTime: () => null, ticketTime: () => null, folderTime: () => null },
   });
   return [checks.s106];
 };
@@ -103,7 +105,7 @@ test('關 #605 時：答「畫，放圖冊」的票，圖不在圖冊的目錄�
   assert.equal(d[0].action, 'block');
 });
 
-test('對話合併過 PR、之後沒寫試算表，結束回合：專案進度列的條件由 #677 補，目前放行', async () => {
+test('對話合併過 PR、之後沒寫試算表，結束回合：S2-01 還是 log-only 時專案進度列放行（block 的案例在 progress-677.test.mjs）', async () => {
   for (const kind of ['issue-create', 'issue-close', 'decision-comment', 'pr-merge', 'worker-done']) {
     const { dir, env } = setup();
     activity(dir, kind, kind === 'issue-close' ? { issue: 1 } : {});
