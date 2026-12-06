@@ -1,7 +1,17 @@
 {
   "enforce": true,
   "issueCreateOwners": ["to-spec", "to-tickets", "wayfinder"],
-  "checks": {},
+  "checks": {
+    "S1-01": { "status": "log-only" }
+  },
+  "outputTools": {
+    "comment": "把東西交給使用者的工具（#664，S1-01）。每一列：kind（種類）、match（工具名稱的正規表示式）、rule（套用的規則）。表上沒有的工具只記錄。之後某一種工具出錯時，照出錯之後的步驟在這裡加一條規則。",
+    "tools": [
+      { "kind": "送檔", "match": "^SendUserFile$", "rule": "record" },
+      { "kind": "發佈頁面", "match": "^mcp__claude-artifacts__(publish_version|publish_files|edit_version)$", "rule": "record" },
+      { "kind": "對話內的示意", "match": "^mcp__visualize__show_widget$", "rule": "record" }
+    ]
+  },
   "skills": [
     {
       "name": "wayfinder",
