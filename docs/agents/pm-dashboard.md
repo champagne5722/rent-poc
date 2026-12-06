@@ -60,13 +60,13 @@ Sheets 的「在途」與「已結束」兩個分頁已停用。主控不讀也�
 2. 用 Claude Docs 連接器的 `read` 取得試算表最近的 `revision`。
 3. 把 payload 的 `base` 改成那個 `revision`。其他欄位不改。
 4. 用連接器的 `update` 送出 payload。一次只送一個 `update`。被拒絕時，重讀取得新的 `revision`，再送一次。
-5. 查 demo 的版本時間：
+5. 查 demo 的版本時間。指令輸出儀表板那一行完整的文字：
 
    ```bash
-   git fetch origin && git log -1 --format=%cI origin/demo
+   node scripts/hooks/skill-flow/progress-sheet.mjs --demo-line
    ```
 
-6. demo 換版本時，改儀表板頁面上那一行「示範站停在 … 的版本」。這一行是頁面裡的固定文字，不在 Sheets。先讀出那一行目前的時間，再用 `ArtifactData` 對儀表板的 `files/index.html` 做 `str_replace`，換成步驟 5 查到的時間。
+6. demo 換版本時，改儀表板頁面上那一行「示範站停在 … 的版本」。這一行是頁面裡的固定文字，不在 Sheets。先讀出那一行目前的時間，再用 `ArtifactData` 對儀表板的 `files/index.html` 做 `str_replace`，換成步驟 5 輸出的那一行。
 
 `update` 送出後，程式（`load-recorder.mjs`）自動記下 payload 的摘要值與時間。檢查的條件是：最近一次寫入的摘要值等於指令現在算出的摘要值。不相等就是過期，主控結束回合時被擋下（原因代號 `stale`）。對話開始時，程式也比對一次，對不上時把警告放進開場內容。
 

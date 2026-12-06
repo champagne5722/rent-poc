@@ -26,6 +26,7 @@ export const BLOCK_CASES = {
   'S1-07': [{ file: 'answer-675.test.mjs', name: '假操作（無真實案例）：使用者回答 Q1 後，主控結束回合' }],
   'S2-01': [{ file: 'progress-677.test.mjs', name: 'S2-01（#677 驗收）：主控關票後，進度表的摘要值沒有更新' }],
   'S2-02': [{ file: 'atlas-fresh-678.test.mjs', name: 'S2-02：假操作，依據的票有新的定案留言，圖沒有換也沒有更新紀錄' }],
+  'S2-03': [{ file: 'demo-679.test.mjs', name: 'S2-03（#679 驗收）：進度表有功能是 Done，它的合併提交不在 demo 分支' }],
   'S2-04': [{ file: 'push-dev-680.test.mjs', name: 'S2-04 驗收條件 3：git push origin dev 擋下' }],
   'S2-05': [
     { file: 'basis-line-681.test.mjs', name: '#681 本文格式：沒有「依據的決定：」那一行的票被擋下' },

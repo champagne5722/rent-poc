@@ -1,7 +1,8 @@
 // 專案進度由程式從票算出（#677，規格 #658 S2-01）。
-// 用法：node scripts/hooks/skill-flow/progress-sheet.mjs [--date YYYY-MM-DD] [--rows]
+// 用法：node scripts/hooks/skill-flow/progress-sheet.mjs [--date YYYY-MM-DD] [--rows] [--demo-line]
 //   預設輸出要寫進試算表的 payload（JSON）。主控只把 payload 的 base 改成最近一次讀到的 revision，再送出 update。
 //   --rows 輸出算出的兩個分頁的列與摘要值，方便人看。
+//   --demo-line 輸出儀表板頁面上「示範站停在 … 的版本」那一行（#679，S2-03）。時間是 demo 分支最新提交的時間（台北時間）。
 // 規則照 docs/agents/pm-dashboard.md 的定義。功能清單在 docs/agents/feature-list.json。
 // 限制：程式讀不到試算表本身，用寫入的紀錄比對。有人直接在試算表上改時，程式查不到。
 import crypto from 'node:crypto';
@@ -209,7 +210,26 @@ export async function compareProgress({ readList, fetchFacts, logDir, cwd } = {}
   return { state: last.digest === current.digest ? 'ok' : 'stale', current: current.digest, last: last.digest };
 }
 
+/** 儀表板那一行固定文字。time 是 ISO 時間字串，換算成台北時間（UTC+8）。 */
+export function demoLine(iso) {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) throw new Error(`demo 分支的提交時間格式錯誤：${iso}`);
+  const t = new Date(ms + 8 * 3600 * 1000).toISOString();
+  return `示範站停在 ${t.slice(0, 10)} ${t.slice(11, 16)} 的版本`;
+}
+
+/** 預設查詢：demo 分支最新提交的時間。查不到丟 GithubUnavailable。 */
+export function ghFetchDemoTime({ cwd, env = process.env } = {}) {
+  const r = spawnSync('gh', ['api', `repos/${REPO}/commits/demo`, '--jq', '.commit.committer.date'], { cwd, encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL', env });
+  if (r.error || r.status !== 0) throw new GithubUnavailable(`gh api 失敗：${r.error?.code ?? r.status}`);
+  return r.stdout.trim();
+}
+
 async function cli(argv) {
+  if (argv.includes('--demo-line')) {
+    process.stdout.write(`${demoLine(ghFetchDemoTime())}\n`);
+    return;
+  }
   const get = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : undefined);
   const { rows, payload, digest } = await currentPayload({ date: get('--date') });
   if (argv.includes('--rows')) {
