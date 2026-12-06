@@ -128,7 +128,7 @@
 
 | 程式 | 掛在哪個事件 | 作用 |
 |---|---|---|
-| `session-start-check.mjs`（#304） | SessionStart（`startup`、`resume`、`clear`） | 檢查對照表每個 SKILL.md 位置都找得到，包括 `wraps` 欄位列的內含 skill 的原檔。找不到時，把警告放進開場內容。全部找得到時不輸出任何內容。 |
+| `session-start-check.mjs`（#304） | SessionStart（`startup`、`resume`、`clear`） | 檢查對照表每個 SKILL.md 位置都找得到，包括 `wraps` 欄位列的內含 skill 的原檔。另檢查旗標（#704）：對照表 `flagSkills` 名單內每個 skill 的每個已安裝外掛版本，檔頭仍有 `disable-model-invocation: true` 時，列出 skill 名稱與版本，附上重套指令 `npm run skill-flow:reapply-flags`。位置警告與旗標警告合成同一則，總長不超過 9,000 字元。有問題時，把警告放進開場內容。全部乾淨時不輸出任何內容，一個外掛版本都找不到時不另外警告旗標。 |
 | `dispatch-gate.mjs`（#302） | PreToolUse（Agent、Task） | 派工指令符合某個 skill 的 `triggers` 時，檢查指令是否同時寫明 skill 名稱與 SKILL.md 位置。找不到 SKILL.md 時也回報。 |
 | `load-recorder.mjs`（#302） | PostToolUse（Read、Skill） | 工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫一筆載入紀錄。 |
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
@@ -443,7 +443,7 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 
 ### 重套指令（#700）
 
-外掛更新可能把 skill 檔頭的 `disable-model-invocation: true` 蓋回來。要拿掉時執行 `npm run skill-flow:reapply-flags`。只檢查不修改時加 `-- --check`，有旗標的結束碼是 1。名單在對照表的 `flagSkills`。完整說明在 #705。
+外掛更新可能把 skill 檔頭的 `disable-model-invocation: true` 蓋回來。要拿掉時執行 `npm run skill-flow:reapply-flags`。只檢查不修改時加 `-- --check`，有旗標的結束碼是 1。名單在對照表的 `flagSkills`。完整說明在 #705。外掛更新蓋回旗標時，開場檢查會在開場內容警告（#704）。重套之前，主控改讀 skill 原檔全文做事，工作不停。主控不自己執行重套指令，除非使用者要求。
 
 ### 流程第一步卡與提示提醒（#573）
 
