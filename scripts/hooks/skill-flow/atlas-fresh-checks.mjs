@@ -1,6 +1,6 @@
 // S2-02：高層設計圖比它依據的決定舊（#678，規格 #658「第二段：高層設計圖」）。
 // 圖冊目錄每一列比兩個時間：圖的來源檔最後一次提交，與「依據」最後一次變更。
-// 「依據」是票時取最後一則定案留言的時間，是決策紀錄（ADR-nnnn）時取那個檔最後一次提交的時間。
+// 「依據」是票時取最後一則定案留言的時間（只補記答案的留言不算，#658），是決策紀錄（ADR-nnnn）時取那個檔最後一次提交的時間。
 // 圖比依據舊時，更新紀錄必須有一筆「這次不需要換」：寫出圖的編號、依據與理由，而且比依據的變更新，理由還要顯示在頁面上。
 // 另查兩件事：頁面的編號與張數和目錄一致（讀 index.html 比對）；結束回合時，圖冊資料夾最後一次提交之後必須有發佈紀錄。
 // 不依賴 Claude Code。檢查是 { id, evaluate }，交給 runCheck。時間與檔案的讀取可注入，測試不連線。
@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { git } from './gh-lib.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ATLAS_README, ghFetchComments, gitReadAtlas, isDecisionComment, judgeS109, parseAtlasDirectory, repoRoot } from './atlas-checks.mjs';
+import { ATLAS_README, ghFetchComments, gitReadAtlas, isAnswerOnlyComment, isDecisionComment, judgeS109, parseAtlasDirectory, repoRoot } from './atlas-checks.mjs';
 import { checkStatus } from './check-lib.mjs';
 import { classifyPath, collectPaths, defaultRepoRoots, fixedLocationIndex, toRepoRelative } from './diagram-source-checks.mjs';
 import { capMessage } from './lib.mjs';
@@ -150,7 +150,7 @@ export function defaultFreshDeps({ fetchComments = ghFetchComments } = {}) {
     diagramTime: ({ cwd }, source) => gitCommitMs(rootOf(cwd), ['html', 'svg', 'png'].map((e) => `${source}.${e}`)),
     adrTime: ({ cwd }, n) => gitCommitMs(rootOf(cwd), [`docs/adr/${String(n).padStart(4, '0')}-*`]),
     ticketTime: async ({ cwd }, n) => {
-      const times = (await fetchComments(n, { cwd })).filter(isDecisionComment).map((c) => Date.parse(c.createdAt)).filter(Number.isFinite);
+      const times = (await fetchComments(n, { cwd })).filter((c) => isDecisionComment(c) && !isAnswerOnlyComment(c)).map((c) => Date.parse(c.createdAt)).filter(Number.isFinite);
       return times.length ? Math.max(...times) : null;
     },
     folderTime: ({ cwd }) => gitCommitMs(rootOf(cwd), [ATLAS_DIR]),
