@@ -12,7 +12,7 @@
     "S1-08": { "status": "block" },
     "S1-09": { "status": "block" },
     "S1-10": { "status": "block" },
-    "S1-06": { "status": "log-only" }
+    "S1-06": { "status": "block" }
   },
   "stopChecks": {
     "comment": "主控結束回合的檢查（#668，S1-06）。progressTools：算「更新專案進度」的工具名稱（正規表示式）。Claude Docs 連接器的 update 與 batch、Google Sheets 連接器的寫入工具、儀表板的 ArtifactData。",

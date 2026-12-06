@@ -75,6 +75,10 @@ test('解析登記表：缺「成品的位置」或「更新步驟的位置」�
   );
 });
 
+test('對照表登記 S1-06 的狀態是 block（試跑 41485 筆，擋下 0 筆）', () => {
+  assert.equal(REAL_MAP.checks['S1-06'].status, 'block');
+});
+
 test('這個 repo 的證明登記表：目前三列生效', () => {
   const text = fs.readFileSync(path.join(here, '../../../docs/agents/proof-registry.md'), 'utf8');
   assert.deepEqual(
