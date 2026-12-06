@@ -57,7 +57,7 @@
   - 每種訊息都保留缺少的項目、派工範本的位置（`dispatch-template.md`）與「`skill：none，理由`」的寫法。
   - 產出物閘門的擋下訊息（主控改程式碼、未載入負責 skill 就建 issue）同樣只列名稱，不列情境與位置。
 - 主控、工作對話與子代理派出下一層時，同樣經過派工閘門（hook 在每一層都會執行）。決策紀錄的 `source` 欄位記下來源：`controller`、`worker` 或 `subagent`（`dispatch-roles.mjs`，#314）。
-- 對照表的 `runIn` 標記每個 skill 的執行者：主對話、工作對話、子代理、CI。執行者只有主對話的 skill（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`handoff`、`wizard`）派工時被擋下，派工指令不指名它們。前五個要求留在主對話。`wizard` 留在主對話的原因：它帶使用者做只有使用者能做的步驟。`handoff` 只能由使用者啟動，對照表用 `startedBy`（使用者）與 `outputLocation`（系統的暫存目錄）記下。
+- 對照表的 `runIn` 標記每個 skill 的執行者：主對話、工作對話、子代理、CI。執行者只有主對話的 skill（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`wizard`、`handoff`）派工時被擋下，派工指令不指名它們。前五個要求留在主對話。`wizard` 留在主對話的原因：它帶使用者做只有使用者能做的步驟。`handoff` 只能由使用者啟動，對照表用 `startedBy`（使用者）與 `outputLocation`（系統的暫存目錄）記下。
 - 調研（對照表標了 `reportRequired` 的 `research`、`deep-research`）的派工指令必須有「報告位置：docs/research/<檔名>.md」，值是 repo 的 `docs/research/` 下的相對路徑，不含 `..`（#629）。沒寫時被擋下。絕對路徑、家目錄開頭的路徑、其他資料夾的路徑與佔位文字也被擋下，訊息寫出正確的寫法。
 - 調研、原型與規格的派工必須掛在地圖或規格底下（#574，見「派工的前置檢查」）：`research`、`deep-research`、`prototype` 必須有票號，票或它的上層票必須是地圖或規格。`to-spec` 必須有票號，票或它的上層票必須是地圖，或票有「定案」階段標記的留言。不符合時被擋下，訊息說明新的範圍先用 `wayfinder` 立地圖。
 - 工人遇到需要使用者決定的問題，或只有使用者能做的步驟時，把問題與建議寫在回報裡送回主控。範本在 `dispatch-template.md`。

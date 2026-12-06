@@ -114,7 +114,7 @@ const rolesSource = fs.readFileSync(path.join(here, 'dispatch-roles.mjs'), 'utf8
 const rulesSection = readme.slice(readme.indexOf('## 規則'), readme.indexOf('## 詞彙'));
 
 test('README 的規則：主對話限定的清單含 wizard，寫出原因，要求留在主對話的數字改成前五個', () => {
-  assert.ok(rulesSection.includes('（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`handoff`、`wizard`）'));
+  assert.ok(rulesSection.includes('（`wayfinder`、`product-brainstorming`、`grilling`、`grill-with-docs`、`wizard`、`handoff`）'));
   assert.match(rulesSection, /`wizard`[^\n]*只有使用者能做的步驟/);
   assert.ok(!rulesSection.includes('前四個要求留在主對話'));
   assert.match(rulesSection, /前五個要求留在主對話/);
