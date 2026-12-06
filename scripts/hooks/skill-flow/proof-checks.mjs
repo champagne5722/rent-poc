@@ -11,6 +11,7 @@ import { ghFetchComments, gitReadAtlas, judgeS109, judgeS110, repoRoot } from '.
 import { checkStatus, GithubUnavailable } from './check-lib.mjs';
 import { defaultFreshDeps, evaluateFreshness } from './atlas-fresh-checks.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
+import { demoRow } from './demo-checks.mjs';
 import { findOperations } from './command-ops.mjs';
 import { capMessage } from './lib.mjs';
 import { hasTrigger, judgeProgress } from './progress-checks.mjs';
@@ -94,11 +95,6 @@ async function atlasRow(ctx) {
   return null;
 }
 
-// 產品 demo：條件由後續的票補上（demo 落後的判斷需要「已記下的結果」，目前沒有）。
-function demoRow() {
-  return null;
-}
-
 /**
  * 每一列的條件。key 是列名稱的開頭。phases 是在哪些時間點查：stop（結束回合）、close（關票之前）。
  * check(ctx) 回傳 null（通過）或 { reason, message }，可以是 async。
@@ -107,7 +103,7 @@ function demoRow() {
 export const ROW_CONDITIONS = [
   { key: '專案進度', phases: ['stop'], check: progressRow },
   { key: '高層設計圖', phases: ['stop', 'close'], check: atlasRow },
-  { key: '產品 demo', phases: ['stop', 'close'], check: demoRow },
+  { key: '產品 demo', phases: ['stop'], check: demoRow },
 ];
 
 /**
@@ -122,6 +118,7 @@ export function createProofChecks({
   conditions = ROW_CONDITIONS,
   fresh = defaultFreshDeps(),
   progress = {},
+  demo = {},
 } = {}) {
   // 同一組檢查內，同一張票只查一次。結束回合的 hook 每次是新的行程，試跑才會多次用到。
   const memo = new Map();
@@ -139,7 +136,7 @@ export function createProofChecks({
         if (!memo.has(n)) memo.set(n, await fetchComments(n, opts));
         return memo.get(n);
       };
-      const rowCtx = { phase, cwd, comments, readAtlas, legacyIds: ctx.map?.atlasLegacy?.ids, records: ctx.records, map: ctx.map, fresh, logDir: ctx.logDir, progressDeps: progress };
+      const rowCtx = { phase, cwd, comments, readAtlas, legacyIds: ctx.map?.atlasLegacy?.ids, records: ctx.records, map: ctx.map, fresh, logDir: ctx.logDir, progressDeps: progress, demoDeps: demo };
       const violations = [];
       let unavailable = null;
       for (const row of rows) {

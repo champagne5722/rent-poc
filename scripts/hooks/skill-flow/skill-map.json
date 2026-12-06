@@ -19,6 +19,7 @@
     "S1-07": { "status": "block" },
     "S2-01": { "status": "block" },
     "S2-02": { "status": "block" },
+    "S2-03": { "status": "log-only" },
     "S2-04": { "status": "block" },
     "S2-05": { "status": "block" },
     "S2-06": { "status": "log-only" },
