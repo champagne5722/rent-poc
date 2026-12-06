@@ -2,8 +2,9 @@
 // 擋下的次數（同一個回合最多 2 次）與 [skip-flow] 由 stop-lib.mjs 的 runStopChecks 共用，檢查自己不處理。
 // 做法：1. 對照表的 checks 登記狀態 log-only。2. 在下面的陣列加一筆。3. 在 README 的檢查表加一列。
 import { createProofChecks } from './proof-checks.mjs';
+import { createQuestionChecks } from './ticket-text-checks.mjs';
 
 /** deps 只給測試注入假的 GitHub 查詢與讀檔函式。 */
 export function createStopChecks(deps = {}) {
-  return [createProofChecks(deps).s106];
+  return [createProofChecks(deps).s106, createQuestionChecks(deps).r05];
 }

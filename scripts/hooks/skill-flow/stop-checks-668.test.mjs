@@ -228,8 +228,8 @@ const kinds = (event) => extractProofActivities(event, REAL_MAP).map((a) => (a.i
 test('活動偵測：開票、關票、定案留言、合併 PR、更新進度的工具', () => {
   assert.deepEqual(kinds(bash('gh issue create --title x --body y')), ['issue-create']);
   assert.deepEqual(kinds(bash('gh issue close 605 -R champagne5722/rent-poc')), ['issue-close:605']);
-  assert.deepEqual(kinds(bash("gh issue comment 605 --body '【定案】照建議'")), ['decision-comment']);
-  assert.deepEqual(kinds(bash("gh issue comment 605 --body '一般留言'")), []);
+  assert.deepEqual(kinds(bash("gh issue comment 605 --body '【定案】照建議'")), ['comment-issue:605', 'decision-comment']);
+  assert.deepEqual(kinds(bash("gh issue comment 605 --body '一般留言'")), ['comment-issue:605']);
   assert.deepEqual(kinds(bash('gh pr merge 12 --squash')), ['pr-merge']);
   assert.deepEqual(kinds(bash('ls')), []);
   assert.deepEqual(kinds(tool('ArtifactData')), ['progress-update']);

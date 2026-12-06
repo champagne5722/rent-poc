@@ -4,12 +4,14 @@
 // 「輸出工具」表在對照表的 outputTools：哪些工具把東西交給使用者，各自套用哪一條規則。表上沒有的工具只記錄。
 // 目前只有 record 一條規則（放行並記錄）。之後某一種工具出錯時，照 README 的步驟在表上加規則。
 // S1-01 永遠放行。S1-02（#667）對輸出工具表有 checks 欄的工具查圖的來源檔，狀態是 block 時結束碼 2。
+// R-05（#674）對 AskUserQuestion 查題目與選項在票上，狀態是 block 時結束碼 2。
 // 出錯時放行，並在 errors.jsonl 留一筆紀錄。
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runCheck } from './check-lib.mjs';
 import { createDiagramSourceCheck } from './diagram-source-checks.mjs';
 import { defaultLogDir, loadMap, logError, readStdinJson } from './lib.mjs';
+import { createQuestionChecks } from './ticket-text-checks.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 
 export const CHECK_ID = 'S1-01';
@@ -51,6 +53,14 @@ export async function main(env = process.env) {
     if (findOutputTool(map, event.tool_name)?.checks?.includes(DIAGRAM_CHECK_ID)) {
       const r = await runCheck(createDiagramSourceCheck(), event, map, { env });
       if (r.action === 'block' && !consumeSkipFlow(defaultLogDir(env), event, 'tool-gate', { reason: r.reason, check: DIAGRAM_CHECK_ID })) {
+        process.stderr.write(`${r.message}\n`);
+        return 2;
+      }
+    }
+    // R-05（#674）：提問工具的題目與選項必須先寫到票上
+    if (event.tool_name === 'AskUserQuestion') {
+      const r = await runCheck(createQuestionChecks().r05, event, map, { env });
+      if (r.action === 'block' && !consumeSkipFlow(defaultLogDir(env), event, 'tool-gate', { reason: r.reason, check: 'R-05' })) {
         process.stderr.write(`${r.message}\n`);
         return 2;
       }

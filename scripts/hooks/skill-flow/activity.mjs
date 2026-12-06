@@ -5,7 +5,7 @@
 //   user-reply：使用者親自送出的提示（不含子代理的回報、轉送的訊息）。寫入處是 skip-flow.mjs。
 //   user-answer：使用者對提問工具（AskUserQuestion）的回答。寫入處是 load-recorder.mjs。
 //   doc-edit：用 Edit、Write、MultiEdit 改了術語表或決策紀錄。寫入處是 load-recorder.mjs。
-import { parseCloseTarget, pendingBodyText, pendingComment } from './atlas-checks.mjs';
+import { parseCloseTarget, parseCommentTarget, pendingBodyText, pendingComment } from './atlas-checks.mjs';
 import { detectIssueCreate } from './artifact-gate-lib.mjs';
 import { detectCheckpoint, isOwnedFile } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
@@ -32,6 +32,7 @@ export function extractActivity(event, map, cwd = event?.cwd || process.cwd()) {
 /**
  * 證明登記表的活動（#668，S1-06）。回傳 [{ kind, issue? }]，可以有多筆。紀錄只記種類與票號，不記內容。
  *   issue-create：開 issue。  issue-close：關票（含票號）。  decision-comment：送出以「【定案】」開頭的留言。
+ *   comment-issue：送出票的留言（含票號，R-05 #674 用它找出對話送出過留言的票）。
  *   pr-merge：合併 PR。  progress-update：用了更新專案進度的工具（對照表 stopChecks.progressTools）。
  * 寫入處是 load-recorder.mjs（PostToolUse，操作成功之後）。試跑用 PreToolUse 的事件，所以不看事件名稱。
  * 限制：只認 Bash 的 gh 指令。更新進度的工具只比對工具名稱，不看更新的是不是進度表。
@@ -56,7 +57,11 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
         const { number } = parseCloseTarget(op.text);
         out.push(Number.isInteger(number) ? { kind: 'issue-close', issue: number } : { kind: 'issue-close' });
       } else if (op.kind === 'merge') out.push({ kind: 'pr-merge' });
-      else if (op.kind === 'comment' && pendingComment(pendingBodyText(op))) out.push({ kind: 'decision-comment' });
+      else if (op.kind === 'comment') {
+        const target = parseCommentTarget(op.text);
+        if (Number.isInteger(target)) out.push({ kind: 'comment-issue', issue: target });
+        if (pendingComment(pendingBodyText(op))) out.push({ kind: 'decision-comment' });
+      }
     }
     return out;
   }
