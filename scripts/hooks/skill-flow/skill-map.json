@@ -17,6 +17,7 @@
     "R-05": { "status": "block" },
     "R-04": { "status": "block" },
     "S1-07": { "status": "block" },
+    "S2-04": { "status": "block" },
     "S2-09": { "status": "log-only" }
   },
   "answerWords": {
