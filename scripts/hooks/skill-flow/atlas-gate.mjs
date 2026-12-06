@@ -6,6 +6,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAtlasChecks } from './atlas-checks.mjs';
+import { createAtlasUpdateCheck } from './atlas-update-checks.mjs';
 import { runCheck } from './check-lib.mjs';
 import { createProofChecks } from './proof-checks.mjs';
 import { defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
@@ -32,7 +33,7 @@ export async function main(env = process.env) {
       return 0;
     }
     const checks = createAtlasChecks();
-    const todo = [...(CLOSE.test(command) ? [checks.s108, checks.s109, createProofChecks().s106] : []), ...(COMMIT.test(command) ? [checks.s110] : [])];
+    const todo = [...(CLOSE.test(command) ? [checks.s108, checks.s109, createProofChecks().s106] : []), ...(COMMIT.test(command) ? [checks.s110, createAtlasUpdateCheck()] : [])];
     for (const check of todo) {
       const r = await runCheck(check, event, map, { env });
       if (r.action !== 'block') continue;

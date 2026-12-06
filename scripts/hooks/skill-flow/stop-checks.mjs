@@ -9,6 +9,7 @@ import { createDiagramDraftCheck } from './diagram-draft-checks.mjs';
 import { createErrorLogCheck } from './error-log-checks.mjs';
 import { createProgressCheck } from './progress-checks.mjs';
 import { createProofChecks } from './proof-checks.mjs';
+import { createSpecEditCheck } from './spec-edit-checks.mjs';
 import { createQuestionChecks } from './ticket-text-checks.mjs';
 
 /** deps 只給測試注入假的 GitHub 查詢與讀檔函式。 */
@@ -25,5 +26,5 @@ export function createStopChecks(deps = {}) {
     id: s203.id,
     evaluate: (event, ctx) => (ctx.map?.checks?.['S2-03']?.status === 'block' ? { violation: false, reason: 'covered-by-s1-06' } : s203.evaluate(event, ctx)),
   };
-  return [createProofChecks(deps).s106, progress, demo, createChatCommandCheck(), createQuestionChecks(deps).r05, createDiagramDraftCheck(deps), createAnswerCheck(), createErrorLogCheck(deps), createAtlasFreshCheck(deps.fresh ? { deps: deps.fresh } : {}).s202];
+  return [createProofChecks(deps).s106, progress, demo, createChatCommandCheck(), createQuestionChecks(deps).r05, createDiagramDraftCheck(deps), createAnswerCheck(), createErrorLogCheck(deps), createAtlasFreshCheck(deps.fresh ? { deps: deps.fresh } : {}).s202, createSpecEditCheck(deps)];
 }

@@ -28,6 +28,11 @@ export const BLOCK_CASES = {
   'S2-02': [{ file: 'atlas-fresh-678.test.mjs', name: 'S2-02：假操作，依據的票有新的定案留言，圖沒有換也沒有更新紀錄' }],
   'S2-03': [{ file: 'demo-679.test.mjs', name: 'S2-03（#679 驗收）：進度表有功能是 Done，它的合併提交不在 demo 分支' }],
   'S2-04': [{ file: 'push-dev-680.test.mjs', name: 'S2-04 驗收條件 3：git push origin dev 擋下' }],
+  'S2-05': [
+    { file: 'basis-line-681.test.mjs', name: '#681 本文格式：沒有「依據的決定：」那一行的票被擋下' },
+    { file: 'spec-edit-681.test.mjs', name: '#658 改本文：規格改了本文、回合結束時沒有留言，擋下' },
+    { file: 'atlas-update-681.test.mjs', name: '圖冊更新紀錄：新增的一筆沒有票號或 ADR，被擋下' },
+  ],
   'S2-09': [{ file: 'error-log-686.test.mjs', name: '假操作（最接近 #622 回顧留言 7441274508）：送出回顧留言後結束回合' }],
 };
 
