@@ -175,6 +175,12 @@ test('S2-06：紀錄不含 PR 本文與指令全文', async () => {
   assert.ok(!raw.includes('秘密'));
 });
 
+test('S2-06 取自 PR #641：只改檔案路徑的 ADR 變更沒有清單擋下，每項寫「不受影響：只改檔案路徑」放行', async () => {
+  assert.equal((await run(prWith('Closes #628\n指標改指 docs/research/'))).action, 'block');
+  const body = ['## 擴散清單', '- #700 x：不受影響：只改檔案路徑', '- #701 y：不受影響：只改檔案路徑', '- #704 z：不受影響：只改檔案路徑'].join('\n');
+  assert.equal((await run(prWith(body))).action, 'allow');
+});
+
 // ---------- 純函式 ----------
 test('changedAdrIds：只算修改與改名的 ADR，新增與非 ADR 檔不算', () => {
   assert.deepEqual(changedAdrIds([ADR_FILE, OTHER_FILE, { path: 'docs/adr/0102-n.md', status: 'added' }, { path: 'docs/adr/0101-b.md', status: 'renamed', previous_filename: 'docs/adr/0101-a.md' }]), ['0009', '0101']);
@@ -215,8 +221,8 @@ test('S2-06：指令可以直接指定 ADR 編號，PR 沒改到 ADR 時說明�
 });
 
 // ---------- 對照表 ----------
-test('S2-06 驗收條件 9：對照表有登記這道檢查', () => {
-  assert.ok(REAL_MAP.checks['S2-06']);
+test('S2-06 第二段：對照表的狀態是 block', () => {
+  assert.equal(REAL_MAP.checks['S2-06']?.status, 'block');
 });
 
 // ---------- 閘門入口（假的 gh） ----------
