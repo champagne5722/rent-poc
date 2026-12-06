@@ -31,6 +31,7 @@ const demo = {
 const event = (extra = {}) => ({ session_id: 's1', hook_event_name: 'Stop', last_assistant_message: '這裡有秘密內容', ...extra });
 
 test('對照表的 checks 欄位存在，沒登記的檢查預設是只記錄', () => {
+  assert.equal(typeof REAL_MAP.checks, 'object');
   assert.equal(REAL_MAP.checks['DEMO-01'], undefined);
   assert.equal(checkStatus(REAL_MAP, 'NOPE-01'), 'log-only');
   assert.equal(checkStatus(mapWith('block'), 'DEMO-01'), 'block');
