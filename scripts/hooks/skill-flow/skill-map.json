@@ -5,6 +5,7 @@
     "S1-03": { "status": "block" },
     "S1-04": { "status": "block" },
     "S1-05": { "status": "block" },
+    "R-01": { "status": "block" },
     "S1-01": { "status": "log-only" }
   },
   "nonProductMaps": [

@@ -549,6 +549,13 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 | S1-03（#665）定案要有使用者的回覆 | 這個對話載入過 `grilling` 或 `grill-with-docs`。載入之後，活動紀錄必須有一筆 `user-reply`（使用者親自送出的提示）或 `user-answer`（使用者對提問工具的回答）。先後比檔案裡的順序，不比時間。 | 送出定案留言之前：PreToolUse 的 Bash，指令是 `gh issue comment` 或 `gh api` 對 `issues/<n>/comments` 的 POST，內文以「【定案】」開頭。程式在 `checkpoint-gate.mjs` 呼叫 `final-comment-checks.mjs`。 | 載入之後沒有使用者回覆的定案留言（原因代號 `no-user-reply`）。訊息寫出缺什麼、怎麼補，並說明整個指令沒有執行。沒有載入這兩個 skill 時不適用（`not-loaded`）。狀態：`block`（試跑 2 筆擋下，經判斷都是該擋）。 | 只查有沒有回覆，不查回覆的內容。子代理的回報與轉送的訊息不算回覆。使用者的回覆由 `skip-flow.mjs` 寫入，提問的回答由 `load-recorder.mjs` 寫入（PostToolUse，另一筆 matcher 是 `AskUserQuestion|Edit|Write|MultiEdit`）。內文讀不到時無從判斷是不是定案留言，不檢查。 |
 | S1-04（#665）定案要改文件或寫明不改的理由 | 下列兩項有一項成立：這個對話用 Edit、Write、MultiEdit 改過 `GLOSSARY.md`、`CONTEXT.md` 或 `docs/adr/*.md`（活動紀錄 `doc-edit`）；或留言有標題或標籤是「文件」的一段，段內寫出不需要改（「不需要改」「不改」「無需改」等）與理由（「因為」「理由」「原因」「由於」）。 | 同 S1-03。 | 兩項都不成立的定案留言（`no-doc-change-or-reason`）。訊息寫出兩種補法。狀態：`block`（試跑 8 筆擋下，經判斷都是照新規則該擋）。 | 用 Bash 的 sed 或重導向改檔不算改過。文字比對是關鍵詞，不判斷理由合不合理，由使用者看定案留言。 |
 | S1-05（#665）產品地圖底下的定案要走 `grill-with-docs` | 票或它的上層票帶 `wayfinder:map` 標籤，而且地圖不在對照表 `nonProductMaps`（第一版只有 #599）。這個對話必須載入過 `grill-with-docs`。只載入 `grilling` 不算。 | 同 S1-03。已載入 `grill-with-docs` 時不查 GitHub。 | 產品地圖底下、沒載入 `grill-with-docs` 的定案留言（`no-grill-with-docs`）。狀態：`block`（試跑 6 筆擋下，經判斷都是該擋）。 | 只看票與它的上層票兩層。查不到 GitHub 時放行，原因代號 `github-unavailable`。留言指令找不到票號時放行，原因代號 `issue-unknown`。不在 `nonProductMaps` 的地圖都當成產品地圖。 |
+| R-01（#670）引用 Matt 的檔 | 留言提到 Matt 外掛裡的 `<skill 名稱>/SKILL.md`，或 skill 資料夾裡的其他 `.md` 檔（例如 `ask-matt/PHASE-BOUNDARIES.md`），而這個對話沒有讀過那個檔的全文。 | 寫留言時（`gh issue comment` 與 `gh api` 的留言），程式在 `checkpoint-gate.mjs` 呼叫 `matt-files.mjs`。 | 擋下整個指令。訊息列出缺的檔與補法：用 Read 從頭讀到尾，或使用者用斜線指令啟動那個 skill。狀態是 `block`（試跑 8 筆都該擋，沒有誤擋）。 | 全文的紀錄有三種：Read 沒帶 `offset`（大於 1）與 `limit`，且工具回報沒有截斷；程式交付 SKILL.md 全文；使用者用斜線指令啟動 skill（只代表 SKILL.md）。用 Skill 工具載入外掛的 skill 也算全文，有包裝 skill 的除外。這一項是推斷，沒有對真實事件查證。用 `cat`、`head`、`sed` 讀片段不算。只認 skill 資料夾直接底下的 `.md` 檔，子資料夾（例如 `agents/`）不算。專案 `.claude/skills/` 底下的同名檔不算。外掛資料夾找不到時放行。留言只認「`<skill 名稱>/<檔名>.md`」的寫法，只寫 `SKILL.md` 或 `PHASE-BOUNDARIES.md` 不帶資料夾名稱時不觸發。 |
+
+### 載入紀錄的 `full` 與 `matt-read`（#670）
+
+- 每筆載入紀錄多記 `full`：這次載入是不是全文。Read 沒帶 `offset`（大於 1）與 `limit` 是 `true`。斜線指令、程式交付與 Skill 工具載入是 `true`，有包裝 skill 的 Skill 工具載入是 `false`（載入的是包裝檔）。
+- 讀 Matt 外掛裡的任何 `.md` 檔、斜線啟動、程式交付、Skill 工具載入，另寫一筆 `type` 是 `matt-read` 的紀錄，欄位有 `key`（`<skill 名稱>/<檔名>`）、`via`、`full`。放在同一個對話的載入紀錄檔裡。R-01 只讀這種紀錄。
+- 紀錄不含檔案內容。
 
 ### 輸出工具表（#664）
 

@@ -256,7 +256,7 @@ test('skip-flow 寫使用者回覆的活動紀錄，轉送的訊息與子代理�
   spawnSync(process.execPath, [path.join(here, 'skip-flow.mjs')], { input: JSON.stringify({ session_id: 's1', hook_event_name: 'UserPromptSubmit', prompt: '<task-notification>done</task-notification>' }), encoding: 'utf8', env: env(logDir) });
   spawnSync(process.execPath, [path.join(here, 'skip-flow.mjs')], { input: JSON.stringify({ session_id: 's1', hook_event_name: 'UserPromptSubmit', prompt: '好', agent_id: 'sub1' }), encoding: 'utf8', env: env(logDir) });
   spawnSync(process.execPath, [path.join(here, 'skip-flow.mjs')], { input: JSON.stringify({ session_id: 's1', hook_event_name: 'UserPromptSubmit', prompt: '我選 A' }), encoding: 'utf8', env: env(logDir) });
-  const recs = readJsonl(loadLogPath(logDir, 's1')).map((x) => (x.type === 'load' ? `load:${x.skill}` : `${x.type}:${x.kind}`));
+  const recs = readJsonl(loadLogPath(logDir, 's1')).map((x) => (x.type === 'load' ? `load:${x.skill}` : `${x.type}:${x.kind}`)).filter((x) => !x.startsWith('matt-read:'));
   assert.deepEqual(recs, ['activity:user-reply', 'load:grilling', 'activity:user-reply']);
 });
 

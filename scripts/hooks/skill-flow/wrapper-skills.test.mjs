@@ -87,9 +87,9 @@ test('位置檢查：包裝檔缺少與原檔缺少都列出，且分得出是�
 
 test('載入紀錄：用 Skill 工具載入包裝 skill 算載入了它包的 skill，讀包裝檔也算', () => {
   for (const name of WRAPPED) {
-    assert.deepEqual(extractLoad({ tool_name: 'Skill', tool_input: { skill: name } }, map), { skill: name, via: 'skill-tool', path: null });
+    assert.deepEqual(extractLoad({ tool_name: 'Skill', tool_input: { skill: name } }, map), { skill: name, via: 'skill-tool', path: null, full: false });
     const wrapper = path.join(repoRoot, '.claude/skills', name, 'SKILL.md');
-    assert.deepEqual(extractLoad({ tool_name: 'Read', tool_input: { file_path: wrapper } }, map), { skill: name, via: 'read', path: wrapper });
+    assert.deepEqual(extractLoad({ tool_name: 'Read', tool_input: { file_path: wrapper } }, map), { skill: name, via: 'read', path: wrapper, full: true });
     assert.equal(extractLoad({ tool_name: 'Read', tool_input: { file_path: '/x/.claude/skills/other/SKILL.md' } }, map), null);
   }
 });

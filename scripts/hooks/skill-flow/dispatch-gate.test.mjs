@@ -129,9 +129,9 @@ test('載入紀錄：讀取 SKILL.md 與 Skill 工具都記錄，其他事件不
   const { home, skillMd } = makeHome(true);
   const map = makeMap(false);
   const read = extractLoad({ tool_name: 'Read', tool_input: { file_path: skillMd } }, map, { home });
-  assert.deepEqual(read, { skill: 'to-tickets', via: 'read', path: skillMd });
+  assert.deepEqual(read, { skill: 'to-tickets', via: 'read', path: skillMd, full: true });
   const viaSkill = extractLoad({ tool_name: 'Skill', tool_input: { skill: 'mattpocock-skills:to-tickets' } }, map, { home });
-  assert.deepEqual(viaSkill, { skill: 'to-tickets', via: 'skill-tool', path: null });
+  assert.deepEqual(viaSkill, { skill: 'to-tickets', via: 'skill-tool', path: null, full: true });
   assert.equal(extractLoad({ tool_name: 'Skill', tool_input: { skill: 'tdd' } }, map, { home }), null);
   assert.equal(extractLoad({ tool_name: 'Read', tool_input: { file_path: '/etc/hosts' } }, map, { home }), null);
   assert.equal(extractLoad({ tool_name: 'Bash', tool_input: { command: `cat ${skillMd}` } }, map, { home }), null);
@@ -150,7 +150,7 @@ test('載入紀錄 CLI：寫入每個對話一份的檔案，hasLoaded 讀得到
   assert.equal(hasLoaded(logDir, 's1', 'to-tickets'), true);
   assert.equal(hasLoaded(logDir, 's2', 'to-tickets'), true);
   assert.equal(hasLoaded(logDir, 's3', 'to-tickets'), false);
-  const rec = JSON.parse(fs.readFileSync(loadLogPath(logDir, 's1'), 'utf8').trim());
+  const rec = JSON.parse(fs.readFileSync(loadLogPath(logDir, 's1'), 'utf8').trim().split('\n')[0]);
   assert.equal(rec.type, 'load');
   assert.equal(rec.via, 'read');
   assert.equal(rec.agent_id, 'a1');

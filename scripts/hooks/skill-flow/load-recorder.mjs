@@ -4,6 +4,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extractActivity } from './activity.mjs';
+import { extractMattRead, mattSkillFiles, recordMattRead, wrapperNames } from './matt-files.mjs';
 import { appendRecord, baseRecord, defaultLogDir, extractLoad, loadLogPath, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 
 export async function main(env = process.env) {
@@ -21,12 +22,15 @@ export async function main(env = process.env) {
       return 0;
     }
     const logDir = defaultLogDir(env);
+    const home = env.SKILL_FLOW_HOME || undefined;
     // 活動紀錄（#665）：使用者回答提問、改術語表與決策紀錄
     const activity = extractActivity(event, map);
     if (activity) appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('activity', event), ...activity });
-    const load = extractLoad(event, map, { home: env.SKILL_FLOW_HOME || undefined });
-    if (!load) return 0;
-    appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('load', event), ...load });
+    const load = extractLoad(event, map, { home });
+    if (load) appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('load', event), ...load });
+    // R-01（#670）：讀 Matt 的任何 .md 檔，或載入外掛的 skill，都記一筆，含這次是不是全文。
+    const matt = extractMattRead(event, { wrapperNames: wrapperNames(map), files: event.tool_name === 'Skill' ? mattSkillFiles(home) : new Map() });
+    if (matt) recordMattRead(logDir, event, matt);
   } catch (e) {
     logError(env, 'load-recorder', event, e);
   }
