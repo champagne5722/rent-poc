@@ -15,6 +15,7 @@
     "S1-06": { "status": "block" },
     "R-03": { "status": "block" },
     "R-05": { "status": "block" },
+    "R-04": { "status": "block" },
     "S1-07": { "status": "log-only" }
   },
   "stopChecks": {
