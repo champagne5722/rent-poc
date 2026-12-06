@@ -12,7 +12,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const exists = (p) => fs.existsSync(path.join(root, p));
 const ATLAS = 'docs/design-atlas/README.md';
 
-const VALID = ['D-01', 'D-02', 'D-03', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11', 'D-12'];
+const VALID = ['D-01', 'D-02', 'D-03', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11', 'D-12', 'D-14'];
 const VOID = ['D-04', 'D-05', 'D-06', 'D-13'];
 const COLUMNS = ['編號', '分類', '標題', '狀態', '來源檔', '依據'];
 
@@ -43,7 +43,7 @@ test('說明檔有規則、目錄、更新紀錄與發佈步驟', () => {
   for (const h of ['## 規則', '## 目錄', '## 更新紀錄', '## 發佈步驟']) assert.ok(t.includes(`\n${h}\n`), h);
 });
 
-test('目錄有九張有效的圖，作廢編號不在目錄', () => {
+test('目錄有十張有效的圖，作廢編號不在目錄', () => {
   const ids = catalogRows().map((r) => r['編號']);
   assert.deepEqual([...ids].sort(), [...VALID].sort());
 });
@@ -58,10 +58,20 @@ test('目錄每一列的編號、分類、標題、狀態與依據都不是空�
 test('來源檔的位置已填的列，來源檔與匯出檔都存在', () => {
   const rows = catalogRows();
   const filled = rows.filter((r) => /`[^`]+`/.test(r['來源檔']));
-  assert.deepEqual(filled.map((r) => r['編號']).sort(), ['D-01', 'D-02', 'D-03', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11', 'D-12']);
+  assert.deepEqual(filled.map((r) => r['編號']).sort(), ['D-01', 'D-02', 'D-03', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11', 'D-12', 'D-14']);
   for (const r of filled) {
     const base = r['來源檔'].match(/`([^`]+)`/)[1];
     for (const ext of ['html', 'svg', 'png']) assert.ok(exists(`${base}.${ext}`), `${r['編號']} 缺 ${base}.${ext}`);
+  }
+});
+
+test('目錄的每個編號，頁面都有目錄連結、圖區塊與圖片三處', () => {
+  const page = read('docs/design-atlas/index.html');
+  for (const r of catalogRows()) {
+    const id = r['編號'].toLowerCase();
+    assert.ok(page.includes(`href="#${id}"`), `${r['編號']} 缺目錄連結`);
+    assert.ok(page.includes(`id="${id}"`), `${r['編號']} 缺圖區塊`);
+    assert.ok(page.includes(`img/${id}.png`), `${r['編號']} 缺圖片`);
   }
 });
 
