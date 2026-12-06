@@ -1,0 +1,235 @@
+// S2-02：高層設計圖比它依據的決定舊（#678，規格 #658「第二段：高層設計圖」）。
+// 圖冊目錄每一列比兩個時間：圖的來源檔最後一次提交，與「依據」最後一次變更。
+// 「依據」是票時取最後一則定案留言的時間，是決策紀錄（ADR-nnnn）時取那個檔最後一次提交的時間。
+// 圖比依據舊時，更新紀錄必須有一筆「這次不需要換」：寫出圖的編號、依據與理由，而且比依據的變更新，理由還要顯示在頁面上。
+// 另查兩件事：頁面的編號與張數和目錄一致（讀 index.html 比對）；結束回合時，圖冊資料夾最後一次提交之後必須有發佈紀錄。
+// 不依賴 Claude Code。檢查是 { id, evaluate }，交給 runCheck。時間與檔案的讀取可注入，測試不連線。
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ATLAS_README, ghFetchComments, isDecisionComment, parseAtlasDirectory, repoRoot } from './atlas-checks.mjs';
+import { checkStatus } from './check-lib.mjs';
+import { classifyPath, collectPaths, defaultRepoRoots, fixedLocationIndex, toRepoRelative } from './diagram-source-checks.mjs';
+import { capMessage } from './lib.mjs';
+
+export const CHECK_ID = 'S2-02';
+export const NO_CHANGE = '這次不需要換';
+export const ATLAS_DIR = 'docs/design-atlas';
+export const ATLAS_PAGE = 'docs/design-atlas/index.html';
+const GIT_TIMEOUT_MS = 4000;
+const REASON_MIN = 4;
+
+const git = (root, args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', timeout: GIT_TIMEOUT_MS, killSignal: 'SIGKILL' });
+
+/** 路徑最後一次提交的時間（毫秒）。沒有提交過時回傳 null。 */
+export function gitCommitMs(root, paths) {
+  const r = git(root, ['log', '-1', '--format=%ct', '--', ...paths]);
+  if (r.error || r.status !== 0) throw new Error('git log 失敗');
+  const s = r.stdout.trim();
+  return s ? Number(s) * 1000 : null;
+}
+
+/** 解析目錄，每一列多帶依據的決策紀錄編號（ADR-0009 這種寫法）。 */
+export function atlasRows(text) {
+  const byId = new Map(parseAtlasDirectory(text).map((r) => [r.id, r]));
+  const lines = String(text).split('\n');
+  const start = lines.findIndex((l) => /^##\s*目錄\s*$/.test(l));
+  const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+  const out = [];
+  let basisCol = -1;
+  for (let i = start + 1; start >= 0 && i < lines.length; i += 1) {
+    if (/^##\s/.test(lines[i])) break;
+    if (!lines[i].trim().startsWith('|')) continue;
+    const c = cells(lines[i]);
+    if (basisCol < 0) {
+      basisCol = c.indexOf('依據');
+      continue;
+    }
+    const row = byId.get(c[0]);
+    if (!row) continue;
+    const adrs = [...new Set([...(c[basisCol] ?? '').matchAll(/ADR-?0*(\d+)/gi)].map((m) => Number(m[1])))];
+    out.push({ ...row, adrs });
+  }
+  return out;
+}
+
+const BULLET = /^\s*[-*]\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?\s*[:：]\s*(.*)$/;
+
+/** 解析更新紀錄。回傳 [{ ms, text }]。只有日期時，當天算到 23:59:59（台北時間）。 */
+export function parseUpdateLog(text) {
+  const lines = String(text).split('\n');
+  const start = lines.findIndex((l) => /^##\s*更新紀錄\s*$/.test(l));
+  const out = [];
+  for (let i = start + 1; start >= 0 && i < lines.length; i += 1) {
+    if (/^##\s/.test(lines[i])) break;
+    const m = lines[i].match(BULLET);
+    if (!m) continue;
+    const ms = Date.parse(m[2] ? `${m[1]}T${m[2]}:00+08:00` : `${m[1]}T23:59:59.999+08:00`);
+    if (Number.isFinite(ms)) out.push({ ms, text: m[3] });
+  }
+  return out;
+}
+
+const flat = (s) => String(s).replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[`*\s]/g, '');
+const itemLabel = (i) => (i.kind === 'ticket' ? `#${i.n}` : `ADR-${String(i.n).padStart(4, '0')}`);
+const mentions = (text, i) => (i.kind === 'ticket' ? new RegExp(`#${i.n}(?!\\d)`).test(text) : new RegExp(`ADR-?0*${i.n}(?!\\d)`, 'i').test(text));
+const hasId = (text, id) => new RegExp(`(?<![\\w-])${id.replace(/-/g, '\\-')}(?!\\d)`).test(text);
+
+/** 一筆「這次不需要換」的理由。沒有寫理由時回傳 null。 */
+export function exemptionReason(entryText) {
+  const at = entryText.indexOf(NO_CHANGE);
+  if (at < 0) return null;
+  const rest = entryText.slice(at + NO_CHANGE.length).replace(/^[\s:：，,、。；;]+/, '');
+  const reason = rest.split('。')[0].trim();
+  return reason.replace(/[\s`*]/g, '').length >= REASON_MIN ? reason : null;
+}
+
+/**
+ * 判斷。回傳問題清單 [{ reason, text }]，空陣列代表通過。
+ * deps：diagramTime(source)、ticketTime(n)、adrTime(n)，回傳毫秒或 null，可以是 async。
+ */
+export async function judgeFreshness({ readme, page, deps }) {
+  const rows = atlasRows(readme);
+  const log = parseUpdateLog(readme);
+  const problems = [];
+  const reasonsOnPage = [];
+  const checked = await Promise.all(
+    rows.map(async (row) => {
+      const dt = row.source ? await deps.diagramTime(row.source) : null;
+      const items = [...row.basis.map((n) => ({ kind: 'ticket', n })), ...row.adrs.map((n) => ({ kind: 'adr', n }))];
+      const times = await Promise.all(items.map(async (i) => ({ ...i, t: i.kind === 'ticket' ? await deps.ticketTime(i.n) : await deps.adrTime(i.n) })));
+      return { row, dt, times: times.filter((x) => Number.isFinite(x.t)) };
+    }),
+  );
+  for (const { row, dt, times } of checked) {
+    if (dt === null || times.length === 0) continue;
+    const latest = times.reduce((a, b) => (b.t > a.t ? b : a));
+    if (dt >= latest.t) continue;
+    const label = itemLabel(latest);
+    const entry = log.find((e) => e.ms > latest.t && hasId(e.text, row.id) && mentions(e.text, latest) && exemptionReason(e.text));
+    const when = new Date(latest.t).toISOString().slice(0, 10);
+    if (!entry) {
+      problems.push({
+        reason: 'stale-no-exemption',
+        text: `${row.id} 比依據 ${label} 舊（${label} 在 ${when} 有新的變更）。補法：換圖並重新發佈；不需要換時，在 docs/design-atlas/README.md 的更新紀錄加一筆，寫出「${row.id}」「${label}」「${NO_CHANGE}」與理由，日期不早於 ${when}，同一個理由也寫進 index.html。`,
+      });
+    } else reasonsOnPage.push({ row, label, reason: exemptionReason(entry.text) });
+  }
+  const pageText = flat(page);
+  for (const { row, label, reason } of reasonsOnPage) {
+    if (!pageText.includes(flat(reason))) {
+      problems.push({ reason: 'exemption-not-on-page', text: `${row.id} 的「${NO_CHANGE}」理由（依據 ${label}）沒有顯示在 index.html 上。補法：把這句理由寫進頁面，使用者才看得到並能退回：${reason}` });
+    }
+  }
+  const missing = rows.filter((r) => !hasId(page, r.id)).map((r) => r.id);
+  if (missing.length > 0) problems.push({ reason: 'page-missing-ids', text: `index.html 沒有這幾個編號：${missing.join('、')}。補法：頁面的來源檔必須含目錄的每個編號。` });
+  const counts = [...String(page).matchAll(/（(\d+)\s*張）/g)].map((m) => Number(m[1]));
+  const sum = counts.reduce((a, b) => a + b, 0);
+  if (counts.length === 0) problems.push({ reason: 'page-count-missing', text: `index.html 沒有寫張數（例如「（3 張）」）。補法：每一類寫出張數，總和必須等於目錄的列數 ${rows.length}。` });
+  else if (sum !== rows.length) problems.push({ reason: 'page-count-mismatch', text: `index.html 寫的張數合計 ${sum}，目錄有 ${rows.length} 列。補法：改頁面的張數，或補齊目錄與頁面不一致的列。` });
+  return problems;
+}
+
+/** 結束回合時的發佈檢查。folderMs：圖冊資料夾最後一次提交。publishMs：這個對話最近一次發佈頁面。sessionMs：這個對話第一筆紀錄。 */
+export function judgePublish({ folderMs, publishMs, sessionMs }) {
+  if (folderMs === null || folderMs === undefined) return null;
+  // 這個對話沒有任何紀錄時，不知道它是什麼時候開始的，不查（圖冊的提交可能是別的對話做的）
+  if (!Number.isFinite(sessionMs) || folderMs < sessionMs) return null;
+  if (Number.isFinite(publishMs) && publishMs >= folderMs) return null;
+  return {
+    reason: 'not-published-after-commit',
+    text: `圖冊資料夾（${ATLAS_DIR}）在 ${new Date(folderMs).toISOString()} 有新的提交，之後這個對話沒有發佈圖冊的頁面。補法：照 docs/design-atlas/README.md 的發佈步驟重新發佈，再結束回合。`,
+  };
+}
+
+/** 預設的讀取與查詢。 */
+export function defaultFreshDeps({ fetchComments = ghFetchComments } = {}) {
+  const roots = new Map();
+  const rootOf = (cwd) => (roots.has(cwd) ? roots.get(cwd) : roots.set(cwd, repoRoot(cwd)).get(cwd));
+  return {
+    readReadme: ({ cwd }) => fs.readFileSync(path.join(rootOf(cwd), ATLAS_README), 'utf8'),
+    readPage: ({ cwd }) => fs.readFileSync(path.join(rootOf(cwd), ATLAS_PAGE), 'utf8'),
+    diagramTime: ({ cwd }, source) => gitCommitMs(rootOf(cwd), ['html', 'svg', 'png'].map((e) => `${source}.${e}`)),
+    adrTime: ({ cwd }, n) => gitCommitMs(rootOf(cwd), [`docs/adr/${String(n).padStart(4, '0')}-*`]),
+    ticketTime: async ({ cwd }, n) => {
+      const times = (await fetchComments(n, { cwd })).filter(isDecisionComment).map((c) => Date.parse(c.createdAt)).filter(Number.isFinite);
+      return times.length ? Math.max(...times) : null;
+    },
+    folderTime: ({ cwd }) => gitCommitMs(rootOf(cwd), [ATLAS_DIR]),
+  };
+}
+
+const sha = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+/** 這次工具呼叫是不是在發佈設計圖冊的頁面（路徑是頁面，或內容和頁面完全相同的複本）。 */
+export function publishesAtlasPage(event, { roots, cwd = event?.cwd || process.cwd() } = {}) {
+  const all = collectPaths(event?.tool_input);
+  if (all.length === 0) return false;
+  const rs = roots ?? defaultRepoRoots(cwd);
+  let index = null;
+  for (const file of all) {
+    if (!/\.html?$/i.test(file)) continue;
+    const rel = toRepoRelative(file, rs, cwd);
+    let c = rel === null ? { kind: 'outside' } : classifyPath(rel);
+    if (c.kind === 'outside') {
+      try {
+        const original = (index ??= fixedLocationIndex(rs)).get(sha(path.resolve(cwd, file)));
+        if (original) c = classifyPath(original);
+      } catch {
+        // 讀不到就不算
+      }
+    }
+    if (c.kind === 'atlas-page') return true;
+  }
+  return false;
+}
+
+/**
+ * 查一次。phase 是 'publish'（發佈頁面之前）或 'stop'（結束回合，另查發佈紀錄）。
+ * records 是這個對話的紀錄（含活動 atlas-publish）。回傳 null（通過）或 { reason, message }。
+ */
+export async function evaluateFreshness({ cwd, phase, records = [], deps, head }) {
+  const at = (f) => (...a) => deps[f]({ cwd }, ...a);
+  const readme = await deps.readReadme({ cwd });
+  const page = await deps.readPage({ cwd });
+  const problems = await judgeFreshness({ readme, page, deps: { diagramTime: at('diagramTime'), ticketTime: at('ticketTime'), adrTime: at('adrTime') } });
+  if (phase === 'stop') {
+    const pubs = records.filter((r) => r?.type === 'activity' && r.kind === 'atlas-publish').map((r) => Date.parse(r.ts));
+    const p = judgePublish({ folderMs: await deps.folderTime({ cwd }), publishMs: pubs.length ? Math.max(...pubs) : null, sessionMs: Date.parse(records[0]?.ts) });
+    if (p) problems.push(p);
+  }
+  if (problems.length === 0) return null;
+  return { reason: problems[0].reason, message: capMessage([head, ...problems.map((p) => `- ${p.text}`)]) };
+}
+
+/** 建 S2-02。deps 給測試注入。 */
+export function createAtlasFreshCheck({ deps = defaultFreshDeps() } = {}) {
+  const memo = new Map();
+  const s202 = {
+    id: CHECK_ID,
+    evaluate: async (event, ctx) => {
+      const stop = event?.hook_event_name === 'Stop';
+      if (stop && (event.agent_id || event.turn_end === false)) return { violation: false, reason: 'not-applicable' };
+      if (!stop && !publishesAtlasPage(event)) return { violation: false, reason: 'not-applicable' };
+      // 狀態是 block 時，結束回合的部分由 S1-06 的「高層設計圖」列查，這裡不重複擋
+      if (stop && checkStatus(ctx?.map, CHECK_ID) === 'block') return { violation: false, reason: 'covered-by-s1-06' };
+      const cwd = event.cwd || process.cwd();
+      const phase = stop ? 'stop' : 'publish';
+      const head = stop ? '結束回合被擋下（S2-02，高層設計圖比依據舊）：' : '發佈被擋下（S2-02，高層設計圖比依據舊）：';
+      const v = await evaluateFreshness({ cwd, phase, records: ctx?.records?.() ?? [], deps: memoDeps(deps, memo), head });
+      return v ? { violation: true, ...v } : { violation: false, reason: 'atlas-fresh' };
+    },
+  };
+  return { s202 };
+}
+
+// 同一組檢查內，同一張票與同一個路徑只查一次。試跑會對同一個 repo 狀態判斷上萬次。
+function memoDeps(deps, memo) {
+  const once = (name) => (ctx, ...a) => {
+    const key = `${name}|${ctx.cwd}|${a.join(',')}`;
+    if (!memo.has(key)) memo.set(key, Promise.resolve().then(() => deps[name](ctx, ...a)));
+    return memo.get(key);
+  };
+  return { ...deps, readReadme: once('readReadme'), readPage: once('readPage'), diagramTime: once('diagramTime'), adrTime: once('adrTime'), ticketTime: once('ticketTime'), folderTime: once('folderTime') };
+}

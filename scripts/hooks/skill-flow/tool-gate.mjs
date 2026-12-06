@@ -9,6 +9,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runCheck } from './check-lib.mjs';
+import { createAtlasFreshCheck } from './atlas-fresh-checks.mjs';
 import { createDiagramSourceCheck } from './diagram-source-checks.mjs';
 import { defaultLogDir, loadMap, logError, readStdinJson } from './lib.mjs';
 import { createQuestionChecks } from './ticket-text-checks.mjs';
@@ -53,6 +54,14 @@ export async function main(env = process.env) {
     if (findOutputTool(map, event.tool_name)?.checks?.includes(DIAGRAM_CHECK_ID)) {
       const r = await runCheck(createDiagramSourceCheck(), event, map, { env });
       if (r.action === 'block' && !consumeSkipFlow(defaultLogDir(env), event, 'tool-gate', { reason: r.reason, check: DIAGRAM_CHECK_ID })) {
+        process.stderr.write(`${r.message}\n`);
+        return 2;
+      }
+    }
+    // 發佈設計圖冊的頁面之前，另查高層設計圖比依據舊（#678，S2-02）。
+    if (findOutputTool(map, event.tool_name)?.checks?.includes('S2-02')) {
+      const r = await runCheck(createAtlasFreshCheck().s202, event, map, { env });
+      if (r.action === 'block' && !consumeSkipFlow(defaultLogDir(env), event, 'tool-gate', { reason: r.reason, check: 'S2-02' })) {
         process.stderr.write(`${r.message}\n`);
         return 2;
       }
