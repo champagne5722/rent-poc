@@ -11,7 +11,7 @@ const root = path.resolve(here, '../../..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const README = 'scripts/hooks/skill-flow/README.md';
 const MAP = 'scripts/hooks/skill-flow/skill-map.json';
-const TERMS = ['主控', '工作對話', '子代理', '工人', '對照表', '產出物', '閘門', '完成檢查表', '驗收者', '評估題', '載入紀錄'];
+const TERMS = ['主控', '工作對話', '子代理', '工人', '對照表', '產出物', '閘門', '完成檢查表', '驗收者', '評估題', '載入紀錄', '旗標', '需求的決定', '技術的確認'];
 
 const agents = read('AGENTS.md');
 const readme = read(README);
@@ -27,7 +27,7 @@ test('AGENTS.md 寫明派工、載入、警告轉述與總開關規則', () => {
   for (const s of ['SKILL.md 位置', '必須先讀', '[skill-flow 警告]', 'enforce']) assert.ok(agents.includes(s), s);
 });
 
-test('說明文件寫出十一個詞的定義，GLOSSARY.md 不含這些定義', () => {
+test('說明文件寫出十四個詞的定義，GLOSSARY.md 不含這些定義', () => {
   const rows = readme.split('\n').filter((l) => l.startsWith('| '));
   for (const t of TERMS) assert.ok(rows.some((l) => l.startsWith(`| ${t} |`)), t);
   const glossary = read('GLOSSARY.md');
@@ -63,10 +63,11 @@ test('主控規則：每個對話從地圖與票讀起，不再要求讀寫跨�
   assert.ok(!/接手時/.test(section), '規則一節不再有接手那一條');
 });
 
-test('主控規則：handoff 只能由使用者下指令啟動（#629）', () => {
+test('主控規則：handoff 只在主對話執行，主控得啟動，用途限四種情況（#629、#702）', () => {
   const rule = controllerRule(/`handoff`/);
   assert.ok(rule, '主控規則缺少 handoff 那一條');
-  assert.ok(rule.includes('只能由使用者下指令啟動'));
+  assert.ok(rule.includes('只在主對話執行，主控得啟動，用途限四種情況'));
+  assert.ok(!rule.includes('使用者下指令啟動'));
   assert.ok(sentences(rule) <= 2, '不超過兩句');
 });
 
@@ -86,16 +87,30 @@ test('說明文件用詞：不用禁止詞，不含家目錄路徑與 emoji', ()
   assert.ok(!/\p{Extended_Pictographic}/u.test(readme));
 });
 
-test('流程的說明：模型的分工表與規格實作分開對話，附原話與票號（#652）', () => {
+test('流程的說明：模型的分工表與規格實作分開對話，附原話與票號（#652、#691）', () => {
   const wf = read('docs/agents/workflow.md');
-  for (const row of ['| 使用者直接對話的主控 | Fable |', '| 稽核：決定查核、程式審查的子代理、驗收者 | Opus |', '| 實作票的工人 | Sonnet |', '| 盤點與查資料 | Sonnet |']) {
+  for (const row of ['| 使用者直接對話的主控 | Fable 或 Opus，由使用者開對話時選 |', '| 稽核：決定查核、程式審查的子代理、驗收者 | Opus |', '| 實作票的工人 | Sonnet |', '| 盤點與查資料 | Sonnet |']) {
     assert.ok(wf.includes(row), row);
   }
   assert.ok(wf.includes('規格與拆票在同一個對話'));
-  assert.ok(wf.includes('實作另開一個新對話，由使用者下指令啟動'));
+  assert.ok(!wf.includes('實作另開一個新對話，由使用者下指令啟動'), '#698 第 11 條取代 #652 的規則二');
+  assert.ok(wf.includes('如果 context 還沒接近 15 萬 token，主控在同一個對話接著用 `implement-spec` 派工人實作'));
+  assert.ok(wf.includes('如果 context 接近 15 萬 token，主控在階段的邊界停下，並寫出一行指令'));
   assert.ok(wf.includes('Fable 留給最複雜只有他可以處理的工作'));
   assert.ok(wf.includes('我在開新對話來實作'));
   assert.equal(wf.split('依據是 #652').length - 1, 2);
+  assert.ok(wf.includes('#691'));
+  assert.ok(wf.includes('取代 #652 原話中「只有我直接與你對話的用 fable」這一段'));
+  assert.ok(wf.includes('使用者覺得工作複雜時用 Fable 開主控，其餘用 Opus。實作的對話用 Opus 開主控'));
+  for (const quote of [
+    'A 看起來比較合適，也就是說我的主控可能會用 fable / opus 來開啟。當我覺得比較複雜時，就用 Fable ，相反就用 opus',
+    '實作的主控我會用 opus 開',
+    '我主要是要解決 Fable 的用量問題',
+  ]) {
+    assert.ok(wf.includes(quote), quote);
+  }
+  // 依據 #691 的 Out of Scope：同一個對話中途換模型的做法不寫進流程的說明。
+  assert.ok(!wf.includes('中途換模型'));
 });
 
 test('派工範本：稽核類指定 Opus，實作與盤點指定 Sonnet（#652）', () => {

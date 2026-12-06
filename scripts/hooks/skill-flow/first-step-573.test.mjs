@@ -15,8 +15,15 @@ const root = path.resolve(here, '../../..');
 const readme = fs.readFileSync(path.join(here, 'README.md'), 'utf8');
 const map = JSON.parse(fs.readFileSync(path.join(here, 'skill-map.json'), 'utf8'));
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), `skill-flow-${n}-`));
+// 開場檢查會讀家目錄的外掛旗標（#704）。預設用沒有旗標名單的對照表複本，測試不受開發機的外掛狀態影響。
+const noFlagMap = path.join(tmp('map-default'), 'map.json');
+fs.writeFileSync(noFlagMap, JSON.stringify({ ...map, flagSkills: [] }));
 const runHook = (script, event, env) =>
-  spawnSync('node', [path.join(here, script)], { input: typeof event === 'string' ? event : JSON.stringify(event), encoding: 'utf8', env: { ...process.env, SKILL_FLOW_NO_PROGRESS: '1', ...env } });
+  spawnSync('node', [path.join(here, script)], {
+    input: typeof event === 'string' ? event : JSON.stringify(event),
+    encoding: 'utf8',
+    env: { ...process.env, SKILL_FLOW_NO_PROGRESS: '1', ...(script === 'session-start-check.mjs' ? { SKILL_FLOW_MAP: noFlagMap } : {}), ...env },
+  });
 const submit = (prompt, extra = {}) => ({ session_id: 's573', hook_event_name: 'UserPromptSubmit', prompt, ...extra });
 const ctxOf = (r) => (r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : '');
 // 不依賴這台電腦裝了哪些外掛：給開場檢查一份沒有 skill 的對照表，位置檢查不會有警告（CI 沒有外掛）。

@@ -43,7 +43,7 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 ### 流程的說明
 
-不確定使用者下一步要下什麼指令、畫圖要不要問、提問怎麼寫，或要查 Linear 舊票與舊對話紀錄時，讀 `docs/agents/workflow.md`。
+不確定誰啟動哪個 skill、主控何時停下、使用者得下什麼指令、畫圖要不要問、提問怎麼寫，或要查 Linear 舊票與舊對話紀錄時，讀 `docs/agents/workflow.md`。
 
 ### UI/UX skills
 

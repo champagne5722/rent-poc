@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extractActivity, extractProofActivities } from './activity.mjs';
 import { digestPayload, recordWrite, sheetPayloadOf } from './progress-sheet.mjs';
-import { extractMattRead, mattSkillFiles, recordMattRead, wrapperNames } from './matt-files.mjs';
+import { extractMattRead, mattSkillFiles, recordMattRead } from './matt-files.mjs';
 import { appendRecord, baseRecord, defaultLogDir, extractLoad, loadLogPath, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 
 export async function main(env = process.env) {
@@ -37,7 +37,7 @@ export async function main(env = process.env) {
     const load = extractLoad(event, map, { home });
     if (load) appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('load', event), ...load });
     // R-01（#670）：讀 Matt 的任何 .md 檔，或載入外掛的 skill，都記一筆，含這次是不是全文。
-    const matt = extractMattRead(event, { wrapperNames: wrapperNames(map), files: event.tool_name === 'Skill' ? mattSkillFiles(home) : new Map() });
+    const matt = extractMattRead(event, { files: event.tool_name === 'Skill' ? mattSkillFiles(home) : new Map() });
     if (matt) recordMattRead(logDir, event, matt);
   } catch (e) {
     logError(env, 'load-recorder', event, e);

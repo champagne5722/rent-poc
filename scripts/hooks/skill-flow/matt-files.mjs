@@ -24,9 +24,6 @@ export function mattFileKey(filePath) {
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
-/** 對照表裡有包裝 skill 的名稱。 */
-export const wrapperNames = (map) => (map?.skills ?? []).filter((e) => e.wrapperMd).map((e) => e.name);
-
 /** 找出外掛裡每個 skill 的 .md 檔。回傳 Map：skill 名稱到檔名的集合。外掛不存在時是空的 Map。 */
 export function mattSkillFiles(home = os.homedir()) {
   const out = new Map();
@@ -78,9 +75,8 @@ export function mentionedMattFiles(text, files) {
 /**
  * 從 PostToolUse 事件取出「讀了 Matt 的檔」的紀錄欄位。
  * 兩種操作算讀了：Read 任何 Matt 的 .md 檔，或用 Skill 工具載入外掛的 skill。
- * `wrapperNames` 是有包裝 skill 的名稱（Skill 工具載入的是專案的包裝檔，不是 Matt 的原檔）。
  */
-export function extractMattRead(event, { wrapperNames = [], files = new Map() } = {}) {
+export function extractMattRead(event, { files = new Map() } = {}) {
   const tool = event?.tool_name;
   const input = event?.tool_input ?? {};
   if (tool === 'Read') {
@@ -89,7 +85,6 @@ export function extractMattRead(event, { wrapperNames = [], files = new Map() } 
   }
   if (tool === 'Skill' && typeof input.skill === 'string') {
     const [prefix, name] = input.skill.includes(':') ? [input.skill.split(':')[0], input.skill.split(':').pop()] : [null, input.skill];
-    if (wrapperNames.includes(name)) return null;
     if (prefix === 'mattpocock-skills' || (prefix === null && files.has(name))) return { key: `${name}/SKILL.md`, via: 'skill-tool', path: null, full: true };
   }
   return null;

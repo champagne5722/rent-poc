@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { extractActivity, extractProofActivities } from './activity.mjs';
 import { runCheck } from './check-lib.mjs';
 import { appendRecord, baseRecord, extractLoad, extractSlashLoad, loadLogPath, loadMap } from './lib.mjs';
-import { extractMattRead, extractMattSlash, mattSkillFiles, recordMattRead, wrapperNames } from './matt-files.mjs';
+import { extractMattRead, extractMattSlash, mattSkillFiles, recordMattRead } from './matt-files.mjs';
 import { isRelayedMessage } from './skip-flow.mjs';
 import { isAnswerPrompt } from './answer-checks.mjs';
 import { recordQuestionAsked } from './stop-lib.mjs';
@@ -159,7 +159,7 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
           const load = event.hook_event_name === 'UserPromptSubmit' ? (isRelayedMessage(event.prompt) ? null : extractSlashLoad(event.prompt, trialMap)) : extractLoad(event, trialMap);
           if (load) appendRecord(loadLogPath(logDir, session), { ...baseRecord('load', event), ...load });
           // R-01（#670）：讀 Matt 的檔與斜線啟動，也照正式的 hook 記一筆 matt-read。
-          const matt = event.hook_event_name === 'UserPromptSubmit' ? (isRelayedMessage(event.prompt) ? null : extractMattSlash(event.prompt, mattFiles())) : extractMattRead(event, { wrapperNames: wrapperNames(trialMap), files: event.tool_name === 'Skill' ? mattFiles() : new Map() });
+          const matt = event.hook_event_name === 'UserPromptSubmit' ? (isRelayedMessage(event.prompt) ? null : extractMattSlash(event.prompt, mattFiles())) : extractMattRead(event, { files: event.tool_name === 'Skill' ? mattFiles() : new Map() });
           if (matt) recordMattRead(logDir, event, matt);
         }
       }
