@@ -37,7 +37,7 @@ const prEnv = { EVENT_NAME: 'pull_request', REPO: repo, PR_NUMBER: '7', PR_DRAFT
 const filesApi = (...names) => async () => names.map((filename) => ({ filename }));
 const flags = (r) => [r.static, r.test, r.image];
 
-test('情況 1：draft 的 PR 略過 static 與 test', () => {
+test('情況 1：draft 的 PR 略過 static、test 與 image', () => {
   const r = decidePullRequest({ draft: true, paths: ['src/a.ts'] });
   assert.deepEqual([r.static, r.test, r.image, r.reuse], [false, false, false, false]);
 });
@@ -48,13 +48,13 @@ test('情況 2：只改文件的 PR 略過 test，static 照跑', async () => {
   assert.deepEqual([r.static, r.test, r.reuse], [true, false, false]);
 });
 
-test('情況 2：從 src 改名成 docs 下的檔仍然算程式碼改動', async () => {
+test('情況 4：從 src 改名成 docs 下的檔仍然算後台程式改動', async () => {
   const api = async () => [{ filename: 'docs/a.md', previous_filename: 'src/a.ts' }];
   const r = await plan({ env: prEnv, api });
   assert.deepEqual([r.static, r.test], [true, true]);
 });
 
-test('情況 3：有程式碼改動的 ready PR 跑全部', async () => {
+test('情況 4：有後台程式改動的 ready PR 跑全部', async () => {
   const api = async () => [{ filename: 'docs/a.md' }, { filename: 'src/a.ts' }];
   const r = await plan({ env: prEnv, api });
   assert.deepEqual([r.static, r.test, r.reuse], [true, true, false]);
@@ -83,7 +83,7 @@ test('依據：真的跑過測試的 run 才算，draft 與只改文件的 run �
   assert.equal(judgeRunJobs(tested.map((j) => (j.name === 'static' ? job('static', 'failure') : j))), null);
 });
 
-test('情況 4：推 dev 的合併 commit，第二個 parent 的 tree 相同而且測試過：略過', async () => {
+test('情況 5：推 dev 的合併 commit，第二個 parent 的 tree 相同而且測試過：略過', async () => {
   const api = fakeApi({
     commits: { M: { tree: 'T', parents: ['D', 'H'] }, D: { tree: 'T0' }, H: { tree: 'T' } },
     runs: { H: [{ id: 1, jobs: tested }] },
@@ -93,7 +93,7 @@ test('情況 4：推 dev 的合併 commit，第二個 parent 的 tree 相同而�
   assert.match(r.reason, /parent H/);
 });
 
-test('情況 4：同一個 commit 推 demo，依據是推 dev 那次略過測試的 run（鏈條）', async () => {
+test('情況 5：同一個 commit 推 demo，依據是推 dev 那次略過測試的 run（鏈條）', async () => {
   const api = fakeApi({
     commits: { M: { tree: 'T', parents: ['D', 'H'] }, D: { tree: 'T0' }, H: { tree: 'T' } },
     runs: { M: [{ id: 2, jobs: reused }], H: [{ id: 1, jobs: tested }] },
@@ -103,7 +103,7 @@ test('情況 4：同一個 commit 推 demo，依據是推 dev 那次略過測試
   assert.match(r.reason, /同一個 commit/);
 });
 
-test('情況 4：parent 的 tree 不同（有人直接推 dev）：跑全部', async () => {
+test('情況 5：parent 的 tree 不同（有人直接推 dev）：跑全部', async () => {
   const api = fakeApi({
     commits: { M: { tree: 'T', parents: ['D'] }, D: { tree: 'T0' } },
     runs: { D: [{ id: 1, jobs: tested }] },
@@ -112,7 +112,7 @@ test('情況 4：parent 的 tree 不同（有人直接推 dev）：跑全部', a
   assert.deepEqual([r.static, r.test, r.reuse], [true, true, false]);
 });
 
-test('情況 4：tree 相同但 parent 的 run 是 draft 或只改文件：跑全部', async () => {
+test('情況 5：tree 相同但 parent 的 run 是 draft 或只改文件：跑全部', async () => {
   const api = fakeApi({
     commits: { M: { tree: 'T', parents: ['D', 'H'] }, D: { tree: 'T0' }, H: { tree: 'T' } },
     runs: { H: [{ id: 1, jobs: skippedDraft }, { id: 2, jobs: docsOnly }] },
@@ -121,7 +121,7 @@ test('情況 4：tree 相同但 parent 的 run 是 draft 或只改文件：跑�
   assert.deepEqual([r.static, r.test, r.reuse], [true, true, false]);
 });
 
-test('情況 4：依據的 run 就是目前這次 run 或來自別的 repo：不算', async () => {
+test('情況 5：依據的 run 就是目前這次 run 或來自別的 repo：不算', async () => {
   const api = fakeApi({
     commits: { M: { tree: 'T', parents: [] } },
     runs: { M: [{ id: 3, jobs: tested }, { id: 4, jobs: tested, repo: 'x/fork' }] },
@@ -129,7 +129,7 @@ test('情況 4：依據的 run 就是目前這次 run 或來自別的 repo：不
   assert.equal(await findEvidence({ repo, sha: 'M', runId: 3, api }), null);
 });
 
-test('情況 4：查詢失敗：跑全部', async () => {
+test('情況 5：查詢失敗：跑全部', async () => {
   const r = await plan({ env: pushEnv('M'), api: async () => { throw new Error('rate limit'); } });
   assert.deepEqual([r.static, r.test, r.reuse], [true, true, false]);
 });
@@ -147,7 +147,7 @@ test('deploy 的條件有 always()，並明確要求 check 與 image 是 success
   }
 });
 
-// ---- issue 714：三類分類 ----
+// ---- #714：三類分類 ----
 
 test('分類：每一類各一個代表路徑', () => {
   assert.equal(classifyPath('src/lib/a.ts').category, CODE);
@@ -257,16 +257,16 @@ test('推 dev、推 demo、手動重跑：image 一律是 true（沿用與跑全
 
 // ---- 推 dev 的第二條沿用規則：合併內容只有工作習慣環境或文件，沿用第一個 parent 的依據 ----
 
-// compare API 的假回應：files 依 page 切成每頁 100 筆
+// compare API 的假回應：files 只在第 1 頁，最多 300 個
 function mergeApi({ files, compareError, parentRuns = [{ id: 1, jobs: tested }], parents = ['P', 'Q'] }) {
   const base = fakeApi({ commits: { M: { tree: 'T', parents }, P: { tree: 'TP' }, Q: { tree: 'TQ' } }, runs: { P: parentRuns } });
   return async (path) => {
-    const m = path.match(/compare\/(\w+)\.\.\.(\w+)\?per_page=100&page=(\d+)/);
+    const m = path.match(/compare\/(\w+)\.\.\.(\w+)$/);
     if (!m) return base(path);
     if (compareError) throw new Error('compare 500');
     assert.equal(m[1], 'P', '必須取第一個 parent');
-    const page = Number(m[3]);
-    return { files: files.slice((page - 1) * 100, page * 100).map((filename) => ({ filename })) };
+    // 真實的比較 API 只在第 1 頁列出檔，最多 300 個，不分頁
+    return { files: files.slice(0, 300).map((filename) => ({ filename })) };
   };
 }
 const devPush = { ...pushEnv('M'), REF_NAME: 'dev' };
@@ -300,6 +300,8 @@ test('推 dev：檔案清單被截斷（300 個檔）：跑全部', async () => 
   assert.deepEqual([r.static, r.test, r.image, r.reuse], [true, true, true, false]);
   const fewer = await plan({ env: devPush, api: mergeApi({ files: files.slice(0, 250) }) });
   assert.equal(fewer.reuse, true, '不到 300 個檔時清單是完整的');
+  const exact = await plan({ env: devPush, api: mergeApi({ files: files.slice(0, 300).map((f) => f.replace('docs/', '.claude/')) }) });
+  assert.deepEqual([exact.static, exact.test, exact.image, exact.reuse], [true, true, true, false], '剛好 300 個工作習慣環境的檔也跑全部');
 });
 
 test('推 dev：比較 API 失敗：跑全部', async () => {

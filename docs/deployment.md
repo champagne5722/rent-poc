@@ -75,13 +75,13 @@ demo 得先切換，條件是不放真實個資。開放給真實使用者或 pi
 
 如果沒有設定 `GCP_PROJECT_ID`，`deploy` 會略過，`demo` 不會失敗。
 
-### 依改動類別略過測試與映像（issue 713、714）
+### 依改動類別略過測試與映像（#713、#714）
 
 `plan` 把改到的檔分成三類。一個 PR 的類別取所有路徑中最高的一類，順序是後台程式、工作習慣環境、文件。
 
 | 類別 | 內容 |
 |---|---|
-| 後台程式 | 會改變後台行為、vitest 結果或映像內容的檔。兩份清單都沒登記的路徑一律算後台程式，所以新增目錄時忘了登記只會多跑，不會漏跑 |
+| 後台程式 | 會改變後台行為、vitest 結果或映像內容的檔。工作習慣環境與文件的規則都沒登記的路徑一律算後台程式，所以新增目錄時忘了登記只會多跑，不會漏跑 |
 | 工作習慣環境 | `.claude/`、`scripts/hooks/`、`scripts/ci/` 的 `pr-review` 相關檔與 `review-deps/`、`docs/agents/`、根目錄的 `AGENTS.md`、`CLAUDE.md`、`.mcp.json`、`.diagram-design`，以及 `skill-flow-check.yml`、`pr-review.yml`、`.github/pr-review-prompt.md`。它們的測試是 `npm run test:scripts`，由 `skill-flow` workflow 的 `skill-flow-tests` 負責 |
 | 文件 | `docs/`（`docs/agents/` 與條款原文除外）、後台程式目錄以外的 Markdown、`reports/`、`assets/`、`.out-of-scope/`、`.gitbook.yaml` |
 
@@ -120,7 +120,7 @@ PR 的決定：
 
 每一個工作都要重跑 `npm ci`（約 1 分鐘），所以片數越多，總工作分鐘數越多。這個 repo 是公開的，Actions 分鐘數不計費。同時執行的工作數有上限（免費方案 20 個）。一次完整的 CI 用 11 個工作（`plan`、`static`、8 片、`image`），所以同時有兩個以上的 PR 在跑時，後面的工作會排隊。
 
-PR 的自動審查在另一個檔 `.github/workflows/pr-review.yml`，不屬於這 5 個 job，也不是必要檢查。金鑰名稱、停用方式與額度用完後的行為見 [`docs/agents/pr-review.md`](agents/pr-review.md)。
+PR 的自動審查在另一個檔 `.github/workflows/pr-review.yml`，不屬於上表的 job，也不是必要檢查。金鑰名稱、停用方式與額度用完後的行為見 [`docs/agents/pr-review.md`](agents/pr-review.md)。
 
 ### 映像冒煙測試
 

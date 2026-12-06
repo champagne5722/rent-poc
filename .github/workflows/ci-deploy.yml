@@ -2,15 +2,15 @@
 # push demo：同樣的檢查通過後，先用 app_owner 跑 migration，再部署 demo 環境（Cloud Run 加 Cloud SQL）。
 # push main 不觸發任何事：main 留給未來的正式環境。
 #
-# 省用量（issue 239、713、714）：`plan` 工作先判斷這次要不要跑 `static`、`test` 與 `image`
+# 省用量（issue 239、#713、#714）：`plan` 工作先判斷這次要不要跑 `static`、`test` 與 `image`
 # （8 片 test 約佔全部工作分鐘的 88%，image 約 4 分鐘）。
 # 判斷邏輯在 scripts/ci/plan.mjs，單元測試在 scripts/ci/plan.test.mjs。
 # 檔分三類：後台程式、工作習慣環境（.claude/、scripts/hooks/、docs/agents/、AGENTS.md 等）、文件。
-# 兩份清單都沒登記的路徑一律當成後台程式，所以忘了登記只會多跑，不會漏跑。情況如下：
+# 工作習慣環境與文件的規則都沒登記的路徑一律當成後台程式，所以忘了登記只會多跑，不會漏跑。情況如下：
 # 1. draft 的 PR：略過 static、test 與 image。轉成 ready 時（ready_for_review）依類別判斷。
 # 2. 只改文件的 PR：略過 test 與 image，static 照跑。
 # 3. 【新增的略過條件 1】只改工作習慣環境、base 是 dev 的 PR：略過 test 與 image，static 照跑。
-#    它們的測試是 test:scripts，由 skill-flow 工作的 skill-flow-tests 負責，而 skill-flow-tests 只在 base 是 dev 的 PR 執行。
+#    它們的測試是 test:scripts，由 skill-flow workflow 的 skill-flow-tests 負責，而 skill-flow-tests 只在 base 是 dev 的 PR 執行。
 #    base 不是 dev 時跑全部。
 # 4. 有後台程式改動的 ready PR：跑全部，與以前相同。混合後台程式與工作習慣環境的 PR 也跑全部。
 # 5. push dev、push demo 與手動重跑：image 一律跑（deploy 的條件不變）。static 與 test 這樣判斷：
@@ -24,7 +24,7 @@
 #       全部是工作習慣環境或文件，而且第一個 parent 有依據（判斷同 a），就沿用。
 #       檔案清單被截斷、查詢失敗或有後台程式改動時，跑全部。
 #    找不到依據就跑全部（例如有人直接推 dev）。
-# 【新增的略過條件 2】`image` 工作依賴 plan 的 `image` 輸出。只有 PR 會輸出 false（情況 1、2、3），
+# 【新增的略過條件 2】`image` 工作依賴 plan 的 `image` 輸出。只有 PR 會輸出 false（情況 1、2、3：draft、只改文件、base 是 dev 且只改工作習慣環境），
 # 推 dev、推 demo、手動重跑與判斷失敗時一律輸出 true。
 # 部署用 Workload Identity Federation，repo 內沒有長期金鑰。設定值與步驟見 docs/deployment.md。
 name: ci-deploy

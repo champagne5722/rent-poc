@@ -1,6 +1,6 @@
-// ci-deploy 的前置判斷（issue 239、713、714）：決定要不要跑 `static`、`test`、`image`，以及這次是不是沿用已通過的結果。
+// ci-deploy 的前置判斷（issue 239、#713、#714）：決定要不要跑 `static`、`test`、`image`，以及這次是不是沿用已通過的結果。
 //
-// 輸出（寫入 $GITHUB_OUTPUT）：static、test、image、reuse（都是 'true' 或 'false'）、category 與 reason（一行說明）。
+// 輸出（寫入 $GITHUB_OUTPUT）：static、test、image、reuse（都是 'true' 或 'false'）與 reason（一行說明）。類別只寫進步驟摘要。
 // 保守原則：任何一步查詢失敗、資料不完整或判斷不了，一律輸出 static=true、test=true、image=true，照常跑全部。
 //
 // 檔分三類（見 classifyPath）：後台程式、工作習慣環境、文件。一個 PR 的類別取最高的一類。
@@ -58,7 +58,12 @@ export function classifyPath(path) {
 // 空清單視為後台程式：什麼都查不到時偏向安全。
 export function classifyPaths(paths) {
   if (paths.length === 0) return CODE;
-  return paths.reduce((top, p) => (RANK[classifyPath(p).category] > RANK[top] ? classifyPath(p).category : top), DOCS);
+  let top = DOCS;
+  for (const p of paths) {
+    const { category } = classifyPath(p);
+    if (RANK[category] > RANK[top]) top = category;
+  }
+  return top;
 }
 
 const SKIP_REASON = {
@@ -146,29 +151,29 @@ const RUN_ALL = { static: true, test: true, image: true, reuse: false, category:
 // GitHub 的比較 API 最多列出 300 個檔。列滿代表清單可能被截斷。
 const COMPARE_FILE_CAP = 300;
 
-// 推 dev 的第二條沿用規則（issue 713）：這次合併相對第一個 parent 只改了工作習慣環境或文件，
+// 推 dev 的第二條沿用規則（#713）：這次合併相對第一個 parent 只改了工作習慣環境或文件，
 // 而且第一個 parent 有依據，就沿用它的依據。檔案清單被截斷、查詢失敗或有後台程式改動時回傳 null，由呼叫端跑全部。
 // 第一個 parent 的依據用 judgeRunJobs 判斷，所以沿用的鏈條最後回到真的跑過測試的 run。
 export async function findMergeEvidence({ repo, sha, runId, api }) {
   const self = await api(`repos/${repo}/git/commits/${sha}`);
   const parent = self.parents?.[0]?.sha;
   if (!parent) return null;
+  // 比較 API 只在第 1 頁列出改動的檔，per_page 與 page 只對 commits 分頁。所以只查第 1 頁，列滿 300 個檔就當成被截斷。
+  const compare = await api(`repos/${repo}/compare/${parent}...${sha}`);
+  const files = compare.files ?? [];
+  if (files.length >= COMPARE_FILE_CAP) return null;
   const paths = [];
-  for (let page = 1; page <= COMPARE_FILE_CAP / 100; page += 1) {
-    const compare = await api(`repos/${repo}/compare/${parent}...${sha}?per_page=100&page=${page}`);
-    const files = compare.files ?? [];
-    for (const file of files) {
-      paths.push(file.filename);
-      if (file.previous_filename) paths.push(file.previous_filename);
-    }
-    if (files.length < 100) break;
-    if (page * 100 >= COMPARE_FILE_CAP) return null;
+  for (const file of files) {
+    paths.push(file.filename);
+    if (file.previous_filename) paths.push(file.previous_filename);
   }
   const category = classifyPaths(paths);
   if (category === CODE) return null;
   const found = await findRunEvidence({ repo, sha: parent, runId, api });
   return found ? { parent, category, fileCount: paths.length, ...found } : null;
 }
+
+const describeKind = (kind) => (kind === 'tested' ? '真的跑過測試' : '本身也是沿用結果（鏈條最後是真的跑過測試的 run）');
 
 export async function plan({ env, api }) {
   const { EVENT_NAME: event, REPO: repo, SHA: sha, PR_NUMBER: number, PR_DRAFT: draft, PR_BASE: base, REF_NAME: ref, RUN_ID: runId } = env;
@@ -181,17 +186,15 @@ export async function plan({ env, api }) {
     // 推 dev、推 demo 與手動重跑：image 一律跑，只有 static 與 test 可能沿用
     const evidence = await findEvidence({ repo, sha, runId: Number(runId), api });
     if (evidence) {
-      const how = evidence.kind === 'tested' ? '真的跑過測試' : '本身也是沿用結果（鏈條最後是真的跑過測試的 run）';
       const from = evidence.candidate === sha ? '同一個 commit' : `tree 相同的 parent ${evidence.candidate}`;
-      return { static: false, test: false, image: true, reuse: true, category: null, reason: `沿用 ${from} 的 run ${evidence.runId}：check 成功，${how}。image 照跑` };
+      return { static: false, test: false, image: true, reuse: true, category: null, reason: `沿用 ${from} 的 run ${evidence.runId}：check 成功，${describeKind(evidence.kind)}。image 照跑` };
     }
     if (event === 'push' && ref === 'dev') {
       const merged = await findMergeEvidence({ repo, sha, runId: Number(runId), api });
       if (merged) {
-        const how = merged.kind === 'tested' ? '真的跑過測試' : '本身也是沿用結果（鏈條最後是真的跑過測試的 run）';
         return {
           static: false, test: false, image: true, reuse: true, category: merged.category,
-          reason: `這次合併只改${CATEGORY_LABEL[merged.category]}（${merged.fileCount} 個檔）：沿用第一個 parent ${merged.parent} 的 run ${merged.runId}，check 成功，${how}。image 照跑`,
+          reason: `這次合併只改${CATEGORY_LABEL[merged.category]}（${merged.fileCount} 個檔）：沿用第一個 parent ${merged.parent} 的 run ${merged.runId}，check 成功，${describeKind(merged.kind)}。image 照跑`,
         };
       }
     }
