@@ -120,7 +120,7 @@ test('S2-03：狀態是 log-only 時只記錄，不擋下', async () => {
   assert.equal(d.action, 'warn');
   assert.equal(d.reason, 'not-in-demo');
 });
-test('S2-03：對照表登記的狀態是 log-only（先只記錄上線）', () => {
+test('S2-03：對照表登記的狀態是 log-only（第一段先只記錄上線）', () => {
   assert.equal(REAL_MAP.checks['S2-03'].status, 'log-only');
 });
 test('S2-03：結束回合的檢查清單有 S2-03', () => {

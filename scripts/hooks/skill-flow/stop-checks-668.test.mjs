@@ -16,8 +16,8 @@ import { blocksThisTurn, runStopChecks } from './stop-lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REAL_MAP = JSON.parse(fs.readFileSync(path.join(here, 'skill-map.json'), 'utf8'));
-const mapBlock = { ...REAL_MAP, enforce: true, checks: { ...REAL_MAP.checks, 'S1-06': { status: 'block' }, 'S2-01': { status: 'log-only' } } };
-const mapLog = { ...REAL_MAP, enforce: true, checks: { ...REAL_MAP.checks, 'S1-06': { status: 'log-only' }, 'S2-01': { status: 'log-only' } } };
+const mapBlock = { ...REAL_MAP, enforce: true, checks: { ...REAL_MAP.checks, 'S1-06': { status: 'block' }, 'S2-01': { status: 'log-only' }, 'S2-03': { status: 'log-only' } } };
+const mapLog = { ...REAL_MAP, enforce: true, checks: { ...REAL_MAP.checks, 'S1-06': { status: 'log-only' }, 'S2-01': { status: 'log-only' }, 'S2-03': { status: 'log-only' } } };
 
 const setup = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-668-'));
