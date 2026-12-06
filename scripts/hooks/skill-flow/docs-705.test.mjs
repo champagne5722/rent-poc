@@ -69,9 +69,9 @@ test('分工：主控只在兩種情況停下來找使用者（#698 第 8 條）
   assert.ok(s.includes('做完，交證明'));
 });
 
-test('分工：handoff 由主控啟動，用途限四種情況，只能在主對話執行（#698 第 9 條）', () => {
+test('分工：主控得啟動 handoff，用途限四種情況，只能在主對話執行（#698 第 9 條）', () => {
   const s = section(wf, '分工');
-  assert.ok(s.includes('`handoff` 由主控啟動'));
+  assert.ok(s.includes('主控得啟動 `handoff`'));
   for (const c of ['換工具', '換目錄或換 repo', '交給同事', '做到一半分出旁支']) assert.ok(s.includes(c), c);
   assert.ok(s.includes('`handoff` 只能在主對話執行'));
 });
