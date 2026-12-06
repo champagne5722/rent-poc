@@ -303,11 +303,10 @@
     },
     {
       "name": "handoff",
-      "scenario": "使用者下指令，在換工具、換目錄或換 repo、交給同事、做到一半分出旁支這四種情況寫交接",
+      "scenario": "在換工具、換目錄或換 repo、交給同事、做到一半分出旁支這四種情況寫交接",
       "artifact": "交接文件",
       "stage": "交接",
       "runIn": "主對話",
-      "startedBy": "使用者",
       "outputLocation": "系統的暫存目錄",
       "triggers": [
         "`handoff`",
