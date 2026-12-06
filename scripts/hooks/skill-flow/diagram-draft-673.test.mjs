@@ -167,6 +167,23 @@ test('圖的全文：標記後面至少 3 行內容才算', () => {
   assert.equal(hasFullText(SUMMARY_ONLY.body), false);
 });
 
+// 試跑誤擋 103f9993（#622）：留言用 Markdown 標題「選項圖（草案）的全文」，下面是圖上的全部文字。
+const HEADING_FULL_TEXT = { body: ['輸入資料（還沒定案）：第一輪。', '', '## 選項圖（草案）的全文', '', '選項一：不另外設這一關', '選項二：只查規格與定案的設計圖', '選項三：每一種產出都查'].join('\n') };
+
+test('試跑誤擋 103f9993（#622）：標題「選項圖（草案）的全文」加圖上的全部文字，放行', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'diagram-dispatch', { issue: 622, background: false });
+  assert.equal((await runStopChecks(stop(), mapBlock, make({ comments: { 622: [HEADING_FULL_TEXT] } }), { env })).block, false);
+  assert.equal(decisions(dir)[0].reason, 'all-ok');
+});
+
+test('圖的全文：標題與單獨一行都認，一般句子提到「圖的全文」不認', () => {
+  assert.equal(hasFullText(HEADING_FULL_TEXT.body), true);
+  assert.equal(hasFullText('**圖的全文**\na\nb\nc'), true);
+  assert.equal(hasFullText('這張圖的全文還沒貼，之後補。\na\nb\nc'), false);
+  assert.equal(hasFullText('## 選項圖（草案）的全文\n只有一行'), false);
+});
+
 // ---------- 活動的偵測 ----------
 const agent = (prompt, extra = {}) => ({ session_id: SID, hook_event_name: 'PostToolUse', tool_name: 'Agent', tool_input: { prompt, ...extra }, cwd: '/repo' });
 const bash = (command) => ({ session_id: SID, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, cwd: '/repo' });
@@ -187,8 +204,8 @@ test('活動偵測：定案留言記下票號', () => {
 });
 
 // ---------- 登記與接線 ----------
-test('對照表登記 R-04 是 log-only，結束回合的清單有 R-04', () => {
-  assert.equal(REAL_MAP.checks['R-04'].status, 'log-only');
+test('對照表登記 R-04 的狀態是 block（試跑 39937 筆，擋下 198 筆、13 個對話，主控判斷皆為該擋，誤擋 1 個已修），結束回合的清單有 R-04', () => {
+  assert.equal(REAL_MAP.checks['R-04'].status, 'block');
   assert.ok(createStopChecks().some((c) => c.id === 'R-04'));
 });
 

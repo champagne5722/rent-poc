@@ -14,7 +14,8 @@ export const CHECK_ID = 'R-04';
 /** 圖的檔案副檔名：來源檔與匯出檔。 */
 const DIAGRAM_EXT = 'html?|svg|png|pdf|drawio|excalidraw|mmd';
 const PATH_RE = new RegExp(`(?<![\\w./:~-])((?:\\./)?[\\w.-]+(?:/[\\w.-]+)*\\.(?:${DIAGRAM_EXT}))(?![\\w])`, 'gi');
-const FULL_TEXT_LABEL = /^[\s>*#-]*(?:\*\*)?圖的全文(?:\*\*)?\s*[:：]?/;
+// 標記：含「圖」並以「的全文」結尾的短語，例如「圖的全文：」「## 選項圖（草案）的全文」。標記後面是冒號，或整行只有標記。
+const FULL_TEXT_LABEL = /^[\s>*#-]*(?:\*\*)?[^\n：:]{0,40}圖[^\n：:]{0,40}的全文(?:\*\*)?\s*([:：]?)(.*)$/;
 /** 「圖的全文」標記後面至少要有幾行內容。 */
 export const FULL_TEXT_MIN_LINES = 3;
 
@@ -28,12 +29,16 @@ export function extractRepoPaths(text) {
   return out;
 }
 
-/** 留言有沒有一行「圖的全文」，後面至少 3 行非空白內容。程式不查文字是不是真的是圖上的全部。 */
+/** 留言有沒有一行「…圖…的全文」標記（冒號結尾、標題或單獨一行），後面至少 3 行非空白內容。程式不查文字是不是真的是圖上的全部。 */
 export function hasFullText(body) {
   const lines = String(body).split('\n');
-  const at = lines.findIndex((l) => FULL_TEXT_LABEL.test(l));
+  const parse = (l) => {
+    const m = l.match(FULL_TEXT_LABEL);
+    return m && (m[1] || !m[2].trim()) ? m[2].trim() : null;
+  };
+  const at = lines.findIndex((l) => parse(l) !== null);
   if (at < 0) return false;
-  const first = lines[at].replace(FULL_TEXT_LABEL, '').trim();
+  const first = parse(lines[at]);
   const rest = [first, ...lines.slice(at + 1)].filter((l) => l.trim() && !/^\s*```/.test(l));
   return rest.length >= FULL_TEXT_MIN_LINES;
 }
