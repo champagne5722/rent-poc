@@ -6,6 +6,7 @@
 //   - 放行：updatedInput 把 trailer 寫進 commit，不帶 permissionDecision，一般權限流程照舊。
 // 出錯、逾時、讀不到資料時一律放行並在 errors.jsonl 留一筆紀錄，不改寫指令。
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -30,11 +31,33 @@ function gitFiles(cwd, args) {
   return out.split('\0').filter(Boolean);
 }
 
-/** 這次 commit 會包含的檔案：已暫存的，加上 -a 時未暫存的已追蹤檔案。 */
+/** 合併中的被合併分支：MERGE_HEAD 每一行一個 commit。不在合併中時回傳空陣列。 */
+function mergeHeads(cwd) {
+  const file = execFileSync('git', ['rev-parse', '--git-path', 'MERGE_HEAD'], { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const abs = path.resolve(cwd, file);
+  if (!fs.existsSync(abs)) return [];
+  return fs.readFileSync(abs, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean);
+}
+
+/**
+ * 這次 commit 會包含的檔案：已暫存的，加上 -a 時未暫存的已追蹤檔案。
+ * 合併中只算和每一個 MERGE_HEAD 都不同的檔案（#738）：和某個被合併分支相同的檔案，是對方已經有的改動。
+ * 帶 -a 時，暫存區或工作目錄任一個和該被合併分支不同，就算不同。
+ */
 export function changedFiles(cwd, command) {
+  const all = commitsAll(command);
   const files = new Set(gitFiles(cwd, ['diff', '--cached', '--name-only', '-z']));
-  if (commitsAll(command)) for (const f of gitFiles(cwd, ['diff', '--name-only', '-z'])) files.add(f);
-  return [...files];
+  if (all) for (const f of gitFiles(cwd, ['diff', '--name-only', '-z'])) files.add(f);
+  const heads = mergeHeads(cwd);
+  if (heads.length === 0) return [...files];
+  // 每個被合併分支只跑一次 git diff，避免暫存區檔案多時逾時
+  let result = [...files];
+  for (const h of heads) {
+    const differs = new Set(gitFiles(cwd, ['diff', '--cached', '--name-only', '-z', h]));
+    if (all) for (const f of gitFiles(cwd, ['diff', '--name-only', '-z', h])) differs.add(f);
+    result = result.filter((f) => differs.has(f));
+  }
+  return result;
 }
 
 export async function main(env = process.env, out = process.stdout) {
