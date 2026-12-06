@@ -45,6 +45,7 @@ test('S2-04 驗收條件 3：換個寫法的直接推送也擋下（-u、強制�
     'git push origin HEAD:dev',
     'git push origin my-branch:dev',
     'git push origin HEAD:refs/heads/dev',
+    'git push origin 53ed850d:refs/heads/dev',
     'git push origin :dev',
     'git push origin feature/x dev',
     'git -C /repo push origin dev',
@@ -169,8 +170,8 @@ test('S2-04：檢查出錯時放行並留 check-error', async () => {
   assert.equal(r.reason, 'check-error');
 });
 
-test('S2-04：對照表已登記這道檢查', () => {
-  assert.ok(['log-only', 'block'].includes(REAL_MAP.checks['S2-04']?.status));
+test('S2-04 驗收條件 14：對照表的狀態是 block', () => {
+  assert.equal(REAL_MAP.checks['S2-04']?.status, 'block');
 });
 
 // ---------- 解析 ----------
