@@ -223,9 +223,9 @@ test('S1-06：S2-02 的狀態是 block 時，高層設計圖列帶上過期的�
 });
 
 // ---------- 接上檢查表與活動紀錄 ----------
-test('結束回合的檢查清單有 S2-02，輸出工具表的發佈頁面帶 S2-02，對照表登記為 log-only', () => {
+test('結束回合的檢查清單有 S2-02，輸出工具表的發佈頁面帶 S2-02，對照表登記為 block', () => {
   assert.ok(createStopChecks({}).some((c) => c.id === 'S2-02'));
-  assert.equal(REAL_MAP.checks['S2-02'].status, 'log-only');
+  assert.equal(REAL_MAP.checks['S2-02'].status, 'block');
   const row = REAL_MAP.outputTools.tools.find((t) => t.kind === '發佈頁面');
   assert.deepEqual(row.checks, ['S1-02', 'S2-02']);
 });
