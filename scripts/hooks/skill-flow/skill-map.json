@@ -40,8 +40,7 @@
       "triggers": [
         "(?<![\\w-])wayfinder(?![\\w-]| 地圖)"
       ],
-      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/wayfinder/SKILL.md",
-      "wrapperMd": ".claude/skills/wayfinder/SKILL.md"
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/wayfinder/SKILL.md"
     },
     {
       "name": "deep-research",
@@ -163,8 +162,7 @@
       "triggers": [
         "grill-with-docs"
       ],
-      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/grill-with-docs/SKILL.md",
-      "wrapperMd": ".claude/skills/grill-with-docs/SKILL.md"
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/grill-with-docs/SKILL.md"
     },
     {
       "name": "domain-modeling",
@@ -320,11 +318,10 @@
     },
     {
       "name": "handoff",
-      "scenario": "使用者下指令，在換工具、換目錄或換 repo、交給同事、做到一半分出旁支這四種情況寫交接",
+      "scenario": "在換工具、換目錄或換 repo、交給同事、做到一半分出旁支這四種情況寫交接",
       "artifact": "交接文件",
       "stage": "交接",
       "runIn": "主對話",
-      "startedBy": "使用者",
       "outputLocation": "系統的暫存目錄",
       "triggers": [
         "`handoff`",

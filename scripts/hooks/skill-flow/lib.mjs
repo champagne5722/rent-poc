@@ -221,10 +221,6 @@ export function extractLoad(event, map, { home = os.homedir() } = {}) {
     if (tool === 'Read' && matchesSkillMd(input.file_path, entry, home)) {
       return { skill: entry.name, via: 'read', path: input.file_path };
     }
-    // 包裝 skill（#306）：讀它的檔案算載入了它包的 skill。
-    if (tool === 'Read' && entry.wrapperMd && matchesSkillMd(input.file_path, { skillMd: entry.wrapperMd }, home)) {
-      return { skill: entry.name, via: 'read', path: input.file_path };
-    }
     if (tool === 'Skill' && typeof input.skill === 'string') {
       const name = input.skill.includes(':') ? input.skill.split(':').pop() : input.skill;
       if (name === entry.name) return { skill: entry.name, via: 'skill-tool', path: null };
