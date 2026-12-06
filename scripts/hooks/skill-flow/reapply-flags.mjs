@@ -97,7 +97,7 @@ export function inspect(latin1Text) {
   return { status: 'flagged', next: bomPart + [lines[0], ...keep, ...lines.slice(close)].join('') };
 }
 
-/** 對每個版本、每個名單內的 skill 做一次處理。check 為真時不寫入。回傳逐項結果。 */
+/** 對每個版本、每個名單內的 skill 做一次處理。check 為真時不寫入。回傳逐項結果。檔案讀不到時該項是 error，cause 放原始例外。 */
 export function reapply({ home, names, check }) {
   const versions = installedVersions(home);
   const results = [];
@@ -108,8 +108,13 @@ export function reapply({ home, names, check }) {
         results.push({ name, version: v.version, file: null, status: 'missing' });
         continue;
       }
-      const text = fs.readFileSync(file).toString('latin1');
-      const r = inspect(text);
+      let r;
+      try {
+        r = inspect(fs.readFileSync(file).toString('latin1'));
+      } catch (e) {
+        results.push({ name, version: v.version, file, status: 'error', note: `讀不到檔案：${e.message}`, cause: e });
+        continue;
+      }
       if (r.status === 'error') results.push({ name, version: v.version, file, status: 'error', note: r.reason });
       else if (r.status === 'clean') results.push({ name, version: v.version, file, status: 'clean', note: r.note });
       else if (check) results.push({ name, version: v.version, file, status: 'flagged' });

@@ -194,6 +194,19 @@ test('frontmatter 缺結尾 ---：不修改該檔，列為錯誤，其他檔案�
   assert.match(r.out, /缺少結尾/);
 });
 
+test('檔案讀不到：列為錯誤，結束碼 2，其他檔案照常處理（#699）', (t) => {
+  if (process.getuid?.() === 0) return t.skip('root 讀得到 000 的檔案');
+  const home = tmp('home');
+  const badFile = plant(home, { skill: 'to-spec', text: flagged('to-spec') });
+  const good = plant(home, { skill: 'retro', text: flagged('retro') });
+  fs.chmodSync(badFile, 0o000);
+  t.after(() => fs.chmodSync(badFile, 0o644));
+  const r = run(home);
+  assert.equal(r.status, 2);
+  assert.match(r.out.split('\n').find((l) => /\bto-spec\b/.test(l)), /錯誤/);
+  assert.equal(hasFlag(good), false);
+});
+
 test('--check：不修改任何檔案，有旗標時結束碼 1，列出仍有旗標的 skill 與版本', () => {
   const home = tmp('home');
   const files = plantAll(home);

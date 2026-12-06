@@ -19,9 +19,8 @@ import {
   resolveSkillMd,
 } from './lib.mjs';
 import os from 'node:os';
-import fs from 'node:fs';
 import { isController, readCard } from './first-step-card.mjs';
-import { findSkillFile, flagSkillNames, inspect, installedVersions } from './reapply-flags.mjs';
+import { flagSkillNames, reapply } from './reapply-flags.mjs';
 
 // SessionStart 的 additionalContext 每個欄位上限 10,000 字元。留餘裕。
 export const MAX_CONTEXT_CHARS = 9000;
@@ -59,24 +58,15 @@ export const REAPPLY_COMMAND = 'npm run skill-flow:reapply-flags';
  * 一個外掛版本都找不到時 flagged 是空陣列。單一檔案讀不到時略過，並呼叫 onError。
  */
 export function checkFlags(map, { home = os.homedir(), onError = () => {} } = {}) {
-  const names = flagSkillNames(map);
-  const versions = installedVersions(home);
-  const flagged = [];
-  if (names.length === 0 || versions.length === 0) return { flagged };
-  for (const skill of names) {
-    const hit = new Set();
-    for (const v of versions) {
-      const file = findSkillFile(v.skillsDir, skill);
-      if (!file) continue;
-      try {
-        if (inspect(fs.readFileSync(file).toString('latin1')).status === 'flagged') hit.add(v.version);
-      } catch (e) {
-        onError(e);
-      }
-    }
-    if (hit.size > 0) flagged.push({ skill, versions: [...hit].sort() });
+  const { results } = reapply({ home, names: flagSkillNames(map), check: true });
+  const hits = new Map();
+  for (const r of results) {
+    if (r.cause) onError(r.cause);
+    if (r.status !== 'flagged') continue;
+    if (!hits.has(r.name)) hits.set(r.name, new Set());
+    hits.get(r.name).add(r.version);
   }
-  return { flagged };
+  return { flagged: [...hits].map(([skill, versions]) => ({ skill, versions: [...versions].sort() })) };
 }
 
 /**
