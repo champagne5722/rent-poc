@@ -85,3 +85,20 @@ test('說明文件用詞：不用禁止詞，不含家目錄路徑與 emoji', ()
   assert.ok(!/\/Users\//.test(readme));
   assert.ok(!/\p{Extended_Pictographic}/u.test(readme));
 });
+
+test('流程的說明：模型的分工表與規格實作分開對話，附原話與票號（#652）', () => {
+  const wf = read('docs/agents/workflow.md');
+  for (const row of ['| 使用者直接對話的主控 | Fable |', '| 稽核：決定查核、程式審查的子代理、驗收者 | Opus |', '| 實作票的工人 | Sonnet |', '| 盤點與查資料 | Sonnet |']) {
+    assert.ok(wf.includes(row), row);
+  }
+  assert.ok(wf.includes('規格與拆票在同一個對話'));
+  assert.ok(wf.includes('實作另開一個新對話，由使用者下指令啟動'));
+  assert.ok(wf.includes('Fable 留給最複雜只有他可以處理的工作'));
+  assert.ok(wf.includes('我在開新對話來實作'));
+  assert.equal(wf.split('依據是 #652').length - 1, 2);
+});
+
+test('派工範本：稽核類指定 Opus，實作與盤點指定 Sonnet（#652）', () => {
+  const tpl = read('scripts/hooks/skill-flow/dispatch-template.md');
+  assert.match(tpl, /稽核類的子代理[^\n]*指定 Opus[^\n]*實作與盤點[^\n]*指定 Sonnet/);
+});
