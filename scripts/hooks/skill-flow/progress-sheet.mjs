@@ -109,13 +109,19 @@ const trimTrailingBlank = (rows) => {
   return rows.slice(0, end);
 };
 
+/** 算摘要值用的列：「功能」分頁的最後更新日（G 欄）改成 null，再去掉尾端全空的列。 */
+const normalizeRows = (edit) => {
+  const dateless = (edit.rows ?? []).map((r) => (edit.sheet === '功能' && Array.isArray(r) ? r.map((c, i) => (i === 6 ? null : c)) : r));
+  return trimTrailingBlank(dateless);
+};
+
 /**
  * 摘要值：只取 writeCells 的 rows，不含 base。「功能」分頁的最後更新日（G 欄）不算，日期一變摘要值不跟著變。
  * 尾端的空白填充列不算。主控把 payload 抄進 update 時，可能少抄或多抄幾列 null，資料列相同就算同一份內容。
  * 寫進試算表的 payload 與指令算出的 payload 用同一個算法。
  */
 export function digestPayload(payload) {
-  const edits = (payload?.edits ?? []).filter((e) => e?.kind === 'writeCells').map((e) => ({ sheet: e.sheet, topLeft: e.topLeft, rows: trimTrailingBlank((e.rows ?? []).map((r) => (e.sheet === '功能' && Array.isArray(r) ? r.map((c, i) => (i === 6 ? null : c)) : r))) }));
+  const edits = (payload?.edits ?? []).filter((e) => e?.kind === 'writeCells').map((e) => ({ sheet: e.sheet, topLeft: e.topLeft, rows: normalizeRows(e) }));
   return crypto.createHash('sha256').update(JSON.stringify(edits)).digest('hex');
 }
 
@@ -160,6 +166,8 @@ function lastWriteIn(logDir) {
  * 最近一次寫入。沒有時回傳 null。
  * hook 以執行當下的 git 根目錄為根，所以主目錄與每個 worktree 各有一份寫入紀錄。
  * 讀全部共用的紀錄夾（sharedLogDirs），取時間最新的一筆。
+ * 不依 session_id 篩選：進度表只有一份，任何對話的寫入都算最近一次寫入。
+ * 已知限制：摘要值不算尾端空白列，所以資料列比上次少、主控又沒送足填充列時，試算表會殘留舊列，檢查查不到。
  */
 export function readLastWrite(logDir) {
   let latest = null;
