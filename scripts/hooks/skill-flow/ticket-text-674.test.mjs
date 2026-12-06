@@ -146,11 +146,20 @@ test('送出票的留言記一筆活動 comment-issue，帶票號', () => {
   assert.deepEqual(def.map((a) => a.kind).sort(), ['comment-issue', 'decision-comment']);
 });
 
-test('對照表登記 R-05 是 log-only，結束回合清單有它', () => {
-  assert.equal(REAL_MAP.checks['R-05'].status, 'log-only');
+test('對照表登記 R-05 是 block（試跑 39913 筆，擋下 29 筆，經判斷都是該擋），結束回合清單有它', () => {
+  assert.equal(REAL_MAP.checks['R-05'].status, 'block');
   assert.ok(createStopChecks().some((c) => c.id === 'R-05'));
 });
 
 test('README 的檢查表有 R-05 一列', () => {
   assert.match(fs.readFileSync(path.join(here, 'README.md'), 'utf8'), /\| R-05（#674/);
+});
+
+test('試跑誤擋（#674）：不加粗也不是標題的行首 Q 加數字是引用，不算提問', () => {
+  for (const t of ['Q1 的選項圖已送上。我打開 PNG 逐格對過。', 'Q3、Q4 與「專案進度用現有兩個成品」已記到票上。', 'Q1 照建議選「選項二」嗎？', 'Q1 選兩份、Q2 選 C，都照建議嗎？']) {
+    assert.deepEqual(questionParagraphs(t), [], t);
+  }
+  assert.equal(questionParagraphs('**Q1 - 標題**\n內文').length, 1);
+  assert.equal(questionParagraphs('## Q5：標題').length, 1);
+  assert.equal(questionParagraphs('## **Q5** 標題').length, 1);
 });

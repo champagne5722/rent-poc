@@ -12,7 +12,8 @@ export const CHECK_ID = 'R-02';
 const EXPLAIN = '整個指令沒有執行，同一個指令裡寫檔的部分也沒有執行。補上之後必須整個指令重做。';
 
 const PROPOSAL_HEAD = /^\s*(?:#{1,6}\s+)?(?:\*\*)?(?:【提案】|提案(?=\s*(?:\*\*)?(?:[:：]|$|\n)))/;
-const QUESTION_LINE = /^\s*(?:#{1,6}\s+)?(?:\*\*)?Q\d+(?![A-Za-z0-9])/m;
+// 提問只認兩種開頭：粗體 **Q1，或標題 # 加 Q1（標題後可再加粗）。不加粗、不是標題的行首 Q 加數字是引用（#674 試跑的誤擋）。
+const QUESTION_LINE = /^\s*(?:#{1,6}\s+(?:\*\*)?|\*\*)Q\d+(?![A-Za-z0-9])/m;
 const QUESTION_LINE_ONE = new RegExp(QUESTION_LINE.source);
 const BASIS_HEADING = /^\s*(?:#{1,6}\s+)?(?:\*\*)?依據(?:\*\*)?(?:\s*[:：]\s*(?:\*\*)?(.*))?$/;
 const NEXT_SECTION = /^\s*(?:#{1,6}\s|\*\*[^*]+\*\*)/;
