@@ -5,6 +5,7 @@
 // 不依賴 Claude Code。檢查是 { id, evaluate }，交給 runCheck。GitHub 查詢與目錄讀取可注入，測試不連線。
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { REPO, answerOf, atlasRowProblems, parseAtlasDirectory, ghFetchComments, ATLAS_README } from './atlas-checks.mjs';
 import { GithubUnavailable } from './check-lib.mjs';
@@ -67,6 +68,38 @@ export function toRepoRelative(p, roots, cwd) {
   return null;
 }
 
+const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+/**
+ * 三個位置裡所有檔的內容指紋：指紋 -> 相對路徑。發佈步驟要求把頁面與 PNG 複製到暫存資料夾再發佈，
+ * 位置以外的檔內容（位元組）和三個位置裡某個檔完全相同時，當成那個檔判斷（#667）。
+ */
+export function fixedLocationIndex(roots) {
+  const index = new Map();
+  const walk = (root, rel) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const r = `${rel}/${e.name}`;
+      if (e.isDirectory()) walk(root, r);
+      else if (e.isFile() && classifyPath(r).kind !== 'outside') {
+        try {
+          const h = sha(path.join(root, r));
+          if (!index.has(h)) index.set(h, r);
+        } catch {
+          // 讀不到就略過
+        }
+      }
+    }
+  };
+  for (const root of roots) for (const dir of ['docs/design-atlas', 'docs/diagrams/drafts', 'docs/diagrams/decided']) walk(root, dir);
+  return index;
+}
+
 /** 預設的查票：gh issue view。查得到回傳 true，GitHub 回覆找不到回傳 false，其他情況丟 GithubUnavailable。 */
 export function ghTicketExists(number, { repo = REPO, cwd, env = process.env } = {}) {
   const r = spawnSync('gh', ['issue', 'view', String(number), '-R', repo, '--json', 'number'], { cwd, encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL', env });
@@ -99,6 +132,7 @@ export function createDiagramSourceCheck({ fetchComments = ghFetchComments, tick
       if (!memo.has(n)) memo.set(n, await fetchComments(n, { cwd }));
       return memo.get(n);
     };
+    let index = null;
     let last = { violation: false, reason: 'not-a-design-diagram' };
     for (const file of all) {
       const rel = toRepoRelative(file, roots, cwd);
@@ -107,7 +141,17 @@ export function createDiagramSourceCheck({ fetchComments = ghFetchComments, tick
         continue;
       }
       if (!isDesignDiagram(file)) continue;
-      const c = rel === null ? { kind: 'outside' } : classifyPath(rel);
+      let c = rel === null ? { kind: 'outside' } : classifyPath(rel);
+      if (c.kind === 'outside') {
+        let h = null;
+        try {
+          h = sha(path.resolve(cwd, file));
+        } catch {
+          // 檔案不存在或讀不到：照位置以外處理
+        }
+        const original = h && (index ??= fixedLocationIndex(roots)).get(h);
+        if (original) c = classifyPath(original);
+      }
       last = await judge(c, { cwd, comments, ticketExists, readCatalog, event, map: ctx?.map });
       if (last.violation) return last;
     }

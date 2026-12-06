@@ -213,6 +213,48 @@ test('#667 試跑該擋：真正的設計圖在位置以外（舊共用筆記的
   assert.equal(art.r.action, 'block');
 });
 
+
+// ---------- #667 試跑後的修正：照發佈步驟複製到暫存資料夾的檔，內容相同就當成原檔 ----------
+const repoWithAtlas = () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-667-repo-'));
+  fs.mkdirSync(path.join(repo, 'docs/design-atlas/diagrams'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs/design-atlas/index.html'), '<html>圖冊</html>');
+  fs.writeFileSync(path.join(repo, 'docs/design-atlas/diagrams/x.png'), Buffer.from([1, 2, 3, 4]));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-667-scratch-'));
+  fs.mkdirSync(path.join(scratch, 'atlas/img'), { recursive: true });
+  return { repo, scratch };
+};
+const withRepo = (repo, atlas) =>
+  createDiagramSourceCheck({ repoRoots: [repo], ticketExists: () => true, fetchComments: () => [ANSWER_ATLAS], readAtlas: () => atlas });
+const publish = (scratch) => ev('mcp__claude-artifacts__publish_files', { files: [{ as: 'index.html', path: `${scratch}/atlas/index.html` }, { as: 'img/d-01.png', path: `${scratch}/atlas/img/d-01.png` }] });
+
+test('#667 試跑誤擋：照發佈步驟把頁面與 PNG 複製到暫存資料夾的 atlas/ 與 atlas/img/，內容相同，放行', async () => {
+  const { repo, scratch } = repoWithAtlas();
+  fs.copyFileSync(path.join(repo, 'docs/design-atlas/index.html'), path.join(scratch, 'atlas/index.html'));
+  fs.copyFileSync(path.join(repo, 'docs/design-atlas/diagrams/x.png'), path.join(scratch, 'atlas/img/d-01.png'));
+  const check = withRepo(repo, ATLAS([ROW('D-01', 'docs/design-atlas/diagrams/x', '#900')]));
+  const { r } = await run(check, publish(scratch));
+  assert.equal(r.action, 'allow', r.message);
+});
+
+test('#667 內容不同的複本仍被擋下', async () => {
+  const { repo, scratch } = repoWithAtlas();
+  fs.copyFileSync(path.join(repo, 'docs/design-atlas/index.html'), path.join(scratch, 'atlas/index.html'));
+  fs.writeFileSync(path.join(scratch, 'atlas/img/d-01.png'), Buffer.from([9, 9, 9]));
+  const check = withRepo(repo, ATLAS([ROW('D-01', 'docs/design-atlas/diagrams/x', '#900')]));
+  const { r } = await run(check, publish(scratch));
+  assert.equal(r.action, 'block');
+  assert.equal(r.reason, 'outside-fixed-locations');
+});
+
+test('#667 內容相同，但原檔不在目錄：照原檔判斷而被擋下', async () => {
+  const { repo, scratch } = repoWithAtlas();
+  fs.copyFileSync(path.join(repo, 'docs/design-atlas/diagrams/x.png'), path.join(scratch, 'atlas/img/d-01.png'));
+  const { r } = await run(withRepo(repo, ATLAS([])), ev('SendUserFile', { files: [`${scratch}/atlas/img/d-01.png`] }));
+  assert.equal(r.action, 'block');
+  assert.equal(r.reason, 'not-in-atlas-directory');
+});
+
 // ---------- 入口：tool-gate.mjs ----------
 const gate = (event, mapPath) => {
   const { dir, env } = setup();
