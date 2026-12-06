@@ -19,8 +19,9 @@ import {
   logError,
   readStdinJson,
 } from './lib.mjs';
+import { sharedLogDirs } from './dispatch-rules.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
-import { blockMessage, buildTrailers, commitsAll, decideCommit, injectTrailers, isGitCommit } from './protected-files.mjs';
+import { blockMessage, buildTrailers, commitsAll, decideCommit, hasAddAndCommit, injectTrailers, isGitCommit, SPLIT_MESSAGE } from './protected-files.mjs';
 
 const GIT_TIMEOUT_MS = 5000;
 
@@ -53,9 +54,22 @@ export async function main(env = process.env, out = process.stdout) {
       return 0;
     }
     const cwd = event.cwd || process.cwd();
-    const files = changedFiles(cwd, command);
     const logDir = defaultLogDir(env);
-    const loadedSkills = map.skills.map((s) => s.name).filter((n) => hasLoaded(logDir, event.session_id, n));
+    const emitOut = (fields) => out.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...fields } })}\n`);
+    // 同一個指令有 git add 與 git commit：擋下，要求分成兩個指令（#732）。enforce 不是 true 時只記錄。
+    if (hasAddAndCommit(command)) {
+      const level = isEnforced(map) ? 'block' : 'warn';
+      appendRecord(decisionLogPath(logDir, event.session_id), { ...baseRecord('commit-gate', event), action: level, reason: 'add-and-commit-in-one-command', files: [] });
+      const skipped = consumeSkipFlow(logDir, event, 'protected-gate', { reason: 'add-and-commit-in-one-command' });
+      if (level === 'block' && !skipped) {
+        emitOut({ permissionDecision: 'deny', permissionDecisionReason: SPLIT_MESSAGE });
+        return 0;
+      }
+    }
+    const files = changedFiles(cwd, command);
+    // 載入紀錄可能寫在主目錄或別的 worktree（#732），讀共用的每個紀錄夾，只取同一個 session_id 的紀錄。
+    const dirs = sharedLogDirs(logDir);
+    const loadedSkills = map.skills.map((s) => s.name).filter((n) => dirs.some((d) => hasLoaded(d, event.session_id, n)));
     const result = decideCommit({ files, map, loaded: new Set(loadedSkills), enforce: isEnforced(map) });
 
     if (result.action !== 'allow') {

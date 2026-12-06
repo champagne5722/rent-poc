@@ -407,9 +407,14 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 
 派工通過時，派工閘門把一筆指派（skill、來源票號、起點）寫進 `assignments.jsonl`。工人啟動時，`mark-worker.mjs`（SubagentStart）把這個工人的 `agent_id` 綁到一筆指派。完成檢查用 `agent_id` 查綁定的指派。
 
-- 綁定依先後順序：`agent_id` 綁到最早一筆未綁定、且派工者 `session_id` 相同的指派。
-- 這是已知限制。2026-12-02 的真實紀錄只確認 SubagentStart 事件帶 `agent_id`、`session_id`、`agent_type`。子代理的 `session_id` 與派工的主控相同，`agent_type` 多半相同（例如 `general-purpose`），所以沒有欄位能對應到某一次派工。同一個主控連續派多個工人，且工人的啟動順序與派工順序不同時，指派可能綁反。
-- SubagentStart 事件是否帶 prompt、description 或 `tool_use_id` 之類的欄位，目前沒有資料。`mark-worker.mjs` 現在把事件的欄位名稱（不含內容）記進 `subagent-starts.jsonl`。看到有可比對的欄位時，再改成依欄位比對。
+- 派工紀錄多記一個欄位 `subagent_type`（Agent 工具的 `subagent_type`，沒寫時是 `general-purpose`）。
+- 綁定的規則（#732）：
+  - 讀紀錄到寫綁定的整段加檔案鎖（`assignments.lock` 資料夾），同時啟動的子代理一次綁一個。鎖拿不到超過 2 秒時，照舊綁定並在 `errors.jsonl` 留一筆，不卡住子代理。
+  - 這個 `agent_id` 已經綁過時不再綁。用 SendMessage 接續的子代理因此維持原本的派工。
+  - 只綁同一個派工者（`session_id`）、10 分鐘以內的派工。沒有時間的舊紀錄當成 10 分鐘以內。派工的子代理沒有啟動時，這筆派工不會被 10 分鐘後的子代理綁走。
+  - 先找 `subagent_type` 與事件的 `agent_type` 相同的派工，再找沒記類型的派工。都沒有時，綁最早一筆未綁定的派工。
+- 起因：2026-12-07 #719 三個畫圖工人同時啟動，綁定的程式同時讀紀錄，兩個工人綁到同一筆派工。第一個查核代理被綁到畫圖的派工，被判成 `diagram-design`。SKILL.md 的交付讀同一個綁定，所以「子代理收到錯的 SKILL.md」也是這個錯。
+- 完成檢查：事件的 `agent_type` 是 `decision-auditor` 時，不套用 `diagram-design` 的條件。
 - 工人在 worktree 內時，主控的派工 hook 以主要工作目錄為根，指派寫在主要工作目錄的 `.claude/skill-flow-loads/`。工人的 hook 以 worktree 為根。綁定與查詢因此先找 worktree 自己的資料夾，再找主要工作目錄的資料夾（`sharedLogDirs`）。綁定紀錄寫在指派所在的資料夾。
 - 工人的載入紀錄（`<session_id>.jsonl`）與其他紀錄仍寫在 hook 執行處的資料夾。
 
@@ -490,9 +495,34 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 這一項不呼叫 GitHub。載入以發出者自己為準，子代理不能借主控的載入。
 - `enforce` 維持 `true`。
 
+### 同一個指令的 `git add` 與 `git commit`（#732）
+
+- 受保護檔案閘門在 commit 前判斷指令的形狀。同一個指令有 `git add` 與 `git commit` 時擋下，不看改了哪些檔。訊息要求先執行 `git add`，再用另一個指令執行 `git commit`。
+- 原因：閘門在指令執行前判斷，此時 `git add` 還沒執行，暫存區是空的，S2-05、S2-07 也一樣。分成兩個指令之後，它們讀得到暫存區，不必另改。
+- 總開關 `enforce` 不是 `true` 時只記錄（判斷紀錄的 `reason` 是 `add-and-commit-in-one-command`）。使用者的 `[skip-flow]` 照舊放行。
+
+### 檢查腳本的路徑（#732）
+
+- `tool-run` 紀錄的圖，取自自我檢查腳本的輸出：每張圖一行 `OK <路徑>` 或 `FAIL <路徑>`。圖有兩張以上時，紀錄多一個 `targets` 欄位列出每一張圖，完成檢查用它比對報告的來源檔。迴圈與變數因此不必展開。
+- 幾何檢查腳本只印摘要行。同一個指令也執行自我檢查時，幾何檢查的紀錄借用自我檢查輸出的那組路徑。輸出有多個摘要行時，任一行的問題數不是 0 就算有問題。
+- 同一個指令執行兩支腳本時，兩種檢查各記一筆。
+- 輸出取不到路徑時，用指令裡最後一個 `.html` 路徑。
+
+### commit 標題的 CI 檢查（#732）
+
+- workflow `skill-flow-check.yml` 的工作 `skill-flow-commit-titles` 執行 `scripts/ci/check-commit-titles.mjs`，檢查 PR 內 base 之後的每個 commit。它跑 PR 自己的程式，和 `skill-flow-tests` 相同。
+- 只有一個上層 commit 的 commit：標題必須以 `#<數字>` 或「合併」開頭。合併 commit（兩個以上上層）：標題以「合併」或 `Merge ` 開頭時放行。標題是空的時一律失敗。
+- 失敗時列出每個不合格的 commit 與它的標題。
+- 原因：rebase 時 git 把 `#` 開頭的標題行當成註解刪掉，commit 因此沒有標題。這份檢查只在 CI 擋下結果，不處理 git 的註解字元設定。
+- 這個工作要不要設成 `dev` 的必要檢查，由使用者決定。這份規格不改分支保護。
+
+### S2-07 擋下「【查核】」開頭的留言（#732）
+
+設計圖的決策票收到以「【查核】」開頭的留言時，S2-07 擋下。訊息提示改用「【決定查核】」，並列出留言的三個部分：報告原樣與摘要值、處理結果、修正之後的摘要值。設計圖的決策票的判斷：票的草案資料夾或定案資料夾有來源檔，或票的定案留言答「畫」。其他票的「【查核】」留言不擋。
+
 ### 閘門在真實工作方式下的判斷（#372）
 
-- 載入紀錄跨資料夾：產出物閘門與檢查點閘門查載入時，先查 hook 執行處的資料夾，再查主要工作目錄的資料夾（`sharedLogDirs`，在 worktree 內才有第二個）。載入仍以發出者自己為準：同一個 `agent_id`（主控沒有 `agent_id`），子代理不能借主控的載入。
+- 載入紀錄跨資料夾（#732）：產出物閘門、檢查點閘門與受保護檔案閘門查載入時，依序查 hook 執行處的資料夾、主要工作目錄的資料夾、主要工作目錄的每個 worktree 的資料夾（`sharedLogDirs`）。worktree 的清單讀主要工作目錄的 `.git/worktrees/*/gitdir`，不執行 git，資料夾不存在的 worktree 略過。這樣對話切換工作目錄之後，兩個方向都讀得到先前的載入。載入仍以發出者自己為準：同一個 `session_id` 與 `agent_id`（主控沒有 `agent_id`），子代理不能借主控的載入，別的對話在別的 worktree 的紀錄不算。角色標記不變，仍只讀自己的資料夾。
 - 一個 Bash 指令切成陳述（`command-ops.mjs`）：以分號、`&`、`|`、換行、括號與 `$(` 為界，引號內、反斜線之後與 heredoc 內文不切。`cd`、變數指定與 heredoc 之後的操作都找得到。
 - 每個受檢查的操作（留言、關票、開 PR、建 issue）各檢查一次，各留一筆判斷紀錄，包括放行的（`reason` 是 `loaded`）。紀錄有 `op_index` 與 `op_count`。指令裡沒有受檢查的操作時不記。指令有任一操作被擋下，整個指令被擋下。
 - 內文用檔案傳入（`--body-file`）時，程式讀該檔案判斷階段標記。相對路徑以指令內最近的 `cd` 為準。同一個指令先用 heredoc 寫檔再傳入時，用 heredoc 的內容。內文是變數或檔案讀不到時放行，留 `body-unreadable`。
@@ -727,7 +757,6 @@ node scripts/hooks/skill-flow/trial-run.mjs --check <檢查模組的路徑> [--d
 
 已知限制：
 
-- 指派與工人依先後順序綁定（見「指派紀錄與綁定」）。
 - 評估題的題目放在 repo 外的 `${XDG_DATA_HOME:-$HOME/.local/share}/rent-poc/skill-eval`，由使用者增修。
 - 在沒有這些 hook 的舊分支或舊 worktree 內建立的 commit 沒有 trailer。`enforce` 是 `true` 時，CI 的受保護檔案檢查會擋下動到受保護檔案的這類 PR。處理方式是先把分支併上 `dev`，在有 hook 的環境重新建立那些 commit。#373 重放最近 40 個合併的 PR，擋下的 12 個都是這一類。
 

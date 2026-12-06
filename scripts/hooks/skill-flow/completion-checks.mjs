@@ -351,7 +351,7 @@ function checkDiagram({ report, toolRuns, root, fileExists, readFile }) {
   }
   const names = new Set(sources.map((s) => path.basename(s)));
   for (const { kind, label } of DIAGRAM_CHECKS) {
-    const runs = toolRuns.filter((r) => r.kind === kind && (!r.target || names.size === 0 || names.has(path.basename(r.target))));
+    const runs = toolRuns.filter((r) => r.kind === kind && (!r.target || names.size === 0 || names.has(path.basename(r.target)) || (Array.isArray(r.targets) && r.targets.some((t) => names.has(path.basename(t))))));
     if (runs.length === 0) missing.push(`沒有執行過${label}。照 diagram-design 的流程執行，不用手寫腳本取代`);
     else if (runs[runs.length - 1].ok === false) missing.push(`最後一次${label}回報有問題。修正後重新執行`);
   }

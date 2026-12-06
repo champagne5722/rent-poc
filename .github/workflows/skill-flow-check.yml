@@ -15,6 +15,9 @@
 # 它跑的是 PR 自己的程式與測試，目的是改壞一道檢查時馬上知道，不是信任判斷，所以不用 base 的版本。
 # 「每道檢查都有會被擋下的案例」由 scripts/hooks/skill-flow/block-cases-687.test.mjs 查，登記表是 block-cases.mjs。
 # 這個工作要不要設成 dev 的必要檢查，由使用者決定（#689）。這個檔與 PR 都不改分支保護。
+#
+# 第三個工作 skill-flow-commit-titles（#732）檢查 PR 內每個 commit 的標題，必須以 #<票號> 或「合併」開頭。
+# 原因：rebase 時 git 會把 # 開頭的標題行當成註解刪掉。它同樣跑 PR 自己的程式。要不要設成必要檢查，由使用者決定。
 name: skill-flow
 
 on:
@@ -77,3 +80,18 @@ jobs:
         run: npm run test:scripts
         env:
           CI: "true"
+
+  skill-flow-commit-titles:
+    name: skill-flow-commit-titles
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 需要 PR 內每個 commit 的標題
+          fetch-depth: 0
+      - name: 檢查 PR 內每個 commit 的標題
+        run: node scripts/ci/check-commit-titles.mjs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}

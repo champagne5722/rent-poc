@@ -1,6 +1,7 @@
 // 受保護檔案的 commit 前檢查邏輯（#310）。規格是 #298。
 // 這些函式不依賴 Claude Code：輸入檔案清單、對照表與載入狀態，輸出決策與 trailer。
 // 紀錄格式見 COMMIT-RECORDS.md。
+import { findOperationsOrWhole } from './command-ops.mjs';
 
 /** 把路徑樣式轉成正則。`**` 跨資料夾，`*` 只代表單一層名稱。 */
 export function globToRegex(glob) {
@@ -38,6 +39,25 @@ export function classifyFiles(files, map) {
 const COMMIT_SOURCE = '(^|[;&|(\\n]\\s*)git\\s+commit\\b';
 
 export const isGitCommit = (command) => typeof command === 'string' && new RegExp(COMMIT_SOURCE).test(command);
+
+/** 一個陳述是不是 `git add`（#732）。 */
+const isGitAdd = (text) => /^git\s+add\b/.test(String(text).trim());
+
+/**
+ * 同一個指令是否同時有 `git add` 與 `git commit`（#732）。看指令的形狀，不看改了哪些檔。
+ * commit 前的檢查在指令執行前判斷，同一個指令暫存的檔案此時還看不到，所以要求分成兩個指令。
+ */
+export function hasAddAndCommit(command) {
+  const ops = findOperationsOrWhole(command, (t) => (isGitCommit(t) ? 'commit' : isGitAdd(t) ? 'add' : null), {});
+  return ops.some((o) => o.kind === 'add') && ops.some((o) => o.kind === 'commit');
+}
+
+export const SPLIT_MESSAGE = [
+  'commit 被擋下：同一個指令同時有 `git add` 與 `git commit`。',
+  'commit 前的檢查在指令執行前判斷，此時 `git add` 還沒執行，看不到會進 commit 的檔案。',
+  '請分成兩個指令：先執行 `git add`，再用另一個指令執行 `git commit`。',
+  '確實不能分開時，由使用者在指令中寫 [skip-flow]。',
+].join('\n');
 
 /** 指令是否帶 -a 或 --all（此時未暫存的已追蹤檔案也會進 commit）。 */
 export function commitsAll(command) {
