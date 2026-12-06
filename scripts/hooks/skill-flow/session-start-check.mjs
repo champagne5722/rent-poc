@@ -19,7 +19,6 @@ import { isController, readCard } from './first-step-card.mjs';
 
 // SessionStart 的 additionalContext 每個欄位上限 10,000 字元。留餘裕。
 export const MAX_CONTEXT_CHARS = 9000;
-const WRAPPER_FILE = '包裝檔';
 
 /**
  * 檢查對照表的位置。每個 skill 檢查自己的 SKILL.md，包裝 skill（wraps）再檢查它所指的原檔。
@@ -37,8 +36,6 @@ export function checkLocations(map, { home = os.homedir(), root = defaultRoot() 
   };
   for (const entry of map.skills) {
     if (resolveSkillMd(entry.skillMd, home, root).length === 0) note(entry.name, entry.skillMd, null);
-    // 包裝 skill（#306）：包裝檔必須存在，它指向的原檔（skillMd）上一行已檢查。
-    if (entry.wrapperMd && resolveSkillMd(entry.wrapperMd, home, root).length === 0) note(entry.name, entry.wrapperMd, WRAPPER_FILE);
     for (const wrapped of entry.wraps ?? []) {
       const target = byName.get(wrapped);
       if (!target) note(wrapped, '(對照表沒有這個 skill)', entry.name);
@@ -50,11 +47,7 @@ export function checkLocations(map, { home = os.homedir(), root = defaultRoot() 
 
 /** 把缺少的位置整理成開場警告。不超過 MAX_CONTEXT_CHARS。 */
 export function buildWarning(missing) {
-  const lines = missing.map((m) =>
-    m.via === WRAPPER_FILE
-      ? `- ${m.skill}：包裝 skill 的檔案找不到，位置 ${m.pattern}`
-      : `- ${m.skill}${m.via ? `（${m.via} 包裝的原檔）` : ''}：找不到，樣式 ${m.pattern}`,
-  );
+  const lines = missing.map((m) => `- ${m.skill}${m.via ? `（${m.via} 包裝的原檔）` : ''}：找不到，樣式 ${m.pattern}`);
   const head = [
     '[skill-flow 警告] 對照表內有 SKILL.md 位置找不到。',
     '主控必須在第一則回覆把這份警告轉述給使用者，並說明受影響的 skill 暫時不能派工。',

@@ -1,6 +1,6 @@
-// #306 的測試：包裝 skill（wayfinder、grill-with-docs）。
-// 包裝檔只指向外掛原檔，要求用 Glob 找到並用 Read 讀全文。載入紀錄靠讀取記下。
-// 縫：對照表的 wrapperMd、位置檢查、載入紀錄與閘門。外掛目錄與紀錄一律用暫存目錄，不寫進真正的紀錄資料夾。
+// #701 的測試：拿掉包裝 skill 後，wayfinder 與 grill-with-docs 直接用外掛原檔。
+// 載入有兩條路：用 Skill 工具載入（名稱可帶外掛前綴），或讀外掛原檔。
+// 縫：對照表、位置檢查、載入紀錄與閘門。外掛目錄與紀錄一律用暫存目錄，不寫進真正的紀錄資料夾。
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -27,31 +27,16 @@ function plant(home, skill, version) {
   return path.join(dir, 'SKILL.md');
 }
 
-test('包裝 skill 檔案：存在、名稱對、不設旗標、不帶權限、不執行指令、不複製原檔、不寫死版本與家目錄', () => {
-  for (const name of WRAPPED) {
-    const text = fs.readFileSync(path.join(repoRoot, '.claude/skills', name, 'SKILL.md'), 'utf8');
-    const front = text.split('---')[1];
-    assert.match(front, new RegExp(`^name: ${name}$`, 'm'));
-    assert.doesNotMatch(front, /disable-model-invocation|user-invocable|allowed-tools/);
-    assert.doesNotMatch(text, /```!|!`/, '不在載入時注入指令');
-    assert.ok(text.length < 1500, '包裝檔只放指標，不放原檔內文');
-    assert.doesNotMatch(text, /\/Users\//);
-    assert.doesNotMatch(text, /mattpocock-skills\/\d/, '不寫死外掛版本號');
-    assert.ok(text.includes(map.skills.find((e) => e.name === name).skillMd), '位置樣式與對照表一致');
-    assert.match(text, /Glob/);
-    assert.match(text, /用 Read 讀原檔全文/);
-    assert.match(text, /必須停下/);
-    assert.match(text, /不得假裝有內容/);
-  }
-});
-
-test('對照表：兩個包裝 skill 有 wrapperMd，指向 repo 內存在的檔案；enforce 是 true', () => {
+test('對照表：沒有包裝檔欄位，保留 wraps；兩個包裝資料夾不存在；enforce 是 true', () => {
   assert.equal(map.enforce, true);
+  for (const e of map.skills) {
+    assert.ok(!('wrapperMd' in e), `${e.name} 不得有 wrapperMd`);
+  }
   for (const name of WRAPPED) {
     const e = map.skills.find((s) => s.name === name);
-    assert.equal(e.wrapperMd, `.claude/skills/${name}/SKILL.md`);
-    assert.ok(fs.existsSync(path.join(repoRoot, e.wrapperMd)));
     assert.match(e.skillMd, /mattpocock-skills\/\*\/skills\/\*\/.+\/SKILL\.md$/, '原檔用樣式，不含版本號');
+    assert.ok(Array.isArray(e.wraps) && e.wraps.length > 0, `${name} 的 wraps 必須保留`);
+    assert.ok(!fs.existsSync(path.join(repoRoot, '.claude/skills', name)), `${name} 的包裝資料夾必須不存在`);
   }
 });
 
@@ -66,32 +51,47 @@ test('外掛升版後，原檔樣式仍找得到', () => {
   }
 });
 
-test('位置檢查：包裝檔缺少與原檔缺少都列出，且分得出是哪一種', () => {
+test('位置檢查：沒有包裝檔分支。對照表項目多了 wrapperMd 也不檢查它，原檔缺少仍列出', () => {
   const home = tmp('home');
   const root = tmp('root');
   plant(home, 'wayfinder', '1.3.1');
   plant(home, 'grill-with-docs', '1.3.1');
-  fs.mkdirSync(path.join(root, '.claude/skills/wayfinder'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.claude/skills/wayfinder/SKILL.md'), 'w');
-  const only = { ...map, skills: map.skills.filter((e) => WRAPPED.includes(e.name)) };
-  const { missing } = checkLocations(only, { home, root });
-  const own = missing.filter((m) => m.skill === 'grill-with-docs' && m.via === '包裝檔');
-  assert.equal(own.length, 1);
-  assert.equal(own[0].pattern, '.claude/skills/grill-with-docs/SKILL.md');
-  assert.ok(!missing.some((m) => m.skill === 'wayfinder' && m.via === '包裝檔'));
-  assert.match(buildWarning(own), /grill-with-docs：包裝 skill 的檔案找不到/);
+  const only = { ...map, skills: map.skills.filter((e) => WRAPPED.includes(e.name)).map((e) => ({ ...e, wrapperMd: `.claude/skills/${e.name}/SKILL.md` })) };
+  assert.deepEqual(checkLocations(only, { home, root }).missing.filter((m) => WRAPPED.includes(m.skill)), []);
 
   const lost = checkLocations(only, { home: tmp('empty'), root });
   assert.ok(lost.missing.some((m) => m.skill === 'wayfinder' && m.via === null), '原檔缺少');
+  assert.ok(!lost.missing.some((m) => m.via === '包裝檔'));
+  assert.doesNotMatch(buildWarning(lost.missing), /包裝 skill 的檔案/);
 });
 
-test('載入紀錄：用 Skill 工具載入包裝 skill 算載入了它包的 skill，讀包裝檔也算', () => {
+test('載入紀錄：用 Skill 工具載入（名稱可帶外掛前綴）算載入，讀原檔也算，讀專案內同名檔不算', () => {
   for (const name of WRAPPED) {
-    assert.deepEqual(extractLoad({ tool_name: 'Skill', tool_input: { skill: name } }, map), { skill: name, via: 'skill-tool', path: null });
-    const wrapper = path.join(repoRoot, '.claude/skills', name, 'SKILL.md');
-    assert.deepEqual(extractLoad({ tool_name: 'Read', tool_input: { file_path: wrapper } }, map), { skill: name, via: 'read', path: wrapper });
-    assert.equal(extractLoad({ tool_name: 'Read', tool_input: { file_path: '/x/.claude/skills/other/SKILL.md' } }, map), null);
+    for (const skill of [name, `mattpocock-skills:${name}`]) {
+      assert.deepEqual(extractLoad({ tool_name: 'Skill', tool_input: { skill } }, map), { skill: name, via: 'skill-tool', path: null }, skill);
+    }
+    const original = plant(tmp('home'), name, '1.3.1');
+    assert.deepEqual(extractLoad({ tool_name: 'Read', tool_input: { file_path: original } }, map, { home: original.split('/.claude/')[0] }), { skill: name, via: 'read', path: original });
+    // 讀包裝檔不再算載入，即使對照表還留著 wrapperMd。
+    const former = path.join(repoRoot, '.claude/skills', name, 'SKILL.md');
+    const withField = { ...map, skills: map.skills.map((e) => (e.name === name ? { ...e, wrapperMd: `.claude/skills/${name}/SKILL.md` } : e)) };
+    assert.equal(extractLoad({ tool_name: 'Read', tool_input: { file_path: former } }, withField), null);
   }
+});
+
+test('閘門：用 Skill 工具載入（帶外掛前綴）後放行，沒載入時擋下', () => {
+  const logDir = tmp('log');
+  const closeCmd = { tool_name: 'Bash', tool_input: { command: 'gh issue close 1 -R champagne5722/rent-poc' } };
+  const session = 'skill-tool-701';
+  const ctx = { hasLoaded: (s) => hasLoaded(logDir, session, s) };
+  assert.equal(decideCheckpoint(closeCmd, { ...map, enforce: true }, ctx).action, 'block');
+  const r = spawnSync('node', [RECORDER], {
+    input: JSON.stringify({ session_id: session, hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'mattpocock-skills:wayfinder' } }),
+    encoding: 'utf8',
+    env: { ...process.env, SKILL_FLOW_LOG_DIR: logDir, SKILL_FLOW_HOME: tmp('home') },
+  });
+  assert.equal(r.status, 0);
+  assert.equal(decideCheckpoint(closeCmd, { ...map, enforce: true }, ctx).action, 'allow');
 });
 
 test('只走讀原檔這條路：Read 原檔記成 wayfinder 或 grill-with-docs，enforce 為 true 時閘門放行', () => {

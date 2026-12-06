@@ -95,16 +95,11 @@ export function evaluateDispatchRoles(event, map, { home = os.homedir(), logDir,
   const wrong = entries.find((e) => mainOnly.includes(e.name));
   if (wrong) {
     return {
-      ...violation(map, home, level, 'main-conversation-only', wrong.name, wrong.startedBy
-        ? [
-          `派工被擋下：skill「${wrong.name}」（${wrong.stage ?? wrong.scenario}）只能由${wrong.startedBy}啟動，不能派給工作對話或子代理。`,
-          `派工指令不指名它。${wrong.startedBy}下指令時，才在主對話執行。`,
-        ]
-        : [
-          `派工被擋下：skill「${wrong.name}」（${wrong.stage ?? wrong.scenario}）必須留在主對話，不能派給工作對話或子代理。`,
-          '立地圖、關票、對打收斂與定案都留在主對話，由主控自己執行。',
-          MAIN_ONLY_MESSAGE_HINT,
-        ]),
+      ...violation(map, home, level, 'main-conversation-only', wrong.name, [
+        `派工被擋下：skill「${wrong.name}」（${wrong.stage ?? wrong.scenario}）只能在主對話執行，不能派給工作對話或子代理。`,
+        '它必須留在主對話，由主控自己執行，派工指令不指名它。',
+        MAIN_ONLY_MESSAGE_HINT,
+      ]),
       parsed,
       source,
     };

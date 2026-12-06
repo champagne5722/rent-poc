@@ -63,10 +63,11 @@ test('主控規則：每個對話從地圖與票讀起，不再要求讀寫跨�
   assert.ok(!/接手時/.test(section), '規則一節不再有接手那一條');
 });
 
-test('主控規則：handoff 只能由使用者下指令啟動（#629）', () => {
+test('主控規則：handoff 只在主對話執行，主控得啟動，用途限四種情況（#629、#702）', () => {
   const rule = controllerRule(/`handoff`/);
   assert.ok(rule, '主控規則缺少 handoff 那一條');
-  assert.ok(rule.includes('只能由使用者下指令啟動'));
+  assert.ok(rule.includes('只在主對話執行，主控得啟動，用途限四種情況'));
+  assert.ok(!rule.includes('使用者下指令啟動'));
   assert.ok(sentences(rule) <= 2, '不超過兩句');
 });
 
