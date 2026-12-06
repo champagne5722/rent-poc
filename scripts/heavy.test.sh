@@ -139,7 +139,13 @@ heavy HEAVY_DIR="$d2" HEAVY_TIMEOUT=1 "$HEAVY" t sh -c "sleep $mark & wait" >/de
 if pgrep -f "sleep $mark( |\$)" >/dev/null; then pkill -f "sleep $mark( |\$)"; fi
 sleep 1  # 給 pkill 的訊號時間送達
 if pgrep -f "sleep ${mark}9" >/dev/null; then ok "逾時案例不影響旁邊同形狀的命令"; else bad "逾時案例不影響旁邊同形狀的命令" "旁邊的命令被收掉了"; fi
-kill "$other_pid" 2>/dev/null; wait "$other_pid" 2>/dev/null
+# 只殺子殼層會讓 heavy.sh 與 sleep 掛到 PID 1，所以直接收掉 sleep。
+# sleep 結束後，sh 與 heavy.sh 會跟著結束。
+kill "$other_pid" 2>/dev/null
+pkill -f "sleep ${mark}9( |\$)" 2>/dev/null
+wait "$other_pid" 2>/dev/null
+sleep 1  # 給收尾的訊號時間送達
+if pgrep -f "sleep ${mark}9( |\$)" >/dev/null; then bad "旁邊的命令收乾淨" "收尾後仍有 sleep ${mark}9"; pkill -9 -f "sleep ${mark}9( |\$)"; else ok "旁邊的命令收乾淨"; fi
 
 # --- 記憶體不足回傳 76（只在有 memory_pressure 的 macOS 測）---
 if command -v memory_pressure >/dev/null 2>&1; then
