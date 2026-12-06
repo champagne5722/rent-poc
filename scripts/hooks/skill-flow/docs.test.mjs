@@ -86,9 +86,9 @@ test('說明文件用詞：不用禁止詞，不含家目錄路徑與 emoji', ()
   assert.ok(!/\p{Extended_Pictographic}/u.test(readme));
 });
 
-test('流程的說明：模型的分工表與規格實作分開對話，附原話與票號（#652）', () => {
+test('流程的說明：模型的分工表與規格實作分開對話，附原話與票號（#652、#691）', () => {
   const wf = read('docs/agents/workflow.md');
-  for (const row of ['| 使用者直接對話的主控 | Fable |', '| 稽核：決定查核、程式審查的子代理、驗收者 | Opus |', '| 實作票的工人 | Sonnet |', '| 盤點與查資料 | Sonnet |']) {
+  for (const row of ['| 使用者直接對話的主控 | Fable 或 Opus，由使用者開對話時選 |', '| 稽核：決定查核、程式審查的子代理、驗收者 | Opus |', '| 實作票的工人 | Sonnet |', '| 盤點與查資料 | Sonnet |']) {
     assert.ok(wf.includes(row), row);
   }
   assert.ok(wf.includes('規格與拆票在同一個對話'));
@@ -96,6 +96,17 @@ test('流程的說明：模型的分工表與規格實作分開對話，附原�
   assert.ok(wf.includes('Fable 留給最複雜只有他可以處理的工作'));
   assert.ok(wf.includes('我在開新對話來實作'));
   assert.equal(wf.split('依據是 #652').length - 1, 2);
+  assert.ok(wf.includes('#691'));
+  assert.ok(wf.includes('取代 #652 原話中「只有我直接與你對話的用 fable」這一段'));
+  assert.ok(wf.includes('使用者覺得工作複雜時用 Fable 開主控，其餘用 Opus。實作的對話用 Opus 開主控'));
+  for (const quote of [
+    'A 看起來比較合適，也就是說我的主控可能會用 fable / opus 來開啟。當我覺得比較複雜時，就用 Fable ，相反就用 opus',
+    '實作的主控我會用 opus 開',
+    '我主要是要解決 Fable 的用量問題',
+  ]) {
+    assert.ok(wf.includes(quote), quote);
+  }
+  assert.ok(!wf.includes('中途換模型'));
 });
 
 test('派工範本：稽核類指定 Opus，實作與盤點指定 Sonnet（#652）', () => {
