@@ -9,7 +9,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLoads } from './artifact-gate-lib.mjs';
 import { decideCheckpoints } from './checkpoint-lib.mjs';
+import { runCheck } from './check-lib.mjs';
 import { contextNotice } from './context-notice.mjs';
+import r01Check, { isCommentCommand } from './matt-files.mjs';
 import { runMergeChecks } from './merge-check.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 import { appendRecord, baseRecord, decisionLogPath, defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
@@ -67,6 +69,14 @@ export async function main(env = process.env) {
         blockMessage = result.message;
       }
     });
+    // R-01（#670）：留言提到 Matt 的檔，必須讀過全文。狀態與判斷紀錄由 runCheck 處理。
+    if (!blockedResult && isCommentCommand(event)) {
+      const r01 = await runCheck(r01Check, event, map, { env });
+      if (r01.action === 'block') {
+        blockMessage = r01.message;
+        blockedResult = { action: 'block', reason: r01.reason, skill: null };
+      }
+    }
     // 使用者寫了 [skip-flow]：放行這一次操作（#312）。note 與 allow 不是違規，不消耗
     const skipped = blockedResult && consumeSkipFlow(logDir, event, HOOK, { skill: blockedResult.skill ?? null, reason: blockedResult.reason });
     if (blockedResult && !skipped) {

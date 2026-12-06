@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runCheck } from './check-lib.mjs';
 import { appendRecord, baseRecord, extractLoad, extractSlashLoad, loadLogPath, loadMap } from './lib.mjs';
+import { extractMattRead, extractMattSlash, mattSkillFiles, recordMattRead, wrapperNames } from './matt-files.mjs';
 import { isRelayedMessage } from './skip-flow.mjs';
 
 export const DEFAULT_DAYS = 7;
@@ -78,6 +79,8 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
   const result = { transcripts: 0, events: 0, blocked: 0, byReason: {}, blocks: [] };
   const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-trial-'));
   const env = { ...process.env, SKILL_FLOW_LOG_DIR: logDir };
+  let cachedFiles = null;
+  const mattFiles = () => (cachedFiles ??= mattSkillFiles(env.SKILL_FLOW_HOME || undefined));
   try {
     for (const file of listTranscripts(dir, sinceMs)) {
       let text;
@@ -113,6 +116,9 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
           // 載入的規則照正式的 hook：Read 讀 SKILL.md 與 Skill 工具（load-recorder），使用者親自送出的斜線提示（skip-flow）。
           const load = event.hook_event_name === 'UserPromptSubmit' ? (isRelayedMessage(event.prompt) ? null : extractSlashLoad(event.prompt, trialMap)) : extractLoad(event, trialMap);
           if (load) appendRecord(loadLogPath(logDir, session), { ...baseRecord('load', event), ...load });
+          // R-01（#670）：讀 Matt 的檔與斜線啟動，也照正式的 hook 記一筆 matt-read。
+          const matt = event.hook_event_name === 'UserPromptSubmit' ? (isRelayedMessage(event.prompt) ? null : extractMattSlash(event.prompt, mattFiles())) : extractMattRead(event, { wrapperNames: wrapperNames(trialMap), files: event.tool_name === 'Skill' ? mattFiles() : new Map() });
+          if (matt) recordMattRead(logDir, event, matt);
         }
       }
     }

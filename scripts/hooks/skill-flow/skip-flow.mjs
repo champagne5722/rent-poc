@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { extractMattSlash, mattSkillFiles, recordMattRead } from './matt-files.mjs';
 import { appendRecord, baseRecord, defaultLogDir, extractSlashLoad, loadLogPath, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 
 export const MARKER = '[skip-flow]';
@@ -139,6 +140,9 @@ export async function main(env = process.env, out = process.stdout) {
       if (!map) logError(env, HOOK, event, error);
       const load = extractSlashLoad(event.prompt, map);
       if (load) appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('load', event), ...load });
+      // R-01（#670）：斜線指令啟動 Matt 的 skill，算讀過 SKILL.md 的全文。對照表沒有的 skill 也記。
+      const matt = extractMattSlash(event.prompt, mattSkillFiles(env.SKILL_FLOW_HOME || undefined));
+      if (matt) recordMattRead(logDir, event, matt);
     }
     if (parts.length > 0) {
       out.write(

@@ -210,6 +210,21 @@ export function decideDispatch(event, map, { home = os.homedir() } = {}) {
 }
 
 /**
+ * 這次 Read 是不是從頭讀到尾（#670）。
+ * 帶 limit、或 offset 大於 1 的讀取不算。工具回報的行數少於總行數也不算（檔案太長被截斷）。
+ */
+export function isFullRead(event) {
+  const input = event?.tool_input ?? {};
+  const offset = input.offset;
+  if (input.limit !== undefined && input.limit !== null) return false;
+  if (offset !== undefined && offset !== null && Number(offset) > 1) return false;
+  const file = event?.tool_response?.file;
+  if (file && Number.isFinite(file.totalLines) && Number.isFinite(file.numLines) && file.numLines < file.totalLines) return false;
+  if (file && Number.isFinite(file.startLine) && file.startLine > 1) return false;
+  return true;
+}
+
+/**
  * 從 PostToolUse 事件取出「載入 skill」的紀錄。不是載入事件時回傳 null。
  * 讀取 SKILL.md（Read 工具）或用 Skill 工具載入，都算。
  */
@@ -219,15 +234,16 @@ export function extractLoad(event, map, { home = os.homedir() } = {}) {
   const input = event?.tool_input ?? {};
   for (const entry of map.skills) {
     if (tool === 'Read' && matchesSkillMd(input.file_path, entry, home)) {
-      return { skill: entry.name, via: 'read', path: input.file_path };
+      return { skill: entry.name, via: 'read', path: input.file_path, full: isFullRead(event) };
     }
     // 包裝 skill（#306）：讀它的檔案算載入了它包的 skill。
     if (tool === 'Read' && entry.wrapperMd && matchesSkillMd(input.file_path, { skillMd: entry.wrapperMd }, home)) {
-      return { skill: entry.name, via: 'read', path: input.file_path };
+      return { skill: entry.name, via: 'read', path: input.file_path, full: isFullRead(event) };
     }
     if (tool === 'Skill' && typeof input.skill === 'string') {
       const name = input.skill.includes(':') ? input.skill.split(':').pop() : input.skill;
-      if (name === entry.name) return { skill: entry.name, via: 'skill-tool', path: null };
+      // 有包裝 skill 的，Skill 工具載入的是專案的包裝檔，不是 Matt 的全文（#670）。
+      if (name === entry.name) return { skill: entry.name, via: 'skill-tool', path: null, full: !entry.wrapperMd };
     }
   }
   return null;
@@ -246,7 +262,7 @@ export function extractSlashLoad(prompt, map) {
   if (!m) return null;
   const name = m[1].split(':').pop();
   const entry = map.skills.find((e) => e.name === name);
-  return entry ? { skill: entry.name, via: 'slash-command', path: null } : null;
+  return entry ? { skill: entry.name, via: 'slash-command', path: null, full: true } : null;
 }
 
 /**

@@ -1,7 +1,9 @@
 {
   "enforce": true,
   "issueCreateOwners": ["to-spec", "to-tickets", "wayfinder"],
-  "checks": {},
+  "checks": {
+    "R-01": { "status": "log-only" }
+  },
   "skills": [
     {
       "name": "wayfinder",
