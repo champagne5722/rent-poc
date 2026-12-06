@@ -62,17 +62,44 @@ demo 得先切換，條件是不放真實個資。開放給真實使用者或 pi
 
 ## CI/CD
 
-`.github/workflows/ci-deploy.yml` 有 5 個 job。`check` 是彙整工作，上游是 `static` 與 `test`：
+`.github/workflows/ci-deploy.yml` 有 6 個 job：`plan`、`static`、`test (N/8)`、`check`、`image`、`deploy`，另有只在沿用時出現的 `reuse`。`plan` 先決定這次要跑哪些工作（見下一節）。`check` 是彙整工作，上游是 `static` 與 `test`：
 
 | Job | 觸發時機 | 內容 |
 |---|---|---|
-| `static` | 同上 | `tsc` 與 ESLint，只跑一次 |
-| `test (N/8)` | 同上 | vitest 分 8 片平行跑，每片有自己的 PostgreSQL 18（含真實 PostgreSQL 的測試），輸出一份 JSON 報告 |
-| `check` | 同上 | 彙整。`static` 與 8 片都成功，且 `scripts/ci/check-pg-tests-ran.mjs` 合併 8 份報告後通過，才成功。名稱固定，`deploy` 與 `gh pr checks` 都用它 |
-| `image` | 同上 | 建置映像，執行 `deploy/smoke-test.sh` |
+| `plan` | 每次 | 前置判斷。輸出 `static`、`test`、`image`、`reuse`，步驟摘要寫出類別、各工作的決定與理由。程式在 `scripts/ci/plan.mjs` |
+| `static` | 依 `plan`：draft 的 PR 與沿用時略過，其餘都跑 | `tsc` 與 ESLint，只跑一次 |
+| `test (N/8)` | 依 `plan`：後台程式的 PR、base 不是 dev 的 PR、沒有依據的 push 與手動重跑才跑 | vitest 分 8 片平行跑，每片有自己的 PostgreSQL 18（含真實 PostgreSQL 的測試），輸出一份 JSON 報告 |
+| `check` | 每次 | 彙整。`plan` 決定略過的工作視為通過。`static` 與 8 片都成功，且 `scripts/ci/check-pg-tests-ran.mjs` 合併 8 份報告後通過，才成功。名稱固定，`deploy` 與 `gh pr checks` 都用它 |
+| `image` | 依 `plan` 的 `image` 輸出。只有 PR 會略過（draft、只改文件、base 是 dev 且只改工作習慣環境）。push `dev`、push `demo`、手動與 `plan` 失敗時一律跑 | 建置映像，執行 `deploy/smoke-test.sh` |
 | `deploy` | push `demo`、手動（選 `demo` 分支）。`check` 與 `image` 通過，且已設定 `GCP_PROJECT_ID` | 推送映像，用 `app_owner` 跑 migration，部署 Cloud Run，檢查 `/api/health` |
 
 如果沒有設定 `GCP_PROJECT_ID`，`deploy` 會略過，`demo` 不會失敗。
+
+### 依改動類別略過測試與映像（issue 713、714）
+
+`plan` 把改到的檔分成三類。一個 PR 的類別取所有路徑中最高的一類，順序是後台程式、工作習慣環境、文件。
+
+| 類別 | 內容 |
+|---|---|
+| 後台程式 | 會改變後台行為、vitest 結果或映像內容的檔。兩份清單都沒登記的路徑一律算後台程式，所以新增目錄時忘了登記只會多跑，不會漏跑 |
+| 工作習慣環境 | `.claude/`、`scripts/hooks/`、`scripts/ci/` 的 `pr-review` 相關檔與 `review-deps/`、`docs/agents/`、根目錄的 `AGENTS.md`、`CLAUDE.md`、`.mcp.json`、`.diagram-design`，以及 `skill-flow-check.yml`、`pr-review.yml`、`.github/pr-review-prompt.md`。它們的測試是 `npm run test:scripts`，由 `skill-flow` workflow 的 `skill-flow-tests` 負責 |
+| 文件 | `docs/`（`docs/agents/` 與條款原文除外）、後台程式目錄以外的 Markdown、`reports/`、`assets/`、`.out-of-scope/`、`.gitbook.yaml` |
+
+PR 的決定：
+
+| 情況 | static | test | image |
+|---|---|---|---|
+| draft | 略過 | 略過 | 略過 |
+| 後台程式（含混合） | 跑 | 跑 | 跑 |
+| 工作習慣環境，base 是 `dev` | 跑 | 略過 | 略過 |
+| 工作習慣環境，base 不是 `dev` | 跑 | 跑 | 跑 |
+| 文件 | 跑 | 略過 | 略過 |
+
+- base 不是 `dev` 時，`skill-flow-tests` 不會執行，所以工作習慣環境的 PR 照常跑全部。
+- push `dev`、push `demo` 與手動重跑：`image` 一律跑。`static` 與 `test` 找得到依據就沿用（依據是 tree 相同而且 `check` 成功的 commit，見 `plan.mjs`）。
+- push `dev` 找不到上述依據時，`plan` 取這個 commit 的第一個 parent，用 GitHub 的比較 API 列出兩者之間改的檔。全部是工作習慣環境或文件，而且第一個 parent 有依據，就沿用。檔案清單被截斷（300 個檔）、查詢失敗或含後台程式時，跑全部。
+- 判斷失敗時一律跑全部，`image` 也是 `true`。
+- `deploy` 的條件不變：`check` 與 `image` 都必須是 success。
 
 ### 測試分片（MIL-228）
 
@@ -91,7 +118,7 @@ demo 得先切換，條件是不放真實個資。開放給真實使用者或 pi
 3. 單一測試檔自己就超過 4 分鐘時，加片數沒有用。把那個檔案拆成兩個。
 4. `static`（型別檢查與 ESLint）超過 5 分鐘時，它會變成瓶頸。分片幫不上它。
 
-每一個工作都要重跑 `npm ci`（約 1 分鐘），所以片數越多，總工作分鐘數越多。這個 repo 是公開的，Actions 分鐘數不計費。同時執行的工作數有上限（免費方案 20 個）。一次 CI 用 10 個工作（`static`、8 片、`image`），所以同時有兩個以上的 PR 在跑時，後面的工作會排隊。
+每一個工作都要重跑 `npm ci`（約 1 分鐘），所以片數越多，總工作分鐘數越多。這個 repo 是公開的，Actions 分鐘數不計費。同時執行的工作數有上限（免費方案 20 個）。一次完整的 CI 用 11 個工作（`plan`、`static`、8 片、`image`），所以同時有兩個以上的 PR 在跑時，後面的工作會排隊。
 
 PR 的自動審查在另一個檔 `.github/workflows/pr-review.yml`，不屬於這 5 個 job，也不是必要檢查。金鑰名稱、停用方式與額度用完後的行為見 [`docs/agents/pr-review.md`](agents/pr-review.md)。
 

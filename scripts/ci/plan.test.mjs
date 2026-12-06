@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decidePullRequest, findEvidence, isDocsOnly, judgeRunJobs, plan } from './plan.mjs';
+import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { CODE, DOCS, HARNESS, classifyPath, classifyPaths, decidePullRequest, findEvidence, judgeRunJobs, plan, summarize } from './plan.mjs';
 
 const repo = 'o/r';
 const job = (name, conclusion) => ({ name, conclusion });
@@ -31,23 +33,13 @@ function fakeApi({ commits, runs }) {
 }
 
 const pushEnv = (sha, runId = 999) => ({ EVENT_NAME: 'push', REPO: repo, SHA: sha, RUN_ID: String(runId) });
-const prEnv = { EVENT_NAME: 'pull_request', REPO: repo, PR_NUMBER: '7', PR_DRAFT: 'false' };
-
-test('文件判斷：Markdown 與 docs/ 是文件', () => {
-  assert.equal(isDocsOnly(['README.md', 'docs/ui/a.png', 'docs/manual/x.md', 'notes/todo.md']), true);
-});
-
-test('文件判斷：測試會讀的檔、程式碼目錄下的 Markdown 與空清單不算文件', () => {
-  for (const p of ['GLOSSARY.md', 'AGENTS.md', 'DESIGN.md', '.github/pr-review-prompt.md', 'docs/agents/implementing.md',
-    'docs/research/asset-mgmt-platform/legal-sources/management-notice-text.md', 'src/lib/README.md', 'src/a.ts', 'package.json']) {
-    assert.equal(isDocsOnly(['docs/a.md', p]), false, p);
-  }
-  assert.equal(isDocsOnly([]), false);
-});
+const prEnv = { EVENT_NAME: 'pull_request', REPO: repo, PR_NUMBER: '7', PR_DRAFT: 'false', PR_BASE: 'dev' };
+const filesApi = (...names) => async () => names.map((filename) => ({ filename }));
+const flags = (r) => [r.static, r.test, r.image];
 
 test('情況 1：draft 的 PR 略過 static 與 test', () => {
   const r = decidePullRequest({ draft: true, paths: ['src/a.ts'] });
-  assert.deepEqual([r.static, r.test, r.reuse], [false, false, false]);
+  assert.deepEqual([r.static, r.test, r.image, r.reuse], [false, false, false, false]);
 });
 
 test('情況 2：只改文件的 PR 略過 test，static 照跑', async () => {
@@ -152,5 +144,222 @@ test('deploy 的條件有 always()，並明確要求 check 與 image 是 success
   for (const part of ['always()', "needs.check.result == 'success'", "needs.image.result == 'success'",
     "github.event_name != 'pull_request'", "github.ref == 'refs/heads/demo'", "vars.GCP_PROJECT_ID != ''"]) {
     assert.ok(condition.includes(part), part);
+  }
+});
+
+// ---- issue 714：三類分類 ----
+
+test('分類：每一類各一個代表路徑', () => {
+  assert.equal(classifyPath('src/lib/a.ts').category, CODE);
+  assert.equal(classifyPath('.claude/settings.json').category, HARNESS);
+  assert.equal(classifyPath('docs/manual/x.md').category, DOCS);
+});
+
+test('分類：工作習慣環境清單', () => {
+  for (const p of ['.claude/skills/x/SKILL.md', 'scripts/hooks/guard-heavy.mjs', 'scripts/hooks/skill-flow/skill-map.json',
+    'scripts/ci/pr-review.mjs', 'scripts/ci/pr-review-core.mjs', 'scripts/ci/pr-review.test.mjs', 'scripts/ci/review-deps/a.mjs',
+    'docs/agents/implementing.md', 'AGENTS.md', 'CLAUDE.md', '.mcp.json', '.diagram-design',
+    '.github/workflows/skill-flow-check.yml', '.github/workflows/pr-review.yml', '.github/pr-review-prompt.md']) {
+    assert.equal(classifyPath(p).category, HARNESS, p);
+  }
+});
+
+test('分類：文件清單', () => {
+  for (const p of ['docs/deployment.md', 'docs/ui/a.png', 'README.md', 'PRODUCT.md', 'notes/todo.md', 'reports/x.html', 'assets/a.png', '.out-of-scope/a.md', '.gitbook.yaml']) {
+    assert.equal(classifyPath(p).category, DOCS, p);
+  }
+});
+
+test('分類邊界：條款原文、vitest 會讀的檔、heavy.sh、plan.mjs 與 workflow 檔是後台程式', () => {
+  for (const p of ['docs/research/asset-mgmt-platform/legal-sources/management-notice-text.md', 'DESIGN.md', 'GLOSSARY.md',
+    'scripts/heavy.sh', 'scripts/migrate.mjs', 'scripts/ci/plan.mjs', 'scripts/ci/plan.test.mjs', 'scripts/ci/check-pg-tests-ran.mjs',
+    '.github/workflows/ci-deploy.yml', 'src/lib/README.md', 'e2e/README.md', 'db/migrations/001.sql', 'Dockerfile', '.dockerignore', 'package.json', 'deploy/smoke-test.sh']) {
+    assert.equal(classifyPath(p).category, CODE, p);
+  }
+});
+
+test('分類：沒有登記的路徑當成後台程式', () => {
+  assert.deepEqual(classifyPath('newdir/a.ts'), { category: CODE, rule: null });
+  assert.deepEqual(classifyPath('NEWFILE'), { category: CODE, rule: null });
+  assert.equal(classifyPaths(['docs/a.md', 'newdir/a.ts']), CODE);
+});
+
+test('分類：一個 PR 取最高的一類，空清單當成後台程式', () => {
+  assert.equal(classifyPaths(['docs/a.md', 'README.md']), DOCS);
+  assert.equal(classifyPaths(['docs/a.md', 'AGENTS.md']), HARNESS);
+  assert.equal(classifyPaths(['AGENTS.md', 'src/a.ts']), CODE);
+  assert.equal(classifyPaths([]), CODE);
+});
+
+test('PR：只含工作習慣環境、base 是 dev：static 跑，test 與 image 略過', async () => {
+  const r = await plan({ env: prEnv, api: filesApi('.claude/settings.json', 'docs/agents/a.md') });
+  assert.deepEqual(flags(r), [true, false, false]);
+  assert.equal(r.category, HARNESS);
+});
+
+test('PR：只含工作習慣環境、base 不是 dev：全部跑', async () => {
+  for (const base of ['demo', 'main', undefined]) {
+    const r = await plan({ env: { ...prEnv, PR_BASE: base }, api: filesApi('AGENTS.md') });
+    assert.deepEqual(flags(r), [true, true, true], String(base));
+  }
+});
+
+test('PR：只改文件：static 跑，test 與 image 略過，base 不影響', async () => {
+  for (const base of ['dev', 'main']) {
+    const r = await plan({ env: { ...prEnv, PR_BASE: base }, api: filesApi('docs/a.md', 'README.md') });
+    assert.deepEqual(flags(r), [true, false, false]);
+    assert.equal(r.category, DOCS);
+  }
+});
+
+test('PR：後台程式，以及混合後台程式與工作習慣環境：全部跑', async () => {
+  for (const names of [['src/a.ts'], ['src/a.ts', '.claude/a.json'], ['scripts/ci/plan.mjs'], ['.github/workflows/ci-deploy.yml', 'AGENTS.md'], ['newdir/x']]) {
+    const r = await plan({ env: prEnv, api: filesApi(...names) });
+    assert.deepEqual(flags(r), [true, true, true], names.join());
+    assert.equal(r.category, CODE);
+  }
+});
+
+test('PR：改名的檔連舊路徑一起看（從 src 改名成 .claude 仍然是後台程式）', async () => {
+  const api = async () => [{ filename: '.claude/a.ts', previous_filename: 'src/a.ts' }];
+  assert.deepEqual(flags(await plan({ env: prEnv, api })), [true, true, true]);
+});
+
+test('PR：draft 三者都略過，不看 base 與檔案清單', async () => {
+  const api = async () => { throw new Error('draft 不該查檔案清單'); };
+  for (const base of ['dev', 'main']) {
+    const r = await plan({ env: { ...prEnv, PR_DRAFT: 'true', PR_BASE: base }, api });
+    assert.deepEqual(flags(r), [false, false, false]);
+  }
+});
+
+test('PR：查詢失敗時 image 也是 true', async () => {
+  const r = await plan({ env: prEnv, api: async () => { throw new Error('API 500'); } });
+  assert.deepEqual(flags(r), [true, true, true]);
+});
+
+test('推 dev、推 demo、手動重跑：image 一律是 true（沿用與跑全部都一樣）', async () => {
+  const reusable = fakeApi({
+    commits: { M: { tree: 'T', parents: ['D', 'H'] }, D: { tree: 'T0' }, H: { tree: 'T' } },
+    runs: { H: [{ id: 1, jobs: tested }] },
+  });
+  const none = fakeApi({ commits: { M: { tree: 'T', parents: [] } }, runs: {} });
+  for (const event of ['push', 'workflow_dispatch']) {
+    for (const ref of ['dev', 'demo']) {
+      const env = { ...pushEnv('M'), EVENT_NAME: event, REF_NAME: ref };
+      const a = await plan({ env, api: reusable });
+      assert.deepEqual([a.static, a.test, a.image, a.reuse], [false, false, true, true]);
+      const b = await plan({ env, api: none });
+      assert.deepEqual([b.static, b.test, b.image, b.reuse], [true, true, true, false]);
+    }
+  }
+});
+
+// ---- 推 dev 的第二條沿用規則：合併內容只有工作習慣環境或文件，沿用第一個 parent 的依據 ----
+
+// compare API 的假回應：files 依 page 切成每頁 100 筆
+function mergeApi({ files, compareError, parentRuns = [{ id: 1, jobs: tested }], parents = ['P', 'Q'] }) {
+  const base = fakeApi({ commits: { M: { tree: 'T', parents }, P: { tree: 'TP' }, Q: { tree: 'TQ' } }, runs: { P: parentRuns } });
+  return async (path) => {
+    const m = path.match(/compare\/(\w+)\.\.\.(\w+)\?per_page=100&page=(\d+)/);
+    if (!m) return base(path);
+    if (compareError) throw new Error('compare 500');
+    assert.equal(m[1], 'P', '必須取第一個 parent');
+    const page = Number(m[3]);
+    return { files: files.slice((page - 1) * 100, page * 100).map((filename) => ({ filename })) };
+  };
+}
+const devPush = { ...pushEnv('M'), REF_NAME: 'dev' };
+
+test('推 dev：只改工作習慣環境與文件，第一個 parent 有依據：沿用', async () => {
+  const r = await plan({ env: devPush, api: mergeApi({ files: ['.claude/a.json', 'docs/a.md'] }) });
+  assert.deepEqual([r.static, r.test, r.image, r.reuse], [false, false, true, true]);
+  assert.match(r.reason, /第一個 parent P/);
+});
+
+test('推 dev：依據本身是沿用結果也算（鏈條）', async () => {
+  const r = await plan({ env: devPush, api: mergeApi({ files: ['AGENTS.md'], parentRuns: [{ id: 2, jobs: reused }] }) });
+  assert.equal(r.reuse, true);
+});
+
+test('推 dev：第一個 parent 沒有依據（沒有 run，或是 draft、只改文件的 run）：跑全部', async () => {
+  for (const parentRuns of [[], [{ id: 1, jobs: skippedDraft }, { id: 2, jobs: docsOnly }]]) {
+    const r = await plan({ env: devPush, api: mergeApi({ files: ['AGENTS.md'], parentRuns }) });
+    assert.deepEqual([r.static, r.test, r.image, r.reuse], [true, true, true, false]);
+  }
+});
+
+test('推 dev：合併含後台程式：跑全部', async () => {
+  const r = await plan({ env: devPush, api: mergeApi({ files: ['AGENTS.md', 'src/a.ts'] }) });
+  assert.deepEqual([r.static, r.test, r.image, r.reuse], [true, true, true, false]);
+});
+
+test('推 dev：檔案清單被截斷（300 個檔）：跑全部', async () => {
+  const files = Array.from({ length: 300 }, (_, i) => `docs/${i}.md`);
+  const r = await plan({ env: devPush, api: mergeApi({ files }) });
+  assert.deepEqual([r.static, r.test, r.image, r.reuse], [true, true, true, false]);
+  const fewer = await plan({ env: devPush, api: mergeApi({ files: files.slice(0, 250) }) });
+  assert.equal(fewer.reuse, true, '不到 300 個檔時清單是完整的');
+});
+
+test('推 dev：比較 API 失敗：跑全部', async () => {
+  const r = await plan({ env: devPush, api: mergeApi({ files: [], compareError: true }) });
+  assert.deepEqual([r.static, r.test, r.image, r.reuse], [true, true, true, false]);
+});
+
+test('推 dev：沒有 parent 或比較不出檔案：跑全部', async () => {
+  assert.equal((await plan({ env: devPush, api: mergeApi({ files: ['AGENTS.md'], parents: [] }) })).reuse, false);
+  assert.equal((await plan({ env: devPush, api: mergeApi({ files: [] }) })).reuse, false);
+});
+
+test('第二條沿用規則只用在推 dev：推 demo 不適用', async () => {
+  const r = await plan({ env: { ...pushEnv('M'), REF_NAME: 'demo' }, api: mergeApi({ files: ['AGENTS.md'] }) });
+  assert.equal(r.reuse, false);
+});
+
+test('步驟摘要寫出類別、各工作的決定與理由', async () => {
+  const r = await plan({ env: prEnv, api: filesApi('.claude/a.json') });
+  const text = summarize(r);
+  for (const part of ['工作習慣環境', 'static：跑', 'test：略過', 'image：略過', r.reason]) assert.ok(text.includes(part), part);
+});
+
+// ---- 根目錄項目的登記 ----
+
+test('git 追蹤的每個根目錄項目都被明確登記，沒有落到預設的後台程式', () => {
+  const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8', cwd: new URL('../..', import.meta.url), maxBuffer: 64 * 1024 * 1024 })
+    .split('\0').filter(Boolean);
+  const unregistered = new Set();
+  for (const path of tracked) {
+    const { rule } = classifyPath(path);
+    // 根目錄的檔可以靠 Markdown 規則登記。目錄底下的檔不行：新目錄裡的 .md 不代表目錄已登記。
+    const rootFile = !path.includes('/');
+    if (rule === null || (rule === 'markdown' && !rootFile)) unregistered.add(path.split('/')[0]);
+  }
+  assert.deepEqual([...unregistered], [], `根目錄項目沒有登記在 scripts/ci/plan.mjs 的 RULES：${[...unregistered].join('、')}。決定它屬於後台程式、工作習慣環境或文件，並加一條規則`);
+});
+
+// ---- workflow 檔 ----
+
+test('image 工作依賴 plan，並依 plan 的 image 輸出執行', async () => {
+  const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
+  const image = yml.slice(yml.indexOf('\n  image:\n'), yml.indexOf('\n  deploy:\n'));
+  assert.match(image, /\n    needs: plan\n/);
+  assert.match(image, /\n    if: \$\{\{ needs\.plan\.outputs\.image == 'true' \}\}\n/);
+  assert.match(yml, /\n      image: \$\{\{ steps\.plan\.outputs\.image \}\}\n/);
+  assert.match(yml, /PR_BASE: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/);
+  assert.match(yml, /REF_NAME: \$\{\{ github\.ref_name \}\}/);
+});
+
+test('check 工作的名稱與 needs 不變，也不檢查 image', async () => {
+  const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
+  const check = yml.slice(yml.indexOf('\n  check:\n'), yml.indexOf('\n  image:\n'));
+  assert.match(check, /\n    needs: \[plan, static, test, reuse\]\n/);
+  assert.doesNotMatch(check, /needs\.image/);
+});
+
+test('workflow 檔用註解說明三個新增的略過條件', async () => {
+  const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
+  for (const part of ['新增的略過條件 1', '新增的略過條件 2', '新增的略過條件 3', 'skill-flow-tests', '第一個 parent']) {
+    assert.ok(yml.includes(part), part);
   }
 });
