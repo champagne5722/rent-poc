@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg viewBox="0 0 1440 748" width="1440" height="748" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="proof-check-moment-title proof-check-moment-desc" id="proof-check-moment-root">
+<svg viewBox="0 0 1440 804" width="1440" height="804" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="proof-check-moment-title proof-check-moment-desc" id="proof-check-moment-root">
 <title id="proof-check-moment-title">我說「做完」之前，程式先查</title>
-<desc id="proof-check-moment-desc">我做完一項工作後，程式先逐列查登記表。全部通過才送出「做完了」，有一項沒過就擋下，補上後再查。</desc>
+<desc id="proof-check-moment-desc">我做完一項工作後，程式先逐列查登記表。全部通過才送出「做完了」，有一項沒過就擋下，補上後再查。登記表共五列，後兩列還沒生效。</desc>
 <defs>
       <style>#proof-check-moment-root { color: #232529; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
       #proof-check-moment-root .diagram-container { width: 100%; overflow-x: auto; }
@@ -11,45 +11,47 @@
 <rect width="100%" height="100%" fill="#f7f8f8"/>
 <text x="48" y="56" fill="#232529" font-size="34" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">我說「做完」之前，程式先查</text>
 <text x="48" y="92" fill="#5d606b" font-size="18" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">例子：我做完「簽約清單」這項工作</text>
-<path d="M248 338 H296" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#proof-check-moment-proof-check-moment-arrow)"/>
-<path d="M496 338 H552" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#proof-check-moment-proof-check-moment-arrow)"/>
-<rect x="48" y="294" width="200" height="88" rx="6" fill="#f7f8f8"/>
-<rect x="48" y="294" width="200" height="88" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
-<text x="148" y="344" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">我做完一項工作</text>
-<rect x="296" y="282" width="200" height="112" rx="6" fill="#f7f8f8"/>
-<rect x="296" y="282" width="200" height="112" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
-<text x="396" y="326" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">我準備跟你說</text>
-<text x="396" y="356" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">「做完了」</text>
-<rect x="552" y="240" width="320" height="196" rx="6" fill="#f7f8f8"/>
-<rect x="552" y="240" width="320" height="196" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
+<path d="M248 364 H296" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#proof-check-moment-proof-check-moment-arrow)"/>
+<path d="M496 364 H552" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#proof-check-moment-proof-check-moment-arrow)"/>
+<rect x="48" y="320" width="200" height="88" rx="6" fill="#f7f8f8"/>
+<rect x="48" y="320" width="200" height="88" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="148" y="370" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">我做完一項工作</text>
+<rect x="296" y="308" width="200" height="112" rx="6" fill="#f7f8f8"/>
+<rect x="296" y="308" width="200" height="112" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="396" y="352" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">我準備跟你說</text>
+<text x="396" y="382" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">「做完了」</text>
+<rect x="552" y="240" width="320" height="248" rx="6" fill="#f7f8f8"/>
+<rect x="552" y="240" width="320" height="248" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
 <text x="576" y="276" fill="#2f7a6d" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">程式</text>
 <text x="576" y="312" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">逐列查登記表</text>
 <text x="576" y="350" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">專案進度更新了嗎</text>
 <text x="576" y="376" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">設計圖過期了嗎</text>
 <text x="576" y="402" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">demo 看得到嗎</text>
-<path d="M872 300 H936 Q944 300 944 292 V232 Q944 224 952 224 H1120" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#proof-check-moment-proof-check-moment-arrow)"/>
-<path d="M872 376 H936 Q944 376 944 384 V416 Q944 424 952 424 H1120" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#proof-check-moment-proof-check-moment-arrow)"/>
+<text x="576" y="428" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">出錯紀錄：還沒生效</text>
+<text x="576" y="454" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">查核報告：還沒生效</text>
+<path d="M872 326 H936 Q944 326 944 318 V232 Q944 224 952 224 H1120" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#proof-check-moment-proof-check-moment-arrow)"/>
+<path d="M872 402 H936 Q944 402 944 410 V472 Q944 480 952 480 H1120" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#proof-check-moment-proof-check-moment-arrow)"/>
 <rect x="996.0" y="192" width="80" height="24" rx="2" fill="#f7f8f8"/>
 <text x="1036" y="210" fill="#6b6f7a" font-size="16" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">全部通過</text>
-<rect x="988.0" y="392" width="96" height="24" rx="2" fill="#f7f8f8"/>
-<text x="1036" y="410" fill="#6b6f7a" font-size="16" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">有一項沒過</text>
+<rect x="988.0" y="448" width="96" height="24" rx="2" fill="#f7f8f8"/>
+<text x="1036" y="466" fill="#6b6f7a" font-size="16" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">有一項沒過</text>
 <rect x="1120" y="180" width="272" height="88" rx="6" fill="#f7f8f8"/>
 <rect x="1120" y="180" width="272" height="88" rx="6" fill="#f7f8f8" stroke="#6b6f7a" stroke-width="1.2"/>
 <text x="1136" y="216" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">你收到「做完了」</text>
 <text x="1136" y="244" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">每一項證明都是最新的</text>
-<rect x="1120" y="376" width="272" height="96" rx="6" fill="#f7f8f8"/>
-<rect x="1120" y="376" width="272" height="96" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
-<text x="1136" y="408" fill="#2f7a6d" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">程式擋下</text>
-<text x="1136" y="444" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">「做完了」送不出去</text>
-<path d="M1256 472 V576 Q1256 584 1248 584 H872" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#proof-check-moment-proof-check-moment-arrow)"/>
-<rect x="552" y="540" width="320" height="88" rx="6" fill="#f7f8f8"/>
-<rect x="552" y="540" width="320" height="88" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
-<text x="712" y="590" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">我補上缺的那一項</text>
-<path d="M712 540 V436" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#proof-check-moment-proof-check-moment-arrow)"/>
-<rect x="728.0" y="476" width="72" height="24" rx="2" fill="#f7f8f8"/>
-<text x="764" y="494" fill="#6b6f7a" font-size="16" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">再重查</text>
-<line x1="48" y1="676" x2="1392" y2="676" stroke="#d0d3d8" stroke-width="1"/>
-<text x="48" y="716" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">主控交接給下一任之前，也查同一張表。你不用做任何事。</text>
-<rect x="1088" y="702" width="16" height="16" rx="2" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
-<text x="1112" y="716" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">綠色是程式做的事</text>
+<rect x="1120" y="432" width="272" height="96" rx="6" fill="#f7f8f8"/>
+<rect x="1120" y="432" width="272" height="96" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="1136" y="464" fill="#2f7a6d" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">程式擋下</text>
+<text x="1136" y="500" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">「做完了」送不出去</text>
+<path d="M1256 528 V632 Q1256 640 1248 640 H872" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#proof-check-moment-proof-check-moment-arrow)"/>
+<rect x="552" y="596" width="320" height="88" rx="6" fill="#f7f8f8"/>
+<rect x="552" y="596" width="320" height="88" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="712" y="646" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">我補上缺的那一項</text>
+<path d="M712 596 V488" fill="none" stroke="#5d606b" stroke-width="1.4" marker-end="url(#proof-check-moment-proof-check-moment-arrow)"/>
+<rect x="728.0" y="530" width="72" height="24" rx="2" fill="#f7f8f8"/>
+<text x="764" y="548" fill="#6b6f7a" font-size="16" font-weight="500" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">再重查</text>
+<line x1="48" y1="732" x2="1392" y2="732" stroke="#d0d3d8" stroke-width="1"/>
+<text x="48" y="772" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">主控交接之前，也查同一張表。</text>
+<rect x="1088" y="758" width="16" height="16" rx="2" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.10"/>
+<text x="1112" y="772" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">綠色是程式做的事</text>
 </svg>
