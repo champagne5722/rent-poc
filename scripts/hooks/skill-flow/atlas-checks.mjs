@@ -42,17 +42,46 @@ export const isDecisionComment = (c) => typeof c?.body === 'string' && c.body.tr
 
 /** 只補記答案的固定句（整行，開頭可有清單符號）。 */
 const ANSWER_ONLY_LINE = /^[\s>*\-+]*這則留言只補記，不改任何決定。?\s*$/;
+const BASIS_HEADING = /^#{1,6}\s*依據\s*$/;
+const ANY_HEADING = /^#{1,6}\s/;
+const EMPTY_LINE = /^[\s>*\-+]*$/;
 
 /**
  * 定案留言是不是「只補記答案、沒有改決定」（#658）。
- * 條件是兩行都有。
- * 一行是合格的答案行，格式同 S1-08。
- * 另一行是固定句「這則留言只補記，不改任何決定。」。
- * 主控照這兩行寫，程式就認得。
+ * 留言只能有四樣內容。
+ * 一是以【定案】開頭的標題行。
+ * 二是一行合格的答案行，格式同 S1-08。
+ * 三是一行固定句「這則留言只補記，不改任何決定。」，可以寫在清單項目裡。
+ * 四是標題「依據」底下的段落。
+ * 空行與清單符號不算內容。
+ * 其他任何內容，都當成決定變更。
  * S2-02 算「依據的最後變更」時，略過這種留言。
  */
-export const isAnswerOnlyComment = (c) =>
-  isDecisionComment(c) && findAnswer(c.body) !== null && String(c.body).split('\n').some((l) => ANSWER_ONLY_LINE.test(l));
+export function isAnswerOnlyComment(c) {
+  if (!isDecisionComment(c)) return false;
+  let sawTitle = false;
+  let inBasis = false;
+  let answers = 0;
+  let fixed = 0;
+  for (const raw of String(c.body).split('\n')) {
+    const line = raw.trim();
+    if (EMPTY_LINE.test(line)) continue;
+    if (BASIS_HEADING.test(line)) {
+      inBasis = true;
+      continue;
+    }
+    if (ANY_HEADING.test(line)) return false;
+    if (inBasis) continue;
+    if (!sawTitle) {
+      sawTitle = true;
+      continue;
+    }
+    if (parseAnswerLine(line)) answers += 1;
+    else if (ANSWER_ONLY_LINE.test(line)) fixed += 1;
+    else return false;
+  }
+  return answers === 1 && fixed === 1;
+}
 
 /** 從留言內文找出第一行合格的答案，找不到回傳 null。 */
 export function findAnswer(body) {
