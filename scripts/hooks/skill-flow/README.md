@@ -128,7 +128,7 @@
 
 | 程式 | 掛在哪個事件 | 作用 |
 |---|---|---|
-| `session-start-check.mjs`（#304） | SessionStart（`startup`、`resume`、`clear`） | 檢查對照表每個 SKILL.md 位置都找得到，包括包裝 skill 指向的原檔。找不到時，把警告放進開場內容。全部找得到時不輸出任何內容。 |
+| `session-start-check.mjs`（#304） | SessionStart（`startup`、`resume`、`clear`） | 檢查對照表每個 SKILL.md 位置都找得到，包括 `wraps` 欄位列的內含 skill 的原檔。找不到時，把警告放進開場內容。全部找得到時不輸出任何內容。 |
 | `dispatch-gate.mjs`（#302） | PreToolUse（Agent、Task） | 派工指令符合某個 skill 的 `triggers` 時，檢查指令是否同時寫明 skill 名稱與 SKILL.md 位置。找不到 SKILL.md 時也回報。 |
 | `load-recorder.mjs`（#302） | PostToolUse（Read、Skill） | 工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫一筆載入紀錄。 |
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
@@ -415,15 +415,6 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 另寫一筆 `skill-deliveries.jsonl`，欄位有 skill、結果（`delivered`、`too-large`、`not-found`、`read-error`、`unknown-skill`）、路徑與字元數。所有紀錄不含 SKILL.md 內文。
 - 限制：指派與工人依先後順序綁定（見上一節）。同時派多個工人且啟動順序與派工順序不同時，全文可能交給錯的工人。
 - 選用 SubagentStart 注入，沒有改寫派工指令的 `prompt`。原因：文件明載 SubagentStart 能注入 `additionalContext`，而 PreToolUse 的 `updatedInput` 改寫 Agent 工具的 `prompt`，文件沒有說明，也沒有真實資料。
-
-### 包裝 skill（#306）
-
-`wayfinder` 與 `grill-with-docs` 在外掛裡設了不讓模型自動呼叫的旗標，主控用 Skill 工具叫不到。專案在 `.claude/skills/` 放同名的包裝 skill，不設旗標，也不複製原檔內文。
-
-- 對照表的 `wrapperMd` 欄位寫包裝檔位置，`skillMd` 仍是外掛原檔的樣式（不含版本號）。
-- 包裝檔不帶權限設定，也不在載入時執行指令。它要求先用 Glob 找到原檔並用 Read 讀全文，多個版本並存時讀最新的一份。讀取會記進載入紀錄。
-- 原檔找不到時，必須停下回報，不憑記憶做。開場檢查（`session-start-check.mjs`）也檢查包裝檔與原檔。
-- 用 Skill 工具載入包裝 skill，或讀包裝檔，都算載入了它包的 skill（`wayfinder`、`grill-with-docs`），閘門照常判斷。
 
 ### 紀錄與出錯時的行為
 

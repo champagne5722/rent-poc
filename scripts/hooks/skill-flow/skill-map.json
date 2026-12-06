@@ -23,8 +23,7 @@
       "triggers": [
         "(?<![\\w-])wayfinder(?![\\w-]| 地圖)"
       ],
-      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/wayfinder/SKILL.md",
-      "wrapperMd": ".claude/skills/wayfinder/SKILL.md"
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/wayfinder/SKILL.md"
     },
     {
       "name": "deep-research",
@@ -146,8 +145,7 @@
       "triggers": [
         "grill-with-docs"
       ],
-      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/grill-with-docs/SKILL.md",
-      "wrapperMd": ".claude/skills/grill-with-docs/SKILL.md"
+      "skillMd": "~/.claude/plugins/cache/*/mattpocock-skills/*/skills/*/grill-with-docs/SKILL.md"
     },
     {
       "name": "domain-modeling",
