@@ -41,7 +41,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <main>
 <h1>rent-poc 設計圖冊</h1>
 <p class="lead">目前有效的架構圖與流程圖都在這一頁，分成兩類。設計有更新時，同一個編號的圖會直接換成新版，不另外留舊圖。</p>
-<p class="jump"><a href="#req">需求：產品要做什麼（3 張）</a><a href="#flow">工作流程：主控怎麼工作（7 張）</a></p>
+<p class="jump"><a href="#req">需求：產品要做什麼（3 張）</a><a href="#flow">工作流程：主控怎麼工作（8 張）</a></p>
 <p class="meta">最後更新：2026-12-06。這一頁只放你確認過、已定案的圖。草案掛在它的決策票上，不放這一頁。</p>
 
 <h2>目錄</h2>
@@ -65,11 +65,13 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <tr><td>D-11</td><td><a href="#d-11">主控能當依據的來源</a></td><td><span class="pill ok">定案 2026-12-06</span></td></tr>
 <tr><td>D-12</td><td><a href="#d-12">決定查核：規格與設計圖交給你之前，先對照你的決定查一遍</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
 <tr><td>D-14</td><td><a href="#d-14">Matt 的 skill：一件事從想法到上線，走哪些 skill</a></td><td><span class="pill ok">定案 2026-12-06</span></td></tr>
+<tr><td>D-15</td><td><a href="#d-15">你回答需求的決定，地圖之後由我做，兩種情況才停下找你</a></td><td><span class="pill ok">定案 2026-12-06</span></td></tr>
 </tbody>
 </table>
 
 <h2>更新紀錄</h2>
 <ul class="log">
+<li><time>2026-12-06</time>新增 D-15：你回答需求的決定，地圖之後由我做，兩種情況才停下找你。內容是誰回答需求的決定、誰做地圖之後的工作、什麼時候停下來找你。你在對話裡確認過（原話：「確認放進圖冊」）。這張圖做過一次決定查核。</li>
 <li><time>2026-12-06</time>D-10、D-11、D-14 改成和新的分工一致。使用者只回答需求的決定，地圖之後的每一步由主控啟動，技術的確認列在證明裡。你確認過（原話：「都依照建議」）。D-10 的回顧改由主控自己啟動，你也能自己下 /retro。D-11 加上主控得啟動 handoff，以及 context 接近 15 萬 token 時在階段的邊界停下的規則。D-14 的圖例、啟動者、實作的對話與 handoff 的說法跟著改。這三張圖做過一次決定查核，報告與處理結果在 #703 的留言。</li>
 <li><time>2026-12-06</time>新增 D-14：Matt 的 skill。內容是一件事從想法到上線，走哪些 skill，每個 skill 什麼時候用，誰啟動。你在對話裡確認過（原話：「因為我也還在學 matt 的 skill，幫我整理成圖，放到圖冊中」「確認定案」）。這張圖做過兩次決定查核，你看過第一次的處理結果，沒有退回任何一條。</li>
 <li><time>2026-12-06</time>D-07、D-08、D-10 照決定查核的報告改了內容，D-07 到 D-10 換成新圖，風格和其他圖一致。你確認過（原話：「換風格並改內容」「都照建議」）。D-07 改成五列，新增「出錯紀錄」與「查核報告」，兩列還沒生效。D-08 的檢查項目多兩項，D-10 補上錯發生在別的對話時的做法。</li>
@@ -162,6 +164,14 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <header><span class="no">D-14</span><h3>Matt 的 skill：一件事從想法到上線，走哪些 skill</h3><span class="pill ok">定案 2026-12-06</span></header>
 <p class="q">回答的問題：一件事從想法到上線，走哪些 skill，每個 skill 什麼時候用，誰啟動。</p>
 <img src="img/d-14.png" alt="一件事從想法到上線走的 skill、每個 skill 的用途、哪些你也能輸入指令、哪些只由你啟動、這個 repo 多加的規定" width="1440" height="2992">
+</figure>
+
+<h3 class="sub">誰做什麼、什麼時候停下</h3>
+
+<figure id="d-15">
+<header><span class="no">D-15</span><h3>你回答需求的決定，地圖之後由我做，兩種情況才停下找你</h3><span class="pill ok">定案 2026-12-06</span></header>
+<p class="q">回答的問題：誰回答需求的決定、誰做地圖之後的工作、什麼時候停下來找你。</p>
+<img src="img/d-15.png" alt="你回答需求的決定、主控做地圖之後的工作、技術的確認列在證明裡、主控停下的兩種情況、context 接近 15 萬 token 時在階段的邊界換對話" width="1440" height="1480">
 </figure>
 
 </main>

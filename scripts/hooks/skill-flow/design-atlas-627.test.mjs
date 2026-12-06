@@ -12,7 +12,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const exists = (p) => fs.existsSync(path.join(root, p));
 const ATLAS = 'docs/design-atlas/README.md';
 
-const VALID = ['D-01', 'D-02', 'D-03', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11', 'D-12', 'D-14'];
+const VALID = ['D-01', 'D-02', 'D-03', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11', 'D-12', 'D-14', 'D-15'];
 const VOID = ['D-04', 'D-05', 'D-06', 'D-13'];
 const COLUMNS = ['編號', '分類', '標題', '狀態', '來源檔', '依據'];
 
@@ -43,7 +43,7 @@ test('說明檔有規則、目錄、更新紀錄與發佈步驟', () => {
   for (const h of ['## 規則', '## 目錄', '## 更新紀錄', '## 發佈步驟']) assert.ok(t.includes(`\n${h}\n`), h);
 });
 
-test('目錄有十張有效的圖，作廢編號不在目錄', () => {
+test('目錄有十一張有效的圖，作廢編號不在目錄', () => {
   const ids = catalogRows().map((r) => r['編號']);
   assert.deepEqual([...ids].sort(), [...VALID].sort());
 });
