@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appendRecord, baseRecord, defaultLogDir, loadLogPath, logError, readStdinJson } from './lib.mjs';
+import { appendRecord, baseRecord, defaultLogDir, extractSlashLoad, loadLogPath, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 import { isController, REMINDER } from './first-step-card.mjs';
 
 export const MARKER = '[skip-flow]';
@@ -133,6 +133,13 @@ export async function main(env = process.env, out = process.stdout) {
     const parts = [];
     if (handlePrompt(logDir, event) === 'granted') {
       parts.push('skill-flow：使用者寫了 [skip-flow]。閘門只放行下一個被擋下的操作，之後照常檢查。');
+    }
+    // 斜線指令啟動的 skill 算一次載入（#660）。判斷「親自送出」的方式與 [skip-flow] 相同。
+    if (isUserPromptEvent(event) && !isRelayedMessage(event.prompt)) {
+      const { map, error } = loadMapChecked(env.SKILL_FLOW_MAP || undefined);
+      if (!map) logError(env, HOOK, event, error);
+      const load = extractSlashLoad(event.prompt, map);
+      if (load) appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('load', event), ...load });
     }
     // 提醒（#573）：只給主控，且只在使用者親自送出提示時。轉送的訊息與工人不收到。
     if (isUserPromptEvent(event) && !isRelayedMessage(event.prompt) && isController(logDir, event)) parts.push(REMINDER);

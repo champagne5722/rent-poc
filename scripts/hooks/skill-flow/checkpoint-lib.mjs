@@ -150,7 +150,7 @@ export function decideCheckpoints(event, map, ctx = {}) {
       reason: 'skill-not-loaded',
       checkpoint,
       skill: owners[0],
-      message: [`${what}被擋下：這個對話還沒載入 ${list(owners)}（任一個即可）。`, '先用 Skill 工具載入，照它的流程做，再重新執行。', table(cp)].join('\n'),
+      message: [`${what}被擋下：這個對話還沒載入 ${list(owners)}（任一個即可）。`, '先用 Skill 工具載入，照它的流程做，再重新執行。', '整個指令沒有執行，同一個指令裡寫檔的部分也沒有執行。載入後必須整個指令重做。', table(cp)].join('\n'),
       ...extra,
     };
   };

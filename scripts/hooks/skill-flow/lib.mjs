@@ -234,6 +234,22 @@ export function extractLoad(event, map, { home = os.homedir() } = {}) {
 }
 
 /**
+ * 使用者用斜線指令啟動的 skill（#660）。提示以 /名稱 開頭，或是指令包裝的 <command-name>/名稱</command-name>。
+ * 名稱得帶外掛前綴（plugin:skill）。回傳 { skill, via: 'slash-command', path: null }，對照表沒有該名稱時回傳 null。
+ * 呼叫端必須先確認事件是使用者親自送出的提示，這裡只看文字。
+ * 限制：hook 的 prompt 欄位實際收到原始斜線文字還是指令包裝，沒有查證，兩種寫法都認。
+ */
+export function extractSlashLoad(prompt, map) {
+  if (!map || typeof prompt !== 'string') return null;
+  const stripped = prompt.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
+  const m = stripped.match(/^\s*\/([\w:.-]+)(?=\s|$)/) || stripped.match(/^\s*<command-message>[^<]*<\/command-message>\s*<command-name>\/([\w:.-]+)<\/command-name>/);
+  if (!m) return null;
+  const name = m[1].split(':').pop();
+  const entry = map.skills.find((e) => e.name === name);
+  return entry ? { skill: entry.name, via: 'slash-command', path: null } : null;
+}
+
+/**
  * 每筆紀錄共用的欄位。agent_id 與 agent_type 沒有時是 null。
  * event_keys 只記事件頂層的欄位名稱，不記內容（避免把提示全文寫進紀錄）。
  * 用途：用真實事件判斷 hook 能不能分辨主控與工人。
