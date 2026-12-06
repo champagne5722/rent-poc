@@ -67,24 +67,30 @@ const short = (sha) => String(sha).slice(0, 8);
 
 /**
  * 判斷。features：[{ id, name, specs: [票號] }]，只含 Done 的功能。
- * 回傳 { violation, reason, message? }。原因代號：not-in-demo、no-merge-commit、deploy-failed、deploy-running、deploy-unknown、demo-ok、no-done-feature。
+ * 規格票沒有已合併的 PR 時，條件一無法判斷，不算違規。全部票都是這樣時放行，原因代號 no-merge-commit。
+ * 回傳 { violation, reason, message? }。原因代號：not-in-demo、no-merge-commit（放行）、deploy-failed、deploy-running、deploy-unknown、demo-ok、no-done-feature。
  */
 export function judgeDemo({ features, mergeCommits, inDemo, deploy, head = '' }) {
   const problems = [];
   let reason = null;
+  let judged = 0;
+  let undecidable = 0;
   for (const f of features) {
     for (const n of f.specs) {
       const shas = mergeCommits[n] ?? [];
       if (shas.length === 0) {
-        problems.push(`功能 ${f.id}「${f.name}」的規格票 #${n} 沒有已合併的 PR，查不到合併提交。請確認票是被合併的 PR 關閉的。`);
-        reason ??= 'no-merge-commit';
-      } else if (!shas.some((s) => inDemo[s])) {
+        // 條件一無法判斷（例如手動關票）：放行並留原因代號
+        undecidable += 1;
+        continue;
+      }
+      judged += 1;
+      if (!shas.some((s) => inDemo[s])) {
         problems.push(`功能 ${f.id}「${f.name}」的規格票 #${n} 的合併提交 ${short(shas[0])} 不在 \`${DEMO_BRANCH}\` 分支裡。`);
         reason = 'not-in-demo';
       }
     }
   }
-  if (features.length > 0) {
+  if (judged > 0) {
     if (!deploy) {
       problems.push(`\`${DEMO_BRANCH}\` 分支沒有部署紀錄。`);
       reason ??= 'deploy-unknown';
@@ -96,7 +102,7 @@ export function judgeDemo({ features, mergeCommits, inDemo, deploy, head = '' })
       reason ??= 'deploy-failed';
     }
   }
-  if (problems.length === 0) return { violation: false, reason: features.length === 0 ? 'no-done-feature' : 'demo-ok' };
+  if (problems.length === 0) return { violation: false, reason: features.length === 0 ? 'no-done-feature' : judged === 0 && undecidable > 0 ? 'no-merge-commit' : 'demo-ok' };
   return { violation: true, reason, message: capMessage([`${head}S2-03 Done 的功能必須在 demo 上被擋下：`, ...problems, FIX_PUSH]) };
 }
 

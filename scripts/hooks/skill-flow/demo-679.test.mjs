@@ -68,10 +68,20 @@ test('S2-03：部署還在執行，擋下，原因代號 deploy-running', () => 
   assert.equal(v.violation, true);
   assert.equal(v.reason, 'deploy-running');
 });
-test('S2-03：Done 的功能的規格票沒有已合併的 PR，擋下，原因代號 no-merge-commit', () => {
-  const v = judgeDemo({ features: [{ id: 'F1', name: 'x', specs: [10] }], mergeCommits: { 10: [] }, inDemo: {}, deploy: { status: 'completed', conclusion: 'success' } });
+test('S2-03：Done 的功能的規格票沒有已合併的 PR，條件一無法判斷，放行並留原因代號 no-merge-commit', async () => {
+  const j = judgeDemo({ features: [{ id: 'F1', name: 'x', specs: [10] }], mergeCommits: { 10: [] }, inDemo: {}, deploy: { status: 'completed', conclusion: 'failure' } });
+  assert.equal(j.violation, false);
+  assert.equal(j.reason, 'no-merge-commit');
+  const { dir, env } = setup();
+  activity(dir, 'progress-write');
+  const r = await runStopChecks(stop(), mapWith('block'), [check(demoDeps({ merge: { 10: [] }, inDemo: false }))], { env });
+  assert.equal(r.block, false);
+  assert.equal(readJsonl(decisionLogPath(dir, SID))[0].reason, 'no-merge-commit');
+});
+test('S2-03：一張票沒有合併提交，另一張不在 demo，仍擋下 not-in-demo', () => {
+  const v = judgeDemo({ features: [{ id: 'F1', name: 'x', specs: [10, 11] }], mergeCommits: { 10: [], 11: [MERGE] }, inDemo: { [MERGE]: false }, deploy: { status: 'completed', conclusion: 'success' } });
   assert.equal(v.violation, true);
-  assert.equal(v.reason, 'no-merge-commit');
+  assert.equal(v.reason, 'not-in-demo');
 });
 
 // ---------- 照規則做而放行的案例 ----------
