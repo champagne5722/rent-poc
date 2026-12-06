@@ -157,18 +157,34 @@ export function hasChecklist(skill) {
 
 /**
  * 從報告找出產出物的 issue 編號。
- * 報告有「產出物：」那一行時，只取那一行。沒有時取全文的 #N 與 issues/N。
- * 回傳去重後的編號，不含 source。
+ * 報告有「產出物：」行時，取所有這類行；這些行除了 source 之外沒有編號時，改取全文。沒有這類行時取全文。
+ * 認得 #N、issues/N、pull/N，以及範圍「#A 到 #B」（也接受至、~、～、-、–、—）。
+ * 回傳去重、由小到大排列的編號，不含 source。
  */
 export function extractIssueNumbers(report, source = null) {
   const text = String(report ?? '');
-  const line = text.split('\n').find((l) => /^\s*[-*]?\s*產出物\s*[:：]/.test(l));
-  const scope = line ?? text;
-  const found = new Set();
-  for (const m of scope.matchAll(/(?:#|issues\/|pull\/)(\d+)\b/g)) found.add(Number(m[1]));
-  if (source != null) found.delete(Number(source));
-  return [...found];
+  const lines = text.split('\n').filter((l) => /^\s*[-*]?\s*產出物\s*[:：]/.test(l));
+  const fromScope = (scope) => {
+    const found = new Set();
+    for (const m of scope.matchAll(/(?:#|issues\/|pull\/)(\d+)\b/g)) found.add(Number(m[1]));
+    // 範圍寫法「#659 到 #690」「#659-#690」「#659～690」展開成每個編號。反向或超過 RANGE_MAX 張的範圍不展開。
+    for (const m of scope.matchAll(/#(\d+)\s*(?:到|至|~|～|-|–|—)\s*#?(\d+)\b/g)) {
+      const a = Number(m[1]);
+      const b = Number(m[2]);
+      if (b > a && b - a < RANGE_MAX) for (let n = a; n <= b; n++) found.add(n);
+    }
+    if (source != null) found.delete(Number(source));
+    return [...found].sort((x, y) => x - y);
+  };
+  // 有「產出物：」行時，取所有這類行（不只第一行）。這些行除了來源之外沒有編號時，改看全文，
+  // 因為工人常在第一行寫「產出物：#<來源>」，把票號寫在內文。
+  if (lines.length) {
+    const scoped = fromScope(lines.join('\n'));
+    if (scoped.length) return scoped;
+  }
+  return fromScope(text);
 }
+const RANGE_MAX = 500;
 
 export function checkSpecIssue(issue) {
   const missing = [];
