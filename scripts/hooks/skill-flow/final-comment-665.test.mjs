@@ -44,8 +44,8 @@ const fakeLookup = (table) => (n) => table[n] ?? null;
 const issueOf = (number, labels = [], parent = null) => ({ number, labels, body: '', comments: [], parent });
 const byId = (results, id) => results.find((r) => r.check === id);
 
-test('對照表登記三道檢查，狀態是只記錄；不屬於產品的地圖清單第一版只有 #599', () => {
-  for (const id of IDS) assert.equal(REAL_MAP.checks[id]?.status, 'log-only', id);
+test('對照表登記三道檢查，試跑後狀態是 block；不屬於產品的地圖清單第一版只有 #599', () => {
+  for (const id of IDS) assert.equal(REAL_MAP.checks[id]?.status, 'block', id);
   assert.deepEqual(REAL_MAP.nonProductMaps.map((m) => m.number), [599]);
 });
 
@@ -341,4 +341,12 @@ test('試跑重放：2026-12-05 的案例被擋下，使用者回覆與提問的
   const r = await trialRun(s103, { dir, now: Date.parse('2026-12-06T00:00:00Z') });
   assert.deepEqual(r.blocks.map((b) => b.session).sort(), ['answered', 'bad']);
   assert.ok(r.blocks.every((b) => b.reason === 'no-user-reply'));
+});
+
+test('照對照表的狀態（block）與 enforce（true）：定案留言違規時 hook 入口結束碼 2', () => {
+  const logDir = tmp();
+  seed(logDir, [['load', 'grilling']]);
+  const r = gateRun(commentEvent(NO_DOC), logDir, { ...REAL_MAP });
+  assert.equal(REAL_MAP.enforce, true);
+  assert.equal(r.status, 2);
 });

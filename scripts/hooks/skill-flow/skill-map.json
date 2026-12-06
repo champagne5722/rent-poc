@@ -2,9 +2,9 @@
   "enforce": true,
   "issueCreateOwners": ["to-spec", "to-tickets", "wayfinder"],
   "checks": {
-    "S1-03": { "status": "log-only" },
-    "S1-04": { "status": "log-only" },
-    "S1-05": { "status": "log-only" },
+    "S1-03": { "status": "block" },
+    "S1-04": { "status": "block" },
+    "S1-05": { "status": "block" },
     "S1-01": { "status": "log-only" }
   },
   "nonProductMaps": [
