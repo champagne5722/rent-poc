@@ -1,4 +1,5 @@
 // PreToolUse hook（matcher: Bash|Edit|Write|MultiEdit|NotebookEdit）：檢查點閘門（#315）。
+// R-06（#676）在操作放行時，於階段的邊界輸出對話長度提示（additionalContext），不擋下。
 // 檢查五件事：結論留言的階段標記、關票、開 PR、合併 PR 前的 CI（#453）、圖的來源檔與匯出檔。設定在對照表的 `checkpoints`。
 // 對照表 enforce 不是 true 時只記錄（<session>.decisions.jsonl），不擋下。
 // 輸入：標準輸入的 JSON。輸出：要擋時結束碼 2 加 stderr 訊息，其他情況結束碼 0。
@@ -8,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLoads } from './artifact-gate-lib.mjs';
 import { decideCheckpoints } from './checkpoint-lib.mjs';
+import { contextNotice } from './context-notice.mjs';
 import { runMergeChecks } from './merge-check.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 import { appendRecord, baseRecord, decisionLogPath, defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
@@ -76,6 +78,9 @@ export async function main(env = process.env) {
       const warned = results.find((r) => r.action === 'warn');
       if (warned) consumeSkipFlow(logDir, event, HOOK, { skill: warned.skill ?? null, reason: warned.reason });
     }
+    // R-06（#676）：操作放行時，在階段的邊界提示對話太長。只提示，不擋下。
+    const notice = await contextNotice(event, map, { env });
+    if (notice) process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: notice.message } })}\n`);
     return 0;
   } catch (e) {
     logError(env, HOOK, event, e);
