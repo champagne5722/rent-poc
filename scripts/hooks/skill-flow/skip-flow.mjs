@@ -14,7 +14,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendRecord, baseRecord, defaultLogDir, extractSlashLoad, loadLogPath, loadMapChecked, logError, readStdinJson } from './lib.mjs';
-import { isController, REMINDER } from './first-step-card.mjs';
 
 export const MARKER = '[skip-flow]';
 const HOOK = 'skip-flow';
@@ -141,8 +140,6 @@ export async function main(env = process.env, out = process.stdout) {
       const load = extractSlashLoad(event.prompt, map);
       if (load) appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('load', event), ...load });
     }
-    // 提醒（#573）：只給主控，且只在使用者親自送出提示時。轉送的訊息與工人不收到。
-    if (isUserPromptEvent(event) && !isRelayedMessage(event.prompt) && isController(logDir, event)) parts.push(REMINDER);
     if (parts.length > 0) {
       out.write(
         `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: parts.join('\n') } })}\n`,
