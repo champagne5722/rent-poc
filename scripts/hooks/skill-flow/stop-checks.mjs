@@ -4,6 +4,7 @@
 import { createAnswerCheck } from './answer-checks.mjs';
 import { createAtlasFreshCheck } from './atlas-fresh-checks.mjs';
 import { createChatCommandCheck } from './chat-command-check.mjs';
+import { createDemoCheck } from './demo-checks.mjs';
 import { createDiagramDraftCheck } from './diagram-draft-checks.mjs';
 import { createErrorLogCheck } from './error-log-checks.mjs';
 import { createProgressCheck } from './progress-checks.mjs';
@@ -18,5 +19,11 @@ export function createStopChecks(deps = {}) {
     id: s201.id,
     evaluate: (event, ctx) => (ctx.map?.checks?.['S2-01']?.status === 'block' ? { violation: false, reason: 'covered-by-s1-06' } : s201.evaluate(event, ctx)),
   };
-  return [createProofChecks(deps).s106, progress, createChatCommandCheck(), createQuestionChecks(deps).r05, createDiagramDraftCheck(deps), createAnswerCheck(), createErrorLogCheck(deps), createAtlasFreshCheck(deps.fresh ? { deps: deps.fresh } : {}).s202];
+  // S2-03（#679）：block 時由 S1-06 的產品 demo 列擋下，這裡只在 log-only 時記錄
+  const s203 = createDemoCheck(deps.demo);
+  const demo = {
+    id: s203.id,
+    evaluate: (event, ctx) => (ctx.map?.checks?.['S2-03']?.status === 'block' ? { violation: false, reason: 'covered-by-s1-06' } : s203.evaluate(event, ctx)),
+  };
+  return [createProofChecks(deps).s106, progress, demo, createChatCommandCheck(), createQuestionChecks(deps).r05, createDiagramDraftCheck(deps), createAnswerCheck(), createErrorLogCheck(deps), createAtlasFreshCheck(deps.fresh ? { deps: deps.fresh } : {}).s202];
 }
