@@ -216,33 +216,41 @@ test('派工指令範本含「問題寫在回報裡送回主控」與報告位�
   assert.ok(text.includes('主對話'));
 });
 
-test('派工指令範本：報告位置寫 docs/research/ 的相對路徑，不提共用筆記；handoff 只能由使用者啟動（#629）', () => {
+test('派工指令範本：報告位置寫 docs/research/ 的相對路徑，不提共用筆記；handoff 只在主對話執行，主控得啟動（#629、#702）', () => {
   const text = fs.readFileSync(TEMPLATE, 'utf8');
   assert.ok(text.includes('docs/research/'));
   assert.ok(!text.includes('共用筆記'));
-  assert.ok(text.includes('`handoff` 只能由使用者啟動'));
+  assert.ok(text.includes('`handoff` 只在主對話執行，主控得啟動，用途限四種情況'));
+  assert.ok(!text.includes('使用者啟動'));
   assert.ok(!text.includes('交接必須留在主對話'));
   const mainLine = text.split('\n').find((l) => l.includes('必須留在主對話'));
   assert.ok(mainLine && !mainLine.includes('handoff'), '留在主對話的那一行不再列 handoff');
 });
 
-test('對照表的 handoff：啟動者是使用者，產出位置是系統的暫存目錄，情境是 Matt 的四種情況（#629）', () => {
+test('對照表的 handoff：沒有啟動者欄位，runIn 是主對話，產出位置是系統的暫存目錄，情境是 Matt 的四種情況（#629、#702）', () => {
   const e = loadMap().skills.find((x) => x.name === 'handoff');
-  assert.equal(e.startedBy, '使用者');
+  assert.equal(e.runIn, '主對話');
   assert.equal(e.outputLocation, '系統的暫存目錄');
+  assert.ok(!('startedBy' in e), 'handoff 不該有 startedBy');
+  assert.ok(!/使用者下指令/.test(e.scenario), '情境不寫使用者下指令');
   for (const s of ['換工具', '換目錄或換 repo', '交給同事', '做到一半分出旁支']) assert.ok(e.scenario.includes(s), s);
-  for (const other of loadMap().skills.filter((x) => x.name !== 'handoff')) {
+  for (const other of loadMap().skills) {
     assert.equal(other.startedBy, undefined, `${other.name} 不該有 startedBy`);
   }
 });
 
+test('只能在主對話執行的清單仍是六項，不增減（#702）', () => {
+  assert.deepEqual([...mainOnlySkills(loadMap())].sort(), ['grill-with-docs', 'grilling', 'handoff', 'product-brainstorming', 'wayfinder', 'wizard']);
+});
+
 for (const enforce of [true, false]) {
-  test(`enforce=${enforce}：派工指名 handoff 被擋下，訊息寫「只能由使用者啟動」（#629）`, () => {
+  test(`enforce=${enforce}：派工指名 handoff 被擋下，訊息寫「只能在主對話執行」，不含「使用者啟動」（#629、#702）`, () => {
     const src = makeSources();
     const { result } = dispatchFrom(src, 'controller', prompt('handoff'), withEnforce(enforce));
     assert.equal(result.action, enforce ? 'block' : 'warn');
     assert.equal(result.reason, 'main-conversation-only');
-    assert.match(result.message, /只能由使用者啟動/);
+    assert.match(result.message, /只能在主對話執行/);
+    assert.ok(!result.message.includes('使用者啟動'));
   });
 }
 
