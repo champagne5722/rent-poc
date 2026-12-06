@@ -100,7 +100,11 @@ test('判斷紀錄有 R-06，不含留言內容', async () => {
 test('腳本：閘門在邊界輸出 additionalContext，結束碼 0；沒超過上限時沒有輸出', () => {
   const run = (total) => {
     const logDir = tmp('log');
+    // 定案留言要過 S1-03、S1-04、S1-05（#665）：載入 grill-with-docs、使用者回覆、改過文件
     appendRecord(loadLogPath(logDir, 's1'), { type: 'load', skill: 'grilling', agent_id: null });
+    appendRecord(loadLogPath(logDir, 's1'), { type: 'load', skill: 'grill-with-docs', agent_id: null });
+    appendRecord(loadLogPath(logDir, 's1'), { type: 'activity', kind: 'user-reply', agent_id: null });
+    appendRecord(loadLogPath(logDir, 's1'), { type: 'activity', kind: 'doc-edit', agent_id: null });
     return spawnSync('node', [GATE], {
       input: JSON.stringify(bash(comment('【定案】決定'), transcript(total))),
       encoding: 'utf8',

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { extractActivity } from './activity.mjs';
 import { runCheck } from './check-lib.mjs';
 import { appendRecord, baseRecord, extractLoad, extractSlashLoad, loadLogPath, loadMap } from './lib.mjs';
 import { isRelayedMessage } from './skip-flow.mjs';
@@ -49,10 +50,15 @@ export function listTranscripts(dir, sinceMs) {
  * 使用者親自送出的提示（純文字、不是子代理的、不是工具結果）轉成 UserPromptSubmit 事件，只用來算斜線載入。
  * 子代理的紀錄（isSidechain，或放在 subagents 資料夾）帶 agent_id，載入只算子代理自己的。
  */
-export function eventsFromLine(line, sessionId, agentId = null) {
+export function eventsFromLine(line, sessionId, agentId = null, toolNames = new Map()) {
   const content = line?.message?.content;
   const agent = line?.isSidechain || agentId ? line?.agentId || agentId || 'sidechain' : null;
   const base = { session_id: sessionId, ...(agent ? { agent_id: agent } : {}) };
+  // 提問工具的回答（#665）：工具結果對得到 AskUserQuestion 的呼叫、沒有出錯，算使用者的回答。
+  if (line?.type === 'user' && !agent && Array.isArray(content)) {
+    const answered = content.filter((b) => b?.type === 'tool_result' && !b.is_error && toolNames.get(b.tool_use_id) === 'AskUserQuestion');
+    if (answered.length > 0) return [{ ...base, hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', tool_input: {} }];
+  }
   if (line?.type === 'user' && !agent && !line.isMeta) {
     const prompt = typeof content === 'string' ? content : Array.isArray(content) && content.every((b) => b?.type === 'text') ? content.map((b) => b.text).join('\n') : null;
     return typeof prompt === 'string' ? [{ ...base, hook_event_name: 'UserPromptSubmit', prompt }] : [];
@@ -62,6 +68,7 @@ export function eventsFromLine(line, sessionId, agentId = null) {
   const texts = [];
   for (const block of content) {
     if (block?.type === 'text' && typeof block.text === 'string') texts.push(block.text);
+    if (block?.type === 'tool_use' && block.id) toolNames.set(block.id, block.name);
     if (block?.type === 'tool_use') events.push({ ...base, hook_event_name: 'PreToolUse', tool_name: block.name, tool_input: block.input ?? {} });
   }
   if (texts.length) events.push({ ...base, hook_event_name: 'Stop', last_assistant_message: texts.join('\n') });
@@ -88,6 +95,7 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
       }
       result.transcripts += 1;
       const fallbackId = path.basename(file, '.jsonl');
+      const toolNames = new Map();
       const fileAgent = path.basename(path.dirname(file)) === 'subagents' ? fallbackId : null;
       for (const raw of text.split('\n')) {
         if (!raw) continue;
@@ -100,9 +108,11 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
         const ts = Date.parse(line?.timestamp);
         if (Number.isFinite(ts) && ts < sinceMs) continue;
         const session = typeof line?.sessionId === 'string' ? line.sessionId : fallbackId;
-        for (const event of eventsFromLine(line, session, fileAgent)) {
-          if (event.hook_event_name !== 'UserPromptSubmit') result.events += 1;
-          if (event.hook_event_name !== 'UserPromptSubmit') {
+        for (const event of eventsFromLine(line, session, fileAgent, toolNames)) {
+          const isPrompt = event.hook_event_name === 'UserPromptSubmit';
+          const isAnswer = event.hook_event_name === 'PostToolUse';
+          if (!isPrompt && !isAnswer) result.events += 1;
+          if (!isPrompt && !isAnswer) {
             const r = await runCheck(check, event, trialMap, { env });
             if (r.action === 'block') {
               result.blocked += 1;
@@ -110,6 +120,10 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
               result.blocks.push({ session, ts: Number.isFinite(ts) ? new Date(ts).toISOString() : null, reason: r.reason });
             }
           }
+          // 活動紀錄照正式的 hook（#665）：使用者親自送出的提示，提問的回答，改術語表與決策紀錄。
+          // 先寫回覆再寫載入，與 skip-flow.mjs 的順序相同。
+          const activity = isPrompt ? (isRelayedMessage(event.prompt) ? null : { kind: 'user-reply' }) : extractActivity(event, trialMap);
+          if (activity) appendRecord(loadLogPath(logDir, session), { ...baseRecord('activity', event), ...activity });
           // 載入的規則照正式的 hook：Read 讀 SKILL.md 與 Skill 工具（load-recorder），使用者親自送出的斜線提示（skip-flow）。
           const load = event.hook_event_name === 'UserPromptSubmit' ? (isRelayedMessage(event.prompt) ? null : extractSlashLoad(event.prompt, trialMap)) : extractLoad(event, trialMap);
           if (load) appendRecord(loadLogPath(logDir, session), { ...baseRecord('load', event), ...load });

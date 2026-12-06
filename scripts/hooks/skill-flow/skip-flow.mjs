@@ -135,6 +135,8 @@ export async function main(env = process.env, out = process.stdout) {
     }
     // 斜線指令啟動的 skill 算一次載入（#660）。判斷「親自送出」的方式與 [skip-flow] 相同。
     if (isUserPromptEvent(event) && !isRelayedMessage(event.prompt)) {
+      // 活動紀錄（#665）：使用者的回覆。先寫回覆再寫載入，斜線啟動 skill 的那則提示不算載入之後的回覆。
+      appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('activity', event), kind: 'user-reply' });
       const { map, error } = loadMapChecked(env.SKILL_FLOW_MAP || undefined);
       if (!map) logError(env, HOOK, event, error);
       const load = extractSlashLoad(event.prompt, map);

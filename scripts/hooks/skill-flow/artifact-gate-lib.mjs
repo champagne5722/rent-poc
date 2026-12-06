@@ -50,7 +50,7 @@ export function roleOf(logDir, event) {
  * 先讀 hook 執行處的資料夾，再讀主要工作目錄的資料夾（worktree 內的工人，#372）。
  * 檔案不存在算沒有紀錄。其他讀取失敗（權限、是資料夾）回報 unreadable，呼叫端放行並留紀錄。
  */
-export function readLoads(logDir, event) {
+function readFiltered(logDir, event, types) {
   const agent = event?.agent_id || null;
   const records = [];
   let unreadable = false;
@@ -65,7 +65,7 @@ export function readLoads(logDir, event) {
     for (const line of text.split('\n').filter(Boolean)) {
       try {
         const r = JSON.parse(line);
-        if (r.type === 'load' && (r.agent_id || null) === agent) records.push(r);
+        if (types.includes(r.type) && (r.agent_id || null) === agent) records.push(r);
       } catch {
         // 壞掉的一行略過
       }
@@ -73,6 +73,12 @@ export function readLoads(logDir, event) {
   }
   return { records, unreadable };
 }
+
+/** 發出者自己的載入紀錄。 */
+export const readLoads = (logDir, event) => readFiltered(logDir, event, ['load']);
+
+/** 發出者自己的載入與活動紀錄，依寫入的先後排列（#665）。檢查用檔案裡的順序比較先後，不比時間。 */
+export const readSessionRecords = (logDir, event) => readFiltered(logDir, event, ['load', 'activity']);
 
 /** 這個事件的發出者是否載入過某個 skill。 */
 export const hasLoadedBy = (logDir, event, skill) => readLoads(logDir, event).records.some((r) => r.skill === skill);
