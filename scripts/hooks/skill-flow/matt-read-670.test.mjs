@@ -197,8 +197,8 @@ test('使用者寫了 [skip-flow]：放行這一次', () => {
   assert.equal(run(CHECKPOINT, comment(R608), t.env).status, 0);
 });
 
-test('對照表登記 R-01，而且還沒改成 block（第二段由主控判斷試跑結果後才改）', () => {
-  assert.equal(REAL_MAP.checks['R-01']?.status, 'log-only');
+test('對照表登記 R-01，狀態是 block（試跑 8 筆都該擋，沒有誤擋）', () => {
+  assert.equal(REAL_MAP.checks['R-01']?.status, 'block');
 });
 
 test('載入紀錄多記一項 full：Read 全文是 true，帶 limit 或 offset 是 false，斜線與 Skill 工具是 true，包裝 skill 是 false', () => {

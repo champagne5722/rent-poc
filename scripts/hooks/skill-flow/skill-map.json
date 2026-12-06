@@ -2,7 +2,7 @@
   "enforce": true,
   "issueCreateOwners": ["to-spec", "to-tickets", "wayfinder"],
   "checks": {
-    "R-01": { "status": "log-only" },
+    "R-01": { "status": "block" },
     "S1-01": { "status": "log-only" }
   },
   "outputTools": {
