@@ -4,23 +4,19 @@
 // 時間點：主控結束回合，而且這個回合寫過或更新過進度表（進度表上功能變成 Done 的時刻）。
 // 程式只查「合併提交在 demo、部署成功」，畫面上看不看得到仍由使用者看。
 // 查不到 GitHub 時丟 GithubUnavailable，由 runCheck 放行並留紀錄。GitHub 的查詢可注入，測試不連線。
-import { spawnSync } from 'node:child_process';
-import { GithubUnavailable } from './check-lib.mjs';
+import { GithubUnavailable, ghText } from './gh-lib.mjs';
 import { capMessage } from './lib.mjs';
 import { currentPayload, ghFetchFacts, readFeatureList, REPO } from './progress-sheet.mjs';
 
 export const CHECK_ID = 'S2-03';
 export const DEMO_BRANCH = 'demo';
+// 這道檢查跑在 Stop hook（逾時 30 秒），一次查多張票與提交，所以比預設逾時多等一倍。
 const GH_TIMEOUT_MS = 8000;
 const WRITE_KINDS = ['progress-write', 'progress-update'];
 
 const FIX_PUSH = '補法：1. 請主控把 `dev` 快轉推到 `demo`（`git push origin dev:demo`，說明在 docs/deployment.md）。2. 用 `gh run list --branch demo --limit 1` 等部署成功。3. 再結束回合。';
 
-const gh = (args, cwd) => {
-  const r = spawnSync('gh', args, { cwd, encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL' });
-  if (r.error || r.status !== 0) throw new GithubUnavailable(`gh 失敗：${r.error?.code ?? r.status}`);
-  return r.stdout;
-};
+const gh = (args, cwd) => ghText(args, { cwd, timeoutMs: GH_TIMEOUT_MS });
 
 /** 預設查詢：每張規格票被哪些已合併的 PR 關閉。回傳 { 票號: [合併提交的 SHA] }。 */
 export async function ghFetchMergeCommits(numbers, { cwd } = {}) {

@@ -3,11 +3,12 @@
 //   S1-03：載入 grilling 或 grill-with-docs 之後，必須有一次以上使用者的回覆。
 //   S1-04：這個對話改過術語表或決策紀錄，或留言有「文件」段寫出不需要改與理由。
 //   S1-05：票或它的上層票是產品地圖時，必須載入過 grill-with-docs。不屬於產品的地圖清單在對照表的 nonProductMaps。
-// 每條有自己的狀態（對照表 checks），照 check-lib.mjs 的 runCheck 執行：出錯、逾時、查不到 GitHub 一律放行並留紀錄。
+// 每條有自己的狀態（對照表 checks），照 check-lib.mjs 的 runCheck 執行。
+// 出錯、逾時、查不到 GitHub 時，一律放行並留紀錄。
 // 使用者的回覆與文件的修改取自活動紀錄（activity.mjs）。程式只查有沒有回覆、有沒有那一段，不查內容對不對。
 import { runCheck, GithubUnavailable } from './check-lib.mjs';
 import { commentBodyHead, detectCheckpoint } from './checkpoint-lib.mjs';
-import { findOperations } from './command-ops.mjs';
+import { findOperationsOrWhole } from './command-ops.mjs';
 import { REPLY_KINDS } from './activity.mjs';
 import { DEFAULT_REPO, isMapIssue } from './completion-checks.mjs';
 import { fetchTicketWithGh } from './precondition-lib.mjs';
@@ -39,13 +40,7 @@ export function finalCommentOps(event) {
   const command = event?.tool_input?.command;
   if (event?.tool_name !== 'Bash' || typeof command !== 'string') return [];
   const cwd = event.cwd || process.cwd();
-  let ops;
-  try {
-    ops = findOperations(command, detectCheckpoint, { cwd });
-  } catch {
-    const kind = detectCheckpoint(command);
-    ops = kind ? [{ kind, text: command, heredoc: null, cwd, written: new Map() }] : [];
-  }
+  const ops = findOperationsOrWhole(command, detectCheckpoint, { cwd });
   const found = [];
   for (const op of ops) {
     if (op.kind !== 'comment') continue;

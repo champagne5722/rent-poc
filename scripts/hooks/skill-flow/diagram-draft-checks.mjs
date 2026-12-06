@@ -1,8 +1,10 @@
 // R-04：草案圖的全文或來源檔路徑必須在票上（#673，規格 #658「R-04，草案圖在票上」）。
 // 主控結束回合時，程式查這個對話做過的兩件事（活動紀錄，見 activity.mjs）：
-//   1. 派工單含 diagram-design 與票號（活動 diagram-dispatch）：那張票必須有一則留言含圖上的全部文字，或含 repo 內存在的來源檔路徑。
+//   1. 派工單含 diagram-design 與票號（活動 diagram-dispatch）。
+//      那張票必須有一則留言含圖上的全部文字，或含 repo 內存在的來源檔路徑。
 //      前景派工在工人做完時就記下。背景派工要等到工人回報完成（活動 worker-done）才查，否則主控等工人時就被擋。
-//   2. 送出定案留言（活動 decision-comment，含票號）：最後一筆合格答案是「畫，不放圖冊」時，定案留言必須寫出存在的 repo 內圖檔路徑。
+//   2. 送出定案留言（活動 decision-comment，含票號）。
+//      最後一筆合格答案是「畫，不放圖冊」時，定案留言必須寫出存在的 repo 內圖檔路徑。
 // 不依賴 Claude Code。檢查是 { id, evaluate }，交給 runCheck。GitHub 查詢與檔案存在的查詢可注入，測試不連線。
 import fs from 'node:fs';
 import path from 'node:path';

@@ -3,7 +3,8 @@
 // 查核報告是票上以「【決定查核】」開頭的留言。格式見 docs/agents/workflow.md「決定查核怎麼做」。
 //
 // 摘要值（digest）：把文字去掉狀態標記、每行去頭尾空白、略過空行之後，取 SHA-256 的前 12 碼。
-//   產出的摘要值：規格取本文，設計圖取來源檔（.html、.svg、.drawio、.excalidraw、.mmd）的內容，不含 `options-` 開頭的選項圖。
+//   產出的摘要值：規格取本文。設計圖取來源檔（.html、.svg、.drawio、.excalidraw、.mmd）的內容。
+//   `options-` 開頭的選項圖不算。
 //   報告的摘要值：報告原樣（從「## 漏了」起）。專用子代理回報時，completion-gate 記一筆活動 audit-report。
 //
 // 這道檢查在四個時間點判斷，都是同一個 evaluate：
@@ -16,13 +17,12 @@
 // 限制：主控用別的方式建子票（`gh api` 的 sub_issues）、改本文之後在別的對話查核，程式看不到。報告的摘要值只在同一個對話查得到。
 // 不依賴 Claude Code。GitHub 查詢、檔案讀取與圖冊目錄的讀取都可注入，測試不連線。查不到 GitHub 時放行並留紀錄。
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { commitOps, findAnswer, ghFetchComments, gitReadAtlas, parseAtlasDirectory, parseCommentTarget, pendingBodyText, answerOf, repoRoot } from './atlas-checks.mjs';
-import { GithubUnavailable } from './check-lib.mjs';
+import { GithubUnavailable, git } from './gh-lib.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
-import { findOperations } from './command-ops.mjs';
+import { findOperationsOrWhole } from './command-ops.mjs';
 import { detectIssueCreate } from './artifact-gate-lib.mjs';
 import { DEFAULT_REPO, fetchIssueWithGh, isSpecIssue } from './completion-checks.mjs';
 import { parseAuditReport } from './decision-audit-report.mjs';
@@ -205,12 +205,7 @@ const commentOps = (event, classify) => {
   const command = event?.tool_input?.command;
   if (event?.tool_name !== 'Bash' || typeof command !== 'string') return [];
   const cwd = event.cwd || process.cwd();
-  try {
-    return findOperations(command, classify, { cwd });
-  } catch {
-    const kind = classify(command);
-    return kind ? [{ kind, text: command, heredoc: null, cwd, written: new Map() }] : [];
-  }
+  return findOperationsOrWhole(command, classify, { cwd });
 };
 const classifyComment = (t) => (detectCheckpoint(t) === 'comment' ? 'comment' : null);
 const classifyCreate = (t) => (detectIssueCreate(t) ? 'create' : null);
@@ -355,7 +350,7 @@ function defaultFetchIssue(n) {
 
 function gitReadHeadAtlas({ cwd }) {
   try {
-    const r = spawnSync('git', ['-C', repoRoot(cwd), 'show', 'HEAD:docs/design-atlas/README.md'], { encoding: 'utf8', timeout: 4000, killSignal: 'SIGKILL' });
+    const r = git(repoRoot(cwd), ['show', 'HEAD:docs/design-atlas/README.md']);
     return r.error || r.status !== 0 ? null : r.stdout;
   } catch {
     return null;

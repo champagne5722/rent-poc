@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
-import { findOperations } from './command-ops.mjs';
+import { findOperationsOrWhole } from './command-ops.mjs';
 import { sharedLogDirs } from './dispatch-rules.mjs';
 import { appendRecord, baseRecord, isFullRead, loadLogPath } from './lib.mjs';
 
@@ -76,7 +76,8 @@ export function mentionedMattFiles(text, files) {
 }
 
 /**
- * 從 PostToolUse 事件取出「讀了 Matt 的檔」的紀錄欄位：Read 任何 Matt 的 .md 檔，或用 Skill 工具載入外掛的 skill。
+ * 從 PostToolUse 事件取出「讀了 Matt 的檔」的紀錄欄位。
+ * 兩種操作算讀了：Read 任何 Matt 的 .md 檔，或用 Skill 工具載入外掛的 skill。
  * `wrapperNames` 是有包裝 skill 的名稱（Skill 工具載入的是專案的包裝檔，不是 Matt 的原檔）。
  */
 export function extractMattRead(event, { wrapperNames = [], files = new Map() } = {}) {
@@ -137,12 +138,7 @@ export function fullyReadKeys(logDir, event) {
 
 /** 留言的全文：指令本身、heredoc 內文，與 --body-file 指向的檔案。讀不到檔案時只用指令本身。 */
 export function commentTexts(command, { cwd = process.cwd(), readFile = (p) => fs.readFileSync(p, 'utf8') } = {}) {
-  let ops;
-  try {
-    ops = findOperations(command, detectCheckpoint, { cwd });
-  } catch {
-    ops = detectCheckpoint(command) === 'comment' ? [{ kind: 'comment', text: command, heredoc: null, cwd, written: new Map() }] : [];
-  }
+  const ops = findOperationsOrWhole(command, detectCheckpoint, { cwd });
   return ops
     .filter((op) => op.kind === 'comment')
     .map((op) => {

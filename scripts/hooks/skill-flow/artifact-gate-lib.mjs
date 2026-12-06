@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { commentBodyHead } from './checkpoint-lib.mjs';
-import { findOperations } from './command-ops.mjs';
+import { findOperationsOrWhole } from './command-ops.mjs';
 import { MAP_LABEL, WAYFINDER_PREREQS } from './completion-checks.mjs';
 import { sharedLogDirs } from './dispatch-rules.mjs';
 import { baseRecord, isEnforced, loadLogPath, MAP_PATH_HINT, skillNames } from './lib.mjs';
@@ -215,12 +215,7 @@ export function decideArtifacts(event, map, ctx = {}) {
   const table = () => [`所有 skill 的名稱：${skillNames(map)}`, `名稱、情境與 SKILL.md 位置查對照表：${MAP_PATH_HINT}`].join('\n');
 
   if (tool === 'Bash' && typeof input.command === 'string') {
-    let ops;
-    try {
-      ops = findOperations(input.command, (t) => (detectIssueCreate(t) ? 'issue-create' : null), { cwd: event.cwd || process.cwd() });
-    } catch {
-      ops = detectIssueCreate(input.command) ? [{ kind: 'issue-create', text: input.command, heredoc: null, cwd: event.cwd || process.cwd(), written: new Map() }] : [];
-    }
+    const ops = findOperationsOrWhole(input.command, (t) => (detectIssueCreate(t) ? 'issue-create' : null), { cwd: event.cwd || process.cwd() });
     if (ops.length > 0) {
       const owners = issueCreateOwners(map);
       const entries = owners.map((n) => map.skills.find((e) => e.name === n)).filter(Boolean);

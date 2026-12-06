@@ -1,19 +1,22 @@
 // S1-02：交給使用者的圖必須在三個固定位置，並對得到票（#667，規格 #658「第一段」）。
 // 套用在對照表「輸出工具」表上有 `checks: ["S1-02"]` 的工具：送檔、發佈頁面、對話內的示意。
-// 三個固定位置：設計圖冊 docs/design-atlas/diagrams/、草案圖 docs/diagrams/drafts/<票號>/、不放圖冊的定案圖 docs/diagrams/decided/<票號>/。
+// 三個固定位置如下。
+//   設計圖冊：docs/design-atlas/diagrams/。
+//   草案圖：docs/diagrams/drafts/<票號>/。
+//   不放圖冊的定案圖：docs/diagrams/decided/<票號>/。
 // 發佈設計圖冊的頁面（docs/design-atlas/index.html）之前，目錄每一列必須對得到「畫，放圖冊」的答案（S1-10 的判斷）。
 // 不依賴 Claude Code。檢查是 { id, evaluate }，交給 runCheck。GitHub 查詢與目錄讀取可注入，測試不連線。
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { REPO, answerOf, atlasRowProblems, parseAtlasDirectory, ghFetchComments, ATLAS_README } from './atlas-checks.mjs';
-import { GithubUnavailable } from './check-lib.mjs';
+import { GithubUnavailable, ghIssueExists, git } from './gh-lib.mjs';
 
 export const CHECK_ID = 'S1-02';
-const GH_TIMEOUT_MS = 4000;
 /**
- * 算設計圖的檔：副檔名是 .drawio、.excalidraw、.mmd，或路徑含 diagram、atlas、ticket-<票號>-options（不分大小寫）的 .html、.svg、.png、.pdf。
+ * 算設計圖的檔有兩種。
+ * 一是副檔名為 .drawio、.excalidraw、.mmd 的檔。
+ * 二是副檔名為 .html、.svg、.png、.pdf，而且路徑含 diagram、atlas 或 ticket-<票號>-options（不分大小寫）的檔。
  * 其他檔（畫面截圖、原型、報告圖）只記錄。試跑 83 筆多數是這類誤擋，主控判斷後收窄。
  */
 export const isDesignDiagram = (p) => /\.(drawio|excalidraw|mmd)$/i.test(p) || (/\.(html?|svg|png|pdf)$/i.test(p) && /diagram|atlas|ticket-\d+-options/i.test(p));
@@ -45,8 +48,6 @@ export function classifyPath(rel) {
   }
   return { kind: 'outside' };
 }
-
-const git = (cwd, args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL' });
 
 /** 預設的 repo 根目錄：目前工作目錄的 git 根，加上主 checkout（worktree 的圖路徑常指向主 checkout）。 */
 export function defaultRepoRoots(cwd) {
@@ -100,14 +101,6 @@ export function fixedLocationIndex(roots) {
   return index;
 }
 
-/** 預設的查票：gh issue view。查得到回傳 true，GitHub 回覆找不到回傳 false，其他情況丟 GithubUnavailable。 */
-export function ghTicketExists(number, { repo = REPO, cwd, env = process.env } = {}) {
-  const r = spawnSync('gh', ['issue', 'view', String(number), '-R', repo, '--json', 'number'], { cwd, encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL', env });
-  if (!r.error && r.status === 0) return true;
-  if (!r.error && /Could not resolve to an? (?:Issue|PullRequest)|not found|HTTP 404/i.test(r.stderr ?? '')) return false;
-  throw new GithubUnavailable(`gh issue view 失敗：${r.error?.code ?? r.status}`);
-}
-
 const LOCATIONS = [
   '補法：把圖的來源檔與匯出檔放進下面三個位置之一，再重新交付。',
   '- 草案圖：docs/diagrams/drafts/<票號>/，票號的票必須存在。',
@@ -119,7 +112,7 @@ const LOCATIONS = [
  * 建 S1-02。fetchComments(number, { cwd })、ticketExists(number, { cwd })：查不到丟 GithubUnavailable。
  * readAtlas({ cwd })：回傳目前的圖冊目錄全文。repoRoots：repo 根目錄的清單，預設由 cwd 推出。
  */
-export function createDiagramSourceCheck({ fetchComments = ghFetchComments, ticketExists = ghTicketExists, readAtlas, repoRoots } = {}) {
+export function createDiagramSourceCheck({ fetchComments = ghFetchComments, ticketExists = ghIssueExists, readAtlas, repoRoots } = {}) {
   const readCatalog = readAtlas ?? (({ cwd }) => fs.readFileSync(path.join(defaultRepoRoots(cwd)[0], ATLAS_README), 'utf8'));
   const evaluate = async (event, ctx) => {
     const cwd = event?.cwd || process.cwd();

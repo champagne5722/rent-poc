@@ -81,6 +81,19 @@ export function eventsFromLine(line, sessionId, agentId = null, toolNames = new 
 }
 
 /**
+ * 一行紀錄的去重用識別。對話識別碼、時間與工具呼叫的識別碼都有時才算得出來，否則回傳 null（不去重）。
+ * 同一個對話被接續或複製時，同一行會出現在兩個紀錄檔，識別相同的行只算一次。
+ * 沒有工具呼叫的行用 uuid 代替工具呼叫的識別碼。
+ */
+export function lineKey(line, session) {
+  if (typeof line?.timestamp !== 'string') return null;
+  const content = line?.message?.content;
+  const toolIds = Array.isArray(content) ? content.filter((b) => b?.type === 'tool_use' && typeof b.id === 'string').map((b) => b.id) : [];
+  const third = toolIds.length > 0 ? toolIds.join(',') : typeof line.uuid === 'string' ? line.uuid : null;
+  return third === null ? null : `${session}|${line.timestamp}|${third}`;
+}
+
+/**
  * 試跑一道檢查。回傳 { transcripts, events, blocked, byReason, blocks: [{ session, ts, reason }] }。
  * 檢查一律以「擋下」狀態、enforce 為 true 計算。
  */
@@ -90,6 +103,7 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
   const result = { transcripts: 0, events: 0, blocked: 0, byReason: {}, blocks: [] };
   const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-trial-'));
   const env = { ...process.env, SKILL_FLOW_LOG_DIR: logDir };
+  const seen = new Set();
   let cachedFiles = null;
   const mattFiles = () => (cachedFiles ??= mattSkillFiles(env.SKILL_FLOW_HOME || undefined));
   try {
@@ -115,6 +129,11 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
         const ts = Date.parse(line?.timestamp);
         if (Number.isFinite(ts) && ts < sinceMs) continue;
         const session = typeof line?.sessionId === 'string' ? line.sessionId : fallbackId;
+        const key = lineKey(line, session);
+        if (key !== null) {
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
         for (const event of eventsFromLine(line, session, fileAgent, toolNames)) {
           const isPrompt = event.hook_event_name === 'UserPromptSubmit';
           const isAnswer = event.hook_event_name === 'PostToolUse';
@@ -135,7 +154,8 @@ export async function trialRun(check, { dir = defaultTranscriptDir(), days = DEF
           if (event.hook_event_name === 'Stop') recordQuestionAsked(logDir, event);
           // 證明登記表的活動（#668）：試跑沒有 PostToolUse，用工具呼叫代替，所以失敗的呼叫也會算。
           if (!isPrompt && !isAnswer) for (const a of extractProofActivities(event, trialMap)) appendRecord(loadLogPath(logDir, session), { ...baseRecord('activity', event), ...a });
-          // 載入的規則照正式的 hook：Read 讀 SKILL.md 與 Skill 工具（load-recorder），使用者親自送出的斜線提示（skip-flow）。
+          // 載入的規則照正式的 hook。
+          // Read 讀 SKILL.md 與 Skill 工具照 load-recorder。使用者親自送出的斜線提示照 skip-flow。
           const load = event.hook_event_name === 'UserPromptSubmit' ? (isRelayedMessage(event.prompt) ? null : extractSlashLoad(event.prompt, trialMap)) : extractLoad(event, trialMap);
           if (load) appendRecord(loadLogPath(logDir, session), { ...baseRecord('load', event), ...load });
           // R-01（#670）：讀 Matt 的檔與斜線啟動，也照正式的 hook 記一筆 matt-read。

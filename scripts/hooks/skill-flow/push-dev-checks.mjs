@@ -3,7 +3,7 @@
 // 不連 GitHub。沒寫分支的 `git push` 看目前分支，目前分支由 `currentBranch(cwd)` 查（可注入），查不到或事件沒有 cwd 時放行。
 // 不依賴 Claude Code：輸入事件，輸出判斷。
 import { execFileSync } from 'node:child_process';
-import { findOperations } from './command-ops.mjs';
+import { findOperationsOrWhole } from './command-ops.mjs';
 import { capMessage } from './lib.mjs';
 
 export const CHECK_ID = 'S2-04';
@@ -53,6 +53,12 @@ export function pushTargets(statement) {
   return { branches, implicit: refspecs.length === 0 && !all && !(tags && positional.length <= 1), all };
 }
 
+/** 一個陳述是 git push 時回傳 'git-push'，否則 null。 */
+export const classifyPush = (t) => (PUSH_STATEMENT.test(t) && pushTargets(t) ? 'git-push' : null);
+
+/** 指令裡每一個 git push 操作。heredoc 內文與引號內的字不算。檢查點閘門用它決定跑不跑 S2-04。 */
+export const pushOps = (command, cwd = process.cwd()) => findOperationsOrWhole(command, classifyPush, { cwd });
+
 /** 預設的目前分支查詢：在 cwd 執行 git。查不到時回傳 null。 */
 export function gitCurrentBranch(cwd) {
   try {
@@ -75,7 +81,7 @@ export function createPushDevCheck({ currentBranch = gitCurrentBranch } = {}) {
     evaluate(event) {
       const command = event?.tool_name === 'Bash' ? event.tool_input?.command : null;
       if (typeof command !== 'string') return { violation: false, reason: 'not-applicable' };
-      const ops = findOperations(command, (t) => (PUSH_STATEMENT.test(t) && pushTargets(t) ? 'git-push' : null), { cwd: event.cwd || process.cwd() });
+      const ops = pushOps(command, event.cwd || process.cwd());
       if (ops.length === 0) return { violation: false, reason: 'not-a-push' };
       let unknown = false;
       for (const op of ops) {

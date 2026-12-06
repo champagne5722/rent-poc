@@ -4,12 +4,11 @@
 // 3. PR 本文的「擴散清單」每一項都在，而且有處理結果。
 // 限制：使用者用定案留言改掉決定、沒有改決策紀錄時，程式查不到，這一種靠 S1-04 與決定查核。
 // 不依賴 Claude Code。GitHub 查詢可注入，測試不連線。查不到時 runCheck 放行並留 github-unavailable。
-import { spawnSync } from 'node:child_process';
 import { changedAdrIds, checkSpreadList, referencingIssues, SPREAD_HEADING } from './adr-spread-lib.mjs';
-import { GithubUnavailable } from './check-lib.mjs';
+import { GithubUnavailable, ghJson } from './gh-lib.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
-import { DEFAULT_REPO } from './completion-checks.mjs';
+import { REPO as DEFAULT_REPO } from './gh-lib.mjs';
 import { parseMergeTarget } from './merge-check.mjs';
 
 export const CHECK_ID = 'S2-06';
@@ -21,13 +20,7 @@ function gh(args, { cwd, env = process.env, deadline } = {}) {
   const fixed = Number(env.SKILL_FLOW_MERGE_TIMEOUT_MS) > 0 ? Number(env.SKILL_FLOW_MERGE_TIMEOUT_MS) : null;
   const timeout = fixed ?? (deadline ? deadline - Date.now() : SPREAD_BUDGET_MS);
   if (timeout <= 0) throw new GithubUnavailable('gh 逾時');
-  const r = spawnSync('gh', args, { cwd, encoding: 'utf8', timeout, killSignal: 'SIGKILL', env, maxBuffer: 64 * 1024 * 1024 });
-  if (r.error || r.status !== 0) throw new GithubUnavailable(`gh ${args[0]} 失敗：${r.error?.code ?? r.status}`);
-  try {
-    return JSON.parse(r.stdout);
-  } catch {
-    throw new GithubUnavailable('gh 輸出不是 JSON');
-  }
+  return ghJson(args, { cwd, env, timeoutMs: timeout });
 }
 
 /** 正式用的 PR 查詢：回傳 { number, body, files: [{ path, status }] }。查不到丟 GithubUnavailable。 */

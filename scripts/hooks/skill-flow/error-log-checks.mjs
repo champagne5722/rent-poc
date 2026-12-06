@@ -1,6 +1,7 @@
 // S2-09：出錯紀錄，以及回顧之後的檢查（#686，規格 #658）。
 // 出錯紀錄是 docs/agents/error-log.md 裡的一張表，每筆八個欄位。
-// 檢查的條件：這個對話送出過回顧留言（活動 retro-comment，由 activity.mjs 記），結束回合時，出錯紀錄必須有一筆以上的「來源的回顧留言」指到那則留言。
+// 檢查的條件：這個對話送出過回顧留言（活動 retro-comment，由 activity.mjs 記）。
+// 結束回合時，出錯紀錄必須有一筆以上的「來源的回顧留言」指到那則留言。
 // 「指到」的意思：來源欄寫出那則留言的編號（`留言 <編號>` 或網址裡的 `issuecomment-<編號>`）。留言編號查不到時（PostToolUse 的輸出沒有網址），寫出票號（`#<票號>`）就算。
 // 不連 GitHub，不依賴 Claude Code。出錯紀錄的讀取可注入，測試不讀 repo。
 import fs from 'node:fs';
@@ -16,6 +17,12 @@ export const HANDLINGS = ['加一道檢查', '加一種證明', '不加，並寫
 export const STATUSES = ['開著', '結案'];
 /** 案例還沒寫的記法。「加一道檢查」的案例名稱以它開頭時，不查測試。這種筆的狀態必須是開著。 */
 export const NOT_YET = '尚未做';
+
+/**
+ * 回顧留言有一行「出錯紀錄：沒有新增」時，這則回顧沒有找到出錯，出錯紀錄不必有一筆指到它。
+ * 這一行由主控加在回顧留言裡，不是使用者放行。整行只有這幾個字，後面可以接句號。
+ */
+export const NO_NEW_ERROR = /^[\s>*\-+]*(?:\*\*)?出錯紀錄(?:\*\*)?\s*[:：]\s*沒有新增\s*[。.]?\s*$/m;
 
 /** 解析出錯紀錄。回傳 { header, rows }。rows 的每一項是 { cells, line }，cells 依 COLUMNS 的順序。 */
 export function parseErrorLog(text) {
@@ -69,7 +76,7 @@ export function retroComments(records) {
   for (const r of records) {
     if (r?.type !== 'activity' || r.kind !== 'retro-comment') continue;
     const key = r.commentId ? `c${r.commentId}` : `i${r.issue ?? '?'}`;
-    if (!seen.has(key)) seen.set(key, { issue: Number.isInteger(r.issue) ? r.issue : null, commentId: r.commentId ? String(r.commentId) : null });
+    if (!seen.has(key)) seen.set(key, { issue: Number.isInteger(r.issue) ? r.issue : null, commentId: r.commentId ? String(r.commentId) : null, ...(r.noNewError === true ? { noNewError: true } : {}) });
   }
   return [...seen.values()];
 }
@@ -82,7 +89,7 @@ export function missingMessage(comments, { unreadable = false } = {}) {
   return [
     `結束回合被擋下（S2-09，出錯紀錄）：這個對話送出了回顧留言（${list}），出錯紀錄 ${ERROR_LOG} ${unreadable ? '讀不到' : '沒有一筆的「來源的回顧留言」指到它'}。`,
     `補法：在 ${ERROR_LOG} 的表格加一筆，八個欄位都填（${COLUMNS.join('、')}）。「來源的回顧留言」寫 ${how}。同一類錯再發生時，把舊的那一筆的狀態改回「開著」。`,
-    '這次回顧沒有出錯、不需要記時，請使用者寫 [skip-flow] 放行。',
+    '這次回顧沒有找到出錯時，在回顧留言加一行「出錯紀錄：沒有新增」，補在留言之後重新送出。',
   ];
 }
 
@@ -95,8 +102,10 @@ export function createErrorLogCheck({ readLog = ({ cwd }) => fs.readFileSync(pat
     id: CHECK_ID,
     evaluate: async (event, ctx) => {
       if (event?.hook_event_name !== 'Stop' || event.agent_id || event.turn_end === false) return { violation: false, reason: 'not-applicable' };
-      const comments = retroComments(ctx.records());
-      if (comments.length === 0) return { violation: false, reason: 'no-retro-comment' };
+      const all = retroComments(ctx.records());
+      if (all.length === 0) return { violation: false, reason: 'no-retro-comment' };
+      const comments = all.filter((c) => !c.noNewError);
+      if (comments.length === 0) return { violation: false, reason: 'no-new-error-declared' };
       const cwd = event.cwd || process.cwd();
       let text;
       try {

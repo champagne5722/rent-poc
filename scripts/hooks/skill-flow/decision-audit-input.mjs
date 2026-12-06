@@ -8,14 +8,14 @@
 // 查不到 GitHub 或查不到檔案時丟錯並結束碼 1，不產生不完整的輸入。
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { basisLine, parseBasis } from './basis-line-parse.mjs';
-import { GithubUnavailable } from './check-lib.mjs';
+import { GithubUnavailable, REPO as GH_REPO, ghText, git } from './gh-lib.mjs';
 
-export const REPO = 'champagne5722/rent-poc';
+export const REPO = GH_REPO;
 export const MAP_LABEL = 'wayfinder:map';
 export const DECISION_MARK = '【定案】';
+// 這支是指令，不是 hook。一次讀整張票的全部留言，所以逾時給 20 秒。
 const GH_TIMEOUT_MS = 20000;
 const ALLOWED_KEYS = ['kind', 'target'];
 const DIAGRAM_EXTS = ['.html', '.svg', '.png', '.pdf', '.drawio', '.excalidraw', '.mmd'];
@@ -40,13 +40,9 @@ const issueNumbersIn = (text) => [...new Set([...String(text).matchAll(/(?:issue
 
 /** 預設的 GitHub 與檔案讀取。測試注入假的。 */
 export function defaultDeps({ cwd = process.cwd() } = {}) {
-  const top = spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  const top = git(cwd, ['rev-parse', '--show-toplevel']);
   const root = top.status === 0 ? top.stdout.trim() : cwd;
-  const gh = (args) => {
-    const r = spawnSync('gh', args, { cwd: root, encoding: 'utf8', timeout: GH_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 * 1024 });
-    if (r.error || r.status !== 0) throw new GithubUnavailable(`gh 失敗：${r.error?.code ?? r.status} ${String(r.stderr ?? '').slice(0, 200)}`);
-    return r.stdout;
-  };
+  const gh = (args) => ghText(args, { cwd: root, timeoutMs: GH_TIMEOUT_MS });
   return {
     async fetchIssue(n) {
       const j = JSON.parse(gh(['issue', 'view', String(n), '-R', REPO, '--json', 'number,title,body,state,labels,comments']));
