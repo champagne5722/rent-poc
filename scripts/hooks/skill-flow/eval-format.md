@@ -4,7 +4,7 @@
 
 ## 題目不放在這個 repo
 
-這個 repo 是公開的。真實的題目必須放在 repo 外。題目由主控起草，放在 repo 外，使用者得增修。repo 內只有程式與這份格式說明。程式不寫死題目檔的位置，由參數或環境變數指定。
+這個 repo 是公開的。真實的題目必須放在 repo 外。題目由主控起草，放在 `${XDG_DATA_HOME:-$HOME/.local/share}/rent-poc/skill-eval`（位置也寫在 `docs/agents/environment.md`），使用者得增修。repo 內只有程式與這份格式說明。程式不寫死題目檔的位置，由參數或環境變數指定。
 
 ## 題目檔格式
 
