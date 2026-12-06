@@ -159,7 +159,7 @@
 
 | 程式 | 掛在哪個事件 | 作用 |
 |---|---|---|
-| `session-start-check.mjs`（#304） | SessionStart（`startup`、`resume`、`clear`） | 檢查對照表每個 SKILL.md 位置都找得到，包括包裝 skill 指向的原檔。找不到時，把警告放進開場內容。全部找得到時不輸出任何內容。 |
+| `session-start-check.mjs`（#304） | SessionStart（`startup`、`resume`、`clear`、`compact`） | 檢查對照表每個 SKILL.md 位置都找得到，包括包裝 skill 指向的原檔。找不到時，把警告放進開場內容。全部找得到時不輸出任何內容。 |
 | `dispatch-gate.mjs`（#302） | PreToolUse（Agent、Task） | 派工指令符合某個 skill 的 `triggers` 時，檢查指令是否同時寫明 skill 名稱與 SKILL.md 位置。找不到 SKILL.md 時也回報。 |
 | `load-recorder.mjs`（#302） | PostToolUse（Read、Skill） | 工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫一筆載入紀錄。 |
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
@@ -476,14 +476,14 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 - 輸出只含閘門、原因代碼、來源、代理類型與次數。不含提示內容、`skill_line` 與個資。字串欄位只留英數字與 `_.:-`。
 - 派工閘門的放行次數只算 `skill-ok`（照規則寫了 skill）與 `none-with-reason`。#389 之前的紀錄沒有 `skill-ok`，所以舊紀錄的派工放行次數偏低。
 
-### 流程第一步卡與提示提醒（#573）
+### 流程第一步卡（#573、#669）
 
 - 卡在這份文件最前面，起訖標記是 `<!-- first-step-card:start -->` 與 `<!-- first-step-card:end -->`。卡只有這一個來源，程式與測試都從這裡讀，不另存副本。
-- 主控的對話開始時，`session-start-check.mjs` 把卡的全文放進開場內容，與 `[skill-flow 警告]` 同一則。卡讀不到時只在 `errors.jsonl` 留紀錄。
-- 使用者親自送出提示時，`skip-flow.mjs` 把 `first-step-card.mjs` 的 `REMINDER`（400 字元以內）放進 `additionalContext`，要求主控先判斷流程位置，並指向卡。判斷「親自送出」的方式與緊急出口相同：沒有 `agent_id`，而且 `prompt` 沒有轉送訊息的包裝標記。
-- 子代理的回報、其他對話的訊息、背景通知，與工作對話內的工人，不收到卡與提醒。工作對話用 `mark-worker.mjs` 的角色標記判斷，讀不到標記時當作主控。
-- 提醒與卡不受 `enforce` 控制，因為它們不擋下任何操作。程式出錯時一律放行，結束碼是 0。
-- 限制：每一則使用者提示都會收到這段提醒，包含接續目前工作的提示。提醒文字要求接續工作時照原計畫做。
+- 卡交付的時間點有兩個：對話開始（`startup`、`resume`、`clear`），與壓縮之後（`compact`，#669）。兩個時間點都由 `session-start-check.mjs` 把卡的全文放進 `additionalContext`，與 `[skill-flow 警告]` 同一則。壓縮之後重新交付，主控才仍知道流程的位置。卡讀不到時只在 `errors.jsonl` 留紀錄。
+- 使用者送出提示時不附流程提醒（#669 刪除）。卡只在上面兩個時間點交付，每則提示不再多一段雜訊。
+- 子代理的回報、其他對話的訊息、背景通知，與工作對話內的工人，不收到卡。工作對話用 `mark-worker.mjs` 的角色標記判斷，讀不到標記時當作主控。
+- 卡不受 `enforce` 控制，因為它們不擋下任何操作。程式出錯時一律放行，結束碼是 0。
+- 這兩個時間點只交付內容，不擋下任何操作，所以沒有「只記錄」狀態，`checks` 也沒有登記。
 
 ### 緊急出口 `[skip-flow]`
 
