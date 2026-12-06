@@ -12,7 +12,7 @@ export const CHECK_ID = 'R-02';
 const EXPLAIN = '整個指令沒有執行，同一個指令裡寫檔的部分也沒有執行。補上之後必須整個指令重做。';
 
 const PROPOSAL_HEAD = /^\s*(?:#{1,6}\s+)?(?:\*\*)?(?:【提案】|提案(?=\s*(?:\*\*)?(?:[:：]|$|\n)))/;
-const QUESTION_LINE = /^\s*(?:#{1,6}\s+)?(?:[-*]\s+)?(?:\*\*)?Q\d+(?![A-Za-z0-9])/m;
+const QUESTION_LINE = /^\s*(?:#{1,6}\s+)?(?:\*\*)?Q\d+(?![A-Za-z0-9])/m;
 const BASIS_HEADING = /^\s*(?:#{1,6}\s+)?(?:\*\*)?依據(?:\*\*)?(?:\s*[:：]\s*(?:\*\*)?(.*))?$/;
 const NEXT_SECTION = /^\s*(?:#{1,6}\s|\*\*[^*]+\*\*)/;
 const NO_RULE = /Matt\s*沒有規定/;

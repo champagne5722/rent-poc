@@ -76,6 +76,21 @@ test('不屬於三種的留言放行：進度更新、句中提到 Q 的文字�
   assert.ok(r02(t).every((d) => d.action === 'allow' && d.reason === 'not-covered'));
 });
 
+test('試跑誤擋 #604（e4dbd35b）與 #622（103f9993）：記錄使用者回答的清單項目「- Q3 照建議」不是提問，放行', () => {
+  const t = setup();
+  for (const body of ['使用者的回答：\n\n- Q3 照建議\n- Q4：12 項照上一則留言表上的建議', '回答\n\n* Q1 照建議', '回答\n\n1. Q2 照建議', '回答\n\n  - **Q5** 照建議']) {
+    assert.equal(run(CHECKPOINT, comment(body), t.env).status, 0, body);
+  }
+  assert.ok(r02(t).every((d) => d.action === 'allow' && d.reason === 'not-covered'));
+});
+
+test('行首的 Q 加數字仍是提問：**Q1**、### Q2、行首 Q3', () => {
+  const t = setup();
+  for (const body of ['**Q1** 要不要？', '### Q2 要不要？', 'Q3 要不要？']) {
+    assert.equal(run(CHECKPOINT, comment(body), t.env).status, 2, body);
+  }
+});
+
 test('照規則做：提案有「依據」段，引用 Matt 的檔且讀過全文，放行', () => {
   const t = setup();
   run(RECORDER, readEvent(t.file('ask-matt', 'SKILL.md')), t.env);
@@ -172,8 +187,8 @@ test('使用者寫了 [skip-flow]：放行這一次', () => {
   assert.equal(run(CHECKPOINT, comment(R608_FIRST_ROUND), t.env).status, 0);
 });
 
-test('對照表登記 R-02，狀態是 log-only（第一段：先只記錄，試跑之後才改成 block）', () => {
-  assert.equal(REAL_MAP.checks['R-02']?.status, 'log-only');
+test('對照表登記 R-02，狀態是 block（試跑 10 筆都該擋，2 筆清單項目的誤擋已修）', () => {
+  assert.equal(REAL_MAP.checks['R-02']?.status, 'block');
 });
 
 test('試跑：沒有「依據」段的提案算一筆會被擋下，有依據段的不算', async () => {

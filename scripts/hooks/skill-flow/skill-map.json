@@ -7,7 +7,7 @@
     "S1-04": { "status": "block" },
     "S1-05": { "status": "block" },
     "R-01": { "status": "block" },
-    "R-02": { "status": "log-only" },
+    "R-02": { "status": "block" },
     "S1-01": { "status": "log-only" },
     "S1-08": { "status": "block" },
     "S1-09": { "status": "block" },
