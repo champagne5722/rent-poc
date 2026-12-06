@@ -71,7 +71,7 @@ test('分類路徑：三個固定位置與其他', () => {
 
 // ---------- 擋下的案例 ----------
 test('#667 假操作：交一張來源檔在三個位置以外的圖，被擋下並寫出補法', async () => {
-  const { r, records } = await run(make(), ev('SendUserFile', { file_path: '/tmp/flow.svg' }));
+  const { r, records } = await run(make(), ev('SendUserFile', { file_path: '/tmp/diagram-flow.svg' }));
   assert.equal(r.action, 'block');
   assert.equal(r.reason, 'outside-fixed-locations');
   assert.match(r.message, /S1-02/);
@@ -80,7 +80,7 @@ test('#667 假操作：交一張來源檔在三個位置以外的圖，被擋下
   assert.match(r.message, /docs\/design-atlas\/diagrams\//);
   assert.equal(records[0].check, 'S1-02');
   assert.equal(records[0].action, 'block');
-  assert.ok(!JSON.stringify(records).includes('/tmp/flow.svg'), '紀錄不含路徑');
+  assert.ok(!JSON.stringify(records).includes('/tmp/diagram-flow.svg'), '紀錄不含路徑');
 });
 
 test('#667 草案圖的資料夾名稱的票號查不到票：擋下', async () => {
@@ -156,7 +156,7 @@ test('#667 對話內的示意沒有來源檔：只記錄，不擋', async () => 
 });
 
 test('不是圖的檔案與沒有路徑的發佈：放行', async () => {
-  assert.equal((await run(make(), ev('SendUserFile', { file_path: '/tmp/report.md' }))).r.reason, 'no-diagram-file');
+  assert.equal((await run(make(), ev('SendUserFile', { file_path: '/tmp/report.md' }))).r.reason, 'not-a-design-diagram');
   assert.equal((await run(make(), ev('mcp__claude-artifacts__publish_version', { content: '<html></html>' }))).r.reason, 'no-diagram-file');
 });
 
@@ -167,9 +167,50 @@ test('查不到 GitHub 時放行並留 github-unavailable', async () => {
 });
 
 test('狀態是 log-only 時只記錄，不擋下', async () => {
-  const { r, records } = await run(make(), ev('SendUserFile', { file_path: '/tmp/flow.svg' }), mapLog);
+  const { r, records } = await run(make(), ev('SendUserFile', { file_path: '/tmp/diagram-flow.svg' }), mapLog);
   assert.equal(r.action, 'warn');
   assert.equal(records[0].status, 'log-only');
+});
+
+
+// ---------- #667 試跑後的修正：哪些檔算設計圖 ----------
+test('#667 試跑誤擋：畫面截圖、原型、報告圖、tool-results、~/Library 的檔不是設計圖，只記錄', async () => {
+  const paths = [
+    '/Users/x/old-notes/shots/612/home.png',
+    '/Users/x/prototypes/602/index.html',
+    '/Users/x/prototypes/602/photo.png',
+    '/Users/x/reports/2026/chart.png',
+    '/Users/x/.claude/projects/p/s/tool-results/abc.png',
+    '/Users/x/Library/Application Support/Claude/shot.png',
+  ];
+  for (const p of paths) {
+    const { r } = await run(make(), ev('SendUserFile', { files: [p] }));
+    assert.equal(r.action, 'allow', p);
+    assert.equal(r.reason, 'not-a-design-diagram', p);
+  }
+});
+
+test('#667 試跑誤擋：docs/manual/ 底下的圖是手冊的成品，只記錄', async () => {
+  const { r } = await run(make(), ev('SendUserFile', { files: [`${ROOT}/docs/manual/assets/diagrams/flow.svg`] }));
+  assert.equal(r.action, 'allow');
+  assert.equal(r.reason, 'manual-diagram-record-only');
+});
+
+test('#667 試跑該擋：真正的設計圖在位置以外（舊共用筆記的 diagrams/、暫存目錄的選項圖與圖冊）', async () => {
+  const paths = [
+    '/Users/x/old-notes/diagrams/flow.svg',
+    '/private/tmp/s/scratchpad/ticket-609-options/a.html',
+    '/private/tmp/s/scratchpad/atlas/index.html',
+    '/private/tmp/s/scratchpad/x.drawio',
+    '/private/tmp/s/scratchpad/x.mmd',
+  ];
+  for (const p of paths) {
+    const { r } = await run(make(), ev('SendUserFile', { files: [p] }));
+    assert.equal(r.action, 'block', p);
+    assert.equal(r.reason, 'outside-fixed-locations', p);
+  }
+  const art = await run(make(), ev('Artifact', { file_path: '/private/tmp/s/scratchpad/Diagram-final.PDF' }));
+  assert.equal(art.r.action, 'block');
 });
 
 // ---------- 入口：tool-gate.mjs ----------
@@ -185,7 +226,7 @@ const tmpMap = (status) => {
 };
 
 test('tool-gate：位置以外的圖，狀態 block 時結束碼 2，log-only 時 0，兩種都留紀錄', () => {
-  const event = { ...ev('SendUserFile', { file_path: '/tmp/flow.svg' }), cwd: os.tmpdir() };
+  const event = { ...ev('SendUserFile', { file_path: '/tmp/diagram-flow.svg' }), cwd: os.tmpdir() };
   const blocked = gate(event, tmpMap('block'));
   assert.equal(blocked.r.status, 2);
   assert.match(blocked.r.stderr, /S1-02/);

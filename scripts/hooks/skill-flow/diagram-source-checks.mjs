@@ -11,8 +11,12 @@ import { GithubUnavailable } from './check-lib.mjs';
 
 export const CHECK_ID = 'S1-02';
 const GH_TIMEOUT_MS = 4000;
-/** 算「圖」的副檔名。其他檔案（文件、表格）不查。 */
-const DIAGRAM_EXT = /\.(html?|svg|png|jpe?g|gif|webp|drawio|excalidraw|mmd)$/i;
+/**
+ * 算設計圖的檔：副檔名是 .drawio、.excalidraw、.mmd，或路徑含 diagram、atlas、ticket-<票號>-options（不分大小寫）的 .html、.svg、.png、.pdf。
+ * 其他檔（畫面截圖、原型、報告圖）只記錄。試跑 83 筆多數是這類誤擋，主控判斷後收窄。
+ */
+export const isDesignDiagram = (p) => /\.(drawio|excalidraw|mmd)$/i.test(p) || (/\.(html?|svg|png|pdf)$/i.test(p) && /diagram|atlas|ticket-\d+-options/i.test(p));
+const MANUAL = /^docs\/manual\//;
 const PATH_KEYS = ['file_path', 'filePath', 'path', 'paths', 'file', 'files'];
 
 /** 從工具輸入收集檔案路徑。內文（content）不算路徑。 */
@@ -87,17 +91,22 @@ export function createDiagramSourceCheck({ fetchComments = ghFetchComments, tick
   const evaluate = async (event, ctx) => {
     const cwd = event?.cwd || process.cwd();
     const tool = String(event?.tool_name ?? '');
-    const diagrams = collectPaths(event?.tool_input).filter((p) => DIAGRAM_EXT.test(p));
-    if (diagrams.length === 0) return { violation: false, reason: /show_widget$/.test(tool) ? 'in-chat-sketch' : 'no-diagram-file' };
+    const all = collectPaths(event?.tool_input);
+    if (all.length === 0) return { violation: false, reason: /show_widget$/.test(tool) ? 'in-chat-sketch' : 'no-diagram-file' };
     const roots = repoRoots ?? defaultRepoRoots(cwd);
     const memo = new Map();
     const comments = async (n) => {
       if (!memo.has(n)) memo.set(n, await fetchComments(n, { cwd }));
       return memo.get(n);
     };
-    let last = { violation: false, reason: 'no-diagram-file' };
-    for (const file of diagrams) {
+    let last = { violation: false, reason: 'not-a-design-diagram' };
+    for (const file of all) {
       const rel = toRepoRelative(file, roots, cwd);
+      if (rel !== null && MANUAL.test(rel)) {
+        last = { violation: false, reason: 'manual-diagram-record-only' };
+        continue;
+      }
+      if (!isDesignDiagram(file)) continue;
       const c = rel === null ? { kind: 'outside' } : classifyPath(rel);
       last = await judge(c, { cwd, comments, ticketExists, readCatalog, event, map: ctx?.map });
       if (last.violation) return last;
