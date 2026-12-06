@@ -49,12 +49,14 @@ export function changedFiles(cwd, command) {
   if (all) for (const f of gitFiles(cwd, ['diff', '--name-only', '-z'])) files.add(f);
   const heads = mergeHeads(cwd);
   if (heads.length === 0) return [...files];
-  return [...files].filter((f) =>
-    heads.every((h) => {
-      const differs = (extra) => gitFiles(cwd, ['diff', ...extra, '--name-only', '-z', h, '--', f]).length > 0;
-      return differs(['--cached']) || (all && differs([]));
-    }),
-  );
+  // 每個被合併分支只跑一次 git diff，避免暫存區檔案多時逾時
+  let result = [...files];
+  for (const h of heads) {
+    const differs = new Set(gitFiles(cwd, ['diff', '--cached', '--name-only', '-z', h]));
+    if (all) for (const f of gitFiles(cwd, ['diff', '--name-only', '-z', h])) differs.add(f);
+    result = result.filter((f) => differs.has(f));
+  }
+  return result;
 }
 
 export async function main(env = process.env, out = process.stdout) {
