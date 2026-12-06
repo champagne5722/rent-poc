@@ -175,6 +175,7 @@
 | `ci-protected-check.mjs`（#311） | CI（`.github/workflows/skill-flow-check.yml`） | 比對 PR 內每個 commit 的受保護檔案與 trailer。 |
 | `skip-flow.mjs`（#312） | UserPromptSubmit | 使用者送出的提示含 `[skip-flow]` 時，寫一筆放行授權。其他事件含這個標記都不算。 |
 | `skip-flow-stats.mjs`（#312） | 手動執行 | 列出 `[skip-flow]` 的使用次數。見下方。 |
+| `decision-audit-input.mjs`（#684） | 手動執行 | 組出決定查核的輸入，見「決定查核的輸入」。它不是檢查，不擋任何操作。 |
 
 hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查並存。
 
@@ -595,6 +596,32 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 - 表上沒有的工具只記錄，原因代號是 `not-in-table`。
 - `tool-gate.mjs` 在 `.claude/settings.json` 的 PreToolUse 不設 matcher。依 Claude Code 文件，省略 matcher 或寫 `*` 會在每次工具呼叫時觸發，MCP 工具（`mcp__<server>__<tool>`）也是一般的工具事件。測試 `tool-gate-664.test.mjs` 照這個比對規則執行設定檔裡的 hook，涵蓋 MCP 工具與送檔。
 - 之後某一種工具出錯時，照出錯之後的步驟在表上加一條規則：先在出錯紀錄寫下這一類，再在 `outputTools.tools` 加一列（`kind`、`match`、`rule`），並在 `tool-gate-664.test.mjs` 先寫會失敗的案例。新規則需要擋下時，另登記成新的檢查編號，照「新檢查的共用做法」接上，狀態先是 `log-only`。
+
+## 決定查核的輸入（#684）
+
+決定查核由專用的子代理做（定義在 `.claude/agents/decision-auditor.md`）。它的輸入由 `decision-audit-input.mjs` 組出，不靠主控自己挑。這支程式與驗收者分開：驗收者拿 SKILL.md 對照，決定查核拿使用者的決定對照。
+
+```
+node scripts/hooks/skill-flow/decision-audit-input.mjs spec <規格票號>
+node scripts/hooks/skill-flow/decision-audit-input.mjs diagram <圖的路徑>
+```
+
+主控把輸出原樣交給查核代理，不加字。
+
+規格的輸入有四項：
+
+1. 規格的本文。
+2. 所屬地圖的本文與全部留言。地圖是規格的上層票，或規格本文提到的帶 `wayfinder:map` 標籤的票。
+3. 地圖每一張已關的決策票，從第一則「【定案】」開頭的留言起的全部留言，含回顧、回顧之後的補充與關票後的變更。票沒有定案留言時，列出全部留言並註明。
+4. 規格「依據的決定」列出的其他票（本文與全部留言）。已在第 2、3 項的票不重複。
+
+規格不屬於任何地圖時，沒有第 2、3 項，只用第 4 項。
+
+設計圖的輸入有三項：圖的來源檔與匯出檔，圖登記的依據，同一張地圖的定案留言。依據取自設計圖冊目錄的「依據」欄，草案圖與不放圖冊的定案圖取自資料夾的票號。
+
+兩種輸入都附術語表（`GLOSSARY.md`）與決策紀錄資料夾（`docs/adr/`）的位置，以及全部決策紀錄的標題清單。查核代理自己選要讀哪一份，主控不篩選。
+
+輸入必須不含主控的對話、摘要與說明。指令只收「種類」與「目標」兩個值，任何選項（例如 `--summary`）與多餘的參數都拒絕。查不到 GitHub 或查不到圖的檔案時，指令印出原因並以結束碼 1 結束，不產生不完整的輸入。這張票沒有新增擋下的條件。
 
 ## 上線前試跑（#663）
 
