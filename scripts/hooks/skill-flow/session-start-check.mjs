@@ -75,48 +75,35 @@ export function checkFlags(map, { home = os.homedir(), onError = () => {} } = {}
  * 超過字元上限時，旗標段落優先保留，各段寫出未列出的筆數。
  */
 export function buildWarning(missing = [], flagged = []) {
-  const locItems = missing.map((m) => `- ${m.skill}${m.via ? `（${m.via} 內含的原檔）` : ''}：找不到，樣式 ${m.pattern}`);
-  const flagItems = flagged.map((f) => `- ${f.skill}（版本 ${f.versions.join('、')}）`);
+  const relay = '主控必須在第一則回覆把這份警告轉述給使用者';
+  const locFix = '不要猜路徑，也不要自行安裝或改外掛。找不到的位置：';
+  const locCause = '對照表內有 SKILL.md 位置找不到。';
+  const flagCause = '外掛更新把 skill 檔頭的旗標 disable-model-invocation: true 蓋回來了。';
   const flagRules = [
     '重套之前，主控改讀 skill 原檔全文做事，工作不停。',
     '主控不自己執行重套指令，除非使用者要求。',
     '仍有旗標的 skill 與版本：',
   ];
-  const locIntro = [
-    '主控必須在第一則回覆把這份警告轉述給使用者，並說明受影響的 skill 暫時不能派工。',
-    '不要猜路徑，也不要自行安裝或改外掛。找不到的位置：',
-  ];
-  const sections = [];
-  let lead;
-  if (locItems.length > 0 && flagItems.length > 0) {
-    lead = ['[skill-flow 警告] 開場檢查有兩項問題。主控必須在第一則回覆把這份警告轉述給使用者。'];
-    sections.push({
-      intro: ['一、對照表內有 SKILL.md 位置找不到。受影響的 skill 暫時不能派工。不要猜路徑，也不要自行安裝或改外掛。找不到的位置：'],
-      items: locItems,
+  // 每一段有兩種寫法：單獨出現（alone，自己帶標頭與轉述句）與兩段並存（paired，編號，轉述句放在總標頭）。
+  const all = [
+    {
+      items: missing.map((m) => `- ${m.skill}${m.via ? `（${m.via} 內含的原檔）` : ''}：找不到，樣式 ${m.pattern}`),
       more: (n) => `（另有 ${n} 項未列出）`,
-    });
-    sections.push({
-      intro: [
-        `二、外掛更新把 skill 檔頭的旗標 disable-model-invocation: true 蓋回來了。轉述時附上重套指令：${REAPPLY_COMMAND}`,
-        ...flagRules,
-      ],
-      items: flagItems,
+      alone: { lead: locCause, intro: [`${relay}，並說明受影響的 skill 暫時不能派工。`, locFix] },
+      paired: { intro: [`一、${locCause}受影響的 skill 暫時不能派工。${locFix}`] },
+    },
+    {
+      items: flagged.map((f) => `- ${f.skill}（版本 ${f.versions.join('、')}）`),
       more: (n) => `（另有 ${n} 筆旗標未列出）`,
-    });
-  } else if (locItems.length > 0) {
-    lead = ['[skill-flow 警告] 對照表內有 SKILL.md 位置找不到。'];
-    sections.push({ intro: locIntro, items: locItems, more: (n) => `（另有 ${n} 項未列出）` });
-  } else if (flagItems.length > 0) {
-    lead = ['[skill-flow 警告] 外掛更新把 skill 檔頭的旗標 disable-model-invocation: true 蓋回來了。'];
-    sections.push({
-      intro: [`主控必須在第一則回覆把這份警告轉述給使用者，並附上重套指令：${REAPPLY_COMMAND}`, ...flagRules],
-      items: flagItems,
-      more: (n) => `（另有 ${n} 筆旗標未列出）`,
-    });
-  } else {
-    return '';
-  }
-  const fixed = [...lead, ...sections.flatMap((s) => s.intro)].join('\n').length + sections.length * 80;
+      alone: { lead: flagCause, intro: [`${relay}，並附上重套指令：${REAPPLY_COMMAND}`, ...flagRules] },
+      paired: { intro: [`二、${flagCause}轉述時附上重套指令：${REAPPLY_COMMAND}`, ...flagRules] },
+    },
+  ].filter((sec) => sec.items.length > 0);
+  if (all.length === 0) return '';
+  const paired = all.length > 1;
+  const lead = [`[skill-flow 警告] ${paired ? `開場檢查有兩項問題。${relay}。` : all[0].alone.lead}`];
+  const sections = all.map((sec) => ({ ...sec, intro: paired ? sec.paired.intro : sec.alone.intro }));
+  const fixed = [...lead, ...sections.flatMap((sec) => sec.intro)].join('\n').length + sections.length * 80;
   // 旗標段落優先配額：先從最後一段（旗標）開始分配字元，剩下的給前面的段落。
   let budget = MAX_CONTEXT_CHARS - fixed;
   const kept = sections.map(() => 0);
