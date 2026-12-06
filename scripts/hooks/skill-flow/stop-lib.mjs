@@ -11,6 +11,7 @@
 //    c. 否則擋下，並記一筆活動 stop-block，下次算次數用。
 // 「回合」從使用者最後一次親自送出的提示（活動 user-reply）算起。擋下的次數由所有結束回合的檢查合計。
 import { readSessionRecords } from './artifact-gate-lib.mjs';
+import { questionParagraphs } from './basis-checks.mjs';
 import { checkType, runCheck } from './check-lib.mjs';
 import { appendRecord, baseRecord, capMessage, decisionLogPath, defaultLogDir, loadLogPath } from './lib.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
@@ -46,12 +47,30 @@ function writeRelease(env, check, event, status, reason) {
   }
 }
 
+/** 主控的回覆有提問段落時，記一筆活動 question-asked（S1-07，#675）。只記種類與時間，不記提問的內容。 */
+export function recordQuestionAsked(logDir, event) {
+  try {
+    if (!isMainStop(event) || event.turn_end === false || questionParagraphs(event.last_assistant_message ?? '').length === 0) return;
+    appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('activity', event), kind: 'question-asked' });
+  } catch {
+    // 紀錄寫不進去也不能卡住工作
+  }
+}
+
 /**
  * 跑主控結束回合的全部檢查。回傳 { block: boolean, message? }。
  * checks 是 [{ id, evaluate }]。不是主控的結束回合時直接回傳 { block: false }，不留紀錄。
  */
 export async function runStopChecks(event, map, checks, { env = process.env, timeoutMs } = {}) {
   if (!isMainStop(event)) return { block: false };
+  try {
+    return await runMainStopChecks(event, map, checks, { env, timeoutMs });
+  } finally {
+    recordQuestionAsked(defaultLogDir(env), event);
+  }
+}
+
+async function runMainStopChecks(event, map, checks, { env, timeoutMs }) {
   const blocked = [];
   for (const check of checks) {
     const r = await runCheck(check, event, map, { env, ...(timeoutMs ? { timeoutMs } : {}) });

@@ -4,6 +4,7 @@
 // 紀錄只有種類，不含提示、回答與檔案內容。先後以檔案裡的順序為準，不比時間。
 //   user-reply：使用者親自送出的提示（不含子代理的回報、轉送的訊息）。寫入處是 skip-flow.mjs。
 //   user-answer：使用者對提問工具（AskUserQuestion）的回答。寫入處是 load-recorder.mjs。
+//   question-asked：主控結束回合的回覆含提問段落（S1-07，#675）。寫入處是 stop-lib.mjs 的 recordQuestionAsked，只記種類與時間。
 //   doc-edit：用 Edit、Write、MultiEdit 改了術語表或決策紀錄。寫入處是 load-recorder.mjs。
 import { parseCloseTarget, parseCommentTarget, pendingBodyText, pendingComment } from './atlas-checks.mjs';
 import { detectIssueCreate } from './artifact-gate-lib.mjs';
