@@ -11,6 +11,7 @@ import { detectIssueCreate } from './artifact-gate-lib.mjs';
 import { detectCheckpoint, isOwnedFile } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
 import { parseDispatch } from './dispatch-rules.mjs';
+import { publishesAtlasPage } from './atlas-fresh-checks.mjs';
 
 const RETRO_MARKER = /(?:^|\n|["'=])\s*【回顧】/;
 /** 工具輸出裡留言網址的編號（gh issue comment 會印出網址）。讀不到回傳 null。 */
@@ -44,7 +45,7 @@ export function extractActivity(event, map, cwd = event?.cwd || process.cwd()) {
  *   issue-create：開 issue。  issue-close：關票（含票號）。  decision-comment：送出以「【定案】」開頭的留言（取得到票號時含票號）。
  *   retro-comment：送出以「【回顧】」開頭的留言（#686，S2-09），含票號與留言編號（取得到時）。
  *   comment-issue：送出票的留言（含票號，R-05 #674 用它找出對話送出過留言的票）。
- *   diagram-dispatch：派工單含 diagram-design 與票號（#673），含票號與是否背景執行。  pr-merge：合併 PR。  progress-update：用了更新專案進度的工具（對照表 stopChecks.progressTools）。
+ *   atlas-publish：發佈設計圖冊的頁面（S2-02，#678）。  diagram-dispatch：派工單含 diagram-design 與票號（#673），含票號與是否背景執行。  pr-merge：合併 PR。  progress-update：用了更新專案進度的工具（對照表 stopChecks.progressTools）。
  * 寫入處是 load-recorder.mjs（PostToolUse，操作成功之後）。試跑用 PreToolUse 的事件，所以不看事件名稱。
  * 限制：只認 Bash 的 gh 指令。更新進度的工具只比對工具名稱，不看更新的是不是進度表。
  */
@@ -90,6 +91,14 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
       }
     }
     return out;
+  }
+  // 發佈設計圖冊的頁面（#678，S2-02）。輸出工具表裡帶 S2-02 的工具，工具輸入是頁面時記一筆，只記種類。
+  for (const row of map?.outputTools?.tools ?? []) {
+    try {
+      if (row.checks?.includes('S2-02') && new RegExp(row.match).test(tool) && publishesAtlasPage(event, { cwd })) return [{ kind: 'atlas-publish' }];
+    } catch {
+      // 壞掉的樣式略過
+    }
   }
   for (const pattern of map?.stopChecks?.progressTools ?? []) {
     try {

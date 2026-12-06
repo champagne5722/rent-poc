@@ -8,7 +8,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ghFetchComments, gitReadAtlas, judgeS109, judgeS110, repoRoot } from './atlas-checks.mjs';
-import { GithubUnavailable } from './check-lib.mjs';
+import { checkStatus, GithubUnavailable } from './check-lib.mjs';
+import { defaultFreshDeps, evaluateFreshness } from './atlas-fresh-checks.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
 import { capMessage } from './lib.mjs';
@@ -81,7 +82,12 @@ async function atlasRow(ctx) {
   const text = readAtlas({ cwd, mode: 'current' });
   if (typeof text !== 'string') throw new Error('讀不到圖冊目錄');
   const v = await judgeS110(text, legacyIds, (n) => comments(n, { cwd }), { head });
-  return v.violation ? v : null;
+  if (v.violation) return v;
+  // S2-02（#678）：圖不得比依據舊、頁面與目錄一致、結束回合前已發佈。S2-02 還是 log-only 時由它自己的檢查記錄，這裡不擋。
+  if (checkStatus(ctx.map, 'S2-02') === 'block') {
+    return evaluateFreshness({ cwd, phase: ctx.phase === 'stop' ? 'stop' : 'publish', records: ctx.records(), deps: ctx.fresh, head: `${head}（S2-02）` });
+  }
+  return null;
 }
 
 // 產品 demo：條件由後續的票補上（demo 落後的判斷需要「已記下的結果」，目前沒有）。
@@ -110,6 +116,7 @@ export function createProofChecks({
   fetchComments = ghFetchComments,
   readAtlas = gitReadAtlas,
   conditions = ROW_CONDITIONS,
+  fresh = defaultFreshDeps(),
 } = {}) {
   // 同一組檢查內，同一張票只查一次。結束回合的 hook 每次是新的行程，試跑才會多次用到。
   const memo = new Map();
@@ -127,7 +134,7 @@ export function createProofChecks({
         if (!memo.has(n)) memo.set(n, await fetchComments(n, opts));
         return memo.get(n);
       };
-      const rowCtx = { phase, cwd, comments, readAtlas, legacyIds: ctx.map?.atlasLegacy?.ids, records: ctx.records };
+      const rowCtx = { phase, cwd, comments, readAtlas, legacyIds: ctx.map?.atlasLegacy?.ids, records: ctx.records, map: ctx.map, fresh };
       const violations = [];
       let unavailable = null;
       for (const row of rows) {

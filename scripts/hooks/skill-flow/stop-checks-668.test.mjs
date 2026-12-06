@@ -56,6 +56,8 @@ const make = ({ comments = {}, atlas = ATLAS([]), unavailable = false } = {}) =>
       return comments[n];
     },
     readAtlas: () => atlas,
+    // S2-02（#678）已是 block：注入一份「圖與頁面都新」的假資料，不讀真的 repo
+    fresh: { readReadme: () => '## 目錄\n', readPage: () => '（0 張）', diagramTime: () => null, adrTime: () => null, ticketTime: () => null, folderTime: () => null },
   });
   return [checks.s106];
 };
