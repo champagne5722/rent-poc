@@ -187,6 +187,11 @@ test('pr：報告沒有 PR 編號時缺少；讀不到 PR 時丟出 Error', asyn
 
 // retro
 
+// 出錯紀錄（#686，S2-09）：retro 的完成檢查另查出錯紀錄有沒有一筆指到那張票的回顧留言。假的出錯紀錄只有一筆指到 #308。
+const LOG_HEAD = '| 日期 | 錯的內容 | 類別 | 處理方式 | 案例的名稱 | 同一類第幾次發生 | 狀態 | 來源的回顧留言 |\n| -- | -- | -- | -- | -- | -- | -- | -- |\n';
+const logWith = (source) => `${LOG_HEAD}| 2026-12-06 | 測試：x | 沒用對工具 | 不加，並寫理由：y | 無 | 1 | 開著 | ${source} |\n`;
+const readLog308 = () => logWith('#308 留言 7000000001');
+
 test('retro：票上有留言寫出改善類別且呼叫過 writing-for-agents 時通過', async () => {
   const r = await checkCompletion({
     skill: 'retro',
@@ -194,6 +199,7 @@ test('retro：票上有留言寫出改善類別且呼叫過 writing-for-agents �
     source: 308,
     fetchComments: fakeComments({ 308: ['無關', '候選：Automated checks 缺 lint。Tool economy 太貴'] }),
     loaded: ['writing-for-agents'],
+    readFile: readLog308,
   });
   assert.deepEqual(r, { ok: true, missing: [] });
 });
@@ -204,6 +210,7 @@ test('retro：票上沒有留言寫出類別，或沒呼叫 writing-for-agents �
     report: '產出物：#308',
     fetchComments: fakeComments({ 308: ['只是聊天', '好'] }),
     loaded: [],
+    readFile: readLog308,
   });
   assert.deepEqual(r.missing, [
     '沒有呼叫過 skill「writing-for-agents」（用 Skill 工具載入，或讀它的 SKILL.md）',
@@ -212,10 +219,10 @@ test('retro：票上沒有留言寫出類別，或沒呼叫 writing-for-agents �
 });
 
 test('retro：沒有票編號時缺少；讀不到留言時丟出 Error', async () => {
-  const none = await checkCompletion({ skill: 'retro', report: '做完了', fetchComments: fakeComments({}), loaded: ['writing-for-agents'] });
+  const none = await checkCompletion({ skill: 'retro', report: '做完了', fetchComments: fakeComments({}), loaded: ['writing-for-agents'], readFile: readLog308 });
   assert.equal(none.ok, false);
   await assert.rejects(
-    checkCompletion({ skill: 'retro', report: '產出物：#5', fetchComments: fakeComments({}), loaded: ['writing-for-agents'] }),
+    checkCompletion({ skill: 'retro', report: '產出物：#5', fetchComments: fakeComments({}), loaded: ['writing-for-agents'], readFile: readLog308 }),
     /讀不到 留言所在的 issue #5/,
   );
 });
@@ -304,7 +311,7 @@ test('decide：pr 缺驗收條件對照時，enforce 為 true 擋下、為 false
 test('decide：retro 缺留言時擋下；通過時放行', async () => {
   const store = newStore();
   recordLoad(store, 'writing-for-agents');
-  const deps = (comments) => ({ store, fetchComments: fakeComments(comments), env: { ...env('retro'), SKILL_FLOW_SOURCE: '308' }, mapPath: ON });
+  const deps = (comments) => ({ store, fetchComments: fakeComments(comments), readFile: readLog308, env: { ...env('retro'), SKILL_FLOW_SOURCE: '308' }, mapPath: ON });
   assert.equal((await decide(handback('完成'), deps({ 308: ['沒類別'] }))).block, true);
   assert.equal((await decide(handback('完成'), deps({ 308: ['Navigation：找檔案花很久'] }))).block, false);
 });
