@@ -33,6 +33,11 @@ export const BLOCK_CASES = {
     { file: 'spec-edit-681.test.mjs', name: '#658 改本文：規格改了本文、回合結束時沒有留言，擋下' },
     { file: 'atlas-update-681.test.mjs', name: '圖冊更新紀錄：新增的一筆沒有票號或 ADR，被擋下' },
   ],
+  'S2-07': [
+    { file: 'decision-audit-685.test.mjs', name: '#658 第一則留言的做法：主控刪掉報告的一條再送出' },
+    { file: 'decision-audit-685.test.mjs', name: '處理結果少一列：擋下' },
+    { file: 'decision-audit-685.test.mjs', name: '產出在查核之後改過：報告過期' },
+  ],
   'S2-09': [{ file: 'error-log-686.test.mjs', name: '假操作（最接近 #622 回顧留言 7441274508）：送出回顧留言後結束回合' }],
 };
 

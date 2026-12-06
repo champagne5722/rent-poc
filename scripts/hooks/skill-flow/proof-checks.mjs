@@ -11,6 +11,7 @@ import { ghFetchComments, gitReadAtlas, judgeS109, judgeS110, repoRoot } from '.
 import { checkStatus, GithubUnavailable } from './check-lib.mjs';
 import { defaultFreshDeps, evaluateFreshness } from './atlas-fresh-checks.mjs';
 import { detectCheckpoint } from './checkpoint-lib.mjs';
+import { createAuditCheck } from './decision-audit-checks.mjs';
 import { demoRow } from './demo-checks.mjs';
 import { findOperations } from './command-ops.mjs';
 import { capMessage } from './lib.mjs';
@@ -95,6 +96,14 @@ async function atlasRow(ctx) {
   return null;
 }
 
+// 查核報告（#685，S2-07）：登記表有這一列、而且已生效之後，S1-06 也查它。條件是「定案圖的草案有不過期的查核報告」，判斷在 decision-audit-checks.mjs。
+// S2-07 還是 log-only 時，這一列不擋（S2-07 自己記錄）。
+async function auditRow(ctx) {
+  if (ctx.map?.checks?.['S2-07']?.status !== 'block' || ctx.phase !== 'stop') return null;
+  const v = await createAuditCheck(ctx.auditDeps).evaluate({ hook_event_name: 'Stop', cwd: ctx.cwd }, { records: ctx.records });
+  return v.violation ? { reason: v.reason, message: v.message.replace(/^結束回合被擋下（S2-07）：/, `${READS[ctx.phase]}被擋下（S1-06，查核報告）：`) } : null;
+}
+
 /**
  * 每一列的條件。key 是列名稱的開頭。phases 是在哪些時間點查：stop（結束回合）、close（關票之前）。
  * check(ctx) 回傳 null（通過）或 { reason, message }，可以是 async。
@@ -104,6 +113,7 @@ export const ROW_CONDITIONS = [
   { key: '專案進度', phases: ['stop'], check: progressRow },
   { key: '高層設計圖', phases: ['stop', 'close'], check: atlasRow },
   { key: '產品 demo', phases: ['stop'], check: demoRow },
+  { key: '查核報告', phases: ['stop'], check: auditRow },
 ];
 
 /**
@@ -119,6 +129,7 @@ export function createProofChecks({
   fresh = defaultFreshDeps(),
   progress = {},
   demo = {},
+  audit = {},
 } = {}) {
   // 同一組檢查內，同一張票只查一次。結束回合的 hook 每次是新的行程，試跑才會多次用到。
   const memo = new Map();
@@ -136,7 +147,7 @@ export function createProofChecks({
         if (!memo.has(n)) memo.set(n, await fetchComments(n, opts));
         return memo.get(n);
       };
-      const rowCtx = { phase, cwd, comments, readAtlas, legacyIds: ctx.map?.atlasLegacy?.ids, records: ctx.records, map: ctx.map, fresh, logDir: ctx.logDir, progressDeps: progress, demoDeps: demo };
+      const rowCtx = { phase, cwd, comments, readAtlas, legacyIds: ctx.map?.atlasLegacy?.ids, records: ctx.records, map: ctx.map, fresh, logDir: ctx.logDir, progressDeps: progress, demoDeps: demo, auditDeps: audit };
       const violations = [];
       let unavailable = null;
       for (const row of rows) {

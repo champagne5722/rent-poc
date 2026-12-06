@@ -22,6 +22,7 @@
     "S2-03": { "status": "log-only" },
     "S2-04": { "status": "block" },
     "S2-05": { "status": "block" },
+    "S2-07": { "status": "log-only" },
     "S2-09": { "status": "block" }
   },
   "answerWords": {
