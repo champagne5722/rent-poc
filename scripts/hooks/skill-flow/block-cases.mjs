@@ -32,6 +32,7 @@ export const BLOCK_CASES = {
     { file: 'spec-edit-681.test.mjs', name: '#658 改本文：規格改了本文、回合結束時沒有留言，擋下' },
     { file: 'atlas-update-681.test.mjs', name: '圖冊更新紀錄：新增的一筆沒有票號或 ADR，被擋下' },
   ],
+  'S2-06': [{ file: 'adr-spread-682.test.mjs', name: '驗收條件 5（假操作，無真實案例）：改到 ADR、PR 本文沒有擴散清單的合併，擋下' }],
   'S2-09': [{ file: 'error-log-686.test.mjs', name: '假操作（最接近 #622 回顧留言 7441274508）：送出回顧留言後結束回合' }],
 };
 
