@@ -63,6 +63,13 @@ const defaultFileExists = (rel, { cwd }) => defaultRepoRoots(cwd).some((root) =>
  * fileExists(相對路徑, { cwd })：檔案在 repo 裡是否存在。
  */
 export function createDiagramDraftCheck({ fetchComments = ghFetchComments, fileExists = defaultFileExists } = {}) {
+  // 同一組檢查內，同一張票只查一次。結束回合的 hook 每次是新的行程，試跑才會多次用到。
+  const memo = new Map();
+  const comments = async (n, opts) => {
+    // 查不到時也記住失敗，同一組檢查不重試（每次重試最多等 4 秒）
+    if (!memo.has(n)) memo.set(n, Promise.resolve().then(() => fetchComments(n, opts)));
+    return memo.get(n);
+  };
   const evaluate = async (event, ctx) => {
     if (event?.hook_event_name !== 'Stop' || event.agent_id || event.turn_end === false) return { violation: false, reason: 'not-applicable' };
     const cwd = event.cwd || process.cwd();
@@ -71,11 +78,11 @@ export function createDiagramDraftCheck({ fetchComments = ghFetchComments, fileE
     if (tickets.length === 0) return { violation: false, reason: 'not-applicable' };
     const problems = [];
     for (const n of tickets) {
-      const comments = await fetchComments(n, { cwd });
-      const latest = [...comments].reverse().find((c) => isDecisionComment(c) && findAnswer(c.body));
+      const ticketComments = await comments(n, { cwd });
+      const latest = [...ticketComments].reverse().find((c) => isDecisionComment(c) && findAnswer(c.body));
       const answer = latest ? findAnswer(latest.body).answer : null;
       if (dispatched.has(n) && answer !== 'none') {
-        const ok = comments.some((c) => hasFullText(c.body ?? '') || extractRepoPaths(c.body ?? '').some((p) => fileExists(p, { cwd })));
+        const ok = ticketComments.some((c) => hasFullText(c.body ?? '') || extractRepoPaths(c.body ?? '').some((p) => fileExists(p, { cwd })));
         if (!ok) {
           problems.push({
             reason: 'no-draft-evidence',
