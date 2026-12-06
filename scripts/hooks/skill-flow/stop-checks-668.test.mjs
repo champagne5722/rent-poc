@@ -81,11 +81,11 @@ test('對照表登記 S1-06 的狀態是 block（試跑 41485 筆，擋下 0 筆
   assert.equal(REAL_MAP.checks['S1-06'].status, 'block');
 });
 
-test('這個 repo 的證明登記表：目前三列生效', () => {
+test('這個 repo 的證明登記表：目前五列生效（#688）', () => {
   const text = fs.readFileSync(path.join(here, '../../../docs/agents/proof-registry.md'), 'utf8');
   assert.deepEqual(
     parseProofRegistry(text).filter((r) => r.inEffect).map((r) => r.name.slice(0, 4)),
-    ['專案進度', '高層設計', '產品 d'],
+    ['專案進度', '高層設計', '產品 d', '出錯紀錄', '查核報告'],
   );
 });
 

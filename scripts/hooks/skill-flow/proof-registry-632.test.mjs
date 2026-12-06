@@ -79,7 +79,8 @@ test('前三列的定案文字照 #604 原樣', () => {
 test('第四列與第五列照 #605、#609 的定案文字', () => {
   const { rows } = parseTable(read(REG));
   const [, , , errors, review] = rows;
-  assert.ok(errors[0].includes('每次出錯屬於哪一類、加了哪道檢查、同一類有沒有再發生'));
+  assert.equal(errors[0], '出錯紀錄');
+  assert.ok(errors[4].includes('docs/agents/error-log.md'));
   assert.equal(review[0], '查核報告');
   assert.ok(review[1].includes('決定查核'));
   assert.ok(review[2].includes('規格或設計圖交給使用者之前，產出改過就重查'));
@@ -97,12 +98,12 @@ test('生效的三列：更新步驟的位置指到存在的文件', () => {
   });
 });
 
-test('後兩列還沒生效：表下方的說明寫明，更新步驟的位置還沒有指到文件', () => {
+test('後兩列已生效（#688）：表下方的說明寫明五列都已生效，更新步驟的位置指到文件', () => {
   const text = read(REG);
   const { rows } = parseTable(text);
   const below = text.slice(text.lastIndexOf('\n|'));
-  assert.ok(/後兩列[^。]*還沒生效/.test(below), '表下方沒有寫「後兩列還沒生效」');
-  for (const r of rows.slice(3)) assert.ok(!/\.md/.test(r[5]), `「${r[0]}」不該已經指到文件`);
+  assert.ok(/五列都已生效/.test(below), '表下方沒有寫「五列都已生效」');
+  for (const r of rows.slice(3)) assert.ok(/\.md/.test(r[5]), `「${r[0]}」沒有指到文件`);
 });
 
 test('成品的位置寫名稱與查法', () => {
