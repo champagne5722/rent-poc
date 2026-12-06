@@ -2,7 +2,7 @@
 // 程式不讀回覆的文字，改查這個對話做過什麼（活動紀錄，見 activity.mjs 的 extractProofActivities）。
 // 登記表的位置是 docs/agents/proof-registry.md。只查「已生效」的列：「成品的位置」或「更新步驟的位置」還寫「尚未」的列不查。
 //
-// 每一列的條件放在 ROW_CONDITIONS。登記表加一列、列的條件由後續的票補上時，在這張表加一筆就會自動納入，不必改檢查本身。
+// 每一列的條件放在 ROW_CONDITIONS。第一段只有高層設計圖列（S1-09、S1-10）有條件。登記表加一列、列的條件由後續的票補上時，在這張表加一筆就會自動納入，不必改檢查本身。
 // 已生效的列在表上沒有條件時，不查，也不擋。
 // 不依賴 Claude Code。GitHub 查詢、圖冊目錄與登記表的讀取都可注入，測試不連線。
 import fs from 'node:fs';
@@ -49,7 +49,9 @@ export function isCloseEvent(event) {
   }
 }
 
-/** 專案進度這一列看的觸發活動，與中文名稱（訊息用）。 */
+/**
+ * 專案進度這一列的觸發活動，與中文名稱。活動紀錄保留，#677（S2-01）用它決定「這個回合要不要查專案進度列」。
+ */
 export const PROGRESS_TRIGGERS = {
   'issue-create': '開票',
   'issue-close': '關票',
@@ -60,22 +62,10 @@ export const PROGRESS_TRIGGERS = {
 
 const READS = { stop: '結束回合', close: '關票' };
 
-function progressRow(ctx) {
-  const records = ctx.records().filter((r) => r?.type === 'activity');
-  let lastTrigger = -1;
-  records.forEach((r, i) => {
-    if (r.kind in PROGRESS_TRIGGERS) lastTrigger = i;
-  });
-  if (lastTrigger < 0) return null;
-  if (records.some((r, i) => i > lastTrigger && r.kind === 'progress-update')) return null;
-  const done = [...new Set(records.filter((r) => r.kind in PROGRESS_TRIGGERS).map((r) => PROGRESS_TRIGGERS[r.kind]))].join('、');
-  return {
-    reason: 'progress-not-updated',
-    message: [
-      `${READS[ctx.phase]}被擋下（S1-06，專案進度）：這個對話做過「${done}」，最後一次之後沒有更新專案進度。`,
-      '補法：照 docs/agents/pm-dashboard.md 的更新步驟，先查 GitHub 的事實，再改 Sheets 的「規格」與「功能」兩個分頁；demo 換版時改儀表板那一行。',
-    ].join('\n'),
-  };
+// 專案進度：條件由 #677（S2-01）補上，條件是「最近一次寫入試算表的摘要值等於指令現在算出的摘要值」。
+// 規格 S1-06：第一段上線時，只有 S1-09 與 S1-10 有條件能查。「呼叫過寫試算表的工具」不是這個條件。
+function progressRow() {
+  return null;
 }
 
 async function atlasRow(ctx) {

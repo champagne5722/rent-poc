@@ -99,23 +99,14 @@ test('關 #605 時：答「畫，放圖冊」的票，圖不在圖冊的目錄�
   assert.equal(d[0].action, 'block');
 });
 
-test('對話關了票、送了定案留言，結束回合時沒有更新專案進度，擋下並寫出怎麼補', async () => {
+test('對話合併過 PR、之後沒寫試算表，結束回合：專案進度列的條件由 #677 補，目前放行', async () => {
   for (const kind of ['issue-create', 'issue-close', 'decision-comment', 'pr-merge', 'worker-done']) {
     const { dir, env } = setup();
     activity(dir, kind, kind === 'issue-close' ? { issue: 1 } : {});
     const r = await runStopChecks(stop(), mapBlock, make({ comments: { 1: [] } }), { env });
-    assert.equal(r.block, true, kind);
-    assert.match(r.message, /專案進度/);
-    assert.match(r.message, /pm-dashboard\.md/);
-    assert.equal(readJsonl(decisionLogPath(dir, SID))[0].reason, 'progress-not-updated');
+    assert.equal(r.block, false, kind);
+    assert.equal(readJsonl(decisionLogPath(dir, SID))[0].reason, 'all-rows-ok');
   }
-});
-
-test('更新專案進度要在觸發之後：先更新、後合併，仍擋下', async () => {
-  const { dir, env } = setup();
-  activity(dir, 'progress-update');
-  activity(dir, 'pr-merge');
-  assert.equal((await runStopChecks(stop(), mapBlock, make(), { env })).block, true);
 });
 
 test('圖冊目錄有不在白名單、對不到答案的列，結束回合擋下', async () => {
@@ -127,15 +118,13 @@ test('圖冊目錄有不在白名單、對不到答案的列，結束回合擋�
 });
 
 // ---------- [skip-flow] 與同一回合最多擋 2 次 ----------
-const blockedSetup = () => {
-  const s = setup();
-  activity(s.dir, 'pr-merge');
-  return s;
-};
+const blockedSetup = () => setup();
+// 專案進度列目前沒有條件，擋下的案例用圖冊目錄有一列對不到答案
+const blocking = () => make({ atlas: ATLAS([ROW('D-99', '#700')]), comments: { 700: [] } });
 
 test('[skip-flow] 放行一次：使用者寫標記後，下一次被擋下的結束回合放行，再下一次照常擋下', async () => {
   const { dir, env } = blockedSetup();
-  const checks = make();
+  const checks = blocking();
   handlePrompt(dir, { session_id: SID, hook_event_name: 'UserPromptSubmit', prompt: '放行 [skip-flow]' });
   const first = await runStopChecks(stop(), mapBlock, checks, { env });
   assert.equal(first.block, false);
@@ -147,7 +136,7 @@ test('[skip-flow] 放行一次：使用者寫標記後，下一次被擋下的�
 
 test('同一回合第 3 次放行並留紀錄，原因代號是超過次數的放行；使用者回覆後重新計算', async () => {
   const { dir, env } = blockedSetup();
-  const checks = make();
+  const checks = blocking();
   assert.equal((await runStopChecks(stop(), mapBlock, checks, { env })).block, true);
   assert.equal((await runStopChecks(stop(), mapBlock, checks, { env })).block, true);
   const third = await runStopChecks(stop(), mapBlock, checks, { env });
@@ -190,18 +179,9 @@ test('查不到 GitHub：放行並留紀錄', async () => {
   assert.equal(d[0].action, 'note');
 });
 
-test('查不到 GitHub 時，已查到的違規照樣擋下', async () => {
-  const { dir, env } = setup();
-  activity(dir, 'pr-merge');
-  activity(dir, 'issue-close', { issue: 605 });
-  const r = await runStopChecks(stop(), mapBlock, make({ unavailable: true }), { env });
-  assert.equal(r.block, true);
-  assert.match(r.message, /專案進度/);
-});
-
 test('狀態是 log-only：違規只記錄，不擋下', async () => {
   const { dir, env } = blockedSetup();
-  const r = await runStopChecks(stop(), mapLog, make(), { env });
+  const r = await runStopChecks(stop(), mapLog, blocking(), { env });
   assert.equal(r.block, false);
   const d = readJsonl(decisionLogPath(dir, SID));
   assert.equal(d[0].action, 'warn');
@@ -211,8 +191,8 @@ test('狀態是 log-only：違規只記錄，不擋下', async () => {
 
 test('子代理的結束回合與還沒結束的回覆不查', async () => {
   const { dir, env } = blockedSetup();
-  assert.equal((await runStopChecks(stop({ agent_id: 'a1' }), mapBlock, make(), { env })).block, false);
-  assert.equal((await runStopChecks(stop({ turn_end: false }), mapBlock, make(), { env })).block, false);
+  assert.equal((await runStopChecks(stop({ agent_id: 'a1' }), mapBlock, blocking(), { env })).block, false);
+  assert.equal((await runStopChecks(stop({ turn_end: false }), mapBlock, blocking(), { env })).block, false);
   assert.deepEqual(readJsonl(decisionLogPath(dir, SID)).filter((x) => x.action === 'block'), []);
 });
 
@@ -224,7 +204,7 @@ test('關票之前只查每次都查的列，不查專案進度', async () => {
   assert.equal(bad.violation, true);
   assert.equal(bad.reason, 'no-atlas-answer');
   const ok = await make()[0].evaluate(close, ctx);
-  assert.equal(ok.violation, false, 'pr-merge 在專案進度那一列，關票之前不查它');
+  assert.equal(ok.violation, false);
 });
 
 test('其他檢查接上同一個入口：次數與 [skip-flow] 共用', async () => {
@@ -232,7 +212,7 @@ test('其他檢查接上同一個入口：次數與 [skip-flow] 共用', async (
   const other = { id: 'R-99', evaluate: () => ({ violation: true, reason: 'demo', message: '另一道檢查擋下。' }) };
   const m = { ...mapBlock, checks: { ...mapBlock.checks, 'R-99': { status: 'block' } } };
   assert.equal((await runStopChecks(stop(), m, [other], { env })).block, true);
-  assert.equal((await runStopChecks(stop(), m, [other, ...make()], { env })).block, true);
+  assert.equal((await runStopChecks(stop(), m, [other, ...blocking()], { env })).block, true);
   assert.equal((await runStopChecks(stop(), m, [other], { env })).block, false, '兩道檢查合計最多擋 2 次');
 });
 
