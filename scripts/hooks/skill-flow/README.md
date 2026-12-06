@@ -450,6 +450,10 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 - 輸出只含閘門、原因代碼、來源、代理類型與次數。不含提示內容、`skill_line` 與個資。字串欄位只留英數字與 `_.:-`。
 - 派工閘門的放行次數只算 `skill-ok`（照規則寫了 skill）與 `none-with-reason`。#389 之前的紀錄沒有 `skill-ok`，所以舊紀錄的派工放行次數偏低。
 
+### 重套指令（#700）
+
+外掛更新可能把 skill 檔頭的 `disable-model-invocation: true` 蓋回來。要拿掉時執行 `npm run skill-flow:reapply-flags`。只檢查不修改時加 `-- --check`，有旗標的結束碼是 1。名單在對照表的 `flagSkills`。完整說明在 #705。
+
 ### 流程第一步卡與提示提醒（#573）
 
 - 卡在這份文件最前面，起訖標記是 `<!-- first-step-card:start -->` 與 `<!-- first-step-card:end -->`。卡只有這一個來源，程式與測試都從這裡讀，不另存副本。
