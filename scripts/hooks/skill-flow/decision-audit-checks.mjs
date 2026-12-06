@@ -36,6 +36,7 @@ import { capMessage, HANDBACK_TOOL } from './lib.mjs';
 
 export const CHECK_ID = 'S2-07';
 export const AUDIT_MARK = '【決定查核】';
+export const WRONG_AUDIT_MARK = '【查核】';
 export const AUDITOR_TYPE = 'decision-auditor';
 const DIGEST_LEN = 12;
 const SOURCE_EXTS = ['.html', '.svg', '.drawio', '.excalidraw', '.mmd'];
@@ -259,12 +260,30 @@ export function createAuditCheck({ checkRecorded = true, fetchComments = ghFetch
     return { violation: true, reason: 'no-audit', message: missing(head, `${label}沒有查核報告。`, ['缺少：以「【決定查核】」開頭的留言。']) };
   };
 
+  // 設計圖的決策票：草案或定案資料夾有來源檔，或定案留言答「畫」（#732）
+  const isDiagramTicket = async (n, io, cwd) => {
+    if (draftFolder(n, io)) return true;
+    const a = answerOf(await comments(n, { cwd })).answer;
+    return a === 'draw-atlas' || a === 'draw-no-atlas';
+  };
+
   const judgeComments = async (event, ctx) => {
     const cwd = event.cwd || process.cwd();
     const io = makeFs(cwd);
     let last = { violation: false, reason: 'not-applicable' };
     for (const op of commentOps(event, classifyComment)) {
       const body = pendingBodyText(op);
+      // 1d. 設計圖的決策票上，以「【查核】」開頭的留言（#732）：S2-07 只認「【決定查核】」，改用它
+      if (/(?:^|\n)\s*【查核】/.test(body)) {
+        const n = parseCommentTarget(op.text);
+        if (Number.isInteger(n) && (await isDiagramTicket(n, io, cwd))) {
+          return {
+            violation: true,
+            reason: 'audit-wrong-mark',
+            message: `${missing(`留言被擋下（S2-07）：#${n} 是設計圖的決策票，留言以「${WRONG_AUDIT_MARK}」開頭，`, '但查核留言必須以「【決定查核】」開頭。', ['缺少：「【決定查核】」開頭，與報告原樣、摘要值、處理結果三個部分。'])}\n${EXPLAIN}`,
+          };
+        }
+      }
       const start = body.indexOf(AUDIT_MARK);
       if (start >= 0 && /(?:^|\n)\s*【決定查核】/.test(body)) {
         const v = judgeAuditComment(body.slice(start), ctx, `留言被擋下（S2-07）：`);

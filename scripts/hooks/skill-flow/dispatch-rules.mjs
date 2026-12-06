@@ -8,13 +8,13 @@
 //   起點：完整流程，或小改動。類別有高風險項目時，起點必須是完整流程。
 //
 // 指派紀錄：派工通過（含 enforce 為 false 時只記錄的情況）後，追加一筆到 <logDir>/assignments.jsonl。
-// 工人啟動時，mark-worker.mjs 的 SubagentStart 路徑追加一筆 assignment-bound，把 agent_id 綁到最早一筆未綁定的指派。
+// 工人啟動時，mark-worker.mjs 的 SubagentStart 路徑追加一筆 assignment-bound，把 agent_id 綁到子代理類型相同、10 分鐘以內的未綁定指派（#732）。
 // 完成檢查用 findAssignment 查詢「這個工人被指派哪個 skill 與哪張票」。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { appendRecord, baseRecord, decideDispatch, dispatchMessage, isEnforced, patternToRegex, resolveSkillMd, TEMPLATE_PATH } from './lib.mjs';
+import { appendRecord, baseRecord, decideDispatch, dispatchMessage, errorLogPath, isEnforced, patternToRegex, resolveSkillMd, TEMPLATE_PATH } from './lib.mjs';
 
 export { TEMPLATE_PATH };
 
@@ -164,6 +164,8 @@ export function recordAssignment(logDir, event, parsed, { level = 'allow' } = {}
     source: parsed.ticket,
     category: parsed.categories,
     start: parsed.start,
+    // 派工的子代理類型（#732）。SubagentStart 的 agent_type 用它找對的派工。沒寫時是 general-purpose。
+    subagent_type: typeof event?.tool_input?.subagent_type === 'string' && event.tool_input.subagent_type ? event.tool_input.subagent_type : 'general-purpose',
     description: typeof event?.tool_input?.description === 'string' ? event.tool_input.description.slice(0, 120) : null,
     level,
   });
@@ -189,56 +191,152 @@ function readAssignmentLog(logDir) {
   }
 }
 
+const LOG_DIR_NAME = path.join('.claude', 'skill-flow-loads');
+
+/** 主目錄的 .git/worktrees 底下每個 worktree 的紀錄夾。只讀檔，不執行 git。紀錄夾不存在的 worktree 略過。 */
+function worktreeLogDirs(mainRoot) {
+  const out = [];
+  try {
+    const base = path.join(mainRoot, '.git', 'worktrees');
+    for (const name of fs.readdirSync(base).sort()) {
+      try {
+        const gitFile = fs.readFileSync(path.join(base, name, 'gitdir'), 'utf8').trim();
+        const dir = path.join(path.dirname(gitFile), LOG_DIR_NAME);
+        if (fs.existsSync(dir)) out.push(dir);
+      } catch {
+        // 這個 worktree 讀不到就略過
+      }
+    }
+  } catch {
+    // 沒有 worktrees 資料夾
+  }
+  return out;
+}
+
 /**
- * 指派紀錄可能在兩個資料夾（#330）：
- * - 主控的 PreToolUse hook 以主要工作目錄為根，指派寫在主要工作目錄的 .claude/skill-flow-loads/。
- * - 工人在 worktree 內時，SubagentStart 與完成檢查以 worktree 為根，logDir 是 worktree 自己的資料夾。
- * logDir 在 worktree 內時，回傳 [worktree 的資料夾, 主要工作目錄的資料夾]。其他情況只回傳 [logDir]。
- * 判斷方式只看 worktree 根目錄的 .git 檔案（內容是 gitdir: <主要>/.git/worktrees/<名稱>），不呼叫外部命令。
+ * 共用的紀錄夾清單（#330、#732）。依序是：自己、主目錄、主目錄的每個 worktree。
+ * 指派與載入紀錄可能寫在其中任何一個：hook 以執行當下的 git 根目錄為根，對話切換工作目錄之後，根目錄就換了。
+ * logDir 不在 .claude/skill-flow-loads 底下，或不屬於 git 目錄時，只回傳 [logDir]。
+ * 判斷方式只看根目錄的 .git（worktree 是檔案，內容 gitdir: <主目錄>/.git/worktrees/<名稱>；主目錄是資料夾），不呼叫外部命令。
+ * 讀取的呼叫端仍必須用 session_id 與 agent_id 篩選，別的對話的紀錄不算。
  */
 export function sharedLogDirs(logDir) {
   const dirs = [logDir];
+  const add = (d) => {
+    if (!dirs.includes(d)) dirs.push(d);
+  };
   try {
     if (path.basename(logDir) !== 'skill-flow-loads' || path.basename(path.dirname(logDir)) !== '.claude') return dirs;
     const root = path.dirname(path.dirname(logDir));
     const dotGit = path.join(root, '.git');
-    if (!fs.statSync(dotGit).isFile()) return dirs;
-    const m = fs.readFileSync(dotGit, 'utf8').match(/^gitdir:\s*(.+)$/m);
-    if (!m) return dirs;
-    const gitdir = path.resolve(root, m[1].trim());
-    if (path.basename(path.dirname(gitdir)) !== 'worktrees') return dirs;
-    const shared = path.join(path.dirname(path.dirname(path.dirname(gitdir))), '.claude', 'skill-flow-loads');
-    if (shared !== logDir) dirs.push(shared);
+    let mainRoot = null;
+    if (fs.statSync(dotGit).isDirectory()) {
+      mainRoot = root;
+    } else {
+      const m = fs.readFileSync(dotGit, 'utf8').match(/^gitdir:\s*(.+)$/m);
+      if (!m) return dirs;
+      const gitdir = path.resolve(root, m[1].trim());
+      if (path.basename(path.dirname(gitdir)) !== 'worktrees') return dirs;
+      mainRoot = path.dirname(path.dirname(path.dirname(gitdir)));
+      add(path.join(mainRoot, LOG_DIR_NAME));
+    }
+    for (const d of worktreeLogDirs(mainRoot)) add(d);
   } catch {
     // 判斷不出來就只用自己的資料夾
   }
   return dirs;
 }
 
+export const BIND_WINDOW_MS = 10 * 60 * 1000;
+export const BIND_LOCK_WAIT_MS = 2000;
+const LOCK_STALE_MS = 10 * 1000;
+
+/** 同步睡一下。檔案鎖等待用。 */
+const sleepMs = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
 /**
- * SubagentStart 時呼叫：把 agent_id 綁到最早一筆未綁定的指派（同一個派工者 session_id）。
- * 先找 logDir，找不到再找主要工作目錄的資料夾（見 sharedLogDirs）。綁定紀錄寫在找到指派的那個資料夾。
- * 限制：SubagentStart 事件沒有能對應到某一次派工的欄位。真實紀錄只確認事件帶 agent_id、session_id、agent_type，
- * 其中 session_id 與派工的主控相同，agent_type 多半相同，所以只能依先後順序綁定。
- * 找不到未綁定的指派時回傳 null。
+ * 拿檔案鎖，回傳釋放函式。等超過 waitMs 拿不到時回傳 null，由呼叫端照舊綁定並留錯誤紀錄。
+ * 鎖是 logDir 底下的資料夾（mkdir 是原子操作）。超過 10 秒的鎖當成殘留，移除後重試。
  */
-export function bindAssignment(logDir, { agentId, sessionId }) {
+function acquireLock(logDir, waitMs) {
+  const lock = path.join(logDir, 'assignments.lock');
+  fs.mkdirSync(logDir, { recursive: true });
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    try {
+      fs.mkdirSync(lock);
+      return () => {
+        try {
+          fs.rmdirSync(lock);
+        } catch {
+          // 已被移除
+        }
+      };
+    } catch (e) {
+      if (e?.code !== 'EEXIST') return null;
+      try {
+        if (Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS) fs.rmdirSync(lock);
+      } catch {
+        // 別的行程剛好釋放了
+      }
+    }
+    if (Date.now() >= deadline) return null;
+    sleepMs(10);
+  }
+}
+
+/** 在期限內（#732）。沒有時間或時間讀不出來的舊紀錄當成在期限內。 */
+function withinWindow(record, now) {
+  const t = Date.parse(record?.ts);
+  return Number.isNaN(t) || now - t <= BIND_WINDOW_MS;
+}
+
+/**
+ * SubagentStart 時呼叫：把 agent_id 綁到一筆未綁定的指派。依 #732 的規則：
+ * - 這個 agent_id 已經綁過（例如用 SendMessage 接續）時不再綁，回傳 null。
+ * - 只綁同一個派工者（session_id）、10 分鐘以內的指派。
+ * - 先找子代理類型（agentType）相同的指派，再找沒記類型的指派。都沒有時，綁最早一筆。
+ * - 讀紀錄到寫綁定的整段加檔案鎖，同時啟動的子代理一次綁一個。鎖拿不到超過 2 秒時照舊綁定，並在 errors.jsonl 留一筆。
+ * 找 logDir 與共用的紀錄夾（見 sharedLogDirs）。綁定紀錄寫在找到指派的那個資料夾。
+ * 找不到可綁的指派時回傳 null。
+ */
+export function bindAssignment(logDir, { agentId, sessionId, agentType, now = Date.now(), lockWaitMs = BIND_LOCK_WAIT_MS }) {
   if (!agentId) return null;
-  for (const dir of sharedLogDirs(logDir)) {
-    const records = readAssignmentLog(dir);
-    const bound = new Set(records.filter((r) => r.type === 'assignment-bound').map((r) => r.assignment_id));
-    const pending = records.find((r) => r.type === 'assignment' && !bound.has(r.assignment_id) && (!sessionId || r.session_id === sessionId));
-    if (!pending) continue;
-    appendRecord(assignmentLogPath(dir), {
+  const release = acquireLock(logDir, lockWaitMs);
+  try {
+    if (!release) {
+      try {
+        appendRecord(errorLogPath(logDir), { ...baseRecord('error', { session_id: sessionId, agent_id: agentId }), hook: 'bind-assignment', message: '檔案鎖等待逾時，照舊綁定' });
+      } catch {
+        // 無處可記
+      }
+    }
+    const dirs = sharedLogDirs(logDir);
+    const logs = dirs.map((dir) => ({ dir, records: readAssignmentLog(dir) }));
+    if (logs.some(({ records }) => records.some((r) => r.type === 'assignment-bound' && r.agent_id === agentId))) return null;
+    const candidates = [];
+    for (const { dir, records } of logs) {
+      const bound = new Set(records.filter((r) => r.type === 'assignment-bound').map((r) => r.assignment_id));
+      for (const r of records) {
+        if (r.type === 'assignment' && !bound.has(r.assignment_id) && (!sessionId || r.session_id === sessionId) && withinWindow(r, now)) candidates.push({ dir, r });
+      }
+    }
+    const pending =
+      (agentType ? candidates.find((c) => c.r.subagent_type === agentType) : undefined) ??
+      candidates.find((c) => !c.r.subagent_type) ??
+      candidates[0];
+    if (!pending) return null;
+    appendRecord(assignmentLogPath(pending.dir), {
       type: 'assignment-bound',
       ts: new Date().toISOString(),
-      assignment_id: pending.assignment_id,
+      assignment_id: pending.r.assignment_id,
       agent_id: agentId,
       session_id: sessionId ?? null,
     });
-    return pending.assignment_id;
+    return pending.r.assignment_id;
+  } finally {
+    release?.();
   }
-  return null;
 }
 
 /**

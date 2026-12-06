@@ -66,7 +66,7 @@ export async function main(env = process.env, argv = process.argv.slice(2), out 
       source: 'subagent-start',
     });
     // 把這個工人綁到派工時寫下的指派（#305）。綁不到不是錯誤。
-    bindAssignment(defaultLogDir(env), { agentId: event.agent_id, sessionId: event.session_id });
+    bindAssignment(defaultLogDir(env), { agentId: event.agent_id, sessionId: event.session_id, agentType: event.agent_type });
     // 記 SubagentStart 事件有哪些欄位（只記欄位名稱，不記內容），用來判斷能不能依欄位比對派工（#330）。
     appendRecord(path.join(defaultLogDir(env), 'subagent-starts.jsonl'), baseRecord('subagent-start', event));
     deliverSkills(env, event, out);

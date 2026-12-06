@@ -108,7 +108,7 @@ export function toolRuns(logDir, event) {
   const runs = [];
   for (const line of text.split('\n').filter(Boolean)) {
     const r = JSON.parse(line);
-    if (r.type === 'tool-run' && (!agentId || r.agent_id === agentId)) runs.push({ kind: r.kind, target: r.target ?? null, ok: r.ok ?? null, scope: r.scope ?? null, ts: r.ts ?? null });
+    if (r.type === 'tool-run' && (!agentId || r.agent_id === agentId)) runs.push({ kind: r.kind, target: r.target ?? null, targets: r.targets ?? null, ok: r.ok ?? null, scope: r.scope ?? null, ts: r.ts ?? null });
   }
   return runs;
 }
@@ -178,6 +178,8 @@ export async function decide(event, deps) {
     // 派工同時指定 implement 與別的 skill 時，以 implement 為準（#454）。
     const skill = ctx.skills.includes('implement') ? 'implement' : ctx.skill;
     if (!skill || !hasChecklist(skill)) return { block: false };
+    // 唯讀的決定查核代理不畫圖，不套用 diagram-design 的條件（#732）
+    if (skill === 'diagram-design' && event.agent_type === 'decision-auditor') return { block: false };
 
     if (event.hook_event_name !== 'PreToolUse' && store.isPassed(key)) return { block: false };
 
