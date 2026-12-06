@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { checkStatus } from './check-lib.mjs';
 import { checkCompletion, DEFAULT_REPO, fetchCommentsWithGh, fetchIssueWithGh, fetchPrStateWithGh, fetchPrWithGh, hasChecklist } from './completion-checks.mjs';
 import { findAssignment } from './dispatch-rules.mjs';
-import { isMainStop, recordWorkerDone, runStopChecks } from './stop-lib.mjs';
+import { isMainStop, recordAuditReport, recordWorkerDone, runStopChecks } from './stop-lib.mjs';
 import { createStopChecks } from './stop-checks.mjs';
 import { appendRecord, baseRecord, defaultLogDir, defaultRoot, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadLogPath, loadMap, loadMapChecked } from './lib.mjs';
 
@@ -158,7 +158,10 @@ export async function decide(event, deps) {
   const key = event?.agent_id || event?.session_id || 'unknown';
   try {
     // 工人回報完成：在主控的活動紀錄記一筆，S1-06 的專案進度那一列用它判斷（#668）
-    if (event?.hook_event_name === 'SubagentStop') recordWorkerDone(store.dir, event);
+    if (event?.hook_event_name === 'SubagentStop') {
+      recordWorkerDone(store.dir, event);
+      recordAuditReport(store.dir, event);
+    }
     // 主控自己的結束回合（#668）：交給結束回合的共用入口，不走工人的完成檢查表
     if (stopChecks && isMainStop(event)) {
       const r = await stopChecks(event);

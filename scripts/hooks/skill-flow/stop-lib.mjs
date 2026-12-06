@@ -10,6 +10,7 @@
 //    b. 使用者親自寫了 [skip-flow]，消耗那一次授權並放行，留一筆紀錄，原因代號 skip-flow-release。
 //    c. 否則擋下，並記一筆活動 stop-block，下次算次數用。
 // 「回合」從使用者最後一次親自送出的提示（活動 user-reply）算起。擋下的次數由所有結束回合的檢查合計。
+import { auditReportActivity } from './decision-audit-checks.mjs';
 import { readSessionRecords } from './artifact-gate-lib.mjs';
 import { questionParagraphs } from './basis-checks.mjs';
 import { checkType, runCheck } from './check-lib.mjs';
@@ -102,6 +103,16 @@ async function runMainStopChecks(event, map, checks, { env, timeoutMs }) {
   }
   const footer = `結束回合被擋下，這個回合第 ${count + 1} 次，上限 ${MAX_STOP_BLOCKS} 次。補完後再結束回合。`;
   return { block: true, message: capMessage([...blocked.map((b) => b.r.message), footer]) };
+}
+
+/** 決定查核的子代理回報時，在主控的活動紀錄記一筆 audit-report，只記報告的摘要值（#685，S2-07）。 */
+export function recordAuditReport(logDir, event) {
+  try {
+    const activity = auditReportActivity(event);
+    if (activity) appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('activity', { ...event, agent_id: null, agent_type: null }), ...activity });
+  } catch {
+    // 紀錄寫不進去也不能卡住工作
+  }
 }
 
 /** 工人回報完成時，在主控的活動紀錄記一筆 worker-done。紀錄屬於主控（agent_id 是 null），專案進度那一列用它判斷。 */

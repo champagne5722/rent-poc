@@ -16,6 +16,7 @@ import spreadCheck from './adr-spread-checks.mjs';
 import { runCheck } from './check-lib.mjs';
 import { contextNotice } from './context-notice.mjs';
 import { runFinalCommentChecks } from './final-comment-checks.mjs';
+import { createAuditCheck } from './decision-audit-checks.mjs';
 import r01Check, { isCommentCommand } from './matt-files.mjs';
 import { runMergeChecks } from './merge-check.mjs';
 import pushDevCheck from './push-dev-checks.mjs';
@@ -111,6 +112,14 @@ export async function main(env = process.env) {
       if (s206.action === 'block') {
         blockMessage = s206.message;
         blockedResult = { action: 'block', reason: s206.reason, skill: null };
+      }
+    }
+    // S2-07（#685）：決定查核留言的格式、「畫」的定案留言、建規格的子票，必須有不過期的查核報告。只在 gh 的留言與建票指令跑。
+    if (!blockedResult && event.tool_name === 'Bash' && /\bgh\b[\s\S]*\bissue\s+(?:comment|create)\b/.test(String(event.tool_input?.command ?? ''))) {
+      const s207 = await runCheck(createAuditCheck(), event, map, { env });
+      if (s207.action === 'block') {
+        blockMessage = s207.message;
+        blockedResult = { action: 'block', reason: s207.reason, skill: null };
       }
     }
     // 使用者寫了 [skip-flow]：放行這一次操作（#312）。note 與 allow 不是違規，不消耗
