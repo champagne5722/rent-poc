@@ -94,8 +94,9 @@ export async function findProductTrigger(records, deps = {}, stats = {}) {
   const issuesOf = ({ r, index }) => {
     if (r.kind === 'pr-merge') return [];
     if (r.kind === 'worker-done') {
+      // 沒有票號的派工是查詢或審查，不算做票的工人，略過。完全沒有派工紀錄時判斷不出來，當成產品相關。
       const ds = dispatchesBefore(index);
-      return ds.length === 0 || ds.some((d) => !Number.isInteger(d.issue)) ? null : ds.map((d) => d.issue);
+      return ds.length === 0 ? null : ds.filter((d) => Number.isInteger(d.issue)).map((d) => d.issue);
     }
     return Number.isInteger(r.issue) ? [r.issue] : null;
   };
@@ -115,7 +116,7 @@ export async function findProductTrigger(records, deps = {}, stats = {}) {
       if (!Array.isArray(files) || files.length === 0 || classifyPaths(files) === CODE) return { kind: r.kind, label, ref: String(r.pr) };
       continue;
     }
-    if (t.issues === null) return { kind: r.kind, label, ref: r.kind === 'worker-done' ? '（沒有派工的票號）' : '（沒有票號）' };
+    if (t.issues === null) return { kind: r.kind, label, ref: r.kind === 'worker-done' ? '（沒有派工紀錄）' : '（沒有票號）' };
     const hit = t.issues.find(isProductIssue);
     if (hit !== undefined) return { kind: r.kind, label, ref: `#${hit}` };
   }

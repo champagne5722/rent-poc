@@ -135,9 +135,14 @@ test('#720：取不到票號或 PR 號時，當成產品相關，照樣檢查', 
     assert.equal((await run([[kind, {}]])).block, true, kind);
   }
 });
-test('#720：工人回報完成，這個對話沒有派工紀錄，或派工沒有票號，照樣檢查', async () => {
+test('#720：工人回報完成，這個對話沒有派工紀錄，照樣檢查', async () => {
   assert.equal((await run([['worker-done', {}]])).block, true);
-  assert.equal((await run([['worker-dispatch', {}], ['worker-done', {}]])).block, true);
+});
+test('#720：工人回報完成，之前的派工都沒有票號（查詢或審查），不擋', async () => {
+  assert.equal((await run([['worker-dispatch', {}], ['worker-done', {}]])).block, false);
+});
+test('#720：工人回報完成，只有沒票號的派工加上規格子票的派工，擋下', async () => {
+  assert.equal((await run([['worker-dispatch', {}], ['worker-dispatch', { issue: 11 }], ['worker-done', {}]])).block, true);
 });
 test('#720：查 PR 的檔取不到結果（被截斷或格式不對），照樣檢查', async () => {
   assert.equal((await run([['pr-merge', { pr: 99 }]])).block, true);
