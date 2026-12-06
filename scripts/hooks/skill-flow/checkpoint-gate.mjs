@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLoads } from './artifact-gate-lib.mjs';
 import { decideCheckpoints } from './checkpoint-lib.mjs';
+import r02Check from './basis-checks.mjs';
 import { runCheck } from './check-lib.mjs';
 import { contextNotice } from './context-notice.mjs';
 import { runFinalCommentChecks } from './final-comment-checks.mjs';
@@ -83,6 +84,14 @@ export async function main(env = process.env) {
       if (r01.action === 'block') {
         blockMessage = r01.message;
         blockedResult = { action: 'block', reason: r01.reason, skill: null };
+      }
+    }
+    // R-02（#671）：提案、定案與含提問的留言必須有「依據」段。
+    if (!blockedResult && isCommentCommand(event)) {
+      const r02 = await runCheck(r02Check, event, map, { env });
+      if (r02.action === 'block') {
+        blockMessage = r02.message;
+        blockedResult = { action: 'block', reason: r02.reason, skill: null };
       }
     }
     // 使用者寫了 [skip-flow]：放行這一次操作（#312）。note 與 allow 不是違規，不消耗
