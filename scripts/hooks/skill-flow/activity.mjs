@@ -9,6 +9,7 @@ import { parseCloseTarget, parseCommentTarget, pendingBodyText, pendingComment }
 import { detectIssueCreate } from './artifact-gate-lib.mjs';
 import { detectCheckpoint, isOwnedFile } from './checkpoint-lib.mjs';
 import { findOperations } from './command-ops.mjs';
+import { parseDispatch } from './dispatch-rules.mjs';
 
 export const REPLY_KINDS = ['user-reply', 'user-answer'];
 /** 術語表與決策紀錄的負責 skill，檔案樣式取自對照表的 protectedFiles。 */
@@ -31,15 +32,22 @@ export function extractActivity(event, map, cwd = event?.cwd || process.cwd()) {
 
 /**
  * 證明登記表的活動（#668，S1-06）。回傳 [{ kind, issue? }]，可以有多筆。紀錄只記種類與票號，不記內容。
- *   issue-create：開 issue。  issue-close：關票（含票號）。  decision-comment：送出以「【定案】」開頭的留言。
+ *   issue-create：開 issue。  issue-close：關票（含票號）。  decision-comment：送出以「【定案】」開頭的留言（取得到票號時含票號）。
  *   comment-issue：送出票的留言（含票號，R-05 #674 用它找出對話送出過留言的票）。
- *   pr-merge：合併 PR。  progress-update：用了更新專案進度的工具（對照表 stopChecks.progressTools）。
+ *   diagram-dispatch：派工單含 diagram-design 與票號（#673），含票號與是否背景執行。  pr-merge：合併 PR。  progress-update：用了更新專案進度的工具（對照表 stopChecks.progressTools）。
  * 寫入處是 load-recorder.mjs（PostToolUse，操作成功之後）。試跑用 PreToolUse 的事件，所以不看事件名稱。
  * 限制：只認 Bash 的 gh 指令。更新進度的工具只比對工具名稱，不看更新的是不是進度表。
  */
 export function extractProofActivities(event, map, cwd = event?.cwd || process.cwd()) {
   const tool = event?.tool_name;
   if (typeof tool !== 'string') return [];
+  // 派工單含 diagram-design 與票號（#673，R-04）。只記票號與是否背景執行，不記派工單的內容。
+  if (tool === 'Agent' || tool === 'Task') {
+    const input = event.tool_input;
+    if (typeof input?.prompt !== 'string') return [];
+    const parsed = parseDispatch(input.prompt);
+    return parsed.skills.includes('diagram-design') && Number.isInteger(parsed.ticket) ? [{ kind: 'diagram-dispatch', issue: parsed.ticket, background: input.run_in_background === true }] : [];
+  }
   if (tool === 'Bash') {
     const command = event.tool_input?.command;
     if (typeof command !== 'string') return [];
@@ -60,7 +68,9 @@ export function extractProofActivities(event, map, cwd = event?.cwd || process.c
       else if (op.kind === 'comment') {
         const target = parseCommentTarget(op.text);
         if (Number.isInteger(target)) out.push({ kind: 'comment-issue', issue: target });
-        if (pendingComment(pendingBodyText(op))) out.push({ kind: 'decision-comment' });
+        if (pendingComment(pendingBodyText(op))) {
+          out.push(Number.isInteger(target) ? { kind: 'decision-comment', issue: target } : { kind: 'decision-comment' });
+        }
       }
     }
     return out;
