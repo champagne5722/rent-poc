@@ -2,7 +2,7 @@
 // 不依賴 Claude Code：輸入事件、對照表與載入狀態，輸出決策。檢查點的設定放在對照表的 `checkpoints` 欄位。
 import fs from 'node:fs';
 import path from 'node:path';
-import { findOperations } from './command-ops.mjs';
+import { findOperationsOrWhole } from './command-ops.mjs';
 import { parseMergeTarget } from './merge-check.mjs';
 import { isEnforced } from './lib.mjs';
 import { globToRegex } from './protected-files.mjs';
@@ -58,33 +58,33 @@ export function detectCheckpoint(command) {
 }
 
 /** 去掉開頭的引號與 `$(cat <<'EOF'` 這類包裝，取出內文開頭。 */
-function bodyHead(rest) {
+function bodyHead(rest, limit = 120) {
   let s = rest.replace(/^["']/, '');
   s = s.replace(/^\$\(\s*cat\s*<<-?\s*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?[^\n]*\n?/, '');
-  return s.trimStart().slice(0, 120);
+  return s.trimStart().slice(0, limit);
 }
 
 /**
- * 取出留言內文的開頭（只回傳開頭的一小段，用來比對階段標記）。
+ * 取出留言內文的開頭（預設只回傳開頭的 120 字，用來比對階段標記）。limit 設成 Infinity 時取全文（#665）。
  * 讀不到時回傳 null。readFile 可注入，單元測試不碰真實檔案。
  */
-export function commentBodyHead(command, { cwd = process.cwd(), readFile = (p) => fs.readFileSync(p, 'utf8'), heredoc = null, written = null } = {}) {
+export function commentBodyHead(command, { cwd = process.cwd(), readFile = (p) => fs.readFileSync(p, 'utf8'), heredoc = null, written = null, limit = 120 } = {}) {
   const inline = command.match(/(?:^|\s)(?:--body|-b)(?:=|\s+)([\s\S]*)/) ?? command.match(/(?:^|\s)(?:-f|-F|--field|--raw-field)\s+body=([\s\S]*)/);
   if (inline) {
-    const head = bodyHead(inline[1]);
+    const head = bodyHead(inline[1], limit);
     return /^\$(?!\()/.test(head) ? null : head; // 內文是變數時讀不到
   }
   const file = command.match(/(?:^|\s)(?:--body-file|-F)(?:=|\s+)(\S+)([\s\S]*)/);
   if (!file) return null;
   if (file[1] === '-') {
     const doc = file[2].match(/<<-?\s*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?[^\n]*\n([\s\S]*)/);
-    if (doc) return doc[1].trimStart().slice(0, 120);
-    return typeof heredoc === 'string' ? heredoc.trimStart().slice(0, 120) : null;
+    if (doc) return doc[1].trimStart().slice(0, limit);
+    return typeof heredoc === 'string' ? heredoc.trimStart().slice(0, limit) : null;
   }
   const target = path.resolve(cwd, file[1].replace(/^["']|["']$/g, ''));
-  if (written?.has(target)) return written.get(target).trimStart().slice(0, 120);
+  if (written?.has(target)) return written.get(target).trimStart().slice(0, limit);
   try {
-    return readFile(target).trimStart().slice(0, 120);
+    return readFile(target).trimStart().slice(0, limit);
   } catch {
     return null;
   }
@@ -150,7 +150,7 @@ export function decideCheckpoints(event, map, ctx = {}) {
       reason: 'skill-not-loaded',
       checkpoint,
       skill: owners[0],
-      message: [`${what}被擋下：這個對話還沒載入 ${list(owners)}（任一個即可）。`, '先用 Skill 工具載入，照它的流程做，再重新執行。', table(cp)].join('\n'),
+      message: [`${what}被擋下：這個對話還沒載入 ${list(owners)}（任一個即可）。`, '先用 Skill 工具載入，照它的流程做，再重新執行。', '整個指令沒有執行，同一個指令裡寫檔的部分也沒有執行。載入後必須整個指令重做。', table(cp)].join('\n'),
       ...extra,
     };
   };
@@ -209,13 +209,7 @@ export function decideCheckpoints(event, map, ctx = {}) {
   if (tool === 'Bash') {
     if (typeof input.command !== 'string') return [{ action: 'allow' }];
     const cwd = event.cwd || process.cwd();
-    let ops;
-    try {
-      ops = findOperations(input.command, detectCheckpoint, { cwd });
-    } catch {
-      const kind = detectCheckpoint(input.command);
-      ops = kind ? [{ kind, text: input.command, heredoc: null, cwd, written: new Map() }] : [];
-    }
+    const ops = findOperationsOrWhole(input.command, detectCheckpoint, { cwd });
     return ops.length === 0 ? [{ action: 'allow' }] : ops.map(decideOp);
   }
 

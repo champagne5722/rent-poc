@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { mattFileKey, recordMattRead } from './matt-files.mjs';
 import { appendRecord, baseRecord, defaultRoot, loadLogPath, resolveSkillMd } from './lib.mjs';
 
 export const CONTEXT_LIMIT = 10000;
@@ -68,7 +69,9 @@ export function recordDelivery(logDir, event, results) {
   for (const r of results) {
     appendRecord(deliveryLogPath(logDir), { ...baseRecord('skill-delivery', event), skill: r.skill, outcome: r.outcome, path: r.path, chars: r.chars });
     if (r.outcome === 'delivered') {
-      appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('load', event), skill: r.skill, via: 'hook-inject', path: r.path, delivered_by: 'program' });
+      appendRecord(loadLogPath(logDir, event.session_id), { ...baseRecord('load', event), skill: r.skill, via: 'hook-inject', path: r.path, delivered_by: 'program', full: true });
+      const key = mattFileKey(r.path);
+      if (key) recordMattRead(logDir, event, { key, via: 'hook-inject', path: r.path, full: true });
     }
   }
 }

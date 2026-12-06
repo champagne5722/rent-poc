@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { commentBodyHead } from './checkpoint-lib.mjs';
-import { findOperations } from './command-ops.mjs';
+import { findOperationsOrWhole } from './command-ops.mjs';
 import { MAP_LABEL, WAYFINDER_PREREQS } from './completion-checks.mjs';
 import { sharedLogDirs } from './dispatch-rules.mjs';
 import { baseRecord, isEnforced, loadLogPath, MAP_PATH_HINT, skillNames } from './lib.mjs';
@@ -50,7 +50,7 @@ export function roleOf(logDir, event) {
  * 先讀 hook 執行處的資料夾，再讀主要工作目錄的資料夾（worktree 內的工人，#372）。
  * 檔案不存在算沒有紀錄。其他讀取失敗（權限、是資料夾）回報 unreadable，呼叫端放行並留紀錄。
  */
-export function readLoads(logDir, event) {
+function readFiltered(logDir, event, types) {
   const agent = event?.agent_id || null;
   const records = [];
   let unreadable = false;
@@ -65,7 +65,7 @@ export function readLoads(logDir, event) {
     for (const line of text.split('\n').filter(Boolean)) {
       try {
         const r = JSON.parse(line);
-        if (r.type === 'load' && (r.agent_id || null) === agent) records.push(r);
+        if (types.includes(r.type) && (r.agent_id || null) === agent) records.push(r);
       } catch {
         // 壞掉的一行略過
       }
@@ -73,6 +73,12 @@ export function readLoads(logDir, event) {
   }
   return { records, unreadable };
 }
+
+/** 發出者自己的載入紀錄。 */
+export const readLoads = (logDir, event) => readFiltered(logDir, event, ['load']);
+
+/** 發出者自己的載入與活動紀錄，依寫入的先後排列（#665）。檢查用檔案裡的順序比較先後，不比時間。 */
+export const readSessionRecords = (logDir, event) => readFiltered(logDir, event, ['load', 'activity']);
 
 /** 這個事件的發出者是否載入過某個 skill。 */
 export const hasLoadedBy = (logDir, event, skill) => readLoads(logDir, event).records.some((r) => r.skill === skill);
@@ -209,12 +215,7 @@ export function decideArtifacts(event, map, ctx = {}) {
   const table = () => [`所有 skill 的名稱：${skillNames(map)}`, `名稱、情境與 SKILL.md 位置查對照表：${MAP_PATH_HINT}`].join('\n');
 
   if (tool === 'Bash' && typeof input.command === 'string') {
-    let ops;
-    try {
-      ops = findOperations(input.command, (t) => (detectIssueCreate(t) ? 'issue-create' : null), { cwd: event.cwd || process.cwd() });
-    } catch {
-      ops = detectIssueCreate(input.command) ? [{ kind: 'issue-create', text: input.command, heredoc: null, cwd: event.cwd || process.cwd(), written: new Map() }] : [];
-    }
+    const ops = findOperationsOrWhole(input.command, (t) => (detectIssueCreate(t) ? 'issue-create' : null), { cwd: event.cwd || process.cwd() });
     if (ops.length > 0) {
       const owners = issueCreateOwners(map);
       const entries = owners.map((n) => map.skills.find((e) => e.name === n)).filter(Boolean);

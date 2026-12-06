@@ -10,6 +10,11 @@
 # 檢查程式與對照表從 base 取（git archive），不用 PR 分支的版本。限制：PR 仍能修改這個 workflow 檔本身，
 # 要防住需要分支保護或 CODEOWNERS，不在這張票的範圍。
 # 工作的名稱 skill-flow-protected-files 固定。#313 會把它設成必要檢查，改名前必須先改分支保護。
+#
+# 第二個工作 skill-flow-tests（#687，整體測試）在每個 PR 執行檢查程式的全部測試（npm run test:scripts）。
+# 它跑的是 PR 自己的程式與測試，目的是改壞一道檢查時馬上知道，不是信任判斷，所以不用 base 的版本。
+# 「每道檢查都有會被擋下的案例」由 scripts/hooks/skill-flow/block-cases-687.test.mjs 查，登記表是 block-cases.mjs。
+# 這個工作要不要設成 dev 的必要檢查，由使用者決定（#689）。這個檔與 PR 都不改分支保護。
 name: skill-flow
 
 on:
@@ -58,3 +63,17 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+  skill-flow-tests:
+    name: skill-flow-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # runner 內建 Node 與 bash，這些測試不需要安裝套件。CI=true 讓 scripts/heavy.sh 直接放行，不排隊。
+      - name: 執行檢查程式的全部測試
+        run: npm run test:scripts
+        env:
+          CI: "true"

@@ -45,50 +45,53 @@ Sheets 的「在途」與「已結束」兩個分頁已停用。主控不讀也�
 
 ## 更新步驟
 
-更新時點有四個：規格發佈、拆票完成、成果併入 `dev`、主控交接。
+更新時點有四個：規格發佈、拆票完成、成果併入 `dev`、主控交接。主控不手改數字。數字由指令從功能清單與 GitHub 的票算出，主控只把指令的輸出寫進試算表。
 
-1. 先查 GitHub 的事實。查子票數字時，把 `<規格編號>` 換成要查的規格票號：
+功能清單在 `docs/agents/feature-list.json`。它放人工維護的欄位：功能的編號、目標、名稱、階段、備註，與每個功能的規格票號。新增功能或規格時改這個檔，並用 PR 併入。
 
-   ```bash
-   gh api graphql -f query='query($n:Int!){repository(owner:"champagne5722",name:"rent-poc"){issue(number:$n){subIssuesSummary{total completed}}}}' -F n=<規格編號>
-   ```
-
-2. 需要子票各自的狀態時：
+1. 執行指令：
 
    ```bash
-   gh api repos/champagne5722/rent-poc/issues/<規格編號>/sub_issues --jq '[.[].state]|group_by(.)|map({(.[0]):length})|add'
+   node scripts/hooks/skill-flow/progress-sheet.mjs
    ```
 
-3. 查規格是否拆票完成：
+   指令輸出一份 payload（`kind` 是 `applyEdits`），含「功能」與「規格」兩個分頁的每一列。要看列的內容與摘要值時，加 `--rows`。「最後更新日」預設是當天，用 `--date YYYY-MM-DD` 指定。
+
+2. 用 Claude Docs 連接器的 `read` 取得試算表最近的 `revision`。
+3. 把 payload 的 `base` 改成那個 `revision`。其他欄位不改。
+4. 用連接器的 `update` 送出 payload。一次只送一個 `update`。被拒絕時，重讀取得新的 `revision`，再送一次。
+5. 查 demo 的版本時間。指令輸出儀表板那一行完整的文字：
 
    ```bash
-   gh issue view <規格編號> --json comments --jq '[.comments[]|select(.body|startswith("拆票完成"))]|length'
+   node scripts/hooks/skill-flow/progress-sheet.mjs --demo-line
    ```
 
-4. 查 demo 的版本時間：
+6. demo 換版本時，改儀表板頁面上那一行「示範站停在 … 的版本」。這一行是頁面裡的固定文字，不在 Sheets。先讀出那一行目前的時間，再用 `ArtifactData` 對儀表板的 `files/index.html` 做 `str_replace`，換成步驟 5 輸出的那一行。
 
-   ```bash
-   git fetch origin && git log -1 --format=%cI origin/demo
-   ```
+`update` 送出後，程式（`load-recorder.mjs`）自動記下 payload 的摘要值與時間。檢查的條件是：最近一次寫入的摘要值等於指令現在算出的摘要值。不相等就是過期，主控結束回合時被擋下（原因代號 `stale`）。對話開始時，程式也比對一次，對不上時把警告放進開場內容。
 
-5. 在 Sheets 改「規格」分頁的子票數字與進度。再依「定義」分頁的規則改「功能」分頁的狀態，並把「最後更新日」改成當天。
-6. demo 換版本時，改儀表板頁面上那一行「示範站停在 … 的版本」。這一行是頁面裡的固定文字，不在 Sheets。先讀出那一行目前的時間，再用 `ArtifactData` 對儀表板的 `files/index.html` 做 `str_replace`，換成步驟 4 查到的時間。
+限制：程式讀不到試算表本身，只用寫入的紀錄比對。有人直接在試算表上改時，程式查不到。使用者不改 Sheets，所以改資料的人只有主控。
+
+指令的規則就是上面「Sheets 的分頁」寫的定義。規格的進度由票算出：
+
+- 方向票是「方向已定」。方向票是標籤含 `wayfinder` 的票，或沒有子票、標籤沒有 `ready-for-agent`、標題不以 Spec 開頭的票。
+- 規格票 CLOSED 而且子票全關，是「已完成」。
+- 有子票，而且已關的子票數大於 0，是「實作中」。
+- 有子票，而且都沒關，是「已拆票」。
+- 其餘沒有子票的規格票，是「規格中」。
+- 功能清單裡沒有 GitHub 票的規格（只在 Linear 結案），照清單寫的 `legacyProgress`。
 
 Sheets 的寫入走 Claude Docs 連接器：
 
 - `read` 取得分頁。
 - `update` 送 `applyEdits`，`base` 用最近一次讀到的 `revision`。
-- 一次只送一個 `update`。被拒絕時，重讀取得新的 `revision`。
-- 日期寫成 `{"date":"2026-12-03"}` 這種格式。
+- payload 只有 `kind`、`base`、`edits` 三個鍵。每個 edit 是 `writeCells`，日期是字串（`"2026-12-03"`），空格是 `null`。H 欄「查證依據」不寫。
 
 ## 寫入後的自我檢查
 
-寫入後必須檢查兩條規則。
+規則 1 與規則 2 已寫進指令，主控不再手動檢查。
 
-1. 規則 1：「規格的進度」填「已完成」的條件是 GitHub 的規格票 CLOSED，而且子票全部已關。規格沒有 GitHub 票（只在 Linear 結案）時，連結留空，依據欄寫 Linear 編號。
-2. 規則 2：一張 GitHub 規格票同時含 Linear 時期已做完的部分與還沒做的 GitHub 子票時，拆成兩列。已做完的列連結留空、進度填「已完成」。還沒做的列連結填規格票，子票數字照 GitHub。
+1. 規則 1：「規格的進度」填「已完成」的條件是 GitHub 的規格票 CLOSED，而且子票全部已關。規格沒有 GitHub 票（只在 Linear 結案）時，連結留空，進度照功能清單的 `legacyProgress`。
+2. 規則 2：一張 GitHub 規格票同時含 Linear 時期已做完的部分與還沒做的 GitHub 子票時，在功能清單拆成兩列。已做完的列不寫 `issue`，`legacyProgress` 填「已完成」。還沒做的列寫規格票號。
 
-檢查方法：
-
-1. 用 `gh` 查「規格」分頁每一列「已完成」而且有 GitHub 連結的規格票，確認它是 CLOSED，而且子票全關。
-2. 依「定義」分頁，確認每個功能的狀態。
+寫入後的檢查是執行同一個指令，確認 `--rows` 輸出的 `digest` 等於程式記下的摘要值。兩者不同時，用指令重新寫入。

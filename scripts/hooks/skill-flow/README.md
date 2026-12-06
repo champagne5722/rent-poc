@@ -86,13 +86,44 @@
 | 需求的決定 | 產品要做什麼的決定。例如 `wayfinder` 的決策票與追問時的每一題。由使用者回答，主控不替使用者回答。 |
 | 技術的確認 | 怎麼做的確認。例如 `to-spec` 的測試接縫、`to-tickets` 的拆法與阻擋關係。由主控決定，並列在交給使用者的證明裡。 |
 
+### 規格 #658 的詞彙（#662）
+
+規格 #658 再加十五個詞。定義照規格「詞彙」表。
+
+| 詞 | 定義 |
+|---|---|
+| 證明 | 使用者指定要看的東西，用來驗證一項工作有沒有做對。 |
+| 檢查 | 由程式執行、不通過就擋下的判斷。 |
+| 出錯 | 只指兩種：沒有正確使用該用的工具。做完沒有交對證明（沒交、過期、內容和使用者定過的決定不符）。 |
+| 出錯紀錄 | 每次出錯屬於哪一類、加了哪道檢查、同一類有沒有再發生。 |
+| 證明登記表 | 列出使用者要看的每一種證明，以及它從哪裡產生、什麼時候必須更新。 |
+| 過期 | 證明比它的來源舊。每一種證明的條件寫在證明登記表。 |
+| 來源 | 主控能當依據的地方。只有 GitHub 的票與規格、repo、暫存目錄的交接文件。 |
+| 共用筆記 | repo 外的資料夾。已停用，不是來源。 |
+| 設計圖冊 | 高層設計圖這項證明的成品。只放使用者說要放的定案的圖。 |
+| 定案的圖 | 使用者確認過、並登記了依據哪些決定的圖。分成放圖冊與不放圖冊兩種。 |
+| 草案 | 還沒經使用者確認的圖或畫面。掛在決策票上，不是成品。 |
+| 選項圖 | 提問時用來並列方案的圖。使用者回答後作廢。 |
+| 決定查核 | 規格或設計圖交給使用者之前，由一個看不到主控對話的代理，拿使用者定過的決定對照產出。 |
+| 查核報告 | 決定查核的產出。只有三類：漏了、多了、不符。它是證明登記表的一列。 |
+| skill 機制線 | 做這份規格與它的票的那些對話。它不是固定的一個對話。 |
+
+「證明登記表」與「過期」的定義句是規格 #658 照 #604 的規則寫的，#604 沒有給定義句。
+
+決定查核與驗收者不同，兩者不互換：
+
+- 驗收者看 skill。它只拿到 SKILL.md 與產出物，檢查規格與拆票有沒有照那個 skill 的做法。依據是完成檢查表。
+- 決定查核看使用者的決定。它拿到產出與整個範圍的決定，看不到主控的對話，找出漏了、多了、不符。依據是使用者定過的決定。
+- 驗收者的結果是通過或不通過。決定查核的結果是查核報告，主控必須逐條處理。
+
 ## 對照表的欄位
 
 `skill-map.json` 有下列頂層欄位：
 
 - `enforce`：總開關。
+- `checks`：每道檢查的狀態，見「新檢查的共用做法」。沒登記的檢查是「只記錄」。
 - `flagSkills`：旗標名單，15 個 skill 的名稱。開場檢查與重套指令都讀它，見「旗標與重套指令」。
-- `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`（內含的 skill）、`criteria`（判準，見下一節）。`handoff` 另有 `outputLocation`（產出位置）。
+- `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`（內含的 skill）、`criteria`（判準，見下一節）。`handoff` 另有 `startedBy`（啟動者）與 `outputLocation`（產出位置）。
 - `artifacts`：每種產出物與它負責的 skill（`owner`）。
 - `protectedFiles`：受保護的檔案清單與各自的負責 skill（`owner`，選填的 `alsoOwners` 是同樣可以負責的 skill，載入任一個即可）。commit 前檢查（`protected-gate.mjs`）與 CI 的受保護檔案檢查讀它。機制自己的關鍵檔案也在清單內（#391）：`AGENTS.md`（`writing-for-agents`）、CI 的 skill-flow workflow 檔與對照表（`implement` 或 `implement-spec`）。沒載入負責的 skill 就 commit 這些檔案，commit 前檢查擋下；使用者的 `[skip-flow]` 仍然放行。限制：CI 擋不住 PR 修改 workflow 檔本身，因為檢查由 workflow 檔執行；只有本機的 commit 前檢查擋得住。
 - `checkpoints`：檢查點閘門的設定（階段標記、關票、開 PR、圖）。
@@ -190,19 +221,23 @@ npm run skill-flow:reapply-flags -- --check
 
 | 程式 | 掛在哪個事件 | 作用 |
 |---|---|---|
-| `session-start-check.mjs`（#304） | SessionStart（`startup`、`resume`、`clear`） | 檢查對照表每個 SKILL.md 位置都找得到，包括 `wraps` 欄位列的內含 skill 的原檔。另檢查旗標（#704）：對照表 `flagSkills` 名單內 skill 的每個已安裝版本，檔頭不能有 `disable-model-invocation: true`。檔頭仍有旗標時，警告列出 skill 名稱與版本。警告附上重套指令 `npm run skill-flow:reapply-flags`。位置警告與旗標警告合成同一則，總長不超過 9,000 字元。有問題時，把警告放進開場內容。全部乾淨時不輸出任何內容，一個外掛版本都找不到時不另外警告旗標。 |
+| `session-start-check.mjs`（#304） | SessionStart（`startup`、`resume`、`clear`、`compact`） | 檢查對照表每個 SKILL.md 位置都找得到，包括 `wraps` 欄位列的內含 skill 的原檔。另檢查旗標（#704）：對照表 `flagSkills` 名單內 skill 的每個已安裝版本，檔頭不能有 `disable-model-invocation: true`。檔頭仍有旗標時，警告列出 skill 名稱與版本。警告附上重套指令 `npm run skill-flow:reapply-flags`。位置警告與旗標警告合成同一則，總長不超過 9,000 字元。有問題時，把警告放進開場內容。全部乾淨時不輸出任何內容，一個外掛版本都找不到時不另外警告旗標。 |
 | `dispatch-gate.mjs`（#302） | PreToolUse（Agent、Task） | 派工指令符合某個 skill 的 `triggers` 時，檢查指令是否同時寫明 skill 名稱與 SKILL.md 位置。找不到 SKILL.md 時也回報。 |
 | `load-recorder.mjs`（#302） | PostToolUse（Read、Skill） | 工人讀取對照表內的 SKILL.md，或用 Skill 工具載入時，寫一筆載入紀錄。 |
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
 | `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。涵蓋的 skill 見下方。 |
-| `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR、合併 PR 前的 CI（#453，函式在 `merge-check.mjs`），以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。 |
+| `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR、合併 PR 前的 CI（#453，函式在 `merge-check.mjs`），以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。直接推送到 `dev` 另由 S2-04（#680，函式在 `push-dev-checks.mjs`）檢查。合併 PR 前，改到決策紀錄的 PR 另由 S2-06（#682，函式在 `adr-spread-checks.mjs`）查擴散清單。操作放行時，另在階段的邊界提示對話太長（R-06，#676，見「檢查表」）。 |
+| `atlas-gate.mjs`（#666） | PreToolUse（Bash） | 關票前跑 S1-08、S1-09，`git commit` 前跑 S1-10。三道檢查的判斷在 `atlas-checks.mjs`，狀態在對照表的 `checks`，試跑用的模組是 `atlas-check-s1-08.mjs`、`atlas-check-s1-09.mjs`、`atlas-check-s1-10.mjs`。其他指令直接放行，不留紀錄。 |
+| `stop-lib.mjs`、`stop-checks.mjs`、`proof-checks.mjs`（#668） | Stop（經 `completion-gate.mjs`） | 主控結束回合的共用入口 `runStopChecks`：每道檢查交給 `runCheck`，同一個回合最多擋 2 次，`[skip-flow]` 放行一次。檢查清單在 `stop-checks.mjs`，S1-06 的判斷在 `proof-checks.mjs`，試跑模組是 `proof-check-s1-06.mjs`。R-04（#673）的判斷在 `diagram-draft-checks.mjs`，試跑模組是 `diagram-draft-check-r04.mjs`。S2-09（#686）的判斷在 `error-log-checks.mjs`，試跑模組是 `error-log-check-s2-09.mjs`。 |
 | `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `issueCreateOwners` 其中一個 skill。建帶 `wayfinder:map` 標籤的地圖 issue 時，另查 `wayfinder` 的前置 skill（#575）。主控自己改程式碼時擋下。 |
 | `protected-gate.mjs`（#310） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。 |
 | `tool-run-recorder.mjs`（#384、#454） | PostToolUse（Bash）、PostToolUseFailure（Bash） | 工人用 python 執行 `self_check.py` 或 `verify_geometry.py` 時，寫一筆 `tool-run` 紀錄（檢查種類、檢查的 HTML、結果）。#454 起另記測試、型別檢查與 `gh pr create`（`test-run-lib.mjs`）。指令結束碼不是 0 時，Claude Code 送的是 PostToolUseFailure，所以兩個事件都掛。完成檢查用這些紀錄判斷工人做過什麼。 |
+| `tool-gate.mjs`（#664、#667） | PreToolUse（不設 matcher，涵蓋全部工具，含 MCP 工具） | S1-01：每次工具呼叫都放行並留一筆紀錄。S1-02：輸出工具表有 `checks` 欄的工具另查圖的來源檔。見「輸出工具表」。R-05（#674）：`AskUserQuestion` 另查題目與選項在票上。 |
 | `mark-worker.mjs`（#314、#319） | SubagentStart | 標記工作對話、綁定指派、交付 SKILL.md 全文。 |
 | `ci-protected-check.mjs`（#311） | CI（`.github/workflows/skill-flow-check.yml`） | 比對 PR 內每個 commit 的受保護檔案與 trailer。 |
 | `skip-flow.mjs`（#312） | UserPromptSubmit | 使用者送出的提示含 `[skip-flow]` 時，寫一筆放行授權。其他事件含這個標記都不算。 |
 | `skip-flow-stats.mjs`（#312） | 手動執行 | 列出 `[skip-flow]` 的使用次數。見下方。 |
+| `decision-audit-input.mjs`（#684） | 手動執行 | 組出決定查核的輸入，見「決定查核的輸入」。它不是檢查，不擋任何操作。 |
 
 hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查並存。
 
@@ -220,7 +255,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
   - 派工指令的 `skill：` 有多個時，只要含 `implement` 就以 `implement` 檢查。
   - 缺哪一步，擋下訊息就寫哪一步與怎麼補。同一個工人最多被擋下 2 次。
 - `pr`（#308）：PR 本文必須有 `Summary`、`Evidence`、`Merge Danger` 與「驗收條件對照」。
-- `retro`（#308）：必須呼叫過 `writing-for-agents`，結論寫在票上的留言。
+- `retro`（#308）：必須呼叫過 `writing-for-agents`，結論寫在票上的留言。#686 起另查出錯紀錄 `docs/agents/error-log.md`：必須有一筆的「來源的回顧留言」指到那張票（完成檢查拿到的留言沒有編號，所以比對票號）。
 - `diagram-design`（#384）：必須呼叫過 `diagram-design`，而且載入紀錄查得到下列事實。
   - 工人執行過自我檢查（`self_check.py`）與幾何檢查（`verify_geometry.py`）。依 `tool-run` 紀錄判斷，只算同一個工人的紀錄。檢查對象是別的 HTML 時不算。最後一次結果有問題時，視為沒通過。缺哪一項，訊息就寫哪一項。
   - 報告寫出圖的來源檔（`.html`）與匯出檔（`.svg`、`.png` 或 `.pdf`）的位置，而且檔案存在。
@@ -497,20 +532,20 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 - 預設讀主要工作目錄與其下各 worktree 的 `.claude/skill-flow-loads/`。
 - `--dir` 可重複，加讀其他資料夾，例如封存在 repo 外的資料夾。每個資料夾本身與往下三層內的判斷紀錄都會讀。同一個檔案從多個路徑讀到只算一次。
 - `--since` 與 `--until` 用 `ts` 的日期限定範圍，含頭含尾。範圍外的筆數另外列出。
-- 輸出分兩部分：各閘門（`dispatch`、`artifact`、`checkpoint`、`commit-gate`）的次數，以及依原因代碼、來源、代理類型分組的次數。每組有四種次數：`block` 擋下、`warn` 開關關閉時本會擋下而只記錄、`allow` 放行、`note` 放行並留註記。
+- 輸出分兩部分：各閘門（`dispatch`、`artifact`、`checkpoint`、`commit-gate`，與每道新檢查的 `check:<編號>`）的次數，以及依原因代碼、來源、代理類型分組的次數。每組有四種次數：`block` 擋下、`warn` 開關關閉時本會擋下而只記錄、`allow` 放行、`note` 放行並留註記。
 - 來源是 `controller`、`worker`、`subagent` 或 `unknown`。派工紀錄直接有來源，產出物紀錄取自 `role`，其餘紀錄有 `agent_id` 時算 `subagent`，否則是 `unknown`。
 - 壞掉或格式不符的行略過並計數，指令不中斷，結束碼一律是 0。
 - 輸出只含閘門、原因代碼、來源、代理類型與次數。不含提示內容、`skill_line` 與個資。字串欄位只留英數字與 `_.:-`。
 - 派工閘門的放行次數只算 `skill-ok`（照規則寫了 skill）與 `none-with-reason`。#389 之前的紀錄沒有 `skill-ok`，所以舊紀錄的派工放行次數偏低。
 
-### 流程第一步卡與提示提醒（#573）
+### 流程第一步卡（#573、#669）
 
 - 卡在這份文件最前面，起訖標記是 `<!-- first-step-card:start -->` 與 `<!-- first-step-card:end -->`。卡只有這一個來源，程式與測試都從這裡讀，不另存副本。
-- 主控的對話開始時，`session-start-check.mjs` 把卡的全文放進開場內容，與 `[skill-flow 警告]` 同一則。卡讀不到時只在 `errors.jsonl` 留紀錄。
-- 使用者親自送出提示時，`skip-flow.mjs` 把 `first-step-card.mjs` 的 `REMINDER`（400 字元以內）放進 `additionalContext`，要求主控先判斷流程位置，並指向卡。判斷「親自送出」的方式與緊急出口相同：沒有 `agent_id`，而且 `prompt` 沒有轉送訊息的包裝標記。
-- 子代理的回報、其他對話的訊息、背景通知，與工作對話內的工人，不收到卡與提醒。工作對話用 `mark-worker.mjs` 的角色標記判斷，讀不到標記時當作主控。
-- 提醒與卡不受 `enforce` 控制，因為它們不擋下任何操作。程式出錯時一律放行，結束碼是 0。
-- 限制：每一則使用者提示都會收到這段提醒，包含接續目前工作的提示。提醒文字要求接續工作時照原計畫做。
+- 卡交付的時間點有兩個：對話開始（`startup`、`resume`、`clear`），與壓縮之後（`compact`，#669）。兩個時間點都由 `session-start-check.mjs` 把卡的全文放進 `additionalContext`，與 `[skill-flow 警告]` 同一則。壓縮之後重新交付，主控才仍知道流程的位置。卡讀不到時只在 `errors.jsonl` 留紀錄。
+- 使用者送出提示時不附流程提醒（#669 刪除）。卡只在上面兩個時間點交付，每則提示不再多一段雜訊。
+- 子代理的回報、其他對話的訊息、背景通知，與工作對話內的工人，不收到卡。工作對話用 `mark-worker.mjs` 的角色標記判斷，讀不到標記時當作主控。
+- 卡不受 `enforce` 控制，因為它們不擋下任何操作。程式出錯時一律放行，結束碼是 0。
+- 這兩個時間點只交付內容，不擋下任何操作，所以沒有「只記錄」狀態，`checks` 也沒有登記。
 
 ### 緊急出口 `[skip-flow]`
 
@@ -525,6 +560,163 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 - commit 檢查放行時，commit 帶 `Skill-Flow-Pass: skip-flow <路徑>`（見 `COMMIT-RECORDS.md`）。
 - 紀錄在 `.claude/skill-flow-loads/<session_id>.skip-flow.jsonl`，不記提示全文。
 - 統計：`npm run skill-flow:skip-stats`。加 `-- --git <範圍>` 可數 commit 上的放行行，加 `-- --since YYYY-MM-DD` 限定日期，加 `-- --json` 輸出 JSON。
+
+## 新檢查的共用做法（#662）
+
+規格 #658 的每道檢查都照這一節做。共用的程式是 `check-lib.mjs`，測試是 `check-lib.test.mjs`。
+
+### 狀態
+
+- 對照表的 `checks` 欄位登記每道檢查：`"R-01": { "status": "log-only" }`。`status` 只有 `log-only`（只記錄）與 `block`（擋下）。沒登記或寫錯時是 `log-only`。
+- 新的檢查一開始是 `log-only`。試跑沒有誤擋之後，改成 `block`。
+- 總開關 `enforce` 不是 `true` 時，所有檢查都只記錄。
+- 狀態是 `block` 且 `enforce` 是 `true` 時，違規才擋下。其他情況違規只留紀錄，操作放行。
+
+### 接上一道新檢查
+
+1. 在對照表的 `checks` 加 `"<編號>": { "status": "log-only" }`。
+2. 寫判斷函式 `evaluate(event, ctx)`，回傳 `{ violation, reason, message }`。`reason` 是原因代號，只用小寫英數與 `-`。`message` 寫出缺哪一項與怎麼補。
+3. 在 hook 入口呼叫 `await runCheck({ id: '<編號>', evaluate }, event, map)`。回傳的 `action` 是 `block` 時，入口把 `message` 寫到 stderr 並以結束碼 2 結束，其他情況結束碼 0。
+4. 先寫會被擋下的案例（狀態 `block`），再寫狀態 `log-only` 時放行並留紀錄的案例。範例在 `check-lib.test.mjs`。
+5. 在下方的檢查表加一列。
+6. 在 `block-cases.mjs` 的 `BLOCK_CASES` 登記步驟 4 那個會被擋下的案例（測試檔與名稱的一段字）。沒登記時，`block-cases-687.test.mjs` 失敗，CI 的 `skill-flow-tests` 工作也失敗（#687）。
+
+### 結束回合的檢查（#668）
+
+主控結束回合（Stop）的檢查共用 `stop-lib.mjs` 的 `runStopChecks`，入口在 `completion-gate.mjs`。接法：
+
+1. 對照表 `checks` 登記 `"<編號>": { "status": "log-only" }`。
+2. 把 `{ id, evaluate }` 加進 `stop-checks.mjs` 的 `createStopChecks` 陣列。
+3. `evaluate(event, ctx)` 用 `ctx.records()` 查這個對話做過什麼。要新的活動種類時，在 `activity.mjs` 的 `extractProofActivities` 加偵測。
+4. 擋下的次數（同一個回合最多 2 次，各檢查合計）與 `[skip-flow]` 由 `runStopChecks` 處理，檢查自己不寫。
+5. 檢查表加一列，試跑模組仿 `proof-check-s1-06.mjs`。
+
+### 判斷紀錄
+
+- 每次呼叫 `runCheck` 留一筆，寫在 `<session_id>.decisions.jsonl`。欄位：`type`（`check:<編號>`）、`check`（編號）、`status`、`reason`（原因代號）、`action`，加上每筆紀錄共用的 `ts`、`session_id`、`agent_id`、`agent_type`、`event_keys`。
+- `action` 的值：`allow` 沒違規、`block` 擋下、`warn` 違規但只記錄、`note` 檢查自己出錯而放行。
+- 紀錄不含提示、回覆與留言的內容，也不含 `message`。
+- 閘門統計指令（`npm run skill-flow:gate-stats`）依 `type` 分組，所以每道檢查各有一列，算得出擋下與放行的次數。
+
+### 出錯時放行
+
+`runCheck` 在下列情況一律放行，留一筆 `action: note` 的紀錄，並在 `errors.jsonl` 記一筆錯誤（逾時與查不到 GitHub 也記）：
+
+| 情況 | 原因代號 |
+|---|---|
+| 判斷函式丟出錯誤 | `check-error` |
+| 判斷函式超過逾時（預設 5,000 ms） | `check-timeout` |
+| 判斷函式丟出 `GithubUnavailable`（查不到 GitHub） | `github-unavailable` |
+
+載入紀錄由 `ctx.hasLoaded(skill)` 提供。它只看發出者自己的紀錄，子代理借不到主控的載入。
+
+### 檢查表
+
+每道檢查一列。後面的檢查票各加一列。
+
+| 編號 | 條件 | 時間點 | 擋下什麼 | 限制 |
+|---|---|---|---|---|
+| S1-01（#664，狀態 log-only）所有工具都經過檢查程式 | 任何工具呼叫。包含 MCP 工具、送檔、發佈頁面、對話內的示意。 | 工具呼叫前（PreToolUse，不設 matcher）。程式在 `tool-gate.mjs`。 | 不擋下任何操作。預設動作是放行並留一筆紀錄，沒有「擋下」的條件，所以沒有試跑與改成「擋下」的步驟。狀態登記為 `log-only`。 | 紀錄只含工具名稱與發出者（`agent_id`、`agent_type`），不含工具的輸入。判斷紀錄的原因代號：`output-tool-<規則>`（工具在輸出工具表）、`not-in-table`（表上沒有，只記錄）。出錯、逾時一律放行並留 `check-error`、`check-timeout`。 |
+| S1-02（#667，狀態 block）交給使用者的圖在三個固定位置，並對得到票 | 輸出工具表上帶 `checks: ["S1-02"]` 的工具（送檔、發佈頁面、對話內的示意），工具輸入裡有設計圖的檔案（副檔名 `.drawio`、`.excalidraw`、`.mmd`，或路徑含 `diagram`、`atlas`、`ticket-<票號>-options`（不分大小寫）的 `.html`、`.svg`、`.png`、`.pdf`；`docs/manual/` 底下的圖是手冊的成品，不算），而且符合下列任一項：來源檔不在三個位置，而且內容（位元組）和三個位置裡任何一個檔都不相同（原因代號 `outside-fixed-locations`；內容相同的複本當成原檔判斷，因為設計圖冊的發佈步驟要求把頁面與 PNG 複製到暫存資料夾再發佈）；草案圖的資料夾名稱不是票號（`folder-not-ticket`）或查不到那張票（`draft-ticket-not-found`）；不放圖冊的定案圖的那張票沒有以【定案】開頭的留言（`decided-no-decision-comment`）；設計圖冊的圖不在目錄（`not-in-atlas-directory`）或「依據」是空的（`atlas-row-without-basis`）；發佈設計圖冊的頁面（`docs/design-atlas/index.html`）時，目錄有一列對不到「畫，放圖冊」的答案（`atlas-page-rows-invalid`，判斷同 S1-10）。 | 工具呼叫前（PreToolUse，不設 matcher）。程式在 `tool-gate.mjs` 呼叫 `diagram-source-checks.mjs`。 | 擋下交付，訊息寫出缺哪一項與補法。狀態：`block`（試跑 24 筆擋下，經判斷都是該擋，沒有誤擋）。對話內的示意沒有來源檔，只記錄原因代號 `in-chat-sketch`，不擋。其他檔（畫面截圖、原型、報告圖）只記錄，原因代號 `not-a-design-diagram`。`docs/manual/` 底下的圖只記錄，原因代號 `manual-diagram-record-only`。工具輸入沒有任何路徑（只有內文的發佈）放行，原因代號 `no-diagram-file`。 | 只看工具輸入裡的檔案路徑。只有內文、沒有路徑的發佈（`publish_version` 的 `content`）查不到來源檔，放行。發佈頁面之前只查 S1-10 的判斷。S1-09 依票逐張查，發佈時沒有指定的票，所以沒做。S2-02（#678）已另外加上，見 S2-02 那一列。路徑換算成 repo 內的相對路徑，worktree 的路徑換成主目錄的同一個檔。查不到 GitHub 時放行，原因代號 `github-unavailable`。只有內文、沒有路徑的發佈查不到來源檔，維持放行。程式讀的欄位：`SendUserFile` 的 `files`（字串陣列）、`Artifact` 的 `file_path`、`publish_files` 的 `files[].path`，已對真實事件查證。 |
+| R-06（#676，沒有狀態，不在 `checks`）對話長度提示 | 對話的 context 總量超過 15 萬 token（150000）。總量取自對話紀錄檔最後一筆主對話 assistant 項目的 usage：`input_tokens`、`cache_creation_input_tokens`、`cache_read_input_tokens` 三項相加。 | 階段的邊界，在操作放行時：送出定案留言、關票、拆票完成（留言以「拆票完成」開頭）、開 PR、合併 PR。建立規格 issue 不算邊界。程式在 `checkpoint-gate.mjs` 呼叫 `context-notice.mjs`。 | 不擋下任何操作。R-06 是提示，不是檢查，沒有「擋下」的狀態，不登記在 `checks`，也沒有試跑。超過上限時，程式交給主控一段提示：目前的數字、上限、在這個邊界結束對話。下一個對話從地圖與票重新讀起。主控收到後，回覆必須寫出「該開新對話」與下一個指令，這一句不做成檢查。 | 對話紀錄檔讀不到時不提示。只有超過上限的提示留判斷紀錄（原因代號 `over-limit`），其他情況不記。子代理自己的項目不算。總量是最後一次呼叫模型時的輸入量，不含這個操作之後新增的內容。 |
+| S1-08（#666，狀態 block）定案留言有圖的答案 | 票上有以【定案】開頭的留言，而且沒有一則含合格的答案行。合格的答案行是：`圖的答案：<答案>。使用者原話：「<原話>」`。答案只有「不畫」、「畫，不放圖冊」、「畫，放圖冊」三種，原話必須有內容，行首可帶清單符號與粗體。 | 關票之前（`gh issue close`，或 `gh api` 把 issue 設成 closed），在 `atlas-gate.mjs`。 | 擋下關票。訊息寫出缺哪一行與補法。沒有定案留言的票（例如實作票）放行。不擋「不畫」與「畫，不放圖冊」。 | 只查有沒有這一行與原話有沒有內容，不查原話是不是使用者說的。同一個指令裡排在關票之前、送到同一張票的留言（`--body`、`--body-file`、heredoc）與 `gh issue close --comment` 的內文，會一併算入，因為它們在關票時還沒上票。留言寫在別的指令裡、還沒送出時查不到。查不到 GitHub 時放行，原因代號 `github-unavailable`。 |
+| S1-09（#666，狀態 block）答「畫，放圖冊」的票在圖冊目錄 | 票最後一筆合格答案是「畫，放圖冊」，而且圖冊目錄（`docs/design-atlas/README.md`）沒有一列的「依據」含這張票號（`#605` 不會對到 `#60`）。 | 關票之前，同 S1-08。發佈設計圖冊的頁面之前也查（`tool-gate.mjs` 在輸出工具表帶 S2-02 的工具上跑 `createAtlasPublishCheck`）：這個對話送過定案留言的票（活動 `decision-comment` 的票號）逐張查。 | 擋下關票或發佈。訊息寫出缺哪張票與補法。「結束回合時也查」由 S1-06 的票接上，這張票沒做。 | 讀的是目前工作目錄的目錄檔，不是 `dev` 上的。目錄讀不到時放行並記一筆錯誤。 |
+| S1-10（#666，狀態 block）圖冊每一列對得到「畫，放圖冊」的答案 | 這次提交改了圖冊目錄，而且有一列不在對照表 `atlasLegacy.ids`，它的「依據」是空的，或依據的每張票都沒有「畫，放圖冊」的答案。 | `git commit` 之前。沒有 `-a` 時看暫存區的目錄，有 `-a` 時看工作目錄。 | 擋下提交。訊息列出對不到的列與補法。現有九張圖（D-01、D-02、D-03、D-07 到 D-12）以 #624 定案第 4 點「全部留著」為答案，記在 `atlasLegacy`，程式不向票查。 | 提交沒改目錄時放行，不查 GitHub。只認 `#<票號>` 寫法的依據，決策紀錄編號不算票。上線前試跑只讀這台電腦現在的目錄，沒辦法還原舊提交當時的目錄。 |
+| S1-06（#668，狀態 block，試跑 41485 筆擋下 0 筆）主控結束回合時逐列檢查證明登記表 | 登記表 `docs/agents/proof-registry.md` 已生效的列（「成品的位置」與「更新步驟的位置」都沒寫「尚未」）。專案進度：條件由 #677（S2-01）接上，見 S2-01 那一列。S2-01 是 `log-only` 時這一列一律通過，改成 `block` 後才擋。活動紀錄的開票、關票、定案留言、合併 PR、工人回報完成五種，決定這個回合要不要查這一列。高層設計圖：這個對話關過的票答「畫，放圖冊」時，目錄要有那一列（S1-09 的判斷），目錄每一列要對得到答案（S1-10 的判斷）。產品 demo：每次都查，目前沒有條件，一律通過。出錯紀錄：S2-09 是 `block` 而且登記表那一列已生效時，這個對話送出的回顧留言，出錯紀錄必須有一筆指到（S2-09 的判斷，`errorLogRow`）；登記表那一列還沒生效時，這一列不動作，由 S2-09 自己擋，生效後 S2-09 回報 `covered-by-s1-06`，一個回合不擋兩次。其餘各列在 `proof-checks.mjs` 的 `ROW_CONDITIONS` 加一筆就自動納入。 | 主控自己的結束回合（沒有 `agent_id` 的 Stop，入口在 `completion-gate.mjs`）。關票之前（`atlas-gate.mjs`）也查，但只查每次都查的列（高層設計圖、產品 demo），不查專案進度。 | 擋下結束回合。訊息寫出缺哪一列與補法。同一個回合最多擋 2 次，之後放行，判斷紀錄原因代號 `stop-limit-release`。使用者親自寫 `[skip-flow]` 時放行下一次，原因代號 `skip-flow-release`。其他原因代號：`not-in-atlas`、`no-atlas-answer`、`row-without-basis`、`all-rows-ok`、`github-unavailable`。 | 程式不讀回覆的文字，只查活動紀錄（`activity.mjs` 的 `extractProofActivities`，由 `load-recorder.mjs` 在 PostToolUse 寫入，Bash 與 MCP 工具已加進 matcher）。只認 Bash 的 gh 指令。關票之前只查每次都查的列（高層設計圖、產品 demo），不查專案進度列。PostToolUse 的 matcher 加了 `Bash|ArtifactData|mcp__.*`，每個 Bash 與 MCP 呼叫多跑一次記錄程式。「回合」從使用者最後一次親自送出的提示算起，擋下的次數由所有結束回合的檢查合計（共用入口 `stop-lib.mjs`）。試跑沒有 PostToolUse，用工具呼叫代替，失敗的呼叫也算，只看 `stop_reason` 是 `end_turn` 的回覆。 |
+| S2-01（#677，狀態 block，試跑 40420 筆擋下 437 筆、43 個對話，經判斷都是觸發後沒更新進度表，該擋）專案進度由程式從票算出，進度表的摘要值必須是最新的 | 這個回合有五種觸發之一（開票、關票、送出定案留言、合併 PR、工人回報完成），而且最近一次寫入進度表的摘要值不等於 `progress-sheet.mjs` 現在算出的摘要值（原因代號 `stale`），或這台電腦沒有任何寫入紀錄（`no-write`）。摘要值是 payload 裡 `writeCells` 的 `rows` 的 sha256，不含 `base`，「功能」分頁的最後更新日（G 欄）不算。payload 的格式：只有 `kind`（`applyEdits`）、`base`、`edits` 三個鍵，每個 edit 是 `{kind: "writeCells", sheet, topLeft: "A2", rows}`，日期是字串，空格是 `null`，每個分頁至少寫 60 列，多出的舊列用 `null` 清掉，H 欄「查證依據」不寫。 | 主控自己的結束回合（經 `stop-lib.mjs`，檢查在 `progress-checks.mjs`）。S1-06 的專案進度列（`proof-checks.mjs` 的 `progressRow`）接同一個判斷：S2-01 是 `block` 時由那一列擋下，S2-01 自己只在 `log-only` 時記錄，避免同一件事擋兩次。目前是 `block`。對話開始時（`session-start-check.mjs` 的 `progressWarning`）另比對一次，對不上時把警告放進開場內容。 | 擋下結束回合。訊息寫出缺哪一項（沒有寫入紀錄或摘要值過期）與補法：執行 `node scripts/hooks/skill-flow/progress-sheet.mjs`，把輸出的 payload（只改 `base`）用 Claude Docs 連接器的 update 寫進試算表。其他原因代號：`no-trigger`、`digest-match`、`covered-by-s1-06`、`github-unavailable`（查不到票時放行並留紀錄）。 | 程式讀不到試算表本身，用寫入的紀錄比對。有人直接在試算表上改時，程式查不到。這是已知的限制。寫入紀錄放在紀錄資料夾的 `progress-writes.jsonl`，每個 worktree 各一份，所以主控必須固定在主要工作目錄寫入進度表，在別的 worktree 寫入時，主要工作目錄的檢查會當成沒寫過（`no-write`）。規格的進度由票算出：規格票 CLOSED 而且子票全關是「已完成」；有子票且已關數大於 0 是「實作中」；有子票但都沒關是「已拆票」；方向票（標籤含 `wayfinder`，或沒有子票、標籤沒有 `ready-for-agent`、標題不以 Spec 開頭）是「方向已定」。其餘沒有子票的是「規格中」。進度表目前手填的「實作中」若子票都沒關（例如 #198），指令會算成「已拆票」，採用指令的算法，沒有人工覆蓋欄。上線前試跑（`progress-check-s2-01.mjs`）沒辦法還原當時票的狀態，只查必要條件：觸發之後有沒有寫過進度表。試跑同一個對話的後續回合重複計入。 |
+| R-04（#673，狀態 block，試跑 39937 筆擋下 198 筆、13 個對話）草案圖的全文或來源檔路徑必須在票上 | 兩種情況。第一種：這個對話派過工人，派工單的 skill 含 `diagram-design` 且有票號（活動 `diagram-dispatch`）：那張票必須有一則留言含圖上的全部文字，或含 repo 內存在的來源檔路徑。第二種：這個對話對某張票送過定案留言（活動 `decision-comment`，含票號），而且最後一筆合格答案是「畫，不放圖冊」：定案留言必須寫出存在的圖檔路徑。答案是「不畫」時第一種不查。 | 主控自己的結束回合（沒有 `agent_id` 的 Stop，經 `stop-lib.mjs` 的共用入口）。前景派工在工人做完時算數。背景派工要等工人回報完成（活動 `worker-done`）才算，避免主控等工人時被擋。 | 擋下結束回合。訊息寫出缺哪一項（全文、路徑、路徑不存在）與補法（來源檔放進 `docs/diagrams/drafts/<票號>/` 或 `docs/diagrams/decided/<票號>/`，並在票上留言寫出路徑）。原因代號：`no-draft-evidence`、`decided-no-path`、`decided-path-missing`、`all-ok`、`not-applicable`、`github-unavailable`。次數上限與 `[skip-flow]` 同 S1-06。 | 路徑只認相對於 repo 的圖檔路徑（副檔名 html、svg、png、pdf、drawio、excalidraw、mmd），網址與絕對路徑不算。「全文」的判斷是留言有一行含「圖」並以「的全文」結尾的標記（`圖的全文：`、`## 選項圖（草案）的全文`、單獨一行），後面至少 3 行內容，程式不查那些字是不是圖上的全部。檔案存在查目前工作目錄與主 checkout。背景派工的工人與票號沒有一一對應，任一次 `worker-done` 都讓先前的背景派工算數。活動由 `load-recorder.mjs` 在 PostToolUse 寫入，matcher 加了 `Agent|Task`。試跑模組是 `diagram-draft-check-r04.mjs`。 |
+| S1-03（#665，狀態 block）定案要有使用者的回覆 | 這個對話載入過 `grilling` 或 `grill-with-docs`。載入之後，活動紀錄必須有一筆 `user-reply`（使用者親自送出的提示）或 `user-answer`（使用者對提問工具的回答）。先後比檔案裡的順序，不比時間。 | 送出定案留言之前：PreToolUse 的 Bash，指令是 `gh issue comment` 或 `gh api` 對 `issues/<n>/comments` 的 POST，內文以「【定案】」開頭。程式在 `checkpoint-gate.mjs` 呼叫 `final-comment-checks.mjs`。 | 載入之後沒有使用者回覆的定案留言（原因代號 `no-user-reply`）。訊息寫出缺什麼、怎麼補，並說明整個指令沒有執行。沒有載入這兩個 skill 時不適用（`not-loaded`）。狀態：`block`（試跑 2 筆擋下，經判斷都是該擋）。 | 只查有沒有回覆，不查回覆的內容。子代理的回報與轉送的訊息不算回覆。使用者的回覆由 `skip-flow.mjs` 寫入，提問的回答由 `load-recorder.mjs` 寫入（PostToolUse，另一筆 matcher 是 `AskUserQuestion|Edit|Write|MultiEdit`）。內文讀不到時無從判斷是不是定案留言，不檢查。 |
+| S1-04（#665，狀態 block）定案要改文件或寫明不改的理由 | 下列兩項有一項成立：這個對話用 Edit、Write、MultiEdit 改過 `GLOSSARY.md`、`CONTEXT.md` 或 `docs/adr/*.md`（活動紀錄 `doc-edit`）；或留言有標題或標籤是「文件」的一段，段內寫出不需要改（「不需要改」「不改」「無需改」等）與理由（「因為」「理由」「原因」「由於」）。 | 同 S1-03。 | 兩項都不成立的定案留言（`no-doc-change-or-reason`）。訊息寫出兩種補法。狀態：`block`（試跑 8 筆擋下，經判斷都是照新規則該擋）。 | 用 Bash 的 sed 或重導向改檔不算改過。文字比對是關鍵詞，不判斷理由合不合理，由使用者看定案留言。 |
+| S1-05（#665，狀態 block）產品地圖底下的定案要走 `grill-with-docs` | 票或它的上層票帶 `wayfinder:map` 標籤，而且地圖不在對照表 `nonProductMaps`（第一版只有 #599）。這個對話必須載入過 `grill-with-docs`。只載入 `grilling` 不算。 | 同 S1-03。已載入 `grill-with-docs` 時不查 GitHub。 | 產品地圖底下、沒載入 `grill-with-docs` 的定案留言（`no-grill-with-docs`）。狀態：`block`（試跑 6 筆擋下，經判斷都是該擋）。 | 只看票與它的上層票兩層。查不到 GitHub 時放行，原因代號 `github-unavailable`。留言指令找不到票號時放行，原因代號 `issue-unknown`。不在 `nonProductMaps` 的地圖都當成產品地圖。 |
+| R-01（#670，狀態 block）引用 Matt 的檔 | 留言提到 Matt 外掛裡的 `<skill 名稱>/SKILL.md`，或 skill 資料夾裡的其他 `.md` 檔（例如 `ask-matt/PHASE-BOUNDARIES.md`），而這個對話沒有讀過那個檔的全文。 | 寫留言時（`gh issue comment` 與 `gh api` 的留言），程式在 `checkpoint-gate.mjs` 呼叫 `matt-files.mjs`。 | 擋下整個指令。訊息列出缺的檔與補法：用 Read 從頭讀到尾，或使用者用斜線指令啟動那個 skill。狀態是 `block`（試跑 8 筆都該擋，沒有誤擋）。 | 全文的紀錄有三種：Read 沒帶 `offset`（大於 1）與 `limit`，且工具回報沒有截斷；程式交付 SKILL.md 全文；使用者用斜線指令啟動 skill（只代表 SKILL.md）。用 Skill 工具載入外掛的 skill 也算全文，有包裝 skill 的除外。這一項是推斷，沒有對真實事件查證。用 `cat`、`head`、`sed` 讀片段不算。只認 skill 資料夾直接底下的 `.md` 檔，子資料夾（例如 `agents/`）不算。專案 `.claude/skills/` 底下的同名檔不算。外掛資料夾找不到時放行。留言只認「`<skill 名稱>/<檔名>.md`」的寫法，只寫 `SKILL.md` 或 `PHASE-BOUNDARIES.md` 不帶資料夾名稱時不觸發。 |
+| R-02（#671，狀態 block）提案、定案與含提問的留言要有「依據」段 | 留言屬於三種之一：以「【定案】」開頭；以「提案」開頭（「【提案】」、「提案：」或單獨一行的「提案」。「提案已被接受」這種後面直接接其他字的不算）；含提問（有一行以粗體 `**Q<數字>` 或標題 `#` 加 `Q<數字>` 開頭，例如 `**Q2**`、`**Q1 - 標題**`、`### Q3`、`## Q5：…`，R-05 的定義。行首不加粗也不是標題的 `Q1 照建議選二嗎？`、清單項目 `- Q3 照建議`、`* Q1`、`1. Q2` 都當成引用，不算）。 | 寫留言時，同 R-01。程式在 `checkpoint-gate.mjs` 呼叫 `basis-checks.mjs`。 | 擋下整個指令。三種情況：沒有標題是「依據」的一段，或那一段是空的（`no-basis-section`）；「依據」段寫「Matt 沒有規定」，同一段沒有列出任何 `.md` 檔名（`no-searched-files`）；「依據」段引用 Matt 的檔，這個對話沒讀過全文（`basis-matt-file-not-read-in-full`，套用 R-01 的紀錄）。訊息寫出缺哪一項與怎麼補。狀態是 `block`（試跑 10 筆都該擋；清單項目 `- Q3 照建議` 曾被誤擋，已修）。 | 只查有這一段、檔名有沒有列、引用的 Matt 的檔讀過全文，不查內容對不對。「依據」段的寫法：標題（`## 依據`）、粗體標籤（`**依據**`）、同行（`依據：…`）。標題是「依據說明」等不算。「Matt 沒有規定」只認這個寫法。提問工具的題目不是留言，這道檢查不管，由 R-05 管。內文讀不到（變數當內文）時放行。 |
+| R-05（#674，狀態 block，試跑 39913 筆擋下 29 筆，經判斷都是該擋；先前 5 筆誤擋已修）主控問使用者的每一題，票上必須有全文 | 兩種提問。一是回覆裡以粗體 `**Q<數字>` 或標題 `#` 加 `Q<數字>` 開頭的段落（判斷與 R-02 共用，`basis-checks.mjs` 的 `questionParagraphs`；不加粗也不是標題的行首 Q 加數字、清單項目 `- Q3 照建議` 是引用，不算），段落到空行、下一個提問或標題為止。二是提問工具（`AskUserQuestion`）的題目、每個選項的標籤與說明。只查這個對話送出過票的留言之後（活動紀錄 `comment-issue`，帶票號）。 | 結束回合：主控自己的 Stop（`stop-checks.mjs`，經 `runStopChecks`）。提問工具：PreToolUse（`tool-gate.mjs`，呼叫之前）。 | 結束回合：回覆裡有提問段落，全文沒有出現在這個對話送出過留言的票的任何一則留言（`question-not-in-ticket`）。提問工具：題目或選項的文字沒有出現（`ask-text-not-in-ticket`），整個呼叫沒有執行。比對忽略空白、標點與全形半形差異。訊息列出缺的段落（前 40 字）、票號與補法。其他原因代號：`no-question`、`no-ticket`、`questions-in-ticket`、`ask-in-ticket`、`not-applicable`、`github-unavailable`。 | 還沒有票的工作不受約束：這個對話沒送出過票的留言時放行（`no-ticket`）。寫規格的對話在規格發佈之前就是這種情況，這時提問與回答必須寫進產出本身。第一則留言之前的提問因此查不到。留言內文由 GitHub 查詢，查詢範圍是這個對話送出過留言的整張票，不限於這個對話寫的那一則。查不到 GitHub 時放行並記 `github-unavailable`。限制：比對範圍是這個對話送出過留言的整張票，別人或別的對話寫的留言也能讓檢查通過。「有票」的定義是這個對話至少送出過一則票的留言，第一則留言之前的提問查不到。提問段落必須整段在同一則留言，提問工具的各段文字可分在不同則。試跑模組是 `ticket-text-check-r05.mjs`。 |
+| S1-07（#675，狀態 block，試跑 40051 筆擋下 3 個回合，經判斷都是該擋；先前 21 筆誤擋已修）使用者回答提問後，答案必須寫到票上 | 使用者回答了提問，之後這個對話一次票的留言都沒送出。回答有兩種：回答提問工具（活動 `user-answer`，一律算），與使用者的提示緊接在含提問段落的回覆之後（活動 `question-asked` 後 `answerLike` 為真的 `user-reply`，提問段落的定義同 R-05）。提示算不算回答由用詞判斷（`answer-checks.mjs` 的 `isAnswerPrompt`，兩組詞在 `skill-map.json` 的 `answerWords`）：斜線指令開頭的不算；含 `notAnswer` 任一詞（看不懂、不懂、不太懂、你的意思、給我加說明或圖或方式）的不算；其餘含 Q 加數字或含 `answer` 任一詞（照建議、都可以、可以、同意、選）的才算。程式只記是或否，不記提示內容。活動紀錄都有時間（`ts`）。 | 主控自己的結束回合，與 S1-06 同一個入口（`stop-lib.mjs` 的 `runStopChecks`，清單在 `stop-checks.mjs`）。`question-asked` 由 `runStopChecks` 在主控結束回合時記。 | 擋下結束回合。訊息寫出缺什麼與補法：用 `gh issue comment` 把答案寫到這個對話送出過留言的票。同一個回合最多擋 2 次與 `[skip-flow]` 由共用入口處理。原因代號：`answer-not-in-ticket`、`answer-in-ticket`、`no-answer`、`no-ticket`、`not-applicable`。 | 回答的判斷是用詞判斷，會有漏擋與誤擋：沒有那些詞的回答（例如「好」「就這樣」）判成不是回答而漏擋，帶那些詞的追問可能判成回答而誤擋。詞要依試跑調整。使用者回的提示不是回答時，這一輪提問算結束，之後的「可以」不再算回答，除非主控又提問。程式只查有沒有送出票的留言，不查留言寫的是不是使用者的答案。還沒有票的工作不受約束：這個對話沒送出過票的留言時放行（`no-ticket`）。任何票的留言都算，不限於被問到的那一張。不連 GitHub。試跑模組是 `answer-check-s1-07.mjs`。 |
+| S2-05（#681，狀態 block，建 issue 試跑 40447 筆擋下 17 筆，經判斷都是該擋；先前 2 筆誤擋已修。規格改本文的留言試跑 40657 筆擋下 19 筆，經判斷都是該擋；先前 2 筆誤擋已修）規格與票必須標出依據 | 這個對話載入過 `to-spec` 或 `to-tickets`，建 issue 的本文：沒有一行「依據的決定：」；那一行沒列任何票號、決策紀錄編號，也沒寫「沒有」；列出的票或決策紀錄查不到。 | 建 issue 前：PreToolUse 的 Bash，指令是 `gh issue create` 或 `gh api` 對 `repos/<owner>/<repo>/issues` 的寫入。程式在 `artifact-gate.mjs` 呼叫 `basis-line-checks.mjs`。 | 擋下整個指令。四種原因：沒有這一行（`no-basis-line`）；這一行是空的（`basis-line-empty`）；列出的票查不到（`basis-issue-not-found`）；列出的 ADR 查不到（`basis-adr-not-found`，查 `docs/adr` 底下以四位數編號開頭的檔）。訊息寫出缺哪一項與怎麼補。狀態 `block`。 | 只查這一行有、列的東西存在，不查內容對不對。沒載入 `to-spec`、`to-tickets` 的建 issue（例如 `wayfinder` 的地圖）不適用（`not-spec-or-ticket`）。內文是變數時讀不到，放行（`body-unreadable`）。查不到 GitHub 或找不到 `docs/adr` 時放行並留紀錄（`github-unavailable`）。「依據的決定」的寫法：一行「依據的決定：…」，或標題「### 依據的決定」加清單。帶 `--parent` 的建 issue，上層票帶 `wayfinder:map` 標籤時不適用（`map-child`）。同一個狀態下另有三條：（一）結束回合：這個回合用 `gh issue edit <n> --body`（或 `--body-file`）改過規格的本文，後面必須有一則對同一張規格的留言（`spec-edited-without-comment`，程式在 `spec-edit-checks.mjs`，接在 `stop-checks.mjs`，只查有沒有留言，不查內容；規格用 `isSpecIssue` 判斷，一般票不用留言）。（二）git commit 前：這次提交新增的圖冊更新紀錄每一筆必須有票號或 ADR 編號（`atlas-record-no-decision`，程式在 `atlas-update-checks.mjs`，由 `atlas-gate.mjs` 呼叫，只看新增行，舊紀錄不查）。（三）完成檢查表：`to-spec` 與 `to-tickets` 的產出物（票不含來源規格）必須有「依據的決定」，只在 S2-05 是 `block` 時要求，只查有沒有，不查查不查得到。限制：只認 `gh issue edit`，用 `gh api` PATCH 改本文不算；變數代替 `gh`（例如 `$R issue edit`）認不出；`for`、`if` 裡以 `do`、`then`、`else` 開頭的陳述認得。圖冊更新紀錄與完成檢查表兩條沒有試跑：它們依賴 git 暫存區與工人的報告，試跑讀的對話紀錄重現不了，只靠測試，主控已接受。 |
+| S2-02（#678，狀態 block，試跑 40350 筆擋下 0 筆）高層設計圖必須不比它依據的決定舊 | 圖冊目錄（`docs/design-atlas/README.md`）每一列比兩個時間：圖的來源檔（`.html`、`.svg`、`.png` 取最新）最後一次提交，與「依據」最後一次變更。依據是票（`#<票號>`）時取最後一則以【定案】開頭的留言的時間，是決策紀錄（`ADR-<編號>`）時取 `docs/adr/<編號>-*` 最後一次提交的時間，多個依據取最新的一個。圖比依據舊，而且更新紀錄沒有一筆同時寫出圖的編號、依據、「這次不需要換」與理由，日期（只有日期時算到當天 23:59:59，台北時間）又不晚於依據的變更（原因代號 `stale-no-exemption`）。有那一筆，但理由沒有出現在 `docs/design-atlas/index.html`（`exemption-not-on-page`）。頁面少目錄的編號（`page-missing-ids`），或頁面寫的張數（「（3 張）」）合計不等於目錄的列數（`page-count-mismatch`、`page-count-missing`）。結束回合時另查：圖冊資料夾最後一次提交，晚於這個對話最近一次發佈頁面的紀錄（活動 `atlas-publish`），而且提交在這個對話開始之後（`not-published-after-commit`）。 | 發佈設計圖冊的頁面之前（輸出工具表的發佈頁面帶 `checks: ["S1-02", "S2-02"]`，程式在 `tool-gate.mjs`，只查工具輸入是頁面或內容和頁面相同的複本的發佈）。主控自己的結束回合（`stop-checks.mjs` 的清單）。S2-02 改成 `block` 後，結束回合的部分改由 S1-06 的「高層設計圖」列查（`proof-checks.mjs`），S2-02 自己的結束回合檢查回報 `covered-by-s1-06`，不重複擋。 | 擋下時訊息寫出缺哪一項與補法：換圖並重新發佈，或在更新紀錄補一筆「這次不需要換」，並把同一句理由寫進頁面。原因代號另有 `atlas-fresh`、`not-applicable`、`covered-by-s1-06`、`github-unavailable`。狀態：`block`（試跑 0 筆擋下，沒有誤擋）。 | 日期只到天，同一天的更新紀錄可能早於依據的變更而仍被放行。理由用整句原文比對，頁面改寫過就對不上。發佈紀錄只看這個對話，別的對話發佈過不算，對話沒有任何紀錄時不查。依據沒有定案留言、圖的來源檔沒有提交過時略過那一列。提交時間取自 `git log`，圖有未提交的修改不算。試跑只能在目前這個 repo 判斷，也看不到「提交後沒發佈」那一條（紀錄時間是試跑當下），後者由單元測試覆蓋。查不到 GitHub 時放行，原因代號 `github-unavailable`。活動 `atlas-publish` 由 `load-recorder.mjs` 在 PostToolUse 寫入。試跑模組是 `atlas-fresh-check-s2-02.mjs`。 |
+| R-03（#672，狀態 block，試跑 41590 筆擋下 1 筆，經判斷該擋）對話的指令必須放在 text 區塊，不放 bash 區塊 | 回覆全文有標成 `bash`、`sh`、`shell`、`zsh`、`console`、`terminal` 的區塊，區塊裡有一行以斜線加名稱開頭（前面可有縮排與 `$`、`>`），而且斜線後面的第一個詞（到空白或行尾）在已知名稱裡。已知名稱：對照表的 skill 名稱（含 `wraps`，外掛前綴可有可無，例如 `/mattpocock-skills:retro`）加 `stopChecks.chatCommands` 的對話指令。 | 主控自己的結束回合，與 S1-06 同一個入口（`stop-lib.mjs` 的 `runStopChecks`，清單在 `stop-checks.mjs`）。 | 擋下結束回合。訊息列出違規的指令，要求改放到標成 `text` 的區塊。同一個回合最多擋 2 次與 `[skip-flow]` 由共用入口處理。原因代號：`chat-command-in-bash`、`no-chat-command`、`no-reply`、`not-applicable`。狀態是 block。 | 檔案路徑不算（`/usr/bin/node`、`/retro/notes.md` 的第一個詞含斜線或不在清單裡）。沒標語言的區塊與行內程式碼不算。對話指令清單是人工維護，清單外的內建指令不會被認出。只讀最後一則回覆，回合中途的文字不查。不連 GitHub。試跑模組是 `chat-command-check-r03.mjs`。 |
+| S2-09（#686，狀態 block，試跑 40421 筆擋下 37 筆，都來自一個對話，經判斷都是該擋，沒有誤擋）回顧留言送出之後，出錯紀錄必須有一筆指到它 | 這個對話送出過以「【回顧】」開頭的留言（活動 `retro-comment`，含票號與留言編號，`activity.mjs` 的 `extractProofActivities` 在 PostToolUse 寫入，留言編號取自 `gh` 印出的網址）。出錯紀錄 `docs/agents/error-log.md` 必須有一筆的「來源的回顧留言」寫出那則留言的編號（`#<票號> 留言 <留言編號>`，或網址的 `issuecomment-<編號>`）。查不到留言編號時，來源欄寫出票號就算。出錯紀錄的格式：八個欄位、五種類別、三種處理方式、兩種狀態，定義在文件開頭。 | 主控自己的結束回合，與 S1-06 同一個入口（`stop-lib.mjs` 的 `runStopChecks`，清單在 `stop-checks.mjs`，判斷在 `error-log-checks.mjs`）。`retro` 的完成檢查表（`completion-checks.mjs`）加了同一條：出錯紀錄必須有一筆指到回顧留言所在的票。 | 擋下結束回合。訊息寫出沒被指到的留言與補法：在出錯紀錄加一筆八個欄位都填的紀錄，同一類錯再發生時，把舊的那一筆改回「開著」。同一個回合最多擋 2 次與 `[skip-flow]` 由共用入口處理。原因代號：`retro-not-in-error-log`、`error-log-missing`、`logged`、`no-retro-comment`、`no-new-error-declared`、`not-applicable`。 | 程式只查來源欄有沒有指到留言，不查那一筆寫得對不對，由使用者看出錯紀錄。回顧沒有出錯時，主控在回顧留言加一行「出錯紀錄：沒有新增」（整行只有這幾個字，後面可接句號）：`activity.mjs` 記下 `noNewError`，S2-09 放行，原因代號 `no-new-error-declared`，`retro` 的完成檢查也認這一行。這一行是主控加的，不是使用者放行，所以使用者看判斷紀錄能查到哪幾則回顧用過它。只認 Bash 的 `gh issue comment` 與 `gh api` 留言，內文必須有一行以「【回顧】」開頭。留言編號查不到時，同一張票的舊紀錄能讓新的回顧留言通過。「同一類」由「錯的內容」冒號之前的名稱判斷，測試檢查次數遞增與再發生後舊的筆是「開著」。每一筆「加一道檢查」寫的案例名稱必須在測試檔裡找得到（`error-log-686.test.mjs`）。不連 GitHub。試跑模組是 `error-log-check-s2-09.mjs`。 |
+| S2-03（#679，狀態 block，試跑 40693 筆擋下 0 筆，使用者 2026-12-06 決定改成擋下）Done 的功能必須在 demo 上 | 主控結束回合，這個回合寫過或更新過進度表，而且現在 Done 的功能有任一項符合下列之一：合併提交不在 `demo` 分支裡（`not-in-demo`）；`demo` 分支最近一次部署失敗（`deploy-failed`）、還在執行（`deploy-running`）或沒有紀錄（`deploy-unknown`）。沒有 GitHub 票的功能（`legacyProgress`）不查。 | 主控自己的結束回合（經 `stop-lib.mjs`，檢查在 `demo-checks.mjs`）。S1-06 的產品 demo 列（`proof-checks.mjs`）接同一個判斷：S2-03 是 `block` 時由那一列擋下，S2-03 自己只在 `log-only` 時記錄，避免同一件事擋兩次。 | 擋下結束回合。訊息寫出缺哪一項（哪個功能、哪張票、哪個提交不在 demo，或部署狀態）與補法：請主控把 `dev` 快轉推到 `demo`，用 `gh run list --branch demo --limit 1` 等部署成功。其他原因代號：`no-progress-write`、`no-done-feature`、`demo-ok`、`covered-by-s1-06`、`no-merge-commit`（放行，見限制）、`github-unavailable`（查不到 GitHub 時放行並留紀錄）。 | 程式只查合併提交在 `demo`、部署成功，畫面上看不看得到仍由使用者看。規格票沒有已合併的 PR 時（例如手動關票），條件一無法判斷，放行並留原因代號 `no-merge-commit`，不擋下。部署的「成功」是 `ci-deploy` 工作流程的結論，沒有設定 `GCP_PROJECT_ID` 而略過 deploy 時也是成功。合併提交取自「關閉規格票的已合併 PR」。試跑讀過去的對話，沒辦法還原當時票與 demo 的狀態，所以用現在的狀態判斷，試跑擋下 0 筆，沒有誤擋可修。「示範站停在哪個版本」那一行由 `progress-sheet.mjs --demo-line` 算出。 |
+| S2-04（#680，狀態 block，試跑 40199 筆事件擋下 12 筆、3 個對話，經判斷都是 `<commit>:refs/heads/dev` 的直接推送，該擋，沒有誤擋）成果只能從合併 PR 併入 `dev` | 指令裡有 `git push`，而且目標分支是 `dev`：明寫 `dev`（`git push origin dev`、`HEAD:dev`、`HEAD:refs/heads/dev`、`+dev`、`:dev` 刪除）、`--all` 或 `--mirror`；沒寫分支（或寫 `HEAD`）而且目前分支是 `dev`。`git -C`、`git -c`、前置環境變數、`cd ... &&` 的寫法都認得。 | 檢查點閘門：`git push` 之前（PreToolUse 的 Bash）。程式在 `checkpoint-gate.mjs` 呼叫 `push-dev-checks.mjs`。判斷「有沒有 `git push`」用 `findOperations` 切出的陳述（`push-dev-checks.mjs` 的 `classifyPush`），heredoc 內文與引號內的字不算。指令沒有 `git push` 陳述時不跑，不留紀錄。 | 擋下整個指令。訊息寫出缺哪一項與補法：推到功能分支或整合分支，開 PR 指向 `dev`，CI 通過後用 `gh pr merge` 併入。原因代號：`push-to-dev`、`push-not-to-dev`、`branch-unknown`、`not-a-push`、`not-applicable`。推送到其他分支（功能分支、整合分支 `spec-658`）一律放行。原本放在共用筆記的併入腳本已停用，這道檢查不搬它。 | 目前分支用 `git symbolic-ref` 查，事件沒有 `cwd` 或查不到時放行，原因代號 `branch-unknown`。上線前試跑的事件沒有 `cwd`，所以試跑只算得出明寫 `dev` 的推送。沒寫分支的推送依 `push.default` 的設定可能推到別的分支，檢查一律當成推目前分支。只看 `git push` 指令，看不出腳本或別名裡的推送。不連 GitHub。試跑模組是 `push-dev-check-s2-04.mjs`。 |
+| S2-06（#682，狀態 block，試跑 40721 筆事件擋下 1 筆，經判斷該擋：PR #641 改到 6 份 ADR 的路徑指標，沒有擴散清單）決策紀錄變更後，列出引用它的規格與票並逐一處理 | 合併指令（`gh pr merge`、合併 API）指向的 PR 改到 `docs/adr/<四位數>-*.md`（修改或改名；新增的 ADR 還沒有人引用，不算），而且 PR 本文的「擴散清單」段落（標題含「擴散清單」，到下一個標題為止）有缺：沒有這個段落（`no-spread-list`）、引用這份 ADR 的某一項沒列（`item-missing`）、某一項沒有處理結果（`item-no-result`）、寫「不受影響」但沒有理由（`unaffected-no-reason`）。處理結果是同一行有「已改」，或「不受影響」加至少 2 個字的理由。引用的依據：票的標題與本文有這份 ADR 的編號（含 S2-05 的「依據的決定」那一行，`ADR-9`、`ADR-0009`、`ADR 0009` 都算）。開著的票全算，已關的只算規格（標題以 Spec 或「規格」開頭）。 | 檢查點閘門：合併 PR 之前（PreToolUse 的 Bash）。程式在 `checkpoint-gate.mjs` 呼叫 `adr-spread-checks.mjs`，跑在 `merge-check.mjs` 的 CI 檢查旁邊。不是合併的指令不跑，不留紀錄。列出的指令：`node scripts/hooks/skill-flow/adr-spread.mjs --pr <編號>`（或 `--adr <編號,...>`），輸出擴散清單的範本，處理結果先寫「待填」，沒改掉就擋下。 | 擋下整個指令。訊息寫出缺哪一項（哪個票號缺什麼）與補法：執行指令取得範本、貼進 PR 本文逐項填處理結果、用 `gh pr edit --body-file` 更新後重新合併。沒有票引用這份 ADR 時，段落寫「沒有」即可。其他原因代號：`spread-ok`、`no-adr-change`、`not-a-merge`、`not-applicable`、`github-unavailable`（查不到 PR 或票時放行並留紀錄）。 | 限制：使用者用定案留言改掉決定、沒有改決策紀錄時，程式查不到，這一種靠 S1-04 與決定查核。沒有豁免：只改檔案路徑的 PR，清單每一項寫「不受影響：只改檔案路徑」就能通過。程式只看 PR 檔案清單裡的 `docs/adr`，看不出票的內容有沒有真的改。「已改」與理由的內容對不對由人看，程式只查有寫。票用 `gh issue list --search ADR-<編號>` 找（最多 300 筆），搜尋沒命中的票（例如只寫 `ADR-9` 的舊寫法）會漏。一個 PR 改到多份 ADR 時，清單必須涵蓋全部引用的票。試跑模組是 `adr-spread-check-s2-06.mjs`，用 `gh` 查真實的 PR 與現在的票，不是當時的狀態。 |
+| S2-07（#685，狀態 block，試跑 40920 筆擋下 4 筆、4 個對話，經判斷都是該擋：三筆是對規格建子票時規格沒有查核留言，一筆是舊分類格式的查核留言）決定查核：沒有查核報告、報告被改過或報告過期時擋下 | 四個時間點。一，送出留言前：「【決定查核】」開頭的留言，報告原樣算出的摘要值不是專用子代理（`decision-auditor`）回報時記下的值，或處理結果少一列（已修要寫改前與改後，不是問題要寫理由），或沒有「修正之後的摘要值」。二，送出答「畫」的定案留言前，或建規格的子票前（`gh issue create`，本文 `## Parent` 指到規格）：那張設計圖或規格沒有不過期的報告。三，提交前：這次提交新增的圖冊目錄列，依據的票沒有不過期的報告。四，結束回合：這個對話派過畫圖的工人，草案資料夾裡定案圖的草案（不含 `options-` 開頭的選項圖）沒有不過期的報告。不過期的意思：產出現在的摘要值等於報告留言的「摘要值」或「修正之後的摘要值」。摘要值不含狀態標記，「草案」改成「定案」不讓報告過期。 | 前兩個在 `gh issue comment`、`gh issue create` 之前（PreToolUse Bash，`checkpoint-gate.mjs`）。第三個在 `git commit` 之前（`atlas-gate.mjs`）。第四個在結束回合（`stop-checks.mjs`）。判斷在 `decision-audit-checks.mjs`。 | 對應的操作整個沒有執行，訊息寫出缺哪一項與怎麼補。證明登記表的「查核報告」列生效、S2-07 是 block 時，第四個由 S1-06 的那一列擋下（`proof-checks.mjs` 的 `auditRow`）。 | 子代理回報的摘要值只記在同一個對話（`audit-report` 活動），在別的對話查核、在這個對話貼報告會被擋。程式看不到 `gh api` 建的子票。報告在產出改過之後別的地方重算，程式不重查報告的內容對不對。找不到設計圖的來源檔時放行。查不到 GitHub 時放行並留 `github-unavailable`。 |
+| 整體測試（#687，沒有狀態，不在 `checks`）對照表的每一道檢查都有會被擋下的案例，CI 每個 PR 重跑全部測試 | `block-cases-687.test.mjs` 讀對照表的 `checks`，對照 `block-cases.mjs` 的 `BLOCK_CASES`。每道檢查必須登記一個以上的案例，案例的測試名稱必須在登記的測試檔找得到，而且名稱有「擋」。S1-01 設計上只記錄，登記在 `LOG_ONLY_BY_DESIGN`。CI 的 `skill-flow-tests` 工作執行 `npm run test:scripts` | 測試執行時，以及每個目標分支是 `dev` 的 PR 的 CI | 新增一道檢查卻沒有登記案例：測試失敗，訊息寫出檢查編號與 `block-cases.mjs`。登記的案例找不到，或不是擋下的案例，也失敗。CI 的工作失敗時，PR 顯示該工作失敗 | 只查名稱，不查案例的內容是否真的擋下，內容由案例所在的測試判斷。`skill-flow-tests` 不是 `dev` 的必要檢查，要不要設由使用者決定（#689），這張票不改分支保護。PR 的目標不是 `dev` 時，CI 不執行這個工作 |
+
+### 載入紀錄的 `full` 與 `matt-read`（#670）
+
+- 每筆載入紀錄多記 `full`：這次載入是不是全文。Read 沒帶 `offset`（大於 1）與 `limit` 是 `true`。斜線指令、程式交付與 Skill 工具載入是 `true`，有包裝 skill 的 Skill 工具載入是 `false`（載入的是包裝檔）。
+- 讀 Matt 外掛裡的任何 `.md` 檔、斜線啟動、程式交付、Skill 工具載入，另寫一筆 `type` 是 `matt-read` 的紀錄，欄位有 `key`（`<skill 名稱>/<檔名>`）、`via`、`full`。放在同一個對話的載入紀錄檔裡。R-01 只讀這種紀錄。
+- 紀錄不含檔案內容。
+
+### 輸出工具表（#664）
+
+對照表的 `outputTools.tools` 是「輸出工具」表：哪些工具把東西交給使用者，各自套用哪一條規則。每一列有 `kind`（種類）、`match`（工具名稱的正規表示式）與 `rule`（規則）。
+
+- 目前的種類：送檔（`SendUserFile`）、發佈頁面（內建的 `Artifact`、`mcp__claude-artifacts__publish_version`、`publish_files`、`edit_version`）、對話內的示意（`mcp__visualize__show_widget`）。三種都套用 `record`（放行並記錄），並帶 `checks: ["S1-02"]`（#667，另外查圖的來源檔）。
+- 表上沒有的工具只記錄，原因代號是 `not-in-table`。
+- `tool-gate.mjs` 在 `.claude/settings.json` 的 PreToolUse 不設 matcher。依 Claude Code 文件，省略 matcher 或寫 `*` 會在每次工具呼叫時觸發，MCP 工具（`mcp__<server>__<tool>`）也是一般的工具事件。測試 `tool-gate-664.test.mjs` 照這個比對規則執行設定檔裡的 hook，涵蓋 MCP 工具與送檔。
+- 之後某一種工具出錯時，照出錯之後的步驟在表上加一條規則：先在出錯紀錄寫下這一類，再在 `outputTools.tools` 加一列（`kind`、`match`、`rule`），並在 `tool-gate-664.test.mjs` 先寫會失敗的案例。新規則需要擋下時，另登記成新的檢查編號，照「新檢查的共用做法」接上，狀態先是 `log-only`。
+
+## 決定查核的輸入（#684）
+
+決定查核由專用的子代理做（定義在 `.claude/agents/decision-auditor.md`）。它的輸入由 `decision-audit-input.mjs` 組出，不靠主控自己挑。這支程式與驗收者分開：驗收者拿 SKILL.md 對照，決定查核拿使用者的決定對照。
+
+```
+node scripts/hooks/skill-flow/decision-audit-input.mjs spec <規格票號>
+node scripts/hooks/skill-flow/decision-audit-input.mjs diagram <圖的路徑>
+```
+
+主控把輸出原樣交給查核代理，不加字。
+
+規格的輸入有四項：
+
+1. 規格的本文。
+2. 所屬地圖的本文與全部留言。地圖是規格的上層票，或規格本文提到的帶 `wayfinder:map` 標籤的票。
+3. 地圖每一張已關的決策票，從第一則「【定案】」開頭的留言起的全部留言，含回顧、回顧之後的補充與關票後的變更。票沒有定案留言時，列出全部留言並註明。
+4. 規格「依據的決定」列出的其他票（本文與全部留言）。已在第 2、3 項的票不重複。
+
+規格不屬於任何地圖時，沒有第 2、3 項，只用第 4 項。
+
+設計圖的輸入有三項：圖的來源檔與匯出檔，圖登記的依據，同一張地圖的定案留言。依據取自設計圖冊目錄的「依據」欄，草案圖與不放圖冊的定案圖取自資料夾的票號。
+
+兩種輸入都附術語表（`GLOSSARY.md`）與決策紀錄資料夾（`docs/adr/`）的位置，以及全部決策紀錄的標題清單。查核代理自己選要讀哪一份，主控不篩選。
+
+輸入必須不含主控的對話、摘要與說明。指令只收「種類」與「目標」兩個值，任何選項（例如 `--summary`）與多餘的參數都拒絕。查不到 GitHub 或查不到圖的檔案時，指令印出原因並以結束碼 1 結束，不產生不完整的輸入。這張票沒有新增擋下的條件。
+
+## 上線前試跑（#663）
+
+一道檢查從 `log-only` 改成 `block` 之前，主控用 `trial-run.mjs` 拿最近 7 天的真實工作紀錄試跑。目的是確認它不會擋到照規則做的事。
+
+### 執行
+
+主控對一道檢查執行：
+
+```
+node scripts/hooks/skill-flow/trial-run.mjs --check <檢查模組的路徑> [--days 7] [--dir <紀錄資料夾>] [--json]
+```
+
+- 檢查模組的預設匯出是 `{ id, evaluate }`，與 `runCheck` 收的檢查相同。
+- 同一個對話被接續或複製時，同一行紀錄會出現在兩個紀錄檔。程式依對話識別碼、時間與工具呼叫的識別碼去重（`trial-run.mjs` 的 `lineKey`），同一行只算一次。沒有工具呼叫識別碼也沒有 `uuid` 的行不去重。
+- 預設讀 `~/.claude/projects` 底下最近 7 天的 `.jsonl`。程式把每個工具呼叫當作 `PreToolUse` 事件，把每則回覆當作 `Stop` 事件，交給檢查。檢查一律以 `block` 狀態計算。
+- 載入的判斷與正式的 hook 一致，`ctx.hasLoaded` 才不會把照規則做的操作算成誤擋：
+  - 用 Read 讀對照表裡的 SKILL.md、或用 Skill 工具載入，算一次載入（規則同 `load-recorder.mjs` 的 `extractLoad`）。
+  - 使用者親自送出、以斜線加 skill 名稱開頭的提示，算一次載入，含 `<command-name>` 包裝的寫法（規則同 `extractSlashLoad`）。子代理的提示、工具結果與轉送的訊息不算。
+  - 子代理的載入只算子代理自己的，主控的只算主控的。子代理的紀錄用 `isSidechain` 與 `agentId` 欄位，或放在 `subagents` 資料夾的檔名判斷。這個格式只靠欄位推斷，沒有對真實紀錄查證。
+- 輸出只有四種欄位：次數（對話紀錄檔數、試跑的筆數、會被擋下的筆數、各原因代號的筆數）、原因代號、對話的識別碼、時間。輸出不含對話的內容與紀錄檔的路徑。
+- 判斷紀錄寫進暫存目錄，跑完刪除，不寫進 repo 的 `.claude/skill-flow-loads/`。
+- 試跑只在這台電腦做。環境變數 `CI` 有值時程式拒絕執行，CI 不執行試跑。
+
+### 三條限制
+
+1. 紀錄檔只由這個程式讀。主控與其他工人不直接讀對話紀錄檔。
+2. 主控只為了判斷是不是誤擋，讀會被擋下的那幾筆操作的內容。其他筆不讀。
+3. 讀到的內容不作為決定或進度的依據。決定與進度只看票、規格與 repo。
+
+### PR 的 Evidence 必須有三項
+
+- 試跑的筆數。
+- 會被擋下的筆數。
+- 會被擋下的每一筆的判斷：誤擋或該擋下，附一句理由。有誤擋時，先修檢查再試跑，沒有誤擋才改成 `block`。
 
 ## 未完成的項目
 

@@ -15,9 +15,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { checkStatus } from './check-lib.mjs';
 import { checkCompletion, DEFAULT_REPO, fetchCommentsWithGh, fetchIssueWithGh, fetchPrStateWithGh, fetchPrWithGh, hasChecklist } from './completion-checks.mjs';
 import { findAssignment } from './dispatch-rules.mjs';
-import { appendRecord, baseRecord, defaultLogDir, defaultRoot, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadLogPath, loadMapChecked } from './lib.mjs';
+import { isMainStop, recordAuditReport, recordWorkerDone, runStopChecks } from './stop-lib.mjs';
+import { createStopChecks } from './stop-checks.mjs';
+import { appendRecord, baseRecord, defaultLogDir, defaultRoot, DEFAULT_MAP_PATH, errorLogPath, isEnforced, loadLogPath, loadMap, loadMapChecked } from './lib.mjs';
 
 export const MAX_BLOCKS = 2;
 const HANDBACK_TOOL = 'SubagentHandback';
@@ -144,7 +147,7 @@ function reportOf(event) {
  * @returns {Promise<{ block: boolean, message?: string }>}
  */
 export async function decide(event, deps) {
-  const { store, fetchIssue, fetchPr, fetchPrState, fetchComments, mapPath, root, fileExists, readFile } = deps;
+  const { store, fetchIssue, fetchPr, fetchPrState, fetchComments, mapPath, root, fileExists, readFile, stopChecks } = deps;
   const record = (type, extra) => {
     try {
       appendRecord(path.join(store.dir, 'completion.jsonl'), { ...baseRecord(type, event), ...extra });
@@ -154,6 +157,16 @@ export async function decide(event, deps) {
   };
   const key = event?.agent_id || event?.session_id || 'unknown';
   try {
+    // 工人回報完成：在主控的活動紀錄記一筆，S1-06 的專案進度那一列用它判斷（#668）
+    if (event?.hook_event_name === 'SubagentStop') {
+      recordWorkerDone(store.dir, event);
+      recordAuditReport(store.dir, event);
+    }
+    // 主控自己的結束回合（#668）：交給結束回合的共用入口，不走工人的完成檢查表
+    if (stopChecks && isMainStop(event)) {
+      const r = await stopChecks(event);
+      return r?.block ? { block: true, message: r.message } : { block: false };
+    }
     const report = reportOf(event);
     if (report === null) return { block: false };
 
@@ -172,6 +185,7 @@ export async function decide(event, deps) {
     const loaded = loadedSkills(store.dir, event);
     const runs = skill === 'diagram-design' || skill === 'implement' ? toolRuns(store.dir, event) : [];
     const result = await checkCompletion({
+      basisRequired: basisRequired(mapPath),
       skill,
       skills: ctx.skills,
       loadTimes: skill === 'implement' ? loadTimes(store.dir, event) : {},
@@ -229,7 +243,8 @@ async function main() {
   let event = null;
   try {
     event = JSON.parse(await readStdin());
-    const result = await decide(event, { store, fetchIssue: fetchIssueWithGh, fetchPr: fetchPrWithGh, fetchPrState: fetchPrStateWithGh, fetchComments: fetchCommentsWithGh });
+    const stopChecks = (e) => runStopChecks(e, loadMap(process.env.SKILL_FLOW_MAP || undefined), createStopChecks(), { env: process.env });
+    const result = await decide(event, { store, stopChecks, fetchIssue: fetchIssueWithGh, fetchPr: fetchPrWithGh, fetchPrState: fetchPrStateWithGh, fetchComments: fetchCommentsWithGh });
     if (!result.block) return 0;
     process.stderr.write(`${result.message}\n`);
     return 2;
@@ -245,4 +260,14 @@ async function main() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exitCode = await main();
+}
+
+/** S2-05（#681）：狀態是 block 且 enforce 是 true 時，完成檢查表才要求「依據的決定」。 */
+function basisRequired(mapPath) {
+  try {
+    const { map } = loadMapChecked(mapPath);
+    return isEnforced(map) && checkStatus(map, 'S2-05') === 'block';
+  } catch {
+    return false;
+  }
 }

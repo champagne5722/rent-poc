@@ -173,3 +173,17 @@ export function findOperations(command, classify, { cwd = process.cwd() } = {}) 
   }
   return ops;
 }
+
+/**
+ * findOperations 的安全版。切不開（丟錯）時，退回整串指令比對一次。
+ * 整串比對的結果只有一個操作，heredoc 內文與前面的 cd 都不處理。
+ * 呼叫端不再各自寫備案。
+ */
+export function findOperationsOrWhole(command, classify, { cwd = process.cwd() } = {}) {
+  try {
+    return findOperations(command, classify, { cwd });
+  } catch {
+    const kind = classify(command);
+    return kind ? [{ kind, text: command, heredoc: null, cwd, written: new Map() }] : [];
+  }
+}

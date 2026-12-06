@@ -11,12 +11,14 @@
 // toolRuns、root、fileExists、readFile 只有 diagram-design 用（#384）：檢查腳本的執行紀錄、repo 根目錄、讀檔函式。
 // loaded 是這個工人載入過的 skill 名稱（Set 或陣列），由呼叫端從載入紀錄取得。
 // 呼叫端（completion-gate）接住這個 Error 並放行，因為讀不到不等於產出物有缺。
-import { spawnSync } from 'node:child_process';
+import { basisLine, parseBasis } from './basis-line-parse.mjs';
+import { REPO, runGh } from './gh-lib.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { ERROR_LOG, NO_NEW_ERROR, entryOf, parseErrorLog, pointsTo } from './error-log-checks.mjs';
 
-export const DEFAULT_REPO = 'champagne5722/rent-poc';
+export const DEFAULT_REPO = REPO;
 
 export const SPEC_SECTIONS = [
   'Problem Statement',
@@ -225,10 +227,22 @@ function checkPrBody(pr) {
   return missing;
 }
 
-function checkTicketIssues(issues, source) {
-  // 沒給來源時，被其他票當成父層的那張視為來源，不當成票檢查。
+// 沒給來源時，被其他票當成父層的那張視為來源，不當成票檢查。
+function ticketsOf(issues, source) {
   const parents = new Set(issues.map((i) => i.parent).filter((p) => p != null));
-  const tickets = issues.filter((i) => source != null || !parents.has(i.number));
+  return issues.filter((i) => source != null || !parents.has(i.number));
+}
+
+/** S2-05（#681）：規格與票的本文必須有「依據的決定」，列出票號、決策紀錄編號或「沒有」。只查有沒有，不查查不查得到。 */
+function checkBasisLine(issue) {
+  const line = basisLine(issue.body ?? '');
+  if (line === null) return [`#${issue.number} 本文沒有「依據的決定：」那一行（列出票號與決策紀錄編號，沒有決策紀錄時寫「沒有」）`];
+  const b = parseBasis(line);
+  return b.none || b.issues.length > 0 || b.adrs.length > 0 ? [] : [`#${issue.number} 的「依據的決定」沒有列出任何票號、決策紀錄編號或「沒有」`];
+}
+
+function checkTicketIssues(issues, source) {
+  const tickets = ticketsOf(issues, source);
   const missing = [];
   for (const t of tickets) {
     if (t.parent == null) missing.push(`#${t.number} 不是任何 issue 的子 issue`);
@@ -256,13 +270,28 @@ function checkRequired(required, loaded) {
 
 const expandHome = (p) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
 
-/** 從報告取出圖的來源檔（.html）與匯出檔（.svg、.png、.pdf）的路徑。 */
+/**
+ * 從報告取出圖的來源檔（.html）與匯出檔（.svg、.png、.pdf）的路徑（#659）。
+ * 只讀「來源檔：」與「匯出檔：」同一行之後的路徑。報告其他位置的檔名不算。
+ * 欄位標籤可帶粗體或反引號。只寫檔名（沒有 / 或 ~）的路徑放進 bare，不算來源檔或匯出檔。
+ */
 export function extractDiagramPaths(report) {
-  const all = [...String(report ?? '').matchAll(/[A-Za-z0-9_.~/@-]+\.(html|svg|png|pdf)\b/g)].map((m) => ({ file: m[0], ext: m[1] }));
-  return {
-    sources: [...new Set(all.filter((x) => x.ext === 'html').map((x) => x.file))],
-    exports: [...new Set(all.filter((x) => x.ext !== 'html').map((x) => x.file))],
-  };
+  const sources = new Set();
+  const exports = new Set();
+  const bare = new Set();
+  for (const m of String(report ?? '').matchAll(/(來源檔|匯出檔)[*`_\s]*[：:]([^\n]*)/g)) {
+    for (const t of m[2].matchAll(/[A-Za-z0-9_.~/@-]+\.(html|svg|png|pdf)\b/g)) {
+      const file = t[0];
+      if (!file.includes('/')) {
+        bare.add(file);
+        continue;
+      }
+      const wantSource = m[1] === '來源檔';
+      if (wantSource && t[1] === 'html') sources.add(file);
+      else if (!wantSource && t[1] !== 'html') exports.add(file);
+    }
+  }
+  return { sources: [...sources], exports: [...exports], bare: [...bare] };
 }
 
 /** 品牌設定檔 Semantic roles 表格 light 欄的色碼。 */
@@ -283,10 +312,11 @@ export function brandColors(profileText) {
  */
 function checkDiagram({ report, toolRuns, root, fileExists, readFile }) {
   const missing = [];
-  const { sources, exports: outs } = extractDiagramPaths(report);
+  const { sources, exports: outs, bare } = extractDiagramPaths(report);
   const resolve = (f) => (path.isAbsolute(expandHome(f)) ? expandHome(f) : path.join(root, f));
   if (sources.length === 0) missing.push('報告沒有寫出圖的來源檔位置（.html，寫成「來源檔：路徑」）');
   if (outs.length === 0) missing.push('報告沒有寫出圖的匯出檔位置（.svg 或 .png，寫成「匯出檔：路徑」）');
+  for (const f of bare) missing.push(`${f} 只有檔名。「來源檔：」與「匯出檔：」之後必須寫成相對於 repo 的路徑（例如 docs/manual/assets/diagrams/${f}）`);
   for (const f of [...sources, ...outs]) {
     if (!fileExists(resolve(f))) missing.push(`${f} 不存在（報告寫了這個位置）`);
   }
@@ -324,7 +354,7 @@ async function mustFetch(fn, repo, n, what) {
  * 檢查一份報告對應的產出物與必要的巢狀 skill。讀不到 GitHub 資料時丟出 Error。
  * @returns {Promise<{ ok: boolean, missing: string[] }>}
  */
-export async function checkCompletion({ skill, report, source = null, repo = DEFAULT_REPO, fetchIssue, fetchPr, fetchPrState, fetchComments, loaded = [], toolRuns = [], loadTimes = {}, skills = [], root = process.cwd(), fileExists = fs.existsSync, readFile = (f) => fs.readFileSync(f, 'utf8') }) {
+export async function checkCompletion({ basisRequired = false, skill, report, source = null, repo = DEFAULT_REPO, fetchIssue, fetchPr, fetchPrState, fetchComments, loaded = [], toolRuns = [], loadTimes = {}, skills = [], root = process.cwd(), fileExists = fs.existsSync, readFile = (f) => fs.readFileSync(f, 'utf8') }) {
   const entry = CHECKLISTS[skill];
   if (!entry) return { ok: true, missing: [] };
   if (entry.kind === 'diagram') {
@@ -344,8 +374,8 @@ export async function checkCompletion({ skill, report, source = null, repo = DEF
   if (entry.kind === 'issues' || entry.kind === 'wayfinder') {
     if (numbers.length === 0) return { ok: false, missing: noNumber };
     for (const n of numbers) issues.push(await mustFetch(fetchIssue, repo, n, 'issue'));
-    if (skill === 'to-spec') missing = issues.flatMap(checkSpecIssue);
-    else if (skill === 'to-tickets') missing = checkTicketIssues(issues, source);
+    if (skill === 'to-spec') missing = [...issues.flatMap(checkSpecIssue), ...(basisRequired ? issues.flatMap(checkBasisLine) : [])];
+    else if (skill === 'to-tickets') missing = [...checkTicketIssues(issues, source), ...(basisRequired ? ticketsOf(issues, source).flatMap(checkBasisLine) : [])];
     else missing = checkWayfinderIssues(issues);
   } else if (entry.kind === 'pr') {
     if (numbers.length === 0) return { ok: false, missing: noNumber };
@@ -355,11 +385,26 @@ export async function checkCompletion({ skill, report, source = null, repo = DEF
     const targets = [...new Set([...numbers, ...(source != null ? [Number(source)] : [])])];
     if (targets.length === 0) return { ok: false, missing: noNumber };
     let found = false;
+    let noNewError = false;
     for (const n of targets) {
       const comments = await mustFetch(fetchComments, repo, n, '留言所在的 issue');
       if (comments.some((c) => RETRO_RE.test(c))) found = true;
+      if (comments.some((c) => RETRO_RE.test(c) && NO_NEW_ERROR.test(c))) noNewError = true;
     }
     if (!found) missing.push(`票 ${targets.map((n) => `#${n}`).join('、')} 沒有留言寫出改善類別（${RETRO_CATEGORIES.join('、')} 其中至少一項）`);
+    // retro 的出錯紀錄（#686，S2-09）：出錯紀錄必須有一筆指到這張票的回顧留言。完成檢查拿到的留言只有內文，沒有編號，所以比對票號。
+    // 回顧留言有一行「出錯紀錄：沒有新增」時，不要求出錯紀錄有一筆指到它。
+    if (skill === 'retro' && !noNewError) {
+      let entries = null;
+      try {
+        entries = parseErrorLog(readFile(path.join(root, ERROR_LOG))).rows.map(entryOf);
+      } catch {
+        missing.push(`出錯紀錄 ${ERROR_LOG} 讀不到`);
+      }
+      if (entries && !targets.some((n) => entries.some((e) => pointsTo(e, { issue: n })))) {
+        missing.push(`出錯紀錄 ${ERROR_LOG} 沒有一筆的「來源的回顧留言」指到票 ${targets.map((n) => `#${n}`).join('、')} 的回顧留言（來源欄寫 \`#<票號> 留言 <留言編號>\`）`);
+      }
+    }
   }
 
   const required = typeof entry.requires === 'function' ? entry.requires(issues) : entry.requires;
@@ -367,17 +412,16 @@ export async function checkCompletion({ skill, report, source = null, repo = DEF
   return { ok: missing.length === 0, missing };
 }
 
+// 完成檢查跑在 SubagentHandback 的 hook（逾時 30 秒），要讀整張票與全部留言，所以逾時給 15 秒。
+const GH_TIMEOUT_MS = 15000;
+
 const QUERY = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issue(number:$n){
 number body state labels(first:50){nodes{name}} parent{number} blockedBy(first:50){nodes{number}} blocking(first:50){nodes{number}}}}}`;
 
 /** 正式用的讀 issue 函式，透過 gh CLI。失敗或逾時時回傳 null。 */
 export function fetchIssueWithGh(repo, number) {
   const [owner, name] = repo.split('/');
-  const r = spawnSync(
-    'gh',
-    ['api', 'graphql', '-H', 'GraphQL-Features: sub_issues', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${number}`],
-    { encoding: 'utf8', timeout: 15000 },
-  );
+  const r = runGh(['api', 'graphql', '-H', 'GraphQL-Features: sub_issues', '-f', `query=${QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${number}`], { timeoutMs: GH_TIMEOUT_MS });
   if (r.error || r.status !== 0) return null;
   try {
     const i = JSON.parse(r.stdout).data.repository.issue;
@@ -398,7 +442,7 @@ export function fetchIssueWithGh(repo, number) {
 
 /** 正式用的讀 PR 函式。失敗或逾時時回傳 null。 */
 export function fetchPrWithGh(repo, number) {
-  const r = spawnSync('gh', ['pr', 'view', String(number), '-R', repo, '--json', 'number,body'], { encoding: 'utf8', timeout: 15000 });
+  const r = runGh(['pr', 'view', String(number), '-R', repo, '--json', 'number,body'], { timeoutMs: GH_TIMEOUT_MS });
   if (r.error || r.status !== 0) return null;
   try {
     const p = JSON.parse(r.stdout);
@@ -413,7 +457,7 @@ export function fetchPrWithGh(repo, number) {
  * 只有 GitHub 回 404 才算 missing。gh 不在 PATH、沒有網路、逾時、其他錯誤一律是 error。
  */
 export function fetchPrStateWithGh(repo, number) {
-  const r = spawnSync('gh', ['api', `repos/${repo}/issues/${number}`], { encoding: 'utf8', timeout: 15000 });
+  const r = runGh(['api', `repos/${repo}/issues/${number}`], { timeoutMs: GH_TIMEOUT_MS });
   if (r.error) return 'error';
   if (r.status !== 0) return /HTTP 404|Not Found/i.test(`${r.stderr ?? ''}${r.stdout ?? ''}`) ? 'missing' : 'error';
   try {
@@ -425,7 +469,7 @@ export function fetchPrStateWithGh(repo, number) {
 
 /** 正式用的讀留言函式（issue 與 PR 通用）。失敗或逾時時回傳 null。 */
 export function fetchCommentsWithGh(repo, number) {
-  const r = spawnSync('gh', ['api', '--paginate', '--slurp', `repos/${repo}/issues/${number}/comments`], { encoding: 'utf8', timeout: 15000 });
+  const r = runGh(['api', '--paginate', '--slurp', `repos/${repo}/issues/${number}/comments`], { timeoutMs: GH_TIMEOUT_MS });
   if (r.error || r.status !== 0) return null;
   try {
     return JSON.parse(r.stdout).flat().map((c) => c.body ?? '');

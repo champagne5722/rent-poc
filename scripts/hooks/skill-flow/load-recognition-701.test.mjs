@@ -68,10 +68,10 @@ test('位置檢查：沒有包裝檔分支。對照表項目多了 wrapperMd 也
 test('載入紀錄：用 Skill 工具載入（名稱可帶外掛前綴）算載入，讀原檔也算，讀專案內同名檔不算', () => {
   for (const name of WRAPPED) {
     for (const skill of [name, `mattpocock-skills:${name}`]) {
-      assert.deepEqual(extractLoad({ tool_name: 'Skill', tool_input: { skill } }, map), { skill: name, via: 'skill-tool', path: null }, skill);
+      assert.deepEqual(extractLoad({ tool_name: 'Skill', tool_input: { skill } }, map), { skill: name, via: 'skill-tool', path: null, full: true }, skill);
     }
     const original = plant(tmp('home'), name, '1.3.1');
-    assert.deepEqual(extractLoad({ tool_name: 'Read', tool_input: { file_path: original } }, map, { home: original.split('/.claude/')[0] }), { skill: name, via: 'read', path: original });
+    assert.deepEqual(extractLoad({ tool_name: 'Read', tool_input: { file_path: original } }, map, { home: original.split('/.claude/')[0] }), { skill: name, via: 'read', path: original, full: true });
     // 讀包裝檔不再算載入，即使對照表還留著 wrapperMd。
     const former = path.join(repoRoot, '.claude/skills', name, 'SKILL.md');
     const withField = { ...map, skills: map.skills.map((e) => (e.name === name ? { ...e, wrapperMd: `.claude/skills/${name}/SKILL.md` } : e)) };

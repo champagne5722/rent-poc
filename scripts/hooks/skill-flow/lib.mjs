@@ -210,6 +210,21 @@ export function decideDispatch(event, map, { home = os.homedir() } = {}) {
 }
 
 /**
+ * 這次 Read 是不是從頭讀到尾（#670）。
+ * 帶 limit、或 offset 大於 1 的讀取不算。工具回報的行數少於總行數也不算（檔案太長被截斷）。
+ */
+export function isFullRead(event) {
+  const input = event?.tool_input ?? {};
+  const offset = input.offset;
+  if (input.limit !== undefined && input.limit !== null) return false;
+  if (offset !== undefined && offset !== null && Number(offset) > 1) return false;
+  const file = event?.tool_response?.file;
+  if (file && Number.isFinite(file.totalLines) && Number.isFinite(file.numLines) && file.numLines < file.totalLines) return false;
+  if (file && Number.isFinite(file.startLine) && file.startLine > 1) return false;
+  return true;
+}
+
+/**
  * 從 PostToolUse 事件取出「載入 skill」的紀錄。不是載入事件時回傳 null。
  * 讀取 SKILL.md（Read 工具）或用 Skill 工具載入，都算。
  */
@@ -219,14 +234,30 @@ export function extractLoad(event, map, { home = os.homedir() } = {}) {
   const input = event?.tool_input ?? {};
   for (const entry of map.skills) {
     if (tool === 'Read' && matchesSkillMd(input.file_path, entry, home)) {
-      return { skill: entry.name, via: 'read', path: input.file_path };
+      return { skill: entry.name, via: 'read', path: input.file_path, full: isFullRead(event) };
     }
     if (tool === 'Skill' && typeof input.skill === 'string') {
       const name = input.skill.includes(':') ? input.skill.split(':').pop() : input.skill;
-      if (name === entry.name) return { skill: entry.name, via: 'skill-tool', path: null };
+      if (name === entry.name) return { skill: entry.name, via: 'skill-tool', path: null, full: true };
     }
   }
   return null;
+}
+
+/**
+ * 使用者用斜線指令啟動的 skill（#660）。提示以 /名稱 開頭，或是指令包裝的 <command-name>/名稱</command-name>。
+ * 名稱得帶外掛前綴（plugin:skill）。回傳 { skill, via: 'slash-command', path: null }，對照表沒有該名稱時回傳 null。
+ * 呼叫端必須先確認事件是使用者親自送出的提示，這裡只看文字。
+ * 限制：hook 的 prompt 欄位實際收到原始斜線文字還是指令包裝，沒有查證，兩種寫法都認。
+ */
+export function extractSlashLoad(prompt, map) {
+  if (!map || typeof prompt !== 'string') return null;
+  const stripped = prompt.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
+  const m = stripped.match(/^\s*\/([\w:.-]+)(?=\s|$)/) || stripped.match(/^\s*<command-message>[^<]*<\/command-message>\s*<command-name>\/([\w:.-]+)<\/command-name>/);
+  if (!m) return null;
+  const name = m[1].split(':').pop();
+  const entry = map.skills.find((e) => e.name === name);
+  return entry ? { skill: entry.name, via: 'slash-command', path: null, full: true } : null;
 }
 
 /**

@@ -19,6 +19,7 @@ import {
   resolveSkillMd,
 } from './lib.mjs';
 import os from 'node:os';
+import { compareProgress } from './progress-sheet.mjs';
 import { isController, readCard } from './first-step-card.mjs';
 import { flagSkillNames, reapply } from './reapply-flags.mjs';
 
@@ -122,6 +123,28 @@ export function buildWarning(missing = [], flagged = []) {
   return out.join('\n');
 }
 
+const PROGRESS_WARNING = {
+  'no-write': '這台電腦還沒有寫入進度表的紀錄，程式不知道進度表是不是最新。',
+  stale: '最近一次寫入進度表的內容，和票現在算出的不同（進度表過期）。',
+};
+
+/** 對話開始時比對一次專案進度（#677，S2-01）。對得上、查不到 GitHub 或出錯時回傳 null，出錯與查不到只記錄。 */
+export async function progressWarning(env, event, deps = {}) {
+  try {
+    const r = await compareProgress({ logDir: defaultLogDir(env), cwd: defaultRoot(env), ...deps });
+    appendRecord(decisionLogPath(defaultLogDir(env), event?.session_id), { ...baseRecord('progress-check', event), state: r.state });
+    if (!PROGRESS_WARNING[r.state]) return null;
+    return [
+      '[skill-flow 警告] 專案進度和票對不上。',
+      `${PROGRESS_WARNING[r.state]}主控必須在第一則回覆轉述給使用者。`,
+      '補法：執行 `node scripts/hooks/skill-flow/progress-sheet.mjs`，把輸出的 payload（只改 base）用 Claude Docs 連接器的 update 寫進「rent-poc 專案管理」。說明在 docs/agents/pm-dashboard.md。',
+    ].join('\n');
+  } catch (e) {
+    logError(env, 'session-start-check', event, e);
+    return null;
+  }
+}
+
 export async function main(env = process.env, write = (s) => process.stdout.write(s)) {
   let event = null;
   try {
@@ -157,6 +180,11 @@ export async function main(env = process.env, write = (s) => process.stdout.writ
         });
       }
       if (missing.length > 0 || flagged.length > 0) parts.push(buildWarning(missing, flagged));
+    }
+    // 專案進度比對（#677，S2-01）：進度表和票對不上時，警告主控。對照表有登記 S2-01 才查。
+    if (map?.checks?.['S2-01'] && env.SKILL_FLOW_NO_PROGRESS !== '1') {
+      const w = await progressWarning(env, event);
+      if (w) parts.push(w);
     }
     // 流程第一步卡（#573）：只給主控。卡的來源是說明文件，讀不到時只記錄。
     if (isController(defaultLogDir(env), event)) {
