@@ -189,14 +189,14 @@ const agent = (prompt, extra = {}) => ({ session_id: SID, hook_event_name: 'Post
 const bash = (command) => ({ session_id: SID, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, cwd: '/repo' });
 
 test('活動偵測：派工單含 diagram-design 與票號，記一筆 diagram-dispatch，含票號與是否背景執行', () => {
-  assert.deepEqual(extractProofActivities(agent('skill：diagram-design:diagram-design\n票號：#609'), REAL_MAP), [{ kind: 'diagram-dispatch', issue: 609, background: false }]);
-  assert.deepEqual(extractProofActivities(agent('skill：diagram-design\n票號：#609', { run_in_background: true }), REAL_MAP), [{ kind: 'diagram-dispatch', issue: 609, background: true }]);
-  assert.deepEqual(extractProofActivities({ ...agent('skill：diagram-design\n票號：#609'), tool_name: 'Task' }, REAL_MAP), [{ kind: 'diagram-dispatch', issue: 609, background: false }]);
+  assert.deepEqual(extractProofActivities(agent('skill：diagram-design:diagram-design\n票號：#609'), REAL_MAP), [{ kind: 'diagram-dispatch', issue: 609, background: false }, { kind: 'worker-dispatch', issue: 609 }]);
+  assert.deepEqual(extractProofActivities(agent('skill：diagram-design\n票號：#609', { run_in_background: true }), REAL_MAP), [{ kind: 'diagram-dispatch', issue: 609, background: true }, { kind: 'worker-dispatch', issue: 609 }]);
+  assert.deepEqual(extractProofActivities({ ...agent('skill：diagram-design\n票號：#609'), tool_name: 'Task' }, REAL_MAP), [{ kind: 'diagram-dispatch', issue: 609, background: false }, { kind: 'worker-dispatch', issue: 609 }]);
 });
 
-test('活動偵測：沒有票號、不是 diagram-design 的派工單不記', () => {
-  assert.deepEqual(extractProofActivities(agent('skill：diagram-design\n完成條件：畫圖'), REAL_MAP), []);
-  assert.deepEqual(extractProofActivities(agent('skill：tdd\n票號：#609'), REAL_MAP), []);
+test('活動偵測：沒有票號、不是 diagram-design 的派工單不記 diagram-dispatch，只記 worker-dispatch（#720）', () => {
+  assert.deepEqual(extractProofActivities(agent('skill：diagram-design\n完成條件：畫圖'), REAL_MAP), [{ kind: 'worker-dispatch' }]);
+  assert.deepEqual(extractProofActivities(agent('skill：tdd\n票號：#609'), REAL_MAP), [{ kind: 'worker-dispatch', issue: 609 }]);
 });
 
 test('活動偵測：定案留言記下票號', () => {

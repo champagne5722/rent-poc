@@ -16,7 +16,7 @@ import { createErrorLogCheck } from './error-log-checks.mjs';
 import { demoRow } from './demo-checks.mjs';
 import { findOperations } from './command-ops.mjs';
 import { capMessage } from './lib.mjs';
-import { hasTrigger, judgeProgress } from './progress-checks.mjs';
+import { judgeProgress } from './progress-checks.mjs';
 
 export const PROOF_REGISTRY = 'docs/agents/proof-registry.md';
 const NOT_READY = '尚未';
@@ -68,11 +68,11 @@ export const PROGRESS_TRIGGERS = {
 const READS = { stop: '結束回合', close: '關票' };
 
 // 專案進度（#677，S2-01）：條件是「最近一次寫入試算表的摘要值等於指令現在算出的摘要值」，判斷在 progress-checks.mjs。
-// 這個回合有五種觸發之一（開票、關票、定案留言、合併 PR、工人回報完成）才查。
+// 這個回合有產品相關的觸發（開票、關票、定案留言、合併 PR、工人回報完成之中，改到產品的）才查（#720）。
 // S2-01 還是 log-only 時，這一列不擋（S2-01 自己記錄）；S2-01 改成 block 之後，由這一列擋下。「呼叫過寫試算表的工具」不是這個條件。
 async function progressRow(ctx) {
   if (ctx.map?.checks?.['S2-01']?.status !== 'block') return null;
-  const v = await judgeProgress({ triggered: hasTrigger(ctx.records()), deps: { ...ctx.progressDeps, logDir: ctx.logDir, cwd: ctx.cwd }, head: `${READS[ctx.phase]}被擋下（S1-06，` });
+  const v = await judgeProgress({ records: ctx.records(), deps: { ...ctx.progressDeps, logDir: ctx.logDir, cwd: ctx.cwd }, head: `${READS[ctx.phase]}被擋下（S1-06，` });
   return v.violation ? { reason: v.reason, message: v.message.replace(/專案進度被擋下：/, '專案進度）：') } : null;
 }
 
