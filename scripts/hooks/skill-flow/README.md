@@ -551,7 +551,7 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 
 對照表的 `outputTools.tools` 是「輸出工具」表：哪些工具把東西交給使用者，各自套用哪一條規則。每一列有 `kind`（種類）、`match`（工具名稱的正規表示式）與 `rule`（規則）。
 
-- 目前的種類：送檔（`SendUserFile`）、發佈頁面（`mcp__claude-artifacts__publish_version`、`publish_files`、`edit_version`）、對話內的示意（`mcp__visualize__show_widget`）。三種都套用 `record`（放行並記錄）。
+- 目前的種類：送檔（`SendUserFile`）、發佈頁面（內建的 `Artifact`、`mcp__claude-artifacts__publish_version`、`publish_files`、`edit_version`）、對話內的示意（`mcp__visualize__show_widget`）。三種都套用 `record`（放行並記錄）。
 - 表上沒有的工具只記錄，原因代號是 `not-in-table`。
 - `tool-gate.mjs` 在 `.claude/settings.json` 的 PreToolUse 不設 matcher。依 Claude Code 文件，省略 matcher 或寫 `*` 會在每次工具呼叫時觸發，MCP 工具（`mcp__<server>__<tool>`）也是一般的工具事件。測試 `tool-gate-664.test.mjs` 照這個比對規則執行設定檔裡的 hook，涵蓋 MCP 工具與送檔。
 - 之後某一種工具出錯時，照出錯之後的步驟在表上加一條規則：先在出錯紀錄寫下這一類，再在 `outputTools.tools` 加一列（`kind`、`match`、`rule`），並在 `tool-gate-664.test.mjs` 先寫會失敗的案例。新規則需要擋下時，另登記成新的檢查編號，照「新檢查的共用做法」接上，狀態先是 `log-only`。

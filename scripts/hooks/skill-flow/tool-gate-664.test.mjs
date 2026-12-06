@@ -61,7 +61,7 @@ test('送檔：放行並留一筆紀錄', () => {
 });
 
 test('發佈頁面與對話內的示意：留紀錄，並標出「輸出工具」表的規則', () => {
-  for (const tool of ['mcp__claude-artifacts__publish_version', 'mcp__visualize__show_widget']) {
+  for (const tool of ['mcp__claude-artifacts__publish_version', 'Artifact', 'mcp__visualize__show_widget']) {
     const r = fire(ev(tool));
     assert.equal(r.tools.length, 1, tool);
     assert.equal(r.tools[0].reason, 'output-tool-record', tool);
