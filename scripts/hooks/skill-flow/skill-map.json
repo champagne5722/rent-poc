@@ -1,6 +1,23 @@
 {
   "enforce": true,
   "issueCreateOwners": ["to-spec", "to-tickets", "wayfinder"],
+  "flagSkills": [
+    "ask-matt",
+    "grill-with-docs",
+    "wayfinder",
+    "to-spec",
+    "to-tickets",
+    "implement",
+    "implement-spec",
+    "retro",
+    "triage",
+    "improve-codebase-architecture",
+    "to-questionnaire",
+    "handoff",
+    "wait-what",
+    "grill-me",
+    "teach"
+  ],
   "skills": [
     {
       "name": "wayfinder",
