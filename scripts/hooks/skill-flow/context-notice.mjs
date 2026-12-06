@@ -1,4 +1,4 @@
-// R-06（#676，規格 #658）：對話的 context 超過 15 萬 token 時，在階段的邊界提示主控開新對話。
+// R-06（#676，規格 #658）：對話的 context 超過 30 萬 token 時，在階段的邊界提示主控開新對話。
 // 這是提示，不是檢查。它不擋下任何操作，所以沒有「擋下」的狀態，也沒有試跑。
 // context 總量取自對話紀錄檔（事件的 transcript_path）：最後一筆主對話 assistant 項目的 usage，
 // input_tokens、cache_creation_input_tokens、cache_read_input_tokens 三項相加。
@@ -8,7 +8,7 @@ import { runCheck } from './check-lib.mjs';
 import { commentBodyHead, detectCheckpoint } from './checkpoint-lib.mjs';
 import { findOperationsOrWhole } from './command-ops.mjs';
 
-export const CONTEXT_LIMIT = 150000;
+export const CONTEXT_LIMIT = 300000;
 const CHECK_ID = 'R-06';
 const TAIL_BYTES = 2 * 1024 * 1024;
 const FINAL_MARKER = '【定案】';

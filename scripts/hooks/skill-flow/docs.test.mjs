@@ -94,8 +94,8 @@ test('流程的說明：模型的分工表與規格實作分開對話，附原�
   }
   assert.ok(wf.includes('規格與拆票在同一個對話'));
   assert.ok(!wf.includes('實作另開一個新對話，由使用者下指令啟動'), '#698 第 11 條取代 #652 的規則二');
-  assert.ok(wf.includes('如果 context 還沒接近 15 萬 token，主控在同一個對話接著用 `implement-spec` 派工人實作'));
-  assert.ok(wf.includes('如果 context 接近 15 萬 token，主控在階段的邊界停下，並寫出一行指令'));
+  assert.ok(wf.includes('如果 context 還沒接近 30 萬 token，主控在同一個對話接著用 `implement-spec` 派工人實作'));
+  assert.ok(wf.includes('如果 context 接近 30 萬 token，主控在階段的邊界停下，並寫出一行指令'));
   assert.ok(wf.includes('Fable 留給最複雜只有他可以處理的工作'));
   assert.ok(wf.includes('我在開新對話來實作'));
   assert.equal(wf.split('依據是 #652').length - 1, 2);
