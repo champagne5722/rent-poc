@@ -1,0 +1,94 @@
+// 檢查的共用基礎（#662，規格 #658「每道檢查共用的規則」）。
+// 每道新檢查只寫「判斷函式」，狀態、出錯放行、逾時、判斷紀錄與統計都由 runCheck 處理。
+// 不依賴 Claude Code：輸入事件、對照表與判斷函式，輸出決策並寫一筆判斷紀錄。
+import { readLoads } from './artifact-gate-lib.mjs';
+import { appendRecord, baseRecord, capMessage, decisionLogPath, defaultLogDir, isEnforced, logError } from './lib.mjs';
+
+/** 檢查的兩種狀態。對照表 `checks.<編號>.status` 沒寫時是 log-only。 */
+export const STATUS = { LOG_ONLY: 'log-only', BLOCK: 'block' };
+export const DEFAULT_TIMEOUT_MS = 5000;
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+const REASON_RE = /^[a-z0-9][a-z0-9-]*$/;
+
+/** 判斷函式查不到 GitHub 時丟這個錯。runCheck 放行並留 github-unavailable。 */
+export class GithubUnavailable extends Error {
+  constructor(message = '查不到 GitHub') {
+    super(message);
+    this.name = 'GithubUnavailable';
+  }
+}
+
+/** 紀錄裡的 type 欄位。統計指令依 type 分組，所以每道檢查在統計裡各有一列。 */
+export const checkType = (id) => `check:${id}`;
+
+/** 某道檢查的狀態。對照表沒登記、狀態不是 block 時一律是 log-only。 */
+export function checkStatus(map, id) {
+  return map?.checks?.[id]?.status === STATUS.BLOCK ? STATUS.BLOCK : STATUS.LOG_ONLY;
+}
+
+/**
+ * 跑一道檢查。
+ * check.id：檢查的編號（例如 R-01）。
+ * check.evaluate(event, ctx)：回傳 { violation: boolean, reason, message? }，可以是 async。
+ *   reason 是原因代號（小寫英數與 -）。違規時 message 寫出缺哪一項與怎麼補。
+ *   ctx：{ hasLoaded(skill), loadUnreadable(), logDir, env, map }。hasLoaded 只看發出者自己的載入紀錄，子代理借不到主控的。
+ * 回傳 { action, reason, status, message? }。
+ *   allow：沒有違規。
+ *   block：違規，狀態是 block，而且總開關 enforce 是 true。
+ *   warn：違規，但狀態是 log-only 或 enforce 不是 true。只記錄。
+ *   note：檢查自己出錯、逾時、查不到 GitHub。一律放行。
+ * 每次呼叫留一筆判斷紀錄，欄位：type（check:<編號>）、check、status、reason、action，加 baseRecord 的欄位。
+ * 紀錄不含提示、回覆與留言內容。寫不進紀錄時照樣回傳決策，不丟錯。
+ */
+export async function runCheck(check, event, map, { env = process.env, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  const id = check?.id;
+  const status = checkStatus(map, id);
+  let result;
+  try {
+    if (typeof id !== 'string' || !ID_RE.test(id)) throw new Error('檢查的編號格式錯誤');
+    const logDir = defaultLogDir(env);
+    const loads = readLoads(logDir, event);
+    const ctx = {
+      hasLoaded: (skill) => loads.records.some((r) => r.skill === skill),
+      loadUnreadable: () => loads.unreadable,
+      logDir,
+      env,
+      map,
+    };
+    const verdict = await withTimeout(Promise.resolve().then(() => check.evaluate(event, ctx)), timeoutMs);
+    const reason = typeof verdict?.reason === 'string' && REASON_RE.test(verdict.reason) ? verdict.reason : 'no-reason';
+    if (!verdict?.violation) result = { action: 'allow', reason, status };
+    else {
+      const level = status === STATUS.BLOCK && isEnforced(map) ? 'block' : 'warn';
+      result = { action: level, reason, status, message: capMessage([String(verdict.message ?? `${id} 檢查沒有通過。`)]) };
+    }
+  } catch (e) {
+    const reason = e instanceof GithubUnavailable ? 'github-unavailable' : e?.timeout ? 'check-timeout' : 'check-error';
+    result = { action: 'note', reason, status };
+    logError(env, `check:${id}`, event, e);
+  }
+  writeDecision(env, id, event, result);
+  return result;
+}
+
+function writeDecision(env, id, event, result) {
+  try {
+    appendRecord(decisionLogPath(defaultLogDir(env), event?.session_id), {
+      ...baseRecord(checkType(String(id)), event),
+      check: String(id),
+      status: result.status,
+      reason: result.reason,
+      action: result.action,
+    });
+  } catch {
+    // 無處可記，放行
+  }
+}
+
+function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error(`檢查逾時（${ms} ms）`), { timeout: true })), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
