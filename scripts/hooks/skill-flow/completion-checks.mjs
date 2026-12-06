@@ -256,13 +256,28 @@ function checkRequired(required, loaded) {
 
 const expandHome = (p) => (p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p);
 
-/** 從報告取出圖的來源檔（.html）與匯出檔（.svg、.png、.pdf）的路徑。 */
+/**
+ * 從報告取出圖的來源檔（.html）與匯出檔（.svg、.png、.pdf）的路徑（#659）。
+ * 只讀「來源檔：」與「匯出檔：」同一行之後的路徑。報告其他位置的檔名不算。
+ * 欄位標籤可帶粗體或反引號。只寫檔名（沒有 / 或 ~）的路徑放進 bare，不算來源檔或匯出檔。
+ */
 export function extractDiagramPaths(report) {
-  const all = [...String(report ?? '').matchAll(/[A-Za-z0-9_.~/@-]+\.(html|svg|png|pdf)\b/g)].map((m) => ({ file: m[0], ext: m[1] }));
-  return {
-    sources: [...new Set(all.filter((x) => x.ext === 'html').map((x) => x.file))],
-    exports: [...new Set(all.filter((x) => x.ext !== 'html').map((x) => x.file))],
-  };
+  const sources = new Set();
+  const exports = new Set();
+  const bare = new Set();
+  for (const m of String(report ?? '').matchAll(/(來源檔|匯出檔)[*`_\s]*[：:]([^\n]*)/g)) {
+    for (const t of m[2].matchAll(/[A-Za-z0-9_.~/@-]+\.(html|svg|png|pdf)\b/g)) {
+      const file = t[0];
+      if (!file.includes('/')) {
+        bare.add(file);
+        continue;
+      }
+      const wantSource = m[1] === '來源檔';
+      if (wantSource && t[1] === 'html') sources.add(file);
+      else if (!wantSource && t[1] !== 'html') exports.add(file);
+    }
+  }
+  return { sources: [...sources], exports: [...exports], bare: [...bare] };
 }
 
 /** 品牌設定檔 Semantic roles 表格 light 欄的色碼。 */
@@ -283,10 +298,11 @@ export function brandColors(profileText) {
  */
 function checkDiagram({ report, toolRuns, root, fileExists, readFile }) {
   const missing = [];
-  const { sources, exports: outs } = extractDiagramPaths(report);
+  const { sources, exports: outs, bare } = extractDiagramPaths(report);
   const resolve = (f) => (path.isAbsolute(expandHome(f)) ? expandHome(f) : path.join(root, f));
   if (sources.length === 0) missing.push('報告沒有寫出圖的來源檔位置（.html，寫成「來源檔：路徑」）');
   if (outs.length === 0) missing.push('報告沒有寫出圖的匯出檔位置（.svg 或 .png，寫成「匯出檔：路徑」）');
+  for (const f of bare) missing.push(`${f} 只有檔名。「來源檔：」與「匯出檔：」之後必須寫成相對於 repo 的路徑（例如 docs/manual/assets/diagrams/${f}）`);
   for (const f of [...sources, ...outs]) {
     if (!fileExists(resolve(f))) missing.push(`${f} 不存在（報告寫了這個位置）`);
   }
