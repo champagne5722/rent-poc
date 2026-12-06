@@ -18,9 +18,10 @@ import { runCheck } from './check-lib.mjs';
 import { contextNotice } from './context-notice.mjs';
 import { runFinalCommentChecks } from './final-comment-checks.mjs';
 import { createAuditCheck } from './decision-audit-checks.mjs';
+import { findOperationsOrWhole } from './command-ops.mjs';
 import r01Check, { isCommentCommand } from './matt-files.mjs';
 import { runMergeChecks } from './merge-check.mjs';
-import pushDevCheck from './push-dev-checks.mjs';
+import pushDevCheck, { classifyPush } from './push-dev-checks.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 import { appendRecord, baseRecord, decisionLogPath, defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
 
@@ -33,6 +34,14 @@ function warn(message) {
     // 無處可寫，放行
   }
 }
+
+const GH_ISSUE_WRITE = /\bgh\b[\s\S]*\bissue\s+(?:comment|create)\b/;
+
+/** 指令是 Bash，而且有一個陳述符合 classify。heredoc 內文與引號內的字不算。 */
+const hasOperation = (event, classify) => {
+  const command = event.tool_name === 'Bash' ? event.tool_input?.command : null;
+  return typeof command === 'string' && findOperationsOrWhole(command, classify, { cwd: event.cwd || process.cwd() }).length > 0;
+};
 
 export async function main(env = process.env) {
   let event = null;
@@ -100,7 +109,7 @@ export async function main(env = process.env) {
       }
     }
     // S2-04（#680）：直接推送到 dev 必須擋下，成果只能從合併 PR 併入。指令沒有 git push 時不跑，不留紀錄。
-    if (!blockedResult && event.tool_name === 'Bash' && /\bgit\b[\s\S]*\bpush\b/.test(String(event.tool_input?.command ?? ''))) {
+    if (!blockedResult && hasOperation(event, classifyPush)) {
       const s204 = await runCheck(pushDevCheck, event, map, { env });
       if (s204.action === 'block') {
         blockMessage = s204.message;
@@ -108,7 +117,7 @@ export async function main(env = process.env) {
       }
     }
     // S2-06（#682）：改到決策紀錄的 PR，合併前必須有擴散清單。不是合併的指令不跑，不留紀錄。
-    if (!blockedResult && event.tool_name === 'Bash' && detectCheckpoint(String(event.tool_input?.command ?? '')) === 'merge') {
+    if (!blockedResult && hasOperation(event, (t) => (detectCheckpoint(t) === 'merge' ? 'merge' : null))) {
       const s206 = await runCheck(spreadCheck, event, map, { env });
       if (s206.action === 'block') {
         blockMessage = s206.message;
@@ -116,7 +125,7 @@ export async function main(env = process.env) {
       }
     }
     // S2-07（#685）：決定查核留言的格式、「畫」的定案留言、建規格的子票，必須有不過期的查核報告。只在 gh 的留言與建票指令跑。
-    if (!blockedResult && event.tool_name === 'Bash' && /\bgh\b[\s\S]*\bissue\s+(?:comment|create)\b/.test(String(event.tool_input?.command ?? ''))) {
+    if (!blockedResult && hasOperation(event, (t) => (GH_ISSUE_WRITE.test(t) ? 'issue-write' : null))) {
       const s207 = await runCheck(createAuditCheck(), event, map, { env });
       if (s207.action === 'block') {
         blockMessage = s207.message;

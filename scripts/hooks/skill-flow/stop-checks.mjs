@@ -26,25 +26,24 @@ function auditRowInEffect(event, deps) {
   }
 }
 
+/**
+ * 包一道檢查：對照表登記它是 block，而且 S1-06 有對應的列擋下時，這裡不判斷，回報 covered-by-s1-06。
+ * 其他情況照原本的判斷（log-only 時只記錄）。covered(event, ctx) 預設永遠成立，登記表的列要看條件時才傳。
+ */
+function coveredByS106(check, covered = () => true) {
+  return {
+    id: check.id,
+    evaluate: (event, ctx) => (ctx.map?.checks?.[check.id]?.status === 'block' && covered(event, ctx) ? { violation: false, reason: 'covered-by-s1-06' } : check.evaluate(event, ctx)),
+  };
+}
+
 /** deps 只給測試注入假的 GitHub 查詢與讀檔函式。 */
 export function createStopChecks(deps = {}) {
-  // S2-01（#677）：block 時由 S1-06 的專案進度列擋下，這裡只在 log-only 時記錄
-  const s201 = createProgressCheck(deps.progress);
-  const progress = {
-    id: s201.id,
-    evaluate: (event, ctx) => (ctx.map?.checks?.['S2-01']?.status === 'block' ? { violation: false, reason: 'covered-by-s1-06' } : s201.evaluate(event, ctx)),
-  };
-  // S2-03（#679）：block 時由 S1-06 的產品 demo 列擋下，這裡只在 log-only 時記錄
-  const s203 = createDemoCheck(deps.demo);
-  const demo = {
-    id: s203.id,
-    evaluate: (event, ctx) => (ctx.map?.checks?.['S2-03']?.status === 'block' ? { violation: false, reason: 'covered-by-s1-06' } : s203.evaluate(event, ctx)),
-  };
-  // S2-07（#685）：證明登記表的「查核報告」列生效、而且 S2-07 是 block 時，由 S1-06 的那一列擋下，這裡只在其他情況判斷
-  const s207 = createAuditCheck(deps.audit);
-  const audit = {
-    id: s207.id,
-    evaluate: (event, ctx) => (ctx.map?.checks?.['S2-07']?.status === 'block' && auditRowInEffect(event, deps) ? { violation: false, reason: 'covered-by-s1-06' } : s207.evaluate(event, ctx)),
-  };
+  // S2-01（#677）：block 時由 S1-06 的專案進度列擋下
+  const progress = coveredByS106(createProgressCheck(deps.progress));
+  // S2-03（#679）：block 時由 S1-06 的產品 demo 列擋下
+  const demo = coveredByS106(createDemoCheck(deps.demo));
+  // S2-07（#685）：證明登記表的「查核報告」列生效、而且 S2-07 是 block 時，由 S1-06 的那一列擋下
+  const audit = coveredByS106(createAuditCheck(deps.audit), (event) => auditRowInEffect(event, deps));
   return [createProofChecks(deps).s106, progress, demo, createChatCommandCheck(), createQuestionChecks(deps).r05, createDiagramDraftCheck(deps), createAnswerCheck(), createErrorLogCheck(deps), createAtlasFreshCheck(deps.fresh ? { deps: deps.fresh } : {}).s202, createSpecEditCheck(deps), audit];
 }
