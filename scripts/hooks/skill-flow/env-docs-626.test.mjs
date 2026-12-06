@@ -64,15 +64,15 @@ test('環境文件：已寫在其他文件的事實只放指標', () => {
   assert.ok(diagram.includes('docs/agents/manual-diagrams.md'));
 });
 
-test('流程的說明有四件事的標題', () => {
+test('流程的說明有各件事的標題', () => {
   const hs = headings(read(FLOW));
-  for (const t of ['每一步要下的指令', '畫圖的流程', '兩個省花費的做法', '提問的用語', '舊票與舊對話紀錄的讀法']) {
+  for (const t of ['使用者得下的指令', '看不懂與釐清', '回報的規則', '畫圖的流程', '兩個省花費的做法', '提問的用語', '舊票與舊對話紀錄的讀法']) {
     assert.ok(hs.includes(t), `缺少「${t}」`);
   }
 });
 
 test('流程的說明：指令表的對話指令都放在 text 區塊', () => {
-  const table = section(read(FLOW), '每一步要下的指令');
+  const table = section(read(FLOW), '使用者得下的指令');
   // 圍欄成對出現：奇數個是開頭，偶數個是結尾
   const fences = [...table.matchAll(/^```(\w*)$/gm)].map((m) => m[1]);
   const blocks = fences.filter((_, i) => i % 2 === 0);

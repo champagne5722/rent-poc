@@ -27,8 +27,8 @@ import { findSkillFile, flagSkillNames, inspect, installedVersions } from './rea
 export const MAX_CONTEXT_CHARS = 9000;
 
 /**
- * 檢查對照表的位置。每個 skill 檢查自己的 SKILL.md，包裝 skill（wraps）再檢查它所指的原檔。
- * 回傳 { missing }。missing 的每一項是 { skill, pattern, via }，via 是 null（自己的位置）或包裝它的 skill 名稱。
+ * 檢查對照表的位置。每個 skill 檢查自己的 SKILL.md，內含其他 skill 的項目（wraps）再檢查被內含的 skill 的原檔。
+ * 回傳 { missing }。missing 的每一項是 { skill, pattern, via }，via 是 null（自己的位置）或內含它的 skill 名稱。
  */
 export function checkLocations(map, { home = os.homedir(), root = defaultRoot() } = {}) {
   const byName = new Map(map.skills.map((e) => [e.name, e]));
@@ -85,7 +85,7 @@ export function checkFlags(map, { home = os.homedir(), onError = () => {} } = {}
  * 超過字元上限時，旗標段落優先保留，各段寫出未列出的筆數。
  */
 export function buildWarning(missing = [], flagged = []) {
-  const locItems = missing.map((m) => `- ${m.skill}${m.via ? `（${m.via} 包裝的原檔）` : ''}：找不到，樣式 ${m.pattern}`);
+  const locItems = missing.map((m) => `- ${m.skill}${m.via ? `（${m.via} 內含的原檔）` : ''}：找不到，樣式 ${m.pattern}`);
   const flagItems = flagged.map((f) => `- ${f.skill}（版本 ${f.versions.join('、')}）`);
   const flagRules = [
     '重套之前，主控改讀 skill 原檔全文做事，工作不停。',

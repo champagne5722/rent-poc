@@ -23,7 +23,7 @@
 
 總開關 `enforce` 目前是 `true`（`skill-map.json` 最上方的欄位）。閘門與完成檢查會擋下不合規的操作，CI 的受保護檔案檢查會讓 PR 失敗。
 
-- #298 規劃的檢查程式都已合併進 `dev`：派工閘門、產出物閘門、檢查點閘門、完成檢查、commit 前檢查、CI 的受保護檔案檢查、驗收者、評估題比對程式、由程式交付 SKILL.md 全文、包裝 skill。`skill-flow-protected-files` 是 `dev` 的必要檢查。
+- #298 規劃的檢查程式都已合併進 `dev`：派工閘門、產出物閘門、檢查點閘門、完成檢查、commit 前檢查、CI 的受保護檔案檢查、驗收者、評估題比對程式、由程式交付 SKILL.md 全文。`skill-flow-protected-files` 是 `dev` 的必要檢查。
 - #373 打開開關前，用本機真實的判斷紀錄算過會擋下的操作。照規則做卻被擋下的一類（載入 `to-spec` 或 `wayfinder` 後建 issue）已修，之後沒有照規則做的操作被擋下。
 - 只有明確的 `true` 會擋下。欄位缺少或寫成其他值，都當作 `false`。
 - 出問題時把開關改回 `false`，見「打開與關閉」。
@@ -40,6 +40,8 @@
 - 對話開始時收到 `[skill-flow 警告]`，必須在第一則回覆轉述給使用者。
 - 每個對話從地圖與票讀起。狀態以 GitHub 為準，不讀也不寫跨對話的文件。
 - `handoff` 只在主對話執行，主控得啟動，用途限四種情況，派工指令不指名它。
+- 誰啟動哪個 skill、主控在什麼情況停下來找使用者，寫在 `docs/agents/workflow.md` 的「分工」，這裡不重複。
+- 開場內容的旗標警告列出 skill 時，重套之前改讀這些 skill 的原檔全文做事。主控不自己執行重套指令，除非使用者要求。細節在「旗標與重套指令」。
 
 工人：
 
@@ -65,7 +67,7 @@
 
 ## 詞彙
 
-規格用到十一個 `GLOSSARY.md` 沒有的詞。術語表只放產品領域的詞，所以定義寫在這裡。
+規格用到十四個 `GLOSSARY.md` 沒有的詞。術語表只放產品領域的詞，所以定義寫在這裡。
 
 | 詞 | 定義 |
 |---|---|
@@ -80,13 +82,17 @@
 | 驗收者 | 只拿到 SKILL.md 與產出物的全新子代理，用來檢查規格與拆票。輸入組裝與結果解析在 `verifier.mjs`。 |
 | 評估題 | 20 到 30 則真實需求加兩個已知失敗案例，各標註必須用的 skill，用來量測選對 skill 的比率。比對程式是 `eval-runner.mjs`，題目放在 repo 外的 `${XDG_DATA_HOME:-$HOME/.local/share}/rent-poc/skill-eval`。 |
 | 載入紀錄 | 程式在工人讀取 SKILL.md 或用 Skill 工具載入時寫下的紀錄。放在本機，每個對話一份，不納入版本控制。 |
+| 旗標 | Matt 寫在 skill 檔頭的 `disable-model-invocation: true`。設了旗標的 skill 不在主控的 skill 清單裡，主控與子代理也不能用 Skill 工具啟動它。 |
+| 需求的決定 | 產品要做什麼的決定。例如 `wayfinder` 的決策票與追問時的每一題。由使用者回答，主控不替使用者回答。 |
+| 技術的確認 | 怎麼做的確認。例如 `to-spec` 的測試接縫、`to-tickets` 的拆法與阻擋關係。由主控決定，並列在交給使用者的證明裡。 |
 
 ## 對照表的欄位
 
 `skill-map.json` 有下列頂層欄位：
 
 - `enforce`：總開關。
-- `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`、`criteria`（判準，見下一節）。`handoff` 另有 `outputLocation`（產出位置）。
+- `flagSkills`：旗標名單，15 個 skill 的名稱。開場檢查與重套指令都讀它，見「旗標與重套指令」。
+- `skills`：每一項有 `name`、`scenario`（情境）、`artifact`（負責的產出物）、`triggers`（派工指令的比對樣式）、`skillMd`（SKILL.md 位置樣式）。有些項目另有 `stage`、`runIn`、`wraps`（內含的 skill）、`criteria`（判準，見下一節）。`handoff` 另有 `outputLocation`（產出位置）。
 - `artifacts`：每種產出物與它負責的 skill（`owner`）。
 - `protectedFiles`：受保護的檔案清單與各自的負責 skill（`owner`，選填的 `alsoOwners` 是同樣可以負責的 skill，載入任一個即可）。commit 前檢查（`protected-gate.mjs`）與 CI 的受保護檔案檢查讀它。機制自己的關鍵檔案也在清單內（#391）：`AGENTS.md`（`writing-for-agents`）、CI 的 skill-flow workflow 檔與對照表（`implement` 或 `implement-spec`）。沒載入負責的 skill 就 commit 這些檔案，commit 前檢查擋下；使用者的 `[skip-flow]` 仍然放行。限制：CI 擋不住 PR 修改 workflow 檔本身，因為檢查由 workflow 檔執行；只有本機的 commit 前檢查擋得住。
 - `checkpoints`：檢查點閘門的設定（階段標記、關票、開 PR、圖）。
@@ -123,6 +129,62 @@
 - `research`：需求類別清單裡的「要查法規」不觸發。
 
 測試在 `map-criteria.test.mjs`，每個樣式都含一個原本誤中的真實句子。評估題與答案放在 repo 外的 `${XDG_DATA_HOME:-$HOME/.local/share}/rent-poc/skill-eval`，不進 repo。位置寫在 `docs/agents/environment.md`。
+
+## 旗標與重套指令
+
+依據是 #698 的【定案】留言，規格是 #699。旗標的定義見「詞彙」。
+
+### 旗標名單
+
+- 名單在對照表的 `flagSkills`，是唯一來源。名單改版時只改那一處。
+- 目前 15 個 skill：`ask-matt`、`grill-with-docs`、`wayfinder`、`to-spec`、`to-tickets`、`implement`、`implement-spec`、`retro`、`triage`、`improve-codebase-architecture`、`to-questionnaire`、`handoff`、`wait-what`、`grill-me`、`teach`。
+- `setup-matt-pocock-skills` 不在名單。它的旗標保留，由使用者手動啟動。
+- 名單外的 skill 與外掛的其他資料夾（例如 `in-progress`），重套指令不碰。
+
+### 開場檢查（#704）
+
+- 開場檢查在位置檢查之外，加一項旗標檢查。它對名單內每個 skill 的每個已安裝外掛版本讀檔頭，找出仍有旗標的檔案。
+- 有旗標時，警告放進開場內容，與位置警告同一則。警告列出 skill 名稱與外掛版本，並附上重套指令。
+- 主控必須在第一則回覆把警告轉述給使用者。
+- 重套之前，主控改讀 skill 原檔全文做事，工作不停。
+- 主控不自己執行重套指令，除非使用者要求。重套改的是 repo 以外的外掛檔案。
+- 全部乾淨時不輸出任何內容。一個外掛版本都找不到時，沿用位置警告，不另外警告旗標。
+- 內容上限是 9,000 字元。超過時截斷，並寫出未列出的筆數。出錯時結束碼仍是 0。
+
+### 重套指令（#700）
+
+```text
+npm run skill-flow:reapply-flags
+npm run skill-flow:reapply-flags -- --check
+```
+
+- 指令掃外掛快取目錄內 `mattpocock-skills` 每個已安裝的版本，找名單內每個 skill 的 `SKILL.md`。
+- 指令只刪檔頭 frontmatter 內、值為 `true` 的 `disable-model-invocation` 那一行。其餘位元組不變。
+- 檔案沒有旗標時不寫入，重複執行的結果相同。旗標的值不是 `true` 時不處理。
+- frontmatter 沒有結尾的 `---` 時，指令不修改該檔，列為錯誤。
+- `--check` 不修改任何檔案，只列出仍有旗標的檔案。
+- 結束碼：0 表示乾淨或已處理。1 表示 `--check` 發現旗標。2 表示有錯誤或不認得的參數，錯誤優先於 1。
+- 輸出逐個 skill 列出結果：已拿掉、本來就沒有、找不到。
+- 環境變數 `SKILL_FLOW_HOME` 覆寫預設的家目錄，測試用它指向暫存目錄。
+- 指令只寫外掛快取目錄，那個目錄在 repo 之外。
+- 規格 #699 合併後，主控執行一次重套指令，把輸出放進證明。這個例外只限第一次。
+
+### 使用者的驗證步驟
+
+重套之後，依序做：
+
+1. 執行 `npm run skill-flow:reapply-flags -- --check`。預期結束碼是 0。
+2. 開新對話。預期主控的 skill 清單有 `mattpocock-skills:to-tickets` 等 15 個 skill。
+3. 請主控用 Skill 工具載入 `mattpocock-skills:to-tickets`。預期載入成功，沒有 `disable-model-invocation` 的錯誤。
+
+### 改用做法 B 的條件
+
+- 做法 A 是直接修改本機的外掛檔案，加開場檢查與重套指令。目前採用做法 A。
+- 做法 B 是使用者自己的一份 Matt 外掛複本，更新由使用者決定。
+- 做法 A 的試驗不成功時，改用做法 B。試驗不成功有兩種情況。第一種，步驟 1 的結束碼是 0，但步驟 2 的 skill 清單缺少名單內的 skill。第二種，步驟 3 的載入失敗。
+- 做法 B 不在 #699 的範圍。要做時另開票。
+- 外掛更新蓋回旗標，但重套指令能拿掉時，不改用做法 B。
+- 「讀原檔全文算載入」與「程式交付全文給工人」兩個機制先保留。撐過一次外掛更新後，再決定要不要拿掉。
 
 ## 已實作的檢查程式
 
@@ -381,7 +443,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 | `grilling` 或 `grill-with-docs` 其中之一 | 步驟 1：逐題定案這張地圖的目的地 |
 | `domain-modeling` | 步驟 1：整理這張地圖用到的領域用詞 |
 
-- 標準與完成檢查表的 `wayfinder` 項目來自同一處：`completion-checks.mjs` 的 `WAYFINDER_PREREQS` 與 `MAP_LABEL`，不重複定義。完成檢查表因此也接受 `grill-with-docs` 代替 `grilling`，因為它包裝了 `grilling`。
+- 標準與完成檢查表的 `wayfinder` 項目來自同一處：`completion-checks.mjs` 的 `WAYFINDER_PREREQS` 與 `MAP_LABEL`，不重複定義。完成檢查表因此也接受 `grill-with-docs` 代替 `grilling`，因為它內含 `grilling`（對照表的 `wraps`）。
 - 缺任一項時擋下。訊息寫出缺哪一個與它在 `wayfinder` 流程裡的作用。判斷紀錄的 `reason` 是 `map-prereq-missing`。
 - 三項都載入時放行，`reason` 是 `map-prereqs-loaded`。
 - 建一般的子票（沒有 `wayfinder:map` 標籤）不受影響，仍照 `issueCreateOwners` 判斷。
@@ -440,10 +502,6 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 - 壞掉或格式不符的行略過並計數，指令不中斷，結束碼一律是 0。
 - 輸出只含閘門、原因代碼、來源、代理類型與次數。不含提示內容、`skill_line` 與個資。字串欄位只留英數字與 `_.:-`。
 - 派工閘門的放行次數只算 `skill-ok`（照規則寫了 skill）與 `none-with-reason`。#389 之前的紀錄沒有 `skill-ok`，所以舊紀錄的派工放行次數偏低。
-
-### 重套指令（#700）
-
-外掛更新可能把 skill 檔頭的 `disable-model-invocation: true` 蓋回來。要拿掉時執行 `npm run skill-flow:reapply-flags`。只檢查不修改時加 `-- --check`，有旗標的結束碼是 1。名單在對照表的 `flagSkills`。完整說明在 #705。外掛更新蓋回旗標時，開場檢查會在開場內容警告（#704）。重套之前，主控改讀 skill 原檔全文做事，工作不停。主控不自己執行重套指令，除非使用者要求。
 
 ### 流程第一步卡與提示提醒（#573）
 
