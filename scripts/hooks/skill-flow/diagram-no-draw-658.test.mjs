@@ -1,6 +1,12 @@
-// #658 的回歸測試：只改圖冊文字、沒有畫圖的工人，diagram-design 的完成檢查不得擋下它的回報。
-// 起因：2026-12-06 派工寫了 `skill：diagram-design`，工人這一輪只改圖冊的說明文字，回報被擋下，因為完成檢查沒有「沒有畫圖」的出口。
-// 縫：checkCompletion（產出物與紀錄檢查）、decide（事件進、擋或放行出）。紀錄全寫進暫存目錄。
+// #658 的回歸測試。
+// 沒有畫圖的工人，不得被 diagram-design 的完成檢查擋下回報。
+// 例如只改圖冊文字的工人。
+// 起因：2026-12-06 派工寫了 `skill：diagram-design`。
+// 工人這一輪只改圖冊的說明文字。
+// 回報被擋下，因為完成檢查沒有「沒有畫圖」的出口。
+// 接縫：checkCompletion 檢查產出物與紀錄。
+// 另一個接縫：decide 收事件，回傳擋下或放行。
+// 紀錄全寫進暫存目錄。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,9 +21,9 @@ import { appendRecord, baseRecord, loadLogPath } from './lib.mjs';
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'skill-flow-658-'));
 const readJsonl = (file) => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const ON = (() => {
-  const f = path.join(tmpDir(), 'skill-map.json');
-  fs.writeFileSync(f, JSON.stringify({ enforce: true, skills: [] }));
-  return f;
+  const mapFile = path.join(tmpDir(), 'skill-map.json');
+  fs.writeFileSync(mapFile, JSON.stringify({ enforce: true, skills: [] }));
+  return mapFile;
 })();
 
 const TEXT_ONLY = '完成。沒有畫圖：只改圖冊 README 與索引的說明文字，圖檔沒動。';

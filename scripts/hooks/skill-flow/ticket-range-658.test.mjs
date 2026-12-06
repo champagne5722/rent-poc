@@ -1,10 +1,18 @@
-// #658：to-tickets 工人的回報用範圍或多行「產出物：」時，完成檢查必須認得票號。
-// 起因：報告寫「產出物：#658」與「#659 到 #690」，完成檢查只取第一行「產出物：」，扣掉來源後沒有編號，兩次擋下。
-// 縫：extractIssueNumbers（取編號）與 checkCompletion（含 to-tickets 的產出物檢查）。讀 GitHub 的函式用假的。
+// #658：回報用範圍或多行「產出物：」時，完成檢查必須認得票號。
+// 起因：報告寫「產出物：#658」與「#659 到 #690」。
+// 完成檢查只取第一行「產出物：」。
+// 扣掉來源後沒有編號，所以擋下兩次。
+// 接縫：extractIssueNumbers 取編號。
+// 另一個接縫：checkCompletion。
+// 它含 to-tickets 的產出物檢查。
+// 讀 GitHub 的函式用假的。
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
-import { checkCompletion, extractIssueNumbers } from './completion-checks.mjs';
+import { checkCompletion, extractIssueNumbers, RANGE_CONNECTORS } from './completion-checks.mjs';
 import { MESSAGE_MAX } from './lib.mjs';
 
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
@@ -48,4 +56,21 @@ test('#658 to-tickets：產出物行寫範圍或多行時放行，只有來源�
   const none = await checkCompletion({ skill: 'to-tickets', report: '產出物：#658\n拆好了', source: 658, fetchIssue });
   assert.equal(none.ok, false);
   assert.match(none.missing[0], /只有來源票 #658/);
+});
+
+// README 寫的連接詞，必須和程式接受的完全一致。
+const here = path.dirname(fileURLToPath(import.meta.url));
+const readmeConnectors = () => {
+  const entry = fs.readFileSync(path.join(here, 'README.md'), 'utf8').split('\n').find((l) => l.startsWith('- 報告的票號寫法'));
+  const list = /連接詞只有這七個：([^，；。）]*)/.exec(entry ?? '')?.[1] ?? '';
+  // 說明文件不得有破折號，所以長橫線寫成 U+2013、U+2014。
+  return [...list.matchAll(/`([^`]+)`/g)].map((m) => m[1].replace(/^U\+([0-9A-F]{4})$/, (_, hex) => String.fromCharCode(parseInt(hex, 16))));
+};
+
+test('#658 README 寫的範圍連接詞和程式接受的完全一致', () => {
+  assert.deepEqual(readmeConnectors(), RANGE_CONNECTORS);
+});
+
+test('#658 程式接受的每個連接詞都能展開範圍', () => {
+  for (const sep of RANGE_CONNECTORS) assert.deepEqual(extractIssueNumbers(`產出物：#10${sep}#12`, 1), [10, 11, 12], sep);
 });

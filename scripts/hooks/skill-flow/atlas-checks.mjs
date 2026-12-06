@@ -45,8 +45,11 @@ const ANSWER_ONLY_LINE = /^[\s>*\-+]*這則留言只補記，不改任何決定�
 
 /**
  * 定案留言是不是「只補記答案、沒有改決定」（#658）。
- * 條件是兩行都有：一行合格的答案行（S1-08 的格式），與一行固定句「這則留言只補記，不改任何決定。」。
- * 主控寫留言時照這兩行寫，程式就認得。S2-02 算「依據的最後變更」時略過這種留言。
+ * 條件是兩行都有。
+ * 一行是合格的答案行，格式同 S1-08。
+ * 另一行是固定句「這則留言只補記，不改任何決定。」。
+ * 主控照這兩行寫，程式就認得。
+ * S2-02 算「依據的最後變更」時，略過這種留言。
  */
 export const isAnswerOnlyComment = (c) =>
   isDecisionComment(c) && findAnswer(c.body) !== null && String(c.body).split('\n').some((l) => ANSWER_ONLY_LINE.test(l));

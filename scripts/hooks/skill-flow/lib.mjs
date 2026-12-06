@@ -92,6 +92,8 @@ export const MAP_PATH_HINT = 'scripts/hooks/skill-flow/skill-map.json';
 export const NONE_HINT = '確實不需要 skill 時，寫「skill：none，理由」。';
 /** 擋下訊息的字元上限（#385）。 */
 export const MESSAGE_MAX = 1500;
+/** 工人回報用的交接工具名稱。完成檢查與決定查核共用。 */
+export const HANDBACK_TOOL = 'SubagentHandback';
 
 /** 對照表所有 skill 的名稱，用頓號分隔。只有名稱，不含情境、產出物與位置。 */
 export const skillNames = (map) => (map?.skills ?? []).map((e) => e.name).join('、');

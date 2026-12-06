@@ -6,7 +6,11 @@
 //   產出的摘要值：規格取本文。設計圖取來源檔（.html、.svg、.drawio、.excalidraw、.mmd）的內容。
 //   `options-` 開頭的選項圖不算。
 //   報告的摘要值：報告原樣（從「## 漏了」起）。專用子代理回報時，completion-gate 記一筆活動 audit-report。
-//   報告的來源：SubagentStop 事件的 last_assistant_message；沒有時（子代理用交還工具回報）讀 agent_transcript_path 逐字稿最後一個交還呼叫的 input.message（#658）。
+//   報告的來源有兩個，依序找（#658）。
+//     第一個是事件的 last_assistant_message。
+//     沒有時，子代理是用交接工具回報的。
+//     這時讀 agent_transcript_path 的逐字稿。
+//     取逐字稿裡最後一個交接呼叫的 input.message。
 //
 // 這道檢查在四個時間點判斷，都是同一個 evaluate：
 //   1. 送出留言前（PreToolUse Bash）：
@@ -28,7 +32,7 @@ import { detectIssueCreate } from './artifact-gate-lib.mjs';
 import { DEFAULT_REPO, fetchIssueWithGh, isSpecIssue } from './completion-checks.mjs';
 import { parseAuditReport } from './decision-audit-report.mjs';
 import { collectTickets } from './diagram-draft-checks.mjs';
-import { capMessage } from './lib.mjs';
+import { capMessage, HANDBACK_TOOL } from './lib.mjs';
 
 export const CHECK_ID = 'S2-07';
 export const AUDIT_MARK = '【決定查核】';
@@ -358,11 +362,8 @@ function gitReadHeadAtlas({ cwd }) {
   }
 }
 
-/** 專用子代理回報時，在主控的活動紀錄記一筆 audit-report（摘要值，不記報告內容）。回傳是否記了。 */
-// 報告的來源有兩個，依序找：
-//   1. event.last_assistant_message：用最後一則文字回覆交報告的子代理。
-//   2. event.agent_transcript_path 指到的逐字稿：用交還工具（SubagentHandback）交報告的子代理，SubagentStop 事件沒有 last_assistant_message。取逐字稿裡最後一個交還呼叫的 input.message。
-const HANDBACK_TOOL = 'SubagentHandback';
+// 從逐字稿讀交接工具（HANDBACK_TOOL）最後一次呼叫的報告。
+// 讀不到逐字稿，或沒有交接呼叫時回傳 null。
 function handbackReport(transcriptPath, readFile) {
   if (typeof transcriptPath !== 'string' || !transcriptPath) return null;
   let text;
@@ -384,6 +385,13 @@ function handbackReport(transcriptPath, readFile) {
   }
   return found;
 }
+/**
+ * 專用子代理回報時，在主控的活動紀錄記一筆 audit-report。
+ * 只記摘要值，不記報告內容。
+ * 報告先取 event.last_assistant_message。
+ * 沒有時取交接工具的報告。
+ * readFile 讀逐字稿，測試用它注入假的內容。
+ */
 export function auditReportActivity(event, readFile = (p) => fs.readFileSync(p, 'utf8')) {
   if (event?.hook_event_name !== 'SubagentStop' || event.agent_type !== AUDITOR_TYPE) return null;
   let digest = reportDigest(event.last_assistant_message ?? '');
