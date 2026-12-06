@@ -165,6 +165,7 @@
 | `completion-gate.mjs`（#307） | Stop、SubagentStop，以及 SubagentHandback 的 PreToolUse | 工人回報完成時，依完成檢查表檢查產出物。 |
 | `completion-checks.mjs`（#307） | 由 `completion-gate.mjs` 呼叫 | 完成檢查表。涵蓋的 skill 見下方。 |
 | `checkpoint-gate.mjs`（#315） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 檢查結論留言的階段標記、關票、開 PR、合併 PR 前的 CI（#453，函式在 `merge-check.mjs`），以及圖的來源檔與匯出檔。設定在對照表的 `checkpoints` 欄位，函式在 `checkpoint-lib.mjs`。操作放行時，另在階段的邊界提示對話太長（R-06，#676，見「檢查表」）。 |
+| `atlas-gate.mjs`（#666） | PreToolUse（Bash） | 關票前跑 S1-08、S1-09，`git commit` 前跑 S1-10。三道檢查的判斷在 `atlas-checks.mjs`，狀態在對照表的 `checks`，試跑用的模組是 `atlas-check-s1-08.mjs`、`atlas-check-s1-09.mjs`、`atlas-check-s1-10.mjs`。其他指令直接放行，不留紀錄。 |
 | `artifact-gate.mjs`（#303） | PreToolUse（Bash、Edit、Write、MultiEdit、NotebookEdit） | 建 issue 前檢查發出者載入過 `issueCreateOwners` 其中一個 skill。建帶 `wayfinder:map` 標籤的地圖 issue 時，另查 `wayfinder` 的前置 skill（#575）。主控自己改程式碼時擋下。 |
 | `protected-gate.mjs`（#310） | PreToolUse（Bash） | `git commit` 前比對受保護檔案與載入紀錄，並把紀錄寫成 trailer（見 `COMMIT-RECORDS.md`）。 |
 | `tool-run-recorder.mjs`（#384、#454） | PostToolUse（Bash）、PostToolUseFailure（Bash） | 工人用 python 執行 `self_check.py` 或 `verify_geometry.py` 時，寫一筆 `tool-run` 紀錄（檢查種類、檢查的 HTML、結果）。#454 起另記測試、型別檢查與 `gh pr create`（`test-run-lib.mjs`）。指令結束碼不是 0 時，Claude Code 送的是 PostToolUseFailure，所以兩個事件都掛。完成檢查用這些紀錄判斷工人做過什麼。 |
@@ -539,11 +540,14 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 
 ### 檢查表
 
-每道檢查一列。目前沒有實際的檢查，後面的檢查票各加一列。
+每道檢查一列。後面的檢查票各加一列。
 
 | 編號 | 條件 | 時間點 | 擋下什麼 | 限制 |
 |---|---|---|---|---|
 | R-06（#676）對話長度提示 | 對話的 context 總量超過 15 萬 token（150000）。總量取自對話紀錄檔最後一筆主對話 assistant 項目的 usage：`input_tokens`、`cache_creation_input_tokens`、`cache_read_input_tokens` 三項相加。 | 階段的邊界，在操作放行時：送出定案留言、關票、拆票完成（留言以「拆票完成」開頭）、開 PR、合併 PR。建立規格 issue 不算邊界。程式在 `checkpoint-gate.mjs` 呼叫 `context-notice.mjs`。 | 不擋下任何操作。R-06 是提示，不是檢查，沒有「擋下」的狀態，不登記在 `checks`，也沒有試跑。超過上限時，程式交給主控一段提示：目前的數字、上限、在這個邊界結束對話。下一個對話從地圖與票重新讀起。主控收到後，回覆必須寫出「該開新對話」與下一個指令，這一句不做成檢查。 | 對話紀錄檔讀不到時不提示。只有超過上限的提示留判斷紀錄（原因代號 `over-limit`），其他情況不記。子代理自己的項目不算。總量是最後一次呼叫模型時的輸入量，不含這個操作之後新增的內容。 |
+| S1-08（#666）定案留言有圖的答案 | 票上有以【定案】開頭的留言，而且沒有一則含合格的答案行。合格的答案行是：`圖的答案：<答案>。使用者原話：「<原話>」`。答案只有「不畫」、「畫，不放圖冊」、「畫，放圖冊」三種，原話必須有內容，行首可帶清單符號與粗體。 | 關票之前（`gh issue close`，或 `gh api` 把 issue 設成 closed），在 `atlas-gate.mjs`。 | 擋下關票。訊息寫出缺哪一行與補法。沒有定案留言的票（例如實作票）放行。不擋「不畫」與「畫，不放圖冊」。 | 只查有沒有這一行與原話有沒有內容，不查原話是不是使用者說的。`gh issue close --comment` 帶的留言在關票時還沒上票，查不到。查不到 GitHub 時放行，原因代號 `github-unavailable`。 |
+| S1-09（#666）答「畫，放圖冊」的票在圖冊目錄 | 票最後一筆合格答案是「畫，放圖冊」，而且圖冊目錄（`docs/design-atlas/README.md`）沒有一列的「依據」含這張票號（`#605` 不會對到 `#60`）。 | 關票之前，同 S1-08。 | 擋下關票。訊息寫出缺哪張票與補法。「結束回合時也查」由 S1-06 的票接上，這張票沒做。 | 讀的是目前工作目錄的目錄檔，不是 `dev` 上的。目錄讀不到時放行並記一筆錯誤。 |
+| S1-10（#666）圖冊每一列對得到「畫，放圖冊」的答案 | 這次提交改了圖冊目錄，而且有一列不在對照表 `atlasLegacy.ids`，它的「依據」是空的，或依據的每張票都沒有「畫，放圖冊」的答案。 | `git commit` 之前。沒有 `-a` 時看暫存區的目錄，有 `-a` 時看工作目錄。 | 擋下提交。訊息列出對不到的列與補法。現有九張圖（D-01、D-02、D-03、D-07 到 D-12）以 #624 定案第 4 點「全部留著」為答案，記在 `atlasLegacy`，程式不向票查。 | 提交沒改目錄時放行，不查 GitHub。只認 `#<票號>` 寫法的依據，決策紀錄編號不算票。上線前試跑只讀這台電腦現在的目錄，沒辦法還原舊提交當時的目錄。 |
 
 ## 上線前試跑（#663）
 

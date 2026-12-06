@@ -80,6 +80,17 @@
             "statusMessage": "檢查留言、關票、開 PR 與圖的 skill"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\"); [ -f \"$root/scripts/hooks/skill-flow/atlas-gate.mjs\" ] || exit 0; PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"; command -v node >/dev/null 2>&1 || exit 0; SKILL_FLOW_ROOT=\"$root\" exec node \"$root/scripts/hooks/skill-flow/atlas-gate.mjs\"",
+            "timeout": 10,
+            "statusMessage": "檢查圖的答案與設計圖冊"
+          }
+        ]
       }
     ],
     "Stop": [

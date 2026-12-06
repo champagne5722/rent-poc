@@ -1,7 +1,31 @@
 {
   "enforce": true,
   "issueCreateOwners": ["to-spec", "to-tickets", "wayfinder"],
-  "checks": {},
+  "checks": {
+    "S1-08": {
+      "status": "log-only"
+    },
+    "S1-09": {
+      "status": "log-only"
+    },
+    "S1-10": {
+      "status": "log-only"
+    }
+  },
+  "atlasLegacy": {
+    "basis": "#624 定案第 4 點「全部留著」：現有九張圖不向票查答案",
+    "ids": [
+      "D-01",
+      "D-02",
+      "D-03",
+      "D-07",
+      "D-08",
+      "D-09",
+      "D-10",
+      "D-11",
+      "D-12"
+    ]
+  },
   "skills": [
     {
       "name": "wayfinder",
