@@ -58,7 +58,7 @@ test('目錄每一列的編號、分類、標題、狀態與依據都不是空�
 test('來源檔的位置已填的列，來源檔與匯出檔都存在', () => {
   const rows = catalogRows();
   const filled = rows.filter((r) => /`[^`]+`/.test(r['來源檔']));
-  assert.deepEqual(filled.map((r) => r['編號']).sort(), ['D-01', 'D-02', 'D-03', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11', 'D-12', 'D-14']);
+  assert.deepEqual(filled.map((r) => r['編號']).sort(), [...VALID].sort());
   for (const r of filled) {
     const base = r['來源檔'].match(/`([^`]+)`/)[1];
     for (const ext of ['html', 'svg', 'png']) assert.ok(exists(`${base}.${ext}`), `${r['編號']} 缺 ${base}.${ext}`);
@@ -72,6 +72,20 @@ test('目錄的每個編號，頁面都有目錄連結、圖區塊與圖片三�
     assert.ok(page.includes(`href="#${id}"`), `${r['編號']} 缺目錄連結`);
     assert.ok(page.includes(`id="${id}"`), `${r['編號']} 缺圖區塊`);
     assert.ok(page.includes(`img/${id}.png`), `${r['編號']} 缺圖片`);
+  }
+});
+
+test('頁面目錄的每一列，在它分類（需求或工作流程）的那張目錄表裡', () => {
+  const page = read('docs/design-atlas/index.html');
+  const toc = page.split('<h2>目錄</h2>')[1]?.split('<h2>更新紀錄</h2>')[0] ?? '';
+  const tables = toc.split('<p class="grp">').slice(1);
+  assert.equal(tables.length, 2, '目錄必須有兩張表');
+  const byCat = { 需求: tables[0], 工作流程: tables[1] };
+  assert.ok(tables[0].startsWith('需求') && tables[1].startsWith('工作流程'));
+  for (const r of catalogRows()) {
+    assert.ok(byCat[r['分類']], `${r['編號']} 的分類 ${r['分類']} 不認得`);
+    const id = r['編號'].toLowerCase();
+    assert.ok(byCat[r['分類']].includes(`href="#${id}"`), `${r['編號']} 不在「${r['分類']}」的目錄表`);
   }
 });
 

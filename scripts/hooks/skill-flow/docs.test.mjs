@@ -106,6 +106,7 @@ test('流程的說明：模型的分工表與規格實作分開對話，附原�
   ]) {
     assert.ok(wf.includes(quote), quote);
   }
+  // 依據 #691 的 Out of Scope：同一個對話中途換模型的做法不寫進流程的說明。
   assert.ok(!wf.includes('中途換模型'));
 });
 
