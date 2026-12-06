@@ -62,7 +62,7 @@ export function answerOf(comments) {
   return { decisions: decisions.length, answer };
 }
 
-/** 解析設計圖冊 README 的目錄。回傳 [{ id, basis: [票號] }]。 */
+/** 解析設計圖冊 README 的目錄。回傳 [{ id, source: 來源檔欄（不含副檔名的路徑）, basis: [票號] }]。 */
 export function parseAtlasDirectory(text) {
   const lines = String(text).split('\n');
   const start = lines.findIndex((l) => /^##\s*目錄\s*$/.test(l));
@@ -71,6 +71,7 @@ export function parseAtlasDirectory(text) {
   const rows = [];
   let idCol = -1;
   let basisCol = -1;
+  let sourceCol = -1;
   for (let i = start + 1; i < lines.length; i += 1) {
     const l = lines[i];
     if (/^##\s/.test(l)) break;
@@ -82,11 +83,12 @@ export function parseAtlasDirectory(text) {
     if (idCol < 0) {
       idCol = c.indexOf('編號');
       basisCol = c.indexOf('依據');
+      sourceCol = c.indexOf('來源檔');
       if (idCol < 0 || basisCol < 0) return [];
       continue;
     }
     if (c.every((x) => /^:?-+:?$/.test(x))) continue;
-    rows.push({ id: c[idCol], basis: [...(c[basisCol] ?? '').matchAll(/#(\d+)(?!\d)/g)].map((m) => Number(m[1])) });
+    rows.push({ id: c[idCol], source: sourceCol >= 0 ? (c[sourceCol] ?? '').replace(/`/g, '').trim() : '', basis: [...(c[basisCol] ?? '').matchAll(/#(\d+)(?!\d)/g)].map((m) => Number(m[1])) });
   }
   return rows;
 }
@@ -212,6 +214,26 @@ export function gitReadAtlas({ cwd, command = '', mode = 'commit' }) {
   return changed.stdout.trim() ? working() : null;
 }
 
+/**
+ * 目錄每一列的問題（S1-10 與 S1-02 發佈頁面共用）。對照表 atlasLegacy.ids 的列略過。
+ * 回傳 [{ row, reason }]：row-without-basis（依據是空的）、no-atlas-answer（依據的票都沒有「畫，放圖冊」的答案）。
+ */
+export async function atlasRowProblems(text, map, commentsOf) {
+  const legacy = new Set(map?.atlasLegacy?.ids ?? []);
+  const bad = [];
+  for (const row of parseAtlasDirectory(text)) {
+    if (legacy.has(row.id)) continue;
+    if (row.basis.length === 0) {
+      bad.push({ row, reason: 'row-without-basis' });
+      continue;
+    }
+    let ok = false;
+    for (const n of row.basis) if (answerOf(await commentsOf(n)).answer === 'draw-atlas') ok = true;
+    if (!ok) bad.push({ row, reason: 'no-atlas-answer' });
+  }
+  return bad;
+}
+
 const ANSWER_HELP = '答案只有三種：「不畫」、「畫，不放圖冊」、「畫，放圖冊」。';
 const closeOps = (event) => (event?.tool_name === 'Bash' && typeof event.tool_input?.command === 'string' ? safeOps(event.tool_input.command, (t) => (['close', 'comment'].includes(detectCheckpoint(t)) ? detectCheckpoint(t) : null), event) : []);
 const commitOps = (event) => (event?.tool_name === 'Bash' && typeof event.tool_input?.command === 'string' ? safeOps(event.tool_input.command, (t) => (isGitCommit(t) ? 'commit' : null), event) : []);
@@ -251,18 +273,7 @@ export function judgeS109(n, cs, readText, { head = S109_HEAD(n) } = {}) {
  * head 是訊息的開頭，結束回合的檢查（S1-06）用自己的開頭。
  */
 export async function judgeS110(text, legacyIds, getComments, { head = '提交被擋下（S1-10）：' } = {}) {
-  const legacy = new Set(legacyIds ?? []);
-  const bad = [];
-  for (const row of parseAtlasDirectory(text)) {
-    if (legacy.has(row.id)) continue;
-    if (row.basis.length === 0) {
-      bad.push({ row, reason: 'row-without-basis' });
-      continue;
-    }
-    let ok = false;
-    for (const n of row.basis) if (answerOf(await getComments(n)).answer === 'draw-atlas') ok = true;
-    if (!ok) bad.push({ row, reason: 'no-atlas-answer' });
-  }
+  const bad = await atlasRowProblems(text, { atlasLegacy: { ids: legacyIds } }, getComments);
   if (bad.length === 0) return { violation: false, reason: 'all-rows-have-answer' };
   const list = bad.map(({ row }) => `${row.id}（依據：${row.basis.map((n) => `#${n}`).join('、') || '空'}）`).join('、');
   return {
