@@ -326,6 +326,15 @@ test('查不到 GitHub：放行並留 github-unavailable 紀錄，不連線', as
   assert.equal(decisions(dir)[0].reason, 'github-unavailable');
 });
 
+test('舊分類格式（第一類、第二類、第三類）的查核留言：格式不完整，擋下', async () => {
+  const { dir, env } = setup();
+  activity(dir, 'audit-report', { digest: reportDigest(REPORT) });
+  const old = ['【決定查核】', '查的對象：規格 #699', `摘要值：${specDigest}`, '', '## 查核報告（原樣）', '', '## 第一類', '1. 某條', '## 第二類', '無', '## 第三類', '無', '', '## 處理結果', `修正之後的摘要值：${specDigest}`].join('\n');
+  const r = await run(make(), postAudit(old), env);
+  assert.equal(r.action, 'block');
+  assert.equal(r.reason, 'audit-comment-format');
+});
+
 test('狀態是 log-only：違規只記錄（warn），不擋下', async () => {
   const { env } = setup();
   const r = await run(make({ issues: { 658: spec() } }), createSub(), env, mapLog);
@@ -333,7 +342,7 @@ test('狀態是 log-only：違規只記錄（warn），不擋下', async () => {
   assert.equal(r.reason, 'no-audit');
 });
 
-test('對照表登記 S2-07 是 log-only，stop-checks 接上這道檢查', () => {
-  assert.equal(REAL_MAP.checks['S2-07'].status, 'log-only');
+test('對照表登記 S2-07 是 block，stop-checks 接上這道檢查', () => {
+  assert.equal(REAL_MAP.checks['S2-07'].status, 'block');
   assert.ok(createStopChecks().some((c) => c.id === 'S2-07'));
 });
