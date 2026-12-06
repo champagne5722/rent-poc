@@ -1,5 +1,6 @@
 // PreToolUse hook（matcher: Bash|Edit|Write|MultiEdit|NotebookEdit）：檢查點閘門（#315）。
 // R-06（#676）在操作放行時，於階段的邊界輸出對話長度提示（additionalContext），不擋下。
+// 定案留言另查三件事：使用者有回覆、文件有改或寫明不改的理由、產品地圖底下載入 grill-with-docs（#665，final-comment-checks.mjs）。
 // 檢查五件事：結論留言的階段標記、關票、開 PR、合併 PR 前的 CI（#453）、圖的來源檔與匯出檔。設定在對照表的 `checkpoints`。
 // 對照表 enforce 不是 true 時只記錄（<session>.decisions.jsonl），不擋下。
 // 輸入：標準輸入的 JSON。輸出：要擋時結束碼 2 加 stderr 訊息，其他情況結束碼 0。
@@ -10,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { readLoads } from './artifact-gate-lib.mjs';
 import { decideCheckpoints } from './checkpoint-lib.mjs';
 import { contextNotice } from './context-notice.mjs';
+import { runFinalCommentChecks } from './final-comment-checks.mjs';
 import { runMergeChecks } from './merge-check.mjs';
 import { consumeSkipFlow } from './skip-flow.mjs';
 import { appendRecord, baseRecord, decisionLogPath, defaultLogDir, loadMapChecked, logError, readStdinJson } from './lib.mjs';
@@ -67,6 +69,12 @@ export async function main(env = process.env) {
         blockMessage = result.message;
       }
     });
+    // 定案留言查做了什麼（#665，S1-03、S1-04、S1-05）。各自有狀態，log-only 時只留判斷紀錄。
+    const finalBlock = (await runFinalCommentChecks(event, map, { env })).find((r) => r.action === 'block');
+    if (finalBlock && !blockedResult) {
+      blockedResult = { action: 'block', checkpoint: 'comment', stage: '定案', skill: null, reason: finalBlock.reason };
+      blockMessage = finalBlock.message;
+    }
     // 使用者寫了 [skip-flow]：放行這一次操作（#312）。note 與 allow 不是違規，不消耗
     const skipped = blockedResult && consumeSkipFlow(logDir, event, HOOK, { skill: blockedResult.skill ?? null, reason: blockedResult.reason });
     if (blockedResult && !skipped) {

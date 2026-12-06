@@ -1,7 +1,7 @@
 // 檢查的共用基礎（#662，規格 #658「每道檢查共用的規則」）。
 // 每道新檢查只寫「判斷函式」，狀態、出錯放行、逾時、判斷紀錄與統計都由 runCheck 處理。
 // 不依賴 Claude Code：輸入事件、對照表與判斷函式，輸出決策並寫一筆判斷紀錄。
-import { readLoads } from './artifact-gate-lib.mjs';
+import { readLoads, readSessionRecords } from './artifact-gate-lib.mjs';
 import { appendRecord, baseRecord, capMessage, decisionLogPath, defaultLogDir, isEnforced, logError } from './lib.mjs';
 
 /** 檢查的兩種狀態。對照表 `checks.<編號>.status` 沒寫時是 log-only。 */
@@ -31,7 +31,7 @@ export function checkStatus(map, id) {
  * check.id：檢查的編號（例如 R-01）。
  * check.evaluate(event, ctx)：回傳 { violation: boolean, reason, message? }，可以是 async。
  *   reason 是原因代號（小寫英數與 -）。違規時 message 寫出缺哪一項與怎麼補。
- *   ctx：{ hasLoaded(skill), loadUnreadable(), logDir, env, map }。hasLoaded 只看發出者自己的載入紀錄，子代理借不到主控的。
+ *   ctx：{ hasLoaded(skill), loadUnreadable(), records(), logDir, env, map }。records() 回傳發出者自己的載入與活動紀錄，依寫入的先後排列（#665）。hasLoaded 只看發出者自己的載入紀錄，子代理借不到主控的。
  * 回傳 { action, reason, status, message? }。
  *   allow：沒有違規。
  *   block：違規，狀態是 block，而且總開關 enforce 是 true。
@@ -51,6 +51,7 @@ export async function runCheck(check, event, map, { env = process.env, timeoutMs
     const ctx = {
       hasLoaded: (skill) => loads.records.some((r) => r.skill === skill),
       loadUnreadable: () => loads.unreadable,
+      records: () => readSessionRecords(logDir, event).records,
       logDir,
       env,
       map,

@@ -58,33 +58,33 @@ export function detectCheckpoint(command) {
 }
 
 /** 去掉開頭的引號與 `$(cat <<'EOF'` 這類包裝，取出內文開頭。 */
-function bodyHead(rest) {
+function bodyHead(rest, limit = 120) {
   let s = rest.replace(/^["']/, '');
   s = s.replace(/^\$\(\s*cat\s*<<-?\s*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?[^\n]*\n?/, '');
-  return s.trimStart().slice(0, 120);
+  return s.trimStart().slice(0, limit);
 }
 
 /**
- * 取出留言內文的開頭（只回傳開頭的一小段，用來比對階段標記）。
+ * 取出留言內文的開頭（預設只回傳開頭的 120 字，用來比對階段標記）。limit 設成 Infinity 時取全文（#665）。
  * 讀不到時回傳 null。readFile 可注入，單元測試不碰真實檔案。
  */
-export function commentBodyHead(command, { cwd = process.cwd(), readFile = (p) => fs.readFileSync(p, 'utf8'), heredoc = null, written = null } = {}) {
+export function commentBodyHead(command, { cwd = process.cwd(), readFile = (p) => fs.readFileSync(p, 'utf8'), heredoc = null, written = null, limit = 120 } = {}) {
   const inline = command.match(/(?:^|\s)(?:--body|-b)(?:=|\s+)([\s\S]*)/) ?? command.match(/(?:^|\s)(?:-f|-F|--field|--raw-field)\s+body=([\s\S]*)/);
   if (inline) {
-    const head = bodyHead(inline[1]);
+    const head = bodyHead(inline[1], limit);
     return /^\$(?!\()/.test(head) ? null : head; // 內文是變數時讀不到
   }
   const file = command.match(/(?:^|\s)(?:--body-file|-F)(?:=|\s+)(\S+)([\s\S]*)/);
   if (!file) return null;
   if (file[1] === '-') {
     const doc = file[2].match(/<<-?\s*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?[^\n]*\n([\s\S]*)/);
-    if (doc) return doc[1].trimStart().slice(0, 120);
-    return typeof heredoc === 'string' ? heredoc.trimStart().slice(0, 120) : null;
+    if (doc) return doc[1].trimStart().slice(0, limit);
+    return typeof heredoc === 'string' ? heredoc.trimStart().slice(0, limit) : null;
   }
   const target = path.resolve(cwd, file[1].replace(/^["']|["']$/g, ''));
-  if (written?.has(target)) return written.get(target).trimStart().slice(0, 120);
+  if (written?.has(target)) return written.get(target).trimStart().slice(0, limit);
   try {
-    return readFile(target).trimStart().slice(0, 120);
+    return readFile(target).trimStart().slice(0, limit);
   } catch {
     return null;
   }

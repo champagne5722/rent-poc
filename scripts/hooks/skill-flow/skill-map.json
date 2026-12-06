@@ -1,7 +1,14 @@
 {
   "enforce": true,
   "issueCreateOwners": ["to-spec", "to-tickets", "wayfinder"],
-  "checks": {},
+  "checks": {
+    "S1-03": { "status": "log-only" },
+    "S1-04": { "status": "log-only" },
+    "S1-05": { "status": "log-only" }
+  },
+  "nonProductMaps": [
+    { "number": 599, "note": "主控怎麼不出錯地完成工作，並向使用者證明。這張地圖管工具與流程，不管產品。" }
+  ],
   "skills": [
     {
       "name": "wayfinder",
