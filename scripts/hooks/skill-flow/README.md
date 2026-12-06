@@ -545,6 +545,40 @@ npm run skill-flow:gate-stats -- [--dir <資料夾>]... [--since YYYY-MM-DD] [--
 |---|---|---|---|---|
 | R-06（#676）對話長度提示 | 對話的 context 總量超過 15 萬 token（150000）。總量取自對話紀錄檔最後一筆主對話 assistant 項目的 usage：`input_tokens`、`cache_creation_input_tokens`、`cache_read_input_tokens` 三項相加。 | 階段的邊界，在操作放行時：送出定案留言、關票、拆票完成（留言以「拆票完成」開頭）、開 PR、合併 PR。建立規格 issue 不算邊界。程式在 `checkpoint-gate.mjs` 呼叫 `context-notice.mjs`。 | 不擋下任何操作。R-06 是提示，不是檢查，沒有「擋下」的狀態，不登記在 `checks`，也沒有試跑。超過上限時，程式交給主控一段提示：目前的數字、上限、在這個邊界結束對話。下一個對話從地圖與票重新讀起。主控收到後，回覆必須寫出「該開新對話」與下一個指令，這一句不做成檢查。 | 對話紀錄檔讀不到時不提示。只有超過上限的提示留判斷紀錄（原因代號 `over-limit`），其他情況不記。子代理自己的項目不算。總量是最後一次呼叫模型時的輸入量，不含這個操作之後新增的內容。 |
 
+## 上線前試跑（#663）
+
+一道檢查從 `log-only` 改成 `block` 之前，主控用 `trial-run.mjs` 拿最近 7 天的真實工作紀錄試跑。目的是確認它不會擋到照規則做的事。
+
+### 執行
+
+主控對一道檢查執行：
+
+```
+node scripts/hooks/skill-flow/trial-run.mjs --check <檢查模組的路徑> [--days 7] [--dir <紀錄資料夾>] [--json]
+```
+
+- 檢查模組的預設匯出是 `{ id, evaluate }`，與 `runCheck` 收的檢查相同。
+- 預設讀 `~/.claude/projects` 底下最近 7 天的 `.jsonl`。程式把每個工具呼叫當作 `PreToolUse` 事件，把每則回覆當作 `Stop` 事件，交給檢查。檢查一律以 `block` 狀態計算。
+- 載入的判斷與正式的 hook 一致，`ctx.hasLoaded` 才不會把照規則做的操作算成誤擋：
+  - 用 Read 讀對照表裡的 SKILL.md、或用 Skill 工具載入，算一次載入（規則同 `load-recorder.mjs` 的 `extractLoad`）。
+  - 使用者親自送出、以斜線加 skill 名稱開頭的提示，算一次載入，含 `<command-name>` 包裝的寫法（規則同 `extractSlashLoad`）。子代理的提示、工具結果與轉送的訊息不算。
+  - 子代理的載入只算子代理自己的，主控的只算主控的。子代理的紀錄用 `isSidechain` 與 `agentId` 欄位，或放在 `subagents` 資料夾的檔名判斷。這個格式只靠欄位推斷，沒有對真實紀錄查證。
+- 輸出只有四種欄位：次數（對話紀錄檔數、試跑的筆數、會被擋下的筆數、各原因代號的筆數）、原因代號、對話的識別碼、時間。輸出不含對話的內容與紀錄檔的路徑。
+- 判斷紀錄寫進暫存目錄，跑完刪除，不寫進 repo 的 `.claude/skill-flow-loads/`。
+- 試跑只在這台電腦做。環境變數 `CI` 有值時程式拒絕執行，CI 不執行試跑。
+
+### 三條限制
+
+1. 紀錄檔只由這個程式讀。主控與其他工人不直接讀對話紀錄檔。
+2. 主控只為了判斷是不是誤擋，讀會被擋下的那幾筆操作的內容。其他筆不讀。
+3. 讀到的內容不作為決定或進度的依據。決定與進度只看票、規格與 repo。
+
+### PR 的 Evidence 必須有三項
+
+- 試跑的筆數。
+- 會被擋下的筆數。
+- 會被擋下的每一筆的判斷：誤擋或該擋下，附一句理由。有誤擋時，先修檢查再試跑，沒有誤擋才改成 `block`。
+
 ## 未完成的項目
 
 #298 規劃的程式都已合併，`enforce` 已打開。建 issue 的負責 skill 是 `to-spec`（規格 issue）、`to-tickets`（實作票）、`wayfinder`（地圖與地圖的子票），寫在對照表的 `issueCreateOwners`。載入其中任一個後建 issue 放行。只載入 `grilling` 或 `domain-modeling` 就建 issue，照設計擋下。
