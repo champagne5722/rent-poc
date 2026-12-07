@@ -130,9 +130,10 @@ test('CLI：有檢查在排隊，結束碼 2，訊息列出 check，留一筆 bl
   assert.ok(!JSON.stringify(r.records).includes('gh pr merge'), '紀錄不含指令全文');
 });
 
-// 假的 gh：帶 --required 時只回必要檢查。
-const AUTO_PENDING = `case "$*" in *--required*) echo '[{"name":"check"},{"name":"skill-flow-tests"}]'; exit 8;; esac; ${PENDING}`;
-const AUTO_PENDING_NO_CHECK = `case "$*" in *--required*) echo '[{"name":"skill-flow-tests"}]';; esac; ${PENDING}`;
+// 假的 gh：graphql 回目標分支的必要檢查，其他回 PR 的檢查。
+const protection = (ctx) => `echo '{"data":{"repository":{"pullRequest":{"baseRef":{"branchProtectionRule":{"requiredStatusCheckContexts":${JSON.stringify(ctx)}}}}}}}'; exit 0`;
+const AUTO_PENDING = `case "$*" in *graphql*) ${protection(['skill-flow-tests', 'check'])};; esac; ${PENDING}`;
+const AUTO_PENDING_NO_CHECK = `case "$*" in *graphql*) ${protection(['skill-flow-tests'])};; esac; ${PENDING}`;
 
 test('CLI：自動合併在必要檢查含 check 時放行，沒有時擋下', () => {
   const ok = runGate(bash('gh pr merge 5 --auto --merge'), AUTO_PENDING);
@@ -143,6 +144,8 @@ test('CLI：自動合併在必要檢查含 check 時放行，沒有時擋下', (
   assert.match(no.stderr, /--auto/);
   const plain = runGate(bash('gh pr merge 5 --merge'), AUTO_PENDING);
   assert.equal(plain.status, 2, '一般合併照舊擋下');
+  const byBranch = runGate(bash('gh pr merge feature-x --auto --merge'), AUTO_PENDING);
+  assert.equal(byBranch.status, 2, '用分支指定 PR 時查不到必要檢查，照一般合併擋下');
 });
 
 test('CLI：全部完成放行並留 allow 紀錄', () => {

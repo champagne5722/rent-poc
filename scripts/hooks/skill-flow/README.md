@@ -446,7 +446,7 @@ hook 設定在 `.claude/settings.json`。這些 hook 與既有的重命令檢查
 - 判斷用 `gh pr checks --json` 的 `bucket` 欄位。`fail` 與 `cancel` 算失敗，`pending` 算還在跑或排隊，全部擋下，訊息列出檢查名稱。`pass` 與 `skipping` 算通過。沒有任何檢查時算完成。
 - 2026-12-03 的真實情況：測試、靜態檢查與映像檔建置都通過，只有彙總工作 `check` 在佇列裡排隊。這種狀態被擋下。
 - 查不到時放行：沒有網路、`gh` 出錯、輸出不是預期的 JSON、逾時。判斷紀錄的原因是 `ci-unknown`，動作是 `note`。`gh` 逾時是 6 秒（環境變數 `SKILL_FLOW_MERGE_TIMEOUT_MS` 可改），小於 hook 的 10 秒上限，所以逾時仍留得下紀錄。只有合併指令才呼叫 `gh`，一般的 Bash 指令不受影響。
-- 自動合併（`gh pr merge --auto`）：2026-12-07 起，`dev` 的分支保護要求五項必要檢查：`skill-flow-protected-files`、`skill-flow-tests`、`check`、`image`、`skill-flow-commit-titles`。`check` 彙整型別檢查、ESLint 與所有測試分片，所以 GitHub 的自動合併會等 CI 跑完。閘門另用 `gh pr checks --required` 查必要檢查的名稱。必要檢查含 `check`，而且沒有檢查失敗時放行，原因是 `auto-waits-required`。已有檢查失敗、必要檢查沒有 `check`，或查不到必要檢查時，照一般合併判斷。`ai-review` 不是必要檢查，失敗也不擋合併。`--disable-auto` 不算合併。
+- 自動合併（`gh pr merge --auto`）：2026-12-07 起，`dev` 的分支保護要求五項必要檢查：`skill-flow-protected-files`、`skill-flow-tests`、`check`、`image`、`skill-flow-commit-titles`。`check` 彙整型別檢查、ESLint 與所有測試分片，所以 GitHub 的自動合併會等 CI 跑完。自動合併還沒跑完時，閘門另用 `gh api graphql` 查 PR 目標分支的分支保護必要檢查。指令必須用編號或 PR 網址指定 PR，用分支指定時查不到。`gh pr checks --required` 不能用，因為它只列出已經開始跑的檢查，CI 剛開始時還沒有 `check`。必要檢查含 `check`，而且沒有檢查失敗時放行，原因是 `auto-waits-required`。已有檢查失敗、必要檢查沒有 `check`，或查不到必要檢查時，照一般合併判斷。`ai-review` 不是必要檢查，失敗也不擋合併。`--disable-auto` 不算合併。
 - 使用者在提示寫 `[skip-flow]` 時，放行下一個被擋下的操作，用法同其他檢查點。
 - 每一次判斷留一筆紀錄（`type` 是 `checkpoint`，`checkpoint` 是 `merge`）。`reason` 是 `ci-incomplete`（`block`）、`ci-complete`（`allow`）、`auto-waits-required`（`allow`）、`ci-unknown`（`note`）。`npm run skill-flow:gate-stats` 算得到。紀錄不含指令全文與檢查名稱。
 - 限制：在本機合併再直接推送到 `dev` 的做法不經過這個檢查，因為閘門只看 `gh` 的合併指令。分支保護是 GitHub 的設定，不在這個閘門的範圍。
