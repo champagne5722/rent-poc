@@ -15,7 +15,7 @@ import { appendRecord, baseRecord, defaultLogDir } from './lib.mjs';
 
 export const FEATURE_LIST = 'docs/agents/feature-list.json';
 export const REPO = GH_REPO;
-export const SHEET_TOOL = /^mcp__[0-9a-f-]{36}__update$/;
+export const SHEET_TOOL = /^mcp__([0-9a-f-]{36}|Claude_Docs)__update$/; // Claude Docs 連接器有編號式與固定名稱兩種工具名
 // 專案進度的查詢跑在 Stop hook（逾時 30 秒），一次查全部規格票，所以比預設逾時多等一倍。
 const GH_TIMEOUT_MS = 8000;
 const PROGRESS = ['方向已定', '規格中', '已拆票', '實作中', '已完成'];

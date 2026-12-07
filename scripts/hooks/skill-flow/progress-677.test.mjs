@@ -292,3 +292,13 @@ test('對話開始：進度表過期時，警告放進開場內容；對得上�
   };
   assert.equal(await progressWarning(env, stop(), bad), null);
 });
+
+test('固定名稱的 Claude Docs 連接器（mcp__Claude_Docs__update）寫進度表也記 progress-write', () => {
+  const payload = buildPayload(computeSheetRows(LIST, FACTS, '2026-12-06'));
+  const tool = 'mcp__Claude_Docs__update';
+  const got = extractProofActivities({ tool_name: tool, tool_input: { payload } }, REAL_MAP);
+  assert.deepEqual(
+    got.filter((a) => a.kind === 'progress-write'),
+    [{ kind: 'progress-write', digest: digestPayload(payload) }],
+  );
+});

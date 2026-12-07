@@ -36,7 +36,7 @@
     "chatCommands": ["clear", "compact", "help", "init", "model", "review", "plan", "resume", "config", "mcp", "agents", "status", "cost", "context", "login", "logout", "memory", "permissions", "hooks", "loop", "schedule", "ship", "steward", "simplify", "security-review", "code-review", "fast", "effort", "rewind", "export", "skills", "plugin", "doctor", "terminal-setup", "ide", "bug", "vim", "usage"],
     "progressTools": [
       "^ArtifactData$",
-      "^mcp__[0-9a-f-]{36}__(update|batch)$",
+      "^mcp__([0-9a-f-]{36}|Claude_Docs)__(update|batch)$",
       "^mcp__[0-9a-f-]{36}__(update_values|append_values|update_formulas|update_spreadsheet)$"
     ]
   },
@@ -54,7 +54,7 @@
       { "kind": "發佈頁面", "match": "^(Artifact|mcp__claude-artifacts__(publish_version|publish_files|edit_version))$", "rule": "record", "checks": ["S1-02", "S2-02"] },
       { "kind": "對話內的示意", "match": "^mcp__visualize__show_widget$", "rule": "record", "checks": ["S1-02"] },
       { "kind": "寫進度表", "match": "^ArtifactData$", "rule": "record", "checks": [] },
-      { "kind": "寫進度表", "match": "^mcp__[0-9a-f-]{36}__(update|batch)$", "rule": "record", "checks": [] },
+      { "kind": "寫進度表", "match": "^mcp__([0-9a-f-]{36}|Claude_Docs)__(update|batch)$", "rule": "record", "checks": [] },
       { "kind": "寫進度表", "match": "^mcp__[0-9a-f-]{36}__(update_values|append_values|update_formulas|update_spreadsheet)$", "rule": "record", "checks": [] }
     ]
   },
