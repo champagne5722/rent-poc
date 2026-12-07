@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { findOperationsOrWhole } from './command-ops.mjs';
-import { parseMergeTarget } from './merge-check.mjs';
+import { AUTO_MERGE_REQUIRED, parseMergeTarget } from './merge-check.mjs';
 import { isEnforced } from './lib.mjs';
 import { globToRegex } from './protected-files.mjs';
 
@@ -157,7 +157,9 @@ export function decideCheckpoints(event, map, ctx = {}) {
 
   // 合併前查 PR 的檢查（#453）。查不到時放行並記 ci-unknown。
   const decideMerge = (op) => {
-    // --auto 與一般合併用同一套判斷。dev 的分支保護只要求 skill-flow-protected-files，自動合併不會等其他檢查。
+    // 一般合併：CI 必須全部跑完且沒有失敗。
+    // 自動合併（--auto）：GitHub 只等必要檢查。必要檢查含 `check`（彙整全部測試），而且還沒有失敗時放行，由 GitHub 等 CI 跑完才合併。
+    // 必要檢查沒有 `check`，或查不到必要檢查時，照一般合併判斷。
     const auto = parseMergeTarget(op.text).auto;
     let r;
     try {
@@ -167,6 +169,9 @@ export function decideCheckpoints(event, map, ctx = {}) {
     }
     if (r?.status === 'complete') return okLoaded('merge', { reason: 'ci-complete' });
     if (r?.status !== 'incomplete') return { action: 'note', reason: 'ci-unknown', checkpoint: 'merge' };
+    if (auto && !r.failed?.length && Array.isArray(r.required) && r.required.includes(AUTO_MERGE_REQUIRED)) {
+      return okLoaded('merge', { reason: 'auto-waits-required' });
+    }
     const lines = [];
     if (r.failed?.length) lines.push(`失敗：${list(r.failed)}`);
     if (r.pending?.length) lines.push(`還在跑或排隊：${list(r.pending)}`);
@@ -174,7 +179,7 @@ export function decideCheckpoints(event, map, ctx = {}) {
       action: level,
       reason: 'ci-incomplete',
       checkpoint: 'merge',
-      message: ['合併被擋下：這個 PR 的 CI 還沒全部通過。', ...lines, auto ? '自動合併（--auto）只等必要檢查，不等其他檢查。等 CI 全部跑完且沒有失敗後，再重新合併。' : '等這些檢查完成且沒有失敗後，再重新合併。', '使用者在提示寫 `[skip-flow]` 時，得放行這一次合併。'].join('\n'),
+      message: ['合併被擋下：這個 PR 的 CI 還沒全部通過。', ...lines, auto ? `自動合併（--auto）只等必要檢查。已有檢查失敗，或必要檢查沒有 \`${AUTO_MERGE_REQUIRED}\` 時不放行。修好失敗，或等 CI 全部跑完且沒有失敗後，再重新合併。` : '等這些檢查完成且沒有失敗後，再重新合併。', '使用者在提示寫 `[skip-flow]` 時，得放行這一次合併。'].join('\n'),
     };
   };
 

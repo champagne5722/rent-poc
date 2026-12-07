@@ -62,25 +62,40 @@ export function summarizeChecks(checks) {
   return { status: failed.length + pending.length === 0 ? 'complete' : 'incomplete', failed, pending };
 }
 
-/** 查這個合併操作的 PR 檢查。env 可帶 SKILL_FLOW_MERGE_TIMEOUT_MS。 */
+/** 自動合併時，GitHub 必須等到這一項必要檢查。`check` 彙整型別檢查、ESLint 與所有測試分片。 */
+export const AUTO_MERGE_REQUIRED = 'check';
+
+/** 執行 `gh pr checks`，回傳解析後的 JSON，或 { error }。 */
+function ghChecks(op, extra, env) {
+  const { selector, repo } = parseMergeTarget(op.text);
+  const args = ['pr', 'checks'];
+  if (selector) args.push(selector);
+  args.push(...extra);
+  if (repo) args.push('-R', repo);
+  const timeout = Number(env.SKILL_FLOW_MERGE_TIMEOUT_MS) > 0 ? Number(env.SKILL_FLOW_MERGE_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS;
+  const r = spawnSync('gh', args, { cwd: op.cwd, encoding: 'utf8', timeout, killSignal: 'SIGKILL', env });
+  if (r.error) return { error: r.error.code ?? 'spawn-error' };
+  // gh 在有檢查失敗（結束碼 1）或還在跑（結束碼 8）時仍輸出 JSON，所以不看結束碼，只看輸出。
+  try {
+    return { parsed: JSON.parse(r.stdout) };
+  } catch {
+    return { error: `gh-exit-${r.status}` };
+  }
+}
+
+/**
+ * 查這個合併操作的 PR 檢查。env 可帶 SKILL_FLOW_MERGE_TIMEOUT_MS。
+ * 自動合併（--auto）另查必要檢查的名稱，放在 required。查不到時沒有 required，呼叫端照一般合併判斷。
+ */
 export function runMergeChecks(op, env = process.env) {
   try {
-    const { selector, repo } = parseMergeTarget(op.text);
-    const args = ['pr', 'checks'];
-    if (selector) args.push(selector);
-    args.push('--json', 'name,bucket,state');
-    if (repo) args.push('-R', repo);
-    const timeout = Number(env.SKILL_FLOW_MERGE_TIMEOUT_MS) > 0 ? Number(env.SKILL_FLOW_MERGE_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS;
-    const r = spawnSync('gh', args, { cwd: op.cwd, encoding: 'utf8', timeout, killSignal: 'SIGKILL', env });
-    if (r.error) return { status: 'unknown', error: r.error.code ?? 'spawn-error' };
-    // gh 在有檢查失敗（結束碼 1）或還在跑（結束碼 8）時仍輸出 JSON，所以不看結束碼，只看輸出。
-    let parsed;
-    try {
-      parsed = JSON.parse(r.stdout);
-    } catch {
-      return { status: 'unknown', error: `gh-exit-${r.status}` };
-    }
-    return summarizeChecks(parsed);
+    const all = ghChecks(op, ['--json', 'name,bucket,state'], env);
+    if (all.error) return { status: 'unknown', error: all.error };
+    const summary = summarizeChecks(all.parsed);
+    if (!parseMergeTarget(op.text).auto || summary.status !== 'incomplete') return summary;
+    const req = ghChecks(op, ['--required', '--json', 'name'], env);
+    if (req.error || !Array.isArray(req.parsed)) return summary;
+    return { ...summary, required: req.parsed.map((k) => String(k?.name ?? '')) };
   } catch (e) {
     return { status: 'unknown', error: String(e?.message ?? e).slice(0, 80) };
   }
