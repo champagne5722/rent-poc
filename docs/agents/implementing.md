@@ -225,6 +225,10 @@ docker stop rentpoc-pg-verify
 7. `org` 表的唯一鍵都含 `org_id`，主鍵是 `(id)` 或含 `org_id`。
 8. 所有定義者函式固定 `search_path`，PUBLIC 不能執行，擁有者不繞過 RLS。
 
+## 開發階段的資料
+
+開發階段的舊資料得依狀況清除或調整，不必寫資料轉移（#617 的定案）。決策紀錄或票對某一批資料另有規定時，照那一條。例如 ADR-0092 決議 9 規定設備搬成動產時不得遺失資料。
+
 ## 前端畫面
 
 動到畫面（`.tsx`、`.css`、`.module.css`）的票必須遵守 `docs/agents/frontend-guidance.md`（MIL-229）。
