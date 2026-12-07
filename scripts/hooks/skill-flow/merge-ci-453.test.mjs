@@ -81,6 +81,14 @@ test('decideCheckpoints：合併被擋下、放行、查不到放行並留註記
   assert.deepEqual([autoBlock[0].action, autoBlock[0].reason], ['block', 'ci-incomplete'], '--auto 與一般合併同樣擋下');
   assert.match(autoBlock[0].message, /--auto/);
   assert.match(autoBlock[0].message, /check/);
+  const autoWait = decideCheckpoints(autoCmd, REAL_MAP, { mergeChecks: () => ({ status: 'incomplete', failed: [], pending: ['check'], required: ['check', 'image'] }) });
+  assert.deepEqual([autoWait[0].action, autoWait[0].reason], ['allow', 'auto-waits-required'], '必要檢查含 check：GitHub 會等 CI 跑完');
+  const autoFailed = decideCheckpoints(autoCmd, REAL_MAP, { mergeChecks: () => ({ status: 'incomplete', failed: ['test'], pending: ['check'], required: ['check'] }) });
+  assert.deepEqual([autoFailed[0].action, autoFailed[0].reason], ['block', 'ci-incomplete'], '已有檢查失敗：擋下');
+  const autoNoCheck = decideCheckpoints(autoCmd, REAL_MAP, { mergeChecks: () => ({ status: 'incomplete', failed: [], pending: ['check'], required: ['skill-flow-tests'] }) });
+  assert.equal(autoNoCheck[0].action, 'block', '必要檢查沒有 check：擋下');
+  const plainWithRequired = decideCheckpoints(ev, REAL_MAP, { mergeChecks: () => ({ status: 'incomplete', failed: [], pending: ['check'], required: ['check'] }) });
+  assert.equal(plainWithRequired[0].action, 'block', '一般合併不看必要檢查');
   const autoOk = decideCheckpoints(autoCmd, REAL_MAP, { mergeChecks: () => ({ status: 'complete' }) });
   assert.deepEqual([autoOk[0].action, autoOk[0].reason], ['allow', 'ci-complete']);
   const dis = decideCheckpoints(bash('gh pr merge 5 --disable-auto'), REAL_MAP, { mergeChecks: () => assert.fail('不得查') });
@@ -120,6 +128,24 @@ test('CLI：有檢查在排隊，結束碼 2，訊息列出 check，留一筆 bl
   const rec = r.records[0];
   assert.deepEqual([rec.type, rec.checkpoint, rec.reason, rec.action], ['checkpoint', 'merge', 'ci-incomplete', 'block']);
   assert.ok(!JSON.stringify(r.records).includes('gh pr merge'), '紀錄不含指令全文');
+});
+
+// 假的 gh：graphql 回目標分支的必要檢查，其他回 PR 的檢查。
+const protection = (ctx) => `echo '{"data":{"repository":{"pullRequest":{"baseRef":{"branchProtectionRule":{"requiredStatusCheckContexts":${JSON.stringify(ctx)}}}}}}}'; exit 0`;
+const AUTO_PENDING = `case "$*" in *graphql*) ${protection(['skill-flow-tests', 'check'])};; esac; ${PENDING}`;
+const AUTO_PENDING_NO_CHECK = `case "$*" in *graphql*) ${protection(['skill-flow-tests'])};; esac; ${PENDING}`;
+
+test('CLI：自動合併在必要檢查含 check 時放行，沒有時擋下', () => {
+  const ok = runGate(bash('gh pr merge 5 --auto --merge'), AUTO_PENDING);
+  assert.equal(ok.status, 0);
+  assert.deepEqual([ok.records[0].reason, ok.records[0].action], ['auto-waits-required', 'allow']);
+  const no = runGate(bash('gh pr merge 5 --auto --merge'), AUTO_PENDING_NO_CHECK);
+  assert.equal(no.status, 2);
+  assert.match(no.stderr, /--auto/);
+  const plain = runGate(bash('gh pr merge 5 --merge'), AUTO_PENDING);
+  assert.equal(plain.status, 2, '一般合併照舊擋下');
+  const byBranch = runGate(bash('gh pr merge feature-x --auto --merge'), AUTO_PENDING);
+  assert.equal(byBranch.status, 2, '用分支指定 PR 時查不到必要檢查，照一般合併擋下');
 });
 
 test('CLI：全部完成放行並留 allow 紀錄', () => {
