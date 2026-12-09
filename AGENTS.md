@@ -49,6 +49,10 @@ Spec、ticket 與需求描述的義務詞固定：義務用「必須」，禁止
 
 不確定誰啟動哪個 skill、主控何時停下、使用者得下什麼指令、畫圖要不要問、提問怎麼寫、提案與說明要多詳細，或要查 Linear 舊票與舊對話紀錄時，讀 `docs/agents/workflow.md`。
 
+### 工作做法
+
+主控與子代理開工前，必須讀 `docs/agents/practices.md`。這份文件涵蓋建議前先查證、提問與提案、worktree 與對話的封存、合併與 CI、審閱與結案。
+
 ### 證明登記表
 
 向使用者說「做完」、交接，或要新增、更新、查找證明（專案進度、設計圖、demo、出錯紀錄、查核報告）時，讀 `docs/agents/proof-registry.md`：每種證明的成品位置與更新步驟位置都在表裡。改進度表與儀表板的步驟在 `docs/agents/pm-dashboard.md`。登記表由使用者核准才能改。
@@ -125,6 +129,10 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 - `antd`：寫 antd 程式碼前，查 props、semantic 欄位與 token。改完後用 `antd lint` 掃已棄用的 API。CLI 由主控安裝，agent 不得自行安裝或升級。
 - `react-best-practices`：資料改在 server component 載入，client component 只管互動。
+
+## 操作手冊的文字
+
+寫或修改操作手冊（`docs/manual/`）的文字前，必須先讀 `docs/agents/manual-writing.md`。手冊的圖另見下方「操作手冊的圖」。
 
 ## 圖
 
