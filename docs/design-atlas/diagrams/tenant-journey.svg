@@ -23,8 +23,8 @@
 <rect x="750" y="164" width="500" height="108" rx="6" fill="#f7f8f8"/>
 <rect x="750" y="164" width="500" height="108" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.1"/>
 <text x="1000.0" y="198" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">為租賃單位建立並發布刊登</text>
-<text x="1000.0" y="226" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">屋主、包租業者、兼有經紀業資格的代管業者能刊登</text>
-<text x="1000.0" y="250" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">只受託招租的經紀業者，等 #583 定案後也能刊登</text>
+<text x="1000.0" y="226" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">屋主、包租業者、受託招租的經紀業者能刊登</text>
+<text x="1000.0" y="250" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">經紀業者必須有生效的委託租賃案件</text>
 <rect x="1272" y="196.0" width="120" height="44" rx="6" fill="#f7f8f8"/>
 <rect x="1272" y="196.0" width="120" height="44" rx="6" fill="#5c68ce" stroke="#5c68ce" stroke-width="1.2" fill-opacity="0.1"/>
 <text x="1332.0" y="225.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">新增</text>
@@ -38,7 +38,7 @@
 <rect x="750" y="296" width="500" height="108" rx="6" fill="#f7f8f8"/>
 <rect x="750" y="296" width="500" height="108" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.1"/>
 <text x="1000.0" y="330" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">收到詢問與小林的聯絡資料</text>
-<text x="1000.0" y="358" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">業者只有代管資格時不能刊登，</text>
+<text x="1000.0" y="358" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">代管業者沒有委託租賃案件時不能刊登，</text>
 <text x="1000.0" y="382" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">由陳太太自己刊登，詢問送到陳太太</text>
 <rect x="1272" y="328.0" width="120" height="44" rx="6" fill="#f7f8f8"/>
 <rect x="1272" y="328.0" width="120" height="44" rx="6" fill="#5c68ce" stroke="#5c68ce" stroke-width="1.2" fill-opacity="0.1"/>
@@ -77,7 +77,7 @@
 <rect x="750" y="644" width="500" height="108" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.1"/>
 <text x="1000.0" y="678" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">送簽，等簽署完成</text>
 <text x="1000.0" y="706" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">送簽時，這個租賃單位的刊登自動下架</text>
-<text x="1000.0" y="730" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">代管時陳太太也要簽</text>
+<text x="1000.0" y="730" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">代管時陳太太也要簽，仲介成交時經紀人也要簽</text>
 <rect x="1272" y="676.0" width="120" height="44" rx="6" fill="#f7f8f8"/>
 <rect x="1272" y="676.0" width="120" height="44" rx="6" fill="#5c68ce" stroke="#5c68ce" stroke-width="1.2" fill-opacity="0.0"/>
 <text x="1332.0" y="705.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">修改</text>
