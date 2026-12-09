@@ -1,6 +1,6 @@
 # 操作手冊的圖
 
-操作手冊在 `docs/manual/`，由 GitBook 發佈。手冊的圖用 `diagram-design` skill 畫。這份文件只寫與 skill 預設值不同的專案規則。
+操作手冊在 `docs/manual/`，由 GitBook 發佈。手冊的圖用 `diagram-design` skill 畫。手冊文字的寫法看 `docs/agents/manual-writing.md`。這份文件只寫與 skill 預設值不同的專案規則。
 
 基準圖是 `docs/manual/assets/diagrams/system-overview.html`。新圖的標記寫法、字型堆疊與色碼都照基準圖。
 

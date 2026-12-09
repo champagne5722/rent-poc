@@ -132,10 +132,6 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 設計、起草規格或畫架構圖與流程圖前，先讀 `docs/design-atlas/README.md`：目錄列出定案的圖與依據的決定，新設計不得和它們衝突。草案圖與不放圖冊的定案的圖的位置，也寫在那份說明檔。
 
-### 操作手冊的文字
-
-寫或修改操作手冊（`docs/manual/`）的文字前，先讀 `docs/agents/manual-writing.md`：讀者是使用者，以商業目的與身份切分，同樣的內容只寫一次。
-
 ### 操作手冊的圖
 
 畫或修改操作手冊（`docs/manual/`）的圖前，先讀 `docs/agents/manual-diagrams.md`：用 `diagram-design` skill 畫，套用品牌設定檔 `rent-cloud-admin`，匯出 GitBook 用的 SVG。
