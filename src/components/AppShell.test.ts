@@ -39,15 +39,21 @@ describe('後台側邊選單', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it('群組用 antd Menu 的 group，有標題', () => {
+  it('側欄用 shadcn 的 Sidebar（Linear 式外框）：群組有標題，選中的項目標 aria-current', () => {
     const out = render('/contracts');
-    expect(out).toContain('ant-menu-item-group-title');
+    expect(out).toContain('data-slot="sidebar"');
+    expect(out).toMatch(/data-sidebar="group-label"[^>]*>租賃業務</);
+    expect(out).toMatch(/aria-current="page"[^>]*>(?:(?!<\/a>).)*合約/);
   });
 
-  it('底部是另一個選單，在主選單之後', () => {
+  it('底部是另一段，貼在側欄下方，在主選單之後', () => {
     const out = render('/contracts');
-    expect(out.match(/<ul[^>]*ant-menu-root/g)?.length).toBe(2);
+    expect(out).toMatch(/aria-label="設定"/);
     expect(out.indexOf('收款帳戶')).toBeGreaterThan(out.indexOf('案件'));
+  });
+
+  it('工作區是頁面唯一的 main 地標', () => {
+    expect(render('/contracts').match(/<main/g)?.length).toBe(1);
   });
 
   it('沒有設計，也沒有連到 /design 的連結', () => {
@@ -64,20 +70,20 @@ describe('後台頂部列', () => {
     expect(out).not.toContain('>成員<');
   });
 
-  it('一級頁面的左側沒有區域名稱', () => {
+  it('一級頁面沒有麵包屑', () => {
     const out = render('/contracts');
-    expect(out).not.toContain('ant-typography-secondary');
+    expect(out).not.toContain('data-slot="breadcrumb"');
   });
 
-  it('二級以下的頁面顯示上層的選單名稱', () => {
+  it('二級以下的頁面用麵包屑連回上層的選單', () => {
     const out = render('/contracts/42');
-    expect(out).toMatch(/ant-typography-secondary[^>]*>合約</);
+    expect(out).toMatch(/data-slot="breadcrumb-link"[^>]*href="\/contracts"[^>]*>合約</);
   });
 
-  it('設計頁仍然能開，頂部列不顯示名稱', () => {
+  it('設計頁仍然能開，沒有麵包屑', () => {
     const out = render('/design');
     expect(out).toContain('頁面內容');
-    expect(out).not.toContain('ant-typography-secondary');
+    expect(out).not.toContain('data-slot="breadcrumb"');
   });
 });
 

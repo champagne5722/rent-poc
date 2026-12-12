@@ -1,27 +1,27 @@
 ---
 version: alpha
 name: rent-cloud-admin-design
-description: "亮色後台介面：淺灰畫布（#f7f8f8）、純白面板（#ffffff）、深灰文字（#232529），以 Linear 式薰衣草藍（#5e6ad2）作為唯一彩色強調。視覺基調取自 Linear 的設計語言（亮色版），改寫為本後台（antd 元件）的使用慣例。"
+description: "亮色後台介面：暖灰畫布（#fafaf9）、純白面板（#ffffff）、近黑文字（#0c0a09），以近黑的 stone 色（#1c1917）作為主要動作色，不另設彩色強調。版面取自 Linear 的設計語言（亮色版），色票取自 Miles 2026-12-12 給的 shadcn 主題（stone），antd 與 shadcn 元件共用同一組值。"
 
 colors:
-  primary: "#5e6ad2"
-  on-primary: "#ffffff"
-  primary-hover: "#6e79e0"
-  primary-subtle: "#eff0fa"
-  ink: "#232529"
-  ink-muted: "#5d606b"
-  ink-subtle: "#8a8f98"
-  canvas: "#f7f8f8"
+  primary: "#1c1917"
+  on-primary: "#fafaf9"
+  primary-hover: "#44403b"
+  primary-subtle: "#f5f5f4"
+  ink: "#0c0a09"
+  ink-muted: "#57534d"
+  ink-subtle: "#79716b"
+  canvas: "#fafaf9"
   surface-1: "#ffffff"
   surface-2: "#ffffff"
-  hairline: "#e4e5e8"
-  hairline-strong: "#d0d3d8"
+  hairline: "#e7e5e4"
+  hairline-strong: "#d6d3d1"
   semantic-success: "#1f9e3e"
   semantic-success-subtle: "#eef6f0"
   semantic-success-border: "#c5e0cc"
   semantic-error: "#d93843"
   semantic-warning: "#e08a2e"
-  semantic-info: "#5e6ad2"
+  semantic-info: "#1c1917"
 
 typography:
   page-title:
@@ -182,9 +182,10 @@ components:
 
 ## Colors
 
-- `primary` 是整個後台唯一的彩色強調，只用於主要動作（primary Button）、連結、focus 與控制項選中態（Checkbox、Radio、Tabs）。不要拿它做裝飾、圖示上色或大面積填色。
+- 色票與 shadcn 主題（`src/components/reui/reui.css` 的 `:root` 變數）同值：`primary` 對 `--primary`、`ink` 對 `--foreground`、`ink-muted` 對 `--muted-foreground` 附近的深一階（文字對比 4.5:1 以上）、`canvas` 對 `--sidebar`、`hairline` 對 `--border`。改一邊時另一邊一起改。
+- `primary` 是近黑的 stone 色，是整個後台唯一的強調，只用於主要動作（primary Button）、連結、focus 與控制項選中態（Checkbox、Radio、Tabs）。不要拿它做裝飾、圖示上色或大面積填色。
 - `primary-subtle` 是 `primary` 的淡色底，只用於「被選取的列」這類需要輕量強調的底色。它不是第二個強調色。
-- `semantic-info` 與 `primary` 同值。antd 的資訊色與連結色因此跟隨強調色，畫面上沒有 antd 預設藍。
+- `semantic-info` 與 `primary` 同值。antd 的資訊色與連結色因此跟隨強調色，畫面上沒有 antd 預設藍。連結靠文字位置與游標辨識；在一段文字中間的連結必須加底線，不只靠顏色。
 - 頁面底是 `canvas`，卡片與容器是 `surface-1`，浮層（Dropdown、Modal）是 `surface-2`。層級靠亮度差與 `hairline` 邊線表達，不用陰影堆疊。
 - 導覽（側欄、頂部選單）的選中態用灰階：底色 `hairline`，文字 `ink`。導覽不用強調色。
 - 文字三級：`ink` 主文、`ink-muted` 次要說明、`ink-subtle` 佔位與停用。不要自創第四級灰。

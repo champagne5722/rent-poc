@@ -191,7 +191,8 @@ export default function WorkspaceFrame({ title, tag, status, back, actions, asid
       }
     : undefined;
   return (
-    <ReuiRoot>
+    // workspace-frame：後台外框看到這個類別就拿掉工作區的留白，讓工作區與資訊區貼齊外框（AppShell.module.css）
+    <ReuiRoot className="workspace-frame">
       <SidebarProvider className="min-h-0">
         {/* 工作區用 SidebarInset 的同一組類別，但不用它的 <main>：AppShell 的 antd Layout.Content 已經是頁面唯一的 main 地標 */}
         <div data-slot="sidebar-inset" className="cn-sidebar-inset relative flex w-full min-w-0 flex-1 flex-col">
@@ -241,7 +242,7 @@ export default function WorkspaceFrame({ title, tag, status, back, actions, asid
           )}
         </div>
 
-        <Sidebar collapsible="none" side="right" aria-label="進度與摘要" className="sticky top-0 hidden h-svh w-[300px] border-l lg:flex">
+        <Sidebar collapsible="none" side="right" aria-label="進度與摘要" className="sticky top-0 hidden h-[calc(100svh-16px)] w-[300px] border-l lg:flex">
           <AsideContent aside={aside} onSelectStep={select} />
         </Sidebar>
       </SidebarProvider>
