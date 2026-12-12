@@ -1,0 +1,141 @@
+import { NextRequest } from 'next/server';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPropertyAt, createVerifiedProperty } from '@/lib/ownership/test-kit';
+import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
+import { GET as getForProperty, POST as createForProperty } from '../properties/[id]/listing/route';
+import { GET as searchFront } from '../rent/listings/route';
+import { GET as getFront } from '../rent/listings/[id]/route';
+import { GET as getOne, PUT } from './[id]/route';
+import { POST as publish } from './[id]/publish/route';
+import { POST as unlist } from './[id]/unlist/route';
+
+vi.mock('@/lib/current-request-context', async () => ({
+  requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
+}));
+
+// #760：刊登的 API 與前台讀的發布快照。PGlite，app_rw，RLS 生效。
+
+let kit: RouteDb;
+beforeAll(async () => {
+  kit = await setupRouteDb();
+});
+afterAll(() => kit.close());
+beforeEach(async () => {
+  await kit.reset();
+  actAs(kit.orgA);
+});
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const json = (res: Response) => res.json() as Promise<Record<string, any>>;
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+const body = (payload: unknown) => new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify(payload) });
+const empty = () => new NextRequest('http://localhost/x', { method: 'POST' });
+const frontSearch = (qs = '') => searchFront(new NextRequest(`http://localhost/api/rent/listings${qs}`));
+
+const valid = { title: '大安區近捷運套房', description: '採光好', rent: 18000, deposit: 36000, management_fee: 500, available_from: '2027-01-01' };
+
+async function newDraft(over: Record<string, unknown> = {}): Promise<{ propertyId: string; listingId: string }> {
+  const propertyId = await createVerifiedProperty(kit);
+  const res = await createForProperty(body({ ...valid, ...over }), ctx(propertyId));
+  expect(res.status).toBe(201);
+  return { propertyId, listingId: (await json(res)).data.id };
+}
+
+describe('建立刊登', () => {
+  it('已核對的物件建立草稿，地址只到路段，縣市與區已正規化', async () => {
+    const { propertyId, listingId } = await newDraft();
+    const got = await json(await getForProperty(new NextRequest('http://localhost/x'), ctx(propertyId)));
+    expect(got.data).toMatchObject({ id: listingId, status: 'draft', city: '臺北市', district: '大安區', public_address: '臺北市大安區某路', lister_label: '屋主自租' });
+  });
+
+  it('未核對的物件不能刊登', async () => {
+    const propertyId = await createPropertyAt(kit, 'pending_verification');
+    const res = await createForProperty(body(valid), ctx(propertyId));
+    expect(res.status).toBe(409);
+    expect((await json(res)).code).toBe('property_not_verified');
+  });
+
+  it('業者的組織不能刊登（Phase 1 只開放屋主）', async () => {
+    const propertyId = await createVerifiedProperty(kit);
+    actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+    const res = await createForProperty(body(valid), ctx(propertyId));
+    expect(res.status).toBe(409);
+    expect((await json(res)).code).toBe('lister_not_allowed');
+  });
+
+  it('押金超過兩個月租金、含禁用字串，回 400', async () => {
+    const propertyId = await createVerifiedProperty(kit);
+    expect((await createForProperty(body({ ...valid, deposit: 36001 }), ctx(propertyId))).status).toBe(400);
+    const res = await createForProperty(body({ ...valid, description: '廣告僅供參考' }), ctx(propertyId));
+    expect(res.status).toBe(400);
+    expect((await json(res)).error).toContain('廣告僅供參考');
+  });
+
+  it('別的組織的物件，回應與不存在相同', async () => {
+    const propertyId = await createVerifiedProperty(kit);
+    actAs(kit.orgB);
+    const other = await createForProperty(body(valid), ctx(propertyId));
+    const missing = await createForProperty(body(valid), ctx(newUlid()));
+    expect(other.status).toBe(missing.status);
+    expect(await other.text()).toBe(await missing.text());
+  });
+});
+
+describe('發布、修改與下架', () => {
+  it('發布後前台搜得到、讀得到；前台的欄位不含組織與物件編號', async () => {
+    const { listingId } = await newDraft();
+    expect((await json(await frontSearch())).data).toEqual([]);
+    const res = await publish(empty(), ctx(listingId));
+    expect((await json(res)).data.status).toBe('published');
+
+    const list = (await json(await frontSearch('?city=台北市&district=大安區&rent_max=20000'))).data;
+    expect(list.map((l: { id: string }) => l.id)).toEqual([listingId]);
+    expect(Object.keys(list[0])).not.toEqual(expect.arrayContaining(['org_id']));
+    expect(list[0]).not.toHaveProperty('property_id');
+    expect(list[0]).not.toHaveProperty('rental_unit_id');
+    expect((await json(await frontSearch('?rent_max=10000'))).data).toEqual([]);
+
+    const one = await getFront(new NextRequest('http://localhost/x'), ctx(listingId));
+    expect((await json(one)).data).toMatchObject({ id: listingId, title: valid.title, rent: 18000, public_address: '臺北市大安區某路' });
+  });
+
+  it('刊登中修改，前台立即顯示新內容', async () => {
+    const { listingId } = await newDraft();
+    await publish(empty(), ctx(listingId));
+    const res = await PUT(new NextRequest('http://localhost/x', { method: 'PUT', body: JSON.stringify({ ...valid, rent: 17000, deposit: 34000 }) }), ctx(listingId));
+    expect(res.status).toBe(200);
+    expect((await json(await getFront(new NextRequest('http://localhost/x'), ctx(listingId)))).data.rent).toBe(17000);
+  });
+
+  it('同一個租賃單位只能有一筆刊登中', async () => {
+    const { propertyId, listingId } = await newDraft();
+    await publish(empty(), ctx(listingId));
+    const second = (await json(await createForProperty(body(valid), ctx(propertyId)))).data.id;
+    const res = await publish(empty(), ctx(second));
+    expect(res.status).toBe(409);
+    expect((await json(res)).code).toBe('unit_already_listed');
+  });
+
+  it('下架後前台讀單筆，與不存在、格式錯誤的回應相同', async () => {
+    const { listingId } = await newDraft();
+    await publish(empty(), ctx(listingId));
+    expect((await json(await unlist(empty(), ctx(listingId)))).data.status).toBe('unlisted');
+    const gone = await getFront(new NextRequest('http://localhost/x'), ctx(listingId));
+    const missing = await getFront(new NextRequest('http://localhost/x'), ctx(newUlid()));
+    const bad = await getFront(new NextRequest('http://localhost/x'), ctx('bad'));
+    expect(gone.status).toBe(404);
+    const missingText = await missing.text();
+    expect(await gone.text()).toBe(missingText);
+    expect(await bad.text()).toBe(missingText);
+    expect((await json(await getOne(new NextRequest('http://localhost/x'), ctx(listingId)))).data).toMatchObject({ status: 'unlisted', unlisted_reason: 'manual' });
+  });
+
+  it('別的組織讀不到也改不了刊登', async () => {
+    const { listingId } = await newDraft();
+    actAs(kit.orgB);
+    expect((await getOne(new NextRequest('http://localhost/x'), ctx(listingId))).status).toBe(404);
+    expect((await publish(empty(), ctx(listingId))).status).toBe(404);
+    expect((await unlist(empty(), ctx(listingId))).status).toBe(404);
+  });
+});
