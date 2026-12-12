@@ -12,32 +12,73 @@
 @source '../../components/front';
 @source './';
 
+/*
+ * 根 layout 把 DESIGN.md 的 --color-*、--radius-* 放在 :root（後台用）。名稱和 Tailwind 的 theme 變數相同，
+ * 所以前台的值先放在 .front-site 底下的 --front-*，再用 @theme inline 把類別對到它們。
+ * inline 會把 var(--front-*) 直接寫進類別，不在 :root 宣告變數，兩邊不會互相覆蓋。
+ */
+/*
+ * 後台把 html 的字級設成 14px（design-system.css），rem 單位會跟著縮小。
+ * 前台的間距、字級與容器寬度都用 px，觸控目標才會是 44px、內文才會是 16px。
+ */
 @theme {
   --color-*: initial;
-  --color-background: #ffffff;
-  --color-section: #f0f6f5;
-  --color-foreground: #1b2b33;
-  --color-muted-foreground: #566a72;
-  --color-border: #dce5e8;
-  --color-primary: #0f766e;
-  --color-primary-hover: #0b5a54;
-  --color-primary-foreground: #ffffff;
-  --color-accent: #d8f0ec;
-  --color-trust: #08609b;
-  --color-trust-soft: #dcebf7;
-  --color-destructive: #b42318;
-  --radius-control: 10px;
-  --radius-card: 16px;
-  --shadow-card: 0 1px 2px rgb(27 43 51 / 0.06), 0 4px 12px rgb(27 43 51 / 0.06);
+  --radius-*: initial;
+  --shadow-*: initial;
+  --spacing: 4px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 30px;
+  --text-4xl: 36px;
+  --text-5xl: 48px;
+  --container-xl: 576px;
+  --container-2xl: 672px;
+  --container-6xl: 1152px;
 }
 
 @theme inline {
+  --color-background: var(--front-background);
+  --color-section: var(--front-section);
+  --color-foreground: var(--front-foreground);
+  --color-muted-foreground: var(--front-muted-foreground);
+  --color-border: var(--front-border);
+  --color-primary: var(--front-primary);
+  --color-primary-hover: var(--front-primary-hover);
+  --color-primary-foreground: var(--front-primary-foreground);
+  --color-accent: var(--front-accent);
+  --color-trust: var(--front-trust);
+  --color-trust-soft: var(--front-trust-soft);
+  --color-destructive: var(--front-destructive);
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-full: 9999px;
+  --shadow-card: 0 1px 2px rgb(27 43 51 / 0.06), 0 4px 12px rgb(27 43 51 / 0.06);
+  --shadow-md: 0 2px 4px rgb(27 43 51 / 0.08), 0 8px 20px rgb(27 43 51 / 0.1);
   --font-heading: var(--font-huninn), 'Noto Serif TC', serif;
 }
 
 :where(.front-site) {
-  background: var(--color-background);
-  color: var(--color-foreground);
+  --front-background: #ffffff;
+  --front-section: #f0f6f5;
+  --front-foreground: #1b2b33;
+  --front-muted-foreground: #566a72;
+  --front-border: #dce5e8;
+  --front-primary: #0f766e;
+  --front-primary-hover: #0b5a54;
+  --front-primary-foreground: #ffffff;
+  --front-accent: #d8f0ec;
+  --front-trust: #08609b;
+  --front-trust-soft: #dcebf7;
+  --front-destructive: #b42318;
+}
+
+:where(.front-site) {
+  background: var(--front-background);
+  color: var(--front-foreground);
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
   font-size: 16px;
   line-height: 1.7;
@@ -49,7 +90,7 @@
 :where(.front-site) *,
 :where(.front-site) ::before,
 :where(.front-site) ::after {
-  border: 0 solid var(--color-border);
+  border: 0 solid var(--front-border);
 }
 
 :where(.front-site) a {
@@ -80,12 +121,12 @@
 
 /* 文字選取與捲軸跟著識別色 */
 :where(.front-site) ::selection {
-  background: var(--color-accent);
-  color: var(--color-foreground);
+  background: var(--front-accent);
+  color: var(--front-foreground);
 }
 
 :where(.front-site) :focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--front-primary);
   outline-offset: 2px;
 }
 

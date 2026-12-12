@@ -4,7 +4,7 @@ import { FRONT_BRAND, FrontFooter, FrontHeader } from '@/components/front/FrontC
 import './rent.css';
 
 // 標題字（ADR-0107 決議 5）。內文用系統的繁中字型，設定在 rent.css。
-const huninn = Huninn({ weight: '400', subsets: ['latin'], variable: '--font-huninn', display: 'swap' });
+const huninn = Huninn({ weight: '400', subsets: ['latin'], variable: '--font-huninn', display: 'swap', adjustFontFallback: false });
 
 export const metadata: Metadata = {
   title: { default: `${FRONT_BRAND}：找租屋`, template: `%s｜${FRONT_BRAND}` },

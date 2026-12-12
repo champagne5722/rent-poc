@@ -7,7 +7,7 @@ export function FrontHeader() {
   return (
     <header className="border-b border-border bg-background">
       <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-5 lg:px-10">
-        <Link href="/rent" className="font-heading text-xl text-foreground">
+        <Link href="/rent" className="inline-flex min-h-11 items-center font-heading text-xl text-foreground">
           {FRONT_BRAND}
         </Link>
         <nav aria-label="主要選單" className="flex items-center gap-1 text-base">
