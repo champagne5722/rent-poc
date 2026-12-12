@@ -1,8 +1,8 @@
 // 冒煙用：沒有 Docker 時，用 PGlite 加 socket 當 PostgreSQL。單一連線，所以應用程式要設 PG_POOL_MAX=1。
 // 用法：在 worktree 根目錄 `node --experimental-strip-types scripts/smoke/pg-socket-server.mjs`（通常由 run-smoke.sh 啟動）。
 // 環境變數 PG_PORT（預設 54388）。啟動完成後印出一行 `ready`。
-// 需要 node_modules 有 @electric-sql/pglite 與 @electric-sql/pglite-socket。後者不在 package.json，
-// 沒有時用 `npm install --no-save @electric-sql/pglite-socket` 補。
+// 需要 node_modules 有 @electric-sql/pglite 與 @electric-sql/pglite-socket，兩者都在 devDependencies（#792，CI 的可用性檢查要用）。
+// pglite-socket 的 peer 鎖定 pglite 的確切版本，升級 pglite 時必須一起升級（0.2.20 對應 pglite 0.5.17）。
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

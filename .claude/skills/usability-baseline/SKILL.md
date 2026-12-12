@@ -116,7 +116,7 @@ description: rent-poc 所有畫面共用的可用性基準（第 1 層），不�
 | 檢查什麼 | 判定過或不過 | 只當提示 |
 | -- | -- | -- |
 | 第 1 層的靜態條目（標籤、ARIA、鍵盤事件、alt） | `jsx-a11y`（lint，CI 擋） | impeccable `audit` 的 Accessibility |
-| 第 1 層的渲染條目（對比、標籤、名稱、24px 目標、焦點） | `e2e/flows/usability.e2e.ts`（axe，基準比對） | impeccable detect 的 `low-contrast`、`gray-on-color`；`audit` 的 Responsive |
+| 第 1 層的渲染條目（對比、標籤、名稱、24px 目標、焦點） | `e2e/flows/usability.e2e.ts`（axe，基準比對，CI 擋） | impeccable detect 的 `low-contrast`、`gray-on-color`；`audit` 的 Responsive |
 | 第 1 層要人判斷的條目（回饋、防錯、掌控） | 本 skill 的 `references/checklist.md` | impeccable `critique` 的 Nielsen 十項評分 |
 | 第 2 層的結構（卡片巢狀、primary 數、頁籤、表單） | `rent/ui-*` 規則與守門測試 | impeccable detect 的 `nested-cards`、`monotonous-spacing` |
 | 第 3 層的風格：去 AI 味 | impeccable detect 的 slop 類 31 條，加上 `front-site-ui` 的 A 組 | 無 |
@@ -146,7 +146,7 @@ description: rent-poc 所有畫面共用的可用性基準（第 1 層），不�
 1. 完成條件：寫出主任務與完成的訊號。完成的訊號就是 U1 與 U6 要求的回饋。
 2. 修改程式。第 2 層與第 3 層的規則照各自的 skill。
 3. `npm run lint`。`jsx-a11y` 的 strict 規則對前台與後台的畫面檔都是錯誤等級。完成條件：沒有錯誤。
-4. `npm run e2e -- e2e/flows/usability.e2e.ts`（Mac 上執行，見 `docs/agents/implementing.md` 的重命令排程）。檢查 WCAG 2.2 AA 的自動化條目（axe）、點擊目標大小、鍵盤焦點可見。完成條件：沒有比基準多的違規。新頁面要加進該檔的頁面清單。
+4. `npm run e2e -- e2e/flows/usability.e2e.ts`（見 `docs/agents/implementing.md` 的重命令排程）。CI 的 `usability` 工作也會跑，失敗時擋合併。檢查 WCAG 2.2 AA 的自動化條目（axe）、點擊目標大小、鍵盤焦點可見。完成條件：沒有比基準多的違規。新頁面要加進該檔的頁面清單。
 5. 完成條件：每一條答「是」、「否」或「不適用」。有「否」就回頭改。標「看畫面」的條目看不到畫面時寫「未驗證」，不得答「是」。
 
 ## 何時讀 reference
