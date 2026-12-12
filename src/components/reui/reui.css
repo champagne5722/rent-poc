@@ -1,0 +1,252 @@
+/*
+ * 後台新框架（shadcn/ui 加 ReUI）的樣式（#778）。由 src/components/reui/ReuiRoot.tsx 引入，改版過的頁面才載入。
+ * 和前台 rent.css 一樣不載入 Tailwind 的 preflight：只匯入 theme 與 utilities，舊的 antd 頁面不受影響。
+ * utilities 與 ReUI 的元件樣式都不放進 @layer：globals.css 有沒有層級的 `* { margin: 0; padding: 0 }`，有層級的規則一律輸給它。
+ * ReUI 的元件樣式（reui-style-nova.css）包在 :where(html) 底下，權重和 utilities 相同、順序在前，頁面寫的類別能蓋過元件的預設。
+ * 主題是 Miles 2026-12-12 給的 shadcn create 變數（專案資料夾 shadcn-theme/），只用在後台，前台 /rent 維持識別色 C（ADR-0102 決議 6）。
+ */
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tw-animate-css';
+@import './shadcn-tailwind.css';
+@import './reui-style-nova.css';
+/* utilities 放在元件樣式之後：權重相同時，頁面寫的類別（例如側邊面板的寬度）蓋過元件的預設 */
+@import 'tailwindcss/utilities.css';
+
+@source './';
+@source '../property-next';
+
+@custom-variant dark (&:is(.dark *));
+@custom-variant style-nova (&:where(html *));
+
+/*
+ * 後台的 html 字級是 14px（design-system.css），rem 會跟著縮小。間距與字級用 px，和前台 rent.css 的值相同，
+ * 兩份 CSS 同時載入時（在前後台之間換頁）產生的類別一致。
+ * 顏色先清空 Tailwind 的預設色票，避免和 DESIGN.md 放在 :root 的 --color-* 重名，只留下語意色。
+ */
+@theme {
+  --color-*: initial;
+  --spacing: 4px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 30px;
+  --text-4xl: 36px;
+  --text-5xl: 48px;
+  --container-xl: 576px;
+  --container-2xl: 672px;
+  --container-6xl: 1152px;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  /* 狀態色：只給狀態圖示與標籤的小圓點用，不當底色 */
+  --color-status-done: var(--status-done);
+  --color-status-warn: var(--status-warn);
+  --color-status-info: var(--status-info);
+  --color-black: #000;
+  --color-white: #fff;
+  --color-transparent: transparent;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.147 0.004 49.25);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.147 0.004 49.25);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.147 0.004 49.25);
+  --primary: oklch(0.216 0.006 56.043);
+  --primary-foreground: oklch(0.985 0.001 106.423);
+  --secondary: oklch(0.97 0.001 106.424);
+  --secondary-foreground: oklch(0.216 0.006 56.043);
+  --muted: oklch(0.97 0.001 106.424);
+  --muted-foreground: oklch(0.553 0.013 58.071);
+  --accent: oklch(0.97 0.001 106.424);
+  --accent-foreground: oklch(0.216 0.006 56.043);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.923 0.003 48.717);
+  --input: oklch(0.923 0.003 48.717);
+  --ring: oklch(0.709 0.01 56.259);
+  --chart-1: oklch(0.869 0.005 56.366);
+  --chart-2: oklch(0.553 0.013 58.071);
+  --chart-3: oklch(0.444 0.011 73.639);
+  --chart-4: oklch(0.374 0.01 67.558);
+  --chart-5: oklch(0.268 0.007 34.298);
+  /* 原值 0.625rem。後台 html 是 14px，換成 px 才和主題的 10px 相同 */
+  --radius: 10px;
+  --sidebar: oklch(0.985 0.001 106.423);
+  --sidebar-foreground: oklch(0.147 0.004 49.25);
+  --sidebar-primary: oklch(0.216 0.006 56.043);
+  --sidebar-primary-foreground: oklch(0.985 0.001 106.423);
+  --sidebar-accent: oklch(0.97 0.001 106.424);
+  --sidebar-accent-foreground: oklch(0.216 0.006 56.043);
+  --sidebar-border: oklch(0.923 0.003 48.717);
+  --sidebar-ring: oklch(0.709 0.01 56.259);
+  --status-done: oklch(0.6 0.13 155);
+  --status-warn: oklch(0.72 0.15 60);
+  --status-info: oklch(0.55 0.15 260);
+}
+
+.dark {
+  --background: oklch(0.147 0.004 49.25);
+  --foreground: oklch(0.985 0.001 106.423);
+  --card: oklch(0.216 0.006 56.043);
+  --card-foreground: oklch(0.985 0.001 106.423);
+  --popover: oklch(0.216 0.006 56.043);
+  --popover-foreground: oklch(0.985 0.001 106.423);
+  --primary: oklch(0.923 0.003 48.717);
+  --primary-foreground: oklch(0.216 0.006 56.043);
+  --secondary: oklch(0.268 0.007 34.298);
+  --secondary-foreground: oklch(0.985 0.001 106.423);
+  --muted: oklch(0.268 0.007 34.298);
+  --muted-foreground: oklch(0.709 0.01 56.259);
+  --accent: oklch(0.268 0.007 34.298);
+  --accent-foreground: oklch(0.985 0.001 106.423);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.553 0.013 58.071);
+  --chart-1: oklch(0.869 0.005 56.366);
+  --chart-2: oklch(0.553 0.013 58.071);
+  --chart-3: oklch(0.444 0.011 73.639);
+  --chart-4: oklch(0.374 0.01 67.558);
+  --chart-5: oklch(0.268 0.007 34.298);
+  --sidebar: oklch(0.216 0.006 56.043);
+  --sidebar-foreground: oklch(0.985 0.001 106.423);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0.001 106.423);
+  --sidebar-accent: oklch(0.268 0.007 34.298);
+  --sidebar-accent-foreground: oklch(0.985 0.001 106.423);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.553 0.013 58.071);
+}
+
+/*
+ * 和前台共存：前台 rent.css 也產生 bg-background、text-foreground 等同名類別，值指向 .front-site 底下的 --front-*。
+ * 兩份 CSS 同時載入時，誰在後面誰的類別生效。這裡讓兩種寫法在兩邊都解出正確的顏色：
+ * 前台之內，後台的變數改指前台的值；前台之外，前台的變數指回後台的值。
+ */
+:root {
+  --front-background: var(--background);
+  --front-foreground: var(--foreground);
+  --front-muted-foreground: var(--muted-foreground);
+  --front-border: var(--border);
+  --front-primary: var(--primary);
+  --front-primary-foreground: var(--primary-foreground);
+  --front-accent: var(--accent);
+  --front-destructive: var(--destructive);
+}
+.front-site {
+  --background: var(--front-background);
+  --foreground: var(--front-foreground);
+  --muted-foreground: var(--front-muted-foreground);
+  --border: var(--front-border);
+  --primary: var(--front-primary);
+  --primary-foreground: var(--front-primary-foreground);
+  --accent: var(--front-accent);
+  --destructive: var(--front-destructive);
+}
+
+/*
+ * 等同 preflight 裡後台沒有提供的部分，範圍只到新框架的容器（.reui-root）與 ReUI 元件（帶 data-slot，含彈出到 body 的層）。
+ * 全部包在 :where() 裡，權重是 0，元件的類別一律蓋得過；antd 的元件不帶 data-slot，不受影響。
+ */
+:where(.reui-root, .reui-root *, [data-slot], [data-slot] *),
+:where(.reui-root, [data-slot], [data-slot] *)::before,
+:where(.reui-root, [data-slot], [data-slot] *)::after,
+:where(.reui-root *)::before,
+:where(.reui-root *)::after {
+  box-sizing: border-box;
+  border: 0 solid var(--border);
+  outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
+}
+
+:where(.reui-root, .reui-root *, [data-slot], [data-slot] *):is(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  background-color: transparent;
+  border-radius: 0;
+}
+
+:where(.reui-root, .reui-root *, [data-slot], [data-slot] *):is(button, [role='button']):not(:disabled) {
+  cursor: pointer;
+}
+
+:where(.reui-root, .reui-root *, [data-slot], [data-slot] *):is(svg, img) {
+  display: block;
+  vertical-align: middle;
+}
+
+:where(.reui-root, .reui-root *, [data-slot], [data-slot] *):is(ul, ol) {
+  list-style: none;
+}
+
+:where(.reui-root, .reui-root *, [data-slot], [data-slot] *):is(a) {
+  color: inherit;
+  text-decoration: inherit;
+}
+
+:where(.reui-root, .reui-root *, [data-slot], [data-slot] *):is(h1, h2, h3, h4, h5, h6) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+:where(.reui-root, .reui-root *, [data-slot], [data-slot] *)::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+:where(.reui-root) {
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 彈出層（Popover、選單、側邊面板）掛在 body，字型與文字色跟著新框架 */
+:where([data-slot$='-content'], [data-slot$='-popup']) {
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
