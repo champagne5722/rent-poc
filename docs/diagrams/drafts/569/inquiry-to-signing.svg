@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 1760 744" width="1760" height="744" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="inquiry-to-signing-title inquiry-to-signing-desc" id="inquiry-to-signing-root">
 <title id="inquiry-to-signing-title">詢問到簽約</title>
-<desc id="inquiry-to-signing-desc">三條泳道：小林、刊登者、平台。小林送出詢問，平台通知刊登者，刊登者聯絡看屋後用這筆詢問擬約並送簽，簽署服務寄信給小林簽署。沒有擬約的詢問，刊登下架後 90 天刪除聯絡資料。</desc>
+<desc id="inquiry-to-signing-desc">三條泳道：小林、刊登者、平台。小林送出詢問，平台通知刊登者，刊登者聯絡看屋後用這筆詢問擬約並送簽，簽署服務商寄信給小林簽署。沒有擬約的詢問，刊登下架後 90 天刪除聯絡資料。</desc>
 <defs>
       <style>#inquiry-to-signing-root { color: #232529; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
       #inquiry-to-signing-root .diagram-container { width: 100%; overflow-x: auto; }
