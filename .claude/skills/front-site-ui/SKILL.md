@@ -17,6 +17,7 @@ description: 規範 rent-poc 租屋前台（`/rent`，shadcn/ui 加 Tailwind v4�
 
 | 問題 | 去哪裡 |
 | -- | -- |
+| 可用性基準（回饋、防錯、對比、點擊目標、鍵盤），本 skill 不得違反 | `usability-baseline` skill，流程第 1 步之前先套用 |
 | 前台的區塊、token、文案寫法、法規限制 | 本 skill |
 | 設計流程、稽核指令（detect、critique、polish） | `impeccable` skill |
 | 查配色對比、字型的繁中子集、無障礙清單 | `ui-ux-pro-max` skill（只查資料，不照它的風格推薦） |

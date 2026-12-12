@@ -1,0 +1,39 @@
+{
+  "登入": {
+    "axe:color-contrast": 1
+  },
+  "工作台": {
+    "axe:color-contrast": 6
+  },
+  "物件": {
+    "axe:color-contrast": 3
+  },
+  "物件（新版）": {
+    "axe:color-contrast": 1
+  },
+  "物件詳情": {
+    "axe:color-contrast": 10
+  },
+  "新增物件": {
+    "axe:color-contrast": 8
+  },
+  "合約": {
+    "axe:color-contrast": 3,
+    "axe:label": 1
+  },
+  "案件": {
+    "axe:color-contrast": 2
+  },
+  "通知": {
+    "axe:color-contrast": 4
+  },
+  "成員": {
+    "axe:color-contrast": 4
+  },
+  "前台首頁": {
+    "touch-target-under-44px": 1
+  },
+  "前台搜尋": {
+    "touch-target-under-44px": 1
+  }
+}

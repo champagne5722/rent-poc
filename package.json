@@ -53,6 +53,7 @@
     "yaml": "^2.9.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@electric-sql/pglite": "^0.5.15",
     "@playwright/test": "^1.65.0",
     "@types/node": "^20",
