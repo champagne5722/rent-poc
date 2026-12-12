@@ -54,6 +54,11 @@ export async function invisibleFocusCount(page: Page, limit = 30): Promise<numbe
       }
       return parts.join('#');
     });
+  // 量之前關掉轉場與動畫：antd 的焦點樣式有約 0.2 秒的轉場，轉場中途讀到的計算樣式取決於機器快慢，
+  // 同一頁在不同機器會得到不同的數字。關掉後讀到的是最終樣式，結果固定。
+  await page.addStyleTag({
+    content: '*, *::before, *::after { transition: none !important; animation: none !important; }',
+  });
   await page.locator('body').click({ position: { x: 1, y: 1 } }).catch(() => undefined);
   let count = 0;
   for (let i = 0; i < limit; i += 1) {
