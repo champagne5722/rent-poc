@@ -699,6 +699,11 @@ export interface LeaseContractFields extends LeaseTermsFields {
    */
   rightsScope?: RightsScope;
   /**
+   * 承租人（乙方）的聯絡資料（#763，ADR-0108 決議 3）。從詢問擬約時帶入手機（`phone`）。選填：沒有詢問的合約沒有這個鍵。
+   * 租賃合約的條文目前不印這個欄位，包租與轉租合約的同名資料在 `terms.partyB`。
+   */
+  partyB?: LeasePartyContact;
+  /**
    * 現況確認附件的內容（MIL-71）。轉租案件的租賃合約必附，其他組合不顯示也不印。
    * 選填：送簽前就存在的舊合約沒有這個鍵，讀入不報錯，送簽後的舊合約 PDF 也不會多出附件頁。
    */

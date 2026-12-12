@@ -6,6 +6,7 @@ export const NAV_LABEL = {
   workbench: '工作台',
   notifications: '通知',
   properties: '物件',
+  inquiries: '詢問',
   requests: '申請',
   contracts: '合約',
   cases: '案件',

@@ -10,6 +10,7 @@
 // 所有權部區塊（MIL-223）：已成立而且自己的節點已核對時顯示共有的類型、人數與每一列，roster 是 null 時不畫。
 // 來源（MIL-210 畫面段）：業者因為屋主的申請持有的物件，頁首狀態旁有「來自委託管理申請」「來自住宅包租申請」標籤，
 // 側欄「物件屬性」有「來源」一列，都連到申請。這樣的物件唯讀，頁首不放「封存」。
+// 刊登區（#763）：案件區之後。沒有刊登時建立，有刊登時顯示狀態並能修改、發布、下架。封存與所有權已變更的物件唯讀。
 // 單位分頁列出同一個物件下自己組織的租賃單位，並可新增分租單位（ADR-0025 決議 13）。
 // 顯示編碼不含建號，是畫面上識別單位的短編碼（決議 12）。頁首只有一顆 primary（新增分租單位），面板的按鈕都是 default。
 
@@ -24,12 +25,14 @@ import NextStep from '@/components/page/NextStep';
 import AnchorPanel from '@/components/property/AnchorPanel';
 import ArchivePropertyButton from '@/components/property/ArchivePropertyButton';
 import CasesPanel from '@/components/property/CasesPanel';
+import ListingPanel from '@/components/property/ListingPanel';
 import SourceTag from '@/components/property/SourceTag';
 import OwnershipRosterPanel from '@/components/property/OwnershipRosterPanel';
 import SubletModal from '@/components/property/SubletModal';
 import UnitsPanel from '@/components/property/UnitsPanel';
 import StatusTag from '@/components/StatusTag';
 import { formatEquipmentItem } from '@/lib/equipment';
+import { listerBlockedReason } from '@/lib/listings/display';
 import { shortUlid } from '@/lib/pg/ulid';
 import type { PropertyDetailData } from '@/lib/property-detail-load';
 import { PROPERTIES_LIST_HREF } from '@/lib/properties/archive-display';
@@ -69,7 +72,7 @@ function BasicPanel({ property }: Pick<PropertyDetailData, 'property'>) {
   );
 }
 
-function PropertyDetailInner({ property, units, ownership, roster, cases, availableCaseKinds, rekey }: PropertyDetailData) {
+function PropertyDetailInner({ property, units, ownership, roster, cases, availableCaseKinds, rekey, listing, canManageListing, orgKind }: PropertyDetailData) {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [subletOpen, setSubletOpen] = useState(false);
@@ -157,6 +160,12 @@ function PropertyDetailInner({ property, units, ownership, roster, cases, availa
           availableCaseKinds={ownershipChanged ? [] : availableCaseKinds}
           ownershipChanged={ownershipChanged}
           requestId={masterLeaseRequestId(property.source)}
+        />
+        <ListingPanel
+          propertyId={property.id}
+          listing={listing}
+          canManage={canManageListing && !archived && !ownershipChanged}
+          blockedReason={listerBlockedReason(orgKind, property.source)}
         />
         <OwnershipRosterPanel roster={roster} />
         <Tabs

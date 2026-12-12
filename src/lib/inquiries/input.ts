@@ -11,8 +11,8 @@ export interface InquiryInput {
 
 export type InquiryInputResult = { ok: true; value: InquiryInput } | { ok: false; error: string };
 
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const PHONE = /^[0-9+()\- ]{8,20}$/;
+export const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export const PHONE = /^[0-9+()\- ]{8,20}$/;
 
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 

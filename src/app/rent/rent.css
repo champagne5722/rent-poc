@@ -1,0 +1,145 @@
+/*
+ * 租屋前台的樣式（#763，ADR-0107 決議 5）。只由 src/app/rent/layout.tsx 引入，後台的頁面不載入這份檔案。
+ * 不載入 Tailwind 的 preflight：只匯入 theme 與 utilities。
+ * utilities 不放進 @layer，因為後台的 globals.css 有沒有層級的 `* { margin: 0; padding: 0 }`，
+ * 有層級的規則會輸給它，間距類別會失效。沒有層級時，類別的選擇器權重較高，會贏過它。
+ * 基礎樣式都包在 :where(.front-site) 裡，權重是 0，讓元件的類別能蓋過。
+ * token 照 .claude/skills/front-site-ui/SKILL.md 的「識別色 C」。元件只用語意名，不寫色碼。
+ */
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css';
+
+@source '../../components/front';
+@source './';
+
+/*
+ * 根 layout 把 DESIGN.md 的 --color-*、--radius-* 放在 :root（後台用）。名稱和 Tailwind 的 theme 變數相同，
+ * 所以前台的值先放在 .front-site 底下的 --front-*，再用 @theme inline 把類別對到它們。
+ * inline 會把 var(--front-*) 直接寫進類別，不在 :root 宣告變數，兩邊不會互相覆蓋。
+ */
+/*
+ * 後台把 html 的字級設成 14px（design-system.css），rem 單位會跟著縮小。
+ * 前台的間距、字級與容器寬度都用 px，觸控目標才會是 44px、內文才會是 16px。
+ */
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --spacing: 4px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 30px;
+  --text-4xl: 36px;
+  --text-5xl: 48px;
+  --container-xl: 576px;
+  --container-2xl: 672px;
+  --container-6xl: 1152px;
+}
+
+@theme inline {
+  --color-background: var(--front-background);
+  --color-section: var(--front-section);
+  --color-foreground: var(--front-foreground);
+  --color-muted-foreground: var(--front-muted-foreground);
+  --color-border: var(--front-border);
+  --color-primary: var(--front-primary);
+  --color-primary-hover: var(--front-primary-hover);
+  --color-primary-foreground: var(--front-primary-foreground);
+  --color-accent: var(--front-accent);
+  --color-trust: var(--front-trust);
+  --color-trust-soft: var(--front-trust-soft);
+  --color-destructive: var(--front-destructive);
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-full: 9999px;
+  --shadow-card: 0 1px 2px rgb(27 43 51 / 0.06), 0 4px 12px rgb(27 43 51 / 0.06);
+  --shadow-md: 0 2px 4px rgb(27 43 51 / 0.08), 0 8px 20px rgb(27 43 51 / 0.1);
+  --font-heading: var(--font-huninn), 'Noto Serif TC', serif;
+}
+
+:where(.front-site) {
+  --front-background: #ffffff;
+  --front-section: #f0f6f5;
+  --front-foreground: #1b2b33;
+  --front-muted-foreground: #566a72;
+  --front-border: #dce5e8;
+  --front-primary: #0f766e;
+  --front-primary-hover: #0b5a54;
+  --front-primary-foreground: #ffffff;
+  --front-accent: #d8f0ec;
+  --front-trust: #08609b;
+  --front-trust-soft: #dcebf7;
+  --front-destructive: #b42318;
+}
+
+:where(.front-site) {
+  background: var(--front-background);
+  color: var(--front-foreground);
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  font-size: 16px;
+  line-height: 1.7;
+  font-variant-numeric: normal;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* 等同 preflight 裡後台沒有提供的部分：邊框樣式、連結、清單與表單元素的繼承 */
+:where(.front-site) *,
+:where(.front-site) ::before,
+:where(.front-site) ::after {
+  border: 0 solid var(--front-border);
+}
+
+:where(.front-site) a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:where(.front-site) :is(ul, ol) {
+  list-style: none;
+}
+
+:where(.front-site) :is(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+:where(.front-site) :is(h1, h2, h3, h4) {
+  font-size: inherit;
+  font-weight: inherit;
+  text-wrap: balance;
+}
+
+:where(.front-site) img {
+  display: block;
+  max-width: 100%;
+}
+
+/* 文字選取與捲軸跟著識別色 */
+:where(.front-site) ::selection {
+  background: var(--front-accent);
+  color: var(--front-foreground);
+}
+
+:where(.front-site) :focus-visible {
+  outline: 2px solid var(--front-primary);
+  outline-offset: 2px;
+}
+
+:where(.front-site) .tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.front-site) *,
+  :where(.front-site) ::before,
+  :where(.front-site) ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

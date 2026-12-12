@@ -104,6 +104,8 @@ describe('物件詳情', () => {
       availableCaseKinds: ['master_lease'],
       orgKind: 'practice',
       brokerChoice: { state: 'hidden' } as unknown as PropertyDetailData['brokerChoice'],
+    listing: null,
+    canManageListing: false,
     };
   }
   const render = (source: PropertySource | null) => renderToStaticMarkup(createElement(PropertyDetail, data(source)));

@@ -1,5 +1,6 @@
 // 刊登 route 共用的檢查（#760）。
 import { jsonError } from '../http';
+import { LISTER_NOT_ALLOWED_MESSAGE } from './display';
 import { canCreateCase } from '../ownership/gate';
 import { getOwnershipGate } from '../ownership/repository';
 import type { OrgTx } from '../pg/with-tx';
@@ -18,7 +19,7 @@ export const PROPERTY_NOT_VERIFIED_FOR_LISTING_CODE = 'property_not_verified';
  */
 export async function listingBlocked(tx: OrgTx, orgKind: OrgKind, property: Property): Promise<Response | null> {
   if (orgKind !== 'owner' || property.source !== null) {
-    return jsonError(409, 'Phase 1 只開放屋主刊登自己的物件', LISTER_NOT_ALLOWED_CODE);
+    return jsonError(409, LISTER_NOT_ALLOWED_MESSAGE, LISTER_NOT_ALLOWED_CODE);
   }
   if (property.archived_at) return jsonError(409, '物件已封存，不能刊登');
   if (!canCreateCase(await getOwnershipGate(tx, property.rental_unit_id))) {

@@ -11,6 +11,7 @@ const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 /** 一級頁面：選單名稱的 key，與必須引用它的檔案（標題、沒有權限時的標題、瀏覽器分頁標題）。 */
 const FIRST_LEVEL_PAGES: ReadonlyArray<readonly [key: string, files: readonly string[]]> = [
   ['properties', ['src/components/PropertyListTabs.tsx', 'src/app/properties/(list)/ForbiddenList.tsx', 'src/app/properties/(list)/page.tsx']],
+  ['inquiries', ['src/components/InquiryList.tsx', 'src/app/inquiries/(list)/page.tsx']],
   ['requests', ['src/components/mandate-requests/RequestList.tsx', 'src/app/requests/(list)/page.tsx']],
   ['contracts', ['src/components/ContractList.tsx', 'src/app/contracts/(list)/ForbiddenList.tsx', 'src/app/contracts/(list)/page.tsx']],
   ['cases', ['src/components/CaseList.tsx', 'src/app/cases/(list)/ForbiddenList.tsx', 'src/app/cases/(list)/page.tsx']],
@@ -38,6 +39,7 @@ describe('一級頁面的標題取自選單常數', () => {
 
   it('沒有權限的頁面標題也取自選單常數', () => {
     expect(read('src/app/requests/(list)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.requests\}/);
+    expect(read('src/app/inquiries/(list)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.inquiries\}/);
     expect(read('src/app/practice/(page)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.practice\}/);
     expect(read('src/app/practitioner/(page)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.practitioner\}/);
     expect(read('src/app/payment-accounts/(list)/page.tsx')).toMatch(/NoAccess title=\{NAV_LABEL\.paymentAccounts\}/);

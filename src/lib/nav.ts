@@ -21,6 +21,7 @@ import { MEMBERS_NAV_HREF, membersNav } from './nav/members';
 import { notificationsNav } from './nav/notifications';
 import { ownerOverviewNav } from './nav/owner-overview';
 import { paymentAccountsNav } from './nav/payment-accounts';
+import { inquiriesNav } from './nav/inquiries';
 import { DESK_HREF, PRACTICE_HREF, practiceNav } from './nav/practice';
 import { PRACTITIONER_HREF, practitionerNav } from './nav/practitioner';
 import { propertiesNav } from './nav/properties';
@@ -35,6 +36,7 @@ const NAV_MODULES = [
   // 屋主端上方列的第一項是資產總覽，所以放在最前面（MIL-268）。它沒有後台側邊選單的項目，不影響後台順序
   ownerOverviewNav,
   propertiesNav,
+  inquiriesNav,
   casesNav,
   contractsNav,
   requestsNav,
@@ -129,12 +131,16 @@ function matches(pathname: string, href: string): boolean {
 }
 
 // 殼層分派（MIL-94）：屋主端在 /owner 底下，其他路徑維持後台殼層。既有頁面不搬目錄。
-export type ShellKind = 'admin' | 'owner' | 'tenant';
+export type ShellKind = 'admin' | 'owner' | 'tenant' | 'front';
 
 // 承租人端（MIL-121）：與屋主端對稱，頁面都在 /tenant 底下，殼層由 src/app/tenant/layout.tsx 提供
 export const TENANT_ROOT_HREF = '/tenant';
 
+// 租屋前台（#763）：頁面都在 /rent 底下，有自己的 layout，不套後台殼層
+export const FRONT_ROOT_HREF = '/rent';
+
 export function shellFor(pathname: string): ShellKind {
+  if (matches(pathname, FRONT_ROOT_HREF)) return 'front';
   if (matches(pathname, OWNER_ROOT_HREF)) return 'owner';
   if (matches(pathname, TENANT_ROOT_HREF)) return 'tenant';
   return 'admin';
@@ -202,7 +208,7 @@ export function resolveRegionName(pathname: string): string {
 // 頂部與底部沒有群組標題。中間一群的標題是 NAV_GROUP_LABEL。
 // 平台營運者只有審核台（desk），所以它放在頂部，營運者看到的選單只有這一項、不分群。
 const TOP_KEYS: readonly AdminMenuKey[] = ['owner-overview', 'workbench', 'notifications', 'desk'];
-const MAIN_KEYS: readonly AdminMenuKey[] = ['properties', 'requests', 'contracts', 'cases'];
+const MAIN_KEYS: readonly AdminMenuKey[] = ['properties', 'inquiries', 'requests', 'contracts', 'cases'];
 const BOTTOM_KEYS: readonly AdminMenuKey[] = ['practice', 'practitioner', 'members', 'payment-accounts'];
 
 export type AdminMenuKey = NavKey | IdentityNavKey | PersonalNavKey;
