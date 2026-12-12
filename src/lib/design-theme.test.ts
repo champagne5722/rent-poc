@@ -377,3 +377,25 @@ describe('現行 DESIGN.md（欄位完整性）', () => {
     expect(design?.cssVars['--color-canvas']).toBe(design?.token.colorBgLayout);
   });
 });
+
+// #803：主要色改成近黑的 stone 色後，antd 自動派生的淡色底會變成深灰（資訊 Alert 整塊變深）。淡色底與邊線由 DESIGN.md 明確指定
+describe('近黑主要色的淡色底（#803）', () => {
+  const design = parseDesignTheme(readFileSync(join(process.cwd(), 'DESIGN.md'), 'utf8'));
+
+  it('資訊提示與主要色的淡色底、邊線都來自 DESIGN.md，不由 antd 派生', () => {
+    const token = design?.token ?? {};
+    for (const key of ['colorInfoBg', 'colorInfoBorder', 'colorPrimaryBg', 'colorPrimaryBorder'] as const) {
+      expect(token[key], key).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it('淡色底夠淺：相對亮度高於 0.85，深色文字放上去仍可讀', () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    for (const key of ['colorInfoBg', 'colorPrimaryBg'] as const) {
+      expect(luminance(String(design?.token[key])), key).toBeGreaterThan(0.85);
+    }
+  });
+});

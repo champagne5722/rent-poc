@@ -8,6 +8,7 @@ colors:
   on-primary: "#fafaf9"
   primary-hover: "#44403b"
   primary-subtle: "#f5f5f4"
+  primary-border: "#a6a09b"
   ink: "#0c0a09"
   ink-muted: "#57534d"
   ink-subtle: "#79716b"
@@ -22,6 +23,8 @@ colors:
   semantic-error: "#d93843"
   semantic-warning: "#e08a2e"
   semantic-info: "#1c1917"
+  semantic-info-subtle: "#f5f5f4"
+  semantic-info-border: "#e7e5e4"
 
 typography:
   page-title:
@@ -184,7 +187,8 @@ components:
 
 - 色票與 shadcn 主題（`src/components/reui/reui.css` 的 `:root` 變數）同值：`primary` 對 `--primary`、`ink` 對 `--foreground`、`ink-muted` 對 `--muted-foreground` 附近的深一階（文字對比 4.5:1 以上）、`canvas` 對 `--sidebar`、`hairline` 對 `--border`。改一邊時另一邊一起改。
 - `primary` 是近黑的 stone 色，是整個後台唯一的強調，只用於主要動作（primary Button）、連結、focus 與控制項選中態（Checkbox、Radio、Tabs）。不要拿它做裝飾、圖示上色或大面積填色。
-- `primary-subtle` 是 `primary` 的淡色底，只用於「被選取的列」這類需要輕量強調的底色。它不是第二個強調色。
+- `primary-subtle` 是 `primary` 的淡色底，只用於「被選取的列」、選中的選項這類需要輕量強調的底色。它不是第二個強調色。`primary-border` 是選中與聚焦的邊線。`primary` 是近黑色，antd 由它自動派生的淡色會變成深灰，所以這兩個值明確指定。
+- `semantic-info-subtle` 與 `semantic-info-border` 是資訊提示（Alert）的底色與邊線，理由同上。
 - `semantic-info` 與 `primary` 同值。antd 的資訊色與連結色因此跟隨強調色，畫面上沒有 antd 預設藍。連結靠文字位置與游標辨識；在一段文字中間的連結必須加底線，不只靠顏色。
 - 頁面底是 `canvas`，卡片與容器是 `surface-1`，浮層（Dropdown、Modal）是 `surface-2`。層級靠亮度差與 `hairline` 邊線表達，不用陰影堆疊。
 - 導覽（側欄、頂部選單）的選中態用灰階：底色 `hairline`，文字 `ink`。導覽不用強調色。
