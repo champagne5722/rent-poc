@@ -31,7 +31,7 @@ import { propertyNotFound } from '@/lib/properties/not-found';
 import { BROKER_NOT_ALLOWED_CODE, BROKER_NOT_ALLOWED_MESSAGE } from '@/lib/practitioner-assignment/broker-choice';
 import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
 import { jsonOk, jsonError } from '@/lib/http';
-import type { SubleaseContractFields } from '@/lib/types';
+import type { LeaseContractFields, SubleaseContractFields } from '@/lib/types';
 import { caseKindRequired } from './legacy-path';
 import { createManagementFromRequest, legacyManagementPathClosed } from './management-route';
 
@@ -75,7 +75,8 @@ function propertyNotVerified(): Response {
 // - 轉租案件（MIL-211）：`owner` 成員由伺服端取自包租案件的出租人（屋主），呼叫端不能指定。包租案件必須 active 而且包租合約已簽完。
 //   包租合約的租期帶入轉租合約的 `masterLeaseStart`、`masterLeaseEnd`。
 // - 從詢問擬約（#762，#569 定案）：租賃案件得帶 `inquiry_id`。詢問必須屬於這個組織、指向這個物件的刊登、還沒擬約、
-//   聯絡資料還在，否則回 409 `inquiry_invalid`（各種原因同一個回應）。承租人的姓名與 Email 由詢問帶入，刊登者之後得改。
+//   聯絡資料還在，否則回 409 `inquiry_invalid`（各種原因同一個回應）。承租人的姓名與 Email 由詢問帶入，租金、押金與起租日
+//   由刊登帶入，刊登者之後得改。
 //   建好合約後詢問變成已擬約，並記下合約。承租人的 party 仍在送簽時建立。
 // 被擋下回 409：`property_not_verified`，或 decideCaseCreation 的原因碼（例如 `host_org_not_allowed`、`no_valid_master_lease`）。
 async function createFromCaseKind(input: {
@@ -152,7 +153,12 @@ async function createFromCaseKind(input: {
       if (!lessor) throw new Error('代管租賃案件已建立，但找不到出租人成員');
       fields = withParty({ contract_type: type, fields }, 'party_a', { name: lessor.displayName, email: lessor.email });
     }
-    if (inquiry) fields = withParty({ contract_type: type, fields }, 'party_b', { name: inquiry.name, email: inquiry.email });
+    if (inquiry) {
+      // 承租人與刊登的條件帶入。租賃案件的合約類型一定是 lease，欄位是 LeaseContractFields
+      fields = withParty({ contract_type: type, fields }, 'party_b', { name: inquiry.name, email: inquiry.email });
+      const lease = fields as LeaseContractFields;
+      fields = { ...lease, rent: inquiry.rent, deposit: inquiry.deposit, startDate: inquiry.availableFrom ?? lease.startDate };
+    }
     const id = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId });
     await attachContract(tx, caseId, id, { actor: { partyId: rc.partyId } });
     if (inquiry) await markInquiryDrafted(tx, input.inquiry_id as string, id);
