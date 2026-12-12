@@ -1,0 +1,108 @@
+// 工作區加資訊區（#784，backoffice-ui 的 page-types.md「工作區加資訊區」）的資料形狀與建約精靈的資訊區內容。
+// 資訊區只收這些結構化資料，不收任意的 React 內容，所以不會被塞進主要按鈕、卡片或說明段落（K35）。
+// 檢核清單用精靈「下一步」與送簽的同一組擋下函式計算（K36），不另寫一份規則。
+
+import { partyLabels, documentNameOf } from './labels';
+import { SIGNING_METHOD_TEXT, type SigningMethodChoice } from './labels/paper-signing-labels';
+import {
+  nextStepBlockReason,
+  sendBlockReasons,
+  wizardStepsFor,
+  type WizardState,
+} from './contract-wizard';
+import { DEFAULT_CONTRACT_TYPE } from './contract-types';
+
+/** 資訊區的一個步驟。done 是做完且沒有缺漏，error 是做過但還有缺漏，current 是目前這一步，todo 是還沒到。 */
+export interface AsideStep {
+  key: string;
+  title: string;
+  state: 'done' | 'error' | 'current' | 'todo';
+}
+
+/** 一條檢核。沒過的檢核必須有跳轉目標（K37）：精靈是步驟的索引。 */
+export interface AsideCheck {
+  key: string;
+  label: string;
+  ok: boolean;
+  /** 沒過時的原因，一行。 */
+  detail?: string;
+  target: { step: number };
+}
+
+/** 摘要的一列：標籤加值。 */
+export interface AsideFact {
+  label: string;
+  value: string;
+}
+
+export interface WorkspaceAsideData {
+  steps?: readonly AsideStep[];
+  checks?: readonly AsideCheck[];
+  facts?: readonly AsideFact[];
+}
+
+/** 還沒過的檢核數。 */
+export function pendingCount(checks: readonly AsideCheck[] | undefined): number {
+  return (checks ?? []).filter((check) => !check.ok).length;
+}
+
+/** 已完成的步驟可以點回去，還沒到的不能點（P7）。 */
+export function canSelectStep(step: AsideStep): boolean {
+  return step.state === 'done' || step.state === 'error';
+}
+
+/** 建約精靈的步驟狀態：在目前之前的步驟，有缺漏是 error，沒有是 done。 */
+export function contractWizardSteps(current: number, state: WizardState): AsideStep[] {
+  return wizardStepsFor(state.contractType).map((step, index) => ({
+    key: step.key,
+    title: step.title,
+    state: index === current ? 'current' : index > current ? 'todo' : nextStepBlockReason(index, state) ? 'error' : 'done',
+  }));
+}
+
+/**
+ * 建約精靈的檢核清單。每個要填的步驟一條，用「下一步」的擋下函式判斷；最後一步另列送簽前檢核裡、各步沒涵蓋的原因（例如執業人員的指派）。
+ * `extra` 是畫面狀態才知道的原因（例如線上簽署要先完成的審查），掛在最後一步。
+ */
+export function contractWizardChecks(state: WizardState, extra: readonly string[] = []): AsideCheck[] {
+  const contractType = state.contractType ?? DEFAULT_CONTRACT_TYPE;
+  const steps = wizardStepsFor(contractType);
+  const lastStep = steps.length - 1;
+  const checks: AsideCheck[] = steps.slice(0, lastStep).map((step, index) => {
+    const reason = nextStepBlockReason(index, state);
+    return { key: step.key, label: step.title, ok: !reason, ...(reason ? { detail: reason } : {}), target: { step: index } };
+  });
+  const covered = new Set(checks.map((check) => check.detail).filter(Boolean));
+  const rest = [...sendBlockReasons(state), ...extra].filter((reason, i, all) => !covered.has(reason) && all.indexOf(reason) === i);
+  rest.forEach((reason, i) => {
+    checks.push({ key: `send-${i}`, label: steps[lastStep].title, ok: false, detail: reason, target: { step: lastStep } });
+  });
+  return checks;
+}
+
+const money = (value: number) => `NT$ ${value.toLocaleString('zh-TW')}`;
+
+/** 建約精靈的摘要：文件名、簽署方式，以及欄位有填的物件、雙方、租期與租金。沒填的不列。 */
+export function contractWizardFacts(state: WizardState, signingMethod: SigningMethodChoice): AsideFact[] {
+  const contractType = state.contractType ?? DEFAULT_CONTRACT_TYPE;
+  const fields = state.fields as unknown as Record<string, unknown>;
+  const text = (key: string) => (typeof fields[key] === 'string' && (fields[key] as string).trim() ? (fields[key] as string) : null);
+  const num = (key: string) => (typeof fields[key] === 'number' ? (fields[key] as number) : null);
+  const labels = partyLabels(contractType);
+  const facts: AsideFact[] = [
+    { label: '合約', value: documentNameOf(contractType) },
+    { label: SIGNING_METHOD_TEXT.title, value: signingMethod === 'paper' ? SIGNING_METHOD_TEXT.paper : SIGNING_METHOD_TEXT.online },
+  ];
+  const property = text('propertyName') ?? text('propertyAddress');
+  if (property) facts.push({ label: '物件', value: property });
+  const partyA = text('landlordName');
+  if (partyA) facts.push({ label: labels.partyA, value: partyA });
+  const partyB = text('tenantName');
+  if (partyB) facts.push({ label: labels.partyB, value: partyB });
+  const start = text('startDate');
+  const end = text('endDate');
+  if (start && end) facts.push({ label: '期間', value: `${start} 至 ${end}` });
+  const rent = num('rent');
+  if (rent !== null) facts.push({ label: '月租金', value: money(rent) });
+  return facts;
+}

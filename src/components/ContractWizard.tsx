@@ -21,7 +21,9 @@ import PractitionerAssignmentPanel, { type PartySignerPick } from '@/components/
 import { isSplitFieldsUi, wizardUiFor, type WizardTypeUi } from '@/components/contract-wizard';
 import ContractNotice from '@/components/ContractNotice';
 import { SEND_BLOCK_TITLE, SendReasonList, confirmNoticeItems } from '@/components/contract-wizard/confirm-notices';
-import WizardFrame, { type DraftState } from '@/components/contract-wizard/WizardFrame';
+import WizardFrame, { DRAFT_STATE_TEXT, type DraftState } from '@/components/contract-wizard/WizardFrame';
+import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
+import { contractWizardChecks, contractWizardFacts, contractWizardSteps } from '@/lib/workspace-aside';
 import CoOwnerConsentNotice, { CO_OWNER_CONSENT_NOTICE_ID } from '@/components/ownership/CoOwnerConsentNotice';
 import { consentNoticeOfReasons, isCoOwnerConsentReason, type ConsentNotice, type ConsentReasonShape } from '@/lib/ownership/consent-notice';
 import type { PractitionerPayload } from '@/lib/practitioner-assignment/payload';
@@ -238,7 +240,10 @@ function deriveMandateItems(ui: WizardTypeUi | null, items: MandateItem[] | null
   return items && ui?.mandateItemsFor ? ui.mandateItemsFor(fields, items) : items;
 }
 
-function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
+/** 版型：classic 是原本的步驟條版型，next 是工作區加資訊區（#784，網址帶 ?ui=next 時試用）。 */
+export type ContractWizardLayout = 'classic' | 'next';
+
+function ContractWizardInner({ initial, layout = 'classic' }: { initial: ContractWizardInitial; layout?: ContractWizardLayout }) {
   const { message } = AntApp.useApp();
   const router = useRouter();
   const { contract } = initial;
@@ -570,6 +575,14 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
     setStep(step - 1);
   };
 
+  // 資訊區點已完成的步驟或沒過的檢核：只能回到目前之前的步驟，往後仍要按「下一步」（P7）
+  const goToStep = (index: number) => {
+    if (index >= step) return;
+    setStepError(null);
+    if (isFieldsStep) setFields(readFields());
+    setStep(index);
+  };
+
   const send = async () => {
     setStepError(null);
     if (consentNotice) return;
@@ -656,37 +669,27 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
     },
   ];
 
-  return (
-    <WizardFrame
-      title={`建立合約：草稿 #${shortUlid(contract.id)}`}
-      current={step}
-      statuses={stepStatuses(step, state)}
-      steps={wizardStepsFor(contractType)}
-      wide={stepKey === 'signature'}
-      error={mergedNotices && stepKey !== 'signature' ? null : stepError}
-      draft={draft}
-      leave={<Link href="/contracts">先離開</Link>}
-      prev={
-        <Button icon={<LeftOutlined />} onClick={goPrev} disabled={step === 0 || saving || sending}>
-          上一步
-        </Button>
-      }
-      next={
-        step < lastStep ? (
-          <Button type="primary" loading={saving} onClick={() => void goNext()}>
-            下一步 <RightOutlined />
-          </Button>
-        ) : (
-          <ConfirmSendButton
-            consentNotice={consentNotice}
-            blocked={sendReasons.length > 0 || !definition.sendSupported}
-            loading={saving || sending}
-            onClick={() => void send()}
-            reviewNoticeId={reviewState.canSend || signingMethod === 'paper' ? null : reviewStatusId}
-          />
-        )
-      }
-    >
+  const nextButton =
+    step < lastStep ? (
+      <Button type="primary" loading={saving} onClick={() => void goNext()}>
+        下一步 <RightOutlined />
+      </Button>
+    ) : (
+      <ConfirmSendButton
+        consentNotice={consentNotice}
+        blocked={sendReasons.length > 0 || !definition.sendSupported}
+        loading={saving || sending}
+        onClick={() => void send()}
+        reviewNoticeId={reviewState.canSend || signingMethod === 'paper' ? null : reviewStatusId}
+      />
+    );
+  const prevButton = (
+    <Button icon={<LeftOutlined />} onClick={goPrev} disabled={step === 0 || saving || sending}>
+      上一步
+    </Button>
+  );
+  const body = (
+    <>
       {stepKey === 'property' && (
         <ui.PropertyStep
           stepError={stepError}
@@ -802,11 +805,49 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
           </Card>
         </>
       )}
+    </>
+  );
+
+  if (layout === 'next') {
+    return (
+      <WorkspaceFrame
+        title={`建立合約：草稿 #${shortUlid(contract.id)}`}
+        status={DRAFT_STATE_TEXT[draft]}
+        aside={{
+          steps: contractWizardSteps(step, state),
+          checks: contractWizardChecks(state, sendReasons),
+          facts: contractWizardFacts(state, signingMethod),
+        }}
+        onSelectStep={goToStep}
+        error={mergedNotices && stepKey !== 'signature' ? null : stepError}
+        leave={<Link href="/contracts">先離開</Link>}
+        prev={prevButton}
+        next={nextButton}
+      >
+        {body}
+      </WorkspaceFrame>
+    );
+  }
+
+  return (
+    <WizardFrame
+      title={`建立合約：草稿 #${shortUlid(contract.id)}`}
+      current={step}
+      statuses={stepStatuses(step, state)}
+      steps={wizardStepsFor(contractType)}
+      wide={stepKey === 'signature'}
+      error={mergedNotices && stepKey !== 'signature' ? null : stepError}
+      draft={draft}
+      leave={<Link href="/contracts">先離開</Link>}
+      prev={prevButton}
+      next={nextButton}
+    >
+      {body}
     </WizardFrame>
   );
 }
 
-export default function ContractWizard(props: { initial: ContractWizardInitial }) {
+export default function ContractWizard(props: { initial: ContractWizardInitial; layout?: ContractWizardLayout }) {
   return (
     <AntApp>
       <ContractWizardInner {...props} />

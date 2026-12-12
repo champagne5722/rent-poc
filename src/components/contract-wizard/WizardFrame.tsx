@@ -44,6 +44,11 @@ const DRAFT_TEXT: Record<DraftState, { text: string; icon: ReactNode; type?: 'se
   failed: { text: '草稿尚未儲存', icon: <CloseCircleOutlined aria-hidden />, type: 'danger' },
 };
 
+/** 草稿儲存狀態的文字。工作區加資訊區的版型（#784）放在頁首右側，與這裡用同一份。 */
+export const DRAFT_STATE_TEXT: Record<DraftState, string> = Object.fromEntries(
+  Object.entries(DRAFT_TEXT).map(([key, value]) => [key, value.text]),
+) as Record<DraftState, string>;
+
 export interface WizardFrameProps {
   /** 這一頁自己的標題。 */
   title: string;
