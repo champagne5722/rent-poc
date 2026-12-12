@@ -29,12 +29,14 @@ const refuse = (error: string): ContractSignersResult => ({ ok: false, status: 4
  *
  * @param practitioners 以席位的 rule_id 為鍵。
  * @param identities 席位簽署人的身分，以席位的 rule_id 為鍵。取自送簽前評估（evaluateSend）。
+ * @param method 簽署方式。紙本（#785）印出的 PDF 本來就有「立契約書人」簽署欄，簽名框只給線上簽署用，所以紙本不要求每個席位都有簽名框。
  */
 export function prepareContractSigners(
   contract: Contract,
   facts: RoutingFacts,
   practitioners: Readonly<Record<string, SeatAssignee>> = {},
-  identities: Readonly<Record<string, SeatIdentity | undefined>> = {}
+  identities: Readonly<Record<string, SeatIdentity | undefined>> = {},
+  method: 'online' | 'paper' = 'online',
 ): ContractSignersResult {
   const route = routeSignatures(facts);
   if (route.kind === 'rejected') return refuse(route.reason);
@@ -53,7 +55,8 @@ export function prepareContractSigners(
     return refuse(`請先指派${[...new Set(roles)].join('、')}`);
   }
 
-  // 每個席位都要有簽署區域。合併後一位簽署人對應多個席位，所以逐席位檢查，不逐簽署人
+  // 每個席位都要有簽署區域。合併後一位簽署人對應多個席位，所以逐席位檢查，不逐簽署人。紙本不檢查（見 method）
+  if (method === 'paper') return { ok: true, signers: built.signers };
   const missingSeat = route.plan.seats.find((seat) => fieldsOfSeat(route.plan, seat.ruleId, contract.signature_fields).length === 0);
   if (missingSeat) return refuse(`請至少為${seatLabel(route.plan.seats, missingSeat, contract.contract_type)}設定一個簽署區域`);
   return { ok: true, signers: built.signers };

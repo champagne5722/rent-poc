@@ -19,6 +19,11 @@ export const SIGNING_METHOD_TEXT = {
   paperSteps: ['列印合約 PDF。', '雙方在紙本上簽章。', '上傳掃描檔，並把確認連結交給每位對方。'],
   paperNoMail: '平台不寄信。確認連結由你自己交給對方。',
   paperSent: '已用紙本方式送出。請列印合約，雙方簽章後上傳掃描檔。',
+  /** 選紙本時，建約精靈第 3 步的標題與說明（#785）。紙本不放簽名框。 */
+  paperGuideTitle: '列印與簽章說明',
+  paperNoFields: '紙本不用放簽名框。印出的合約已有「立契約書人」簽署欄，雙方在上面簽章。',
+  /** 第 1 步選了紙本、之後改回線上時的提醒。 */
+  backToOnline: '改成線上簽署後，要在第 3 步為每位簽署人放簽名框。',
 } as const;
 
 export type PaperStage = 'awaiting_scan' | 'awaiting_confirmation' | 'completed' | 'declined' | 'voided';

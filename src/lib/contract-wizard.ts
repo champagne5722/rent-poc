@@ -103,6 +103,8 @@ export interface WizardState {
    * 沒有帶（還沒開過編輯器）時 wizard 不判斷，由伺服器的送簽前檢查擋下。
    */
   pages?: PdfPageMap;
+  /** 簽署方式（#785）。紙本不需要簽名框：印出的 PDF 有「立契約書人」簽署欄，伺服器的送簽也不檢查。沒有帶視為線上。 */
+  signingMethod?: 'online' | 'paper';
 }
 
 function attachmentsOf(state: WizardState): ContractAttachments {
@@ -255,7 +257,7 @@ export function nextStepBlockReason(stepIndex: number, state: WizardState): stri
     const scope: FieldsScope = key === 'parties' || key === 'content' ? key : 'all';
     return fieldsBlockReason(contractType, state.fields, state.assignments, attachmentsOf(state), scope);
   }
-  if (key === 'signature') return signatureBlockReason(state.fields, state.signatureFields, contractType, state.pages);
+  if (key === 'signature') return state.signingMethod === 'paper' ? null : signatureBlockReason(state.fields, state.signatureFields, contractType, state.pages);
   return null;
 }
 
@@ -306,7 +308,7 @@ export function sendBlockReasons(state: WizardState): string[] {
     reasons.push(evaluation.reason);
     return reasons;
   }
-  const signatureReason = signatureBlockReason(state.fields, state.signatureFields, contractType, state.pages);
+  const signatureReason = state.signingMethod === 'paper' ? null : signatureBlockReason(state.fields, state.signatureFields, contractType, state.pages);
   if (signatureReason) reasons.push(signatureReason);
   reasons.push(...assignmentReasons(state.fields, state.assignments ?? [], contractType));
   return reasons;

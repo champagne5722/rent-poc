@@ -107,8 +107,9 @@ export async function prepareContractSend(
   );
   // 未審閱範本的閘門（P0-10 AC5）：正式金鑰下擋下，與送簽前檢查的原因一起列出
   const templateBlock = templateReviewBlock(contract.contract_type, contract.fields, process.env);
-  // 現況確認附件頁的簽署區域（MIL-71）：規則列要求的席位在附件頁沒有簽名框時擋下
-  const annexReasons = options.pages
+  // 現況確認附件頁的簽署區域（MIL-71）：規則列要求的席位在附件頁沒有簽名框時擋下。
+  // 紙本不擋（#785）：簽名框只給線上簽署用，紙本在印出的附件頁上簽
+  const annexReasons = options.pages && options.method !== 'paper'
     ? checkStatusAnnexSignatureFields(routing.facts, contract.signature_fields, options.pages)
     : [];
   // 審閱期閘門（MIL-242）：沒有交付日或還沒滿三個曆日時擋下，與其他原因一起列出。判定時點用 at。紙本不擋（MIL-249）
@@ -126,7 +127,7 @@ export async function prepareContractSend(
     return { ok: false, status: 400, error: `無法送簽：${reasons.map((r) => r.message).join('。')}`, reasons };
   }
 
-  const prepared = prepareContractSigners(contract, routing.facts, evaluation.assignees, evaluation.identities);
+  const prepared = prepareContractSigners(contract, routing.facts, evaluation.assignees, evaluation.identities, options.method);
   if (!prepared.ok) return { ok: false, status: prepared.status, error: prepared.error, reasons: [] };
 
   return {

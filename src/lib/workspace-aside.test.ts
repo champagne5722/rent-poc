@@ -64,4 +64,15 @@ describe('建約精靈的資訊區', () => {
     expect(facts.map((f) => f.label)).toEqual(['合約', '簽署方式', '物件', '出租人', '承租人', '期間']);
     expect(facts[1].value).toBe('紙本簽署');
   });
+
+  it('紙本：簽署區那一步改成列印與簽章說明，沒有簽名框也通過（#785）', () => {
+    const paper = state({ signatureFields: [], signingMethod: 'paper' });
+    expect(contractWizardSteps(3, paper)[2].title).toBe('列印與簽章說明');
+    const checks = contractWizardChecks(paper);
+    expect(checks.find((c) => c.key === 'signature')).toMatchObject({ ok: true, label: '列印與簽章說明' });
+    expect(pendingCount(checks)).toBe(0);
+    expect(sendBlockReasons(paper)).toEqual([]);
+    // 線上時同一份草稿要求簽名框
+    expect(pendingCount(contractWizardChecks({ ...paper, signingMethod: 'online' }))).toBe(1);
+  });
 });

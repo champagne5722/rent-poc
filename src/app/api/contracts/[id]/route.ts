@@ -7,6 +7,7 @@ import {
   getContract,
   getContractRelations,
   saveDraft,
+  setDraftSigningMethod,
 } from '@/lib/contracts';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { lockedPartyRolesOf } from '@/lib/contract-locked-parties';
@@ -72,6 +73,10 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     if (body.signature_fields !== undefined && !Array.isArray(body.signature_fields)) {
       return jsonError(400, '簽署區域格式有誤');
     }
+    // 簽署方式（#785）：草稿的偏好，存在自己的欄位，不動 fields，所以不會清空交付日
+    if (body.signing_method !== undefined && body.signing_method !== 'online' && body.signing_method !== 'paper') {
+      return jsonError(400, '簽署方式格式有誤');
+    }
     const routingError = routingInputError(isRecord(body.fields) ? body.fields.routing : undefined, contract.contract_type);
     if (routingError) return jsonError(400, routingError);
     // 居間只限主辦組織自己兼營經紀業（MIL-200）：從沒有居間改成有居間時，伺服端查呼叫者自己組織的經紀業別。
@@ -124,6 +129,9 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     }
     const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
     if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();
+    if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== (contract.signing_method ?? 'online')) {
+      if (!(await setDraftSigningMethod(tx, id, body.signing_method))) return contractNotFound();
+    }
     return jsonOk({ data: { id } });
   });
 }

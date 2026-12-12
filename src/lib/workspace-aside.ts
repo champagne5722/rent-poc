@@ -51,11 +51,16 @@ export function canSelectStep(step: AsideStep): boolean {
   return step.state === 'done' || step.state === 'error';
 }
 
+/** 步驟的標題。選紙本時，簽署區那一步改成列印與簽章說明（#785）。 */
+function stepTitle(step: { key: string; title: string }, state: WizardState): string {
+  return step.key === 'signature' && state.signingMethod === 'paper' ? SIGNING_METHOD_TEXT.paperGuideTitle : step.title;
+}
+
 /** 建約精靈的步驟狀態：在目前之前的步驟，有缺漏是 error，沒有是 done。 */
 export function contractWizardSteps(current: number, state: WizardState): AsideStep[] {
   return wizardStepsFor(state.contractType).map((step, index) => ({
     key: step.key,
-    title: step.title,
+    title: stepTitle(step, state),
     state: index === current ? 'current' : index > current ? 'todo' : nextStepBlockReason(index, state) ? 'error' : 'done',
   }));
 }
@@ -70,7 +75,7 @@ export function contractWizardChecks(state: WizardState, extra: readonly string[
   const lastStep = steps.length - 1;
   const checks: AsideCheck[] = steps.slice(0, lastStep).map((step, index) => {
     const reason = nextStepBlockReason(index, state);
-    return { key: step.key, label: step.title, ok: !reason, ...(reason ? { detail: reason } : {}), target: { step: index } };
+    return { key: step.key, label: stepTitle(step, state), ok: !reason, ...(reason ? { detail: reason } : {}), target: { step: index } };
   });
   const covered = new Set(checks.map((check) => check.detail).filter(Boolean));
   const rest = [...sendBlockReasons(state), ...extra].filter((reason, i, all) => !covered.has(reason) && all.indexOf(reason) === i);
