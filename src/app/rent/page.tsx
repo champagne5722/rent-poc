@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { FRONT_BRAND } from '@/components/front/FrontChrome';
 import { ListingCard } from '@/components/front/ListingCard';
 import { AreaFields } from '@/components/front/AreaFields';
 import { TypeAndRentFields } from '@/components/front/SearchFields';
@@ -7,7 +8,7 @@ import { searchPublishedListings } from '@/lib/listings/public';
 import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: { absolute: '租房雲端：找租屋，直接詢問刊登者' } };
+export const metadata: Metadata = { title: { absolute: `${FRONT_BRAND}：找租屋，直接詢問刊登者` } };
 
 const STEPS = [
   { title: '找租屋，送出詢問', body: '填姓名、手機與 Email。不用建立帳號，不用上傳證件。' },

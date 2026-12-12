@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
-// 品牌名還沒有定案，先用這個占位。改名只改這一行。
-export const FRONT_BRAND = '租房雲端';
+// 前台品牌名還沒有定案，先用「租屋」。改名只改這一行。
+export const FRONT_BRAND = '租屋';
 
 export function FrontHeader() {
   return (
