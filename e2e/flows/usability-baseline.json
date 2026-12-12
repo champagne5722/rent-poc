@@ -1,7 +1,6 @@
 {
   "登入": {
-    "axe:color-contrast": 1,
-    "focus-not-visible": 1
+    "axe:color-contrast": 1
   },
   "工作台": {
     "axe:color-contrast": 6
@@ -16,8 +15,7 @@
     "axe:color-contrast": 10
   },
   "新增物件": {
-    "axe:color-contrast": 8,
-    "focus-not-visible": 2
+    "axe:color-contrast": 8
   },
   "合約": {
     "axe:color-contrast": 3,
