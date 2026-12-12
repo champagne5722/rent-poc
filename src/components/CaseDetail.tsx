@@ -6,7 +6,10 @@ import { App as AntApp, Alert, Button, Card, Descriptions, Flex, Form, Input, Mo
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import NextStep from '@/components/page/NextStep';
-import DetailPage, { DETAIL_TAB_PARAM } from '@/components/page/DetailPage';
+import DetailPage, { DETAIL_TAB_PARAM, DetailTabs } from '@/components/page/DetailPage';
+import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
+import { caseLifecycleSteps, type AsideFact } from '@/lib/workspace-aside';
+import { CASE_STATE_LABELS } from '@/lib/labels/case-labels';
 import ListTable from '@/components/page/ListTable';
 import EmptyState from '@/components/page/EmptyState';
 import type { CaseContractRow, CaseEventRecord, CaseMemberRecord } from '@/lib/case-store';
@@ -53,6 +56,8 @@ export interface CaseDetailProps {
   readOnly?: boolean;
   backHref: string;
   backLabel?: string;
+  /** 版型：classic 是原本的詳情頁，next 是工作區加資訊區（#787，網址帶 ?ui=next 時試用）。 */
+  layout?: 'classic' | 'next';
 }
 
 export default function CaseDetail(props: CaseDetailProps) {
@@ -63,7 +68,7 @@ export default function CaseDetail(props: CaseDetailProps) {
   );
 }
 
-function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel = backTo(NAV_LABEL.cases) }: CaseDetailProps) {
+function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel = backTo(NAV_LABEL.cases), layout = 'classic' }: CaseDetailProps) {
   const { message } = AntApp.useApp();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
@@ -179,6 +184,9 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
       {/* 委託人填自己的三個欄位（MIL-212 畫面段乙）：只在屋主的委託管理案件。元件自己讀 API，不是委託人時（404）不畫任何東西 */}
       {readOnly && record.caseKind === 'management' && <MandatorContactPanel caseId={caseId} />}
 
+      {/* 新版型的案件屬性在右側資訊區（#787），不在概況重複 */}
+      {layout !== 'next' && (
+        <>
       <Card size="small" title="案件屬性">
         <Descriptions
           column={2}
@@ -195,6 +203,8 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
           ]}
         />
       </Card>
+        </>
+      )}
 
       {/* 通知屋主（MIL-211 畫面段甲）：轉租案件的主辦組織。元件自己讀 API，applicable 是假或沒有權限時不畫。屋主與承租人不呼叫 */}
       {detail.isHost && record.caseKind === 'sublease' && <SubleaseOwnerNoticePanel caseId={caseId} canSend={detail.canSendOwnerNotice} canRecord={detail.canRecordOwnerNotice} />}
@@ -427,6 +437,32 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
       />
     ),
   };
+
+  if (layout === 'next') {
+    const facts: AsideFact[] = [
+      { label: '狀態', value: CASE_STATE_LABELS[record.state] },
+      { label: '案件種類', value: caseKindLabel(record.caseKind, record.businessType) },
+      ...(businessType ? [{ label: '業務類型', value: businessType }] : []),
+      ...(record.caseKind === 'management' ? [] : [{ label: '租期', value: leasePeriodLabel(record.leaseStart, record.leaseEnd) }]),
+      { label: '月租金', value: monthlyRentLabel(record.monthlyRent) },
+      { label: '社宅代管', value: record.socialHousing ? '是' : '否' },
+      { label: '主辦', value: detail.isHost ? '本組織' : (detail.orgName ?? '—') },
+      { label: '建立時間', value: formatTaipei(record.createdAt) },
+    ];
+    return (
+      <WorkspaceFrame
+        title={common.header.title}
+        tag={common.header.tag}
+        back={<Link href={backHref}>{backLabel}</Link>}
+        actions={common.header.extra}
+        aside={{ stepsTitle: '案件階段', steps: caseLifecycleSteps(record.caseKind === 'management' ? 'management' : 'lease', record.state), facts }}
+      >
+        {common.notices}
+        {common.nextStep}
+        {plan.tabs.length < 2 ? overview : <DetailTabs items={plan.tabs.map((t) => ({ key: t.key, label: t.label, children: panes[t.key] }))} defaultKey={plan.defaultKey} />}
+      </WorkspaceFrame>
+    );
+  }
 
   // 只有概況一個頁籤時（沒有帳務與點交的權限，也沒有結算與事件），不畫只有一個項目的頁籤列
   if (plan.tabs.length < 2) {
