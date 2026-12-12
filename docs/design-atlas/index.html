@@ -49,7 +49,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <table>
 <thead><tr><th style="width:70px">編號</th><th>圖</th><th style="width:150px">狀態</th></tr></thead>
 <tbody>
-<tr><td>D-01</td><td><a href="#d-01">每個案件各自獨立，只有先後</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
+<tr><td>D-01</td><td><a href="#d-01">每個案件各自獨立，只有先後</a></td><td><span class="pill ok">定案 2026-12-09</span></td></tr>
 <tr><td>D-02</td><td><a href="#d-02">三個物件是三組，一次申請、一張清單看進度</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
 <tr><td>D-03</td><td><a href="#d-03">包租到期、提前終止、續約時，轉租怎麼辦</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
 <tr><td>D-17</td><td><a href="#d-17">誰，擁有什麼，拿來做什麼</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
@@ -81,6 +81,8 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <h2>更新紀錄</h2>
 <ul class="log">
 <li><time>2026-12-09</time>D-01 的「代租代管」一列補上兩家業者的情況：兩件案件能交給不同的兩家業者，兩家互相看不到。依據是 #587 的定案與 ADR-0106。你說過：「理論上一個屋主是可以分找公司的，但兩間公司不用在系統中合作」。</li>
+<li><time>2026-12-12</time>D-24 重畫，橫向展開成五種出租方式：屋主自己出租、純代租、純代管、代租代管、包租包管。每一格寫小林在那一步面對陳太太、經紀業者、代管業者或包租業者。依據是 #587 與 ADR-0106。你說過：「我想要知道同樣是租屋，小林在不同的情況下會發生什麼事」。這張圖你還沒有確認。</li>
+<li><time>2026-12-09</time>你確認了 D-01（原話：「01 可以」）。D-01 的確認日改成 2026-12-09，圖沒有再改。</li>
 <li><time>2026-12-09</time>D-24 改成只寫現在的規格。拿掉「和現在的系統比」一欄（新增、修改、不變）、最下面「要從現有系統拿掉」的方框，以及副標題的比較說明。每一步小林與業者做什麼沒有改。你說過：「正面表列，應該不用寫要從系統拿掉，這份是商業的描述，不是進度說明」與「基本上會在圖冊的，都是算規格」。圖冊的規則加一條：圖只寫現在的規格，不寫變更歷程。</li>
 <li><time>2026-12-09</time>D-24 第 1、2 步的刊登條件改了：能刊登的是屋主、包租業者、受託招租的經紀業者。經紀業者必須有生效的委託租賃案件，代管業者沒有委託租賃案件時不能刊登。第 5 步加上：仲介成交時經紀人也要簽。依據是 ADR-0106。</li>
 <li><time>2026-12-09</time>D-02、D-03 依據 #587，這次不需要換：這次只定代租與代管得分屬兩家業者，兩張圖畫的是包租，包租的規則沒有改。</li>
@@ -122,7 +124,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <h3 class="sub">租賃情境的架構</h3>
 
 <figure id="d-01">
-<header><span class="no">D-01</span><h3>每個案件各自獨立，只有先後</h3><span class="pill ok">定案 2026-12-05</span></header>
+<header><span class="no">D-01</span><h3>每個案件各自獨立，只有先後</h3><span class="pill ok">定案 2026-12-09</span></header>
 <p class="q">回答的問題：五種出租方式，各自有哪些案件，各簽哪一份文件。</p>
 <img src="img/d-01.png" alt="五種出租方式各有哪些案件的架構圖" width="1440" height="960">
 </figure>
@@ -185,8 +187,8 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 
 <figure id="d-24">
 <header><span class="no">D-24</span><h3>小林從找租屋到退租，每一步在哪裡發生</h3><span class="pill ok">定案 2026-12-07</span></header>
-<p class="q">回答的問題：承租人小林不登入，從找租屋到退租每一步怎麼做，業者做什麼。</p>
-<img src="img/d-24.png" alt="小林與業者在九個步驟各做什麼" width="1440" height="1376">
+<p class="q">回答的問題：同樣是租屋，五種出租方式下，承租人小林每一步面對誰、發生什麼事。</p>
+<img src="img/d-24.png" alt="九個步驟乘五種出租方式，小林每一步面對誰" width="1920" height="1542">
 </figure>
 
 <h2 class="cat" id="flow">工作流程</h2>
