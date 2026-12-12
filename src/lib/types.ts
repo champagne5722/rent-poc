@@ -1018,6 +1018,8 @@ interface ContractBase {
   // 沒有記錄是 null。草稿的內容改動、撤回後複製的新草稿都是 null。可簽日用 review-period 的 reviewSignableOn 算
   review_delivered_on: string | null;
   review_delivered_at: string | null;
+  /** 草稿選的簽署方式（#785）。舊資料與測試的合約沒有帶時視為線上。送簽用哪一種以送簽請求為準。 */
+  signing_method?: 'online' | 'paper';
   created_at: string;
   updated_at: string | null;
 }

@@ -230,6 +230,38 @@ describe('紙本送出：與線上送簽共用同一個入口', () => {
   });
 });
 
+describe('草稿的簽署方式與紙本不需要簽名框（#785）', () => {
+  it('草稿存檔帶 signing_method：存在自己的欄位，讀回來是紙本；不清空交付日', async () => {
+    const id = await readyDraft(DELIVERED_LONG_AGO);
+    const before = (await json(await getOne(req('GET'), ctx(id)))).data;
+    expect(before.signing_method).toBe('online');
+    expect((await PUT(req('PUT', { signing_method: 'paper' }), ctx(id))).status).toBe(200);
+    const after = (await json(await getOne(req('GET'), ctx(id)))).data;
+    expect(after.signing_method).toBe('paper');
+    expect(after.review_delivered_on).toBe(before.review_delivered_on);
+    expect(after.fields).toEqual(before.fields);
+  });
+
+  it('signing_method 不認得：400，不改草稿', async () => {
+    const id = await readyDraft();
+    const res = await PUT(req('PUT', { signing_method: 'fax' }), ctx(id));
+    expect(res.status).toBe(400);
+    expect((await json(await getOne(req('GET'), ctx(id)))).data.signing_method).toBe('online');
+  });
+
+  it('沒有簽名框的草稿：紙本可以送出，線上仍要求每位簽署人有簽名框', async () => {
+    const id = await readyDraft(DELIVERED_LONG_AGO);
+    expect((await PUT(req('PUT', { signature_fields: [] }), ctx(id))).status).toBe(200);
+    await deliverDraft(id, DELIVERED_LONG_AGO);
+    const online = await send(req('POST'), ctx(id));
+    expect(online.status).toBe(400);
+    expect(await online.text()).toContain('簽署區域');
+    const paper = await sendPaper(id);
+    expect(paper.status, await paper.clone().text()).toBe(200);
+    expect(await rows('SELECT provider FROM org.sign_tasks WHERE subject_id = $1', [id])).toEqual([{ provider: 'paper' }]);
+  });
+});
+
 describe('讀狀態：上傳之前', () => {
   it('待上傳掃描檔：階段、沒有席位、上傳表單的上限與聲明（文字與版本取自伺服端）', async () => {
     const id = await sentOnPaper();
