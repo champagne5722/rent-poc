@@ -36,7 +36,7 @@ test('新版物件列表：列表、側邊詳情、篩選標籤與顯示面板',
   const peek = page.getByRole('dialog');
   await expect(peek.getByRole('heading', { name: first })).toBeVisible();
   await expect(peek.getByRole('link', { name: '開啟完整頁' })).toBeVisible();
-  await expect(peek.getByRole('button', { name: '建立案件' }).first()).toBeVisible();
+  await expect(peek.getByRole('button', { name: /建立案件/ }).first()).toBeVisible();
   await expect(page.locator('[data-property-row]').filter({ hasText: second })).toBeVisible();
   await shot(page, '2-peek');
 

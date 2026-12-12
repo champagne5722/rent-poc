@@ -61,7 +61,7 @@ import PropertyPeek from './PropertyPeek';
 import StageIcon from './StageIcon';
 
 // 物件列表新版（#778）：後台從 antd 換成 shadcn/ui 加 ReUI 的試做頁，操作方式比照 Linear 的議題列表。
-// - 頁首：標題、快速檢視（全部／已成立／所有權已變更）、篩選、顯示面板，建立動作「登錄物件」在右側（backoffice-ui 規則 6）。
+// - 頁首：標題、快速檢視（全部／已成立／所有權登記已變更）、篩選、顯示面板，建立動作「登錄物件」在右側（backoffice-ui 規則 6）。
 // - 篩選是標籤：每一條條件是一個標籤，能改條件、改值、移除。條件為空時不佔版面。
 // - 顯示面板：分組、排序、是否列出租賃單位與已封存、顯示哪些欄位。設定存在瀏覽器，下次打開照舊。
 // - 點一列開右側的詳情面板，列表保持可見，點別列直接換內容。完整頁仍在 /properties/[id]。
@@ -167,7 +167,7 @@ export default function PropertyListNext({ groups, registrationCount, vocabulary
   return (
     <ReuiRoot className="flex min-h-[480px] flex-col overflow-hidden rounded-xl border bg-background">
       {/* 頁首：標題與建立動作。標題和選單名稱相同 */}
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b px-6">
+      <div className="flex h-12 shrink-0 items-center gap-3 border-b px-6">
         <Building2 className="size-4 text-muted-foreground" aria-hidden />
         <h1 className="text-sm font-medium">{NAV_LABEL.properties}</h1>
         <Link href={REGISTRATIONS_TAB_HREF} className="text-sm text-muted-foreground hover:text-foreground">
@@ -186,7 +186,7 @@ export default function PropertyListNext({ groups, registrationCount, vocabulary
             </Button>
           )}
         </div>
-      </header>
+      </div>
 
       {/* 工具列：左邊快速檢視，右邊篩選與顯示面板 */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-6 py-2">
@@ -373,9 +373,10 @@ function PropertyRow({
         )}
         {has('anchor') && <span className="hidden w-44 shrink-0 truncate text-xs text-muted-foreground xl:inline">{anchorSummary(group.anchor)}</span>}
         {has('units') && (
-          <span className="inline-flex w-16 shrink-0 items-center justify-end gap-1 text-xs text-muted-foreground tabular-nums" title="租賃單位數">
+          <span className="inline-flex w-16 shrink-0 items-center justify-end gap-1 text-xs text-muted-foreground tabular-nums">
             <LayoutList className="size-3.5" aria-hidden />
             {group.units.length}
+            <span className="sr-only">個租賃單位</span>
           </span>
         )}
         {has('rent') && <span className="hidden w-32 shrink-0 text-right text-xs tabular-nums sm:inline">{rent ?? '—'}</span>}
@@ -454,7 +455,7 @@ function DisplayMenu({ display, onChange, archivedCount }: { display: ListDispla
                   type="button"
                   aria-pressed={on}
                   onClick={() => onChange({ props: on ? display.props.filter((x) => x !== p) : [...display.props, p] })}
-                  className={`rounded-md border px-2 py-1 text-xs transition-colors ${on ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                  className={`min-h-6 rounded-md border px-2 py-1 text-xs transition-colors ${on ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                 >
                   {PROP_LABEL[p]}
                 </button>

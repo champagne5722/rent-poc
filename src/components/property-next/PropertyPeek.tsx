@@ -112,7 +112,7 @@ function UnitActions({
   }
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
-      {group.stage === 'property' && <CreateCaseMenu propertyId={unit.id} requestId={masterLeaseRequestId(unit.source)} />}
+      {group.stage === 'property' && <CreateCaseMenu propertyId={unit.id} name={unit.name} requestId={masterLeaseRequestId(unit.source)} />}
       {isSourceLocked(unit.source) ? (
         <span className="text-xs text-muted-foreground">{SOURCE_LOCKED_NOTE}</span>
       ) : (
@@ -131,7 +131,7 @@ function UnitActions({
 type Lookup = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; kinds: PropertyCaseKind[] } | { state: 'failed' };
 
 /** 建立案件的選單。種類不預先查，打開才查，查過的結果留著；失敗時下次打開再查（和舊版 CreateCaseEntry 相同）。 */
-function CreateCaseMenu({ propertyId, requestId }: { propertyId: string; requestId?: string }) {
+function CreateCaseMenu({ propertyId, name, requestId }: { propertyId: string; name: string; requestId?: string }) {
   const router = useRouter();
   const [lookup, setLookup] = useState<Lookup>({ state: 'idle' });
   const load = async () => {
@@ -148,7 +148,7 @@ function CreateCaseMenu({ propertyId, requestId }: { propertyId: string; request
   return (
     <DropdownMenu onOpenChange={(open) => open && (lookup.state === 'idle' || lookup.state === 'failed') && void load()}>
       <DropdownMenuTrigger asChild>
-        <Button size="sm">
+        <Button size="sm" aria-label={`為${name}建立案件`}>
           建立案件
           <ChevronDown />
         </Button>
