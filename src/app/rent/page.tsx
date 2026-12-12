@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { FRONT_BRAND } from '@/components/front/FrontChrome';
 import { ListingCard } from '@/components/front/ListingCard';
 import { AreaFields } from '@/components/front/AreaFields';
 import { TypeAndRentFields } from '@/components/front/SearchFields';
@@ -7,7 +8,7 @@ import { searchPublishedListings } from '@/lib/listings/public';
 import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: { absolute: '租房雲端：找租屋，直接詢問刊登者' } };
+export const metadata: Metadata = { title: { absolute: `${FRONT_BRAND}：找租屋，直接詢問刊登者` } };
 
 const STEPS = [
   { title: '找租屋，送出詢問', body: '填姓名、手機與 Email。不用建立帳號，不用上傳證件。' },
@@ -25,7 +26,7 @@ export default async function RentHomePage() {
           <h1 id="hero-h" className="font-heading text-3xl leading-tight text-foreground sm:text-5xl">
             找一間租屋，直接問刊登者。
           </h1>
-          <p className="mt-4 text-lg text-muted-foreground">每一間租屋都由屋主或代管業者本人刊登。詢問前不用註冊，填好聯絡資料就能送出。</p>
+          <p className="mt-4 text-lg text-muted-foreground">每一間租屋都由屋主本人刊登。詢問前不用註冊，填好聯絡資料就能送出。</p>
           <form action="/rent/search" method="get" role="search" aria-label="找租屋" className="mt-8 space-y-4">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-3 text-lg">
               <span>我想在</span>

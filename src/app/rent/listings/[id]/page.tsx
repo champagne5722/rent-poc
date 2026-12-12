@@ -105,7 +105,7 @@ export default async function RentListingPage({ params }: Props) {
                 {listing.lister_label}
               </Badge>
             </p>
-            <p className="text-sm text-muted-foreground">刊登者具備法定的刊登資格，平台已核對。</p>
+            <p className="text-sm text-muted-foreground">平台已核對這間租屋的所有權文件。</p>
           </Section>
         </div>
 

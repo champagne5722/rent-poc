@@ -1,7 +1,7 @@
 import Link from 'next/link';
 
-// 品牌名還沒有定案，先用這個占位。改名只改這一行。
-export const FRONT_BRAND = '租房雲端';
+// 前台品牌名還沒有定案，先用「租屋」。改名只改這一行。
+export const FRONT_BRAND = '租屋';
 
 export function FrontHeader() {
   return (
@@ -30,7 +30,7 @@ export function FrontFooter() {
       <div className="mx-auto max-w-6xl px-5 py-8 text-sm text-muted-foreground lg:px-10">
         <p className="font-heading text-base text-foreground">{FRONT_BRAND}</p>
         <p className="mt-1 max-w-prose">
-          每一間租屋都由屋主或代管業者本人刊登。平台轉交你的詢問，不替你約時間、不帶看、不收定金。
+          每一間租屋都由屋主本人刊登。平台轉交你的詢問，不替你約時間、不帶看、不收定金。
         </p>
       </div>
     </footer>
