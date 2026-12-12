@@ -41,6 +41,9 @@ const FRONT_MATTER_PATTERN = /^---\n([\s\S]*?)\n---/;
 const COLOR_SEED_MAP: Record<string, string | string[]> = {
   primary: 'colorPrimary',
   'primary-hover': 'colorPrimaryHover',
+  // 主要色很深時，antd 由它自動派生的淡色底（選中、聚焦的底與邊線）會變成深灰，所以明確指定
+  'primary-subtle': ['colorPrimaryBg', 'colorPrimaryBgHover'],
+  'primary-border': ['colorPrimaryBorder', 'colorPrimaryBorderHover'],
   'on-primary': 'colorTextLightSolid',
   ink: 'colorText',
   'ink-muted': 'colorTextSecondary',
@@ -56,6 +59,8 @@ const COLOR_SEED_MAP: Record<string, string | string[]> = {
   'semantic-error': 'colorError',
   'semantic-warning': 'colorWarning',
   'semantic-info': 'colorInfo',
+  'semantic-info-subtle': ['colorInfoBg', 'colorInfoBgHover'],
+  'semantic-info-border': ['colorInfoBorder', 'colorInfoBorderHover'],
 };
 
 /**

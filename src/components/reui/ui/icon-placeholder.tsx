@@ -1,8 +1,8 @@
 // ReUI 原始碼用 IconPlaceholder 切換圖示庫；這裡固定用 lucide-react，只匯入用到的圖示。
-import { Circle, ChevronUpIcon, ArrowLeftRightIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, CopyIcon, CornerDownRightIcon, EllipsisVerticalIcon, FolderPlusIcon, GripVerticalIcon, LayersIcon, ListFilterIcon, ListFilterPlusIcon, LoaderCircleIcon, MinusIcon, PlusIcon, RefreshCwIcon, RotateCwIcon, SlidersHorizontalIcon, UngroupIcon, XIcon } from "lucide-react"
+import { Circle, MoreHorizontalIcon, PanelLeftIcon, ChevronUpIcon, ArrowLeftRightIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, CopyIcon, CornerDownRightIcon, EllipsisVerticalIcon, FolderPlusIcon, GripVerticalIcon, LayersIcon, ListFilterIcon, ListFilterPlusIcon, LoaderCircleIcon, MinusIcon, PlusIcon, RefreshCwIcon, RotateCwIcon, SlidersHorizontalIcon, UngroupIcon, XIcon } from "lucide-react"
 import type { LucideProps } from "lucide-react"
 
-const MAP: Record<string, React.ComponentType<LucideProps>> = { ChevronUpIcon, ArrowLeftRightIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, CopyIcon, CornerDownRightIcon, EllipsisVerticalIcon, FolderPlusIcon, GripVerticalIcon, LayersIcon, ListFilterIcon, ListFilterPlusIcon, LoaderCircleIcon, MinusIcon, PlusIcon, RefreshCwIcon, RotateCwIcon, SlidersHorizontalIcon, UngroupIcon, XIcon }
+const MAP: Record<string, React.ComponentType<LucideProps>> = { MoreHorizontalIcon, PanelLeftIcon, ChevronUpIcon, ArrowLeftRightIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, CopyIcon, CornerDownRightIcon, EllipsisVerticalIcon, FolderPlusIcon, GripVerticalIcon, LayersIcon, ListFilterIcon, ListFilterPlusIcon, LoaderCircleIcon, MinusIcon, PlusIcon, RefreshCwIcon, RotateCwIcon, SlidersHorizontalIcon, UngroupIcon, XIcon }
 
 type Props = LucideProps & { lucide: string; tabler?: string; hugeicons?: string; phosphor?: string; remixicon?: string }
 

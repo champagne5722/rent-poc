@@ -1,68 +1,24 @@
-/* 後台殼層的版面（MIL-173）。只放結構與間距，數值引用 DESIGN.md 的 CSS 變數；顏色、高度與選中態由 antd 的 Layout、Menu token 帶入。
-   選擇器帶元素名稱是為了壓過 antd 的元件樣式（特異性 0,1,0），不選取 antd 的內部 class。 */
+/* 後台外框的工作區（Linear 式外框）。側欄、頂部列由 shadcn 的 Sidebar 元件與 reui.css 的主題變數負責，這裡只放頁面內容的留白。 */
 
-div.root {
-  min-height: 100vh;
-}
-
-/* 亮色側欄與畫布之間用 hairline 分隔，層級靠亮度差與邊線，不用陰影 */
-aside.sider {
-  border-inline-end: 1px solid var(--color-hairline);
-  /* 側欄固定在視窗高度，底部的選單才會貼在視窗底部，不隨長頁面往下掉（#249） */
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  align-self: flex-start;
-}
-
-/* 品牌、主選單、底部選單縱向排列。底部留出收合鈕的高度（antd 預設 48px，等於 --space-xxl），選單才不被鈕蓋住 */
-.siderBody {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding-block-end: var(--space-xxl);
-}
-
-/* 主選單吃掉剩下的高度，項目多時自己捲動；底部選單固定在下方，兩段之間自然留出空間 */
-ul.mainMenu {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  border-inline-end: 0;
-}
-
-ul.bottomMenu {
-  flex: 0 0 auto;
-  border-inline-end: 0;
-}
-
-.brand,
-.brandCollapsed {
-  display: flex;
-  align-items: center;
-  padding: var(--space-md);
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.brandCollapsed {
-  justify-content: center;
-}
-
-/* 殼層 App 的外層 div 不產生盒子：頁面內容仍是 Layout.Content 的直接子元素，高度、捲動與 flex 版面不變 */
+/* 殼層 App 的外層 div 不產生盒子：頁面內容仍是工作區內容區的直接子元素，高度、捲動與 flex 版面不變 */
 div.messageHost {
   display: contents;
 }
 
 .content {
-  padding: var(--space-xl);
+  padding: 0 var(--space-xl) var(--space-xl);
   min-width: 0;
+  flex: 1 1 auto;
 }
 
-/* 窄螢幕：側欄收合成寬度 0，內容的左右留白縮小，申請詳情等頁面在 375px 寬不水平捲動 */
+/* 窄螢幕：側欄變成抽屜，內容的左右留白縮小，申請詳情等頁面在 375px 寬不水平捲動 */
 @media (max-width: 767.98px) {
-  /* 上方多留一個收合鈕的高度：寬度 0 的側欄把展開鈕放在內容的左上角 */
   .content {
-    padding: var(--space-xxl) var(--space-md) var(--space-md);
+    padding: 0 var(--space-md) var(--space-md);
   }
+}
+
+/* 工作區加資訊區（WorkspaceFrame）自己有頁首、底部按鈕列與資訊區，貼齊外框，不另留白 */
+.content:has(:global(.workspace-frame)) {
+  padding: 0;
 }
