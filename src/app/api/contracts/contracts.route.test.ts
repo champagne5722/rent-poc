@@ -229,6 +229,7 @@ describe('GET /api/contracts（清單）', () => {
       // 審閱期（MIL-242）：新草稿沒有交付日
       review_delivered_on: null,
       review_delivered_at: null,
+      signing_method: 'online',
       created_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
       updated_at: null,
     });
