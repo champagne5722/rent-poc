@@ -82,8 +82,15 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 共用正本（home repo，安裝在 `~/.claude/home-repo`）的流程只寫步驟，這個專案的每一步用下表的工具。範本在 `~/.claude/home-repo/docs/adapters.md`。skill 的位置與規則以 `scripts/hooks/skill-flow/skill-map.json` 為準，這張表不複製它。
 
+新需求或痛點的順序：
+
+1. 先照 `~/.claude/home-repo/docs/request-flow.md` 做第 1 到 2 步：目標講法、問「這樣對嗎」、查是否已在規劃中。使用者說對之後，才做下一步。
+2. 第 2 步之後，照「流程第一步卡」與下表選 skill。拆票、決定查核沿用這個專案既有的做法。
+
 | 步驟 | 做什麼 | 這個專案用 |
 | -- | -- | -- |
+| 目標講法 | 開需求流程第 1 步：翻成目標講法，用固定的表問「這樣對嗎」 | `~/.claude/home-repo/docs/request-flow.md` |
+| 查既有規劃 | 開需求流程第 2 步：這件事是不是已在規劃中 | `wayfinder:map` 標籤的 issue，含 Notes、「還沒定」與 Out of scope 段 |
 | 地圖 | 列出一大塊工作要定的決策票 | `wayfinder` |
 | 提問釐清 | 一輪問多題，附建議 | `grilling`、`grill-with-docs` |
 | 規劃單 | 把討論整理成規格 | `to-spec` |
