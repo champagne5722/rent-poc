@@ -5,9 +5,10 @@ import type { OrgTx } from '../pg/with-tx';
 import type { Property } from '../types';
 import { listingAreaOf } from './address';
 import type { ListingInput } from './input';
+import { notify } from '../notifications/notify';
 
 export type ListingStatus = 'draft' | 'published' | 'unlisted';
-export type UnlistReason = 'manual' | 'case_signing';
+export type UnlistReason = 'manual' | 'case_signing' | 'property_changed';
 
 export interface Listing extends ListingInput {
   id: string;
@@ -72,6 +73,53 @@ function fromProperty(property: Property) {
     size: property.size,
     equipment: property.equipment.map((e) => ({ name: e.name, quantity: e.quantity })),
   };
+}
+
+/** 物件修改後，刊登跟著物件更新的結果。 */
+export interface ListingSyncResult {
+  /** 公開欄位已更新的刊登數量 */
+  updated: number;
+  /** 因地址讀不到縣市與鄉鎮市區而自動下架的刊登 */
+  unlisted: { id: string; title: string }[];
+}
+
+export const LISTING_UNLISTED_NOTICE_KIND = 'listing.unlisted';
+
+/**
+ * 物件修改後，把物件帶出的欄位同步到這個物件的所有刊登（條例第 13 條第 1 項：廣告內容必須與事實相符）。
+ * 必須在修改物件的同一個交易呼叫。刊登中的刊登由觸發器同步到發布快照，前台立即更新。
+ * 草稿與已下架的刊登也更新，之後發布時不會帶出舊的內容。
+ * 地址讀不到縣市與鄉鎮市區時不擋物件儲存：刊登中的刊登下架（property_changed），並寫站內通知給組織。
+ */
+export async function syncListingsWithProperty(tx: OrgTx, property: Property): Promise<ListingSyncResult> {
+  const area = listingAreaOf(property.address);
+  if (!area) {
+    const { rows } = await tx.query<{ id: string; title: string }>(
+      `UPDATE org.listings SET status = 'unlisted', unlisted_at = now(), unlisted_reason = 'property_changed'
+        WHERE property_id = $1 AND status = 'published'
+        RETURNING id, title`,
+      [property.id],
+    );
+    for (const row of rows) {
+      await notify(tx, {
+        kind: LISTING_UNLISTED_NOTICE_KIND,
+        title: `刊登「${row.title}」已自動下架`,
+        body: `物件「${property.name}」的地址讀不到縣市與鄉鎮市區，前台租屋頁已不顯示這筆刊登。修正物件地址後，得再發布。`,
+        linkPath: `/properties/${property.id}`,
+      });
+    }
+    return { updated: 0, unlisted: rows };
+  }
+  const p = fromProperty(property);
+  const { rows } = await tx.query<{ id: string }>(
+    `UPDATE org.listings SET city = $2, district = $3, public_address = $4, property_type = $5, size = $6, equipment = $7::jsonb
+      WHERE property_id = $1
+        AND (city, district, public_address, property_type, size, equipment)
+            IS DISTINCT FROM ($2, $3, $4, $5, $6::double precision, $7::jsonb)
+      RETURNING id`,
+    [property.id, p.city, p.district, p.public_address, p.property_type, p.size, JSON.stringify(p.equipment)],
+  );
+  return { updated: rows.length, unlisted: [] };
 }
 
 export async function getListing(tx: OrgTx, id: string): Promise<Listing | null> {
