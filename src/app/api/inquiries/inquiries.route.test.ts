@@ -85,6 +85,20 @@ describe('前台送出詢問', () => {
     expect(await notifications()).toHaveLength(1);
   });
 
+  it('前一筆已被刊登者標成已結束時，24 小時內重送會新增一筆並通知', async () => {
+    const listingId = await publishedListing();
+    await submit(post(form), ctx(listingId));
+    const firstId = (await json(await list())).data[0].id;
+    const closed = await PATCH(new NextRequest('http://localhost/x', { method: 'PATCH', body: JSON.stringify({ status: 'closed' }) }), ctx(firstId));
+    expect(closed.status).toBe(200);
+
+    expect((await submit(post(form), ctx(listingId))).status).toBe(201);
+    const rows = (await json(await list())).data as { id: string; status: string }[];
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.status).sort()).toEqual(['closed', 'new']);
+    expect(await notifications()).toHaveLength(2);
+  });
+
   it('下架、不存在、格式錯誤的租屋，回應逐位元相同', async () => {
     const listingId = await publishedListing();
     await unlist(post(), ctx(listingId));
