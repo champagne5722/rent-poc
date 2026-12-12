@@ -51,6 +51,7 @@ export const uiStructureExempt = [
   "src/components/reui/ui/**",
   "src/components/reui/filters/**",
   "src/components/reui/cascader/**",
+  "src/components/reui/hooks/**",
   // 測試檔：用假資料拼出各種寫法。
   "**/*.test.tsx",
 ];
@@ -73,6 +74,7 @@ const eslintConfig = defineConfig([
     "src/components/reui/ui/**",
     "src/components/reui/filters/**",
     "src/components/reui/cascader/**",
+    "src/components/reui/hooks/**",
   ]),
   // inline style（style 屬性）一律禁止（MIL-174、ADR-0090、MIL-185）。範圍內的違規是 0，任何新增都是錯誤。
   // 例外只有承租人端與 demo 頁（上面的 inlineStyleExempt）。

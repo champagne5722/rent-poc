@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import type { LeaseContractFields, SignatureField } from './types';
+import { sendBlockReasons, type WizardState } from './contract-wizard';
+import { canSelectStep, contractWizardChecks, contractWizardFacts, contractWizardSteps, pendingCount } from './workspace-aside';
+
+function fields(patch: Partial<LeaseContractFields> = {}): LeaseContractFields {
+  return {
+    landlordName: '王大明',
+    landlordEmail: 'landlord@example.com',
+    tenantName: '陳小美',
+    tenantEmail: 'tenant@example.com',
+    propertyName: '大安區溫馨兩房',
+    propertyAddress: '台北市大安區和平東路二段 100 號 3 樓',
+    propertyType: '整層住家',
+    propertySize: 25,
+    equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
+    rent: 28000,
+    deposit: 56000,
+    startDate: '2026-09-01',
+    endDate: '2027-08-31',
+    payDay: 5,
+    extra: '',
+    ...patch,
+  };
+}
+
+const sig = (signer: SignatureField['signer']): SignatureField => ({ id: signer, signer, page: 0, x: 0.5, y: 0.7, w: 0.3, h: 0.07 });
+const state = (patch: Partial<WizardState> = {}): WizardState => ({ contractType: 'lease', fields: fields(), signatureFields: [sig('party_a'), sig('party_b')], ...patch });
+
+describe('建約精靈的資訊區', () => {
+  it('步驟：目前之前的步驟依缺漏標 done 或 error，之後的是 todo', () => {
+    const steps = contractWizardSteps(2, state({ fields: fields({ tenantName: '' }) }));
+    expect(steps.map((s) => s.state)).toEqual(['done', 'error', 'current', 'todo']);
+    expect(steps.map(canSelectStep)).toEqual([true, true, false, false]);
+  });
+
+  it('檢核：資料齊全時全部通過', () => {
+    const checks = contractWizardChecks(state());
+    expect(pendingCount(checks)).toBe(0);
+    expect(checks.every((c) => typeof c.target.step === 'number')).toBe(true);
+  });
+
+  it('檢核：缺簽名框時，那一條沒過並指向簽署區那一步', () => {
+    const checks = contractWizardChecks(state({ signatureFields: [sig('party_a')] }));
+    const failed = checks.filter((c) => !c.ok);
+    expect(failed).toHaveLength(1);
+    expect(failed[0].target.step).toBe(2);
+    expect(failed[0].detail).toContain('簽名框');
+  });
+
+  it('檢核與送簽擋下用同一組函式：送簽有擋下原因時，資訊區一定有沒過的檢核（K36）', () => {
+    for (const s of [state(), state({ fields: fields({ rent: null }) }), state({ signatureFields: [] })]) {
+      expect(pendingCount(contractWizardChecks(s)) > 0).toBe(sendBlockReasons(s).length > 0);
+    }
+  });
+
+  it('檢核：畫面狀態的額外原因掛在最後一步', () => {
+    const checks = contractWizardChecks(state(), ['請先完成審查']);
+    expect(checks.at(-1)).toMatchObject({ ok: false, detail: '請先完成審查', target: { step: 3 } });
+  });
+
+  it('摘要：列出文件名、簽署方式與有填的欄位，沒填的不列', () => {
+    const facts = contractWizardFacts(state({ fields: fields({ rent: null }) }), 'paper');
+    expect(facts.map((f) => f.label)).toEqual(['合約', '簽署方式', '物件', '出租人', '承租人', '期間']);
+    expect(facts[1].value).toBe('紙本簽署');
+  });
+});
