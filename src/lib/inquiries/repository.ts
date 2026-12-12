@@ -57,6 +57,8 @@ export interface InquiryDraftFacts {
   propertyId: string;
   name: string;
   email: string;
+  /** 承租人的手機，帶入租約的承租人聯絡電話（ADR-0108 決議 3）。 */
+  phone: string | null;
   /** 刊登的租金、押金與可入住日，帶入合約的租金、押金與起租日。 */
   rent: number;
   deposit: number;
@@ -66,16 +68,16 @@ export interface InquiryDraftFacts {
 /** 擬約用的資料。詢問不存在、聯絡資料已刪除、已擬約時回 null。 */
 export async function inquiryForDraft(tx: OrgTx, id: string): Promise<InquiryDraftFacts | null> {
   const { rows } = await tx.query<{
-    property_id: string; name: string | null; email: string | null; status: InquiryStatus; contact_purged_at: unknown;
+    property_id: string; name: string | null; email: string | null; phone: string | null; status: InquiryStatus; contact_purged_at: unknown;
     rent: number; deposit: number; available_from: string | null;
   }>(
-    `SELECT l.property_id, i.name, i.email, i.status, i.contact_purged_at, l.rent, l.deposit, to_char(l.available_from, 'YYYY-MM-DD') AS available_from
+    `SELECT l.property_id, i.name, i.email, i.phone, i.status, i.contact_purged_at, l.rent, l.deposit, to_char(l.available_from, 'YYYY-MM-DD') AS available_from
        FROM org.listing_inquiries i JOIN org.listings l ON l.org_id = i.org_id AND l.id = i.listing_id WHERE i.id = $1`,
     [id],
   );
   const r = rows[0];
   if (!r || r.status === 'drafted' || r.contact_purged_at !== null || !r.name || !r.email) return null;
-  return { propertyId: r.property_id, name: r.name, email: r.email, rent: r.rent, deposit: r.deposit, availableFrom: r.available_from };
+  return { propertyId: r.property_id, name: r.name, email: r.email, phone: r.phone, rent: r.rent, deposit: r.deposit, availableFrom: r.available_from };
 }
 
 /** 從這筆詢問擬約後呼叫：狀態變成已擬約，記下合約。 */

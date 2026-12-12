@@ -135,7 +135,7 @@ describe('從詢問擬約（#762）', () => {
     expect(res.status).toBe(201);
     const contractId = (await json(res)).data.id;
     const contract = (await json(await getContractOne(get(), ctx(contractId)))).data;
-    expect(contract.fields).toMatchObject({ tenantName: '小林', tenantEmail: 'lin@example.com' });
+    expect(contract.fields).toMatchObject({ tenantName: '小林', tenantEmail: 'lin@example.com', partyB: { phone: '0912-345-678' } });
     expect((await json(await getOne(get(), ctx(inquiryId)))).data).toMatchObject({ status: 'drafted', contract_id: contractId });
 
     // 同一筆詢問不能再擬約一次
