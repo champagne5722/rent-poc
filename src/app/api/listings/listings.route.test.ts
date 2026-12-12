@@ -190,6 +190,14 @@ describe('物件修改後，刊登跟著物件更新（條例第 13 條第 1 項
     expect(notes[0].link_path).toBe(`/properties/${propertyId}`);
   });
 
+  it('物件地址讀不到縣市區時，草稿不能發布', async () => {
+    const { propertyId, listingId } = await newDraft();
+    await editProperty(propertyId, { address: '某某社區 5 號' });
+    const res = await publish(empty(), ctx(listingId));
+    expect(res.status).toBe(409);
+    expect((await json(res)).code).toBe('address_unparsable');
+  });
+
   it('物件只改了刊登不用的欄位（備註）時，刊登不變，也不寫通知', async () => {
     const { propertyId, listingId } = await newDraft();
     await publish(empty(), ctx(listingId));
