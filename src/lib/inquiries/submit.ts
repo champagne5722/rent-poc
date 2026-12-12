@@ -11,7 +11,7 @@ import type { InquiryInput } from './input';
 import { INQUIRY_NOTICE_VERSION } from './notice';
 
 export const INQUIRY_NOTICE_KIND = 'listing.inquiry';
-const MAIL_FROM = '租房雲端管理平台';
+const MAIL_FROM = '不動產資產管理平台';
 
 /** 送出成功時回 true，刊登不是刊登中時回 false。重複送出也回 true（不讓送出的人分辨）。 */
 export async function submitInquiry(listingId: string, input: InquiryInput): Promise<boolean> {
