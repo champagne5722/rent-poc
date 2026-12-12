@@ -139,3 +139,12 @@ describe('發布、修改與下架', () => {
     expect((await unlist(empty(), ctx(listingId))).status).toBe(404);
   });
 });
+
+describe('發布的並行', () => {
+  it('同一個租賃單位的兩筆草稿同時發布，只有一筆成功，另一筆回 409 而不是 500', async () => {
+    const { propertyId, listingId } = await newDraft();
+    const second = (await json(await createForProperty(body(valid), ctx(propertyId)))).data.id;
+    const results = await Promise.all([publish(empty(), ctx(listingId)), publish(empty(), ctx(second))]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+});

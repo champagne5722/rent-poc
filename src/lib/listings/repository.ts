@@ -116,18 +116,23 @@ export async function updateListing(tx: OrgTx, listing: Listing, property: Prope
   );
 }
 
-/** 發布。同一個租賃單位已有刊登中的刊登時回 false（唯一索引擋下）。 */
+/**
+ * 發布。同一個租賃單位已有刊登中的刊登時回 false。判斷交給唯一索引，不先查再寫：兩個並行請求先查都會通過，
+ * 後到的才被索引擋下。用 savepoint 接住唯一鍵違反（23505），交易不因此中止。
+ */
 export async function publishListing(tx: OrgTx, id: string): Promise<boolean> {
-  const { rows } = await tx.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM org.listings a JOIN org.listings b ON b.rental_unit_id = a.rental_unit_id
-      WHERE a.id = $1 AND b.id <> a.id AND b.status = 'published'`,
-    [id],
-  );
-  if (rows[0].n > 0) return false;
-  await tx.query(
-    `UPDATE org.listings SET status = 'published', published_at = now(), unlisted_at = NULL, unlisted_reason = NULL WHERE id = $1`,
-    [id],
-  );
+  await tx.query('SAVEPOINT publish_listing');
+  try {
+    await tx.query(
+      `UPDATE org.listings SET status = 'published', published_at = now(), unlisted_at = NULL, unlisted_reason = NULL WHERE id = $1`,
+      [id],
+    );
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== '23505') throw error;
+    await tx.query('ROLLBACK TO SAVEPOINT publish_listing');
+    return false;
+  }
+  await tx.query('RELEASE SAVEPOINT publish_listing');
   return true;
 }
 
@@ -136,14 +141,4 @@ export async function unlistListing(tx: OrgTx, id: string, reason: UnlistReason)
     id,
     reason,
   ]);
-}
-
-/** 這個租賃單位的租賃案件送簽或生效時呼叫（ADR-0101 決議 7 第 1 項）。回下架的筆數。 */
-export async function unlistForRentalUnit(tx: OrgTx, rentalUnitId: string, reason: UnlistReason): Promise<number> {
-  const { rows } = await tx.query<{ id: string }>(
-    `UPDATE org.listings SET status = 'unlisted', unlisted_at = now(), unlisted_reason = $2
-      WHERE rental_unit_id = $1 AND status = 'published' RETURNING id`,
-    [rentalUnitId, reason],
-  );
-  return rows.length;
 }
