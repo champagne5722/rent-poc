@@ -167,7 +167,7 @@ export const DEMO_LISTED: ReadonlyArray<{ property: typeof DEMO_PROPERTY; listin
 
 /** 示範詢問：送到第一筆示範刊登，讓刊登者的「詢問」列表一開始就有一筆能擬約。聯絡資料是示範值。 */
 export const DEMO_INQUIRY = {
-  name: '示範租客',
+  name: '示範承租人',
   phone: '0900000000',
   viewing_note: '平日晚上 7 點後方便看屋（示範資料）',
   message: '示範資料：想預約看屋，請問可以養貓嗎？',
