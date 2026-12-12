@@ -1,6 +1,7 @@
 import { authorize, bindAccessContext, checkAccess, Forbidden } from './authorize';
 import { listAvailableCaseKinds, listCaseSummaries, type CaseSummary } from './case-store';
 import { requestContext } from './current-request-context';
+import { getLatestListingForProperty, type Listing } from './listings';
 import { getPropertyOwnership, getRekeyState } from './ownership';
 import { getPropertyRoster } from './ownership/roster-repository';
 import type { BrokerChoice } from './practitioner-assignment/broker-choice';
@@ -42,6 +43,10 @@ export interface PropertyDetailData {
    * 只給已成立的物件：登錄申請不載入，所有權已變更的物件不顯示。沒送過修正是 status 為 none，讀不到是 null。
    */
   rekey?: PropertyAnchorRekey | null;
+  /** 這個物件最近的一筆刊登（#763，GET /api/properties/[id]/listing 的 data）。沒有刊登時是 null。 */
+  listing: Listing | null;
+  /** 目前身分能不能建立、修改、發布與下架刊登（property.manage）。被規則擋下的原因由 API 回傳，畫面不預判。 */
+  canManageListing: boolean;
 }
 
 export type PropertyDetailLoad =
@@ -80,7 +85,9 @@ export async function loadPropertyDetail(id: string): Promise<PropertyDetailLoad
         rc.orgKind === 'platform' || property.archived_at ? [] : await listAvailableCaseKinds(tx, { orgId: rc.orgId, orgKind: rc.orgKind }, property);
       const brokerChoice = await loadBrokerChoice(tx, rc.orgKind);
       const rekey = property.stage === 'property' ? await getRekeyState(tx, id) : null;
-      return { property, units, ownership, roster, cases, availableCaseKinds, orgKind: rc.orgKind, brokerChoice, rekey };
+      const listing = await getLatestListingForProperty(tx, id);
+      const canManageListing = (await checkAccess(tx, 'property.manage', { type: 'org' })).allowed;
+      return { property, units, ownership, roster, cases, availableCaseKinds, orgKind: rc.orgKind, brokerChoice, rekey, listing, canManageListing };
     });
     if (read === 'registration') return { kind: 'registration' };
     return read ? { kind: 'ok', ...read } : { kind: 'not_found' };

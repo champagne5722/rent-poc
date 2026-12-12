@@ -15,6 +15,7 @@ import {
   AppstoreOutlined,
   BankOutlined,
   InboxOutlined,
+  MessageOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
 import Link from 'next/link';
@@ -40,6 +41,7 @@ import styles from './AppShell.module.css';
 const NAV_ICONS: Record<NavKey, React.ReactNode> = {
   workbench: <DashboardOutlined />,
   properties: <HomeOutlined />,
+  inquiries: <MessageOutlined />,
   cases: <ProfileOutlined />,
   contracts: <FileTextOutlined />,
   requests: <InboxOutlined />,

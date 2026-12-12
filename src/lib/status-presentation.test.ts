@@ -37,6 +37,8 @@ const SOURCES: { [K in StatusKind]: readonly StatusValueOf<K>[] } = {
   coOwnerConsent: ['pending_review', 'verified', 'rejected', 'ended', 'withdrawn'],
   mandateRequest: ['pending_owner', 'pending_practice', 'accepted', 'declined', 'withdrawn', 'ended', 'completed', 'expired'],
   inspectionCertificate: CERTIFICATE_STATES,
+  listing: ['draft', 'published', 'unlisted'],
+  inquiry: ['new', 'contacted', 'drafted', 'closed'],
 };
 
 describe('狀態呈現表：每個狀態值都有名稱與色調', () => {

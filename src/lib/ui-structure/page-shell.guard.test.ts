@@ -23,6 +23,8 @@ const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[
   ['src/app/desk/co-owner-consents/[id]/page.tsx', ['src/components/CoOwnerConsentReviewPanel.tsx']],
   ['src/app/desk/items/[id]/page.tsx', ['src/components/CredentialReviewPanel.tsx', 'src/components/DeskItemPanel.tsx']],
   ['src/app/desk/ownership/[id]/page.tsx', ['src/components/OwnershipReviewPanel.tsx']],
+  ['src/app/inquiries/(list)/page.tsx', ['src/components/InquiryList.tsx']],
+  ['src/app/inquiries/[id]/(detail)/page.tsx', ['src/components/InquiryDetail.tsx']],
   ['src/app/notifications/(list)/page.tsx', ['src/components/NotificationList.tsx']],
   ['src/app/payment-accounts/(list)/page.tsx', ['src/components/PaymentAccountList.tsx']],
   ['src/app/practice/(page)/page.tsx', ['src/components/PracticePanel.tsx']],

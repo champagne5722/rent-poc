@@ -1,0 +1,197 @@
+'use client';
+
+// 物件詳情的「刊登」區（#763，ADR-0101）：沒有刊登時建立；有刊登時顯示狀態、內容與下架原因，並能修改、發布、下架。
+// 被 API 擋下的原因（Phase 1 只開放屋主、物件未核對、地址讀不到、禁用字串）原文顯示 API 回的訊息，畫面不預判。
+// 按鈕都是 default：物件詳情頁頁首已有一顆 primary（新增分租單位），每個畫面至多一顆（backoffice-ui）。
+// 建立與修改的欄位有 8 個，放抽屜（K30：6 到 12 個欄位用抽屜）。
+
+import { useState } from 'react';
+import { App as AntApp, Button, Card, Descriptions, Drawer, Flex, Form, Input, InputNumber, Popconfirm, Typography } from 'antd';
+import { useRouter } from 'next/navigation';
+import EmptyState from '@/components/page/EmptyState';
+import StatusTag from '@/components/StatusTag';
+import type { ApiCallResult } from '@/lib/api-call';
+import { BANNED_PHRASES } from '@/lib/listings/input';
+import {
+  createListingRequest,
+  LISTING_TEXT,
+  listingActions,
+  listingFormInitial,
+  publishListingRequest,
+  unlistListingRequest,
+  unlistReasonText,
+  updateListingRequest,
+  type ListingFormValues,
+} from '@/lib/listings/display';
+import type { Listing } from '@/lib/listings/repository';
+import { formatTaipeiDateTime } from '@/lib/ownership/format';
+
+interface ListingPanelProps {
+  propertyId: string;
+  listing: Listing | null;
+  /** 能不能建立、修改、發布與下架。物件已封存或所有權已變更（唯讀）時由呼叫端傳 false。 */
+  canManage: boolean;
+}
+
+const money = (n: number) => `$${n.toLocaleString('en-US')}`;
+const dash = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '—' : v);
+
+export function ListingSummary({ listing }: { listing: Listing }) {
+  const reason = unlistReasonText(listing);
+  return (
+    <Flex vertical gap="middle">
+      <Flex align="center" gap="small">
+        <StatusTag kind="listing" value={listing.status} />
+        {reason && <Typography.Text type="secondary">{reason}</Typography.Text>}
+      </Flex>
+      <Descriptions
+        column={1}
+        size="small"
+        items={[
+          { key: 'title', label: '標題', children: listing.title },
+          { key: 'rent', label: '租金', children: money(listing.rent) },
+          { key: 'deposit', label: '押金', children: money(listing.deposit) },
+          { key: 'fee', label: '管理費', children: money(listing.management_fee) },
+          { key: 'from', label: '可入住日', children: dash(listing.available_from) },
+          { key: 'age', label: '屋齡', children: listing.building_age === null ? '—' : `${listing.building_age} 年` },
+          { key: 'use', label: '法定用途', children: dash(listing.legal_use) },
+          { key: 'description', label: '說明', children: dash(listing.description) },
+          { key: 'lister', label: '刊登者標示', children: listing.lister_label },
+          ...(listing.published_at ? [{ key: 'published', label: '發布時間', children: formatTaipeiDateTime(listing.published_at) }] : []),
+          ...(listing.unlisted_at ? [{ key: 'unlisted', label: '下架時間', children: formatTaipeiDateTime(listing.unlisted_at) }] : []),
+        ]}
+      />
+    </Flex>
+  );
+}
+
+export function ListingForm({ form, initial }: { form: ReturnType<typeof Form.useForm<ListingFormValues>>[0]; initial: ListingFormValues }) {
+  return (
+    <Form<ListingFormValues> form={form} layout="vertical" initialValues={initial}>
+      <Form.Item name="title" label="標題" rules={[{ required: true, whitespace: true, message: '請輸入標題' }, { max: 60, message: '標題 60 字以內' }]}>
+        <Input maxLength={60} />
+      </Form.Item>
+      <Form.Item name="rent" label="租金" rules={[{ required: true, message: '請輸入租金' }]}>
+        <InputNumber min={1} max={10_000_000} precision={0} prefix="$" />
+      </Form.Item>
+      <Form.Item name="deposit" label="押金" extra="押金不得超過兩個月租金。" rules={[{ required: true, message: '請輸入押金' }]}>
+        <InputNumber min={0} precision={0} prefix="$" />
+      </Form.Item>
+      <Form.Item name="management_fee" label="管理費">
+        <InputNumber min={0} precision={0} prefix="$" />
+      </Form.Item>
+      <Form.Item name="available_from" label="可入住日">
+        <Input type="date" />
+      </Form.Item>
+      <Form.Item name="building_age" label="屋齡（年）">
+        <InputNumber min={0} max={200} precision={0} />
+      </Form.Item>
+      <Form.Item name="legal_use" label="法定用途" rules={[{ max: 40, message: '法定用途 40 字以內' }]}>
+        <Input maxLength={40} />
+      </Form.Item>
+      <Form.Item
+        name="description"
+        label="說明"
+        extra={`刊登不得含「${BANNED_PHRASES.join('」「')}」（租賃住宅市場發展及管理條例第 13 條）。`}
+        rules={[{ max: 2000, message: '說明 2000 字以內' }]}
+      >
+        <Input.TextArea rows={6} maxLength={2000} />
+      </Form.Item>
+    </Form>
+  );
+}
+
+export default function ListingPanel({ propertyId, listing, canManage }: ListingPanelProps) {
+  const { message } = AntApp.useApp();
+  const router = useRouter();
+  const [form] = Form.useForm<ListingFormValues>();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  // 每個動作的結果：成功顯示訊息並重新載入，失敗顯示 API 的訊息（原文）
+  const settle = (result: ApiCallResult<unknown>, success: string): boolean => {
+    if (!result.ok) {
+      message.error({ content: result.message, duration: 6 });
+      return false;
+    }
+    message.success(success);
+    router.refresh();
+    return true;
+  };
+
+  const run = async (action: () => Promise<ApiCallResult<unknown>>, success: string) => {
+    setBusy(true);
+    try {
+      settle(await action(), success);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = async () => {
+    const values = await form.validateFields();
+    setBusy(true);
+    try {
+      const result = listing ? await updateListingRequest(listing.id, values) : await createListingRequest(propertyId, values);
+      if (settle(result, LISTING_TEXT.saved)) setOpen(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const actions = listing ? listingActions(listing.status) : null;
+  const extra =
+    canManage && listing && actions ? (
+      <Flex align="center" gap="small">
+        <Button onClick={() => setOpen(true)}>{LISTING_TEXT.editButton}</Button>
+        {actions.publish && (
+          <Button loading={busy} onClick={() => void run(() => publishListingRequest(listing.id), LISTING_TEXT.published)}>
+            {LISTING_TEXT.publishButton}
+          </Button>
+        )}
+        {actions.unlist && (
+          <Popconfirm
+            title={LISTING_TEXT.unlistConfirm.title}
+            description={LISTING_TEXT.unlistConfirm.description}
+            okText={LISTING_TEXT.unlistConfirm.ok}
+            cancelText={LISTING_TEXT.unlistConfirm.cancel}
+            onConfirm={() => void run(() => unlistListingRequest(listing.id), LISTING_TEXT.unlisted)}
+          >
+            <Button loading={busy}>{LISTING_TEXT.unlistButton}</Button>
+          </Popconfirm>
+        )}
+      </Flex>
+    ) : null;
+
+  return (
+    <>
+      <Card size="small" title={LISTING_TEXT.cardTitle} extra={extra}>
+        {listing ? (
+          <ListingSummary listing={listing} />
+        ) : (
+          <EmptyState
+            description={canManage ? LISTING_TEXT.empty : LISTING_TEXT.emptyReadOnly}
+            action={canManage ? <Button onClick={() => setOpen(true)}>{LISTING_TEXT.createButton}</Button> : undefined}
+          />
+        )}
+      </Card>
+      <Drawer
+        title={listing ? LISTING_TEXT.drawerTitleEdit : LISTING_TEXT.drawerTitleCreate}
+        open={open}
+        onClose={() => setOpen(false)}
+        size="large"
+        destroyOnHidden
+        footer={
+          <Flex gap="small">
+            <Button type="primary" loading={busy} onClick={() => void save()}>
+              {LISTING_TEXT.save}
+            </Button>
+            <Button onClick={() => setOpen(false)}>{LISTING_TEXT.cancel}</Button>
+          </Flex>
+        }
+      >
+        <ListingForm form={form} initial={listingFormInitial(listing)} />
+      </Drawer>
+    </>
+  );
+}

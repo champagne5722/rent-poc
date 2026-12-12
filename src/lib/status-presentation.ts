@@ -7,6 +7,8 @@
 import type { StatutoryCaseKind } from './cases/case-kind';
 import type { CaseState } from './cases/transitions';
 import type { CertificateState } from './inspection-certificates/types';
+import type { InquiryStatus } from './inquiries/repository';
+import type { ListingStatus } from './listings/repository';
 import type { DocumentCheckResult, OwnershipItemStatus } from './ownership/review-status';
 import type { LicensePhase } from './practice-entities/applicant';
 import type { QueueStatus } from './practice-entities/queue-status';
@@ -73,6 +75,10 @@ export interface StatusValues {
   coOwnerConsent: CoOwnerConsentStatus;
   /** 點交證明的狀態（MIL-138）。失效的原因（拒簽、撤回、作廢）另寫在 labels/certificate-labels.ts，不拆成狀態。 */
   inspectionCertificate: CertificateState;
+  /** 刊登的狀態（#763，ADR-0101）。下架的原因另寫在 listings/display.ts，不拆成狀態。 */
+  listing: ListingStatus;
+  /** 詢問的處理狀態（#763）。已擬約由擬約時寫入，已聯絡與已結束由刊登者手動標記。 */
+  inquiry: InquiryStatus;
 }
 export type StatusKind = keyof StatusValues;
 export type StatusValueOf<K extends StatusKind> = StatusValues[K];
@@ -225,6 +231,17 @@ const PRESENTATION: { [K in StatusKind]: Record<StatusValues[K], StatusView> } =
     signing: { label: '簽署中', tone: 'progress' },
     completed: { label: '已完成', tone: 'success' },
     lapsed: { label: '已失效', tone: 'warning' },
+  },
+  listing: {
+    draft: { label: '草稿', tone: 'neutral' },
+    published: { label: '刊登中', tone: 'success' },
+    unlisted: { label: '已下架', tone: 'neutral' },
+  },
+  inquiry: {
+    new: { label: '待聯絡', tone: 'progress' },
+    contacted: { label: '已聯絡', tone: 'progress' },
+    drafted: { label: '已擬約', tone: 'success' },
+    closed: { label: '已結束', tone: 'neutral' },
   },
 };
 

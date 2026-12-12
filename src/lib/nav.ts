@@ -21,6 +21,7 @@ import { MEMBERS_NAV_HREF, membersNav } from './nav/members';
 import { notificationsNav } from './nav/notifications';
 import { ownerOverviewNav } from './nav/owner-overview';
 import { paymentAccountsNav } from './nav/payment-accounts';
+import { inquiriesNav } from './nav/inquiries';
 import { DESK_HREF, PRACTICE_HREF, practiceNav } from './nav/practice';
 import { PRACTITIONER_HREF, practitionerNav } from './nav/practitioner';
 import { propertiesNav } from './nav/properties';
@@ -35,6 +36,7 @@ const NAV_MODULES = [
   // 屋主端上方列的第一項是資產總覽，所以放在最前面（MIL-268）。它沒有後台側邊選單的項目，不影響後台順序
   ownerOverviewNav,
   propertiesNav,
+  inquiriesNav,
   casesNav,
   contractsNav,
   requestsNav,
@@ -202,7 +204,7 @@ export function resolveRegionName(pathname: string): string {
 // 頂部與底部沒有群組標題。中間一群的標題是 NAV_GROUP_LABEL。
 // 平台營運者只有審核台（desk），所以它放在頂部，營運者看到的選單只有這一項、不分群。
 const TOP_KEYS: readonly AdminMenuKey[] = ['owner-overview', 'workbench', 'notifications', 'desk'];
-const MAIN_KEYS: readonly AdminMenuKey[] = ['properties', 'requests', 'contracts', 'cases'];
+const MAIN_KEYS: readonly AdminMenuKey[] = ['properties', 'inquiries', 'requests', 'contracts', 'cases'];
 const BOTTOM_KEYS: readonly AdminMenuKey[] = ['practice', 'practitioner', 'members', 'payment-accounts'];
 
 export type AdminMenuKey = NavKey | IdentityNavKey | PersonalNavKey;

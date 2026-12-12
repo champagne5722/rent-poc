@@ -53,10 +53,11 @@ describe('resolveNavKey（側邊選單高亮）', () => {
 });
 
 describe('殼層導覽定義', () => {
-  it('各身分共用的選單項目是七項，不含設計（#249）', () => {
+  it('各身分共用的選單項目是八項，不含設計（#249）', () => {
     expect(NAV_ITEMS.map((i) => i.key)).toEqual([
       'workbench',
       'properties',
+      'inquiries',
       'cases',
       'contracts',
       'requests',
@@ -66,6 +67,7 @@ describe('殼層導覽定義', () => {
     expect(NAV_ITEMS.map((i) => i.href)).toEqual([
       '/',
       '/properties',
+      '/inquiries',
       '/cases',
       '/contracts',
       '/requests',
@@ -171,6 +173,8 @@ describe('resolveNavLabel 與 resolveRegionName（頂部列的區域名稱，#24
     expect(resolveRegionName('/properties/7/edit')).toBe('物件');
     expect(resolveRegionName('/registrations/01ABC')).toBe('物件');
     expect(resolveRegionName('/requests/proxy/new')).toBe('申請');
+    expect(resolveRegionName('/inquiries')).toBe('');
+    expect(resolveRegionName('/inquiries/01ABC')).toBe('詢問');
     expect(resolveRegionName('/desk/items/01ABC')).toBe('審核台');
   });
 
@@ -196,18 +200,18 @@ describe('resolveNavLabel 與 resolveRegionName（頂部列的區域名稱，#24
 describe('adminMenuFor（後台側邊選單，#203 的決定）', () => {
   const labels = (entries: readonly { label: string }[]) => entries.map((e) => e.label);
 
-  it('業者：頂部是工作台、通知。中間一群「租賃業務」是物件、申請、合約、案件。底部是執業主體、我的證書、成員、收款帳戶', () => {
+  it('業者：頂部是工作台、通知。中間一群「租賃業務」是物件、詢問、申請、合約、案件。底部是執業主體、我的證書、成員、收款帳戶', () => {
     const menu = adminMenuFor('practice');
     expect(labels(menu.top)).toEqual(['工作台', '通知']);
     expect(menu.groups.map((g) => g.title)).toEqual(['租賃業務']);
-    expect(labels(menu.groups[0].items)).toEqual(['物件', '申請', '合約', '案件']);
+    expect(labels(menu.groups[0].items)).toEqual(['物件', '詢問', '申請', '合約', '案件']);
     expect(labels(menu.bottom)).toEqual(['執業主體', '我的證書', '成員', '收款帳戶']);
   });
 
   it('屋主：頂部多資產總覽排在最前面，中間同業者，底部只有成員與收款帳戶', () => {
     const menu = adminMenuFor('owner');
     expect(labels(menu.top)).toEqual(['資產總覽', '工作台', '通知']);
-    expect(labels(menu.groups[0].items)).toEqual(['物件', '申請', '合約', '案件']);
+    expect(labels(menu.groups[0].items)).toEqual(['物件', '詢問', '申請', '合約', '案件']);
     expect(labels(menu.bottom)).toEqual(['成員', '收款帳戶']);
   });
 
@@ -222,7 +226,7 @@ describe('adminMenuFor（後台側邊選單，#203 的決定）', () => {
     for (const kind of ['party', null]) {
       const menu = adminMenuFor(kind);
       expect(labels(menu.top)).toEqual(['工作台', '通知']);
-      expect(labels(menu.groups[0].items)).toEqual(['物件', '申請', '合約', '案件']);
+      expect(labels(menu.groups[0].items)).toEqual(['物件', '詢問', '申請', '合約', '案件']);
       expect(labels(menu.bottom)).toEqual(['收款帳戶']);
     }
   });
@@ -234,6 +238,7 @@ describe('adminMenuFor（後台側邊選單，#203 的決定）', () => {
       工作台: '/',
       通知: '/notifications',
       物件: '/properties',
+      詢問: '/inquiries',
       申請: '/requests',
       合約: '/contracts',
       案件: '/cases',
@@ -280,6 +285,7 @@ describe('adminMenuFor（後台側邊選單，#203 的決定）', () => {
     expect(NAV_GROUP_LABEL).toBe('租賃業務');
     expect(adminMenuFor('practice').groups[0].items.map((e) => e.label)).toEqual([
       NAV_LABEL.properties,
+      NAV_LABEL.inquiries,
       NAV_LABEL.requests,
       NAV_LABEL.contracts,
       NAV_LABEL.cases,
