@@ -80,3 +80,14 @@ describe('後台頂部列', () => {
     expect(out).not.toContain('ant-typography-secondary');
   });
 });
+
+describe('租屋前台（#763）', () => {
+  it('/rent 底下的頁面不套後台殼層，只輸出頁面內容', () => {
+    for (const path of ['/rent', '/rent/search', '/rent/listings/01ABC/inquiry']) {
+      const out = render(path);
+      expect(out).toContain('<p>頁面內容</p>');
+      expect(out).not.toContain('租房雲端管理平台');
+      expect(out).not.toContain('ant-layout');
+    }
+  });
+});

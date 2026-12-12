@@ -1,0 +1,104 @@
+/*
+ * 租屋前台的樣式（#763，ADR-0107 決議 5）。只由 src/app/rent/layout.tsx 引入，後台的頁面不載入這份檔案。
+ * 不載入 Tailwind 的 preflight：只匯入 theme 與 utilities。
+ * utilities 不放進 @layer，因為後台的 globals.css 有沒有層級的 `* { margin: 0; padding: 0 }`，
+ * 有層級的規則會輸給它，間距類別會失效。沒有層級時，類別的選擇器權重較高，會贏過它。
+ * 基礎樣式都包在 :where(.front-site) 裡，權重是 0，讓元件的類別能蓋過。
+ * token 照 .claude/skills/front-site-ui/SKILL.md 的「識別色 C」。元件只用語意名，不寫色碼。
+ */
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css';
+
+@source '../../components/front';
+@source './';
+
+@theme {
+  --color-*: initial;
+  --color-background: #ffffff;
+  --color-section: #f0f6f5;
+  --color-foreground: #1b2b33;
+  --color-muted-foreground: #566a72;
+  --color-border: #dce5e8;
+  --color-primary: #0f766e;
+  --color-primary-hover: #0b5a54;
+  --color-primary-foreground: #ffffff;
+  --color-accent: #d8f0ec;
+  --color-trust: #08609b;
+  --color-trust-soft: #dcebf7;
+  --color-destructive: #b42318;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --shadow-card: 0 1px 2px rgb(27 43 51 / 0.06), 0 4px 12px rgb(27 43 51 / 0.06);
+}
+
+@theme inline {
+  --font-heading: var(--font-huninn), 'Noto Serif TC', serif;
+}
+
+:where(.front-site) {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  font-size: 16px;
+  line-height: 1.7;
+  font-variant-numeric: normal;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* 等同 preflight 裡後台沒有提供的部分：邊框樣式、連結、清單與表單元素的繼承 */
+:where(.front-site) *,
+:where(.front-site) ::before,
+:where(.front-site) ::after {
+  border: 0 solid var(--color-border);
+}
+
+:where(.front-site) a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:where(.front-site) :is(ul, ol) {
+  list-style: none;
+}
+
+:where(.front-site) :is(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+:where(.front-site) :is(h1, h2, h3, h4) {
+  font-size: inherit;
+  font-weight: inherit;
+  text-wrap: balance;
+}
+
+:where(.front-site) img {
+  display: block;
+  max-width: 100%;
+}
+
+/* 文字選取與捲軸跟著識別色 */
+:where(.front-site) ::selection {
+  background: var(--color-accent);
+  color: var(--color-foreground);
+}
+
+:where(.front-site) :focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+:where(.front-site) .tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.front-site) *,
+  :where(.front-site) ::before,
+  :where(.front-site) ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
