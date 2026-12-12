@@ -41,8 +41,8 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <main>
 <h1>rent-poc 設計圖冊</h1>
 <p class="lead">目前有效的架構圖與流程圖都在這一頁，分成兩類。設計有更新時，同一個編號的圖會直接換成新版，不另外留舊圖。</p>
-<p class="jump"><a href="#req">需求：產品要做什麼（11 張）</a><a href="#flow">工作流程：主控怎麼工作（9 張）</a></p>
-<p class="meta">最後更新：2026-12-07。這一頁只放你確認過、已定案的圖。草案掛在它的決策票上，不放這一頁。</p>
+<p class="jump"><a href="#req">需求：產品要做什麼（13 張）</a><a href="#flow">工作流程：主控怎麼工作（9 張）</a></p>
+<p class="meta">最後更新：2026-12-12。這一頁只放你確認過、已定案的圖。草案掛在它的決策票上，不放這一頁。</p>
 
 <h2>目錄</h2>
 <p class="grp">需求：產品要做什麼</p>
@@ -60,6 +60,8 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <tr><td>D-22</td><td><a href="#d-22">目前的定位：哪些現在做，哪些之後，哪些在系統外</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
 <tr><td>D-23</td><td><a href="#d-23">接下來的規格與順序</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
 <tr><td>D-24</td><td><a href="#d-24">小林從找租屋到退租，每一步在哪裡發生</a></td><td><span class="pill ok">定案 2026-12-12</span></td></tr>
+<tr><td>D-25</td><td><a href="#d-25">刊登者從小林的詢問一鍵擬約，送簽時小林才成為承租人</a></td><td><span class="pill ok">定案 2026-12-12</span></td></tr>
+<tr><td>D-26</td><td><a href="#d-26">前台與後台是同一個程式的兩個分區，前台只讀公開刊登</a></td><td><span class="pill ok">定案 2026-12-12</span></td></tr>
 </tbody>
 </table>
 <p class="grp">工作流程：主控怎麼工作，怎麼向你證明</p>
@@ -80,6 +82,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 
 <h2>更新紀錄</h2>
 <ul class="log">
+<li><time>2026-12-12</time>新增 D-25 與 D-26，兩張都是需求類。D-25 是詢問怎麼變成合約，D-26 是前台與後台怎麼分。你的原話：「兩個都對」。兩張圖各查核過兩次，圖上的「發布快照」改名為「公開刊登」。</li>
 <li><time>2026-12-09</time>D-01 的「代租代管」一列補上兩家業者的情況：兩件案件能交給不同的兩家業者，兩家互相看不到。依據是 #587 的定案與 ADR-0106。你說過：「理論上一個屋主是可以分找公司的，但兩間公司不用在系統中合作」。</li>
 <li><time>2026-12-12</time>D-24 第 8 步回答了報修歸屬：純代管與代租代管時，委託範圍不含修繕，報修送到陳太太，由她處理。寫法和第 7、9 步的點交一致。這一格是你自己回答的內容（在決策卡選「送給屋主」，原話：「好那這題依照建議送給屋主」），所以確認日維持 2026-12-12。依據是 #587、ADR-0100 與 ADR-0023。</li>
 <li><time>2026-12-12</time>你確認了重畫的 D-24（在決策卡選「可以，併入並發佈」）。D-24 的確認日改成 2026-12-12。依據是 #587。頁面上每張圖都能點開看原尺寸。</li>
@@ -191,6 +194,18 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <header><span class="no">D-24</span><h3>小林從找租屋到退租，每一步在哪裡發生</h3><span class="pill ok">定案 2026-12-12</span></header>
 <p class="q">回答的問題：同樣是租屋，五種出租方式下，承租人小林每一步面對誰、發生什麼事。</p>
 <a href="img/d-24.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-24.png" alt="九個步驟乘五種出租方式，小林每一步面對誰" width="1920" height="1542"></a>
+</figure>
+
+<figure id="d-25">
+<header><span class="no">D-25</span><h3>刊登者從小林的詢問一鍵擬約，送簽時小林才成為承租人</h3><span class="pill ok">定案 2026-12-12</span></header>
+<p class="q">回答的問題：小林的詢問怎麼變成合約，每一步誰做。</p>
+<a href="img/d-25.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-25.png" alt="小林送出詢問，刊登者擬約送簽，簽署服務商寄信給小林" width="1760" height="744"></a>
+</figure>
+
+<figure id="d-26">
+<header><span class="no">D-26</span><h3>前台與後台是同一個程式的兩個分區，前台只讀公開刊登</h3><span class="pill ok">定案 2026-12-12</span></header>
+<p class="q">回答的問題：前台與後台怎麼分，前台讀得到哪些資料。</p>
+<a href="img/d-26.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-26.png" alt="前台免登入只讀公開刊登，詢問只經一個定義者函式寫入" width="1600" height="860"></a>
 </figure>
 
 <h2 class="cat" id="flow">工作流程</h2>
