@@ -1,7 +1,5 @@
 {
-  "登入": {
-    "axe:color-contrast": 1
-  },
+  "登入": {},
   "工作台": {
     "axe:color-contrast": 6
   },
@@ -15,7 +13,7 @@
     "axe:color-contrast": 10
   },
   "新增物件": {
-    "axe:color-contrast": 8
+    "axe:color-contrast": 3
   },
   "合約": {
     "axe:color-contrast": 3,

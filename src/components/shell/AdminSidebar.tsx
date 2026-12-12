@@ -99,7 +99,6 @@ function IdentityHeader() {
               <SidebarMenuButton
                 size="lg"
                 disabled={switching}
-                aria-label={`切換身分，目前是${title}`}
                 className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
               >
                 {mark}
@@ -169,7 +168,6 @@ function AccountFooter() {
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
               size="lg"
-              aria-label={`帳號選單：${name}`}
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               <Avatar className="size-8 rounded-lg">
