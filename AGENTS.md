@@ -78,6 +78,22 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 單一 context：repo 根目錄放一份 `GLOSSARY.md` 與 `docs/adr/`。詳見 `docs/agents/domain.md`。
 
+### 接點表
+
+共用正本（home repo，安裝在 `~/.claude/home-repo`）的流程只寫步驟，這個專案的每一步用下表的工具。範本在 `~/.claude/home-repo/docs/adapters.md`。skill 的位置與規則以 `scripts/hooks/skill-flow/skill-map.json` 為準，這張表不複製它。
+
+| 步驟 | 做什麼 | 這個專案用 |
+| -- | -- | -- |
+| 地圖 | 列出一大塊工作要定的決策票 | `wayfinder` |
+| 提問釐清 | 一輪問多題，附建議 | `grilling`、`grill-with-docs` |
+| 規劃單 | 把討論整理成規格 | `to-spec` |
+| 拆票 | 把規劃單拆成可實作的票 | `to-tickets` |
+| 術語表與決策紀錄 | 領域詞與決定的來源 | `domain-modeling`：`GLOSSARY.md`、`docs/adr/` |
+| 回顧 | 出錯後找流程的洞 | `/retro` |
+| 交接 | 換工具、換 repo 時的交接文件 | `handoff` |
+| 記需求與進度 | 票、地圖、確認的原話 | GitHub Issues |
+| 本機草稿區 | 草稿，不進版本控管 | `.scratch/` |
+
 ### Skill 對照表
 
 主控選 skill、派工、檢查產出物前，先讀 `scripts/hooks/skill-flow/README.md`，再查 `scripts/hooks/skill-flow/skill-map.json`。對照表是唯一來源，這裡不複製它的內容。詞彙（主控、工作對話、子代理、工人、閘門等）的定義也在那份 README，不在 `GLOSSARY.md`。
