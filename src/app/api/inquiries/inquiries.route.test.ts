@@ -1,6 +1,9 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INQUIRY_NOTICE_VERSION } from '@/lib/inquiries';
+import { runScanTimers } from '@/lib/jobs/scan-timers';
+import { inquiryContactPurgeTimer } from '@/lib/jobs/timers/inquiry-contact-purge';
+import { createTimerRegistry } from '@/lib/jobs/timers/registry';
 import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
 import { actAs, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -157,5 +160,42 @@ describe('從詢問擬約（#762）', () => {
     expect((await draft({ property_id: otherProperty, case_kind: 'lease', inquiry_id: inquiryId })).status).toBe(409);
     expect((await draft({ property_id: lastPropertyId, case_kind: 'lease', inquiry_id: 'bad' })).status).toBe(409);
     expect((await json(await getContract())).data.length).toBe(before);
+  });
+});
+
+describe('未擬約詢問的聯絡資料刪除（#765）', () => {
+  const scan = () => {
+    const r = createTimerRegistry();
+    r.register(inquiryContactPurgeTimer);
+    return runScanTimers(r, { today: '2027-06-01', limit: 100 });
+  };
+  const ageUnlisted = (listingId: string, days: number) =>
+    withTx({ kind: 'org', orgId: kit.orgA }, (tx) =>
+      tx.query(`UPDATE org.listings SET unlisted_at = now() - make_interval(days => $2) WHERE id = $1`, [listingId, days]),
+    );
+
+  it('下架滿 90 天才刪；已擬約的不刪；刪除後保留狀態與時間', async () => {
+    const listingId = await publishedListing();
+    await submit(post(form), ctx(listingId));
+    await submit(post({ ...form, email: 'other@example.com' }), ctx(listingId));
+    const rows: { id: string; email: string }[] = (await json(await list())).data;
+    const a = rows.find((r) => r.email === 'lin@example.com')!.id;
+    const b = rows.find((r) => r.email === 'other@example.com')!.id;
+    const drafted = await createContract(
+      new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: lastPropertyId, case_kind: 'lease', inquiry_id: b }) }),
+    );
+    expect(drafted.status).toBe(201);
+    await unlist(post(), ctx(listingId));
+
+    await ageUnlisted(listingId, 89);
+    await scan();
+    expect((await json(await getOne(get(), ctx(a)))).data.name).toBe('小林');
+
+    await ageUnlisted(listingId, 91);
+    await scan();
+    const purged = (await json(await getOne(get(), ctx(a)))).data;
+    expect(purged).toMatchObject({ name: null, phone: null, email: null, message: null, viewing_note: null, status: 'new' });
+    expect(purged.contact_purged_at).not.toBeNull();
+    expect((await json(await getOne(get(), ctx(b)))).data.email).toBe('other@example.com');
   });
 });

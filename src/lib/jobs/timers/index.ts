@@ -1,3 +1,4 @@
+import { inquiryContactPurgeTimer } from './inquiry-contact-purge';
 import { inspectionRemindersTimer } from './inspection-reminders';
 import { mandateExpiryTimer } from './mandate-expiry';
 import { masterLeaseExpiryTimer } from './master-lease-expiry';
@@ -29,3 +30,6 @@ timerRegistry.register(subleaseOwnerNoticeRemindersTimer);
 
 // MIL-258 資料段二：代辦申請補送。屋主確認後物件成立，替屋主送出申請。
 timerRegistry.register(proxyResubmitTimer);
+
+// #765：未擬約詢問的聯絡資料，刊登下架後 90 天刪除（個資法第 11 條第 3 項）。
+timerRegistry.register(inquiryContactPurgeTimer);
