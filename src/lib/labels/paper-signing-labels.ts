@@ -23,7 +23,6 @@ export const SIGNING_METHOD_TEXT = {
   paperGuideTitle: '列印與簽章說明',
   paperNoFields: '紙本不用放簽名框。印出的合約已有「立契約書人」簽署欄，雙方在上面簽章。',
   /** 第 1 步選了紙本、之後改回線上時的提醒。 */
-  backToOnline: '改成線上簽署後，要在第 3 步為每位簽署人放簽名框。',
 } as const;
 
 export type PaperStage = 'awaiting_scan' | 'awaiting_confirmation' | 'completed' | 'declined' | 'voided';
