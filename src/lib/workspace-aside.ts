@@ -36,6 +36,8 @@ export interface AsideFact {
 }
 
 export interface WorkspaceAsideData {
+  /** 步驟區段的標題。精靈是「步驟」，詳情頁是流程的名稱，例如「簽署進度」。 */
+  stepsTitle?: string;
   steps?: readonly AsideStep[];
   checks?: readonly AsideCheck[];
   facts?: readonly AsideFact[];
@@ -110,4 +112,67 @@ export function contractWizardFacts(state: WizardState, signingMethod: SigningMe
   const rent = num('rent');
   if (rent !== null) facts.push({ label: '月租金', value: money(rent) });
   return facts;
+}
+
+/** 簽署進度的一步（signing-steps 的 SigningStep 的子集），詳情頁的資訊區用。 */
+export interface SigningProgressStep {
+  fullLabel: string;
+  name: string | null;
+  state: 'signed' | 'current' | 'waiting' | 'declined';
+}
+
+const SIGNING_STATE: Record<SigningProgressStep['state'], AsideStep['state']> = { signed: 'done', current: 'current', waiting: 'todo', declined: 'error' };
+
+/**
+ * 合約詳情的簽署進度（#786）：一位簽署人一步，最後一步是「完成」。點不了，只顯示。
+ * 步驟名稱寫出稱謂與姓名，還沒指定簽署人時只寫稱謂。
+ */
+export function contractSigningAsideSteps(steps: readonly SigningProgressStep[], completed: boolean): AsideStep[] {
+  return [
+    ...steps.map((step, index) => ({
+      key: `signer-${index}`,
+      title: step.name ? `${step.fullLabel}：${step.name}` : step.fullLabel,
+      state: SIGNING_STATE[step.state],
+    })),
+    { key: 'completed', title: '完成', state: completed ? 'done' : 'todo' },
+  ];
+}
+
+/** 合約詳情的摘要（#786）：狀態放第一列，其他沿用建約精靈的摘要。 */
+export function contractDetailFacts(state: WizardState, signingMethod: SigningMethodChoice, statusLabel: string): AsideFact[] {
+  return [{ label: '狀態', value: statusLabel }, ...contractWizardFacts(state, signingMethod)];
+}
+
+/** 案件的階段（#787）。租賃類：擬約、簽約、履約、退租、結算、結案；委託管理：擬約、簽約、委託中、結束。 */
+const LEASE_PHASES = [
+  { key: 'draft', title: '擬約' },
+  { key: 'signing', title: '簽約' },
+  { key: 'active', title: '履約' },
+  { key: 'move_out', title: '退租' },
+  { key: 'settling', title: '押金結算' },
+  { key: 'closed', title: '結案' },
+] as const;
+const MANAGEMENT_PHASES = [
+  { key: 'draft', title: '擬約' },
+  { key: 'signing', title: '簽約' },
+  { key: 'active', title: '委託中' },
+  { key: 'ended', title: '委託結束' },
+] as const;
+
+/**
+ * 案件詳情的階段進度（#787）。目前狀態之前的階段是 done，目前是 current，之後是 todo。
+ * 已放棄的案件停在放棄前的階段，標成 error；委託管理的終止與到期都算「委託結束」。
+ * `abortedAt` 是放棄時所在的狀態，不知道時當作擬約。
+ */
+export function caseLifecycleSteps(kind: 'lease' | 'management', state: string, abortedAt: string = 'draft'): AsideStep[] {
+  const phases: readonly { key: string; title: string }[] = kind === 'management' ? MANAGEMENT_PHASES : LEASE_PHASES;
+  const aborted = state === 'aborted';
+  const at = aborted ? abortedAt : kind === 'management' && (state === 'terminated' || state === 'expired') ? 'ended' : state;
+  const current = Math.max(0, phases.findIndex((phase) => phase.key === at));
+  const finished = !aborted && current === phases.length - 1 && (state === 'closed' || at === 'ended');
+  return phases.map((phase, index) => ({
+    key: phase.key,
+    title: phase.title,
+    state: index < current || (finished && index === current) ? 'done' : index === current ? (aborted ? 'error' : 'current') : 'todo',
+  }));
 }
