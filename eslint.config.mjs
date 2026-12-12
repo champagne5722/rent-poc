@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import jsxA11y from "eslint-plugin-jsx-a11y";
 import rentPlugin from "./eslint-rules/index.mjs";
 
 // 承租人端與 demo 頁不在 UI 重構範圍（MIL-167），不套用 inline style 規則。
@@ -76,6 +77,43 @@ const eslintConfig = defineConfig([
     "src/components/reui/cascader/**",
     "src/components/reui/hooks/**",
   ]),
+  // 可用性基準（第 1 層，.claude/skills/usability-baseline）：jsx-a11y 的 strict 規則，前台與後台的畫面都適用，不分框架。
+  // components 把各框架的元件對應到原生元素，規則才認得 antd、shadcn/ui 與 Next 的 Button、Input、Link。
+  // 違反是 0，任何新增都是錯誤。條目對應 usability-baseline 的 references/checklist.md。
+  {
+    files: ["src/**/*.tsx"],
+    ignores: ["**/*.test.tsx"],
+    settings: {
+      "jsx-a11y": {
+        components: { Button: "button", Input: "input", Textarea: "textarea", Link: "a", Label: "label", Image: "img" },
+      },
+    },
+    // strict 關掉的規則（已棄用的 label-has-for 等）維持關閉，其餘一律是錯誤等級。
+    rules: Object.fromEntries(
+      Object.entries(jsxA11y.flatConfigs.strict.rules).map(([name, value]) => [name, (Array.isArray(value) ? value[0] : value) === "off" ? "off" : Array.isArray(value) ? ["error", ...value.slice(1)] : "error"]),
+    ),
+  },
+  // 可用性基準的例外。每一項寫原因。
+  {
+    // 登入與首次設定頁只有一件事要做（輸入 email 或驗證碼），進頁自動聚焦是使用者預期的行為，不會打斷閱讀。
+    files: ["src/components/LoginForm.tsx", "src/components/OnboardingForm.tsx"],
+    rules: { "jsx-a11y/no-autofocus": "off" },
+  },
+  {
+    // shadcn/ui 的 Label 是外框元件，htmlFor 由使用處傳入，規則在使用處檢查。
+    files: ["src/components/front/ui/label.tsx"],
+    rules: { "jsx-a11y/label-has-associated-control": "off" },
+  },
+  {
+    // form 的 onSubmit 是原生送出事件，不是在非互動元素上綁點擊。規則把 form 當成非互動元素是誤判。
+    files: ["src/components/repairs/RepairField.tsx"],
+    rules: { "jsx-a11y/no-noninteractive-element-interactions": "off" },
+  },
+  {
+    // 設計頁與元件展示：內部用，刻意展示各種寫法（同 uiStructureExempt）。
+    files: ["src/app/design/**", "src/components/DesignShowcase.tsx"],
+    rules: { "jsx-a11y/anchor-is-valid": "off" },
+  },
   // inline style（style 屬性）一律禁止（MIL-174、ADR-0090、MIL-185）。範圍內的違規是 0，任何新增都是錯誤。
   // 例外只有承租人端與 demo 頁（上面的 inlineStyleExempt）。
   // 規則的說明在 eslint-rules/no-inline-style.mjs，用法在 docs/ui/composite-components.md。

@@ -19,6 +19,7 @@ description: 規範 rent-poc 後台（Next.js 加 antd）頁面的類型、區�
 
 | 問題 | 去哪裡 |
 | --- | --- |
+| 可用性基準（回饋、防錯、對比、點擊目標、鍵盤），本 skill 不得違反 | `usability-baseline` skill，流程第 1 步之前先套用 |
 | token 的值（色、字、間距） | `DESIGN.md` |
 | 設計流程與稽核指令 | `impeccable` skill |
 | antd 元件的 API 與 props | `antd` skill |
