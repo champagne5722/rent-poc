@@ -59,7 +59,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <tr><td>D-21</td><td><a href="#d-21">產權擁有方的三種型態</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
 <tr><td>D-22</td><td><a href="#d-22">目前的定位：哪些現在做，哪些之後，哪些在系統外</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
 <tr><td>D-23</td><td><a href="#d-23">接下來的規格與順序</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
-<tr><td>D-24</td><td><a href="#d-24">小林從找租屋到退租，每一步在哪裡發生</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
+<tr><td>D-24</td><td><a href="#d-24">小林從找租屋到退租，每一步在哪裡發生</a></td><td><span class="pill ok">定案 2026-12-12</span></td></tr>
 </tbody>
 </table>
 <p class="grp">工作流程：主控怎麼工作，怎麼向你證明</p>
@@ -81,7 +81,8 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <h2>更新紀錄</h2>
 <ul class="log">
 <li><time>2026-12-09</time>D-01 的「代租代管」一列補上兩家業者的情況：兩件案件能交給不同的兩家業者，兩家互相看不到。依據是 #587 的定案與 ADR-0106。你說過：「理論上一個屋主是可以分找公司的，但兩間公司不用在系統中合作」。</li>
-<li><time>2026-12-12</time>D-24 重畫，橫向展開成五種出租方式：屋主自己出租、純代租、純代管、代租代管、包租包管。每一格寫小林在那一步面對陳太太、經紀業者、代管業者或包租業者。依據是 #587 與 ADR-0106。你說過：「我想要知道同樣是租屋，小林在不同的情況下會發生什麼事」。這張圖你還沒有確認。</li>
+<li><time>2026-12-12</time>你確認了重畫的 D-24（在決策卡選「可以，併入並發佈」）。D-24 的確認日改成 2026-12-12。依據是 #587。頁面上每張圖都能點開看原尺寸。</li>
+<li><time>2026-12-12</time>D-24 重畫，橫向展開成五種出租方式：屋主自己出租、純代租、純代管、代租代管、包租包管。每一格寫小林在那一步面對陳太太、經紀業者、代管業者或包租業者。依據是 #587 與 ADR-0106。你說過：「我想要知道同樣是租屋，小林在不同的情況下會發生什麼事」。</li>
 <li><time>2026-12-09</time>你確認了 D-01（原話：「01 可以」）。D-01 的確認日改成 2026-12-09，圖沒有再改。</li>
 <li><time>2026-12-09</time>D-24 改成只寫現在的規格。拿掉「和現在的系統比」一欄（新增、修改、不變）、最下面「要從現有系統拿掉」的方框，以及副標題的比較說明。每一步小林與業者做什麼沒有改。你說過：「正面表列，應該不用寫要從系統拿掉，這份是商業的描述，不是進度說明」與「基本上會在圖冊的，都是算規格」。圖冊的規則加一條：圖只寫現在的規格，不寫變更歷程。</li>
 <li><time>2026-12-09</time>D-24 第 1、2 步的刊登條件改了：能刊登的是屋主、包租業者、受託招租的經紀業者。經紀業者必須有生效的委託租賃案件，代管業者沒有委託租賃案件時不能刊登。第 5 步加上：仲介成交時經紀人也要簽。依據是 ADR-0106。</li>
@@ -126,19 +127,19 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <figure id="d-01">
 <header><span class="no">D-01</span><h3>每個案件各自獨立，只有先後</h3><span class="pill ok">定案 2026-12-09</span></header>
 <p class="q">回答的問題：五種出租方式，各自有哪些案件，各簽哪一份文件。</p>
-<img src="img/d-01.png" alt="五種出租方式各有哪些案件的架構圖" width="1440" height="960">
+<a href="img/d-01.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-01.png" alt="五種出租方式各有哪些案件的架構圖" width="1440" height="960"></a>
 </figure>
 
 <figure id="d-02">
 <header><span class="no">D-02</span><h3>三個物件是三組，一次申請、一張清單看進度</h3><span class="pill ok">定案 2026-12-05</span></header>
 <p class="q">回答的問題：同一位屋主把三個物件都交給同一家業者時，案件與文件怎麼算。</p>
-<img src="img/d-02.png" alt="三個物件各有一組案件的示意圖" width="1440" height="700">
+<a href="img/d-02.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-02.png" alt="三個物件各有一組案件的示意圖" width="1440" height="700"></a>
 </figure>
 
 <figure id="d-03">
 <header><span class="no">D-03</span><h3>包租到期、提前終止、續約時，轉租怎麼辦</h3><span class="pill ok">定案 2026-12-05</span></header>
 <p class="q">回答的問題：包租結束或續約時，下游的轉租跟著怎麼變。</p>
-<img src="img/d-03.png" alt="包租與轉租的時間軸" width="1440" height="1040">
+<a href="img/d-03.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-03.png" alt="包租與轉租的時間軸" width="1440" height="1040"></a>
 </figure>
 
 <h3 class="sub">資產管理的架構</h3>
@@ -146,49 +147,49 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <figure id="d-17">
 <header><span class="no">D-17</span><h3>誰，擁有什麼，拿來做什麼</h3><span class="pill ok">定案 2026-12-07</span></header>
 <p class="q">回答的問題：誰擁有資產、誰登入操作、資產拿來做什麼，彼此怎麼連。</p>
-<img src="img/d-17.png" alt="產權擁有方與管理方、所有權人與持有關係、資產三類、業務、案件與合約的架構圖" width="1440" height="1084">
+<a href="img/d-17.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-17.png" alt="產權擁有方與管理方、所有權人與持有關係、資產三類、業務、案件與合約的架構圖" width="1440" height="1084"></a>
 </figure>
 
 <figure id="d-18">
 <header><span class="no">D-18</span><h3>資產能做的事：業務與案件</h3><span class="pill ok">定案 2026-12-07</span></header>
 <p class="q">回答的問題：資產能做哪些事，哪些會成立案件，哪些只是紀錄或待辦。</p>
-<img src="img/d-18.png" alt="資產、業務、案件、合約四個層級與這一輪和之後的業務" width="1440" height="868">
+<a href="img/d-18.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-18.png" alt="資產、業務、案件、合約四個層級與這一輪和之後的業務" width="1440" height="868"></a>
 </figure>
 
 <figure id="d-19">
 <header><span class="no">D-19</span><h3>每一件案件走同一條六步的骨幹</h3><span class="pill ok">定案 2026-12-07</span></header>
 <p class="q">回答的問題：每一件案件從建立到結束走哪幾步，每一種業務各自定義什麼。</p>
-<img src="img/d-19.png" alt="案件的六個步驟與每種業務定義的五件事" width="1440" height="640">
+<a href="img/d-19.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-19.png" alt="案件的六個步驟與每種業務定義的五件事" width="1440" height="640"></a>
 </figure>
 
 <figure id="d-20">
 <header><span class="no">D-20</span><h3>例子：陳家的一間房子，從登記到簽約</h3><span class="pill ok">定案 2026-12-07</span></header>
 <p class="q">回答的問題：一個家族從登錄物件、委託代管到出租，每一步誰做什麼。</p>
-<img src="img/d-20.png" alt="陳家、平台、A 公司、小林四條泳道的十個步驟" width="1440" height="1178">
+<a href="img/d-20.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-20.png" alt="陳家、平台、A 公司、小林四條泳道的十個步驟" width="1440" height="1178"></a>
 </figure>
 
 <figure id="d-21">
 <header><span class="no">D-21</span><h3>產權擁有方的三種型態</h3><span class="pill ok">定案 2026-12-07</span></header>
 <p class="q">回答的問題：個人、家族、法人三種產權擁有方，使用者、所有權人與資產各怎麼記。</p>
-<img src="img/d-21.png" alt="個人、家族、法人三欄，各有組織、使用者、所有權人與持有的物件" width="1440" height="860">
+<a href="img/d-21.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-21.png" alt="個人、家族、法人三欄，各有組織、使用者、所有權人與持有的物件" width="1440" height="860"></a>
 </figure>
 
 <figure id="d-22">
 <header><span class="no">D-22</span><h3>目前的定位：哪些現在做，哪些之後，哪些在系統外</h3><span class="pill ok">定案 2026-12-07</span></header>
 <p class="q">回答的問題：現在做哪些、之後做哪些、哪些在系統外、哪些還沒定案。</p>
-<img src="img/d-22.png" alt="現在做、之後再做、系統外與還沒定案的項目" width="1440" height="1108">
+<a href="img/d-22.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-22.png" alt="現在做、之後再做、系統外與還沒定案的項目" width="1440" height="1108"></a>
 </figure>
 
 <figure id="d-23">
 <header><span class="no">D-23</span><h3>接下來的規格與順序</h3><span class="pill ok">定案 2026-12-07</span></header>
 <p class="q">回答的問題：資產方向的規格照什麼順序寫，哪些能同時進行，哪些已經寫好。</p>
-<img src="img/d-23.png" alt="地基四份規格的順序、能同時進行的三份與要配合修改的既有規格" width="1440" height="860">
+<a href="img/d-23.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-23.png" alt="地基四份規格的順序、能同時進行的三份與要配合修改的既有規格" width="1440" height="860"></a>
 </figure>
 
 <figure id="d-24">
-<header><span class="no">D-24</span><h3>小林從找租屋到退租，每一步在哪裡發生</h3><span class="pill ok">定案 2026-12-07</span></header>
+<header><span class="no">D-24</span><h3>小林從找租屋到退租，每一步在哪裡發生</h3><span class="pill ok">定案 2026-12-12</span></header>
 <p class="q">回答的問題：同樣是租屋，五種出租方式下，承租人小林每一步面對誰、發生什麼事。</p>
-<img src="img/d-24.png" alt="九個步驟乘五種出租方式，小林每一步面對誰" width="1920" height="1542">
+<a href="img/d-24.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-24.png" alt="九個步驟乘五種出租方式，小林每一步面對誰" width="1920" height="1542"></a>
 </figure>
 
 <h2 class="cat" id="flow">工作流程</h2>
@@ -199,19 +200,19 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <figure id="d-07">
 <header><span class="no">D-07</span><h3>證明登記表：你要看什麼，我就必須交什麼</h3><span class="pill ok">定案 2026-12-06</span></header>
 <p class="q">回答的問題：你要看哪些證明，各自從哪裡產生，什麼時候必須更新。表上五列都已生效。</p>
-<img src="img/d-07.png" alt="證明登記表的五列與四條規則" width="1440" height="1012">
+<a href="img/d-07.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-07.png" alt="證明登記表的五列與四條規則" width="1440" height="1012"></a>
 </figure>
 
 <figure id="d-08">
 <header><span class="no">D-08</span><h3>我說「做完」之前，程式先查</h3><span class="pill ok">定案 2026-12-06</span></header>
 <p class="q">回答的問題：主控說「做完」之前，誰檢查證明有沒有交齊。</p>
-<img src="img/d-08.png" alt="主控說做完之前由程式逐列檢查證明登記表的流程圖" width="1440" height="804">
+<a href="img/d-08.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-08.png" alt="主控說做完之前由程式逐列檢查證明登記表的流程圖" width="1440" height="804"></a>
 </figure>
 
 <figure id="d-09">
 <header><span class="no">D-09</span><h3>你要看新的證明時</h3><span class="pill ok">定案 2026-12-06</span></header>
 <p class="q">回答的問題：你想多看一種證明時，要做什麼，什麼時候生效。</p>
-<img src="img/d-09.png" alt="新增一種證明的三個步驟" width="1440" height="536">
+<a href="img/d-09.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-09.png" alt="新增一種證明的三個步驟" width="1440" height="536"></a>
 </figure>
 
 <h3 class="sub">出錯之後</h3>
@@ -219,7 +220,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <figure id="d-10">
 <header><span class="no">D-10</span><h3>出一次錯之後，怎麼變成一道檢查</h3><span class="pill ok">定案 2026-12-06</span></header>
 <p class="q">回答的問題：主控出錯之後，誰在什麼時候把這個錯變成一道會擋下的檢查。</p>
-<img src="img/d-10.png" alt="出錯之後由主控啟動回顧、交給程式做成檢查的泳道圖" width="1440" height="996">
+<a href="img/d-10.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-10.png" alt="出錯之後由主控啟動回顧、交給程式做成檢查的泳道圖" width="1440" height="996"></a>
 </figure>
 
 <h3 class="sub">主控讀什麼</h3>
@@ -227,7 +228,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <figure id="d-11">
 <header><span class="no">D-11</span><h3>主控能當依據的來源</h3><span class="pill ok">定案 2026-12-06</span></header>
 <p class="q">回答的問題：主控做事時能讀哪些地方當依據，哪些停用，換對話時怎麼不漏。</p>
-<img src="img/d-11.png" alt="主控能當依據的三個地方、停用的四項、進行中的東西寫在哪裡、換對話時照順序問的五個問題" width="1440" height="1700">
+<a href="img/d-11.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-11.png" alt="主控能當依據的三個地方、停用的四項、進行中的東西寫在哪裡、換對話時照順序問的五個問題" width="1440" height="1700"></a>
 </figure>
 
 <h3 class="sub">交給你之前先查</h3>
@@ -235,7 +236,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <figure id="d-12">
 <header><span class="no">D-12</span><h3>決定查核：規格與設計圖交給你之前，先對照你的決定查一遍</h3><span class="pill ok">定案 2026-12-05</span></header>
 <p class="q">回答的問題：哪些產出交給你之前要先查，誰查，拿什麼對照，查到問題怎麼處理，程式擋什麼。</p>
-<img src="img/d-12.png" alt="決定查核要查的產出、五個步驟、對照的決定範圍、程式擋下的三種情況、證明登記表新增的一列" width="1440" height="1620">
+<a href="img/d-12.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-12.png" alt="決定查核要查的產出、五個步驟、對照的決定範圍、程式擋下的三種情況、證明登記表新增的一列" width="1440" height="1620"></a>
 </figure>
 
 <h3 class="sub">學 Matt 的 skill</h3>
@@ -243,7 +244,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <figure id="d-14">
 <header><span class="no">D-14</span><h3>Matt 的 skill：一件事從想法到上線，走哪些 skill</h3><span class="pill ok">定案 2026-12-06</span></header>
 <p class="q">回答的問題：一件事從想法到上線，走哪些 skill，每個 skill 什麼時候用，誰啟動。</p>
-<img src="img/d-14.png" alt="一件事從想法到上線走的 skill、每個 skill 的用途、哪些你也能輸入指令、哪些只由你啟動、這個 repo 多加的規定" width="1440" height="2992">
+<a href="img/d-14.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-14.png" alt="一件事從想法到上線走的 skill、每個 skill 的用途、哪些你也能輸入指令、哪些只由你啟動、這個 repo 多加的規定" width="1440" height="2992"></a>
 </figure>
 
 <h3 class="sub">誰做什麼、什麼時候停下</h3>
@@ -251,7 +252,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <figure id="d-15">
 <header><span class="no">D-15</span><h3>你回答需求的決定，地圖之後由我做，三種情況才停下找你</h3><span class="pill ok">定案 2026-12-07</span></header>
 <p class="q">回答的問題：誰回答需求的決定、誰做地圖之後的工作、什麼時候停下來找你。</p>
-<img src="img/d-15.png" alt="你回答需求的決定、主控做地圖之後的工作、技術的確認列在證明裡、主控停下的三種情況、context 接近 30 萬 token 時在階段的邊界換對話" width="1440" height="1512">
+<a href="img/d-15.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-15.png" alt="你回答需求的決定、主控做地圖之後的工作、技術的確認列在證明裡、主控停下的三種情況、context 接近 30 萬 token 時在階段的邊界換對話" width="1440" height="1512"></a>
 </figure>
 
 <h3 class="sub">skill-flow 的檢查</h3>
@@ -259,7 +260,7 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <figure id="d-16">
 <header><span class="no">D-16</span><h3>skill-flow：照對照表做事，沒照做就被擋下</h3><span class="pill ok">定案 2026-12-07</span></header>
 <p class="q">回答的問題：一件工作經過哪些關卡，每一關擋不擋，被擋下時怎麼辦。</p>
-<img src="img/d-16.png" alt="三種角色透過對照表選 skill 並派工、一件工作依序碰到的七個關卡與每一關的種類、被擋下時的四步、總開關 enforce 的現況" width="1320" height="773">
+<a href="img/d-16.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-16.png" alt="三種角色透過對照表選 skill 並派工、一件工作依序碰到的七個關卡與每一關的種類、被擋下時的四步、總開關 enforce 的現況" width="1320" height="773"></a>
 </figure>
 
 </main>
