@@ -35,34 +35,59 @@ export async function smallTouchTargetCount(page: Page, min = 44): Promise<numbe
 
 /**
  * 用 Tab 走過前 limit 個焦點，數焦點看不到的次數（U8-3，WCAG 2.4.7 與 2.4.11）。
- * 看不到：沒有 outline 也沒有 box-shadow，或焦點元素的中心被別的元素蓋住（固定的頂部列、底部按鈕列）。
+ * 看得到的定義：同一個元素在有焦點與沒有焦點時，它自己或往上三層的外框、陰影、邊框色、底色有差別。
+ * 沒有焦點的樣子用 Shift+Tab 移走焦點後量，再 Tab 回來，全程用鍵盤，所以 :focus-visible 的樣式會出現。
+ * 另外，焦點元素的中心被別的元素蓋住（固定的頂部列、底部按鈕列）也算看不到。
+ * 同一個元素只算一次（焦點少的頁面 Tab 會繞回來）。next dev 的開發工具按鈕（nextjs-portal）不是頁面的一部分，不算。
  */
 export async function invisibleFocusCount(page: Page, limit = 30): Promise<number> {
+  const snapshot = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __uFocus?: HTMLElement | null };
+      const el = w.__uFocus ?? null;
+      if (!el) return '';
+      const parts: string[] = [];
+      let node: HTMLElement | null = el;
+      for (let depth = 0; node && depth < 4; depth += 1, node = node.parentElement) {
+        const s = getComputedStyle(node);
+        parts.push([s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor].join('|'));
+      }
+      return parts.join('#');
+    });
+  // 量之前關掉轉場與動畫：antd 的焦點樣式有約 0.2 秒的轉場，轉場中途讀到的計算樣式取決於機器快慢，
+  // 同一頁在不同機器會得到不同的數字。關掉後讀到的是最終樣式，結果固定。
+  await page.addStyleTag({
+    content: '*, *::before, *::after { transition: none !important; animation: none !important; }',
+  });
   await page.locator('body').click({ position: { x: 1, y: 1 } }).catch(() => undefined);
   let count = 0;
   for (let i = 0; i < limit; i += 1) {
     await page.keyboard.press('Tab');
-    const invisible = await page.evaluate(() => {
+    const state = await page.evaluate(() => {
+      const w = window as unknown as { __uFocus?: HTMLElement | null; __uSeen?: Set<Element> };
+      w.__uSeen ??= new Set();
       const el = document.activeElement as HTMLElement | null;
-      if (!el || el === document.body) return false;
+      w.__uFocus = el && el !== document.body ? el : null;
+      if (!el || el === document.body || el.closest('nextjs-portal') || el.tagName.toLowerCase() === 'nextjs-portal') return 'none';
+      if (w.__uSeen.has(el)) return 'none';
+      w.__uSeen.add(el);
       const rect = el.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) return false;
-      const style = getComputedStyle(el);
-      const hasRing = (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0) || style.boxShadow !== 'none';
-      // 有些元件把焦點框畫在外層（例如 antd 的輸入框外框），往上找三層
-      let wrapperRing = false;
-      let node: HTMLElement | null = el.parentElement;
-      for (let depth = 0; node && depth < 3 && !wrapperRing; depth += 1, node = node.parentElement) {
-        const s = getComputedStyle(node);
-        wrapperRing = (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none';
-      }
+      if (rect.width === 0 || rect.height === 0) return 'none';
       const cx = Math.min(Math.max(rect.left + rect.width / 2, 0), window.innerWidth - 1);
       const cy = Math.min(Math.max(rect.top + rect.height / 2, 0), window.innerHeight - 1);
       const top = document.elementFromPoint(cx, cy);
-      const covered = top !== null && top !== el && !el.contains(top) && !top.contains(el);
-      return !(hasRing || wrapperRing) || covered;
+      return top !== null && top !== el && !el.contains(top) && !top.contains(el) ? 'covered' : 'ok';
     });
-    if (invisible) count += 1;
+    if (state === 'none') continue;
+    if (state === 'covered') {
+      count += 1;
+      continue;
+    }
+    const focused = await snapshot();
+    await page.keyboard.press('Shift+Tab');
+    const unfocused = await snapshot();
+    await page.keyboard.press('Tab');
+    if (focused === unfocused) count += 1;
   }
   return count;
 }
