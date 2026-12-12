@@ -11,6 +11,7 @@ import {
   type WizardState,
 } from './contract-wizard';
 import { DEFAULT_CONTRACT_TYPE } from './contract-types';
+import type { CaseState } from './cases/transitions';
 
 /** 資訊區的一個步驟。done 是做完且沒有缺漏，error 是做過但還有缺漏，current 是目前這一步，todo 是還沒到。 */
 export interface AsideStep {
@@ -161,13 +162,13 @@ const MANAGEMENT_PHASES = [
 
 /**
  * 案件詳情的階段進度（#787）。目前狀態之前的階段是 done，目前是 current，之後是 todo。
- * 已放棄的案件停在放棄前的階段，標成 error；委託管理的終止與到期都算「委託結束」。
- * `abortedAt` 是放棄時所在的狀態，不知道時當作擬約。
+ * 案件只能從擬約放棄（cases/transitions.ts 的 abandon），所以已放棄的案件停在擬約，標成 error。
+ * 委託管理的終止與到期都算「委託結束」。
  */
-export function caseLifecycleSteps(kind: 'lease' | 'management', state: string, abortedAt: string = 'draft'): AsideStep[] {
+export function caseLifecycleSteps(kind: 'lease' | 'management', state: CaseState): AsideStep[] {
   const phases: readonly { key: string; title: string }[] = kind === 'management' ? MANAGEMENT_PHASES : LEASE_PHASES;
   const aborted = state === 'aborted';
-  const at = aborted ? abortedAt : kind === 'management' && (state === 'terminated' || state === 'expired') ? 'ended' : state;
+  const at: string = aborted ? 'draft' : kind === 'management' && (state === 'terminated' || state === 'expired') ? 'ended' : state;
   const current = Math.max(0, phases.findIndex((phase) => phase.key === at));
   const finished = !aborted && current === phases.length - 1 && (state === 'closed' || at === 'ended');
   return phases.map((phase, index) => ({

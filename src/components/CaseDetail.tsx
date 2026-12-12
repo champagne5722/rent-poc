@@ -168,6 +168,17 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   };
 
   const businessType = leaseBusinessTypeLabel(record.caseKind, record.businessType);
+  // 案件屬性：舊版型畫在概況的卡片，新版型畫在資訊區的摘要（#787），兩邊用同一份
+  const caseFacts: AsideFact[] = [
+    { label: '案件種類', value: caseKindLabel(record.caseKind, record.businessType) },
+    ...(businessType ? [{ label: '業務類型', value: businessType }] : []),
+    // 委託管理案件沒有租期，不列這一列
+    ...(record.caseKind === 'management' ? [] : [{ label: '租期', value: leasePeriodLabel(record.leaseStart, record.leaseEnd) }]),
+    { label: '月租金', value: monthlyRentLabel(record.monthlyRent) },
+    { label: '社宅代管', value: record.socialHousing ? '是' : '否' },
+    { label: '主辦', value: detail.isHost ? '本組織' : (detail.orgName ?? '—') },
+    { label: '建立時間', value: formatTaipei(record.createdAt) },
+  ];
   // 結算頁籤：主辦組織的可寫入版本（委託管理案件沒有結算，MIL-243），或屋主頁在代管租賃案件的委託已無效時（MIL-246）。
   // 元件自己讀 canClose，屋主只在能記錄時看到表單
   const showSettlement = (detail.isHost && !readOnly && record.caseKind !== 'management') || showOwnerSettlement(endView);
@@ -186,24 +197,9 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
 
       {/* 新版型的案件屬性在右側資訊區（#787），不在概況重複 */}
       {layout !== 'next' && (
-        <>
-      <Card size="small" title="案件屬性">
-        <Descriptions
-          column={2}
-          size="small"
-          items={[
-            { key: 'kind', label: '案件種類', children: caseKindLabel(record.caseKind, record.businessType) },
-            ...(businessType ? [{ key: 'type', label: '業務類型', children: businessType }] : []),
-            // 委託管理案件沒有租期，不列這一列
-            ...(record.caseKind === 'management' ? [] : [{ key: 'period', label: '租期', children: leasePeriodLabel(record.leaseStart, record.leaseEnd) }]),
-            { key: 'rent', label: '月租金', children: monthlyRentLabel(record.monthlyRent) },
-            { key: 'social', label: '社宅代管', children: record.socialHousing ? '是' : '否' },
-            { key: 'org', label: '主辦', children: detail.isHost ? '本組織' : (detail.orgName ?? '—') },
-            { key: 'created', label: '建立時間', children: formatTaipei(record.createdAt) },
-          ]}
-        />
-      </Card>
-        </>
+        <Card size="small" title="案件屬性">
+          <Descriptions column={2} size="small" items={caseFacts.map((fact) => ({ key: fact.label, label: fact.label, children: fact.value }))} />
+        </Card>
       )}
 
       {/* 通知屋主（MIL-211 畫面段甲）：轉租案件的主辦組織。元件自己讀 API，applicable 是假或沒有權限時不畫。屋主與承租人不呼叫 */}
@@ -439,16 +435,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   };
 
   if (layout === 'next') {
-    const facts: AsideFact[] = [
-      { label: '狀態', value: CASE_STATE_LABELS[record.state] },
-      { label: '案件種類', value: caseKindLabel(record.caseKind, record.businessType) },
-      ...(businessType ? [{ label: '業務類型', value: businessType }] : []),
-      ...(record.caseKind === 'management' ? [] : [{ label: '租期', value: leasePeriodLabel(record.leaseStart, record.leaseEnd) }]),
-      { label: '月租金', value: monthlyRentLabel(record.monthlyRent) },
-      { label: '社宅代管', value: record.socialHousing ? '是' : '否' },
-      { label: '主辦', value: detail.isHost ? '本組織' : (detail.orgName ?? '—') },
-      { label: '建立時間', value: formatTaipei(record.createdAt) },
-    ];
+    const facts: AsideFact[] = [{ label: '狀態', value: CASE_STATE_LABELS[record.state] }, ...caseFacts];
     return (
       <WorkspaceFrame
         title={common.header.title}
