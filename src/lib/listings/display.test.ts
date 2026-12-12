@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createListingRequest,
+  listerBlockedReason,
   listingActions,
   listingBody,
   listingFormInitial,
@@ -135,5 +136,21 @@ describe('刊登的請求', () => {
     expect(await publishListingRequest('L1', broken)).toEqual({ ok: false, message: '發布失敗' });
     const { fetcher } = fakeFetch(500, {});
     expect(await unlistListingRequest('L1', fetcher)).toEqual({ ok: false, message: '下架失敗' });
+  });
+});
+
+describe('不能刊登的原因（同 listingBlocked 的前兩個條件）', () => {
+  it('組織不是屋主：回 Phase 1 只開放屋主的原因', () => {
+    expect(listerBlockedReason('practice', null)).toBe('Phase 1 只開放屋主刊登自己的物件');
+  });
+
+  it('物件有來源：回另一句原因，不含「屋主」', () => {
+    const reason = listerBlockedReason('practice', { kind: 'mandate_request' });
+    expect(reason).toBe('這個物件是經申請持有的，Phase 1 不能刊登');
+    expect(reason).not.toContain('屋主');
+  });
+
+  it('屋主自己的物件：回 null，未核對與封存留給 API 回訊息', () => {
+    expect(listerBlockedReason('owner', null)).toBeNull();
   });
 });

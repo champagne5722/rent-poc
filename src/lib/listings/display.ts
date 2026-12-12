@@ -1,6 +1,7 @@
 // 刊登區塊的畫面文字與請求（#763，ADR-0101）。物件詳情的刊登區塊用。
 // 被擋下的原因（Phase 1 只開放屋主、物件未核對、地址讀不到、禁用字串）由 API 回傳，畫面顯示 API 的訊息。
 import { callApi, type ApiCallResult } from '../api-call';
+import type { OrgKind } from '../request-context';
 import type { Listing, UnlistReason } from './repository';
 
 export const LISTING_TEXT = {
@@ -88,3 +89,20 @@ export const publishListingRequest = (id: string, fetcher?: typeof fetch): Promi
 
 export const unlistListingRequest = (id: string, fetcher?: typeof fetch): Promise<ApiCallResult<{ id: string }>> =>
   callApi(`/api/listings/${id}/unlist`, { method: 'POST' }, '下架失敗', fetcher);
+
+/** 組織不能刊登時的原因。route 與畫面共用同一句（ADR-0101 決議 3 第一列）。 */
+export const LISTER_NOT_ALLOWED_MESSAGE = 'Phase 1 只開放屋主刊登自己的物件';
+
+/** 業者經申請持有的物件不能刊登。不寫「屋主」，業者的物件頁不顯示委託人的身分。 */
+export const SOURCED_PROPERTY_BLOCKED_MESSAGE = '這個物件是經申請持有的，Phase 1 不能刊登';
+
+/**
+ * 這個組織與物件在畫面上就能判斷不能刊登的原因，能刊登時回 null。
+ * 判斷同 route-helpers 的 listingBlocked 前兩個條件：組織種類不是屋主，或物件有來源（業者經申請看得到的物件）。
+ * 所有權未核對與物件已封存不在這裡判斷，點了才由 API 回訊息。
+ */
+export function listerBlockedReason(orgKind: OrgKind, source: unknown): string | null {
+  // 有來源的物件頁不得出現「屋主」二字（source-tag-screens.test.ts：業者看不到委託人的身分），所以原因另寫一句
+  if (source !== null) return SOURCED_PROPERTY_BLOCKED_MESSAGE;
+  return orgKind !== 'owner' ? LISTER_NOT_ALLOWED_MESSAGE : null;
+}

@@ -32,6 +32,7 @@ import SubletModal from '@/components/property/SubletModal';
 import UnitsPanel from '@/components/property/UnitsPanel';
 import StatusTag from '@/components/StatusTag';
 import { formatEquipmentItem } from '@/lib/equipment';
+import { listerBlockedReason } from '@/lib/listings/display';
 import { shortUlid } from '@/lib/pg/ulid';
 import type { PropertyDetailData } from '@/lib/property-detail-load';
 import { PROPERTIES_LIST_HREF } from '@/lib/properties/archive-display';
@@ -71,7 +72,7 @@ function BasicPanel({ property }: Pick<PropertyDetailData, 'property'>) {
   );
 }
 
-function PropertyDetailInner({ property, units, ownership, roster, cases, availableCaseKinds, rekey, listing, canManageListing }: PropertyDetailData) {
+function PropertyDetailInner({ property, units, ownership, roster, cases, availableCaseKinds, rekey, listing, canManageListing, orgKind }: PropertyDetailData) {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [subletOpen, setSubletOpen] = useState(false);
@@ -160,7 +161,12 @@ function PropertyDetailInner({ property, units, ownership, roster, cases, availa
           ownershipChanged={ownershipChanged}
           requestId={masterLeaseRequestId(property.source)}
         />
-        <ListingPanel propertyId={property.id} listing={listing} canManage={canManageListing && !archived && !ownershipChanged} />
+        <ListingPanel
+          propertyId={property.id}
+          listing={listing}
+          canManage={canManageListing && !archived && !ownershipChanged}
+          blockedReason={listerBlockedReason(orgKind, property.source)}
+        />
         <OwnershipRosterPanel roster={roster} />
         <Tabs
           items={[

@@ -42,8 +42,8 @@ const listing = (patch: Partial<Listing> = {}): Listing => ({
   ...patch,
 });
 
-const render = (current: Listing | null, canManage = true) =>
-  renderToStaticMarkup(createElement(AntApp, null, createElement(ListingPanel, { propertyId: 'P1', listing: current, canManage })));
+const render = (current: Listing | null, canManage = true, blockedReason: string | null = null) =>
+  renderToStaticMarkup(createElement(AntApp, null, createElement(ListingPanel, { propertyId: 'P1', listing: current, canManage, blockedReason })));
 
 describe('刊登區：沒有刊登', () => {
   it('卡片標題是刊登，空狀態寫原因與下一步，動作是 default 的「建立刊登」', () => {
@@ -116,6 +116,25 @@ describe('刊登區：唯讀', () => {
     expect(html).toContain('大安區套房');
     expect(html).not.toContain('<span>修 改</span>');
     expect(html).not.toContain('<span>發 布</span>');
+    expect(html).not.toContain('<span>下 架</span>');
+  });
+});
+
+describe('刊登區：組織或物件不能刊登', () => {
+  const reason = 'Phase 1 只開放屋主刊登自己的物件';
+
+  it('沒有刊登：空狀態只寫原因，沒有建立刊登', () => {
+    const html = render(null, true, reason);
+    expect(html).toContain(reason);
+    expect(html).not.toContain('建立刊登</span>');
+    expect(html).not.toContain('ant-btn');
+  });
+
+  it('已有刊登：顯示內容與一句原因，沒有修改、發布、下架', () => {
+    const html = render(listing({ status: 'published' }), true, reason);
+    expect(html).toContain('大安區套房');
+    expect(html).toContain(reason);
+    expect(html).not.toContain('<span>修 改</span>');
     expect(html).not.toContain('<span>下 架</span>');
   });
 });

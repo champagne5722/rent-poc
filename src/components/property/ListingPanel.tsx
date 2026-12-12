@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import { App as AntApp, Button, Card, Descriptions, Drawer, Flex, Form, Input, InputNumber, Popconfirm, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
+import CardNote from '@/components/page/CardNote';
 import EmptyState from '@/components/page/EmptyState';
 import StatusTag from '@/components/StatusTag';
 import type { ApiCallResult } from '@/lib/api-call';
@@ -31,6 +32,8 @@ interface ListingPanelProps {
   listing: Listing | null;
   /** 能不能建立、修改、發布與下架。物件已封存或所有權已變更（唯讀）時由呼叫端傳 false。 */
   canManage: boolean;
+  /** 組織或物件不能刊登的原因（listerBlockedReason）。有值時不顯示建立、修改、發布與下架，只寫這句原因。 */
+  blockedReason?: string | null;
 }
 
 const money = (n: number) => `$${n.toLocaleString('en-US')}`;
@@ -101,7 +104,8 @@ export function ListingForm({ form, initial }: { form: ReturnType<typeof Form.us
   );
 }
 
-export default function ListingPanel({ propertyId, listing, canManage }: ListingPanelProps) {
+export default function ListingPanel({ propertyId, listing, canManage: canManageRaw, blockedReason = null }: ListingPanelProps) {
+  const canManage = canManageRaw && blockedReason === null;
   const { message } = AntApp.useApp();
   const router = useRouter();
   const [form] = Form.useForm<ListingFormValues>();
@@ -167,10 +171,13 @@ export default function ListingPanel({ propertyId, listing, canManage }: Listing
     <>
       <Card size="small" title={LISTING_TEXT.cardTitle} extra={extra}>
         {listing ? (
-          <ListingSummary listing={listing} />
+          <Flex vertical gap="middle">
+            <ListingSummary listing={listing} />
+            {blockedReason && <CardNote>{blockedReason}</CardNote>}
+          </Flex>
         ) : (
           <EmptyState
-            description={canManage ? LISTING_TEXT.empty : LISTING_TEXT.emptyReadOnly}
+            description={blockedReason ?? (canManage ? LISTING_TEXT.empty : LISTING_TEXT.emptyReadOnly)}
             action={canManage ? <Button onClick={() => setOpen(true)}>{LISTING_TEXT.createButton}</Button> : undefined}
           />
         )}
