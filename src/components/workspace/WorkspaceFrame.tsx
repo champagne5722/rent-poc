@@ -8,9 +8,11 @@
 // 主要按鈕由呼叫端放在 next，整個畫面只有那一顆。
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CircleAlert, CircleCheck, CircleDashed, CircleDot, PanelRight } from 'lucide-react';
+import { Circle, CircleAlert, CircleCheck, CircleDashed, CircleDot, PanelRight } from 'lucide-react';
 import ReuiRoot from '@/components/reui/ReuiRoot';
 import { Button } from '@/components/reui/ui/button';
+import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from '@/components/reui/ui/item';
+import { Progress } from '@/components/reui/ui/progress';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/reui/ui/sheet';
 import {
   Sidebar,
@@ -58,30 +60,108 @@ const STEP_ICON: Record<AsideStep['state'], ReactNode> = {
 
 const STEP_STATE_TEXT: Record<AsideStep['state'], string> = { done: '已完成', error: '有缺漏', current: '目前步驟', todo: '還沒到' };
 
-function StepGroup({ title, steps, onSelect }: { title: string; steps: readonly AsideStep[]; onSelect?: (index: number) => void }) {
+/** 一個步驟底下的檢核：做完打勾，第一個沒過的是「進行中」的空心圈，其餘沒過的淡灰（Dribbble 參考的形式，Miles 2026-12-12）。 */
+type CheckMark = 'done' | 'next' | 'later';
+const CHECK_MARK_TEXT: Record<CheckMark, string> = { done: '已完成', next: '待處理', later: '還沒做' };
+
+function checkMarks(checks: readonly AsideCheck[]): CheckMark[] {
+  const firstPending = checks.findIndex((check) => !check.ok);
+  return checks.map((check, index) => (check.ok ? 'done' : index === firstPending ? 'next' : 'later'));
+}
+
+/**
+ * 步驟卡片（#803）：每一步一張卡片，目前這一步展開，寫出這一步的檢核進度（第幾項、百分比）與每一條檢核；其他步驟收合成一行。
+ * 檢核依跳轉目標（target.step）掛在對應的步驟下；沒有檢核的步驟（例如詳情頁的簽署進度）只顯示狀態。
+ * 做完的步驟與有缺漏的步驟點了回到那一步；還沒到的步驟不能點（P7）。
+ */
+function StepCards({
+  title,
+  steps,
+  checks,
+  onSelect,
+}: {
+  title: string;
+  steps: readonly AsideStep[];
+  checks: readonly AsideCheck[];
+  onSelect?: (index: number) => void;
+}) {
+  const pending = pendingCount(checks);
   return (
     <SidebarGroup>
       <SidebarGroupLabel>{title}</SidebarGroupLabel>
-      <SidebarGroupContent>
-        <SidebarMenu>
+      <SidebarGroupContent className="flex flex-col gap-2">
+        {checks.length > 0 && (
+          <p role="status" className={cn('px-2 text-sm font-medium', pending ? 'text-destructive' : 'text-success')}>
+            {pending ? `還差 ${pending} 項` : '全部通過'}
+          </p>
+        )}
+        <ItemGroup className="gap-2">
           {steps.map((step, index) => {
+            const own = checks.filter((check) => check.target.step === index);
             const selectable = Boolean(onSelect) && canSelectStep(step);
-            return (
-              <SidebarMenuItem key={step.key}>
-                <SidebarMenuButton
-                  isActive={step.state === 'current'}
-                  aria-current={step.state === 'current' ? 'step' : undefined}
-                  disabled={!selectable && step.state !== 'current'}
-                  onClick={selectable ? () => onSelect?.(index) : undefined}
+            const current = step.state === 'current';
+            const head = (
+              <>
+                <ItemMedia variant="icon">{STEP_ICON[step.state]}</ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{step.title}</ItemTitle>
+                </ItemContent>
+                <span className="sr-only">（{STEP_STATE_TEXT[step.state]}）</span>
+              </>
+            );
+            if (!current) {
+              return (
+                <Item
+                  key={step.key}
+                  variant="outline"
+                  size="sm"
+                  asChild
+                  className={cn('bg-background', step.state === 'todo' && 'text-muted-foreground')}
                 >
-                  {STEP_ICON[step.state]}
-                  <span>{step.title}</span>
-                  <span className="sr-only">（{STEP_STATE_TEXT[step.state]}）</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+                  <button type="button" disabled={!selectable} onClick={selectable ? () => onSelect?.(index) : undefined}>
+                    {head}
+                  </button>
+                </Item>
+              );
+            }
+            const done = own.filter((check) => check.ok).length;
+            const percent = own.length ? Math.round((done / own.length) * 100) : 0;
+            const marks = checkMarks(own);
+            return (
+              <Item key={step.key} variant="outline" size="sm" aria-current="step" className="flex-col items-stretch bg-background">
+                <div className="flex items-center gap-2.5">{head}</div>
+                {own.length > 0 && (
+                  <div className="flex flex-col gap-2 pl-6">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="shrink-0">
+                        {done}／{own.length} 項
+                      </span>
+                      <Progress value={percent} aria-label={`${step.title}的檢核進度`} className="flex-1" />
+                      <span className="shrink-0 tabular-nums">{percent}%</span>
+                    </div>
+                    <ul className="flex flex-col gap-1.5">
+                      {own.map((check, i) => (
+                        <li key={check.key} className={cn('flex items-start gap-2 text-sm', marks[i] === 'later' && 'text-muted-foreground')}>
+                          {marks[i] === 'done' ? (
+                            <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+                          ) : marks[i] === 'next' ? (
+                            <Circle aria-hidden className="mt-0.5 size-4 shrink-0" />
+                          ) : (
+                            <CircleDashed aria-hidden className="mt-0.5 size-4 shrink-0" />
+                          )}
+                          <span className="flex min-w-0 flex-col">
+                            <span>{check.detail && !check.ok ? check.detail : check.label}</span>
+                          </span>
+                          <span className="sr-only">（{CHECK_MARK_TEXT[marks[i]]}）</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </Item>
             );
           })}
-        </SidebarMenu>
+        </ItemGroup>
       </SidebarGroupContent>
     </SidebarGroup>
   );
@@ -148,9 +228,11 @@ function FactGroup({ facts }: { facts: NonNullable<WorkspaceAsideData['facts']> 
 function AsideContent({ aside, onSelectStep }: { aside: WorkspaceAsideData; onSelectStep?: (index: number) => void }) {
   return (
     <SidebarContent>
-      {aside.steps && aside.steps.length > 0 && <StepGroup title={aside.stepsTitle ?? '步驟'} steps={aside.steps} onSelect={onSelectStep} />}
-      {aside.checks && aside.checks.length > 0 && (
-        <CheckGroup checks={aside.checks} current={(aside.steps ?? []).findIndex((step) => step.state === 'current')} onSelect={onSelectStep} />
+      {/* 有步驟時，檢核掛在各步驟的卡片裡；沒有步驟時才單獨列檢核清單 */}
+      {aside.steps && aside.steps.length > 0 ? (
+        <StepCards title={aside.stepsTitle ?? '步驟'} steps={aside.steps} checks={aside.checks ?? []} onSelect={onSelectStep} />
+      ) : (
+        aside.checks && aside.checks.length > 0 && <CheckGroup checks={aside.checks} current={-1} onSelect={onSelectStep} />
       )}
       {aside.facts && aside.facts.length > 0 && <FactGroup facts={aside.facts} />}
     </SidebarContent>
@@ -194,7 +276,7 @@ export default function WorkspaceFrame({ title, tag, status, back, actions, asid
     // workspace-frame：後台外框看到這個類別就拿掉工作區的留白，讓工作區與資訊區貼齊外框（AppShell.module.css）
     <ReuiRoot className="workspace-frame">
       <SidebarProvider className="min-h-0">
-        {/* 工作區用 SidebarInset 的同一組類別，但不用它的 <main>：AppShell 的 antd Layout.Content 已經是頁面唯一的 main 地標 */}
+        {/* 工作區用 SidebarInset 的同一組類別，但不用它的 <main>：後台外框的工作區（AppShell 的 SidebarInset）已經是頁面唯一的 main 地標 */}
         <div data-slot="sidebar-inset" className="cn-sidebar-inset relative flex w-full min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b bg-background px-6">
             {back && <div className="text-sm">{back}</div>}
