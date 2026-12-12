@@ -106,6 +106,8 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 畫面分成後台與前台。前台是 `/rent` 底下的租屋網站，其餘都是後台（ADR-0107）。兩者的 skill 與設計來源不同，不得混用。
 
+畫面的規則分三層。第 1 層是可用性基準，前台與後台共用，來源是 `.claude/skills/usability-baseline`。實作或審查畫面時，先套用它，再套用 `backoffice-ui` 或 `front-site-ui`。第 2 層的版型與第 3 層風格的值必須符合基準。風格的值讓畫面不合格時，改值，基準不放寬。
+
 ### 後台
 
 實作或修改後台的畫面（頁面、元件、表單、空狀態、PDF 以外的視覺）時，必須先用 Skill tool 載入這兩個專案 skill，並照它們的流程做：
@@ -117,13 +119,14 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 | 問題 | 唯一來源 |
 | -- | -- |
+| 回饋、防錯、對比、點擊目標、鍵盤等可用性基準 | `usability-baseline` skill |
 | 頁面結構與佈局 | `backoffice-ui` skill |
 | 色彩、字級、間距、圓角的值 | `DESIGN.md`（ADR-0009） |
 | antd 元件的 props、semantic 欄位、token 名稱 | `antd` skill |
 | HTML、CSS、瀏覽器支援 | `docs/agents/frontend-guidance.md` |
 
 - 既有頁面與 `backoffice-ui` 不一致時，以 skill 為準。
-- 來源之間衝突時，頁面結構以 `backoffice-ui` 為準，外觀以 `DESIGN.md` 為準。
+- 來源之間衝突時，可用性基準以 `usability-baseline` 為準，頁面結構以 `backoffice-ui` 為準，外觀以 `DESIGN.md` 為準。
 - `ui-ux-pro-max` 只用來選圖表類型。`design-taste-frontend` 只用於行銷網站，後台不用。
 - 純後端、資料層、測試的工作不受此限。
 
@@ -133,6 +136,7 @@ Issue 追蹤在 GitHub Issues（`champagne5722/rent-poc`），用 `gh` CLI 操�
 
 | 問題 | 唯一來源 |
 | -- | -- |
+| 回饋、防錯、對比、點擊目標、鍵盤等可用性基準 | `usability-baseline` skill |
 | 區塊順序、token 的值、租屋資料的寫法、刊登法規限制 | `front-site-ui` skill |
 | 設計流程與稽核指令 | `impeccable` skill |
 | 配色對比、字型的繁中子集、無障礙清單 | `ui-ux-pro-max` skill，只查資料 |
