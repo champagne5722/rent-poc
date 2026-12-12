@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createPropertyAt, createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
+import { withTx } from '@/lib/pg/database';
+import { GET as getProperty, PUT as putProperty } from '../properties/[id]/route';
 import { GET as getForProperty, POST as createForProperty } from '../properties/[id]/listing/route';
 import { GET as searchFront } from '../rent/listings/route';
 import { GET as getFront } from '../rent/listings/[id]/route';
@@ -146,5 +148,55 @@ describe('發布的並行', () => {
     const second = (await json(await createForProperty(body(valid), ctx(propertyId)))).data.id;
     const results = await Promise.all([publish(empty(), ctx(listingId)), publish(empty(), ctx(second))]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+});
+
+describe('物件修改後，刊登跟著物件更新（條例第 13 條第 1 項）', () => {
+  const get = () => new NextRequest('http://localhost/x');
+  async function editProperty(propertyId: string, change: Record<string, unknown>): Promise<Response> {
+    const { data } = await json(await getProperty(get(), ctx(propertyId)));
+    const payload = { name: data.name, address: data.address, type: data.type, size: data.size, default_rent: data.default_rent, note: data.note, equipment: data.equipment, ...change };
+    return putProperty(new NextRequest('http://localhost/x', { method: 'PUT', body: JSON.stringify(payload) }), ctx(propertyId));
+  }
+  const unlistedNotices = () =>
+    withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query<{ title: string; link_path: string }>("SELECT title, link_path FROM org.notifications WHERE kind = 'listing.unlisted'")).rows);
+
+  it('刊登中的刊登：物件的地址、坪數、設備改了，前台立即顯示新的值', async () => {
+    const { propertyId, listingId } = await newDraft();
+    await publish(empty(), ctx(listingId));
+    const res = await editProperty(propertyId, { address: '台北市中山區南京東路二段 10 號 3 樓', size: 30, equipment: [{ name: '冷氣', quantity: 2 }] });
+    expect(res.status).toBe(200);
+    const front = (await json(await getFront(get(), ctx(listingId)))).data;
+    expect(front).toMatchObject({ city: '臺北市', district: '中山區', public_address: '臺北市中山區南京東路二段', size: 30, equipment: [{ name: '冷氣', quantity: 2 }] });
+    expect(JSON.stringify(front)).not.toContain('10 號');
+  });
+
+  it('草稿也跟著更新，之後發布不會帶出舊的地址', async () => {
+    const { propertyId, listingId } = await newDraft();
+    await editProperty(propertyId, { address: '新北市板橋區文化路一段 1 號' });
+    expect((await json(await getOne(get(), ctx(listingId)))).data).toMatchObject({ status: 'draft', city: '新北市', district: '板橋區', public_address: '新北市板橋區文化路一段' });
+  });
+
+  it('物件地址讀不到縣市與鄉鎮市區：物件照樣儲存，刊登中的刊登自動下架並通知組織', async () => {
+    const { propertyId, listingId } = await newDraft();
+    await publish(empty(), ctx(listingId));
+    const res = await editProperty(propertyId, { address: '某某社區 5 號' });
+    expect(res.status).toBe(200);
+    expect((await json(await getProperty(get(), ctx(propertyId)))).data.address).toBe('某某社區 5 號');
+    expect((await getFront(get(), ctx(listingId))).status).toBe(404);
+    expect((await json(await getOne(get(), ctx(listingId)))).data).toMatchObject({ status: 'unlisted', unlisted_reason: 'property_changed' });
+    const notes = await unlistedNotices();
+    expect(notes).toHaveLength(1);
+    expect(notes[0].link_path).toBe(`/properties/${propertyId}`);
+  });
+
+  it('物件只改了刊登不用的欄位（備註）時，刊登不變，也不寫通知', async () => {
+    const { propertyId, listingId } = await newDraft();
+    await publish(empty(), ctx(listingId));
+    const before = (await json(await getOne(get(), ctx(listingId)))).data;
+    expect((await editProperty(propertyId, { note: '只改備註' })).status).toBe(200);
+    const after = (await json(await getOne(get(), ctx(listingId)))).data;
+    expect(after.updated_at).toBe(before.updated_at);
+    expect(await unlistedNotices()).toHaveLength(0);
   });
 });

@@ -25,6 +25,7 @@ export const LISTING_TEXT = {
 export const UNLIST_REASON_LABEL: Record<UnlistReason, string> = {
   manual: '刊登者手動下架',
   case_signing: '合約送簽，自動下架',
+  property_changed: '物件地址讀不到縣市與鄉鎮市區，自動下架',
 };
 
 /** 刊登的下架原因文字。沒有原因（草稿、刊登中）時回 null。 */
