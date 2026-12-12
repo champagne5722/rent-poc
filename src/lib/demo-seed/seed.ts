@@ -21,6 +21,10 @@ import { recordCheckFlow, submitLicenseFlow, type FlowDeps, type SubmitActor } f
 import { deskTicket } from '../practice-entities/ticket';
 import { getMyPractitioner, recordConsentFlow, recordCredentialCheckFlow, registerCertificateFlow } from '../practitioners';
 import { parsePropertyCreateInput, registerProperty } from '../properties';
+import { getProperty } from '../properties/repository';
+import { createListing, getLatestListingForProperty, parseListingInput, publishListing } from '../listings';
+import { INQUIRY_NOTICE_VERSION } from '../inquiries/notice';
+import { newUlid } from '../pg/ulid';
 import { REQUIRED_BUSINESS_ITEM_CODE, REGISTRATION_APPROVED, type LicenseKind } from '../registry-rules';
 
 // 示範資料的種子（MIL-91，ADR-0012 決議 9、11）。
@@ -111,6 +115,63 @@ export const DEMO_CO_PROPERTY = {
 
 /** 共有物件的兩位名義人，遮罩姓名是示範值。第一位是第一位屋主，第二位是第二位屋主。 */
 export const DEMO_CO_HOLDERS = ['示範○甲', '示範○乙'] as const;
+
+/**
+ * 前台的示範刊登（#767 正流程）：屋主另外兩個單獨所有的物件，通過核對後各發布一筆刊登，前台一打開就搜得到。
+ * DEMO_PROPERTY 刻意不刊登，留給使用者自己在後台走一次刊登。內容都是示範值，名稱與標題帶「示範」。
+ */
+export const DEMO_LISTED: ReadonlyArray<{ property: typeof DEMO_PROPERTY; listing: Record<string, unknown> & { title: string } }> = [
+  {
+    property: {
+      name: '示範物件：信義區 4 樓',
+      address: '臺北市信義區示範路 2 號 4 樓',
+      anchor: { key: { city: 'A', town: '02', section: '0021', buildingNo: '99997', subNo: '' } },
+      default_rent: 18000,
+      size: 12,
+      note: '示範資料，不是真實物件。',
+      equipment: [],
+    },
+    listing: {
+      title: '示範刊登：信義區採光套房，近捷運',
+      description: '示範資料，不是真實租屋。採光好的獨立套房，步行可到捷運站，可申請租金補貼。',
+      rent: 18000,
+      deposit: 36000,
+      management_fee: 800,
+      available_from: '2027-01-01',
+      building_age: 15,
+      legal_use: '住宅',
+    },
+  },
+  {
+    property: {
+      name: '示範物件：中山區 6 樓',
+      address: '臺北市中山區示範路 3 號 6 樓',
+      anchor: { key: { city: 'A', town: '02', section: '0021', buildingNo: '99996', subNo: '' } },
+      default_rent: 26000,
+      size: 22,
+      note: '示範資料，不是真實物件。',
+      equipment: [],
+    },
+    listing: {
+      title: '示範刊登：中山區兩房，適合小家庭',
+      description: '示範資料，不是真實租屋。兩房一廳，附近有公園與市場，可設籍。',
+      rent: 26000,
+      deposit: 52000,
+      management_fee: 1500,
+      available_from: '2027-01-15',
+      building_age: 25,
+      legal_use: '住宅',
+    },
+  },
+];
+
+/** 示範詢問：送到第一筆示範刊登，讓刊登者的「詢問」列表一開始就有一筆能擬約。聯絡資料是示範值。 */
+export const DEMO_INQUIRY = {
+  name: '示範承租人',
+  phone: '0900000000',
+  viewing_note: '平日晚上 7 點後方便看屋（示範資料）',
+  message: '示範資料：想預約看屋，請問可以養貓嗎？',
+} as const;
 
 /**
  * 共有物件的所有權部：分別共有，兩列各二分之一。形狀與測試用的 twoHalves 相同，但這裡不 import 測試用的檔。
@@ -520,6 +581,7 @@ async function ensurePractitionerVerified(
  * 讓示範物件通過文件核對，屋主才能直接建立案件。
  * 再建一筆兩位屋主共有的物件（第二位屋主沒有自己的單獨物件）。
  * 最後讓兩家業者的業別通過核對，並讓兩位專任管理人員的證書與任職通過核對（MIL-256），業者才能接受申請與建案。
+ * 前台另有兩筆示範刊登，第一筆收到一則示範詢問（#767）。
  * 種子不建案件、合約與申請，使用者自己在畫面上走。
  */
 export async function runDemoSeed(emails: DemoSeedEmails, deps: DemoSeedDeps): Promise<DemoSeedStep[]> {
@@ -571,6 +633,20 @@ export async function runDemoSeed(emails: DemoSeedEmails, deps: DemoSeedDeps): P
     stepName: '屋主（第二位）的共有物件通過文件核對',
   });
 
+  // 前台的示範刊登：兩個單獨所有的物件通過核對後各發布一筆刊登，第一筆收到一則示範詢問
+  for (const item of DEMO_LISTED) {
+    await ensureProperty(owner.account, owner.orgId, item.property, `屋主的${item.property.name}`, steps);
+    await ensureOwnershipVerified(owner, operator.userId, deps, steps, {
+      property: item.property,
+      claimedOwner: DEMO_TRANSCRIPT.form.claimedOwner,
+      holderMasked: DEMO_TRANSCRIPT.holderMasked,
+      roster: null,
+      stepName: `${item.property.name}通過文件核對`,
+    });
+    await ensurePublishedListing(owner, item, steps);
+  }
+  await ensureDemoInquiry(owner, emails.tenant, steps);
+
   // 業者：業別通過核對，專任管理人員加入組織後證書與任職通過核對。兩家各用不同的人與證號（專任只在一家任職）
   const runs = operatorRunsOf(operator.userId);
   await ensureLicenseVerified(manager, 'management', DEMO_MANAGER_TAX_ID, runs, deps, steps, '代管業者的業別通過核對');
@@ -580,4 +656,50 @@ export async function runDemoSeed(emails: DemoSeedEmails, deps: DemoSeedDeps): P
   const masterLessorAgent = await ensureStaffMember(masterLessor, emails.masterLessorAgent, plainCtx, DEMO_SEED_ROLE_LABEL.masterLessorAgent, steps);
   await ensurePractitionerVerified(masterLessor, masterLessorAgent, DEMO_CERTIFICATE.serial.masterLessorAgent, runs, deps, steps, '包租業者的專任管理人員通過核對');
   return steps;
+}
+
+/** 物件已有刊登就不動（不論狀態），沒有時建立並發布。 */
+async function ensurePublishedListing(
+  owner: { account: Account; orgId: string },
+  item: (typeof DEMO_LISTED)[number],
+  steps: DemoSeedStep[],
+): Promise<void> {
+  const parsed = parseListingInput(item.listing);
+  if (!parsed.ok) throw new Error(`${item.listing.title}的內容不合格：${parsed.error}`);
+  const created = await withTx({ kind: 'org', orgId: owner.orgId, partyId: owner.account.partyId }, async (tx) => {
+    const { rows } = await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE name = $1', [item.property.name]);
+    const property = rows[0] ? await getProperty(tx, rows[0].id) : null;
+    if (!property) throw new Error(`找不到${item.property.name}`);
+    if (await getLatestListingForProperty(tx, property.id)) return false;
+    const listingId = await createListing(tx, owner.orgId, property, parsed.value);
+    if (!(await publishListing(tx, listingId))) throw new Error(`${item.listing.title}發布失敗：這個租賃單位已有刊登中的刊登`);
+    return true;
+  });
+  steps.push({ step: `示範刊登：${item.listing.title}`, result: created ? 'created' : 'exists' });
+}
+
+/**
+ * 第一筆示範刊登收到一則示範詢問。走前台用的定義者函式，但不寫通知（種子不寄信）。
+ * 已有詢問就不動；刊登不是刊登中時（使用者已擬約送簽而下架）也不補。
+ */
+async function ensureDemoInquiry(owner: { account: Account; orgId: string }, tenantEmail: string, steps: DemoSeedStep[]): Promise<void> {
+  const title = DEMO_LISTED[0].listing.title;
+  const listing = await withTx({ kind: 'org', orgId: owner.orgId, partyId: owner.account.partyId }, async (tx) => {
+    const { rows } = await tx.query<{ id: string; status: string; inquiries: number }>(
+      `SELECT l.id, l.status, (SELECT count(*)::int FROM org.listing_inquiries i WHERE i.listing_id = l.id) AS inquiries
+         FROM org.listings l WHERE l.title = $1 ORDER BY l.id DESC LIMIT 1`,
+      [title],
+    );
+    return rows[0] ?? null;
+  });
+  if (!listing || listing.inquiries > 0 || listing.status !== 'published') {
+    steps.push({ step: '示範詢問', result: 'exists' });
+    return;
+  }
+  await withTx({ kind: 'control' }, (tx) =>
+    tx.query('SELECT * FROM org.submit_listing_inquiry($1, $2, $3, $4, $5, $6, $7, $8)', [
+      newUlid(), listing.id, DEMO_INQUIRY.name, DEMO_INQUIRY.phone, tenantEmail, DEMO_INQUIRY.viewing_note, DEMO_INQUIRY.message, INQUIRY_NOTICE_VERSION,
+    ]),
+  );
+  steps.push({ step: '示範詢問', result: 'created' });
 }

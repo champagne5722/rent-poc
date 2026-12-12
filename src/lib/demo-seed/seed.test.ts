@@ -12,6 +12,8 @@ import {
   DEMO_CERTIFICATE,
   DEMO_CO_HOLDERS,
   DEMO_CO_PROPERTY,
+  DEMO_INQUIRY,
+  DEMO_LISTED,
   DEMO_MANAGER_TAX_ID,
   DEMO_MASTER_LESSOR_TAX_ID,
   DEMO_ORG_NAME,
@@ -75,7 +77,7 @@ async function counts(): Promise<Record<string, number>> {
 async function orgCounts(orgName: string, prefix: string): Promise<Record<string, number>> {
   const org = await withTx({ kind: 'control' }, (tx) => tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [orgName]));
   const out: Record<string, number> = {};
-  for (const table of ['org.properties', 'org.ownership_nodes', 'org.ownership_submissions', 'org.notifications']) {
+  for (const table of ['org.properties', 'org.ownership_nodes', 'org.ownership_submissions', 'org.notifications', 'org.listings', 'org.listing_inquiries']) {
     out[`${prefix}${table}`] =
       org.rows.length === 0
         ? 0
@@ -158,10 +160,10 @@ describe('runDemoSeed', () => {
 
   it('示範物件走正式流程通過核對：一個已驗證的節點、一份送件、一則通知，重跑不增加', async () => {
     const state = await counts();
-    // 第一位屋主有示範物件與共有物件，各一個節點、一份送件、一則通知
-    expect(state['org.ownership_nodes']).toBe(2);
-    expect(state['org.ownership_submissions']).toBe(2);
-    expect(state['org.notifications']).toBe(2);
+    // 第一位屋主有示範物件、共有物件與兩個刊登用的物件，各一個節點、一份送件、一則通知（示範詢問不寫通知）
+    expect(state['org.ownership_nodes']).toBe(4);
+    expect(state['org.ownership_submissions']).toBe(4);
+    expect(state['org.notifications']).toBe(4);
     const org = await withTx({ kind: 'control' }, (tx) => tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [DEMO_ORG_NAME.owner]));
     const gate = await withTx({ kind: 'org', orgId: org.rows[0].id, partyId: TEST_PARTY_ID }, async (tx) => {
       const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE name = $1', [DEMO_PROPERTY.name]);
@@ -172,7 +174,7 @@ describe('runDemoSeed', () => {
 
   it('共有物件：所有權部兩列，兩位屋主各有一個已驗證的節點，第二位屋主讀到自己那一列', async () => {
     const state = await counts();
-    expect(state['org.properties']).toBe(2);
+    expect(state['org.properties']).toBe(4);
     // 第二位屋主沒有自己的單獨物件，只有共有物件
     expect(state['owner2:org.properties']).toBe(1);
     expect(state['owner2:org.ownership_nodes']).toBe(1);
@@ -208,9 +210,9 @@ describe('runDemoSeed', () => {
     expect(second.roster.map((r) => r.is_mine)).toEqual([false, true]);
   });
 
-  it('屋主組織有示範物件與共有物件，不留 session，示範業者的統編不是真實統編', async () => {
+  it('屋主組織有示範物件、共有物件與兩個刊登用的物件，不留 session，示範業者的統編不是真實統編', async () => {
     const state = await counts();
-    expect(state['org.properties']).toBe(2);
+    expect(state['org.properties']).toBe(4);
     expect(state['control.sessions']).toBe(0);
     // 台灣統編的檢查碼：各位數乘 1,2,1,2,1,2,4,1，十位數相加後必須被 10 整除（第 7 位是 7 時另有規則）
     const valid = (id: string) => {
@@ -222,6 +224,32 @@ describe('runDemoSeed', () => {
       return sum % 10 === 0 || (id[6] === '7' && (sum + 1) % 10 === 0);
     };
     expect(valid(DEMO_MANAGER_TAX_ID)).toBe(false);
+  });
+});
+
+describe('前台的示範刊登與詢問（#767）', () => {
+  it('兩筆示範刊登在前台搜得到，示範物件本身沒有刊登，第一筆刊登有一則示範詢問', async () => {
+    const published = await withTx({ kind: 'control' }, async (tx) =>
+      (await tx.query<{ title: string; district: string }>('SELECT title, district FROM control.published_listings ORDER BY title')).rows,
+    );
+    expect(published.map((r) => r.title).sort()).toEqual(DEMO_LISTED.map((l) => l.listing.title).sort());
+    expect(published.map((r) => r.district).sort()).toEqual(['中山區', '信義區']);
+
+    const org = await withTx({ kind: 'control' }, (tx) => tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [DEMO_ORG_NAME.owner]));
+    const rows = await withTx({ kind: 'org', orgId: org.rows[0].id, partyId: TEST_PARTY_ID }, async (tx) => ({
+      unlistedProperty: (
+        await tx.query('SELECT 1 FROM org.listings l JOIN org.properties p ON p.id = l.property_id WHERE p.name = $1', [DEMO_PROPERTY.name])
+      ).rows.length,
+      inquiries: (
+        await tx.query<{ name: string; email: string; title: string; status: string }>(
+          'SELECT i.name, i.email, l.title, i.status FROM org.listing_inquiries i JOIN org.listings l ON l.id = i.listing_id',
+        )
+      ).rows,
+    }));
+    expect(rows.unlistedProperty).toBe(0);
+    expect(rows.inquiries).toEqual([
+      { name: DEMO_INQUIRY.name, email: DEMO_SEED_DEFAULT_EMAIL.tenant, title: DEMO_LISTED[0].listing.title, status: 'new' },
+    ]);
   });
 });
 
@@ -339,8 +367,8 @@ describe('已跑過舊版種子的資料庫', () => {
     expect(steps.find((s) => s.step === '示範物件通過文件核對')?.result).toBe('created');
     const after = await counts();
     // 示範物件不重複建立，共有物件是新補的
-    expect(after['org.properties']).toBe(2);
-    expect(after['org.ownership_nodes']).toBe(2);
+    expect(after['org.properties']).toBe(4);
+    expect(after['org.ownership_nodes']).toBe(4);
   });
 
   it('示範物件已核對、還沒有第二位屋主與共有物件時，重跑只補新資料，既有物件不動', async () => {
@@ -365,8 +393,8 @@ describe('已跑過舊版種子的資料庫', () => {
     expect(steps.find((s) => s.step === '示範物件通過文件核對')?.result).toBe('exists');
     expect(steps.find((s) => s.step === '屋主（第二位）的共有物件通過文件核對')?.result).toBe('created');
     const after = await counts();
-    expect(after['org.properties']).toBe(2);
-    expect(after['org.ownership_nodes']).toBe(2);
+    expect(after['org.properties']).toBe(4);
+    expect(after['org.ownership_nodes']).toBe(4);
     expect(after['owner2:org.properties']).toBe(1);
     expect(after['owner2:org.ownership_nodes']).toBe(1);
   });
@@ -374,12 +402,12 @@ describe('已跑過舊版種子的資料庫', () => {
   it('物件都已核對、代管業者的業別已核對、包租業者的業別送件時中斷：重跑只補後面的步驟（MIL-256）', async () => {
     await kit.reset();
     const emails = readDemoSeedEmails({});
-    // 寫檔次序：三份謄本，代管業者的業別證明，之後包租業者的業別證明寫檔失敗
+    // 寫檔次序：五份謄本（示範物件、共有物件兩份、兩個刊登用的物件），代管業者的業別證明，之後包租業者的業別證明寫檔失敗
     let writes = 0;
     const flakyStore = {
       ...store,
       write: async (...args: Parameters<typeof store.write>) => {
-        if (++writes > 4) throw new Error('寫檔失敗');
+        if (++writes > 6) throw new Error('寫檔失敗');
         return store.write(...args);
       },
     } as typeof store;
