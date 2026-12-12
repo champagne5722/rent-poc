@@ -5,7 +5,7 @@
 機制的位置：
 
 - `jsx-a11y`：`eslint.config.mjs` 的可用性基準區塊，`npm run lint` 執行，CI 會擋。
-- `渲染檢查`：`e2e/flows/usability.e2e.ts`，用 axe-core 跑 WCAG 2.2 A 與 AA 的自動化規則，另外量點擊目標與鍵盤焦點。要啟動 app，在 Mac 上執行，CI 不跑。
+- `渲染檢查`：`e2e/flows/usability.e2e.ts`，用 axe-core 跑 WCAG 2.2 A 與 AA 的自動化規則，另外量點擊目標與鍵盤焦點。CI 的 `usability` 工作在有程式改動的 PR 執行並擋合併；本機用 `npm run e2e -- e2e/flows/usability.e2e.ts`。
 
 | 編號 | 原則 | 檢查 | 自動化 |
 | -- | -- | -- | -- |
