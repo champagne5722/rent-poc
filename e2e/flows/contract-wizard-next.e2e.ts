@@ -34,6 +34,8 @@ test('新版建約精靈：資訊區的步驟、檢核與摘要', async ({ page,
   // 點已完成的步驟：回到那一步
   await aside.getByRole('button', { name: /^填寫欄位\s*（已完成）$/ }).click();
   await expect(aside.locator('[aria-current="step"]')).toContainText('填寫欄位');
+  // 焦點移到工作區開頭（K40）
+  await expect(page.locator(':focus')).toHaveAttribute('aria-label', /建立合約/);
 
   // 空白草稿：前進到簽署區那一步，檢核列出還差幾項
   const blank = await seedDraft(page, property.id);

@@ -7,7 +7,7 @@
 // 區段順序也固定在這裡（K34）。寬度 300px：backoffice-ui 定資訊區 280 到 320px，後台 html 是 14px，sidebar 預設的 16rem 只有 224px。視窗小於 1024px 時，資訊區收進工作區上方的按鈕，點了用 Sheet 打開。
 // 主要按鈕由呼叫端放在 next，整個畫面只有那一顆。
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck, CircleDashed, CircleDot, PanelRight } from 'lucide-react';
 import ReuiRoot from '@/components/reui/ReuiRoot';
 import { Button } from '@/components/reui/ui/button';
@@ -29,8 +29,14 @@ import { cn } from '@/lib/utils';
 
 export interface WorkspaceFrameProps {
   title: string;
-  /** 頁首右側的狀態，例如草稿的儲存狀態。 */
+  /** 標題右側的狀態標籤，例如合約狀態。 */
+  tag?: ReactNode;
+  /** 頁首右側的狀態文字，例如草稿的儲存狀態。 */
   status?: ReactNode;
+  /** 頁首上方的返回連結。 */
+  back?: ReactNode;
+  /** 頁首右側的次要動作，例如下載。不放主要按鈕。 */
+  actions?: ReactNode;
   aside: WorkspaceAsideData;
   /** 點了已完成的步驟或沒過的檢核。精靈用它切換步驟。 */
   onSelectStep?: (index: number) => void;
@@ -53,10 +59,10 @@ const STEP_ICON: Record<AsideStep['state'], ReactNode> = {
 
 const STEP_STATE_TEXT: Record<AsideStep['state'], string> = { done: '已完成', error: '有缺漏', current: '目前步驟', todo: '還沒到' };
 
-function StepGroup({ steps, onSelect }: { steps: readonly AsideStep[]; onSelect?: (index: number) => void }) {
+function StepGroup({ title, steps, onSelect }: { title: string; steps: readonly AsideStep[]; onSelect?: (index: number) => void }) {
   return (
     <SidebarGroup>
-      <SidebarGroupLabel>步驟</SidebarGroupLabel>
+      <SidebarGroupLabel>{title}</SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu>
           {steps.map((step, index) => {
@@ -143,7 +149,7 @@ function FactGroup({ facts }: { facts: NonNullable<WorkspaceAsideData['facts']> 
 function AsideContent({ aside, onSelectStep }: { aside: WorkspaceAsideData; onSelectStep?: (index: number) => void }) {
   return (
     <SidebarContent>
-      {aside.steps && aside.steps.length > 0 && <StepGroup steps={aside.steps} onSelect={onSelectStep} />}
+      {aside.steps && aside.steps.length > 0 && <StepGroup title={aside.stepsTitle ?? '步驟'} steps={aside.steps} onSelect={onSelectStep} />}
       {aside.checks && aside.checks.length > 0 && (
         <CheckGroup checks={aside.checks} current={(aside.steps ?? []).findIndex((step) => step.state === 'current')} onSelect={onSelectStep} />
       )}
@@ -165,12 +171,24 @@ function compactSummary(aside: WorkspaceAsideData): string {
   return parts.join('，') || '進度與摘要';
 }
 
-export default function WorkspaceFrame({ title, status, aside, onSelectStep, error, leave, prev, next, children }: WorkspaceFrameProps) {
+export default function WorkspaceFrame({ title, tag, status, back, actions, aside, onSelectStep, error, leave, prev, next, children }: WorkspaceFrameProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
-  const selectFromSheet = onSelectStep
+  // 從資訊區跳到某一步之後，焦點移到工作區開頭（K40）：鍵盤與報讀器的使用者才知道畫面換了，不必從資訊區一路 Tab 回來
+  const workRef = useRef<HTMLDivElement>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  useEffect(() => {
+    if (focusRequest > 0) workRef.current?.focus({ preventScroll: false });
+  }, [focusRequest]);
+  const select = onSelectStep
+    ? (index: number) => {
+        onSelectStep(index);
+        setFocusRequest((n) => n + 1);
+      }
+    : undefined;
+  const selectFromSheet = select
     ? (index: number) => {
         setSheetOpen(false);
-        onSelectStep(index);
+        select(index);
       }
     : undefined;
   return (
@@ -178,8 +196,13 @@ export default function WorkspaceFrame({ title, status, aside, onSelectStep, err
       <SidebarProvider className="min-h-0">
         <SidebarInset className="min-w-0">
           <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b bg-background px-6">
+            {back && <div className="text-[13px]">{back}</div>}
             <h1 className="line-clamp-1 text-[16px] font-semibold">{title}</h1>
-            {status && <span className="ml-auto text-[13px] text-muted-foreground">{status}</span>}
+            {tag}
+            <div className="ml-auto flex items-center gap-3">
+              {status && <span className="text-[13px] text-muted-foreground">{status}</span>}
+              {actions}
+            </div>
             <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
               <SheetTrigger asChild>
                 <Button variant="outline" size="sm" className="lg:hidden">
@@ -197,7 +220,8 @@ export default function WorkspaceFrame({ title, status, aside, onSelectStep, err
             </Sheet>
           </header>
 
-          <div className="flex flex-1 flex-col gap-6 p-6">
+          {/* scroll-mb：固定的底部按鈕列不蓋住取得焦點的欄位（WCAG 2.4.11） */}
+          <div ref={workRef} tabIndex={-1} aria-label={title} className="flex flex-1 flex-col gap-6 p-6 outline-none [&_*]:scroll-mb-24">
             {children}
             {error && (
               <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-[14px] text-destructive">
@@ -218,7 +242,7 @@ export default function WorkspaceFrame({ title, status, aside, onSelectStep, err
         </SidebarInset>
 
         <Sidebar collapsible="none" side="right" aria-label="進度與摘要" className="sticky top-0 hidden h-svh w-[300px] border-l lg:flex">
-          <AsideContent aside={aside} onSelectStep={onSelectStep} />
+          <AsideContent aside={aside} onSelectStep={select} />
         </Sidebar>
       </SidebarProvider>
     </ReuiRoot>
