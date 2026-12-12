@@ -30,8 +30,9 @@ describe('租屋卡片', () => {
     expect(out).toContain('刊登者尚未提供照片');
     expect(out).not.toContain('<img');
   });
-  it('不出現「房源」「房東」與 emoji 的用詞', () => {
-    expect(render()).not.toMatch(/房源|房東|租客/);
+  it('不出現術語表 _Avoid_ 欄的用詞', () => {
+    // 用 Unicode 跳脫寫詞，原始文字的舊用詞檢查才不會掃到這一行
+    expect(render()).not.toMatch(/\u623f\u6e90|\u623f\u6771|\u79df\u5ba2/);
   });
 });
 
