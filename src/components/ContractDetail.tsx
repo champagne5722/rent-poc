@@ -35,11 +35,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ContractDetailData } from "@/lib/contract-detail-load";
 import type { LeaseContract, ContractStatus, ManagementContractFields } from "@/lib/types";
-import { isSigningStatus } from "@/lib/types";
+import { CONTRACT_STATUS_LABELS, isSigningStatus } from "@/lib/types";
 import { documentNameOf, signerRoleTitle } from "@/lib/labels";
 import StatusTag from "@/components/StatusTag";
 import CardNote from "@/components/page/CardNote";
-import DetailPage from "@/components/page/DetailPage";
+import DetailPage, { DetailTabs } from "@/components/page/DetailPage";
+import WorkspaceFrame from "@/components/workspace/WorkspaceFrame";
+import { contractDetailFacts, contractSigningAsideSteps } from "@/lib/workspace-aside";
 import { CoOwnerConsentBody } from "@/components/ownership/CoOwnerConsentNotice";
 import ContractNotice, { type NoticeItem } from "@/components/ContractNotice";
 import CoOwnerConsentPanel from "@/components/ownership/CoOwnerConsentPanel";
@@ -141,7 +143,10 @@ export const HISTORY_NOTE =
 export const RECORDS_NOTE =
   "送簽與簽署當下的執業人員資料留存，只供查看。法律舉證以點點簽的 Audit Trail File 為準。";
 
-function ContractDetailInner(data: ContractDetailData) {
+/** 版型：classic 是原本的詳情頁，next 是工作區加資訊區（#786，網址帶 ?ui=next 時試用）。 */
+export type ContractDetailLayout = "classic" | "next";
+
+function ContractDetailInner({ layout = "classic", ...data }: ContractDetailData & { layout?: ContractDetailLayout }) {
   const { message } = AntApp.useApp();
   const router = useRouter();
   // 狀態變更送出期間，所有會改變狀態的按鈕停用：畫面已先顯示新狀態，但伺服器還沒確認，這時再操作會對不上
@@ -790,7 +795,8 @@ function ContractDetailInner(data: ContractDetailData) {
         />
       )}
       {!isDraft && <PaperSigningSection contractId={id} handle={paper} />}
-      {!isDraft && (
+      {/* 新版型的簽署進度在右側資訊區（#786），不在頁籤裡重複 */}
+      {!isDraft && layout !== "next" && (
         <Card size="small" title="簽署進度">
           <Steps
             orientation="vertical"
@@ -934,39 +940,67 @@ function ContractDetailInner(data: ContractDetailData) {
 
   const ordinal = isSigning ? signingOrdinalText(signingSteps) : null;
 
+  const tabItems = [
+    { key: TAB_SIGN, label: "簽署", children: signTab },
+    { key: TAB_CONTENT, label: "合約內容", children: contentTab },
+    { key: TAB_FILES, label: "文件與歷程", children: (
+      <>
+        {documents}
+        {history}
+      </>
+    ) },
+  ];
+  const statusTags = (
+    <>
+      <StatusTag kind="contract" value={status} contractType={contract.contract_type} />
+      {ordinal && <Tag>{ordinal}</Tag>}
+      {mock && <Tag>mock 模式</Tag>}
+    </>
+  );
+
+  if (layout === "next") {
+    const method = paper.state.kind === "paper" ? "paper" : (contract.signing_method ?? "online");
+    return (
+      <WorkspaceFrame
+        title={`合約 #${shortUlid(contract.id)}`}
+        tag={statusTags}
+        back={<Link href="/contracts">{backTo(NAV_LABEL.contracts)}</Link>}
+        actions={headerExtra.length > 0 ? <Flex gap="small">{headerExtra}</Flex> : undefined}
+        aside={{
+          stepsTitle: "簽署進度",
+          steps: isDraft ? undefined : contractSigningAsideSteps(signingSteps.steps, signingSteps.completed),
+          facts: contractDetailFacts(
+            { contractType: contract.contract_type, fields: contract.fields, signatureFields: contract.signature_fields },
+            method,
+            CONTRACT_STATUS_LABELS[status],
+          ),
+        }}
+      >
+        {notices}
+        {nextStepBlock}
+        {/* 簽署進度已在資訊區，「簽署」頁籤剩下的區塊（審閱期、紙本、簽章紀錄）直接放在「下一步」之下，不另開頁籤 */}
+        {signTab}
+        <DetailTabs items={tabItems.filter((item) => item.key !== TAB_SIGN)} />
+      </WorkspaceFrame>
+    );
+  }
+
   return (
     <DetailPage
       header={{
         title: `合約 #${shortUlid(contract.id)}`,
-        tag: (
-          <>
-            <StatusTag kind="contract" value={status} contractType={contract.contract_type} />
-            {ordinal && <Tag>{ordinal}</Tag>}
-            {mock && <Tag>mock 模式</Tag>}
-          </>
-        ),
+        tag: statusTags,
         extra: headerExtra.length > 0 ? headerExtra : undefined,
         back: { href: "/contracts", label: backTo(NAV_LABEL.contracts) },
       }}
       notices={notices}
       nextStep={nextStepBlock}
-      tabs={{
-        items: [
-          { key: TAB_SIGN, label: "簽署", children: signTab },
-          { key: TAB_CONTENT, label: "合約內容", children: contentTab },
-          { key: TAB_FILES, label: "文件與歷程", children: (
-            <>
-              {documents}
-              {history}
-            </>
-          ) },
-        ],
-      }}
+      tabs={{ items: tabItems }}
     />
   );
 }
 
-export default function ContractDetail(props: ContractDetailData) {
+export default function ContractDetail(props: ContractDetailData & { layout?: ContractDetailLayout }) {
   return (
     <AntApp>
       <ContractDetailInner {...props} />

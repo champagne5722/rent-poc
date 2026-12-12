@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LeaseContractFields, SignatureField } from './types';
 import { sendBlockReasons, type WizardState } from './contract-wizard';
-import { canSelectStep, contractWizardChecks, contractWizardFacts, contractWizardSteps, pendingCount } from './workspace-aside';
+import { canSelectStep, caseLifecycleSteps, contractDetailFacts, contractSigningAsideSteps, contractWizardChecks, contractWizardFacts, contractWizardSteps, pendingCount } from './workspace-aside';
 
 function fields(patch: Partial<LeaseContractFields> = {}): LeaseContractFields {
   return {
@@ -74,5 +74,31 @@ describe('建約精靈的資訊區', () => {
     expect(sendBlockReasons(paper)).toEqual([]);
     // 線上時同一份草稿要求簽名框
     expect(pendingCount(contractWizardChecks({ ...paper, signingMethod: 'online' }))).toBe(1);
+  });
+
+  it('合約詳情（#786）：簽署進度一位簽署人一步，最後是完成；狀態放在摘要第一列', () => {
+    const steps = contractSigningAsideSteps(
+      [
+        { fullLabel: '承租人', name: '陳小美', state: 'signed' },
+        { fullLabel: '出租人', name: null, state: 'current' },
+      ],
+      false,
+    );
+    expect(steps.map((s) => [s.title, s.state])).toEqual([
+      ['承租人：陳小美', 'done'],
+      ['出租人', 'current'],
+      ['完成', 'todo'],
+    ]);
+    expect(steps.some(canSelectStep) && steps.filter(canSelectStep).length).toBe(1);
+    expect(contractDetailFacts(state(), 'online', '待出租人簽')[0]).toEqual({ label: '狀態', value: '待出租人簽' });
+  });
+
+  it('案件（#787）：階段進度依狀態標示，結案全部完成，放棄停在當時的階段', () => {
+    const states = (steps: ReturnType<typeof caseLifecycleSteps>) => steps.map((s) => s.state);
+    expect(states(caseLifecycleSteps('lease', 'active'))).toEqual(['done', 'done', 'current', 'todo', 'todo', 'todo']);
+    expect(states(caseLifecycleSteps('lease', 'closed'))).toEqual(['done', 'done', 'done', 'done', 'done', 'done']);
+    expect(states(caseLifecycleSteps('lease', 'aborted'))).toEqual(['error', 'todo', 'todo', 'todo', 'todo', 'todo']);
+    expect(states(caseLifecycleSteps('management', 'terminated'))).toEqual(['done', 'done', 'done', 'done']);
+    expect(caseLifecycleSteps('management', 'active')[2]).toMatchObject({ title: '委託中', state: 'current' });
   });
 });

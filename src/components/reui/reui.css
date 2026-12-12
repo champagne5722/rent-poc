@@ -57,6 +57,8 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  /* 成功色沿用 DESIGN.md 的 semantic-success（:root 的 --color-semantic-success），shadcn 沒有這個語意色 */
+  --color-success: var(--color-semantic-success);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

@@ -25,6 +25,7 @@ const SAMPLE_COUNTS = [0, 1, 9, 10, 99, 100, 1000];
 /** items 不是陣列字面量的地方，與保證它的測試。 */
 const DYNAMIC_ITEMS: Readonly<Record<string, string>> = {
   'src/components/CaseDetail.tsx': 'items 來自 caseTabsPlan，下面的「案件詳情」測試列舉所有輸入',
+  'src/components/ContractDetail.tsx': 'items 是同檔的 tabItems 陣列字面量：簽署、合約內容、文件與歷程三項；新版型（#786）去掉簽署，剩兩項',
   'src/components/page/DetailPage.tsx': '版型把頁面傳來的 items 轉成 antd 的 Tabs，項數與標籤由各頁面的呼叫處檢查',
 };
 

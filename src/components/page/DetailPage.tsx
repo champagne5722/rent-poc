@@ -84,7 +84,7 @@ export function writeTabToUrl(key: string): void {
   window.history.replaceState(null, '', url);
 }
 
-function DetailTabs({ items, defaultKey }: DetailTabsConfig) {
+export function DetailTabs({ items, defaultKey }: DetailTabsConfig) {
   const searchParams = useSearchParams();
   const fromUrl = resolveDetailTab(items, searchParams.get(DETAIL_TAB_PARAM), defaultKey);
   const [active, setActive] = useState(fromUrl);
