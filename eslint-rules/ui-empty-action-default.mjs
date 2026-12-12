@@ -10,7 +10,7 @@
 // - antd 的 <Empty> 與其他空狀態寫法不抓，只認 EmptyState 與 ListPage 的 empty。
 // 選項 allow：這個檔案容許的違反數量，預設 0，基準法與 no-inline-style 相同。
 
-import { allowSchema, isPrimaryButton, jsxAttr, jsxAttrExpression, jsxName, reportWithAllow, walk } from './ui-structure-support.mjs';
+import { allowSchema, isPrimaryButton, reuiImports, jsxAttr, jsxAttrExpression, jsxName, reportWithAllow, walk } from './ui-structure-support.mjs';
 
 const WATCHED = { EmptyState: 'action', ListPage: 'empty' };
 
@@ -26,12 +26,13 @@ const rule = {
   },
   create(context) {
     const found = [];
+    const reui = reuiImports(context.sourceCode.ast);
     return {
       JSXElement(node) {
         const attrName = WATCHED[jsxName(node)];
         if (!attrName) return;
         walk(jsxAttrExpression(jsxAttr(node.openingElement, attrName)), (inner) => {
-          if (isPrimaryButton(inner)) found.push({ node: inner, message: MESSAGE });
+          if (isPrimaryButton(inner, reui)) found.push({ node: inner, message: MESSAGE });
         });
       },
       'Program:exit'(program) {
