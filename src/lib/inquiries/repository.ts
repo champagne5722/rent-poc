@@ -52,3 +52,15 @@ export function isManualStatus(value: unknown): value is ManualStatus {
 export async function setInquiryStatus(tx: OrgTx, id: string, status: ManualStatus): Promise<void> {
   await tx.query(`UPDATE org.listing_inquiries SET status = $2 WHERE id = $1 AND status <> 'drafted'`, [id, status]);
 }
+
+/** 擬約用的承租人資料。詢問不存在、聯絡資料已刪除、已擬約時回 null。 */
+export async function inquiryForDraft(tx: OrgTx, id: string): Promise<{ propertyId: string; name: string; email: string } | null> {
+  const inquiry = await getInquiry(tx, id);
+  if (!inquiry || inquiry.status === 'drafted' || inquiry.contact_purged_at !== null || !inquiry.name || !inquiry.email) return null;
+  return { propertyId: inquiry.property_id, name: inquiry.name, email: inquiry.email };
+}
+
+/** 從這筆詢問擬約後呼叫：狀態變成已擬約，記下合約。 */
+export async function markInquiryDrafted(tx: OrgTx, id: string, contractId: string): Promise<void> {
+  await tx.query(`UPDATE org.listing_inquiries SET status = 'drafted', contract_id = $2 WHERE id = $1`, [id, contractId]);
+}

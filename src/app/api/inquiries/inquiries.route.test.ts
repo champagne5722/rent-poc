@@ -9,6 +9,9 @@ import { POST as createForProperty } from '../properties/[id]/listing/route';
 import { POST as publish } from '../listings/[id]/publish/route';
 import { POST as unlist } from '../listings/[id]/unlist/route';
 import { POST as submit } from '../rent/listings/[id]/inquiries/route';
+import { GET as frontGet } from '../rent/listings/[id]/route';
+import { GET as getContract, POST as createContract } from '../contracts/route';
+import { GET as getContractOne } from '../contracts/[id]/route';
 import { GET as list } from './route';
 import { GET as getOne, PATCH } from './[id]/route';
 
@@ -44,8 +47,10 @@ const form = {
   notice_version: INQUIRY_NOTICE_VERSION,
 };
 
+let lastPropertyId = '';
 async function publishedListing(): Promise<string> {
   const propertyId = await createVerifiedProperty(kit);
+  lastPropertyId = propertyId;
   const res = await createForProperty(post({ title: '大安區套房', rent: 18000, deposit: 36000 }), ctx(propertyId));
   const id = (await json(res)).data.id;
   await publish(post(), ctx(id));
@@ -111,5 +116,46 @@ describe('刊登者處理詢問', () => {
     expect((await json(await list())).data).toEqual([]);
     expect((await getOne(get(), ctx(id))).status).toBe(404);
     expect((await PATCH(new NextRequest('http://localhost/x', { method: 'PATCH', body: JSON.stringify({ status: 'closed' }) }), ctx(id))).status).toBe(404);
+  });
+});
+
+describe('從詢問擬約（#762）', () => {
+  const draft = (payload: Record<string, unknown>) =>
+    createContract(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify(payload) }));
+
+  it('帶入承租人姓名與 Email，詢問變成已擬約；送簽後刊登自動下架', async () => {
+    const listingId = await publishedListing();
+    await submit(post(form), ctx(listingId));
+    const inquiryId = (await json(await list())).data[0].id;
+
+    const res = await draft({ property_id: lastPropertyId, case_kind: 'lease', inquiry_id: inquiryId });
+    expect(res.status).toBe(201);
+    const contractId = (await json(res)).data.id;
+    const contract = (await json(await getContractOne(get(), ctx(contractId)))).data;
+    expect(contract.fields).toMatchObject({ tenantName: '小林', tenantEmail: 'lin@example.com' });
+    expect((await json(await getOne(get(), ctx(inquiryId)))).data).toMatchObject({ status: 'drafted', contract_id: contractId });
+
+    // 同一筆詢問不能再擬約一次
+    expect((await draft({ property_id: lastPropertyId, case_kind: 'lease', inquiry_id: inquiryId })).status).toBe(409);
+
+    // 送簽：草稿進到簽署中，刊登自動下架，前台讀不到
+    expect((await frontGet(get(), ctx(listingId))).status).toBe(200);
+    await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query(`UPDATE org.contracts SET status = 'awaiting_tenant' WHERE id = $1`, [contractId]));
+    expect((await frontGet(get(), ctx(listingId))).status).toBe(404);
+    const listing = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) =>
+      (await tx.query<{ status: string; unlisted_reason: string }>('SELECT status, unlisted_reason FROM org.listings WHERE id = $1', [listingId])).rows[0],
+    );
+    expect(listing).toEqual({ status: 'unlisted', unlisted_reason: 'case_signing' });
+  });
+
+  it('詢問不屬於這個物件、別的組織的詢問、格式錯誤，回 409 且不建案件', async () => {
+    const listingId = await publishedListing();
+    await submit(post(form), ctx(listingId));
+    const inquiryId = (await json(await list())).data[0].id;
+    const otherProperty = await createVerifiedProperty(kit);
+    const before = (await json(await getContract())).data.length;
+    expect((await draft({ property_id: otherProperty, case_kind: 'lease', inquiry_id: inquiryId })).status).toBe(409);
+    expect((await draft({ property_id: lastPropertyId, case_kind: 'lease', inquiry_id: 'bad' })).status).toBe(409);
+    expect((await json(await getContract())).data.length).toBe(before);
   });
 });

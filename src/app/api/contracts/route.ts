@@ -12,6 +12,7 @@ import {
 import { isPropertyCaseKind } from '@/lib/cases';
 import { buildSigningProgress } from '@/lib/contract-list-load';
 import { createContract, listContracts } from '@/lib/contracts';
+import { inquiryForDraft, markInquiryDrafted } from '@/lib/inquiries';
 import {
   CONTRACT_TYPES,
   DEFAULT_CONTRACT_TYPE,
@@ -73,6 +74,9 @@ function propertyNotVerified(): Response {
 //   email 由申請的委託人（屋主）帶入，不取自呼叫端，也不是建立案件的業者。申請讀不到委託人時回 409 `request_principal_unavailable`。
 // - 轉租案件（MIL-211）：`owner` 成員由伺服端取自包租案件的出租人（屋主），呼叫端不能指定。包租案件必須 active 而且包租合約已簽完。
 //   包租合約的租期帶入轉租合約的 `masterLeaseStart`、`masterLeaseEnd`。
+// - 從詢問擬約（#762，#569 定案）：租賃案件得帶 `inquiry_id`。詢問必須屬於這個組織、指向這個物件的刊登、還沒擬約、
+//   聯絡資料還在，否則回 409 `inquiry_invalid`（各種原因同一個回應）。承租人的姓名與 Email 由詢問帶入，刊登者之後得改。
+//   建好合約後詢問變成已擬約，並記下合約。承租人的 party 仍在送簽時建立。
 // 被擋下回 409：`property_not_verified`，或 decideCaseCreation 的原因碼（例如 `host_org_not_allowed`、`no_valid_master_lease`）。
 async function createFromCaseKind(input: {
   contract_type?: unknown;
@@ -80,6 +84,7 @@ async function createFromCaseKind(input: {
   case_kind?: unknown;
   routing?: unknown;
   request_id?: unknown;
+  inquiry_id?: unknown;
 }): Promise<Response> {
   if (!isPropertyCaseKind(input.case_kind)) return jsonError(400, '不認得的案件種類');
   const caseKind = input.case_kind;
@@ -105,6 +110,12 @@ async function createFromCaseKind(input: {
     if (property.archived_at) return jsonError(409, '物件已封存，不能建立合約');
     // 未核對優先於案件種類的檢查。createLeaseCase 最前面還會再檢查一次
     if (!canCreateCase(await getOwnershipGate(tx, property.rental_unit_id))) return propertyNotVerified();
+    // 從詢問擬約：寫入任何資料前先檢查
+    let inquiry: Awaited<ReturnType<typeof inquiryForDraft>> = null;
+    if (input.inquiry_id !== undefined) {
+      inquiry = caseKind === 'lease' && isUlid(input.inquiry_id) ? await inquiryForDraft(tx, input.inquiry_id) : null;
+      if (!inquiry || inquiry.propertyId !== propertyId) return jsonError(409, '這筆詢問不能用來擬約', 'inquiry_invalid');
+    }
     let caseId: string;
     try {
       // 只有包租案件讀 request_id，其他種類由伺服端依自己的有效申請選（MIL-239）。包租案件沒帶或格式錯誤時傳 null，
@@ -141,8 +152,10 @@ async function createFromCaseKind(input: {
       if (!lessor) throw new Error('代管租賃案件已建立，但找不到出租人成員');
       fields = withParty({ contract_type: type, fields }, 'party_a', { name: lessor.displayName, email: lessor.email });
     }
+    if (inquiry) fields = withParty({ contract_type: type, fields }, 'party_b', { name: inquiry.name, email: inquiry.email });
     const id = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId });
     await attachContract(tx, caseId, id, { actor: { partyId: rc.partyId } });
+    if (inquiry) await markInquiryDrafted(tx, input.inquiry_id as string, id);
     return jsonOk({ data: { id, case_id: caseId, case_kind: caseKind } }, { status: 201 });
   });
 }
@@ -151,7 +164,7 @@ export async function POST(request: NextRequest) {
   const body = await readJson(request);
   const input =
     typeof body === 'object' && body !== null
-      ? (body as { contract_type?: unknown; property_id?: unknown; case_kind?: unknown; routing?: unknown; request_id?: unknown })
+      ? (body as { contract_type?: unknown; property_id?: unknown; case_kind?: unknown; routing?: unknown; request_id?: unknown; inquiry_id?: unknown })
       : {};
   // 委託管理案件由業者從已接受的申請建立（MIL-212），不綁單一物件，不走 createFromCaseKind
   if (input.case_kind === 'management') return createManagementFromRequest(input);
