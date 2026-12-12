@@ -18,6 +18,9 @@ const aside: WorkspaceAsideData = {
   checks: [
     { key: 'parties', label: '雙方資料', ok: true, target: { step: 0 } },
     { key: 'rent', label: '租金', ok: false, detail: '還沒填租金', target: { step: 1 } },
+    { key: 'box-a', label: '出租人簽名框', ok: true, target: { step: 2 } },
+    { key: 'box-b', label: '承租人簽名框', ok: false, detail: '還沒放承租人簽名框', target: { step: 2 } },
+    { key: 'box-c', label: '執業人員簽名框', ok: false, target: { step: 2 } },
     { key: 'seats', label: '簽署位置', ok: false, target: { step: 3 } },
   ],
   facts: [{ label: '物件', value: '中山路 1 號' }],
@@ -39,33 +42,37 @@ describe('WorkspaceFrame', () => {
     expect(render()).not.toContain('<main');
   });
 
-  it('資訊區的區段順序固定是步驟、檢核、摘要（K34）', () => {
+  it('資訊區的順序固定是步驟（含檢核）、摘要（K34）', () => {
     const html = render();
     const aside = html.slice(html.indexOf('aria-label="進度與摘要"'));
-    const order = ['步驟', '送出前檢核', '摘要'].map((label) => aside.indexOf(`>${label}<`));
+    const order = ['>步驟<', '還差 4 項', '>摘要<'].map((label) => aside.indexOf(label));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it('步驟帶報讀用的狀態，目前步驟標 aria-current，還沒到的步驟不能點', () => {
+  it('步驟卡片：做完與有缺漏的步驟可以點回去，還沒到的不能點；目前步驟標 aria-current', () => {
     const html = render();
     expect(html).toContain('（已完成）');
     expect(html).toContain('（有缺漏）');
-    expect(html).toMatch(/aria-current="step"[^>]*>(?:(?!<\/button>).)*簽署區/);
+    expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*>(?:(?!<\/button>).)*條款/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*確認送簽/);
+    expect(html).toMatch(/aria-current="step"(?:(?!<\/li>).)*簽署區/);
   });
 
-  it('檢核顯示還差幾項；之前步驟的缺漏可以點去修正，之後步驟的只顯示', () => {
+  it('目前步驟展開這一步的檢核：進度、百分比，做完打勾、第一個沒過的待處理、其餘還沒做', () => {
     const html = render();
-    expect(html).toContain('還差 2 項');
-    expect(html).toContain('（前往修正）');
-    expect(html).toContain('（未通過）');
-    expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*>(?:(?!<\/button>).)*租金/);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*簽署位置/);
+    const current = html.slice(html.indexOf('aria-current="step"'));
+    expect(current).toContain('1／3 項');
+    expect(current).toContain('33%');
+    expect(current).toMatch(/出租人簽名框(?:(?!<\/li>).)*（已完成）/);
+    expect(current).toMatch(/還沒放承租人簽名框(?:(?!<\/li>).)*（待處理）/);
+    expect(current).toMatch(/執業人員簽名框(?:(?!<\/li>).)*（還沒做）/);
+    // 別的步驟的檢核不放在目前步驟的卡片裡
+    expect(current.slice(0, current.indexOf('確認送簽'))).not.toContain('租金');
   });
 
   it('窄螢幕的按鈕寫出第幾步與還差幾項', () => {
-    expect(render()).toContain('第 3／4 步，還差 2 項');
+    expect(render()).toContain('第 3／4 步，還差 4 項');
   });
 
   it('全部通過時改寫成功狀態，顏色用語意色而非 Tailwind 色票', () => {

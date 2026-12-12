@@ -224,6 +224,44 @@ function fieldsBlockReason(
   return null;
 }
 
+/** 把欄位的值清空（字串成空字串、數字成 null），保留分流條件與巢狀資料，用來找出某一步所有的必填欄位。 */
+function blankFields(fields: ContractFields): ContractFields {
+  const blank: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(fields as unknown as Record<string, unknown>)) {
+    blank[key] = typeof value === 'string' ? '' : typeof value === 'number' ? null : value;
+  }
+  return blank as unknown as ContractFields;
+}
+
+/** 欄位步驟的一條檢核：一個必填欄位，或一個要先做的指派。 */
+export interface FieldsStepItem {
+  label: string;
+  ok: boolean;
+}
+
+/**
+ * 欄位步驟的逐項檢核（#803 資訊區的步驟卡片）：這一步每個必填欄位一項，填了就過。
+ * 必填的集合用「清空後的欄位」跑同一份缺漏檢查取得，所以和「下一步」的擋下規則一致，不另列一份清單。
+ * 只在填了值之後才會出現的缺漏（例如迄日早於起日）接在後面。不是欄位步驟時回傳 null。
+ */
+export function fieldsStepItems(stepIndex: number, state: WizardState): FieldsStepItem[] | null {
+  const contractType = typeOfState(state);
+  const key = wizardStepKey(contractType, stepIndex);
+  if (!isFieldsStepKey(key)) return null;
+  const scope: FieldsScope = key === 'parties' || key === 'content' ? key : 'all';
+  const attachments = attachmentsOf(state);
+  const unassigned = state.assignments && scope !== 'content' ? unassignedPartySigners(state.fields, state.assignments, contractType) : [];
+  const evaluation = evaluateRouting(state.fields.routing, contractType);
+  const serverFilled = evaluation.ok ? entityPartyRoles(evaluation.plan) : [];
+  const skipped = new Set([...unassigned, ...serverFilled].flatMap((role) => partyFieldLabels(contractType, role)));
+  const required = missingLabelsOfScope(blankFields(state.fields), contractType, attachments, scope).filter((label) => !skipped.has(label));
+  const missing = new Set(missingLabelsOfScope(state.fields, contractType, attachments, scope).filter((label) => !skipped.has(label)));
+  const items: FieldsStepItem[] = required.map((label) => ({ label, ok: !missing.has(label) }));
+  for (const label of missing) if (!required.includes(label)) items.push({ label, ok: false });
+  for (const role of unassigned) items.push({ label: `指派${signerRoleTitle(role, contractType)}的當事人簽署人`, ok: false });
+  return items;
+}
+
 /**
  * 第④步送簽前的欄位缺漏（委託管理合約）。用送簽 route 同一份必填檢核（`missingFieldsForSend`），確認頁一次看到全部缺漏，不必等伺服器回 400。
  * 其他合約類型的欄位名稱與送簽 route 不同（例如「月租金」與「租金」），沿用 wizard 的檢核。

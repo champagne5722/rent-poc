@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { App as AntApp } from 'antd';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -17,7 +16,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/reui
 import { isAuthScreen } from '@/lib/auth/auth-screens';
 import { adminMenuFor, resolveIdentityNavKey, resolvePersonalNavKey, resolveNavKey, resolveRegionName, shellFor, type AdminMenu, type AdminMenuKey } from '@/lib/nav';
 import AdminSidebar from './shell/AdminSidebar';
-import { useUnreadCount } from './shell/shell-data';
+import { useIdentities, useUnreadCount } from './shell/shell-data';
 import styles from './AppShell.module.css';
 
 // 殼層依路徑分派（MIL-94，MIL-121）：/owner 底下交給 src/app/owner/layout.tsx 掛 OwnerShell，
@@ -38,24 +37,9 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
   const unread = useUnreadCount(pathname);
   const selected: AdminMenuKey | undefined = resolveNavKey(pathname) ?? resolveIdentityNavKey(pathname) ?? resolvePersonalNavKey(pathname) ?? undefined;
 
-  // 執業主體與審核台的入口依目前身分顯示（MIL-109）。身分載入前不顯示，抓不到也不顯示
-  const [identityKind, setIdentityKind] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const response = await fetch('/api/auth/identities');
-        if (!response.ok) return;
-        const body = (await response.json()) as { data?: { current?: { kind?: string } | null } };
-        if (!cancelled) setIdentityKind(body.data?.current?.kind ?? null);
-      } catch {
-        // 入口只是方便，抓不到就不顯示
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // 執業主體與審核台的入口依目前身分顯示（MIL-109）。身分載入前不顯示，抓不到也不顯示。側欄頂端的身分切換用同一份資料
+  const identities = useIdentities();
+  const identityKind = identities.list?.current?.kind ?? null;
 
   // 側邊選單的項目、分段與順序由 adminMenuFor 決定：頂部、中間一群「租賃業務」、底部。平台營運者只有審核台（MIL-191、#249）
   const menu = adminMenuFor(identityKind);
@@ -63,7 +47,7 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
   return (
     <ReuiRoot>
       <SidebarProvider>
-        <AdminSidebar menu={menu} selected={selected} unread={unread} />
+        <AdminSidebar menu={menu} selected={selected} unread={unread} identities={identities} />
         <SidebarInset className="min-w-0">
           <header className="flex h-12 shrink-0 items-center gap-2 px-4">
             <SidebarTrigger className="-ml-1" aria-label="收合或展開側欄" />

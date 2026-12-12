@@ -50,7 +50,7 @@ import {
   useSidebar,
 } from '@/components/reui/ui/sidebar';
 import type { AdminMenu, AdminMenuEntry, AdminMenuKey } from '@/lib/nav';
-import { identityOptionLabel, IDENTITY_KIND_LABEL, logout, sameIdentity, useAccountName, useIdentities } from './shell-data';
+import { identityOptionLabel, IDENTITY_KIND_LABEL, logout, sameIdentity, useAccountName, type useIdentities } from './shell-data';
 
 export const BRAND_NAME = '租房雲端管理平台';
 
@@ -71,9 +71,9 @@ const MENU_ICONS: Record<AdminMenuKey, ComponentType<LucideProps>> = {
 };
 
 /** 頂端：目前身分。帳號有兩種以上身分時點開切換（MIL-106），只有一種時只顯示。 */
-function IdentityHeader() {
+function IdentityHeader({ identities }: { identities: ReturnType<typeof useIdentities> }) {
   const { isMobile } = useSidebar();
-  const { list, switching, choose } = useIdentities();
+  const { list, switching, choose } = identities;
   const current = list?.current ?? null;
   const title = current?.label ?? BRAND_NAME;
   const subtitle = current ? `${IDENTITY_KIND_LABEL[current.kind]}・${BRAND_NAME}` : '管理後台';
@@ -201,11 +201,21 @@ function AccountFooter() {
   );
 }
 
-export default function AdminSidebar({ menu, selected, unread }: { menu: AdminMenu; selected: AdminMenuKey | undefined; unread: number }) {
+export default function AdminSidebar({
+  menu,
+  selected,
+  unread,
+  identities,
+}: {
+  menu: AdminMenu;
+  selected: AdminMenuKey | undefined;
+  unread: number;
+  identities: ReturnType<typeof useIdentities>;
+}) {
   return (
     <Sidebar variant="inset" collapsible="icon" aria-label="主選單">
       <SidebarHeader>
-        <IdentityHeader />
+        <IdentityHeader identities={identities} />
       </SidebarHeader>
       <SidebarContent>
         {menu.top.length > 0 && (

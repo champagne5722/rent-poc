@@ -5,6 +5,7 @@
 import { partyLabels, documentNameOf } from './labels';
 import { SIGNING_METHOD_TEXT, type SigningMethodChoice } from './labels/paper-signing-labels';
 import {
+  fieldsStepItems,
   nextStepBlockReason,
   sendBlockReasons,
   wizardStepsFor,
@@ -69,18 +70,24 @@ export function contractWizardSteps(current: number, state: WizardState): AsideS
 }
 
 /**
- * 建約精靈的檢核清單。每個要填的步驟一條，用「下一步」的擋下函式判斷；最後一步另列送簽前檢核裡、各步沒涵蓋的原因（例如執業人員的指派）。
+ * 建約精靈的檢核清單。欄位步驟每個必填欄位一條（fieldsStepItems），其他要填的步驟一條，用「下一步」的擋下函式判斷；最後一步另列送簽前檢核裡、各步沒涵蓋的原因（例如執業人員的指派）。
  * `extra` 是畫面狀態才知道的原因（例如線上簽署要先完成的審查），掛在最後一步。
  */
 export function contractWizardChecks(state: WizardState, extra: readonly string[] = []): AsideCheck[] {
   const contractType = state.contractType ?? DEFAULT_CONTRACT_TYPE;
   const steps = wizardStepsFor(contractType);
   const lastStep = steps.length - 1;
-  const checks: AsideCheck[] = steps.slice(0, lastStep).map((step, index) => {
+  const covered = new Set<string>();
+  const checks: AsideCheck[] = steps.slice(0, lastStep).flatMap((step, index) => {
     const reason = nextStepBlockReason(index, state);
-    return { key: step.key, label: stepTitle(step, state), ok: !reason, ...(reason ? { detail: reason } : {}), target: { step: index } };
+    if (reason) covered.add(reason);
+    // 欄位步驟逐欄列出（#803 步驟卡片的子項目）；其他步驟一步一條
+    const items = fieldsStepItems(index, state);
+    if (items && items.length > 0) {
+      return items.map((item, i) => ({ key: `${step.key}-${i}`, label: item.label, ok: item.ok, target: { step: index } }));
+    }
+    return [{ key: step.key, label: stepTitle(step, state), ok: !reason, ...(reason ? { detail: reason } : {}), target: { step: index } }];
   });
-  const covered = new Set(checks.map((check) => check.detail).filter(Boolean));
   const rest = [...sendBlockReasons(state), ...extra].filter((reason, i, all) => !covered.has(reason) && all.indexOf(reason) === i);
   rest.forEach((reason, i) => {
     checks.push({ key: `send-${i}`, label: steps[lastStep].title, ok: false, detail: reason, target: { step: lastStep } });

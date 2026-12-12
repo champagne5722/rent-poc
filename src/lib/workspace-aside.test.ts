@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LeaseContractFields, SignatureField } from './types';
-import { sendBlockReasons, type WizardState } from './contract-wizard';
+import { fieldsStepItems, sendBlockReasons, type WizardState } from './contract-wizard';
 import { canSelectStep, caseLifecycleSteps, contractDetailFacts, contractSigningAsideSteps, contractWizardChecks, contractWizardFacts, contractWizardSteps, pendingCount } from './workspace-aside';
 
 function fields(patch: Partial<LeaseContractFields> = {}): LeaseContractFields {
@@ -100,5 +100,32 @@ describe('建約精靈的資訊區', () => {
     expect(states(caseLifecycleSteps('lease', 'aborted'))).toEqual(['error', 'todo', 'todo', 'todo', 'todo', 'todo']);
     expect(states(caseLifecycleSteps('management', 'terminated'))).toEqual(['done', 'done', 'done', 'done']);
     expect(caseLifecycleSteps('management', 'active')[2]).toMatchObject({ title: '委託中', state: 'current' });
+  });
+});
+
+// #803：資訊區的步驟卡片，欄位步驟逐欄列出必填欄位
+describe('欄位步驟的逐項檢核（#803）', () => {
+  it('每個必填欄位一項，填了就過；必填集合和「下一步」的缺漏檢查一致', () => {
+    const items = fieldsStepItems(1, state({ fields: fields({ tenantName: '', rent: null as unknown as number }) }))!;
+    expect(items.map((i) => i.label)).toEqual(['出租人姓名', '出租人 Email', '承租人姓名', '承租人 Email', '月租金', '租期起日', '租期迄日']);
+    expect(items.filter((i) => !i.ok).map((i) => i.label)).toEqual(['承租人姓名', '月租金']);
+  });
+
+  it('只在填值後才出現的缺漏（迄日早於起日）接在必填欄位後面', () => {
+    const items = fieldsStepItems(1, state({ fields: fields({ startDate: '2027-09-01', endDate: '2027-08-31' }) }))!;
+    expect(items.at(-1)).toEqual({ label: '租期迄日（不得早於起日）', ok: false });
+  });
+
+  it('不是欄位步驟時是 null', () => {
+    expect(fieldsStepItems(0, state())).toBeNull();
+    expect(fieldsStepItems(2, state())).toBeNull();
+  });
+
+  it('資訊區的檢核：欄位步驟逐欄一條，送簽前不重複列同一個欄位缺漏', () => {
+    const checks = contractWizardChecks(state({ fields: fields({ tenantName: '' }) }));
+    const fieldChecks = checks.filter((c) => c.target.step === 1);
+    expect(fieldChecks).toHaveLength(7);
+    expect(fieldChecks.filter((c) => !c.ok).map((c) => c.label)).toEqual(['承租人姓名']);
+    expect(checks.filter((c) => c.detail?.startsWith('請先完成欄位'))).toHaveLength(0);
   });
 });
