@@ -57,7 +57,6 @@ CREATE POLICY org_isolation ON org.listings
 -- 2. control.published_listings：前台唯一能讀的資料 ------------------------------------
 -- 只有刊登中的刊登在這裡。下架即刪除，前台讀單筆時與不存在的回應相同（ADR-0028）。
 -- 刊登屬於哪個組織不放在這裡，放在 control.published_listing_routes，app_rw 讀不到（詢問的路由用，#761）。
-SET LOCAL ROLE app_owner;
 CREATE TABLE control.published_listings (
   listing_id      text PRIMARY KEY,
   title           text NOT NULL,
@@ -124,7 +123,6 @@ BEGIN
 END
 $$;
 REVOKE ALL ON FUNCTION org.listings_sync_published() FROM PUBLIC;
-RESET ROLE;
 
 -- 修改守門：編號、組織、物件、租賃單位建立後不得改。修改時間由這裡設定。
 CREATE FUNCTION org.listings_guard() RETURNS trigger

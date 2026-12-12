@@ -375,7 +375,8 @@ describe('結構守門：誰參照 org.properties', () => {
     );
     // 目前沒有任何表存放設備、照片或分租單位的資料：設備是 org.properties 的欄位，分租單位是 registry.rental_units 加一列物件列。
     // 下面的表都是用物件的案件、合約與申請，不是物件的內容。新增照片表時，在這裡加一行並寫明閘在哪（觸發器或函式）。
-    expect(rows.map((r) => r.child)).toEqual(['org.cases', 'org.contracts']);
+    // org.listings（#760）是物件的招租廣告，不是物件的內容；閘在 route（物件已核對才能刊登，listingBlocked）。
+    expect(rows.map((r) => r.child)).toEqual(['org.cases', 'org.contracts', 'org.listings']);
   });
 
   it('設備詞彙庫是組織層級的字典，不屬於任何物件：不受閘影響', async () => {
