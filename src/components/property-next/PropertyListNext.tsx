@@ -199,7 +199,7 @@ export default function PropertyListNext({ groups, registrationCount, vocabulary
           ))}
         </ToggleGroup>
         <div className="ml-auto flex items-center gap-1.5">
-          <span className="mr-1 text-xs text-muted-foreground tabular-nums">
+          <span role="status" className="mr-1 text-xs text-muted-foreground tabular-nums">
             {rows.length} / {counts.all}
           </span>
           {/* 沒有條件時篩選按鈕在工具列；有條件後改由下方的標籤列承接，避免同一組條件出現兩次 */}
@@ -262,7 +262,7 @@ export default function PropertyListNext({ groups, registrationCount, vocabulary
           sections.map((section) => (
             <Collapsible key={section.key} open={!collapsed.has(section.key)} onOpenChange={() => toggleSection(section.key)}>
               {display.group !== 'none' && (
-                <CollapsibleTrigger className="group/g flex h-9 w-full items-center gap-2 border-b bg-muted/50 px-6 text-left text-sm hover:bg-muted">
+                <CollapsibleTrigger className="group/g flex min-h-9 w-full items-center gap-2 border-b bg-muted/50 px-6 text-left text-sm hover:bg-muted">
                   <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]/g:rotate-90" aria-hidden />
                   {display.group === 'stage' && <StageIcon stage={section.key as ListedPropertyStage} className="size-3.5" />}
                   <span className="font-medium">{section.label}</span>
@@ -357,7 +357,7 @@ function PropertyRow({
         data-property-row
         onClick={onOpen}
         aria-current={active || undefined}
-        className={`flex h-11 w-full items-center gap-3 border-b px-6 text-left text-sm hover:bg-accent/60 ${active ? 'bg-accent' : ''}`}
+        className={`flex min-h-11 w-full items-center gap-3 border-b px-6 text-left text-sm hover:bg-accent/60 ${active ? 'bg-accent' : ''}`}
       >
         {groupBy !== 'stage' && <StageIcon stage={group.stage as ListedPropertyStage} />}
         <span className="min-w-0 shrink truncate font-medium">{unit.name}</span>
@@ -385,7 +385,7 @@ function PropertyRow({
         <Link
           key={u.id}
           href={`/properties/${u.id}`}
-          className="relative flex h-9 items-center gap-3 border-b pr-6 pl-14 text-sm text-muted-foreground hover:bg-accent/60"
+          className="relative flex min-h-9 items-center gap-3 border-b pr-6 pl-14 text-sm text-muted-foreground hover:bg-accent/60"
         >
           <span aria-hidden className={`absolute top-0 left-8 w-px bg-border ${i === subUnits.length - 1 ? 'h-1/2' : 'h-full'}`} />
           <span aria-hidden className="absolute top-1/2 left-8 h-px w-3 bg-border" />
