@@ -1,27 +1,44 @@
 // 刊登與前台讀的發布快照（#760）。
 import { newUlid } from '../ulid';
+import type { OrgTx } from '../with-tx';
 import type { ControlTableException, OrgTableCase, RlsRegistration } from './types';
+
+async function seedListing(tx: OrgTx, orgId: string): Promise<string> {
+  const unitId = newUlid();
+  const propertyId = newUlid();
+  await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), unitId, '滲透測試刊登地址']);
+  await tx.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, $4, $5)', [
+    propertyId,
+    orgId,
+    unitId,
+    '滲透測試刊登物件',
+    '滲透測試刊登地址',
+  ]);
+  const id = newUlid();
+  await tx.query(
+    `INSERT INTO org.listings (id, org_id, property_id, rental_unit_id, title, rent, deposit, city, district, public_address, property_type, lister_label)
+     VALUES ($1, $2, $3, $4, '滲透測試刊登', 10000, 20000, '臺北市', '大安區', '某路', '套房', '屋主')`,
+    [id, orgId, propertyId, unitId],
+  );
+  return id;
+}
 
 const orgTables: Record<string, OrgTableCase> = {
   // 守門觸發器擋下改編號與組織，所以探測 3 的錯誤是觸發器的訊息。
   'org.listings': {
     blockedUpdateMessage: /不得修改/,
+    seed: seedListing,
+  },
+  // 詢問（#761）：小林填的內容不得改，守門觸發器擋下改組織。
+  'org.listing_inquiries': {
+    blockedUpdateMessage: /不得修改/,
     async seed(tx, orgId) {
-      const unitId = newUlid();
-      const propertyId = newUlid();
-      await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), unitId, '滲透測試刊登地址']);
-      await tx.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, $4, $5)', [
-        propertyId,
-        orgId,
-        unitId,
-        '滲透測試刊登物件',
-        '滲透測試刊登地址',
-      ]);
+      const listingId = await seedListing(tx, orgId);
       const id = newUlid();
       await tx.query(
-        `INSERT INTO org.listings (id, org_id, property_id, rental_unit_id, title, rent, deposit, city, district, public_address, property_type, lister_label)
-         VALUES ($1, $2, $3, $4, '滲透測試刊登', 10000, 20000, '臺北市', '大安區', '某路', '套房', '屋主')`,
-        [id, orgId, propertyId, unitId],
+        `INSERT INTO org.listing_inquiries (id, org_id, listing_id, name, phone, email, notice_version, consented_at)
+         VALUES ($1, $2, $3, '小林', '0912345678', 'lin@example.com', 'v', now())`,
+        [id, orgId, listingId],
       );
       return id;
     },

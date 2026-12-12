@@ -1,0 +1,54 @@
+// 刊登者讀與處理詢問（#761）。全部在刊登者組織的交易內，RLS 隔離。
+import type { OrgTx } from '../pg/with-tx';
+
+export type InquiryStatus = 'new' | 'contacted' | 'drafted' | 'closed';
+
+export interface Inquiry {
+  id: string;
+  listing_id: string;
+  listing_title: string;
+  property_id: string;
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  viewing_note: string | null;
+  message: string | null;
+  status: InquiryStatus;
+  contract_id: string | null;
+  contact_purged_at: string | null;
+  created_at: string;
+}
+
+const SELECT = `SELECT i.id, i.listing_id, l.title AS listing_title, l.property_id, i.name, i.phone, i.email, i.viewing_note, i.message,
+  i.status, i.contract_id, i.contact_purged_at, i.created_at
+  FROM org.listing_inquiries i JOIN org.listings l ON l.org_id = i.org_id AND l.id = i.listing_id`;
+
+type Row = Omit<Inquiry, 'created_at' | 'contact_purged_at'> & { created_at: Date | string; contact_purged_at: Date | string | null };
+
+const toInquiry = (r: Row): Inquiry => ({
+  ...r,
+  created_at: new Date(r.created_at).toISOString(),
+  contact_purged_at: r.contact_purged_at === null ? null : new Date(r.contact_purged_at).toISOString(),
+});
+
+export async function listInquiries(tx: OrgTx): Promise<Inquiry[]> {
+  const { rows } = await tx.query<Row>(`${SELECT} ORDER BY i.created_at DESC, i.id DESC LIMIT 500`);
+  return rows.map(toInquiry);
+}
+
+export async function getInquiry(tx: OrgTx, id: string): Promise<Inquiry | null> {
+  const { rows } = await tx.query<Row>(`${SELECT} WHERE i.id = $1`, [id]);
+  return rows[0] ? toInquiry(rows[0]) : null;
+}
+
+/** 刊登者手動改的狀態只有已聯絡與已結束。已擬約由擬約時寫入（#762）。 */
+export const MANUAL_STATUSES = ['contacted', 'closed'] as const;
+export type ManualStatus = (typeof MANUAL_STATUSES)[number];
+
+export function isManualStatus(value: unknown): value is ManualStatus {
+  return (MANUAL_STATUSES as readonly unknown[]).includes(value);
+}
+
+export async function setInquiryStatus(tx: OrgTx, id: string, status: ManualStatus): Promise<void> {
+  await tx.query(`UPDATE org.listing_inquiries SET status = $2 WHERE id = $1 AND status <> 'drafted'`, [id, status]);
+}
