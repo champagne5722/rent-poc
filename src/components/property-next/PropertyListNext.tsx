@@ -297,7 +297,7 @@ export default function PropertyListNext({ groups, registrationCount, vocabulary
             const target = e.target as HTMLElement | null;
             if (target?.closest?.('[data-property-row], .ant-modal-root, .ant-popover, .ant-dropdown, .ant-message')) e.preventDefault();
           }}
-          className="w-full gap-0 p-0 shadow-2xl data-[side=right]:w-[min(720px,100vw)] data-[side=right]:sm:max-w-[min(720px,100vw)]"
+          className="w-full gap-0 p-0 shadow-2xl data-[side=right]:w-[min(640px,100vw)] data-[side=right]:sm:max-w-[min(640px,100vw)]"
         >
           {selectedGroup && (
             <>

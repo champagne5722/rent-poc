@@ -41,7 +41,8 @@ test('新版物件列表：列表、側邊詳情、篩選標籤與顯示面板',
   await shot(page, '2-peek');
 
   // 點另一列直接換內容
-  await page.locator('[data-property-row]').filter({ hasText: second }).click();
+  // 面板蓋住列的右半邊，點列的左側（名稱）
+  await page.locator('[data-property-row]').filter({ hasText: second }).click({ position: { x: 60, y: 20 } });
   await expect(peek.getByRole('heading', { name: second })).toBeVisible();
   await peek.getByRole('button', { name: '關閉' }).click();
   await expect(peek).toHaveCount(0);
