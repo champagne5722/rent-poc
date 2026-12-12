@@ -47,11 +47,12 @@
 
 ## 研究檔
 
-三份研究檔在分支上，不在 `dev`。用 `git show` 讀。
+在 `dev` 的研究檔直接讀。標了分支的還在分支上，用 `git show` 讀。
 
 | 內容 | 分支與路徑 |
 | --- | --- |
-| Ant Design 頁面佈局規則（判斷表、可程式檢查項） | `origin/research/antd-spec-layout-rules`：`docs/research/antd-spec-layout-rules.md` |
+| Ant Design 頁面佈局規則（42 頁讀取結果、判斷表、可程式檢查項） | `docs/research/antd-spec-layout-rules.md` |
+| 引導式建立的 UX 模式（工作區加資訊區的依據） | `docs/research/guided-creation-ux-2026-12-12.md` |
 | 側邊選單分群的參考做法 | `origin/research/sidebar-grouping`：`docs/research/sidebar-grouping-references.md` |
 | 後台每一頁的佈局現況盤點 | `origin/research/backoffice-layout-inventory`：`docs/research/backoffice-layout-inventory.md` |
 
@@ -65,3 +66,4 @@
 - 精靈每步至多 5 張卡片，與詳情頁同一個數字。
 - 詳情頁的主要動作放在「下一步」。
 - 一級頁面的頂部列不重複區域名稱。
+- 資訊區寬 280 到 320px，視窗小於 1024px 時收到工作區上方。依據是 Linear 與 Shopify 詳情頁的右側欄寬度。

@@ -101,6 +101,7 @@ const eslintConfig = defineConfig([
       "rent/ui-form-no-columns": "error",
       "rent/ui-table-action-link": "error",
       "rent/ui-empty-action-default": "error",
+      "rent/ui-one-primary": "error",
     },
   },
   // 頁面結構規則的基準（#279）：既有頁面還沒改完的違反。allow 是該檔容許的筆數。
@@ -171,6 +172,21 @@ const eslintConfig = defineConfig([
     files: ["src/components/repairs/RepairList.tsx"],
     rules: { "rent/ui-table-action-link": ["error", { allow: 1 }] },
   },
+  // K3（#783 起由規則檢查）：既有檔案同檔有兩顆以上主要按鈕。多數是條件互斥（同一時間只顯示一顆）或分在不同步驟，
+  // 要逐頁確認後改成一顆。預計移除：合約精靈 #785、合約詳情 #786，其他尚未開票（母票 #197）。
+  { files: ["src/components/ContractDetail.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
+  { files: ["src/components/ContractWizard.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 2 }] } },
+  { files: ["src/components/DeskItemPanel.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
+  { files: ["src/components/InquiryDetail.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
+  { files: ["src/components/OnboardingForm.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
+  { files: ["src/components/PractitionerPanel.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 2 }] } },
+  { files: ["src/components/mandate-requests/DraftContractEntry.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
+  { files: ["src/components/mandate-requests/RequestNewPage.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
+  { files: ["src/components/ownership/RekeyReview.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 2 }] } },
+  { files: ["src/components/proxy-requests/ProxyRequestDetail.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 3 }] } },
+  { files: ["src/components/proxy-requests/ProxyRequestNewPage.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
+  { files: ["src/components/repairs/RepairCompleteModal.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 2 }] } },
+  { files: ["src/components/repairs/RepairCreateForm.tsx"], rules: { "rent/ui-one-primary": ["error", { allow: 1 }] } },
   // 型別感知的規則（MIL-80，ADR-0012 決議 14）：漏寫 await 時 tsc 不一定報錯，這兩條補上。
   // 需要 projectService，所以只套用在 src 的 TypeScript 檔案。
   {

@@ -41,4 +41,10 @@ describe('rent/ui-card-needs-title（K8）', () => {
     expect(fewer).toHaveLength(1);
     expect(fewer[0].message).toContain('allow 改成 2');
   });
+
+  it('ReUI 的 Card 用子元素 CardTitle 當標題', () => {
+    const imp = `import { Card, CardHeader, CardTitle } from '@/components/reui/ui/card';\n`;
+    expect(lint(`${imp}const a = <><Card><CardHeader><CardTitle>甲</CardTitle></CardHeader></Card><Card><CardHeader><CardTitle>乙</CardTitle></CardHeader></Card></>;`)).toEqual([]);
+    expect(lint(`${imp}const a = <><Card><CardHeader><CardTitle>甲</CardTitle></CardHeader></Card><Card>沒有標題</Card></>;`)).toHaveLength(1);
+  });
 });

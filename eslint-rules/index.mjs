@@ -12,6 +12,7 @@ import uiListCreateInHeader from './ui-list-create-in-header.mjs';
 import uiNoCollapse from './ui-no-collapse.mjs';
 import uiNoHardcodedStyle from './ui-no-hardcoded-style.mjs';
 import uiNoNestedCard from './ui-no-nested-card.mjs';
+import uiOnePrimary from './ui-one-primary.mjs';
 import uiTableActionLink from './ui-table-action-link.mjs';
 
 export const rentPlugin = {
@@ -29,6 +30,7 @@ export const rentPlugin = {
     'ui-form-no-columns': uiFormNoColumns,
     'ui-table-action-link': uiTableActionLink,
     'ui-empty-action-default': uiEmptyActionDefault,
+    'ui-one-primary': uiOnePrimary,
   },
 };
 

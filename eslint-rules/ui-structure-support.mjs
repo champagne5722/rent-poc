@@ -83,7 +83,48 @@ export function propName(prop) {
   return prop.key.type === 'Identifier' ? prop.key.name : prop.key.value;
 }
 
-/** 節點是不是 type="primary" 的 Button。 */
-export function isPrimaryButton(node) {
-  return node.type === 'JSXElement' && jsxName(node) === 'Button' && jsxStringAttr(node.openingElement, 'type') === 'primary';
+/** 新框架（ReUI，shadcn 系）的元件路徑前綴。 */
+export const REUI_SOURCE_PREFIX = '@/components/reui/';
+
+/**
+ * 檔案從 ReUI 匯入的元件：本地名稱對應原名（import { Button as B } 得到 B → Button）。
+ * @param {import('estree').Program} program
+ * @returns {Map<string, string>}
+ */
+export function reuiImports(program) {
+  const names = new Map();
+  for (const stmt of program.body) {
+    if (stmt.type !== 'ImportDeclaration' || typeof stmt.source.value !== 'string') continue;
+    if (!stmt.source.value.startsWith(REUI_SOURCE_PREFIX)) continue;
+    for (const spec of stmt.specifiers) {
+      if (spec.type === 'ImportSpecifier') names.set(spec.local.name, spec.imported.name ?? spec.imported.value);
+    }
+  }
+  return names;
+}
+
+/** 檔案有沒有用新框架（從 ReUI 匯入任何東西）。 */
+export function usesReui(program) {
+  return reuiImports(program).size > 0;
+}
+
+/**
+ * 節點是不是主要按鈕。
+ * - antd：type="primary" 的 Button。
+ * - ReUI：從 ReUI 匯入的 Button，沒寫 variant 或 variant="default"（shadcn 的預設樣式就是主要按鈕）。有 {...props} 展開時看不出樣式，不算。
+ * @param {import('estree').Node} node
+ * @param {Map<string, string>} [reui] reuiImports 的結果。沒傳時只認 antd 的寫法。
+ */
+export function isPrimaryButton(node, reui) {
+  if (node.type !== 'JSXElement') return false;
+  const name = jsxName(node);
+  if (!name) return false;
+  if (reui?.get(name) === 'Button') {
+    const opening = node.openingElement;
+    if (hasSpread(opening)) return false;
+    const variantAttr = jsxAttr(opening, 'variant');
+    if (!variantAttr) return true;
+    return jsxStringAttr(opening, 'variant') === 'default';
+  }
+  return name === 'Button' && jsxStringAttr(node.openingElement, 'type') === 'primary';
 }

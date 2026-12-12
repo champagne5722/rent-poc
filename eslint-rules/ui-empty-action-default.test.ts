@@ -45,4 +45,11 @@ describe('rent/ui-empty-action-default（K33）', () => {
     expect(fewer).toHaveLength(1);
     expect(fewer[0].message).toContain('allow 改成 2');
   });
+
+  it('ReUI 的主要按鈕（沒寫 variant）放在空狀態也回報', () => {
+    const code = `import { Button } from '@/components/reui/ui/button';\nconst a = <EmptyState action={<Button>建立</Button>} />;`;
+    expect(lint(code)).toHaveLength(1);
+    const ok = `import { Button } from '@/components/reui/ui/button';\nconst a = <EmptyState action={<Button variant="outline">前往物件</Button>} />;`;
+    expect(lint(ok)).toEqual([]);
+  });
 });

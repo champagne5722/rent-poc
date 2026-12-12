@@ -33,4 +33,9 @@ describe('rent/ui-no-collapse（K9）', () => {
     expect(fewer).toHaveLength(1);
     expect(fewer[0].message).toContain('allow 改成 2');
   });
+
+  it('從 ReUI 匯入的 Accordion 回報，Collapsible 不報', () => {
+    expect(lint(`import { Accordion } from '@/components/reui/ui/accordion';\nconst a = <Accordion />;`)).toHaveLength(1);
+    expect(lint(`import { Collapsible } from '@/components/reui/ui/collapsible';\nconst a = <Collapsible />;`)).toEqual([]);
+  });
 });
