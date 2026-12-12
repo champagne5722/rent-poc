@@ -24,6 +24,7 @@ import type {
   RentalUnitType,
   SiblingUnit,
 } from '@/lib/types';
+import { syncListingsWithProperty } from '@/lib/listings/repository';
 import { claimAnchorKey } from './collision';
 import { hasActiveLeaseForProperty, hasCasesForProperty } from './contract-links';
 import type { PropertyInput } from './input';
@@ -621,6 +622,8 @@ export async function updateProperty(tx: OrgTx, id: string, input: PropertyInput
   const changed = changedFields(before, after);
   if (changed.length > 0) {
     await appendAudit(tx, { action: 'property.update', object: { type: 'property', id }, payload: { changed } });
+    // 刊登的公開欄位跟著物件更新，同一個交易（條例第 13 條第 1 項：廣告內容必須與事實相符）
+    await syncListingsWithProperty(tx, after);
   }
   return after;
 }
