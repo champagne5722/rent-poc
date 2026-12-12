@@ -32,6 +32,7 @@ import { paymentAccountsRls } from './rls-cases/payment-accounts';
 import { practiceEntitiesRls } from './rls-cases/practice-entities';
 import { practitionersRls } from './rls-cases/practitioners';
 import { propertiesRls } from './rls-cases/properties';
+import { listingsRls } from './rls-cases/listings';
 import { proxyRequestsRls } from './rls-cases/proxy-requests';
 import { receiptsRls } from './rls-cases/receipts';
 import { registryCoreRls } from './rls-cases/registry-core';
@@ -108,6 +109,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   practiceEntitiesRls,
   practitionersRls,
   propertiesRls,
+  listingsRls,
   proxyRequestsRls,
   receiptsRls,
   registryCoreRls,

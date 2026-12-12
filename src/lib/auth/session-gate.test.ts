@@ -69,3 +69,12 @@ describe('decideSessionGate（proxy 的樂觀檢查：只看 cookie 在不在）
     },
   );
 });
+
+describe('租屋前台（#570 定案）免登入', () => {
+  it.each(['/rent', '/rent/', '/rent/listings/01M9MHFEV9T5H287W5T6ZETSRM', '/api/rent/listings', '/api/rent/listings/x/inquiries'])('%s 放行', (pathname) => {
+    expect(isSessionExemptPath(pathname)).toBe(true);
+  });
+  it.each(['/rentals', '/api/rentals', '/api/listings', '/api/inquiries', '/rentx'])('%s 不放行', (pathname) => {
+    expect(isSessionExemptPath(pathname)).toBe(false);
+  });
+});
