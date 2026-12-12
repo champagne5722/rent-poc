@@ -30,7 +30,7 @@ export function FrontFooter() {
       <div className="mx-auto max-w-6xl px-5 py-8 text-sm text-muted-foreground lg:px-10">
         <p className="font-heading text-base text-foreground">{FRONT_BRAND}</p>
         <p className="mt-1 max-w-prose">
-          每一間租屋都由屋主或代管業者本人刊登。平台轉交你的詢問，不替你約時間、不帶看、不收定金。
+          每一間租屋都由屋主本人刊登。平台轉交你的詢問，不替你約時間、不帶看、不收定金。
         </p>
       </div>
     </footer>

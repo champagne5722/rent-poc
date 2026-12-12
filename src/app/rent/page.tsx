@@ -26,7 +26,7 @@ export default async function RentHomePage() {
           <h1 id="hero-h" className="font-heading text-3xl leading-tight text-foreground sm:text-5xl">
             找一間租屋，直接問刊登者。
           </h1>
-          <p className="mt-4 text-lg text-muted-foreground">每一間租屋都由屋主或代管業者本人刊登。詢問前不用註冊，填好聯絡資料就能送出。</p>
+          <p className="mt-4 text-lg text-muted-foreground">每一間租屋都由屋主本人刊登。詢問前不用註冊，填好聯絡資料就能送出。</p>
           <form action="/rent/search" method="get" role="search" aria-label="找租屋" className="mt-8 space-y-4">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-3 text-lg">
               <span>我想在</span>
