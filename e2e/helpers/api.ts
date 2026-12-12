@@ -75,7 +75,11 @@ async function okJson<T>(response: Awaited<ReturnType<Page['request']['get']>>, 
  * `page` 是物件所屬組織的成員。`submitOnly` 為 true 時只送出謄本，物件停在待核對（測核對畫面用）。
  */
 export async function verifyPropertyViaApi(page: Page, browser: Browser, property: SeededProperty, options: { submitOnly?: boolean } = {}): Promise<void> {
-  const consent = await page.request.post(`/api/properties/${property.id}/ownership/consent`, { data: { decision: 'agree' } });
+  // 同意時要帶讀到的告知版本，不是現行版會被拒絕（MIL-262）
+  const ownership = await okJson<{ data: { consent: { version: number } } }>(await page.request.get(`/api/properties/${property.id}/ownership`), '讀取個資告知');
+  const consent = await page.request.post(`/api/properties/${property.id}/ownership/consent`, {
+    data: { decision: 'agree', version: ownership.data.consent.version },
+  });
   if (!consent.ok()) throw new Error(`同意個資告知失敗：${consent.status()} ${await consent.text()}`);
   const upload = await page.request.post(`/api/properties/${property.id}/ownership`, {
     multipart: { claimed_owner: '王大明', acquired_at: '2026-01-15', file: TRANSCRIPT },
@@ -94,7 +98,18 @@ export async function verifyPropertyViaApi(page: Page, browser: Browser, propert
   if (!item) throw new Error(`審核台找不到建號 ${property.buildingNo} 的出租權源項目`);
   const decision = await okJson<{ data: { outcome: string } }>(
     await operator.request.post(`/api/desk/ownership/${item.id}/decision`, {
-      data: { key_match: true, holder_match: true, holder_masked: '王○明', reason: 'E2E 資料準備，文件相符' },
+      data: {
+        key_match: true,
+        holder_match: true,
+        holder_masked: '王○明',
+        reason: 'E2E 資料準備，文件相符',
+        // 兩項都相符時必須填謄本的所有權部（MIL-223）：單獨所有，申請人一列
+        roster: {
+          printed_on: '2026-11-20',
+          ownership_type: 'sole',
+          rows: [{ registration_seq: '0001', holder_masked: '王○明', share_num: null, share_den: null, is_applicant: true }],
+        },
+      },
     }),
     '營運者判定',
   );

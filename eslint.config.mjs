@@ -47,6 +47,10 @@ export const uiStructureExempt = [
   "src/components/DemoOtpList.tsx",
   // 骨架畫面：只模仿版型的外形，沒有標題與按鈕，本來就違反內容規則。
   "**/*Skeleton.tsx",
+  // ReUI 的元件原始碼（#778）：第三方元件，不是頁面。
+  "src/components/reui/ui/**",
+  "src/components/reui/filters/**",
+  "src/components/reui/cascader/**",
   // 測試檔：用假資料拼出各種寫法。
   "**/*.test.tsx",
 ];
@@ -64,6 +68,11 @@ const eslintConfig = defineConfig([
     // 不屬於本專案的程式碼：agent skills 與 pdf.js worker
     ".claude/**",
     "public/pdf.worker.min.mjs",
+    // ReUI 的元件原始碼（#778）：從 ReUI registry 原樣取得，比照第三方套件不改寫，升級時整批替換。
+    // 用到它們的頁面（例如 src/components/property-next）照常檢查。
+    "src/components/reui/ui/**",
+    "src/components/reui/filters/**",
+    "src/components/reui/cascader/**",
   ]),
   // inline style（style 屬性）一律禁止（MIL-174、ADR-0090、MIL-185）。範圍內的違規是 0，任何新增都是錯誤。
   // 例外只有承租人端與 demo 頁（上面的 inlineStyleExempt）。
