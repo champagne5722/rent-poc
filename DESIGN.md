@@ -29,6 +29,10 @@ colors:
   semantic-info-border: "#e7e5e4"
 
 typography:
+  record-title:
+    fontSize: 24px
+    fontWeight: 600
+    lineHeight: 1.35
   page-title:
     fontSize: 20px
     fontWeight: 600
@@ -207,10 +211,11 @@ components:
 
 ## Typography
 
-字階有四級。每級有字級、字重、行高，定義在 front matter 的 `typography`。
+字階有五級。每級有字級、字重、行高，定義在 front matter 的 `typography`。
 
 | 級別 | token 名稱 | 字級／字重／行高 | 用在哪裡 | 頁面怎麼用 |
 |---|---|---|---|---|
+| 詳情標題 | `record-title` | 24px／600／1.35 | 詳情與建立頁的標題，Linear 議題頁的值（#877） | 只由 `WorkspaceFrame` 使用，class `type-record-title` |
 | 頁面標題 | `page-title` | 20px／600／1.4 | 每頁一個標題 | `Typography.Title level={4}` 或 class `type-page-title` |
 | 區段標題 | `section-title` | 16px／600／1.5 | Card 標題、頁面內的區段 | `Typography.Title level={5}` 或 class `type-section-title` |
 | 內文 | `body` | 14px／400／1.5 | 表格、表單、一般文字 | 不寫，預設就是 |
@@ -219,7 +224,7 @@ components:
 規則：
 
 - 頁面程式碼只用上表的「頁面怎麼用」。不手寫 `font-size`、`font-weight`、`line-height`，也不寫 inline style。
-- 四級以外的字級一律不用。Typography.Title 的 level 1 到 3 不在後台使用。
+- 五級以外的字級一律不用。Typography.Title 的 level 1 到 3 不在後台使用。
 - antd 的標題字重只有一個 token（`fontWeightStrong`），取 `page-title` 的字重。改區段標題的字重時，要同時確認 antd 元件的標題是否受影響。
 - 字體是 `body.fontFamily`，與 antd 預設字體堆疊相同。中文為主的介面，不引入自訂字體。
 - 全站數字等寬（`font-variant-numeric: tabular-nums`）。數字對齊的欄位（金額、日期）在 Table 內靠右對齊。

@@ -90,10 +90,10 @@ export default function OnboardingForm() {
           type="success"
           showIcon
           title="已送出登錄"
-          description="平台營運者核對業別後才會開通。核對結果會顯示在工作台。"
+          description="平台營運者核對業別後才會開通。核對結果會顯示在我的待辦。"
         />
         <Button type="primary" block onClick={() => window.location.assign(redirectTo)}>
-          進入工作台
+          進入我的待辦
         </Button>
       </Flex>
     );

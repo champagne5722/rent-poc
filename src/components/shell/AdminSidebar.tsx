@@ -1,30 +1,34 @@
 'use client';
 
-// 後台的側欄（Linear 式外框）。結構照 shadcn 的 sidebar-07 與 sidebar-08 block：
-// 頂端是身分切換（block 的 team-switcher），中間是選單群組（nav-main），底部是帳號選單（nav-user），variant="inset" 讓工作區浮在側欄上。
-// 選單的項目、分段與順序仍由 src/lib/nav.ts 的 adminMenuFor 決定（#249），這裡只負責畫。
+// 後台的側欄（#877，對齊 Linear 的側欄）。由 shadcn 的 Sidebar 元件組成，variant="inset" 讓工作區浮在側欄上。
+// 頂端是一行組織名稱，點開切換身分與登出；底部沒有另一個帳號區。項目高 28px（docs/ui/linear-parity.md 的量測值），字級是 DESIGN.md 的 body。
+// 「設定」收成一列，點開才看到項目；目前就在設定的頁面時是展開的。
+// 選單的項目、分段與順序由 src/lib/nav.ts 的 adminMenuFor 決定，這裡只負責畫。
 
 import Link from 'next/link';
-import type { ComponentType } from 'react';
+import { useState, type ComponentType } from 'react';
 import {
   Bell,
   BriefcaseBusiness,
-  ChevronsUpDown,
+  Check,
+  ChevronDown,
+  ChevronRight,
   ClipboardCheck,
   FileText,
   House,
   IdCard,
   Inbox,
   Landmark,
-  LayoutDashboard,
   LayoutGrid,
+  ListTodo,
   LogOut,
   MessagesSquare,
+  Settings,
   ShieldCheck,
   Users,
   type LucideProps,
 } from 'lucide-react';
-import { Avatar, AvatarFallback } from '@/components/reui/ui/avatar';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/reui/ui/collapsible';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,15 +51,15 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
-  useSidebar,
 } from '@/components/reui/ui/sidebar';
 import type { AdminMenu, AdminMenuEntry, AdminMenuKey } from '@/lib/nav';
-import { identityOptionLabel, IDENTITY_KIND_LABEL, logout, sameIdentity, useAccountName, type useIdentities } from './shell-data';
+import { NAV_GROUP_LABEL } from '@/lib/nav/labels';
+import { identityOptionLabel, logout, sameIdentity, useAccountName, type useIdentities } from './shell-data';
 
 export const BRAND_NAME = '租房雲端管理平台';
 
 const MENU_ICONS: Record<AdminMenuKey, ComponentType<LucideProps>> = {
-  workbench: LayoutDashboard,
+  workbench: ListTodo,
   properties: House,
   inquiries: MessagesSquare,
   cases: BriefcaseBusiness,
@@ -70,65 +74,50 @@ const MENU_ICONS: Record<AdminMenuKey, ComponentType<LucideProps>> = {
   members: Users,
 };
 
-/** 頂端：目前身分。帳號有兩種以上身分時點開切換（MIL-106），只有一種時只顯示。 */
-function IdentityHeader({ identities }: { identities: ReturnType<typeof useIdentities> }) {
-  const { isMobile } = useSidebar();
+/** 一行組織名稱。點開是切換身分（有兩種以上身分時，MIL-106）、登入者與登出。 */
+function OrganizationMenu({ identities }: { identities: ReturnType<typeof useIdentities> }) {
   const { list, switching, choose } = identities;
-  const current = list?.current ?? null;
-  const title = current?.label ?? BRAND_NAME;
-  const subtitle = current ? `${IDENTITY_KIND_LABEL[current.kind]}・${BRAND_NAME}` : '管理後台';
-  const mark = (
-    <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-semibold text-sidebar-primary-foreground">
-      {title.slice(0, 1)}
-    </div>
-  );
-  const label = (
-    <div className="grid flex-1 text-left text-sm leading-tight">
-      <span className="truncate font-medium">{title}</span>
-      <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
-    </div>
-  );
-  const switchable = Boolean(list && list.options.length > 1);
-
+  const { displayName } = useAccountName();
+  const title = list?.current?.label ?? BRAND_NAME;
+  const switchable = list !== null && list.options.length > 1;
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        {switchable && list ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <SidebarMenuButton
-                size="lg"
-                disabled={switching}
-                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-              >
-                {mark}
-                {label}
-                <ChevronsUpDown className="ml-auto" aria-hidden />
-              </SidebarMenuButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="min-w-56" align="start" side={isMobile ? 'bottom' : 'right'} sideOffset={4}>
-              <DropdownMenuLabel className="text-xs text-muted-foreground">切換身分</DropdownMenuLabel>
-              <DropdownMenuGroup>
-                {list.options.map((item) => (
-                  <DropdownMenuItem
-                    key={`${item.kind}-${item.orgId ?? ''}`}
-                    disabled={sameIdentity(item, list.current)}
-                    onSelect={() => void choose(item)}
-                  >
-                    {identityOptionLabel(item)}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : (
-          <SidebarMenuButton size="lg" asChild>
-            <div>
-              {mark}
-              {label}
-            </div>
-          </SidebarMenuButton>
-        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton disabled={switching} aria-label={`${title}：切換身分與登出`} className="data-[state=open]:bg-sidebar-accent">
+              <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground group-data-[collapsible=icon]:size-4">
+                {title.slice(0, 1)}
+              </span>
+              <span className="truncate font-medium">{title}</span>
+              <ChevronDown className="text-muted-foreground" aria-hidden />
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="min-w-56" align="start" side="bottom" sideOffset={4}>
+            {switchable && (
+              <>
+                <DropdownMenuLabel className="text-xs text-muted-foreground">切換身分</DropdownMenuLabel>
+                <DropdownMenuGroup>
+                  {list.options.map((item) => {
+                    const current = sameIdentity(item, list.current);
+                    return (
+                      <DropdownMenuItem key={`${item.kind}-${item.orgId ?? ''}`} disabled={current} onSelect={() => void choose(item)}>
+                        {identityOptionLabel(item)}
+                        {current && <Check className="ml-auto" aria-label="目前的身分" />}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            {displayName && <DropdownMenuLabel className="text-xs text-muted-foreground">{displayName}</DropdownMenuLabel>}
+            <DropdownMenuItem onSelect={() => void logout()}>
+              <LogOut aria-hidden />
+              登出
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </SidebarMenuItem>
     </SidebarMenu>
   );
@@ -142,7 +131,7 @@ function MenuItems({ items, selected, unread }: { items: readonly AdminMenuEntry
         const badge = item.key === 'notifications' ? unread : 0;
         return (
           <SidebarMenuItem key={item.key}>
-            <SidebarMenuButton asChild isActive={item.key === selected} tooltip={item.label}>
+            <SidebarMenuButton asChild size="sm" isActive={item.key === selected} tooltip={item.label} className="text-sm">
               <Link href={item.href} aria-current={item.key === selected ? 'page' : undefined}>
                 <Icon aria-hidden />
                 <span>{item.label}</span>
@@ -156,48 +145,26 @@ function MenuItems({ items, selected, unread }: { items: readonly AdminMenuEntry
   );
 }
 
-/** 底部：登入者與登出。 */
-function AccountFooter() {
-  const { isMobile } = useSidebar();
-  const { displayName, orgName } = useAccountName();
-  const name = displayName ?? '帳號';
+function SettingsMenu({ items, selected }: { items: readonly AdminMenuEntry[]; selected: AdminMenuKey | undefined }) {
+  const inSettings = items.some((item) => item.key === selected);
+  const [toggled, setToggled] = useState<boolean | null>(null);
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <SidebarMenuButton
-              size="lg"
-              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-            >
-              <Avatar className="size-8 rounded-lg">
-                <AvatarFallback className="rounded-lg">{name.slice(0, 1)}</AvatarFallback>
-              </Avatar>
-              <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium">{name}</span>
-                {orgName && <span className="truncate text-xs text-muted-foreground">{orgName}</span>}
-              </div>
-              <ChevronsUpDown className="ml-auto" aria-hidden />
+    <Collapsible open={toggled ?? inSettings} onOpenChange={setToggled}>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <CollapsibleTrigger asChild>
+            <SidebarMenuButton size="sm" tooltip={NAV_GROUP_LABEL.settings} className="group/settings text-sm">
+              <Settings aria-hidden />
+              <span>{NAV_GROUP_LABEL.settings}</span>
+              <ChevronRight className="ml-auto transition-transform group-data-[state=open]/settings:rotate-90" aria-hidden />
             </SidebarMenuButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="min-w-56" side={isMobile ? 'bottom' : 'right'} align="end" sideOffset={4}>
-            <DropdownMenuLabel className="font-normal">
-              <div className="grid text-left text-sm leading-tight">
-                <span className="truncate font-medium">{name}</span>
-                {orgName && <span className="truncate text-xs text-muted-foreground">{orgName}</span>}
-              </div>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem onSelect={() => void logout()}>
-                <LogOut aria-hidden />
-                登出
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
-    </SidebarMenu>
+          </CollapsibleTrigger>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      <CollapsibleContent>
+        <MenuItems items={items} selected={selected} unread={0} />
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -215,36 +182,30 @@ export default function AdminSidebar({
   return (
     <Sidebar variant="inset" collapsible="icon" aria-label="主選單">
       <SidebarHeader>
-        <IdentityHeader identities={identities} />
+        <OrganizationMenu identities={identities} />
       </SidebarHeader>
       <SidebarContent>
         {menu.top.length > 0 && (
-          <SidebarGroup>
+          <SidebarGroup className="py-0">
             <SidebarGroupContent>
               <MenuItems items={menu.top} selected={selected} unread={unread} />
             </SidebarGroupContent>
           </SidebarGroup>
         )}
         {menu.groups.map((group) => (
-          <SidebarGroup key={group.title}>
+          <SidebarGroup key={group.title} className="pb-0">
             <SidebarGroupLabel>{group.title}</SidebarGroupLabel>
             <SidebarGroupContent>
               <MenuItems items={group.items} selected={selected} unread={unread} />
             </SidebarGroupContent>
           </SidebarGroup>
         ))}
-        {/* 底部一段沒有標題，貼在側欄下方（#249） */}
-        {menu.bottom.length > 0 && (
-          <SidebarGroup className="mt-auto" aria-label="設定">
-            <SidebarGroupContent>
-              <MenuItems items={menu.bottom} selected={selected} unread={unread} />
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
       </SidebarContent>
-      <SidebarFooter>
-        <AccountFooter />
-      </SidebarFooter>
+      {menu.bottom.length > 0 && (
+        <SidebarFooter aria-label={NAV_GROUP_LABEL.settings}>
+          <SettingsMenu items={menu.bottom} selected={selected} />
+        </SidebarFooter>
+      )}
       <SidebarRail />
     </Sidebar>
   );

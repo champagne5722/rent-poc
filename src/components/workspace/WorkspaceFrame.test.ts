@@ -5,10 +5,11 @@ import { describe, expect, it } from 'vitest';
 import type { WorkspaceAsideData } from '@/lib/workspace-aside';
 import WorkspaceFrame, { type WorkspaceFrameProps } from './WorkspaceFrame';
 
-// 工作區加資訊區（#784）的標記。E2E 暫停期間（docs/agents/implementing.md），畫面的驗證改用 react-dom/server 輸出標記檢查。
-// 焦點移動（K40）要真的點擊才看得到，這裡只檢查工作區是可聚焦的區域。
+// 詳情與建立的共用版型（#877，對齊 Linear 的議題頁）的標記。E2E 暫停期間（docs/agents/implementing.md），畫面的驗證用 react-dom/server 輸出標記檢查。
+// 捲動、置中與欄寬要看渲染結果，由 e2e/flows/usability.e2e.ts 的 frame: 項目量。
 
 const aside: WorkspaceAsideData = {
+  stepsTitle: '送簽前要完成',
   steps: [
     { key: 'basic', title: '基本資料', state: 'done' },
     { key: 'terms', title: '條款', state: 'error' },
@@ -31,87 +32,90 @@ function render(props: Partial<Omit<WorkspaceFrameProps, 'children'>> = {}) {
     createElement(
       WorkspaceFrame,
       // children 由第三個參數傳入；型別要求 children 必填，這裡先斷言
-      { title: '新增合約', aside, onSelectStep: () => undefined, next: createElement('button', { type: 'button' }, '下一步'), ...props } as WorkspaceFrameProps,
+      {
+        title: '住宅租賃契約書',
+        parent: { label: '合約', href: '/contracts' },
+        aside,
+        onSelectStep: () => undefined,
+        actions: createElement('button', { type: 'button' }, '下一步'),
+        ...props,
+      } as WorkspaceFrameProps,
       createElement('p', null, '工作區內容'),
     ),
   );
 }
+
+const asideOf = (html: string) => html.slice(html.indexOf('aria-label="屬性"'));
 
 describe('WorkspaceFrame', () => {
   it('不另外產生 main 地標，AppShell 已經有一個', () => {
     expect(render()).not.toContain('<main');
   });
 
-  it('資訊區的順序固定是步驟（含檢核）、摘要（K34）', () => {
+  it('頁首只有一列：麵包屑連回列表，最後一段是這一筆的名稱；標題在內文，不在頁首', () => {
     const html = render();
-    const aside = html.slice(html.indexOf('aria-label="進度與摘要"'));
-    const order = ['>步驟<', '還差 4 項', '>摘要<'].map((label) => aside.indexOf(label));
+    expect(html.match(/<header/g)).toHaveLength(1);
+    const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+    expect(header).toMatch(/<a[^>]*href="\/contracts"[^>]*>合約</);
+    expect(header).toMatch(/aria-current="page"[^>]*>住宅租賃契約書</);
+    expect(header).not.toContain('<h1');
+    expect(html.match(/<h1/g)).toHaveLength(1);
+  });
+
+  it('沒有底部按鈕列；主要動作在屬性欄之前', () => {
+    const html = render();
+    expect(html).not.toContain('<footer');
+    expect(html.indexOf('下一步')).toBeLessThan(html.indexOf('aria-label="屬性"'));
+  });
+
+  it('標題下寫屬於誰與進度 n/m；清單在內容之前，第一屏就看得到', () => {
+    const html = render({ context: '屬於 租賃案件・大安套房' });
+    const order = ['<h1', '屬於 租賃案件・大安套房', '1/4', '送簽前要完成', '工作區內容'].map((text) => html.indexOf(text));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it('步驟卡片：做完與有缺漏的步驟可以點回去，還沒到的不能點；目前步驟標 aria-current', () => {
+  it('清單寫出每一項的狀態與還差什麼；還差幾項在 role="status" 區域', () => {
     const html = render();
-    expect(html).toContain('（已完成）');
-    expect(html).toContain('（有缺漏）');
+    expect(html).toMatch(/role="status"[^>]*>還差 4 項/);
+    expect(html).toContain('還差 1 項：還沒填租金');
+    expect(html).toContain('還差 2 項：還沒放承租人簽名框');
+    expect(html).toContain('已完成');
+  });
+
+  it('做完與有缺漏的項目可以點回去，還沒到的不能點；目前的項目標 aria-current', () => {
+    const html = render();
     expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*>(?:(?!<\/button>).)*條款/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*確認送簽/);
     expect(html).toMatch(/aria-current="step"(?:(?!<\/li>).)*簽署區/);
   });
 
-  it('目前步驟展開這一步的檢核：進度、百分比，做完打勾、第一個沒過的待處理、其餘還沒做', () => {
-    const html = render();
-    const current = html.slice(html.indexOf('aria-current="step"'));
-    expect(current).toContain('1／3 項');
-    expect(current).toContain('33%');
-    expect(current).toMatch(/出租人簽名框(?:(?!<\/li>).)*（已完成）/);
-    expect(current).toMatch(/還沒放承租人簽名框(?:(?!<\/li>).)*（待處理）/);
-    expect(current).toMatch(/執業人員簽名框(?:(?!<\/li>).)*（還沒做）/);
-    // 別的步驟的檢核不放在目前步驟的卡片裡
-    expect(current.slice(0, current.indexOf('確認送簽'))).not.toContain('租金');
+  it('沒有清單時不顯示進度', () => {
+    const html = render({ aside: { facts: aside.facts } });
+    expect(html).not.toContain('送簽前要完成');
+    expect(html).not.toMatch(/>\d+\/\d+</);
   });
 
-  it('窄螢幕的按鈕寫出第幾步與還差幾項', () => {
-    expect(render()).toContain('第 3／4 步，還差 4 項');
+  it('屬性欄只有標籤加值，沒有按鈕（K34、K35）', () => {
+    const attributes = asideOf(render());
+    expect(attributes).toContain('>物件<');
+    expect(attributes).toContain('中山路 1 號');
+    expect(attributes.slice(0, attributes.indexOf('</aside>'))).not.toContain('<button');
   });
 
-  it('全部通過時改寫成功狀態，顏色用語意色而非 Tailwind 色票', () => {
-    const html = render({ aside: { ...aside, checks: aside.checks!.map((check) => ({ ...check, ok: true })) } });
-    expect(html).toContain('全部通過');
-    expect(html).toContain('text-success');
-    expect(html).not.toMatch(/text-(emerald|green)-\d/);
+  it('錯誤是一行文字，用 role="alert" 念出來，沒有整塊的底色', () => {
+    const html = render({ error: '租金必須大於 0' });
+    const alert = html.match(/<p[^>]*role="alert"[^>]*>/)?.[0] ?? '';
+    expect(alert).not.toBe('');
+    expect(alert).not.toMatch(/\bbg-/);
+  });
+
+  it('內文欄置中、最寬 760px；契約全文這類內容用 wide 撐開', () => {
+    expect(render()).toMatch(/data-workspace-column[^>]*class="[^"]*max-w-\[760px\]/);
+    expect(render({ wide: true })).not.toMatch(/data-workspace-column[^>]*class="[^"]*max-w-\[760px\]/);
   });
 
   it('工作區可程式聚焦，名稱是頁面標題', () => {
-    expect(render()).toMatch(/<div[^>]*tabindex="-1"[^>]*aria-label="新增合約"/);
-  });
-
-  // 窄螢幕（390 寬）頁首一列放不下返回連結、標題、標籤與動作：返回連結自己一列不換行，標題最多兩行，標籤與動作在下一列（#832）
-  describe('窄螢幕的頁首', () => {
-    const header = (props: Partial<Omit<WorkspaceFrameProps, 'children'>> = {}) => {
-      const html = render({ back: createElement('a', { href: '/owner' }, '返回資產總覽'), tag: createElement('span', null, '草稿'), ...props });
-      return html.slice(html.indexOf('<header'), html.indexOf('</header>'));
-    };
-
-    it('頁首可以換行，高度隨內容增加，桌機仍至少 56px', () => {
-      const h = header();
-      expect(h).toMatch(/<header[^>]*class="[^"]*\bflex-wrap\b/);
-      expect(h).toMatch(/<header[^>]*class="[^"]*\bmin-h-14\b/);
-      expect(h).not.toMatch(/<header[^>]*class="[^"]*(?<![-\w])h-14\b/);
-    });
-
-    it('返回連結窄螢幕自己一列且不換行', () => {
-      const h = header();
-      const wrapper = h.match(/<div[^>]*class="([^"]*)"[^>]*><a href="\/owner">返回資產總覽/)?.[1] ?? '';
-      expect(wrapper).toContain('max-md:basis-full');
-      expect(wrapper).toContain('whitespace-nowrap');
-    });
-
-    it('標題窄螢幕獨佔一列、最多兩行；桌機維持一行', () => {
-      const h = header();
-      expect(h).toMatch(/<h1[^>]*class="[^"]*\bline-clamp-2\b/);
-      expect(h).toMatch(/<h1[^>]*class="[^"]*md:line-clamp-1/);
-      expect(h).toMatch(/<h1[^>]*class="[^"]*max-md:basis-full/);
-    });
+    expect(render()).toMatch(/<div[^>]*tabindex="-1"[^>]*aria-label="住宅租賃契約書"/);
   });
 });

@@ -8,7 +8,7 @@ export default function ForbiddenDetail() {
   return (
     <Flex vertical gap="large">
       <PageHeader title="合約詳情" back={{ href: '/contracts', label: backTo(NAV_LABEL.contracts) }} />
-      <EmptyState description="目前的身分沒有查看合約的權限。請從右上角切換身分。" />
+      <EmptyState description="目前的身分沒有查看合約的權限。請從左上角切換身分。" />
     </Flex>
   );
 }

@@ -20,7 +20,7 @@ export default async function DeskPage() {
     redirect('/login?next=%2Fdesk');
   }
   if (result.kind === 'forbidden') {
-    return <NoAccess title={NAV_LABEL.desk} description="只有平台營運者身分能開啟審核台。請從右上角切換身分。" />;
+    return <NoAccess title={NAV_LABEL.desk} description="只有平台營運者身分能開啟審核台。請從左上角切換身分。" />;
   }
   return <DeskQueue open={result.open} resolved={result.resolved} />;
 }

@@ -1,14 +1,14 @@
 'use client';
 
-import { NAV_LABEL, backTo } from '@/lib/nav/labels';
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { App as AntApp, Alert, Button, Card, Flex, Form, Input, Modal, Tag, Typography } from 'antd';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import NextStep from '@/components/page/NextStep';
 import { DETAIL_TAB_PARAM, DetailTabs } from '@/components/page/DetailPage';
+import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
-import { caseLifecycleSteps, type AsideFact } from '@/lib/workspace-aside';
+import { caseLifecycleFact, caseLifecycleSteps, type AsideFact } from '@/lib/workspace-aside';
 import { CASE_STATE_LABELS } from '@/lib/labels/case-labels';
 import ListTable from '@/components/page/ListTable';
 import EmptyState from '@/components/page/EmptyState';
@@ -40,7 +40,7 @@ import SubleaseOwnerNoticePanel from './sublease-notice/SubleaseOwnerNoticePanel
 import StatusTag from './StatusTag';
 import styles from './CaseDetail.module.css';
 
-// 案件詳情（MIL-115、MIL-184、#260）：工作區加資訊區版型（WorkspaceFrame，#787、#832）。資料由 server component 載入後傳進來，這裡只管版面與操作。
+// 案件詳情（MIL-115、MIL-184、#260）：工作區加屬性欄版型（WorkspaceFrame，#787、#832、#877）。資料由 server component 載入後傳進來，這裡只管版面與操作。
 // 由上而下：頁首（案件狀態）、至多一個提示、下一步，接著是依階段分的頂層頁籤。頁籤的清單與預設頁籤在 case-detail-tabs。
 // 概況：委託人資料（屋主）、通知屋主、案件成員、合約，最後是危險動作（終止委託、結束此案件、放棄案件）。
 // 帳務、點交（租賃是點交與修繕）、結算、事件各一個頁籤。沒有內容或沒有權限的頁籤不顯示。
@@ -54,8 +54,8 @@ export interface CaseDetailProps {
   caseId: string;
   detail: CaseDetailData;
   readOnly?: boolean;
-  backHref: string;
-  backLabel?: string;
+  /** 麵包屑的上一層。後台是案件列表，屋主端是資產總覽。 */
+  parent?: { label: string; href: string };
 }
 
 export default function CaseDetail(props: CaseDetailProps) {
@@ -66,7 +66,7 @@ export default function CaseDetail(props: CaseDetailProps) {
   );
 }
 
-function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel = backTo(NAV_LABEL.cases) }: CaseDetailProps) {
+function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NAV_LABEL.cases, href: '/cases' } }: CaseDetailProps) {
   const { message } = AntApp.useApp();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
@@ -166,7 +166,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
   };
 
   const businessType = leaseBusinessTypeLabel(record.caseKind, record.businessType);
-  // 案件屬性畫在右側資訊區的摘要（#787）
+  // 案件屬性畫在右側屬性欄（#787）
   const caseFacts: AsideFact[] = [
     { label: '案件種類', value: caseKindLabel(record.caseKind, record.businessType) },
     ...(businessType ? [{ label: '業務類型', value: businessType }] : []),
@@ -193,7 +193,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
       {/* 委託人填自己的三個欄位（MIL-212 畫面段乙）：只在屋主的委託管理案件。元件自己讀 API，不是委託人時（404）不畫任何東西 */}
       {readOnly && record.caseKind === 'management' && <MandatorContactPanel caseId={caseId} />}
 
-      {/* 案件屬性在右側資訊區（#787），不在概況重複 */}
+      {/* 案件屬性在右側屬性欄（#787），不在概況重複 */}
 
       {/* 通知屋主（MIL-211 畫面段甲）：轉租案件的主辦組織。元件自己讀 API，applicable 是假或沒有權限時不畫。屋主與承租人不呼叫 */}
       {detail.isHost && record.caseKind === 'sublease' && <SubleaseOwnerNoticePanel caseId={caseId} canSend={detail.canSendOwnerNotice} canRecord={detail.canRecordOwnerNotice} />}
@@ -400,40 +400,44 @@ function CaseDetailBody({ caseId, detail, readOnly = false, backHref, backLabel 
       !detail.isHost && record.caseKind === 'sublease' && detail.ownerNoticeRecordedOn ? (
         <Alert type="success" showIcon title={OWNER_NOTICE_RECORD_TEXT.ownerSees(detail.ownerNoticeRecordedOn)} />
       ) : undefined,
-    nextStep: (
-      <NextStep
-        headline={next.headline}
-        owner={next.owner}
-        detail={next.detail}
-        tone={next.tone}
-        actions={
-          next.linkToContract && record.currentContractId ? (
-            <>
-              <Link href={`/contracts/${record.currentContractId}`}>
-                <Button>前往目前合約</Button>
-              </Link>
-              {gotoTab}
-            </>
-          ) : next.linkToProperty && record.propertyId ? (
-            <Link href={`/properties/${record.propertyId}`}>
-              <Button>前往物件</Button>
-            </Link>
-          ) : (
-            (gotoTab ?? undefined)
-          )
-        }
-      />
-    ),
+    nextStep: <NextStepLine headline={next.headline} owner={next.owner} detail={next.detail} tone={next.tone} />,
   };
 
-  const facts: AsideFact[] = [{ label: '狀態', value: CASE_STATE_LABELS[record.state] }, ...caseFacts];
+  const goto =
+    next.linkToContract && record.currentContractId ? (
+      <>
+        <Link href={`/contracts/${record.currentContractId}`}>
+          <Button>前往目前合約</Button>
+        </Link>
+        {gotoTab}
+      </>
+    ) : next.linkToProperty && record.propertyId ? (
+      <Link href={`/properties/${record.propertyId}`}>
+        <Button>前往物件</Button>
+      </Link>
+    ) : (
+      gotoTab
+    );
+  const actions = goto || common.header.extra ? (
+    <>
+      {goto}
+      {common.header.extra}
+    </>
+  ) : undefined;
+
+  const facts: AsideFact[] = [
+    { label: '狀態', value: CASE_STATE_LABELS[record.state] },
+    caseLifecycleFact(caseLifecycleSteps(record.caseKind === 'management' ? 'management' : 'lease', record.state)),
+    ...caseFacts,
+  ];
   return (
     <WorkspaceFrame
       title={common.header.title}
       tag={common.header.tag}
-      back={<Link href={backHref}>{backLabel}</Link>}
-      actions={common.header.extra}
-      aside={{ stepsTitle: '案件階段', steps: caseLifecycleSteps(record.caseKind === 'management' ? 'management' : 'lease', record.state), facts }}
+      parent={parent}
+      pager={readOnly ? undefined : { list: 'cases', id: caseId }}
+      actions={actions}
+      aside={{ facts }}
     >
       {common.notices}
       {common.nextStep}

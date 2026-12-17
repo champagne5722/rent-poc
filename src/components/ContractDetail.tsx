@@ -1,12 +1,12 @@
 "use client";
 
 // 合約詳情頁的畫面與操作（規格 §8，MIL-175、ADR-0090）。資料由 server component（contracts/[id]/(detail)/page.tsx）載入後傳進來。
-// 版面用 WorkspaceFrame（工作區加資訊區，#259、#786、#832）：頁首（標題、狀態、返回連結、下載）、至多一個提醒、「下一步」區塊，其下是審閱期、紙本與簽章紀錄，再是兩個頂層頁籤。
-// 簽署進度與合約摘要在右側資訊區。頁籤是「合約內容」「文件與歷程」，網址的 tab 參數記住目前的頁籤。主要動作只在「下一步」區塊。
+// 版面用 WorkspaceFrame（工作區加屬性欄，#832、#877）：標題下是簽署人清單、至多一個提醒、下一步的一行狀態，再是審閱期、紙本與簽章紀錄與三個頂層頁籤。
+// 頁籤是「合約內容」「契約全文」「文件與歷程」，網址的 tab 參數記住目前的頁籤。合約屬性摘要在右側屬性欄，動作在屬性欄上方。
 // 草稿不在此頁編輯欄位，編輯一律回建約 wizard（規格 §7、MIL-12 決議）。
 // 狀態變更（撤回、模擬拒簽）用 optimistic update：按下就先顯示新狀態，失敗時還原並顯示原因與下一步。
 
-import { NAV_LABEL, backTo } from '@/lib/nav/labels';
+import { NAV_LABEL } from '@/lib/nav/labels';
 import { useEffect, useState, useTransition } from "react";
 import {
   App as AntApp,
@@ -45,7 +45,7 @@ import { CoOwnerConsentBody } from "@/components/ownership/CoOwnerConsentNotice"
 import ContractNotice, { type NoticeItem } from "@/components/ContractNotice";
 import CoOwnerConsentPanel from "@/components/ownership/CoOwnerConsentPanel";
 import { PANEL_ANCHOR_ID } from "@/lib/co-owner-consent/panel-text";
-import NextStep from "@/components/page/NextStep";
+import NextStepLine from "@/components/workspace/NextStepLine";
 import { DisplayCode } from "@/components/DisplayCode";
 import SignatureFieldEditor from "@/components/SignatureFieldEditor";
 import { contractSigningSteps } from "@/lib/contract-list";
@@ -83,6 +83,7 @@ import styles from "./ContractDetail.module.css";
 // 頁籤的網址值（#259）。與頁面的 ?tab= 參數對應，提醒裡的連結也用它
 const TAB_SIGN = "sign";
 const TAB_CONTENT = "content";
+const TAB_DOCUMENT = "document";
 const TAB_FILES = "files";
 
 const FILE_ICONS = {
@@ -504,12 +505,11 @@ function ContractDetailInner(data: ContractDetailData) {
   const notices = <ContractNotice items={noticeItems} />;
 
   const nextStepBlock = (
-    <NextStep
+    <NextStepLine
       headline={paperNextStep?.headline ?? nextStep.headline}
       owner={nextStep.owner}
       detail={paperNextStep?.detail ?? nextStep.detail}
       tone={nextStep.tone}
-      actions={nextStepActions.length > 0 ? nextStepActions : undefined}
     >
       {isSigning && signer && !mock && !paperTask && (
         <SignLinkControl
@@ -542,7 +542,7 @@ function ContractDetailInner(data: ContractDetailData) {
           ))}
         </Flex>
       )}
-    </NextStep>
+    </NextStepLine>
   );
 
   const attributes = (
@@ -764,12 +764,12 @@ function ContractDetailInner(data: ContractDetailData) {
         />
       )}
       {!isDraft && <PaperSigningSection contractId={id} handle={paper} />}
-      {/* 簽署進度在右側資訊區（#786），不在這裡重複 */}
+      {/* 簽署人清單在標題下方（#877），不在這裡重複 */}
       {signatureRecordsCard}
     </>
   );
 
-  // 「合約內容」頁籤：合約屬性、租賃條件、條款與附件、關聯合約、合約預覽，至多 5 張卡片
+  // 「合約內容」頁籤：合約屬性、租賃條件、條款與附件、關聯合約、合約預覽，契約全文另開頁籤
   const contentTab = (
     <>
       {attributes}
@@ -878,7 +878,11 @@ function ContractDetailInner(data: ContractDetailData) {
           </Flex>
         </Card>
       )}
+    </>
+  );
 
+  // 契約全文很長，自己一個頁籤，不把其他內容推到下面（#877）
+  const documentTab = (
       <Card
         size="small"
         title={isDraft ? "合約預覽（唯讀）" : "合約內容與簽署區域"}
@@ -891,13 +895,13 @@ function ContractDetailInner(data: ContractDetailData) {
           contractType={contract.contract_type}
         />
       </Card>
-    </>
   );
 
   const ordinal = isSigning ? signingOrdinalText(signingSteps) : null;
 
   const tabItems = [
     { key: TAB_CONTENT, label: "合約內容", children: contentTab },
+    { key: TAB_DOCUMENT, label: "契約全文", children: documentTab },
     { key: TAB_FILES, label: "文件與歷程", children: (
       <>
         {documents}
@@ -916,13 +920,22 @@ function ContractDetailInner(data: ContractDetailData) {
   const method = paper.state.kind === "paper" ? "paper" : (contract.signing_method ?? "online");
   return (
     <WorkspaceFrame
-      title={`合約 #${shortUlid(contract.id)}`}
+      title={`${documentNameOf(contract.contract_type)} #${shortUlid(contract.id)}`}
+      parent={{ label: NAV_LABEL.contracts, href: "/contracts" }}
+      pager={{ list: "contracts", id }}
+      context={contract.fields.propertyName ? `屬於 ${contract.fields.propertyName}` : undefined}
       tag={statusTags}
-      back={<Link href="/contracts">{backTo(NAV_LABEL.contracts)}</Link>}
-      actions={headerExtra.length > 0 ? <Flex gap="small">{headerExtra}</Flex> : undefined}
+      actions={
+        nextStepActions.length + headerExtra.length > 0 ? (
+          <>
+            {nextStepActions}
+            {headerExtra}
+          </>
+        ) : undefined
+      }
       aside={{
-        stepsTitle: "簽署進度",
-        steps: isDraft ? undefined : contractSigningAsideSteps(signingSteps.steps, signingSteps.completed),
+        stepsTitle: "簽署人",
+        steps: isDraft ? undefined : contractSigningAsideSteps(signingSteps.steps),
         facts: contractDetailFacts(
           { contractType: contract.contract_type, fields: contract.fields, signatureFields: contract.signature_fields },
           method,
@@ -932,7 +945,7 @@ function ContractDetailInner(data: ContractDetailData) {
     >
       {notices}
       {nextStepBlock}
-      {/* 簽署進度已在資訊區，「簽署」頁籤剩下的區塊（審閱期、紙本、簽章紀錄）直接放在「下一步」之下，不另開頁籤 */}
+      {/* 簽署人清單在標題下方，「簽署」頁籤剩下的區塊（審閱期、紙本、簽章紀錄）直接放在「下一步」之下，不另開頁籤 */}
       {signTab}
       <DetailTabs items={tabItems} />
     </WorkspaceFrame>

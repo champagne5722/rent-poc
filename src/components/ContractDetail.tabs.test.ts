@@ -9,8 +9,8 @@ import type { SignatureRecordDetail } from '@/lib/signature-records/types';
 import type { SigningLapseDetail } from '@/lib/signing-lapse/types';
 import type { Contract, ContractStatus } from '@/lib/types';
 
-// 合約詳情頁的區塊與頂層頁籤（#259，#832 起只有工作區加資訊區的版型）：簽署的區塊（審閱期、紙本、簽章紀錄）直接放在「下一步」之下，
-// 頁籤是合約內容、文件與歷程；簽署進度在右側資訊區。
+// 合約詳情頁的區塊與頂層頁籤（#259，#832 起只有工作區加屬性欄的版型）：簽署的區塊（審閱期、紙本、簽章紀錄）直接放在「下一步」之下，
+// 頁籤是合約內容、契約全文、文件與歷程；簽署人清單在標題下方。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記，檢查每個頁籤有哪些卡片、primary 與 Alert 的數量。
 
 const url = vi.hoisted(() => ({ tab: null as string | null }));
@@ -159,17 +159,17 @@ const ALERT = /class="ant-alert[ "]/g;
 /** 工作區裡頁籤列之前的區塊：簽署的區塊直接放在這裡，不在頁籤裡。 */
 const signPart = (html: string) => html.slice(0, html.indexOf('role="tablist"'));
 
-/** 頁首在「下一步」區塊之前。 */
-const headerPart = (html: string) => html.slice(0, html.indexOf('aria-label="下一步"'));
+/** 頁首只有麵包屑與換一筆；動作在屬性欄上方。 */
+const headerPart = (html: string) => html.slice(html.indexOf('<header'), html.indexOf('</header>'));
 
 const STATUSES: ContractStatus[] = ['draft', 'awaiting_tenant', 'completed', 'declined', 'voided'];
 
-describe('合約詳情頁：區塊與兩個頁籤', () => {
-  it('頁籤依序是合約內容、文件與歷程，預設開合約內容；簽署進度在資訊區，不在工作區的卡片', () => {
+describe('合約詳情頁：區塊與三個頁籤', () => {
+  it('頁籤依序是合約內容、契約全文、文件與歷程，預設開合約內容；簽署人清單在頁籤之前，不是卡片', () => {
     const html = render('awaiting_tenant', null);
     const labels = [...html.matchAll(/class="ant-tabs-tab-btn"[^>]*>([^<]*)</g)].map((m) => m[1]);
-    expect(labels).toEqual(['合約內容', '文件與歷程']);
-    expect(html.slice(html.indexOf('aria-label="進度與摘要"'))).toContain('簽署進度');
+    expect(labels).toEqual(['合約內容', '契約全文', '文件與歷程']);
+    expect(signPart(html)).toContain('aria-label="簽署人"');
     expect(cardTitles(html)).not.toContain('簽署進度');
     expect(cardTitles(html)).toContain('合約屬性');
   });
@@ -202,12 +202,15 @@ describe('合約詳情頁：區塊與兩個頁籤', () => {
     it(`${status}：頁籤之前的區塊與每個頁籤的卡片、primary、Alert`, () => {
       const content = render(status, 'content');
       expect(cardTitles(signPart(content)), '簽署的區塊').toEqual(SIGN_PART[status]);
-      expect(cardTitles(content), '合約內容').toEqual([...SIGN_PART[status], '合約屬性', '租賃條件', '條款與附件', status === 'draft' ? '合約預覽（唯讀）' : '合約內容與簽署區域']);
+      expect(cardTitles(content), '合約內容').toEqual([...SIGN_PART[status], '合約屬性', '租賃條件', '條款與附件']);
+
+      const full = render(status, 'document');
+      expect(cardTitles(full), '契約全文').toEqual([...SIGN_PART[status], status === 'draft' ? '合約預覽（唯讀）' : '合約內容與簽署區域']);
 
       const files = render(status, 'files');
       expect(cardTitles(files), '文件與歷程').toEqual([...SIGN_PART[status], '文件', '合約歷程']);
 
-      for (const html of [content, files]) {
+      for (const html of [content, full, files]) {
         expect(cardTitles(html).length).toBeLessThanOrEqual(5);
         expect(count(html, PRIMARY), `${status} primary`).toBeLessThanOrEqual(1);
         expect(count(html, ALERT), `${status} alert`).toBeLessThanOrEqual(1);
@@ -219,14 +222,14 @@ describe('合約詳情頁：區塊與兩個頁籤', () => {
   it('草稿：主要動作是下一步區塊的繼續編輯，頁首沒有', () => {
     const html = render('draft', null);
     expect(headerPart(html)).not.toContain('繼續編輯');
-    const next = html.slice(html.indexOf('aria-label="下一步"'));
+    const next = html.slice(html.indexOf('data-workspace-actions'));
     expect(next).toContain('繼續編輯');
     expect(count(html, PRIMARY)).toBe(1);
   });
 
   it('簽署中：標題旁顯示第 N 位，共 M 位，下一步區塊只有撤回', () => {
     const html = render('awaiting_tenant', null);
-    expect(headerPart(html)).toContain('第 1 位，共 2 位');
+    expect(html.slice(html.indexOf('<h1'), html.indexOf('aria-label="簽署人"'))).toContain('第 1 位，共 2 位');
     expect(count(html, PRIMARY)).toBe(0);
     expect(html).toContain('撤回');
   });
@@ -237,18 +240,18 @@ describe('合約詳情頁：區塊與兩個頁籤', () => {
     }
   });
 
-  it('已完成：下載放在頁首，用 default 樣式', () => {
+  it('已完成：下載放在屬性欄上方的動作區，用 default 樣式', () => {
     const html = render('completed', null);
-    const header = headerPart(html);
-    expect(header).toContain('下載已簽 PDF');
-    expect(header).not.toMatch(PRIMARY);
+    const actions = html.slice(html.indexOf('data-workspace-actions'), html.indexOf('<h1'));
+    expect(actions).toContain('下載已簽 PDF');
+    expect(actions).not.toMatch(PRIMARY);
   });
 
   it('已拒簽與已撤回：複製為新草稿是下一步區塊唯一的 primary', () => {
     for (const status of ['declined', 'voided'] as const) {
       const html = render(status, null);
       expect(count(html, PRIMARY), status).toBe(1);
-      expect(html.slice(html.indexOf('aria-label="下一步"')), status).toContain('複製為新草稿');
+      expect(html.slice(html.indexOf('data-workspace-actions')), status).toContain('複製為新草稿');
     }
   });
 
@@ -298,7 +301,7 @@ describe('合約詳情頁：區塊與兩個頁籤', () => {
     const html = render('draft', 'content', { contract: { ...contract('draft'), property_id: '01HZ0000000000000000000P01' } });
     expect(cardTitles(signPart(html))).toEqual(['共有人同意書', '交付契約全文的日期']);
     expect(count(html, PRIMARY)).toBe(1);
-    expect(html.slice(html.indexOf('aria-label="下一步"'))).toContain('繼續編輯');
+    expect(html.slice(html.indexOf('data-workspace-actions'))).toContain('繼續編輯');
     expect(count(html, ALERT)).toBeLessThanOrEqual(1);
   });
 });

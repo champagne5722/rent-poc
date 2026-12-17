@@ -25,7 +25,7 @@ export default async function DeskItemPage({ params }: { params: Promise<{ id: s
     case 'not_found':
       notFound();
     case 'forbidden':
-      return <NoAccess title="審核項目" description="只有平台營運者身分能開啟審核台。請從右上角切換身分。" />;
+      return <NoAccess title="審核項目" description="只有平台營運者身分能開啟審核台。請從左上角切換身分。" />;
     case 'ownership':
       redirect(`/desk/ownership/${result.id}`);
     case 'co_owner_consent':

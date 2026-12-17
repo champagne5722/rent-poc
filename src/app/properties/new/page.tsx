@@ -19,7 +19,7 @@ export default async function NewPropertyPage() {
     redirect('/login?next=%2Fproperties%2Fnew');
   }
   if (access.kind === 'forbidden') {
-    return <NoAccess title="登錄物件" description={`目前的身分沒有登錄物件的權限。請從右上角切換身分，或回到${NAV_LABEL.properties}。`} />;
+    return <NoAccess title="登錄物件" description={`目前的身分沒有登錄物件的權限。請從左上角切換身分，或回到${NAV_LABEL.properties}。`} />;
   }
   return <PropertyNewPage />;
 }

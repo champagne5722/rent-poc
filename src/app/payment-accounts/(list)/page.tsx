@@ -20,7 +20,7 @@ export default async function PaymentAccountsPage() {
     redirect('/login?next=%2Fpayment-accounts');
   }
   if (result.kind === 'forbidden') {
-    return <NoAccess title={NAV_LABEL.paymentAccounts} description="目前的身分沒有收款帳戶。請從右上角切換到組織身分。" />;
+    return <NoAccess title={NAV_LABEL.paymentAccounts} description="目前的身分沒有收款帳戶。請從左上角切換到組織身分。" />;
   }
   return <PaymentAccountList items={result.items} />;
 }
