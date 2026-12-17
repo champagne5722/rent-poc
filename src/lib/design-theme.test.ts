@@ -399,3 +399,76 @@ describe('近黑主要色的淡色底（#803）', () => {
     }
   });
 });
+
+// #793：渲染檢查量到後台文字對比不足。色值是第 3 層，改值讓畫面達 WCAG 1.4.3（4.5:1），不放寬規則。
+describe('文字色的對比（#793，WCAG 1.4.3）', () => {
+  const css = (key: string) => String(design?.token[key]);
+  const design = parseDesignTheme(readFileSync(join(process.cwd(), 'DESIGN.md'), 'utf8'));
+  const colors = parseDesignFrontMatter(readFileSync(join(process.cwd(), 'DESIGN.md'), 'utf8'))?.colors ?? {};
+
+  const channel = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => channel(parseInt(hex.slice(i, i + 2), 16) / 255));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  // reui.css 的 oklch 值換成 sRGB hex（oklab → 線性 sRGB → gamma）
+  const oklchToHex = (l: number, c: number, h: number) => {
+    const a = c * Math.cos((h * Math.PI) / 180);
+    const b = c * Math.sin((h * Math.PI) / 180);
+    const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s_ = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const lin = [
+      4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
+      -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
+      -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_,
+    ];
+    const enc = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+    return `#${lin.map((v) => Math.round(Math.min(Math.max(enc(v), 0), 1) * 255).toString(16).padStart(2, '0')).join('')}`;
+  };
+
+  const surfaces = { 白底: colors['surface-1'], canvas: colors.canvas, 淡灰底: '#f5f5f5' };
+  const withSubtle: Record<string, string | undefined> = {
+    'semantic-success': colors['semantic-success-subtle'],
+    'semantic-warning': colors['semantic-warning-subtle'],
+    'semantic-error': '#fff1f0', // antd 由 colorError 派生的淡底
+  };
+
+  it.each(['ink-muted', 'ink-subtle'])('%s 在白底、canvas 與 #f5f5f5 上至少 4.5:1', (name) => {
+    for (const [label, bg] of Object.entries(surfaces)) {
+      expect(contrast(colors[name], bg), `${name} 在${label}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each(['semantic-success', 'semantic-warning', 'semantic-error'])('%s 在白底、canvas 與自己的淡底上至少 4.5:1', (name) => {
+    for (const [label, bg] of Object.entries(surfaces)) {
+      expect(contrast(colors[name], bg), `${name} 在${label}`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(withSubtle[name], `${name} 的淡底`).toBeTruthy();
+    expect(contrast(colors[name], withSubtle[name] as string), `${name} 在淡底`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('警告色的淡底與邊線明確指定，不由 antd 派生（派生會變灰濁）', () => {
+    for (const key of ['colorWarningBg', 'colorWarningBgHover', 'colorWarningBorder', 'colorWarningBorderHover']) {
+      expect(css(key), key).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it('ink-subtle 同時是 placeholder 色（antd 預設 #bfbfbf 只有 1.83:1）', () => {
+    expect(design?.token.colorTextPlaceholder).toBe(colors['ink-subtle']);
+  });
+
+  it('reui.css 亮色的 --muted-foreground 與 ink-subtle 同色', () => {
+    const reui = readFileSync(join(process.cwd(), 'src/components/reui/reui.css'), 'utf8');
+    const light = reui.match(/:root\s*{[\s\S]*?--muted-foreground:\s*oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)\)/);
+    expect(light).not.toBeNull();
+    const hex = oklchToHex(Number(light?.[1]), Number(light?.[2]), Number(light?.[3]));
+    // 取整差 1 個色階可接受
+    const diff = [1, 3, 5].map((i) => Math.abs(parseInt(hex.slice(i, i + 2), 16) - parseInt(colors['ink-subtle'].slice(i, i + 2), 16)));
+    expect(Math.max(...diff), `${hex} 對 ${colors['ink-subtle']}`).toBeLessThanOrEqual(1);
+  });
+});

@@ -187,6 +187,7 @@ function ContractListInner({ contracts, progress, displayCodes }: ContractListPr
           <>
             <Select
               allowClear
+              aria-label="物件"
               placeholder="物件"
               options={propertyOptions}
               value={propertyName}

@@ -47,7 +47,8 @@ const COLOR_SEED_MAP: Record<string, string | string[]> = {
   'on-primary': 'colorTextLightSolid',
   ink: 'colorText',
   'ink-muted': 'colorTextSecondary',
-  'ink-subtle': 'colorTextTertiary',
+  // 佔位文字與第三級文字同色。antd 預設的 placeholder 是 #bfbfbf（1.83:1），不達 WCAG 1.4.3
+  'ink-subtle': ['colorTextTertiary', 'colorTextPlaceholder'],
   canvas: 'colorBgLayout',
   'surface-1': 'colorBgContainer',
   'surface-2': 'colorBgElevated',
@@ -58,6 +59,9 @@ const COLOR_SEED_MAP: Record<string, string | string[]> = {
   'semantic-success-border': ['colorSuccessBorder', 'colorSuccessBgHover'],
   'semantic-error': 'colorError',
   'semantic-warning': 'colorWarning',
+  // 深琥珀色的警告色，antd 自動派生的淡底會變灰濁，所以明確指定
+  'semantic-warning-subtle': ['colorWarningBg', 'colorWarningBgHover'],
+  'semantic-warning-border': ['colorWarningBorder', 'colorWarningBorderHover'],
   'semantic-info': 'colorInfo',
   'semantic-info-subtle': ['colorInfoBg', 'colorInfoBgHover'],
   'semantic-info-border': ['colorInfoBorder', 'colorInfoBorderHover'],
