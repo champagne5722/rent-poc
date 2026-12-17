@@ -8,7 +8,7 @@ const ORDER: readonly SheetSize[] = ['map', 'half', 'list'];
 /** 收到底時留在畫面上的高度（px）。和 SearchResults 的 translate-y-[calc(100%-84px)] 相同。 */
 export const SHEET_PEEK = 84;
 /** 一半高度時，面板上緣離頂端的比例。和 SearchResults 的 translate-y-[47%] 相同。 */
-const HALF = 0.47;
+export const SHEET_HALF = 0.47;
 
 export const SHEET_LABEL: Record<SheetSize, string> = { map: '整張地圖', half: '一半高度', list: '整頁列表' };
 
@@ -25,7 +25,7 @@ export function tapSheet(size: SheetSize): SheetSize {
 
 /** 面板上緣離頂端幾 px。height 是面板可以佔的全部高度。 */
 export function sheetTop(size: SheetSize, height: number): number {
-  return { list: 0, half: height * HALF, map: height - SHEET_PEEK }[size];
+  return { list: 0, half: height * SHEET_HALF, map: height - SHEET_PEEK }[size];
 }
 
 /** 放開手指後停在哪一格：往拖動的方向找最近的一格。拖不到 24px 時當成沒有拖。 */

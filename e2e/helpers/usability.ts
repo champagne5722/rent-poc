@@ -37,7 +37,7 @@ export async function smallTouchTargetCount(page: Page, min = 44): Promise<numbe
  * 用 Tab 走過前 limit 個焦點，數焦點看不到的次數（U8-3，WCAG 2.4.7 與 2.4.11）。
  * 看得到的定義：同一個元素在有焦點與沒有焦點時，它自己或往上三層的外框、陰影、邊框色、底色有差別。
  * 沒有焦點的樣子用 Shift+Tab 移走焦點後量，再 Tab 回來，全程用鍵盤，所以 :focus-visible 的樣式會出現。
- * 另外，焦點元素整個被別的元素蓋住（固定的頂部列、底部按鈕列）也算看不到（WCAG 2.4.11）。
+ * 另外，焦點元素的中心被別的元素蓋住（固定的頂部列、底部按鈕列）也算看不到。
  * 同一個元素只算一次（焦點少的頁面 Tab 會繞回來）。next dev 的開發工具按鈕（nextjs-portal）不是頁面的一部分，不算。
  */
 export async function invisibleFocusCount(page: Page, limit = 30): Promise<number> {
@@ -79,8 +79,9 @@ export async function invisibleFocusCount(page: Page, limit = 30): Promise<numbe
         const top = document.elementFromPoint(x, y);
         return top !== null && top !== el && !el.contains(top) && !top.contains(el);
       };
-      // 中心與四個角落的內側都被蓋住才算。地圖這種大的元素，中心剛好有一個標籤不算看不到
-      return [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]].every(covered) ? 'covered' : 'ok';
+      // 地圖（canvas）很大，上面本來就有標籤，中心剛好有一個標籤不算看不到，四個角落的內側也都被蓋住才算。其他元素只看中心
+      const points = el.tagName === 'CANVAS' ? [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]] : [[0.5, 0.5]];
+      return points.every(covered) ? 'covered' : 'ok';
     });
     if (state === 'none') continue;
     if (state === 'covered') {

@@ -29,8 +29,8 @@ function useDesktop(): boolean {
   );
 }
 
-/** 面板的位置。數字和 sheet.ts 的 sheetTop 相同。 */
-const SHEET_AT: Record<SheetSize | 'hidden', string> = {
+/** 面板的位置。Tailwind 只認得寫死的 class，所以數字在這裡再寫一次，sheet.test.ts 檢查和 sheet.ts 相同。 */
+export const SHEET_AT: Record<SheetSize | 'hidden', string> = {
   list: 'translate-y-0',
   half: 'translate-y-[47%]',
   map: 'translate-y-[calc(100%-84px)]',
@@ -97,12 +97,11 @@ export function SearchResults({ heading, note, listings }: Props) {
           SHEET_AT[panel],
         )}
       >
-        <h1 className="font-heading text-2xl text-foreground">
-          <span className="max-lg:hidden">{heading}</span>
-          <span className="lg:hidden">
-            <SheetHandle size={size} heightOf={() => sheet.current?.offsetHeight ?? 0} onDrag={moveSheet} onSize={setSize} count={listings.length} />
-          </span>
-        </h1>
+        {/* 手機看得到的標題是把手上的「N 間租屋可以詢問」，完整的標題留給螢幕報讀 */}
+        <h1 className="font-heading text-2xl text-foreground max-lg:sr-only">{heading}</h1>
+        <div className="lg:hidden">
+          <SheetHandle size={size} heightOf={() => sheet.current?.offsetHeight ?? 0} onDrag={moveSheet} onSize={setSize} count={listings.length} />
+        </div>
         <div
           inert={!desktop && panel === 'map'}
           className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 lg:overflow-visible lg:p-0', size === 'list' ? 'pb-24' : 'pb-[50dvh]')}
