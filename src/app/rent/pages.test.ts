@@ -64,6 +64,27 @@ describe('搜尋結果 /rent/search', () => {
     const out = html(await SearchPage({ searchParams: Promise.resolve({ rent_max: '10000' }) }));
     expect(out).toContain('月租上限可能太低');
     expect(out).toContain('清除篩選');
+    expect(out).not.toContain('aria-label="租屋地圖"');
+  });
+  it('有租屋標了位置時有地圖，寫明圓圈是大概位置；列表在伺服器就畫好', async () => {
+    const out = html(await SearchPage({ searchParams: Promise.resolve({}) }));
+    expect(out).toContain('aria-label="租屋地圖"');
+    expect(out).toContain('圓圈是大概位置，不是門牌');
+    expect(out).toContain(`href="/rent/listings/${sampleListing.id}"`);
+    expect(out).not.toContain('沒有標在地圖上');
+  });
+  it('部分租屋沒有位置時寫出間數，列表仍然有這些租屋', async () => {
+    store.list = [sampleListing, { ...sampleListing, id: '01JZ0000000000000000000002', approx_lat: null, approx_lng: null }];
+    const out = html(await SearchPage({ searchParams: Promise.resolve({}) }));
+    expect(out).toContain('另有 1 間沒有標在地圖上');
+    expect(out).toContain('href="/rent/listings/01JZ0000000000000000000002"');
+  });
+  it('全部租屋都沒有位置時沒有地圖，寫出原因，列表照常', async () => {
+    store.list = [{ ...sampleListing, approx_lat: null, approx_lng: null }];
+    const out = html(await SearchPage({ searchParams: Promise.resolve({}) }));
+    expect(out).not.toContain('aria-label="租屋地圖"');
+    expect(out).toContain('這些租屋都還沒有標位置');
+    expect(out).toContain(`href="/rent/listings/${sampleListing.id}"`);
   });
 });
 

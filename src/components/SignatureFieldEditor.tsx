@@ -11,12 +11,17 @@ import { printOrder, seatOfField, seatViewsMissingStatusAnnex, type SeatView } f
 import { pageMapFromTexts, type PdfPageMap } from '@/lib/pdf-layout';
 import {
   type AlignGuide,
+  type Rect,
   clampRect,
   defaultFieldRect,
+  moveRect,
   overlapWarning,
   overlappingFieldIds,
+  resizeRect,
   snapPosition,
   snapThresholdRatio,
+  type MoveDirection,
+  type ResizeDirection,
 } from '@/lib/signature-layout';
 
 // 簽署區域編輯器：pdf.js 逐頁渲染 + react-rnd 拖放簽名框。
@@ -61,6 +66,20 @@ const BOX_CLASS: Record<SignerRole, string> = {
 
 const RENDER_WIDTH = 680;
 
+// 不拖曳的替代方式（WCAG 2.5.7）：每頁一列調整工具，單次點擊一步。名稱的前半是簽名框的名稱，後半是動作。
+const MOVE_BUTTONS: { direction: MoveDirection; text: string }[] = [
+  { direction: 'left', text: '左移' },
+  { direction: 'up', text: '上移' },
+  { direction: 'down', text: '下移' },
+  { direction: 'right', text: '右移' },
+];
+const RESIZE_BUTTONS: { direction: ResizeDirection; text: string }[] = [
+  { direction: 'wider', text: '加寬' },
+  { direction: 'narrower', text: '縮窄' },
+  { direction: 'taller', text: '加高' },
+  { direction: 'shorter', text: '縮短' },
+];
+
 /** 頁面尺寸與對齊線位置由 PDF 與拖曳決定，用 CSS 變數交給樣式檔，不寫 inline style。 */
 function setCssVars(vars: Record<string, string>) {
   return (element: HTMLElement | null) => {
@@ -91,6 +110,8 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
   const pageMap = loaded?.url === pdfUrl ? loaded.pageMap : null;
   const error = failed?.url === pdfUrl ? failed.message : null;
   const [activeGuides, setActiveGuides] = useState<ActiveGuides | null>(null);
+  // 調整工具作用的簽名框。沒有選或選的框不在該頁時，用該頁最後新增的那個
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const idSeq = useRef(0);
   // 新增框的 id 前綴取自編輯器掛載的時間。render 內不能呼叫 Date.now()，所以放在 state 的初始值
   const [idPrefix] = useState(() => `sf-${Date.now()}`);
@@ -178,6 +199,7 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
       ...rect,
     };
     emit([...valueRef.current, field]);
+    setSelectedId(field.id);
   };
 
   /** 簽名框上的文字：有簽署序列時用席位名稱，區分管理人員與經紀人。 */
@@ -224,6 +246,16 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
             onPage.filter((f) => f.id !== field.id),
             threshold
           );
+        const target = onPage.find((f) => f.id === selectedId) ?? onPage[onPage.length - 1];
+        // 同頁同名的框加序號分辨：只有一個時不加
+        const ordinal = (f: SignatureField) => {
+          const same = onPage.filter((g) => fieldLabel(g) === fieldLabel(f));
+          return same.length > 1 ? `（${same.findIndex((g) => g.id === f.id) + 1}）` : '';
+        };
+        const nameOf = (f: SignatureField) => `${fieldLabel(f)}簽名框${ordinal(f)}`;
+        const nudge = (apply: (rect: Rect) => Rect) => {
+          if (target) updateField(target.id, apply(target));
+        };
         return (
           <div key={page.index} className={styles.page}>
             <Flex wrap align="center" justify="space-between" gap={8} className={styles.pageBar}>
@@ -245,6 +277,21 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
                 </Flex>
               )}
             </Flex>
+            {!readOnly && target && (
+              <Flex wrap align="center" gap={8} role="group" aria-label={`第 ${page.index + 1} 頁簽名框位置與大小`} className={styles.toolbar}>
+                <Typography.Text type="secondary">調整：{nameOf(target)}</Typography.Text>
+                {MOVE_BUTTONS.map(({ direction, text }) => (
+                  <Button key={direction} size="small" aria-label={`${nameOf(target)}${text}`} onClick={() => nudge((rect) => moveRect(rect, direction))}>
+                    {text}
+                  </Button>
+                ))}
+                {RESIZE_BUTTONS.map(({ direction, text }) => (
+                  <Button key={direction} size="small" aria-label={`${nameOf(target)}${text}`} onClick={() => nudge((rect) => resizeRect(rect, direction))}>
+                    {text}
+                  </Button>
+                ))}
+              </Flex>
+            )}
             <div
               className={styles.sheet}
               ref={setCssVars({ '--page-width': `${page.cssWidth}px`, '--page-height': `${page.cssHeight}px` })}
@@ -268,6 +315,9 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
                 ))}
               {onPage.map((f) => {
                 const overlapping = overlappingIds.has(f.id);
+                const selected = !readOnly && target?.id === f.id;
+                const name = nameOf(f);
+                const suffix = ordinal(f);
                 return (
                   <Rnd
                     key={f.id}
@@ -276,6 +326,8 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
                     enableResizing={!readOnly}
                     size={{ width: f.w * page.cssWidth, height: f.h * page.cssHeight }}
                     position={{ x: f.x * page.cssWidth, y: f.y * page.cssHeight }}
+                    onDragStart={() => setSelectedId(f.id)}
+                    onResizeStart={() => setSelectedId(f.id)}
                     onDrag={(_e, d) => setActiveGuides({ page: page.index, guides: snapForDrag(f, d).guides })}
                     onDragStop={(_e, d) => {
                       const snapped = snapForDrag(f, d);
@@ -293,19 +345,30 @@ export default function SignatureFieldEditor({ pdfUrl, value, onChange, readOnly
                         })
                       )
                     }
-                    className={`${styles.box} ${overlapping ? styles.boxOverlap : BOX_CLASS[f.signer]}`}
+                    className={`${styles.box} ${overlapping ? styles.boxOverlap : BOX_CLASS[f.signer]} ${selected ? styles.boxSelected : ''}`}
                   >
                     <div className={readOnly ? `${styles.boxLabel} ${styles.boxLabelReadOnly}` : styles.boxLabel}>
-                      {fieldLabel(f)}簽名
-                      {!readOnly && (
-                        <DeleteOutlined
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeField(f.id);
-                          }}
-                          onMouseDown={(e) => e.stopPropagation()}
-                          className={styles.remove}
-                        />
+                      {readOnly ? (
+                        <>
+                          {fieldLabel(f)}簽名{suffix}
+                        </>
+                      ) : (
+                        <>
+                          <Button type="text" size="small" aria-pressed={selected} className={styles.boxSelect} onClick={() => setSelectedId(f.id)}>
+                            {fieldLabel(f)}簽名{suffix}
+                          </Button>
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<DeleteOutlined />}
+                            aria-label={`刪除${name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeField(f.id);
+                            }}
+                            onMouseDown={(e) => e.stopPropagation()}
+                          />
+                        </>
                       )}
                     </div>
                   </Rnd>

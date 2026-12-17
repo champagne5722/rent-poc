@@ -34,6 +34,8 @@ const listing = (patch: Partial<Listing> = {}): Listing => ({
   size: 8,
   equipment: [],
   lister_label: '屋主自租',
+  marked_lat: null,
+  marked_lng: null,
   published_at: null,
   unlisted_at: null,
   unlisted_reason: null,

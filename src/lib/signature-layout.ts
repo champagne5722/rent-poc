@@ -157,6 +157,47 @@ export function clampRect(rect: Rect): Rect {
   return { x: clamp(rect.x, 0, 1 - w), y: clamp(rect.y, 0, 1 - h), w, h };
 }
 
+// ── 按鈕移動與調整大小（WCAG 2.5.7：拖曳的替代方式）──────────────────────────
+
+/** 按鈕每按一次移動或縮放的距離（PDF points）。 */
+const NUDGE_STEP_PT = 8;
+/** 縮到最小時的寬高（PDF points）。必須大於一步，否則一次縮放就會讓框消失。 */
+const MIN_FIELD_SIZE_PT = 24;
+
+/** 每一步的比例距離。x 用在左右與寬度，y 用在上下與高度。 */
+export const NUDGE_STEP = { x: NUDGE_STEP_PT / PAGE_W, y: NUDGE_STEP_PT / PAGE_H };
+/** 按鈕縮小的下限（比例）。 */
+export const MIN_FIELD_SIZE = { w: MIN_FIELD_SIZE_PT / PAGE_W, h: MIN_FIELD_SIZE_PT / PAGE_H };
+
+export type MoveDirection = 'left' | 'up' | 'down' | 'right';
+export type ResizeDirection = 'wider' | 'narrower' | 'taller' | 'shorter';
+
+/** 往一個方向移一步並夾回頁內。不經過吸附，連按不會卡在對齊線上。 */
+export function moveRect(rect: Rect, direction: MoveDirection): Rect {
+  const dx = direction === 'left' ? -NUDGE_STEP.x : direction === 'right' ? NUDGE_STEP.x : 0;
+  const dy = direction === 'up' ? -NUDGE_STEP.y : direction === 'down' ? NUDGE_STEP.y : 0;
+  return clampRect({ ...rect, x: rect.x + dx, y: rect.y + dy });
+}
+
+/** 縮小一步，不低於下限；本來就比下限小的舊框維持原樣，不會被撐大。 */
+function shrink(value: number, step: number, min: number): number {
+  return value <= min ? value : Math.max(min, value - step);
+}
+
+/** 加寬、縮窄、加高、縮短各一步。左上角不動，加大後超出頁緣時由 clampRect 推回頁內。 */
+export function resizeRect(rect: Rect, direction: ResizeDirection): Rect {
+  switch (direction) {
+    case 'wider':
+      return clampRect({ ...rect, w: rect.w + NUDGE_STEP.x });
+    case 'taller':
+      return clampRect({ ...rect, h: rect.h + NUDGE_STEP.y });
+    case 'narrower':
+      return clampRect({ ...rect, w: shrink(rect.w, NUDGE_STEP.x, MIN_FIELD_SIZE.w) });
+    case 'shorter':
+      return clampRect({ ...rect, h: shrink(rect.h, NUDGE_STEP.y, MIN_FIELD_SIZE.h) });
+  }
+}
+
 // ── 吸附與對齊線 ───────────────────────────────────────────────────────────
 
 export type GuideOrientation = 'vertical' | 'horizontal';

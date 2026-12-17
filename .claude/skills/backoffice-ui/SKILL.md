@@ -10,10 +10,10 @@ description: 規範 rent-poc 後台（Next.js 加 antd）頁面的類型、區�
 三條最優先的規則：
 
 1. 本 skill 寫的是目標規則。共用元件與本 skill 不一致時，照「共用元件不符合規則時」一節處理，不照抄現況。
-2. 會改變操作步驟的結構變更，實作的人必須先回報主控（派這件工作給你的人或對話），不得直接做。主控依本 skill 與 Ant Design 設計準則定案。例：拆頁、把彈窗改成獨立頁、改頁籤的分法、增減精靈的步驟。
+2. 會改變操作步驟的結構變更，實作的人必須先回報主控（派這件工作給你的人或對話），不得直接做。主控依 `docs/ui/backoffice-framework.md` 與本 skill 定案。例：拆頁、把彈窗改成獨立頁、改頁籤的分法、增減精靈的步驟。
 3. 合約與法律用詞不改。領域詞照 `GLOSSARY.md`。
 
-佈局邏輯以 Ant Design 設計準則為準，Linear 只當視覺參考。
+UI/UX 以 Linear 為主模型、用 ReUI 實作，決定與統一規則在 `docs/ui/backoffice-framework.md`，與本 skill 衝突時以它為準。本 skill 的分組、容器與主要動作規則仍適用；Ant Design 設計準則只用在還沒移到新版的 antd 頁面。
 
 ## 分工
 

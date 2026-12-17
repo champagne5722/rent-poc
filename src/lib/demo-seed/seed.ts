@@ -22,7 +22,7 @@ import { deskTicket } from '../practice-entities/ticket';
 import { getMyPractitioner, recordConsentFlow, recordCredentialCheckFlow, registerCertificateFlow } from '../practitioners';
 import { parsePropertyCreateInput, registerProperty } from '../properties';
 import { getProperty } from '../properties/repository';
-import { createListing, getLatestListingForProperty, parseListingInput, publishListing } from '../listings';
+import { createListing, getLatestListingForProperty, parseListingInput, publishListing, updateListing } from '../listings';
 import { INQUIRY_NOTICE_VERSION } from '../inquiries/notice';
 import { newUlid } from '../pg/ulid';
 import { REQUIRED_BUSINESS_ITEM_CODE, REGISTRATION_APPROVED, type LicenseKind } from '../registry-rules';
@@ -140,6 +140,8 @@ export const DEMO_LISTED: ReadonlyArray<{ property: typeof DEMO_PROPERTY; listin
       available_from: '2027-01-01',
       building_age: 15,
       legal_use: '住宅',
+      marked_lat: 25.0331,
+      marked_lng: 121.5637,
     },
   },
   {
@@ -161,6 +163,8 @@ export const DEMO_LISTED: ReadonlyArray<{ property: typeof DEMO_PROPERTY; listin
       available_from: '2027-01-15',
       building_age: 25,
       legal_use: '住宅',
+      marked_lat: 25.0527,
+      marked_lng: 121.5331,
     },
   },
 ];
@@ -658,7 +662,7 @@ export async function runDemoSeed(emails: DemoSeedEmails, deps: DemoSeedDeps): P
   return steps;
 }
 
-/** 物件已有刊登就不動（不論狀態），沒有時建立並發布。 */
+/** 沒有刊登時建立並發布。已有刊登就不動（不論狀態），只替還沒有位置的示範刊登補上位置。 */
 async function ensurePublishedListing(
   owner: { account: Account; orgId: string },
   item: (typeof DEMO_LISTED)[number],
@@ -666,16 +670,24 @@ async function ensurePublishedListing(
 ): Promise<void> {
   const parsed = parseListingInput(item.listing);
   if (!parsed.ok) throw new Error(`${item.listing.title}的內容不合格：${parsed.error}`);
-  const created = await withTx({ kind: 'org', orgId: owner.orgId, partyId: owner.account.partyId }, async (tx) => {
+  const done = await withTx({ kind: 'org', orgId: owner.orgId, partyId: owner.account.partyId }, async (tx) => {
     const { rows } = await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE name = $1', [item.property.name]);
     const property = rows[0] ? await getProperty(tx, rows[0].id) : null;
     if (!property) throw new Error(`找不到${item.property.name}`);
-    if (await getLatestListingForProperty(tx, property.id)) return false;
+    const existing = await getLatestListingForProperty(tx, property.id);
+    if (existing) {
+      // 舊版種子建的示範刊登沒有位置（#820）。標題與行政區都還是示範值時才補，使用者改過的不動
+      const untouched = existing.title === item.listing.title && item.property.address.includes(existing.district);
+      if (existing.marked_lat !== null || !untouched) return 'exists';
+      await updateListing(tx, existing, property, { ...existing, location: parsed.value.location });
+      return 'located';
+    }
     const listingId = await createListing(tx, owner.orgId, property, parsed.value);
     if (!(await publishListing(tx, listingId))) throw new Error(`${item.listing.title}發布失敗：這個租賃單位已有刊登中的刊登`);
-    return true;
+    return 'created';
   });
-  steps.push({ step: `示範刊登：${item.listing.title}`, result: created ? 'created' : 'exists' });
+  steps.push({ step: `示範刊登：${item.listing.title}`, result: done === 'created' ? 'created' : 'exists' });
+  if (done === 'located') steps.push({ step: `示範刊登補上位置：${item.listing.title}`, result: 'created' });
 }
 
 /**

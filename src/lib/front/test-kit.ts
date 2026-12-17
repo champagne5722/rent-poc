@@ -19,4 +19,6 @@ export const sampleListing: PublishedListing = {
   equipment: [{ name: '冷氣', quantity: 2 }, { name: '洗衣機', quantity: 1 }],
   lister_label: '屋主自租',
   published_at: '2026-12-01T00:00:00.000Z',
+  approx_lat: 25.02612,
+  approx_lng: 121.54321,
 };

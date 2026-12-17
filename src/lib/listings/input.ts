@@ -1,5 +1,11 @@
 // 刊登的輸入檢查（#760，ADR-0101 決議 6、8）。資料庫另有 CHECK，這裡先擋並給看得懂的訊息。
 
+/** 刊登者在地圖上標的位置（#820）。只屬於刊登者的組織，前台只看得到大概位置。 */
+export interface MarkedLocation {
+  lat: number;
+  lng: number;
+}
+
 export interface ListingInput {
   title: string;
   description: string;
@@ -9,6 +15,21 @@ export interface ListingInput {
   available_from: string | null;
   building_age: number | null;
   legal_use: string | null;
+  /** 沒有這個欄位代表不改位置，null 代表清掉位置。 */
+  location?: MarkedLocation | null;
+}
+
+/** 位置的範圍：臺灣、澎湖、金門與馬祖。資料庫有相同的 CHECK（0276）。 */
+export const LOCATION_BOUNDS = { minLat: 21.8, maxLat: 26.5, minLng: 118.1, maxLng: 122.2 } as const;
+
+/** 讀 marked_lat 與 marked_lng。兩個都沒帶時回 undefined，兩個都是 null 時回 null，不合格時回錯誤訊息。 */
+function parseLocation(lat: unknown, lng: unknown): MarkedLocation | null | undefined | string {
+  if (lat === undefined && lng === undefined) return undefined;
+  if (lat === null && lng === null) return null;
+  if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return '位置必須同時有緯度與經度';
+  const b = LOCATION_BOUNDS;
+  if (lat < b.minLat || lat > b.maxLat || lng < b.minLng || lng > b.maxLng) return '位置必須在臺灣與離島內';
+  return { lat, lng };
 }
 
 export type ListingInputResult = { ok: true; value: ListingInput } | { ok: false; error: string };
@@ -47,10 +68,12 @@ export function parseListingInput(body: unknown): ListingInputResult {
   if (b.building_age !== undefined && b.building_age !== null && (age === null || age < 0 || age > 200)) return { ok: false, error: '屋齡必須是 0 到 200 的整數' };
   const legalUse = typeof b.legal_use === 'string' && b.legal_use.trim() ? b.legal_use.trim() : null;
   if (legalUse && legalUse.length > 40) return { ok: false, error: '法定用途 40 字以內' };
+  const location = parseLocation(b.marked_lat, b.marked_lng);
+  if (typeof location === 'string') return { ok: false, error: location };
   const banned = bannedPhrasesIn(title, description);
   if (banned.length > 0) return { ok: false, error: `刊登不得含「${banned.join('」「')}」（租賃住宅市場發展及管理條例第 13 條）` };
   return {
     ok: true,
-    value: { title, description, rent, deposit, management_fee: fee, available_from: availableFrom as string | null, building_age: age, legal_use: legalUse },
+    value: { title, description, rent, deposit, management_fee: fee, available_from: availableFrom as string | null, building_age: age, legal_use: legalUse, ...(location === undefined ? {} : { location }) },
   };
 }
