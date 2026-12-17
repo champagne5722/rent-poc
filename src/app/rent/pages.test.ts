@@ -73,6 +73,23 @@ describe('搜尋結果 /rent/search', () => {
     expect(out).toContain(`href="/rent/listings/${sampleListing.id}"`);
     expect(out).not.toContain('沒有標在地圖上');
   });
+  it('手機的篩選收成一列，寫目前的條件，展開的表單用同樣的欄位名稱；兩份表單的 id 不重複', async () => {
+    const out = html(await SearchPage({ searchParams: Promise.resolve({ city: '臺北市', district: '大安區', type: '套房', rent_max: '25000' }) }));
+    expect(out).toContain('<summary');
+    expect(out).toContain('套房・月租 NT$ 25,000 以下');
+    expect(out.match(/name="rent_max"/g)).toHaveLength(2);
+    const ids = [...out.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+  it('手機的列表面板一開始是一半高度，把手說出目前的高度與按下的結果', async () => {
+    const out = html(await SearchPage({ searchParams: Promise.resolve({}) }));
+    expect(out).toContain('列表面板目前是一半高度，按下改成整頁列表');
+    expect(out).toContain('translate-y-[47%]');
+  });
+  it('沒有結果時，手機的篩選一開始就展開', async () => {
+    store.list = [];
+    expect(html(await SearchPage({ searchParams: Promise.resolve({ rent_max: '10000' }) }))).toMatch(/<details[^>]* open=""/);
+  });
   it('部分租屋沒有位置時寫出間數，列表仍然有這些租屋', async () => {
     store.list = [sampleListing, { ...sampleListing, id: '01JZ0000000000000000000002', approx_lat: null, approx_lng: null }];
     const out = html(await SearchPage({ searchParams: Promise.resolve({}) }));
