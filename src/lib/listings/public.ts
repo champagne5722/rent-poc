@@ -1,5 +1,5 @@
 // 前台讀的刊登（#760，#570 定案）。只讀 control.published_listings，用沒有組織脈絡的 control 交易。
-// 這裡的欄位就是前台能看到的全部，不得加入組織、物件、租賃單位的編號與完整地址。
+// 這裡的欄位就是前台能看到的全部，不得加入組織、物件、租賃單位的編號、完整地址與刊登者標的位置。
 import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
 import { normalizeAreaName } from './address';
@@ -22,6 +22,9 @@ export interface PublishedListing {
   equipment: { name: string; quantity: number }[];
   lister_label: string;
   published_at: string;
+  /** 大概位置（ADR-0109）：刊登者標的位置在以它為圓心、半徑 200 公尺的圓內。刊登沒有標位置時兩欄都是 null */
+  approx_lat: number | null;
+  approx_lng: number | null;
 }
 
 export interface ListingSearch {
@@ -33,7 +36,7 @@ export interface ListingSearch {
 
 const COLUMNS = `listing_id AS id, title, description, rent, deposit, management_fee,
   to_char(available_from, 'YYYY-MM-DD') AS available_from, building_age, legal_use, city, district, public_address,
-  property_type, size, equipment, lister_label, published_at`;
+  property_type, size, equipment, lister_label, published_at, approx_lat, approx_lng`;
 
 type Row = Omit<PublishedListing, 'published_at'> & { published_at: Date | string };
 

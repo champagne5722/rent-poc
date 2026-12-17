@@ -230,10 +230,11 @@ describe('runDemoSeed', () => {
 describe('前台的示範刊登與詢問（#767）', () => {
   it('兩筆示範刊登在前台搜得到，示範物件本身沒有刊登，第一筆刊登有一則示範詢問', async () => {
     const published = await withTx({ kind: 'control' }, async (tx) =>
-      (await tx.query<{ title: string; district: string }>('SELECT title, district FROM control.published_listings ORDER BY title')).rows,
+      (await tx.query<{ title: string; district: string; approx_lat: number | null }>('SELECT title, district, approx_lat FROM control.published_listings ORDER BY title')).rows,
     );
     expect(published.map((r) => r.title).sort()).toEqual(DEMO_LISTED.map((l) => l.listing.title).sort());
     expect(published.map((r) => r.district).sort()).toEqual(['中山區', '信義區']);
+    expect(published.every((r) => r.approx_lat !== null)).toBe(true);
 
     const org = await withTx({ kind: 'control' }, (tx) => tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [DEMO_ORG_NAME.owner]));
     const rows = await withTx({ kind: 'org', orgId: org.rows[0].id, partyId: TEST_PARTY_ID }, async (tx) => ({
@@ -250,6 +251,24 @@ describe('前台的示範刊登與詢問（#767）', () => {
     expect(rows.inquiries).toEqual([
       { name: DEMO_INQUIRY.name, email: DEMO_SEED_DEFAULT_EMAIL.tenant, title: DEMO_LISTED[0].listing.title, status: 'new' },
     ]);
+  });
+});
+
+describe('舊版種子建的示範刊登沒有位置（#820）', () => {
+  it('重跑後補上位置，不新增刊登；使用者改過標題的刊登不動', async () => {
+    const org = await withTx({ kind: 'control' }, (tx) => tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [DEMO_ORG_NAME.owner]));
+    const inOwnerOrg = <T extends Record<string, unknown>>(sql: string, params: unknown[] = []) =>
+      withTx({ kind: 'org', orgId: org.rows[0].id, partyId: TEST_PARTY_ID }, async (tx) => (await tx.query<T>(sql, params)).rows);
+    const read = () => inOwnerOrg<{ title: string; marked: boolean }>('SELECT title, marked_lat IS NOT NULL AS marked FROM org.listings ORDER BY id');
+    const titles = DEMO_LISTED.map((l) => l.listing.title);
+    await inOwnerOrg('UPDATE org.listings SET marked_lat = NULL, marked_lng = NULL');
+    await runDemoSeed(readDemoSeedEmails({}), { now: NOW, store });
+    expect(await read()).toEqual(titles.map((title) => ({ title, marked: true })));
+
+    await inOwnerOrg('UPDATE org.listings SET marked_lat = NULL, marked_lng = NULL');
+    await inOwnerOrg("UPDATE org.listings SET title = '使用者改的標題' WHERE title = $1", [titles[1]]);
+    await runDemoSeed(readDemoSeedEmails({}), { now: NOW, store });
+    expect(await read()).toEqual([{ title: titles[0], marked: true }, { title: '使用者改的標題', marked: false }]);
   });
 });
 
