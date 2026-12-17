@@ -61,7 +61,7 @@ const TARGETS: Target[] = [
   { name: '我的待辦', path: '/?ui=next', ...BACKOFFICE },
   { name: '我的待辦的摘要', path: '/?ui=next', ...BACKOFFICE, openRow: /交付代收的租金給委託人/ },
   { name: '新版案件列表', path: '/cases?ui=next', ...BACKOFFICE },
-  { name: '新版案件列表的摘要', path: '/cases?ui=next', ...BACKOFFICE, openRow: /委託管理案件/ },
+  { name: '新版案件列表的摘要', path: '/cases?ui=next', ...BACKOFFICE, openRow: /忠孝東路七段/ },
   { name: '物件', path: '/properties', ...BACKOFFICE },
   { name: '物件詳情', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },

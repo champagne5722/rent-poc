@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronRight, ListFilter, Maximize2, MoreHorizontal, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { Filters, createFilterQuery, flattenFilterRules, type FilterField, type FilterQuery } from '@/components/reui/filters/filters';
@@ -41,6 +41,10 @@ const FILTER_LABELS = {
   back: '上一步', empty: '沒有結果', remove: '移除', duplicate: '複製', negate: '反轉條件', filtersLabel: '篩選', valuePlaceholder: '輸入文字…', selectPlaceholder: '選擇…',
   noValue: '未選', selectCondition: '選擇條件', incomplete: '條件未完成', fieldsLabel: '欄位', itemCount: (n: number) => `${n} 項`, resultsAnnouncement: (n: number) => `${n} 個結果`,
   where: '條件', and: '且', or: '或',
+  // 標籤上看得到或報讀得到的字（ReUI 預設是英文，例如「2 selected」）
+  valueCount: (n: number) => `${n} 項`, valueDetail: (summary: string, values: string[]) => `${summary}：${values.join('、')}`,
+  chipMenu: (field: string) => `${field}的篩選選項`, combinator: '切換且或', combinatorLabel: (word: string) => `${word}，切換且或`,
+  countAnnouncement: (n: number) => `已套用 ${n} 個篩選條件`, negated: (op: string) => `不${op}`, readOnly: '唯讀，這些篩選條件不能改。',
 };
 const OPERATOR_LABELS = { is_any_of: '是', is_none_of: '不是', contains: '包含', not_contains: '不包含' };
 const SELECT_OPERATORS = [
@@ -77,6 +81,7 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId, head
   const [query, setQuery] = useState<FilterQuery>(() => queryOf(presetState(config, firstPreset).filters));
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [selected, setSelected] = useState<string | null>(null);
+  const regionId = useId();
 
   // 顯示設定存在瀏覽器。server 端沒有 localStorage，載入後才讀，避免 hydration 不一致
   useEffect(() => {
@@ -155,7 +160,8 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId, head
             <Tabs value={presetId} onValueChange={changePreset}>
               <TabsList aria-label="檢視">
                 {config.presets.map((p) => (
-                  <TabsTrigger key={p.id} value={p.id} className="px-3">
+                  // 檢視分頁沒有各自的 TabsContent，切換的是下方同一個清單區；Radix 預設的 aria-controls 指向不存在的元素
+                  <TabsTrigger key={p.id} value={p.id} className="px-3" aria-controls={regionId}>
                     {p.label}
                     <span className="text-muted-foreground tabular-nums">{counts[p.id] ?? 0}</span>
                   </TabsTrigger>
@@ -209,7 +215,7 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId, head
       )}
 
       {/* 卡片內唯一的捲動區（docs/ui/linear-parity.md） */}
-      <div data-scroll-region="workspace" className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable] [scrollbar-width:thin]">
+      <div id={regionId} data-scroll-region="workspace" className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable] [scrollbar-width:thin]">
         {rows.length === 0 ? (
           <EmptyState empty={config.empty} />
         ) : result.shown === 0 ? (
