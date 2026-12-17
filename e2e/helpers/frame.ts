@@ -8,57 +8,42 @@ import type { Page } from '@playwright/test';
 const CARD_INSET = 8;
 
 export async function frameViolations(page: Page): Promise<Record<string, number>> {
-  const before = await page.evaluate((inset) => {
+  return page.evaluate(async (inset) => {
     const counts: Record<string, number> = {};
-    const add = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
-    const se = document.scrollingElement ?? document.documentElement;
+    const add = (key: string, n = 1) => (counts[key] = (counts[key] ?? 0) + n);
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
     // L1 視窗不捲動
-    if (se.scrollHeight > se.clientHeight + 1) add('frame:document-scrolls');
+    const doc = document.scrollingElement ?? document.documentElement;
+    if (doc.scrollHeight > doc.clientHeight + 1) add('frame:document-scrolls');
 
     const main = document.querySelector('main');
-    if (!main) return { counts, chrome: [] as number[], hasScroller: false };
+    if (!main) return counts;
     const card = main.getBoundingClientRect();
     // L2 卡片四邊可見（桌機寬度才有外距）
-    if (innerWidth >= 768) {
-      if (card.top < inset - 1 || card.bottom > innerHeight - inset + 1) add('frame:card-edge-hidden');
-    }
+    if (innerWidth >= 768 && (card.top < inset - 1 || card.bottom > innerHeight - inset + 1)) add('frame:card-edge-hidden');
 
-    // L3 卡片內只有一個主要捲動區：寬度過半的、內容超出的捲動元素。窄的側欄、資訊區自己捲動不算
-    const scrollers = Array.from(main.querySelectorAll<HTMLElement>('*')).filter((el) => {
-      const style = getComputedStyle(el);
-      return /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1 && el.clientWidth > card.width * 0.4;
-    });
-    if (scrollers.length > 1) counts['frame:multiple-scroll-regions'] = scrollers.length - 1;
+    // L3 卡片內只有一個主要捲動區：寬度過半、內容超出的捲動元素。窄的側欄、資訊區自己捲動不算
+    const scrollers = Array.from(main.querySelectorAll<HTMLElement>('*')).filter(
+      (el) => /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1 && el.clientWidth > card.width * 0.4,
+    );
+    if (scrollers.length > 1) add('frame:multiple-scroll-regions', scrollers.length - 1);
     const scroller = scrollers[0];
-    if (!scroller) return { counts, chrome: [] as number[], hasScroller: false };
+    if (!scroller) return counts;
+
     // L5 捲軸不改變內容寬度
-    if (getComputedStyle(scroller).scrollbarGutter !== 'stable' && !getComputedStyle(scroller).scrollbarGutter.startsWith('stable')) add('frame:scrollbar-gutter');
+    if (!getComputedStyle(scroller).scrollbarGutter.startsWith('stable')) add('frame:scrollbar-gutter');
 
-    // L4 頁首、底部按鈕列、資訊區（捲動區以外的卡片內元素）捲到底時不動：先記下位置，捲到底再比
-    const chromeEls = Array.from(main.querySelectorAll<HTMLElement>('header, footer, [aria-label="進度與摘要"]')).filter((el) => !scroller.contains(el));
-    (window as unknown as { __frameChrome: HTMLElement[] }).__frameChrome = chromeEls;
-    (window as unknown as { __frameScroller: HTMLElement }).__frameScroller = scroller;
-    const chrome = [card.top, card.bottom, ...chromeEls.map((el) => el.getBoundingClientRect().top)];
+    // L4 卡片邊、頁首、底部按鈕列、資訊區（捲動區以外的卡片內元素）捲到底時不動
+    const chrome = Array.from(main.querySelectorAll<HTMLElement>('header, footer, [aria-label="進度與摘要"]')).filter((el) => !scroller.contains(el));
+    const tops = () => [main.getBoundingClientRect().top, main.getBoundingClientRect().bottom, ...chrome.map((el) => el.getBoundingClientRect().top)];
+    const before = tops();
     scroller.scrollTop = scroller.scrollHeight;
-    return { counts, chrome, hasScroller: true };
+    await nextFrame();
+    const after = tops();
+    scroller.scrollTop = 0;
+    const moved = before.filter((top, i) => Math.abs(top - after[i]) > 1).length;
+    if (moved > 0) add('frame:chrome-moved', moved);
+    return counts;
   }, CARD_INSET);
-
-  if (!before.hasScroller) return before.counts;
-  // 等一個 frame，讓捲動與 sticky 的位置更新
-  const after = await page.evaluate(
-    () =>
-      new Promise<number[]>((resolve) =>
-        requestAnimationFrame(() => {
-          const w = window as unknown as { __frameChrome: HTMLElement[]; __frameScroller: HTMLElement };
-          const card = document.querySelector('main')!.getBoundingClientRect();
-          const tops = [card.top, card.bottom, ...w.__frameChrome.map((el) => el.getBoundingClientRect().top)];
-          w.__frameScroller.scrollTop = 0;
-          resolve(tops);
-        }),
-      ),
-  );
-  const counts = { ...before.counts };
-  const moved = before.chrome.filter((top, i) => Math.abs(top - after[i]) > 1).length;
-  if (moved > 0) counts['frame:chrome-moved'] = moved;
-  return counts;
 }
