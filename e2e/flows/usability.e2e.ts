@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 
-// 可用性基準的渲染檢查（.claude/skills/usability-baseline，第 1 層，前台與後台共用）。
+// 可用性基準的渲染檢查（usability-baseline skill，第 1 層，前台與後台共用）。
 // 每一頁量三件事：axe 的 WCAG 2.2 A 與 AA 違規（含 24px 的 target-size）、前台 44px 的觸控目標、Tab 走過時焦點看不到的次數。
 // 結果和 usability-baseline.json 比對：多於基準報錯（新增的違規），少於基準也報錯（改好了要把基準降下來）。
 // 更新基準：USABILITY_UPDATE_BASELINE=1 npm run e2e -- e2e/flows/usability.e2e.ts，並在 PR 寫明原因。

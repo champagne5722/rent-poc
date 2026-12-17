@@ -1,8 +1,44 @@
-# 和第 2 層、第 3 層的缺口與衝突
+# 可用性基準在這個專案的工具與缺口
+
+可用性基準（第 1 層）的規則在共用正本的 `usability-baseline` skill。這份文件只放這個專案的部分：哪個工具判定、和 impeccable 衝突時怎麼辦、目前已知的缺口。接點表「畫面：自動檢查」列指到這裡。
+
+## 檢查的分工
+
+同一件事只由一個機制判定過或不過。其他機制發現同一件事時，只當提示。
+
+| 檢查什麼 | 判定過或不過 | 只當提示 |
+| -- | -- | -- |
+| 第 1 層的靜態條目（標籤、ARIA、鍵盤事件、alt） | `jsx-a11y`（lint，CI 擋） | impeccable `audit` 的 Accessibility |
+| 第 1 層的渲染條目（對比、標籤、名稱、24px 目標、焦點） | `e2e/flows/usability.e2e.ts`（axe，基準比對，CI 擋） | impeccable detect 的 `low-contrast`、`gray-on-color`；`audit` 的 Responsive |
+| 第 1 層要人判斷的條目（回饋、防錯、掌控） | `usability-baseline` 的 `references/checklist.md` | impeccable `critique` 的 Nielsen 十項評分 |
+| 第 2 層的結構（卡片巢狀、primary 數、頁籤、表單） | `rent/ui-*` 規則與守門測試 | impeccable detect 的 `nested-cards`、`monotonous-spacing` |
+| 第 3 層的風格：去 AI 味 | impeccable detect 的 slop 類 31 條，加上 `front-site-ui` 的 A 組 | 無 |
+| 第 3 層的風格：值有沒有離開設計系統 | 後台：`rent/ui-no-hardcoded-style` 與 impeccable 的 `design-system-*`；前台：`front-site-ui` D2 | 無 |
+| 字的排版（行長、行高、標題層級） | impeccable detect 的 quality 類 | 無 |
+| 設計流程（取得脈絡、規劃、收尾） | impeccable 的 `context`、`shape`、`polish` | 無 |
+
+衝突時：
+
+- 判定以表格第二欄為準。例如 axe 與 impeccable 的對比數字不同時，以 axe 為準（WCAG 的演算法）。
+- impeccable `audit` 以 44px 為觸控目標。後台不是觸控為主，以 WCAG 2.5.8 的 24px 為準；前台照 44px。
+- impeccable 的 craft-floor 鼓勵有個性的外觀。後台是 Operate 模式，以 `DESIGN.md` 為準，克制優先；第 1 層的條目不因外觀讓步。
+- impeccable `critique` 的分數是參考，不是合格標準。合格看 `usability-baseline` 的檢查表。
+
+## 這個專案的落地
+
+- `jsx-a11y` 的規則在 `eslint.config.mjs` 的可用性基準區塊。
+- 後台用 antd 時，非同步結果訊息與欄位錯誤的朗讀由 `message`、`notification`、`Form.Item` 內建，自製元件要人工檢查。
+- 頁面語言是 `zh-Hant` 或 `zh-TW`。
+- 分組間距與視覺焦點照 `backoffice-ui` 的 R9、R10。前台寬 390 的橫向捲動由 `front-site-ui` 的 R1 檢查。
+- 不申請無障礙標章：法律沒有明文要求民間平台通過檢測（《身心障礙者權益保障法》第 52 條之 2 只列政府機關與學校網站）。以 WCAG 2.2 AA 為基準。
+
+## 已知缺口
+
+改 `backoffice-ui`、`front-site-ui`、`DESIGN.md` 前，先查下面和第 1 層的缺口與衝突。
 
 對照日期：2026-12-12。對照對象：`backoffice-ui`（源自 Ant Design 設計準則）、`front-site-ui`、`DESIGN.md`。改這三份之前讀這一頁。處理完的條目從這裡刪掉，在處理的 PR 寫明。
 
-## 已經涵蓋（第 2 層是第 1 層的落地）
+### 已經涵蓋（第 2 層是第 1 層的落地）
 
 | 第 1 層 | 第 2 層的落地 |
 | -- | -- |
@@ -15,7 +51,7 @@
 | U2 標籤在上方 | 表單 `layout="vertical"`（K14）、單欄（K15） |
 | U7、U8 前台 | 觸控目標 44px、對比 4.5:1、焦點框、`label`、減少動態（front-site-ui C1 到 C5） |
 
-## 缺口（第 2 層沒有寫，第 1 層補上）
+### 缺口（第 2 層沒有寫，第 1 層補上）
 
 | 編號 | 缺口 | 第 1 層條目 | 影響 |
 | -- | -- | -- | -- |
@@ -32,7 +68,7 @@
 | G11 | 合約列表有一個篩選欄位沒有標籤（axe `label`） | U2-1 | 合約列表 |
 | G12 | 前台頁首的「租屋」連結寬 40px，小於觸控 44px | U7-1 | 前台全部頁面 |
 
-## 衝突
+### 衝突
 
 | 編號 | 衝突 | 判定 | 處理 |
 | -- | -- | -- | -- |

@@ -72,8 +72,9 @@ test('分工：主控只在三種情況停下來找使用者（#698 第 8 條，
   assert.ok(!wf.includes('主控只在兩種情況停下來找使用者'));
 });
 
-test('AGENTS.md 的「成果併入 dev」：CI 通過後由主控合併，閘門擋直接推送與強制推送', () => {
-  const s = section(agents, '成果併入 `dev`');
+test('practices.md 的「成果併入 dev」：CI 通過後由主控合併，閘門擋直接推送與強制推送；AGENTS.md 指到它', () => {
+  const s = section(read('docs/agents/practices.md'), '成果併入 `dev`');
+  assert.ok(agents.includes('`docs/agents/practices.md` 的「成果併入 `dev`」'));
   for (const c of ['CI 全部通過後由主控合併', '使用者不 push', '#680', '#453', '強制推送']) assert.ok(s.includes(c), c);
 });
 

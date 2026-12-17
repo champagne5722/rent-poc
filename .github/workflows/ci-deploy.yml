@@ -164,7 +164,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # 可用性基準的渲染檢查（#792，.claude/skills/usability-baseline）。啟動 PGlite 與 next dev，跑 e2e/flows/usability.e2e.ts：
+  # 可用性基準的渲染檢查（#792，usability-baseline skill）。啟動 PGlite 與 next dev，跑 e2e/flows/usability.e2e.ts：
   # axe 的 WCAG 2.2 A 與 AA、前台 44px 觸控目標、焦點可見，結果和 e2e/flows/usability-baseline.json 比對。
   # 和 test 同一個條件：有後台程式改動時才跑。直接呼叫 run-e2e.sh，不經 heavy.sh（runner 上只有這一個重工作）。
   usability:

@@ -95,3 +95,9 @@ webhook 接收端是 `/api/webhooks/dottedsign`。簽署流程與 Quick Sign 代
 - 比對程式 `scripts/hooks/skill-flow/eval-runner.mjs` 不寫死位置。用 `--questions` 與 `--choices` 參數，或環境變數 `SKILL_FLOW_EVAL_QUESTIONS` 與 `SKILL_FLOW_EVAL_CHOICES` 指定檔案。
 - 題目檔的格式在 `scripts/hooks/skill-flow/eval-format.md`。
 - 使用者增修題目。工人不要改寫這個目錄。
+
+## 點點簽 API 文件
+
+從 `AGENTS.md` 搬來。
+
+查點點簽 API 規格一律用 `dottedsign-api` MCP server（已設定在 `.mcp.json`）：先 `search-endpoints` 或 `list-endpoints` 找目標，再用 `get-endpoint` 取得完整定義。API 呼叫一律照這裡查到的定義寫。`execute-request` 只用來查文件範例，不帶真實 token 呼叫正式 API。
