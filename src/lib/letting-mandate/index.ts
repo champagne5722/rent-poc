@@ -43,6 +43,7 @@ export function blankLettingMandate(): LettingMandateFields {
     feeMonths: null,
     feeOnSigningPercent: null,
     feeOnDeliveryPercent: null,
+    exclusive: false,
     mandatorSubleasing: null,
     handoverItems: '',
     depositCollection: null,

@@ -102,6 +102,8 @@ export interface LettingMandateFields extends TemplateBinding {
   feeOnSigningPercent: number | null;
   feeOnDeliveryPercent: number | null;
 
+  /** 專任委託：委託人在委託期間內不得自行出租或另行委託。不勾選是一般委託。 */
+  exclusive: boolean;
   /** 委託人本身是承租人，把房屋轉租時選全部或一部。屋主自己的房屋選 none。 */
   mandatorSubleasing: 'none' | 'whole' | 'part' | null;
   /** 權狀影本、使用執照影本、鑰匙以外另外交付的東西。 */

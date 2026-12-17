@@ -33,6 +33,8 @@ import {
 } from './lease-family-clauses';
 import { SUBLEASE_CONSENT_TEMPLATE } from './clause-library';
 import { partyLabels } from './labels';
+import { REPAIR_ANNEX_TITLE } from './master-lease-annex/repair';
+import type { OfficialDeviation } from './official-forms';
 import type { MasterLeaseContractFields, TemplateBinding } from './types';
 
 const LABELS = partyLabels('master_lease');
@@ -85,6 +87,23 @@ export function usesConditionAnnex(binding: TemplateBinding): boolean {
   return boundTemplateVersion(binding) >= CONDITION_ANNEX_SINCE_VERSION;
 }
 
+/**
+ * 住宅用火災警報器的分工（#862，範本 v4 起）。官方範本沒有這一段。
+ * 依據：消防法第 6 條第 5 項，住宅場所之管理權人應設置住宅用火災警報器並維護之；
+ * 第 2 條，管理權人是依法令或契約對該場所有實際支配管理權者。包租期間由包租業實際支配管理。
+ */
+const SMOKE_ALARM_PARAGRAPH = `租賃住宅依消防法第六條第五項應設置住宅用火災警報器者，由${LESSOR}於交付租賃住宅前設置，現況記載於附件一；租賃期間由${OPERATOR}維護。`;
+
+/** 範本 v4 在官方條文以外新增的文字（#862）。加文字時登記在這裡。 */
+export const MASTER_LEASE_ADDITIONS: readonly OfficialDeviation[] = [
+  {
+    where: '第二十一條',
+    official: '（沒有這一段）',
+    ours: SMOKE_ALARM_PARAGRAPH,
+    reason: '消防法第 2 條與第 6 條第 5 項。管理權人在交付前後不同，契約寫明由誰設置、由誰維護。放在「其他約定」，不改動官方其他條文的項次。',
+  },
+];
+
 /** 出租人得提前終止租約的事由（第十六條第一項各款）。附件二的終止事由也用這一份。 */
 export const LESSOR_TERMINATION_REASONS: readonly string[] = [
   `${LESSOR}為重新建築而必要收回。`,
@@ -123,9 +142,9 @@ function specs(f: MasterLeaseContractFields): ClauseSpec[] {
   const payer = (p: 'party_a' | 'party_b') => (p === 'party_a' ? LESSOR : OPERATOR);
   const scopeText = t.scope === 'whole' ? '全部' : `一部：${blank(t.scopeNote)}`;
   const notarized = t.notarization === 'agreed';
-  // 範本 v4 起，同意轉租由獨立簽署的附件二提供（ADR-0112 決議 5）。v3 以下維持原文
+  // 範本 v4 起照應約定事項第十點第二項的原文。附件二獨立簽署（ADR-0112 決議 5），附件三在同一份文件。v3 以下維持原文
   const consentParagraph = usesConditionAnnex(f)
-    ? `前項第二款之同意轉租範圍、租賃期間及終止租約事由，如附件二「${SUBLEASE_CONSENT_TEMPLATE.name}」，由${LESSOR}另行簽署。前項第四款之${LESSOR}負擔修繕費用之項目及範圍：${blank(t.repairScopeNote)}。`
+    ? `前項第二款、第四款之同意轉租及負擔修繕費用之項目、範圍，如附件二「${SUBLEASE_CONSENT_TEMPLATE.name}」及附件三「${REPAIR_ANNEX_TITLE}」。`
     : `前項第二款、第四款之同意轉租及負擔修繕費用之項目、範圍如下。同意轉租範圍：租賃住宅${scopeText}。同意轉租期間：同本契約之租賃期間，${dateRange(f)}。得終止本契約之事由：依第十六條之約定。${LESSOR}負擔修繕費用之項目及範圍：${blank(t.repairScopeNote)}。${LESSOR}簽署本契約，即為提供前項第二款之同意書。`;
 
   return [
@@ -340,6 +359,7 @@ function specs(f: MasterLeaseContractFields): ClauseSpec[] {
           `${LESSOR}如於租期屆滿或本契約終止時，應返還${OPERATOR}之全部或一部押金。`,
         ]),
         '公證書載明金錢債務逕受強制執行時，如有保證人者，前項後段第（二）款之效力及於保證人。',
+        ...(usesConditionAnnex(f) ? [SMOKE_ALARM_PARAGRAPH] : []),
         `其他約定事項：${f.extra && f.extra.trim() ? f.extra.trim() : '無。'}`,
       ),
     },

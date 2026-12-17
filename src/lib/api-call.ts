@@ -5,7 +5,7 @@ export type ApiCallResult<T> = { ok: true; data: T } | { ok: false; message: str
 
 export async function callApi<T = unknown>(
   url: string,
-  init: { method: 'GET' | 'POST' | 'PUT' | 'PATCH'; body?: unknown },
+  init: { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown },
   fallbackMessage: string,
   fetcher: typeof fetch = fetch,
 ): Promise<ApiCallResult<T>> {
