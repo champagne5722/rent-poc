@@ -105,7 +105,8 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 6. 先定包租契約書的立約日欄位，印在契約書上，送簽前必填。現在的契約書沒有這個日期：簽署欄印「簽約日期以電子簽署完成日為準」，第二十二條把完成電子簽署之日稱為簽約日。這兩處的文字要一起改。附件三的本文也印這個日期，目前印底線（`pdf-repair-annex.ts` 的 `contractDate`）。
 7. 附件二和包租契約書同一個動作送出，不排在契約書簽完之後（應約定事項第十點第一項第二款「簽訂本契約時」，ADR-0112）。把立約日傳給 `subleaseConsentFromMasterLease` 的 `masterLeaseContractDate`，不傳簽署完成日。缺值或不是日期時它拋出例外。
 8. 附件二送簽前用 `templateReviewBlockOf(SUBLEASE_CONSENT_TEMPLATE, process.env)`。
-9. 第 4 到 8 項都完成後，刪掉 `template-registry.ts` 的 `CURRENT_VERSION_OVERRIDES` 裡 `master_lease` 那一列，新建的包租合約就改用 v4。在那之前 v4 已登記、能產出 PDF，但新建的合約用 v3。
+9. 包租契約書、附件一、附件二與附件三的紙本簽署文字。現在四份都固定印電子簽署的日期文字，契約書第二十二條固定寫電子文件。委託租賃契約書已分線上與紙本，做法相同。
+10. 第 4 到 9 項都完成後，刪掉 `template-registry.ts` 的 `CURRENT_VERSION_OVERRIDES` 裡 `master_lease` 那一列，新建的包租合約就改用 v4。在那之前 v4 已登記、能產出 PDF，但新建的合約用 v3。
 
 ## 已知缺口（留給 MIL-76、MIL-77）
 
