@@ -5,7 +5,7 @@ import { TENANT_CASE_FALLBACK_TITLE, tenantCaseDocumentTitle } from './case-page
 
 describe('tenantCaseDocumentTitle', () => {
   it('標題是案件名稱加站名', () => {
-    expect(tenantCaseDocumentTitle('信義小宅 住宅租賃契約')).toBe('信義小宅 住宅租賃契約｜租房雲端管理平台');
+    expect(tenantCaseDocumentTitle('信義小宅 住宅租賃契約書')).toBe('信義小宅 住宅租賃契約書｜租房雲端管理平台');
   });
 
   it('案件沒有名稱時，與頁面標題一樣寫（未命名案件）', () => {

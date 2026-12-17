@@ -4,10 +4,10 @@ import fs from 'fs';
 import path from 'path';
 import type { EquipmentAnnexRow, LeaseContractFields } from './types';
 import { REPAIR_RESPONSIBILITY_LABELS } from './types';
-import { PRACTITIONER_TITLE, TERMS, documentNameOf, partyLabels, signerRoleTitle } from './labels';
+import { PRACTITIONER_TITLE, TERMS, partyLabels, signerRoleTitle } from './labels';
 
 // 條款全文與條號集中在 contract-clauses.ts：wizard 也要顯示同一組條號與勾選條款。
-import { blank, buildContractClauses, documentUsesStatutoryTitles, leaseClauseTerms, usesEquipmentAnnex } from './contract-clauses';
+import { blank, buildContractClauses, documentNameOfBound, documentUsesStatutoryTitles, leaseClauseTerms, usesEquipmentAnnex } from './contract-clauses';
 import { contractEquipmentAnnex } from './equipment';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
 import { PARTY_ONLY_SEATS, evaluateRouting, printOrder, type SeatView } from './signature-routing';
@@ -286,7 +286,7 @@ export async function generateContractPdfWithPages(
   const statutory = documentUsesStatutoryTitles('lease', fields);
   const shortA = statutory ? LEASE.partyA : TERMS.partyA;
   const shortB = statutory ? LEASE.partyB : TERMS.partyB;
-  w.center(statutory ? documentNameOf('lease') : '房屋租賃契約書', 20, 10);
+  w.center(statutory ? documentNameOfBound('lease', fields) : '房屋租賃契約書', 20, 10);
   w.text(
     `${LEASE.partyA}：${blank(fields.landlordName)}（以下簡稱${shortA}）\n${LEASE.partyB}：${blank(
       fields.tenantName

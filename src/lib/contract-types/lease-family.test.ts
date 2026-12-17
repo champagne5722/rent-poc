@@ -97,8 +97,8 @@ describe('稱謂與文件名', () => {
   });
 
   it('文件名稱與當事人欄位標籤取自類型定義', () => {
-    expect(contractTypeDefinition('master_lease').documentName).toBe('住宅包租契約');
-    expect(contractTypeDefinition('sublease').documentName).toBe('住宅轉租契約');
+    expect(contractTypeDefinition('master_lease').documentName).toBe('住宅包租契約書');
+    expect(contractTypeDefinition('sublease').documentName).toBe('住宅轉租契約書');
     expect(contractTypeDefinition('master_lease').partyFieldLabels('party_b')).toEqual(['包租業姓名', '包租業 Email']);
     expect(contractTypeDefinition('sublease').partyFieldLabels('party_a')).toEqual(['包租業姓名', '包租業 Email']);
   });
@@ -373,14 +373,14 @@ async function pdfPages(bytes: Uint8Array): Promise<string[]> {
 }
 
 describe('PDF', () => {
-  it('包租合約：標題與條文是住宅包租契約，簽署欄用法定稱謂，沒有現況確認附件', async () => {
+  it('包租合約：標題是住宅包租契約書，條文是住宅包租契約，簽署欄用法定稱謂，沒有現況確認附件', async () => {
     const renderer = contractPdfRenderer('master_lease');
     if (!renderer) throw new Error('包租合約應該有 PDF 產出函式');
     const fields = filled<MasterLeaseContractFields>('master_lease');
     const { pdf, pages } = await renderer.renderWithPages(fields, {}, { statusAnnex: defaultStatusAnnex() });
     const text = await pdfPages(pdf);
     const all = text.join('\n');
-    expect(text[0].startsWith('住宅包租契約出租人')).toBe(true);
+    expect(text[0].startsWith('住宅包租契約書出租人')).toBe(true);
     // pdfjs 讀回時全形空白會變成半形空白
     expect(all).toContain('第二十三條 當事人及相關人員基本資料');
     expect(all).not.toContain('現況確認');
@@ -396,7 +396,7 @@ describe('PDF', () => {
     for (const legacy of [...LEGACY_TERMS.everywhere, ...LEGACY_TERMS.contractPdfAndLessee]) expect(scanned).not.toContain(legacy);
   });
 
-  it('轉租合約：標題與條文是住宅轉租契約，現況確認附件排在簽署欄之後', async () => {
+  it('轉租合約：標題是住宅轉租契約書，條文是住宅轉租契約，現況確認附件排在簽署欄之後', async () => {
     const renderer = contractPdfRenderer('sublease');
     if (!renderer) throw new Error('轉租合約應該有 PDF 產出函式');
     const fields = filled<SubleaseContractFields>('sublease');
@@ -404,7 +404,7 @@ describe('PDF', () => {
     const { pdf, pages } = await renderer.renderWithPages(fields, {}, { statusAnnex: annex });
     const text = await pdfPages(pdf);
     const all = text.join('\n');
-    expect(text[0].startsWith('住宅轉租契約包租業')).toBe(true);
+    expect(text[0].startsWith('住宅轉租契約書包租業')).toBe(true);
     expect(all).toContain('第二十四條 當事人及相關人員基本資料');
     expect(all).toContain('第一條 契約審閱期');
     expect(all).not.toContain('房屋租賃契約書');
