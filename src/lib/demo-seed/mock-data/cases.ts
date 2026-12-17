@@ -1,3 +1,4 @@
+import { BUSINESS_DEFINITIONS, type CaseKind, type CaseLinkKind, type CaseState } from '../../case-model';
 import type { AccountEmail, CaseCode, InquiryCode, ListingCode, OrgCode, PartyCode, RequestCode, TenantCode, UnitCode } from './codes';
 import type { SpecDate } from './dates';
 
@@ -12,19 +13,16 @@ import type { SpecDate } from './dates';
 // 步驟 1（建立）是還沒有標的，這組資料的案件都已選好標的，所以草稿從步驟 2 起；已放棄的案件一律是步驟 6。
 // 合約名稱不存資料，由 contractNameOf(kind) 取法定文件名（#586 定案）。
 
-export type CaseKind = 'lease' | 'management' | 'master_lease' | 'sublease' | 'letting_mandate';
-export type CaseState = 'draft' | 'signing' | 'active' | 'aborted' | 'move_out' | 'settling' | 'closed' | 'terminated' | 'expired';
+// 案件種類、狀態與前提關係的型別用 case-model 的匯出（#855），不在這裡重複定義。
+export type { CaseKind, CaseState };
 export type Step = 1 | 2 | 3 | 4 | 5 | 6;
-export type LinkKind = 'managed_under' | 'sublet_under' | 'brokered_under';
+export type LinkKind = CaseLinkKind;
 export type ManagementScopeItem = 'rent_collection' | 'deposit_management' | 'repair' | 'handover';
 
-export const CONTRACT_NAMES = {
-  lease: '住宅租賃契約書',
-  master_lease: '住宅包租契約書',
-  sublease: '住宅轉租契約書',
-  management: '租賃住宅委託管理契約書',
-  letting_mandate: '房屋委託租賃契約書',
-} as const satisfies Record<CaseKind, string>;
+/** 法定文件名取自 case-model 的業務定義（#586 定案的名稱）。labels 的正本併入後改讀 labels。 */
+export const CONTRACT_NAMES: Record<CaseKind, string> = Object.fromEntries(
+  (Object.keys(BUSINESS_DEFINITIONS) as CaseKind[]).map((kind) => [kind, BUSINESS_DEFINITIONS[kind].documents.find((d) => d.documentType === 'contract')!.title]),
+) as Record<CaseKind, string>;
 
 export function contractNameOf(kind: CaseKind): string {
   return CONTRACT_NAMES[kind];
@@ -121,6 +119,8 @@ export interface MasterLeaseCase extends CaseBase {
 }
 export interface SubleaseCase extends CaseBase {
   kind: 'sublease';
+  /** 通知出租人（條例第 29 條第 3 項）：生效日、書面通知的日期、出租人是否同意電子通知。 */
+  lessorNotice?: { effectiveOn: SpecDate; notifiedOn?: SpecDate; lessorAcceptsElectronic?: boolean };
   sublessee: TenantCode | null;
   rent: number;
   deposit: number;
@@ -187,7 +187,7 @@ export const CASES = [
   { code: 'S-02', kind: 'sublease', host: 'B', state: 'draft', step: 2, assignee: 'b.pm@example.com', createdOn: '2026-12-15', units: ['RE-10/0005'], links: [{ kind: 'sublet_under', prerequisite: 'P-05' }], sublessee: 'T17', rent: 9000, deposit: 18000, awaiting: { kind: 'host', action: 'complete_party_info' }, note: NOTE, summary: '次承租人身分資料待補' },
   { code: 'S-03', kind: 'sublease', host: 'B', state: 'draft', step: 3, assignee: 'b.pm@example.com', createdOn: '2026-12-12', units: ['RE-10/0003'], links: [{ kind: 'sublet_under', prerequisite: 'P-05' }], sublessee: 'T16', rent: 8000, deposit: 16000, termStart: '2027-01-01', termEnd: '2027-12-31', awaiting: { kind: 'host', action: 'send_for_signing' }, delivery: { deliveredOn: '2026-12-13', signableOn: '2026-12-17' }, note: NOTE, summary: '現況確認書與設備附件（MV-52、MV-57）已填' },
   { code: 'S-04', kind: 'sublease', host: 'B', state: 'signing', step: 4, assignee: 'b.pm@example.com', createdOn: '2026-12-05', units: ['RE-10/0002'], links: [{ kind: 'sublet_under', prerequisite: 'P-05' }], sublessee: 'T14', rent: 8500, deposit: 17000, termStart: '2026-12-20', termEnd: '2027-11-30', awaiting: { kind: 'party', party: 'T14', action: 'sign' }, note: NOTE, summary: '輪到次承租人簽' },
-  { code: 'S-05', kind: 'sublease', host: 'B', state: 'active', step: 5, assignee: 'b.pm@example.com', createdOn: '2026-11-20', units: ['RE-10/0001'], links: [{ kind: 'sublet_under', prerequisite: 'P-05' }], sublessee: 'T13', rent: 7800, deposit: 15600, termStart: '2026-12-01', termEnd: '2027-11-30', moveIn: { method: 'on_site', status: 'confirmed', on: '2026-12-01', note: '續租，沿用現場確認' }, note: NOTE, summary: '續租，入住點交沿用現場確認' },
+  { code: 'S-05', kind: 'sublease', host: 'B', state: 'active', step: 5, assignee: 'b.pm@example.com', createdOn: '2026-11-20', units: ['RE-10/0001'], links: [{ kind: 'sublet_under', prerequisite: 'P-05' }], sublessee: 'T13', rent: 7800, deposit: 15600, termStart: '2026-12-01', termEnd: '2027-11-30', moveIn: { method: 'on_site', status: 'confirmed', on: '2026-12-01', note: '續租，沿用現場確認' }, lessorNotice: { effectiveOn: '2026-12-01' }, note: NOTE, summary: '續租，入住點交沿用現場確認' },
   { code: 'S-06a', kind: 'sublease', host: 'B', state: 'closed', step: 6, assignee: 'b.pm@example.com', createdOn: '2024-11-20', units: ['RE-10/0001'], links: [{ kind: 'sublet_under', prerequisite: 'P-06' }], sublessee: 'T13', rent: 7500, deposit: 15000, termStart: '2024-12-01', termEnd: '2026-11-30', note: NOTE, summary: '押金轉入新約的處理在系統外，系統外結算紀錄已記' },
   { code: 'S-06b', kind: 'sublease', host: 'B', state: 'settling', step: 6, assignee: 'b.pm@example.com', createdOn: '2025-05-20', units: ['RE-10/0002'], links: [{ kind: 'sublet_under', prerequisite: 'P-06' }], sublessee: 'T15', rent: 8000, deposit: 16000, termStart: '2025-06-01', termEnd: '2026-11-30', moveOut: { method: 'confirm_link', status: 'confirmed', on: '2026-11-30' }, awaiting: { kind: 'party', party: 'T15', action: 'sign_settlement' }, note: NOTE, summary: '退租點交已確認，押金結算單簽署中' },
 

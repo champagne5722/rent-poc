@@ -5,7 +5,8 @@ import { CASES, type CaseRec } from './cases';
 import { MOVABLES, type MovableRec } from './movables';
 import { PROPERTIES, type PropertyRec } from './properties';
 import { INQUIRIES } from './listings';
-import { caseListFor, inboxFor, movablesFor, propertiesFor, propertyHealth, signingTasksFor, todoFor, vacancyDays, type TodoBucket } from './views';
+import { TODO_GROUP_ORDER, type TodoGroup } from '../../my-todo/sort';
+import { caseListFor, inboxFor, movablesFor, propertiesFor, propertyHealth, signingTasksFor, todoFor, vacancyDays } from './views';
 
 // 規格第 4 節各畫面的驗收清單：用指定帳號登入、打開畫面時必須看得到的資料，逐項從資料推得。
 // 4.6 合約詳情在 data.test.ts 的「合約詳情」。
@@ -14,26 +15,26 @@ const cases: readonly CaseRec[] = CASES;
 const properties: readonly PropertyRec[] = PROPERTIES;
 const movables: readonly MovableRec[] = MOVABLES;
 
-type Expectation = Partial<Record<TodoBucket, readonly string[]>>;
+type Expectation = Partial<Record<TodoGroup, readonly string[]>>;
 
-function refs(email: AccountEmail, bucket: TodoBucket): string[] {
+function refs(email: AccountEmail, bucket: TodoGroup): string[] {
   return todoFor(email, SPEC_BASE_DATE).filter((i) => i.bucket === bucket).map((i) => i.ref.code);
 }
 
 describe('4.1 我的待辦', () => {
   const expectations: [AccountEmail, Expectation][] = [
-    ['a.pm1@example.com', { overdue: ['L-05e'], due_soon: ['M-03'], my_turn: ['RP-02', 'RQ-01'], waiting_others: ['M-04', 'M-02'] }],
-    ['d.pm@example.com', { due_soon: ['L-05b', 'L-06d'], my_turn: ['L-03', 'RP-03'], waiting_others: ['L-04'] }],
-    ['b.pm@example.com', { my_turn: ['S-01', 'S-03', 'P-03', 'RQ-02'], waiting_others: ['P-04', 'S-04', 'S-06b'] }],
-    ['c.broker@example.com', { my_turn: ['R-03'], waiting_others: ['R-02'] }],
-    ['lin@example.com', { my_turn: ['R-04', 'L-01', 'IQ-01', 'RP-05'], waiting_others: ['RQ-01'] }],
-    ['chen.ming@example.com', { my_turn: ['RP-04'], waiting_others: ['L-02'] }],
-    ['haoju.admin@example.com', { my_turn: ['P-04'], waiting_others: ['RQ-02'] }],
-    ['e.partner1@example.com', { my_turn: ['M-01'], waiting_others: ['RQ-07'] }],
+    ['a.pm1@example.com', { overdue: ['L-05e'], dueSoon: ['M-03'], myTurn: ['RP-02', 'RQ-01'], waiting: ['M-04', 'M-02'] }],
+    ['d.pm@example.com', { dueSoon: ['L-05b', 'L-06d'], myTurn: ['L-03', 'RP-03'], waiting: ['L-04'] }],
+    ['b.pm@example.com', { myTurn: ['S-01', 'S-03', 'P-03', 'RQ-02'], waiting: ['P-04', 'S-04', 'S-06b'] }],
+    ['c.broker@example.com', { myTurn: ['R-03'], waiting: ['R-02'] }],
+    ['lin@example.com', { myTurn: ['R-04', 'L-01', 'IQ-01', 'RP-05'], waiting: ['RQ-01'] }],
+    ['chen.ming@example.com', { myTurn: ['RP-04'], waiting: ['L-02'] }],
+    ['haoju.admin@example.com', { myTurn: ['P-04'], waiting: ['RQ-02'] }],
+    ['e.partner1@example.com', { myTurn: ['M-01'], waiting: ['RQ-07'] }],
   ];
 
   it.each(expectations)('%s 必須看到規格列的項目', (email, expected) => {
-    for (const [bucket, codes] of Object.entries(expected) as [TodoBucket, readonly string[]][]) {
+    for (const [bucket, codes] of Object.entries(expected) as [TodoGroup, readonly string[]][]) {
       expect(refs(email, bucket), `${email} 的 ${bucket}`).toEqual(expect.arrayContaining([...codes]));
     }
   });
@@ -46,7 +47,7 @@ describe('4.1 我的待辦', () => {
 
   it('排序：已逾期、期限將到、輪到我、等別人', () => {
     for (const [email] of expectations) {
-      const order = todoFor(email, SPEC_BASE_DATE).map((i) => ['overdue', 'due_soon', 'my_turn', 'waiting_others'].indexOf(i.bucket));
+      const order = todoFor(email, SPEC_BASE_DATE).map((i) => TODO_GROUP_ORDER.indexOf(i.bucket));
       expect(order).toEqual([...order].sort((a, b) => a - b));
     }
   });

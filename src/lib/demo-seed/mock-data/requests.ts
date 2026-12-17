@@ -1,3 +1,4 @@
+import type { RequestKind } from '../../case-model';
 import type { AccountEmail, OrgCode, PartyCode, PropertyCode, RequestCode } from './codes';
 import type { SpecDate } from './dates';
 
@@ -6,7 +7,7 @@ import type { SpecDate } from './dates';
 // RQ-08 起是對齊補的申請：進行中、已到期與簽署中的案件，都有一筆已接受的申請；已接受的申請不在收件。
 // 日期欄除了 RQ-06 的「2026-02」之外，規格沒有給，這裡補成不讓健康度訊號誤觸發的值。
 
-export type RequestKind = 'management' | 'master_lease' | 'letting_mandate';
+export type { RequestKind };
 export type RequestStatus = 'pending_operator' | 'accepted' | 'completed' | 'rejected' | 'awaiting_owner_confirm';
 
 export interface RequestRec {
