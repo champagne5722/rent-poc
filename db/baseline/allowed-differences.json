@@ -61,5 +61,12 @@
       "function registry.on_behalf_mandate(p_case_id text)": "002f255444895662",
       "function registry.snapshot_mandate_scopes()": "6794f56b304d944a"
     }
+  },
+  {
+    "rule": "C4",
+    "reason": "0278 只替示範站舊版種子建的兩筆示範刊登補位置，是一次性回填。空資料庫沒有刊登可補，所以比對沒有差異；新的種子自己會寫位置（src/lib/demo-seed/seed.ts 的 DEMO_LISTED）",
+    "omittedMigrations": [
+      "0278_demo_listing_locations.sql"
+    ]
   }
 ]

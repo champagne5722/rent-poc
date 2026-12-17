@@ -1,4 +1,4 @@
-// 寫入匿名使用紀錄（#824）。只能經定義者函式新增，應用程式的角色讀不到（migration 0277）。
+// 寫入匿名使用紀錄（#824）。只能經定義者函式新增，應用程式的角色讀不到（migration 0130_listings）。
 // 紀錄只用來看趨勢，所以寫入失敗不影響畫面與原本的動作，這一筆不補。
 import { withTx } from '../pg/database';
 import type { UsageInput } from './events';

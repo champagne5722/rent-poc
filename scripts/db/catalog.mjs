@@ -9,8 +9,9 @@
 // 後來新增的 migration（dev 還是舊目錄、基準還沒併入的期間）怎麼處理：
 //   1. 執行 pending --ref origin/dev。它列出那一版有、舊快照沒涵蓋的 migration，有就以碼 1 結束。
 //      舊快照涵蓋哪個 commit 與哪些檔，記在 db/baseline/catalog-before-reset.source.json。
-//   2. 逐一把結構、函式與平台預設資料寫進對應的領域檔。只替既有資料回填的 migration 不寫進基準：
-//      空資料庫沒有資料可填，比對不會有差異。它因此不能寫進白名單（寫了會被判成沒有發生），理由寫在 PR。
+//   2. 逐一把結構、函式與平台預設資料寫進對應的領域檔，並刪掉併入時帶進來的原檔。
+//      只替既有資料回填的 migration 不寫進基準：空資料庫沒有資料可填，比對不會有差異。
+//      檔名與理由記在白名單的 omittedMigrations。
 //   3. 執行 snapshot --ref origin/dev --out db/baseline/catalog-before-reset.json 重產舊快照，再執行 compare。
 //   基準併入 dev 之後，--ref 必須指定併入之前的 commit，不得用新的 dev 重產舊快照。
 //
@@ -75,7 +76,8 @@ if (command === 'snapshot' && values.out) {
     writeFileSync(SOURCE, `${JSON.stringify({ commit: git('rev-parse', values.ref), migrations: migrationsAt(values.ref) }, null, 1)}\n`);
   }
 } else if (command === 'pending' && values.ref) {
-  const known = new Set([...JSON.parse(readFileSync(SOURCE, 'utf8')).migrations, ...readdirSync(values.dir)]);
+  const omitted = JSON.parse(readFileSync(values.allow, 'utf8')).flatMap((g) => g.omittedMigrations ?? []);
+  const known = new Set([...JSON.parse(readFileSync(SOURCE, 'utf8')).migrations, ...omitted, ...readdirSync(values.dir)]);
   const pending = migrationsAt(values.ref).filter((n) => !known.has(n));
   console.log(`${values.ref} 是 ${git('rev-parse', values.ref)}`);
   console.log(pending.length === 0 ? '沒有待納入的 migration' : `待納入基準的 migration：\n${pending.join('\n')}`);

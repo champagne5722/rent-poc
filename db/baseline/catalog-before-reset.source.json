@@ -1,5 +1,5 @@
 {
- "commit": "402d415384978c42b77284d41726b1966731be16",
+ "commit": "db2e3d22afdc534b04f844c1fede6e4e1aeac1a8",
  "migrations": [
   "0001_roles_and_schemas.sql",
   "0002_control_orgs.sql",
@@ -111,6 +111,8 @@
   "0273_listing_unlist_property_changed.sql",
   "0274_inquiry_dedupe_open_only.sql",
   "0275_contract_signing_method.sql",
-  "0276_listing_location.sql"
+  "0276_listing_location.sql",
+  "0277_front_usage_events.sql",
+  "0278_demo_listing_locations.sql"
  ]
 }

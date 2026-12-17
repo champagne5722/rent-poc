@@ -22,6 +22,8 @@ export interface AllowedGroup {
   removed?: string[];
   added?: string[];
   changed?: Record<string, string>;
+  /** 基準不留的回填 migration。空資料庫上沒有差異，只記理由，不影響判定。 */
+  omittedMigrations?: string[];
 }
 
 const USER_SCHEMA = `n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\\_%'`;
