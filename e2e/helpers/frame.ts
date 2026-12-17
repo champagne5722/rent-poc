@@ -7,7 +7,20 @@ import type { Page } from '@playwright/test';
 /** 卡片離視窗邊的距離（Linear 量到 8px），容許 1px 的誤差。 */
 const CARD_INSET = 8;
 
+/** 量捲動前後時用的矮視窗：內容短的頁面也會超出，L4 才量得到。量完恢復原尺寸。 */
+const SHORT_VIEWPORT_HEIGHT = 480;
+
 export async function frameViolations(page: Page): Promise<Record<string, number>> {
+  const original = page.viewportSize();
+  if (original) await page.setViewportSize({ width: original.width, height: SHORT_VIEWPORT_HEIGHT });
+  try {
+    return await measureFrame(page);
+  } finally {
+    if (original) await page.setViewportSize(original);
+  }
+}
+
+async function measureFrame(page: Page): Promise<Record<string, number>> {
   return page.evaluate(async (inset) => {
     const counts: Record<string, number> = {};
     const add = (key: string, n = 1) => (counts[key] = (counts[key] ?? 0) + n);
@@ -17,8 +30,12 @@ export async function frameViolations(page: Page): Promise<Record<string, number
     const doc = document.scrollingElement ?? document.documentElement;
     if (doc.scrollHeight > doc.clientHeight + 1) add('frame:document-scrolls');
 
+    // 找不到工作區卡片或捲動區時算違規，不讓檢查空轉通過
     const main = document.querySelector('main');
-    if (!main) return counts;
+    if (!main) {
+      add('frame:no-main');
+      return counts;
+    }
     const card = main.getBoundingClientRect();
     // L2 卡片四邊可見（桌機寬度才有外距）
     if (innerWidth >= 768 && (card.top < inset - 1 || card.bottom > innerHeight - inset + 1)) add('frame:card-edge-hidden');
@@ -29,7 +46,10 @@ export async function frameViolations(page: Page): Promise<Record<string, number
     );
     if (scrollers.length > 1) add('frame:multiple-scroll-regions', scrollers.length - 1);
     const scroller = scrollers[0];
-    if (!scroller) return counts;
+    if (!scroller) {
+      add('frame:no-scroll-region');
+      return counts;
+    }
 
     // L5 捲軸不改變內容寬度
     if (!getComputedStyle(scroller).scrollbarGutter.startsWith('stable')) add('frame:scrollbar-gutter');
