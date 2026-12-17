@@ -13,7 +13,7 @@
 -- org.listings
 -- status：draft（草稿）、published（刊登中）、unlisted（已下架）。
 -- unlisted_reason：manual（刊登者手動）、case_signing（這個租賃單位的租賃案件送簽，ADR-0101 決議 7）。
--- 公開欄位（city 到 equipment）由應用程式在建立與修改時寫入。地址只存到路段（public_address）。
+-- 公開欄位（city 到 equipment）由應用程式在建立與修改時寫入。equipment 是由動產帶入的快照：發布時帶入，刊登中動產變動時更新。地址只存到路段（public_address）。
 -- deposit 上限是兩個月租金（ADR-0101 決議 6）。
 -- #763 後續：物件修改後，刊登的公開欄位跟著物件更新（條例第 13 條第 1 項，廣告內容必須與事實相符）。
 -- 物件地址讀不到縣市與鄉鎮市區時，刊登中的刊登自動下架，下架原因是 property_changed。

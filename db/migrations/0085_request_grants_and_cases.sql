@@ -27,7 +27,7 @@
 --   4. 寫入：app_rw 只能寫 source_request_id 是空值的列。有來源的列只能在 registry.accept_mandate_request 裡建立。
 --      政策擋 INSERT 與改成有來源，觸發器 properties_source_guard 擋 UPDATE 與 DELETE，並再驗證一次來源申請。
 --   5. 第一版只複製地址、類型、坪數與租賃單位。名稱用地址：org.properties.name 是屋主的自訂名稱（GLOSSARY 的營運資料），
---      spec 寫業者看不到自訂名稱，所以不複製。不複製預設租金、備註與設備。
+--      spec 寫業者看不到自訂名稱，所以不複製。不複製預設租金與備註。
 
 -- 內部函式：產生 ULID
 -- 誰能呼叫：只有其他定義者函式與觸發器。app_rw 與 PUBLIC 沒有 EXECUTE。
@@ -494,13 +494,13 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION registry.occupied_rental_units(text, text[], timestamp with time zone, text) FROM PUBLIC;
 
--- org_may_build_on：新增分租單位與設備的閘。
+-- org_may_build_on：新增分租單位與把動產放進租賃單位（0318）的閘。
 -- 誰能呼叫：只有其他定義者函式與觸發器。app_rw 與 PUBLIC 沒有 EXECUTE。
 -- 回什麼：true 需要同時符合：
 --   a. 物件已成立（registry.anchor_established）。
 --   b. p_org 自己的節點已核對，或 p_org 是一份有效的申請的業者，而且申請含的單位在同一個錨點（沿合併鏈走到同一個存續的錨點）。
 --      「有效」只用 registry.request_valid_for_unit。
--- 為什麼：業者在受託的物件上能新增分租單位與設備（MIL-212）。申請無效（結束、失效、賣掉）時第二條路是 false，閘關上。已經建好的列不受影響。
+-- 為什麼：業者在受託的物件上能新增分租單位與放自己的動產（MIL-212、#510）。申請無效（結束、失效、賣掉）時第二條路是 false，閘關上。已經建好的列不受影響。
 -- p_org 必須是呼叫者自己的組織。org.ownership_nodes 的 RLS 只讓 app.org_id 看到自己的節點，申請的業者也比對 p_org。
 CREATE FUNCTION registry.org_may_build_on(p_org text, p_anchor_id text) RETURNS boolean
 LANGUAGE sql STABLE
@@ -1218,6 +1218,48 @@ REVOKE ALL ON FUNCTION registry.guard_primary_case_after_complete() FROM PUBLIC;
 CREATE TRIGGER cases_primary_after_complete BEFORE INSERT ON org.cases
   FOR EACH ROW EXECUTE FUNCTION registry.guard_primary_case_after_complete();
 
+-- registry.on_behalf_request（內部）：代管租賃案件依據的那一份委託管理申請。
+-- 誰能呼叫：只有其他定義者函式。app_rw 與 PUBLIC 沒有 EXECUTE。
+-- 代操作的委託範圍（on_behalf_mandate）與唯讀屋主的動產（on_behalf_movables，0322）共用這一份判定，條件寫在下面 on_behalf_mandate 的說明。
+-- 回零列，或一列：申請、屋主的組織、租賃單位、完成時快照的委託範圍。屋主的組織業者平常讀不到，對外的函式不得回傳它。
+CREATE FUNCTION registry.on_behalf_request(p_case_id text)
+RETURNS TABLE (request_id text, owner_org_id text, rental_unit_id text, scopes jsonb)
+LANGUAGE plpgsql STABLE
+SET search_path = registry, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_org   text := nullif(current_setting('app.org_id', true), '');
+  v_unit  text;
+  v_found jsonb;
+BEGIN
+  IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL OR p_case_id IS NULL THEN
+    RETURN;
+  END IF;
+
+  SELECT k.rental_unit_id INTO v_unit
+    FROM org.cases k
+   WHERE k.id = p_case_id AND k.org_id = v_org AND k.case_kind = 'lease' AND k.business_type = 'managed';
+  IF v_unit IS NULL THEN
+    RETURN;
+  END IF;
+
+  SELECT coalesce(jsonb_agg(jsonb_build_object('request_id', r.id, 'owner_org_id', r.owner_org_id, 'scopes', s.scopes)), '[]'::jsonb) INTO v_found
+    FROM registry.request_mandate_scopes s
+    JOIN registry.mandate_requests r ON r.id = s.request_id AND r.practice_org_id = v_org AND r.kind = 'management'
+    JOIN registry.request_cases rc ON rc.case_id = s.case_id AND rc.request_id = s.request_id AND rc.org_id = v_org
+                                  AND rc.case_kind = 'management' AND rc.state = 'active'
+   WHERE s.org_id = v_org AND s.rental_unit_id = v_unit
+     AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now()) = 'completed'
+     AND registry.request_grants_property(r.id, v_unit);
+  IF jsonb_array_length(v_found) <> 1 THEN
+    RETURN;
+  END IF;
+  RETURN QUERY SELECT v_found -> 0 ->> 'request_id', v_found -> 0 ->> 'owner_org_id', v_unit, v_found -> 0 -> 'scopes';
+END
+$$;
+REVOKE ALL ON FUNCTION registry.on_behalf_request(text) FROM PUBLIC;
+
 -- registry.on_behalf_mandate
 -- 誰能呼叫：app_rw，必須在業者組織的脈絡內（沒有組織脈絡或營運者脈絡回零列）。
 -- 參數：呼叫者組織自己的租賃案件 ID。
@@ -1231,50 +1273,16 @@ CREATE TRIGGER cases_primary_after_complete BEFORE INSERT ON org.cases
 --   租賃案件的單位業者在沒有來源申請時能改，但範圍永遠來自這個單位自己的委託，改單位借不到別的單位的委託以外的東西。
 CREATE FUNCTION registry.on_behalf_mandate(p_case_id text)
 RETURNS TABLE (scopes text[])
-LANGUAGE plpgsql STABLE
+LANGUAGE sql STABLE
 SECURITY DEFINER
 SET search_path = registry, pg_temp
 AS $$
-#variable_conflict use_column
-DECLARE
-  v_org   text := nullif(current_setting('app.org_id', true), '');
-  v_unit  text;
-  v_count integer;
-  v_json  jsonb;
-BEGIN
-  IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL OR p_case_id IS NULL THEN
-    RETURN;
-  END IF;
-
-  SELECT k.rental_unit_id INTO v_unit
-    FROM org.cases k
-   WHERE k.id = p_case_id AND k.org_id = v_org AND k.case_kind = 'lease' AND k.business_type = 'managed';
-  IF v_unit IS NULL THEN
-    RETURN;
-  END IF;
-
-  SELECT count(*)::integer, (array_agg(c.scopes_json))[1] INTO v_count, v_json
-    FROM (
-      SELECT s.scopes AS scopes_json
-        FROM registry.request_mandate_scopes s
-        JOIN registry.mandate_requests r ON r.id = s.request_id AND r.practice_org_id = v_org AND r.kind = 'management'
-        JOIN registry.request_cases rc ON rc.case_id = s.case_id AND rc.request_id = s.request_id AND rc.org_id = v_org
-                                      AND rc.case_kind = 'management' AND rc.state = 'active'
-       WHERE s.org_id = v_org AND s.rental_unit_id = v_unit
-         AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now()) = 'completed'
-         AND registry.request_grants_property(r.id, v_unit)
-    ) c;
-  IF v_count <> 1 THEN
-    RETURN;
-  END IF;
-
-  RETURN QUERY
   SELECT CASE
-           WHEN jsonb_typeof(v_json) = 'array'
-             THEN ARRAY(SELECT DISTINCT e FROM jsonb_array_elements_text(v_json) AS e ORDER BY e)
+           WHEN jsonb_typeof(g.scopes) = 'array'
+             THEN ARRAY(SELECT DISTINCT e FROM jsonb_array_elements_text(g.scopes) AS e ORDER BY e)
            ELSE ARRAY[]::text[]
-         END;
-END
+         END
+    FROM registry.on_behalf_request(p_case_id) g
 $$;
 REVOKE ALL ON FUNCTION registry.on_behalf_mandate(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.on_behalf_mandate(text) TO app_rw;
@@ -1427,7 +1435,7 @@ REVOKE ALL ON FUNCTION registry.rebuild_case_units(text) FROM PUBLIC;
 --     （registry.created_sublet_request）。這一列的可見性因此跟著申請。
 --   UPDATE：把沒有來源的列改指向這種分租單位，丟 42501。否則沒有來源的列能指向它，申請無效後仍然讀得到。
 --   UPDATE 有來源的列，只在這種情況放行：新列的來源、組織、ID、租賃單位都不變，而且這個租賃單位是呼叫者因為這份申請建的分租單位。
---     業者因此改得到它的名稱與設備。其他有來源的列（接受時為申請含的單位建的列）仍然不能改。
+--     業者因此改得到它的名稱。其他有來源的列（接受時為申請含的單位建的列）仍然不能改。
 --   政策另外要求來源申請現在對它有效（request_grants_property）。刪除不放行。
 CREATE FUNCTION registry.guard_property_source() RETURNS trigger
 LANGUAGE plpgsql
