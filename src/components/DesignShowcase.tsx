@@ -27,6 +27,7 @@ import styles from './DesignShowcase.module.css';
 const { Text } = Typography;
 
 const TYPE_LEVELS = [
+  { key: 'record-title', label: '詳情標題', sample: '住宅租賃契約書 #A1B2C3', usage: '詳情與建立頁的標題' },
   { key: 'page-title', label: '頁面標題', sample: '合約列表', usage: '每頁的標題，一頁一個' },
   { key: 'section-title', label: '區段標題', sample: '簽署進度', usage: 'Card 標題與頁面內的區段' },
   { key: 'body', label: '內文', sample: '南京復興整層住家，租期 12 個月，每月租金 42,000 元。', usage: '表格、表單與一般文字' },

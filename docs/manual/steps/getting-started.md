@@ -12,7 +12,7 @@
 
 1. 讀[進入 demo 與登入](../getting-started/login.md)，學會登入與取得驗證碼。
 2. 讀[示範帳號與角色](../getting-started/accounts.md)，確認每個角色用哪個帳號。
-3. 讀[各角色的工作台與選單](../getting-started/navigation.md)，知道每個角色登入後看到什麼。
+3. 讀[各角色的首頁與選單](../getting-started/navigation.md)，知道每個角色登入後看到什麼。
 
 ## 合約情境要照什麼順序試
 

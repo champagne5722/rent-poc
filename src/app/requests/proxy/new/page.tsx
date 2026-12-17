@@ -18,7 +18,7 @@ export default async function NewProxyRequestPage() {
     redirect('/login?next=%2Frequests%2Fproxy%2Fnew');
   }
   if (result.kind === 'forbidden') {
-    return <NoAccess title="建立代辦申請" description="只有代管業者或包租業者的組織能建立代辦申請。請從右上角切換身分，或請組織管理員協助。" />;
+    return <NoAccess title="建立代辦申請" description="只有代管業者或包租業者的組織能建立代辦申請。請從左上角切換身分，或請組織管理員協助。" />;
   }
   return <ProxyRequestNewPage creatableKinds={result.creatableKinds} />;
 }

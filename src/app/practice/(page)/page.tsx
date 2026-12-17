@@ -20,7 +20,7 @@ export default async function PracticePage() {
     redirect('/login?next=%2Fpractice');
   }
   if (result.kind === 'forbidden') {
-    return <NoAccess title={NAV_LABEL.practice} description="目前的身分不是執業主體組織。請從右上角切換身分。" />;
+    return <NoAccess title={NAV_LABEL.practice} description="目前的身分不是執業主體組織。請從左上角切換身分。" />;
   }
   return (
     <PracticePanel

@@ -21,7 +21,7 @@ export default async function RequestsPage() {
     redirect('/login?next=%2Frequests');
   }
   if (result.kind === 'forbidden') {
-    return <NoAccess title={NAV_LABEL.requests} description="目前的身分不是業者或屋主的組織。請從右上角切換身分。" />;
+    return <NoAccess title={NAV_LABEL.requests} description="目前的身分不是業者或屋主的組織。請從左上角切換身分。" />;
   }
   if (result.kind === 'owner') return <OwnerRequestList requests={result.requests} />;
   return <PracticeRequestList requests={result.requests} canCreate={result.creatableKinds.length > 0} proxyRequests={result.proxyRequests} />;

@@ -180,7 +180,7 @@ export const REKEY_OUTCOME_MESSAGES = {
 
 export const REKEY_ALREADY_RESOLVED_MESSAGE = '這個項目已經決定過。畫面已更新為最新狀態';
 export const REKEY_BLOCKED_REFRESH_NOTE = '畫面已更新，請依最新的說明處理';
-export const REKEY_FORBIDDEN_MESSAGE = '只有平台營運者身分能決定。請從右上角切換身分後再試。';
+export const REKEY_FORBIDDEN_MESSAGE = '只有平台營運者身分能決定。請從左上角切換身分後再試。';
 export const REKEY_NOT_FOUND_MESSAGE = '找不到這個審核項目。請回審核台確認項目還在。';
 export const REKEY_NETWORK_MESSAGE = '網路發生問題。請檢查連線後再送出一次。';
 

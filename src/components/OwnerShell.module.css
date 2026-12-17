@@ -35,8 +35,8 @@ ul.menu.menu {
   }
 }
 
-/* 工作區加資訊區（WorkspaceFrame，案件詳情的新版版面）自己有頁首、資訊區與底部按鈕列，貼齊外框，不另留白（比照 AppShell.module.css）。
-   外框固定一個視窗高，視窗不捲動，只有工作區內捲動，資訊區撐到底（#832）。沒有工作區的屋主頁面沒有這些規則，照原樣隨內容增高。 */
+/* 工作區加屬性欄（WorkspaceFrame，案件詳情的版面）自己有頁首與屬性欄，貼齊外框，不另留白（比照 AppShell.module.css）。
+   外框固定一個視窗高，視窗不捲動，只有工作區內捲動，屬性欄撐到底（#832）。沒有工作區的屋主頁面沒有這些規則，照原樣隨內容增高。 */
 div.root:has(:global(.workspace-frame)) {
   height: 100svh;
   overflow: hidden;
@@ -60,10 +60,12 @@ div.root:has(:global(.workspace-frame)) {
   min-width: 0;
 }
 
-/* 屋主用手機：工作區頁首的返回連結與按鈕至少 44px 高（--space-xl 32px 加 --space-sm 12px） */
+/* 屋主用手機：工作區頁首的麵包屑、按鈕與上方的動作至少 44px 高（--space-xl 32px 加 --space-sm 12px） */
 @media (max-width: 767.98px) {
   .content:has(:global(.workspace-frame)) :global(.workspace-frame) header a,
-  .content:has(:global(.workspace-frame)) :global(.workspace-frame) header button {
+  .content:has(:global(.workspace-frame)) :global(.workspace-frame) header button,
+  .content:has(:global(.workspace-frame)) :global(.workspace-frame [data-workspace-actions]) a,
+  .content:has(:global(.workspace-frame)) :global(.workspace-frame [data-workspace-actions]) button {
     display: inline-flex;
     align-items: center;
     min-block-size: calc(var(--space-xl) + var(--space-sm));

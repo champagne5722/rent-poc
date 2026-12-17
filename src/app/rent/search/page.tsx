@@ -50,9 +50,9 @@ export default async function RentSearchPage({ searchParams }: { searchParams: P
           <p className="mt-1 text-sm text-muted-foreground">這些租屋都還沒有標位置</p>
           {limitNote ? <p className="mt-1 text-sm text-muted-foreground">{limitNote}</p> : null}
           <ul className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {listings.map((l) => (
+            {listings.map((l, i) => (
               <li key={l.id}>
-                <ListingCard listing={l} as="h2" />
+                <ListingCard listing={l} as="h2" priority={i === 0} />
               </li>
             ))}
           </ul>

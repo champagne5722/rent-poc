@@ -2,12 +2,12 @@
 // 純資料＋純函式放這裡，讓高亮規則可以直接測（見 nav.test.ts）；icon 留在 AppShell.tsx。
 //
 // 選單項目登記在 `./nav/<模組>.ts`，每個模組一個檔。這個檔只負責組合與放判斷函式，不放項目內容。
-// 項目的名稱在 `./nav/labels.ts`（單一來源）。後台側邊選單分三段（頂部、中間一群、底部），
-// 每段有哪些項目與順序由下面的 TOP_KEYS、MAIN_KEYS、BOTTOM_KEYS 決定（#249），不由 NAV_MODULES 的順序決定。
+// 項目的名稱在 `./nav/labels.ts`（單一來源）。後台側邊選單分四段（每天先看、資產、業務、設定），
+// 每段有哪些項目與順序由下面的 TOP_KEYS、ASSET_KEYS、BUSINESS_KEYS、SETTINGS_KEYS 決定（#249、#877），不由 NAV_MODULES 的順序決定。
 // 新模組登記選單項目的步驟（MIL-164）：
 //   1. 新增 `./nav/<模組>.ts`，匯出 `export const <模組>Nav = { admin: [...] } as const satisfies NavRegistration`。
 //      `admin` 是後台側邊選單，`owner` 是屋主端上方列，`identity` 與 `personal` 是依身分才出現的入口，`hidden` 是沒有選單入口的頁面，欄位都可省略。
-//      新項目要放進側邊選單的哪一段，在下面的 TOP_KEYS、MAIN_KEYS、BOTTOM_KEYS 補上 key。
+//      新項目要放進側邊選單的哪一段，在下面的 TOP_KEYS、ASSET_KEYS、BUSINESS_KEYS、SETTINGS_KEYS 補上 key。
 //   2. 在下面加一行 import，再在 NAV_MODULES 加一行。
 //   3. NavKey 等型別由 NAV_MODULES 推出來，不用手寫。AppShell.tsx 的 NAV_ICONS 要補新 key 的 icon，tsc 會提醒。
 // NAV_MODULES 的排列順序決定屋主端上方列的順序（collect('owner')），所以依畫面順序插入，不依字母順序。
@@ -126,6 +126,9 @@ export const CREATE_CONTRACT_HREF = '/properties';
 /** 登錄申請的頁面都在這個路徑底下（MIL-221）。沒有自己的選單項目，歸在「物件」。 */
 const REGISTRATIONS_ROOT_HREF = '/registrations';
 
+/** 合約的頁面都在這個路徑底下。沒有自己的選單項目，歸在「案件」（ADR-0113 決議 8）。 */
+const CONTRACTS_ROOT_HREF = '/contracts';
+
 function matches(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -204,12 +207,14 @@ export function resolveRegionName(pathname: string): string {
   return isFirstLevel(pathname) ? '' : resolveNavLabel(pathname);
 }
 
-// 後台側邊選單的三段（#249，#203 的決定）。key 的順序就是畫面順序。
-// 頂部與底部沒有群組標題。中間一群的標題是 NAV_GROUP_LABEL。
+// 後台側邊選單的四段（#877，使用者 2026-12-18 看過線框圖後定案）：每天先看、資產、業務、設定。key 的順序就是畫面順序。
+// 頂部沒有標題，其他的標題在 NAV_GROUP_LABEL。線框圖的「收件」等 #842 的頁面、「動產」等 #873 的頁面，做好之前不放沒有頁面的入口：
+// 申請與通知先留在頂部，之後併進收件。
 // 平台營運者只有審核台（desk），所以它放在頂部，營運者看到的選單只有這一項、不分群。
-const TOP_KEYS: readonly AdminMenuKey[] = ['owner-overview', 'workbench', 'notifications', 'desk'];
-const MAIN_KEYS: readonly AdminMenuKey[] = ['properties', 'inquiries', 'requests', 'contracts', 'cases'];
-const BOTTOM_KEYS: readonly AdminMenuKey[] = ['practice', 'practitioner', 'members', 'payment-accounts'];
+const TOP_KEYS: readonly AdminMenuKey[] = ['workbench', 'requests', 'notifications', 'desk'];
+const ASSET_KEYS: readonly AdminMenuKey[] = ['owner-overview', 'properties'];
+const BUSINESS_KEYS: readonly AdminMenuKey[] = ['cases', 'inquiries'];
+const SETTINGS_KEYS: readonly AdminMenuKey[] = ['practice', 'practitioner', 'members', 'payment-accounts'];
 
 export type AdminMenuKey = NavKey | IdentityNavKey | PersonalNavKey;
 export type AdminMenuEntry = { key: AdminMenuKey; label: string; href: string };
@@ -219,7 +224,7 @@ export interface AdminMenu {
   top: readonly AdminMenuEntry[];
   /** 中間的群組。沒有項目時是空陣列（平台營運者）。 */
   groups: readonly { title: string; items: readonly AdminMenuEntry[] }[];
-  /** 底部：沒有標題，貼在選單底部。 */
+  /** 設定：貼在選單底部，點開才看到項目。 */
   bottom: readonly AdminMenuEntry[];
 }
 
@@ -235,11 +240,13 @@ export function adminMenuFor(identityKind: string | null): AdminMenu {
     available.set(item.key, { key: item.key, label: item.label, href: item.href });
   }
   const pick = (keys: readonly AdminMenuKey[]) => keys.flatMap((key) => available.get(key) ?? []);
-  const main = pick(MAIN_KEYS);
   return {
     top: pick(TOP_KEYS),
-    groups: main.length > 0 ? [{ title: NAV_GROUP_LABEL, items: main }] : [],
-    bottom: pick(BOTTOM_KEYS),
+    groups: [
+      { title: NAV_GROUP_LABEL.assets, items: pick(ASSET_KEYS) },
+      { title: NAV_GROUP_LABEL.business, items: pick(BUSINESS_KEYS) },
+    ].filter((group) => group.items.length > 0),
+    bottom: pick(SETTINGS_KEYS),
   };
 }
 
@@ -248,6 +255,8 @@ export function resolveNavKey(pathname: string): NavKey | null {
   if (pathname === '/') return 'workbench';
   // 登錄申請詳情（MIL-221）是物件頁的一部分，側邊選單高亮「物件」
   if (matches(pathname, REGISTRATIONS_ROOT_HREF)) return 'properties';
+  // 合約是案件底下的文件（ADR-0113 決議 8），側邊選單高亮「案件」
+  if (matches(pathname, CONTRACTS_ROOT_HREF)) return 'cases';
   const hit = NAV_ITEMS.find((item) => item.href !== '/' && matches(pathname, item.href));
   return hit?.key ?? null;
 }

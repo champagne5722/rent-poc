@@ -1,5 +1,5 @@
 // 工作區加資訊區（#784，backoffice-ui 的 page-types.md「工作區加資訊區」）的資料形狀與建約精靈的資訊區內容。
-// 資訊區只收這些結構化資料，不收任意的 React 內容，所以不會被塞進主要按鈕、卡片或說明段落（K35）。
+// 屬性欄只收這些結構化資料，不收任意的 React 內容，所以不會被塞進主要按鈕、卡片或說明段落（K35）。
 // 檢核清單用精靈「下一步」與送簽的同一組擋下函式計算（K36），不另寫一份規則。
 
 import { partyLabels, documentNameOf } from './labels';
@@ -19,6 +19,8 @@ export interface AsideStep {
   key: string;
   title: string;
   state: 'done' | 'error' | 'current' | 'todo';
+  /** 沒完成時的說明。沒給時用狀態的通用說明。 */
+  note?: string;
 }
 
 /** 一條檢核。沒過的檢核必須有跳轉目標（K37）：精靈是步驟的索引。 */
@@ -38,7 +40,7 @@ export interface AsideFact {
 }
 
 export interface WorkspaceAsideData {
-  /** 步驟區段的標題。精靈是「步驟」，詳情頁是流程的名稱，例如「簽署進度」。 */
+  /** 清單的標題，例如「送簽前要完成」「簽署人」。 */
   stepsTitle?: string;
   steps?: readonly AsideStep[];
   checks?: readonly AsideCheck[];
@@ -48,6 +50,29 @@ export interface WorkspaceAsideData {
 /** 還沒過的檢核數。 */
 export function pendingCount(checks: readonly AsideCheck[] | undefined): number {
   return (checks ?? []).filter((check) => !check.ok).length;
+}
+
+/** 清單的一列（#877）：一個步驟，加上它的檢核算出來的說明。 */
+export interface ChecklistRow extends AsideStep {
+  /** 做完了：步驟是 done，或目前這一步的檢核全部通過。 */
+  complete: boolean;
+  /** 右側的一行說明：還差什麼、已完成、目前這一項。 */
+  note: string;
+}
+
+const ROW_NOTE: Record<AsideStep['state'], string> = { done: '已完成', error: '有缺漏', current: '目前這一項', todo: '還沒到' };
+
+/** 把步驟與檢核合成清單的列。檢核依 target.step 歸到步驟；說明寫第一個沒過的原因。 */
+export function checklistRows(steps: readonly AsideStep[], checks: readonly AsideCheck[]): { rows: ChecklistRow[]; pending: number; firstIncomplete: number | null } {
+  const rows = steps.map((step, index) => {
+    const own = checks.filter((check) => check.target.step === index);
+    const missing = own.filter((check) => !check.ok);
+    const complete = missing.length === 0 && (step.state === 'done' || (step.state === 'current' && own.length > 0));
+    const note = missing.length > 0 ? `還差 ${missing.length} 項：${missing[0].detail ?? missing[0].label}` : complete ? ROW_NOTE.done : (step.note ?? ROW_NOTE[step.state]);
+    return { ...step, complete, note };
+  });
+  const firstIncomplete = rows.findIndex((row) => !row.complete);
+  return { rows, pending: pendingCount(checks), firstIncomplete: firstIncomplete < 0 ? null : firstIncomplete };
 }
 
 /** 已完成的步驟可以點回去，還沒到的不能點（P7）。 */
@@ -129,21 +154,20 @@ export interface SigningProgressStep {
   state: 'signed' | 'current' | 'waiting' | 'declined';
 }
 
+const SIGNING_NOTE: Record<SigningProgressStep['state'], string> = { signed: '已簽', current: '輪到這位簽', waiting: '前一位簽完後', declined: '已拒簽' };
 const SIGNING_STATE: Record<SigningProgressStep['state'], AsideStep['state']> = { signed: 'done', current: 'current', waiting: 'todo', declined: 'error' };
 
 /**
- * 合約詳情的簽署進度（#786）：一位簽署人一步，最後一步是「完成」。點不了，只顯示。
- * 步驟名稱寫出稱謂與姓名，還沒指定簽署人時只寫稱謂。
+ * 合約詳情的簽署人清單（#786、#877）：一位簽署人一列，進度 n/m 就是簽了幾位。點不了，只顯示。
+ * 名稱寫出稱謂與姓名，還沒指定簽署人時只寫稱謂。
  */
-export function contractSigningAsideSteps(steps: readonly SigningProgressStep[], completed: boolean): AsideStep[] {
-  return [
-    ...steps.map((step, index) => ({
-      key: `signer-${index}`,
-      title: step.name ? `${step.fullLabel}：${step.name}` : step.fullLabel,
-      state: SIGNING_STATE[step.state],
-    })),
-    { key: 'completed', title: '完成', state: completed ? 'done' : 'todo' },
-  ];
+export function contractSigningAsideSteps(steps: readonly SigningProgressStep[]): AsideStep[] {
+  return steps.map((step, index) => ({
+    key: `signer-${index}`,
+    title: step.name ? `${step.fullLabel}：${step.name}` : step.fullLabel,
+    state: SIGNING_STATE[step.state],
+    note: SIGNING_NOTE[step.state],
+  }));
 }
 
 /** 合約詳情的摘要（#786）：狀態放第一列，其他沿用建約精靈的摘要。 */
@@ -183,4 +207,11 @@ export function caseLifecycleSteps(kind: 'lease' | 'management', state: CaseStat
     title: phase.title,
     state: index < current || (finished && index === current) ? 'done' : index === current ? (aborted ? 'error' : 'current') : 'todo',
   }));
+}
+
+/** 案件階段寫成屬性的一列（#877）：「履約（第 3／6 步）」。階段不是要完成的項目，所以不放在清單。 */
+export function caseLifecycleFact(steps: readonly AsideStep[]): AsideFact {
+  const at = steps.findIndex((step) => step.state === 'current' || step.state === 'error');
+  const index = at < 0 ? steps.length - 1 : at;
+  return { label: '步驟', value: `${steps[index].title}（第 ${index + 1}／${steps.length} 步）` };
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { NAV_LABEL } from '@/lib/nav/labels';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from 'antd';
 import Link from 'next/link';
 import ListPage from '@/components/page/ListPage';
@@ -10,6 +10,7 @@ import { caseKindLabel, leasePeriodLabel, monthlyRentLabel } from '@/lib/case-di
 import type { CaseListRow } from '@/lib/case-list-load';
 import type { CaseState } from '@/lib/cases';
 import { CREATE_CONTRACT_HREF } from '@/lib/nav';
+import { rememberOrder } from '@/lib/record-order';
 import type { ContractStatus } from '@/lib/types';
 
 // 案件列表（MIL-115、MIL-184）：套用列表頁版型。資料由 server component 載入後傳進來，這裡只管狀態分組與欄位。
@@ -39,6 +40,8 @@ export default function CaseList({ rows }: { rows: CaseListRow[] }) {
     [rows],
   );
   const visible = useMemo(() => rows.filter((r) => inGroup(r, group)), [rows, group]);
+  // 詳情頁首的「第 n／共 m」與上一筆、下一筆用這個順序（#877）
+  useEffect(() => rememberOrder('cases', visible.map((row) => row.id)), [visible]);
 
   return (
     <ListPage<CaseListRow, GroupKey>

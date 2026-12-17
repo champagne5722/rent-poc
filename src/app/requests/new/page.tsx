@@ -17,7 +17,7 @@ export default async function NewRequestPage() {
     redirect('/login?next=%2Frequests%2Fnew');
   }
   if (result.kind === 'forbidden') {
-    return <NoAccess title="產生申請連結" description="只有代管業者或包租業者的組織能產生申請連結。請從右上角切換身分。" />;
+    return <NoAccess title="產生申請連結" description="只有代管業者或包租業者的組織能產生申請連結。請從左上角切換身分。" />;
   }
   return <RequestNewPage creatableKinds={result.creatableKinds} />;
 }

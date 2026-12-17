@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
+import { PhotoGallery } from '@/components/front/PhotoGallery';
 import { PhotoPlaceholder } from '@/components/front/PhotoPlaceholder';
 import { ListingOpened } from '@/components/front/UsageTracking';
 import { Badge } from '@/components/front/ui/badge';
@@ -63,7 +64,11 @@ export default async function RentListingPage({ params }: Props) {
       </Link>
       <h1 className="mt-2 font-heading text-2xl text-foreground sm:text-3xl">{listing.title}</h1>
       <p className="mt-1 text-muted-foreground">{subtitle}</p>
-      <PhotoPlaceholder area={`${listing.city}${listing.district}`} className="mt-5 aspect-[16/9] rounded-card sm:aspect-[21/9]" />
+      {listing.photo_ids.length > 0 ? (
+        <PhotoGallery title={listing.title} photoIds={listing.photo_ids} />
+      ) : (
+        <PhotoPlaceholder area={`${listing.city}${listing.district}`} className="mt-5 aspect-[16/9] rounded-card sm:aspect-[21/9]" />
+      )}
 
       <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_360px]">
         <div className="space-y-8">

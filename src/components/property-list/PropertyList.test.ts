@@ -21,7 +21,7 @@ const render = (groups: PropertyGroup[], registrationCount = 0, canRegister = tr
 describe('物件列表的頁首', () => {
   it('標題是選單名稱，沒有「回到舊版」', () => {
     const html = render([propertyGroup('P1', 'property')]);
-    expect(html).toContain('>物件</h1>');
+    expect(html).toContain('>不動產</h1>');
     expect(html).not.toContain('回到舊版');
   });
 

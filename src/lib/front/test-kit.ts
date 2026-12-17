@@ -21,4 +21,5 @@ export const sampleListing: PublishedListing = {
   published_at: '2026-12-01T00:00:00.000Z',
   approx_lat: 25.02612,
   approx_lng: 121.54321,
+  cover_photo_id: null,
 };

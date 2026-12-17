@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LeaseContractFields, SignatureField } from './types';
 import { fieldsStepItems, sendBlockReasons, type WizardState } from './contract-wizard';
-import { canSelectStep, caseLifecycleSteps, contractDetailFacts, contractSigningAsideSteps, contractWizardChecks, contractWizardFacts, contractWizardSteps, pendingCount } from './workspace-aside';
+import { canSelectStep, caseLifecycleFact, caseLifecycleSteps, checklistRows, contractDetailFacts, contractSigningAsideSteps, contractWizardChecks, contractWizardFacts, contractWizardSteps, pendingCount } from './workspace-aside';
 
 function fields(patch: Partial<LeaseContractFields> = {}): LeaseContractFields {
   return {
@@ -76,19 +76,21 @@ describe('建約精靈的資訊區', () => {
     expect(pendingCount(contractWizardChecks({ ...paper, signingMethod: 'online' }))).toBe(1);
   });
 
-  it('合約詳情（#786）：簽署進度一位簽署人一步，最後是完成；狀態放在摘要第一列', () => {
+  it('合約詳情（#786、#877）：一位簽署人一列，寫出輪到誰；狀態放在屬性第一列', () => {
     const steps = contractSigningAsideSteps(
       [
         { fullLabel: '承租人', name: '陳小美', state: 'signed' },
         { fullLabel: '出租人', name: null, state: 'current' },
+        { fullLabel: '租賃住宅管理人員', name: '林經理', state: 'waiting' },
       ],
-      false,
     );
-    expect(steps.map((s) => [s.title, s.state])).toEqual([
-      ['承租人：陳小美', 'done'],
-      ['出租人', 'current'],
-      ['完成', 'todo'],
+    expect(steps.map((s) => [s.title, s.state, s.note])).toEqual([
+      ['承租人：陳小美', 'done', '已簽'],
+      ['出租人', 'current', '輪到這位簽'],
+      ['租賃住宅管理人員：林經理', 'todo', '前一位簽完後'],
     ]);
+    expect(checklistRows(steps, [])).toMatchObject({ pending: 0, firstIncomplete: 1 });
+    expect(checklistRows(steps, []).rows.map((r) => r.complete)).toEqual([true, false, false]);
     expect(steps.some(canSelectStep) && steps.filter(canSelectStep).length).toBe(1);
     expect(contractDetailFacts(state(), 'online', '待出租人簽')[0]).toEqual({ label: '狀態', value: '待出租人簽' });
   });
@@ -100,6 +102,24 @@ describe('建約精靈的資訊區', () => {
     expect(states(caseLifecycleSteps('lease', 'aborted'))).toEqual(['error', 'todo', 'todo', 'todo', 'todo', 'todo']);
     expect(states(caseLifecycleSteps('management', 'terminated'))).toEqual(['done', 'done', 'done', 'done']);
     expect(caseLifecycleSteps('management', 'active')[2]).toMatchObject({ title: '委託中', state: 'current' });
+  });
+
+  it('案件階段寫成屬性的一列（#877）：第幾步與共幾步', () => {
+    const value = (kind: 'lease' | 'management', state: Parameters<typeof caseLifecycleSteps>[1]) => caseLifecycleFact(caseLifecycleSteps(kind, state)).value;
+    expect(value('lease', 'active')).toBe('履約（第 3／6 步）');
+    expect(value('lease', 'closed')).toBe('結案（第 6／6 步）');
+    expect(value('management', 'terminated')).toBe('委託結束（第 4／4 步）');
+  });
+
+  it('清單的列（#877）：目前這一項的檢核全過才算完成，沒過的寫出第一個原因', () => {
+    const steps = [
+      { key: 'a', title: '欄位', state: 'current' as const },
+      { key: 'b', title: '確認', state: 'todo' as const },
+    ];
+    const check = (ok: boolean) => [{ key: 'x', label: '月租金', ok, target: { step: 0 } }];
+    expect(checklistRows(steps, check(true)).rows[0]).toMatchObject({ complete: true, note: '已完成' });
+    expect(checklistRows(steps, check(false)).rows[0]).toMatchObject({ complete: false, note: '還差 1 項：月租金' });
+    expect(checklistRows(steps, check(true)).firstIncomplete).toBe(1);
   });
 });
 

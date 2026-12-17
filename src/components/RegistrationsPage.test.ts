@@ -20,7 +20,7 @@ const render = (registrations: Registration[], canRegister = true) => renderToSt
 describe('登錄申請頁', () => {
   it('頁首有回到物件列表的連結，標題是「登錄申請」', () => {
     const html = render([]);
-    expect(html).toMatch(/<a[^>]*href="\/properties"[^>]*>(?:(?!<\/a>).)*返回物件/);
+    expect(html).toMatch(/<a[^>]*href="\/properties"[^>]*>(?:(?!<\/a>).)*返回不動產/);
     expect(html).toContain('<h1 class="type-page-title">登錄申請</h1>');
   });
 

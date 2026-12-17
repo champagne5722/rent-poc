@@ -25,18 +25,20 @@ div.messageHost {
   }
 }
 
-/* 工作區加資訊區（WorkspaceFrame）與建約精靈（WizardFrame，frame-fill）自己有頁首、底部按鈕列與資訊區，貼齊外框，不另留白。
-   它的頁首與底部按鈕列不捲動，捲動區改在它的工作區裡，所以外層不捲 */
+/* 詳情與建立的共用版型（WorkspaceFrame）與填滿卡片的頁面（frame-fill，例如列表工作區）自己有頁首，貼齊外框，不另留白。
+   它的頁首不捲動，捲動區改在它的工作區裡，所以外層不捲 */
 .content:has(:global(.workspace-frame)),
 .content:has(:global(.frame-fill)) {
   padding: 0;
   overflow: hidden;
+  /* 自己不捲動，不替捲軸留位置；否則頁首的底線到不了卡片右緣 */
+  scrollbar-gutter: auto;
   display: flex;
   flex-direction: column;
 }
 
 /* 頁面元件自己包的 antd App（ContractWizard、ContractDetail、CaseDetail）會多一層 div.ant-app。
-   這層不是 flex 容器時，卡片的高度傳不下去，工作區的捲動區失效、底部按鈕列被切掉，所以把它接成同一條 flex 欄 */
+   這層不是 flex 容器時，卡片的高度傳不下去，工作區的捲動區失效，所以把它接成同一條 flex 欄 */
 .content:has(:global(.workspace-frame)) :global(.ant-app):has(:global(.workspace-frame)),
 .content:has(:global(.frame-fill)) :global(.ant-app):has(:global(.frame-fill)) {
   display: flex;
@@ -44,4 +46,21 @@ div.messageHost {
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
+}
+
+/* 工作區加屬性欄（WorkspaceFrame）自己有一列頁首（麵包屑、換一筆）。卡片頂端只留那一列（#877）：
+   外框的頂部列疊在它的左端，只剩側欄開關，它的頁首讓出開關的寬度。 */
+.bar:has(+ .content :global(.workspace-frame)) {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 1;
+}
+
+.bar:has(+ .content :global(.workspace-frame)) .barTrail {
+  display: none;
+}
+
+.content :global(.workspace-frame) > header {
+  padding-inline-start: calc(var(--space-xxl) + var(--space-xxs));
 }

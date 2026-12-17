@@ -25,7 +25,7 @@ export default async function WorkbenchPage() {
     return (
       <>
         <PageHeader title={NAV_LABEL.workbench} />
-        <EmptyState description="目前的身分沒有查看合約的權限。請從右上角切換身分。" />
+        <EmptyState description="目前的身分沒有查看合約的權限。請從左上角切換身分。" />
       </>
     );
   }
