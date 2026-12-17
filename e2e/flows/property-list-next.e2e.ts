@@ -1,9 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
 
-// 物件列表新版（#778，shadcn/ui 加 ReUI 的試做頁，網址 /properties?ui=next）。只驗證使用者看得到的行為：
+// 物件列表（#778，shadcn/ui 加 ReUI，網址 /properties）。只驗證使用者看得到的行為：
 // 物件一列一個，點一列開右側詳情面板而列表保持可見；篩選是標籤；顯示面板能切分組。
-// 舊版 /properties 不受影響，由 property-detail.e2e.ts 照舊驗證。
 // 環境變數 PROPERTY_NEXT_SHOTS 有值時，另存畫面到那個資料夾，給使用者確認效果用，不當基準比對。
 
 const shots = process.env.PROPERTY_NEXT_SHOTS;
@@ -24,7 +23,7 @@ test('新版物件列表：列表、側邊詳情、篩選標籤與顯示面板',
   await seedVerifiedProperty(page, browser, second, '台北市信義區松仁路 58 號 10 樓');
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  await page.goto('/properties?ui=next');
+  await page.goto('/properties');
   await expect(page.getByRole('heading', { name: '物件', level: 1 })).toBeVisible();
   const rowA = page.locator('[data-property-row]').filter({ hasText: first });
   await expect(rowA).toBeVisible();

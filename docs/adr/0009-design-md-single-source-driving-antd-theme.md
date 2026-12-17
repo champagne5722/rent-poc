@@ -1,5 +1,7 @@
 # 設計語言以 DESIGN.md 為單一來源，runtime 直讀驅動 antd theme
 
+> 2026-12-17 修訂（#832，[ADR-0110](0110-backoffice-is-rewritten-on-reui-for-the-new-data-model-antd-pages-are-not-carried-over.md)）：「antd 元件優先」與「`DESIGN.md` 是唯一來源」不再適用於新頁面。`DESIGN.md` 在 antd 移除之前仍驅動 antd 主題。原文保留。
+
 後台的設計語言收斂在 repo 根目錄一份 `DESIGN.md`（Google design.md 規格：YAML front matter 放 token、markdown 本文放設計慣例），它是唯一 source of truth。目的以「管 agent」為主：prose 給 coding agent 當設計 context，讓每次產出的頁面遵循同一套視覺語言；讓 antd 換上目標外觀是附帶效果。可行性評估見 [docs/research/design-md-antd-token-feasibility.md](../research/design-md-antd-token-feasibility.md)。
 
 決議內容：

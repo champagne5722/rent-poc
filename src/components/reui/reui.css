@@ -13,7 +13,7 @@
 @import 'tailwindcss/utilities.css';
 
 @source './';
-@source '../property-next';
+@source '../property-list';
 @source '../workspace';
 @source '../shell';
 @source '../AppShell.tsx';

@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PropertyGroup, PropertyGroupUnit } from '@/lib/types';
-import {
-  archivedUnitCount,
-  countGroupsByStage,
-  EMPTY_PROPERTY_LIST_FILTER,
-  isPropertyListFilterActive,
-  representativeUnit,
-  selectPropertyGroups,
-} from './group-list';
+import { archivedUnitCount, representativeUnit, selectPropertyGroups, type PropertyListFilter } from './group-list';
+
+const EMPTY_PROPERTY_LIST_FILTER: PropertyListFilter = { stage: 'all', keyword: '', showArchived: false };
 
 function unit(id: string, overrides: Partial<PropertyGroupUnit> = {}): PropertyGroupUnit {
   return {
@@ -79,21 +74,7 @@ describe('group-list', () => {
     expect(rows[0]!.units.map((u) => u.id)).toEqual(['A', 'A1']);
   });
 
-  it('各階段筆數不受階段篩選影響，但受封存與關鍵字影響', () => {
-    expect(countGroupsByStage(groups, EMPTY_PROPERTY_LIST_FILTER)).toEqual({ property: 1, ownership_changed: 1 });
-    expect(countGroupsByStage(groups, { ...EMPTY_PROPERTY_LIST_FILTER, showArchived: true })).toEqual({ property: 2, ownership_changed: 1 });
-    expect(countGroupsByStage(groups, { ...EMPTY_PROPERTY_LIST_FILTER, stage: 'property', keyword: '板橋' })).toEqual({ property: 0, ownership_changed: 1 });
-  });
-
   it('封存單位數量算全部的組', () => {
     expect(archivedUnitCount(groups)).toBe(2);
-  });
-
-  it('有任何條件時篩選為啟用', () => {
-    expect(isPropertyListFilterActive(EMPTY_PROPERTY_LIST_FILTER)).toBe(false);
-    expect(isPropertyListFilterActive({ ...EMPTY_PROPERTY_LIST_FILTER, keyword: ' ' })).toBe(false);
-    expect(isPropertyListFilterActive({ ...EMPTY_PROPERTY_LIST_FILTER, keyword: 'a' })).toBe(true);
-    expect(isPropertyListFilterActive({ ...EMPTY_PROPERTY_LIST_FILTER, stage: 'property' })).toBe(true);
-    expect(isPropertyListFilterActive({ ...EMPTY_PROPERTY_LIST_FILTER, showArchived: true })).toBe(true);
   });
 });
