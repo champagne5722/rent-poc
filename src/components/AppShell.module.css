@@ -25,9 +25,10 @@ div.messageHost {
   }
 }
 
-/* 工作區加資訊區（WorkspaceFrame）自己有頁首、底部按鈕列與資訊區，貼齊外框，不另留白。
+/* 工作區加資訊區（WorkspaceFrame）與建約精靈（WizardFrame，frame-fill）自己有頁首、底部按鈕列與資訊區，貼齊外框，不另留白。
    它的頁首與底部按鈕列不捲動，捲動區改在它的工作區裡，所以外層不捲 */
-.content:has(:global(.workspace-frame)) {
+.content:has(:global(.workspace-frame)),
+.content:has(:global(.frame-fill)) {
   padding: 0;
   overflow: hidden;
   display: flex;

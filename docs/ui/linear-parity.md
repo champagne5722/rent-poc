@@ -14,7 +14,7 @@
 | L4 | 頁首在捲動容器外；詳情頁右欄 sticky，捲動時不動 | 頁首、底部按鈕列、資訊區在捲動區外，捲到底時位置不變 | `frame:chrome-moved` |
 | L5 | 捲動容器 `scrollbar-gutter: stable`、`scrollbar-width: thin` | 主要捲動區 `scrollbar-gutter: stable` | `frame:scrollbar-gutter` |
 
-檢查在 `e2e/helpers/frame.ts`，量的時候把視窗高度暫時縮成 480px，讓每一頁的內容都超出，L4 才量得到；找不到 `<main>` 或捲動區也算違規（`frame:no-main`、`frame:no-scroll-region`）。由可用性渲染檢查 `e2e/flows/usability.e2e.ts` 對每個後台頁執行，基準是 0。實作在 `src/components/AppShell.tsx`（外框）與 `src/components/workspace/WorkspaceFrame.tsx`（工作區加資訊區）。
+檢查在 `e2e/helpers/frame.ts`，量 L4 時在捲動區尾端暫時放一塊 2000px 的空白，內容短的頁面也捲得動；捲動區裡靠 sticky 固定的頁首或按鈕列算違規（`frame:sticky-chrome`）；找不到 `<main>` 或捲動區也算違規（`frame:no-main`、`frame:no-scroll-region`）。由可用性渲染檢查 `e2e/flows/usability.e2e.ts` 對每個後台頁執行，基準是 0。實作在 `src/components/AppShell.tsx`（外框）、`src/components/workspace/WorkspaceFrame.tsx`（工作區加資訊區）與 `src/components/contract-wizard/WizardFrame.tsx`（建約精靈）。
 
 ## 2. 還沒量的部分
 
