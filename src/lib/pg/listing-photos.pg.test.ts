@@ -5,7 +5,7 @@ import { createPgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx } from './with-tx';
 
-// #866：刊登照片的並行寫入，在真實 PostgreSQL 上驗證（migration 0279）。只在有 TEST_DATABASE_URL 時執行。
+// #866：刊登照片的並行寫入，在真實 PostgreSQL 上驗證（migration 0300）。只在有 TEST_DATABASE_URL 時執行。
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 

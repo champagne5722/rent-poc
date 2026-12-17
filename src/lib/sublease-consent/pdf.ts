@@ -2,10 +2,9 @@
 // 簽署欄固定在第一頁的頁底，戶數與事由多長都不影響簽名框的落點。只有伺服器端引用。
 
 import { SUBLEASE_CONSENT_TEMPLATE } from '../clause-library';
-import { blank } from '../contract-clauses';
-import { TERMS } from '../labels';
 import { createPdfWriter } from '../pdf';
-import { ANNEX_TITLE_SIZE, BODY_SIZE, SIGN_ROW_GAP_AFTER, statusAnnexSignTop, statusAnnexStampBaseline } from '../pdf-layout';
+import { BODY_SIZE, statusAnnexStampBaseline } from '../pdf-layout';
+import { drawLessorLetter } from '../pdf-lessor-letter';
 import { unreviewedNotice } from '../template-registry';
 import { renderSubleaseConsent, type SubleaseConsent } from './index';
 
@@ -25,17 +24,8 @@ export async function generateSubleaseConsentPdf(consent: SubleaseConsent): Prom
   const doc = renderSubleaseConsent(consent);
   const w = await createPdfWriter();
 
-  w.text(doc.number, BODY_SIZE, { gapAfter: 6 });
-  w.center(doc.title, ANNEX_TITLE_SIZE, 16);
-  w.text(doc.body, 12, { gapAfter: 14, strict: true });
-  w.text(doc.addressee[0], 12, { indent: 48, gapAfter: 6 });
-  w.text(doc.addressee[1], 12);
-
+  drawLessorLetter(w, doc, consent.lessorName);
   const signaturePage = w.doc.getPageCount() - 1;
-  w.y = statusAnnexSignTop();
-  w.text(`${TERMS.lessor}：${blank(consent.lessorName)}`, BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
-  w.text('中華民國　簽署日期以電子簽署完成日為準', BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
-  w.text('簽章：', BODY_SIZE);
 
   w.addPage();
   w.center(doc.scheduleTitle, 12, 8);

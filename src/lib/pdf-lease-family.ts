@@ -1,5 +1,5 @@
 // 住宅包租契約書與住宅轉租契約書的 PDF（MIL-199、ADR-0030 決議 6、7）。
-// 版面與租賃契約書共用 pdf.ts 的寫入器與簽署欄，頁序是：條文、簽署欄、現況確認附件（轉租合約）或附件一（包租合約範本 v4 起）。
+// 版面與租賃契約書共用 pdf.ts 的寫入器與簽署欄，頁序是：條文、簽署欄、現況確認附件（轉租合約）或附件一與附件三（包租合約範本 v4 起）。
 // 附件排在簽署欄之後，所以附件多長都不影響簽名框落點。條文在 master-lease-clauses.ts 與 sublease-clauses.ts，是純函式。
 // 文件上顯示法定稱謂，不印「甲方」「乙方」（ADR-0030 決議 7）。
 
@@ -8,6 +8,7 @@ import { PRACTITIONER_TITLE, partyLabels } from './labels';
 import { buildMasterLeaseClauses, usesConditionAnnex } from './master-lease-clauses';
 import { BODY_SIZE, type PdfPageMap } from './pdf-layout';
 import { drawConditionAnnex } from './pdf-condition-annex';
+import { drawRepairAnnex } from './pdf-repair-annex';
 import { drawStatusAnnex } from './pdf-status-annex';
 import { createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './pdf';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
@@ -97,16 +98,18 @@ async function generate(
     statusAnnexPage = w.doc.getPageCount() - 1;
   }
 
-  // 包租合約範本 v4 起的附件一，附自己的簽署欄（ADR-0112 決議 5）
+  // 包租合約範本 v4 起的附件一與附件三，各有自己的簽署欄（ADR-0112 決議 5、#862）
+  let repairAnnexPage: number | undefined;
   if (type === 'master_lease' && usesConditionAnnex(fields)) {
     drawConditionAnnex(w, fields, seats, practitioners);
     statusAnnexPage = w.doc.getPageCount() - 1;
+    repairAnnexPage = drawRepairAnnex(w, fields);
     const notice = unreviewedNotice(boundTemplateOf(type, fields));
     if (notice) w.footer(notice);
   }
 
   const pdf = await w.doc.save();
-  return { pdf, pages: { pageCount: w.doc.getPageCount(), signaturePage, statusAnnexPage } };
+  return { pdf, pages: { pageCount: w.doc.getPageCount(), signaturePage, statusAnnexPage, ...(repairAnnexPage === undefined ? {} : { repairAnnexPage }) } };
 }
 
 export function generateMasterLeasePdfWithPages(

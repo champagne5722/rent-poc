@@ -1,4 +1,4 @@
-// 刊登照片的讀寫（#866，ADR-0113，migration 0279）。所有方法在 withTx 給的 tx 內執行，RLS 負責隔離。
+// 刊登照片的讀寫（#866，ADR-0113，migration 0300）。所有方法在 withTx 給的 tx 內執行，RLS 負責隔離。
 // 交易內不得有 I/O（ADR-0012 決議 10），所以寫檔與刪檔由 route 在交易外做：
 //   新增：先 checkCanAddListingPhoto，再 renderListingPhoto 與 storeListingPhoto，再開交易 addListingPhoto。失敗時 discardListingPhoto。
 //   移除：交易內 removeListingPhoto 刪資料列並回檔案位置，提交後才刪檔。

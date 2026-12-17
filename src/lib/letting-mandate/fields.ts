@@ -7,6 +7,7 @@ import type { LettingMandateFields } from './types';
 /**
  * 服務報酬的上限（租金的月數）。依據：不動產經紀業管理條例第 19 條，
  * 不動產仲介經紀業報酬計收標準規定第一點（89 年 7 月 19 日台（89）內中地字第 8979517 號函）。
+ * 同規定第四點要把一方或雙方的比率寫進租賃委託契約書或要約書：這份契約寫委託人的，承租人的寫在要約書。
  */
 export const LETTING_FEE_CAP_MONTHS = 1.5;
 
@@ -28,7 +29,6 @@ export interface LettingMandateFieldDef {
   when?: (f: LettingMandateFields) => boolean;
 }
 
-const rentNeeded = (f: LettingMandateFields) => f.keyMoney?.extraRent !== false;
 const feeCharged = (f: LettingMandateFields) => f.feeMonths !== 0;
 
 export const LETTING_MANDATE_FIELDS: readonly LettingMandateFieldDef[] = [
@@ -71,12 +71,12 @@ export const LETTING_MANDATE_FIELDS: readonly LettingMandateFieldDef[] = [
   { key: 'equipment', label: '附屬設備', source: '第二條' },
   { key: 'termStart', label: '委託期間起日', source: '第三條', required: '請填委託期間起日' },
   { key: 'termEnd', label: '委託期間迄日', source: '第三條', required: '請填委託期間迄日' },
-  { key: 'rent', label: '租金', source: '第四條第一款', required: '請填租金', when: rentNeeded },
-  { key: 'collectEvery', label: '每期收款', source: '第四條第一款', required: '請選每期收幾年或幾個月的租金', when: rentNeeded },
-  { key: 'paymentMethod', label: '收取租金的方式', source: '第四條第一款', required: '請選收取租金的方式', when: rentNeeded },
+  { key: 'rent', label: '租金', source: '第四條第一款', required: '請填租金' },
+  { key: 'collectEvery', label: '每期收款', source: '第四條第一款', required: '請選每期收幾年或幾個月的租金' },
+  { key: 'paymentMethod', label: '收取租金的方式', source: '第四條第一款', required: '請選收取租金的方式' },
   { key: 'paymentNote', label: '其他收取方式', source: '第四條第一款', required: '請填其他收取租金的方式', when: (f) => f.paymentMethod === 'other' },
-  { key: 'deposit', label: '擔保金', source: '第四條第二款', hint: '不得超過二個月租金。不收時留空。' },
-  { key: 'keyMoney', label: '押租金', source: '第四條第三款', hint: '以押租金的利息當租金時填。不收時留空。' },
+  { key: 'deposit', label: '擔保金', source: '第四條第二款', hint: '擔保金與押租金合計不得超過二個月租金。不收時留空。' },
+  { key: 'keyMoney', label: '押租金', source: '第四條第三款', hint: '擔保金與押租金合計不得超過二個月租金。不收時留空。' },
   { key: 'keyMoney.amount', label: '押租金金額', source: '第四條第三款', required: '請填押租金金額', when: (f) => f.keyMoney !== null },
   { key: 'keyMoney.extraRent', label: '是否另收租金', source: '第四條第三款', required: '請選收押租金時是否另收租金', when: (f) => f.keyMoney !== null },
   { key: 'purpose', label: '出租用途', source: '第四條第四款', required: '請填出租用途' },
@@ -86,6 +86,7 @@ export const LETTING_MANDATE_FIELDS: readonly LettingMandateFieldDef[] = [
   { key: 'feeMonths', label: '服務報酬（幾個月租金）', source: '第五條', hint: LETTING_FEE_CAP_HINT, required: '請填服務報酬的月數' },
   { key: 'feeOnSigningPercent', label: '簽訂租賃契約時支付的百分比', source: '第五條', required: '請填簽訂租賃契約時支付的百分比', when: feeCharged },
   { key: 'feeOnDeliveryPercent', label: '交付房屋時支付的百分比', source: '第五條', required: '請填交付房屋時支付的百分比', when: feeCharged },
+  { key: 'exclusive', label: '專任委託', source: '第六條第四款', hint: '不勾選是一般委託。勾選後，委託人在委託期間內不得自行出租，也不得另行委託其他業者招租。' },
   { key: 'mandatorSubleasing', label: '委託人是否為轉租', source: '第六條第二款', required: '請選委託人是否把承租的房屋轉租' },
   { key: 'handoverItems', label: '另外交付的文件或物品', source: '第六條第三款' },
   { key: 'depositCollection', label: '是否授權代收定金', source: '第八條', required: '請選是否授權受託人代收租屋定金' },
@@ -134,7 +135,24 @@ export function lettingMandateIssues(f: LettingMandateFields): LettingMandateIss
   add('collectEvery', f.collectEvery !== null && !(f.collectEvery.count > 0), '每期收款的期數必須大於 0');
   add('leaseTerm', f.leaseTerm !== null && !(f.leaseTerm.count > 0), '租賃期間必須大於 0');
   add('deposit', f.deposit !== null && !(f.deposit >= 0), '擔保金不得小於 0');
-  add('deposit', !depositWithinLimit(f.rent, f.deposit), '擔保金不得超過二個月租金');
+  // 押金的上限：租賃住宅市場發展及管理條例第 7 條第 1 項「押金之金額，不得逾二個月之租金總額。」
+  // 第 3 條第 13 款：押金是承租人為擔保損害賠償與遺留物處理責任而預付的錢。擔保金與押租金都是，所以合計。
+  // 適用對象：出租供居住使用的建築物（第 3 條第 1 款）。第 4 條排除四種：供休閒或旅遊、政府或其專責法人經營、合作社經營、租期未達三十日。
+  // 排除的情形而供居住使用時，土地法第 99 條第 1 項的上限同樣是二個月。
+  // 營業用房屋不受這兩條限制（高雄地院 113 年度雄簡字第 2046 號判決，引最高法院 94 年度台簡上字第 8 號）。
+  // 平台只處理租賃住宅，所以一律檢查。之後要收店面時，改成只檢查供居住使用的房屋。
+  const keyMoney = f.keyMoney?.amount ?? null;
+  add('keyMoney.amount', keyMoney !== null && !(keyMoney > 0), '押租金必須大於 0');
+  if (f.keyMoney?.extraRent === false) {
+    // 不另收租金時，租金只有押租金的利息（土地法第 98 條第 1 項）。押租金一定遠超過二個月的利息
+    add('keyMoney.extraRent', true, '押租金不得超過二個月租金，只用押租金的利息當租金一定超過上限，請改選另收租金');
+  } else if (!depositWithinLimit(f.rent, f.deposit)) {
+    add('deposit', true, '擔保金不得超過二個月租金');
+  } else if (!depositWithinLimit(f.rent, keyMoney)) {
+    add('keyMoney.amount', true, '押租金不得超過二個月租金');
+  } else {
+    add('keyMoney.amount', !depositWithinLimit(f.rent, (f.deposit ?? 0) + (keyMoney ?? 0)), '擔保金與押租金合計不得超過二個月租金');
+  }
 
   if (f.feeMonths !== null) {
     add('feeMonths', !(f.feeMonths >= 0), '服務報酬的月數不得小於 0');

@@ -11,6 +11,7 @@ import ListPage from '@/components/page/ListPage';
 import StatusTag from '@/components/StatusTag';
 import { INQUIRY_TEXT, isPurged, PURGED_TEXT } from '@/lib/inquiries/display';
 import type { Inquiry, InquiryStatus } from '@/lib/inquiries/repository';
+import { viewingTimeShort } from '@/lib/inquiries/viewing-input';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { statusPresentation } from '@/lib/status-presentation';
@@ -24,6 +25,7 @@ const columns: TableProps<Inquiry>['columns'] = [
   { title: '租屋刊登', render: (_, r) => <Link href={`/properties/${r.property_id}`}>{r.listing_title}</Link> },
   { title: '詢問的人', width: 120, render: (_, r) => (isPurged(r) ? PURGED_TEXT : r.name) },
   { title: '手機', width: 140, render: (_, r) => (isPurged(r) ? PURGED_TEXT : r.phone) },
+  { title: '看屋時間', width: 190, render: (_, r) => (r.viewing_at ? viewingTimeShort(r.viewing_at) : '—') },
   { title: '狀態', width: 110, render: (_, r) => <StatusTag kind="inquiry" value={r.status} /> },
   {
     title: '操作',

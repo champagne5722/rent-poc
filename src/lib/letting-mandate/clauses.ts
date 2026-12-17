@@ -2,11 +2,13 @@
 //
 // 依內政部「房屋委託租賃契約書範本」逐條撰寫（91 年 3 月 13 日台內中地字第 0910083195 號公告）。條號就是範本的條號。
 // 條文鎖定，只有填寫處與勾選框隨欄位變動，測試拿空白契約和官方原文逐字比對。
-// 範本沒有專任條款，所以不加（#862）。只有純函式，沒有 fs，client 端也能引用。
+// 範本沒有專任條款，所以預設是一般委託。委託人勾選專任時，第六條才加入注意事項第三點列的專任條文（#862）。
+// 只有純函式，沒有 fs，client 端也能引用。
 
 import { clauseNumeral } from '../contract-clauses';
 import type { NoticeClause } from '../lease-family-clauses';
 import { BLANK, box, fill, fillAmount, rocDate } from '../official-forms';
+import type { SigningMethod } from '../signing-module/provider';
 import type { EquipmentItem } from '../types';
 import type { LettingMandateFields, LettingParking, LettingPeriod } from './types';
 
@@ -45,7 +47,19 @@ function periodText(period: LettingPeriod | null, monthLabel: string): string {
   return `${part('year', '年')}${part('month', monthLabel)}`;
 }
 
-function bodies(f: LettingMandateFields): readonly (readonly [title: string, lines: readonly string[]])[] {
+/** 注意事項第三點列的專任條文。 */
+const EXCLUSIVE_LINE = '四、委託人在委託期間內，不得自行出租或另行委託其他第三者從事與受託人同樣的仲介行為。';
+
+/**
+ * 第十七條。線上簽署沒有紙本的份數，改寫成電子文件（電子簽章法第 4 條：功能上等同於實體文件及簽章；
+ * 第 5 條第 1 項到第 4 項：得用電子文件與電子簽章，相對人要先同意或有反對的機會）。紙本簽署用範本原文。
+ */
+const COPIES_LINE: Readonly<Record<SigningMethod, string>> = {
+  online: '本契約以電子文件作成，經雙方以電子簽章簽署，雙方各自下載保存，效力相同，並自簽約日起生效。',
+  paper: '本契約壹式貳份，由雙方各執乙份為憑，並自簽約日起生效。',
+};
+
+function bodies(f: LettingMandateFields, method: SigningMethod): readonly (readonly [title: string, lines: readonly string[]])[] {
   const p = f.property;
   return [
     [
@@ -112,6 +126,7 @@ function bodies(f: LettingMandateFields): readonly (readonly [title: string, lin
           f.mandatorSubleasing === 'part',
         )}一部轉租時，應提示原出租人同意書及原租賃契約書（已載明有轉租約定者為限）。`,
         `三、委託人應交付本房屋之權狀影本、使用執照影本、鑰匙、${fill(f.handoverItems)}予受託人，如有住戶規約等，一併提供其影本。`,
+        ...(f.exclusive ? [EXCLUSIVE_LINE] : []),
       ],
     ],
     [
@@ -175,14 +190,17 @@ function bodies(f: LettingMandateFields): readonly (readonly [title: string, lin
         `${box(f.dispute === 'arbitration')}依仲裁法規定進行仲裁。`,
       ],
     ],
-    ['契約分存', ['本契約壹式貳份，由雙方各執乙份為憑，並自簽約日起生效。']],
+    ['契約分存', [COPIES_LINE[method]]],
     ['未盡事宜之處置', ['本契約如有未盡事宜，依相關法令、習慣及平等互惠與誠實信用原則公平解決之。']],
   ];
 }
 
-/** 18 條條文。欄位進、條文出，空白欄位印底線。 */
-export function buildLettingMandateClauses(fields: LettingMandateFields): LettingMandateClause[] {
-  return bodies(fields).map(([title, lines], index) => {
+/**
+ * 18 條條文。欄位進、條文出，空白欄位印底線。
+ * @param method 簽署方式。第十七條的份數寫法依它決定。
+ */
+export function buildLettingMandateClauses(fields: LettingMandateFields, method: SigningMethod): LettingMandateClause[] {
+  return bodies(fields, method).map(([title, lines], index) => {
     const article = `第${clauseNumeral(index + 1)}條`;
     return { article: index + 1, title: `${article}　${title}`, body: lines.join('\n'), notice: `房屋委託租賃契約書範本${article}` };
   });

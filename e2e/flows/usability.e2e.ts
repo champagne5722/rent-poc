@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { expect, test, type Page } from '@playwright/test';
-import { seedPublishedListing, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
+import { seedInquiry, seedPublishedListing, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
 import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 
@@ -30,13 +30,14 @@ interface Target {
   waitForButton?: string;
 }
 
-/** 測試開頭建立的資料：一個通過核對的物件、一份草稿合約與它所屬的案件 */
+/** 測試開頭建立的資料：一個通過核對的物件、一份草稿合約與它所屬的案件、一筆還沒約看屋的詢問 */
 interface Seeded {
   propertyId: string;
   contractId: string;
   caseId: string;
   /** 有照片的刊登 */
   listingId: string;
+  inquiryId: string;
 }
 
 const BACKOFFICE = { frame: true };
@@ -62,6 +63,8 @@ const TARGETS: Target[] = [
   { name: '案件詳情', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE },
   { name: '合約', path: '/contracts', ...BACKOFFICE },
   { name: '案件', path: '/cases', ...BACKOFFICE },
+  { name: '詢問', path: '/inquiries', ...BACKOFFICE },
+  { name: '詢問詳情', path: (s) => `/inquiries/${s.inquiryId}`, ...BACKOFFICE },
   { name: '通知', path: '/notifications', ...BACKOFFICE },
   { name: '成員', path: '/settings/members', ...BACKOFFICE },
   { name: '前台首頁', path: '/rent', ...FRONT },
@@ -128,7 +131,7 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
   const listed = await seedVerifiedProperty(page, browser, `E2E 找租屋 ${uniqueSuffix()}`);
   const photo = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#8aa' } }).png().toBuffer();
   const listingId = await seedPublishedListing(page, listed.id, [photo, photo, photo]);
-  const seeded: Seeded = { propertyId: property.id, ...draft, listingId };
+  const seeded: Seeded = { propertyId: property.id, ...draft, listingId, inquiryId: await seedInquiry(page, listingId) };
 
   const actual: Counts = {};
   for (const target of TARGETS) {

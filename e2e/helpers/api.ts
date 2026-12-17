@@ -1,5 +1,6 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import { createPracticeOrg, newUserContext, signIn } from '../baseline/session';
+import { INQUIRY_NOTICE_VERSION } from '../../src/lib/inquiries/notice';
 
 // 測試資料的準備。這些只是「前置條件」，被測的行為一律走畫面。
 // 資料每次執行都重新建立，名稱帶隨機尾碼，不依賴既有資料，也不依賴測試的執行順序。
@@ -203,4 +204,19 @@ export async function seedPublishedListing(page: Page, propertyId: string, photo
   const published = await page.request.post(`/api/listings/${id}/publish`);
   if (!published.ok()) throw new Error(`發布刊登失敗：${published.status()} ${await published.text()}`);
   return id;
+}
+
+/** 從前台對一筆刊登送出詢問，回傳詢問 ID。刊登必須是目前登入的組織發布的。 */
+export async function seedInquiry(page: Page, listingId: string): Promise<string> {
+  const sent = await page.request.post(`/api/rent/listings/${listingId}/inquiries`, {
+    data: {
+      name: '小林', phone: '0912-345-678', email: `inquiry-${uniqueSuffix()}@example.com`, viewing_note: '平日晚上', message: '可以養貓嗎',
+      consent: true, notice_version: INQUIRY_NOTICE_VERSION,
+    },
+  });
+  if (!sent.ok()) throw new Error(`送出詢問失敗：${sent.status()} ${await sent.text()}`);
+  const { data } = (await (await page.request.get('/api/inquiries')).json()) as { data: { id: string; listing_id: string }[] };
+  const inquiry = data.find((i) => i.listing_id === listingId);
+  if (!inquiry) throw new Error('列表找不到剛送出的詢問');
+  return inquiry.id;
 }

@@ -18,6 +18,8 @@ const inquiry = (patch: Partial<Inquiry> = {}): Inquiry => ({
   email: 'lin@example.com',
   viewing_note: null,
   message: null,
+  viewing_at: null,
+  viewing_place: null,
   status: 'new',
   contract_id: null,
   contact_purged_at: null,
@@ -31,7 +33,7 @@ describe('詢問列表', () => {
   const html = render([
     inquiry(),
     inquiry({ id: '01JINQUIRY00000000000000A2', name: null, phone: null, email: null, status: 'closed', contact_purged_at: '2026-12-11T00:00:00.000Z' }),
-    inquiry({ id: '01JINQUIRY00000000000000A3', name: '王小姐', status: 'drafted', contract_id: 'C1' }),
+    inquiry({ id: '01JINQUIRY00000000000000A3', name: '王小姐', status: 'drafted', contract_id: 'C1', viewing_at: '2026-12-20T06:00:00.000Z', viewing_place: '捷運大安站' }),
   ]);
 
   it('頁首標題等於選單名稱，沒有建立動作', () => {
@@ -39,12 +41,16 @@ describe('詢問列表', () => {
     expect(html).not.toContain('ant-btn-primary');
   });
 
-  it('欄位：收到時間、租屋刊登、詢問的人、手機、狀態、操作', () => {
-    for (const title of ['收到時間', '租屋刊登', '詢問的人', '手機', '狀態', '操作']) expect(html).toContain(title);
+  it('欄位：收到時間、租屋刊登、詢問的人、手機、看屋時間、狀態、操作', () => {
+    for (const title of ['收到時間', '租屋刊登', '詢問的人', '手機', '看屋時間', '狀態', '操作']) expect(html).toContain(title);
     expect(html).toContain('2026/12/10 10:00');
     expect(html).toContain('大安區套房');
     expect(html).toContain('小林');
     expect(html).toContain('0912-345-678');
+  });
+
+  it('已約好的詢問顯示看屋時間，含星期', () => {
+    expect(html).toContain('2026/12/20（日）14:00');
   });
 
   it('每一列有「查看」連結到詳情；操作鈕是 link 小按鈕', () => {

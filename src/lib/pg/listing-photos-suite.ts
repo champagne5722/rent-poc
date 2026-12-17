@@ -1,4 +1,4 @@
-// 刊登照片並行寫入的測試本體（#866，migration 0279）。PGlite 與真實 PostgreSQL 跑同一組。
+// 刊登照片並行寫入的測試本體（#866，migration 0300）。PGlite 與真實 PostgreSQL 跑同一組。
 // 真實 PostgreSQL 才有兩條連線同時進行，PGlite 依序執行，結論相同。API 的行為在 listing-photos.route.test.ts。
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildObjectKey } from '../file-store';

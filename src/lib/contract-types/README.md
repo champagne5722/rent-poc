@@ -86,24 +86,27 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 
 ## 還沒登記的三份文件（#862，#855 第二步接上）
 
-範本內容、欄位檢核與 PDF 已完成，沒有資料表、沒有畫面、沒有合約類型。條文逐字比對官方原文，原文在各資料夾的 `official.fixture.ts`，條文文字和原文不同的地方登記在 `LETTING_MANDATE_DEVIATIONS` 與 `CONDITION_ANNEX_DEVIATIONS`，沒有登記的文字差異會讓測試失敗。版面與立契約書人欄位的差異登記在 `LETTING_MANDATE_LAYOUT_DEVIATIONS`，測試不比對。
+範本內容、欄位檢核與 PDF 已完成，沒有資料表、沒有畫面、沒有合約類型。條文逐字比對官方原文，原文在各資料夾的 `official.fixture.ts`，條文文字和原文不同的地方登記在 `LETTING_MANDATE_DEVIATIONS`、`CONDITION_ANNEX_DEVIATIONS` 與 `REPAIR_ANNEX_DEVIATIONS`，包租契約書 v4 在官方條文以外新增的文字登記在 `MASTER_LEASE_ADDITIONS`，沒有登記的文字差異會讓測試失敗。版面與立契約書人欄位的差異登記在 `LETTING_MANDATE_LAYOUT_DEVIATIONS`，測試不比對。
 
 | 文件 | 位置 | 介面 |
 |---|---|---|
 | 房屋委託租賃契約書 | `src/lib/letting-mandate/` | `blankLettingMandate`、`LETTING_MANDATE_FIELDS`（標籤、範本位置、欄位旁說明）、`lettingMandateIssues`、`lettingMandateSendIssues`（加審閱期）、`buildLettingMandateClauses`、`generateLettingMandatePdf` |
 | 附件二（轉租同意確認書） | `src/lib/sublease-consent/` | `subleaseConsentFromMasterLease`（包租契約帶入）、`subleaseConsentIssues`、`renderSubleaseConsent`、`generateSubleaseConsentPdf` |
+| 附件三（出租人負擔修繕費用的確認書） | `src/lib/master-lease-annex/repair.ts` | `fields.repairAnnex`、`repairAnnexFromScopeNote`、`repairAnnexIssues`、`renderRepairAnnex`。範本 v4 的包租合約 PDF 自動附上，只有出租人簽章，簽署欄在 `pages.repairAnnexPage`，落點用 `statusAnnexStampBaseline` |
 | 附件一（租賃標的現況確認書） | `src/lib/master-lease-annex/` | `fields.conditionAnnex`、`conditionAnnexFromEquipment`、`conditionAnnexIssues`、`renderConditionAnnex`。範本 v4 的包租合約 PDF 自動附上，簽署欄在 `pages.statusAnnexPage`，落點用 `signatureBlockLayout` |
 
 接上時要做的事：
 
 1. `ContractType` 加 `letting_mandate`，把 `LETTING_MANDATE_TEMPLATE` 放進 `TEMPLATES`，並加進 `review-period.ts` 的 `GATED_TYPES`。
-2. 簽章分流規則表加委託租賃的列：委託人、經紀人、受託人。封面另有受託人與委託人的簽署欄（`pages.coverStamps`）。
-3. 規則表的包租案件那一列，要求三位簽署人在附件一的頁面簽章。
-4. 包租合約的必填檢核加上 `conditionAnnexIssues`，並做填寫附件一的畫面。
-5. 先定包租契約書的立約日欄位，印在契約書上，送簽前必填。現在的契約書沒有這個日期：簽署欄印「簽約日期以電子簽署完成日為準」，第二十二條把完成電子簽署之日稱為簽約日。這兩處的文字要一起改。
-6. 附件二和包租契約書同一個動作送出，不排在契約書簽完之後（應約定事項第十點第一項第二款「簽訂本契約時」，ADR-0112）。把立約日傳給 `subleaseConsentFromMasterLease` 的 `masterLeaseContractDate`，不傳簽署完成日。缺值或不是日期時它拋出例外。
-7. 附件二送簽前用 `templateReviewBlockOf(SUBLEASE_CONSENT_TEMPLATE, process.env)`。
-8. 第 3 到 7 項都完成後，刪掉 `template-registry.ts` 的 `CURRENT_VERSION_OVERRIDES` 裡 `master_lease` 那一列，新建的包租合約就改用 v4。在那之前 v4 已登記、能產出 PDF，但新建的合約用 v3。
+2. 產出委託租賃契約書時傳入簽署方式（`signingMethod`）：線上簽署印電子文件的條文，紙本簽署印範本原文。
+3. 簽章分流規則表加委託租賃的列：委託人、經紀人、受託人。封面另有受託人與委託人的簽署欄（`pages.coverStamps`）。
+4. 規則表的包租案件那一列，要求三位簽署人在附件一的頁面簽章，出租人另在附件三的頁面簽章。
+5. 包租合約的必填檢核加上 `conditionAnnexIssues` 與 `repairAnnexIssues`，並做填寫附件一與附件三的畫面。
+6. 先定包租契約書的立約日欄位，印在契約書上，送簽前必填。現在的契約書沒有這個日期：簽署欄印「簽約日期以電子簽署完成日為準」，第二十二條把完成電子簽署之日稱為簽約日。這兩處的文字要一起改。附件三的本文也印這個日期，目前印底線（`pdf-repair-annex.ts` 的 `contractDate`）。
+7. 附件二和包租契約書同一個動作送出，不排在契約書簽完之後（應約定事項第十點第一項第二款「簽訂本契約時」，ADR-0112）。把立約日傳給 `subleaseConsentFromMasterLease` 的 `masterLeaseContractDate`，不傳簽署完成日。缺值或不是日期時它拋出例外。
+8. 附件二送簽前用 `templateReviewBlockOf(SUBLEASE_CONSENT_TEMPLATE, process.env)`。
+9. 包租契約書、附件一、附件二與附件三的紙本簽署文字。現在四份都固定印電子簽署的日期文字，契約書第二十二條固定寫電子文件。委託租賃契約書已分線上與紙本，做法相同。
+10. 第 4 到 9 項都完成後，刪掉 `template-registry.ts` 的 `CURRENT_VERSION_OVERRIDES` 裡 `master_lease` 那一列，新建的包租合約就改用 v4。在那之前 v4 已登記、能產出 PDF，但新建的合約用 v3。
 
 ## 已知缺口（留給 MIL-76、MIL-77）
 

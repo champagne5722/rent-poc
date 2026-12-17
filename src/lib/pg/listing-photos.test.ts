@@ -4,7 +4,7 @@ import { asRole, createTestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx } from './with-tx';
 
-// #866：刊登照片的並行寫入（migration 0279）。真實 PostgreSQL 版本在 listing-photos.pg.test.ts。
+// #866：刊登照片的並行寫入（migration 0300）。真實 PostgreSQL 版本在 listing-photos.pg.test.ts。
 
 describeListingPhotos(async () => {
   const testDb = await createTestDb();

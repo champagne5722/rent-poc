@@ -23,6 +23,8 @@ const inquiry = (patch: Partial<Inquiry> = {}): Inquiry => ({
   email: 'lin@example.com',
   viewing_note: '平日晚上',
   message: '可以養貓嗎',
+  viewing_at: null,
+  viewing_place: null,
   status: 'new',
   contract_id: null,
   contact_purged_at: null,
@@ -110,5 +112,51 @@ describe('詢問詳情：沒有管理權限', () => {
     expect(html).not.toContain('用這筆詢問擬約');
     expect(html).not.toContain('標記已聯絡');
     expect(html).not.toContain('ant-btn-primary');
+  });
+});
+
+describe('詢問詳情：看屋（#869）', () => {
+  // antd 在兩個中文字的按鈕中間加一個空白
+  const RESCHEDULE = /<span>改 ?期<\/span>/;
+  const booked = { status: 'contacted', viewing_at: '2099-12-20T06:00:00.000Z', viewing_place: '捷運大安站 2 號出口' } as const;
+
+  it('還沒約定：有時間與地點欄位，送出前寫明會寄信給承租人；擬約仍是唯一的 primary', () => {
+    const html = render(inquiry());
+    expect(html).toContain('type="datetime-local"');
+    expect(html).toContain('會合地點');
+    expect(html).toContain('平台會寄信給承租人（lin@example.com），寄出後不能收回。');
+    expect(html).toContain('記下並寄信給承租人');
+    expect(html).not.toContain('取消看屋');
+    expect(html.match(/ant-btn-primary/g)).toHaveLength(1);
+  });
+
+  it('已約定：下一步顯示看屋時間與地點，旁邊能改期與取消，不再顯示空白欄位', () => {
+    const html = render(inquiry(booked));
+    expect(html).toContain('2099/12/20（日）14:00 看屋');
+    expect(html).toContain('會合地點：捷運大安站 2 號出口');
+    expect(html).toMatch(RESCHEDULE);
+    expect(html).toContain('取消看屋');
+    expect(html).not.toContain('type="datetime-local"');
+    expect(html.match(/ant-btn-primary/g)).toHaveLength(1);
+  });
+
+  it('看屋時間已過：下一步回到擬約或結束，能改期，不能取消', () => {
+    const html = render(inquiry({ ...booked, viewing_at: '2020-12-20T06:00:00.000Z' }));
+    expect(html).toContain('擬約或結束這筆詢問');
+    expect(html).toMatch(RESCHEDULE);
+    expect(html).not.toContain('取消看屋');
+  });
+
+  it('已擬約、已結束或沒有管理權限：看得到時間，不能改', () => {
+    for (const html of [render(inquiry({ ...booked, status: 'drafted', contract_id: 'C1' })), render(inquiry({ ...booked, status: 'closed' })), render(inquiry(booked), false)]) {
+      expect(html).toContain('2099/12/20（日）14:00');
+      expect(html).not.toMatch(RESCHEDULE);
+      expect(html).not.toContain('取消看屋');
+    }
+  });
+
+  it('已結束而且沒有約過，或聯絡資料已刪除：沒有看屋卡片', () => {
+    expect(render(inquiry({ status: 'closed' }))).not.toContain('會合地點');
+    expect(render(inquiry({ name: null, phone: null, email: null, contact_purged_at: '2026-12-11T00:00:00.000Z' }))).not.toContain('會合地點');
   });
 });

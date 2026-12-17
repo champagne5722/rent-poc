@@ -1,0 +1,30 @@
+// 附件三「出租人負擔修繕費用之項目及範圍確認書」的畫法（#862）。
+// 第一頁是本文與出租人的簽署欄，之後是明細表與附註，順序照官方範本。
+
+import { resolveLeaseFamilyTerms } from './lease-family-terms';
+import { renderRepairAnnex, repairAnnexFromScopeNote } from './master-lease-annex/repair';
+import type { Writer } from './pdf';
+import { BODY_SIZE, REPAIR_ANNEX_CELL_SIZE, REPAIR_ANNEX_COLUMN_WIDTHS } from './pdf-layout';
+import { drawLessorLetter } from './pdf-lessor-letter';
+import type { MasterLeaseContractFields } from './types';
+
+/** 畫附件三。回傳出租人簽署欄所在的頁（0-based）。 */
+export function drawRepairAnnex(w: Writer, fields: MasterLeaseContractFields): number {
+  const annex = fields.repairAnnex ?? repairAnnexFromScopeNote(resolveLeaseFamilyTerms(fields.terms).repairScopeNote);
+  // 包租契約書還沒有立約日欄位（#855 第二步），日期先印底線
+  const doc = renderRepairAnnex(annex, { lessorName: fields.landlordName, operatorName: fields.tenantName, contractDate: null });
+
+  w.addPage();
+  drawLessorLetter(w, doc, fields.landlordName);
+  const signaturePage = w.doc.getPageCount() - 1;
+
+  const table = { columns: doc.columns, widths: REPAIR_ANNEX_COLUMN_WIDTHS, size: REPAIR_ANNEX_CELL_SIZE };
+  w.addPage();
+  w.center(doc.scheduleTitle, 12, 8);
+  w.tableRow(doc.columns, { head: true, widths: table.widths, size: table.size });
+  for (const row of doc.rows) w.pagedTableRow(row, table);
+  w.y -= 10;
+  w.text('附註：', BODY_SIZE, { gapAfter: 2 });
+  for (const note of doc.notes) w.text(note, BODY_SIZE, { gapAfter: 2, strict: true });
+  return signaturePage;
+}

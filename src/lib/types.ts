@@ -4,7 +4,7 @@ import type { BusinessType, StatutoryCaseKind } from './cases';
 import { PRACTITIONER_TITLE, TERMS } from './labels';
 import type { OwnershipType, RegistrationReason } from './ownership/roster';
 import type { StatusAnnex } from './status-annex/types';
-import type { ConditionAnnex } from './master-lease-annex/types';
+import type { ConditionAnnex, RepairAnnex } from './master-lease-annex/types';
 
 export const PROPERTY_TYPES = ['整層住家', '套房', '雅房'] as const;
 export type PropertyType = (typeof PROPERTY_TYPES)[number];
@@ -787,6 +787,8 @@ export interface MasterLeaseContractFields extends LeaseTermsFields {
   terms?: LeaseFamilyTerms;
   /** 附件一「租賃標的現況確認書」的內容（ADR-0112 決議 5）。範本 v4 起才印，v3 以下的合約有這個鍵也不印。 */
   conditionAnnex?: ConditionAnnex;
+  /** 附件三「出租人負擔修繕費用之項目及範圍確認書」的內容（#862）。範本 v4 起才印。 */
+  repairAnnex?: RepairAnnex;
 }
 
 /**
