@@ -22,7 +22,7 @@ const KIND_ICON: Record<MyTodoKind, LucideIcon> = { case: FileText, request: Inb
 
 function GroupIcon({ group }: { group: TodoGroup }) {
   const Icon = GROUP_ICON[group];
-  return <Icon aria-hidden className={cn('size-4 shrink-0', group === 'overdue' ? 'text-destructive' : 'text-muted-foreground')} />;
+  return <Icon aria-hidden className={cn('size-4 shrink-0', group === 'overdue' ? 'text-error' : 'text-muted-foreground')} />;
 }
 
 function KindIcon({ kind }: { kind: MyTodoKind }) {
@@ -59,7 +59,7 @@ const CONFIG: ListConfig<MyTodoRow> = {
       align: 'end',
       widthClass: 'w-36 max-sm:w-28',
       render: (row) => (
-        <span className={cn('truncate tabular-nums', row.group === 'overdue' && 'font-medium text-destructive')}>{row.waitingFor ? `等${row.waitingFor}` : row.dueText}</span>
+        <span className={cn('truncate tabular-nums', row.group === 'overdue' && 'font-medium text-error')}>{row.waitingFor ? `等${row.waitingFor}` : row.dueText}</span>
       ),
     },
   ],
