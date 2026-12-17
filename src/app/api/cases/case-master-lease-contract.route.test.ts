@@ -87,7 +87,7 @@ async function masterLeaseDone(file: 'saved' | 'missing' | 'tampered' | 'none' =
       if (file !== 'missing') await store.current!.write(key, file === 'tampered' ? new TextEncoder().encode('被改過') : PDF, { contentType: 'application/pdf' });
       await tx.query(
         `INSERT INTO org.sign_task_files (id, org_id, sign_task_id, kind, status, file_name, object_key, sha256, byte_size, content_type)
-         VALUES ($1, $2, $3, 'signed_pdf', 'saved', '住宅包租契約.pdf', $4, $5, $6, 'application/pdf')`,
+         VALUES ($1, $2, $3, 'signed_pdf', 'saved', '住宅包租契約書.pdf', $4, $5, $6, 'application/pdf')`,
         [newUlid(), kit.orgA, taskId, key, sha256Hex(PDF), PDF.byteLength],
       );
     });
@@ -103,7 +103,7 @@ describe('屋主讀包租合約本文（只讀 PDF）', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('application/pdf');
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(res.headers.get('Content-Disposition')).toContain(encodeURIComponent('住宅包租契約.pdf'));
+    expect(res.headers.get('Content-Disposition')).toContain(encodeURIComponent('住宅包租契約書.pdf'));
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(PDF);
   });
 

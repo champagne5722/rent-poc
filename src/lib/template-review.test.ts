@@ -13,7 +13,7 @@ describe('templateReviewBlock', () => {
     const block = templateReviewBlock('lease', BOUND, PRODUCTION);
     expect(block).toEqual({
       code: TEMPLATE_NOT_REVIEWED_CODE,
-      message: `住宅租賃契約 v${DEFAULT_TEMPLATE.version} 尚未經法務審閱，正式環境無法用它送簽`,
+      message: `住宅租賃契約書 v${DEFAULT_TEMPLATE.version} 尚未經法務審閱，正式環境無法用它送簽`,
     });
   });
 

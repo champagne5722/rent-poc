@@ -217,7 +217,7 @@ describe('各步的卡片與提示框（#261）', () => {
         onCommitFields: async () => undefined,
       }),
     );
-    expect(cardTitles(html)).toEqual(['委託管理租賃住宅契約書']);
+    expect(cardTitles(html)).toEqual(['租賃住宅委託管理契約書']);
     expect(alertCount(html)).toBe(1);
     expect(html).toContain('尚未經法務審閱，不得用於正式簽約');
     expect(html).not.toContain('由受託的業者建立');

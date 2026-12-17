@@ -8,6 +8,8 @@ import goldenV1 from './pdf-management-v1.golden.json';
 import goldenV2 from './pdf-management-v2.golden.json';
 import goldenV3Sole from './pdf-management-v3-sole.golden.json';
 import goldenV3CoOwned from './pdf-management-v3-co-owned.golden.json';
+import goldenV4Sole from './pdf-management-v4-sole.golden.json';
+import goldenV4CoOwned from './pdf-management-v4-co-owned.golden.json';
 import { STATUS_ANNEX_NOTE_MAX, defaultManagementStatusAnnex, statusAnnexOf } from './status-annex';
 import type { ManagementContractFields } from './types';
 
@@ -98,7 +100,7 @@ describe('範本 v3 的 PDF：單獨所有', () => {
   it('標題用法定文件名，十五條條文都在，條號與公告的點次相同', async () => {
     const pages = await readPages(NOTICE_FIELDS, NOTICE_ITEMS);
     const body = pages.slice(0, -3).map(textOf).join('');
-    expect(textOf(pages[0])).toContain(squash('委託管理租賃住宅契約書'));
+    expect(textOf(pages[0])).toContain(squash('委託管理租賃住宅契約書')); // v3 維持改名前的標題（#586）
     expect(textOf(pages[0])).toContain(squash('委託人：陳屋主（以下簡稱委託人）'));
     expect(textOf(pages[0])).toContain(squash('受託人：北辰租賃住宅管理股份有限公司（以下簡稱受託人）'));
     for (const point of MANAGEMENT_NOTICE_POINTS) {
@@ -163,6 +165,28 @@ describe('範本 v3 的 PDF：單獨所有', () => {
   it('沒有現況確認書的內容時（null）不印附件頁', async () => {
     const pages = await readPages(NOTICE_FIELDS, NOTICE_ITEMS, null);
     expect(pages.map(textOf).join('')).not.toContain(squash('附件　現況確認附件'));
+  });
+});
+
+describe('範本 v4 的 PDF：標題改為「租賃住宅委託管理契約書」（#586），其餘與 v3 相同', () => {
+  const V4 = { templateVersion: 4 } as const;
+
+  it('單獨所有：黃金檔（v3 的黃金檔不動，v4 另建）', async () => {
+    expect(await readPages({ ...NOTICE_FIELDS, ...V4 }, NOTICE_ITEMS)).toEqual(goldenV4Sole);
+  });
+
+  it('共有：黃金檔', async () => {
+    expect(await readPages({ ...NOTICE_FIELDS_CO_OWNED, ...V4 }, NOTICE_ITEMS)).toEqual(goldenV4CoOwned);
+  });
+
+  it('標題用新名，v3 維持舊名；除標題外兩版的文字相同', async () => {
+    const v4 = await readPages({ ...NOTICE_FIELDS, ...V4 }, NOTICE_ITEMS);
+    const v3 = await readPages(NOTICE_FIELDS, NOTICE_ITEMS);
+    expect(textOf(v4[0])).toContain(squash('租賃住宅委託管理契約書委託人'));
+    expect(textOf(v4[0])).not.toContain(squash('委託管理租賃住宅契約書'));
+    expect(textOf(v3[0])).toContain(squash('委託管理租賃住宅契約書委託人'));
+    const strip = (pages: TextItem[][], title: string) => pages.map(textOf).join('').replace(squash(title), '');
+    expect(strip(v4, '租賃住宅委託管理契約書')).toBe(strip(v3, '委託管理租賃住宅契約書'));
   });
 });
 

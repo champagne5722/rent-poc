@@ -25,7 +25,7 @@ const CODE = 'A'.repeat(43);
 
 const VIEW: ConfirmationView = {
   practice_name: '北辰租賃',
-  document_name: '住宅租賃契約',
+  document_name: '住宅租賃契約書',
   party_a: { title: '出租人', name: '林屋主' },
   party_b: { title: '承租人', name: '王小明' },
   property_address: '台北市大安區和平東路二段 100 號',
