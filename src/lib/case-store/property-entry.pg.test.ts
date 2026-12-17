@@ -76,7 +76,7 @@ describe.skipIf(!adminUrl)('從物件建立案件的入口查詢（真實 Postgr
 
   it('自家有效的委託管理案件：查得到，優先回 active', async () => {
     const found = await inOrg(orgA, (tx) => findCoveringMandateCase(tx, unitId));
-    expect(found).toEqual({ id: mandateA, state: 'active', coversRentalUnit: true });
+    expect(found).toEqual({ id: mandateA, state: 'active', termEnd: null, coversRentalUnit: true });
     expect(found?.id).not.toBe(draftMandateA);
   });
 
