@@ -16,7 +16,7 @@ export const DRAFT_INVALID_TEXT = '這份申請已失效，不能擬約。';
 export const DRAFT_NO_PERMISSION_TEXT = '只有組織的管理員與一般成員能擬約。';
 export const MANAGEMENT_DRAFT_LABEL = '擬定委託管理合約';
 export const MASTER_LEASE_DRAFT_LABEL = '擬定包租合約';
-export const LETTING_DRAFT_LABEL = '擬定委託租賃契約';
+export const LETTING_DRAFT_LABEL = '擬定委託租賃合約';
 export const OPEN_CASE_LABEL = '前往案件';
 export const BACK_TO_REQUEST_LABEL = '回到申請';
 export const DRAFT_FAILED_TEXT = '擬約失敗。請稍後再試。';
@@ -133,7 +133,7 @@ export interface LettingEntry {
   rows: Array<RequestUnitRow & { caseId: string | null; unitId: string; canDraft: boolean }>;
 }
 
-/** 委託租賃申請：逐租賃單位一列，各自擬定委託租賃契約（#855）。已有案件的單位改顯示「前往案件」。 */
+/** 委託租賃申請：逐租賃單位一列，各自擬定委託租賃合約（#855）。已有案件的單位改顯示「前往案件」。 */
 export function lettingEntry(
   input: DraftInput & { request: Pick<PracticeMandateRequest, 'kind' | 'status' | 'units'>; cases: readonly PracticeRequestCase[]; marks: readonly PracticeRequestUnitMark[] },
 ): LettingEntry {

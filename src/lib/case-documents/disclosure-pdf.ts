@@ -5,7 +5,7 @@ import { stampFieldRect } from '../signature-layout';
 import type { SeatView } from '../signature-routing';
 import type { SignatureField } from '../types';
 
-// 不動產說明書的簽署頁（#855，ADR-0112 決議 6）。說明書是經紀業者上傳的 PDF，平台不改內容，只在最後接一頁簽署欄：
+// 不動產說明書的簽署頁（#855，ADR-0112 決議 6）。不動產說明書是經紀業者上傳的 PDF，平台不改內容，只在最後接一頁簽署欄：
 // 經紀人（經紀業條例第 22 條第 1 項第 5 款）、出租人（第 23 條第 2 項）、承租人（第 24 條第 1 項）。
 
 export interface DisclosureSigner {
@@ -16,11 +16,11 @@ export interface DisclosureSigner {
   detail: string;
 }
 
-/** 上傳的檔案能不能當說明書：是 PDF，而且沒有加密。不行時回說明文字。 */
+/** 上傳的檔案能不能當不動產說明書：是 PDF，而且沒有加密。不行時回說明文字。 */
 export async function disclosureFileProblem(bytes: Uint8Array): Promise<string | null> {
   try {
     const doc = await PDFDocument.load(bytes);
-    return doc.getPageCount() > 0 ? null : '說明書沒有任何一頁';
+    return doc.getPageCount() > 0 ? null : '不動產說明書沒有任何一頁';
   } catch {
     return '無法讀取這份 PDF。檔案可能有密碼或已損壞，請重新匯出後再上傳';
   }

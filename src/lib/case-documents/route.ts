@@ -1,6 +1,5 @@
 import { authorize } from '../authorize';
 import { caseNotFound } from '../case-store/route';
-import { getCase } from '../case-store';
 import { jsonError } from '../http';
 import { readInOrgTx } from '../org-route';
 import { isUlid } from '../pg/ulid';
@@ -14,16 +13,14 @@ export type CaseDocumentRouteCtx = { params: Promise<{ id: string; documentId: s
 const documentNotFound = () => jsonError(404, '文件不存在');
 
 /**
- * 找出案件下的文件並授權。文件的權限跟著案件的契約：能對契約做的事，就能對同一件案件的文件做。
+ * 找出案件下的文件並授權。文件的權限和案件的契約相同，用同一組動作，對象是案件：契約草稿被刪掉時仍然能撤回。
  * 格式錯誤、不存在、別件案件的文件與沒有權限，回應相同。
  */
 export async function documentOfCase(params: CaseDocumentRouteCtx['params'], action: ActionId): Promise<{ ok: true; document: CaseDocument } | { ok: false; response: Response }> {
   const { id: caseId, documentId } = await params;
   if (!isUlid(caseId) || !isUlid(documentId)) return { ok: false, response: documentNotFound() };
   const read = await readInOrgTx(async (tx) => {
-    const record = await getCase(tx, caseId);
-    if (!record?.currentContractId) return null;
-    await authorize(tx, action, { type: 'contract', id: record.currentContractId });
+    await authorize(tx, action, { type: 'case', id: caseId });
     const document = await getDocument(tx, documentId);
     return document?.caseId === caseId ? document : null;
   });

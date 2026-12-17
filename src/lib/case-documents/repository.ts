@@ -1,6 +1,6 @@
 import { appendAudit } from '../audit';
 import type { DocumentSubjectFacts } from '../case-model';
-import { attachDocument, setCompletionMethod, type CaseActor, type DocumentSubjectType } from '../case-store';
+import { attachDocument, dispatch, setCompletionMethod, type CaseActor, type DocumentSubjectType } from '../case-store';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { SubleaseConsent } from '../sublease-consent';
@@ -84,6 +84,14 @@ export async function currentDocument(tx: OrgTx, caseId: string, type: CaseDocum
   return rows[0]?.subject_id ? getDocument(tx, rows[0].subject_id) : null;
 }
 
+const REPLACED_REASON = '契約內容已改變，要重新簽署';
+
+/** 案件有沒有契約書以外的文件在簽署中。 */
+export async function hasDocumentInSigning(tx: OrgTx, caseId: string): Promise<boolean> {
+  const { rows } = await tx.query(`SELECT 1 FROM org.documents WHERE case_id = $1 AND org_id = current_setting('app.org_id', true) AND status = 'signing' LIMIT 1`, [caseId]);
+  return rows.length > 0;
+}
+
 export interface DraftContent {
   sourceContractId?: string | null;
   fieldValues?: SubleaseConsent | Record<string, never>;
@@ -104,6 +112,8 @@ export async function saveDocumentDraft(
   const now = options.now ?? new Date();
   const current = await currentDocument(tx, caseId, type);
   if (current && (current.status === 'signing' || (current.status === 'completed' && !options.replaceCompleted))) return { ok: false, reason: 'locked', status: current.status };
+  // 已完成的那一份不再算數：案件沒有別的文件在簽或已完成時，先回草稿，契約書才送得出去（ADR-0112 決議 4）
+  if (current?.status === 'completed') await dispatch(tx, caseId, { type: 'document_voided', documentId: current.id, reason: REPLACED_REASON }, { now });
   // 上一次是紙本時改回線上。紙本送出時再記成紙本（paper.ts）
   if (current) await setCompletionMethod(tx, caseId, REQUIREMENT_OF[type], 'online');
   const { file = current?.status === 'draft' ? current.file : null } = content;

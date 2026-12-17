@@ -474,7 +474,8 @@ function LeaseFieldsStep({
         </Flex>
       </Form>
 
-      <Card size="small" title="設備附件（附屬設備清單）">
+      {/* 範本 v4 的附屬設備在附件一第 12 項填，不另放一張卡 */}
+      {!hasMasterAnnexes && <Card size="small" title="設備附件（附屬設備清單）">
         {equipmentInClauses ? (
           <Alert
             type="info"
@@ -503,7 +504,7 @@ function LeaseFieldsStep({
             }
           />
         )}
-      </Card>
+      </Card>}
 
       {hasMasterAnnexes && (
         <>

@@ -28,6 +28,6 @@ export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
     await sendDisclosure(ready);
     return response;
   } catch (e) {
-    return signingErrorResponse(e, '說明書送簽失敗');
+    return signingErrorResponse(e, '不動產說明書送簽失敗');
   }
 }

@@ -132,6 +132,8 @@ export interface CreateCaseFromPropertyInput {
    * 轉租案件的 `owner` 成員（屋主）由包租案件的出租人帶入，這裡不接受呼叫端傳屋主的 party。
    */
   sourceRequestId?: string | null;
+  /** 從哪一筆刊登的詢問擬約。 */
+  sourceInquiryId?: string | null;
 }
 
 /**
@@ -166,6 +168,7 @@ export async function createCaseFromProperty(tx: OrgTx, input: CreateCaseFromPro
       linkedMandateCaseId: mandateCase?.id ?? null,
       property: input.property,
       sourceRequestId: input.sourceRequestId ?? null,
+      sourceInquiryId: input.sourceInquiryId ?? null,
     },
     now,
   );

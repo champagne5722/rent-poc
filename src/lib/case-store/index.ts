@@ -48,7 +48,6 @@ export {
 export { justActivated, onCaseActivated } from './activation';
 export {
   attachDocument,
-  hasRequirement,
   isBrokeredCase,
   listCaseDocuments,
   setCompletionMethod,

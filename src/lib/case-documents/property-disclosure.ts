@@ -22,7 +22,7 @@ import type { DocumentSendContext } from './subscriber';
 // 不動產說明書的送簽（#855，ADR-0112 決議 6）。經紀業者上傳檔案並指派經紀人，擬約的主辦組織送簽：
 // 承租人的姓名與 Email 在租約草稿裡，經紀業者看不到（ADR-0106 決議 7）。依序由經紀人、出租人、承租人簽章。
 
-/** 簽章紀錄的 rule_id。說明書不在簽章分流規則表裡，席位固定。 */
+/** 簽章紀錄的 rule_id。不動產說明書不在簽章分流規則表裡，席位固定。 */
 const DISCLOSURE_RULE_ID = 'property_disclosure.broker';
 
 export interface PreparedDisclosure {
@@ -39,13 +39,13 @@ export async function prepareDisclosure(tx: OrgTx, caseId: string, now: Date): P
   if (!record || record.caseKind !== 'lease' || !(await isBrokeredCase(tx, caseId))) return fail('這件案件不是仲介成交，不需要不動產說明書');
   const document = await currentDocument(tx, caseId, 'property_disclosure');
   if (!document || document.file === null) return fail('經紀業者還沒上傳不動產說明書');
-  if (document.status === 'declined' || document.status === 'voided') return fail('上一份說明書沒有完成簽署，請經紀業者重新上傳');
-  if (document.status !== 'draft') return fail(document.status === 'completed' ? '說明書已簽署完成' : '說明書還在簽署中');
+  if (document.status === 'declined' || document.status === 'voided') return fail('上一份不動產說明書沒有完成簽署，請經紀業者重新上傳');
+  if (document.status !== 'draft') return fail(document.status === 'completed' ? '不動產說明書已簽署完成' : '不動產說明書還在簽署中');
   const contract = record.currentContractId === null ? null : await getContract(tx, record.currentContractId);
-  if (!contract || contract.contract_type !== 'lease' || contract.status !== 'draft') return fail('租賃契約書還在草稿時，才能送簽說明書');
+  if (!contract || contract.contract_type !== 'lease' || contract.status !== 'draft') return fail('租賃契約書還在草稿時，才能送簽不動產說明書');
   const { landlordName, landlordEmail, tenantName, tenantEmail } = contract.fields;
   if ([landlordName, landlordEmail, tenantName, tenantEmail].some((v) => v.trim() === '')) return fail('請先在租賃契約書填好出租人與承租人的姓名與 Email');
-  if (hasProxyOwnerEmail([landlordEmail, tenantEmail])) return fail('出租人或承租人沒有可以收信的 Email，說明書不能線上簽署');
+  if (hasProxyOwnerEmail([landlordEmail, tenantEmail])) return fail('出租人或承租人沒有可以收信的 Email，不動產說明書不能線上簽署');
 
   const assignment = (await getAssignments(tx, contract.id)).find((a) => a.slot === BROKER_SLOT);
   if (!assignment) return fail('經紀業者還沒指派經紀人');
@@ -85,7 +85,7 @@ export async function sendDisclosure({ document, signers, record }: PreparedDisc
   const file = document.file!;
   const bytes = await getFileStore('general').read(parseObjectKey(file.key));
   // 檔案和登記的雜湊不同時不送：簽的必須是經紀業者上傳的那一份
-  if (!bytes || sha256Hex(bytes) !== file.sha256) throw new Error(`說明書 ${document.id} 的檔案和登記的雜湊不同`);
+  if (!bytes || sha256Hex(bytes) !== file.sha256) throw new Error(`不動產說明書 ${document.id} 的檔案和登記的雜湊不同`);
   const { pdf, fields } = await appendDisclosureSignaturePage(bytes, signers);
   await signing.send(
     documentSubject('property_disclosure', document.id),

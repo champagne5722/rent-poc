@@ -65,11 +65,6 @@ export async function isBrokeredCase(tx: OrgTx, caseId: string): Promise<boolean
   return rows.length > 0;
 }
 
-/** 這件案件的業務有沒有這個文件項目。條件不適用的項目也算有，不存在的項目才回 false。 */
-export function hasRequirement(caseKind: string, requirementKey: string): boolean {
-  return caseModel.definitionOf(caseKind).documents.some((d) => d.key === requirementKey);
-}
-
 /**
  * 文件項目改指向這份文件，並寫 `document_attached` 事件。合約走 `attachContract`。
  * 拒簽或撤回之後的新草稿也用這裡：一個項目只指向目前的那一份，舊的那一份留在 org.documents。

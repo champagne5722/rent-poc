@@ -5,6 +5,7 @@ import type { OrgTx } from '../pg/with-tx';
 import type { ProgressOutcome } from '../signing-module/progress';
 import { isLeaseFamilyContract, type Contract } from '../types';
 import { settlePaperConsent } from '../case-documents/paper';
+import { isCalendarDate } from '../review-period';
 import { justActivated, onCaseActivated } from './activation';
 import { addCaseMember } from './commands';
 import { dispatch } from './dispatch';
@@ -57,12 +58,8 @@ export async function onContractSentForCase(tx: OrgTx, contract: Contract, now: 
   await addCaseMember(tx, caseId, { partyId, relation: 'lessee' }, { now });
 }
 
-/** `YYYY-MM-DD` 而且是真實存在的日期時原樣回傳，否則回 null。格式不符不擋送簽：必填檢核在送簽前已經做過。 */
-function validDate(value: unknown): string | null {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
-}
+/** 格式不符不擋送簽：必填檢核在送簽前已經做過。 */
+const validDate = (value: unknown): string | null => (isCalendarDate(value) ? value : null);
 
 /** 簽署模組回報的結果 → 案件輸入。某位簽署人簽完（還有下一位）不影響案件，回 null。 */
 export function caseInputForOutcome(contractId: string, outcome: ProgressOutcome): CaseInput | null {
@@ -89,9 +86,9 @@ export async function onContractOutcomeForCase(
   if (input === null) return;
   const caseId = await getContractCaseId(tx, contractId);
   if (caseId === null) return;
-  // 紙本的包租契約書：附件二和它印在一起、簽在一起，結果相同
-  await settlePaperConsent(tx, caseId, outcome, at);
   const result = await dispatch(tx, caseId, input, { now: at });
+  // 紙本的包租契約書：附件二和它印在一起、簽在一起，結果相同
+  const consent = await settlePaperConsent(tx, caseId, outcome, at);
   // 必要的文件全部完成，案件才生效。合約簽完但附件二或說明書還沒完成時，案件留在簽署中
-  if (justActivated(result)) await onCaseActivated(tx, caseId);
+  if (justActivated(result) || (consent !== null && justActivated(consent))) await onCaseActivated(tx, caseId);
 }

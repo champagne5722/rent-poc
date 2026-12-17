@@ -1,5 +1,6 @@
 import { setCompletionMethod } from '../case-store/documents';
 import { dispatch } from '../case-store/dispatch';
+import type { DispatchResult } from '../case-store/types';
 import type { OrgTx } from '../pg/with-tx';
 import type { ProgressOutcome } from '../signing-module/progress';
 import { currentDocument, moveDocument, REQUIREMENT_OF } from './repository';
@@ -16,19 +17,19 @@ export async function sendConsentOnPaper(tx: OrgTx, caseId: string, documentId: 
 
 /**
  * 契約書有結果時，把隨它送出的紙本附件二結束成同一個結果。線上簽署的附件二有自己的簽署任務，不受影響。
- * 在契約書的結果交給案件之前呼叫：兩份都完成後，案件才由契約書的完成事件推進成生效。
+ * 在契約書的結果交給案件之後呼叫。兩份都完成時，案件由這裡推進成生效，所以回傳轉移的結果，呼叫端照它做生效後的處理。
  */
-export async function settlePaperConsent(tx: OrgTx, caseId: string, outcome: ProgressOutcome, at: Date): Promise<void> {
-  if (outcome.type === 'signer_signed') return;
+export async function settlePaperConsent(tx: OrgTx, caseId: string, outcome: ProgressOutcome, at: Date): Promise<DispatchResult | null> {
+  if (outcome.type === 'signer_signed') return null;
   const { rows } = await tx.query<{ completion_method: string }>(`SELECT completion_method FROM org.case_documents WHERE case_id = $1 AND requirement_key = $2`, [
     caseId,
     REQUIREMENT_OF.sublease_consent,
   ]);
-  if (rows[0]?.completion_method !== 'paper') return;
+  if (rows[0]?.completion_method !== 'paper') return null;
   const document = await currentDocument(tx, caseId, 'sublease_consent');
-  if (document?.status !== 'signing' || !(await moveDocument(tx, document.id, outcome.type, at))) return;
+  if (document?.status !== 'signing' || !(await moveDocument(tx, document.id, outcome.type, at))) return null;
   const documentId = document.id;
-  await dispatch(
+  return dispatch(
     tx,
     caseId,
     outcome.type === 'completed' ? { type: 'document_completed', documentId } : outcome.type === 'declined' ? { type: 'document_declined', documentId, reason: outcome.reason ?? null } : { type: 'document_voided', documentId },

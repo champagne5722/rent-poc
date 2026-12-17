@@ -200,7 +200,7 @@ export default function ListingPanel({ propertyId, place, listing, canManage: ca
             <ListingPhotos listingId={listing.id} photoIds={listing.photo_ids} canManage={canManage} canRemove={canRemovePhotos} />
             {canManage && actions?.publish && brokers && (
               <Form layout="vertical" component="div">
-                <Form.Item label="廣告稿的經紀人" required extra={brokers.length === 0 ? '目前沒有可簽章的經紀人。請先到執業主體頁完成人員的核對。' : '發布前必須指定。平台記下這位經紀人與確認的時間。'}>
+                <Form.Item label="廣告稿的經紀人" required extra={brokers.length === 0 ? '目前沒有可簽章的經紀人，請先到執業主體頁完成人員的核對。' : '發布前必須指定，平台會記下這位經紀人與確認的時間。'}>
                   <Select aria-label="廣告稿的經紀人" placeholder="請選自家的經紀人" value={broker} onChange={setBroker} options={brokers.map((b) => ({ value: b.employmentId, label: b.name }))} />
                 </Form.Item>
               </Form>

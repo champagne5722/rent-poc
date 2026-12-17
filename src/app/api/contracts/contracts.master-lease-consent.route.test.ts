@@ -4,6 +4,7 @@ import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseDetail } from '@/lib/case-detail-load';
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { onContractOutcomeForCase } from '@/lib/case-store/contract-subscription';
 import { DATA_DIR } from '@/lib/db';
 import { FILLED_MASTER_ANNEXES } from '@/lib/master-lease-annex/filled.fixture';
 import { roster, row } from '@/lib/ownership/outcome-cases';
@@ -15,6 +16,7 @@ import { GET as documentFile } from '../cases/[id]/documents/[documentId]/file/r
 import { POST as resendConsent } from '../cases/[id]/documents/sublease-consent/send/route';
 import { POST as postAbandon } from '../cases/[id]/abandon/route';
 import { POST as advance } from '../mock/advance/route';
+import { POST as copyContract } from './[id]/copy/route';
 import { PUT as putContract } from './[id]/route';
 import { GET as getPdf } from './[id]/pdf/route';
 import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
@@ -160,5 +162,55 @@ describe('紙本簽署', () => {
     const consent = (await detailOf(caseId)).documents![0];
     expect(consent.status).toBe('signing');
     expect(await signersOf(consent.id!)).toEqual([]);
+
+    // 掃描檔上傳、出租人確認之後，簽署模組回報契約書完成。這裡直接走案件的訂閱
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      await tx.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [id]);
+      await onContractOutcomeForCase(tx, id, { type: 'completed' });
+    });
+    const done = await detailOf(caseId);
+    expect(done.case.state).toBe('active');
+    expect(done.documents![0].status).toBe('completed');
+    // 生效後的處理也要做：申請完成、台帳建立
+    const [request] = await kit.asOwner(async (db) => (await db.query<{ status: string }>('SELECT status FROM registry.mandate_requests')).rows);
+    expect(request.status).toBe('completed');
+    const ledgers = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query('SELECT 1 FROM org.deposit_ledgers WHERE case_id = $1', [caseId]));
+    expect(ledgers.rows).toHaveLength(1);
+  });
+});
+
+describe('附件二已完成、契約書被拒簽', () => {
+  async function declinedContract() {
+    const { id, caseId } = await readyDraft();
+    await sendOk(id);
+    const consent = (await detailOf(caseId)).documents![0];
+    expect((await advanceDocument(req('POST', { event: 'signed' }), params({ id: caseId, documentId: consent.id! }))).status).toBe(200);
+    expect((await advanceContract(id, 'declined')).status).toBe(200);
+    expect((await detailOf(caseId)).case.state).toBe('signing');
+    const copied = await copyContract(req('POST'), params({ id }));
+    expect(copied.status).toBe(201);
+    return { caseId, consentId: consent.id!, nextId: (await json(copied)).data.id as string };
+  }
+
+  it('內容沒有變：重送契約書，出租人不必重簽附件二', async () => {
+    const { caseId, consentId, nextId } = await declinedContract();
+    await sendOk(nextId);
+    expect((await detailOf(caseId)).documents![0]).toMatchObject({ id: consentId, status: 'completed' });
+    expect((await advanceContract(nextId, 'completed')).status).toBe(200);
+    expect((await detailOf(caseId)).case.state).toBe('active');
+  });
+
+  it('租期改了：附件二另建一份重簽，兩份都完成才生效', async () => {
+    const { caseId, consentId, nextId } = await declinedContract();
+    expect((await putContract(req('PUT', { fields: { endDate: '2028-12-31' } }), params({ id: nextId }))).status).toBe(200);
+    await sendOk(nextId);
+    const again = await detailOf(caseId);
+    expect(again.case.state).toBe('signing');
+    expect(again.documents![0].status).toBe('signing');
+    expect(again.documents![0].id).not.toBe(consentId);
+    expect((await advanceContract(nextId, 'completed')).status).toBe(200);
+    expect((await detailOf(caseId)).case.state).toBe('signing');
+    expect((await advanceDocument(req('POST', { event: 'signed' }), params({ id: caseId, documentId: again.documents![0].id! }))).status).toBe(200);
+    expect((await detailOf(caseId)).case.state).toBe('active');
   });
 });

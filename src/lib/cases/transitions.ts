@@ -97,7 +97,8 @@ export type CaseInput =
   | { type: 'document_sent'; documentId: string }
   | { type: 'document_completed'; documentId: string }
   | { type: 'document_declined'; documentId: string; reason: string | null }
-  | { type: 'document_voided'; documentId: string }
+  /** `reason` 只在已完成的附件二因為契約內容改變而作廢時帶。 */
+  | { type: 'document_voided'; documentId: string; reason?: string }
   // 使用者操作
   /** 放棄。簽署中的案件得在另一份文件被拒簽或撤回之後放棄（見 abandonBlocker）。 */
   | { type: 'abandon'; reason?: string | null; contractEndedByAgreement?: boolean }

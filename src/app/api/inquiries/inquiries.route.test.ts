@@ -198,6 +198,10 @@ describe('從詢問擬約（#762）', () => {
     const contract = (await json(await getContractOne(get(), ctx(contractId)))).data;
     expect(contract.fields).toMatchObject({ tenantName: '小林', tenantEmail: 'lin@example.com', partyB: { phone: '0912-345-678' } });
     expect((await json(await getOne(get(), ctx(inquiryId)))).data).toMatchObject({ status: 'drafted', contract_id: contractId });
+    const source = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) =>
+      (await tx.query<{ source_inquiry_id: string | null }>('SELECT k.source_inquiry_id FROM org.cases k JOIN org.contracts c ON c.case_id = k.id WHERE c.id = $1', [contractId])).rows[0],
+    );
+    expect(source.source_inquiry_id).toBe(inquiryId);
 
     // 同一筆詢問不能再擬約一次
     expect((await draft({ property_id: lastPropertyId, case_kind: 'lease', inquiry_id: inquiryId })).status).toBe(409);

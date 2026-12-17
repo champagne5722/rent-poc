@@ -1,5 +1,5 @@
 // 刊登區塊的畫面文字與請求（#763，ADR-0101）。物件詳情的刊登區塊用。
-// 被擋下的原因（Phase 1 只開放屋主、物件未核對、地址讀不到、禁用字串）由 API 回傳，畫面顯示 API 的訊息。
+// 被擋下的原因（沒有刊登權、物件未核對、地址讀不到、禁用字串）由 API 回傳，畫面顯示 API 的訊息。
 import { callApi, type ApiCallResult } from '../api-call';
 import type { MarkedLocation } from './input';
 import type { Listing, UnlistReason } from './repository';

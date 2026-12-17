@@ -1013,10 +1013,6 @@ BEGIN
   IF v_entity.org_id = v_org THEN
     RETURN 'own';
   END IF;
-  -- 仲介成交的租約（#855）：經紀業者指派了自家的經紀人來簽。只開放那一位經紀人的事實，不開放人員名單
-  IF registry.is_brokering_entity(v_org, p_entity_id) THEN
-    RETURN 'brokering';
-  END IF;
   -- 平台組織與執業主體組織以外的呼叫者，只有屋主與執業主體組織能有綁定
   IF NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind IN ('owner', 'practice')) THEN
     RETURN 'none';
@@ -1036,6 +1032,10 @@ BEGIN
           WHERE u.party_id = m.party_id AND om.org_id = v_entity.org_id)
   ) THEN
     RETURN 'bound';
+  END IF;
+  -- 仲介成交的租約（#855）：經紀業者指派了自家的經紀人來簽。只開放那一位經紀人的事實，不開放人員名單
+  IF registry.is_brokering_entity(v_org, p_entity_id) THEN
+    RETURN 'brokering';
   END IF;
   RETURN 'none';
 END
@@ -1172,7 +1172,7 @@ BEGIN
   v_full := v_relation IN ('own', 'bound', 'brokering');
   v_own := v_relation = 'own';
   -- 經紀業者指派的那一位經紀人要收得到簽署信，所以也給真實 email
-  v_real := v_relation IN ('own', 'brokering') AND p_employment_id IS NOT NULL;
+  v_real := p_employment_id IS NOT NULL AND (v_own OR registry.is_brokering_entity(nullif(current_setting('app.org_id', true), ''), v_entity, p_employment_id));
 
   SELECT jsonb_build_object(
     'entity_id', v_entity,

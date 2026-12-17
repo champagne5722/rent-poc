@@ -105,6 +105,8 @@ export interface NewLeaseCaseInput {
    * 包租案件必須有來源申請（MIL-211）。
    */
   sourceRequestId?: string | null;
+  /** 從哪一筆刊登的詢問擬約（ADR-0108 決議 3）。 */
+  sourceInquiryId?: string | null;
   brokerPartyId?: string | null;
   /** 主辦組織是執業主體組織時必須傳，由呼叫端查好業別與專任管理人員的事實。 */
   practice?: PracticeFacts | null;
@@ -202,6 +204,8 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
       rentalUnitId: input.property.rental_unit_id,
       socialHousing,
       sourceRequestId,
+      sourceInquiryId: input.sourceInquiryId ?? null,
+      assigneePartyId: input.lessorPartyId,
     },
     now,
   );
@@ -478,6 +482,7 @@ export async function createEntrustmentCase(tx: OrgTx, input: NewEntrustmentCase
       rentalUnitId: first.rentalUnitId,
       socialHousing: false,
       sourceRequestId: input.requestId,
+      assigneePartyId: input.mandataryPartyId,
     },
     now,
   );

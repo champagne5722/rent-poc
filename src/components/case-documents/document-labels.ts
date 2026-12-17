@@ -27,7 +27,7 @@ export function documentHint(document: CaseDocumentView): string | null {
     return document.canSend ? '出租人簽完附件二，案件才會生效。' : '送簽包租契約書時，附件二會一起送給出租人。';
   }
   if (document.status === 'completed' || document.status === 'signing') return null;
-  if (document.status === null || document.status === 'declined' || document.status === 'voided') return '請經紀業者在自己的委託租賃案件上傳說明書。';
+  if (document.status === null || document.status === 'declined' || document.status === 'voided') return '請經紀業者在自己的委託租賃案件上傳不動產說明書。';
   if (!document.brokerAssigned) return '請經紀業者指派經紀人。';
-  return '說明書完成簽署後，租賃契約書才能送簽。';
+  return '不動產說明書完成簽署後，租賃契約書才能送簽。';
 }

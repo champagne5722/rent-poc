@@ -90,7 +90,7 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   'registry.brokered_cases': { reason: `${BROKERED_PURPOSE}。app_rw 沒有任何權限，經紀業者只經 org.brokering_tasks 讀自己案件的列` },
   'registry.brokering_assignments': { reason: `${ASSIGNMENT_PURPOSE}。app_rw 沒有任何權限：主辦組織要是能寫，就能把別家的人填進來，再讀那個人的登錄資料` },
   'registry.case_terms': {
-    reason: `${PURPOSE}。app_rw 沒有任何權限，讀取只經 registry.case_prerequisites、unit_is_brokered、unit_case_facts 與 case_term_available，函式不回別的組織是誰`,
+    reason: `${PURPOSE}。app_rw 沒有任何權限，讀取只經 registry.case_prerequisites、unit_case_facts 與 case_term_available，函式不回別的組織是誰`,
   },
 };
 
@@ -120,11 +120,6 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     probe: (tx) => tx.query('SELECT registry.unlist_expired_master_lease($1, now())', [newUlid()]).then((r) => r.rows.length),
     reason: `只處理呼叫者組織自己的包租案件。${NO_OBJECT_ID}`,
     disclosure: { kind: 'none', reason: '寫入函式，沒有回傳值' },
-  },
-  'registry.unit_is_brokered': {
-    probe: (tx, target) => tx.query('SELECT registry.unit_is_brokered($1, CURRENT_DATE) AS brokered', [target.unitId]).then((r) => r.rows),
-    reason: '呼叫者組織沒有持有這個單位時一律回 false，和單位不存在相同',
-    disclosure: { kind: 'none', reason: '只回布林：這個單位有沒有生效的委託租賃。屋主與代管業者建立租賃案件時要知道，不回是哪一家經紀業者' },
   },
   'registry.unit_case_facts': {
     probe: (tx, target) => tx.query('SELECT * FROM registry.unit_case_facts($1)', [target.unitId]).then((r) => r.rows),

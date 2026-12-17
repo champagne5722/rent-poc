@@ -22,9 +22,6 @@ export const managementMandatorActions = {
     relations: { management: ['mandator'] },
     onBehalfScope: null,
   },
-  // 終止委託管理（MIL-245）：案件在生效中才能終止，終止立刻生效，沒有終止日。
-  // 受託的業者只有管理員能終止（終止是重大動作）。委託人（屋主）是案件成員，走 withCaseMemberTx。
-  // 平台只記錄終止，不判斷事由合不合法。不是委託管理案件的變體沒有列，所以不允許（回應與案件不存在相同）。
   // 仲介成交的租約（#855，ADR-0106 決議 8）：經紀業者在自己的委託租賃案件指派經紀人、上傳說明書。只給受託組織的 admin、staff。
   // 案件是不是委託租賃、租約是不是居間自己的案件，由資料庫函式判定。
   'mandate.broker_lease': {
@@ -35,6 +32,9 @@ export const managementMandatorActions = {
     relations: {},
     onBehalfScope: null,
   },
+  // 終止委託管理（MIL-245）：案件在生效中才能終止，終止立刻生效，沒有終止日。
+  // 受託的業者只有管理員能終止（終止是重大動作）。委託人（屋主）是案件成員，走 withCaseMemberTx。
+  // 平台只記錄終止，不判斷事由合不合法。不是委託管理案件的變體沒有列，所以不允許（回應與案件不存在相同）。
   'mandate.terminate': {
     scope: 'case',
     effect: 'write',

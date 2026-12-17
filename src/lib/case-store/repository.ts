@@ -101,6 +101,8 @@ export async function insertCase(
     sourceRequestId?: string | null;
     /** 從哪一筆刊登的詢問擬約（ADR-0108 決議 3）。 */
     sourceInquiryId?: string | null;
+    /** 承辦人：建立案件的人。他是主辦組織的成員時記下，不是時留空。改派的畫面還沒做。 */
+    assigneePartyId?: string | null;
   },
   now: Date,
 ): Promise<void> {
@@ -108,8 +110,10 @@ export async function insertCase(
   await tx.query(
     `INSERT INTO org.cases
        (id, org_id, case_kind, state, state_version, business_type, title, rental_unit_id, property_id,
-        predecessor_case_id, handover_id, term_start, term_end, monthly_rent, created_at, social_housing, source_request_id, source_inquiry_id)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, 0, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+        predecessor_case_id, handover_id, term_start, term_end, monthly_rent, created_at, social_housing, source_request_id, source_inquiry_id, assignee_member_id)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, 0, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+       (SELECT om.id FROM control.org_memberships om JOIN control.users u ON u.id = om.user_id
+         WHERE om.org_id = current_setting('app.org_id', true) AND u.party_id = $17 LIMIT 1))`,
     [
       newCase.id,
       newCase.caseKind,
@@ -127,16 +131,13 @@ export async function insertCase(
       extra.socialHousing ?? false,
       extra.sourceRequestId ?? null,
       extra.sourceInquiryId ?? null,
+      extra.assigneePartyId ?? null,
     ],
   );
   if (lease?.linkedMandateCaseId) await setPrerequisite(tx, newCase.id, 'managed_under', lease.linkedMandateCaseId);
   if (lease?.linkedMasterLeaseCaseId) await setPrerequisite(tx, newCase.id, 'sublet_under', lease.linkedMasterLeaseCaseId);
 }
 
-/**
- * 連到同一個組織的前提案件。已有同一種關係時改連新的那一件（續約）。
- * 仲介成交的前提（brokered_under）可能在別的組織，只由資料庫的 `registry.link_brokering_case` 寫入。
- */
 /**
  * 把這個租賃單位有生效委託租賃案件的經紀業者帶入居間（ADR-0106 決議 8）。建立租賃案件之後、建立合約之前呼叫。
  * 回有沒有帶入。不回是哪一家。
@@ -155,6 +156,10 @@ export async function caseTermAvailable(tx: OrgTx, caseId: string, term: { start
   return rows[0].ok;
 }
 
+/**
+ * 連到同一個組織的前提案件。已有同一種關係時改連新的那一件（續約）。
+ * 仲介成交的前提（brokered_under）可能在別的組織，只由資料庫的 `registry.link_brokering_case` 寫入。
+ */
 export async function setPrerequisite(tx: OrgTx, caseId: string, kind: 'managed_under' | 'sublet_under', prerequisiteCaseId: string): Promise<void> {
   await tx.query(
     `INSERT INTO org.case_links (org_id, case_id, kind, prerequisite_case_id) VALUES (current_setting('app.org_id', true), $1, $2, $3)

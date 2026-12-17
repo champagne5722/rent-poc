@@ -166,21 +166,6 @@ $$;
 REVOKE ALL ON FUNCTION registry.case_prerequisites(text, date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.case_prerequisites(text, date) TO app_rw;
 
--- 這個租賃單位現在有沒有生效的委託租賃案件（不限哪一家經紀業者）。
--- 誰能呼叫：app_rw，呼叫者組織必須持有這個單位（自己的物件列，或有效的申請）。其他情況回 false。
-CREATE FUNCTION registry.unit_is_brokered(p_unit_id text, p_today date) RETURNS boolean
-LANGUAGE sql STABLE
-SECURITY DEFINER
-SET search_path = registry, pg_temp
-AS $$
-  SELECT registry.org_holds_unit(p_unit_id) AND EXISTS (
-    SELECT 1 FROM registry.case_terms t
-     WHERE t.rental_unit_id = p_unit_id AND t.case_kind = 'letting_mandate'
-       AND registry.case_in_force(t.case_kind, t.state, t.term_end, p_today))
-$$;
-REVOKE ALL ON FUNCTION registry.unit_is_brokered(text, date) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION registry.unit_is_brokered(text, date) TO app_rw;
-
 -- 把有生效委託租賃案件的經紀業者帶入居間（ADR-0106 決議 8）：建立租賃案件時呼叫。
 -- 誰能呼叫：app_rw，案件必須是呼叫者組織的租賃草稿。其他情況回 false。
 -- 回什麼：有沒有帶入。不回是哪一家經紀業者。

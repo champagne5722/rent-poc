@@ -115,7 +115,7 @@ async function createFromCaseKind(input: {
       // 只有包租案件讀 request_id，其他種類由伺服端依自己的有效申請選（MIL-239）。包租案件沒帶或格式錯誤時傳 null，
       // createCaseFromProperty 在寫入前擋下，回應與申請不存在相同
       const sourceRequestId = caseKind === 'master_lease' && isUlid(input.request_id) ? input.request_id : null;
-      caseId = await createCaseFromProperty(tx, { orgId: rc.orgId, orgKind: rc.orgKind, lessorPartyId: rc.partyId, property, caseKind, sourceRequestId });
+      caseId = await createCaseFromProperty(tx, { orgId: rc.orgId, orgKind: rc.orgKind, lessorPartyId: rc.partyId, property, caseKind, sourceRequestId, sourceInquiryId: inquiry ? (input.inquiry_id as string) : null });
     } catch (error) {
       // createCaseFromProperty 在寫入任何資料前就丟錯，這裡回應不會留下半套資料
       if (error instanceof CaseCreationBlocked) {

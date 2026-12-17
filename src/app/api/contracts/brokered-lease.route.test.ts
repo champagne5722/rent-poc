@@ -14,7 +14,7 @@ import { POST as postDisclosure } from '../cases/[id]/brokering/[leaseCaseId]/di
 import { POST as advanceDocument } from '../cases/[id]/documents/[documentId]/advance/route';
 import { POST as voidDocument } from '../cases/[id]/documents/[documentId]/void/route';
 import { POST as sendDisclosure } from '../cases/[id]/documents/property-disclosure/send/route';
-import { GET as getContractRoute, PUT as putContract } from './[id]/route';
+import { DELETE as deleteContract, GET as getContractRoute, PUT as putContract } from './[id]/route';
 import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
 import { POST as sendContract } from './[id]/send/route';
 import { POST as advance } from '../mock/advance/route';
@@ -206,6 +206,13 @@ describe('仲介成交的租約', () => {
       { role: 'party_b', email: 'tenant@example.com' },
     ]);
 
+    // 簽署中：不能換承租人，也不能刪掉租約草稿
+    const swap = () => putContract(req('PUT', { fields: { tenantName: '別人', tenantEmail: 'other@example.com' } }), params({ id: lease.contractId }));
+    const locked = await swap();
+    expect({ status: locked.status, code: (await json(locked)).code }).toEqual({ status: 409, code: 'disclosure_locked' });
+    const removed = await deleteContract(req('DELETE'), params({ id: lease.contractId }));
+    expect({ status: removed.status, code: (await json(removed)).code }).toEqual({ status: 409, code: 'document_in_signing' });
+
     // 簽署中不能換檔
     asBrokerage();
     expect((await postDisclosure(uploadRequest(await samplePdf()), target)).status).toBe(409);
@@ -219,6 +226,8 @@ describe('仲介成交的租約', () => {
     expect(done.documents![0].status).toBe('completed');
     // 說明書完成不代表案件生效：契約書還沒簽
     expect(done.case.state).toBe('signing');
+    // 簽完也不能換人：換來的人沒有簽過不動產說明書
+    expect((await json(await swap())).code).toBe('disclosure_locked');
     // 說明書的條件已過，租約接著檢查自己的缺漏
     const next = await sendContract(req('POST'), params({ id: lease.contractId }));
     expect((await json(next)).code).not.toBe('disclosure_required');

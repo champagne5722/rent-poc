@@ -50,7 +50,7 @@ const Choice = ({ name, label, options }: { name: string; label?: string; option
   <Field name={name} label={label}><Select placeholder="請選擇" options={options as { value: string; label: string }[]} /></Field>
 );
 
-/** 短而相關的欄位同一排。 */
+/** 短而相關的欄位同一排。 ui-exempt K15: 起訖日、面積、百分比這類成對的短欄位 */
 function Pair({ children }: { children: ReactNode[] }) {
   return (
     <Row gutter={12}>
@@ -212,6 +212,7 @@ function ContentStep({ form, onDirty, stepError }: FieldsStepProps<Fields> & Ste
           {(rows, { add, remove }) => (
             <Flex vertical gap="small">
               {rows.map((row, index) => (
+                // ui-exempt K15: 一項設備的名稱、數量與移除是同一組
                 <Row key={row.key} gutter={12} align="bottom">
                   <Col flex="auto"><Form.Item name={[row.name, 'name']} label={`第 ${index + 1} 項設備`} rules={[{ required: true, message: '請填設備名稱' }]}><Input /></Form.Item></Col>
                   <Col flex="120px"><Form.Item name={[row.name, 'quantity']} label="數量" rules={[{ required: true, message: '請填數量' }]}><InputNumber min={1} precision={0} className={styles.full} /></Form.Item></Col>
