@@ -52,13 +52,20 @@ export function templatesFor(
   return registry[contractType];
 }
 
-/** 建約時綁定的範本：該類型最新的版本。沒有範本回 null。 */
+/**
+ * 現行版本不是最新版的合約類型。值是現行的版本號，刪掉那一列就改用最新版。
+ * 包租合約 v4 的附件一還沒有填寫畫面，第十條指到的附件二也還不能簽署，#855 第二步接好之前新建的合約用 v3（#862）。
+ */
+export const CURRENT_VERSION_OVERRIDES: Readonly<Partial<Record<ContractType, number>>> = { master_lease: 3 };
+
+/** 建約時綁定的範本：該類型的現行版本，沒有另外指定時是最新的版本。沒有範本回 null。 */
 export function currentTemplate(
   contractType: ContractType,
   registry: TemplateRegistry = TEMPLATES,
 ): ContractTemplate | null {
   const templates = templatesFor(contractType, registry);
-  return templates.length ? templates[templates.length - 1] : null;
+  const current = templates.find((t) => t.version === CURRENT_VERSION_OVERRIDES[contractType]);
+  return current ?? templates.at(-1) ?? null;
 }
 
 export function optionalClausesFor(contractType: ContractType): readonly OptionalClause[] {

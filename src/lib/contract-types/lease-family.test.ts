@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEGACY_TERMS, partyLabels } from '../labels';
 import { contractPdfRenderer } from '../contract-pdf';
-import { SUBLEASE_TEMPLATE, MASTER_LEASE_TEMPLATE } from '../clause-library';
+import { SUBLEASE_TEMPLATE, MASTER_LEASE_TEMPLATE_V3 } from '../clause-library';
 import { evaluateRouting } from '../signature-routing';
 import { SIGNATURE_RULES_VERSION } from '../signature-routing';
 import { defaultStatusAnnex, statusAnnexOf, statusAnnexRequired } from '../status-annex';
@@ -114,11 +114,11 @@ describe('稱謂與文件名', () => {
 
 describe('範本與法務審閱旗標', () => {
   it('兩種新類型各有自己的範本，且是未審閱', () => {
-    expect(currentTemplate('master_lease')).toBe(MASTER_LEASE_TEMPLATE);
+    expect(currentTemplate('master_lease')).toBe(MASTER_LEASE_TEMPLATE_V3);
     expect(currentTemplate('sublease')).toBe(SUBLEASE_TEMPLATE);
-    expect(MASTER_LEASE_TEMPLATE.legalReviewed).toBe(false);
+    expect(MASTER_LEASE_TEMPLATE_V3.legalReviewed).toBe(false);
     expect(SUBLEASE_TEMPLATE.legalReviewed).toBe(false);
-    expect(new Set(['residential-lease', 'management-agreement', MASTER_LEASE_TEMPLATE.id, SUBLEASE_TEMPLATE.id]).size).toBe(4);
+    expect(new Set(['residential-lease', 'management-agreement', MASTER_LEASE_TEMPLATE_V3.id, SUBLEASE_TEMPLATE.id]).size).toBe(4);
   });
 
   it('建立的草稿綁各自的範本，包租與轉租沒有選用條款', () => {
@@ -373,7 +373,7 @@ async function pdfPages(bytes: Uint8Array): Promise<string[]> {
 }
 
 describe('PDF', () => {
-  it('包租合約：標題是住宅包租契約書，條文是住宅包租契約，簽署欄用法定稱謂，附件一在簽署欄之後', async () => {
+  it('包租合約：標題是住宅包租契約書，條文是住宅包租契約，簽署欄用法定稱謂，沒有現況確認附件', async () => {
     const renderer = contractPdfRenderer('master_lease');
     if (!renderer) throw new Error('包租合約應該有 PDF 產出函式');
     const fields = filled<MasterLeaseContractFields>('master_lease');
@@ -383,13 +383,12 @@ describe('PDF', () => {
     expect(text[0].startsWith('住宅包租契約書出租人')).toBe(true);
     // pdfjs 讀回時全形空白會變成半形空白
     expect(all).toContain('第二十三條 當事人及相關人員基本資料');
-    // 範本 v4 起附附件一（#862）。轉租合約的現況確認附件仍然不印，呼叫端傳了也不看
-    expect(text[pages.signaturePage + 1]).toContain('附件一 租賃標的現況確認書');
-    expect(all).not.toContain('現況確認附件');
+    expect(all).not.toContain('現況確認');
     expect(all).not.toContain('房屋租賃契約書');
     expect(all).not.toContain('甲方');
     expect(all).not.toContain('乙方');
-    expect(pages.statusAnnexPage).toBe(pages.pageCount - 1);
+    expect(pages.statusAnnexPage).toBeNull();
+    expect(pages.signaturePage).toBe(pages.pageCount - 1);
     expect(text[pages.signaturePage]).toContain('出租人：位置一號');
     expect(text[pages.signaturePage]).toContain('包租業：位置二號');
     // 「執業主體」含「業主」，先排除豁免詞再掃舊用詞

@@ -53,6 +53,7 @@ export const MASTER_LEASE_TEMPLATE: ContractTemplate = {
   // v2（MIL-204）：PDF 標題改用法定文件名「住宅包租契約」，條文不變。
   // v3（#586）：法定文件名補「書」字，改為「住宅包租契約書」，PDF 標題跟著改，條文不變。v2 以下維持舊名。
   // v4（#862）：租賃標的現況確認書（附件一）放進同一份文件（ADR-0112 決議 5），第一條指到附件一，第十條的同意轉租指到附件二，每頁印未經法務審閱。v3 以下的輸出不變。
+  //   v4 已登記，還不是現行版本：新建的合約用哪一版看 template-registry 的 CURRENT_VERSION_OVERRIDES。
   version: 4,
   provider: '平台提供',
   note: '條款依內政部住宅包租契約應約定及不得約定事項撰寫，尚未經法務審閱，不得用於正式簽約。',
@@ -104,7 +105,7 @@ export const SUBLEASE_CONSENT_TEMPLATE: ContractTemplate = {
 
 /**
  * 前一版的範本（MIL-204）。已建立與已完成的合約綁在這些版本，登錄表保留它們，
- * 才查得到合約綁的版本與審閱旗標。新建的合約一律綁最新版（登錄表的最後一筆）。
+ * 才查得到合約綁的版本與審閱旗標。新建的合約綁現行版本（template-registry 的 `currentTemplate`）。
  */
 // 改名（#586）前的版本維持當時的範本名稱，已建立的合約查得到原名。
 export const DEFAULT_TEMPLATE_V2: ContractTemplate = { ...DEFAULT_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.lease, version: 2 };

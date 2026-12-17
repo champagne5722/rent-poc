@@ -34,7 +34,7 @@ const MASTER: MasterLeaseContractFields = {
   clauses: [],
 };
 
-const CONSENT = subleaseConsentFromMasterLease(MASTER, { masterLeaseSignedOn: '2026-12-20' });
+const CONSENT = subleaseConsentFromMasterLease(MASTER, { masterLeaseContractDate: '2026-12-20' });
 
 /** 兩戶，第二戶是一部轉租。 */
 const CONSENT_TWO_UNITS: SubleaseConsent = {
@@ -65,11 +65,11 @@ describe('條文對得回官方原文', () => {
 });
 
 describe('由包租契約帶入', () => {
-  it('帶入雙方、簽訂日、標的、範圍與租期，綁目前的範本版本', () => {
+  it('帶入雙方、立約日、標的、範圍與租期，綁目前的範本版本', () => {
     expect(CONSENT).toMatchObject({
       lessorName: '林屋主',
       operatorName: '安居包租股份有限公司',
-      masterLeaseSignedOn: '2026-12-20',
+      masterLeaseContractDate: '2026-12-20',
       templateId: SUBLEASE_CONSENT_TEMPLATE.id,
       templateVersion: SUBLEASE_CONSENT_TEMPLATE.version,
       units: [{ address: '臺北市信義區松仁路 1 號 5 樓', scope: 'whole', startDate: '2027-01-01', endDate: '2029-12-31', earlyTermination: true }],
@@ -85,13 +85,19 @@ describe('由包租契約帶入', () => {
   });
 
   it('包租契約約定得提前終止時，事由多列第十三條', () => {
-    const consent = subleaseConsentFromMasterLease({ ...MASTER, terms: { earlyTermination: 'allowed' } }, { masterLeaseSignedOn: null });
+    const consent = subleaseConsentFromMasterLease({ ...MASTER, terms: { earlyTermination: 'allowed' } }, { masterLeaseContractDate: '2026-12-20' });
     expect(consent.terminationReasons).toContain('第十三條');
   });
 
   it('包租契約只租一部時，帶入位置說明', () => {
-    const consent = subleaseConsentFromMasterLease({ ...MASTER, terms: { scope: 'part', scopeNote: '5 樓左側兩間房' } }, { masterLeaseSignedOn: null });
+    const consent = subleaseConsentFromMasterLease({ ...MASTER, terms: { scope: 'part', scopeNote: '5 樓左側兩間房' } }, { masterLeaseContractDate: '2026-12-20' });
     expect(consent.units[0]).toMatchObject({ scope: 'part', partLocation: '5 樓左側兩間房' });
+  });
+});
+
+describe('立約日由呼叫端傳入', () => {
+  it.each(['', '2026-02-30'])('「%s」不是日期時拋出例外，不產出沒有日期的附件二', (masterLeaseContractDate) => {
+    expect(() => subleaseConsentFromMasterLease(MASTER, { masterLeaseContractDate })).toThrow('立約日');
   });
 });
 
@@ -100,7 +106,7 @@ describe('缺欄位', () => {
     expect(subleaseConsentIssues(blankSubleaseConsent())).toEqual([
       '請填出租人姓名',
       '請填包租業名稱',
-      '請填住宅包租契約書的簽訂日',
+      '請填住宅包租契約書的立約日',
       '第 1 戶請填租賃住宅標的',
       '第 1 戶請選轉租範圍',
       '第 1 戶請填租賃起迄期間',

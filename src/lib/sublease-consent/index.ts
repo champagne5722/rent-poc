@@ -26,7 +26,7 @@ function blankUnit(): SubleaseConsentUnit {
 
 /** 什麼都沒填的附件二，印出來就是官方的空白表單。 */
 export function blankSubleaseConsent(): SubleaseConsent {
-  return { ...TEMPLATE_BINDING, lessorName: '', operatorName: '', masterLeaseSignedOn: null, units: [blankUnit()], terminationReasons: '' };
+  return { ...TEMPLATE_BINDING, lessorName: '', operatorName: '', masterLeaseContractDate: null, units: [blankUnit()], terminationReasons: '' };
 }
 
 /** 包租契約約定的終止事由。次承租人看不到包租契約，所以逐款寫出來，不只寫條號。 */
@@ -43,18 +43,20 @@ function terminationReasonsOf(fields: MasterLeaseContractFields): string {
 
 /**
  * 由包租契約帶入附件二。只取這裡列出的欄位，租金、押金與聯絡資料不會帶過來。
- * @param masterLeaseSignedOn 住宅包租契約書的簽訂日。還沒簽訂傳 null，檢核會列出來。
+ * @param masterLeaseContractDate 包租契約書上印的立約日（YYYY-MM-DD）。兩份文件同一個動作送簽（ADR-0112），
+ *   所以傳送簽時已確定的日期，不傳簽署完成日。不是日期時拋出 RangeError。
  */
 export function subleaseConsentFromMasterLease(
   fields: MasterLeaseContractFields,
-  { masterLeaseSignedOn }: { masterLeaseSignedOn: string | null },
+  { masterLeaseContractDate }: { masterLeaseContractDate: string },
 ): SubleaseConsent {
+  if (!isCalendarDate(masterLeaseContractDate)) throw new RangeError('產出附件二需要住宅包租契約書的立約日（YYYY-MM-DD）');
   const terms = resolveLeaseFamilyTerms(fields.terms);
   return {
     ...TEMPLATE_BINDING,
     lessorName: fields.landlordName,
     operatorName: fields.tenantName,
-    masterLeaseSignedOn,
+    masterLeaseContractDate,
     units: [
       {
         address: fields.propertyAddress,
@@ -106,7 +108,7 @@ export function renderSubleaseConsent(consent: SubleaseConsent): SubleaseConsent
     number: '附件二',
     title: SUBLEASE_CONSENT_TEMPLATE.name,
     body: `出租人${fill(consent.lessorName)}將後列住宅出租予包租業${fill(consent.operatorName)}，並於民國${rocDate(
-      consent.masterLeaseSignedOn,
+      consent.masterLeaseContractDate,
     )}簽訂住宅包租契約書在案，茲同意包租業得於租賃期間將住宅轉租，但包租業應於簽訂轉租契約三十日內，將轉租範圍、期間、次承租人之姓名及其通訊地址等相關資料告知本人。本人同意轉租範圍及租賃相關事項如附明細表。`,
     addressee: ['此致', '包租業'],
     scheduleTitle: '出租人同意轉租範圍、租賃期間及終止租約事由明細表（請逐戶填載）',
@@ -122,7 +124,7 @@ export function subleaseConsentIssues(consent: SubleaseConsent): string[] {
   const issues: string[] = [];
   if (consent.lessorName.trim() === '') issues.push('請填出租人姓名');
   if (consent.operatorName.trim() === '') issues.push('請填包租業名稱');
-  if (!isCalendarDate(consent.masterLeaseSignedOn)) issues.push('請填住宅包租契約書的簽訂日');
+  if (!isCalendarDate(consent.masterLeaseContractDate)) issues.push('請填住宅包租契約書的立約日');
   if (consent.units.length === 0) issues.push('請至少填一戶租賃住宅標的');
   consent.units.forEach((unit, index) => {
     const at = `第 ${index + 1} 戶`;

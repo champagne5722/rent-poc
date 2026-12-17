@@ -24,8 +24,8 @@ export interface SubleaseConsentUnit {
 export interface SubleaseConsent extends TemplateBinding {
   lessorName: string;
   operatorName: string;
-  /** 住宅包租契約書的簽訂日（YYYY-MM-DD）。還沒簽訂是 null。 */
-  masterLeaseSignedOn: string | null;
+  /** 包租契約書上印的立約日（YYYY-MM-DD），送簽時已確定，不是簽署完成日。還沒填是 null。 */
+  masterLeaseContractDate: string | null;
   units: readonly SubleaseConsentUnit[];
   /** 附註：提前終止租約之事由。 */
   terminationReasons: string;
