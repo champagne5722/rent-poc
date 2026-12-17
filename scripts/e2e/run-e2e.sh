@@ -71,7 +71,6 @@ OPERATOR_ENV=""
 env -u DOTTEDSIGN_CLIENT_ID -u DOTTEDSIGN_CLIENT_SECRET $OPERATOR_ENV \
   NEXT_DIST_DIR=$DIST DATABASE_URL="postgres://app_rw:x@127.0.0.1:$PG_PORT/postgres" PG_POOL_MAX=1 \
   MAILER_ADAPTER=log NEXT_TELEMETRY_DISABLED=1 \
-  NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=${E2E_NEXT_HEAP_MB:-6144}" \
   npx next dev --webpack -p "$PORT" > "$NEXT_LOG" 2>&1 &
 NEXT_PID=$!
 wait_for "$NEXT_LOG" "Ready in" 180 || exit 1

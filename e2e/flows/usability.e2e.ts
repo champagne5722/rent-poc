@@ -67,9 +67,21 @@ const TARGETS: Target[] = [
 
 type Counts = Record<string, Record<string, number>>;
 
+// next dev 的已用堆積超過上限的 80% 時會自行重啟（next/dist/server/lib/start-server.js），
+// 重啟當下的請求收到空回應或連線重設。這是開發伺服器的行為，不是頁面的錯，所以只對這兩種錯誤重試一次。
+async function gotoSurvivingDevRestart(page: Page, url: string): Promise<void> {
+  try {
+    await page.goto(url);
+  } catch (e) {
+    if (!/ERR_EMPTY_RESPONSE|ERR_CONNECTION_RESET|ERR_CONNECTION_REFUSED/.test(String(e))) throw e;
+    await page.waitForTimeout(3000);
+    await page.goto(url);
+  }
+}
+
 async function measure(page: Page, target: Target, seeded: Seeded): Promise<Record<string, number>> {
   if (target.viewport) await page.setViewportSize(target.viewport);
-  await page.goto(typeof target.path === 'string' ? target.path : target.path(seeded));
+  await gotoSurvivingDevRestart(page, typeof target.path === 'string' ? target.path : target.path(seeded));
   await page.waitForLoadState('networkidle');
   const counts: Record<string, number> = await axeCounts(page);
   if (target.touch) {
