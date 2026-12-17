@@ -272,5 +272,6 @@ docker stop rentpoc-pg-verify
 - 新的 route：在 `inOrgTx` 開頭呼叫 `authorize()`。見 `src/lib/authorize/README.md`。
 - 案件範圍的寫入：用 `withCaseMemberTx`。見 `src/lib/cases/README.md`。
 - 新的 migration：用派工單指定的編號區段。基準結構依領域分檔（`0001` 到 `0130`，ADR-0111），新檔的編號接在後面。基準第一次部署之前得直接修改基準檔，部署之後不改已存在的 migration 檔，只往後加。
-- 改基準檔時要知道改了什麼：`npm run db:catalog -- compare` 列出系統目錄與 ADR-0111 第一步之前的差異，用法與「後來新增的 migration 怎麼處理」在 `scripts/db/catalog.mjs` 的檔頭。
+- 改基準檔時要知道改了什麼：`npm run db:catalog -- compare` 列出系統目錄與 ADR-0111 第一步之前的差異，用法在 `scripts/db/catalog.mjs` 的檔頭。
+- 基準併入 `dev` 之前，`dev` 可能再多出 migration。併入最新的 `dev` 後執行 `npm run db:catalog -- refresh --ref origin/dev`：它列出新增的檔、重產舊快照並比對。把新增的內容寫進領域檔、刪掉原檔，再執行到以碼 0 結束。
 - migration 的 `RAISE NOTICE` 與 `RAISE WARNING`：這個 repo 是公開的，GitHub Actions 的部署紀錄也是公開的。`npm run db:migrate` 把這兩個等級印到標準輸出，格式是 `[檔名] NOTICE: 文字`（MIL-234）。因此 `NOTICE` 只得印筆數與類別。不得印 ID、姓名、建號、地址或任何個資。要查是哪幾筆資料，由有權限的人連進資料庫自己查。
