@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
-// 可用性基準（.claude/skills/usability-baseline）的渲染檢查。框架無關：只看渲染後的 DOM。
+// 可用性基準（usability-baseline skill）的渲染檢查。框架無關：只看渲染後的 DOM。
 // 回傳「規則 → 違規的節點數」，由測試和基準比對。條目編號對應 usability-baseline 的 references/checklist.md。
 
 /** WCAG 2.2 的 A 與 AA。axe 的 target-size 屬於 wcag22aa（U7-1）。 */

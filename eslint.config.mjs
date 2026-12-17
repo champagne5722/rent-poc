@@ -77,7 +77,7 @@ const eslintConfig = defineConfig([
     "src/components/reui/cascader/**",
     "src/components/reui/hooks/**",
   ]),
-  // 可用性基準（第 1 層，.claude/skills/usability-baseline）：jsx-a11y 的 strict 規則，前台與後台的畫面都適用，不分框架。
+  // 可用性基準（第 1 層，共用正本的 usability-baseline skill）：jsx-a11y 的 strict 規則，前台與後台的畫面都適用，不分框架。
   // components 把各框架的元件對應到原生元素，規則才認得 antd、shadcn/ui 與 Next 的 Button、Input、Link。
   // 違反是 0，任何新增都是錯誤。條目對應 usability-baseline 的 references/checklist.md。
   {

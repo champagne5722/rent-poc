@@ -101,7 +101,8 @@ test('流程的說明：模型的分工表與規格實作分開對話，附原�
   assert.equal(wf.split('依據是 #652').length - 1, 2);
   assert.ok(wf.includes('#691'));
   assert.ok(wf.includes('取代 #652 原話中「只有我直接與你對話的用 fable」這一段'));
-  assert.ok(wf.includes('使用者覺得工作複雜時用 Fable 開主控，其餘用 Opus。實作的對話用 Opus 開主控'));
+  assert.ok(wf.includes('使用者覺得工作複雜時用 Fable 開主控，其餘用 Opus。實作的對話用 Sonnet 開主控，票複雜時派工指定 Opus'));
+  assert.ok(wf.includes('取代上面「實作的主控我會用 opus 開」這一句'));
   for (const quote of [
     'A 看起來比較合適，也就是說我的主控可能會用 fable / opus 來開啟。當我覺得比較複雜時，就用 Fable ，相反就用 opus',
     '實作的主控我會用 opus 開',

@@ -125,7 +125,7 @@ PR 上已有一則有效的審查時，失敗不會蓋掉它。腳本保留原�
 
 接著依序是：
 
-1. Standards 面：違反 `AGENTS.md`、`docs/agents/implementing.md`、`docs/agents/frontend-guidance.md`、`GLOSSARY.md` 的 `_Avoid_` 欄，以及程式碼壞味道的問題。前端指引的項目標題以「前端指引：」開頭。
+1. Standards 面：違反 `AGENTS.md`、`docs/agents/implementing.md`、`docs/agents/frontend-guidance.md`、`docs/agents/ui.md`、`GLOSSARY.md` 的 `_Avoid_` 欄，以及程式碼壞味道的問題。前端指引的項目標題以「前端指引：」開頭。
 2. Spec 面：逐條驗收條件的對照表，加上超出範圍的行為。
 3. 建議：`blocking` 為假的項目。沒有這類項目時不出現。
 4. 安全面的檢查點：只在 diff 動到 migration 或 route 時出現。

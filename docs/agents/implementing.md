@@ -70,7 +70,7 @@ scripts/heavy.sh smoke scripts/smoke/run-smoke.sh <port> <冒煙腳本.mjs> | te
 > - 既有的 `e2e/` 檔留著，壞了也不修。
 > - 畫面的驗證改成元件與頁面的單元測試、型別檢查與 lint。
 > - 下面各節是暫停前的做法，保留作為恢復時的參考。其中「必須」的要求在暫停期間不適用。
-> - 例外：可用性的渲染檢查 `e2e/flows/usability.e2e.ts`（#792）照常執行並維護。它只開頁面量測（axe、觸控目標、焦點），不驗證操作流程，所以 UI 改版不會讓它失效；CI 的 `usability` 工作會跑它。新增或改版頁面時，照 `.claude/skills/usability-baseline` 的流程更新它的頁面清單與基準。
+> - 例外：可用性的渲染檢查 `e2e/flows/usability.e2e.ts`（#792）照常執行並維護。它只開頁面量測（axe、觸控目標、焦點），不驗證操作流程，所以 UI 改版不會讓它失效；CI 的 `usability` 工作會跑它。新增或改版頁面時，照 `usability-baseline` skill 的流程更新它的頁面清單與基準。
 
 E2E 是 UI 重構的安全網（MIL-167、ADR-0090）。它驗證使用者看得到的行為。E2E 不在 CI 的 `check` 工作裡，也不在 `npm run verify` 裡。
 
