@@ -30,7 +30,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/reui/ui/toggle-group'
 import ReuiRoot from '@/components/reui/ReuiRoot';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { anchorSummary } from '@/lib/properties/anchor-display';
-import { representativeUnit, type ListedPropertyStage } from '@/lib/properties/group-list';
+import { archivedUnitCount, representativeUnit, type ListedPropertyStage } from '@/lib/properties/group-list';
 import {
   applyListView,
   DEFAULT_LIST_DISPLAY,
@@ -60,14 +60,14 @@ import type { EquipmentVocabularyItem, PropertyGroup, PropertyGroupUnit } from '
 import PropertyPeek from './PropertyPeek';
 import StageIcon from './StageIcon';
 
-// 物件列表新版（#778）：後台從 antd 換成 shadcn/ui 加 ReUI 的試做頁，操作方式比照 Linear 的議題列表。
+// 物件列表（#778 試做，#832 起是唯一的版本）：shadcn/ui 加 ReUI，操作方式比照 Linear 的議題列表。
 // - 頁首：標題、快速檢視（全部／已成立／所有權登記已變更）、篩選、顯示面板，建立動作「登錄物件」在右側（backoffice-ui 規則 6）。
 // - 篩選是標籤：每一條條件是一個標籤，能改條件、改值、移除。條件為空時不佔版面。
 // - 顯示面板：分組、排序、是否列出租賃單位與已封存、顯示哪些欄位。設定存在瀏覽器，下次打開照舊。
 // - 點一列開右側的詳情面板，列表保持可見，點別列直接換內容。完整頁仍在 /properties/[id]。
 // 元件一律取自 ReUI（src/components/reui），這裡只排版，不自己寫元件。資料由 server component 載入後傳進來。
 
-export interface PropertyListNextProps {
+export interface PropertyListProps {
   groups: PropertyGroup[];
   registrationCount: number;
   vocabulary: EquipmentVocabularyItem[];
@@ -97,7 +97,7 @@ function Pill({ children }: { children: React.ReactNode }) {
   return <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{children}</span>;
 }
 
-export default function PropertyListNext({ groups, registrationCount, vocabulary, canRegister }: PropertyListNextProps) {
+export default function PropertyList({ groups, registrationCount, vocabulary, canRegister }: PropertyListProps) {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const refresh = () => startRefresh(() => router.refresh());
@@ -131,7 +131,7 @@ export default function PropertyListNext({ groups, registrationCount, vocabulary
   const rows = useMemo(() => applyListView(groups, view, rules, display), [groups, view, rules, display]);
   const sections = useMemo(() => sectionsOf(rows, display), [rows, display]);
   const counts = useMemo(() => viewCounts(groups, display.showArchived), [groups, display.showArchived]);
-  const archivedCount = useMemo(() => groups.reduce((n, g) => n + g.units.filter((u) => u.archived_at).length, 0), [groups]);
+  const archivedCount = useMemo(() => archivedUnitCount(groups), [groups]);
   const hidden = counts[view] - rows.length;
   const selectedGroup = groups.find((g) => g.id === selected) ?? null;
   const has = (p: ListProp) => display.props.includes(p);
@@ -174,9 +174,6 @@ export default function PropertyListNext({ groups, registrationCount, vocabulary
           登錄申請<span className="ml-1 tabular-nums">{registrationCount}</span>
         </Link>
         <div className="ml-auto flex items-center gap-2">
-          <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
-            <Link href="/properties">回到舊版</Link>
-          </Button>
           {canRegister && (
             <Button asChild size="sm">
               <Link href={REGISTER_PROPERTY_HREF}>

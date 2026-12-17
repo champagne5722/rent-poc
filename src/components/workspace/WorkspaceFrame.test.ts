@@ -85,4 +85,33 @@ describe('WorkspaceFrame', () => {
   it('工作區可程式聚焦，名稱是頁面標題', () => {
     expect(render()).toMatch(/<div[^>]*tabindex="-1"[^>]*aria-label="新增合約"/);
   });
+
+  // 窄螢幕（390 寬）頁首一列放不下返回連結、標題、標籤與動作：返回連結自己一列不換行，標題最多兩行，標籤與動作在下一列（#832）
+  describe('窄螢幕的頁首', () => {
+    const header = (props: Partial<Omit<WorkspaceFrameProps, 'children'>> = {}) => {
+      const html = render({ back: createElement('a', { href: '/owner' }, '返回資產總覽'), tag: createElement('span', null, '草稿'), ...props });
+      return html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+    };
+
+    it('頁首可以換行，高度隨內容增加，桌機仍至少 56px', () => {
+      const h = header();
+      expect(h).toMatch(/<header[^>]*class="[^"]*\bflex-wrap\b/);
+      expect(h).toMatch(/<header[^>]*class="[^"]*\bmin-h-14\b/);
+      expect(h).not.toMatch(/<header[^>]*class="[^"]*(?<![-\w])h-14\b/);
+    });
+
+    it('返回連結窄螢幕自己一列且不換行', () => {
+      const h = header();
+      const wrapper = h.match(/<div[^>]*class="([^"]*)"[^>]*><a href="\/owner">返回資產總覽/)?.[1] ?? '';
+      expect(wrapper).toContain('max-md:basis-full');
+      expect(wrapper).toContain('whitespace-nowrap');
+    });
+
+    it('標題窄螢幕獨佔一列、最多兩行；桌機維持一行', () => {
+      const h = header();
+      expect(h).toMatch(/<h1[^>]*class="[^"]*\bline-clamp-2\b/);
+      expect(h).toMatch(/<h1[^>]*class="[^"]*md:line-clamp-1/);
+      expect(h).toMatch(/<h1[^>]*class="[^"]*max-md:basis-full/);
+    });
+  });
 });

@@ -263,15 +263,12 @@ describe('合約詳情頁：紙本簽署區塊', () => {
   });
 });
 
-// 工作區加資訊區的版型（#786，?ui=next）。E2E 暫停期間（docs/agents/implementing.md）改在這裡檢查標記
+// 工作區加資訊區的版型（#786，#832 起是唯一的版型）。E2E 暫停期間（docs/agents/implementing.md）改在這裡檢查標記
 describe('合約詳情頁：工作區加資訊區（#786）', () => {
-  const renderNext = (status: ContractStatus) => ({
-    classic: renderToStaticMarkup(createElement(ContractDetail, nextData(status))),
-    next: renderToStaticMarkup(createElement(ContractDetail, { ...nextData(status), layout: 'next' })),
-  });
+  const renderNext = (status: ContractStatus) => renderToStaticMarkup(createElement(ContractDetail, nextData(status)));
 
   it('資訊區有摘要，第一列是狀態；簽署的區段直接放在工作區，頁籤只剩合約內容與文件與歷程', () => {
-    const { next } = renderNext('draft');
+    const next = renderNext('draft');
     const aside = next.slice(next.indexOf('aria-label="進度與摘要"'));
     expect(aside).toContain('>摘要<');
     expect(aside.indexOf('>狀態<')).toBeGreaterThan(aside.indexOf('>摘要<'));
@@ -281,11 +278,16 @@ describe('合約詳情頁：工作區加資訊區（#786）', () => {
   });
 
   it('已送簽的合約：資訊區有簽署進度，工作區不再放簽署進度卡片', () => {
-    const { classic, next } = renderNext('awaiting_tenant');
-    expect(classic).toMatch(/ant-card-head-title[^>]*>簽署進度</);
+    const next = renderNext('awaiting_tenant');
     const aside = next.slice(next.indexOf('aria-label="進度與摘要"'));
     expect(aside).toContain('>簽署進度<');
     expect(next).not.toMatch(/ant-card-head-title[^>]*>簽署進度</);
+  });
+
+  it('頁首有返回合約的連結，沒有舊版詳情頁的頁首', () => {
+    const next = renderNext('awaiting_tenant');
+    expect(next).toMatch(/<a[^>]*href="\/contracts"[^>]*>返回合約/);
+    expect(next).not.toContain('ant-page-header');
   });
 });
 
