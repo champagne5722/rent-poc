@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { seedInquiry, seedPublishedListing, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
 import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
+import { clickUntil } from '../helpers/ui';
 import { waitForButtonOrReload } from '../helpers/wait-for-button';
 
 // 可用性基準的渲染檢查（usability-baseline skill，第 1 層，前台與後台共用）。
@@ -28,6 +29,8 @@ interface Target {
   frame?: boolean;
   /** 等這個名稱的按鈕出現才量。給頁面載入後才出現的內容用，例如地圖的租金標籤 */
   waitForButton?: string;
+  /** 載入後點列表的這一列，量右側摘要開著的樣子。值是列的文字 */
+  openRow?: RegExp;
 }
 
 /** 測試開頭建立的資料：一個通過核對的物件、一份草稿合約與它所屬的案件、一筆還沒約看屋的詢問 */
@@ -52,6 +55,8 @@ const FRONT = { touch: true, viewport: { width: 390, height: 844 }, anonymous: t
 const TARGETS: Target[] = [
   { name: '登入', path: '/login', anonymous: true },
   { name: '工作台', path: '/', ...BACKOFFICE },
+  { name: '我的待辦', path: '/?ui=next', ...BACKOFFICE },
+  { name: '我的待辦的摘要', path: '/?ui=next', ...BACKOFFICE, openRow: /交付代收的租金給委託人/ },
   { name: '物件', path: '/properties', ...BACKOFFICE },
   { name: '物件詳情', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
@@ -110,6 +115,15 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
   };
   await load();
   if (target.waitForButton) await waitForButtonOrReload(page, { pageName: target.name, button: target.waitForButton, reload: load });
+  if (target.openRow) {
+    const row = page.getByRole('button', { name: target.openRow });
+    const panel = page.getByRole('dialog');
+    await clickUntil(row, panel);
+    // 摘要淡入時文字半透明，對比會量到中途的值。等動畫結束才量
+    await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    // 清單保持可見：摘要開著時，點的那一列還在畫面上
+    await expect(row).toBeVisible();
+  }
   const counts: Record<string, number> = await axeCounts(page);
   if (target.touch) {
     const small = await smallTouchTargetCount(page);

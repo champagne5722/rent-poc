@@ -10,12 +10,13 @@ import { listFiles, isUiStructureExempt, readRepoFile, stripComments } from './s
 /**
  * 共用版型：頁首（PageHeader）加列表、詳情、設定、精靈的外框。表單頁以 PageHeader 開頭。
  * 新框架（shadcn/ui 加 ReUI）的頁面用 WorkspaceFrame（工作區加屬性欄）或 ReuiRoot（自己的列表外框，例如物件列表）當最外層（#832）。
+ * 列表用共用的列表工作區 ListWorkspace（#849、#871）。
  */
-const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'PageHeader', 'WorkspaceFrame', 'ReuiRoot'] as const;
+const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'PageHeader', 'WorkspaceFrame', 'ReuiRoot', 'ListWorkspace'] as const;
 
 /** 後台 page.tsx 與它的主元件。沒有權限與找不到的分支用 NoAccess 等元件，不在這裡檢查。 */
 const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[]]> = [
-  ['src/app/(workbench)/page.tsx', ['src/components/Workbench.tsx']],
+  ['src/app/(workbench)/page.tsx', ['src/components/Workbench.tsx', 'src/components/my-todo/MyTodo.tsx']],
   ['src/app/cases/(list)/page.tsx', ['src/components/CaseList.tsx']],
   ['src/app/cases/[id]/(detail)/page.tsx', ['src/components/CaseDetail.tsx']],
   ['src/app/contracts/(list)/page.tsx', ['src/components/ContractList.tsx']],

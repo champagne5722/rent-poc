@@ -120,7 +120,7 @@ export const DEADLINE_RULES: readonly DeadlineRule[] = [
     defaultOnList: true,
     deadline: period(30, 'day', 'max'),
     legalBasis: ['委託管理定型化契約公告第 9 點第 1 項第 7 款'],
-    note: '約定的 N 日內，N 不得超過 30',
+    note: '交付的期限照契約約定，最長 30 日',
   }),
   statutory({
     key: 'sublease-notify-lessor',
@@ -245,7 +245,8 @@ export const DEADLINE_RULES: readonly DeadlineRule[] = [
     startPoint: '約定付款日加寬限天數',
     defaultOnList: true,
     defaultDays: 3,
-    rationale: '法律沒有寬限；寬限天數由組織設定（GLOSSARY「寬限天數」）',
+    // 詞義見 GLOSSARY「寬限天數」
+    rationale: '法律沒有寬限；寬限天數由組織設定',
   }),
   orgDefault({
     key: 'lease-expiring',
