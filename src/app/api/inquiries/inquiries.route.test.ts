@@ -54,7 +54,7 @@ let lastPropertyId = '';
 async function publishedListing(): Promise<string> {
   const propertyId = await createVerifiedProperty(kit);
   lastPropertyId = propertyId;
-  const res = await createForProperty(post({ title: '大安區套房', rent: 18000, deposit: 36000 }), ctx(propertyId));
+  const res = await createForProperty(post({ title: '大安區套房', rent: 18000, deposit: 36000, marked_lat: 25.0337, marked_lng: 121.5434 }), ctx(propertyId));
   const id = (await json(res)).data.id;
   await publish(post(), ctx(id));
   return id;

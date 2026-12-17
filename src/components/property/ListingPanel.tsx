@@ -3,7 +3,8 @@
 // 物件詳情的「刊登」區（#763，ADR-0101）：沒有刊登時建立；有刊登時顯示狀態、內容與下架原因，並能修改、發布、下架。
 // 被 API 擋下的原因（Phase 1 只開放屋主、物件未核對、地址讀不到、禁用字串）原文顯示 API 回的訊息，畫面不預判。
 // 按鈕都是 default：物件詳情頁頁首已有一顆 primary（新增分租單位），每個畫面至多一顆（backoffice-ui）。
-// 建立與修改的欄位有 8 個，放抽屜（K30：6 到 12 個欄位用抽屜）。
+// 沒有標位置就不能發布，由 API 擋下；卡片先寫出提醒（#823）。
+// 建立與修改的欄位有 9 個，放抽屜（K30：6 到 12 個欄位用抽屜）。
 
 import { useState } from 'react';
 import { App as AntApp, Button, Card, Descriptions, Drawer, Flex, Form, Input, InputNumber, Popconfirm, Typography } from 'antd';
@@ -12,12 +13,14 @@ import CardNote from '@/components/page/CardNote';
 import EmptyState from '@/components/page/EmptyState';
 import StatusTag from '@/components/StatusTag';
 import type { ApiCallResult } from '@/lib/api-call';
-import { BANNED_PHRASES } from '@/lib/listings/input';
+import { BANNED_PHRASES, type MarkedLocation } from '@/lib/listings/input';
 import {
   createListingRequest,
   LISTING_TEXT,
   listingActions,
   listingFormInitial,
+  locationReminder,
+  markedLocationOf,
   publishListingRequest,
   unlistListingRequest,
   unlistReasonText,
@@ -26,9 +29,19 @@ import {
 } from '@/lib/listings/display';
 import type { Listing } from '@/lib/listings/repository';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
+import LocationPicker from './LocationPicker';
+
+/** 標位置時，地圖從哪裡開始看。 */
+export interface ListingPlace {
+  /** 物件所在的縣市加鄉鎮市區 */
+  area: string | null;
+  /** 物件資料的座標，只當建議 */
+  suggestion: MarkedLocation | null;
+}
 
 interface ListingPanelProps {
   propertyId: string;
+  place: ListingPlace;
   listing: Listing | null;
   /** 能不能建立、修改、發布與下架。物件已封存或所有權已變更（唯讀）時由呼叫端傳 false。 */
   canManage: boolean;
@@ -58,6 +71,7 @@ export function ListingSummary({ listing }: { listing: Listing }) {
           { key: 'from', label: '可入住日', children: dash(listing.available_from) },
           { key: 'age', label: '屋齡', children: listing.building_age === null ? '—' : `${listing.building_age} 年` },
           { key: 'use', label: '法定用途', children: dash(listing.legal_use) },
+          { key: 'location', label: '位置', children: markedLocationOf(listing) ? LISTING_TEXT.location.summaryMarked : LISTING_TEXT.location.summaryMissing },
           { key: 'description', label: '說明', children: dash(listing.description) },
           { key: 'lister', label: '刊登者標示', children: listing.lister_label },
           ...(listing.published_at ? [{ key: 'published', label: '發布時間', children: formatTaipeiDateTime(listing.published_at) }] : []),
@@ -68,7 +82,7 @@ export function ListingSummary({ listing }: { listing: Listing }) {
   );
 }
 
-export function ListingForm({ form, initial }: { form: ReturnType<typeof Form.useForm<ListingFormValues>>[0]; initial: ListingFormValues }) {
+export function ListingForm({ form, initial, place }: { form: ReturnType<typeof Form.useForm<ListingFormValues>>[0]; initial: ListingFormValues; place: ListingPlace }) {
   return (
     <Form<ListingFormValues> form={form} layout="vertical" initialValues={initial}>
       <Form.Item name="title" label="標題" rules={[{ required: true, whitespace: true, message: '請輸入標題' }, { max: 60, message: '標題 60 字以內' }]}>
@@ -92,6 +106,9 @@ export function ListingForm({ form, initial }: { form: ReturnType<typeof Form.us
       <Form.Item name="legal_use" label="法定用途" rules={[{ max: 40, message: '法定用途 40 字以內' }]}>
         <Input maxLength={40} />
       </Form.Item>
+      <Form.Item name="location" label={LISTING_TEXT.location.label} extra={LISTING_TEXT.location.extra}>
+        <LocationPicker area={place.area} suggestion={place.suggestion} />
+      </Form.Item>
       <Form.Item
         name="description"
         label="說明"
@@ -104,7 +121,7 @@ export function ListingForm({ form, initial }: { form: ReturnType<typeof Form.us
   );
 }
 
-export default function ListingPanel({ propertyId, listing, canManage: canManageRaw, blockedReason = null }: ListingPanelProps) {
+export default function ListingPanel({ propertyId, place, listing, canManage: canManageRaw, blockedReason = null }: ListingPanelProps) {
   const canManage = canManageRaw && blockedReason === null;
   const { message } = AntApp.useApp();
   const router = useRouter();
@@ -144,6 +161,7 @@ export default function ListingPanel({ propertyId, listing, canManage: canManage
   };
 
   const actions = listing ? listingActions(listing.status) : null;
+  const reminder = listing ? locationReminder(listing) : null;
   const extra =
     canManage && listing && actions ? (
       <Flex align="center" gap="small">
@@ -173,7 +191,7 @@ export default function ListingPanel({ propertyId, listing, canManage: canManage
         {listing ? (
           <Flex vertical gap="middle">
             <ListingSummary listing={listing} />
-            {blockedReason && <CardNote>{blockedReason}</CardNote>}
+            {blockedReason ? <CardNote>{blockedReason}</CardNote> : reminder && <CardNote>{reminder}</CardNote>}
           </Flex>
         ) : (
           <EmptyState
@@ -197,7 +215,7 @@ export default function ListingPanel({ propertyId, listing, canManage: canManage
           </Flex>
         }
       >
-        <ListingForm form={form} initial={listingFormInitial(listing)} />
+        <ListingForm form={form} initial={listingFormInitial(listing)} place={place} />
       </Drawer>
     </>
   );

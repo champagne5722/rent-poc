@@ -2,6 +2,7 @@
 // 被擋下的原因（Phase 1 只開放屋主、物件未核對、地址讀不到、禁用字串）由 API 回傳，畫面顯示 API 的訊息。
 import { callApi, type ApiCallResult } from '../api-call';
 import type { OrgKind } from '../request-context';
+import type { MarkedLocation } from './input';
 import type { Listing, UnlistReason } from './repository';
 
 export const LISTING_TEXT = {
@@ -20,6 +21,25 @@ export const LISTING_TEXT = {
   published: '已發布',
   unlisted: '已下架',
   saved: '已儲存',
+  location: {
+    label: '位置',
+    extra: '前台只顯示大概位置，不顯示門牌。',
+    hint: '還沒有標位置。在地圖上點一下租屋的位置。',
+    marked: '已標位置。再點一次地圖能改位置。',
+    suggested: '虛線圓圈是物件資料的座標，只是建議。確認後按「使用這個位置」，或在地圖上另外點選。',
+    useSuggestion: '使用這個位置',
+    useCenter: '標在地圖中心',
+    zoomIn: '放大地圖',
+    zoomOut: '縮小地圖',
+    loading: '地圖載入中',
+    failed: '地圖暫時無法顯示，這次不能標位置。其他欄位照常能儲存。',
+    missing: '還沒有標位置。',
+    retry: '重新載入地圖',
+    summaryMarked: '已標位置',
+    summaryMissing: '還沒有標位置',
+    notOnMap: '這筆刊登還沒有標位置，不會出現在地圖上。',
+    needBeforePublish: '這筆刊登還沒有標位置，標好位置後才能發布。',
+  },
 } as const;
 
 export const UNLIST_REASON_LABEL: Record<UnlistReason, string> = {
@@ -48,6 +68,7 @@ export interface ListingFormValues {
   available_from?: string | null;
   building_age?: number | null;
   legal_use?: string | null;
+  location?: MarkedLocation | null;
 }
 
 /** 表單值轉成 API 的請求本文。空字串與未填的數字送 null 或 0，檢查交給伺服端。 */
@@ -61,7 +82,20 @@ export function listingBody(values: ListingFormValues): Record<string, unknown> 
     available_from: values.available_from ? values.available_from : null,
     building_age: values.building_age ?? null,
     legal_use: values.legal_use ? values.legal_use : null,
+    marked_lat: values.location?.lat ?? null,
+    marked_lng: values.location?.lng ?? null,
   };
+}
+
+/** 刊登標好的位置。沒有標時是 null。 */
+export function markedLocationOf(listing: Pick<Listing, 'marked_lat' | 'marked_lng'>): MarkedLocation | null {
+  return listing.marked_lat === null || listing.marked_lng === null ? null : { lat: listing.marked_lat, lng: listing.marked_lng };
+}
+
+/** 沒有標位置時的提醒：刊登中寫不會出現在地圖上，其他狀態寫標好才能發布。標好了就不提醒。 */
+export function locationReminder(listing: Pick<Listing, 'status' | 'marked_lat' | 'marked_lng'>): string | null {
+  if (markedLocationOf(listing)) return null;
+  return listing.status === 'published' ? LISTING_TEXT.location.notOnMap : LISTING_TEXT.location.needBeforePublish;
 }
 
 /** 修改表單的初始值。 */
@@ -76,6 +110,7 @@ export function listingFormInitial(listing: Listing | null): ListingFormValues {
     available_from: listing.available_from,
     building_age: listing.building_age,
     legal_use: listing.legal_use,
+    location: markedLocationOf(listing),
   };
 }
 
