@@ -14,6 +14,7 @@ interface Props {
 
 // 租屋照片（#866）。伺服器已存好兩種尺寸的 WebP，所以不經 next/image 的最佳化服務。
 // 寬高只給瀏覽器預留比例，實際大小由 className 決定，載入時版面不跳動。
+// 其他照片標成低優先：手機網路慢時，不和首屏最大的那一張搶頻寬（#866 量過，不標時 LCP 超過 2.5 秒）。
 export function ListingPhoto({ photoId, alt, sizes, priority = false, className }: Props) {
   const { card, full } = LISTING_PHOTO_EDGES;
   return (
@@ -26,9 +27,9 @@ export function ListingPhoto({ photoId, alt, sizes, priority = false, className 
       width={card}
       height={(card * 3) / 4}
       loading={priority ? 'eager' : 'lazy'}
-      fetchPriority={priority ? 'high' : undefined}
+      fetchPriority={priority ? 'high' : 'low'}
       decoding="async"
-      className={cn('block w-full bg-section object-cover', className)}
+      className={cn('block h-auto w-full bg-section object-cover', className)}
     />
   );
 }

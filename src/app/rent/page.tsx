@@ -53,9 +53,9 @@ export default async function RentHomePage() {
               </Link>
             </div>
             <ul className="-mx-5 mt-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-2 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
-              {latest.map((l) => (
+              {latest.map((l, i) => (
                 <li key={l.id} className="w-[78%] shrink-0 snap-start sm:w-[44%] lg:w-auto">
-                  <ListingCard listing={l} />
+                  <ListingCard listing={l} priority={i === 0} />
                 </li>
               ))}
             </ul>

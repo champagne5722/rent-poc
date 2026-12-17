@@ -67,7 +67,8 @@ export function PhotoGallery({ title, photoIds }: { title: string; photoIds: rea
                 photoId={id}
                 alt=""
                 priority={i === 0}
-                sizes={`(min-width: 1024px) ${i === 0 ? layout.firstSize : layout.restSize}, 100vw`}
+                // 手機寫一半寬度，瀏覽器才會挑 800 像素的那一張：夠清楚，而且快很多。放大時才載入 1600 像素的
+                sizes={`(min-width: 1024px) ${i === 0 ? layout.firstSize : layout.restSize}, 50vw`}
                 className="h-full"
               />
             </button>
