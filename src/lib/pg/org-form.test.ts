@@ -9,7 +9,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// GitHub #466：組織型態與管理方能力函式（migration 0203）。
+// GitHub #466：組織型態與管理方能力函式（migration 0120_titleholders_and_org_form）。
 // 一律以 app_rw 從外部觀察；建資料或看 control.orgs 的值時才用 asRole 換成 app_owner。
 
 let testDb: TestDb;

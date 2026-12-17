@@ -264,6 +264,16 @@ describe('PostgreSQL 骨架', () => {
         await db.close();
       }
     });
+
+    it('管理者執行一次之後，以 app_owner 連線再執行沒有待執行的檔（CI 部署的身分）', async () => {
+      const db = await testDb.raw();
+      try {
+        await db.exec('SET SESSION AUTHORIZATION app_owner');
+        expect(await migrate(db, { dir: MIGRATIONS_DIR, runAs: 'app_owner' })).toEqual([]);
+      } finally {
+        await db.close();
+      }
+    });
   });
 });
 

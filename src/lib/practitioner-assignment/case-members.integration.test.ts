@@ -17,7 +17,7 @@ import type { SigningDb } from '../signing-module/db';
 import { createMockProvider } from '../signing-module/mock-adapter';
 import { createSigningModule } from '../signing-module/module';
 import type { ContractFields, ContractRoutingConditions, SignatureField } from '../types';
-import { copyAssignments, getAssignments, replaceAssignments, type CaseSeatMember } from './repository';
+import { getAssignments, replaceAssignments, type CaseSeatMember } from './repository';
 import { loadSendInputs, prepareContractSend } from './send';
 import type { PractitionerAssignmentInput } from './seats';
 import { resolveAssignmentFacts } from './service';
@@ -121,7 +121,7 @@ async function newCasedContract(options: { brokerMediated: boolean; fields: Sign
   const caseId = newUlid();
   const id = await inA(async (tx) => {
     await tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title) VALUES ($1, current_setting('app.org_id', true), 'lease', 'draft', NULL, 'sublease', '測試案件')`,
+      `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, current_setting('app.org_id', true), 'draft', NULL, 'sublease', '測試案件')`,
       [caseId],
     );
     return createContract(tx, {
@@ -206,10 +206,8 @@ describe('案件下的合約：三位簽署人（乙方、專任管理人員、�
     ]);
   });
 
-  it('指派不在合約的指派表，送簽前提查案件成員', async () => {
+  it('送簽前提查案件成員', async () => {
     const { id } = await send({ brokerMediated: false, assignments: [managerAssignment], fields: [FIELD_B, FIELD_P, FIELD_A] });
-    const legacy = await inA((tx) => tx.query('SELECT 1 FROM org.contract_practitioner_assignments WHERE contract_id = $1', [id]));
-    expect(legacy.rows).toHaveLength(0);
     expect(await inA((tx) => getAssignments(tx, id))).toEqual([expect.objectContaining({ slot: MANAGER_SLOT, practitionerId: 'pr-chen', partySignerId: 'ps-wang' })]);
   });
 
@@ -326,33 +324,8 @@ describe('案件成員的寫入與讀取', () => {
     const second = await inA((tx) =>
       createContract(tx, { property_id: null, fields: {} as ContractFields, case_id: caseId }),
     );
-    await inA((tx) => copyAssignments(tx, id, second));
     expect((await inA((tx) => getAssignments(tx, second))).map((a) => a.slot)).toEqual([MANAGER_SLOT]);
     expect(await seatRows(caseId)).toHaveLength(1);
-  });
-
-  it('沒有案件的合約仍用舊表，行為不變', async () => {
-    const id = await inA((tx) => createContract(tx, { property_id: null, fields: {} as ContractFields }));
-    await inA((tx) => replaceAssignments(tx, id, [managerAssignment]));
-    expect(await inA((tx) => getAssignments(tx, id))).toEqual([expect.objectContaining({ slot: MANAGER_SLOT, practitionerId: 'pr-chen' })]);
-    const legacy = await inA((tx) => tx.query('SELECT 1 FROM org.contract_practitioner_assignments WHERE contract_id = $1', [id]));
-    expect(legacy.rows).toHaveLength(1);
-  });
-
-  it('搬資料搬不動的舊列留在舊表：案件裡沒有那個席位時仍讀得到', async () => {
-    const { id } = await newCasedContract({ brokerMediated: false, fields: [] });
-    await inA((tx) =>
-      tx.query(
-        `INSERT INTO org.contract_practitioner_assignments (id, org_id, contract_id, slot, entity_id, practitioner_id)
-         VALUES ($1, current_setting('app.org_id', true), $2, $3, 'org-pe-other', 'pr-x')`,
-        [newUlid(), id, MANAGER_SLOT],
-      ),
-    );
-    expect(await inA((tx) => getAssignments(tx, id))).toEqual([expect.objectContaining({ slot: MANAGER_SLOT, entityId: 'org-pe-other' })]);
-    // 這一次整批取代把舊表的列一併換掉
-    await assignOnCase(id, [managerAssignment]);
-    const legacy = await inA((tx) => tx.query('SELECT 1 FROM org.contract_practitioner_assignments WHERE contract_id = $1', [id]));
-    expect(legacy.rows).toHaveLength(0);
   });
 });
 

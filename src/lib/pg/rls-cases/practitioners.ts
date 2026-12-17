@@ -12,7 +12,7 @@ const registryTables: Record<string, RegistryTableCase> = {
 const WRITES_IDS_ONLY = '回傳值只有物件 ID、審核項目 ID 或結果代碼';
 
 /**
- * 專任判定在這兩個寫入函式內（0072，MIL-186）。別家的任職事實只在函式內部讀取，不回給呼叫者。
+ * 專任判定在這兩個寫入函式內（MIL-186）。別家的任職事實只在函式內部讀取，不回給呼叫者。
  * 殘餘風險（待法務確認）：outcome 為 blocked 代表此證書鍵在別家有已驗證在職，與登錄時的阻擋訊息揭露的資訊相同（ADR-0017 決議 7）。
  */
 const EXCLUSIVITY_WRITES_RESULT_ONLY =

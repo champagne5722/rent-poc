@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import seedJson from '../registry/section-code/seed.json';
@@ -14,7 +13,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-237 資料段：核對時記錄謄本的登記日期、原因發生日期與登記原因（migration 0097）。
+// MIL-237 資料段：核對時記錄謄本的登記日期、原因發生日期與登記原因（migration 0072_ownership_rosters）。
 // 一律以 app_rw 從外部觀察；看 registry 的列或直接寫資料時才用 asRole 換成 app_owner。
 // 資料庫與 TypeScript 的逐案對照在 ownership-roster.test.ts（ROSTER_CASES）與本檔最前面的兩個案例表。
 
@@ -241,13 +240,6 @@ describe('函式簽名與授權', () => {
     expect(rows.find((r) => r.proname === 'get_ownership_roster')!.rw).toBe(true);
     expect(rows.find((r) => r.proname === 'ownership_roster_for_item')!.rw).toBe(true);
     expect(rows.find((r) => r.proname === 'record_ownership_roster')!.rw).toBe(false);
-  });
-
-  it('migration 不改既有資料：沒有 UPDATE、DELETE、TRUNCATE、INSERT 語句', () => {
-    const sql = readFileSync(new URL('../../../db/migrations/0097_ownership_roster_registration.sql', import.meta.url), 'utf-8');
-    // 函式本體內的 INSERT 是 record_ownership_roster 的寫入，不是 migration 直接改資料。只看不在 $$ 內的語句
-    const outside = sql.split('$$').filter((_, i) => i % 2 === 0).join('\n').split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
-    expect(outside).not.toMatch(/\b(UPDATE|DELETE|TRUNCATE|INSERT)\b/i);
   });
 });
 

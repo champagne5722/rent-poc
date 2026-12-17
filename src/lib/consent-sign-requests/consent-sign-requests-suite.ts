@@ -3,7 +3,7 @@ import { PLATFORM_ORG_ID } from '../auth/config';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx, WithTx } from '../pg/with-tx';
 
-// 同意簽署要求與聯絡表（#537，migration 0261）的行為測試本體。
+// 同意簽署要求與聯絡表（#537，migration 0105_consent_sign_requests）的行為測試本體。
 // PGlite 版是 consent-sign-requests.test.ts，真實 PostgreSQL 版是 consent-sign-requests.pg.test.ts，兩邊共用這一份。
 // 一律以 app_rw 從外部觀察。建立資料與直接改列是 app_owner 的事：app_rw 沒有這兩張表的任何權限，建立要求的函式由 #543 新增。
 

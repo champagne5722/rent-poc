@@ -8,7 +8,7 @@ import type { OrgTx } from './pg/with-tx';
 import type { ContractType } from './labels';
 import type { ContractFields } from './types';
 
-// 合約類型加入包租與轉租（MIL-199、migration 0083）：資料庫放寬 CHECK，不回填，既有合約仍是租賃合約。
+// 合約類型加入包租與轉租（MIL-199、migration 0040_contracts_and_cases）：資料庫放寬 CHECK，不回填，既有合約仍是租賃合約。
 
 let kit: RouteDb;
 beforeAll(async () => {

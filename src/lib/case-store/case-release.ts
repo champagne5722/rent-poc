@@ -62,7 +62,6 @@ export async function releaseCase(
   const { rows } = await tx.query<{ state: string; state_version: number; case_kind: string }>(
     `SELECT state, state_version, case_kind FROM org.cases
       WHERE id = $1 AND org_id = current_setting('app.org_id', true)
-        AND kind = 'lease'
         AND ((case_kind = 'lease' AND business_type = 'managed') OR case_kind = 'master_lease')
       FOR UPDATE`,
     [caseId],

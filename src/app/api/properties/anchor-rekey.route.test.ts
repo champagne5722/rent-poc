@@ -21,7 +21,7 @@ import { POST as postOwnership } from './[id]/ownership/route';
 import { GET as getOne } from './[id]/route';
 import { POST as postProperty } from './route';
 
-// MIL-219：已成立物件的修正建號，平台營運者核准或駁回（migration 0127）。
+// MIL-219：已成立物件的修正建號，平台營運者核准或駁回（migration 0030_properties）。
 // 主要 seam：route handler 直接呼叫，配 PGlite 與切換組織。營運者用真實登入流程取得身分。
 
 vi.mock('@/lib/current-request-context', async () => ({
@@ -343,8 +343,8 @@ describe('營運者：駁回', () => {
 describe('駁回原因的不洩漏由伺服端強制', () => {
   const LEAKY = '已有其他人登記這個建號，請改用登錄申請';
 
-  it('預設文字與 migration 0127 逐字相同', () => {
-    const sql = readFileSync('db/migrations/0127_anchor_rekey_decision.sql', 'utf-8');
+  it('預設文字與資料庫函式逐字相同', () => {
+    const sql = readFileSync('db/migrations/0070_ownership.sql', 'utf-8');
     expect(sql).toContain(`v_reason := '${REKEY_REJECT_DEFAULT_REASON}';`);
   });
 

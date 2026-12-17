@@ -1,5 +1,5 @@
 // 刊登的讀寫（#760，ADR-0101）。全部在刊登者組織的交易內，RLS 隔離。
-// 發布快照由資料庫觸發器同步（db/migrations/0270_listings.sql），這裡不直接寫 control.published_listings。
+// 發布快照由資料庫觸發器同步（db/migrations/0130_listings.sql），這裡不直接寫 control.published_listings。
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { Property } from '../types';

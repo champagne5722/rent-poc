@@ -23,6 +23,8 @@ export interface MigrateOptions {
 }
 
 const LOCK_KEY = '7940001'; // 任意固定值，所有執行 migration 的程序必須相同
+/** 基準重整前的舊結構一定執行過這個檔，新基準沒有它（ADR-0111）。 */
+const PRE_BASELINE_FILE = '0002_control_orgs.sql';
 const FILE_PATTERN = /^\d{4}_[a-z0-9_]+\.sql$/;
 // 最佳努力的防呆，不是安全邊界。要求結尾分號，避免誤判 plpgsql 區塊的 BEGIN
 const TX_STATEMENT = /^\s*(BEGIN|COMMIT|ROLLBACK|START\s+TRANSACTION)(\s+(WORK|TRANSACTION))?\s*;/im;
@@ -67,6 +69,13 @@ async function migrateLocked(db: SqlExecutor, { dir, runAs, onStart }: MigrateOp
       // 換行統一成 LF，避免 Windows 換行讓 SHA-256 不符
       const sql = (await readFile(path.join(dir, name), 'utf8')).replace(/\r\n/g, '\n');
       sources.set(name, { sql, sha256: createHash('sha256').update(sql).digest('hex') });
+    }
+    // 先於逐檔檢查：逐檔的訊息只說某個檔不存在或被修改，看不出原因
+    if (done.has(PRE_BASELINE_FILE) && !sources.has(PRE_BASELINE_FILE)) {
+      throw new Error(
+        '這個資料庫是基準重整前的舊結構，不能套用新的基準。已停下，沒有執行任何 migration，也沒有改動任何資料。' +
+          '必須先備份並重建資料庫（ADR-0111 決議 6）。示範站的步驟見 #860，其他資料庫見 docs/deployment.md',
+      );
     }
     for (const [name, sha256] of done) {
       const file = sources.get(name);

@@ -78,7 +78,7 @@ describe('匯款識別', () => {
   it('案件不存在、別的組織的案件、委託管理案件：回傳 case_not_found', async () => {
     const managementCase = testCaseId('CASEM1');
     await inA((tx) =>
-      tx.query(`INSERT INTO org.cases (id, org_id, kind, state, title) VALUES ($1, $2, 'management', 'draft', '委託管理')`, [managementCase, orgA]),
+      tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, title) VALUES ($1, $2, 'management', 'draft', '委託管理')`, [managementCase, orgA]),
     );
     for (const caseId of [testCaseId('MXSSNG'), OTHER_ORG_CASE, managementCase]) {
       expect(await inA((tx) => addRemitterId(tx, caseId, { kind: 'payer_name', value: '王大明' }))).toEqual({ ok: false, error: 'case_not_found' });

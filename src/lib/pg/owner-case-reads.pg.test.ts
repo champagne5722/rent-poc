@@ -64,7 +64,7 @@ describe.skipIf(!adminUrl)('屋主在包租案件與轉租案件的讀取（真�
       [subCase, 'sublease'],
     ]) {
       await o.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title) VALUES ($1, $2, 'lease', 'active', NULL, $3, '測試案件')`,
+        `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, 'active', NULL, $3, '測試案件')`,
         [id, practiceOrg, caseKind],
       );
     }

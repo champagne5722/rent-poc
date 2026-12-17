@@ -31,7 +31,7 @@ ADR-0014 決議 13 的 5 列。`control.deposit_holder_rules` 的內容與這個
 | `DHR-04` | 1 | `sublease`（轉租案件） | 不限 | 否 | `lessor` | 不限 | `allow` | 否 |
 | `DHR-05` | 1 | 不限 | 不限 | 不限 | 不限 | 不限 | `allow` | 否 |
 
-- `DHR-04` 的條件是轉租案件（migration 0081）。
+- `DHR-04` 的條件是轉租案件（migration 0060_ledger）。
 - 包租案件（`master_lease`）沿用自管的規則，沒有專屬列，走 `DHR-05`。這個假設待法務確認。
 - 業務類型只有租賃案件有。其他案件種類比對時不看業務類型欄位。
 - 業務類型的型別沿用 `src/lib/cases/transitions.ts` 的 `BusinessType`，本模組重新匯出。`holder-rules.test.ts` 用手寫的預期值窮舉四種案件的所有組合。`notifyMandator` 對應 ADR 的「通知委託人」，委託人依 GLOSSARY 是委託管理合約的甲方。

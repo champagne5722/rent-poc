@@ -189,7 +189,7 @@ describe('預覽 route：規則 3 多回兩個數字', () => {
     const unit = (await asOrg(kit.kit.orgB, async (tx) => (await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [b.propertyId])).rows))[0].rental_unit_id;
     for (const state of ['active', 'signing', 'aborted']) {
       await asOrg(kit.kit.orgB, (tx) =>
-        tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, rental_unit_id, title) VALUES ($1, $2, 'lease', $3, 'self_managed', $4, '案件')`, [newUlid(), kit.kit.orgB, state, unit]),
+        tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, rental_unit_id, title) VALUES ($1, $2, 'lease', $3, 'self_managed', $4, '案件')`, [newUlid(), kit.kit.orgB, state, unit]),
       );
     }
     await actAsOperator();

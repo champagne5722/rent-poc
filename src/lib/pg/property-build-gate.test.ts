@@ -6,11 +6,11 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-222 資料段：物件成立之前，分租單位與設備被擋下，資料庫這一層（migration 0091）。
+// MIL-222 資料段：物件成立之前，分租單位與設備被擋下，資料庫這一層（migration 0030_properties）。
 // 連線是 PGlite 的 app_rw，RLS 生效。要看 registry 的列、改節點狀態時才換成 app_owner。
 //
 // 分四組：
-//   1. 判定：registry.org_established_on 只有內部能呼叫。submittable_unit_ids 換成它之後，結果與 0090 的條件逐列相同。
+//   1. 判定：registry.org_established_on 只有內部能呼叫。submittable_unit_ids 用它，結果與下面的條件逐列相同。
 //   2. registry.create_sublet_unit：直接呼叫函式的四種狀態。
 //   3. 觸發器 org.properties：直接寫物件列時，設備與分租單位同樣被擋。
 //   4. 結構守門：參照 org.properties 的表有固定的清單，新增照片之類的表時必須在這裡決定有沒有閘。
@@ -51,7 +51,7 @@ const insertProperty = (tx: OrgTx, orgId: string, unitId: string, equipment = '[
 
 /**
  * 在別人的單位上放一列自己的物件列，模擬舊資料或維運的寫入。app_rw 不能這樣寫：
- * 0101 的觸發器 properties_a_origin_guard 要求單位是自己建的。這裡改用 app_owner 進入組織脈絡寫入。
+ * 觸發器 properties_a_origin_guard 要求單位是自己建的。這裡改用 app_owner 進入組織脈絡寫入。
  */
 const plantProperty = (orgId: string, unitId: string): Promise<string> =>
   asRole(db, 'app_owner', async () => {
@@ -129,7 +129,7 @@ describe('判定：registry.org_established_on 與 submittable_unit_ids', () => 
     await expect(inOrg(orgA, (tx) => tx.query('SELECT registry.org_established_on($1, $2)', [orgA, whole.anchorId]))).rejects.toThrow(/permission denied/);
   });
 
-  it('六種狀態：只有「已成立而且自己的節點已核對」放行，與 0090 的條件逐列相同', async () => {
+  it('六種狀態：只有「已成立而且自己的節點已核對」放行，與條件原文逐列相同', async () => {
     // a 沒有節點的申請，b 核對中，c 已成立並已核對，d 已成立但節點已失效，e 別人成立的物件（我沒有節點），f 核對沒通過
     const a = await registerWhole(orgA);
     const b = await registerWhole(orgA);
@@ -144,7 +144,7 @@ describe('判定：registry.org_established_on 與 submittable_unit_ids', () => 
     await setNode(orgA, f.anchorId, 'failed');
 
     const now = (await inOrg(orgA, (tx) => tx.query<{ submittable_unit_ids: string }>('SELECT * FROM registry.submittable_unit_ids(NULL)'))).rows.map((r) => r.submittable_unit_ids).sort();
-    // 0090 的條件原文：錨點已成立，而且呼叫者自己的節點是已核對。用 app_owner 在組織脈絡下逐列算
+    // 條件原文：錨點已成立，而且呼叫者自己的節點是已核對。用 app_owner 在組織脈絡下逐列算
     const legacy = await asRole(db, 'app_owner', async () => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgA]);
       try {

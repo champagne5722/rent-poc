@@ -1,7 +1,7 @@
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 
-// 測試用：記錄與檢查第三人資料的聲明（GitHub #464，migration 0201）。登記第三人資料的後續票共用。
+// 測試用：記錄與檢查第三人資料的聲明（GitHub #464，migration 0120_titleholders_and_org_form）。登記第三人資料的後續票共用。
 // 兩個函式都在組織成員的脈絡內呼叫：記錄需要管理員或業務人員，檢查需要任一角色的成員。
 
 /** 對象種類。#543 加入 signing_request（同意簽署要求）時，這裡與資料庫的列舉一起擴充。 */

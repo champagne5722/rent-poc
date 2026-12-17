@@ -2,12 +2,12 @@ import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { SigningSubject, SigningSubjectType } from './provider';
 
-// outbox 的儲存（ADR-0020 決議 5、6，MIL-85）。表與狀態的意義見 db/migrations/0006_sign_tasks.sql。
+// outbox 的儲存（ADR-0020 決議 5、6，MIL-85）。表與狀態的意義見 db/migrations/0050_signing.sql。
 // 這裡只管資料列的狀態轉移，不呼叫服務商。派送在 module.ts，排程重試（drain-outbox）在 src/lib/jobs/jobs.ts（MIL-86）。
 
 /**
  * outbox 的全部動作。清單必須和資料庫的 outbox_action_check 一致：
- * 新增動作時加在這裡，並用新的 migration 重設 CHECK，清單取所有已有動作的聯集（見 0054）。
+ * 新增動作時加在這裡，並重設 org.outbox 的 CHECK，清單取所有已有動作的聯集。
  */
 export const OUTBOX_ACTIONS = [
   'create_sign_task',

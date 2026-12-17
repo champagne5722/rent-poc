@@ -7,7 +7,7 @@ import type { OrgTx } from '../pg/with-tx';
 import type { MandateManagerCandidate, MandateRequestClosedBy } from '../types';
 
 // 業者接受、不接受，以及雙方結束申請的資料存取（MIL-210 前半）。
-// 每個資料庫函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0087 的函式註解。時間由呼叫端傳入。
+// 每個資料庫函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0080_mandate_requests 的函式註解。時間由呼叫端傳入。
 // 資料庫函式在同一個交易對另一方寫站內通知。這裡在同一個交易寫稽核事件，寫在呼叫者自己組織的鏈，
 // payload 只放任職 ID（接受時），不放原因，也不放對方的任何資料。
 

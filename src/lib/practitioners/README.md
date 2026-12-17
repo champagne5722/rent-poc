@@ -8,24 +8,24 @@ MIL-111。依據：ADR-0017（三態、三層、專任四個判定點、核對�
 
 | 項目 | 位置 |
 |---|---|
-| `registry.practitioners`（證書層）、`registry.practitioner_employments`（任職層）、專任排除約束、本人端函式、營運者核對函式、`signing_facts()`、`certificate_badges()` | `db/migrations/0047_practitioners_employments.sql` |
-| `vault.credential_evidence` 的對象種類加 `practitioner`（證書影本）與 `employment_consent`（同意書） | `db/migrations/0048_vault_practitioner_evidence.sql` |
+| `registry.practitioners`（證書層）、`registry.practitioner_employments`（任職層）、專任排除約束、本人端函式、營運者核對函式、`signing_facts()`、`certificate_badges()` | `db/migrations/0025_practitioners.sql` |
+| `vault.credential_evidence` 的對象種類加 `practitioner`（證書影本）與 `employment_consent`（同意書） | `db/migrations/0025_practitioners.sql` |
 
 | 函式 | 脈絡 | 用途 |
 |---|---|---|
 | `my_practitioner()` | 組織成員 | 自己的證書，以及目前組織的任職，含補件原因 |
 | `org_employments()` | 組織成員 | 目前執業主體的任職清單 |
-| `submit_practitioner(...)` | 組織成員 | 本人登錄或補件證書，排 `certificate` 項目。目前執業主體還沒有未結束的任職，或補件改了證號時，先判定專任。回傳 `outcome`（`registered` 或 `blocked`）與 `consent_required`（0072 MIL-186，0117 MIL-188） |
-| `create_employment(p_employment_id, p_practitioner_id, p_started_on, p_item_id)` | 組織成員 | 本人建立待驗證任職，排 `employment` 項目。先判定專任。回傳 `outcome`（`created` 或 `blocked`）與 `consent_required`（0072，MIL-186） |
+| `submit_practitioner(...)` | 組織成員 | 本人登錄或補件證書，排 `certificate` 項目。目前執業主體還沒有未結束的任職，或補件改了證號時，先判定專任。回傳 `outcome`（`registered` 或 `blocked`）與 `consent_required`（MIL-186、MIL-188） |
+| `create_employment(p_employment_id, p_practitioner_id, p_started_on, p_item_id)` | 組織成員 | 本人建立待驗證任職，排 `employment` 項目。先判定專任。回傳 `outcome`（`created` 或 `blocked`）與 `consent_required`（MIL-186） |
 | `submit_consent(...)` | 組織成員 | 本人送所屬業者同意書，排 `consent` 項目 |
 | `end_employment(...)` | 組織成員 | 結束已驗證任職，執業主體 admin 或任職本人 |
 | `record_practitioner_check(...)`、`record_employment_check(...)`、`record_consent_check(...)` | 營運者 | 登錄核對，先 `assert_operator()` |
 | `practitioner_party(id)` | 營運者 | 補件通知要寄給誰 |
-| `review_queue()`、`review_item_detail()` | 營運者 | 0043 的函式，多列證書、任職、同意書三種項目與同一證號的其他任職 |
+| `review_queue()`、`review_item_detail()` | 營運者 | 多列證書、任職、同意書三種項目與同一證號的其他任職 |
 | `signing_facts(entity_id, party_ids)` | 該執業主體的組織、營運者 | 可簽章判定事實（MIL-113） |
 | `certificate_badges(party_ids)` | 任何組織脈絡 | 標章（F 線 MIL-102） |
 
-專任判定的內部函式 `exclusivity_verdict(key, kind, entity_id)` 不授權給 `app_rw`，只有上面兩個寫入函式呼叫它。`employment_exclusivity_facts` 已在 0072 移除，應用程式拿不到別家的任職事實。
+專任判定的內部函式 `exclusivity_verdict(key, kind, entity_id)` 不授權給 `app_rw`，只有上面兩個寫入函式呼叫它。`employment_exclusivity_facts` 已移除，應用程式拿不到別家的任職事實。
 
 `app_rw` 對兩張表沒有任何權限。`src/lib/pg/rls-cases/practitioners.ts` 的 `definerOnlyTables` 登記（彙總成 `DEFINER_ONLY_TABLES`），`rls-penetration.test.ts` 檢查。
 
@@ -55,6 +55,6 @@ MIL-111。依據：ADR-0017（三態、三層、專任四個判定點、核對�
 ## 給 MIL-112、MIL-113、MIL-116、F 線 MIL-102
 
 - MIL-112：`registry.practitioners.valid_until`、`registry.practitioner_employments.consent_valid_until`、`consent_ended_at` 是計時器的輸入。同意書的證據檔 subject_type 是 `employment_consent`，刪除用 `deleteEvidence(tx, ids, 'expired')`。
-- MIL-113：`getSigningFacts(tx, entityId, partyIds)`。`practiceRegistry` 真實 adapter 在該執業主體的組織脈絡呼叫，把回傳的事實餵給 `credentialStatusAt()`。MIL-113 已完成：真實 adapter 讀 `registry.signing_view()`（0070），跨組織的關係判定在那裡。`signing_facts` 沒有放寬。
+- MIL-113：`getSigningFacts(tx, entityId, partyIds)`。`practiceRegistry` 真實 adapter 在該執業主體的組織脈絡呼叫，把回傳的事實餵給 `credentialStatusAt()`。MIL-113 已完成：真實 adapter 讀 `registry.signing_view()`，跨組織的關係判定在那裡。`signing_facts` 沒有放寬。
 - MIL-116：分流條件的「執業主體至少有一名已驗證專任管理人員」可由 `signing_facts().practitioners` 推導。
 - F 線 MIL-102：`getCertificateBadges(tx, partyIds)`，只回 party ID、證書種類與標章文字加核對日。

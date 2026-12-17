@@ -16,7 +16,7 @@ import {
 
 // MIL-227 資料段二甲：核對表單與固定原因碼的純規則。資料庫的對應在 src/lib/pg/co-owner-consent-review.test.ts。
 
-const migration = readFileSync(path.join(process.cwd(), 'db/migrations/0113_co_owner_consent_review.sql'), 'utf8');
+const migration = readFileSync(path.join(process.cwd(), 'db/migrations/0100_co_owner_consents.sql'), 'utf8');
 
 describe('固定原因碼與資料庫的 CHECK 一致', () => {
   it('退回原因：migration 的清單與這裡逐項相同（順序也相同）', () => {

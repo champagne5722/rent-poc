@@ -1,9 +1,9 @@
-// 共有人同意書（MIL-227 資料段一，migration 0105；資料段二甲，migration 0113；資料段二丙，migration 0129）。
-// 0129 讓同意書綁申請加租賃單位（request_id、rental_unit_id，contract_id 可為空，subject_id 是產生欄位）。表的 RLS 與欄位權限不變：
+// 共有人同意書（MIL-227 資料段一，migration 0100_co_owner_consents；資料段二甲，migration 0100_co_owner_consents；資料段二丙，migration 0100_co_owner_consents）。
+// 同意書能綁申請加租賃單位（request_id、rental_unit_id，contract_id 可為空，subject_id 是產生欄位）。表的 RLS 與欄位權限：
 // 新欄位不在 app_rw 能 SELECT 的欄位清單。業者的 registry.practice_co_owner_consent_met 仍然只回布林，行為測試在 co-owner-consent-request.test.ts。
 // org.co_owner_consents 只增不改（app_rw 只有 INSERT 與欄位級 SELECT）。object_key 與 sha256 app_rw 讀不到。
 // 狀態事件在 registry 表，只經定義者函式。四個 app_rw 能執行的函式在 org schema（上傳、撤下、讀原檔、列出），
-// 誰能呼叫、回什麼、為什麼寫在 migration 0105 的註解與 Linear MIL-227 的留言，行為測試在 co-owner-consents.test.ts。
+// 誰能呼叫、回什麼、為什麼寫在 migration 0100_co_owner_consents 的註解與 Linear MIL-227 的留言，行為測試在 co-owner-consents.test.ts。
 import { newUlid } from '../ulid';
 import type { DefinerOnlyTable, OrgTableCase, RegistryFunctionCase, RegistryTableCase, RlsRegistration } from './types';
 

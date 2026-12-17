@@ -46,8 +46,8 @@ async function insertCase(orgId: string, businessType = 'managed', over: { socia
   await withTx({ kind: 'org', orgId }, async (tx) => {
     await tx.query(
       over.kind === 'management'
-        ? `INSERT INTO org.cases (id, org_id, kind, state, title, social_housing) VALUES ($1, $2, 'management', 'active', '委託管理案件', $3)`
-        : `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, social_housing, linked_mandate_case_id)
+        ? `INSERT INTO org.cases (id, org_id, case_kind, state, title, social_housing) VALUES ($1, $2, 'management', 'active', '委託管理案件', $3)`
+        : `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, social_housing, linked_mandate_case_id)
            VALUES ($1, $2, 'lease', 'active', $4, '板橋區某某路 3 樓', $3, $5)`,
       over.kind === 'management' ? [caseId, orgId, over.socialHousing ?? false] : [caseId, orgId, over.socialHousing ?? false, businessType, over.linked ?? null],
     );

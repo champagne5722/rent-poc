@@ -13,7 +13,7 @@ import type { PaymentAccountInput } from './input';
 // - 持有人的 party：請求帶 holderPartyId（來自持有人選單），沒帶時 lessor、owner、manager 用呼叫端給的預設值
 //   （route 取目前登入者），other 沒有 party，以姓名識別。
 //   新寫入的 party 必須在本組織的成員或案件成員清單內（holder-candidates），不在時回 holder_not_allowed，
-//   不存在的 party 與別的組織的 party 回應相同。資料庫另有 holder_party_id 到 control.parties 的外鍵（0074）。
+//   不存在的 party 與別的組織的 party 回應相同。資料庫另有 holder_party_id 到 control.parties 的外鍵。
 // - 每位持有人一個現金收取帳戶：登錄與修改時，同交易補上持有人缺的那一個。
 // - 有分錄引用後，持有人與遮罩識別不得修改。這裡先檢查回 locked，資料庫觸發器是最後一道防線。
 
@@ -99,7 +99,7 @@ const methodOf = (accountKind: 'general' | 'cash'): 'bank' | 'cash' => (accountK
 
 /**
  * 同一位持有人現有的啟用中現金收取帳戶。
- * 持有人鍵的運算式要與 0052 的 payment_accounts_one_cash_per_holder 唯一索引相同，改一邊要改另一邊。
+ * 持有人鍵的運算式要與 payment_accounts_one_cash_per_holder 唯一索引相同，改一邊要改另一邊。
  */
 async function activeCashAccountId(tx: OrgTx, holder: Holder): Promise<string | null> {
   const { rows } = await tx.query<{ id: string }>(

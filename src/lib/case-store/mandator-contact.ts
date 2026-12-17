@@ -43,7 +43,7 @@ export async function writeMandatorContact(tx: CaseMemberTx, contact: MandatorCo
         AND c.case_id = $2
         AND c.contract_type = 'management'
         AND c.status = 'draft'
-        AND c.id = (SELECT k.current_contract_id FROM org.cases k WHERE k.id = $2 AND k.org_id = $1 AND k.kind = 'management')
+        AND c.id = (SELECT k.current_contract_id FROM org.cases k WHERE k.id = $2 AND k.org_id = $1 AND k.case_kind = 'management')
       RETURNING c.id`,
     [tx.orgId, tx.caseId, JSON.stringify(patch)],
   );
@@ -62,7 +62,7 @@ export async function readMandatorContact(tx: CaseMemberTx): Promise<MandatorCon
     `SELECT c.status, c.fields -> 'mandatorContact' AS contact
        FROM org.contracts c
       WHERE c.org_id = $1 AND c.case_id = $2 AND c.contract_type = 'management'
-        AND c.id = (SELECT k.current_contract_id FROM org.cases k WHERE k.id = $2 AND k.org_id = $1 AND k.kind = 'management')`,
+        AND c.id = (SELECT k.current_contract_id FROM org.cases k WHERE k.id = $2 AND k.org_id = $1 AND k.case_kind = 'management')`,
     [tx.orgId, tx.caseId],
   );
   const row = rows[0];

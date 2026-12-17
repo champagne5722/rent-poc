@@ -35,10 +35,10 @@ export interface CertificateCaseSeed {
 }
 
 const CASE_COLUMNS: Record<CertificateCaseVariant, string> = {
-  managed: `'lease', 'managed', NULL`,
-  self_managed: `'lease', 'self_managed', NULL`,
-  sublease: `'lease', NULL, 'sublease'`,
-  master_lease: `'lease', NULL, 'master_lease'`,
+  managed: `'lease', 'managed'`,
+  self_managed: `'lease', 'self_managed'`,
+  sublease: `'sublease', NULL`,
+  master_lease: `'master_lease', NULL`,
 };
 const CONTRACT_TYPES: Record<CertificateCaseVariant, string> = { managed: 'lease', self_managed: 'lease', sublease: 'sublease', master_lease: 'master_lease' };
 
@@ -51,10 +51,10 @@ export async function seedCertificateCase(kit: RouteDb, opts: CertificateSeedOpt
   const lesseeList = opts.lessees ?? [{ email: 'lessee1@example.com', name: '王大同' }];
   await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
     if (!opts.existing) {
-      const [kind, businessType, caseKind] = CASE_COLUMNS[variant].split(', ');
+      const [caseKind, businessType] = CASE_COLUMNS[variant].split(', ');
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type, ${caseKind === 'NULL' ? '' : 'case_kind,'} title)
-         VALUES ($1, $2, ${kind}, $3, ${businessType}, ${caseKind === 'NULL' ? '' : `${caseKind},`} '信義路三段 3 樓')`,
+        `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title)
+         VALUES ($1, $2, ${caseKind}, $3, ${businessType}, '信義路三段 3 樓')`,
         [caseId, kit.orgA, opts.state ?? 'active'],
       );
       await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, contract_type, status, fields) VALUES ($1, $2, $3, $4, 'completed', $5::jsonb)`, [

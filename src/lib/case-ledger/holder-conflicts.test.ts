@@ -44,7 +44,7 @@ describe('listHolderConflicts', () => {
       // 沒傳 caseKind 是租賃案件。只有租賃案件有業務類型，包租與轉租案件是 NULL（MIL-203）
       const caseKind = over.caseKind ?? 'lease';
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, social_housing, case_kind) VALUES ($1, $2, 'lease', 'active', $3, '測試', $4, $5)`,
+        `INSERT INTO org.cases (id, org_id, state, business_type, title, social_housing, case_kind) VALUES ($1, $2, 'active', $3, '測試', $4, $5)`,
         [CASE, orgA, caseKind === 'lease' ? (over.businessType ?? 'managed') : null, over.socialHousing ?? true, caseKind],
       );
     });

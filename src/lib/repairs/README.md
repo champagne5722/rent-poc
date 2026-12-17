@@ -16,7 +16,7 @@ MIL-133，依據 ADR-0051 決議 10、PRD P0-16。狀態轉移的純函式在 `s
 
 欄位對照在 `docs/research/repair-inspection-registry-law.md` 第 1 題 1.5、第 2 題 2.3。
 
-## 表（migration 0109）
+## 表（migration 0110_inspections_and_repairs）
 
 | 表 | 內容 | 寫入 |
 | -- | -- | -- |

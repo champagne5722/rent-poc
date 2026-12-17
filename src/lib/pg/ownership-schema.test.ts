@@ -248,7 +248,7 @@ describe('registry.decide_ownership_check', () => {
     const { rows } = await owner(() =>
       db.query<{ pronargs: number }>(`SELECT pronargs FROM pg_proc WHERE proname = 'decide_ownership_check' AND pronamespace = 'registry'::regnamespace`),
     );
-    // 只有一個簽名（0092 把舊的六參數版刪掉了，0096 刪掉七參數版），參數是六個加尾端的 p_roster、p_confirm_ownership_change、p_change_notice
+    // 只有一個簽名，參數是六個加尾端的 p_roster、p_confirm_ownership_change、p_change_notice
     expect(rows).toEqual([{ pronargs: 9 }]);
     await asOperatorIn(orgA, 'desk:decide', (tx) => decide(tx, s.itemId));
     expect((await owner(async () => (await db.query<{ decided_by: string }>('SELECT decided_by FROM registry.ownership_decisions')).rows))[0].decided_by).toBe(operatorId);

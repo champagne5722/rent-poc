@@ -72,13 +72,13 @@ async function seedCase(opts: { state?: string; variant?: Variant | 'management'
   const variant = opts.variant ?? 'self';
   await withTx({ kind: 'org', orgId }, async (tx) => {
     if (variant === 'management') {
-      await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, title) VALUES ($1, $2, 'management', $3, '委託管理案件')`, [caseId, orgId, opts.state ?? 'active']);
+      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, title) VALUES ($1, $2, 'management', $3, '委託管理案件')`, [caseId, orgId, opts.state ?? 'active']);
     } else if (variant === 'sublease') {
-      await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, case_kind, title) VALUES ($1, $2, 'lease', $3, 'sublease', '轉租案件')`, [caseId, orgId, opts.state ?? 'active']);
+      await tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, $3, 'sublease', '轉租案件')`, [caseId, orgId, opts.state ?? 'active']);
     } else if (variant === 'master_lease') {
-      await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, case_kind, title) VALUES ($1, $2, 'lease', $3, 'master_lease', '包租案件')`, [caseId, orgId, opts.state ?? 'active']);
+      await tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, $3, 'master_lease', '包租案件')`, [caseId, orgId, opts.state ?? 'active']);
     } else {
-      await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '某某路 3 樓')`, [caseId, orgId, opts.state ?? 'active']);
+      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '某某路 3 樓')`, [caseId, orgId, opts.state ?? 'active']);
     }
     const contractId = newUlid();
     await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, status, fields) VALUES ($1, $2, $3, 'completed', $4::jsonb)`, [

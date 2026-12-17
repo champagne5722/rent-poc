@@ -16,7 +16,7 @@ export type AddRemitterResult =
 
 /** 只有主辦組織的租賃案件能登錄。看不到的案件（別的組織）與不存在的案件回應相同。 */
 async function leaseCaseExists(tx: OrgTx, caseId: string): Promise<boolean> {
-  const { rows } = await tx.query(`SELECT 1 FROM org.cases WHERE id = $1 AND kind = 'lease' FOR SHARE`, [caseId]);
+  const { rows } = await tx.query(`SELECT 1 FROM org.cases WHERE id = $1 AND case_kind <> 'management' FOR SHARE`, [caseId]);
   return rows.length > 0;
 }
 

@@ -5,7 +5,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { setupPracticeKit, type Account, type PracticeKit } from '../practice-entities/test-kit';
 import { classifyEmploymentCreation, type CertificateKind, type CreationVerdict, type OtherEmployment } from '../registry-rules';
 
-// MIL-186：專任判定在資料庫內做（registry.exclusivity_verdict，0072），純函式 classifyEmploymentCreation 是規則的參考實作。
+// MIL-186：專任判定在資料庫內做（registry.exclusivity_verdict），純函式 classifyEmploymentCreation 是規則的參考實作。
 // 這裡固定兩者對同一組輸入的結論相同，避免兩份規則分歧。輸入涵蓋證書種類、別家任職的狀態、期間與所屬執業主體。
 // 資料庫端經 create_employment 觀察結論，因為 exclusivity_verdict 不授權給 app_rw。
 
@@ -181,7 +181,7 @@ describe('回傳的列只有結果，沒有別家任職的任何值', () => {
   });
 });
 
-// MIL-188：補件改證號時重新判定專任（0117）。
+// MIL-188：補件改證號時重新判定專任。
 // 宣稱方的證書原本登錄一個無人在職的舊證號，目前執業主體有一筆待驗證任職。補件把證號改成 certOf 的證號，
 // 別家的任職（seed）決定結論。結論要與純函式參考實作相同，並且阻擋時證書與任職都不變。
 

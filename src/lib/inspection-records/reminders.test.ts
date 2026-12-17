@@ -57,7 +57,7 @@ describe('原始碼與 migration 守門', () => {
     }
   }
   for (const dir of ['src/lib/inspection-records', 'src/lib/tenancy-records', 'src/app/api/cases', 'src/lib/jobs/timers', 'src/lib/notifications']) walk(join(root, dir));
-  files.push(join(root, 'db/migrations/0110_move_out_inspection.sql'));
+  files.push(join(root, 'db/migrations/0110_inspections_and_repairs.sql'));
 
   it('有掃到檔案', () => {
     expect(files.length).toBeGreaterThan(10);

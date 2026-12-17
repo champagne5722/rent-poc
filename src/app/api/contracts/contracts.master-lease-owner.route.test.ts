@@ -349,7 +349,7 @@ describe('轉租案件：owner 成員取自包租案件的出租人，租期與�
     const caseId = newUlid();
     await kit.asOwner(async (db) => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-      await db.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, rental_unit_id, title) VALUES ($1, $2, 'lease', 'draft', NULL, 'master_lease', $3, '舊包租案件')`, [caseId, kit.orgA, g.unitId]);
+      await db.query(`INSERT INTO org.cases (id, org_id, state, business_type, case_kind, rental_unit_id, title) VALUES ($1, $2, 'draft', NULL, 'master_lease', $3, '舊包租案件')`, [caseId, kit.orgA, g.unitId]);
       await db.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), kit.orgA, caseId, TEST_PARTY_ID]);
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });

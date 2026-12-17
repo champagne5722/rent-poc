@@ -17,7 +17,7 @@ import type { SigningDb } from '../signing-module/db';
 import { createSigningModule } from '../signing-module/module';
 import type { SigningProvider } from '../signing-module/provider';
 import { listSignatureRecords } from '../signature-records/repository';
-import { replaceAssignments } from './repository';
+import { assignOnTestCase } from './case-seat-test-kit';
 import { loadSendInputs, prepareContractSend } from './send';
 
 // 整合測試：走簽署模組介面，配 Mock adapter，三位簽署人從送簽走到完成（MIL-69）。
@@ -92,7 +92,7 @@ async function newContract(fields: object, signatureFields: SignatureField[]): P
 
 const statusOf = async (id: string) => (await inA((tx) => getContract(tx, id)))?.status;
 const eventsOf = (id: string) => inA((tx) => listContractEvents(tx, id));
-const assign = (id: string, list: Parameters<typeof replaceAssignments>[2]) => inA((tx) => replaceAssignments(tx, id, list));
+const assign = (id: string, list: Parameters<typeof assignOnTestCase>[2]) => inA((tx) => assignOnTestCase(tx, id, list));
 const recordsOf = (id: string) => inA((tx) => listSignatureRecords(tx, id));
 
 function moduleWith(provider: SigningProvider = createMockProvider()) {

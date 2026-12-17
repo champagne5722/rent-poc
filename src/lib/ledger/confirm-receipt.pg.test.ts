@@ -71,7 +71,7 @@ describe.skipIf(!adminUrl)('入帳確認：真實 PostgreSQL 併發', () => {
     const caseId = newUlid();
     await inOrg(async (tx) => {
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '併發測試')`,
+        `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '併發測試')`,
         [caseId, orgA],
       );
       await openCaseLedger(tx, caseId, { deposit: 60000, startDate: '2026-11-01', endDate: '2027-01-31', payDay: 5, rent: 30000 });

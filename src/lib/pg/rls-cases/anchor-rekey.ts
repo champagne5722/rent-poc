@@ -1,5 +1,5 @@
-// 已成立物件的修正建號：申請人補傳新謄本與讀結果，平台營運者核准或駁回（MIL-219，migration 0127）。
-// 沒有新表：檔案資訊與決定都存在 registry.review_items 的 payload（definer-only 表，0042 已登記）。
+// 已成立物件的修正建號：申請人補傳新謄本與讀結果，平台營運者核准或駁回（MIL-219，migration 0030_properties）。
+// 沒有新表：檔案資訊與決定都存在 registry.review_items 的 payload（definer-only 表，已登記）。
 // 這個模組只登記五個 registry 函式的跨組織探測與個資揭露規則。內部函式 registry.anchor_rekey_blocker 沒有給 app_rw EXECUTE，不登記。
 import { newUlid } from '../ulid';
 import type { RegistryFunctionCase, RlsRegistration } from './types';

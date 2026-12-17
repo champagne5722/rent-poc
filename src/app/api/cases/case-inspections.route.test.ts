@@ -101,10 +101,10 @@ async function seedCase(opts: SeedOptions = {}): Promise<{ caseId: string; lesse
     const kind = opts.kind ?? 'lease';
     await tx.query(
       kind === 'management'
-        ? `INSERT INTO org.cases (id, org_id, kind, state, title) VALUES ($1, $2, 'management', $3, '委託管理案件')`
+        ? `INSERT INTO org.cases (id, org_id, case_kind, state, title) VALUES ($1, $2, 'management', $3, '委託管理案件')`
         : opts.caseKind
-          ? `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title) VALUES ($1, $2, 'lease', $3, ${opts.businessType == null ? 'NULL' : `'${opts.businessType}'`}, '${opts.caseKind}', '某某路 3 樓')`
-          : `INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '某某路 3 樓')`,
+          ? `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, $3, ${opts.businessType == null ? 'NULL' : `'${opts.businessType}'`}, '${opts.caseKind}', '某某路 3 樓')`
+          : `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '某某路 3 樓')`,
       [caseId, orgId, opts.state ?? 'active'],
     );
     if (opts.withContract !== false) {

@@ -2,7 +2,7 @@ import { newUlid } from '../pg/ulid';
 import type { ControlTx, Tx } from '../pg/with-tx';
 import type { SigningEvent, SigningEventType, SigningProviderId } from './provider';
 
-// webhook 的 inbox 儲存（ADR-0020 決議 5、9，MIL-86）。表與狀態的意義見 db/migrations/0007_inbox_jobs.sql。
+// webhook 的 inbox 儲存（ADR-0020 決議 5、9，MIL-86）。表與狀態的意義見 db/migrations/0010_accounts_and_audit.sql。
 // 這裡只管資料列的狀態轉移，不套用事件。處理在 module.ts，排程重試（drain-inbox）在 src/lib/jobs。
 
 export type InboxStatus = 'pending' | 'processing' | 'done' | 'ignored' | 'dead';

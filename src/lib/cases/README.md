@@ -26,19 +26,19 @@
 
 ## 案件種類（MIL-195，ADR-0030）
 
-案件在資料上有四個種類，欄位是 `org.cases.case_kind`（migration 0077）：`lease`（租賃案件）、`management`（委託管理案件）、`master_lease`（包租案件）、`sublease`（轉租案件）。
+案件在資料上有四個種類，欄位是 `org.cases.case_kind`（migration 0040_contracts_and_cases）：`lease`（租賃案件）、`management`（委託管理案件）、`master_lease`（包租案件）、`sublease`（轉租案件）。
 
-| 案件種類 | `kind` | `business_type` | 說明 |
+| 案件種類 | 程式的類別 `kind` | `business_type` | 說明 |
 |---|---|---|---|
 | `lease` | `lease` | `self_managed` 或 `managed` | 租賃案件 |
 | `management` | `management` | NULL | 委託管理案件 |
 | `master_lease` | `lease` | NULL | 包租案件，屋主租給包租業者那一份。承租人是包租業者 |
 | `sublease` | `lease` | NULL | 轉租案件，包租業者轉租給承租人那一份 |
 
-- 業務類型只留給租賃案件，值只有自管與代管（migration 0093）。判斷包租或轉租一律看 `case_kind`。
-- 讀 2026-11-28 之前的 ADR 與 migration 時，舊的業務類型值 `master_lease` 指轉租案件。現在的程式碼與資料庫沒有這個值。
-- 資料庫的 CHECK 擋下 `case_kind` 與 `kind`、`business_type` 的矛盾組合，也擋下業務類型寫入 `master_lease`。舊的呼叫端不寫 `case_kind` 時，trigger 補成委託管理或租賃（有業務類型的）。沒有業務類型的租賃資料列補不出案件種類，NOT NULL 擋下，呼叫端必須明寫。
-- 既有案件在 0077 的回填規則與 `legacyCaseKindOf()`（`signature-routing/legacy-routing-snapshot.ts`）相同。0093 再把包租與轉租案件的 `business_type` 改成 NULL。
+- 業務類型只留給租賃案件，值只有自管與代管（migration 0040_contracts_and_cases）。判斷包租或轉租一律看 `case_kind`。
+- 讀 2026-11-28 之前的 ADR 時，舊的業務類型值 `master_lease` 指轉租案件。現在的程式碼與資料庫沒有這個值。
+- 資料庫只存 `case_kind`，呼叫端必須明寫。程式的類別 `kind` 由 repository 從它推出：委託管理是 `management`，其餘是 `lease`。
+- 資料庫的 CHECK 擋下 `case_kind` 與 `business_type` 的矛盾組合，也擋下業務類型寫入 `master_lease`。
 
 | 案件種類 | 主辦組織 | 建立前的檢查（`decideCaseCreation`） |
 |---|---|---|
@@ -123,7 +123,7 @@
 
 ## 資料層：`src/lib/case-store/`（MIL-115）
 
-本模組仍是純函式。帶 I/O 的部分在 `src/lib/case-store/`，表在 migration `0045_cases.sql`。
+本模組仍是純函式。帶 I/O 的部分在 `src/lib/case-store/`，表在 migration `0040_contracts_and_cases.sql`。
 
 | 檔案 | 內容 |
 |---|---|
@@ -132,7 +132,6 @@
 | `repository.ts` | 讀寫三張表的 SQL，`findOrCreateParty` |
 | `contract-subscription.ts` | 案件訂閱合約的送簽、完成、拒簽、撤回。由 `contract-signing.ts` 的合約訂閱者呼叫 |
 | `member-tx.ts` | `withCaseMemberTx`：成員寫入別的組織資料的唯一入口 |
-| `legacy-migration.ts` | 既有合約遷移成自管租賃案件，可重複執行 |
 
 ### 規則
 
@@ -177,7 +176,7 @@ try {
 
 ## 承租人端（MIL-121）
 
-承租人登入、我的案件、已簽 PDF 下載與承租人換 email，見 `src/lib/tenant/README.md`。成員 email 更新新增案件事件 `member_replaced`（0049 改 `case_events` 的 CHECK），由 `replaceTenantMemberEmail` 寫入。
+承租人登入、我的案件、已簽 PDF 下載與承租人換 email，見 `src/lib/tenant/README.md`。成員 email 更新新增案件事件 `member_replaced`，由 `replaceTenantMemberEmail` 寫入。
 
 ## 從物件建立案件的入口（MIL-209）
 

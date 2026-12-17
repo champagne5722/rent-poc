@@ -5,7 +5,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-222：物件成立之前，分租單位與設備被擋下，在真實 PostgreSQL 上驗證（migration 0091）。
+// MIL-222：物件成立之前，分租單位與設備被擋下，在真實 PostgreSQL 上驗證（migration 0030_properties）。
 // 真實的 app_rw 角色與真實的 RLS。PGlite 的完整案例在 property-build-gate.test.ts，這裡驗證兩件 PGlite 不保證的事：
 // 自訂的 SQLSTATE（PE001）經真實驅動原樣送到呼叫端，以及內部函式對真實的 app_rw 沒有執行權。
 // 只在有 TEST_DATABASE_URL 時執行，說明見 pg-integration.test.ts。

@@ -4,7 +4,7 @@ import { asRole, createTestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx } from './with-tx';
 
-// #820：公開刊登的大概位置（migration 0276）。真實 PostgreSQL 版本在 listing-location.pg.test.ts。
+// #820：公開刊登的大概位置（migration 0130_listings）。真實 PostgreSQL 版本在 listing-location.pg.test.ts。
 
 describeListingLocation(async () => {
   const testDb = await createTestDb();

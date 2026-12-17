@@ -156,7 +156,7 @@ describe.skipIf(!adminUrl)('專任判定在寫入函式內：真實 PostgreSQL',
     expect(row).toMatchObject({ outcome: 'created', consent_required: true });
   });
 
-  // MIL-188：補件改證號時重新判定專任（0117）。每個案例都在回滾的交易內，先登錄一個無人在職的證號，再補件改證號
+  // MIL-188：補件改證號時重新判定專任。每個案例都在回滾的交易內，先登錄一個無人在職的證號，再補件改證號
   const safeManagerKey = 'rental_housing_manager:112:內授營:777001';
   const safeBrokerKey = 'real_estate_broker:112:北市經:777002';
   const resubmit = (key: string) => {

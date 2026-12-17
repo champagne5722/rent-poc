@@ -1,4 +1,4 @@
-// 轉租簽約後通知屋主的留存（MIL-211 資料段二甲，migration 0114）。org 表，沒有 registry 函式，所以沒有個資揭露登記。
+// 轉租簽約後通知屋主的留存（MIL-211 資料段二甲，migration 0040_contracts_and_cases）。org 表，沒有 registry 函式，所以沒有個資揭露登記。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import type { CaseScopedRead, OrgTableCase, RlsRegistration } from './types';
@@ -27,8 +27,8 @@ export async function seedSubleaseOwnerNotice(tx: OrgTx, orgId: string): Promise
   );
   const caseId = newUlid();
   await tx.query(
-    `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title)
-     VALUES ($1, $2, 'lease', 'active', NULL, 'sublease', '滲透測試轉租案件')`,
+    `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title)
+     VALUES ($1, $2, 'active', NULL, 'sublease', '滲透測試轉租案件')`,
     [caseId, orgId],
   );
   const contractId = newUlid();

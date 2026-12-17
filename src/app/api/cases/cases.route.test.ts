@@ -39,8 +39,8 @@ async function insertPlainCase(orgId: string, title: string, caseKind: 'lease' |
   await withTx({ kind: 'org', orgId }, async (tx) => {
     // 只有租賃案件有業務類型，轉租案件是 NULL（MIL-203）
     await tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, lease_start, lease_end, monthly_rent, case_kind)
-       VALUES ($1, $2, 'lease', 'active', $4, $3, '2026-01-01', '2026-12-31', 20000, $5)`,
+      `INSERT INTO org.cases (id, org_id, state, business_type, title, lease_start, lease_end, monthly_rent, case_kind)
+       VALUES ($1, $2, 'active', $4, $3, '2026-01-01', '2026-12-31', 20000, $5)`,
       [caseId, orgId, title, caseKind === 'lease' ? 'self_managed' : null, caseKind],
     );
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
@@ -105,23 +105,23 @@ describe('GET /api/cases', () => {
 });
 
 describe('案件種類（MIL-195，ADR-0030）', () => {
-  async function insertKinded(orgId: string, title: string, kind: string, businessType: string | null, caseKind: string, linked: string | null = null) {
+  async function insertKinded(orgId: string, title: string, businessType: string | null, caseKind: string, linked: string | null = null) {
     const caseId = newUlid();
     await withTx({ kind: 'org', orgId }, async (tx) => {
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, case_kind, linked_master_lease_case_id)
-         VALUES ($1, $2, $3, 'active', $4, $5, $6, $7)`,
-        [caseId, orgId, kind, businessType, title, caseKind, linked],
+        `INSERT INTO org.cases (id, org_id, state, business_type, title, case_kind, linked_master_lease_case_id)
+         VALUES ($1, $2, 'active', $3, $4, $5, $6)`,
+        [caseId, orgId, businessType, title, caseKind, linked],
       );
     });
     return caseId;
   }
 
   it('清單每一列帶案件種類，四種都有', async () => {
-    await insertKinded(kit.orgA, '租賃', 'lease', 'self_managed', 'lease');
-    await insertKinded(kit.orgA, '委託管理', 'management', null, 'management');
-    await insertKinded(kit.orgA, '包租', 'lease', null, 'master_lease');
-    await insertKinded(kit.orgA, '轉租', 'lease', null, 'sublease');
+    await insertKinded(kit.orgA, '租賃', 'self_managed', 'lease');
+    await insertKinded(kit.orgA, '委託管理', null, 'management');
+    await insertKinded(kit.orgA, '包租', null, 'master_lease');
+    await insertKinded(kit.orgA, '轉租', null, 'sublease');
     const rows = (await json(await getList(new NextRequest('http://localhost/api/cases')))).data as { title: string; caseKind: string }[];
     expect(Object.fromEntries(rows.map((r) => [r.title, r.caseKind]))).toEqual({
       租賃: 'lease',
@@ -132,15 +132,15 @@ describe('案件種類（MIL-195，ADR-0030）', () => {
   });
 
   it('詳情帶案件種類；主辦組織看得到轉租案件連到的包租案件', async () => {
-    const master = await insertKinded(kit.orgA, '包租', 'lease', null, 'master_lease');
-    const sub = await insertKinded(kit.orgA, '轉租', 'lease', null, 'sublease', master);
+    const master = await insertKinded(kit.orgA, '包租', null, 'master_lease');
+    const sub = await insertKinded(kit.orgA, '轉租', null, 'sublease', master);
     const body = (await json(await getOne(req('GET'), ctx(sub)))).data;
     expect(body.case).toMatchObject({ caseKind: 'sublease', linkedMasterLeaseCaseId: master });
   });
 
   it('別組織的成員讀轉租案件：看得到案件種類，看不到連到的包租案件', async () => {
-    const master = await insertKinded(kit.orgA, '包租', 'lease', null, 'master_lease');
-    const sub = await insertKinded(kit.orgA, '轉租', 'lease', null, 'sublease', master);
+    const master = await insertKinded(kit.orgA, '包租', null, 'master_lease');
+    const sub = await insertKinded(kit.orgA, '轉租', null, 'sublease', master);
     const lessor = await addMemberRow(kit.orgA, sub, 'lessor', 'sub-lessor@example.com', '包租業者');
     asOrg(kit.orgB, lessor);
     const body = (await json(await getOne(req('GET'), ctx(sub)))).data;

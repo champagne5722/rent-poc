@@ -1,5 +1,5 @@
 // 鏡像帳的資料庫存取（MIL-117）。只給同目錄的 post.ts 與之後的業務函式使用，不從 index.ts 匯出。
-// 這裡只做 SQL 與型別轉換，不做業務判斷。平衡、沖銷與唯一性的最後一道防線在資料庫的觸發器與約束（db/migrations/0050_ledger.sql）。
+// 這裡只做 SQL 與型別轉換，不做業務判斷。平衡、沖銷與唯一性的最後一道防線在資料庫的觸發器與約束（db/migrations/0060_ledger.sql）。
 
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';

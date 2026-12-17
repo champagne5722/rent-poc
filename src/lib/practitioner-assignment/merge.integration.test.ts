@@ -17,7 +17,7 @@ import type { SigningDb } from '../signing-module/db';
 import { createMockProvider } from '../signing-module/mock-adapter';
 import { createSigningModule } from '../signing-module/module';
 import type { ContractFields, ContractRoutingConditions, SignatureField } from '../types';
-import { replaceAssignments } from './repository';
+import { assignOnTestCase } from './case-seat-test-kit';
 import { loadSendInputs, prepareContractSend } from './send';
 import type { PractitionerAssignmentInput } from './seats';
 
@@ -151,7 +151,7 @@ async function send(options: {
   );
   // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
   await deliverContractAs(kit.orgA, id);
-  await inA((tx) => replaceAssignments(tx, id, options.assignments));
+  await inA((tx) => assignOnTestCase(tx, id, options.assignments));
   const prepared = await prepareFor(id);
   if (!prepared.ok) throw new Error(prepared.error);
   const signing = createSigningModule({
@@ -385,7 +385,7 @@ describe('兼任合併加經紀人：三位簽署人', () => {
       }),
     );
     await deliverContractAs(kit.orgA, id);
-    await inA((tx) => replaceAssignments(tx, id, [managerAssignment('ps-wang'), { ...brokerAssignment, practitionerId: 'pr-sun' }]));
+    await inA((tx) => assignOnTestCase(tx, id, [managerAssignment('ps-wang'), { ...brokerAssignment, practitionerId: 'pr-sun' }]));
     const prepared = await prepareFor(id);
     expect(prepared).toMatchObject({ ok: false, status: 400 });
     expect(!prepared.ok && prepared.reasons.map((r) => r.code)).toEqual(['certificate_kind_not_allowed']);

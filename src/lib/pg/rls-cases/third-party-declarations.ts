@@ -1,4 +1,4 @@
-// 第三人資料的聲明紀錄（GitHub #464，規格 #416，migration 0201）。
+// 第三人資料的聲明紀錄（GitHub #464，規格 #416，migration 0120_titleholders_and_org_form）。
 // registry.third_party_declarations 只增不改，app_rw 沒有任何直接權限，讀寫只經定義者函式。
 // 表屬於組織私有資料，卻放在 registry，所以隔離只靠函式內的檢查：只認 app.org_id 組織的聲明，不收組織參數。
 // 行為測試（含兩個組織的跨組織讀取）在 third-party-declarations.test.ts。

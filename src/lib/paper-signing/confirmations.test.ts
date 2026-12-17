@@ -21,7 +21,7 @@ import { ageConfirmation, inControl, inOrg, issue, newPaperTask, SNAPSHOT } from
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 
-// 紙本簽署的確認連結資料段（MIL-248，migration 0122）：表的守門、四個公開入口的定義者函式、冪等與序列化。
+// 紙本簽署的確認連結資料段（MIL-248，migration 0050_signing）：表的守門、四個公開入口的定義者函式、冪等與序列化。
 // 走 PGlite 的 app_rw 連線，RLS、欄位權限與觸發器照常生效。
 
 let kit: RouteDb;

@@ -7,7 +7,7 @@ import type { MandateRequestKind } from '../types';
 import { buildingTextOf } from './building-text';
 import { hashProxyCode } from './code';
 
-// 代辦申請公開入口的資料層（MIL-258，migration 0126）。沒有登入、沒有組織脈絡，只用 control 交易。
+// 代辦申請公開入口的資料層（MIL-258，migration 0090_proxy_requests）。沒有登入、沒有組織脈絡，只用 control 交易。
 // 全部經 registry 的定義者函式。無效的原因一律回零列（這裡回 null），route 對 null 一律回同一個 404。
 // 公開讀取不寫任何資料，所以屋主有沒有開過連結，業者看不出來。
 

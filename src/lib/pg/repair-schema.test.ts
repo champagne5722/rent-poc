@@ -6,7 +6,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-133：migration 0109 的資料庫約束、觸發器與讀取政策。寫入都從 app_rw 發出，用原始 SQL，測的是資料庫自己的防線。
+// MIL-133：migration 0110_inspections_and_repairs 的資料庫約束、觸發器與讀取政策。寫入都從 app_rw 發出，用原始 SQL，測的是資料庫自己的防線。
 // 讀取政策的逐關係矩陣在 case-rls.test.ts，滲透探測在 rls-penetration.test.ts，這裡驗證狀態、凍結、轉知紀錄與內部備註。
 
 const CASE_A = testCaseId('REPAA1');
@@ -16,7 +16,7 @@ const CASE_MGMT = testCaseId('REPAM1');
 
 const TODAY = `(now() AT TIME ZONE 'Asia/Taipei')::date`;
 
-describe('修繕紀錄的表、觸發器與讀取政策（0109）', () => {
+describe('修繕紀錄的表、觸發器與讀取政策', () => {
   let testDb: TestDb;
   let db: PGliteInterface;
   let withTx: WithTx;
@@ -50,7 +50,7 @@ describe('修繕紀錄的表、觸發器與讀取政策（0109）', () => {
     await inA(async (tx) => {
       await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), unitA, '修繕測試地址']);
       await tx.query(`UPDATE org.cases SET rental_unit_id = $2 WHERE id = $1`, [CASE_A, unitA]);
-      await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, title) VALUES ($1, $2, 'management', 'active', '委託管理案件')`, [CASE_MGMT, orgA]);
+      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, title) VALUES ($1, $2, 'management', 'active', '委託管理案件')`, [CASE_MGMT, orgA]);
       for (const [i, id] of [lessor, lessee1, lessee2, owner, outsider, otherLessee].entries()) {
         await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [id, `repair${i}@example.com`, `p${i}`]);
       }

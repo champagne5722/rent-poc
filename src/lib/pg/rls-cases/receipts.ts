@@ -1,4 +1,4 @@
-// 入帳確認、配置與持有人確認紀錄（MIL-125，migration 0075）。三張表都是 org 表，沒有 registry 函式，所以沒有個資揭露登記。
+// 入帳確認、配置與持有人確認紀錄（MIL-125，migration 0060_ledger）。三張表都是 org 表，沒有 registry 函式，所以沒有個資揭露登記。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import { seedLedgerCase, seedLedgerJournal } from './ledger';

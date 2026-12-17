@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HOST_ORG_KINDS_FOR_CASE_KIND, isStatutoryCaseKind, STATUTORY_CASE_KINDS } from './case-kind';
 
-// ADR-0030 決議 1 的案件種類。舊欄位換成案件種類的對照在 signature-routing/legacy-routing-snapshot.test.ts。
+// ADR-0030 決議 1 的案件種類。資料庫的約束在 pg/case-kind-schema.test.ts。
 describe('案件種類（ADR-0030）', () => {
   it('資料上有四個種類', () => {
     expect([...STATUTORY_CASE_KINDS]).toEqual(['lease', 'management', 'master_lease', 'sublease']);

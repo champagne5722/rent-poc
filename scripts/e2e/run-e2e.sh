@@ -68,7 +68,20 @@ wait_for "$PG_LOG" ready 120 || exit 1
 
 OPERATOR_ENV=""
 [ "$PROJECT" = baseline ] || [ "$PROJECT" = flows ] || [ "$PROJECT" = visual ] && OPERATOR_ENV="PLATFORM_OPERATOR_EMAILS=${BASELINE_OPERATOR_EMAIL:-e2e-operator@example.com}"
+
+# CI 提高 next dev 的堆積上限（#834）。next dev 的預設上限是實體記憶體的一半（next/dist/cli/next-dev.js），
+# 已用堆積超過上限的 80% 就自行重啟（next/dist/server/lib/start-server.js），重啟中的請求會失敗。
+# GitHub 對公開 repo 的 ubuntu-latest 給 16 GB：預設上限約 8 GB，約 6.4 GB 就重啟。改成 10 GB 之後，門檻是 8 GB。
+# 其餘約 6 GB 留給 PGlite（實測每個 1.1 到 1.5 GB，見 scripts/heavy.sh）、chromium、Playwright 與系統。
+# 實體記憶體不到 15 GB 時不改（runner 換小就回到預設）。開發機的記憶體與別的工作共用，所以也不改。
+DEV_NODE_OPTIONS=${NODE_OPTIONS:-}
+MEM_KB=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null)
+if [ "${CI:-}" = true ] && [ "${MEM_KB:-0}" -ge $((15 * 1024 * 1024)) ]; then
+  DEV_NODE_OPTIONS="$DEV_NODE_OPTIONS --max-old-space-size=10240"
+fi
+
 env -u DOTTEDSIGN_CLIENT_ID -u DOTTEDSIGN_CLIENT_SECRET $OPERATOR_ENV \
+  NODE_OPTIONS="$DEV_NODE_OPTIONS" \
   NEXT_DIST_DIR=$DIST DATABASE_URL="postgres://app_rw:x@127.0.0.1:$PG_PORT/postgres" PG_POOL_MAX=1 \
   MAILER_ADAPTER=log NEXT_TELEMETRY_DISABLED=1 \
   npx next dev --webpack -p "$PORT" > "$NEXT_LOG" 2>&1 &
@@ -78,6 +91,8 @@ wait_for "$NEXT_LOG" "Ready in" 180 || exit 1
 # 用 localhost：Next 預設只放行 localhost 的 dev 資源，127.0.0.1 會被擋
 BASE_URL="http://localhost:$PORT" npx playwright test --project="$PROJECT" "$@"
 STATUS=$?
+# 通過時也印：下次要不要再調上限，看這個數字
+echo "next dev 因記憶體重啟 $(grep -c 'used memory threshold, restarting' "$NEXT_LOG") 次"
 # 失敗時印出 dev server 的最後幾行，CI 才看得到伺服器是否當掉（例如記憶體不足）
 if [ "$STATUS" -ne 0 ]; then echo "---- next dev 最後 40 行 ----" >&2; tail -40 "$NEXT_LOG" >&2; fi
 exit $STATUS

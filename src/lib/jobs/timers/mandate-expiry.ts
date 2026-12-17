@@ -22,7 +22,7 @@ export const mandateExpiryTimer: OrgTimer = {
     const { rows } = await tx.query<{ id: string; state: ManagementCaseState; valid_until: string | null }>(
       `SELECT id, state, to_char(valid_until, 'YYYY-MM-DD') AS valid_until
          FROM org.cases
-        WHERE kind = 'management' AND state = 'active' AND valid_until IS NOT NULL
+        WHERE case_kind = 'management' AND state = 'active' AND valid_until IS NOT NULL
           AND org_id = current_setting('app.org_id', true)
         ORDER BY id`,
     );

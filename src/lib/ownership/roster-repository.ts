@@ -2,9 +2,9 @@ import type { OrgTx } from '../pg/with-tx';
 import type { OwnershipRosterReview, OwnershipRosterRowView, PropertyOwnershipRoster } from '../types';
 import type { OwnershipType, RegistrationReason } from './roster';
 
-// 所有權部的讀取（MIL-223，migration 0092）。資料庫函式的薄包裝，誰能讀與回什麼寫在 0092 的函式註解。
+// 所有權部的讀取（MIL-223，migration 0072_ownership_rosters）。資料庫函式的薄包裝，誰能讀與回什麼寫在函式註解。
 // 寫入只發生在 registry.decide_ownership_check 內部，這裡沒有寫入函式。
-// 登記日期、原因發生日期、登記原因（MIL-237，migration 0097）由資料庫決定誰讀得到：只有呼叫者自己交的那一份的自己那一列有值，其他是 null。
+// 登記日期、原因發生日期、登記原因（MIL-237，migration 0072_ownership_rosters）由資料庫決定誰讀得到：只有呼叫者自己交的那一份的自己那一列有值，其他是 null。
 
 interface RawRosterRow {
   ownership_type: OwnershipType;
