@@ -1,7 +1,7 @@
-// 紙本簽署的確認連結（MIL-248，migration 0122）。兩張 org 表只增不改，一張 control 路由表只經觸發器寫入。
+// 紙本簽署的確認連結（MIL-248，migration 0050_signing）。兩張 org 表只增不改，一張 control 路由表只經觸發器寫入。
 // 這兩張表沒有 case_id，也沒有成員讀取政策（只有 org_isolation），所以不登記 caseScopedReads。
 // 四個 app_rw 能執行的函式在 org schema（確認頁資料、確認或否認、讀掃描檔），不是 registry 函式，所以不需要揭露登記。
-// 誰能呼叫、回什麼、為什麼寫在 migration 0122 的註解與 Linear MIL-248 的留言，行為測試在 src/lib/paper-signing/。
+// 誰能呼叫、回什麼、為什麼寫在 migration 0050_signing 的註解與 Linear MIL-248 的留言，行為測試在 src/lib/paper-signing/。
 import { createHash } from 'node:crypto';
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';

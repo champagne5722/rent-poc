@@ -58,12 +58,11 @@ async function resolveObject(t: Tx, rc: RequestContext, object: AuthObject): Pro
 async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, needsOnBehalf: boolean): Promise<CaseAccessFacts> {
   const { rows } = await t.query<{
     org_id: string;
-    kind: 'lease' | 'management';
     state: string;
     business_type: BusinessType | null;
     case_kind: StatutoryCaseKind;
   }>(
-    'SELECT org_id, kind, state, business_type, case_kind FROM org.cases WHERE id = $1',
+    'SELECT org_id, state, business_type, case_kind FROM org.cases WHERE id = $1',
     [caseId],
   );
   const row = rows[0];
@@ -76,10 +75,9 @@ async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, needsOnB
     isHostOrgMember: rc.kind === 'org' && rc.orgId === row.org_id,
     relations: memberRows.map((r) => r.relation),
   };
-  if (row.kind === 'management') {
+  if (row.case_kind === 'management') {
     return { kind: 'management', state: row.state as ManagementCaseState, ...base };
   }
-  if (row.case_kind === 'management') throw new Error(`租賃案件 ${caseId} 的案件種類不一致`);
   // 只有租賃案件有業務類型（ADR-0030 決議 3）。包租案件與轉租案件的規則分類看案件種類，業務類型是 null 是正常的
   if (row.case_kind === 'lease' && row.business_type === null) throw new Error(`租賃案件 ${caseId} 沒有業務類型`);
   return {

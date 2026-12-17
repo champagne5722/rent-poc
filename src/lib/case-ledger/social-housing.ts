@@ -50,7 +50,7 @@ export async function changeSocialHousing(
 
   // 鎖住案件列：兩個人同時改，後到的看到新值而回 unchanged
   const found = await tx.query<CaseRow>(
-    `SELECT case_kind, business_type, social_housing, title, linked_mandate_case_id FROM org.cases WHERE id = $1 AND kind = 'lease' FOR UPDATE`,
+    `SELECT case_kind, business_type, social_housing, title, linked_mandate_case_id FROM org.cases WHERE id = $1 AND case_kind <> 'management' FOR UPDATE`,
     [input.caseId],
   );
   const row = found.rows[0];

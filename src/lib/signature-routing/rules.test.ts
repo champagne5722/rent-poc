@@ -12,7 +12,7 @@ import {
 } from './index';
 
 // 簽章分流的規則表（ADR-0030 決議 2、3，MIL-197）。規則表看案件種類，租賃案件再看業務類型。
-// 預期值手寫自規則表的決議，不由目前的規則表衍生。舊快照的換法測在 legacy-routing-snapshot.test.ts。
+// 預期值手寫自規則表的決議，不由目前的規則表衍生。快照換成分流事實的測試在 facts.test.ts。
 
 const idsOf = (route: SignatureRoute): string[] => {
   if (route.kind !== 'sequence') throw new Error(`預期有簽署序列，實際是 ${route.kind}`);

@@ -70,8 +70,8 @@ describe('confirmReceipt', () => {
       // 沒傳 caseKind 是租賃案件。只有租賃案件有業務類型，包租與轉租案件是 NULL（MIL-203）
       const caseKind = over.caseKind ?? 'lease';
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, social_housing, linked_mandate_case_id, case_kind)
-         VALUES ($1, $2, 'lease', 'active', $3, '板橋區某某路 3 樓', $4, $5, $6)`,
+        `INSERT INTO org.cases (id, org_id, state, business_type, title, social_housing, linked_mandate_case_id, case_kind)
+         VALUES ($1, $2, 'active', $3, '板橋區某某路 3 樓', $4, $5, $6)`,
         [id, orgId, caseKind === 'lease' ? (over.businessType ?? 'self_managed') : null, over.socialHousing ?? false, over.linked ?? null, caseKind],
       );
       if (over.open !== false) await openCaseLedger(tx, id, TERMS);
@@ -395,7 +395,7 @@ describe('confirmReceipt', () => {
     it('案件有委託人時，另寄 email 給委託人，寄件名義是主辦組織', async () => {
       await inA((tx) => tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'mandator@example.com', '王屋主')`, [MANDATOR]));
       await inA((tx) =>
-        tx.query(`INSERT INTO org.cases (id, org_id, kind, state, title) VALUES ($1, $2, 'management', 'active', '委託管理')`, [MANDATE_CASE, orgA]),
+        tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, title) VALUES ($1, $2, 'management', 'active', '委託管理')`, [MANDATE_CASE, orgA]),
       );
       await inA((tx) =>
         tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'mandator')`, [newUlid(), orgA, MANDATE_CASE, MANDATOR]),

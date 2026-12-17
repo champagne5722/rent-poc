@@ -5,8 +5,8 @@ import type { CoOwnerConsentList, CoOwnerConsentSummary, CoOwnerConsentView, Req
 import { getOwnerRequest } from '../mandate-requests/owner-repository';
 import { CONSENT_FILE_MAX_BYTES, CONSENT_NOTICE, FORM_REQUIREMENTS_NOTE, type ConsentKind, type CoveredSelection } from './rules';
 
-// 共有人同意書的資料層（MIL-227 資料段一，migration 0105）。組織脈絡內呼叫。
-// 目標有兩種（MIL-227 資料段二丙，migration 0129）：合約（屋主自己的租賃合約），或申請加租賃單位（業者主辦的合約，屋主補同意書）。
+// 共有人同意書的資料層（MIL-227 資料段一，migration 0100_co_owner_consents）。組織脈絡內呼叫。
+// 目標有兩種（MIL-227 資料段二丙，migration 0100_co_owner_consents）：合約（屋主自己的租賃合約），或申請加租賃單位（業者主辦的合約，屋主補同意書）。
 // 撤下與讀原檔以同意書 ID 為鍵，兩種目標共用同一個函式。
 // 規則：
 // - 寫入與讀原檔一律經資料庫函式（org.register_co_owner_consent、withdraw_co_owner_consent、read_co_owner_consent_file）。

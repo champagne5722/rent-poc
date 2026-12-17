@@ -1,4 +1,4 @@
-// 委託標的清單的 repository（MIL-74，第二次同步 main 時搬進 PostgreSQL）。表的說明見 db/migrations/0013_contract_mandate_items.sql。
+// 委託標的清單的 repository（MIL-74，第二次同步 main 時搬進 PostgreSQL）。表的說明見 db/migrations/0040_contracts_and_cases.sql。
 //
 // 形狀照 src/lib/practitioner-assignment/repository.ts：第一個參數是 withTx 給的 tx（OrgTx），
 // 不傳 org_id：INSERT 取交易的 app.org_id。查詢另外帶 org_id 條件，只認目前組織（MIL-115：案件成員政策讓別的組織的成員也讀得到合約，子表照樣只認自己組織）。別的組織的合約和不存在的合約沒有差別。

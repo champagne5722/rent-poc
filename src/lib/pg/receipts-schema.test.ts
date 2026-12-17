@@ -6,14 +6,14 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-125：migration 0075 的資料庫約束。寫入都從 app_rw 發出，用原始 SQL，測的是資料庫自己的防線。
+// MIL-125：migration 0060_ledger 的資料庫約束。寫入都從 app_rw 發出，用原始 SQL，測的是資料庫自己的防線。
 // 讀取政策的逐關係矩陣在 case-rls.test.ts，滲透探測在 rls-penetration.test.ts，這裡不重複。
 
 const CASE_A = testCaseId('CASEA1');
 const CASE_A2 = testCaseId('CASEA2');
 const CASE_B = testCaseId('CASEB1');
 
-describe('入帳確認、配置與持有人確認紀錄的表與約束（0075）', () => {
+describe('入帳確認、配置與持有人確認紀錄的表與約束', () => {
   let testDb: TestDb;
   let db: PGliteInterface;
   let withTx: WithTx;

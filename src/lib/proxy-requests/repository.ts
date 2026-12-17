@@ -6,7 +6,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { generateProxyCode, hashProxyCode, proxyConfirmLinkPath } from './code';
 import { PROXY_CHECK_FAILED_NEXT_STEP, PROXY_STAGE_LABEL, type ProxyStage } from './stage';
 
-// 代辦申請的業者端資料存取（MIL-258）。每個函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0126 的函式註解。
+// 代辦申請的業者端資料存取（MIL-258）。每個函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0090_proxy_requests 的函式註解。
 // 時間由呼叫端傳入，這裡不呼叫 new Date()。稽核事件寫在業者自己的鏈，payload 只放 ID 與種類，不放碼、屋主姓名與代填內容。
 
 /**

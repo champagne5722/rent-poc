@@ -74,7 +74,6 @@ export type LoadFactsResult =
   | { ok: false; reason: 'not_found' | 'wrong_state' | 'not_applicable' | 'no_contract' | 'no_lessee' };
 
 interface CaseRow {
-  kind: string;
   case_kind: StatutoryCaseKind;
   business_type: BusinessType | null;
   title: string | null;
@@ -94,7 +93,7 @@ export function routingFactsForCase(kase: Pick<CertificateCaseFacts, 'caseKind' 
 
 export async function loadCaseFacts(tx: OrgTx, caseId: string): Promise<(CertificateCaseFacts & { currentContractId: string | null }) | null> {
   const { rows } = await tx.query<CaseRow>(
-    `SELECT kind, case_kind, business_type, title, state, current_contract_id FROM org.cases
+    `SELECT case_kind, business_type, title, state, current_contract_id FROM org.cases
       WHERE id = $1 AND org_id = current_setting('app.org_id', true)`,
     [caseId],
   );

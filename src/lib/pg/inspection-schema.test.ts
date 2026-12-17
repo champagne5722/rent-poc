@@ -6,14 +6,14 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-135：migration 0102 的資料庫約束、觸發器與讀取政策。寫入都從 app_rw 發出，用原始 SQL，測的是資料庫自己的防線。
+// MIL-135：migration 0110_inspections_and_repairs 的資料庫約束、觸發器與讀取政策。寫入都從 app_rw 發出，用原始 SQL，測的是資料庫自己的防線。
 // 讀取政策的逐關係矩陣在 case-rls.test.ts，滲透探測在 rls-penetration.test.ts，這裡驗證草稿隱藏、凍結與承租人確認。
 
 const CASE_A = testCaseId('NSPCA1');
 const CASE_OTHER = testCaseId('NSPCA2');
 const CASE_B = testCaseId('NSPCB1');
 
-describe('入住點交的表、觸發器與讀取政策（0102）', () => {
+describe('入住點交的表、觸發器與讀取政策', () => {
   let testDb: TestDb;
   let db: PGliteInterface;
   let withTx: WithTx;

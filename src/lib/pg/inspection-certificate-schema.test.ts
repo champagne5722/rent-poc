@@ -6,15 +6,15 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-138 段二：migration 0111 的點交證明表。寫入都從 app_rw 發出，用原始 SQL，測的是資料庫自己的防線：
+// MIL-138 段二：migration 0110_inspections_and_repairs 的點交證明表。寫入都從 app_rw 發出，用原始 SQL，測的是資料庫自己的防線：
 // 插入條件、狀態機、內容快照凍結、同時只有一列有效的證明、讀取政策（承租人看不到還沒送簽的）。
-// 簽章紀錄與失效紀錄的形狀與外鍵在 inspection-certificate-upgrade.test.ts，滲透探測在 rls-penetration.test.ts。
+// 簽章紀錄與失效紀錄的形狀與外鍵在 signature-subject-certificate.test.ts，滲透探測在 rls-penetration.test.ts。
 
 const CASE_A = testCaseId('CRTCA1');
 const CASE_OTHER = testCaseId('CRTCA2');
 const CASE_B = testCaseId('CRTCB1');
 
-describe('點交證明的表、觸發器與讀取政策（0111）', () => {
+describe('點交證明的表、觸發器與讀取政策', () => {
   let testDb: TestDb;
   let db: PGliteInterface;
   let withTx: WithTx;

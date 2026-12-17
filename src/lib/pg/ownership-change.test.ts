@@ -12,7 +12,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-225 資料段二：規則 3（所有權變更）的資料庫函式（migration 0096）。
+// MIL-225 資料段二：規則 3（所有權變更）的資料庫函式（migration 0072_ownership_rosters）。
 // 同一份案例表（ownership-change-cases.ts）與 TypeScript 的 classifyOwnershipOutcome、planOwnershipChange 對照。
 // 判定、失效、通知與不洩漏的流程在本檔後半。
 
@@ -375,7 +375,7 @@ async function nodeStatuses() {
 
 const addCase = (orgId: string, unitId: string, state: string) =>
   asMember(orgId, PARTY_OF[orgId], (tx) =>
-    tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, rental_unit_id, title) VALUES ($1, $2, 'lease', $3, 'self_managed', $4, '案件')`, [newUlid(), orgId, state, unitId]),
+    tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, rental_unit_id, title) VALUES ($1, $2, 'lease', $3, 'self_managed', $4, '案件')`, [newUlid(), orgId, state, unitId]),
   );
 
 /** 王先生（甲，第 1 列）先通過，弟弟（乙，第 2 列，謄本列印日期 11-25）加入。丙是陳先生，登錄同一個建號，等營運者判定。 */
@@ -573,7 +573,7 @@ describe('規則 3：弟弟把二分之一賣給陳先生', () => {
     const { b, c } = await brotherSold();
     await decideChange(orgC, c.itemId, CHEN_BOUGHT_HALF);
     expect(await readRosterAs(orgB, b.unitId)).toEqual([]);
-    // 弟弟的錨點是加入時併入的。資料段四（0108）之後，加入的共有人在節點核對期間能新增分租單位。失效後被擋，錯誤碼與一般屋主的失效相同
+    // 弟弟的錨點是加入時併入的。資料段四之後，加入的共有人在節點核對期間能新增分租單位。失效後被擋，錯誤碼與一般屋主的失效相同
     const sublet = await asMember(orgB, partyB, (tx) => tx.query('SELECT * FROM registry.create_sublet_unit($1, $2, $3)', [b.unitId, newUlid(), '房間']).then(() => 'ok', (e: { code?: string }) => e.code));
     expect(sublet).toBe('PE001');
     expect(await asMember(orgB, partyB, async (tx) => (await tx.query('SELECT * FROM registry.submittable_unit_ids($1)', [[b.unitId]])).rows)).toEqual([]);

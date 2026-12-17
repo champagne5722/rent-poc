@@ -1,7 +1,7 @@
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 
-// 委託管理合約草稿擬好之後，通知屋主填委託人的戶籍地址、通訊地址與聯絡電話（GitHub #252，migration 0135）。
+// 委託管理合約草稿擬好之後，通知屋主填委託人的戶籍地址、通訊地址與聯絡電話（GitHub #252，migration 0085_request_grants_and_cases）。
 // 三項只由委託人自己填（公告應記載事項第 15 點），業者填不了。沒有這則通知時，屋主只能自己進合約頁才知道。
 //
 // 寫入由資料庫函式 `registry.notify_mandator_fill_contact` 做，因為通知要寫進屋主組織，業者組織的交易寫不進去。

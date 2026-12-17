@@ -6,14 +6,14 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type WithTx } from './with-tx';
 
-// MIL-212 資料段二：代管業者代屋主操作與清單的凍結，在真實 PostgreSQL 上驗證（migration 0112）。
+// MIL-212 資料段二：代管業者代屋主操作與清單的凍結，在真實 PostgreSQL 上驗證（migration 0085_request_grants_and_cases）。
 // PGlite 的角色與權限模型與真實 PostgreSQL 不同。這裡確認：
 //   1. registry.on_behalf_mandate 在 FORCE RLS 的定義者身分下讀 org.cases、org.contracts、org.contract_mandate_items，回得出委託範圍，
 //      結束、別人、不存在都是零列。
 //   2. 申請完成之後，清單與案件的目前合約凍結（42501）。
 //   3. 業者能改自己建的分租單位列的內容欄位，來源欄位不能改。
 //   4. registry.notify_mandate_ended 只寫屋主組織，同一個案件只通知一次。
-//   5. registry.notify_mandator_fill_contact（#252，migration 0135）：同一個案件只通知一次（唯一鍵，兩個交易同時呼叫也只有一則），代辦申請不通知。
+//   5. registry.notify_mandator_fill_contact（#252，migration 0085_request_grants_and_cases）：同一個案件只通知一次（唯一鍵，兩個交易同時呼叫也只有一則），代辦申請不通知。
 // 只在有 TEST_DATABASE_URL 時執行，說明見 pg-integration.test.ts。
 
 const adminUrl = process.env.TEST_DATABASE_URL;
@@ -119,7 +119,7 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
     const leaseCase = newUlid();
     await asPractice(async (tx) => {
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, case_kind, title, rental_unit_id, source_request_id) VALUES ($1, $2, 'management', 'draft', 'management', '委託管理', $3, $4)`,
+        `INSERT INTO org.cases (id, org_id, state, case_kind, title, rental_unit_id, source_request_id) VALUES ($1, $2, 'draft', 'management', '委託管理', $3, $4)`,
         [mandateCase, practiceOrg, unit.unitId, requestId],
       );
       await tx.query(`INSERT INTO org.contracts (id, org_id, contract_type, fields, signature_fields, case_id) VALUES ($1, $2, 'management', '{}'::jsonb, '[]'::jsonb, $3)`, [contractId, practiceOrg, mandateCase]);
@@ -130,7 +130,7 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
       );
       await tx.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [mandateCase, contractId]);
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, case_kind, business_type, title, rental_unit_id, source_request_id) VALUES ($1, $2, 'lease', 'draft', 'lease', 'managed', '租賃', $3, $4)`,
+        `INSERT INTO org.cases (id, org_id, state, case_kind, business_type, title, rental_unit_id, source_request_id) VALUES ($1, $2, 'draft', 'lease', 'managed', '租賃', $3, $4)`,
         [leaseCase, practiceOrg, unit.unitId, requestId],
       );
       await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, $2, $3, $4, 'mandator', tstzrange(now() - interval '1 day', NULL, '[)'))`, [newUlid(), practiceOrg, mandateCase, ownerParty]);

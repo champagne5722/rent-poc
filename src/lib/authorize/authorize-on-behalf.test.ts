@@ -144,7 +144,7 @@ describe('沒有有效的委託：一律 no_mandate_link', () => {
       await setMandateState(mandate.caseId, state);
       expect({ state, ...(await outcome('repair.manage', leaseCaseId)) }).toEqual({ state, ok: false, reason: 'no_mandate_link' });
     }
-    // 結束的案件不能改回進行中（0104）。委託終止之後業者回不來
+    // 結束的案件不能改回進行中。委託終止之後業者回不來
   });
 
   it('申請結束（屋主結束委託）：no_mandate_link', async () => {

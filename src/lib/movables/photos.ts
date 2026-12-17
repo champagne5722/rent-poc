@@ -3,7 +3,7 @@ import type { StoredPhoto } from '@/lib/file-store';
 import { isUlid, newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 
-// 動產照片（#513，規格 #461，migration 0235）。所有方法在 withTx 給的 tx 內執行，組織由交易的 app.org_id 決定，RLS 負責隔離。
+// 動產照片（#513，規格 #461，migration 0030_properties）。所有方法在 withTx 給的 tx 內執行，組織由交易的 app.org_id 決定，RLS 負責隔離。
 // 檔案本體在 FileStore，資料表只存物件鍵與 SHA-256。交易內不得有 I/O，所以寫檔與刪檔由呼叫端在交易外做：
 //   新增：先 checkCanAddMovablePhoto，再 storePhoto 寫檔，再開交易 addMovablePhoto。交易失敗時 discardPhoto。
 //   移除：交易內 removeMovablePhoto 刪資料列並回物件鍵，提交後呼叫端再刪檔。

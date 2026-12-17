@@ -369,7 +369,7 @@ describe('滲透：不能結束的人，回應與案件不存在逐位元相同�
     await rowsOf(kit.orgA, `SELECT 1`);
     await kit.asOwner(async (db) => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-      await db.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '自管案件')`, [selfCase, kit.orgA]);
+      await db.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '自管案件')`, [selfCase, kit.orgA]);
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
     asPractice('admin');
@@ -742,7 +742,7 @@ describe('案件詳情的載入：終止與結束的旗標', () => {
     const selfCase = newUlid();
     await kit.asOwner(async (db) => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-      await db.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '自管案件')`, [selfCase, kit.orgA]);
+      await db.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '自管案件')`, [selfCase, kit.orgA]);
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
     asPractice('admin');

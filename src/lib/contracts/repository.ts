@@ -2,7 +2,6 @@ import { appendAudit } from '@/lib/audit';
 import type { ContractType } from '@/lib/labels';
 import { newUlid, shortUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
-import { withCurrentRouting } from '@/lib/signature-routing/legacy-routing-snapshot';
 import type {
   Contract,
   ContractEvent,
@@ -50,8 +49,8 @@ function toContract(row: ContractRow): Contract {
     property_id: row.property_id,
     contract_type: row.contract_type,
     status: row.status,
-    // pg 與 PGlite 都會把 jsonb 轉成物件。舊的分流條件快照換成新形狀再交出去，資料庫的列不改（MIL-203，ADR-0006）
-    fields: withCurrentRouting(row.contract_type, row.fields),
+    // pg 與 PGlite 都會把 jsonb 轉成物件
+    fields: row.fields,
     signature_fields: row.signature_fields,
     declined_reason: row.declined_reason,
     derived_from: row.derived_from,
@@ -65,7 +64,7 @@ function toContract(row: ContractRow): Contract {
 
 /**
  * 新的在前。ULID 隨時間遞增，所以 id DESC 就是建立時間由新到舊。
- * 只列目前組織自己的合約：案件成員政策（0045）讓別的組織的案件成員也讀得到合約，合約清單不含那些。
+ * 只列目前組織自己的合約：案件成員政策讓別的組織的案件成員也讀得到合約，合約清單不含那些。
  */
 export async function listContracts(tx: OrgTx): Promise<Contract[]> {
   const { rows } = await tx.query<ContractRow>(
@@ -90,7 +89,7 @@ export async function getContractCaseId(tx: OrgTx, contractId: string): Promise<
  */
 export async function getContract(tx: OrgTx, id: string, lock?: 'update' | 'share'): Promise<Contract | null> {
   const suffix = lock === 'update' ? ' FOR UPDATE' : lock === 'share' ? ' FOR SHARE' : '';
-  // 帶 org_id：案件成員政策（0045）讓別的組織的案件成員也讀得到合約，這裡只認目前組織自己的合約
+  // 帶 org_id：案件成員政策讓別的組織的案件成員也讀得到合約，這裡只認目前組織自己的合約
   const { rows } = await tx.query<ContractRow>(
     `SELECT ${COLUMNS} FROM org.contracts WHERE id = $1 AND org_id = current_setting('app.org_id', true)${suffix}`,
     [id],

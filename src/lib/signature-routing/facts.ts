@@ -1,7 +1,6 @@
 // 由合約的類型與欄位快照組出分流事實（ADR-0021 決議 1）。純函式，沒有 I/O。
 //
 // 規則表看案件種類（ADR-0030，MIL-197）。合約的欄位快照 `fields.routing` 存案件種類與是否有經紀業者居間（MIL-203）。
-// 2026-11-28 以前建立的合約存舊形狀，由轉接檔 `legacy-routing-snapshot.ts` 換成新形狀，這裡不認得舊欄位。
 // 案件的 `case_kind` 與快照在建立時一起寫入，所以案件與合約的案件種類一致。
 
 import { STATUTORY_CASE_KINDS } from '../cases/case-kind';
@@ -9,13 +8,12 @@ import { BUSINESS_TYPES } from '../cases/transitions';
 import { BUSINESS_TYPE_LABELS, type ContractType } from '../labels';
 import { statusPresentation } from '../status-presentation';
 import type { ContractRoutingConditions } from '../types';
-import { convertLegacyRouting, isLegacyRoutingSnapshot } from './legacy-routing-snapshot';
 import type { CaseRoutingBasis, RoutingFacts } from './types';
 
 /**
  * 失敗有兩種：
  * - `invalid_shape`：快照的形狀不對。存草稿時擋下。
- * - `undefined_combination`：快照的欄位互相矛盾，換不成任何案件種類，例如「代管且承租人是包租業者」。
+ * - `undefined_combination`：快照的欄位互相矛盾，例如委託管理合約搭租賃案件。
  *   草稿可以先存，送簽與畫面的簽署序列會擋下。
  */
 export type RoutingFactsResult =
@@ -74,7 +72,6 @@ function caseBasisOf(contractType: ContractType, routing: ContractRoutingConditi
 
 /**
  * @param stored `fields.routing` 的原始值。undefined 代表沒有填，其他值形狀不對時回報錯誤，不退回預設值。
- * 新形狀直接用，舊形狀經轉接檔換成新形狀。
  * 委託管理合約沒有分流條件時是委託管理案件（委託管理合約只存在於代管，ADR-0018 決議 5）。
  */
 export function routingFactsOf(contractType: ContractType, stored: unknown): RoutingFactsResult {
@@ -83,22 +80,14 @@ export function routingFactsOf(contractType: ContractType, stored: unknown): Rou
     routing = undefined;
   } else if (isRoutingConditions(stored)) {
     routing = stored;
-  } else if (isLegacyRoutingSnapshot(stored)) {
-    const converted = convertLegacyRouting(contractType, stored);
-    if (!converted.ok) return undefinedCombination(converted.description);
-    routing = converted.routing;
   } else {
     return { ok: false, code: 'invalid_shape', reason: '合約上的分流條件格式不正確' };
   }
   const basis = caseBasisOf(contractType, routing);
   if (!basis) {
     const conditions = contractType === 'management' ? `委託管理合約、${describeRoutingConditions(routing!)}` : describeRoutingConditions(routing!);
-    return undefinedCombination(conditions);
+    return { ok: false, code: 'undefined_combination', reason: `規則表沒有定義「${conditions}」這個組合` };
   }
   if (contractType === 'management') return { ok: true, facts: { documentType: 'management', ...basis } };
   return { ok: true, facts: { documentType: 'lease', brokerMediated: (routing ?? DEFAULT_ROUTING).brokerMediated, ...basis } };
-}
-
-function undefinedCombination(conditions: string): RoutingFactsResult {
-  return { ok: false, code: 'undefined_combination', reason: `規則表沒有定義「${conditions}」這個組合` };
 }

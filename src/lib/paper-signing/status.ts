@@ -7,7 +7,7 @@ import type { AnswerResult } from './public';
 
 // 業者端讀紙本簽署的狀態（MIL-249）：每位對方席位的確認狀態，以及補送卡住的事件。組織交易內呼叫，route 先 authorize。
 
-/** 事件的去重鍵規則必須與 org.answer_paper_confirmation 相同（migration 0122 的註解）：declined 是「連結 ID:declined」，
+/** 事件的去重鍵規則必須與 org.answer_paper_confirmation 相同（migration 0050_signing 的註解）：declined 是「連結 ID:declined」，
  *  completed 是「最後一位確認的連結 ID:completed」（確認時間最晚者，同時間取 ID 大者）。 */
 export interface PendingPaperEvent {
   /** 補送時要用的事件，形狀與公開確認入口的回答結果相同，所以走同一個 dispatchPaperEvent。 */

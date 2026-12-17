@@ -4,7 +4,7 @@ import type { ContractFileKind, ContractFileStatus } from '../types';
 
 // 簽署任務的文件紀錄（ADR-0010 決議 10，MIL-85 搬進 PostgreSQL）：已簽 PDF 與 Audit Trail File 以簽署任務為鍵。
 // 保存結果一律入庫：成功記檔案資訊，失敗記錯誤訊息供補抓。檔案本體在 FileStore（MIL-87），
-// 這裡只記物件 key 與 SHA-256，不記本機路徑。表見 db/migrations/0006_sign_tasks.sql 與 0008_file_store.sql。
+// 這裡只記物件 key 與 SHA-256，不記本機路徑。表見 db/migrations/0050_signing.sql。
 
 // 對外的欄位名沿用 contract_files，GET /api/contracts/[id]/files 的回應形狀才不變
 export interface SignTaskFile {

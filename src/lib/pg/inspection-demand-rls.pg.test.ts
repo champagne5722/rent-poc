@@ -5,7 +5,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// 退租點交的催告與視為完成，在真實 PostgreSQL 上的併發行為（MIL-136，migration 0110）。
+// 退租點交的催告與視為完成，在真實 PostgreSQL 上的併發行為（MIL-136，migration 0110_inspections_and_repairs）。
 // PGlite 的完整案例在 inspection-demand-schema.test.ts。這裡驗證三件在真實 PostgreSQL 才可靠的事：
 // 1. 標記視為完成與承租人確認同時發生：觸發器用 FOR SHARE 讀父列，後到的交易等前一個提交後重新檢查狀態，不會同時有確認與視為完成。
 // 2. 標記視為完成與新記一筆催告同時發生：不論誰先，結果都是「依據的催告是所定期限最晚的那一筆」或「點交已經不能記催告」。
@@ -36,7 +36,7 @@ describe.skipIf(!adminUrl)('退租點交的催告與視為完成（真實 Postgr
   async function pendingWithNotice(): Promise<{ caseId: string; id: string; noticeId: string }> {
     await advanceToday(0);
     const caseId = newUlid();
-    await dbh.owner.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type) VALUES ($1, $2, 'lease', 'move_out', 'self_managed')`, [caseId, orgA]);
+    await dbh.owner.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'move_out', 'self_managed')`, [caseId, orgA]);
     for (const [party, relation] of [
       [lessor, 'lessor'],
       [lessee, 'lessee'],

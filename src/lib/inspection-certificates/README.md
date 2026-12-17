@@ -13,7 +13,7 @@ MIL-138 段二，依據 ADR-0051 決議 1、2、4、5、11，租賃住宅市場�
 - 專任管理人員的資格檢查沿用 `checkSendPreconditions`（經 `evaluateSend`）。缺少可簽章的專任管理人員時不得送簽，原因一次列完。
 - 一筆點交紀錄可以有多筆證明列。同一筆紀錄同時只有一列「有效」的證明（沒有失效的那一列），失效之後重新產出新的一列。一個簽署標的永遠只有一個簽署任務，所以重新產出不重用舊的 ID。
 - 能產出證明的點交紀錄狀態集中在 `eligibility.ts` 的 `CERTIFIABLE_INSPECTION_STATES`，現在是 `confirmed`。MIL-136 新增「視為完成」的狀態之後，把它加進這個常數。資料庫的插入觸發器只擋草稿與待承租人確認，不必再改 migration。
-- 「點交紀錄已有簽完的證明」不是點交紀錄上的欄位（0102 的觸發器凍結已確認的紀錄），由 `hasCompletedCertificate`、`listInspectionIdsWithCompletedCertificate` 推導。退租點交推進前提的 `certificateCompleted` 用它。
+- 「點交紀錄已有簽完的證明」不是點交紀錄上的欄位（觸發器凍結已確認的紀錄），由 `hasCompletedCertificate`、`listInspectionIdsWithCompletedCertificate` 推導。退租點交推進前提的 `certificateCompleted` 用它。
 
 ## 狀態
 
@@ -30,7 +30,7 @@ MIL-138 段二，依據 ADR-0051 決議 1、2、4、5、11，租賃住宅市場�
 
 | 檔案 | 內容 |
 | -- | -- |
-| `db/migrations/0111_inspection_certificates.sql` | 表、觸發器、政策，並替換簽章紀錄與失效紀錄的形狀 CHECK，加 `(org_id, other_subject_id)` 外鍵 |
+| `db/migrations/0110_inspections_and_repairs.sql` | 表、觸發器、政策，並替換簽章紀錄與失效紀錄的形狀 CHECK，加 `(org_id, other_subject_id)` 外鍵 |
 | `eligibility.ts` | 哪些點交紀錄狀態能產出證明 |
 | `content.ts` | 內容快照組裝、正規化 JSON、SHA-256。純函式 |
 | `pdf.ts` | 證明的 PDF 與簽名框。簽署欄另起一頁排在最後，用法定稱謂 |

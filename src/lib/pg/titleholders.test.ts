@@ -19,7 +19,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// GitHub #463：所有權人的四張只增表、遮罩姓名檢查與定義者函式（migration 0200）。
+// GitHub #463：所有權人的四張只增表、遮罩姓名檢查與定義者函式（migration 0120_titleholders_and_org_form）。
 // 一律以 app_rw 從外部觀察；看 registry 的列或直接寫資料時才用 asRole 換成 app_owner。
 // 真實 PostgreSQL 才測得到的部分（並發修改）在 titleholders.pg.test.ts。
 
@@ -310,7 +310,7 @@ describe('自然人只存遮罩姓名', () => {
     expect(await ownerRows(`SELECT 1 FROM registry.titleholders WHERE id = $1`, [res.id])).toHaveLength(0);
   });
 
-  it('所有權部既有的檢查函式沒有改動（定義只有 0085 一份）', async () => {
+  it('所有權部的遮罩姓名檢查函式：證號樣式與長度上限', async () => {
     const defs = await ownerRows(`SELECT pg_get_functiondef('registry.holder_masked_acceptable(text)'::regprocedure) AS def`);
     expect(defs[0].def).toContain(`[A-Za-z][12][0-9]{8}|[0-9]{6,}`);
     expect(defs[0].def).toContain('char_length(btrim(p_value)) <= 40');

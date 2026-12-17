@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { seedInquiry, seedPublishedListing, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
 import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
+import { waitForButtonOrReload } from '../helpers/wait-for-button';
 
 // 可用性基準的渲染檢查（usability-baseline skill，第 1 層，前台與後台共用）。
 // 每一頁量三件事：axe 的 WCAG 2.2 A 與 AA 違規（含 24px 的 target-size）、前台 44px 的觸控目標、Tab 走過時焦點看不到的次數。
@@ -103,9 +104,12 @@ async function gotoSurvivingDevRestart(page: Page, url: string): Promise<void> {
 
 async function measure(page: Page, target: Target, seeded: Seeded): Promise<Record<string, number>> {
   if (target.viewport) await page.setViewportSize(target.viewport);
-  await gotoSurvivingDevRestart(page, typeof target.path === 'string' ? target.path : target.path(seeded));
-  await page.waitForLoadState('networkidle');
-  if (target.waitForButton) await page.getByRole('button', { name: target.waitForButton }).waitFor();
+  const load = async () => {
+    await gotoSurvivingDevRestart(page, typeof target.path === 'string' ? target.path : target.path(seeded));
+    await page.waitForLoadState('networkidle');
+  };
+  await load();
+  if (target.waitForButton) await waitForButtonOrReload(page, { pageName: target.name, button: target.waitForButton, reload: load });
   const counts: Record<string, number> = await axeCounts(page);
   if (target.touch) {
     const small = await smallTouchTargetCount(page);

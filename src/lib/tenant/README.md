@@ -6,7 +6,7 @@
 
 ## 身分與路徑
 
-- 承租人身分：帳號的 party 是任何案件的有效 `lessee` 或 `co_lessee` 成員。判斷在資料庫函式 `org.party_has_tenant_membership(party_id)`（0049，定義者函式，跨組織讀成員表，只回 boolean）。登入流程在驗證碼通過之後才呼叫它，MIL-89 的系統目錄檢查要納入這個跨組織讀取的函式。
+- 承租人身分：帳號的 party 是任何案件的有效 `lessee` 或 `co_lessee` 成員。判斷在資料庫函式 `org.party_has_tenant_membership(party_id)`（定義者函式，跨組織讀成員表，只回 boolean）。登入流程在驗證碼通過之後才呼叫它，MIL-89 的系統目錄檢查要納入這個跨組織讀取的函式。
 - 脈絡是 `party`，不需要組織。出租人、屋主等關係的 party 不得從承租人端讀，`requireTenantRelation` 擋下。
 - 頁面：`/tenant`（我的案件）、`/tenant/cases/[id]`。API：`/api/tenant/cases`、`/api/tenant/cases/[id]`、`/api/tenant/cases/[id]/signed-pdf`。`/tenant` 底下一律只接受 party 脈絡，組織脈絡回 403。
 - 殼層：`shellFor('/tenant...')` 是 `'tenant'`，由 `src/app/tenant/layout.tsx` 掛 `TenantShell`。`OwnerShell` 與 `/owner` 不動。

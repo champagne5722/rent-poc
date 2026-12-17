@@ -6,7 +6,7 @@ import type { DbContext, OrgTx } from './with-tx';
 
 // MIL-186 的滲透測試：app_rw 沒有任何能單獨呼叫的入口，能取得「某個證書鍵在別家有沒有在職」。
 //
-// 專任判定在 submit_practitioner 與 create_employment 內（0072）。這裡用各種呼叫者關係直接呼叫，確認：
+// 專任判定在 submit_practitioner 與 create_employment 內。這裡用各種呼叫者關係直接呼叫，確認：
 //   1. 單獨的查詢入口（employment_exclusivity_facts）已移除，內部判定函式 exclusivity_verdict 不授權給 app_rw。
 //   2. 寫入路徑回給呼叫者的只有結論與自己的物件 ID，不含別家任職的日期、狀態、筆數與 ID。
 //   3. 不能到達判定的呼叫者，真實與不存在的證書鍵得到逐值相同的回應。

@@ -107,7 +107,7 @@ async function seedLegacyMaster(): Promise<string> {
   const caseId = newUlid();
   await kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-    await db.query(`INSERT INTO org.cases (id, org_id, kind, state, case_kind, title, lease_end) VALUES ($1, $2, 'lease', 'active', 'master_lease', '舊包租案件', $3)`, [caseId, kit.orgA, taipeiDay(-1)]);
+    await db.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title, lease_end) VALUES ($1, $2, 'active', 'master_lease', '舊包租案件', $3)`, [caseId, kit.orgA, taipeiDay(-1)]);
     await db.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), kit.orgA, caseId, TEST_PARTY_ID]);
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
@@ -118,7 +118,7 @@ async function seedLegacyMaster(): Promise<string> {
 async function seedSublease(state: string, options: { linkedMaster?: string; unitId?: string | null } = {}): Promise<string> {
   const caseId = newUlid();
   await inA((tx) =>
-    tx.query(`INSERT INTO org.cases (id, org_id, kind, state, case_kind, linked_master_lease_case_id, rental_unit_id, title) VALUES ($1, $2, 'lease', $3, 'sublease', $4, $5, '轉租案件')`, [
+    tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, linked_master_lease_case_id, rental_unit_id, title) VALUES ($1, $2, $3, 'sublease', $4, $5, '轉租案件')`, [
       caseId,
       kit.orgA,
       state,

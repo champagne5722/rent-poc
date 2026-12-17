@@ -119,7 +119,7 @@ export function defineCoOwnerConsentSuite(env: CoOwnerConsentSuiteEnv): void {
   });
 
   describe('共有人不寫簽章紀錄與簽署失效紀錄', () => {
-    it('簽章紀錄的 CHECK 拒絕 co_owner_consent，形狀 CHECK（0103）沒有放行', async () => {
+    it('簽章紀錄的 CHECK 拒絕 co_owner_consent，形狀 CHECK沒有放行', async () => {
       const taskId = await insertTask('co_owner_consent');
       const signerId = await insertSigner(taskId, 'co_owner');
       await expect(

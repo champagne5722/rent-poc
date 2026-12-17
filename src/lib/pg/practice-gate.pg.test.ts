@@ -6,7 +6,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type WithTx } from './with-tx';
 
-// MIL-210 後半資料段二：業者的閘與守門觸發器補洞，在真實 PostgreSQL 上驗證（migration 0101）。
+// MIL-210 後半資料段二：業者的閘與守門觸發器補洞，在真實 PostgreSQL 上驗證（migration 0030_properties）。
 // PGlite 的角色與權限模型與真實 PostgreSQL 不同。這裡確認：
 //   1. 觸發器 properties_a_origin_guard：別的組織拿單位 ID 建物件列，錯誤與單位不存在逐欄相同，而且排在 properties_build_guard 之前。
 //   2. 業者在受託的物件上建分租單位：列的來源由資料庫帶入（先觸發器、後 RLS 的 WITH CHECK），申請結束後讀不到列與錨點。
@@ -199,7 +199,7 @@ describe.skipIf(!adminUrl)('業者的閘與守門觸發器補洞（真實 Postgr
     });
     const code = (fn: () => Promise<unknown>) => failure(fn).then((f) => f?.code);
     expect(await code(() => asPractice((tx) => tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, 'n', 'a', $4)`, [newUlid(), practiceOrg, own.unitId, id])))).toBe('42501');
-    // 因為申請建的分租單位列的內容欄位，業者能改（0112，MIL-212 資料段二）；來源欄位不能
+    // 因為申請建的分租單位列的內容欄位，業者能改（MIL-212 資料段二）；來源欄位不能
     expect(await code(() => asPractice((tx) => tx.query(`UPDATE org.properties SET name = 'x' WHERE id = $1`, [sublet.propertyId])))).toBeUndefined();
     expect(await code(() => asPractice((tx) => tx.query('UPDATE org.properties SET source_request_id = NULL WHERE id = $1', [sublet.propertyId])))).toBe('42501');
     expect(['42501', '55000']).toContain(await code(() => asPractice((tx) => tx.query('DELETE FROM org.properties WHERE id = $1', [sublet.propertyId]))));

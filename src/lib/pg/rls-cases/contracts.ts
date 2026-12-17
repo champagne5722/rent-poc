@@ -23,19 +23,6 @@ const orgTables: Record<string, OrgTableCase> = {
       return id;
     },
   },
-  'org.contract_practitioner_assignments': {
-    async seed(tx, orgId) {
-      const contractId = newUlid();
-      await tx.query('INSERT INTO org.contracts (id, org_id) VALUES ($1, $2)', [contractId, orgId]);
-      const id = newUlid();
-      await tx.query(
-        `INSERT INTO org.contract_practitioner_assignments (id, org_id, contract_id, slot, entity_id, practitioner_id)
-         VALUES ($1, $2, $3, 'penetration.slot', 'entity', 'practitioner')`,
-        [id, orgId, contractId],
-      );
-      return id;
-    },
-  },
   'org.contract_mandate_items': {
     async seed(tx, orgId) {
       // 父列：合約。業務鍵 (org_id, contract_id, position) 的 contract_id 是新的 ULID，position 固定
@@ -61,7 +48,6 @@ const caseScopedReads: Record<string, CaseScopedRead> = {
     note: '轉租案件的 owner 讀不到合約（P0-09 AC5）',
   },
   'org.contract_events': { readableBy: [], note: '合約歷程。成員讀取未開放，承租人端不需要（MIL-121）' },
-  'org.contract_practitioner_assignments': { readableBy: [], note: '舊表只剩沒有案件的合約（MIL-200 起有案件的合約存成案件成員，舊建約路徑已全部關閉，只有路徑關閉前建立的合約仍用舊表），只有主辦組織讀取' },
   'org.contract_mandate_items': {
     readableBy: ['mandator'],
     note: '委託標的清單（MIL-74）。合約子表，沒有 case_id，讀取政策 mandator_read 經合約找案件：只有自己是 mandator 的案件的清單，其他關係與非成員讀不到（MIL-212）',

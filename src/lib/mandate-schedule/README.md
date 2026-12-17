@@ -7,7 +7,7 @@ MIL-74 的成果。依據：P0-11、ADR-0018、GLOSSARY「委託標的清單」�
 | 檔案 | 內容 | 純函式 |
 |---|---|---|
 | `index.ts` | `MANDATE_SCOPES`（收租、押金管理、修繕、點交）、`MandateItem`、`mandateItemFromProperty`、`mandateItemsIssues`、`mandateScopesOf`、`isScopeMandated`、`parseMandateSelection`、`resolveMandateItems` | 是，client 也能引用 |
-| `repository.ts` | `getMandateItems(tx, contractId)`、`replaceMandateItems(tx, contractId, items)`、`copyMandateItems(tx, fromContractId, toContractId)`。表 `org.contract_mandate_items` 在 `db/migrations/0013_contract_mandate_items.sql` | |
+| `repository.ts` | `getMandateItems(tx, contractId)`、`replaceMandateItems(tx, contractId, items)`、`copyMandateItems(tx, fromContractId, toContractId)`。表 `org.contract_mandate_items` 在 `db/migrations/0040_contracts_and_cases.sql` | |
 
 ## 資料
 

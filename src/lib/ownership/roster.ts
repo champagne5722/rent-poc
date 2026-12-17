@@ -1,6 +1,6 @@
 // 所有權部的驗證與分數運算（MIL-223，spec MIL-220）。純函式，沒有 I/O，前端與伺服器共用。
 //
-// 規則與資料庫的 registry.normalize_ownership_roster（migration 0092）逐項相同，兩邊的對照測試在 ownership-roster.test.ts。
+// 規則與資料庫的 registry.normalize_ownership_roster（migration 0072_ownership_rosters）逐項相同，兩邊的對照測試在 ownership-roster.test.ts。
 // 分數全程用 BigInt 做整數運算（通分、約分），不用浮點數。MIL-226 的同意門檻也用這裡的 sumFractions 與 compareFractions。
 
 /** 共有的類型：單獨所有、分別共有、公同共有。 */

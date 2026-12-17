@@ -14,7 +14,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-226 資料段：送簽前檢查共有人的同意門檻（migration 0099，民法第 820 條第 1 項）。
+// MIL-226 資料段：送簽前檢查共有人的同意門檻（migration 0100_co_owner_consents，民法第 820 條第 1 項）。
 // 一律以 app_rw 從外部觀察，看 registry 的列或呼叫內部函式時才用 asRole 換成 app_owner。
 // 第一部分：共用案例表（consent-threshold-cases.ts）對 registry.evaluate_consent，與 TypeScript 的 evaluateConsent 逐案相同。
 // 第二部分：王先生與弟弟的真實資料流程，含不洩漏的逐位元對照。
@@ -126,7 +126,7 @@ describe('函式的授權與屬性', () => {
     );
     expect(rows).toHaveLength(6);
     for (const r of rows) {
-      // 0129：業者的判定會暫時切換 app.org_id（set_config），所以是 VOLATILE。它不寫任何表。其他函式仍然不是 VOLATILE
+      // 業者的判定會暫時切換 app.org_id（set_config），所以是 VOLATILE。它不寫任何表。其他函式仍然不是 VOLATILE
       if (r.proname === 'practice_co_owner_consent_met') expect(r.provolatile, r.proname).toBe('v');
       else expect(r.provolatile, r.proname).not.toBe('v');
       expect(String(r.proconfig), r.proname).toMatch(/search_path=/);

@@ -21,7 +21,7 @@ import { deadlineOf, effectiveStatus, type StoredStatus } from './status';
 import { factsOf, iso } from './repository';
 
 // 屋主端的資料存取（MIL-206）。一律在屋主組織的成員脈絡內呼叫。
-// 每個函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0086 的函式註解。時間由呼叫端傳入。
+// 每個函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0080_mandate_requests 的函式註解。時間由呼叫端傳入。
 // 稽核事件寫在屋主自己的鏈，payload 只放 ID 與計數。業者的鏈沒有屋主的任何事件，業者只收到站內通知。
 
 interface OwnerRow {

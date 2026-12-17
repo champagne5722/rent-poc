@@ -15,7 +15,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-225 資料段三：矛盾個案的三種決定落地（migration 0098）。
+// MIL-225 資料段三：矛盾個案的三種決定落地（migration 0075_ownership_conflicts）。
 // 前半：同一份案例表（conflict-decision-cases.ts）與 TypeScript 的 planConflictDecision 對照，資料庫的 analyze_ownership_conflict 與預覽函式逐案相同。
 // 後半：決定的資料動作、第二道確認、不能做時什麼都不寫、預覽數字與實際相同、不洩漏、取鎖順序。
 // 同時寫入的死結測試在 ownership-conflict-lock.pg.test.ts（PGlite 只有一條連線）。
@@ -143,7 +143,7 @@ const addActiveCases = (orgId: string, unitId: string, count: number) =>
   owner(async () => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
     for (let i = 0; i < count; i += 1) {
-      await db.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, rental_unit_id) VALUES ($1, $2, 'lease', 'active', 'self_managed', $3)`, [newUlid(), orgId, unitId]);
+      await db.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, rental_unit_id) VALUES ($1, $2, 'lease', 'active', 'self_managed', $3)`, [newUlid(), orgId, unitId]);
     }
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });

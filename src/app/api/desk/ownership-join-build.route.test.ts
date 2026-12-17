@@ -28,7 +28,7 @@ vi.mock('@/lib/file-store', async (importOriginal) => ({
   getFileStore: () => kit.store,
 }));
 
-// MIL-225 資料段四（migration 0108）：加入的共有人（弟弟）在自己的物件上新增分租單位與修正建號。
+// MIL-225 資料段四（migration 0030_properties）：加入的共有人（弟弟）在自己的物件上新增分租單位與修正建號。
 // 主要 seam：route handler 直接呼叫，配 PGlite 與切換組織。資料庫函式本身的案例在 src/lib/pg/co-owner-build.test.ts。
 //
 // 甲組織是先通過核對的王先生，乙組織是弟弟。兩邊登錄同一個建號，謄本寫兩人各二分之一。

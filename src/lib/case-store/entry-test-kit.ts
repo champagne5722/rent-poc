@@ -99,7 +99,7 @@ export async function seedMandateCase(
       [contractId, input.orgId],
     );
     await db.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, case_kind, title, current_contract_id) VALUES ($1, $2, 'management', $3, 'management', '測試委託管理案件', $4)`,
+      `INSERT INTO org.cases (id, org_id, state, case_kind, title, current_contract_id) VALUES ($1, $2, $3, 'management', '測試委託管理案件', $4)`,
       [caseId, input.orgId, input.state ?? 'active', contractId],
     );
     await db.query(
@@ -158,8 +158,8 @@ export async function activateMandate(
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [input.practiceOrgId]);
     try {
       await db.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, case_kind, title, rental_unit_id, source_request_id, valid_until)
-         VALUES ($1, $2, 'management', 'draft', 'management', '測試委託管理案件', $3, $4, $5::date)`,
+        `INSERT INTO org.cases (id, org_id, state, case_kind, title, rental_unit_id, source_request_id, valid_until)
+         VALUES ($1, $2, 'draft', 'management', '測試委託管理案件', $3, $4, $5::date)`,
         [caseId, input.practiceOrgId, input.granted.unitId, input.granted.requestId, input.validUntil ?? null],
       );
       await db.query(

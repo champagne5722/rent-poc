@@ -7,8 +7,8 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-210 後半資料段二：業者的閘與權源接點（migration 0101）。
-// 1. 閘：registry.org_established_on 與 submittable_unit_ids 回到 0091 的語意，新增分租單位與設備的閘是 registry.org_may_build_on。
+// MIL-210 後半資料段二：業者的閘與權源接點（migration 0030_properties）。
+// 1. 閘：registry.org_established_on 與 submittable_unit_ids 只認自己的節點，新增分租單位與設備的閘是 registry.org_may_build_on。
 // 2. 守門觸發器補洞：app_rw 新增或改指向的物件列，單位必須是自己建的（properties_a_origin_guard）。
 // 3. 業者建的分租單位跟著申請失效：列記來源申請，申請無效時業者讀不到列，也讀不到它的錨點。
 // 4. practice_co_owner_consent_met 改用 request_valid_for_unit。
@@ -203,7 +203,7 @@ describe('閘：自己的節點與申請分開判定', () => {
     expect(await mayBuild(practiceOrg, unit.anchorId)).toBe(false);
   });
 
-  it('submittable_unit_ids 與 0091 相同：只列自己的節點已核對的單位，業者因為申請持有的單位不列', async () => {
+  it('submittable_unit_ids 只列自己的節點已核對的單位，業者因為申請持有的單位不列', async () => {
     const unit = await seedUnit();
     await acceptedRequest([unit.unitId]);
     const ids = (org: <T>(fn: (tx: OrgTx) => Promise<T>) => Promise<T>) =>
@@ -431,10 +431,10 @@ describe('業者建的分租單位跟著申請失效', () => {
       (await failure(() => asPractice((tx) =>
         tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, 'n', 'a', $4)`, [newUlid(), practiceOrg, own.unitId, request.id]))))?.code,
     ).toBe('42501');
-    // 改、刪來源列。因為申請建的分租單位列的內容欄位，業者能改（0112，MIL-212 資料段二）；來源欄位不能
+    // 改、刪來源列。因為申請建的分租單位列的內容欄位，業者能改（MIL-212 資料段二）；來源欄位不能
     expect(await failure(() => asPractice((tx) => tx.query(`UPDATE org.properties SET name = 'x' WHERE id = $1`, [sublet.propertyId])))).toBeNull();
     expect((await failure(() => asPractice((tx) => tx.query(`UPDATE org.properties SET source_request_id = NULL WHERE id = $1`, [sublet.propertyId]))))?.code).toBe('42501');
-    // 已成立的物件不得刪除（0088 的觸發器先擋，55000）。來源列的刪除另有 42501
+    // 已成立的物件不得刪除（觸發器先擋，55000）。來源列的刪除另有 42501
     expect(['42501', '55000']).toContain((await failure(() => asPractice((tx) => tx.query('DELETE FROM org.properties WHERE id = $1', [sublet.propertyId]))))?.code);
     // 把自己的列改指向因為申請建的分租單位：沒有來源的列會在申請無效後仍然讀得到
     expect(
@@ -466,13 +466,13 @@ describe('practice_co_owner_consent_met 用 request_valid_for_unit', () => {
   const met = (requestId: string, unitId: string) =>
     asPractice(async (tx) => (await tx.query<{ ok: boolean }>('SELECT registry.practice_co_owner_consent_met($1, $2) AS ok', [requestId, unitId])).rows[0].ok);
 
-  it('申請有效：沒有所有權部的舊物件算達標（與 0099 相同）', async () => {
+  it('申請有效：沒有所有權部的舊物件算達標', async () => {
     const unit = await seedUnit();
     const request = await acceptedRequest([unit.unitId]);
     expect(await met(request.id, unit.unitId)).toBe(true);
   });
 
-  it('申請結束、接受後 31 天失效、屋主賣掉房子：回 false（0099 只看原始狀態，失效的申請仍回 true）', async () => {
+  it('申請結束、接受後 31 天失效、屋主賣掉房子：回 false', async () => {
     const unit = await seedUnit();
     const ended = await acceptedRequest([unit.unitId]);
     await endRequest(ended.id);

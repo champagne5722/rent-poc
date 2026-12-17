@@ -1,11 +1,11 @@
-// 簽章紀錄的 repository（MIL-70，同步 main 時搬進 PostgreSQL）。表的說明見 db/migrations/0009_signature_records.sql。
+// 簽章紀錄的 repository（MIL-70，同步 main 時搬進 PostgreSQL）。表的說明見 db/migrations/0050_signing.sql。
 //
 // 形狀照 src/lib/contracts/repository.ts：第一個參數是 withTx 給的 tx（OrgTx），
 // 不傳 org_id：INSERT 取交易的 app.org_id，查詢靠 RLS 篩選。別的組織的合約和不存在的合約沒有差別。
 //
 // 前三個函式在簽署模組的交易內被訂閱者呼叫（`onSent`、`onOutcome`），與簽署進度同一個交易。
-// 它們收簽署標的（種類加 ID）。表有標的種類欄（db/migrations/0103）：合約的 ID 放 contract_id，
-// 其他種類放 other_subject_id。0111 起放行點交證明（外鍵指向 org.inspection_certificates），押金結算單與退還證明仍由形狀 CHECK 擋下。
+// 它們收簽署標的（種類加 ID）。表有標的種類欄（db/migrations/0050_signing.sql）：合約的 ID 放 contract_id，
+// 其他種類放 other_subject_id。放行點交證明（外鍵指向 org.inspection_certificates），押金結算單與退還證明仍由形狀 CHECK 擋下。
 // 後兩個讀取函式的回應帶 contractId，只讀合約。
 // 快照欄位是 jsonb，讀出來就是物件。
 

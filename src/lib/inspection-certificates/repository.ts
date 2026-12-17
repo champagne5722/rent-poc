@@ -12,7 +12,7 @@ import type {
   InspectionCertificateView,
 } from './types';
 
-// 點交證明的 repository（MIL-138 段二，migration 0111）。
+// 點交證明的 repository（MIL-138 段二，migration 0110_inspections_and_repairs）。
 //
 // 形狀照 src/lib/inspection-records/repository.ts：第一個參數是 OrgTx，查詢一律帶 org_id 與 case_id，
 // 別的組織的案件與不存在的案件沒有差別。承租人與屋主（別的組織的案件成員）經 withCaseMemberTx 讀取，

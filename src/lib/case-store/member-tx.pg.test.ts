@@ -64,7 +64,7 @@ describe.skipIf(!adminUrl)('withCaseMemberTx 的跨組織滲透（真實 Postgre
       await o.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, 'x')`, [id, email]);
     }
     await o.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', 'A'), ($3, $4, 'lease', 'active', 'self_managed', 'B')`,
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', 'A'), ($3, $4, 'lease', 'active', 'self_managed', 'B')`,
       [caseA, orgA, caseB, orgB],
     );
     const member = (caseId: string, org: string, party: string, period?: string) =>

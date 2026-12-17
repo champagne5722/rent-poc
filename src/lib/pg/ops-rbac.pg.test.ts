@@ -21,10 +21,12 @@ describe.skipIf(!adminUrl)('營運端權限預設資料（真實 PostgreSQL）',
     await dbh?.close();
   });
 
-  /** migration 檔的第 8 節。migration 連續執行兩次的意思，是這一節再執行，第一次已由 runner 跑過。 */
+  /** migration 檔的營運端預設資料一節。migration 連續執行兩次的意思，是這一節再執行，第一次已由 runner 跑過。 */
   const seedSection = () => {
-    const sql = readFileSync(path.join(MIGRATIONS_DIR, '0137_ops_rbac.sql'), 'utf8');
-    return sql.slice(sql.indexOf('-- 8. 預設的六個角色與五個部門'));
+    const sql = readFileSync(path.join(MIGRATIONS_DIR, '0010_accounts_and_audit.sql'), 'utf8');
+    const at = sql.indexOf('-- 預設的六個角色與五個部門');
+    // 到下一節的分隔線為止
+    return sql.slice(at, sql.indexOf('-- ====', at));
   };
 
   const counts = async () => {

@@ -2,7 +2,7 @@
 <!-- 模組說明給 agent 與開發者讀，內容是指向 ADR 的對照，句長規則不適用 -->
 # `src/lib/case-ledger/`：接上案件的帳務設定
 
-票是 MIL-123。依據：ADR-0015 決議 6、11、12，ADR-0050 決議 2、4、5、6、10。表在 migration `0055_case_ledger_tables.sql` 與 `0056_ledger_case_link.sql`。
+票是 MIL-123。依據：ADR-0015 決議 6、11、12，ADR-0050 決議 2、4、5、6、10。表在 migration `0060_ledger.sql` 與 `0060_ledger.sql`。
 
 所有函式收呼叫端的組織交易 `tx`，不開交易，稽核事件與寫入同一個交易。權限由呼叫端先 `authorize()`，函式不判斷。
 

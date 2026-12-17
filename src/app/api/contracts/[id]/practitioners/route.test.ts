@@ -6,6 +6,8 @@ import { actAsContext, TEST_PARTY_ID, TEST_USER_ID } from '@/lib/pg/route-test-k
 import { newUlid } from '@/lib/pg/ulid';
 import { createLivePracticeRegistry, registerLivePracticeRegistry, requestOrgRunner } from '@/lib/practice-registry';
 import { setupLiveKit, type LiveKit } from '@/lib/practice-registry/live-test-kit';
+import { ensureTestCase } from '@/lib/practitioner-assignment/case-seat-test-kit';
+import { getAssignments } from '@/lib/practitioner-assignment/repository';
 import { NOT_OWN_ASSIGNMENT, NOT_OWN_PARTY_SIGNER, NOT_OWN_PRACTITIONER } from '@/lib/practitioner-assignment/service';
 import type { ContractFields } from '@/lib/types';
 import { GET, PUT } from './route';
@@ -49,9 +51,13 @@ function actAsOrg(orgId: string, orgKind: 'owner' | 'practice'): void {
   actAsContext({ kind: 'org', orgId, orgKind, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
 }
 
-/** 在某個組織下建一份草稿合約（沒有案件），分流條件是包租。 */
+/** 在某個組織下建一份草稿合約，分流條件是轉租，掛在一個轉租案件下。 */
 async function draftIn(orgId: string): Promise<string> {
-  return withTx({ kind: 'org', orgId }, (tx) => createContract(tx, { property_id: null, fields: MASTER_LEASE_FIELDS }));
+  return withTx({ kind: 'org', orgId }, async (tx) => {
+    const id = await createContract(tx, { property_id: null, fields: MASTER_LEASE_FIELDS });
+    await ensureTestCase(tx, id);
+    return id;
+  });
 }
 
 const beichen = () => live.world.beichen;
@@ -156,7 +162,7 @@ describe('PUT：別的組織的人與不存在的人，回應逐位元相同', (
     const id = await draftIn(live.world.yunding.orgId);
     await put(id, [assignment({})]);
     const saved = await withTx({ kind: 'org', orgId: live.world.yunding.orgId }, async (tx) => ({
-      assignments: (await tx.query('SELECT 1 FROM org.contract_practitioner_assignments WHERE contract_id = $1', [id])).rows,
+      assignments: await getAssignments(tx, id),
       contract: await getContract(tx, id),
     }));
     expect(saved.assignments).toEqual([]);

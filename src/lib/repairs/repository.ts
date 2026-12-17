@@ -33,7 +33,7 @@ import type {
   LiabilityBasis,
 } from './types';
 
-// 修繕紀錄的 repository（MIL-133，ADR-0051 決議 10，migration 0109）。
+// 修繕紀錄的 repository（MIL-133，ADR-0051 決議 10，migration 0110_inspections_and_repairs）。
 //
 // 平台只記錄。這裡不判斷期限是否相當，不判斷費用該由誰負擔，不寫鏡像帳，也不通知屋主組織以外的人。
 //
@@ -194,7 +194,6 @@ const payload = (base: Record<string, unknown>, onBehalf: boolean | undefined) =
 // --- 案件與承租人 ----------------------------------------------------------------------------------------
 
 interface CaseRow {
-  kind: string;
   case_kind: string;
   rental_unit_id: string | null;
   current_contract_id: string | null;
@@ -202,7 +201,7 @@ interface CaseRow {
 
 async function loadCase(tx: OrgTx, caseId: string): Promise<CaseRow> {
   const { rows } = await tx.query<CaseRow>(
-    `SELECT kind, case_kind, rental_unit_id, current_contract_id FROM org.cases WHERE id = $1 AND org_id = ${ORG} FOR SHARE`,
+    `SELECT case_kind, rental_unit_id, current_contract_id FROM org.cases WHERE id = $1 AND org_id = ${ORG} FOR SHARE`,
     [caseId],
   );
   if (!rows[0]) throw new Error(`案件 ${caseId} 不存在`);
@@ -210,7 +209,7 @@ async function loadCase(tx: OrgTx, caseId: string): Promise<CaseRow> {
 }
 
 /** 委託管理案件沒有承租人，不適用修繕紀錄。 */
-const isApplicable = (kase: CaseRow) => kase.kind === 'lease' && kase.case_kind !== 'management';
+const isApplicable = (kase: CaseRow) => kase.case_kind !== 'management';
 
 interface RequiredLessee {
   partyId: string;

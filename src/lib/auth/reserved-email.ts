@@ -5,12 +5,12 @@
 //   1. 登入：要求驗證碼與驗證兩條路徑都拒絕，回應與「沒有這個帳號」相同（src/lib/auth/login-flow.ts）。
 //   2. 寄信：通知 email 的排空跳過這種收件人（src/lib/notifications/dispatch.ts）。
 //   3. 邀請：邀請成員不能用這種 email（src/lib/orgs/members.ts）。
-//   4. 資料庫：control.sessions 的觸發器拒絕代辦帳號開 session（migration 0126）。
+//   4. 資料庫：control.sessions 的觸發器拒絕代辦帳號開 session（migration 0090_proxy_requests）。
 
 /** 代辦帳號 email 的網域。 */
 export const PROXY_EMAIL_DOMAIN = 'proxy.invalid';
 
-/** 代辦帳號的 email。party 編號是 ULID，email 一律小寫。與 migration 0126 的 registry.proxy_confirm_begin 同一條規則。 */
+/** 代辦帳號的 email。party 編號是 ULID，email 一律小寫。與 migration 0090_proxy_requests 的 registry.proxy_confirm_begin 同一條規則。 */
 export function proxyAccountEmail(partyId: string): string {
   return `owner-${partyId.toLowerCase()}@${PROXY_EMAIL_DOMAIN}`;
 }

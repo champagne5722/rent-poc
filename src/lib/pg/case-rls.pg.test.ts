@@ -43,7 +43,7 @@ describe.skipIf(!adminUrl)('案件成員讀取政策（真實 PostgreSQL）', ()
       await o.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, 'x')`, [id, email]);
     }
     await o.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed'), ($3, $4, 'lease', 'active', 'self_managed')`,
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed'), ($3, $4, 'lease', 'active', 'self_managed')`,
       [caseA, orgA, caseB, orgB],
     );
     const member = (caseId: string, org: string, party: string, relation: string) =>

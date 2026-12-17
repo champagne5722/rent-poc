@@ -113,7 +113,7 @@ const iso = (value: Date | string): string => new Date(value).toISOString();
 
 /**
  * 已退場的審核項目類型（MIL-221，ADR-0031）：登錄是申請，不再比對，也不再建立撞號項目。
- * 舊資料已由 0089 全部結案。已結案的舊項目沒有畫面可看，所以佇列與詳情都不列。
+ * 登錄不再建立這兩種項目，也沒有畫面可看，所以佇列與詳情都不列。
  */
 export const RETIRED_QUEUE_TYPES: readonly string[] = ['anchor_collision', 'anchor_collision_limit'];
 

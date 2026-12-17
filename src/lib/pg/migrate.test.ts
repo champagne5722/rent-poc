@@ -80,6 +80,28 @@ function runnerContract(label: string, open: () => Promise<Env>, opts: { concurr
       await expect(migrate(env.db, { dir })).rejects.toThrow(/0001_a\.sql.*不存在/);
     });
 
+    it('資料庫是基準重整前的舊結構時，執行任何檔之前就停下，訊息寫出原因與去處', async () => {
+      const shared = 'CREATE TABLE t_kept (v text); INSERT INTO t_kept VALUES (\'原有資料\');';
+      await writeSql(dir, { '0001_a.sql': shared, '0002_control_orgs.sql': 'CREATE TABLE t_old (id int);' });
+      await migrate(env.db, { dir });
+      const state = async () =>
+        (await env.db.query(`SELECT (SELECT string_agg(v, ',') FROM t_kept) AS kept, to_regclass('t_old') IS NOT NULL AS old,
+                                    to_regclass('t_new') IS NOT NULL AS new, (SELECT string_agg(filename, ',' ORDER BY filename) FROM control.schema_migrations) AS done`)).rows;
+      const before = await state();
+
+      // 換成新基準：0002 不見了。0001 也改過，訊息仍然必須說明是舊結構，不能只說某個檔被修改
+      await rm(path.join(dir, '0002_control_orgs.sql'));
+      await writeSql(dir, { '0001_a.sql': `${shared} -- 新基準`, '0010_new.sql': 'DROP TABLE t_kept; CREATE TABLE t_new (id int);' });
+      const started: string[] = [];
+      const error: Error = await migrate(env.db, { dir, onStart: (f) => started.push(f) }).then(() => { throw new Error('沒有停下'); }, (e) => e);
+      expect(error.message).toContain('舊結構');
+      expect(error.message).toContain('沒有改動任何資料');
+      expect(error.message).toContain('ADR-0111');
+      expect(error.message).toContain('#860');
+      expect(started).toEqual([]);
+      expect(await state()).toEqual(before);
+    });
+
     it('檔案中途失敗時整個檔案回滾，修好後可重跑', async () => {
       await writeSql(dir, {
         '0001_bad.sql': 'CREATE TABLE t_half (id int); SELECT 1/0;',

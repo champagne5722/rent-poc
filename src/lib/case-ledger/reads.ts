@@ -2,7 +2,7 @@ import type { OrgTx } from '../pg/with-tx';
 import type { DepositLedger, DepositLedgerStatus, PeriodRecord } from './types';
 
 // 押金台帳、押金餘額與應收期別的讀取（MIL-123）。查詢靠 RLS 篩選：主辦組織讀得到全部，
-// 案件成員只讀得到 migration 0055、0056 開放的關係（見 src/lib/pg/rls-cases/ledger.ts）。
+// 案件成員只讀得到 migration 0060_ledger 開放的關係（見 src/lib/pg/rls-cases/ledger.ts）。
 // 金額欄位是 bigint，驅動可能回字串，一律轉 text 再轉 number 並檢查安全整數。
 
 export function toMoney(value: string | number | bigint): number {

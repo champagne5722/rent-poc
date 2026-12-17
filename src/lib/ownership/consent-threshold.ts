@@ -1,5 +1,5 @@
 // 共有人同意門檻（MIL-226 資料段，民法第 820 條第 1 項）。
-// 純函式，沒有 I/O，前後端都能匯入。資料庫的 registry.evaluate_consent（migration 0099）與這支跑同一份案例表
+// 純函式，沒有 I/O，前後端都能匯入。資料庫的 registry.evaluate_consent（migration 0100_co_owner_consents）與這支跑同一份案例表
 // （consent-threshold-cases.ts），確認兩邊對每個案例的結果相同。
 //
 // 門檻：同意的共有人人數嚴格過半，而且應有部分合計嚴格大於二分之一，或者應有部分合計嚴格大於三分之二（人數不計）。

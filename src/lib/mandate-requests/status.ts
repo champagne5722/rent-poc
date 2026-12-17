@@ -37,7 +37,7 @@ export const STORED_STATUSES = [
 ] as const;
 export type StoredStatus = (typeof STORED_STATUSES)[number];
 
-/** 連結 7 天失效，從建立起算。不論有沒有代填資料。與 migration 0086 的 registry.create_mandate_request 同值。 */
+/** 連結 7 天失效，從建立起算。不論有沒有代填資料。與 migration 0080_mandate_requests 的 registry.create_mandate_request 同值。 */
 export const LINK_VALID_DAYS = 7;
 /** 屋主送出後，業者 7 天內沒接受就失效。 */
 export const SUBMITTED_VALID_DAYS = 7;

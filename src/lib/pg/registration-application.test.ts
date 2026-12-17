@@ -10,7 +10,7 @@ import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from './route-test-kit';
 import { newUlid } from './ulid';
 import type { OrgTx } from './with-tx';
 
-// MIL-221 資料段第一部分：登錄是申請，核對通過物件才成立（ADR-0031，migration 0088）。
+// MIL-221 資料段第一部分：登錄是申請，核對通過物件才成立（ADR-0031，migration 0070_ownership）。
 // 連線是 PGlite 的 app_rw，RLS 生效。看 registry 的列時才換成 app_owner。
 //
 // 分三組：

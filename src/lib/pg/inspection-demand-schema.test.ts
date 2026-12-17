@@ -6,7 +6,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-136：migration 0110 的催告表、視為完成的守門與台北日期函式。寫入都從 app_rw 發出，用原始 SQL，測的是資料庫自己的防線。
+// MIL-136：migration 0110_inspections_and_repairs 的催告表、視為完成的守門與台北日期函式。寫入都從 app_rw 發出，用原始 SQL，測的是資料庫自己的防線。
 // 資料庫的「今天」固定在 2026-12-10：app_owner 覆寫 org.inspection_today()，測試不依賴真實時鐘。
 
 const CASE_A = testCaseId('MVQTA1');
@@ -14,7 +14,7 @@ const CASE_OTHER = testCaseId('MVQTA2');
 const CASE_B = testCaseId('MVQTB1');
 const TODAY = '2026-12-10';
 
-describe('退租點交的催告與視為完成（0110）', () => {
+describe('退租點交的催告與視為完成', () => {
   let testDb: TestDb;
   let db: PGliteInterface;
   let withTx: WithTx;

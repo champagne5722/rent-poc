@@ -17,7 +17,7 @@ import { createSeedPracticeRegistry } from '../practice-registry';
 import type { ContractFields } from '../types';
 
 // 簽章紀錄的 repository（MIL-70）：只為執業人員寫一列、參照簽署人列、寫入後不得修改。
-// 資料庫是 PGlite（app_rw），trigger 是 plpgsql（db/migrations/0009_signature_records.sql）。
+// 資料庫是 PGlite（app_rw），trigger 是 plpgsql（db/migrations/0050_signing.sql）。
 
 let kit: RouteDb;
 let contractId: string;
@@ -204,7 +204,7 @@ describe('寫入後不得修改（資料庫層擋下，不只是 repository 沒�
   });
 });
 
-describe('migration 0009', () => {
+describe('migration 0050_signing', () => {
   it('MIL-69 的判定事實快照暫存表已移除，由簽章紀錄的 snapshot_at_send 承接', async () => {
     const { rows } = await kit.asOwner((db) =>
       db.query<{ t: string | null }>("SELECT to_regclass('org.contract_credential_snapshots')::text AS t"),
@@ -213,7 +213,7 @@ describe('migration 0009', () => {
   });
 });
 
-// MIL-138 段一：簽章紀錄支援合約以外的簽署標的（migration 0103）。
+// MIL-138 段一：簽章紀錄支援合約以外的簽署標的（migration 0050_signing）。
 describe('簽署標的（MIL-138 段一）', () => {
   it('合約的列：標的種類是合約，標的 ID 就是合約 ID', async () => {
     await insert(await inputOf());
@@ -236,7 +236,7 @@ describe('簽署標的（MIL-138 段一）', () => {
     );
   });
 
-  it('點交證明的列（0111 起放行）：指向不存在的點交證明，資料庫的外鍵擋下，不留下沒有外鍵保護的 ID', async () => {
+  it('點交證明的列：指向不存在的點交證明，資料庫的外鍵擋下，不留下沒有外鍵保護的 ID', async () => {
     const certificateId = newUlid();
     await inA((tx) =>
       insertSignTask(tx, {

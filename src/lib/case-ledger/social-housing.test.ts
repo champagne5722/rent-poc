@@ -52,9 +52,9 @@ describe('社宅旗標', () => {
     withTx({ kind: 'org', orgId: over.orgId ?? orgA }, async (tx) => {
       const inserted = await tx.query(
         over.kind === 'management'
-          ? `INSERT INTO org.cases (id, org_id, kind, state, title, social_housing) VALUES ($1, $2, 'management', 'active', '委託管理', $3)`
-          : `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, social_housing, linked_mandate_case_id, case_kind)
-             VALUES ($1, $2, 'lease', 'active', $4, '板橋區某某路 3 樓', $3, $5, $6)`,
+          ? `INSERT INTO org.cases (id, org_id, case_kind, state, title, social_housing) VALUES ($1, $2, 'management', 'active', '委託管理', $3)`
+          : `INSERT INTO org.cases (id, org_id, state, business_type, title, social_housing, linked_mandate_case_id, case_kind)
+             VALUES ($1, $2, 'active', $4, '板橋區某某路 3 樓', $3, $5, $6)`,
         over.kind === 'management'
           ? [id, over.orgId ?? orgA, over.socialHousing ?? false]
           : [

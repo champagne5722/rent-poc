@@ -6,7 +6,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// 點交證明在系統外完成的紀錄（MIL-254，migration 0124）：資料庫守門、只增不改、成員讀取。
+// 點交證明在系統外完成的紀錄（MIL-254，migration 0110_inspections_and_repairs）：資料庫守門、只增不改、成員讀取。
 // 連線是 PGlite 的 app_rw，RLS 與觸發器生效。滲透測試的通用案例在 rls-penetration.test.ts。
 // 這張表開了出租人、承租人與共同承租人的成員讀取政策，所以不在 case-rls.test.ts 的通用矩陣，這裡有專屬案例。
 
@@ -46,16 +46,16 @@ describe('點交證明在系統外完成：資料庫守門與成員讀取', () =
     const caseId = newUlid();
     switch (variant) {
       case 'sublease':
-        await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, case_kind, title) VALUES ($1, $2, 'lease', $3, 'sublease', '轉租')`, [caseId, host, state]);
+        await tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, $3, 'sublease', '轉租')`, [caseId, host, state]);
         break;
       case 'master_lease':
-        await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, case_kind, title) VALUES ($1, $2, 'lease', $3, 'master_lease', '包租')`, [caseId, host, state]);
+        await tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, $3, 'master_lease', '包租')`, [caseId, host, state]);
         break;
       case 'managed':
-        await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'managed', '代管')`, [caseId, host, state]);
+        await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'managed', '代管')`, [caseId, host, state]);
         break;
       case 'self_managed':
-        await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '自管')`, [caseId, host, state]);
+        await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '自管')`, [caseId, host, state]);
         break;
     }
     return caseId;

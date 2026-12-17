@@ -353,13 +353,13 @@ export type CreateResult = { ok: true; view: InspectionView } | { ok: false; rea
  * 設備列從目前合約的 equipmentAnnex 整列快照，之後不再讀合約。入住與退租快照同一份合約，所以 rowNo 對得上。
  */
 export async function createInspection(tx: OrgTx, input: { caseId: string; kind: InspectionKind; actorPartyId: string }): Promise<CreateResult> {
-  const { rows } = await tx.query<{ kind: string; case_kind: string; state: string; current_contract_id: string | null }>(
-    `SELECT kind, case_kind, state, current_contract_id FROM org.cases WHERE id = $1 AND org_id = ${ORG} FOR SHARE`,
+  const { rows } = await tx.query<{ case_kind: string; state: string; current_contract_id: string | null }>(
+    `SELECT case_kind, state, current_contract_id FROM org.cases WHERE id = $1 AND org_id = ${ORG} FOR SHARE`,
     [input.caseId],
   );
   const kase = rows[0];
   if (!kase) throw new Error(`案件 ${input.caseId} 不存在`);
-  if (kase.kind !== 'lease' || kase.case_kind === 'management') return { ok: false, reason: 'not_applicable' };
+  if (kase.case_kind === 'management') return { ok: false, reason: 'not_applicable' };
   if (input.kind === 'move_in' && kase.state !== 'active') return { ok: false, reason: 'wrong_state' };
   if (input.kind === 'move_out' && kase.state !== 'move_out') return { ok: false, reason: 'not_in_move_out' };
   const contract = kase.current_contract_id

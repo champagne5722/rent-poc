@@ -2,7 +2,7 @@ import { appendAudit } from '../audit';
 import type { OrgTx } from '../pg/with-tx';
 
 // 申請與案件的連結的資料存取（MIL-239）。給 MIL-211（包租合約）與 MIL-212（委託管理合約）的接點。
-// 每個資料庫函式的政策（誰能呼叫、回什麼、寫進誰的鏈、為什麼）寫在 migration 0104 的函式註解。
+// 每個資料庫函式的政策（誰能呼叫、回什麼、寫進誰的鏈、為什麼）寫在 migration 0085_request_grants_and_cases 的函式註解。
 // 時間由呼叫端傳入，這裡不呼叫 new Date()。資料庫要求時間在它的時間前後 5 分鐘內。
 // 稽核事件寫在呼叫者（業者）組織自己的鏈，payload 只放 ID，不放姓名與 email。
 

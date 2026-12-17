@@ -32,7 +32,7 @@ export async function terminateMandate(
 ): Promise<TerminateMandateResult> {
   // 只認目前組織自己的委託管理案件。委託人的交易能看到整個案件組織，所以這裡再檢查一次
   const { rows } = await tx.query<{ state: string }>(
-    `SELECT state FROM org.cases WHERE id = $1 AND kind = 'management' AND org_id = current_setting('app.org_id', true)`,
+    `SELECT state FROM org.cases WHERE id = $1 AND case_kind = 'management' AND org_id = current_setting('app.org_id', true)`,
     [caseId],
   );
   if (rows.length === 0) return { ok: false, reason: 'not_found' };
