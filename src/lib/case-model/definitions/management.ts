@@ -34,6 +34,7 @@ export const management: BusinessDefinition = {
   ],
   prerequisites: [],
   transitions: ENTRUSTMENT_TRANSITIONS,
+  writeBacks: ['case_history'],
   openEnded: true,
   listingRight: null,
   leasesUnit: false,

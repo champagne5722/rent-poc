@@ -94,6 +94,17 @@ export type EstablishmentCondition =
   /** 屋主的申請已由主辦組織接受。 */
   | 'request_accepted';
 
+/** 案件結束時寫回資產的內容（ADR-0094 決議 3）。這裡只有清單，執行是第二步。放棄的案件不寫回。 */
+export type AssetWriteBack =
+  /** 租賃單位的履歷多一筆：業務、期間與結束的原因。 */
+  | 'case_history'
+  /** 退租點交記下的狀況寫到對應的動產（ADR-0092 決議 9）。 */
+  | 'movable_condition'
+  /** 包租業者的「轉租同意」出租權源失效（ADR-0026 決議 5）。 */
+  | 'sublease_authority_lapsed'
+  /** 主辦組織在這個租賃單位的刊登下架（ADR-0101 決議 7、ADR-0106 決議 9）。 */
+  | 'listing_unlisted';
+
 /** 屋主把租賃單位的哪一件事交出去。出租方式由它推導。 */
 export type Entrustment = 'letting' | 'management' | 'master_lease';
 
@@ -120,6 +131,7 @@ export interface BusinessDefinition {
   documents: readonly DocumentRequirement[];
   prerequisites: readonly PrerequisiteRule[];
   transitions: Partial<Record<CaseState, readonly CaseState[]>>;
+  writeBacks: readonly AssetWriteBack[];
   /** 沒有填迄日時視為仍有效。false 時視為無效。 */
   openEnded: boolean;
   /** 生效時給主辦組織的刊登權（ADR-0106 決議 6）。 */

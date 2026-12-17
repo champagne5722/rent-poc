@@ -163,6 +163,41 @@ describe('案件能否生效（ADR-0112 決議 4）', () => {
   });
 });
 
+describe('草稿與簽署中怎麼分（ADR-0112 決議 4）', () => {
+  const master = (contract: 'draft' | 'signing' | 'completed' | 'declined' | 'voided', consent: 'draft' | 'signing' | 'completed' | 'declined' | 'voided', state: CaseFacts['state'] = 'signing') =>
+    caseModel.deriveContractingState({ ...MASTER_LEASE, state, documents: [draft('master_lease.contract', { state: contract }), draft('master_lease.sublease_consent', { state: consent })] });
+
+  it('第一個必要項目送簽時，草稿進入簽署中', () => {
+    expect(master('draft', 'draft', 'draft')).toBe('draft');
+    expect(master('signing', 'draft', 'draft')).toBe('signing');
+  });
+
+  it('一份被拒簽或撤回，另一份還在簽或已完成：留在簽署中', () => {
+    expect(master('signing', 'declined')).toBe('signing');
+    expect(master('completed', 'declined')).toBe('signing');
+    expect(master('voided', 'completed')).toBe('signing');
+  });
+
+  it('沒有任何必要項目在簽或已完成：回到草稿', () => {
+    expect(master('declined', 'voided')).toBe('draft');
+    expect(master('declined', 'draft')).toBe('draft');
+  });
+
+  it.each(['signing', 'completed'] as const)('共有人同意書 %s，不讓案件進入簽署中', (state) => {
+    const facts: CaseFacts = { ...SELF_LEASE, conditions: { ...SELF_LEASE.conditions, coOwned: true }, documents: [inState('lease.co_owner_consent', state)] };
+    expect(caseModel.deriveContractingState(facts)).toBe('draft');
+    expect(caseModel.deriveContractingState({ ...facts, state: 'signing', documents: [...facts.documents, inState('lease.contract', 'declined')] })).toBe('draft');
+  });
+
+  it('全部完成仍回簽署中，生效由 checkActivation 判斷', () => {
+    expect(master('completed', 'completed')).toBe('signing');
+  });
+
+  it.each(['active', 'closed', 'aborted'] as const)('已經 %s 的案件不變', (state) => {
+    expect(master('completed', 'completed', state)).toBe(state);
+  });
+});
+
 describe('骨幹步驟（ADR-0094 決議 5）', () => {
   it('沒有標的：建立', () => {
     expect(caseModel.deriveSpineStep({ ...SELF_LEASE, targetCount: 0 })).toBe('create');
@@ -197,20 +232,21 @@ describe('骨幹步驟（ADR-0094 決議 5）', () => {
     expect(caseModel.deriveSpineStep({ ...SELF_LEASE, state })).toBe(step);
   });
 
-  it.each(['terminated', 'expired'] as const)('包租案件的 %s 在結束', (state) => {
+  it.each(['move_out', 'settling', 'closed'] as const)('包租案件的 %s 在結束', (state) => {
     expect(caseModel.deriveSpineStep({ ...MASTER_LEASE, state })).toBe('ended');
   });
 });
 
 describe('前提是否已生效', () => {
-  const at = (state: 'draft' | 'signing' | 'active' | 'terminated' | 'expired', termEnd: string | null, kind = 'master_lease') =>
+  const at = (state: CaseFacts['state'], termEnd: string | null, kind = 'master_lease') =>
     caseModel.isCaseInForce({ caseKind: kind, state, termEnd }, NOW);
 
   it('生效中而且還在期間內才算，迄日當天仍有效', () => {
     expect(at('active', '2026-12-17')).toBe(true);
     expect(at('active', '2026-12-16')).toBe(false);
     expect(at('signing', '2027-12-31')).toBe(false);
-    expect(at('terminated', '2027-12-31')).toBe(false);
+    expect(at('terminated', '2027-12-31', 'management')).toBe(false);
+    expect(at('move_out', '2027-12-31')).toBe(false);
   });
 
   it('沒有迄日：委託管理仍有效，包租與委託租賃視為無效', () => {

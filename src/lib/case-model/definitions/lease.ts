@@ -48,6 +48,7 @@ export const lease: BusinessDefinition = {
     { link: 'brokered_under', caseKind: 'letting_mandate', appliesWhen: (c) => c.brokered },
   ],
   transitions: TENANCY_TRANSITIONS,
+  writeBacks: ['case_history', 'movable_condition'],
   openEnded: true,
   listingRight: null,
   leasesUnit: true,

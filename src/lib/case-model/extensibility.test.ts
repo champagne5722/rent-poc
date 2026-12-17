@@ -22,6 +22,7 @@ const SALE: BusinessDefinition = {
   openEnded: true,
   listingRight: null,
   leasesUnit: false,
+  writeBacks: [],
   ownerSection: 'entrust',
   entrusts: null,
 };

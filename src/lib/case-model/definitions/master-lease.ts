@@ -1,5 +1,5 @@
 import type { BusinessDefinition } from '../types';
-import { coOwnerConsent, ENTRUSTMENT_TRANSITIONS } from './shared';
+import { coOwnerConsent, TENANCY_TRANSITIONS } from './shared';
 
 /** 包租：屋主把租賃單位出租給包租業者，並同意轉租（條例第 29 條）。一個物件一件（ADR-0104 決議 3）。 */
 export const masterLease: BusinessDefinition = {
@@ -35,7 +35,8 @@ export const masterLease: BusinessDefinition = {
     },
   ],
   prerequisites: [],
-  transitions: ENTRUSTMENT_TRANSITIONS,
+  transitions: TENANCY_TRANSITIONS,
+  writeBacks: ['case_history', 'movable_condition', 'sublease_authority_lapsed', 'listing_unlisted'],
   openEnded: false,
   listingRight: { license: 'master_lease', requiresDesignatedBroker: false },
   leasesUnit: true,

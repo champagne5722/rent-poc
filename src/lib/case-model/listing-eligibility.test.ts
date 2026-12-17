@@ -24,6 +24,12 @@ describe('刊登資格', () => {
     expect(check({ cases: [caseOf('master_lease', { state: 'signing' })] })).toEqual(NO_RIGHT);
   });
 
+  it('包租進入退租：包租業者沒有刊登權，屋主得重新招租', () => {
+    const moveOut = caseOf('master_lease', { state: 'move_out' });
+    expect(check({ cases: [moveOut] })).toEqual(NO_RIGHT);
+    expect(check({ orgId: 'owner', ownedByOrg: true, cases: [moveOut] }).eligible).toBe(true);
+  });
+
   it('經紀業者：委託租賃案件生效，而且必須指定經紀人', () => {
     expect(check({ cases: [caseOf('letting_mandate')] })).toEqual({ eligible: true, basis: 'letting_mandate', caseId: 'letting_mandate-1', requiresDesignatedBroker: true });
   });

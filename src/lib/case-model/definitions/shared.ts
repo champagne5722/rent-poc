@@ -2,7 +2,7 @@
 
 import type { BusinessDefinition, DocumentRequirement } from '../types';
 
-/** 租賃與轉租的七個狀態（ADR-0016 決議 3）。生效中直接到已結案，是「結束此案件」。 */
+/** 三種租約（租賃、包租、轉租）的七個狀態（ADR-0016 決議 3）。租約有押金與點交，結束要經過退租與結算。生效中直接到已結案，是「結束此案件」。 */
 export const TENANCY_TRANSITIONS: BusinessDefinition['transitions'] = {
   draft: ['signing', 'aborted'],
   signing: ['active', 'draft'],
@@ -11,7 +11,7 @@ export const TENANCY_TRANSITIONS: BusinessDefinition['transitions'] = {
   settling: ['closed'],
 };
 
-/** 屋主把租賃單位交給業者的三種業務（ADR-0016 決議 9 的六個狀態）。 */
+/** 委託管理與委託租賃的六個狀態（ADR-0016 決議 9）。 */
 export const ENTRUSTMENT_TRANSITIONS: BusinessDefinition['transitions'] = {
   draft: ['signing', 'aborted'],
   signing: ['active', 'draft'],

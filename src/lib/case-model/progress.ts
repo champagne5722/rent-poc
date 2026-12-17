@@ -159,6 +159,20 @@ export function checkActivation(def: BusinessDefinition, facts: CaseFacts): Acti
   return { canActivate: facts.state === 'signing' && outstanding.length === 0, outstanding };
 }
 
+/**
+ * 生效之前，案件是草稿還是簽署中（ADR-0112 決議 4）。已生效、已結束與已放棄的案件不變。
+ * 只看「準備合約與文件」那一步的必要項目：有任何一項在簽或已完成就是簽署中，都沒有時回草稿。
+ * 共有人同意書屬於「確認當事人」，送簽不算。生效另由 checkActivation 判斷。
+ */
+export function deriveContractingState(def: BusinessDefinition, facts: CaseFacts): CaseState {
+  if (!isBeforeActive(facts.state)) return facts.state;
+  const contracting = requirementsOf(def, facts.conditions).documents.filter((d) => d.required && d.step === 'documents');
+  const started = contracting.some((d) =>
+    facts.documents.some((row) => row.requirementKey === d.key && (row.subject?.state === 'signing' || row.subject?.state === 'completed')),
+  );
+  return started ? 'signing' : 'draft';
+}
+
 /** 案件在六步骨幹的哪一步。草稿由當事人是否都確認，分成「確認當事人」與「準備合約與文件」。 */
 export function deriveSpineStep(def: BusinessDefinition, facts: CaseFacts): SpineStep {
   if (facts.state === 'signing') return 'signing';

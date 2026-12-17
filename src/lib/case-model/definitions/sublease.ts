@@ -35,6 +35,7 @@ export const sublease: BusinessDefinition = {
   ],
   prerequisites: [{ link: 'sublet_under', caseKind: 'master_lease' }],
   transitions: TENANCY_TRANSITIONS,
+  writeBacks: ['case_history', 'movable_condition'],
   openEnded: true,
   listingRight: null,
   leasesUnit: true,

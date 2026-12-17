@@ -34,6 +34,7 @@ export const lettingMandate: BusinessDefinition = {
   ],
   prerequisites: [],
   transitions: ENTRUSTMENT_TRANSITIONS,
+  writeBacks: ['case_history', 'listing_unlisted'],
   openEnded: false,
   listingRight: { license: 'brokerage', requiresDesignatedBroker: true },
   leasesUnit: false,

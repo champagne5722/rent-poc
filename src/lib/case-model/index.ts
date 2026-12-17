@@ -39,6 +39,7 @@ export function createCaseModel(definitions: registry.BusinessDefinitions) {
     deriveBlockers: (facts: progress.CaseFacts) => progress.deriveBlockers(of(facts.caseKind), facts),
     deriveDocumentItems: (facts: progress.CaseFacts, now: Date) => progress.deriveDocumentItems(of(facts.caseKind), facts, now),
     checkActivation: (facts: progress.CaseFacts) => progress.checkActivation(of(facts.caseKind), facts),
+    deriveContractingState: (facts: progress.CaseFacts) => progress.deriveContractingState(of(facts.caseKind), facts),
     deriveSpineStep: (facts: progress.CaseFacts) => progress.deriveSpineStep(of(facts.caseKind), facts),
     deriveOwnerUnitView: (input: { rentalUnitId: string; cases: readonly OwnerCaseFacts[]; subleases: readonly OwnerSubleaseFacts[] }, now: Date) =>
       deriveOwnerUnitView(definitions, input, now),

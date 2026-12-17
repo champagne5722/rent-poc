@@ -151,7 +151,7 @@ describe('案件狀態與轉移（ADR-0016 決議 3、9）', () => {
     ['sublease', TENANCY],
     ['management', ENTRUSTMENT],
     ['letting_mandate', ENTRUSTMENT],
-    ['master_lease', ENTRUSTMENT],
+    ['master_lease', TENANCY],
   ])('%s 的全部轉移', (kind, expected) => {
     const allowed = STATES.flatMap((from) => STATES.filter((to) => caseModel.canTransition(kind, from, to)).map((to) => `${from}>${to}`));
     expect(allowed.sort()).toEqual([...expected].sort());
@@ -159,6 +159,19 @@ describe('案件狀態與轉移（ADR-0016 決議 3、9）', () => {
 
   it('資料庫的 (case_kind, state) 限制由定義取得', () => {
     expect(caseModel.statesOf('lease')).toEqual(['draft', 'signing', 'active', 'move_out', 'settling', 'closed', 'aborted']);
-    expect(caseModel.statesOf('master_lease')).toEqual(['draft', 'signing', 'active', 'terminated', 'expired', 'aborted']);
+    expect(caseModel.statesOf('master_lease')).toEqual(['draft', 'signing', 'active', 'move_out', 'settling', 'closed', 'aborted']);
+    expect(caseModel.statesOf('letting_mandate')).toEqual(['draft', 'signing', 'active', 'terminated', 'expired', 'aborted']);
+  });
+});
+
+describe('結束時寫回資產的內容（ADR-0094 決議 3）', () => {
+  it.each([
+    ['lease', ['case_history', 'movable_condition']],
+    ['sublease', ['case_history', 'movable_condition']],
+    ['management', ['case_history']],
+    ['master_lease', ['case_history', 'movable_condition', 'sublease_authority_lapsed', 'listing_unlisted']],
+    ['letting_mandate', ['case_history', 'listing_unlisted']],
+  ])('%s', (kind, writeBacks) => {
+    expect(caseModel.definitionOf(kind).writeBacks).toEqual(writeBacks);
   });
 });
