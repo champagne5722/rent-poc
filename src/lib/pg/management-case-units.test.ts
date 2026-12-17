@@ -227,7 +227,7 @@ describe('清單的守門', () => {
     const rejected = await failure(() => addItem(contractId, outsider.unitId, 1));
     expect(rejected?.code).toBe('23514');
     expect(await mirror(caseId)).toEqual([a]);
-    // 沒有租賃單位的新列：NOT VALID 的 CHECK 擋下
+    // 沒有租賃單位的新列：CHECK 擋下
     const empty = await failure(() =>
       asPractice((tx) =>
         tx.query(

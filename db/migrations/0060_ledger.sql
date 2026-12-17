@@ -46,9 +46,9 @@ CREATE TABLE org.ledger_journals (
   CHECK (reason IS NULL OR btrim(reason) <> ''),
   CHECK ((business_event_type = 'reversal') = (reverses_journal_id IS NOT NULL))
 );
--- NOT VALID 與舊結構相同：只檢查新寫入與修改的列。空資料庫沒有舊列，所以每一列都受檢。
+-- 已驗證的限制（#855 丙段）：基準從空資料庫建立，沒有對不回去的舊列。
 ALTER TABLE org.ledger_journals ADD CONSTRAINT ledger_journals_case_fk
-  FOREIGN KEY (org_id, case_id) REFERENCES org.cases (org_id, id) NOT VALID;
+  FOREIGN KEY (org_id, case_id) REFERENCES org.cases (org_id, id);
 ALTER TABLE org.ledger_journals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org.ledger_journals FORCE ROW LEVEL SECURITY;
 

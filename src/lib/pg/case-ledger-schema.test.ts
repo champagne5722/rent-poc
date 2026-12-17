@@ -66,11 +66,15 @@ describe('接上案件的表與約束', () => {
       await expect(inA((tx) => postBalancedJournal(tx, orgA, CASE_B, 'E3'))).rejects.toThrow(/foreign key/i);
     });
 
-    it('外鍵是 NOT VALID：只擋新寫入的列，不回頭檢查既有列（既有分錄不被修改）', async () => {
-      const { rows } = await db.query<{ convalidated: boolean }>(
-        `SELECT convalidated FROM pg_constraint WHERE conname = 'ledger_journals_case_fk'`,
+    it('分錄的案件外鍵與委託清單的租賃單位必填都是已驗證的限制（#855 丙段）', async () => {
+      const { rows } = await db.query<{ conname: string; convalidated: boolean }>(
+        `SELECT conname, convalidated FROM pg_constraint
+          WHERE conname IN ('ledger_journals_case_fk', 'contract_mandate_items_unit_required') ORDER BY conname`,
       );
-      expect(rows).toEqual([{ convalidated: false }]);
+      expect(rows).toEqual([
+        { conname: 'contract_mandate_items_unit_required', convalidated: true },
+        { conname: 'ledger_journals_case_fk', convalidated: true },
+      ]);
     });
   });
 
