@@ -1,4 +1,4 @@
-import { caseModel, type DocumentSubjectFacts } from '../case-model';
+import type { DocumentSubjectFacts } from '../case-model';
 import { buildCaseEvent } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
 import { insertCaseEvent } from './repository';
