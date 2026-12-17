@@ -56,8 +56,10 @@ export async function invisibleFocusCount(page: Page, limit = 30): Promise<numbe
     });
   // 量之前關掉轉場與動畫：antd 的焦點樣式有約 0.2 秒的轉場，轉場中途讀到的計算樣式取決於機器快慢，
   // 同一頁在不同機器會得到不同的數字。關掉後讀到的是最終樣式，結果固定。
+  // 同時藏起 next dev 的開發工具按鈕（nextjs-portal，做法同 e2e/visual/screenshot.css）：它浮在左下角，會蓋住側欄的帳號按鈕，
+  // 出現的時間又不固定，同一頁有時算「被蓋住」、有時不算。它不是產品畫面。
   await page.addStyleTag({
-    content: '*, *::before, *::after { transition: none !important; animation: none !important; }',
+    content: '*, *::before, *::after { transition: none !important; animation: none !important; } nextjs-portal { display: none !important; }',
   });
   await page.locator('body').click({ position: { x: 1, y: 1 } }).catch(() => undefined);
   let count = 0;
