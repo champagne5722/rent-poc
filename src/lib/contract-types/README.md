@@ -12,7 +12,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `lease.ts` | 租賃合約的定義。必填欄位檢核、建立草稿欄位、當事人取值，從原本的 wizard 與 `POST /api/contracts` 搬來 |
 | `management.ts` | 委託管理合約的定義（MIL-74）。兩方當事人、委託期間、報酬約定的必填檢核，`mergeManagementFields`，建立草稿時綁範本 v1。`sendSupported` 是 `false`，送簽屬 MIL-77 |
 | `lease-family.ts` | 包租合約與轉租合約共用的檢核、當事人取值與建立草稿（MIL-199）。公告限制：租期不得少於三十日，押金最高不得超過二個月租金 |
-| `master-lease.ts` | 包租合約的定義（MIL-199）。出租人與包租業，條文依住宅包租契約應約定事項。不附現況確認附件 |
+| `master-lease.ts` | 包租合約的定義（MIL-199）。出租人與包租業，條文依住宅包租契約應約定事項。範本 v4 起附附件一「租賃標的現況確認書」（#862） |
 | `sublease.ts` | 轉租合約的定義（MIL-199）。包租業與承租人，條文依住宅轉租契約應記載事項。現況確認附件跟著轉租合約，必附與否看簽章分流規則表 |
 | `case-kind.ts` | `contractTypeForCaseKind`：建立合約的地方由案件種類決定合約類型（包租案件建包租合約，轉租案件建轉租合約）。反向的 `caseKindForContractType`，與包租合約、轉租合約的分流條件快照 `routingSnapshotFor` |
 | `index.ts` | 登錄表 `DEFINITIONS` 與依類型取用的入口函式 |
@@ -52,7 +52,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `src/lib/management-clauses.ts` | 委託管理契約書條文，`buildManagementClauses(fields, mandateItems?)`，欄位進、條文出（MIL-74）。範本 v3 起分派到 `management-notice-clauses.ts` |
 | `src/lib/management-notice*.ts` | 委託管理範本 v3（MIL-238）：公告的點次與項目代碼（`management-notice.ts`）、十五條條文（`management-notice-clauses.ts`）、欄位檢核與平台資料寫入（`management-notice-fields.ts`） |
 | `src/lib/master-lease-clauses.ts`、`src/lib/sublease-clauses.ts` | 住宅包租契約與住宅轉租契約條文（MIL-199）。條號與公告點次一一對應，每條帶公告點次。公告原文在 `docs/research/asset-mgmt-platform/legal-sources/` |
-| `src/lib/pdf-lease-family.ts` | 包租合約與轉租合約的 PDF。文件上印法定稱謂，不印「甲方」「乙方」。現況確認附件只有轉租合約 |
+| `src/lib/pdf-lease-family.ts` | 包租合約與轉租合約的 PDF。文件上印法定稱謂，不印「甲方」「乙方」。現況確認附件只有轉租合約，附件一只有包租合約範本 v4 起 |
 | `src/lib/mandate-schedule/` | 委託標的清單與委託範圍（MIL-74）：純函式、表 `contract_mandate_items`、repository，見該資料夾的 README |
 | `src/components/contract-wizard/` | 建約 wizard 的類型畫面登錄。`wizardUiFor(type)` 回傳 `WizardTypeUi`，沒有畫面的類型回 `null` |
 | `src/lib/contract-list.ts` | 清單欄名依類型取字。`listPartyBColumn` 等 |
@@ -74,7 +74,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 |---|---|---|---|---|
 | `lease` | 住宅租賃契約書 | 出租人 | 承租人 | `residential-lease` v6 |
 | `management` | 租賃住宅委託管理契約書 | 委託人 | 受託人 | `management-agreement` v4（v3 起條文逐點對應公告，MIL-238） |
-| `master_lease` | 住宅包租契約書 | 出租人（屋主） | 包租業 | `master-lease-agreement` v3 |
+| `master_lease` | 住宅包租契約書 | 出租人（屋主） | 包租業 | `master-lease-agreement` v4 |
 | `sublease` | 住宅轉租契約書 | 包租業 | 承租人 | `sublease-agreement` v3 |
 
 - 文件改印法定稱謂與法定文件名（MIL-204）：租賃 v3、委託管理 v2、包租與轉租 v2 起，PDF 標題用法定文件名，當事人、條文與簽署欄用法定稱謂，不印「甲方」「乙方」。舊版範本的合約維持原文，已建立與已完成的合約不因平台改版而改變。判定在 `src/lib/labels` 的 `STATUTORY_TITLES_SINCE_VERSION` 與 `src/lib/contract-clauses.ts` 的 `documentUsesStatutoryTitles(contractType, binding)`，沒綁版本的早期合約視為 v1。
@@ -83,6 +83,25 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 - 既有合約不回填，仍是 `lease`。簽章分流規則表不動，`documentType` 維持 `lease`。
 - 兩份新範本的 `legalReviewed` 是 `false`，正式金鑰下送簽被 `templateReviewBlock` 擋下。
 - 範本的選項型約定存在 `fields.terms`，建約精靈目前沒有編輯畫面，欄位由後續的票接上。
+
+## 還沒登記的三份文件（#862，#855 第二步接上）
+
+範本內容、欄位檢核與 PDF 已完成，沒有資料表、沒有畫面、沒有合約類型。條文逐字比對官方原文，原文在各資料夾的 `official.fixture.ts`，和原文不同的地方登記在 `LETTING_MANDATE_DEVIATIONS` 與 `CONDITION_ANNEX_DEVIATIONS`，沒有登記的差異會讓測試失敗。
+
+| 文件 | 位置 | 介面 |
+|---|---|---|
+| 房屋委託租賃契約書 | `src/lib/letting-mandate/` | `blankLettingMandate`、`LETTING_MANDATE_FIELDS`（標籤、範本位置、欄位旁說明）、`lettingMandateIssues`、`lettingMandateSendIssues`（加審閱期）、`buildLettingMandateClauses`、`generateLettingMandatePdf` |
+| 附件二（轉租同意確認書） | `src/lib/sublease-consent/` | `subleaseConsentFromMasterLease`（包租契約帶入）、`subleaseConsentIssues`、`renderSubleaseConsent`、`generateSubleaseConsentPdf` |
+| 附件一（租賃標的現況確認書） | `src/lib/master-lease-annex/` | `fields.conditionAnnex`、`conditionAnnexFromEquipment`、`conditionAnnexIssues`、`renderConditionAnnex`。包租合約的 PDF 自動附上，簽章欄在 `pages.statusAnnexPage`，落點用 `signatureBlockLayout` |
+
+接上時要做的事：
+
+1. `ContractType` 加 `letting_mandate`，把 `LETTING_MANDATE_TEMPLATE` 放進 `TEMPLATES`，並加進 `review-period.ts` 的 `GATED_TYPES`。
+2. 簽章分流規則表加委託租賃的列：委託人、經紀人、受託人。封面另有受託人與委託人的簽章欄（`pages.coverStamps`）。
+3. 規則表的包租案件那一列，要求三位簽署人在附件一的頁面簽章。
+4. 包租合約的必填檢核加上 `conditionAnnexIssues`。目前沒有填寫附件一的畫面，所以還沒有擋送簽，沒填時印官方的空白表單。
+5. 附件二送簽前用 `templateReviewBlockOf(SUBLEASE_CONSENT_TEMPLATE, process.env)`。附件二要印包租契約書的簽訂日，所以在包租契約書簽完之後才能送簽。
+6. 包租契約書第十條第二項仍寫「簽署本契約，即為提供同意書」。附件二成為獨立的簽署文件後，改成指到附件二，並升版。
 
 ## 已知缺口（留給 MIL-76、MIL-77）
 

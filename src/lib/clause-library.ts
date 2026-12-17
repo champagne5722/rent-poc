@@ -52,7 +52,8 @@ export const MASTER_LEASE_TEMPLATE: ContractTemplate = {
   name: CONTRACT_DOCUMENT_NAMES.master_lease,
   // v2（MIL-204）：PDF 標題改用法定文件名「住宅包租契約」，條文不變。
   // v3（#586）：法定文件名補「書」字，改為「住宅包租契約書」，PDF 標題跟著改，條文不變。v2 以下維持舊名。
-  version: 3,
+  // v4（#862）：租賃標的現況確認書（附件一）放進同一份文件（ADR-0112 決議 5），第一條指到附件一，每頁印未經法務審閱。v3 以下的輸出不變。
+  version: 4,
   provider: '平台提供',
   note: '條款依內政部住宅包租契約應約定及不得約定事項撰寫，尚未經法務審閱，不得用於正式簽約。',
   legalReviewed: false,
@@ -71,6 +72,33 @@ export const SUBLEASE_TEMPLATE: ContractTemplate = {
   version: 3,
   provider: '平台提供',
   note: '條款依內政部住宅轉租定型化契約應記載及不得記載事項撰寫，尚未經法務審閱，不得用於正式簽約。',
+  legalReviewed: false,
+};
+
+/**
+ * 房屋委託租賃契約書範本（#862、ADR-0112）：依內政部 91 年 3 月 13 日台內中地字第 0910083195 號公告的範本逐條撰寫，條文見 letting-mandate/。
+ * 合約類型 `letting_mandate` 由 #855 第二步加入，加入時把這個範本放進 template-registry 的登錄表。
+ * 法務審閱前是未審閱，正式金鑰下擋下送簽。
+ */
+export const LETTING_MANDATE_TEMPLATE: ContractTemplate = {
+  id: 'letting-mandate-agreement',
+  name: '房屋委託租賃契約書',
+  version: 1,
+  provider: '平台提供',
+  note: '條款依內政部房屋委託租賃契約書範本撰寫，尚未經法務審閱，不得用於正式簽約。',
+  legalReviewed: false,
+};
+
+/**
+ * 包租契約書範本的附件二（#862、ADR-0112 決議 5）：獨立的簽署文件，只有出租人簽章，不是合約類型，所以不在 template-registry 的登錄表。
+ * 內容見 sublease-consent/。法務審閱前是未審閱，送簽的閘門用 template-review.ts 的 `templateReviewBlockOf`。
+ */
+export const SUBLEASE_CONSENT_TEMPLATE: ContractTemplate = {
+  id: 'sublease-consent',
+  name: '出租人同意轉租範圍、租賃期間及終止租約事由確認書',
+  version: 1,
+  provider: '平台提供',
+  note: '內容依內政部住宅包租契約書範本附件二撰寫，尚未經法務審閱，不得用於正式簽約。',
   legalReviewed: false,
 };
 
@@ -98,6 +126,7 @@ export const MANAGEMENT_TEMPLATE_V2: ContractTemplate = {
 export const MANAGEMENT_TEMPLATE_V3: ContractTemplate = { ...MANAGEMENT_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.management, version: 3 };
 export const MASTER_LEASE_TEMPLATE_V1: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.master_lease, version: 1 };
 export const MASTER_LEASE_TEMPLATE_V2: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.master_lease, version: 2 };
+export const MASTER_LEASE_TEMPLATE_V3: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 3 };
 export const SUBLEASE_TEMPLATE_V1: ContractTemplate = { ...SUBLEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.sublease, version: 1 };
 export const SUBLEASE_TEMPLATE_V2: ContractTemplate = { ...SUBLEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.sublease, version: 2 };
 

@@ -9,6 +9,9 @@ export const PAGE_H = 841.89;
 export const MARGIN = 56;
 export const BODY_SIZE = 11;
 export const LINE_GAP = 7;
+/** 頁尾一行字的字級與 baseline（PDF 座標），在下邊界之外，不影響內文。 */
+export const FOOTER_SIZE = 9;
+export const FOOTER_Y = 30;
 
 /** 簽署欄（「立契約書人」以下）的排版參數，對應 generateContractPdf 尾段。 */
 export const SIGN_BLOCK_TOP_GAP = 12;
@@ -43,6 +46,11 @@ export const MANDATE_ANNEX_COLUMN_WIDTHS = [110, 203.28, 170] as const;
 export const STATUS_ANNEX_PAGE_TITLE = '現況確認附件';
 export const STATUS_ANNEX_COLUMNS = ['項目', '狀態', '備註'] as const;
 export const STATUS_ANNEX_COLUMN_WIDTHS = [200, 70, 213.28] as const;
+
+/** 包租契約書附件一（#862）的表格。三欄寬度合計＝版心寬，欄名照官方範本。 */
+export const CONDITION_ANNEX_COLUMNS = ['項次', '內容', '備註說明'] as const;
+export const CONDITION_ANNEX_COLUMN_WIDTHS = [36, 265, 182.28] as const;
+export const CONDITION_ANNEX_CELL_SIZE = 10;
 
 /** 簽署欄（簽名頁）的標題文字。簽署區編輯器與頁面地圖都用它找出簽名頁。 */
 export const SIGNATURE_BLOCK_HEADING = '立契約書人';
@@ -126,7 +134,7 @@ export interface PdfPageMap {
   pageCount: number;
   /** 簽署欄（「立契約書人」）所在的頁。 */
   signaturePage: number;
-  /** 現況確認附件所在的頁。沒有附件時為 null。 */
+  /** 現況確認附件所在的頁。包租合約是附件一的簽章欄所在的頁，落點與 `signatureBlockLayout` 相同。沒有附件時為 null。 */
   statusAnnexPage: number | null;
 }
 

@@ -57,7 +57,7 @@ const managementRenderer: ContractPdfRenderer<ManagementContractFields> = {
     generateManagementPdfWithPages(fields, practitioners, attachments?.mandateItems ?? [], attachments?.statusAnnex ?? null, attachments?.reviewDeliveredOn ?? null),
 };
 
-// 包租合約不印現況確認附件（ADR-0030 決議 6），所以不看 attachments。
+// 包租合約的附件一存在欄位，是否印看範本版本（pdf-lease-family.ts），所以不看 attachments。
 const masterLeaseRenderer: ContractPdfRenderer<MasterLeaseContractFields> = {
   pageSize: PDF_PAGE_SIZE,
   render: async (fields, practitioners) => (await generateMasterLeasePdfWithPages(fields, practitioners)).pdf,

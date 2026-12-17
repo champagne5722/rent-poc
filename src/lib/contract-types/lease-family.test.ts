@@ -373,7 +373,7 @@ async function pdfPages(bytes: Uint8Array): Promise<string[]> {
 }
 
 describe('PDF', () => {
-  it('包租合約：標題是住宅包租契約書，條文是住宅包租契約，簽署欄用法定稱謂，沒有現況確認附件', async () => {
+  it('包租合約：標題是住宅包租契約書，條文是住宅包租契約，簽署欄用法定稱謂，附件一在簽署欄之後', async () => {
     const renderer = contractPdfRenderer('master_lease');
     if (!renderer) throw new Error('包租合約應該有 PDF 產出函式');
     const fields = filled<MasterLeaseContractFields>('master_lease');
@@ -383,12 +383,13 @@ describe('PDF', () => {
     expect(text[0].startsWith('住宅包租契約書出租人')).toBe(true);
     // pdfjs 讀回時全形空白會變成半形空白
     expect(all).toContain('第二十三條 當事人及相關人員基本資料');
-    expect(all).not.toContain('現況確認');
+    // 範本 v4 起附附件一（#862）。轉租合約的現況確認附件仍然不印，呼叫端傳了也不看
+    expect(text[pages.signaturePage + 1]).toContain('附件一 租賃標的現況確認書');
+    expect(all).not.toContain('現況確認附件');
     expect(all).not.toContain('房屋租賃契約書');
     expect(all).not.toContain('甲方');
     expect(all).not.toContain('乙方');
-    expect(pages.statusAnnexPage).toBeNull();
-    expect(pages.signaturePage).toBe(pages.pageCount - 1);
+    expect(pages.statusAnnexPage).toBe(pages.pageCount - 1);
     expect(text[pages.signaturePage]).toContain('出租人：位置一號');
     expect(text[pages.signaturePage]).toContain('包租業：位置二號');
     // 「執業主體」含「業主」，先排除豁免詞再掃舊用詞

@@ -17,6 +17,7 @@ import {
   MASTER_LEASE_TEMPLATE,
   MASTER_LEASE_TEMPLATE_V1,
   MASTER_LEASE_TEMPLATE_V2,
+  MASTER_LEASE_TEMPLATE_V3,
   OPTIONAL_CLAUSES,
   SUBLEASE_TEMPLATE,
   SUBLEASE_TEMPLATE_V1,
@@ -32,7 +33,7 @@ export type TemplateRegistry = Readonly<Record<ContractType, readonly ContractTe
 export const TEMPLATES: TemplateRegistry = {
   lease: [DEFAULT_TEMPLATE_V2, DEFAULT_TEMPLATE_V3, DEFAULT_TEMPLATE_V4, DEFAULT_TEMPLATE_V5, DEFAULT_TEMPLATE],
   management: [MANAGEMENT_TEMPLATE_V1, MANAGEMENT_TEMPLATE_V2, MANAGEMENT_TEMPLATE_V3, MANAGEMENT_TEMPLATE],
-  master_lease: [MASTER_LEASE_TEMPLATE_V1, MASTER_LEASE_TEMPLATE_V2, MASTER_LEASE_TEMPLATE],
+  master_lease: [MASTER_LEASE_TEMPLATE_V1, MASTER_LEASE_TEMPLATE_V2, MASTER_LEASE_TEMPLATE_V3, MASTER_LEASE_TEMPLATE],
   sublease: [SUBLEASE_TEMPLATE_V1, SUBLEASE_TEMPLATE_V2, SUBLEASE_TEMPLATE],
 };
 
@@ -88,4 +89,12 @@ export function isLegalReviewed(
   registry: TemplateRegistry = TEMPLATES,
 ): boolean {
   return boundTemplateOf(contractType, binding, registry)?.legalReviewed === true;
+}
+
+/** 未經法務審閱的範本，文件每一頁要印的文字。已審閱回 null。查不到範本視為未審閱。 */
+export function unreviewedNotice(template: ContractTemplate | null): string | null {
+  if (template?.legalReviewed) return null;
+  return template
+    ? `${template.name}範本 v${template.version} 未經法務審閱，不得用於正式簽約`
+    : '本文件的範本未經法務審閱，不得用於正式簽約';
 }

@@ -11,7 +11,7 @@
 // 當事人稱謂照公告原文：出租人與包租業，轉租的對象稱次承租人。文件上不印「甲方」「乙方」（ADR-0030 決議 7）。
 // 只有純函式與字串（不碰 fs / pdf-lib），所以 client 端的 wizard 也能引用，PDF 與確認頁吃同一份。
 
-import { blank, fmtDate, fmtMoney } from './contract-clauses';
+import { blank, boundTemplateVersion, fmtDate, fmtMoney } from './contract-clauses';
 import {
   depositMonthsText,
   resolveLeaseFamilyTerms,
@@ -32,7 +32,7 @@ import {
   type NoticePoint,
 } from './lease-family-clauses';
 import { partyLabels } from './labels';
-import type { MasterLeaseContractFields } from './types';
+import type { MasterLeaseContractFields, TemplateBinding } from './types';
 
 const LABELS = partyLabels('master_lease');
 const LESSOR = LABELS.partyA; // 出租人
@@ -76,6 +76,39 @@ export const MASTER_LEASE_PROHIBITED_POINTS: readonly NoticePoint[] = [
   { point: 7, title: '不得約定違反強制或禁止規定' },
 ];
 
+/** 包租合約範本從這個版本起，附上附件一「租賃標的現況確認書」（#862、ADR-0112 決議 5）。 */
+export const CONDITION_ANNEX_SINCE_VERSION = 4;
+
+/** 這份合約是否附附件一。v3 以下的合約文件不變。 */
+export function usesConditionAnnex(binding: TemplateBinding): boolean {
+  return boundTemplateVersion(binding) >= CONDITION_ANNEX_SINCE_VERSION;
+}
+
+/** 出租人得提前終止租約的事由（第十六條第一項各款）。附件二的終止事由也用這一份。 */
+export const LESSOR_TERMINATION_REASONS: readonly string[] = [
+  `${LESSOR}為重新建築而必要收回。`,
+  `${OPERATOR}遲付租金之總額達二個月之金額，經${LESSOR}定相當期限催告，仍不為支付。`,
+  `${OPERATOR}積欠管理費或其他應負擔之費用達二個月之租金額，經${LESSOR}定相當期限催告，仍不為支付。`,
+  `${OPERATOR}違反第七條第一項規定，擅自變更用途，經${LESSOR}阻止仍繼續為之。`,
+  `${OPERATOR}違反第七條第二項規定，未經${LESSOR}同意，擅自將本租賃住宅以出借或轉租以外之其他方式供他人使用，經${LESSOR}阻止仍繼續為之。`,
+  `${OPERATOR}毀損租賃住宅或附屬設備，經${LESSOR}定相當期限催告修繕仍不為修繕或相當之賠償。`,
+  `${OPERATOR}違反第八條第一項規定，未履行修繕義務。`,
+  `${OPERATOR}違反第九條第一項規定，未經${LESSOR}同意，擅自進行室內裝修，經${LESSOR}阻止仍繼續為之。`,
+  `${OPERATOR}違反第九條第二項規定，未依相關法令規定進行室內裝修，經${LESSOR}阻止仍繼續為之。`,
+  `${OPERATOR}違反第九條第二項規定，進行室內裝修，損害原有建築結構之安全。`,
+  `${OPERATOR}轉租本租賃住宅，違反第十一條第一項第三款規定，逾${LESSOR}同意轉租之範圍或期間。`,
+  `${OPERATOR}違反第十一條第一項第八款規定，將${LESSOR}同意轉租權利及其管理業務轉讓予第三人，經${LESSOR}阻止仍繼續為之。`,
+  `${OPERATOR}經主管機關撤銷、廢止其許可或登記。`,
+];
+
+/** 包租業得提前終止租約的事由（第十七條第一項各款）。附件二的終止事由也用這一份。 */
+export const OPERATOR_TERMINATION_REASONS: readonly string[] = [
+  `租賃住宅或附屬設備損壞，應由${LESSOR}負擔修繕費用者，經${OPERATOR}定相當期限催告，${LESSOR}仍不於期限內支付。`,
+  `租賃住宅因不可歸責於${OPERATOR}及次承租人之事由致一部滅失，且其存餘部分不能達租賃之目的。`,
+  '租賃住宅有危及次承租人或其同居人之安全或健康之瑕疵。',
+  '因第三人就租賃住宅主張其權利，致次承租人不能為約定之居住使用。',
+];
+
 function dateRange(f: MasterLeaseContractFields): string {
   return `自 ${fmtDate(f.startDate)}起至 ${fmtDate(f.endDate)}止`;
 }
@@ -98,7 +131,7 @@ function specs(f: MasterLeaseContractFields): ClauseSpec[] {
         items([
           `租賃住宅標示：${propertyMarkText(f)}。土地與建物登記資料（基地坐落、建號、權利範圍、面積）、車位、有無設定他項權利、有無查封登記：${blank(t.titleNote)}。`,
           `租賃範圍：租賃住宅${scopeText}。`,
-          `租賃附屬設備：${equipmentText(f)}`,
+          `租賃附屬設備：${equipmentText(f)}${usesConditionAnnex(f) ? '詳如後附租賃標的現況確認書（如附件一）。' : ''}`,
         ]),
       ),
     },
@@ -248,21 +281,7 @@ function specs(f: MasterLeaseContractFields): ClauseSpec[] {
       title: '出租人提前終止租約',
       body: paragraphs(
         `租賃期間有下列情形之一者，${LESSOR}得提前終止租約，${OPERATOR}不得要求任何賠償：`,
-        items([
-          `${LESSOR}為重新建築而必要收回。`,
-          `${OPERATOR}遲付租金之總額達二個月之金額，經${LESSOR}定相當期限催告，仍不為支付。`,
-          `${OPERATOR}積欠管理費或其他應負擔之費用達二個月之租金額，經${LESSOR}定相當期限催告，仍不為支付。`,
-          `${OPERATOR}違反第七條第一項規定，擅自變更用途，經${LESSOR}阻止仍繼續為之。`,
-          `${OPERATOR}違反第七條第二項規定，未經${LESSOR}同意，擅自將本租賃住宅以出借或轉租以外之其他方式供他人使用，經${LESSOR}阻止仍繼續為之。`,
-          `${OPERATOR}毀損租賃住宅或附屬設備，經${LESSOR}定相當期限催告修繕仍不為修繕或相當之賠償。`,
-          `${OPERATOR}違反第八條第一項規定，未履行修繕義務。`,
-          `${OPERATOR}違反第九條第一項規定，未經${LESSOR}同意，擅自進行室內裝修，經${LESSOR}阻止仍繼續為之。`,
-          `${OPERATOR}違反第九條第二項規定，未依相關法令規定進行室內裝修，經${LESSOR}阻止仍繼續為之。`,
-          `${OPERATOR}違反第九條第二項規定，進行室內裝修，損害原有建築結構之安全。`,
-          `${OPERATOR}轉租本租賃住宅，違反第十一條第一項第三款規定，逾${LESSOR}同意轉租之範圍或期間。`,
-          `${OPERATOR}違反第十一條第一項第八款規定，將${LESSOR}同意轉租權利及其管理業務轉讓予第三人，經${LESSOR}阻止仍繼續為之。`,
-          `${OPERATOR}經主管機關撤銷、廢止其許可或登記。`,
-        ]),
+        items(LESSOR_TERMINATION_REASONS),
         `${LESSOR}依前項規定提前終止租約者，應依下列規定期限，檢附相關事證，以書面通知${OPERATOR}：`,
         items([
           '依前項第一款規定終止者，於終止前三個月。',
@@ -275,12 +294,7 @@ function specs(f: MasterLeaseContractFields): ClauseSpec[] {
       title: '包租業提前終止租約',
       body: paragraphs(
         `租賃期間有下列情形之一者，${OPERATOR}得提前終止租約之全部或一部：`,
-        items([
-          `租賃住宅或附屬設備損壞，應由${LESSOR}負擔修繕費用者，經${OPERATOR}定相當期限催告，${LESSOR}仍不於期限內支付。`,
-          `租賃住宅因不可歸責於${OPERATOR}及次承租人之事由致一部滅失，且其存餘部分不能達租賃之目的。`,
-          '租賃住宅有危及次承租人或其同居人之安全或健康之瑕疵。',
-          '因第三人就租賃住宅主張其權利，致次承租人不能為約定之居住使用。',
-        ]),
+        items(OPERATOR_TERMINATION_REASONS),
         `${OPERATOR}依前項各款規定提前終止租約者，應於終止前三十日，檢附相關事證，以書面通知${LESSOR}。但前項第三款情況危急者，得不先期通知。`,
       ),
     },
