@@ -71,10 +71,14 @@ OPERATOR_ENV=""
 env -u DOTTEDSIGN_CLIENT_ID -u DOTTEDSIGN_CLIENT_SECRET $OPERATOR_ENV \
   NEXT_DIST_DIR=$DIST DATABASE_URL="postgres://app_rw:x@127.0.0.1:$PG_PORT/postgres" PG_POOL_MAX=1 \
   MAILER_ADAPTER=log NEXT_TELEMETRY_DISABLED=1 \
+  NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=${E2E_NEXT_HEAP_MB:-6144}" \
   npx next dev --webpack -p "$PORT" > "$NEXT_LOG" 2>&1 &
 NEXT_PID=$!
 wait_for "$NEXT_LOG" "Ready in" 180 || exit 1
 
 # 用 localhost：Next 預設只放行 localhost 的 dev 資源，127.0.0.1 會被擋
 BASE_URL="http://localhost:$PORT" npx playwright test --project="$PROJECT" "$@"
-exit $?
+STATUS=$?
+# 失敗時印出 dev server 的最後幾行，CI 才看得到伺服器是否當掉（例如記憶體不足）
+if [ "$STATUS" -ne 0 ]; then echo "---- next dev 最後 40 行 ----" >&2; tail -40 "$NEXT_LOG" >&2; fi
+exit $STATUS
