@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
-import { getFileStore, PHOTO_ERROR_MESSAGES, readPhotoUpload } from '@/lib/file-store';
+import { getFileStore, PHOTO_ERROR_MESSAGES, PHOTO_MAX_BYTES, readPhotoUpload } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
 import { getListing } from '@/lib/listings';
 import { renderListingPhoto } from '@/lib/listings/photo-image';
@@ -37,6 +37,8 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   });
   if (checked.status !== 200) return checked;
 
+  // 先看宣告的大小，過大的不讀進記憶體。多留 64 KB 給表單的分隔與檔名
+  if (Number(request.headers.get('content-length')) > PHOTO_MAX_BYTES + 65_536) return jsonError(413, PHOTO_ERROR_MESSAGES.too_large);
   let form: FormData;
   try {
     form = await request.formData();

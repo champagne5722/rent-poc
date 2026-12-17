@@ -28,17 +28,27 @@ export function PhotoGallery({ title, photoIds }: { title: string; photoIds: rea
   const [pageIndex, setPageIndex] = useState(0);
   const [viewerIndex, setViewerIndex] = useState(0);
   const viewer = useRef<HTMLUListElement>(null);
+  const frame = useRef(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const count = photoIds.length;
   const layout = desktopLayout(count);
   const name = (i: number) => `${title}的照片，第 ${i + 1} 張，共 ${count} 張`;
 
+  /** 捲動時更新第幾張，每個畫格最多算一次。 */
+  function track(row: HTMLUListElement, set: (i: number) => void) {
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      set(slideOf(row));
+    });
+  }
   function show(i: number, behavior: ScrollBehavior) {
     viewer.current?.scrollTo({ left: i * viewer.current.clientWidth, behavior });
   }
   function open(i: number) {
     dialog.current?.showModal();
     show(i, 'instant');
+    setViewerIndex(i); // 位置沒有變時不會有捲動事件
   }
   function step(by: number) {
     show(viewerIndex + by, matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
@@ -47,7 +57,7 @@ export function PhotoGallery({ title, photoIds }: { title: string; photoIds: rea
   return (
     <section aria-label="租屋照片" className="relative mt-5">
       <ul
-        onScroll={(e) => setPageIndex(slideOf(e.currentTarget))}
+        onScroll={(e) => track(e.currentTarget, setPageIndex)}
         className={cn(ROW, 'aspect-[4/3] rounded-card sm:aspect-[16/9] lg:grid lg:aspect-[21/9] lg:gap-2 lg:overflow-hidden', layout.grid)}
       >
         {photoIds.map((id, i) => (
@@ -89,7 +99,7 @@ export function PhotoGallery({ title, photoIds }: { title: string; photoIds: rea
               <X aria-hidden className="size-5" />
             </button>
           </div>
-          <ul ref={viewer} onScroll={(e) => setViewerIndex(slideOf(e.currentTarget))} aria-label="左右滑動看照片" className={cn(ROW, 'min-h-0 flex-1')}>
+          <ul ref={viewer} onScroll={(e) => track(e.currentTarget, setViewerIndex)} aria-label="左右滑動看照片" className={cn(ROW, 'min-h-0 flex-1')}>
             {photoIds.map((id, i) => (
               <li key={id} className="h-full w-full shrink-0 snap-center px-2">
                 <ListingPhoto photoId={id} alt={name(i)} sizes="100vw" className="h-full bg-transparent object-contain" />

@@ -3,17 +3,20 @@
 
 export type ApiCallResult<T> = { ok: true; data: T } | { ok: false; message: string; code?: string };
 
+/** body 是 FormData 時原樣送出（上傳檔案，標頭由瀏覽器產生），其他的轉成 JSON。 */
+function bodyInit(body: unknown): RequestInit {
+  if (body === undefined) return {};
+  return body instanceof FormData ? { body } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+}
+
 export async function callApi<T = unknown>(
   url: string,
-  init: { method: 'GET' | 'POST' | 'PUT' | 'PATCH'; body?: unknown },
+  init: { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown },
   fallbackMessage: string,
   fetcher: typeof fetch = fetch,
 ): Promise<ApiCallResult<T>> {
   try {
-    const res = await fetcher(url, {
-      method: init.method,
-      ...(init.body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body) }),
-    });
+    const res = await fetcher(url, { method: init.method, ...bodyInit(init.body) });
     const json: { data?: T; error?: string; code?: string } = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, message: json.error ?? fallbackMessage, ...(json.code ? { code: json.code } : {}) };
     return { ok: true, data: json.data as T };

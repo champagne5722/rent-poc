@@ -198,6 +198,17 @@ describe('權限與隔離', () => {
     expect((await own(one.listingId)).photo_ids).toEqual([photo]);
   });
 
+  it('物件封存後不能新增，仍然能移除，前台立即看不到', async () => {
+    const { listingId, propertyId } = await newDraft();
+    const photo = await uploaded(listingId);
+    await publish(req('POST'), ctx(listingId));
+    await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query('UPDATE org.properties SET archived_at = now() WHERE id = $1', [propertyId]));
+    expect((await upload(listingId)).status).toBe(409);
+    expect((await frontPhoto(photo)).status).toBe(200);
+    expect((await removePhoto(req('DELETE'), ctx(listingId, photo))).status).toBe(200);
+    expect((await frontPhoto(photo)).status).toBe(404);
+  });
+
   it('唯讀成員看得到縮圖，不能上傳、設封面與移除', async () => {
     const { listingId } = await newDraft();
     const photo = await uploaded(listingId);

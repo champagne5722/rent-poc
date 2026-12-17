@@ -46,8 +46,8 @@ const listing = (patch: Partial<Listing> = {}): Listing => ({
   ...patch,
 });
 
-const render = (current: Listing | null, canManage = true, blockedReason: string | null = null) =>
-  renderToStaticMarkup(createElement(AntApp, null, createElement(ListingPanel, { propertyId: 'P1', place: { area: '臺北市大安區', suggestion: null }, listing: current, canManage, blockedReason })));
+const render = (current: Listing | null, canManage = true, blockedReason: string | null = null, canRemovePhotos?: boolean) =>
+  renderToStaticMarkup(createElement(AntApp, null, createElement(ListingPanel, { propertyId: 'P1', place: { area: '臺北市大安區', suggestion: null }, listing: current, canManage, canRemovePhotos, blockedReason })));
 
 describe('刊登區：沒有刊登', () => {
   it('卡片標題是刊登，空狀態寫原因與下一步，動作是 default 的「建立刊登」', () => {
@@ -186,6 +186,13 @@ describe('刊登區：照片（#866）', () => {
     const html = render(listing({ photo_ids: Array.from({ length: 10 }, (_, i) => `P${i}`) }));
     expect(html).not.toContain('新增照片');
     expect(html).toContain('移除後才能再新增');
+  });
+
+  it('物件已封存但有管理權限：不能新增與設為封面，仍然能移除拍到門牌的照片', () => {
+    const html = render(listing({ status: 'published', photo_ids }), false, null, true);
+    expect(html.match(/aria-label="移除：/g)).toHaveLength(2);
+    expect(html).not.toContain('新增照片');
+    expect(html).not.toContain('設為封面');
   });
 
   it('唯讀：看得到照片，沒有新增、設為封面與移除', () => {

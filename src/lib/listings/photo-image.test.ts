@@ -72,5 +72,15 @@ describe('照片重新編碼', () => {
     expect(await renderListingPhoto(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]))).toEqual({ ok: false, error: 'unreadable' });
     const huge = await sharp({ create: { width: 10_000, height: 8_000, channels: 3, background: '#fff' } }).png().toBuffer();
     expect(await renderListingPhoto(new Uint8Array(huge))).toEqual({ ok: false, error: 'too_many_pixels' });
+    // 4800 萬像素的手機照片要能收；同樣大小的交錯式 PNG 要整張解開，不收
+    const phone = sharp({ create: { width: 8064, height: 6048, channels: 3, background: '#fff' } });
+    expect((await renderListingPhoto(new Uint8Array(await phone.clone().jpeg().toBuffer()))).ok).toBe(true);
+    expect(await renderListingPhoto(new Uint8Array(await phone.clone().png({ progressive: true }).toBuffer()))).toEqual({ ok: false, error: 'too_many_pixels' });
+  });
+
+  it('同時處理好幾張時排隊，壞檔不影響後面的', async () => {
+    const good = await phonePhoto(400, 300);
+    const results = await Promise.all([good, new Uint8Array([0xff, 0xd8, 0xff]), good].map(renderListingPhoto));
+    expect(results.map((r) => r.ok)).toEqual([true, false, true]);
   });
 });

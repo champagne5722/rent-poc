@@ -1,6 +1,6 @@
 // 刊登照片的畫面文字、網址與請求（#866）。瀏覽器與伺服端共用，不得匯入 sharp 或資料庫。
 // 後台的刊登卡片換版型時沿用這個檔，只重寫元件。
-import type { ApiCallResult } from '../api-call';
+import { callApi, type ApiCallResult } from '../api-call';
 
 /** 每筆刊登的照片上限。資料庫的 org.listing_photo_limit() 是同一個值，測試核對兩邊相同。 */
 export const MAX_PHOTOS_PER_LISTING = 10;
@@ -35,25 +35,15 @@ export const frontPhotoUrl = (photoId: string, size: ListingPhotoSize): string =
 /** 後台縮圖的網址，要登入才讀得到，草稿也能看。 */
 export const listingPhotoUrl = (listingId: string, photoId: string): string => `${base(listingId)}/${photoId}`;
 
-async function send<T>(url: string, init: RequestInit, fallback: string, fetcher: typeof fetch = fetch): Promise<ApiCallResult<T>> {
-  try {
-    const res = await fetcher(url, init);
-    const json: { data?: T; error?: string } = await res.json().catch(() => ({}));
-    return res.ok ? { ok: true, data: json.data as T } : { ok: false, message: json.error ?? fallback };
-  } catch {
-    return { ok: false, message: fallback };
-  }
-}
-
 /** 伺服器一次收一張。 */
 export function uploadListingPhoto(listingId: string, file: File, fetcher?: typeof fetch): Promise<ApiCallResult<{ id: string }>> {
   const form = new FormData();
   form.set('photo', file);
-  return send(base(listingId), { method: 'POST', body: form }, '上傳失敗，請再試一次', fetcher);
+  return callApi(base(listingId), { method: 'POST', body: form }, '上傳失敗，請再試一次', fetcher);
 }
 
 export const setListingCoverRequest = (listingId: string, photoId: string, fetcher?: typeof fetch): Promise<ApiCallResult<{ id: string }>> =>
-  send(`${base(listingId)}/${photoId}/cover`, { method: 'POST' }, '設定封面失敗', fetcher);
+  callApi(`${base(listingId)}/${photoId}/cover`, { method: 'POST' }, '設定封面失敗', fetcher);
 
 export const removeListingPhotoRequest = (listingId: string, photoId: string, fetcher?: typeof fetch): Promise<ApiCallResult<{ id: string }>> =>
-  send(listingPhotoUrl(listingId, photoId), { method: 'DELETE' }, '移除失敗', fetcher);
+  callApi(listingPhotoUrl(listingId, photoId), { method: 'DELETE' }, '移除失敗', fetcher);

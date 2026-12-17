@@ -17,10 +17,13 @@ import styles from './ListingPhotos.module.css';
 interface ListingPhotosProps {
   listingId: string;
   photoIds: readonly string[];
+  /** 能不能新增與設封面 */
   canManage: boolean;
+  /** 能不能移除。不能刊登時仍然要能收回照片 */
+  canRemove: boolean;
 }
 
-export default function ListingPhotos({ listingId, photoIds, canManage }: ListingPhotosProps) {
+export default function ListingPhotos({ listingId, photoIds, canManage, canRemove }: ListingPhotosProps) {
   const { message } = AntApp.useApp();
   const router = useRouter();
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -118,7 +121,7 @@ export default function ListingPhotos({ listingId, photoIds, canManage }: Listin
                         {TEXT.setCover}
                       </Button>
                     )}
-                    {canManage && (
+                    {canRemove && (
                       <Popconfirm
                         title={TEXT.removeConfirm.title}
                         description={TEXT.removeConfirm.description}
