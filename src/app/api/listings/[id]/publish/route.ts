@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
+import { recordPublishResult } from '@/lib/front-usage/record';
 import { jsonError, jsonOk } from '@/lib/http';
 import { getListing, listingAreaOf, publishListing } from '@/lib/listings';
 import { listingBlocked, listingNotFound, LOCATION_MISSING_CODE } from '@/lib/listings/route-helpers';
@@ -15,7 +16,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return listingNotFound();
-  return inOrgTxAs(async (tx, rc) => {
+  const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'property.manage', { type: 'org' });
     const listing = await getListing(tx, id);
     if (!listing) return listingNotFound();
@@ -32,4 +33,7 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
     if (!(await publishListing(tx, id))) return jsonError(409, '這個租賃單位已有刊登中的刊登', 'unit_already_listed');
     return jsonOk({ data: { id, status: 'published' } });
   });
+  // 交易結束後才記，另開一個沒有組織脈絡的交易（#824）
+  await recordPublishResult(response);
+  return response;
 }

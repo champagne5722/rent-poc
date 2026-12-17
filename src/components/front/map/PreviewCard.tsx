@@ -31,7 +31,7 @@ export function PreviewCard({ listings, index, onIndex, onClose }: Props) {
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <section aria-label="選取的租屋" className="rounded-card border border-border bg-background shadow-md">
+    <section aria-label="選取的租屋" data-usage-source="map" className="rounded-card border border-border bg-background shadow-md">
       <div className="flex items-start">
         <Link ref={link} href={`/rent/listings/${listing.id}`} className="min-w-0 flex-1 space-y-0.5 rounded-card p-4 pr-0">
           <p className="tabular text-xl font-semibold text-foreground">{formatRent(listing.rent)}</p>

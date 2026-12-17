@@ -4,6 +4,7 @@ import { MobileFilter } from '@/components/front/MobileFilter';
 import { ListingCard } from '@/components/front/ListingCard';
 import { SearchResults } from '@/components/front/map/SearchResults';
 import { toMapListings } from '@/components/front/map/map-listing';
+import { SearchViewed } from '@/components/front/UsageTracking';
 import { buttonVariants } from '@/components/front/ui/button';
 import { emptyHint, parseFrontSearch, searchHeading, type RawSearchParams } from '@/lib/front/search';
 import { SEARCH_LIMIT, searchPublishedListings } from '@/lib/listings/public';
@@ -24,6 +25,7 @@ export default async function RentSearchPage({ searchParams }: { searchParams: P
     return (
       // 列表與地圖剛好佔滿畫面。桌機扣掉標頭（64px 加 1px 邊線），手機不顯示標頭
       <div data-wide className="flex h-dvh flex-col lg:h-[calc(100dvh-65px)]">
+        <SearchViewed />
         <MobileFilter values={conditions} hasFilter={count > 0} overMap />
         <div className="border-b border-border px-10 py-4 max-lg:hidden">
           <div className="max-w-4xl">
@@ -37,6 +39,7 @@ export default async function RentSearchPage({ searchParams }: { searchParams: P
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-8 lg:px-10 lg:py-10">
+      <SearchViewed />
       <MobileFilter values={conditions} hasFilter={count > 0} overMap={false} open={listings.length === 0} />
       <div className="max-lg:hidden">
         <FilterBar values={conditions} hasFilter={count > 0} />
