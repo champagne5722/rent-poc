@@ -1,5 +1,5 @@
 // 建立共用底圖（#821）。只從 client component 用動態 import 載入，地圖套件才不會進頁面的主要程式。
-import { Map as MapLibre, AttributionControl, type PaddingOptions } from 'maplibre-gl';
+import { Map as MapLibre, AttributionControl, Marker, type PaddingOptions } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { baseMapStyle } from './base-style';
 import { drawMapIcons } from './icons';
@@ -20,6 +20,14 @@ export interface BaseMapOptions {
   onReady(map: MapLibre): void;
   /** 圖資拿不到。地圖可能還在，由呼叫端決定要不要移除 */
   onFail(): void;
+}
+
+/** 在地圖上放一個只給看的記號，外觀由 className 決定。回傳移除的方法。 */
+export function addMarker(map: MapLibre, at: { lng: number; lat: number }, className: string): { remove(): void } {
+  const element = document.createElement('div');
+  element.className = className;
+  element.setAttribute('aria-hidden', 'true');
+  return new Marker({ element }).setLngLat([at.lng, at.lat]).addTo(map);
 }
 
 /** 這個時間內底圖沒有畫好，就當成載入失敗。之後又畫好時仍會呼叫 onReady。 */

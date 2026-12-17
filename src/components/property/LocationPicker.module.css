@@ -1,0 +1,68 @@
+.frame {
+  position: relative;
+  block-size: 320px;
+  overflow: hidden;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-subtle);
+}
+
+/* maplibre 的樣式會把容器設成 position: relative，所以用寬高撐滿 */
+.map {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.map :global(.maplibregl-canvas) {
+  cursor: crosshair;
+}
+
+.map :global(.maplibregl-canvas):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* 地圖中心的十字，「標在地圖中心」標的就是這一點 */
+.center {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 20px;
+  block-size: 20px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background:
+    linear-gradient(var(--color-ink-muted), var(--color-ink-muted)) center / 1px 100% no-repeat,
+    linear-gradient(var(--color-ink-muted), var(--color-ink-muted)) center / 100% 1px no-repeat;
+}
+
+.zoom {
+  position: absolute;
+  inset-block-start: var(--space-sm);
+  inset-inline-end: var(--space-sm);
+}
+
+.notice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.marker {
+  inline-size: 24px;
+  block-size: 24px;
+  border: 3px solid var(--color-on-primary);
+  border-radius: 50%;
+  background: var(--color-primary);
+  outline: 1px solid var(--color-primary);
+  pointer-events: none;
+}
+
+.suggested {
+  background: transparent;
+  border: 3px dashed var(--color-primary);
+  outline: none;
+}
