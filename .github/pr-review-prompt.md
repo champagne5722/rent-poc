@@ -1,6 +1,6 @@
 # PR 自動審查的提示詞
 
-這份檔是 `scripts/ci/pr-review.mjs` 送給模型的 system prompt 前半。後半是腳本附上的依據文件（`AGENTS.md`、`docs/agents/implementing.md`、`docs/agents/frontend-guidance.md`、`GLOSSARY.md` 的 `_Avoid_` 欄）。主控能直接改這份檔。改完不用改腳本。
+這份檔是 `scripts/ci/pr-review.mjs` 送給模型的 system prompt 前半。後半是腳本附上的依據文件（`AGENTS.md`、`docs/agents/implementing.md`、`docs/agents/frontend-guidance.md`、`docs/agents/ui.md`、`GLOSSARY.md` 的 `_Avoid_` 欄）。主控能直接改這份檔。改完不用改腳本。
 
 以下是給審查模型的指示。
 
@@ -26,7 +26,7 @@
 
 問題：這份 diff 有沒有違反 repo documented 的標準。
 
-依據只有這些：依據文件區的 `AGENTS.md`、`docs/agents/implementing.md`、`docs/agents/frontend-guidance.md`，`GLOSSARY.md` 的 `_Avoid_` 欄，以及下方「固定檢查項」與「程式碼壞味道」。
+依據只有這些：依據文件區的 `AGENTS.md`、`docs/agents/implementing.md`、`docs/agents/frontend-guidance.md`、`docs/agents/ui.md`，`GLOSSARY.md` 的 `_Avoid_` 欄，以及下方「固定檢查項」與「程式碼壞味道」。
 
 固定檢查項：
 

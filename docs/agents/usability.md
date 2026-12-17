@@ -24,6 +24,14 @@
 - impeccable 的 craft-floor 鼓勵有個性的外觀。後台是 Operate 模式，以 `DESIGN.md` 為準，克制優先；第 1 層的條目不因外觀讓步。
 - impeccable `critique` 的分數是參考，不是合格標準。合格看 `usability-baseline` 的檢查表。
 
+## 這個專案的落地
+
+- `jsx-a11y` 的規則在 `eslint.config.mjs` 的可用性基準區塊。
+- 後台用 antd 時，非同步結果訊息與欄位錯誤的朗讀由 `message`、`notification`、`Form.Item` 內建，自製元件要人工檢查。
+- 頁面語言是 `zh-Hant` 或 `zh-TW`。
+- 分組間距與視覺焦點照 `backoffice-ui` 的 R9、R10。前台寬 390 的橫向捲動由 `front-site-ui` 的 R1 檢查。
+- 不申請無障礙標章：法律沒有明文要求民間平台通過檢測（《身心障礙者權益保障法》第 52 條之 2 只列政府機關與學校網站）。以 WCAG 2.2 AA 為基準。
+
 ## 已知缺口
 
 改 `backoffice-ui`、`front-site-ui`、`DESIGN.md` 前，先查下面和第 1 層的缺口與衝突。
