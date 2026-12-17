@@ -119,10 +119,11 @@ describe('on_behalf_mandate：生效中的委託回委託範圍', () => {
     expect({ state, rows: await scopesOf(asPractice, m.leaseCase) }).toEqual({ state, rows: [] });
   });
 
-  it('完成之後業者把合約狀態改回草稿：不影響，委託範圍來自完成時的快照', async () => {
+  it('完成之後業者不能把合約狀態改回草稿，改成已撤回也不影響：委託範圍來自完成時的快照', async () => {
     const m = await seedMandate(['repair']);
     await complete(m.contractId, m.mandateCase, m.requestId);
-    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId]));
+    expect((await failure(() => asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId]))))?.code).toBe('42501');
+    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'voided' WHERE id = $1`, [m.contractId]));
     expect(await scopesOf(asPractice, m.leaseCase)).toEqual([['repair']]);
   });
 
@@ -376,8 +377,9 @@ describe('清單與案件的目前合約在申請完成之後凍結（把業者�
       ),
     ).toBe('42501');
     expect(await codeOf('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [m.mandateCase, forged])).toBe('42501');
-    // 合約改回草稿、把合約從案件拿掉再改：看的是「哪個案件把它當目前合約」，仍然凍結
-    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId]));
+    // 合約不能改回草稿（0317）。改成已撤回也一樣：看的是「哪個案件把它當目前合約」，仍然凍結
+    expect(await codeOf(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId])).toBe('42501');
+    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'voided' WHERE id = $1`, [m.contractId]));
     expect(await codeOf(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection"]'::jsonb WHERE contract_id = $1`, [m.contractId])).toBe('42501');
     // 快照不受影響：委託範圍仍是完成當時的
     expect(await scopesOf(asPractice, m.leaseCase)).toEqual([['repair']]);

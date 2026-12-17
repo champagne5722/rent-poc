@@ -170,7 +170,8 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
     expect(await code(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection"]'::jsonb WHERE contract_id = $1`, [m.contractId])).toBe('42501');
     expect(await code('DELETE FROM org.contract_mandate_items WHERE contract_id = $1', [m.contractId])).toBe('42501');
     expect(await code('UPDATE org.cases SET current_contract_id = NULL WHERE id = $1', [m.mandateCase])).toBe('42501');
-    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId]));
+    expect(await code(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId])).toBe('42501');
+    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'voided' WHERE id = $1`, [m.contractId]));
     expect(await code(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection"]'::jsonb WHERE contract_id = $1`, [m.contractId])).toBe('42501');
     // 快照不受影響：委託範圍仍是完成當時的
     expect(await scopesOf(asPractice, m.leaseCase)).toEqual([['repair']]);

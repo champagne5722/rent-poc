@@ -210,8 +210,6 @@ describe('POST /api/cases/[id]/repairs：主辦組織登錄修繕紀錄', () => 
     const { caseId } = await seedCase();
     const view = await createRepair(caseId, { description: '冰箱不冷', annexRowNo: 1 });
     expect(view.record.annexRow).toEqual({ rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' });
-    // 之後合約改了也不影響快照
-    await inA((tx) => tx.query(`UPDATE org.contracts SET fields = '{"equipmentAnnex":[]}'::jsonb WHERE case_id = $1`, [caseId]));
     const again = (await json(await getOne(getReq(), rec(caseId, view.record.id)))).data;
     expect(again.record.annexRow).toEqual({ rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' });
   });

@@ -61,14 +61,17 @@ const PROGRESS_OF: Partial<Record<ContractStatus, [SignTaskStatus, SignerStatus,
   voided: ['voided', 'pending', 'pending'],
 };
 
+/** 和送簽的簽署人不同的合約欄位。 */
+const OTHER_PERSON = { tenantName: '別人', tenantEmail: 'other@example.com' };
+
 /** 建一份指定狀態的合約。帶 taskRef 時一併建立簽署任務。 */
-async function seed(status: ContractStatus, taskRef: string | null = null) {
+async function seed(status: ContractStatus, taskRef: string | null = null, fields: object = FIELDS) {
   // 直接寫合約列，不記「建立」事件：這些測試只看簽署流程產生的歷程
   const id = newUlid();
   await inA((tx) =>
     tx.query(
       `INSERT INTO org.contracts (id, org_id, status, fields) VALUES ($1, current_setting('app.org_id', true), $2, $3::jsonb)`,
-      [id, status, JSON.stringify(FIELDS)],
+      [id, status, JSON.stringify(fields)],
     ),
   );
   // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日。只有草稿能記錄交付日，也只有草稿要送簽
@@ -231,16 +234,10 @@ describe('查簽署進度', () => {
     await expect(moduleWith().getProgress((await seed('draft')))).resolves.toBeNull();
   });
 
-  it('送簽後改合約欄位，簽署序列不變', async () => {
-    const subject = (await seed('draft'));
+  it('合約欄位的簽署人與送簽的不同：簽署序列以送簽時的簽署任務為準', async () => {
+    const subject = await seed('draft', null, OTHER_PERSON);
     const signing = moduleWith();
     await signing.send(subject, document, signers);
-    await inA((tx) =>
-      tx.query('UPDATE org.contracts SET fields = $2::jsonb WHERE id = $1', [
-        subject.id,
-        JSON.stringify({ tenantName: '別人', tenantEmail: 'other@example.com' }),
-      ]),
-    );
 
     const progress = await signing.getProgress(subject);
     expect(progress?.currentSigner).toEqual({ role: 'party_b', name: '王租客', email: 'tenant@example.com' });
@@ -357,24 +354,19 @@ describe('查簽署進度', () => {
 });
 
 describe('任務比對與當前簽署人讀簽署任務', () => {
-  // 合約欄位不是簽署人的來源：送簽後把它改掉，操作仍要對到建立時的任務與簽署人
-  async function sentThenLegacyColumnsChanged(provider: SigningProvider) {
-    const subject = (await seed('draft'));
+  // 合約欄位不是簽署人的來源：讓它與送簽的簽署人不同，操作仍要對到建立時的任務與簽署人。
+  // 合約送簽後內容凍結（0317），所以建立時就放不同的值
+  async function sentWithOtherFields(provider: SigningProvider) {
+    const subject = await seed('draft', null, OTHER_PERSON);
     const signing = moduleWith(provider);
     await signing.send(subject, document, signers);
-    await inA((tx) =>
-      tx.query('UPDATE org.contracts SET fields = $2::jsonb WHERE id = $1', [
-        subject.id,
-        JSON.stringify({ tenantName: '別人', tenantEmail: 'other@example.com' }),
-      ]),
-    );
     return { subject, signing };
   }
   const WANG = { role: 'party_b', name: '王租客', email: 'tenant@example.com' };
 
   it('取簽署連結', async () => {
     const getSignLink = vi.fn(async () => 'https://sign.example/abc');
-    const { subject, signing } = await sentThenLegacyColumnsChanged(liveProvider({ getSignLink }));
+    const { subject, signing } = await sentWithOtherFields(liveProvider({ getSignLink }));
 
     await expect(signing.getSignLink(subject)).resolves.toMatchObject({ signer: WANG });
     expect(getSignLink).toHaveBeenCalledWith('470', 'tenant@example.com', undefined);
@@ -382,7 +374,7 @@ describe('任務比對與當前簽署人讀簽署任務', () => {
 
   it('重寄', async () => {
     const resend = vi.fn(async () => {});
-    const { subject, signing } = await sentThenLegacyColumnsChanged(liveProvider({ resend }));
+    const { subject, signing } = await sentWithOtherFields(liveProvider({ resend }));
 
     await expect(signing.resend(subject)).resolves.toEqual({ signer: WANG });
     expect(resend).toHaveBeenCalledWith('470');
@@ -390,7 +382,7 @@ describe('任務比對與當前簽署人讀簽署任務', () => {
 
   it('撤回', async () => {
     const voidTask = vi.fn(async () => {});
-    const { subject, signing } = await sentThenLegacyColumnsChanged(liveProvider({ voidTask }));
+    const { subject, signing } = await sentWithOtherFields(liveProvider({ voidTask }));
 
     await signing.voidTask(subject);
     expect(voidTask).toHaveBeenCalledWith('470');
@@ -402,7 +394,7 @@ describe('任務比對與當前簽署人讀簽署任務', () => {
       taskRef: rawBody,
       event: { type: 'signed', email: 'tenant@example.com' },
     });
-    const { subject, signing } = await sentThenLegacyColumnsChanged(liveProvider({ parseWebhook }));
+    const { subject, signing } = await sentWithOtherFields(liveProvider({ parseWebhook }));
 
     // 對不到路由列的事件留在 inbox（MIL-86），回 2xx
     await expect(signing.ingestWebhook('stale-ref', new Headers())).resolves.toEqual({

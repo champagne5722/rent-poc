@@ -123,7 +123,7 @@ describe('轉租送簽前檢查包租案件（決定 2）', () => {
 
   it('包租合約沒有簽完：no_valid_master_lease（案件被業者改成 active 也一樣）', async () => {
     const s = await scenario();
-    await asOwnerOf(`UPDATE org.contracts SET status = 'draft' WHERE case_id = $1`, [s.masterCaseId]);
+    await asOwnerOf(`UPDATE org.contracts SET status = 'awaiting_landlord' WHERE case_id = $1`, [s.masterCaseId]);
     expect(await previewMasterCodes(s.subleaseId)).toEqual(['no_valid_master_lease']);
     expect((await sendMasterCodes(s.subleaseId, '2027-06-01T12:00:00+08:00')).codes).toEqual(['no_valid_master_lease']);
   });
