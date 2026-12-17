@@ -12,6 +12,16 @@
             "statusMessage": "檢查 skill 位置"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" = true ] || exit 0; for d in \"$HOME/.claude/home-repo\" \"$(dirname \"${CLAUDE_PROJECT_DIR:-$PWD}\")/pm-agent-playbook\" \"$HOME/pm-agent-playbook\"; do [ -f \"$d/scripts/cloud-bootstrap.sh\" ] && exec bash \"$d/scripts/cloud-bootstrap.sh\" \"$d\"; done; git clone -q --depth 1 https://github.com/champagne5722/pm-agent-playbook \"$HOME/pm-agent-playbook\" >/dev/null 2>&1; [ -f \"$HOME/pm-agent-playbook/scripts/cloud-bootstrap.sh\" ] && exec bash \"$HOME/pm-agent-playbook/scripts/cloud-bootstrap.sh\" \"$HOME/pm-agent-playbook\"; printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[共用流程] 這個雲端對話沒有載入共用流程：無法取得 pm-agent-playbook。先告訴使用者：請在專案設定把 pm-agent-playbook 加進 repository。\"}}'",
+            "timeout": 120,
+            "statusMessage": "雲端對話載入共用流程"
+          }
+        ]
       }
     ],
     "PreToolUse": [
