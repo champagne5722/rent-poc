@@ -1,34 +1,44 @@
-/* 建約精靈的共用版型（MIL-176）。步驟條固定在上方，上一步與下一步固定在下方，兩者都用 sticky。
+/* 建約精靈的共用版型（MIL-176）。捲動結構照 Linear（#817，docs/ui/linear-parity.md）：
+   精靈填滿工作區卡片，步驟條與底部按鈕列在捲動區外，只有中間的內容區（.scroll）捲動，不靠 sticky。
+   根元素帶全域類別 frame-fill，外框（AppShell.module.css）看到它就讓出捲動與留白。
    尺寸與顏色引用 DESIGN.md 的 CSS 變數，不寫色碼。 */
 
-/* 最小高度＝視窗高度扣掉頂部列（48px，等於 spacing 的 xxl）與內容區上下 padding，內容少時按鈕列也在視窗底部 */
 .root {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
-  min-height: calc(100vh - var(--space-xxl) - var(--space-xl) * 2);
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* 步驟條與底部的動作列每一步都同寬、同位置。只有內容區在需要整個寬度的步驟（預覽）放寬（#261） */
 .top,
 .footer,
 .body {
+  width: 100%;
   max-width: calc(var(--space-xxl) * 20);
 }
 
-.root.rootWide > .body {
+.root.rootWide .body {
   max-width: none;
 }
 
 .top {
-  position: sticky;
-  top: 0;
-  z-index: 10;
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  padding-block: var(--space-xs);
-  background: var(--color-canvas);
+  padding: var(--space-xs) var(--space-xl) var(--space-md);
+}
+
+/* 唯一的捲動區：佔滿卡片寬度，捲軸貼卡片右緣 */
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  padding: 0 var(--space-xl) var(--space-md);
 }
 
 .title {
@@ -39,20 +49,17 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
-  flex: 1;
 }
 
 .footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 10;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
   padding: var(--space-sm) var(--space-md);
-  /* 內容少時動作列的自然位置高於視窗底部，與內容多時固定在視窗底部對齊：抵銷內容區的下方留白 */
-  margin-block-end: calc(-1 * var(--space-xl));
+  margin: 0 var(--space-xl) var(--space-md);
+  width: auto;
   background: var(--color-surface-1);
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-lg);

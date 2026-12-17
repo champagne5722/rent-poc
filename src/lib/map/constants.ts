@@ -25,3 +25,10 @@ export const MAP_COLORS = {
 
 /** 租屋的圓圈要畫在這一層底下，車站與地點的文字才不會被蓋住。 */
 export const FIRST_SYMBOL_LAYER = 'name-minor';
+
+/** 圖資來源，授權要求必須顯示。內容和 OpenFreeMap 圖資目錄給的相同。 */
+export const MAP_CREDITS = [
+  { name: 'OpenFreeMap', href: 'https://openfreemap.org' },
+  { name: '© OpenMapTiles', href: 'https://www.openmaptiles.org/' },
+  { name: 'OpenStreetMap', href: 'https://www.openstreetmap.org/copyright' },
+] as const;
