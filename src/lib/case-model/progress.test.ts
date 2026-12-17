@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { caseModel, type CaseFacts, type DocumentFacts } from './index';
+import { caseModel, type CaseFacts, type DocumentFacts, type DocumentSubjectFacts } from './index';
 
 // 文件項目的狀態、被擋住、生效與骨幹步驟（ADR-0112 決議 2 到 7，ADR-0094 決議 5）。
 
@@ -164,7 +164,7 @@ describe('案件能否生效（ADR-0112 決議 4）', () => {
 });
 
 describe('草稿與簽署中怎麼分（ADR-0112 決議 4）', () => {
-  const master = (contract: 'draft' | 'signing' | 'completed' | 'declined' | 'voided', consent: 'draft' | 'signing' | 'completed' | 'declined' | 'voided', state: CaseFacts['state'] = 'signing') =>
+  const master = (contract: DocumentSubjectFacts['state'], consent: DocumentSubjectFacts['state'], state: CaseFacts['state'] = 'signing') =>
     caseModel.deriveContractingState({ ...MASTER_LEASE, state, documents: [draft('master_lease.contract', { state: contract }), draft('master_lease.sublease_consent', { state: consent })] });
 
   it('第一個必要項目送簽時，草稿進入簽署中', () => {

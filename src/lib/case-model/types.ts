@@ -100,7 +100,7 @@ export type AssetWriteBack =
   | 'case_history'
   /** 退租點交記下的狀況寫到對應的動產（ADR-0092 決議 9）。 */
   | 'movable_condition'
-  /** 包租業者的「轉租同意」出租權源失效（ADR-0026 決議 5）。 */
+  /** 包租業者的「轉租同意」出租權源失效。包租結束後，同意轉租的依據就不在了。ADR-0026 沒有寫這個情況，#855 補上。 */
   | 'sublease_authority_lapsed'
   /** 主辦組織在這個租賃單位的刊登下架（ADR-0101 決議 7、ADR-0106 決議 9）。 */
   | 'listing_unlisted';
