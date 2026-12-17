@@ -126,6 +126,9 @@ export const CREATE_CONTRACT_HREF = '/properties';
 /** 登錄申請的頁面都在這個路徑底下（MIL-221）。沒有自己的選單項目，歸在「物件」。 */
 const REGISTRATIONS_ROOT_HREF = '/registrations';
 
+/** 合約的頁面都在這個路徑底下。沒有自己的選單項目，歸在「案件」（ADR-0113 決議 8）。 */
+const CONTRACTS_ROOT_HREF = '/contracts';
+
 function matches(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -210,7 +213,7 @@ export function resolveRegionName(pathname: string): string {
 // 平台營運者只有審核台（desk），所以它放在頂部，營運者看到的選單只有這一項、不分群。
 const TOP_KEYS: readonly AdminMenuKey[] = ['workbench', 'requests', 'notifications', 'desk'];
 const ASSET_KEYS: readonly AdminMenuKey[] = ['owner-overview', 'properties'];
-const BUSINESS_KEYS: readonly AdminMenuKey[] = ['cases', 'contracts', 'inquiries'];
+const BUSINESS_KEYS: readonly AdminMenuKey[] = ['cases', 'inquiries'];
 const SETTINGS_KEYS: readonly AdminMenuKey[] = ['practice', 'practitioner', 'members', 'payment-accounts'];
 
 export type AdminMenuKey = NavKey | IdentityNavKey | PersonalNavKey;
@@ -252,6 +255,8 @@ export function resolveNavKey(pathname: string): NavKey | null {
   if (pathname === '/') return 'workbench';
   // 登錄申請詳情（MIL-221）是物件頁的一部分，側邊選單高亮「物件」
   if (matches(pathname, REGISTRATIONS_ROOT_HREF)) return 'properties';
+  // 合約是案件底下的文件（ADR-0113 決議 8），側邊選單高亮「案件」
+  if (matches(pathname, CONTRACTS_ROOT_HREF)) return 'cases';
   const hit = NAV_ITEMS.find((item) => item.href !== '/' && matches(pathname, item.href));
   return hit?.key ?? null;
 }

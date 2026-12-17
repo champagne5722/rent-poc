@@ -434,7 +434,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
     <WorkspaceFrame
       title={common.header.title}
       tag={common.header.tag}
-      parent={parent}
+      trail={[parent]}
       pager={readOnly ? undefined : { list: 'cases', id: caseId }}
       actions={actions}
       aside={{ facts }}

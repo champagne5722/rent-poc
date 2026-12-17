@@ -138,6 +138,7 @@ function ContractDetailInner(data: ContractDetailData) {
   const id = contract.id;
   const {
     relations,
+    parentCase,
     signingProgress,
     events,
     files,
@@ -921,7 +922,10 @@ function ContractDetailInner(data: ContractDetailData) {
   return (
     <WorkspaceFrame
       title={`${documentNameOf(contract.contract_type)} #${shortUlid(contract.id)}`}
-      parent={{ label: NAV_LABEL.contracts, href: "/contracts" }}
+      trail={[
+        { label: NAV_LABEL.cases, href: "/cases" },
+        ...(parentCase ? [{ label: parentCase.title || "（未命名案件）", href: `/cases/${parentCase.id}` }] : []),
+      ]}
       pager={{ list: "contracts", id }}
       context={contract.fields.propertyName ? `屬於 ${contract.fields.propertyName}` : undefined}
       tag={statusTags}

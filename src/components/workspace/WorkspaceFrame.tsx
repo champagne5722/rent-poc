@@ -1,13 +1,13 @@
 'use client';
 
 // 詳情與建立的共用版型（#877，對齊 Linear 的議題頁；backoffice-ui 的 references/page-types.md「工作區加屬性欄」）。
-// - 頁首只有一列：左邊是麵包屑「列表名稱 › 這一筆的名稱」，右邊是上一筆、下一筆。後台外框自己的頂部列在這個版型裡讓位（AppShell.module.css）。
+// - 頁首只有一列：左邊是麵包屑「列表名稱 › 上層 › 這一筆的名稱」，右邊是上一筆、下一筆。後台外框自己的頂部列在這個版型裡讓位（AppShell.module.css）。
 // - 中間是置中的窄欄，最寬 760px：標題、屬於誰、進度 n/m、要完成的清單、內容。清單在內容之前，內容很長時第一屏仍看得到。
 // - 右側是屬性欄：每列一個圖示、標籤與值，沒有外框。主要動作在屬性欄上方，不放底部按鈕列。視窗小於 1024px 時，動作移到內容上方，屬性收進頁首的按鈕。
 // - 捲動結構照 docs/ui/linear-parity.md：只有中間的工作區捲動，頁首、動作與屬性欄不動。
 // 屬性欄只收結構化資料（WorkspaceAsideData），不收任意內容，所以不會被放進按鈕、卡片或說明段落（K34、K35）。
 
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   Banknote,
@@ -38,8 +38,8 @@ import RecordPager, { type RecordPagerProps } from './RecordPager';
 
 export interface WorkspaceFrameProps {
   title: string;
-  /** 麵包屑的上一層：這一筆屬於哪一張列表。 */
-  parent: { label: string; href: string };
+  /** 麵包屑：由外到內的上層，第一個是列表，例如「案件」「大安套房」。 */
+  trail: readonly { label: string; href: string }[];
   /** 標題下一行：屬於誰。 */
   context?: ReactNode;
   /** 標題下一行的狀態標籤，例如合約狀態。 */
@@ -152,7 +152,7 @@ function Attributes({ facts }: { facts: readonly AsideFact[] }) {
   );
 }
 
-export default function WorkspaceFrame({ title, parent, context, tag, status, pager, aside, onSelectStep, error, actions, wide = false, children }: WorkspaceFrameProps) {
+export default function WorkspaceFrame({ title, trail, context, tag, status, pager, aside, onSelectStep, error, actions, wide = false, children }: WorkspaceFrameProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const facts = aside.facts ?? [];
   const { rows, pending, firstIncomplete } = checklistRows(aside.steps ?? [], aside.checks ?? []);
@@ -184,12 +184,16 @@ export default function WorkspaceFrame({ title, parent, context, tag, status, pa
       <header className="flex h-12 shrink-0 items-center gap-3 border-b px-4">
         <Breadcrumb className="min-w-0 flex-1">
           <BreadcrumbList className="flex-nowrap">
-            <BreadcrumbItem className="shrink-0">
-              <BreadcrumbLink asChild>
-                <Link href={parent.href}>{parent.label}</Link>
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
+            {trail.map((step, index) => (
+              <Fragment key={step.href}>
+                <BreadcrumbItem className={index === 0 ? 'shrink-0' : 'min-w-0 max-md:hidden'}>
+                  <BreadcrumbLink asChild className="truncate">
+                    <Link href={step.href}>{step.label}</Link>
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator className={index === 0 ? undefined : 'max-md:hidden'} />
+              </Fragment>
+            ))}
             <BreadcrumbItem className="min-w-0">
               <BreadcrumbPage className="truncate">{title}</BreadcrumbPage>
             </BreadcrumbItem>

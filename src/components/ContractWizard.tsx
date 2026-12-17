@@ -225,6 +225,8 @@ export function ConfirmSendButton({
 /** 精靈的首屏資料，由 server component 載入（src/lib/contract-wizard-load.ts）。 */
 export interface ContractWizardInitial {
   contract: Contract;
+  /** 所屬的案件，麵包屑用。沒有案件的舊合約是 null。 */
+  parentCase: { id: string; title: string } | null;
   /** 委託標的清單。沒有清單的合約類型是 null。 */
   mandateItems: MandateItem[] | null;
   /** 指派資料。分流條件無效時是 null。 */
@@ -244,7 +246,7 @@ function deriveMandateItems(ui: WizardTypeUi | null, items: MandateItem[] | null
 function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   const { message } = AntApp.useApp();
   const router = useRouter();
-  const { contract } = initial;
+  const { contract, parentCase } = initial;
   // 合約類型專屬的畫面（MIL-73）。沒有畫面的合約類型說明尚未支援
   const ui = wizardUiFor(contract.contract_type);
   // 中斷後續作：落在第一個還沒完成的步驟（規格 §7 草稿保全）。委託標的清單存在子表，續作要落在哪一步取決於清單是否齊全
@@ -829,7 +831,10 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   return (
     <WorkspaceFrame
       title={`${documentNameOf(contractType)} #${shortUlid(contract.id)}`}
-      parent={{ label: NAV_LABEL.contracts, href: '/contracts' }}
+      trail={[
+        { label: NAV_LABEL.cases, href: '/cases' },
+        ...(parentCase ? [{ label: parentCase.title || '（未命名案件）', href: `/cases/${parentCase.id}` }] : []),
+      ]}
       context={propertyFact ? `草稿・屬於 ${propertyFact.value}` : '草稿'}
       status={DRAFT_STATE_TEXT[draft]}
       aside={{

@@ -60,16 +60,16 @@ description: "接受屋主的申請，擬委託管理合約並送簽，三方簽
 {% step %}
 ### 交付合約全文並送簽
 
-進入「合約」，使用[建立合約與審閱期](../contracts/drafting.md)，記錄[交付日](../reference/terms.md)。
+從「案件」打開合約，使用[建立合約與審閱期](../contracts/drafting.md)，記錄[交付日](../reference/terms.md)。
 
-委託管理合約的[審閱期](../reference/terms.md)，是交付日之後至少三個[曆日](../reference/terms.md)，交付日不算。審閱期滿，進入「合約」，使用[線上簽署](../nodes/signing-online.md)送簽。選紙本簽署時，審閱期不擋送簽，見[紙本簽署](../nodes/signing-paper.md)。規則見[一份合約從開始到結束](../overview/lifecycle.md)。
+委託管理合約的[審閱期](../reference/terms.md)，是交付日之後至少三個[曆日](../reference/terms.md)，交付日不算。審閱期滿，從「案件」打開合約，使用[線上簽署](../nodes/signing-online.md)送簽。選紙本簽署時，審閱期不擋送簽，見[紙本簽署](../nodes/signing-paper.md)。規則見[一份合約從開始到結束](../overview/lifecycle.md)。
 
 你必須在接受申請後 30 天內送簽，否則申請失效。送簽後，[點點簽](../reference/terms.md)會寄簽署通知給輪到的人。
 {% endstep %}
 {% step %}
 ### 簽署委託管理合約
 
-進入「合約」，使用[線上簽署](../nodes/signing-online.md)。順序是屋主、專任管理人員、你。
+從「案件」打開合約，使用[線上簽署](../nodes/signing-online.md)。順序是屋主、專任管理人員、你。
 
 屋主與專任管理人員簽署的時間不固定。簽署進度沒有站內通知。這時你能進入「案件」，使用[查看案件與進度](../cases/progress.md)查看進度。全部簽完，委託管理案件變成「生效中」，申請變成「已完成」。屋主簽署的做法，見[委託代管業者出租房子](../owner/managed.md)。
 {% endstep %}

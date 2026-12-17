@@ -79,6 +79,7 @@ function render(
   const data: ContractDetailData = {
     contract: contract(status, contractType),
     relations: { derived_from: null, derived_contracts: [] },
+    parentCase: { id: 'C1', title: '大安套房' },
     signingProgress: null,
     events: [],
     files: [],
@@ -173,6 +174,7 @@ describe('合約詳情頁（委託管理合約）：委託標的摘要', () => {
       createElement(ContractDetail, {
         contract: managementContract(),
         relations: { derived_from: null, derived_contracts: [] },
+        parentCase: { id: 'C1', title: '大安套房' },
         signingProgress: null,
         events: [],
         files: [],
@@ -284,9 +286,9 @@ describe('合約詳情頁：工作區加屬性欄（#786、#877）', () => {
     expect(next).not.toMatch(/ant-card-head-title[^>]*>簽署進度</);
   });
 
-  it('頁首用麵包屑連回合約，沒有舊版詳情頁的頁首', () => {
+  it('頁首用麵包屑連回案件，沒有舊版詳情頁的頁首', () => {
     const next = renderNext('awaiting_tenant');
-    expect(next).toMatch(/<a[^>]*href="\/contracts"[^>]*>合約</);
+    expect(next).toMatch(/href="\/cases"[^>]*>案件<(?:(?!<\/ol>).)*href="\/cases\/C1"[^>]*>大安套房</);
     expect(next).not.toContain('ant-page-header');
   });
 });
@@ -295,6 +297,7 @@ function nextData(status: ContractStatus): ContractDetailData {
   return {
     contract: contract(status),
     relations: { derived_from: null, derived_contracts: [] },
+    parentCase: { id: 'C1', title: '大安套房' },
     signingProgress: null,
     events: [],
     files: [],

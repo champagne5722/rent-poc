@@ -25,13 +25,14 @@ describe('resolveNavKey（側邊選單高亮）', () => {
 
   it('一級頁面對應各自的選單項', () => {
     expect(resolveNavKey('/properties')).toBe('properties');
-    expect(resolveNavKey('/contracts')).toBe('contracts');
+    // 合約是案件底下的文件，沒有自己的選單項目（ADR-0113 決議 8）
+    expect(resolveNavKey('/contracts')).toBe('cases');
     // 設計不在選單內（#249），網址保留，所以沒有選單高亮
     expect(resolveNavKey('/design')).toBeNull();
   });
 
   it('子頁面沿用一級頁面的高亮', () => {
-    expect(resolveNavKey('/contracts/42')).toBe('contracts');
+    expect(resolveNavKey('/contracts/42')).toBe('cases');
     expect(resolveNavKey('/properties/7/edit')).toBe('properties');
   });
 
@@ -40,7 +41,7 @@ describe('resolveNavKey（側邊選單高亮）', () => {
   });
 
   it('尾端斜線不影響判斷', () => {
-    expect(resolveNavKey('/contracts/')).toBe('contracts');
+    expect(resolveNavKey('/contracts/')).toBe('cases');
   });
 
   it('只是前綴相同的路徑不算命中', () => {
@@ -53,13 +54,12 @@ describe('resolveNavKey（側邊選單高亮）', () => {
 });
 
 describe('殼層導覽定義', () => {
-  it('各身分共用的選單項目是八項，不含設計（#249）', () => {
+  it('各身分共用的選單項目是七項，不含設計（#249）與合約（ADR-0113）', () => {
     expect(NAV_ITEMS.map((i) => i.key)).toEqual([
       'workbench',
       'properties',
       'inquiries',
       'cases',
-      'contracts',
       'requests',
       'payment-accounts',
       'notifications',
@@ -69,7 +69,6 @@ describe('殼層導覽定義', () => {
       '/properties',
       '/inquiries',
       '/cases',
-      '/contracts',
       '/requests',
       '/payment-accounts',
       '/notifications',
@@ -92,9 +91,9 @@ describe('殼層導覽定義', () => {
     expect(resolveRegionName('/properties/new')).toBe('不動產');
   });
 
-  it('建約 wizard 與草稿續編屬於合約一級頁面', () => {
-    expect(resolveNavKey('/contracts/new')).toBe('contracts');
-    expect(resolveNavKey('/contracts/42/edit')).toBe('contracts');
+  it('建立合約與草稿續編屬於案件（ADR-0113 決議 8）', () => {
+    expect(resolveNavKey('/contracts/new')).toBe('cases');
+    expect(resolveNavKey('/contracts/42/edit')).toBe('cases');
   });
 });
 
@@ -168,8 +167,8 @@ describe('resolveNavLabel 與 resolveRegionName（頂部列的區域名稱，#24
     expect(resolveRegionName('/')).toBe('');
     expect(resolveRegionName('/contracts')).toBe('');
     expect(resolveRegionName('/contracts/')).toBe('');
-    expect(resolveRegionName('/contracts/new')).toBe('合約');
-    expect(resolveRegionName('/contracts/42')).toBe('合約');
+    expect(resolveRegionName('/contracts/new')).toBe('案件');
+    expect(resolveRegionName('/contracts/42')).toBe('案件');
     expect(resolveRegionName('/properties/7/edit')).toBe('不動產');
     expect(resolveRegionName('/registrations/01ABC')).toBe('不動產');
     expect(resolveRegionName('/requests/proxy/new')).toBe('申請');
@@ -207,7 +206,7 @@ describe('adminMenuFor（後台側邊選單，#877 依線框圖分組）', () =>
   it('業者：每天先看、資產、業務、設定', () => {
     expect(shape('practice')).toEqual({
       top: ['我的待辦', '申請', '通知'],
-      groups: [['資產', '不動產'], ['業務', '案件', '合約', '詢問']],
+      groups: [['資產', '不動產'], ['業務', '案件', '詢問']],
       settings: ['執業主體', '我的證書', '成員', '收款帳戶'],
     });
   });
@@ -215,7 +214,7 @@ describe('adminMenuFor（後台側邊選單，#877 依線框圖分組）', () =>
   it('屋主：資產一組多了資產總覽，設定只有成員與收款帳戶', () => {
     expect(shape('owner')).toEqual({
       top: ['我的待辦', '申請', '通知'],
-      groups: [['資產', '資產總覽', '不動產'], ['業務', '案件', '合約', '詢問']],
+      groups: [['資產', '資產總覽', '不動產'], ['業務', '案件', '詢問']],
       settings: ['成員', '收款帳戶'],
     });
   });
@@ -228,7 +227,7 @@ describe('adminMenuFor（後台側邊選單，#877 依線框圖分組）', () =>
     for (const kind of ['party', null]) {
       expect(shape(kind)).toEqual({
         top: ['我的待辦', '申請', '通知'],
-        groups: [['資產', '不動產'], ['業務', '案件', '合約', '詢問']],
+        groups: [['資產', '不動產'], ['業務', '案件', '詢問']],
         settings: ['收款帳戶'],
       });
     }
@@ -243,7 +242,6 @@ describe('adminMenuFor（後台側邊選單，#877 依線框圖分組）', () =>
       不動產: '/properties',
       詢問: '/inquiries',
       申請: '/requests',
-      合約: '/contracts',
       案件: '/cases',
       執業主體: '/practice',
       我的證書: '/practitioner',
@@ -285,7 +283,7 @@ describe('adminMenuFor（後台側邊選單，#877 依線框圖分組）', () =>
   it('群組標題與項目名稱都取自 labels.ts', () => {
     const [assets, business] = adminMenuFor('practice').groups;
     expect([assets.title, business.title]).toEqual([NAV_GROUP_LABEL.assets, NAV_GROUP_LABEL.business]);
-    expect(business.items.map((e) => e.label)).toEqual([NAV_LABEL.cases, NAV_LABEL.contracts, NAV_LABEL.inquiries]);
+    expect(business.items.map((e) => e.label)).toEqual([NAV_LABEL.cases, NAV_LABEL.inquiries]);
   });
 
   it('屋主端上方列的名稱與後台選單同名', () => {

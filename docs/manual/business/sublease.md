@@ -44,7 +44,7 @@ description: "包租合約生效後，與承租人簽轉租合約，並在簽完
 {% step %}
 ### 審閱期滿後送簽
 
-進入「合約」，使用[線上簽署](../nodes/signing-online.md)。順序是承租人、專任管理人員、你。選紙本簽署時，見[紙本簽署](../nodes/signing-paper.md)。現況確認書與合約同一份文件送簽。
+從「案件」打開合約，使用[線上簽署](../nodes/signing-online.md)。順序是承租人、專任管理人員、你。選紙本簽署時，見[紙本簽署](../nodes/signing-paper.md)。現況確認書與合約同一份文件送簽。
 
 承租人與專任管理人員簽署的時間不固定。簽署進度沒有[站內通知](../reference/terms.md)。這時你能進入「案件」，使用[查看案件與進度](../cases/progress.md)查看進度。承租人怎麼簽，見[簽署租賃合約](../tenant/signing.md)。
 {% endstep %}

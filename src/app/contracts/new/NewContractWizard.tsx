@@ -103,7 +103,7 @@ export default function NewContractWizard({ property, kind, orgKind, brokerChoic
   return (
     <WorkspaceFrame
       title={`新的${documentName}`}
-      parent={{ label: NAV_LABEL.contracts, href: '/contracts' }}
+      trail={[{ label: NAV_LABEL.cases, href: '/cases' }]}
       context={`屬於 ${property.name}`}
       status={DRAFT_STATE_TEXT[creating ? 'saving' : 'none']}
       aside={{

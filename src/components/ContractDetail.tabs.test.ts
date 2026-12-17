@@ -131,6 +131,7 @@ function render(status: ContractStatus, tab: string | null, overrides: Partial<C
   const data: ContractDetailData = {
     contract: contract(status),
     relations: { derived_from: null, derived_contracts: [] },
+    parentCase: { id: 'C1', title: '大安套房' },
     signingProgress: progressOf(status),
     events: [],
     files: [],

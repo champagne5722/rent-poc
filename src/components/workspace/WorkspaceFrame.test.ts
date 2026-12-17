@@ -34,7 +34,7 @@ function render(props: Partial<Omit<WorkspaceFrameProps, 'children'>> = {}) {
       // children 由第三個參數傳入；型別要求 children 必填，這裡先斷言
       {
         title: '住宅租賃契約書',
-        parent: { label: '合約', href: '/contracts' },
+        trail: [{ label: '案件', href: '/cases' }, { label: '大安套房', href: '/cases/C1' }],
         aside,
         onSelectStep: () => undefined,
         actions: createElement('button', { type: 'button' }, '下一步'),
@@ -52,11 +52,11 @@ describe('WorkspaceFrame', () => {
     expect(render()).not.toContain('<main');
   });
 
-  it('頁首只有一列：麵包屑連回列表，最後一段是這一筆的名稱；標題在內文，不在頁首', () => {
+  it('頁首只有一列：麵包屑由外到內連回列表與上層，最後一段是這一筆的名稱；標題在內文，不在頁首', () => {
     const html = render();
     expect(html.match(/<header/g)).toHaveLength(1);
     const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
-    expect(header).toMatch(/<a[^>]*href="\/contracts"[^>]*>合約</);
+    expect(header).toMatch(/href="\/cases"[^>]*>案件<(?:(?!<\/ol>).)*href="\/cases\/C1"[^>]*>大安套房</);
     expect(header).toMatch(/aria-current="page"[^>]*>住宅租賃契約書</);
     expect(header).not.toContain('<h1');
     expect(html.match(/<h1/g)).toHaveLength(1);

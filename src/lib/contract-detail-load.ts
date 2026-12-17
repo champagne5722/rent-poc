@@ -1,5 +1,5 @@
 import { authorize, bindAccessContext, checkAccess, Forbidden } from './authorize';
-import { getContract, getContractRelations, listContractEvents } from './contracts';
+import { getContract, getContractCase, getContractRelations, listContractEvents } from './contracts';
 import { requestContext } from './current-request-context';
 import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
@@ -33,6 +33,8 @@ import type { Contract, ContractEvent, ContractFile, ContractRelations } from '.
 export interface ContractDetailData {
   contract: Contract;
   relations: ContractRelations;
+  /** 所屬的案件，麵包屑用。沒有案件的舊合約是 null。 */
+  parentCase: { id: string; title: string } | null;
   signingProgress: SigningProgress | null;
   events: ContractEvent[];
   files: ContractFile[];
@@ -83,6 +85,7 @@ export async function loadContractDetail(id: string): Promise<ContractDetailLoad
       return {
         contract,
         relations: await getContractRelations(tx, contract),
+        parentCase: await getContractCase(tx, id),
         events: await listContractEvents(tx, id),
         mandateItems: contract.contract_type === 'management' ? await getMandateItems(tx, id) : null,
         routing: await loadContractRoutingFacts(tx, id),
@@ -144,6 +147,7 @@ export async function loadContractDetail(id: string): Promise<ContractDetailLoad
     signatureRecords,
     signingLapses: read.lapses,
     displayCode: read.displayCode,
+    parentCase: read.parentCase,
     mock: mode === 'mock',
     coOwnerConsent: read.coOwnerConsent,
     mandateItems: read.mandateItems,

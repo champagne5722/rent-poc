@@ -32,9 +32,9 @@ describe('後台側邊選單', () => {
     expect(out).not.toContain('建立合約');
   });
 
-  it('依序是每天先看（我的待辦、申請、通知）、資產（不動產）、業務（案件、合約、詢問）、設定', () => {
+  it('依序是每天先看（我的待辦、申請、通知）、資產（不動產）、業務（案件、詢問）、設定', () => {
     const out = render('/contracts');
-    const order = ['我的待辦', '申請', '通知', '資產', '不動產', '業務', '案件', '合約', '詢問', '設定'].map((label) => out.indexOf(`>${label}<`));
+    const order = ['我的待辦', '申請', '通知', '資產', '不動產', '業務', '案件', '詢問', '設定'].map((label) => out.indexOf(`>${label}<`));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
@@ -43,7 +43,9 @@ describe('後台側邊選單', () => {
     const out = render('/contracts');
     expect(out).toContain('data-slot="sidebar"');
     expect(out).toMatch(/data-sidebar="group-label"[^>]*>資產</);
-    expect(out).toMatch(/aria-current="page"[^>]*>(?:(?!<\/a>).)*合約/);
+    expect(out).toMatch(/aria-current="page"[^>]*>(?:(?!<\/a>).)*案件/);
+    // 合約沒有自己的入口，從案件進去（ADR-0113 決議 8）
+    expect(out).not.toContain('>合約<');
   });
 
   it('設定收成一列：不在設定的頁面時是收合的，在設定的頁面時展開', () => {
@@ -78,7 +80,7 @@ describe('後台頂部列', () => {
 
   it('二級以下的頁面用麵包屑連回上層的選單', () => {
     const out = render('/contracts/42');
-    expect(out).toMatch(/data-slot="breadcrumb-link"[^>]*href="\/contracts"[^>]*>合約</);
+    expect(out).toMatch(/data-slot="breadcrumb-link"[^>]*href="\/cases"[^>]*>案件</);
   });
 
   it('設計頁仍然能開，沒有麵包屑', () => {
