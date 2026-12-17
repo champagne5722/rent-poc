@@ -2,6 +2,8 @@
 // 依據：docs/research/my-todo-legal-deadlines.md。有條文依據的列（origin: 'statutory'）必須附 legalBasis；
 // 法律沒有規定的預設值（origin: 'org-default'）由組織設定，沒有條文依據欄位，標籤不得寫成「法定」。
 // 條文依據的正本：docs/research/my-todo-legal-deadlines.md 與 docs/research/asset-mgmt-platform/legal-sources/ 的公告轉錄檔。條文有修正時改那兩處，再改這張表。
+// 法律判斷依 docs/agents/practices.md「法律題」（#620）：有明文的列照條文並附依據，不標「待法務確認」；
+// 法律沒有明文的列由主控選最不會違法的做法定案，rationale 寫明「法律沒有明文」的情形與理由。
 
 export type RuleKey =
   // 有條文依據

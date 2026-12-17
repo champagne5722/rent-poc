@@ -71,6 +71,9 @@ export function remainingDays(today: string, due: string): number {
 
 export function sortMyTodo(items: readonly MyTodoInput[], opts: SortOptions): SortedGroup[] {
   const defaultWindow = opts.defaultSoonWindowDays ?? 7;
+  for (const [k, v] of Object.entries({ defaultSoonWindowDays: defaultWindow, ...opts.soonWindowOverrides })) {
+    if (!Number.isInteger(v) || (v as number) < 0) throw new Error(`期限將到的窗口必須是非負整數：${k}=${v}`);
+  }
   const buckets: Record<TodoGroup, SortedTodo[]> = { overdue: [], dueSoon: [], myTurn: [], waiting: [] };
 
   for (const it of items) {

@@ -83,6 +83,11 @@ describe('sortMyTodo：分組與順序', () => {
     expect(ids(r[2].items)).toEqual(['lease']);
   });
 
+  it('窗口設定不是非負整數時丟錯', () => {
+    expect(() => sortMyTodo([], { today: TODAY, soonWindowOverrides: { 'lease-expiring': -1 } })).toThrow();
+    expect(() => sortMyTodo([], { today: TODAY, defaultSoonWindowDays: 1.5 })).toThrow();
+  });
+
   it('輪到我的組內：有期限的依剩餘天數，沒有期限的排最後，同值保持輸入順序', () => {
     const r = sortMyTodo(
       [
