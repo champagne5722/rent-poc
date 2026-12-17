@@ -18,7 +18,7 @@ const MAX_CHARS = 6;
 /** items 不是陣列字面量的地方，與保證它的測試。 */
 const DYNAMIC_ITEMS: Readonly<Record<string, string>> = {
   'src/components/CaseDetail.tsx': 'items 來自 caseTabsPlan，下面的「案件詳情」測試列舉所有輸入',
-  'src/components/ContractDetail.tsx': 'items 是同檔的 tabItems 陣列字面量：簽署、合約內容、文件與歷程三項；工作區加資訊區（#786）去掉簽署，剩兩項',
+  'src/components/ContractDetail.tsx': 'items 是同檔的 tabItems 陣列字面量：合約內容、契約全文、文件與歷程三項',
   'src/components/page/DetailPage.tsx': '版型把頁面傳來的 items 轉成 antd 的 Tabs，項數與標籤由各頁面的呼叫處檢查',
 };
 
@@ -63,7 +63,7 @@ function sitesOf(file: string, source: string): TabsSite[] {
 
   const visit = (node: ts.Node) => {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      // Tabs 是 antd 的頁籤，DetailTabs 是詳情頁的頂層頁籤（工作區加資訊區用它，#832）
+      // Tabs 是 antd 的頁籤，DetailTabs 是詳情頁的頂層頁籤（工作區加屬性欄用它，#832）
       if (['Tabs', 'DetailTabs'].includes(node.tagName.getText(sf))) {
         const attr = node.attributes.properties.find((p): p is ts.JsxAttribute => ts.isJsxAttribute(p) && p.name.getText(sf) === 'items');
         if (attr?.initializer && ts.isJsxExpression(attr.initializer) && attr.initializer.expression) readItems(attr.initializer.expression, node);

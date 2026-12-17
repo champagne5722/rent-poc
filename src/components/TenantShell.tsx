@@ -58,7 +58,7 @@ function NoTenantIdentity() {
           </Flex>
         }
       >
-        <Button href="/">回到工作台</Button>
+        <Button href="/">回到我的待辦</Button>
       </Empty>
     </Flex>
   );

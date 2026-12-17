@@ -70,7 +70,7 @@ function detail(over: { case?: Partial<CaseDetailData['case']> } & Partial<Omit<
 
 const render = (d: CaseDetailData, readOnly: boolean, tab: string | null = null) => {
   url.tab = tab;
-  return renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: d, readOnly, backHref: '/owner', backLabel: '返回' }));
+  return renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: d, readOnly, parent: { label: '資產總覽', href: '/owner' } }));
 };
 
 describe('終止委託區段', () => {

@@ -8,7 +8,7 @@ export default function ForbiddenList() {
   return (
     <Flex vertical gap="large">
       <PageHeader title={NAV_LABEL.properties} />
-      <EmptyState description="目前的身分沒有查看物件的權限。請從右上角切換身分。" />
+      <EmptyState description="目前的身分沒有查看物件的權限。請從左上角切換身分。" />
     </Flex>
   );
 }

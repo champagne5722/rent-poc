@@ -20,7 +20,7 @@ export default async function ProxyRequestPage({ params }: { params: Promise<{ i
   }
   switch (result.kind) {
     case 'forbidden':
-      return <NoAccess title="代辦申請" description="只有代管業者或包租業者的組織能查看代辦申請。請從右上角切換身分。" />;
+      return <NoAccess title="代辦申請" description="只有代管業者或包租業者的組織能查看代辦申請。請從左上角切換身分。" />;
     case 'not_found':
       return <ProxyRequestNotFound />;
     case 'ok':

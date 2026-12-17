@@ -81,7 +81,7 @@ function detail(over: { case?: Partial<CaseDetailData['case']> } & Partial<Omit<
 
 const render = (d: CaseDetailData, readOnly: boolean, tab: string | null = null) => {
   url.tab = tab;
-  return renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: d, readOnly, backHref: '/owner', backLabel: '返回' }));
+  return renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: d, readOnly, parent: { label: '資產總覽', href: '/owner' } }));
 };
 
 describe('屋主下載已簽包租合約', () => {
@@ -155,19 +155,18 @@ describe('通知屋主區塊', () => {
   });
 });
 
-// 工作區加資訊區的版型（#787，#832 起是唯一的版型）。E2E 暫停期間（docs/agents/implementing.md）改在這裡檢查標記
-describe('案件詳情：工作區加資訊區（#787）', () => {
+// 工作區加屬性欄的版型（#787、#877，#832 起是唯一的版型）。E2E 暫停期間（docs/agents/implementing.md）改在這裡檢查標記
+describe('案件詳情：工作區加屬性欄（#787、#877）', () => {
   const renderNext = () => {
     url.tab = null;
-    return renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: detail(), readOnly: false, backHref: '/cases', backLabel: '返回' }));
+    return renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: detail(), readOnly: false, parent: { label: '案件', href: '/cases' } }));
   };
 
-  it('資訊區有案件階段與摘要，案件屬性在資訊區，概況沒有案件屬性卡片', () => {
+  it('屬性欄寫出走到第幾步與案件屬性，概況沒有案件屬性卡片', () => {
     const next = renderNext();
-    const aside = next.slice(next.indexOf('aria-label="進度與摘要"'));
-    expect(aside).toContain('>案件階段<');
-    expect(aside).toMatch(/aria-current="step"/);
-    expect(aside).toContain('>案件種類<');
+    const aside = next.slice(next.indexOf('aria-label="屬性"'));
+    expect(aside).toMatch(/步驟<\/dt>(?:(?!<\/dd>).)*第 \d／6 步/);
+    expect(aside).toContain('案件種類</dt>');
     expect(next).not.toMatch(/ant-card-head-title[^>]*>案件屬性</);
     expect(next).not.toContain('<main');
   });

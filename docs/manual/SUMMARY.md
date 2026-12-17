@@ -69,7 +69,7 @@
 ## 總覽與提醒
 
 * [資產總覽](modules/asset-overview.md)
-* [工作台](modules/workbench.md)
+* [我的待辦](modules/workbench.md)
 * [查看通知](modules/notifications.md)
 
 ## 組織與設定
@@ -101,7 +101,7 @@
 * [開始使用 demo](steps/getting-started.md)
 * [進入 demo 與登入](getting-started/login.md)
 * [示範帳號與角色](getting-started/accounts.md)
-* [各角色的工作台與選單](getting-started/navigation.md)
+* [各角色的首頁與選單](getting-started/navigation.md)
 * [平台核對謄本](property/verification.md)
 * [平台人員的工作](roles/desk.md)
 * [屋主的總覽與案件](roles/owner.md)

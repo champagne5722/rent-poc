@@ -1,7 +1,7 @@
 'use client';
 
 import { NAV_LABEL } from '@/lib/nav/labels';
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
   App as AntApp,
   Button,
@@ -37,6 +37,7 @@ import {
 } from '@/lib/contract-list';
 import { CREATE_CONTRACT_HREF } from '@/lib/nav';
 import { shortUlid } from '@/lib/pg/ulid';
+import { rememberOrder } from '@/lib/record-order';
 import type { SigningProgressById, SigningProgressInput } from '@/lib/signing-steps';
 import type { Contract } from '@/lib/types';
 import { isSigningStatus } from '@/lib/types';
@@ -95,6 +96,8 @@ function ContractListInner({ contracts, progress, displayCodes }: ContractListPr
     [status, propertyName, range],
   );
   const rows = useMemo(() => selectContracts(contracts, filter), [contracts, filter]);
+  // 詳情頁首的「第 n／共 m」與上一筆、下一筆用這個順序（#877）
+  useEffect(() => rememberOrder('contracts', rows.map((row) => String(row.id))), [rows]);
   // 乙方欄的欄名與儲存格依合約類型取字（MIL-122、MIL-73）
   const partyB = useMemo(() => listPartyBColumn(rows), [rows]);
 

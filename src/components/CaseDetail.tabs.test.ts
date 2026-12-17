@@ -85,7 +85,7 @@ function detail(over: { case?: CaseOver } & Partial<Omit<CaseDetailData, 'case'>
 
 function render(d: CaseDetailData, tab: string | null = null, readOnly = false): string {
   url.tab = tab;
-  return renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: d, readOnly, backHref: '/cases' }));
+  return renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: d, readOnly, parent: { label: '案件', href: '/cases' } }));
 }
 
 const tabLabels = (html: string) => [...html.matchAll(/class="ant-tabs-tab-btn"[^>]*>([^<]*)</g)].map((m) => m[1]);
@@ -97,8 +97,8 @@ const count = (html: string, pattern: RegExp) => (html.match(pattern) ?? []).len
 const PRIMARY = /ant-btn-variant-solid/g;
 const DANGER_OUTLINED = /ant-btn-color-dangerous ant-btn-variant-outlined/g;
 const ALERT = /class="ant-alert[ "]/g;
-const nextStepPart = (html: string) => html.slice(html.indexOf('aria-label="下一步"'));
-const headerPart = (html: string) => html.slice(0, html.indexOf('aria-label="下一步"'));
+const nextStepPart = (html: string) => html.slice(html.indexOf('data-workspace-actions'));
+const headerPart = (html: string) => html.slice(html.indexOf('<header'), html.indexOf('</header>'));
 
 const TAB_VALUES = ['overview', 'billing', 'handover', 'settlement', 'events'];
 
@@ -255,7 +255,7 @@ describe('案件詳情頁：委託管理案件的頁籤', () => {
     expect(cardTitles(overview)).toEqual(['委託人資料', '案件成員 1', '合約 1', '終止委託']);
     expect(tabLabels(render(d, null, true))).toEqual(['概況', '事件']);
     expect(nextStepPart(render(d, null, true))).toContain('委託進行中');
-    expect(nextStepPart(render(d, null, true)).split('ant-tabs')[0]).not.toContain('租期');
+    expect(nextStepPart(render(d, null, true)).split('ant-tabs')[0]).not.toContain('租期</dt>');
     for (const tab of ['overview', 'events']) {
       const html = render(d, tab, true);
       expect(count(html, PRIMARY), tab).toBeLessThanOrEqual(1);
@@ -271,14 +271,14 @@ describe('案件詳情頁：委託管理案件的頁籤', () => {
 });
 
 describe('案件詳情頁：其他案件種類與唯讀版本', () => {
-  it('案件屬性在右側資訊區：委託管理案件沒有「租期」一列（業者與屋主都是），其他種類仍有；概況沒有案件屬性卡片', () => {
-    const asideOf = (html: string) => html.slice(html.indexOf('aria-label="進度與摘要"'));
+  it('案件屬性在右側屬性欄：委託管理案件沒有「租期」一列（業者與屋主都是），其他種類仍有；概況沒有案件屬性卡片', () => {
+    const asideOf = (html: string) => html.slice(html.indexOf('aria-label="屬性"'));
     const mgmt = detail({ case: { caseKind: 'management', businessType: null } });
-    expect(asideOf(render(mgmt, 'overview'))).not.toContain('租期');
-    expect(asideOf(render({ ...mgmt, isHost: false, canManageMembers: false }, 'overview', true))).not.toContain('租期');
+    expect(asideOf(render(mgmt, 'overview'))).not.toContain('租期</dt>');
+    expect(asideOf(render({ ...mgmt, isHost: false, canManageMembers: false }, 'overview', true))).not.toContain('租期</dt>');
     for (const caseKind of ['lease', 'master_lease', 'sublease'] as const) {
       const html = render(detail({ case: { caseKind } }), 'overview');
-      expect(asideOf(html), caseKind).toContain('>租期<');
+      expect(asideOf(html), caseKind).toContain('租期</dt>');
       expect(cardTitles(html), caseKind).not.toContain('案件屬性');
     }
   });

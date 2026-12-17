@@ -5,6 +5,7 @@ export {
   createContract,
   deleteDraftContract,
   getContract,
+  getContractCase,
   getContractCaseId,
   getContractRelations,
   listContractEvents,

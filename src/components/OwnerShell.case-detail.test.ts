@@ -10,8 +10,8 @@ import type { OwnerSession } from '@/lib/owner-session';
 import CaseDetail from './CaseDetail';
 import OwnerShell from './OwnerShell';
 
-// 屋主唯讀的案件頁（#832）：外層是 OwnerShell，不是後台外框，但案件詳情和後台共用新版的工作區加資訊區。
-// 這裡確認：外框裡版面正常（工作區與資訊區）、整頁只有一個 main 地標、唯讀的動作與文字不變。
+// 屋主唯讀的案件頁（#832）：外層是 OwnerShell，不是後台外框，但案件詳情和後台共用新版的工作區加屬性欄。
+// 這裡確認：外框裡版面正常（工作區與屬性欄）、整頁只有一個 main 地標、唯讀的動作與文字不變。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查。子區段只留標記。
 
 vi.mock('next/navigation', () => ({
@@ -64,16 +64,15 @@ const detail: CaseDetailData = {
 };
 
 const html = renderToStaticMarkup(
-  createElement(Shell, { session }, createElement(CaseDetail, { caseId: CASE_ID, detail, readOnly: true, backHref: '/owner', backLabel: '返回資產總覽'})),
+  createElement(Shell, { session }, createElement(CaseDetail, { caseId: CASE_ID, detail, readOnly: true, parent: { label: '資產總覽', href: '/owner' } })),
 );
 
 describe('OwnerShell 裡的案件詳情', () => {
-  it('版面是工作區加資訊區：有頁首、資訊區與摘要，外框用 workspace-frame 根類別', () => {
+  it('版面是工作區加屬性欄：有頁首、標題與屬性，外框用 workspace-frame 根類別', () => {
     expect(html).toContain('workspace-frame');
-    expect(html).toContain('aria-label="進度與摘要"');
-    expect(html).toContain('<h1 class="line-clamp-2 min-w-0 text-base font-semibold');
-    expect(html).toContain('>案件階段<');
-    expect(html).toContain('>案件種類<');
+    expect(html).toContain('aria-label="屬性"');
+    expect(html).toContain('<h1 class="type-record-title">測試案件');
+    expect(html).toContain('案件種類</dt>');
   });
 
   it('整頁只有一個 main 地標：屋主端外框的內容區，工作區自己不畫 main', () => {
@@ -81,14 +80,14 @@ describe('OwnerShell 裡的案件詳情', () => {
     expect(html.indexOf('<main')).toBeLessThan(html.indexOf('workspace-frame'));
   });
 
-  it('唯讀版本的文字與動作不變：標「唯讀」，返回連結回資產總覽，沒有加入共同承租人', () => {
+  it('唯讀版本的文字與動作不變：標「唯讀」，麵包屑回資產總覽，沒有加入共同承租人', () => {
     expect(html).toContain('唯讀');
-    expect(html).toMatch(/<a[^>]*href="\/owner"[^>]*>返回資產總覽/);
+    expect(html).toMatch(/<a[^>]*href="\/owner"[^>]*>資產總覽</);
     expect(html).not.toContain('加入共同承租人');
     expect(html).not.toContain('前往物件');
   });
 
-  it('屋主端外框的內容區在有工作區時不留白，讓工作區與資訊區貼齊外框（比照後台外框）', () => {
+  it('屋主端外框的內容區在有工作區時不留白，讓工作區與屬性欄貼齊外框（比照後台外框）', () => {
     const css = readFileSync(join(__dirname, 'OwnerShell.module.css'), 'utf8');
     expect(css).toMatch(/\.content:has\(:global\(\.workspace-frame\)\)\s*\{[^}]*padding:\s*0;/);
   });

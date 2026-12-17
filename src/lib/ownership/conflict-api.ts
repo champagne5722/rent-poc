@@ -13,7 +13,7 @@ import {
 } from './messages';
 
 export const CONFLICT_NETWORK_ERROR_MESSAGE = '網路發生問題。請檢查連線後再送出一次。';
-const FORBIDDEN_MESSAGE = '只有平台營運者身分能處理個案。請從右上角切換身分後再試。';
+const FORBIDDEN_MESSAGE = '只有平台營運者身分能處理個案。請從左上角切換身分後再試。';
 const NOT_FOUND_MESSAGE = '找不到這個個案。請回審核台確認項目還在。';
 const PREVIEW_UNREADABLE_MESSAGE = '預覽的結果無法辨識。請重新選擇決定。';
 

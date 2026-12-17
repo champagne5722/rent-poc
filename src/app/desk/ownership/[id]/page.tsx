@@ -27,7 +27,7 @@ export default async function OwnershipReviewPage({ params }: { params: Promise<
     return (
       <Flex vertical gap="large">
         <PageHeader title="出租權源核對" back={{ href: '/desk', label: backTo(NAV_LABEL.desk) }} />
-        <EmptyState description="只有平台營運者身分能開啟審核台。請從右上角切換身分。" />
+        <EmptyState description="只有平台營運者身分能開啟審核台。請從左上角切換身分。" />
       </Flex>
     );
   }

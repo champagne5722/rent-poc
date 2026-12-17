@@ -5,7 +5,7 @@
 // 合約類型專屬的畫面（第①步物件與範本、第②步欄位、確認頁摘要）由 src/components/contract-wizard 依
 // 合約類型提供（MIL-73），本檔只管步驟、儲存、簽署區與送簽，不判斷合約類型。
 // 首屏資料由 server component 載入（src/lib/contract-wizard-load.ts，MIL-176），這裡不在掛載時打 API。
-// 版型是工作區加資訊區（workspace/WorkspaceFrame，#784、#832）：右側資訊區放步驟、檢核與摘要，底部固定按鈕列，頁首有草稿儲存狀態與整體錯誤。欄位錯誤顯示在欄位旁，整體錯誤用頁內 Alert。
+// 版型是工作區加屬性欄（workspace/WorkspaceFrame，#832、#877）：步驟與檢核是標題下的「送簽前要完成」清單，右側是屬性，動作與草稿儲存狀態在屬性欄上方。欄位錯誤顯示在欄位旁，整體錯誤是標題下的一行。
 
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Form, Space, Tag, Typography } from 'antd';
@@ -21,7 +21,7 @@ import PractitionerAssignmentPanel, { type PartySignerPick } from '@/components/
 import { isSplitFieldsUi, wizardUiFor, type WizardTypeUi } from '@/components/contract-wizard';
 import ContractNotice from '@/components/ContractNotice';
 import { SEND_BLOCK_TITLE, SendReasonList, confirmNoticeItems } from '@/components/contract-wizard/confirm-notices';
-import { DRAFT_STATE_TEXT, type DraftState } from '@/components/contract-wizard/WizardFrame';
+import { DRAFT_STATE_TEXT, type DraftState } from '@/components/contract-wizard/draft-state';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import { contractWizardChecks, contractWizardFacts, contractWizardSteps } from '@/lib/workspace-aside';
 import CoOwnerConsentNotice, { CO_OWNER_CONSENT_NOTICE_ID } from '@/components/ownership/CoOwnerConsentNotice';
@@ -40,7 +40,8 @@ import {
 } from '@/lib/signature-routing';
 import { contractTypeDefinition } from '@/lib/contract-types';
 import { shortUlid } from '@/lib/pg/ulid';
-import { signerRoleTitle, type ContractType, type PartyLabels } from '@/lib/labels';
+import { documentNameOf, signerRoleTitle, type ContractType, type PartyLabels } from '@/lib/labels';
+import { NAV_LABEL } from '@/lib/nav/labels';
 import {
   applyPartySigner,
   applyRoutingChange,
@@ -224,6 +225,8 @@ export function ConfirmSendButton({
 /** 精靈的首屏資料，由 server component 載入（src/lib/contract-wizard-load.ts）。 */
 export interface ContractWizardInitial {
   contract: Contract;
+  /** 所屬的案件，麵包屑用。沒有案件的舊合約是 null。 */
+  parentCase: { id: string; title: string } | null;
   /** 委託標的清單。沒有清單的合約類型是 null。 */
   mandateItems: MandateItem[] | null;
   /** 指派資料。分流條件無效時是 null。 */
@@ -243,7 +246,7 @@ function deriveMandateItems(ui: WizardTypeUi | null, items: MandateItem[] | null
 function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   const { message } = AntApp.useApp();
   const router = useRouter();
-  const { contract } = initial;
+  const { contract, parentCase } = initial;
   // 合約類型專屬的畫面（MIL-73）。沒有畫面的合約類型說明尚未支援
   const ui = wizardUiFor(contract.contract_type);
   // 中斷後續作：落在第一個還沒完成的步驟（規格 §7 草稿保全）。委託標的清單存在子表，續作要落在哪一步取決於清單是否齊全
@@ -575,7 +578,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
     setStep(step - 1);
   };
 
-  // 資訊區點已完成的步驟或沒過的檢核：只能回到目前之前的步驟，往後仍要按「下一步」（P7）
+  // 點清單裡已完成或有缺漏的項目：只能回到目前之前的步驟，往後仍要按「下一步」（P7）
   const goToStep = (index: number) => {
     if (index >= step) return;
     setStepError(null);
@@ -822,20 +825,33 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
     </>
   );
 
+  const facts = contractWizardFacts(state, signingMethod);
+  const propertyFact = facts.find((fact) => fact.label === '物件');
+
   return (
     <WorkspaceFrame
-      title={`建立合約：草稿 #${shortUlid(contract.id)}`}
+      title={`${documentNameOf(contractType)} #${shortUlid(contract.id)}`}
+      trail={[
+        { label: NAV_LABEL.cases, href: '/cases' },
+        ...(parentCase ? [{ label: parentCase.title || '（未命名案件）', href: `/cases/${parentCase.id}` }] : []),
+      ]}
+      context={propertyFact ? `草稿・屬於 ${propertyFact.value}` : '草稿'}
       status={DRAFT_STATE_TEXT[draft]}
       aside={{
+        stepsTitle: '送簽前要完成',
         steps: contractWizardSteps(step, state),
         checks: contractWizardChecks(state, sendReasons),
-        facts: contractWizardFacts(state, signingMethod),
+        facts,
       }}
       onSelectStep={goToStep}
       error={mergedNotices && stepKey !== 'signature' ? null : stepError}
-      leave={<Link href="/contracts">先離開</Link>}
-      prev={prevButton}
-      next={nextButton}
+      actions={
+        <>
+          {nextButton}
+          {step > 0 && prevButton}
+        </>
+      }
+      wide={stepKey === 'signature' && signingMethod !== 'paper'}
     >
       {body}
     </WorkspaceFrame>

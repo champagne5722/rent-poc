@@ -30,14 +30,14 @@ describe('OwnerShell 的選單列', () => {
     expect(links.filter(([label]) => label !== '租房雲端管理平台')).toEqual(
       expect.arrayContaining([
         ['資產總覽', '/owner'],
-        ['物件', '/properties'],
+        ['不動產', '/properties'],
         ['案件', '/cases'],
         ['申請', '/requests'],
         ['通知', '/notifications'],
       ]),
     );
-    expect(out.indexOf('資產總覽')).toBeLessThan(out.indexOf('物件'));
-    expect(out.indexOf('物件')).toBeLessThan(out.indexOf('案件'));
+    expect(out.indexOf('資產總覽')).toBeLessThan(out.indexOf('不動產'));
+    expect(out.indexOf('不動產')).toBeLessThan(out.indexOf('案件'));
     expect(out.indexOf('案件')).toBeLessThan(out.indexOf('申請'));
     expect(out.indexOf('申請')).toBeLessThan(out.indexOf('通知'));
     expect(out).toContain('租房雲端管理平台');

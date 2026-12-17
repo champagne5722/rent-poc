@@ -82,6 +82,16 @@ export async function getContractCaseId(tx: OrgTx, contractId: string): Promise<
   return rows[0]?.case_id ?? null;
 }
 
+/** 合約所屬案件的編號與名稱，給麵包屑用（#877、ADR-0113 決議 8：合約在案件裡看）。沒有案件的舊合約是 null。 */
+export async function getContractCase(tx: OrgTx, id: string): Promise<{ id: string; title: string } | null> {
+  const { rows } = await tx.query<{ id: string; title: string }>(
+    `SELECT c.id, c.title FROM org.contracts k JOIN org.cases c ON c.org_id = k.org_id AND c.id = k.case_id
+      WHERE k.id = $1 AND k.org_id = current_setting('app.org_id', true)`,
+    [id],
+  );
+  return rows[0] ?? null;
+}
+
 /**
  * 讀一份合約，找不到（含別的組織的合約）回 null。
  * 之後要在同一個交易改它時，傳 lock 'update'，讀到的狀態才不會被別的交易搶先改掉。
