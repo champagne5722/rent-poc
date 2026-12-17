@@ -8,7 +8,7 @@ import { confirmReducer, initialState, type ConfirmAction } from './state';
 
 const VIEW = parseView({
   practice_name: '北辰租賃',
-  document_name: '住宅租賃契約',
+  document_name: '住宅租賃契約書',
   party_a: { title: '出租人', name: '林屋主' },
   party_b: { title: '承租人', name: '王小明' },
   property_address: '',

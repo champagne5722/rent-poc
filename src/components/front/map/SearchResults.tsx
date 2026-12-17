@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PublishedListing } from '@/lib/listings/public';
+import { trackMapUse } from '@/lib/front-usage/track';
 import { ListingCard } from '../ListingCard';
 import { cn } from '../ui/cn';
 import { ListingMap, type ListingMapHandle } from './ListingMap';
@@ -62,6 +63,7 @@ export function SearchResults({ heading, note, listings }: Props) {
   const [size, setSize] = useState<SheetSize>('half');
   const map = useRef<ListingMapHandle>(null);
   const sheet = useRef<HTMLElement>(null);
+  const used = useRef(false);
 
   const mapListings = useMemo(() => toMapListings(listings), [listings]);
   const missing = listings.length - mapListings.length;
@@ -75,6 +77,12 @@ export function SearchResults({ heading, note, listings }: Props) {
     if (!style) return;
     style.transition = top === null ? '' : 'none';
     style.translate = top === null ? '' : `0 ${top}px`;
+  }
+  // 只要知道這次有沒有操作地圖，所以同一頁只記一次（#824）
+  function reportUse() {
+    if (used.current) return;
+    used.current = true;
+    trackMapUse();
   }
   function dismiss() {
     setSelection(null);
@@ -140,6 +148,7 @@ export function SearchResults({ heading, note, listings }: Props) {
           compact={!desktop}
           onSelect={(ids) => setSelection({ ids, index: 0 })}
           onBackground={dismiss}
+          onUse={reportUse}
         />
         <p
           className={cn(

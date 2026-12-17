@@ -16,7 +16,7 @@
 ## 規則
 
 - `partyLabels`：租賃合約是甲方（出租人）、乙方（承租人）。委託管理合約是甲方（委託人）、乙方（受託人）。`partyA`、`partyB` 是法定稱謂，合約文件只印這兩個值。`partyAFull`、`partyBFull` 帶「甲方」「乙方」，只給舊版範本（v1）的契約內容。進度文字、訊息與畫面不用它們（MIL-232）。
-- `CONTRACT_DOCUMENT_NAMES`、`documentNameOf`：四種合約的法定文件名，畫面、送簽檔名與 PDF 標題都從這裡取（MIL-204）。
+- `CONTRACT_DOCUMENT_NAMES`、`documentNameOf`：四種合約現行的法定文件名，畫面、送簽檔名與新版範本的 PDF 標題都從這裡取（MIL-204、#586）。`PREVIOUS_DOCUMENT_NAMES`、`DOCUMENT_NAME_CURRENT_SINCE_VERSION`、`documentNameAtVersion`：改名前的名稱與改名的範本版本，舊版範本的合約 PDF 標題依綁的版本取，已完成的合約不改寫。
 - `signerRoleTitle(role, contractType)`：簽署角色在這種合約上的稱謂。當事人是法定稱謂，執業人員是「執業人員」。進度文字、伺服器訊息與通知都從這裡取字。舊的 `SIGNER_ROLE_LABELS` 已刪除（MIL-232）。
 - `STATUTORY_TITLES_SINCE_VERSION`、`usesStatutoryTitles`：範本版本到哪一版起文件改印法定稱謂。
 - `statutoryTitle`：只有一種業別時，業務類型不影響稱謂。兼營時由案件決定：委託管理案件與租賃代管案件用代管業者，包租案件與轉租案件用包租業者。兼營卻無法決定時拋 `RangeError`。傳入空陣列也拋 `RangeError`。

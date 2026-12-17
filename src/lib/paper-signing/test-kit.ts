@@ -10,7 +10,7 @@ import type { ConfirmationSnapshot } from './snapshot';
 // 紙本簽署測試共用的資料準備（MIL-248）。連線身分是 app_rw，RLS 與觸發器照常生效。
 
 export const SNAPSHOT: ConfirmationSnapshot = {
-  document_name: '住宅租賃契約',
+  document_name: '住宅租賃契約書',
   practice_name: '測試業者',
   party_a_title: '出租人',
   party_a_name: '林屋主',
