@@ -3,12 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { CASE_TAB_LABEL, caseTabsPlan } from '@/lib/case-detail-tabs';
 import { STATUTORY_CASE_KINDS } from '@/lib/cases/case-kind';
 import { LEASE_CASE_STATES, MANAGEMENT_CASE_STATES } from '@/lib/cases/transitions';
-import { registrationsTabLabel } from '@/lib/properties/registration-display';
 import { readRepoFile, uiStructureSources } from './source-scan';
 
 // K19：頁籤 2 到 6 項，每個標籤 2 到 6 個中文字（backoffice-ui 的 references/navigation.md「頁籤」）。
-// 守門測試用 TypeScript 的語法樹找出範圍內每一處頁籤：<Tabs items={…}> 與 DetailPage 的 tabs={{ items: … }}。
-// items 是陣列字面量時，直接量項數與字面量標籤。標籤是函式（registrationsTabLabel(n)）時，用代表性的數字呼叫後量。
+// 守門測試用 TypeScript 的語法樹找出範圍內每一處頁籤：<Tabs items={…}>、<DetailTabs items={…}> 與 DetailPage 的 tabs={{ items: … }}。
+// items 是陣列字面量時，直接量項數與字面量標籤；標籤不是字面量時，測試失敗。
 // items 是變數或 map 時，必須在 DYNAMIC_ITEMS 登記並說明由誰保證，否則測試失敗。
 
 const MIN_TABS = 2;
@@ -16,16 +15,10 @@ const MAX_TABS = 6;
 const MIN_CHARS = 2;
 const MAX_CHARS = 6;
 
-/** 標籤是函式呼叫時，用這些代表性的數字呼叫後量字數。 */
-const LABEL_FUNCTIONS: Readonly<Record<string, (n: number) => string>> = {
-  registrationsTabLabel,
-};
-const SAMPLE_COUNTS = [0, 1, 9, 10, 99, 100, 1000];
-
 /** items 不是陣列字面量的地方，與保證它的測試。 */
 const DYNAMIC_ITEMS: Readonly<Record<string, string>> = {
   'src/components/CaseDetail.tsx': 'items 來自 caseTabsPlan，下面的「案件詳情」測試列舉所有輸入',
-  'src/components/ContractDetail.tsx': 'items 是同檔的 tabItems 陣列字面量：簽署、合約內容、文件與歷程三項；新版型（#786）去掉簽署，剩兩項',
+  'src/components/ContractDetail.tsx': 'items 是同檔的 tabItems 陣列字面量：簽署、合約內容、文件與歷程三項；工作區加資訊區（#786）去掉簽署，剩兩項',
   'src/components/page/DetailPage.tsx': '版型把頁面傳來的 items 轉成 antd 的 Tabs，項數與標籤由各頁面的呼叫處檢查',
 };
 
@@ -61,9 +54,7 @@ function sitesOf(file: string, source: string): TabsSite[] {
       if (!prop) continue;
       const init = prop.initializer;
       if (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init)) labels.push(init.text);
-      else if (ts.isCallExpression(init) && ts.isIdentifier(init.expression) && LABEL_FUNCTIONS[init.expression.text]) {
-        for (const n of SAMPLE_COUNTS) labels.push(LABEL_FUNCTIONS[init.expression.text](n));
-      } else {
+      else {
         labels.push(`<<無法判斷的標籤：${init.getText(sf)}>>`);
       }
     }
@@ -72,7 +63,8 @@ function sitesOf(file: string, source: string): TabsSite[] {
 
   const visit = (node: ts.Node) => {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      if (node.tagName.getText(sf) === 'Tabs') {
+      // Tabs 是 antd 的頁籤，DetailTabs 是詳情頁的頂層頁籤（工作區加資訊區用它，#832）
+      if (['Tabs', 'DetailTabs'].includes(node.tagName.getText(sf))) {
         const attr = node.attributes.properties.find((p): p is ts.JsxAttribute => ts.isJsxAttribute(p) && p.name.getText(sf) === 'items');
         if (attr?.initializer && ts.isJsxExpression(attr.initializer) && attr.initializer.expression) readItems(attr.initializer.expression, node);
       }
@@ -98,11 +90,10 @@ const CASE_STATES = [...new Set([...LEASE_CASE_STATES, ...MANAGEMENT_CASE_STATES
 const ALL_SITES = uiStructureSources().flatMap((file) => sitesOf(file, readRepoFile(file)));
 
 describe('K19 頁籤', () => {
-  it('掃得到頁籤（自我檢查：至少 4 處，含物件列表、物件詳情、合約詳情、案件詳情）', () => {
+  it('掃得到頁籤（自我檢查：至少 4 處，含物件詳情、合約詳情、案件詳情；物件列表在 #832 改成新版後沒有頁籤）', () => {
     const files = new Set(ALL_SITES.map((s) => s.file));
     expect(ALL_SITES.length).toBeGreaterThanOrEqual(4);
     for (const f of [
-      'src/components/PropertyListTabs.tsx',
       'src/components/PropertyDetail.tsx',
       'src/components/ContractDetail.tsx',
       'src/components/CaseDetail.tsx',
@@ -166,12 +157,5 @@ describe('K19 頁籤', () => {
       }
     }
     expect(checked).toBeGreaterThan(100);
-  });
-
-  it('物件列表的「登錄申請」標籤帶數量時，字數仍在範圍內（數字不算字）', () => {
-    for (const n of SAMPLE_COUNTS) {
-      expect([...cjkOf(registrationsTabLabel(n))].length).toBeGreaterThanOrEqual(MIN_CHARS);
-      expect([...cjkOf(registrationsTabLabel(n))].length).toBeLessThanOrEqual(MAX_CHARS);
-    }
   });
 });

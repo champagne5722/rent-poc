@@ -136,7 +136,7 @@ function UnitActions({
 
 type Lookup = { state: 'idle' } | { state: 'loading' } | { state: 'ready'; kinds: PropertyCaseKind[] } | { state: 'failed' };
 
-/** 建立案件的選單。種類不預先查，打開才查，查過的結果留著；失敗時下次打開再查（和舊版 CreateCaseEntry 相同）。 */
+/** 建立案件的選單。種類不預先查，打開才查，查過的結果留著；失敗時下次打開再查（和物件詳情的 CreateCaseEntry 相同）。 */
 function CreateCaseMenu({ propertyId, name, requestId }: { propertyId: string; name: string; requestId?: string }) {
   const router = useRouter();
   const [lookup, setLookup] = useState<Lookup>({ state: 'idle' });

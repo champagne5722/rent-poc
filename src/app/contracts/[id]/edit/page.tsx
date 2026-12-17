@@ -28,5 +28,5 @@ export default async function Page({
   if (result.kind === 'forbidden') return <ForbiddenDetail />;
   const { kind, ...initial } = result;
   void kind;
-  return <ContractWizard initial={initial} layout="next" />;
+  return <ContractWizard initial={initial} />;
 }

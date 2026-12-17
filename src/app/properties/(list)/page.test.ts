@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { propertyGroup, registration } from '@/components/registration/registration-fixtures';
-import PropertyListNext from '@/components/property-next/PropertyListNext';
+import PropertyList from '@/components/property-list/PropertyList';
 import RegistrationsPage from '@/components/RegistrationsPage';
 import type { PropertyListLoad } from '@/lib/property-list-load';
 import PropertiesPage from './page';
@@ -30,7 +30,7 @@ beforeEach(() => {
 describe('物件列表頁', () => {
   it('不帶參數就是新版列表，帶登錄申請的筆數', async () => {
     const el = await open({});
-    expect(el.type).toBe(PropertyListNext);
+    expect(el.type).toBe(PropertyList);
     expect(el.props.registrationCount).toBe(2);
     expect(el.props.canRegister).toBe(true);
   });
@@ -50,7 +50,7 @@ describe('物件列表頁', () => {
   });
 
   it('不認得的 tab 值回到物件列表', async () => {
-    expect((await open({ tab: 'other' })).type).toBe(PropertyListNext);
+    expect((await open({ tab: 'other' })).type).toBe(PropertyList);
   });
 
   it('沒有權限時，兩個網址都顯示沒有權限的畫面', async () => {

@@ -10,7 +10,7 @@ const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
 /** 一級頁面：選單名稱的 key，與必須引用它的檔案（標題、沒有權限時的標題、瀏覽器分頁標題）。 */
 const FIRST_LEVEL_PAGES: ReadonlyArray<readonly [key: string, files: readonly string[]]> = [
-  ['properties', ['src/components/property-next/PropertyListNext.tsx', 'src/app/properties/(list)/ForbiddenList.tsx', 'src/app/properties/(list)/page.tsx']],
+  ['properties', ['src/components/property-list/PropertyList.tsx', 'src/app/properties/(list)/ForbiddenList.tsx', 'src/app/properties/(list)/page.tsx']],
   ['inquiries', ['src/components/InquiryList.tsx', 'src/app/inquiries/(list)/page.tsx']],
   ['requests', ['src/components/mandate-requests/RequestList.tsx', 'src/app/requests/(list)/page.tsx']],
   ['contracts', ['src/components/ContractList.tsx', 'src/app/contracts/(list)/ForbiddenList.tsx', 'src/app/contracts/(list)/page.tsx']],

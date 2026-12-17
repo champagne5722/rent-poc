@@ -5,7 +5,7 @@
 // 合約類型專屬的畫面（第①步物件與範本、第②步欄位、確認頁摘要）由 src/components/contract-wizard 依
 // 合約類型提供（MIL-73），本檔只管步驟、儲存、簽署區與送簽，不判斷合約類型。
 // 首屏資料由 server component 載入（src/lib/contract-wizard-load.ts，MIL-176），這裡不在掛載時打 API。
-// 版型（固定的步驟條與按鈕列、草稿儲存狀態、整體錯誤）在 contract-wizard/WizardFrame。欄位錯誤顯示在欄位旁，整體錯誤用頁內 Alert。
+// 版型是工作區加資訊區（workspace/WorkspaceFrame，#784、#832）：右側資訊區放步驟、檢核與摘要，底部固定按鈕列，頁首有草稿儲存狀態與整體錯誤。欄位錯誤顯示在欄位旁，整體錯誤用頁內 Alert。
 
 import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Form, Space, Tag, Typography } from 'antd';
@@ -21,7 +21,7 @@ import PractitionerAssignmentPanel, { type PartySignerPick } from '@/components/
 import { isSplitFieldsUi, wizardUiFor, type WizardTypeUi } from '@/components/contract-wizard';
 import ContractNotice from '@/components/ContractNotice';
 import { SEND_BLOCK_TITLE, SendReasonList, confirmNoticeItems } from '@/components/contract-wizard/confirm-notices';
-import WizardFrame, { DRAFT_STATE_TEXT, type DraftState } from '@/components/contract-wizard/WizardFrame';
+import { DRAFT_STATE_TEXT, type DraftState } from '@/components/contract-wizard/WizardFrame';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import { contractWizardChecks, contractWizardFacts, contractWizardSteps } from '@/lib/workspace-aside';
 import CoOwnerConsentNotice, { CO_OWNER_CONSENT_NOTICE_ID } from '@/components/ownership/CoOwnerConsentNotice';
@@ -53,7 +53,6 @@ import {
   sendBlockReasons,
   signingSequenceNotice,
   signingSequenceTitle,
-  stepStatuses,
   wizardStepKey,
   wizardStepsFor,
 } from '@/lib/contract-wizard';
@@ -241,10 +240,7 @@ function deriveMandateItems(ui: WizardTypeUi | null, items: MandateItem[] | null
   return items && ui?.mandateItemsFor ? ui.mandateItemsFor(fields, items) : items;
 }
 
-/** 版型：classic 是原本的步驟條版型，next 是工作區加資訊區（#784，網址帶 ?ui=next 時試用）。 */
-export type ContractWizardLayout = 'classic' | 'next';
-
-function ContractWizardInner({ initial, layout = 'classic' }: { initial: ContractWizardInitial; layout?: ContractWizardLayout }) {
+function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
   const { message } = AntApp.useApp();
   const router = useRouter();
   const { contract } = initial;
@@ -261,9 +257,8 @@ function ContractWizardInner({ initial, layout = 'classic' }: { initial: Contrac
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   // 送簽方式（MIL-250）。預設線上，選紙本時送簽的請求帶 method: 'paper'
-  // 新版型（#785）在第 1 步選，存在草稿，續作時沿用；舊版型照舊在最後一步選，每次從線上開始
-  const [signingMethod, setSigningMethod] = useState<SigningMethodChoice>(layout === 'next' ? (contract.signing_method ?? 'online') : 'online');
-  const methodFirst = layout === 'next';
+  // 在第 1 步選（#785），存在草稿，續作時沿用
+  const [signingMethod, setSigningMethod] = useState<SigningMethodChoice>(contract.signing_method ?? 'online');
   // 整體錯誤（頁內 Alert）：擋下一步的原因、儲存與送簽失敗。欄位錯誤由表單顯示在欄位旁
   const [stepError, setStepError] = useState<string | null>(null);
   // 草稿的儲存狀態：載入時伺服端已有這份草稿；改了還沒存是 dirty，上一次儲存失敗是 saveFailed
@@ -350,7 +345,7 @@ function ContractWizardInner({ initial, layout = 'classic' }: { initial: Contrac
         const res = await fetch(`/api/contracts/${contract.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ fields: next, signature_fields: nextSigFields, ...(methodFirst ? { signing_method: signingMethod } : {}) }),
+          body: JSON.stringify({ fields: next, signature_fields: nextSigFields, signing_method: signingMethod }),
         });
         if (!res.ok) return fail((await res.json()).error ?? '草稿儲存失敗');
         // 指派在欄位之後存：分流條件已存好，伺服器才驗得到席位。沒選完的不存
@@ -398,7 +393,7 @@ function ContractWizardInner({ initial, layout = 'classic' }: { initial: Contrac
         setSaving(false);
       }
     },
-    [contract.id, contract.contract_type, assignments, loadPractitioners, syncReview, ui, mandateItems, form, methodFirst, signingMethod],
+    [contract.id, contract.contract_type, assignments, loadPractitioners, syncReview, ui, mandateItems, form, signingMethod],
   );
 
   if (!ui) {
@@ -447,8 +442,8 @@ function ContractWizardInner({ initial, layout = 'classic' }: { initial: Contrac
     assignments: practitionerData ? assignments : undefined,
     mandateItems: effectiveItems ?? undefined,
     pages: pageMap ?? undefined,
-    // 新版型先選簽署方式（#785）：紙本不檢查簽名框。舊版型最後才選，前面的步驟照線上檢查
-    ...(methodFirst ? { signingMethod } : {}),
+    // 先選簽署方式（#785）：紙本不檢查簽名框
+    signingMethod,
   };
   const routingEvaluation = evaluateRouting(fields.routing, contractType);
   const seats = routingEvaluation.ok ? routingEvaluation.seats : undefined;
@@ -696,7 +691,7 @@ function ContractWizardInner({ initial, layout = 'classic' }: { initial: Contrac
   const body = (
     <>
       {/* 新版型先決定簽署方式（#785）：它決定第 3 步要不要放簽名框，所以放在第 1 步最上面 */}
-      {methodFirst && stepKey === 'property' && (
+      {stepKey === 'property' && (
         <SigningMethodPicker
           value={signingMethod}
           onChange={(next) => {
@@ -745,9 +740,9 @@ function ContractWizardInner({ initial, layout = 'classic' }: { initial: Contrac
         );
       })()}
 
-      {stepKey === 'signature' && methodFirst && signingMethod === 'paper' && <PaperPrintGuide />}
+      {stepKey === 'signature' && signingMethod === 'paper' && <PaperPrintGuide />}
 
-      {stepKey === 'signature' && !(methodFirst && signingMethod === 'paper') && (
+      {stepKey === 'signature' && signingMethod !== 'paper' && (
         // 檢核卡在上、預覽在下：預覽很高，放在兩欄的一欄會讓另一欄在首屏下方留一大片空白（impeccable：first-viewport-column-overflow）
         <Flex vertical gap="middle">
           <Card size="small" title="簽署區檢核">
@@ -807,7 +802,6 @@ function ContractWizardInner({ initial, layout = 'classic' }: { initial: Contrac
             submitType={mergedNotices ? 'default' : undefined}
             clearedNotice={mergedNotices ? 'external' : undefined}
           />
-          {!methodFirst && <SigningMethodPicker value={signingMethod} onChange={setSigningMethod} disabled={saving || sending} />}
           {!mergedNotices && (
             <Alert
               type="info"
@@ -828,46 +822,27 @@ function ContractWizardInner({ initial, layout = 'classic' }: { initial: Contrac
     </>
   );
 
-  if (layout === 'next') {
-    return (
-      <WorkspaceFrame
-        title={`建立合約：草稿 #${shortUlid(contract.id)}`}
-        status={DRAFT_STATE_TEXT[draft]}
-        aside={{
-          steps: contractWizardSteps(step, state),
-          checks: contractWizardChecks(state, sendReasons),
-          facts: contractWizardFacts(state, signingMethod),
-        }}
-        onSelectStep={goToStep}
-        error={mergedNotices && stepKey !== 'signature' ? null : stepError}
-        leave={<Link href="/contracts">先離開</Link>}
-        prev={prevButton}
-        next={nextButton}
-      >
-        {body}
-      </WorkspaceFrame>
-    );
-  }
-
   return (
-    <WizardFrame
+    <WorkspaceFrame
       title={`建立合約：草稿 #${shortUlid(contract.id)}`}
-      current={step}
-      statuses={stepStatuses(step, state)}
-      steps={wizardStepsFor(contractType)}
-      wide={stepKey === 'signature'}
+      status={DRAFT_STATE_TEXT[draft]}
+      aside={{
+        steps: contractWizardSteps(step, state),
+        checks: contractWizardChecks(state, sendReasons),
+        facts: contractWizardFacts(state, signingMethod),
+      }}
+      onSelectStep={goToStep}
       error={mergedNotices && stepKey !== 'signature' ? null : stepError}
-      draft={draft}
       leave={<Link href="/contracts">先離開</Link>}
       prev={prevButton}
       next={nextButton}
     >
       {body}
-    </WizardFrame>
+    </WorkspaceFrame>
   );
 }
 
-export default function ContractWizard(props: { initial: ContractWizardInitial; layout?: ContractWizardLayout }) {
+export default function ContractWizard(props: { initial: ContractWizardInitial }) {
   return (
     <AntApp>
       <ContractWizardInner {...props} />

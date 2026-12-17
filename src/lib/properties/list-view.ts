@@ -3,7 +3,7 @@ import { statusPresentation } from '@/lib/status-presentation';
 import { MANDATE_REQUEST_KINDS, PROPERTY_TYPES, type PropertyGroup } from '@/lib/types';
 import { LISTED_PROPERTY_STAGES, representativeUnit, selectPropertyGroups, type ListedPropertyStage } from './group-list';
 
-// 物件列表新版（#778，shadcn/ui 加 ReUI 試做頁）的篩選、分組、排序與顯示設定。純函式，沒有 I/O。
+// 物件列表（#778，shadcn/ui 加 ReUI）的篩選、分組、排序與顯示設定。純函式，沒有 I/O。
 // 篩選是標籤式的條件（欄位、條件、值），一條一個標籤，條件之間是「且」。關鍵字與封存仍沿用 group-list 的規則。
 // 判斷階段一律用 stage，不用核對狀態（MIL-221）。
 

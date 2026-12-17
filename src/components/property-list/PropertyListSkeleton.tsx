@@ -1,6 +1,6 @@
 'use client';
 
-// 物件列表的載入骨架（#832）：外框、頁首、工具列與列，版面與 PropertyListNext 對齊，載入完成時不跳動。
+// 物件列表的載入骨架（#832）：外框、頁首、工具列與列，版面與 PropertyList 對齊，載入完成時不跳動。
 // 放進 loading.tsx，取代整頁轉圈。
 
 import ReuiRoot from '@/components/reui/ReuiRoot';

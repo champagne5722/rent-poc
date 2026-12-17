@@ -27,5 +27,5 @@ export default async function ContractDetailPage({
   if (result.kind === 'forbidden') return <ForbiddenDetail />;
   const { kind, ...data } = result;
   void kind;
-  return <ContractDetail {...data} layout="next" />;
+  return <ContractDetail {...data} />;
 }

@@ -8,7 +8,7 @@ import { SOURCE_LOCKED_NOTE } from '@/lib/properties/source-display';
 import type { PropertyGroup, PropertySource } from '@/lib/types';
 import PropertyPeek from './PropertyPeek';
 
-// 物件列表的側邊詳情（#832 起，舊版列表的操作都在這裡）：物件的屬性、租賃單位，與每個單位的編輯、封存、建立案件、來源申請。
+// 物件列表的側邊詳情（#832 起，列表上的操作都在這裡）：物件的屬性、租賃單位，與每個單位的編輯、封存、建立案件、來源申請。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查畫面文字。
 
 vi.mock('next/navigation', () => ({

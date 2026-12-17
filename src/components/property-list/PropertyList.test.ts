@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { propertyGroup } from '@/components/registration/registration-fixtures';
 import { PROPERTIES_EMPTY_TEXT, REGISTRATIONS_TAB_HREF } from '@/lib/properties/registration-display';
 import type { PropertyGroup } from '@/lib/types';
-import PropertyListNext from './PropertyListNext';
+import PropertyList from './PropertyList';
 
 // 物件列表（#832 起是唯一的版本）的頁首與空狀態。專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查畫面文字。
 // 列上與側邊詳情的操作在 PropertyPeek.test.ts。
@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const render = (groups: PropertyGroup[], registrationCount = 0, canRegister = true) =>
-  renderToStaticMarkup(createElement(PropertyListNext, { groups, registrationCount, vocabulary: [], canRegister }));
+  renderToStaticMarkup(createElement(PropertyList, { groups, registrationCount, vocabulary: [], canRegister }));
 
 describe('物件列表的頁首', () => {
   it('標題是選單名稱，沒有「回到舊版」', () => {

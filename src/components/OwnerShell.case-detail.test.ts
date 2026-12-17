@@ -64,7 +64,7 @@ const detail: CaseDetailData = {
 };
 
 const html = renderToStaticMarkup(
-  createElement(Shell, { session }, createElement(CaseDetail, { caseId: CASE_ID, detail, readOnly: true, backHref: '/owner', backLabel: '返回資產總覽', layout: 'next' })),
+  createElement(Shell, { session }, createElement(CaseDetail, { caseId: CASE_ID, detail, readOnly: true, backHref: '/owner', backLabel: '返回資產總覽'})),
 );
 
 describe('OwnerShell 裡的案件詳情', () => {

@@ -27,5 +27,5 @@ export default async function CaseDetailPage({
   if (result.kind === 'forbidden') return <ForbiddenDetail />;
   const { kind: _kind, ...detail } = result;
   void _kind;
-  return <CaseDetail caseId={id} detail={detail} backHref="/cases" layout="next" />;
+  return <CaseDetail caseId={id} detail={detail} backHref="/cases" />;
 }
