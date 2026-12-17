@@ -25,6 +25,8 @@ export interface Listing extends Omit<ListingInput, 'location'> {
   /** 刊登者標的位置。兩欄同時有值或同時沒有。不得放進前台讀的資料 */
   marked_lat: number | null;
   marked_lng: number | null;
+  /** 照片編號，依順序，第一張是封面 */
+  photo_ids: string[];
   published_at: string | null;
   unlisted_at: string | null;
   unlisted_reason: UnlistReason | null;
@@ -37,7 +39,8 @@ export const OWNER_LISTER_LABEL = '屋主自租';
 
 const COLUMNS = `id, property_id, rental_unit_id, status, title, description, rent, deposit, management_fee,
   to_char(available_from, 'YYYY-MM-DD') AS available_from, building_age, legal_use, city, district, public_address,
-  property_type, size, equipment, lister_label, marked_lat, marked_lng, published_at, unlisted_at, unlisted_reason, created_at, updated_at`;
+  property_type, size, equipment, lister_label, marked_lat, marked_lng, published_at, unlisted_at, unlisted_reason, created_at, updated_at,
+  ARRAY(SELECT p.id FROM org.listing_photos p WHERE p.org_id = listings.org_id AND p.listing_id = listings.id ORDER BY p.position, p.id) AS photo_ids`;
 
 type Row = Omit<Listing, 'published_at' | 'unlisted_at' | 'created_at' | 'updated_at'> & {
   published_at: Date | string | null;

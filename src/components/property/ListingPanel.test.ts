@@ -37,6 +37,7 @@ const listing = (patch: Partial<Listing> = {}): Listing => ({
   lister_label: '屋主自租',
   marked_lat: null,
   marked_lng: null,
+  photo_ids: [],
   published_at: null,
   unlisted_at: null,
   unlisted_reason: null,
@@ -45,8 +46,8 @@ const listing = (patch: Partial<Listing> = {}): Listing => ({
   ...patch,
 });
 
-const render = (current: Listing | null, canManage = true, blockedReason: string | null = null) =>
-  renderToStaticMarkup(createElement(AntApp, null, createElement(ListingPanel, { propertyId: 'P1', place: { area: '臺北市大安區', suggestion: null }, listing: current, canManage, blockedReason })));
+const render = (current: Listing | null, canManage = true, blockedReason: string | null = null, canRemovePhotos?: boolean) =>
+  renderToStaticMarkup(createElement(AntApp, null, createElement(ListingPanel, { propertyId: 'P1', place: { area: '臺北市大安區', suggestion: null }, listing: current, canManage, canRemovePhotos, blockedReason })));
 
 describe('刊登區：沒有刊登', () => {
   it('卡片標題是刊登，空狀態寫原因與下一步，動作是 default 的「建立刊登」', () => {
@@ -157,6 +158,47 @@ describe('刊登區：位置（#823）', () => {
   });
   it('草稿沒有位置時提醒標好才能發布', () => {
     expect(render(listing())).toContain('標好位置後才能發布');
+  });
+});
+
+describe('刊登區：照片（#866）', () => {
+  const photo_ids = ['01JPHOTO00000000000000000A', '01JPHOTO00000000000000000B'];
+
+  it('還沒有照片：提醒前台會顯示什麼，寫出不要拍到門牌，有新增照片；仍然能發布', () => {
+    const html = render(listing());
+    expect(html).toContain('這筆刊登還沒有照片');
+    expect(html).toContain('不要拍到門牌、人臉與文件');
+    expect(html).toContain('新增照片');
+    expect(html).toContain('<span>發 布</span>');
+  });
+
+  it('有照片：第一張標成封面，其餘能設為封面，每張都能移除', () => {
+    const html = render(listing({ photo_ids }));
+    expect(html).toContain('照片（2 / 10）');
+    expect(html).toContain('alt="第 1 張照片，封面"');
+    expect(html).not.toContain('aria-label="設為封面：第 1 張照片"');
+    expect(html).toContain('aria-label="設為封面：第 2 張照片"');
+    expect(html.match(/aria-label="移除：/g)).toHaveLength(2);
+    expect(html).not.toContain('還沒有照片');
+  });
+
+  it('滿 10 張：不再有新增照片，寫出怎麼才能再新增', () => {
+    const html = render(listing({ photo_ids: Array.from({ length: 10 }, (_, i) => `P${i}`) }));
+    expect(html).not.toContain('新增照片');
+    expect(html).toContain('移除後才能再新增');
+  });
+
+  it('物件已封存但有管理權限：不能新增與設為封面，仍然能移除拍到門牌的照片', () => {
+    const html = render(listing({ status: 'published', photo_ids }), false, null, true);
+    expect(html.match(/aria-label="移除：/g)).toHaveLength(2);
+    expect(html).not.toContain('新增照片');
+    expect(html).not.toContain('設為封面');
+  });
+
+  it('唯讀：看得到照片，沒有新增、設為封面與移除', () => {
+    const html = render(listing({ photo_ids }), false);
+    expect(html).toContain('/api/listings/01JLISTING0000000000000001/photos/01JPHOTO00000000000000000A');
+    for (const action of ['新增照片', '設為封面', '移除']) expect(html).not.toContain(action);
   });
 });
 

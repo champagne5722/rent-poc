@@ -96,6 +96,7 @@
 | -- | -- | -- | -- |
 | 申請 | `registry.mandate_requests`，`kind`：`management`、`master_lease`、`letting_mandate` | 屋主的組織與收到申請的業者 | 沿用。`letting_mandate` 是第二步 |
 | 刊登、公開刊登 | `org.listings`、`control.published_listings` | 刊登者的組織；前台只讀公開刊登 | 沿用。加指定經紀人、確認時間與來源案件是第二步 |
+| 刊登照片 | `org.listing_photos`、`control.published_listing_photos` | 刊登者的組織；前台只讀照片編號與順序 | 沿用（#866，ADR-0114） |
 | 詢問 | `org.listing_inquiries` | 刊登者的組織 | 第一步後沿用 |
 | 修繕、點交 | `org.repair_records`、`org.inspection_records` | 主辦組織；案件成員依關係 | 第一步後沿用 |
 | 應收期別、押金台帳 | `org.receivable_periods`、`org.deposit_ledgers` | 主辦組織；案件成員依關係 | 第一步後沿用 |
