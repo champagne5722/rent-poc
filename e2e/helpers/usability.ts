@@ -75,10 +75,15 @@ export async function invisibleFocusCount(page: Page, limit = 30): Promise<numbe
       w.__uSeen.add(el);
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return 'none';
-      const cx = Math.min(Math.max(rect.left + rect.width / 2, 0), window.innerWidth - 1);
-      const cy = Math.min(Math.max(rect.top + rect.height / 2, 0), window.innerHeight - 1);
-      const top = document.elementFromPoint(cx, cy);
-      return top !== null && top !== el && !el.contains(top) && !top.contains(el) ? 'covered' : 'ok';
+      const covered = ([fx, fy]: number[]) => {
+        const x = Math.min(Math.max(rect.left + rect.width * fx, 0), window.innerWidth - 1);
+        const y = Math.min(Math.max(rect.top + rect.height * fy, 0), window.innerHeight - 1);
+        const top = document.elementFromPoint(x, y);
+        return top !== null && top !== el && !el.contains(top) && !top.contains(el);
+      };
+      // 地圖（canvas）很大，上面本來就有標籤，中心剛好有一個標籤不算看不到，四個角落的內側也都被蓋住才算。其他元素只看中心
+      const points = el.tagName === 'CANVAS' ? [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]] : [[0.5, 0.5]];
+      return points.every(covered) ? 'covered' : 'ok';
     });
     if (state === 'none') continue;
     if (state === 'covered') {

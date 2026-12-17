@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
+import { seedPublishedListing, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
 import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 
@@ -25,6 +25,8 @@ interface Target {
   anonymous?: boolean;
   /** 後台外框：量捲動結構 */
   frame?: boolean;
+  /** 等這個名稱的按鈕出現才量。給頁面載入後才出現的內容用，例如地圖的租金標籤 */
+  waitForButton?: string;
 }
 
 /** 測試開頭建立的資料：一個通過核對的物件、一份草稿合約與它所屬的案件 */
@@ -62,8 +64,18 @@ const TARGETS: Target[] = [
   { name: '通知', path: '/notifications', ...BACKOFFICE },
   { name: '成員', path: '/settings/members', ...BACKOFFICE },
   { name: '前台首頁', path: '/rent', ...FRONT },
-  { name: '前台搜尋', path: '/rent/search', ...FRONT },
+  { name: '前台搜尋', path: '/rent/search', ...FRONT, waitForButton: 'NT$ 18,000' },
+  { name: '前台搜尋（桌機）', path: '/rent/search', ...FRONT, viewport: { width: 1440, height: 900 }, waitForButton: 'NT$ 18,000' },
 ];
+
+/** 地圖的圖資改成空的，結果才不受外部服務影響。標籤、按鈕與說明都是頁面自己的元素，照常量得到。 */
+async function stubMapTiles(page: Page): Promise<void> {
+  await page.route('https://tiles.openfreemap.org/**', (route) =>
+    route.request().url().endsWith('/planet')
+      ? route.fulfill({ json: { tilejson: '3.0.0', tiles: ['https://tiles.openfreemap.org/empty/{z}/{x}/{y}.pbf'], minzoom: 0, maxzoom: 14, attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> 資料來自 <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' } })
+      : route.fulfill({ body: '' }),
+  );
+}
 
 type Counts = Record<string, Record<string, number>>;
 
@@ -83,6 +95,7 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
   if (target.viewport) await page.setViewportSize(target.viewport);
   await gotoSurvivingDevRestart(page, typeof target.path === 'string' ? target.path : target.path(seeded));
   await page.waitForLoadState('networkidle');
+  if (target.waitForButton) await page.getByRole('button', { name: target.waitForButton }).waitFor();
   const counts: Record<string, number> = await axeCounts(page);
   if (target.touch) {
     const small = await smallTouchTargetCount(page);
@@ -99,11 +112,16 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
   const property = await seedVerifiedProperty(page, browser, `E2E 可用性 ${uniqueSuffix()}`);
   const seeded: Seeded = { propertyId: property.id, ...(await seedDraftWithCase(page, property.id)) };
 
+  // 刊登掛在另一個物件，物件詳情量的仍然是沒有刊登的樣子
+  const listed = await seedVerifiedProperty(page, browser, `E2E 找租屋 ${uniqueSuffix()}`);
+  await seedPublishedListing(page, listed.id);
+
   const actual: Counts = {};
   for (const target of TARGETS) {
     if (target.anonymous) {
       const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
       const anon = await context.newPage();
+      await stubMapTiles(anon);
       actual[target.name] = await measure(anon, target, seeded);
       await context.close();
     } else {
