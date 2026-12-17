@@ -58,6 +58,10 @@ const controlTables: Record<string, ControlTableException> = {
     reason: '算大概位置的偏移量用的隨機密值（#820，ADR-0109）。只有同步公開刊登的觸發器讀得到，app_rw 沒有任何權限。不屬於任何組織',
     appRw: [],
   },
+  'control.front_usage_events': {
+    reason: '前台的匿名使用紀錄（#824，ADR-0109 決議 5）。不含組織、刊登與個資，只能經 control.record_front_usage 新增，app_rw 讀不到',
+    appRw: [],
+  },
 };
 
 export const listingsRls: RlsRegistration = { orgTables, controlTables };

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Huninn } from 'next/font/google';
 import { FRONT_BRAND, FrontFooter, FrontHeader } from '@/components/front/FrontChrome';
+import { UsageActivity } from '@/components/front/UsageTracking';
 import './rent.css';
 
 // 標題字（ADR-0107 決議 5）。內文用系統的繁中字型，設定在 rent.css。
@@ -16,6 +17,7 @@ export const metadata: Metadata = {
 export default function RentLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <div className={`front-site group/site ${huninn.variable} flex min-h-dvh flex-col`}>
+      <UsageActivity />
       <FrontHeader />
       <main className="flex-1">{children}</main>
       <FrontFooter />

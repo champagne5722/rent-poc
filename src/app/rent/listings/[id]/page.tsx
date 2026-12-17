@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { PhotoPlaceholder } from '@/components/front/PhotoPlaceholder';
+import { ListingOpened } from '@/components/front/UsageTracking';
 import { Badge } from '@/components/front/ui/badge';
 import { buttonVariants } from '@/components/front/ui/button';
 import { cn } from '@/components/front/ui/cn';
@@ -55,6 +56,7 @@ export default async function RentListingPage({ params }: Props) {
   const subtitle = [areaAndRoad(listing), listing.property_type, listing.size === null ? null : formatSize(listing.size)].filter(Boolean).join('・');
   return (
     <div className="mx-auto max-w-6xl px-5 pb-28 pt-6 lg:px-10 lg:pb-14">
+      <ListingOpened id={listing.id} />
       <Link href="/rent/search" className="-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-trust hover:underline">
         <ArrowLeft aria-hidden="true" className="size-4" />
         回到搜尋結果

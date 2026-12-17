@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { trackInquirySent } from '@/lib/front-usage/track';
 import { firstErrorField, validateInquiry, type InquiryErrors, type InquiryField, type InquiryValues } from '@/lib/front/inquiry-form';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -51,6 +52,7 @@ export function InquiryForm({ listingId, noticeVersion, noticeText }: { listingI
         body: JSON.stringify({ ...values, notice_version: noticeVersion, consent: true }),
       });
       if (res.ok) {
+        trackInquirySent(listingId);
         router.push(`/rent/listings/${listingId}/inquiry/done`);
         return;
       }
