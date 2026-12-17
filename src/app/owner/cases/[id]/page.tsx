@@ -14,5 +14,5 @@ export default async function OwnerCaseDetailPage({ params }: { params: Promise<
   if (result.kind !== 'ok') notFound();
   const { kind: _kind, ...detail } = result;
   void _kind;
-  return <CaseDetail caseId={id} detail={detail} readOnly backHref="/owner" backLabel={backTo(NAV_LABEL.overview)} />;
+  return <CaseDetail caseId={id} detail={detail} readOnly backHref="/owner" backLabel={backTo(NAV_LABEL.overview)} layout="next" />;
 }

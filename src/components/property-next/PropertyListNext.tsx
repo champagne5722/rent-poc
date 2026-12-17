@@ -60,7 +60,7 @@ import type { EquipmentVocabularyItem, PropertyGroup, PropertyGroupUnit } from '
 import PropertyPeek from './PropertyPeek';
 import StageIcon from './StageIcon';
 
-// 物件列表新版（#778）：後台從 antd 換成 shadcn/ui 加 ReUI 的試做頁，操作方式比照 Linear 的議題列表。
+// 物件列表（#778 試做，#832 起是唯一的版本）：shadcn/ui 加 ReUI，操作方式比照 Linear 的議題列表。
 // - 頁首：標題、快速檢視（全部／已成立／所有權登記已變更）、篩選、顯示面板，建立動作「登錄物件」在右側（backoffice-ui 規則 6）。
 // - 篩選是標籤：每一條條件是一個標籤，能改條件、改值、移除。條件為空時不佔版面。
 // - 顯示面板：分組、排序、是否列出租賃單位與已封存、顯示哪些欄位。設定存在瀏覽器，下次打開照舊。
@@ -174,9 +174,6 @@ export default function PropertyListNext({ groups, registrationCount, vocabulary
           登錄申請<span className="ml-1 tabular-nums">{registrationCount}</span>
         </Link>
         <div className="ml-auto flex items-center gap-2">
-          <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
-            <Link href="/properties">回到舊版</Link>
-          </Button>
           {canRegister && (
             <Button asChild size="sm">
               <Link href={REGISTER_PROPERTY_HREF}>

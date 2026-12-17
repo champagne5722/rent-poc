@@ -17,10 +17,11 @@ import { createCaseLabel, newCaseHref, orderedCaseKinds } from '@/lib/property-c
 import type { PropertyCaseKind, PropertyGroup, PropertyGroupUnit } from '@/lib/types';
 import StageIcon from './StageIcon';
 
-// 物件列表新版（#778）的側邊詳情：物件的屬性與它底下的租賃單位，列上的操作和舊版列表相同。
+// 物件列表（#778，#832 起是唯一的版本）的側邊詳情：物件的屬性與它底下的租賃單位，以及每個單位的編輯、封存、建立案件與來源申請。
 // 建立案件只在租賃單位上，只有階段是 property 的物件才有（#272、ADR-0029 決議 1）。能建的種類打開選單時才查。
 // 有來源申請的單位唯讀，不顯示編輯與封存，寫出原因（MIL-210）。所有權已變更的物件唯讀，只留封存（MIL-221）。
-// 封存的確認沿用 antd 的 ArchivePropertyButton，和詳情頁共用同一段確認文字；換完框架前兩套共存。
+// 封存的確認沿用 antd 的 ArchivePropertyButton，和詳情頁共用同一段確認文字；詳情頁換完框架前兩套共存。
+// 來源（MIL-210 畫面段）：物件與每個租賃單位都有「來自委託管理申請」「來自住宅包租申請」連結，連到申請；不寫屋主。
 
 export default function PropertyPeek({
   group,
@@ -73,6 +74,11 @@ export default function PropertyPeek({
                   {unit.name}
                 </Link>
                 {unit.archived_at && <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">已封存</span>}
+                {unit.source && (
+                  <Link href={sourceHref(unit.source)} className="shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground underline-offset-2 hover:underline">
+                    {sourceTagText(unit.source)}
+                  </Link>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 <span className="font-mono">{unit.unit?.display_code ?? '—'}</span>

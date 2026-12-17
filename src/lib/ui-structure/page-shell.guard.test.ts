@@ -7,8 +7,11 @@ import { listFiles, isUiStructureExempt, readRepoFile, stripComments } from './s
 // 限制：測試只保證主元件有用到共用版型，不保證它在最外層；「在最外層」仍要人看。
 // 公開連結頁、登入頁、承租人端、屋主端、設計頁與 demo 頁不在範圍，清單在 eslint.config.mjs 的 uiStructureExempt。
 
-/** 共用版型：頁首（PageHeader）加列表、詳情、設定、精靈的外框。表單頁以 PageHeader 開頭。 */
-const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'WizardFrame', 'PageHeader'] as const;
+/**
+ * 共用版型：頁首（PageHeader）加列表、詳情、設定、精靈的外框。表單頁以 PageHeader 開頭。
+ * 新框架（shadcn/ui 加 ReUI）的頁面用 WorkspaceFrame（工作區加資訊區）或 ReuiRoot（自己的列表外框，例如物件列表）當最外層（#832）。
+ */
+const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'WizardFrame', 'PageHeader', 'WorkspaceFrame', 'ReuiRoot'] as const;
 
 /** 後台 page.tsx 與它的主元件。沒有權限與找不到的分支用 NoAccess 等元件，不在這裡檢查。 */
 const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[]]> = [
@@ -29,7 +32,7 @@ const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[
   ['src/app/payment-accounts/(list)/page.tsx', ['src/components/PaymentAccountList.tsx']],
   ['src/app/practice/(page)/page.tsx', ['src/components/PracticePanel.tsx']],
   ['src/app/practitioner/(page)/page.tsx', ['src/components/PractitionerPanel.tsx']],
-  ['src/app/properties/(list)/page.tsx', ['src/components/PropertyListTabs.tsx']],
+  ['src/app/properties/(list)/page.tsx', ['src/components/property-next/PropertyListNext.tsx', 'src/components/RegistrationsPage.tsx']],
   ['src/app/properties/[id]/(detail)/page.tsx', ['src/components/PropertyDetail.tsx']],
   ['src/app/properties/new/page.tsx', ['src/components/PropertyNewPage.tsx']],
   ['src/app/registrations/[id]/page.tsx', ['src/components/RegistrationDetail.tsx']],
