@@ -16,7 +16,7 @@ import { Card, Col, DatePicker, Descriptions, Flex, Form, Input, InputNumber, Ro
 import ContractNotice, { type NoticeItem } from '@/components/ContractNotice';
 import { contractTypeDefinition } from '@/lib/contract-types';
 import { currentTemplate } from '@/lib/template-registry';
-import { TERMS } from '@/lib/labels';
+import { TERMS, documentNameOf } from '@/lib/labels';
 import {
   MANAGEMENT_WIZARD_CARDS,
   MANDATOR_CONTACT_STATUS,
@@ -335,7 +335,7 @@ function managementSummaryItems(fields: ManagementContractFields, { labels, cont
       span: 2,
       children: (
         <Typography.Link href={`/api/contracts/${contractId}/pdf`} target="_blank" rel="noreferrer">
-          開啟委託管理契約書 PDF
+          開啟{documentNameOf('management')} PDF
         </Typography.Link>
       ),
     },

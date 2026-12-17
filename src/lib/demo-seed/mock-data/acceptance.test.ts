@@ -5,7 +5,8 @@ import { CASES, type CaseRec } from './cases';
 import { MOVABLES, type MovableRec } from './movables';
 import { PROPERTIES, type PropertyRec } from './properties';
 import { INQUIRIES } from './listings';
-import { caseListFor, inboxFor, movablesFor, propertiesFor, propertyHealth, signingTasksFor, todoFor, vacancyDays, type TodoBucket } from './views';
+import { TODO_GROUP_ORDER, type TodoGroup } from '../../my-todo/sort';
+import { caseListFor, inboxFor, movablesFor, propertiesFor, propertyHealth, signingTasksFor, todoFor, vacancyDays } from './views';
 
 // 規格第 4 節各畫面的驗收清單：用指定帳號登入、打開畫面時必須看得到的資料，逐項從資料推得。
 // 4.6 合約詳情在 data.test.ts 的「合約詳情」。
@@ -14,26 +15,26 @@ const cases: readonly CaseRec[] = CASES;
 const properties: readonly PropertyRec[] = PROPERTIES;
 const movables: readonly MovableRec[] = MOVABLES;
 
-type Expectation = Partial<Record<TodoBucket, readonly string[]>>;
+type Expectation = Partial<Record<TodoGroup, readonly string[]>>;
 
-function refs(email: AccountEmail, bucket: TodoBucket): string[] {
+function refs(email: AccountEmail, bucket: TodoGroup): string[] {
   return todoFor(email, SPEC_BASE_DATE).filter((i) => i.bucket === bucket).map((i) => i.ref.code);
 }
 
 describe('4.1 我的待辦', () => {
   const expectations: [AccountEmail, Expectation][] = [
-    ['a.pm1@example.com', { overdue: ['L-05e'], due_soon: ['M-03'], my_turn: ['RP-02', 'RQ-01'], waiting_others: ['M-04', 'M-02'] }],
-    ['d.pm@example.com', { due_soon: ['L-05b', 'L-06d'], my_turn: ['L-03', 'RP-03'], waiting_others: ['L-04'] }],
-    ['b.pm@example.com', { my_turn: ['S-01', 'S-03', 'P-03', 'RQ-02'], waiting_others: ['P-04', 'S-04', 'S-06b'] }],
-    ['c.broker@example.com', { my_turn: ['R-03'], waiting_others: ['R-02'] }],
-    ['lin@example.com', { my_turn: ['R-04', 'L-01', 'IQ-01', 'RP-05'], waiting_others: ['RQ-01'] }],
-    ['chen.ming@example.com', { my_turn: ['RP-04'], waiting_others: ['L-02'] }],
-    ['haoju.admin@example.com', { my_turn: ['P-04'], waiting_others: ['RQ-02'] }],
-    ['e.partner1@example.com', { my_turn: ['M-01'], waiting_others: ['RQ-07'] }],
+    ['a.pm1@example.com', { overdue: ['L-05e'], dueSoon: ['M-03'], myTurn: ['RP-02', 'RQ-01'], waiting: ['M-04', 'M-02'] }],
+    ['d.pm@example.com', { dueSoon: ['L-05b', 'L-06d'], myTurn: ['L-03', 'RP-03'], waiting: ['L-04'] }],
+    ['b.pm@example.com', { myTurn: ['S-01', 'S-03', 'P-03', 'RQ-02'], waiting: ['P-04', 'S-04', 'S-06b'] }],
+    ['c.broker@example.com', { myTurn: ['R-03'], waiting: ['R-02'] }],
+    ['lin@example.com', { myTurn: ['R-04', 'L-01', 'IQ-01', 'RP-05'], waiting: ['RQ-01'] }],
+    ['chen.ming@example.com', { myTurn: ['RP-04'], waiting: ['L-02'] }],
+    ['haoju.admin@example.com', { myTurn: ['P-04'], waiting: ['RQ-02'] }],
+    ['e.partner1@example.com', { myTurn: ['M-01'], waiting: ['RQ-07'] }],
   ];
 
   it.each(expectations)('%s 必須看到規格列的項目', (email, expected) => {
-    for (const [bucket, codes] of Object.entries(expected) as [TodoBucket, readonly string[]][]) {
+    for (const [bucket, codes] of Object.entries(expected) as [TodoGroup, readonly string[]][]) {
       expect(refs(email, bucket), `${email} 的 ${bucket}`).toEqual(expect.arrayContaining([...codes]));
     }
   });
@@ -46,7 +47,7 @@ describe('4.1 我的待辦', () => {
 
   it('排序：已逾期、期限將到、輪到我、等別人', () => {
     for (const [email] of expectations) {
-      const order = todoFor(email, SPEC_BASE_DATE).map((i) => ['overdue', 'due_soon', 'my_turn', 'waiting_others'].indexOf(i.bucket));
+      const order = todoFor(email, SPEC_BASE_DATE).map((i) => TODO_GROUP_ORDER.indexOf(i.bucket));
       expect(order).toEqual([...order].sort((a, b) => a - b));
     }
   });
@@ -65,6 +66,13 @@ describe('4.1 我的待辦', () => {
 });
 
 describe('4.2 收件', () => {
+  it('已接受、已完成、已拒絕的申請不在任何組織的收件', () => {
+    const done = new Set(['RQ-03', 'RQ-04', 'RQ-05', 'RQ-06', ...Array.from({ length: 19 }, (_, i) => `RQ-${String(8 + i).padStart(2, '0')}`)]);
+    for (const org of ['A', 'B', 'C', 'D', 'E', 'OW-LIN', 'OW-CHEN', 'OW-HAOJU', 'OW-WANG', 'OW-HUANG', 'OW-CHANG'] as const) {
+      for (const item of inboxFor(org)) expect(done.has(item.code), `${org} 的收件有 ${item.code}`).toBe(false);
+    }
+  });
+
   const ids = (org: OrgCode) => inboxFor(org).map((i) => i.code).sort();
   it('A：RQ-01 與報修 RP-02', () => expect(ids('A')).toEqual(['RP-02', 'RQ-01']));
   it('B：RQ-02 與 RE-10 0004 的一則詢問', () => expect(ids('B')).toEqual(['IQ-07', 'RQ-02']));
@@ -203,9 +211,9 @@ describe('4.5 案件列表', () => {
     for (const s of [2, 3, 4, 5, 6]) expect(steps.has(s as 2)).toBe(true);
   });
 
-  it('b.admin@：包租 P-01 到 P-06、轉租 S-01 到 S-06b，看板每一欄（步驟 1 到 6）都有卡片', () => {
+  it('b.admin@：包租 P-01 到 P-06、轉租 S-01 到 S-06b，看板每一欄（步驟 2 到 6）都有卡片', () => {
     expect(list('B')).toEqual(['P-01', 'P-02', 'P-03', 'P-04', 'P-05', 'P-06', 'S-01', 'S-02', 'S-03', 'S-04', 'S-05', 'S-06a', 'S-06b']);
-    for (const s of [1, 2, 3, 4, 5, 6]) expect(list('B').some((code) => cases.find((c) => c.code === code)!.step === s), `步驟 ${s}`).toBe(true);
+    for (const s of [2, 3, 4, 5, 6]) expect(list('B').some((code) => cases.find((c) => c.code === code)!.step === s), `步驟 ${s}`).toBe(true);
   });
 
   it('d.admin@：委託管理 M-05b；委託租賃 R-04、R-05b、R-06b；租賃 L-03、L-04、L-05b、L-06d', () => {

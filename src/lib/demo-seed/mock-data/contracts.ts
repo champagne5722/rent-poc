@@ -1,3 +1,4 @@
+import type { DocumentStatus, DocumentType as ModelDocumentType } from '../../case-model';
 import type { AccountEmail, CaseCode, ListingCode, MovableCode, PartyCode, TenantCode, UnitCode } from './codes';
 import type { SpecDate } from './dates';
 import type { ManagementScopeItem } from './cases';
@@ -7,10 +8,10 @@ import type { ManagementScopeItem } from './cases';
 
 export type RequirementKey =
   | 'lease.contract' | 'lease.property_disclosure' | 'lease.co_owner_consent'
-  | 'management.contract' | 'master_lease.contract' | 'master_lease.sublease_consent'
+  | 'management.contract' | 'management.co_owner_consent' | 'letting_mandate.co_owner_consent' | 'master_lease.contract' | 'master_lease.sublease_consent'
   | 'sublease.contract' | 'sublease.lessor_notice' | 'letting_mandate.contract';
-export type DocumentType = 'contract' | 'sublease_consent' | 'property_disclosure' | 'handover_certificate' | 'deposit_settlement' | 'deposit_refund_certificate';
-export type ItemStatus = 'blocked' | 'todo' | 'in_review' | 'ready' | 'signing' | 'done' | 'not_applicable';
+export type DocumentType = ModelDocumentType | 'handover_certificate' | 'deposit_settlement' | 'deposit_refund_certificate';
+export type ItemStatus = DocumentStatus;
 
 export interface ChecklistItem {
   requirementKey: RequirementKey;
@@ -67,6 +68,7 @@ export const CONTRACTS = [
   {
     case: 'L-05b', documentName: '住宅租賃契約書', signingRecordDownloadable: true,
     checklist: [
+      { requirementKey: 'lease.co_owner_consent', documentType: 'co_owner_consent', step: 'parties', required: true, completion: 'online', status: 'done' },
       { requirementKey: 'lease.contract', documentType: 'contract', step: 'documents', required: true, completion: 'online', status: 'done' },
       { requirementKey: 'lease.property_disclosure', documentType: 'property_disclosure', step: 'documents', required: true, completion: 'online', status: 'done' },
     ],
@@ -90,7 +92,10 @@ export const CONTRACTS = [
   },
   {
     case: 'L-04', documentName: '住宅租賃契約書', signingRecordDownloadable: false,
-    checklist: [{ requirementKey: 'lease.contract', documentType: 'contract', step: 'documents', required: true, completion: 'online', status: 'signing' }],
+    checklist: [
+      { requirementKey: 'lease.co_owner_consent', documentType: 'co_owner_consent', step: 'parties', required: true, completion: 'online', status: 'done' },
+      { requirementKey: 'lease.contract', documentType: 'contract', step: 'documents', required: true, completion: 'online', status: 'signing' },
+    ],
     signing: [
       { order: 1, role: '出租人', signer: { kind: 'party', party: 'PT-CHEN-MING' }, status: 'signed', signedOn: '2026-12-14' },
       { order: 1, role: '出租人', signer: { kind: 'party', party: 'PT-CHEN-HUA' }, status: 'signed', signedOn: '2026-12-14' },
@@ -119,7 +124,10 @@ export const CONTRACTS = [
   },
   {
     case: 'M-05b', documentName: '租賃住宅委託管理契約書', signingRecordDownloadable: true,
-    checklist: [{ requirementKey: 'management.contract', documentType: 'contract', step: 'documents', required: true, completion: 'online', status: 'done' }],
+    checklist: [
+      { requirementKey: 'management.co_owner_consent', documentType: 'co_owner_consent', step: 'parties', required: true, completion: 'online', status: 'done' },
+      { requirementKey: 'management.contract', documentType: 'contract', step: 'documents', required: true, completion: 'online', status: 'done' },
+    ],
     signing: [
       { order: 1, role: '委託人', signer: { kind: 'party', party: 'PT-CHEN-MING' }, status: 'signed', signedOn: '2025-11-26' },
       { order: 1, role: '委託人', signer: { kind: 'party', party: 'PT-CHEN-HUA' }, status: 'signed', signedOn: '2025-11-26' },
@@ -134,7 +142,10 @@ export const CONTRACTS = [
   },
   {
     case: 'R-05b', documentName: '房屋委託租賃契約書', signingRecordDownloadable: true,
-    checklist: [{ requirementKey: 'letting_mandate.contract', documentType: 'contract', step: 'documents', required: true, completion: 'online', status: 'done' }],
+    checklist: [
+      { requirementKey: 'letting_mandate.co_owner_consent', documentType: 'co_owner_consent', step: 'parties', required: true, completion: 'online', status: 'done' },
+      { requirementKey: 'letting_mandate.contract', documentType: 'contract', step: 'documents', required: true, completion: 'online', status: 'done' },
+    ],
     signing: [
       { order: 1, role: '委託人', signer: { kind: 'party', party: 'PT-CHEN-MING' }, status: 'signed', signedOn: '2026-11-27' },
       { order: 1, role: '委託人', signer: { kind: 'party', party: 'PT-CHEN-HUA' }, status: 'signed', signedOn: '2026-11-27' },
@@ -148,7 +159,7 @@ export const CONTRACTS = [
     case: 'S-03', documentName: '住宅轉租契約書', signingRecordDownloadable: false,
     checklist: [
       { requirementKey: 'sublease.contract', documentType: 'contract', step: 'documents', required: true, completion: 'online', status: 'ready' },
-      { requirementKey: 'sublease.lessor_notice', documentType: 'contract', step: 'ongoing', required: false, completion: 'auto', status: 'blocked' },
+      { requirementKey: 'sublease.lessor_notice', documentType: 'lessor_notice', step: 'ongoing', required: false, completion: 'auto', status: 'blocked' },
     ],
     signing: [],
     history: [{ on: '2026-12-12', event: 'created' }],
@@ -170,5 +181,32 @@ export const CONTRACTS = [
       { type: 'deposit_settlement', status: 'done' },
       { type: 'deposit_refund_certificate', status: 'done' },
     ],
+  },
+  {
+    // 續約：到期前先簽好（ADR-0104 決議 4）。包租契約沒有審閱期。
+    case: 'P-05', documentName: '住宅包租契約書', signingRecordDownloadable: true,
+    checklist: [
+      { requirementKey: 'master_lease.contract', documentType: 'contract', step: 'documents', required: true, completion: 'online', status: 'done' },
+      { requirementKey: 'master_lease.sublease_consent', documentType: 'sublease_consent', step: 'documents', required: true, completion: 'online', status: 'done' },
+    ],
+    signing: [
+      { order: 1, role: '包租業者', signer: { kind: 'practitioner', account: 'b.pm@example.com', as: 'manager' }, status: 'signed', signedOn: '2026-11-20' },
+      { order: 2, role: '出租人', signer: { kind: 'party', party: 'PT-SU', onBehalfOf: 'PT-HAOJU' }, status: 'signed', signedOn: '2026-11-24' },
+    ],
+    history: [{ on: '2026-11-10', event: 'created' }, { on: '2026-11-18', event: 'sent_for_signing' }, { on: '2026-11-24', event: 'completed' }],
+  },
+  {
+    // 包租案件期滿結案：有退租點交與點交證明（專任管理人員簽章）；沒有押金結算單與退還證明（押金在平台外處理，ADR-0051）。
+    case: 'P-06', documentName: '住宅包租契約書', signingRecordDownloadable: true,
+    checklist: [
+      { requirementKey: 'master_lease.contract', documentType: 'contract', step: 'documents', required: true, completion: 'online', status: 'done' },
+      { requirementKey: 'master_lease.sublease_consent', documentType: 'sublease_consent', step: 'documents', required: true, completion: 'online', status: 'done' },
+    ],
+    signing: [
+      { order: 1, role: '包租業者', signer: { kind: 'practitioner', account: 'b.pm@example.com', as: 'manager' }, status: 'signed', signedOn: '2023-11-22' },
+      { order: 2, role: '出租人', signer: { kind: 'party', party: 'PT-SU', onBehalfOf: 'PT-HAOJU' }, status: 'signed', signedOn: '2023-11-24' },
+    ],
+    history: [{ on: '2023-11-15', event: 'created' }, { on: '2023-11-21', event: 'sent_for_signing' }, { on: '2023-11-24', event: 'completed' }],
+    linkedDocuments: [{ type: 'handover_certificate', status: 'done' }],
   },
 ] as const satisfies readonly ContractRec[];

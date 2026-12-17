@@ -1,6 +1,9 @@
 import type { AccountEmail, CaseCode, InquiryCode, MovableCode, OrgCode, PropertyCode, RepairCode, RequestCode, UnitCode } from './codes';
-import { daysBetween, SPEC_BASE_DATE, type SpecDate } from './dates';
-import { CASES, type CaseRec } from './cases';
+import { deriveSubleaseNotice } from '../../case-model';
+import { getRule } from '../../my-todo/deadline-rules';
+import { remainingDays, sortMyTodo, type MyTodoInput, type TodoGroup } from '../../my-todo/sort';
+import { addDays, daysBetween, SPEC_BASE_DATE, type SpecDate } from './dates';
+import { CASES, type ActionKey, type CaseRec } from './cases';
 import { ACCOUNTS, ORGANIZATIONS } from './organizations';
 import { PROPERTIES } from './properties';
 import { INQUIRIES, LISTINGS } from './listings';
@@ -19,9 +22,13 @@ const ACCOUNT_LIST: readonly { email: AccountEmail; memberships: readonly { org:
 const CASE_LIST: readonly CaseRec[] = CASES;
 const PROPERTY_LIST: readonly { code: PropertyCode; org: OrgCode; status: string; units: readonly { code: UnitCode; vacantSince?: SpecDate }[] }[] = PROPERTIES;
 
-export const DUE_SOON_DAYS = 14;
-export const SIGNABLE_SOON_DAYS = 7;
-export const EXPIRY_WARNING_DAYS = 60;
+/** 租約將到期的窗口取自 my-todo 的規則表（lease-expiring，60 日）。 */
+export const EXPIRY_WARNING_DAYS = getRule('lease-expiring').soonWindowDays ?? 60;
+/**
+ * 規格 4.1 要 L-06d 的押金結算單進「期限將到」：結算期限在退租點交後 30 日，距今 13 日。
+ * 規則表的預設是押金結算 7 日、窗口 7 日，組織得覆寫；示範資料的組織把窗口設成 14 日。
+ */
+export const SOON_WINDOW_OVERRIDES = { 'deposit-settlement-internal': 14 } as const;
 export const SETTLEMENT_DEADLINE_DAYS = 30;
 export const REPAIR_OVERDUE_DAYS = 14;
 export const PARTIES_STUCK_DAYS = 7;
@@ -110,12 +117,18 @@ export function hasSuccessorLease(c: Billable): boolean {
   );
 }
 
-export function isReceivableOverdue(r: ReceivableRec, today: SpecDate): boolean {
-  return r.status === 'unpaid' && daysBetween(r.dueOn, today) > r.graceDays;
+/** 租金逾期（rent-grace）：付款日加寬限天數的隔天起算。寬限天數由組織設定。 */
+export function rentOverdueOn(r: ReceivableRec): SpecDate {
+  return addDays(r.dueOn, r.graceDays);
 }
 
+export function isReceivableOverdue(r: ReceivableRec, today: SpecDate): boolean {
+  return r.status === 'unpaid' && remainingDays(today, rentOverdueOn(r)) < 0;
+}
+
+/** 代收交付逾期（collected-funds-handover）：約定的交付日已過，還沒交付。 */
 export function isDeliveryOverdue(r: ReceivableRec, today: SpecDate): boolean {
-  return r.deliveryDueOn !== undefined && r.deliveredOn === undefined && daysBetween(r.deliveryDueOn, today) > 0;
+  return r.deliveryDueOn !== undefined && r.deliveredOn === undefined && remainingDays(today, r.deliveryDueOn) < 0;
 }
 
 /** 租賃單位的空置天數。有生效中的租約時為 null；沒有任何可推算的起日也是 null。 */
@@ -182,73 +195,88 @@ export function propertyHealth(property: PropertyCode, today: SpecDate = SPEC_BA
 }
 
 // ---------- 我的待辦（4.1） ----------
+// 排序與分組呼叫 my-todo 的 sortMyTodo（已逾期、期限將到、輪到我、等別人）。這裡只把資料換成它的輸入。
 
-export type TodoBucket = 'overdue' | 'due_soon' | 'my_turn' | 'waiting_others';
 export type TodoRef =
   | { kind: 'case'; code: CaseCode }
   | { kind: 'request'; code: RequestCode }
   | { kind: 'inquiry'; code: InquiryCode }
   | { kind: 'repair'; code: RepairCode };
 export interface TodoItem {
-  bucket: TodoBucket;
+  bucket: TodoGroup;
   ref: TodoRef;
   reason: string;
 }
 
-export const TODO_BUCKET_ORDER: readonly TodoBucket[] = ['overdue', 'due_soon', 'my_turn', 'waiting_others'];
+/** 沒有對應期限規則的待辦（收件、簽署）用這一條；畫面不顯示它的名稱。 */
+const GENERIC_RULE = 'signing-pending';
+
+const ACTION_RULE: Partial<Record<ActionKey, MyTodoInput['ruleKey']>> = {
+  send_for_signing: 'review-period',
+  finish_settlement: 'deposit-settlement-internal',
+  record_move_out: 'handover-settlement',
+};
 
 export function todoFor(email: AccountEmail, today: SpecDate = SPEC_BASE_DATE): TodoItem[] {
   const me = ACCOUNT_LIST.find((a) => a.email === email);
   if (!me) return [];
   const myOrgs = me.memberships.filter((m) => m.role !== 'readonly').map((m) => m.org);
-  const items: TodoItem[] = [];
-  const add = (bucket: TodoBucket, ref: TodoRef, reason: string) => items.push({ bucket, ref, reason });
+  const inputs: MyTodoInput[] = [];
+  const meta = new Map<string, { ref: TodoRef; reason: string }>();
+  const add = (ref: TodoRef, reason: string, ruleKey: MyTodoInput['ruleKey'], waitingOnOthers: boolean, dueDate: string | null = null) => {
+    const id = `${ref.kind}:${ref.code}:${reason}:${inputs.length}`;
+    inputs.push({ id, ruleKey, dueDate, waitingOnOthers });
+    meta.set(id, { ref, reason });
+  };
   const caseOf = (code: CaseCode) => CASE_LIST.find((c) => c.code === code);
 
   for (const r of RECEIVABLES) {
     const c = caseOf(r.case);
     if (!c || c.assignee !== email) continue;
-    if (isReceivableOverdue(r, today)) add('overdue', { kind: 'case', code: c.code }, 'receivable_overdue');
-    if (isDeliveryOverdue(r, today)) add('overdue', { kind: 'case', code: c.code }, 'collection_delivery_overdue');
+    if (r.status === 'unpaid') add({ kind: 'case', code: c.code }, 'receivable_overdue', 'rent-grace', false, rentOverdueOn(r));
+    if (r.deliveryDueOn !== undefined && r.deliveredOn === undefined) add({ kind: 'case', code: c.code }, 'collection_delivery_overdue', 'collected-funds-handover', false, r.deliveryDueOn);
   }
 
   for (const c of CASE_LIST) {
-    const a = 'awaiting' in c ? c.awaiting : undefined;
+    const a = c.awaiting;
     if (a) {
+      const ref: TodoRef = { kind: 'case', code: c.code };
       if (a.kind === 'host' && c.assignee === email) {
-        const days = a.dueOn === undefined ? null : daysBetween(today, a.dueOn);
-        if (days !== null && days < 0) add('overdue', { kind: 'case', code: c.code }, a.action);
-        else if (days !== null && days <= DUE_SOON_DAYS) add('due_soon', { kind: 'case', code: c.code }, a.action);
-        else add('my_turn', { kind: 'case', code: c.code }, a.action);
+        add(ref, a.action, ACTION_RULE[a.action] ?? GENERIC_RULE, false, a.dueOn ?? null);
       } else if (a.kind === 'org') {
-        if (myOrgs.includes(a.org)) add('my_turn', { kind: 'case', code: c.code }, a.action);
-        if (c.assignee === email) add('waiting_others', { kind: 'case', code: c.code }, a.action);
+        if (myOrgs.includes(a.org)) add(ref, a.action, GENERIC_RULE, false);
+        if (c.assignee === email) add(ref, a.action, GENERIC_RULE, true);
       } else if (a.kind === 'party' && c.assignee === email) {
-        add('waiting_others', { kind: 'case', code: c.code }, a.action);
+        add(ref, a.action, GENERIC_RULE, true);
       }
     }
-    if (c.state === 'active' && isLeaseLike(c) && c.termEnd !== undefined && c.assignee === email) {
-      const left = daysBetween(today, c.termEnd);
-      const successor = hasSuccessorLease(c);
-      if (left >= 0 && left <= EXPIRY_WARNING_DAYS && !successor) add('due_soon', { kind: 'case', code: c.code }, 'lease_expiring');
+    if (c.state === 'active' && isLeaseLike(c) && c.termEnd !== undefined && c.assignee === email && !hasSuccessorLease(c)) {
+      add({ kind: 'case', code: c.code }, 'lease_expiring', 'lease-expiring', false, c.termEnd);
+    }
+    if (c.kind === 'sublease' && c.lessorNotice && c.assignee === email) {
+      const notice = deriveSubleaseNotice(
+        { effectiveOn: c.lessorNotice.effectiveOn, notifiedOn: c.lessorNotice.notifiedOn ?? null, lessorAcceptsElectronic: c.lessorNotice.lessorAcceptsElectronic ?? null },
+        new Date(`${today}T04:00:00Z`),
+      );
+      if (notice && notice.state !== 'done') add({ kind: 'case', code: c.code }, 'sublease_notice', 'sublease-notify-lessor', false, notice.dueOn);
     }
   }
 
   for (const r of REPAIRS) {
     const c = caseOf(r.case);
     if (r.status === 'processing') {
-      if (c?.assignee === email) add('my_turn', { kind: 'repair', code: r.code }, daysBetween(r.reportedOn, today) > REPAIR_OVERDUE_DAYS ? 'repair_over_14' : 'repair_in_progress');
+      if (c?.assignee === email) add({ kind: 'repair', code: r.code }, daysBetween(r.reportedOn, today) > REPAIR_OVERDUE_DAYS ? 'repair_over_14' : 'repair_in_progress', GENERIC_RULE, false);
     } else if (r.status === 'reported' && myOrgs.includes(r.handler)) {
-      add('my_turn', { kind: 'repair', code: r.code }, 'repair_inbox');
+      add({ kind: 'repair', code: r.code }, 'repair_inbox', GENERIC_RULE, false);
     }
   }
 
   for (const rq of REQUESTS) {
     if (rq.status === 'pending_operator') {
-      if (myOrgs.includes(rq.to)) add('my_turn', { kind: 'request', code: rq.code }, 'request_inbox');
-      if (myOrgs.includes(rq.submittedBy)) add('waiting_others', { kind: 'request', code: rq.code }, 'request_pending');
+      if (myOrgs.includes(rq.to)) add({ kind: 'request', code: rq.code }, 'request_inbox', GENERIC_RULE, false);
+      if (myOrgs.includes(rq.submittedBy)) add({ kind: 'request', code: rq.code }, 'request_pending', GENERIC_RULE, true);
     } else if (rq.status === 'awaiting_owner_confirm' && 'assignee' in rq && rq.assignee === email) {
-      add('waiting_others', { kind: 'request', code: rq.code }, 'owner_confirm');
+      add({ kind: 'request', code: rq.code }, 'owner_confirm', GENERIC_RULE, true);
     }
   }
 
@@ -257,8 +285,10 @@ export function todoFor(email: AccountEmail, today: SpecDate = SPEC_BASE_DATE): 
     const listing = LISTINGS.find((l) => l.code === i.listing);
     if (!listing) continue;
     const mine = 'designatedBroker' in listing ? listing.designatedBroker === email : myOrgs.includes(listing.lister);
-    if (mine) add('my_turn', { kind: 'inquiry', code: i.code }, 'new_inquiry');
+    if (mine) add({ kind: 'inquiry', code: i.code }, 'new_inquiry', GENERIC_RULE, false);
   }
 
-  return items.sort((x, y) => TODO_BUCKET_ORDER.indexOf(x.bucket) - TODO_BUCKET_ORDER.indexOf(y.bucket));
+  return sortMyTodo(inputs, { today, soonWindowOverrides: SOON_WINDOW_OVERRIDES }).flatMap((g) =>
+    g.items.map((item) => ({ bucket: g.group, ...meta.get(item.id)! })),
+  );
 }
