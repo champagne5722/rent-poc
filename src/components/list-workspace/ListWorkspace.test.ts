@@ -1,0 +1,79 @@
+// @vitest-environment node
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { ListConfig } from '@/lib/list-workspace/types';
+import { readRepoFile } from '@/lib/ui-structure/source-scan';
+import ListWorkspace from './ListWorkspace';
+
+// 共用列表工作區的元件測試（#871，從 #849 移過來）。專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查。
+// 分組、篩選、排序的計算在 src/lib/list-workspace/view.test.ts；點一列開摘要在 e2e/flows/usability.e2e.ts。
+
+interface Fruit { id: string; name: string; state: 'open' | 'done' }
+const ROWS: Fruit[] = [
+  { id: '1', name: '蘋果', state: 'done' },
+  { id: '2', name: '香蕉', state: 'open' },
+  { id: '3', name: '芒果', state: 'open' },
+];
+const BASE: ListConfig<Fruit> = {
+  key: 'fruit',
+  title: '水果',
+  rowId: (r) => r.id,
+  rowName: (r) => r.name,
+  groupings: [{ id: 'state', label: '狀態', keyOf: (r) => r.state, groups: [{ key: 'open', label: '進行中' }, { key: 'done', label: '已結束' }] }],
+  filters: [{ kind: 'text', id: 'name', label: '名稱', textOf: (r) => r.name }],
+  columns: [{ id: 'id', label: '編號', defaultOn: true, render: (r) => `編號 ${r.id}` }],
+  orders: [{ id: 'name', label: '名稱', compare: (a, b) => a.name.localeCompare(b.name) }],
+  presets: [{ id: 'all', label: '全部', state: {} }],
+  primary: (r) => r.name,
+  open: { href: (r) => `/fruit/${r.id}` },
+  empty: { reason: '還沒有水果。', action: { label: '前往市場', href: '/market' } },
+};
+const render = (config: Partial<ListConfig<Fruit>> = {}, rows = ROWS) =>
+  renderToStaticMarkup(createElement(ListWorkspace<Fruit>, { config: { ...BASE, ...config }, rows }));
+
+describe('ListWorkspace', () => {
+  it('分組照設定的順序，標題帶筆數', () => {
+    const text = render().replace(/<[^>]+>/g, '|');
+    expect(text.indexOf('進行中')).toBeGreaterThan(-1);
+    expect(text.indexOf('進行中')).toBeLessThan(text.indexOf('已結束'));
+    expect(text).toMatch(/進行中\|+2\|/);
+    expect(text).toMatch(/已結束\|+1\|/);
+  });
+
+  it('沒有設摘要時，一列是連到詳情的連結', () => {
+    const html = render();
+    expect(html).toMatch(/<a[^>]*href="\/fruit\/2"/);
+  });
+
+  it('設了摘要時，一列是按鈕，不換頁', () => {
+    const html = render({ open: { peek: (r) => r.name } });
+    expect(html).toMatch(/data-list-row[^>]*><button type="button"/);
+    expect(html).not.toContain('/fruit/');
+  });
+
+  it('填滿工作區卡片：沒有自己的外框與最小高度，頁首在捲動區外，只有一個捲動區', () => {
+    const html = render();
+    expect(html).toMatch(/class="[^"]*\bframe-fill\b/);
+    expect(html).not.toMatch(/rounded-xl border|min-h-\[480px\]/);
+    expect(html.match(/data-scroll-region/g)).toHaveLength(1);
+    expect(html.indexOf('<h1')).toBeLessThan(html.indexOf('data-scroll-region'));
+  });
+
+  it('使用者不能改分組與排序的列表，沒有工具列', () => {
+    expect(render()).toContain('顯示');
+    const fixed = render({ fixedView: true, filters: [] });
+    expect(fixed).not.toContain('顯示');
+    expect(fixed).toContain('進行中');
+  });
+
+  it('沒有資料時寫原因與去處', () => {
+    const html = render({}, []);
+    expect(html).toContain('還沒有水果。');
+    expect(html).toMatch(/<a[^>]*href="\/market"[^>]*>前往市場/);
+  });
+
+  it('不用 antd', () => {
+    expect(readRepoFile('src/components/list-workspace/ListWorkspace.tsx')).not.toMatch(/from '(antd|@ant-design)/);
+  });
+});

@@ -49,7 +49,7 @@
 | 9 | 審核台（`/desk`） | 舊版，`DeskQueue` | 待核對、已結案 | 只有平台營運者；等待時間超過門檻標警示 |
 | 10 | 收款帳戶（`/payment-accounts`） | 舊版，`PaymentAccountList` | 使用中、全部（含已停用） | 設定性質的清單 |
 | 11 | 成員（`/settings/members`） | 舊版，`MembersPanel` | 無（成員與邀請兩段） | 設定性質 |
-| 12 | 工作台（`/`） | 舊版，`Workbench` | 「等我處理」的合約清單與快捷連結 | 對應「我的待辦」，不在本規格範圍（見 Out of Scope） |
+| 12 | 工作台（`/`） | 舊版，`Workbench` | 「等我處理」的合約清單與快捷連結 | 新版是「我的待辦」，先掛在 `/?ui=next`（#871）；分組規則見 Out of Scope |
 | 13 | 動產 | 沒有列表頁，只有 `/api/movables` | — | 狀態只有使用中、不再使用；類別與種類由字典決定。新列表直接用共用元件 |
 | 14 | 資產清冊（跨分類） | 沒有 | — | 詞彙表已定義，頁面還沒有。命名待資產模型定案 |
 
@@ -79,7 +79,8 @@ interface ListConfig<Row> {
   orders: Order<Row>[];              // 可排序的欄位，第一個是預設
   layouts: ('list' | 'board')[];     // 只有狀態骨幹明確的列表才含 'board'
   presets: Preset[];                 // 系統提供的檢視分頁，第一個是預設
-  open: { peek?: (row: Row) => ReactNode; href: (row: Row) => string };
+  open: { peek?: (row: Row) => ReactNode; href?: (row: Row) => string };  // 至少一個；沒有 href 時摘要沒有「開啟完整頁」
+  fixedView?: boolean;               // 分組與排序由產品定義的列表，沒有顯示面板
   rowActions?: (row: Row) => RowAction[];  // 列上操作，最多一個直接顯示，其餘收進選單
   create?: { label: string; href: string; allowed: boolean };
   empty: { reason: string; action?: { label: string; href: string } };
@@ -246,7 +247,7 @@ interface SavedView {
 
 ## Out of Scope
 
-- 工作台與「我的待辦」：它是依逾期、期限、輪到我排序的清單，和本規格的「檢視」是不同的機制（`backoffice-framework.md` 管理框架對照第 2 列）。另開票。
+- 「我的待辦」的分組與排序規則：它依逾期、期限、輪到我排序，是產品定義，使用者不能改。畫面用同一個 `ListWorkspace`，設 `fixedView`，沒有顯示面板（#871）。規則在 `src/lib/my-todo/`。
 - 收件（Triage）的接受、重複、延後、拒絕四個動作：另開票，列表只提供入口。
 - 資產的資料模型、動產與不動產的命名、資產總覽的數字：由資產模型工作線決定。
 - 詳情頁與建立頁的版面：屬 #832、#833 與詳情頁的票。

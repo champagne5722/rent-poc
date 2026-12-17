@@ -48,19 +48,22 @@ div.messageHost {
   min-width: 0;
 }
 
-/* 工作區加屬性欄（WorkspaceFrame）自己有一列頁首（麵包屑、換一筆）。卡片頂端只留那一列（#877）：
+/* 工作區加屬性欄（WorkspaceFrame）與填滿卡片的列表（ListWorkspace）自己有一列頁首。卡片頂端只留那一列（#877、#871）：
    外框的頂部列疊在它的左端，只剩側欄開關，它的頁首讓出開關的寬度。 */
-.bar:has(+ .content :global(.workspace-frame)) {
+.bar:has(+ .content :global(.workspace-frame)),
+.bar:has(+ .content :global(.frame-fill)) {
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
   z-index: 1;
 }
 
-.bar:has(+ .content :global(.workspace-frame)) .barTrail {
+.bar:has(+ .content :global(.workspace-frame)) .barTrail,
+.bar:has(+ .content :global(.frame-fill)) .barTrail {
   display: none;
 }
 
-.content :global(.workspace-frame) > header {
+.content :global(.workspace-frame) > header,
+.content :global(.frame-fill) > header {
   padding-inline-start: calc(var(--space-xxl) + var(--space-xxs));
 }
