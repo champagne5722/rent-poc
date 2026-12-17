@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { FilterBar } from '@/components/front/SearchFields';
+import { MobileFilter } from '@/components/front/MobileFilter';
 import { ListingCard } from '@/components/front/ListingCard';
 import { SearchResults } from '@/components/front/map/SearchResults';
 import { toMapListings } from '@/components/front/map/map-listing';
@@ -21,10 +22,11 @@ export default async function RentSearchPage({ searchParams }: { searchParams: P
 
   if (toMapListings(listings).length > 0) {
     return (
-      // 桌機的列表與地圖剛好佔滿標頭（64px 加 1px 邊線）以下的畫面
-      <div data-wide className="lg:flex lg:h-[calc(100dvh-65px)] lg:flex-col">
-        <div className="px-5 pt-8 lg:border-b lg:border-border lg:px-10 lg:py-4">
-          <div className="lg:max-w-4xl">
+      // 列表與地圖剛好佔滿畫面。桌機扣掉標頭（64px 加 1px 邊線），手機不顯示標頭
+      <div data-wide className="flex h-dvh flex-col lg:h-[calc(100dvh-65px)]">
+        <MobileFilter values={conditions} hasFilter={count > 0} overMap />
+        <div className="border-b border-border px-10 py-4 max-lg:hidden">
+          <div className="max-w-4xl">
             <FilterBar values={conditions} hasFilter={count > 0} />
           </div>
         </div>
@@ -35,7 +37,10 @@ export default async function RentSearchPage({ searchParams }: { searchParams: P
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-8 lg:px-10 lg:py-10">
-      <FilterBar values={conditions} hasFilter={count > 0} />
+      <MobileFilter values={conditions} hasFilter={count > 0} overMap={false} open={listings.length === 0} />
+      <div className="max-lg:hidden">
+        <FilterBar values={conditions} hasFilter={count > 0} />
+      </div>
       <h1 className="mt-8 font-heading text-2xl text-foreground sm:text-3xl">{heading}</h1>
       {listings.length > 0 ? (
         <>
