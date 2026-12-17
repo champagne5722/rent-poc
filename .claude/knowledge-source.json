@@ -1,0 +1,4 @@
+{
+  "paths": ["GLOSSARY.md", "docs/adr/"],
+  "main_ref": "refs/remotes/origin/dev"
+}

@@ -1,0 +1,5 @@
+{
+  "project_checks": [
+    {"name": "proof-register", "path": "scripts/hooks/skill-flow/proof-checks.mjs"}
+  ]
+}

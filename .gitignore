@@ -68,3 +68,7 @@ next-env.d.ts
 /e2e-results/
 /playwright-report/
 vitest-report.json
+
+# 共用正本的固定檢查（#811）：本機草稿與個人筆記不進版控
+.scratch/
+CLAUDE.local.md
