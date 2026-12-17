@@ -31,6 +31,7 @@ import {
   type NoticeClause,
   type NoticePoint,
 } from './lease-family-clauses';
+import { SUBLEASE_CONSENT_TEMPLATE } from './clause-library';
 import { partyLabels } from './labels';
 import type { MasterLeaseContractFields, TemplateBinding } from './types';
 
@@ -122,6 +123,10 @@ function specs(f: MasterLeaseContractFields): ClauseSpec[] {
   const payer = (p: 'party_a' | 'party_b') => (p === 'party_a' ? LESSOR : OPERATOR);
   const scopeText = t.scope === 'whole' ? '全部' : `一部：${blank(t.scopeNote)}`;
   const notarized = t.notarization === 'agreed';
+  // 範本 v4 起，同意轉租由獨立簽署的附件二提供（ADR-0112 決議 5）。v3 以下維持原文
+  const consentParagraph = usesConditionAnnex(f)
+    ? `前項第二款之同意轉租範圍、租賃期間及終止租約事由，如附件二「${SUBLEASE_CONSENT_TEMPLATE.name}」，由${LESSOR}另行簽署。前項第四款之${LESSOR}負擔修繕費用之項目及範圍：${blank(t.repairScopeNote)}。`
+    : `前項第二款、第四款之同意轉租及負擔修繕費用之項目、範圍如下。同意轉租範圍：租賃住宅${scopeText}。同意轉租期間：同本契約之租賃期間，${dateRange(f)}。得終止本契約之事由：依第十六條之約定。${LESSOR}負擔修繕費用之項目及範圍：${blank(t.repairScopeNote)}。${LESSOR}簽署本契約，即為提供前項第二款之同意書。`;
 
   return [
     // 1
@@ -221,7 +226,7 @@ function specs(f: MasterLeaseContractFields): ClauseSpec[] {
           `應以合於所約定居住使用之租賃住宅，交付${OPERATOR}，並於租賃期間保持其合於居住使用之狀態。`,
           `簽訂本契約，應先向${OPERATOR}說明租賃住宅由${LESSOR}負擔修繕費用之項目及範圍，並提供有修繕必要時之聯絡方式。`,
         ]),
-        `前項第二款、第四款之同意轉租及負擔修繕費用之項目、範圍如下。同意轉租範圍：租賃住宅${scopeText}。同意轉租期間：同本契約之租賃期間，${dateRange(f)}。得終止本契約之事由：依第十六條之約定。${LESSOR}負擔修繕費用之項目及範圍：${blank(t.repairScopeNote)}。${LESSOR}簽署本契約，即為提供前項第二款之同意書。`,
+        consentParagraph,
       ),
     },
     // 11

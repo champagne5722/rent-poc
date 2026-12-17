@@ -278,7 +278,7 @@ export function practitionerBlockLines(seat: SeatView, practitioner: PrintedPrac
 /**
  * 畫簽署欄（「立契約書人」以下）：另起一頁，依印列順序每個席位三行（兩行資料、一行簽章）。
  * 排版順序被 pdf-layout.ts 的 signatureBlockLayout() 重走一遍以推出預設落點，改這裡要一起改。
- * 各種合約共用，差別只在當事人兩行的內容（`linesOf` 回傳）。附件的簽章欄另傳標題與結尾文字（`texts`）。
+ * 各種合約共用，差別只在當事人兩行的內容（`linesOf` 回傳）。附件的簽署欄另傳標題與結尾文字（`texts`）。
  */
 export function drawSignatureBlock(
   w: Writer,

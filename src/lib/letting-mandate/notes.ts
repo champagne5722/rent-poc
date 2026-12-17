@@ -53,7 +53,7 @@ export function lettingMandateNotes(): LettingMandateNote[] {
   return NOTES.map(([no, lines]) => ({ no, text: lines.join('\n') }));
 }
 
-/** 條文沒有差異。簽約注意事項與官方原文不同的地方都在這裡，測試逐字比對。 */
+/** 18 條條文的文字沒有差異。簽約注意事項與官方原文不同的地方都在這裡，測試逐字比對。 */
 export const LETTING_MANDATE_DEVIATIONS: readonly OfficialDeviation[] = [
   {
     where: '簽約注意事項第三點',
@@ -78,5 +78,39 @@ export const LETTING_MANDATE_DEVIATIONS: readonly OfficialDeviation[] = [
     official: '台（八九）中地字',
     ours: '台（八九）內中地字',
     reason: '文號以內政部主管法規共用系統為準。官方檔案在這裡疊印了兩個日期與文號，取最新修正的 89 年 7 月 19 日。',
+  },
+];
+
+/** 版面與立契約書人欄位和範本不同的地方。這些不是條文的文字，逐字比對不涵蓋，所以另外登記。 */
+export const LETTING_MANDATE_LAYOUT_DEVIATIONS: readonly OfficialDeviation[] = [
+  {
+    where: '第一條第一款',
+    official: '房屋標示的表格，地址分成縣市到樓九欄',
+    ours: '一欄一行，地址併成一行，欄名全部保留',
+    reason: '平台存一個完整地址。',
+  },
+  {
+    where: '第六條第二款',
+    official: '頁面上第二個選項的字被裁切，看起來像「二部」',
+    ours: '一部',
+    reason: 'PDF 的文字層是「一部」。',
+  },
+  {
+    where: '立契約書人',
+    official: '營利事業登記證字號',
+    ours: '統一編號',
+    reason: '營利事業登記證自 98 年 4 月 13 日起不再作為證明文件。',
+  },
+  {
+    where: '立契約書人',
+    official: '三方的國民身分證統一編號',
+    ours: '不印',
+    reason: '平台不蒐集身分證統一編號，和其他合約的做法相同。',
+  },
+  {
+    where: '立契約書人',
+    official: '順序是受託人、經紀人、委託人，資料和簽章在同一區',
+    ours: '資料印在條文之後，簽署欄另起一頁，順序是委託人、受託人、經紀人',
+    reason: '和其他合約的簽署欄相同，簽名框的預設落點才對得上。',
   },
 ];

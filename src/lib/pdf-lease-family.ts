@@ -97,7 +97,7 @@ async function generate(
     statusAnnexPage = w.doc.getPageCount() - 1;
   }
 
-  // 包租合約範本 v4 起的附件一，附自己的簽章欄（ADR-0112 決議 5）
+  // 包租合約範本 v4 起的附件一，附自己的簽署欄（ADR-0112 決議 5）
   if (type === 'master_lease' && usesConditionAnnex(fields)) {
     drawConditionAnnex(w, fields, seats, practitioners);
     statusAnnexPage = w.doc.getPageCount() - 1;

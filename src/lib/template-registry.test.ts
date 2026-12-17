@@ -56,7 +56,7 @@ describe('合約綁定的範本版本', () => {
     expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 2 })).toBe(DEFAULT_TEMPLATE_V2);
   });
 
-  it('包租與轉租合約的範本是 v3，v2 保留舊名（#586）', () => {
+  it('包租合約的範本是 v4，轉租合約是 v3，v2 以下保留舊名（#586、#862）', () => {
     expect(currentTemplate('master_lease')).toMatchObject({ name: '住宅包租契約書', version: 4 });
     expect(currentTemplate('sublease')).toMatchObject({ name: '住宅轉租契約書', version: 3 });
     expect(templatesFor('master_lease').map((t) => [t.version, t.name])).toEqual([[1, '住宅包租契約'], [2, '住宅包租契約'], [3, '住宅包租契約書'], [4, '住宅包租契約書']]);

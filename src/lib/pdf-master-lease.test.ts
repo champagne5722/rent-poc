@@ -91,7 +91,13 @@ describe('範本 v4：附件一放進同一份文件', () => {
     }
   });
 
-  it('附件一的簽章欄是出租人、包租業、租賃住宅管理人員，落點和簽署欄的版面常數相同', async () => {
+  it('第十條把同意轉租指到附件二，不再寫簽署本契約就是同意書（ADR-0112 決議 5）', async () => {
+    const all = (await read(MASTER_FIELDS_V4)).texts.join('');
+    expect(all).toContain(squash('如附件二「出租人同意轉租範圍、租賃期間及終止租約事由確認書」'));
+    expect(all).not.toContain('即為提供前項第二款之同意書');
+  });
+
+  it('附件一的簽署欄是出租人、包租業、租賃住宅管理人員，落點和簽署欄的版面常數相同', async () => {
     const { items, texts, pages } = await read(MASTER_FIELDS_V4, MANAGER);
     const page = pages.statusAnnexPage!;
     expect(page).toBe(pages.pageCount - 1);

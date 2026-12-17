@@ -9,12 +9,12 @@ import { createPdfWriter, drawSignatureBlock } from '../pdf';
 import { BODY_SIZE, SIGN_STAMP_BLANK, type PdfPageMap } from '../pdf-layout';
 import type { SeatView } from '../signature-routing';
 import { unreviewedNotice } from '../template-registry';
-import { buildLettingMandateClauses, lettingMandateNotes, lettingMandatePreamble, lettingMandateReviewText } from './index';
+import { LETTING_MANDATE_DEVIATIONS, buildLettingMandateClauses, lettingMandateNotes, lettingMandatePreamble, lettingMandateReviewText } from './index';
 import type { LettingMandateFields, LettingPartyContact } from './types';
 
 const BROKER_LABEL = '經紀人';
 
-/** 封面契約審閱權的一個簽章欄。 */
+/** 封面契約審閱權的一個簽署欄。 */
 export interface CoverStamp {
   role: 'party_a' | 'party_b';
   /** 「受託人簽章：」「委託人簽章：」的 baseline y（PDF 座標，原點左下）。 */
@@ -34,7 +34,7 @@ const SEATS: readonly SeatView[] = [seat('party_a', TERMS.mandator), seat('party
 
 const contactLines = (c: LettingPartyContact) => [`電話：${blank(c.phone)}`, `通訊住址：${blank(c.mailingAddress)}`, `地址：${blank(c.registeredAddress)}`];
 
-/** 範本「立契約書人」的三方基本資料。國民身分證統一編號不印，平台不蒐集。 */
+/** 範本「立契約書人」的三方基本資料。和範本不同的地方見 LETTING_MANDATE_LAYOUT_DEVIATIONS。 */
 function partyData(f: LettingMandateFields): readonly (readonly [title: string, lines: readonly string[]])[] {
   return [
     [TERMS.mandatary, [`姓名：${blank(f.mandataryName)}`, ...contactLines(f.mandatary), `統一編號：${blank(f.mandatary.taxId)}`, `負責人：${blank(f.mandatary.representative)}`]],
@@ -86,6 +86,9 @@ export async function generateLettingMandatePdf(
   w.addPage();
   w.text('簽約注意事項', 13, { gapAfter: 6 });
   for (const note of lettingMandateNotes()) w.text(`${note.no}、${note.text}`, BODY_SIZE, { gapAfter: 6, strict: true });
+
+  const changed = LETTING_MANDATE_DEVIATIONS.map((d) => d.where.replace('簽約注意事項', '')).join('、');
+  w.text(`${changed}的文字與公告的範本不同，依現行法律或範本的內容更正。`, BODY_SIZE, { strict: true });
 
   const notice = unreviewedNotice(LETTING_MANDATE_TEMPLATE);
   if (notice) w.footer(notice);

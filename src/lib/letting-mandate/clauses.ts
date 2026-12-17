@@ -8,7 +8,7 @@ import { clauseNumeral } from '../contract-clauses';
 import type { NoticeClause } from '../lease-family-clauses';
 import { BLANK, box, fill, fillAmount, rocDate } from '../official-forms';
 import type { EquipmentItem } from '../types';
-import type { LettingMandateFields, LettingParking } from './types';
+import type { LettingMandateFields, LettingParking, LettingPeriod } from './types';
 
 export interface LettingMandateClause extends NoticeClause {
   /** 範本的條號。 */
@@ -40,7 +40,7 @@ function parkingText(p: LettingParking | null): string {
 }
 
 /** 「□＿年□＿月」這類二選一的數量。 */
-function periodText(period: { unit: 'year' | 'month'; count: number } | null, monthLabel: string): string {
+function periodText(period: LettingPeriod | null, monthLabel: string): string {
   const part = (unit: 'year' | 'month', label: string) => `${box(period?.unit === unit)}${fill(period?.unit === unit ? period.count : null)}${label}`;
   return `${part('year', '年')}${part('month', monthLabel)}`;
 }

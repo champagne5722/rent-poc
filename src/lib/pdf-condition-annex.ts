@@ -1,6 +1,6 @@
 // 附件一「租賃標的現況確認書」的畫法（#862、ADR-0112 決議 5）。
-// 另起一頁畫 12 項的表格，最後一頁是簽章欄：出租人、包租業、租賃住宅管理人員（條例第 32 條第 1 項第 3 款）。
-// 簽章欄用契約簽署欄同一個版面，所以簽名框的落點由 pdf-layout.ts 的 signatureBlockLayout 推得。
+// 另起一頁畫 12 項的表格，最後一頁是簽署欄：出租人、包租業、租賃住宅管理人員（條例第 32 條第 1 項第 3 款）。
+// 簽署欄用契約簽署欄同一個版面，所以簽名框的落點由 pdf-layout.ts 的 signatureBlockLayout 推得。
 
 import { blank } from './contract-clauses';
 import { contractEquipmentAnnex } from './equipment';
@@ -28,7 +28,7 @@ import type { MasterLeaseContractFields } from './types';
 const LABELS = partyLabels('master_lease');
 const MANAGER_TITLE = practitionerTitle('rental_housing_manager');
 
-/** 分流條件有問題而沒有管理人員席位時用的席位，簽章欄仍然印三列。 */
+/** 分流條件有問題而沒有管理人員席位時用的席位，簽署欄仍然印三列。 */
 const UNASSIGNED_MANAGER_SEAT: SeatView = {
   ruleId: '',
   role: 'practitioner',
@@ -64,6 +64,6 @@ export function drawConditionAnnex(
       const person = practitioners[seat.ruleId];
       return [`${MANAGER_TITLE}：${blank(person?.name)}`, `執業主體：${blank(person?.entityName)}`];
     },
-    { heading: `${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}　簽章欄`, closing: '簽章日期：以電子簽署完成日為準' },
+    { heading: `${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}　簽署欄`, closing: '簽章日期：以電子簽署完成日為準' },
   );
 }

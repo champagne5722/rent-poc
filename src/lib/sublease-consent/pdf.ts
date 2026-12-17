@@ -1,8 +1,9 @@
-// 附件二的 PDF（#862）。第一頁是同意的本文與出租人的簽章欄，第二頁起是明細表與附註，順序照官方範本。
-// 簽章欄固定在第一頁的頁底，戶數與事由多長都不影響簽名框的落點。只有伺服器端引用。
+// 附件二的 PDF（#862）。第一頁是同意的本文與出租人的簽署欄，第二頁起是明細表與附註，順序照官方範本。
+// 簽署欄固定在第一頁的頁底，戶數與事由多長都不影響簽名框的落點。只有伺服器端引用。
 
 import { SUBLEASE_CONSENT_TEMPLATE } from '../clause-library';
 import { blank } from '../contract-clauses';
+import { TERMS } from '../labels';
 import { createPdfWriter } from '../pdf';
 import { ANNEX_TITLE_SIZE, BODY_SIZE, SIGN_ROW_GAP_AFTER, statusAnnexSignTop, statusAnnexStampBaseline } from '../pdf-layout';
 import { unreviewedNotice } from '../template-registry';
@@ -14,7 +15,7 @@ const CELL_SIZE = 10;
 
 export interface SubleaseConsentPages {
   pageCount: number;
-  /** 出租人簽章欄所在的頁（0-based）。 */
+  /** 出租人簽署欄所在的頁（0-based）。 */
   signaturePage: number;
   /** 「簽章：」的 baseline y（PDF 座標，原點左下）。 */
   stampBaseline: number;
@@ -32,7 +33,7 @@ export async function generateSubleaseConsentPdf(consent: SubleaseConsent): Prom
 
   const signaturePage = w.doc.getPageCount() - 1;
   w.y = statusAnnexSignTop();
-  w.text(`出租人：${blank(consent.lessorName)}`, BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
+  w.text(`${TERMS.lessor}：${blank(consent.lessorName)}`, BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
   w.text('中華民國　簽署日期以電子簽署完成日為準', BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
   w.text('簽章：', BODY_SIZE);
 

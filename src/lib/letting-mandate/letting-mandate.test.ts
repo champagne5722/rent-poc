@@ -156,7 +156,7 @@ describe('PDF', () => {
     expect((await read(LETTING)).items).toEqual(golden);
   });
 
-  it('封面印審閱日期與雙方簽章欄，落點在回報的位置', async () => {
+  it('封面印審閱日期與雙方簽署欄，落點在回報的位置', async () => {
     const { items, texts, pages } = await read(LETTING);
     expect(texts[0]).toContain('房屋委託租賃契約書');
     expect(texts[0]).toContain(squash('本契約於中華民國115年12月18日經委託人攜回審閱。（契約審閱期間至少為三日）'));
@@ -181,6 +181,8 @@ describe('PDF', () => {
     for (const label of ['負責人：', '統一編號：', '經紀人證書字號：', '通訊住址：', '地址：', '電話：']) expect(all).toContain(label);
     for (const n of OFFICIAL_NOTES) expect(all).toContain(`${n.no}、`);
     expect(all).not.toContain('營利事業登記證');
+    expect(all).not.toContain('國民身分證統一編號');
+    expect(all).toContain('第三點、第四點、第六點、第七點的文字與公告的範本不同');
   });
 
   it('每一頁都印「未經法務審閱」，正式金鑰下擋下送簽', async () => {

@@ -43,6 +43,12 @@ export interface LettingParking {
   number: string;
 }
 
+/** 幾年或幾個月。 */
+export interface LettingPeriod {
+  unit: 'year' | 'month';
+  count: number;
+}
+
 export interface LettingMandateFields extends TemplateBinding {
   mandatorName: string;
   mandatorEmail: string;
@@ -78,7 +84,7 @@ export interface LettingMandateFields extends TemplateBinding {
 
   /** 每個月租金（元）。 */
   rent: number | null;
-  collectEvery: { unit: 'year' | 'month'; count: number } | null;
+  collectEvery: LettingPeriod | null;
   paymentMethod: 'cash' | 'bill' | 'other' | null;
   paymentNote: string;
   /** 擔保金（元）。不收是 null。 */
@@ -87,7 +93,7 @@ export interface LettingMandateFields extends TemplateBinding {
   keyMoney: { amount: number | null; extraRent: boolean | null } | null;
   purpose: string;
   subletting: 'allowed' | 'not_allowed' | null;
-  leaseTerm: { unit: 'year' | 'month'; count: number } | null;
+  leaseTerm: LettingPeriod | null;
   /** 第四條第六款，自由填寫。 */
   otherTerms: string;
 

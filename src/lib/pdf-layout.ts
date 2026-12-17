@@ -134,7 +134,7 @@ export interface PdfPageMap {
   pageCount: number;
   /** 簽署欄（「立契約書人」）所在的頁。 */
   signaturePage: number;
-  /** 現況確認附件所在的頁。包租合約是附件一的簽章欄所在的頁，落點與 `signatureBlockLayout` 相同。沒有附件時為 null。 */
+  /** 現況確認附件所在的頁。包租合約是附件一的簽署欄所在的頁，落點與 `signatureBlockLayout` 相同。沒有附件時為 null。 */
   statusAnnexPage: number | null;
 }
 

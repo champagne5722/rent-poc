@@ -127,7 +127,7 @@ describe('PDF', () => {
     expect(await readPdfItems((await generateSubleaseConsentPdf(CONSENT_TWO_UNITS)).pdf)).toEqual(golden);
   });
 
-  it('只有出租人一個簽章欄，簽章落點在回報的位置', async () => {
+  it('只有出租人一個簽署欄，簽章落點在回報的位置', async () => {
     const { pdf, pages } = await generateSubleaseConsentPdf(CONSENT);
     const items = await readPdfItems(pdf);
     const stamps = items.flatMap((page, index) => page.filter((i) => squash(i.str).includes('簽章')).map((i) => ({ page: index, ...i })));
@@ -152,7 +152,7 @@ describe('PDF', () => {
     }
   });
 
-  it('事由很長、戶數很多時換頁，簽章欄的位置不變', async () => {
+  it('事由很長、戶數很多時換頁，簽署欄的位置不變', async () => {
     const long = { ...CONSENT, units: Array.from({ length: 20 }, () => CONSENT.units[0]), terminationReasons: '事由。'.repeat(1500) };
     const [a, b] = [await generateSubleaseConsentPdf(CONSENT), await generateSubleaseConsentPdf(long)];
     expect(b.pages.stampBaseline).toBe(a.pages.stampBaseline);
