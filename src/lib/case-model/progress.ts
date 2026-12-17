@@ -181,3 +181,9 @@ export function deriveSpineStep(def: BusinessDefinition, facts: CaseFacts): Spin
   if (facts.targetCount === 0) return 'create';
   return partiesConfirmed(def, facts) ? 'documents' : 'parties';
 }
+
+/** 到簽約的進度 n/m（ADR-0113 決議 6）：生效前必須完成的項目有幾項，已完成幾項。生效後才做的項目與不適用的項目不算。 */
+export function deriveSigningProgress(items: readonly DocumentItem[]): { done: number; total: number } {
+  const counted = items.filter((i) => i.required && i.step !== 'ongoing' && i.status !== 'not_applicable');
+  return { done: counted.filter((i) => i.status === 'done').length, total: counted.length };
+}

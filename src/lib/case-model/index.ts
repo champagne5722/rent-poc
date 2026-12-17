@@ -25,6 +25,8 @@ export type { ListingCaseFacts, ListingEligibility, ListingFacts } from './listi
 export type { OwnerCaseFacts, OwnerCaseRow, OwnerSection, OwnerSubleaseFacts, OwnerSubleaseRow, OwnerUnitView, RentalMode } from './owner-view';
 export { deriveSubleaseNotice, SUBLEASE_NOTICE_DAYS, type SubleaseNotice, type SubleaseNoticeFacts } from './sublease-notice';
 export { BUSINESS_DEFINITIONS, RESERVED_CASE_KINDS, type CaseKind } from './definitions';
+export { DOCUMENT_STATUS_LABELS, SPINE_STEP_LABELS } from './labels';
+export { deriveSigningProgress } from './progress';
 
 /** 用一份業務清單建立全部推導函式。正式程式用 `caseModel`，測試能傳入多一種業務的清單。 */
 export function createCaseModel(definitions: registry.BusinessDefinitions) {

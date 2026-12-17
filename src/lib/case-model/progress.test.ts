@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { caseModel, type CaseFacts, type DocumentFacts, type DocumentSubjectFacts } from './index';
+import { caseModel, deriveSigningProgress, type CaseFacts, type DocumentFacts, type DocumentItem, type DocumentSubjectFacts } from './index';
 
 // 文件項目的狀態、被擋住、生效與骨幹步驟（ADR-0112 決議 2 到 7，ADR-0094 決議 5）。
 
@@ -253,5 +253,27 @@ describe('前提是否已生效', () => {
     expect(at('active', null, 'management')).toBe(true);
     expect(at('active', null, 'master_lease')).toBe(false);
     expect(at('active', null, 'letting_mandate')).toBe(false);
+  });
+});
+
+describe('到簽約的進度 n/m（ADR-0113 決議 6）', () => {
+  const item = (over: Partial<DocumentItem>): DocumentItem => ({
+    requirementKey: 'k', documentType: 'contract', title: 't', step: 'documents', required: true, status: 'todo', reason: null, ...over,
+  });
+
+  it('只算生效前必須完成的項目：選填、生效後才做與不適用的項目不算', () => {
+    const items = [
+      item({ status: 'done' }),
+      item({ step: 'parties', status: 'done' }),
+      item({ status: 'signing' }),
+      item({ required: false, status: 'done' }),
+      item({ step: 'ongoing', status: 'todo' }),
+      item({ status: 'not_applicable' }),
+    ];
+    expect(deriveSigningProgress(items)).toEqual({ done: 2, total: 3 });
+  });
+
+  it('沒有項目時是 0/0', () => {
+    expect(deriveSigningProgress([])).toEqual({ done: 0, total: 0 });
   });
 });
