@@ -355,7 +355,7 @@ test('image 工作依賴 plan，並依 plan 的 image 輸出執行', async () =>
 test('check 工作的名稱與 needs 不變，也不檢查 image', async () => {
   const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
   const check = yml.slice(yml.indexOf('\n  check:\n'), yml.indexOf('\n  image:\n'));
-  assert.match(check, /\n    needs: \[plan, static, test, usability, reuse\]\n/);
+  assert.match(check, /\n    needs: \[plan, static, test, usability, slop, reuse\]\n/);
   assert.doesNotMatch(check, /needs\.image/);
 });
 
@@ -367,6 +367,17 @@ test('usability 工作（#792）跟 test 用同一個 plan 決定，check 依同
   assert.match(usability, /run-e2e\.sh flows e2e\/flows\/usability\.e2e\.ts/);
   const check = yml.slice(yml.indexOf('\n  check:\n'), yml.indexOf('\n  image:\n'));
   assert.match(check, /expect usability "\$PLAN_TEST" "\$USABILITY_RESULT"/);
+});
+
+test('slop 工作（#800）跟 test 用同一個 plan 決定，check 依同一個決定檢查它，只跑檢查腳本', async () => {
+  const yml = await readFile(new URL('../../.github/workflows/ci-deploy.yml', import.meta.url), 'utf8');
+  const slop = yml.slice(yml.indexOf('\n  slop:\n'), yml.indexOf('\n  # 彙整工作'));
+  assert.match(slop, /\n    needs: plan\n/);
+  assert.match(slop, /\n    if: \$\{\{ needs\.plan\.outputs\.test == 'true' \}\}\n/);
+  assert.match(slop, /run: node scripts\/ci\/check-impeccable-slop\.mjs\n/);
+  const check = yml.slice(yml.indexOf('\n  check:\n'), yml.indexOf('\n  image:\n'));
+  assert.match(check, /SLOP_RESULT: \$\{\{ needs\.slop\.result \}\}/);
+  assert.match(check, /expect slop "\$PLAN_TEST" "\$SLOP_RESULT"/);
 });
 
 test('workflow 檔用註解說明三個新增的略過條件', async () => {

@@ -77,4 +77,7 @@ wait_for "$NEXT_LOG" "Ready in" 180 || exit 1
 
 # 用 localhost：Next 預設只放行 localhost 的 dev 資源，127.0.0.1 會被擋
 BASE_URL="http://localhost:$PORT" npx playwright test --project="$PROJECT" "$@"
-exit $?
+STATUS=$?
+# 失敗時印出 dev server 的最後幾行，CI 才看得到伺服器是否當掉（例如記憶體不足）
+if [ "$STATUS" -ne 0 ]; then echo "---- next dev 最後 40 行 ----" >&2; tail -40 "$NEXT_LOG" >&2; fi
+exit $STATUS

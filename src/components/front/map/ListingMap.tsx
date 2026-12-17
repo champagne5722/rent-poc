@@ -5,7 +5,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import { createPortal } from 'react-dom';
 import type { BaseMap } from '@/lib/map/create-map';
 import { boundsOf, circleRing, groupPins, type PinGroup } from '@/lib/map/geo';
-import { FIRST_SYMBOL_LAYER, MAP_COLORS } from '@/lib/map/constants';
+import { FIRST_SYMBOL_LAYER, MAP_COLORS, MAP_CREDITS } from '@/lib/map/constants';
 import { formatPinRent } from '@/lib/front/format';
 import { Button } from '../ui/button';
 import { cn } from '../ui/cn';
@@ -25,6 +25,8 @@ interface Props {
   highlightedId: string | null;
   /** 小卡正在顯示哪一間 */
   selectedId: string | null;
+  /** 手機的版面：地圖小，邊緣留少一點；按了標籤後放大到那一間，看得見周邊地點 */
+  compact: boolean;
   /** 按了標籤。放到最大也分不開的一組會一次給多間 */
   onSelect(ids: string[]): void;
   /** 按了地圖的空白處 */
@@ -34,8 +36,10 @@ interface Props {
 
 const AREA = 'listing-area';
 const MAX_GROUP_ZOOM = 17;
-/** 上方是說明與縮放按鈕，下方是圖資來源，左右留半個標籤的寬度。 */
-const EDGE = { top: 80, bottom: 56, left: 64, right: 72 };
+/** 看得見周邊地點的縮放（樣本驗證過的值）。 */
+const CLOSE_ZOOM = 15;
+/** 上方是說明與縮放按鈕，下方是圖資來源，左右留半個標籤的寬度。手機的地圖小，留少一點。 */
+const edgeOf = (compact: boolean) => (compact ? { top: 32, bottom: 52, left: 52, right: 64 } : { top: 80, bottom: 56, left: 64, right: 72 });
 
 type Status = 'loading' | 'ready' | 'failed';
 
@@ -68,16 +72,17 @@ const areaData = (listings: readonly MapListing[]) => ({
   })),
 });
 
-export function ListingMap({ listings, highlightedId, selectedId, onSelect, onBackground, ref }: Props) {
+export function ListingMap({ listings, highlightedId, selectedId, compact, onSelect, onBackground, ref }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const pins = useRef(new globalThis.Map<string, HTMLButtonElement>());
   const [status, setStatus] = useState<Status>('loading');
   const [attempt, setAttempt] = useState(0);
   const [map, setMap] = useState<BaseMap | null>(null);
   const [zoom, setZoom] = useState<number | null>(null);
-  const background = useRef(onBackground);
+  // 地圖只建立一次，事件發生時才讀最新的值
+  const latest = useRef({ compact, onBackground });
   useEffect(() => {
-    background.current = onBackground;
+    latest.current = { compact, onBackground };
   });
 
   const bounds = boundsOf(listings);
@@ -93,14 +98,15 @@ export function ListingMap({ listings, highlightedId, selectedId, onSelect, onBa
           const created = createBaseMap({
             container: container.current,
             bounds: initialBounds.current,
-            padding: EDGE,
+            padding: edgeOf(latest.current.compact),
             maxInitialZoom: 15,
+            showAttribution: false,
             onReady: () => setStatus('ready'),
             onFail: () => setStatus((s) => (s === 'ready' ? s : 'failed')),
           });
           remove = created.remove;
           created.map.on('click', (event) => {
-            if (event.originalEvent.target === created.map.getCanvas()) background.current?.();
+            if (event.originalEvent.target === created.map.getCanvas()) latest.current.onBackground?.();
           });
           created.map.on('zoomend', () => setZoom(created.map.getZoom()));
           setZoom(created.map.getZoom());
@@ -183,9 +189,13 @@ export function ListingMap({ listings, highlightedId, selectedId, onSelect, onBa
 
   function press(group: PinGroup) {
     const members = listings.filter((l) => group.ids.includes(l.id));
-    if (members.length === 1 || groupPins(members, MAX_GROUP_ZOOM).length === 1) return onSelect(group.ids);
+    if (members.length === 1 || groupPins(members, MAX_GROUP_ZOOM).length === 1) {
+      // 往上移一點，小卡才不會蓋住這一間
+      if (compact) map?.easeTo({ center: [group.lng, group.lat], zoom: Math.max(map.getZoom(), CLOSE_ZOOM), offset: [0, -60], duration: 300 });
+      return onSelect(group.ids);
+    }
     const area = boundsOf(members);
-    if (area) map?.fitBounds(area, { padding: EDGE, maxZoom: MAX_GROUP_ZOOM });
+    if (map && area) map.fitBounds(area, { padding: edgeOf(compact), maxZoom: MAX_GROUP_ZOOM });
   }
 
   if (status === 'failed') {
@@ -210,7 +220,7 @@ export function ListingMap({ listings, highlightedId, selectedId, onSelect, onBa
   return (
     <div className="relative h-full overflow-hidden bg-section">
       {/* maplibre 的樣式會把容器設成 position: relative，所以用寬高撐滿，不用 absolute */}
-      <div ref={container} className="size-full" />
+      <div ref={container} className="size-full [&_.maplibregl-canvas:focus-visible]:-outline-offset-4" />
       {map
         ? createPortal(
             groups.map((group) => {
@@ -251,6 +261,18 @@ export function ListingMap({ listings, highlightedId, selectedId, onSelect, onBa
             map.getCanvasContainer(),
           )
         : null}
+      {/* 圖資來源由頁面自己畫，和列表一起出現。等地圖套件載入後才畫的話，手機上它會是最晚出現的一大塊文字 */}
+      <p className="absolute right-0 bottom-0 max-lg:bottom-4 z-10 bg-background/80 px-1.5 text-xs leading-5 text-foreground">
+        地圖資料{' '}
+        {MAP_CREDITS.map((c, i) => (
+          <span key={c.href}>
+            {i > 0 ? '、' : null}
+            <a href={c.href} target="_blank" rel="noopener" className="hover:underline">
+              {c.name}
+            </a>
+          </span>
+        ))}
+      </p>
       {status === 'loading' ? <p className="pointer-events-none absolute inset-x-0 top-1/2 text-center text-sm text-muted-foreground">地圖載入中</p> : null}
       {map ? (
         <div className="absolute top-3 right-3 z-30 flex flex-col overflow-hidden rounded-control border border-border bg-background shadow-card">

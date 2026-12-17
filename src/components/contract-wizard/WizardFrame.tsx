@@ -75,15 +75,18 @@ export interface WizardFrameProps {
 export default function WizardFrame({ title, current, statuses, steps, wide, error, errorAction, draft, leave, prev, next, children }: WizardFrameProps) {
   const draftText = DRAFT_TEXT[draft];
   return (
-    <div className={wide ? `${styles.root} ${styles.rootWide}` : styles.root}>
+    // frame-fill：填滿工作區卡片，外框讓出捲動（AppShell.module.css）。步驟條與按鈕列在捲動區外（#817）
+    <div className={`frame-fill ${wide ? `${styles.root} ${styles.rootWide}` : styles.root}`}>
       <div className={styles.top}>
         <h1 className={`type-page-title ${styles.title}`}>{title}</h1>
         <WizardStepsBar current={current} statuses={statuses} steps={steps} />
       </div>
 
-      <div className={styles.body}>
-        {children}
-        {error && <Alert type="error" showIcon title={error} action={errorAction} role="alert" />}
+      <div className={styles.scroll} data-scroll-region="workspace">
+        <div className={styles.body}>
+          {children}
+          {error && <Alert type="error" showIcon title={error} action={errorAction} role="alert" />}
+        </div>
       </div>
 
       <div className={styles.footer}>

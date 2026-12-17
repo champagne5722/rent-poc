@@ -5,8 +5,8 @@ export const FRONT_BRAND = '租屋';
 
 export function FrontHeader() {
   return (
-    <header className="border-b border-border bg-background">
-      {/* 找租屋頁的列表與地圖佔滿整個寬度（data-wide），標頭跟著對齊 */}
+    <header className="max-lg:group-has-data-wide/site:hidden border-b border-border bg-background">
+      {/* 找租屋頁有地圖時佔滿整個畫面（data-wide）：桌機的標頭跟著對齊，手機不顯示標頭與頁尾，把空間留給地圖 */}
       <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-5 lg:px-10 lg:group-has-data-wide/site:max-w-none">
         <Link href="/rent" className="inline-flex min-h-11 min-w-11 items-center font-heading text-xl text-foreground">
           {FRONT_BRAND}
@@ -27,7 +27,7 @@ export function FrontHeader() {
 
 export function FrontFooter() {
   return (
-    <footer className="border-t border-border bg-section">
+    <footer className="max-lg:group-has-data-wide/site:hidden border-t border-border bg-section">
       <div className="mx-auto max-w-6xl px-5 py-8 text-sm text-muted-foreground lg:px-10">
         <p className="font-heading text-base text-foreground">{FRONT_BRAND}</p>
         <p className="mt-1 max-w-prose">

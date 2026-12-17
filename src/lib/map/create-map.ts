@@ -14,6 +14,8 @@ export interface BaseMapOptions {
   padding: PaddingOptions;
   /** 範圍很小時最多放大到多少 */
   maxInitialZoom: number;
+  /** 由頁面自己顯示圖資來源時給 false。來源必須一直看得到（ADR-0109 決議 4） */
+  showAttribution: boolean;
   /** 底圖第一次畫好 */
   onReady(map: MapLibre): void;
   /** 圖資拿不到。地圖可能還在，由呼叫端決定要不要移除 */
@@ -41,7 +43,7 @@ export function createBaseMap(options: BaseMapOptions): { map: MapLibre; remove(
   });
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
-  map.addControl(new AttributionControl({ compact: false }), 'bottom-right');
+  if (options.showAttribution) map.addControl(new AttributionControl({ compact: false }), 'bottom-right');
   for (const { name, image } of drawMapIcons()) map.addImage(name, image, { pixelRatio: 2 });
 
   const timer = setTimeout(options.onFail, READY_TIMEOUT_MS);
