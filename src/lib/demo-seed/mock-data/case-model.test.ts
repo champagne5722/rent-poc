@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BUSINESS_DEFINITIONS, caseModel, deriveSubleaseNotice,
-  type CaseFacts, type CaseKind, type DocumentFacts, type DocumentSubjectFacts, type ListingCaseFacts, type OwnerCaseFacts, type SpineStep,
+  type CaseKind, type ListingCaseFacts, type OwnerCaseFacts, type SpineStep,
 } from '../../case-model';
 import { getRule } from '../../my-todo/deadline-rules';
 import { reviewSignableOn } from '../../review-period';

@@ -17,7 +17,7 @@ const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'PageHeader', 'Workspa
 /** 後台 page.tsx 與它的主元件。沒有權限與找不到的分支用 NoAccess 等元件，不在這裡檢查。 */
 const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[]]> = [
   ['src/app/(workbench)/page.tsx', ['src/components/Workbench.tsx', 'src/components/my-todo/MyTodo.tsx']],
-  ['src/app/cases/(list)/page.tsx', ['src/components/CaseList.tsx']],
+  ['src/app/cases/(list)/page.tsx', ['src/components/CaseList.tsx', 'src/components/case-list/CaseListNext.tsx']],
   ['src/app/cases/[id]/(detail)/page.tsx', ['src/components/CaseDetail.tsx']],
   ['src/app/contracts/(list)/page.tsx', ['src/components/ContractList.tsx']],
   ['src/app/contracts/[id]/(detail)/page.tsx', ['src/components/ContractDetail.tsx']],

@@ -56,7 +56,7 @@ function rowOf(c: CaseRec, day: (d: SpecDate) => SpecDate): CaseListRow {
     termEnd: c.termEnd ? day(c.termEnd) : null,
     keywords: [BUSINESS_DEFINITIONS[c.kind].caseName, ...counterparts.map((f) => f.value)].join(' '),
     facts: factList,
-    documents: items.filter((i) => i.status !== 'not_applicable').map((i) => ({ title: i.title, status: i.status, required: i.required })),
+    documents: items.filter((i) => i.status !== 'not_applicable' && i.step !== 'ongoing').map((i) => ({ title: i.title, status: i.status, required: i.required })),
   };
 }
 

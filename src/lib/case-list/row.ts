@@ -57,5 +57,6 @@ export interface CaseListRow {
   /** 關鍵字搜尋用：案件名稱、對方當事人。 */
   keywords: string;
   facts: CaseListFact[];
+  /** 到簽約要完成的文件項目；生效後才做的項目不列。 */
   documents: CaseListDocument[];
 }

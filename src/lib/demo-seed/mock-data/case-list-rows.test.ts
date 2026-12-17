@@ -56,8 +56,7 @@ describe('案件列表的列（示範資料規格 4.5）', () => {
   it('列的文字不出現示範資料的內部代號', () => {
     for (const a of DEMO_CASE_ACCOUNTS) {
       for (const r of demoCaseRows(a.email, SPEC_BASE_DATE)) {
-        const { id: _id, ...shown } = r;
-        expect(JSON.stringify(shown), r.id).not.toMatch(/\b(?:[LMPSR]-\d{2}[a-z]?|RE-\d{2}|OW-[A-Z]+)\b/);
+        expect(JSON.stringify({ ...r, id: '' }), r.id).not.toMatch(/\b(?:[LMPSR]-\d{2}[a-z]?|RE-\d{2}|OW-[A-Z]+)\b/);
       }
     }
   });
