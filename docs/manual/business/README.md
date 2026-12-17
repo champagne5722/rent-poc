@@ -8,7 +8,7 @@ description: "代管或包租業者用平台設定組織、接屋主的委託或
 
 ## 先看
 
-* [工作台](../modules/workbench.md)：看你現在要處理的事。
+* [我的待辦](../modules/workbench.md)：看你現在要處理的事。
 * [查看通知](../modules/notifications.md)：看平台通知你的事。
 
 ## 你想做什麼

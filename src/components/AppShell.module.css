@@ -31,6 +31,8 @@ div.messageHost {
 .content:has(:global(.frame-fill)) {
   padding: 0;
   overflow: hidden;
+  /* 自己不捲動，不替捲軸留位置；否則頁首的底線到不了卡片右緣 */
+  scrollbar-gutter: auto;
   display: flex;
   flex-direction: column;
 }

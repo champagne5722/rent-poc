@@ -27,9 +27,12 @@ const FLAT_THEME = {
   },
 };
 
+/** 內容和區段標題對齊同一條左緣。 */
+const FLAT_CARD = { variant: 'borderless', styles: { body: { paddingInline: 0 } } } as const;
+
 export default function FlatSections({ children }: { children: ReactNode }) {
   return (
-    <ConfigProvider theme={FLAT_THEME} card={{ variant: 'borderless' }}>
+    <ConfigProvider theme={FLAT_THEME} card={FLAT_CARD}>
       {children}
     </ConfigProvider>
   );

@@ -37,7 +37,7 @@ description: "平台的模組分成四組，一個物件依序經過租賃業務
 ## 總覽與提醒
 
 * **[資產總覽](../modules/asset-overview.md)**：屋主在這裡看到需要注意的事。委託管理案件與[租賃單位](../reference/terms.md)也在這裡。
-* **[工作台](../modules/workbench.md)**：你在這裡看到輪到你處理的合約與整體概況。
+* **[我的待辦](../modules/workbench.md)**：你在這裡看到輪到你處理的合約與整體概況。
 * **[查看通知](../modules/notifications.md)**：你在這裡查看[站內通知](../reference/terms.md)。有未讀時，畫面顯示未讀數。
 
 ## 組織與設定

@@ -180,7 +180,7 @@ export default function WorkspaceFrame({ title, parent, context, tag, status, pa
 
   return (
     // workspace-frame：後台外框看到這個類別就拿掉工作區的留白與自己的頂部列（AppShell.module.css）
-    <ReuiRoot className="workspace-frame flex min-h-0 flex-1 flex-col">
+    <ReuiRoot className="workspace-frame flex min-h-0 flex-1 flex-col bg-background">
       <header className="flex h-12 shrink-0 items-center gap-3 border-b px-4">
         <Breadcrumb className="min-w-0 flex-1">
           <BreadcrumbList className="flex-nowrap">

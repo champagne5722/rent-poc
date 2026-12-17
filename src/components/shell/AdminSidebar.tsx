@@ -85,11 +85,12 @@ function OrganizationMenu({ identities }: { identities: ReturnType<typeof useIde
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton disabled={switching} aria-label={`${title}：切換身分與登出`} className="data-[state=open]:bg-sidebar-accent">
+            <SidebarMenuButton disabled={switching} className="data-[state=open]:bg-sidebar-accent">
               <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground group-data-[collapsible=icon]:size-4">
                 {title.slice(0, 1)}
               </span>
               <span className="truncate font-medium">{title}</span>
+              <span className="sr-only">，切換身分與登出</span>
               <ChevronDown className="text-muted-foreground" aria-hidden />
             </SidebarMenuButton>
           </DropdownMenuTrigger>

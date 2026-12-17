@@ -8,7 +8,7 @@ description: "屋主用平台登錄房子、選出租方式、簽約，並追蹤
 
 ## 先看
 
-* [工作台](../modules/workbench.md)：看你現在要處理的事。
+* [我的待辦](../modules/workbench.md)：看你現在要處理的事。
 * [查看通知](../modules/notifications.md)：看平台通知你的事。
 
 ## 你想做什麼

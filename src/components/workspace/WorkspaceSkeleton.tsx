@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/reui/ui/skeleton';
 
 export default function WorkspaceSkeleton() {
   return (
-    <ReuiRoot className="workspace-frame flex min-h-0 flex-1 flex-col">
+    <ReuiRoot className="workspace-frame flex min-h-0 flex-1 flex-col bg-background">
       <header className="flex h-12 shrink-0 items-center gap-3 border-b px-4">
         <Skeleton className="h-4 w-56" />
       </header>
