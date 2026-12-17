@@ -3,8 +3,8 @@
 // 附件排在簽署欄之後，所以附件多長都不影響簽名框落點。條文在 master-lease-clauses.ts 與 sublease-clauses.ts，是純函式。
 // 文件上顯示法定稱謂，不印「甲方」「乙方」（ADR-0030 決議 7）。
 
-import { blank, documentUsesStatutoryTitles } from './contract-clauses';
-import { PRACTITIONER_TITLE, documentNameOf, partyLabels } from './labels';
+import { blank, documentNameOfBound, documentUsesStatutoryTitles } from './contract-clauses';
+import { PRACTITIONER_TITLE, partyLabels } from './labels';
 import { buildMasterLeaseClauses } from './master-lease-clauses';
 import { BODY_SIZE, type PdfPageMap } from './pdf-layout';
 import { drawStatusAnnex } from './pdf-status-annex';
@@ -57,7 +57,7 @@ async function generate(
   const clauses = type === 'master_lease' ? buildMasterLeaseClauses(fields) : buildSubleaseClauses(fields as SubleaseContractFields, attachments.reviewDeliveredOn);
   const w = await createPdfWriter();
 
-  w.center(documentUsesStatutoryTitles(type, fields) ? documentNameOf(type) : TITLES[type].legacyTitle, 20, 10);
+  w.center(documentUsesStatutoryTitles(type, fields) ? documentNameOfBound(type, fields) : TITLES[type].legacyTitle, 20, 10);
   w.text(
     `${labels.partyA}：${blank(fields.landlordName)}（以下簡稱${labels.partyA}）\n${labels.partyB}：${blank(
       fields.tenantName,

@@ -22,7 +22,7 @@ describe('buildSubleaseOwnerNotice', () => {
     expect(text).toContain('租賃期間：2027-02-01 至 2028-01-31');
     expect(text).toContain('次承租人姓名：李小姐');
     expect(text).toContain('次承租人通訊地址：新北市板橋區文化路一段 100 號');
-    expect(text).toContain('安居包租有限公司已與次承租人簽訂住宅轉租契約');
+    expect(text).toContain('安居包租有限公司已與次承租人簽訂住宅轉租契約書。');
     expect(text).toContain('租賃住宅市場發展及管理條例第 29 條第 3 項');
   });
 

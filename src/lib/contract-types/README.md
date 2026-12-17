@@ -72,12 +72,13 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 
 | 合約類型 | 法定文件名 | 甲方 | 乙方 | 範本 |
 |---|---|---|---|---|
-| `lease` | 住宅租賃契約 | 出租人 | 承租人 | `residential-lease` v3 |
-| `management` | 委託管理租賃住宅契約書 | 委託人 | 受託人 | `management-agreement` v3（v3 起條文逐點對應公告，MIL-238） |
-| `master_lease` | 住宅包租契約 | 出租人（屋主） | 包租業 | `master-lease-agreement` v2 |
-| `sublease` | 住宅轉租契約 | 包租業 | 承租人 | `sublease-agreement` v2 |
+| `lease` | 住宅租賃契約書 | 出租人 | 承租人 | `residential-lease` v6 |
+| `management` | 租賃住宅委託管理契約書 | 委託人 | 受託人 | `management-agreement` v4（v3 起條文逐點對應公告，MIL-238） |
+| `master_lease` | 住宅包租契約書 | 出租人（屋主） | 包租業 | `master-lease-agreement` v3 |
+| `sublease` | 住宅轉租契約書 | 包租業 | 承租人 | `sublease-agreement` v3 |
 
 - 文件改印法定稱謂與法定文件名（MIL-204）：租賃 v3、委託管理 v2、包租與轉租 v2 起，PDF 標題用法定文件名，當事人、條文與簽署欄用法定稱謂，不印「甲方」「乙方」。舊版範本的合約維持原文，已建立與已完成的合約不因平台改版而改變。判定在 `src/lib/labels` 的 `STATUTORY_TITLES_SINCE_VERSION` 與 `src/lib/contract-clauses.ts` 的 `documentUsesStatutoryTitles(contractType, binding)`，沒綁版本的早期合約視為 v1。
+- 法定文件名依內政部範本更正（#586）：租賃、包租、轉租補「書」字，委託管理改字序為「租賃住宅委託管理契約書」。改名的範本版本是租賃 v6、委託管理 v4、包租與轉租 v3（`DOCUMENT_NAME_CURRENT_SINCE_VERSION`）。更早版本的 PDF 標題與範本名稱維持改名前的名稱（`PREVIOUS_DOCUMENT_NAMES`），由 `documentNameAtVersion` 與 `documentNameOfBound` 取用。畫面顯示合約類型時用現行名稱（`documentNameOf`）。
 - 合約類型的值與案件種類同名同義。
 - 既有合約不回填，仍是 `lease`。簽章分流規則表不動，`documentType` 維持 `lease`。
 - 兩份新範本的 `legalReviewed` 是 `false`，正式金鑰下送簽被 `templateReviewBlock` 擋下。
