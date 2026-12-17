@@ -288,7 +288,7 @@ test('業別都沒驗證：不顯示表單，說明要先完成業別的核對',
   await signIn(page, `e2e-req-unverified-${other}@example.com`);
   await createPracticeOrg(page, { name: `E2E 未核對代管 ${other}`, taxId: String(Date.now()).slice(-8), entityType: 'company', kinds: ['management'] });
   await page.goto('/requests/new');
-  await expect(page.getByText('還沒有通過驗證的代管業或包租業')).toBeVisible();
+  await expect(page.getByText('還沒有通過驗證的代管業、包租業或經紀業')).toBeVisible();
   await expect(page.getByRole('radio')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '前往執業主體' })).toBeVisible();
   await shot(page, 'e-業者-業別未驗證');
