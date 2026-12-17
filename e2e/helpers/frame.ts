@@ -25,7 +25,7 @@ export async function frameViolations(page: Page): Promise<Record<string, number
 
     // L3 卡片內只有一個主要捲動區：寬度過半、內容超出的捲動元素。窄的側欄、資訊區自己捲動不算
     const scrollers = Array.from(main.querySelectorAll<HTMLElement>('*')).filter(
-      (el) => /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1 && el.clientWidth > card.width * 0.4,
+      (el) => /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1 && el.clientWidth > card.width * 0.5,
     );
     if (scrollers.length > 1) add('frame:multiple-scroll-regions', scrollers.length - 1);
     const scroller = scrollers[0];
