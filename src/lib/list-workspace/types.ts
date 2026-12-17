@@ -133,7 +133,10 @@ export interface ListConfig<Row> {
   rowName: (row: Row) => string;
   /** 列首的小圖示（例如狀態圖示）。 */
   leading?: (row: Row, groupBy: string) => ReactNode;
-  open: { peek?: (row: Row) => ReactNode; href: (row: Row) => string };
+  /** 點一列時做什麼。有 peek 就開右側摘要，沒有就進詳情；兩者至少一個。有 peek 沒有 href 時，摘要沒有「開啟完整頁」。 */
+  open: { peek: (row: Row) => ReactNode; href?: (row: Row) => string } | { peek?: undefined; href: (row: Row) => string };
+  /** 分組與排序是產品定義、使用者不能改的列表（例如我的待辦）。設了就沒有顯示面板，也不讀瀏覽器存的設定。 */
+  fixedView?: boolean;
   /** 列上操作。最多一個直接顯示，其餘收進選單。 */
   rowActions?: (row: Row) => RowAction[];
   create?: { label: string; href: string; allowed: boolean };

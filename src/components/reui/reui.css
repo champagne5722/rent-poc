@@ -61,6 +61,8 @@
   --color-destructive: var(--destructive);
   /* 成功色沿用 DESIGN.md 的 semantic-success（:root 的 --color-semantic-success），shadcn 沒有這個語意色 */
   --color-success: var(--color-semantic-success);
+  /* 錯誤與逾期的文字色沿用 semantic-error：shadcn 的 destructive 在選取列的灰底上只有 4.37:1（#871） */
+  --color-error: var(--color-semantic-error);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

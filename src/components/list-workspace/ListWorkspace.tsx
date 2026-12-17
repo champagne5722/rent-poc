@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronRight, ListFilter, Maximize2, MoreHorizontal, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { Filters, createFilterQuery, flattenFilterRules, type FilterField, type FilterQuery } from '@/components/reui/filters/filters';
@@ -32,6 +32,8 @@ export interface ListWorkspaceProps<Row> {
   rows: readonly Row[];
   /** 載入時選哪個預設檢視；沒給用第一個。 */
   initialPresetId?: string;
+  /** 頁首標題右側的內容，例如示範資料的標示與帳號切換。建立動作仍由 config.create 決定。 */
+  headerExtra?: ReactNode;
 }
 
 const FILTER_LABELS = {
@@ -68,7 +70,7 @@ function queryOf(rules: readonly ListRule[]): FilterQuery {
   return createFilterQuery(rules.map((r, i) => ({ id: `rule-${i}`, type: 'rule' as const, path: r.path, operator: r.operator, value: r.value, negated: r.negated })));
 }
 
-export default function ListWorkspace<Row>({ config, rows, initialPresetId }: ListWorkspaceProps<Row>) {
+export default function ListWorkspace<Row>({ config, rows, initialPresetId, headerExtra }: ListWorkspaceProps<Row>) {
   const firstPreset = initialPresetId ?? config.presets[0]?.id ?? '';
   const [presetId, setPresetId] = useState(firstPreset);
   const [state, setState] = useState<ViewState>(() => presetState(config, firstPreset));
@@ -78,6 +80,7 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId }: Li
 
   // 顯示設定存在瀏覽器。server 端沒有 localStorage，載入後才讀，避免 hydration 不一致
   useEffect(() => {
+    if (config.fixedView) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 只在掛載時讀一次瀏覽器的設定
     setState((s) => parseViewState(config, localStorage.getItem(displayKey(config.key)), s));
   }, [config]);
@@ -126,11 +129,15 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId }: Li
       return next;
     });
 
+  const hasToolbar = config.presets.length > 1 || config.filters.length > 0 || !config.fixedView;
+
   return (
-    <ReuiRoot className="flex min-h-[480px] flex-col overflow-hidden rounded-xl border bg-background">
+    // frame-fill：後台外框看到這個類別就拿掉工作區的留白與自己的頂部列，列表填滿卡片（AppShell.module.css）
+    <ReuiRoot className="frame-fill flex min-h-0 flex-1 flex-col bg-background">
       {/* 頁首：標題與建立動作。標題和選單名稱相同 */}
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b px-6">
-        <h1 className="text-sm font-medium">{config.title}</h1>
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b px-6">
+        <h1 className="shrink-0 text-sm font-medium">{config.title}</h1>
+        {headerExtra}
         {config.create?.allowed && (
           <Button asChild size="sm" className="ml-auto">
             <Link href={config.create.href}>
@@ -139,45 +146,47 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId }: Li
             </Link>
           </Button>
         )}
-      </div>
+      </header>
 
-      {/* 工具列：左邊檢視分頁，右邊篩選與顯示面板 */}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-6 py-2">
-        {config.presets.length > 1 && (
-          <Tabs value={presetId} onValueChange={changePreset}>
-            <TabsList aria-label="檢視">
-              {config.presets.map((p) => (
-                <TabsTrigger key={p.id} value={p.id} className="px-3">
-                  {p.label}
-                  <span className="text-muted-foreground tabular-nums">{counts[p.id] ?? 0}</span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        )}
-        <div className="ml-auto flex items-center gap-1.5">
-          <span role="status" className="mr-1 text-xs text-muted-foreground tabular-nums">
-            {result.shown} / {result.total}
-          </span>
-          {/* 沒有條件時篩選按鈕在工具列；有條件後改由下方的標籤列承接，避免同一組條件出現兩次 */}
-          {!hasFilters && config.filters.length > 0 && (
-            <Filters
-              fields={fields}
-              query={query}
-              onQueryChange={changeQuery}
-              labels={FILTER_LABELS}
-              operatorLabels={OPERATOR_LABELS}
-              size="sm"
-              trigger={
-                <Button variant="ghost" size="icon-sm" aria-label="新增篩選條件">
-                  <ListFilter />
-                </Button>
-              }
-            />
+      {/* 工具列：左邊檢視分頁，右邊篩選與顯示面板。三者都沒有的列表不畫這一列 */}
+      {hasToolbar && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-6 py-2">
+          {config.presets.length > 1 && (
+            <Tabs value={presetId} onValueChange={changePreset}>
+              <TabsList aria-label="檢視">
+                {config.presets.map((p) => (
+                  <TabsTrigger key={p.id} value={p.id} className="px-3">
+                    {p.label}
+                    <span className="text-muted-foreground tabular-nums">{counts[p.id] ?? 0}</span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           )}
-          <DisplayMenu config={config} state={state} onChange={patchDisplay} archivedCount={archivedCount} />
+          <div className="ml-auto flex items-center gap-1.5">
+            <span role="status" className="mr-1 text-xs text-muted-foreground tabular-nums">
+              {result.shown} / {result.total}
+            </span>
+            {/* 沒有條件時篩選按鈕在工具列；有條件後改由下方的標籤列承接，避免同一組條件出現兩次 */}
+            {!hasFilters && config.filters.length > 0 && (
+              <Filters
+                fields={fields}
+                query={query}
+                onQueryChange={changeQuery}
+                labels={FILTER_LABELS}
+                operatorLabels={OPERATOR_LABELS}
+                size="sm"
+                trigger={
+                  <Button variant="ghost" size="icon-sm" aria-label="新增篩選條件">
+                    <ListFilter />
+                  </Button>
+                }
+              />
+            )}
+            {!config.fixedView && <DisplayMenu config={config} state={state} onChange={patchDisplay} archivedCount={archivedCount} />}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 篩選標籤列：有條件時才出現，每一條一個標籤 */}
       {hasFilters && (
@@ -199,7 +208,8 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId }: Li
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {/* 卡片內唯一的捲動區（docs/ui/linear-parity.md） */}
+      <div data-scroll-region="workspace" className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable] [scrollbar-width:thin]">
         {rows.length === 0 ? (
           <EmptyState empty={config.empty} />
         ) : result.shown === 0 ? (
@@ -252,12 +262,14 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId }: Li
               <>
                 <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
                   <SheetTitle className="min-w-0 flex-1 truncate text-sm font-medium">{config.primary(selectedRow)}</SheetTitle>
-                  <Button asChild variant="outline" size="sm">
-                    <Link href={config.open.href(selectedRow)}>
-                      <Maximize2 />
-                      開啟完整頁
-                    </Link>
-                  </Button>
+                  {config.open.href && (
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={config.open.href(selectedRow)}>
+                        <Maximize2 />
+                        開啟完整頁
+                      </Link>
+                    </Button>
+                  )}
                   <SheetClose asChild>
                     <Button variant="ghost" size="icon-sm" aria-label="關閉">
                       <X />

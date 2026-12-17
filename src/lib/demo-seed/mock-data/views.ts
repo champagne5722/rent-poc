@@ -205,8 +205,19 @@ export type TodoRef =
 export interface TodoItem {
   bucket: TodoGroup;
   ref: TodoRef;
-  reason: string;
+  reason: TodoReason;
+  /** 期限與依據。沒有對應規則的待辦（收件、簽署）是 null。 */
+  deadline: { ruleKey: MyTodoInput['ruleKey']; dueOn: SpecDate | null; remainingDays: number | null } | null;
+  /** 應收期別的待辦才有：是哪一期。 */
+  receivable?: ReceivableRec;
 }
+
+/** 待辦的原因：案件的下一個動作，或由帳務、到期日、收件推得的事。 */
+export type TodoReason =
+  | ActionKey
+  | 'receivable_overdue' | 'collection_delivery_overdue' | 'lease_expiring' | 'sublease_notice'
+  | 'repair_inbox' | 'repair_in_progress' | 'repair_over_14'
+  | 'request_inbox' | 'request_pending' | 'owner_confirm' | 'new_inquiry';
 
 /** 沒有對應期限規則的待辦（收件、簽署）用這一條；畫面不顯示它的名稱。 */
 const GENERIC_RULE = 'signing-pending';
@@ -222,19 +233,19 @@ export function todoFor(email: AccountEmail, today: SpecDate = SPEC_BASE_DATE): 
   if (!me) return [];
   const myOrgs = me.memberships.filter((m) => m.role !== 'readonly').map((m) => m.org);
   const inputs: MyTodoInput[] = [];
-  const meta = new Map<string, { ref: TodoRef; reason: string }>();
-  const add = (ref: TodoRef, reason: string, ruleKey: MyTodoInput['ruleKey'], waitingOnOthers: boolean, dueDate: string | null = null) => {
+  const meta = new Map<string, Pick<TodoItem, 'ref' | 'reason' | 'receivable'>>();
+  const add = (ref: TodoRef, reason: TodoReason, ruleKey: MyTodoInput['ruleKey'], waitingOnOthers: boolean, dueDate: string | null = null, receivable?: ReceivableRec) => {
     const id = `${ref.kind}:${ref.code}:${reason}:${inputs.length}`;
     inputs.push({ id, ruleKey, dueDate, waitingOnOthers });
-    meta.set(id, { ref, reason });
+    meta.set(id, { ref, reason, ...(receivable && { receivable }) });
   };
   const caseOf = (code: CaseCode) => CASE_LIST.find((c) => c.code === code);
 
   for (const r of RECEIVABLES) {
     const c = caseOf(r.case);
     if (!c || c.assignee !== email) continue;
-    if (r.status === 'unpaid') add({ kind: 'case', code: c.code }, 'receivable_overdue', 'rent-grace', false, rentOverdueOn(r));
-    if (r.deliveryDueOn !== undefined && r.deliveredOn === undefined) add({ kind: 'case', code: c.code }, 'collection_delivery_overdue', 'collected-funds-handover', false, r.deliveryDueOn);
+    if (r.status === 'unpaid') add({ kind: 'case', code: c.code }, 'receivable_overdue', 'rent-grace', false, rentOverdueOn(r), r);
+    if (r.deliveryDueOn !== undefined && r.deliveredOn === undefined) add({ kind: 'case', code: c.code }, 'collection_delivery_overdue', 'collected-funds-handover', false, r.deliveryDueOn, r);
   }
 
   for (const c of CASE_LIST) {
@@ -250,7 +261,8 @@ export function todoFor(email: AccountEmail, today: SpecDate = SPEC_BASE_DATE): 
         add(ref, a.action, GENERIC_RULE, true);
       }
     }
-    if (c.state === 'active' && isLeaseLike(c) && c.termEnd !== undefined && c.assignee === email && !hasSuccessorLease(c)) {
+    // 到期前 60 日內才提醒（規則表 lease-expiring）。更早就列出來，會排在真正要做的事前面
+    if (c.state === 'active' && isLeaseLike(c) && c.termEnd !== undefined && c.assignee === email && remainingDays(today, c.termEnd) <= EXPIRY_WARNING_DAYS && !hasSuccessorLease(c)) {
       add({ kind: 'case', code: c.code }, 'lease_expiring', 'lease-expiring', false, c.termEnd);
     }
     if (c.kind === 'sublease' && c.lessorNotice && c.assignee === email) {
@@ -289,6 +301,10 @@ export function todoFor(email: AccountEmail, today: SpecDate = SPEC_BASE_DATE): 
   }
 
   return sortMyTodo(inputs, { today, soonWindowOverrides: SOON_WINDOW_OVERRIDES }).flatMap((g) =>
-    g.items.map((item) => ({ bucket: g.group, ...meta.get(item.id)! })),
+    g.items.map((item) => ({
+      bucket: g.group,
+      ...meta.get(item.id)!,
+      deadline: item.ruleKey === GENERIC_RULE ? null : { ruleKey: item.ruleKey, dueOn: item.remainingDays === null ? null : ((item.dueDate ?? null) as SpecDate | null), remainingDays: item.remainingDays },
+    })),
   );
 }

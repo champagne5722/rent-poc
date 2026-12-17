@@ -33,8 +33,10 @@ const TIME_FORMAT = new Intl.DateTimeFormat('zh-TW', {
   hourCycle: 'h23',
 });
 
+// 自己組字串：日期與時間之間的空白，Node 與瀏覽器的語系資料不同（U+2009 與半形空白），直接 format 會讓 hydration 失敗
 function formatTime(iso: string): string {
-  return TIME_FORMAT.format(new Date(iso));
+  const p = Object.fromEntries(TIME_FORMAT.formatToParts(new Date(iso)).map((part) => [part.type, part.value]));
+  return `${p.month}/${p.day} ${p.hour}:${p.minute}`;
 }
 
 export interface WorkbenchProps {
