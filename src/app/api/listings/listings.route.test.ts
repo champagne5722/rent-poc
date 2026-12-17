@@ -142,6 +142,58 @@ describe('發布、修改與下架', () => {
   });
 });
 
+describe('刊登的位置與大概位置（#820）', () => {
+  const at = { marked_lat: 25.0337, marked_lng: 121.5434 };
+  const get = () => new NextRequest('http://localhost/x');
+  const put = (id: string, payload: unknown) => PUT(new NextRequest('http://localhost/x', { method: 'PUT', body: JSON.stringify(payload) }), ctx(id));
+  const front = async (id: string) => (await json(await getFront(get(), ctx(id)))).data;
+
+  it('刊登中的刊登有大概位置，前台的單筆與列表都讀不到原位置', async () => {
+    const { listingId } = await newDraft(at);
+    expect((await json(await getOne(get(), ctx(listingId)))).data).toMatchObject(at);
+    await publish(empty(), ctx(listingId));
+    const one = await front(listingId);
+    // 200 公尺約是緯度 0.0018 度、經度 0.002 度
+    expect(Math.abs(one.approx_lat - at.marked_lat)).toBeLessThan(0.0019);
+    expect(Math.abs(one.approx_lng - at.marked_lng)).toBeLessThan(0.0021);
+    const [listed] = (await json(await frontSearch())).data;
+    expect(listed).toMatchObject({ approx_lat: one.approx_lat, approx_lng: one.approx_lng });
+    for (const row of [one, listed]) {
+      // 前台能看到的全部欄位。多一欄就要先想清楚它能不能推回原位置
+      expect(Object.keys(row).sort()).toEqual(
+        ['approx_lat', 'approx_lng', 'available_from', 'building_age', 'city', 'deposit', 'description', 'district', 'equipment', 'id', 'legal_use', 'lister_label', 'management_fee', 'property_type', 'public_address', 'published_at', 'rent', 'size', 'title'],
+      );
+    }
+  });
+
+  it('沒有位置的刊登，大概位置是空值', async () => {
+    const { listingId } = await newDraft();
+    await publish(empty(), ctx(listingId));
+    expect(await front(listingId)).toMatchObject({ approx_lat: null, approx_lng: null });
+  });
+
+  it('修改時沒有帶位置就保留，帶 null 就清掉', async () => {
+    const { listingId } = await newDraft(at);
+    expect((await put(listingId, { ...valid, title: '改標題' })).status).toBe(200);
+    expect((await json(await getOne(get(), ctx(listingId)))).data).toMatchObject({ title: '改標題', ...at });
+    expect((await put(listingId, { ...valid, marked_lat: null, marked_lng: null })).status).toBe(200);
+    expect((await json(await getOne(get(), ctx(listingId)))).data).toMatchObject({ marked_lat: null, marked_lng: null });
+  });
+
+  it.each([
+    ['只有緯度', { marked_lat: 25.03 }, '位置必須同時有緯度與經度'],
+    ['經度是 null', { marked_lat: 25.03, marked_lng: null }, '位置必須同時有緯度與經度'],
+    ['不是數字', { marked_lat: '25.03', marked_lng: '121.5' }, '位置必須同時有緯度與經度'],
+    ['在臺灣以外', { marked_lat: 35.68, marked_lng: 139.76 }, '位置必須在臺灣與離島內'],
+  ])('位置不合格（%s）時，建立與修改都回 400', async (_name, location, message) => {
+    const { propertyId, listingId } = await newDraft();
+    for (const res of [await createForProperty(body({ ...valid, ...location }), ctx(propertyId)), await put(listingId, { ...valid, ...location })]) {
+      expect(res.status).toBe(400);
+      expect((await json(res)).error).toBe(message);
+    }
+  });
+});
+
 describe('發布的並行', () => {
   it('同一個租賃單位的兩筆草稿同時發布，只有一筆成功，另一筆回 409 而不是 500', async () => {
     const { propertyId, listingId } = await newDraft();
@@ -169,6 +221,18 @@ describe('物件修改後，刊登跟著物件更新（條例第 13 條第 1 項
     const front = (await json(await getFront(get(), ctx(listingId)))).data;
     expect(front).toMatchObject({ city: '臺北市', district: '中山區', public_address: '臺北市中山區南京東路二段', size: 30, equipment: [{ name: '冷氣', quantity: 2 }] });
     expect(JSON.stringify(front)).not.toContain('10 號');
+  });
+
+  it('路段改變時刊登的位置清空，刊登維持刊登中；只改門牌時位置不變', async () => {
+    const at = { marked_lat: 25.0337, marked_lng: 121.5434 };
+    const { propertyId, listingId } = await newDraft(at);
+    await publish(empty(), ctx(listingId));
+    const listing = async () => (await json(await getOne(get(), ctx(listingId)))).data;
+    await editProperty(propertyId, { address: '台北市大安區某路 99 號 9 樓', size: 31 });
+    expect(await listing()).toMatchObject({ status: 'published', size: 31, ...at });
+    await editProperty(propertyId, { address: '台北市大安區和平東路二段 1 號' });
+    expect(await listing()).toMatchObject({ status: 'published', marked_lat: null, marked_lng: null });
+    expect((await json(await getFront(get(), ctx(listingId)))).data).toMatchObject({ approx_lat: null, approx_lng: null });
   });
 
   it('草稿也跟著更新，之後發布不會帶出舊的地址', async () => {

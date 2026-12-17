@@ -10,7 +10,7 @@ import { notify } from '../notifications/notify';
 export type ListingStatus = 'draft' | 'published' | 'unlisted';
 export type UnlistReason = 'manual' | 'case_signing' | 'property_changed';
 
-export interface Listing extends ListingInput {
+export interface Listing extends Omit<ListingInput, 'location'> {
   id: string;
   property_id: string;
   rental_unit_id: string;
@@ -22,6 +22,9 @@ export interface Listing extends ListingInput {
   size: number | null;
   equipment: { name: string; quantity: number }[];
   lister_label: string;
+  /** 刊登者標的位置。兩欄同時有值或同時沒有。不得放進前台讀的資料 */
+  marked_lat: number | null;
+  marked_lng: number | null;
   published_at: string | null;
   unlisted_at: string | null;
   unlisted_reason: UnlistReason | null;
@@ -34,7 +37,7 @@ export const OWNER_LISTER_LABEL = '屋主自租';
 
 const COLUMNS = `id, property_id, rental_unit_id, status, title, description, rent, deposit, management_fee,
   to_char(available_from, 'YYYY-MM-DD') AS available_from, building_age, legal_use, city, district, public_address,
-  property_type, size, equipment, lister_label, published_at, unlisted_at, unlisted_reason, created_at, updated_at`;
+  property_type, size, equipment, lister_label, marked_lat, marked_lng, published_at, unlisted_at, unlisted_reason, created_at, updated_at`;
 
 type Row = Omit<Listing, 'published_at' | 'unlisted_at' | 'created_at' | 'updated_at'> & {
   published_at: Date | string | null;
@@ -89,6 +92,7 @@ export const LISTING_UNLISTED_NOTICE_KIND = 'listing.unlisted';
  * 物件修改後，把物件帶出的欄位同步到這個物件的所有刊登（條例第 13 條第 1 項：廣告內容必須與事實相符）。
  * 必須在修改物件的同一個交易呼叫。刊登中的刊登由觸發器同步到發布快照，前台立即更新。
  * 草稿與已下架的刊登也更新，之後發布時不會帶出舊的內容。
+ * 縣市、行政區或路段改變時，刊登者標的位置清空：舊位置可能與新地址不符（#818）。刊登維持原狀態，只是不上地圖。
  * 地址讀不到縣市與鄉鎮市區時不擋物件儲存：刊登中的刊登下架（property_changed），並寫站內通知給組織。
  */
 export async function syncListingsWithProperty(tx: OrgTx, property: Property): Promise<ListingSyncResult> {
@@ -112,7 +116,8 @@ export async function syncListingsWithProperty(tx: OrgTx, property: Property): P
   }
   const p = fromProperty(property);
   const { rows } = await tx.query<{ id: string }>(
-    `UPDATE org.listings SET city = $2, district = $3, public_address = $4, property_type = $5, size = $6, equipment = $7::jsonb
+    `UPDATE org.listings SET city = $2, district = $3, public_address = $4, property_type = $5, size = $6, equipment = $7::jsonb,
+       marked_lat = CASE WHEN public_address = $4 THEN marked_lat END, marked_lng = CASE WHEN public_address = $4 THEN marked_lng END
       WHERE property_id = $1
         AND (city, district, public_address, property_type, size, equipment)
             IS DISTINCT FROM ($2, $3, $4, $5, $6::double precision, $7::jsonb)
@@ -138,28 +143,32 @@ export async function createListing(tx: OrgTx, orgId: string, property: Property
   const id = newUlid();
   await tx.query(
     `INSERT INTO org.listings (id, org_id, property_id, rental_unit_id, title, description, rent, deposit, management_fee,
-       available_from, building_age, legal_use, city, district, public_address, property_type, size, equipment, lister_label)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb, $19)`,
+       available_from, building_age, legal_use, city, district, public_address, property_type, size, equipment, lister_label,
+       marked_lat, marked_lng)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb, $19, $20, $21)`,
     [
       id, orgId, property.id, property.rental_unit_id, input.title, input.description, input.rent, input.deposit, input.management_fee,
       input.available_from, input.building_age, input.legal_use, p.city, p.district, p.public_address, p.property_type, p.size,
-      JSON.stringify(p.equipment), OWNER_LISTER_LABEL,
+      JSON.stringify(p.equipment), OWNER_LISTER_LABEL, input.location?.lat ?? null, input.location?.lng ?? null,
     ],
   );
   return id;
 }
 
-/** 修改刊登的內容，並重新帶入物件的欄位。刊登中的刊登修改後前台立即更新（觸發器同步快照）。 */
+/** 修改刊登的內容，並重新帶入物件的欄位。沒有帶位置時保留原本標的位置。刊登中的刊登修改後前台立即更新（觸發器同步快照）。 */
 export async function updateListing(tx: OrgTx, listing: Listing, property: Property, input: ListingInput): Promise<void> {
   const p = fromProperty(property);
   await tx.query(
     `UPDATE org.listings SET title = $2, description = $3, rent = $4, deposit = $5, management_fee = $6, available_from = $7,
        building_age = $8, legal_use = $9, city = $10, district = $11, public_address = $12, property_type = $13, size = $14,
-       equipment = $15::jsonb
+       equipment = $15::jsonb,
+       marked_lat = CASE WHEN $16 THEN $17::double precision ELSE marked_lat END,
+       marked_lng = CASE WHEN $16 THEN $18::double precision ELSE marked_lng END
      WHERE id = $1`,
     [
       listing.id, input.title, input.description, input.rent, input.deposit, input.management_fee, input.available_from,
       input.building_age, input.legal_use, p.city, p.district, p.public_address, p.property_type, p.size, JSON.stringify(p.equipment),
+      input.location !== undefined, input.location?.lat ?? null, input.location?.lng ?? null,
     ],
   );
 }

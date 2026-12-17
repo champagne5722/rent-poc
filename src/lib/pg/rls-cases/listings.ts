@@ -54,6 +54,10 @@ const controlTables: Record<string, ControlTableException> = {
     reason: '刊登中的刊登屬於哪個組織，給前台送出詢問的定義者函式找收件組織（#761）。由觸發器寫入，app_rw 沒有任何權限',
     appRw: [],
   },
+  'control.listing_location_secret': {
+    reason: '算大概位置的偏移量用的隨機密值（#820，ADR-0109）。只有同步公開刊登的觸發器讀得到，app_rw 沒有任何權限。不屬於任何組織',
+    appRw: [],
+  },
 };
 
 export const listingsRls: RlsRegistration = { orgTables, controlTables };
