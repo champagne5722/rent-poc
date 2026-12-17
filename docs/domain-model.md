@@ -2,6 +2,8 @@
 
 詞彙定義見 repo 根目錄 [GLOSSARY.md](../GLOSSARY.md)；PoC 刻意不做的範圍見[已知簡化清單](./known-simplifications.md)。
 
+> 2026-12-17（#855）：資產、業務、案件、文件項目與組織的資料模型，改看 [資料模型](./data-model.md)。這一頁只有合約狀態機與合約文件的內容仍有效。
+
 ## 合約狀態機
 
 合約有七個狀態。合約狀態是簽署進度的投影（ADR-0010）：簽署中的狀態由當前簽署人的簽署角色決定。
@@ -33,6 +35,8 @@ draft（草稿）
 - 程式識別字：`draft` / `awaiting_tenant` / `awaiting_practitioner` / `awaiting_landlord` / `completed` / `declined` / `voided`。`isSigningStatus` 判斷三個簽署中狀態。
 
 ## 資料模型（概念層）
+
+> 2026-12-17（#855）：下列三項已過時，改看 [資料模型](./data-model.md)。Property 的設備清單改成放在租賃單位裡的動產（ADR-0092）。Movable 加上位置與持有關係。「舊形式的轉移」隨 migration 合併拿掉（ADR-0111）。
 
 - **Property**：id、name、address、type（整層/套房/雅房）、size（坪）、default_rent、note、設備清單（每項：詞彙庫項目＋數量）
 - **Equipment Vocabulary（設備詞彙庫）**：房東層的設備項目字典，平台預設項目＋房東自訂項目同一份；各物件設備清單由此挑選（ADR-0008）。每個種類屬於一個動產類別（`org.movable_categories`，平台預設六個，組織能新增），類別有性質（實體或服務，建立後不得改）。類別與種類都不得刪除，只能停用（#508）

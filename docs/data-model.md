@@ -1,0 +1,216 @@
+# 資料模型：資產、業務、案件與文件項目
+
+這一頁給寫畫面與寫資料庫的人用。它寫實體、名稱、關係、誰讀得到，以及每個畫面要呼叫的推導函式。詞義以 [GLOSSARY.md](../GLOSSARY.md) 為準。決定的依據是 ADR-0092 到 0095、ADR-0104、ADR-0106、ADR-0111、ADR-0112。
+
+實作狀態分三種：
+
+| 標記 | 意思 |
+| -- | -- |
+| 已實作 | 程式或資料表已經有，名稱就是這裡寫的 |
+| 第一步後沿用 | 現在已有，合併 migration 之後名稱不變 |
+| 第二步 | 還沒有。#855 的資料庫工作照這裡的名稱建 |
+
+型別與推導函式都已實作，在 `src/lib/case-model/`。它們沒有接資料庫，畫面現在也沒有呼叫它們。
+
+## 1. 層級
+
+```
+組織 ── 所有權人 ── 持有關係 ── 資產（物件、動產）
+                                  │
+                         物件底下有租賃單位
+                                  │
+                業務（程式裡的定義）→ 案件 ── 前提關係 ── 另一件案件
+                                  │
+                              文件項目 ── 簽署標的（合約或其他文件）── 簽署任務 ── 簽署人
+```
+
+- 資產沒有主檔表。物件與動產各有自己的表，用「資產類型加編號」指稱。
+- 業務是程式裡的清單，不是資料表。新增一種業務，加一個定義檔，在 `definitions/index.ts` 加一行。
+- 文件項目的狀態、骨幹步驟、被擋住與出租方式都由函式推導，資料庫不存。
+
+## 2. 實體
+
+### 2.1 組織與所有權
+
+| 畫面用詞 | 資料表 | 主要欄位 | 誰讀得到 | 狀態 |
+| -- | -- | -- | -- | -- |
+| 組織 | `control.orgs` | `name`、`org_form`（`individual`、`family`、`corporate`）、`is_platform` | 自己的成員 | `org_form` 沿用。`is_platform` 取代 `kind`，第二步 |
+| 使用者與組織角色 | `control.users`、`control.org_memberships` | `role`：管理員、業務人員、唯讀 | 自己的組織 | 第一步後沿用 |
+| 管理方的業別 | `registry.practice_entities`、`registry.practice_licenses` | `kind`：`management` 代管業、`master_lease` 包租業、`brokerage` 經紀業；`state` | 自己的組織；營運端 | 第一步後沿用 |
+| 所有權人 | `registry.titleholders` 與版本、認領兩張表 | 種類、遮罩姓名或法人名稱、統一編號、代表人 | 認領的組織；其他共有人只看得到遮罩姓名與應有部分 | 第一步後沿用 |
+| 物件的持有關係 | `registry.holdings`、`registry.holding_endings` | 所有權人、`asset_type`、`asset_id`、持有的方式、應有部分、潛在應有部分、是否推定、依據、起日 | 同上 | 第二步 |
+| 動產的持有關係 | `org.movable_holdings`、`org.movable_holding_endings` | 同上，來源是使用者申報 | 登記的組織 | 第二步 |
+| 法定代理關係、關係人 | `org.legal_representations`、`org.related_parties` | 代理人、證明的核對狀態；信託的委託人與受益人 | 所屬組織；營運端 | 第二步 |
+
+持有的方式有四種：單獨所有、分別共有、公同共有、信託。持有關係只增不改，換人時另開一筆。
+
+### 2.2 資產
+
+| 畫面用詞 | 資料表 | 主要欄位 | 誰讀得到 | 狀態 |
+| -- | -- | -- | -- | -- |
+| 物件 | `registry.anchors` | 建號、地址、`established_at`（空值是登錄申請） | 通過核對的組織；受託的業者 | 第一步後沿用 |
+| 租賃單位 | `registry.rental_units` | `anchor_id`、`label`、`unit_type` | 同物件 | 第一步後沿用 |
+| 營運資料 | `org.properties` | 自訂名稱、內部備註、`archived_at`。同一個組織對同一個租賃單位只有一列未封存 | 自己的組織 | 沿用。唯一限制與拿掉 `equipment` 是第二步 |
+| 動產 | `org.movables`（類別 `org.movable_categories`，種類 `org.equipment_vocabulary`） | 種類、數量、位置、使用狀態、`replaces_id`、`split_from_id` | 登記的組織 | 沿用。`rental_unit_id`（位置）是第二步 |
+| 出租權源 | `org.leasing_authorities` | 租賃單位、種類、是否主要、來源文件 | 自己的組織 | 第二步。附件二完成時自動登錄「轉租同意」 |
+
+### 2.3 案件
+
+| 畫面用詞 | 資料表 | 主要欄位 | 狀態 |
+| -- | -- | -- | -- |
+| 案件 | `org.cases` | 見下表 | 沿用表，欄位第二步改 |
+| 案件的標的 | `org.case_targets` | `case_id`、`org_id`、`asset_type`、`asset_id`、`rental_unit_id`（資產是物件時必填） | 第二步 |
+| 前提關係 | `org.case_links` | `case_id`、`org_id`、`prerequisite_case_id`、`kind`。唯一鍵 `(org_id, case_id, kind)` | 第二步 |
+| 文件項目 | `org.case_documents` | `case_id`、`org_id`、`requirement_key`、`completion_method`（`online`、`paper`、`auto`）、`subject_type`、`subject_id`。唯一鍵 `(org_id, case_id, requirement_key)` | 第二步 |
+| 當事人 | `org.case_members` | `relation`、`party_id`、`valid_period` | 第一步後沿用 |
+| 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 沿用。第二步加通知出租人的事件 |
+
+`org.cases` 的欄位：
+
+| 欄位 | 意思 | 現在的欄位 |
+| -- | -- | -- |
+| `org_id` | 主辦組織 | 相同 |
+| `case_kind` | 案件種類，五個值 | 相同，加 `letting_mandate` |
+| `business_type` | 經營方式：`self_managed` 自管、`managed` 代管。只有租賃案件有。識別字不改名（ADR-0111 決議 5） | 相同 |
+| `state`、`state_version` | 案件狀態、樂觀鎖 | 相同 |
+| `term_start`、`term_end`、`original_term_end` | 租期或委託期間；提前終止前原訂的迄日 | `lease_start`、`lease_end`、`valid_until` |
+| `assignee_member_id` | 承辦人 | 沒有 |
+| `source_request_id`、`source_inquiry_id` | 來源的申請與詢問 | 前者相同，後者沒有 |
+| 拿掉 | | `kind`、`property_id`、`rental_unit_id`、`linked_mandate_case_id`、`linked_master_lease_case_id`、`current_contract_id` |
+
+`case_documents` 不存標題、步驟、必要與否與狀態。前三項由業務定義帶出，狀態由函式推導。
+
+### 2.4 合約、文件與簽署
+
+| 畫面用詞 | 資料表 | 主要欄位 | 狀態 |
+| -- | -- | -- | -- |
+| 合約 | `org.contracts` | `contract_type`（同五種案件種類）、`status`、`fields`、`review_delivered_on`、`derived_from` | 沿用。加 `letting_mandate` 是第二步。送簽後不得改寫的觸發器是第二步 |
+| 非合約的簽署文件 | `org.documents` | `document_type`（`sublease_consent`、`property_disclosure`）、`source_contract_id`、`field_values`、上傳的檔案 | 第二步 |
+| 共有人同意 | `org.consent_sign_requests`、`org.co_owner_consents` | 每位共有人一個簽署任務 | 第一步後沿用 |
+| 簽署任務、簽署人 | `org.sign_tasks`、`org.signers` | `subject_type`、`subject_id`；順序、角色、狀態、簽署日 | 沿用。`subject_type` 加兩個值是第二步 |
+| 轉租通知 | `org.sublease_owner_notices` | `notified_on`、`notice_method`、憑證 | 第一步後沿用 |
+
+### 2.5 申請、刊登與營運
+
+| 畫面用詞 | 資料表 | 誰讀得到 | 狀態 |
+| -- | -- | -- | -- |
+| 申請 | `registry.mandate_requests`，`kind`：`management`、`master_lease`、`letting_mandate` | 屋主的組織與收到申請的業者 | 沿用。`letting_mandate` 是第二步 |
+| 刊登、公開刊登 | `org.listings`、`control.published_listings` | 刊登者的組織；前台只讀公開刊登 | 沿用。加指定經紀人、確認時間與來源案件是第二步 |
+| 詢問 | `org.listing_inquiries` | 刊登者的組織 | 第一步後沿用 |
+| 修繕、點交 | `org.repair_records`、`org.inspection_records` | 主辦組織；案件成員依關係 | 第一步後沿用 |
+| 應收期別、押金台帳 | `org.receivable_periods`、`org.deposit_ledgers` | 主辦組織；案件成員依關係 | 第一步後沿用 |
+
+## 3. 誰讀得到案件
+
+| 讀的人 | 讀得到 | 讀不到 |
+| -- | -- | -- |
+| 主辦組織 | 案件的全部內容 | 別家業者的案件 |
+| 屋主的組織 | 自己是當事人的案件、文件項目與進度 | 業者的內部備註 |
+| 屋主，對轉租案件 | 業者名稱、轉租期間、通知日期。通知之後加次承租人的姓名 | 次承租人的電話、email 與地址；租金與押金 |
+| 前提案件屬於別家業者時 | 只有「前提已生效」與否 | 前提案件的內容與業者的資料 |
+| 居間的經紀業者 | 這一件租賃案件的簽章任務 | 租賃案件的其他內容 |
+
+跨組織的讀取只經定義者函式。函式在資料庫裡算出結果，不把別的組織的列交給呼叫的組織。
+
+## 4. 五種業務
+
+案件種類的值、名稱與法定契約：
+
+| `case_kind` | 畫面用詞 | 契約 | 主辦組織要有的業別 | 從哪裡開始 | 標的 |
+| -- | -- | -- | -- | -- | -- |
+| `lease` | 租賃案件 | 住宅租賃契約書 | 自管：無，屋主的組織。代管：`management` | 直接建立 | 一個租賃單位 |
+| `management` | 委託管理案件 | 租賃住宅委託管理契約書 | `management` | 委託管理申請 | 多個租賃單位 |
+| `master_lease` | 包租案件 | 住宅包租契約書 | `master_lease` | 住宅包租申請 | 同一物件的一個以上租賃單位 |
+| `sublease` | 轉租案件 | 住宅轉租契約書 | `master_lease` | 直接建立 | 一個租賃單位 |
+| `letting_mandate` | 委託租賃案件 | 房屋委託租賃契約書 | `brokerage` | 委託租賃申請 | 一個租賃單位 |
+
+同一個租賃單位上，委託管理、包租、委託租賃各自最多一件生效，跨組織成立。資料庫的限制是第二步。裝修（`renovation`）只留位置，沒有定義。
+
+### 4.1 狀態與骨幹步驟
+
+| 狀態 | 值 | 租賃、轉租 | 委託管理、包租、委託租賃 | 骨幹步驟 |
+| -- | -- | -- | -- | -- |
+| 草稿 | `draft` | 有 | 有 | 建立、確認當事人、準備合約與文件 |
+| 簽署中 | `signing` | 有 | 有 | 簽署 |
+| 生效中 | `active` | 有 | 有 | 進行中 |
+| 退租中 | `move_out` | 有 | 無 | 結束 |
+| 結算中 | `settling` | 有 | 無 | 結束 |
+| 已結案 | `closed` | 有 | 無 | 結束 |
+| 已終止 | `terminated` | 無 | 有 | 結束 |
+| 已到期 | `expired` | 無 | 有 | 結束 |
+| 已放棄 | `aborted` | 有 | 有 | 結束 |
+
+草稿依下表分成三步，由上往下比對：
+
+| 步驟 | 條件 |
+| -- | -- |
+| 建立 | 還沒有標的 |
+| 確認當事人 | 當事人沒填齊、出面的人沒有授權，或共有人同意沒達門檻 |
+| 準備合約與文件 | 其餘 |
+
+「準備合約與文件」步驟的第一個必要項目送簽時，案件進入簽署中。必要項目全部完成時，案件生效。
+
+### 4.2 文件項目
+
+| `requirement_key` | 名稱 | 步驟 | 必要 | 什麼時候有 | 簽署人 |
+| -- | -- | -- | -- | -- | -- |
+| `<種類>.co_owner_consent` | 共有人同意書 | 確認當事人 | 是 | 標的有多位所有權人。轉租案件沒有 | 每位共有人各一份 |
+| `lease.property_disclosure` | 不動產說明書 | 準備合約與文件 | 是 | 仲介成交 | 依序：經紀人、出租人、承租人 |
+| `lease.contract` | 住宅租賃契約書 | 準備合約與文件 | 是 | 一律。說明書完成後才得送簽 | 簽章分流規則 |
+| `management.contract` | 租賃住宅委託管理契約書 | 準備合約與文件 | 是 | 一律 | 簽章分流規則 |
+| `master_lease.contract` | 住宅包租契約書 | 準備合約與文件 | 是 | 一律 | 簽章分流規則 |
+| `master_lease.sublease_consent` | 出租人同意轉租範圍、租賃期間及終止租約事由確認書 | 準備合約與文件 | 是 | 一律 | 出租人 |
+| `sublease.contract` | 住宅轉租契約書，附上一列的已簽副本 | 準備合約與文件 | 是 | 一律 | 簽章分流規則 |
+| `sublease.lessor_notice` | 通知出租人 | 進行中 | 否 | 一律。案件生效後 30 日內 | 不必簽 |
+| `letting_mandate.contract` | 房屋委託租賃契約書 | 準備合約與文件 | 是 | 一律 | 簽章分流規則。經紀人的席位是第二步 |
+
+狀態有七種：
+
+| 值 | 畫面用詞 | 什麼時候 |
+| -- | -- | -- |
+| `blocked` | 被擋住 | 前提案件還沒生效；同案件的前一份文件還沒完成；通知出租人在案件生效之前 |
+| `todo` | 待準備 | 沒有草稿、內容沒填完、沒有交付日，或上一份已拒簽或撤回 |
+| `in_review` | 審閱期中 | 線上簽署，交付後未滿三日。包租契約沒有審閱期 |
+| `ready` | 待送簽 | 能送簽 |
+| `signing` | 簽署中 | 已送簽 |
+| `done` | 已完成 | 簽署標的已完成 |
+| `not_applicable` | 不適用 | 案件條件改變，或案件已放棄 |
+
+每個項目另回 `reason`，畫面用它寫下一步，例如可簽日或擋住它的前提。
+
+### 4.3 前提關係
+
+| `case_links.kind` | 被擋住的案件 | 前提案件 |
+| -- | -- | -- |
+| `managed_under` | 代管的租賃案件 | 委託管理案件 |
+| `sublet_under` | 轉租案件 | 包租案件 |
+| `brokered_under` | 仲介成交的租賃案件 | 委託租賃案件 |
+
+「已生效」指狀態是生效中，而且期間的最後一天還沒過。沒有迄日時，委託管理仍有效，包租與委託租賃視為無效。
+
+## 5. 每個畫面用哪個函式
+
+入口是 `import { caseModel } from '@/lib/case-model'`。函式不讀時鐘，需要「現在」時由呼叫端傳入 `now`。
+
+| 畫面 | 要顯示的事 | 函式 | 狀態 |
+| -- | -- | -- | -- |
+| 案件頁、案件列表 | 六步中的位置 | `deriveSpineStep(facts)` | 已實作 |
+| 案件頁、我的待辦 | 簽約清單與每項的下一步 | `deriveDocumentItems(facts, now)` | 已實作 |
+| 案件頁、案件列表 | 被哪一件前提擋住 | `deriveBlockers(facts)` | 已實作 |
+| 案件頁 | 還差哪些必要項目才生效 | `checkActivation(facts)` | 已實作 |
+| 屋主的租賃單位頁 | 委託與出租兩段清單、出租方式、轉租資料 | `deriveOwnerUnitView(input, now)` | 已實作 |
+| 刊登的入口與送出 | 能不能刊登、要不要指定經紀人 | `deriveListingEligibility(facts, now)` | 已實作 |
+| 轉租案件頁、我的待辦 | 通知出租人的期限與方式 | `deriveSubleaseNotice(facts, now)` | 已實作 |
+| 建立案件 | 標的對不對、要哪些條件與文件 | `checkTargets(kind, targets)`、`requirementsOf(kind, conditions)` | 已實作 |
+| 寫入狀態前 | 這個轉移允不允許 | `canTransition(kind, from, to)`、`statesOf(kind)` | 已實作 |
+| 我的待辦 | 等誰、做什麼、到期日 | 由項目狀態、簽署進度與承辦人推導 | 第二步 |
+| 資產總覽 | 資產健康度 | 指標另定 | 第二步 |
+| 以上全部 | 從資料庫讀出 `CaseFacts` 等輸入 | 讀取程式 | 第二步 |
+
+## 6. 新增一種業務
+
+1. 在 `src/lib/case-model/definitions/` 加一個定義檔。
+2. 在 `definitions/index.ts` 加一行。
+3. 在資料庫的 `case_kind` 與 `(case_kind, state)` 限制加上新值，值取自 `statesOf(kind)`。
+
+推導函式不用改。`extensibility.test.ts` 用一種只在測試裡的業務證明這一點。新業務用到新的文件種類、前提種類或成立條件時，另在 `types.ts` 加值。
