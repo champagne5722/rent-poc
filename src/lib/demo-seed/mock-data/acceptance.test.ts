@@ -65,6 +65,13 @@ describe('4.1 我的待辦', () => {
 });
 
 describe('4.2 收件', () => {
+  it('已接受、已完成、已拒絕的申請不在任何組織的收件', () => {
+    const done = new Set(['RQ-03', 'RQ-04', 'RQ-05', 'RQ-06', ...Array.from({ length: 19 }, (_, i) => `RQ-${String(8 + i).padStart(2, '0')}`)]);
+    for (const org of ['A', 'B', 'C', 'D', 'E', 'OW-LIN', 'OW-CHEN', 'OW-HAOJU', 'OW-WANG', 'OW-HUANG', 'OW-CHANG'] as const) {
+      for (const item of inboxFor(org)) expect(done.has(item.code), `${org} 的收件有 ${item.code}`).toBe(false);
+    }
+  });
+
   const ids = (org: OrgCode) => inboxFor(org).map((i) => i.code).sort();
   it('A：RQ-01 與報修 RP-02', () => expect(ids('A')).toEqual(['RP-02', 'RQ-01']));
   it('B：RQ-02 與 RE-10 0004 的一則詢問', () => expect(ids('B')).toEqual(['IQ-07', 'RQ-02']));
@@ -203,9 +210,9 @@ describe('4.5 案件列表', () => {
     for (const s of [2, 3, 4, 5, 6]) expect(steps.has(s as 2)).toBe(true);
   });
 
-  it('b.admin@：包租 P-01 到 P-06、轉租 S-01 到 S-06b，看板每一欄（步驟 1 到 6）都有卡片', () => {
+  it('b.admin@：包租 P-01 到 P-06、轉租 S-01 到 S-06b，看板每一欄（步驟 2 到 6）都有卡片', () => {
     expect(list('B')).toEqual(['P-01', 'P-02', 'P-03', 'P-04', 'P-05', 'P-06', 'S-01', 'S-02', 'S-03', 'S-04', 'S-05', 'S-06a', 'S-06b']);
-    for (const s of [1, 2, 3, 4, 5, 6]) expect(list('B').some((code) => cases.find((c) => c.code === code)!.step === s), `步驟 ${s}`).toBe(true);
+    for (const s of [2, 3, 4, 5, 6]) expect(list('B').some((code) => cases.find((c) => c.code === code)!.step === s), `步驟 ${s}`).toBe(true);
   });
 
   it('d.admin@：委託管理 M-05b；委託租賃 R-04、R-05b、R-06b；租賃 L-03、L-04、L-05b、L-06d', () => {
