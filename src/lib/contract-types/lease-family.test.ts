@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEGACY_TERMS, partyLabels } from '../labels';
 import { contractPdfRenderer } from '../contract-pdf';
-import { SUBLEASE_TEMPLATE, MASTER_LEASE_TEMPLATE } from '../clause-library';
+import { SUBLEASE_TEMPLATE, MASTER_LEASE_TEMPLATE_V3 } from '../clause-library';
 import { evaluateRouting } from '../signature-routing';
 import { SIGNATURE_RULES_VERSION } from '../signature-routing';
 import { defaultStatusAnnex, statusAnnexOf, statusAnnexRequired } from '../status-annex';
@@ -114,11 +114,11 @@ describe('稱謂與文件名', () => {
 
 describe('範本與法務審閱旗標', () => {
   it('兩種新類型各有自己的範本，且是未審閱', () => {
-    expect(currentTemplate('master_lease')).toBe(MASTER_LEASE_TEMPLATE);
+    expect(currentTemplate('master_lease')).toBe(MASTER_LEASE_TEMPLATE_V3);
     expect(currentTemplate('sublease')).toBe(SUBLEASE_TEMPLATE);
-    expect(MASTER_LEASE_TEMPLATE.legalReviewed).toBe(false);
+    expect(MASTER_LEASE_TEMPLATE_V3.legalReviewed).toBe(false);
     expect(SUBLEASE_TEMPLATE.legalReviewed).toBe(false);
-    expect(new Set(['residential-lease', 'management-agreement', MASTER_LEASE_TEMPLATE.id, SUBLEASE_TEMPLATE.id]).size).toBe(4);
+    expect(new Set(['residential-lease', 'management-agreement', MASTER_LEASE_TEMPLATE_V3.id, SUBLEASE_TEMPLATE.id]).size).toBe(4);
   });
 
   it('建立的草稿綁各自的範本，包租與轉租沒有選用條款', () => {

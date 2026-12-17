@@ -1,0 +1,69 @@
+// 附件一「租賃標的現況確認書」的畫法（#862、ADR-0112 決議 5）。
+// 另起一頁畫 12 項的表格，最後一頁是簽署欄：出租人、包租業、租賃住宅管理人員（條例第 32 條第 1 項第 3 款）。
+// 簽署欄用契約簽署欄同一個版面，所以簽名框的落點由 pdf-layout.ts 的 signatureBlockLayout 推得。
+
+import { blank } from './contract-clauses';
+import { contractEquipmentAnnex } from './equipment';
+import { partyLabels, practitionerTitle } from './labels';
+import {
+  CONDITION_ANNEX_NUMBER,
+  CONDITION_ANNEX_TITLE,
+  conditionAnnexDateLine,
+  conditionAnnexFromEquipment,
+  renderConditionAnnex,
+} from './master-lease-annex';
+import { drawSignatureBlock, type Writer } from './pdf';
+import {
+  ANNEX_TITLE_GAP_AFTER,
+  ANNEX_TITLE_SIZE,
+  BODY_SIZE,
+  CONDITION_ANNEX_CELL_SIZE,
+  CONDITION_ANNEX_COLUMNS,
+  CONDITION_ANNEX_COLUMN_WIDTHS,
+} from './pdf-layout';
+import type { PrintedPractitioner } from './practitioner-assignment/seats';
+import type { SeatView } from './signature-routing';
+import type { MasterLeaseContractFields } from './types';
+
+const LABELS = partyLabels('master_lease');
+const MANAGER_TITLE = practitionerTitle('rental_housing_manager');
+
+/** 分流條件有問題而沒有管理人員席位時用的席位，簽署欄仍然印三列。 */
+const UNASSIGNED_MANAGER_SEAT: SeatView = {
+  ruleId: '',
+  role: 'practitioner',
+  label: MANAGER_TITLE,
+  fullLabel: MANAGER_TITLE,
+  areaLabel: MANAGER_TITLE,
+  practitionerTitle: MANAGER_TITLE,
+};
+
+export function drawConditionAnnex(
+  w: Writer,
+  fields: MasterLeaseContractFields,
+  seats: readonly SeatView[],
+  practitioners: Readonly<Record<string, PrintedPractitioner>>,
+): void {
+  const annex = fields.conditionAnnex ?? conditionAnnexFromEquipment(contractEquipmentAnnex(fields));
+  const table = { columns: CONDITION_ANNEX_COLUMNS, widths: CONDITION_ANNEX_COLUMN_WIDTHS, size: CONDITION_ANNEX_CELL_SIZE };
+
+  w.addPage();
+  w.center(`${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}`, ANNEX_TITLE_SIZE, ANNEX_TITLE_GAP_AFTER);
+  w.text(conditionAnnexDateLine(annex), BODY_SIZE, { gapAfter: 8 });
+  w.tableRow(table.columns, { head: true, widths: table.widths, size: table.size });
+  for (const row of renderConditionAnnex(annex)) w.pagedTableRow([String(row.no), row.content, row.remark], table);
+
+  const manager = seats.find((seat) => seat.practitionerTitle === MANAGER_TITLE) ?? UNASSIGNED_MANAGER_SEAT;
+  const signers = [...seats.filter((seat) => seat.role !== 'practitioner'), manager];
+  drawSignatureBlock(
+    w,
+    signers,
+    (seat) => {
+      if (seat.role === 'party_a') return [`${LABELS.partyA}：${blank(fields.landlordName)}`, `Email：${blank(fields.landlordEmail)}`];
+      if (seat.role === 'party_b') return [`${LABELS.partyB}：${blank(fields.tenantName)}`, `Email：${blank(fields.tenantEmail)}`];
+      const person = practitioners[seat.ruleId];
+      return [`${MANAGER_TITLE}：${blank(person?.name)}`, `執業主體：${blank(person?.entityName)}`];
+    },
+    { heading: `${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}　簽署欄`, closing: '簽章日期：以電子簽署完成日為準' },
+  );
+}

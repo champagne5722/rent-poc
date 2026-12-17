@@ -1,6 +1,6 @@
 // 包租合約的類型定義（MIL-199、ADR-0030 決議 6）。
 // 屋主（出租人，甲方）把租賃單位出租給包租業者（包租業，乙方）並同意它轉租，法定文件名是住宅包租契約書。
-// 條文依內政部公告（master-lease-clauses.ts）。不附現況確認附件。簽署序列看案件種類 master_lease（簽章分流規則表不動）。
+// 條文依內政部公告（master-lease-clauses.ts）。範本 v4 的附件一「租賃標的現況確認書」存在 `conditionAnnex`（#862），v4 還不是現行版本，目前沒有填寫的畫面，缺漏檢核 conditionAnnexIssues 由 #855 第二步接上。簽署序列看案件種類 master_lease（簽章分流規則表不動）。
 
 import { documentNameOf, partyLabels } from '../labels';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';

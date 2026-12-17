@@ -23,6 +23,8 @@ import {
   ANNEX_TITLE_GAP_AFTER,
   ANNEX_TITLE_SIZE,
   BODY_SIZE,
+  FOOTER_SIZE,
+  FOOTER_Y,
   LINE_GAP,
   MARGIN,
   PAGE_H,
@@ -47,6 +49,9 @@ export function loadFontBytes(): Buffer {
   }
   return fontBytesCache;
 }
+
+/** `strictWrap` 不放在行首的字：英數字與半形符號、收尾標點、底線。 */
+const NOT_AT_LINE_START = /[\x20-\x7e，。、；：？）」＿]/;
 
 export class Writer {
   doc: PDFDocument;
@@ -91,10 +96,34 @@ export class Writer {
     return lines;
   }
 
-  text(text: string, size = BODY_SIZE, opts: { indent?: number; gapAfter?: number } = {}) {
+  /**
+   * 避頭點的斷行：英數字、收尾標點與底線不排在行首，往前找可以斷的字。整行都不能斷時才硬斷。
+   * 英數字排在行首時，這個字型的字距會變寬，文字會超出表格。既有文件用 `wrap`，版面不變。
+   */
+  strictWrap(text: string, size: number, maxWidth: number): string[] {
+    const lines: string[] = [];
+    for (const paragraph of text.split('\n')) {
+      let chars = [...paragraph];
+      for (;;) {
+        let end = 0;
+        let line = '';
+        while (end < chars.length && (end === 0 || this.font.widthOfTextAtSize(line + chars[end], size) <= maxWidth)) line += chars[end++];
+        if (end === chars.length) break;
+        let at = end;
+        while (at > 0 && NOT_AT_LINE_START.test(chars[at])) at--;
+        if (at === 0) at = end;
+        lines.push(chars.slice(0, at).join(''));
+        chars = chars.slice(at);
+      }
+      lines.push(chars.join(''));
+    }
+    return lines;
+  }
+
+  text(text: string, size = BODY_SIZE, opts: { indent?: number; gapAfter?: number; strict?: boolean } = {}) {
     const indent = opts.indent ?? 0;
     const maxWidth = PAGE_W - MARGIN * 2 - indent;
-    for (const line of this.wrap(text, size, maxWidth)) {
+    for (const line of opts.strict ? this.strictWrap(text, size, maxWidth) : this.wrap(text, size, maxWidth)) {
       this.ensure(size + LINE_GAP);
       this.page.drawText(line, {
         x: MARGIN + indent,
@@ -148,6 +177,33 @@ export class Writer {
       x += width;
     });
     this.y = bottom;
+  }
+
+  /**
+   * 畫一列內容可能很長的表格列：本頁放不下就換頁並重畫表頭，一頁也放不下就把這一列切成幾段接續，文字不會畫到頁外。
+   */
+  pagedTableRow(cells: readonly string[], opts: { columns: readonly string[]; widths: readonly number[]; size?: number }) {
+    const { columns, widths, size = BODY_SIZE } = opts;
+    const newPage = () => {
+      this.addPage();
+      this.tableRow(columns, { head: true, widths, size });
+    };
+    let rest = cells.map((cell, i) => this.strictWrap(cell, size, widths[i] - ANNEX_CELL_PAD_X * 2));
+    if (this.y - this.rowHeight(rest.map((lines) => lines.join('\n')), size, widths) < MARGIN) newPage();
+    while (rest.some((lines) => lines.length > 0)) {
+      const fits = Math.max(1, Math.floor((this.y - MARGIN - ANNEX_CELL_PAD_Y * 2 + LINE_GAP) / (size + LINE_GAP)));
+      this.tableRow(rest.map((lines) => lines.slice(0, fits).join('\n')), { widths, size });
+      rest = rest.map((lines) => lines.slice(fits));
+      if (rest.some((lines) => lines.length > 0)) newPage();
+    }
+  }
+
+  /** 在每一頁的頁尾印同一行字。全部內容畫完之後呼叫。 */
+  footer(text: string) {
+    const width = this.font.widthOfTextAtSize(text, FOOTER_SIZE);
+    for (const page of this.doc.getPages()) {
+      page.drawText(text, { x: (PAGE_W - width) / 2, y: FOOTER_Y, size: FOOTER_SIZE, font: this.font, color: rgb(0.1, 0.1, 0.1) });
+    }
   }
 
   center(text: string, size: number, gapAfter = 0) {
@@ -222,19 +278,27 @@ export function practitionerBlockLines(seat: SeatView, practitioner: PrintedPrac
 /**
  * 畫簽署欄（「立契約書人」以下）：另起一頁，依印列順序每個席位三行（兩行資料、一行簽章）。
  * 排版順序被 pdf-layout.ts 的 signatureBlockLayout() 重走一遍以推出預設落點，改這裡要一起改。
- * 租賃合約與委託管理合約共用，差別只在當事人兩行的內容（`linesOf` 回傳）。
+ * 各種合約共用，差別只在當事人兩行的內容（`linesOf` 回傳）。附件的簽署欄另傳標題與結尾文字（`texts`）。
  */
-export function drawSignatureBlock(w: Writer, seats: readonly SeatView[], linesOf: (seat: SeatView) => [string, string]): void {
+export function drawSignatureBlock(
+  w: Writer,
+  seats: readonly SeatView[],
+  linesOf: (seat: SeatView) => [string, string],
+  texts: { heading: string; closing: string } = {
+    heading: SIGNATURE_BLOCK_HEADING,
+    closing: '中華民國　簽約日期以電子簽署完成日為準',
+  },
+): void {
   w.addPage();
   w.y -= SIGN_BLOCK_TOP_GAP;
-  w.text(SIGNATURE_BLOCK_HEADING, SIGN_HEADING_SIZE, { gapAfter: SIGN_HEADING_GAP_AFTER });
+  w.text(texts.heading, SIGN_HEADING_SIZE, { gapAfter: SIGN_HEADING_GAP_AFTER });
   for (const seat of seats) {
     for (const line of linesOf(seat)) {
       w.text(line, BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
     }
     w.text('簽章：', BODY_SIZE, { gapAfter: SIGN_STAMP_BLANK });
   }
-  w.text(`中華民國　簽約日期以電子簽署完成日為準`, BODY_SIZE);
+  w.text(texts.closing, BODY_SIZE);
 }
 
 /**

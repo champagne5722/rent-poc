@@ -15,6 +15,8 @@ MIL-71 的成果。依據：P0-12 AC3、ADR-0018 決議 6 與 8、GLOSSARY「現
 
 ## 必附條件
 
+包租合約的附件一「租賃標的現況確認書」不在這個模組。它照內政部範本的 12 項撰寫，在 `src/lib/master-lease-annex/`（#862）。
+
 不另寫條件。`statusAnnexRequired(routing, contractType)` 問簽章分流規則表：簽署序列有席位的 `requiredFieldPages` 含 `status_annex` 就必附。第一版只有 `lease.master_lease` 的專任管理人員席位（包租，含居間加包租）。自管、代管、屋主與包租業者（自管且承租人是包租業者，ADR-0018 決議 8）、委託管理合約都不附。改條件時只改 `signature-routing/rules.ts` 的規則列。
 
 ## 儲存：放在合約欄位，不另開資料表
