@@ -1,0 +1,61 @@
+import type { CaseKind, CaseState, DocumentStatus, SpineStep } from '../case-model';
+
+// 新版案件列表的一列（#872，規格 docs/ui/list-spec.md 列表 6）。只有型別與狀態類的對照：
+// 畫面吃這個形狀，資料目前來自示範資料，之後來自資料庫。步驟、前提與進度由 case-model 推導，頁面不自己判斷。
+
+/** 狀態類：列表依它分組與預設檢視；看板才用個別狀態。 */
+export type CaseStatusClass = 'not_started' | 'in_progress' | 'ended';
+
+export const CASE_STATUS_CLASS: Record<CaseState, CaseStatusClass> = {
+  draft: 'not_started',
+  signing: 'in_progress',
+  active: 'in_progress',
+  move_out: 'in_progress',
+  settling: 'in_progress',
+  closed: 'ended',
+  aborted: 'ended',
+  terminated: 'ended',
+  expired: 'ended',
+};
+
+export const CASE_STATUS_CLASS_ORDER: readonly CaseStatusClass[] = ['not_started', 'in_progress', 'ended'];
+
+export const CASE_STATUS_CLASS_LABEL: Record<CaseStatusClass, string> = {
+  not_started: '未開始',
+  in_progress: '進行中',
+  ended: '已結束',
+};
+
+export interface CaseListFact {
+  label: string;
+  value: string;
+}
+
+export interface CaseListDocument {
+  title: string;
+  status: DocumentStatus;
+  required: boolean;
+}
+
+export interface CaseListRow {
+  id: string;
+  /** 資產名稱：物件地址，一個租賃單位時寫到單位（ADR-0113 決議 6）。 */
+  title: string;
+  /** 物件地址，分組與篩選用。 */
+  property: string;
+  kind: CaseKind;
+  state: CaseState;
+  statusClass: CaseStatusClass;
+  step: SpineStep;
+  /** 擋住這件案件的前提，寫成前提案件的業務名稱。空陣列是沒有被擋住。 */
+  blockedBy: string[];
+  /** 到簽約的進度 n/m。 */
+  progress: { done: number; total: number };
+  host: string;
+  /** 租期或委託期間的迄日；沒有時是 null。排序用。 */
+  termEnd: string | null;
+  /** 關鍵字搜尋用：案件名稱、對方當事人。 */
+  keywords: string;
+  facts: CaseListFact[];
+  documents: CaseListDocument[];
+}
