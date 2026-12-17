@@ -12,11 +12,12 @@
 
 import { caseModel, type CaseState } from '../case-model';
 
-export type MasterLeaseProblemCode = 'no_valid_master_lease' | 'sublease_exceeds_master_period';
+export type MasterLeaseProblemCode = 'no_valid_master_lease' | 'sublease_exceeds_master_period' | 'no_sublease_consent';
 
 export const NO_VALID_MASTER_LEASE_MESSAGE =
   '轉租案件必須連到有效的包租案件。包租案件必須是生效中，而且租期還沒有屆滿';
 export const SUBLEASE_EXCEEDS_MASTER_PERIOD_MESSAGE = '轉租的租賃期間不得超出包租合約的租賃期間';
+export const NO_SUBLEASE_CONSENT_MESSAGE = '包租案件沒有有效的轉租同意。出租人簽完附件二（轉租同意確認書）後才能轉租';
 
 /** 包租案件的事實。找不到、別的組織、沒有連結的情況，呼叫端傳 null，不要編造欄位。 */
 export interface MasterLeaseValidityFacts {
@@ -91,4 +92,19 @@ export interface SubleaseMasterLeaseFacts {
   /** 找不到、別的組織、沒有連結：null。 */
   master: MasterLeaseValidityFacts | null;
   sublease: SubleaseTermFacts;
+  /**
+   * 這件包租案件在主辦組織有有效的「轉租同意」出租權源（`org.leasing_authorities`，附件二完成時登錄，#855 丙段）。
+   * 包租案件結束時權源同時失效。
+   */
+  subleaseConsent: boolean;
+}
+
+/**
+ * 轉租送簽的包租問題：包租無效或租期超出時回那一項；包租有效但沒有轉租同意的權源時回 no_sublease_consent
+ * （條例第 9 條，ADR-0112 決議 5）。沒有問題回 null。
+ */
+export function subleaseSendProblem(facts: SubleaseMasterLeaseFacts, today: string): MasterLeaseProblem | null {
+  const problem = masterLeaseProblem(facts.master, facts.sublease, today);
+  if (problem) return problem;
+  return facts.subleaseConsent ? null : { code: 'no_sublease_consent', message: NO_SUBLEASE_CONSENT_MESSAGE };
 }

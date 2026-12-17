@@ -248,6 +248,17 @@ export async function activateCase(kit: RouteDb, orgId: string, caseId: string, 
            FROM org.contracts c WHERE k.id = $1 AND c.org_id = k.org_id AND c.id = $2`,
         [caseId, contractId],
       );
+      // 包租案件要附件二完成才生效（ADR-0112 決議 5）。完成時資料庫登錄「轉租同意」的出租權源，轉租送簽讀它（#855 丙段）
+      const { rows: kinds } = await db.query<{ case_kind: string }>('SELECT case_kind FROM org.cases WHERE id = $1', [caseId]);
+      if (kinds[0]?.case_kind === 'master_lease') {
+        const { rows: done } = await db.query(`SELECT 1 FROM org.documents WHERE case_id = $1 AND document_type = 'sublease_consent' AND status = 'completed'`, [caseId]);
+        if (done.length === 0) {
+          const documentId = newUlid();
+          await db.query(`INSERT INTO org.documents (id, org_id, case_id, document_type) VALUES ($1, $2, $3, 'sublease_consent')`, [documentId, orgId, caseId]);
+          await db.query(`UPDATE org.documents SET status = 'signing' WHERE id = $1`, [documentId]);
+          await db.query(`UPDATE org.documents SET status = 'completed', completed_at = now() WHERE id = $1`, [documentId]);
+        }
+      }
       await db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]);
     } finally {
       await db.query(`SELECT set_config('app.org_id', '', false)`);

@@ -18,7 +18,7 @@
 
 import { credentialStatusAt, type CredentialFacts } from '../credential-status';
 import { taipeiToday } from '../jobs/dates';
-import { masterLeaseProblem, type SubleaseMasterLeaseFacts } from '../master-lease-validity/rules';
+import { subleaseSendProblem, type SubleaseMasterLeaseFacts } from '../master-lease-validity/rules';
 import {
   CO_OWNER_CONSENT_NOT_MET_MESSAGE,
   CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE,
@@ -124,6 +124,8 @@ export type SendBlockCode =
   // 轉租合約對包租案件的檢查（MIL-211 資料段二甲），不是七項檢查
   | 'no_valid_master_lease'
   | 'sublease_exceeds_master_period'
+  // 包租案件沒有有效的轉租同意出租權源（#855 丙段）
+  | 'no_sublease_consent'
   // 審閱期（MIL-242），由 review-period.ts 產生，不是七項檢查。沒有交付日，或交付後還沒滿三個曆日
   | 'review_not_delivered'
   | 'review_period_open'
@@ -285,7 +287,7 @@ function masterLeaseReasons(facts: SendPreconditionFacts): SendBlockReason[] {
   if (!facts.masterLease || contractTypeOfFacts(facts.routing) !== 'sublease') return [];
   const at = new Date(facts.at);
   if (Number.isNaN(at.getTime())) return [{ code: 'no_valid_master_lease', message: '送簽時間格式不合，無法判斷包租案件是否有效' }];
-  const problem = masterLeaseProblem(facts.masterLease.master, facts.masterLease.sublease, taipeiToday(at));
+  const problem = subleaseSendProblem(facts.masterLease, taipeiToday(at));
   return problem ? [problem] : [];
 }
 
