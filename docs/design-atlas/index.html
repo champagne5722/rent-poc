@@ -2,86 +2,762 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>rent-poc 設計圖冊</title>
+<meta name="claude:search" content="rent-poc 的設計圖冊：22 張定案的架構圖與流程圖，分成產品需求與工作流程兩類。讀者從左側導覽或目錄跳到一張圖，點圖放大。頁面最後有每張圖的更新紀錄。">
 <style>
-:root{--bg:#f7f6f2;--card:#ffffff;--ink:#1f1f1c;--sub:#5f5e5a;--line:#e3e1d9;--ok-bg:#e1f5ee;--ok:#085041;--draft-bg:#faeeda;--draft:#633806;--link:#185fa5}
-@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#1f1f1e;--ink:#ecebe6;--sub:#a9a79f;--line:#33322f;--ok-bg:#04342c;--ok:#9fe1cb;--draft-bg:#412402;--draft:#fac775;--link:#85b7eb}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;line-height:1.7}
-main{max-width:1040px;margin:0 auto;padding:40px 20px 80px}
-h1{font-size:28px;font-weight:600;margin:0 0 4px}
-h2{font-size:18px;font-weight:600;margin:48px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
-h3{font-size:17px;font-weight:600;margin:0}
-p{margin:0}
-.lead{color:var(--sub);font-size:15px}
-.meta{color:var(--sub);font-size:13px;margin-top:8px}
-a{color:var(--link)}
-table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-weight:500;color:var(--sub);font-size:13px}
-.pill{display:inline-block;font-size:12px;padding:1px 9px;border-radius:999px;white-space:nowrap}
-.ok{background:var(--ok-bg);color:var(--ok)}
-.draft{background:var(--draft-bg);color:var(--draft)}
-figure{margin:0 0 28px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-figure header{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:16px 20px 4px}
-figure .no{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
-figure .q{padding:0 20px 14px;color:var(--sub);font-size:14px}
-figure img{display:block;width:100%;height:auto;border-top:1px solid var(--line);background:#fff}
-h2.cat{font-size:22px;margin:64px 0 4px;padding-bottom:10px;border-bottom:2px solid var(--ink)}
-h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
-.catlead{color:var(--sub);font-size:14px;margin:8px 0 0}
-.jump{margin-top:16px;font-size:15px;display:flex;gap:20px;flex-wrap:wrap}
-.grp{font-size:14px;font-weight:600;margin:20px 0 0}
-.log li{font-size:14px;margin:4px 0}
-.log time{color:var(--sub);font-variant-numeric:tabular-nums;margin-right:8px}
+/* ── 統一介面（2026-12-14 改）：照 UI 框架 shadcn/ui 的預設碼（現在是 b2fA：Nova、Neutral、Geist、Lucide）。
+   改樣式的流程：使用者在 https://ui.shadcn.com/create 調好，給預設碼，執行
+   python3 scripts/shadcn_preset.py pull <預設碼>。程式只改 shadcn:tokens 標記之間的色票、圓角、字型；
+   元件的尺寸與 hover 照 shadcn-preset/components 的框架原始碼。
+   公司主色在 company 標記之間，預設碼更新時不會被蓋掉。不在個別頁面另訂顏色。 ── */
+:root{
+  color-scheme:light;
+  /* shadcn:tokens:start */
+  /* 以下由 scripts/shadcn_preset.py 依預設碼產生，不要手改 */
+  --bg:oklch(1 0 0); --fg:oklch(0.145 0 0); --card:oklch(1 0 0); --muted:oklch(0.97 0 0); --muted-fg:oklch(0.556 0 0); --border:oklch(0.922 0 0); --input:oklch(0.922 0 0); --ring:oklch(0.708 0 0); --primary:oklch(0.205 0 0); --primary-fg:oklch(0.985 0 0); --secondary:oklch(0.97 0 0); --secondary-fg:oklch(0.205 0 0); --chart-1:oklch(0.87 0 0); --chart-2:oklch(0.556 0 0); --chart-3:oklch(0.439 0 0); --chart-4:oklch(0.371 0 0); --chart-5:oklch(0.269 0 0); --destructive:oklch(0.577 0.245 27.325); --sidebar:oklch(0.985 0 0); --sidebar-fg:oklch(0.145 0 0); --sidebar-accent:oklch(0.97 0 0); --sidebar-accent-fg:oklch(0.205 0 0); --sidebar-border:oklch(0.922 0 0);
+  --radius-sm:6px; --radius-md:8px; --radius-lg:10px; --radius-xl:14px; --radius-2xl:18px; --radius-3xl:22px; --radius-4xl:26px;
+  --font:"Geist","PingFang TC","Noto Sans TC",system-ui,-apple-system,sans-serif;
+  /* shadcn:tokens:end */
+  /* 公司主色（CI）：蓋過框架的主色。要換色只改 company 標記之間。白字在 --primary 上對比約 3.1:1，在 --primary-deep 上約 5.2:1，小字要加深時用 --primary-deep */
+  /* company:start */
+  --primary:#14a58c; --primary-fg:#ffffff; --primary-deep:#0e7a68;
+  /* 圖表色：以公司青綠為底的五階（淺到深）。蓋過框架的灰階圖表色 */
+  --chart-1:#7ecdc0; --chart-2:#14a58c; --chart-3:#0f7c69; --chart-4:#0b5b4d; --chart-5:#073a31;
+  /* company:end */
+  /* 閱讀用色與字型（reading 標記之間，預設碼更新時不會被蓋掉）：照 Apple 網頁的文字層級，使用者 2026-12-14 指定。
+     白底 #ffffff、區塊底 #f5f5f7、分隔線 #d2d2d7。文字四層：主標題 #1d1d1f（16.8:1）、長段內文 #424245（10.0:1）、
+     次要說明 #6e6e73（5.1:1）、註腳 #86868b（3.6:1，低於 4.5:1，只用在頁首小標與頁尾）。連結 #0066cc（5.6:1）。
+     字型：Mac 用系統字型（英文 SF Pro、中文蘋方），其他平台英數字先用 Inter 或 Segoe UI，中文接思源黑體、微軟正黑體 */
+  /* reading:start */
+  --font:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --bg:#ffffff; --card:#ffffff; --fg:#1d1d1f; --body-ink:#424245; --muted-fg:#6e6e73; --caption:#86868b; --link:#0066cc;
+  --muted:#f5f5f7; --border:#d2d2d7;
+  --sidebar:#f5f5f7; --sidebar-fg:#1d1d1f; --sidebar-accent:#e8e8ed; --sidebar-accent-fg:#1d1d1f; --sidebar-border:#d2d2d7;
+  /* reading:end */
+  /* 狀態色：不是 UI 框架的內容，沿用公司原本的色。只用在狀態點、狀態標籤與選中 */
+  --st-live:#14a58c; --st-live-fg:#0e7a68;
+  --st-building:#f2b400; --st-building-fg:#8a6500;
+  --st-gap:#eb5757; --st-next:#8a8f98; --st-external:#c3c6cc;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/20px var(--font);-webkit-font-smoothing:antialiased}
+.page{max-width:1320px;margin:0 auto;padding:48px 24px 96px}
+.num{font-variant-numeric:tabular-nums}
+
+/* 頁首：小標（mono）＋標題 */
+.eyebrow{font:11px/1.4 var(--mono);letter-spacing:.06em;color:var(--muted-fg);margin-bottom:10px}
+h1{font-size:30px;line-height:1.25;font-weight:600;letter-spacing:-.02em;margin:0 0 8px}
+.lead{font-size:15px;line-height:1.5;font-weight:500;max-width:860px;margin:0 0 16px}
+.hint{font-size:14px;color:var(--muted-fg);max-width:860px;margin:0 0 16px}
+
+/* 區塊：編號＋標題，依「重點 → 內容 → 下一步」排 */
+section{margin-top:48px}
+section:first-of-type{margin-top:0}
+h2{display:flex;align-items:baseline;gap:10px;font-size:18px;line-height:1.4;font-weight:600;margin:0 0 16px}
+h2 .n{font-size:14px;color:var(--muted-fg);font-variant-numeric:tabular-nums}
+h3{font-size:16px;line-height:24px;font-weight:500;margin:0}
+
+/* 卡片：照 Card（Nova）。內距上下 16px，內容區左右各 16px，1px 外圈（前景 10%），沒有陰影，圓角 14px，區塊間距 16px */
+.card{display:flex;flex-direction:column;gap:16px;padding:16px 0;background:var(--card);color:var(--fg);border-radius:var(--radius-xl);overflow:hidden;
+  box-shadow:0 0 0 1px color-mix(in oklab,var(--fg) 10%,transparent)}
+.card-head,.card-body,.card-row{padding:0 16px}
+.card-head{display:flex;align-items:center;gap:6px;font-size:16px;line-height:1.375;font-weight:500}   /* card-title */
+.card-desc{font-size:14px;line-height:20px;color:var(--muted-fg)}                                  /* card-description */
+
+/* 數字卡：Card 加 card-description 加數字。框架沒有這個元件，數字沿用 24px／600 */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.stat{gap:6px}
+.stat>*{padding:0 16px}
+.stat .lbl{display:flex;align-items:center;gap:6px;font-size:14px;line-height:20px;color:var(--muted-fg)}
+.stat .val{font-size:24px;line-height:32px;font-weight:600;font-variant-numeric:tabular-nums}
+.stat .sub{font-size:12px;line-height:16px;color:var(--muted-fg)}
+.stat .val.gap{color:var(--st-gap)}
+
+/* 狀態點（不是 UI 框架的內容，沿用） */
+.dot{display:inline-block;width:8px;height:8px;border-radius:999px;flex:none}
+.dot.live{background:var(--st-live)} .dot.building{background:var(--st-building)} .dot.gap{background:var(--st-gap)}
+.dot.next{width:9px;height:9px;border:1.5px dashed var(--st-next)} .dot.external{background:var(--st-external)}
+
+/* 標籤：照 Badge（Nova）。高 20px、內距 2px 8px、全圓、12px／500。沒加變體 = default（主色底） */
+.badge{display:inline-flex;align-items:center;gap:6px;height:20px;padding:2px 8px;border-radius:var(--radius-4xl);border:1px solid transparent;font-size:12px;line-height:16px;font-weight:500;white-space:nowrap;background:var(--primary);color:var(--primary-fg)}
+.badge.secondary{background:var(--secondary);color:var(--secondary-fg)}
+.badge.outline{background:transparent;color:var(--fg);border-color:var(--border)}
+.badge.destructive{background:color-mix(in oklab,var(--destructive) 10%,transparent);color:var(--destructive)}
+/* 狀態標籤：做法同 destructive（狀態色 10% 透明底、狀態色字），顏色用公司的狀態色 */
+.badge.pass{background:color-mix(in oklab,var(--st-live) 10%,transparent);color:var(--st-live-fg)}
+.badge.look{background:color-mix(in oklab,var(--st-building) 10%,transparent);color:var(--st-building-fg)}
+.badge.fail{background:color-mix(in oklab,var(--st-gap) 10%,transparent);color:var(--st-gap)}
+
+/* 按鈕：照 Button（Nova）。default 高 32px、內距 0 10px、14px／500、圓角 10px。尺寸 xs 24、sm 28、default 32、lg 36 */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 10px;border-radius:var(--radius-lg);border:1px solid transparent;font:500 14px/20px var(--font);cursor:pointer;white-space:nowrap;background:var(--primary);color:var(--primary-fg);transition:background-color .15s}
+.btn:hover{background:color-mix(in oklab,var(--primary) 80%,transparent)}   /* 框架：hover:bg-primary/80 */
+.btn:active{translate:0 1px}
+.btn.xs{height:24px;padding:0 8px;font-size:12px;line-height:16px;gap:4px;border-radius:var(--radius-md)}
+.btn.sm{height:28px;padding:0 10px;font-size:12.8px;gap:4px;border-radius:var(--radius-md)}
+.btn.lg{height:36px;padding:0 10px}
+.btn.secondary{background:var(--secondary);color:var(--secondary-fg)} .btn.secondary:hover{background:color-mix(in oklab,var(--secondary),var(--fg) 5%)}
+.btn.outline{background:var(--bg);color:var(--fg);border-color:var(--border)} .btn.outline:hover{background:var(--muted)}
+.btn.ghost{background:transparent;color:var(--fg)} .btn.ghost:hover{background:var(--muted)}
+.btn.destructive{background:color-mix(in oklab,var(--destructive) 10%,transparent);color:var(--destructive)} .btn.destructive:hover{background:color-mix(in oklab,var(--destructive) 20%,transparent)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}   /* 框架：focus-visible:ring-3 ring-ring/50 */
+
+/* 輸入框與標籤：照 Input、Label（Nova）。高 32px、內距 4px 10px、圓角 10px、透明底、1px --input 框 */
+.label{font-size:14px;line-height:14px;font-weight:500}
+.input{height:32px;width:100%;padding:4px 10px;border:1px solid var(--input);border-radius:var(--radius-lg);background:transparent;color:var(--fg);font:400 14px/20px var(--font)}
+.input::placeholder{color:var(--muted-fg)}
+.input[aria-invalid="true"]{border-color:var(--destructive);box-shadow:0 0 0 3px color-mix(in oklab,var(--destructive) 20%,transparent)}
+.input:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}   /* 框架：ring-3 ring-ring/50 */
+
+/* 頁籤：照 Tabs（Nova）。列高 32px、內距 3px、圓角 10px、底 --muted。選中白底、圓角 8px、沒有陰影；沒選中字色是前景 60% 透明 */
+.tabs{display:inline-flex;align-items:center;height:32px;padding:3px;border-radius:var(--radius-lg);background:var(--muted);max-width:100%;overflow-x:auto}
+.tab{flex:none;height:calc(100% - 1px);padding:2px 6px;border:0;border-radius:var(--radius-md);background:transparent;color:color-mix(in oklab,var(--fg) 60%,transparent);font:500 14px/20px var(--font);cursor:pointer;white-space:nowrap}
+.tab:hover{color:var(--fg)}
+.tab:focus-visible{outline:0;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}   /* 框架：ring-[3px] ring-ring/50 */
+.tab[aria-selected="true"]{background:var(--bg);color:var(--fg)}
+
+/* 表格：照 Table（Nova）。14px／20px，外層沒有框與圓角；表頭高 40px、內距 0 8px、字重 500、字色前景、沒有底色；儲存格內距 8px；列底線 1px */
+.table{width:100%;border-collapse:collapse;font-size:14px;line-height:20px}
+.table th{height:40px;padding:0 8px;text-align:left;font-weight:500;color:var(--fg);border-bottom:1px solid var(--border)}
+.table td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
+.table tbody tr:last-child td{border-bottom:0}
+.table tbody tr:hover td{background:color-mix(in oklab,var(--muted) 50%,transparent)}   /* 框架：hover:bg-muted/50 */
+.card>.table th:first-child,.card>.table td:first-child{padding-left:16px}   /* 放在卡片裡時，與卡片內容的 16px 對齊 */
+.card>.table th:last-child,.card>.table td:last-child{padding-right:16px}
+
+/* 提示與警告：照 Alert（Nova）。細框、圓角 10px、左邊一個圖示、標題加說明，不加左側色條。只用在需要讀者注意的事 */
+.alert{display:grid;grid-template-columns:16px minmax(0,1fr);column-gap:8px;row-gap:2px;align-items:start;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);color:var(--fg);font-size:14px;line-height:20px}
+.alert>svg{width:16px;height:16px;grid-row:span 2;translate:0 2px;color:currentColor}
+.alert-title{grid-column:2;font-weight:500}
+.alert-description{grid-column:2;color:var(--muted-fg)}
+.alert.destructive{color:var(--destructive)}
+.alert.destructive .alert-description{color:var(--destructive);opacity:.9}
+
+/* 收合段：照 Accordion（Nova）。沒有外框；項目間 1px 分隔線；標題上下內距 10px、14px／500、右側 Lucide chevron-down（16px、灰）；內容下內距 10px。左右不加內距 */
+details{border-bottom:1px solid var(--border)}
+details>summary:hover{text-decoration:underline}   /* 框架：hover:underline */
+details>summary{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:10px 0;border-radius:var(--radius-lg);cursor:pointer;list-style:none;font-weight:500}
+details>summary::-webkit-details-marker{display:none}
+details>summary::after{content:"";flex:none;width:16px;height:16px;background:var(--muted-fg);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat}
+details[open]>summary::after{rotate:180deg}
+details>:not(summary){padding:0 0 10px}
+.accordion{display:flex;flex-direction:column;width:100%}
+.accordion>details:last-child{border-bottom:0}
+
+/* 按鈕尺寸：icon 32、icon-xs 24（圖示 12）、icon-sm 28、icon-lg 36，都是正方形 */
+.btn.icon{width:32px;padding:0} .btn.icon-xs{width:24px;height:24px;padding:0;border-radius:var(--radius-md)} .btn.icon-xs svg{width:12px;height:12px}
+.btn.icon-sm{width:28px;height:28px;padding:0;border-radius:var(--radius-md)} .btn.icon-lg{width:36px;height:36px;padding:0}
+.btn svg{width:16px;height:16px;flex:none}
+
+/* 進度條：照 Progress（Nova）。軌道高 4px、全圓、底 --muted；指示條 --primary；標籤 14px／500，數值靠右、灰字 */
+.progress{display:flex;flex-wrap:wrap;gap:12px}
+.progress-label{font-size:14px;line-height:20px;font-weight:500}
+.progress-value{margin-left:auto;font-size:14px;line-height:20px;color:var(--muted-fg);font-variant-numeric:tabular-nums}
+.progress-track{display:flex;align-items:center;width:100%;height:4px;border-radius:999px;background:var(--muted);overflow:hidden}
+.progress-bar{height:100%;background:var(--primary);transition:width .2s}
+
+/* 分隔線：照 Separator。1px、--border 色 */
+.separator{flex:none;width:100%;height:1px;margin:0;border:0;background:var(--border)}
+.separator.vertical{width:1px;height:auto;align-self:stretch}
+
+/* 列表項：照 Item（Nova）。一列含圖示或圖、標題、說明、動作。預設內距 10px 12px、圓角 10px、無框；outline 有框；muted 底 --muted 的 50%；sm、xs 較緊 */
+.item-group{display:flex;flex-direction:column;gap:16px;width:100%}
+.item-group.tight{gap:10px}
+.item{display:flex;flex-wrap:wrap;align-items:center;gap:10px;width:100%;padding:10px 12px;border:1px solid transparent;border-radius:var(--radius-lg);font-size:14px;line-height:20px;color:inherit;text-decoration:none;transition:background-color .1s}
+.item.outline{border-color:var(--border)}
+.item.muted-bg{background:color-mix(in oklab,var(--muted) 50%,transparent)}
+.item.sm{gap:10px;padding:10px 12px} .item.xs{gap:8px;padding:8px 10px}
+a.item:hover{background:var(--muted)}
+.item-media{display:flex;flex:none;align-items:center;justify-content:center;gap:8px}
+.item-media svg{width:16px;height:16px}
+.item:has(.item-description)>.item-media{align-self:flex-start;translate:0 2px}
+.item-media.image{width:40px;height:40px;border-radius:var(--radius-sm);overflow:hidden}
+.item.sm .item-media.image{width:32px;height:32px} .item.xs .item-media.image{width:24px;height:24px}
+.item-media.image img{width:100%;height:100%;object-fit:cover}
+.item-content{display:flex;flex:1;flex-direction:column;gap:4px}
+.item.xs .item-content{gap:0}
+.item-title{display:flex;align-items:center;gap:8px;width:fit-content;font-weight:500;line-height:1.375}
+.item-description{margin:0;color:var(--muted-fg);font-weight:400;line-height:1.5;text-align:left}
+.item-actions{display:flex;align-items:center;gap:8px}
+.item-header,.item-footer{display:flex;flex-basis:100%;align-items:center;justify-content:space-between;gap:8px}
+.item-separator{margin:8px 0}
+
+/* 空狀態：照 Empty（Nova）。置中、虛線框（文件範例加框）、圓角 14px、內距 24px；圖示框 32px、圓角 10px、底 --muted；標題 14px／500；說明 14px 灰字 */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;width:100%;padding:24px;border:1px dashed var(--border);border-radius:var(--radius-xl);text-align:center;text-wrap:balance}
+.empty-header{display:flex;max-width:384px;flex-direction:column;align-items:center;gap:8px}
+.empty-media{display:flex;align-items:center;justify-content:center;width:32px;height:32px;margin-bottom:8px;border-radius:var(--radius-lg);background:var(--muted);color:var(--fg)}
+.empty-media svg{width:16px;height:16px}
+.empty-title{font-size:14px;line-height:20px;font-weight:500;letter-spacing:-.025em}
+.empty-description{margin:0;font-size:14px;line-height:1.625;color:var(--muted-fg)}
+.empty-content{display:flex;width:100%;max-width:384px;flex-direction:column;align-items:center;gap:10px;font-size:14px}
+
+/* 路徑導覽：照 Breadcrumb（Nova）。14px 灰字，項目間距 6px，分隔符是 Lucide chevron-right（14px），目前頁是前景色 */
+.breadcrumb ol{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;padding:0;list-style:none;font-size:14px;line-height:20px;color:var(--muted-fg);overflow-wrap:anywhere}
+.breadcrumb li{display:inline-flex;align-items:center;gap:4px}
+.breadcrumb a{color:inherit;text-decoration:none;transition:color .15s} .breadcrumb a:hover{color:var(--fg)}
+.breadcrumb [aria-current="page"]{color:var(--fg)}
+.breadcrumb .sep{width:14px;height:14px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center/contain no-repeat}
+
+/* 頭像：照 Avatar。預設 32px，sm 24px、lg 40px，全圓；框是 1px --border；沒有圖時顯示文字，底 --muted、灰字 14px（sm 12px）。一組時重疊 8px、外圈 2px 白 */
+.avatar{position:relative;display:flex;flex:none;width:32px;height:32px;border-radius:999px;user-select:none}
+.avatar.sm{width:24px;height:24px} .avatar.lg{width:40px;height:40px}
+.avatar::after{content:"";position:absolute;inset:0;border-radius:999px;border:1px solid var(--border);mix-blend-mode:darken;pointer-events:none}
+.avatar img{width:100%;height:100%;border-radius:999px;object-fit:cover;aspect-ratio:1}
+.avatar-fallback{display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:999px;background:var(--muted);color:var(--muted-fg);font-size:14px;line-height:20px}
+.avatar.sm .avatar-fallback{font-size:12px}
+.avatar-group{display:flex}
+.avatar-group>.avatar{box-shadow:0 0 0 2px var(--bg)} .avatar-group>.avatar+.avatar{margin-left:-8px}
+
+/* 切換鈕與切換鈕組：照 Toggle、Toggle Group（Nova）。高 32px、內距 0 10px、圓角 10px、14px／500；按下去（aria-pressed）底 --muted。組內項目接在一起，頭尾全圓；outline 變體每個有 1px 框 */
+.toggle{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:32px;min-width:32px;padding:0 10px;border:1px solid transparent;border-radius:var(--radius-lg);background:transparent;color:inherit;font:500 14px/20px var(--font);white-space:nowrap;cursor:pointer;transition:background-color .15s}
+.toggle:hover{background:var(--muted);color:var(--fg)}
+.toggle[aria-pressed="true"]{background:var(--muted)}
+.toggle:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}
+.toggle.outline{border-color:var(--input)}
+.toggle svg{width:16px;height:16px;flex:none}
+.toggle-group{display:flex;width:fit-content;align-items:center;flex-wrap:wrap}
+.toggle-group>.toggle{border-radius:0;position:relative;padding:0 8px}
+.toggle-group>.toggle:first-child{border-top-left-radius:var(--radius-lg);border-bottom-left-radius:var(--radius-lg)}
+.toggle-group>.toggle:last-child{border-top-right-radius:var(--radius-lg);border-bottom-right-radius:var(--radius-lg)}
+.toggle-group>.toggle:focus-visible{z-index:1}
+.toggle-group.outline{border-radius:var(--radius-lg)}
+.toggle-group.outline>.toggle{border-color:var(--input);border-left-width:0}
+.toggle-group.outline>.toggle:first-child{border-left-width:1px}
+
+/* 提示：照 Tooltip（Nova）。前景色底、背景色字、12px、圓角 8px、內距 6px 12px、最寬 320px，帶一個 10px 的小箭頭；滑過或聚焦才顯示。內容多時改用說明文字 */
+.tip{position:relative;display:inline-block}
+.tip-content{position:absolute;z-index:50;bottom:calc(100% + 10px);left:50%;translate:-50% 0;width:max-content;max-width:320px;padding:6px 12px;border-radius:var(--radius-md);background:var(--fg);color:var(--bg);font-size:12px;line-height:16px;font-weight:400;text-align:left;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .1s}
+.tip-content::after{content:"";position:absolute;left:50%;bottom:-10px;width:10px;height:10px;border-radius:2px;background:var(--fg);translate:-50% calc(-50% - 2px);rotate:45deg}
+.tip:hover>.tip-content,.tip:focus-within>.tip-content{opacity:1;visibility:visible}
+.card:has(.tip){overflow:visible}   /* 卡片預設裁掉超出的內容，含提示的卡片要放開，提示才不會被切 */
+.tip-trigger{border-bottom:1px dotted var(--muted-fg);cursor:help}
+
+/* 彈出視窗與側板：照 Dialog、Sheet（Nova），用瀏覽器原生 dialog。底 --card、字 --fg；Dialog 沒有陰影、1px 外圈（前景 10%），Sheet 陰影 shadow-lg；背景罩黑 10% 加輕微模糊。
+   Dialog：圓角 14px、內距 16px、最寬 384px、置中，footer 灰底接到邊。Sheet：靠右滿高、寬 75% 最寬 384px、左側 1px 框、內距在 header 與 footer（16px） */
+.dialog,.sheet{padding:0;border:0;background:var(--card);color:var(--fg);font-size:14px;line-height:20px;box-shadow:0 0 0 1px color-mix(in oklab,var(--fg) 10%,transparent)}
+.dialog::backdrop,.sheet::backdrop{background:rgb(0 0 0/.1);backdrop-filter:blur(2px)}
+.dialog{width:calc(100% - 32px);max-width:384px;border-radius:var(--radius-xl);overflow:hidden}
+.dialog[open]{display:grid;gap:16px;padding:16px}
+.dialog.wide{max-width:min(1100px,calc(100% - 32px))}
+/* 互動示範（Demo）：框架沒有這個元件，照 Card 的框與圓角組。頂部一列放情境頁籤與按鈕，頁籤放不下時換行，不壓扁文字；
+   內文欄太窄時按「全螢幕操作」（按鈕加 data-demo-full），整個示範搬進全螢幕的 Dialog，關掉或按 Esc 後搬回原處，操作進度保留 */
+.demo-frame{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:var(--radius-xl);background:var(--card);color:var(--fg);font-size:14px;line-height:20px;letter-spacing:0;overflow:hidden}
+.demo-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border)}
+.demo-bar .tabs{flex-wrap:wrap;height:auto;row-gap:2px}
+.demo-bar .tab{height:26px}
+.demo-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.demo-body{overflow-x:auto}
+.dialog.demo-full{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0;padding:12px;overflow:auto}
+.dialog.demo-full[open]{display:block}
+.dialog.demo-full>.demo-frame{min-height:100%}
+/* 按鈕的 link 變體：照 Button variant="link"。透明底、主色字、滑過加底線 */
+.btn.link{height:auto;padding:0;background:transparent;color:var(--primary);text-underline-offset:4px}
+.btn.link:hover{background:transparent;text-decoration:underline}
+/* 表格選中的列：照 Table 的 data-[state=selected]:bg-muted */
+.table tbody tr[data-state="selected"] td{background:var(--muted)}
+/* 勾選框：照 Checkbox。16px、圓角 4px、1px --input 框；勾選後主色底、前景色的勾（Lucide check）。用原生 input[type=checkbox] 加 class */
+.checkbox{appearance:none;flex:none;display:inline-grid;place-content:center;width:16px;height:16px;margin:0;border:1px solid var(--input);border-radius:4px;background:transparent;cursor:pointer;transition:background-color .15s}
+.checkbox::before{content:"";width:14px;height:14px;background:var(--primary-fg);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat;scale:0}
+.checkbox:checked{background:var(--primary);border-color:var(--primary)}
+.checkbox:checked::before{scale:1}
+/* 單選：照 Radio Group Item。16px 圓形、1px --input 框；選中後主色底、中間 8px 前景色圓點。一組放在 .radio-group（直排、間距 8px） */
+.radio-group{display:grid;gap:8px;width:100%}
+.radio{appearance:none;flex:none;display:inline-grid;place-content:center;width:16px;height:16px;margin:0;border:1px solid var(--input);border-radius:999px;background:transparent;cursor:pointer}
+.radio::before{content:"";width:8px;height:8px;border-radius:999px;background:var(--primary-fg);scale:0}
+.radio:checked{background:var(--primary);border-color:var(--primary)}
+.radio:checked::before{scale:1}
+.checkbox:focus-visible,.radio:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}
+.checkbox:disabled,.radio:disabled{opacity:.5;cursor:not-allowed}
+/* 多行輸入：照 Textarea。最小高 64px、內距 8px 10px、圓角 10px、1px --input 框、14px */
+.textarea{display:flex;width:100%;min-height:64px;padding:8px 10px;border:1px solid var(--input);border-radius:var(--radius-lg);background:transparent;color:var(--fg);font:400 14px/20px var(--font);resize:vertical;field-sizing:content}
+.textarea::placeholder{color:var(--muted-fg)}
+/* 原生下拉選單：照 Native Select。外框 .native-select 包 select；高 32px（sm 28px）、圓角 10px、右側 Lucide chevron-down（16px、灰） */
+.native-select{position:relative;width:fit-content}
+.native-select select{height:32px;width:100%;min-width:0;appearance:none;padding:4px 32px 4px 10px;border:1px solid var(--input);border-radius:var(--radius-lg);background:transparent;color:var(--fg);font:400 14px/20px var(--font);cursor:pointer}
+.native-select.sm select{height:28px;padding-top:2px;padding-bottom:2px}
+.native-select::after{content:"";position:absolute;top:50%;right:10px;width:16px;height:16px;translate:0 -50%;background:var(--muted-fg);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;pointer-events:none}
+.textarea:focus-visible,.native-select select:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}
+.textarea:disabled,.native-select select:disabled{opacity:.5;cursor:not-allowed}
+/* 欄位：照 Field。.field 直排間距 8px；.field.horizontal 橫排（勾選框、單選在左）；.field-content 放 .field-title 與 .field-description；錯誤訊息 .field-error；
+   一組用 .field-set 加 .field-legend。選項做成卡片時，用 label.field-choice 包住 .field：細框、圓角 10px、內距 10px，選中時主色 30% 框加 5% 底 */
+.field-set{display:flex;flex-direction:column;gap:12px;min-width:0;margin:0;padding:0;border:0}
+.field-legend{margin-bottom:6px;padding:0;font-size:14px;line-height:20px;font-weight:500}
+.field{display:flex;flex-direction:column;gap:8px;width:100%}
+.field.horizontal{flex-direction:row;align-items:flex-start}
+.field.horizontal>.checkbox,.field.horizontal>.radio{margin-top:2px}
+.field-content{display:flex;flex:1;flex-direction:column;gap:2px;line-height:1.375}
+.field-label,.field-title{display:flex;width:fit-content;align-items:center;gap:8px;font-size:14px;line-height:1.375;font-weight:500}
+.field-description{margin:0;text-align:left;font-size:14px;line-height:1.5;font-weight:400;color:var(--muted-fg)}
+.field-error{font-size:14px;line-height:1.5;font-weight:400;color:var(--destructive)}
+.field[data-disabled="true"]{opacity:.5}
+label.field-choice{display:flex;width:100%;border:1px solid var(--border);border-radius:var(--radius-lg);cursor:pointer;transition:background-color .15s}
+label.field-choice>.field{padding:10px}
+label.field-choice:not(:has(:disabled)):hover{background:color-mix(in oklab,var(--muted) 50%,transparent)}
+label.field-choice:has(:checked){border-color:color-mix(in oklab,var(--primary) 30%,transparent);background:color-mix(in oklab,var(--primary) 5%,transparent)}
+label.field-choice:has(:focus-visible){border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}
+label.field-choice:has(:disabled){cursor:not-allowed}
+/* 步驟條：照 reui Stepper（以 shadcn/ui 為基礎）的直排。圓點 24px：未到是 --muted 底，進行中與完成是主色底；完成時圓點內是勾；步驟之間 2px 的線，完成後變主色。
+   標記：ol.stepper > li.stepper-item[data-state=completed|active|inactive] > .stepper-indicator ＋ .stepper-body（.stepper-title、.stepper-description，可再放內容） */
+.stepper{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.stepper-item{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr);column-gap:12px;padding-bottom:20px}
+.stepper-item:last-child{padding-bottom:0}
+.stepper-item:not(:last-child)::after{content:"";position:absolute;left:11px;top:28px;bottom:4px;width:2px;border-radius:2px;background:var(--muted)}
+.stepper-item[data-state="completed"]:not(:last-child)::after{background:var(--primary)}
+.stepper-indicator{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:var(--muted);color:var(--muted-fg);font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+.stepper-item[data-state="active"] .stepper-indicator,.stepper-item[data-state="completed"] .stepper-indicator{background:var(--primary);color:var(--primary-fg)}
+.stepper-item[data-state="completed"] .stepper-indicator{font-size:0}
+.stepper-item[data-state="completed"] .stepper-indicator::before{content:"";width:14px;height:14px;background:var(--primary-fg);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat}
+.stepper-body{display:flex;flex-direction:column;gap:4px;min-width:0;padding-top:2px}
+.stepper-title{font-size:14px;line-height:20px;font-weight:500;color:var(--fg)}
+.stepper-item[data-state="inactive"] .stepper-title{color:var(--muted-fg)}
+.stepper-description{margin:0;font-size:14px;line-height:20px;color:var(--muted-fg)}
+/* 步驟條的橫排：照 reui Stepper orientation="horizontal"。佔滿整列寬，圓點右邊接標題，步驟之間的線拉滿剩下的寬度；完成的線是主色 */
+.stepper.horizontal{flex-direction:row;align-items:center;width:100%}
+.stepper.horizontal>.stepper-item{display:flex;align-items:center;gap:8px;padding-bottom:0}
+.stepper.horizontal>.stepper-item:not(:last-child){flex:1}
+.stepper.horizontal>.stepper-item:not(:last-child)::after{position:static;flex:1;min-width:16px;width:auto;height:2px;margin:0 4px}
+.stepper.horizontal .stepper-title{white-space:nowrap}
+/* 時間軸：照 reui Timeline 的直排。左側 16px 圓點（2px 主色 20% 框，完成時主色底）與 2px 的線；日期 12px、標題 14px／500、內容 14px 灰字。
+   標記：ol.timeline > li.timeline-item[data-completed] > .timeline-date、.timeline-title、.timeline-content */
+.timeline{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.timeline-item{position:relative;display:flex;flex-direction:column;gap:2px;margin-left:32px;padding-bottom:24px}
+.timeline-item:last-child{padding-bottom:0}
+.timeline-item::before{content:"";position:absolute;left:-32px;top:0;width:16px;height:16px;box-sizing:border-box;border:2px solid color-mix(in oklab,var(--primary) 20%,transparent);border-radius:999px;background:var(--card)}
+.timeline-item[data-completed]::before{border-color:var(--primary);background:var(--primary)}
+.timeline-item:not(:last-child)::after{content:"";position:absolute;left:-25px;top:20px;bottom:4px;width:2px;background:color-mix(in oklab,var(--primary) 10%,transparent)}
+.timeline-date{margin-bottom:2px;font-size:12px;line-height:16px;font-weight:500;color:var(--muted-fg);font-variant-numeric:tabular-nums}
+.timeline-title{font-size:14px;line-height:20px;font-weight:500;color:var(--fg)}
+.timeline-content{font-size:14px;line-height:20px;color:var(--muted-fg)}
+/* 情境入口卡：示範不放在內文欄，頁面上只放一排入口卡。卡片是 button.item.outline，加 data-demo-open="對話框 id"，
+   可再加 data-demo-pick="選擇器"：打開前先點對話框裡符合的元素（例如切到那個情境）。對話框是 dialog.dialog.demo-full，裡面放 .demo-frame；關閉鈕加 data-demo-close */
+.demo-entries{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.demo-entries>.item{text-align:left;cursor:pointer;background:var(--card);font:inherit;color:inherit;align-items:flex-start}
+.demo-entries>.item:hover{background:var(--muted)}
+.demo-entries>.item:focus-visible{outline:0;border-color:var(--ring);box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 30%,transparent)}
+.sheet{position:fixed;inset:0 0 0 auto;width:75%;max-width:384px;height:100%;max-height:none;margin:0;border-left:1px solid var(--border);box-shadow:0 10px 15px -3px rgb(0 0 0/.1),0 4px 6px -4px rgb(0 0 0/.1)}
+.sheet[open]{display:flex;flex-direction:column;gap:16px}
+.sheet.left{inset:0 auto 0 0;border-left:0;border-right:1px solid var(--border)}
+.dialog-header{display:flex;flex-direction:column;gap:8px}
+.sheet-header{display:flex;flex-direction:column;gap:2px;padding:16px}
+.dialog-title,.sheet-title{margin:0;font-size:16px;line-height:1;font-weight:500}
+.sheet-title{line-height:24px}
+.dialog-description,.sheet-description{margin:0;color:var(--muted-fg)}
+.dialog-footer,.sheet-footer{display:flex;flex-direction:column-reverse;gap:8px}
+.dialog-footer{justify-content:flex-end;margin:0 -16px -16px;padding:16px;border-top:1px solid var(--border);background:color-mix(in oklab,var(--muted) 50%,transparent)} .sheet-footer{margin-top:auto;padding:16px}
+@media(min-width:640px){.dialog-footer{flex-direction:row}}
+.sheet-body{flex:1;overflow:auto;padding:0 16px}
+.dialog-close{position:absolute;top:8px;right:8px} .sheet-close{position:absolute;top:12px;right:12px}
+
+/* 程式碼區塊：照 Code Block（Nova）。透明底、1px --input 框、圓角 10px；標題 14px／500；內文 mono、行高 1.625、內距 20px。added 行底前景 5% 加「+」，removed 行底紅 10% 加「−」；destructive 變體整塊偏紅 */
+.code-block{position:relative;display:flex;flex-direction:column;width:100%;min-width:0;overflow:hidden;border-radius:var(--radius-lg);border:1px solid var(--input);color:var(--fg);font-size:14px;line-height:20px}
+.code-block.destructive{border-color:color-mix(in oklab,var(--destructive) 30%,transparent);color:var(--destructive)}
+.code-block.sm{font-size:12px}
+.code-block-header{display:flex;align-items:center;gap:8px;min-width:0;padding:12px 12px 0;color:var(--muted-fg)}
+.code-block.destructive .code-block-header{color:var(--destructive)}
+.code-block-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font);font-weight:500;color:var(--fg)}
+.code-block.destructive .code-block-title{color:var(--destructive)}
+.code-block-actions{display:flex;align-items:center;gap:4px;margin:-4px -6px -4px auto}
+.code-block pre{margin:0;min-width:0;overflow:auto;padding:12px;font:13px/1.625 var(--mono);tab-size:2}
+.code-block-header+pre{padding-top:8px}
+.code-line{position:relative;display:block;min-height:1lh;margin:0 -12px;padding:0 12px}
+.code-line.added{background:var(--muted)} .code-line.added::after{content:"+";position:absolute;left:4px;top:0;color:var(--muted-fg)}
+.code-line.removed{background:color-mix(in oklab,var(--destructive) 10%,transparent)} .code-line.removed::after{content:"−";position:absolute;left:4px;top:0;color:var(--destructive)}
+.code-line.highlighted{background:var(--muted)}
+.code-block[data-numbered] pre{counter-reset:line}
+.code-block[data-numbered] .code-line::before{content:counter(line);counter-increment:line;display:inline-block;min-width:24px;margin-right:12px;text-align:end;color:var(--muted-fg)}
+
+/* 圖表：照 Chart 的容器樣式。軸上文字 12px 灰字，格線是 --border 的 50%，圖例項目的色塊 8px、圓角 2px，提示框圓角 14px。
+   框架的圖表用 recharts 畫，這裡用 SVG 畫同樣的樣子；色用 --chart-1 到 --chart-5 */
+.chart{display:flex;flex-direction:column;gap:12px;width:100%;font-size:12px}
+.chart svg{width:100%;max-width:640px;height:auto;display:block;margin:0 auto}   /* 不放大過 viewBox，軸上文字才會維持 12px */
+.chart .tick{fill:var(--muted-fg);font-size:12px}
+.chart .grid{stroke:var(--border);stroke-opacity:.5}
+.chart-legend{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px}
+.chart-legend>span{display:flex;align-items:center;gap:6px}
+.chart-legend i{width:8px;height:8px;border-radius:2px;background:var(--c)}
+.chart-tooltip{display:inline-grid;min-width:128px;gap:6px;padding:6px 10px;border-radius:var(--radius-lg);border:1px solid color-mix(in oklab,var(--border) 50%,transparent);background:var(--bg);color:var(--fg);font-size:12px;box-shadow:0 20px 25px -5px rgb(0 0 0/.1),0 8px 10px -6px rgb(0 0 0/.1)}
+
+/* 流程圖：內嵌 SVG 用 .dg。形狀表示類型（圓角長條＝起點與終點、矩形＝步驟、菱形＝決定），色用本範本的變數。主色（.focal）只標一個焦點。
+   待決的題目用琥珀色 .tag 標在步驟右上角。畫法照 diagram skill 的流程圖種：連線只走直角、標籤離線 6 到 10px、先畫線再畫方塊 */
+.dg{width:100%;min-width:1100px;display:block}
+.dg-wrap{overflow-x:auto}
+.dg .box{fill:var(--card);stroke:var(--border);stroke-width:1}
+.dg .focal{fill:color-mix(in oklab,var(--primary) 8%,var(--card));stroke:var(--primary);stroke-width:1.5}
+.dg .mask{fill:var(--bg)}
+.dg .name{fill:var(--fg);font-size:13px;font-weight:600;text-anchor:middle}
+.dg .sub{fill:var(--muted-fg);font-size:10.5px;text-anchor:middle}
+.dg .lbl{fill:var(--muted-fg);font-size:10.5px}
+.dg .ln{fill:none;stroke:var(--muted-fg);stroke-width:1.2}
+.dg .tag{fill:color-mix(in oklab,var(--st-building) 15%,var(--card));stroke:var(--st-building);stroke-width:.8}
+.dg .tagt{fill:var(--st-building-fg);font-size:9px;font-weight:600;text-anchor:middle}
+.dg .leg{fill:var(--muted-fg);font-size:10.5px}
+.dg .rule{stroke:var(--border);stroke-width:1}
+
+/* 側邊導覽加內容面板：照 Sidebar 的 inset 變體（框架範例 sidebar-inset-example）。兩層：外層是 --sidebar 灰底，左邊放導覽（寬 256px、內距 8px、沒有框）；
+   內容面板 .sb-inset 浮在灰底上：白底、外距 8px（左邊 0）、圓角 14px、shadow-sm。面板頂端是 64px 的 header：收合鈕、直分隔線、路徑導覽，下框線 1px。
+   寬度小於 768px 時導覽收起，按收合鈕從左側滑出（寬 288px），點外面關閉。長報告的頁面目錄用這個 */
+.sb-wrap{display:flex;min-height:100vh;width:100%;background:var(--sidebar)}
+.sb{position:sticky;top:0;display:flex;flex:none;flex-direction:column;width:256px;height:100vh;padding:8px;color:var(--sidebar-fg)}
+.sb-wrap[data-state="collapsed"] .sb{display:none}
+.sb-header,.sb-footer{display:flex;flex-direction:column;gap:8px;padding:8px}
+.sb-content{display:flex;flex:1;min-height:0;flex-direction:column;overflow:auto}
+.sb-group{display:flex;flex-direction:column;width:100%;padding:8px}
+.sb-group-label{display:flex;align-items:center;height:32px;padding:0 8px;border-radius:var(--radius-md);font-size:12px;font-weight:500;color:color-mix(in oklab,var(--sidebar-fg) 70%,transparent)}
+.sb-menu{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.sb-btn{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:8px;border:0;border-radius:var(--radius-md);background:transparent;color:inherit;font:400 14px/20px var(--font);text-align:left;text-decoration:none;cursor:pointer;overflow:hidden}
+.sb-btn:hover{background:var(--sidebar-accent);color:var(--sidebar-accent-fg)}
+.sb-btn[data-active="true"]{background:var(--sidebar-accent);color:var(--sidebar-accent-fg);font-weight:500}
+.sb-btn:focus-visible{outline:0;box-shadow:0 0 0 2px var(--ring)}
+.sb-btn svg{width:16px;height:16px;flex:none}
+.sb-btn .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* 框架：選單文字 truncate */
+.sb-btn .sb-badge{margin-left:auto;font-size:12px;font-weight:500;color:var(--sidebar-fg);font-variant-numeric:tabular-nums}
+.sb-sub{display:flex;flex-direction:column;gap:4px;margin:0 14px;padding:2px 10px;border-left:1px solid var(--sidebar-border);list-style:none}
+.sb-sub .sb-btn{height:28px;padding:0 8px}
+.sb-inset{position:relative;display:flex;flex:1;flex-direction:column;min-width:0;margin:8px 8px 8px 0;border-radius:var(--radius-xl);background:var(--bg);box-shadow:0 1px 3px 0 rgb(0 0 0/.1),0 1px 2px -1px rgb(0 0 0/.1)}
+.sb-wrap[data-state="collapsed"] .sb-inset{margin-left:8px}
+.sb-inset-head{position:sticky;top:0;z-index:5;display:flex;flex:none;align-items:center;gap:8px;height:64px;padding:0 16px;border-bottom:1px solid var(--border);border-radius:var(--radius-xl) var(--radius-xl) 0 0;background:var(--bg)}
+.sb-inset-head .separator.vertical{height:16px;align-self:center;margin-right:8px}
+.sb-inset-body{display:flex;flex:1;flex-direction:column;gap:16px;padding:16px}
+.sb-backdrop{display:none}
+@media (max-width:767px){
+  .sb{display:none;position:fixed;inset:0 auto 0 0;z-index:50;width:288px;background:var(--sidebar);box-shadow:0 10px 15px -3px rgb(0 0 0/.1),0 4px 6px -4px rgb(0 0 0/.1)}
+  .sb-wrap[data-mobile="open"] .sb{display:flex}
+  .sb-wrap[data-mobile="open"] .sb-backdrop{display:block;position:fixed;inset:0;z-index:40;background:rgb(0 0 0/.1)}
+  .sb-inset,.sb-wrap[data-state="collapsed"] .sb-inset{margin:0;border-radius:0;box-shadow:none}
+  .sb-inset-head{border-radius:0}
+}
+
+/* 資料表：照 Data Table。表格上方一列工具列（搜尋框、篩選、清除），下方一列「顯示幾筆」與分頁。資料列超過約 30 列才用；少於 30 列用一般 Table */
+.dt-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.dt-toolbar .input{width:auto;flex:1 1 220px;max-width:320px}
+.dt-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--muted-fg)}
+.dt-frame{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-lg)}
+.dt-frame .table th:first-child,.dt-frame .table td:first-child{padding-left:12px}
+
+/* 分頁：照 Pagination。頁碼是 icon 尺寸的按鈕（32px）：目前頁 outline，其他 ghost；上一頁、下一頁在小螢幕只留箭頭 */
+.pagination{display:flex;align-items:center;gap:2px}
+.pagination .btn{min-width:32px}
+.pagination .btn[aria-current="page"]{background:var(--bg);color:var(--fg);border-color:var(--border)}
+@media (max-width:639px){.pagination .txt{display:none}}
+
+/* 文章排版（長報告的內文，class doc）：使用者 2026-12-14 選定的 SaaS 字級（內文 15px 為基準），以 claude.com/docs 的版面為底。
+   內容最寬 680px（一行約 42 個中文字）並置中；段落間距 16px；標題與所屬內文綁緊（標題下 12 到 16px），換主題前留 28 到 36px；
+   中英文之間自動留間距（text-autospace）；粗體只用在畫面上的名稱與條列標籤；表格沒有外框，只有淺色列線；數字用等寬數字 */
+.doc{max-width:none;width:100%;container-type:inline-size;color:var(--body-ink);font-size:15px;line-height:1.7;letter-spacing:.01em;text-autospace:normal}
+.doc h1{margin:4px 0 16px;font-size:30px;line-height:1.25;font-weight:700;letter-spacing:-.02em;color:var(--fg);text-wrap:balance}
+.doc h2{scroll-margin-top:80px;margin:36px 0 14px;font-size:21px;line-height:1.35;font-weight:600;letter-spacing:-.01em;color:var(--fg);text-wrap:balance}
+.doc h3{scroll-margin-top:80px;margin:28px 0 12px;font-size:17px;line-height:1.4;font-weight:600;letter-spacing:0;color:var(--fg);text-wrap:balance}
+.doc p{margin:0 0 16px}
+.doc .lede{font-size:16px;line-height:1.6;letter-spacing:0;color:var(--fg)}
+.doc .meta{margin:-8px 0 12px;font-size:13px;line-height:1.5;letter-spacing:0;color:var(--muted-fg)}
+.doc .eyebrow{font:12px/1.4 var(--font);letter-spacing:0;color:var(--caption)}
+.doc footer{color:var(--caption)}
+.doc b,.doc strong{font-weight:600;color:var(--fg)}
+.doc ul,.doc ol{margin:0 0 16px;padding-left:24px}
+.doc li{margin:6px 0}
+.doc a{color:var(--link)}
+.doc code{font:13px/1.4 var(--mono);padding:1px 6px;border-radius:var(--radius-sm);background:var(--muted);color:var(--fg)}
+.doc .card-head{font-size:15px;font-weight:600}
+.doc .table{font-size:14px;line-height:22px;letter-spacing:0;color:var(--body-ink)}
+.doc .table th{height:auto;padding:0 8px 8px 0;font-weight:600;color:var(--fg);white-space:nowrap;border-bottom:1px solid var(--border)}
+.doc .table td{padding:8px 8px 8px 0;border-bottom:1px solid color-mix(in oklab,var(--border) 60%,var(--bg))}
+.doc .table tbody tr:hover td{background:transparent}
+.doc .dt-frame{border:0;border-radius:0}
+.doc .dt-frame .table th:first-child,.doc .dt-frame .table td:first-child{padding-left:0}
+.doc td.rid,.doc .num{font-variant-numeric:tabular-nums}
+.doc td.rid{width:1%;white-space:nowrap;color:var(--muted-fg)}
+.doc .alert{font-size:14px;line-height:22px;letter-spacing:0;padding:12px 14px}
+.doc .item{font-size:14px;line-height:22px;letter-spacing:0}
+/* 補充資訊拆成條列：兩個主題以上的補充資訊，每條一個主題，「粗體標籤：說明」 */
+.doc ul.notes{margin:0 0 16px;padding-left:20px;font-size:13px;line-height:1.6;letter-spacing:0;color:var(--muted-fg)}
+.doc ul.notes li{margin:2px 0}
+.doc ul.notes b{color:var(--body-ink);font-weight:500}
+.doc .demo-frame :is(p,ul,ol,li){margin:0}
+.doc .demo-frame .table{font-size:13px;line-height:20px;color:var(--fg)}
+.doc .demo-frame .table th{padding:8px 10px;color:var(--muted-fg);font-weight:500}
+.doc .demo-frame .table td{padding:8px 10px}
+/* 側欄與目錄的字級：選單 14px（一般內文色，選中加粗、主標題色）；分組小標 12px 粗體註腳色；目錄 13px */
+.sb-btn{color:var(--body-ink)}
+.sb-btn[data-active="true"]{color:var(--fg)}
+.sb-group-label{font-size:12px;font-weight:600;line-height:1.3;color:var(--caption)}
+.breadcrumb ol{font-size:13px}
+
+/* 本頁目錄：照 shadcn 文件網站的 docs-toc（清單版與下拉版）。.reader 放文章與右側目錄（三欄版面：文章在可用寬度內置中；目錄 220px、離面板右緣 24px；兩者至少隔 48px）；寬螢幕目錄固定在右側並標出目前讀到的標題，
+   1180px 以下改成文章上方的下拉選單。標題清單由程式讀文章的 h2、h3 產生，見 templates/long-report.html */
+.reader{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:48px;align-items:start;padding:0 8px 0 32px}
+.otp{position:sticky;top:80px}
+.toc{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 112px);overflow:auto;font-size:13px;line-height:1.4}
+.toc .ttl{margin:0;font-size:12px;font-weight:600;color:var(--caption)}
+.toc a{color:var(--muted-fg);text-decoration:none}
+.toc a:hover{color:var(--fg)}
+.toc a[data-active="true"]{color:var(--fg);font-weight:500}
+.toc a[data-depth="3"]{padding-left:12px}
+.ddbar{display:none;position:sticky;top:64px;z-index:4;margin-bottom:8px;padding:8px 0;border-bottom:1px solid var(--border);background:var(--bg)}
+.dd{position:relative;display:inline-block}
+.dd-menu{display:none;position:absolute;left:0;top:calc(100% + 6px);min-width:240px;max-height:60vh;overflow:auto;padding:4px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--bg);box-shadow:0 10px 15px -3px rgb(0 0 0/.1)}
+.dd-menu[data-open="true"]{display:block}
+.dd-menu a{display:block;padding:6px 10px;border-radius:var(--radius-md);font-size:14px;line-height:20px;color:var(--fg);text-decoration:none}
+.dd-menu a:hover{background:var(--muted)}
+.dd-menu a[data-depth="3"]{padding-left:22px}
+@media (max-width:1180px){.reader{grid-template-columns:minmax(0,1fr);padding:0 32px}.otp{display:none}.ddbar{display:block}}
+@media (max-width:767px){.reader{padding:0 16px}}
+
+/* 寬元素與放大圖（使用者 2026-12-16）：文字欄維持 680px，寬表格與資料表加 class wide 突破文字欄。
+   寬元素左邊對齊文字欄、只往右邊的留白放寬，最寬 1000px，右邊至少留 32px（兩邊一起放寬會和標題左右對不齊）。
+   左右邊距要加 !important：.doc p、.doc h2 這類規則自帶 margin:0 …，權重比 .doc>* 高，會蓋掉置中，段落就會靠左。
+   文字欄窄於 680px（窄螢幕或導覽展開）時，寬元素改成與文字欄同寬。 */
+.doc>*:not(dialog):not(script){max-width:680px;margin-left:auto!important;margin-right:auto!important}
+.doc>.wide{max-width:none!important;width:min(1000px,calc(50% + 308px));margin-left:calc(50% - 340px)!important;margin-right:0!important}
+@container (max-width:680px){.doc>.wide{width:100%;margin-left:0!important}}
+/* 寬表格：只有表格在框內左右滑，整頁沒有水平捲軸；加 stick2 時前兩欄固定在左邊（第一欄寬 44px，放編號） */
+.doc .wide .dt-frame>.table{min-width:640px}
+.doc .table.stick2 th:nth-child(1),.doc .table.stick2 td:nth-child(1){position:sticky;left:0;z-index:1;background:var(--bg);width:44px}
+.doc .table.stick2 th:nth-child(2),.doc .table.stick2 td:nth-child(2){position:sticky;left:44px;z-index:1;background:var(--bg)}
+.doc .table .nowrap{white-space:nowrap}
+/* 圖的放大：卡片加 zoomable，卡頭右側寫「點圖放大」；點卡片裡的 svg 開全螢幕對話框，程式在本檔最後的 script */
+.zoomable svg{cursor:zoom-in}
+.zoombar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-bottom:1px solid var(--border)}
+.zoombody{padding:24px;overflow:auto}
+.zoombody svg{cursor:zoom-out}
+
+.muted{color:var(--muted-fg)} .faint{color:var(--muted-fg)}
+.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--border);font:11px/1.6 var(--mono);color:var(--muted-fg)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<style>
+.doc h3[data-no]::before{content:attr(data-no) "　";color:var(--muted-fg);font-weight:500}
+.zoomable img{display:block;width:100%;height:auto;border-radius:var(--radius-md);cursor:zoom-in}
+.zoombody img{display:block;width:100%;max-width:1400px;height:auto;margin:0 auto;cursor:zoom-out}
+.doc>.eyebrow:not(:nth-child(2)){margin-top:56px}
+.doc .log{padding-left:0;list-style:none}
+.doc .log li{margin:0 0 12px;overflow-wrap:anywhere}
+.log time{display:block;font-size:13px;color:var(--muted-fg);font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
-<main>
-<h1>rent-poc 設計圖冊</h1>
-<p class="lead">目前有效的架構圖與流程圖都在這一頁，分成兩類。設計有更新時，同一個編號的圖會直接換成新版，不另外留舊圖。</p>
-<p class="jump"><a href="#req">需求：產品要做什麼（13 張）</a><a href="#flow">工作流程：主控怎麼工作（9 張）</a></p>
-<p class="meta">最後更新：2026-12-18。這一頁只放你確認過、已定案的圖。草案掛在它的決策票上，不放這一頁。</p>
+<!-- 版型是共用的長報告範本，樣式已放進這個檔，發佈的就是這個檔（README 的「發佈步驟」）。左側導覽與右側目錄由程式讀 h2、h3 產生。 -->
+<div class="sb-wrap" id="wrap" data-state="expanded">
+  <aside class="sb" id="sb" aria-label="段落導覽">
+    <div class="sb-header"><div style="display:flex;flex-direction:column;gap:2px;padding:4px 8px"><b style="font-size:15px;font-weight:600">rent-poc 設計圖冊</b><span style="font-size:12px;color:var(--muted-fg)">更新於 2026-12-18</span></div></div>
+    <div class="sb-content"><div class="sb-group"><div class="sb-group-label">目錄</div><ul class="sb-menu" id="nav"></ul></div></div>
+  </aside>
+  <div class="sb-backdrop" id="backdrop"></div>
+  <main class="sb-inset">
+    <header class="sb-inset-head">
+      <button class="btn ghost icon-sm" id="toggle" type="button" aria-label="收合或展開導覽" aria-controls="sb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
+      <div class="separator vertical"></div>
+      <nav class="breadcrumb" aria-label="路徑"><ol><li>rent-poc 設計圖冊</li><li class="sep" aria-hidden="true"></li><li><span aria-current="page" id="crumb">開頭</span></li></ol></nav>
+    </header>
+    <div class="sb-inset-body"><div class="reader">
+      <article class="doc" id="doc">
+        <div class="ddbar"><div class="dd"><button type="button" class="btn outline sm" id="ddBtn" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>本頁目錄</button><div class="dd-menu" id="ddMenu" role="menu"></div></div></div>
+        <div class="eyebrow">設計圖冊・更新於 2026-12-18</div>
+        <h1>rent-poc 設計圖冊</h1>
+        <p class="lede">這一頁放目前有效的架構圖與流程圖，說明產品要做什麼，以及主控怎麼工作。</p>
+        <p>先讀「重點」與它下方的全貌圖，找到主題後，從左邊導覽或「目錄」跳到那張圖。</p>
 
-<h2>目錄</h2>
+        <h2 id="summary">重點</h2>
+        <p>圖冊只放你確認過、已定案的圖，分成兩類。</p>
+        <ul>
+          <li><b><a href="#req">需求（13 張）</a>：</b>產品要做什麼，包含租賃的情境、案件與文件、資產，以及租屋前台。</li>
+          <li><b><a href="#flow">工作流程（9 張）</a>：</b>主控怎麼工作，怎麼向你證明做對了。這一類不是產品的功能。</li>
+        </ul>
+        <p>設計有更新時，同一個編號的圖直接換成新版，不另外留舊圖。草案掛在它的決策票上，不放這一頁。</p>
+        <div class="card zoomable"><div class="card-head">全貌：兩類、十個主題各有哪些圖<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">點圖放大</span></div><div class="card-body">
+          <svg class="dg" viewBox="0 0 640 533" style="min-width:0" role="img" aria-labelledby="overview-title overview-desc"><title id="overview-title">圖冊的全貌</title><desc id="overview-desc">圖冊分成需求與工作流程兩類，每一類底下有幾個主題，主題列出它的圖的編號。</desc><rect class="focal" x="1" y="1" width="308" height="531" rx="12" style="fill:none"/><text class="name" style="font-size:15px" x="155" y="34">需求：產品要做什麼</text><rect class="box" x="331" y="1" width="308" height="531" rx="12" style="fill:none"/><text class="name" style="font-size:15px" x="485" y="34">工作流程：主控怎麼工作</text><rect class="box" x="12" y="56" width="284" height="56" rx="8"/><text class="name" x="154" y="79">租賃情境的架構</text><text class="sub" style="font-size:12px" x="154" y="98">D-01　D-02　D-03</text><rect class="box" x="12" y="124" width="284" height="76" rx="8"/><text class="name" x="154" y="147">資產管理的架構</text><text class="sub" style="font-size:12px" x="154" y="166">D-17　D-18　D-19　D-20</text><text class="sub" style="font-size:12px" x="154" y="184">D-21　D-22　D-23　D-24</text><rect class="box" x="12" y="212" width="284" height="56" rx="8"/><text class="name" x="154" y="235">租屋前台與詢問</text><text class="sub" style="font-size:12px" x="154" y="254">D-25　D-26</text><rect class="box" x="344" y="56" width="284" height="56" rx="8"/><text class="name" x="486" y="79">做完要交證明</text><text class="sub" style="font-size:12px" x="486" y="98">D-07　D-08　D-09</text><rect class="box" x="344" y="124" width="284" height="56" rx="8"/><text class="name" x="486" y="147">出錯之後</text><text class="sub" style="font-size:12px" x="486" y="166">D-10</text><rect class="box" x="344" y="192" width="284" height="56" rx="8"/><text class="name" x="486" y="215">主控讀什麼</text><text class="sub" style="font-size:12px" x="486" y="234">D-11</text><rect class="box" x="344" y="260" width="284" height="56" rx="8"/><text class="name" x="486" y="283">交給你之前先查</text><text class="sub" style="font-size:12px" x="486" y="302">D-12</text><rect class="box" x="344" y="328" width="284" height="56" rx="8"/><text class="name" x="486" y="351">學 Matt 的 skill</text><text class="sub" style="font-size:12px" x="486" y="370">D-14</text><rect class="box" x="344" y="396" width="284" height="56" rx="8"/><text class="name" x="486" y="419">誰做什麼、什麼時候停下</text><text class="sub" style="font-size:12px" x="486" y="438">D-15</text><rect class="box" x="344" y="464" width="284" height="56" rx="8"/><text class="name" x="486" y="487">skill-flow 的檢查</text><text class="sub" style="font-size:12px" x="486" y="506">D-16</text></svg>
+        </div></div>
+
+        <h2 id="toc">目錄</h2>
 <p class="grp">需求：產品要做什麼</p>
-<table>
-<thead><tr><th style="width:70px">編號</th><th>圖</th><th style="width:150px">狀態</th></tr></thead>
+<div class="dt-frame"><table class="table">
+<thead><tr><th>編號</th><th>圖</th><th>狀態</th></tr></thead>
 <tbody>
-<tr><td>D-01</td><td><a href="#d-01">每個案件各自獨立，只有先後</a></td><td><span class="pill ok">定案 2026-12-09</span></td></tr>
-<tr><td>D-02</td><td><a href="#d-02">三個物件是三組，一次申請、一張清單看進度</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
-<tr><td>D-03</td><td><a href="#d-03">包租到期、提前終止、續約時，轉租怎麼辦</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
-<tr><td>D-17</td><td><a href="#d-17">誰，擁有什麼，拿來做什麼</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
-<tr><td>D-18</td><td><a href="#d-18">資產能做的事：業務與案件</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
-<tr><td>D-19</td><td><a href="#d-19">每一件案件走同一條六步的骨幹</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
-<tr><td>D-20</td><td><a href="#d-20">例子：陳家的一間房子，從登記到簽約</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
-<tr><td>D-21</td><td><a href="#d-21">產權擁有方的三種型態</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
-<tr><td>D-22</td><td><a href="#d-22">目前的定位：哪些現在做，哪些之後，哪些在系統外</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
-<tr><td>D-23</td><td><a href="#d-23">接下來的規格與順序</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
-<tr><td>D-24</td><td><a href="#d-24">小林從找租屋到退租，每一步在哪裡發生</a></td><td><span class="pill ok">定案 2026-12-12</span></td></tr>
-<tr><td>D-25</td><td><a href="#d-25">刊登者從小林的詢問一鍵擬約，送簽時小林才成為承租人</a></td><td><span class="pill ok">定案 2026-12-12</span></td></tr>
-<tr><td>D-26</td><td><a href="#d-26">前台與後台是同一個程式的兩個分區，前台只讀公開刊登</a></td><td><span class="pill ok">定案 2026-12-12</span></td></tr>
+<tr><td class="nowrap">D-01</td><td><a href="#d-01">每個案件各自獨立，只有先後</a></td><td class="nowrap">定案 2026-12-09</td></tr>
+<tr><td class="nowrap">D-02</td><td><a href="#d-02">三個物件是三組，一次申請、一張清單看進度</a></td><td class="nowrap">定案 2026-12-05</td></tr>
+<tr><td class="nowrap">D-03</td><td><a href="#d-03">包租到期、提前終止、續約時，轉租怎麼辦</a></td><td class="nowrap">定案 2026-12-05</td></tr>
+<tr><td class="nowrap">D-17</td><td><a href="#d-17">誰，擁有什麼，拿來做什麼</a></td><td class="nowrap">定案 2026-12-07</td></tr>
+<tr><td class="nowrap">D-18</td><td><a href="#d-18">資產能做的事：業務與案件</a></td><td class="nowrap">定案 2026-12-07</td></tr>
+<tr><td class="nowrap">D-19</td><td><a href="#d-19">每一件案件走同一條六步的骨幹</a></td><td class="nowrap">定案 2026-12-07</td></tr>
+<tr><td class="nowrap">D-20</td><td><a href="#d-20">例子：陳家的一間房子，從登記到簽約</a></td><td class="nowrap">定案 2026-12-07</td></tr>
+<tr><td class="nowrap">D-21</td><td><a href="#d-21">產權擁有方的三種型態</a></td><td class="nowrap">定案 2026-12-07</td></tr>
+<tr><td class="nowrap">D-22</td><td><a href="#d-22">目前的定位：哪些現在做，哪些之後，哪些在系統外</a></td><td class="nowrap">定案 2026-12-07</td></tr>
+<tr><td class="nowrap">D-23</td><td><a href="#d-23">接下來的規格與順序</a></td><td class="nowrap">定案 2026-12-07</td></tr>
+<tr><td class="nowrap">D-24</td><td><a href="#d-24">小林從找租屋到退租，每一步在哪裡發生</a></td><td class="nowrap">定案 2026-12-12</td></tr>
+<tr><td class="nowrap">D-25</td><td><a href="#d-25">刊登者從小林的詢問一鍵擬約，送簽時小林才成為承租人</a></td><td class="nowrap">定案 2026-12-12</td></tr>
+<tr><td class="nowrap">D-26</td><td><a href="#d-26">前台與後台是同一個程式的兩個分區，前台只讀公開刊登</a></td><td class="nowrap">定案 2026-12-12</td></tr>
 </tbody>
-</table>
+</table></div>
 <p class="grp">工作流程：主控怎麼工作，怎麼向你證明</p>
-<table>
-<thead><tr><th style="width:70px">編號</th><th>圖</th><th style="width:150px">狀態</th></tr></thead>
+<div class="dt-frame"><table class="table">
+<thead><tr><th>編號</th><th>圖</th><th>狀態</th></tr></thead>
 <tbody>
-<tr><td>D-07</td><td><a href="#d-07">證明登記表：你要看什麼，我就必須交什麼</a></td><td><span class="pill ok">定案 2026-12-06</span></td></tr>
-<tr><td>D-08</td><td><a href="#d-08">我說「做完」之前，程式先查</a></td><td><span class="pill ok">定案 2026-12-06</span></td></tr>
-<tr><td>D-09</td><td><a href="#d-09">你要看新的證明時</a></td><td><span class="pill ok">定案 2026-12-06</span></td></tr>
-<tr><td>D-10</td><td><a href="#d-10">出一次錯之後，怎麼變成一道檢查</a></td><td><span class="pill ok">定案 2026-12-06</span></td></tr>
-<tr><td>D-11</td><td><a href="#d-11">主控能當依據的來源</a></td><td><span class="pill ok">定案 2026-12-06</span></td></tr>
-<tr><td>D-12</td><td><a href="#d-12">決定查核：規格與設計圖交給你之前，先對照你的決定查一遍</a></td><td><span class="pill ok">定案 2026-12-05</span></td></tr>
-<tr><td>D-14</td><td><a href="#d-14">Matt 的 skill：一件事從想法到上線，走哪些 skill</a></td><td><span class="pill ok">定案 2026-12-06</span></td></tr>
-<tr><td>D-15</td><td><a href="#d-15">你回答需求的決定，地圖之後由我做，三種情況才停下找你</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
-<tr><td>D-16</td><td><a href="#d-16">skill-flow：照對照表做事，沒照做就被擋下</a></td><td><span class="pill ok">定案 2026-12-07</span></td></tr>
+<tr><td class="nowrap">D-07</td><td><a href="#d-07">證明登記表：你要看什麼，我就必須交什麼</a></td><td class="nowrap">定案 2026-12-06</td></tr>
+<tr><td class="nowrap">D-08</td><td><a href="#d-08">我說「做完」之前，程式先查</a></td><td class="nowrap">定案 2026-12-06</td></tr>
+<tr><td class="nowrap">D-09</td><td><a href="#d-09">你要看新的證明時</a></td><td class="nowrap">定案 2026-12-06</td></tr>
+<tr><td class="nowrap">D-10</td><td><a href="#d-10">出一次錯之後，怎麼變成一道檢查</a></td><td class="nowrap">定案 2026-12-06</td></tr>
+<tr><td class="nowrap">D-11</td><td><a href="#d-11">主控能當依據的來源</a></td><td class="nowrap">定案 2026-12-06</td></tr>
+<tr><td class="nowrap">D-12</td><td><a href="#d-12">決定查核：規格與設計圖交給你之前，先對照你的決定查一遍</a></td><td class="nowrap">定案 2026-12-05</td></tr>
+<tr><td class="nowrap">D-14</td><td><a href="#d-14">Matt 的 skill：一件事從想法到上線，走哪些 skill</a></td><td class="nowrap">定案 2026-12-06</td></tr>
+<tr><td class="nowrap">D-15</td><td><a href="#d-15">你回答需求的決定，地圖之後由我做，三種情況才停下找你</a></td><td class="nowrap">定案 2026-12-07</td></tr>
+<tr><td class="nowrap">D-16</td><td><a href="#d-16">skill-flow：照對照表做事，沒照做就被擋下</a></td><td class="nowrap">定案 2026-12-07</td></tr>
 </tbody>
-</table>
+</table></div>
 
-<h2>更新紀錄</h2>
-<ul class="log">
+        <div class="eyebrow" id="req">需求：產品要做什麼</div>
+        <h2 id="rental-cases" data-group="需求">租賃情境的架構</h2>
+        <p>每個案件各自獨立，只有先後。三張圖依序是案件怎麼分、一次委託多個物件怎麼算、包租結束時怎麼辦。</p>
+        <h3 id="d-01" data-no="D-01">每個案件各自獨立，只有先後</h3>
+        <p>回答的問題：五種出租方式，各自有哪些案件，各簽哪一份文件。</p>
+        <div class="card zoomable wide"><div class="card-head">D-01<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-09，點圖放大，或<a href="img/d-01.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-01.png" alt="五種出租方式各有哪些案件的架構圖" width="1440" height="960">
+        </div></div>
+        <h3 id="d-02" data-no="D-02">三個物件是三組，一次申請、一張清單看進度</h3>
+        <p>回答的問題：同一位屋主把三個物件都交給同一家業者時，案件與文件怎麼算。</p>
+        <div class="card zoomable wide"><div class="card-head">D-02<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-05，點圖放大，或<a href="img/d-02.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-02.png" alt="三個物件各有一組案件的示意圖" width="1440" height="700">
+        </div></div>
+        <h3 id="d-03" data-no="D-03">包租到期、提前終止、續約時，轉租怎麼辦</h3>
+        <p>回答的問題：包租結束或續約時，下游的轉租跟著怎麼變。</p>
+        <div class="card zoomable wide"><div class="card-head">D-03<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-05，點圖放大，或<a href="img/d-03.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-03.png" alt="包租與轉租的時間軸" width="1440" height="1040">
+        </div></div>
+        <div class="eyebrow">需求：產品要做什麼</div>
+        <h2 id="assets">資產管理的架構</h2>
+        <p>資產是中心，業務、案件與合約都掛在資產上。八張圖從架構、例子一路看到現在的範圍與承租人的每一步。</p>
+        <h3 id="d-17" data-no="D-17">誰，擁有什麼，拿來做什麼</h3>
+        <p>回答的問題：誰擁有資產、誰登入操作、資產拿來做什麼，彼此怎麼連。</p>
+        <div class="card zoomable wide"><div class="card-head">D-17<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-07，點圖放大，或<a href="img/d-17.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-17.png" alt="產權擁有方與管理方、所有權人與持有關係、資產三類、業務、案件與合約的架構圖" width="1440" height="1084">
+        </div></div>
+        <h3 id="d-18" data-no="D-18">資產能做的事：業務與案件</h3>
+        <p>回答的問題：資產能做哪些事，哪些會成立案件，哪些只是紀錄或待辦。</p>
+        <div class="card zoomable wide"><div class="card-head">D-18<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-07，點圖放大，或<a href="img/d-18.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-18.png" alt="資產、業務、案件、合約四個層級與這一輪和之後的業務" width="1440" height="868">
+        </div></div>
+        <h3 id="d-19" data-no="D-19">每一件案件走同一條六步的骨幹</h3>
+        <p>回答的問題：每一件案件從建立到結束走哪幾步，每一種業務各自定義什麼。</p>
+        <div class="card zoomable wide"><div class="card-head">D-19<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-07，點圖放大，或<a href="img/d-19.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-19.png" alt="案件的六個步驟與每種業務定義的五件事" width="1440" height="640">
+        </div></div>
+        <h3 id="d-20" data-no="D-20">例子：陳家的一間房子，從登記到簽約</h3>
+        <p>回答的問題：一個家族從登錄物件、委託代管到出租，每一步誰做什麼。</p>
+        <div class="card zoomable wide"><div class="card-head">D-20<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-07，點圖放大，或<a href="img/d-20.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-20.png" alt="陳家、平台、A 公司、小林四條泳道的十個步驟" width="1440" height="1178">
+        </div></div>
+        <h3 id="d-21" data-no="D-21">產權擁有方的三種型態</h3>
+        <p>回答的問題：個人、家族、法人三種產權擁有方，使用者、所有權人與資產各怎麼記。</p>
+        <div class="card zoomable wide"><div class="card-head">D-21<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-07，點圖放大，或<a href="img/d-21.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-21.png" alt="個人、家族、法人三欄，各有組織、使用者、所有權人與持有的物件" width="1440" height="860">
+        </div></div>
+        <h3 id="d-22" data-no="D-22">目前的定位：哪些現在做，哪些之後，哪些在系統外</h3>
+        <p>回答的問題：現在做哪些、之後做哪些、哪些在系統外、哪些還沒定案。</p>
+        <div class="card zoomable wide"><div class="card-head">D-22<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-07，點圖放大，或<a href="img/d-22.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-22.png" alt="現在做、之後再做、系統外與還沒定案的項目" width="1440" height="1108">
+        </div></div>
+        <h3 id="d-23" data-no="D-23">接下來的規格與順序</h3>
+        <p>回答的問題：資產方向的規格照什麼順序寫，哪些能同時進行，哪些已經寫好。</p>
+        <div class="card zoomable wide"><div class="card-head">D-23<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-07，點圖放大，或<a href="img/d-23.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-23.png" alt="地基四份規格的順序、能同時進行的三份與要配合修改的既有規格" width="1440" height="860">
+        </div></div>
+        <h3 id="d-24" data-no="D-24">小林從找租屋到退租，每一步在哪裡發生</h3>
+        <p>回答的問題：同樣是租屋，五種出租方式下，承租人小林每一步面對誰、發生什麼事。</p>
+        <div class="card zoomable wide"><div class="card-head">D-24<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-12，點圖放大，或<a href="img/d-24.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-24.png" alt="九個步驟乘五種出租方式，小林每一步面對誰" width="1920" height="1542">
+        </div></div>
+        <div class="eyebrow">需求：產品要做什麼</div>
+        <h2 id="front-site">租屋前台與詢問</h2>
+        <p>小林在前台找租屋與送出詢問，刊登者在後台處理。兩張圖是詢問怎麼變成合約、前台與後台怎麼分。</p>
+        <h3 id="d-25" data-no="D-25">刊登者從小林的詢問一鍵擬約，送簽時小林才成為承租人</h3>
+        <p>回答的問題：小林的詢問怎麼變成合約，每一步誰做。</p>
+        <div class="card zoomable wide"><div class="card-head">D-25<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-12，點圖放大，或<a href="img/d-25.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-25.png" alt="小林送出詢問，刊登者記下看屋時間、擬約送簽，平台與簽署服務商寄信給小林" width="1952" height="744">
+        </div></div>
+        <h3 id="d-26" data-no="D-26">前台與後台是同一個程式的兩個分區，前台只讀公開刊登</h3>
+        <p>回答的問題：前台與後台怎麼分，前台讀得到哪些資料。</p>
+        <div class="card zoomable wide"><div class="card-head">D-26<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-12，點圖放大，或<a href="img/d-26.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-26.png" alt="前台免登入只讀公開刊登，詢問只經一個定義者函式寫入" width="1600" height="860">
+        </div></div>
+        <div class="eyebrow" id="flow">工作流程：主控怎麼工作</div>
+        <h2 id="proof" data-group="工作流程">做完要交證明</h2>
+        <p>主控說「做完」之前，必須交出你要看的證明。三張圖是要交哪些、誰檢查、你想多看一種時怎麼做。</p>
+        <h3 id="d-07" data-no="D-07">證明登記表：你要看什麼，我就必須交什麼</h3>
+        <p>回答的問題：你要看哪些證明，各自從哪裡產生，什麼時候必須更新。表上五列都已生效。</p>
+        <div class="card zoomable wide"><div class="card-head">D-07<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-06，點圖放大，或<a href="img/d-07.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-07.png" alt="證明登記表的五列與四條規則" width="1440" height="1012">
+        </div></div>
+        <h3 id="d-08" data-no="D-08">我說「做完」之前，程式先查</h3>
+        <p>回答的問題：主控說「做完」之前，誰檢查證明有沒有交齊。</p>
+        <div class="card zoomable wide"><div class="card-head">D-08<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-06，點圖放大，或<a href="img/d-08.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-08.png" alt="主控說做完之前由程式逐列檢查證明登記表的流程圖" width="1440" height="804">
+        </div></div>
+        <h3 id="d-09" data-no="D-09">你要看新的證明時</h3>
+        <p>回答的問題：你想多看一種證明時，要做什麼，什麼時候生效。</p>
+        <div class="card zoomable wide"><div class="card-head">D-09<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-06，點圖放大，或<a href="img/d-09.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-09.png" alt="新增一種證明的三個步驟" width="1440" height="536">
+        </div></div>
+        <div class="eyebrow">工作流程：主控怎麼工作</div>
+        <h2 id="errors">出錯之後</h2>
+        <p>主控出一次錯，就多一道檢查。</p>
+        <h3 id="d-10" data-no="D-10">出一次錯之後，怎麼變成一道檢查</h3>
+        <p>回答的問題：主控出錯之後，誰在什麼時候把這個錯變成一道會擋下的檢查。</p>
+        <div class="card zoomable wide"><div class="card-head">D-10<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-06，點圖放大，或<a href="img/d-10.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-10.png" alt="出錯之後由主控啟動回顧、交給程式做成檢查的泳道圖" width="1440" height="996">
+        </div></div>
+        <div class="eyebrow">工作流程：主控怎麼工作</div>
+        <h2 id="sources">主控讀什麼</h2>
+        <p>主控只能讀三個地方當依據。</p>
+        <h3 id="d-11" data-no="D-11">主控能當依據的來源</h3>
+        <p>回答的問題：主控做事時能讀哪些地方當依據，哪些停用，換對話時怎麼不漏。</p>
+        <div class="card zoomable wide"><div class="card-head">D-11<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-06，點圖放大，或<a href="img/d-11.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-11.png" alt="主控能當依據的三個地方、停用的四項、進行中的東西寫在哪裡、換對話時照順序問的五個問題" width="1440" height="1700">
+        </div></div>
+        <div class="eyebrow">工作流程：主控怎麼工作</div>
+        <h2 id="review">交給你之前先查</h2>
+        <p>規格與設計圖交給你之前，先對照你的決定查一遍。</p>
+        <h3 id="d-12" data-no="D-12">決定查核：規格與設計圖交給你之前，先對照你的決定查一遍</h3>
+        <p>回答的問題：哪些產出交給你之前要先查，誰查，拿什麼對照，查到問題怎麼處理，程式擋什麼。</p>
+        <div class="card zoomable wide"><div class="card-head">D-12<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-05，點圖放大，或<a href="img/d-12.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-12.png" alt="決定查核要查的產出、五個步驟、對照的決定範圍、程式擋下的三種情況、證明登記表新增的一列" width="1440" height="1620">
+        </div></div>
+        <div class="eyebrow">工作流程：主控怎麼工作</div>
+        <h2 id="matt-skills">學 Matt 的 skill</h2>
+        <p>一件事從想法到上線，依序走固定的 skill。</p>
+        <h3 id="d-14" data-no="D-14">Matt 的 skill：一件事從想法到上線，走哪些 skill</h3>
+        <p>回答的問題：一件事從想法到上線，走哪些 skill，每個 skill 什麼時候用，誰啟動。</p>
+        <div class="card zoomable wide"><div class="card-head">D-14<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-06，點圖放大，或<a href="img/d-14.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-14.png" alt="一件事從想法到上線走的 skill、每個 skill 的用途、哪些你也能輸入指令、哪些只由你啟動、這個 repo 多加的規定" width="1440" height="2992">
+        </div></div>
+        <div class="eyebrow">工作流程：主控怎麼工作</div>
+        <h2 id="roles">誰做什麼、什麼時候停下</h2>
+        <p>你回答需求的決定，主控做其餘的事，只在三種情況停下找你。</p>
+        <h3 id="d-15" data-no="D-15">你回答需求的決定，地圖之後由我做，三種情況才停下找你</h3>
+        <p>回答的問題：誰回答需求的決定、誰做地圖之後的工作、什麼時候停下來找你。</p>
+        <div class="card zoomable wide"><div class="card-head">D-15<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-07，點圖放大，或<a href="img/d-15.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-15.png" alt="你回答需求的決定、主控做地圖之後的工作、技術的確認列在證明裡、主控停下的三種情況、context 接近 30 萬 token 時在階段的邊界換對話" width="1440" height="1512">
+        </div></div>
+        <div class="eyebrow">工作流程：主控怎麼工作</div>
+        <h2 id="skill-flow">skill-flow 的檢查</h2>
+        <p>主控照對照表選 skill，沒照做就被擋下。</p>
+        <h3 id="d-16" data-no="D-16">skill-flow：照對照表做事，沒照做就被擋下</h3>
+        <p>回答的問題：一件工作經過哪些關卡，每一關擋不擋，被擋下時怎麼辦。</p>
+        <div class="card zoomable wide"><div class="card-head">D-16<span class="muted" style="font-weight:400;font-size:13px;margin-left:auto">定案 2026-12-07，點圖放大，或<a href="img/d-16.png" target="_blank" rel="noopener">看原尺寸</a></span></div><div class="card-body">
+          <img loading="lazy" src="img/d-16.png" alt="三種角色透過對照表選 skill 並派工、一件工作依序碰到的七個關卡與每一關的種類、被擋下時的四步、總開關 enforce 的現況" width="1320" height="773">
+        </div></div>
+
+        <h2 id="next" data-group="其他">下一步</h2>
+        <div class="item-group tight">
+          <div class="item outline"><div class="item-content"><div class="item-title">你：圖和你的想法不同時，說出編號與那一格</div><p class="item-description">例如「D-25 的寄看屋的信」。主控確認後換同一個編號的圖。</p></div></div>
+          <div class="item outline"><div class="item-content"><div class="item-title">主控：決定有變更時，換圖或寫出不用換的理由</div><p class="item-description">兩種情況都寫在下面的更新紀錄，你看得到，也能退回。</p></div></div>
+        </div>
+
+        <h2 id="log">更新紀錄</h2>
+        <p>每次換圖、加圖或拿下圖都記一筆，新的在前。</p>
+        <ul class="log">
+<li><time>2026-12-18</time>頁面換成共用的長報告版型：左邊是主題導覽，右邊是本頁目錄，點圖能放大。你選的（原話：「改版型」）。圖與文字沒有改，更新紀錄移到最後。</li>
 <li><time>2026-12-18</time>D-25 重畫：聯絡看屋之後，加上刊登者「記下看屋時間」與平台「寄看屋的信」。D-24 的第 2、3 步改成同樣的說法。你看過方案 A、B 的流程圖後選了「B」。你同意更新這一頁（原話：「1 可以」）。平台仍然不提議時段、不帶看、不代約。</li>
 <li><time>2026-12-18</time>D-24、D-25 依據 ADR-0108，這次不需要換：#867 只加寄給小林的確認信、這封信的刪除規則與告知的用途，圖上的步驟與誰做沒有改。</li>
 <li><time>2026-12-12</time>新增 D-25 與 D-26，兩張都是需求類。D-25 是詢問怎麼變成合約，D-26 是前台與後台怎麼分。你的原話：「兩個都對」。兩張圖各查核過兩次，圖上的「發布快照」改名為「公開刊登」。</li>
@@ -124,163 +800,64 @@ h3.sub{font-size:16px;font-weight:600;color:var(--sub);margin:32px 0 12px}
 <li><time>2026-12-05</time>D-01、D-02：圖上的「房產」改成術語表的「物件」，內容沒有變。</li>
 <li><time>2026-12-05</time>建立圖冊。放入 D-01、D-02、D-03，三張都是你在 2026-12-05 確認的。</li>
 </ul>
-
-<h2 class="cat" id="req">需求</h2>
-<p class="catlead">產品要做什麼：租賃的情境、案件與文件。</p>
-
-<h3 class="sub">租賃情境的架構</h3>
-
-<figure id="d-01">
-<header><span class="no">D-01</span><h3>每個案件各自獨立，只有先後</h3><span class="pill ok">定案 2026-12-09</span></header>
-<p class="q">回答的問題：五種出租方式，各自有哪些案件，各簽哪一份文件。</p>
-<a href="img/d-01.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-01.png" alt="五種出租方式各有哪些案件的架構圖" width="1440" height="960"></a>
-</figure>
-
-<figure id="d-02">
-<header><span class="no">D-02</span><h3>三個物件是三組，一次申請、一張清單看進度</h3><span class="pill ok">定案 2026-12-05</span></header>
-<p class="q">回答的問題：同一位屋主把三個物件都交給同一家業者時，案件與文件怎麼算。</p>
-<a href="img/d-02.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-02.png" alt="三個物件各有一組案件的示意圖" width="1440" height="700"></a>
-</figure>
-
-<figure id="d-03">
-<header><span class="no">D-03</span><h3>包租到期、提前終止、續約時，轉租怎麼辦</h3><span class="pill ok">定案 2026-12-05</span></header>
-<p class="q">回答的問題：包租結束或續約時，下游的轉租跟著怎麼變。</p>
-<a href="img/d-03.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-03.png" alt="包租與轉租的時間軸" width="1440" height="1040"></a>
-</figure>
-
-<h3 class="sub">資產管理的架構</h3>
-
-<figure id="d-17">
-<header><span class="no">D-17</span><h3>誰，擁有什麼，拿來做什麼</h3><span class="pill ok">定案 2026-12-07</span></header>
-<p class="q">回答的問題：誰擁有資產、誰登入操作、資產拿來做什麼，彼此怎麼連。</p>
-<a href="img/d-17.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-17.png" alt="產權擁有方與管理方、所有權人與持有關係、資產三類、業務、案件與合約的架構圖" width="1440" height="1084"></a>
-</figure>
-
-<figure id="d-18">
-<header><span class="no">D-18</span><h3>資產能做的事：業務與案件</h3><span class="pill ok">定案 2026-12-07</span></header>
-<p class="q">回答的問題：資產能做哪些事，哪些會成立案件，哪些只是紀錄或待辦。</p>
-<a href="img/d-18.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-18.png" alt="資產、業務、案件、合約四個層級與這一輪和之後的業務" width="1440" height="868"></a>
-</figure>
-
-<figure id="d-19">
-<header><span class="no">D-19</span><h3>每一件案件走同一條六步的骨幹</h3><span class="pill ok">定案 2026-12-07</span></header>
-<p class="q">回答的問題：每一件案件從建立到結束走哪幾步，每一種業務各自定義什麼。</p>
-<a href="img/d-19.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-19.png" alt="案件的六個步驟與每種業務定義的五件事" width="1440" height="640"></a>
-</figure>
-
-<figure id="d-20">
-<header><span class="no">D-20</span><h3>例子：陳家的一間房子，從登記到簽約</h3><span class="pill ok">定案 2026-12-07</span></header>
-<p class="q">回答的問題：一個家族從登錄物件、委託代管到出租，每一步誰做什麼。</p>
-<a href="img/d-20.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-20.png" alt="陳家、平台、A 公司、小林四條泳道的十個步驟" width="1440" height="1178"></a>
-</figure>
-
-<figure id="d-21">
-<header><span class="no">D-21</span><h3>產權擁有方的三種型態</h3><span class="pill ok">定案 2026-12-07</span></header>
-<p class="q">回答的問題：個人、家族、法人三種產權擁有方，使用者、所有權人與資產各怎麼記。</p>
-<a href="img/d-21.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-21.png" alt="個人、家族、法人三欄，各有組織、使用者、所有權人與持有的物件" width="1440" height="860"></a>
-</figure>
-
-<figure id="d-22">
-<header><span class="no">D-22</span><h3>目前的定位：哪些現在做，哪些之後，哪些在系統外</h3><span class="pill ok">定案 2026-12-07</span></header>
-<p class="q">回答的問題：現在做哪些、之後做哪些、哪些在系統外、哪些還沒定案。</p>
-<a href="img/d-22.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-22.png" alt="現在做、之後再做、系統外與還沒定案的項目" width="1440" height="1108"></a>
-</figure>
-
-<figure id="d-23">
-<header><span class="no">D-23</span><h3>接下來的規格與順序</h3><span class="pill ok">定案 2026-12-07</span></header>
-<p class="q">回答的問題：資產方向的規格照什麼順序寫，哪些能同時進行，哪些已經寫好。</p>
-<a href="img/d-23.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-23.png" alt="地基四份規格的順序、能同時進行的三份與要配合修改的既有規格" width="1440" height="860"></a>
-</figure>
-
-<figure id="d-24">
-<header><span class="no">D-24</span><h3>小林從找租屋到退租，每一步在哪裡發生</h3><span class="pill ok">定案 2026-12-12</span></header>
-<p class="q">回答的問題：同樣是租屋，五種出租方式下，承租人小林每一步面對誰、發生什麼事。</p>
-<a href="img/d-24.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-24.png" alt="九個步驟乘五種出租方式，小林每一步面對誰" width="1920" height="1542"></a>
-</figure>
-
-<figure id="d-25">
-<header><span class="no">D-25</span><h3>刊登者從小林的詢問一鍵擬約，送簽時小林才成為承租人</h3><span class="pill ok">定案 2026-12-12</span></header>
-<p class="q">回答的問題：小林的詢問怎麼變成合約，每一步誰做。</p>
-<a href="img/d-25.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-25.png" alt="小林送出詢問，刊登者記下看屋時間、擬約送簽，平台與簽署服務商寄信給小林" width="1952" height="744"></a>
-</figure>
-
-<figure id="d-26">
-<header><span class="no">D-26</span><h3>前台與後台是同一個程式的兩個分區，前台只讀公開刊登</h3><span class="pill ok">定案 2026-12-12</span></header>
-<p class="q">回答的問題：前台與後台怎麼分，前台讀得到哪些資料。</p>
-<a href="img/d-26.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-26.png" alt="前台免登入只讀公開刊登，詢問只經一個定義者函式寫入" width="1600" height="860"></a>
-</figure>
-
-<h2 class="cat" id="flow">工作流程</h2>
-<p class="catlead">主控怎麼工作，怎麼向你證明做對了。這一類不是產品的功能。</p>
-
-<h3 class="sub">做完要交證明</h3>
-
-<figure id="d-07">
-<header><span class="no">D-07</span><h3>證明登記表：你要看什麼，我就必須交什麼</h3><span class="pill ok">定案 2026-12-06</span></header>
-<p class="q">回答的問題：你要看哪些證明，各自從哪裡產生，什麼時候必須更新。表上五列都已生效。</p>
-<a href="img/d-07.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-07.png" alt="證明登記表的五列與四條規則" width="1440" height="1012"></a>
-</figure>
-
-<figure id="d-08">
-<header><span class="no">D-08</span><h3>我說「做完」之前，程式先查</h3><span class="pill ok">定案 2026-12-06</span></header>
-<p class="q">回答的問題：主控說「做完」之前，誰檢查證明有沒有交齊。</p>
-<a href="img/d-08.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-08.png" alt="主控說做完之前由程式逐列檢查證明登記表的流程圖" width="1440" height="804"></a>
-</figure>
-
-<figure id="d-09">
-<header><span class="no">D-09</span><h3>你要看新的證明時</h3><span class="pill ok">定案 2026-12-06</span></header>
-<p class="q">回答的問題：你想多看一種證明時，要做什麼，什麼時候生效。</p>
-<a href="img/d-09.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-09.png" alt="新增一種證明的三個步驟" width="1440" height="536"></a>
-</figure>
-
-<h3 class="sub">出錯之後</h3>
-
-<figure id="d-10">
-<header><span class="no">D-10</span><h3>出一次錯之後，怎麼變成一道檢查</h3><span class="pill ok">定案 2026-12-06</span></header>
-<p class="q">回答的問題：主控出錯之後，誰在什麼時候把這個錯變成一道會擋下的檢查。</p>
-<a href="img/d-10.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-10.png" alt="出錯之後由主控啟動回顧、交給程式做成檢查的泳道圖" width="1440" height="996"></a>
-</figure>
-
-<h3 class="sub">主控讀什麼</h3>
-
-<figure id="d-11">
-<header><span class="no">D-11</span><h3>主控能當依據的來源</h3><span class="pill ok">定案 2026-12-06</span></header>
-<p class="q">回答的問題：主控做事時能讀哪些地方當依據，哪些停用，換對話時怎麼不漏。</p>
-<a href="img/d-11.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-11.png" alt="主控能當依據的三個地方、停用的四項、進行中的東西寫在哪裡、換對話時照順序問的五個問題" width="1440" height="1700"></a>
-</figure>
-
-<h3 class="sub">交給你之前先查</h3>
-
-<figure id="d-12">
-<header><span class="no">D-12</span><h3>決定查核：規格與設計圖交給你之前，先對照你的決定查一遍</h3><span class="pill ok">定案 2026-12-05</span></header>
-<p class="q">回答的問題：哪些產出交給你之前要先查，誰查，拿什麼對照，查到問題怎麼處理，程式擋什麼。</p>
-<a href="img/d-12.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-12.png" alt="決定查核要查的產出、五個步驟、對照的決定範圍、程式擋下的三種情況、證明登記表新增的一列" width="1440" height="1620"></a>
-</figure>
-
-<h3 class="sub">學 Matt 的 skill</h3>
-
-<figure id="d-14">
-<header><span class="no">D-14</span><h3>Matt 的 skill：一件事從想法到上線，走哪些 skill</h3><span class="pill ok">定案 2026-12-06</span></header>
-<p class="q">回答的問題：一件事從想法到上線，走哪些 skill，每個 skill 什麼時候用，誰啟動。</p>
-<a href="img/d-14.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-14.png" alt="一件事從想法到上線走的 skill、每個 skill 的用途、哪些你也能輸入指令、哪些只由你啟動、這個 repo 多加的規定" width="1440" height="2992"></a>
-</figure>
-
-<h3 class="sub">誰做什麼、什麼時候停下</h3>
-
-<figure id="d-15">
-<header><span class="no">D-15</span><h3>你回答需求的決定，地圖之後由我做，三種情況才停下找你</h3><span class="pill ok">定案 2026-12-07</span></header>
-<p class="q">回答的問題：誰回答需求的決定、誰做地圖之後的工作、什麼時候停下來找你。</p>
-<a href="img/d-15.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-15.png" alt="你回答需求的決定、主控做地圖之後的工作、技術的確認列在證明裡、主控停下的三種情況、context 接近 30 萬 token 時在階段的邊界換對話" width="1440" height="1512"></a>
-</figure>
-
-<h3 class="sub">skill-flow 的檢查</h3>
-
-<figure id="d-16">
-<header><span class="no">D-16</span><h3>skill-flow：照對照表做事，沒照做就被擋下</h3><span class="pill ok">定案 2026-12-07</span></header>
-<p class="q">回答的問題：一件工作經過哪些關卡，每一關擋不擋，被擋下時怎麼辦。</p>
-<a href="img/d-16.png" target="_blank" rel="noopener" title="點開看原尺寸"><img src="img/d-16.png" alt="三種角色透過對照表選 skill 並派工、一件工作依序碰到的七個關卡與每一關的種類、被擋下時的四步、總開關 enforce 的現況" width="1320" height="773"></a>
-</figure>
-
-</main>
+        <footer>資料來源：repo 的決策紀錄與圖的來源檔。更新時間：2026-12-18。</footer>
+      </article>
+      <aside class="otp" aria-label="本頁目錄"><nav class="toc" id="otp"><p class="ttl">本頁目錄</p></nav></aside>
+    </div></div>
+  </main>
+</div>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const heads = [...document.querySelectorAll('#doc h2[id], #doc h3[id]')];
+  const items = heads.map(h => `<a href="#${h.id}" data-id="${h.id}" data-depth="${h.tagName[1]}">${h.dataset.no ? h.dataset.no + ' ' : ''}${esc(h.textContent)}</a>`).join('');
+  $('otp').insertAdjacentHTML('beforeend', items);
+  $('ddMenu').innerHTML = items;
+  $('nav').innerHTML = heads.filter(h => h.tagName === 'H2').map(h => `${h.dataset.group ? `<li class="sb-group-label">${h.dataset.group}</li>` : ''}<li><a class="sb-btn" href="#${h.id}" data-id="${h.id}"><span class="lb">${esc(h.textContent)}</span></a></li>`).join('');
+  const parentH2 = h => { let e = h; while (e && e.tagName !== 'H2') { e = e.previousElementSibling; } return e ? e.id : ''; };
+  const rl = [...document.querySelectorAll('#otp a')], ll = [...document.querySelectorAll('#nav a')];
+  const spy = new IntersectionObserver(es => { for (const x of es) if (x.isIntersecting) {
+    const id = x.target.id, top = parentH2(x.target);
+    rl.forEach(a => a.dataset.active = String(a.dataset.id === id));
+    ll.forEach(a => a.dataset.active = String(a.dataset.id === top));
+    $('crumb').textContent = x.target.textContent; } }, { rootMargin: '0% 0% -80% 0%' });
+  heads.forEach(h => spy.observe(h));
+  const setMenu = o => { $('ddMenu').dataset.open = String(o); $('ddBtn').setAttribute('aria-expanded', String(o)); };
+  $('ddBtn').addEventListener('click', e => { e.stopPropagation(); setMenu($('ddMenu').dataset.open !== 'true'); });
+  document.addEventListener('click', () => setMenu(false));
+  const wrap = $('wrap'), mq = matchMedia('(max-width: 767px)');
+  const closeMobile = () => wrap.removeAttribute('data-mobile');
+  $('toggle').addEventListener('click', () => { if (mq.matches) wrap.dataset.mobile = wrap.dataset.mobile === 'open' ? '' : 'open'; else wrap.dataset.state = wrap.dataset.state === 'collapsed' ? 'expanded' : 'collapsed'; });
+  $('backdrop').addEventListener('click', closeMobile);
+  $('nav').addEventListener('click', closeMobile);
+  /* 情境入口卡：打開全螢幕示範，必要時先切到指定的情境 */
+  document.querySelectorAll('[data-demo-open]').forEach(b => b.addEventListener('click', () => {
+    const d = document.getElementById(b.dataset.demoOpen), p = b.dataset.demoPick && d.querySelector(b.dataset.demoPick);
+    if (p) p.click(); d.showModal(); }));
+  document.querySelectorAll('[data-demo-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+  /* 互動示範的全螢幕：按鈕在 .demo-frame 裡，加 data-demo-full */
+  document.querySelectorAll('[data-demo-full]').forEach(b => {
+    const f = b.closest('.demo-frame'), home = f.parentNode, next = f.nextSibling, label = b.textContent;
+    const d = document.createElement('dialog'); d.className = 'dialog demo-full'; d.setAttribute('aria-label', '全螢幕操作示範'); document.body.appendChild(d);
+    b.addEventListener('click', () => { if (d.open) return d.close(); d.appendChild(f); b.textContent = '結束全螢幕'; d.showModal(); });
+    d.addEventListener('close', () => { home.insertBefore(f, next); b.textContent = label; });
+  });
+  /* 圖的放大：含 .zoomable 的卡片，點卡片裡的 svg 或 img 開全螢幕對話框，圖寬最多 1400px；再點圖或按關閉回到頁面 */
+  const zoomables = document.querySelectorAll('.zoomable');
+  if (zoomables.length) {
+    const zd = document.createElement('dialog'); zd.className = 'dialog demo-full'; zd.setAttribute('aria-label', '放大的圖');
+    zd.innerHTML = '<div class="zoombar"><b></b><button class="btn outline sm" type="button">關閉</button></div><div class="zoombody"></div>';
+    document.body.appendChild(zd);
+    const zt = zd.querySelector('b'), zb = zd.querySelector('.zoombody');
+    zd.querySelector('button').addEventListener('click', () => zd.close());
+    zoomables.forEach(c => { const svg = c.querySelector('svg, .card-body img'); if (!svg) return;
+      svg.addEventListener('click', () => { const head = c.querySelector('.card-head'); zt.textContent = head ? head.firstChild.textContent : '';
+        zb.innerHTML = ''; const k = svg.cloneNode(true); k.removeAttribute('height'); k.style.cssText = 'width:100%;max-width:1400px;min-width:0;height:auto;display:block;margin:0 auto';
+        k.addEventListener('click', () => zd.close()); zb.appendChild(k); zd.showModal(); }); });
+  }
+  addEventListener('keydown', e => { if (e.key === 'Escape') { closeMobile(); setMenu(false); } });
+}
+</script>
 </body>
 </html>
