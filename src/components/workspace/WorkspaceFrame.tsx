@@ -1,7 +1,8 @@
 'use client';
 
 // 工作區加資訊區（#784，backoffice-ui 的 references/page-types.md「工作區加資訊區」）。
-// 版面照 shadcn 的 sidebar-15 block：SidebarInset 是中間的工作區，右側是 collapsible="none" 的 Sidebar，sticky 在畫面內。
+// 版面照 shadcn 的 sidebar-15 block：SidebarInset 是中間的工作區，右側是 collapsible="none" 的 Sidebar。
+// 捲動結構照 Linear（docs/ui/linear-parity.md）：頁首、底部按鈕列、資訊區都不在捲動區裡，只有中間的工作區捲動。
 // 資訊區的區段用 Sidebar 的 Group 與 Menu 元件組成，不自己畫清單。
 // 資訊區只收結構化資料（WorkspaceAsideData），不收任意內容，所以不會被放進主要按鈕、卡片或說明段落（K35），
 // 區段順序也固定在這裡（K34）。寬度 300px：backoffice-ui 定資訊區 280 到 320px，後台 html 是 14px，sidebar 預設的 16rem 只有 224px。視窗小於 1024px 時，資訊區收進工作區上方的按鈕，點了用 Sheet 打開。
@@ -274,11 +275,11 @@ export default function WorkspaceFrame({ title, tag, status, back, actions, asid
     : undefined;
   return (
     // workspace-frame：後台外框看到這個類別就拿掉工作區的留白，讓工作區與資訊區貼齊外框（AppShell.module.css）
-    <ReuiRoot className="workspace-frame">
-      <SidebarProvider className="min-h-0">
+    <ReuiRoot className="workspace-frame flex min-h-0 flex-1 flex-col">
+      <SidebarProvider className="min-h-0 flex-1">
         {/* 工作區用 SidebarInset 的同一組類別，但不用它的 <main>：後台外框的工作區（AppShell 的 SidebarInset）已經是頁面唯一的 main 地標 */}
-        <div data-slot="sidebar-inset" className="cn-sidebar-inset relative flex w-full min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b bg-background px-6">
+        <div data-slot="sidebar-inset" className="cn-sidebar-inset relative flex min-h-0 w-full min-w-0 flex-1 flex-col">
+          <header className="z-10 flex h-14 shrink-0 items-center gap-3 border-b bg-background px-6">
             {back && <div className="text-sm">{back}</div>}
             <h1 className="line-clamp-1 text-base font-semibold">{title}</h1>
             {tag}
@@ -303,8 +304,13 @@ export default function WorkspaceFrame({ title, tag, status, back, actions, asid
             </Sheet>
           </header>
 
-          {/* scroll-mb：固定的底部按鈕列不蓋住取得焦點的欄位（WCAG 2.4.11） */}
-          <div ref={workRef} tabIndex={-1} aria-label={title} className="flex flex-1 flex-col gap-6 p-6 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_*]:scroll-mb-24">
+          {/* 唯一的捲動區。底部按鈕列在捲動區外，不會蓋住欄位；scroll-mb 讓取得焦點的欄位離底邊留一段距離（WCAG 2.4.11） */}
+          <div
+            ref={workRef}
+            tabIndex={-1}
+            aria-label={title}
+            data-scroll-region="workspace"
+            className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-y-contain p-6 outline-none [scrollbar-gutter:stable] [scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_*]:scroll-mb-24">
             {children}
             {error && (
               <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
@@ -314,7 +320,7 @@ export default function WorkspaceFrame({ title, tag, status, back, actions, asid
           </div>
 
           {(leave || prev || next) && (
-            <footer className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t bg-background px-6 py-3">
+            <footer className="flex shrink-0 flex-wrap items-center gap-3 border-t bg-background px-6 py-3">
               <div className="flex items-center gap-3 text-sm">{leave}</div>
               <div className="ml-auto flex items-center gap-2">
                 {prev}
@@ -324,7 +330,7 @@ export default function WorkspaceFrame({ title, tag, status, back, actions, asid
           )}
         </div>
 
-        <Sidebar collapsible="none" side="right" aria-label="進度與摘要" className="sticky top-0 hidden h-[calc(100svh-16px)] w-[300px] border-l lg:flex">
+        <Sidebar collapsible="none" side="right" aria-label="進度與摘要" className="hidden min-h-0 w-[300px] border-l lg:flex">
           <AsideContent aside={aside} onSelectStep={select} />
         </Sidebar>
       </SidebarProvider>

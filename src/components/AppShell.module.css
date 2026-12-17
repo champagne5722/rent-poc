@@ -8,7 +8,14 @@ div.messageHost {
 .content {
   padding: 0 var(--space-xl) var(--space-xl);
   min-width: 0;
+  /* 工作區卡片內唯一的捲動區（Linear 式外框，docs/ui/linear-parity.md）：頂部列不在裡面，所以捲動時不動 */
+  min-height: 0;
   flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  /* 捲軸出現與否不改變內容寬度；捲軸細，在卡片內 */
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 
 /* 窄螢幕：側欄變成抽屜，內容的左右留白縮小，申請詳情等頁面在 375px 寬不水平捲動 */
@@ -18,7 +25,11 @@ div.messageHost {
   }
 }
 
-/* 工作區加資訊區（WorkspaceFrame）自己有頁首、底部按鈕列與資訊區，貼齊外框，不另留白 */
+/* 工作區加資訊區（WorkspaceFrame）自己有頁首、底部按鈕列與資訊區，貼齊外框，不另留白。
+   它的頁首與底部按鈕列不捲動，捲動區改在它的工作區裡，所以外層不捲 */
 .content:has(:global(.workspace-frame)) {
   padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }

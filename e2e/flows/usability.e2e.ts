@@ -2,10 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
+import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 
 // 可用性基準的渲染檢查（usability-baseline skill，第 1 層，前台與後台共用）。
 // 每一頁量三件事：axe 的 WCAG 2.2 A 與 AA 違規（含 24px 的 target-size）、前台 44px 的觸控目標、Tab 走過時焦點看不到的次數。
+// 後台頁另外量外框的捲動結構（frame: 開頭，對齊 Linear，docs/ui/linear-parity.md），基準是 0。
 // 結果和 usability-baseline.json 比對：多於基準報錯（新增的違規），少於基準也報錯（改好了要把基準降下來）。
 // 更新基準：USABILITY_UPDATE_BASELINE=1 npm run e2e -- e2e/flows/usability.e2e.ts，並在 PR 寫明原因。
 // 新頁面加進下面的清單。
@@ -21,18 +23,21 @@ interface Target {
   viewport?: { width: number; height: number };
   /** 不帶登入狀態 */
   anonymous?: boolean;
+  /** 後台外框：量捲動結構 */
+  frame?: boolean;
 }
 
-const BACKOFFICE = {};
+const BACKOFFICE = { frame: true };
 const FRONT = { touch: true, viewport: { width: 390, height: 844 }, anonymous: true };
 
 const TARGETS: Target[] = [
-  { name: '登入', path: '/login', ...BACKOFFICE, anonymous: true },
+  { name: '登入', path: '/login', anonymous: true },
   { name: '工作台', path: '/', ...BACKOFFICE },
   { name: '物件', path: '/properties', ...BACKOFFICE },
   { name: '物件（新版）', path: '/properties?ui=next', ...BACKOFFICE },
   { name: '物件詳情', path: (id) => `/properties/${id}`, ...BACKOFFICE },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
+  { name: '建立合約', path: (id) => `/contracts/new?property=${id}&kind=lease`, ...BACKOFFICE },
   { name: '合約', path: '/contracts', ...BACKOFFICE },
   { name: '案件', path: '/cases', ...BACKOFFICE },
   { name: '通知', path: '/notifications', ...BACKOFFICE },
@@ -52,6 +57,7 @@ async function measure(page: Page, target: Target, propertyId: string): Promise<
     const small = await smallTouchTargetCount(page);
     if (small > 0) counts['touch-target-under-44px'] = small;
   }
+  if (target.frame) Object.assign(counts, await frameViolations(page));
   const focus = await invisibleFocusCount(page);
   if (focus > 0) counts['focus-not-visible'] = focus;
   return counts;
