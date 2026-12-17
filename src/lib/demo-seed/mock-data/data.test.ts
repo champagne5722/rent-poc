@@ -4,22 +4,27 @@ import {
   REPAIR_CODES, REQUEST_CODES, REVIEW_ITEM_CODES, TENANT_CODES, UNIT_CODES,
   type CaseCode, type OrgCode, type UnitCode,
 } from './codes';
-import { CASES, CONTRACT_NAMES, contractNameOf, type CaseRec, type CaseState, type LeaseCase } from './cases';
+import { CASES, CONTRACT_NAMES, contractNameOf, type CaseRec, type CaseState, type LeaseCase, type LettingMandateCase } from './cases';
 import { CONTRACTS, type ContractRec } from './contracts';
 import { daysBetween, isSpecDate, SPEC_BASE_DATE } from './dates';
 import { MOCK_DATA } from './index';
 import { DEPOSIT_LEDGER, RECEIVABLES } from './ledger';
-import { INQUIRIES, LISTINGS } from './listings';
+import { INQUIRIES, LISTINGS as LISTINGS_DATA, type ListingRec } from './listings';
 import { MOVABLE_CATEGORIES, MOVABLE_KINDS, MOVABLES, type MovableRec } from './movables';
-import { ACCOUNTS, ORGANIZATIONS, type AccountRec } from './organizations';
-import { PARTIES, TENANTS } from './parties';
+import { ACCOUNTS, ORGANIZATIONS as ORGANIZATIONS_DATA, type AccountRec, type OrgRec } from './organizations';
+import { PARTIES as PARTIES_DATA, TENANTS, type PartyRec } from './parties';
 import { PROPERTIES, REVIEW_ITEMS, type Fraction, type Holding, type PropertyRec } from './properties';
-import { REPAIRS } from './repairs';
-import { REQUESTS } from './requests';
+import { REPAIRS as REPAIRS_DATA, type RepairRec } from './repairs';
+import { REQUESTS as REQUESTS_DATA, type RequestRec } from './requests';
 import { propertyOfUnit } from './views';
 
 // 示範資料的內部規則（規格第 0 節通則與第 1 到 3 節）。
 
+const LISTINGS: readonly ListingRec[] = LISTINGS_DATA;
+const ORGANIZATIONS: readonly OrgRec[] = ORGANIZATIONS_DATA;
+const PARTIES: readonly PartyRec[] = PARTIES_DATA;
+const REPAIRS: readonly RepairRec[] = REPAIRS_DATA;
+const REQUESTS: readonly RequestRec[] = REQUESTS_DATA;
 const cases: readonly CaseRec[] = CASES;
 const properties: readonly PropertyRec[] = PROPERTIES;
 const movables: readonly MovableRec[] = MOVABLES;
@@ -126,7 +131,7 @@ describe('不放真實個資', () => {
   it('統一編號是 8 碼、檢查碼不成立、彼此不重複', () => {
     expect(taxIdChecksumHolds('22099131')).toBe(true); // 對照組：真實的統編檢查碼成立，驗證檢查函式本身
     const ids = [
-      ...ORGANIZATIONS.flatMap((o) => [o.taxId, 'firm' in o ? o.firm.taxId : undefined]),
+      ...ORGANIZATIONS.flatMap((o) => [o.taxId, o.firm?.taxId]),
       ...PARTIES.map((p) => ('taxId' in p ? p.taxId : undefined)),
     ].filter((id): id is string => id !== undefined);
     expect(ids.length).toBeGreaterThan(0);
@@ -159,7 +164,7 @@ describe('不放真實個資', () => {
   });
 
   it('每一筆物件、動產、案件、刊登、修繕、申請、所有權人的備註欄寫「示範資料」', () => {
-    for (const rows of [PROPERTIES, MOVABLES, CASES, LISTINGS, REPAIRS, REQUESTS, PARTIES] as readonly { note: string }[][]) {
+    for (const rows of [PROPERTIES, MOVABLES, CASES, LISTINGS, REPAIRS, REQUESTS, PARTIES] as unknown as readonly { note: string }[][]) {
       for (const row of rows) expect(row.note).toBe('示範資料');
     }
   });
@@ -216,7 +221,7 @@ describe('組織與帳號', () => {
   it('E 是個人型態的合夥商號，兩位合夥人公同共有', () => {
     const e = ORGANIZATIONS.find((o) => o.code === 'E')!;
     expect(e.form).toBe('individual');
-    expect('firm' in e && e.firm.basis).toBe('partnership');
+    expect(e.firm?.basis).toBe('partnership');
     expect(e.ownerParties).toEqual(['PT-ZENG', 'PT-LUO-TING']);
   });
 
@@ -711,7 +716,7 @@ describe('刊登與詢問', () => {
       const lease = cases.find((c) => c.kind === 'lease' && c.units.includes(l.unit) && c.brokerage && c.termStart && c.termStart > l.delistedOn!);
       expect(lease, `${l.code} 下架後沒有成交的租賃案件`).toBeDefined();
     }
-    for (const c of cases.filter((x) => x.kind === 'letting_mandate' && x.listing)) {
+    for (const c of cases.filter((x): x is LettingMandateCase => x.kind === 'letting_mandate' && x.listing !== undefined)) {
       const l = LISTINGS.find((x) => x.code === c.listing)!;
       expect(l.unit).toBe(c.units[0]);
       expect(l.lister).toBe(c.host);
