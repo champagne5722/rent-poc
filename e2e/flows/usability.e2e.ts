@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { seedDraft, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
+import { seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
 import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 
@@ -27,13 +27,22 @@ interface Target {
   frame?: boolean;
 }
 
-/** 測試開頭建立的資料：一個通過核對的物件、一份草稿合約 */
+/** 測試開頭建立的資料：一個通過核對的物件、一份草稿合約與它所屬的案件 */
 interface Seeded {
   propertyId: string;
   contractId: string;
+  caseId: string;
 }
 
 const BACKOFFICE = { frame: true };
+
+/** 建立一份草稿合約，回傳合約與它所屬的案件（建立合約的回應帶案件編號） */
+async function seedDraftWithCase(page: Page, propertyId: string): Promise<{ contractId: string; caseId: string }> {
+  const response = await page.request.post('/api/contracts', { data: { property_id: propertyId, case_kind: 'lease' } });
+  if (!response.ok()) throw new Error(`建立合約草稿失敗：${response.status()} ${await response.text()}`);
+  const { data } = (await response.json()) as { data: { id: string; case_id: string } };
+  return { contractId: data.id, caseId: data.case_id };
+}
 const FRONT = { touch: true, viewport: { width: 390, height: 844 }, anonymous: true };
 
 const TARGETS: Target[] = [
@@ -47,6 +56,7 @@ const TARGETS: Target[] = [
   { name: '編輯合約', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE },
   { name: '編輯合約（新版）', path: (s) => `/contracts/${s.contractId}/edit?ui=next`, ...BACKOFFICE },
   { name: '合約詳情（新版）', path: (s) => `/contracts/${s.contractId}?ui=next`, ...BACKOFFICE },
+  { name: '案件詳情（新版）', path: (s) => `/cases/${s.caseId}?ui=next`, ...BACKOFFICE },
   { name: '合約', path: '/contracts', ...BACKOFFICE },
   { name: '案件', path: '/cases', ...BACKOFFICE },
   { name: '通知', path: '/notifications', ...BACKOFFICE },
@@ -75,7 +85,7 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
 test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ page, browser }) => {
   test.setTimeout(600_000);
   const property = await seedVerifiedProperty(page, browser, `E2E 可用性 ${uniqueSuffix()}`);
-  const seeded: Seeded = { propertyId: property.id, contractId: await seedDraft(page, property.id) };
+  const seeded: Seeded = { propertyId: property.id, ...(await seedDraftWithCase(page, property.id)) };
 
   const actual: Counts = {};
   for (const target of TARGETS) {
