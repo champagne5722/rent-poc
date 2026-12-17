@@ -12,6 +12,8 @@
     "lint": "scripts/heavy.sh lint eslint",
     "typecheck": "scripts/heavy.sh typecheck sh -c 'next typegen && tsc --noEmit'",
     "test": "scripts/heavy.sh test vitest run",
+    "slop": "node scripts/ci/check-impeccable-slop.mjs",
+    "slop:update": "node scripts/ci/check-impeccable-slop.mjs --update",
     "test:scripts": "node --test \"scripts/hooks/*.test.mjs\" \"scripts/hooks/skill-flow/*.test.mjs\" \"scripts/ci/*.test.mjs\" && scripts/heavy.test.sh",
     "skill-flow:skip-stats": "node scripts/hooks/skill-flow/skip-flow-stats.mjs",
     "skill-flow:gate-stats": "node scripts/hooks/skill-flow/gate-stats.mjs",

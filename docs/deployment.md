@@ -62,13 +62,14 @@ demo 得先切換，條件是不放真實個資。開放給真實使用者或 pi
 
 ## CI/CD
 
-`.github/workflows/ci-deploy.yml` 有 6 個 job：`plan`、`static`、`test (N/8)`、`check`、`image`、`deploy`，另有只在沿用時出現的 `reuse`。`plan` 先決定這次要跑哪些工作（見下一節）。`check` 是彙整工作，上游是 `static` 與 `test`：
+`.github/workflows/ci-deploy.yml` 有 6 個 job：`plan`、`static`、`test (N/8)`、`check`、`image`、`deploy`，另有只在沿用時出現的 `reuse`。`plan` 先決定這次要跑哪些工作（見下一節）。`check` 是彙整工作，上游是 `static`、`test`、`usability` 與 `slop`：
 
 | Job | 觸發時機 | 內容 |
 |---|---|---|
 | `plan` | 每次 | 前置判斷。輸出 `static`、`test`、`image`、`reuse`，步驟摘要寫出類別、各工作的決定與理由。程式在 `scripts/ci/plan.mjs` |
 | `static` | 依 `plan`：draft 的 PR 與沿用時略過，其餘都跑 | `tsc` 與 ESLint，只跑一次 |
 | `test (N/8)` | 依 `plan`：後台程式的 PR、base 不是 dev 的 PR、沒有依據的 push 與手動重跑才跑 | vitest 分 8 片平行跑，每片有自己的 PostgreSQL 18（含真實 PostgreSQL 的測試），輸出一份 JSON 報告 |
+| `slop` | 和 `test` 同一個決定（後台程式的 PR 與沒有依據的 push 才跑） | impeccable detect 的 slop 類 31 條，和 `scripts/ci/impeccable-slop-baseline.json` 比對，新增違規失敗（#800）。不需要 npm 套件，說明見 `docs/agents/usability.md` |
 | `check` | 每次 | 彙整。`plan` 決定略過的工作視為通過。`static` 與 8 片都成功，且 `scripts/ci/check-pg-tests-ran.mjs` 合併 8 份報告後通過，才成功。名稱固定，`deploy` 與 `gh pr checks` 都用它 |
 | `image` | 依 `plan` 的 `image` 輸出。只有 PR 會略過（draft、只改文件、base 是 dev 且只改工作習慣環境）。push `dev`、push `demo`、手動與 `plan` 失敗時一律跑 | 建置映像，執行 `deploy/smoke-test.sh` |
 | `deploy` | push `demo`、手動（選 `demo` 分支）。`check` 與 `image` 通過，且已設定 `GCP_PROJECT_ID` | 推送映像，用 `app_owner` 跑 migration，部署 Cloud Run，檢查 `/api/health` |
