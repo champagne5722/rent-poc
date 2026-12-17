@@ -74,6 +74,15 @@ describe('sortMyTodo：分組與順序', () => {
     expect(ids(r[2].items)).toEqual(['far']);
   });
 
+  it('組織可覆寫個別規則的窗口，優先於規則表', () => {
+    const r = sortMyTodo(
+      [item('lease', { ruleKey: 'lease-expiring', dueDate: '2027-02-10' })], // 55 日後
+      { today: TODAY, soonWindowOverrides: { 'lease-expiring': 30 } },
+    );
+    expect(r[1].items).toEqual([]);
+    expect(ids(r[2].items)).toEqual(['lease']);
+  });
+
   it('輪到我的組內：有期限的依剩餘天數，沒有期限的排最後，同值保持輸入順序', () => {
     const r = sortMyTodo(
       [

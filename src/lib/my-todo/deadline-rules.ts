@@ -1,7 +1,7 @@
 // 「我的待辦」的期限規則表（#841）。資料與純函式，不碰資料庫與畫面。
 // 依據：docs/research/my-todo-legal-deadlines.md。有條文依據的列（origin: 'statutory'）必須附 legalBasis；
 // 法律沒有規定的預設值（origin: 'org-default'）由組織設定，沒有條文依據欄位，標籤不得寫成「法定」。
-// 條文轉錄自 repo 收錄的公告原文與既有調研；一手網站在調研時無法重開，版本未重新核對（見調研「需要主控決定的事」第 4 點）。
+// 條文依據的正本：docs/research/my-todo-legal-deadlines.md 與 docs/research/asset-mgmt-platform/legal-sources/ 的公告轉錄檔。條文有修正時改那兩處，再改這張表。
 
 export type RuleKey =
   // 有條文依據
@@ -253,7 +253,7 @@ export const DEADLINE_RULES: readonly DeadlineRule[] = [
     defaultDays: 60,
     soonWindowDays: 60,
     rationale: '法律沒有到期提醒；60 日是留給 30 日終止通知期之前決定續或不續',
-    note: '屆滿前 30 日升為緊急（資料，排序未使用）；不得改變案件狀態',
+    note: '不得改變案件狀態',
   }),
   orgDefault({
     key: 'deposit-settlement-internal',

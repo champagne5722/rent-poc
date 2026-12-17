@@ -46,6 +46,8 @@ export interface SortOptions {
   today: string;
   /** 沒有自訂窗口的規則，剩餘天數 ≤ 此值進「期限將到」。預設 7。 */
   defaultSoonWindowDays?: number;
+  /** 組織對個別規則設定的「期限將到」窗口（日），優先於規則表的預設。 */
+  soonWindowOverrides?: Partial<Record<MyTodoInput['ruleKey'], number>>;
 }
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -86,7 +88,7 @@ export function sortMyTodo(items: readonly MyTodoInput[], opts: SortOptions): So
     if (it.waitingOnOthers) group = 'waiting';
     else if (days === null) group = 'myTurn';
     else if (days < 0) group = 'overdue';
-    else if (days <= (rule.soonWindowDays ?? defaultWindow)) group = 'dueSoon';
+    else if (days <= (opts.soonWindowOverrides?.[it.ruleKey] ?? rule.soonWindowDays ?? defaultWindow)) group = 'dueSoon';
     else group = 'myTurn';
     buckets[group].push(sorted);
   }
