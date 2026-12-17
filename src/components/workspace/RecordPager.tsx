@@ -27,7 +27,7 @@ export default function RecordPager({ list, id }: RecordPagerProps) {
   const step = (target: string | null, label: string, icon: React.ReactNode) =>
     target ? (
       <Button asChild variant="ghost" size="icon-sm">
-        <Link href={`${BASE_PATH[list]}/${target}`} aria-label={label} title={label}>
+        <Link href={`${BASE_PATH[list]}/${target}`} aria-label={label}>
           {icon}
         </Link>
       </Button>

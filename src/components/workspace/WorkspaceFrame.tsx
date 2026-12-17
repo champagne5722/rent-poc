@@ -221,7 +221,7 @@ export default function WorkspaceFrame({ title, trail, context, tag, status, pag
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_300px]">
         <div data-workspace-actions className={cn('flex flex-wrap items-center gap-2 px-4 lg:col-start-2 lg:row-start-1 lg:border-l', (actions || status) && 'py-3 max-lg:border-b')}>
           {actions}
-          {status && <span className="text-xs text-muted-foreground lg:basis-full">{status}</span>}
+          {status && <span aria-live="polite" className="text-xs text-muted-foreground lg:basis-full">{status}</span>}
         </div>
 
         {/* 唯一的捲動區。scroll-mb 讓取得焦點的欄位離底邊留一段距離（WCAG 2.4.11） */}

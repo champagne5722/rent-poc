@@ -11,7 +11,7 @@ const CLEAR = 'transparent';
 
 const FLAT_THEME = {
   components: {
-    Card: { bodyPadding: 0, bodyPaddingSM: 12, headerPadding: 0, headerPaddingSM: 0, headerBg: CLEAR, boxShadowTertiary: 'none' },
+    Card: { bodyPadding: 0, headerPadding: 0, headerPaddingSM: 0, headerBg: CLEAR, boxShadowTertiary: 'none' },
     Alert: {
       defaultPadding: '0',
       withDescriptionPadding: '0',
