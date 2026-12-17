@@ -25,13 +25,14 @@ import NextStep from '@/components/page/NextStep';
 import AnchorPanel from '@/components/property/AnchorPanel';
 import ArchivePropertyButton from '@/components/property/ArchivePropertyButton';
 import CasesPanel from '@/components/property/CasesPanel';
-import ListingPanel from '@/components/property/ListingPanel';
+import ListingPanel, { type ListingPlace } from '@/components/property/ListingPanel';
 import SourceTag from '@/components/property/SourceTag';
 import OwnershipRosterPanel from '@/components/property/OwnershipRosterPanel';
 import SubletModal from '@/components/property/SubletModal';
 import UnitsPanel from '@/components/property/UnitsPanel';
 import StatusTag from '@/components/StatusTag';
 import { formatEquipmentItem } from '@/lib/equipment';
+import { listingAreaOf } from '@/lib/listings/address';
 import { listerBlockedReason } from '@/lib/listings/display';
 import { shortUlid } from '@/lib/pg/ulid';
 import type { PropertyDetailData } from '@/lib/property-detail-load';
@@ -41,6 +42,13 @@ import { isSourceLocked, masterLeaseRequestId, sourceHref, sourceTagText, SOURCE
 import { unitFullText } from '@/lib/properties/unit-display';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+
+/** 標刊登的位置時，地圖先移到物件的行政區。物件有座標時當作建議，不改物件的座標（ADR-0109 決議 1）。 */
+function listingPlace(property: PropertyDetailData['property']): ListingPlace {
+  const area = listingAreaOf(property.address);
+  const { latitude = null, longitude = null } = property.anchor ?? {};
+  return { area: area && `${area.city}${area.district}`, suggestion: latitude === null || longitude === null ? null : { lat: latitude, lng: longitude } };
+}
 
 function BasicPanel({ property }: Pick<PropertyDetailData, 'property'>) {
   return (
@@ -163,6 +171,7 @@ function PropertyDetailInner({ property, units, ownership, roster, cases, availa
         />
         <ListingPanel
           propertyId={property.id}
+          place={listingPlace(property)}
           listing={listing}
           canManage={canManageListing && !archived && !ownershipChanged}
           blockedReason={listerBlockedReason(orgKind, property.source)}

@@ -54,7 +54,7 @@ describe('Phase 1 正流程', () => {
   it('從刊登到簽署完成', async () => {
     // 1. 陳太太刊登已核對的物件
     const propertyId = await createVerifiedProperty(kit);
-    const created = await createListing(req('POST', { title: '大安區近捷運套房', rent: 18000, deposit: 36000, available_from: '2027-01-01' }), ctx(propertyId));
+    const created = await createListing(req('POST', { title: '大安區近捷運套房', rent: 18000, deposit: 36000, marked_lat: 25.0337, marked_lng: 121.5434, available_from: '2027-01-01' }), ctx(propertyId));
     expect(created.status).toBe(201);
     const listingId = (await json(created)).data.id;
     expect((await publish(req('POST'), ctx(listingId))).status).toBe(200);
