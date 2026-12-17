@@ -79,7 +79,8 @@ function NotificationListInner({ items }: NotificationListProps) {
             render: (_, item) => (
               <Flex vertical gap="small">
                 <Flex gap="small" align="center">
-                  {!item.read && <Badge status="processing" aria-label="未讀" />}
+                  {/* 「未讀」由狀態欄的文字說明，圓點只是裝飾 */}
+                  {!item.read && <Badge status="processing" aria-hidden="true" />}
                   {item.linkPath ? (
                     <Link href={item.linkPath}>
                       <Typography.Text strong={!item.read}>{item.title}</Typography.Text>
