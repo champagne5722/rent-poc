@@ -11,17 +11,19 @@ colors:
   primary-border: "#a6a09b"
   ink: "#0c0a09"
   ink-muted: "#57534d"
-  ink-subtle: "#79716b"
+  ink-subtle: "#726a64"
   canvas: "#fafaf9"
   surface-1: "#ffffff"
   surface-2: "#ffffff"
   hairline: "#e7e5e4"
   hairline-strong: "#d6d3d1"
-  semantic-success: "#1f9e3e"
+  semantic-success: "#187a31"
   semantic-success-subtle: "#eef6f0"
   semantic-success-border: "#c5e0cc"
-  semantic-error: "#d93843"
-  semantic-warning: "#e08a2e"
+  semantic-error: "#c92a35"
+  semantic-warning: "#a3560b"
+  semantic-warning-subtle: "#fdf5ea"
+  semantic-warning-border: "#efd9bb"
   semantic-info: "#1c1917"
   semantic-info-subtle: "#f5f5f4"
   semantic-info-border: "#e7e5e4"
@@ -185,15 +187,16 @@ components:
 
 ## Colors
 
-- 色票與 shadcn 主題（`src/components/reui/reui.css` 的 `:root` 變數）同值：`primary` 對 `--primary`、`ink` 對 `--foreground`、`ink-muted` 對 `--muted-foreground` 附近的深一階（文字對比 4.5:1 以上）、`canvas` 對 `--sidebar`、`hairline` 對 `--border`。改一邊時另一邊一起改。
+- 色票與 shadcn 主題（`src/components/reui/reui.css` 的 `:root` 變數）同值：`primary` 對 `--primary`、`ink` 對 `--foreground`、`ink-subtle` 對亮色的 `--muted-foreground`（同值，oklch(0.53 0.014 59.378)）、`ink-muted` 是再深一階（文字對比 4.5:1 以上）、`canvas` 對 `--sidebar`、`hairline` 對 `--border`。改一邊時另一邊一起改。
 - `primary` 是近黑的 stone 色，是整個後台唯一的強調，只用於主要動作（primary Button）、連結、focus 與控制項選中態（Checkbox、Radio、Tabs）。不要拿它做裝飾、圖示上色或大面積填色。
 - `primary-subtle` 是 `primary` 的淡色底，只用於「被選取的列」、選中的選項這類需要輕量強調的底色。它不是第二個強調色。`primary-border` 是選中與聚焦的邊線。`primary` 是近黑色，antd 由它自動派生的淡色會變成深灰，所以這兩個值明確指定。
 - `semantic-info-subtle` 與 `semantic-info-border` 是資訊提示（Alert）的底色與邊線，理由同上。
 - `semantic-info` 與 `primary` 同值。antd 的資訊色與連結色因此跟隨強調色，畫面上沒有 antd 預設藍。連結靠文字位置與游標辨識；在一段文字中間的連結必須加底線，不只靠顏色。
 - 頁面底是 `canvas`，卡片與容器是 `surface-1`，浮層（Dropdown、Modal）是 `surface-2`。層級靠亮度差與 `hairline` 邊線表達，不用陰影堆疊。
 - 導覽（側欄、頂部選單）的選中態用灰階：底色 `hairline`，文字 `ink`。導覽不用強調色。
-- 文字三級：`ink` 主文、`ink-muted` 次要說明、`ink-subtle` 佔位與停用。不要自創第四級灰。
+- 文字三級：`ink` 主文、`ink-muted` 次要說明、`ink-subtle` 佔位文字與第三級文字（欄位提示、統計標題、選單群組標題）。三級在白底、canvas 與 #f5f5f5 上都至少 4.5:1（WCAG 1.4.3），所以 `ink-subtle` 也能承載要讀的文字，停用狀態另外用 antd 的 disabled 樣式。不要自創第四級灰。`ink-subtle` 同時對到 antd 的 `colorTextPlaceholder`，下拉選單與輸入框的 placeholder 因此不再是 antd 預設的 #bfbfbf（1.83:1）。
 - `semantic-success-subtle` 與 `semantic-success-border` 是成功提示（Alert、message）的底色與邊線，飽和度比 antd 由 `semantic-success` 自動派生的綠底低。文字色不變，仍是 `ink`，對比度不降。
+- `semantic-warning-subtle` 與 `semantic-warning-border` 是警告提示的底色與邊線。`semantic-warning` 是深琥珀色，antd 由它自動派生的淡底會變灰濁（文字對比降到 3.92:1），所以明確指定。`semantic-success`、`semantic-warning`、`semantic-error` 在白底、canvas 與各自的淡底上都至少 4.5:1。
 - 狀態色只用 `semantic-*`：成功綠、錯誤紅、警告橙。合約狀態 Tag 也從這三色與 `primary` 取，不引入新色。
 
 ## Motion
