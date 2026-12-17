@@ -4,6 +4,8 @@ status: accepted
 
 # 出租權源鏈條放在出租人的組織，待驗證得送簽，簽後失效由系統撤回或通知
 
+> 2026-12-17 修訂（#854，[ADR-0112](0112-signing-checklist-is-case-documents-cases-link-by-prerequisite-case-active-when-required-documents-done.md)）：決議 6 的轉租同意文件修訂。在平台簽署的包租案件，用已簽署的附件二，由平台自動登錄出租權源。原文保留。
+>
 > 2026-12-03 補註（#416）：出租權源鏈條的所有權人，改讀持有關係。決議本文不變。
 
 > 2026-11-10：標題的「待驗證得送簽」與決議 3、10 已由 ADR-0028 修訂。送簽時主要出租權源必須是已驗證。
