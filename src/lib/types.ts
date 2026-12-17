@@ -73,6 +73,8 @@ export interface Movable {
   quantity: number;
   condition_note: string | null;
   acquired_on: string | null;
+  /** 放在哪個租賃單位。空值是沒有放在任何租賃單位。 */
+  rental_unit_id: string | null;
   location_note: string | null;
   status: MovableStatus;
   retired_reason: MovableRetireReason | null;
@@ -85,15 +87,15 @@ export interface Movable {
   updated_by_party_id: string | null;
 }
 
-// 設備清單的一列：詞彙庫項目＋數量（quantity 為 >= 1 的整數）。
-// 修繕責任與備註屬合約層的設備附件，不在物件這裡（GLOSSARY.md）。
+// 設備清單的一項：種類名稱加數量（quantity 為 >= 1 的整數）。讀取時由租賃單位裡使用中的動產推導，不另外存。
+// 修繕責任與備註屬合約層的設備附件，不在這裡（GLOSSARY.md）。
 export interface EquipmentItem {
   name: string;
   quantity: number;
 }
 
 // 修繕責任（GLOSSARY.md）：設備附件每列的修繕歸屬，預設出租人（呼應內政部範本第八條精神）。
-// 只存在合約層，物件的設備清單不記責任。
+// 只存在合約層，動產不記責任。
 export const REPAIR_RESPONSIBILITIES = ['landlord', 'tenant'] as const;
 export type RepairResponsibility = (typeof REPAIR_RESPONSIBILITIES)[number];
 
@@ -102,9 +104,20 @@ export const REPAIR_RESPONSIBILITY_LABELS: Record<RepairResponsibility, string> 
   tenant: TERMS.lessee,
 };
 
-// 設備附件的一列（ADR-0008）：項目＋數量＋修繕責任＋備註。
-// 同名可以有多列（例如同型號冷氣兩台分屬不同修繕責任），故不做名稱唯一性限制。
+// 設備附件的提供者（規格 #461）：主辦組織自己的動產，或產權擁有方放在同一個租賃單位的動產。PDF 不印。
+export const EQUIPMENT_PROVIDERS = ['host', 'owner'] as const;
+export type EquipmentProvider = (typeof EQUIPMENT_PROVIDERS)[number];
+
+export const EQUIPMENT_PROVIDER_LABELS: Record<EquipmentProvider, string> = {
+  host: '主辦組織',
+  owner: '產權擁有方',
+};
+
+// 設備附件的一列（ADR-0008、規格 #461）：動產編號、提供者、項目（種類名稱）、數量、修繕責任、備註。
+// 同名可以有多列（兩台不同型號的冷氣是兩件動產），同一件動產只列一次。點交與修繕用動產編號對照。
 export interface EquipmentAnnexRow {
+  movableId: string;
+  provider: EquipmentProvider;
   name: string;
   quantity: number;
   repair: RepairResponsibility;
@@ -631,17 +644,11 @@ export interface TemplateBinding {
 }
 
 /**
- * 合約的設備附件快照（ADR-0008）。兩個欄位都可選，比照 TemplateBinding 的處理慣例：
- * - equipmentAnnex：MIL-29 起的正式形狀，建約由物件設備清單帶入、逐約調整後隨合約凍結。
- * - equipment：MIL-29 之前壓平成「名稱 ×數量」字串的舊形狀，只讀不寫。
- *
- * 一律用 equipment.ts 的 contractEquipmentAnnex() 讀，該函式會把舊形狀轉成附件列
- * （數量從字串解析回來、修繕責任出租方、備註空）。
+ * 合約的設備附件快照（ADR-0008）。建約時由租賃單位裡使用中的動產帶入，逐約調整後隨合約凍結。
+ * 一律用 equipment.ts 的 contractEquipmentAnnex() 讀。
  */
 export interface EquipmentAnnexSnapshot {
   equipmentAnnex?: EquipmentAnnexRow[];
-  /** @deprecated 舊合約相容用，新程式一律寫 equipmentAnnex */
-  equipment?: string[];
 }
 
 /**
@@ -1174,7 +1181,6 @@ export interface MandateRequestDraft {
   size?: number | null;
   default_rent?: number | null;
   note?: string;
-  equipment?: EquipmentItem[];
   anchor?: {
     key?: { city: string; town: string; section: string; buildingNo: string; subNo?: string };
     latitude?: number | null;

@@ -39,7 +39,7 @@
 | 管理方的業別 | `registry.practice_entities`、`registry.practice_licenses` | `kind`：`management` 代管業、`master_lease` 包租業、`brokerage` 經紀業；`state` | 自己的組織；營運端 | 第一步後沿用 |
 | 所有權人 | `registry.titleholders` 與版本、認領兩張表 | 種類、遮罩姓名或法人名稱、統一編號、代表人 | 認領的組織；其他共有人只看得到遮罩姓名與應有部分 | 第一步後沿用 |
 | 物件的持有關係 | `registry.holdings`、`registry.holding_endings` | 所有權人、`asset_type`、`asset_id`、持有的方式、應有部分、潛在應有部分、是否推定、依據、起日 | 同上 | 第二步 |
-| 動產的持有關係 | `org.movable_holdings`、`org.movable_holding_endings` | 同上，來源是使用者申報 | 登記的組織 | 第二步 |
+| 動產的持有關係 | `org.movable_holdings`、`org.movable_holding_endings` | 同上，來源是使用者申報 | 登記的組織 | 已實作（0319） |
 | 法定代理關係、關係人 | `org.legal_representations`、`org.related_parties` | 代理人、證明的核對狀態；信託的委託人與受益人 | 所屬組織；營運端 | 第二步 |
 
 持有的方式有四種：單獨所有、分別共有、公同共有、信託。持有關係只增不改，換人時另開一筆。
@@ -50,9 +50,35 @@
 | -- | -- | -- | -- | -- |
 | 物件 | `registry.anchors` | 建號、地址、`established_at`（空值是登錄申請） | 通過核對的組織；受託的業者 | 第一步後沿用 |
 | 租賃單位 | `registry.rental_units` | `anchor_id`、`label`、`unit_type` | 同物件 | 第一步後沿用 |
-| 營運資料 | `org.properties` | 自訂名稱、內部備註、`archived_at`。同一個組織對同一個租賃單位只有一列未封存 | 自己的組織 | 沿用。唯一限制與拿掉 `equipment` 是第二步 |
-| 動產 | `org.movables`（類別 `org.movable_categories`，種類 `org.equipment_vocabulary`） | 種類、數量、位置、使用狀態、`replaces_id`、`split_from_id` | 登記的組織 | 沿用。`rental_unit_id`（位置）是第二步 |
+| 營運資料 | `org.properties` | 自訂名稱、內部備註、`archived_at`。同一個組織對同一個租賃單位只有一列未封存（`properties_one_active_per_unit`） | 自己的組織 | 已實作（0318）。沒有設備欄位，設備是放在租賃單位裡的動產 |
+| 動產 | `org.movables`（類別 `org.movable_categories`，種類 `org.equipment_vocabulary`） | 種類、數量、位置（`rental_unit_id`）、使用狀態、`replaces_id`、`split_from_id` | 登記的組織；受託的管理方唯讀 | 已實作（0318、0320） |
 | 出租權源 | `org.leasing_authorities` | 租賃單位、種類、是否主要、來源文件 | 自己的組織 | 第二步。附件二完成時自動登錄「轉租同意」 |
+
+#### 動產的規則
+
+寫入與讀取都在 `src/lib/movables/`。資料庫另外守門，直接寫資料表同樣被擋。
+
+| 題目 | 規則 | 在哪裡 |
+| -- | -- | -- |
+| 位置的閘 | 動產得沒有位置。放進租賃單位時，物件必須已成立，而且呼叫者組織在那裡有沒封存的營運資料。受託的業者得放自己的動產 | `movables_location_guard` |
+| 預設的持有關係 | 登記時帶入組織的所有權人。組織是商號，或有所有權人還沒有第三人聲明時不帶入，這筆動產是「歸屬待確認」 | `registry.default_movable_holders` |
+| 持有關係的檢查 | 一組持有關係合不合格由共用的函式判定，物件的持有關係（丙段）呼叫同一個。只增不改，換人時舊的結束、新的另開 | `registry.holding_set_problem` |
+| 拆分與汰換 | 一件動產至多被取代一次，取代關係不得成環。拆分沿用原本的持有關係。汰換時舊位置已不能放新東西，新的那一件登記成沒有位置 | `retire.ts`、`org.movable_current` |
+| 資產清冊 | 物件與動產的唯一讀取入口。物件的範圍在丙段之前是「已成立，而且自己的所有權節點已核對」。服務類的動產列出，不計入件數 | `org.asset_inventory`、`listAssets` |
+| 管理方讀屋主的動產 | 委託已完成、案件生效中、屋主仍持有、同一個單位只有一份符合的委託，四件事都成立才讀得到。只讀 | `registry.on_behalf_movables` |
+| 屋主讀管理方的紀錄 | 同樣的條件。只讀得到連到自己動產的修繕與已確認的點交那一列 | `registry.hosted_movable_repairs`、`registry.hosted_movable_inspections` |
+
+#### 設備用在哪裡
+
+| 地方 | 內容 | 什麼時候凍結 |
+| -- | -- | -- |
+| 合約的設備附件 | 每一列必須有 `movableId` 與 `provider`（`host` 主辦組織、`owner` 產權擁有方）。`owner` 只有租賃合約能用。草稿只能列這個租賃單位裡使用中的動產 | 合約離開草稿時（`contracts_content_freeze`，0317） |
+| 點交的設備列 | 由附件複製。退租清點另記現在的那一件（`current`）或不在這個租賃單位（`notInUnit`），系統沿取代關係預填，送出時以當下的動產更新一次，選的那一件已不在就擋下。兩次點交用動產編號對照 | 點交送出時 |
+| 修繕紀錄 | `movable_id` 取自所選的附件列，不接受另填。承租人與出租方報修都能選 | 建立時 |
+| 刊登的設備 | 發布時由動產帶入的快照。刊登中動產變動時同步更新，因為廣告必須與事實相符（條例第 13 條第 1 項）。動產變動不更新草稿與已下架的刊登，重新發布時才帶入 | 下架時 |
+| 物件列表與詳情 | 讀取時由自己的動產推導，不另存 | 不凍結 |
+
+合約離開草稿後，`fields`、`signature_fields`、合約類型、物件與來源合約都不得改，也不得退回草稿或刪除。狀態的轉移與簽署回寫照常。
 
 ### 2.3 案件
 

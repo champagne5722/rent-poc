@@ -63,7 +63,7 @@ export const masterLeaseDefinition: ContractTypeDefinition<MasterLeaseContractFi
   initialFields: (input: InitialFieldsInput): MasterLeaseContractFields => {
     const fields: MasterLeaseContractFields = leaseFamilyInitialFields('master_lease', input);
     if (!usesConditionAnnex(fields)) return fields;
-    return { ...fields, contractDate: '', conditionAnnex: conditionAnnexFromEquipment(input.property?.equipment ?? []), repairAnnex: blankRepairAnnex() };
+    return { ...fields, contractDate: '', conditionAnnex: conditionAnnexFromEquipment(fields.equipmentAnnex ?? []), repairAnnex: blankRepairAnnex() };
   },
 
   listSummary: leaseFamilyListSummary,

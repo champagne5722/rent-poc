@@ -4,7 +4,7 @@
 // 附件一照官方的 12 項逐項填：勾選與填寫處排在官方文字裡，選項與文字只有 definition.ts 一份。
 // 附件二由契約帶出，不在這裡填。
 
-import { Button, Card, DatePicker, Flex, Form, Input, Radio, Checkbox, Select, Table, Typography } from 'antd';
+import { Button, DatePicker, Flex, Form, Input, Radio, Checkbox, Select, Table, Typography } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { CONDITION_ANNEX_ITEMS, CONDITION_ANNEX_TITLE, conditionAnnexIssues, type ConditionAnnex } from '@/lib/master-lease-annex';
@@ -24,7 +24,8 @@ export function ConditionAnnexCard({ annex, onChange }: { annex: ConditionAnnex;
     onChange({ ...annex, choices });
   };
   return (
-    <Card size="small" title={`附件一　${CONDITION_ANNEX_TITLE}`}>
+    <section aria-label={`附件一　${CONDITION_ANNEX_TITLE}`}>
+      <h3 className="type-section-title">附件一　{CONDITION_ANNEX_TITLE}</h3>
       <Flex vertical gap="middle">
         <Form layout="vertical" size="small" component="div">
           <Form.Item label="填表日期" required className={styles.flush}>
@@ -72,7 +73,7 @@ export function ConditionAnnexCard({ annex, onChange }: { annex: ConditionAnnex;
         ))}
         <Remaining issues={conditionAnnexIssues(annex)} />
       </Flex>
-    </Card>
+    </section>
   );
 }
 
@@ -111,7 +112,8 @@ export function RepairAnnexCard({ annex, onChange }: { annex: RepairAnnex; onCha
   });
 
   return (
-    <Card size="small" title={`附件三　${REPAIR_ANNEX_TITLE}`}>
+    <section aria-label={`附件三　${REPAIR_ANNEX_TITLE}`}>
+      <h3 className="type-section-title">附件三　{REPAIR_ANNEX_TITLE}</h3>
       <Flex vertical gap="middle">
         <Table<RepairRow>
           size="small"
@@ -165,6 +167,6 @@ export function RepairAnnexCard({ annex, onChange }: { annex: RepairAnnex; onCha
         <Typography.Text type="secondary">只填有約定的設備。沒有填的列在附件上留空白。</Typography.Text>
         <Remaining issues={repairAnnexIssues(annex)} />
       </Flex>
-    </Card>
+    </section>
   );
 }

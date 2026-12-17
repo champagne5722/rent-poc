@@ -15,7 +15,7 @@ function fields(patch: Partial<LeaseContractFields> = {}): LeaseContractFields {
     propertyAddress: '台北市中正區測試路 1 號',
     propertyType: '整層住家',
     propertySize: 25,
-    equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
+    equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
     landlordName: '王大明',
     landlordEmail: 'landlord@example.com',
     tenantName: '李小華',
@@ -97,14 +97,17 @@ describe('附屬設備條文（範本 v2，ADR-0008）', () => {
 
   // v1 與 v2 並存（ADR-0008）：平台改版不回溯改變既有合約的條文
   it('v1 合約維持在本文列舉品項', () => {
-    const v1 = fields({ templateVersion: 1, equipmentAnnex: undefined, equipment: ['冷氣 ×2', '洗衣機'] });
+    const v1 = fields({ templateVersion: 1, equipmentAnnex: [
+      { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '' },
+      { movableId: '01MVB0000000000000PE6K28Z4', provider: 'host', name: '洗衣機', quantity: 1, repair: 'landlord', note: '' },
+    ] });
     const body = equipmentClause(v1).body;
     expect(body).toContain('本房屋現有附屬設備如下：冷氣 ×2、洗衣機');
     expect(body).not.toContain('詳如附件');
   });
 
   it('沒綁範本版本的早期合約視為 v1', () => {
-    const legacy = fields({ templateVersion: undefined, equipmentAnnex: undefined, equipment: ['冷氣'] });
+    const legacy = fields({ templateVersion: undefined, equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }] });
     expect(equipmentClause(legacy).body).toContain('本房屋現有附屬設備如下：冷氣');
   });
 });

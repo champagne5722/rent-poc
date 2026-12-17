@@ -17,7 +17,6 @@ const ok: PropertyListLoad = {
   kind: 'ok',
   groups: [propertyGroup('P1', 'property')],
   registrations: [registration('R1', 'under_review'), registration('R2', 'failed')],
-  vocabulary: [],
   canRegister: true,
 };
 

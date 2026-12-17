@@ -163,9 +163,9 @@ describe('沒有有效的委託：一律 no_mandate_link', () => {
     expect(await outcome('repair.manage', leaseCaseId)).toEqual({ ok: false, reason: 'no_mandate_link' });
   });
 
-  it('業者把合約狀態改回草稿、或把清單改掉：不影響，委託範圍來自申請完成時的快照', async () => {
+  it('業者把合約狀態改成已撤回、或把清單改掉：不影響，委託範圍來自申請完成時的快照', async () => {
     const { leaseCaseId, mandate } = await seed(['repair']);
-    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [mandate.contractId]));
+    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'voided' WHERE id = $1`, [mandate.contractId]));
     expect(await outcome('repair.manage', leaseCaseId)).toMatchObject({ ok: true, onBehalf: true });
     // 清單在申請完成之後凍結：業者改不了
     await expect(asPractice((tx) => tx.query(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection"]'::jsonb WHERE contract_id = $1`, [mandate.contractId]))).rejects.toThrow();

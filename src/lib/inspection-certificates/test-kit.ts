@@ -68,7 +68,7 @@ export async function seedCertificateCase(kit: RouteDb, opts: CertificateSeedOpt
           landlordEmail: opts.landlord?.email ?? 'owner@example.com',
           tenantName: opts.tenant?.name ?? lesseeList[0].name,
           tenantEmail: opts.tenant?.email ?? lesseeList[0].email,
-          equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
+          equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
         }),
       ]);
       await tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
@@ -89,7 +89,12 @@ export async function seedCertificateCase(kit: RouteDb, opts: CertificateSeedOpt
         kit.orgA,
         caseId,
         opts.recordKind ?? 'move_in',
-        JSON.stringify([{ rowNo: 0, name: '冷氣', quantity: 1, repair: 'landlord', condition: '正常', note: '' }]),
+        JSON.stringify([
+          {
+            rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', condition: '正常', note: '',
+            ...(opts.recordKind === 'move_out' ? { current: { movableId: '01MVB0000000000000BHVEJFKE', name: '冷氣', model: null, quantity: 1 }, notInUnit: false } : {}),
+          },
+        ]),
         TEST_PARTY_ID,
       ],
     );

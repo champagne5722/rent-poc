@@ -68,7 +68,7 @@ async function seedManaged(scopes: string[]): Promise<CertificateCaseSeed> {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
     await db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]);
     await db.query(
-      `UPDATE org.contracts SET status = 'completed', fields = fields || '{"equipmentAnnex":[{"name":"冷氣","quantity":1,"repair":"landlord","note":""}]}'::jsonb WHERE id = $1`,
+      `UPDATE org.contracts SET status = 'completed', fields = fields || '{"equipmentAnnex":[{"movableId":"01MVB0000000000000BHVEJFKE","provider":"host","name":"冷氣","quantity":1,"repair":"landlord","note":""}]}'::jsonb WHERE id = $1`,
       [contractId],
     );
     await db.query(`SELECT set_config('app.org_id', '', false)`);

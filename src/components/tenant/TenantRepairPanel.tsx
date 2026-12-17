@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Flex } from 'antd';
 import EmptyState from '@/components/page/EmptyState';
 import { TENANT_REPAIR_OPEN_STATES, TENANT_REPAIR_TEXT } from '@/lib/labels/tenant-repair-labels';
-import type { TenantRepairView } from '@/lib/tenant';
+import type { TenantAnnexRow, TenantRepairView } from '@/lib/tenant';
 import TenantRepairList from './TenantRepairList';
 import TenantRepairReportForm from './TenantRepairReportForm';
 import { listTenantRepairs } from './tenant-repair-api';
@@ -22,7 +22,7 @@ export interface TenantRepairPanelProps {
   readOnly: boolean;
 }
 
-export type TenantRepairLoad = { status: 'loading' } | { status: 'unavailable' } | { status: 'ready'; views: TenantRepairView[] };
+export type TenantRepairLoad = { status: 'loading' } | { status: 'unavailable' } | { status: 'ready'; views: TenantRepairView[]; annexRows?: TenantAnnexRow[] };
 
 /** 能不能報修：案件在營運狀態，而且沒有唯讀。與伺服器的動作表一致，伺服器仍然是最後一道檢查。 */
 export const canTenantReport = (caseState: string, readOnly: boolean): boolean => !readOnly && TENANT_REPAIR_OPEN_STATES.includes(caseState);
@@ -34,7 +34,7 @@ export default function TenantRepairPanel(props: TenantRepairPanelProps) {
 
   const reload = useCallback(async () => {
     const result = await listTenantRepairs(caseId);
-    setLoad(result.ok ? { status: 'ready', views: result.data } : { status: 'unavailable' });
+    setLoad(result.ok ? { status: 'ready', views: result.data, annexRows: result.annexRows } : { status: 'unavailable' });
   }, [caseId]);
 
   useEffect(() => {
@@ -90,7 +90,7 @@ export function TenantRepairPanelBody({ caseId, caseState, readOnly, load, formO
       {canReport && formOpen && (
         <section className={styles.reportSection} aria-label={TENANT_REPAIR_TEXT.reportTitle}>
           <h3 className={`${styles.sectionTitle} type-section-title`}>{TENANT_REPAIR_TEXT.reportTitle}</h3>
-          <TenantRepairReportForm caseId={caseId} onDone={onDone} onCancel={() => onFormOpen(false)} />
+          <TenantRepairReportForm caseId={caseId} annexRows={load.annexRows ?? []} onDone={onDone} onCancel={() => onFormOpen(false)} />
         </section>
       )}
 

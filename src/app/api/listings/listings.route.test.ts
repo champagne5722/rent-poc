@@ -1,11 +1,14 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { retireMovable, updateMovable } from '@/lib/movables';
+import { placeMovable } from '@/lib/movables/test-kit';
 import { createPropertyAt, createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { withTx } from '@/lib/pg/database';
 import { POST as postContract } from '../contracts/route';
+import type { OrgTx } from '@/lib/pg/with-tx';
 import { GET as getProperty, PUT as putProperty } from '../properties/[id]/route';
 import { GET as getForProperty, POST as createForProperty } from '../properties/[id]/listing/route';
 import { GET as searchFront } from '../rent/listings/route';
@@ -219,20 +222,39 @@ describe('物件修改後，刊登跟著物件更新（條例第 13 條第 1 項
   const get = () => new NextRequest('http://localhost/x');
   async function editProperty(propertyId: string, change: Record<string, unknown>): Promise<Response> {
     const { data } = await json(await getProperty(get(), ctx(propertyId)));
-    const payload = { name: data.name, address: data.address, type: data.type, size: data.size, default_rent: data.default_rent, note: data.note, equipment: data.equipment, ...change };
+    const payload = { name: data.name, address: data.address, type: data.type, size: data.size, default_rent: data.default_rent, note: data.note, ...change };
     return putProperty(new NextRequest('http://localhost/x', { method: 'PUT', body: JSON.stringify(payload) }), ctx(propertyId));
   }
   const unlistedNotices = () =>
     withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query<{ title: string; link_path: string }>("SELECT title, link_path FROM org.notifications WHERE kind = 'listing.unlisted'")).rows);
 
-  it('刊登中的刊登：物件的地址、坪數、設備改了，前台立即顯示新的值', async () => {
+  it('刊登中的刊登：物件的地址、坪數改了，前台立即顯示新的值', async () => {
     const { propertyId, listingId } = await newDraft();
     await publish(empty(), ctx(listingId));
-    const res = await editProperty(propertyId, { address: '台北市中山區南京東路二段 10 號 3 樓', size: 30, equipment: [{ name: '冷氣', quantity: 2 }] });
+    const res = await editProperty(propertyId, { address: '台北市中山區南京東路二段 10 號 3 樓', size: 30 });
     expect(res.status).toBe(200);
     const front = (await json(await getFront(get(), ctx(listingId)))).data;
-    expect(front).toMatchObject({ city: '臺北市', district: '中山區', public_address: '臺北市中山區南京東路二段', size: 30, equipment: [{ name: '冷氣', quantity: 2 }] });
+    expect(front).toMatchObject({ city: '臺北市', district: '中山區', public_address: '臺北市中山區南京東路二段', size: 30 });
     expect(JSON.stringify(front)).not.toContain('10 號');
+  });
+
+  it('設備是發布時由動產帶入的快照；刊登中動產變動時跟著更新，下架後不更新', async () => {
+    const { propertyId, listingId } = await newDraft();
+    const asOwner = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
+    const equipmentOf = () => asOwner(async (tx) => (await tx.query<{ equipment: unknown }>('SELECT equipment FROM org.listings WHERE id = $1', [listingId])).rows[0].equipment);
+    const cooler = await asOwner((tx) => placeMovable(tx, propertyId, '冷氣'));
+    // 草稿不跟著動
+    expect(await equipmentOf()).toEqual([]);
+    expect((await publish(empty(), ctx(listingId))).status).toBe(200);
+    expect(await equipmentOf()).toEqual([{ name: '冷氣', quantity: 1 }]);
+    const fridge = await asOwner((tx) => placeMovable(tx, propertyId, '冰箱'));
+    const front = async () => (await json(await getFront(get(), ctx(listingId)))).data.equipment;
+    expect(await front()).toEqual([{ name: '冷氣', quantity: 1 }, { name: '冰箱', quantity: 1 }]);
+    await asOwner((tx) => updateMovable(tx, cooler.id, { rentalUnitId: null }));
+    expect(await front()).toEqual([{ name: '冰箱', quantity: 1 }]);
+    await asOwner((tx) => tx.query(`UPDATE org.listings SET status = 'unlisted', unlisted_at = now(), unlisted_reason = 'manual' WHERE id = $1`, [listingId]));
+    await asOwner((tx) => retireMovable(tx, fridge.id, { reason: 'scrapped' }));
+    expect(await equipmentOf()).toEqual([{ name: '冰箱', quantity: 1 }]);
   });
 
   it.each([

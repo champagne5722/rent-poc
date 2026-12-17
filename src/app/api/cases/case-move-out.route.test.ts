@@ -2,12 +2,16 @@ import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
+import { annexRowOf } from '@/lib/equipment';
 import { setMailer } from '@/lib/mailer';
 import { createMockMailer } from '@/lib/mailer/mock-mailer';
+import { placeMovable } from '@/lib/movables/test-kit';
+import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgRole } from '@/lib/request-context';
+import type { EquipmentAnnexRow } from '@/lib/types';
 import { POST as postStart } from './[id]/move-out/route';
 import { POST as postCancel } from './[id]/move-out/cancel/route';
 import { POST as postCreate } from './[id]/inspections/route';
@@ -59,14 +63,14 @@ const jsonReq = (method: string, payload?: unknown) =>
   new NextRequest('http://localhost/api/x', { method, headers: { 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
 
 const ANNEX = [
-  { name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
-  { name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
+  { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
+  { movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
 ];
 
 type Variant = 'self' | 'sublease' | 'master_lease';
 
 /** 在 orgA 建一個案件、合約與成員。出租人是 actAs 的帳號。回傳案件與承租人的 party ID。 */
-async function seedCase(opts: { state?: string; variant?: Variant | 'management'; lessees?: string[] } = {}): Promise<{ caseId: string; lessees: string[] }> {
+async function seedCase(opts: { state?: string; variant?: Variant | 'management'; lessees?: string[]; annex?: EquipmentAnnexRow[]; rentalUnitId?: string } = {}): Promise<{ caseId: string; lessees: string[] }> {
   const caseId = newUlid();
   const orgId = kit.orgA;
   const lessees: string[] = [];
@@ -79,14 +83,14 @@ async function seedCase(opts: { state?: string; variant?: Variant | 'management'
     } else if (variant === 'master_lease') {
       await tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, $3, 'master_lease', '包租案件')`, [caseId, orgId, opts.state ?? 'active']);
     } else {
-      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '某某路 3 樓')`, [caseId, orgId, opts.state ?? 'active']);
+      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id) VALUES ($1, $2, 'lease', $3, 'self_managed', '某某路 3 樓', $4)`, [caseId, orgId, opts.state ?? 'active', opts.rentalUnitId ?? null]);
     }
     const contractId = newUlid();
     await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, status, fields) VALUES ($1, $2, $3, 'completed', $4::jsonb)`, [
       contractId,
       orgId,
       caseId,
-      JSON.stringify({ equipmentAnnex: ANNEX }),
+      JSON.stringify({ equipmentAnnex: opts.annex ?? ANNEX }),
     ]);
     await tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '路由測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
@@ -242,7 +246,11 @@ describe('建立退租點交與逐列對照', () => {
   });
 
   it('入住點交已送出：逐列對照入住那一列的狀態，度數看增減', async () => {
-    const { caseId } = await seedCase();
+    // 動產還在這個租賃單位，兩次點交才有得對照
+    const propertyId = await createVerifiedProperty(kit);
+    const placed = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => [await placeMovable(tx, propertyId, '冷氣'), await placeMovable(tx, propertyId, '冰箱')]);
+    const annex = placed.map((m) => annexRowOf({ movableId: m.id, provider: 'host', kindName: m.kind_name, model: null, quantity: 1, nature: 'physical' }));
+    const { caseId } = await seedCase({ annex, rentalUnitId: placed[0].rental_unit_id! });
     const moveInId = await submitted(caseId, 'move_in');
     await postStart(jsonReq('POST'), ids(caseId));
     const id = await submitted(caseId, 'move_out');

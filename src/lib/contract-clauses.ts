@@ -6,7 +6,7 @@
 // src/lib/pdf.ts 排 PDF 條款區、wizard 顯示條號與確認頁摘要，都吃這一份，避免兩邊條號各算各的。
 
 import { clauseSnapshots } from './clause-library';
-import { contractEquipmentAnnex } from './equipment';
+import { contractEquipmentAnnex, formatEquipmentItem } from './equipment';
 import { TERMS, documentNameAtVersion, partyLabels, usesStatutoryTitles, type ContractType } from './labels';
 import type { LeaseContractFields, RightsScope, TemplateBinding } from './types';
 
@@ -127,9 +127,9 @@ export function blank(s: string | null | undefined): string {
 function equipmentClauseBody(f: LeaseContractFields): string {
   const { b } = leaseClauseTerms(f);
   if (!usesEquipmentAnnex(f)) {
-    const legacy = f.equipment ?? [];
-    return legacy.length > 0
-      ? `本房屋現有附屬設備如下：${legacy.join('、')}。${b}應以善良管理人之注意義務使用，如因可歸責於${b}之事由致損壞，應負修繕或賠償責任。`
+    const items = contractEquipmentAnnex(f).map(formatEquipmentItem);
+    return items.length > 0
+      ? `本房屋現有附屬設備如下：${items.join('、')}。${b}應以善良管理人之注意義務使用，如因可歸責於${b}之事由致損壞，應負修繕或賠償責任。`
       : '本房屋無附屬設備。';
   }
   return contractEquipmentAnnex(f).length > 0

@@ -7,7 +7,7 @@ import { FILLED_MASTER_ANNEXES } from './filled.fixture';
 
 const definition = contractTypeDefinition('master_lease');
 const base = {
-  ...(definition.initialFields({ property: null } as never) as MasterLeaseContractFields),
+  ...(definition.initialFields({ property: { id: 'P1', rental_unit_id: 'U1', name: '整戶', address: '台北市大安區某路 1 號', type: '整層住家', size: 20, default_rent: 30000, note: '' } } as never) as MasterLeaseContractFields),
   landlordName: '王大明',
   landlordEmail: 'owner@example.com',
   tenantName: '乙公司',

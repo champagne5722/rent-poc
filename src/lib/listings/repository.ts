@@ -5,6 +5,7 @@ import type { OrgTx } from '../pg/with-tx';
 import type { Property } from '../types';
 import { listingAreaOf } from './address';
 import type { ListingInput } from './input';
+import { equipmentByUnit } from '../movables/equipment';
 import { notify } from '../notifications/notify';
 
 export type ListingStatus = 'draft' | 'published' | 'unlisted';
@@ -77,6 +78,7 @@ function fromProperty(property: Property) {
     public_address: area.publicAddress,
     property_type: property.type,
     size: property.size,
+    // 物件的設備清單是讀取時由動產推導的（movables/equipment.ts），刊登存快照
     equipment: property.equipment.map((e) => ({ name: e.name, quantity: e.quantity })),
   };
 }
@@ -177,7 +179,7 @@ export async function updateListing(tx: OrgTx, listing: Listing, property: Prope
 }
 
 /**
- * 發布。同一個租賃單位已有刊登中的刊登時回 false。判斷交給唯一索引，不先查再寫：兩個並行請求先查都會通過，
+ * 發布，並帶入租賃單位裡使用中的動產當設備快照。同一個租賃單位已有刊登中的刊登時回 false。判斷交給唯一索引，不先查再寫：兩個並行請求先查都會通過，
  * 後到的才被索引擋下。用 savepoint 接住唯一鍵違反（23505），交易不因此中止。
  */
 export interface ListingBasis {
@@ -190,13 +192,16 @@ export interface ListingBasis {
 }
 
 export async function publishListing(tx: OrgTx, id: string, basis: ListingBasis, now: Date = new Date()): Promise<boolean> {
+  const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.listings WHERE id = $1', [id]);
+  const unitId = rows[0]?.rental_unit_id;
+  const equipment = unitId ? ((await equipmentByUnit(tx, [unitId])).get(unitId) ?? []) : [];
   await tx.query('SAVEPOINT publish_listing');
   try {
     await tx.query(
       `UPDATE org.listings SET status = 'published', published_at = $2, unlisted_at = NULL, unlisted_reason = NULL,
-              source_case_id = $3, lister_label = $4, broker_employment_id = $5, broker_confirmed_at = CASE WHEN $5::text IS NULL THEN NULL ELSE $2::timestamptz END
+              source_case_id = $3, lister_label = $4, broker_employment_id = $5, broker_confirmed_at = CASE WHEN $5::text IS NULL THEN NULL ELSE $2::timestamptz END, equipment = $6::jsonb
         WHERE id = $1`,
-      [id, now.toISOString(), basis.sourceCaseId, basis.listerLabel ?? OWNER_LISTER_LABEL, basis.brokerEmploymentId],
+      [id, now.toISOString(), basis.sourceCaseId, basis.listerLabel ?? OWNER_LISTER_LABEL, basis.brokerEmploymentId, JSON.stringify(equipment)],
     );
   } catch (error) {
     if ((error as { code?: unknown }).code !== '23505') throw error;

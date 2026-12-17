@@ -86,6 +86,8 @@ export const INSPECTION_TEXT = {
   photoUploaded: '已上傳照片',
   rowsTitle: '設備逐列狀態',
   rowsEmpty: '合約沒有設備附件，不需要逐列填寫。',
+  rowCurrent: '現在的設備',
+  rowNotInUnit: '不在這個租賃單位',
   rowCondition: '狀態',
   rowNote: '備註',
   rowConditionHint: '例如：正常、損壞',
@@ -124,6 +126,7 @@ export const INSPECTION_ERROR_TEXT: Record<string, string> = {
   kind_not_supported: '不支援這種點交，請重新整理頁面。',
   equipment_too_large: '合約的設備附件列數超過上限，不能建立入住點交。',
   immutable_use_supplement: '已送出的點交紀錄不能修改，請新增補充紀錄。',
+  current_unavailable: '選的設備不在這個租賃單位，或已不再使用。請重新整理頁面後再選。',
   unknown_row: '有一列設備不在這份點交紀錄裡，請重新整理頁面。',
   incomplete: '還有必填欄位沒有填。',
   invalid_transition: '這份點交紀錄已經送出了。',
@@ -311,3 +314,6 @@ export const METER_SHORT_LABELS = {
   gas: '瓦斯表',
   water: '水表',
 } as const;
+
+/** 現在的那一件設備：種類、型號與目前的數量。 */
+export const currentMovableText = (m: { name: string; model: string | null; quantity: number }): string => `${m.name}${m.model ? `（${m.model}）` : ''}，數量 ${m.quantity}`;

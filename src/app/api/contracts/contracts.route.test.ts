@@ -1,14 +1,19 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getMovable, retireMovable, updateMovable } from '@/lib/movables';
+import { placeMovable } from '@/lib/movables/test-kit';
 import { verifyProperty } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
-import { actAs, actAsError, nextAnchorKey, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
+import type { OrgTx } from '@/lib/pg/with-tx';
+import type { EquipmentAnnexRow } from '@/lib/types';
+import { actAs, actAsError, nextAnchorKey, setupRouteDb, stubRequestContext, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { Unauthenticated } from '@/lib/request-context';
-import { DELETE as deleteProperty, PUT as updateProperty } from '../properties/[id]/route';
+import { DELETE as deleteProperty } from '../properties/[id]/route';
 import { POST as createProperty } from '../properties/route';
 import { DELETE, GET as getOne, PUT } from './[id]/route';
 import { POST as copy } from './[id]/copy/route';
+import { GET as getEquipment } from './[id]/equipment/route';
 import { GET as getEvents } from './[id]/events/route';
 import { GET as getFiles, POST as refetchFiles } from './[id]/files/route';
 import { GET as getList, POST } from './route';
@@ -46,25 +51,23 @@ const createWithoutCaseKind = (propertyId: unknown, extra: Record<string, unknow
 
 /**
  * 登錄物件。預設走正式流程讓它通過文件核對（MIL-205）；`verified: false` 時停在剛登錄、沒有節點。
- * 登錄是申請，不能帶設備（MIL-222）。通過核對之後才用修改補上設備，預設是一台冷氣。未通過的物件沒有設備。
+ * 通過核對之後在租賃單位放一件動產，預設是一台冷氣。未通過的物件放不進去。
  */
-async function newProperty(over: Record<string, unknown> = {}, options: { verified?: boolean } = {}): Promise<string> {
-  const { equipment = [{ name: '冷氣', quantity: 1 }], ...rest } = over;
-  const body = { name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, ...rest };
+async function newProperty(over: Record<string, unknown> = {}, options: { verified?: boolean; movables?: string[] } = {}): Promise<string> {
   const res = await createProperty(
     new NextRequest('http://localhost/api/properties', {
       method: 'POST',
-      body: JSON.stringify({ ...body, equipment: [], anchor: { key: nextAnchorKey() } }),
+      body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, ...over, anchor: { key: nextAnchorKey() } }),
     }),
   );
   const id = (await json(res)).data.id;
   if (options.verified === false) return id;
   await verifyProperty(kit, id);
-  const saved = await updateProperty(
-    new NextRequest('http://localhost/api/properties/x', { method: 'PUT', body: JSON.stringify({ ...body, equipment }) }),
-    { params: Promise.resolve({ id }) },
-  );
-  expect(saved.status).toBe(200);
+  const rc = await stubRequestContext();
+  if (rc.kind !== 'org') throw new Error('要有組織脈絡');
+  await withTx({ kind: 'org', orgId: rc.orgId, partyId: TEST_PARTY_ID }, async (tx) => {
+    for (const name of options.movables ?? ['冷氣']) await placeMovable(tx, id, name);
+  });
   return id;
 }
 
@@ -103,7 +106,7 @@ describe('POST /api/contracts', () => {
         propertyAddress: '台北市大安區某路 1 號',
         rent: 20000,
         deposit: 40000,
-        equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
+        equipmentAnnex: [{ movableId: expect.stringMatching(ULID), provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
       },
       signature_fields: [],
     });
@@ -262,6 +265,66 @@ describe('GET /api/contracts/[id]', () => {
     expect(await snap(await getOne(req('GET'), ctx(newUlid())))).toEqual(NOT_FOUND);
     expect(await snap(await getOne(req('GET'), ctx(bId)))).toEqual(NOT_FOUND);
     for (const bad of ['1', 'abc', '../x']) expect(await snap(await getOne(req('GET'), ctx(bad)))).toEqual(NOT_FOUND);
+  });
+});
+
+describe('設備附件（#516、#517）', () => {
+  const asA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
+  const annexOf = async (id: string) => (await json(await getOne(req('GET'), ctx(id)))).data.fields.equipmentAnnex as EquipmentAnnexRow[];
+  const save = (id: string, equipmentAnnex: unknown) => PUT(req('PUT', { fields: { equipmentAnnex } }), ctx(id));
+
+  it('帶入使用中的動產：備註是型號，服務數量是 1，歸屬待確認也帶入；別的租賃單位、沒有位置與不再使用的不帶', async () => {
+    const propertyId = await newProperty({}, { movables: [] });
+    const [cooler, net] = await asA(async (tx) => {
+      const placed = [await placeMovable(tx, propertyId, '冷氣', { name: '大金', quantity: 2 }), await placeMovable(tx, propertyId, '網路')];
+      const gone = await placeMovable(tx, propertyId, '冰箱');
+      await retireMovable(tx, gone.id, { reason: 'scrapped' });
+      const moved = await placeMovable(tx, propertyId, '冰箱');
+      await updateMovable(tx, moved.id, { rentalUnitId: null });
+      return placed;
+    });
+    const { id } = (await json(await createContract(propertyId))).data;
+    expect(await annexOf(id)).toEqual([
+      { movableId: cooler.id, provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '大金' },
+      { movableId: net.id, provider: 'host', name: '網路', quantity: 1, repair: 'landlord', note: '' },
+    ]);
+  });
+
+  it('逐約調整只改合約，不回寫動產；項目改不了，以伺服端的種類名稱為準', async () => {
+    const { id } = await newContract();
+    const [row] = await annexOf(id);
+    expect((await save(id, [{ ...row, name: '別的名稱', quantity: 5, repair: 'tenant', note: '房客自理' }])).status).toBe(200);
+    expect(await annexOf(id)).toEqual([{ ...row, quantity: 5, repair: 'tenant', note: '房客自理' }]);
+    expect((await asA((tx) => getMovable(tx, row.movableId)))?.quantity).toBe(1);
+  });
+
+  it('加列只能挑這個租賃單位的動產：後來登記的能挑；不存在的、別處的、冒充產權擁有方的與格式不對的，都回 400，內容不變', async () => {
+    const { id, propertyId } = await newContract();
+    const before = await annexOf(id);
+    const [added, elsewhere] = await asA(async (tx) => {
+      const fridge = await placeMovable(tx, propertyId, '冰箱');
+      const loose = await placeMovable(tx, propertyId, '冰箱');
+      await updateMovable(tx, loose.id, { rentalUnitId: null });
+      return [fridge, loose];
+    });
+    const { data } = await json(await getEquipment(req('GET'), ctx(id)));
+    expect(data.movables.map((m: { movableId: string; provider: string }) => [m.movableId, m.provider])).toEqual([[before[0].movableId, 'host'], [added.id, 'host']]);
+    const row = { movableId: added.id, provider: 'host', name: '冰箱', quantity: 1, repair: 'landlord', note: '' };
+    for (const bad of [{ ...row, movableId: newUlid() }, { ...row, movableId: elsewhere.id }, { ...row, provider: 'owner' }, { ...row, movableId: undefined }]) {
+      expect((await save(id, [...before, bad])).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect(await annexOf(id)).toEqual(before);
+    expect((await save(id, [...before, row])).status).toBe(200);
+    // 草稿已有的列，動產之後搬走仍能存檔
+    await asA((tx) => updateMovable(tx, added.id, { rentalUnitId: null }));
+    expect((await save(id, [...before, { ...row, note: '已搬走' }])).status).toBe(200);
+    expect(await annexOf(id)).toHaveLength(2);
+  });
+
+  it('能挑的動產：別的組織的合約與不存在的合約，回應逐位元相同', async () => {
+    const { id } = await newContract();
+    actAs(kit.orgB);
+    expect(await snap(await getEquipment(req('GET'), ctx(id)))).toEqual(await snap(await getEquipment(req('GET'), ctx(newUlid()))));
   });
 });
 

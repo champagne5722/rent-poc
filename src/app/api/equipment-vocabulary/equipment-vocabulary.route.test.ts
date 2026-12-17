@@ -1,12 +1,9 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { verifyProperty } from '@/lib/ownership/test-kit';
-import { actAs, actAsContext, actAsError, nextAnchorKey, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { actAs, actAsContext, actAsError, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { isUlid } from '@/lib/pg/ulid';
 import { Unauthenticated } from '@/lib/request-context';
 import { EQUIPMENT_OPTIONS } from '@/lib/types';
-import { PUT as updateProperty } from '../properties/[id]/route';
-import { POST as createProperty } from '../properties/route';
 import { POST as addCategoryRoute } from './categories/route';
 import { POST as disableCategoryRoute } from './categories/[id]/disable/route';
 import { POST as disableItemRoute } from './[id]/disable/route';
@@ -181,26 +178,6 @@ describe('POST /api/equipment-vocabulary', () => {
     const res = await add(name);
     expect(res.status).toBe(400);
     expect(await json(res)).toEqual({ error: '請輸入設備名稱' });
-  });
-
-  it('物件表單就地新增的設備（存物件時補進詞彙庫）同樣排在預設之後', async () => {
-    // 登錄是申請，不能帶設備（MIL-222）：先讓物件成立，再用修改加設備
-    const created = await createProperty(
-      new NextRequest('http://localhost/api/properties', { method: 'POST', body: JSON.stringify({ name: 'n', address: 'a', equipment: [], anchor: { key: nextAnchorKey() } }) }),
-    );
-    const id = ((await created.json()) as { data: { id: string } }).data.id;
-    await verifyProperty(kit, id);
-    const saved = await updateProperty(
-      new NextRequest('http://localhost/api/properties/x', {
-        method: 'PUT',
-        body: JSON.stringify({ name: 'n', address: 'a', equipment: [{ name: '按摩浴缸', quantity: 1 }, { name: '冷氣', quantity: 1 }] }),
-      }),
-      { params: Promise.resolve({ id }) },
-    );
-    expect(saved.status).toBe(200);
-    const items = await list();
-    expect(names(items)).toEqual([...EQUIPMENT_OPTIONS, '按摩浴缸']);
-    expect(items.find((i) => i.name === '冷氣')?.is_custom).toBe(false);
   });
 });
 

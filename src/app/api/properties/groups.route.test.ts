@@ -43,7 +43,7 @@ const groupsText = async () => (await getList(req('GET', 'http://localhost/api/p
 const groups = async (): Promise<Group[]> => (JSON.parse(await groupsText()) as { data: Group[] }).data;
 
 async function register(name: string, key: Record<string, string>): Promise<string> {
-  const res = await POST(req('POST', undefined, { name, address: '台北市大安區和平東路二段 100 號 3 樓', equipment: [], anchor: { key } }));
+  const res = await POST(req('POST', undefined, { name, address: '台北市大安區和平東路二段 100 號 3 樓', anchor: { key } }));
   expect(res.status).toBe(201);
   return (await json(res)).data.id;
 }

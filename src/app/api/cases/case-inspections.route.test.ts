@@ -89,8 +89,8 @@ interface SeedOptions {
 }
 
 const ANNEX = [
-  { name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
-  { name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
+  { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
+  { movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
 ];
 
 /** 在 orgA 建一個案件、合約與成員。出租人是 actAs 的帳號（TEST_PARTY_ID）。回傳案件與承租人的 party ID。 */
@@ -173,8 +173,8 @@ describe('POST /api/cases/[id]/inspections：建立入住點交', () => {
     const view = (await json(res)).data;
     expect(view.record).toMatchObject({ caseId, kind: 'move_in', state: 'draft', inspectedOn: null, meters: { electricity: null, gas: null, water: null }, note: '' });
     expect(view.record.rows).toEqual([
-      { rowNo: 0, name: '冷氣', quantity: 1, repair: 'landlord', condition: '', note: '' },
-      { rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', condition: '', note: '' },
+      { rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', condition: '', note: '' },
+      { rowNo: 1, movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', condition: '', note: '' },
     ]);
     expect(view.progress).toEqual({ requiredCount: 1, confirmedCount: 0 });
     expect(await auditActions()).toEqual(['inspection.create']);
@@ -257,8 +257,8 @@ describe('PATCH：改草稿', () => {
     const record = (await json(res)).data.record;
     expect(record).toMatchObject({ inspectedOn: '2026-11-29', meters: { electricity: 1234.5, gas: 56, water: null }, note: '整體良好', state: 'draft' });
     expect(record.rows).toEqual([
-      { rowNo: 0, name: '冷氣', quantity: 1, repair: 'landlord', condition: '正常', note: '' },
-      { rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', condition: '有刮痕', note: '右側門板' },
+      { rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', condition: '正常', note: '' },
+      { rowNo: 1, movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', condition: '有刮痕', note: '右側門板' },
     ]);
     // 只改一個欄位，其他的保留
     const second = await json(await patchDraft(jsonReq('PATCH', { meters: { water: 12 } }), rec(caseId, id)));

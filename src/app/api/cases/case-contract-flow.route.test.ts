@@ -69,7 +69,7 @@ async function newDraft(fields: Record<string, unknown> = READY_FIELDS): Promise
   const propertyRes = await createProperty(
     new NextRequest('http://localhost/api/properties', {
       method: 'POST',
-      body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, equipment: [], anchor: { key: nextAnchorKey() } }),
+      body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, anchor: { key: nextAnchorKey() } }),
     }),
   );
   const propertyId = (await json(propertyRes)).data.id;
@@ -119,7 +119,7 @@ describe('建約第一步建立自管租賃案件', () => {
     const propertyRes = await createProperty(
       new NextRequest('http://localhost/api/properties', {
         method: 'POST',
-        body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, equipment: [], anchor: { key: nextAnchorKey() } }),
+        body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, anchor: { key: nextAnchorKey() } }),
       }),
     );
     const propertyId = (await json(propertyRes)).data.id;

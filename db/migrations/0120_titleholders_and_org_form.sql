@@ -656,6 +656,18 @@ $$;
 REVOKE ALL ON FUNCTION registry.record_third_party_declaration(text, text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.record_third_party_declaration(text, text, text, text, text) TO app_rw;
 
+-- 內部：某個組織對某個對象有沒有聲明。判定只有這一份，對外的檢查與動產的持有關係（0319）都呼叫它。
+-- 誰能呼叫：只有其他定義者函式。app_rw 與 PUBLIC 沒有 EXECUTE。
+CREATE FUNCTION registry.org_has_third_party_declaration(p_org_id text, p_subject_kind text, p_subject_id text) RETURNS boolean
+LANGUAGE sql STABLE
+SET search_path = registry, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM registry.third_party_declarations d
+     WHERE d.org_id = p_org_id AND d.subject_kind = p_subject_kind AND d.subject_id = p_subject_id)
+$$;
+REVOKE ALL ON FUNCTION registry.org_has_third_party_declaration(text, text, text) FROM PUBLIC;
+
 -- registry.has_third_party_declaration：檢查某個對象有沒有聲明
 -- 誰能呼叫：app_rw，在組織脈絡內，呼叫者必須是 app.org_id 組織的成員（任一角色）。營運者脈絡與非成員被拒（42501）。
 -- 回傳 boolean：app.org_id 組織對這個對象有至少一筆聲明時是 true。別的組織的聲明、不存在的對象與不合規的對象種類，一律是 false，
@@ -674,10 +686,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION '只有組織成員能查第三人資料的聲明' USING ERRCODE = '42501';
   END IF;
-  RETURN EXISTS (
-    SELECT 1 FROM registry.third_party_declarations d
-     WHERE d.org_id = v_org AND d.subject_kind = p_subject_kind AND d.subject_id = p_subject_id
-  );
+  RETURN registry.org_has_third_party_declaration(v_org, p_subject_kind, p_subject_id);
 END
 $$;
 REVOKE ALL ON FUNCTION registry.has_third_party_declaration(text, text) FROM PUBLIC;

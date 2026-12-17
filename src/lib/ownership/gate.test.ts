@@ -133,9 +133,9 @@ describe('判定只有一個：物件已成立而且節點已核對', () => {
     expect(leasingAuthorityFactsOf('RU', gate)).toMatchObject({ primaryAuthority: null, propertyNotVerified: true });
   });
 
-  it('新增分租單位與設備的擋下文字固定，不提到別人，也不說鍵重複', () => {
+  it('新增分租單位與照片的擋下文字固定，不提到別人，也不說鍵重複', () => {
     expect(PROPERTY_NOT_ESTABLISHED_CODE).toBe('property_not_established');
-    expect(PROPERTY_NOT_ESTABLISHED_MESSAGE).toBe('物件尚未成立，要等平台核對通過才能新增分租單位、設備與照片');
+    expect(PROPERTY_NOT_ESTABLISHED_MESSAGE).toBe('物件尚未成立，要等平台核對通過才能新增分租單位與照片');
     expect(PROPERTY_NOT_ESTABLISHED_MESSAGE).not.toMatch(/審核單號|已在平台登錄|已送審核|撞號|重複/);
   });
 });

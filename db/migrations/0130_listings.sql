@@ -17,7 +17,7 @@
 -- source_case_id：業者憑哪一件案件刊登（包租或委託租賃）。屋主自己刊登時是空值。
 -- broker_employment_id、broker_confirmed_at：經紀業者刊登時指定的經紀人與確認的時間（ADR-0106 決議 10，
 --   經紀業條例第 22 條第 1 項第 4 款）。
--- 公開欄位（city 到 equipment）由應用程式在建立與修改時寫入。地址只存到路段（public_address）。
+-- 公開欄位（city 到 equipment）由應用程式在建立與修改時寫入。equipment 是由動產帶入的快照：發布時帶入，刊登中動產變動時更新。地址只存到路段（public_address）。
 -- deposit 上限是兩個月租金（ADR-0101 決議 6）。
 -- #763 後續：物件修改後，刊登的公開欄位跟著物件更新（條例第 13 條第 1 項，廣告內容必須與事實相符）。
 -- 物件地址讀不到縣市與鄉鎮市區時，刊登中的刊登自動下架，下架原因是 property_changed。

@@ -44,7 +44,7 @@ const inA = <T>(fn: (tx: OrgTx) => Promise<T>) => inOrg(kit.orgA, fn);
 const FIELDS = { landlordName: '王大明', rent: 28000, routing: { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false } } as unknown as ContractFields;
 
 async function newProperty(orgId: string): Promise<string> {
-  const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號', equipment: [] });
+  const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號' });
   if (!parsed.ok) throw new Error(parsed.error);
   return inOrg(orgId, (tx) => createProperty(tx, parsed.value));
 }
@@ -270,9 +270,9 @@ describe('deleteDraftContract', () => {
 
   it('被別的合約衍生的合約不能刪（外鍵）', async () => {
     // 草稿不會被衍生，這裡直接把一份草稿設成別人的前身，驗證資料庫的最後一道
-    const first = await seedContract('voided');
-    const second = (await inA((tx) => copyContractAsDraft(tx, first)))!;
-    await inA((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [first]));
+    const first = await seedContract();
+    const second = newUlid();
+    await inA((tx) => tx.query('INSERT INTO org.contracts (id, org_id, derived_from) VALUES ($1, $2, $3)', [second, kit.orgA, first]));
     await expect(inA((tx) => deleteDraftContract(tx, first))).rejects.toThrow(/foreign key|violates/i);
     expect(await inA((tx) => getContract(tx, second))).not.toBeNull();
   });

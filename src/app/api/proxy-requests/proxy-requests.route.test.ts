@@ -125,7 +125,7 @@ describe('建立代辦申請', () => {
     ['屋主姓名是空白', { kind: 'management', owner_name: '   ', draft: 'D' }, 400, 'owner_name'],
     ['屋主姓名太長', { kind: 'management', owner_name: '王'.repeat(101), draft: 'D' }, 400, 'owner_name'],
     ['沒有代填資料', { kind: 'management', owner_name: '王小明' }, 400, 'draft'],
-    ['代填資料沒有建號', { kind: 'management', owner_name: '王小明', draft: { name: 'x', address: 'y', equipment: [] } }, 400, 'draft'],
+    ['代填資料沒有建號', { kind: 'management', owner_name: '王小明', draft: { name: 'x', address: 'y' } }, 400, 'draft'],
     ['種類不對', { kind: 'lease', owner_name: '王小明', draft: 'D' }, 400, 'kind'],
   ])('%s：回 %i，沒有建立任何申請', async (_name, body, status, field) => {
     asPractice();

@@ -33,7 +33,7 @@ vi.mock('@/lib/file-store', async (importOriginal) => ({
 //
 // 甲組織是先通過核對的王先生，乙組織是弟弟。兩邊登錄同一個建號，謄本寫兩人各二分之一。
 // 不洩漏（ADR-0028 決議 1，story 24）：
-//   1. 王先生的任何讀取回應，在弟弟新增分租單位、修正建號、改設備前後逐位元相同。
+//   1. 王先生的任何讀取回應，在弟弟新增分租單位、修正建號、改內容前後逐位元相同。
 //   2. 弟弟讀不到王先生的分租單位，王先生讀不到弟弟的。
 //   3. 失效的一方與別的組織：回應與一般屋主相同。
 
@@ -63,7 +63,7 @@ async function actAsOperator() {
 
 async function submitted(orgId: string) {
   actAs(orgId);
-  const res = await postProperty(new NextRequest('http://localhost/api/properties', { method: 'POST', body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區和平東路二段 100 號 3 樓', equipment: [], anchor: { key: KEY } }) }));
+  const res = await postProperty(new NextRequest('http://localhost/api/properties', { method: 'POST', body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區和平東路二段 100 號 3 樓', anchor: { key: KEY } }) }));
   const id = (await json(res)).data.id as string;
   await postConsent(nreq('POST', { decision: 'agree', version: currentNoticeVersion('transcript_id_pii') }), ctx(id));
   const form = new FormData();
@@ -124,7 +124,7 @@ async function observe(party: Party) {
   const registrations = await get(await getRegistrations());
   const rows = await asOrg(party.orgId, async (tx) => ({
     overview: await readOwnerOverviewFacts(tx, party.orgId, NOW),
-    properties: (await tx.query('SELECT id, rental_unit_id, name, address, note, equipment, archived_at, updated_at FROM org.properties ORDER BY id')).rows,
+    properties: (await tx.query('SELECT id, rental_unit_id, name, address, note, archived_at, updated_at FROM org.properties ORDER BY id')).rows,
     siblingUnits: (await tx.query('SELECT * FROM registry.get_sibling_units($1) ORDER BY suffix, property_id', [(await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [party.propertyId])).rows[0].rental_unit_id])).rows,
     notificationRows: (await tx.query('SELECT kind, title, body, link_path, read_at FROM org.notifications ORDER BY id')).rows,
     events: (await tx.query('SELECT actor_type, actor_id, action, object_type, object_id, payload FROM audit.events ORDER BY seq')).rows,
@@ -161,7 +161,7 @@ describe('弟弟加入後新增分租單位：回應與一般屋主相同', () =
     expect((await json(b2)).data.suffix).toBe('0002');
   });
 
-  it('弟弟自己讀得到：新物件在他的列表與詳情，同層單位有整戶與新單位；設備與建案件的閘照一般屋主', async () => {
+  it('弟弟自己讀得到：新物件在他的列表與詳情，同層單位有整戶與新單位；修改與建案件的閘照一般屋主', async () => {
     const { brother } = await bothJoined();
     const created = (await json(await sublet(brother, '弟一'))).data.id as string;
     actAs(brother.orgId);
@@ -169,13 +169,13 @@ describe('弟弟加入後新增分租單位：回應與一般屋主相同', () =
     expect(detail.data).toMatchObject({ id: created, available_case_kinds: ['lease'] });
     const siblings = (await json(await getSublets(nreq('GET'), ctx(brother.propertyId)))).data as Array<{ suffix: string }>;
     expect(siblings.map((s) => s.suffix)).toEqual(['0000', '0001']);
-    const put = await putOne(nreq('PUT', { name: '弟弟的分租', address: '台北市大安區和平東路二段 100 號 3 樓', equipment: [{ name: '冷氣', quantity: 2 }] }), ctx(created));
+    const put = await putOne(nreq('PUT', { name: '弟弟的分租', address: '台北市大安區和平東路二段 100 號 3 樓' }), ctx(created));
     expect(put.status).toBe(200);
   });
 
-  it('設備的閘：弟弟與一般屋主在已核對的物件上都能改設備，回應形狀相同', async () => {
+  it('修改的閘：弟弟與一般屋主在已核對的物件上都能改內容，回應形狀相同', async () => {
     const { brother } = await bothJoined();
-    const input = { name: '大安區溫馨兩房', address: '台北市大安區和平東路二段 100 號 3 樓', equipment: [{ name: '冷氣', quantity: 2 }] };
+    const input = { name: '改過的名稱', address: '台北市大安區和平東路二段 100 號 3 樓' };
     actAs(brother.orgId);
     const joined = await snap(await putOne(nreq('PUT', input), ctx(brother.propertyId)));
     await kit.reset();
@@ -206,13 +206,13 @@ describe('弟弟送修正建號：回應與一般屋主相同', () => {
 });
 
 describe('不洩漏', () => {
-  it('王先生的讀取回應在弟弟新增分租單位、修正建號、改設備前後逐位元相同', async () => {
+  it('王先生的讀取回應在弟弟新增分租單位、修正建號、改內容前後逐位元相同', async () => {
     const { wang, brother } = await bothJoined();
     const before = await observe(wang);
     const created = (await json(await sublet(brother, '弟一'))).data.id as string;
     await sublet(brother, '弟二');
     actAs(brother.orgId);
-    await putOne(nreq('PUT', { name: '弟弟的分租', address: '台北市大安區和平東路二段 100 號 3 樓', equipment: [{ name: '冷氣', quantity: 2 }] }), ctx(created));
+    await putOne(nreq('PUT', { name: '弟弟的分租', address: '台北市大安區和平東路二段 100 號 3 樓' }), ctx(created));
     expect((await postAnchorKey(nreq('POST', { ...KEY, buildingNo: '21799' }), ctx(brother.propertyId))).status).toBe(200);
     const after = await observe(wang);
     expect(JSON.stringify(after)).toBe(JSON.stringify(before));

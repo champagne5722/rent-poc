@@ -22,6 +22,8 @@ export interface PropertyStepProps<F extends ContractFields = ContractFields> {
 
 export interface FieldsStepProps<F extends ContractFields = ContractFields> {
   form: FormInstance;
+  /** 草稿的合約編號，讀設備附件能挑的動產用。 */
+  contractId: string;
   fields: F;
   labels: PartyLabels;
   /** 當事人是執業主體的角色。這幾方的姓名與 Email 由當事人簽署人帶入，不開放手填。 */

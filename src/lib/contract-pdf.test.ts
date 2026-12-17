@@ -16,7 +16,7 @@ const LEASE_FIELDS: LeaseContractFields = {
   propertyAddress: '台北市中正區測試路 1 號',
   propertyType: '整層住家',
   propertySize: 25,
-  equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
+  equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
   rent: 25000,
   deposit: 50000,
   startDate: '2026-01-01',

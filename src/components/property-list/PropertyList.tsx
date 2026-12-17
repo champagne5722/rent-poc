@@ -56,7 +56,7 @@ import {
 } from '@/lib/properties/list-view';
 import { PROPERTIES_EMPTY_TEXT, REGISTER_PROPERTY_HREF, REGISTRATIONS_TAB_HREF } from '@/lib/properties/registration-display';
 import { sourceTagText } from '@/lib/properties/source-display';
-import type { EquipmentVocabularyItem, PropertyGroup, PropertyGroupUnit } from '@/lib/types';
+import type { PropertyGroup, PropertyGroupUnit } from '@/lib/types';
 import PropertyPeek from './PropertyPeek';
 import StageIcon from './StageIcon';
 
@@ -70,7 +70,6 @@ import StageIcon from './StageIcon';
 export interface PropertyListProps {
   groups: PropertyGroup[];
   registrationCount: number;
-  vocabulary: EquipmentVocabularyItem[];
   canRegister: boolean;
 }
 
@@ -97,7 +96,7 @@ function Pill({ children }: { children: React.ReactNode }) {
   return <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{children}</span>;
 }
 
-export default function PropertyList({ groups, registrationCount, vocabulary, canRegister }: PropertyListProps) {
+export default function PropertyList({ groups, registrationCount, canRegister }: PropertyListProps) {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const refresh = () => startRefresh(() => router.refresh());
@@ -322,7 +321,7 @@ export default function PropertyList({ groups, registrationCount, vocabulary, ca
         </SheetContent>
       </Sheet>
 
-      <PropertyEditorModal editing={editing} vocabulary={vocabulary} onClose={() => setEditing(null)} onSaved={refresh} />
+      <PropertyEditorModal editing={editing} onClose={() => setEditing(null)} onSaved={refresh} />
     </ReuiRoot>
   );
 }

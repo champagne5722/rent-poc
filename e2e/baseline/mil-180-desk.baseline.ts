@@ -65,7 +65,6 @@ test('MIL-180 審核台前後截圖與 audit', async () => {
         name: `E2E 撞號物件 ${uniqueSuffix()}`,
         address: '台北市大安區和平東路二段 100 號 3 樓',
         default_rent: 20000,
-        equipment: [],
         anchor: { key: { city: 'A', town: '02', section: '0021', buildingNo: doneProperty.buildingNo, subNo: '' } },
       },
     });

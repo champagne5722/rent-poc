@@ -161,7 +161,7 @@ describe('合約與合約歷程的表', () => {
 
   describe('欄位', () => {
     it('fields 與 signature_fields 是 jsonb：存進去的物件讀出來內容相同', async () => {
-      const fields = { landlordName: '林房東', rent: 20000, equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }], routing: { businessType: 'self_managed' } };
+      const fields = { landlordName: '林房東', rent: 20000, equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }], routing: { businessType: 'self_managed' } };
       const sig = [{ id: 'a', signer: 'party_a', page: 0, x: 0.1, y: 0.2, w: 0.3, h: 0.05 }];
       const id = newUlid();
       await inOrg(orgA, (tx) =>

@@ -131,7 +131,6 @@ export async function createPropertyAt(
   const parsed = parsePropertyCreateInput({
     name: options.name ?? '測試物件',
     address: '台北市大安區某路 1 號',
-    equipment: [],
     anchor: { key: options.anchorKey ?? nextAnchorKey() },
   });
   if (!parsed.ok) throw new Error(`測試物件的內容不合格：${parsed.error}`);

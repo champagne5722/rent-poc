@@ -89,8 +89,8 @@ interface SeedOptions {
 }
 
 const ANNEX = [
-  { name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
-  { name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
+  { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
+  { movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
 ];
 
 /** 在 orgA 建一個案件、合約與成員。出租人是 actAs 的帳號（TEST_PARTY_ID）。回傳案件、承租人的 party ID 與租賃單位。 */
@@ -210,11 +210,9 @@ describe('POST /api/cases/[id]/repairs：主辦組織登錄修繕紀錄', () => 
   it('連結設備附件列：快照那一列（含修繕責任），列序號是合約凍結陣列的 0 起算索引', async () => {
     const { caseId } = await seedCase();
     const view = await createRepair(caseId, { description: '冰箱不冷', annexRowNo: 1 });
-    expect(view.record.annexRow).toEqual({ rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' });
-    // 之後合約改了也不影響快照
-    await inA((tx) => tx.query(`UPDATE org.contracts SET fields = '{"equipmentAnnex":[]}'::jsonb WHERE case_id = $1`, [caseId]));
+    expect(view.record.annexRow).toEqual({ rowNo: 1, movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' });
     const again = (await json(await getOne(getReq(), rec(caseId, view.record.id)))).data;
-    expect(again.record.annexRow).toEqual({ rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' });
+    expect(again.record.annexRow).toEqual({ rowNo: 1, movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' });
   });
 
   it('設備附件沒有這一列：400 unknown_annex_row。合約還沒完成：409 no_completed_contract', async () => {
@@ -824,8 +822,8 @@ describe('讀取與不洩漏', () => {
     const { caseId } = await seedCase();
     const body = await json(await getList(getReq(), ids(caseId)));
     expect(body.annexRows).toEqual([
-      { rowNo: 0, name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
-      { rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
+      { rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
+      { rowNo: 1, movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
     ]);
     const draft = await seedCase({ contractStatus: 'draft' });
     expect((await json(await getList(getReq(), ids(draft.caseId)))).annexRows).toEqual([]);

@@ -29,6 +29,7 @@ function Step({ fields, locked = ['party_a'], which, stepError }: { fields: Mana
   return createElement(which === 'parties' ? managementWizardUi.PartiesStep : managementWizardUi.ContentStep, {
     stepError,
     form,
+    contractId: 'C1',
     fields,
     labels: partyLabels('management'),
     lockedPartyRoles: locked,
@@ -316,6 +317,7 @@ describe('第 2 步的執業人員指派區（委託管理版）', () => {
       const [form] = Form.useForm();
       return createElement(managementWizardUi.PartiesStep, {
         form,
+        contractId: 'C1',
         fields: DRAFT,
         labels: partyLabels('management'),
         lockedPartyRoles: ['party_a'],

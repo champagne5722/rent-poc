@@ -15,8 +15,8 @@ const baseFields: LeaseContractFields = {
   propertyType: '整層住家',
   propertySize: 25,
   equipmentAnnex: [
-    { name: '冷氣', quantity: 2, repair: 'landlord', note: '' },
-    { name: '洗衣機', quantity: 1, repair: 'tenant', note: '' },
+    { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '' },
+    { movableId: '01MVB0000000000000PE6K28Z4', provider: 'host', name: '洗衣機', quantity: 1, repair: 'tenant', note: '' },
   ],
   landlordName: '王大明',
   landlordEmail: 'landlord@example.com',

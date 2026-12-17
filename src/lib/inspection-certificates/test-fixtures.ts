@@ -17,8 +17,8 @@ export function inspectionView(over: Partial<InspectionView['record']> = {}): In
       inspectedOn: '2026-12-01',
       meters: { electricity: 1234.5, gas: 88, water: null },
       rows: [
-        { rowNo: 0, name: '冷氣', quantity: 1, repair: 'landlord', condition: '正常', note: '' },
-        { rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', condition: '門把鬆動', note: '二手' },
+        { rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', condition: '正常', note: '' },
+        { rowNo: 1, movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', condition: '門把鬆動', note: '二手' },
       ],
       note: '交屋時雙方都在場',
       createdByPartyId: '01JCCCCCCCCCCCCCCCCCCCCCCC',

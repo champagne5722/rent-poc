@@ -32,8 +32,8 @@ beforeEach(async () => {
 
 const PAST = new Date('2026-01-01T00:00:00.000Z');
 const ANNEX = [
-  { name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
-  { name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
+  { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
+  { movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
 ];
 
 interface SeedOptions {
@@ -149,7 +149,7 @@ describe('reportRepairByLessee：承租人報修', () => {
     const { caseId, lessees } = await seedCase();
     const me = lessees['lessee1@example.com'];
     const ok = await report(me, caseId, (tx) => reportRepairByLessee(tx, { report: parsed({ description: '冰箱不冷', annexRowNo: 1 }), photos: [] }));
-    expect(ok.ok && ok.view.record.annexRow).toEqual({ rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' });
+    expect(ok.ok && ok.view.record.annexRow).toEqual({ rowNo: 1, movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' });
     const bad = await report(me, caseId, (tx) => reportRepairByLessee(tx, { report: parsed({ description: 'x', annexRowNo: 9 }), photos: [] }));
     expect(bad).toEqual({ ok: false, reason: 'unknown_annex_row' });
     expect((await inA((tx) => tx.query(`SELECT 1 FROM org.repair_records`))).rows).toHaveLength(1);

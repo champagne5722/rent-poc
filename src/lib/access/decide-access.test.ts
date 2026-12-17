@@ -471,6 +471,8 @@ const ORG_EXPECTATIONS: Record<string, { roles: OrgRole[] }> = {
   'movable.read': { roles: ['admin', 'staff', 'viewer'] },
   'movable.register': { roles: ['admin', 'staff'] },
   'movable.update': { roles: ['admin', 'staff'] },
+  'movable.retire': { roles: ['admin', 'staff'] },
+  'movable.holding.update': { roles: ['admin', 'staff'] },
   // 動產照片（#513）：上傳與移除 admin 與 staff，viewer 被拒
   'movable.photo.add': { roles: ['admin', 'staff'] },
   'movable.photo.remove': { roles: ['admin', 'staff'] },
