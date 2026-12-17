@@ -6,7 +6,8 @@ export const FRONT_BRAND = '租屋';
 export function FrontHeader() {
   return (
     <header className="border-b border-border bg-background">
-      <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-5 lg:px-10">
+      {/* 找租屋頁的列表與地圖佔滿整個寬度（data-wide），標頭跟著對齊 */}
+      <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-5 lg:px-10 lg:group-has-data-wide/site:max-w-none">
         <Link href="/rent" className="inline-flex min-h-11 min-w-11 items-center font-heading text-xl text-foreground">
           {FRONT_BRAND}
         </Link>

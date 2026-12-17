@@ -4,11 +4,25 @@ import { formatRent, metaLine } from '@/lib/front/format';
 import { PhotoPlaceholder } from './PhotoPlaceholder';
 
 // 租屋卡片（page-blocks.md「租屋卡片」）：照片區、租金、標題、類型坪數路段、刊登者標示。整張卡片是一個連結。
-export function ListingCard({ listing, as: Heading = 'h3' }: { listing: PublishedListing; as?: 'h2' | 'h3' }) {
+interface Props {
+  listing: PublishedListing;
+  as?: 'h2' | 'h3';
+  /** 滑鼠或焦點移到卡片上與離開時呼叫。只有和地圖連動的列表會給 */
+  onHighlight?(on: boolean): void;
+}
+
+export function ListingCard({ listing, as: Heading = 'h3', onHighlight }: Props) {
+  const highlight = onHighlight && {
+    onPointerEnter: () => onHighlight(true),
+    onPointerLeave: () => onHighlight(false),
+    onFocus: () => onHighlight(true),
+    onBlur: () => onHighlight(false),
+  };
   return (
     <Link
       href={`/rent/listings/${listing.id}`}
       className="group block overflow-hidden rounded-card border border-border bg-background shadow-card transition-shadow hover:shadow-md"
+      {...highlight}
     >
       <div className="overflow-hidden">
         <PhotoPlaceholder

@@ -7,6 +7,11 @@ export function formatRent(rent: number): string {
   return `${money(rent)} / 月`;
 }
 
+/** 地圖標籤的租金不加「/ 月」，因為標籤空間小（#818 定案補充第 9 點）。其他地方一律用 formatRent。 */
+export function formatPinRent(rent: number): string {
+  return money(rent);
+}
+
 /** 押金寫月數與金額。月數由押金除以租金算出，除不盡時只寫金額。 */
 export function formatDeposit(deposit: number, rent: number): string {
   if (deposit === 0) return '無押金';

@@ -39,7 +39,7 @@
 ## D：技術
 
 - D1 沒有從 `antd` 或 `src/components/page/` 匯入。
-- D2 元件只用 token 的語意名，沒有寫死色碼。
+- D2 元件只用 token 的語意名，沒有寫死色碼。例外是地圖的 canvas，色值只寫在 `src/lib/map/constants.ts`，由測試和 `rent.css` 比對。
 - D3 後台的頁面沒有載入 `rent.css`。
 - D4 資料在 server component 載入，client component 只管互動。
-- D5 一個畫面只有一顆實心 `primary` 按鈕。
+- D5 一個畫面只有一顆實心 `primary` 按鈕。地圖上選中的租金標籤是狀態，不算。
