@@ -1,5 +1,5 @@
 {
- "commit": "549f93e191bd1317c4ec3f014114a92f1d2a5470",
+ "commit": "59d51f220af829696c9fc36ecf40c24939d274cf",
  "migrations": [
   "0001_roles_and_schemas.sql",
   "0002_control_orgs.sql",
@@ -113,6 +113,7 @@
   "0275_contract_signing_method.sql",
   "0276_listing_location.sql",
   "0277_front_usage_events.sql",
-  "0278_demo_listing_locations.sql"
+  "0278_demo_listing_locations.sql",
+  "0280_inquiry_viewing.sql"
  ]
 }

@@ -133,12 +133,15 @@ CREATE TRIGGER listings_guard BEFORE UPDATE ON org.listings
 
 -- ============================================================================
 -- #761：前台的詢問（#569 定案）。詢問屬刊登者的組織，前台只能經 org.submit_listing_inquiry 寫入，不能讀。
--- 平台只轉交詢問：不排時段、不帶看、不代收定金（ADR-0101 決議 9）。viewing_note 只是小林寫的文字。
+-- 平台只轉交詢問：不提議時段、不帶看、不代約、不代收定金（ADR-0101 決議 9）。viewing_note 是承租人送出詢問時寫的文字。
 
 -- org.listing_inquiries
 -- status：new（新詢問）、contacted（已聯絡）、drafted（已擬約）、closed（已結束）。
 -- contract_id：從這筆詢問擬約時記下（#762）。
--- contact_purged_at：聯絡資料刪除的時間（#765）。刪除後姓名、手機、Email、留言是 NULL。
+-- contact_purged_at：聯絡資料刪除的時間（#765）。刪除後姓名、手機、Email、留言是 NULL，
+--   看屋時間與地點也必須一起刪除。
+-- viewing_at、viewing_place：刊登者記下和承租人談好的看屋時間與會合地點（#869，ADR-0101 決議 9、ADR-0108 決議 8 的 2026-12-18 修訂）。
+--   兩欄必須一起填或一起空。和 viewing_note 不同。
 CREATE TABLE org.listing_inquiries (
   id                text PRIMARY KEY CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
   org_id            text NOT NULL REFERENCES control.orgs (id),
@@ -155,11 +158,18 @@ CREATE TABLE org.listing_inquiries (
   contact_purged_at timestamptz,
   created_at        timestamptz NOT NULL DEFAULT now(),
   updated_at        timestamptz NOT NULL DEFAULT now(),
+  viewing_at        timestamptz,
+  viewing_place     text,
   UNIQUE (org_id, id),
   CONSTRAINT listing_inquiries_listing_fk FOREIGN KEY (org_id, listing_id) REFERENCES org.listings (org_id, id),
   CONSTRAINT listing_inquiries_contact CHECK (
     (contact_purged_at IS NULL AND name IS NOT NULL AND phone IS NOT NULL AND email IS NOT NULL)
-    OR (contact_purged_at IS NOT NULL AND name IS NULL AND phone IS NULL AND email IS NULL AND message IS NULL AND viewing_note IS NULL)
+    OR (contact_purged_at IS NOT NULL AND name IS NULL AND phone IS NULL AND email IS NULL AND message IS NULL AND viewing_note IS NULL
+        AND viewing_at IS NULL AND viewing_place IS NULL)
+  ),
+  CONSTRAINT listing_inquiries_viewing CHECK (
+    (viewing_at IS NULL AND viewing_place IS NULL)
+    OR (viewing_at IS NOT NULL AND viewing_place IS NOT NULL AND btrim(viewing_place) <> '' AND char_length(viewing_place) <= 200)
   )
 );
 ALTER TABLE org.listing_inquiries ENABLE ROW LEVEL SECURITY;
