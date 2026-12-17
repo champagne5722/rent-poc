@@ -23,7 +23,7 @@ beforeEach(() => kit.reset());
 const inOrg = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>): Promise<T> => withTx({ kind: 'org', orgId }, fn);
 
 async function newProperty(orgId: string): Promise<string> {
-  const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號', equipment: [] });
+  const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號' });
   if (!parsed.ok) throw new Error(parsed.error);
   return inOrg(orgId, (tx) => createProperty(tx, parsed.value));
 }

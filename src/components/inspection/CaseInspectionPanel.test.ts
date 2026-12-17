@@ -34,8 +34,8 @@ function view(state: 'draft' | 'pending_lessee_confirmation' | 'confirmed', extr
       inspectedOn: '2026-11-29',
       meters: { electricity: 1234.5, gas: 88, water: null },
       rows: [
-        { rowNo: 0, name: '冷氣', quantity: 2, repair: 'landlord', condition: state === 'draft' ? '' : '正常', note: state === 'draft' ? '' : '遙控器兩支' },
-        { rowNo: 1, name: '熱水器', quantity: 1, repair: 'tenant', condition: state === 'draft' ? '' : '有水垢', note: '' },
+        { rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', condition: state === 'draft' ? '' : '正常', note: state === 'draft' ? '' : '遙控器兩支' },
+        { rowNo: 1, movableId: '01MVB0000000000000TYNHAWCZ', provider: 'host', name: '熱水器', quantity: 1, repair: 'tenant', condition: state === 'draft' ? '' : '有水垢', note: '' },
       ],
       note: '客廳牆面有一處舊的水漬',
       createdByPartyId: 'P-LESSOR',

@@ -1,5 +1,5 @@
 import type { RepairPayer, RepairState } from '../tenancy-records';
-import type { RepairResponsibility } from '../types';
+import type { EquipmentProvider, RepairResponsibility } from '../types';
 
 // 修繕紀錄的型別（MIL-133，ADR-0051 決議 10，migration 0110_inspections_and_repairs）。
 // 平台只記錄。這裡的欄位都是當事人或處理者的自述，系統不判斷期限是否相當，也不判斷費用該由誰負擔。
@@ -24,9 +24,11 @@ export type LiabilityBasis = (typeof LIABILITY_BASES)[number];
 export const SETTLEMENT_METHODS = ['reimbursement', 'rent_deduction', 'other'] as const;
 export type SettlementMethod = (typeof SETTLEMENT_METHODS)[number];
 
-/** 建立時從合約凍結的設備附件快照的那一列。rowNo 是 contractEquipmentAnnex() 回傳陣列的 0 起算索引。 */
+/** 建立時從合約凍結的設備附件快照的那一列，含動產編號與提供者。rowNo 是 contractEquipmentAnnex() 回傳陣列的 0 起算索引。 */
 export interface RepairAnnexRow {
   rowNo: number;
+  movableId: string;
+  provider: EquipmentProvider;
   name: string;
   quantity: number;
   /** 這一列的修繕責任（出租人或承租人）。 */

@@ -72,7 +72,7 @@ async function readyDraft(landlordEmail: string): Promise<string> {
   const propertyRes = await createProperty(
     new NextRequest('http://localhost/api/properties', {
       method: 'POST',
-      body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, equipment: [], anchor: { key: nextAnchorKey() } }),
+      body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, anchor: { key: nextAnchorKey() } }),
     }),
   );
   const propertyId = (await json(propertyRes)).data.id;

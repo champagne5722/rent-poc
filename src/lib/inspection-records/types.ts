@@ -1,24 +1,47 @@
 import type { HandoverComparison, HandoverRecordState } from '../tenancy-records';
-import type { RepairResponsibility } from '../types';
+import type { EquipmentProvider, RepairResponsibility } from '../types';
 
 // 入住與退租點交紀錄的型別（MIL-135，ADR-0051 決議 3）。命名用 inspection：handover 是移交包，兩者不得混用。
 
 export const INSPECTION_KINDS = ['move_in', 'move_out'] as const;
 export type InspectionKind = (typeof INSPECTION_KINDS)[number];
 
+/** 退租清點時現在的那一件動產。名稱、型號與數量是清點當下的快照，之後動產再變也不影響紀錄。 */
+export interface CurrentMovable {
+  movableId: string;
+  /** 種類名稱。 */
+  name: string;
+  model: string | null;
+  quantity: number;
+}
+
 /**
  * 設備列。建立時從合約凍結的 equipmentAnnex 快照整列，之後不再讀合約（事實檔 F2）。
- * rowNo 是 contractEquipmentAnnex() 回傳陣列的 0 起算索引。入住與退租用同一個函式快照同一份合約，所以 rowNo 對得上。
- * 出租方只能改 condition 與 note。
+ * 對照用動產編號（#519）。rowNo 是附件的 0 起算索引，只用來排序、顯示與連結照片。
+ * 出租方只能改 condition 與 note，退租清點另能改 current 與 notInUnit。
  */
 export interface InspectionRow {
   rowNo: number;
+  movableId: string;
+  provider: EquipmentProvider;
   name: string;
   quantity: number;
   repair: RepairResponsibility;
   /** 這一列此刻的狀態，例如「正常」「損壞」。自由文字。草稿時可以是空字串，送出時每列必須有值。 */
   condition: string;
   note: string;
+  /** 退租點交才有：現在的那一件。null 代表不在這個租賃單位。 */
+  current?: CurrentMovable | null;
+  /** 退租點交才有：不在這個租賃單位。 */
+  notInUnit?: boolean;
+}
+
+/** 顯示用的設備列：沒有動產編號與提供者。承租人端與唯讀畫面用。 */
+export type InspectionDisplayRow = Omit<InspectionRow, 'movableId' | 'provider' | 'current'> & { current?: Omit<CurrentMovable, 'movableId'> | null };
+
+/** 退租清點的草稿能選的現在的動產。只能選提供者和那一列相同的。 */
+export interface CurrentMovableOption extends CurrentMovable {
+  provider: EquipmentProvider;
 }
 
 export interface InspectionMeters {
@@ -151,6 +174,8 @@ export interface InspectionView {
   comparison: MoveOutComparison | null;
   /** 業者記錄點交證明在系統外完成（MIL-254）。沒有記錄，或是入住點交，是 null。 */
   certificateExternalCompletion: CertificateExternalCompletionSummary | null;
+  /** 退租點交草稿能選的現在的動產，只給主辦組織。其他情況不帶。 */
+  currentOptions?: CurrentMovableOption[];
 }
 
 /** 讀取的對象。承租人看不到草稿。 */

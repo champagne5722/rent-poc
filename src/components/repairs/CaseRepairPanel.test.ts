@@ -36,8 +36,8 @@ const members = [
 ];
 
 const annexRows = [
-  { rowNo: 0, name: '冷氣', quantity: 2, repair: 'landlord' as const, note: '' },
-  { rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant' as const, note: '二手' },
+  { rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host' as const, name: '冷氣', quantity: 2, repair: 'landlord' as const, note: '' },
+  { rowNo: 1, movableId: '01MVB00000000000008SVA5X92', provider: 'host' as const, name: '冰箱', quantity: 1, repair: 'tenant' as const, note: '二手' },
 ];
 
 function record(extra: Partial<RepairRecord> = {}): RepairRecord {
@@ -281,7 +281,7 @@ describe('登錄表單', () => {
 
 describe('詳情：報修內容與設備附件列', () => {
   it('顯示報修內容、報修人、管道、部位，設備列帶名稱、數量與修繕責任', () => {
-    const html = renderDetail(view({ annexRow: { rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', note: '' } }));
+    const html = renderDetail(view({ annexRow: { rowNo: 1, movableId: '01MVB00000000000008SVA5X92', provider: 'host' as const, name: '冰箱', quantity: 1, repair: 'tenant', note: '' } }));
     expect(html).toContain('浴室水龍頭漏水，已經滴了三天');
     expect(html).toContain('王承租（承租人）');
     expect(html).toContain('電話');

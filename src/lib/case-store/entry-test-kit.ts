@@ -212,16 +212,13 @@ export async function activateCase(kit: RouteDb, orgId: string, caseId: string, 
         );
         await db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
       } else {
+        // 內容與離開草稿在同一個 UPDATE：合約離開草稿之後內容凍結（0317）。路由建的合約租期是空字串，換成預設值
         await db.query(
           `UPDATE org.contracts SET status = 'completed',
-                  fields = jsonb_build_object('startDate', $3::text, 'endDate', $4::text) || fields
+                  fields = fields || jsonb_build_object(
+                    'startDate', coalesce(nullif(fields->>'startDate', ''), $3::text),
+                    'endDate', coalesce(nullif(fields->>'endDate', ''), $4::text))
             WHERE id = $1 AND org_id = $2`,
-          [contractId, orgId, term.startDate, term.endDate],
-        );
-        // 路由建的合約欄位是空字串。空字串的租期換成預設值
-        await db.query(
-          `UPDATE org.contracts SET fields = jsonb_set(jsonb_set(fields, '{startDate}', to_jsonb($3::text)), '{endDate}', to_jsonb($4::text))
-            WHERE id = $1 AND org_id = $2 AND (coalesce(fields->>'startDate', '') = '' OR coalesce(fields->>'endDate', '') = '')`,
           [contractId, orgId, term.startDate, term.endDate],
         );
       }
@@ -310,6 +307,10 @@ export async function grantPropertyToPractice(
     }
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [input.practiceOrgId]);
     try {
+      // 與 accept_mandate_request 相同：同一個單位舊的來源列由新的取代
+      await db.query(`SELECT set_config('app.superseded_unit', $1, false)`, [unitId]);
+      await db.query('UPDATE org.properties SET archived_at = now() WHERE org_id = $1 AND rental_unit_id = $2 AND archived_at IS NULL', [input.practiceOrgId, unitId]);
+      await db.query(`SELECT set_config('app.superseded_unit', '', false)`);
       await db.query(
         `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, '地址', '地址', $4)`,
         [propertyId, input.practiceOrgId, unitId, requestId],

@@ -1,175 +1,38 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
-import { App as AntApp, Button, Checkbox, Flex, Form, Input, InputNumber, Modal, Space, Typography } from 'antd';
-import type { EquipmentItem, EquipmentVocabularyItem, PropertyGroupUnit, Registration } from '@/lib/types';
+import { useMemo, useState } from 'react';
+import { App as AntApp, Form, Modal, Typography } from 'antd';
+import type { PropertyGroupUnit, Registration } from '@/lib/types';
 import PropertyBasicFields from '@/components/PropertyBasicFields';
-import { buildPropertyPayload, propertyEditorMode, saveErrorMessage, type PropertyEditorMode } from '@/lib/properties/editor-form';
+import { buildPropertyPayload, propertyEditorMode, saveErrorMessage } from '@/lib/properties/editor-form';
 import { REGISTRATION_UPDATED_MESSAGE } from '@/lib/properties/registration-display';
-import styles from './PropertyEditorModal.module.css';
 
 // 已成立的物件與登錄申請的編輯表單（MIL-177、MIL-221）。從物件列表拆出來：列表只管列與篩選，表單的狀態與 API 呼叫都在這裡。
 // 登錄新物件在獨立的頁面（PropertyNewPage，#273），不在這裡。基本資料欄位與登錄頁共用 PropertyBasicFields。
-// 設備與分租單位、照片一樣，物件成立後才能使用（MIL-222）：編輯登錄申請不出現設備欄位，現有設備原樣送回。判定與 payload 在 editor-form.ts。
+// 設備不在這裡改：設備是放在租賃單位裡的動產，建約時從動產帶入（#527）。
 // 欄位錯誤在離開欄位時才顯示，送出失敗時焦點移到第一個錯誤欄位（docs/agents/frontend-guidance.md F8、F9）。
 // 成功後呼叫 onSaved，由列表或詳情請 server component 重新載入。建號在詳情頁查看與修正，這裡不改。
-
-interface EquipmentPickerProps {
-  vocabulary: EquipmentVocabularyItem[];
-  /** 由 Form.Item 注入：目前物件的設備清單 */
-  value?: EquipmentItem[];
-  onChange?: (value: EquipmentItem[]) => void;
-  /** 就地新增自訂項目，回傳是否成功；成功後由本元件直接勾選 */
-  onAddCustom: (name: string) => Promise<boolean>;
-}
-
-// 設備清單編輯器（ADR-0008）：從設備詞彙庫勾項目並設定數量，可就地新增自訂項目。
-// 受控元件，value／onChange 由 Form.Item 接手。
-function EquipmentPicker({ vocabulary, value = [], onChange, onAddCustom }: EquipmentPickerProps) {
-  const [customName, setCustomName] = useState('');
-  const [adding, setAdding] = useState(false);
-
-  // 詞彙庫沒有但清單裡有的名稱照樣列出來（例如詞彙庫載入前就開了編輯），不讓既有設備憑空消失
-  const names = [...vocabulary.map((v) => v.name)];
-  for (const item of value) if (!names.includes(item.name)) names.push(item.name);
-
-  const selectedOf = (name: string) => value.find((i) => i.name === name);
-
-  const toggle = (name: string, checked: boolean) => {
-    onChange?.(checked ? [...value, { name, quantity: 1 }] : value.filter((i) => i.name !== name));
-  };
-
-  const setQuantity = (name: string, quantity: number | null) => {
-    onChange?.(value.map((i) => (i.name === name ? { ...i, quantity: quantity ?? 1 } : i)));
-  };
-
-  const addCustom = async () => {
-    const name = customName.trim();
-    if (!name) return;
-    setAdding(true);
-    const ok = await onAddCustom(name);
-    setAdding(false);
-    if (!ok) return;
-    setCustomName('');
-    if (!selectedOf(name)) onChange?.([...value, { name, quantity: 1 }]);
-  };
-
-  return (
-    <>
-      <Flex wrap gap="var(--space-xxs) var(--space-sm)">
-        {names.map((name) => {
-          const selected = selectedOf(name);
-          return (
-            <div key={name} className={styles.equipmentItem}>
-              <Checkbox checked={!!selected} onChange={(e) => toggle(name, e.target.checked)}>
-                {name}
-              </Checkbox>
-              {selected && (
-                <InputNumber
-                  size="small"
-                  min={1}
-                  precision={0}
-                  className={styles.quantity}
-                  value={selected.quantity}
-                  onChange={(v) => setQuantity(name, v)}
-                  aria-label={`${name}的數量`}
-                />
-              )}
-            </div>
-          );
-        })}
-      </Flex>
-      <Space.Compact className={styles.customAdd}>
-        <Input
-          size="small"
-          placeholder="詞彙庫沒有？輸入名稱新增"
-          value={customName}
-          onChange={(e) => setCustomName(e.target.value)}
-          onPressEnter={(e) => {
-            e.preventDefault();
-            void addCustom();
-          }}
-        />
-        <Button size="small" loading={adding} onClick={() => void addCustom()}>
-          新增項目
-        </Button>
-      </Space.Compact>
-    </>
-  );
-}
-
-interface EquipmentSectionProps {
-  mode: PropertyEditorMode;
-  vocabulary: EquipmentVocabularyItem[];
-  onAddCustom: (name: string) => Promise<boolean>;
-}
-
-// 設備欄位區。只有已成立的物件顯示編輯器，登錄申請不顯示。放在 Form 裡使用。
-export function EquipmentSection({ mode, vocabulary, onAddCustom }: EquipmentSectionProps) {
-  if (mode !== 'property') return null;
-  return (
-    <Form.Item name="equipment" label="附屬設備">
-      <EquipmentPicker vocabulary={vocabulary} onAddCustom={onAddCustom} />
-    </Form.Item>
-  );
-}
 
 export interface PropertyEditorModalProps {
   /** 要編輯的單位或登錄申請。null 表示關閉。 */
   editing: PropertyGroupUnit | Registration | null;
-  vocabulary: EquipmentVocabularyItem[];
   onClose: () => void;
   /** 儲存成功後呼叫，列表藉此重新載入。 */
   onSaved: () => void;
 }
 
-export default function PropertyEditorModal({ editing, vocabulary: initialVocabulary, onClose, onSaved }: PropertyEditorModalProps) {
+export default function PropertyEditorModal({ editing, onClose, onSaved }: PropertyEditorModalProps) {
   const { message } = AntApp.useApp();
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
-  // 詞彙庫由 server component 載入。就地新增自訂項目後，在這裡重讀，讓表單馬上看得到
-  const [vocabulary, setVocabulary] = useState(initialVocabulary);
-  const [lastInitial, setLastInitial] = useState(initialVocabulary);
-  if (lastInitial !== initialVocabulary) {
-    setLastInitial(initialVocabulary);
-    setVocabulary(initialVocabulary);
-  }
-
-  const reloadVocabulary = useCallback(async () => {
-    const res = await fetch('/api/equipment-vocabulary');
-    const json = await res.json();
-    setVocabulary(json.data ?? []);
-  }, []);
-
-  // 新增自訂項目：成功後刷新詞彙庫，讓其他物件也選得到。
-  // 種類必須屬於一個類別（#508）。這個表單沒有類別欄位，一律放進預設的「其他」，類別選擇由動產登記畫面提供。
-  const addCustomEquipment = async (name: string) => {
-    const catalog = await (await fetch('/api/equipment-vocabulary')).json();
-    const fallback = (catalog.categories ?? []).find((c: { name: string; is_custom: boolean }) => c.name === '其他' && !c.is_custom);
-    if (!fallback) {
-      message.error('新增設備項目失敗');
-      return false;
-    }
-    const res = await fetch('/api/equipment-vocabulary', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, category_id: fallback.id }),
-    });
-    if (!res.ok) {
-      message.error((await res.json()).error ?? '新增設備項目失敗');
-      return false;
-    }
-    await reloadVocabulary();
-    return true;
-  };
-
   // 表單每次開啟都重新掛載，初始值是目前要編輯的單位。建號不在這裡改：補建號與修正建號在詳情頁。
   // 不用 Modal 的 forceRender：它會在 hydration 時渲染 server 沒有輸出的 portal，造成 hydration 不一致（MIL-190）
   const mode = editing === null ? null : propertyEditorMode(editing);
   const registration = mode === 'registration';
   const initialValues = useMemo(() => {
     if (editing === null) return {};
-    const { unit: _unit, archived_at: _archivedAt, ...rest } = editing;
+    const { unit: _unit, archived_at: _archivedAt, equipment: _equipment, ...rest } = editing;
+    void _equipment;
     void _unit;
     void _archivedAt;
     return rest;
@@ -192,7 +55,7 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        // 後端擋下設備時（409，property_not_established）回固定訊息，原文顯示
+        // 後端擋下分租單位時（409，property_not_established）回固定訊息，原文顯示
         message.error(saveErrorMessage(await res.json().catch(() => null)));
         return;
       }
@@ -217,7 +80,7 @@ export default function PropertyEditorModal({ editing, vocabulary: initialVocabu
       destroyOnHidden
     >
       <Form form={form} layout="vertical" initialValues={initialValues} validateTrigger="onBlur">
-        <PropertyBasicFields beforeNote={mode && <EquipmentSection mode={mode} vocabulary={vocabulary} onAddCustom={addCustomEquipment} />} />
+        <PropertyBasicFields />
         <Typography.Text type="secondary">{registration ? '建號在詳情頁的「建號」區塊查看與修正。' : '建號在物件詳情頁查看與修正。'}</Typography.Text>
       </Form>
     </Modal>

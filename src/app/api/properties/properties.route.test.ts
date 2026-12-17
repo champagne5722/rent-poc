@@ -1,7 +1,10 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { retireMovable } from '@/lib/movables';
+import { placeMovable } from '@/lib/movables/test-kit';
 import { withTx } from '@/lib/pg/database';
-import { actAs, actAsError, nextAnchorKey, setupRouteDb, type RouteDb } from '@/lib/pg/route-test-kit';
+import type { OrgTx } from '@/lib/pg/with-tx';
+import { actAs, actAsError, nextAnchorKey, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { isUlid, newUlid } from '@/lib/pg/ulid';
 import { verifyProperty } from '@/lib/ownership/test-kit';
 import { createProperty } from '@/lib/properties';
@@ -37,12 +40,9 @@ const body = (overrides: Record<string, unknown> = {}) => ({
   size: 18.5,
   default_rent: 28000,
   note: '近捷運',
-  // 登錄是申請，不能帶設備（MIL-222）。要設備的測試先讓物件成立，再用 PUT 設定，見 createWithEquipment
-  equipment: [],
   anchor: { key: nextAnchorKey() },
   ...overrides,
 });
-const EQUIPMENT = [{ name: '冷氣', quantity: 2 }];
 
 const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const post = (payload: unknown) =>
@@ -57,12 +57,10 @@ async function create(payload = body()): Promise<string> {
   return (await json(res)).data.id;
 }
 
-/** 登錄、讓物件成立，再用 PUT 設定設備。回傳物件 ID。 */
-async function createWithEquipment(equipment: unknown[] = EQUIPMENT, overrides: Record<string, unknown> = {}): Promise<string> {
+/** 登錄並讓物件成立。 */
+async function createVerified(overrides: Record<string, unknown> = {}): Promise<string> {
   const id = await create(body(overrides));
   await verifyProperty(kit, id);
-  const res = await PUT(req('PUT', body({ ...overrides, equipment })), ctx(id));
-  expect(res.status).toBe(200);
   return id;
 }
 
@@ -75,7 +73,7 @@ describe('GET /api/properties（清單）', () => {
 
   it('新的在前，每筆有完整欄位，ID 是 ULID', async () => {
     const first = await create(body({ name: '第一間' }));
-    const second = await create(body({ name: '第二間', equipment: [] }));
+    const second = await create(body({ name: '第二間' }));
     const res = await getList();
     const { data } = await json(res);
     expect(data.map((p: { id: string }) => p.id)).toEqual([second, first]);
@@ -163,18 +161,16 @@ describe('POST /api/properties（建立）', () => {
     expect(data).toMatchObject({ type: '整層住家', size: null, default_rent: null, note: '', equipment: [] });
   });
 
-  it('清單裡詞彙庫沒有的設備補成自訂項目', async () => {
-    await createWithEquipment([{ name: '按摩浴缸', quantity: 1 }]);
+  it('請求帶設備時忽略：設備是放在租賃單位裡的動產，不從物件的表單寫入（#527）', async () => {
+    const id = await create(body({ equipment: [{ name: '按摩浴缸', quantity: 1 }] }));
+    expect((await json(await getOne(req('GET'), ctx(id)))).data.equipment).toEqual([]);
     const { data } = await json(await getVocabulary(new NextRequest('http://localhost/api/equipment-vocabulary')));
-    expect(data.at(-1)).toMatchObject({ name: '按摩浴缸', is_custom: true });
-    expect(data.filter((v: { name: string }) => v.name === '按摩浴缸')).toHaveLength(1);
+    expect(data.some((v: { name: string }) => v.name === '按摩浴缸')).toBe(false);
   });
 
   it.each([
     ['名稱空白', body({ name: '  ' }), '名稱與地址為必填'],
     ['沒有地址', body({ address: undefined }), '名稱與地址為必填'],
-    ['設備數量為 0', body({ equipment: [{ name: '冷氣', quantity: 0 }] }), '設備清單格式有誤：每項需有名稱且數量為正整數，且不可重複'],
-    ['設備重複', body({ equipment: [{ name: '冷氣', quantity: 1 }, { name: '冷氣', quantity: 1 }] }), '設備清單格式有誤：每項需有名稱且數量為正整數，且不可重複'],
     ['型態不在清單內', body({ type: '別墅' }), '型態需為整層住家、套房、雅房其中之一'],
     ['預設租金不是整數', body({ default_rent: 1000.5 }), '預設租金需為不小於 0 的整數'],
     ['預設租金超過資料庫上限', body({ default_rent: 2_147_483_648 }), '預設租金需為不小於 0 的整數'],
@@ -194,11 +190,21 @@ describe('POST /api/properties（建立）', () => {
 });
 
 describe('GET /api/properties/[id]（單筆）', () => {
-  it('回該筆物件', async () => {
-    const id = await createWithEquipment();
-    const res = await getOne(req('GET'), ctx(id));
-    expect(res.status).toBe(200);
-    expect((await json(res)).data).toMatchObject({ id, name: NAME, equipment: EQUIPMENT });
+  it('回該筆物件。設備是自己放在這個租賃單位的使用中動產，同種類合成一項，服務只有名稱', async () => {
+    const id = await createVerified();
+    const asA = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
+    const spare = await asA(async (tx) => {
+      await placeMovable(tx, id, '冷氣', { quantity: 2 });
+      const extra = await placeMovable(tx, id, '冷氣');
+      await placeMovable(tx, id, '網路');
+      return extra;
+    });
+    const equipment = async () => (await json(await getOne(req('GET'), ctx(id)))).data.equipment;
+    expect((await json(await getOne(req('GET'), ctx(id)))).data).toMatchObject({ id, name: NAME });
+    expect(await equipment()).toEqual([{ name: '冷氣', quantity: 3 }, { name: '網路', quantity: 1 }]);
+    expect((await json(await getList())).data[0].equipment).toEqual(await equipment());
+    await asA((tx) => retireMovable(tx, spare.id, { reason: 'scrapped' }));
+    expect(await equipment()).toEqual([{ name: '冷氣', quantity: 2 }, { name: '網路', quantity: 1 }]);
   });
 });
 
@@ -206,11 +212,11 @@ describe('PUT /api/properties/[id]（修改）', () => {
   it('回 200 與 ID，內容更新，租賃單位不變，updated_at 有值', async () => {
     const id = await create();
     const before = (await json(await getOne(req('GET'), ctx(id)))).data;
-    const res = await PUT(req('PUT', body({ name: '改名了', default_rent: 30000, equipment: [] })), ctx(id));
+    const res = await PUT(req('PUT', body({ name: '改名了', default_rent: 30000 })), ctx(id));
     expect(res.status).toBe(200);
     expect(await json(res)).toEqual({ data: { id } });
     const after = (await json(await getOne(req('GET'), ctx(id)))).data;
-    expect(after).toMatchObject({ name: '改名了', default_rent: 30000, equipment: [], rental_unit_id: before.rental_unit_id });
+    expect(after).toMatchObject({ name: '改名了', default_rent: 30000, rental_unit_id: before.rental_unit_id });
     expect(after.updated_at).toMatch(/^\d{4}-/);
   });
 
@@ -317,21 +323,19 @@ describe('稽核事件', () => {
     expect(await events(kit.orgB)).toEqual([]);
   });
 
-  it('changed 列出被改的欄位名稱：地址、設備也算，沒有變動時不寫事件', async () => {
-    const id = await createWithEquipment();
-    await PUT(req('PUT', body({ equipment: EQUIPMENT })), ctx(id)); // 內容完全相同
-    await PUT(req('PUT', body({ address: '新地址', equipment: [] })), ctx(id));
+  it('changed 列出被改的欄位名稱，沒有變動時不寫事件', async () => {
+    const id = await create();
+    await PUT(req('PUT', body()), ctx(id)); // 內容完全相同
+    await PUT(req('PUT', body({ address: '新地址' })), ctx(id));
     const rows = await events(kit.orgA);
-    // 第一筆 update 是 createWithEquipment 設定設備；內容相同的那次沒有寫事件。核對流程另外寫的事件不列入
-    const propertyRows = rows.filter((r) => r.action.startsWith('property.'));
-    expect(propertyRows.map((r) => r.action)).toEqual(['property.create', 'property.update', 'property.update']);
-    expect(propertyRows[2].payload).toEqual({ changed: ['address', 'equipment'] });
+    expect(rows.map((r) => r.action)).toEqual(['property.create', 'property.update']);
+    expect(rows[1].payload).toEqual({ changed: ['address'] });
   });
 
   it('交易回滾時事件跟著回滾，物件也不留', async () => {
     await expect(
       withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
-        await createProperty(tx, { name: 'n', address: 'a', size: null, default_rent: null, note: '', equipment: [] });
+        await createProperty(tx, { name: 'n', address: 'a', size: null, default_rent: null, note: '' });
         throw new Error('故意失敗');
       }),
     ).rejects.toThrow('故意失敗');

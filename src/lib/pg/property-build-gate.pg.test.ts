@@ -56,12 +56,9 @@ describe.skipIf(!adminUrl)('物件成立前的閘（真實 PostgreSQL）', () =>
   const addSublet = (orgId: string, sourceUnitId: string) =>
     inOrg(orgId, (tx) => tx.query('SELECT * FROM registry.create_sublet_unit($1, $2, $3, NULL)', [sourceUnitId, newUlid(), '301']));
 
-  it('申請階段：直接呼叫 create_sublet_unit 與直接寫設備，都是 PE001', async () => {
+  it('申請階段：直接呼叫 create_sublet_unit 是 PE001', async () => {
     const whole = await register(orgA);
     expect(await failureCode(() => addSublet(orgA, whole.unitId))).toBe('PE001');
-    const setEquipment = () =>
-      inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET equipment = '[{"name":"冷氣","quantity":1}]'::jsonb WHERE id = $1`, [whole.propertyId]));
-    expect(await failureCode(setEquipment)).toBe('PE001');
   });
 
   it('物件成立而且節點已核對：放行；別的組織仍然得到 P0002', async () => {
@@ -69,11 +66,10 @@ describe.skipIf(!adminUrl)('物件成立前的閘（真實 PostgreSQL）', () =>
     await establish(orgA, whole.anchorId);
     const created = await addSublet(orgA, whole.unitId);
     expect((created.rows[0] as { suffix: string }).suffix).toBe('0001');
-    await inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET equipment = '[{"name":"冷氣","quantity":1}]'::jsonb WHERE id = $1`, [whole.propertyId]));
     expect(await failureCode(() => addSublet(orgB, whole.unitId))).toBe('P0002');
   });
 
-  it('所有權已變更：函式與設備都被擋下', async () => {
+  it('所有權已變更：函式被擋下', async () => {
     const whole = await register(orgA);
     await establish(orgA, whole.anchorId);
     await dbh.owner.query(`SELECT set_config('app.org_id', $1, false)`, [orgA]);
@@ -83,9 +79,6 @@ describe.skipIf(!adminUrl)('物件成立前的閘（真實 PostgreSQL）', () =>
       await dbh.owner.query(`SELECT set_config('app.org_id', '', false)`);
     }
     expect(await failureCode(() => addSublet(orgA, whole.unitId))).toBe('PE001');
-    const setEquipment = () =>
-      inOrg(orgA, (tx) => tx.query(`UPDATE org.properties SET equipment = '[{"name":"冷氣","quantity":1}]'::jsonb WHERE id = $1`, [whole.propertyId]));
-    expect(await failureCode(setEquipment)).toBe('PE001');
   });
 
   it('所有權已變更：整戶的名稱不能改，封存仍可；rental_unit_id 改成未成立物件的分租單位被擋', async () => {

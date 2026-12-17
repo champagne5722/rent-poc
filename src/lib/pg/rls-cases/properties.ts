@@ -4,7 +4,7 @@ import type { OrgTx } from '../with-tx';
 import type { OrgTableCase, RlsRegistration } from './types';
 
 /** 建一件動產（連同類別與種類），回動產編號。 */
-async function seedMovable(tx: OrgTx, orgId: string): Promise<string> {
+export async function seedMovable(tx: OrgTx, orgId: string): Promise<string> {
   const categoryId = newUlid();
   await tx.query('INSERT INTO org.movable_categories (id, org_id, name, nature, is_custom) VALUES ($1, $2, $3, $4, true)', [
     categoryId,

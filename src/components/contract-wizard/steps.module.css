@@ -5,7 +5,7 @@ div.full {
   width: 100%;
 }
 
-/* 設備詞彙庫的選單與加列按鈕 */
+/* 挑動產加列的選單 */
 div.vocabPick {
   width: calc(var(--space-xl) * 10);
 }

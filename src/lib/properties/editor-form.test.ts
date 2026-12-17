@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { propertyGroup, registration } from '@/components/registration/registration-fixtures';
-import type { EquipmentItem } from '@/lib/types';
 import { buildPropertyPayload, propertyEditorMode, SAVE_FAILED_MESSAGE, saveErrorMessage } from './editor-form';
 
 // 物件登錄與編輯表單的模式與送出內容（MIL-222 畫面段）。
-
-const EQUIPMENT: EquipmentItem[] = [
-  { name: '冷氣', quantity: 2 },
-  { name: '洗衣機', quantity: 1 },
-];
 
 const NEW_VALUES = {
   name: '大安區溫馨兩房',
@@ -29,40 +23,25 @@ describe('propertyEditorMode', () => {
   });
 });
 
+// 設備不在物件的表單裡：它是放在租賃單位裡的動產（#527）
 describe('buildPropertyPayload', () => {
-  it('登錄新物件：設備是空陣列，帶建號', () => {
-    const payload = buildPropertyPayload('new', { ...NEW_VALUES, equipment: EQUIPMENT });
-    expect(payload.equipment).toEqual([]);
+  it('登錄新物件：帶建號，沒有設備', () => {
+    const payload = buildPropertyPayload('new', NEW_VALUES);
+    expect(payload).not.toHaveProperty('equipment');
     expect(payload.anchor).toMatchObject({ key: { city: 'A', buildingNo: '01234' } });
   });
 
-  it('登錄新物件：表單沒有設備欄位時也送空陣列', () => {
-    expect(buildPropertyPayload('new', NEW_VALUES).equipment).toEqual([]);
-  });
-
-  it('編輯登錄申請：現有的設備原樣送回，不帶建號', () => {
-    const editing = registration('R1', 'under_review', { equipment: EQUIPMENT });
-    const payload = buildPropertyPayload(editing, { name: '改過的名稱' });
-    expect(payload.equipment).toEqual(EQUIPMENT);
-    expect(payload.name).toBe('改過的名稱');
-    expect(payload.anchor).toBeUndefined();
-  });
-
-  it('編輯登錄申請：現有設備是空的就送空陣列', () => {
-    expect(buildPropertyPayload(registration('R1', 'under_review'), { name: 'x' }).equipment).toEqual([]);
-  });
-
-  it('編輯已成立物件：送表單的設備，不帶建號', () => {
-    const unit = propertyGroup('P1', 'property').units[0];
-    const payload = buildPropertyPayload(unit, { name: 'x', equipment: EQUIPMENT });
-    expect(payload.equipment).toEqual(EQUIPMENT);
-    expect(payload.anchor).toBeUndefined();
+  it('編輯登錄申請與已成立的物件：只送表單的值，不帶建號', () => {
+    for (const editing of [registration('R1', 'under_review'), propertyGroup('P1', 'property').units[0]]) {
+      const payload = buildPropertyPayload(editing, { name: '改過的名稱' });
+      expect(payload).toEqual({ name: '改過的名稱', anchor: undefined });
+    }
   });
 });
 
 describe('saveErrorMessage', () => {
-  it('後端擋下設備時顯示它的固定訊息', () => {
-    const body = { error: '物件尚未成立，要等平台核對通過才能新增分租單位、設備與照片', code: 'property_not_established' };
+  it('後端擋下分租單位時顯示它的固定訊息', () => {
+    const body = { error: '物件尚未成立，要等平台核對通過才能新增分租單位與照片', code: 'property_not_established' };
     expect(saveErrorMessage(body)).toBe(body.error);
   });
   it('其他錯誤沿用後端的訊息', () => {

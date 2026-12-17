@@ -117,7 +117,6 @@ export function sampleDraft(overrides: Record<string, unknown> = {}): Record<str
   return {
     name: '大安區溫馨兩房',
     address: '台北市大安區和平東路二段 100 號 3 樓',
-    equipment: [],
     anchor: { key: nextAnchorKey() },
     ...overrides,
   };

@@ -42,7 +42,7 @@ export function reporterOptions(members: readonly ReporterMember[]): { value: st
 }
 
 /** 設備附件列的選項文字。修繕責任是合約的資料，這裡只顯示。 */
-export function annexOptions(rows: readonly RepairAnnexRow[]): { value: string; label: string }[] {
+export function annexOptions(rows: readonly Pick<RepairAnnexRow, 'rowNo' | 'name' | 'quantity' | 'repair'>[]): { value: string; label: string }[] {
   return rows.map((r) => ({ value: String(r.rowNo), label: REPAIR_TEXT.annexRowText(r.name, r.quantity, REPAIR_RESPONSIBILITY_TEXT[r.repair]) }));
 }
 

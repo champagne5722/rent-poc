@@ -43,7 +43,7 @@ async function actAsOperator() {
 }
 async function submitted(orgId: string) {
   actAs(orgId);
-  const res = await postProperty(new NextRequest('http://localhost/api/properties', { method: 'POST', body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區和平東路二段 100 號 3 樓', equipment: [], anchor: { key: KEY } }) }));
+  const res = await postProperty(new NextRequest('http://localhost/api/properties', { method: 'POST', body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區和平東路二段 100 號 3 樓', anchor: { key: KEY } }) }));
   const id = (await res.json()).data.id as string;
   await postConsent(new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify({ decision: 'agree', version: currentNoticeVersion('transcript_id_pii') }) }), ctx(id));
   const form = new FormData();

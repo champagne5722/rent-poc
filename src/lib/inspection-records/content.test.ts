@@ -13,8 +13,8 @@ import {
 import type { InspectionRow } from './types';
 
 const ROWS: InspectionRow[] = [
-  { rowNo: 0, name: '冷氣', quantity: 1, repair: 'landlord', condition: '', note: '' },
-  { rowNo: 1, name: '冰箱', quantity: 1, repair: 'tenant', condition: '', note: '' },
+  { rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', condition: '', note: '' },
+  { rowNo: 1, movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', condition: '', note: '' },
 ];
 const BASE = { inspectedOn: null, meters: { electricity: null, gas: null, water: null }, rows: ROWS, note: '' };
 
@@ -22,30 +22,31 @@ describe('snapshotEquipmentRows', () => {
   it('rowNo 是設備附件陣列的 0 起算索引，狀態與備註從空字串開始', () => {
     const rows = snapshotEquipmentRows({
       equipmentAnnex: [
-        { name: '冷氣', quantity: 2, repair: 'landlord', note: '品牌甲' },
-        { name: '洗衣機', quantity: 1, repair: 'tenant', note: '' },
+        { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '品牌甲' },
+        { movableId: '01MVB0000000000000PE6K28Z4', provider: 'host', name: '洗衣機', quantity: 1, repair: 'tenant', note: '' },
       ],
     });
     expect(rows).toEqual([
-      { rowNo: 0, name: '冷氣', quantity: 2, repair: 'landlord', condition: '', note: '' },
-      { rowNo: 1, name: '洗衣機', quantity: 1, repair: 'tenant', condition: '', note: '' },
+      { rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', condition: '', note: '' },
+      { rowNo: 1, movableId: '01MVB0000000000000PE6K28Z4', provider: 'host', name: '洗衣機', quantity: 1, repair: 'tenant', condition: '', note: '' },
     ]);
   });
 
-  it('舊合約只有 equipment 字串：照 contractEquipmentAnnex 轉成附件列', () => {
-    expect(snapshotEquipmentRows({ equipment: ['冷氣 ×2'] })).toEqual([
-      { rowNo: 0, name: '冷氣', quantity: 2, repair: 'landlord', condition: '', note: '' },
-    ]);
+  it('缺少動產編號或提供者的附件列：丟錯，不默默少列一項', () => {
+    const row = { name: '冷氣', quantity: 1, repair: 'landlord', note: '' };
+    for (const bad of [row, { ...row, movableId: '01MVB0000000000000BHVEJFKE' }, { ...row, provider: 'host' }]) {
+      expect(() => snapshotEquipmentRows({ equipmentAnnex: [bad] as never })).toThrow(/動產編號與提供者/);
+    }
   });
 
   it('沒有設備附件是 0 列；超過 100 列回 null', () => {
     expect(snapshotEquipmentRows({})).toEqual([]);
-    const many = Array.from({ length: 101 }, (_, i) => ({ name: `設備${i}`, quantity: 1, repair: 'landlord' as const, note: '' }));
+    const many = Array.from({ length: 101 }, (_, i) => ({ movableId: `01MVB${String(i).padStart(21, '0')}`, provider: 'host' as const, name: `設備${i}`, quantity: 1, repair: 'landlord' as const, note: '' }));
     expect(snapshotEquipmentRows({ equipmentAnnex: many })).toBeNull();
   });
 
   it('入住與退租用同一份合約快照，rowNo 對得上：逐列對照沒有差異', () => {
-    const fields = { equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord' as const, note: '' }] };
+    const fields = { equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host' as const, name: '冷氣', quantity: 1, repair: 'landlord' as const, note: '' }] };
     const moveIn = applyDraftPatch({ ...BASE, rows: snapshotEquipmentRows(fields)! }, { rows: [{ rowNo: 0, condition: '正常' }] })!;
     const moveOut = applyDraftPatch({ ...BASE, rows: snapshotEquipmentRows(fields)! }, { rows: [{ rowNo: 0, condition: '正常' }] })!;
     const result = compareHandoverRecords(toComparableContent(moveIn), toComparableContent(moveOut));

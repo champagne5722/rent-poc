@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { REPAIR_FORWARDED_NOTE } from '@/lib/labels/repair-labels';
 import { TENANT_REPAIR_TEXT } from '@/lib/labels/tenant-repair-labels';
 import type { TenantRepairPhoto, TenantRepairRecord, TenantRepairView } from '@/lib/tenant';
+import { annexOptions } from '@/components/repairs/RepairCreateForm';
 import TenantRepairReportForm from './TenantRepairReportForm';
 import { canTenantReport, TenantRepairPanelBody, type TenantRepairLoad, type TenantRepairPanelBodyProps } from './TenantRepairPanel';
 
@@ -228,7 +229,7 @@ describe('報修入口與唯讀', () => {
 });
 
 describe('報修表單', () => {
-  const html = app(createElement(TenantRepairReportForm, { caseId: CASE_ID, onDone: async () => undefined, onCancel: () => undefined }));
+  const html = app(createElement(TenantRepairReportForm, { caseId: CASE_ID, annexRows: [], onDone: async () => undefined, onCancel: () => undefined }));
 
   it('內容必填，部位選填，照片選填，每個欄位有看得見的 label', () => {
     expect(html).toContain(`${TENANT_REPAIR_TEXT.fieldDescription}（必填）`);
@@ -238,10 +239,18 @@ describe('報修表單', () => {
     expect((html.match(/<label /g) ?? []).length).toBe(3);
   });
 
-  it('沒有報修人、管道、報修日與對應設備的欄位', () => {
-    for (const name of ['channel', 'reportedOn', 'reporterPartyId', 'annexRowNo']) expect(html).not.toContain(`name="${name}"`);
+  it('沒有報修人、管道與報修日的欄位；合約沒有設備附件時也沒有對應設備', () => {
+    for (const name of ['channel', 'reportedOn', 'reporterPartyId', 'annexRowNo']) expect(html).not.toContain(`-${name}"`);
     expect(html).not.toContain('對應設備');
     expect(html).not.toContain('報修管道');
+  });
+
+  it('合約有設備附件時能選壞掉的是哪一列，顯示名稱、數量與修繕責任', () => {
+    const rows = [{ rowNo: 1, name: '冷氣', quantity: 2, repair: 'landlord' as const, note: '' }];
+    const out = app(createElement(TenantRepairReportForm, { caseId: CASE_ID, annexRows: rows, onDone: async () => undefined, onCancel: () => undefined }));
+    expect(out).toContain(TENANT_REPAIR_TEXT.fieldAnnexRow);
+    expect(out).toMatch(/id="[^"]*-annexRowNo"/);
+    expect(annexOptions(rows)).toEqual([{ value: '1', label: expect.stringMatching(/^冷氣，數量 2，修繕責任：/) }]);
   });
 
   it('照片：最多 3 張、10 MB、JPEG 與 PNG，寫明送出後不能補照片，上傳欄位限制類型並允許多選', () => {

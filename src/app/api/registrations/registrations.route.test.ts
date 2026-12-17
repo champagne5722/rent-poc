@@ -105,7 +105,7 @@ async function judge(orgId: string, propertyId: string) {
 async function register(orgId: string, key = KEY, name = '大安區溫馨兩房'): Promise<string> {
   actAs(orgId);
   const res = await postProperty(
-    req({ method: 'POST', body: JSON.stringify({ name, address: '台北市大安區和平東路二段 100 號 3 樓', equipment: [], anchor: { key } }) }),
+    req({ method: 'POST', body: JSON.stringify({ name, address: '台北市大安區和平東路二段 100 號 3 樓', anchor: { key } }) }),
   );
   expect(res.status).toBe(201);
   return (await json(res)).data.id;

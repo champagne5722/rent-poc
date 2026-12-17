@@ -302,7 +302,7 @@ export function contractFileRows(
 
 /**
  * 詳情頁「合約摘要」的設備附件列，一列一行：「冷氣 ×2｜修繕：出租方｜備註」。
- * 讀的是合約自己的快照，舊合約的字串設備欄位由 contractEquipmentAnnex 轉出來（MIL-29）。
+ * 讀的是合約自己的快照。
  */
 export function equipmentAnnexSummary(fields: EquipmentAnnexSnapshot): string[] {
   return contractEquipmentAnnex(fields).map((row) => {

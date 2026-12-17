@@ -25,6 +25,8 @@ export const TENANT_REPAIR_TEXT = {
   fieldDescription: '報修內容',
   fieldDescriptionHint: '請說明哪裡壞了、什麼時候開始。',
   fieldLocation: '損壞部位（選填）',
+  fieldAnnexRow: '對應設備（選填）',
+  annexRowGone: '合約的設備清單沒有這一列，請重新整理頁面後再選。',
   fieldPhoto: '照片（選填）',
   photoRule: `照片最多 ${MAX_PHOTOS_PER_TENANT_REPORT} 張，每張 10 MB 以內，格式是 JPEG 或 PNG。送出後不能補照片，請一次選好。`,
   photoSelected: (n: number) => `已選 ${n} 張，最多 ${MAX_PHOTOS_PER_TENANT_REPORT} 張`,
@@ -63,6 +65,7 @@ export const TENANT_REPAIR_TEXT = {
  */
 export function tenantRepairErrorText(status: number, code: string | null, serverMessage?: string | null): string {
   if (code === 'too_many_photos') return TENANT_REPAIR_TEXT.tooManyPhotos;
+  if (code === 'unknown_annex_row') return TENANT_REPAIR_TEXT.annexRowGone;
   if (status === 403 || status === 404 || status === 409) return TENANT_REPAIR_TEXT.rejected;
   if ((status === 400 || status === 413) && serverMessage) return serverMessage;
   return TENANT_REPAIR_TEXT.genericError;

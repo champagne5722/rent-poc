@@ -310,7 +310,7 @@ describe('接受之後：業者讀得到物件', () => {
     expect((await getPropertyOne(jsonRequest('/x', 'GET'), ctx(subletId))).status).toBe(404);
   });
 
-  it('物件列的閘（properties_build_guard）：申請有效時業者能建帶設備的分租單位列，結束之後丟 PE001；已建的列不能改（有來源）', async () => {
+  it('物件列的閘（properties_build_guard）：申請有效時業者能建分租單位列，結束之後丟 PE001；已建的列不能改（有來源）', async () => {
     const s = await submitted('master_lease');
     expect((await accept(s.id)).status).toBe(200);
     asPractice();
@@ -318,17 +318,16 @@ describe('接受之後：業者讀得到物件', () => {
     const created = await postSublet(jsonRequest('/x', 'POST', { label: '401', confirmed: true }), ctx(row.id));
     expect(created.status).toBe(201);
     const subletId = (await json(created)).data.id as string;
-    const equipment = JSON.stringify([{ name: '冷氣', quantity: 1 }]);
-    // 已建的列有來源：內容欄位（含設備）業者能改（MIL-212 資料段二），來源欄位不能改
-    await sqlAs(practice, 'UPDATE org.properties SET equipment = $2::jsonb WHERE id = $1', [subletId, equipment]);
-    expect(await sqlAs(practice, 'SELECT equipment, source_request_id FROM org.properties WHERE id = $1', [subletId])).toEqual([{ equipment: JSON.parse(equipment), source_request_id: s.id }]);
+    // 已建的列有來源：內容欄位業者能改（MIL-212 資料段二），來源欄位不能改
+    await sqlAs(practice, `UPDATE org.properties SET note = '改過' WHERE id = $1`, [subletId]);
+    expect(await sqlAs(practice, 'SELECT note, source_request_id FROM org.properties WHERE id = $1', [subletId])).toEqual([{ note: '改過', source_request_id: s.id }]);
     await expect(sqlAs(practice, 'UPDATE org.properties SET source_request_id = NULL WHERE id = $1', [subletId])).rejects.toMatchObject({ code: '42501' });
-    // 申請有效時，在業者自己建的單位上建帶設備的列：閘放行
+    // 申請有效時，在業者自己建的單位上建列：閘放行
     const [{ rental_unit_id: wholeUnit }] = await sqlAs<{ rental_unit_id: string }>(practice, 'SELECT rental_unit_id FROM org.properties WHERE id = $1', [row.id]);
     const unitId = newUlid();
     await sqlAs(practice, 'SELECT * FROM registry.create_sublet_unit($1, $2, $3, NULL)', [wholeUnit, unitId, '402']);
     const insert = () =>
-      sqlAs(practice, `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, equipment) VALUES ($1, $2, $3, 'n', 'a', $4::jsonb)`, [newUlid(), practice.orgId, unitId, equipment]);
+      sqlAs(practice, `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, 'n', 'a')`, [newUlid(), practice.orgId, unitId]);
     expect((await endAs('owner', s.id)).status).toBe(200);
     // 申請無效之後，org_may_build_on 對業者是 false，閘關上
     await expect(insert()).rejects.toMatchObject({ code: 'PE001' });

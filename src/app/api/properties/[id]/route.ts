@@ -30,8 +30,8 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   });
 }
 
-// 物件還沒成立（申請階段）或所有權已變更時，設備不得改變，分租單位的物件列也不得修改，回 409 與
-// property_not_established（MIL-222）。申請階段修改申請的內容（名稱、地址等）不受影響，設備欄位原樣送回即可。
+// 物件還沒成立（申請階段）或所有權已變更時，分租單位的物件列不得修改，回 409 與
+// property_not_established（MIL-222）。申請階段修改申請的內容（名稱、地址等）不受影響。
 export async function PUT(request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return propertyNotFound();

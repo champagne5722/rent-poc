@@ -14,7 +14,7 @@ MIL-135，依據 ADR-0051 決議 3、PRD P0-17。命名一律用 `inspection`：
 | `org.inspection_supplements` | 補充紀錄。`author_side`、`stance`（`note`、`disagree`） | 只增不改。主辦組織與承租人 |
 | `org.inspection_confirmations` | 承租人確認，每位承租人一列 | 只增不改。承租人經 `withCaseMemberTx` |
 
-- 設備列 `equipment_rows` 是建立時從合約凍結的 `equipmentAnnex` 快照。`rowNo` 是 `contractEquipmentAnnex()` 回傳陣列的 0 起算索引（事實檔 F2）。出租方只能改每列的 `condition` 與 `note`。
+- 設備列 `equipment_rows` 是建立時從合約凍結的 `equipmentAnnex` 快照。`rowNo` 是 `contractEquipmentAnnex()` 回傳陣列的 0 起算索引（事實檔 F2），只用來排序與連結照片。每列有 `movableId` 與 `provider`，資料庫檢查它在合約的附件裡。出租方能改每列的 `condition` 與 `note`，退租清點另能改現在的那一件。
 - 讀取：`org_isolation` 加案件成員的 `member_read`。能讀的關係是 `lessor`、`lessee`、`co_lessee`。承租人看不到草稿。轉租案件的 `owner` 讀不到。
 - 全部承租人確認後，紀錄才能標為已確認：觸發器檢查案件目前有效的承租人是否都有確認列。
 
@@ -65,7 +65,7 @@ MIL-135，依據 ADR-0051 決議 3、PRD P0-17。命名一律用 `inspection`：
 ### 流程
 
 1. `POST /api/cases/[id]/move-out`：發起退租（`move_out.start`）。案件 `active` 進 `move_out`，走 `dispatch()` 的 `start_move_out`。`POST .../move-out/cancel` 取消（`move_out.cancel`）：退租點交已送出時不能取消。
-2. `POST /api/cases/[id]/inspections` 帶 `{ kind: 'move_out' }`：建立退租點交草稿。案件必須在 `move_out`，目前合約已完成。設備列從合約凍結的設備附件快照，與入住點交同一份，`rowNo` 對得上。
+2. `POST /api/cases/[id]/inspections` 帶 `{ kind: 'move_out' }`：建立退租點交草稿。案件必須在 `move_out`，目前合約已完成。設備列從合約凍結的設備附件快照，與入住點交用動產編號對照。每列預填現在的那一件（`current`），找不到時標 `notInUnit`。草稿用 `rows[].currentMovableId` 改選，只收候選集合（`current-movables.ts`）。
 3. 改草稿、送出、承租人確認與補充，與入住點交相同。送出時通知承租人的信，標題與本文寫「退租點交」。
 4. 全部承租人確認（`confirmInspection`）：租賃自管案件的案件進 `settling`（`complete_move_out_inspection`）。租賃代管、包租與轉租案件要等點交證明完成（MIL-138，條例第 32 條第 1 項第 4 款），確認完成但案件仍在 `move_out`，回應的 `caseAdvanced` 是 `false`。
 5. 承租人不配合：`POST .../inspections/[id]/demand-notices` 記催告（`inspection.demand_notice`）。記催告不推進案件，也不標為完成。

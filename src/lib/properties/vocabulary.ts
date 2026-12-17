@@ -33,9 +33,6 @@ const DEFAULT_ITEM_CATEGORY: Record<(typeof EQUIPMENT_OPTIONS)[number], string> 
   瓦斯爐: '家電',
 };
 
-/** 存物件時補進詞彙庫的新設備（舊的設備欄位流程）沒有類別可選，歸在這個預設類別。 */
-const FALLBACK_CATEGORY = '其他';
-
 interface CategoryRow {
   id: string;
   name: string;
@@ -226,26 +223,4 @@ export async function disableItem(tx: OrgTx, id: string): Promise<DisableResult>
     await appendAudit(tx, { action: 'movable_kind.disable', object: { type: 'movable_kind', id }, payload: { fields: ['is_disabled'] } });
   }
   return result;
-}
-
-/**
- * 存物件時呼叫（舊的設備欄位流程）：清單裡詞彙庫還沒有的名稱補成自訂種類，讓同組織的其他物件也選得到。
- * 這條路徑沒有類別可選，新種類一律歸在預設類別「其他」。登記動產的畫面（#523）才讓使用者選類別。
- */
-export async function ensureNames(tx: OrgTx, names: string[]): Promise<void> {
-  const unique = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
-  if (unique.length === 0) return;
-  await ensureDefaults(tx);
-  const inserted = await tx.query<{ id: string; category_id: string }>(
-    `INSERT INTO org.equipment_vocabulary (id, org_id, name, is_custom, category_id)
-     SELECT u.id, current_setting('app.org_id', true), u.name, true, c.id
-       FROM unnest($1::text[], $2::text[]) AS u(id, name)
-       CROSS JOIN (SELECT id FROM org.movable_categories WHERE name = $3 AND NOT is_custom) c
-     ON CONFLICT (org_id, name) DO NOTHING
-     RETURNING id, category_id`,
-    [unique.map(() => newUlid()), unique, FALLBACK_CATEGORY],
-  );
-  for (const row of inserted.rows) {
-    await appendAudit(tx, { action: 'movable_kind.create', object: { type: 'movable_kind', id: row.id }, payload: { category_id: row.category_id } });
-  }
 }

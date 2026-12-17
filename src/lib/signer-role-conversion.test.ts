@@ -37,7 +37,7 @@ const LEGACY_FIELDS = {
   landlordEmail: 'landlord@example.com',
   tenantName: '王租客',
   tenantEmail: 'tenant@example.com',
-    equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: 'tenant 自購' }],
+    equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: 'tenant 自購' }],
 };
 
 let kit: RouteDb;

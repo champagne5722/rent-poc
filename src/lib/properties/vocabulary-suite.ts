@@ -7,7 +7,6 @@ import {
   addCustomItem,
   disableCategory,
   disableItem,
-  ensureNames,
   listCategories,
   listVocabulary,
 } from './vocabulary';
@@ -91,8 +90,8 @@ export function describeVocabulary(label: string, open: () => Promise<Vocabulary
       const fridge = items.find((i) => i.name === '冰箱')!;
       await run(org, (tx) => disableCategory(tx, service.id));
       await run(org, (tx) => disableItem(tx, fridge.id));
-      // 再補齊一次（ensureNames 也會先補預設）
-      await run(org, (tx) => ensureNames(tx, ['掃地機器人']));
+      // 再補齊一次（新增種類也會先補預設）
+      await run(org, (tx) => addCustomItem(tx, '掃地機器人', appliance.id));
       await run(org, (tx) => listVocabulary(tx));
       const after = await run(org, (tx) => listCategories(tx, { includeDisabled: true }));
       expect(after.find((c) => c.id === service.id)).toMatchObject({ name: '服務', nature: 'service', is_disabled: true });
@@ -229,15 +228,6 @@ export function describeVocabulary(label: string, open: () => Promise<Vocabulary
       expect(await run(orgB, (tx) => disableCategory(tx, jewelry.category.id))).toBe('not_found');
       // B 能有同名的類別
       expect((await run(orgB, (tx) => addCategory(tx, { name: '珠寶', nature: 'service' }))).ok).toBe(true);
-    });
-
-    it('存物件時補進詞彙庫的新設備歸在預設的「其他」類別', async () => {
-      const [org] = await h.createOrgs();
-      await run(org, (tx) => ensureNames(tx, ['按摩浴缸', '冷氣']));
-      const items = await run(org, (tx) => listVocabulary(tx));
-      expect(items.map((i) => i.name)).toEqual([...EQUIPMENT_OPTIONS, '按摩浴缸']);
-      expect(items.at(-1)).toMatchObject({ is_custom: true, category_name: '其他', category_nature: 'physical' });
-      expect(items.find((i) => i.name === '冷氣')?.is_custom).toBe(false);
     });
 
     it('類別與種類的新增與停用各寫一筆稽核事件，payload 只放編號、列舉值與欄位名稱', async () => {

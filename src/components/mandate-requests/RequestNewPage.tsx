@@ -161,7 +161,6 @@ function GenerateForm({ creatableKinds, onGenerated }: { creatableKinds: Mandate
             size: values.size ?? null,
             default_rent: values.default_rent ?? null,
             note: values.note ?? '',
-            equipment: [],
             anchor: buildAnchorPayload(values.anchor),
           }
         : null;

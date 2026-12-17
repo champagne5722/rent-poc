@@ -1,5 +1,5 @@
 import { appendAudit } from '@/lib/audit';
-import { parseStoredEquipment } from '@/lib/equipment';
+import { equipmentByUnit } from '@/lib/movables/equipment';
 import { newUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { canBuildOnProperty } from '@/lib/ownership/gate';
@@ -10,6 +10,7 @@ import { formatDisplayCode } from '@/lib/registry/display-code';
 import { sectionLabel } from '@/lib/registry/section-code';
 import type { AnchorKey } from '@/lib/registry/section-code';
 import type {
+  EquipmentItem,
   MandateRequestKind,
   Property,
   PropertyAnchor,
@@ -30,7 +31,6 @@ import { hasActiveLeaseForProperty, hasCasesForProperty } from './contract-links
 import type { PropertyInput } from './input';
 import { isListedAsProperty, propertyStage, registrationStep } from './stage';
 import type { SubletInput } from './sublet';
-import { ensureNames } from './vocabulary';
 
 // 物件的 repository（MIL-81）。這是之後各實體 repository 的範本：
 // - 第一個參數是 withTx 給的 tx，型別 OrgTx，傳 control 的 tx 會讓 tsc 報錯。
@@ -47,7 +47,6 @@ interface Row {
   size: number | null;
   default_rent: number | null;
   note: string;
-  equipment: unknown;
   archived_at: Date | null;
   created_at: Date;
   updated_at: Date | null;
@@ -56,7 +55,7 @@ interface Row {
 }
 
 const COLUMNS =
-  'id, rental_unit_id, name, address, type, size, default_rent, note, equipment, archived_at, created_at, updated_at, source_request_id';
+  'id, rental_unit_id, name, address, type, size, default_rent, note, archived_at, created_at, updated_at, source_request_id';
 
 /**
  * 業者因為申請而看得到的物件（有來源的列）是唯讀的：業者不能修改、刪除、封存、補建號或送謄本（MIL-210 後半）。
@@ -195,7 +194,7 @@ async function fetchUnits(tx: OrgTx, unitIds: string[]): Promise<Map<string, Pro
 }
 
 /**
- * 物件還沒成立，或呼叫者自己的所有權節點不是已核對，所以不能新增分租單位與設備（MIL-222）。
+ * 物件還沒成立，或呼叫者自己的所有權節點不是已核對，所以不能新增分租單位（MIL-222）。
  * 兩種來源：repository 先用物件的階段判定，或資料庫的 PE001（函式與觸發器，見 migration 0030_properties）。
  * 丟出時呼叫端必須讓交易回滾。route 轉成 409 與 property_not_established，文字固定，不因別人的申請或物件而不同。
  */
@@ -225,6 +224,8 @@ interface PropertyFacts {
   established: boolean;
   /** 來源申請的種類，依申請 ID。物件列的 source_request_id 查它。同一批列共用一份。 */
   requestKinds: ReadonlyMap<string, MandateRequestKind>;
+  /** 設備清單：呼叫者組織自己放在這個租賃單位裡的使用中動產（#527）。沒有動產時不帶。 */
+  equipment?: EquipmentItem[];
 }
 
 /** 物件列的來源。自己登錄的列是 null。讀得到來源列就代表來源申請存在而且是呼叫者自己的，找不到種類是不一致，不得放行。 */
@@ -253,7 +254,7 @@ function toProperty(row: Row, facts: PropertyFacts): Property {
     size: row.size,
     default_rent: row.default_rent,
     note: row.note,
-    equipment: parseStoredEquipment(row.equipment),
+    equipment: facts.equipment ?? [],
     created_at: row.created_at.toISOString(),
     updated_at: isoOrNull(row.updated_at),
   };
@@ -284,6 +285,7 @@ async function loadFacts(tx: OrgTx, rows: readonly Row[]): Promise<Map<string, P
   // 有來源的列（業者因為申請而看得到的物件）沒有自己的節點。讀得到這一列就代表申請現在有效，物件已成立而且屋主的節點還活著
   // （讀取政策與 registry.get_anchors_for_units 都用 registry.request_valid_for_unit），所以核對狀態是已核對。
   // 自己登錄的列（沒有來源）不受影響。
+  const equipment = await equipmentByUnit(tx, unitIds);
   const viaRequest = new Set(rows.filter((r) => r.source_request_id !== null).map((r) => r.rental_unit_id));
   return new Map(
     rows.map((r) => {
@@ -297,6 +299,7 @@ async function loadFacts(tx: OrgTx, rows: readonly Row[]): Promise<Map<string, P
           nodeStatus,
           established: found?.established ?? false,
           requestKinds,
+          equipment: equipment.get(r.rental_unit_id),
         },
       ];
     }),
@@ -326,10 +329,16 @@ function mergeSourceDuplicates(rows: readonly Row[], groupOf: Map<string, UnitGr
     if (r.source_request_id === null) continue;
     const key = `${groupOf.get(r.rental_unit_id)?.group_key ?? `self:${r.rental_unit_id}`}:${facts.get(r.rental_unit_id)?.unit?.suffix ?? r.rental_unit_id}`;
     const current = earliest.get(key);
-    if (!current || r.created_at < current.created_at || (r.created_at.getTime() === current.created_at.getTime() && r.id < current.id)) earliest.set(key, r);
+    if (!current || comesFirst(r, current)) earliest.set(key, r);
   }
   const keep = new Set([...earliest.values()].map((r) => r.id));
   return rows.filter((r) => r.source_request_id === null || keep.has(r.id));
+}
+
+/** 沒封存的優先，再取較早建立的。業者接受新的申請時，舊的來源列會封存，不能讓它代表這個租賃單位。 */
+function comesFirst(a: Row, b: Row): boolean {
+  if ((a.archived_at === null) !== (b.archived_at === null)) return a.archived_at === null;
+  return a.created_at < b.created_at || (a.created_at.getTime() === b.created_at.getTime() && a.id < b.id);
 }
 
 /** 呼叫者自己的登錄申請（階段是 registration），新的在前。一份申請一筆。 */
@@ -371,8 +380,8 @@ async function fetchUnitGroups(tx: OrgTx, unitIds: string[]): Promise<Map<string
   return new Map(rows.map((r) => [r.unit_id, r]));
 }
 
-function toGroupUnit(row: Row, unit: PropertyUnit | null, requestKinds: ReadonlyMap<string, MandateRequestKind>): PropertyGroupUnit {
-  const property = toProperty(row, { anchor: null, unit, nodeStatus: null, established: false, requestKinds });
+function toGroupUnit(row: Row, facts: PropertyFacts | undefined, requestKinds: ReadonlyMap<string, MandateRequestKind>): PropertyGroupUnit {
+  const property = toProperty(row, { anchor: null, unit: facts?.unit ?? null, nodeStatus: null, established: false, requestKinds, equipment: facts?.equipment });
   return Object.fromEntries(
     Object.entries(property).filter(([key]) => key !== 'anchor' && key !== 'verification_status' && key !== 'stage'),
   ) as PropertyGroupUnit;
@@ -390,7 +399,7 @@ function toGroupUnit(row: Row, unit: PropertyUnit | null, requestKinds: Readonly
  * - 封存的單位照樣列出，帶 archived_at。
  */
 export async function listPropertyGroups(tx: OrgTx, options: { scope?: PropertyListScope } = {}): Promise<PropertyGroup[]> {
-  const { rows: all } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties ORDER BY created_at, id`);
+  const { rows: all } = await tx.query<Row>(`SELECT ${COLUMNS} FROM org.properties ORDER BY (archived_at IS NOT NULL), created_at, id`);
   const groupOf = await fetchUnitGroups(tx, all.map((r) => r.rental_unit_id));
 
   // 同一個存續單位只留最早建立的那一列
@@ -424,7 +433,7 @@ export async function listPropertyGroups(tx: OrgTx, options: { scope?: PropertyL
       source: sourceOf(rep, repFacts.requestKinds),
       anchor: repFacts.anchor,
       address: rep.address,
-      units: members.map((m) => toGroupUnit(m, facts.get(m.rental_unit_id)?.unit ?? null, repFacts.requestKinds)),
+      units: members.map((m) => toGroupUnit(m, facts.get(m.rental_unit_id), repFacts.requestKinds)),
     };
   });
   const listed = options.scope === 'all' ? groups : groups.filter((g) => isListedAsProperty(g.stage));
@@ -444,10 +453,8 @@ export type RegisterPropertyResult =
   /** 鍵已被自己組織登錄。什麼都沒建，id 是自己既有的物件。 */
   | { kind: 'existing'; id: string };
 
-/** 建立物件的列：設備詞彙、待驗證錨點與 0000 單位、物件。不寫稽核，也不處理鍵。 */
+/** 建立物件的列：待驗證錨點與 0000 單位、物件。不寫稽核，也不處理鍵。 */
 async function insertPropertyRows(tx: OrgTx, input: PropertyInput): Promise<{ id: string; anchorId: string; unitId: string }> {
-  await ensureNames(tx, input.equipment.map((i) => i.name));
-
   const anchorId = newUlid();
   const unitId = newUlid();
   await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3, $4, $5, $6)', [
@@ -461,8 +468,8 @@ async function insertPropertyRows(tx: OrgTx, input: PropertyInput): Promise<{ id
 
   const id = newUlid();
   await tx.query(
-    `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, type, size, default_rent, note, equipment)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7, $8, $9::jsonb)`,
+    `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, type, size, default_rent, note)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7, $8)`,
     [
       id,
       unitId,
@@ -472,7 +479,6 @@ async function insertPropertyRows(tx: OrgTx, input: PropertyInput): Promise<{ id
       input.size,
       input.default_rent,
       input.note,
-      JSON.stringify(input.equipment),
     ],
   );
   return { id, anchorId, unitId };
@@ -491,8 +497,6 @@ const REGISTER_SAVEPOINT = 'register_property';
  * 登錄事件寫在登錄建號之前，與修正建號的做法一致。撞到自己組織時，savepoint 連同這筆事件一起退掉。
  */
 export async function registerProperty(tx: OrgTx, input: PropertyInput): Promise<RegisterPropertyResult> {
-  // 登錄是申請，物件還沒成立，不能帶設備（MIL-222）。檢查在任何寫入之前，只看呼叫者自己送的內容
-  if (input.equipment.length > 0) throw new PropertyNotEstablishedError();
   const key = input.anchor?.key;
   if (!key) {
     const { id, unitId } = await insertPropertyRows(tx, input);
@@ -586,7 +590,8 @@ export async function setPropertyAnchorKey(tx: OrgTx, propertyId: string, key: A
 
 /**
  * 修改物件。找不到（含別的組織的物件）回 null。不改租賃單位。
- * 物件還沒成立（申請階段）或所有權已變更時，設備不得改變，分租單位的物件列也不得修改，丟 PropertyNotEstablishedError（MIL-222）。
+ * 物件還沒成立（申請階段）或所有權已變更時，分租單位的物件列不得修改，丟 PropertyNotEstablishedError（MIL-222）。
+ * 設備不在這裡改：設備是放在租賃單位裡的動產，從動產登記與修改（#527）。
  * 所有權已變更時，整戶單位的名稱、地址等欄位也不得改。申請階段的整戶單位維持能改，那是修改申請的內容。資料庫的觸發器是第二道。
  */
 export async function updateProperty(tx: OrgTx, id: string, input: PropertyInput): Promise<Property | null> {
@@ -596,22 +601,20 @@ export async function updateProperty(tx: OrgTx, id: string, input: PropertyInput
   if (current[0].source_request_id !== null) throw new SourcePropertyReadOnlyError();
   const facts = (await loadFacts(tx, current)).get(current[0].rental_unit_id)!;
   const before = toProperty(current[0], { anchor: null, unit: null, nodeStatus: null, established: false, requestKinds: new Map() });
-  const touchesEquipment = JSON.stringify(before.equipment) !== JSON.stringify(input.equipment);
   const isSubletUnit = facts.unit !== null && facts.unit.suffix !== WHOLE_UNIT_SUFFIX;
   const stage = propertyStage(facts);
-  if ((touchesEquipment || isSubletUnit) && !canBuildOnProperty({ stage })) throw new PropertyNotEstablishedError();
+  if (isSubletUnit && !canBuildOnProperty({ stage })) throw new PropertyNotEstablishedError();
   // 所有權已變更的一方對物件唯讀：整戶單位的名稱、地址等欄位也不能改。登錄申請的內容維持能改。封存走 removeProperty，不受影響
   if (stage === 'ownership_changed' && contentChanged(before, input)) throw new PropertyNotEstablishedError();
-  await ensureNames(tx, input.equipment.map((i) => i.name));
   let rows: Row[];
   try {
     ({ rows } = await tx.query<Row>(
       `UPDATE org.properties
           SET name = $2, address = $3, type = COALESCE($4, type), size = $5, default_rent = $6,
-              note = $7, equipment = $8::jsonb, updated_at = now()
+              note = $7, updated_at = now()
         WHERE id = $1
         RETURNING ${COLUMNS}`,
-      [id, input.name, input.address, input.type ?? null, input.size, input.default_rent, input.note, JSON.stringify(input.equipment)],
+      [id, input.name, input.address, input.type ?? null, input.size, input.default_rent, input.note],
     ));
   } catch (error) {
     rethrowNotEstablished(error);
@@ -643,7 +646,7 @@ function contentChanged(before: Property, input: PropertyInput): boolean {
 /** 整戶單位的後綴。分租單位從 0001 起。 */
 const WHOLE_UNIT_SUFFIX = '0000';
 
-const AUDITED_FIELDS = ['name', 'address', 'type', 'size', 'default_rent', 'note', 'equipment'] as const;
+const AUDITED_FIELDS = ['name', 'address', 'type', 'size', 'default_rent', 'note'] as const;
 
 /** 被改動的欄位名稱，不含值。 */
 function changedFields(before: Property, after: Property): string[] {
@@ -820,8 +823,8 @@ export async function createSubletUnit(tx: OrgTx, sourcePropertyId: string, inpu
   const id = newUlid();
   try {
     await tx.query(
-      `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, type, size, default_rent, note, equipment)
-       VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, NULL, NULL, '', '[]'::jsonb)`,
+      `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, type, size, default_rent, note)
+       VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, NULL, NULL, '')`,
       [id, unitId, input.name ?? `${source.name} ${input.label}`, source.address, input.type ?? '套房'],
     );
   } catch (error) {

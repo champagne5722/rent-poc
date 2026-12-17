@@ -5,7 +5,7 @@ import type { MandateRequestDraft } from '../types';
 // 這裡絕不查建號有沒有被別的組織登錄：業者代填的建號與別人已登錄的相同時，回應不得有任何差異（ADR-0028 決議 1）。
 // 存進資料庫的是業者送來的原始欄位（只留已知的欄位），不是驗證後的結果。屋主確認時再驗證一次，不信任存放的值。
 
-const DRAFT_FIELDS = ['name', 'address', 'type', 'size', 'default_rent', 'note', 'equipment', 'anchor'] as const;
+const DRAFT_FIELDS = ['name', 'address', 'type', 'size', 'default_rent', 'note', 'anchor'] as const;
 
 export type DraftParseResult = { ok: true; draft: MandateRequestDraft | null } | { ok: false; error: string };
 

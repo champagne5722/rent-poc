@@ -48,6 +48,8 @@ export function describeMovables(label: string, open: () => Promise<MovablesHarn
       );
     /** 直接下 SQL 改動產，驗證資料庫觸發器。 */
     const sql = (orgId: string, text: string, params: unknown[] = []) => run(orgId, (tx) => tx.query(text, params));
+    /** 標成已汰換。被取代的動產必須先是這個狀態，新的才能記下它取代了誰。 */
+    const markReplaced = (orgId: string, id: string) => sql(orgId, `UPDATE org.movables SET status = 'retired', retired_reason = 'replaced' WHERE id = $1`, [id]);
 
     describe('登記', () => {
       it('只填種類即可登記：數量預設 1、使用中、其餘為空，類別由種類決定', async () => {
@@ -146,10 +148,11 @@ export function describeMovables(label: string, open: () => Promise<MovablesHarn
         const foreign = await register(orgB, '冷氣');
         const kindId = await kindIdOf(orgA, '冷氣');
 
-        const replacement = await run(orgA, (tx) => createMovable(tx, { kindId }, { replacesId: old.id }));
-        expect(replacement.ok && replacement.movable).toMatchObject({ replaces_id: old.id, split_from_id: null });
         const split = await run(orgA, (tx) => createMovable(tx, { kindId, quantity: 1 }, { splitFromId: old.id }));
         expect(split.ok && split.movable).toMatchObject({ split_from_id: old.id, replaces_id: null });
+        await markReplaced(orgA, old.id);
+        const replacement = await run(orgA, (tx) => createMovable(tx, { kindId }, { replacesId: old.id }));
+        expect(replacement.ok && replacement.movable).toMatchObject({ replaces_id: old.id, split_from_id: null });
 
         for (const links of [{ replacesId: foreign.id }, { splitFromId: foreign.id }, { replacesId: newUlid() }]) {
           expect(await run(orgA, (tx) => createMovable(tx, { kindId }, links))).toEqual({ ok: false, reason: 'link_not_found' });
@@ -160,9 +163,10 @@ export function describeMovables(label: string, open: () => Promise<MovablesHarn
         ).rejects.toThrow();
       });
 
-      it('取代的動產與拆分來源建立後無法修改', async () => {
+      it('取代的動產記下之後、拆分來源建立之後，都無法修改', async () => {
         const [org] = await h.createOrgs();
         const old = await register(org, '冷氣');
+        await markReplaced(org, old.id);
         const kindId = await kindIdOf(org, '冷氣');
         const created = await run(org, (tx) => createMovable(tx, { kindId }, { replacesId: old.id }));
         if (!created.ok) throw new Error('建立失敗');
@@ -376,6 +380,7 @@ export function describeMovables(label: string, open: () => Promise<MovablesHarn
       it('帶取代的動產與拆分來源時，事件的 payload 放它們的編號', async () => {
         const [org] = await h.createOrgs();
         const old = await register(org, '冷氣', { quantity: 2 });
+        await markReplaced(org, old.id);
         const created = await run(org, (tx) => createMovable(tx, { kindId: old.kind_id }, { replacesId: old.id, splitFromId: old.id }));
         if (!created.ok) throw new Error('建立失敗');
         const events = await auditRows(org);

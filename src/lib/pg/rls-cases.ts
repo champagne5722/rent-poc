@@ -23,6 +23,7 @@ import { inspectionCertificateRls } from './rls-cases/inspection-certificate';
 import { inspectionExternalCompletionRls } from './rls-cases/inspection-external-completion';
 import { ledgerRls } from './rls-cases/ledger';
 import { mandateRequestsRls } from './rls-cases/mandate-requests';
+import { movablesRls } from './rls-cases/movables';
 import { notificationsRls } from './rls-cases/notifications';
 import { opsRbacRls } from './rls-cases/ops-rbac';
 import { outboxRls } from './rls-cases/outbox';
@@ -100,6 +101,7 @@ const RLS_MODULES: readonly RlsRegistration[] = [
   inspectionExternalCompletionRls,
   ledgerRls,
   mandateRequestsRls,
+  movablesRls,
   notificationsRls,
   opsRbacRls,
   outboxRls,

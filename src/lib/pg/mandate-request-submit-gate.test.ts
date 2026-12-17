@@ -79,7 +79,7 @@ const owner = <T extends Record<string, unknown>>(sql: string, params: unknown[]
 
 /** 登錄一份申請，回傳物件 ID 與租賃單位 ID。 */
 async function register(orgId: string, key = KEY): Promise<{ id: string; unitId: string }> {
-  const parsed = parsePropertyCreateInput({ name: '物件', address: '台北市大安區某路 1 號', equipment: [], anchor: { key } });
+  const parsed = parsePropertyCreateInput({ name: '物件', address: '台北市大安區某路 1 號', anchor: { key } });
   if (!parsed.ok) throw new Error(parsed.error);
   const registered = await inOrg(orgId, (tx) => registerProperty(tx, parsed.value));
   const { rows } = await inOrg(orgId, (tx) => tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [registered.id]));

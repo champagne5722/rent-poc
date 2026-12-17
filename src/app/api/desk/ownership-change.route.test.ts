@@ -66,7 +66,7 @@ async function createProperty(name: string): Promise<string> {
   const res = await postProperty(
     new NextRequest('http://localhost/api/properties', {
       method: 'POST',
-      body: JSON.stringify({ name, address: '台北市大安區和平東路二段 100 號 3 樓', equipment: [], anchor: { key: KEY } }),
+      body: JSON.stringify({ name, address: '台北市大安區和平東路二段 100 號 3 樓', anchor: { key: KEY } }),
     }),
   );
   expect(res.status).toBe(201);

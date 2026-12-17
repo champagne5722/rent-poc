@@ -46,7 +46,7 @@ function actAsPracticeOrg(orgId: string): void {
 
 /** 沒有建號的既有物件（ADR-0028 決議 9 之前登錄的資料）。 */
 async function legacyPropertyWithoutKey(orgId: string): Promise<string> {
-  const parsed = parsePropertyInput({ name: '舊物件', address: '台北市大安區某路 9 號', equipment: [] });
+  const parsed = parsePropertyInput({ name: '舊物件', address: '台北市大安區某路 9 號' });
   if (!parsed.ok) throw new Error(parsed.error);
   return withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, (tx) => createProperty(tx, parsed.value));
 }

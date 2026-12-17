@@ -1,8 +1,8 @@
 import type { CertificateLapseReason, CertificateState, InspectionCertificateView } from '../inspection-certificates/types';
 import type { InspectionKind } from '../labels/inspection-labels';
-import type { CertificateExternalCompletionSummary, InspectionDemandNotice, InspectionPhoto, InspectionRow, InspectionSupplement, InspectionView, MoveOutComparison } from '../inspection-records/types';
+import type { CertificateExternalCompletionSummary, InspectionDemandNotice, InspectionPhoto, InspectionDisplayRow, InspectionSupplement, InspectionView, MoveOutComparison } from '../inspection-records/types';
 import { withholdCostForLessee } from '../repairs/repository';
-import type { RepairPhoto, RepairView } from '../repairs/types';
+import type { RepairAnnexRow, RepairPhoto, RepairView } from '../repairs/types';
 
 // 承租人端的回應形狀（MIL-141，安全相關）。
 // 承租人端的 route 不直接回 repository 的 view，一律經這個檔的 mapper。mapper 用白名單：每個物件逐欄位複製，
@@ -16,6 +16,11 @@ import type { RepairPhoto, RepairView } from '../repairs/types';
 // 保留的名字：共同承租人的顯示名（確認進度與報修人要顯示）、處理人的顯示名、補充紀錄的作者名。這些是名字，不是識別碼。
 
 // --- 修繕 ----------------------------------------------------------------------------------------------------
+
+/** 設備附件的一列，不帶動產編號與提供者：承租人看合約上的內容，編號是主辦組織與屋主之間的連結。 */
+export type TenantAnnexRow = Omit<RepairAnnexRow, 'movableId' | 'provider'>;
+
+export const toTenantAnnexRow = (r: RepairAnnexRow): TenantAnnexRow => ({ rowNo: r.rowNo, name: r.name, quantity: r.quantity, repair: r.repair, note: r.note });
 
 export interface TenantRepairRecord {
   id: string;
@@ -31,7 +36,7 @@ export interface TenantRepairRecord {
   reportedOn: string;
   location: string;
   description: string;
-  annexRow: RepairView['record']['annexRow'];
+  annexRow: TenantAnnexRow | null;
   liabilityBasis: RepairView['record']['liabilityBasis'];
   lessorNotifiedOn: string | null;
   lessorNotifiedVia: RepairView['record']['lessorNotifiedVia'];
@@ -99,7 +104,7 @@ export function toTenantRepairView(view: RepairView, viewerPartyId: string): Ten
       reportedOn: r.reportedOn,
       location: r.location,
       description: r.description,
-      annexRow: r.annexRow,
+      annexRow: r.annexRow ? toTenantAnnexRow(r.annexRow) : null,
       liabilityBasis: r.liabilityBasis,
       lessorNotifiedOn: r.lessorNotifiedOn,
       lessorNotifiedVia: r.lessorNotifiedVia,
@@ -141,7 +146,7 @@ export interface TenantInspectionRecord {
   state: InspectionView['record']['state'];
   inspectedOn: string | null;
   meters: { electricity: number | null; gas: number | null; water: number | null };
-  rows: InspectionRow[];
+  rows: InspectionDisplayRow[];
   note: string;
   createdAt: string;
   submittedAt: string | null;
@@ -232,7 +237,10 @@ export function toTenantInspectionView(view: InspectionView, viewerPartyId: stri
       state: r.state,
       inspectedOn: r.inspectedOn,
       meters: { electricity: r.meters.electricity, gas: r.meters.gas, water: r.meters.water },
-      rows: r.rows.map((row) => ({ rowNo: row.rowNo, name: row.name, quantity: row.quantity, repair: row.repair, condition: row.condition, note: row.note })),
+      rows: r.rows.map((row) => ({ rowNo: row.rowNo, name: row.name, quantity: row.quantity, repair: row.repair, condition: row.condition, note: row.note,
+        // 退租清點時現在的那一件：承租人要看得到自己在確認什麼，不帶動產編號與提供者
+        ...(row.notInUnit === undefined ? {} : { notInUnit: row.notInUnit, current: row.current ? { name: row.current.name, model: row.current.model, quantity: row.current.quantity } : null }),
+      })),
       note: r.note,
       createdAt: r.createdAt,
       submittedAt: r.submittedAt,

@@ -40,7 +40,7 @@ function orgView(): InspectionView {
   const t = tenantView({ extra: { photos: [{ id: 'PH1', recordId: MOVE_IN_ID, supplementId: null, rowNo: null, caption: '', fileName: 'a.jpg', contentType: 'image/jpeg', byteSize: 3, createdAt: '2026-11-29T01:30:00.000Z' }] } });
   return {
     ...t,
-    record: { ...t.record, createdByPartyId: 'P-LESSOR' },
+    record: { ...t.record, rows: t.record.rows.map(({ current: _current, ...r }) => (void _current, { ...r, movableId: `MV${r.rowNo}`, provider: 'host' as const })), createdByPartyId: 'P-LESSOR' },
     confirmations: [{ partyId: 'P-LESSEE', partyName: '王承租', relation: 'lessee', confirmedAt: '2026-11-29T04:00:00.000Z' }],
     progress: { requiredCount: 2, confirmedCount: 1 },
     demand: { notices: [NOTICE], latestDeadlineOn: '2026-11-27', deadlinePassed: true, canDeemCompleted: false },

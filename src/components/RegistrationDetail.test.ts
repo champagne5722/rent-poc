@@ -70,10 +70,10 @@ describe('登錄申請詳情：下一步照子狀態', () => {
 });
 
 describe('登錄申請詳情：入口', () => {
-  it.each(STEPS)('%s：沒有新增分租單位、設備、照片、建立案件的入口，用說明代替', (step) => {
+  it.each(STEPS)('%s：沒有新增分租單位、照片、建立案件的入口，用說明代替', (step) => {
     const html = render(registrationDetail('R1', step));
     expect(html).toContain(REGISTRATION_LOCKED_NOTE.title);
-    expect(html).toContain('新增分租單位、設備、照片與建立案件，都必須等物件成立後才能使用');
+    expect(html).toContain('新增分租單位、照片與建立案件，以及把動產放進租賃單位，都必須等物件成立後才能使用');
     // 除了那一段說明，畫面沒有這些字：沒有按鈕、連結或欄位
     const rest = html.replace(REGISTRATION_LOCKED_NOTE.description, '');
     expect(rest).not.toContain('新增分租單位');
