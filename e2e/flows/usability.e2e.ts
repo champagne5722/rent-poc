@@ -2,10 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { seedPublishedListing, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
+import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 
 // 可用性基準的渲染檢查（usability-baseline skill，第 1 層，前台與後台共用）。
 // 每一頁量三件事：axe 的 WCAG 2.2 A 與 AA 違規（含 24px 的 target-size）、前台 44px 的觸控目標、Tab 走過時焦點看不到的次數。
+// 後台頁另外量外框的捲動結構（frame: 開頭，對齊 Linear，docs/ui/linear-parity.md），基準是 0。
 // 結果和 usability-baseline.json 比對：多於基準報錯（新增的違規），少於基準也報錯（改好了要把基準降下來）。
 // 更新基準：USABILITY_UPDATE_BASELINE=1 npm run e2e -- e2e/flows/usability.e2e.ts，並在 PR 寫明原因。
 // 新頁面加進下面的清單。
@@ -15,26 +17,48 @@ const BASELINE_FILE = path.join(__dirname, 'usability-baseline.json');
 interface Target {
   /** 基準檔裡的名稱 */
   name: string;
-  path: string | ((propertyId: string) => string);
+  path: string | ((seeded: Seeded) => string);
   /** 觸控為主的畫面（前台）：另外量 44px 的觸控目標（front-site-ui C3）。後台的 24px 由 axe 的 target-size 檢查 */
   touch?: boolean;
   viewport?: { width: number; height: number };
   /** 不帶登入狀態 */
   anonymous?: boolean;
+  /** 後台外框：量捲動結構 */
+  frame?: boolean;
   /** 等這個名稱的按鈕出現才量。給頁面載入後才出現的內容用，例如地圖的租金標籤 */
   waitForButton?: string;
 }
 
-const BACKOFFICE = {};
+/** 測試開頭建立的資料：一個通過核對的物件、一份草稿合約與它所屬的案件 */
+interface Seeded {
+  propertyId: string;
+  contractId: string;
+  caseId: string;
+}
+
+const BACKOFFICE = { frame: true };
+
+/** 建立一份草稿合約，回傳合約與它所屬的案件（建立合約的回應帶案件編號） */
+async function seedDraftWithCase(page: Page, propertyId: string): Promise<{ contractId: string; caseId: string }> {
+  const response = await page.request.post('/api/contracts', { data: { property_id: propertyId, case_kind: 'lease' } });
+  if (!response.ok()) throw new Error(`建立合約草稿失敗：${response.status()} ${await response.text()}`);
+  const { data } = (await response.json()) as { data: { id: string; case_id: string } };
+  return { contractId: data.id, caseId: data.case_id };
+}
 const FRONT = { touch: true, viewport: { width: 390, height: 844 }, anonymous: true };
 
 const TARGETS: Target[] = [
-  { name: '登入', path: '/login', ...BACKOFFICE, anonymous: true },
+  { name: '登入', path: '/login', anonymous: true },
   { name: '工作台', path: '/', ...BACKOFFICE },
   { name: '物件', path: '/properties', ...BACKOFFICE },
   { name: '物件（新版）', path: '/properties?ui=next', ...BACKOFFICE },
-  { name: '物件詳情', path: (id) => `/properties/${id}`, ...BACKOFFICE },
+  { name: '物件詳情', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
+  { name: '建立合約', path: (s) => `/contracts/new?property=${s.propertyId}&kind=lease`, ...BACKOFFICE },
+  { name: '編輯合約', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE },
+  { name: '編輯合約（新版）', path: (s) => `/contracts/${s.contractId}/edit?ui=next`, ...BACKOFFICE },
+  { name: '合約詳情（新版）', path: (s) => `/contracts/${s.contractId}?ui=next`, ...BACKOFFICE },
+  { name: '案件詳情（新版）', path: (s) => `/cases/${s.caseId}?ui=next`, ...BACKOFFICE },
   { name: '合約', path: '/contracts', ...BACKOFFICE },
   { name: '案件', path: '/cases', ...BACKOFFICE },
   { name: '通知', path: '/notifications', ...BACKOFFICE },
@@ -55,9 +79,21 @@ async function stubMapTiles(page: Page): Promise<void> {
 
 type Counts = Record<string, Record<string, number>>;
 
-async function measure(page: Page, target: Target, propertyId: string): Promise<Record<string, number>> {
+// next dev 的已用堆積超過上限的 80% 時會自行重啟（next/dist/server/lib/start-server.js），
+// 重啟當下的請求收到空回應或連線重設。這是開發伺服器的行為，不是頁面的錯，所以只對這兩種錯誤重試一次。
+async function gotoSurvivingDevRestart(page: Page, url: string): Promise<void> {
+  try {
+    await page.goto(url);
+  } catch (e) {
+    if (!/ERR_EMPTY_RESPONSE|ERR_CONNECTION_RESET|ERR_CONNECTION_REFUSED/.test(String(e))) throw e;
+    await page.waitForTimeout(3000);
+    await page.goto(url);
+  }
+}
+
+async function measure(page: Page, target: Target, seeded: Seeded): Promise<Record<string, number>> {
   if (target.viewport) await page.setViewportSize(target.viewport);
-  await page.goto(typeof target.path === 'string' ? target.path : target.path(propertyId));
+  await gotoSurvivingDevRestart(page, typeof target.path === 'string' ? target.path : target.path(seeded));
   await page.waitForLoadState('networkidle');
   if (target.waitForButton) await page.getByRole('button', { name: target.waitForButton }).waitFor();
   const counts: Record<string, number> = await axeCounts(page);
@@ -65,6 +101,7 @@ async function measure(page: Page, target: Target, propertyId: string): Promise<
     const small = await smallTouchTargetCount(page);
     if (small > 0) counts['touch-target-under-44px'] = small;
   }
+  if (target.frame) Object.assign(counts, await frameViolations(page));
   const focus = await invisibleFocusCount(page);
   if (focus > 0) counts['focus-not-visible'] = focus;
   return counts;
@@ -73,6 +110,7 @@ async function measure(page: Page, target: Target, propertyId: string): Promise<
 test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ page, browser }) => {
   test.setTimeout(600_000);
   const property = await seedVerifiedProperty(page, browser, `E2E 可用性 ${uniqueSuffix()}`);
+  const seeded: Seeded = { propertyId: property.id, ...(await seedDraftWithCase(page, property.id)) };
 
   // 刊登掛在另一個物件，物件詳情量的仍然是沒有刊登的樣子
   const listed = await seedVerifiedProperty(page, browser, `E2E 找租屋 ${uniqueSuffix()}`);
@@ -84,11 +122,11 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
       const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
       const anon = await context.newPage();
       await stubMapTiles(anon);
-      actual[target.name] = await measure(anon, target, property.id);
+      actual[target.name] = await measure(anon, target, seeded);
       await context.close();
     } else {
       await page.setViewportSize({ width: 1440, height: 900 });
-      actual[target.name] = await measure(page, target, property.id);
+      actual[target.name] = await measure(page, target, seeded);
     }
   }
 
