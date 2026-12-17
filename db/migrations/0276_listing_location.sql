@@ -60,7 +60,8 @@ END
 $$;
 REVOKE ALL ON FUNCTION control.approx_listing_location(text, double precision, double precision) FROM PUBLIC, app_rw;
 
--- 4. 同步公開刊登時帶出大概位置。其餘與 0270 相同 ------------------------------------------
+-- 4. 同步公開刊登時帶出大概位置 -----------------------------------------------------------
+-- 整個函式重寫是因為 PostgreSQL 不能只改一部分。和 0270 的差別只有 v_lat、v_lng 與 approx_lat、approx_lng。
 CREATE OR REPLACE FUNCTION org.listings_sync_published() RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER

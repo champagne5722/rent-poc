@@ -223,14 +223,18 @@ describe('物件修改後，刊登跟著物件更新（條例第 13 條第 1 項
     expect(JSON.stringify(front)).not.toContain('10 號');
   });
 
-  it('路段改變時刊登的位置清空，刊登維持刊登中；只改門牌時位置不變', async () => {
+  it.each([
+    ['縣市', '新北市大安區某路 1 號'],
+    ['行政區', '台北市信義區某路 1 號'],
+    ['路段', '台北市大安區和平東路二段 1 號'],
+  ])('%s改變時刊登的位置清空，刊登維持刊登中；只改門牌時位置不變', async (_name, address) => {
     const at = { marked_lat: 25.0337, marked_lng: 121.5434 };
     const { propertyId, listingId } = await newDraft(at);
     await publish(empty(), ctx(listingId));
     const listing = async () => (await json(await getOne(get(), ctx(listingId)))).data;
     await editProperty(propertyId, { address: '台北市大安區某路 99 號 9 樓', size: 31 });
     expect(await listing()).toMatchObject({ status: 'published', size: 31, ...at });
-    await editProperty(propertyId, { address: '台北市大安區和平東路二段 1 號' });
+    await editProperty(propertyId, { address });
     expect(await listing()).toMatchObject({ status: 'published', marked_lat: null, marked_lng: null });
     expect((await json(await getFront(get(), ctx(listingId)))).data).toMatchObject({ approx_lat: null, approx_lng: null });
   });
