@@ -8,12 +8,12 @@
 | -- | -- | -- |
 | 1 | UI/UX 的主模型 | Linear。外框、導覽、列表、詳情、操作手感都以 Linear 為準 |
 | 2 | 實作框架 | ReUI（建在 shadcn/ui 上的元件庫，`src/components/reui/`）加 shadcn/ui 官方元件（`src/components/reui/ui/`，preset b2fA） |
-| 3 | 舊版頁面 | 仍是 antd 的頁面逐頁移到新版（目前以 `?ui=next` 試用），移轉前照舊維護（`AGENTS.md` 接點表的「後台舊版」）。新頁面不得再用 antd 寫 |
+| 3 | 舊版頁面 | 仍是 antd 的頁面逐頁移到新版；物件列表、案件詳情、合約詳情、建立合約的草稿續編已經只有新版（#832，使用者 2026-12-17 決定），其他頁面移轉前照舊維護（`AGENTS.md` 接點表的「後台舊版」）。新頁面不得再用 antd 寫 |
 | 4 | 引導式建立 | Linear 沒有分步引導（建立議題是單一撰寫視窗，靠範本與草稿）。建約這類分步工作，做法以引導式建立的調研為準，外觀與手感仍照 Linear |
 | 5 | 鍵盤操作 | 先不做（使用者 2026-12-17） |
 | 6 | 一套語言 | 做法可以來自不同產品，畫面只能有一套外框、元件與數值；每條規則都要有自動檢查 |
 
-取代：ADR-0107 第 32、60 行「後台維持 antd，ReUI 之後評估」的部分。取代它的 ADR 補上之前，後台框架以本檔為準。`backoffice-ui` skill 的「佈局邏輯以 Ant Design 設計準則為準」改以本檔為準。
+決策紀錄是 [ADR-0110](../adr/0110-backoffice-is-rewritten-on-reui-for-the-new-data-model-antd-pages-are-not-carried-over.md)，它取代 ADR-0107「後台維持 antd，ReUI 之後評估」的部分，以及 ADR-0001、ADR-0009、ADR-0090 的相關決議。`backoffice-ui` skill 的「佈局邏輯以 Ant Design 設計準則為準」改以本檔為準。
 
 ## 資料來源的限制
 
