@@ -80,6 +80,33 @@ describe('系統目錄快照', () => {
   });
 });
 
+describe('建庫時隨機產生的密值', () => {
+  const SECRET = 'a1b2c3d4'.repeat(9);
+  const withSecret = async (secret: string) => {
+    const copy = await base.clone();
+    try {
+      await copy.exec(`CREATE SCHEMA control; CREATE TABLE control.listing_location_secret (id boolean PRIMARY KEY DEFAULT true, secret text NOT NULL)`);
+      await copy.query('INSERT INTO control.listing_location_secret (secret) VALUES ($1)', [secret]);
+      return await takeCatalogSnapshot(copy);
+    } finally {
+      await copy.close();
+    }
+  };
+
+  it('快照不含密值，只記有一列與長度，所以兩次建庫相同', async () => {
+    const first = await withSecret(SECRET);
+    expect(JSON.stringify(first)).not.toContain(SECRET);
+    expect(first['data control.listing_location_secret']).toBe('{"id":true,"secret":"<隨機 72 字元>"}');
+    expect(first['column control.listing_location_secret.secret']).toContain('text');
+    expect(diffSnapshots(first, await withSecret('9'.repeat(72)))).toEqual([]);
+  });
+
+  it('長度不同時比對得到', async () => {
+    const diffs = diffSnapshots(await withSecret(SECRET), await withSecret('9'.repeat(64)));
+    expect(diffs.map((d) => d.key)).toEqual(['data control.listing_location_secret']);
+  });
+});
+
 describe('移除 SQL 註解', () => {
   it('保留字串、識別字與巢狀字串裡的連字號', () => {
     expect(stripSqlComments(`a -- 甲\n  -- 整行\nb '--x''  --' "--y" $q$ --z $q$ /* 乙 /* 丙 */ */c`)).toBe(`a\nb '--x''  --' "--y" $q$ --z $q$ c`);
