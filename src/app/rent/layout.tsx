@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 // 免登入的規則在 src/lib/auth/session-gate.ts。Tailwind 的樣式只在這個 layout 之下載入。
 export default function RentLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div className={`front-site ${huninn.variable} flex min-h-dvh flex-col`}>
+    <div className={`front-site group/site ${huninn.variable} flex min-h-dvh flex-col`}>
       <FrontHeader />
       <main className="flex-1">{children}</main>
       <FrontFooter />
