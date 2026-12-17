@@ -7,14 +7,16 @@ import styles from './WizardFrame.module.css';
 // 放進 loading.tsx，取代整頁轉圈。標記為 client component：Skeleton.Input 在 server component 取不到。
 export default function WizardSkeleton() {
   return (
-    <div className={styles.root} aria-busy="true" aria-label="載入中">
+    <div className={`frame-fill ${styles.root}`} aria-busy="true" aria-label="載入中">
       <div className={styles.top}>
         <Skeleton.Input active />
         <Skeleton.Input active block />
       </div>
-      <div className={styles.body}>
-        <Skeleton active paragraph={{ rows: 4 }} />
-        <Skeleton active paragraph={{ rows: 4 }} />
+      <div className={styles.scroll}>
+        <div className={styles.body}>
+          <Skeleton active paragraph={{ rows: 4 }} />
+          <Skeleton active paragraph={{ rows: 4 }} />
+        </div>
       </div>
       <Flex justify="space-between" className={styles.footer}>
         <Skeleton.Button active />
