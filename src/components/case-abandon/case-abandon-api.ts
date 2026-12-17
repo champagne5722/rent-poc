@@ -7,11 +7,22 @@ export type AbandonApiResult = { ok: true } | { ok: false; status: number; code:
 
 export const abandonUrl = (caseId: string) => `/api/cases/${caseId}/abandon`;
 
-/** 放棄案件。不需要本文。 */
-export async function postAbandon(caseId: string): Promise<AbandonApiResult> {
+/** 契約已簽完時要附的確認（#855）。其他情況不需要本文。 */
+export interface AbandonAgreement {
+  reason: string;
+  contractEndedByAgreement: boolean;
+}
+
+/** 放棄案件。 */
+export async function postAbandon(caseId: string, agreement?: AbandonAgreement): Promise<AbandonApiResult> {
   let res: Response;
   try {
-    res = await fetch(abandonUrl(caseId), { method: 'POST' });
+    res = await fetch(abandonUrl(caseId), {
+      method: 'POST',
+      ...(agreement
+        ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: agreement.reason, contract_ended_by_agreement: agreement.contractEndedByAgreement }) }
+        : {}),
+    });
   } catch {
     return { ok: false, status: 0, code: null, message: abandonErrorText(0, null) };
   }

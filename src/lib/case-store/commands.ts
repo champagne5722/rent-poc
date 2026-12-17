@@ -6,10 +6,12 @@ import {
   type BusinessType,
   type CaseMemberRelation,
   type CreationBlockReason,
+  type EntrustmentCaseKind,
   type MandateCaseFacts,
   type NewLeaseCaseKind,
   type OrgKind,
   type PracticeFacts,
+  type StatutoryCaseKind,
 } from '../cases';
 import { resolveSocialHousingDefault } from '../case-ledger/social-housing-default';
 import {
@@ -103,6 +105,8 @@ export interface NewLeaseCaseInput {
    * 包租案件必須有來源申請（MIL-211）。
    */
   sourceRequestId?: string | null;
+  /** 從哪一筆刊登的詢問擬約（ADR-0108 決議 3）。 */
+  sourceInquiryId?: string | null;
   brokerPartyId?: string | null;
   /** 主辦組織是執業主體組織時必須傳，由呼叫端查好業別與專任管理人員的事實。 */
   practice?: PracticeFacts | null;
@@ -200,6 +204,8 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
       rentalUnitId: input.property.rental_unit_id,
       socialHousing,
       sourceRequestId,
+      sourceInquiryId: input.sourceInquiryId ?? null,
+      assigneePartyId: input.lessorPartyId,
     },
     now,
   );
@@ -256,7 +262,7 @@ export async function findSourceRequest(
   tx: OrgTx,
   candidateRequestIds: readonly string[],
   rentalUnitId: string,
-  caseKind: NewLeaseCaseKind | 'management',
+  caseKind: StatutoryCaseKind,
   businessType: BusinessType | null,
 ): Promise<string | null> {
   for (const requestId of candidateRequestIds) {
@@ -300,7 +306,7 @@ export async function attachContract(
   options: { now?: Date; actor?: CaseActor; derivedFrom?: string | null } = {},
 ): Promise<void> {
   const now = options.now ?? new Date();
-  await setCurrentContract(tx, caseId, contractId, now);
+  await setCurrentContract(tx, caseId, contractId);
   await insertCaseEvent(tx, caseId, {
     event: buildCaseEvent('contract_attached', now, { contractId, derivedFrom: options.derivedFrom ?? null }),
     actorPartyId: options.actor?.partyId ?? null,
@@ -393,18 +399,22 @@ export interface ManagementCaseUnit {
   address: string;
 }
 
-export interface NewManagementCaseFromRequestInput {
+export interface NewEntrustmentCaseInput {
   orgId: string;
   orgKind: OrgKind;
-  /** 來源申請。必須是這個組織的、現在有效的委託管理申請。 */
+  /** 委託管理或委託租賃。 */
+  caseKind: EntrustmentCaseKind;
+  /** 來源申請。必須是這個組織的、現在有效的，而且種類和案件種類相同。 */
   requestId: string;
+  /** 委託租賃案件只有一個標的。申請含多個租賃單位時必須指定是哪一個。委託管理案件涵蓋全部單位，不看這個欄位。 */
+  rentalUnitId?: string | null;
   /** 建約的使用者，記成案件的 `mandatary` 成員。委託人由申請帶入，呼叫端不能指定。 */
   mandataryPartyId: string;
-  /** 業者的資格事實，由呼叫端查好（業別是委託管理，專任管理人員）。 */
+  /** 業者的資格事實，由呼叫端查好（對應的業別與簽章人員，practiceFactsFor）。 */
   practice: PracticeFacts | null;
 }
 
-export interface CreatedManagementCase {
+export interface CreatedEntrustmentCase {
   caseId: string;
   /** 委託人：屋主送出申請的那一位。姓名與 email 給合約的甲方欄位。 */
   principal: RequestPrincipal;
@@ -413,8 +423,9 @@ export interface CreatedManagementCase {
 }
 
 /**
- * 業者從已接受的申請建立委託管理案件（MIL-212 資料段一，ADR-0030 決議 1、ADR-0029）。
- * 一份申請可以含多個租賃單位，一個案件涵蓋全部：案件的 `rental_unit_id` 記第一個，清單由合約的委託標的清單決定。
+ * 業者從已接受的申請建立委託管理案件或委託租賃案件（MIL-212 資料段一，ADR-0030 決議 1、ADR-0029、ADR-0112 決議 10）。
+ * 委託管理：一件案件涵蓋申請的全部租賃單位，標的由合約的委託標的清單決定。
+ * 委託租賃：一件案件一個租賃單位（ADR-0106 決議 4），申請含多個單位時每個單位各建一件。
  *
  * 誰能呼叫：已在 `inOrgTx` 內、並已 authorize() 的 route。這個函式不做權限判斷。
  * 申請、委託人、單位全部由資料庫讀，呼叫端不能傳入：
@@ -424,16 +435,17 @@ export interface CreatedManagementCase {
  * 組織不是執業主體、業別未驗證、沒有專任管理人員，由 `decideCaseCreation` 擋下。
  * 被擋下時什麼都還沒寫。案件、成員、`created` 事件與稽核事件在同一個交易。
  */
-export async function createManagementCase(tx: OrgTx, input: NewManagementCaseFromRequestInput, now: Date = new Date()): Promise<CreatedManagementCase> {
+export async function createEntrustmentCase(tx: OrgTx, input: NewEntrustmentCaseInput, now: Date = new Date()): Promise<CreatedEntrustmentCase> {
   // 組織種類與資格先檢查，再讀申請：不符的組織不讀委託人，也不寫讀取的稽核事件。委託人的 ID 之後才有，先用占位值
   const eligibility = decideCaseCreation(
-    { type: 'new_management', caseId: 'probe', hostOrg: { orgId: input.orgId, kind: input.orgKind }, mandatorPartyId: 'probe', mandataryPartyId: input.mandataryPartyId, validUntil: null, practice: input.practice },
+    { type: 'new_management', caseKind: input.caseKind, caseId: 'probe', hostOrg: { orgId: input.orgId, kind: input.orgKind }, mandatorPartyId: 'probe', mandataryPartyId: input.mandataryPartyId, validUntil: null, practice: input.practice },
     now,
   );
   if (!eligibility.ok) throw new CaseCreationBlocked(eligibility.reasons);
   // 先讀單位（讀取政策跟著申請的有效性），再問預檢：種類不對應（住宅包租申請）與別人的申請都在這裡擋下，才讀委託人
-  const units = await listRequestUnits(tx, input.requestId);
-  const preflight = units.length > 0 ? await findSourceRequest(tx, [input.requestId], units[0].rentalUnitId, 'management', null) : null;
+  const covered = await listRequestUnits(tx, input.requestId);
+  const units = input.caseKind === 'management' ? covered : selectOneUnit(covered, input.rentalUnitId ?? null);
+  const preflight = units.length > 0 ? await findSourceRequest(tx, [input.requestId], units[0].rentalUnitId, input.caseKind, null) : null;
   const principal = preflight === null ? null : await readRequestPrincipal(tx, input.requestId);
   if (units.length === 0 || preflight === null) throw new CaseCreationBlocked([{ code: SOURCE_REQUEST_INVALID_CODE, message: SOURCE_REQUEST_INVALID_MESSAGE }]);
   // 預檢通過代表申請是呼叫者自己的、種類對、現在有效。這時讀不到委託人，原因只有委託人已不可用（MIL-212 補丁一），這個區分只對該業者可見
@@ -448,6 +460,7 @@ export async function createManagementCase(tx: OrgTx, input: NewManagementCaseFr
   const result = decideCaseCreation(
     {
       type: 'new_management',
+      caseKind: input.caseKind,
       caseId,
       hostOrg: { orgId: input.orgId, kind: input.orgKind },
       mandatorPartyId: principal.partyId,
@@ -464,11 +477,12 @@ export async function createManagementCase(tx: OrgTx, input: NewManagementCaseFr
     result.case,
     {
       title: units.length === 1 ? caseTitleOf(first) : `${caseTitleOf(first)}等 ${units.length} 個租賃單位`,
-      // 案件涵蓋多個單位，不綁單一物件列。清單與鏡像認租賃單位
-      propertyId: null,
+      // 委託管理案件涵蓋多個單位，不綁單一物件列
+      propertyId: input.caseKind === 'management' ? null : first.propertyId,
       rentalUnitId: first.rentalUnitId,
       socialHousing: false,
       sourceRequestId: input.requestId,
+      assigneePartyId: input.mandataryPartyId,
     },
     now,
   );
@@ -478,9 +492,15 @@ export async function createManagementCase(tx: OrgTx, input: NewManagementCaseFr
   await appendAudit(tx, {
     action: 'case.create',
     object: { type: 'case', id: caseId },
-    payload: { kind: 'management', case_kind: 'management', business_type: null, unit_count: units.length },
+    payload: { kind: 'management', case_kind: input.caseKind, business_type: null, unit_count: units.length },
   });
   return { caseId, principal, units };
+}
+
+/** 指定的單位，或申請唯一的單位。申請含多個單位而沒有指定，或指定的單位不在申請裡，回空陣列。 */
+function selectOneUnit(covered: ManagementCaseUnit[], rentalUnitId: string | null): ManagementCaseUnit[] {
+  if (rentalUnitId !== null) return covered.filter((unit) => unit.rentalUnitId === rentalUnitId);
+  return covered.length === 1 ? covered : [];
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   decisionErrorReloads,
   decisionErrorText,
   draftBuildingNo,
+  NO_BROKER_HINT,
   NO_MANAGER_HINT,
   ONLY_ADMIN_END_TEXT,
   ONLY_ADMIN_RESPOND_TEXT,
@@ -146,6 +147,8 @@ function PracticeRequestDetailBody({
   const canRespond = practiceCanRespond(request);
   const canEnd = canEndRequest(request);
   const noManager = candidates.length === 0;
+  // 委託租賃申請指派的是經紀人（經紀業管理條例第 22 條）
+  const managerTerm = request.kind === 'letting_mandate' ? '經紀人' : '管理人員';
   // 擬約：狀態對所有種類都一樣（已接受才有）。委託管理申請另有一顆按鈕或已有案件的連結，住宅包租申請的入口在租賃單位列
   const draftInput = { request, canDraft, principal };
   const draftStatus = draftState(draftInput);
@@ -297,7 +300,7 @@ function PracticeRequestDetailBody({
             {
               key: 'no-manager',
               type: 'warning',
-              title: NO_MANAGER_HINT,
+              title: request.kind === 'letting_mandate' ? NO_BROKER_HINT : NO_MANAGER_HINT,
               body: null,
               action: (
                 <Button size="small" href="/practice">
@@ -345,7 +348,7 @@ function PracticeRequestDetailBody({
           ...(request.submitted_at ? [{ key: 'submitted', label: '屋主送出時間', children: formatTaipeiDateTime(request.submitted_at) }] : []),
           ...(request.withdrawn_at ? [{ key: 'withdrawn', label: '屋主收回時間', children: formatTaipeiDateTime(request.withdrawn_at) }] : []),
           ...(request.accepted_at ? [{ key: 'accepted', label: '接受時間', children: formatTaipeiDateTime(request.accepted_at) }] : []),
-          ...(request.accepted_at && !showParties ? [{ key: 'manager', label: '指派的管理人員', children: managerName ?? '—' }] : []),
+          ...(request.accepted_at && !showParties ? [{ key: 'manager', label: `指派的${managerTerm}`, children: managerName ?? '—' }] : []),
           ...(request.status === 'declined' && request.closed_at ? [{ key: 'declined', label: '未接受時間', children: formatTaipeiDateTime(request.closed_at) }] : []),
           ...(request.status === 'ended' && request.closed_at
             ? [{ key: 'ended', label: '結束時間', children: closedByText ? `${formatTaipeiDateTime(request.closed_at)}，${closedByText}` : formatTaipeiDateTime(request.closed_at) }]
@@ -382,8 +385,8 @@ function PracticeRequestDetailBody({
   // 主要內容：接受之前是代填資料。接受之後是受託的租賃單位與委託人。接受後沒有任何區塊可放時（已結束、已失效），申請資訊占滿寬度
   const mainSections = afterAccept ? (
     <>
-      {showUnits && <RequestUnitsSection request={request} marks={unitMarks} cases={cases} canDraft={canDraft} principal={principal} />}
-      {showParties && <RequestPartiesSection principal={principal} managerName={managerName} managerCertificateNo={managerCertificateNo} />}
+      {showUnits && <RequestUnitsSection request={request} marks={unitMarks} cases={cases} canDraft={canDraft} principal={principal} draft={draft} />}
+      {showParties && <RequestPartiesSection principal={principal} managerTerm={managerTerm} managerName={managerName} managerCertificateNo={managerCertificateNo} />}
     </>
   ) : (
     draftSection
@@ -423,7 +426,7 @@ function PracticeRequestDetailBody({
         {hasMain ? mainSections : info}
       </DetailPage>
       <Modal
-        title="接受申請並指派管理人員"
+        title={`接受申請並指派${managerTerm}`}
         open={acceptOpen}
         onCancel={() => busy === null && setAcceptOpen(false)}
         okText="接受申請"
@@ -434,11 +437,11 @@ function PracticeRequestDetailBody({
         destroyOnHidden
       >
         <Flex vertical gap="middle">
-          <Typography.Text type="secondary">接受時必須指派一位租賃住宅管理人員。這個人由你的組織負責這份申請。</Typography.Text>
+          <Typography.Text type="secondary">{`接受時必須指派一位${request.kind === 'letting_mandate' ? managerTerm : '租賃住宅管理人員'}。這個人由你的組織負責這份申請。`}</Typography.Text>
           <Radio.Group
             value={picked}
             onChange={(e) => setPicked(e.target.value as string)}
-            aria-label="管理人員"
+            aria-label={managerTerm}
             disabled={busy === 'accept'}
             className={styles.managerGroup}
           >

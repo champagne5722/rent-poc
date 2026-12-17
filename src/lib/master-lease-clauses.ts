@@ -11,6 +11,7 @@
 // 當事人稱謂照公告原文：出租人與包租業，轉租的對象稱次承租人。文件上不印「甲方」「乙方」（ADR-0030 決議 7）。
 // 只有純函式與字串（不碰 fs / pdf-lib），所以 client 端的 wizard 也能引用，PDF 與確認頁吃同一份。
 
+import type { SigningMethod } from './signing-module/provider';
 import { blank, boundTemplateVersion, fmtDate, fmtMoney } from './contract-clauses';
 import {
   depositMonthsText,
@@ -34,7 +35,7 @@ import {
 import { SUBLEASE_CONSENT_TEMPLATE } from './clause-library';
 import { partyLabels } from './labels';
 import { REPAIR_ANNEX_TITLE } from './master-lease-annex/repair';
-import type { OfficialDeviation } from './official-forms';
+import { rocDate, type OfficialDeviation } from './official-forms';
 import type { MasterLeaseContractFields, TemplateBinding } from './types';
 
 const LABELS = partyLabels('master_lease');
@@ -137,7 +138,7 @@ function choice(allowed: boolean, yes: string, no: string): string {
   return allowed ? yes : no;
 }
 
-function specs(f: MasterLeaseContractFields): ClauseSpec[] {
+function specs(f: MasterLeaseContractFields, signingMethod: SigningMethod): ClauseSpec[] {
   const t: ResolvedLeaseFamilyTerms = resolveLeaseFamilyTerms(f.terms);
   const payer = (p: 'party_a' | 'party_b') => (p === 'party_a' ? LESSOR : OPERATOR);
   const scopeText = t.scope === 'whole' ? '全部' : `一部：${blank(t.scopeNote)}`;
@@ -367,7 +368,7 @@ function specs(f: MasterLeaseContractFields): ClauseSpec[] {
     {
       title: '契約及其相關附件效力',
       body: paragraphs(
-        '本契約以電子文件方式作成，自租賃雙方完成電子簽署之日（簽約日）起生效，租賃雙方各自留存一份電子檔，效力與契約正本相同。',
+        effectParagraph(f, signingMethod),
         '本契約廣告及相關附件視為本契約之一部分。',
       ),
     },
@@ -386,15 +387,26 @@ function specs(f: MasterLeaseContractFields): ClauseSpec[] {
   ];
 }
 
+/** 第二十二條第一項。範本 v4 起印立約日，並分線上與紙本（#855）。v3 以下維持原文。 */
+function effectParagraph(f: MasterLeaseContractFields, signingMethod: SigningMethod): string {
+  if (!usesConditionAnnex(f)) {
+    return '本契約以電子文件方式作成，自租賃雙方完成電子簽署之日（簽約日）起生效，租賃雙方各自留存一份電子檔，效力與契約正本相同。';
+  }
+  const contractDate = `民國${rocDate(f.contractDate)}（簽約日）`;
+  return signingMethod === 'paper'
+    ? `本契約自${contractDate}起生效，租賃雙方各執一份契約正本。`
+    : `本契約以電子文件方式作成，自${contractDate}起生效，租賃雙方各自留存一份電子檔，效力與契約正本相同。`;
+}
+
 /**
  * 條文：標題已含條號，並帶公告的點次。欄位進、條文出。
  * 沒有選用條款，也沒有範本以外的結尾條款：其他約定事項收在第二十一條，所以條號永遠與公告的點次相同。
  */
-export function buildMasterLeaseNoticeClauses(fields: MasterLeaseContractFields): NoticeClause[] {
-  return numberClauses(specs(fields), '應約定事項');
+export function buildMasterLeaseNoticeClauses(fields: MasterLeaseContractFields, signingMethod: SigningMethod = 'online'): NoticeClause[] {
+  return numberClauses(specs(fields, signingMethod), '應約定事項');
 }
 
 /** 與其他合約類型一致的入口，PDF 與確認頁用。 */
-export function buildMasterLeaseClauses(fields: MasterLeaseContractFields): { title: string; body: string }[] {
-  return buildMasterLeaseNoticeClauses(fields).map(({ title, body }) => ({ title, body }));
+export function buildMasterLeaseClauses(fields: MasterLeaseContractFields, signingMethod: SigningMethod = 'online'): { title: string; body: string }[] {
+  return buildMasterLeaseNoticeClauses(fields, signingMethod).map(({ title, body }) => ({ title, body }));
 }

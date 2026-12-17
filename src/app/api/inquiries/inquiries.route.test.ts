@@ -198,13 +198,17 @@ describe('從詢問擬約（#762）', () => {
     const contract = (await json(await getContractOne(get(), ctx(contractId)))).data;
     expect(contract.fields).toMatchObject({ tenantName: '小林', tenantEmail: 'lin@example.com', partyB: { phone: '0912-345-678' } });
     expect((await json(await getOne(get(), ctx(inquiryId)))).data).toMatchObject({ status: 'drafted', contract_id: contractId });
+    const source = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) =>
+      (await tx.query<{ source_inquiry_id: string | null }>('SELECT k.source_inquiry_id FROM org.cases k JOIN org.contracts c ON c.case_id = k.id WHERE c.id = $1', [contractId])).rows[0],
+    );
+    expect(source.source_inquiry_id).toBe(inquiryId);
 
     // 同一筆詢問不能再擬約一次
     expect((await draft({ property_id: lastPropertyId, case_kind: 'lease', inquiry_id: inquiryId })).status).toBe(409);
 
     // 送簽：草稿進到簽署中，刊登自動下架，前台讀不到
     expect((await frontGet(get(), ctx(listingId))).status).toBe(200);
-    await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query(`UPDATE org.contracts SET status = 'awaiting_tenant' WHERE id = $1`, [contractId]));
+    await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query(`UPDATE org.cases SET state = 'signing' WHERE id = (SELECT case_id FROM org.contracts WHERE id = $1)`, [contractId]));
     expect((await frontGet(get(), ctx(listingId))).status).toBe(404);
     const listing = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) =>
       (await tx.query<{ status: string; unlisted_reason: string }>('SELECT status, unlisted_reason FROM org.listings WHERE id = $1', [listingId])).rows[0],

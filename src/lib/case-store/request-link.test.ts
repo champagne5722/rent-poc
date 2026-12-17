@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from './link-sql';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { completeRequestForCase, markRequestContractSent, readRequestPrincipal } from '../mandate-requests/link-repository';
 import { withTx } from '../pg/database';
@@ -73,7 +74,7 @@ async function setCase(caseId: string, state: string, contractStatus?: string): 
       if (contractStatus) {
         const contractId = newUlid();
         await db.query(`INSERT INTO org.contracts (id, org_id, property_id, contract_type, status, fields, signature_fields) VALUES ($1, $2, NULL, 'management', $3, '{}'::jsonb, '[]'::jsonb)`, [contractId, kit.orgA, contractStatus]);
-        await db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
+        await db.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
       }
       await db.query('UPDATE org.cases SET state = $2 WHERE id = $1', [caseId, state]);
     } finally {

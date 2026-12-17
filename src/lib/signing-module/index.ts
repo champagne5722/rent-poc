@@ -1,4 +1,6 @@
 import path from 'path';
+import type { CaseDocumentType } from '../case-documents/repository';
+import { createCaseDocumentSubscriber } from '../case-documents/subscriber';
 import { createCoOwnerConsentSubscriber } from '../co-owner-consent/signing-subscriber';
 import { createContractSubscriber } from '../contract-signing';
 import { createCertificateSubscriber } from '../inspection-certificates/subscriber';
@@ -52,6 +54,8 @@ export const signing = createSigningModule({
     contract: createContractSubscriber(),
     handover_certificate: createCertificateSubscriber(),
     co_owner_consent: createCoOwnerConsentSubscriber(),
+    sublease_consent: createCaseDocumentSubscriber('sublease_consent'),
+    property_disclosure: createCaseDocumentSubscriber('property_disclosure'),
   },
   files: signedDocuments,
   // 簽署人驗證設定（ADR-0098）：環境變數 SIGNER_VERIFICATION，預設空清單。寫錯時啟動失敗，不退回不驗證。
@@ -60,6 +64,10 @@ export const signing = createSigningModule({
 
 export function contractSubject(id: string): SigningSubject {
   return { type: 'contract', id };
+}
+
+export function documentSubject(type: CaseDocumentType, id: string): SigningSubject {
+  return { type, id };
 }
 
 export function certificateSubject(id: string): SigningSubject {

@@ -16,6 +16,7 @@ export const DRAFT_INVALID_TEXT = '這份申請已失效，不能擬約。';
 export const DRAFT_NO_PERMISSION_TEXT = '只有組織的管理員與一般成員能擬約。';
 export const MANAGEMENT_DRAFT_LABEL = '擬定委託管理合約';
 export const MASTER_LEASE_DRAFT_LABEL = '擬定包租合約';
+export const LETTING_DRAFT_LABEL = '擬定委託租賃合約';
 export const OPEN_CASE_LABEL = '前往案件';
 export const BACK_TO_REQUEST_LABEL = '回到申請';
 export const DRAFT_FAILED_TEXT = '擬約失敗。請稍後再試。';
@@ -24,7 +25,7 @@ export const SOURCE_REQUEST_INVALID_CODE = 'source_request_invalid';
 export const PRINCIPAL_UNAVAILABLE_CODE = 'request_principal_unavailable';
 
 /** 申請的種類在擬約時對應的案件種類。 */
-const CASE_KIND_OF = { management: 'management', master_lease: 'master_lease' } as const;
+const CASE_KIND_OF = { management: 'management', master_lease: 'master_lease', letting_mandate: 'letting_mandate' } as const;
 
 // 受託的租賃單位 -----------------------------------------------------------------------------------------------------
 
@@ -127,6 +128,25 @@ export function masterLeaseEntry(
   return { state, rows };
 }
 
+export interface LettingEntry {
+  state: DraftState;
+  rows: Array<RequestUnitRow & { caseId: string | null; unitId: string; canDraft: boolean }>;
+}
+
+/** 委託租賃申請：逐租賃單位一列，各自擬定委託租賃合約（#855）。已有案件的單位改顯示「前往案件」。 */
+export function lettingEntry(
+  input: DraftInput & { request: Pick<PracticeMandateRequest, 'kind' | 'status' | 'units'>; cases: readonly PracticeRequestCase[]; marks: readonly PracticeRequestUnitMark[] },
+): LettingEntry {
+  if (input.request.kind !== 'letting_mandate') return { state: 'none', rows: [] };
+  const state = draftState(input);
+  const unitIdOf = new Map(input.request.units.map((unit) => [unit.property_id, unit.rental_unit_id]));
+  const rows = unitRows(input.request.units, input.marks).map((row) => {
+    const caseId = input.cases.find((kase) => kase.case_kind === CASE_KIND_OF.letting_mandate && kase.property_id === row.propertyId && isOpenCase(kase))?.id ?? null;
+    return { ...row, caseId, unitId: unitIdOf.get(row.propertyId) ?? '', canDraft: state === 'ready' && caseId === null };
+  });
+  return { state, rows };
+}
+
 // 擬約失敗 -----------------------------------------------------------------------------------------------------------
 
 export interface DraftFailure {
@@ -151,6 +171,7 @@ export function draftFailure(code: string | undefined, serverMessage: string | u
       return { message, reloads: false, next: { href: PROPERTY_LIST_HREF, label: '前往物件列表' } };
     case 'practice_entity_not_verified':
     case 'no_signable_manager':
+    case 'no_signable_broker':
     case 'host_org_not_allowed':
       return { message, reloads: false, next: creationBlockedNext(code, '') };
     default:

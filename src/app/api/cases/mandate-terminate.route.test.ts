@@ -413,10 +413,10 @@ describe('終止之後：委託無效，主辦組織的寫入全部被拒（凍�
   });
 
   it('委託到期（expired）與終止相同：業者的寫入被拒，承租人的報修照常收', async () => {
-    const { mandate, leaseCaseId, tenantPartyId } = await seedManaged({ validUntil: '2020-01-01' });
+    const { mandate, leaseCaseId, tenantPartyId } = await seedManaged({ validUntil: '2099-01-01' });
     asPractice();
     expect((await postMember(jsonReq('POST', { email: 'co-1@example.com', name: '共同承租人' }), ids(leaseCaseId))).status).toBe(201);
-    const expired = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => dispatch(tx, mandate.caseId, { type: 'mandate_expired' }, { now: new Date() }));
+    const expired = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => dispatch(tx, mandate.caseId, { type: 'mandate_expired' }, { now: new Date('2099-01-02T12:00:00+08:00') }));
     expect(expired).toMatchObject({ ok: true, state: 'expired' });
     expect(await snap(await postMember(jsonReq('POST', { email: 'co-2@example.com', name: '共同承租人二' }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
     asParty(tenantPartyId);

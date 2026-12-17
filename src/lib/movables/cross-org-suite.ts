@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { createInspection, updateDraft } from '@/lib/inspection-records';
 import { newUlid } from '@/lib/pg/ulid';
 import { annexRowOf } from '@/lib/equipment';
@@ -27,7 +28,7 @@ export function describeMovableCrossOrg(label: string, open: () => Promise<Movab
     afterAll(() => env?.close());
 
     const contractOf = async (caseId: string) =>
-      (await env.ownerQuery<{ id: string }>('SELECT current_contract_id AS id FROM org.cases WHERE id = $1', [caseId], env.practice.orgId))[0].id;
+      (await env.ownerQuery<{ id: string }>('SELECT org.case_contract_id(org_id, id) AS id FROM org.cases WHERE id = $1', [caseId], env.practice.orgId))[0].id;
 
     /** 屋主的租賃單位、一份委託管理申請、委託管理案件（草稿）與代管的租賃案件。委託還沒生效。 */
     async function pendingMandate(): Promise<Mandate> {
@@ -199,7 +200,8 @@ export function describeMovableCrossOrg(label: string, open: () => Promise<Movab
         const [movable, other] = [await env.register(env.owner, '冷氣', { rentalUnitId: m.unitId }), await env.register(env.owner, '冰箱', { rentalUnitId: m.unitId })];
         const contractId = newUlid();
         await env.ownerQuery(`INSERT INTO org.contracts (id, org_id, contract_type, status, fields, case_id) VALUES ($1, $2, 'lease', 'completed', $3::jsonb, $4)`, [contractId, env.practice.orgId, JSON.stringify({ equipmentAnnex: [annexOf(movable), annexOf(other)] }), m.leaseCase], env.practice.orgId);
-        await env.ownerQuery(`UPDATE org.cases SET current_contract_id = $2, state = 'active' WHERE id = $1`, [m.leaseCase, contractId], env.practice.orgId);
+        await env.ownerQuery(ATTACH_CONTRACT_SQL, [m.leaseCase, contractId], env.practice.orgId);
+        await env.ownerQuery(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [m.leaseCase], env.practice.orgId);
         const lessee = newUlid();
         await env.ownerQuery(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '李承租')`, [lessee, `${lessee.toLowerCase()}@example.com`]);
         await env.ownerQuery(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, $2, $3, $4, 'lessee', tstzrange(now() - interval '1 day', NULL, '[)'))`, [newUlid(), env.practice.orgId, m.leaseCase, lessee], env.practice.orgId);

@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from './link-sql';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { useTxDriver, withTx } from '../pg/database';
 import { pgDriver } from '../pg/drivers';
@@ -31,12 +32,8 @@ describe.skipIf(!adminUrl)('從物件建立案件的入口查詢（真實 Postgr
       contractId,
       orgId,
     ]);
-    await o.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title, current_contract_id) VALUES ($1, $2, $3, 'management', 't', $4)`, [
-      caseId,
-      orgId,
-      state,
-      contractId,
-    ]);
+    await o.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, $3, 'management', 't')`, [caseId, orgId, state]);
+    await o.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
     await o.query(
       `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id)
        VALUES ($1, $2, $3, 0, $4, 'p', 'a', '[]'::jsonb, $5)`,
@@ -79,7 +76,7 @@ describe.skipIf(!adminUrl)('從物件建立案件的入口查詢（真實 Postgr
 
   it('自家有效的委託管理案件：查得到，優先回 active', async () => {
     const found = await inOrg(orgA, (tx) => findCoveringMandateCase(tx, unitId));
-    expect(found).toEqual({ id: mandateA, state: 'active', coversRentalUnit: true });
+    expect(found).toEqual({ id: mandateA, state: 'active', termEnd: null, coversRentalUnit: true });
     expect(found?.id).not.toBe(draftMandateA);
   });
 

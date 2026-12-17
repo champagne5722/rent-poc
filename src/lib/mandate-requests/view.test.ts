@@ -71,14 +71,14 @@ const ownerRequest = (status: MandateRequestStatus, extra: Partial<OwnerMandateR
 });
 
 describe('申請種類與業別', () => {
-  it('委託管理申請對代管業，住宅包租申請對包租業', () => {
+  it('委託管理申請對代管業，住宅包租申請對包租業，委託租賃申請對經紀業', () => {
     expect(requestKindsFor(['management'])).toEqual(['management']);
     expect(requestKindsFor(['master_lease'])).toEqual(['master_lease']);
+    expect(requestKindsFor(['brokerage'])).toEqual(['letting_mandate']);
     expect(requestKindsFor(['master_lease', 'management'])).toEqual(['management', 'master_lease']);
   });
 
-  it('只有經紀業或沒有已驗證業別時，沒有可產生的種類', () => {
-    expect(requestKindsFor(['brokerage'])).toEqual([]);
+  it('沒有已驗證業別時，沒有可產生的種類', () => {
     expect(requestKindsFor([])).toEqual([]);
   });
 

@@ -24,3 +24,13 @@ div.flush {
 span.tag {
   margin: 0;
 }
+
+/* 附件一的一項（#855）：勾選與填寫處排在官方文字裡，行距留出點擊的空間 */
+.annexItem {
+  line-height: 2.25;
+}
+
+.annexItem input.annexInput {
+  width: calc(var(--space-xl) * 4);
+  margin-inline: var(--space-xs);
+}

@@ -56,7 +56,7 @@ export function describeListingPhotos(open: () => Promise<ListingPhotosEnv>): vo
       for (let i = 0; i < 8; i += 1) {
         const added = await add(id);
         if (!added.ok) throw new Error(added.reason);
-        await Promise.all([run((tx) => removeListingPhoto(tx, id, added.id)), run((tx) => publishListing(tx, id))]);
+        await Promise.all([run((tx) => removeListingPhoto(tx, id, added.id)), run((tx) => publishListing(tx, id, { sourceCaseId: null, listerLabel: null, brokerEmploymentId: null }))]);
         expect(await publicPhotos(id)).toBe(0);
         await run((tx) => unlistListing(tx, id, 'manual'));
       }

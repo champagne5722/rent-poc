@@ -230,7 +230,7 @@ describe('轉租合約簽完：自動排入通知屋主的 email（決定 5、6�
 
   it('送簽之後、簽完之前包租到期：照常完成，仍然通知屋主，不自動終止任何契約', async () => {
     const s = await subleaseSent();
-    await asOwnerOf(`UPDATE org.cases SET lease_start = '2027-01-01', lease_end = '2027-01-31' WHERE id = $1`, [s.masterCaseId]);
+    await asOwnerOf(`UPDATE org.cases SET term_start = '2027-01-01', term_end = '2027-01-31' WHERE id = $1`, [s.masterCaseId]);
     await complete(s);
     expect((await rows<{ state: string }>('SELECT state FROM org.cases WHERE id = $1', [s.subleaseCaseId]))[0].state).toBe('active');
     expect((await rows<{ status: string }>('SELECT status FROM org.contracts WHERE id = $1', [s.subleaseId]))[0].status).toBe('completed');

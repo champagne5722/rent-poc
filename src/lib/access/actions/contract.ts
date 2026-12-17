@@ -38,7 +38,7 @@ const CONTRACT_LIFECYCLE = {
   // 甲方撤回簽署中的合約。
   'contract.void': contractLifecycle(['signing']),
   // 撤回或拒簽後複製為新草稿，新草稿留在同一案件（P0-09 AC7）。
-  'contract.copy': contractLifecycle(['draft']),
+  'contract.copy': contractLifecycle(['draft', 'signing']),
   // 重寄簽署通知給當前待簽方。
   'contract.resend': contractLifecycle(['signing']),
   // 向簽署服務商現查當前簽署人的連結。連結能代簽，視同寫入，唯讀角色不得取得。
@@ -98,7 +98,8 @@ export const contractActions = {
   'contract.draft_send': {
     scope: 'case',
     effect: 'write',
-    states: ['draft'],
+    // 簽署中也能：一份必要文件已完成、契約被拒簽或撤回時，案件留在簽署中，要能重新擬約（ADR-0112 決議 4）。合約自己的狀態另外擋
+    states: ['draft', 'signing'],
     hostRoles: {
       lease_self_managed: WRITE_ROLES,
       master_lease: WRITE_ROLES,

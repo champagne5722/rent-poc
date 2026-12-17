@@ -7,7 +7,6 @@ import type { CoOwnerConsentFactsInput } from '@/lib/ownership/consent-threshold
 import type { ContractRoutingLoad } from '@/lib/signature-routing/repository';
 import type { MergedSeats } from '@/lib/signature-routing';
 import { statusAnnexSendReasons } from '@/lib/status-annex/server';
-import type { BrokerChoice } from './broker-choice';
 import type { PractitionerAssignmentInput, PrintedPractitioner } from './seats';
 import { proxyOwnerSendReasons, reviewPeriodSendReasons, type SendBlockReason, type SendNotice } from '@/lib/send-preconditions';
 import { evaluateSend, loadPrintedPractitioners, loadSeatOptions, type SeatOptions } from './service';
@@ -21,8 +20,6 @@ export type MergedSeatNotice = MergedSeats & { name: string };
 
 export interface PractitionerPayload {
   options: SeatOptions;
-  /** 居間選項的狀態，由伺服端依自家組織的經紀業別算出（MIL-200）。 */
-  brokerChoice: BrokerChoice;
   assignments: PractitionerAssignmentInput[];
   printed: Record<string, PrintedPractitioner>;
   evaluation: { ok: boolean; reasons: SendBlockReason[]; notices: SendNotice[]; merges: MergedSeatNotice[] };
@@ -40,10 +37,9 @@ export interface PractitionerPayloadInput {
   masterLease?: SubleaseMasterLeaseFacts;
   /** 委託管理合約的委託標的清單（MIL-212）。算現況確認附件頁的頁碼要用。其他合約類型不帶。 */
   mandateItems?: readonly MandateItem[];
-  brokerChoice: BrokerChoice;
 }
 
-export async function buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, brokerChoice, mandateItems }: PractitionerPayloadInput): Promise<PractitionerPayload> {
+export async function buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, mandateItems }: PractitionerPayloadInput): Promise<PractitionerPayload> {
   if (!routing.ok) throw new Error('分流條件無效時沒有指派資料');
   const resolution = getPracticeRegistry();
   const at = new Date().toISOString();
@@ -60,7 +56,6 @@ export async function buildPractitionerPayload({ contract, routing, assignments,
   const proxyReasons = proxyOwnerSendReasons(contract);
   return {
     options,
-    brokerChoice,
     assignments,
     printed,
     evaluation: {

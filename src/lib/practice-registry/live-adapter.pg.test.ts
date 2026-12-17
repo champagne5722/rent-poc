@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fromPgClient } from '../pg/executor';
@@ -59,9 +60,10 @@ describe.skipIf(!adminUrl)('registry.signing_view：真實 PostgreSQL', () => {
       await admin.query(`INSERT INTO org.contracts (id, org_id, property_id, contract_type, fields, signature_fields) VALUES ($1, $2, NULL, 'lease', '{}'::jsonb, '[]'::jsonb)`, [contract, org]);
     }
     await admin.query(
-      `INSERT INTO org.cases (id, org_id, case_kind, state, title, current_contract_id) VALUES ($1, $2, 'sublease', 'draft', '測試案件', $3)`,
-      [id.boundCase, id.bound, id.boundContract],
+      `INSERT INTO org.cases (id, org_id, case_kind, state, title) VALUES ($1, $2, 'sublease', 'draft', '測試案件')`,
+      [id.boundCase, id.bound],
     );
+    await admin.query(ATTACH_CONTRACT_SQL, [id.boundCase, id.boundContract]);
     await admin.query('UPDATE org.contracts SET case_id = $2 WHERE id = $1', [id.boundContract, id.boundCase]);
     await admin.query(
       `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, 'practitioner', 'a', $5, $6)`,

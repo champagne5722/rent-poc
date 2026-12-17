@@ -2,9 +2,9 @@ import { appendAudit } from '../audit';
 import { newUlid } from '../pg/ulid';
 import { getMyRegistration } from '../practice-entities/applicant';
 import { listOrgEmployments } from '../practitioners/applicant';
-import { signableManagers } from '../practitioners/signable-managers';
+import { signableBrokers, signableManagers } from '../practitioners/signable-managers';
 import type { OrgTx } from '../pg/with-tx';
-import type { MandateManagerCandidate, MandateRequestClosedBy } from '../types';
+import type { MandateManagerCandidate, MandateRequestClosedBy, MandateRequestKind } from '../types';
 
 // 業者接受、不接受，以及雙方結束申請的資料存取（MIL-210 前半）。
 // 每個資料庫函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0080_mandate_requests 的函式註解。時間由呼叫端傳入。
@@ -12,19 +12,26 @@ import type { MandateManagerCandidate, MandateRequestClosedBy } from '../types';
 // payload 只放任職 ID（接受時），不放原因，也不放對方的任何資料。
 
 /**
- * 接受時能指派的管理人員：呼叫者自己組織、現在有效的租賃住宅管理人員。
+ * 接受時能指派的人：呼叫者自己組織、現在有效的租賃住宅管理人員。委託租賃申請指派不動產經紀人。
  * 判定用 signableManagers（credentialStatusAt，與建案入口同一份）。組織沒有任何已驗證的業別時回空陣列。
  * 只讀自己組織的任職（registry.org_employments），不做跨組織查詢。
  */
-export async function listManagerCandidates(tx: OrgTx, now: Date): Promise<MandateManagerCandidate[]> {
+export async function listManagerCandidates(tx: OrgTx, now: Date, kind: MandateRequestKind = 'management'): Promise<MandateManagerCandidate[]> {
   const registration = await getMyRegistration(tx);
   if (!registration?.licenses.some((license) => license.state === 'verified')) return [];
   const employments = await listOrgEmployments(tx);
-  return signableManagers(employments, now).map((employment) => ({
+  const eligible = kind === 'letting_mandate' ? signableBrokers(employments, now) : signableManagers(employments, now);
+  return eligible.map((employment) => ({
     employment_id: employment.id,
     display_name: employment.displayName,
-    certificate_kind: 'rental_housing_manager' as const,
+    certificate_kind: kind === 'letting_mandate' ? ('real_estate_broker' as const) : ('rental_housing_manager' as const),
   }));
+}
+
+/** 呼叫者組織自己的申請是哪一種。讀不到時當成委託管理，後面的資料庫函式會回 not_found。 */
+async function requestKindOf(tx: OrgTx, id: string): Promise<MandateRequestKind> {
+  const { rows } = await tx.query<{ kind: MandateRequestKind }>('SELECT kind FROM registry.request_kinds_of($1::text[])', [[id]]);
+  return rows[0]?.kind ?? 'management';
 }
 
 export type AcceptOutcome =
@@ -45,7 +52,7 @@ export type AcceptOutcome =
  * 成功時同交易寫稽核事件 request.accept。
  */
 export async function acceptMandateRequest(tx: OrgTx, id: string, managerEmploymentId: string, now: Date): Promise<AcceptOutcome> {
-  const candidates = await listManagerCandidates(tx, now);
+  const candidates = await listManagerCandidates(tx, now, await requestKindOf(tx, id));
   if (candidates.length === 0) return 'no_eligible_manager';
   if (!candidates.some((candidate) => candidate.employment_id === managerEmploymentId)) return 'manager_not_eligible';
   const { rows } = await tx.query<{ outcome: Exclude<AcceptOutcome, 'no_eligible_manager'> }>(

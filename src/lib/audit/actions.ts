@@ -93,6 +93,10 @@ export const AUDIT_ACTIONS = [
   'contract.signed_hash',
 
   // 案件（MIL-115）。狀態轉移不在這裡：案件事件表已完整記錄，這裡只記建立、成員異動與未結結案
+  'case_document.credential_lapsed', // 經紀人簽署說明書時不可簽章（#855），payload 放文件 ID 與任務是不是已完成
+  'case_document.create', // 建立附件二或不動產說明書的草稿，payload 放文件 ID 與種類，不放檔名與內容（#855）
+  'case.broker_assign', // 經紀業者替仲介成交的租約指派自家的經紀人（#855），payload 放租約案件 ID 與任職 ID
+  'case.disclosure_submit', // 經紀業者上傳不動產說明書（#855），payload 放租約案件 ID 與檔案雜湊
   'case.create', // 建立案件，payload 放案件種類與業務類型
   'case_member.add', // 加入案件成員，payload 放案件 ID、關係與 party ID，不放 email
   'case_member.replace_email', // 更新承租人 email（MIL-121，P0-21 AC5），payload 放關係、舊與新的 party ID，不放 email

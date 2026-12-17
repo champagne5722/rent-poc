@@ -138,7 +138,7 @@ describe('案件訂閱合約', () => {
     expect((await send(req('POST'), ctx(contractId))).status).toBe(200);
 
     const { record, members, events } = await readCase(caseId!);
-    expect(record).toMatchObject({ state: 'signing', stateVersion: 1, leaseStart: '2026-09-01', leaseEnd: '2027-08-31', monthlyRent: 21000 });
+    expect(record).toMatchObject({ state: 'signing', stateVersion: 1, termStart: '2026-09-01', termEnd: '2027-08-31', monthlyRent: 21000 });
     const lessee = members.find((m) => m.relation === 'lessee');
     expect(lessee).toMatchObject({ email: 'tenant@example.com', displayName: '王租客', validUntil: null });
     expect(events.map((e) => e.type)).toEqual(['created', 'contract_attached', 'contract_sent', 'member_added']);

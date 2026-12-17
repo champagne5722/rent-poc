@@ -115,18 +115,16 @@ describe('包租案件的來源申請（MIL-210 畫面段）', () => {
   });
 
   it('精靈送出的 body：包租案件帶 request_id，其他案件種類沒有', () => {
-    expect(newCaseBody({ propertyId: ID, kind: 'master_lease', brokerMediated: false, requestId: REQUEST_ID })).toEqual({
+    expect(newCaseBody({ propertyId: ID, kind: 'master_lease', requestId: REQUEST_ID })).toEqual({
       property_id: ID,
       case_kind: 'master_lease',
       request_id: REQUEST_ID,
-      routing: { brokerMediated: false },
     });
-    expect(newCaseBody({ propertyId: ID, kind: 'lease', brokerMediated: true, requestId: REQUEST_ID })).toEqual({
+    expect(newCaseBody({ propertyId: ID, kind: 'lease', requestId: REQUEST_ID })).toEqual({
       property_id: ID,
       case_kind: 'lease',
-      routing: { brokerMediated: true },
     });
-    expect(newCaseBody({ propertyId: ID, kind: 'master_lease', brokerMediated: false })).not.toHaveProperty('request_id');
+    expect(newCaseBody({ propertyId: ID, kind: 'master_lease' })).not.toHaveProperty('request_id');
   });
 
   it('source_request_invalid 與 request_principal_unavailable：有申請 ID 時，下一步是回到申請', () => {

@@ -41,7 +41,7 @@ export async function loadCoOwnerConsentFacts(
   contract: { id?: string; contract_type: Contract['contract_type']; property_id: string | null },
 ): Promise<CoOwnerConsentFactsInput | undefined> {
   if (contract.contract_type === 'management') return contract.id ? loadManagementConsentFacts(tx, contract.id) : [{ status: 'practice', met: false }];
-  if (!consentCheckApplies(contract.contract_type) || !contractTypeDefinition(contract.contract_type).requiresProperty) return undefined;
+  if (!consentCheckApplies(contract.contract_type) || (contract.contract_type !== 'letting_mandate' && !contractTypeDefinition(contract.contract_type).requiresProperty)) return undefined;
   if (!contract.property_id) return undefined;
   const rentalUnitId = await rentalUnitOf(tx, contract.property_id);
   if (!rentalUnitId) return undefined;

@@ -7,6 +7,7 @@ import type { MandateRequestKind } from './status';
 export const KIND_LABEL: Readonly<Record<MandateRequestKind, string>> = {
   management: '委託管理申請',
   master_lease: '住宅包租申請',
+  letting_mandate: '委託租賃申請',
 };
 
 /**

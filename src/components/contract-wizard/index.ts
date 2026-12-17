@@ -3,6 +3,7 @@
 
 import type { ContractType } from '@/lib/labels';
 import { leaseWizardUi, masterLeaseWizardUi, subleaseWizardUi } from './lease/LeaseWizardUi';
+import { lettingMandateWizardUi } from './letting/LettingWizardUi';
 import { managementWizardUi } from './management/ManagementWizardUi';
 import type { WizardTypeUi } from './types';
 
@@ -17,6 +18,7 @@ const WIZARD_UI: Readonly<Record<ContractType, WizardTypeUi | null>> = {
   // 包租與轉租合約沿用租賃合約的畫面，版面不變（MIL-199）
   master_lease: masterLeaseWizardUi,
   sublease: subleaseWizardUi,
+  letting_mandate: lettingMandateWizardUi,
 };
 
 export function wizardUiFor(contractType: ContractType): WizardTypeUi | null {

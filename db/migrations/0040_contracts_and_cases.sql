@@ -12,14 +12,15 @@
 -- org.contracts：合約
 -- org.contracts 加 case_id
 -- 合約屬於哪一個案件。
--- 與 cases.current_contract_id 互相參照：先建案件、再建合約、最後寫 current_contract_id，三個語句在同一交易。
--- 合約類型對應四份法定契約（MIL-199，ADR-0030 決議 6）。
+-- 案件目前的合約是 org.case_documents 的一個文件項目：先建案件、再建合約、最後寫文件項目，三個語句在同一交易。
+-- 合約類型對應五份法定契約（MIL-199、ADR-0030 決議 6、ADR-0106 決議 1）。
 --
--- 合約類型有四種：
+-- 合約類型有五種：
 --   lease          住宅租賃契約
 --   management     委託管理租賃住宅契約書
 --   master_lease   住宅包租契約（屋主租給包租業者那一份），與案件種類 master_lease 同名同義
 --   sublease       住宅轉租契約（包租業者租給承租人那一份），與案件種類 sublease 同名同義
+--   letting_mandate 房屋委託租賃契約書（屋主委託經紀業者招租）
 --
 -- 欄位預設值仍是 lease。新的類型只由建立合約的程式寫入（contractTypeForCaseKind）。
 -- 三個欄位
@@ -38,7 +39,7 @@ CREATE TABLE org.contracts (
   -- 物件的 ULID。可為空：複合外鍵在任一欄為空時不檢查（MATCH SIMPLE）。route 建約時一定帶值
   property_id                  text,
   -- 合約類型（ADR-0021 決議 2）：決定簽章分流的文件類型
-  contract_type                text NOT NULL DEFAULT 'lease' CHECK (contract_type IN ('lease', 'management', 'master_lease', 'sublease')),
+  contract_type                text NOT NULL DEFAULT 'lease' CHECK (contract_type IN ('lease', 'management', 'master_lease', 'sublease', 'letting_mandate')),
   status                       text NOT NULL DEFAULT 'draft'
                      CHECK (status IN ('draft', 'awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord',
                                        'completed', 'declined', 'voided')),
@@ -110,12 +111,13 @@ CREATE POLICY org_isolation ON org.contract_events
 -- ============================================================================
 -- 案件、案件成員、案件事件（MIL-115，ADR-0016、ADR-0023、ADR-0012 決議 7）。
 --
--- 案件有四個種類（case_kind，ADR-0030 決議 1 到 5，MIL-195）：
+-- 案件有五個種類（case_kind，ADR-0030 決議 1 到 5，ADR-0106 決議 1）：
 --   lease          租賃案件。只有它有業務類型（business_type）：自管 self_managed 或代管 managed
 --   management     委託管理案件
 --   master_lease   包租案件：屋主租給包租業者那一份（住宅包租契約）
---   sublease       轉租案件：包租業者轉租給承租人那一份（住宅轉租契約）。linked_master_lease_case_id 連到包租案件，
---                  複合外鍵限制在同一個組織。必填由建立判定函式（src/lib/cases/creation.ts）負責
+--   sublease       轉租案件：包租業者轉租給承租人那一份（住宅轉租契約）
+--   letting_mandate 委託租賃案件：屋主委託經紀業者招租（房屋委託租賃契約書）
+-- 案件之間的前提關係在 org.case_links，標的在 org.case_targets，文件項目在 org.case_documents（0310）。
 -- 呼叫端必須明寫案件種類，資料庫不補值：包租案件需要承租人的事實，猜不出來。
 --
 -- predecessor_case_id、handover_id 是跨組織引用（ADR-0024）。單欄外鍵會穿透 RLS（ADR-0012 陷阱 5），所以不加外鍵，只存文字。
@@ -129,13 +131,13 @@ CREATE POLICY org_isolation ON org.contract_events
 -- social_housing 是社宅代管案件旗標（ADR-0050 決議 10）。建案件時標記，事後修改走 changeSocialHousing()（寫修改紀錄、稽核與通知）。
 -- 預設收款帳戶只用來預填入帳表單，不影響配對與分錄。
 -- source_request_id 是案件來自哪一份申請，寫入由觸發器 cases_source_guard 檢查，建立後不得修改（MIL-239）。
--- linked_mandate_case_id 是代管租賃案件連到的委託管理案件。valid_until 是委託管理案件的委託期間最後一天。
--- 草稿合約被刪除時，current_contract_id 清成 NULL（外鍵的欄位清單形式只清這一欄，org_id 不動）。
+-- term_start、term_end 是租期或委託期間，最後一天含。original_term_end 是提前終止前原訂的迄日。
+-- rental_unit_id 是案件的第一個標的，建立後由觸發器抄進 org.case_targets。涵蓋哪些租賃單位一律看 org.case_targets。
 CREATE TABLE org.cases (
   id                          text PRIMARY KEY CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
   org_id                      text NOT NULL REFERENCES control.orgs (id),
-  -- 案件種類（ADR-0030）。四個值見上面的對照
-  case_kind                   text NOT NULL CHECK (case_kind IN ('lease', 'management', 'master_lease', 'sublease')),
+  -- 案件種類（ADR-0030、ADR-0106）。五個值見上面的對照
+  case_kind                   text NOT NULL CHECK (case_kind IN ('lease', 'management', 'master_lease', 'sublease', 'letting_mandate')),
   state                       text NOT NULL,
   -- 樂觀鎖。dispatch() 以讀到的版本更新，版本不符時整個交易回滾（ADR-0016 決議 1、11）
   state_version               integer NOT NULL DEFAULT 0 CHECK (state_version >= 0),
@@ -144,41 +146,34 @@ CREATE TABLE org.cases (
   -- 物件名稱與地址的快照。成員不屬於主辦組織時讀不到物件表，案件清單靠它顯示
   title                       text NOT NULL DEFAULT '',
   -- org 到 registry 的外鍵：app_rw 沒有 registry 權限也能寫入有效 ID（ADR-0013 決議 11）。
-  -- 委託管理案件涵蓋多個單位時只記第一個，以目前合約的清單為準
+  -- 案件的第一個標的。全部標的在 org.case_targets
   rental_unit_id              text REFERENCES registry.rental_units (id),
   property_id                 text,
-  -- 案件只認這份合約的送簽、全員完成、拒簽、撤回（ADR-0016 決議 11）。後繼案件沒有合約，是 NULL
-  current_contract_id         text,
-  linked_mandate_case_id      text,
   predecessor_case_id         text,
   handover_id                 text,
-  valid_until                 date,
-  lease_start                 date,
-  lease_end                   date,
+  term_start                  date,
+  term_end                    date,
+  original_term_end           date,
   monthly_rent                integer CHECK (monthly_rent IS NULL OR monthly_rent >= 0),
   created_at                  timestamptz NOT NULL DEFAULT now(),
   updated_at                  timestamptz,
   social_housing              boolean NOT NULL DEFAULT false,
   default_rent_account_id     text,
   default_deposit_account_id  text,
-  linked_master_lease_case_id text,
   source_request_id           text,
+  -- 從哪一筆刊登的詢問擬約（ADR-0108 決議 3）
+  source_inquiry_id           text,
+  -- 承辦人：主辦組織的成員（control.org_memberships）。離開組織時由應用程式改派，所以不加外鍵
+  assignee_member_id          text,
   UNIQUE (org_id, id),
   -- 物件被刪除時（草稿合約刪除、案件放棄之後），案件保留，property_id 清成 NULL；title 與 rental_unit_id 是快照
   FOREIGN KEY (org_id, property_id) REFERENCES org.properties (org_id, id) ON DELETE SET NULL (property_id),
-  FOREIGN KEY (org_id, linked_mandate_case_id) REFERENCES org.cases (org_id, id),
   CONSTRAINT cases_state_by_case_kind CHECK (
     (case_kind IN ('lease', 'master_lease', 'sublease')
       AND state IN ('draft', 'signing', 'active', 'move_out', 'settling', 'closed', 'aborted'))
-    OR (case_kind = 'management' AND state IN ('draft', 'signing', 'active', 'terminated', 'expired', 'aborted'))
+    OR (case_kind IN ('management', 'letting_mandate') AND state IN ('draft', 'signing', 'active', 'terminated', 'expired', 'aborted'))
   ),
-  CONSTRAINT cases_valid_until_only_management CHECK (case_kind = 'management' OR valid_until IS NULL),
-  FOREIGN KEY (org_id, current_contract_id) REFERENCES org.contracts (org_id, id)
-    ON DELETE SET NULL (current_contract_id),
-  CONSTRAINT cases_linked_master_lease_only_sublease
-    CHECK (linked_master_lease_case_id IS NULL OR case_kind = 'sublease'),
-  CONSTRAINT cases_linked_master_lease_fk
-    FOREIGN KEY (org_id, linked_master_lease_case_id) REFERENCES org.cases (org_id, id),
+  CONSTRAINT cases_term_order CHECK (term_start IS NULL OR term_end IS NULL OR term_start <= term_end),
   CONSTRAINT cases_business_type_only_lease
     CHECK ((case_kind = 'lease') = (business_type IS NOT NULL))
 );
@@ -263,7 +258,9 @@ CREATE TABLE org.case_events (
     'contract_sent', 'contract_completed', 'contract_declined', 'contract_voided',
     'aborted', 'move_out_started', 'move_out_cancelled', 'move_out_inspection_completed',
     'advanced_after_notice', 'closed', 'paper_contract_registered', 'terminated', 'expired',
-    'handed_over', 'member_added', 'contract_attached', 'member_replaced')),
+    'handed_over', 'member_added', 'contract_attached', 'member_replaced',
+    'document_sent', 'document_completed', 'document_declined', 'document_voided', 'document_attached',
+    'lessor_notified', 'assignee_changed')),
   from_state     text,
   to_state       text,
   payload        jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(payload) = 'object'),
@@ -431,9 +428,6 @@ $$;
 REVOKE ALL ON FUNCTION org.case_relations_of_sign_task(text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.case_relations_of_sign_task(text, text) TO app_rw;
 
-CREATE INDEX cases_linked_master_lease ON org.cases (org_id, linked_master_lease_case_id)
-  WHERE linked_master_lease_case_id IS NOT NULL;
-
 CREATE INDEX cases_case_kind_unit ON org.cases (org_id, case_kind, rental_unit_id)
   WHERE rental_unit_id IS NOT NULL;
 
@@ -466,7 +460,7 @@ CREATE TABLE org.signing_lapses (
   updated_at       timestamptz NOT NULL DEFAULT now(),
   subject_type     text NOT NULL DEFAULT 'contract'
     CONSTRAINT signing_lapses_subject_type_check
-    CHECK (subject_type IN ('contract', 'handover_certificate', 'deposit_settlement', 'deposit_refund_certificate')),
+    CHECK (subject_type IN ('contract', 'handover_certificate', 'deposit_settlement', 'deposit_refund_certificate', 'property_disclosure')),
   other_subject_id text
     CONSTRAINT signing_lapses_other_subject_id_check
     CHECK (other_subject_id IS NULL OR other_subject_id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
@@ -479,7 +473,7 @@ CREATE TABLE org.signing_lapses (
   CONSTRAINT signing_lapses_subject_shape
   CHECK (
     (subject_type = 'contract' AND contract_id IS NOT NULL AND other_subject_id IS NULL)
-    OR (subject_type = 'handover_certificate' AND contract_id IS NULL AND other_subject_id IS NOT NULL)
+    OR (subject_type IN ('handover_certificate', 'property_disclosure') AND contract_id IS NULL AND other_subject_id IS NOT NULL)
   )
 );
 ALTER TABLE org.signing_lapses ENABLE ROW LEVEL SECURITY;
@@ -659,7 +653,7 @@ BEGIN
     INTO v_case_kind, v_state
     FROM org.cases k
    WHERE k.org_id = NEW.org_id AND k.id = NEW.case_id;
-  IF v_case_kind IS NULL OR v_case_kind = 'management' THEN
+  IF v_case_kind IS NULL OR v_case_kind IN ('management', 'letting_mandate') THEN
     RAISE EXCEPTION '只有租賃、包租與轉租案件能記系統外結算紀錄';
   END IF;
   IF v_state IS DISTINCT FROM 'settling' THEN
@@ -678,8 +672,8 @@ BEGIN
 
   -- 包租案件結案後，業者失去物件的可見性，底下的轉租案件會壞掉。底下還有未結束的轉租案件時不能記錄
   IF v_case_kind = 'master_lease' AND EXISTS (
-       SELECT 1 FROM org.cases s
-        WHERE s.org_id = NEW.org_id AND s.linked_master_lease_case_id = NEW.case_id
+       SELECT 1 FROM org.case_links l JOIN org.cases s ON s.org_id = l.org_id AND s.id = l.case_id
+        WHERE l.org_id = NEW.org_id AND l.kind = 'sublet_under' AND l.prerequisite_case_id = NEW.case_id
           AND s.state NOT IN ('closed', 'aborted')) THEN
     RAISE EXCEPTION '包租案件底下還有未結束的轉租案件，不能記系統外結算紀錄';
   END IF;
@@ -720,28 +714,37 @@ CREATE POLICY org_isolation ON org.case_settlements
   WITH CHECK (org_id = current_setting('app.org_id', true));
 
 -- ============================================================================
--- 委託管理的終止與到期：valid_until 凍結、已有有效的委託時不能再送新申請（MIL-245 資料段）。
+-- 委託管理的終止與到期：term_end 凍結、已有有效的委託時不能再送新申請（MIL-245 資料段）。
 
--- valid_until 凍結
--- 為什麼：valid_until 是委託期間的最後一天，到期的計時器（mandate_expiry）掃它。業者對自己組織的 org.cases 有 UPDATE 權限，
+-- term_end 凍結
+-- 為什麼：term_end 是委託期間的最後一天，到期的計時器（mandate_expiry）掃它。業者對自己組織的 org.cases 有 UPDATE 權限，
 --   沒有欄位守門，所以業者能把自己的委託無限延長（改成很久以後的日期），或改成空值讓計時器永遠不掃它。
 -- 誰能呼叫：只有觸發器。app_rw 與 PUBLIC 沒有 EXECUTE。
--- 做什麼：UPDATE 時，valid_until 有變動才檢查（值沒變的 UPDATE 照過，例如只改狀態）。
+-- 做什麼：UPDATE 時，term_end 有變動才檢查（值沒變的 UPDATE 照過，例如只改狀態）。
 --   a. 案件原本或之後的狀態不是 draft：42501。送簽時由程式在案件還是草稿時寫入，之後凍結。
 --   b. 案件有來源申請，而且申請已經是 completed：不論案件現在是什麼狀態都是 42501。
---      這條堵住「先把狀態改回 draft、改完 valid_until、再改回原狀態」。案件改狀態不在這個觸發器的範圍，
---      所以只靠 a 的話，業者分三步就能繞過。申請完成之後案件的 valid_until 就是定案的委託期間。續約是另一份申請、另一個案件。
+--      這條堵住「先把狀態改回 draft、改完 term_end、再改回原狀態」。案件改狀態不在這個觸發器的範圍，
+--      所以只靠 a 的話，業者分三步就能繞過。申請完成之後案件的 term_end 就是定案的委託期間。續約是另一份申請、另一個案件。
 -- 為什麼是定義者函式：b 要讀 registry.mandate_requests，app_rw 對它沒有權限。search_path 固定，對 PUBLIC 撤除執行權。
--- 不影響計時器：計時器把案件轉 expired 只改 state 與 state_version，不改 valid_until。
+-- 不影響計時器：計時器把案件轉 expired 只改 state 與 state_version，不改 term_end。
+--   c. 只管委託管理與委託租賃案件。租賃、包租與轉租案件的租期跟著合約，合約送出後由合約的守門擋下。
+--   d. 提前終止是唯一的例外：同一個 UPDATE 把狀態從 active 轉成 terminated、原訂的迄日寫進 original_term_end，
+--      而且新的迄日不晚於原訂的迄日。只能縮短，不能延長。
 -- 沒有來源申請的案件（紙本核對、舊資料）只受 a 管。b 的錨點是申請，這些案件沒有申請可以看。
 -- 凍結規則的另一半（委託無效後主辦組織不能寫）在 TypeScript 的 decideAccess，判定用 registry.on_behalf_mandate。
-CREATE FUNCTION registry.guard_case_valid_until() RETURNS trigger
+CREATE FUNCTION registry.guard_case_term() RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, registry, pg_temp
 AS $$
 BEGIN
-  IF NEW.valid_until IS NOT DISTINCT FROM OLD.valid_until THEN
+  IF OLD.case_kind NOT IN ('management', 'letting_mandate')
+     OR (NEW.term_end IS NOT DISTINCT FROM OLD.term_end AND NEW.original_term_end IS NOT DISTINCT FROM OLD.original_term_end) THEN
+    RETURN NEW;
+  END IF;
+  IF OLD.state = 'active' AND NEW.state = 'terminated' AND OLD.original_term_end IS NULL
+     AND NEW.original_term_end IS NOT DISTINCT FROM OLD.term_end
+     AND NEW.term_end IS NOT NULL AND (OLD.term_end IS NULL OR NEW.term_end <= OLD.term_end) THEN
     RETURN NEW;
   END IF;
   IF OLD.state <> 'draft' OR NEW.state <> 'draft' THEN
@@ -754,10 +757,10 @@ BEGIN
   RETURN NEW;
 END
 $$;
-REVOKE ALL ON FUNCTION registry.guard_case_valid_until() FROM PUBLIC;
+REVOKE ALL ON FUNCTION registry.guard_case_term() FROM PUBLIC;
 
-CREATE TRIGGER cases_valid_until_freeze BEFORE UPDATE OF valid_until ON org.cases
-  FOR EACH ROW EXECUTE FUNCTION registry.guard_case_valid_until();
+CREATE TRIGGER cases_term_freeze BEFORE UPDATE OF term_end, original_term_end ON org.cases
+  FOR EACH ROW EXECUTE FUNCTION registry.guard_case_term();
 
 -- ============================================================================
 -- 契約審閱期：業者記錄交付契約全文的日期（MIL-242 資料段）。
@@ -995,7 +998,7 @@ DECLARE
   v_owner_mail text;
   v_email      org.notification_emails;
 BEGIN
-  SELECT k.case_kind, k.linked_master_lease_case_id, k.current_contract_id
+  SELECT k.case_kind, org.case_prerequisite_id(k.org_id, k.id, 'sublet_under'), org.case_contract_id(k.org_id, k.id)
     INTO v_case_kind, v_linked, v_current
     FROM org.cases k
    WHERE k.org_id = NEW.org_id AND k.id = NEW.case_id;

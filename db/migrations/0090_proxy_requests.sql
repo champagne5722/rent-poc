@@ -102,7 +102,7 @@ BEGIN
      AND r.proxy_owner IS NULL
      AND r.status = 'pending_owner'
      AND p_now < r.link_expires_at
-     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = e.id AND l.kind = r.kind AND l.state = 'verified')
+     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = e.id AND l.kind = registry.request_license_kind(r.kind) AND l.state = 'verified')
      AND (NOT v_is_owner OR r.owner_org_id IS NULL OR r.owner_org_id = v_org);
 END
 $$;
@@ -155,7 +155,7 @@ BEGIN
      AND (r.owner_org_id IS NULL OR r.owner_org_id = v_org)
      AND EXISTS (
        SELECT 1 FROM registry.practice_licenses l
-        WHERE l.entity_id = r.entity_id AND l.kind = r.kind AND l.state = 'verified')
+        WHERE l.entity_id = r.entity_id AND l.kind = registry.request_license_kind(r.kind) AND l.state = 'verified')
      FOR UPDATE OF r;
   IF NOT FOUND THEN
     RETURN QUERY SELECT 'unavailable'::text, NULL::text;
@@ -180,7 +180,7 @@ GRANT EXECUTE ON FUNCTION registry.claim_mandate_request(text, timestamp with ti
 --   時間：p_now 與資料庫時間相差不得超過 5 分鐘（前後都擋），否則 22023。
 --
 -- registry.create_proxy_request：業者建立代辦申請
--- 輸入：p_id（新申請 ID）、p_kind（management 或 master_lease）、p_code_hash（確認連結碼的 SHA-256，函式不接觸明碼）、
+-- 輸入：p_id（新申請 ID）、p_kind（management、master_lease 或 letting_mandate）、p_code_hash（確認連結碼的 SHA-256，函式不接觸明碼）、
 --   p_draft（業者代填的物件資料，必須有 address 與 anchor.key）、p_owner_name（屋主姓名，必填，100 字內）、p_now。
 -- 回什麼：成功回一列 (申請 ID、種類、狀態、建立時間、連結失效時間)。呼叫者組織沒有通過驗證的對應業別時回零列，什麼都不寫。
 -- 為什麼：只有通過業別驗證的業者能發出申請。代填資料原樣存起來，不查建號有沒有被別人登錄，
@@ -208,7 +208,7 @@ BEGIN
   END IF;
   v_name := btrim(p_owner_name);
   IF p_id IS NULL OR p_id !~ '^[0-9A-HJKMNP-TV-Z]{26}$' OR p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300
-     OR p_kind IS NULL OR p_kind NOT IN ('management', 'master_lease')
+     OR p_kind IS NULL OR p_kind NOT IN ('management', 'master_lease', 'letting_mandate')
      OR p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$'
      OR p_draft IS NULL OR jsonb_typeof(p_draft) <> 'object'
      OR jsonb_typeof(p_draft -> 'address') IS DISTINCT FROM 'string' OR btrim(p_draft ->> 'address') = ''
@@ -220,7 +220,7 @@ BEGIN
   SELECT e.id INTO v_entity
     FROM registry.practice_entities e
     JOIN registry.practice_licenses l ON l.entity_id = e.id
-   WHERE e.org_id = v_org AND l.kind = p_kind AND l.state = 'verified';
+   WHERE e.org_id = v_org AND l.kind = registry.request_license_kind(p_kind) AND l.state = 'verified';
   IF v_entity IS NULL THEN
     RETURN;
   END IF;
@@ -445,7 +445,7 @@ BEGIN
      AND r.proxy_confirmed_at IS NULL AND r.proxy_declined_at IS NULL AND r.link_revoked_at IS NULL
      AND p_now < r.link_expires_at
      AND r.draft IS NOT NULL AND r.draft_transcript IS NOT NULL
-     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = e.id AND l.kind = r.kind AND l.state = 'verified');
+     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = e.id AND l.kind = registry.request_license_kind(r.kind) AND l.state = 'verified');
 END
 $$;
 REVOKE ALL ON FUNCTION registry.proxy_link_view(text, timestamp with time zone) FROM PUBLIC;
@@ -511,7 +511,7 @@ BEGIN
      AND r.proxy_confirmed_at IS NULL AND r.proxy_declined_at IS NULL AND r.link_revoked_at IS NULL
      AND p_now < r.link_expires_at
      AND r.draft IS NOT NULL AND r.draft_transcript IS NOT NULL
-     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = r.entity_id AND l.kind = r.kind AND l.state = 'verified')
+     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = r.entity_id AND l.kind = registry.request_license_kind(r.kind) AND l.state = 'verified')
      FOR UPDATE OF r;
   IF NOT FOUND THEN
     RETURN;
@@ -578,7 +578,7 @@ BEGIN
      AND r.proxy_confirmed_at IS NULL AND r.proxy_declined_at IS NULL AND r.link_revoked_at IS NULL
      AND p_now < r.link_expires_at
      AND r.draft IS NOT NULL AND r.draft_transcript IS NOT NULL
-     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = r.entity_id AND l.kind = r.kind AND l.state = 'verified')
+     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = r.entity_id AND l.kind = registry.request_license_kind(r.kind) AND l.state = 'verified')
   RETURNING r.id INTO v_id;
   IF v_id IS NULL THEN
     RETURN;
@@ -622,7 +622,7 @@ BEGIN
      AND r.proxy_confirmed_at IS NULL AND r.proxy_declined_at IS NULL AND r.link_revoked_at IS NULL
      AND p_now < r.link_expires_at
      AND r.draft IS NOT NULL AND r.draft_transcript IS NOT NULL
-     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = r.entity_id AND l.kind = r.kind AND l.state = 'verified');
+     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = r.entity_id AND l.kind = registry.request_license_kind(r.kind) AND l.state = 'verified');
 END
 $$;
 REVOKE ALL ON FUNCTION registry.proxy_confirm_peek(text, timestamp with time zone) FROM PUBLIC;

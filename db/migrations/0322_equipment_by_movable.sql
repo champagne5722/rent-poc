@@ -84,7 +84,7 @@ SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT coalesce((
     SELECT c.fields -> 'equipmentAnnex'
-      FROM org.cases k JOIN org.contracts c ON c.org_id = k.org_id AND c.id = k.current_contract_id
+      FROM org.cases k JOIN org.contracts c ON c.org_id = k.org_id AND c.id = org.case_contract_id(k.org_id, k.id)
      WHERE k.org_id = p_org_id AND k.id = p_case_id), '[]'::jsonb)
 $$;
 REVOKE ALL ON FUNCTION org.case_equipment_annex(text, text) FROM PUBLIC;

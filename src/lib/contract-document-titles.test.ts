@@ -31,7 +31,9 @@ import type {
 // 合約文件與簽署欄用法定稱謂與法定文件名（MIL-204、ADR-0030 決議 1、7）。
 // 新版範本的 PDF 不印「甲方」「乙方」。舊版範本的合約維持原文，已建立與已完成的合約不因平台改版而改變（ADR-0005）。
 
-const TYPES: readonly ContractType[] = ['lease', 'management', 'master_lease', 'sublease'];
+// 委託租賃契約書只有一版範本，條文與版面由 src/lib/letting-mandate 的測試比對
+type RenamedType = Exclude<ContractType, 'letting_mandate'>;
+const TYPES: readonly RenamedType[] = ['lease', 'management', 'master_lease', 'sublease'];
 
 const PROPERTY: Property = {
   id: '01HZ0000000000000000000007',
@@ -113,12 +115,13 @@ async function pdfPages(type: ContractType, fields: ContractFields): Promise<str
 }
 
 describe('法定文件名與稱謂集中在 labels', () => {
-  it('四種合約的法定文件名（#586：照內政部範本的名稱）', () => {
+  it('五種合約的法定文件名（#586：照內政部範本的名稱）', () => {
     expect(CONTRACT_DOCUMENT_NAMES).toEqual({
       lease: '住宅租賃契約書',
       management: '租賃住宅委託管理契約書',
       master_lease: '住宅包租契約書',
       sublease: '住宅轉租契約書',
+      letting_mandate: '房屋委託租賃契約書',
     });
   });
 
@@ -128,6 +131,7 @@ describe('法定文件名與稱謂集中在 labels', () => {
       management: '委託管理租賃住宅契約書',
       master_lease: '住宅包租契約',
       sublease: '住宅轉租契約',
+      letting_mandate: '房屋委託租賃契約書',
     });
     for (const type of TYPES) {
       const since = DOCUMENT_NAME_CURRENT_SINCE_VERSION[type];
@@ -176,7 +180,7 @@ describe('法定文件名與稱謂集中在 labels', () => {
 });
 
 describe('新版範本的 PDF：標題與稱謂是法定名稱，不印甲方、乙方', () => {
-  const expected: Record<ContractType, { heading: string; partyA: string; partyB: string }> = {
+  const expected: Record<RenamedType, { heading: string; partyA: string; partyB: string }> = {
     lease: { heading: '住宅租賃契約書出租人：', partyA: '出租人：位置一號', partyB: '承租人：位置二號' },
     management: { heading: '租賃住宅委託管理契約書委託人：', partyA: '委託人：陳屋主', partyB: '受託人：王建國' },
     master_lease: { heading: '住宅包租契約書出租人：', partyA: '出租人：位置一號', partyB: '包租業：位置二號' },
@@ -240,7 +244,7 @@ describe('新版範本的 PDF：標題與稱謂是法定名稱，不印甲方、
 });
 
 describe('改名前的範本版本：標題維持當時的法定文件名（#586，已完成的合約不改寫）', () => {
-  const titles: Record<ContractType, string> = {
+  const titles: Record<RenamedType, string> = {
     lease: '住宅租賃契約出租人：',
     management: '委託管理租賃住宅契約書委託人：',
     master_lease: '住宅包租契約出租人：',

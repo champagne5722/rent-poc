@@ -49,7 +49,7 @@ CREATE TABLE org.sign_tasks (
   UNIQUE (org_id, subject_type, subject_id),
   UNIQUE (org_id, provider, provider_task_ref),
   CONSTRAINT sign_tasks_subject_type_check
-    CHECK (subject_type IN ('contract', 'handover_certificate', 'deposit_settlement', 'deposit_refund_certificate', 'co_owner_consent'))
+    CHECK (subject_type IN ('contract', 'handover_certificate', 'deposit_settlement', 'deposit_refund_certificate', 'co_owner_consent', 'sublease_consent', 'property_disclosure'))
 );
 ALTER TABLE org.sign_tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org.sign_tasks FORCE ROW LEVEL SECURITY;
@@ -193,7 +193,7 @@ CREATE TABLE org.outbox (
   CONSTRAINT outbox_sign_subject_type_check
   CHECK (
     action = 'send_email'
-    OR subject_type IN ('contract', 'handover_certificate', 'deposit_settlement', 'deposit_refund_certificate', 'co_owner_consent')
+    OR subject_type IN ('contract', 'handover_certificate', 'deposit_settlement', 'deposit_refund_certificate', 'co_owner_consent', 'sublease_consent', 'property_disclosure')
   )
 );
 ALTER TABLE org.outbox ENABLE ROW LEVEL SECURITY;
@@ -271,7 +271,7 @@ CREATE TABLE org.signature_records (
   created_at       timestamptz NOT NULL DEFAULT now(),
   subject_type     text NOT NULL DEFAULT 'contract'
     CONSTRAINT signature_records_subject_type_check
-    CHECK (subject_type IN ('contract', 'handover_certificate', 'deposit_settlement', 'deposit_refund_certificate')),
+    CHECK (subject_type IN ('contract', 'handover_certificate', 'deposit_settlement', 'deposit_refund_certificate', 'property_disclosure')),
   other_subject_id text
     CONSTRAINT signature_records_other_subject_id_check
     CHECK (other_subject_id IS NULL OR other_subject_id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
@@ -285,7 +285,7 @@ CREATE TABLE org.signature_records (
   CONSTRAINT signature_records_subject_shape
   CHECK (
     (subject_type = 'contract' AND contract_id IS NOT NULL AND other_subject_id IS NULL)
-    OR (subject_type = 'handover_certificate' AND contract_id IS NULL AND other_subject_id IS NOT NULL)
+    OR (subject_type IN ('handover_certificate', 'property_disclosure') AND contract_id IS NULL AND other_subject_id IS NOT NULL)
   )
 );
 ALTER TABLE org.signature_records ENABLE ROW LEVEL SECURITY;

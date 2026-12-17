@@ -6,13 +6,15 @@
 import { blank, documentNameOfBound, documentUsesStatutoryTitles } from './contract-clauses';
 import { PRACTITIONER_TITLE, partyLabels } from './labels';
 import { buildMasterLeaseClauses, usesConditionAnnex } from './master-lease-clauses';
-import { BODY_SIZE, type PdfPageMap } from './pdf-layout';
+import { rocDate } from './official-forms';
+import { BODY_SIZE, SIGNATURE_BLOCK_HEADING, type PdfPageMap } from './pdf-layout';
 import { drawConditionAnnex } from './pdf-condition-annex';
 import { drawRepairAnnex } from './pdf-repair-annex';
 import { drawStatusAnnex } from './pdf-status-annex';
 import { createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './pdf';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
 import { evaluateRouting, partyOnlySeats, printOrder, type SeatView } from './signature-routing';
+import type { SigningMethod } from './signing-module/provider';
 import type { StatusAnnex } from './status-annex';
 import { buildSubleaseClauses } from './sublease-clauses';
 import { boundTemplateOf, unreviewedNotice } from './template-registry';
@@ -40,6 +42,8 @@ export interface LeaseFamilyPdfAttachments {
   statusAnnex?: StatusAnnex | null;
   /** 交付契約全文的日期（MIL-242）。轉租合約第一條印它。包租合約不看。 */
   reviewDeliveredOn?: string | null;
+  /** 簽署方式。包租合約範本 v4 起線上與紙本的日期文字不同。沒有帶時是線上。 */
+  signingMethod?: SigningMethod;
 }
 
 type LeaseFamilyFields = MasterLeaseContractFields | SubleaseContractFields;
@@ -57,7 +61,9 @@ async function generate(
   attachments: LeaseFamilyPdfAttachments,
 ): Promise<{ pdf: Uint8Array; pages: PdfPageMap }> {
   const labels = partyLabels(type);
-  const clauses = type === 'master_lease' ? buildMasterLeaseClauses(fields) : buildSubleaseClauses(fields as SubleaseContractFields, attachments.reviewDeliveredOn);
+  const signingMethod = attachments.signingMethod ?? 'online';
+  const printsContractDate = type === 'master_lease' && usesConditionAnnex(fields);
+  const clauses = type === 'master_lease' ? buildMasterLeaseClauses(fields, signingMethod) : buildSubleaseClauses(fields as SubleaseContractFields, attachments.reviewDeliveredOn);
   const w = await createPdfWriter();
 
   w.center(documentUsesStatutoryTitles(type, fields) ? documentNameOfBound(type, fields) : TITLES[type].legacyTitle, 20, 10);
@@ -81,7 +87,7 @@ async function generate(
     if (seat.role === 'party_a') return [`${labels.partyA}：${blank(fields.landlordName)}`, `Email：${blank(fields.landlordEmail)}`];
     if (seat.role === 'party_b') return [`${labels.partyB}：${blank(fields.tenantName)}`, `Email：${blank(fields.tenantEmail)}`];
     return practitionerBlockLines(seat, practitioners[seat.ruleId]);
-  });
+  }, printsContractDate ? { heading: SIGNATURE_BLOCK_HEADING, closing: `中華民國${rocDate((fields as MasterLeaseContractFields).contractDate)}` } : undefined);
   const signaturePage = w.doc.getPageCount() - 1;
 
   // 轉租合約的現況確認附件
@@ -101,9 +107,9 @@ async function generate(
   // 包租合約範本 v4 起的附件一與附件三，各有自己的簽署欄（ADR-0112 決議 5、#862）
   let repairAnnexPage: number | undefined;
   if (type === 'master_lease' && usesConditionAnnex(fields)) {
-    drawConditionAnnex(w, fields, seats, practitioners);
+    drawConditionAnnex(w, fields, seats, practitioners, signingMethod);
     statusAnnexPage = w.doc.getPageCount() - 1;
-    repairAnnexPage = drawRepairAnnex(w, fields);
+    repairAnnexPage = drawRepairAnnex(w, fields, signingMethod);
     const notice = unreviewedNotice(boundTemplateOf(type, fields));
     if (notice) w.footer(notice);
   }
@@ -115,8 +121,9 @@ async function generate(
 export function generateMasterLeasePdfWithPages(
   fields: MasterLeaseContractFields,
   practitioners: Readonly<Record<string, PrintedPractitioner>> = {},
+  attachments: Pick<LeaseFamilyPdfAttachments, 'signingMethod'> = {},
 ): Promise<{ pdf: Uint8Array; pages: PdfPageMap }> {
-  return generate('master_lease', fields, practitioners, {});
+  return generate('master_lease', fields, practitioners, attachments);
 }
 
 export function generateSubleasePdfWithPages(

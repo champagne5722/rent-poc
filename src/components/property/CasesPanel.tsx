@@ -81,7 +81,7 @@ export default function CasesPanel({ cases, verified, propertyId, availableCaseK
             render: (_, r) => <StatusTag kind="caseKind" value={r.summary ? r.summary.caseKind : r.placeholder!.kind} />,
           },
           { title: '狀態', width: 96, render: (_, r) => (r.summary ? <StatusTag kind="case" value={r.summary.state} /> : <Typography.Text type="secondary">—</Typography.Text>) },
-          { title: '租期', width: 200, render: (_, r) => (r.summary ? leasePeriodLabel(r.summary.leaseStart, r.summary.leaseEnd) : '—') },
+          { title: '租期', width: 200, render: (_, r) => (r.summary ? leasePeriodLabel(r.summary.termStart, r.summary.termEnd) : '—') },
           { title: '月租金', width: 100, align: 'right', render: (_, r) => (r.summary ? monthlyRentLabel(r.summary.monthlyRent) : '—') },
         ]}
       />

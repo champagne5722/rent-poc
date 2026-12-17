@@ -4,7 +4,7 @@ import type { ManagementCaseState } from '../../cases';
 import type { OrgTx } from '../../pg/with-tx';
 import type { OrgTimer, TimerFire } from './registry';
 
-// 委託到期的計時器（MIL-212 資料段二，ADR-0016 決議 18，MIL-100 計時器表第 1 條）。
+// 委託到期的計時器，委託管理與委託租賃共用（MIL-212 資料段二，ADR-0016 決議 18，MIL-100 計時器表第 1 條）。
 // 組織層級：scan-timers 逐組織開組織交易，所以 scan 與 fire 只看得到該組織的委託管理案件。
 //
 // scan：列出該組織 active 而且有期限的委託管理案件，交給純函式 `decideMandateExpiry`（C 線，registry-rules/timers.ts）決定哪些到期。
@@ -20,9 +20,9 @@ export const mandateExpiryTimer: OrgTimer = {
 
   async scan(tx: OrgTx, today: string): Promise<TimerFire[]> {
     const { rows } = await tx.query<{ id: string; state: ManagementCaseState; valid_until: string | null }>(
-      `SELECT id, state, to_char(valid_until, 'YYYY-MM-DD') AS valid_until
+      `SELECT id, state, to_char(term_end, 'YYYY-MM-DD') AS valid_until
          FROM org.cases
-        WHERE case_kind = 'management' AND state = 'active' AND valid_until IS NOT NULL
+        WHERE case_kind IN ('management', 'letting_mandate') AND state = 'active' AND term_end IS NOT NULL
           AND org_id = current_setting('app.org_id', true)
         ORDER BY id`,
     );

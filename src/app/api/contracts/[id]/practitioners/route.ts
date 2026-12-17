@@ -11,17 +11,16 @@ import { loadLeasingAuthorityFacts } from '@/lib/ownership/send-facts';
 import { inOrgTx, readInOrgTx, readJson } from '@/lib/org-route';
 import type { OrgTx } from '@/lib/pg/with-tx';
 import { getPracticeRegistry } from '@/lib/practice-registry';
-import { loadBrokerChoice } from '@/lib/practitioner-assignment/broker-guard';
+import { BROKER_SLOT } from '@/lib/practitioner-assignment/broker-slot';
 import { buildPractitionerPayload } from '@/lib/practitioner-assignment/payload';
 import { getAssignments, replaceAssignments } from '@/lib/practitioner-assignment/repository';
-import { requestContext } from '@/lib/current-request-context';
-import type { OrgKind } from '@/lib/request-context';
 import type { PractitionerAssignmentInput } from '@/lib/practitioner-assignment/seats';
 import {
   loadPrintedPractitioners,
   resolveAssignmentFacts,
   validateAssignments,
 } from '@/lib/practitioner-assignment/service';
+import { refreshPracticeFields } from '@/lib/practice-platform-fields';
 import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
 
 // 執業人員的指派（MIL-69）。人選一律來自 practiceRegistry，不接受手動輸入（ADR-0018 決議 10 第 6 項）。
@@ -33,16 +32,8 @@ import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
 // 回傳的選項只有姓名，不含 email。當事人簽署人的真實 email 由 PUT 在伺服端補進合約欄位，不經過瀏覽器。
 // 指派存成案件成員，寫入需要 case_member.manage。
 
-/** 呼叫者的組織種類。要在交易外讀：請求脈絡自己會開交易查 session，不能巢狀在 `inOrgTx` 裡（ADR-0012 決議 10）。 */
-async function callerOrgKind(): Promise<OrgKind> {
-  const rc = await requestContext();
-  return rc.kind === 'org' ? rc.orgKind : 'owner';
-}
-
-async function loadForAssignment(tx: OrgTx, id: string, action: 'contract.read' | 'contract.draft_send', orgKind: OrgKind) {
+async function loadForAssignment(tx: OrgTx, id: string, action: 'contract.read' | 'contract.draft_send') {
   await authorize(tx, action, { type: 'contract', id });
-  // 居間選項的狀態：依呼叫者自己組織的經紀業別算，不看前端傳入的任何旗標
-  const brokerChoice = await loadBrokerChoice(tx, orgKind);
   const contract = await getContract(tx, id);
   if (!contract) return null;
   // 送簽預覽與送簽用同一組權源事實，原因一致（MIL-205）
@@ -58,7 +49,6 @@ async function loadForAssignment(tx: OrgTx, id: string, action: 'contract.read' 
     leasingAuthority,
     coOwnerConsent,
     masterLease,
-    brokerChoice,
     // 委託管理合約算現況確認附件頁的頁碼要用清單（MIL-212）
     mandateItems: contract.contract_type === 'management' ? await getMandateItems(tx, id) : undefined,
   };
@@ -67,11 +57,10 @@ async function loadForAssignment(tx: OrgTx, id: string, action: 'contract.read' 
 export async function GET(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
-  const orgKind = await callerOrgKind();
-  const read = await readInOrgTx((tx) => loadForAssignment(tx, id, 'contract.read', orgKind));
+  const read = await readInOrgTx((tx) => loadForAssignment(tx, id, 'contract.read'));
   if (!read.ok) return read.response;
   if (!read.value) return contractNotFound();
-  const { contract, routing, stored, leasingAuthority, coOwnerConsent, masterLease, brokerChoice, mandateItems } = read.value;
+  const { contract, routing, stored, leasingAuthority, coOwnerConsent, masterLease, mandateItems } = read.value;
   if (!routing.ok) return jsonError(400, routing.reason);
 
   const assignments = stored.map(({ slot, entityId, practitionerId, partySignerId }) => ({
@@ -85,7 +74,7 @@ export async function GET(request: NextRequest, { params }: ContractRouteCtx) {
     return jsonOk({ data: { printed: await loadPrintedPractitioners(routing.facts, assignments, getPracticeRegistry()) } });
   }
   // 精靈頁的 server component 用同一個函式載入首屏資料（MIL-176）
-  return jsonOk({ data: await buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, brokerChoice, ...(mandateItems ? { mandateItems } : {}) }) });
+  return jsonOk({ data: await buildPractitionerPayload({ contract, routing, assignments, leasingAuthority, coOwnerConsent, masterLease, ...(mandateItems ? { mandateItems } : {}) }) });
 }
 
 function parseAssignments(body: unknown): PractitionerAssignmentInput[] | null {
@@ -108,10 +97,10 @@ const NOT_DRAFT = '僅草稿可改派；已送簽的合約請先撤回';
 export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
-  const assignments = parseAssignments(await readJson(request));
+  // 經紀人的席位由經紀業者自己指派（ADR-0106 決議 8），請求裡帶的值不收，已指派的保留
+  const assignments = parseAssignments(await readJson(request))?.filter((a) => a.slot !== BROKER_SLOT) ?? null;
 
-  const orgKind = await callerOrgKind();
-  const read = await readInOrgTx((tx) => loadForAssignment(tx, id, 'contract.draft_send', orgKind));
+  const read = await readInOrgTx((tx) => loadForAssignment(tx, id, 'contract.draft_send'));
   if (!read.ok) return read.response;
   if (!read.value) return contractNotFound();
   const { contract, routing, stored } = read.value;
@@ -135,13 +124,13 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     if (caseId) await authorize(tx, 'case_member.manage', { type: 'case', id: caseId });
     await replaceAssignments(tx, id, assignments, resolved.value.seats);
     // 執業主體是甲方或乙方時，那一方的姓名與 email 由所選的當事人簽署人帶入（ADR-0018 決議 2）。email 在這裡補，不經過瀏覽器
-    if (resolved.value.partyFills.length > 0) {
-      let fields = locked.fields;
-      for (const fill of resolved.value.partyFills) {
-        fields = withParty({ contract_type: locked.contract_type, fields }, fill.role, { name: fill.name, email: fill.email });
-      }
-      await saveDraft(tx, id, { fields, signature_fields: locked.signature_fields });
+    let fields = locked.fields;
+    for (const fill of resolved.value.partyFills) {
+      fields = withParty({ contract_type: locked.contract_type, fields }, fill.role, { name: fill.name, email: fill.email });
     }
+    // 改派之後，契約上的執業人員與業者登記資料跟著換（#855）
+    fields = await refreshPracticeFields(tx, locked, fields);
+    if (fields !== locked.fields) await saveDraft(tx, id, { fields, signature_fields: locked.signature_fields });
     return jsonOk({ data: { assignments } });
   });
 }

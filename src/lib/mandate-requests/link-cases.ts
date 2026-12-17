@@ -46,4 +46,16 @@ export const LINK_CASES: readonly LinkCase[] = [
   c('master_lease', 'lease', 'managed', 'sublet_unit', false, '住宅包租申請連代管租賃案件（分租單位）：不能連'),
   c('master_lease', 'lease', 'self_managed', 'request_unit', false, '住宅包租申請連自管租賃案件：不能連'),
   c('master_lease', 'lease', 'self_managed', 'sublet_unit', false, '住宅包租申請連自管租賃案件（分租單位）：不能連'),
+  // 委託租賃申請
+  c('letting_mandate', 'letting_mandate', null, 'request_unit', true, '委託租賃申請連委託租賃案件（申請含的單位）：能連'),
+  c('letting_mandate', 'letting_mandate', null, 'sublet_unit', false, '委託租賃申請連委託租賃案件（分租單位）：不能連'),
+  ...(['request_unit', 'sublet_unit'] as const).flatMap((relation) => [
+    c('letting_mandate', 'management', null, relation, false, `委託租賃申請連委託管理案件（${relation}）：不能連`),
+    c('letting_mandate', 'lease', 'managed', relation, false, `委託租賃申請連代管租賃案件（${relation}）：不能連`),
+    c('letting_mandate', 'lease', 'self_managed', relation, false, `委託租賃申請連自管租賃案件（${relation}）：不能連`),
+    c('letting_mandate', 'master_lease', null, relation, false, `委託租賃申請連包租案件（${relation}）：不能連`),
+    c('letting_mandate', 'sublease', null, relation, false, `委託租賃申請連轉租案件（${relation}）：不能連`),
+    c('management', 'letting_mandate', null, relation, false, `委託管理申請連委託租賃案件（${relation}）：不能連`),
+    c('master_lease', 'letting_mandate', null, relation, false, `住宅包租申請連委託租賃案件（${relation}）：不能連`),
+  ]),
 ];

@@ -4,11 +4,12 @@
 // 純函式，沒有 I/O。事實由呼叫端查好傳入，這裡只判斷「能不能建」與「建出什麼」。
 // 寫入案件、成員與案件事件由之後的 repository 負責，見同目錄 README.md。
 
-import { taipeiToday } from '../jobs/dates';
-import { masterLeaseExpired } from '../master-lease-validity/rules';
-import { HOST_ORG_KINDS_FOR_CASE_KIND, type StatutoryCaseKind } from './case-kind';
+import { caseModel } from '../case-model';
+import { masterLeaseInForce } from '../master-lease-validity/rules';
+import { HOST_ORG_KINDS_FOR_CASE_KIND, type EntrustmentCaseKind, type StatutoryCaseKind, type TenancyCaseKind } from './case-kind';
 import {
   buildCaseEvent,
+  taiwanDate,
   type BusinessType,
   type CaseEvent,
   type CaseMemberRelation,
@@ -28,6 +29,7 @@ export const PRACTICE_CATEGORY_FOR_CASE_KIND = {
   management: 'management',
   master_lease: 'master_lease',
   sublease: 'master_lease',
+  letting_mandate: 'brokerage',
 } as const;
 
 /** 各組織種類在「建立新租賃案件」時允許的業務類型（ADR-0023 決議 1）。包租與轉租案件沒有業務類型，不在這張表內。 */
@@ -45,13 +47,15 @@ interface HostOrg {
 export interface PracticeFacts {
   /** 業務類型對應業別的狀態。沒有登錄業別時是 null。 */
   entityStatus: CredentialStatus | null;
-  hasSignableManager: boolean;
+  hasSignablePractitioner: boolean;
 }
 
 /** 代管案件要連到的委託管理案件（ADR-0023 決議 4）。 */
 export interface MandateCaseFacts {
   id: string;
   state: ManagementCaseState;
+  /** 委託期間的最後一天（含）。未定時是 null。 */
+  termEnd?: string | null;
   /** 委託標的清單是否涵蓋這個租賃單位。 */
   coversRentalUnit: boolean;
 }
@@ -65,23 +69,17 @@ export interface MasterLeaseCaseFacts {
   /** 包租案件的租賃單位是否就是這個租賃單位。 */
   coversRentalUnit: boolean;
   /**
-   * 包租案件目前的合約已經全員簽完（`org.contracts.status = 'completed'`）（MIL-211）。
-   * 案件狀態在業者自己的表，業者的程式能自己改，所以轉租案件的建立除了看案件是 active，還要看包租合約已完成。
-   * 完成的包租合約是出租人同意轉租的書面（條例第 9 條、第 29 條）。
-   */
-  contractCompleted: boolean;
-  /**
    * 包租案件的出租人（屋主）。轉租案件把它記成 `owner` 成員（MIL-211）。
    * 只有包租案件來自已接受的申請（`source_request_id` 不是空值）時才有值：沒有申請的舊包租案件，出租人是業者自己的人員，不是屋主。
    */
   ownerPartyId: string | null;
-  /** 包租合約的租期起迄（YYYY-MM-DD）。轉租合約的 `masterLeaseStart`、`masterLeaseEnd` 由它帶入。合約沒有填時是 null。 */
+  /** 包租案件的租期起迄（YYYY-MM-DD）。轉租合約的 `masterLeaseStart`、`masterLeaseEnd` 由它帶入。還沒送簽時是 null。 */
   leaseStart: string | null;
   leaseEnd: string | null;
 }
 
 /** `new_lease` 能建的案件種類。委託管理案件走 `new_management`。 */
-export type NewLeaseCaseKind = Exclude<StatutoryCaseKind, 'management'>;
+export type NewLeaseCaseKind = TenancyCaseKind;
 
 /** 建約 wizard 第一步：建立租賃案件（ADR-0023 決議 1）。 */
 export interface NewLeaseCaseInput {
@@ -110,6 +108,8 @@ export interface NewLeaseCaseInput {
 /** 建立委託管理案件（ADR-0016 決議 9、ADR-0023 決議 5）。 */
 export interface NewManagementCaseInput {
   type: 'new_management';
+  /** 委託管理或委託租賃。兩種委託案件的成立條件與成員相同，差別是業別與簽章人員。 */
+  caseKind?: EntrustmentCaseKind;
   caseId: string;
   hostOrg: HostOrg;
   mandatorPartyId: string;
@@ -127,7 +127,6 @@ interface NewCaseBase {
   orgId: string;
   stateVersion: 0;
   /** 後繼案件不建合約列（ADR-0024 決議 4），新案件的合約由之後的送簽流程掛上。 */
-  currentContractId: null;
 }
 
 export interface NewLeaseCase extends NewCaseBase {
@@ -147,7 +146,7 @@ export interface NewLeaseCase extends NewCaseBase {
 
 export interface NewManagementCase extends NewCaseBase {
   kind: 'management';
-  caseKind: 'management';
+  caseKind: EntrustmentCaseKind;
   state: 'draft';
   validUntil: string | null;
 }
@@ -164,6 +163,7 @@ export type CreationBlockCode =
   | 'host_org_not_allowed'
   | 'practice_entity_not_verified'
   | 'no_signable_manager'
+  | 'no_signable_broker'
   | 'no_valid_mandate'
   | 'no_valid_master_lease'
   | 'invalid_party'
@@ -185,9 +185,10 @@ const MESSAGES: Record<CreationBlockCode, string> = {
   host_org_not_allowed: '這個組織不得建立這種案件。委託管理案件、包租案件與轉租案件只得由執業主體組織建立。',
   practice_entity_not_verified: '執業主體的對應業別不是已驗證，不得建立這種案件。',
   no_signable_manager: '沒有可簽章的專任管理人員，不得建立這種案件。',
+  no_signable_broker: '沒有可簽章的不動產經紀人，不得建立這種案件。',
   no_valid_mandate: '代管案件必須連到有效的委託管理案件，且委託標的必須涵蓋這個租賃單位。',
   // 不區分「沒有包租案件」「包租案件不是這個組織的」「沒涵蓋這個租賃單位」「包租合約還沒簽完」，避免洩漏別的組織的案件
-  no_valid_master_lease: '轉租案件必須連到有效的包租案件，包租合約必須已經簽完，且包租案件必須涵蓋這個租賃單位。',
+  no_valid_master_lease: '轉租案件必須連到有效的包租案件，且包租案件必須涵蓋這個租賃單位。',
   invalid_party: '案件成員的當事人 ID 不得是空白。',
   mandator_equals_mandatary: '委託人與受託人不得是同一個當事人。',
   invalid_valid_until: '委託期間的最後一天必須是有效的 YYYY-MM-DD 日期。',
@@ -218,24 +219,22 @@ function decideNewLease(input: NewLeaseCaseInput, now: Date): CaseCreationResult
 
   // 代管、包租、轉租由執業主體組織主辦，才需要業別驗證與專任管理人員
   const needsPracticeChecks = hostOrg.kind === 'practice' && (caseKind !== 'lease' || businessType === 'managed');
-  if (needsPracticeChecks) codes.push(...practiceBlockCodes(input.practice));
+  if (needsPracticeChecks) codes.push(...practiceBlockCodes(input.practice, caseKind));
 
   const mandate = input.mandateCase;
-  if (caseKind === 'lease' && businessType === 'managed' && !(mandate?.state === 'active' && mandate.coversRentalUnit)) {
+  if (caseKind === 'lease' && businessType === 'managed' && !(mandate?.coversRentalUnit && caseModel.isCaseInForce({ caseKind: 'management', state: mandate.state, termEnd: mandate.termEnd ?? null }, now))) {
     codes.push('no_valid_mandate');
   }
 
-  // 轉租案件必須連到同一個主辦組織的有效包租案件，而且它涵蓋這個租賃單位，租期的最後一天（lease_end）還沒過（ADR-0030 決議 5）。
-  // 到期用台北日期判定：小於或等於 lease_end 仍有效，隔天起擋下。今天由呼叫端傳入的 now 算出，不讀系統時鐘。
-  // 沒有 lease_end（或格式不合）視為已到期，與送簽前檢查的規則相同（master-lease-validity 的 masterLeaseExpired）
+  // 轉租案件必須連到同一個主辦組織的有效包租案件，而且它涵蓋這個租賃單位，租期的最後一天（term_end）還沒過（ADR-0030 決議 5）。
+  // 到期用台北日期判定：小於或等於 term_end 仍有效，隔天起擋下。今天由呼叫端傳入的 now 算出，不讀系統時鐘。
+  // 沒有 term_end（或格式不合）視為已到期，與送簽前檢查的規則相同（master-lease-validity 的 masterLeaseInForce）
   const masterLease = input.masterLeaseCase;
   const masterLeaseValid =
     masterLease !== null &&
     masterLease.orgId === hostOrg.orgId &&
-    masterLease.state === 'active' &&
-    masterLease.contractCompleted &&
     masterLease.coversRentalUnit &&
-    !masterLeaseExpired(masterLease.leaseEnd, taipeiToday(now));
+    masterLeaseInForce(masterLease, taiwanDate(now));
   if (caseKind === 'sublease' && !masterLeaseValid) codes.push('no_valid_master_lease');
 
   const partyIds = [input.lessorPartyId, input.brokerPartyId, caseKind === 'sublease' ? input.ownerPartyId : null];
@@ -259,7 +258,6 @@ function decideNewLease(input: NewLeaseCaseInput, now: Date): CaseCreationResult
       orgId: hostOrg.orgId,
       state: 'draft',
       stateVersion: 0,
-      currentContractId: null,
       caseKind,
       businessType,
       rentalUnitId: input.rentalUnitId,
@@ -283,10 +281,11 @@ function decideNewLease(input: NewLeaseCaseInput, now: Date): CaseCreationResult
 function decideNewManagement(input: NewManagementCaseInput, now: Date): CaseCreationResult {
   const codes: CreationBlockCode[] = [];
   // 委託管理案件由代管業者主辦（ADR-0030 決議 1）。屋主不上線時走代辦申請（ADR-0029 決議 7，2026-11-30 修訂），主辦組織仍是業者
-  if (!HOST_ORG_KINDS_FOR_CASE_KIND.management.includes(input.hostOrg.kind)) {
+  const caseKind = input.caseKind ?? 'management';
+  if (!HOST_ORG_KINDS_FOR_CASE_KIND[caseKind].includes(input.hostOrg.kind)) {
     codes.push('host_org_not_allowed');
   } else {
-    codes.push(...practiceBlockCodes(input.practice));
+    codes.push(...practiceBlockCodes(input.practice, caseKind));
   }
   if (isBlank(input.mandatorPartyId) || isBlank(input.mandataryPartyId)) {
     codes.push('invalid_party');
@@ -301,27 +300,26 @@ function decideNewManagement(input: NewManagementCaseInput, now: Date): CaseCrea
     ok: true,
     case: {
       kind: 'management',
-      caseKind: 'management',
+      caseKind,
       id: input.caseId,
       orgId: input.hostOrg.orgId,
       state: 'draft',
       stateVersion: 0,
-      currentContractId: null,
       validUntil: input.validUntil,
     },
     members: [
       { partyId: input.mandatorPartyId, relation: 'mandator' },
       { partyId: input.mandataryPartyId, relation: 'mandatary' },
     ],
-    event: buildCaseEvent('created', now, { kind: 'management', caseKind: 'management', validUntil: input.validUntil }),
+    event: buildCaseEvent('created', now, { kind: 'management', caseKind, validUntil: input.validUntil }),
   };
 }
 
 /** 執業主體組織主辦時的共同檢查：對應業別已驗證，且至少一位可簽章的專任管理人員。 */
-function practiceBlockCodes(practice: PracticeFacts | null): CreationBlockCode[] {
+function practiceBlockCodes(practice: PracticeFacts | null, caseKind: StatutoryCaseKind): CreationBlockCode[] {
   const codes: CreationBlockCode[] = [];
   if (practice?.entityStatus !== 'verified') codes.push('practice_entity_not_verified');
-  if (!practice?.hasSignableManager) codes.push('no_signable_manager');
+  if (!practice?.hasSignablePractitioner) codes.push(caseKind === 'letting_mandate' ? 'no_signable_broker' : 'no_signable_manager');
   return codes;
 }
 
@@ -354,17 +352,22 @@ export function isPropertyCaseKind(value: unknown): value is NewLeaseCaseKind {
 
 /**
  * 執業主體組織的資格事實：各業別的驗證狀態，以及是否至少有一位可簽章的專任管理人員。
- * 租賃案件（代管）看代管業別，包租案件與轉租案件看包租業別（`PRACTICE_CATEGORY_FOR_CASE_KIND`）。
+ * 租賃案件（代管）看代管業別，包租案件與轉租案件看包租業別，委託租賃案件看經紀業別（`PRACTICE_CATEGORY_FOR_CASE_KIND`）。
  */
 export interface PracticeEligibility {
-  licenses: { management: CredentialStatus | null; master_lease: CredentialStatus | null };
+  licenses: { management: CredentialStatus | null; master_lease: CredentialStatus | null; brokerage?: CredentialStatus | null };
   hasSignableManager: boolean;
+  /** 有沒有可簽章的不動產經紀人。委託租賃案件看它。 */
+  hasSignableBroker?: boolean;
 }
 
 /** 某一種案件適用的 `PracticeFacts`。 */
-export function practiceFactsFor(caseKind: NewLeaseCaseKind, eligibility: PracticeEligibility): PracticeFacts {
-  const category = caseKind === 'lease' ? 'management' : 'master_lease';
-  return { entityStatus: eligibility.licenses[category], hasSignableManager: eligibility.hasSignableManager };
+export function practiceFactsFor(caseKind: StatutoryCaseKind, eligibility: PracticeEligibility): PracticeFacts {
+  const category = caseKind === 'lease' ? 'management' : PRACTICE_CATEGORY_FOR_CASE_KIND[caseKind];
+  return {
+    entityStatus: eligibility.licenses[category] ?? null,
+    hasSignablePractitioner: caseKind === 'letting_mandate' ? eligibility.hasSignableBroker === true : eligibility.hasSignableManager,
+  };
 }
 
 /** 這個組織種類能不能主辦這種案件（ADR-0030 決議 1）。 */

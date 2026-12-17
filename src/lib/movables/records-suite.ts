@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { annexRowOf } from '@/lib/equipment';
 import { createInspection, submitInspection, updateDraft } from '@/lib/inspection-records';
 import { newUlid } from '@/lib/pg/ulid';
@@ -27,7 +28,7 @@ export function describeMovableRecords(label: string, open: () => Promise<Movabl
       const [caseId, contractId] = [newUlid(), newUlid()];
       await sql(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id) VALUES ($1, $2, 'lease', $3, 'self_managed', '測試案件', $4)`, [caseId, env.owner.orgId, state, unitId]);
       await sql(`INSERT INTO org.contracts (id, org_id, status, fields, case_id) VALUES ($1, $2, 'completed', $3::jsonb, $4)`, [contractId, env.owner.orgId, JSON.stringify({ equipmentAnnex: movables.map(rowOf) }), caseId]);
-      await sql('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
+      await sql(ATTACH_CONTRACT_SQL, [caseId, contractId]);
       return caseId;
     }
     const create = (caseId: string, kind: 'move_in' | 'move_out') =>

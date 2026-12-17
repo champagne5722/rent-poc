@@ -7,7 +7,7 @@ import type { OrgTx } from '../pg/with-tx';
 // 條件（全部成立才放行）：
 // 1. 案件是這個組織的包租案件，狀態在生效中、退租中或結算中。
 // 2. 案件來自已接受的申請（`source_request_id` 不是空值）。沒有來源申請的舊案件，`lessor` 是業者自己的人員，不是屋主。
-// 3. 包租租期的最後一天（`org.cases.lease_end`）已經過了。沒填租期視為未過。台北日期由傳入的 `now` 算出，不用資料庫的 `now()`。
+// 3. 包租租期的最後一天（`org.cases.term_end`）已經過了。沒填租期視為未過。台北日期由傳入的 `now` 算出，不用資料庫的 `now()`。
 // 4. 這個物件沒有進行中的轉租案件。
 //
 // 呼叫端必須在已切到案件所在組織的交易內呼叫（組織交易，或 `withCaseMemberTx` 的 fn 內）。授權前的 party 脈絡讀不到
@@ -42,8 +42,8 @@ export async function hasSubleaseInProgress(tx: OrgTx, masterLeaseCaseId: string
       WHERE s.org_id = current_setting('app.org_id', true)
         AND s.case_kind = 'sublease'
         AND s.state NOT IN ('closed', 'aborted')
-        AND (s.linked_master_lease_case_id = $1
-             OR (s.linked_master_lease_case_id IS NULL
+        AND (org.case_prerequisite_id(s.org_id, s.id, 'sublet_under') = $1
+             OR (org.case_prerequisite_id(s.org_id, s.id, 'sublet_under') IS NULL
                  AND s.rental_unit_id IS NOT DISTINCT FROM
                      (SELECT m.rental_unit_id FROM org.cases m WHERE m.id = $1 AND m.org_id = current_setting('app.org_id', true))))
       LIMIT 1`,
@@ -53,8 +53,8 @@ export async function hasSubleaseInProgress(tx: OrgTx, masterLeaseCaseId: string
 }
 
 export async function masterLeaseReleasable(tx: OrgTx, caseId: string, now: Date): Promise<MasterLeaseReleaseCheck> {
-  const { rows } = await tx.query<{ state: string; has_source_request: boolean; lease_end: string | null }>(
-    `SELECT state, source_request_id IS NOT NULL AS has_source_request, to_char(lease_end, 'YYYY-MM-DD') AS lease_end
+  const { rows } = await tx.query<{ state: string; has_source_request: boolean; term_end: string | null }>(
+    `SELECT state, source_request_id IS NOT NULL AS has_source_request, to_char(term_end, 'YYYY-MM-DD') AS term_end
        FROM org.cases
       WHERE id = $1 AND org_id = current_setting('app.org_id', true)
         AND case_kind = 'master_lease'`,
@@ -64,7 +64,7 @@ export async function masterLeaseReleasable(tx: OrgTx, caseId: string, now: Date
   if (!row) return 'not_found';
   if (!(MASTER_LEASE_RELEASE_STATES as readonly string[]).includes(row.state)) return 'wrong_state';
   if (!row.has_source_request) return 'no_source_request';
-  if (!masterLeaseTermEnded(row.lease_end, taiwanDate(now))) return 'term_not_ended';
+  if (!masterLeaseTermEnded(row.term_end, taiwanDate(now))) return 'term_not_ended';
   if (await hasSubleaseInProgress(tx, caseId)) return 'sublease_in_progress';
   return 'ok';
 }

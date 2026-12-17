@@ -1,3 +1,4 @@
+import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { attachContract, findOrCreateParty, insertCaseMember } from '@/lib/case-store';
@@ -39,7 +40,7 @@ async function insertPlainCase(orgId: string, title: string, caseKind: 'lease' |
   await withTx({ kind: 'org', orgId }, async (tx) => {
     // 只有租賃案件有業務類型，轉租案件是 NULL（MIL-203）
     await tx.query(
-      `INSERT INTO org.cases (id, org_id, state, business_type, title, lease_start, lease_end, monthly_rent, case_kind)
+      `INSERT INTO org.cases (id, org_id, state, business_type, title, term_start, term_end, monthly_rent, case_kind)
        VALUES ($1, $2, 'active', $4, $3, '2026-01-01', '2026-12-31', 20000, $5)`,
       [caseId, orgId, title, caseKind === 'lease' ? 'self_managed' : null, caseKind],
     );
@@ -68,7 +69,7 @@ describe('GET /api/cases', () => {
     expect(res.status).toBe(200);
     const rows = (await json(res)).data;
     expect(rows.map((r: { id: string }) => r.id)).toEqual([newer, older]);
-    expect(rows[0]).toMatchObject({ title: '新案件', state: 'active', isHost: true, lesseeNames: '王租客', contractStatus: null, leaseEnd: '2026-12-31', monthlyRent: 20000, orgName: 'A 組織' });
+    expect(rows[0]).toMatchObject({ title: '新案件', state: 'active', isHost: true, lesseeNames: '王租客', contractStatus: null, termEnd: '2026-12-31', monthlyRent: 20000, orgName: 'A 組織' });
     expect(rows[1].lesseeNames).toBeNull();
   });
 
@@ -94,7 +95,7 @@ describe('GET /api/cases', () => {
     const rows = (await json(await getList(new NextRequest('http://localhost/api/cases')))).data;
     expect(rows).toHaveLength(1);
     // 租期與狀態讀得到。轉租租金是包租業者與次承租人之間的約定，owner 讀不到（MIL-211）
-    expect(rows[0]).toMatchObject({ state: 'active', leaseStart: '2026-01-01', leaseEnd: '2026-12-31', monthlyRent: null, lesseeNames: null });
+    expect(rows[0]).toMatchObject({ state: 'active', termStart: '2026-01-01', termEnd: '2026-12-31', monthlyRent: null, lesseeNames: null });
   });
 
   it('viewer 讀得到清單', async () => {
@@ -109,10 +110,11 @@ describe('案件種類（MIL-195，ADR-0030）', () => {
     const caseId = newUlid();
     await withTx({ kind: 'org', orgId }, async (tx) => {
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, state, business_type, title, case_kind, linked_master_lease_case_id)
-         VALUES ($1, $2, 'active', $3, $4, $5, $6)`,
-        [caseId, orgId, businessType, title, caseKind, linked],
+        `INSERT INTO org.cases (id, org_id, state, business_type, title, case_kind)
+         VALUES ($1, $2, 'active', $3, $4, $5)`,
+        [caseId, orgId, businessType, title, caseKind],
       );
+      if (linked) await tx.query(LINK_CASE_SQL, [caseId, 'sublet_under', linked]);
     });
     return caseId;
   }
@@ -192,7 +194,7 @@ describe('GET /api/cases/[id]', () => {
     const owner = await addMemberRow(kit.orgA, id, 'owner', 'ownerrel@example.com', '所有權人');
     asOrg(kit.orgB, owner);
     const body = (await json(await getOne(req('GET'), ctx(id)))).data;
-    expect(body.case).toMatchObject({ state: 'active', leaseStart: '2026-01-01', leaseEnd: '2026-12-31', monthlyRent: null, currentContractId: null });
+    expect(body.case).toMatchObject({ state: 'active', termStart: '2026-01-01', termEnd: '2026-12-31', monthlyRent: null, currentContractId: null });
     expect(body.contracts).toEqual([]);
     expect(body.events).toEqual([]);
     // 自己的成員列讀得到（self_read），別人的讀不到

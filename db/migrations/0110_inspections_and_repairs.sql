@@ -657,11 +657,14 @@ CREATE TABLE org.inspection_certificates (
 ALTER TABLE org.inspection_certificates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org.inspection_certificates FORCE ROW LEVEL SECURITY;
 
+-- 合約以外的標的有兩種，各自的產生欄位掛各自的外鍵。不動產說明書那一欄在 0312
+ALTER TABLE org.signature_records ADD COLUMN certificate_id text GENERATED ALWAYS AS (CASE WHEN subject_type = 'handover_certificate' THEN other_subject_id END) STORED;
 ALTER TABLE org.signature_records ADD CONSTRAINT signature_records_other_subject_fkey
-  FOREIGN KEY (org_id, other_subject_id) REFERENCES org.inspection_certificates (org_id, id);
+  FOREIGN KEY (org_id, certificate_id) REFERENCES org.inspection_certificates (org_id, id);
 
+ALTER TABLE org.signing_lapses ADD COLUMN certificate_id text GENERATED ALWAYS AS (CASE WHEN subject_type = 'handover_certificate' THEN other_subject_id END) STORED;
 ALTER TABLE org.signing_lapses ADD CONSTRAINT signing_lapses_other_subject_fkey
-  FOREIGN KEY (org_id, other_subject_id) REFERENCES org.inspection_certificates (org_id, id);
+  FOREIGN KEY (org_id, certificate_id) REFERENCES org.inspection_certificates (org_id, id);
 
 CREATE INDEX inspection_certificates_by_record ON org.inspection_certificates (org_id, inspection_id, created_at);
 

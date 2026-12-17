@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('../inspection/ConfirmButton', () => ({
-  default: (props: { label: string; title: string; body: string; okText: string; cancelText: string; danger?: boolean; loading: boolean; error?: string | null }) =>
+  default: (props: { label: string; title: string; body: string; okText: string; cancelText: string; danger?: boolean; disabled?: boolean; loading: boolean; error?: string | null }) =>
     createElement(
       'button',
       {
@@ -26,6 +26,7 @@ vi.mock('../inspection/ConfirmButton', () => ({
         'data-ok': props.okText,
         'data-danger': String(props.danger === true),
         'data-loading': String(props.loading),
+        'data-disabled': String(props.disabled === true),
         'data-error': props.error ?? '',
       },
       props.label,
@@ -39,7 +40,7 @@ function render(view: NonNullable<AbandonView>, patch: Partial<AbandonSubmit> = 
 }
 
 describe('草稿', () => {
-  const html = render({ mode: 'abandon' });
+  const html = render({ mode: 'abandon', draft: true });
 
   it('說明：案件還在草稿、放棄後不再進行、合約不會刪除', () => {
     expect(html).toContain('這個案件還在草稿。放棄後，案件不再進行。');
@@ -61,12 +62,12 @@ describe('草稿', () => {
   });
 
   it('送出中：按鈕是載入狀態', () => {
-    expect(render({ mode: 'abandon' }, { busy: true })).toContain('data-loading="true"');
+    expect(render({ mode: 'abandon', draft: true }, { busy: true })).toContain('data-loading="true"');
     expect(html).toContain('data-loading="false"');
   });
 
   it('失敗：固定文字傳給確認視窗，頁面上不重複顯示', () => {
-    const failed = render({ mode: 'abandon' }, { failure: '放棄失敗，請稍後再試。' });
+    const failed = render({ mode: 'abandon', draft: true }, { failure: '放棄失敗，請稍後再試。' });
     expect(failed).toContain('data-error="放棄失敗，請稍後再試。"');
     expect(failed).not.toContain('role="alert"');
     expect(html).not.toContain('放棄失敗');
@@ -76,13 +77,28 @@ describe('草稿', () => {
 describe('簽署中', () => {
   const html = render({ mode: 'withdraw_first' });
 
-  it('說明順序：先撤回送簽，案件回到草稿後才能放棄', () => {
-    expect(html).toContain('簽署中的案件不能直接放棄。');
-    expect(html).toContain('先到目前合約撤回送簽。案件回到草稿後，才能放棄。');
+  it('說明順序：先撤回簽署中的文件，才能放棄', () => {
+    expect(html).toContain('還有文件在簽署中，不能直接放棄案件。');
+    expect(html).toContain('先撤回簽署中的文件，才能放棄。');
   });
 
   it('沒有按鈕', () => {
     expect(html).not.toContain('data-confirm');
     expect(html).not.toContain('<button');
+  });
+});
+
+describe('契約已簽完，另一份必要文件沒有完成（#855）', () => {
+  const html = render({ mode: 'abandon_completed' });
+
+  it('說明契約仍然有效、平台不終止契約、已完成的文件會保留', () => {
+    expect(html).toContain('契約已由雙方簽署完成，在雙方之間仍然有效。放棄案件不會終止契約。');
+    expect(html).toContain('已完成的文件會保留');
+  });
+
+  it('沒有勾選同意與原因之前，按鈕不能按', () => {
+    expect(html).toContain('雙方已同意終止這份契約');
+    expect(html).toContain('放棄的原因</label>');
+    expect(html).toContain('data-disabled="true"');
   });
 });

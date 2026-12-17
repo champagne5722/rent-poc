@@ -181,9 +181,9 @@ describe('規則表版本 1 凍結的簽署序列在版本 3 仍然解析得到'
     { ruleId: 'lease.broker', ruleVersion: 1, role: 'practitioner' },
   ] as const;
 
-  it('規則表版本升到 3，版本 1、2、3 都在支援範圍', () => {
-    expect(SIGNATURE_RULES_VERSION).toBe(3);
-    expect(SUPPORTED_RULE_VERSIONS).toEqual([1, 2, 3]);
+  it('規則表版本升到 4，版本 1 到 4 都在支援範圍', () => {
+    expect(SIGNATURE_RULES_VERSION).toBe(4);
+    expect(SUPPORTED_RULE_VERSIONS).toEqual([1, 2, 3, 4]);
   });
 
   it('凍結序列的每個 rule_id 都找得回規則列與席位，角色與凍結時相同', () => {
@@ -208,15 +208,15 @@ describe('規則表版本 1 凍結的簽署序列在版本 3 仍然解析得到'
   });
 
   it('不認得的版本或 rule_id 回 null，不猜', () => {
-    expect(findSeatRule('lease.master_lease.party_b', 4)).toBeNull();
+    expect(findSeatRule('lease.master_lease.party_b', 5)).toBeNull();
     expect(findSeatRule('lease.master_lease.party_b', 0)).toBeNull();
     expect(findSeatRule('lease.sublease.party_b', 2)).toBeNull();
     expect(findSeatRule('lease.master_lease.broker', 1)).toBeNull();
   });
 
-  it('版本 3 之後，新送簽的序列帶規則表版本 3', () => {
+  it('新送簽的序列帶規則表版本 4', () => {
     const route = routeOfSnapshot('lease', { caseKind: 'sublease', brokerMediated: false });
-    expect(route.kind === 'sequence' && route.plan.ruleVersion).toBe(3);
+    expect(route.kind === 'sequence' && route.plan.ruleVersion).toBe(4);
   });
 });
 
@@ -225,7 +225,7 @@ describe('規則表版本 3：點交證明的包租案件列（MIL-138 段二，
     const route = routeSignatures({ documentType: 'handover_certificate', caseKind: 'master_lease' });
     expect(route.kind).toBe('sequence');
     if (route.kind !== 'sequence') return;
-    expect(route.plan).toMatchObject({ ruleVersion: 3, baseRuleId: 'handover_certificate.lessee_master_lessor' });
+    expect(route.plan).toMatchObject({ ruleVersion: 4, baseRuleId: 'handover_certificate.lessee_master_lessor' });
     expect(route.plan.seats.map((s) => [s.role, s.statuteRef, s.practitioner?.entitySource])).toEqual([
       ['party_a', '§32 第 4 款', undefined],
       ['practitioner', '§32 第 4 款', 'party_b'],
@@ -238,7 +238,7 @@ describe('規則表版本 3：點交證明的包租案件列（MIL-138 段二，
     expect(routeSignatures({ documentType: 'handover_certificate', caseKind: 'lease', businessType: 'self_managed' })).toMatchObject({
       kind: 'not_required',
       ruleId: 'handover_certificate.self_managed',
-      ruleVersion: 3,
+      ruleVersion: 4,
     });
   });
 
@@ -290,7 +290,7 @@ describe('紙本簽署的主辦方席位 hostRole', () => {
   it('契約類型的列都有明確的值，文件類型的列都沒有：新增列時不會漏填', async () => {
     const { SEQUENCE_RULES } = await import('./rules');
     for (const rule of SEQUENCE_RULES) {
-      const isContract = rule.when.documentType === 'lease' || rule.when.documentType === 'management';
+      const isContract = ['lease', 'management', 'letting_mandate'].includes(rule.when.documentType);
       expect(rule.hostRole !== undefined, rule.id).toBe(isContract);
     }
   });

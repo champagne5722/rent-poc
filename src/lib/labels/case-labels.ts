@@ -44,6 +44,13 @@ export const CASE_EVENT_LABELS: Record<CaseEventType, string> = {
   member_added: '加入案件成員',
   contract_attached: '掛上合約草稿',
   member_replaced: '更新成員的 email',
+  document_sent: '文件送簽',
+  document_completed: '文件簽署完成',
+  document_declined: '文件被拒簽',
+  document_voided: '文件撤回',
+  document_attached: '建立文件草稿',
+  lessor_notified: '已通知出租人轉租',
+  assignee_changed: '改派承辦人',
 };
 
 /** `input_rejected` 事件的 payload 帶被拒絕的輸入種類，畫面用這張表說明是哪一種操作。 */
@@ -52,6 +59,10 @@ export const CASE_INPUT_LABELS: Record<CaseInputType, string> = {
   contract_completed: '合約簽署完成',
   contract_declined: '合約被拒簽',
   contract_voided: '合約撤回',
+  document_sent: '文件送簽',
+  document_completed: '文件簽署完成',
+  document_declined: '文件被拒簽',
+  document_voided: '文件撤回',
   abandon: '放棄案件',
   start_move_out: '發起退租',
   cancel_move_out: '取消退租',

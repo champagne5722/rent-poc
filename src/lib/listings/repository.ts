@@ -9,7 +9,7 @@ import { equipmentByUnit } from '../movables/equipment';
 import { notify } from '../notifications/notify';
 
 export type ListingStatus = 'draft' | 'published' | 'unlisted';
-export type UnlistReason = 'manual' | 'case_signing' | 'property_changed';
+export type UnlistReason = 'manual' | 'case_signing' | 'property_changed' | 'case_ended';
 
 export interface Listing extends Omit<ListingInput, 'location'> {
   id: string;
@@ -35,7 +35,7 @@ export interface Listing extends Omit<ListingInput, 'location'> {
   updated_at: string;
 }
 
-/** 屋主自己刊登時，刊登頁的刊登者標示。業者刊登時改成業者名稱（ADR-0101 決議 5），開放業者刊登時再加。 */
+/** 屋主自己刊登時，刊登頁的刊登者標示。業者刊登時是業者名稱（ADR-0101 決議 5），發布時寫入。 */
 export const OWNER_LISTER_LABEL = '屋主自租';
 
 const COLUMNS = `id, property_id, rental_unit_id, status, title, description, rent, deposit, management_fee,
@@ -182,15 +182,26 @@ export async function updateListing(tx: OrgTx, listing: Listing, property: Prope
  * 發布，並帶入租賃單位裡使用中的動產當設備快照。同一個租賃單位已有刊登中的刊登時回 false。判斷交給唯一索引，不先查再寫：兩個並行請求先查都會通過，
  * 後到的才被索引擋下。用 savepoint 接住唯一鍵違反（23505），交易不因此中止。
  */
-export async function publishListing(tx: OrgTx, id: string): Promise<boolean> {
+export interface ListingBasis {
+  /** 業者憑哪一件案件刊登。屋主自己刊登是 null。案件結束時資料庫依它下架。 */
+  sourceCaseId: string | null;
+  /** 業者名稱。屋主自己刊登是 null。 */
+  listerLabel: string | null;
+  /** 經紀業者指定的經紀人。確認時間記發布的時間。 */
+  brokerEmploymentId: string | null;
+}
+
+export async function publishListing(tx: OrgTx, id: string, basis: ListingBasis, now: Date = new Date()): Promise<boolean> {
   const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.listings WHERE id = $1', [id]);
   const unitId = rows[0]?.rental_unit_id;
   const equipment = unitId ? ((await equipmentByUnit(tx, [unitId])).get(unitId) ?? []) : [];
   await tx.query('SAVEPOINT publish_listing');
   try {
     await tx.query(
-      `UPDATE org.listings SET status = 'published', published_at = now(), unlisted_at = NULL, unlisted_reason = NULL, equipment = $2::jsonb WHERE id = $1`,
-      [id, JSON.stringify(equipment)],
+      `UPDATE org.listings SET status = 'published', published_at = $2, unlisted_at = NULL, unlisted_reason = NULL,
+              source_case_id = $3, lister_label = $4, broker_employment_id = $5, broker_confirmed_at = CASE WHEN $5::text IS NULL THEN NULL ELSE $2::timestamptz END, equipment = $6::jsonb
+        WHERE id = $1`,
+      [id, now.toISOString(), basis.sourceCaseId, basis.listerLabel ?? OWNER_LISTER_LABEL, basis.brokerEmploymentId, JSON.stringify(equipment)],
     );
   } catch (error) {
     if ((error as { code?: unknown }).code !== '23505') throw error;

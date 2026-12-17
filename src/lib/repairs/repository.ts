@@ -1,3 +1,4 @@
+import { isEntrustmentCaseKind, type StatutoryCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
 import { Forbidden } from '../authorize';
 import { isTenantRelation } from '../cases';
@@ -201,7 +202,7 @@ interface CaseRow {
 
 async function loadCase(tx: OrgTx, caseId: string): Promise<CaseRow> {
   const { rows } = await tx.query<CaseRow>(
-    `SELECT case_kind, rental_unit_id, current_contract_id FROM org.cases WHERE id = $1 AND org_id = ${ORG} FOR SHARE`,
+    `SELECT case_kind, rental_unit_id, org.case_contract_id(org_id, id) AS current_contract_id FROM org.cases WHERE id = $1 AND org_id = ${ORG} FOR SHARE`,
     [caseId],
   );
   if (!rows[0]) throw new Error(`案件 ${caseId} 不存在`);
@@ -209,7 +210,7 @@ async function loadCase(tx: OrgTx, caseId: string): Promise<CaseRow> {
 }
 
 /** 委託管理案件沒有承租人，不適用修繕紀錄。 */
-const isApplicable = (kase: CaseRow) => kase.case_kind !== 'management';
+const isApplicable = (kase: CaseRow) => !isEntrustmentCaseKind(kase.case_kind as StatutoryCaseKind);
 
 interface RequiredLessee {
   partyId: string;
@@ -307,7 +308,7 @@ async function buildView(tx: OrgTx, source: RepairRecord, audience: RepairAudien
 /** 案件目前合約凍結的設備附件列（合約已完成才有，否則空陣列）。登錄修繕時選「對應設備」用。 */
 export async function listAnnexRows(tx: OrgTx, caseId: string): Promise<RepairAnnexRow[]> {
   const { rows } = await tx.query<{ status: string; fields: EquipmentAnnexSnapshot }>(
-    `SELECT c.status, c.fields FROM org.contracts c JOIN org.cases k ON k.current_contract_id = c.id AND k.org_id = c.org_id
+    `SELECT c.status, c.fields FROM org.contracts c JOIN org.cases k ON k.org_id = c.org_id AND org.case_contract_id(k.org_id, k.id) = c.id
       WHERE k.id = $1 AND c.org_id = ${ORG}`,
     [caseId],
   );

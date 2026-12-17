@@ -1,13 +1,13 @@
 'use client';
 
 // 物件詳情的「刊登」區（#763，ADR-0101）：沒有刊登時建立；有刊登時顯示狀態、內容與下架原因，並能修改、發布、下架。
-// 被 API 擋下的原因（Phase 1 只開放屋主、物件未核對、地址讀不到、禁用字串）原文顯示 API 回的訊息，畫面不預判。
+// 被 API 擋下的原因（物件未核對、單位已出租、地址讀不到、禁用字串）原文顯示 API 回的訊息，畫面不預判。
 // 按鈕都是 default：物件詳情頁頁首已有一顆 primary（新增分租單位），每個畫面至多一顆（backoffice-ui）。
 // 沒有標位置就不能發布，由 API 擋下；卡片先寫出提醒（#823）。
 // 建立與修改的欄位有 9 個，放抽屜（K30：6 到 12 個欄位用抽屜）。
 
 import { useState } from 'react';
-import { App as AntApp, Button, Card, Descriptions, Drawer, Flex, Form, Input, InputNumber, Popconfirm, Typography } from 'antd';
+import { App as AntApp, Button, Card, Descriptions, Drawer, Flex, Form, Input, InputNumber, Popconfirm, Select, Typography } from 'antd';
 import { useRouter } from 'next/navigation';
 import CardNote from '@/components/page/CardNote';
 import EmptyState from '@/components/page/EmptyState';
@@ -48,7 +48,9 @@ interface ListingPanelProps {
   canManage: boolean;
   /** 能不能移除照片。物件封存或不能刊登時，照片可能還公開著，所以仍然能移除（ADR-0114 決議 4）。預設和 canManage 相同。 */
   canRemovePhotos?: boolean;
-  /** 組織或物件不能刊登的原因（listerBlockedReason）。有值時不顯示建立、修改、發布與下架，只寫這句原因。 */
+  /** 經紀業者發布時要指定的經紀人候選（ADR-0106 決議 10）。不必指定時是 null。 */
+  brokers?: { employmentId: string; name: string }[] | null;
+  /** 沒有刊登權的原因。有值時不顯示建立、修改、發布與下架，只寫這句原因。 */
   blockedReason?: string | null;
 }
 
@@ -124,13 +126,14 @@ export function ListingForm({ form, initial, place }: { form: ReturnType<typeof 
   );
 }
 
-export default function ListingPanel({ propertyId, place, listing, canManage: canManageRaw, canRemovePhotos = canManageRaw, blockedReason = null }: ListingPanelProps) {
+export default function ListingPanel({ propertyId, place, listing, canManage: canManageRaw, canRemovePhotos = canManageRaw, blockedReason = null, brokers = null }: ListingPanelProps) {
   const canManage = canManageRaw && blockedReason === null;
   const { message } = AntApp.useApp();
   const router = useRouter();
   const [form] = Form.useForm<ListingFormValues>();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [broker, setBroker] = useState<string | undefined>(undefined);
 
   // 每個動作的結果：成功顯示訊息並重新載入，失敗顯示 API 的訊息（原文）
   const settle = (result: ApiCallResult<unknown>, success: string): boolean => {
@@ -170,7 +173,7 @@ export default function ListingPanel({ propertyId, place, listing, canManage: ca
       <Flex align="center" gap="small">
         <Button onClick={() => setOpen(true)}>{LISTING_TEXT.editButton}</Button>
         {actions.publish && (
-          <Button loading={busy} onClick={() => void run(() => publishListingRequest(listing.id), LISTING_TEXT.published)}>
+          <Button loading={busy} onClick={() => void run(() => publishListingRequest(listing.id, broker), LISTING_TEXT.published)}>
             {LISTING_TEXT.publishButton}
           </Button>
         )}
@@ -195,6 +198,13 @@ export default function ListingPanel({ propertyId, place, listing, canManage: ca
           <Flex vertical gap="middle">
             <ListingSummary listing={listing} />
             <ListingPhotos listingId={listing.id} photoIds={listing.photo_ids} canManage={canManage} canRemove={canRemovePhotos} />
+            {canManage && actions?.publish && brokers && (
+              <Form layout="vertical" component="div">
+                <Form.Item label="廣告稿的經紀人" required extra={brokers.length === 0 ? '目前沒有可簽章的經紀人，請先到執業主體頁完成人員的核對。' : '發布前必須指定，平台會記下這位經紀人與確認的時間。'}>
+                  <Select aria-label="廣告稿的經紀人" placeholder="請選自家的經紀人" value={broker} onChange={setBroker} options={brokers.map((b) => ({ value: b.employmentId, label: b.name }))} />
+                </Form.Item>
+              </Form>
+            )}
             {blockedReason ? <CardNote>{blockedReason}</CardNote> : reminder && <CardNote>{reminder}</CardNote>}
           </Flex>
         ) : (

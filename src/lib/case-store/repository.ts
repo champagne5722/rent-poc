@@ -1,6 +1,8 @@
 import type { CaseEvent, CaseMemberRelation, CaseState, MandateCaseFacts, MasterLeaseCaseFacts, NewCase, NewCaseMember } from '../cases';
+import { taiwanDate } from '../cases';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import { ATTACH_CONTRACT_SQL } from './link-sql';
 import type { CaseEventRecord, CaseMemberRecord, CaseRecord } from './types';
 
 // 案件、案件成員、案件事件的 repository（MIL-115）。寫法照 src/lib/contracts/repository.ts：
@@ -23,9 +25,10 @@ interface CaseRow {
   linked_master_lease_case_id: string | null;
   predecessor_case_id: string | null;
   handover_id: string | null;
-  valid_until: string | null;
-  lease_start: string | null;
-  lease_end: string | null;
+  term_start: string | null;
+  term_end: string | null;
+  original_term_end: string | null;
+  assignee_member_id: string | null;
   monthly_rent: number | null;
   social_housing: boolean;
   default_rent_account_id: string | null;
@@ -35,13 +38,15 @@ interface CaseRow {
 }
 
 const CASE_COLUMNS = `id, org_id, case_kind, state, state_version, business_type, title, rental_unit_id, property_id,
-  current_contract_id, linked_mandate_case_id, linked_master_lease_case_id, predecessor_case_id, handover_id,
-  to_char(valid_until, 'YYYY-MM-DD') AS valid_until, to_char(lease_start, 'YYYY-MM-DD') AS lease_start,
-  to_char(lease_end, 'YYYY-MM-DD') AS lease_end, monthly_rent, social_housing, default_rent_account_id,
+  org.case_contract_id(org_id, id) AS current_contract_id,
+  org.case_prerequisite_id(org_id, id, 'managed_under') AS linked_mandate_case_id,
+  org.case_prerequisite_id(org_id, id, 'sublet_under') AS linked_master_lease_case_id, predecessor_case_id, handover_id,
+  to_char(term_start, 'YYYY-MM-DD') AS term_start, to_char(term_end, 'YYYY-MM-DD') AS term_end,
+  to_char(original_term_end, 'YYYY-MM-DD') AS original_term_end, assignee_member_id, monthly_rent, social_housing, default_rent_account_id,
   default_deposit_account_id, created_at, updated_at`;
 
 /** 領域程式分租賃類與委託管理兩類。資料庫只存案件種類，類別由它推出。 */
-const kindOf = (caseKind: CaseRecord['caseKind']): CaseRecord['kind'] => (caseKind === 'management' ? 'management' : 'lease');
+const kindOf = (caseKind: CaseRecord['caseKind']): CaseRecord['kind'] => (caseKind === 'management' || caseKind === 'letting_mandate' ? 'management' : 'lease');
 
 function toCase(row: CaseRow): CaseRecord {
   return {
@@ -60,9 +65,10 @@ function toCase(row: CaseRow): CaseRecord {
     linkedMasterLeaseCaseId: row.linked_master_lease_case_id,
     predecessorCaseId: row.predecessor_case_id,
     handoverId: row.handover_id,
-    validUntil: row.valid_until,
-    leaseStart: row.lease_start,
-    leaseEnd: row.lease_end,
+    termStart: row.term_start,
+    termEnd: row.term_end,
+    originalTermEnd: row.original_term_end,
+    assigneeMemberId: row.assignee_member_id,
     monthlyRent: row.monthly_rent,
     socialHousing: row.social_housing,
     defaultRentAccountId: row.default_rent_account_id,
@@ -78,7 +84,7 @@ export async function getCase(tx: OrgTx, id: string): Promise<CaseRecord | null>
   return rows[0] ? toCase(rows[0]) : null;
 }
 
-/** 新建案件列。`NewCase` 來自 `decideCaseCreation`。合約之後用 `setCurrentContract` 掛上。 */
+/** 新建案件列與它的前提關係。`NewCase` 來自 `decideCaseCreation`。合約之後用 `setCurrentContract` 掛上。標的由資料庫從 `rentalUnitId` 帶入。 */
 export async function insertCase(
   tx: OrgTx,
   newCase: NewCase,
@@ -86,23 +92,28 @@ export async function insertCase(
     title: string;
     propertyId: string | null;
     rentalUnitId: string | null;
-    leaseStart?: string | null;
-    leaseEnd?: string | null;
+    termStart?: string | null;
+    termEnd?: string | null;
     monthlyRent?: number | null;
     /** 社宅代管案件旗標，預設 false（MIL-123）。 */
     socialHousing?: boolean;
     /** 案件來自哪一份申請（MIL-239）。資料庫的觸發器 cases_source_guard 再檢查一次，建立後不能修改。 */
     sourceRequestId?: string | null;
+    /** 從哪一筆刊登的詢問擬約（ADR-0108 決議 3）。 */
+    sourceInquiryId?: string | null;
+    /** 承辦人：建立案件的人。他是主辦組織的成員時記下，不是時留空。改派的畫面還沒做。 */
+    assigneePartyId?: string | null;
   },
   now: Date,
 ): Promise<void> {
   const lease = newCase.kind === 'lease' ? newCase : null;
   await tx.query(
     `INSERT INTO org.cases
-       (id, org_id, case_kind, state, state_version, business_type, title, rental_unit_id, property_id, current_contract_id,
-        linked_mandate_case_id, predecessor_case_id, handover_id, valid_until, lease_start, lease_end, monthly_rent,
-        created_at, social_housing, linked_master_lease_case_id, source_request_id)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, 0, $4, $5, $6, $7, NULL, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+       (id, org_id, case_kind, state, state_version, business_type, title, rental_unit_id, property_id,
+        predecessor_case_id, handover_id, term_start, term_end, monthly_rent, created_at, social_housing, source_request_id, source_inquiry_id, assignee_member_id)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, 0, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+       (SELECT om.id FROM control.org_memberships om JOIN control.users u ON u.id = om.user_id
+         WHERE om.org_id = current_setting('app.org_id', true) AND u.party_id = $17 LIMIT 1))`,
     [
       newCase.id,
       newCase.caseKind,
@@ -111,18 +122,49 @@ export async function insertCase(
       extra.title,
       extra.rentalUnitId,
       extra.propertyId,
-      lease?.linkedMandateCaseId ?? null,
       lease?.predecessorCaseId ?? null,
       lease?.handoverId ?? null,
-      newCase.kind === 'management' ? newCase.validUntil : null,
-      extra.leaseStart ?? null,
-      extra.leaseEnd ?? null,
+      extra.termStart ?? null,
+      (newCase.kind === 'management' ? newCase.validUntil : null) ?? extra.termEnd ?? null,
       extra.monthlyRent ?? null,
       now.toISOString(),
       extra.socialHousing ?? false,
-      lease?.linkedMasterLeaseCaseId ?? null,
       extra.sourceRequestId ?? null,
+      extra.sourceInquiryId ?? null,
+      extra.assigneePartyId ?? null,
     ],
+  );
+  if (lease?.linkedMandateCaseId) await setPrerequisite(tx, newCase.id, 'managed_under', lease.linkedMandateCaseId);
+  if (lease?.linkedMasterLeaseCaseId) await setPrerequisite(tx, newCase.id, 'sublet_under', lease.linkedMasterLeaseCaseId);
+}
+
+/**
+ * 把這個租賃單位有生效委託租賃案件的經紀業者帶入居間（ADR-0106 決議 8）。建立租賃案件之後、建立合約之前呼叫。
+ * 回有沒有帶入。不回是哪一家。
+ */
+export async function linkBrokeringCase(tx: OrgTx, caseId: string, now: Date): Promise<boolean> {
+  const { rows } = await tx.query<{ linked: boolean }>('SELECT registry.link_brokering_case($1, $2::date) AS linked', [caseId, taiwanDate(now)]);
+  return rows[0].linked;
+}
+
+/**
+ * 這件案件用這段期間送簽，會不會和同一個租賃單位上的同一種委託或包租重疊（ADR-0104 決議 4、ADR-0106 決議 4、5）。
+ * 送簽時資料庫會再擋一次（23P01）。先問是為了在服務商建立任務之前擋下，並給清楚的訊息。
+ */
+export async function caseTermAvailable(tx: OrgTx, caseId: string, term: { start: string; end: string }): Promise<boolean> {
+  const { rows } = await tx.query<{ ok: boolean }>('SELECT registry.case_term_available($1, $2::date, $3::date) AS ok', [caseId, term.start, term.end]);
+  return rows[0].ok;
+}
+
+/**
+ * 連到同一個組織的前提案件。已有同一種關係時改連新的那一件（續約）。
+ * 仲介成交的前提（brokered_under）可能在別的組織，只由資料庫的 `registry.link_brokering_case` 寫入。
+ */
+export async function setPrerequisite(tx: OrgTx, caseId: string, kind: 'managed_under' | 'sublet_under', prerequisiteCaseId: string): Promise<void> {
+  await tx.query(
+    `INSERT INTO org.case_links (org_id, case_id, kind, prerequisite_case_id) VALUES (current_setting('app.org_id', true), $1, $2, $3)
+     ON CONFLICT (org_id, case_id, kind) DO UPDATE SET prerequisite_case_id = EXCLUDED.prerequisite_case_id`,
+    [caseId, kind, prerequisiteCaseId],
   );
 }
 
@@ -142,13 +184,12 @@ export async function getCaseSourceRequestId(tx: OrgTx, caseId: string): Promise
  * 找這個租賃單位上、目前組織主辦的有效包租案件，給「建立轉租案件」的判定函式當事實（ADR-0030 決議 5）。
  *
  * 誰能呼叫：已在 `inOrgTx` 內的程式碼，由呼叫端先 authorize()。
- * 回什麼：包租案件的事實。優先回「active 而且目前的合約已經簽完」的那一筆，其次 active，最後是最新的一筆；沒有則回 null。
- *   - `contractCompleted`：案件目前的合約（`current_contract_id`，而且合約屬於這個案件）狀態是 `completed`（MIL-211）。
+ * 回什麼：包租案件的事實。優先回生效中的那一筆，最後是最新的一筆；沒有則回 null。有沒有效由 src/lib/case-model 判斷。
  *   - `ownerPartyId`：包租案件現在有效的 `lessor` 成員。只有案件來自已接受的申請（`source_request_id` 不是空值）時才回，
  *     因為沒有申請的舊包租案件，`lessor` 是業者自己的人員，不是屋主。
- *   - `leaseStart`、`leaseEnd`：已完成的包租合約的租期起迄。合約沒完成或沒填時是 null。
+ *   - `leaseStart`、`leaseEnd`：案件的租期起迄，送簽時由合約寫入。還沒送簽時是 null。
  * 為什麼安全：查詢明確限定 `org_id` 等於目前組織，所以即使目前身分因成員關係讀得到別的組織的案件，
- * 這裡也不會回它們。判定函式對「沒有」「別的組織」「沒涵蓋」「不是 active」「合約沒簽完」回完全相同的說明，
+ * 這裡也不會回它們。判定函式對「沒有」「別的組織」「沒涵蓋」「不是生效中」回完全相同的說明，
  * 呼叫者因此無法由拒絕訊息得知別的組織有沒有包租案件。案件與合約的狀態在業者自己的表，不得只靠它們授權（MIL-239 已知缺口）：
  * 轉租案件的 owner 成員只讓屋主讀得到租期與狀態，不給任何寫入權限。
  */
@@ -157,24 +198,20 @@ export async function findCoveringMasterLeaseCase(tx: OrgTx, rentalUnitId: strin
     id: string;
     org_id: string;
     state: MasterLeaseCaseFacts['state'];
-    contract_completed: boolean;
     owner_party_id: string | null;
-    lease_start: string | null;
-    lease_end: string | null;
+    term_start: string | null;
+    term_end: string | null;
   }>(
     `SELECT k.id, k.org_id, k.state,
-            coalesce(c.status = 'completed', false) AS contract_completed,
             CASE WHEN k.source_request_id IS NOT NULL THEN
               (SELECT m.party_id FROM org.case_members m
                 WHERE m.case_id = k.id AND m.org_id = k.org_id AND m.relation = 'lessor' AND upper_inf(m.valid_period)
                 ORDER BY m.id LIMIT 1)
             END AS owner_party_id,
-            CASE WHEN c.status = 'completed' THEN nullif(c.fields->>'startDate', '') END AS lease_start,
-            CASE WHEN c.status = 'completed' THEN nullif(c.fields->>'endDate', '') END AS lease_end
+            to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end
        FROM org.cases k
-       LEFT JOIN org.contracts c ON c.id = k.current_contract_id AND c.org_id = k.org_id AND c.case_id = k.id
-      WHERE k.case_kind = 'master_lease' AND k.rental_unit_id = $1 AND k.org_id = current_setting('app.org_id', true)
-      ORDER BY (k.state = 'active' AND coalesce(c.status = 'completed', false)) DESC, (k.state = 'active') DESC, k.id DESC
+      WHERE k.case_kind = 'master_lease' AND EXISTS (SELECT 1 FROM org.case_targets t WHERE t.org_id = k.org_id AND t.case_id = k.id AND t.rental_unit_id = $1) AND k.org_id = current_setting('app.org_id', true)
+      ORDER BY (k.state = 'active') DESC, k.term_end DESC NULLS LAST, k.id DESC
       LIMIT 1`,
     [rentalUnitId],
   );
@@ -185,32 +222,30 @@ export async function findCoveringMasterLeaseCase(tx: OrgTx, rentalUnitId: strin
         orgId: row.org_id,
         state: row.state,
         coversRentalUnit: true,
-        contractCompleted: row.contract_completed,
         ownerPartyId: row.owner_party_id,
-        leaseStart: row.lease_start,
-        leaseEnd: row.lease_end,
+        leaseStart: row.term_start,
+        leaseEnd: row.term_end,
       }
     : null;
 }
 
 /**
  * 找涵蓋這個租賃單位、目前組織主辦的有效委託管理案件，給「建立代管的租賃案件」的判定函式當事實（ADR-0023 決議 4）。
- * 委託管理案件的委託標的在目前合約的委託標的清單（`org.contract_mandate_items`），清單列的 `rental_unit_id` 是租賃單位（MIL-212）。
- * 一個案件涵蓋清單上的每個單位。舊列對不回租賃單位時 `rental_unit_id` 是空值，不算涵蓋任何單位。
+ * 案件涵蓋哪些租賃單位看 `org.case_targets`。委託管理案件的標的由資料庫跟著合約的委託標的清單同步。
  * 優先回 active 的那一筆；沒有則回 null。查詢明確限定 `org_id` 等於目前組織，與 `findCoveringMasterLeaseCase` 同理。
  * 委託範圍（收租、押金、修繕、點交）不在這裡判斷：它限制受託人的動作，不決定能不能建案件。
  */
 export async function findCoveringMandateCase(tx: OrgTx, rentalUnitId: string): Promise<MandateCaseFacts | null> {
-  const { rows } = await tx.query<{ id: string; state: MandateCaseFacts['state'] }>(
-    `SELECT k.id, k.state FROM org.cases k
-       JOIN org.contract_mandate_items i ON i.org_id = k.org_id AND i.contract_id = k.current_contract_id
-      WHERE k.case_kind = 'management' AND k.org_id = current_setting('app.org_id', true) AND i.rental_unit_id = $1
+  const { rows } = await tx.query<{ id: string; state: MandateCaseFacts['state']; term_end: string | null }>(
+    `SELECT k.id, k.state, to_char(k.term_end, 'YYYY-MM-DD') AS term_end FROM org.cases k
+       JOIN org.case_targets t ON t.org_id = k.org_id AND t.case_id = k.id
+      WHERE k.case_kind = 'management' AND k.org_id = current_setting('app.org_id', true) AND t.rental_unit_id = $1
       ORDER BY (k.state = 'active') DESC, k.id DESC
       LIMIT 1`,
     [rentalUnitId],
   );
   const row = rows[0];
-  return row ? { id: row.id, state: row.state, coversRentalUnit: true } : null;
+  return row ? { id: row.id, state: row.state, termEnd: row.term_end, coversRentalUnit: true } : null;
 }
 
 /**
@@ -229,12 +264,12 @@ export async function getMandatorPartyId(tx: OrgTx, mandateCaseId: string): Prom
   return rows[0]?.party_id ?? null;
 }
 
-/** 案件的目前合約改指向另一份合約。不寫事件，事件由呼叫端的 `attachContract` 寫。 */
-export async function setCurrentContract(tx: OrgTx, caseId: string, contractId: string, now: Date): Promise<void> {
-  const { rows } = await tx.query(
-    `UPDATE org.cases SET current_contract_id = $2, updated_at = $3 WHERE id = $1 RETURNING id`,
-    [caseId, contractId, now.toISOString()],
-  );
+/**
+ * 案件的契約項目改指向另一份合約。不寫事件，事件由呼叫端的 `attachContract` 寫。
+ * 契約項目的 requirement_key 一律是 `<案件種類>.contract`（`src/lib/case-model/definitions`）。
+ */
+export async function setCurrentContract(tx: OrgTx, caseId: string, contractId: string): Promise<void> {
+  const { rows } = await tx.query(`${ATTACH_CONTRACT_SQL} RETURNING case_id`, [caseId, contractId]);
   if (rows.length === 0) throw new Error(`案件 ${caseId} 不存在，無法掛上合約`);
 }
 
@@ -242,12 +277,12 @@ export async function setCurrentContract(tx: OrgTx, caseId: string, contractId: 
 export async function updateLeaseTerms(
   tx: OrgTx,
   caseId: string,
-  terms: { leaseStart: string | null; leaseEnd: string | null; monthlyRent: number | null },
+  terms: { termStart: string | null; termEnd: string | null; monthlyRent: number | null },
   now: Date,
 ): Promise<void> {
   await tx.query(
-    `UPDATE org.cases SET lease_start = $2, lease_end = $3, monthly_rent = $4, updated_at = $5 WHERE id = $1`,
-    [caseId, terms.leaseStart, terms.leaseEnd, terms.monthlyRent, now.toISOString()],
+    `UPDATE org.cases SET term_start = $2, term_end = $3, monthly_rent = $4, updated_at = $5 WHERE id = $1`,
+    [caseId, terms.termStart, terms.termEnd, terms.monthlyRent, now.toISOString()],
   );
 }
 
@@ -457,8 +492,8 @@ export interface CaseSummary {
   linkedMandateCaseId: string | null;
   /** 轉租案件連到的包租案件。舊的轉租案件沒有。 */
   linkedMasterLeaseCaseId: string | null;
-  leaseStart: string | null;
-  leaseEnd: string | null;
+  termStart: string | null;
+  termEnd: string | null;
   monthlyRent: number | null;
   /** 目前合約的狀態。沒有合約（後繼案件、草稿被刪）是 null。 */
   contractStatus: string | null;
@@ -485,9 +520,9 @@ interface SummaryRow extends CaseRow {
 export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string; sourceRequestId?: string } = {}): Promise<CaseSummary[]> {
   const { rows } = await tx.query<SummaryRow>(
     `SELECT k.id, k.org_id, o.name AS org_name, k.case_kind, k.state, k.business_type, k.title,
-            k.property_id, k.linked_mandate_case_id,
-            CASE WHEN k.org_id = current_setting('app.org_id', true) THEN k.linked_master_lease_case_id END AS linked_master_lease_case_id,
-            to_char(k.lease_start, 'YYYY-MM-DD') AS lease_start, to_char(k.lease_end, 'YYYY-MM-DD') AS lease_end,
+            k.property_id, org.case_prerequisite_id(k.org_id, k.id, 'managed_under') AS linked_mandate_case_id,
+            CASE WHEN k.org_id = current_setting('app.org_id', true) THEN org.case_prerequisite_id(k.org_id, k.id, 'sublet_under') END AS linked_master_lease_case_id,
+            to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end,
             CASE WHEN k.org_id = current_setting('app.org_id', true)
                    OR org.case_relations_of_current_party(k.id)
                       && ARRAY['lessor', 'lessee', 'co_lessee', 'mandator', 'mandatary', 'practitioner', 'broker']
@@ -498,7 +533,7 @@ export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string
               WHERE m.case_id = k.id AND m.relation IN ('lessee', 'co_lessee') AND upper_inf(m.valid_period)) AS lessee_names
        FROM org.cases k
        JOIN control.orgs o ON o.id = k.org_id
-       LEFT JOIN org.contracts c ON c.id = k.current_contract_id
+       LEFT JOIN org.contracts c ON c.id = org.case_contract_id(k.org_id, k.id)
       WHERE ($1::text IS NULL OR k.property_id = $1)
         AND ($2::text IS NULL OR (k.source_request_id = $2 AND k.org_id = current_setting('app.org_id', true)))
       ORDER BY k.id DESC`,
@@ -516,8 +551,8 @@ export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string
     propertyId: r.property_id,
     linkedMandateCaseId: r.linked_mandate_case_id,
     linkedMasterLeaseCaseId: r.linked_master_lease_case_id,
-    leaseStart: r.lease_start,
-    leaseEnd: r.lease_end,
+    termStart: r.term_start,
+    termEnd: r.term_end,
     monthlyRent: r.monthly_rent,
     contractStatus: r.contract_status,
     lesseeNames: r.lessee_names,
@@ -573,7 +608,7 @@ export interface CaseContractRow {
 /** 案件下的合約，新的在前。主辦組織與 lessor 等關係讀得到（contracts 的 member_read 政策）。 */
 export async function listContractsOfCase(tx: OrgTx, caseId: string): Promise<CaseContractRow[]> {
   const { rows } = await tx.query<{ id: string; status: string; derived_from: string | null; created_at: Date; is_current: boolean }>(
-    `SELECT c.id, c.status, c.derived_from, c.created_at, (c.id = k.current_contract_id) AS is_current
+    `SELECT c.id, c.status, c.derived_from, c.created_at, (c.id = org.case_contract_id(k.org_id, k.id)) AS is_current
        FROM org.contracts c JOIN org.cases k ON k.id = c.case_id
       WHERE c.case_id = $1 ORDER BY c.id DESC`,
     [caseId],
@@ -594,15 +629,15 @@ export async function caseHasContracts(tx: OrgTx, caseId: string): Promise<boole
 }
 
 /**
- * 委託管理案件的委託期間最後一天（MIL-245）：送簽委託管理合約時，從合約的 `termEnd` 寫進 `valid_until`。
- * 只在案件還是草稿時寫：案件離開草稿之後觸發器不讓改（cases_valid_until_freeze）。
+ * 委託管理與委託租賃案件的委託期間（MIL-245）：送簽時從合約的 `termStart`、`termEnd` 寫進案件。
+ * 只在案件還是草稿時寫：案件離開草稿之後觸發器不讓改（cases_term_freeze）。
  * 呼叫端必須在 `contract_sent` 轉移之前呼叫，案件才還在草稿。回是否有寫入。
  */
-export async function setMandateValidUntil(tx: OrgTx, caseId: string, validUntil: string, now: Date): Promise<boolean> {
+export async function setMandateTerm(tx: OrgTx, caseId: string, term: { termStart: string | null; termEnd: string | null }, now: Date): Promise<boolean> {
   const { rows } = await tx.query(
-    `UPDATE org.cases SET valid_until = $2::date, updated_at = $3
-      WHERE id = $1 AND case_kind = 'management' AND state = 'draft' RETURNING id`,
-    [caseId, validUntil, now.toISOString()],
+    `UPDATE org.cases SET term_start = $2::date, term_end = $3::date, updated_at = $4
+      WHERE id = $1 AND case_kind IN ('management', 'letting_mandate') AND state = 'draft' RETURNING id`,
+    [caseId, term.termStart, term.termEnd, now.toISOString()],
   );
   return rows.length > 0;
 }

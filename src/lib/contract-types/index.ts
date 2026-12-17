@@ -7,6 +7,7 @@
 import type { ContractType } from '../labels';
 import type { ContractFields, ContractPartyRole } from '../types';
 import { leaseDefinition } from './lease';
+import { lettingMandateDefinition } from './letting-mandate';
 import { managementDefinition } from './management';
 import { masterLeaseDefinition } from './master-lease';
 import { subleaseDefinition } from './sublease';
@@ -46,6 +47,7 @@ const DEFINITIONS: Readonly<Record<ContractType, ContractTypeDefinition>> = {
   management: managementDefinition,
   master_lease: masterLeaseDefinition,
   sublease: subleaseDefinition,
+  letting_mandate: lettingMandateDefinition,
 };
 
 export const CONTRACT_TYPES = Object.keys(DEFINITIONS) as ContractType[];

@@ -1033,6 +1033,10 @@ BEGIN
   ) THEN
     RETURN 'bound';
   END IF;
+  -- 仲介成交的租約（#855）：經紀業者指派了自家的經紀人來簽。只開放那一位經紀人的事實，不開放人員名單
+  IF registry.is_brokering_entity(v_org, p_entity_id) THEN
+    RETURN 'brokering';
+  END IF;
   RETURN 'none';
 END
 $$;
@@ -1114,7 +1118,7 @@ BEGIN
     RETURN;
   END IF;
   v_relation := registry.caller_relation(v_entity);
-  IF v_relation = 'none' THEN
+  IF v_relation IN ('none', 'brokering') THEN
     RETURN;
   END IF;
   v_real := v_relation = 'own' AND p_membership_id IS NOT NULL;
@@ -1162,12 +1166,13 @@ BEGIN
     RETURN v_empty;
   END IF;
   v_relation := registry.caller_relation(v_entity);
-  IF v_relation = 'none' THEN
+  IF v_relation = 'none' OR (v_relation = 'brokering' AND NOT registry.is_brokering_entity(nullif(current_setting('app.org_id', true), ''), v_entity, coalesce(p_employment_id, ''))) THEN
     RETURN v_empty;
   END IF;
-  v_full := v_relation IN ('own', 'bound');
+  v_full := v_relation IN ('own', 'bound', 'brokering');
   v_own := v_relation = 'own';
-  v_real := v_own AND p_employment_id IS NOT NULL;
+  -- 經紀業者指派的那一位經紀人要收得到簽署信，所以也給真實 email
+  v_real := p_employment_id IS NOT NULL AND (v_own OR registry.is_brokering_entity(nullif(current_setting('app.org_id', true), ''), v_entity, p_employment_id));
 
   SELECT jsonb_build_object(
     'entity_id', v_entity,
@@ -1209,7 +1214,7 @@ BEGIN
        WHERE m.entity_id = v_entity
          AND (p_employment_id IS NULL OR m.id = p_employment_id)
          AND (v_own
-              OR (v_relation = 'bound' AND p_employment_id IS NOT NULL)
+              OR (v_relation IN ('bound', 'brokering') AND p_employment_id IS NOT NULL)
               OR (p.state = 'verified' AND m.state = 'verified'))), '[]'::jsonb)
   ) INTO v_result;
   RETURN v_result;

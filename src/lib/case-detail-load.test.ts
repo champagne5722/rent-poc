@@ -34,10 +34,12 @@ vi.mock('./case-store', () => ({
   listCaseMembers: () => query([]),
   listContractsOfCase: () => query([]),
   listCaseEvents: () => query([]),
+  loadCaseSnapshot: () => query({ state: 'active', documents: [] }),
   hasValidMandate: () => query(true),
   masterLeaseReleasable: () => query(false),
   withCaseMemberTx: async () => undefined,
 }));
+vi.mock('./case-documents/view', () => ({ loadCaseDocumentViews: () => query([]), loadBrokeringView: () => query(null) }));
 vi.mock('./sublease-owner-notice/external-record', () => ({ getRecordedNoticeDateForOwner: async () => null }));
 
 beforeEach(() => {

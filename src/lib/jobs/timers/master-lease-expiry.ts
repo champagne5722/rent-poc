@@ -13,7 +13,7 @@ import type { OrgTimer, TimerFire } from './registry';
 //   expired         台北日期晚於 lease_end，也就是到期的隔天起。日期是 lease_end 加 1 日。
 //   entered_move_out 包租案件在退租中。日期是進入退租的台北日期（最近一次 move_out_started 事件）。
 //
-// 到期用案件的 lease_end 判定（送簽時由合約欄位同步並凍結）。日期取條件首次成立的那一天（registry.ts 的規則），
+// 到期用案件的 term_end 判定（送簽時由合約欄位同步並凍結）。日期取條件首次成立的那一天（registry.ts 的規則），
 // 所以補跑與重跑只通知一次。只看狀態是 active 或 move_out 的包租案件。fire 內不呼叫外部 API。
 //
 // 沒有「到期前 60 日」的提醒：法律沒有要求，不加骨幹不需要的提醒（MIL-211 資料段二乙，使用者 2026-11-29 的原則）。
@@ -31,7 +31,7 @@ const LISTED_TITLES = 10;
 const IN_PROGRESS_SUBLEASE = `s.state IN ('draft', 'signing', 'active', 'move_out', 'settling')`;
 
 async function scan(tx: OrgTx, today: string): Promise<TimerFire[]> {
-  const base = `FROM org.cases k WHERE k.org_id = ${IN_ORG} AND k.case_kind = 'master_lease' AND k.lease_end IS NOT NULL`;
+  const base = `FROM org.cases k WHERE k.org_id = ${IN_ORG} AND k.case_kind = 'master_lease' AND k.term_end IS NOT NULL`;
   const window = async (event: string, dateExpr: string, condition: string): Promise<TimerFire[]> => {
     const { rows } = await tx.query<{ id: string; due: string }>(
       `SELECT k.id, to_char(${dateExpr}, 'YYYY-MM-DD') AS due ${base} AND k.state IN ('active', 'move_out') AND ${condition} ORDER BY k.id`,
@@ -50,8 +50,8 @@ async function scan(tx: OrgTx, today: string): Promise<TimerFire[]> {
     [today],
   );
   return [
-    ...(await window(MASTER_LEASE_EXPIRY_EVENTS.in30, 'k.lease_end - 30', `$1::date >= k.lease_end - 30 AND $1::date <= k.lease_end`)),
-    ...(await window(MASTER_LEASE_EXPIRY_EVENTS.expired, 'k.lease_end + 1', `$1::date > k.lease_end`)),
+    ...(await window(MASTER_LEASE_EXPIRY_EVENTS.in30, 'k.term_end - 30', `$1::date >= k.term_end - 30 AND $1::date <= k.term_end`)),
+    ...(await window(MASTER_LEASE_EXPIRY_EVENTS.expired, 'k.term_end + 1', `$1::date > k.term_end`)),
     ...moveOut.rows.map((r): TimerFire => ({ subjectId: r.id, event: MASTER_LEASE_EXPIRY_EVENTS.moveOut, date: r.due })),
   ];
 }
@@ -83,7 +83,7 @@ export function masterLeaseExpiryText(event: string, leaseEnd: string, list: str
 async function fire(tx: OrgTx, item: TimerFire): Promise<void> {
   if (!EVENT_NAMES.includes(item.event)) throw new Error(`不認得的包租到期事件：${item.event}`);
   const { rows } = await tx.query<{ state: string; lease_end: string }>(
-    `SELECT k.state, to_char(k.lease_end, 'YYYY-MM-DD') AS lease_end FROM org.cases k
+    `SELECT k.state, to_char(k.term_end, 'YYYY-MM-DD') AS lease_end FROM org.cases k
       WHERE k.id = $1 AND k.org_id = ${IN_ORG} AND k.case_kind = 'master_lease'`,
     [item.subjectId],
   );
@@ -91,15 +91,17 @@ async function fire(tx: OrgTx, item: TimerFire): Promise<void> {
   // scan 到 fire 之間狀態變了（案件剛結案或剛取消退租），不通知。冪等紀錄照寫，下一次不會再試
   if (!master || (master.state !== 'active' && master.state !== 'move_out')) return;
   if (item.event === MASTER_LEASE_EXPIRY_EVENTS.moveOut && master.state !== 'move_out') return;
+  // 租期過了，包租業者就沒有刊登權（ADR-0106 決議 6）。進入退租時的下架由案件狀態的觸發器在同一個交易做
+  if (item.event === MASTER_LEASE_EXPIRY_EVENTS.expired) await tx.query('SELECT registry.unlist_expired_master_lease($1, now())', [item.subjectId]);
   const listed = await tx.query<{ title: string }>(
     `SELECT s.title FROM org.cases s
-      WHERE s.org_id = ${IN_ORG} AND s.case_kind = 'sublease' AND s.linked_master_lease_case_id = $1 AND ${IN_PROGRESS_SUBLEASE}
+      WHERE s.org_id = ${IN_ORG} AND s.case_kind = 'sublease' AND org.case_prerequisite_id(s.org_id, s.id, 'sublet_under') = $1 AND ${IN_PROGRESS_SUBLEASE}
       ORDER BY s.id LIMIT ${LISTED_TITLES + 1}`,
     [item.subjectId],
   );
   const total = await tx.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM org.cases s
-      WHERE s.org_id = ${IN_ORG} AND s.case_kind = 'sublease' AND s.linked_master_lease_case_id = $1 AND ${IN_PROGRESS_SUBLEASE}`,
+      WHERE s.org_id = ${IN_ORG} AND s.case_kind = 'sublease' AND org.case_prerequisite_id(s.org_id, s.id, 'sublet_under') = $1 AND ${IN_PROGRESS_SUBLEASE}`,
     [item.subjectId],
   );
   const list = subleaseListText(listed.rows.map((r) => r.title), total.rows[0]?.n ?? 0);

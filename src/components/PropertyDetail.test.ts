@@ -43,9 +43,8 @@ function data(stage: Extract<PropertyStage, 'property' | 'ownership_changed'>): 
     // 故意給一個能建的種類：所有權已變更時，畫面也不得出現入口
     availableCaseKinds: ['lease'],
     orgKind: 'owner',
-    brokerChoice: { state: 'hidden' } as unknown as PropertyDetailData['brokerChoice'],
     listing: null,
-    canManageListing: false,
+    canManageListing: false, listingAccess: { blockedReason: null, brokers: null },
   };
 }
 

@@ -17,7 +17,7 @@ export const PROXY_REQUEST_TEXT = {
   newTitle: '替屋主建立代辦申請',
   backToList: backTo(NAV_LABEL.requests),
   newIntro: '屋主不上線時，由你代填物件資料、代傳謄本。完成後，把確認連結交給屋主。屋主確認一次，申請才往下走。',
-  noKindsDescription: '貴公司還沒有通過驗證的代管業或包租業，不能建立代辦申請。請先完成業別的核對。',
+  noKindsDescription: '貴公司還沒有通過驗證的代管業、包租業或經紀業，不能建立代辦申請。請先完成業別的核對。',
   noKindsAction: '前往執業主體',
   kindSectionTitle: '申請的種類',
   kindHint: '只列貴公司已通過驗證的業別對應的種類。',

@@ -1,3 +1,5 @@
+import { SUBLEASE_OWNER_NOTICE_KIND } from '../sublease-owner-notice/content';
+import { recordLessorNotifiedByEmail } from '../sublease-owner-notice/event';
 import { isReservedEmail } from '../auth/reserved-email';
 import { getMailer, type Mailer } from '../mailer';
 import { withTx } from '../pg/database';
@@ -89,6 +91,8 @@ export async function dispatchNotificationEmail(
 
   await withTx(ctx, async (tx) => {
     await tx.query(`UPDATE org.notification_emails SET sent_at = now(), mailer_message_id = $2 WHERE id = $1`, [email.id, mailId]);
+    // 轉租通知出租人的 email：寄出寫進案件事件（ADR-0112 決議 7）
+    if (email.kind === SUBLEASE_OWNER_NOTICE_KIND) await recordLessorNotifiedByEmail(tx, email.id);
     await completeOutbox(tx, row.id, { status: 'done' });
   });
   return { kind: 'sent', mailId };

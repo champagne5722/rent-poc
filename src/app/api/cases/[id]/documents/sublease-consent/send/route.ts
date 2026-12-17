@@ -1,0 +1,34 @@
+import { NextRequest } from 'next/server';
+import { authorize } from '@/lib/authorize';
+import { prepareConsentOfCase, sendSubleaseConsent } from '@/lib/case-documents/sublease-consent';
+import { getCase } from '@/lib/case-store';
+import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
+import { jsonError, jsonOk } from '@/lib/http';
+import { inOrgTxAs } from '@/lib/org-route';
+import { signingErrorResponse } from '@/lib/signing-module';
+
+/**
+ * 單獨重送附件二。平常附件二和包租契約書同一個動作送出（POST /api/contracts/[id]/send）。
+ * 契約書已送簽或已完成，而附件二被拒簽、撤回或當時沒有送出去時，用這裡重送。內容由契約書帶出，不收本文。
+ * 409 `consent_not_sendable`：契約書還沒送簽、附件二已完成，或還在簽署中。
+ */
+export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
+  const caseId = await caseIdOf(params);
+  if (!caseId) return caseNotFound();
+  let prepared: Awaited<ReturnType<typeof prepareConsentOfCase>> | null = null;
+  const response = await inOrgTxAs(async (tx) => {
+    const record = await getCase(tx, caseId);
+    if (!record?.currentContractId) return caseNotFound();
+    await authorize(tx, 'contract.draft_send', { type: 'contract', id: record.currentContractId });
+    prepared = await prepareConsentOfCase(tx, caseId, new Date());
+    return prepared.ok ? jsonOk({ data: { id: prepared.documentId } }) : jsonError(409, prepared.message, 'consent_not_sendable');
+  });
+  const ready = prepared as Awaited<ReturnType<typeof prepareConsentOfCase>> | null;
+  if (!response.ok || !ready?.ok) return response;
+  try {
+    await sendSubleaseConsent(ready);
+    return response;
+  } catch (e) {
+    return signingErrorResponse(e, '附件二送簽失敗');
+  }
+}

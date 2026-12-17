@@ -24,23 +24,23 @@ import type { NoticeItem } from '@/components/ContractNotice';
 export interface ManagementDraft {
   busy: boolean;
   failure: DraftFailure | null;
-  create: () => Promise<void>;
+  create: (kind?: 'management' | 'letting_mandate', rentalUnitId?: string) => Promise<void>;
 }
 
-/** 委託管理申請的擬約：POST /api/contracts，成功導到合約編輯頁。 */
+/** 委託管理與委託租賃申請的擬約：POST /api/contracts，成功導到合約編輯頁。 */
 export function useManagementDraft(requestId: string, initialFailure: DraftFailure | null = null): ManagementDraft {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<DraftFailure | null>(initialFailure);
 
-  const create = async () => {
+  const create = async (kind: 'management' | 'letting_mandate' = 'management', rentalUnitId?: string) => {
     setBusy(true);
     setFailure(null);
     try {
       const res = await fetch('/api/contracts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ case_kind: 'management', request_id: requestId }),
+        body: JSON.stringify({ case_kind: kind, request_id: requestId, ...(rentalUnitId ? { rental_unit_id: rentalUnitId } : {}) }),
       });
       const json = (await res.json().catch(() => ({}))) as { data?: { id?: string }; error?: string; code?: string };
       if (res.ok && json.data?.id) {

@@ -1,3 +1,4 @@
+import { currentDocument, hasDocumentInSigning } from '@/lib/case-documents/repository';
 import { NextRequest } from 'next/server';
 import { authorize, authorizeIgnoringState } from '@/lib/authorize';
 import { caseHasContracts, dispatch, getCaseSourceRequestId } from '@/lib/case-store';
@@ -17,15 +18,15 @@ import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
 import { contractSubject, signing } from '@/lib/signing-module';
 import { jsonOk, jsonError } from '@/lib/http';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
+import { mergeLettingDraft } from '@/lib/letting-mandate/draft';
 import { mergeManagementDraft } from '@/lib/management-draft';
 import { refreshManagementPlatformFields, withProxyMandatorContact } from '@/lib/management-platform';
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
-import { BROKER_NOT_ALLOWED_CODE, BROKER_NOT_ALLOWED_MESSAGE } from '@/lib/practitioner-assignment/broker-choice';
-import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
+import { refreshPracticeFields } from '@/lib/practice-platform-fields';
 import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
 import { routingInputError } from '@/lib/signature-routing';
 import { statusAnnexInputError } from '@/lib/status-annex';
-import type { ContractFields, SignatureField } from '@/lib/types';
+import type { ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -59,7 +60,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
   const body = await readJson(request);
-  return inOrgTxAs(async (tx, rc) => {
+  return inOrgTxAs(async (tx) => {
     await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
     // 鎖住這一列再讀：狀態檢查和寫入之間，送簽不能插進來
     const contract = await getContract(tx, id, 'update');
@@ -79,12 +80,6 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     }
     const routingError = routingInputError(isRecord(body.fields) ? body.fields.routing : undefined, contract.contract_type);
     if (routingError) return jsonError(400, routingError);
-    // 居間只限主辦組織自己兼營經紀業（MIL-200）：從沒有居間改成有居間時，伺服端查呼叫者自己組織的經紀業別。
-    // 既有合約已經是有居間的條件，原樣再存不擋（既有合約的快照不回寫）
-    const nextRouting = isRecord(body.fields) ? body.fields.routing : undefined;
-    if (isRecord(nextRouting) && nextRouting.brokerMediated === true && contract.fields.routing?.brokerMediated !== true) {
-      if (!(await canMediateBroker(tx, rc.orgKind))) return jsonError(409, BROKER_NOT_ALLOWED_MESSAGE, BROKER_NOT_ALLOWED_CODE);
-    }
     // 現況確認附件隨草稿保存（MIL-71）。只檢查形狀，填沒填完由送簽前的必填檢核擋
     const annexError = statusAnnexInputError(isRecord(body.fields) ? body.fields.statusAnnex : undefined);
     if (annexError) return jsonError(400, annexError);
@@ -96,8 +91,10 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       const items = await getMandateItems(tx, id);
       const merged = mergeManagementDraft(contract.fields, isRecord(body.fields) ? body.fields : {}, items.map((item) => item.propertyId));
       fields = await refreshManagementPlatformFields(tx, id, merged, items);
+    } else if (contract.contract_type === 'letting_mandate') {
+      fields = mergeLettingDraft(contract.fields, isRecord(body.fields) ? body.fields : {});
     } else {
-      fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) };
+      fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) } as ContractFields;
       // 設備附件（#516、#517）：每一列必須是草稿原本就有的，或這個租賃單位現在能挑的動產。項目與提供者由伺服端決定
       if (isRecord(body.fields) && 'equipmentAnnex' in body.fields) {
         const annex = await resolveAnnexInput(tx, contract, body.fields.equipmentAnnex);
@@ -107,6 +104,10 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     }
     // 交付日只由 POST /api/contracts/[id]/review-delivery 寫在合約欄位（MIL-242），fields 裡帶同名的值一律丟掉
     for (const key of REVIEW_DELIVERY_FIELD_KEYS) delete (fields as unknown as Record<string, unknown>)[key];
+    // 居間由平台依委託租賃案件判定（ADR-0106 決議 8），使用者傳的值一律丟掉
+    const platformRouting = (contract.fields as { routing?: { brokerMediated: boolean } }).routing;
+    const sentRouting = (fields as { routing?: { brokerMediated: boolean } }).routing;
+    if (platformRouting && sentRouting) (fields as { routing?: { brokerMediated: boolean } }).routing = { ...sentRouting, brokerMediated: platformRouting.brokerMediated };
     // 權利範圍只由伺服器端在建立合約時帶入（MIL-226）：使用者傳的值一律丟掉，保留建立時算出的值
     if (contract.contract_type === 'lease') {
       const stored = (contract.fields as { rightsScope?: unknown }).rightsScope;
@@ -132,6 +133,14 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
         locked.masterLeaseEnd = stored.masterLeaseEnd;
       }
     }
+    // 業者與執業人員的登記資料一律取自登錄，請求裡的值被覆蓋。委託管理合約在上面已帶入
+    if (contract.contract_type !== 'management') fields = await refreshPracticeFields(tx, contract, fields);
+    // 仲介成交：不動產說明書由這兩位當事人簽（經紀業條例第 23 條第 2 項、第 24 條第 1 項），送簽之後契約不能換成別人
+    if (contract.contract_type === 'lease' && caseId !== null && disclosurePartiesChanged(contract.fields, fields as typeof contract.fields)) {
+      const disclosure = await currentDocument(tx, caseId, 'property_disclosure');
+      if (disclosure?.status === 'signing') return jsonError(409, '不動產說明書還在簽署中，不能改出租人與承租人。請先撤回不動產說明書', 'disclosure_locked');
+      if (disclosure?.status === 'completed') return jsonError(409, '出租人與承租人已簽署不動產說明書，不能換人。要換人時請放棄案件，再重新擬約', 'disclosure_locked');
+    }
     const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
     if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();
     if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== (contract.signing_method ?? 'online')) {
@@ -141,6 +150,11 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   });
 }
 
+/** 簽說明書的兩位當事人有沒有換。 */
+function disclosurePartiesChanged(before: LeaseContractFields, after: LeaseContractFields): boolean {
+  return (['landlordName', 'landlordEmail', 'tenantName', 'tenantEmail'] as const).some((key) => before[key] !== after[key]);
+}
+
 export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
@@ -148,6 +162,8 @@ export async function DELETE(_request: NextRequest, { params }: ContractRouteCtx
   return inOrgTxAs(async (tx, rc) => {
     await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
     const caseId = await getContractCaseId(tx, id);
+    // 其他文件還在簽署中時，刪掉契約草稿會讓它們沒有人能撤回
+    if (caseId && (await hasDocumentInSigning(tx, caseId))) return jsonError(409, '還有文件在簽署中，請先撤回，再刪除草稿', 'document_in_signing');
     const result = await deleteDraftContract(tx, id);
     if (result === 'not_found') return contractNotFound();
     if (result === 'not_draft') return jsonError(409, '僅草稿可刪除');

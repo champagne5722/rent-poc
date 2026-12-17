@@ -88,7 +88,7 @@ export function createContractSubscriber({
 
     onSent: async (tx, subject, { signers, context }) => {
       const { role, name, email } = signers[0];
-      const next = await applySigningResult(tx, subject.id, { type: 'sent', first: { role, name, email } });
+      const next = await applySigningResult(tx, subject.id, { type: 'sent', first: { role, name, email } }, undefined, now());
       if (!next) throw new SigningRefusal(409, '僅草稿可送簽');
 
       // 同一人兼任：簽署序列已合併成一位簽署人，歷程記下（ADR-0018 決議 9，系統不阻擋，只記錄）
@@ -100,7 +100,7 @@ export function createContractSubscriber({
           type: 'signers_merged',
           actor: 'system',
           note: `${merged.name}同時是${roles}的當事人簽署人與${signerRoleTitle(merged.role, contractType)}，合併為一位簽署人，簽署一次。`,
-        });
+        }, now());
       }
 
       if (isContractSendContext(context)) {
@@ -117,7 +117,7 @@ export function createContractSubscriber({
       }
 
       // 案件訂閱送簽（ADR-0016 決議 11）：同一個交易。最後才做，案件的版本衝突會讓合約轉移一起回滾
-      await onContractSentForCase(tx, await contractOf(tx, subject));
+      await onContractSentForCase(tx, await contractOf(tx, subject), now());
     },
 
     // 簽署事件進交易之前，用事件時間重新判定還沒補快照的執業人員。
@@ -151,6 +151,7 @@ export function createContractSubscriber({
         subject.id,
         outcome,
         autoVoid ? { actor: 'system', note: AUTO_VOID_NOTE } : undefined,
+        new Date(outcomeContext.eventAt),
       );
       // 合約接受這個結果才通知案件。重送的事件合約不轉移，案件也不會被推進（ADR-0016 決議 11）。
       // 自動撤回（voidTask）的 voided 結果也走這裡，案件收到撤回事件回到 draft（MIL-75、MIL-115）
@@ -168,10 +169,10 @@ export function createContractSubscriber({
 
     // 簽署中卻沒有任務編號的舊合約沒有回填簽署任務，仍要能撤回
     voidWithoutTask: async (tx, subject) => {
-      if (!(await applySigningResult(tx, subject.id, { type: 'voided' }))) {
+      if (!(await applySigningResult(tx, subject.id, { type: 'voided' }, undefined, now()))) {
         throw new SigningRefusal(409, '僅簽署中的合約可撤回');
       }
-      await onContractOutcomeForCase(tx, subject.id, { type: 'voided' });
+      await onContractOutcomeForCase(tx, subject.id, { type: 'voided' }, now());
     },
 
     // 簽署當下不可簽章且任務未結束：交易提交後才自動撤回，外部 API 不在交易內（ADR-0018 決議 11、ADR-0010 決議 8）。

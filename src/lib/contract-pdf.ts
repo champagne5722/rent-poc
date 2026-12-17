@@ -6,6 +6,7 @@
 
 import type { ContractType } from './labels';
 import type { ContractAttachments } from './contract-types';
+import { generateLettingMandatePdf } from './letting-mandate/pdf';
 import { PDF_PAGE_SIZE, generateContractPdfWithPages } from './pdf';
 import type { PdfPageMap } from './pdf-layout';
 import { generateMasterLeasePdfWithPages, generateSubleasePdfWithPages } from './pdf-lease-family';
@@ -14,6 +15,7 @@ import type { PrintedPractitioner } from './practitioner-assignment/seats';
 import type {
   ContractFields,
   LeaseContractFields,
+  LettingMandateContractFields,
   ManagementContractFields,
   MasterLeaseContractFields,
   SubleaseContractFields,
@@ -57,11 +59,11 @@ const managementRenderer: ContractPdfRenderer<ManagementContractFields> = {
     generateManagementPdfWithPages(fields, practitioners, attachments?.mandateItems ?? [], attachments?.statusAnnex ?? null, attachments?.reviewDeliveredOn ?? null),
 };
 
-// 包租合約的附件一存在欄位，是否印看範本版本（pdf-lease-family.ts），所以不看 attachments。
+// 包租合約的附件一存在欄位，是否印看範本版本（pdf-lease-family.ts），所以 attachments 只看簽署方式。
 const masterLeaseRenderer: ContractPdfRenderer<MasterLeaseContractFields> = {
   pageSize: PDF_PAGE_SIZE,
-  render: async (fields, practitioners) => (await generateMasterLeasePdfWithPages(fields, practitioners)).pdf,
-  renderWithPages: (fields, practitioners) => generateMasterLeasePdfWithPages(fields, practitioners),
+  render: async (fields, practitioners, attachments) => (await generateMasterLeasePdfWithPages(fields, practitioners, { signingMethod: attachments?.signingMethod })).pdf,
+  renderWithPages: (fields, practitioners, attachments) => generateMasterLeasePdfWithPages(fields, practitioners, { signingMethod: attachments?.signingMethod }),
 };
 
 // 現況確認附件跟著轉租合約，內容存在欄位，由呼叫端算好傳入（statusAnnexOf）。
@@ -73,11 +75,21 @@ const subleaseRenderer: ContractPdfRenderer<SubleaseContractFields> = {
     generateSubleasePdfWithPages(fields, practitioners, { statusAnnex: attachments?.statusAnnex, reviewDeliveredOn: attachments?.reviewDeliveredOn }),
 };
 
+// 執業人員取自席位的指派，不取欄位裡的經紀人：欄位的經紀人由送簽前的平台資料帶入，兩者相同。
+const lettingMandateRenderer: ContractPdfRenderer<LettingMandateContractFields> = {
+  pageSize: PDF_PAGE_SIZE,
+  render: async (fields, _practitioners, attachments) =>
+    (await generateLettingMandatePdf(fields, { reviewDeliveredOn: attachments?.reviewDeliveredOn ?? null, signingMethod: attachments?.signingMethod ?? 'online' })).pdf,
+  renderWithPages: (fields, _practitioners, attachments) =>
+    generateLettingMandatePdf(fields, { reviewDeliveredOn: attachments?.reviewDeliveredOn ?? null, signingMethod: attachments?.signingMethod ?? 'online' }),
+};
+
 const RENDERERS: Readonly<Record<ContractType, ContractPdfRenderer | null>> = {
   lease: leaseRenderer,
   management: managementRenderer,
   master_lease: masterLeaseRenderer,
   sublease: subleaseRenderer,
+  letting_mandate: lettingMandateRenderer,
 };
 
 export function contractPdfRenderer(contractType: ContractType): ContractPdfRenderer | null {

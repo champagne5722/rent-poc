@@ -28,14 +28,13 @@ function newLease(overrides: Partial<NewLeaseCaseInput> = {}): NewLeaseCaseInput
   };
 }
 
-const VERIFIED_PRACTICE = { entityStatus: 'verified', hasSignableManager: true } as const;
+const VERIFIED_PRACTICE = { entityStatus: 'verified', hasSignablePractitioner: true } as const;
 const ACTIVE_MANDATE = { id: 'mcase-1', state: 'active', coversRentalUnit: true } as const;
 const ACTIVE_MASTER_LEASE = {
   id: 'ml-1',
   orgId: 'org-pm',
   state: 'active',
   coversRentalUnit: true,
-  contractCompleted: true,
   ownerPartyId: 'party-owner',
   leaseStart: '2027-01-01',
   leaseEnd: '2029-12-31',
@@ -84,7 +83,6 @@ describe('decideCaseCreation：新租賃案件', () => {
         orgId: 'org-owner',
         state: 'draft',
         stateVersion: 0,
-        currentContractId: null,
         caseKind: 'lease',
         businessType: 'self_managed',
         rentalUnitId: 'unit-1',
@@ -112,7 +110,7 @@ describe('decideCaseCreation：新租賃案件', () => {
   it('建立出來的 draft 案件接得上 decideCaseTransition：送簽進 signing', () => {
     const { case: created } = accepted(decideCaseCreation(newLease(), NOW));
     const next = decideCaseTransition(
-      { kind: 'lease', id: created.id, state: 'draft', stateVersion: created.stateVersion, caseKind: 'lease', businessType: 'self_managed', currentContractId: 'contract-1' },
+      { kind: 'lease', id: created.id, state: 'draft', stateVersion: created.stateVersion, caseKind: 'lease', businessType: 'self_managed', documents: [{ requirementKey: 'lease.contract', subjectId: 'contract-1', state: 'draft' }] },
       { type: 'contract_sent', contractId: 'contract-1' },
       NOW,
     );
@@ -144,7 +142,7 @@ describe('decideCaseCreation：新租賃案件', () => {
   describe('執業主體組織的檢查', () => {
     it.each([['pending'], ['lapsed'], [null]] as const)('業別狀態是 %s → 擋下（P0-02 AC4）', (entityStatus) => {
       const result = decideCaseCreation(
-        managedLease({ practice: { entityStatus, hasSignableManager: true } }),
+        managedLease({ practice: { entityStatus, hasSignablePractitioner: true } }),
         NOW,
       );
       expect(reasonCodes(result)).toEqual(['practice_entity_not_verified']);
@@ -152,7 +150,7 @@ describe('decideCaseCreation：新租賃案件', () => {
 
     it('沒有可簽章的專任管理人員 → 擋下（P0-05 規則 4）', () => {
       const result = decideCaseCreation(
-        managedLease({ practice: { entityStatus: 'verified', hasSignableManager: false } }),
+        managedLease({ practice: { entityStatus: 'verified', hasSignablePractitioner: false } }),
         NOW,
       );
       expect(reasonCodes(result)).toEqual(['no_signable_manager']);
@@ -197,7 +195,7 @@ describe('decideCaseCreation：新租賃案件', () => {
 
     it('同時有多個問題時，回傳全部原因', () => {
       const result = decideCaseCreation(
-        managedLease({ practice: { entityStatus: 'lapsed', hasSignableManager: false }, mandateCase: null }),
+        managedLease({ practice: { entityStatus: 'lapsed', hasSignablePractitioner: false }, mandateCase: null }),
         NOW,
       );
       expect(reasonCodes(result)).toEqual(['practice_entity_not_verified', 'no_signable_manager', 'no_valid_mandate']);
@@ -264,12 +262,6 @@ describe('decideCaseCreation：新租賃案件', () => {
       },
     );
 
-    it('包租案件是 active 但目前的合約還沒簽完 → 擋下，說明與沒有包租案件完全相同（MIL-211：案件狀態在業者自己的表）', () => {
-      const unsigned = decideCaseCreation(sublease({ masterLeaseCase: { ...ACTIVE_MASTER_LEASE, contractCompleted: false } }), NOW);
-      expect(reasonCodes(unsigned)).toEqual(['no_valid_master_lease']);
-      expect(unsigned).toEqual(decideCaseCreation(sublease({ masterLeaseCase: null }), NOW));
-    });
-
     it('包租案件屬於別的組織 → 擋下，說明與沒有包租案件完全相同（不洩漏別的組織有沒有）', () => {
       const foreign = decideCaseCreation(sublease({ masterLeaseCase: { ...ACTIVE_MASTER_LEASE, orgId: 'org-other' } }), NOW);
       const missing = decideCaseCreation(sublease({ masterLeaseCase: null }), NOW);
@@ -287,7 +279,7 @@ describe('decideCaseCreation：新租賃案件', () => {
     });
 
     it('業別未驗證或沒有專任管理人員 → 擋下', () => {
-      const result = decideCaseCreation(sublease({ practice: { entityStatus: 'pending', hasSignableManager: false } }), NOW);
+      const result = decideCaseCreation(sublease({ practice: { entityStatus: 'pending', hasSignablePractitioner: false } }), NOW);
       expect(reasonCodes(result)).toEqual(['practice_entity_not_verified', 'no_signable_manager']);
     });
 
@@ -301,7 +293,7 @@ describe('decideCaseCreation：新租賃案件', () => {
       expect(decideCaseCreation(sublease({ mandateCase: null }), NOW).ok).toBe(true);
     });
 
-    // 包租租期的最後一天（lease_end）用台北日期判定：當天仍有效，隔天起擋下（MIL-211 資料段二乙）。今天由傳入的 now 算出
+    // 包租租期的最後一天（term_end）用台北日期判定：當天仍有效，隔天起擋下（MIL-211 資料段二乙）。今天由傳入的 now 算出
     describe('包租到期日', () => {
       // 台北 2029-12-31 23:59:59 = UTC 15:59:59
       const END_OF_LAST_DAY = new Date('2029-12-31T15:59:59Z');
@@ -328,7 +320,7 @@ describe('decideCaseCreation：新租賃案件', () => {
         expect(expired).toEqual(decideCaseCreation(sublease({ masterLeaseCase: null }), START_OF_NEXT_DAY));
       });
 
-      it('包租案件沒有 lease_end 或格式不合：視為已到期，擋下（fail closed，與送簽前檢查同一份規則）', () => {
+      it('包租案件沒有 term_end 或格式不合：視為已到期，擋下（fail closed，與送簽前檢查同一份規則）', () => {
         for (const leaseEnd of [null, '', '2029/12/31', '2029-13-40']) {
           const masterLeaseCase = { ...ACTIVE_MASTER_LEASE, leaseEnd };
           expect(reasonCodes(decideCaseCreation(sublease({ masterLeaseCase }), NOW))).toEqual(['no_valid_master_lease']);
@@ -379,7 +371,7 @@ describe('decideCaseCreation：新租賃案件', () => {
     });
 
     it('業別未驗證或沒有專任管理人員 → 擋下', () => {
-      const result = decideCaseCreation(masterLease({ practice: { entityStatus: 'lapsed', hasSignableManager: false } }), NOW);
+      const result = decideCaseCreation(masterLease({ practice: { entityStatus: 'lapsed', hasSignablePractitioner: false } }), NOW);
       expect(reasonCodes(result)).toEqual(['practice_entity_not_verified', 'no_signable_manager']);
     });
   });
@@ -403,7 +395,6 @@ describe('decideCaseCreation：新委託管理案件', () => {
         orgId: 'org-pm',
         state: 'draft',
         stateVersion: 0,
-        currentContractId: null,
         caseKind: 'management',
         validUntil: '2027-11-07',
       },
@@ -431,12 +422,12 @@ describe('decideCaseCreation：新委託管理案件', () => {
   });
 
   it.each([['pending'], ['lapsed'], [null]] as const)('代管業別狀態是 %s → 擋下', (entityStatus) => {
-    const result = decideCaseCreation(newMandate({ practice: { entityStatus, hasSignableManager: true } }), NOW);
+    const result = decideCaseCreation(newMandate({ practice: { entityStatus, hasSignablePractitioner: true } }), NOW);
     expect(reasonCodes(result)).toEqual(['practice_entity_not_verified']);
   });
 
   it('沒有可簽章的專任管理人員 → 擋下', () => {
-    const result = decideCaseCreation(newMandate({ practice: { entityStatus: 'verified', hasSignableManager: false } }), NOW);
+    const result = decideCaseCreation(newMandate({ practice: { entityStatus: 'verified', hasSignablePractitioner: false } }), NOW);
     expect(reasonCodes(result)).toEqual(['no_signable_manager']);
   });
 
@@ -469,7 +460,7 @@ describe('decideCaseCreation：新委託管理案件', () => {
   it('建立出來的 draft 案件接得上 decideCaseTransition：合約送簽進 signing', () => {
     const { case: created } = accepted(decideCaseCreation(newMandate(), NOW));
     const next = decideCaseTransition(
-      { kind: 'management', id: created.id, state: 'draft', stateVersion: 0, currentContractId: 'contract-1', validUntil: '2027-11-07' },
+      { kind: 'management', caseKind: 'management', id: created.id, state: 'draft', stateVersion: 0, documents: [{ requirementKey: 'management.contract', subjectId: 'contract-1', state: 'draft' }], validUntil: '2027-11-07' },
       { type: 'contract_sent', contractId: 'contract-1' },
       NOW,
     );
@@ -488,10 +479,9 @@ describe('decideCaseCreation：共通', () => {
     expect(a.event.occurredAt).toBe('2030-01-01T00:00:00.000Z');
   });
 
-  it.each(inputs)('%s：初始 stateVersion 是 0，沒有 current_contract_id', (_name, input) => {
+  it.each(inputs)('%s：初始 stateVersion 是 0', (_name, input) => {
     const { case: created } = accepted(decideCaseCreation(input, NOW));
     expect(created.stateVersion).toBe(0);
-    expect(created.currentContractId).toBeNull();
   });
 
   it.each(inputs)('%s：不修改傳入的輸入', (_name, input) => {

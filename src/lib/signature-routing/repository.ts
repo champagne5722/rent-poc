@@ -4,6 +4,7 @@
 // 不再由合約的欄位快照推導。快照 `fields.routing` 不回寫：它仍是建約當時的紀錄，「是否有居間」也只存在快照裡。
 // 沒有案件的合約由快照推導。
 
+import type { StatutoryCaseKind } from '../cases/case-kind';
 import { getContract } from '../contracts';
 import type { ContractType } from '../labels';
 import type { OrgTx } from '../pg/with-tx';
@@ -15,7 +16,7 @@ export type ContractRoutingLoad =
   | { ok: false; code: 'not_found' | 'invalid_routing'; reason: string };
 
 interface CaseBasisRow {
-  case_kind: 'lease' | 'management' | 'master_lease' | 'sublease';
+  case_kind: StatutoryCaseKind;
   business_type: 'self_managed' | 'managed' | null;
 }
 

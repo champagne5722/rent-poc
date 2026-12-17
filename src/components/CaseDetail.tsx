@@ -18,7 +18,7 @@ import { abandonPanelView } from '@/lib/case-abandon-view';
 import { caseNextStep } from '@/lib/case-next-step';
 import { CASE_TAB, caseTabsPlan, type CaseTabKey } from '@/lib/case-detail-tabs';
 import { ownerCaseOperateLink } from '@/lib/owner-case-operate-link';
-import { isTenantRelation } from '@/lib/cases';
+import { isEntrustmentCaseKind, isTenantRelation } from '@/lib/cases';
 import { caseKindLabel, eventDescription, formatTaipei, leaseBusinessTypeLabel, leasePeriodLabel, monthlyRentLabel } from '@/lib/case-display';
 import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
 import { SETTLEMENT_TAB_LABEL } from '@/lib/labels/case-settlement-labels';
@@ -32,6 +32,8 @@ import CaseInspectionPanel from './inspection/CaseInspectionPanel';
 import CaseRepairPanel from './repairs/CaseRepairPanel';
 import CaseMoveOutPanel from './inspection/CaseMoveOutPanel';
 import MandatorContactPanel from './mandator-contact/MandatorContactPanel';
+import BrokeringPanel from './case-documents/BrokeringPanel';
+import CaseDocumentsPanel from './case-documents/CaseDocumentsPanel';
 import CaseAbandonPanel from './case-abandon/CaseAbandonPanel';
 import CaseReleasePanel from './mandate-end/CaseReleasePanel';
 import MandateTerminatePanel from './mandate-end/MandateTerminatePanel';
@@ -113,8 +115,8 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
     previousState.current = record.state;
   }, [record.state]);
   const releaseView = releasePanelView(endView);
-  // 放棄案件（MIL-253）：草稿的按鈕與簽署中的順序說明。條件在 POST /abandon 再判定一次
-  const abandonView = abandonPanelView({ state: record.state, isHost: detail.isHost, readOnly, canAbandon: detail.canAbandon, abandonNeedsWithdraw: detail.abandonNeedsWithdraw });
+  // 放棄案件（MIL-253）：草稿與簽署中的按鈕或順序說明。條件在 POST /abandon 再判定一次
+  const abandonView = abandonPanelView({ state: record.state, isHost: detail.isHost, readOnly, canAbandon: detail.canAbandon, abandonBlocker: detail.abandonBlocker });
   const showMasterLeaseDownload = showMasterLeaseDownloadColumn({ caseKind: record.caseKind, isHost: detail.isHost });
   // 前往操作（MIL-268）：屋主端的唯讀頁，屋主的組織是主辦組織時，連到後台能操作的案件頁
   const operateLink = ownerCaseOperateLink({ caseId, readOnly, isHost: detail.isHost });
@@ -171,7 +173,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
     { label: '案件種類', value: caseKindLabel(record.caseKind, record.businessType) },
     ...(businessType ? [{ label: '業務類型', value: businessType }] : []),
     // 委託管理案件沒有租期，不列這一列
-    ...(record.caseKind === 'management' ? [] : [{ label: '租期', value: leasePeriodLabel(record.leaseStart, record.leaseEnd) }]),
+    ...(isEntrustmentCaseKind(record.caseKind) ? [] : [{ label: '租期', value: leasePeriodLabel(record.termStart, record.termEnd) }]),
     { label: '月租金', value: monthlyRentLabel(record.monthlyRent) },
     { label: '社宅代管', value: record.socialHousing ? '是' : '否' },
     { label: '主辦', value: detail.isHost ? '本組織' : (detail.orgName ?? '—') },
@@ -179,7 +181,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
   ];
   // 結算頁籤：主辦組織的可寫入版本（委託管理案件沒有結算，MIL-243），或屋主頁在代管租賃案件的委託已無效時（MIL-246）。
   // 元件自己讀 canClose，屋主只在能記錄時看到表單
-  const showSettlement = (detail.isHost && !readOnly && record.caseKind !== 'management') || showOwnerSettlement(endView);
+  const showSettlement = (detail.isHost && !readOnly && !isEntrustmentCaseKind(record.caseKind)) || showOwnerSettlement(endView);
   const plan = caseTabsPlan({ caseKind: record.caseKind, state: record.state, showLedger, showSettlement, hasEvents: detail.events.length > 0 });
   const gotoLabel = next.linkToTab ? plan.tabs.find((t) => t.key === next.linkToTab)?.label : undefined;
   const gotoTab = next.linkToTab && gotoLabel ? (
@@ -312,6 +314,12 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
         </Card>
       )}
 
+      {/* 契約書以外的簽署文件、仲介成交的租約（#855）。只給主辦組織 */}
+      {!readOnly && (detail.documents?.length ?? 0) > 0 && (
+        <CaseDocumentsPanel caseId={caseId} documents={detail.documents!} canEdit={detail.canSendDocuments === true} mockSigning={detail.mockSigning === true} />
+      )}
+      {!readOnly && detail.brokering && <BrokeringPanel caseId={caseId} view={detail.brokering} canEdit={detail.canBroker === true} />}
+
       {/* 危險動作排在概況的最後，確認的方式不變 */}
       {/* 終止委託（MIL-245 畫面段）：委託管理案件生效中，受託的管理員與委託人都有。授權在 POST /terminate */}
       {showTerminatePanel(endView) && <MandateTerminatePanel caseId={caseId} />}
@@ -319,7 +327,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
       {/* 結束此案件（MIL-246 畫面段）：代管租賃案件的委託已無效，屋主頁與主辦組織頁各有說明。條件在 POST /release 再判定一次 */}
       {releaseView && <CaseReleasePanel caseId={caseId} view={releaseView} />}
 
-      {/* 放棄案件（MIL-253）：草稿有按鈕，簽署中說明要先撤回送簽。委託已無效的代管租賃案件也一樣能放棄 */}
+      {/* 放棄案件（MIL-253）：還有文件在簽時說明要先撤回送簽。委託已無效的代管租賃案件也一樣能放棄 */}
       {abandonView && <CaseAbandonPanel caseId={caseId} view={abandonView} />}
     </>
   );
@@ -427,7 +435,7 @@ function CaseDetailBody({ caseId, detail, readOnly = false, parent = { label: NA
 
   const facts: AsideFact[] = [
     { label: '狀態', value: CASE_STATE_LABELS[record.state] },
-    caseLifecycleFact(caseLifecycleSteps(record.caseKind === 'management' ? 'management' : 'lease', record.state)),
+    caseLifecycleFact(caseLifecycleSteps(isEntrustmentCaseKind(record.caseKind) ? 'management' : 'lease', record.state)),
     ...caseFacts,
   ];
   return (

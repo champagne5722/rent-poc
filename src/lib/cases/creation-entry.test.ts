@@ -25,7 +25,6 @@ const ACTIVE_MASTER_LEASE = {
   orgId: 'org-1',
   state: 'active',
   coversRentalUnit: true,
-  contractCompleted: true,
   ownerPartyId: 'party-owner',
   leaseStart: '2027-01-01',
   leaseEnd: '2029-12-31',
@@ -53,8 +52,6 @@ describe('availableCaseKinds', () => {
   it('包租案件不是自家的或不是 active：沒有轉租案件', () => {
     expect(availableCaseKinds({ ...PRACTICE, masterLeaseCase: { ...ACTIVE_MASTER_LEASE, orgId: 'org-2' } })).toEqual(['master_lease']);
     expect(availableCaseKinds({ ...PRACTICE, masterLeaseCase: { ...ACTIVE_MASTER_LEASE, state: 'draft' } })).toEqual(['master_lease']);
-    // 案件是 active，但包租合約還沒簽完（MIL-211）
-    expect(availableCaseKinds({ ...PRACTICE, masterLeaseCase: { ...ACTIVE_MASTER_LEASE, contractCompleted: false } })).toEqual(['master_lease']);
   });
 
   it('自家有效的委託管理案件涵蓋這個物件：多出代管的租賃案件', () => {
@@ -103,8 +100,8 @@ describe('businessTypeForNewCase', () => {
 describe('practiceFactsFor', () => {
   it('租賃（代管）看代管業別，包租與轉租看包租業別', () => {
     const mixed: PracticeEligibility = { licenses: { management: 'verified', master_lease: 'lapsed' }, hasSignableManager: true };
-    expect(practiceFactsFor('lease', mixed)).toEqual({ entityStatus: 'verified', hasSignableManager: true });
-    expect(practiceFactsFor('master_lease', mixed)).toEqual({ entityStatus: 'lapsed', hasSignableManager: true });
-    expect(practiceFactsFor('sublease', mixed)).toEqual({ entityStatus: 'lapsed', hasSignableManager: true });
+    expect(practiceFactsFor('lease', mixed)).toEqual({ entityStatus: 'verified', hasSignablePractitioner: true });
+    expect(practiceFactsFor('master_lease', mixed)).toEqual({ entityStatus: 'lapsed', hasSignablePractitioner: true });
+    expect(practiceFactsFor('sublease', mixed)).toEqual({ entityStatus: 'lapsed', hasSignablePractitioner: true });
   });
 });

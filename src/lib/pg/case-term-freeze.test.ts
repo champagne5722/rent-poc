@@ -4,7 +4,7 @@ import { withTx } from './database';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from './route-test-kit';
 import { newUlid } from './ulid';
 
-// 觸發器 cases_valid_until_freeze（MIL-245）：案件離開草稿後，org.cases.valid_until 不得修改。
+// 觸發器 cases_term_freeze（MIL-245）：案件離開草稿後，org.cases.term_end 不得修改。
 // 連線是 PGlite 的 app_rw，也就是業者自己的身分。業者對自己組織的 org.cases 有 UPDATE 權限，這個觸發器是唯一的欄位守門。
 // 計時器把案件轉成 expired 只改狀態，不受影響（mandate-expiry.test.ts 另有端到端）。
 
@@ -28,7 +28,7 @@ const asPractice = <T,>(fn: (query: (sql: string, params?: unknown[]) => Promise
   withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => fn((sql, params) => tx.query(sql, params)));
 
 const validUntilOf = async (caseId: string) =>
-  (await asPractice((q) => q(`SELECT to_char(valid_until, 'YYYY-MM-DD') AS v FROM org.cases WHERE id = $1`, [caseId]))).rows[0].v as string | null;
+  (await asPractice((q) => q(`SELECT to_char(term_end, 'YYYY-MM-DD') AS v FROM org.cases WHERE id = $1`, [caseId]))).rows[0].v as string | null;
 
 /** 草稿的委託管理案件，來源申請已接受、還沒完成。 */
 async function draftMandate(validUntil: string | null = null): Promise<string> {
@@ -37,7 +37,7 @@ async function draftMandate(validUntil: string | null = null): Promise<string> {
   await kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
     await db.query(
-      `INSERT INTO org.cases (id, org_id, state, case_kind, title, rental_unit_id, source_request_id, valid_until)
+      `INSERT INTO org.cases (id, org_id, state, case_kind, title, rental_unit_id, source_request_id, term_end)
        VALUES ($1, $2, 'draft', 'management', '測試委託管理案件', $3, $4, $5::date)`,
       [caseId, kit.orgA, granted.unitId, granted.requestId, validUntil],
     );
@@ -58,9 +58,9 @@ async function unsourcedMandate(state: string): Promise<string> {
 }
 
 const setValidUntil = (caseId: string, value: string | null) =>
-  asPractice((q) => q(`UPDATE org.cases SET valid_until = $2::date WHERE id = $1`, [caseId, value]));
+  asPractice((q) => q(`UPDATE org.cases SET term_end = $2::date WHERE id = $1`, [caseId, value]));
 
-describe('草稿：業者能寫 valid_until（送簽時由程式寫入）', () => {
+describe('草稿：業者能寫 term_end（送簽時由程式寫入）', () => {
   it('草稿能設定、修改、清除', async () => {
     const caseId = await draftMandate();
     await setValidUntil(caseId, '2027-11-30');
@@ -81,14 +81,14 @@ describe('離開草稿之後：不得修改，延長、縮短與清除都一樣'
     expect(await validUntilOf(caseId)).toBe('2027-11-30');
   });
 
-  it('同一個 UPDATE 同時把狀態改回 draft 與改 valid_until：被擋下', async () => {
+  it('同一個 UPDATE 同時把狀態改回 draft 與改 term_end：被擋下', async () => {
     const caseId = await draftMandate('2027-11-30');
     await asPractice((q) => q(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]));
-    await expect(asPractice((q) => q(`UPDATE org.cases SET state = 'draft', valid_until = '2099-12-31' WHERE id = $1`, [caseId]))).rejects.toMatchObject({ code: '42501' });
+    await expect(asPractice((q) => q(`UPDATE org.cases SET state = 'draft', term_end = '2099-12-31' WHERE id = $1`, [caseId]))).rejects.toMatchObject({ code: '42501' });
     expect(await validUntilOf(caseId)).toBe('2027-11-30');
   });
 
-  it('值沒有變的 UPDATE 照過：只改狀態、或把 valid_until 設成同一個值', async () => {
+  it('值沒有變的 UPDATE 照過：只改狀態、或把 term_end 設成同一個值', async () => {
     const caseId = await draftMandate('2027-11-30');
     await asPractice((q) => q(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]));
     await setValidUntil(caseId, '2027-11-30');
@@ -106,10 +106,10 @@ describe('離開草稿之後：不得修改，延長、縮短與清除都一樣'
 });
 
 describe('申請完成之後：就算把狀態改回 draft 也不能改（分步繞過）', () => {
-  it('完成的委託，業者把狀態改回 draft，再改 valid_until：被擋下，值不變', async () => {
+  it('完成的委託，業者把狀態改回 draft，再改 term_end：被擋下，值不變', async () => {
     const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
     const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes: ['repair'], validUntil: '2027-11-30' });
-    // 第一步：把狀態改回 draft（案件改狀態不在這個觸發器的範圍）。第二步：改 valid_until
+    // 第一步：把狀態改回 draft（案件改狀態不在這個觸發器的範圍）。第二步：改 term_end
     await asPractice((q) => q(`UPDATE org.cases SET state = 'draft' WHERE id = $1`, [mandate.caseId]));
     await expect(setValidUntil(mandate.caseId, '2099-12-31')).rejects.toMatchObject({ code: '42501', message: expect.stringContaining('申請完成') });
     expect(await validUntilOf(mandate.caseId)).toBe('2027-11-30');
@@ -125,10 +125,10 @@ describe('申請完成之後：就算把狀態改回 draft 也不能改（分步
 
 describe('觸發器函式的權限', () => {
   it('app_rw 不能直接呼叫觸發器函式，search_path 固定', async () => {
-    await expect(asPractice((q) => q('SELECT registry.guard_case_valid_until()'))).rejects.toThrow(/permission denied/);
+    await expect(asPractice((q) => q('SELECT registry.guard_case_term()'))).rejects.toThrow(/permission denied/);
     const { rows } = await kit.asOwner((db) =>
       db.query<{ prosecdef: boolean; proconfig: string[] | null }>(
-        `SELECT p.prosecdef, p.proconfig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'registry' AND p.proname = 'guard_case_valid_until'`,
+        `SELECT p.prosecdef, p.proconfig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'registry' AND p.proname = 'guard_case_term'`,
       ),
     );
     expect(rows).toHaveLength(1);

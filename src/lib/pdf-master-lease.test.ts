@@ -58,6 +58,7 @@ describe('舊版範本的 PDF 不變（對照檔）', () => {
 const MASTER_FIELDS_V4: MasterLeaseContractFields = {
   ...MASTER_FIELDS,
   templateVersion: 4,
+  contractDate: '2026-12-20',
   conditionAnnex: {
     version: 1,
     filledOn: '2026-12-18',

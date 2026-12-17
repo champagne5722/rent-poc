@@ -29,7 +29,7 @@ const isManagedLease = (i: Pick<MandateEndViewInput, 'caseKind' | 'businessType'
 
 /** 「終止委託」區段：委託管理案件在生效中，而且使用者有 `mandate.terminate` 的權限。 */
 export function showTerminatePanel(input: MandateEndViewInput): boolean {
-  return input.caseKind === 'management' && input.state === 'active' && input.canTerminate;
+  return (input.caseKind === 'management' || input.caseKind === 'letting_mandate') && input.state === 'active' && input.canTerminate;
 }
 
 /**

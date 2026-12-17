@@ -293,7 +293,7 @@ describe('送簽到完成', () => {
     expect({ status: sent.status, body: sent.status === 200 ? null : await sent.json() }).toEqual({ status: 200, body: null });
 
     // 送出：案件進入 signing，申請記下送出時間，審閱時間只記錄不擋
-    const [kase] = await rows<{ state: string; valid_until: string | null }>(kit.orgA, `SELECT state, to_char(valid_until, 'YYYY-MM-DD') AS valid_until FROM org.cases WHERE id = $1`, [caseId]);
+    const [kase] = await rows<{ state: string; valid_until: string | null }>(kit.orgA, `SELECT state, to_char(term_end, 'YYYY-MM-DD') AS valid_until FROM org.cases WHERE id = $1`, [caseId]);
     expect(kase.state).toBe('signing');
     // 委託期間的迄日同步進案件（MIL-245）：合約的 termEnd 是 fillBody 的 2027-11-30
     expect(kase.valid_until).toBe('2027-11-30');
@@ -308,8 +308,8 @@ describe('送簽到完成', () => {
     for (const event of ['signed', 'signed', 'completed']) expect((await mockAdvance(id, event)).status).toBe(200);
     const [done] = await rows<{ state: string }>(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [caseId]);
     expect(done.state).toBe('active');
-    // 離開草稿之後，業者自己也不能改 valid_until（觸發器 cases_valid_until_freeze，MIL-245）
-    await expect(withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query(`UPDATE org.cases SET valid_until = '2099-12-31' WHERE id = $1`, [caseId]))).rejects.toMatchObject({ code: '42501' });
+    // 離開草稿之後，業者自己也不能改 term_end（觸發器 cases_term_freeze，MIL-245）
+    await expect(withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => tx.query(`UPDATE org.cases SET term_end = '2099-12-31' WHERE id = $1`, [caseId]))).rejects.toMatchObject({ code: '42501' });
     expect((await requestRow(granted.requestId)).status).toBe('completed');
     // 完成之後業者仍讀得到受託的物件（以案件為準）
     expect(propertyId).toBe(granted.propertyId);
@@ -330,7 +330,7 @@ describe('送簽到完成', () => {
     expect(await expireAt('2027-11-30T15:59:59Z')).toMatchObject({ ok: false });
     expect((await rows<{ state: string }>(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [caseId]))[0].state).toBe('active');
     expect(await expireAt('2027-11-30T16:00:00Z')).toMatchObject({ ok: true, state: 'expired' });
-    expect((await rows<{ state: string; valid_until: string }>(kit.orgA, `SELECT state, to_char(valid_until, 'YYYY-MM-DD') AS valid_until FROM org.cases WHERE id = $1`, [caseId]))[0]).toEqual({ state: 'expired', valid_until: '2027-11-30' });
+    expect((await rows<{ state: string; valid_until: string }>(kit.orgA, `SELECT state, to_char(term_end, 'YYYY-MM-DD') AS valid_until FROM org.cases WHERE id = $1`, [caseId]))[0]).toEqual({ state: 'expired', valid_until: '2027-11-30' });
     // 案件到期之後，申請不再讓業者看得到物件（結束的案件不能復活）
     expect(await rows(kit.orgA, 'SELECT id FROM org.properties WHERE id = $1', [propertyId])).toHaveLength(0);
 

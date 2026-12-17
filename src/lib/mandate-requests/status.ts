@@ -14,15 +14,17 @@
 // 業者看到的狀態就是 effectiveStatus 的結果。屋主還沒送出時，「沒人打開」「有人打開」「已綁定但沒送出」
 // 三種情況在業者端都是待屋主確認，資料庫的函式不回傳綁定與否，這裡也沒有對應的欄位。
 
+import type { LicenseKind } from '../labels';
 import { MANDATE_REQUEST_KINDS, type MandateRequestKind, type MandateRequestStatus } from '../types';
 
 export { MANDATE_REQUEST_KINDS };
 export type { MandateRequestKind, MandateRequestStatus };
 
-/** 申請對應的業別（registry.practice_licenses.kind）。委託管理申請對代管業，住宅包租申請對包租業。 */
-export const LICENSE_KIND_OF: Readonly<Record<MandateRequestKind, 'management' | 'master_lease'>> = {
+/** 申請對應的業別（registry.practice_licenses.kind）。委託管理申請對代管業，住宅包租申請對包租業，委託租賃申請對經紀業。資料庫的鏡像是 registry.request_license_kind。 */
+export const LICENSE_KIND_OF: Readonly<Record<MandateRequestKind, LicenseKind>> = {
   management: 'management',
   master_lease: 'master_lease',
+  letting_mandate: 'brokerage',
 };
 
 /** 資料庫存的狀態。 */

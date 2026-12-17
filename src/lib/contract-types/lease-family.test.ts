@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEGACY_TERMS, partyLabels } from '../labels';
 import { contractPdfRenderer } from '../contract-pdf';
-import { SUBLEASE_TEMPLATE, MASTER_LEASE_TEMPLATE_V3 } from '../clause-library';
+import { SUBLEASE_TEMPLATE, MASTER_LEASE_TEMPLATE, MASTER_LEASE_TEMPLATE_V3 } from '../clause-library';
 import { evaluateRouting } from '../signature-routing';
 import { SIGNATURE_RULES_VERSION } from '../signature-routing';
 import { defaultStatusAnnex, statusAnnexOf, statusAnnexRequired } from '../status-annex';
@@ -118,7 +118,8 @@ describe('稱謂與文件名', () => {
 
 describe('範本與法務審閱旗標', () => {
   it('兩種新類型各有自己的範本，且是未審閱', () => {
-    expect(currentTemplate('master_lease')).toBe(MASTER_LEASE_TEMPLATE_V3);
+    expect(currentTemplate('master_lease')).toBe(MASTER_LEASE_TEMPLATE);
+    expect(MASTER_LEASE_TEMPLATE.legalReviewed).toBe(false);
     expect(currentTemplate('sublease')).toBe(SUBLEASE_TEMPLATE);
     expect(MASTER_LEASE_TEMPLATE_V3.legalReviewed).toBe(false);
     expect(SUBLEASE_TEMPLATE.legalReviewed).toBe(false);
@@ -313,8 +314,8 @@ describe('簽署序列與改之前相同（簽章分流規則表不動）', () =
   ];
 
   // MIL-138 段二把規則表升到版本 3（只動點交證明的列）。租賃類合約的列、席位與順序沒有改，下面逐列比對仍然成立
-  it('規則表版本是 3：版本 3 只動點交證明的列，合約的列沒有改', () => {
-    expect(SIGNATURE_RULES_VERSION).toBe(3);
+  it('規則表版本是 4：版本 3 只動點交證明的列，版本 4 只加委託租賃的列，其他合約的列沒有改', () => {
+    expect(SIGNATURE_RULES_VERSION).toBe(4);
   });
 
   it.each(rows)('%s：新類型與舊的租賃合約簽署序列相同', (_name, oldType, newType, routing) => {
@@ -374,10 +375,10 @@ async function pdfPages(bytes: Uint8Array): Promise<string[]> {
 }
 
 describe('PDF', () => {
-  it('包租合約：標題是住宅包租契約書，條文是住宅包租契約，簽署欄用法定稱謂，沒有現況確認附件', async () => {
+  it('包租合約（範本 v3）：標題是住宅包租契約書，條文是住宅包租契約，簽署欄用法定稱謂，沒有現況確認附件', async () => {
     const renderer = contractPdfRenderer('master_lease');
     if (!renderer) throw new Error('包租合約應該有 PDF 產出函式');
-    const fields = filled<MasterLeaseContractFields>('master_lease');
+    const fields = { ...filled<MasterLeaseContractFields>('master_lease'), templateVersion: 3 };
     const { pdf, pages } = await renderer.renderWithPages(fields, {}, { statusAnnex: defaultStatusAnnex() });
     const text = await pdfPages(pdf);
     const all = text.join('\n');

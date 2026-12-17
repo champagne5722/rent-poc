@@ -2,11 +2,14 @@ import { appendAudit } from '../audit';
 import {
   buildCaseEvent,
   decideCaseTransition,
+  isEntrustmentCaseKind,
+  taiwanDate,
   type CaseInput,
   type CaseSnapshot,
   type OutboxTask,
 } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
+import { isBrokeredCase, listCaseDocuments } from './documents';
 import { endMandate } from './mandate-end';
 import { linkManagedLeaseCases } from './mandate-link';
 import { getCase, insertCaseEvent } from './repository';
@@ -21,6 +24,7 @@ import { CaseNotFound, CaseVersionConflict, type CaseActor, type CaseRecord, typ
 //   由 webhook 的 inbox 重試。呼叫端有顯示畫面時，可以傳 expectedVersion 擋下「按下去時畫面已過期」。
 // - 案件拒絕輸入時不丟錯：寫 input_rejected 事件並回 { ok: false }。合約的轉移照常提交，法律事實優先（決議 11）。
 //   通知屋主或出租人的站內通知模組不在這條線，等通知模組併入後由呼叫端掛上。
+// - 案件何時生效由 src/lib/case-model 判斷：必要的文件項目全部完成才生效（ADR-0112 決議 4）。
 // - 純函式回傳的 outbox 任務：audit_unsettled_close 在這裡寫成稽核事件。關閉受託人 valid_period 與通知屋主移交在這裡處理
 //   （`endMandate`，MIL-212 資料段二）。續約生效時連結既有的代管租賃案件（link_managed_lease_cases，`linkManagedLeaseCases`，MIL-246）也在這裡處理。任務原樣留在回傳值裡。
 
@@ -33,28 +37,31 @@ export interface DispatchOptions {
   expectedVersion?: number;
 }
 
-export function snapshotOf(record: CaseRecord): CaseSnapshot {
-  if (record.kind === 'lease') {
-    if (record.caseKind === 'management') throw new Error(`租賃案件 ${record.id} 的案件種類不一致`);
-    // 只有租賃案件有業務類型（ADR-0030 決議 3）。包租案件與轉租案件的規則分類看案件種類
-    if (record.caseKind === 'lease' && record.businessType === null) throw new Error(`租賃案件 ${record.id} 沒有業務類型`);
-    return {
-      kind: 'lease',
-      id: record.id,
-      stateVersion: record.stateVersion,
-      currentContractId: record.currentContractId,
-      state: record.state as Extract<CaseSnapshot, { kind: 'lease' }>['state'],
-      caseKind: record.caseKind,
-      businessType: record.businessType,
-    };
-  }
-  return {
-    kind: 'management',
+/** 案件快照：狀態、規則分類，加上文件項目目前的情況。決定生效的資料只從這裡讀。 */
+export async function loadCaseSnapshot(tx: OrgTx, record: CaseRecord): Promise<CaseSnapshot> {
+  const base = {
     id: record.id,
     stateVersion: record.stateVersion,
-    currentContractId: record.currentContractId,
-    state: record.state as Extract<CaseSnapshot, { kind: 'management' }>['state'],
-    validUntil: record.validUntil,
+    documents: (await listCaseDocuments(tx, record.id)).map((d) => ({ requirementKey: d.requirementKey, subjectId: d.subjectId, state: d.state })),
+  };
+  if (isEntrustmentCaseKind(record.caseKind)) {
+    return {
+      ...base,
+      kind: 'management',
+      caseKind: record.caseKind,
+      state: record.state as Extract<CaseSnapshot, { kind: 'management' }>['state'],
+      validUntil: record.termEnd,
+    };
+  }
+  // 只有租賃案件有業務類型（ADR-0030 決議 3）。包租案件與轉租案件的規則分類看案件種類
+  if (record.caseKind === 'lease' && record.businessType === null) throw new Error(`租賃案件 ${record.id} 沒有業務類型`);
+  return {
+    ...base,
+    kind: 'lease',
+    caseKind: record.caseKind,
+    state: record.state as Extract<CaseSnapshot, { kind: 'lease' }>['state'],
+    businessType: record.businessType,
+    brokered: record.caseKind === 'lease' && (await isBrokeredCase(tx, record.id)),
   };
 }
 
@@ -73,7 +80,7 @@ export async function dispatch(
     throw new CaseVersionConflict(caseId);
   }
 
-  const decision = decideCaseTransition(snapshotOf(record), input, now);
+  const decision = decideCaseTransition(await loadCaseSnapshot(tx, record), input, now);
   if (!decision) {
     await insertCaseEvent(tx, caseId, {
       event: buildCaseEvent('input_rejected', now, rejectionPayload(record, input)),
@@ -85,9 +92,12 @@ export async function dispatch(
   }
 
   const { rows } = await tx.query(
-    `UPDATE org.cases SET state = $2, state_version = state_version + 1, updated_at = $3
+    // 提前終止：迄日改成終止的那一天，原訂的迄日另存。只能縮短，不得早於起日（資料庫的 cases_term_freeze 再擋一次）
+    `UPDATE org.cases SET state = $2, state_version = state_version + 1, updated_at = $3,
+            original_term_end = CASE WHEN $2 = 'terminated' THEN term_end ELSE original_term_end END,
+            term_end = CASE WHEN $2 = 'terminated' THEN greatest(term_start, least(term_end, $5::date)) ELSE term_end END
       WHERE id = $1 AND state_version = $4 RETURNING state_version`,
-    [caseId, decision.state, now.toISOString(), record.stateVersion],
+    [caseId, decision.state, now.toISOString(), record.stateVersion, taiwanDate(now)],
   );
   // 讀到之後被別的交易推進了
   if (rows.length === 0) throw new CaseVersionConflict(caseId);
@@ -107,7 +117,7 @@ export async function dispatch(
 
   for (const task of decision.outbox) {
     // 續約生效：舊的代管租賃案件連到新的委託管理案件（MIL-246）。同一個交易
-    if (task.type === 'link_managed_lease_cases') await linkManagedLeaseCases(tx, task.mandateCaseId, now);
+    if (task.type === 'link_managed_lease_cases') await linkManagedLeaseCases(tx, task.mandateCaseId);
     if (task.type === 'audit_unsettled_close') {
       // payload 只放案件 ID 與未結原因的種類。原因文字是使用者輸入，可能含個資，canonical 刪不掉（ADR-0019 決議 5）
       await appendAudit(tx, {
@@ -134,5 +144,6 @@ function rejectionPayload(record: CaseRecord, input: CaseInput): Record<string, 
     payload.contractId = input.contractId;
     payload.currentContractId = record.currentContractId;
   }
+  if ('documentId' in input) payload.documentId = input.documentId;
   return payload;
 }

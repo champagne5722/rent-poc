@@ -1,3 +1,4 @@
+import { recordLessorNotified } from './event';
 import { appendAudit } from '../audit';
 import { getCase } from '../case-store/repository';
 import { getContract } from '../contracts';
@@ -106,6 +107,7 @@ export async function recordExternalNotice(tx: OrgTx, input: RecordExternalNotic
     object: { type: 'case', id: input.caseId },
     payload: { notice_id: rows[0].id, contract_id: record.currentContractId, method: input.method, has_evidence: evidence !== null },
   });
+  await recordLessorNotified(tx, input.caseId, 'paper', { actorPartyId: input.actorPartyId });
   return { ok: true, record: toRecord(rows[0]) };
 }
 

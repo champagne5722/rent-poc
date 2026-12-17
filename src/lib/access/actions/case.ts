@@ -93,13 +93,13 @@ export const caseActions = {
   // 案件清單（MIL-115）：列出目前組織主辦的案件，加上自己是成員的別組織案件。所有角色可讀。
   // 清單內每一列能看到什麼，由 RLS 的成員讀取政策決定；進入單一案件另走 case.read_summary。
   'case.list': { scope: 'org', effect: 'read', orgRoles: ALL_ROLES },
-  // 放棄草稿案件（MIL-253）：草稿的租賃、包租、轉租、代管租賃與委託管理案件，主辦組織的 admin、staff。
-  // 沒有案件關係：屋主、承租人與別的組織都不能。簽署中不能放棄，要先撤回送簽（`contract.void`），案件回草稿後才能放棄。
+  // 放棄案件（MIL-253、#855）：草稿與簽署中的案件，主辦組織的 admin、staff。
+  // 沒有案件關係：屋主、承租人與別的組織都不能。簽署中的條件（沒有文件在簽）由 `abandonBlocker` 判定。
   // 不是代操作（onBehalfScope 是 null）。它在 MANDATE_FREEZE_EXEMPT_ACTIONS：委託無效後，草稿的代管租賃案件仍然要有出口。
   'case.abandon': {
     scope: 'case',
     effect: 'write',
-    states: ['draft'],
+    states: ['draft', 'signing'],
     hostRoles: {
       lease_self_managed: WRITE_ROLES,
       master_lease: WRITE_ROLES,

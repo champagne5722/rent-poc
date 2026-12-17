@@ -2,7 +2,7 @@
 // 每個案件狀態都要寫出下一步與負責人。業務規則（誰能做什麼）不在這裡，這裡只把既有的狀態翻成文字。
 // 負責人寫組織，不寫個人姓名：案件的狀態不記錄目前輪到誰。簽署輪到誰看合約詳情。
 
-import type { CaseState } from './cases';
+import { isEntrustmentCaseKind, type CaseState } from './cases';
 import type { StatutoryCaseKind } from './cases/case-kind';
 import type { BusinessType } from './cases/transitions';
 import { CASE_RELEASE_TEXT, RELEASE_ACTION_LABEL } from './labels/mandate-end-labels';
@@ -99,7 +99,7 @@ export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded =
         return step('等待合約全員簽署', '簽署完成後，案件進入生效中。');
       case 'active':
         // 委託管理案件沒有租期，用「委託進行中」，與主辦組織的標題一致（#260）
-        return caseKind === 'management' ? step('委託進行中', '合約變動會記在案件事件。') : step('租期進行中', '帳務與合約變動會記在案件事件。');
+        return caseKind !== undefined && isEntrustmentCaseKind(caseKind) ? step('委託進行中', '合約變動會記在案件事件。') : step('租期進行中', '帳務與合約變動會記在案件事件。');
       case 'move_out':
       case 'settling':
         return step('退租處理中', '主辦組織完成點交與結算後，案件結案。');
@@ -121,7 +121,7 @@ export function caseNextStep({ state, isHost, hasCurrentContract, mandateEnded =
     case 'terminated':
       return step('委託已終止', '沒有待辦事項。');
     case 'expired':
-      return step('委託已到期', '需要續約時，建立新的委託管理案件。');
+      return step('委託已到期', caseKind === 'letting_mandate' ? '需要續約時，建立新的委託租賃案件。' : '需要續約時，建立新的委託管理案件。');
     case 'closed': {
       const closed = step('案件已結案', '沒有待辦事項。');
       // 只有自管租賃放前往物件：其他種類結案後，業者可能已讀不到物件（MIL-263 段二）
@@ -138,6 +138,7 @@ function activeHostStep(caseKind: StatutoryCaseKind | undefined, canTerminateMan
   const withTab = (result: CaseNextStep, tab: CaseTabKey): CaseNextStep => ({ ...result, linkToTab: tab });
   switch (caseKind) {
     case 'management':
+    case 'letting_mandate':
       // 「終止委託」區段只給有權限的人。沒有權限的成員找不到區段，說明不提它
       return canTerminateMandate
         ? withTab(step('委託進行中', `要終止委託時，到「${CASE_TAB_LABEL.overview}」頁籤最下方的「終止委託」。`, true), CASE_TAB.overview)

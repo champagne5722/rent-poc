@@ -9,6 +9,7 @@ import {
   type RoutingFacts,
   type SeatAssignee,
   type SeatIdentity,
+  type SignaturePlan,
 } from './signature-routing';
 import type { Signer } from './signing-module/provider';
 import type { Contract } from './types';
@@ -16,7 +17,7 @@ import type { Contract } from './types';
 // 當前簽署人由簽署進度推導（ADR-0010），這裡只組送簽的輸入。
 // 簽署序列由簽章分流規則表產生（ADR-0018 決議 3）。陣列順序就是簽署順序。
 
-export type ContractSignersResult = { ok: true; signers: Signer[] } | { ok: false; status: 400; error: string };
+export type ContractSignersResult = { ok: true; signers: Signer[]; plan: SignaturePlan } | { ok: false; status: 400; error: string };
 
 const refuse = (error: string): ContractSignersResult => ({ ok: false, status: 400, error });
 
@@ -56,10 +57,10 @@ export function prepareContractSigners(
   }
 
   // 每個席位都要有簽署區域。合併後一位簽署人對應多個席位，所以逐席位檢查，不逐簽署人。紙本不檢查（見 method）
-  if (method === 'paper') return { ok: true, signers: built.signers };
+  if (method === 'paper') return { ok: true, signers: built.signers, plan: route.plan };
   const missingSeat = route.plan.seats.find((seat) => fieldsOfSeat(route.plan, seat.ruleId, contract.signature_fields).length === 0);
   if (missingSeat) return refuse(`請至少為${seatLabel(route.plan.seats, missingSeat, contract.contract_type)}設定一個簽署區域`);
-  return { ok: true, signers: built.signers };
+  return { ok: true, signers: built.signers, plan: route.plan };
 }
 
 /** 席位的稱謂。有兩位執業人員時（居間加包租）加上法定稱謂，才分得出是哪一席。 */

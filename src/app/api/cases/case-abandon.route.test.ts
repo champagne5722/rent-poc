@@ -94,9 +94,9 @@ const setContractStatus = (contractId: string, status: string) =>
 const contractsOf = (caseId: string) =>
   rowsOf<{ id: string; status: string }>(kit.orgA, 'SELECT id, status FROM org.contracts WHERE case_id = $1 ORDER BY created_at, id', [caseId]);
 const caseEvents = (caseId: string) =>
-  rowsOf<{ type: string; actor_party_id: string | null; from_state: string; to_state: string }>(
+  rowsOf<{ type: string; actor_party_id: string | null; from_state: string; to_state: string; payload: Record<string, unknown> }>(
     kit.orgA,
-    'SELECT type, actor_party_id, from_state, to_state FROM org.case_events WHERE case_id = $1 ORDER BY occurred_at, id',
+    'SELECT type, actor_party_id, from_state, to_state, payload FROM org.case_events WHERE case_id = $1 ORDER BY occurred_at, id',
     [caseId],
   );
 const auditRows = (action: string) => rowsOf<{ payload: Record<string, unknown> }>(kit.orgA, 'SELECT payload FROM audit.events WHERE action = $1 ORDER BY seq', [action]);
@@ -240,7 +240,7 @@ describe('主辦組織的 admin 與 staff 放棄草稿案件', () => {
     const aborted = (await caseEvents(caseId)).filter((e) => e.type === 'aborted');
     expect(aborted).toHaveLength(1);
     expect(aborted[0]).toMatchObject({ from_state: 'draft', to_state: 'aborted', actor_party_id: TEST_PARTY_ID });
-    expect((await auditRows('case.abandon')).map((a) => a.payload)).toEqual([{}]);
+    expect((await auditRows('case.abandon')).map((a) => a.payload)).toEqual([{ from_state: 'draft', contract_ended_by_agreement: false }]);
     const after = await counts(caseId);
     expect(after).toEqual({ events: before.events + 1, audit: before.audit + 1, contracts: before.contracts });
     expect(await contractsOf(caseId)).toEqual(contractsBefore);
@@ -267,7 +267,7 @@ describe('主辦組織的 admin 與 staff 放棄草稿案件', () => {
     expect(await contractsOf(caseId)).toEqual([{ id: contractId, status: 'draft' }]);
   });
 
-  it('不收本文：帶任何本文都一樣，事件與稽核沒有使用者輸入', async () => {
+  it('草稿不需要原因：帶了也不寫進事件與稽核', async () => {
     const { caseId } = await managedDraft();
     asPractice('admin');
     const res = await postAbandon(req('POST', { reason: '想寫的原因' }), ids(caseId));
@@ -308,7 +308,7 @@ describe('有舊合約的草稿與簽署中的案件', () => {
     expect(await contractsOf(caseId)).toEqual([{ id: contractId, status: 'declined' }]);
   });
 
-  it('簽署中：已通過授權的主辦組織成員得 409 wrong_state 與撤回送簽的說明，什麼都沒有寫；撤回後可放棄', async () => {
+  it('簽署中：已通過授權的主辦組織成員得 409 document_in_signing 與撤回送簽的說明，什麼都沒有寫；撤回後可放棄', async () => {
     const { caseId, contractId } = await selfManagedDraft();
     expect((await sendContract(req('POST'), ids(contractId))).status).toBe(200);
     const before = await counts(caseId);
@@ -316,7 +316,7 @@ describe('有舊合約的草稿與簽署中的案件', () => {
     const res = await abandon(caseId);
     expect({ status: res.status, body: await json(res) }).toEqual({
       status: 409,
-      body: { error: '簽署中的案件必須先撤回送簽，回到草稿後才能放棄', code: 'wrong_state' },
+      body: { error: '還有文件在簽署中，請先撤回送簽，再放棄案件', code: 'document_in_signing' },
     });
     expect(await stateOf(caseId)).toBe('signing');
     expect(await counts(caseId)).toEqual(before);
@@ -339,6 +339,26 @@ describe('有舊合約的草稿與簽署中的案件', () => {
   });
 });
 
+describe('契約已簽完，另一份必要文件沒有完成（#855）', () => {
+  it('要確認雙方已同意終止並寫原因；放棄後已完成的契約不改狀態，原因只在案件事件', async () => {
+    const { caseId, contractId } = await masterLeaseDraft();
+    asPractice('admin');
+    await setContractStatus(contractId, 'completed');
+    await setState(caseId, 'signing');
+    const blocked = await abandon(caseId);
+    expect({ status: blocked.status, code: (await json(blocked)).code }).toEqual({ status: 409, code: 'completed_contract_needs_agreement' });
+    const noReason = await postAbandon(req('POST', { contract_ended_by_agreement: true }), ids(caseId));
+    expect((await json(noReason)).code).toBe('completed_contract_needs_agreement');
+
+    const res = await postAbandon(req('POST', { contract_ended_by_agreement: true, reason: '屋主不同意轉租' }), ids(caseId));
+    expect(res.status).toBe(200);
+    expect(await stateOf(caseId)).toBe('aborted');
+    expect(await contractsOf(caseId)).toEqual([{ id: contractId, status: 'completed' }]);
+    expect(JSON.stringify(await caseEvents(caseId))).toContain('屋主不同意轉租');
+    expect((await auditRows('case.abandon')).map((a) => a.payload)).toEqual([{ from_state: 'signing', contract_ended_by_agreement: true }]);
+  });
+});
+
 describe('委託無效後的代管租賃案件（凍結的兩個例外）', () => {
   it('草稿：委託終止後，主辦組織的其餘寫入被拒（回案件不存在），放棄仍然通過', async () => {
     const { caseId, contractId, mandate } = await managedDraft();
@@ -353,7 +373,7 @@ describe('委託無效後的代管租賃案件（凍結的兩個例外）', () =
     const res = await abandon(caseId);
     expect({ status: res.status, body: await json(res) }).toEqual({ status: 200, body: { data: { state: 'aborted' } } });
     expect(await stateOf(caseId)).toBe('aborted');
-    expect((await auditRows('case.abandon')).map((a) => a.payload)).toEqual([{}]);
+    expect((await auditRows('case.abandon')).map((a) => a.payload)).toEqual([{ from_state: 'draft', contract_ended_by_agreement: false }]);
   });
 
   it('簽署中：委託終止後，撤回送簽通過，複製為新草稿與重寄仍被拒，案件回草稿後可放棄', async () => {
@@ -365,7 +385,7 @@ describe('委託無效後的代管租賃案件（凍結的兩個例外）', () =
 
     // 簽署中不能直接放棄
     const early = await abandon(caseId);
-    expect({ status: early.status, code: (await json(early)).code }).toEqual({ status: 409, code: 'wrong_state' });
+    expect({ status: early.status, code: (await json(early)).code }).toEqual({ status: 409, code: 'document_in_signing' });
     expect(await stateOf(caseId)).toBe('signing');
 
     // 撤回送簽是例外：合約已撤回，案件回草稿
@@ -462,34 +482,35 @@ describe('案件詳情的旗標（畫面用，真正的檢查在 route）', () =
     for (const role of ['admin', 'staff'] as const) {
       asPractice(role);
       const d = await loadCaseDetail(caseId);
-      expect(d.kind === 'ok' && { c: d.canAbandon, w: d.abandonNeedsWithdraw }, role).toEqual({ c: true, w: false });
+      expect(d.kind === 'ok' && { c: d.canAbandon, w: d.abandonBlocker }, role).toEqual({ c: true, w: null });
     }
     asPractice('viewer');
     const viewer = await loadCaseDetail(caseId);
-    expect(viewer.kind === 'ok' && { c: viewer.canAbandon, w: viewer.abandonNeedsWithdraw }).toEqual({ c: false, w: false });
+    expect(viewer.kind === 'ok' && { c: viewer.canAbandon, w: viewer.abandonBlocker }).toEqual({ c: false, w: null });
     asOwnerOrg(WANG, 'admin');
     const owner = await loadCaseDetail(caseId);
-    expect(owner.kind === 'ok' && { c: owner.canAbandon, w: owner.abandonNeedsWithdraw }).toEqual({ c: false, w: false });
+    expect(owner.kind === 'ok' && { c: owner.canAbandon, w: owner.abandonBlocker }).toEqual({ c: false, w: null });
   });
 
-  it('簽署中：admin 要先撤回（abandonNeedsWithdraw），viewer 與屋主沒有說明；生效中與已中止都沒有', async () => {
-    const { caseId } = await managedDraft();
+  it('簽署中：admin 要先撤回（abandonBlocker），viewer 與屋主沒有說明；生效中與已中止都沒有', async () => {
+    const { caseId, contractId } = await managedDraft();
+    await setContractStatus(contractId, 'awaiting_tenant');
     await setState(caseId, 'signing');
     asPractice('admin');
     const admin = await loadCaseDetail(caseId);
-    expect(admin.kind === 'ok' && { c: admin.canAbandon, w: admin.abandonNeedsWithdraw }).toEqual({ c: false, w: true });
+    expect(admin.kind === 'ok' && { c: admin.canAbandon, w: admin.abandonBlocker }).toEqual({ c: true, w: 'document_in_signing' });
     asPractice('viewer');
     const viewer = await loadCaseDetail(caseId);
-    expect(viewer.kind === 'ok' && { c: viewer.canAbandon, w: viewer.abandonNeedsWithdraw }).toEqual({ c: false, w: false });
+    expect(viewer.kind === 'ok' && { c: viewer.canAbandon, w: viewer.abandonBlocker }).toEqual({ c: false, w: null });
     asOwnerOrg(WANG, 'admin');
     const owner = await loadCaseDetail(caseId);
-    expect(owner.kind === 'ok' && { c: owner.canAbandon, w: owner.abandonNeedsWithdraw }).toEqual({ c: false, w: false });
+    expect(owner.kind === 'ok' && { c: owner.canAbandon, w: owner.abandonBlocker }).toEqual({ c: false, w: null });
 
     for (const state of ['active', 'aborted']) {
       await setState(caseId, state);
       asPractice('admin');
       const d = await loadCaseDetail(caseId);
-      expect(d.kind === 'ok' && { c: d.canAbandon, w: d.abandonNeedsWithdraw }, state).toEqual({ c: false, w: false });
+      expect(d.kind === 'ok' && { c: d.canAbandon, w: d.abandonBlocker }, state).toEqual({ c: false, w: null });
     }
   });
 });

@@ -7,7 +7,7 @@ import { checkSendPreconditions, type SendPreconditionFacts } from './check';
 
 const SUBLEASE: RoutingFacts = { documentType: 'lease', caseKind: 'sublease', brokerMediated: false };
 const LEASE: RoutingFacts = { documentType: 'lease', caseKind: 'lease', businessType: 'self_managed', brokerMediated: false };
-const MASTER: MasterLeaseValidityFacts = { state: 'active', contractCompleted: true, leaseStart: '2027-01-01', leaseEnd: '2029-12-31' };
+const MASTER: MasterLeaseValidityFacts = { state: 'active', leaseStart: '2027-01-01', leaseEnd: '2029-12-31' };
 const INSIDE = { startDate: '2027-02-01', endDate: '2028-01-31' };
 
 function facts(masterLease: SubleaseMasterLeaseFacts | undefined, at = '2027-06-01T12:00:00+08:00', routing: RoutingFacts = SUBLEASE): SendPreconditionFacts {
@@ -25,9 +25,8 @@ describe('checkSendPreconditions：轉租合約對包租案件', () => {
     expect(masterCodes(facts({ master: MASTER, sublease: INSIDE }))).toEqual([]);
   });
 
-  it('包租案件不是 active、合約沒簽完、找不到：no_valid_master_lease', () => {
+  it('包租案件不是 active、找不到：no_valid_master_lease', () => {
     expect(masterCodes(facts({ master: { ...MASTER, state: 'closed' }, sublease: INSIDE }))).toEqual(['no_valid_master_lease']);
-    expect(masterCodes(facts({ master: { ...MASTER, contractCompleted: false }, sublease: INSIDE }))).toEqual(['no_valid_master_lease']);
     expect(masterCodes(facts({ master: null, sublease: INSIDE }))).toEqual(['no_valid_master_lease']);
   });
 

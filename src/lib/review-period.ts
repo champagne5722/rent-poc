@@ -1,6 +1,7 @@
 // 契約審閱期（MIL-242、MIL-207）。純函式，沒有 I/O，沒有 fs，client 端也能引用。
 //
-// 租賃、轉租、委託管理三種契約的公告都要求至少三日的審閱期（消費者保護法第 11 條之 1）。
+// 租賃、轉租、委託管理三種契約的公告都要求至少三日的審閱期（消費者保護法第 11 條之 1），
+// 房屋委託租賃契約書的範本封面寫明審閱期至少為三日。
 // 點點簽沒有「最早簽署時間」的參數，所以閘門放在平台的送簽：業者先記錄交付契約全文的日期，滿三個曆日才能線上送簽。
 //
 // 起算：民法第 120 條第 2 項，始日不算入。交付日是 D，審閱期是 D+1、D+2、D+3，最早可簽的時點是 D+4 的 0 點（台北）。
@@ -22,7 +23,7 @@ export const REVIEW_PERIOD_OPEN_CODE = 'review_period_open' as const;
 export type ReviewGateCode = typeof REVIEW_NOT_DELIVERED_CODE | typeof REVIEW_PERIOD_OPEN_CODE;
 
 /** 受閘門管的合約類型。包租與點交證明不適用（包租能記錄交付日，但不擋）。 */
-const GATED_TYPES: ReadonlySet<ContractType> = new Set<ContractType>(['lease', 'sublease', 'management']);
+const GATED_TYPES: ReadonlySet<ContractType> = new Set<ContractType>(['lease', 'sublease', 'management', 'letting_mandate']);
 
 export function reviewGateApplies(contractType: ContractType): boolean {
   return GATED_TYPES.has(contractType);
@@ -102,7 +103,7 @@ export function reviewGate(input: { contractType: ContractType; deliveredOn: str
   return reviewGateApplies(input.contractType) ? reviewPeriodGate(input) : { ok: true };
 }
 
-/** 審閱期的判定，不看合約類型。還沒有合約類型的文件（房屋委託租賃契約書，#862）直接用它。 */
+/** 審閱期的判定，不看合約類型。 */
 export function reviewPeriodGate(input: { deliveredOn: string | null | undefined; now: Date }): ReviewGateResult {
   if (!input.deliveredOn) {
     return { ok: false, code: REVIEW_NOT_DELIVERED_CODE, message: REVIEW_NOT_DELIVERED_MESSAGE, signableOn: null };

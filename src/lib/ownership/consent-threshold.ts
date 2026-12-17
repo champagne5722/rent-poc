@@ -243,7 +243,7 @@ export function rightsScopeOf(facts: CoOwnerConsentFacts | undefined): RightsSco
 
 /** 哪些合約類型檢查共有人的同意門檻。轉租不檢查：轉租人沒有處分共有物的權利，同意在上游的包租契約已經檢查過（MIL-226 決定 7）。 */
 export function consentCheckApplies(contractType: string): boolean {
-  return contractType === 'lease' || contractType === 'master_lease' || contractType === 'management';
+  return contractType === 'lease' || contractType === 'master_lease' || contractType === 'management' || contractType === 'letting_mandate';
 }
 
 // ---------------------------------------------------------------------------

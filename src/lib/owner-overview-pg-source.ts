@@ -53,6 +53,7 @@ import type { OrgTx } from './pg/with-tx';
 import { listProperties } from './properties';
 import { unitShortText } from './properties/unit-display';
 import { toDbContext } from './request-context';
+import { LICENSE_KIND_OF } from './mandate-requests/status';
 import type { MandateRequestKind, MandateRequestStatus, Property, SignerRole as ContractSignerRole } from './types';
 
 // ─── 純函式：資料庫的值轉成總覽的事實 ───────────────────────────────
@@ -86,6 +87,7 @@ export function overviewRequestStatus(status: MandateRequestStatus): OverviewReq
 const LEGAL_TITLE: Record<MandateRequestKind, PracticeEntityFact['legalTitle']> = {
   management: '租賃住宅代管業者',
   master_lease: '租賃住宅包租業者',
+  letting_mandate: '不動產經紀業者',
 };
 
 /**
@@ -97,7 +99,7 @@ export function practiceEntityOf(row: { tax_id: string; practice_name: string; k
     id: `${row.tax_id}:${row.kind}`,
     legalTitle: LEGAL_TITLE[row.kind],
     name: row.practice_name,
-    status: row.verified_kinds.includes(row.kind) ? 'verified' : 'revoked',
+    status: row.verified_kinds.includes(LICENSE_KIND_OF[row.kind]) ? 'verified' : 'revoked',
   };
 }
 
@@ -194,7 +196,7 @@ interface CaseRow {
 async function readCases(tx: OrgTx): Promise<CaseRow[]> {
   const { rows } = await tx.query<CaseRow>(
     `SELECT k.id, k.org_id, k.rental_unit_id, k.case_kind, k.business_type, k.state,
-            to_char(k.lease_end, 'YYYY-MM-DD') AS lease_end, k.current_contract_id, k.source_request_id,
+            to_char(k.term_end, 'YYYY-MM-DD') AS lease_end, org.case_contract_id(k.org_id, k.id) AS current_contract_id, k.source_request_id,
             CASE WHEN k.org_id = current_setting('app.org_id', true)
                       OR org.case_relations_of_current_party(k.id) && ARRAY['lessor']
                  THEN (SELECT count(*)::int FROM org.repair_records r
@@ -230,16 +232,16 @@ interface MandatorCaseRow {
  */
 async function readMandatorCases(tx: OrgTx, requests: readonly RequestFact[]): Promise<MandatorCaseFact[]> {
   const { rows } = await tx.query<MandatorCaseRow>(
-    `SELECT k.id, k.state, to_char(k.valid_until, 'YYYY-MM-DD') AS valid_until, k.source_request_id,
+    `SELECT k.id, k.state, to_char(k.term_end, 'YYYY-MM-DD') AS valid_until, k.source_request_id,
             CASE WHEN k.state = 'draft' THEN
               (SELECT NOT EXISTS (SELECT 1 FROM unnest($1::text[]) AS f(key)
                                    WHERE btrim(coalesce(c.fields -> 'mandatorContact' ->> f.key, '')) = '')
                  FROM org.contracts c
-                WHERE c.id = k.current_contract_id AND c.org_id = k.org_id
+                WHERE c.id = org.case_contract_id(k.org_id, k.id) AND c.org_id = k.org_id
                   AND c.contract_type = 'management' AND c.status = 'draft')
             END AS contact_filled
        FROM org.cases k
-      WHERE k.case_kind = 'management'
+      WHERE k.case_kind IN ('management', 'letting_mandate')
         AND k.state <> 'aborted'
         AND org.case_relations_of_current_party(k.id) && ARRAY['mandator']
       ORDER BY k.id`,

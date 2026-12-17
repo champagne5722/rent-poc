@@ -4,6 +4,7 @@ import { completeRequestForCase } from '@/lib/mandate-requests/link-repository';
 import { getContract } from '@/lib/contracts';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { completeSubleaseConsentInTx } from '@/lib/case-documents/test-kit';
 import { onContractOutcomeForCase, onContractSentForCase } from '@/lib/case-store/contract-subscription';
 import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -289,13 +290,13 @@ describe('轉租案件：owner 成員取自包租案件的出租人，租期與�
     return { id: body.id as string, caseId: body.case_id as string };
   }
 
-  it('包租案件還是草稿，或 active 但合約沒簽完：擋下，原因相同', async () => {
+  it('包租案件還是草稿，或生效中但沒有租期：擋下，原因相同', async () => {
     const g = await grantMasterLease();
     const master = await createMasterLease(g);
     const draft = await snap(await post({ property_id: g.propertyId, case_kind: 'sublease' }));
     expect(draft.status).toBe(409);
     expect(JSON.parse(draft.body).code).toBe('no_valid_master_lease');
-    // 業者自己把案件改成 active（業者能寫自己的表），合約仍是草稿
+    // 案件被改成 active，但合約沒有送簽過，所以案件沒有租期
     await kit.asOwner(async (db) => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
       await db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [master.caseId]);
@@ -305,7 +306,7 @@ describe('轉租案件：owner 成員取自包租案件的出租人，租期與�
     expect((await practiceRows('SELECT 1 FROM org.cases WHERE case_kind = $1', ['sublease']))).toHaveLength(0);
   });
 
-  // MIL-211 資料段二乙：包租租期的最後一天（lease_end）已過，擋下。邊界（當天、隔天、台北日期）由 creation.test.ts 與 create-case-kinds.test.ts 鎖定。
+  // MIL-211 資料段二乙：包租租期的最後一天（term_end）已過，擋下。邊界（當天、隔天、台北日期）由 creation.test.ts 與 create-case-kinds.test.ts 鎖定。
   // 這裡不撥系統時間：申請的有效期也看系統時間，撥到未來會讓申請先失效
   it('包租租期已屆滿：擋下 409 no_valid_master_lease，回應與包租案件還是草稿相同，沒有留下案件', async () => {
     const g = await grantMasterLease();
@@ -327,7 +328,7 @@ describe('轉租案件：owner 成員取自包租案件的出租人，租期與�
       { party_id: TEST_PARTY_ID, relation: 'lessor' },
       { party_id: OWNER_PARTY, relation: 'owner' },
     ]);
-    const [row] = await practiceRows<{ linked_master_lease_case_id: string; source_request_id: string }>('SELECT linked_master_lease_case_id, source_request_id FROM org.cases WHERE id = $1', [sub.caseId]);
+    const [row] = await practiceRows<{ linked_master_lease_case_id: string; source_request_id: string }>(`SELECT org.case_prerequisite_id(org_id, id, 'sublet_under') AS linked_master_lease_case_id, source_request_id FROM org.cases WHERE id = $1`, [sub.caseId]);
     expect(row).toEqual({ linked_master_lease_case_id: master.caseId, source_request_id: g.requestId });
     expect(await contractFields(sub.id)).toMatchObject({ masterLeaseStart: '2027-01-01', masterLeaseEnd: '2029-12-31' });
   });
@@ -370,10 +371,10 @@ describe('轉租案件：owner 成員取自包租案件的出租人，租期與�
     const list = (await json(await getCases(new NextRequest('http://localhost/api/cases')))).data;
     expect(list.map((r: { id: string }) => r.id).sort()).toEqual([master.caseId, sub.caseId].sort());
     const subRow = list.find((r: { id: string }) => r.id === sub.caseId);
-    expect(subRow).toMatchObject({ caseKind: 'sublease', state: 'signing', leaseStart: '2027-01-01', leaseEnd: '2029-12-31', monthlyRent: null, lesseeNames: null, contractStatus: null, linkedMasterLeaseCaseId: null });
+    expect(subRow).toMatchObject({ caseKind: 'sublease', state: 'signing', termStart: '2027-01-01', termEnd: '2029-12-31', monthlyRent: null, lesseeNames: null, contractStatus: null, linkedMasterLeaseCaseId: null });
 
     const detail = await json(await getCase(req('GET'), ctx(sub.caseId)));
-    expect(detail.data.case).toMatchObject({ state: 'signing', leaseStart: '2027-01-01', leaseEnd: '2029-12-31', monthlyRent: null, currentContractId: null });
+    expect(detail.data.case).toMatchObject({ state: 'signing', termStart: '2027-01-01', termEnd: '2029-12-31', monthlyRent: null, currentContractId: null });
     expect(detail.data.case.linkedMasterLeaseCaseId).toBeUndefined();
     expect(detail.data.members.map((m: { relation: string }) => m.relation)).toEqual(['owner']);
     expect(detail.data.contracts).toEqual([]);
@@ -462,6 +463,7 @@ describe('住宅包租申請含兩個租賃單位：每個單位都能擬約（M
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
     await asPractice((tx) => onContractOutcomeForCase(tx, contract.id, { type: 'completed' }));
+    await asPractice((tx) => completeSubleaseConsentInTx(tx, contract.caseId));
   }
 
   it('第一份包租合約全員簽完後，第二個單位仍然能擬約、送簽、簽完，兩份都簽完申請才完成', async () => {
@@ -504,6 +506,9 @@ describe('包租合約簽完：案件生效，申請完成（決定 6，訂閱�
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
     await asPractice((tx) => onContractOutcomeForCase(tx, master.id, { type: 'completed' }));
+    // 附件二還沒完成：案件仍是簽署中，申請也還沒完成（ADR-0112 決議 4、5）
+    expect((await practiceRows<{ state: string }>('SELECT state FROM org.cases WHERE id = $1', [master.caseId]))[0].state).toBe('signing');
+    await asPractice((tx) => completeSubleaseConsentInTx(tx, master.caseId));
     expect((await practiceRows<{ state: string }>('SELECT state FROM org.cases WHERE id = $1', [master.caseId]))[0].state).toBe('active');
     expect((await requestRow(g.requestId)).status).toBe('completed');
     // 重複呼叫不是錯誤

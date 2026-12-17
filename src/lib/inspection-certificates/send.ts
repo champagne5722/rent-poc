@@ -1,3 +1,4 @@
+import { isEntrustmentCaseKind } from '../cases/case-kind';
 import type { BusinessType, StatutoryCaseKind } from '../cases';
 import { getContract } from '../contracts';
 import { contractTypeForCaseKind, partyOfFields, withParty, type PartyFields, type PartyIdentity } from '../contract-types';
@@ -83,7 +84,7 @@ interface CaseRow {
 
 /** 案件事實轉成簽章分流的輸入。委託管理案件沒有點交證明，回 null。 */
 export function routingFactsForCase(kase: Pick<CertificateCaseFacts, 'caseKind' | 'businessType'>): RoutingFacts | null {
-  if (kase.caseKind === 'management') return null;
+  if (isEntrustmentCaseKind(kase.caseKind)) return null;
   if (kase.caseKind === 'lease') {
     if (kase.businessType !== 'self_managed' && kase.businessType !== 'managed') return null;
     return { documentType: 'handover_certificate', caseKind: 'lease', businessType: kase.businessType };
@@ -93,7 +94,7 @@ export function routingFactsForCase(kase: Pick<CertificateCaseFacts, 'caseKind' 
 
 export async function loadCaseFacts(tx: OrgTx, caseId: string): Promise<(CertificateCaseFacts & { currentContractId: string | null }) | null> {
   const { rows } = await tx.query<CaseRow>(
-    `SELECT case_kind, business_type, title, state, current_contract_id FROM org.cases
+    `SELECT case_kind, business_type, title, state, org.case_contract_id(org_id, id) AS current_contract_id FROM org.cases
       WHERE id = $1 AND org_id = current_setting('app.org_id', true)`,
     [caseId],
   );

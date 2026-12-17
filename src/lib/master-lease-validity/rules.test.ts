@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  masterLeaseExpired,
   masterLeaseInForce,
   masterLeaseProblem,
   masterLeaseTermEnded,
@@ -12,19 +11,21 @@ import {
 
 // 轉租合約對包租案件的有效性規則（MIL-211 資料段二甲）。純函式：今天的日期由呼叫端傳入。
 
-const MASTER: MasterLeaseValidityFacts = { state: 'active', contractCompleted: true, leaseStart: '2027-01-01', leaseEnd: '2029-12-31' };
+const MASTER: MasterLeaseValidityFacts = { state: 'active', leaseStart: '2027-01-01', leaseEnd: '2029-12-31' };
 const INSIDE = { startDate: '2027-02-01', endDate: '2028-01-31' };
 
-describe('到期的邊界：台北日期小於或等於 lease_end 仍有效，隔天起無效', () => {
+describe('到期的邊界：台北日期小於或等於 term_end 仍有效，隔天起無效', () => {
+  const inForce = (leaseEnd: string | null, today: string) => masterLeaseInForce({ ...MASTER, leaseEnd }, today);
+
   it('到期當天仍有效，隔天起無效', () => {
-    expect(masterLeaseExpired('2029-12-31', '2029-12-31')).toBe(false);
-    expect(masterLeaseExpired('2029-12-31', '2030-01-01')).toBe(true);
-    expect(masterLeaseExpired('2029-12-31', '2027-01-01')).toBe(false);
+    expect(inForce('2029-12-31', '2029-12-31')).toBe(true);
+    expect(inForce('2029-12-31', '2030-01-01')).toBe(false);
+    expect(inForce('2029-12-31', '2027-01-01')).toBe(true);
   });
 
-  it('lease_end 沒有填或格式不合：視為已到期（fail closed）', () => {
+  it('term_end 沒有填或格式不合：視為無效（fail closed）', () => {
     for (const bad of [null, '', '2029-12-3', '2029/12/31', '2029-02-30', '2029-13-01']) {
-      expect(masterLeaseExpired(bad, '2027-01-01'), String(bad)).toBe(true);
+      expect(inForce(bad, '2027-01-01'), String(bad)).toBe(false);
     }
   });
 
@@ -35,7 +36,7 @@ describe('到期的邊界：台北日期小於或等於 lease_end 仍有效，�
   });
 });
 
-// MIL-257：屋主記錄包租案件結束的條件。方向與 masterLeaseExpired 相反
+// MIL-257：屋主記錄包租案件結束的條件。沒填租期時既不是有效，也不是已過
 describe('masterLeaseTermEnded：租期最後一天過了才算，當天還沒過', () => {
   it('最後一天當天未過，隔天起已過', () => {
     expect(masterLeaseTermEnded('2029-12-31', '2029-12-31')).toBe(false);
@@ -43,10 +44,10 @@ describe('masterLeaseTermEnded：租期最後一天過了才算，當天還沒�
     expect(masterLeaseTermEnded('2029-12-31', '2027-01-01')).toBe(false);
   });
 
-  it('沒填或格式不合：未過（擋下）。與 masterLeaseExpired 的方向相反', () => {
+  it('沒填或格式不合：未過（擋下），同時也不是有效', () => {
     for (const bad of [null, '', '2029-12-3', '2029/12/31', '2029-02-30', '2029-13-01']) {
       expect(masterLeaseTermEnded(bad, '2099-01-01'), String(bad)).toBe(false);
-      expect(masterLeaseExpired(bad, '2027-01-01'), String(bad)).toBe(true);
+      expect(masterLeaseInForce({ ...MASTER, leaseEnd: bad }, '2027-01-01'), String(bad)).toBe(false);
     }
   });
 });
@@ -58,7 +59,7 @@ describe('masterLeaseProblem', () => {
   });
 
   it('包租案件不是 active：no_valid_master_lease', () => {
-    for (const state of ['draft', 'signing', 'move_out', 'settling', 'closed', 'aborted']) {
+    for (const state of ['draft', 'signing', 'move_out', 'settling', 'closed', 'aborted'] as const) {
       expect(masterLeaseProblem({ ...MASTER, state }, INSIDE, '2027-06-01'), state).toEqual({
         code: 'no_valid_master_lease',
         message: NO_VALID_MASTER_LEASE_MESSAGE,
@@ -66,8 +67,7 @@ describe('masterLeaseProblem', () => {
     }
   });
 
-  it('包租合約沒有簽完、沒有包租案件、沒有租期：no_valid_master_lease', () => {
-    expect(masterLeaseProblem({ ...MASTER, contractCompleted: false }, INSIDE, '2027-06-01')?.code).toBe('no_valid_master_lease');
+  it('沒有包租案件、沒有租期：no_valid_master_lease', () => {
     expect(masterLeaseProblem(null, INSIDE, '2027-06-01')?.code).toBe('no_valid_master_lease');
     expect(masterLeaseProblem({ ...MASTER, leaseStart: null }, INSIDE, '2027-06-01')?.code).toBe('no_valid_master_lease');
     expect(masterLeaseProblem({ ...MASTER, leaseEnd: null }, INSIDE, '2027-06-01')?.code).toBe('no_valid_master_lease');
@@ -96,7 +96,7 @@ describe('masterLeaseProblem', () => {
 
   it('masterLeaseInForce 與 masterLeaseProblem 對有效的判定一致', () => {
     expect(masterLeaseInForce(MASTER, '2027-06-01')).toBe(true);
-    expect(masterLeaseInForce({ ...MASTER, contractCompleted: false }, '2027-06-01')).toBe(false);
+    expect(masterLeaseInForce({ ...MASTER, state: 'signing' }, '2027-06-01')).toBe(false);
     expect(masterLeaseInForce(null, '2027-06-01')).toBe(false);
   });
 });

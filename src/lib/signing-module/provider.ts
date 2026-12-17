@@ -15,6 +15,9 @@ export const SIGNING_SUBJECT_TYPES = [
   'deposit_refund_certificate',
   // 共有人同意書的簽署要求（#536）。簽署人角色是 co_owner，每個任務一位簽署人。
   'co_owner_consent',
+  // 包租契約的附件二與不動產說明書（#855，ADR-0112 決議 5、6）。存在 org.documents
+  'sublease_consent',
+  'property_disclosure',
 ] as const;
 export type SigningSubjectType = (typeof SIGNING_SUBJECT_TYPES)[number];
 

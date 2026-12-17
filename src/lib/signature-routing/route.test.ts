@@ -61,8 +61,8 @@ describe('routeSignatures：規則表的簽署序列', () => {
     expect(route).toMatchObject({ kind: 'not_required', ruleId: 'handover_certificate.self_managed' });
   });
 
-  it('規則表版本是 3：版本 2 條件改看案件種類，版本 3 起包租案件的點交證明要專任管理人員簽章', () => {
-    expect(SIGNATURE_RULES_VERSION).toBe(3);
+  it('規則表版本是 4：版本 2 條件改看案件種類，版本 3 起包租案件的點交證明要專任管理人員簽章', () => {
+    expect(SIGNATURE_RULES_VERSION).toBe(4);
   });
 });
 

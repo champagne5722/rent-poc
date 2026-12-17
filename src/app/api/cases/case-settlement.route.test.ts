@@ -1,3 +1,4 @@
+import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SETTLEMENT_UNSETTLED_REASON } from '@/lib/case-settlement';
@@ -87,9 +88,10 @@ async function seedCase(opts: { state?: string; variant?: Variant; linkedMaster?
         break;
       case 'sublease':
         await tx.query(
-          `INSERT INTO org.cases (id, org_id, state, case_kind, linked_master_lease_case_id, title) VALUES ($1, $2, $3, 'sublease', $4, '轉租案件')`,
-          [caseId, orgId, state, opts.linkedMaster ?? null],
+          `INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, $3, 'sublease', '轉租案件')`,
+          [caseId, orgId, state],
         );
+        if (opts.linkedMaster) await tx.query(LINK_CASE_SQL, [caseId, 'sublet_under', opts.linkedMaster]);
         break;
       case 'managed':
         await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'managed', '代管案件')`, [caseId, orgId, state]);
@@ -302,11 +304,13 @@ describe('POST /api/cases/[id]/settlement 記錄後結案', () => {
 
   it('別的組織的轉租案件不影響這個包租案件（只查同組織）', async () => {
     const master = await seedCase({ variant: 'master_lease' });
-    // 另一個組織的案件不能把連結指向這裡（複合外鍵含 org_id），所以結案不受影響
+    // 另一個組織的案件不能把連結指向這裡（資料庫的觸發器只認同一個組織的前提案件），所以結案不受影響
     await expect(
-      withTx({ kind: 'org', orgId: kit.orgB }, (tx) =>
-        tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, linked_master_lease_case_id, title) VALUES ($1, $2, 'active', 'sublease', $3, 'B 的轉租')`, [newUlid(), kit.orgB, master]),
-      ),
+      withTx({ kind: 'org', orgId: kit.orgB }, async (tx) => {
+        const foreign = newUlid();
+        await tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, 'active', 'sublease', 'B 的轉租')`, [foreign, kit.orgB]);
+        await tx.query(LINK_CASE_SQL, [foreign, 'sublet_under', master]);
+      }),
     ).rejects.toThrow();
     expect((await postSettlement(jsonReq(OK_BODY), ids(master))).status).toBe(201);
   });

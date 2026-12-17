@@ -10,7 +10,6 @@ import { isUlid } from './pg/ulid';
 import { loadMasterLeaseSendFacts } from './master-lease-validity/facts';
 import { loadCoOwnerConsentFacts } from './ownership/consent-facts';
 import { loadLeasingAuthorityFacts } from './ownership/send-facts';
-import { loadBrokerChoice } from './practitioner-assignment/broker-guard';
 import { buildPractitionerPayload, type PractitionerPayload } from './practitioner-assignment/payload';
 import { getAssignments } from './practitioner-assignment/repository';
 import { toDbContext } from './request-context';
@@ -67,7 +66,6 @@ export async function loadContractWizard(id: string): Promise<ContractWizardLoad
           hasSourceRequest: caseId ? (await getCaseSourceRequestId(tx, caseId)) !== null : false,
         }),
         mandateItems: contract.contract_type === 'management' ? await getMandateItems(tx, id) : null,
-        brokerChoice: await loadBrokerChoice(tx, rc.orgKind),
         routing,
         stored: await getAssignments(tx, id),
         leasingAuthority: await loadLeasingAuthorityFacts(tx, contract),
@@ -90,7 +88,6 @@ export async function loadContractWizard(id: string): Promise<ContractWizardLoad
         leasingAuthority: read.leasingAuthority,
         coOwnerConsent: read.coOwnerConsent,
         masterLease: read.masterLease,
-        brokerChoice: read.brokerChoice,
         ...(read.mandateItems ? { mandateItems: read.mandateItems } : {}),
       })
     : null;

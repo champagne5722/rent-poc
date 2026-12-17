@@ -19,7 +19,7 @@ const record = (over: Partial<SubleaseOwnerNoticeRecord> = {}): SubleaseOwnerNot
 const status = (over: Partial<SubleaseOwnerNoticeStatus> = {}): SubleaseOwnerNoticeStatus => ({
   applicable: true,
   completedOn: '2026-12-01',
-  dueOn: '2026-12-31',
+  dueOn: '2026-12-31', state: 'pending', channel: 'electronic',
   notified: false,
   hasOwner: true,
   ownerCanReceiveEmail: true,

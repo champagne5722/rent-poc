@@ -4,6 +4,7 @@
 
 import type { ContractType, PartyLabels } from '../labels';
 import type { MandateItem } from '../mandate-schedule';
+import type { SigningMethod } from '../signing-module/provider';
 import type { StatusAnnex } from '../status-annex';
 import type {
   ContractFields,
@@ -58,6 +59,8 @@ export interface ContractAttachments {
    * 所以由呼叫端傳入。審閱期條文印它，沒有時委託管理的條文留底線，租賃與轉租不印那一句。
    */
   reviewDeliveredOn?: string | null;
+  /** 簽署方式。委託租賃契約書線上印電子文件的條文，紙本印範本原文。沒有帶時是線上。 */
+  signingMethod?: SigningMethod;
 }
 
 export interface InitialFieldsInput {

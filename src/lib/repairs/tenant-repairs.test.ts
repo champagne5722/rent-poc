@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Forbidden } from '@/lib/authorize';
 import { findOrCreateParty, insertCaseMember, withCaseMemberTx, type CaseMemberTx } from '@/lib/case-store';
@@ -65,7 +66,7 @@ async function seedCase(opts: SeedOptions = {}): Promise<{ caseId: string; lesse
       caseId,
       JSON.stringify({ equipmentAnnex: ANNEX }),
     ]);
-    await tx.query(`UPDATE org.cases SET current_contract_id = $2 WHERE id = $1`, [caseId, contractId]);
+    await tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
     await insertCaseMember(tx, caseId, { partyId: TEST_PARTY_ID, relation: 'lessor' }, PAST);
     for (const [i, email] of (opts.lessees ?? ['lessee1@example.com']).entries()) {
       const partyId = await findOrCreateParty(tx, email, `承租人${i + 1}`);

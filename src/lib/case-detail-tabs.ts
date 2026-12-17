@@ -10,7 +10,7 @@
 //   結算：GET /api/cases/[id]/settlement 在結算中有表單或原因，已結案有紀錄或原因。其他狀態只會寫「還不能記錄」。
 //   事件：至少一筆才顯示。
 
-import type { CaseState } from './cases';
+import { isEntrustmentCaseKind, type CaseState } from './cases';
 import type { StatutoryCaseKind } from './cases/case-kind';
 
 export const CASE_TAB = {
@@ -55,7 +55,7 @@ export interface CaseTabsPlan {
 }
 
 /** 租賃類案件（租賃、包租、轉租）有帳務、點交與修繕、結算。委託管理案件沒有。 */
-const isLeaseFamily = (caseKind: StatutoryCaseKind) => caseKind !== 'management';
+const isLeaseFamily = (caseKind: StatutoryCaseKind) => !isEntrustmentCaseKind(caseKind);
 
 /** 點交與修繕有內容或動作的狀態：生效中以後。 */
 const HANDOVER_STATES: readonly CaseState[] = ['active', 'move_out', 'settling', 'closed'];

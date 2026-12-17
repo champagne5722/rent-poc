@@ -1,6 +1,5 @@
 export { loadMasterLeaseFactsOfSubleaseCase, loadMasterLeaseSendFacts } from './facts';
 export {
-  masterLeaseExpired,
   masterLeaseInForce,
   masterLeaseProblem,
   masterLeaseTermEnded,

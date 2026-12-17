@@ -59,7 +59,7 @@ export type UnitFact = {
 
 export type PracticeEntityFact = {
   id: string;
-  legalTitle: '租賃住宅代管業者' | '租賃住宅包租業者';
+  legalTitle: '租賃住宅代管業者' | '租賃住宅包租業者' | '不動產經紀業者';
   name: string;
   status: PracticeEntityStatus;
 };
@@ -127,10 +127,10 @@ export type MandatorCaseFact = {
 /** 屋主送出的申請在總覽顯示的狀態（P3）。待屋主確認與已收回的申請不上列。 */
 export type OverviewRequestStatus = 'pending_practice' | 'accepted' | 'completed' | 'declined' | 'ended' | 'expired';
 
-/** 屋主自己送出的申請（委託管理申請或住宅包租申請）。只有屋主自己組織的申請。 */
+/** 屋主自己送出的申請（委託管理、住宅包租或委託租賃申請）。只有屋主自己組織的申請。 */
 export type RequestFact = {
   requestId: string;
-  kind: 'management' | 'master_lease';
+  kind: 'management' | 'master_lease' | 'letting_mandate';
   status: OverviewRequestStatus;
   /** 對應 PracticeEntityFact.id。 */
   practiceId: string;

@@ -35,14 +35,15 @@ import type {
  * - 版本 3：點交證明的包租案件改要專任管理人員簽章（MIL-138 段二）。第 7 列縮成租賃案件自管，
  *   新增第 14 列。其他列的 id、席位、順序與依據都沒有改，舊版規則下已建立的簽章紀錄與簽署區域不受影響。
  *   第 14 列標 `sinceVersion: 3`：版本 1、2 沒有這一列，用舊版解析它的 rule_id 回 null。
+ * - 版本 4：新增第 15 列，委託租賃案件的房屋委託租賃契約書（#855，ADR-0106 決議 1）。其他列不變。
  */
-export const SIGNATURE_RULES_VERSION = 3;
+export const SIGNATURE_RULES_VERSION = 4;
 
 /**
  * 仍能解讀的規則表版本。版本 2 只換條件，列 id 與席位不變，所以版本 1、2 共用同一份規則表。
  * 版本 3 多一列（有 `sinceVersion` 的列），其他列不變。
  */
-export const SUPPORTED_RULE_VERSIONS: readonly number[] = [1, 2, 3];
+export const SUPPORTED_RULE_VERSIONS: readonly number[] = [1, 2, 3, 4];
 
 interface SeatTemplate {
   role: ContractSignerRole;
@@ -124,8 +125,8 @@ export const BROKER_APPEND_RULE: BrokerAppendRule = {
 };
 
 /**
- * 規則表的列：ADR-0018 決議 5 的 13 列，加版本 3 新增的第 14 列。
- * 第 1 到 5 列與第 7 到 14 列在 SEQUENCE_RULES，第 6 列（居間）是 BROKER_APPEND_RULE。
+ * 規則表的列：ADR-0018 決議 5 的 13 列，加版本 3 新增的第 14 列與版本 4 新增的第 15 列。
+ * 第 1 到 5 列與第 7 到 15 列在 SEQUENCE_RULES，第 6 列（居間）是 BROKER_APPEND_RULE。
  * 押金結算單的「全部」是同一列，條件列出租賃、包租與轉租三種案件。
  */
 export const SEQUENCE_RULES: readonly SequenceRule[] = [
@@ -229,6 +230,25 @@ export const SEQUENCE_RULES: readonly SequenceRule[] = [
     seats: [partyA, manager('party_b'), partyB],
     statuteRef: '§32 第 4 款',
     sinceVersion: 3,
+  },
+  // 15（版本 4 新增）。委託租賃案件：委託人（屋主）、經紀人、受託人（經紀業者）。
+  // 經紀人簽章的依據是經紀業條例第 22 條第 1 項第 1 款。條文只要求經紀人，不要求專任管理人員。
+  // 順序原則同第 1 列：非業者的當事人先簽，執業人員其次，執業主體的當事人最後。
+  {
+    id: 'letting_mandate.brokerage',
+    when: { documentType: 'letting_mandate', caseKinds: ['letting_mandate'] },
+    seats: [
+      partyA,
+      {
+        role: 'practitioner',
+        requiredFieldPages: ['body'],
+        practitioner: { certificateKinds: ['real_estate_broker'], fullTime: false, entitySource: 'party_b' },
+      },
+      partyB,
+    ],
+    statuteRef: '經紀條例 §22 第 1 項第 1 款',
+    hostRole: 'party_b',
+    sinceVersion: 4,
   },
 ];
 

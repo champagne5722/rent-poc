@@ -8,8 +8,7 @@ import {
   loadPrintedPractitionersWithParties,
   loadSeatOptions,
   validateAssignments,
-  type EvaluateSendInput,
-} from './service';
+  type EvaluateSendInput, BROKER_SEAT_NOTICE } from './service';
 
 const TODAY = '2026-11-09';
 const AT = '2026-11-09T12:00:00+08:00';
@@ -215,13 +214,12 @@ describe('loadSeatOptions：wizard 的指派選項', () => {
     expect(seat.entities.map((e) => e.id)).toEqual(['org-pe-beichen', 'org-pe-suilin']);
   });
 
-  it('居間的經紀人席位沒有當事人簽署人', async () => {
+  it('居間的經紀人席位由經紀業者指派，這裡沒有選項（ADR-0106 決議 8）', async () => {
     const options = await loadSeatOptions({ ...MASTER_LEASE, brokerMediated: true } as RoutingFacts, seed, AT);
     if (!options.available) throw new Error('x');
     const broker = options.seats.find((s) => s.ruleId === 'lease.broker')!;
     expect(broker.partyRole).toBeNull();
-    expect(broker.entities.map((e) => e.id)).toEqual(['org-pe-yunding']);
-    expect(broker.entities[0].practitioners.map((p) => p.id)).toEqual(['pr-zhao']);
+    expect(broker).toMatchObject({ external: true, notice: BROKER_SEAT_NOTICE, entities: [] });
   });
 
   it('沒有執業人員席位的組合：沒有選項', async () => {

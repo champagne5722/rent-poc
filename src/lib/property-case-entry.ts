@@ -42,12 +42,11 @@ export function newCaseHref(propertyId: string, kind: PropertyCaseKind, requestI
  * 業務類型與包租業者旗標由案件種類決定，送了伺服端也忽略。
  * 包租案件有來源申請時，多一個 `request_id`（MIL-210 畫面段）。沒有它，伺服端一律回 409 source_request_invalid。
  */
-export function newCaseBody(input: { propertyId: string; kind: PropertyCaseKind; brokerMediated: boolean; requestId?: string }): Record<string, unknown> {
+export function newCaseBody(input: { propertyId: string; kind: PropertyCaseKind; requestId?: string }): Record<string, unknown> {
   return {
     property_id: input.propertyId,
     case_kind: input.kind,
     ...(input.kind === 'master_lease' && input.requestId ? { request_id: input.requestId } : {}),
-    routing: { brokerMediated: input.brokerMediated },
   };
 }
 

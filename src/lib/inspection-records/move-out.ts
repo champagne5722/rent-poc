@@ -1,3 +1,4 @@
+import { isEntrustmentCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
 import { dispatch, getCase } from '../case-store';
 import type { OrgTx } from '../pg/with-tx';
@@ -32,7 +33,7 @@ export type MoveOutResult = { ok: true; state: 'move_out' | 'active' } | { ok: f
 export async function startMoveOut(tx: OrgTx, input: { caseId: string; actorPartyId: string }): Promise<MoveOutResult> {
   const kase = await getCase(tx, input.caseId);
   if (!kase) return { ok: false, reason: 'not_found' };
-  if (kase.kind !== 'lease' || kase.caseKind === 'management') return { ok: false, reason: 'not_applicable' };
+  if (kase.kind !== 'lease' || isEntrustmentCaseKind(kase.caseKind)) return { ok: false, reason: 'not_applicable' };
   if (kase.state !== 'active') return { ok: false, reason: 'wrong_state' };
   const result = await dispatch(tx, input.caseId, { type: 'start_move_out' }, { actor: { partyId: input.actorPartyId } });
   if (!result.ok) return { ok: false, reason: 'wrong_state' };
@@ -47,7 +48,7 @@ export async function startMoveOut(tx: OrgTx, input: { caseId: string; actorPart
 export async function cancelMoveOut(tx: OrgTx, input: { caseId: string; actorPartyId: string }): Promise<MoveOutResult> {
   const kase = await getCase(tx, input.caseId);
   if (!kase) return { ok: false, reason: 'not_found' };
-  if (kase.kind !== 'lease' || kase.caseKind === 'management') return { ok: false, reason: 'not_applicable' };
+  if (kase.kind !== 'lease' || isEntrustmentCaseKind(kase.caseKind)) return { ok: false, reason: 'not_applicable' };
   if (kase.state !== 'move_out') return { ok: false, reason: 'wrong_state' };
   const record = await findRecord(tx, input.caseId, { kind: 'move_out' }, 'lessor', true);
   if (record && record.state !== 'draft') return { ok: false, reason: 'inspection_submitted' };

@@ -59,6 +59,11 @@ function stampRect(spot: SignatureBlockSpot): Rect {
   );
 }
 
+/** 「簽章：」的 baseline（PDF 座標）換成簽名框的位置。落點固定的簽署欄（附件二、附件三、封面）用它。 */
+export function stampFieldRect(stampBaseline: number): Rect {
+  return toRatioRect(MARGIN + STAMP_LABEL_W + STAMP_LABEL_GAP, stampBaseline + STAMP_BOX_RISE, STAMP_BOX_W, SIGN_STAMP_BLANK);
+}
+
 /** 現況確認附件頁頁底簽署欄「簽章：」旁的落點。位置固定，與表格長短無關（pdf-layout.ts 的 statusAnnexStampBaseline）。 */
 function annexStampRect(): Rect {
   return toRatioRect(

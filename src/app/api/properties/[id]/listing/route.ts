@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { jsonError, jsonOk } from '@/lib/http';
 import { createListing, getLatestListingForProperty, ListingAddressUnparsable, parseListingInput } from '@/lib/listings';
-import { listingBlocked } from '@/lib/listings/route-helpers';
+import { listingRight } from '@/lib/listings/route-helpers';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 import { getProperty } from '@/lib/properties';
@@ -31,8 +31,8 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     await authorize(tx, 'property.manage', { type: 'property', id });
     const property = await getProperty(tx, id);
     if (!property) return propertyNotFound();
-    const blocked = await listingBlocked(tx, rc.orgKind, property);
-    if (blocked) return blocked;
+    const right = await listingRight(tx, property, 'edit');
+    if (!right.ok) return right.response;
     const parsed = parseListingInput(body);
     if (!parsed.ok) return jsonError(400, parsed.error);
     try {

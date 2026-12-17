@@ -130,6 +130,7 @@ const PRESENTATION: { [K in StatusKind]: Record<StatusValues[K], StatusView> } =
     management: { label: '委託管理案件', tone: 'neutral' },
     master_lease: { label: '包租案件', tone: 'neutral' },
     sublease: { label: '轉租案件', tone: 'neutral' },
+    letting_mandate: { label: '委託租賃案件', tone: 'neutral' },
   },
   reviewItem: {
     open: { label: '待核對', tone: 'progress' },

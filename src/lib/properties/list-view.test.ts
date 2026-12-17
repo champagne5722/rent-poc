@@ -106,6 +106,7 @@ describe('sectionsOf', () => {
       ['own', 2],
       ['management', 1],
       ['master_lease', 0],
+      ['letting_mandate', 0],
     ]);
   });
 

@@ -12,7 +12,11 @@
 
 -- org.listings
 -- status：draft（草稿）、published（刊登中）、unlisted（已下架）。
--- unlisted_reason：manual（刊登者手動）、case_signing（這個租賃單位的租賃案件送簽，ADR-0101 決議 7）。
+-- unlisted_reason：manual（刊登者手動）、case_signing（這個租賃單位的租賃案件送簽，ADR-0101 決議 7）、
+--   case_ended（給刊登權的包租或委託租賃案件離開生效中，ADR-0106 決議 9）。自動下架在 0311。
+-- source_case_id：業者憑哪一件案件刊登（包租或委託租賃）。屋主自己刊登時是空值。
+-- broker_employment_id、broker_confirmed_at：經紀業者刊登時指定的經紀人與確認的時間（ADR-0106 決議 10，
+--   經紀業條例第 22 條第 1 項第 4 款）。
 -- 公開欄位（city 到 equipment）由應用程式在建立與修改時寫入。equipment 是由動產帶入的快照：發布時帶入，刊登中動產變動時更新。地址只存到路段（public_address）。
 -- deposit 上限是兩個月租金（ADR-0101 決議 6）。
 -- #763 後續：物件修改後，刊登的公開欄位跟著物件更新（條例第 13 條第 1 項，廣告內容必須與事實相符）。
@@ -43,13 +47,20 @@ CREATE TABLE org.listings (
   lister_label    text NOT NULL,
   published_at    timestamptz,
   unlisted_at     timestamptz,
-  unlisted_reason text CHECK (unlisted_reason IN ('manual', 'case_signing', 'property_changed')),
+  unlisted_reason text CHECK (unlisted_reason IN ('manual', 'case_signing', 'case_ended', 'property_changed')),
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now(),
   marked_lat      double precision,
   marked_lng      double precision,
+  source_case_id       text,
+  broker_employment_id text,
+  broker_confirmed_at  timestamptz,
   UNIQUE (org_id, id),
   CONSTRAINT listings_property_fk FOREIGN KEY (org_id, property_id) REFERENCES org.properties (org_id, id),
+  CONSTRAINT listings_source_case_fk FOREIGN KEY (org_id, source_case_id) REFERENCES org.cases (org_id, id),
+  CONSTRAINT listings_broker_confirmed CHECK (
+    (broker_employment_id IS NULL) = (broker_confirmed_at IS NULL) AND (broker_employment_id IS NULL OR source_case_id IS NOT NULL)
+  ),
   CONSTRAINT listings_deposit_cap CHECK (deposit <= rent * 2),
   CONSTRAINT listings_unlisted_fields CHECK (
     (status = 'unlisted') = (unlisted_at IS NOT NULL AND unlisted_reason IS NOT NULL)
@@ -63,8 +74,8 @@ ALTER TABLE org.listings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org.listings FORCE ROW LEVEL SECURITY;
 
 -- 同一個租賃單位同時最多一筆刊登中（ADR-0101 決議 1）。草稿不佔位置。
--- 唯一鍵含 org_id（陷阱 6）：跨組織的唯一鍵會洩漏別的組織有刊登。Phase 1 只有屋主的組織能刊登，
--- 一個租賃單位只屬一個屋主的組織，所以組織內唯一就等於全域唯一。業者刊登開放時，跨組織的檢查改在定義者函式做。
+-- 這個索引只管組織內。跨組織由 control.published_listing_routes 的唯一鍵保證：屋主與受託的業者看得到同一個單位，
+-- 但撞號時兩者得到的都是「已有刊登中的刊登」，不說是誰的。
 CREATE UNIQUE INDEX listings_one_published_per_unit ON org.listings (org_id, rental_unit_id) WHERE status = 'published';
 
 CREATE INDEX listings_property_idx ON org.listings (org_id, property_id);
@@ -106,8 +117,11 @@ REVOKE ALL ON control.published_listings FROM PUBLIC, app_rw;
 GRANT SELECT ON control.published_listings TO app_rw;
 
 CREATE TABLE control.published_listing_routes (
-  listing_id text PRIMARY KEY REFERENCES control.published_listings (listing_id) ON DELETE CASCADE,
-  org_id     text NOT NULL
+  listing_id     text PRIMARY KEY REFERENCES control.published_listings (listing_id) ON DELETE CASCADE,
+  org_id         text NOT NULL,
+  rental_unit_id text NOT NULL,
+  source_case_id text,
+  CONSTRAINT published_listing_routes_one_per_unit UNIQUE (rental_unit_id)
 );
 
 REVOKE ALL ON control.published_listing_routes FROM PUBLIC, app_rw;
@@ -274,31 +288,6 @@ $$;
 REVOKE ALL ON FUNCTION org.submit_listing_inquiry(text, text, text, text, text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION org.submit_listing_inquiry(text, text, text, text, text, text, text, text) TO app_rw;
 
--- #762：租賃案件送簽時，這個租賃單位的刊登自動下架（ADR-0101 決議 7 第 1 項）。
--- 送簽＝合約從草稿進到任何簽署中的狀態，或直接完成（紙本）。撤回、拒簽不會重新上架，刊登者得再手動發布。
--- 只處理同一個組織的刊登：Phase 1 只有屋主刊登，屋主自管的租賃合約也在屋主的組織。
--- 業者刊登開放後，跨組織的下架（例如屋主的刊登遇到業者的包租合約）由定義者函式處理，屆時另開票。
-CREATE FUNCTION org.contracts_unlist_on_signing() RETURNS trigger
-LANGUAGE plpgsql
-SET search_path = pg_catalog, pg_temp
-AS $$
-BEGIN
-  IF OLD.status = 'draft' AND NEW.status NOT IN ('draft', 'declined', 'voided')
-     AND NEW.contract_type IN ('lease', 'master_lease', 'sublease') AND NEW.property_id IS NOT NULL THEN
-    UPDATE org.listings l
-       SET status = 'unlisted', unlisted_at = now(), unlisted_reason = 'case_signing'
-      FROM org.properties p
-     WHERE p.org_id = NEW.org_id AND p.id = NEW.property_id
-       AND l.org_id = NEW.org_id AND l.rental_unit_id = p.rental_unit_id AND l.status = 'published';
-  END IF;
-  RETURN NEW;
-END
-$$;
-REVOKE ALL ON FUNCTION org.contracts_unlist_on_signing() FROM PUBLIC;
-
-CREATE TRIGGER contracts_unlist_on_signing AFTER UPDATE OF status ON org.contracts
-  FOR EACH ROW EXECUTE FUNCTION org.contracts_unlist_on_signing();
-
 -- ============================================================================
 -- #820：刊登的位置與公開刊登的大概位置（#818 定案，ADR-0109）。
 -- 刊登者標的位置只存在 org.listings，RLS 隔離。前台只讀得到偏移過的大概位置。
@@ -381,8 +370,9 @@ BEGIN
       district = EXCLUDED.district, public_address = EXCLUDED.public_address, property_type = EXCLUDED.property_type,
       size = EXCLUDED.size, equipment = EXCLUDED.equipment, lister_label = EXCLUDED.lister_label,
       published_at = EXCLUDED.published_at, approx_lat = EXCLUDED.approx_lat, approx_lng = EXCLUDED.approx_lng;
-    INSERT INTO control.published_listing_routes (listing_id, org_id) VALUES (NEW.id, NEW.org_id)
-    ON CONFLICT (listing_id) DO NOTHING;
+    INSERT INTO control.published_listing_routes (listing_id, org_id, rental_unit_id, source_case_id)
+    VALUES (NEW.id, NEW.org_id, NEW.rental_unit_id, NEW.source_case_id)
+    ON CONFLICT (listing_id) DO UPDATE SET source_case_id = EXCLUDED.source_case_id;
   ELSE
     DELETE FROM control.published_listings WHERE listing_id = NEW.id;
   END IF;

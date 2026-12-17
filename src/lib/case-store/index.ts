@@ -1,4 +1,4 @@
-export { dispatch, snapshotOf, type DispatchOptions } from './dispatch';
+export { dispatch, loadCaseSnapshot, type DispatchOptions } from './dispatch';
 export {
   addCaseMember,
   attachContract,
@@ -10,10 +10,10 @@ export {
   SOURCE_REQUEST_INVALID_CODE,
   SOURCE_REQUEST_INVALID_MESSAGE,
   createLeaseCase,
-  createManagementCase,
-  type CreatedManagementCase,
+  createEntrustmentCase,
+  type CreatedEntrustmentCase,
   type ManagementCaseUnit,
-  type NewManagementCaseFromRequestInput,
+  type NewEntrustmentCaseInput,
   replaceTenantMemberEmail,
   type NewLeaseCaseInput,
   type ReplaceMemberEmailResult,
@@ -38,10 +38,23 @@ export {
   listCaseMembers,
   normalizePartyEmail,
   setCurrentContract,
+  caseTermAvailable,
+  linkBrokeringCase,
+  setPrerequisite,
   updateLeaseTerms,
   type CaseContractRow,
   type CaseSummary,
 } from './repository';
+export { justActivated, onCaseActivated } from './activation';
+export {
+  attachDocument,
+  isBrokeredCase,
+  listCaseDocuments,
+  setCompletionMethod,
+  subjectStateOfContract,
+  type CaseDocumentRecord,
+  type DocumentSubjectType,
+} from './documents';
 export {
   CaseNotFound,
   CaseVersionConflict,

@@ -9,6 +9,7 @@
 //   住宅包租申請（master_lease）：
 //     包租案件，在申請含的租賃單位上。
 //     轉租案件，在包租的租賃單位上。包租的單位有兩種：申請含的單位，與業者因為這份申請建的分租單位。
+//   委託租賃申請（letting_mandate）：只連委託租賃案件，單位是申請含的。
 // 其他組合一律不能連：自管租賃案件不連任何申請，委託管理申請不能連包租案件與轉租案件，住宅包租申請不能連委託管理案件與租賃案件。
 
 import type { StatutoryCaseKind } from '../cases/case-kind';
@@ -33,6 +34,7 @@ export interface LinkCaseFacts {
 export const PRIMARY_CASE_KIND_OF: Readonly<Record<MandateRequestKind, StatutoryCaseKind>> = {
   management: 'management',
   master_lease: 'master_lease',
+  letting_mandate: 'letting_mandate',
 };
 
 /** 這種種類的申請，能不能連到這種案件。unitRelation 是案件的租賃單位與申請的關係。 */
@@ -45,6 +47,8 @@ export function requestMayLinkCase(requestKind: MandateRequestKind, facts: LinkC
     case 'master_lease':
       if (caseKind === 'master_lease') return businessType === null && unitRelation === 'request_unit';
       return caseKind === 'sublease' && businessType === null;
+    case 'letting_mandate':
+      return caseKind === 'letting_mandate' && businessType === null && unitRelation === 'request_unit';
   }
 }
 

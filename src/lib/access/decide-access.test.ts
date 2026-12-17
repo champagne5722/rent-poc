@@ -200,7 +200,7 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
   // 擬約與送簽：代管案件的屋主否，承租人否
   'contract.draft_send': {
     personas: CONTRACT_OPERATORS,
-    states: { lease: ['draft'], management: ['draft'] },
+    states: { lease: ['draft', 'signing'], management: ['draft', 'signing'] },
   },
   'ledger.record_payment': {
     personas: [...hostWriters('self', 'managed', 'sublease'), 'self.lessor', 'sublease.lessor'],
@@ -361,6 +361,11 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     states: { lease: [], management: ALL_MGMT_STATES },
   },
   // 終止委託管理（MIL-245）：受託人的管理員與委託人，只在生效中。受託人的 staff、viewer 與其他關係都不能，租賃案件沒有這個動作
+  // 仲介成交的租約（#855）：經紀業者的 admin、staff，委託案件生效中
+  'mandate.broker_lease': {
+    personas: hostWriters('mgmt'),
+    states: { lease: [], management: ['active'] },
+  },
   'mandate.terminate': {
     personas: ['mgmt.host_admin', 'mgmt.mandator'],
     states: { lease: [], management: ['active'] },
@@ -373,7 +378,7 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
   },
   'contract.copy': {
     personas: CONTRACT_OPERATORS,
-    states: { lease: ['draft'], management: ['draft'] },
+    states: { lease: ['draft', 'signing'], management: ['draft', 'signing'] },
   },
   // 紙本簽署業者端（MIL-249）：只有主辦組織的 admin 與 staff。沒有案件關係，所以自管租賃與轉租的出租人
   // （CONTRACT_OPERATORS 多出來的 self.lessor 與 sublease.lessor）、屋主、承租人與其他成員都不能，viewer 讀狀態也不行
@@ -423,10 +428,10 @@ const CASE_EXPECTATIONS: Record<string, Expectation> = {
     personas: ['managed.host_admin', 'managed.owner'],
     states: { lease: ['active', 'move_out', 'settling'], management: [] },
   },
-  // 放棄草稿案件（MIL-253）：五種案件變體的主辦組織 admin、staff，只在草稿。沒有案件關係：屋主、承租人、出租人與所有權人都否
+  // 放棄案件（MIL-253、#855）：五種案件變體的主辦組織 admin、staff，在草稿與簽署中。沒有案件關係：屋主、承租人、出租人與所有權人都否
   'case.abandon': {
     personas: hostWriters('self', 'managed', 'sublease', 'mgmt'),
-    states: { lease: ['draft'], management: ['draft'] },
+    states: { lease: ['draft', 'signing'], management: ['draft', 'signing'] },
   },
   // 讀系統外結算紀錄（MIL-243）：只有主辦組織的成員，含 viewer。屋主、承租人與所有權人否
   'case.read_settlement': {
@@ -980,8 +985,9 @@ describe('委託無效後的凍結（MIL-245，事實檔 3.2、T1、T3）', () =
     }
   });
 
-  it('委託無效時，放棄只在草稿通過：簽署中是 state_not_allowed，viewer 是 viewer_read_only', () => {
-    expect(decideAccess(managedHostFacts('signing', null), 'case.abandon')).toEqual({ allowed: false, reason: 'state_not_allowed' });
+  it('委託無效時，放棄在草稿與簽署中通過，生效中是 state_not_allowed，viewer 是 viewer_read_only', () => {
+    expect(decideAccess(managedHostFacts('signing', null), 'case.abandon').allowed).toBe(true);
+    expect(decideAccess(managedHostFacts('active', null), 'case.abandon')).toEqual({ allowed: false, reason: 'state_not_allowed' });
     expect(decideAccess(managedHostFacts('draft', null, 'viewer'), 'case.abandon')).toEqual({ allowed: false, reason: 'viewer_read_only' });
     expect(decideAccess(managedHostFacts('draft', null, 'viewer'), 'contract.void')).toEqual({ allowed: false, reason: 'viewer_read_only' });
   });

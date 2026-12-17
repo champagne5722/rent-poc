@@ -260,7 +260,7 @@ export function createSigningModule({
       prepared: prep?.prepared,
     };
     await subscriber.onOutcome(tx, subject, advance.outcome, outcomeContext);
-    await saveProgress(tx, task, advance);
+    await saveProgress(tx, task, advance, outcomeContext.eventAt);
     // 全員完成：保存文件的 outbox 列與完成狀態同交易寫入。提交後才派送，進程在這之間中斷也不會漏掉（MIL-87）
     if (advance.outcome.type === 'completed') await enqueueOutbox(tx, { action: 'save_sign_task_files', subject });
     return advance.outcome;
@@ -579,7 +579,7 @@ export function createSigningModule({
 
       try {
         await db.inOrg(ctx, async (tx) => {
-          const inserted = await insertSignTask(tx, { provider: chosen.id, taskRef, subject, signers: stored });
+          const inserted = await insertSignTask(tx, { provider: chosen.id, taskRef, subject, signers: stored, createdAt: now().toISOString() });
           // 簽署標的或服務商任務編號已有簽署任務：丟例外讓交易回滾，合約維持草稿
           if (!inserted) throw new SigningRefusal(409, '簽署標的或服務商任務編號已有簽署任務');
           await subscriber.onSent(tx, subject, { signers: stored, context: options.context, verification });

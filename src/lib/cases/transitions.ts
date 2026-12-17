@@ -1,8 +1,11 @@
 // 案件狀態機（ADR-0016 決議 1、3、6、9、11，ADR-0023 決議 4，ADR-0024 決議 2 到 4）。
+// 案件何時生效由案件模型（src/lib/case-model）判斷，這裡只處理輸入與事件（ADR-0112）。
 // 純函式，沒有 I/O。不接受時回傳 null，寫法沿用 src/lib/transitions.ts 的 decideTransition。
 // 寫入、樂觀鎖、input_rejected 事件與 outbox 由之後的 dispatch() 負責，見同目錄 README.md。
 
-import type { StatutoryCaseKind } from './case-kind';
+import { caseModel } from '../case-model';
+import type { CaseConditions, CaseFacts, DocumentSubjectFacts } from '../case-model';
+import type { EntrustmentCaseKind, TenancyCaseKind } from './case-kind';
 import { caseRuleVariantOf, isManagerOperated } from './rule-variant';
 
 export const CASE_KINDS = ['lease', 'management'] as const;
@@ -41,24 +44,34 @@ export function isTenantRelation(relation: string): relation is TenantRelation {
   return (TENANT_RELATIONS as readonly string[]).includes(relation);
 }
 
+/** 案件的一個文件項目：它的簽署標的，以及標的目前的情況。沒有標的是 null。 */
+export interface SnapshotDocument {
+  requirementKey: string;
+  subjectId: string | null;
+  state: DocumentSubjectFacts['state'] | null;
+}
+
 interface CaseSnapshotBase {
   id: string;
   stateVersion: number;
-  /** 案件只認這份合約的送簽、全員完成、拒簽、撤回（ADR-0016 決議 11）。後繼案件沒有合約，是 null。 */
-  currentContractId: string | null;
+  /** 仲介成交的租賃案件多一個必要項目（不動產說明書）。共有人同意在送簽前已經檢查，不在這裡再看一次。 */
+  brokered?: boolean;
+  /** 案件只認自己的文件項目的送簽、完成、拒簽、撤回（ADR-0016 決議 11，ADR-0112 決議 4）。 */
+  documents: readonly SnapshotDocument[];
 }
 
 export interface LeaseCaseSnapshot extends CaseSnapshotBase {
   kind: 'lease';
   state: LeaseCaseState;
-  /** 案件種類（MIL-198）。退租與移交的規則看它，租賃案件再加業務類型。這裡是租賃資料列，所以不含委託管理案件。 */
-  caseKind: Exclude<StatutoryCaseKind, 'management'>;
+  /** 案件種類（MIL-198）。退租與移交的規則看它，租賃案件再加業務類型。這裡是租約案件，所以不含委託管理與委託租賃案件。 */
+  caseKind: TenancyCaseKind;
   /** 只有租賃案件有。包租案件與轉租案件是 null，規則分類改看案件種類。 */
   businessType: BusinessType | null;
 }
 
 export interface ManagementCaseSnapshot extends CaseSnapshotBase {
   kind: 'management';
+  caseKind: EntrustmentCaseKind;
   state: ManagementCaseState;
   /** 委託期間的最後一天（含），YYYY-MM-DD，台灣時間。未定時是 null。 */
   validUntil: string | null;
@@ -80,8 +93,15 @@ export type CaseInput =
   | { type: 'contract_completed'; contractId: string }
   | { type: 'contract_declined'; contractId: string; reason: string | null }
   | { type: 'contract_voided'; contractId: string }
+  // 合約以外的簽署文件：附件二與不動產說明書（ADR-0112 決議 5、6）
+  | { type: 'document_sent'; documentId: string }
+  | { type: 'document_completed'; documentId: string }
+  | { type: 'document_declined'; documentId: string; reason: string | null }
+  /** `reason` 只在已完成的附件二因為契約內容改變而作廢時帶。 */
+  | { type: 'document_voided'; documentId: string; reason?: string }
   // 使用者操作
-  | { type: 'abandon' }
+  /** 放棄。簽署中的案件得在另一份文件被拒簽或撤回之後放棄（見 abandonBlocker）。 */
+  | { type: 'abandon'; reason?: string | null; contractEndedByAgreement?: boolean }
   | { type: 'start_move_out' }
   | { type: 'cancel_move_out' }
   | { type: 'complete_move_out_inspection' }
@@ -124,6 +144,17 @@ export const CASE_EVENT_TYPES = [
   'contract_attached',
   /** 承租人或共同承租人換 email：舊成員列關閉，新 party 加一列（MIL-121，P0-21 AC5）。payload 只放 ID。 */
   'member_replaced',
+  // #855：合約以外的簽署文件。狀態不變時也寫，案件頁才看得到每一份文件走到哪裡。
+  'document_sent',
+  'document_completed',
+  'document_declined',
+  'document_voided',
+  /** 案件的文件項目改指向另一份文件：建立，或拒簽、撤回後的新草稿。 */
+  'document_attached',
+  /** 平台寄出或業者記錄了轉租的書面通知（ADR-0112 決議 7）。 */
+  'lessor_notified',
+  /** 承辦人改派。payload 只放成員 ID。 */
+  'assignee_changed',
 ] as const;
 export type CaseEventType = (typeof CASE_EVENT_TYPES)[number];
 
@@ -171,39 +202,104 @@ export function decideCaseTransition(
   input: CaseInput,
   now: Date,
 ): CaseTransitionDecision | null {
-  if (isContractInput(input) && input.contractId !== snapshot.currentContractId) return null;
   return snapshot.kind === 'lease' ? decideLease(snapshot, input, now) : decideManagement(snapshot, input, now);
 }
 
-type ContractInput = Extract<CaseInput, { type: `contract_${string}` }>;
+type DocumentInput = Extract<CaseInput, { type: `contract_${string}` | `document_${string}` }>;
 
-// 案件只認 current_contract_id 的合約事件（ADR-0016 決議 11）。用 type 判斷，不靠欄位名稱。
-function isContractInput(input: CaseInput): input is ContractInput {
-  return input.type.startsWith('contract_');
+const SUBJECT_STATE = {
+  contract_sent: 'signing',
+  contract_completed: 'completed',
+  contract_declined: 'declined',
+  contract_voided: 'voided',
+  document_sent: 'signing',
+  document_completed: 'completed',
+  document_declined: 'declined',
+  document_voided: 'voided',
+} as const satisfies Record<DocumentInput['type'], DocumentSubjectFacts['state']>;
+
+/** 快照換成案件模型的事實。當事人與前提在送簽前已經檢查，這裡只問「文件走到哪裡」。 */
+function factsOf(snapshot: CaseSnapshot, documents: readonly SnapshotDocument[], state: CaseState): CaseFacts {
+  const conditions: CaseConditions = {
+    businessType: snapshot.kind === 'lease' ? snapshot.businessType : null,
+    brokered: snapshot.brokered === true,
+    coOwned: false,
+  };
+  return {
+    caseKind: snapshot.caseKind,
+    state,
+    conditions,
+    targetCount: 1,
+    filledSeats: [],
+    authorityConfirmed: true,
+    prerequisites: [],
+    documents: documents.map((d) => ({
+      requirementKey: d.requirementKey,
+      completionMethod: 'online',
+      subject: d.state === null ? null : { state: d.state, contentReady: true, deliveredOn: null },
+    })),
+  };
 }
 
-// 合約訂閱的四種輸入，兩種案件的轉移相同（ADR-0016 決議 3、9）。
-function decideContractInput(
-  state: CaseState,
-  input: CaseInput,
-  now: Date,
-): CaseTransitionDecision<'signing' | 'active' | 'draft'> | null {
-  switch (input.type) {
-    case 'contract_sent':
-      return state === 'draft' ? decision('signing', 'contract_sent', now, { contractId: input.contractId }) : null;
-    case 'contract_completed':
-      return state === 'signing'
-        ? decision('active', 'contract_completed', now, { contractId: input.contractId })
-        : null;
-    case 'contract_declined':
-      return state === 'signing'
-        ? decision('draft', 'contract_declined', now, { contractId: input.contractId, reason: input.reason })
-        : null;
-    case 'contract_voided':
-      return state === 'signing' ? decision('draft', 'contract_voided', now, { contractId: input.contractId }) : null;
-    default:
-      return null;
+// 文件項目的送簽、完成、拒簽、撤回（ADR-0112 決議 4）。下一個狀態由案件模型推導：
+// 第一個必要項目送簽時進入簽署中，必要項目全部完成才生效，沒有任何一項在簽或已完成時回草稿。
+// 狀態不變時仍然回事件，案件頁才看得到每一份文件走到哪裡。
+function decideDocumentInput(snapshot: CaseSnapshot, input: DocumentInput, now: Date): CaseTransitionDecision<'signing' | 'active' | 'draft'> | null {
+  const subjectId = 'contractId' in input ? input.contractId : input.documentId;
+  const target = snapshot.documents.find((d) => d.subjectId === subjectId);
+  if (!target) return null;
+  const withState = (state: SnapshotDocument['state']) => snapshot.documents.map((d) => (d === target ? { ...d, state } : d));
+
+  const sent = input.type === 'contract_sent' || input.type === 'document_sent';
+  if (sent) {
+    // 這份文件送簽之前，案件應該在哪個狀態。對不上就是重複或過期的送簽
+    if (caseModel.deriveContractingState(factsOf(snapshot, withState('draft'), 'draft')) !== snapshot.state) return null;
+  } else if (snapshot.state !== 'signing') {
+    return null;
   }
+
+  const after = factsOf(snapshot, withState(SUBJECT_STATE[input.type]), 'signing');
+  const next = caseModel.checkActivation(after).canActivate ? 'active' : caseModel.deriveContractingState(after);
+  const payload = {
+    ...('contractId' in input ? { contractId: input.contractId } : { documentId: input.documentId, requirementKey: target.requirementKey }),
+    ...('reason' in input ? { reason: input.reason } : {}),
+  };
+  return decision(next as 'signing' | 'active' | 'draft', input.type, now, payload);
+}
+
+/** 不能放棄的原因。 */
+export type AbandonBlocker =
+  /** 案件已生效、已結束或已放棄。 */
+  | 'wrong_state'
+  /** 還有文件在簽署中，要先撤回。 */
+  | 'document_in_signing'
+  /** 契約已經雙方簽完。放棄前，業者必須確認雙方已同意終止這份契約，並填寫原因。 */
+  | 'completed_contract_needs_agreement';
+
+/**
+ * 現在能不能放棄案件。草稿一律能。
+ * 簽署中的案件，沒有任何文件在簽，而且必要項目沒有全部完成時能放棄：例如包租契約書已完成，附件二被出租人拒簽。
+ * 已完成的契約在雙方之間仍然有效（民法第 153 條第 1 項），平台不能讓它失效，所以要業者確認雙方已同意終止。
+ * 已完成的文件不刪除，也不改狀態（ADR-0006）。
+ */
+export function abandonBlocker(snapshot: Pick<CaseSnapshot, 'state' | 'documents'>, input: { reason?: string | null; contractEndedByAgreement?: boolean }): AbandonBlocker | null {
+  if (snapshot.state === 'draft') return null;
+  if (snapshot.state !== 'signing') return 'wrong_state';
+  if (snapshot.documents.some((d) => d.state === 'signing')) return 'document_in_signing';
+  const contractDone = snapshot.documents.some((d) => d.requirementKey.endsWith('.contract') && d.state === 'completed');
+  if (contractDone && (input.contractEndedByAgreement !== true || !input.reason?.trim())) return 'completed_contract_needs_agreement';
+  return null;
+}
+
+function decideAbandon(snapshot: CaseSnapshot, input: Extract<CaseInput, { type: 'abandon' }>, now: Date): CaseTransitionDecision<'aborted'> | null {
+  if (abandonBlocker(snapshot, input) !== null) return null;
+  if (snapshot.state === 'draft') return decision('aborted', 'aborted', now);
+  const completed = snapshot.documents.filter((d) => d.state === 'completed').map((d) => d.requirementKey);
+  return decision('aborted', 'aborted', now, {
+    completedDocuments: completed.join(','),
+    contractEndedByAgreement: input.contractEndedByAgreement === true,
+    reason: input.reason?.trim() || null,
+  });
 }
 
 function decideLease(
@@ -217,9 +313,13 @@ function decideLease(
     case 'contract_completed':
     case 'contract_declined':
     case 'contract_voided':
-      return decideContractInput(state, input, now);
+    case 'document_sent':
+    case 'document_completed':
+    case 'document_declined':
+    case 'document_voided':
+      return decideDocumentInput(snapshot, input, now);
     case 'abandon':
-      return state === 'draft' ? decision('aborted', 'aborted', now) : null;
+      return decideAbandon(snapshot, input, now);
     case 'start_move_out':
       return state === 'active' ? decision('move_out', 'move_out_started', now) : null;
     case 'cancel_move_out':
@@ -301,13 +401,19 @@ function decideManagement(
     case 'contract_sent':
     case 'contract_declined':
     case 'contract_voided':
-      return decideContractInput(state, input, now);
+    case 'document_sent':
+    case 'document_completed':
+    case 'document_declined':
+    case 'document_voided':
+      return decideDocumentInput(snapshot, input, now);
     case 'contract_completed': {
-      const next = decideContractInput(state, input, now);
-      return next && { ...next, outbox: [{ type: 'link_managed_lease_cases', mandateCaseId: id }] };
+      const next = decideDocumentInput(snapshot, input, now);
+      // 續約時把既有的代管租賃案件連到新的委託管理案件。委託租賃案件底下沒有代管租賃案件
+      if (next === null || next.state !== 'active' || snapshot.caseKind !== 'management') return next;
+      return { ...next, outbox: [{ type: 'link_managed_lease_cases', mandateCaseId: id }] };
     }
     case 'abandon':
-      return state === 'draft' ? decision('aborted', 'aborted', now) : null;
+      return decideAbandon(snapshot, input, now);
     case 'terminate_mandate': {
       const reason = input.reason.trim();
       if (state !== 'active' || reason === '') return null;

@@ -123,7 +123,7 @@ function RequestNewPageBody({ creatableKinds }: { creatableKinds: MandateRequest
       <Flex vertical gap="large">
         <PageHeader title="產生申請連結" back={{ href: '/requests', label: backTo(NAV_LABEL.requests) }} />
         <EmptyState
-          description="貴公司還沒有通過驗證的代管業或包租業，不能產生申請連結。請先完成業別的核對。"
+          description="貴公司還沒有通過驗證的代管業、包租業或經紀業，不能產生申請連結。請先完成業別的核對。"
           action={
             <Button type="primary" onClick={() => router.push('/practice')}>
               前往執業主體

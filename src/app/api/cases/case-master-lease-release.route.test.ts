@@ -1,3 +1,4 @@
+import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCaseDetail } from '@/lib/case-detail-load';
@@ -97,7 +98,7 @@ async function seedMaster(options: { state?: string; leaseEnd?: string | null } 
 async function patchCase(caseId: string, state: string, leaseEnd: string | null): Promise<void> {
   await kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-    await db.query(`UPDATE org.cases SET state = $2, lease_end = $3 WHERE id = $1`, [caseId, state, leaseEnd]);
+    await db.query(`UPDATE org.cases SET state = $2, term_end = $3 WHERE id = $1`, [caseId, state, leaseEnd]);
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
 }
@@ -107,7 +108,7 @@ async function seedLegacyMaster(): Promise<string> {
   const caseId = newUlid();
   await kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-    await db.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title, lease_end) VALUES ($1, $2, 'active', 'master_lease', '舊包租案件', $3)`, [caseId, kit.orgA, taipeiDay(-1)]);
+    await db.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title, term_end) VALUES ($1, $2, 'active', 'master_lease', '舊包租案件', $3)`, [caseId, kit.orgA, taipeiDay(-1)]);
     await db.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), kit.orgA, caseId, TEST_PARTY_ID]);
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
@@ -117,15 +118,15 @@ async function seedLegacyMaster(): Promise<string> {
 /** 轉租案件。`linkedMaster` 沒帶時是沒有連結的舊轉租案件，`unitId` 帶包租案件的租賃單位。 */
 async function seedSublease(state: string, options: { linkedMaster?: string; unitId?: string | null } = {}): Promise<string> {
   const caseId = newUlid();
-  await inA((tx) =>
-    tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, linked_master_lease_case_id, rental_unit_id, title) VALUES ($1, $2, $3, 'sublease', $4, $5, '轉租案件')`, [
+  await inA(async (tx) => {
+    await tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, rental_unit_id, title) VALUES ($1, $2, $3, 'sublease', $4, '轉租案件')`, [
       caseId,
       kit.orgA,
       state,
-      options.linkedMaster ?? null,
       options.unitId ?? null,
-    ]),
-  );
+    ]);
+    if (options.linkedMaster) await tx.query(LINK_CASE_SQL, [caseId, 'sublet_under', options.linkedMaster]);
+  });
   return caseId;
 }
 

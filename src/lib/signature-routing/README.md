@@ -6,7 +6,7 @@
 
 | 檔案 | 內容 |
 | -- | -- |
-| `rules.ts` | 規則表，ADR-0018 決議 5 的 13 列。`SIGNATURE_RULES_VERSION` 在這裡 |
+| `rules.ts` | 規則表，ADR-0018 決議 5 的 13 列，加後來新增的第 14、15 列。`SIGNATURE_RULES_VERSION` 在這裡 |
 | `route.ts` | `routeSignatures(facts)`，純函式 |
 | `sequence.ts` | `buildSignerSequence(plan, assignees, signatureFields)`：組出簽署序列，同一人兼任時合併成一位簽署人（MIL-76）。另有 `findMergedSeats`、`seatSignerIndexes`、`fieldsOfSeat`。純函式 |
 | `facts.ts` | 由合約類型與 `fields.routing` 組出分流事實，純函式 |
@@ -41,6 +41,7 @@
 | 12 | `deposit_refund_certificate` | 租賃案件代管 | `deposit_refund_certificate.managed` | 乙方、甲方、執業人員 |
 | 13 | `deposit_refund_certificate` | 轉租案件 | `deposit_refund_certificate.master_lease` | 乙方、執業人員、甲方 |
 | 14 | `handover_certificate` | 包租案件（版本 3 新增） | `handover_certificate.lessee_master_lessor` | 甲方、執業人員、乙方 |
+| 15 | `letting_mandate` | 委託租賃案件（版本 4 新增） | `letting_mandate.brokerage` | 甲方、執業人員（經紀人）、乙方 |
 
 業務類型（自管、代管）只留給租賃案件（ADR-0030 決議 3），所以只有租賃案件的列再看業務類型。其他案件種類沒有業務類型。
 
@@ -53,8 +54,9 @@
 - 版本 1：條件看舊的業務類型與「承租人是否為包租業者」。
 - 版本 2：條件改看案件種類。列 id、席位、順序與依據都沒有改。
 - 版本 3：點交證明的包租案件改要專任管理人員簽章。第 7 列縮成租賃案件自管，新增第 14 列（規則的 `sinceVersion: 3`）。其他列沒有改。舊版規則下已建立的簽章紀錄與簽署區域不變：它們存的 `rule_id` 與 `rule_version` 仍然解析得到。第 14 列的 `rule_id` 用版本 1 或 2 解析回 null，因為舊版規則下不存在這一列。
+- 版本 4：新增第 15 列，房屋委託租賃契約書（#855）。其他列沒有改。
 
-`SIGNATURE_RULES_VERSION` 是新送簽的序列帶的版本。`SUPPORTED_RULE_VERSIONS` 是仍能解讀的版本，目前是 1、2、3。`findSeatRule(ruleId, ruleVersion)` 由已凍結的 `rule_id` 找回規則列與席位。版本 2 只換條件，所以兩個版本共用同一份規則表。以後有列改了 id、席位或順序，必須保留舊版的列，並讓 `findSeatRule` 依版本找。
+`SIGNATURE_RULES_VERSION` 是新送簽的序列帶的版本。`SUPPORTED_RULE_VERSIONS` 是仍能解讀的版本，目前是 1 到 4。`findSeatRule(ruleId, ruleVersion)` 由已凍結的 `rule_id` 找回規則列與席位。版本 2 只換條件，所以兩個版本共用同一份規則表。以後有列改了 id、席位或順序，必須保留舊版的列，並讓 `findSeatRule` 依版本找。
 
 ## routeSignatures 的輸入與輸出
 

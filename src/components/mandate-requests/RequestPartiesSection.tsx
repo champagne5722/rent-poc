@@ -11,11 +11,13 @@ import type { PracticeRequestPrincipal } from '@/lib/types';
 
 export interface RequestPartiesSectionProps {
   principal: PracticeRequestPrincipal;
+  /** 管理人員，或委託租賃申請的經紀人。 */
+  managerTerm?: string;
   managerName: string | null;
   managerCertificateNo: string | null;
 }
 
-export default function RequestPartiesSection({ principal, managerName, managerCertificateNo }: RequestPartiesSectionProps) {
+export default function RequestPartiesSection({ principal, managerTerm = '管理人員', managerName, managerCertificateNo }: RequestPartiesSectionProps) {
   const items = [
     ...(principal.access === 'granted'
       ? [
@@ -24,7 +26,7 @@ export default function RequestPartiesSection({ principal, managerName, managerC
         ]
       : []),
     ...(principal.access === 'unavailable' ? [{ key: 'principal', label: '委託人', children: PRINCIPAL_UNAVAILABLE_TEXT }] : []),
-    { key: 'manager', label: '管理人員', children: managerName ?? '—' },
+    { key: 'manager', label: managerTerm, children: managerName ?? '—' },
     { key: 'certificate', label: '證號', children: managerCertificateNo ?? '—' },
   ];
   return (

@@ -252,19 +252,19 @@ export async function insertSignTask(tx: OrgTx, task: NewSignTask): Promise<bool
 
 /**
  * 寫入推進後的簽署進度。next 的簽署人順序與 task 相同，陣列索引就是 position。
- * 簽署時間優先用事件時間，服務商沒有提供時用現在時間。
+ * 簽署時間優先用事件時間，服務商沒有提供時用 `at`（事件被處理的時間）。
  */
-export async function saveProgress(tx: OrgTx, task: SignTaskRecord, next: ProgressSnapshot): Promise<void> {
+export async function saveProgress(tx: OrgTx, task: SignTaskRecord, next: ProgressSnapshot, at: string = new Date().toISOString()): Promise<void> {
   for (const [position, signer] of next.signers.entries()) {
     if (signer.status === task.signers[position].status) continue;
     await tx.query(
       `UPDATE org.signers
-          SET status = $1, signed_at = CASE WHEN $1 = 'signed' THEN COALESCE($2::timestamptz, now()) ELSE NULL END
+          SET status = $1, signed_at = CASE WHEN $1 = 'signed' THEN COALESCE($2::timestamptz, $5::timestamptz) ELSE NULL END
         WHERE org_id = current_setting('app.org_id', true) AND sign_task_id = $3 AND position = $4`,
-      [signer.status, signer.signedAt, task.id, position],
+      [signer.status, signer.signedAt, task.id, position, at],
     );
   }
   if (next.status !== task.status) {
-    await tx.query(`UPDATE org.sign_tasks SET status = $1, updated_at = now() WHERE org_id = current_setting('app.org_id', true) AND id = $2`, [next.status, task.id]);
+    await tx.query(`UPDATE org.sign_tasks SET status = $1, updated_at = $3 WHERE org_id = current_setting('app.org_id', true) AND id = $2`, [next.status, task.id, at]);
   }
 }

@@ -38,7 +38,7 @@ export interface MandatorNotifyResult {
 /** 租賃案件連到的委託管理案件 ID。沒有連結時是 null。 */
 export async function linkedMandateCaseId(tx: OrgTx, leaseCaseId: string): Promise<string | null> {
   const { rows } = await tx.query<{ linked_mandate_case_id: string | null }>(
-    `SELECT linked_mandate_case_id FROM org.cases WHERE id = $1`,
+    `SELECT org.case_prerequisite_id(org_id, id, 'managed_under') AS linked_mandate_case_id FROM org.cases WHERE id = $1`,
     [leaseCaseId],
   );
   return rows[0]?.linked_mandate_case_id ?? null;

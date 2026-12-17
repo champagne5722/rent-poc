@@ -270,10 +270,9 @@ describe('案件成員的寫入與讀取', () => {
     );
     await assignOnCase(id, [managerAssignment, brokerAssignment]);
     expect(await seatRows(caseId)).toHaveLength(2);
-    await assignOnCase(id, [brokerAssignment]);
-    expect((await seatRows(caseId)).map((r) => r.slot)).toEqual([BROKER_SLOT]);
     await assignOnCase(id, []);
-    expect(await seatRows(caseId)).toEqual([]);
+    // 仲介成交的經紀人由經紀業者指派，主辦組織的整批取代不動它（ADR-0106 決議 8）
+    expect((await seatRows(caseId)).map((r) => r.slot)).toEqual([BROKER_SLOT]);
     const lessee = await inA((tx) => tx.query(`SELECT 1 FROM org.case_members WHERE case_id = $1 AND relation = 'lessee'`, [caseId]));
     expect(lessee.rows).toHaveLength(1);
   });

@@ -1,3 +1,4 @@
+import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openCaseLedger } from '@/lib/case-ledger';
@@ -47,10 +48,11 @@ async function insertCase(orgId: string, businessType = 'managed', over: { socia
     await tx.query(
       over.kind === 'management'
         ? `INSERT INTO org.cases (id, org_id, case_kind, state, title, social_housing) VALUES ($1, $2, 'management', 'active', '委託管理案件', $3)`
-        : `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, social_housing, linked_mandate_case_id)
-           VALUES ($1, $2, 'lease', 'active', $4, '板橋區某某路 3 樓', $3, $5)`,
-      over.kind === 'management' ? [caseId, orgId, over.socialHousing ?? false] : [caseId, orgId, over.socialHousing ?? false, businessType, over.linked ?? null],
+        : `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, social_housing)
+           VALUES ($1, $2, 'lease', 'active', $4, '板橋區某某路 3 樓', $3)`,
+      over.kind === 'management' ? [caseId, orgId, over.socialHousing ?? false] : [caseId, orgId, over.socialHousing ?? false, businessType],
     );
+    if (over.linked) await tx.query(LINK_CASE_SQL, [caseId, 'managed_under', over.linked]);
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
   });
   // 代管租賃案件：主辦組織的寫入要有有效的委託，凍結規則（MIL-245）。直接植入的案件沒有申請，這裡補一份真正生效的
