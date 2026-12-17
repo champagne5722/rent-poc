@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routingForNewCase } from '@/lib/case-store';
 import { activateCase, grantPropertyToPractice, seedMandateCase, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { getContractCase } from '@/lib/contracts';
 import { PROPERTY_NOT_VERIFIED_CODE, PROPERTY_NOT_VERIFIED_MESSAGE } from '@/lib/ownership/gate';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
 import { withTx } from '@/lib/pg/database';
@@ -187,6 +188,16 @@ describe('四種正常路徑', () => {
     );
     expect(contract).toMatchObject({ case_id: body.case_id, contract_type: 'lease' });
     expect(contract.fields.routing).toEqual({ caseKind: 'lease', businessType: 'self_managed', brokerMediated: false });
+  });
+
+  it('合約查得到所屬案件的名稱，麵包屑用；別的組織查不到（ADR-0113 決議 8）', async () => {
+    const propertyId = await createPropertyAt(kit, 'verified');
+    const body = (await json(await create(propertyId, 'lease'))).data;
+    const [{ title }] = await rows<{ title: string }>(kit.orgA, 'SELECT title FROM org.cases WHERE id = $1', [body.case_id]);
+    const caseOf = (orgId: string) => withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, (tx) => getContractCase(tx, body.id));
+    expect(title).not.toBe('');
+    expect(await caseOf(kit.orgA)).toEqual({ id: body.case_id, title });
+    expect(await caseOf(kit.orgB)).toBeNull();
   });
 
   it('執業主體組織：包租案件，分流條件是承租人為包租業者', async () => {

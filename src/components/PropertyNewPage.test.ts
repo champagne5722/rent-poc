@@ -16,9 +16,9 @@ vi.mock('next/navigation', () => ({
 const html = renderToStaticMarkup(createElement(PropertyNewPage));
 
 describe('登錄物件頁', () => {
-  it('標題是「登錄物件」，上方有連到物件列表的「返回物件」', () => {
+  it('標題是「登錄物件」，上方有連到物件列表的「返回不動產」', () => {
     expect(html).toContain('<h1 class="type-page-title">登錄物件</h1>');
-    expect(html).toMatch(/<a[^>]*href="\/properties"[^>]*>(?:(?!<\/a>).)*返回物件/);
+    expect(html).toMatch(/<a[^>]*href="\/properties"[^>]*>(?:(?!<\/a>).)*返回不動產/);
   });
 
   it('頁面標題之後是連續的 h2 小標題：「基本資料」與「建號」，內容在同一張卡片', () => {
@@ -78,7 +78,7 @@ describe('登錄物件頁', () => {
 
 describe('登錄物件頁沒有權限時', () => {
   // page.tsx 在沒有權限時回傳這個元件（標題與 page.tsx 相同）：頁首保留，空狀態只寫原因，沒有任何動作
-  const denied = renderToStaticMarkup(createElement(NoAccess, { title: '登錄物件', description: '目前的身分沒有登錄物件的權限。請從右上角切換身分，或回到物件。' }));
+  const denied = renderToStaticMarkup(createElement(NoAccess, { title: '登錄物件', description: '目前的身分沒有登錄物件的權限。請從左上角切換身分，或回到物件。' }));
 
   it('保留標題，沒有表單與按鈕', () => {
     expect(denied).toContain('<h1 class="type-page-title">登錄物件</h1>');

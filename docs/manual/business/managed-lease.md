@@ -43,7 +43,7 @@ description: "委託生效後，替屋主擬租賃合約並送簽，合約生效
 {% step %}
 ### 審閱期滿後送簽
 
-進入「合約」，使用[線上簽署](../nodes/signing-online.md)。審閱期滿，你就能線上送簽。選紙本簽署時，見[紙本簽署](../nodes/signing-paper.md)。
+從「案件」打開合約，使用[線上簽署](../nodes/signing-online.md)。審閱期滿，你就能線上送簽。選紙本簽署時，見[紙本簽署](../nodes/signing-paper.md)。
 
 承租人先簽，屋主後簽，時間不固定。簽署進度沒有[站內通知](../reference/terms.md)。這時你能進入「案件」，使用[查看案件與進度](../cases/progress.md)查看進度。承租人怎麼簽，見[簽署租賃合約](../tenant/signing.md)。屋主怎麼簽，見[委託代管業者出租房子](../owner/managed.md)。
 {% endstep %}

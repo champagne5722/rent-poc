@@ -67,9 +67,12 @@ export const MGMT_STEP_CONTENT = 2;
 export const MGMT_STEP_SIGNATURE = 3;
 export const MGMT_STEP_CONFIRM = 4;
 
+/** 委託管理與委託租賃：欄位分成「雙方與期間」「委託內容」兩步。 */
+const isEntrustment = (contractType?: ContractType): boolean => contractType === 'management' || contractType === 'letting_mandate';
+
 /** 這個合約類型的步驟。沒有帶視為租賃類。 */
 export function wizardStepsFor(contractType?: ContractType): readonly WizardStepDef[] {
-  return contractType === 'management' ? MANAGEMENT_WIZARD_STEPS : WIZARD_STEPS;
+  return isEntrustment(contractType) ? MANAGEMENT_WIZARD_STEPS : WIZARD_STEPS;
 }
 
 /** 這一步是填欄位的步驟：租賃類的「填寫欄位」，委託管理的「雙方與期間」與「委託內容」。 */
@@ -240,7 +243,7 @@ export interface FieldsStepItem {
 }
 
 /**
- * 欄位步驟的逐項檢核（#803 資訊區的步驟卡片）：這一步每個必填欄位一項，填了就過。
+ * 欄位步驟的逐項檢核（#803 「送簽前要完成」清單）：這一步每個必填欄位一項，填了就過。
  * 必填的集合用「清空後的欄位」跑同一份缺漏檢查取得，所以和「下一步」的擋下規則一致，不另列一份清單。
  * 只在填了值之後才會出現的缺漏（例如迄日早於起日）接在後面。不是欄位步驟時回傳 null。
  */
@@ -333,8 +336,8 @@ function assignmentReasons(
 export function sendBlockReasons(state: WizardState): string[] {
   const reasons: string[] = [];
   const contractType = typeOfState(state);
-  if (contractType === 'management') {
-    // 委託管理合約：範本 v3 的必填有二十多項，確認頁用送簽的必填檢核一次列完（MIL-212 畫面段甲）
+  if (isEntrustment(contractType) || contractType === 'master_lease') {
+    // 委託類的必填有二十多項，包租契約書另有立約日與附件（#855），確認頁用送簽的必填檢核一次列完（MIL-212 畫面段甲）
     reasons.push(...sendFieldReasons(contractType, state.fields, attachmentsOf(state)));
   } else {
     const fieldsReason = fieldsBlockReason(contractType, state.fields, undefined, attachmentsOf(state));
@@ -362,7 +365,7 @@ export function sendBlockReason(state: WizardState): string | null {
  * 分流條件正常時第①步只是物件與範本說明，續作不會停在那裡。
  */
 export function resumeStepIndex(contract: Contract, attachments?: ContractAttachments): number {
-  if (contract.contract_type === 'management') return resumeManagementStepIndex(contract, attachments);
+  if (isEntrustment(contract.contract_type)) return resumeManagementStepIndex(contract, attachments);
   if (routingBlockReason(contract.fields, contract.contract_type)) return STEP_PROPERTY;
   if (missingFieldLabels(contract.fields, contract.contract_type, attachments).length) return STEP_FIELDS;
   if (signatureBlockReason(contract.fields, contract.signature_fields, contract.contract_type)) return STEP_SIGNATURE;

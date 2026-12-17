@@ -14,14 +14,17 @@ interface StepSite {
   /** 步驟標籤；null 表示標籤來自執行期的資料，不在這裡檢查，原因寫在 note。 */
   labels: readonly string[] | null;
   note: string;
+  /** 步驟畫成清單（WorkspaceFrame 的「送簽前要完成」，#877），檔案裡沒有 <Steps>。 */
+  asList?: true;
 }
 
 const STEP_SITES: readonly StepSite[] = [
-  { file: 'src/components/contract-wizard/WizardFrame.tsx', labels: WIZARD_STEPS.map((s) => s.title), note: 'WIZARD_STEPS（合約精靈）' },
+  { file: 'src/components/ContractWizard.tsx', labels: WIZARD_STEPS.map((s) => s.title), note: 'WIZARD_STEPS（建立合約）', asList: true },
   {
-    file: 'src/components/contract-wizard/WizardFrame.tsx',
+    file: 'src/components/ContractWizard.tsx',
     labels: MANAGEMENT_WIZARD_STEPS.map((s) => s.title),
-    note: 'MANAGEMENT_WIZARD_STEPS（委託管理精靈，同一個 <Steps>，#261）',
+    note: 'MANAGEMENT_WIZARD_STEPS（建立委託管理合約，#261）',
+    asList: true,
   },
   {
     file: 'src/components/mandate-requests/OwnerRequestSteps.tsx',
@@ -33,7 +36,7 @@ const STEP_SITES: readonly StepSite[] = [
 describe('K17 步驟條', () => {
   it('範圍內每一處 <Steps> 都已登記：多出一處時，把它的步驟常數補進 STEP_SITES', () => {
     const used = uiStructureSources().filter((p) => /<Steps[\s>]/.test(stripComments(readRepoFile(p))));
-    const registered = STEP_SITES.map((s) => s.file);
+    const registered = STEP_SITES.filter((s) => !s.asList).map((s) => s.file);
     const missing = used.filter((p) => !registered.includes(p));
     expect(missing, `K17：這些檔案有 <Steps> 但沒有登記：${missing.join('、')}。改法：把步驟標籤的常數加進 STEP_SITES，見 backoffice-ui 的「步驟條」。`).toEqual([]);
     const stale = registered.filter((p) => !used.includes(p));

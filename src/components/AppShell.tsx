@@ -31,7 +31,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 // 後台外框（Linear 式，shadcn 的 sidebar-08 block）：左側 inset 側欄，右側工作區浮在側欄上。
-// 工作區頂端只有收合鈕與麵包屑，頁面標題由頁面自己的頁首負責（MIL-174）。帳號與身分切換在側欄的底部與頂端，不在頂部列。
+// 工作區頂端只有收合鈕與麵包屑，頁面標題由頁面自己的頁首負責（MIL-174）。帳號與身分切換在側欄頂端的組織選單，不在頂部列。
 // 還沒改版的 antd 頁面照常放在工作區裡，外觀由同一組主題變數帶入（reui.css 與 DESIGN.md）。
 // 捲動結構照 Linear 的量測（docs/ui/linear-parity.md）：視窗不捲動，外框固定一個視窗高；工作區卡片四邊永遠可見，
 // 卡片頂端的頂部列不捲動，只有卡片內的內容區（styles.content）捲動。
@@ -43,7 +43,7 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
   const identities = useIdentities();
   const identityKind = identities.list?.current?.kind ?? null;
 
-  // 側邊選單的項目、分段與順序由 adminMenuFor 決定：頂部、中間一群「租賃業務」、底部。平台營運者只有審核台（MIL-191、#249）
+  // 側邊選單的項目、分段與順序由 adminMenuFor 決定：每天先看、資產、業務、設定（#877）。平台營運者只有審核台（MIL-191）
   const menu = adminMenuFor(identityKind);
 
   return (
@@ -51,10 +51,12 @@ function AdminShell({ pathname, children }: { pathname: string; children: React.
       <SidebarProvider className="h-svh overflow-hidden">
         <AdminSidebar menu={menu} selected={selected} unread={unread} identities={identities} />
         <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
-          <header className="flex h-12 shrink-0 items-center gap-2 px-4">
+          <header className={`${styles.bar} flex h-12 shrink-0 items-center gap-2 px-4`}>
             <SidebarTrigger className="-ml-1" aria-label="收合或展開側欄" />
-            <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
-            <ShellBreadcrumb pathname={pathname} menu={menu} selected={selected} />
+            <div className={`${styles.barTrail} flex items-center gap-2`}>
+              <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-auto" />
+              <ShellBreadcrumb pathname={pathname} menu={menu} selected={selected} />
+            </div>
           </header>
           {/* 殼層的 App：只提供 message 與 notification 的容器。頁面送出後換頁時，訊息不會跟著頁面卸載。
               component 必須是有效的元素（component=false 在 cssVar 下會讓 antd 警告），所以用 div 並設 display: contents，不產生盒子 */}

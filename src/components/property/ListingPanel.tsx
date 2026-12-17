@@ -29,6 +29,7 @@ import {
 } from '@/lib/listings/display';
 import type { Listing } from '@/lib/listings/repository';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
+import ListingPhotos from './ListingPhotos';
 import LocationPicker from './LocationPicker';
 
 /** 標位置時，地圖從哪裡開始看。 */
@@ -45,6 +46,8 @@ interface ListingPanelProps {
   listing: Listing | null;
   /** 能不能建立、修改、發布與下架。物件已封存或所有權已變更（唯讀）時由呼叫端傳 false。 */
   canManage: boolean;
+  /** 能不能移除照片。物件封存或不能刊登時，照片可能還公開著，所以仍然能移除（ADR-0114 決議 4）。預設和 canManage 相同。 */
+  canRemovePhotos?: boolean;
   /** 經紀業者發布時要指定的經紀人候選（ADR-0106 決議 10）。不必指定時是 null。 */
   brokers?: { employmentId: string; name: string }[] | null;
   /** 沒有刊登權的原因。有值時不顯示建立、修改、發布與下架，只寫這句原因。 */
@@ -123,7 +126,7 @@ export function ListingForm({ form, initial, place }: { form: ReturnType<typeof 
   );
 }
 
-export default function ListingPanel({ propertyId, place, listing, canManage: canManageRaw, blockedReason = null, brokers = null }: ListingPanelProps) {
+export default function ListingPanel({ propertyId, place, listing, canManage: canManageRaw, canRemovePhotos = canManageRaw, blockedReason = null, brokers = null }: ListingPanelProps) {
   const canManage = canManageRaw && blockedReason === null;
   const { message } = AntApp.useApp();
   const router = useRouter();
@@ -194,6 +197,7 @@ export default function ListingPanel({ propertyId, place, listing, canManage: ca
         {listing ? (
           <Flex vertical gap="middle">
             <ListingSummary listing={listing} />
+            <ListingPhotos listingId={listing.id} photoIds={listing.photo_ids} canManage={canManage} canRemove={canRemovePhotos} />
             {canManage && actions?.publish && brokers && (
               <Form layout="vertical" component="div">
                 <Form.Item label="廣告稿的經紀人" required extra={brokers.length === 0 ? '目前沒有可簽章的經紀人。請先到執業主體頁完成人員的核對。' : '發布前必須指定。平台記下這位經紀人與確認的時間。'}>

@@ -21,7 +21,7 @@ export const INQUIRY_TEXT = {
   emptyFiltered: '沒有符合篩選條件的詢問',
   notFoundTitle: '詢問不存在',
   notFoundDescription: '這筆詢問不存在，或目前的身分不能查看。請回到詢問列表選擇詢問。',
-  forbidden: '目前的身分沒有查看詢問的權限。請從右上角切換身分。',
+  forbidden: '目前的身分沒有查看詢問的權限。請從左上角切換身分。',
 } as const;
 
 export const MANUAL_STATUS_MESSAGE: Record<ManualStatus, string> = {

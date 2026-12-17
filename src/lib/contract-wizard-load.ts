@@ -1,7 +1,7 @@
 import { authorize, bindAccessContext, Forbidden } from './authorize';
 import { getCaseSourceRequestId } from './case-store/repository';
 import { lockedPartyRolesOf } from './contract-locked-parties';
-import { getContract, getContractCaseId } from './contracts';
+import { getContract, getContractCase, getContractCaseId } from './contracts';
 import { requestContext } from './current-request-context';
 import { getMandateItems } from './mandate-schedule/repository';
 import type { MandateItem } from './mandate-schedule';
@@ -22,6 +22,8 @@ import type { Contract, ContractPartyRole } from './types';
 
 export interface ContractWizardData {
   contract: Contract;
+  /** 所屬的案件，麵包屑用。沒有案件的舊合約是 null。 */
+  parentCase: { id: string; title: string } | null;
   /** 委託標的清單。沒有清單的合約類型是 null。 */
   mandateItems: MandateItem[] | null;
   /** 指派資料。分流條件無效時是 null，由畫面退回第①步改條件。 */
@@ -57,6 +59,7 @@ export async function loadContractWizard(id: string): Promise<ContractWizardLoad
       const caseId = contract.contract_type === 'master_lease' ? await getContractCaseId(tx, id) : null;
       return {
         contract,
+        parentCase: await getContractCase(tx, id),
         lockedPartyRoles: lockedPartyRolesOf({
           contractType: contract.contract_type,
           routing: routing.ok ? routing.facts : null,
@@ -88,5 +91,5 @@ export async function loadContractWizard(id: string): Promise<ContractWizardLoad
         ...(read.mandateItems ? { mandateItems: read.mandateItems } : {}),
       })
     : null;
-  return { kind: 'ok', contract: read.contract, mandateItems: read.mandateItems, practitioners, lockedPartyRoles: read.lockedPartyRoles };
+  return { kind: 'ok', contract: read.contract, parentCase: read.parentCase, mandateItems: read.mandateItems, practitioners, lockedPartyRoles: read.lockedPartyRoles };
 }

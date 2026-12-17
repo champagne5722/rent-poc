@@ -58,7 +58,7 @@ description: "接受屋主的申請，與屋主簽包租合約，生效後就能
 {% step %}
 ### 送簽並簽署包租合約
 
-進入「合約」，使用[線上簽署](../nodes/signing-online.md)。順序是屋主、專任管理人員、你。選紙本簽署時，見[紙本簽署](../nodes/signing-paper.md)。
+從「案件」打開合約，使用[線上簽署](../nodes/signing-online.md)。順序是屋主、專任管理人員、你。選紙本簽署時，見[紙本簽署](../nodes/signing-paper.md)。
 
 你必須在接受申請後 30 天內送簽，否則申請失效。送簽後，[點點簽](../reference/terms.md)會寄簽署通知給輪到的人。
 

@@ -20,6 +20,6 @@ export default async function CoOwnerConsentReviewPage({ params }: { params: Pro
     redirect(`/login?next=${encodeURIComponent(`/desk/co-owner-consents/${id}`)}`);
   }
   if (result.kind === 'not_found') notFound();
-  if (result.kind === 'forbidden') return <NoAccess title="共有人同意書核對" description="只有平台營運者身分能開啟審核台。請從右上角切換身分。" />;
+  if (result.kind === 'forbidden') return <NoAccess title="共有人同意書核對" description="只有平台營運者身分能開啟審核台。請從左上角切換身分。" />;
   return <CoOwnerConsentReviewPanel header={result.header} preview={result.preview} today={result.today} />;
 }

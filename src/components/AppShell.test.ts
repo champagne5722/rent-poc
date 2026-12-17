@@ -5,7 +5,7 @@ import { App as AntApp } from 'antd';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AppShell from './AppShell';
 
-// 後台殼層（#249）：側邊選單分三段、頂端只有品牌、頂部列沒有「成員」、一級頁面沒有區域名稱。
+// 後台殼層（#249）：側邊選單分每天先看、資產、業務、設定四段，頂端是一行組織名稱（#877）、頂部列沒有「成員」、一級頁面沒有區域名稱。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查。身分在 effect 裡才載入，所以伺服端輸出對應「身分還沒載入」；
 // 各身分的項目與順序由 src/lib/nav.test.ts 的 adminMenuFor 測試負責。
 
@@ -26,15 +26,15 @@ beforeEach(() => {
 });
 
 describe('後台側邊選單', () => {
-  it('頂端只有品牌，沒有「建立合約」按鈕', () => {
+  it('頂端是一行組織名稱（身分還沒載入時是平台名稱），沒有「建立合約」按鈕', () => {
     const out = render('/contracts');
     expect(out).toContain('租房雲端管理平台');
     expect(out).not.toContain('建立合約');
   });
 
-  it('依序是頂部（工作台、通知）、群組「租賃業務」（物件、申請、合約、案件）、底部（收款帳戶）', () => {
+  it('依序是每天先看（我的待辦、申請、通知）、資產（不動產）、業務（案件、詢問）、設定', () => {
     const out = render('/contracts');
-    const order = ['工作台', '通知', '租賃業務', '物件', '申請', '合約', '案件', '收款帳戶'].map((label) => out.indexOf(`>${label}<`));
+    const order = ['我的待辦', '申請', '通知', '資產', '不動產', '業務', '案件', '詢問', '設定'].map((label) => out.indexOf(`>${label}<`));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
@@ -42,14 +42,17 @@ describe('後台側邊選單', () => {
   it('側欄用 shadcn 的 Sidebar（Linear 式外框）：群組有標題，選中的項目標 aria-current', () => {
     const out = render('/contracts');
     expect(out).toContain('data-slot="sidebar"');
-    expect(out).toMatch(/data-sidebar="group-label"[^>]*>租賃業務</);
-    expect(out).toMatch(/aria-current="page"[^>]*>(?:(?!<\/a>).)*合約/);
+    expect(out).toMatch(/data-sidebar="group-label"[^>]*>資產</);
+    expect(out).toMatch(/aria-current="page"[^>]*>(?:(?!<\/a>).)*案件/);
+    // 合約沒有自己的入口，從案件進去（ADR-0113 決議 8）
+    expect(out).not.toContain('>合約<');
   });
 
-  it('底部是另一段，貼在側欄下方，在主選單之後', () => {
-    const out = render('/contracts');
-    expect(out).toMatch(/aria-label="設定"/);
-    expect(out.indexOf('收款帳戶')).toBeGreaterThan(out.indexOf('案件'));
+  it('設定收成一列：不在設定的頁面時是收合的，在設定的頁面時展開', () => {
+    expect(render('/contracts')).not.toContain('收款帳戶');
+    const inSettings = render('/payment-accounts');
+    expect(inSettings).toMatch(/aria-current="page"[^>]*>(?:(?!<\/a>).)*收款帳戶/);
+    expect(inSettings.indexOf('收款帳戶')).toBeGreaterThan(inSettings.indexOf('>設定<'));
   });
 
   it('工作區是頁面唯一的 main 地標', () => {
@@ -77,7 +80,7 @@ describe('後台頂部列', () => {
 
   it('二級以下的頁面用麵包屑連回上層的選單', () => {
     const out = render('/contracts/42');
-    expect(out).toMatch(/data-slot="breadcrumb-link"[^>]*href="\/contracts"[^>]*>合約</);
+    expect(out).toMatch(/data-slot="breadcrumb-link"[^>]*href="\/cases"[^>]*>案件</);
   });
 
   it('設計頁仍然能開，沒有麵包屑', () => {

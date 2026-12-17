@@ -20,7 +20,7 @@ export default async function MembersPage() {
     redirect('/login?next=%2Fsettings%2Fmembers');
   }
   if (result.kind === 'forbidden') {
-    return <NoAccess title={NAV_LABEL.members} description="目前的身分不是組織成員，沒有成員清單。請從右上角切換到組織身分。" />;
+    return <NoAccess title={NAV_LABEL.members} description="目前的身分不是組織成員，沒有成員清單。請從左上角切換到組織身分。" />;
   }
   return <MembersPanel members={result.members} invitations={result.invitations} me={result.me} />;
 }

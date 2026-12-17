@@ -3,9 +3,11 @@
 
 export const NAV_LABEL = {
   overview: '資產總覽',
-  workbench: '工作台',
+  // 首頁（#877）：對應 Linear 的 My issues。資料換成跨業務的待辦在 #871
+  workbench: '我的待辦',
   notifications: '通知',
-  properties: '物件',
+  // 不動產的列表（#877）。單一的房子仍稱「物件」（GLOSSARY），按鈕與內文的「物件」不改
+  properties: '不動產',
   inquiries: '詢問',
   requests: '申請',
   contracts: '合約',
@@ -18,8 +20,8 @@ export const NAV_LABEL = {
   design: '設計',
 } as const;
 
-/** 中間一群的群組標題。 */
-export const NAV_GROUP_LABEL = '租賃業務';
+/** 側欄有標題的群組（#877）。「設定」點開才看到項目。 */
+export const NAV_GROUP_LABEL = { assets: '資產', business: '業務', settings: '設定' } as const;
 
 /** 返回連結的文字：「返回」加選單名稱，例如「返回合約」。 */
 export function backTo(menuLabel: string): string {

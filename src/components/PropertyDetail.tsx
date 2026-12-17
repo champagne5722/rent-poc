@@ -173,6 +173,7 @@ function PropertyDetailInner({ property, units, ownership, roster, cases, availa
           place={listingPlace(property)}
           listing={listing}
           canManage={canManageListing && !archived && !ownershipChanged}
+          canRemovePhotos={canManageListing}
           blockedReason={listingAccess.blockedReason}
           brokers={listingAccess.brokers}
         />

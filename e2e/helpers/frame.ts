@@ -55,7 +55,7 @@ export async function frameViolations(page: Page): Promise<Record<string, number
 
     // L4 卡片邊、頁首、底部按鈕列、資訊區（捲動區以外的卡片內元素）捲到底時不動。
     // 內容短的頁面先在捲動區尾端暫時放一塊高的空白，保證捲得動，量完移除
-    const chrome = Array.from(main.querySelectorAll<HTMLElement>('header, footer, [aria-label="進度與摘要"]')).filter((el) => !scroller.contains(el));
+    const chrome = Array.from(main.querySelectorAll<HTMLElement>('header, footer, [aria-label="屬性"]')).filter((el) => !scroller.contains(el));
     const tops = () => [main.getBoundingClientRect().top, main.getBoundingClientRect().bottom, ...chrome.map((el) => el.getBoundingClientRect().top)];
     const spacer = document.createElement('div');
     spacer.style.cssText = 'height:2000px;flex:none';

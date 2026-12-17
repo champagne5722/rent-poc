@@ -64,7 +64,7 @@ export type ApiFailure =
   | { kind: 'other'; message: string };
 
 export const NETWORK_ERROR_MESSAGE = '網路發生問題。請檢查連線後再送出一次。';
-const FORBIDDEN_MESSAGE = '只有平台營運者身分能判定。請從右上角切換身分後再試。';
+const FORBIDDEN_MESSAGE = '只有平台營運者身分能判定。請從左上角切換身分後再試。';
 const NOT_FOUND_MESSAGE = '找不到這個審核項目。請回審核台確認項目還在。';
 
 /** HTTP 錯誤轉成分類。action 決定沒有錯誤文字時的預設說法。 */

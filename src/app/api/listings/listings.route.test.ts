@@ -154,10 +154,13 @@ describe('刊登的位置與大概位置（#820）', () => {
     expect(Math.abs(one.approx_lng - at.marked_lng)).toBeLessThan(0.0021);
     const [listed] = (await json(await frontSearch())).data;
     expect(listed).toMatchObject({ approx_lat: one.approx_lat, approx_lng: one.approx_lng });
+    // 單筆比列表多全部照片的編號（#866）
+    expect(one.photo_ids).toEqual([]);
+    delete one.photo_ids;
     for (const row of [one, listed]) {
       // 前台能看到的全部欄位。多一欄就要先想清楚它能不能推回原位置
       expect(Object.keys(row).sort()).toEqual(
-        ['approx_lat', 'approx_lng', 'available_from', 'building_age', 'city', 'deposit', 'description', 'district', 'equipment', 'id', 'legal_use', 'lister_label', 'management_fee', 'property_type', 'public_address', 'published_at', 'rent', 'size', 'title'],
+        ['approx_lat', 'approx_lng', 'available_from', 'building_age', 'city', 'cover_photo_id', 'deposit', 'description', 'district', 'equipment', 'id', 'legal_use', 'lister_label', 'management_fee', 'property_type', 'public_address', 'published_at', 'rent', 'size', 'title'],
       );
     }
   });

@@ -23,7 +23,7 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
   }
   switch (result.kind) {
     case 'forbidden':
-      return <NoAccess title="申請詳情" description="目前的身分不是業者或屋主的組織。請從右上角切換身分。" />;
+      return <NoAccess title="申請詳情" description="目前的身分不是業者或屋主的組織。請從左上角切換身分。" />;
     case 'proxy':
       redirect(`/requests/proxy/${result.id}`);
     case 'not_found':
