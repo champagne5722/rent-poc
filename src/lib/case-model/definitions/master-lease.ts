@@ -6,7 +6,7 @@ export const masterLease: BusinessDefinition = {
   kind: 'master_lease',
   caseName: '包租案件',
   assetTypes: ['property'],
-  targets: { cardinality: 'units_of_one_property', oneActivePerUnit: true },
+  targets: { cardinality: 'units_of_one_property', exclusiveTerm: true },
   hasBusinessType: false,
   seats: [
     { relation: 'lessor', title: '出租人', step: 'parties' },

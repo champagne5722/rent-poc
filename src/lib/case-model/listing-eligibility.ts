@@ -47,8 +47,8 @@ export function deriveListingEligibility(definitions: BusinessDefinitions, facts
   );
   if (!source && !facts.ownedByOrg) return { eligible: false, reason: 'no_listing_right' };
 
-  // 給刊登權的案件本身（包租）不算租出去。沒有迄日時當成還在租，避免誤刊
-  const leased = onUnit.some((c) => c !== source && c.def.leasesUnit && c.state === 'active' && (c.termEnd === null || isCaseInForce(c.def, c, now)));
+  // 送簽或生效就不得刊登（ADR-0101 決議 7）。給刊登權的案件本身（包租）不算租出去。沒有迄日時當成還在租，避免誤刊
+  const leased = onUnit.some((c) => c !== source && c.def.leasesUnit && (c.state === 'signing' || (c.state === 'active' && (c.termEnd === null || isCaseInForce(c.def, c, now)))));
   if (leased) return { eligible: false, reason: 'unit_leased' };
 
   return {

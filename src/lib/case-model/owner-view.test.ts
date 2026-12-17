@@ -84,6 +84,7 @@ describe('出租方式', () => {
     ['代租代管', [letting, MANAGEMENT], 'letting_and_management'],
     ['包租包管', [master], 'master_lease'],
     ['沒有案件', [], null],
+    ['委託管理已終止，剩下代管的租約：不當成自己出租', [{ ...MANAGEMENT, state: 'terminated' as const }, { ...LEASE, state: 'active' as const }], null],
     ['委託租賃已到期，剩下自管的租約', [{ ...letting, state: 'expired' as const }, selfLease], 'self'],
   ] as const)('%s', (_name, cases, mode) => {
     expect(view([...cases]).rentalMode).toBe(mode);

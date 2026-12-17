@@ -39,6 +39,9 @@ export type DocumentType = 'contract' | 'co_owner_consent' | 'sublease_consent' 
 /** 文件項目屬於骨幹的哪一步：確認當事人、準備合約與文件（含簽署）、進行中。 */
 export type DocumentStep = 'parties' | 'documents' | 'ongoing';
 
+/** 固定簽署順序的文件由誰簽：出租人、承租人，或經紀業者指派的經紀人。 */
+export type DocumentSigner = 'lessor' | 'lessee' | 'real_estate_broker';
+
 type When = (conditions: CaseConditions) => boolean;
 
 /** 業務要求的一個文件項目。寫在程式裡，主辦組織不得增刪（ADR-0112 決議 2）。 */
@@ -57,7 +60,7 @@ export interface DocumentRequirement {
   /** 線上送簽前要滿三日的審閱期。 */
   reviewPeriod?: boolean;
   /** 簽署人的順序。契約的順序由簽章分流規則決定，不寫在這裡。 */
-  signers?: readonly CaseMemberRelation[];
+  signers?: readonly DocumentSigner[];
   /** 要一起交給簽約對方的已簽文件副本，不必再簽。 */
   enclosedCopies?: readonly string[];
 }
@@ -103,8 +106,8 @@ export interface BusinessDefinition {
   assetTypes: readonly AssetType[];
   targets: {
     cardinality: 'one_unit' | 'units_of_one_property' | 'many_units';
-    /** 同一個租賃單位同時最多一件生效（跨組織）。 */
-    oneActivePerUnit: boolean;
+    /** 同一個租賃單位上，這種業務的期間不得重疊（跨組織）。續約得先簽好，起日接在舊的迄日之後（ADR-0104 決議 4）。 */
+    exclusiveTerm: boolean;
   };
   /** 案件有經營方式（自管、代管）。 */
   hasBusinessType: boolean;

@@ -6,7 +6,7 @@ export const lease: BusinessDefinition = {
   kind: 'lease',
   caseName: '租賃案件',
   assetTypes: ['property'],
-  targets: { cardinality: 'one_unit', oneActivePerUnit: false },
+  targets: { cardinality: 'one_unit', exclusiveTerm: false },
   hasBusinessType: true,
   seats: [
     { relation: 'lessor', title: '出租人', step: 'parties' },
@@ -31,7 +31,7 @@ export const lease: BusinessDefinition = {
       step: 'documents',
       required: true,
       appliesWhen: (c) => c.brokered,
-      signers: ['broker', 'lessor', 'lessee'],
+      signers: ['real_estate_broker', 'lessor', 'lessee'],
     },
     {
       key: 'lease.contract',

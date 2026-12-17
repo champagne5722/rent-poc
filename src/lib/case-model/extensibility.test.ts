@@ -7,7 +7,7 @@ const SALE: BusinessDefinition = {
   kind: 'sale',
   caseName: '買賣案件',
   assetTypes: ['property', 'movable'],
-  targets: { cardinality: 'many_units', oneActivePerUnit: false },
+  targets: { cardinality: 'many_units', exclusiveTerm: false },
   hasBusinessType: false,
   seats: [{ relation: 'owner', title: '出賣人', step: 'parties' }],
   hostLicense: () => null,

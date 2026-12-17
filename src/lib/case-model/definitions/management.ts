@@ -6,7 +6,7 @@ export const management: BusinessDefinition = {
   kind: 'management',
   caseName: '委託管理案件',
   assetTypes: ['property'],
-  targets: { cardinality: 'many_units', oneActivePerUnit: true },
+  targets: { cardinality: 'many_units', exclusiveTerm: true },
   hasBusinessType: false,
   seats: [
     { relation: 'mandator', title: '委託人', step: 'parties' },

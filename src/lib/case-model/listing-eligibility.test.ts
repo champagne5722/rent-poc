@@ -59,6 +59,12 @@ describe('刊登資格', () => {
     expect(check({ ownedByOrg: true, cases: [caseOf('lease', { termEnd: null })] })).toEqual(leased);
   });
 
+  it('租賃或轉租已送簽：不得刊登（ADR-0101 決議 7）', () => {
+    expect(check({ ownedByOrg: true, cases: [caseOf('lease', { state: 'signing' })] })).toEqual({ eligible: false, reason: 'unit_leased' });
+    expect(check({ cases: [caseOf('master_lease'), caseOf('sublease', { state: 'signing' })] })).toEqual({ eligible: false, reason: 'unit_leased' });
+    expect(check({ ownedByOrg: true, cases: [caseOf('lease', { state: 'draft' })] }).eligible).toBe(true);
+  });
+
   it('已出租給包租業者時，屋主不得刊登', () => {
     expect(check({ orgId: 'owner', ownedByOrg: true, cases: [caseOf('master_lease')] })).toEqual({ eligible: false, reason: 'unit_leased' });
   });

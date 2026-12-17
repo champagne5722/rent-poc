@@ -30,7 +30,7 @@ export interface CaseFacts {
   filledSeats: readonly CaseMemberRelation[];
   /** 出面的人是所有權人，或授權文件已通過核對。 */
   authorityConfirmed: boolean;
-  /** 已連結的前提案件。別家業者的前提只讀得到 effective（ADR-0106 決議 3）。 */
+  /** 已連結的前提案件。`effective` 用 isCaseInForce 算，而且前提案件必須涵蓋同一個租賃單位（ADR-0030 決議 5）。別家業者的前提只讀得到 effective（ADR-0106 決議 3）。 */
   prerequisites: readonly { link: CaseLinkKind; effective: boolean }[];
   documents: readonly DocumentFacts[];
 }
@@ -43,6 +43,7 @@ export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 export type DocumentStatusReason =
   | { type: 'prerequisite'; links: CaseLinkKind[] }
   | { type: 'document'; requirementKey: string }
+  | { type: 'parties_not_confirmed' }
   | { type: 'case_not_active' }
   | { type: 'not_delivered' }
   | { type: 'signable_on'; date: string }
@@ -71,7 +72,7 @@ export interface CaseBlocker {
 export const SPINE_STEPS = ['create', 'parties', 'documents', 'signing', 'ongoing', 'ended'] as const;
 export type SpineStep = (typeof SPINE_STEPS)[number];
 
-const isBeforeActive = (state: CaseState) => state === 'draft' || state === 'signing';
+export const isBeforeActive = (state: CaseState) => state === 'draft' || state === 'signing';
 
 const isCompleted = (facts: CaseFacts, key: string) =>
   facts.documents.some((d) => d.requirementKey === key && d.subject?.state === 'completed');
@@ -80,6 +81,16 @@ const isCompleted = (facts: CaseFacts, key: string) =>
 export function isCaseInForce(def: BusinessDefinition, c: { state: CaseState; termEnd: string | null }, now: Date): boolean {
   if (c.state !== 'active') return false;
   return c.termEnd === null ? def.openEnded : taipeiDateOf(now) <= c.termEnd;
+}
+
+/** 「確認當事人」那一步完成：席位填齊、出面的人有授權、共有人同意已達門檻。 */
+function partiesConfirmed(def: BusinessDefinition, facts: CaseFacts): boolean {
+  const { seats, documents } = requirementsOf(def, facts.conditions);
+  return (
+    facts.authorityConfirmed &&
+    seats.every((s) => s.step !== 'parties' || facts.filledSeats.includes(s.relation)) &&
+    documents.every((d) => d.step !== 'parties' || !d.required || isCompleted(facts, d.key))
+  );
 }
 
 /** 擋住這件案件的前提。空陣列是沒有被擋住。案件生效之後不再看前提。 */
@@ -102,7 +113,7 @@ export function deriveDocumentItems(def: BusinessDefinition, facts: CaseFacts, n
     .filter((d) => applicable.has(d.key) || rows.has(d.key))
     .map((requirement) => {
       const [status, reason] = applicable.has(requirement.key)
-        ? statusOf(requirement, rows.get(requirement.key) ?? null, facts, applicable, blockers, now)
+        ? statusOf(def, requirement, rows.get(requirement.key) ?? null, facts, applicable, blockers, now)
         : (['not_applicable', { type: 'condition_off' }] as StatusWithReason);
       const { key, documentType, title, step, required } = requirement;
       return { requirementKey: key, documentType, title, step, required, status, reason };
@@ -111,7 +122,7 @@ export function deriveDocumentItems(def: BusinessDefinition, facts: CaseFacts, n
 
 type StatusWithReason = [DocumentStatus, DocumentStatusReason | null];
 
-function statusOf(requirement: DocumentRequirement, row: DocumentFacts | null, facts: CaseFacts, applicable: ReadonlySet<string>, blockers: readonly CaseBlocker[], now: Date): StatusWithReason {
+function statusOf(def: BusinessDefinition, requirement: DocumentRequirement, row: DocumentFacts | null, facts: CaseFacts, applicable: ReadonlySet<string>, blockers: readonly CaseBlocker[], now: Date): StatusWithReason {
   const subject = row?.subject ?? null;
   // 已簽與簽署中是法律事實，優先於案件的其他情況
   if (subject?.state === 'completed') return ['done', null];
@@ -128,6 +139,7 @@ function statusOf(requirement: DocumentRequirement, row: DocumentFacts | null, f
     if (now < reviewSignableFrom(subject.deliveredOn)) return ['in_review', { type: 'signable_on', date: reviewSignableOn(subject.deliveredOn) }];
   }
   // 送簽前的先後只看這件案件適用的項目
+  if (requirement.step === 'documents' && !partiesConfirmed(def, facts)) return ['blocked', { type: 'parties_not_confirmed' }];
   const waitingFor = requirement.sendAfter?.find((key) => applicable.has(key) && !isCompleted(facts, key));
   if (waitingFor) return ['blocked', { type: 'document', requirementKey: waitingFor }];
   return ['ready', null];
@@ -153,10 +165,5 @@ export function deriveSpineStep(def: BusinessDefinition, facts: CaseFacts): Spin
   if (facts.state === 'active') return 'ongoing';
   if (facts.state !== 'draft') return 'ended';
   if (facts.targetCount === 0) return 'create';
-  const { seats, documents } = requirementsOf(def, facts.conditions);
-  const partiesDone =
-    facts.authorityConfirmed &&
-    seats.every((s) => s.step !== 'parties' || facts.filledSeats.includes(s.relation)) &&
-    documents.every((d) => d.step !== 'parties' || !d.required || isCompleted(facts, d.key));
-  return partiesDone ? 'documents' : 'parties';
+  return partiesConfirmed(def, facts) ? 'documents' : 'parties';
 }

@@ -27,11 +27,11 @@ describe('業務清單', () => {
     ['sublease', '住宅轉租契約書'],
     ['letting_mandate', '房屋委託租賃契約書'],
   ])('%s 的契約用內政部範本的名稱（#586）', (kind, title) => {
-    expect(caseModel.requirementsOf(kind, SELF_IF_LEASE(kind)).documents.find((d) => d.documentType === 'contract')?.title).toBe(title);
+    expect(caseModel.requirementsOf(kind, conditionsFor(kind)).documents.find((d) => d.documentType === 'contract')?.title).toBe(title);
   });
 });
 
-function SELF_IF_LEASE(kind: string): CaseConditions {
+function conditionsFor(kind: string): CaseConditions {
   return kind === 'lease' ? SELF : PLAIN;
 }
 
@@ -56,7 +56,7 @@ describe('必要文件項目（ADR-0112 決議 5、6、7、11）', () => {
 
   it('不動產說明書依序由經紀人、出租人、承租人簽章', () => {
     const doc = caseModel.requirementsOf('lease', { ...SELF, brokered: true }).documents.find((d) => d.key === 'lease.property_disclosure');
-    expect(doc?.signers).toEqual(['broker', 'lessor', 'lessee']);
+    expect(doc?.signers).toEqual(['real_estate_broker', 'lessor', 'lessee']);
   });
 
   it('轉租同意的確認書只有出租人簽，轉租契約要附它的副本給次承租人（條例第 29 條第 2 項）', () => {
@@ -129,6 +129,11 @@ describe('標的規則', () => {
   it.each(['lease', 'sublease', 'letting_mandate'])('%s 一件只有一個租賃單位', (kind) => {
     expect(caseModel.checkTargets(kind, [unit('U1')])).toBeNull();
     expect(caseModel.checkTargets(kind, [unit('U1'), unit('U2')])).toBe('too_many_targets');
+  });
+
+  it('委託管理、包租、委託租賃在同一個租賃單位上期間不得重疊，租賃與轉租由前提與刊登管（ADR-0106 決議 4、5）', () => {
+    const exclusive = Object.keys(BUSINESS_DEFINITIONS).filter((kind) => caseModel.definitionOf(kind).targets.exclusiveTerm);
+    expect(exclusive.sort()).toEqual(['letting_mandate', 'management', 'master_lease']);
   });
 
   it('五種業務都不得建在動產上', () => {

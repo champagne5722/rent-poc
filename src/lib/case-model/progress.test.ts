@@ -90,6 +90,16 @@ describe('文件項目的七種狀態', () => {
 });
 
 describe('被擋住', () => {
+  it('當事人還沒確認完：契約能先準備，但不得送簽（ADR-0094 決議 5）', () => {
+    const contract = draft('lease.contract', { deliveredOn: '2026-12-01' });
+    const facts: CaseFacts = { ...SELF_LEASE, documents: [contract], authorityConfirmed: false };
+    expect(itemOf(facts, 'lease.contract')).toMatchObject({ status: 'blocked', reason: { type: 'parties_not_confirmed' } });
+    const coOwned = { ...SELF_LEASE, conditions: { ...SELF_LEASE.conditions, coOwned: true } };
+    expect(itemOf({ ...coOwned, documents: [contract] }, 'lease.contract')?.status).toBe('blocked');
+    expect(itemOf({ ...coOwned, documents: [contract, inState('lease.co_owner_consent', 'completed')] }, 'lease.contract')?.status).toBe('ready');
+    expect(itemOf({ ...coOwned, documents: [draft('lease.co_owner_consent')] }, 'lease.co_owner_consent')?.status).toBe('ready');
+  });
+
   it('前提案件還沒生效：案件與全部項目都被擋住', () => {
     const facts: CaseFacts = { ...MANAGED_LEASE, prerequisites: [{ link: 'managed_under', effective: false }] };
     expect(caseModel.deriveBlockers(facts)).toEqual([{ link: 'managed_under', caseKind: 'management', linked: true }]);

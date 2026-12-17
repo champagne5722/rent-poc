@@ -6,7 +6,7 @@ export const lettingMandate: BusinessDefinition = {
   kind: 'letting_mandate',
   caseName: '委託租賃案件',
   assetTypes: ['property'],
-  targets: { cardinality: 'one_unit', oneActivePerUnit: true },
+  targets: { cardinality: 'one_unit', exclusiveTerm: true },
   hasBusinessType: false,
   seats: [
     { relation: 'mandator', title: '委託人', step: 'parties' },

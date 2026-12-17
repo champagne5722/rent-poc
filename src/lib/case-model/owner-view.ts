@@ -1,6 +1,6 @@
 // 屋主依租賃單位看的簽約清單（ADR-0112）。它是檢視，不是資料：把屋主是當事人的案件排在一起。
 
-import { deriveBlockers, deriveDocumentItems, type CaseBlocker, type CaseFacts, type DocumentItem } from './progress';
+import { deriveBlockers, deriveDocumentItems, isBeforeActive, type CaseBlocker, type CaseFacts, type DocumentItem } from './progress';
 import { definitionOf, type BusinessDefinitions } from './registry';
 import type { CaseState, Entrustment } from './types';
 
@@ -62,7 +62,6 @@ export interface OwnerUnitView {
 }
 
 const PAST: ReadonlySet<CaseState> = new Set(['closed', 'terminated', 'expired', 'aborted']);
-const BEFORE_ACTIVE: ReadonlySet<CaseState> = new Set(['draft', 'signing']);
 
 export function deriveOwnerUnitView(
   definitions: BusinessDefinitions,
@@ -78,7 +77,7 @@ export function deriveOwnerUnitView(
     const rows = cases.filter((c) => definitionOf(definitions, c.caseKind).ownerSection === section).map((c) => rowOf(definitions, c, now));
     const current = rows.filter((r) => !PAST.has(r.state));
     return {
-      done: current.filter((r) => !BEFORE_ACTIVE.has(r.state)).length,
+      done: current.filter((r) => !isBeforeActive(r.state)).length,
       total: current.length,
       cases: current,
       past: rows.filter((r) => PAST.has(r.state)),
@@ -89,7 +88,7 @@ export function deriveOwnerUnitView(
     entrust: sectionOf('entrust'),
     rent: sectionOf('rent'),
     subleases: input.subleases
-      .filter((s) => s.rentalUnitId === input.rentalUnitId && !PAST.has(s.state) && !BEFORE_ACTIVE.has(s.state))
+      .filter((s) => s.rentalUnitId === input.rentalUnitId && !PAST.has(s.state) && !isBeforeActive(s.state))
       // 逐欄挑，呼叫端多帶的聯絡資料不會流出去
       .map((s) => ({
         caseId: s.caseId,
@@ -123,10 +122,11 @@ function rowOf(definitions: BusinessDefinitions, c: OwnerCaseFacts, now: Date): 
 
 /** 只看已送簽與已生效的案件。草稿還沒有決定任何事。 */
 function rentalModeOf(definitions: BusinessDefinitions, cases: readonly OwnerCaseFacts[]): RentalMode | null {
-  const counted = cases.filter((c) => c.state !== 'draft' && !PAST.has(c.state)).map((c) => definitionOf(definitions, c.caseKind));
-  const entrusted = new Set<Entrustment | null>(counted.map((d) => d.entrusts));
+  const counted = cases.filter((c) => c.state !== 'draft' && !PAST.has(c.state));
+  const entrusted = new Set<Entrustment | null>(counted.map((c) => definitionOf(definitions, c.caseKind).entrusts));
   if (entrusted.has('master_lease')) return 'master_lease';
   if (entrusted.has('letting')) return entrusted.has('management') ? 'letting_and_management' : 'letting_only';
   if (entrusted.has('management')) return 'management_only';
-  return counted.some((d) => d.leasesUnit) ? 'self' : null;
+  // 代管的租約在委託結束後不當成自己出租
+  return counted.some((c) => c.conditions.businessType === 'self_managed') ? 'self' : null;
 }

@@ -6,7 +6,7 @@ export const sublease: BusinessDefinition = {
   kind: 'sublease',
   caseName: '轉租案件',
   assetTypes: ['property'],
-  targets: { cardinality: 'one_unit', oneActivePerUnit: false },
+  targets: { cardinality: 'one_unit', exclusiveTerm: false },
   hasBusinessType: false,
   seats: [
     { relation: 'lessor', title: '包租業', step: 'parties' },
