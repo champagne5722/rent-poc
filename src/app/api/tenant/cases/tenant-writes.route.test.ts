@@ -83,8 +83,8 @@ function formReq(fields: Record<string, string>, files: Array<{ field?: string; 
 const photoFiles = (n: number) => Array.from({ length: n }, (_, i) => ({ bytes: JPEG, name: `${i}.jpg`, type: 'image/jpeg' }));
 
 const ANNEX = [
-  { name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
-  { name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
+  { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
+  { movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'tenant', note: '二手' },
 ];
 
 async function seedCase(opts: { state?: string; lessees?: string[] } = {}): Promise<{ caseId: string; lessees: Record<string, string> }> {

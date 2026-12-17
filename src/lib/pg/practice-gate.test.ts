@@ -322,6 +322,8 @@ describe('守門觸發器補洞：沒有來源的物件列只能指向自己建�
   it('舊資料（單位沒有 created_by_org）：自己在那個錨點有已核對節點的組織能建，沒有節點的組織不能，自己新增的待驗證節點不算', async () => {
     const unit = await seedUnit();
     await owner(() => db.query('UPDATE registry.rental_units SET created_by_org = NULL WHERE id = $1', [unit.unitId]));
+    // 同一個單位只有一列沒封存的營運資料，先封存原本那一列
+    await asOwnerOrg((tx) => tx.query('UPDATE org.properties SET archived_at = now() WHERE rental_unit_id = $1', [unit.unitId]));
     expect(await failure(() => asOwnerOrg((tx) => insertRow(tx, ownerOrg, unit.unitId)))).toBeNull();
     expect((await failure(() => asRival((tx) => insertRow(tx, rivalOrg, unit.unitId))))?.code).toBe('23503');
     // 乙業者知道錨點 ID 也一樣：app_rw 能新增待驗證的節點，但它不算

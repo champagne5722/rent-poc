@@ -123,7 +123,7 @@ function inspection(): InspectionView {
       state: 'pending_lessee_confirmation',
       inspectedOn: '2026-11-29',
       meters: { electricity: 1, gas: 2, water: null },
-      rows: [{ rowNo: 0, name: '冷氣', quantity: 1, repair: 'landlord', condition: '正常', note: '' }],
+      rows: [{ rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', condition: '正常', note: '' }],
       note: '',
       createdByPartyId: STAFF,
       createdAt: '2026-11-29T00:00:00.000Z',

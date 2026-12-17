@@ -165,12 +165,10 @@ const eslintConfig = defineConfig([
   {
     // 租賃精靈的 UI。#271 只改委託管理，不改這個檔。預計移除：尚未開票（母票 #197）。
     // K8：1 張卡片沒有標題。K15：8 個 Col 排多欄（雙方資訊、租金與押金、付款日）。租期起迄日已用 ui-exempt K15 註解豁免。
-    // K27：設備附件表格的刪除鈕是 type="text"。
     files: ["src/components/contract-wizard/lease/LeaseWizardUi.tsx"],
     rules: {
       "rent/ui-card-needs-title": ["error", { allow: 1 }],
       "rent/ui-form-no-columns": ["error", { allow: 8 }],
-      "rent/ui-table-action-link": ["error", { allow: 1 }],
     },
   },
   {

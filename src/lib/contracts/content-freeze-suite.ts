@@ -13,7 +13,7 @@ export interface ContentFreezeHarness {
   close(): Promise<void>;
 }
 
-const FIELDS = { rent: 20000, equipmentAnnex: [{ movableId: '01JAAAAAAAAAAAAAAAAAAAAAAA', provider: 'lead_org', name: '冷氣', quantity: 1 }] };
+const FIELDS = { rent: 20000, equipmentAnnex: [{ movableId: '01JAAAAAAAAAAAAAAAAAAAAAAA', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }] };
 const SIGNATURE_FIELDS = [{ id: 'f1', signer: 'party_a', page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.1 }];
 const SENT_STATUSES = ['awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord', 'completed', 'declined', 'voided'] as const;
 

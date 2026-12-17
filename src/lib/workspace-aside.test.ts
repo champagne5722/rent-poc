@@ -13,7 +13,7 @@ function fields(patch: Partial<LeaseContractFields> = {}): LeaseContractFields {
     propertyAddress: '台北市大安區和平東路二段 100 號 3 樓',
     propertyType: '整層住家',
     propertySize: 25,
-    equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
+    equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
     rent: 28000,
     deposit: 56000,
     startDate: '2026-09-01',

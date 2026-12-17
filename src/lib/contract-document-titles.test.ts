@@ -48,7 +48,7 @@ const PROPERTY: Property = {
   size: 12.5,
   default_rent: 18000,
   note: '',
-  equipment: [{ name: '冷氣', quantity: 2 }],
+  equipment: [],
   created_at: '2026-01-01 00:00:00',
   updated_at: null,
 };
@@ -59,7 +59,10 @@ const ITEMS: MandateItem[] = [
 
 /** 兩方當事人填好的欄位，綁平台目前的範本版本。選用條款勾「寵物飼養」，條文快照一併檢查。 */
 function fieldsOf(type: ContractType): ContractFields {
-  const base = initialFieldsFor(type, { property: PROPERTY });
+  const base = initialFieldsFor(type, {
+    property: PROPERTY,
+    equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '' }],
+  });
   if (type === 'management') {
     return {
       ...(base as ManagementContractFields),

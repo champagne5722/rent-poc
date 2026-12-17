@@ -724,6 +724,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
       {isFieldsStep && (() => {
         const stepProps = {
           form,
+          contractId: contract.id,
           fields,
           labels,
           lockedPartyRoles: fieldLockedRoles,

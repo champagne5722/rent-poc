@@ -44,7 +44,7 @@ const inA = <T>(fn: (tx: OrgTx) => Promise<T>) => inOrg(kit.orgA, fn);
 const FIELDS = { landlordName: '王大明', rent: 28000, routing: { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false } } as unknown as ContractFields;
 
 async function newProperty(orgId: string): Promise<string> {
-  const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號', equipment: [] });
+  const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號' });
   if (!parsed.ok) throw new Error(parsed.error);
   return inOrg(orgId, (tx) => createProperty(tx, parsed.value));
 }

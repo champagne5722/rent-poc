@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Alert, Descriptions, Flex, Tag, Typography } from 'antd';
 import { formatTaipei } from '@/lib/case-display';
 import type { CaseMemberRecord } from '@/lib/case-store/types';
-import type { InspectionConfirmation, InspectionProgress, InspectionSupplement, InspectionView, MoveOutComparison as MoveOutComparisonData } from '@/lib/inspection-records/types';
+import type { InspectionConfirmation, InspectionDisplayRow, InspectionProgress, InspectionSupplement, InspectionView, MoveOutComparison as MoveOutComparisonData } from '@/lib/inspection-records/types';
 import {
   INSPECTION_STATE_LABELS,
   INSPECTION_STATE_TAG_COLORS,
@@ -13,6 +13,7 @@ import {
   MOVE_OUT_TEXT,
   SUPPLEMENT_SIDE_LABELS,
   SUPPLEMENT_STANCE_LABELS,
+  currentMovableText,
 } from '@/lib/labels/inspection-labels';
 import { CASE_MEMBER_RELATION_LABELS } from '@/lib/labels/case-labels';
 import { REPAIR_RESPONSIBILITY_LABELS } from '@/lib/types';
@@ -36,8 +37,8 @@ import styles from './inspection.module.css';
 export interface ReadableInspection {
   record: Pick<
     InspectionView['record'],
-    'id' | 'kind' | 'state' | 'inspectedOn' | 'meters' | 'rows' | 'note' | 'submittedAt' | 'confirmedAt' | 'deemedCompletedAt' | 'deemedNoticeId'
-  >;
+    'id' | 'kind' | 'state' | 'inspectedOn' | 'meters' | 'note' | 'submittedAt' | 'confirmedAt' | 'deemedCompletedAt' | 'deemedNoticeId'
+  > & { rows: readonly InspectionDisplayRow[] };
   photos: readonly (GridPhoto & { supplementId: string | null })[];
   supplements: readonly Pick<InspectionSupplement, 'id' | 'authorSide' | 'authorName' | 'stance' | 'body' | 'createdAt'>[];
   confirmations: readonly (Pick<InspectionConfirmation, 'partyName' | 'relation' | 'confirmedAt'> & { partyId?: string })[];
@@ -178,6 +179,11 @@ export default function InspectionReadView({
                       數量 {row.quantity}，修繕責任：{REPAIR_RESPONSIBILITY_LABELS[row.repair]}
                     </Typography.Text>
                   </div>
+                  {row.notInUnit !== undefined && (
+                    <Typography.Text>
+                      {INSPECTION_TEXT.rowCurrent}：{row.current ? currentMovableText(row.current) : INSPECTION_TEXT.rowNotInUnit}
+                    </Typography.Text>
+                  )}
                   <Typography.Text>
                     {INSPECTION_TEXT.rowCondition}：{row.condition === '' ? '未填' : row.condition}
                   </Typography.Text>

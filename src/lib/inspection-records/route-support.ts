@@ -175,6 +175,10 @@ export function draftFailureResponse(reason: DraftFailure | PhotoFailure): Respo
       return recordNotFound();
     case 'immutable_use_supplement':
       return jsonError(409, '已送出的點交紀錄不能修改，請新增補充紀錄', 'immutable_use_supplement');
+    case 'current_not_allowed':
+      return jsonError(400, '入住點交沒有現在的動產', 'current_not_allowed');
+    case 'current_unavailable':
+      return jsonError(409, '選的動產不在這個租賃單位，或已不再使用', 'current_unavailable');
     case 'unknown_row':
       return jsonError(400, '設備列不存在，rowNo 必須是這份點交紀錄的設備列', 'unknown_row');
     case 'too_many':

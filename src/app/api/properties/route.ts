@@ -24,8 +24,7 @@ export async function GET(request?: NextRequest) {
 export async function POST(request: NextRequest) {
   const parsed = parsePropertyCreateInput(await readJson(request));
   if (!parsed.ok) return jsonError(400, parsed.error);
-  // 建物件時同一個交易建待驗證錨點與 0000 單位，表單就地新增的自訂設備也一併補進詞彙庫
-  // 登錄是申請，物件還沒成立，不能帶設備：帶了回 409 與 property_not_established（MIL-222）。
+  // 建物件時同一個交易建待驗證錨點與 0000 單位
   try {
     return await inOrgTx(async (tx) => {
       await authorize(tx, 'property.manage', { type: 'org' });

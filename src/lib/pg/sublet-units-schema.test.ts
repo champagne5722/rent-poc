@@ -302,6 +302,8 @@ describe('持有計數與 retired 轉換', () => {
   it('改物件指向的單位時，舊單位減一、新單位加一', async () => {
     const one = await createWhole(orgA);
     const two = await createWhole(orgA);
+    // 同一個單位只有一列沒封存的營運資料，先封存原本那一列。封存的列仍算持有
+    await withTx({ kind: 'org', orgId: orgA }, (tx) => tx.query('UPDATE org.properties SET archived_at = now() WHERE id = $1', [two.propertyId]));
     await withTx({ kind: 'org', orgId: orgA }, (tx) =>
       tx.query('UPDATE org.properties SET rental_unit_id = $2 WHERE id = $1', [one.propertyId, two.unitId]),
     );

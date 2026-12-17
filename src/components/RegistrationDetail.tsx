@@ -6,7 +6,7 @@
 // - 最上方寫明這是一份登錄申請，平台核對通過後才會成為物件。
 // - 「下一步」照子狀態：補建號、上傳謄本、等平台核對、依固定的原因修正後重送。
 // - 得修改申請的內容與建號。申請階段改建號不用審核，直接儲存。
-// - 不出現新增分租單位、設備、照片與建立案件的入口，在原本的位置用一段說明代替。
+// - 不出現新增分租單位、照片與建立案件的入口，在原本的位置用一段說明代替。
 // - 每一段文字只描述這一份申請，不提別的組織有沒有登錄過同一個建號。
 // - 屋主多半用手機：主要按鈕至少 44px 高，長文字換行。
 
@@ -115,7 +115,7 @@ function RegistrationDetailInner({ registration }: RegistrationDetailProps) {
           <OwnershipPanel ownership={ownership} archived={archived} registrationStep={registration.step} onChanged={reload} />
         </Flex>
       </DetailPage>
-      <PropertyEditorModal editing={editing ? registration : null} vocabulary={[]} onClose={() => setEditing(false)} onSaved={reload} />
+      <PropertyEditorModal editing={editing ? registration : null} onClose={() => setEditing(false)} onSaved={reload} />
     </>
   );
 }

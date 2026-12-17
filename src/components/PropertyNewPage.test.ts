@@ -2,7 +2,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { EQUIPMENT_AFTER_ESTABLISHED_NOTE } from '@/lib/properties/editor-form';
 import NoAccess from '@/components/page/NoAccess';
 import PropertyNewPage from './PropertyNewPage';
 
@@ -51,13 +50,8 @@ describe('登錄物件頁', () => {
     ]);
   });
 
-  it('附屬設備的說明原文保留，有「附屬設備」標籤，不放在 Tooltip，位置在備註之後、建號小標題之前', () => {
-    expect(html).toContain(EQUIPMENT_AFTER_ESTABLISHED_NOTE);
-    expect(html).toMatch(/<label[^>]*title="附屬設備"/);
-    expect(html.indexOf('title="附屬設備"')).toBeLessThan(html.indexOf(EQUIPMENT_AFTER_ESTABLISHED_NOTE));
-    expect(html).not.toContain('ant-tooltip');
-    expect(html.indexOf('備註')).toBeLessThan(html.indexOf(EQUIPMENT_AFTER_ESTABLISHED_NOTE));
-    expect(html.indexOf(EQUIPMENT_AFTER_ESTABLISHED_NOTE)).toBeLessThan(html.indexOf('>建號</h2>'));
+  it('沒有附屬設備欄位：設備是放在租賃單位裡的動產', () => {
+    expect(html).not.toContain('附屬設備');
   });
 
   it('只有一顆 primary：「送出登錄申請」，右側的「取消」是 default 並連回物件列表', () => {

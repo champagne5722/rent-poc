@@ -28,8 +28,8 @@ const MASTER_FIELDS: MasterLeaseContractFields = {
   payDay: 5,
   extra: '',
   equipmentAnnex: [
-    { name: '冷氣', quantity: 2, repair: 'landlord', note: '' },
-    { name: '空氣清淨機', quantity: 1, repair: 'tenant', note: '' },
+    { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '' },
+    { movableId: '01MVB0000000000000CQWABPNQ', provider: 'host', name: '空氣清淨機', quantity: 1, repair: 'tenant', note: '' },
   ],
   routing: { caseKind: 'master_lease', brokerMediated: false },
   templateId: 'master-lease-agreement',

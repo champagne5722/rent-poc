@@ -10,6 +10,8 @@ import {
   routingForNewCase,
 } from '@/lib/case-store';
 import { isPropertyCaseKind } from '@/lib/cases';
+import { annexRowOf } from '@/lib/equipment';
+import { annexMovables } from '@/lib/movables';
 import { buildSigningProgress } from '@/lib/contract-list-load';
 import { createContract, listContracts } from '@/lib/contracts';
 import { inquiryForDraft, markInquiryDrafted } from '@/lib/inquiries';
@@ -134,8 +136,10 @@ async function createFromCaseKind(input: {
     // 案件建成就代表組織種類能建這種案件，所以分流條件一定算得出來
     const routing = routingForNewCase(rc.orgKind, caseKind, brokerMediated);
     if (!routing) throw new Error('案件已建立，但分流條件算不出來');
+    // 設備附件由租賃單位裡使用中的動產帶入（#516、#517）：主辦組織自己的，代管的租賃案件再加屋主的
+    const equipmentAnnex = (await annexMovables(tx, { rentalUnitId: property.rental_unit_id, contractType: type, caseId })).map(annexRowOf);
     // 權利範圍由伺服器端依最新核對的所有權部帶入（MIL-226）
-    let fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, routing }));
+    let fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, equipmentAnnex, routing }));
     if (caseKind === 'master_lease') {
       // 出租人是案件的 lessor 成員（申請的委託人）。姓名與 email 由資料庫的成員與當事人帶入，使用者不能改（PUT 合約時鎖住）
       const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');

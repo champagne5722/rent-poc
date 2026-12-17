@@ -1,6 +1,6 @@
 import type { CertificateLapseReason, CertificateState, InspectionCertificateView } from '../inspection-certificates/types';
 import type { InspectionKind } from '../labels/inspection-labels';
-import type { CertificateExternalCompletionSummary, InspectionDemandNotice, InspectionPhoto, InspectionRow, InspectionSupplement, InspectionView, MoveOutComparison } from '../inspection-records/types';
+import type { CertificateExternalCompletionSummary, InspectionDemandNotice, InspectionPhoto, InspectionDisplayRow, InspectionSupplement, InspectionView, MoveOutComparison } from '../inspection-records/types';
 import { withholdCostForLessee } from '../repairs/repository';
 import type { RepairPhoto, RepairView } from '../repairs/types';
 
@@ -141,7 +141,7 @@ export interface TenantInspectionRecord {
   state: InspectionView['record']['state'];
   inspectedOn: string | null;
   meters: { electricity: number | null; gas: number | null; water: number | null };
-  rows: InspectionRow[];
+  rows: InspectionDisplayRow[];
   note: string;
   createdAt: string;
   submittedAt: string | null;
@@ -232,7 +232,10 @@ export function toTenantInspectionView(view: InspectionView, viewerPartyId: stri
       state: r.state,
       inspectedOn: r.inspectedOn,
       meters: { electricity: r.meters.electricity, gas: r.meters.gas, water: r.meters.water },
-      rows: r.rows.map((row) => ({ rowNo: row.rowNo, name: row.name, quantity: row.quantity, repair: row.repair, condition: row.condition, note: row.note })),
+      rows: r.rows.map((row) => ({ rowNo: row.rowNo, name: row.name, quantity: row.quantity, repair: row.repair, condition: row.condition, note: row.note,
+        // 退租清點時現在的那一件：承租人要看得到自己在確認什麼，不帶動產編號與提供者
+        ...(row.notInUnit === undefined ? {} : { notInUnit: row.notInUnit, current: row.current ? { name: row.current.name, model: row.current.model, quantity: row.current.quantity } : null }),
+      })),
       note: r.note,
       createdAt: r.createdAt,
       submittedAt: r.submittedAt,

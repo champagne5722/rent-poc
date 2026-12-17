@@ -416,16 +416,15 @@ describe('業者修改自己建的分租單位列', () => {
     return { ...m, sublet };
   };
   const propertyOf = (propertyId: string) =>
-    asPractice(async (tx) => (await tx.query<{ name: string; equipment: unknown; source_request_id: string | null }>('SELECT name, equipment, source_request_id FROM org.properties WHERE id = $1', [propertyId])).rows[0]);
+    asPractice(async (tx) => (await tx.query<{ name: string; source_request_id: string | null }>('SELECT name, source_request_id FROM org.properties WHERE id = $1', [propertyId])).rows[0]);
 
-  it('名稱與設備能改，來源不變', async () => {
+  it('名稱能改，來源不變', async () => {
     const m = await setup();
     const before = await propertyOf(m.sublet.propertyId);
     expect(before.source_request_id).toBe(m.requestId);
-    await asPractice((tx) => tx.query(`UPDATE org.properties SET name = '分租 301（改）', equipment = '[{"name":"冷氣","quantity":1}]'::jsonb WHERE id = $1`, [m.sublet.propertyId]));
+    await asPractice((tx) => tx.query(`UPDATE org.properties SET name = '分租 301（改）' WHERE id = $1`, [m.sublet.propertyId]));
     const after = await propertyOf(m.sublet.propertyId);
     expect(after).toMatchObject({ name: '分租 301（改）', source_request_id: m.requestId });
-    expect(after.equipment).toEqual([{ name: '冷氣', quantity: 1 }]);
   });
 
   it('來源欄位不能改：清成空值、換成別的申請、換租賃單位、換組織，都是 42501 或被政策擋下', async () => {

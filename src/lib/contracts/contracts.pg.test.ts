@@ -46,11 +46,11 @@ describe.skipIf(!adminUrl)('合約 repository（真實 PostgreSQL）', () => {
     landlordName: '林房東',
     rent: 28000,
     routing: { caseKind: 'lease', businessType: 'self_managed', brokerMediated: false },
-    equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
+    equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
   } as unknown as ContractFields;
 
   async function newProperty(orgId = orgA): Promise<string> {
-    const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號', equipment: [] });
+    const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號' });
     if (!parsed.ok) throw new Error(parsed.error);
     return inOrg(orgId, (tx) => createProperty(tx, parsed.value));
   }

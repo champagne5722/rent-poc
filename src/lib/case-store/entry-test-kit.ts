@@ -307,6 +307,10 @@ export async function grantPropertyToPractice(
     }
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [input.practiceOrgId]);
     try {
+      // 與 accept_mandate_request 相同：同一個單位舊的來源列由新的取代
+      await db.query(`SELECT set_config('app.superseded_unit', $1, false)`, [unitId]);
+      await db.query('UPDATE org.properties SET archived_at = now() WHERE org_id = $1 AND rental_unit_id = $2 AND archived_at IS NULL', [input.practiceOrgId, unitId]);
+      await db.query(`SELECT set_config('app.superseded_unit', '', false)`);
       await db.query(
         `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, '地址', '地址', $4)`,
         [propertyId, input.practiceOrgId, unitId, requestId],

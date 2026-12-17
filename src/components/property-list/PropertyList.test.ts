@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const render = (groups: PropertyGroup[], registrationCount = 0, canRegister = true) =>
-  renderToStaticMarkup(createElement(PropertyList, { groups, registrationCount, vocabulary: [], canRegister }));
+  renderToStaticMarkup(createElement(PropertyList, { groups, registrationCount, canRegister }));
 
 describe('物件列表的頁首', () => {
   it('標題是選單名稱，沒有「回到舊版」', () => {

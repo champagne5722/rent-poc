@@ -39,7 +39,7 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
   });
 
   const input = (over: Record<string, unknown> = {}) => {
-    const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號', equipment: [], ...over });
+    const parsed = parsePropertyInput({ name: '物件', address: '台北市大安區某路 1 號', ...over });
     if (!parsed.ok) throw new Error(parsed.error);
     return parsed.value;
   };
@@ -65,13 +65,12 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
       size: 18.5,
       default_rent: 28000,
       note: '',
-      equipment: [],
       created_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/),
       updated_at: null,
     });
 
-    const updated = await withTx({ kind: 'org', orgId: orgA }, (tx) => updateProperty(tx, id, input({ name: '改名', equipment: [] })));
-    expect(updated).toMatchObject({ name: '改名', equipment: [], rental_unit_id: created!.rental_unit_id });
+    const updated = await withTx({ kind: 'org', orgId: orgA }, (tx) => updateProperty(tx, id, input({ name: '改名' })));
+    expect(updated).toMatchObject({ name: '改名', rental_unit_id: created!.rental_unit_id });
     expect(updated!.updated_at).toMatch(/^\d{4}-/);
 
     expect(await withTx({ kind: 'org', orgId: orgA }, (tx) => removeProperty(tx, id))).toBe('deleted');

@@ -7,7 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { initialFieldsFor } from '@/lib/contract-types';
 import { partyLabels, type ContractType } from '@/lib/labels';
 import { LEASE_SCOPE_TEXT, SUBLEASE_MAILING_ADDRESS_LABEL, SUBLEASE_MAILING_ADDRESS_TEXT } from '@/lib/labels/lease-family-labels';
-import type { Property } from '@/lib/types';
+import type { AnnexMovable } from '@/lib/equipment';
+import type { EquipmentAnnexRow, Property } from '@/lib/types';
+import { annexPickOptions, EMPTY_ANNEX_TEXT } from './EquipmentAnnexEditor';
 import { createLeaseWizardUi, type LeaseUiFields } from './LeaseWizardUi';
 
 // 建約精靈第 ② 步與確認頁的租賃類畫面（MIL-211 畫面段甲）：包租與轉租的租賃範圍、轉租的次承租人通訊地址。
@@ -49,6 +51,7 @@ function Step({ type, fields }: { type: ContractType; fields: LeaseUiFields }) {
   const ui = createLeaseWizardUi(type);
   return createElement(ui.FieldsStep, {
     form,
+    contractId: '01HZ0000000000000000000009',
     fields,
     labels: partyLabels(type),
     lockedPartyRoles: [],
@@ -174,5 +177,35 @@ describe('轉租精靈的乙方稱謂：次承租人', () => {
 
   it('合約 PDF 與條文用的稱謂沒有變：partyLabels 的乙方仍是承租人', () => {
     expect(partyLabels('sublease')).toMatchObject({ partyA: '包租業', partyB: '承租人', partyAFull: '甲方（包租業）', partyBFull: '乙方（承租人）' });
+  });
+});
+
+describe('第 ② 步：設備附件（#516）', () => {
+  it('三種租賃類合約都能加列與登記新動產；沒有設備時寫明合約會寫什麼、先做什麼', () => {
+    for (const type of ['lease', 'master_lease', 'sublease'] as const) {
+      const html = render(type);
+      expect(html, type).toContain(EMPTY_ANNEX_TEXT);
+      expect(html, type).toContain('登記新動產');
+      expect(html, type).toContain('挑一件動產加列');
+    }
+  });
+
+  it('每一列顯示項目與提供者，項目不是輸入框，控制項有可讀的名稱', () => {
+    const row: EquipmentAnnexRow = { movableId: '01MVB0000000000000BHVEJFKE', provider: 'owner', name: '冷氣', quantity: 2, repair: 'landlord', note: '' };
+    const html = renderToStaticMarkup(createElement(Step, { type: 'lease', fields: { ...fieldsOf('lease'), equipmentAnnex: [row] } }));
+    expect(html).toContain('產權擁有方');
+    for (const label of ['冷氣的數量', '冷氣的修繕責任', '冷氣的備註', '從附件移除冷氣']) expect(html).toContain(`aria-label="${label}"`);
+    expect(html).not.toContain('value="冷氣"');
+  });
+
+  it('加列選單只列還沒在附件裡的動產，依提供者分組，沒有第二種來源時不顯示空的分組', () => {
+    const own: AnnexMovable = { movableId: 'A', provider: 'host', kindName: '冷氣', model: '大金', quantity: 2, nature: 'physical' };
+    const owners: AnnexMovable = { movableId: 'B', provider: 'owner', kindName: '冰箱', model: null, quantity: 1, nature: 'physical' };
+    const taken = [{ movableId: 'B' }] as EquipmentAnnexRow[];
+    expect(annexPickOptions([own, owners], [])).toEqual([
+      { label: '主辦組織', options: [{ value: 'A', label: '冷氣（大金） ×2' }] },
+      { label: '產權擁有方', options: [{ value: 'B', label: '冰箱' }] },
+    ]);
+    expect(annexPickOptions([own, owners], taken).map((g) => g.label)).toEqual(['主辦組織']);
   });
 });

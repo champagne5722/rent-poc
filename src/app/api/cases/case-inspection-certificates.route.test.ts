@@ -122,7 +122,7 @@ describe('POST .../certificates：產出', () => {
       inspection: { id: seed.recordId, kind: 'move_in', state: 'confirmed', inspectedOn: '2026-12-01' },
       meters: { electricity: 1234.5, gas: 56, water: null },
     });
-    expect(data.content.rows).toEqual([{ rowNo: 0, name: '冷氣', quantity: 1, repair: 'landlord', condition: '正常', note: '' }]);
+    expect(data.content.rows).toEqual([{ rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', condition: '正常', note: '' }]);
     expect(data.content.photos).toHaveLength(1);
     expect(data.content.photos[0]).toMatchObject({ rowNo: 0, caption: '冷氣外觀', fileName: 'ac.jpg', sha256: 'a'.repeat(64) });
     expect(await auditActions()).toEqual(['inspection_certificate.generate']);

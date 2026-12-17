@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { App as AntApp, Button, Card, Flex, Form, Typography } from 'antd';
+import { App as AntApp, Button, Card, Flex, Form } from 'antd';
 import { useRouter } from 'next/navigation';
 import { AnchorSection } from '@/components/AnchorFields';
 import FormGroupTitle from '@/components/page/FormGroupTitle';
@@ -9,7 +9,7 @@ import FormPageFields from '@/components/page/FormPageFields';
 import PageHeader from '@/components/page/PageHeader';
 import PropertyBasicFields from '@/components/PropertyBasicFields';
 import { NAV_LABEL, backTo } from '@/lib/nav/labels';
-import { buildPropertyPayload, EQUIPMENT_AFTER_ESTABLISHED_NOTE } from '@/lib/properties/editor-form';
+import { buildPropertyPayload } from '@/lib/properties/editor-form';
 import { submitRegistration } from '@/lib/properties/register-submit';
 
 // 登錄物件的獨立表單頁（#273，規格 #271）。原本是物件列表上的彈出視窗，登錄時有 13 個欄位，所以改成獨立頁。
@@ -56,10 +56,6 @@ function PropertyNewPageBody() {
           <FormGroupTitle>基本資料</FormGroupTitle>
           <div>
             <PropertyBasicFields columns />
-            {/* 登錄時不能編輯設備：沒有編輯器，用同一個欄位標籤放說明原文 */}
-            <Form.Item label="附屬設備">
-              <Typography.Text type="secondary">{EQUIPMENT_AFTER_ESTABLISHED_NOTE}</Typography.Text>
-            </Form.Item>
           </div>
           <div>
             <AnchorSection form={form} heading={<FormGroupTitle spaced>建號</FormGroupTitle>} />

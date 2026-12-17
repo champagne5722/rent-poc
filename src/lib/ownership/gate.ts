@@ -8,7 +8,7 @@ import type { OwnershipStatus } from './status';
 // 建立案件與送簽都只經由它，不各自查節點。
 //
 // MIL-222：判定改成「物件已成立，而且這個組織自己的節點已核對」，也就是 `propertyStage` 等於 property。
-// 新增分租單位與設備的閘（`canBuildOnProperty`）用同一個判定。資料庫側的對應是 registry.org_established_on。
+// 新增分租單位與照片的閘（`canBuildOnProperty`）用同一個判定。資料庫側的對應是 registry.org_established_on。
 
 /** 錯誤碼。route 回應的 `code` 欄位，畫面據此判斷。 */
 export const PROPERTY_NOT_VERIFIED_CODE = 'property_not_verified' as const;
@@ -16,11 +16,11 @@ export const PROPERTY_NOT_VERIFIED_CODE = 'property_not_verified' as const;
 /** 固定的原因文字。ADR-0028 決議 1：文字不得因別的組織是否登錄過同一個物件而不同。 */
 export const PROPERTY_NOT_VERIFIED_MESSAGE = '物件尚未通過平台的文件核對';
 
-/** 錯誤碼。新增分租單位、設備與照片在物件成立之前被擋下時，route 回應的 `code` 欄位（MIL-222）。 */
+/** 錯誤碼。新增分租單位與照片在物件成立之前被擋下時，route 回應的 `code` 欄位（MIL-222）。 */
 export const PROPERTY_NOT_ESTABLISHED_CODE = 'property_not_established' as const;
 
 /** 固定的原因文字。與物件是不是別人先登錄過無關，只看呼叫者自己的資料。 */
-export const PROPERTY_NOT_ESTABLISHED_MESSAGE = '物件尚未成立，要等平台核對通過才能新增分租單位、設備與照片';
+export const PROPERTY_NOT_ESTABLISHED_MESSAGE = '物件尚未成立，要等平台核對通過才能新增分租單位與照片';
 
 /** 節點目前送件的文件事實，給送簽前提的必要文件檢查用。 */
 export interface OwnershipNodeDocuments {
@@ -83,7 +83,7 @@ export function canSendContract(gate: GateFacts): boolean {
 }
 
 /**
- * 新增分租單位、設備與照片：與建立案件同一個判定（MIL-222）。物件還在申請階段，或所有權已變更，都擋下。
+ * 新增分租單位與照片：與建立案件同一個判定（MIL-222）。物件還在申請階段，或所有權已變更，都擋下。
  * 輸入是物件已有的 `stage`（`propertyStage` 的結果），不另外查。
  */
 export function canBuildOnProperty(property: { stage: PropertyStage }): boolean {

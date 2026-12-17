@@ -21,6 +21,7 @@ import {
   type SubmitMissing,
   type SupplementInput,
 } from './content';
+import { chooseCurrent, currentOptionsOf, loadCurrentCandidates, withCurrent } from './current-movables';
 import type {
   DemandMethod,
   InspectionAudience,
@@ -238,11 +239,11 @@ async function loadMoveOutComparison(tx: OrgTx, record: InspectionRecord): Promi
   if (moveIn) {
     return { baseline: 'move_in_record', moveInRecordId: moveIn.id, comparison: compareHandoverRecords(toComparableContent(moveIn), content) };
   }
-  const annex = { meters: {}, rows: record.rows.map((r) => ({ rowNo: r.rowNo, name: r.name, condition: '' })) };
+  const annex = { meters: {}, rows: record.rows.map((r) => ({ rowNo: r.rowNo, movableId: r.movableId, name: r.name, condition: '' })) };
   return { baseline: 'contract_annex', moveInRecordId: null, comparison: compareHandoverRecords(annex, content) };
 }
 
-async function buildView(tx: OrgTx, record: InspectionRecord): Promise<InspectionView> {
+async function buildView(tx: OrgTx, record: InspectionRecord, audience: InspectionAudience): Promise<InspectionView> {
   const photos = await tx.query<PhotoRow>(
     `SELECT id, record_id, supplement_id, row_no, caption, file_name, content_type, byte_size, created_at
        FROM org.inspection_photos WHERE record_id = $1 AND case_id = $2 AND org_id = ${ORG} ORDER BY id`,
@@ -302,6 +303,9 @@ async function buildView(tx: OrgTx, record: InspectionRecord): Promise<Inspectio
     certificateExternalCompletion: external.rows[0]
       ? { completedOn: external.rows[0].completed_on, recordedAt: external.rows[0].created_at.toISOString() }
       : null,
+    ...(audience === 'lessor' && record.kind === 'move_out' && record.state === 'draft' && record.rows.length > 0
+      ? { currentOptions: currentOptionsOf(await loadCurrentCandidates(tx, record.caseId)) }
+      : {}),
   };
 }
 
@@ -312,13 +316,13 @@ export async function listInspections(tx: OrgTx, caseId: string, audience: Inspe
       WHERE case_id = $1 AND org_id = ${ORG} ${audience === 'lessee' ? `AND state <> 'draft'` : ''} ORDER BY kind ASC`,
     [caseId],
   );
-  return Promise.all(rows.map((r) => buildView(tx, toRecord(r))));
+  return Promise.all(rows.map((r) => buildView(tx, toRecord(r), audience)));
 }
 
 /** 單筆。找不到（含承租人讀草稿）回 null。 */
 export async function getInspection(tx: OrgTx, caseId: string, recordId: string, audience: InspectionAudience): Promise<InspectionView | null> {
   const record = await findRecord(tx, caseId, { id: recordId }, audience);
-  return record ? buildView(tx, record) : null;
+  return record ? buildView(tx, record, audience) : null;
 }
 
 export interface PhotoFile {
@@ -350,7 +354,8 @@ export type CreateResult = { ok: true; view: InspectionView } | { ok: false; rea
  * 建立點交的草稿。條件：租賃、包租或轉租案件（委託管理案件沒有承租人）、目前合約已完成。
  * 入住點交（move_in）要案件在 active。退租點交（move_out，MIL-136）要案件在 move_out：先發起退租，才能建退租點交。
  * 同一個案件同一個種類只有一筆：已經有就回 already_exists，不覆蓋。
- * 設備列從目前合約的 equipmentAnnex 整列快照，之後不再讀合約。入住與退租快照同一份合約，所以 rowNo 對得上。
+ * 設備列從目前合約的 equipmentAnnex 整列快照，之後不再讀合約。入住與退租用動產編號對照（#519）。
+ * 退租點交的每一列預填現在的那一件：還在就是原本那一件，汰換過就沿取代關係往後找，找不到標成不在這個租賃單位（#520）。
  */
 export async function createInspection(tx: OrgTx, input: { caseId: string; kind: InspectionKind; actorPartyId: string }): Promise<CreateResult> {
   const { rows } = await tx.query<{ case_kind: string; state: string; current_contract_id: string | null }>(
@@ -371,8 +376,10 @@ export async function createInspection(tx: OrgTx, input: { caseId: string; kind:
       ).rows[0]
     : undefined;
   if (!contract || contract.status !== 'completed') return { ok: false, reason: 'no_completed_contract' };
-  const equipment = snapshotEquipmentRows(contract.fields);
-  if (equipment === null) return { ok: false, reason: 'equipment_too_large' };
+  const annex = snapshotEquipmentRows(contract.fields);
+  if (annex === null) return { ok: false, reason: 'equipment_too_large' };
+  const candidates = input.kind === 'move_out' && annex.length > 0 ? await loadCurrentCandidates(tx, input.caseId) : [];
+  const equipment = input.kind === 'move_out' ? annex.map((row) => withCurrent(row, candidates)) : annex;
 
   const id = newUlid();
   const inserted = await tx.query(
@@ -390,7 +397,8 @@ export async function createInspection(tx: OrgTx, input: { caseId: string; kind:
   return { ok: true, view: (await getInspection(tx, input.caseId, id, 'lessor'))! };
 }
 
-export type DraftFailure = 'not_found' | 'immutable_use_supplement' | 'unknown_row';
+/** current_not_allowed：入住點交沒有現在的動產。current_unavailable：選的動產不在候選集合。 */
+export type DraftFailure = 'not_found' | 'immutable_use_supplement' | 'unknown_row' | 'current_not_allowed' | 'current_unavailable';
 
 export type UpdateDraftResult = { ok: true; view: InspectionView } | { ok: false; reason: DraftFailure };
 
@@ -402,6 +410,20 @@ export async function updateDraft(tx: OrgTx, input: { caseId: string; recordId: 
   if (!decision.ok) return { ok: false, reason: 'immutable_use_supplement' };
   const next = applyDraftPatch(record, input.patch);
   if (!next) return { ok: false, reason: 'unknown_row' };
+  const choices = (input.patch.rows ?? []).filter((r) => r.currentMovableId !== undefined);
+  if (choices.length > 0) {
+    if (record.kind !== 'move_out') return { ok: false, reason: 'current_not_allowed' };
+    const candidates = await loadCurrentCandidates(tx, input.caseId);
+    for (const choice of choices) {
+      const index = next.rows.findIndex((r) => r.rowNo === choice.rowNo);
+      const before = next.rows[index];
+      // 沒有改的選擇不重新檢查：草稿存過之後動產再汰換，其他欄位仍要存得進去
+      if (choice.currentMovableId === (before.current?.movableId ?? null)) continue;
+      const chosen = chooseCurrent(before, choice.currentMovableId ?? null, candidates);
+      if (!chosen) return { ok: false, reason: 'current_unavailable' };
+      next.rows[index] = chosen;
+    }
+  }
   await tx.query(
     `UPDATE org.inspection_records
         SET inspected_on = $3, electricity_reading = $4, gas_reading = $5, water_reading = $6, equipment_rows = $7::jsonb, note = $8

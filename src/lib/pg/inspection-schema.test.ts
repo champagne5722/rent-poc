@@ -124,7 +124,7 @@ describe('入住點交的表、觸發器與讀取政策', () => {
       const id = await inA((tx) => newRecord(tx));
       await inA((tx) =>
         tx.query(
-          `UPDATE org.inspection_records SET electricity_reading = 1234.5, gas_reading = 10, equipment_rows = '[{"rowNo":0,"name":"冷氣","condition":"正常"}]'::jsonb, note = '備註' WHERE id = $1`,
+          `UPDATE org.inspection_records SET electricity_reading = 1234.5, gas_reading = 10, note = '備註' WHERE id = $1`,
           [id],
         ),
       );

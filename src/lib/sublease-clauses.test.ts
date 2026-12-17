@@ -21,7 +21,7 @@ const FIELDS: SubleaseContractFields = {
   propertyAddress: '台北市信義區松仁路 1 號 5 樓',
   propertyType: '整層住家',
   propertySize: 25,
-  equipmentAnnex: [{ name: '冷氣', quantity: 2, repair: 'landlord', note: '' }],
+  equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '' }],
   rent: 32000,
   deposit: 64000,
   startDate: '2027-02-01',

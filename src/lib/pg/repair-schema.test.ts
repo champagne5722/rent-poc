@@ -297,14 +297,8 @@ describe('修繕紀錄的表、觸發器與讀取政策', () => {
           tx.query(`INSERT INTO org.repair_records (id, org_id, case_id, rental_unit_id, reporter_party_id, reporter_relation, description, annex_row_no, created_by_party_id)
                     VALUES ($1, $2, $3, $4, $5, 'host', '冷氣', 2, $5)`, [id, orgA, CASE_A, unitA, lessor]),
         ),
-      ).rejects.toThrow(/check constraint/i);
-      await inA((tx) =>
-        tx.query(
-          `INSERT INTO org.repair_records (id, org_id, case_id, rental_unit_id, reporter_party_id, reporter_relation, description, annex_row_no, annex_row, created_by_party_id)
-           VALUES ($1, $2, $3, $4, $5, 'host', '冷氣', 2, '{"rowNo":2,"name":"冷氣","quantity":1,"repair":"tenant","note":""}'::jsonb, $5)`,
-          [id, orgA, CASE_A, unitA, lessor],
-        ),
-      );
+      ).rejects.toMatchObject({ code: '23514' });
+      // 成對而且與合約的附件相同時寫得進去，見 src/lib/movables/records-suite.ts
     });
   });
 

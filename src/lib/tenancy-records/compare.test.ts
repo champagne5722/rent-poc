@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { compareHandoverRecords, type HandoverRecordContent, type HandoverRow } from './compare';
 
-const row = (rowNo: number, name: string, condition: string, note = ''): HandoverRow => ({
+/** 動產編號預設取自名稱：同名就是同一件。 */
+const row = (rowNo: number, name: string, condition: string, note = '', movableId = name.trim()): HandoverRow => ({
   rowNo,
+  movableId,
   name,
   condition,
   note,
@@ -64,7 +66,9 @@ describe('compareHandoverRecords：設備附件逐列', () => {
     expect(result.counts).toEqual({ added: 1, missing: 1, changed: 1, unchanged: 1 });
   });
 
-  it('同列序號但名稱不同：視為原項目缺少、新項目新增', () => {
+  it('配對用動產編號，不用列序號：列序號不同仍是同一列；列序號相同但動產不同，是原項目缺少、新項目新增', () => {
+    const moved = record([row(5, '冷氣', '正常'), row(1, '洗衣機', '正常')]);
+    expect(compareHandoverRecords(BASE, moved).counts).toEqual({ added: 0, missing: 0, changed: 0, unchanged: 2 });
     const moveOut = record([row(0, '除濕機', '正常'), row(1, '洗衣機', '正常')]);
     const result = compareHandoverRecords(BASE, moveOut);
     expect(result.rows.filter((r) => r.rowNo === 0).map((r) => r.kind)).toEqual(['missing', 'added']);
@@ -95,8 +99,15 @@ describe('compareHandoverRecords：設備附件逐列', () => {
     expect(() => compareHandoverRecords(record([row(rowNo, 'x', 'y')]), BASE)).toThrow(RangeError);
   });
 
-  it('同一份紀錄的列序號重複丟 RangeError', () => {
-    const dup = record([row(0, 'a', '正常'), row(0, 'b', '正常')]);
+  it('標成不在這個租賃單位：視為缺少', () => {
+    const moveOut = record([{ ...row(0, '冷氣', '已報廢'), notInUnit: true }, row(1, '洗衣機', '正常')]);
+    const result = compareHandoverRecords(BASE, moveOut);
+    expect(result.rows[0]).toEqual({ kind: 'missing', rowNo: 0, name: '冷氣', condition: '正常' });
+    expect(result.hasRowDifferences).toBe(true);
+  });
+
+  it('同一份紀錄重複同一件動產丟 RangeError', () => {
+    const dup = record([row(0, 'a', '正常'), row(1, 'a', '正常')]);
     expect(() => compareHandoverRecords(dup, BASE)).toThrow(RangeError);
     expect(() => compareHandoverRecords(BASE, dup)).toThrow(RangeError);
   });

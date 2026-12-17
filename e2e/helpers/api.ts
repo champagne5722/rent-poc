@@ -31,7 +31,6 @@ export async function seedProperty(page: Page, name: string, address = '台北�
       name,
       address,
       default_rent: 20000,
-      equipment: [],
       anchor: { key: { city: 'A', town: '02', section: '0021', buildingNo, subNo: '' } },
     },
   });
