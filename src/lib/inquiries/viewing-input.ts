@@ -1,6 +1,11 @@
 // 看屋時間的檢查與顯示（#869）。純函式，後台畫面與 API 共用。輸入與顯示一律用台北時間。
+import type { Inquiry } from './repository';
 
 export const VIEWING_PLACE_MAX = 200;
+
+/** 能不能記下、改期或取消：只有新詢問與已聯絡，而且聯絡資料還在。 */
+export const viewingEditable = (inquiry: Pick<Inquiry, 'status' | 'contact_purged_at'>): boolean =>
+  inquiry.contact_purged_at === null && (inquiry.status === 'new' || inquiry.status === 'contacted');
 
 export interface ViewingInput {
   /** ISO 時間（UTC）。 */

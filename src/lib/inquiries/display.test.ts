@@ -131,7 +131,7 @@ describe('看屋時間的請求與結果訊息（#869）', () => {
 
   it('信沒有寄出時如實說明，並請刊登者直接通知', () => {
     expect(viewingResultMessage({ change: 'set', mail: 'sent' })).toEqual({ type: 'success', text: '已記下看屋時間，信已寄給承租人' });
-    expect(viewingResultMessage({ change: 'cancelled', mail: 'not_sent' })).toEqual({ type: 'warning', text: '已取消看屋，但信沒有寄出。請直接通知承租人' });
+    expect(viewingResultMessage({ change: 'cancelled', mail: 'not_sent' })).toEqual({ type: 'warning', text: '已取消看屋，但信沒有寄給承租人。請直接聯絡承租人' });
     expect(viewingResultMessage({ change: 'none', mail: 'none' })).toEqual({ type: 'info', text: '看屋時間與地點沒有變，沒有寄信' });
   });
 });

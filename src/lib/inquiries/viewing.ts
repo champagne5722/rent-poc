@@ -7,7 +7,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { completeOutbox } from '../signing-module/outbox';
 import { MAIL_FROM, VIEWING_MAIL_KIND, type ViewingMailKind } from './notice';
 import type { InquiryStatus } from './repository';
-import { viewingTimeLong, type ViewingInput } from './viewing-input';
+import { viewingEditable, viewingTimeLong, type ViewingInput } from './viewing-input';
 
 export type ViewingChange = 'set' | 'changed' | 'cancelled' | 'none';
 /** 承租人的信：已寄出、沒有寄出、不需要寄。 */
@@ -23,7 +23,7 @@ export type ViewingOutcome =
 
 interface Current {
   status: InquiryStatus;
-  purged: boolean;
+  contact_purged_at: string | null;
   email: string | null;
   title: string;
   viewing: ViewingInput | null;
@@ -31,7 +31,7 @@ interface Current {
 
 async function lockInquiry(tx: OrgTx, id: string): Promise<Current | null> {
   const { rows } = await tx.query<{
-    status: InquiryStatus; contact_purged_at: unknown; email: string | null; title: string; viewing_at: Date | string | null; viewing_place: string | null;
+    status: InquiryStatus; contact_purged_at: Date | string | null; email: string | null; title: string; viewing_at: Date | string | null; viewing_place: string | null;
   }>(
     `SELECT i.status, i.contact_purged_at, i.email, l.title, i.viewing_at, i.viewing_place
        FROM org.listing_inquiries i JOIN org.listings l ON l.org_id = i.org_id AND l.id = i.listing_id
@@ -41,16 +41,14 @@ async function lockInquiry(tx: OrgTx, id: string): Promise<Current | null> {
   const r = rows[0];
   if (!r) return null;
   const viewing = r.viewing_at !== null && r.viewing_place !== null ? { viewing_at: new Date(r.viewing_at).toISOString(), viewing_place: r.viewing_place } : null;
-  return { status: r.status, purged: r.contact_purged_at !== null, email: r.email, title: r.title, viewing };
+  return { status: r.status, contact_purged_at: r.contact_purged_at === null ? null : new Date(r.contact_purged_at).toISOString(), email: r.email, title: r.title, viewing };
 }
-
-const isLocked = (c: Current) => c.purged || (c.status !== 'new' && c.status !== 'contacted');
 
 /** 記下或改期。時間與地點都沒有變時不寫入也不寄信。 */
 export async function setInquiryViewing(tx: OrgTx, id: string, input: ViewingInput): Promise<ViewingOutcome> {
   const current = await lockInquiry(tx, id);
   if (!current) return { kind: 'not_found' };
-  if (isLocked(current)) return { kind: 'locked' };
+  if (!viewingEditable(current)) return { kind: 'locked' };
   const before = current.viewing;
   if (before && before.viewing_at === input.viewing_at && before.viewing_place === input.viewing_place) return { kind: 'ok', change: 'none', outboxId: null };
   await tx.query(`UPDATE org.listing_inquiries SET viewing_at = $2, viewing_place = $3, status = 'contacted' WHERE id = $1`, [id, input.viewing_at, input.viewing_place]);
@@ -62,7 +60,7 @@ export async function setInquiryViewing(tx: OrgTx, id: string, input: ViewingInp
 export async function cancelInquiryViewing(tx: OrgTx, id: string, now: Date): Promise<ViewingOutcome> {
   const current = await lockInquiry(tx, id);
   if (!current) return { kind: 'not_found' };
-  if (isLocked(current)) return { kind: 'locked' };
+  if (!viewingEditable(current)) return { kind: 'locked' };
   const before = current.viewing;
   if (!before) return { kind: 'ok', change: 'none', outboxId: null };
   if (new Date(before.viewing_at).getTime() <= now.getTime()) return { kind: 'passed' };
@@ -74,7 +72,7 @@ export async function cancelInquiryViewing(tx: OrgTx, id: string, now: Date): Pr
  * 寄給承租人的信。只放刊登者填的時間與地點，不放承租人填的文字（理由同 submit.ts 的確認信）。
  * 取消的信帶原本的時間與地點，讓承租人知道取消的是哪一次。
  */
-export function viewingMailText(kind: ViewingMailKind, listingTitle: string, viewing: ViewingInput): { title: string; body: string } {
+function viewingMailText(kind: ViewingMailKind, listingTitle: string, viewing: ViewingInput): { title: string; body: string } {
   const when = viewingTimeLong(viewing.viewing_at);
   const footer = ['', '平台不帶看，也不收定金。', '如果你沒有詢問過這間租屋，請忽略這封信。'];
   if (kind === 'cancelled') {
@@ -106,8 +104,20 @@ export function viewingMailText(kind: ViewingMailKind, listingTitle: string, vie
   };
 }
 
+/** 同一個人、同一間租屋還沒寄出的舊看屋信不再寄，否則排程補寄時，承租人會收到已經改掉的時間。 */
+async function skipSupersededMails(tx: OrgTx, email: string, listingTitle: string): Promise<void> {
+  await tx.query(
+    `UPDATE org.outbox o SET status = 'skipped', last_error = '已有較新的看屋信', updated_at = now(), completed_at = now()
+       FROM org.notification_emails e
+      WHERE o.org_id = e.org_id AND o.subject_id = e.id AND o.action = 'send_email' AND o.status = 'pending'
+        AND e.to_email = $1 AND e.kind = ANY($2) AND position($3 IN e.body_text) > 0`,
+    [email, Object.values(VIEWING_MAIL_KIND), listingTitle],
+  );
+}
+
 async function enqueueMail(tx: OrgTx, kind: ViewingMailKind, current: Current, viewing: ViewingInput): Promise<string | null> {
   if (!current.email) return null;
+  await skipSupersededMails(tx, current.email, current.title);
   const text = viewingMailText(kind, current.title, viewing);
   try {
     const receipt = await notify(tx, {
@@ -129,11 +139,13 @@ export async function sendViewingMail(orgId: string, outcome: Extract<ViewingOut
   try {
     const result = await dispatchNotificationEmail(orgId, outboxId);
     if (result.kind === 'sent') return 'sent';
-    if (result.kind === 'failed') {
-      await withTx({ kind: 'org', orgId }, (tx) => completeOutbox(tx, outboxId, { status: 'skipped', note: '看屋的信沒有寄出，已請刊登者直接通知承租人' }));
-    }
+    if (result.kind === 'failed') await stopRetry(orgId, outboxId);
   } catch (error) {
     console.error(`[inquiries] 寄看屋的信失敗：${error instanceof Error ? error.name : '未知錯誤'}`);
+    await stopRetry(orgId, outboxId).catch(() => undefined);
   }
   return 'not_sent';
 }
+
+const stopRetry = (orgId: string, outboxId: string) =>
+  withTx({ kind: 'org', orgId }, (tx) => completeOutbox(tx, outboxId, { status: 'skipped', note: '看屋的信沒有寄出，已請刊登者直接通知承租人' }));

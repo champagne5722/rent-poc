@@ -5,7 +5,7 @@ import { shortUlid } from '../pg/ulid';
 import type { StatusTone } from '../status-presentation';
 import type { Inquiry, ManualStatus } from './repository';
 import type { ViewingChange, ViewingMail } from './viewing';
-import { viewingTimeShort, type ViewingInput } from './viewing-input';
+import { viewingEditable, viewingTimeShort, type ViewingInput } from './viewing-input';
 
 /** 聯絡資料已被刪除時，欄位顯示的文字。 */
 export const PURGED_TEXT = '已刪除';
@@ -34,7 +34,7 @@ export const VIEWING_TEXT = {
   time: '看屋時間',
   timeHint: '台北時間',
   place: '會合地點',
-  placeHint: '例如捷運站出口或大樓門口，200 字以內。會寫在寄給承租人的信裡。',
+  placeHint: '例如捷運站出口或大樓門口，200 字以內，會寫在寄給承租人的信裡',
   mailNotice: (email: string | null) => `平台會寄信給承租人（${email ?? '—'}），寄出後不能收回。`,
   setButton: '記下並寄信給承租人',
   changeButton: '改期',
@@ -45,6 +45,8 @@ export const VIEWING_TEXT = {
   cancelConsequence: '平台會寄信請承租人不必前往，寄出後不能收回。',
   cancelConfirm: '取消看屋並寄信',
   cancelKeep: '保留看屋',
+  notSentTitle: '信沒有寄出',
+  notSentOk: '知道了',
 } as const;
 
 const VIEWING_DONE: Record<ViewingChange, string> = {
@@ -59,7 +61,7 @@ export function viewingResultMessage(result: { change: ViewingChange; mail: View
   const done = VIEWING_DONE[result.change];
   if (result.mail === 'none') return { type: 'info', text: done };
   if (result.mail === 'sent') return { type: 'success', text: `${done}，信已寄給承租人` };
-  return { type: 'warning', text: `${done}，但信沒有寄出。請直接通知承租人` };
+  return { type: 'warning', text: `${done}，但信沒有寄給承租人。請直接聯絡承租人` };
 }
 
 /** 看屋卡片放什麼。已擬約、已結束或沒有權限時只能看。看屋時間已過時不能取消，仍能改期。 */
@@ -69,7 +71,7 @@ export function inquiryViewing(
   now: Date = new Date(),
 ): { booked: ViewingInput | null; canEdit: boolean; canCancel: boolean } {
   const booked = inquiry.viewing_at && inquiry.viewing_place ? { viewing_at: inquiry.viewing_at, viewing_place: inquiry.viewing_place } : null;
-  const canEdit = canManage && !isPurged(inquiry) && (inquiry.status === 'new' || inquiry.status === 'contacted');
+  const canEdit = canManage && viewingEditable(inquiry);
   return { booked, canEdit, canCancel: canEdit && booked !== null && new Date(booked.viewing_at) > now };
 }
 

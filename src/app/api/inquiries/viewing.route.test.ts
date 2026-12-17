@@ -165,6 +165,16 @@ describe('改期與取消', () => {
     expect(mail.text).not.toContain('12 月 20 日');
   });
 
+  it('舊的信還沒寄出就改期時，排程只補寄新的，不寄已經改掉的時間', async () => {
+    const id = await newInquiry();
+    await put(id, FRIDAY);
+    // 模擬提交後、寄信前程序中斷：舊信留在待寄
+    await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query(`UPDATE org.outbox SET status = 'pending', completed_at = NULL, next_attempt_at = now() - interval '1 day' WHERE action = 'send_email'`));
+    await put(id, SATURDAY);
+    await drainNotificationEmails(kit.orgA, 50);
+    expect(viewingMails().map((m) => m.kind)).toEqual(['inquiry.viewing_set', 'inquiry.viewing_changed']);
+  });
+
   it('只改地點也寄信', async () => {
     const id = await newInquiry();
     await put(id, FRIDAY);
@@ -263,6 +273,7 @@ describe('聯絡資料刪除', () => {
     expect(purged).toMatchObject({ viewing_at: null, viewing_place: null });
     expect(await mailRows()).toEqual([]);
     expect((await put(id, FRIDAY)).status).toBe(409);
+    expect((await cancel(id)).status).toBe(409);
   });
 
   it('資料庫擋下「聯絡資料已刪除卻還留著看屋時間」', async () => {
