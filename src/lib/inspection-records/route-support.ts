@@ -196,6 +196,8 @@ export function submitFailureResponse(failure: { reason: SubmitFailure; missing?
       return jsonError(422, `還不能送出：${(failure.missing ?? []).map((m) => MISSING_MESSAGES[m]).join('、')}`, 'incomplete');
     case 'no_lessee':
       return jsonError(409, '案件沒有有效的承租人，沒有人能確認', 'no_lessee');
+    case 'current_unavailable':
+      return jsonError(409, '有設備在存檔之後已汰換、搬走或不再使用，請重新選現在的設備', 'current_unavailable');
   }
 }
 

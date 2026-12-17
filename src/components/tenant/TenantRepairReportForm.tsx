@@ -2,26 +2,31 @@
 
 import { useId, useRef, useState } from 'react';
 import { App as AntApp, Alert, Button, Typography } from 'antd';
-import { ErrorList, RepairForm, TextAreaField, TextField } from '@/components/repairs/RepairField';
+import { annexOptions } from '@/components/repairs/RepairCreateForm';
+import { ErrorList, RepairForm, SelectField, TextAreaField, TextField } from '@/components/repairs/RepairField';
 import { fieldId, firstErrorField } from '@/components/repairs/form-state';
+import { REPAIR_TEXT } from '@/lib/labels/repair-labels';
 import { TENANT_REPAIR_TEXT } from '@/lib/labels/tenant-repair-labels';
+import type { TenantAnnexRow } from '@/lib/tenant';
 import { checkTenantPhotos, emptyTenantReportForm, TENANT_REPORT_FIELD_ORDER, validateTenantReport, visibleErrors, type TenantReportField, type TenantReportForm } from './tenant-repair-form';
 import { reportTenantRepair } from './tenant-repair-api';
 import styles from './tenant-repairs.module.css';
 
 // 承租人報修表單（MIL-141）。內容必填，部位選填，照片最多 3 張。沒有報修人、管道、報修日的欄位，這三項由伺服器決定。
-// 沒有「對應設備」的下拉選單。送出後不能補照片，表單寫明。
+// 合約有設備附件時，能選壞掉的是哪一列（#518）。送出後不能補照片，表單寫明。
 // 欄位錯誤在離開欄位或送出之後才顯示（F8）。送出失敗時焦點移到第一個錯誤欄位（F9）。
 // 伺服器拒絕時（案件已結束、不在租賃中）顯示固定文字，不顯示原因。
 
 export interface TenantRepairReportFormProps {
   caseId: string;
+  /** 合約的設備附件列。空的就不顯示「對應設備」。 */
+  annexRows: readonly TenantAnnexRow[];
   /** 送出成功。呼叫端重新讀列表並關閉表單。 */
   onDone: () => void | Promise<void>;
   onCancel: () => void;
 }
 
-export default function TenantRepairReportForm({ caseId, onDone, onCancel }: TenantRepairReportFormProps) {
+export default function TenantRepairReportForm({ caseId, annexRows, onDone, onCancel }: TenantRepairReportFormProps) {
   const { message } = AntApp.useApp();
   const scope = useId();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -36,7 +41,7 @@ export default function TenantRepairReportForm({ caseId, onDone, onCancel }: Ten
   const all = validateTenantReport(form);
   const errors = visibleErrors(all, touched, submitted);
   const summary = Object.values(errors);
-  const set = (key: TenantReportField) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const set = (key: keyof TenantReportForm) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
   const touch = (key: TenantReportField) => () => setTouched((prev) => new Set(prev).add(key));
   const fileId = `${scope}-photos`;
 
@@ -67,7 +72,7 @@ export default function TenantRepairReportForm({ caseId, onDone, onCancel }: Ten
     }
     setBusy(true);
     try {
-      const result = await reportTenantRepair(caseId, { description: form.description, location: form.location, photos: files });
+      const result = await reportTenantRepair(caseId, { description: form.description, location: form.location, annexRowNo: form.annexRowNo, photos: files });
       if (!result.ok) {
         setServerError(result.message);
         return;
@@ -104,6 +109,18 @@ export default function TenantRepairReportForm({ caseId, onDone, onCancel }: Ten
         onChange={set('location')}
         onBlur={touch('location')}
       />
+      {annexRows.length > 0 && (
+        <SelectField
+          scope={scope}
+          name="annexRowNo"
+          label={TENANT_REPAIR_TEXT.fieldAnnexRow}
+          hint={REPAIR_TEXT.annexRowDataNote}
+          value={form.annexRowNo}
+          options={annexOptions(annexRows)}
+          emptyLabel={REPAIR_TEXT.annexRowNone}
+          onChange={set('annexRowNo')}
+        />
+      )}
       <div className={styles.fileField}>
         <label htmlFor={fileId} className={styles.fileLabel}>
           {TENANT_REPAIR_TEXT.fieldPhoto}

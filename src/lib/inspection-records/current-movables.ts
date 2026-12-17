@@ -45,6 +45,11 @@ export function withCurrent(row: InspectionRow, candidates: CandidateSet): Inspe
   return { ...row, current: found ? toCurrent(found) : null, notInUnit: !found };
 }
 
+/** 用現在的資料更新已選的那一件，例如拆分之後數量變少。那一件已不在候選集合時回 null，沒有選的列原樣回傳。 */
+export function refreshCurrent(row: InspectionRow, candidates: CandidateSet): InspectionRow | null {
+  return row.current ? chooseCurrent(row, row.current.movableId, candidates) : row;
+}
+
 /** 使用者在草稿改選現在的那一件。null 是標成不在這個租賃單位。選的不在候選集合時回 null。 */
 export function chooseCurrent(row: InspectionRow, movableId: string | null, candidates: CandidateSet): InspectionRow | null {
   if (movableId === null) return { ...row, current: null, notInUnit: true };

@@ -88,7 +88,14 @@ function RegisterMovableModal({ rentalUnitId, onClose, onRegistered }: { rentalU
 
   return (
     <Modal title="登記新動產" open onCancel={onClose} onOk={() => form.submit()} okText="登記並加入附件" cancelText="取消" confirmLoading={saving}>
-      <Form form={form} layout="vertical" initialValues={{ quantity: 1 }} onFinish={(values) => void save(values)}>
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={{ quantity: 1 }}
+        validateTrigger="onBlur"
+        scrollToFirstError={{ focus: true, block: 'center' }}
+        onFinish={(values) => void save(values)}
+      >
         <Form.Item name="categoryId" label="類別" rules={[{ required: true, message: '請選擇類別' }]}>
           <Select options={categories.map((c) => ({ value: c.id, label: c.name }))} onChange={() => form.setFieldValue('kindId', undefined)} />
         </Form.Item>

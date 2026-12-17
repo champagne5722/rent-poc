@@ -210,7 +210,9 @@ describe('POST /api/tenant/cases/[id]/repairs：報修', () => {
     ['指定報修人', { description: 'x', reporterPartyId: newUlid() }],
     ['指定管道', { description: 'x', channel: 'phone' }],
     ['指定報修日', { description: 'x', reportedOn: '2020-01-01' }],
-    ['指定對應設備', { description: 'x', annexRowNo: 0 }],
+    ['對應設備的列不存在', { description: 'x', annexRowNo: 99 }],
+    ['對應設備的序號格式不對', { description: 'x', annexRowNo: '一' }],
+    ['另填動產編號', { description: 'x', movableId: newUlid() }],
     ['指定狀態', { description: 'x', state: 'completed' }],
   ])('400：%s（JSON），什麼都沒寫', async (_name, payload) => {
     const { caseId, lessees } = await seedCase();
@@ -223,10 +225,27 @@ describe('POST /api/tenant/cases/[id]/repairs：報修', () => {
   it('multipart 帶不認得的欄位也回 400，不默默忽略', async () => {
     const { caseId, lessees } = await seedCase();
     asTenant(lessees['lessee1@example.com']);
-    for (const extra of ['channel', 'reporterPartyId', 'reportedOn', 'annexRowNo']) {
+    for (const extra of ['channel', 'reporterPartyId', 'reportedOn', 'movableId']) {
       expect((await tenantReport(formReq({ description: 'x', [extra]: '1' }, photoFiles(1)), ctx(caseId))).status).toBe(400);
     }
     expect(stored.size).toBe(0);
+  });
+
+  it('選對應設備：列表回合約的附件列，報修記下那一列的動產編號；回應不帶動產編號與提供者', async () => {
+    const { caseId, lessees } = await seedCase();
+    asTenant(lessees['lessee1@example.com']);
+    const list = await json(await tenantRepairs(getReq(), ctx(caseId)));
+    expect(list.annexRows.length).toBeGreaterThan(0);
+    const row = list.annexRows[0];
+    expect(Object.keys(row).sort()).toEqual(['name', 'note', 'quantity', 'repair', 'rowNo']);
+    for (const request of [jsonReq('POST', { description: '壞了', annexRowNo: row.rowNo }), formReq({ description: '壞了', annexRowNo: String(row.rowNo) })]) {
+      const res = await tenantReport(request, ctx(caseId));
+      expect(res.status).toBe(201);
+      expect((await json(res)).data.record.annexRow).toEqual(row);
+    }
+    const { rows } = await inA((tx) => tx.query<{ movable_id: string | null }>('SELECT movable_id FROM org.repair_records'));
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.movable_id !== null)).toBe(true);
   });
 
   it('別人的案件、不存在的案件、格式錯誤的 ID、出租人、沒有成員資格的人：回應逐位元相同，連請求本文有問題也先回 404', async () => {
@@ -301,7 +320,8 @@ describe('GET /api/tenant/cases/[id]/repairs：讀取與白名單', () => {
     const list = await tenantRepairs(getReq(), ctx(caseId));
     expect(list.status).toBe(200);
     const body = await json(list);
-    expect(Object.keys(body)).toEqual(['data']);
+    expect(Object.keys(body)).toEqual(['data', 'annexRows']);
+    expect(JSON.stringify(body)).not.toMatch(/movableId|provider/);
     expect(body.data).toHaveLength(1);
     const view = body.data[0];
     expect(Object.keys(view).sort()).toEqual(['photos', 'record']);

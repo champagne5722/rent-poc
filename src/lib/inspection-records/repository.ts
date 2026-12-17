@@ -21,7 +21,7 @@ import {
   type SubmitMissing,
   type SupplementInput,
 } from './content';
-import { chooseCurrent, currentOptionsOf, loadCurrentCandidates, withCurrent } from './current-movables';
+import { chooseCurrent, currentOptionsOf, loadCurrentCandidates, refreshCurrent, withCurrent } from './current-movables';
 import type {
   DemandMethod,
   InspectionAudience,
@@ -417,8 +417,11 @@ export async function updateDraft(tx: OrgTx, input: { caseId: string; recordId: 
     for (const choice of choices) {
       const index = next.rows.findIndex((r) => r.rowNo === choice.rowNo);
       const before = next.rows[index];
-      // 沒有改的選擇不重新檢查：草稿存過之後動產再汰換，其他欄位仍要存得進去
-      if (choice.currentMovableId === (before.current?.movableId ?? null)) continue;
+      // 沒有改的選擇只更新內容（例如數量）。那一件之後被汰換或搬走時先保留，其他欄位仍要存得進去，送出時才擋
+      if (choice.currentMovableId === (before.current?.movableId ?? null)) {
+        next.rows[index] = refreshCurrent(before, candidates) ?? before;
+        continue;
+      }
       const chosen = chooseCurrent(before, choice.currentMovableId ?? null, candidates);
       if (!chosen) return { ok: false, reason: 'current_unavailable' };
       next.rows[index] = chosen;
@@ -447,7 +450,8 @@ export async function updateDraft(tx: OrgTx, input: { caseId: string; recordId: 
   return { ok: true, view: (await getInspection(tx, input.caseId, record.id, 'lessor'))! };
 }
 
-export type SubmitFailure = 'not_found' | 'invalid_transition' | 'incomplete' | 'no_lessee';
+/** current_unavailable：草稿選的現在的動產，送出時已汰換、搬走或不再使用，必須重選。 */
+export type SubmitFailure = 'not_found' | 'invalid_transition' | 'incomplete' | 'no_lessee' | 'current_unavailable';
 
 export type SubmitResult =
   | { ok: true; view: InspectionView; notices: NotifyReceipt[] }
@@ -484,6 +488,18 @@ export async function submitInspection(tx: OrgTx, input: { caseId: string; recor
   if (missing.length > 0) return { ok: false, reason: 'incomplete', missing };
   const lessees = await requiredLessees(tx, input.caseId);
   if (lessees.length === 0) return { ok: false, reason: 'no_lessee' };
+
+  // 送出後不得改，所以凍結前以當下的動產更新一次（#520）
+  if (record.kind === 'move_out' && record.rows.some((r) => r.current)) {
+    const candidates = await loadCurrentCandidates(tx, input.caseId);
+    const rows: InspectionRow[] = [];
+    for (const row of record.rows) {
+      const fresh = refreshCurrent(row, candidates);
+      if (!fresh) return { ok: false, reason: 'current_unavailable' };
+      rows.push(fresh);
+    }
+    await tx.query(`UPDATE org.inspection_records SET equipment_rows = $3::jsonb WHERE id = $1 AND case_id = $2 AND org_id = ${ORG}`, [record.id, record.caseId, JSON.stringify(rows)]);
+  }
 
   await tx.query(
     `UPDATE org.inspection_records SET state = $3, submitted_at = now(), submitted_by_party_id = $4

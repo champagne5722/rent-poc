@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { annexRowOf } from '@/lib/equipment';
-import { createInspection, updateDraft } from '@/lib/inspection-records';
+import { createInspection, submitInspection, updateDraft } from '@/lib/inspection-records';
 import { newUlid } from '@/lib/pg/ulid';
 import { createRepair, listRepairsOfMovable, parseReportInput } from '@/lib/repairs';
 import type { EquipmentAnnexRow, Movable } from '@/lib/types';
@@ -160,6 +160,31 @@ export function describeMovableRecords(label: string, open: () => Promise<Movabl
         await env.as(env.owner, (tx) => updateMovable(tx, spare.id, { rentalUnitId: null }));
         expect(await choose(spare.id)).toMatchObject({ ok: true });
         expect(await choose(null)).toMatchObject({ ok: true, view: { record: { rows: [{ current: null, notInUnit: true }] } } });
+      });
+
+      it('草稿建立之後動產又變：數量在存檔與送出時更新；整件汰換後擋下送出，重選才能送出', async () => {
+        const unit = await env.ownerUnit();
+        const m = await env.register(env.owner, '冷氣', { rentalUnitId: unit.unitId, quantity: 3 });
+        const caseId = await signedCase(unit.unitId, [m]);
+        const lessee = newUlid();
+        await env.ownerQuery(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '李承租')`, [lessee, `${lessee.toLowerCase()}@example.com`]);
+        await sql(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, $2, $3, $4, 'lessee', tstzrange(now() - interval '1 day', NULL, '[)'))`, [newUlid(), env.owner.orgId, caseId, lessee]);
+        const recordId = (await moveOut(caseId)).record.id;
+        const fill = (row: object) =>
+          env.as(env.owner, (tx) => updateDraft(tx, { caseId, recordId, patch: { inspectedOn: '2026-05-01', meters: { electricity: 1, gas: 1 }, rows: [{ rowNo: 0, condition: '正常', ...row }] } }));
+        const submit = () => env.as(env.owner, (tx) => submitInspection(tx, { caseId, recordId, actorPartyId: env.owner.partyId }));
+        const replace = async (quantity?: number) => {
+          const r = await env.as(env.owner, (tx) => replaceMovable(tx, m.id, { quantity, replacement: { kind: 'register', name: '新' } }));
+          if (!r.ok) throw new Error(r.reason);
+          return r.replacement;
+        };
+        await replace(1);
+        expect(await fill({ currentMovableId: m.id })).toMatchObject({ ok: true, view: { record: { rows: [{ current: { movableId: m.id, quantity: 2 } }] } } });
+        const next = await replace();
+        expect(await submit()).toEqual({ ok: false, reason: 'current_unavailable' });
+        expect(await fill({ currentMovableId: next.id })).toMatchObject({ ok: true });
+        await env.as(env.owner, (tx) => updateMovable(tx, next.id, { quantity: 5 }));
+        expect(await submit()).toMatchObject({ ok: true, view: { record: { state: 'pending_lessee_confirmation', rows: [{ current: { movableId: next.id, quantity: 5 } }] } } });
       });
 
       it('入住點交不能帶現在的動產', async () => {
