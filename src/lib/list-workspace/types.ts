@@ -129,6 +129,8 @@ export interface ListConfig<Row> {
   isArchived?: (row: Row) => boolean;
   /** 列的主要文字（名稱）。 */
   primary: (row: Row) => ReactNode;
+  /** 列的純文字名稱，用在列上按鈕的可存取名稱（例如「更多操作：XX 物件」），讓每一列的按鈕可以區分。 */
+  rowName: (row: Row) => string;
   /** 列首的小圖示（例如狀態圖示）。 */
   leading?: (row: Row, groupBy: string) => ReactNode;
   open: { peek?: (row: Row) => ReactNode; href: (row: Row) => string };

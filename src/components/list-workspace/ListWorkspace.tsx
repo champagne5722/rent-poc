@@ -323,14 +323,14 @@ function ListRow<Row>({
       {actions.length > 0 && (
         <div className="flex shrink-0 items-center gap-1 pr-4">
           {direct && (
-            <Button variant="ghost" size="sm" className={direct.danger ? 'text-destructive' : undefined} onClick={direct.onSelect}>
+            <Button variant="ghost" size="sm" className={direct.danger ? 'text-destructive' : undefined} onClick={direct.onSelect} aria-label={`${direct.label}：${config.rowName(row)}`}>
               {direct.label}
             </Button>
           )}
           {rest.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="更多操作">
+                <Button variant="ghost" size="icon-sm" aria-label={`更多操作：${config.rowName(row)}`}>
                   <MoreHorizontal />
                 </Button>
               </DropdownMenuTrigger>

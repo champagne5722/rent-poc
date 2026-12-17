@@ -62,6 +62,7 @@ const config: ListConfig<Row> = {
   ],
   isArchived: (r) => Boolean(r.archived),
   primary: (r) => r.name,
+  rowName: (r) => r.name,
   open: { href: (r) => `/x/${r.id}` },
   empty: { reason: '還沒有資料' },
 };
