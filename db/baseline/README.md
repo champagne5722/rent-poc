@@ -16,6 +16,25 @@ ADR-0111 第一步（#855）把 113 個 migration 合併成 `db/migrations` 的�
 - 只差函式本體的註解時，列為「只差註解」，不算差異。
 - `control.listing_location_secret` 的密值由建庫時隨機產生，快照只記長度。
 
+## 第一步拿掉的程式與測試
+
+盤點代號見 `docs/research/rebuild-845/schema-inventory-2026-12-17.md` 第 1.2 節。
+
+| 拿掉的檔案或內容 | 理由 |
+| -- | -- |
+| `practitioner-assignment` 讀寫舊指派表的分支與 `copyAssignments` | C2：表已移除，指派只存案件成員 |
+| `case-store/legacy-migration`、任務 `migrate-contracts-to-cases`，與它們的測試 | C6：只把沒有案件的舊合約遷成案件 |
+| `signature-routing/legacy-routing-snapshot` 與兩個測試 | C6：只讀 2026-11-28 以前的快照形狀。現行形狀的測試移到 `facts.test.ts` |
+| `case-store/case-kind-migration`、`business-type-migration` 的測試（含 `.pg`） | 測升級過程。現行約束的規則移到 `pg/case-kind-schema.test.ts` |
+| `practitioner-assignment/assignment-migration.test.ts`、`pg/registration-application-convert.test.ts` | 測一次性的資料搬移 |
+| `request-case-link.pg`、`case-members`、`ownership-roster-registration`、`payment-accounts-holder-fk` 裡測升級過程或舊表的幾條 | 同上。其餘斷言留在原檔 |
+| `pg/inspection-certificate-upgrade.test.ts` | 改名為 `pg/signature-subject-certificate.test.ts`，只留現行規則 |
+| `demo-seed/seed.test.ts` 測 `0278` 的一條 | 回填檔不進基準 |
+
+斷言因欄位或任務已移除而更新的測試：`contracts.case-kind.route`、`contracts.management.route`、`audit-jobs`、`signing-lapse/lapse.integration`、`contracts/[id]/practitioners/route`、`pg/signing-subject-generalization`。
+
+`src/app/api/contracts/legacy-path.ts` 保留：盤點把它列進 C6，但它是現行的 `case_kind_required` 檢查。
+
 ## 第二步開工前要知道
 
 - 第二步直接修改基準檔後，`compare` 會出現名單外的差異，這是正常的。這份快照只證明第一步。
