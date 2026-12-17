@@ -8,6 +8,7 @@ import { getOwnershipGate } from '../ownership/repository';
 import { createLivePracticeRegistry, txRunner } from '../practice-registry/live-adapter';
 import { withTx } from '../pg/database';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
+import { MIGRATIONS_DIR } from '../pg/test-harness';
 import {
   DEMO_CERTIFICATE,
   DEMO_CO_HOLDERS,
@@ -269,6 +270,26 @@ describe('舊版種子建的示範刊登沒有位置（#820）', () => {
     await inOwnerOrg("UPDATE org.listings SET title = '使用者改的標題' WHERE title = $1", [titles[1]]);
     await runDemoSeed(readDemoSeedEmails({}), { now: NOW, store });
     expect(await read()).toEqual([{ title: titles[0], marked: true }, { title: '使用者改的標題', marked: false }]);
+  });
+});
+
+describe('部署時替示範刊登補上位置（migration 0278）', () => {
+  it('補的位置和種子相同，使用者改過標題的不動', async () => {
+    await kit.reset();
+    await runDemoSeed(readDemoSeedEmails({}), { now: NOW, store });
+    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, '0278_demo_listing_locations.sql'), 'utf8');
+    const org = await withTx({ kind: 'control' }, (tx) => tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [DEMO_ORG_NAME.owner]));
+    const inOwnerOrg = (statement: string) => withTx({ kind: 'org', orgId: org.rows[0].id, partyId: TEST_PARTY_ID }, async (tx) => (await tx.query<{ title: string; marked_lat: number | null }>(statement)).rows);
+    const read = () => inOwnerOrg('SELECT title, marked_lat, marked_lng FROM org.listings ORDER BY title');
+    const seeded = await read();
+
+    await inOwnerOrg('UPDATE org.listings SET marked_lat = NULL, marked_lng = NULL');
+    await kit.asOwner((db) => db.exec(sql));
+    expect(await read()).toEqual(seeded);
+
+    await inOwnerOrg("UPDATE org.listings SET marked_lat = NULL, marked_lng = NULL, title = '使用者改的標題' WHERE district = '中山區'");
+    await kit.asOwner((db) => db.exec(sql));
+    expect((await read()).find((r) => r.title === '使用者改的標題')?.marked_lat).toBeNull();
   });
 });
 

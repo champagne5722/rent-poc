@@ -31,6 +31,8 @@ interface Props {
   onSelect(ids: string[]): void;
   /** 按了地圖的空白處 */
   onBackground?(): void;
+  /** 操作了地圖：拖動、縮放或按標籤。自動對齊範圍不算 */
+  onUse?(): void;
   ref?: Ref<ListingMapHandle>;
 }
 
@@ -72,7 +74,7 @@ const areaData = (listings: readonly MapListing[]) => ({
   })),
 });
 
-export function ListingMap({ listings, highlightedId, selectedId, compact, onSelect, onBackground, ref }: Props) {
+export function ListingMap({ listings, highlightedId, selectedId, compact, onSelect, onBackground, onUse, ref }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const pins = useRef(new globalThis.Map<string, HTMLButtonElement>());
   const [status, setStatus] = useState<Status>('loading');
@@ -80,9 +82,9 @@ export function ListingMap({ listings, highlightedId, selectedId, compact, onSel
   const [map, setMap] = useState<BaseMap | null>(null);
   const [zoom, setZoom] = useState<number | null>(null);
   // 地圖只建立一次，事件發生時才讀最新的值
-  const latest = useRef({ compact, onBackground });
+  const latest = useRef({ compact, onBackground, onUse });
   useEffect(() => {
-    latest.current = { compact, onBackground };
+    latest.current = { compact, onBackground, onUse };
   });
 
   const bounds = boundsOf(listings);
@@ -107,6 +109,9 @@ export function ListingMap({ listings, highlightedId, selectedId, compact, onSel
           remove = created.remove;
           created.map.on('click', (event) => {
             if (event.originalEvent.target === created.map.getCanvas()) latest.current.onBackground?.();
+          });
+          created.map.on('movestart', (event) => {
+            if (event.originalEvent) latest.current.onUse?.();
           });
           created.map.on('zoomend', () => setZoom(created.map.getZoom()));
           setZoom(created.map.getZoom());
@@ -185,9 +190,15 @@ export function ListingMap({ listings, highlightedId, selectedId, compact, onSel
     },
   }));
 
+  const zoomBy = (step: 1 | -1) => {
+    onUse?.();
+    if (step > 0) map?.zoomIn();
+    else map?.zoomOut();
+  };
   const rentOf = (id: string) => formatPinRent(listings.find((l) => l.id === id)?.rent ?? 0);
 
   function press(group: PinGroup) {
+    onUse?.();
     const members = listings.filter((l) => group.ids.includes(l.id));
     if (members.length === 1 || groupPins(members, MAX_GROUP_ZOOM).length === 1) {
       // 往上移一點，小卡才不會蓋住這一間
@@ -276,10 +287,10 @@ export function ListingMap({ listings, highlightedId, selectedId, compact, onSel
       {status === 'loading' ? <p className="pointer-events-none absolute inset-x-0 top-1/2 text-center text-sm text-muted-foreground">地圖載入中</p> : null}
       {map ? (
         <div className="absolute top-3 right-3 z-30 flex flex-col overflow-hidden rounded-control border border-border bg-background shadow-card">
-          <button type="button" aria-label="放大地圖" onClick={() => map.zoomIn()} className="flex size-11 cursor-pointer items-center justify-center bg-background text-foreground -outline-offset-2 hover:bg-accent">
+          <button type="button" aria-label="放大地圖" onClick={() => zoomBy(1)} className="flex size-11 cursor-pointer items-center justify-center bg-background text-foreground -outline-offset-2 hover:bg-accent">
             <Plus aria-hidden className="size-5" />
           </button>
-          <button type="button" aria-label="縮小地圖" onClick={() => map.zoomOut()} className="flex size-11 cursor-pointer items-center justify-center border-t border-border bg-background text-foreground -outline-offset-2 hover:bg-accent">
+          <button type="button" aria-label="縮小地圖" onClick={() => zoomBy(-1)} className="flex size-11 cursor-pointer items-center justify-center border-t border-border bg-background text-foreground -outline-offset-2 hover:bg-accent">
             <Minus aria-hidden className="size-5" />
           </button>
         </div>
