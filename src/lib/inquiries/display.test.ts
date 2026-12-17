@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { draftEditHref, draftFromInquiryRequest, draftRequestBody, inquiryNextStep, inquiryTitle, setInquiryStatusRequest } from './display';
+import {
+  cancelViewingRequest,
+  draftEditHref,
+  draftFromInquiryRequest,
+  draftRequestBody,
+  inquiryNextStep,
+  inquiryTitle,
+  setInquiryStatusRequest,
+  setViewingRequest,
+  viewingResultMessage,
+} from './display';
 import type { Inquiry } from './repository';
 
 // 詢問頁的下一步、標題與請求（#763）。
@@ -16,6 +26,8 @@ const inquiry = (patch: Partial<Inquiry> = {}): Inquiry => ({
   email: 'lin@example.com',
   viewing_note: '平日晚上',
   message: '可以養貓嗎',
+  viewing_at: null,
+  viewing_place: null,
   status: 'new',
   contract_id: null,
   contact_purged_at: null,
@@ -102,5 +114,24 @@ describe('標記狀態的請求', () => {
       [`/api/inquiries/${ID}`, 'PATCH', { status: 'contacted' }],
       [`/api/inquiries/${ID}`, 'PATCH', { status: 'closed' }],
     ]);
+  });
+});
+
+describe('看屋時間的請求與結果訊息（#869）', () => {
+  it('記下用 PUT 帶時間與地點，取消用 DELETE 不帶本文', async () => {
+    const { fetcher, calls } = fakeFetch(200, { data: { id: ID, change: 'set', mail: 'sent' } });
+    const input = { viewing_at: '2030-12-20T06:00:00.000Z', viewing_place: '捷運大安站' };
+    await setViewingRequest(ID, input, fetcher);
+    await cancelViewingRequest(ID, fetcher);
+    expect(calls.map((c) => [c.url, c.init.method, c.init.body])).toEqual([
+      [`/api/inquiries/${ID}/viewing`, 'PUT', JSON.stringify(input)],
+      [`/api/inquiries/${ID}/viewing`, 'DELETE', undefined],
+    ]);
+  });
+
+  it('信沒有寄出時如實說明，並請刊登者直接通知', () => {
+    expect(viewingResultMessage({ change: 'set', mail: 'sent' })).toEqual({ type: 'success', text: '已記下看屋時間，信已寄給承租人' });
+    expect(viewingResultMessage({ change: 'cancelled', mail: 'not_sent' })).toEqual({ type: 'warning', text: '已取消看屋，但信沒有寄出。請直接通知承租人' });
+    expect(viewingResultMessage({ change: 'none', mail: 'none' })).toEqual({ type: 'info', text: '看屋時間與地點沒有變，沒有寄信' });
   });
 });

@@ -13,6 +13,9 @@ export interface Inquiry {
   email: string | null;
   viewing_note: string | null;
   message: string | null;
+  /** 刊登者記下的看屋時間與會合地點（#869）。兩者一起有值或一起是 null。 */
+  viewing_at: string | null;
+  viewing_place: string | null;
   status: InquiryStatus;
   contract_id: string | null;
   contact_purged_at: string | null;
@@ -20,15 +23,18 @@ export interface Inquiry {
 }
 
 const SELECT = `SELECT i.id, i.listing_id, l.title AS listing_title, l.property_id, i.name, i.phone, i.email, i.viewing_note, i.message,
-  i.status, i.contract_id, i.contact_purged_at, i.created_at
+  i.viewing_at, i.viewing_place, i.status, i.contract_id, i.contact_purged_at, i.created_at
   FROM org.listing_inquiries i JOIN org.listings l ON l.org_id = i.org_id AND l.id = i.listing_id`;
 
-type Row = Omit<Inquiry, 'created_at' | 'contact_purged_at'> & { created_at: Date | string; contact_purged_at: Date | string | null };
+type Row = Omit<Inquiry, 'created_at' | 'contact_purged_at' | 'viewing_at'> & { created_at: Date | string; contact_purged_at: Date | string | null; viewing_at: Date | string | null };
+
+const toIso = (v: Date | string | null): string | null => (v === null ? null : new Date(v).toISOString());
 
 const toInquiry = (r: Row): Inquiry => ({
   ...r,
   created_at: new Date(r.created_at).toISOString(),
-  contact_purged_at: r.contact_purged_at === null ? null : new Date(r.contact_purged_at).toISOString(),
+  contact_purged_at: toIso(r.contact_purged_at),
+  viewing_at: toIso(r.viewing_at),
 });
 
 export async function listInquiries(tx: OrgTx): Promise<Inquiry[]> {

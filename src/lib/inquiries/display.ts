@@ -4,6 +4,8 @@ import { INQUIRY_RETENTION_DAYS } from '../jobs/timers/inquiry-contact-purge';
 import { shortUlid } from '../pg/ulid';
 import type { StatusTone } from '../status-presentation';
 import type { Inquiry, ManualStatus } from './repository';
+import type { ViewingChange, ViewingMail } from './viewing';
+import { viewingTimeShort, type ViewingInput } from './viewing-input';
 
 /** 聯絡資料已被刪除時，欄位顯示的文字。 */
 export const PURGED_TEXT = '已刪除';
@@ -27,6 +29,50 @@ export const MANUAL_STATUS_MESSAGE: Record<ManualStatus, string> = {
   closed: '已標記為已結束',
 };
 
+export const VIEWING_TEXT = {
+  cardTitle: '看屋',
+  time: '看屋時間',
+  timeHint: '台北時間',
+  place: '會合地點',
+  placeHint: '例如捷運站出口或大樓門口，200 字以內。會寫在寄給承租人的信裡。',
+  mailNotice: (email: string | null) => `平台會寄信給承租人（${email ?? '—'}），寄出後不能收回。`,
+  setButton: '記下並寄信給承租人',
+  changeButton: '改期',
+  submitChangeButton: '改期並寄信給承租人',
+  keepButton: '不改了',
+  cancelButton: '取消看屋',
+  cancelTitle: '取消這次看屋？',
+  cancelConsequence: '平台會寄信請承租人不必前往，寄出後不能收回。',
+  cancelConfirm: '取消看屋並寄信',
+  cancelKeep: '保留看屋',
+} as const;
+
+const VIEWING_DONE: Record<ViewingChange, string> = {
+  set: '已記下看屋時間',
+  changed: '已改期',
+  cancelled: '已取消看屋',
+  none: '看屋時間與地點沒有變，沒有寄信',
+};
+
+/** 記下、改期或取消之後的訊息。信沒有寄出時必須說出來，並請刊登者自己通知。 */
+export function viewingResultMessage(result: { change: ViewingChange; mail: ViewingMail }): { type: 'success' | 'warning' | 'info'; text: string } {
+  const done = VIEWING_DONE[result.change];
+  if (result.mail === 'none') return { type: 'info', text: done };
+  if (result.mail === 'sent') return { type: 'success', text: `${done}，信已寄給承租人` };
+  return { type: 'warning', text: `${done}，但信沒有寄出。請直接通知承租人` };
+}
+
+/** 看屋卡片放什麼。已擬約、已結束或沒有權限時只能看。看屋時間已過時不能取消，仍能改期。 */
+export function inquiryViewing(
+  inquiry: Pick<Inquiry, 'status' | 'contact_purged_at' | 'viewing_at' | 'viewing_place'>,
+  canManage: boolean,
+  now: Date = new Date(),
+): { booked: ViewingInput | null; canEdit: boolean; canCancel: boolean } {
+  const booked = inquiry.viewing_at && inquiry.viewing_place ? { viewing_at: inquiry.viewing_at, viewing_place: inquiry.viewing_place } : null;
+  const canEdit = canManage && !isPurged(inquiry) && (inquiry.status === 'new' || inquiry.status === 'contacted');
+  return { booked, canEdit, canCancel: canEdit && booked !== null && new Date(booked.viewing_at) > now };
+}
+
 export function isPurged(inquiry: Pick<Inquiry, 'contact_purged_at'>): boolean {
   return inquiry.contact_purged_at !== null;
 }
@@ -49,7 +95,11 @@ const NO_ACTIONS = { draft: false, contacted: false, closed: false, contract: fa
 const LISTER = '刊登者';
 
 /** 詳情頁的「下一步」。沒有管理權限時不放任何動作。 */
-export function inquiryNextStep(inquiry: Pick<Inquiry, 'status' | 'contact_purged_at' | 'contract_id'>, canManage: boolean): InquiryNextStep {
+export function inquiryNextStep(
+  inquiry: Pick<Inquiry, 'status' | 'contact_purged_at' | 'contract_id' | 'viewing_at' | 'viewing_place'>,
+  canManage: boolean,
+  now: Date = new Date(),
+): InquiryNextStep {
   if (inquiry.status === 'drafted') {
     return {
       headline: '到合約繼續編輯並送簽',
@@ -66,6 +116,15 @@ export function inquiryNextStep(inquiry: Pick<Inquiry, 'status' | 'contact_purge
     return { headline: '聯絡資料已刪除，不能擬約', owner: LISTER, detail: null, tone: 'neutral', actions: NO_ACTIONS };
   }
   const fresh = inquiry.status === 'new';
+  if (inquiry.viewing_at && new Date(inquiry.viewing_at) > now) {
+    return {
+      headline: `${viewingTimeShort(inquiry.viewing_at)} 看屋`,
+      owner: LISTER,
+      detail: `會合地點：${inquiry.viewing_place}`,
+      tone: 'progress',
+      actions: { draft: canManage, contacted: false, closed: canManage, contract: false },
+    };
+  }
   return {
     headline: fresh ? '聯絡詢問的人' : '擬約或結束這筆詢問',
     owner: LISTER,
@@ -90,3 +149,11 @@ export const draftFromInquiryRequest = (
 
 export const setInquiryStatusRequest = (id: string, status: ManualStatus, fetcher?: typeof fetch): Promise<ApiCallResult<{ id: string; status: ManualStatus }>> =>
   callApi(`/api/inquiries/${id}`, { method: 'PATCH', body: { status } }, '更新詢問狀態失敗', fetcher);
+
+type ViewingResponse = { id: string; change: ViewingChange; mail: ViewingMail };
+
+export const setViewingRequest = (id: string, input: ViewingInput, fetcher?: typeof fetch): Promise<ApiCallResult<ViewingResponse>> =>
+  callApi(`/api/inquiries/${id}/viewing`, { method: 'PUT', body: input }, '記下看屋時間失敗', fetcher);
+
+export const cancelViewingRequest = (id: string, fetcher?: typeof fetch): Promise<ApiCallResult<ViewingResponse>> =>
+  callApi(`/api/inquiries/${id}/viewing`, { method: 'DELETE' }, '取消看屋失敗', fetcher);
