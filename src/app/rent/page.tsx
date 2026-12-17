@@ -16,7 +16,7 @@ const STEPS = [
   { title: '刊登者發起簽約', body: '簽約由刊登者發起，你會收到簽署服務的信。' },
 ];
 
-// 首頁（page-blocks.md「首頁」）：主視覺與句子式搜尋、剛上架、流程。Phase 1 沒有照片，主視覺不放圖。
+// 首頁（page-blocks.md「首頁」）：主視覺與句子式搜尋、剛上架、流程。主視覺不放圖。
 export default async function RentHomePage() {
   const latest = (await searchPublishedListings({})).slice(0, 8);
   return (
@@ -53,9 +53,9 @@ export default async function RentHomePage() {
               </Link>
             </div>
             <ul className="-mx-5 mt-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-2 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
-              {latest.map((l) => (
+              {latest.map((l, i) => (
                 <li key={l.id} className="w-[78%] shrink-0 snap-start sm:w-[44%] lg:w-auto">
-                  <ListingCard listing={l} />
+                  <ListingCard listing={l} priority={i === 0} />
                 </li>
               ))}
             </ul>

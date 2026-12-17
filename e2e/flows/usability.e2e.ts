@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import sharp from 'sharp';
 import { expect, test, type Page } from '@playwright/test';
 import { seedInquiry, seedPublishedListing, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
 import { frameViolations } from '../helpers/frame';
@@ -38,6 +39,8 @@ interface Seeded {
   propertyId: string;
   contractId: string;
   caseId: string;
+  /** 有照片的刊登 */
+  listingId: string;
   inquiryId: string;
 }
 
@@ -73,6 +76,8 @@ const TARGETS: Target[] = [
   { name: '前台首頁', path: '/rent', ...FRONT },
   { name: '前台搜尋', path: '/rent/search', ...FRONT, waitForButton: 'NT$ 18,000' },
   { name: '前台搜尋（桌機）', path: '/rent/search', ...FRONT, viewport: { width: 1440, height: 900 }, waitForButton: 'NT$ 18,000' },
+  { name: '前台租屋頁', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT },
+  { name: '前台租屋頁（桌機）', path: (s) => `/rent/listings/${s.listingId}`, ...FRONT, viewport: { width: 1440, height: 900 } },
 ];
 
 /** 地圖的圖資改成空的，結果才不受外部服務影響。標籤、按鈕與說明都是頁面自己的元素，照常量得到。 */
@@ -142,8 +147,9 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
 
   // 刊登掛在另一個物件，物件詳情量的仍然是沒有刊登的樣子
   const listed = await seedVerifiedProperty(page, browser, `E2E 找租屋 ${uniqueSuffix()}`);
-  const listingId = await seedPublishedListing(page, listed.id);
-  const seeded: Seeded = { propertyId: property.id, ...draft, inquiryId: await seedInquiry(page, listingId) };
+  const photo = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#8aa' } }).png().toBuffer();
+  const listingId = await seedPublishedListing(page, listed.id, [photo, photo, photo]);
+  const seeded: Seeded = { propertyId: property.id, ...draft, listingId, inquiryId: await seedInquiry(page, listingId) };
 
   const actual: Counts = {};
   for (const target of TARGETS) {
