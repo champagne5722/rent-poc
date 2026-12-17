@@ -34,3 +34,38 @@ ul.menu.menu {
     padding: var(--space-md);
   }
 }
+
+/* 工作區加資訊區（WorkspaceFrame，案件詳情的新版版面）自己有頁首、資訊區與底部按鈕列，貼齊外框，不另留白（比照 AppShell.module.css）。
+   外框固定一個視窗高，視窗不捲動，只有工作區內捲動，資訊區撐到底（#832）。沒有工作區的屋主頁面沒有這些規則，照原樣隨內容增高。 */
+div.root:has(:global(.workspace-frame)) {
+  height: 100svh;
+  overflow: hidden;
+}
+
+.content:has(:global(.workspace-frame)) {
+  padding: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 頁面元件自己包的 antd App（CaseDetail）會多一層 div.ant-app。這層不是 flex 容器時，卡片的高度傳不下去，
+   工作區的捲動區失效，所以把它接成同一條 flex 欄（比照 AppShell.module.css） */
+.content:has(:global(.workspace-frame)) :global(.ant-app):has(:global(.workspace-frame)) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* 屋主用手機：工作區頁首的返回連結與按鈕至少 44px 高（--space-xl 32px 加 --space-sm 12px） */
+@media (max-width: 767.98px) {
+  .content:has(:global(.workspace-frame)) :global(.workspace-frame) header a,
+  .content:has(:global(.workspace-frame)) :global(.workspace-frame) header button {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: calc(var(--space-xl) + var(--space-sm));
+  }
+}

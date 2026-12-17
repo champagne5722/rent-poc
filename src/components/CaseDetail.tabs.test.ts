@@ -147,7 +147,7 @@ describe('案件詳情頁：租賃案件的頁籤', () => {
   for (const state of ['active', 'move_out', 'settling', 'closed'] as const) {
     it(`${state}：每個頁籤的卡片、primary、提示框`, () => {
       const overview = render(lease(state), 'overview');
-      expect(cardTitles(overview), '概況').toEqual(['案件屬性', '案件成員 1', '合約 1']);
+      expect(cardTitles(overview), '概況').toEqual(['案件成員 1', '合約 1']);
       const billing = render(lease(state), 'billing');
       expect(cardTitles(billing), '帳務').toEqual(['帳務設定']);
       const handover = render(lease(state), 'handover');
@@ -236,7 +236,7 @@ describe('案件詳情頁：委託管理案件的頁籤', () => {
   it('概況：終止委託排在最後，用 danger 的確認按鈕，說明原文在內容之後', () => {
     const html = render(mgmt(), 'overview');
     const titles = cardTitles(html);
-    expect(titles).toEqual(['案件屬性', '案件成員 1', '合約 1', '終止委託']);
+    expect(titles).toEqual(['案件成員 1', '合約 1', '終止委託']);
     expect(count(html, PRIMARY)).toBe(0);
     expect(count(html, DANGER_OUTLINED)).toBe(1);
     expect(html).toContain(MANDATE_TERMINATE_TEXT.intro);
@@ -252,7 +252,7 @@ describe('案件詳情頁：委託管理案件的頁籤', () => {
   it('屋主的唯讀版本：委託人資料排在概況最上面，終止委託在最後，每個頁籤至多一顆 primary', () => {
     const d = mgmt({ isHost: false, canManageMembers: false });
     const overview = render(d, 'overview', true);
-    expect(cardTitles(overview)).toEqual(['委託人資料', '案件屬性', '案件成員 1', '合約 1', '終止委託']);
+    expect(cardTitles(overview)).toEqual(['委託人資料', '案件成員 1', '合約 1', '終止委託']);
     expect(tabLabels(render(d, null, true))).toEqual(['概況', '事件']);
     expect(nextStepPart(render(d, null, true))).toContain('委託進行中');
     expect(nextStepPart(render(d, null, true)).split('ant-tabs')[0]).not.toContain('租期');
@@ -271,20 +271,21 @@ describe('案件詳情頁：委託管理案件的頁籤', () => {
 });
 
 describe('案件詳情頁：其他案件種類與唯讀版本', () => {
-  it('案件屬性：委託管理案件沒有「租期」一列（業者與屋主都是），其他種類仍有，欄數固定兩欄', () => {
+  it('案件屬性在右側資訊區：委託管理案件沒有「租期」一列（業者與屋主都是），其他種類仍有；概況沒有案件屬性卡片', () => {
+    const asideOf = (html: string) => html.slice(html.indexOf('aria-label="進度與摘要"'));
     const mgmt = detail({ case: { caseKind: 'management', businessType: null } });
-    expect(render(mgmt, 'overview')).not.toContain('租期');
-    expect(render({ ...mgmt, isHost: false, canManageMembers: false }, 'overview', true)).not.toContain('租期');
+    expect(asideOf(render(mgmt, 'overview'))).not.toContain('租期');
+    expect(asideOf(render({ ...mgmt, isHost: false, canManageMembers: false }, 'overview', true))).not.toContain('租期');
     for (const caseKind of ['lease', 'master_lease', 'sublease'] as const) {
       const html = render(detail({ case: { caseKind } }), 'overview');
-      expect(html, caseKind).toContain('租期');
-      expect(html, caseKind).toContain('ant-descriptions-row');
+      expect(asideOf(html), caseKind).toContain('>租期<');
+      expect(cardTitles(html), caseKind).not.toContain('案件屬性');
     }
   });
 
-  it('轉租：通知屋主排在案件屬性之後，原文說明在內容之後（元件測試另有）', () => {
+  it('轉租：通知屋主排在概況最前面，原文說明在內容之後（元件測試另有）', () => {
     const d = detail({ case: { caseKind: 'sublease', businessType: null }, canSendOwnerNotice: true });
-    expect(cardTitles(render(d, 'overview'))).toEqual(['案件屬性', '通知屋主', '案件成員 1', '合約 1']);
+    expect(cardTitles(render(d, 'overview'))).toEqual(['通知屋主', '案件成員 1', '合約 1']);
     expect(OWNER_NOTICE_TEXT.intro).toContain('30 日內');
   });
 
@@ -328,7 +329,7 @@ describe('案件詳情頁：其他案件種類與唯讀版本', () => {
     const html = render(d, null, false);
     expect(tabLabels(html)).toEqual([]);
     expect(html).not.toContain('ant-tabs');
-    expect(cardTitles(html)).toEqual(['案件屬性', '案件成員 1', '合約 1']);
+    expect(cardTitles(html)).toEqual(['案件成員 1', '合約 1']);
   });
 
   it('隱私與法律效果的說明原文沒有刪：委託人資料、終止委託', () => {

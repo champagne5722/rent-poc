@@ -6,13 +6,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { KEYED_ANCHOR, ownership, propertyGroup, registration } from '@/components/registration/registration-fixtures';
 import PropertyDetail from '@/components/PropertyDetail';
-import PropertyList from '@/components/PropertyList';
+import PropertyPeek from '@/components/property-list/PropertyPeek';
 import type { PropertyDetailData } from '@/lib/property-detail-load';
 import type { Property, PropertyGroup, PropertySource } from '@/lib/types';
 import CreateCaseEntry from './CreateCaseEntry';
 import SourceTag from './SourceTag';
 
-// 物件的來源標籤（MIL-210 畫面段）：物件列表的物件列與租賃單位列、物件詳情的頁首與側欄。
+// 物件的來源標籤（MIL-210 畫面段）：物件列表的側邊詳情（物件與租賃單位，#832 起舊版的列表已移除）、物件詳情的頁首與側欄。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查畫面文字。標籤只寫申請的法定名稱，不寫屋主。
 
 vi.mock('next/navigation', () => ({
@@ -29,8 +29,11 @@ function sourced(id: string, source: PropertySource | null): PropertyGroup {
   return { ...group, source, units: group.units.map((unit) => ({ ...unit, source })) };
 }
 
+/** 物件列表點一列開的側邊詳情：物件的來源與每個租賃單位的來源、編輯、封存與建立案件都在這裡。 */
 const renderList = (groups: PropertyGroup[]) =>
-  renderToStaticMarkup(createElement(PropertyList, { groups, onEdit: () => undefined, registrationCount: 0, onOpenRegistrations: () => undefined, canRegister: true }));
+  groups
+    .map((group) => renderToStaticMarkup(createElement(PropertyPeek, { group, showArchived: false, onEdit: () => undefined, onChanged: () => undefined })))
+    .join('');
 
 describe('SourceTag', () => {
   it('委託管理申請與住宅包租申請各有標籤，連到申請', () => {
@@ -49,8 +52,8 @@ describe('SourceTag', () => {
   });
 });
 
-describe('物件列表', () => {
-  it('物件列與租賃單位列都有來源標籤，連到申請', () => {
+describe('物件列表的側邊詳情', () => {
+  it('物件與租賃單位都有來源標籤，連到申請', () => {
     const html = renderList([sourced('P1', MANAGEMENT)]);
     expect([...html.matchAll(/來自委託管理申請/g)]).toHaveLength(2);
     expect(html).toContain(`href="/requests/${REQUEST_ID}"`);
@@ -59,14 +62,14 @@ describe('物件列表', () => {
   it('有來源的租賃單位列：不顯示編輯與封存，旁邊寫原因', () => {
     const html = renderList([sourced('P1', MANAGEMENT)]);
     expect(html).toContain('這是業者因屋主的申請持有的物件，不能修改');
-    expect(html).not.toContain('>編輯<');
-    expect(html).not.toContain('封存物件 P1');
+    expect(html).not.toContain('aria-label="編輯物件 P1"');
+    expect(html).not.toContain('<span>封 存</span>');
   });
 
   it('自己登錄的物件仍有編輯與封存，也沒有來源標籤與說明', () => {
     const html = renderList([sourced('P2', null)]);
-    expect(html).toContain('編輯');
-    expect(html).toContain('aria-label="封存物件 P2"');
+    expect(html).toContain('aria-label="編輯物件 P2"');
+    expect(html).toContain('<span>封 存</span>');
     expect(html).not.toContain('來自');
     expect(html).not.toContain('不能修改');
   });
@@ -74,8 +77,8 @@ describe('物件列表', () => {
   it('一般的物件與有來源的物件並列時，各依自己的來源顯示', () => {
     const html = renderList([sourced('P1', MASTER_LEASE), sourced('P2', null)]);
     expect(html).toContain('來自住宅包租申請');
-    expect(html).not.toContain('封存物件 P1');
-    expect(html).toContain('aria-label="封存物件 P2"');
+    // 兩個物件只有自己登錄的那一個有封存
+    expect(html.match(/<span>封 存<\/span>/g)).toHaveLength(1);
   });
 
   it('有來源的列仍有建立案件的入口', () => {
@@ -140,7 +143,7 @@ describe('建立案件的入口帶來源申請', () => {
   });
 
   it('物件列表與詳情把來源申請 ID 交給入口，只有包租申請的物件才帶', () => {
-    const list = readFileSync(join(__dirname, '..', 'PropertyList.tsx'), 'utf8');
+    const list = readFileSync(join(__dirname, '..', 'property-list', 'PropertyPeek.tsx'), 'utf8');
     const detail = readFileSync(join(__dirname, '..', 'PropertyDetail.tsx'), 'utf8');
     expect(list).toContain('masterLeaseRequestId(unit.source)');
     expect(detail).toContain('masterLeaseRequestId(property.source)');

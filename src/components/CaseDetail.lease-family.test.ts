@@ -155,20 +155,19 @@ describe('通知屋主區塊', () => {
   });
 });
 
-// 工作區加資訊區的版型（#787，?ui=next）。E2E 暫停期間（docs/agents/implementing.md）改在這裡檢查標記
+// 工作區加資訊區的版型（#787，#832 起是唯一的版型）。E2E 暫停期間（docs/agents/implementing.md）改在這裡檢查標記
 describe('案件詳情：工作區加資訊區（#787）', () => {
-  const renderLayout = (layout: 'classic' | 'next') => {
+  const renderNext = () => {
     url.tab = null;
-    return renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: detail(), readOnly: false, backHref: '/cases', backLabel: '返回', layout }));
+    return renderToStaticMarkup(createElement(CaseDetail, { caseId: CASE_ID, detail: detail(), readOnly: false, backHref: '/cases', backLabel: '返回' }));
   };
 
-  it('資訊區有案件階段與摘要，案件屬性卡片收進資訊區', () => {
-    const next = renderLayout('next');
+  it('資訊區有案件階段與摘要，案件屬性在資訊區，概況沒有案件屬性卡片', () => {
+    const next = renderNext();
     const aside = next.slice(next.indexOf('aria-label="進度與摘要"'));
     expect(aside).toContain('>案件階段<');
     expect(aside).toMatch(/aria-current="step"/);
     expect(aside).toContain('>案件種類<');
-    expect(renderLayout('classic')).toMatch(/ant-card-head-title[^>]*>案件屬性</);
     expect(next).not.toMatch(/ant-card-head-title[^>]*>案件屬性</);
     expect(next).not.toContain('<main');
   });

@@ -10,7 +10,6 @@ import {
   REGISTRATIONS_EMPTY_TEXT,
   registrationHref,
   registrationNextStep,
-  registrationsTabLabel,
   registrationStepSummary,
   requestWithdraw,
   PROPERTIES_EMPTY_TEXT,
@@ -117,18 +116,13 @@ describe('登錄表單送出成功後', () => {
   });
 });
 
-describe('物件頁的分頁', () => {
-  it('網址的 tab 參數：只認 registrations，其餘回物件分頁', () => {
+describe('物件頁的兩個畫面', () => {
+  it('網址的 tab 參數：只認 registrations，其餘回物件列表', () => {
     expect(parsePropertiesTab('registrations')).toBe('registrations');
     expect(parsePropertiesTab('properties')).toBe('properties');
     expect(parsePropertiesTab(undefined)).toBe('properties');
     expect(parsePropertiesTab(['registrations'])).toBe('properties');
     expect(parsePropertiesTab('其他')).toBe('properties');
-  });
-
-  it('「登錄申請」的標籤帶筆數', () => {
-    expect(registrationsTabLabel(0)).toBe('登錄申請 0');
-    expect(registrationsTabLabel(3)).toBe('登錄申請 3');
   });
 });
 

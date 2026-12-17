@@ -9,7 +9,8 @@ import type { SignatureRecordDetail } from '@/lib/signature-records/types';
 import type { SigningLapseDetail } from '@/lib/signing-lapse/types';
 import type { Contract, ContractStatus } from '@/lib/types';
 
-// 合約詳情頁的三個頂層頁籤（#259）：簽署、合約內容、文件與歷程。
+// 合約詳情頁的區塊與頂層頁籤（#259，#832 起只有工作區加資訊區的版型）：簽署的區塊（審閱期、紙本、簽章紀錄）直接放在「下一步」之下，
+// 頁籤是合約內容、文件與歷程；簽署進度在右側資訊區。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記，檢查每個頁籤有哪些卡片、primary 與 Alert 的數量。
 
 const url = vi.hoisted(() => ({ tab: null as string | null }));
@@ -155,24 +156,28 @@ const count = (html: string, pattern: RegExp) => (html.match(pattern) ?? []).len
 const PRIMARY = /ant-btn-color-primary/g;
 const ALERT = /class="ant-alert[ "]/g;
 
+/** 工作區裡頁籤列之前的區塊：簽署的區塊直接放在這裡，不在頁籤裡。 */
+const signPart = (html: string) => html.slice(0, html.indexOf('role="tablist"'));
+
 /** 頁首在「下一步」區塊之前。 */
 const headerPart = (html: string) => html.slice(0, html.indexOf('aria-label="下一步"'));
 
 const STATUSES: ContractStatus[] = ['draft', 'awaiting_tenant', 'completed', 'declined', 'voided'];
 
-describe('合約詳情頁：三個頁籤', () => {
-  it('頁籤依序是簽署、合約內容、文件與歷程，預設開簽署', () => {
+describe('合約詳情頁：區塊與兩個頁籤', () => {
+  it('頁籤依序是合約內容、文件與歷程，預設開合約內容；簽署進度在資訊區，不在工作區的卡片', () => {
     const html = render('awaiting_tenant', null);
     const labels = [...html.matchAll(/class="ant-tabs-tab-btn"[^>]*>([^<]*)</g)].map((m) => m[1]);
-    expect(labels).toEqual(['簽署', '合約內容', '文件與歷程']);
-    expect(html).toContain('簽署進度');
-    expect(html).not.toContain('合約屬性');
+    expect(labels).toEqual(['合約內容', '文件與歷程']);
+    expect(html.slice(html.indexOf('aria-label="進度與摘要"'))).toContain('簽署進度');
+    expect(cardTitles(html)).not.toContain('簽署進度');
+    expect(cardTitles(html)).toContain('合約屬性');
   });
 
-  it('網址的 tab 參數決定頁籤，無效的值退回簽署', () => {
+  it('網址的 tab 參數決定頁籤，無效的值（包含舊版的 sign）退回合約內容', () => {
     expect(cardTitles(render('draft', 'content'))).toContain('合約屬性');
-    expect(cardTitles(render('draft', 'files'))).toEqual(['文件', '合約歷程']);
-    expect(cardTitles(render('awaiting_tenant', 'nope'))).toContain('簽署進度');
+    expect(cardTitles(render('draft', 'files'))).toEqual(['交付契約全文的日期', '文件', '合約歷程']);
+    for (const tab of ['nope', 'sign']) expect(cardTitles(render('awaiting_tenant', tab)), tab).toContain('合約屬性');
   });
 
   it('不畫側欄：合約屬性、文件、合約歷程都在頁籤裡', () => {
@@ -182,28 +187,27 @@ describe('合約詳情頁：三個頁籤', () => {
     }
   });
 
-  const SIGN_TAB: Record<ContractStatus, string[]> = {
+  // 簽署的區塊在頁籤列之前：草稿有交付契約全文的日期，其他狀態只有簽章紀錄（沒有紀錄時沒有卡片）
+  const SIGN_PART: Record<ContractStatus, string[]> = {
     draft: ['交付契約全文的日期'],
-    awaiting_tenant: ['簽署進度'],
-    awaiting_practitioner: ['簽署進度'],
-    awaiting_landlord: ['簽署進度'],
-    completed: ['簽署進度'],
-    declined: ['簽署進度'],
-    voided: ['簽署進度'],
+    awaiting_tenant: [],
+    awaiting_practitioner: [],
+    awaiting_landlord: [],
+    completed: [],
+    declined: [],
+    voided: [],
   };
 
   for (const status of STATUSES) {
-    it(`${status}：每個頁籤的卡片、primary、Alert`, () => {
-      const sign = render(status, 'sign');
-      expect(cardTitles(sign), '簽署').toEqual(SIGN_TAB[status]);
-
+    it(`${status}：頁籤之前的區塊與每個頁籤的卡片、primary、Alert`, () => {
       const content = render(status, 'content');
-      expect(cardTitles(content), '合約內容').toEqual(['合約屬性', '租賃條件', '條款與附件', status === 'draft' ? '合約預覽（唯讀）' : '合約內容與簽署區域']);
+      expect(cardTitles(signPart(content)), '簽署的區塊').toEqual(SIGN_PART[status]);
+      expect(cardTitles(content), '合約內容').toEqual([...SIGN_PART[status], '合約屬性', '租賃條件', '條款與附件', status === 'draft' ? '合約預覽（唯讀）' : '合約內容與簽署區域']);
 
       const files = render(status, 'files');
-      expect(cardTitles(files), '文件與歷程').toEqual(['文件', '合約歷程']);
+      expect(cardTitles(files), '文件與歷程').toEqual([...SIGN_PART[status], '文件', '合約歷程']);
 
-      for (const html of [sign, content, files]) {
+      for (const html of [content, files]) {
         expect(cardTitles(html).length).toBeLessThanOrEqual(5);
         expect(count(html, PRIMARY), `${status} primary`).toBeLessThanOrEqual(1);
         expect(count(html, ALERT), `${status} alert`).toBeLessThanOrEqual(1);
@@ -271,9 +275,9 @@ describe('合約詳情頁：三個頁籤', () => {
     expect(html).not.toContain('件事需要處理');
   });
 
-  it('簽章紀錄卡片在簽署頁籤，說明原文在所有紀錄之後，仍有小標題', () => {
-    const html = render('completed', 'sign', { signatureRecords: [RECORD] });
-    expect(cardTitles(html)).toEqual(['簽署進度', '簽章紀錄']);
+  it('簽章紀錄卡片直接放在工作區（頁籤列之前），說明原文在所有紀錄之後，仍有小標題', () => {
+    const html = signPart(render('completed', 'content', { signatureRecords: [RECORD] }));
+    expect(cardTitles(html)).toEqual(['簽章紀錄']);
     expect(html).toContain('type-section-title');
     expect(RECORDS_NOTE).toBe('送簽與簽署當下的執業人員資料留存，只供查看。法律舉證以點點簽的 Audit Trail File 為準。');
     expect(html).toContain(RECORDS_NOTE);
@@ -290,9 +294,9 @@ describe('合約詳情頁：三個頁籤', () => {
     expect(html).not.toContain('aria-label="合約歷程的說明"');
   });
 
-  it('租賃草稿：共有人同意書與交付日期都在簽署頁籤，只有繼續編輯是 primary', () => {
-    const html = render('draft', 'sign', { contract: { ...contract('draft'), property_id: '01HZ0000000000000000000P01' } });
-    expect(cardTitles(html)).toEqual(['共有人同意書', '交付契約全文的日期']);
+  it('租賃草稿：共有人同意書與交付日期都在頁籤列之前，只有繼續編輯是 primary', () => {
+    const html = render('draft', 'content', { contract: { ...contract('draft'), property_id: '01HZ0000000000000000000P01' } });
+    expect(cardTitles(signPart(html))).toEqual(['共有人同意書', '交付契約全文的日期']);
     expect(count(html, PRIMARY)).toBe(1);
     expect(html.slice(html.indexOf('aria-label="下一步"'))).toContain('繼續編輯');
     expect(count(html, ALERT)).toBeLessThanOrEqual(1);

@@ -279,11 +279,12 @@ export default function WorkspaceFrame({ title, tag, status, back, actions, asid
       <SidebarProvider className="min-h-0 flex-1">
         {/* 工作區用 SidebarInset 的同一組類別，但不用它的 <main>：後台外框的工作區（AppShell 的 SidebarInset）已經是頁面唯一的 main 地標 */}
         <div data-slot="sidebar-inset" className="cn-sidebar-inset relative flex min-h-0 w-full min-w-0 flex-1 flex-col">
-          <header className="z-10 flex h-14 shrink-0 items-center gap-3 border-b bg-background px-6">
-            {back && <div className="text-sm">{back}</div>}
-            <h1 className="line-clamp-1 text-base font-semibold">{title}</h1>
+          {/* 頁首可換行（#832）：窄螢幕時返回連結自己一列且不換行，標題獨佔一列（最多兩行），標籤與動作在下一列；桌機仍是一列 */}
+          <header className="z-10 flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background px-4 py-2 md:px-6">
+            {back && <div className="text-sm whitespace-nowrap max-md:basis-full">{back}</div>}
+            <h1 className="line-clamp-2 min-w-0 text-base font-semibold max-md:basis-full md:line-clamp-1">{title}</h1>
             {tag}
-            <div className="ml-auto flex items-center gap-3">
+            <div className="ml-auto flex flex-wrap items-center gap-3">
               {status && <span className="text-sm text-muted-foreground">{status}</span>}
               {actions}
             </div>

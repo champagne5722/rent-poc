@@ -88,18 +88,18 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
       await authorize(tx, 'case.read_summary', { type: 'case', id });
       const record = await getCase(tx, id);
       if (!record) return { kind: 'not_found' };
-      const [orgName, members, contracts, events, manage, terminate, release, abandon, sendOwnerNotice, recordOwnerNotice] = await Promise.all([
-        getOrgName(tx, record.orgId),
-        listCaseMembers(tx, id),
-        listContractsOfCase(tx, id),
-        listCaseEvents(tx, id),
-        checkAccess(tx, 'case_member.manage', { type: 'case', id }),
-        checkAccess(tx, 'mandate.terminate', { type: 'case', id }),
-        checkAccess(tx, 'case.release', { type: 'case', id }),
-        checkAccess(tx, 'case.abandon', { type: 'case', id }),
-        checkAccess(tx, 'sublease_owner_notice.send', { type: 'case', id }),
-        checkAccess(tx, 'sublease_owner_notice.record', { type: 'case', id }),
-      ]);
+      // 同一個交易只有一條連線，一次只能執行一個查詢：依序等待，不用 Promise.all。
+      // 同時發出多個查詢時，pg 顯示棄用警告（Next 開發工具的「1 Issue」），pg@9 起會直接失敗（#832）
+      const orgName = await getOrgName(tx, record.orgId);
+      const members = await listCaseMembers(tx, id);
+      const contracts = await listContractsOfCase(tx, id);
+      const events = await listCaseEvents(tx, id);
+      const manage = await checkAccess(tx, 'case_member.manage', { type: 'case', id });
+      const terminate = await checkAccess(tx, 'mandate.terminate', { type: 'case', id });
+      const release = await checkAccess(tx, 'case.release', { type: 'case', id });
+      const abandon = await checkAccess(tx, 'case.abandon', { type: 'case', id });
+      const sendOwnerNotice = await checkAccess(tx, 'sublease_owner_notice.send', { type: 'case', id });
+      const recordOwnerNotice = await checkAccess(tx, 'sublease_owner_notice.record', { type: 'case', id });
       // 預設收款帳戶 ID 不給案件的所有成員：承租人用不到，要看走 ledger.read_case_setup（MIL-123）
       const { defaultRentAccountId: _rent, defaultDepositAccountId: _deposit, ...publicRecord } = record;
       void _rent;

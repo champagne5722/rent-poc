@@ -28,11 +28,6 @@ const STEP_SITES: readonly StepSite[] = [
     labels: Object.values(OWNER_STEP_TITLES),
     note: 'OWNER_STEP_TITLES（屋主的申請步驟）',
   },
-  {
-    file: 'src/components/ContractDetail.tsx',
-    labels: null,
-    note: '合約詳情的簽署進度是直式清單，步驟與標籤隨簽署人而變（「待某某簽署」），不是精靈的步驟條，不檢查項數與字數',
-  },
 ];
 
 describe('K17 步驟條', () => {
