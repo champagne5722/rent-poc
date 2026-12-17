@@ -29,6 +29,7 @@ import {
 } from '@/lib/listings/display';
 import type { Listing } from '@/lib/listings/repository';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
+import ListingPhotos from './ListingPhotos';
 import LocationPicker from './LocationPicker';
 
 /** 標位置時，地圖從哪裡開始看。 */
@@ -191,6 +192,7 @@ export default function ListingPanel({ propertyId, place, listing, canManage: ca
         {listing ? (
           <Flex vertical gap="middle">
             <ListingSummary listing={listing} />
+            <ListingPhotos listingId={listing.id} photoIds={listing.photo_ids} canManage={canManage} />
             {blockedReason ? <CardNote>{blockedReason}</CardNote> : reminder && <CardNote>{reminder}</CardNote>}
           </Flex>
         ) : (

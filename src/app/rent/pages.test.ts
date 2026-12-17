@@ -25,7 +25,7 @@ const params = { params: Promise.resolve({ id: sampleListing.id }) };
 
 beforeEach(() => {
   store.list = [sampleListing];
-  store.one = sampleListing;
+  store.one = { ...sampleListing, photo_ids: [] };
 });
 
 describe('首頁 /rent', () => {
@@ -128,10 +128,24 @@ describe('租屋頁', () => {
     await expect(ListingPage(params)).rejects.toMatchObject({ digest: expect.stringContaining('404') });
   });
   it('沒有設備與租屋條件時，不顯示那兩個區塊', async () => {
-    store.one = { ...sampleListing, equipment: [], building_age: null, legal_use: null };
+    store.one = { ...sampleListing, photo_ids: [], equipment: [], building_age: null, legal_use: null };
     const out = html(await ListingPage(params));
     expect(out).not.toContain('設備');
     expect(out).not.toContain('租屋條件');
+  });
+});
+
+describe('租屋的照片（#866）', () => {
+  it('有照片時，租屋頁、詢問頁與送出完成頁都顯示照片，不再寫尚未提供', async () => {
+    store.one = { ...sampleListing, cover_photo_id: 'PHOTO1', photo_ids: ['PHOTO1', 'PHOTO2'] };
+    for (const out of [html(await ListingPage(params)), html(await InquiryPage(params)), html(await DonePage(params))]) {
+      expect(out).toContain('/api/rent/photos/PHOTO1/card');
+      expect(out).not.toContain('尚未提供照片');
+    }
+    expect(html(await ListingPage(params))).toContain('/api/rent/photos/PHOTO2/full');
+  });
+  it('沒有照片時，三個頁面都標明刊登者尚未提供照片', async () => {
+    for (const out of [html(await ListingPage(params)), html(await InquiryPage(params)), html(await DonePage(params))]) expect(out).toContain('刊登者尚未提供照片');
   });
 });
 

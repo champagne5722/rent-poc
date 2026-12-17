@@ -191,11 +191,15 @@ export async function seedPracticeWithLicense(page: Page, options: { email: stri
 }
 
 /** 替已核對的物件建立並發布一筆有位置的刊登。前台找租屋頁要有資料才看得到地圖（#822）。 */
-export async function seedPublishedListing(page: Page, propertyId: string): Promise<string> {
+export async function seedPublishedListing(page: Page, propertyId: string, photos: readonly Buffer[] = []): Promise<string> {
   const data = { title: 'E2E 找租屋頁的刊登', rent: 18000, deposit: 36000, marked_lat: 25.0337, marked_lng: 121.5435 };
   const created = await page.request.post(`/api/properties/${propertyId}/listing`, { data });
   if (!created.ok()) throw new Error(`建立刊登失敗：${created.status()} ${await created.text()}`);
   const { id } = ((await created.json()) as { data: { id: string } }).data;
+  for (const buffer of photos) {
+    const uploaded = await page.request.post(`/api/listings/${id}/photos`, { multipart: { photo: { name: 'photo.png', mimeType: 'image/png', buffer } } });
+    if (!uploaded.ok()) throw new Error(`上傳照片失敗：${uploaded.status()} ${await uploaded.text()}`);
+  }
   const published = await page.request.post(`/api/listings/${id}/publish`);
   if (!published.ok()) throw new Error(`發布刊登失敗：${published.status()} ${await published.text()}`);
   return id;

@@ -117,9 +117,9 @@ export function SearchResults({ heading, note, listings }: Props) {
           {note ? <p className="mb-1 text-sm text-muted-foreground lg:mt-1">{note}</p> : null}
           {missing > 0 ? <p className="text-sm text-muted-foreground lg:mt-1">另有 {missing} 間沒有標在地圖上</p> : null}
           <ul className={cn('grid gap-4 sm:grid-cols-2 lg:mt-6 lg:grid-cols-[repeat(auto-fill,minmax(240px,1fr))]', (note || missing > 0) && 'mt-3')}>
-            {listings.map((l) => (
+            {listings.map((l, i) => (
               <li key={l.id} className={cn('rounded-card', selectedId === l.id && 'ring-2 ring-primary')}>
-                <ListingCard listing={l} as="h2" onHighlight={(on) => setHovered(on ? l.id : null)} />
+                <ListingCard listing={l} as="h2" priority={i === 0} onHighlight={(on) => setHovered(on ? l.id : null)} />
               </li>
             ))}
           </ul>

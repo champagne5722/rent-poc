@@ -16,7 +16,7 @@ const STEPS = [
   { title: '刊登者發起簽約', body: '簽約由刊登者發起，你會收到簽署服務的信。' },
 ];
 
-// 首頁（page-blocks.md「首頁」）：主視覺與句子式搜尋、剛上架、流程。Phase 1 沒有照片，主視覺不放圖。
+// 首頁（page-blocks.md「首頁」）：主視覺與句子式搜尋、剛上架、流程。主視覺不放圖。
 export default async function RentHomePage() {
   const latest = (await searchPublishedListings({})).slice(0, 8);
   return (

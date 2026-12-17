@@ -43,6 +43,20 @@ const orgTables: Record<string, OrgTableCase> = {
       return id;
     },
   },
+  // 刊登照片（#866）：除了順序都不得改，所以改組織被守門觸發器擋下。
+  'org.listing_photos': {
+    blockedUpdateMessage: /不得修改/,
+    async seed(tx, orgId) {
+      const listingId = await seedListing(tx, orgId);
+      const id = newUlid();
+      await tx.query(
+        `INSERT INTO org.listing_photos (id, org_id, listing_id, position, card_key, card_sha256, full_key, full_sha256)
+         VALUES ($1, $2, $3, 1, $4, repeat('a', 64), $5, repeat('b', 64))`,
+        [id, orgId, listingId, `org/${orgId}/listing/${listingId}/a-card.webp`, `org/${orgId}/listing/${listingId}/a-full.webp`],
+      );
+      return id;
+    },
+  },
 };
 
 const controlTables: Record<string, ControlTableException> = {
@@ -53,6 +67,10 @@ const controlTables: Record<string, ControlTableException> = {
   'control.published_listing_routes': {
     reason: '刊登中的刊登屬於哪個組織，給前台送出詢問的定義者函式找收件組織（#761）。由觸發器寫入，app_rw 沒有任何權限',
     appRw: [],
+  },
+  'control.published_listing_photos': {
+    reason: '前台免登入讀的照片編號與順序（#866，ADR-0113）。由觸發器寫入，app_rw 只能讀。不含組織與檔案位置',
+    appRw: ['SELECT'],
   },
   'control.listing_location_secret': {
     reason: '算大概位置的偏移量用的隨機密值（#820，ADR-0109）。只有同步公開刊登的觸發器讀得到，app_rw 沒有任何權限。不屬於任何組織',
