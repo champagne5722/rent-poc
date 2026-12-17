@@ -9,10 +9,9 @@ import { withTx } from '../pg/database';
 import { isUlid, newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { InquiryInput } from './input';
-import { INQUIRY_NOTICE_VERSION, INQUIRY_RECEIPT_KIND } from './notice';
+import { INQUIRY_NOTICE_VERSION, INQUIRY_RECEIPT_KIND, MAIL_FROM } from './notice';
 
 export const INQUIRY_NOTICE_KIND = 'listing.inquiry';
-const MAIL_FROM = '不動產資產管理平台';
 
 /** 送出成功時回 true，刊登不是刊登中時回 false。重複送出也回 true（不讓送出的人分辨）。 */
 export async function submitInquiry(listingId: string, input: InquiryInput): Promise<boolean> {

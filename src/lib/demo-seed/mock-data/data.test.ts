@@ -822,6 +822,11 @@ describe('刊登與詢問', () => {
     for (const i of INQUIRIES) if (LISTINGS.find((l) => l.code === i.listing)!.status === 'delisted') expect(i.status).toBe('closed');
   });
 
+  it('恰好一筆詢問已約好看屋：狀態是已聯絡，看屋日在基準日之後（#869）', () => {
+    const booked = INQUIRIES.filter((i) => 'viewing' in i);
+    expect(booked.map((i) => [i.code, i.status, i.viewing.on > SPEC_BASE_DATE])).toEqual([['IQ-02', 'contacted', true]]);
+  });
+
   it('D 的兩則詢問來自同一支手機（示範「重複」）', () => {
     const phones = INQUIRIES.filter((i) => i.listing === 'LS-02').map((i) => i.phone);
     expect(new Set(phones).size).toBe(1);

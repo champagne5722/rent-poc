@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { seedPublishedListing, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
+import { seedInquiry, seedPublishedListing, seedVerifiedProperty, uniqueSuffix } from '../helpers/api';
 import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 
@@ -29,11 +29,12 @@ interface Target {
   waitForButton?: string;
 }
 
-/** 測試開頭建立的資料：一個通過核對的物件、一份草稿合約與它所屬的案件 */
+/** 測試開頭建立的資料：一個通過核對的物件、一份草稿合約與它所屬的案件、一筆還沒約看屋的詢問 */
 interface Seeded {
   propertyId: string;
   contractId: string;
   caseId: string;
+  inquiryId: string;
 }
 
 const BACKOFFICE = { frame: true };
@@ -59,6 +60,8 @@ const TARGETS: Target[] = [
   { name: '案件詳情', path: (s) => `/cases/${s.caseId}`, ...BACKOFFICE },
   { name: '合約', path: '/contracts', ...BACKOFFICE },
   { name: '案件', path: '/cases', ...BACKOFFICE },
+  { name: '詢問', path: '/inquiries', ...BACKOFFICE },
+  { name: '詢問詳情', path: (s) => `/inquiries/${s.inquiryId}`, ...BACKOFFICE },
   { name: '通知', path: '/notifications', ...BACKOFFICE },
   { name: '成員', path: '/settings/members', ...BACKOFFICE },
   { name: '前台首頁', path: '/rent', ...FRONT },
@@ -117,11 +120,12 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
 test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ page, browser }) => {
   test.setTimeout(600_000);
   const property = await seedVerifiedProperty(page, browser, `E2E 可用性 ${uniqueSuffix()}`);
-  const seeded: Seeded = { propertyId: property.id, ...(await seedDraftWithCase(page, property.id)) };
+  const draft = await seedDraftWithCase(page, property.id);
 
   // 刊登掛在另一個物件，物件詳情量的仍然是沒有刊登的樣子
   const listed = await seedVerifiedProperty(page, browser, `E2E 找租屋 ${uniqueSuffix()}`);
-  await seedPublishedListing(page, listed.id);
+  const listingId = await seedPublishedListing(page, listed.id);
+  const seeded: Seeded = { propertyId: property.id, ...draft, inquiryId: await seedInquiry(page, listingId) };
 
   const actual: Counts = {};
   for (const target of TARGETS) {
