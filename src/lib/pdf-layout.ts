@@ -52,6 +52,10 @@ export const CONDITION_ANNEX_COLUMNS = ['項次', '內容', '備註說明'] as c
 export const CONDITION_ANNEX_COLUMN_WIDTHS = [36, 265, 182.28] as const;
 export const CONDITION_ANNEX_CELL_SIZE = 10;
 
+/** 包租契約書附件三（#862）的明細表。六欄寬度合計＝版心寬。 */
+export const REPAIR_ANNEX_COLUMN_WIDTHS = [62, 88, 80, 88, 88, 77.28] as const;
+export const REPAIR_ANNEX_CELL_SIZE = 9;
+
 /** 簽署欄（簽名頁）的標題文字。簽署區編輯器與頁面地圖都用它找出簽名頁。 */
 export const SIGNATURE_BLOCK_HEADING = '立契約書人';
 
@@ -136,6 +140,8 @@ export interface PdfPageMap {
   signaturePage: number;
   /** 現況確認附件所在的頁。包租合約是附件一的簽署欄所在的頁，落點與 `signatureBlockLayout` 相同。沒有附件時為 null。 */
   statusAnnexPage: number | null;
+  /** 包租合約附件三的出租人簽署欄所在的頁，落點是 `statusAnnexStampBaseline`。其他合約沒有這個鍵。 */
+  repairAnnexPage?: number;
 }
 
 function squash(text: string): string {

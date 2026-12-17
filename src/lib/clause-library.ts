@@ -52,7 +52,7 @@ export const MASTER_LEASE_TEMPLATE: ContractTemplate = {
   name: CONTRACT_DOCUMENT_NAMES.master_lease,
   // v2（MIL-204）：PDF 標題改用法定文件名「住宅包租契約」，條文不變。
   // v3（#586）：法定文件名補「書」字，改為「住宅包租契約書」，PDF 標題跟著改，條文不變。v2 以下維持舊名。
-  // v4（#862）：租賃標的現況確認書（附件一）放進同一份文件（ADR-0112 決議 5），第一條指到附件一，第十條的同意轉租指到附件二，每頁印未經法務審閱。v3 以下的輸出不變。
+  // v4（#862）：租賃標的現況確認書（附件一）放進同一份文件（ADR-0112 決議 5），第一條指到附件一，第十條第二項照應約定事項原文指到附件二與附件三，附件三也在同一份文件，第二十一條加火災警報器的分工，每頁印未經法務審閱。v3 以下的輸出不變。
   //   v4 已登記，還不是現行版本：新建的合約用哪一版看 template-registry 的 CURRENT_VERSION_OVERRIDES。
   version: 4,
   provider: '平台提供',

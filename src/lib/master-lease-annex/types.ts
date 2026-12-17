@@ -13,3 +13,29 @@ export interface ConditionAnnex {
   /** 填寫的文字，例如 `{ leakPlace: '浴室天花板' }`。 */
   values: Record<string, string>;
 }
+
+/** 附件三明細表的一列。沒有的鍵代表還沒填。 */
+export interface RepairEntry {
+  quantity?: string;
+  /** 點交狀態：現狀、修繕後點交。 */
+  handover?: 'as_is' | 'after_repair' | null;
+  /** 租賃期間損壞責任歸屬。 */
+  damage?: 'operator' | 'lessor' | 'other' | null;
+  damageOther?: string;
+  /** 修繕費用之負擔。 */
+  cost?: 'operator' | 'lessor' | 'other' | null;
+  costOther?: string;
+  note?: string;
+}
+
+/** 附件三「出租人負擔修繕費用之項目及範圍確認書」的內容，收在 `MasterLeaseContractFields.repairAnnex`。 */
+export interface RepairAnnex {
+  version: number;
+  /** 官方列出的設備，鍵是「區域:設備」，例如 `室外:大門`。 */
+  entries: Record<string, RepairEntry>;
+  /** 自己加的設備，印在「其他」區域。 */
+  extras: readonly (RepairEntry & { item: string })[];
+  /** 修繕聯絡方式：同契約的基本資料，或另外填寫。 */
+  contact: 'clause' | 'other' | null;
+  contactNote: string;
+}

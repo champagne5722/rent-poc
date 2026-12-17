@@ -6,8 +6,9 @@ import { LETTING_MANDATE_TEMPLATE } from '../clause-library';
 import { blank } from '../contract-clauses';
 import { TERMS, practitionerTitle } from '../labels';
 import { createPdfWriter, drawSignatureBlock } from '../pdf';
-import { BODY_SIZE, SIGN_STAMP_BLANK, type PdfPageMap } from '../pdf-layout';
+import { BODY_SIZE, SIGNATURE_BLOCK_HEADING, SIGN_STAMP_BLANK, type PdfPageMap } from '../pdf-layout';
 import type { SeatView } from '../signature-routing';
+import type { SigningMethod } from '../signing-module/provider';
 import { unreviewedNotice } from '../template-registry';
 import { LETTING_MANDATE_DEVIATIONS, buildLettingMandateClauses, lettingMandateNotes, lettingMandatePreamble, lettingMandateReviewText } from './index';
 import type { LettingMandateFields, LettingPartyContact } from './types';
@@ -45,7 +46,7 @@ function partyData(f: LettingMandateFields): readonly (readonly [title: string, 
 
 export async function generateLettingMandatePdf(
   fields: LettingMandateFields,
-  { reviewDeliveredOn }: { reviewDeliveredOn: string | null },
+  { reviewDeliveredOn, signingMethod }: { reviewDeliveredOn: string | null; signingMethod: SigningMethod },
 ): Promise<{ pdf: Uint8Array; pages: LettingMandatePages }> {
   const w = await createPdfWriter();
 
@@ -66,7 +67,7 @@ export async function generateLettingMandatePdf(
   // 條文
   w.addPage();
   w.text(lettingMandatePreamble(fields), BODY_SIZE, { gapAfter: 10, strict: true });
-  for (const clause of buildLettingMandateClauses(fields)) {
+  for (const clause of buildLettingMandateClauses(fields, signingMethod)) {
     w.text(clause.title, 12, { gapAfter: 2 });
     w.text(clause.body, BODY_SIZE, { indent: 14, gapAfter: 8, strict: true });
   }
@@ -76,18 +77,22 @@ export async function generateLettingMandatePdf(
     w.text(lines.join('\n'), BODY_SIZE, { indent: 28, gapAfter: 4, strict: true });
   }
 
-  drawSignatureBlock(w, SEATS, ({ role }) => {
+  const linesOf = ({ role }: SeatView): [string, string] => {
     if (role === 'party_a') return [`${TERMS.mandator}：${blank(fields.mandatorName)}`, `Email：${blank(fields.mandatorEmail)}`];
     if (role === 'party_b') return [`${TERMS.mandatary}：${blank(fields.mandataryName)}`, `負責人：${blank(fields.mandatary.representative)}`];
     return [`${BROKER_LABEL}：${blank(fields.broker.name)}（${practitionerTitle('real_estate_broker')}）`, `執業主體：${blank(fields.mandataryName)}`];
-  });
+  };
+  // 紙本簽署照範本留日期的填寫處，線上簽署用共用的結尾文字
+  drawSignatureBlock(w, SEATS, linesOf, signingMethod === 'paper' ? { heading: SIGNATURE_BLOCK_HEADING, closing: '中華民國＿＿年＿＿月＿＿日' } : undefined);
   const signaturePage = w.doc.getPageCount() - 1;
 
   w.addPage();
   w.text('簽約注意事項', 13, { gapAfter: 6 });
   for (const note of lettingMandateNotes()) w.text(`${note.no}、${note.text}`, BODY_SIZE, { gapAfter: 6, strict: true });
 
-  const changed = LETTING_MANDATE_DEVIATIONS.map((d) => d.where.replace('簽約注意事項', '')).join('、');
+  const changed = LETTING_MANDATE_DEVIATIONS.filter((d) => d.where.startsWith('簽約注意事項'))
+    .map((d) => d.where.replace('簽約注意事項', ''))
+    .join('、');
   w.text(`${changed}的文字與公告的範本不同，依現行法律或範本的內容更正。`, BODY_SIZE, { strict: true });
 
   const notice = unreviewedNotice(LETTING_MANDATE_TEMPLATE);
