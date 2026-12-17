@@ -1,4 +1,4 @@
-// 同意簽署要求與聯絡表（GitHub #537，規格 #505，migration 0261）。
+// 同意簽署要求與聯絡表（GitHub #537，規格 #505，migration 0105_consent_sign_requests）。
 // 兩張 org 表都掛組織 RLS（org_isolation），但 app_rw 沒有任何直接權限，讀寫只經 org schema 的定義者函式：
 //   org.end_consent_sign_request（結束要求，唯一能改狀態的函式）與 org.list_consent_sign_requests（讀取，不回個資與連結資料）。
 // 所以不登記 orgTables（通用探測要以 app_rw 寫入再讀回），改登記 orgDefinerOnlyTables。

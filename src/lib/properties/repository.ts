@@ -51,7 +51,7 @@ interface Row {
   archived_at: Date | null;
   created_at: Date;
   updated_at: Date | null;
-  /** 空值是組織自己登錄的列。有值是業者接受申請時建立的列（migration 0100），讀取政策保證申請現在有效。不得進回應。 */
+  /** 空值是組織自己登錄的列。有值是業者接受申請時建立的列（migration 0085_request_grants_and_cases），讀取政策保證申請現在有效。不得進回應。 */
   source_request_id: string | null;
 }
 
@@ -196,7 +196,7 @@ async function fetchUnits(tx: OrgTx, unitIds: string[]): Promise<Map<string, Pro
 
 /**
  * 物件還沒成立，或呼叫者自己的所有權節點不是已核對，所以不能新增分租單位與設備（MIL-222）。
- * 兩種來源：repository 先用物件的階段判定，或資料庫的 PE001（函式與觸發器，見 migration 0091）。
+ * 兩種來源：repository 先用物件的階段判定，或資料庫的 PE001（函式與觸發器，見 migration 0030_properties）。
  * 丟出時呼叫端必須讓交易回滾。route 轉成 409 與 property_not_established，文字固定，不因別人的申請或物件而不同。
  */
 export class PropertyNotEstablishedError extends Error {
@@ -205,7 +205,7 @@ export class PropertyNotEstablishedError extends Error {
   }
 }
 
-// migration 0091 定義的 SQLSTATE：物件尚未成立
+// migration 0030_properties 定義的 SQLSTATE：物件尚未成立
 const PG_PROPERTY_NOT_ESTABLISHED = 'PE001';
 
 /** 資料庫的閘擋下寫入（PE001）時，轉成 PropertyNotEstablishedError。其他例外原樣丟出。 */
@@ -762,7 +762,7 @@ export type CreateSubletResult =
   /** 整戶有已完成且租期未屆滿的租賃合約，使用者還沒確認（P0-06 AC4）。 */
   | { kind: 'needs_confirmation' };
 
-// registry 函式丟出的 SQLSTATE（見 0032 的 create_sublet_unit）
+// registry 函式丟出的 SQLSTATE（見 create_sublet_unit）
 const PG_NO_DATA_FOUND = 'P0002'; // 來源單位不存在，或不是呼叫者組織的
 const PG_OBJECT_NOT_IN_STATE = '55000'; // 錨點已合併或停用
 const PG_INVALID_PARAMETER = '22023'; // 房號或樓層格式

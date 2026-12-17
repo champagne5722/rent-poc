@@ -128,7 +128,7 @@ describe.skipIf(!adminUrl)('所有權部（真實 PostgreSQL）', () => {
   it('只有物件列的組織與節點待驗證的組織讀不到（真實 RLS）', async () => {
     const a = await submitted(0, '8004');
     expect(await decide(0, a.itemId, TWO_HALVES)).toBe('verified');
-    // 在別人的單位上放一列營運資料：app_rw 不能這樣寫（0101 的 properties_a_origin_guard），改用 app_owner 進入組織脈絡寫入
+    // 在別人的單位上放一列營運資料：app_rw 不能這樣寫（properties_a_origin_guard），改用 app_owner 進入組織脈絡寫入
     await dbh.owner.query('SET ROLE app_owner');
     try {
       await dbh.owner.query(`SELECT set_config('app.org_id', $1, false)`, [orgs[2]]);

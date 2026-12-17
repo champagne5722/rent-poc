@@ -1,6 +1,6 @@
-// 代辦申請（MIL-258，migration 0126，ADR-0033）。一張新的 registry 表，九個 app_rw 能執行的定義者函式。
-// MIL-265（migration 0133）再加六個：屋主的戶籍地址、通訊地址與聯絡電話（個資）的寫入、業者讀取與補填連結。
-// 申請本體沿用 registry.mandate_requests（已在 mandate-requests.ts 登記），0126 只加欄位。
+// 代辦申請（MIL-258，migration 0090_proxy_requests，ADR-0033）。一張新的 registry 表，九個 app_rw 能執行的定義者函式。
+// MIL-265（migration 0090_proxy_requests）再加六個：屋主的戶籍地址、通訊地址與聯絡電話（個資）的寫入、業者讀取與補填連結。
+// 申請本體沿用 registry.mandate_requests（已在 mandate-requests.ts 登記）。
 // 這些函式的參數是申請 ID 或碼的雜湊，不是物件、錨點或租賃單位 ID，所以沒有「A 組織的物件」可探測，probe 填 null。
 // 跨組織與無效碼的逐位元比對寫在 src/lib/proxy-requests/*.test.ts 與 src/app/api/proxy-confirm、proxy-requests 的 route 測試。
 import type { DefinerOnlyTable, RegistryFunctionCase, RegistryTableCase, RlsRegistration } from './types';
@@ -98,7 +98,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.proxy_requests_ready_to_submit': {
     probe: null,
     reason:
-      `補送排程專用（MIL-258 資料段二，migration 0128）。必須在沒有成員身分的組織脈絡呼叫（有 app.party_id 或營運者脈絡丟 42501）。` +
+      `補送排程專用（MIL-258 資料段二，migration 0090_proxy_requests）。必須在沒有成員身分的組織脈絡呼叫（有 app.party_id 或營運者脈絡丟 42501）。` +
       `只回呼叫者組織自己的代辦申請，不是代辦帳號的組織回零列。${NO_OBJECT_ID}`,
     disclosure: {
       kind: 'none',

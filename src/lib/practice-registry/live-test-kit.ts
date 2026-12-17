@@ -2,7 +2,7 @@
 // 世界的內容對應 seed adapter 的假資料，讓同一組契約測試能對兩個 adapter 跑。
 
 import { createContract, getContract } from '../contracts/repository';
-import { replaceAssignments } from '../practitioner-assignment/repository';
+import { assignOnTestCase } from '../practitioner-assignment/case-seat-test-kit';
 import { withTx } from '../pg/database';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
@@ -206,7 +206,7 @@ export async function setupLiveKit(): Promise<LiveKit> {
     withTx({ kind: 'org', orgId }, async (tx) => {
       const id = await createContract(tx as OrgTx, { property_id: null, fields: {} as never });
       if (!(await getContract(tx as OrgTx, id))) throw new Error('建立草稿合約失敗');
-      await replaceAssignments(tx as OrgTx, id, assign.map(([slot, entityId, practitionerId]) => ({ slot, entityId, practitionerId, partySignerId: null })));
+      await assignOnTestCase(tx as OrgTx, id, assign.map(([slot, entityId, practitionerId]) => ({ slot, entityId, practitionerId, partySignerId: null })));
     });
   await draft(world.boundOrgId, [
     ['a', beichen.entityId, chenEmployment],
@@ -218,7 +218,7 @@ export async function setupLiveKit(): Promise<LiveKit> {
   // 案件綁定：屋主組織的案件，受託人是北辰的專任管理人員（relation = mandatary）
   const caseId = newUlid();
   await withTx({ kind: 'org', orgId: world.caseBoundOrgId }, async (tx) => {
-    await tx.query(`INSERT INTO org.cases (id, org_id, kind, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'sublease', 'draft', NULL, '測試案件')`, [caseId, world.caseBoundOrgId]);
+    await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'sublease', 'draft', NULL, '測試案件')`, [caseId, world.caseBoundOrgId]);
     await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'mandatary')`, [
       newUlid(),
       world.caseBoundOrgId,
@@ -258,7 +258,7 @@ export async function setupLiveKit(): Promise<LiveKit> {
     },
     assign: (orgId, contractId, entityId, practitionerId) =>
       withTx({ kind: 'org', orgId }, (tx) =>
-        replaceAssignments(tx as OrgTx, contractId, [{ slot: 'a', entityId, practitionerId, partySignerId: null }]),
+        assignOnTestCase(tx as OrgTx, contractId, [{ slot: 'a', entityId, practitionerId, partySignerId: null }]),
       ),
     close: () => kit.close(),
   };

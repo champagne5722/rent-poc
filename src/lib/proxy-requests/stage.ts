@@ -1,5 +1,5 @@
 // 代辦申請的階段（MIL-258）。業者讀代辦申請時，只看得到這四個值。純函式，沒有 I/O。
-// 判定在資料庫函式 registry.proxy_requests_for_practice（migration 0126），這裡是型別與固定文字。
+// 判定在資料庫函式 registry.proxy_requests_for_practice（migration 0090_proxy_requests），這裡是型別與固定文字。
 //
 // 不回：屋主有沒有開過連結、有沒有否認、核對未通過的原因、個案的存在。個案處理中一律是 checking。
 // 核對未通過時，業者的出口是重新建立一個代辦申請。這一段不做「業者替代辦帳號補件」。

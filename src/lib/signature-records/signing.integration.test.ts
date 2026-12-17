@@ -12,7 +12,7 @@ import { setupRouteDb, actAs, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { createSeedPracticeRegistry, type PracticeRegistryResolution } from '../practice-registry';
-import { replaceAssignments } from '../practitioner-assignment/repository';
+import { assignOnTestCase } from '../practitioner-assignment/case-seat-test-kit';
 import { loadSendInputs, prepareContractSend, type PreparedContractSend } from '../practitioner-assignment/send';
 import type { SigningDb } from '../signing-module/db';
 import { createMockProvider } from '../signing-module/mock-adapter';
@@ -111,7 +111,7 @@ async function setup({ registry = seed, provider = createMockProvider(), wrapSub
   // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
   await deliverContractAs(kit.orgA, id);
   await inA((tx) =>
-    replaceAssignments(tx, id, [{ slot: SLOT, entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: 'ps-wang' }]),
+    assignOnTestCase(tx, id, [{ slot: SLOT, entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: 'ps-wang' }]),
   );
   const prepared = await prepareFor(id);
   if (!prepared.ok) throw new Error(prepared.error);

@@ -271,5 +271,14 @@ docker stop rentpoc-pg-verify
 - 新的選單項目：新增 `src/lib/nav/<模組>.ts`，在彙總檔 `src/lib/nav.ts` 登記。新的 key 要在 `src/components/AppShell.tsx` 的 `NAV_ICONS` 補 icon。
 - 新的 route：在 `inOrgTx` 開頭呼叫 `authorize()`。見 `src/lib/authorize/README.md`。
 - 案件範圍的寫入：用 `withCaseMemberTx`。見 `src/lib/cases/README.md`。
-- 新的 migration：用派工單指定的編號區段，不改已存在的 migration 檔。例外：#855 重建期間，得直接修改基準檔，直到示範站重建（#860）為止（ADR-0111 決議 6）。
+- 新的 migration：用派工單指定的編號區段，照下面的編號規則，不改已存在的 migration 檔，只往後加。例外：#855 重建期間，得直接修改基準檔，直到示範站重建（#860）為止（ADR-0111 決議 6）。
+- migration 的編號規則（ADR-0111 之後）：
+  - `0001` 到 `0199` 只給基準檔（目前用到 `0130`）。新檔不得用這一段。
+  - `0200` 到 `0299` 不再領號。重整前的舊檔用過這一段。`0279`（刊登照片）在重整前已經指定給還沒併入的分支，只有那條線得用。
+  - 新檔從 `0300` 起。一條線領一段 10 個連續號碼，第一條線是 `0300` 到 `0309`，下一條線是 `0310` 到 `0319`，依此類推。
+  - 由主控領號，寫進派工單的「migration 編號區段」。領號前必須查兩處已用到的最大號碼：`git fetch origin && git ls-tree --name-only origin/dev db/migrations/`，與還開著的 PR 和進行中派工單的區段。新的區段從下一個沒人領的整十號開始。
+  - 工人只用自己區段的號碼，從小到大用，不補用別條線的空號。一段不夠時回報主控再領一段。
+  - 一條線的 migration 依賴另一條線的表時，自己的號碼必須比較大，而且那條線先併入。空資料庫依檔名順序執行，號碼較小會先跑而失敗。
+- 改基準檔時要知道改了什麼：`npm run db:catalog -- compare` 列出系統目錄與 ADR-0111 第一步之前的差異，用法在 `scripts/db/catalog.mjs` 的檔頭。
+- 基準併入 `dev` 之前，`dev` 可能再多出 migration。併入最新的 `dev` 後執行 `npm run db:catalog -- refresh --ref origin/dev`：它列出新增的檔、重產舊快照並比對。把新增的內容寫進領域檔、刪掉原檔，再執行到以碼 0 結束。
 - migration 的 `RAISE NOTICE` 與 `RAISE WARNING`：這個 repo 是公開的，GitHub Actions 的部署紀錄也是公開的。`npm run db:migrate` 把這兩個等級印到標準輸出，格式是 `[檔名] NOTICE: 文字`（MIL-234）。因此 `NOTICE` 只得印筆數與類別。不得印 ID、姓名、建號、地址或任何個資。要查是哪幾筆資料，由有權限的人連進資料庫自己查。

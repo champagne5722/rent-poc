@@ -40,7 +40,7 @@ async function seedSubleaseDone(options: { orgId?: string; state?: string; withO
   const ownerId = newUlid();
   await inOrg(orgId, async (tx) => {
     await tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title) VALUES ($1, $2, 'lease', $3, NULL, 'sublease', '房間 A')`,
+      `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, $3, NULL, 'sublease', '房間 A')`,
       [caseId, orgId, options.state ?? 'active'],
     );
     await tx.query(

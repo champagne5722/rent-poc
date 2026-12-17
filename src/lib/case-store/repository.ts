@@ -11,7 +11,6 @@ import type { CaseEventRecord, CaseMemberRecord, CaseRecord } from './types';
 interface CaseRow {
   id: string;
   org_id: string;
-  kind: CaseRecord['kind'];
   case_kind: CaseRecord['caseKind'];
   state: CaseState;
   state_version: number;
@@ -35,17 +34,20 @@ interface CaseRow {
   updated_at: Date | null;
 }
 
-const CASE_COLUMNS = `id, org_id, kind, case_kind, state, state_version, business_type, title, rental_unit_id, property_id,
+const CASE_COLUMNS = `id, org_id, case_kind, state, state_version, business_type, title, rental_unit_id, property_id,
   current_contract_id, linked_mandate_case_id, linked_master_lease_case_id, predecessor_case_id, handover_id,
   to_char(valid_until, 'YYYY-MM-DD') AS valid_until, to_char(lease_start, 'YYYY-MM-DD') AS lease_start,
   to_char(lease_end, 'YYYY-MM-DD') AS lease_end, monthly_rent, social_housing, default_rent_account_id,
   default_deposit_account_id, created_at, updated_at`;
 
+/** 領域程式分租賃類與委託管理兩類。資料庫只存案件種類，類別由它推出。 */
+const kindOf = (caseKind: CaseRecord['caseKind']): CaseRecord['kind'] => (caseKind === 'management' ? 'management' : 'lease');
+
 function toCase(row: CaseRow): CaseRecord {
   return {
     id: row.id,
     orgId: row.org_id,
-    kind: row.kind,
+    kind: kindOf(row.case_kind),
     caseKind: row.case_kind,
     state: row.state,
     stateVersion: row.state_version,
@@ -97,13 +99,13 @@ export async function insertCase(
   const lease = newCase.kind === 'lease' ? newCase : null;
   await tx.query(
     `INSERT INTO org.cases
-       (id, org_id, kind, state, state_version, business_type, title, rental_unit_id, property_id, current_contract_id,
+       (id, org_id, case_kind, state, state_version, business_type, title, rental_unit_id, property_id, current_contract_id,
         linked_mandate_case_id, predecessor_case_id, handover_id, valid_until, lease_start, lease_end, monthly_rent,
-        created_at, social_housing, case_kind, linked_master_lease_case_id, source_request_id)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, 0, $4, $5, $6, $7, NULL, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+        created_at, social_housing, linked_master_lease_case_id, source_request_id)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, 0, $4, $5, $6, $7, NULL, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
     [
       newCase.id,
-      newCase.kind,
+      newCase.caseKind,
       newCase.state,
       lease?.businessType ?? null,
       extra.title,
@@ -118,7 +120,6 @@ export async function insertCase(
       extra.monthlyRent ?? null,
       now.toISOString(),
       extra.socialHousing ?? false,
-      newCase.caseKind,
       lease?.linkedMasterLeaseCaseId ?? null,
       extra.sourceRequestId ?? null,
     ],
@@ -203,7 +204,7 @@ export async function findCoveringMandateCase(tx: OrgTx, rentalUnitId: string): 
   const { rows } = await tx.query<{ id: string; state: MandateCaseFacts['state'] }>(
     `SELECT k.id, k.state FROM org.cases k
        JOIN org.contract_mandate_items i ON i.org_id = k.org_id AND i.contract_id = k.current_contract_id
-      WHERE k.kind = 'management' AND k.org_id = current_setting('app.org_id', true) AND i.rental_unit_id = $1
+      WHERE k.case_kind = 'management' AND k.org_id = current_setting('app.org_id', true) AND i.rental_unit_id = $1
       ORDER BY (k.state = 'active') DESC, k.id DESC
       LIMIT 1`,
     [rentalUnitId],
@@ -220,7 +221,7 @@ export async function getMandatorPartyId(tx: OrgTx, mandateCaseId: string): Prom
   const { rows } = await tx.query<{ party_id: string }>(
     `SELECT m.party_id FROM org.case_members m
        JOIN org.cases k ON k.org_id = m.org_id AND k.id = m.case_id
-      WHERE m.case_id = $1 AND m.org_id = current_setting('app.org_id', true) AND k.kind = 'management'
+      WHERE m.case_id = $1 AND m.org_id = current_setting('app.org_id', true) AND k.case_kind = 'management'
         AND m.relation = 'mandator' AND upper_inf(m.valid_period)
       ORDER BY m.id LIMIT 1`,
     [mandateCaseId],
@@ -416,7 +417,7 @@ export function normalizePartyEmail(email: string): string | null {
 }
 
 /**
- * 依 email 找當事人，找不到就建。承租人在登入前就可以是案件成員（0040），所以 party 不等於帳號。
+ * 依 email 找當事人，找不到就建。承租人在登入前就可以是案件成員，所以 party 不等於帳號。
  * 同時兩個交易建同一個 email 時，後到的 INSERT 不寫入，再查一次取回先到的那一列。
  * 已存在的當事人保留原本的顯示名稱，不用新名稱覆蓋。
  */
@@ -483,7 +484,7 @@ interface SummaryRow extends CaseRow {
  */
 export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string; sourceRequestId?: string } = {}): Promise<CaseSummary[]> {
   const { rows } = await tx.query<SummaryRow>(
-    `SELECT k.id, k.org_id, o.name AS org_name, k.kind, k.case_kind, k.state, k.business_type, k.title,
+    `SELECT k.id, k.org_id, o.name AS org_name, k.case_kind, k.state, k.business_type, k.title,
             k.property_id, k.linked_mandate_case_id,
             CASE WHEN k.org_id = current_setting('app.org_id', true) THEN k.linked_master_lease_case_id END AS linked_master_lease_case_id,
             to_char(k.lease_start, 'YYYY-MM-DD') AS lease_start, to_char(k.lease_end, 'YYYY-MM-DD') AS lease_end,
@@ -507,7 +508,7 @@ export async function listCaseSummaries(tx: OrgTx, filter: { propertyId?: string
     id: r.id,
     orgId: r.org_id,
     orgName: r.org_name,
-    kind: r.kind,
+    kind: kindOf(r.case_kind),
     caseKind: r.case_kind,
     state: r.state,
     businessType: r.business_type,
@@ -594,13 +595,13 @@ export async function caseHasContracts(tx: OrgTx, caseId: string): Promise<boole
 
 /**
  * 委託管理案件的委託期間最後一天（MIL-245）：送簽委託管理合約時，從合約的 `termEnd` 寫進 `valid_until`。
- * 只在案件還是草稿時寫：案件離開草稿之後觸發器不讓改（0119 cases_valid_until_freeze）。
+ * 只在案件還是草稿時寫：案件離開草稿之後觸發器不讓改（cases_valid_until_freeze）。
  * 呼叫端必須在 `contract_sent` 轉移之前呼叫，案件才還在草稿。回是否有寫入。
  */
 export async function setMandateValidUntil(tx: OrgTx, caseId: string, validUntil: string, now: Date): Promise<boolean> {
   const { rows } = await tx.query(
     `UPDATE org.cases SET valid_until = $2::date, updated_at = $3
-      WHERE id = $1 AND kind = 'management' AND state = 'draft' RETURNING id`,
+      WHERE id = $1 AND case_kind = 'management' AND state = 'draft' RETURNING id`,
     [caseId, validUntil, now.toISOString()],
   );
   return rows.length > 0;

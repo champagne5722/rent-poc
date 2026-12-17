@@ -12,7 +12,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-227 資料段一：共有人同意書的表、政策、觸發器與四個函式（migration 0105）。
+// MIL-227 資料段一：共有人同意書的表、政策、觸發器與四個函式（migration 0100_co_owner_consents）。
 // 一律以 app_rw 從外部觀察，看 registry 的列或呼叫內部函式時才用 asRole 換成 app_owner。
 // 第一部分：涵蓋的列的共用案例表。第二部分：函式的授權與屬性。第三部分：王先生與弟弟的真實資料流程與不洩漏的逐位元對照。
 // 真實 PostgreSQL 的權限與 RLS 在 co-owner-consents.pg.test.ts。
@@ -792,7 +792,7 @@ describe('不洩漏：弟弟在不在平台上，王先生得到的回應逐位�
     const before = await counts();
     const r = await upload(orgA, contractId);
     await withdraw(orgA, r.id);
-    // 上傳在審核台多一個項目（0113），撤下把它結案。其他表一列都沒有變
+    // 上傳在審核台多一個項目，撤下把它結案。其他表一列都沒有變
     expect(await counts()).toEqual([{ ...before[0], items: Number(before[0].items) + 1 }]);
   });
 

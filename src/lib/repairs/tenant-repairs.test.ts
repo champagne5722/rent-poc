@@ -47,7 +47,7 @@ async function seedCase(opts: SeedOptions = {}): Promise<{ caseId: string; lesse
   const lessees: Record<string, string> = {};
   let unitId: string | null = null;
   await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
-    await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, $4, '某某路 3 樓')`, [
+    await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, $4, '某某路 3 樓')`, [
       caseId,
       kit.orgA,
       opts.state ?? 'active',

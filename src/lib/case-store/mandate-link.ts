@@ -23,19 +23,19 @@ export async function linkManagedLeaseCases(tx: OrgTx, mandateCaseId: string, no
     `UPDATE org.cases l
         SET linked_mandate_case_id = $1, updated_at = $2
       WHERE l.org_id = current_setting('app.org_id', true)
-        AND l.kind = 'lease' AND l.case_kind = 'lease' AND l.business_type = 'managed'
+        AND l.case_kind = 'lease' AND l.business_type = 'managed'
         AND l.state IN ('active', 'move_out', 'settling')
         AND l.rental_unit_id IS NOT NULL
         AND l.linked_mandate_case_id IS DISTINCT FROM $1
         AND EXISTS (
           SELECT 1 FROM org.cases n
             JOIN org.contract_mandate_items i ON i.org_id = n.org_id AND i.contract_id = n.current_contract_id
-           WHERE n.id = $1 AND n.org_id = l.org_id AND n.kind = 'management' AND n.state = 'active'
+           WHERE n.id = $1 AND n.org_id = l.org_id AND n.case_kind = 'management' AND n.state = 'active'
              AND i.rental_unit_id = l.rental_unit_id)
         AND EXISTS (
           SELECT 1 FROM org.cases o
            WHERE o.org_id = l.org_id AND o.id = l.linked_mandate_case_id
-             AND o.kind = 'management' AND o.state IN ('terminated', 'expired'))
+             AND o.case_kind = 'management' AND o.state IN ('terminated', 'expired'))
         AND EXISTS (
           SELECT 1 FROM org.case_members m
            WHERE m.org_id = l.org_id AND m.case_id = l.id AND m.relation = 'lessor'

@@ -23,7 +23,7 @@ describe.skipIf(!adminUrl)('registry.signing_view：真實 PostgreSQL', () => {
   let admin: Client;
   const id = {
     practiceOrg: newUlid(), entity: newUlid(), party: newUlid(), practitioner: newUlid(), employment: newUlid(),
-    own: newUlid(), selecting: newUlid(), unrelated: newUlid(), bound: newUlid(), contract: newUlid(), boundContract: newUlid(),
+    own: newUlid(), selecting: newUlid(), unrelated: newUlid(), bound: newUlid(), contract: newUlid(), boundContract: newUlid(), boundCase: newUlid(),
   };
 
   beforeAll(async () => {
@@ -59,8 +59,13 @@ describe.skipIf(!adminUrl)('registry.signing_view：真實 PostgreSQL', () => {
       await admin.query(`INSERT INTO org.contracts (id, org_id, property_id, contract_type, fields, signature_fields) VALUES ($1, $2, NULL, 'lease', '{}'::jsonb, '[]'::jsonb)`, [contract, org]);
     }
     await admin.query(
-      `INSERT INTO org.contract_practitioner_assignments (id, org_id, contract_id, slot, entity_id, practitioner_id) VALUES ($1, $2, $3, 'a', $4, $5)`,
-      [newUlid(), id.bound, id.boundContract, id.entity, id.employment],
+      `INSERT INTO org.cases (id, org_id, case_kind, state, title, current_contract_id) VALUES ($1, $2, 'sublease', 'draft', '測試案件', $3)`,
+      [id.boundCase, id.bound, id.boundContract],
+    );
+    await admin.query('UPDATE org.contracts SET case_id = $2 WHERE id = $1', [id.boundContract, id.boundCase]);
+    await admin.query(
+      `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, 'practitioner', 'a', $5, $6)`,
+      [newUlid(), id.bound, id.boundCase, id.party, id.entity, id.employment],
     );
   });
   afterAll(async () => {

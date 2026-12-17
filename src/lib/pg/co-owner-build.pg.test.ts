@@ -5,7 +5,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type WithTx } from './with-tx';
 
-// MIL-225 資料段四：加入的共有人新增分租單位與修正建號，在真實 PostgreSQL 上驗證（migration 0108）。
+// MIL-225 資料段四：加入的共有人新增分租單位與修正建號，在真實 PostgreSQL 上驗證（migration 0030_properties）。
 // PGlite 的角色與權限模型與真實 PostgreSQL 不同。這裡確認：
 //   1. 加入的共有人（錨點已併入存續的錨點）新增分租單位，掛在自己的錨點，後綴與存續的錨點各算各的。
 //   2. 兩個並行的新增拿到不同的後綴（錨點列的鎖），共有人與先成立的一方並行也不互相等待或死結。
@@ -68,7 +68,7 @@ describe.skipIf(!adminUrl)('加入的共有人新增分租單位與修正建號�
     return { unitId, anchorId, nodeId: rows[0].id };
   }
 
-  /** 弟弟加入：自己登錄並補建號，節點核對通過，錨點併入王先生的錨點，租賃單位不動（0095）。 */
+  /** 弟弟加入：自己登錄並補建號，節點核對通過，錨點併入王先生的錨點，租賃單位不動。 */
   async function brotherJoined(survivor: Unit): Promise<Unit> {
     seq += 1;
     const anchorId = newUlid();

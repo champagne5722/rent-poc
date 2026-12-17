@@ -9,7 +9,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// GitHub #464：第三人資料的聲明紀錄（migration 0201）。
+// GitHub #464：第三人資料的聲明紀錄（migration 0120_titleholders_and_org_form）。
 // 一律以 app_rw 從外部觀察；看 registry 的列或直接寫資料時才用 asRole 換成 app_owner。
 
 let testDb: TestDb;

@@ -31,7 +31,7 @@ export const SESSION_COOKIE = 'rp_session';
 /** proxy 設在請求標頭上的目前路徑，根 layout 靠它判斷是否需要登入（server component 讀不到 pathname）。 */
 export const PATH_HEADER = 'x-rp-path';
 
-/** A 線種子（db/migrations/0002_control_orgs.sql）的固定組織 ID。 */
+/** A 線種子（db/migrations/0010_accounts_and_audit.sql）的固定組織 ID。 */
 export const PLATFORM_ORG_ID = '00000000000000000000000001';
 export const DEFAULT_OWNER_ORG_ID = '00000000000000000000000002';
 

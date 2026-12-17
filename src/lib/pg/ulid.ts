@@ -1,5 +1,5 @@
 // ULID（ADR-0012 決議 9）：Crockford base32，26 碼，前 10 碼是毫秒時間戳，後 16 碼是隨機。
-// 格式檢查與 db/migrations/0002_control_orgs.sql 的 CHECK 同一條規則。
+// 格式檢查與 db/migrations/0010_accounts_and_audit.sql 的 CHECK 同一條規則。
 // 這個檔案不依賴 node 內建模組，前端也能 import（顯示末 6 碼）。
 
 const ULID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{26}$/;

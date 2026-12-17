@@ -1,21 +1,15 @@
-import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
+import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { migrate } from './migrate';
-import { MIGRATIONS_DIR } from './test-harness';
+import { createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 
-// MIL-138 段一：migration 0103 讓簽章紀錄與失效紀錄支援合約以外的簽署標的。
-// 做法：先只套用 0103 之前的 migration，造出升級前的資料，記下每一列，再套用 0103，比對。
-// 已簽合約的簽章紀錄是證據：升級後既有的列除了新欄位以外，逐欄相同。
+// MIL-138 段一：簽章紀錄與失效紀錄支援合約以外的簽署標的。合約的列的約束與守門。
 // 資料庫是 PGlite，用管理者身分寫入（繞過 RLS）。RLS 與角色在 *.pg.test.ts 驗證。
 
 type Row = Record<string, unknown>;
 
-let db: PGlite;
-let dir: string;
+let testDb: TestDb;
+let db: PGliteInterface;
 const orgA = newUlid();
 const orgB = newUlid();
 const contractA = newUlid();
@@ -27,13 +21,8 @@ const lapseA = newUlid();
 const lapseB = newUlid();
 const SNAPSHOT = { decidedAt: '2026-11-09T12:00:00+08:00', result: { signable: true, issues: [] } };
 
-const NEW_COLUMNS = ['subject_type', 'other_subject_id', 'subject_id'];
-const without = (row: Row): Row => Object.fromEntries(Object.entries(row).filter(([k]) => !NEW_COLUMNS.includes(k)));
 const recordRows = async () => (await db.query<Row>('SELECT * FROM org.signature_records ORDER BY id')).rows;
 const lapseRows = async () => (await db.query<Row>('SELECT * FROM org.signing_lapses ORDER BY id')).rows;
-
-let beforeRecords: Row[];
-let beforeLapses: Row[];
 
 async function seedOrg(orgId: string, contractId: string, taskRef: string) {
   const taskId = newUlid();
@@ -65,12 +54,8 @@ function insertRecord(id: string, orgId: string, contractId: string, signerId: s
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), 'mil138-migrations-'));
-  const all = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql')).sort();
-  for (const f of all.filter((f) => f < '0103')) await copyFile(path.join(MIGRATIONS_DIR, f), path.join(dir, f));
-  db = new PGlite();
-  await db.waitReady;
-  await migrate(db, { dir, runAs: 'app_owner' });
+  testDb = await createTestDb();
+  db = await testDb.raw();
 
   const signerA = await seedOrg(orgA, contractA, 'task-a');
   const signerB = await seedOrg(orgB, contractB, 'task-b');
@@ -89,49 +74,25 @@ beforeAll(async () => {
       [id, orgId, contractId, signerId],
     );
   }
-  beforeRecords = await recordRows();
-  beforeLapses = await lapseRows();
-
-  // 這個檔只測 0103 當下的狀態。0111（MIL-138 段二）放行點交證明之後的形狀，由 inspection-certificate-schema.test.ts 驗證
-  for (const f of all.filter((f) => f >= '0103' && f < '0111')) await copyFile(path.join(MIGRATIONS_DIR, f), path.join(dir, f));
-  await migrate(db, { dir, runAs: 'app_owner' });
-}, 120_000);
-
-afterAll(async () => {
-  await db.close();
-  await rm(dir, { recursive: true, force: true });
 });
 
-describe('0103：既有的列不被改動', () => {
-  it('升級前有資料', () => {
-    expect(beforeRecords).toHaveLength(3);
-    expect(beforeLapses).toHaveLength(2);
-  });
+afterAll(() => testDb.close());
 
-  it('簽章紀錄：除了新欄位以外逐欄相同（簽章內容、時間、雜湊都沒變）', async () => {
-    const after = await recordRows();
-    expect(after.map(without)).toEqual(beforeRecords);
-  });
-
-  it('簽章紀錄：新欄位把既有的列補成合約', async () => {
+describe('沒有指定標的種類的列是合約', () => {
+  it('簽章紀錄：標的 ID 等於合約 ID', async () => {
     for (const row of await recordRows()) {
       expect(row).toMatchObject({ subject_type: 'contract', other_subject_id: null, subject_id: row.contract_id });
     }
   });
 
-  it('失效紀錄：除了新欄位以外逐欄相同', async () => {
-    const after = await lapseRows();
-    expect(after.map(without)).toEqual(beforeLapses);
-  });
-
-  it('失效紀錄：新欄位把既有的列補成合約', async () => {
+  it('失效紀錄：標的 ID 等於合約 ID', async () => {
     for (const row of await lapseRows()) {
       expect(row).toMatchObject({ subject_type: 'contract', other_subject_id: null, subject_id: row.contract_id });
     }
   });
 });
 
-describe('0103：簽章紀錄的約束', () => {
+describe('簽章紀錄的約束', () => {
   const signerOf = async (orgId: string) =>
     (await db.query<{ id: string }>('SELECT s.id FROM org.signers s WHERE s.org_id = $1', [orgId])).rows[0].id;
 
@@ -170,17 +131,11 @@ describe('0103：簽章紀錄的約束', () => {
     await expect(tryInsert({ contract_id: null })).rejects.toThrow(/subject_shape|not-null|null value/i);
   });
 
-  it('段一只放行合約：其他種類的列被形狀 CHECK 擋下', async () => {
-    await expect(
-      tryInsert({ subject_type: 'handover_certificate', contract_id: null, other_subject_id: newUlid() }),
-    ).rejects.toThrow(/subject_shape/);
-  });
-
   it('合約的列不得同時帶其他標的 ID', async () => {
     await expect(tryInsert({ other_subject_id: newUlid() })).rejects.toThrow(/subject_shape/);
   });
 
-  it('標的種類必須是已登記的種類：未知的種類被擋下，清單含四種（段二加點交證明不用改這條）', async () => {
+  it('標的種類必須是已登記的種類：未知的種類被擋下，清單含四種', async () => {
     await expect(tryInsert({ subject_type: 'lease' })).rejects.toThrow(/check constraint/i);
     for (const table of ['signature_records', 'signing_lapses']) {
       const { rows } = await db.query<{ def: string }>(
@@ -201,7 +156,7 @@ describe('0103：簽章紀錄的約束', () => {
     expect(rows).toHaveLength(2);
   });
 
-  it('寫入後不得修改：既有欄位與新欄位都擋', async () => {
+  it('寫入後不得修改：每一欄都擋', async () => {
     await expect(db.query(`UPDATE org.signature_records SET statute_ref = 'y' WHERE id = $1`, [recordSigned])).rejects.toThrow(/寫入後不得修改/);
     await expect(db.query(`UPDATE org.signature_records SET other_subject_id = $2 WHERE id = $1`, [recordSigned, newUlid()])).rejects.toThrow(/寫入後不得修改/);
     await expect(db.query(`UPDATE org.signature_records SET subject_type = 'handover_certificate' WHERE id = $1`, [recordSigned])).rejects.toThrow(/寫入後不得修改/);
@@ -223,7 +178,7 @@ describe('0103：簽章紀錄的約束', () => {
   });
 });
 
-describe('0103：失效紀錄的約束', () => {
+describe('失效紀錄的約束', () => {
   const tryInsert = async (cols: Record<string, unknown>) => {
     const signer = (await db.query<{ id: string }>('SELECT id FROM org.signers WHERE org_id = $1', [orgA])).rows[0].id;
     const base: Record<string, unknown> = {
@@ -251,8 +206,7 @@ describe('0103：失效紀錄的約束', () => {
     await expect(tryInsert({ contract_id: contractB })).rejects.toThrow(/foreign key|外鍵/i);
   });
 
-  it('段一只放行合約', async () => {
-    await expect(tryInsert({ subject_type: 'handover_certificate', contract_id: null, other_subject_id: newUlid() })).rejects.toThrow(/subject_shape/);
+  it('合約的列：contract_id 不得為空', async () => {
     await expect(tryInsert({ contract_id: null })).rejects.toThrow(/subject_shape|not-null|null value/i);
   });
 
@@ -266,7 +220,7 @@ describe('0103：失效紀錄的約束', () => {
   });
 });
 
-describe('0103：既有的保護仍在', () => {
+describe('表層的保護', () => {
   it('兩張表仍啟用並強制 RLS，政策只剩 org_isolation', async () => {
     for (const table of ['signature_records', 'signing_lapses']) {
       const { rows } = await db.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
@@ -281,14 +235,14 @@ describe('0103：既有的保護仍在', () => {
     }
   });
 
-  it('簽章紀錄的兩個觸發器仍在', async () => {
+  it('簽章紀錄的兩個觸發器都在', async () => {
     const { rows } = await db.query<{ tgname: string }>(
       `SELECT tgname FROM pg_trigger WHERE tgrelid = 'org.signature_records'::regclass AND NOT tgisinternal ORDER BY tgname`,
     );
     expect(rows.map((r) => r.tgname)).toEqual(['signature_records_immutable', 'signature_records_no_delete']);
   });
 
-  it('舊的唯一鍵與合約外鍵沒有被刪除，新的唯一鍵含 org_id', async () => {
+  it('兩組唯一鍵都含 org_id，合約外鍵含 org_id', async () => {
     for (const [table, key, newKey] of [
       ['signature_records', 'signature_records_org_id_contract_id_rule_id_key', 'signature_records_subject_rule_key'],
       ['signing_lapses', 'signing_lapses_org_id_contract_id_rule_id_key', 'signing_lapses_subject_rule_key'],

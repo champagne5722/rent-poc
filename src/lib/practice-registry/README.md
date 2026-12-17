@@ -20,7 +20,7 @@ seam 回傳執業主體、當事人簽署人候選、執業人員候選與可簽
 | `live-adapter.test.ts`、`live-adapter.pg.test.ts` | 揭露規則：PGlite，以及真實 PostgreSQL（有 `TEST_DATABASE_URL` 時） |
 | `../pg/registry-disclosure.test.ts` | 個資揭露矩陣：registry 每個函式乘以每種呼叫者關係（見下方「個資揭露矩陣」） |
 
-資料庫端是 `db/migrations/0070_practice_registry_live.sql`，沒有新表。
+資料庫端是 `db/migrations/0025_practitioners.sql`，沒有新表。
 
 ## 怎麼接上：請求時，不需要啟動註冊
 
@@ -53,7 +53,7 @@ vitest 的 `vitest.setup.ts` 設 `PRACTICE_REGISTRY=seed`，所以既有的 rout
 
 ## 簽章人員只從自家指派：呼叫者與執業主體的關係（MIL-200）
 
-ADR-0029 決議 3：合約上的簽章人與當事人簽署人，都由主辦組織從自家指派，任何組織都看不到別的組織的人員。`registry.caller_relation(entity_id)`（內部函式，migration 0084）由資料庫依交易的組織脈絡算出，呼叫者不能指定。
+ADR-0029 決議 3：合約上的簽章人與當事人簽署人，都由主辦組織從自家指派，任何組織都看不到別的組織的人員。`registry.caller_relation(entity_id)`（內部函式，migration 0025_practitioners）由資料庫依交易的組織脈絡算出，呼叫者不能指定。
 
 | 關係 | 條件 | 證號 | email | 核對紀錄 ID | 列出任職時 |
 |---|---|---|---|---|---|
@@ -71,7 +71,7 @@ ADR-0029 決議 3：合約上的簽章人與當事人簽署人，都由主辦組
 
 `bound` 仍存在，因為受託人（例如屋主組織的案件，受託人是業者組織的人員）是合法的跨組織關係。`bound` 只認 `relation = 'mandatary'`。`practitioner` 與 `broker` 是簽章席位，呼叫者能自己指派，所以不產生 `bound`：乙公司把同時是甲公司成員的人指派進席位，乙公司對甲公司的執業主體仍是 `none`。測試在 `registry-disclosure.test.ts` 的「簽章席位成員不產生 bound」。殘餘風險：`org.case_members` 的寫入入口目前只有共同承租人（`POST /api/cases/[id]/members`）與簽章人員的指派（要求執業人員屬於自家組織，見 `resolveAssignmentFacts`），但資料庫本身沒有限制成員必須經對方同意。若之後開放別的成員關係的寫入，必須同步檢查成員的 party 屬於主辦組織或已接受邀請。
 
-`registry.signing_facts()`（0047）沒有放寬，仍只給自己的組織與營運者。跨組織走 `registry.signing_view()`。
+`registry.signing_facts()`沒有放寬，仍只給自己的組織與營運者。跨組織走 `registry.signing_view()`。
 
 ## 個資揭露矩陣
 
@@ -132,7 +132,7 @@ MIL-200 刪掉了 `selecting`。
 
 `signing_view` 單筆查詢的 `bound` 讀得到失效任職，是設計：送簽前檢查要說明被拒的原因。呼叫者必須先知道任職 ID，任職 ID 不可猜。
 
-專任事實沒有查詢函式。`employment_exclusivity_facts` 已在 0072 移除（MIL-186）。判定在 `submit_practitioner` 與 `create_employment` 內，這兩個函式列為「不揭露」：回傳值只有物件 ID 與結果代碼。詳見下方「殘餘風險」。
+專任事實沒有查詢函式。`employment_exclusivity_facts` 已移除（MIL-186）。判定在 `submit_practitioner` 與 `create_employment` 內，這兩個函式列為「不揭露」：回傳值只有物件 ID 與結果代碼。詳見下方「殘餘風險」。
 
 ### 新增或修改函式時
 
@@ -147,13 +147,13 @@ MIL-200 刪掉了 `selecting`。
 
 ### 殘餘風險：專任判定的阻擋結果（待法務確認）
 
-歷史：MIL-165 的矩陣測試發現，0047 的 `employment_exclusivity_facts` 對任何執業主體組織的成員回傳任意證書鍵在各家的任職，含已失效與待驗證的，連同起訖日。證書鍵可以枚舉。0071 先收斂成別家只回已驗證的列。MIL-186 在 `0072_exclusivity_decision_in_writes.sql` 把判定搬進寫入函式，移除這個函式。
+歷史：MIL-165 的矩陣測試發現，當時的 `employment_exclusivity_facts` 對任何執業主體組織的成員回傳任意證書鍵在各家的任職，含已失效與待驗證的，連同起訖日。證書鍵可以枚舉。先收斂成別家只回已驗證的列。MIL-186 在 `0025_practitioners.sql` 把判定搬進寫入函式，移除這個函式。
 
 現在的做法：
 
 - 專任判定在資料庫內，與寫入同一個函式呼叫。別家的任職事實只在函式內部讀取，不回給呼叫者，也不回給應用程式。
 - `registry.exclusivity_verdict` 是內部函式，不授權給 `app_rw`。只有 `submit_practitioner` 與 `create_employment` 呼叫它。
-- `submit_practitioner` 在兩種時機判定：呼叫者目前執業主體還沒有未結束的任職（第一次登錄，或舊任職失效後換證），以及補件改了證號（0117，MIL-188）。被阻擋時什麼都不寫，回傳 `outcome = 'blocked'`。補件改證號而且結論是要求同意書時，同一個交易把這張證書的待驗證任職設成 `consent_required`，回傳 `consent_required = true`。
+- `submit_practitioner` 在兩種時機判定：呼叫者目前執業主體還沒有未結束的任職（第一次登錄，或舊任職失效後換證），以及補件改了證號（MIL-188）。被阻擋時什麼都不寫，回傳 `outcome = 'blocked'`。補件改證號而且結論是要求同意書時，同一個交易把這張證書的待驗證任職設成 `consent_required`，回傳 `consent_required = true`。
 - `create_employment` 在建立任職前判定。被阻擋時回傳 `outcome = 'blocked'`。經紀人員在別家已有已驗證在職時，`consent_required` 為 true。
 - 阻擋用回傳值表示，不用例外。例外會讓同一個交易回滾，應用程式在同一個交易寫的稽核事件（`rule.full_time_block`、`rule.full_time_notice`）也會消失。稽核事件寫在宣稱方組織的鏈。
 - 「今天」取資料庫的台灣日期。函式不收日期參數，因為呼叫者能指定日期，就能用二分法從阻擋與否推出別家任職的起訖日。
@@ -182,7 +182,7 @@ MIL-200 刪掉了 `selecting`。
 
 1. 刪掉 `registry-disclosure-kit.ts` 的 `CALLER_RELATIONS` 裡 `selecting` 那一列。已刪。
 2. 刪掉 `rls-cases/` 內所有 `by.selecting` 的項目。已刪。
-3. 同一個 PR 把 `registry.caller_relation` 最後一個判斷拿掉，並拿掉合約指派那一段（migration 0084）。已做。
+3. 同一個 PR 把 `registry.caller_relation` 最後一個判斷拿掉，並拿掉合約指派那一段（migration 0025_practitioners）。已做。
 4. `bound` 改成不回真實 email，刪掉 `party_signer_candidates` 與 `signing_view` 的 `knownGaps`。已做。
 
 ## 給下游

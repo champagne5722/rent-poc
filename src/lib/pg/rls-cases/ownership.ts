@@ -1,6 +1,6 @@
 // 所有權節點、謄本送件與文件核對（MIL-201，ADR-0026 決議 1、2、6 到 9，ADR-0028 決議 3、4）。
 // 兩張組織表都只增不改（app_rw 只有 SELECT 與 INSERT）：狀態轉移與補件由定義者函式執行。
-// 三個 registry 函式的政策說明（誰能呼叫、回什麼、為什麼）在 migration 0079 的註解與 Linear MIL-201 的留言。
+// 三個 registry 函式的政策說明（誰能呼叫、回什麼、為什麼）在 migration 0070_ownership 的註解與 Linear MIL-201 的留言。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import type { DefinerOnlyTable, OrgTableCase, RegistryFunctionCase, RegistryTableCase, RlsRegistration } from './types';
@@ -120,7 +120,7 @@ const rosterFunctions: Record<string, RegistryFunctionCase> = {
   'registry.get_ownership_roster': {
     probe: (tx, { unitId }) => tx.query('SELECT * FROM registry.get_ownership_roster($1)', [unitId]),
     reason:
-      '以租賃單位 ID 讀所有權部。呼叫者組織必須有物件指向該單位，而且在合併鏈上有已核對的節點，否則回 0 列，與單位不存在逐位元相同。只有物件列（例如代管業者的營運資料）不夠。讀的是呼叫者自己有活的對應（帶過來的也算）的最新一份所有權部（MIL-225 資料段二）：所有權變更之後，留下來的共有人讀到最新核對過的名單，列印日期回 NULL（別人謄本的日期會讓他推知有人交了謄本），不回誰交的、何時交的。登記日期、原因發生日期、登記原因與「其他」的文字（MIL-237，migration 0097）只在這一列是呼叫者自己的、而且對應不是帶過來的時回值，其他列與帶過來的對應一律回 NULL，在 SQL 內處理，不靠畫面藏',
+      '以租賃單位 ID 讀所有權部。呼叫者組織必須有物件指向該單位，而且在合併鏈上有已核對的節點，否則回 0 列，與單位不存在逐位元相同。只有物件列（例如代管業者的營運資料）不夠。讀的是呼叫者自己有活的對應（帶過來的也算）的最新一份所有權部（MIL-225 資料段二）：所有權變更之後，留下來的共有人讀到最新核對過的名單，列印日期回 NULL（別人謄本的日期會讓他推知有人交了謄本），不回誰交的、何時交的。登記日期、原因發生日期、登記原因與「其他」的文字（MIL-237）只在這一列是呼叫者自己的、而且對應不是帶過來的時回值，其他列與帶過來的對應一律回 NULL，在 SQL 內處理，不靠畫面藏',
     disclosure: {
       kind: 'none',
       reason:

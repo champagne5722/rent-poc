@@ -52,7 +52,7 @@ async function seedCase(orgId: string, title: string, members: Array<{ email: st
   const key = buildObjectKey(orgId, 'sign-tasks', taskId, 'signed.pdf');
   await store.current.write(key, PDF, { contentType: 'application/pdf' });
   await withTx({ kind: 'org', orgId }, async (tx) => {
-    await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', $4)`, [caseId, orgId, state, title]);
+    await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', $4)`, [caseId, orgId, state, title]);
     await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, status) VALUES ($1, $2, $3, 'completed')`, [contractId, orgId, caseId]);
     await tx.query(`UPDATE org.cases SET current_contract_id = $2 WHERE id = $1`, [caseId, contractId]);
     for (const m of members) {

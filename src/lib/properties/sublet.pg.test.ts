@@ -103,7 +103,7 @@ describe.skipIf(!adminUrl)('分租單位、持有計數與封存（真實 Postgr
     const aProperty = await whole(orgA);
     const unitId = await withTx({ kind: 'org', orgId: orgA }, async (tx) => (await getProperty(tx, aProperty))!.rental_unit_id);
     const bProperty = newUlid();
-    // 在別人的單位上放一列營運資料：app_rw 不能這樣寫（0101 的 properties_a_origin_guard），改用 app_owner 進入組織脈絡寫入
+    // 在別人的單位上放一列營運資料：app_rw 不能這樣寫（properties_a_origin_guard），改用 app_owner 進入組織脈絡寫入
     await dbh.owner.query('SET ROLE app_owner');
     try {
       await dbh.owner.query(`SELECT set_config('app.org_id', $1, false)`, [orgB]);

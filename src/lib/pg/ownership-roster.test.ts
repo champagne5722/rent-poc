@@ -12,7 +12,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-223 資料段：所有權部的資料表、驗證、寫入點、草稿與讀取函式（migration 0092）。
+// MIL-223 資料段：所有權部的資料表、驗證、寫入點、草稿與讀取函式（migration 0072_ownership_rosters）。
 // 一律以 app_rw 從外部觀察；看 registry 的列或直接寫資料時才用 asRole 換成 app_owner。
 // 真實 PostgreSQL 才測得到的部分（並發核對）在 ownership-roster.pg.test.ts。
 
@@ -66,7 +66,7 @@ const asA = <T>(fn: (tx: OrgTx) => Promise<T>) => asMember(orgA, partyA, fn);
 const asB = <T>(fn: (tx: OrgTx) => Promise<T>) => asMember(orgB, partyB, fn);
 /**
  * 在別人的單位上放一列營運資料，模擬舊資料或維運的寫入。app_rw 不能這樣寫：
- * 0101 的觸發器 properties_a_origin_guard 要求單位是自己建的，所以改用 app_owner 進入組織脈絡寫入。
+ * 觸發器 properties_a_origin_guard 要求單位是自己建的，所以改用 app_owner 進入組織脈絡寫入。
  */
 const plantOperationalRow = (orgId: string, unitId: string) =>
   owner(async () => {

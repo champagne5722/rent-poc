@@ -23,7 +23,6 @@ import { BROKER_NOT_ALLOWED_CODE, BROKER_NOT_ALLOWED_MESSAGE } from '@/lib/pract
 import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
 import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
 import { routingInputError } from '@/lib/signature-routing';
-import { withCurrentRouting } from '@/lib/signature-routing/legacy-routing-snapshot';
 import { statusAnnexInputError } from '@/lib/status-annex';
 import type { ContractFields, SignatureField } from '@/lib/types';
 
@@ -89,7 +88,6 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     const annexError = statusAnnexInputError(isRecord(body.fields) ? body.fields.statusAnnex : undefined);
     if (annexError) return jsonError(400, annexError);
 
-    // 舊形狀的分流條件換成新形狀再存，新寫入不留舊值（MIL-203）。
     // 委託管理合約（MIL-212）：委託人由申請帶入、範本綁定由建立時決定、平台帶入的欄位只由伺服器端寫入，所以不是請求直接蓋在草稿上，
     // 而是經 mergeManagementDraft 只收白名單內的鍵，再由伺服器端重新帶入平台資料
     let fields: ContractFields;
@@ -98,7 +96,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       const merged = mergeManagementDraft(contract.fields, isRecord(body.fields) ? body.fields : {}, items.map((item) => item.propertyId));
       fields = await refreshManagementPlatformFields(tx, id, merged, items);
     } else {
-      fields = withCurrentRouting(contract.contract_type, { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) });
+      fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) };
     }
     // 交付日只由 POST /api/contracts/[id]/review-delivery 寫在合約欄位（MIL-242），fields 裡帶同名的值一律丟掉
     for (const key of REVIEW_DELIVERY_FIELD_KEYS) delete (fields as unknown as Record<string, unknown>)[key];

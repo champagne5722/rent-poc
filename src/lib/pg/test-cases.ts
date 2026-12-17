@@ -19,7 +19,7 @@ export async function seedCases(withTx: WithTx, orgIds: readonly string[], caseI
     await withTx({ kind: 'org', orgId }, async (tx) => {
       for (const caseId of caseIds) {
         await tx.query(
-          `INSERT INTO org.cases (id, org_id, kind, state, business_type, title)
+          `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title)
            VALUES ($1, $2, 'lease', 'active', 'self_managed', '測試案件')
            ON CONFLICT DO NOTHING`,
           [caseId, orgId],

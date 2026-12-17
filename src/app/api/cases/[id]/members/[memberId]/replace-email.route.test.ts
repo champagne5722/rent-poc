@@ -39,7 +39,7 @@ async function seedCase(state = 'active') {
   const caseId = newUlid();
   await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
-    await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '測試案件')`, [caseId, kit.orgA, state]);
+    await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '測試案件')`, [caseId, kit.orgA, state]);
   });
   return caseId;
 }

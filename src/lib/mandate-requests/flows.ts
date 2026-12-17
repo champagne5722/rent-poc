@@ -16,7 +16,7 @@ import { factsOf } from './repository';
 //    撞到別的組織的建號時也一樣，ADR-0028 決議 1、2），記錄確認，記錄個資告知的同意或反對，寫稽核事件。
 // 2. 交易提交後，屋主同意個資告知而且業者有代傳謄本時，讀出檔案，呼叫既有的送件路徑 submitTranscriptFlow，
 //    轉成屋主組織自己的謄本送核對。這一步不改 registry.submit_ownership_transcript。屋主不同意時，謄本不轉。
-// 業者代傳的原檔留在原處，直到屋主送出、收回或連結失效才刪（migration 0086 的函式負責清資料，route 負責刪檔）。
+// 業者代傳的原檔留在原處，直到屋主送出、收回或連結失效才刪（migration 0080_mandate_requests 的函式負責清資料，route 負責刪檔）。
 
 export type TranscriptOutcome =
   /** 已轉成屋主組織的謄本，送平台核對。 */

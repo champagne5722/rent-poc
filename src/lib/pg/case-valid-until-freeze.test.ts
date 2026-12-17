@@ -4,7 +4,7 @@ import { withTx } from './database';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from './route-test-kit';
 import { newUlid } from './ulid';
 
-// 觸發器 cases_valid_until_freeze（0119，MIL-245）：案件離開草稿後，org.cases.valid_until 不得修改。
+// 觸發器 cases_valid_until_freeze（MIL-245）：案件離開草稿後，org.cases.valid_until 不得修改。
 // 連線是 PGlite 的 app_rw，也就是業者自己的身分。業者對自己組織的 org.cases 有 UPDATE 權限，這個觸發器是唯一的欄位守門。
 // 計時器把案件轉成 expired 只改狀態，不受影響（mandate-expiry.test.ts 另有端到端）。
 
@@ -37,8 +37,8 @@ async function draftMandate(validUntil: string | null = null): Promise<string> {
   await kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
     await db.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, case_kind, title, rental_unit_id, source_request_id, valid_until)
-       VALUES ($1, $2, 'management', 'draft', 'management', '測試委託管理案件', $3, $4, $5::date)`,
+      `INSERT INTO org.cases (id, org_id, state, case_kind, title, rental_unit_id, source_request_id, valid_until)
+       VALUES ($1, $2, 'draft', 'management', '測試委託管理案件', $3, $4, $5::date)`,
       [caseId, kit.orgA, granted.unitId, granted.requestId, validUntil],
     );
     await db.query(`SELECT set_config('app.org_id', '', false)`);
@@ -51,7 +51,7 @@ async function unsourcedMandate(state: string): Promise<string> {
   const caseId = newUlid();
   await kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-    await db.query(`INSERT INTO org.cases (id, org_id, kind, state, case_kind, title) VALUES ($1, $2, 'management', $3, 'management', '紙本委託管理案件')`, [caseId, kit.orgA, state]);
+    await db.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, $3, 'management', '紙本委託管理案件')`, [caseId, kit.orgA, state]);
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
   return caseId;

@@ -1,5 +1,5 @@
 // 申請讓業者看得到物件的判定（MIL-210 後半資料段一，MIL-239 接上連結的案件）。純函式，沒有 I/O。
-// 資料庫側的對應是 migration 0104 的 registry.request_valid_for_unit。兩邊跑同一份案例表（grant-cases.ts）。
+// 資料庫側的對應是 migration 0085_request_grants_and_cases 的 registry.request_valid_for_unit。兩邊跑同一份案例表（grant-cases.ts）。
 //
 // 規則：
 // - 申請是 accepted 而且沒有失效（接受後 30 天內沒送合約會失效）：有效。

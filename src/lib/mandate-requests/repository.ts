@@ -14,7 +14,7 @@ import { generateRequestCode, hashRequestCode, requestLinkPath } from './code';
 import { KIND_LABEL } from './messages';
 import { deadlineOf, effectiveStatus, type RequestFacts, type StoredStatus } from './status';
 
-// 申請的資料存取（MIL-206）。申請表在 registry，app_rw 沒有權限，所有讀寫經 migration 0086 的定義者函式。
+// 申請的資料存取（MIL-206）。申請表在 registry，app_rw 沒有權限，所有讀寫經 migration 0080_mandate_requests 的定義者函式。
 // 每個函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 的函式註解。時間由呼叫端傳入，這裡不呼叫 new Date()。
 
 interface PracticeRow {

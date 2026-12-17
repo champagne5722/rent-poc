@@ -9,7 +9,7 @@ export const ORG_A = '01JBKQ0000000000000000000A';
 export const ORG_B = '01JBKQ0000000000000000000B';
 export const PARTY_P = '01JBKQ0000000000000000000P';
 export const OPERATOR_X = '01JBKQ0000000000000000000X';
-/** 種子的平台組織，見 db/migrations/0002_control_orgs.sql。 */
+/** 種子的平台組織，見 db/migrations/0010_accounts_and_audit.sql。 */
 export const PLATFORM_ORG = '00000000000000000000000001';
 
 export const orgCtx = (orgId: string): OrgContext => ({ kind: 'org', orgId });

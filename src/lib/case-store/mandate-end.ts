@@ -25,7 +25,7 @@ export async function closeMandataryMembers(tx: OrgTx, mandateCaseId: string): P
     `SELECT m.id FROM org.case_members m
        JOIN org.cases k ON k.org_id = m.org_id AND k.id = m.case_id
       WHERE k.org_id = current_setting('app.org_id', true)
-        AND k.kind = 'lease' AND k.linked_mandate_case_id = $1
+        AND k.case_kind <> 'management' AND k.linked_mandate_case_id = $1
         AND m.relation = 'mandatary' AND upper_inf(m.valid_period)
       ORDER BY m.id`,
     [mandateCaseId],

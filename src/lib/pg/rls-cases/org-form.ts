@@ -1,4 +1,4 @@
-// 組織型態與管理方能力函式（GitHub #466，規格 #416，migration 0203）。
+// 組織型態與管理方能力函式（GitHub #466，規格 #416，migration 0120_titleholders_and_org_form）。
 // 沒有新表：型態是 control.orgs 的一個欄位，app_rw 對 control.orgs 仍只有 SELECT 與 INSERT（見 control-core.ts）。
 // 對外的函式只認 app.org_id 組織，不收組織參數，也沒有別人能猜的 ID。行為測試在 org-form.test.ts。
 import type { RegistryFunctionCase, RlsRegistration } from './types';

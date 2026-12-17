@@ -7,8 +7,7 @@ import { newUlid } from './ulid';
 import { createWithTx, type WithTx } from './with-tx';
 
 // 全部 migration 套用後，org.outbox.action 的 CHECK 必須是所有票新增動作的聯集。
-// 0008（MIL-87）加了 save_sign_task_files，0053（MIL-120）加了 send_email 並重設清單，
-// 兩條線合併後後者會蓋掉前者，0054 補齊。這個測試固定「每個動作都能寫入」。
+// 新增動作時必須同時改 CHECK 與 OUTBOX_ACTIONS。這個測試固定「每個動作都能寫入」。
 
 describe('org.outbox.action 的 CHECK', () => {
   let testDb: TestDb;

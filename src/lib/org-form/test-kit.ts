@@ -1,6 +1,6 @@
 import type { OrgTx } from '../pg/with-tx';
 
-// 測試用：組織型態與管理方能力的函式（GitHub #466，migration 0203）。#467、#470、#428 共用。
+// 測試用：組織型態與管理方能力的函式（GitHub #466，migration 0120_titleholders_and_org_form）。#467、#470、#428 共用。
 // 寫入函式需要 app.org_id 組織的管理員，讀取函式需要任一角色的成員。
 
 export type OrgForm = 'individual' | 'family' | 'corporate';

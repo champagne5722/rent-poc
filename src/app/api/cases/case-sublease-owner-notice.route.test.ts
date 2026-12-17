@@ -109,7 +109,7 @@ async function subleaseSent(options: { legacyMaster?: boolean; ownerParty?: stri
     masterCaseId = newUlid();
     await kit.asOwner(async (db) => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-      await db.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, rental_unit_id, title) VALUES ($1, $2, 'lease', 'draft', NULL, 'master_lease', $3, '舊包租案件')`, [masterCaseId, kit.orgA, g.unitId]);
+      await db.query(`INSERT INTO org.cases (id, org_id, state, business_type, case_kind, rental_unit_id, title) VALUES ($1, $2, 'draft', NULL, 'master_lease', $3, '舊包租案件')`, [masterCaseId, kit.orgA, g.unitId]);
       await db.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), kit.orgA, masterCaseId, TEST_PARTY_ID]);
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
@@ -466,7 +466,7 @@ describe('不洩漏：屋主、承租人與別的組織對通知一律是零列�
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-describe('資料庫守門：app_rw 直接寫入也不能偽造收件人，留存只增不改（migration 0114）', () => {
+describe('資料庫守門：app_rw 直接寫入也不能偽造收件人，留存只增不改（migration 0040_contracts_and_cases）', () => {
   async function insertNotice(
     s: Done,
     override: Partial<{ recipient: string; subject: string; body: string; contractId: string; caseId: string; ownerParty: string; masterCaseId: string | null; emailTo: string; emailBody: string }> = {},

@@ -77,7 +77,8 @@ test('目錄的每個編號，頁面都有目錄連結、圖區塊與圖片三�
 
 test('頁面目錄的每一列，在它分類（需求或工作流程）的那張目錄表裡', () => {
   const page = read('docs/design-atlas/index.html');
-  const toc = page.split('<h2>目錄</h2>')[1]?.split('<h2>更新紀錄</h2>')[0] ?? '';
+  // 標題帶 id，左側導覽與右側目錄讀它（長報告版型，#869）
+  const toc = page.split(/<h2 id="toc">目錄<\/h2>/)[1]?.split(/<h2[ >]/)[0] ?? '';
   const tables = toc.split('<p class="grp">').slice(1);
   assert.equal(tables.length, 2, '目錄必須有兩張表');
   const byCat = { 需求: tables[0], 工作流程: tables[1] };

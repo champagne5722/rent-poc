@@ -2,7 +2,6 @@ import { runAnchorAudit } from '../audit/anchor/anchor-audit';
 import type { AuditLogger } from '../audit/anchor/audit-log';
 import type { AnchorProviders } from '../audit/anchor/providers-from-env';
 import { runVerifyAudit } from '../audit/anchor/verify-audit';
-import { migrateContractsToCases } from '../case-store/legacy-migration';
 import type { DispatchResult as EmailDispatchResult } from '../notifications';
 import { withTx } from '../pg/database';
 import type { DispatchResult, InboxResult } from '../signing-module/module';
@@ -184,13 +183,6 @@ export function createJobs(deps: JobDeps): JobTable {
 
     async 'scan-timers'(ctx) {
       return { ...(await runScanTimers(deps.timers, { today: taipeiToday(ctx.now), limit: limits.timers })) };
-    },
-
-    // 既有合約遷移成自管租賃案件（MIL-115，ADR-0023 決議 3）。MIL-90 搬完資料後呼叫一次，可重複執行：已有案件的合約不動
-    async 'migrate-contracts-to-cases'(ctx) {
-      const result = await migrateContractsToCases({ now: ctx.now });
-      if (result.failedOrgs.length > 0) console.error(`[jobs] migrate-contracts-to-cases：${result.failedOrgs.length} 個組織失敗`);
-      return { ...result };
     },
 
     // 稽核鏈的每日錨定與驗證（MIL-88，ADR-0019）。有任何組織寫入的鏈才會錨定，沒有新事件就不呼叫外部服務

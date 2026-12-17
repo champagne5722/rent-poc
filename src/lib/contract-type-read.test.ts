@@ -8,7 +8,7 @@ import type { OrgTx } from './pg/with-tx';
 import type { ContractFields } from './types';
 
 // 合約欄位以 contract_type 判別（MIL-73）：既有合約讀入後都是租賃合約的形狀。
-// 合約在 PostgreSQL（PGlite），contract_type 欄位的預設值是 'lease'（db/migrations/0004_contracts.sql）。
+// 合約在 PostgreSQL（PGlite），contract_type 欄位的預設值是 'lease'（db/migrations/0040_contracts_and_cases.sql）。
 
 let kit: RouteDb;
 beforeAll(async () => {

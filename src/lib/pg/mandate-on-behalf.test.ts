@@ -6,12 +6,12 @@ import { createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-212 資料段二（migration 0112）。連線是 PGlite 的 app_rw，RLS 與觸發器生效。看 registry 的列、直接寫資料時才換成 app_owner。
+// MIL-212 資料段二（migration 0085_request_grants_and_cases）。連線是 PGlite 的 app_rw，RLS 與觸發器生效。看 registry 的列、直接寫資料時才換成 app_owner。
 // 分四組：
 //   1. registry.on_behalf_mandate：代操作事實的資料來源。逐條驗證「為什麼是零列」。
 //   2. 業者新增的分租單位列入清單，清單與案件的目前合約在申請完成之後凍結。
 //   3. 業者修改自己建的分租單位列：內容欄位能改，來源欄位與其他有來源的列不能改。
-//   4. registry.notify_mandate_ended：只通知一次，只寫屋主組織，別人呼叫零效果。標題不提移交（#252，migration 0135）。
+//   4. registry.notify_mandate_ended：只通知一次，只寫屋主組織，別人呼叫零效果。標題不提移交（#252，migration 0085_request_grants_and_cases）。
 //   5. registry.notify_mandator_fill_contact：業者擬好委託管理合約草稿，委託人三項資料還沒填，通知屋主一次。代辦帳號不通知（#252）。
 
 let testDb: TestDb;
@@ -244,11 +244,11 @@ describe('on_behalf_mandate：生效中的委託回委託範圍', () => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [practiceOrg]);
       try {
         await db.query(
-          `INSERT INTO org.cases (id, org_id, kind, state, case_kind, business_type, title, rental_unit_id) VALUES ($1, $2, 'lease', 'active', 'lease', 'self_managed', '自管', $3)`,
+          `INSERT INTO org.cases (id, org_id, state, case_kind, business_type, title, rental_unit_id) VALUES ($1, $2, 'active', 'lease', 'self_managed', '自管', $3)`,
           [selfManaged, practiceOrg, m.unit.unitId],
         );
         await db.query(
-          `INSERT INTO org.cases (id, org_id, kind, state, case_kind, business_type, title, rental_unit_id) VALUES ($1, $2, 'lease', 'active', 'sublease', NULL, '轉租', $3)`,
+          `INSERT INTO org.cases (id, org_id, state, case_kind, business_type, title, rental_unit_id) VALUES ($1, $2, 'active', 'sublease', NULL, '轉租', $3)`,
           [sublease, practiceOrg, m.unit.unitId],
         );
       } finally {
@@ -285,7 +285,7 @@ describe('on_behalf_mandate：生效中的委託回委託範圍', () => {
 });
 
 describe('業者新增的分租單位列入委託標的清單', () => {
-  /** 業者在申請含的單位的錨點下新增分租單位（0101 的函式）。 */
+  /** 業者在申請含的單位的錨點下新增分租單位。 */
   const addSublet = (sourceUnit: string, label = '301') =>
     asPractice(async (tx) => {
       const unitId = newUlid();

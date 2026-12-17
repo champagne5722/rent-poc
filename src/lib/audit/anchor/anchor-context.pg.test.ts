@@ -5,7 +5,7 @@ import { newUlid } from '../../pg/ulid';
 import { createWithTx, type DbContext } from '../../pg/with-tx';
 import { appendAudit } from '../append';
 
-// 錨定函式只准沒有組織脈絡的 job 呼叫（MIL-89，0078）。
+// 錨定函式只准沒有組織脈絡的 job 呼叫（MIL-89）。
 // 之前任何 app_rw 連線都能呼叫：org 脈絡的請求讀得到所有組織的鏈編號與雜湊，也能寫入錨定紀錄。
 // 只在有 TEST_DATABASE_URL 時執行。
 const adminUrl = process.env.TEST_DATABASE_URL;

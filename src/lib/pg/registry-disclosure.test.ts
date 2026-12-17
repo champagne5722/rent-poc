@@ -329,7 +329,7 @@ describe('無關的組織探測真實對象與不存在的對象，回應逐值�
 });
 
 describe('直接查詢某個證書鍵在別家有沒有在職（MIL-186）：一律被拒，真實與不存在的證書鍵回應相同', () => {
-  // 0072 移除 employment_exclusivity_facts，專任判定只在 submit_practitioner 與 create_employment 內讀別家的任職。
+  // 沒有 employment_exclusivity_facts 函式，專任判定只在 submit_practitioner 與 create_employment 內讀別家的任職。
   // 寫入路徑的探測測試在 exclusivity-disclosure.test.ts。殘餘風險（待法務確認）寫在 README 的「殘餘風險」。
   const key = (serial: string) => `rental_housing_manager:112:內授營:${serial}`;
   const probe = async (ctx: DbContext, certificateKey: string) => {

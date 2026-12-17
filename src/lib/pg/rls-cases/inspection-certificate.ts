@@ -1,4 +1,4 @@
-// 點交證明（MIL-138 段二，migration 0111）。org 表，沒有 registry 函式，所以沒有個資揭露登記。
+// 點交證明（MIL-138 段二，migration 0110_inspections_and_repairs）。org 表，沒有 registry 函式，所以沒有個資揭露登記。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import { seedInspectionRecord } from './inspection';

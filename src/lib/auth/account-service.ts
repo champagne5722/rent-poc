@@ -105,7 +105,7 @@ export interface IdentityFacts {
 }
 
 /**
- * 登入時的交易是 control 脈絡，讀不到 org.case_members，所以經 0049 的定義者函式 org.party_has_tenant_membership 查。
+ * 登入時的交易是 control 脈絡，讀不到 org.case_members，所以經定義者函式 org.party_has_tenant_membership 查。
  * 它跨組織讀成員表，只回 boolean。呼叫端必須在驗證碼通過之後才呼叫，否則回應差異會洩漏 email 有沒有案件（P0-21 AC6）。
  * listIdentityOptions 與 recheckMembership 都在驗證碼通過、或 session 已建立之後才用它。
  */

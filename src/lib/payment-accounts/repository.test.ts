@@ -73,7 +73,7 @@ describe('收款帳戶 repository', () => {
       // 鏡像帳的 case_id 掛了 org.cases 的複合外鍵（MIL-123），分錄需要一個真實的案件
       const caseId = newUlid();
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type, title)
+        `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title)
          VALUES ($1, $2, 'lease', 'active', 'self_managed', '測試案件')`,
         [caseId, orgId],
       );

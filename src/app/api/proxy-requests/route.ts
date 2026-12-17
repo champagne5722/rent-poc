@@ -11,7 +11,7 @@ import { createProxyRequest, listProxyRequests } from '@/lib/proxy-requests/repo
 import { PROXY_DRAFT_REQUIRED_MESSAGE, PROXY_OWNER_NAME_REQUIRED_MESSAGE } from '@/lib/proxy-requests/texts';
 import { MANDATE_REQUEST_KINDS, type MandateRequestKind } from '@/lib/types';
 
-// 代辦申請的業者端入口（MIL-258，ADR-0033）。每個函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0126 的函式註解。
+// 代辦申請的業者端入口（MIL-258，ADR-0033）。每個函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0090_proxy_requests 的函式註解。
 // 屋主端的公開入口在 /api/proxy-confirm/[code]，不需要登入。代傳謄本沿用 POST /api/mandate-requests/[id]/transcript。
 
 /**

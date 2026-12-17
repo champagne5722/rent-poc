@@ -56,7 +56,7 @@ export const REKEY_REASON_MAX = 200;
 export { REKEY_REJECT_DEFAULT_REASON };
 
 /**
- * 這兩種擋下原因成立時，資料庫會把駁回原因換成預設文字（migration 0127 的 decide_anchor_rekey）：
+ * 這兩種擋下原因成立時，資料庫會把駁回原因換成預設文字（migration 0030_properties 的 decide_anchor_rekey）：
  * 新建號已有人持有（key_in_use），或物件有開啟中的衝突個案（conflict_open）。
  * 擋下原因一次只回一個。其他原因排在前面時，畫面看不出這兩種是否也成立，所以不鎖原因框。
  */

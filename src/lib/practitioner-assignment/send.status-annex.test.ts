@@ -9,7 +9,7 @@ import { createSeedPracticeRegistry, type PracticeRegistryResolution } from '../
 import { defaultStatusAnnex, type StatusAnnex } from '../status-annex';
 import { statusAnnexPageMap, statusAnnexSendReasons } from '../status-annex/server';
 import type { ContractFields, ContractRoutingConditions, SignatureField } from '../types';
-import { replaceAssignments } from './repository';
+import { assignOnTestCase } from './case-seat-test-kit';
 import { loadSendInputs, prepareContractSend } from './send';
 
 // 現況確認附件頁的簽署區域併入送簽前的原因清單（MIL-71）。
@@ -104,7 +104,7 @@ const PAGES = { pageCount: 3, signaturePage: 1, statusAnnexPage: 2 };
 describe('prepareContractSend 收到頁面地圖時檢查附件頁', () => {
   it('執業人員在附件頁沒有簽署區域：擋下，原因併入既有的原因清單', async () => {
     const id = await newContract(BODY_BOXES);
-    await inA((tx) => replaceAssignments(tx, id, [ASSIGN]));
+    await inA((tx) => assignOnTestCase(tx, id, [ASSIGN]));
     const prepared = await prepare(id, PAGES);
     expect(prepared.ok).toBe(false);
     if (prepared.ok) return;
@@ -124,7 +124,7 @@ describe('prepareContractSend 收到頁面地圖時檢查附件頁', () => {
 
   it('附件頁有執業人員的簽署區域時通過', async () => {
     const id = await newContract([...BODY_BOXES, box('p2', 'practitioner', 2, SLOT)]);
-    await inA((tx) => replaceAssignments(tx, id, [ASSIGN]));
+    await inA((tx) => assignOnTestCase(tx, id, [ASSIGN]));
     const prepared = await prepare(id, PAGES);
     expect(prepared.ok).toBe(true);
   });

@@ -33,7 +33,7 @@ beforeEach(async () => {
   // B 只用來驗證「別的組織看不到 A 的案件」，它的案件用 foreignMasterLease 直接備好。
   const a = await createVerifiedCaseProperty(kit, { orgId: kit.orgA, name: '物件' });
   const bPropertyId = newUlid();
-  // app_rw 不能在別人的單位上建物件列（0101 的 properties_a_origin_guard），所以用 app_owner 進入 B 的組織脈絡寫入
+  // app_rw 不能在別人的單位上建物件列（properties_a_origin_guard），所以用 app_owner 進入 B 的組織脈絡寫入
   await kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgB]);
     try {
@@ -53,8 +53,8 @@ const foreignMasterLease = async (): Promise<string> => {
   const id = newUlid();
   await withTx({ kind: 'org', orgId: kit.orgB }, (tx) =>
     tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, rental_unit_id, title)
-       VALUES ($1, $2, 'lease', 'active', NULL, 'master_lease', $3, '別組織的包租案件')`,
+      `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, rental_unit_id, title)
+       VALUES ($1, $2, 'active', NULL, 'master_lease', $3, '別組織的包租案件')`,
       [id, kit.orgB, unit.unitId],
     ),
   );
@@ -90,8 +90,8 @@ async function seedMasterLease(
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
     try {
       await db.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, rental_unit_id, title)
-         VALUES ($1, $2, 'lease', $3, NULL, 'master_lease', $4, '包租案件')`,
+        `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, rental_unit_id, title)
+         VALUES ($1, $2, $3, NULL, 'master_lease', $4, '包租案件')`,
         [caseId, orgId, options.state ?? 'active', unit.unitId],
       );
       if (contractStatus !== null) {

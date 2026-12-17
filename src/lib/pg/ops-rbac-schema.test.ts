@@ -14,12 +14,13 @@ let testDb: TestDb;
 let db: PGliteInterface;
 const owner = <T>(fn: () => Promise<T>) => asRole(db, 'app_owner', fn);
 
-/** migration 檔的第 8 節（預設資料）。它設計成可重複執行，所以能單獨再跑。 */
+/** migration 檔的營運端預設資料一節。它設計成可重複執行，所以能單獨再跑。 */
 function seedSection(): string {
-  const sql = readFileSync(path.join(MIGRATIONS_DIR, '0137_ops_rbac.sql'), 'utf8');
-  const at = sql.indexOf('-- 8. 預設的六個角色與五個部門');
+  const sql = readFileSync(path.join(MIGRATIONS_DIR, '0010_accounts_and_audit.sql'), 'utf8');
+  const at = sql.indexOf('-- 預設的六個角色與五個部門');
   expect(at).toBeGreaterThan(0);
-  return sql.slice(at);
+  // 到下一節的分隔線為止
+  return sql.slice(at, sql.indexOf('-- ====', at));
 }
 
 async function rows<T>(sql: string, params: unknown[] = []): Promise<T[]> {

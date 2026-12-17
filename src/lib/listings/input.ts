@@ -19,7 +19,7 @@ export interface ListingInput {
   location?: MarkedLocation | null;
 }
 
-/** 位置的範圍：臺灣、澎湖、金門與馬祖。資料庫有相同的 CHECK（0276）。 */
+/** 位置的範圍：臺灣、澎湖、金門與馬祖。資料庫有相同的 CHECK。 */
 export const LOCATION_BOUNDS = { minLat: 21.8, maxLat: 26.5, minLng: 118.1, maxLng: 122.2 } as const;
 
 /** 讀 marked_lat 與 marked_lng。兩個都沒帶時回 undefined，兩個都是 null 時回 null，不合格時回錯誤訊息。 */

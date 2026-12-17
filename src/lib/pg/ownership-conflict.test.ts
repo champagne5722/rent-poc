@@ -398,7 +398,7 @@ describe('決定：後來的成立，先前的失效', () => {
     await owner(async () => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgA]);
       for (const state of ['active', 'closed']) {
-        await db.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, rental_unit_id) VALUES ($1, $2, 'lease', $3, 'self_managed', $4)`, [newUlid(), orgA, state, first.unitId]);
+        await db.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, rental_unit_id) VALUES ($1, $2, 'lease', $3, 'self_managed', $4)`, [newUlid(), orgA, state, first.unitId]);
       }
     });
     const r = await decide(later.itemId, 'later_prevails');
@@ -554,7 +554,7 @@ describe('決定：兩方並存', () => {
     const subEarlier = await asA(async (tx) => (await tx.query<Row>('SELECT * FROM registry.create_sublet_unit($1, $2, $3, $4)', [first.unitId, newUlid(), '甲房', null])).rows[0]);
     // 先前的一方新增的後綴是 0001：沒有因為後來的一方的單位而跳號
     expect(subEarlier.suffix).toBe('0001');
-    // 並存的一方與加入的共有人相同：自己的節點已核對，錨點併入存續的錨點。MIL-225 資料段四（0108）之後能在自己的錨點新增分租單位，
+    // 並存的一方與加入的共有人相同：自己的節點已核對，錨點併入存續的錨點。MIL-225 資料段四之後能在自己的錨點新增分租單位，
     // 後綴從 0001 起，與先前的一方各算各的
     const subLater = await asB(async (tx) => (await tx.query<Row>('SELECT * FROM registry.create_sublet_unit($1, $2, $3, $4)', [later.unitId, newUlid(), '二號房', null])).rows[0]);
     expect(subLater.suffix).toBe('0001');

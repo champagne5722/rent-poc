@@ -1,4 +1,4 @@
-// 系統外結算紀錄（MIL-243 資料段，migration 0118）。org 表，沒有 registry 函式，所以沒有個資揭露登記。
+// 系統外結算紀錄（MIL-243 資料段，migration 0040_contracts_and_cases）。org 表，沒有 registry 函式，所以沒有個資揭露登記。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import type { CaseScopedRead, OrgTableCase, RlsRegistration } from './types';
@@ -19,7 +19,7 @@ export async function seedCaseSettlement(tx: OrgTx, orgId: string): Promise<{ id
   await tx.query(`SELECT set_config('app.party_id', $1, true)`, [PENETRATION_SETTLEMENT_PARTY]);
   const caseId = newUlid();
   await tx.query(
-    `INSERT INTO org.cases (id, org_id, kind, state, business_type, title)
+    `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title)
      VALUES ($1, $2, 'lease', 'settling', 'self_managed', '滲透測試結算中案件')`,
     [caseId, orgId],
   );

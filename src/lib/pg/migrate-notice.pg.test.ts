@@ -62,7 +62,7 @@ describe.skipIf(!adminUrl)('migrate 的 NOTICE 輸出', () => {
     expect(lines).toEqual(['[0001_first.sql] NOTICE: 甲類轉換 3 筆', '[0002_second.sql] WARNING: 乙類略過 2 筆']);
   });
 
-  it('scripts/migrate.mjs：真實 migration 的 NOTICE 出現在標準輸出，重跑時輸出與以前相同', async () => {
+  it('scripts/migrate.mjs：執行期間的 NOTICE 出現在標準輸出，重跑時沒有待執行的檔，也沒有 NOTICE', async () => {
     const run = async () => {
       const { stdout } = await execFileAsync(
         process.execPath,
@@ -72,19 +72,23 @@ describe.skipIf(!adminUrl)('migrate 的 NOTICE 輸出', () => {
       return stdout;
     };
 
+    // 基準檔以超級使用者執行時自己不印 NOTICE，所以用事件觸發器在建立 schema 時產生一則，驗證指令有印出來
+    const admin = new Client({ connectionString: dbUrl });
+    await admin.connect();
+    await admin.query(`CREATE FUNCTION public.notice_on_schema() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RAISE NOTICE '測試用的事件觸發器'; END $$`);
+    await admin.query(`CREATE EVENT TRIGGER notice_on_schema ON ddl_command_end WHEN TAG IN ('CREATE SCHEMA') EXECUTE FUNCTION public.notice_on_schema()`);
+    await admin.end();
+
     // 動到角色的步驟必須排隊，與 createPgTestDatabase 相同
     const first = await withClusterLock(adminUrl!, run);
-    // 0089 在空資料庫上印出各類轉換的筆數（全是 0）
-    expect(first).toContain('[0089_registration_application_convert.sql] NOTICE: 0089：已成立的物件 0 筆');
-    expect(first).toContain('[0089_registration_application_convert.sql] NOTICE: 0089：登錄申請 0 筆');
-    // 0084 的 NOTICE 排在 0089 之前，而且每則 NOTICE 都在自己的檔案標籤下
+    // 每則 NOTICE 都在自己的檔案標籤下
+    expect(first).toContain('[0001_roles_and_schemas.sql] NOTICE: 測試用的事件觸發器');
     const noticeLines = first.split('\n').filter((l) => / (NOTICE|WARNING): /.test(l));
     expect(noticeLines.length).toBeGreaterThan(0);
     for (const l of noticeLines) expect(l).toMatch(/^\[(\d{4}_[a-z0-9_]+\.sql|migrate)\] (NOTICE|WARNING): /);
-    expect(first.indexOf('[0084_')).toBeLessThan(first.indexOf('[0089_'));
     expect(first).toContain('已執行：');
 
-    // 沒有待執行的 migration 時，不得有任何 NOTICE，輸出與以前相同
+    // 沒有待執行的 migration 時，不得有任何 NOTICE
     const second = await withClusterLock(adminUrl!, run);
     expect(second).toBe('沒有待執行的 migration\n');
   }, 180_000);

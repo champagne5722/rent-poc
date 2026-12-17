@@ -74,7 +74,7 @@ export const NO_ELIGIBLE_MANAGER_MESSAGE = '貴公司目前沒有通過驗證的
 export const MANAGER_NOT_ELIGIBLE_MESSAGE = '指派的人不是貴公司通過驗證、任職中的租賃住宅管理人員';
 export const ACCEPT_LICENSE_NOT_VERIFIED_MESSAGE = '貴公司的這個業別已不是通過驗證的狀態，不能接受這份申請';
 
-/** 站內通知文字。只寫申請的種類與租賃單位的數量，不帶對方的 email 與名稱。與 migration 0087 的函式同文字。待法務確認。 */
+/** 站內通知文字。只寫申請的種類與租賃單位的數量，不帶對方的 email 與名稱。與 migration 0080_mandate_requests 的函式同文字。待法務確認。 */
 export const ACCEPTED_NOTICE_TITLE = '申請已接受';
 export const ACCEPTED_NOTICE_BODY = (kind: MandateRequestKind, unitCount: number) =>
   `業者接受了你送出的${KIND_LABEL[kind]}，含 ${unitCount} 個租賃單位。`;

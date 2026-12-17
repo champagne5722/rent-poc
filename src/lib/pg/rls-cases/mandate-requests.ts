@@ -1,6 +1,6 @@
 // 申請：委託管理申請與住宅包租申請（MIL-206，spec MIL-193，ADR-0029、ADR-0030）。
 // 兩張表都放 registry，app_rw 沒有任何權限，讀寫都經定義者函式。每個函式的政策（誰能呼叫、回什麼、為什麼）
-// 寫在 migration 0086 的函式註解，與 Linear MIL-206 的留言。
+// 寫在 migration 0080_mandate_requests 的函式註解，與 Linear MIL-206 的留言。
 // 這些函式的參數是申請 ID 或碼的雜湊，不是物件、錨點或租賃單位 ID，所以沒有「A 組織的物件」可探測，probe 填 null。
 // 跨組織與無效碼的逐位元比對寫在 src/lib/pg/mandate-requests-schema.test.ts 與 src/app/api/mandate-requests 的 route 測試。
 import { newUlid } from '../ulid';
@@ -314,7 +314,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: {
       kind: 'none',
       reason:
-        '擬約時平台帶入的標示：每個單位的建號（業者本來就讀得到錨點與建號，0100），加上委託人自己那一列的應有部分（權利範圍，是這份契約的內容）。不回其他共有人的姓名、列號與應有部分，也不回他們在不在平台上。沒有所有權部的舊物件回 unknown，不回任何數值（MIL-212）',
+        '擬約時平台帶入的標示：每個單位的建號（業者本來就讀得到錨點與建號），加上委託人自己那一列的應有部分（權利範圍，是這份契約的內容）。不回其他共有人的姓名、列號與應有部分，也不回他們在不在平台上。沒有所有權部的舊物件回 unknown，不回任何數值（MIL-212）',
     },
   },
   'registry.request_manager': {

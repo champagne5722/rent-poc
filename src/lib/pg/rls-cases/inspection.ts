@@ -1,5 +1,5 @@
-// 入住與退租點交（MIL-135，migration 0102）：點交紀錄、照片、補充紀錄、承租人確認。四張表都是 org 表，沒有 registry 函式，
-// 所以沒有個資揭露登記。退租的催告表（MIL-136，migration 0110）同樣是 org 表，沒有 registry 函式。
+// 入住與退租點交（MIL-135，migration 0110_inspections_and_repairs）：點交紀錄、照片、補充紀錄、承租人確認。四張表都是 org 表，沒有 registry 函式，
+// 所以沒有個資揭露登記。退租的催告表（MIL-136，migration 0110_inspections_and_repairs）同樣是 org 表，沒有 registry 函式。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import { seedLedgerCase } from './ledger';
@@ -41,7 +41,7 @@ export async function seedInspectionRecord(
 }
 
 const orgTables: Record<string, OrgTableCase> = {
-  // 催告（MIL-136，migration 0110）：只增不改。種子先建送出的退租點交，所定期限用資料庫的今天加 5 天
+  // 催告（MIL-136，migration 0110_inspections_and_repairs）：只增不改。種子先建送出的退租點交，所定期限用資料庫的今天加 5 天
   'org.inspection_demand_notices': {
     appendOnly: true,
     async seed(tx, orgId) {

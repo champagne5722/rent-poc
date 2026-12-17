@@ -6,7 +6,7 @@ import { POST as postConfirm } from '@/app/api/proxy-confirm/[code]/confirm/rout
 import { codeCtx, confirmBody, createProxy, ownerSideCounts, requestRow } from './test-kit';
 import { hashProxyCode } from './code';
 
-// 代辦申請的資料庫函式（MIL-258，migration 0126）：脈絡守門、輸入檢查、資料表的約束。
+// 代辦申請的資料庫函式（MIL-258，migration 0090_proxy_requests）：脈絡守門、輸入檢查、資料表的約束。
 // 流程與回應的測試在 src/app/api/proxy-confirm 與 src/app/api/proxy-requests。
 
 vi.mock('@/lib/current-request-context', async () => ({

@@ -11,7 +11,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-227 資料段二甲：營運者核對、退回、計入門檻、撤回同意與屋主端的人數合計（migration 0113）。
+// MIL-227 資料段二甲：營運者核對、退回、計入門檻、撤回同意與屋主端的人數合計（migration 0100_co_owner_consents）。
 // 一律以 app_rw 從外部觀察，營運者函式用 operator 脈絡呼叫，看 registry 的列或呼叫內部函式時才用 asRole 換成 app_owner。
 // 資料準備沿用 co-owner-consents.test.ts 的做法（王先生與弟弟各 1/2）。真實 PostgreSQL 的權限在 co-owner-consent-review.pg.test.ts。
 
@@ -337,7 +337,7 @@ async function plant(orgId: string, contractId: string, opts: { holders: string[
 
 // ---------------------------------------------------------------------------
 
-describe('函式的授權與屬性（0113）', () => {
+describe('函式的授權與屬性', () => {
   const GRANTED = [
     'check_co_owner_consent_for_contract',
     'co_owner_consent_summary',

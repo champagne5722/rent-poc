@@ -1,4 +1,4 @@
-// 點交證明在系統外完成的紀錄（MIL-254 資料段，migration 0124）。org 表，沒有 registry 函式，所以沒有個資揭露登記。
+// 點交證明在系統外完成的紀錄（MIL-254 資料段，migration 0110_inspections_and_repairs）。org 表，沒有 registry 函式，所以沒有個資揭露登記。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
 import type { CaseScopedRead, OrgTableCase, RlsRegistration } from './types';
@@ -20,7 +20,7 @@ export async function seedInspectionExternalCompletion(tx: OrgTx, orgId: string)
   await tx.query(`SELECT set_config('app.party_id', $1, true)`, [PENETRATION_EXTERNAL_COMPLETION_PARTY]);
   const caseId = newUlid();
   await tx.query(
-    `INSERT INTO org.cases (id, org_id, kind, state, business_type, title)
+    `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title)
      VALUES ($1, $2, 'lease', 'move_out', 'managed', '滲透測試退租中案件')`,
     [caseId, orgId],
   );

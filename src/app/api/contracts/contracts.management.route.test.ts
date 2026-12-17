@@ -95,13 +95,12 @@ describe('建立委託管理案件與合約草稿', () => {
     const body = (await json(res)).data;
     expect(body).toMatchObject({ case_kind: 'management' });
 
-    const [kase] = await rows<{ kind: string; case_kind: string; state: string; business_type: string | null; source_request_id: string; rental_unit_id: string; property_id: string | null; current_contract_id: string }>(
+    const [kase] = await rows<{ case_kind: string; state: string; business_type: string | null; source_request_id: string; rental_unit_id: string; property_id: string | null; current_contract_id: string }>(
       kit.orgA,
-      'SELECT kind, case_kind, state, business_type, source_request_id, rental_unit_id, property_id, current_contract_id FROM org.cases WHERE id = $1',
+      'SELECT case_kind, state, business_type, source_request_id, rental_unit_id, property_id, current_contract_id FROM org.cases WHERE id = $1',
       [body.case_id],
     );
     expect(kase).toEqual({
-      kind: 'management',
       case_kind: 'management',
       state: 'draft',
       business_type: null,

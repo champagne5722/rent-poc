@@ -1,5 +1,5 @@
 // 入帳確認、配置、預收與押金累計的讀取（MIL-125）。只讀，不寫。
-// 查詢靠 RLS 篩選：主辦組織讀得到全部，案件成員只讀得到 migration 0075 開放的關係（lessor）。
+// 查詢靠 RLS 篩選：主辦組織讀得到全部，案件成員只讀得到 migration 0060_ledger 開放的關係（lessor）。
 // 金額欄位是 bigint，驅動可能回字串，一律轉 text 再轉 number 並檢查安全整數。
 
 import { listPeriods, toMoney } from '../case-ledger/reads';
