@@ -4,7 +4,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// 修繕紀錄的讀取政策、觸發器與併發，在真實 PostgreSQL 上的行為（MIL-133，migration 0109）。
+// 修繕紀錄的讀取政策、觸發器與併發，在真實 PostgreSQL 上的行為（MIL-133，migration 0110_inspections_and_repairs）。
 // PGlite 的完整案例在 repair-schema.test.ts。這裡驗證三件在真實 PostgreSQL 才可靠的事：
 // 1. 承租人（party 脈絡）讀得到紀錄與照片，讀不到內部備註。連線池只開少數條時，政策函式的防遞迴旗標不外洩。
 // 2. 完成與寫照片同時發生：照片的觸發器用 FOR SHARE 讀父列，後到的交易等前一個提交後重新檢查狀態，完成之後不會多一張照片。
@@ -61,7 +61,7 @@ describe.skipIf(!adminUrl)('修繕紀錄的政策與觸發器（真實 PostgreSQ
     ]) {
       await o.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, 'x')`, [id, email]);
     }
-    await o.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed')`, [caseA, orgA]);
+    await o.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed')`, [caseA, orgA]);
     for (const [party, relation] of [
       [lessor, 'lessor'],
       [lessee1, 'lessee'],

@@ -16,8 +16,8 @@ import { actAs, setupRouteDb, TEST_PARTY_ID, type RouteDb } from '../pg/route-te
 import type { OrgTx } from '../pg/with-tx';
 import { getProperty } from '../properties';
 import { createSeedPracticeRegistry, type PracticeRegistryResolution } from '../practice-registry';
-import { replaceAssignments, type CaseSeatMember } from '../practitioner-assignment/repository';
-import { newUlid } from '../pg/ulid';
+import { assignOnTestCase } from '../practitioner-assignment/case-seat-test-kit';
+import { getAssignments } from '../practitioner-assignment/repository';
 import { loadSendInputs, prepareContractSend } from '../practitioner-assignment/send';
 import { listSignatureRecords } from '../signature-records/repository';
 import type { SigningDb } from '../signing-module/db';
@@ -154,17 +154,9 @@ async function setup(registry: PracticeRegistryResolution = seed, { practitioner
   if (caseId) await inA((tx) => attachContract(tx, caseId!, id));
   // 審閱期（MIL-242）：線上送簽要有交付日並滿三個曆日
   await deliverContractAs(kit.orgA, id);
-  // 合約掛在案件下時，指派存成案件成員（MIL-200），要帶執業人員的 party。seed 的 partyId 不是 ULID，換成真實的
-  const seats: CaseSeatMember[] = [];
-  if (caseId) {
-    const partyId = newUlid();
-    await kit.asOwner((db) =>
-      db.query('INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)', [partyId, `${partyId.toLowerCase()}@seed.test`, '陳怡君']),
-    );
-    seats.push({ slot: SLOT, partyId, relation: 'practitioner' });
-  }
+  // 指派存成案件成員（MIL-200）。沒有案件的合約由測試工具補一個
   await inA((tx) =>
-    replaceAssignments(tx, id, [{ slot: SLOT, entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: 'ps-wang' }], seats),
+    assignOnTestCase(tx, id, [{ slot: SLOT, entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: 'ps-wang' }]),
   );
   const prepared = await inA(async (tx) => ({ contract: (await getContract(tx, id))!, inputs: await loadSendInputs(tx, id) })).then(
     ({ contract, inputs }) => prepareContractSend(contract, inputs, seed, SEND_AT),
@@ -433,6 +425,6 @@ describe('撤回後複製為新草稿（ADR-0006）', () => {
     // 新草稿不帶舊的簽署任務與簽章紀錄，全員重簽
     expect(await countOf('SELECT COUNT(*)::int AS n FROM org.sign_tasks WHERE subject_id = $1', newId)).toBe(0);
     expect(await inA((tx) => listSignatureRecords(tx, newId))).toEqual([]);
-    expect(await countOf('SELECT COUNT(*)::int AS n FROM org.contract_practitioner_assignments WHERE contract_id = $1', newId)).toBe(1);
+    expect(await inA((tx) => getAssignments(tx, newId))).toHaveLength(1);
   });
 });

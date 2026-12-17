@@ -6,7 +6,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type WithTx } from './with-tx';
 
-// MIL-239：申請與案件的連結，在真實 PostgreSQL 上驗證（migration 0104）。
+// MIL-239：申請與案件的連結，在真實 PostgreSQL 上驗證（migration 0085_request_grants_and_cases）。
 // PGlite 的角色與權限模型與真實 PostgreSQL 不同。這裡確認：
 //   1. org.cases 的觸發器 cases_source_guard：別人的申請、無效的申請、種類不對應，錯誤都與申請不存在逐欄相同。
 //   2. 來源申請建立後不得修改，結束的案件不得改回進行中。業者（app_rw）直接 UPDATE 也一樣。
@@ -132,9 +132,9 @@ describe.skipIf(!adminUrl)('申請與案件的連結（真實 PostgreSQL）', ()
     const id = newUlid();
     return as((tx) =>
       tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, case_kind, business_type, title, rental_unit_id, source_request_id)
-         VALUES ($1, $2, $3, 'draft', $4, $5, '案件', $6, $7)`,
-        [id, orgId, caseKind === 'management' ? 'management' : 'lease', caseKind, businessType, input.unitId, input.requestId],
+        `INSERT INTO org.cases (id, org_id, state, case_kind, business_type, title, rental_unit_id, source_request_id)
+         VALUES ($1, $2, 'draft', $3, $4, '案件', $5, $6)`,
+        [id, orgId, caseKind, businessType, input.unitId, input.requestId],
       ),
     ).then(() => id);
   };
@@ -145,15 +145,6 @@ describe.skipIf(!adminUrl)('申請與案件的連結（真實 PostgreSQL）', ()
   /** 業者讀得到的、因為這份申請建的物件列。 */
   const propertyIds = (fn: Who, requestId: string) =>
     fn<string[]>(async (tx) => ((await tx.query('SELECT id FROM org.properties WHERE source_request_id = $1', [requestId])) as { rows: Array<{ id: string }> }).rows.map((r) => r.id));
-
-  it('觸發器的順序：cases_default_case_kind 先補案件種類，cases_source_guard 再檢查', async () => {
-    const { rows } = await dbh.owner.query<{ tgname: string }>(
-      `SELECT tgname FROM pg_trigger WHERE tgrelid = 'org.cases'::regclass AND NOT tgisinternal AND (tgtype & 2) = 2 AND (tgtype & 1) = 1 ORDER BY tgname`,
-    );
-    const names = rows.map((r) => r.tgname);
-    expect(names.indexOf('cases_default_case_kind')).toBeGreaterThanOrEqual(0);
-    expect(names.indexOf('cases_source_guard')).toBeGreaterThan(names.indexOf('cases_default_case_kind'));
-  });
 
   it('有效的申請、種類對應：建得起來，鏡像跟著建立，案件的狀態改變時鏡像跟著改', async () => {
     const { unit, id } = await acceptedRequest('management');

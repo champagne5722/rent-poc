@@ -9,7 +9,7 @@ import { createMockAnchorProvider, type MockAnchorProvider } from './mock-provid
 import type { AnchorProvider } from './provider';
 import { runVerifyAudit, verifyChainAnchors } from './verify-audit';
 
-const DEFAULT_ORG = '00000000000000000000000002'; // 種子的預設組織（0002_control_orgs.sql），control.orgs 裡一起列出
+const DEFAULT_ORG = '00000000000000000000000002'; // 種子的預設組織（0010_accounts_and_audit.sql），control.orgs 裡一起列出
 
 // verify-audit（MIL-88，ADR-0019 決議 13，P0-23 AC4）。逐組織 set_config 驗證本地鏈與已存的葉、證明、回執。
 // 竄改一律用超級使用者並關掉觸發器，模擬資料庫被入侵。

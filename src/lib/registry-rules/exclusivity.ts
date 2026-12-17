@@ -95,7 +95,7 @@ export type CreationVerdict = 'blocked' | 'consent_required' | 'clear';
 
 /**
  * 判定點 1 的規則本體：只看別家有沒有涵蓋今天的已驗證任職，以及證書種類。
- * 資料庫的 registry.exclusivity_verdict()（0072）做同一件事，正式流程以它為準（MIL-186）。
+ * 資料庫的 registry.exclusivity_verdict()做同一件事，正式流程以它為準（MIL-186）。
  * 這個函式是規則的參考實作，測試固定兩者對同一組輸入的結論相同。
  */
 export function classifyEmploymentCreation(input: Pick<ExclusivityBase, 'certificateKind' | 'entityId' | 'today' | 'otherEmployments'>): CreationVerdict {

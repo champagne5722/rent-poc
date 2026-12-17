@@ -1,7 +1,7 @@
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 
-// 測試用：用資料庫函式建立與讀寫所有權人（GitHub #463，migration 0200）。後續票共用。
+// 測試用：用資料庫函式建立與讀寫所有權人（GitHub #463，migration 0120_titleholders_and_org_form）。後續票共用。
 // 組織來源的所有權人走正式函式（registry.create_titleholder、registry.update_titleholder），在組織管理員的脈絡內呼叫。
 // 謄本來源的所有權人沒有使用者入口，只能用管理者連線直接寫（seedTranscriptTitleholder），
 // 之後的版本走核對函式專用的 registry.append_titleholder_version。

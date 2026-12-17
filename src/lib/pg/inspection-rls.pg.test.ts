@@ -4,7 +4,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// 入住點交的讀取政策、觸發器與併發，在真實 PostgreSQL 上的行為（MIL-135，migration 0102）。
+// 入住點交的讀取政策、觸發器與併發，在真實 PostgreSQL 上的行為（MIL-135，migration 0110_inspections_and_repairs）。
 // PGlite 的完整案例在 inspection-schema.test.ts。這裡驗證三件在真實 PostgreSQL 才可靠的事：
 // 1. 承租人（party 脈絡）看不到草稿，送出後看得到。連線池只開 1 條時，政策函式的防遞迴旗標不外洩。
 // 2. 承租人確認的觸發器：只有案件目前有效的承租人能確認，全部確認才能標為已確認。
@@ -33,7 +33,7 @@ describe.skipIf(!adminUrl)('入住點交的政策與觸發器（真實 PostgreSQ
 
   const makeCase = async (): Promise<string> => {
     const id = newUlid();
-    await dbh.owner.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed')`, [id, orgA]);
+    await dbh.owner.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed')`, [id, orgA]);
     for (const [party, relation] of [
       [lessor, 'lessor'],
       [lessee1, 'lessee'],
@@ -68,7 +68,7 @@ describe.skipIf(!adminUrl)('入住點交的政策與觸發器（真實 PostgreSQ
     ]) {
       await o.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, 'x')`, [id, email]);
     }
-    await o.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed')`, [caseA, orgA]);
+    await o.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed')`, [caseA, orgA]);
     for (const [party, relation] of [
       [lessor, 'lessor'],
       [lessee1, 'lessee'],

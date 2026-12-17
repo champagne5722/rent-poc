@@ -1,4 +1,4 @@
-// 所有權人（GitHub #463，規格 #416，migration 0200，ADR-0095 決議 2）。
+// 所有權人（GitHub #463，規格 #416，migration 0120_titleholders_and_org_form，ADR-0095 決議 2）。
 // 四張 registry 表（核心、版本、認領、併入）只增不改，app_rw 沒有任何直接權限，讀寫只經定義者函式。
 // 組織來源的所有權人是組織私有資料，卻放在沒有組織隔離的 registry，所以隔離只靠函式內的檢查：
 // 只認 app.org_id 組織的認領，不收組織參數。行為測試（含兩個組織與平台營運者的跨組織讀取）在 titleholders.test.ts。

@@ -5,7 +5,7 @@ import { newUlid } from '../pg/ulid';
 import { createWithTx, type WithTx } from '../pg/with-tx';
 import { defineConsentSignRequestSuite, type OwnerQuery } from './consent-sign-requests-suite';
 
-// 同意簽署要求與聯絡表（#537，migration 0261）。真實 PostgreSQL 版，只在有 TEST_DATABASE_URL 時執行。
+// 同意簽署要求與聯絡表（#537，migration 0105_consent_sign_requests）。真實 PostgreSQL 版，只在有 TEST_DATABASE_URL 時執行。
 // PGlite 版是 consent-sign-requests.test.ts，兩邊共用 consent-sign-requests-suite.ts。
 
 const adminUrl = process.env.TEST_DATABASE_URL;

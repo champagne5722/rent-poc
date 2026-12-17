@@ -219,9 +219,9 @@ export function createRequestKit(getEnv: () => RequestKitEnv) {
       await env.db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
       try {
         await env.db.query(
-          `INSERT INTO org.cases (id, org_id, kind, state, case_kind, business_type, title, rental_unit_id, source_request_id)
-           VALUES ($1, $2, $3, 'draft', $4, $5, '測試案件', $6, $7)`,
-          [id, orgId, caseKind === 'management' ? 'management' : 'lease', caseKind, caseKind === 'lease' ? 'managed' : null, unitId, requestId],
+          `INSERT INTO org.cases (id, org_id, state, case_kind, business_type, title, rental_unit_id, source_request_id)
+           VALUES ($1, $2, 'draft', $3, $4, '測試案件', $5, $6)`,
+          [id, orgId, caseKind, caseKind === 'lease' ? 'managed' : null, unitId, requestId],
         );
         // 委託管理案件涵蓋的租賃單位由目前合約的清單決定（MIL-212）：給案件一份草稿合約，清單有這個單位
         if (caseKind === 'management' && requestId !== null) {

@@ -6,7 +6,7 @@ import { deskTicket } from '../practice-entities/ticket';
 import type { OperatorRuns } from './desk';
 import { readTranscriptBytes, type OpenFileResult } from './flows';
 
-// 審核台的共有人同意書核對（MIL-227 資料段二甲，migration 0113）。
+// 審核台的共有人同意書核對（MIL-227 資料段二甲，migration 0100_co_owner_consents）。
 //
 // 兩種交易（同 desk.ts）：
 // - platform：平台組織的 operator 脈絡。讀審核台項目標頭（登錄方組織 ID），資料庫函式先呼叫 assert_operator()。

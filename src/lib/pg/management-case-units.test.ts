@@ -7,7 +7,7 @@ import { newUlid } from './ulid';
 import { createWithTx, type WithTx } from './with-tx';
 import type { OrgTx } from './with-tx';
 
-// MIL-212 資料段一（migration 0106）。連線是 PGlite 的 app_rw，RLS 與觸發器生效。看 registry 的列、直接寫資料時才換成 app_owner。
+// MIL-212 資料段一（migration 0085_request_grants_and_cases）。連線是 PGlite 的 app_rw，RLS 與觸發器生效。看 registry 的列、直接寫資料時才換成 app_owner。
 // 分五組：
 //   1. 一個委託管理案件涵蓋清單上的每個單位：已完成的申請對每個單位都有效，結束的案件對每個單位都無效。
 //   2. 清單的守門：只能是來源申請涵蓋的單位，合約送出之後不能改，送出之前改了鏡像跟著改，鏡像 app_rw 碰不到。
@@ -117,7 +117,7 @@ describe('一個委託管理案件涵蓋清單上的每個單位', () => {
     expect(await validFor(requestId, c)).toBe(true);
     await setCaseState(practiceOrg, caseId, 'terminated');
     for (const unit of [a, b, c]) expect(await validFor(requestId, unit)).toBe(false);
-    // 結束的案件不能改回進行中（0104），任何角色都一樣，所以業者不能靠它讓已完成的申請繼續有效
+    // 結束的案件不能改回進行中，任何角色都一樣，所以業者不能靠它讓已完成的申請繼續有效
     const revived = await failure(() => setCaseState(practiceOrg, caseId, 'active'));
     expect(revived?.code).toBe('42501');
     for (const unit of [a, b, c]) expect(await validFor(requestId, unit)).toBe(false);
@@ -173,7 +173,7 @@ describe('一個委託管理案件涵蓋清單上的每個單位', () => {
     expect(await validFor(requestId, b)).toBe(true);
   });
 
-  it('申請完成之後清單與案件的目前合約凍結（0112）：新增、修改、刪除與改指向都被擋下', async () => {
+  it('申請完成之後清單與案件的目前合約凍結：新增、修改、刪除與改指向都被擋下', async () => {
     const { a, b, requestId, finish } = await threeUnits();
     const caseId = await seedCase(requestId, a, { caseKind: 'management' });
     const contractId = await currentContractOf(caseId);

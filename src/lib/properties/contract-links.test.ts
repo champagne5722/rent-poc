@@ -48,7 +48,7 @@ async function addCase(orgId: string, propertyId: string, state = 'draft'): Prom
   const caseId = newUlid();
   await inOrg(orgId, (tx) =>
     tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, property_id)
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, property_id)
        VALUES ($1, $2, 'lease', $3, 'self_managed', '案件', $4)`,
       [caseId, orgId, state, propertyId],
     ),

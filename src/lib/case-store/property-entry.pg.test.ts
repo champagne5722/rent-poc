@@ -31,7 +31,7 @@ describe.skipIf(!adminUrl)('從物件建立案件的入口查詢（真實 Postgr
       contractId,
       orgId,
     ]);
-    await o.query(`INSERT INTO org.cases (id, org_id, kind, state, case_kind, title, current_contract_id) VALUES ($1, $2, 'management', $3, 'management', 't', $4)`, [
+    await o.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title, current_contract_id) VALUES ($1, $2, $3, 'management', 't', $4)`, [
       caseId,
       orgId,
       state,
@@ -48,7 +48,7 @@ describe.skipIf(!adminUrl)('從物件建立案件的入口查詢（真實 Postgr
   const seedMasterLease = async (orgId: string, state: 'draft' | 'active') => {
     const caseId = newUlid();
     await dbh.owner.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, rental_unit_id, title) VALUES ($1, $2, 'lease', $3, NULL, 'master_lease', $4, 't')`,
+      `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, rental_unit_id, title) VALUES ($1, $2, $3, NULL, 'master_lease', $4, 't')`,
       [caseId, orgId, state, unitId],
     );
     return caseId;

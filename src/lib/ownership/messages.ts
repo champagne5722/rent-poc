@@ -168,7 +168,7 @@ export function rekeyRejectedBody(reason: string): string {
 /**
  * 營運者駁回時建議用的原因。新建號有人持有、謄本不符等情況共用這一句，申請人從原因看不出是哪一種。
  * 新建號已有人持有或物件有開啟中的衝突個案時，系統一定改用這一句，不採用營運者輸入的原因（資料庫函式強制，
- * 文字與 migration 0127 的 decide_anchor_rekey 逐字相同，測試比對）。其他情況照營運者輸入的原因。
+ * 文字與 migration 0030_properties 的 decide_anchor_rekey 逐字相同，測試比對）。其他情況照營運者輸入的原因。
  */
 export const REKEY_REJECT_DEFAULT_REASON = '新建號與新謄本的核對未通過，請確認建號與謄本後重新送出';
 

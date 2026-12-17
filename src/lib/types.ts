@@ -646,7 +646,6 @@ export interface EquipmentAnnexSnapshot {
  * 分流條件（ADR-0021 決議 1）：收在 `fields.routing`，由建約入口依案件種類寫入並隨草稿保存。
  * 選填：沒有這個鍵的合約視為自管租賃合約。
  * 形狀是案件種類加「是否有經紀業者居間」。只有租賃案件帶業務類型（ADR-0030 決議 3，MIL-203）。
- * 2026-11-28 以前建立的合約存舊形狀，讀取時由 src/lib/signature-routing/legacy-routing-snapshot.ts 換成這個形狀。
  * 形狀與讀取規則見 src/lib/signature-routing/README.md。
  */
 export type ContractRoutingConditions =
@@ -919,7 +918,7 @@ export interface ManagementMandataryInfo extends LeasePartyContact {
 
 /**
  * 委託管理合約欄位值（MIL-74）。委託人（甲方）與受託人（乙方）的姓名與 email、委託期間、報酬約定。
- * 受託人的執業主體與專任管理人員存在指派表（contract_practitioner_assignments），
+ * 受託人的執業主體與專任管理人員存成案件成員（org.case_members 的席位欄），
  * 委託標的清單與委託範圍存在 contract_mandate_items（src/lib/mandate-schedule），不在欄位裡。
  * 受託人是執業主體時，乙方姓名與 email 由當事人簽署人帶入（ADR-0018 決議 2）。
  *
@@ -1102,7 +1101,7 @@ export const CONTRACT_EVENT_TYPE_LABELS: Record<ContractEventType, string> = {
 };
 
 // 簽署人的行為者一律用簽署角色。landlord 是送簽與撤回的發動者，tenant 只有舊資料。
-// 合約歷程的行動者。清單必須和 contract_events 的 actor CHECK 一致（0004），共有人不會出現在合約歷程。
+// 合約歷程的行動者。清單必須和 contract_events 的 actor CHECK 一致，共有人不會出現在合約歷程。
 export const CONTRACT_EVENT_ACTORS = ['landlord', 'tenant', 'system', 'party_a', 'party_b', 'practitioner'] as const;
 export type ContractEventActor = (typeof CONTRACT_EVENT_ACTORS)[number];
 

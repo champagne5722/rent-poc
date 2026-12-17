@@ -43,12 +43,12 @@ const write = (orgId: string, n: number) =>
 
 describe('稽核 job 的註冊', () => {
   it('提供錨定服務時註冊 anchor-audit 與 verify-audit', () => {
-    expect(Object.keys(setup().jobs).sort()).toEqual(['anchor-audit', 'drain-inbox', 'drain-outbox', 'migrate-contracts-to-cases', 'scan-timers', 'verify-audit']);
+    expect(Object.keys(setup().jobs).sort()).toEqual(['anchor-audit', 'drain-inbox', 'drain-outbox', 'scan-timers', 'verify-audit']);
   });
 
   it('沒有提供時不註冊，其他 job 不受影響', async () => {
     const { jobs } = setup({});
-    expect(Object.keys(jobs).sort()).toEqual(['drain-inbox', 'drain-outbox', 'migrate-contracts-to-cases', 'scan-timers']);
+    expect(Object.keys(jobs).sort()).toEqual(['drain-inbox', 'drain-outbox', 'scan-timers']);
   });
 });
 

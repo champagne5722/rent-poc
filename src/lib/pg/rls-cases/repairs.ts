@@ -1,4 +1,4 @@
-// 修繕紀錄（MIL-133，migration 0109）：修繕紀錄、照片、內部備註。三張都是 org 表，沒有 registry 函式，
+// 修繕紀錄（MIL-133，migration 0110_inspections_and_repairs）：修繕紀錄、照片、內部備註。三張都是 org 表，沒有 registry 函式，
 // 所以沒有個資揭露登記。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';

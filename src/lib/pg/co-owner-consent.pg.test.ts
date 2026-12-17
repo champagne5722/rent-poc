@@ -11,7 +11,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-226 資料段：共有人同意門檻在真實 PostgreSQL 上的行為（migration 0099）。
+// MIL-226 資料段：共有人同意門檻在真實 PostgreSQL 上的行為（migration 0100_co_owner_consents）。
 // PGlite 的 numeric 與權限模型與真實 PostgreSQL 不同。這裡確認：
 //   1. 共用案例表在真實 PostgreSQL 的 numeric 運算下結果相同。
 //   2. 真實 RLS 與角色下，內部函式 app_rw 不能執行，其他組織探測不到任何東西。

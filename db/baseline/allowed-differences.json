@@ -1,1 +1,65 @@
-[]
+[
+  {
+    "rule": "C2",
+    "reason": "執業人員指派的過渡表。指派已存成案件成員（org.case_members 的席位欄，MIL-200），這張表只給沒有案件的舊合約用",
+    "removed": [
+      "column org.contract_practitioner_assignments.assigned_at",
+      "column org.contract_practitioner_assignments.contract_id",
+      "column org.contract_practitioner_assignments.entity_id",
+      "column org.contract_practitioner_assignments.id",
+      "column org.contract_practitioner_assignments.org_id",
+      "column org.contract_practitioner_assignments.party_signer_id",
+      "column org.contract_practitioner_assignments.practitioner_id",
+      "column org.contract_practitioner_assignments.slot",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_assigned_at_not_null",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_contract_id_not_null",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_entity_id_not_null",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_id_check",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_id_not_null",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_org_id_contract_id_fkey",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_org_id_contract_id_slot_key",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_org_id_fkey",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_org_id_id_key",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_org_id_not_null",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_pkey",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_practitioner_id_not_null",
+      "constraint org.contract_practitioner_assignments.contract_practitioner_assignments_slot_not_null",
+      "index org.contract_practitioner_assignments_org_id_contract_id_slot_key",
+      "index org.contract_practitioner_assignments_org_id_id_key",
+      "index org.contract_practitioner_assignments_pkey",
+      "policy org.contract_practitioner_assignments.org_isolation",
+      "table org.contract_practitioner_assignments"
+    ],
+    "added": [],
+    "changed": {}
+  },
+  {
+    "rule": "C3",
+    "reason": "只給舊呼叫端用的案件種類欄位 org.cases.kind，與替它補值的觸發器。case_kind 承接狀態與委託期間的檢查，讀 kind 的 6 個函式改讀 case_kind。case_kind 移到 kind 的位置，所以後面兩欄的次序前移一格",
+    "removed": [
+      "column org.cases.kind",
+      "constraint org.cases.cases_case_kind_consistent",
+      "constraint org.cases.cases_check1",
+      "constraint org.cases.cases_check2",
+      "constraint org.cases.cases_kind_check",
+      "constraint org.cases.cases_kind_not_null",
+      "function org.cases_default_case_kind()",
+      "trigger org.cases.cases_default_case_kind"
+    ],
+    "added": [
+      "constraint org.cases.cases_state_by_case_kind",
+      "constraint org.cases.cases_valid_until_only_management"
+    ],
+    "changed": {
+      "column org.cases.case_kind": "c5ed424383186d8a",
+      "column org.cases.linked_master_lease_case_id": "63f16f437d5d6279",
+      "column org.cases.source_request_id": "511eb09d5ce3609d",
+      "function org.case_settlements_before_insert()": "e4ba591b59712e5f",
+      "function org.inspection_external_completions_before_insert()": "901370769c3ad862",
+      "function org.repair_records_before_insert()": "99ef714dffa72995",
+      "function registry.notify_mandator_fill_contact(p_case_id text, p_notification_id text)": "913c79767938edaa",
+      "function registry.on_behalf_mandate(p_case_id text)": "002f255444895662",
+      "function registry.snapshot_mandate_scopes()": "6794f56b304d944a"
+    }
+  }
+]

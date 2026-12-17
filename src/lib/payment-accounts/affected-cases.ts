@@ -23,7 +23,7 @@ export async function listAffectedCases(tx: OrgTx, ruleId: string, version: numb
   const { rows } = await tx.query<{ id: string }>(
     `SELECT c.id
        FROM org.cases c
-      WHERE c.kind = 'lease'
+      WHERE c.case_kind <> 'management'
         AND c.org_id = current_setting('app.org_id', true)
         AND EXISTS (SELECT 1 FROM org.deposit_ledgers d WHERE d.org_id = c.org_id AND d.case_id = c.id)
         AND ($1::text IS NULL OR c.case_kind = $1)

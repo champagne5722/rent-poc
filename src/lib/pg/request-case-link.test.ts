@@ -8,7 +8,7 @@ import { newUlid } from './ulid';
 import { createWithTx, type WithTx } from './with-tx';
 import type { OrgTx } from './with-tx';
 
-// MIL-239：申請與案件的連結（migration 0104）。連線是 PGlite 的 app_rw，RLS 與觸發器生效。看 registry 的列、直接寫資料時才換成 app_owner。
+// MIL-239：申請與案件的連結（migration 0085_request_grants_and_cases）。連線是 PGlite 的 app_rw，RLS 與觸發器生效。看 registry 的列、直接寫資料時才換成 app_owner。
 // 分七組：
 //   1. 種類對應：registry.request_case_link_allowed 與 requestMayLinkCase 跑同一份 LINK_CASES。
 //   2. 寫入守門：案件帶來源申請，什麼情況能建，什麼情況被擋。被擋的回應與申請不存在逐位元相同。
@@ -77,9 +77,9 @@ function insertCaseAs(
   const id = newUlid();
   return as((tx) =>
     tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, case_kind, business_type, title, rental_unit_id, source_request_id)
-       VALUES ($1, $2, $3, $4, $5, $6, '案件', $7, $8)`,
-      [id, orgId, caseKind === 'management' ? 'management' : 'lease', input.state ?? 'draft', caseKind, businessType, input.unitId, input.requestId],
+      `INSERT INTO org.cases (id, org_id, state, case_kind, business_type, title, rental_unit_id, source_request_id)
+       VALUES ($1, $2, $3, $4, $5, '案件', $6, $7)`,
+      [id, orgId, input.state ?? 'draft', caseKind, businessType, input.unitId, input.requestId],
     ),
   ).then(() => id);
 }
@@ -294,7 +294,7 @@ describe('建立之後：來源申請不得修改，結束的案件不得復活'
     const { caseId } = await linkedCase();
     const other = await seedUnit();
     expect(await updateCase(caseId, 'rental_unit_id = $2', [other.unitId])).toMatchObject({ code: '42501' });
-    expect(await updateCase(caseId, "case_kind = 'master_lease', kind = 'lease'")).not.toBeNull();
+    expect(await updateCase(caseId, "case_kind = 'master_lease'")).not.toBeNull();
     expect(await updateCase(caseId, "rental_unit_id = NULL")).toMatchObject({ code: '42501' });
   });
 
@@ -725,7 +725,7 @@ describe('registry.complete_request_for_case：完成申請，與完成之後的
   });
 });
 
-describe('完成之後，0101 用到有效判定的函式一起跟著連結的案件變', () => {
+describe('完成之後，用到有效判定的函式一起跟著連結的案件變', () => {
   /** 已完成的委託管理申請，主要案件生效中。業者先建一個分租單位（申請有效時建的）。 */
   async function completedWithSublet() {
     const { unit, requestId } = await acceptedOn('management', { contractSent: true });
@@ -783,7 +783,7 @@ describe('完成之後，0101 用到有效判定的函式一起跟著連結的�
     expect(await asPractice(async (tx) => (await tx.query('SELECT id FROM org.cases WHERE id = $1', [caseId])).rows)).toEqual([{ id: caseId }]);
   });
 
-  it('申請完成之後不能再建第二個委託管理案件（0112），所以主要案件結束後，申請對所有單位都無效', async () => {
+  it('申請完成之後不能再建第二個委託管理案件，所以主要案件結束後，申請對所有單位都無效', async () => {
     const { unit, requestId, caseId, subletUnit } = await completedWithSublet();
     // 業者不能靠另建第二個案件，在主要案件結束之後讓申請繼續有效
     expect((await failure(() => insertPracticeCase({ requestId, unitId: unit.unitId, caseKind: 'management' })))?.code).toBe('42501');

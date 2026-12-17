@@ -6,7 +6,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type WithTx } from './with-tx';
 
-// MIL-210 後半資料段一：業者接受申請後看得到物件，在真實 PostgreSQL 上驗證（migration 0100）。
+// MIL-210 後半資料段一：業者接受申請後看得到物件，在真實 PostgreSQL 上驗證（migration 0085_request_grants_and_cases）。
 // PGlite 的角色與權限模型與真實 PostgreSQL 不同。這裡確認：
 //   1. 接受時建的來源列：業者讀得到，別家業者讀不到，定義者身分（app_owner）看不到。
 //   2. app_rw 對有來源的列的三種寫入（INSERT、UPDATE、DELETE）在真實 RLS 下都被拒。

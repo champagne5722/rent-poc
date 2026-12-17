@@ -91,7 +91,7 @@ async function seedCase(opts: { state?: string; lessees?: string[] } = {}): Prom
   const caseId = newUlid();
   const lessees: Record<string, string> = {};
   await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
-    await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '某某路 3 樓')`, [
+    await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '某某路 3 樓')`, [
       caseId,
       kit.orgA,
       opts.state ?? 'active',

@@ -17,7 +17,7 @@ import { POST } from '../contracts/route';
 
 // MIL-259：轉租通知屋主的第二種完成方式，記錄系統外的書面通知（條例第 29 條第 3 項）。
 // 接縫是 POST /api/cases/[id]/sublease-owner-notice/record、GET .../evidence、GET .../sublease-owner-notice 與案件詳情的載入，
-// 加資料庫的 RLS 與觸發器（migration 0125）。連線是 PGlite 的 app_rw。甲組織（kit.orgA）是業者，乙組織（kit.orgB）是屋主（王大明）。
+// 加資料庫的 RLS 與觸發器（migration 0040_contracts_and_cases）。連線是 PGlite 的 app_rw。甲組織（kit.orgA）是業者，乙組織（kit.orgB）是屋主（王大明）。
 
 vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
@@ -484,7 +484,7 @@ describe('屋主的帳號沒有可寄的 email（決定 5）：系統不寄 emai
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-describe('資料庫守門：app_rw 直接寫入也不能偽造記錄，只增不改（migration 0125）', () => {
+describe('資料庫守門：app_rw 直接寫入也不能偽造記錄，只增不改（migration 0040_contracts_and_cases）', () => {
   async function insertExternal(
     s: Done,
     override: Partial<{ requestedBy: string | null; notifiedOn: string; method: string; note: string | null; recipient: string | null; evidenceKey: string | null; origin: string; contractId: string; caseId: string }> = {},

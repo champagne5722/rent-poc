@@ -7,7 +7,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-225 資料段四：加入的共有人在自己的物件上新增分租單位與修正建號（migration 0108）。
+// MIL-225 資料段四：加入的共有人在自己的物件上新增分租單位與修正建號（migration 0030_properties）。
 // 加入的共有人（弟弟）的錨點已併入存續的錨點（王先生），租賃單位維持 active，節點是 verified。
 // 這裡直接測兩個資料庫函式：create_sublet_unit 與 assign_anchor_key。路由層的完整測試在
 // src/app/api/desk/ownership-join-writes.route.test.ts 與 ownership-join-build.route.test.ts。
@@ -109,7 +109,7 @@ async function wangEstablished(): Promise<Unit> {
 }
 
 /**
- * 弟弟加入：自己登錄一個物件，節點核對通過之後，他的錨點併入王先生的錨點。租賃單位不動（0095）。
+ * 弟弟加入：自己登錄一個物件，節點核對通過之後，他的錨點併入王先生的錨點。租賃單位不動。
  * 弟弟的已驗證的鍵用另一個建號：這裡只需要「節點已核對、錨點已併入」，不需要共用所有權部。
  */
 async function brotherJoined(survivor: Unit): Promise<Unit> {
@@ -274,7 +274,7 @@ describe('create_sublet_unit：加入的共有人', () => {
     expect(await trySublet(asBrother, brother.unitId)).toMatchObject({ code: '55000' });
   });
 
-  it('業者靠弟弟的有效申請持有他的單位：在 merged 的錨點上仍然得到 55000（0101 的行為不變），什麼都沒寫', async () => {
+  it('業者靠弟弟的有效申請持有他的單位：在 merged 的錨點上仍然得到 55000，什麼都沒寫', async () => {
     const wang = await wangEstablished();
     const brother = await brotherJoined(wang);
     await acceptedRequest(brotherOrg, [brother.unitId]);
@@ -353,7 +353,7 @@ describe('assign_anchor_key：加入的共有人', () => {
     expect(await rekeyItems()).toEqual([]);
   });
 
-  it('業者靠弟弟的有效申請看得到他的物件：與別人相同得到 P0002（這個函式從 0088 起就不讓業者進來，0108 不改），什麼都沒排', async () => {
+  it('業者靠弟弟的有效申請看得到他的物件：與別人相同得到 P0002（這個函式不讓業者進來），什麼都沒排', async () => {
     const wang = await wangEstablished();
     const brother = await brotherJoined(wang);
     await acceptedRequest(brotherOrg, [brother.unitId]);

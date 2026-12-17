@@ -1,6 +1,6 @@
 import { PLATFORM_ORG_ID } from '../auth/config';
 import { createContract } from '../contracts/repository';
-import { replaceAssignments } from '../practitioner-assignment/repository';
+import { assignOnTestCase } from '../practitioner-assignment/case-seat-test-kit';
 import { setupLiveKit, type LiveKit, type LiveWorld } from '../practice-registry/live-test-kit';
 import { withTx } from './database';
 import type { DisclosureFixture, DisclosureSubject, PiiField } from './rls-cases/types';
@@ -258,7 +258,7 @@ export async function attackerDraftOwner(world: DisclosureWorld): Promise<Attack
 export async function attackerAssign(world: DisclosureWorld, a: Attacker & { contractId: string }): Promise<void> {
   const w = world.live.world;
   await withTx({ kind: 'org', orgId: a.orgId }, (tx) =>
-    replaceAssignments(tx as OrgTx, a.contractId, [{ slot: 'a', entityId: w.beichen.entityId, practitionerId: w.chen.employmentId, partySignerId: null }]),
+    assignOnTestCase(tx as OrgTx, a.contractId, [{ slot: 'a', entityId: w.beichen.entityId, practitionerId: w.chen.employmentId, partySignerId: null }]),
   );
 }
 
@@ -272,7 +272,7 @@ export async function attackerSeatOwner(world: DisclosureWorld, relation: 'pract
   const [entity] = await world.live.owner<{ id: string }>('SELECT id FROM registry.practice_entities WHERE org_id = $1', [a.orgId]);
   const caseId = newUlid();
   await withTx({ kind: 'org', orgId: a.orgId }, async (tx) => {
-    await tx.query(`INSERT INTO org.cases (id, org_id, kind, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'sublease', 'draft', NULL, '攻擊案件')`, [caseId, a.orgId]);
+    await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'sublease', 'draft', NULL, '攻擊案件')`, [caseId, a.orgId]);
     await tx.query(
       `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, slot, entity_id, employment_id) VALUES ($1, $2, $3, $4, $5, 'a', $6, $7)`,
       [newUlid(), a.orgId, caseId, world.live.world.beichen.people.chen.partyId, relation, entity.id, world.live.world.chen.employmentId],
@@ -286,7 +286,7 @@ export async function attackerCaseOwner(world: DisclosureWorld): Promise<Attacke
   const a = await newAttacker(world, 'owner', '攻擊者的案件屋主');
   const caseId = newUlid();
   await withTx({ kind: 'org', orgId: a.orgId }, async (tx) => {
-    await tx.query(`INSERT INTO org.cases (id, org_id, kind, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'sublease', 'draft', NULL, '攻擊案件')`, [caseId, a.orgId]);
+    await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'sublease', 'draft', NULL, '攻擊案件')`, [caseId, a.orgId]);
     await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'practitioner')`, [
       newUlid(),
       a.orgId,

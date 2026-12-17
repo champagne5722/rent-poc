@@ -6,7 +6,7 @@ import type { CaseScopedRead, OrgTableCase, RlsRegistration } from './types';
 async function seedCase(tx: OrgTx, orgId: string): Promise<string> {
   const id = newUlid();
   await tx.query(
-    `INSERT INTO org.cases (id, org_id, kind, state, business_type, title)
+    `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title)
      VALUES ($1, $2, 'lease', 'draft', 'self_managed', '滲透測試案件')`,
     [id, orgId],
   );

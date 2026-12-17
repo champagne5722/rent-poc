@@ -2,7 +2,7 @@
 <!-- 模組說明給 agent 與開發者讀，內容是指向 ADR 的對照，句長規則不適用 -->
 # `src/lib/payment-accounts/`：收款帳戶與押金帳戶規則表
 
-票是 MIL-118。依據：ADR-0014 決議 9、10、13，ADR-0050 決議 9、11。資料表在 `db/migrations/0051_deposit_holder_rules.sql` 與 `0052_payment_accounts.sql`。
+票是 MIL-118。依據：ADR-0014 決議 9、10、13，ADR-0050 決議 9、11。資料表在 `db/migrations/0060_ledger.sql` 與 `0060_ledger.sql`。
 
 平台不經手錢。收款帳戶只存遮罩識別：銀行代碼與帳號末四碼。介面與文件不顯示 `account_kind`，也不出現「信託」。
 
@@ -13,7 +13,7 @@
 | `org.payment_accounts` | 名稱、持有人（種類、party、名稱）、`account_kind`（`general`、`cash`）、遮罩識別、停用時間 | `app_rw` 可讀寫，不可清空。組織 RLS |
 | `control.deposit_holder_rules` | 押金帳戶規則，5 列，`(rule_id, version)` 為主鍵 | `app_rw` 只能讀。登記在 `CONTROL_TABLE_EXCEPTIONS` |
 
-- 持有人的 party 掛了到 `control.parties` 的外鍵（`0074`，MIL-187）。lessor、owner、manager 的 party 從選單挑，other 沒有 party，以姓名識別。
+- 持有人的 party 掛了到 `control.parties` 的外鍵（MIL-187）。lessor、owner、manager 的 party 從選單挑，other 沒有 party，以姓名識別。
 - 選單的選項是本組織的成員與本組織案件上目前有效的成員（`holder-candidates.ts`），只回顯示名稱與 party ID。登錄與修改時 repository 用同一份清單檢查，不在清單內回 `holder_not_allowed`（422）。不存在的 party、別的組織的 party、格式錯誤的 ID 回應相同。
 - 修改帳戶時，持有人沿用原值就不重新檢查：持有人離開組織後，帳戶仍能改名稱。請求沒有指定持有人時，登錄用呼叫端給的預設值（目前登入者），修改沿用原值。
 - 每位持有人一個啟用中的現金收取帳戶（唯一索引：組織、持有人種類、party 或姓名）。登錄或修改持有人時同交易補上缺的那一個。

@@ -4,7 +4,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-138 段一：簽章紀錄與失效紀錄支援合約以外的簽署標的，在真實 PostgreSQL 上驗證（migration 0103）。
+// MIL-138 段一：簽章紀錄與失效紀錄支援合約以外的簽署標的，在真實 PostgreSQL 上驗證（migration 0050_signing）。
 // PGlite 的角色與權限模型與真實 PostgreSQL 不同。這裡以 app_rw 的身分確認：
 //   1. 合約的列仍受複合外鍵保護：指向不存在的合約，或別的組織的合約，被擋下。
 //   2. 段一只放行合約：其他種類的列被形狀 CHECK 擋下。

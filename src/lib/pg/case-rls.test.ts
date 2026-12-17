@@ -44,7 +44,7 @@ describe('案件表的 schema 與純函式模組的常數一致', () => {
   }
 
   const insertCase = (kind: 'lease' | 'management', state: string) =>
-    accepts(`INSERT INTO org.cases (id, org_id, kind, state, business_type) VALUES ($1, $2, $3, $4, $5)`, [
+    accepts(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, $3, $4, $5)`, [
       newUlid(),
       org,
       kind,
@@ -70,11 +70,11 @@ describe('案件表的 schema 與純函式模組的常數一致', () => {
 
   it('租賃案件必須有業務類型，委託管理案件不得有', async () => {
     expect(
-      await accepts(`INSERT INTO org.cases (id, org_id, kind, state) VALUES ($1, $2, 'lease', 'draft')`, [newUlid(), org]),
+      await accepts(`INSERT INTO org.cases (id, org_id, case_kind, state) VALUES ($1, $2, 'lease', 'draft')`, [newUlid(), org]),
     ).toBe(false);
     expect(
       await accepts(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type) VALUES ($1, $2, 'management', 'draft', 'managed')`,
+        `INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'management', 'draft', 'managed')`,
         [newUlid(), org],
       ),
     ).toBe(false);
@@ -83,7 +83,7 @@ describe('案件表的 schema 與純函式模組的常數一致', () => {
   it('案件事件的 type 清單與 CASE_EVENT_TYPES 逐一一致', async () => {
     const caseId = newUlid();
     await withTx({ kind: 'org', orgId: org }, (tx) =>
-      tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type) VALUES ($1, $2, 'lease', 'draft', 'self_managed')`, [
+      tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'draft', 'self_managed')`, [
         caseId,
         org,
       ]),
@@ -108,7 +108,7 @@ describe('案件表的 schema 與純函式模組的常數一致', () => {
   it('案件成員的 relation 清單與 CASE_MEMBER_RELATIONS 逐一一致', async () => {
     const caseId = newUlid();
     await withTx({ kind: 'org', orgId: org }, async (tx) => {
-      await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type) VALUES ($1, $2, 'lease', 'draft', 'self_managed')`, [caseId, org]);
+      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'draft', 'self_managed')`, [caseId, org]);
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'rel@example.com', 'x')`, [newUlid()]);
     });
     const { rows } = await withTx({ kind: 'control' }, (tx) => tx.query<{ id: string }>(`SELECT id FROM control.parties`));
@@ -137,7 +137,7 @@ describe('案件表的 schema 與純函式模組的常數一致', () => {
     const caseId = newUlid();
     const partyId = newUlid();
     await withTx({ kind: 'org', orgId: org }, async (tx) => {
-      await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type) VALUES ($1, $2, 'lease', 'draft', 'self_managed')`, [caseId, org]);
+      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'draft', 'self_managed')`, [caseId, org]);
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'dup@example.com', 'x')`, [partyId]);
       await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), org, caseId, partyId]);
     });
@@ -173,7 +173,7 @@ describe('案件表的 schema 與純函式模組的常數一致', () => {
     const caseId = newUlid();
     const eventId = newUlid();
     await withTx({ kind: 'org', orgId: org }, async (tx) => {
-      await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type) VALUES ($1, $2, 'lease', 'draft', 'self_managed')`, [caseId, org]);
+      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'draft', 'self_managed')`, [caseId, org]);
       await tx.query(`INSERT INTO org.case_events (id, org_id, case_id, type, occurred_at) VALUES ($1, $2, $3, 'created', now())`, [eventId, org, caseId]);
     });
     await expect(
@@ -208,7 +208,7 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
       }
       for (const id of [caseId, otherCaseId]) {
         await tx.query(
-          `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title) VALUES ($1, $2, 'lease', 'active', NULL, 'sublease', '測試案件')`,
+          `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, 'active', NULL, 'sublease', '測試案件')`,
           [id, host],
         );
       }
@@ -413,7 +413,7 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
   }
 
   // org.sign_task_files 在這個矩陣內（MIL-121 補政策）。其餘三張表另有專屬案例，不在通用矩陣
-  const TABLES = Object.keys(CASE_SCOPED_READS).filter((t) => t !== 'org.contract_practitioner_assignments' && t !== 'org.signature_records' && t !== 'org.signing_lapses' && t !== 'org.contract_mandate_items' && t !== 'org.inspection_external_completions');
+  const TABLES = Object.keys(CASE_SCOPED_READS).filter((t) => t !== 'org.signature_records' && t !== 'org.signing_lapses' && t !== 'org.contract_mandate_items' && t !== 'org.inspection_external_completions');
 
   describe.each(CASE_MEMBER_RELATIONS)('%s', (relation) => {
     it.each(TABLES)('讀 %s 的結果符合 CASE_SCOPED_READS', async (table) => {
@@ -581,7 +581,7 @@ describe('org.party_has_tenant_membership：登入時判斷承租人身分（MIL
     await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '主辦', 'owner')`, [host]));
     await withTx({ kind: 'org', orgId: host }, async (tx) => {
       for (let i = 0; i < 6; i++) await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, 'p')`, [pid(i), `m${i}@example.com`]);
-      await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed')`, [caseId, host]);
+      await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed')`, [caseId, host]);
       const add = (party: string, relation: string, period = `tstzrange(now() - interval '1 day', NULL, '[)')`) =>
         tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, $2, $3, $4, $5, ${period})`, [
           newUlid(),

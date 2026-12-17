@@ -10,7 +10,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-225 資料段一：規則 2，第二位共有人加入同一筆物件（migration 0095）。
+// MIL-225 資料段一：規則 2，第二位共有人加入同一筆物件（migration 0072_ownership_rosters）。
 // 一律以 app_rw 從外部觀察，看 registry 的列時才用 asRole 換成 app_owner。
 // 真實 PostgreSQL 的同時通過在 ownership-join.pg.test.ts。
 //
@@ -279,7 +279,7 @@ describe('規則 2：弟弟加入王先生已成立的物件', () => {
     ]);
   });
 
-  it('弟弟加入後新增分租單位：成功，掛在他自己的錨點（MIL-225 資料段四，0108）', async () => {
+  it('弟弟加入後新增分租單位：成功，掛在他自己的錨點（MIL-225 資料段四）', async () => {
     const { b } = await brotherJoins();
     const { rows } = await asMember(orgB, partyB, (tx) => tx.query<{ anchor_id: string; suffix: string }>('SELECT * FROM registry.create_sublet_unit($1, $2, $3, NULL)', [b.unitId, newUlid(), '一樓']));
     expect(rows).toEqual([{ anchor_id: b.anchorId, unit_id: expect.any(String), suffix: '0001' }]);
@@ -349,7 +349,7 @@ describe('其餘情況仍然開個案', () => {
     expect(await precheckWith((await applied(orgC, partyC, String(++building))).itemId, twoHalves(2))).toBe('clear');
   });
 
-  it('沒有所有權部（NULL）：既有的物件有所有權部，或沒有，都開個案，與 0092 之前相同', async () => {
+  it('沒有所有權部（NULL）：既有的物件有所有權部，或沒有，都開個案', async () => {
     const { buildingNo } = await wangEstablished();
     const b = await applied(orgB, partyB, buildingNo);
     expect(await precheckWith(b.itemId, null)).toBe('held');
@@ -467,7 +467,7 @@ describe('不洩漏：王先生的每一個回應，在弟弟加入之前與之�
 
   it('業者（只有營運資料列）在加入前後都讀不到所有權部', async () => {
     const { a, buildingNo } = await wangEstablished();
-    // 在別人的單位上放一列營運資料：app_rw 不能這樣寫（0101 的 properties_a_origin_guard），改用 app_owner 進入組織脈絡寫入
+    // 在別人的單位上放一列營運資料：app_rw 不能這樣寫（properties_a_origin_guard），改用 app_owner 進入組織脈絡寫入
     await asRole(db, 'app_owner', async () => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgC]);
       try {

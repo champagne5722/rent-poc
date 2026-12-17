@@ -7,7 +7,7 @@ import { findPendingPaperEvent, paperStageOf, readPaperStatus } from './status';
 import { inControl, inOrg, issue, newPaperTask, SNAPSHOT, type PaperTask } from './test-kit';
 import { PAPER_NOTICE_VERSION, PAPER_STATEMENT_VERSION } from './texts';
 
-// 紙本簽署業者端的資料層（MIL-249，migration 0123）：對方讀掃描檔的次數上限、計數欄的守門、補送卡住的事件。
+// 紙本簽署業者端的資料層（MIL-249，migration 0050_signing）：對方讀掃描檔的次數上限、計數欄的守門、補送卡住的事件。
 // 走 PGlite 的 app_rw 連線，RLS、欄位權限與觸發器照常生效。
 
 let kit: RouteDb;

@@ -50,7 +50,7 @@ async function setup(type: ContractType, caseKind: string, businessType: string 
   const caseId = newUlid();
   const contractId = await inA(async (tx) => {
     await tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title) VALUES ($1, $2, 'lease', 'draft', $3, $4, '測試案件')`,
+      `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, 'draft', $3, $4, '測試案件')`,
       [caseId, kit.orgA, businessType, caseKind],
     );
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);

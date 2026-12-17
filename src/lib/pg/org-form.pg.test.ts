@@ -5,7 +5,7 @@ import { createPgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx } from './with-tx';
 
-// GitHub #466：組織型態（migration 0203），真實 PostgreSQL 版。只在有 TEST_DATABASE_URL 時執行。
+// GitHub #466：組織型態（migration 0120_titleholders_and_org_form），真實 PostgreSQL 版。只在有 TEST_DATABASE_URL 時執行。
 // 行為測試在 org-form.test.ts（PGlite）。這裡只測 PGlite 做不到的事：兩條連線同時進行。
 // CI 的 check 工作必須保證它真的跑到（scripts/ci/check-pg-tests-ran.mjs）。
 const adminUrl = process.env.TEST_DATABASE_URL;

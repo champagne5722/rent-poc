@@ -1,6 +1,6 @@
 // 矛盾個案的三種決定落地（MIL-225 資料段三，spec MIL-220 規則 4）。純函式，沒有 I/O。
 //
-// 規則以資料庫為準：registry.analyze_ownership_conflict（migration 0098）在鎖內讀最新的資料判斷。
+// 規則以資料庫為準：registry.analyze_ownership_conflict（migration 0075_ownership_conflicts）在鎖內讀最新的資料判斷。
 // 這個函式是它的鏡像，輸入是已經讀好的事實。兩邊跑同一份案例表（conflict-decision-cases.ts）。
 // 對照測試在 conflict-decision.test.ts 與 src/lib/pg/ownership-conflict-decision.test.ts。
 //

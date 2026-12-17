@@ -62,7 +62,7 @@ const insertProperty = (tx: OrgTx, orgId: string, propertyId: string, unitId: st
 
 /**
  * 在別人的單位上放一列自己的物件列，模擬舊資料或維運的寫入（兩個組織指向同一個單位）。
- * app_rw 不能這樣寫：0101 的觸發器 properties_a_origin_guard 要求單位是自己建的，所以改用 app_owner 進入組織脈絡寫入。
+ * app_rw 不能這樣寫：觸發器 properties_a_origin_guard 要求單位是自己建的，所以改用 app_owner 進入組織脈絡寫入。
  */
 const plantProperty = (orgId: string, propertyId: string, unitId: string) =>
   asRole(db, 'app_owner', async () => {

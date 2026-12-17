@@ -9,7 +9,7 @@ import type { OrgTx } from '../pg/with-tx';
 export async function resolveSocialHousingDefault(tx: OrgTx, linkedMandateCaseId: string | null): Promise<boolean> {
   if (linkedMandateCaseId === null) return false;
   const { rows } = await tx.query<{ social_housing: boolean }>(
-    `SELECT social_housing FROM org.cases WHERE id = $1 AND kind = 'management'`,
+    `SELECT social_housing FROM org.cases WHERE id = $1 AND case_kind = 'management'`,
     [linkedMandateCaseId],
   );
   return rows[0]?.social_housing ?? false;

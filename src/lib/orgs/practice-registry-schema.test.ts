@@ -3,7 +3,7 @@ import { withTx } from '../pg/database';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 
-// MIL-106 的 registry 表（0042）：app_rw 不能直接讀寫，只能呼叫定義者函式（ADR-0012 決議 8）。
+// MIL-106 的 registry 表：app_rw 不能直接讀寫，只能呼叫定義者函式（ADR-0012 決議 8）。
 
 let kit: RouteDb;
 beforeAll(async () => {

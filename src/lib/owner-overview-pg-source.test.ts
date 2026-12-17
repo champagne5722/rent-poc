@@ -171,8 +171,8 @@ async function foreignCase(hostOrgId: string, unitId: string, o: ForeignCase = {
   await pk.kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [hostOrgId]);
     await db.query(
-      `INSERT INTO org.cases (id, org_id, kind, case_kind, state, business_type, title, rental_unit_id, lease_end)
-       VALUES ($1, $2, 'lease', $3, $4, $5, '別組織的案件', $6, $7)`,
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id, lease_end)
+       VALUES ($1, $2, $3, $4, $5, '別組織的案件', $6, $7)`,
       [id, hostOrgId, caseKind, o.state ?? 'active', businessType, unitId, o.leaseEnd === undefined ? '2027-06-30' : o.leaseEnd],
     );
     for (const m of o.members ?? []) {
@@ -252,8 +252,8 @@ async function sourcedCase(hostOrgId: string, unitId: string, requestId: string,
   await pk.kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [hostOrgId]);
     await db.query(
-      `INSERT INTO org.cases (id, org_id, kind, case_kind, state, business_type, title, rental_unit_id, lease_end, source_request_id)
-       VALUES ($1, $2, 'lease', 'lease', 'draft', 'managed', '來源申請的案件', $3, '2027-06-30', $4)`,
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id, lease_end, source_request_id)
+       VALUES ($1, $2, 'lease', 'draft', 'managed', '來源申請的案件', $3, '2027-06-30', $4)`,
       [id, hostOrgId, unitId, requestId],
     );
     await db.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessor')`, [newUlid(), hostOrgId, id, lessorPartyId]);

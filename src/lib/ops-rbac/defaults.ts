@@ -1,5 +1,5 @@
 // 新環境預設的營運端部門與角色（#397，ADR-0091 決議 8）。
-// db/migrations/0137_ops_rbac.sql 建立同一份內容，ops-rbac-schema.test.ts 逐格比對兩邊相同。
+// db/migrations/0010_accounts_and_audit.sql 建立同一份內容，ops-rbac-schema.test.ts 逐格比對兩邊相同。
 // ID 固定，讓 migration 重複執行時能認出已存在的預設項目，即使它已被改名。
 // 預設項目與自建項目一樣，得改名、改權限，沒有使用時得刪除。
 import type { FunctionUnitKey } from './function-units';

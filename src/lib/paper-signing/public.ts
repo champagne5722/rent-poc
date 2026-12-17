@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ControlTx } from '../pg/with-tx';
 import { hashConfirmationCode } from './code';
 
-// 公開的確認入口的資料層（MIL-248，migration 0122）。沒有登入、沒有組織脈絡，只用 control 交易。
+// 公開的確認入口的資料層（MIL-248，migration 0050_signing）。沒有登入、沒有組織脈絡，只用 control 交易。
 // 全部經 org schema 的定義者函式，函式依碼的雜湊找出組織，無效的原因一律回零列（這裡回 null）。
 // 呼叫端（route）對 null 一律回同一個 404。
 

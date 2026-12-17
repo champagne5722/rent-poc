@@ -12,7 +12,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-227 資料段二丙：業者主辦的合約計入共有人的同意書（migration 0129，民法第 820 條第 1 項）。
+// MIL-227 資料段二丙：業者主辦的合約計入共有人的同意書（migration 0100_co_owner_consents，民法第 820 條第 1 項）。
 // 一律以 app_rw 從外部觀察，營運者函式用 operator 脈絡呼叫，看 registry 的列或換掉函式時才用 asRole 換成 app_owner。
 // 王先生（甲，第 1 列）與弟弟（乙，第 2 列）各持二分之一，申請是業者（業者甲）對王先生的物件的已接受申請。
 // 真實 PostgreSQL 的並行與權限在 co-owner-consent-request.pg.test.ts，route 在 mandate-requests.co-owner-consents.route.test.ts。

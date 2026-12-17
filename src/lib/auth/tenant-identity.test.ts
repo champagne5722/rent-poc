@@ -46,7 +46,7 @@ async function loginAs(email: string) {
 async function seedMember(email: string, relation: 'lessee' | 'co_lessee' | 'lessor', caseId = newUlid()) {
   return withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
     await tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '測試案件')
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', 'active', 'self_managed', '測試案件')
        ON CONFLICT (id) DO NOTHING`,
       [caseId, kit.orgA],
     );

@@ -165,7 +165,7 @@ describe('轉租送簽前檢查包租案件（決定 2）', () => {
     const foreign = newUlid();
     await kit.asOwner(async (db) => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgB]);
-      await db.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title, lease_start, lease_end) VALUES ($1, $2, 'lease', 'active', NULL, 'master_lease', '別人的包租', '2027-01-01', '2029-12-31')`, [foreign, kit.orgB]);
+      await db.query(`INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title, lease_start, lease_end) VALUES ($1, $2, 'active', NULL, 'master_lease', '別人的包租', '2027-01-01', '2029-12-31')`, [foreign, kit.orgB]);
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
     await expect(asOwnerOf(`UPDATE org.cases SET linked_master_lease_case_id = $2 WHERE id = $1`, [s.subleaseCaseId, foreign])).rejects.toThrow();

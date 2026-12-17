@@ -53,7 +53,7 @@ async function seedCase(options: SeedOptions = {}): Promise<{ caseId: string; co
   const contractId = contractStatus ? newUlid() : null;
   await withTx({ kind: 'org', orgId }, async (tx) => {
     await tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, title, lease_start, lease_end, monthly_rent)
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, lease_start, lease_end, monthly_rent)
        VALUES ($1, $2, 'lease', $3, 'self_managed', $4, '2026-01-01', '2026-12-31', 20000)`,
       [caseId, orgId, options.state ?? 'active', options.title ?? '測試案件'],
     );

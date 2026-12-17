@@ -35,7 +35,7 @@ import { GET as getOne } from './[id]/route';
 import { postSubmit } from './submit-test-kit';
 import { POST as postCreate } from './route';
 
-// MIL-210 後半資料段一：業者接受申請後看得到物件（migration 0100）。安全核心：申請無效時，業者的每一個讀取回應
+// MIL-210 後半資料段一：業者接受申請後看得到物件（migration 0085_request_grants_and_cases）。安全核心：申請無效時，業者的每一個讀取回應
 // 與「這個物件不存在」逐位元相同，業者任何時候都讀不到謄本、遮罩名單、應有部分、登記日期與原因、屋主的備註。
 // 業者與屋主用真實的 email 驗證碼登入，route 用 actAs 切換組織。直接查資料庫時一律用 app_rw 的組織脈絡。
 
@@ -319,7 +319,7 @@ describe('接受之後：業者讀得到物件', () => {
     expect(created.status).toBe(201);
     const subletId = (await json(created)).data.id as string;
     const equipment = JSON.stringify([{ name: '冷氣', quantity: 1 }]);
-    // 已建的列有來源：內容欄位（含設備）業者能改（0112，MIL-212 資料段二），來源欄位不能改
+    // 已建的列有來源：內容欄位（含設備）業者能改（MIL-212 資料段二），來源欄位不能改
     await sqlAs(practice, 'UPDATE org.properties SET equipment = $2::jsonb WHERE id = $1', [subletId, equipment]);
     expect(await sqlAs(practice, 'SELECT equipment, source_request_id FROM org.properties WHERE id = $1', [subletId])).toEqual([{ equipment: JSON.parse(equipment), source_request_id: s.id }]);
     await expect(sqlAs(practice, 'UPDATE org.properties SET source_request_id = NULL WHERE id = $1', [subletId])).rejects.toMatchObject({ code: '42501' });
@@ -334,7 +334,7 @@ describe('接受之後：業者讀得到物件', () => {
     await expect(insert()).rejects.toMatchObject({ code: 'PE001' });
   });
 
-  it('submittable_unit_ids 只認自己已核對的節點：業者因為申請持有的單位不列，屋主的單位照列（與 0091 相同）', async () => {
+  it('submittable_unit_ids 只認自己已核對的節點：業者因為申請持有的單位不列，屋主的單位照列', async () => {
     const s = await submitted();
     expect(await sqlAs(practice, 'SELECT * FROM registry.submittable_unit_ids($1::text[])', [[s.units[0]]])).toEqual([]);
     expect((await accept(s.id)).status).toBe(200);

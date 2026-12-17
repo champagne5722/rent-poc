@@ -35,8 +35,8 @@ async function seedMaster(options: { orgId?: string; state?: string; leaseEnd?: 
   const id = newUlid();
   await inOrg(orgId, (tx) =>
     tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title, lease_end)
-       VALUES ($1, $2, 'lease', $3, NULL, 'master_lease', '安居包租案件', $4)`,
+      `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title, lease_end)
+       VALUES ($1, $2, $3, NULL, 'master_lease', '安居包租案件', $4)`,
       [id, orgId, options.state ?? 'active', options.leaseEnd === undefined ? LEASE_END : options.leaseEnd],
     ),
   );
@@ -47,8 +47,8 @@ async function seedSublease(masterId: string, title: string, state = 'active', o
   const id = newUlid();
   await inOrg(orgId, (tx) =>
     tx.query(
-      `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, title, linked_master_lease_case_id)
-       VALUES ($1, $2, 'lease', $3, NULL, 'sublease', $4, $5)`,
+      `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title, linked_master_lease_case_id)
+       VALUES ($1, $2, $3, NULL, 'sublease', $4, $5)`,
       [id, orgId, state, title, masterId],
     ),
   );

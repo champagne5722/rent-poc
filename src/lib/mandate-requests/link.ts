@@ -1,5 +1,5 @@
 // 申請與案件的連結規則（MIL-239，ADR-0029、ADR-0030）。純函式，沒有 I/O。
-// 資料庫側的對應是 migration 0104 的 registry.request_case_link_allowed（寫入守門與函式共用）。
+// 資料庫側的對應是 migration 0085_request_grants_and_cases 的 registry.request_case_link_allowed（寫入守門與函式共用）。
 // 兩邊跑同一份案例表（link-cases.ts）。
 //
 // 規則（主控 2026-11-29 的決定）：申請的種類與案件的種類必須對應。

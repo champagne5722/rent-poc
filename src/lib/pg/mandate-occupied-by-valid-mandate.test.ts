@@ -9,7 +9,7 @@ import type { OrgTx } from './with-tx';
 import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from './route-test-kit';
 import { newUlid } from './ulid';
 
-// registry.occupied_rental_units 的「有效的委託」來源（0119，MIL-245，票面第 11 條）：
+// registry.occupied_rental_units 的「有效的委託」來源（MIL-245，票面第 11 條）：
 // 租賃單位已有有效的委託時，屋主不能再送新的委託管理申請，同一家業者提前續約也一樣。委託終止或到期後，單位釋放。
 // 連線是 PGlite。屋主（kit.orgB）以自己的身分送出，業者（kit.orgA）是申請的業者。
 

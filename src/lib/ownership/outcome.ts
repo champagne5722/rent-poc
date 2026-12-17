@@ -1,6 +1,6 @@
 // 核對通過時的結果判定（MIL-225 資料段一，spec MIL-220 第 119 到 123 行）。純函式，沒有 I/O。
 //
-// 規則以資料庫為準：registry.classify_ownership_outcome（migration 0095）在鎖內讀最新的資料判定。
+// 規則以資料庫為準：registry.classify_ownership_outcome（migration 0072_ownership_rosters）在鎖內讀最新的資料判定。
 // 這個函式是它的鏡像，輸入是已經讀好的事實。兩邊跑同一份案例表（outcome-cases.ts）。
 // 對照測試在 outcome.test.ts 與 src/lib/pg/ownership-outcome.test.ts。
 // 判定只比較列印日期，不依賴現在時間，所以沒有時間參數。
@@ -113,7 +113,7 @@ const holderKey = (r: { holder_masked: string; registration_seq: string | null }
 
 /**
  * 規則 3 的列對應與誰失效（MIL-225 資料段二）。回 null 代表無法分辨，整件事改開個案（規則 4）。
- * 資料庫的鏡像是 registry.ownership_change_plan（migration 0096），兩邊跑同一份案例表（ownership-change-cases.ts）。
+ * 資料庫的鏡像是 registry.ownership_change_plan（migration 0072_ownership_rosters），兩邊跑同一份案例表（ownership-change-cases.ts）。
  * 無法分辨的情況：
  *   1. 新所有權部的一列對到舊所有權部的多列，或多列對到同一列。
  *   2. 申請人的列對到舊所有權部的一列，而那一列已有別人的活的對應。

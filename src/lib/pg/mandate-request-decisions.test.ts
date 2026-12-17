@@ -7,7 +7,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type Tx, type WithTx } from './with-tx';
 
-// MIL-210 前半資料段：接受、未接受與結束（migration 0087）。一律以 app_rw 從外部觀察，看列或備資料時才換成 app_owner。
+// MIL-210 前半資料段：接受、未接受與結束（migration 0080_mandate_requests）。一律以 app_rw 從外部觀察，看列或備資料時才換成 app_owner。
 // 轉移表在 status.ts，SQL 函式的放行與否在這裡逐格比對。併發的案例在 mandate-request-decisions.pg.test.ts（真實 PostgreSQL）。
 
 let testDb: TestDb;

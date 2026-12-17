@@ -80,22 +80,22 @@ async function seedCase(opts: { state?: string; variant?: Variant; linkedMaster?
   await withTx({ kind: 'org', orgId }, async (tx) => {
     switch (opts.variant ?? 'self') {
       case 'management':
-        await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, title) VALUES ($1, $2, 'management', $3, '委託管理案件')`, [caseId, orgId, state]);
+        await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, title) VALUES ($1, $2, 'management', $3, '委託管理案件')`, [caseId, orgId, state]);
         break;
       case 'master_lease':
-        await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, case_kind, title) VALUES ($1, $2, 'lease', $3, 'master_lease', '包租案件')`, [caseId, orgId, state]);
+        await tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, $3, 'master_lease', '包租案件')`, [caseId, orgId, state]);
         break;
       case 'sublease':
         await tx.query(
-          `INSERT INTO org.cases (id, org_id, kind, state, case_kind, linked_master_lease_case_id, title) VALUES ($1, $2, 'lease', $3, 'sublease', $4, '轉租案件')`,
+          `INSERT INTO org.cases (id, org_id, state, case_kind, linked_master_lease_case_id, title) VALUES ($1, $2, $3, 'sublease', $4, '轉租案件')`,
           [caseId, orgId, state, opts.linkedMaster ?? null],
         );
         break;
       case 'managed':
-        await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'managed', '代管案件')`, [caseId, orgId, state]);
+        await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'managed', '代管案件')`, [caseId, orgId, state]);
         break;
       default:
-        await tx.query(`INSERT INTO org.cases (id, org_id, kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '自管案件')`, [caseId, orgId, state]);
+        await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'lease', $3, 'self_managed', '自管案件')`, [caseId, orgId, state]);
     }
   });
   return caseId;
@@ -305,7 +305,7 @@ describe('POST /api/cases/[id]/settlement 記錄後結案', () => {
     // 另一個組織的案件不能把連結指向這裡（複合外鍵含 org_id），所以結案不受影響
     await expect(
       withTx({ kind: 'org', orgId: kit.orgB }, (tx) =>
-        tx.query(`INSERT INTO org.cases (id, org_id, kind, state, case_kind, linked_master_lease_case_id, title) VALUES ($1, $2, 'lease', 'active', 'sublease', $3, 'B 的轉租')`, [newUlid(), kit.orgB, master]),
+        tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, linked_master_lease_case_id, title) VALUES ($1, $2, 'active', 'sublease', $3, 'B 的轉租')`, [newUlid(), kit.orgB, master]),
       ),
     ).rejects.toThrow();
     expect((await postSettlement(jsonReq(OK_BODY), ids(master))).status).toBe(201);

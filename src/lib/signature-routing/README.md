@@ -98,16 +98,6 @@ fields.routing =
 - 租賃合約的案件種類讀快照的 `caseKind`。
 - 欄位互相矛盾的快照換不成案件種類：委託管理合約搭委託管理以外的案件種類，租賃合約搭委託管理案件。`routingFactsOf` 回 `undefined_combination`，不給預設序列。存草稿時不擋，畫面與送簽時擋下。
 
-### 舊快照
-
-合約不可變（ADR-0006），所以舊快照不改寫。舊形狀是 `businessType`（含轉租的舊值 `master_lease`）、承租人是否為包租業者與 `brokerMediated` 三個鍵。
-
-- 只有 `legacy-routing-snapshot.ts` 認得舊形狀。它把舊快照換成新形狀，其他程式只看新形狀。
-- 換法同 migration 0077 的回填：舊值 `master_lease` 是轉租案件，自管且承租人是包租業者是包租案件，其餘是租賃案件。
-- 讀合約時（`contracts/repository.ts` 的 `toContract`）與寫入時（`POST`、`PUT /api/contracts`）都經過 `withCurrentRouting`，所以新寫入的快照一律是新形狀。
-- 換不成新形狀的舊快照（代管且承租人是包租業者等）原樣留著，`routingFactsOf` 回 `undefined_combination`。
-- `legacy-routing-snapshot.guard.test.ts` 擋下別的非測試檔出現舊欄位名。
-
 寫入者：建約 wizard 第一步（MIL-67）。`/contracts/new` 建草稿時隨 `POST /api/contracts` 寫入，草稿的第①步改條件時隨 `PUT` 存回。C 線建案件後，值改由案件提供，既有合約維持快照。
 
 E 線不經過這個欄位。E 線自己組 `RoutingFacts`，直接呼叫 `routeSignatures`。

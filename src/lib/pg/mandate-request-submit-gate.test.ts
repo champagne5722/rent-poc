@@ -12,7 +12,7 @@ import { setupRouteDb, TEST_PARTY_ID, type RouteDb } from './route-test-kit';
 import { newUlid } from './ulid';
 import type { OrgTx } from './with-tx';
 
-// MIL-224 資料段：物件成立之前，屋主不能送出申請（migration 0090）。連線是 PGlite 的 app_rw，RLS 生效。
+// MIL-224 資料段：物件成立之前，屋主不能送出申請（migration 0080_mandate_requests）。連線是 PGlite 的 app_rw，RLS 生效。
 // 看 registry 的列、直接寫申請列時才換成 app_owner。
 //
 // 分四組：
@@ -473,7 +473,7 @@ describe('收回登錄申請：未送出的申請不再卡住', () => {
     expect(await practiceNotices()).toEqual([]);
   });
 
-  it('已成立的物件收回：回 established，申請不變（與 0088 相同）', async () => {
+  it('已成立的物件收回：回 established，申請不變', async () => {
     const unit = await unitAt(kit.orgA, 'verified');
     const requestId = await seedRequest(kit.orgA, { draft: true, confirmedUnit: unit.unitId });
     expect(await withdraw(kit.orgA, unit.id)).toBe('established');

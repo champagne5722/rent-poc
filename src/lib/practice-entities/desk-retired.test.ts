@@ -3,7 +3,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { listQueue, RETIRED_QUEUE_TYPES } from './desk';
 
 // 撞號項目已退場（MIL-221，ADR-0031）：登錄是申請，不再比對。
-// 舊資料已由 0089 結案，已結案的舊項目沒有畫面可看，所以佇列不列它們。
+// 登錄不再建立這兩種項目，也沒有畫面可看，所以佇列不列它們。
 
 function row(id: string, type: string) {
   return { id, type, subject_type: 'x', subject_id: 'y', status: 'resolved', created_at: '2026-11-01T00:00:00.000Z', resolved_at: '2026-11-02T00:00:00.000Z', resolution: null, summary: {} };

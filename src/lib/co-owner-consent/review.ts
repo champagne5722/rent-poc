@@ -1,5 +1,5 @@
 // 共有人同意書的營運者核對規則（MIL-227 資料段二甲）。純函式與常數，沒有 I/O，前端與伺服器端都能 import。
-// 與資料庫的對應：registry.decide_co_owner_consent 與 registry.end_co_owner_consent（migration 0113）。
+// 與資料庫的對應：registry.decide_co_owner_consent 與 registry.end_co_owner_consent（migration 0100_co_owner_consents）。
 // 原因碼是固定選項，不收自由文字（自由文字可能寫進姓名或身分證字號）。資料庫的 CHECK 與這裡的清單必須一致，review.test.ts 比對 migration。
 
 /**

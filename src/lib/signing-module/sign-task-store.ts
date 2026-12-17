@@ -3,7 +3,7 @@ import type { ControlTx, OrgTx } from '../pg/with-tx';
 import type { SignerRole } from '../types';
 import type { CurrentSigner, SigningProviderId, SigningSubject, SigningSubjectType } from './provider';
 
-// 簽署任務與簽署人的儲存（ADR-0010 決議 2，MIL-85 搬進 PostgreSQL）。表見 db/migrations/0006_sign_tasks.sql。
+// 簽署任務與簽署人的儲存（ADR-0010 決議 2，MIL-85 搬進 PostgreSQL）。表見 db/migrations/0050_signing.sql。
 //
 // 形狀照 src/lib/contracts/repository.ts：第一個參數是 withTx 給的 tx，不傳 org_id。
 // INSERT 取交易的 app.org_id。查詢與更新也明確帶 org_id 條件（MIL-89）：案件成員政策讓別的組織的簽署任務

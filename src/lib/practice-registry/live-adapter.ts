@@ -1,11 +1,11 @@
 // practiceRegistry 的真實 adapter（MIL-113，ADR-0023 決議 8、ADR-0021 決議 3）。
-// 只經 registry schema 的定義者函式（db/migrations/0070）讀全域登錄，app_rw 對 registry 的表沒有直接權限。
+// 只經 registry schema 的定義者函式（db/migrations/0025_practitioners.sql）讀全域登錄，app_rw 對 registry 的表沒有直接權限。
 //
 // 交易：seam 的方法沒有交易參數，所以 adapter 由「執行器」建立。每個方法呼叫執行器一次，在執行器給的 tx 內
 // 查一次，查完就提交。route 與訂閱者的登錄查詢本來就在交易外（ADR-0012 決議 10），所以呼叫端不必改。
 // 已經持有 tx 的呼叫端（例如測試）用 `txRunner(tx)`。
 //
-// 揭露（db/migrations/0070）：證號原文與真實 email 不隨「綁定」或「選人中」的關係給出，那兩種關係是呼叫者自己能建立的。
+// 揭露（db/migrations/0025_practitioners.sql）：證號原文與真實 email 不隨「綁定」或「選人中」的關係給出，那兩種關係是呼叫者自己能建立的。
 // 可簽章的判定不在這裡：adapter 只提供事實（三層狀態、valid_until、任職期間、三層最新核對紀錄 ID），
 // 由 D 線的 `credentialStatusAt()` 判定。`listPractitioners` 用它排除「人員本身」查詢時點不可簽章的人
 // （證書或任職未驗證、已期滿、任職已結束）。業別層不在這裡排除：業別未驗證是執業主體的問題，要留在候選上讓呼叫端說明原因。

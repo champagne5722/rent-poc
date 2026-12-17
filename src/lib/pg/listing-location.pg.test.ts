@@ -5,7 +5,7 @@ import { createPgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx } from './with-tx';
 
-// #820：公開刊登的大概位置，在真實 PostgreSQL 上驗證（migration 0276）。只在有 TEST_DATABASE_URL 時執行，說明見 pg-integration.test.ts。
+// #820：公開刊登的大概位置，在真實 PostgreSQL 上驗證（migration 0130_listings）。只在有 TEST_DATABASE_URL 時執行，說明見 pg-integration.test.ts。
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 

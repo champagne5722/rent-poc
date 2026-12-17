@@ -147,6 +147,7 @@ deploy/smoke-test.sh rent-poc:smoke
 - 沒有新的 migration 時什麼都不做，所以重新部署與手動重跑都安全。
 - migration 先於流量切換，舊 revision 在這段時間仍在服務。新 migration 必須讓舊版本能繼續運作：先加欄位、後移除，不得在同一次部署做破壞性的改動。
 - migration 只往前，沒有 down。
+- `db/migrations/` 是一份基準結構（ADR-0111）：依領域分檔，加上獨立的段碼資料檔。套過 2026-12-17 以前舊檔的資料庫不能直接套用：執行器找不到已記錄的舊檔名，會在套用任何檔之前停下，資料不變。要更新只能重建資料庫，步驟見「清空 demo 資料」，做之前必須先得到使用者同意。
 
 ## 環境變數與 secrets
 
@@ -207,7 +208,7 @@ GitHub 不存任何 secret。Secret Manager 的名稱：
 
 Cloud SQL for PostgreSQL 18，Enterprise 版，`db-f1-micro`，SSD 10 GiB，單區，公開 IP，每日自動備份。執行個體名稱 `rent-poc-demo-pg`，資料庫 `rentpoc`。每月約 US$9.81。shared core 機型沒有 SLA，demo 接受，pilot 前升規格。
 
-- 應用程式用 `app_rw`，migration 用 `app_owner`，兩個角色都沒有 `BYPASSRLS`。第一個 migration（0001）建立角色，必須由 `postgres` 執行，由 wizard 階段 7 處理。
+- 應用程式用 `app_rw`，migration 用 `app_owner`，兩個角色都沒有 `BYPASSRLS`。第一個 migration（`0001_roles_and_schemas.sql`）建立角色，必須由 `postgres` 執行，由 wizard 階段 7 處理。
 - 公開 IP 沒有授權網路。連線只走 Cloud SQL Auth Proxy 與 Cloud Run 的 Unix socket。
 
 ### 連到 Cloud SQL
@@ -606,11 +607,8 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 | `scan-timers` | 執行各線註冊的計時器 | 每日 00:10（台灣時間） | 每日 00:10（台灣時間） |
 | `anchor-audit` | 把各組織稽核鏈的鏈頭送到外部時戳服務，保存回執 | 每日 00:30（台灣時間） | 每日 00:30（台灣時間） |
 | `verify-audit` | 逐組織重算稽核鏈，並比對已存的回執 | 每日 01:00（台灣時間） | 每日 01:00（台灣時間） |
-| `migrate-contracts-to-cases` | 把沒有案件的既有合約遷移成自管租賃案件（MIL-115），可重複執行，已有案件的合約不動 | 不排程 | 不排程 |
 
 `anchor-audit` 與 `verify-audit` 的細節見「稽核鏈錨定與每日驗證」。
-
-`migrate-contracts-to-cases` 不建 Cloud Scheduler 排程。demo 從空資料庫開始，不需要呼叫。
 
 每次 job 的處理筆數有上限。`drain-inbox` 100 筆，`drain-outbox` 50 筆（簽署動作與通知 email 各 50 筆），`scan-timers` 500 項。回應的 `truncated` 為 `true` 時，剩下的留給下一次排程。
 

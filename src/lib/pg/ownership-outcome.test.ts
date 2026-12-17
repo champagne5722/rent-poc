@@ -10,7 +10,7 @@ import { asRole, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-225 資料段一：結果判定函式與它依賴的約束（migration 0095）。
+// MIL-225 資料段一：結果判定函式與它依賴的約束（migration 0072_ownership_rosters）。
 // 同一份案例表（outcome-cases.ts）與 TypeScript 的 classifyOwnershipOutcome 對照。
 // 兩位共有人加入的流程、不洩漏與並發在 ownership-join.test.ts。
 

@@ -20,7 +20,7 @@
 | 檔案 | 內容 |
 |---|---|
 | `seats.ts` | 純函式與型別，client 可引用：`licenseKindForSeat`、`entityPartyRoles`、`PractitionerAssignmentInput`、`PrintedPractitioner` |
-| `db/migrations/0005_practitioner_assignments.sql` | `org.contract_practitioner_assignments`，有 `org_id` 與 RLS（MIL-85）。判定事實快照表 `contract_credential_snapshots` 已由 `0009_signature_records.sql` 移除 |
+| `db/migrations/0040_contracts_and_cases.sql` | 指派存在 `org.case_members` 的席位欄（`slot`、`entity_id`、`employment_id`、`party_signer_id`） |
 | `repository.ts` | 指派的存取，第一個參數是 `OrgTx`，合約 ID 是 ULID，其餘 ID 一律 TEXT |
 | `service.ts` | `evaluateSend`（組輸入、跑檢查）、`loadSeatOptions`（wizard 選項）、`validateAssignments`（存指派時）、`loadPrintedPractitioners`（PDF 簽署欄） |
 | `send.ts` | `loadSendInputs`（交易內讀）、`prepareContractSend`（交易外檢查，通過後交出簽署人與 `sendContext`，也就是簽章紀錄的送簽資料） |
@@ -44,7 +44,6 @@ checkSendPreconditions(facts: SendPreconditionFacts): SendPreconditionResult
 - 判定事實的業別層是查詢時指定的那一種業別（`licenseKind`），因為執業主體得兼營。
 - `credentialStatusAt` 的證書層：已驗證卻沒有 `validUntil` 時不放行。業別層沒有 `validUntil` 代表不設期限。
 - `checkSendPreconditions` 第 2 項：C 線建案件後，把 `signers` 裡執業人員的來源從「合約的指派」改成「案件的 `practitioner` 成員」。檢查函式不改。`entities`（各取得來源指向的執業主體）也改由案件提供。
-- 指派表 `contract_practitioner_assignments` 是過渡做法。MIL-200 起，合約掛在案件下時改存案件成員（見下節「簽章人員只從自家指派」），只有沒有案件的合約仍用這張表（舊建約路徑已全部關閉：MIL-211 資料段二乙關包租與轉租，MIL-235 關自管租賃。只有路徑關閉前建立的合約仍用這張表）。
 
 ## 給 E 線 MIL-131
 
@@ -81,13 +80,11 @@ checkSendPreconditions(facts: SendPreconditionFacts): SendPreconditionResult
 | 選項 | `loadSeatOptions` 的回傳只有姓名，不含 email。`EntityOption.partySigners` 是 `{ id, name }`，`PractitionerOption` 沒有 `email` |
 | 存指派 | `validateAssignments` 只認自家組織的執業主體（`registry.listEntities()` 找得到才算）。別的組織的與不存在的，執業主體、人員、簽署人各用同一句訊息：`NOT_OWN_ASSIGNMENT`、`NOT_OWN_PRACTITIONER`、`NOT_OWN_PARTY_SIGNER` |
 | 補 email | `resolveAssignmentFacts` 用「依 ID 查單筆」讀執業人員的 party 與當事人簽署人的真實 email。route 在寫入的交易內把姓名與 email 補進合約的甲方或乙方欄位。瀏覽器只知道姓名 |
-| 來源 | 合約掛在案件下：指派存成案件成員（`org.case_members` 的 `slot`、`entity_id`、`employment_id`、`party_signer_id`，migration 0084），`relation` 是 `practitioner` 或 `broker`。沒有案件：仍用 `contract_practitioner_assignments` |
-| 寫入權限 | 合約掛在案件下時，PUT 還要 `case_member.manage`（主辦組織的 admin、staff） |
-| 送簽前提 | `getAssignments` 依合約有沒有案件讀案件成員或舊表，`evaluateSend` 不變。搬資料搬不動的舊列（沒有案件、別的組織的執業主體、任職查不到）留在舊表，案件裡沒有那個席位時仍讀得到，送簽前檢查會說明原因 |
+| 來源 | 指派存成案件成員（`org.case_members` 的 `slot`、`entity_id`、`employment_id`、`party_signer_id`），`relation` 是 `practitioner` 或 `broker`。每份合約都屬於一個案件 |
+| 寫入權限 | PUT 還要 `case_member.manage`（主辦組織的 admin、staff） |
+| 送簽前提 | `getAssignments` 讀案件現在有效的席位成員，`evaluateSend` 依它檢查 |
 | 分流條件 | 合約掛在案件下時，案件種類與業務類型讀案件列（`loadContractRoutingFacts`），不讀合約快照。快照不回寫，「是否有居間」仍存在快照 |
 | 居間 | `broker-guard.ts`：只看呼叫者自己組織的 `registry.my_registration()`。屋主與平台組織不顯示居間選項，也不提示；執業主體組織的經紀業別已驗證才可勾；登錄了未驗證時顯示成不能選並寫原因；沒有登錄經紀業別不顯示。屋主組織送 `brokerMediated: true` 回 409 `broker_not_allowed` |
-
-仍走舊表的地方（舊建約路徑已全部關閉，只剩路徑關閉前建立的合約）：`replaceAssignments`、`getAssignments`、`copyAssignments` 裡 `caseId` 為空的分支；沒有案件的合約（路徑關閉前，業者組織走 `POST /api/contracts` 不帶 `case_kind` 建的租賃、包租與轉租合約）；`ContractWizard` 的 `loadPractitioners` 對兩種來源一視同仁，不必改。
 
 ## 正式金鑰的判定
 

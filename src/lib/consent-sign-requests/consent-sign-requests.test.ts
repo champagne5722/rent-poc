@@ -6,7 +6,7 @@ import { newUlid } from '../pg/ulid';
 import { createWithTx, type WithTx } from '../pg/with-tx';
 import { defineConsentSignRequestSuite, type OwnerQuery } from './consent-sign-requests-suite';
 
-// 同意簽署要求與聯絡表（#537，migration 0261）。PGlite 版，每個測試換一個全新的資料庫。
+// 同意簽署要求與聯絡表（#537，migration 0105_consent_sign_requests）。PGlite 版，每個測試換一個全新的資料庫。
 // 真實 PostgreSQL 版是 consent-sign-requests.pg.test.ts，兩邊共用 consent-sign-requests-suite.ts。
 
 let testDb: TestDb;

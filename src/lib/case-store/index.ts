@@ -74,7 +74,6 @@ export {
   type MandatorContact,
   type MandatorContactView,
 } from './mandator-contact';
-export { caseStateForContract, migrateContractsToCases, migrateOrgContractsToCases, type MigrationResult, type OrgMigrationResult } from './legacy-migration';
 export {
   contractTypeForNewCase,
   createCaseFromProperty,

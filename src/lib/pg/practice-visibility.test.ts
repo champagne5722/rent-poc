@@ -7,7 +7,7 @@ import { createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type WithTx } from './with-tx';
 
-// MIL-210 後半資料段一：申請讓業者看得到物件的資料庫判定（migration 0100，MIL-239 的 0104 接上連結的案件）。
+// MIL-210 後半資料段一：申請讓業者看得到物件的資料庫判定（migration 0085_request_grants_and_cases）。
 // 1. registry.request_valid_for_unit 與 TypeScript 的 requestGrantsProperty 跑同一份 GRANT_CASES，含已完成申請的連結案件。
 // 2. 讀取政策與寫入政策的單位行為：app_rw 與 app_owner 兩個身分看到的列不同。
 // 路由層的完整不洩漏測試在 src/app/api/mandate-requests/practice-visibility.route.test.ts，真實 PostgreSQL 在 practice-visibility.pg.test.ts。

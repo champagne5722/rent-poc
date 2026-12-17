@@ -3,7 +3,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { confirmationLinkPath, generateConfirmationCode, hashConfirmationCode } from './code';
 import type { ConfirmationSnapshot } from './snapshot';
 
-// 紙本簽署的資料層，業者端（MIL-248 資料段，migration 0122）。組織脈絡內呼叫。
+// 紙本簽署的資料層，業者端（MIL-248 資料段，migration 0050_signing）。組織脈絡內呼叫。
 // 規則：
 // - 兩張表只增不改，守門在資料庫的觸發器（org.paper_signings_before_insert、org.paper_confirmations_before_insert 與 before_update）。
 //   這裡只組 SQL，不重複判斷。觸發器的拒絕會以資料庫錯誤丟出，呼叫端（MIL-249 的 route）轉成 409 或 400。

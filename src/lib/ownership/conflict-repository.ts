@@ -15,9 +15,9 @@ import type {
   OwnershipConflictView,
 } from '../types';
 
-// 兩方都通過核對時的衝突個案：資料庫函式的薄包裝（MIL-208，migration 0085）。
+// 兩方都通過核對時的衝突個案：資料庫函式的薄包裝（MIL-208，migration 0075_ownership_conflicts）。
 // 全部是平台營運者的函式：precheck、detail、contact 在平台組織的 operator 脈絡呼叫，
-// decide 在後來的一方的 operator 脈絡呼叫。權限與回傳的說明在 0085 的函式註解。
+// decide 在後來的一方的 operator 脈絡呼叫。權限與回傳的說明在 migration 0075_ownership_conflicts 的函式註解。
 // 稽核事件與通知由資料庫函式在同一個交易寫，這裡不再寫。
 
 /**

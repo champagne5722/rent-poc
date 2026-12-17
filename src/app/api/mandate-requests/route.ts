@@ -11,7 +11,7 @@ import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { MANDATE_REQUEST_KINDS, type MandateRequestKind } from '@/lib/types';
 
 // 申請（委託管理申請、住宅包租申請）的業者端入口（MIL-206，spec MIL-193）。
-// 屋主端的路徑見 [id]、link/[code]。每個函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0086 與 Linear MIL-206 的留言。
+// 屋主端的路徑見 [id]、link/[code]。每個函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0080_mandate_requests 與 Linear MIL-206 的留言。
 
 /**
  * 列出自己的申請，最新的 200 筆。業者回 PracticeMandateRequest[]，屋主回已綁定的 OwnerMandateRequest[]，形狀見 src/lib/types.ts。

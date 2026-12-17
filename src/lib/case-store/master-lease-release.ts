@@ -57,7 +57,7 @@ export async function masterLeaseReleasable(tx: OrgTx, caseId: string, now: Date
     `SELECT state, source_request_id IS NOT NULL AS has_source_request, to_char(lease_end, 'YYYY-MM-DD') AS lease_end
        FROM org.cases
       WHERE id = $1 AND org_id = current_setting('app.org_id', true)
-        AND kind = 'lease' AND case_kind = 'master_lease'`,
+        AND case_kind = 'master_lease'`,
     [caseId],
   );
   const row = rows[0];

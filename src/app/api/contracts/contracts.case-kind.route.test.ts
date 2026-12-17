@@ -174,12 +174,12 @@ describe('四種正常路徑', () => {
     expect(res.status).toBe(201);
     const body = (await json(res)).data;
     expect(body).toMatchObject({ case_kind: 'lease' });
-    const [row] = await rows<{ kind: string; case_kind: string; business_type: string; current_contract_id: string; property_id: string; state: string }>(
+    const [row] = await rows<{ case_kind: string; business_type: string; current_contract_id: string; property_id: string; state: string }>(
       kit.orgA,
-      'SELECT kind, case_kind, business_type, current_contract_id, property_id, state FROM org.cases WHERE id = $1',
+      'SELECT case_kind, business_type, current_contract_id, property_id, state FROM org.cases WHERE id = $1',
       [body.case_id],
     );
-    expect(row).toEqual({ kind: 'lease', case_kind: 'lease', business_type: 'self_managed', current_contract_id: body.id, property_id: propertyId, state: 'draft' });
+    expect(row).toEqual({ case_kind: 'lease', business_type: 'self_managed', current_contract_id: body.id, property_id: propertyId, state: 'draft' });
     const [contract] = await rows<{ case_id: string; contract_type: string; fields: { routing: unknown } }>(
       kit.orgA,
       'SELECT case_id, contract_type, fields FROM org.contracts WHERE id = $1',
@@ -299,8 +299,8 @@ describe('呼叫端不能偽造上層案件與分流旗標', () => {
     const [unit] = await rows<{ rental_unit_id: string }>(kit.orgA, 'SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId]);
     await withTx({ kind: 'org', orgId: kit.orgB, partyId: TEST_PARTY_ID }, (tx) =>
       tx.query(
-        `INSERT INTO org.cases (id, org_id, kind, state, business_type, case_kind, rental_unit_id, title)
-         VALUES ($1, $2, 'lease', 'active', NULL, 'master_lease', $3, '別組織的包租案件')`,
+        `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, rental_unit_id, title)
+         VALUES ($1, $2, 'active', NULL, 'master_lease', $3, '別組織的包租案件')`,
         [newUlid(), kit.orgB, unit.rental_unit_id],
       ),
     );

@@ -10,7 +10,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-227 資料段二丙：業者主辦的合約計入共有人的同意書，在真實 PostgreSQL 上的行為（migration 0129）。
+// MIL-227 資料段二丙：業者主辦的合約計入共有人的同意書，在真實 PostgreSQL 上的行為（migration 0100_co_owner_consents）。
 // PGlite 的權限、鎖與連線和真實 PostgreSQL 不同。這裡確認：
 //   1. 真實角色下：新的屋主端函式 app_rw 能執行，內部函式不能，新欄位 app_rw 讀不到，業者直接讀同意書得 0 列。
 //   2. 屋主上傳、營運者通過之後，業者的函式在真實 RLS 下得到 true（脈絡切換在真實角色下有效）。
@@ -246,7 +246,7 @@ describe.skipIf(!adminUrl)('業者主辦的合約計入共有人的同意書（�
     }
   });
 
-  it('同時上傳：同一個目標 8 個上傳同時進行，重複 5 輪，每輪剛好 1 個 registered，其餘 pending_exists，沒有例外（migration 0130 的鎖）', async () => {
+  it('同時上傳：同一個目標 8 個上傳同時進行，重複 5 輪，每輪剛好 1 個 registered，其餘 pending_exists，沒有例外（migration 0100_co_owner_consents 的鎖）', async () => {
     for (let round = 0; round < 5; round += 1) {
       const { requestId, unitId } = await wangRequest(`973${round + 1}`);
       const settled = await Promise.allSettled(Array.from({ length: 8 }, () => upload(requestId, unitId)));

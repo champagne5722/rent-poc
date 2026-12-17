@@ -10,7 +10,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-227 資料段一：共有人同意書在真實 PostgreSQL 上的行為（migration 0105）。
+// MIL-227 資料段一：共有人同意書在真實 PostgreSQL 上的行為（migration 0100_co_owner_consents）。
 // PGlite 的權限與 RLS 和真實 PostgreSQL 不同。這裡確認：
 //   1. 涵蓋的列的共用案例表在真實 PostgreSQL 的結果與 TypeScript 相同。
 //   2. 真實 RLS 與角色下：app_rw 讀不到 object_key 與 sha256，不能改、不能刪，事件表沒有任何權限。
@@ -243,7 +243,7 @@ describe.skipIf(!adminUrl)('共有人同意書（真實 PostgreSQL）', () => {
     expect(await list(0, contractId)).toHaveLength(1);
   });
 
-  it('同一份合約 8 個上傳同時進行，重複 5 輪：每輪剛好 1 個 registered，其餘 pending_exists，沒有例外（migration 0130 的鎖）', async () => {
+  it('同一份合約 8 個上傳同時進行，重複 5 輪：每輪剛好 1 個 registered，其餘 pending_exists，沒有例外（migration 0100_co_owner_consents 的鎖）', async () => {
     for (let round = 0; round < 5; round += 1) {
       const { contractId } = await wangReady(`941${round + 1}`);
       const settled = await Promise.allSettled(Array.from({ length: 8 }, () => upload(0, contractId)));

@@ -9,7 +9,7 @@ import { createPgTestDatabase, type PgTestDatabase } from './pg-database-kit';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
-// MIL-227 資料段二甲：營運者核對、退回、計入門檻與撤回同意在真實 PostgreSQL 上的行為（migration 0113）。
+// MIL-227 資料段二甲：營運者核對、退回、計入門檻與撤回同意在真實 PostgreSQL 上的行為（migration 0100_co_owner_consents）。
 // PGlite 的權限、鎖與 RLS 和真實 PostgreSQL 不同。這裡確認：
 //   1. 真實角色下：app_rw 能執行六個 registry 函式，不能執行四個內部函式，對兩張事件表沒有任何權限。
 //   2. 非營運者呼叫營運者函式被拒。營運者通過之後，真實 RLS 下的門檻達標。

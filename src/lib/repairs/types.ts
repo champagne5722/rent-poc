@@ -1,7 +1,7 @@
 import type { RepairPayer, RepairState } from '../tenancy-records';
 import type { RepairResponsibility } from '../types';
 
-// 修繕紀錄的型別（MIL-133，ADR-0051 決議 10，migration 0109）。
+// 修繕紀錄的型別（MIL-133，ADR-0051 決議 10，migration 0110_inspections_and_repairs）。
 // 平台只記錄。這裡的欄位都是當事人或處理者的自述，系統不判斷期限是否相當，也不判斷費用該由誰負擔。
 
 /** repair 是修繕紀錄。forwarded_to_owner 是代管業者記的「已轉知屋主」，不能改狀態。 */
