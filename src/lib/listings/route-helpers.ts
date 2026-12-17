@@ -11,6 +11,7 @@ import type { Property } from '../types';
 export const listingNotFound = () => jsonError(404, '刊登不存在');
 
 export const LISTER_NOT_ALLOWED_CODE = 'lister_not_allowed';
+export const LOCATION_MISSING_CODE = 'location_missing';
 export const PROPERTY_NOT_VERIFIED_FOR_LISTING_CODE = 'property_not_verified';
 
 /**

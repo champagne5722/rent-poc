@@ -36,10 +36,12 @@ const empty = () => new NextRequest('http://localhost/x', { method: 'POST' });
 const frontSearch = (qs = '') => searchFront(new NextRequest(`http://localhost/api/rent/listings${qs}`));
 
 const valid = { title: '大安區近捷運套房', description: '採光好', rent: 18000, deposit: 36000, management_fee: 500, available_from: '2027-01-01' };
+/** 發布必須有位置（#823），所以草稿預設都標好 */
+const marked = { marked_lat: 25.0337, marked_lng: 121.5434 };
 
 async function newDraft(over: Record<string, unknown> = {}): Promise<{ propertyId: string; listingId: string }> {
   const propertyId = await createVerifiedProperty(kit);
-  const res = await createForProperty(body({ ...valid, ...over }), ctx(propertyId));
+  const res = await createForProperty(body({ ...valid, ...marked, ...over }), ctx(propertyId));
   expect(res.status).toBe(201);
   return { propertyId, listingId: (await json(res)).data.id };
 }
@@ -113,7 +115,7 @@ describe('發布、修改與下架', () => {
   it('同一個租賃單位只能有一筆刊登中', async () => {
     const { propertyId, listingId } = await newDraft();
     await publish(empty(), ctx(listingId));
-    const second = (await json(await createForProperty(body(valid), ctx(propertyId)))).data.id;
+    const second = (await json(await createForProperty(body({ ...valid, ...marked }), ctx(propertyId)))).data.id;
     const res = await publish(empty(), ctx(second));
     expect(res.status).toBe(409);
     expect((await json(res)).code).toBe('unit_already_listed');
@@ -166,9 +168,22 @@ describe('刊登的位置與大概位置（#820）', () => {
     }
   });
 
-  it('沒有位置的刊登，大概位置是空值', async () => {
+  it('草稿沒有位置時能儲存，發布時擋下並說要先標位置；標好之後就能發布', async () => {
+    const { listingId } = await newDraft({ marked_lat: null, marked_lng: null });
+    const res = await publish(empty(), ctx(listingId));
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ code: 'location_missing', error: expect.stringContaining('還沒有標位置') });
+    expect((await json(await getOne(get(), ctx(listingId)))).data.status).toBe('draft');
+    await put(listingId, { ...valid, ...at });
+    expect((await publish(empty(), ctx(listingId))).status).toBe(200);
+  });
+
+  it('刊登中的刊登沒有位置時，修改其他內容不會被擋下，也不會下架；大概位置是空值', async () => {
     const { listingId } = await newDraft();
     await publish(empty(), ctx(listingId));
+    await put(listingId, { ...valid, marked_lat: null, marked_lng: null });
+    expect((await put(listingId, { ...valid, title: '只改標題' })).status).toBe(200);
+    expect((await json(await getOne(get(), ctx(listingId)))).data).toMatchObject({ status: 'published', title: '只改標題', marked_lat: null });
     expect(await front(listingId)).toMatchObject({ approx_lat: null, approx_lng: null });
   });
 
@@ -197,7 +212,7 @@ describe('刊登的位置與大概位置（#820）', () => {
 describe('發布的並行', () => {
   it('同一個租賃單位的兩筆草稿同時發布，只有一筆成功，另一筆回 409 而不是 500', async () => {
     const { propertyId, listingId } = await newDraft();
-    const second = (await json(await createForProperty(body(valid), ctx(propertyId)))).data.id;
+    const second = (await json(await createForProperty(body({ ...valid, ...marked }), ctx(propertyId)))).data.id;
     const results = await Promise.all([publish(empty(), ctx(listingId)), publish(empty(), ctx(second))]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
   });
