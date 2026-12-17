@@ -19,7 +19,7 @@ export default async function RentInquiryDonePage({ params }: { params: Promise<
     <div className="mx-auto max-w-2xl px-5 py-10 lg:py-16">
       <CircleCheck aria-hidden="true" className="size-12 text-primary" strokeWidth={1.5} />
       <h1 className="mt-4 font-heading text-2xl text-foreground sm:text-3xl">詢問已送出，刊登者會直接與你聯絡。</h1>
-      <p className="mt-2 text-muted-foreground">平台已轉交你的聯絡資料。看屋由你和刊登者約定，平台不排時段、不帶看、不收定金。</p>
+      <p className="mt-2 text-muted-foreground">平台已轉交你的聯絡資料，確認信會寄到你填的 Email。看屋由你和刊登者約定，平台不排時段、不帶看、不收定金。</p>
       <div className="mt-8">
         <ListingSummary listing={listing} heading="這次詢問的租屋" />
       </div>

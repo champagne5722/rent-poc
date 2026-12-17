@@ -7,7 +7,7 @@
 
 import { clauseSnapshots } from './clause-library';
 import { contractEquipmentAnnex } from './equipment';
-import { TERMS, partyLabels, usesStatutoryTitles, type ContractType } from './labels';
+import { TERMS, documentNameAtVersion, partyLabels, usesStatutoryTitles, type ContractType } from './labels';
 import type { LeaseContractFields, RightsScope, TemplateBinding } from './types';
 
 export interface ContractClause {
@@ -87,6 +87,11 @@ export function rightsScopeText(scope: RightsScope): string {
  */
 export function documentUsesStatutoryTitles(contractType: ContractType, binding: TemplateBinding): boolean {
   return usesStatutoryTitles(contractType, boundTemplateVersion(binding));
+}
+
+/** 這份合約的文件標題用的法定文件名：依綁的範本版本，改名前的版本維持舊名（#586）。 */
+export function documentNameOfBound(contractType: ContractType, binding: TemplateBinding): string {
+  return documentNameAtVersion(contractType, boundTemplateVersion(binding));
 }
 
 /**

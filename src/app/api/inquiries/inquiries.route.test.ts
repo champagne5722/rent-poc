@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INQUIRY_NOTICE_VERSION } from '@/lib/inquiries';
+import { createLogMailer } from '@/lib/mailer/log-mailer';
+import { setMailer } from '@/lib/mailer';
 import { runScanTimers } from '@/lib/jobs/scan-timers';
 import { inquiryContactPurgeTimer } from '@/lib/jobs/timers/inquiry-contact-purge';
 import { createTimerRegistry } from '@/lib/jobs/timers/registry';
@@ -120,6 +122,51 @@ describe('前台送出詢問', () => {
   });
 });
 
+const receiptsTo = (email: string) =>
+  withTx({ kind: 'org', orgId: kit.orgA }, async (tx) =>
+    (
+      await tx.query<{ subject: string; body_text: string; sent_at: Date | null }>(
+        `SELECT subject, body_text, sent_at FROM org.notification_emails WHERE kind = 'inquiry.received' AND to_email = $1`,
+        [email],
+      )
+    ).rows,
+  );
+
+describe('承租人的確認信（#867）', () => {
+  afterEach(() => setMailer(undefined));
+
+  it('新詢問寄一封給承租人，寫明哪一間租屋，不含送出者填的文字', async () => {
+    const mailer = createLogMailer();
+    setMailer(mailer);
+    const listingId = await publishedListing();
+    expect((await submit(post(form), ctx(listingId))).status).toBe(201);
+
+    const mails = mailer.recent().filter((m) => m.to === 'lin@example.com');
+    expect(mails).toHaveLength(1);
+    const text = `${mails[0].subject}\n${mails[0].text}`;
+    expect(text).toContain('大安區套房');
+    expect(text).toContain('平台不帶看，也不收定金');
+    expect(text).toContain('請忽略這封信');
+    for (const typed of ['小林', '0912', '平日晚上', '養貓']) expect(text).not.toContain(typed);
+  });
+
+  it('24 小時內重送，不寄第二封', async () => {
+    const listingId = await publishedListing();
+    await submit(post(form), ctx(listingId));
+    await submit(post(form), ctx(listingId));
+    expect(await receiptsTo('lin@example.com')).toHaveLength(1);
+  });
+
+  it('寄信失敗時，詢問仍送出成功，刊登者仍收到通知', async () => {
+    setMailer({ ...createLogMailer(), send: () => Promise.reject(new Error('寄信服務中斷')) });
+    const listingId = await publishedListing();
+    expect((await submit(post(form), ctx(listingId))).status).toBe(201);
+    expect((await json(await list())).data).toHaveLength(1);
+    expect(await notifications()).toHaveLength(1);
+    expect((await receiptsTo('lin@example.com'))[0].sent_at).toBeNull();
+  });
+});
+
 describe('刊登者處理詢問', () => {
   it('標記已聯絡；別的組織讀不到也改不了', async () => {
     const listingId = await publishedListing();
@@ -211,5 +258,24 @@ describe('未擬約詢問的聯絡資料刪除（#765）', () => {
     expect(purged).toMatchObject({ name: null, phone: null, email: null, message: null, viewing_note: null, status: 'new' });
     expect(purged.contact_purged_at).not.toBeNull();
     expect((await json(await getOne(get(), ctx(b)))).data.email).toBe('other@example.com');
+    expect(await receiptsTo('lin@example.com')).toEqual([]);
+    expect(await receiptsTo('other@example.com')).toHaveLength(1);
+  });
+
+  it('同一個 Email 還有別間租屋的詢問時，確認信留到最後一筆刪除才刪', async () => {
+    const first = await publishedListing();
+    const second = await publishedListing();
+    await submit(post(form), ctx(first));
+    await submit(post(form), ctx(second));
+
+    await unlist(post(), ctx(first));
+    await ageUnlisted(first, 91);
+    await scan();
+    expect((await receiptsTo('lin@example.com')).length).toBeGreaterThan(0);
+
+    await unlist(post(), ctx(second));
+    await ageUnlisted(second, 91);
+    await scan();
+    expect(await receiptsTo('lin@example.com')).toEqual([]);
   });
 });

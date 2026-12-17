@@ -82,8 +82,8 @@ describe('合約類型登錄', () => {
   });
 
   it('文件名稱是各類型的法定文件名（MIL-204）', () => {
-    expect(contractTypeDefinition('lease').documentName).toBe('住宅租賃契約');
-    expect(contractTypeDefinition('management').documentName).toBe('委託管理租賃住宅契約書');
+    expect(contractTypeDefinition('lease').documentName).toBe('住宅租賃契約書');
+    expect(contractTypeDefinition('management').documentName).toBe('租賃住宅委託管理契約書');
   });
 });
 
@@ -202,7 +202,7 @@ describe('依合約類型建立草稿欄位', () => {
       payDay: 5,
       extra: '',
       templateId: 'residential-lease',
-      templateVersion: 5,
+      templateVersion: 6,
       clauses: [],
     });
   });
@@ -219,7 +219,7 @@ describe('依合約類型建立草稿欄位', () => {
     });
   });
 
-  it('委託管理合約：空白的兩方當事人、委託期間與報酬，綁定範本 v3，沒有選用條款', () => {
+  it('委託管理合約：空白的兩方當事人、委託期間與報酬，綁定範本 v4，沒有選用條款', () => {
     expect(initialFieldsFor('management', {})).toEqual({
       mandatorName: '',
       mandatorEmail: '',
@@ -231,7 +231,7 @@ describe('依合約類型建立草稿欄位', () => {
       feeValue: null,
       extra: '',
       templateId: 'management-agreement',
-      templateVersion: 3,
+      templateVersion: 4,
       clauses: [],
     });
   });

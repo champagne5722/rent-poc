@@ -57,9 +57,9 @@ const SUBLEASE: SubleaseContractFields = {
   ...bindTemplate([], { template: SUBLEASE_TEMPLATE, library: [] }),
 };
 
-describe('租賃範本 v5：第一條契約審閱期', () => {
-  it('目前的範本是 v5，v5 起印審閱期條文，v4 以下不印', () => {
-    expect(DEFAULT_TEMPLATE.version).toBe(5);
+describe('租賃範本 v5 起：第一條契約審閱期', () => {
+  it('目前的範本是 v6，v5 起印審閱期條文，v4 以下不印', () => {
+    expect(DEFAULT_TEMPLATE.version).toBe(6);
     expect(usesReviewClause(lease())).toBe(true);
     expect(usesReviewClause(lease(DEFAULT_TEMPLATE_V4))).toBe(false);
     expect(usesReviewClause({})).toBe(false);

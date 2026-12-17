@@ -4,6 +4,8 @@ status: accepted
 
 # 前台與後台是同一個程式的兩個分區，前台只讀公開刊登
 
+> 2026-12-17 修訂（#832，[ADR-0110](0110-backoffice-is-rewritten-on-reui-for-the-new-data-model-antd-pages-are-not-carried-over.md)）：決議 5 的「後台維持 antd，ReUI 留到之後評估」與 Consequences 的「Tailwind 只在 `/rent` 的 layout 載入」不再適用。前台的部分不變。原文保留。
+>
 > 2026-12-17 修訂（#818，[ADR-0109](0109-search-map-shows-offset-approximate-location-marked-by-lister-on-openfreemap.md)）：決議 2 的公開刊登多一項「大概位置」，仍然不放門牌與刊登者標的位置。決議 3 的前台寫入從一個變成兩個：送出詢問，以及匿名使用紀錄。兩個都只能經定義者函式寫入，前台都不能讀。決議 7 的介面因此變成三個：公開刊登、詢問的定義者函式、匿名使用紀錄的定義者函式。「這份 ADR 不定的事」的地圖找房改由 ADR-0109 決定。原文保留。
 
 > 2026-12-18 修訂（#866，[ADR-0113](0113-listing-photos-are-re-encoded-originals-never-stored-public-url-carries-only-photo-id.md)）：決議 2 的公開刊登多一項「照片」，只放照片編號與順序。決議 7 的介面多一個讀圖片檔的定義者函式。原文保留。

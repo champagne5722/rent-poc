@@ -6,11 +6,11 @@ import type { RegistrationStep } from '@/lib/types';
 // 規則：每一段說明只描述這一份申請自己，不出現「已有人登錄」「重複」這類字。
 // 被個案擋住（held）的申請與一般的平台核對中，子狀態相同，所以文字也相同。
 
-/** 物件頁的兩個分頁。 */
+/** 物件列表的兩個畫面：物件列表（預設）與登錄申請頁（網址的 tab=registrations，#832）。 */
 export const PROPERTIES_TABS = ['properties', 'registrations'] as const;
 export type PropertiesTab = (typeof PROPERTIES_TABS)[number];
 
-/** 讀網址的 `tab` 參數。不認得的值回「物件」分頁。 */
+/** 讀網址的 `tab` 參數。不認得的值回物件列表。 */
 export function parsePropertiesTab(value: string | string[] | undefined): PropertiesTab {
   return value === 'registrations' ? 'registrations' : 'properties';
 }
@@ -19,7 +19,7 @@ export function parsePropertiesTab(value: string | string[] | undefined): Proper
 export const registrationHref = (id: string): string => `/registrations/${id}`;
 /** 物件的詳情頁網址。 */
 export const propertyHref = (id: string): string => `/properties/${id}`;
-/** 物件頁的「登錄申請」分頁。 */
+/** 登錄申請頁。物件列表的「登錄申請」連結打開它（#832：獨立的一頁，網址不變）。 */
 export const REGISTRATIONS_TAB_HREF = '/properties?tab=registrations';
 
 /** 登錄申請詳情最上方的說明。 */
@@ -159,11 +159,6 @@ export function registrationStepSummary(input: RegistrationNextStepInput): strin
   }
 }
 
-/** 物件頁「登錄申請」分頁的標籤，帶筆數。 */
-export function registrationsTabLabel(count: number): string {
-  return `登錄申請 ${count}`;
-}
-
-/** 兩個分頁的空狀態說明。每一段只描述自己的申請與物件。 */
+/** 物件列表與登錄申請頁的空狀態說明。每一段只描述自己的申請與物件。 */
 export const PROPERTIES_EMPTY_TEXT = '尚無物件。登錄申請通過平台核對後，才會成為物件，就能建立案件。';
 export const REGISTRATIONS_EMPTY_TEXT = '沒有登錄申請。登錄物件時會先送出登錄申請，平台核對文件通過後，才會成為物件。';

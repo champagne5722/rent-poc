@@ -92,7 +92,7 @@ describe('讀確認頁資料', () => {
     );
     expect(data).toMatchObject({
       practice_name: '測試業者',
-      document_name: '住宅租賃契約',
+      document_name: '住宅租賃契約書',
       party_a: { title: '出租人', name: '林屋主' },
       party_b: { title: '承租人', name: '王小明' },
       signed_on: '2026-11-01',

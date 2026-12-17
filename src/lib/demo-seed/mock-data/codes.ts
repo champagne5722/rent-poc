@@ -73,7 +73,9 @@ export const CASE_CODES = [
 ] as const;
 export type CaseCode = (typeof CASE_CODES)[number];
 
-export const REQUEST_CODES = ['RQ-01', 'RQ-02', 'RQ-03', 'RQ-04', 'RQ-05', 'RQ-06', 'RQ-07'] as const;
+export const REQUEST_CODES = ['RQ-01', 'RQ-02', 'RQ-03', 'RQ-04', 'RQ-05', 'RQ-06', 'RQ-07',
+  'RQ-08', 'RQ-09', 'RQ-10', 'RQ-11', 'RQ-12', 'RQ-13', 'RQ-14', 'RQ-15', 'RQ-16', 'RQ-17', 'RQ-18', 'RQ-19', 'RQ-20', 'RQ-21', 'RQ-22', 'RQ-23', 'RQ-24', 'RQ-25', 'RQ-26',
+] as const;
 export type RequestCode = (typeof REQUEST_CODES)[number];
 
 // 刊登代號依規格 3.4 表格的列序。

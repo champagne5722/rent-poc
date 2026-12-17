@@ -1,14 +1,15 @@
 // 前台送出詢問（#761，#569 定案）。兩段交易：
 // 1. control 交易呼叫定義者函式寫入詢問。前台讀不到組織的資料，也拿不到收件組織。
 // 2. 新建時，再開收件組織的交易寫站內通知與 email（notify() 只寫進 tx 的組織）。
-// 通知寫入失敗不影響詢問已經送出：詢問已在刊登者的「詢問」列表裡。
+// 3. 新建時，另開一個收件組織的交易寄確認信給承租人（#867）。重複送出不寄。
+// 兩種通知各自處理，失敗不影響另一種，也不影響詢問已經送出：詢問已在刊登者的「詢問」列表裡。
 import { notify, NotifyInputError } from '../notifications/notify';
 import { dispatchNotificationEmail } from '../notifications/dispatch';
 import { withTx } from '../pg/database';
 import { isUlid, newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { InquiryInput } from './input';
-import { INQUIRY_NOTICE_VERSION } from './notice';
+import { INQUIRY_NOTICE_VERSION, INQUIRY_RECEIPT_KIND } from './notice';
 
 export const INQUIRY_NOTICE_KIND = 'listing.inquiry';
 const MAIL_FROM = '不動產資產管理平台';
@@ -24,8 +25,20 @@ export async function submitInquiry(listingId: string, input: InquiryInput): Pro
     return rows[0] ?? null;
   });
   if (!row) return false;
-  if (row.created) await notifyLister(row.org_id, row.inquiry_id, row.listing_title);
+  if (row.created) {
+    await keepInquiry('通知刊登者', () => notifyLister(row.org_id, row.inquiry_id, row.listing_title));
+    await keepInquiry('寄確認信給承租人', () => sendReceipt(row.org_id, listingId, row.listing_title, input.email));
+  }
   return true;
+}
+
+/** 詢問已經寫入，後面的通知失敗只記錄，不讓承租人看到送出失敗。紀錄不放個資。 */
+async function keepInquiry(step: string, run: () => Promise<void>): Promise<void> {
+  try {
+    await run();
+  } catch (error) {
+    console.error(`[inquiries] ${step}失敗：${error instanceof Error ? error.name : '未知錯誤'}`);
+  }
 }
 
 async function adminEmails(tx: OrgTx): Promise<string[]> {
@@ -38,10 +51,12 @@ async function adminEmails(tx: OrgTx): Promise<string[]> {
   return rows.map((r) => r.email);
 }
 
+const absoluteUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`;
+
 export function inquiryNoticeText(listingTitle: string, origin: string | undefined = process.env.APP_ORIGIN) {
   const title = '收到新的租屋詢問';
   const body = `「${listingTitle}」收到一筆新的詢問。請到「詢問」查看聯絡方式，聯絡對方安排看屋。`;
-  const link = (path: string) => (origin ? `\n${origin.replace(/\/+$/, '')}${path}` : '\n登入後到「詢問」查看。');
+  const link = (path: string) => (origin ? `\n${absoluteUrl(origin, path)}` : '\n登入後到「詢問」查看。');
   return { title, body, emailText: (path: string) => `${body}${link(path)}` };
 }
 
@@ -65,4 +80,32 @@ async function notifyLister(orgId: string, inquiryId: string, listingTitle: stri
     return ids;
   });
   for (const id of outboxIds) await dispatchNotificationEmail(orgId, id).catch(() => undefined);
+}
+
+/**
+ * 寄給承租人的確認信。任何人都能填別人的 Email，所以信裡不放送出者填的任何文字（姓名、手機、留言、方便看屋的時間），
+ * 否則平台會變成替陌生人傳話的管道。
+ */
+export function inquiryReceiptText(listingId: string, listingTitle: string, origin: string | undefined = process.env.APP_ORIGIN) {
+  const body = [
+    `你對「${listingTitle}」的詢問已送達刊登者。`,
+    ...(origin ? [absoluteUrl(origin, `/rent/listings/${listingId}`)] : []),
+    '',
+    '接下來：',
+    '1. 刊登者會用你填的手機或 Email 聯絡你。',
+    '2. 看屋的時間與地點，由你和刊登者約定。',
+    '3. 決定承租後，簽約由刊登者發起，你會收到簽署服務的信。',
+    '',
+    '平台不帶看，也不收定金。',
+    '如果這筆詢問不是你送出的，請忽略這封信。',
+  ].join('\n');
+  return { title: '你的租屋詢問已送達', body };
+}
+
+async function sendReceipt(orgId: string, listingId: string, listingTitle: string, to: string): Promise<void> {
+  const text = inquiryReceiptText(listingId, listingTitle);
+  const { outboxId } = await withTx({ kind: 'org', orgId }, (tx) =>
+    notify(tx, { kind: INQUIRY_RECEIPT_KIND, title: text.title, body: text.body, inApp: false, email: { to, from: MAIL_FROM } }),
+  );
+  await dispatchNotificationEmail(orgId, outboxId);
 }

@@ -18,7 +18,7 @@ const seed: PracticeRegistryResolution = {
   available: true,
   registry: createSeedPracticeRegistry({ today: () => '2026-11-09' }),
 };
-const NOT_REVIEWED = `住宅租賃契約 v${DEFAULT_TEMPLATE.version} 尚未經法務審閱，正式環境無法用它送簽`;
+const NOT_REVIEWED = `住宅租賃契約書 v${DEFAULT_TEMPLATE.version} 尚未經法務審閱，正式環境無法用它送簽`;
 
 let kit: RouteDb;
 
