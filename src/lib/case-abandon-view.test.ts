@@ -5,41 +5,41 @@ import { ABANDON_ACTION_LABEL, abandonErrorText, CASE_ABANDON_TEXT } from './lab
 
 // 放棄案件區段的顯示條件與文字（MIL-253）。
 
-const base: AbandonViewInput = { state: 'draft', isHost: true, readOnly: false, canAbandon: true, abandonNeedsWithdraw: false };
+const base: AbandonViewInput = { state: 'draft', isHost: true, readOnly: false, canAbandon: true, abandonBlocker: null };
 const ALL_STATES = [...new Set<CaseState>([...LEASE_CASE_STATES, ...MANAGEMENT_CASE_STATES])];
 
 describe('顯示條件', () => {
   it('草稿、主辦組織、有權限：顯示按鈕版', () => {
-    expect(abandonPanelView(base)).toEqual({ mode: 'abandon' });
+    expect(abandonPanelView(base)).toEqual({ mode: 'abandon', draft: true });
   });
 
-  it('草稿但沒有權限（viewer、屋主）：不顯示', () => {
+  it('沒有權限（viewer、屋主）：不顯示', () => {
     expect(abandonPanelView({ ...base, canAbandon: false })).toBeNull();
+    expect(abandonPanelView({ ...base, state: 'signing', canAbandon: false })).toBeNull();
   });
 
-  it('簽署中、有權限的人（只差狀態）：只顯示順序說明', () => {
-    expect(abandonPanelView({ ...base, state: 'signing', canAbandon: false, abandonNeedsWithdraw: true })).toEqual({ mode: 'withdraw_first' });
+  it('簽署中、還有文件在簽：只顯示順序說明', () => {
+    expect(abandonPanelView({ ...base, state: 'signing', abandonBlocker: 'document_in_signing' })).toEqual({ mode: 'withdraw_first' });
   });
 
-  it('簽署中、沒有權限的人：不顯示', () => {
-    expect(abandonPanelView({ ...base, state: 'signing', canAbandon: false, abandonNeedsWithdraw: false })).toBeNull();
+  it('簽署中、沒有文件在簽而且契約沒有簽完：顯示按鈕版', () => {
+    expect(abandonPanelView({ ...base, state: 'signing' })).toEqual({ mode: 'abandon', draft: false });
   });
 
-  it('唯讀的案件成員版本與非主辦組織：一律不顯示，即使旗標是 true', () => {
+  it('簽署中、契約已簽完而另一份文件沒有完成：要確認雙方已同意終止（#855）', () => {
+    expect(abandonPanelView({ ...base, state: 'signing', abandonBlocker: 'completed_contract_needs_agreement' })).toEqual({ mode: 'abandon_completed' });
+  });
+
+  it('唯讀的案件成員版本與非主辦組織：一律不顯示', () => {
     expect(abandonPanelView({ ...base, readOnly: true })).toBeNull();
     expect(abandonPanelView({ ...base, isHost: false })).toBeNull();
-    expect(abandonPanelView({ ...base, state: 'signing', canAbandon: false, abandonNeedsWithdraw: true, readOnly: true })).toBeNull();
+    expect(abandonPanelView({ ...base, state: 'signing', abandonBlocker: 'document_in_signing', readOnly: true })).toBeNull();
   });
 
   it('其他狀態一律不顯示', () => {
     for (const state of ALL_STATES.filter((s) => s !== 'draft' && s !== 'signing')) {
-      expect(abandonPanelView({ ...base, state }), state).toBeNull();
+      expect(abandonPanelView({ ...base, state, abandonBlocker: 'wrong_state' }), state).toBeNull();
     }
-  });
-
-  it('按鈕版只在草稿，順序說明只在簽署中', () => {
-    expect(abandonPanelView({ ...base, state: 'signing' })).toBeNull();
-    expect(abandonPanelView({ ...base, abandonNeedsWithdraw: true })).toEqual({ mode: 'abandon' });
   });
 });
 
@@ -52,9 +52,8 @@ describe('文字', () => {
     expect(CASE_ABANDON_TEXT.confirmBody).toContain('從物件建立新的案件');
   });
 
-  it('簽署中的說明寫明順序：先撤回送簽，回到草稿後才能放棄', () => {
-    expect(CASE_ABANDON_TEXT.signingOrder).toContain('撤回送簽');
-    expect(CASE_ABANDON_TEXT.signingOrder).toContain('回到草稿');
+  it('還有文件在簽的說明寫明順序：先撤回，才能放棄', () => {
+    expect(CASE_ABANDON_TEXT.signingOrder).toContain('先撤回簽署中的文件');
   });
 
   it('每一句不超過 40 字', () => {
@@ -66,8 +65,8 @@ describe('文字', () => {
   it('錯誤文字：依狀態碼對照，409 帶入伺服器說明，沒有說明時用固定文字', () => {
     expect(abandonErrorText(0, null)).toContain('網路連線失敗');
     expect(abandonErrorText(404, null)).toContain('找不到這個案件');
-    expect(abandonErrorText(409, 'wrong_state', '簽署中的案件必須先撤回送簽，回到草稿後才能放棄')).toContain('必須先撤回送簽');
-    expect(abandonErrorText(409, 'wrong_state')).toContain('案件已不在草稿');
+    expect(abandonErrorText(409, 'wrong_state', '只有草稿或簽署中的案件能放棄')).toContain('只有草稿或簽署中的案件能放棄');
+    expect(abandonErrorText(409, 'wrong_state')).toContain('案件已生效或已結束');
     expect(abandonErrorText(500, null)).toBe('放棄失敗，請稍後再試。');
   });
 });

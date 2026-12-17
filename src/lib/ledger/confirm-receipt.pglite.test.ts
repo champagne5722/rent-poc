@@ -1,3 +1,4 @@
+import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { openCaseLedger, type LeaseTerms } from '../case-ledger';
@@ -70,10 +71,11 @@ describe('confirmReceipt', () => {
       // 沒傳 caseKind 是租賃案件。只有租賃案件有業務類型，包租與轉租案件是 NULL（MIL-203）
       const caseKind = over.caseKind ?? 'lease';
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, state, business_type, title, social_housing, linked_mandate_case_id, case_kind)
-         VALUES ($1, $2, 'active', $3, '板橋區某某路 3 樓', $4, $5, $6)`,
-        [id, orgId, caseKind === 'lease' ? (over.businessType ?? 'self_managed') : null, over.socialHousing ?? false, over.linked ?? null, caseKind],
+        `INSERT INTO org.cases (id, org_id, state, business_type, title, social_housing, case_kind)
+         VALUES ($1, $2, 'active', $3, '板橋區某某路 3 樓', $4, $5)`,
+        [id, orgId, caseKind === 'lease' ? (over.businessType ?? 'self_managed') : null, over.socialHousing ?? false, caseKind],
       );
+      if (over.linked) await tx.query(LINK_CASE_SQL, [id, 'managed_under', over.linked]);
       if (over.open !== false) await openCaseLedger(tx, id, TERMS);
     });
   }

@@ -8,7 +8,7 @@ import { closeMemberPeriod } from './repository';
 // `dispatch()` 在同一個交易呼叫這裡處理它們，所以不論是屋主終止、計時器到期還是移交生效，收尾都只有一個入口。
 //
 // 做兩件事：
-//   1. 關閉受託人在連結的租賃案件的成員有效期（`mandatary` 關係）。連結是租賃案件的 `linked_mandate_case_id`。
+//   1. 關閉受託人在連結的租賃案件的成員有效期（`mandatary` 關係）。連結是 `org.case_links` 的 `managed_under`。
 //      受託人之後的代操作也被擋下：委託管理案件不在生效中，`registry.on_behalf_mandate` 回零列，authorize() 回 `no_mandate_link`。
 //   2. 站內通知屋主「委託管理已結束」，本文指向「結束此案件」。由資料庫函式 `registry.notify_mandate_ended` 寫進屋主組織，
 //      同一個案件只通知一次。沒有來源申請的案件（紙本核對，MIL-207）沒有屋主組織可通知，回 `not_found`，略過。
@@ -25,7 +25,7 @@ export async function closeMandataryMembers(tx: OrgTx, mandateCaseId: string): P
     `SELECT m.id FROM org.case_members m
        JOIN org.cases k ON k.org_id = m.org_id AND k.id = m.case_id
       WHERE k.org_id = current_setting('app.org_id', true)
-        AND k.case_kind <> 'management' AND k.linked_mandate_case_id = $1
+        AND k.case_kind <> 'management' AND org.case_prerequisite_id(k.org_id, k.id, 'managed_under') = $1
         AND m.relation = 'mandatary' AND upper_inf(m.valid_period)
       ORDER BY m.id`,
     [mandateCaseId],

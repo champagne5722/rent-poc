@@ -22,6 +22,24 @@
 -- 6. 屋主打開連結、登入、綁定、確認代填資料，都不改變業者能讀到的任何東西。業者讀申請的函式不回傳 owner_org_id、claimed_at、
 --    draft_confirmed_at。屋主送出後業者才收到站內通知。
 
+-- 申請種類的畫面名稱，寫站內通知用
+CREATE FUNCTION registry.request_kind_label(p_kind text) RETURNS text
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE p_kind WHEN 'management' THEN '委託管理申請' WHEN 'master_lease' THEN '住宅包租申請' WHEN 'letting_mandate' THEN '委託租賃申請' END
+$$;
+REVOKE ALL ON FUNCTION registry.request_kind_label(text) FROM PUBLIC;
+
+-- 申請對應的業別：委託管理是代管業，住宅包租是包租業，委託租賃是經紀業。TypeScript 的鏡像是 LICENSE_KIND_OF
+CREATE FUNCTION registry.request_license_kind(p_kind text) RETURNS text
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT CASE p_kind WHEN 'letting_mandate' THEN 'brokerage' ELSE p_kind END
+$$;
+REVOKE ALL ON FUNCTION registry.request_license_kind(text) FROM PUBLIC;
+
 -- 申請本體
 -- 欄位與檢查約束
 -- manager_employment_id：接受時指派的管理人員的任職（registry.practitioner_employments.id）。屋主端的函式不回傳。
@@ -47,8 +65,8 @@
 -- 欄位
 CREATE TABLE registry.mandate_requests (
   id                            text PRIMARY KEY CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
-  -- management 是委託管理申請，master_lease 是住宅包租申請（GLOSSARY，ADR-0030）
-  kind                          text NOT NULL CHECK (kind IN ('management', 'master_lease')),
+  -- management 是委託管理申請，master_lease 是住宅包租申請，letting_mandate 是委託租賃申請（GLOSSARY，ADR-0030、ADR-0112 決議 10）
+  kind                          text NOT NULL CHECK (kind IN ('management', 'master_lease', 'letting_mandate')),
   practice_org_id               text NOT NULL REFERENCES control.orgs (id),
   entity_id                     text NOT NULL REFERENCES registry.practice_entities (id),
   created_by_party_id           text NOT NULL REFERENCES control.parties (id),
@@ -276,7 +294,7 @@ BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.create_mandate_request 必須由組織成員呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_id IS NULL OR p_now IS NULL OR p_kind IS NULL OR p_kind NOT IN ('management', 'master_lease')
+  IF p_id IS NULL OR p_now IS NULL OR p_kind IS NULL OR p_kind NOT IN ('management', 'master_lease', 'letting_mandate')
      OR p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$'
      OR (p_draft IS NOT NULL AND jsonb_typeof(p_draft) <> 'object') THEN
     RAISE EXCEPTION '申請的種類、碼的雜湊或代填資料格式不符' USING ERRCODE = '22023';
@@ -285,7 +303,7 @@ BEGIN
   SELECT e.id INTO v_entity
     FROM registry.practice_entities e
     JOIN registry.practice_licenses l ON l.entity_id = e.id
-   WHERE e.org_id = v_org AND l.kind = p_kind AND l.state = 'verified';
+   WHERE e.org_id = v_org AND l.kind = registry.request_license_kind(p_kind) AND l.state = 'verified';
   IF v_entity IS NULL THEN
     -- 零列代表沒有通過驗證的對應業別。不丟錯，交易不會中止，route 可以直接回 403
     RETURN;
@@ -436,7 +454,7 @@ BEGIN
 
   UPDATE registry.mandate_requests r SET status = 'withdrawn', withdrawn_at = p_now WHERE r.id = p_id;
 
-  v_label := CASE v_req.kind WHEN 'management' THEN '委託管理申請' ELSE '住宅包租申請' END;
+  v_label := registry.request_kind_label(v_req.kind);
   PERFORM set_config('app.org_id', v_req.practice_org_id, true);
   INSERT INTO org.notifications (id, org_id, kind, title, body, link_path)
   VALUES (p_notification_id, v_req.practice_org_id, 'request.withdrawn', '申請已收回', '屋主收回了一份' || v_label || '。', '/requests/' || p_id);
@@ -596,7 +614,7 @@ BEGIN
   IF registry.mandate_request_status_at(v_req.status, v_req.link_expires_at, v_req.submitted_at, v_req.accepted_at, v_req.contract_sent_at, p_now) = 'expired'
      OR NOT EXISTS (
        SELECT 1 FROM registry.practice_licenses l
-        WHERE l.entity_id = v_req.entity_id AND l.kind = v_req.kind AND l.state = 'verified') THEN
+        WHERE l.entity_id = v_req.entity_id AND l.kind = registry.request_license_kind(v_req.kind) AND l.state = 'verified') THEN
     RETURN QUERY SELECT 'expired'::text, NULL::integer, NULL::text;
     RETURN;
   END IF;
@@ -647,7 +665,7 @@ BEGIN
          principal_notice_at = CASE WHEN p_principal_notice_version IS NULL THEN NULL ELSE p_now END
    WHERE r.id = p_id;
 
-  v_label := CASE v_req.kind WHEN 'management' THEN '委託管理申請' ELSE '住宅包租申請' END;
+  v_label := registry.request_kind_label(v_req.kind);
   PERFORM set_config('app.org_id', v_req.practice_org_id, true);
   INSERT INTO org.notifications (id, org_id, kind, title, body, link_path)
   VALUES (p_notification_id, v_req.practice_org_id, 'request.submitted',
@@ -732,7 +750,7 @@ BEGIN
 
   UPDATE registry.mandate_requests r SET status = 'declined', closed_at = p_now, closed_by = 'practice' WHERE r.id = p_id;
 
-  v_label := CASE v_req.kind WHEN 'management' THEN '委託管理申請' ELSE '住宅包租申請' END;
+  v_label := registry.request_kind_label(v_req.kind);
   PERFORM set_config('app.org_id', v_req.owner_org_id, true);
   INSERT INTO org.notifications (id, org_id, kind, title, body, link_path)
   VALUES (p_notification_id, v_req.owner_org_id, 'request.declined', '申請未接受', '你送出的' || v_label || '未接受。', '/requests/' || p_id);
@@ -803,7 +821,7 @@ BEGIN
 
   UPDATE registry.mandate_requests r SET status = 'ended', closed_at = p_now, closed_by = v_side WHERE r.id = p_id;
 
-  v_label := CASE v_req.kind WHEN 'management' THEN '委託管理申請' ELSE '住宅包租申請' END;
+  v_label := registry.request_kind_label(v_req.kind);
   v_target := CASE v_side WHEN 'practice' THEN v_req.owner_org_id ELSE v_req.practice_org_id END;
   PERFORM set_config('app.org_id', v_target, true);
   INSERT INTO org.notifications (id, org_id, kind, title, body, link_path)
@@ -928,7 +946,7 @@ GRANT EXECUTE ON FUNCTION registry.mandate_requests_for_owner(text, timestamp wi
 -- 業者接受
 -- 誰能呼叫：app_rw，在業者組織的成員脈絡內，而且呼叫者在這個組織的角色必須是 admin（函式自己查 control.org_memberships）。
 -- 營運者脈絡、沒有成員（party）的脈絡、staff 與 viewer 都被拒（42501）。
--- 做什麼：申請必須是呼叫者組織的、待業者接受、沒失效。管理人員必須是呼叫者自己執業主體的租賃住宅管理人員，任職與證書都是 verified，
+-- 做什麼：申請必須是呼叫者組織的、待業者接受、沒失效。管理人員必須是呼叫者自己執業主體的租賃住宅管理人員（委託租賃申請是經紀人），任職與證書都是 verified，
 -- 申請對應的業別仍是 verified。檢查都通過時，狀態改成已接受，accepted_at 記接受時間，manager_employment_id 記管理人員。
 -- 同交易對屋主組織寫一則站內通知（種類 request.accepted），只寫申請種類與租賃單位數量，不帶業者與管理人員的名稱。
 -- 回傳一列 (outcome)：
@@ -993,7 +1011,7 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM registry.practice_licenses l
-     WHERE l.entity_id = v_req.entity_id AND l.kind = v_req.kind AND l.state = 'verified') THEN
+     WHERE l.entity_id = v_req.entity_id AND l.kind = registry.request_license_kind(v_req.kind) AND l.state = 'verified') THEN
     RETURN QUERY SELECT 'license_not_verified'::text;
     RETURN;
   END IF;
@@ -1004,7 +1022,7 @@ BEGIN
       JOIN registry.practice_entities e ON e.id = m.entity_id
      WHERE m.id = p_manager_employment_id
        AND e.org_id = v_org
-       AND m.certificate_kind = 'rental_housing_manager'
+       AND m.certificate_kind = CASE v_req.kind WHEN 'letting_mandate' THEN 'real_estate_broker' ELSE 'rental_housing_manager' END
        AND m.state = 'verified'
        AND p.state = 'verified') THEN
     RETURN QUERY SELECT 'manager_not_eligible'::text;
@@ -1040,7 +1058,7 @@ BEGIN
   END LOOP;
 
   SELECT count(*)::integer INTO v_units FROM registry.mandate_request_units u WHERE u.request_id = p_id;
-  v_label := CASE v_req.kind WHEN 'management' THEN '委託管理申請' ELSE '住宅包租申請' END;
+  v_label := registry.request_kind_label(v_req.kind);
   PERFORM set_config('app.org_id', v_req.owner_org_id, true);
   INSERT INTO org.notifications (id, org_id, kind, title, body, link_path)
   VALUES (p_notification_id, v_req.owner_org_id, 'request.accepted', '申請已接受',
@@ -1201,7 +1219,7 @@ BEGIN
    WHERE n.id = p_node_id AND n.org_id = v_org
      AND r.owner_org_id = v_org AND r.status = 'pending_owner'
      AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, p_now) = 'pending_owner'
-     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = r.entity_id AND l.kind = r.kind AND l.state = 'verified')
+     AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = r.entity_id AND l.kind = registry.request_license_kind(r.kind) AND l.state = 'verified')
    ORDER BY r.id DESC;
 END
 $$;
@@ -1311,7 +1329,7 @@ BEGIN
      OR registry.mandate_request_status_at(v_req.status, v_req.link_expires_at, v_req.submitted_at, v_req.accepted_at, v_req.contract_sent_at, p_now) = 'expired'
      OR NOT EXISTS (
        SELECT 1 FROM registry.practice_licenses l
-        WHERE l.entity_id = v_req.entity_id AND l.kind = v_req.kind AND l.state = 'verified') THEN
+        WHERE l.entity_id = v_req.entity_id AND l.kind = registry.request_license_kind(v_req.kind) AND l.state = 'verified') THEN
     RETURN QUERY SELECT 'not_open'::text, NULL::timestamptz;
     RETURN;
   END IF;

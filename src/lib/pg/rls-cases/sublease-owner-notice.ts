@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 // 轉租簽約後通知屋主的留存（MIL-211 資料段二甲，migration 0040_contracts_and_cases）。org 表，沒有 registry 函式，所以沒有個資揭露登記。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
@@ -37,7 +38,7 @@ export async function seedSubleaseOwnerNotice(tx: OrgTx, orgId: string): Promise
      VALUES ($1, $2, 'sublease', 'completed', '{}'::jsonb, '[]'::jsonb, $3)`,
     [contractId, orgId, caseId],
   );
-  await tx.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
+  await tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
   await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'owner')`, [
     newUlid(),
     orgId,

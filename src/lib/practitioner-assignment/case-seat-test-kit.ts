@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { ContractRoutingConditions } from '../types';
@@ -17,10 +18,11 @@ export async function ensureTestCase(tx: OrgTx, contractId: string): Promise<str
   const routing = rows[0].routing;
   const caseId = newUlid();
   await tx.query(
-    `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, current_contract_id)
-     VALUES ($1, current_setting('app.org_id', true), $2, 'draft', $3, '測試案件', $4)`,
-    [caseId, routing?.caseKind ?? 'sublease', routing?.caseKind === 'lease' ? routing.businessType : null, contractId],
+    `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title)
+     VALUES ($1, current_setting('app.org_id', true), $2, 'draft', $3, '測試案件')`,
+    [caseId, routing?.caseKind ?? 'sublease', routing?.caseKind === 'lease' ? routing.businessType : null],
   );
+  await tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
   await tx.query('UPDATE org.contracts SET case_id = $2 WHERE id = $1', [contractId, caseId]);
   return caseId;
 }

@@ -683,7 +683,7 @@ async function ensurePublishedListing(
       return 'located';
     }
     const listingId = await createListing(tx, owner.orgId, property, parsed.value);
-    if (!(await publishListing(tx, listingId))) throw new Error(`${item.listing.title}發布失敗：這個租賃單位已有刊登中的刊登`);
+    if (!(await publishListing(tx, listingId, { sourceCaseId: null, listerLabel: null, brokerEmploymentId: null }))) throw new Error(`${item.listing.title}發布失敗：這個租賃單位已有刊登中的刊登`);
     return 'created';
   });
   steps.push({ step: `示範刊登：${item.listing.title}`, result: done === 'created' ? 'created' : 'exists' });

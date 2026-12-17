@@ -6,6 +6,7 @@ import {
   listCaseEvents,
   listCaseMembers,
   listContractsOfCase,
+  loadCaseSnapshot,
   masterLeaseReleasable,
   withCaseMemberTx,
   type CaseContractRow,
@@ -13,6 +14,9 @@ import {
   type CaseMemberRecord,
   type CaseRecord,
 } from './case-store';
+import { abandonBlocker, type AbandonBlocker } from './cases';
+import { loadBrokeringView, loadCaseDocumentViews, type BrokeringView, type CaseDocumentView } from './case-documents/view';
+import { isMockMode } from './dottedsign';
 import { requestContext } from './current-request-context';
 import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
@@ -39,10 +43,20 @@ export interface CaseDetailData {
   canTerminate: boolean;
   /** 畫面用它決定要不要顯示「結束此案件」。代管租賃案件在生效中或退租中，呼叫者是主辦組織的管理員或屋主。「委託已無效」另看 `mandateEnded`。 */
   canRelease: boolean;
-  /** 畫面用它決定要不要顯示「放棄案件」（MIL-253）。案件在草稿，呼叫者是主辦組織的 admin 或 staff。真正的檢查在 POST /abandon。 */
+  /** 畫面用它決定要不要顯示「放棄案件」（MIL-253）。案件在草稿或簽署中，呼叫者是主辦組織的 admin 或 staff。真正的檢查在 POST /abandon。 */
   canAbandon: boolean;
-  /** 案件在簽署中，而且呼叫者是能放棄的人（只差案件狀態）。畫面說明要先撤回送簽，回到草稿後才能放棄。 */
-  abandonNeedsWithdraw: boolean;
+  /** 契約書以外的簽署文件：附件二、不動產說明書（#855）。只給主辦組織，沒有時是空的。 */
+  documents?: CaseDocumentView[];
+  /** 經紀業者的委託租賃案件：仲介成交的租約要做的事。 */
+  brokering?: BrokeringView | null;
+  /** 能指派經紀人與上傳說明書。 */
+  canBroker?: boolean;
+  /** 能送簽與撤回其他簽署文件。 */
+  canSendDocuments?: boolean;
+  /** mock 模式才有模擬簽署的按鈕。 */
+  mockSigning?: boolean;
+  /** 能放棄的人還差什麼（`abandonBlocker`）：先撤回簽署中的文件，或確認雙方已同意終止契約。沒有時是 null。 */
+  abandonBlocker: AbandonBlocker | null;
   /** 畫面用它決定要不要顯示「補寄通知」（MIL-211）。轉租案件的主辦組織，管理員與業務人員。真正的檢查在 POST /sublease-owner-notice。 */
   canSendOwnerNotice: boolean;
   /** 畫面用它決定要不要顯示「記錄書面通知」（MIL-259）。轉租案件的主辦組織，管理員與業務人員。真正的檢查在 POST /sublease-owner-notice/record。 */
@@ -120,8 +134,12 @@ export async function loadCaseDetail(id: string): Promise<CaseDetailLoad> {
         // 代管租賃案件在結算中不能結束（動作表的 states 多了結算中，是給包租案件用的）
         canRelease: release.allowed && !isManagedLeaseSettling(record),
         canAbandon: abandon.allowed,
-        // 身分與角色都通過、只差案件狀態：簽署中的案件，撤回送簽之後才能放棄
-        abandonNeedsWithdraw: !abandon.allowed && abandon.forbidden.reason === 'state_not_allowed' && record.state === 'signing',
+        abandonBlocker: abandon.allowed ? abandonBlocker(await loadCaseSnapshot(tx, record), {}) : null,
+        documents: isHost ? await loadCaseDocumentViews(tx, record) : [],
+        brokering: isHost ? await loadBrokeringView(tx, record, new Date()) : null,
+        canBroker: (await checkAccess(tx, 'mandate.broker_lease', { type: 'case', id })).allowed,
+        canSendDocuments: record.currentContractId !== null && (await checkAccess(tx, 'contract.draft_send', { type: 'contract', id: record.currentContractId })).allowed,
+        mockSigning: isMockMode(),
         canSendOwnerNotice: sendOwnerNotice.allowed,
         canRecordOwnerNotice: recordOwnerNotice.allowed,
         // 主辦組織的交易已經在案件所在的組織脈絡內，就地判定。屋主在下面另開交易

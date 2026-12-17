@@ -95,19 +95,21 @@ function setup(provider: SigningProvider = createMockProvider()) {
 }
 
 describe('簽署標的的種類', () => {
-  it('有合約、點交證明、押金結算單、退還證明、共有人同意書五種', () => {
+  it('有合約、點交證明、押金結算單、退還證明、共有人同意書、附件二與不動產說明書七種', () => {
     expect([...SIGNING_SUBJECT_TYPES]).toEqual([
       'contract',
       'handover_certificate',
       'deposit_settlement',
       'deposit_refund_certificate',
       'co_owner_consent',
+      'sublease_consent',
+      'property_disclosure',
     ]);
   });
 
-  it('規則表的文件類型與簽署標的的種類用同一組識別字（共有人同意書不走簽章分流規則表）', () => {
-    const documentTypesOfSubjects = DOCUMENT_TYPES.filter((t) => t !== 'lease' && t !== 'management');
-    expect([...documentTypesOfSubjects]).toEqual(SIGNING_SUBJECT_TYPES.filter((t) => t !== 'contract' && t !== 'co_owner_consent'));
+  it('規則表的文件類型與簽署標的的種類用同一組識別字（共有人同意書、附件二與不動產說明書的簽署人固定，不走簽章分流規則表）', () => {
+    const documentTypesOfSubjects = DOCUMENT_TYPES.filter((t) => t !== 'lease' && t !== 'management' && t !== 'letting_mandate');
+    expect([...documentTypesOfSubjects]).toEqual(SIGNING_SUBJECT_TYPES.filter((t) => !['contract', 'co_owner_consent', 'sublease_consent', 'property_disclosure'].includes(t)));
   });
 });
 

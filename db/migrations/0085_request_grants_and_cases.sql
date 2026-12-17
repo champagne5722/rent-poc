@@ -129,7 +129,7 @@ CREATE TABLE registry.request_cases (
   request_id     text NOT NULL REFERENCES registry.mandate_requests (id),
   org_id         text NOT NULL REFERENCES control.orgs (id),
   rental_unit_id text NOT NULL REFERENCES registry.rental_units (id),
-  case_kind      text NOT NULL CHECK (case_kind IN ('lease', 'management', 'master_lease', 'sublease')),
+  case_kind      text NOT NULL CHECK (case_kind IN ('lease', 'management', 'master_lease', 'sublease', 'letting_mandate')),
   state          text NOT NULL,
   created_at     timestamptz NOT NULL DEFAULT now()
 );
@@ -142,6 +142,7 @@ REVOKE ALL ON registry.request_cases FROM PUBLIC, app_rw;
 -- 誰能呼叫：只有其他定義者函式與觸發器。app_rw 與 PUBLIC 沒有 EXECUTE。
 -- 回什麼：true 需要符合下列其中一列。TypeScript 的鏡像是 requestMayLinkCase（src/lib/mandate-requests/link.ts），兩邊跑同一份案例。
 --   委託管理申請：委託管理案件在申請含的單位上；代管租賃案件（business_type = managed）在申請含的單位或業者因為這份申請建的分租單位上。
+--   委託租賃申請：委託租賃案件在申請含的單位上。
 --   住宅包租申請：包租案件在申請含的單位上；轉租案件在申請含的單位或業者因為這份申請建的分租單位上。
 -- p_unit_relation：request_unit（單位是申請含的）或 sublet_unit（單位是業者因為這份申請建的分租單位）。空值（單位與申請無關）一律 false。
 CREATE FUNCTION registry.request_case_link_allowed(p_request_kind text, p_case_kind text, p_business_type text, p_unit_relation text)
@@ -154,6 +155,8 @@ AS $$
       WHEN 'management' THEN
         (p_case_kind = 'management' AND p_business_type IS NULL AND p_unit_relation = 'request_unit')
         OR (p_case_kind = 'lease' AND p_business_type = 'managed' AND p_unit_relation IN ('request_unit', 'sublet_unit'))
+      WHEN 'letting_mandate' THEN
+        p_case_kind = 'letting_mandate' AND p_business_type IS NULL AND p_unit_relation = 'request_unit'
       WHEN 'master_lease' THEN
         (p_case_kind = 'master_lease' AND p_business_type IS NULL AND p_unit_relation = 'request_unit')
         OR (p_case_kind = 'sublease' AND p_business_type IS NULL AND p_unit_relation IN ('request_unit', 'sublet_unit'))
@@ -168,7 +171,7 @@ CREATE FUNCTION registry.request_primary_case_kind(p_request_kind text) RETURNS 
 LANGUAGE sql IMMUTABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
-  SELECT CASE p_request_kind WHEN 'management' THEN 'management' WHEN 'master_lease' THEN 'master_lease' END
+  SELECT CASE p_request_kind WHEN 'management' THEN 'management' WHEN 'master_lease' THEN 'master_lease' WHEN 'letting_mandate' THEN 'letting_mandate' END
 $$;
 REVOKE ALL ON FUNCTION registry.request_primary_case_kind(text) FROM PUBLIC;
 
@@ -353,8 +356,9 @@ BEGIN
     v_contract := NEW.contract_id;
   END IF;
   FOR v_case IN
-    SELECT k.id FROM org.cases k
-     WHERE k.org_id = v_org AND k.current_contract_id = v_contract AND k.case_kind = 'management' AND k.source_request_id IS NOT NULL
+    SELECT k.id FROM org.case_documents d JOIN org.cases k ON k.org_id = d.org_id AND k.id = d.case_id
+     WHERE d.org_id = v_org AND d.subject_type = 'contract' AND d.subject_id = v_contract
+       AND k.case_kind = 'management' AND k.source_request_id IS NOT NULL
   LOOP
     PERFORM registry.rebuild_case_units(v_case);
   END LOOP;
@@ -369,7 +373,7 @@ CREATE TRIGGER contract_mandate_items_sync AFTER INSERT OR UPDATE OR DELETE ON o
 
 -- cases_source_sync（AFTER INSERT OR UPDATE OR DELETE）：維護鏡像 registry.request_cases。
 -- 只有有來源申請的案件有鏡像列。案件的狀態改變時同步，案件刪除時刪除。
--- 案件的目前合約改了，委託管理案件涵蓋單位的鏡像也重建。
+-- 案件的合約改了，委託管理案件涵蓋單位的鏡像由 org.case_documents 的觸發器重建（0310）。
 CREATE FUNCTION registry.sync_case_source() RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -390,10 +394,6 @@ BEGIN
   END IF;
   IF NEW.source_request_id IS NOT NULL AND NEW.state IS DISTINCT FROM OLD.state THEN
     UPDATE registry.request_cases SET state = NEW.state WHERE case_id = NEW.id;
-  END IF;
-  -- 案件種類不在這裡判斷（rebuild_case_units 只為有來源申請的委託管理案件寫列）
-  IF NEW.source_request_id IS NOT NULL AND NEW.current_contract_id IS DISTINCT FROM OLD.current_contract_id THEN
-    PERFORM registry.rebuild_case_units(NEW.id);
   END IF;
   RETURN NEW;
 END
@@ -418,7 +418,7 @@ CREATE TRIGGER cases_source_sync AFTER INSERT OR UPDATE OR DELETE ON org.cases
 -- 連結的案件讀 registry.request_cases（只有觸發器寫入），不讀業者自己能寫的 org.cases。
 -- 已完成的申請，主要案件涵蓋這個租賃單位的判斷。
 --   委託管理案件：這個單位在鏡像 registry.request_case_units 裡（案件目前合約的清單，同時是申請涵蓋的單位）。一個案件涵蓋清單上的每個單位。
---   包租案件：案件記的租賃單位（一個單位一個案件）。
+--   包租與委託租賃案件：案件記的租賃單位。包租案件有多個標的時，其餘單位也在鏡像裡（0310 的 registry.fill_case_target）。
 --   案件的狀態仍然必須是 signing、active、move_out、settling。
 -- 已接受的申請照舊：申請含的每個單位都有效。清單上沒有的單位，在合約簽完、申請轉成已完成之後失效。
 CREATE FUNCTION registry.request_valid_for_unit(p_request_id text, p_unit_id text) RETURNS boolean
@@ -445,22 +445,34 @@ AS $$
                 AND c.case_kind = registry.request_primary_case_kind(r.kind)
                 AND c.state IN ('signing', 'active', 'move_out', 'settling')
                 AND (
-                  (c.case_kind = 'management'
-                   AND EXISTS (SELECT 1 FROM registry.request_case_units u WHERE u.case_id = c.case_id AND u.rental_unit_id = p_unit_id))
+                  EXISTS (SELECT 1 FROM registry.request_case_units u WHERE u.case_id = c.case_id AND u.rental_unit_id = p_unit_id)
                   OR (c.case_kind <> 'management' AND c.rental_unit_id = p_unit_id))))
        )
        AND registry.owner_holds_unit(r.owner_org_id, p_unit_id))
 $$;
 REVOKE ALL ON FUNCTION registry.request_valid_for_unit(text, text) FROM PUBLIC;
 
--- 被佔用的租賃單位：加上有效的委託
+-- 兩種申請能不能同時存在於同一個租賃單位（ADR-0106 決議 5）。true 是互斥。
+--   委託管理與委託租賃是兩種業務，得交給不同的業者，所以不互斥。
+--   包租時屋主已經把租賃單位出租給包租業者，所以和其他種類都互斥。
+CREATE FUNCTION registry.request_kinds_conflict(p_existing text, p_new text) RETURNS boolean
+LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT p_existing = p_new OR p_existing = 'master_lease' OR p_new = 'master_lease'
+$$;
+REVOKE ALL ON FUNCTION registry.request_kinds_conflict(text, text) FROM PUBLIC;
+
+-- 被佔用的租賃單位
 -- 誰能呼叫：內部函式，只有其他定義者函式（submit_mandate_request）呼叫，app_rw 沒有 EXECUTE。
--- 回什麼：租賃單位 ID。來源兩個：
+-- 回什麼：租賃單位 ID。只算和正在送出的那一份互斥的種類（request_kinds_conflict）。沒有帶正在送出的那一份時，所有種類都算。來源兩個：
 --   1. 進行中的申請：待業者接受，或已接受而且沒失效。
---   2. 有效的委託：屋主自己組織的、種類是委託管理、已完成的申請，而且那份申請現在對這個單位有效。
---      有效的判定只用 registry.request_valid_for_unit：委託管理案件在進行中，單位在案件目前合約的清單上，
---      屋主仍持有物件。委託終止或到期後，案件不在進行中，單位自動釋放，屋主可以送新的申請。
--- 為什麼要擋同一家業者的續約：委託還有效時再收一份申請，兩份有效的委託會讓 registry.on_behalf_mandate 因為「符合的申請不是剛好一份」
+--   2. 有效的委託或包租：屋主自己組織的已完成的申請，而且那份申請現在對這個單位有效。
+--      有效的判定只用 registry.request_valid_for_unit：主要案件在進行中、涵蓋這個單位，屋主仍持有物件。
+--      案件終止、到期或結案後，單位自動釋放，屋主可以送新的申請。
+--      包租與委託租賃向同一家業者續約時不算佔用：新的契約得在到期前先簽好，起日接在舊的迄日之後（ADR-0104 決議 4）。
+--      期間有沒有重疊在送簽時檢查（0311 的 case_terms_no_overlap）。
+-- 委託管理向同一家業者續約仍然擋下：委託還有效時再收一份申請，兩份有效的委託會讓 registry.on_behalf_mandate 因為「符合的申請不是剛好一份」
 --   回零列，業者的代操作與整個代管租賃案件都會被凍結（ADR-0029 決議 9）。
 -- 只讀屋主自己組織的申請（owner_org_id = p_owner_org），不跨組織，所以結果不透露別的業者的任何事。
 -- p_exclude_request 是屋主正在送出的那一份，不算自己。
@@ -473,24 +485,23 @@ CREATE FUNCTION registry.occupied_rental_units(
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = registry, pg_temp
 AS $$
+  WITH mine AS (SELECT q.kind, q.practice_org_id FROM registry.mandate_requests q WHERE q.id = p_exclude_request)
   SELECT DISTINCT u.rental_unit_id
     FROM registry.mandate_request_units u
     JOIN registry.mandate_requests r ON r.id = u.request_id
+    LEFT JOIN mine m ON true
+    CROSS JOIN LATERAL (
+      SELECT registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, p_now) AS s
+    ) st
    WHERE r.owner_org_id = p_owner_org
      AND u.rental_unit_id = ANY (p_unit_ids)
      AND (p_exclude_request IS NULL OR r.id <> p_exclude_request)
-     AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, p_now)
-         IN ('pending_practice', 'accepted')
-  UNION
-  SELECT DISTINCT u.rental_unit_id
-    FROM registry.mandate_request_units u
-    JOIN registry.mandate_requests r ON r.id = u.request_id
-   WHERE r.owner_org_id = p_owner_org
-     AND r.kind = 'management'
-     AND u.rental_unit_id = ANY (p_unit_ids)
-     AND (p_exclude_request IS NULL OR r.id <> p_exclude_request)
-     AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, p_now) = 'completed'
-     AND registry.request_valid_for_unit(r.id, u.rental_unit_id)
+     AND (m.kind IS NULL OR registry.request_kinds_conflict(r.kind, m.kind))
+     AND (
+       st.s IN ('pending_practice', 'accepted')
+       OR (st.s = 'completed'
+           AND NOT (m.kind IS NOT NULL AND r.kind = m.kind AND r.kind IN ('master_lease', 'letting_mandate') AND r.practice_org_id = m.practice_org_id)
+           AND registry.request_valid_for_unit(r.id, u.rental_unit_id)))
 $$;
 REVOKE ALL ON FUNCTION registry.occupied_rental_units(text, text[], timestamp with time zone, text) FROM PUBLIC;
 
@@ -1177,7 +1188,7 @@ BEGIN
       SELECT i.rental_unit_id, min(k.id) AS case_id, min(k.org_id) AS org_id, (array_agg(i.scopes))[1] AS scopes
         FROM registry.request_cases rc
         JOIN org.cases k ON k.id = rc.case_id AND k.org_id = rc.org_id AND k.case_kind = 'management' AND k.state = 'active'
-        JOIN org.contracts ct ON ct.org_id = k.org_id AND ct.id = k.current_contract_id AND ct.case_id = k.id AND ct.contract_type = 'management' AND ct.status = 'completed'
+        JOIN org.contracts ct ON ct.org_id = k.org_id AND ct.id = org.case_contract_id(k.org_id, k.id) AND ct.case_id = k.id AND ct.contract_type = 'management' AND ct.status = 'completed'
         JOIN org.contract_mandate_items i ON i.org_id = k.org_id AND i.contract_id = ct.id AND i.rental_unit_id IS NOT NULL
         JOIN registry.request_case_units u ON u.case_id = k.id AND u.rental_unit_id = i.rental_unit_id
        WHERE rc.request_id = NEW.id AND rc.case_kind = 'management' AND rc.org_id = NEW.practice_org_id
@@ -1206,9 +1217,9 @@ BEGIN
   IF NEW.source_request_id IS NULL THEN
     RETURN NEW;
   END IF;
-  IF NEW.case_kind = 'management'
+  IF NEW.case_kind IN ('management', 'letting_mandate')
      AND EXISTS (SELECT 1 FROM registry.mandate_requests r WHERE r.id = NEW.source_request_id AND r.status = 'completed') THEN
-    RAISE EXCEPTION '委託管理申請完成之後，不得再建立它的委託管理案件' USING ERRCODE = '42501';
+    RAISE EXCEPTION '申請完成之後，不得再建立它的委託案件' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
 END
@@ -1289,7 +1300,7 @@ GRANT EXECUTE ON FUNCTION registry.on_behalf_mandate(text) TO app_rw;
 -- 清單的守門觸發器
 --
 --   a. 申請已完成之後，清單不得新增、修改、刪除（42501）。合約的狀態業者自己能寫，所以不能只看合約狀態。
---      凍結的對象是完成當時的目前合約：案件的目前合約在申請完成之後也不得改（下面的觸發器 cases_contract_freeze）。
+--      凍結的對象是完成當時的目前合約：案件的目前合約在申請完成之後也不得改（org.case_documents 的守門觸發器，0310）。
 --   b. 清單的列可以是業者因為這份申請建的分租單位（registry.rental_units.created_via_request_id）：由屋主在這份合約簽署。
 --      分租單位必須是這個組織建的，而且申請現在對它有效（sublet_request_valid）。
 -- 申請完成之後新增的分租單位，不能補進已簽的清單。補進去需要增補契約。
@@ -1322,8 +1333,10 @@ BEGIN
    WHERE ct.org_id = v_org AND ct.id = v_contract;
   -- 申請完成之後清單凍結。除了看合約所屬的案件，也看「哪個案件把這份合約當目前合約」：業者不能先把合約的案件清成空值再改清單
   IF v_req_status = 'completed' OR EXISTS (
-       SELECT 1 FROM org.cases k2 JOIN registry.mandate_requests r2 ON r2.id = k2.source_request_id
-        WHERE k2.org_id = v_org AND k2.current_contract_id = v_contract AND r2.status = 'completed') THEN
+       SELECT 1 FROM org.case_documents d2
+         JOIN org.cases k2 ON k2.org_id = d2.org_id AND k2.id = d2.case_id
+         JOIN registry.mandate_requests r2 ON r2.id = k2.source_request_id
+        WHERE d2.org_id = v_org AND d2.subject_type = 'contract' AND d2.subject_id = v_contract AND r2.status = 'completed') THEN
     RAISE EXCEPTION '委託管理申請完成之後委託標的清單不得修改' USING ERRCODE = '42501';
   END IF;
   IF v_source IS NULL THEN
@@ -1355,32 +1368,11 @@ REVOKE ALL ON FUNCTION registry.guard_mandate_item() FROM PUBLIC;
 CREATE TRIGGER contract_mandate_items_guard BEFORE INSERT OR UPDATE OR DELETE ON org.contract_mandate_items
   FOR EACH ROW EXECUTE FUNCTION registry.guard_mandate_item();
 
--- 申請完成之後，委託管理案件的目前合約不得改（42501）。否則業者能另建一份合約、填上想要的委託範圍，再把案件改指向它。
--- 完成之前的撤回、拒簽、複製為新草稿都在完成之前，不受影響。完成之後要增補契約，由之後的票處理。
-CREATE FUNCTION registry.guard_case_contract_freeze() RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, registry, pg_temp
-AS $$
-BEGIN
-  IF NEW.current_contract_id IS NOT DISTINCT FROM OLD.current_contract_id OR OLD.source_request_id IS NULL OR OLD.current_contract_id IS NULL THEN
-    RETURN NEW;
-  END IF;
-  IF OLD.case_kind = 'management'
-     AND EXISTS (SELECT 1 FROM registry.mandate_requests r WHERE r.id = OLD.source_request_id AND r.status = 'completed') THEN
-    RAISE EXCEPTION '委託管理申請完成之後，案件的目前合約不得改' USING ERRCODE = '42501';
-  END IF;
-  RETURN NEW;
-END
-$$;
-REVOKE ALL ON FUNCTION registry.guard_case_contract_freeze() FROM PUBLIC;
-
-CREATE TRIGGER cases_contract_freeze BEFORE UPDATE OF current_contract_id ON org.cases
-  FOR EACH ROW EXECUTE FUNCTION registry.guard_case_contract_freeze();
+-- 申請完成之後，案件的合約也不得改：由 org.case_documents 的守門觸發器擋下（0310 的 registry.guard_case_document）。
 
 -- 重建一個案件的鏡像。
 -- 誰能呼叫：只有觸發器。app_rw 與 PUBLIC 沒有 EXECUTE。
--- 做什麼：刪掉這個案件的列，再依「案件目前合約的清單」重寫。案件不是有來源申請的委託管理案件時，只刪不寫。
+-- 做什麼：刪掉這個案件的列，再依「案件目前合約的清單」重寫。案件不是有來源申請的委託管理案件時，什麼都不做。
 -- 為什麼讀 org 表：清單與案件的連結只存在那裡。org 表有 FORCE RLS，呼叫者脈絡（app.org_id）不是案件的組織時讀不到，結果是零列，
 --   鏡像變空，有效判定關閉（fail closed）。
 -- 鏡像
@@ -1392,11 +1384,15 @@ SECURITY DEFINER
 SET search_path = registry, pg_temp
 AS $$
 BEGIN
+  -- 其他種類的案件，標的由 org.case_targets 的觸發器寫入（0310），這裡不動
+  IF NOT EXISTS (SELECT 1 FROM registry.request_cases rc WHERE rc.case_id = p_case_id AND rc.case_kind = 'management') THEN
+    RETURN;
+  END IF;
   DELETE FROM registry.request_case_units WHERE case_id = p_case_id;
   INSERT INTO registry.request_case_units (case_id, rental_unit_id, request_id, org_id)
   SELECT k.id, i.rental_unit_id, k.source_request_id, k.org_id
     FROM org.cases k
-    JOIN org.contract_mandate_items i ON i.org_id = k.org_id AND i.contract_id = k.current_contract_id
+    JOIN org.contract_mandate_items i ON i.org_id = k.org_id AND i.contract_id = org.case_contract_id(k.org_id, k.id)
     JOIN registry.request_cases rc ON rc.case_id = k.id AND rc.request_id = k.source_request_id AND rc.org_id = k.org_id
    WHERE k.id = p_case_id
      AND k.org_id = nullif(current_setting('app.org_id', true), '')
@@ -1580,7 +1576,7 @@ GRANT EXECUTE ON FUNCTION registry.request_unit_marks(text) TO app_rw;
 -- 為什麼：完成之後，申請的有效改看連結的主要案件（request_valid_for_unit）。業者只要有進行中的主要案件，就繼續看得到物件。
 -- 已知限制：合約狀態在 org.contracts，是業者自己組織的表。判定讀它，但它只影響「申請能不能轉成已完成」，
 --   轉成已完成之後業者看得到物件的條件仍然是主要案件進行中，而且案件不能從結束的狀態復活（cases_source_guard）。
--- 住宅包租申請一個租賃單位一份包租合約（MIL-266）。申請現在有效的每個租賃單位都有這份申請的包租案件涵蓋
+-- 住宅包租申請與委託租賃申請得分成多件案件（MIL-266、ADR-0106）。申請現在有效的每個租賃單位都有這份申請的案件涵蓋
 --   （狀態不是草稿或已中止），才轉成已完成。還有單位沒涵蓋時回 units_pending，申請維持已接受，所有單位照已接受的規則有效，都能擬約。
 --   為什麼：第一份簽完就轉成已完成的話，request_valid_for_unit 只認「有進行中主要案件」的單位，其餘單位對業者變成無效，擬不了約。
 --   屋主賣掉的單位（申請對它已無效）不計入等待，否則申請永遠不會完成。
@@ -1636,7 +1632,7 @@ BEGIN
   END IF;
 
   -- org.cases 與 org.contracts 有 FORCE RLS，呼叫者脈絡是這個組織，所以只看得到自己的列。org_id 再明確比對一次
-  SELECT k.state, k.current_contract_id INTO v_state, v_contract
+  SELECT k.state, org.case_contract_id(k.org_id, k.id) INTO v_state, v_contract
     FROM org.cases k WHERE k.id = p_case_id AND k.org_id = v_org AND k.source_request_id = p_request_id;
   IF v_state IS DISTINCT FROM 'active' OR v_contract IS NULL
      OR NOT EXISTS (SELECT 1 FROM org.contracts ct WHERE ct.org_id = v_org AND ct.id = v_contract AND ct.status = 'completed') THEN
@@ -1644,19 +1640,20 @@ BEGIN
     RETURN;
   END IF;
 
-  -- 住宅包租申請：一個租賃單位一份包租合約。還有單位沒有案件涵蓋時，申請維持已接受，讓那些單位仍然能擬約（MIL-266）。
+  -- 住宅包租申請與委託租賃申請。還有單位沒有案件涵蓋時，申請維持已接受，讓那些單位仍然能擬約（MIL-266）。
   -- 還在等的單位：申請現在對它有效（屋主仍持有），而且沒有這份申請的包租案件涵蓋它。
   -- 涵蓋：案件狀態不是草稿或已中止。已送簽、生效、已結束的案件都算涵蓋（已送簽的案件靠自己的狀態維持有效）。
   -- 委託管理申請不在這裡等：一份委託管理合約涵蓋申請的所有單位。
-  IF v_req.kind = 'master_lease' AND EXISTS (
+  IF v_req.kind IN ('master_lease', 'letting_mandate') AND EXISTS (
        SELECT 1 FROM registry.mandate_request_units mu
         WHERE mu.request_id = p_request_id
           AND registry.request_valid_for_unit(p_request_id, mu.rental_unit_id)
           AND NOT EXISTS (
             SELECT 1 FROM registry.request_cases c
              WHERE c.request_id = p_request_id
-               AND c.case_kind = 'master_lease'
-               AND c.rental_unit_id = mu.rental_unit_id
+               AND c.case_kind = registry.request_primary_case_kind(v_req.kind)
+               AND (c.rental_unit_id = mu.rental_unit_id
+                    OR EXISTS (SELECT 1 FROM registry.request_case_units u WHERE u.case_id = c.case_id AND u.rental_unit_id = mu.rental_unit_id))
                AND c.state NOT IN ('draft', 'aborted'))) THEN
     -- 合約已經送出並簽完，接受之後 30 天的期限不再適用。沒有標記過送出時在這裡補上，否則申請會在等其他單位時失效
     UPDATE registry.mandate_requests r SET contract_sent_at = coalesce(r.contract_sent_at, p_now) WHERE r.id = p_request_id;
@@ -1746,7 +1743,7 @@ BEGIN
   -- 案件目前的合約必須是草稿，三項至少有一項還沒填
   SELECT c.fields INTO v_fields FROM org.contracts c
    WHERE c.org_id = v_org AND c.contract_type = 'management' AND c.status = 'draft'
-     AND c.id = (SELECT k.current_contract_id FROM org.cases k WHERE k.id = p_case_id AND k.org_id = v_org AND k.case_kind = 'management');
+     AND c.id = org.case_contract_id(v_org, p_case_id);
   IF NOT FOUND
      OR NOT EXISTS (
        SELECT 1 FROM unnest(ARRAY['registeredAddress', 'mailingAddress', 'phone']) AS k(key)
@@ -1775,7 +1772,7 @@ GRANT EXECUTE ON FUNCTION registry.notify_mandator_fill_contact(text, text) TO a
 -- 誰能呼叫：app_rw，必須在業者組織的脈絡內（沒有組織脈絡與營運者脈絡 42501）。
 -- 參數：委託管理案件 ID、通知 ID（ULID，由呼叫端產生）。通知的時間是資料庫的 now()，呼叫端不能指定。
 -- 回什麼：結果代碼。notified、already_notified、not_found、not_ended。不回任何資料。
--- 做什麼：案件必須是呼叫者組織的委託管理案件，連結申請，鏡像的案件狀態是 terminated 或 expired。
+-- 做什麼：案件必須是呼叫者組織的委託管理或委託租賃案件，連結申請，鏡像的案件狀態是 terminated 或 expired。
 --   為申請的屋主組織寫一則站內通知，收件人是送出申請的人（沒有記錄時是屋主組織全部成員）。同一個案件只通知一次。
 -- 為什麼是定義者函式：站內通知只能寫進呼叫者自己的組織，而收件人在屋主組織（與 submit_mandate_request 通知業者同一個做法）。
 --   通知內容固定，不含姓名、地址與案件內容。
@@ -1802,7 +1799,7 @@ BEGIN
   END IF;
 
   SELECT c.* INTO v_case FROM registry.request_cases c
-   WHERE c.case_id = p_case_id AND c.org_id = v_org AND c.case_kind = 'management';
+   WHERE c.case_id = p_case_id AND c.org_id = v_org AND c.case_kind IN ('management', 'letting_mandate');
   IF NOT FOUND THEN
     RETURN QUERY SELECT 'not_found'::text;
     RETURN;
@@ -1828,8 +1825,10 @@ BEGIN
   END IF;
   INSERT INTO org.notifications (id, org_id, recipient_party_id, kind, title, body, link_path)
   VALUES (p_notification_id, v_owner, v_party, 'mandate.ended',
-          '委託管理已結束',
-          '受託的業者不能再代你操作。底下有進行中的代管租賃案件時，請在各案件按「結束此案件」。',
+          CASE v_case.case_kind WHEN 'management' THEN '委託管理已結束' ELSE '委託租賃已結束' END,
+          CASE v_case.case_kind
+            WHEN 'management' THEN '受託的業者不能再代你操作。底下有進行中的代管租賃案件時，請在各案件按「結束此案件」。'
+            ELSE '經紀業者不能再刊登這個租賃單位，刊登已自動下架。' END,
           v_link);
   PERFORM set_config('app.org_id', v_org, true);
   RETURN QUERY SELECT 'notified'::text;

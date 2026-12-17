@@ -11,13 +11,14 @@
 // - 物件還沒成立，或屋主在這個租賃單位的所有權節點已失效（房子賣掉）：無效。
 // 判定用的時間是讀取當下，不依賴計時器。
 
+import type { StatutoryCaseKind } from '../cases/case-kind';
 import { isPrimaryCase } from './link';
 import { effectiveStatus, type MandateRequestKind, type RequestFacts } from './status';
 
 /** 申請連結的案件，只含判定需要的事實。 */
 export interface LinkedCase {
   /** 案件種類（org.cases.case_kind）。 */
-  caseKind: 'lease' | 'management' | 'master_lease' | 'sublease';
+  caseKind: StatutoryCaseKind;
   /** 案件狀態（org.cases.state）。 */
   state: string;
   /** 案件涵蓋的租賃單位就是這個租賃單位。 */

@@ -154,7 +154,7 @@ export async function getOwnerRequest(tx: OrgTx, id: string, now: Date): Promise
 }
 
 /**
- * 這份申請產生的委託管理案件（MIL-252）。業者接受申請並建立案件後，屋主靠它從申請頁前往案件頁。
+ * 這份申請產生的委託管理或委託租賃案件（MIL-252、#855）。業者接受申請並建立案件後，屋主靠它從申請頁前往案件頁。
  * 一次查詢：案件的來源申請是這份申請，而且屋主是案件的 mandator（org.cases 的 member_read 加關係檢查）。
  * 別人的案件讀不到。申請有多個案件時，取沒有放棄的最新一件；全部放棄時回 null。沒有案件回 null。
  */
@@ -162,7 +162,7 @@ export async function getRequestMandatorCaseId(tx: OrgTx, requestId: string): Pr
   const { rows } = await tx.query<{ id: string }>(
     `SELECT k.id
        FROM org.cases k
-      WHERE k.case_kind = 'management'
+      WHERE k.case_kind IN ('management', 'letting_mandate')
         AND k.source_request_id = $1
         AND k.state <> 'aborted'
         AND org.case_relations_of_current_party(k.id) && ARRAY['mandator']

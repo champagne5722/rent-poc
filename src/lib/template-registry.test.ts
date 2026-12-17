@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_V2, DEFAULT_TEMPLATE_V3, DEFAULT_TEMPLATE_V4, DEFAULT_TEMPLATE_V5, MASTER_LEASE_TEMPLATE, MASTER_LEASE_TEMPLATE_V3, OPTIONAL_CLAUSES } from './clause-library';
 import {
-  CURRENT_VERSION_OVERRIDES,
   boundTemplateOf,
   currentTemplate,
   isLegalReviewed,
@@ -57,17 +56,17 @@ describe('合約綁定的範本版本', () => {
     expect(boundTemplateOf('lease', { templateId: 'residential-lease', templateVersion: 2 })).toBe(DEFAULT_TEMPLATE_V2);
   });
 
-  it('包租與轉租合約的範本是 v3，v2 保留舊名（#586）', () => {
-    expect(currentTemplate('master_lease')).toMatchObject({ name: '住宅包租契約書', version: 3 });
+  it('包租合約的範本是 v4，轉租是 v3，v2 保留舊名（#586）', () => {
+    expect(currentTemplate('master_lease')).toMatchObject({ name: '住宅包租契約書', version: 4 });
     expect(currentTemplate('sublease')).toMatchObject({ name: '住宅轉租契約書', version: 3 });
     expect(templatesFor('master_lease').map((t) => [t.version, t.name])).toEqual([[1, '住宅包租契約'], [2, '住宅包租契約'], [3, '住宅包租契約書'], [4, '住宅包租契約書']]);
     expect(templatesFor('sublease').map((t) => [t.version, t.name])).toEqual([[1, '住宅轉租契約'], [2, '住宅轉租契約'], [3, '住宅轉租契約書']]);
   });
 
-  it('包租合約範本 v4 已登記但還不是現行版本：新建的合約用 v3，綁 v4 的合約查得到範本（#862）', () => {
-    expect(CURRENT_VERSION_OVERRIDES).toEqual({ master_lease: 3 });
-    expect(currentTemplate('master_lease')).toBe(MASTER_LEASE_TEMPLATE_V3);
-    expect(boundTemplateOf('master_lease', { templateId: 'master-lease-agreement', templateVersion: 4 })).toBe(MASTER_LEASE_TEMPLATE);
+  it('包租合約的現行版本是 v4，已綁 v3 的合約仍用 v3（#855）', () => {
+    expect(currentTemplate('master_lease')).toBe(MASTER_LEASE_TEMPLATE);
+    expect(MASTER_LEASE_TEMPLATE.version).toBe(4);
+    expect(boundTemplateOf('master_lease', { templateId: 'master-lease-agreement', templateVersion: 3 })).toBe(MASTER_LEASE_TEMPLATE_V3);
   });
 
   it('登錄查不到的版本回 null：早期沒綁版本的草稿、已不在登錄的舊版', () => {
@@ -101,7 +100,7 @@ describe('審閱過的範本', () => {
     lease: [{ ...DEFAULT_TEMPLATE, legalReviewed: true }],
     management: [],
     master_lease: [],
-    sublease: [],
+    sublease: [], letting_mandate: []
   };
 
   it('旗標為 true 的範本，綁定它的合約算已審閱', () => {

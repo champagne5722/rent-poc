@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as postClaim } from '@/app/api/mandate-requests/link/[code]/claim/route';
 import { POST as postAccept } from '@/app/api/mandate-requests/[id]/accept/route';
@@ -171,7 +172,7 @@ async function foreignCase(hostOrgId: string, unitId: string, o: ForeignCase = {
   await pk.kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [hostOrgId]);
     await db.query(
-      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id, lease_end)
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id, term_end)
        VALUES ($1, $2, $3, $4, $5, '別組織的案件', $6, $7)`,
       [id, hostOrgId, caseKind, o.state ?? 'active', businessType, unitId, o.leaseEnd === undefined ? '2027-06-30' : o.leaseEnd],
     );
@@ -206,7 +207,8 @@ async function attachSigning(hostOrgId: string, caseId: string, signers: SignerS
         [newUlid(), hostOrgId, taskId, position, seat.role, `簽署人${position}姓名`, `signer-${position}@secret.example`, seat.status, seat.status === 'signed' ? new Date('2026-11-20T00:00:00Z') : null],
       );
     }
-    await db.query(`UPDATE org.cases SET state = 'signing', current_contract_id = $1 WHERE id = $2`, [contractId, caseId]);
+    await db.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
+    await db.query(`UPDATE org.cases SET state = 'signing' WHERE id = $1`, [caseId]);
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
   return contractId;
@@ -252,7 +254,7 @@ async function sourcedCase(hostOrgId: string, unitId: string, requestId: string,
   await pk.kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [hostOrgId]);
     await db.query(
-      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id, lease_end, source_request_id)
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, rental_unit_id, term_end, source_request_id)
        VALUES ($1, $2, 'lease', 'draft', 'managed', '來源申請的案件', $3, '2027-06-30', $4)`,
       [id, hostOrgId, unitId, requestId],
     );

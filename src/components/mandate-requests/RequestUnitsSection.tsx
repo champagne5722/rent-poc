@@ -3,6 +3,8 @@
 import { Button, Card, Flex, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import {
+  LETTING_DRAFT_LABEL,
+  lettingEntry,
   masterLeaseEntry,
   MASTER_LEASE_DRAFT_LABEL,
   OPEN_CASE_LABEL,
@@ -13,6 +15,7 @@ import {
   type RequestUnitRow,
 } from '@/lib/mandate-requests/practice-detail';
 import type { PracticeMandateRequest, PracticeRequestCase, PracticeRequestUnitMark } from '@/lib/types';
+import type { ManagementDraft } from './DraftContractEntry';
 import styles from './mandate-requests.module.css';
 
 // 受託的租賃單位（MIL-210 畫面段）。業者的申請詳情，申請已接受或已完成時顯示。
@@ -25,14 +28,21 @@ export interface RequestUnitsSectionProps extends Pick<DraftInput, 'canDraft' | 
   request: Pick<PracticeMandateRequest, 'id' | 'kind' | 'status' | 'units'>;
   marks: readonly PracticeRequestUnitMark[];
   cases: readonly PracticeRequestCase[];
+  /** 委託租賃申請逐單位擬約（#855）。 */
+  draft?: Pick<ManagementDraft, 'busy' | 'create'>;
 }
 
-type Row = RequestUnitRow & { caseId: string | null; draftHref: string | null };
+type Row = RequestUnitRow & { caseId: string | null; draftHref: string | null; draftUnitId?: string | null };
 
-export default function RequestUnitsSection({ request, marks, cases, canDraft, principal }: RequestUnitsSectionProps) {
-  const isMasterLease = request.kind === 'master_lease';
-  const entry = masterLeaseEntry({ request, cases, marks, canDraft, principal });
-  const rows: Row[] = isMasterLease ? entry.rows : unitRows(request.units, marks).map((row) => ({ ...row, caseId: null, draftHref: null }));
+export default function RequestUnitsSection({ request, marks, cases, canDraft, principal, draft }: RequestUnitsSectionProps) {
+  const perUnit = request.kind === 'master_lease' || request.kind === 'letting_mandate';
+  const input = { request, cases, marks, canDraft, principal };
+  const rows: Row[] =
+    request.kind === 'master_lease'
+      ? masterLeaseEntry(input).rows
+      : request.kind === 'letting_mandate'
+        ? lettingEntry(input).rows.map((row) => ({ ...row, draftHref: null, draftUnitId: row.canDraft ? row.unitId : null }))
+        : unitRows(request.units, marks).map((row) => ({ ...row, caseId: null, draftHref: null }));
 
   const columns: TableProps<Row>['columns'] = [
     { title: '名稱', dataIndex: 'name', render: (name: string) => <span className={styles.wrap}>{name}</span> },
@@ -40,7 +50,7 @@ export default function RequestUnitsSection({ request, marks, cases, canDraft, p
     { title: '建號', dataIndex: 'buildingNo', width: 120 },
     { title: '委託人的權利範圍', dataIndex: 'rightsText', width: 140 },
   ];
-  if (isMasterLease) {
+  if (perUnit) {
     columns.push({
       title: '擬約',
       key: 'draft',
@@ -53,6 +63,10 @@ export default function RequestUnitsSection({ request, marks, cases, canDraft, p
         ) : row.draftHref ? (
           <Button type="link" size="small" href={row.draftHref} aria-label={`${MASTER_LEASE_DRAFT_LABEL}，${row.name}`}>
             {MASTER_LEASE_DRAFT_LABEL}
+          </Button>
+        ) : row.draftUnitId && draft ? (
+          <Button type="link" size="small" loading={draft.busy} onClick={() => void draft.create('letting_mandate', row.draftUnitId!)} aria-label={`${LETTING_DRAFT_LABEL}，${row.name}`}>
+            {LETTING_DRAFT_LABEL}
           </Button>
         ) : (
           <Typography.Text type="secondary">—</Typography.Text>

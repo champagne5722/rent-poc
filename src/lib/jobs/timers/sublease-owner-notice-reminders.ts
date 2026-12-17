@@ -1,3 +1,4 @@
+import { deriveSubleaseNotice, SUBLEASE_NOTICE_DAYS } from '../../case-model';
 import { notify } from '../../notifications';
 import type { OrgTx } from '../../pg/with-tx';
 import type { OrgTimer, TimerFire } from './registry';
@@ -29,7 +30,7 @@ const IN_ORG = `current_setting('app.org_id', true)`;
  */
 const PENDING_FROM = `
   FROM org.cases k
-  JOIN org.contracts c ON c.id = k.current_contract_id AND c.org_id = k.org_id AND c.case_id = k.id
+  JOIN org.contracts c ON c.id = org.case_contract_id(k.org_id, k.id) AND c.org_id = k.org_id AND c.case_id = k.id
                       AND c.contract_type = 'sublease' AND c.status = 'completed'
   JOIN LATERAL (
     SELECT (e.occurred_at AT TIME ZONE 'Asia/Taipei')::date AS completed_on
@@ -43,18 +44,23 @@ const PENDING_FROM = `
       WHERE n.org_id = k.org_id AND n.case_id = k.id AND n.contract_id = c.id
         AND (n.origin = 'external_record' OR m.sent_at IS NOT NULL))`;
 
+/** 第 20 日的提醒在期限前幾天。期限由案件模型決定（deriveSubleaseNotice），這裡不另寫一份天數。 */
+const DAYS_BEFORE_DUE: Record<string, number> = { owner_notice_day_20: SUBLEASE_NOTICE_DAYS - 20, owner_notice_day_30: 0 };
+
 async function scan(tx: OrgTx, today: string): Promise<TimerFire[]> {
-  const fires: TimerFire[] = [];
-  for (const [event, days] of Object.entries(DAYS)) {
-    const { rows } = await tx.query<{ id: string; due: string }>(
-      `SELECT k.id, to_char(d.completed_on + $2::int, 'YYYY-MM-DD') AS due ${PENDING_FROM}
-          AND d.completed_on + $2::int <= $1::date
-        ORDER BY k.id`,
-      [today, days],
-    );
-    fires.push(...rows.map((r): TimerFire => ({ subjectId: r.id, event, date: r.due })));
-  }
-  return fires;
+  const { rows } = await tx.query<{ id: string; completed_on: string }>(
+    `SELECT k.id, to_char(d.completed_on, 'YYYY-MM-DD') AS completed_on ${PENDING_FROM} AND d.completed_on IS NOT NULL ORDER BY k.id`,
+  );
+  const now = new Date(`${today}T12:00:00+08:00`);
+  return Object.keys(DAYS).flatMap((event) =>
+    rows.flatMap((r): TimerFire[] => {
+      const duty = deriveSubleaseNotice({ effectiveOn: r.completed_on, notifiedOn: null, lessorAcceptsElectronic: null }, now)!;
+      const due = new Date(`${duty.dueOn}T00:00:00Z`);
+      due.setUTCDate(due.getUTCDate() - DAYS_BEFORE_DUE[event]!);
+      const date = due.toISOString().slice(0, 10);
+      return date <= today ? [{ subjectId: r.id, event, date }] : [];
+    }),
+  );
 }
 
 /** 站內通知的文字。每句 40 字以內，不放次承租人的任何資料。 */

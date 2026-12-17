@@ -505,7 +505,7 @@ describe('同一家業者續約：舊的代管租賃案件重新連結，代操�
   const complete = (contractId: string) =>
     withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => onContractOutcomeForCase(tx, contractId, { type: 'completed' }));
   const linkedOf = async (leaseCaseId: string) =>
-    (await rowsOf<{ linked_mandate_case_id: string | null }>(kit.orgA, 'SELECT linked_mandate_case_id FROM org.cases WHERE id = $1', [leaseCaseId]))[0].linked_mandate_case_id;
+    (await rowsOf<{ linked_mandate_case_id: string | null }>(kit.orgA, `SELECT org.case_prerequisite_id(org_id, id, 'managed_under') AS linked_mandate_case_id FROM org.cases WHERE id = $1`, [leaseCaseId]))[0].linked_mandate_case_id;
 
   it('新委託全員簽完：舊租賃案件連到新委託管理案件，代操作不必另外操作就恢復', async () => {
     const managed = await seedManaged();

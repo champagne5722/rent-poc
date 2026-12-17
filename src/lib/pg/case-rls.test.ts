@@ -247,6 +247,13 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
          VALUES ($1, $2, $3, 0, 'rls-property-other', '別的案件的物件', '別的地址', $4)`,
         [newUlid(), host, otherContractId, unitB],
       );
+      // 案件的標的、前提關係、文件項目與非合約的簽署文件（#855）
+      const masterId = newUlid();
+      await tx.query(`INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, 'active', 'master_lease', '前提案件')`, [masterId, host]);
+      await tx.query(`INSERT INTO org.case_links (org_id, case_id, kind, prerequisite_case_id) VALUES ($1, $2, 'sublet_under', $3)`, [host, caseId, masterId]);
+      await tx.query(`INSERT INTO org.case_targets (org_id, case_id, asset_type, asset_id) VALUES ($1, $2, 'movable', $3)`, [host, caseId, newUlid()]);
+      await tx.query(`INSERT INTO org.case_documents (org_id, case_id, requirement_key, subject_type, subject_id) VALUES ($1, $2, 'sublease.contract', 'contract', $3)`, [host, caseId, contractId]);
+      await tx.query(`INSERT INTO org.documents (id, org_id, case_id, document_type) VALUES ($1, $2, $3, 'property_disclosure')`, [newUlid(), host, caseId]);
       for (const kind of ['signed_pdf', 'audit_trail']) {
         await tx.query(
           `INSERT INTO org.sign_task_files (id, org_id, sign_task_id, kind, status, file_name, object_key, sha256, byte_size, content_type)

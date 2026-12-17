@@ -8,6 +8,7 @@
 //   包租案件        master_lease
 //   轉租案件        sublease
 //   委託管理案件    management
+//   委託租賃案件    letting_mandate
 //
 // 包租案件、轉租案件與委託管理案件沒有業務類型，這個函式不讀它們的業務類型欄位。
 // 包租案件走自管租賃的規則，這個假設待法務確認。
@@ -15,10 +16,10 @@
 import type { BusinessType } from './transitions';
 import type { StatutoryCaseKind } from './case-kind';
 
-export const CASE_RULE_VARIANTS = ['lease_self_managed', 'lease_managed', 'master_lease', 'sublease', 'management'] as const;
+export const CASE_RULE_VARIANTS = ['lease_self_managed', 'lease_managed', 'master_lease', 'sublease', 'management', 'letting_mandate'] as const;
 export type CaseRuleVariant = (typeof CASE_RULE_VARIANTS)[number];
 
-/** 租賃案件的業務類型：自管或代管。其他三種案件沒有業務類型。 */
+/** 租賃案件的業務類型：自管或代管。其他案件種類沒有業務類型。 */
 export type LeaseBusinessType = BusinessType;
 
 /** 判斷規則分類需要的案件事實。 */
@@ -36,6 +37,8 @@ export function caseRuleVariantOf(facts: CaseRuleFacts): CaseRuleVariant {
   switch (facts.caseKind) {
     case 'management':
       return 'management';
+    case 'letting_mandate':
+      return 'letting_mandate';
     case 'master_lease':
       return 'master_lease';
     case 'sublease':

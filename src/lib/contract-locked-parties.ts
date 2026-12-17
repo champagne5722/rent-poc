@@ -21,7 +21,7 @@ export interface LockedPartyInput {
 
 /** 伺服器鎖住、畫面要停用的當事人角色。沒有鎖的合約回空陣列。 */
 export function lockedPartyRolesOf({ contractType, routing, hasSourceRequest }: LockedPartyInput): ContractPartyRole[] {
-  if (contractType === 'management') return ['party_a'];
+  if (contractType === 'management' || contractType === 'letting_mandate') return ['party_a'];
   if (contractType === 'master_lease') return hasSourceRequest ? ['party_a'] : [];
   if (contractType === 'lease' && routing?.documentType === 'lease' && routing.caseKind === 'lease' && routing.businessType === 'managed') {
     return ['party_a'];

@@ -4,10 +4,10 @@
 import type { StatutoryCaseKind } from '../cases/case-kind';
 
 /**
- * 合約類型（ADR-0021 決議 2、ADR-0030 決議 6）：租賃、委託管理、包租、轉租四種，各有自己的範本。
+ * 合約類型（ADR-0021 決議 2、ADR-0030 決議 6）：租賃、委託管理、包租、轉租、委託租賃五種，各有自己的範本。
  * `master_lease` 與 `sublease` 與案件種類同名同義：包租是屋主租給包租業者那一份，轉租是包租業者租給承租人那一份。
  */
-export type ContractType = 'lease' | 'management' | 'master_lease' | 'sublease';
+export type ContractType = StatutoryCaseKind;
 
 /** 稱謂的單一來源。其他常數與函式都從這裡組字，不另寫字串。 */
 export const TERMS = {
@@ -37,10 +37,11 @@ const PARTY_TITLES: Record<ContractType, { partyA: string; partyB: string }> = {
   // 包租合約：出租人（屋主）與包租業。轉租合約：包租業與承租人（GLOSSARY「甲方」「乙方」）
   master_lease: { partyA: TERMS.lessor, partyB: TERMS.masterLessor },
   sublease: { partyA: TERMS.masterLessor, partyB: TERMS.lessee },
+  letting_mandate: { partyA: TERMS.mandator, partyB: TERMS.mandatary },
 };
 
 /**
- * 四種合約的法定文件名（ADR-0030 決議 1、7，MIL-204）。畫面、送簽檔名與 PDF 標題都從這裡取字。
+ * 五種合約的法定文件名（ADR-0030 決議 1、7，MIL-204）。畫面、送簽檔名與 PDF 標題都從這裡取字。
  * 合約類型定義的 `documentName` 與範本名稱讀這一份，不另寫字串。
  */
 export const CONTRACT_DOCUMENT_NAMES: Record<ContractType, string> = {
@@ -48,6 +49,7 @@ export const CONTRACT_DOCUMENT_NAMES: Record<ContractType, string> = {
   management: '租賃住宅委託管理契約書',
   master_lease: '住宅包租契約書',
   sublease: '住宅轉租契約書',
+  letting_mandate: '房屋委託租賃契約書',
 };
 
 /**
@@ -60,6 +62,7 @@ export const PREVIOUS_DOCUMENT_NAMES: Record<ContractType, string> = {
   management: '委託管理租賃住宅契約書',
   master_lease: '住宅包租契約',
   sublease: '住宅轉租契約',
+  letting_mandate: '房屋委託租賃契約書',
 };
 
 /** 改用現行法定文件名的起始範本版本（#586）。租賃升到 v6，委託管理升到 v4，包租與轉租升到 v3。 */
@@ -68,6 +71,7 @@ export const DOCUMENT_NAME_CURRENT_SINCE_VERSION: Record<ContractType, number> =
   management: 4,
   master_lease: 3,
   sublease: 3,
+  letting_mandate: 1,
 };
 
 /** 合約類型現行的法定文件名。畫面與新建的合約用這個；舊版範本的文件標題用 `documentNameAtVersion`。 */
@@ -93,6 +97,7 @@ export const STATUTORY_TITLES_SINCE_VERSION: Record<ContractType, number> = {
   management: 2,
   master_lease: 2,
   sublease: 2,
+  letting_mandate: 1,
 };
 
 /** 範本版本是否已改印法定稱謂與法定文件名。 */
@@ -170,6 +175,8 @@ function requiredLicenseOf(basis: TitleCaseBasis): LicenseKind | null {
     case 'master_lease':
     case 'sublease':
       return 'master_lease';
+    case 'letting_mandate':
+      return 'brokerage';
     case 'lease':
       return basis.businessType === 'managed' ? 'management' : null;
   }
@@ -178,7 +185,7 @@ function requiredLicenseOf(basis: TitleCaseBasis): LicenseKind | null {
 /**
  * 執業主體的法定稱謂（PRD 0.2、P0-01 AC2、AC5）。
  * 只有一種業別時，稱謂由業別決定，案件不影響。
- * 兼營時，稱謂由案件決定（ADR-0030，MIL-203）：委託管理案件與租賃代管案件用代管業者，包租案件與轉租案件用包租業者。
+ * 兼營時，稱謂由案件決定（ADR-0030，MIL-203）：委託管理案件與租賃代管案件用代管業者，包租案件與轉租案件用包租業者，委託租賃案件用經紀業者。
  * 兼營卻無法由案件決定時拋 RangeError，不猜稱謂。
  */
 export function statutoryTitle(

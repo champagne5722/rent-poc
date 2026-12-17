@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pgDriver } from './drivers';
@@ -240,7 +241,7 @@ describe.skipIf(!adminUrl)('申請與案件的連結（真實 PostgreSQL）', ()
     async function giveContract(caseId: string, status: string): Promise<void> {
       const contractId = newUlid();
       await dbh.owner.query(`INSERT INTO org.contracts (id, org_id, property_id, contract_type, status, fields, signature_fields) VALUES ($1, $2, NULL, 'management', $3, '{}'::jsonb, '[]'::jsonb)`, [contractId, practiceOrg, status]);
-      await asPractice((tx) => tx.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]));
+      await asPractice((tx) => tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]));
     }
 
     it('讀委託人：業者讀得到三項，屋主、乙業者、不存在的申請都是零列，逐位元相同', async () => {
@@ -296,7 +297,7 @@ describe.skipIf(!adminUrl)('申請與案件的連結（真實 PostgreSQL）', ()
       expect(await mark(asPractice, id, caseId)).toBe('marked');
       await setState(caseId, 'active');
       expect(await complete(asPractice, id, caseId)).toBe('contract_not_completed');
-      await dbh.owner.query(`UPDATE org.contracts SET status = 'completed' WHERE org_id = $1 AND id = (SELECT current_contract_id FROM org.cases WHERE id = $2)`, [practiceOrg, caseId]);
+      await dbh.owner.query(`UPDATE org.contracts SET status = 'completed' WHERE org_id = $1 AND id = (SELECT org.case_contract_id(org_id, id) FROM org.cases WHERE id = $2)`, [practiceOrg, caseId]);
       expect(await complete(asRival, id, caseId)).toBe('not_found');
       expect(await complete(asOwner, id, caseId)).toBe('not_found');
       expect(await complete(asPractice, id, caseId)).toBe('completed');

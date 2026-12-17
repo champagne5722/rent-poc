@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { proxyAccountEmail } from '../../auth/reserved-email';
 import { withTx } from '../../pg/database';
@@ -47,7 +48,7 @@ async function seedSubleaseDone(options: { orgId?: string; state?: string; withO
       `INSERT INTO org.contracts (id, org_id, contract_type, status, fields, signature_fields, case_id) VALUES ($1, $2, 'sublease', 'completed', '{}'::jsonb, '[]'::jsonb, $3)`,
       [contractId, orgId, caseId],
     );
-    await tx.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
+    await tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
     await tx.query(
       `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, occurred_at) VALUES ($1, $2, $3, 'contract_completed', 'signing', 'active', $4)`,
       [newUlid(), orgId, caseId, options.completedAt ?? COMPLETED_AT],

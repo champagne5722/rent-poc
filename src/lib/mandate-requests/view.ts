@@ -123,6 +123,7 @@ export function ownerClosedByText(request: Pick<OwnerMandateRequest, 'status' | 
 export const ONLY_ADMIN_RESPOND_TEXT = '只有組織管理員能回覆申請。';
 export const ONLY_ADMIN_END_TEXT = '只有組織管理員能結束申請。';
 /** 沒有合格的管理人員時，接受鍵旁邊的說明。 */
+export const NO_BROKER_HINT = '貴公司目前沒有通過核對的經紀人，不能接受申請。請先到執業主體頁完成人員的核對。';
 export const NO_MANAGER_HINT = '貴公司目前沒有通過核對的租賃住宅管理人員，不能接受申請。請先到執業主體頁完成人員的核對。';
 /** 不接受的確認文字：寫明屋主只看到「未接受」，沒有原因。待法務確認。 */
 export const DECLINE_CONFIRM_TEXT = '按下後，屋主只會看到「未接受」。你不需要填原因，屋主也看不到原因。這份申請不能恢復。';

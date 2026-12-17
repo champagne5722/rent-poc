@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { findOrCreateParty, insertCaseMember } from '../case-store';
 import { withTx } from '../pg/database';
 import { TEST_PARTY_ID, type RouteDb } from '../pg/route-test-kit';
@@ -70,7 +71,7 @@ export async function seedCertificateCase(kit: RouteDb, opts: CertificateSeedOpt
           equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
         }),
       ]);
-      await tx.query(`UPDATE org.cases SET current_contract_id = $2 WHERE id = $1`, [caseId, contractId]);
+      await tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '路由測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
       await insertCaseMember(tx, caseId, { partyId: TEST_PARTY_ID, relation: 'lessor' }, PAST);
     }

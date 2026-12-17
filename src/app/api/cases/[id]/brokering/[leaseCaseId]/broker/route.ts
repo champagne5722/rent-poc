@@ -1,0 +1,24 @@
+import { NextRequest } from 'next/server';
+import { authorize } from '@/lib/authorize';
+import { assignBroker, listBrokeringTasks } from '@/lib/brokering';
+import { caseNotFound } from '@/lib/case-store/route';
+import { jsonError, jsonOk } from '@/lib/http';
+import { inOrgTxAs, readJson } from '@/lib/org-route';
+import { isUlid } from '@/lib/pg/ulid';
+
+/** 經紀業者指派自家的經紀人（ADR-0106 決議 8）。`{ employment_id }`。租約送簽之後不能改派。 */
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string; leaseCaseId: string }> }) {
+  const { id, leaseCaseId } = await params;
+  const body = ((await readJson(request)) ?? {}) as { employment_id?: unknown };
+  if (!isUlid(id) || !isUlid(leaseCaseId)) return caseNotFound();
+  const employmentId = body.employment_id;
+  if (!isUlid(employmentId)) return jsonError(400, '請選經紀人');
+  return inOrgTxAs(async (tx, rc) => {
+    await authorize(tx, 'mandate.broker_lease', { type: 'case', id });
+    const task = (await listBrokeringTasks(tx, id)).find((t) => t.leaseCaseId === leaseCaseId);
+    if (!task) return caseNotFound();
+    if (task.state !== 'draft') return jsonError(409, '租約已送簽，不能改派經紀人', 'wrong_state');
+    const assigned = await assignBroker(tx, { leaseCaseId, mandateCaseId: id, employmentId, actorPartyId: rc.partyId, now: new Date() });
+    return assigned ? jsonOk({ data: { ok: true } }) : jsonError(409, '所選的人目前不能以經紀人的身分簽章', 'broker_not_signable');
+  });
+}

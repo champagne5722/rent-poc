@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { jsonError, jsonOk } from '@/lib/http';
 import { getListing, ListingAddressUnparsable, parseListingInput, updateListing } from '@/lib/listings';
-import { listingBlocked, listingNotFound } from '@/lib/listings/route-helpers';
+import { listingNotFound, listingRight } from '@/lib/listings/route-helpers';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 import { getProperty } from '@/lib/properties';
@@ -24,14 +24,14 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return listingNotFound();
   const body = await readJson(request);
-  return inOrgTxAs(async (tx, rc) => {
+  return inOrgTxAs(async (tx) => {
     await authorize(tx, 'property.manage', { type: 'org' });
     const listing = await getListing(tx, id);
     if (!listing) return listingNotFound();
     const property = await getProperty(tx, listing.property_id);
     if (!property) return listingNotFound();
-    const blocked = await listingBlocked(tx, rc.orgKind, property);
-    if (blocked) return blocked;
+    const right = await listingRight(tx, property, 'edit');
+    if (!right.ok) return right.response;
     const parsed = parseListingInput(body);
     if (!parsed.ok) return jsonError(400, parsed.error);
     try {

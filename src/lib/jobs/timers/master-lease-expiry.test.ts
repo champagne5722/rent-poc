@@ -1,3 +1,4 @@
+import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withTx } from '../../pg/database';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
@@ -35,7 +36,7 @@ async function seedMaster(options: { orgId?: string; state?: string; leaseEnd?: 
   const id = newUlid();
   await inOrg(orgId, (tx) =>
     tx.query(
-      `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title, lease_end)
+      `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title, term_end)
        VALUES ($1, $2, $3, NULL, 'master_lease', '安居包租案件', $4)`,
       [id, orgId, options.state ?? 'active', options.leaseEnd === undefined ? LEASE_END : options.leaseEnd],
     ),
@@ -45,13 +46,10 @@ async function seedMaster(options: { orgId?: string; state?: string; leaseEnd?: 
 
 async function seedSublease(masterId: string, title: string, state = 'active', orgId = kit.orgA): Promise<string> {
   const id = newUlid();
-  await inOrg(orgId, (tx) =>
-    tx.query(
-      `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title, linked_master_lease_case_id)
-       VALUES ($1, $2, $3, NULL, 'sublease', $4, $5)`,
-      [id, orgId, state, title, masterId],
-    ),
-  );
+  await inOrg(orgId, async (tx) => {
+    await tx.query(`INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, $3, NULL, 'sublease', $4)`, [id, orgId, state, title]);
+    await tx.query(LINK_CASE_SQL, [id, 'sublet_under', masterId]);
+  });
   return id;
 }
 
@@ -128,15 +126,15 @@ describe('master_lease_expiry：到期前 30 日與到期隔天', () => {
   it('只通知、不改任何狀態：包租案件與轉租案件的狀態、租期都不變', async () => {
     const masterId = await seedMaster();
     const subId = await seedSublease(masterId, '房間', 'signing');
-    const before = await inOrg(kit.orgA, async (tx) => (await tx.query('SELECT id, state, lease_end, state_version, current_contract_id FROM org.cases ORDER BY id')).rows);
+    const before = await inOrg(kit.orgA, async (tx) => (await tx.query('SELECT id, state, term_end, state_version, org.case_contract_id(org_id, id) FROM org.cases ORDER BY id')).rows);
     await scan('2030-01-01');
     await scan('2030-06-01');
-    const after = await inOrg(kit.orgA, async (tx) => (await tx.query('SELECT id, state, lease_end, state_version, current_contract_id FROM org.cases ORDER BY id')).rows);
+    const after = await inOrg(kit.orgA, async (tx) => (await tx.query('SELECT id, state, term_end, state_version, org.case_contract_id(org_id, id) FROM org.cases ORDER BY id')).rows);
     expect(after).toEqual(before);
     expect(after.map((r) => (r as { id: string }).id).sort()).toEqual([masterId, subId].sort());
   });
 
-  it('沒有 lease_end、已結案或中止、不是包租案件、別的組織：不通知主辦組織以外的人', async () => {
+  it('沒有 term_end、已結案或中止、不是包租案件、別的組織：不通知主辦組織以外的人', async () => {
     await seedMaster({ leaseEnd: null });
     await seedMaster({ state: 'closed' });
     await seedMaster({ state: 'aborted' });

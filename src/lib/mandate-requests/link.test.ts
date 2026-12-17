@@ -28,17 +28,17 @@ describe('requestMayLinkCase：共用案例', () => {
     }
   });
 
-  it('能連的組合：每種申請只連兩種案件', () => {
+  it('能連的組合：委託管理與包租各連兩種案件，委託租賃只連一種', () => {
     for (const requestKind of MANDATE_REQUEST_KINDS) {
       const linkable = new Set(LINK_CASES.filter((c) => c.requestKind === requestKind && c.expected).map((c) => c.caseKind));
-      expect(linkable.size).toBe(2);
+      expect(linkable.size, requestKind).toBe(requestKind === 'letting_mandate' ? 1 : 2);
     }
   });
 });
 
 describe('申請的主要案件種類', () => {
-  it('委託管理申請看委託管理案件，住宅包租申請看包租案件', () => {
-    expect(PRIMARY_CASE_KIND_OF).toEqual({ management: 'management', master_lease: 'master_lease' });
+  it('每種申請看同名的案件', () => {
+    expect(PRIMARY_CASE_KIND_OF).toEqual({ management: 'management', master_lease: 'master_lease', letting_mandate: 'letting_mandate' });
     expect(isPrimaryCase('management', 'management')).toBe(true);
     expect(isPrimaryCase('management', 'lease')).toBe(false);
     expect(isPrimaryCase('master_lease', 'master_lease')).toBe(true);

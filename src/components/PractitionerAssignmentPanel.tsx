@@ -70,6 +70,15 @@ function SeatAssignment({
   disabled?: boolean;
   compact?: boolean;
 }) {
+  // 仲介成交的經紀人由經紀業者指派（ADR-0106 決議 8），這裡沒有可以選的人
+  if (seat.external) {
+    return (
+      <Flex vertical gap={8}>
+        <Typography.Text strong>{seat.label}</Typography.Text>
+        <Typography.Text type="secondary">{seat.notice}</Typography.Text>
+      </Flex>
+    );
+  }
   const span = compact ? 24 : 12;
   const entity = seat.entities.find((e) => e.id === current?.entityId);
   const blockedEntities = seat.entities.filter((e) => e.blockedReason);

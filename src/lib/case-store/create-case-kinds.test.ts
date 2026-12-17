@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from './link-sql';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PROPERTY_NOT_VERIFIED_CODE, PROPERTY_NOT_VERIFIED_MESSAGE } from '../ownership/gate';
 import { casePropertyOf, createPropertyAt, createVerifiedCaseProperty, lapseOwnership } from '../ownership/test-kit';
@@ -23,7 +24,7 @@ interface Unit {
 }
 
 let unit: Unit;
-const VERIFIED = { entityStatus: 'verified', hasSignableManager: true } as const;
+const VERIFIED = { entityStatus: 'verified', hasSignablePractitioner: true } as const;
 
 beforeEach(async () => {
   await kit.reset();
@@ -90,9 +91,9 @@ async function seedMasterLease(
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
     try {
       await db.query(
-        `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, rental_unit_id, title)
-         VALUES ($1, $2, $3, NULL, 'master_lease', $4, '包租案件')`,
-        [caseId, orgId, options.state ?? 'active', unit.unitId],
+        `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, rental_unit_id, title, term_start, term_end)
+         VALUES ($1, $2, $3, NULL, 'master_lease', $4, '包租案件', '2027-01-01', $5)`,
+        [caseId, orgId, options.state ?? 'active', unit.unitId, options.endDate === undefined ? '2029-12-31' : options.endDate],
       );
       if (contractStatus !== null) {
         const contractId = newUlid();
@@ -101,7 +102,7 @@ async function seedMasterLease(
            VALUES ($1, $2, NULL, 'master_lease', $3, $5::jsonb, '[]'::jsonb, $4)`,
           [contractId, orgId, contractStatus, caseId, JSON.stringify({ startDate: '2027-01-01', endDate: options.endDate === undefined ? '2029-12-31' : (options.endDate ?? '') })],
         );
-        await db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
+        await db.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
       }
     } finally {
       await db.query(`SELECT set_config('app.org_id', '', false)`);
@@ -193,33 +194,7 @@ describe('createLeaseCase：轉租案件必須連到涵蓋這個租賃單位的�
     await expect(inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), NOW))).rejects.toBeInstanceOf(CaseCreationBlocked);
   });
 
-  // 案件狀態在業者自己的表，業者的程式能自己改（MIL-239 已知缺口），所以另外看包租合約已簽完（MIL-211）
-  it('包租案件是 active，但目前的合約還沒簽完或沒有合約：拒絕，訊息與沒有包租案件逐字相同', async () => {
-    const withNothing = await blockedMessage(kit.orgA);
-    for (const contract of ['draft', null] as const) {
-      const id = await seedMasterLease(kit.orgA, { state: 'active', contract });
-      expect(await blockedMessage(kit.orgA)).toBe(withNothing);
-      await kit.asOwner(async (db) => {
-        await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-        await db.query(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [id]);
-        await db.query(`SELECT set_config('app.org_id', '', false)`);
-      });
-    }
-    expect(await inOrg(kit.orgA, (tx) => listCaseSummaries(tx))).toHaveLength(2);
-  });
-
-  it('合約掛在別的案件下：不算這個包租案件的合約', async () => {
-    const masterId = await seedMasterLease(kit.orgA, { state: 'active', contract: 'draft' });
-    const otherId = await seedMasterLease(kit.orgA, { state: 'closed', contract: 'completed' });
-    await kit.asOwner(async (db) => {
-      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-      await db.query(`UPDATE org.cases SET current_contract_id = (SELECT current_contract_id FROM org.cases WHERE id = $2) WHERE id = $1`, [masterId, otherId]);
-      await db.query(`SELECT set_config('app.org_id', '', false)`);
-    });
-    await expect(inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), NOW))).rejects.toBeInstanceOf(CaseCreationBlocked);
-  });
-
-  // 包租租期的最後一天（lease_end）用台北日期判定：當天能建，隔天起擋下。今天取自傳入的 now，不讀系統時鐘（MIL-211 資料段二乙）
+  // 包租租期的最後一天（term_end）用台北日期判定：當天能建，隔天起擋下。今天取自傳入的 now，不讀系統時鐘（MIL-211 資料段二乙）
   it('包租到期日當天（台北日期）能建，隔天起擋下，訊息與沒有包租案件逐字相同', async () => {
     const withNothing = await blockedMessage(kit.orgA);
     await seedMasterLease(kit.orgA, { endDate: '2029-12-31' });
@@ -253,13 +228,13 @@ describe('createLeaseCase：轉租案件必須連到涵蓋這個租賃單位的�
     expect(await inOrg(kit.orgA, (tx) => listCaseSummaries(tx))).toEqual([]);
   });
 
-  it('別的組織的包租案件不能被連結（資料庫的複合外鍵也擋下）', async () => {
+  it('別的組織的包租案件不能被連結（資料庫也擋下）', async () => {
     const foreignId = await foreignMasterLease();
     await activeMasterLease(kit.orgA);
     const subId = await inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), NOW));
     await expect(
-      inOrg(kit.orgA, (tx) => tx.query(`UPDATE org.cases SET linked_master_lease_case_id = $2 WHERE id = $1`, [subId, foreignId])),
-    ).rejects.toThrow(/cases_linked_master_lease_fk|foreign key/);
+      inOrg(kit.orgA, (tx) => tx.query(LINK_CASE_SQL, [subId, 'sublet_under', foreignId])),
+    ).rejects.toThrow(/前提案件不存在/);
   });
 
   it('屋主組織不得建轉租案件', async () => {
@@ -270,7 +245,7 @@ describe('createLeaseCase：轉租案件必須連到涵蓋這個租賃單位的�
 
   it('業別未驗證：拒絕', async () => {
     await activeMasterLease(kit.orgA);
-    const input = { ...sublease(kit.orgA), practice: { entityStatus: 'pending', hasSignableManager: true } as const };
+    const input = { ...sublease(kit.orgA), practice: { entityStatus: 'pending', hasSignablePractitioner: true } as const };
     await expect(inOrg(kit.orgA, (tx) => createLeaseCase(tx, input, NOW))).rejects.toThrow(/業別/);
   });
 });

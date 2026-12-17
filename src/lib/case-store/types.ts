@@ -35,9 +35,13 @@ export interface CaseRecord {
   linkedMasterLeaseCaseId: string | null;
   predecessorCaseId: string | null;
   handoverId: string | null;
-  validUntil: string | null;
-  leaseStart: string | null;
-  leaseEnd: string | null;
+  /** 租期或委託期間的第一天與最後一天（含）。 */
+  termStart: string | null;
+  termEnd: string | null;
+  /** 提前終止前原訂的迄日。沒有提前終止是 null。 */
+  originalTermEnd: string | null;
+  /** 承辦人：主辦組織的成員（control.org_memberships）。 */
+  assigneeMemberId: string | null;
   monthlyRent: number | null;
   /** 社宅代管案件旗標（ADR-0050 決議 10）。修改走 changeSocialHousing，必須填原因。 */
   socialHousing: boolean;

@@ -126,7 +126,7 @@ export function partyContactLine(
 ): string {
   const parts = company
     ? [
-        `公司名稱：${blank(party.name)}`,
+        `公司名稱：${blank(contact.entityName ?? party.name)}`,
         `代表人姓名：${blank(contact.representative)}`,
         `統一編號：${blank(contact.taxId)}`,
         `登記證字號：${blank(contact.licenseNo)}`,

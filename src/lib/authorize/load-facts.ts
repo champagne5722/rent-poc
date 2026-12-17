@@ -75,7 +75,8 @@ async function loadCaseFacts(t: Tx, rc: RequestContext, caseId: string, needsOnB
     isHostOrgMember: rc.kind === 'org' && rc.orgId === row.org_id,
     relations: memberRows.map((r) => r.relation),
   };
-  if (row.case_kind === 'management') {
+  // 委託租賃案件的狀態與權限和委託管理案件相同（#855）
+  if (row.case_kind === 'management' || row.case_kind === 'letting_mandate') {
     return { kind: 'management', state: row.state as ManagementCaseState, ...base };
   }
   // 只有租賃案件有業務類型（ADR-0030 決議 3）。包租案件與轉租案件的規則分類看案件種類，業務類型是 null 是正常的

@@ -1,6 +1,6 @@
 'use client';
 
-// 分流條件（ADR-0021 決議 1）：建約 wizard 第一步顯示業務類型、承租人是否為包租業者，使用者只填是否有經紀業者居間。
+// 分流條件（ADR-0021 決議 1）：建約 wizard 第一步顯示業務類型、承租人是否為包租業者，是否有經紀業者居間由平台帶入，都是唯讀。
 // 前兩項由案件種類決定（MIL-209、MIL-203）：只有租賃案件有業務類型，承租人是包租業者就是包租案件。
 // 系統依條件算出簽署序列並顯示；規則未定義的組合顯示原因，由呼叫端擋下一步。
 // 排序與擋下的判斷都在 src/lib/signature-routing/，這裡只畫畫面。
@@ -10,20 +10,11 @@ import styles from '@/components/contract-wizard/steps.module.css';
 import { RightOutlined } from '@ant-design/icons';
 import { BUSINESS_TYPES } from '@/lib/cases';
 import { BUSINESS_TYPE_LABELS } from '@/lib/labels';
-import type { BrokerChoice } from '@/lib/practitioner-assignment/broker-choice';
 import { evaluateRouting, hasPractitionerSeat } from '@/lib/signature-routing';
 import type { ContractRoutingConditions } from '@/lib/types';
 
 interface Props {
   value: ContractRoutingConditions;
-  onChange: (next: ContractRoutingConditions) => void;
-  disabled?: boolean;
-  /**
-   * 居間選項的狀態（MIL-200）。由伺服端依呼叫者自己組織的經紀業別算出：
-   * 屋主組織與沒有經紀業別的組織是 hidden，登錄了但還沒驗證是 blocked 並附原因，已驗證是 allowed。
-   * 還沒載入時視為 hidden。合約已經勾了居間時，選項仍顯示但不能改，既有合約的條件不回寫。
-   */
-  brokerChoice?: BrokerChoice;
 }
 
 const YES_NO = [
@@ -31,15 +22,9 @@ const YES_NO = [
   { value: false, label: '否' },
 ];
 
-export default function RoutingConditionsPanel({
-  value,
-  onChange,
-  disabled,
-  brokerChoice = { kind: 'hidden' },
-}: Props) {
+export default function RoutingConditionsPanel({ value }: Props) {
   const evaluation = evaluateRouting(value);
-  const showBroker = brokerChoice.kind !== 'hidden' || value.brokerMediated;
-  const brokerLocked = brokerChoice.kind !== 'allowed';
+  const showBroker = value.brokerMediated;
   const brokerSpan = showBroker ? 8 : 12;
 
   return (
@@ -70,12 +55,11 @@ export default function RoutingConditionsPanel({
               <Form.Item
                 label="是否有經紀業者居間"
                 className={styles.flush}
-                extra={brokerChoice.kind === 'blocked' ? brokerChoice.reason : undefined}
+                extra="這個租賃單位有生效的委託租賃案件，由平台帶入。"
               >
                 <Radio.Group
-                  disabled={disabled || brokerLocked}
+                  disabled
                   value={value.brokerMediated}
-                  onChange={(e) => onChange({ ...value, brokerMediated: e.target.value })}
                   options={YES_NO}
                 />
               </Form.Item>

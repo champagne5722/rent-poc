@@ -37,7 +37,7 @@ describe.each([
     const caseId = newUlid();
     await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => {
       await tx.query(
-        `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, lease_start, lease_end, monthly_rent)
+        `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, term_start, term_end, monthly_rent)
          VALUES ($1, $2, 'lease', 'active', 'self_managed', '守門案件', '2026-01-01', '2026-12-31', 20000)`,
         [caseId, kit.orgA],
       );

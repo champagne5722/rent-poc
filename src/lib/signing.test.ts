@@ -52,6 +52,7 @@ describe('prepareContractSigners（送簽的簽署序列，來自規則表）', 
 
     expect(prepareContractSigners(contract, SELF_MANAGED)).toEqual({
       ok: true,
+      plan: expect.objectContaining({ baseRuleId: 'lease.self_managed' }),
       signers: [
         { role: 'party_b', name: '王租客', email: 'tenant@example.com', signatureFields: [partyBField] },
         { role: 'party_a', name: '林房東', email: 'landlord@example.com', signatureFields: [partyAField] },

@@ -53,7 +53,7 @@ CREATE TABLE org.consent_sign_requests (
   covered_row_no        integer NOT NULL CHECK (covered_row_no >= 1),
   covered_holder_masked text NOT NULL CHECK (btrim(covered_holder_masked) <> '' AND char_length(covered_holder_masked) <= 100
                                                AND covered_holder_masked !~ '[\x01-\x1f\x7f]'),
-  matter                text NOT NULL CHECK (matter IN ('lease', 'management', 'master_lease')),
+  matter                text NOT NULL CHECK (matter IN ('lease', 'management', 'master_lease', 'letting_mandate')),
   period_start          date,
   period_end            date,
   template_version      text NOT NULL CHECK (template_version ~ '^[A-Za-z0-9._-]{1,32}$'),

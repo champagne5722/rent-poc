@@ -33,7 +33,6 @@ import UnitsPanel from '@/components/property/UnitsPanel';
 import StatusTag from '@/components/StatusTag';
 import { formatEquipmentItem } from '@/lib/equipment';
 import { listingAreaOf } from '@/lib/listings/address';
-import { listerBlockedReason } from '@/lib/listings/display';
 import { shortUlid } from '@/lib/pg/ulid';
 import type { PropertyDetailData } from '@/lib/property-detail-load';
 import { PROPERTIES_LIST_HREF } from '@/lib/properties/archive-display';
@@ -80,7 +79,7 @@ function BasicPanel({ property }: Pick<PropertyDetailData, 'property'>) {
   );
 }
 
-function PropertyDetailInner({ property, units, ownership, roster, cases, availableCaseKinds, rekey, listing, canManageListing, orgKind }: PropertyDetailData) {
+function PropertyDetailInner({ property, units, ownership, roster, cases, availableCaseKinds, rekey, listing, canManageListing, listingAccess }: PropertyDetailData) {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [subletOpen, setSubletOpen] = useState(false);
@@ -174,7 +173,8 @@ function PropertyDetailInner({ property, units, ownership, roster, cases, availa
           place={listingPlace(property)}
           listing={listing}
           canManage={canManageListing && !archived && !ownershipChanged}
-          blockedReason={listerBlockedReason(orgKind, property.source)}
+          blockedReason={listingAccess.blockedReason}
+          brokers={listingAccess.brokers}
         />
         <OwnershipRosterPanel roster={roster} />
         <Tabs

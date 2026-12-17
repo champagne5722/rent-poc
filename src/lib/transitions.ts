@@ -73,7 +73,8 @@ export async function applySigningResult(
   tx: OrgTx,
   contractId: string,
   result: ContractSigningResult,
-  eventOverride?: Partial<Pick<ContractEventInput, 'actor' | 'note'>>
+  eventOverride?: Partial<Pick<ContractEventInput, 'actor' | 'note'>>,
+  at: Date = new Date()
 ): Promise<ContractStatus | null> {
   const contract = await getContract(tx, contractId, 'update');
   if (!contract) return null;
@@ -84,6 +85,6 @@ export async function applySigningResult(
     status: decision.status,
     event: { ...decision.event, ...eventOverride },
     declinedReason: result.type === 'declined' ? (result.reason ?? null) : null,
-  });
+  }, at);
   return decision.status;
 }

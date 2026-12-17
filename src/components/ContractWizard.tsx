@@ -12,7 +12,7 @@ import { Alert, App as AntApp, Button, Card, Descriptions, Flex, Form, Space, Ta
 import { CheckCircleOutlined, CloseCircleOutlined, LeftOutlined, RightOutlined, SendOutlined } from '@ant-design/icons';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Contract, ContractFields, ContractPartyRole, ContractRoutingConditions, SignatureField } from '@/lib/types';
+import type { Contract, ContractFields, ContractPartyRole, SignatureField } from '@/lib/types';
 import type { MandateItem } from '@/lib/mandate-schedule';
 import type { PdfPageMap } from '@/lib/pdf-layout';
 import SignatureFieldEditor from '@/components/SignatureFieldEditor';
@@ -43,7 +43,6 @@ import { shortUlid } from '@/lib/pg/ulid';
 import { signerRoleTitle, type ContractType, type PartyLabels } from '@/lib/labels';
 import {
   applyPartySigner,
-  applyRoutingChange,
   isFieldsStepKey,
   checkSignatureFields,
   isPartiesOnly,
@@ -526,16 +525,6 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
     if (await saveDraft(next, sigFields)) message.success(successMessage);
   };
 
-  // 第①步改分流條件：寫入 fields.routing，並依新的簽署序列整理簽署區域，按「下一步」時隨草稿存回
-  const changeRouting = (routing: ContractRoutingConditions) => {
-    const next = applyRoutingChange(fields, sigFields, routing, contractType);
-    setFields(next.fields);
-    setSigFields(next.signatureFields);
-    setAssignments(pruneAssignments(routing, assignments, contractType));
-    markDirty();
-    if (next.removed > 0) message.warning(`簽署序列已沒有對應的席位，已移除 ${next.removed} 個簽署區域`);
-  };
-
   // 選定當事人簽署人後，那一方的姓名由簽署人帶入，不開放手填（ADR-0018 決議 2）。
   // Email 不經過瀏覽器：存指派時由伺服端依所選的人補進合約欄位（MIL-200）
   const pickPartySigner = ({ role, signer }: PartySignerPick) => {
@@ -707,12 +696,7 @@ function ContractWizardInner({ initial }: { initial: ContractWizardInitial }) {
           stepError={stepError}
           fields={fields}
           routingPanel={
-            <RoutingConditionsPanel
-              value={fields.routing ?? DEFAULT_ROUTING}
-              onChange={changeRouting}
-              disabled={saving}
-              brokerChoice={practitionerData?.brokerChoice}
-            />
+            <RoutingConditionsPanel value={fields.routing ?? DEFAULT_ROUTING} />
           }
           saving={saving}
           onFieldsChange={changeFields}

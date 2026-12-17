@@ -282,7 +282,7 @@ describe('點交證明的列', () => {
       ['signing_lapses', 'signing_lapses_other_subject_fkey'],
     ]) {
       const { rows } = await db.query<{ def: string }>(`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = 'org.${table}'::regclass AND conname = '${name}'`);
-      expect(rows[0].def).toBe('FOREIGN KEY (org_id, other_subject_id) REFERENCES org.inspection_certificates(org_id, id)');
+      expect(rows[0].def).toBe('FOREIGN KEY (org_id, certificate_id) REFERENCES org.inspection_certificates(org_id, id)');
     }
     expect(recordA).toBeTruthy();
   });

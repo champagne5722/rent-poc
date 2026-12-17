@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from './link-sql';
 import { createHash } from 'node:crypto';
 import { createPropertyAt } from '../ownership/test-kit';
 import { withTx } from '../pg/database';
@@ -19,6 +20,8 @@ export interface PracticeSeedOptions {
   };
   /** 預設有一位已驗證、任職中的租賃住宅管理人員。 */
   withManager?: boolean;
+  /** 另有一位已驗證、任職中的不動產經紀人（#855）。party 與 email 由呼叫端給。 */
+  broker?: { partyId: string; email: string; name: string };
   /** 管理人員的 party。預設是 route 測試的固定帳號。同一個 party 的同一種證書只能有一位，第二個業者組織要另給一個 party。 */
   managerPartyId?: string;
 }
@@ -56,6 +59,22 @@ export async function seedPracticeOrg(kit: RouteDb, options: PracticeSeedOptions
        SELECT $1, $2, $3, 'admin' WHERE NOT EXISTS (SELECT 1 FROM control.org_memberships WHERE org_id = $2 AND user_id = $3)`,
       [newUlid(), options.orgId, TEST_USER_ID],
     );
+    if (options.broker) {
+      const id = newUlid();
+      const serial = String(Math.floor(100000 + Math.random() * 899999));
+      const brokerKey = `real_estate_broker:112:北市地登:${serial}`;
+      await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [options.broker.partyId, options.broker.email, options.broker.name]);
+      await db.query(
+        `INSERT INTO registry.practitioners (id, party_id, certificate_kind, cert_year, cert_word, cert_serial, certificate_key, issued_on, valid_until, state)
+         VALUES ($1, $2, 'real_estate_broker', '112', '北市地登', $3, $4, '2024-03-01', '2036-03-01', 'verified')`,
+        [id, options.broker.partyId, serial, brokerKey],
+      );
+      await db.query(
+        `INSERT INTO registry.practitioner_employments (id, practitioner_id, certificate_key, certificate_kind, entity_id, state, started_on)
+         VALUES ($1, $2, $3, 'real_estate_broker', $4, 'verified', '2026-01-01')`,
+        [newUlid(), id, brokerKey, entityId],
+      );
+    }
     if (options.withManager === false) return;
     const practitionerId = newUlid();
     const managerPartyId = options.managerPartyId ?? TEST_PARTY_ID;
@@ -99,9 +118,10 @@ export async function seedMandateCase(
       [contractId, input.orgId],
     );
     await db.query(
-      `INSERT INTO org.cases (id, org_id, state, case_kind, title, current_contract_id) VALUES ($1, $2, $3, 'management', '測試委託管理案件', $4)`,
-      [caseId, input.orgId, input.state ?? 'active', contractId],
+      `INSERT INTO org.cases (id, org_id, state, case_kind, title) VALUES ($1, $2, $3, 'management', '測試委託管理案件')`,
+      [caseId, input.orgId, input.state ?? 'active'],
     );
+    await db.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
     await db.query(
       `INSERT INTO org.contract_mandate_items (id, org_id, contract_id, position, property_id, property_name, property_address, scopes, rental_unit_id)
        VALUES ($1, $2, $3, 0, $4, '物件', '地址', '["rent"]'::jsonb, $5)`,
@@ -158,7 +178,7 @@ export async function activateMandate(
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [input.practiceOrgId]);
     try {
       await db.query(
-        `INSERT INTO org.cases (id, org_id, state, case_kind, title, rental_unit_id, source_request_id, valid_until)
+        `INSERT INTO org.cases (id, org_id, state, case_kind, title, rental_unit_id, source_request_id, term_end)
          VALUES ($1, $2, 'draft', 'management', '測試委託管理案件', $3, $4, $5::date)`,
         [caseId, input.practiceOrgId, input.granted.unitId, input.granted.requestId, input.validUntil ?? null],
       );
@@ -172,7 +192,7 @@ export async function activateMandate(
          VALUES ($1, $2, $3, 0, $4, '物件', '地址', $5::jsonb, $6)`,
         [newUlid(), input.practiceOrgId, contractId, input.granted.propertyId, JSON.stringify(input.scopes), input.granted.unitId],
       );
-      await db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
+      await db.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
       await db.query(
         `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period)
          VALUES ($1, $2, $3, $4, 'mandator', tstzrange(now() - interval '1 day', NULL, '[)'))`,
@@ -201,7 +221,7 @@ export async function activateCase(kit: RouteDb, orgId: string, caseId: string, 
   await kit.asOwner(async (db) => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
     try {
-      const { rows } = await db.query<{ current_contract_id: string | null }>('SELECT current_contract_id FROM org.cases WHERE id = $1', [caseId]);
+      const { rows } = await db.query<{ current_contract_id: string | null }>('SELECT org.case_contract_id(org_id, id) AS current_contract_id FROM org.cases WHERE id = $1', [caseId]);
       let contractId = rows[0]?.current_contract_id ?? null;
       if (contractId === null) {
         contractId = newUlid();
@@ -210,7 +230,7 @@ export async function activateCase(kit: RouteDb, orgId: string, caseId: string, 
            VALUES ($1, $2, NULL, 'master_lease', 'completed', $3::jsonb, '[]'::jsonb, $4)`,
           [contractId, orgId, JSON.stringify(term), caseId],
         );
-        await db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
+        await db.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
       } else {
         await db.query(
           `UPDATE org.contracts SET status = 'completed',
@@ -225,6 +245,12 @@ export async function activateCase(kit: RouteDb, orgId: string, caseId: string, 
           [contractId, orgId, term.startDate, term.endDate],
         );
       }
+      // 正式流程送簽時由合約寫進案件的租期
+      await db.query(
+        `UPDATE org.cases k SET term_start = (c.fields->>'startDate')::date, term_end = (c.fields->>'endDate')::date
+           FROM org.contracts c WHERE k.id = $1 AND c.org_id = k.org_id AND c.id = $2`,
+        [caseId, contractId],
+      );
       await db.query(`UPDATE org.cases SET state = 'active' WHERE id = $1`, [caseId]);
     } finally {
       await db.query(`SELECT set_config('app.org_id', '', false)`);
@@ -253,8 +279,10 @@ export async function grantPropertyToPractice(
   input: {
     practiceOrgId: string;
     ownerOrgId?: string;
-    kind?: 'management' | 'master_lease';
+    kind?: 'management' | 'master_lease' | 'letting_mandate';
     name?: string;
+    /** 業者那一列的地址。刊登的測試要能解析縣市區。 */
+    address?: string;
     /** 申請建好之後，讓接受時指派的管理人員失效，模擬「沒有可簽章的專任管理人員」。 */
     lapseManager?: boolean;
     /** 屋主已經有的已核對物件（共有人各自送申請時用）。沒帶時建一個新的。 */
@@ -287,8 +315,8 @@ export async function grantPropertyToPractice(
   await kit.asOwner(async (db) => {
     const { rows: entity } = await db.query<{ id: string }>('SELECT id FROM registry.practice_entities WHERE org_id = $1', [input.practiceOrgId]);
     const { rows: manager } = await db.query<{ id: string }>(
-      `SELECT id FROM registry.practitioner_employments WHERE entity_id = $1 AND certificate_kind = 'rental_housing_manager' LIMIT 1`,
-      [entity[0].id],
+      `SELECT id FROM registry.practitioner_employments WHERE entity_id = $1 AND certificate_kind = $2 LIMIT 1`,
+      [entity[0].id, input.kind === 'letting_mandate' ? 'real_estate_broker' : 'rental_housing_manager'],
     );
     const created = new Date(Date.now() - 3000 * 3_600_000);
     await db.query(
@@ -311,8 +339,8 @@ export async function grantPropertyToPractice(
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [input.practiceOrgId]);
     try {
       await db.query(
-        `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, '地址', '地址', $4)`,
-        [propertyId, input.practiceOrgId, unitId, requestId],
+        `INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, '地址', $5, $4)`,
+        [propertyId, input.practiceOrgId, unitId, requestId, input.address ?? '地址'],
       );
     } finally {
       await db.query(`SELECT set_config('app.org_id', '', false)`);

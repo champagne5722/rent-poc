@@ -7,6 +7,7 @@ import {
   createCaseFromProperty,
   findActiveMemberIdentity,
   findCoveringMasterLeaseCase,
+  linkBrokeringCase,
   routingForNewCase,
 } from '@/lib/case-store';
 import { isPropertyCaseKind } from '@/lib/cases';
@@ -28,11 +29,10 @@ import { getOwnershipGate } from '@/lib/ownership/repository';
 import { isUlid } from '@/lib/pg/ulid';
 import { getProperty } from '@/lib/properties';
 import { propertyNotFound } from '@/lib/properties/not-found';
-import { BROKER_NOT_ALLOWED_CODE, BROKER_NOT_ALLOWED_MESSAGE } from '@/lib/practitioner-assignment/broker-choice';
-import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
 import { jsonOk, jsonError } from '@/lib/http';
 import type { LeaseContractFields, SubleaseContractFields } from '@/lib/types';
 import { caseKindRequired } from './legacy-path';
+import { createLettingMandateFromRequest } from './letting-mandate-route';
 import { createManagementFromRequest, legacyManagementPathClosed } from './management-route';
 
 // 清單與工作台共用。簽署進度一次批次查回整頁合約，以合約編號為鍵（MIL-72）。
@@ -68,7 +68,7 @@ function propertyNotVerified(): Response {
 // - 案件種類：`lease`、`master_lease`、`sublease`。委託管理案件不綁單一物件，不走這裡（MIL-212）。
 // - 檢查全部在伺服端重做：物件已核對、組織種類與案件種類相符、執業主體的業別與專任管理人員、
 //   轉租案件的包租案件由伺服端用自家案件查，呼叫端不能傳上層案件的 ID，也不能指定業務類型。
-// - 合約類型由案件種類決定（`contractTypeForNewCase`）。分流條件由案件種類推出，body 只讀 `routing.brokerMediated`。
+// - 合約類型由案件種類決定（`contractTypeForNewCase`）。分流條件由案件種類推出，居間由平台判定，body 的 `routing` 不讀。
 // - 包租案件（MIL-211）：body 必須帶 `request_id`，是這個業者已接受的住宅包租申請。沒帶、格式錯誤、別的組織的、不存在、
 //   已結束、不涵蓋這個單位、種類不符，回應都相同（409 `source_request_invalid`）。案件的出租人（`lessor` 成員）與合約的出租人姓名、
 //   email 由申請的委託人（屋主）帶入，不取自呼叫端，也不是建立案件的業者。申請讀不到委託人時回 409 `request_principal_unavailable`。
@@ -91,19 +91,12 @@ async function createFromCaseKind(input: {
   const caseKind = input.case_kind;
   const type = contractTypeForNewCase(caseKind);
   if (input.contract_type !== undefined && input.contract_type !== type) return jsonError(400, '合約類型與案件種類不符');
-  const routingInput = typeof input.routing === 'object' && input.routing !== null ? (input.routing as { brokerMediated?: unknown }) : {};
-  const brokerMediated = routingInput.brokerMediated === true;
   if (!isUlid(input.property_id)) return propertyNotFound();
   const propertyId = input.property_id;
 
   return inOrgTxAs(async (tx, rc) => {
     // 平台營運者的組織沒有物件，也不建案件。與不存在同一個回應
     if (rc.orgKind === 'platform') return propertyNotFound();
-    // 居間只限主辦組織自己兼營經紀業（MIL-200）：伺服端查呼叫者自己組織的經紀業別，不接受前端的旗標。
-    // 屋主組織送 brokerMediated: true 在這裡被擋，在物件的授權之前，回應與沒有經紀業別的業者相同
-    if (brokerMediated && !(await canMediateBroker(tx, rc.orgKind))) {
-      return jsonError(409, BROKER_NOT_ALLOWED_MESSAGE, BROKER_NOT_ALLOWED_CODE);
-    }
     // 以物件為對象授權：看不到的物件、不存在的物件與沒有權限，Forbidden 轉成同一個「不存在」回應
     await authorize(tx, 'contract.draft_send', { type: 'property', id: propertyId });
     const property = await getProperty(tx, propertyId);
@@ -131,6 +124,8 @@ async function createFromCaseKind(input: {
       }
       throw error;
     }
+    // 居間由平台判定（ADR-0106 決議 8）：這個租賃單位有生效的委託租賃案件時，帶入那一家經紀業者。請求裡的值不讀
+    const brokerMediated = caseKind === 'lease' && (await linkBrokeringCase(tx, caseId, new Date()));
     // 案件建成就代表組織種類能建這種案件，所以分流條件一定算得出來
     const routing = routingForNewCase(rc.orgKind, caseKind, brokerMediated);
     if (!routing) throw new Error('案件已建立，但分流條件算不出來');
@@ -176,10 +171,12 @@ export async function POST(request: NextRequest) {
   const body = await readJson(request);
   const input =
     typeof body === 'object' && body !== null
-      ? (body as { contract_type?: unknown; property_id?: unknown; case_kind?: unknown; routing?: unknown; request_id?: unknown; inquiry_id?: unknown })
+      ? (body as { contract_type?: unknown; property_id?: unknown; case_kind?: unknown; routing?: unknown; request_id?: unknown; rental_unit_id?: unknown; inquiry_id?: unknown })
       : {};
   // 委託管理案件由業者從已接受的申請建立（MIL-212），不綁單一物件，不走 createFromCaseKind
   if (input.case_kind === 'management') return createManagementFromRequest(input);
+  // 委託租賃案件由經紀業者從已接受的申請建立（ADR-0112 決議 10）
+  if (input.case_kind === 'letting_mandate') return createLettingMandateFromRequest(input);
   if (input.case_kind !== undefined) return createFromCaseKind(input);
   const contractType = input.contract_type ?? DEFAULT_CONTRACT_TYPE;
   if (typeof contractType !== 'string' || !(CONTRACT_TYPES as readonly string[]).includes(contractType)) {

@@ -2,6 +2,7 @@
 // 另起一頁畫 12 項的表格，最後一頁是簽署欄：出租人、包租業、租賃住宅管理人員（條例第 32 條第 1 項第 3 款）。
 // 簽署欄用契約簽署欄同一個版面，所以簽名框的落點由 pdf-layout.ts 的 signatureBlockLayout 推得。
 
+import type { SigningMethod } from './signing-module/provider';
 import { blank } from './contract-clauses';
 import { contractEquipmentAnnex } from './equipment';
 import { partyLabels, practitionerTitle } from './labels';
@@ -43,6 +44,7 @@ export function drawConditionAnnex(
   fields: MasterLeaseContractFields,
   seats: readonly SeatView[],
   practitioners: Readonly<Record<string, PrintedPractitioner>>,
+  signingMethod: SigningMethod = 'online',
 ): void {
   const annex = fields.conditionAnnex ?? conditionAnnexFromEquipment(contractEquipmentAnnex(fields));
   const table = { columns: CONDITION_ANNEX_COLUMNS, widths: CONDITION_ANNEX_COLUMN_WIDTHS, size: CONDITION_ANNEX_CELL_SIZE };
@@ -64,6 +66,6 @@ export function drawConditionAnnex(
       const person = practitioners[seat.ruleId];
       return [`${MANAGER_TITLE}：${blank(person?.name)}`, `執業主體：${blank(person?.entityName)}`];
     },
-    { heading: `${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}　簽署欄`, closing: '簽章日期：以電子簽署完成日為準' },
+    { heading: `${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}　簽署欄`, closing: signingMethod === 'paper' ? '簽章日期：＿年＿月＿日' : '簽章日期：以電子簽署完成日為準' },
   );
 }

@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pgDriver } from './drivers';
@@ -128,7 +129,7 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
          VALUES ($1, $2, $3, 0, $4, '物件', '地址', $5::jsonb, $6)`,
         [newUlid(), practiceOrg, contractId, newUlid(), JSON.stringify(scopes), unit.unitId],
       );
-      await tx.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [mandateCase, contractId]);
+      await tx.query(ATTACH_CONTRACT_SQL, [mandateCase, contractId]);
       await tx.query(
         `INSERT INTO org.cases (id, org_id, state, case_kind, business_type, title, rental_unit_id, source_request_id) VALUES ($1, $2, 'draft', 'lease', 'managed', '租賃', $3, $4)`,
         [leaseCase, practiceOrg, unit.unitId, requestId],
@@ -169,7 +170,7 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
     const code = (sql: string, params: unknown[]) => failure(() => asPractice((tx) => tx.query(sql, params)));
     expect(await code(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection"]'::jsonb WHERE contract_id = $1`, [m.contractId])).toBe('42501');
     expect(await code('DELETE FROM org.contract_mandate_items WHERE contract_id = $1', [m.contractId])).toBe('42501');
-    expect(await code('UPDATE org.cases SET current_contract_id = NULL WHERE id = $1', [m.mandateCase])).toBe('42501');
+    expect(await code('DELETE FROM org.case_documents WHERE case_id = $1', [m.mandateCase])).toBe('42501');
     await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId]));
     expect(await code(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection"]'::jsonb WHERE contract_id = $1`, [m.contractId])).toBe('42501');
     // 快照不受影響：委託範圍仍是完成當時的

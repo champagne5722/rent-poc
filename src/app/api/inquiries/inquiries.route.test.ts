@@ -204,7 +204,7 @@ describe('從詢問擬約（#762）', () => {
 
     // 送簽：草稿進到簽署中，刊登自動下架，前台讀不到
     expect((await frontGet(get(), ctx(listingId))).status).toBe(200);
-    await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query(`UPDATE org.contracts SET status = 'awaiting_tenant' WHERE id = $1`, [contractId]));
+    await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query(`UPDATE org.cases SET state = 'signing' WHERE id = (SELECT case_id FROM org.contracts WHERE id = $1)`, [contractId]));
     expect((await frontGet(get(), ctx(listingId))).status).toBe(404);
     const listing = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) =>
       (await tx.query<{ status: string; unlisted_reason: string }>('SELECT status, unlisted_reason FROM org.listings WHERE id = $1', [listingId])).rows[0],

@@ -16,11 +16,11 @@ import { loadContractRoutingFacts } from '@/lib/signature-routing/repository';
 import { contractSubject, signing } from '@/lib/signing-module';
 import { jsonOk, jsonError } from '@/lib/http';
 import { getMandateItems } from '@/lib/mandate-schedule/repository';
+import { mergeLettingDraft } from '@/lib/letting-mandate/draft';
 import { mergeManagementDraft } from '@/lib/management-draft';
 import { refreshManagementPlatformFields, withProxyMandatorContact } from '@/lib/management-platform';
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
-import { BROKER_NOT_ALLOWED_CODE, BROKER_NOT_ALLOWED_MESSAGE } from '@/lib/practitioner-assignment/broker-choice';
-import { canMediateBroker } from '@/lib/practitioner-assignment/broker-guard';
+import { refreshPracticeFields } from '@/lib/practice-platform-fields';
 import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
 import { routingInputError } from '@/lib/signature-routing';
 import { statusAnnexInputError } from '@/lib/status-annex';
@@ -58,7 +58,7 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
   const id = await contractIdOf(params);
   if (!id) return contractNotFound();
   const body = await readJson(request);
-  return inOrgTxAs(async (tx, rc) => {
+  return inOrgTxAs(async (tx) => {
     await authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id });
     // 鎖住這一列再讀：狀態檢查和寫入之間，送簽不能插進來
     const contract = await getContract(tx, id, 'update');
@@ -78,12 +78,6 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     }
     const routingError = routingInputError(isRecord(body.fields) ? body.fields.routing : undefined, contract.contract_type);
     if (routingError) return jsonError(400, routingError);
-    // 居間只限主辦組織自己兼營經紀業（MIL-200）：從沒有居間改成有居間時，伺服端查呼叫者自己組織的經紀業別。
-    // 既有合約已經是有居間的條件，原樣再存不擋（既有合約的快照不回寫）
-    const nextRouting = isRecord(body.fields) ? body.fields.routing : undefined;
-    if (isRecord(nextRouting) && nextRouting.brokerMediated === true && contract.fields.routing?.brokerMediated !== true) {
-      if (!(await canMediateBroker(tx, rc.orgKind))) return jsonError(409, BROKER_NOT_ALLOWED_MESSAGE, BROKER_NOT_ALLOWED_CODE);
-    }
     // 現況確認附件隨草稿保存（MIL-71）。只檢查形狀，填沒填完由送簽前的必填檢核擋
     const annexError = statusAnnexInputError(isRecord(body.fields) ? body.fields.statusAnnex : undefined);
     if (annexError) return jsonError(400, annexError);
@@ -95,11 +89,17 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       const items = await getMandateItems(tx, id);
       const merged = mergeManagementDraft(contract.fields, isRecord(body.fields) ? body.fields : {}, items.map((item) => item.propertyId));
       fields = await refreshManagementPlatformFields(tx, id, merged, items);
+    } else if (contract.contract_type === 'letting_mandate') {
+      fields = mergeLettingDraft(contract.fields, isRecord(body.fields) ? body.fields : {});
     } else {
-      fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) };
+      fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) } as ContractFields;
     }
     // 交付日只由 POST /api/contracts/[id]/review-delivery 寫在合約欄位（MIL-242），fields 裡帶同名的值一律丟掉
     for (const key of REVIEW_DELIVERY_FIELD_KEYS) delete (fields as unknown as Record<string, unknown>)[key];
+    // 居間由平台依委託租賃案件判定（ADR-0106 決議 8），使用者傳的值一律丟掉
+    const platformRouting = (contract.fields as { routing?: { brokerMediated: boolean } }).routing;
+    const sentRouting = (fields as { routing?: { brokerMediated: boolean } }).routing;
+    if (platformRouting && sentRouting) (fields as { routing?: { brokerMediated: boolean } }).routing = { ...sentRouting, brokerMediated: platformRouting.brokerMediated };
     // 權利範圍只由伺服器端在建立合約時帶入（MIL-226）：使用者傳的值一律丟掉，保留建立時算出的值
     if (contract.contract_type === 'lease') {
       const stored = (contract.fields as { rightsScope?: unknown }).rightsScope;
@@ -125,6 +125,8 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
         locked.masterLeaseEnd = stored.masterLeaseEnd;
       }
     }
+    // 業者與執業人員的登記資料一律取自登錄，請求裡的值被覆蓋。委託管理合約在上面已帶入
+    if (contract.contract_type !== 'management') fields = await refreshPracticeFields(tx, contract, fields);
     const signatureFields = (body.signature_fields as SignatureField[] | undefined) ?? contract.signature_fields;
     if (!(await saveDraft(tx, id, { fields, signature_fields: signatureFields }))) return contractNotFound();
     if ((body.signing_method === 'online' || body.signing_method === 'paper') && body.signing_method !== (contract.signing_method ?? 'online')) {

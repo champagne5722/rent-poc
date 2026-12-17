@@ -106,19 +106,20 @@ describe('canAdvanceToSettling：全組合', () => {
   });
 });
 
-describe('moveOutAwaitsCertificate：五種規則分類各一案', () => {
+describe('moveOutAwaitsCertificate：六種規則分類各一案', () => {
   it.each([
     ['lease_self_managed', false],
     ['lease_managed', true],
     ['master_lease', true],
     ['sublease', true],
     ['management', false],
+    ['letting_mandate', false],
   ] as const)('%s：%s', (variant, expected) => {
     expect(moveOutAwaitsCertificate(variant)).toBe(expected);
   });
 
   it('涵蓋所有規則分類', () => {
-    expect(CASE_RULE_VARIANTS).toHaveLength(5);
+    expect(CASE_RULE_VARIANTS).toHaveLength(6);
   });
 });
 

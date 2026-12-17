@@ -44,7 +44,8 @@ async function seed(validUntil: string | null): Promise<{ granted: GrantedProper
       lessorPartyId: TEST_PARTY_ID,
       property: { id: granted.propertyId, name: '地址', address: '地址', rental_unit_id: granted.unitId },
       caseKind: 'lease',
-    }),
+      // 租約在委託期間內建立。委託過期後就建不了新的代管租賃案件
+    }, new Date('2026-06-01T12:00:00+08:00')),
   );
   return { granted, mandate, leaseCaseId };
 }
@@ -73,14 +74,14 @@ describe('mandate_expiry 計時器：scan', () => {
   });
 
   it('只看自己組織：別的組織的計時器掃描看不到業者的案件', async () => {
-    await seed('2020-01-01');
+    await seed('2026-10-01');
     expect(await withTx({ kind: 'org', orgId: kit.orgB, partyId: WANG }, (tx) => mandateExpiryTimer.scan(tx, TODAY))).toEqual([]);
   });
 });
 
 describe('到期的轉移：案件轉 expired，同一個交易收尾', () => {
   it('expireMandateCase：案件轉 expired、受託人成員關閉、屋主收到通知、代操作被拒', async () => {
-    const { mandate, leaseCaseId } = await seed('2020-01-01');
+    const { mandate, leaseCaseId } = await seed('2026-10-01');
     const result = await inPractice((tx) => expireMandateCase(tx, mandate.caseId, { now: new Date() }));
     expect(result).toMatchObject({ ok: true, state: 'expired' });
     expect(await stateOf(mandate.caseId)).toBe('expired');
@@ -115,7 +116,7 @@ describe('到期的轉移：案件轉 expired，同一個交易收尾', () => {
 
 describe('scan-timers 端到端', () => {
   it('跑一次：到期的案件轉 expired；再跑一次：冪等鍵已存在，不再執行', async () => {
-    const { mandate, leaseCaseId } = await seed('2020-01-01');
+    const { mandate, leaseCaseId } = await seed('2026-10-01');
     const registry = createTimerRegistry();
     registry.register(mandateExpiryTimer);
     const first = await runScanTimers(registry, { today: TODAY, limit: 100 });

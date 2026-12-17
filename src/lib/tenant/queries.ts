@@ -23,7 +23,7 @@ interface CaseRow {
 }
 
 const CASE_COLUMNS = `k.id, o.name AS org_name, k.state, k.business_type, k.case_kind, k.title,
-  to_char(k.lease_start, 'YYYY-MM-DD') AS lease_start, to_char(k.lease_end, 'YYYY-MM-DD') AS lease_end,
+  to_char(k.term_start, 'YYYY-MM-DD') AS lease_start, to_char(k.term_end, 'YYYY-MM-DD') AS lease_end,
   k.monthly_rent, k.created_at`;
 
 /**
@@ -39,7 +39,7 @@ export async function selectTenantCases(tx: PartyTx, partyId: string): Promise<T
               ORDER BY m.relation LIMIT 1) AS relation
        FROM org.cases k
        JOIN control.orgs o ON o.id = k.org_id
-       LEFT JOIN org.contracts c ON c.id = k.current_contract_id
+       LEFT JOIN org.contracts c ON c.id = org.case_contract_id(k.org_id, k.id)
       WHERE EXISTS (SELECT 1 FROM org.case_members m
                      WHERE m.case_id = k.id AND m.party_id = $1 AND m.relation = ANY($2::text[]) AND m.valid_period @> now())
       ORDER BY k.id DESC`,
@@ -64,7 +64,7 @@ export async function selectTenantCases(tx: PartyTx, partyId: string): Promise<T
 /** 目前合約的 ID 與狀態。案件沒有合約時是 null。 */
 async function selectCurrentContract(tx: CaseMemberTx): Promise<{ id: string; status: ContractStatus } | null> {
   const { rows } = await tx.query<{ id: string; status: ContractStatus }>(
-    `SELECT c.id, c.status FROM org.cases k JOIN org.contracts c ON c.id = k.current_contract_id AND c.case_id = k.id
+    `SELECT c.id, c.status FROM org.cases k JOIN org.contracts c ON c.id = org.case_contract_id(k.org_id, k.id) AND c.case_id = k.id
       WHERE k.id = $1`,
     [tx.caseId],
   );

@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { createHash } from 'node:crypto';
 import type { StatutoryCaseKind } from '../cases/case-kind';
@@ -236,7 +237,7 @@ export function createRequestKit(getEnv: () => RequestKitEnv) {
              VALUES ($1, $2, $3, 0, $4, '物件', '地址', '[]'::jsonb, $5)`,
             [newUlid(), orgId, contractId, newUlid(), unitId],
           );
-          await env.db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [id, contractId]);
+          await env.db.query(ATTACH_CONTRACT_SQL, [id, contractId]);
         }
         if (options.state && options.state !== 'draft') await env.db.query('UPDATE org.cases SET state = $2 WHERE id = $1', [id, options.state]);
       } finally {
@@ -267,7 +268,7 @@ export function createRequestKit(getEnv: () => RequestKitEnv) {
       await env.db.query(`SELECT set_config('app.org_id', $1, false)`, [orgId]);
       try {
         // 新合約沿用案件原本合約的清單（MIL-212）：案件涵蓋的租賃單位由目前合約的清單決定，換合約不能讓案件什麼都不涵蓋
-        const previous = await env.db.query<{ current_contract_id: string | null }>('SELECT current_contract_id FROM org.cases WHERE id = $1', [caseId]);
+        const previous = await env.db.query<{ current_contract_id: string | null }>('SELECT org.case_contract_id(org_id, id) AS current_contract_id FROM org.cases WHERE id = $1', [caseId]);
         await env.db.query(
           `INSERT INTO org.contracts (id, org_id, property_id, contract_type, status, fields, signature_fields, case_id)
            VALUES ($1, $2, NULL, 'management', 'draft', '{}'::jsonb, '[]'::jsonb, $3)`,
@@ -294,7 +295,7 @@ export function createRequestKit(getEnv: () => RequestKitEnv) {
             [oldId, contractId, orgId],
           );
         }
-        await env.db.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, contractId]);
+        await env.db.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
         if (status !== 'draft') await env.db.query('UPDATE org.contracts SET status = $2 WHERE id = $1', [contractId, status]);
       } finally {
         await env.db.query(`SELECT set_config('app.org_id', '', false)`);

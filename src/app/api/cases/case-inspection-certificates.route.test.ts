@@ -332,7 +332,7 @@ describe('GET .../certificates/[certId]/practitioner-options：專任管理人�
 });
 
 describe('轉租案件：送簽到完成', () => {
-  it('送簽：簽署任務三位簽署人，簽章紀錄與規則列在同一個交易寫入，規則表版本是 3', async () => {
+  it('送簽：簽署任務三位簽署人，簽章紀錄與規則列在同一個交易寫入，規則表版本是目前的版本', async () => {
     const seed = await seedCase();
     const id = await generate(seed);
     const res = await send(seed, id, { practitioner: CHEN });
@@ -347,7 +347,7 @@ describe('轉租案件：送簽到完成', () => {
     ]);
     expect(p.currentSigner).toMatchObject({ role: 'party_b', email: 'lessee1@example.com' });
     const cert = (await json(await getOne(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, id)))).data;
-    expect(cert).toMatchObject({ state: 'signing', ruleId: 'handover_certificate.master_lease', ruleVersion: 3 });
+    expect(cert).toMatchObject({ state: 'signing', ruleId: 'handover_certificate.master_lease', ruleVersion: 4 });
     expect(cert.sentAt).toBeTruthy();
 
     const records = await inA((tx) =>
@@ -359,7 +359,7 @@ describe('轉租案件：送簽到完成', () => {
         contract_id: null,
         other_subject_id: id,
         rule_id: 'handover_certificate.master_lease.practitioner',
-        rule_version: 3,
+        rule_version: 4,
         statute_ref: '§32 第 4 款',
         practitioner_id: 'pr-chen',
         snapshot_at_sign: null,
@@ -505,7 +505,7 @@ describe('轉租案件與包租案件的其他情形', () => {
       ['party_b', '王建國'],
     ]);
     const cert = (await json(await getOne(jsonReq('GET'), certCtx(seed.caseId, seed.recordId, id)))).data;
-    expect(cert).toMatchObject({ state: 'signing', ruleId: 'handover_certificate.lessee_master_lessor', ruleVersion: 3 });
+    expect(cert).toMatchObject({ state: 'signing', ruleId: 'handover_certificate.lessee_master_lessor', ruleVersion: 4 });
     const { rows } = await inA((tx) => tx.query<{ rule_id: string; statute_ref: string }>(`SELECT rule_id, statute_ref FROM org.signature_records`));
     expect(rows).toEqual([{ rule_id: 'handover_certificate.lessee_master_lessor.practitioner', statute_ref: '§32 第 4 款' }]);
     await signAll(id);

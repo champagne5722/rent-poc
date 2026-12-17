@@ -109,7 +109,7 @@ export function leasingAuthorityFactsOf(rentalUnitId: string, gate: OwnershipGat
       propertyNotVerified: false,
       primaryAuthority: {
         id: grant.requestId,
-        kind: grant.kind === 'management' ? 'mandate_request' : 'master_lease',
+        kind: grant.kind === 'master_lease' ? 'master_lease' : 'mandate_request',
         status: 'verified',
         providedDocuments: [],
       },

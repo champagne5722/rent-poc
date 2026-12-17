@@ -4,6 +4,7 @@ import {
   BUSINESS_TYPES,
   LEASE_CASE_STATES,
   MANAGEMENT_CASE_STATES,
+  abandonBlocker,
   decideCaseTransition,
   taiwanDate,
   type CaseInput,
@@ -37,6 +38,11 @@ describe('業務類型的值', () => {
   });
 });
 
+/** 契約項目。沒指定時，合約的情況跟著案件狀態。 */
+const contractOf = (requirementKey: string, subjectId: string | null = 'contract-1', state: LeaseCaseState | ManagementCaseState = 'draft') => [
+  { requirementKey, subjectId, state: state === 'draft' ? ('draft' as const) : state === 'signing' ? ('signing' as const) : ('completed' as const) },
+];
+
 function lease(overrides: Partial<LeaseCaseSnapshot> = {}): LeaseCaseSnapshot {
   return {
     kind: 'lease',
@@ -45,7 +51,7 @@ function lease(overrides: Partial<LeaseCaseSnapshot> = {}): LeaseCaseSnapshot {
     stateVersion: 3,
     caseKind: 'lease',
     businessType: 'managed',
-    currentContractId: 'contract-1',
+    documents: contractOf(`${overrides.caseKind ?? 'lease'}.contract`, 'contract-1', overrides.state),
     ...overrides,
   };
 }
@@ -53,10 +59,11 @@ function lease(overrides: Partial<LeaseCaseSnapshot> = {}): LeaseCaseSnapshot {
 function mandate(overrides: Partial<ManagementCaseSnapshot> = {}): ManagementCaseSnapshot {
   return {
     kind: 'management',
+    caseKind: 'management',
     id: 'mcase-1',
     state: 'draft',
     stateVersion: 3,
-    currentContractId: 'contract-1',
+    documents: contractOf(`${overrides.caseKind ?? 'management'}.contract`, 'contract-1', overrides.state),
     validUntil: '2026-11-07',
     ...overrides,
   };
@@ -69,6 +76,10 @@ const INPUTS: Record<CaseInputType, CaseInput> = {
   contract_completed: { type: 'contract_completed', contractId: 'contract-1' },
   contract_declined: { type: 'contract_declined', contractId: 'contract-1', reason: '租金太高' },
   contract_voided: { type: 'contract_voided', contractId: 'contract-1' },
+  document_sent: { type: 'document_sent', documentId: 'document-1' },
+  document_completed: { type: 'document_completed', documentId: 'document-1' },
+  document_declined: { type: 'document_declined', documentId: 'document-1', reason: null },
+  document_voided: { type: 'document_voided', documentId: 'document-1' },
   abandon: { type: 'abandon' },
   start_move_out: { type: 'start_move_out' },
   cancel_move_out: { type: 'cancel_move_out' },
@@ -83,7 +94,7 @@ const INPUTS: Record<CaseInputType, CaseInput> = {
 };
 const INPUT_TYPES = Object.keys(INPUTS) as CaseInputType[];
 
-// 租賃案件七態乘十五種輸入（ADR-0016 決議 3、7、11，ADR-0024 決議 3）。
+// 租賃案件七態乘十九種輸入（ADR-0016 決議 3、7、11，ADR-0024 決議 3）。
 // 值是下一狀態，缺的欄位表示不接受。業務類型是 managed，所以 handover_effective 可用。
 const LEASE_EXPECTED: Record<LeaseCaseState, Partial<Record<CaseInputType, LeaseCaseState>>> = {
   draft: { contract_sent: 'signing', abandon: 'aborted' },
@@ -101,7 +112,7 @@ const LEASE_EXPECTED: Record<LeaseCaseState, Partial<Record<CaseInputType, Lease
   aborted: {},
 };
 
-// 委託管理案件六態乘十五種輸入（ADR-0016 決議 9，ADR-0023 決議 4，ADR-0024 決議 3）。
+// 委託管理案件六態乘十九種輸入（ADR-0016 決議 9，ADR-0023 決議 4，ADR-0024 決議 3）。
 const MANAGEMENT_EXPECTED: Record<ManagementCaseState, Partial<Record<CaseInputType, ManagementCaseState>>> = {
   draft: { contract_sent: 'signing', abandon: 'aborted' },
   signing: { contract_completed: 'active', contract_declined: 'draft', contract_voided: 'draft' },
@@ -129,7 +140,7 @@ describe('decideCaseTransition：租賃案件全矩陣', () => {
 
   it('矩陣涵蓋每個狀態與每種輸入', () => {
     expect(Object.keys(LEASE_EXPECTED).sort()).toEqual([...LEASE_CASE_STATES].sort());
-    expect(INPUT_TYPES).toHaveLength(15);
+    expect(INPUT_TYPES).toHaveLength(19);
   });
 });
 
@@ -230,7 +241,7 @@ describe('租賃案件：事件與 outbox', () => {
   });
 });
 
-describe('租賃案件：合約 ID 必須是 current_contract_id', () => {
+describe('租賃案件：合約 ID 必須是案件的契約項目', () => {
   it.each(['contract_sent', 'contract_completed', 'contract_declined', 'contract_voided'] as const)(
     '%s 帶別份合約的 ID → 不接受',
     (type) => {
@@ -240,14 +251,117 @@ describe('租賃案件：合約 ID 必須是 current_contract_id', () => {
     },
   );
 
-  it('current_contract_id 是 null 時，任何合約輸入都不接受', () => {
-    expect(decideCaseTransition(lease({ currentContractId: null }), INPUTS.contract_sent, NOW)).toBeNull();
+  it('契約項目沒有合約時，任何合約輸入都不接受', () => {
+    expect(decideCaseTransition(lease({ documents: contractOf('lease.contract', null) }), INPUTS.contract_sent, NOW)).toBeNull();
   });
 
-  it('撤回後複製的新草稿成為 current_contract_id，可再送簽（P0-09 AC7）', () => {
-    const snapshot = lease({ state: 'draft', currentContractId: 'contract-2' });
+  it('撤回後複製的新草稿掛上契約項目，可再送簽（P0-09 AC7）', () => {
+    const snapshot = lease({ state: 'draft', documents: contractOf('lease.contract', 'contract-2') });
     const input: CaseInput = { type: 'contract_sent', contractId: 'contract-2' };
     expect(decideCaseTransition(snapshot, input, NOW)?.state).toBe('signing');
+  });
+});
+
+describe('包租案件：兩份必要文件全部完成才生效（ADR-0112 決議 4、5）', () => {
+  type State = 'draft' | 'signing' | 'completed' | 'declined' | 'voided';
+  const master = (state: LeaseCaseState, contract: State, consent: State) =>
+    lease({
+      ...MASTER_LEASE,
+      state,
+      documents: [
+        { requirementKey: 'master_lease.contract', subjectId: 'contract-1', state: contract },
+        { requirementKey: 'master_lease.sublease_consent', subjectId: 'document-1', state: consent },
+      ],
+    });
+  const after = (snapshot: LeaseCaseSnapshot, type: CaseInputType) => decideCaseTransition(snapshot, INPUTS[type], NOW)?.state ?? null;
+
+  it('第一份送簽進入簽署中，第二份送簽不改狀態但留下事件', () => {
+    expect(after(master('draft', 'signing', 'draft'), 'contract_sent')).toBe('signing');
+    expect(decideCaseTransition(master('signing', 'signing', 'signing'), INPUTS.document_sent, NOW)).toMatchObject({
+      state: 'signing',
+      event: { type: 'document_sent', payload: { documentId: 'document-1', requirementKey: 'master_lease.sublease_consent' } },
+    });
+  });
+
+  it('只簽完契約書：仍是簽署中。附件二也完成才生效，順序不影響', () => {
+    expect(after(master('signing', 'completed', 'signing'), 'contract_completed')).toBe('signing');
+    expect(after(master('signing', 'completed', 'completed'), 'document_completed')).toBe('active');
+    expect(after(master('signing', 'completed', 'completed'), 'contract_completed')).toBe('active');
+  });
+
+  it('附件二被拒簽：契約書已完成時停在簽署中，兩份都沒有完成時回草稿', () => {
+    expect(after(master('signing', 'completed', 'declined'), 'document_declined')).toBe('signing');
+    expect(after(master('signing', 'voided', 'declined'), 'document_declined')).toBe('draft');
+  });
+
+  it('已生效的案件不接受文件事件', () => {
+    expect(after(master('active', 'completed', 'completed'), 'document_completed')).toBeNull();
+  });
+});
+
+describe('仲介成交的租賃案件：說明書與租約都完成才生效（ADR-0112 決議 6）', () => {
+  const brokered = (disclosure: 'draft' | 'completed') =>
+    lease({
+      state: 'signing',
+      brokered: true,
+      documents: [
+        { requirementKey: 'lease.property_disclosure', subjectId: 'document-1', state: disclosure },
+        { requirementKey: 'lease.contract', subjectId: 'contract-1', state: 'completed' },
+      ],
+    });
+
+  it('說明書還沒完成：租約簽完也不生效', () => {
+    expect(decideCaseTransition(brokered('draft'), INPUTS.contract_completed, NOW)?.state).toBe('signing');
+    expect(decideCaseTransition(brokered('completed'), INPUTS.contract_completed, NOW)?.state).toBe('active');
+  });
+});
+
+describe('放棄簽署中的案件', () => {
+  const master = (contract: 'completed' | 'signing' | 'voided', consent: 'declined' | 'signing' | 'completed') =>
+    lease({
+      ...MASTER_LEASE,
+      state: 'signing',
+      documents: [
+        { requirementKey: 'master_lease.contract', subjectId: 'contract-1', state: contract },
+        { requirementKey: 'master_lease.sublease_consent', subjectId: 'document-1', state: consent },
+      ],
+    });
+
+  it('契約書已完成、附件二被拒簽：業者確認雙方同意終止並寫原因後能放棄，事件列出已完成的文件', () => {
+    const snapshot = master('completed', 'declined');
+    expect(abandonBlocker(snapshot, {})).toBe('completed_contract_needs_agreement');
+    expect(abandonBlocker(snapshot, { contractEndedByAgreement: true, reason: '  ' })).toBe('completed_contract_needs_agreement');
+    const decision = decideCaseTransition(snapshot, { type: 'abandon', contractEndedByAgreement: true, reason: ' 出租人不同意轉租 ' }, NOW);
+    expect(decision).toMatchObject({
+      state: 'aborted',
+      event: { type: 'aborted', payload: { completedDocuments: 'master_lease.contract', contractEndedByAgreement: true, reason: '出租人不同意轉租' } },
+    });
+  });
+
+  it('只完成了不是契約的文件：不需要終止契約的確認', () => {
+    expect(abandonBlocker(master('voided', 'completed'), {})).toBeNull();
+  });
+
+  it('還有文件在簽署中：先撤回才能放棄', () => {
+    expect(abandonBlocker(master('completed', 'signing'), { contractEndedByAgreement: true, reason: '原因' })).toBe('document_in_signing');
+    expect(decideCaseTransition(master('completed', 'signing'), { type: 'abandon', contractEndedByAgreement: true, reason: '原因' }, NOW)).toBeNull();
+  });
+
+  it('已生效的案件不能放棄', () => {
+    expect(abandonBlocker(lease({ state: 'active' }), { contractEndedByAgreement: true, reason: '原因' })).toBe('wrong_state');
+  });
+});
+
+describe('委託租賃案件：狀態和委託管理相同（ADR-0016 決議 9，ADR-0106）', () => {
+  const letting = (state: ManagementCaseState) => mandate({ caseKind: 'letting_mandate', state });
+
+  it('簽完生效，不產生連結代管租賃案件的任務', () => {
+    expect(decideCaseTransition(letting('signing'), INPUTS.contract_completed, NOW)).toMatchObject({ state: 'active', outbox: [] });
+  });
+
+  it('終止與到期', () => {
+    expect(decideCaseTransition(letting('active'), INPUTS.terminate_mandate, NOW)?.state).toBe('terminated');
+    expect(decideCaseTransition(letting('active'), INPUTS.mandate_expired, NOW)?.state).toBe('expired');
   });
 });
 
@@ -421,7 +535,7 @@ describe('委託管理案件：事件與 outbox', () => {
     expect(decideCaseTransition(mandate({ state: 'active' }), input, NOW)).toBeNull();
   });
 
-  it('合約 ID 不是 current_contract_id → 不接受', () => {
+  it('合約 ID 不是案件的契約項目 → 不接受', () => {
     const input: CaseInput = { type: 'contract_completed', contractId: 'contract-OLD' };
     expect(decideCaseTransition(mandate({ state: 'signing' }), input, NOW)).toBeNull();
   });

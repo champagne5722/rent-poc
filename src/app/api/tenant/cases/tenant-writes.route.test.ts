@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findOrCreateParty, insertCaseMember } from '@/lib/case-store';
@@ -103,7 +104,7 @@ async function seedCase(opts: { state?: string; lessees?: string[] } = {}): Prom
       caseId,
       JSON.stringify({ equipmentAnnex: ANNEX }),
     ]);
-    await tx.query(`UPDATE org.cases SET current_contract_id = $2 WHERE id = $1`, [caseId, contractId]);
+    await tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
     await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '路由測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
     await insertCaseMember(tx, caseId, { partyId: TEST_PARTY_ID, relation: 'lessor' }, PAST);
     for (const [i, email] of (opts.lessees ?? ['lessee1@example.com']).entries()) {

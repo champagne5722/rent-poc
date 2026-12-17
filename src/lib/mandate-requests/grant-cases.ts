@@ -71,4 +71,6 @@ export const GRANT_CASES: readonly GrantCase[] = [
   { name: '已完成，屋主的所有權節點已失效：無效', status: 'completed', hoursSinceAccepted: 100, contractSent: true, linkedCases: [{ caseKind: 'management', state: 'active' }], ownerHolds: false, expected: false },
   { name: '已完成，物件還沒成立：無效', status: 'completed', hoursSinceAccepted: 100, contractSent: true, linkedCases: [{ caseKind: 'management', state: 'active' }], established: false, expected: false },
   { name: '已完成，租賃單位不在申請裡：無效', status: 'completed', hoursSinceAccepted: 100, contractSent: true, linkedCases: [{ caseKind: 'management', state: 'active' }], unitInRequest: false, expected: false },
+  { name: '委託租賃申請已完成，委託租賃案件生效中：有效', requestKind: 'letting_mandate', status: 'completed', hoursSinceAccepted: 100, contractSent: true, linkedCases: [{ caseKind: 'letting_mandate', state: 'active' }], expected: true },
+  { name: '委託租賃申請已完成，委託租賃案件已到期：無效', requestKind: 'letting_mandate', status: 'completed', hoursSinceAccepted: 100, contractSent: true, linkedCases: [{ caseKind: 'letting_mandate', state: 'expired' }], expected: false },
 ];

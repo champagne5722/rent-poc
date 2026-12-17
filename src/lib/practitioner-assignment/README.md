@@ -84,7 +84,7 @@ checkSendPreconditions(facts: SendPreconditionFacts): SendPreconditionResult
 | 寫入權限 | PUT 還要 `case_member.manage`（主辦組織的 admin、staff） |
 | 送簽前提 | `getAssignments` 讀案件現在有效的席位成員，`evaluateSend` 依它檢查 |
 | 分流條件 | 合約掛在案件下時，案件種類與業務類型讀案件列（`loadContractRoutingFacts`），不讀合約快照。快照不回寫，「是否有居間」仍存在快照 |
-| 居間 | `broker-guard.ts`：只看呼叫者自己組織的 `registry.my_registration()`。屋主與平台組織不顯示居間選項，也不提示；執業主體組織的經紀業別已驗證才可勾；登錄了未驗證時顯示成不能選並寫原因；沒有登錄經紀業別不顯示。屋主組織送 `brokerMediated: true` 回 409 `broker_not_allowed` |
+| 居間 | 由平台判定（ADR-0106 決議 8、#855）。租賃單位有生效的委託租賃案件時，建立租賃案件就帶入居間，請求裡的值不讀。經紀人的席位（`lease.broker`）由經紀業者在自己的委託租賃案件指派，`replaceAssignments` 與 `PUT /practitioners` 不動它，主辦組織也看不到經紀業者的人員名單 |
 
 ## 正式金鑰的判定
 

@@ -11,6 +11,7 @@
 import { getContractCaseId } from '../contracts/repository';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
+import { BROKER_SLOT } from './broker-slot';
 import type { PractitionerAssignmentInput } from './seats';
 
 export type { PractitionerAssignmentInput };
@@ -65,7 +66,7 @@ const INSERT_SEAT_MEMBER = `INSERT INTO org.case_members
  * 合約不存在（含別的組織的合約）時丟錯。
  *
  * `seats` 必須涵蓋每一個指派的席位（執業人員的 party 與關係），缺少時丟錯。
- * 同一個案件的席位成員整批取代：先刪掉案件上所有帶席位欄的成員，再寫新的。一般成員（承租人、共同承租人等）不動。
+ * 同一個案件的席位成員整批取代：先刪掉案件上帶席位欄的成員，再寫新的。仲介成交的經紀人席位由經紀業者指派，不動。一般成員（承租人、共同承租人等）不動。
  */
 export async function replaceAssignments(
   tx: OrgTx,
@@ -79,7 +80,7 @@ export async function replaceAssignments(
   for (const a of assignments) {
     if (!seatBySlot.has(a.slot)) throw new Error(`案件下的指派缺少席位成員資料：${a.slot}`);
   }
-  await tx.query('DELETE FROM org.case_members WHERE case_id = $1 AND slot IS NOT NULL', [caseId]);
+  await tx.query('DELETE FROM org.case_members WHERE case_id = $1 AND slot IS NOT NULL AND slot <> $2', [caseId, BROKER_SLOT]);
   for (const a of assignments) {
     const seat = seatBySlot.get(a.slot)!;
     await tx.query(INSERT_SEAT_MEMBER, [

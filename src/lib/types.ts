@@ -2,6 +2,7 @@
 
 import type { BusinessType, StatutoryCaseKind } from './cases';
 import { PRACTITIONER_TITLE, TERMS } from './labels';
+import type { LettingMandateFields } from './letting-mandate/types';
 import type { OwnershipType, RegistrationReason } from './ownership/roster';
 import type { StatusAnnex } from './status-annex/types';
 import type { ConditionAnnex, RepairAnnex } from './master-lease-annex/types';
@@ -720,7 +721,9 @@ export interface LeasePartyContact {
   registeredAddress?: string;
   mailingAddress?: string;
   phone?: string;
-  /** 公司才填：代表人姓名、統一編號、租賃住宅服務業登記證字號。 */
+  /** 公司名稱。由平台從核對過的登錄資料帶入。沒有這個鍵時印當事人的姓名。 */
+  entityName?: string;
+  /** 公司才填：代表人姓名、統一編號、租賃住宅服務業登記證字號。後兩項由平台帶入。 */
   representative?: string;
   taxId?: string;
   licenseNo?: string;
@@ -784,6 +787,8 @@ export interface LeaseFamilyTerms {
  */
 export interface MasterLeaseContractFields extends LeaseTermsFields {
   terms?: LeaseFamilyTerms;
+  /** 立約日（YYYY-MM-DD）。印在契約書的效力條款、簽署欄、附件二與附件三。範本 v4 起送簽前必填（#855）。 */
+  contractDate?: string;
   /** 附件一「租賃標的現況確認書」的內容（ADR-0112 決議 5）。範本 v4 起才印，v3 以下的合約有這個鍵也不印。 */
   conditionAnnex?: ConditionAnnex;
   /** 附件三「出租人負擔修繕費用之項目及範圍確認書」的內容（#862）。範本 v4 起才印。 */
@@ -949,12 +954,19 @@ export interface ManagementContractFields extends ContractFieldsBase {
   statusAnnex?: StatusAnnex;
 }
 
+/** 委託租賃合約的欄位：範本的全部欄位（src/lib/letting-mandate），加上各合約共用的分流條件。範本沒有「其他約定事項」，`extra` 一律是空字串。 */
+export interface LettingMandateContractFields extends LettingMandateFields {
+  routing?: ContractRoutingConditions;
+  extra: string;
+}
+
 /** 合約欄位：以合約的 `contract_type` 判別（見 `Contract`）。 */
 export type ContractFields =
   | LeaseContractFields
   | ManagementContractFields
   | MasterLeaseContractFields
-  | SubleaseContractFields;
+  | SubleaseContractFields
+  | LettingMandateContractFields;
 
 // 簽署角色（ADR-0010）：簽署人在文件上的地位。`party_a`、`party_b` 是平台內部的角色鍵，不是顯示的稱謂。
 // `co_owner` 是共有人同意書的簽署人（#536）。共有人不是執業人員，不寫簽章紀錄與簽署失效紀錄。
@@ -1048,8 +1060,13 @@ export interface SubleaseContract extends ContractBase {
   fields: SubleaseContractFields;
 }
 
+export interface LettingMandateContract extends ContractBase {
+  contract_type: 'letting_mandate';
+  fields: LettingMandateContractFields;
+}
+
 /** 合約：以 `contract_type` 判別的聯集，欄位形狀跟著類型走。 */
-export type Contract = LeaseContract | ManagementContract | MasterLeaseContract | SubleaseContract;
+export type Contract = LeaseContract | ManagementContract | MasterLeaseContract | SubleaseContract | LettingMandateContract;
 
 /** 租賃類合約：租賃、包租、轉租。兩方當事人、租金、押金與租期的欄位相同（`LeaseTermsFields`），案件與帳務的處理也相同。 */
 export type LeaseFamilyContract = LeaseContract | MasterLeaseContract | SubleaseContract;
@@ -1131,8 +1148,8 @@ export interface ContractEvent {
 // 路徑在 src/app/api/mandate-requests。業者端與屋主端各有一種形狀：業者端沒有屋主的任何資料，
 // 所以「沒人打開」「有人打開」「已綁定但沒送出」三種情況在業者端的回應逐位元相同。
 
-export const MANDATE_REQUEST_KINDS = ['management', 'master_lease'] as const;
-/** management 是委託管理申請，master_lease 是住宅包租申請。 */
+export const MANDATE_REQUEST_KINDS = ['management', 'master_lease', 'letting_mandate'] as const;
+/** management 是委託管理申請，master_lease 是住宅包租申請，letting_mandate 是委託租賃申請（ADR-0112 決議 10）。 */
 export type MandateRequestKind = (typeof MANDATE_REQUEST_KINDS)[number];
 
 /** 讀取時判定的狀態：待屋主確認、待業者接受、已接受、未接受、已收回、已結束、已完成，加上依期限判定的失效。 */
@@ -1180,7 +1197,7 @@ export interface MandateRequestTranscriptForm {
 export interface PracticeMandateRequest {
   id: string;
   kind: MandateRequestKind;
-  /** 法定名稱：委託管理申請、住宅包租申請。 */
+  /** 法定名稱：委託管理申請、住宅包租申請、委託租賃申請。 */
   kind_label: string;
   status: MandateRequestStatus;
   created_at: string;
@@ -1347,7 +1364,7 @@ export interface MandateManagerCandidate {
   /** 任職 ID。接受時帶進 body 的 manager_employment_id。 */
   employment_id: string;
   display_name: string;
-  certificate_kind: 'rental_housing_manager';
+  certificate_kind: 'rental_housing_manager' | 'real_estate_broker';
 }
 
 // ---------------------------------------------------------------------------

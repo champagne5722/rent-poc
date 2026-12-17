@@ -8,7 +8,7 @@
 
 import { credentialStatusAt, type RenewalWindow } from '../credential-status';
 import { REQUIRED_BUSINESS_ITEM_CODE } from '../registry-rules';
-import { PRACTITIONER_TITLE, practitionerTitle, signerRoleTitle, type LicenseKind } from '../labels';
+import { PRACTITIONER_TITLE, practitionerTitle, signerRoleTitle, type CertificateKind, type LicenseKind } from '../labels';
 import type { LeasingAuthoritySendFactsInput } from '../leasing-authority/preconditions';
 import type { CoOwnerConsentFactsInput } from '../ownership/consent-threshold';
 import type { SubleaseMasterLeaseFacts } from '../master-lease-validity/rules';
@@ -236,7 +236,9 @@ export async function evaluateSend(
       reason('party_signer_mismatch', `${label}的當事人簽署人必須是所選執業主體的成員`);
     } else {
       const current = partyField(input, partyRole);
-      if (current.name !== r.partySigner.name || normalizeEmail(current.email) !== normalizeEmail(r.partySigner.email)) {
+      // 委託租賃契約的受託人欄位印公司名稱（範本的「受託人」是公司），簽署的人只比對 email
+      const sameName = routing.documentType === 'letting_mandate' || current.name === r.partySigner.name;
+      if (!sameName || normalizeEmail(current.email) !== normalizeEmail(r.partySigner.email)) {
         reason('party_signer_mismatch', `${label}的姓名與 email 必須與所選的當事人簽署人相同，請重新選擇`);
       }
     }
@@ -346,8 +348,10 @@ export interface EntityOption {
   practitioners: PractitionerOption[];
 }
 
-/** 經紀人席位的說明。經紀營業員不得簽章（P0-12 AC6、規則 7），選單不列出。 */
-export const BROKER_ONLY_NOTICE = '這個席位只能指派不動產經紀人。不動產經紀營業員不得簽章，選單不列出。';
+/** 經紀人席位的說明。 */
+export const BROKER_SEAT_NOTICE = '仲介成交的經紀人由經紀業者自己指派，這裡不能選。';
+
+const seatLabel = (kind: CertificateKind) => `${PRACTITIONER_TITLE}（${practitionerTitle(kind)}）`;
 
 export interface SeatOption {
   /** 席位的 rule_id，也是指派的 slot。 */
@@ -355,6 +359,8 @@ export interface SeatOption {
   label: string;
   /** 畫面在席位下方顯示的說明。 */
   notice?: string;
+  /** 由別的組織指派，這裡沒有選項（仲介成交的經紀人）。 */
+  external?: true;
   /** 執業主體是哪一方。null 代表不是甲乙方（經紀人席位）。 */
   partyRole: ContractPartyRole | null;
   licenseKind: LicenseKind;
@@ -390,6 +396,11 @@ export async function loadSeatOptions(
     const licenseKind = licenseKindForSeat(routing, seat);
     if (!requirement || !licenseKind) continue;
     const partyRole = partyRoleOfEntitySource(requirement.entitySource);
+    // 經紀人由經紀業者在自己的委託租賃案件指派（ADR-0106 決議 8）。主辦組織看不到經紀業者的人員名單
+    if (requirement.entitySource === 'broker_entity') {
+      seats.push({ ruleId: seat.ruleId, label: seatLabel(requirement.certificateKinds[0]), partyRole: null, licenseKind, notice: BROKER_SEAT_NOTICE, external: true, entities: [] });
+      continue;
+    }
     // 委託管理合約的受託人：列出自家組織全部的執業主體，不符的標示原因，讓使用者知道為什麼不能選。
     // 登錄只回自家組織的執業主體（MIL-200），不會列出別的組織
     const isMandatary = isMandataryEntity(routing, requirement.entitySource);
@@ -435,10 +446,9 @@ export async function loadSeatOptions(
     );
     seats.push({
       ruleId: seat.ruleId,
-      label: `${PRACTITIONER_TITLE}（${practitionerTitle(requirement.certificateKinds[0])}）`,
+      label: seatLabel(requirement.certificateKinds[0]),
       partyRole,
       licenseKind,
-      ...(requirement.entitySource === 'broker_entity' ? { notice: BROKER_ONLY_NOTICE } : {}),
       entities: entityOptions,
     });
   }

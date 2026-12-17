@@ -1,5 +1,5 @@
 import { authorize } from '@/lib/authorize';
-import { attachContract, CaseCreationBlocked, createManagementCase, loadPracticeEligibility, notifyMandatorToFillContact } from '@/lib/case-store';
+import { attachContract, CaseCreationBlocked, createEntrustmentCase, loadPracticeEligibility, notifyMandatorToFillContact } from '@/lib/case-store';
 import { practiceFactsFor } from '@/lib/cases';
 import { createContract } from '@/lib/contracts';
 import { loadManagementPlatformData } from '@/lib/management-platform';
@@ -48,18 +48,19 @@ export async function createManagementFromRequest(input: { contract_type?: unkno
     if (rc.orgKind === 'platform') return sourceRequestInvalid();
     // 沒有案件的合約授權（admin、staff）。viewer 被拒
     await authorize(tx, 'contract.draft_send', { type: 'org' });
-    const practice = rc.orgKind === 'practice' ? practiceFactsFor('lease', await loadPracticeEligibility(tx)) : null;
+    const practice = rc.orgKind === 'practice' ? practiceFactsFor('management', await loadPracticeEligibility(tx)) : null;
     let created;
     try {
-      created = await createManagementCase(tx, {
+      created = await createEntrustmentCase(tx, {
         orgId: rc.orgId,
         orgKind: rc.orgKind,
+        caseKind: 'management',
         requestId,
         mandataryPartyId: rc.partyId,
         practice,
       });
     } catch (error) {
-      // createManagementCase 在寫入任何資料前就丟錯，這裡回應不會留下半套資料
+      // createEntrustmentCase 在寫入任何資料前就丟錯，這裡回應不會留下半套資料
       if (error instanceof CaseCreationBlocked) {
         const reason = error.reasons[0];
         if (reason.code === PROPERTY_NOT_VERIFIED_CODE) return jsonError(409, PROPERTY_NOT_VERIFIED_MESSAGE, PROPERTY_NOT_VERIFIED_CODE);

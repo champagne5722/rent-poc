@@ -8,9 +8,9 @@
 | -- | -- |
 | 已實作 | 程式或資料表已經有，名稱就是這裡寫的 |
 | 第一步後沿用 | 現在已有，合併 migration 之後名稱不變 |
-| 第二步 | 還沒有。#855 的資料庫工作照這裡的名稱建 |
+| 第二步 | 還沒有。#855 後續的工作照這裡的名稱建 |
 
-型別與推導函式都已實作，在 `src/lib/case-model/`。它們沒有接資料庫，畫面現在也沒有呼叫它們。
+型別與推導函式在 `src/lib/case-model/`。案件生效、刊登資格、包租與委託的有效與否、通知出租人的期限，都呼叫它們。我的待辦、六步骨幹與屋主的租賃單位頁還沒有呼叫，留給各自的畫面工作。
 
 ## 1. 層級
 
@@ -58,16 +58,16 @@
 
 | 畫面用詞 | 資料表 | 主要欄位 | 狀態 |
 | -- | -- | -- | -- |
-| 案件 | `org.cases` | 見下表 | 沿用表，欄位第二步改 |
-| 案件的標的 | `org.case_targets` | `case_id`、`org_id`、`asset_type`、`asset_id`、`rental_unit_id`（資產是物件時必填） | 第二步 |
-| 前提關係 | `org.case_links` | `case_id`、`org_id`、`prerequisite_case_id`、`kind`。唯一鍵 `(org_id, case_id, kind)` | 第二步 |
-| 文件項目 | `org.case_documents` | `case_id`、`org_id`、`requirement_key`、`completion_method`（`online`、`paper`、`auto`）、`subject_type`、`subject_id`。唯一鍵 `(org_id, case_id, requirement_key)` | 第二步 |
+| 案件 | `org.cases` | 見下表 | 已實作 |
+| 案件的標的 | `org.case_targets` | `case_id`、`org_id`、`asset_type`、`asset_id`、`rental_unit_id`（資產是物件時必填） | 已實作 |
+| 前提關係 | `org.case_links` | `case_id`、`org_id`、`prerequisite_case_id`、`kind`。唯一鍵 `(org_id, case_id, kind)` | 已實作 |
+| 文件項目 | `org.case_documents` | `case_id`、`org_id`、`requirement_key`、`completion_method`（`online`、`paper`、`auto`）、`subject_type`、`subject_id`。唯一鍵 `(org_id, case_id, requirement_key)` | 已實作 |
 | 當事人 | `org.case_members` | `relation`、`party_id`、`valid_period` | 第一步後沿用 |
-| 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 沿用。第二步加通知出租人的事件 |
+| 案件事件 | `org.case_events` | `type`、`from_state`、`to_state`、`payload` | 已實作。文件送簽、完成、拒簽、撤回與通知出租人都有事件 |
 
 `org.cases` 的欄位：
 
-| 欄位 | 意思 | 現在的欄位 |
+| 欄位 | 意思 | #855 之前的欄位 |
 | -- | -- | -- |
 | `org_id` | 主辦組織 | 相同 |
 | `case_kind` | 案件種類，五個值 | 相同，加 `letting_mandate` |
@@ -76,7 +76,12 @@
 | `term_start`、`term_end`、`original_term_end` | 租期或委託期間；提前終止前原訂的迄日 | `lease_start`、`lease_end`、`valid_until` |
 | `assignee_member_id` | 承辦人 | 沒有 |
 | `source_request_id`、`source_inquiry_id` | 來源的申請與詢問 | 前者相同，後者沒有 |
-| 拿掉 | | `kind`、`property_id`、`rental_unit_id`、`linked_mandate_case_id`、`linked_master_lease_case_id`、`current_contract_id` |
+| `property_id`、`rental_unit_id` | 第一個標的。原本要拿掉，保留的理由見下 | 相同 |
+| 拿掉 | | `linked_mandate_case_id`、`linked_master_lease_case_id`、`current_contract_id`、`valid_until`、`lease_start`、`lease_end` |
+
+`org.cases.rental_unit_id` 與 `property_id` 保留成「第一個標的」。申請來源的守門與跨組織的鏡像都依賴它，拿掉要重寫 0085 的守門，這一次不做。呼叫端不必寫兩次：資料庫的觸發器由它寫進 `case_targets`，委託管理案件的標的跟著委託標的清單走。一件案件有多個標的時，讀 `case_targets`。
+
+`registry.case_terms` 是案件狀態與期間的鏡像，含所有組織，只有觸發器寫入。期間不得重疊、前提是否生效、刊登資格與自動下架都讀它。應用程式沒有它的權限，只能呼叫定義者函式。
 
 `case_documents` 不存標題、步驟、必要與否與狀態。前三項由業務定義帶出，狀態由函式推導。
 
@@ -84,18 +89,18 @@
 
 | 畫面用詞 | 資料表 | 主要欄位 | 狀態 |
 | -- | -- | -- | -- |
-| 合約 | `org.contracts` | `contract_type`（同五種案件種類）、`status`、`fields`、`review_delivered_on`、`derived_from` | 沿用。加 `letting_mandate` 是第二步。送簽後不得改寫的觸發器是第二步 |
-| 非合約的簽署文件 | `org.documents` | `document_type`（`sublease_consent`、`property_disclosure`）、`source_contract_id`、`field_values`、上傳的檔案 | 第二步 |
+| 合約 | `org.contracts` | `contract_type`（同五種案件種類）、`status`、`fields`、`review_delivered_on`、`derived_from` | 已實作，含 `letting_mandate`。送簽後不得改寫的觸發器見 #855 乙段 |
+| 非合約的簽署文件 | `org.documents` | `document_type`（`sublease_consent`、`property_disclosure`）、`source_contract_id`、`field_values`、上傳的檔案 | 已實作。送簽後不得改寫，由觸發器擋下 |
 | 共有人同意 | `org.consent_sign_requests`、`org.co_owner_consents` | 每位共有人一個簽署任務 | 第一步後沿用 |
-| 簽署任務、簽署人 | `org.sign_tasks`、`org.signers` | `subject_type`、`subject_id`；順序、角色、狀態、簽署日 | 沿用。`subject_type` 加兩個值是第二步 |
+| 簽署任務、簽署人 | `org.sign_tasks`、`org.signers` | `subject_type`、`subject_id`；順序、角色、狀態、簽署日 | 已實作，`subject_type` 有 `sublease_consent` 與 `property_disclosure` |
 | 轉租通知 | `org.sublease_owner_notices` | `notified_on`、`notice_method`、憑證 | 第一步後沿用 |
 
 ### 2.5 申請、刊登與營運
 
 | 畫面用詞 | 資料表 | 誰讀得到 | 狀態 |
 | -- | -- | -- | -- |
-| 申請 | `registry.mandate_requests`，`kind`：`management`、`master_lease`、`letting_mandate` | 屋主的組織與收到申請的業者 | 沿用。`letting_mandate` 是第二步 |
-| 刊登、公開刊登 | `org.listings`、`control.published_listings` | 刊登者的組織；前台只讀公開刊登 | 沿用。加指定經紀人、確認時間與來源案件是第二步 |
+| 申請 | `registry.mandate_requests`，`kind`：`management`、`master_lease`、`letting_mandate` | 屋主的組織與收到申請的業者 | 已實作 |
+| 刊登、公開刊登 | `org.listings`、`control.published_listings` | 刊登者的組織；前台只讀公開刊登 | 已實作。`source_case_id`、`broker_employment_id`、`broker_confirmed_at` 在發布時寫入 |
 | 詢問 | `org.listing_inquiries` | 刊登者的組織 | 第一步後沿用 |
 | 修繕、點交 | `org.repair_records`、`org.inspection_records` | 主辦組織；案件成員依關係 | 第一步後沿用 |
 | 應收期別、押金台帳 | `org.receivable_periods`、`org.deposit_ledgers` | 主辦組織；案件成員依關係 | 第一步後沿用 |
@@ -124,7 +129,7 @@
 | `sublease` | 轉租案件 | 住宅轉租契約書 | `master_lease` | 直接建立 | 一個租賃單位 |
 | `letting_mandate` | 委託租賃案件 | 房屋委託租賃契約書 | `brokerage` | 委託租賃申請 | 一個租賃單位 |
 
-同一個租賃單位上，委託管理、包租、委託租賃各自的期間不得重疊，跨組織成立。續約得在到期前先簽好，起日接在舊的迄日之後。資料庫的限制是第二步。裝修（`renovation`）只留位置，沒有定義。
+同一個租賃單位上，委託管理、包租、委託租賃各自的期間不得重疊，跨組織成立。續約得在到期前先簽好，起日接在舊的迄日之後。送簽前先檢查，資料庫在案件離開草稿時再擋一次（`case_terms_no_overlap`）。裝修（`renovation`）只留位置，沒有定義。
 
 ### 4.1 狀態與骨幹步驟
 
@@ -174,7 +179,7 @@
 
 #### 結束時寫回資產的內容
 
-清單寫在業務定義的 `writeBacks`。執行與觸發的時點是第二步。刊登資格在案件離開生效中時就失去，所以刊登的下架不得等到已結案。已放棄的案件不寫回。
+清單寫在業務定義的 `writeBacks`。刊登資格在案件離開生效中時就失去，所以刊登在同一個交易下架，不等到已結案（`case_terms_unlist`）。包租期滿而案件還沒退租時，由每日的計時器下架。轉租同意的權源由前提關係推導，不用寫回。履歷與動產狀況的寫回是第二步。已放棄的案件不寫回。
 
 | 值 | 內容 | 業務 |
 | -- | -- | -- |
@@ -195,7 +200,7 @@
 | `master_lease.sublease_consent` | 出租人同意轉租範圍、租賃期間及終止租約事由確認書 | 準備合約與文件 | 是 | 一律 | 出租人 |
 | `sublease.contract` | 住宅轉租契約書，附上一列的已簽副本 | 準備合約與文件 | 是 | 一律 | 簽章分流規則 |
 | `sublease.lessor_notice` | 通知出租人 | 進行中 | 否 | 一律。案件生效後 30 日內 | 不必簽 |
-| `letting_mandate.contract` | 房屋委託租賃契約書 | 準備合約與文件 | 是 | 一律 | 簽章分流規則。經紀人的席位是第二步 |
+| `letting_mandate.contract` | 房屋委託租賃契約書 | 準備合約與文件 | 是 | 一律 | 簽章分流規則第 15 列：委託人、受託人、經紀人 |
 
 租賃、轉租、委託管理與委託租賃的契約，線上送簽前要滿三日的審閱期。委託租賃的範本未審閱，寫範本前核對內政部原檔。
 
@@ -223,6 +228,45 @@
 
 「已生效」要三件事都成立。狀態是生效中，期間的最後一天還沒過，前提案件涵蓋同一個租賃單位。沒有迄日時，委託管理仍有效，包租與委託租賃視為無效。
 
+### 4.4 簽約的流程（#855 第二步的做法）
+
+#### 包租案件
+
+1. 草稿填契約書、立約日、附件一與附件三。附件二由契約書帶出，使用者不填。
+2. 送簽時，契約書與附件二同一個動作送出。任何一份有缺漏，兩份都不送。
+3. 契約書送出之後附件二才送。附件二送失敗時，契約書照常進行，案件頁能單獨重送附件二。
+4. 兩份都完成，案件才生效。
+
+附件一與附件三的簽名框由平台放置，位置固定，使用者不用拖曳。契約本文的簽名框仍由使用者放置。
+
+出租權源裡沒有另外登錄一筆「轉租同意」。轉租送簽時，檢查前提的包租案件是否生效；包租案件要附件二完成才會生效，所以結果相同，也不要求上傳。包租結束時，前提不再生效，權源同時失效。
+
+#### 仲介成交的租賃案件
+
+| 步驟 | 誰做 | 在哪裡 |
+| -- | -- | -- |
+| 帶入居間 | 平台。租賃單位有生效的委託租賃案件時，建立租賃案件就寫 `brokered_under` | 建立案件 |
+| 指派經紀人、上傳說明書 | 經紀業者 | 自己的委託租賃案件頁 |
+| 送簽說明書 | 擬約的主辦組織。承租人的姓名與 Email 在租約草稿裡，經紀業者看不到 | 租賃案件頁 |
+| 簽署說明書 | 依序：經紀人、出租人、承租人 | 簽署服務商 |
+| 送簽租賃契約書 | 擬約的主辦組織。說明書完成之前擋下 | 合約頁 |
+
+使用者不能自己勾居間。經紀業者必須先有委託契約書，才能刊登與仲介（經紀業條例第 21 條第 1 項），沒有委託租賃案件就不算居間。平台在上傳的說明書最後加一頁簽署欄，不改原檔的內容。跨組織的讀寫走 `0312_brokering.sql` 的定義者函式：主辦組織只讀得到被指派的那一位經紀人，讀不到人員名單。
+
+#### 放棄簽署中的案件
+
+| 情況 | 能不能放棄 |
+| -- | -- |
+| 還有文件在簽 | 先撤回 |
+| 沒有文件在簽，契約書沒有完成 | 能 |
+| 契約書已完成，另一份必要文件被拒簽或撤回 | 能。要確認雙方已同意終止契約，並填原因 |
+
+法律沒有明文規定平台要怎麼處理。契約因雙方意思表示一致而成立（民法第 153 條第 1 項），平台的操作不能讓它失效，所以放棄案件不終止契約，畫面寫明這一點。已完成的文件不刪除也不改狀態（ADR-0006）。原因記在案件事件，不寫進稽核紀錄。
+
+#### 日期
+
+寫入函式都收 `now`，簽署模組用 `createSigningModule({ now })` 注入，示範資料才能寫過去的時間。申請轉狀態的資料庫函式只收資料庫時間前後 5 分鐘內的值，這一條保留：它防止業者改寫申請的期限。示範資料要寫過去的申請時，得用資料庫擁有者的身分直接寫。
+
 ## 5. 每個畫面用哪個函式
 
 入口是 `import { caseModel } from '@/lib/case-model'`。函式不讀時鐘，需要「現在」時由呼叫端傳入 `now`。
@@ -233,7 +277,7 @@
 | 案件頁、我的待辦 | 簽約清單與每項的下一步 | `deriveDocumentItems(facts, now)` | 已實作 |
 | 案件頁、案件列表 | 被哪一件前提擋住 | `deriveBlockers(facts)` | 已實作 |
 | 簽署事件進來時 | 案件是草稿還是簽署中 | `deriveContractingState(facts)` | 已實作 |
-| 案件頁 | 還差哪些必要項目才生效 | `checkActivation(facts)` | 已實作 |
+| 簽署事件進來時 | 必要項目都完成了沒，能不能生效 | `checkActivation(facts)` | 已實作 |
 | 屋主的租賃單位頁 | 委託與出租兩段清單、出租方式、轉租資料 | `deriveOwnerUnitView(input, now)` | 已實作 |
 | 刊登的入口與送出 | 能不能刊登、要不要指定經紀人 | `deriveListingEligibility(facts, now)` | 已實作 |
 | 轉租案件頁、我的待辦 | 通知出租人的期限與方式 | `deriveSubleaseNotice(facts, now)` | 已實作 |
@@ -241,7 +285,9 @@
 | 寫入狀態前 | 這個轉移允不允許 | `canTransition(kind, from, to)`、`statesOf(kind)` | 已實作 |
 | 我的待辦 | 等誰、做什麼、到期日 | 由項目狀態、簽署進度與承辦人推導 | 第二步 |
 | 資產總覽 | 資產健康度 | 指標另定 | 第二步 |
-| 以上全部 | 從資料庫讀出 `CaseFacts` 等輸入 | 讀取程式 | 第二步 |
+| 案件的文件狀態 | 從資料庫讀出輸入 | `loadCaseSnapshot`（`src/lib/case-store/dispatch.ts`） | 已實作 |
+| 刊登 | 從資料庫讀出輸入 | `loadListingEligibility`（`src/lib/listings/eligibility.ts`） | 已實作 |
+| 六步骨幹、簽約清單、我的待辦 | 從資料庫讀出完整的 `CaseFacts` | 讀取程式 | 第二步，和畫面一起做 |
 
 ## 6. 新增一種業務
 

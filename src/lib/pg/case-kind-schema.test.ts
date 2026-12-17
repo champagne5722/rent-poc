@@ -32,7 +32,7 @@ describe('案件種類', () => {
     await expect(insertCase(practiceOrg, { business_type: 'managed' })).rejects.toThrow(/case_kind/);
   });
 
-  it('只有四個值', async () => {
+  it('只有五個值', async () => {
     await expect(insertCase(practiceOrg, { case_kind: 'rental' })).rejects.toThrow(/cases_case_kind_check/);
   });
 });
@@ -72,32 +72,9 @@ describe('每個案件種類允許的狀態與委託期間', () => {
     await expect(insertCase(practiceOrg, { case_kind: 'management', state: 'settling' })).rejects.toThrow(/cases_state_by_case_kind/);
   });
 
-  it('只有委託管理案件有委託期間', async () => {
-    await expect(insertCase(practiceOrg, { case_kind: 'sublease', valid_until: '2027-01-01' })).rejects.toThrow(/cases_valid_until_only_management/);
-    await expect(insertCase(practiceOrg, { case_kind: 'management', valid_until: '2027-01-01' })).resolves.toBeTruthy();
-  });
-});
-
-describe('轉租案件連到的包租案件', () => {
-  it('轉租案件可以連到同組織的包租案件', async () => {
-    const master = await insertCase(practiceOrg, { case_kind: 'master_lease', state: 'active' });
-    const sub = await insertCase(practiceOrg, { case_kind: 'sublease', linked_master_lease_case_id: master });
-    const { rows } = await db.query('SELECT linked_master_lease_case_id AS l FROM org.cases WHERE id = $1', [sub]);
-    expect(rows).toEqual([{ l: master }]);
-  });
-
-  it('只有轉租案件能填連結', async () => {
-    const master = await insertCase(practiceOrg, { case_kind: 'master_lease', state: 'active' });
-    await expect(insertCase(practiceOrg, { case_kind: 'lease', business_type: 'managed', linked_master_lease_case_id: master })).rejects.toThrow(
-      /cases_linked_master_lease/,
-    );
-  });
-
-  it('連結不得指到別的組織的案件（複合外鍵）', async () => {
-    const foreign = await insertCase(ownerOrg, { case_kind: 'master_lease', state: 'active' });
-    await expect(insertCase(practiceOrg, { case_kind: 'sublease', linked_master_lease_case_id: foreign })).rejects.toThrow(
-      /foreign key|linked_master_lease/i,
-    );
+  it('期間的起日不得晚於迄日', async () => {
+    await expect(insertCase(practiceOrg, { case_kind: 'management', term_start: '2027-02-01', term_end: '2027-01-01' })).rejects.toThrow(/cases_term_order/);
+    await expect(insertCase(practiceOrg, { case_kind: 'management', term_start: '2027-01-01', term_end: '2027-01-01' })).resolves.toBeTruthy();
   });
 });
 

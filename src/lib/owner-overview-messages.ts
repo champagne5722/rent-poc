@@ -25,6 +25,7 @@ export const NO_REQUEST_LABEL = '沒有申請';
 export const REQUEST_KIND_LABEL = {
   management: '委託管理申請',
   master_lease: '住宅包租申請',
+  letting_mandate: '委託租賃申請',
 } as const;
 
 /** 前往屋主的申請頁的連結文字。 */

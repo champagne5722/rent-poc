@@ -1,0 +1,249 @@
+import { NextRequest } from 'next/server';
+import fs from 'node:fs';
+import { PDFDocument } from 'pdf-lib';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadCaseDetail } from '@/lib/case-detail-load';
+import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { DATA_DIR } from '@/lib/db';
+import { LETTING } from '@/lib/letting-mandate/fixtures';
+import { withTx } from '@/lib/pg/database';
+import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
+import { PUT as putBroker } from '../cases/[id]/brokering/[leaseCaseId]/broker/route';
+import { POST as postDisclosure } from '../cases/[id]/brokering/[leaseCaseId]/disclosure/route';
+import { POST as advanceDocument } from '../cases/[id]/documents/[documentId]/advance/route';
+import { POST as voidDocument } from '../cases/[id]/documents/[documentId]/void/route';
+import { POST as sendDisclosure } from '../cases/[id]/documents/property-disclosure/send/route';
+import { GET as getContractRoute, PUT as putContract } from './[id]/route';
+import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
+import { POST as sendContract } from './[id]/send/route';
+import { POST as advance } from '../mock/advance/route';
+import { deliverDraft } from './review-delivery-test-kit';
+import { POST as postContract } from './route';
+
+// 委託租賃與仲介成交的租約（#855，ADR-0106 決議 7、8，ADR-0112 決議 6）。接縫是 route handler 的 response。
+// 兩個組織：kit.orgA 是經紀業者，kit.orgB 是屋主。
+
+vi.mock('@/lib/db', async (importOriginal) => {
+  const os = await import('node:os');
+  const fsMod = await import('node:fs');
+  const pathMod = await import('node:path');
+  return { ...(await importOriginal<typeof import('@/lib/db')>()), DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'brokered-lease-')) };
+});
+vi.mock('@/lib/current-request-context', async () => ({
+  requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
+}));
+
+let kit: RouteDb;
+beforeAll(async () => {
+  vi.stubEnv('PRACTICE_REGISTRY', 'live');
+  kit = await setupRouteDb();
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await kit.close();
+  fs.rmSync(DATA_DIR, { recursive: true, force: true });
+});
+
+const OWNER = newUlid();
+const BROKER = { partyId: newUlid(), email: 'broker@example.com', name: '周經紀' };
+
+const params = <T extends Record<string, string>>(value: T) => ({ params: Promise.resolve(value) });
+const req = (method: string, payload?: unknown) =>
+  new NextRequest('http://localhost/api/x', { method, headers: { 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
+const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const asBrokerage = () => actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+const asOwner = () => actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: newUlid(), partyId: OWNER, role: 'admin', requestId: 't' });
+const employmentId = () =>
+  kit.asOwner(async (db) => (await db.query<{ id: string }>(`SELECT id FROM registry.practitioner_employments WHERE certificate_kind = 'real_estate_broker'`)).rows[0].id);
+
+async function samplePdf(): Promise<File> {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  return new File([(await doc.save()) as Uint8Array<ArrayBuffer>], '說明書.pdf', { type: 'application/pdf' });
+}
+const uploadRequest = (file: File) => {
+  const form = new FormData();
+  form.append('file', file);
+  return new NextRequest('http://localhost/api/x', { method: 'POST', body: form });
+};
+
+let granted: Awaited<ReturnType<typeof grantPropertyToPractice>>;
+beforeEach(async () => {
+  await kit.reset();
+  await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'owner@example.com', '林屋主')`, [OWNER]));
+  await seedPracticeOrg(kit, { orgId: kit.orgA, licenses: { management: null, master_lease: null, brokerage: 'verified' }, withManager: false, broker: BROKER });
+  granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'letting_mandate', submittedByPartyId: OWNER });
+});
+
+async function createMandate(): Promise<{ caseId: string; contractId: string }> {
+  asBrokerage();
+  const res = await postContract(req('POST', { case_kind: 'letting_mandate', request_id: granted.requestId }));
+  const body = await json(res);
+  expect({ status: res.status, error: body.error }).toEqual({ status: 201, error: undefined });
+  return { caseId: body.data.case_id, contractId: body.data.id };
+}
+
+async function createLease(): Promise<{ caseId: string; contractId: string }> {
+  asOwner();
+  const res = await postContract(req('POST', { property_id: granted.ownerPropertyId, case_kind: 'lease', routing: { brokerMediated: false } }));
+  const body = await json(res);
+  expect({ status: res.status, error: body.error }).toEqual({ status: 201, error: undefined });
+  const id = body.data.id as string;
+  const saved = await putContract(
+    req('PUT', { fields: { landlordName: '林屋主', landlordEmail: 'owner@example.com', tenantName: '王租客', tenantEmail: 'tenant@example.com', rent: 20000 } }),
+    params({ id }),
+  );
+  expect(saved.status).toBe(200);
+  return { caseId: body.data.case_id, contractId: id };
+}
+
+describe('委託租賃案件', () => {
+  it('從已接受的申請建立：委託人由申請帶入，業者與經紀人的登記資料由平台帶入，PUT 改不動', async () => {
+    const { contractId } = await createMandate();
+    const read = await getContractRoute(req('GET'), params({ id: contractId }));
+    const readBody = await json(read);
+    expect({ status: read.status, error: readBody.error }).toEqual({ status: 200, error: undefined });
+    const before = readBody.data.fields;
+    expect(before).toMatchObject({ mandatorName: '林屋主', mandatorEmail: 'owner@example.com', mandataryName: '測試管理公司', broker: { name: '周經紀' } });
+    expect(before.mandatary.taxId).toMatch(/^\d{8}$/);
+    expect(before.broker.certificateNo).not.toBe('');
+
+    const put = await putContract(
+      req('PUT', { fields: { mandatorName: '別人', mandataryName: '別家', mandatary: { taxId: '1', phone: '02-1234' }, broker: { name: '別人', certificateNo: 'X' } } }),
+      params({ id: contractId }),
+    );
+    expect(put.status).toBe(200);
+    const after = (await json(await getContractRoute(req('GET'), params({ id: contractId })))).data.fields;
+    expect(after).toMatchObject({ mandatorName: '林屋主', mandataryName: '測試管理公司', broker: { name: '周經紀', certificateNo: before.broker.certificateNo } });
+    expect(after.mandatary).toMatchObject({ taxId: before.mandatary.taxId, phone: '02-1234' });
+  });
+
+  it('擬約、指派經紀人、送簽到完成：案件生效，申請完成；委託人、經紀人、經紀業者依序簽，封面的簽名框由平台補上', async () => {
+    const { caseId, contractId } = await createMandate();
+    const at = params({ id: contractId });
+    const { options } = (await json(await getPractitioners(req('GET'), at))).data;
+    const seat = options.seats[0];
+    const entity = seat.entities[0];
+    expect((await putPractitioners(req('PUT', { assignments: [{ slot: seat.ruleId, entityId: entity.id, practitionerId: entity.practitioners[0].id, partySignerId: entity.partySigners[0].id }] }), at)).status).toBe(200);
+    const box = { page: 1, x: 0.1, y: 0.1, w: 0.2, h: 0.05 };
+    const signature_fields = [
+      { id: 'a', signer: 'party_a', ...box },
+      { id: 'p', signer: 'practitioner', slot: seat.ruleId, ...box, y: 0.3 },
+      { id: 'b', signer: 'party_b', ...box, y: 0.5 },
+    ];
+    expect((await putContract(req('PUT', { fields: LETTING, signature_fields }), at)).status).toBe(200);
+    // 法定的審閱期：沒有交付日不能送簽
+    expect((await sendContract(req('POST'), at)).status).toBe(400);
+    await deliverDraft(contractId);
+    const sent = await sendContract(req('POST'), at);
+    expect({ status: sent.status, body: await json(sent) }).toMatchObject({ status: 200, body: { data: { id: contractId } } });
+
+    const signers = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) =>
+      (await tx.query<{ role: string; email: string }>(`SELECT s.role, s.email FROM org.signers s JOIN org.sign_tasks t ON t.id = s.sign_task_id WHERE t.subject_id = $1 ORDER BY s.position`, [contractId])).rows,
+    );
+    expect(signers.slice(0, 2)).toEqual([{ role: 'party_a', email: 'owner@example.com' }, { role: 'practitioner', email: 'broker@example.com' }]);
+    expect((await advance(req('POST', { contract_id: contractId, event: 'completed' }))).status).toBe(200);
+    const done = await loadCaseDetail(caseId);
+    expect(done.kind === 'ok' && done.case).toMatchObject({ state: 'active', termStart: '2027-01-01', termEnd: '2027-06-30' });
+    const [request] = await kit.asOwner(async (db) => (await db.query<{ status: string }>('SELECT status FROM registry.mandate_requests WHERE id = $1', [granted.requestId])).rows);
+    expect(request.status).toBe('completed');
+  });
+});
+
+describe('仲介成交的租約', () => {
+  it('沒有生效的委託租賃案件：不是居間，請求說有也不算', async () => {
+    asOwner();
+    const res = await postContract(req('POST', { property_id: granted.ownerPropertyId, case_kind: 'lease', routing: { brokerMediated: true } }));
+    expect(res.status).toBe(201);
+    const id = (await json(res)).data.id as string;
+    expect((await json(await getContractRoute(req('GET'), params({ id })))).data.fields.routing.brokerMediated).toBe(false);
+  });
+
+  it('完整流程：平台帶入居間，經紀業者指派經紀人並上傳說明書，三方簽完說明書之後租約才能送簽', async () => {
+    const mandate = await createMandate();
+    await activateCase(kit, kit.orgA, mandate.caseId, { startDate: '2026-01-01', endDate: '2029-12-31' });
+    const lease = await createLease();
+    expect((await json(await getContractRoute(req('GET'), params({ id: lease.contractId })))).data.fields.routing.brokerMediated).toBe(true);
+
+    // 說明書還沒完成：租約不能送簽
+    const early = await sendContract(req('POST'), params({ id: lease.contractId }));
+    expect({ status: early.status, code: (await json(early)).code }).toEqual({ status: 409, code: 'disclosure_required' });
+    const notReady = await sendDisclosure(req('POST'), params({ id: lease.caseId }));
+    expect((await json(notReady)).error).toContain('還沒上傳');
+
+    // 經紀業者只看到租約的狀態，看不到承租人
+    asBrokerage();
+    const detail = await loadCaseDetail(mandate.caseId);
+    if (detail.kind !== 'ok') throw new Error('讀不到委託租賃案件');
+    expect(detail.brokering?.tasks).toEqual([
+      { leaseCaseId: lease.caseId, state: 'draft', brokerEmploymentId: null, brokerName: null, disclosureStatus: null, disclosureFileName: null },
+    ]);
+    expect(JSON.stringify(detail)).not.toContain('王租客');
+
+    const target = params({ id: mandate.caseId, leaseCaseId: lease.caseId });
+    expect((await putBroker(req('PUT', { employment_id: await employmentId() }), target)).status).toBe(200);
+    expect((await postDisclosure(uploadRequest(new File(['not a pdf'], 'x.pdf')), target)).status).toBe(400);
+    expect((await postDisclosure(uploadRequest(await samplePdf()), target)).status).toBe(201);
+
+    // 屋主改不動經紀人的席位，也看不到經紀業者的人員名單
+    asOwner();
+    const cleared = await putPractitioners(req('PUT', { assignments: [] }), params({ id: lease.contractId }));
+    expect(cleared.status).toBe(200);
+    const sent = await sendDisclosure(req('POST'), params({ id: lease.caseId }));
+    expect({ status: sent.status, body: await json(sent) }).toMatchObject({ status: 200, body: { data: { id: expect.any(String) } } });
+
+    const ownerDetail = await loadCaseDetail(lease.caseId);
+    if (ownerDetail.kind !== 'ok') throw new Error('讀不到租賃案件');
+    const document = ownerDetail.documents![0];
+    expect(document).toMatchObject({ type: 'property_disclosure', status: 'signing' });
+    const signers = await withTx({ kind: 'org', orgId: kit.orgB, partyId: OWNER }, async (tx) =>
+      (await tx.query<{ role: string; email: string }>(`SELECT s.role, s.email FROM org.signers s JOIN org.sign_tasks t ON t.id = s.sign_task_id WHERE t.subject_id = $1 ORDER BY s.position`, [document.id])).rows,
+    );
+    expect(signers).toEqual([
+      { role: 'practitioner', email: 'broker@example.com' },
+      { role: 'party_a', email: 'owner@example.com' },
+      { role: 'party_b', email: 'tenant@example.com' },
+    ]);
+
+    // 簽署中不能換檔
+    asBrokerage();
+    expect((await postDisclosure(uploadRequest(await samplePdf()), target)).status).toBe(409);
+    asOwner();
+    for (let i = 0; i < 3; i += 1) {
+      const step = await advanceDocument(req('POST', { event: 'signed' }), params({ id: lease.caseId, documentId: document.id! }));
+      expect(step.status).toBe(200);
+    }
+    const done = await loadCaseDetail(lease.caseId);
+    if (done.kind !== 'ok') throw new Error('讀不到租賃案件');
+    expect(done.documents![0].status).toBe('completed');
+    // 說明書完成不代表案件生效：契約書還沒簽
+    expect(done.case.state).toBe('signing');
+    // 說明書的條件已過，租約接著檢查自己的缺漏
+    const next = await sendContract(req('POST'), params({ id: lease.contractId }));
+    expect((await json(next)).code).not.toBe('disclosure_required');
+  });
+
+  it('撤回說明書後，經紀業者要重新上傳；別家業者與屋主不能指派', async () => {
+    const mandate = await createMandate();
+    await activateCase(kit, kit.orgA, mandate.caseId, { startDate: '2026-01-01', endDate: '2029-12-31' });
+    const lease = await createLease();
+    const target = params({ id: mandate.caseId, leaseCaseId: lease.caseId });
+    asOwner();
+    expect((await putBroker(req('PUT', { employment_id: await employmentId() }), target)).status).toBe(404);
+    asBrokerage();
+    expect((await putBroker(req('PUT', { employment_id: newUlid() }), target)).status).toBe(409);
+    expect((await putBroker(req('PUT', { employment_id: await employmentId() }), target)).status).toBe(200);
+    expect((await postDisclosure(uploadRequest(await samplePdf()), target)).status).toBe(201);
+    asOwner();
+    expect((await sendDisclosure(req('POST'), params({ id: lease.caseId }))).status).toBe(200);
+    const sent = await loadCaseDetail(lease.caseId);
+    if (sent.kind !== 'ok') throw new Error('讀不到租賃案件');
+    expect((await voidDocument(req('POST'), params({ id: lease.caseId, documentId: sent.documents![0].id! }))).status).toBe(200);
+    const voided = await loadCaseDetail(lease.caseId);
+    if (voided.kind !== 'ok') throw new Error('讀不到租賃案件');
+    expect({ state: voided.case.state, document: voided.documents![0].status }).toEqual({ state: 'draft', document: 'voided' });
+    asBrokerage();
+    expect((await postDisclosure(uploadRequest(await samplePdf()), target)).status).toBe(201);
+  });
+});

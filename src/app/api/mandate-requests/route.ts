@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return jsonError(400, '請求本文必須是 JSON 物件');
   const kind = body.kind;
   if (typeof kind !== 'string' || !(MANDATE_REQUEST_KINDS as readonly string[]).includes(kind)) {
-    return jsonError(400, '申請的種類必須是 management（委託管理申請）或 master_lease（住宅包租申請）', { extra: { field: 'kind' } });
+    return jsonError(400, '申請的種類必須是 management（委託管理申請）、master_lease（住宅包租申請）或 letting_mandate（委託租賃申請）', { extra: { field: 'kind' } });
   }
   const draft = parseDraft(body.draft);
   if (!draft.ok) return jsonError(400, draft.error, { extra: { field: 'draft' } });

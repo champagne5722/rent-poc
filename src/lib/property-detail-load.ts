@@ -1,11 +1,10 @@
+import { loadListingAccess, type ListingAccess } from './listings/eligibility';
 import { authorize, bindAccessContext, checkAccess, Forbidden } from './authorize';
 import { listAvailableCaseKinds, listCaseSummaries, type CaseSummary } from './case-store';
 import { requestContext } from './current-request-context';
 import { getLatestListingForProperty, type Listing } from './listings';
 import { getPropertyOwnership, getRekeyState } from './ownership';
 import { getPropertyRoster } from './ownership/roster-repository';
-import type { BrokerChoice } from './practitioner-assignment/broker-choice';
-import { loadBrokerChoice } from './practitioner-assignment/broker-guard';
 import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
 import { getProperty, listSiblingUnits } from './properties';
@@ -36,8 +35,6 @@ export interface PropertyDetailData {
   availableCaseKinds: PropertyCaseKind[];
   /** 目前組織的種類。建約精靈用它算分流條件的預覽。 */
   orgKind: OrgKind;
-  /** 居間選項的狀態（MIL-200）。建約精靈第一步用它決定居間選項顯示、不能選或可選，與草稿續編的 brokerChoice 同一個來源。 */
-  brokerChoice: BrokerChoice;
   /**
    * 最新一筆修正建號的狀態（MIL-219 畫面段，與 GET /api/properties/[id]/anchor-key 的 rekey 相同）。
    * 只給已成立的物件：登錄申請不載入，所有權已變更的物件不顯示。沒送過修正是 status 為 none，讀不到是 null。
@@ -47,6 +44,8 @@ export interface PropertyDetailData {
   listing: Listing | null;
   /** 目前身分能不能建立、修改、發布與下架刊登（property.manage）。被規則擋下的原因由 API 回傳，畫面不預判。 */
   canManageListing: boolean;
+  /** 有沒有刊登權，與發布時能指定的經紀人（#855）。 */
+  listingAccess: ListingAccess;
 }
 
 export type PropertyDetailLoad =
@@ -83,11 +82,10 @@ export async function loadPropertyDetail(id: string): Promise<PropertyDetailLoad
       // 平台營運者的組織沒有物件，也不建案件。封存的物件不能建
       const availableCaseKinds =
         rc.orgKind === 'platform' || property.archived_at ? [] : await listAvailableCaseKinds(tx, { orgId: rc.orgId, orgKind: rc.orgKind }, property);
-      const brokerChoice = await loadBrokerChoice(tx, rc.orgKind);
       const rekey = property.stage === 'property' ? await getRekeyState(tx, id) : null;
       const listing = await getLatestListingForProperty(tx, id);
       const canManageListing = (await checkAccess(tx, 'property.manage', { type: 'org' })).allowed;
-      return { property, units, ownership, roster, cases, availableCaseKinds, orgKind: rc.orgKind, brokerChoice, rekey, listing, canManageListing };
+      return { property, units, ownership, roster, cases, availableCaseKinds, orgKind: rc.orgKind, rekey, listing, canManageListing, listingAccess: await loadListingAccess(tx, property) };
     });
     if (read === 'registration') return { kind: 'registration' };
     return read ? { kind: 'ok', ...read } : { kind: 'not_found' };

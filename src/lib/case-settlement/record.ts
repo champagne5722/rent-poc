@@ -43,7 +43,7 @@ async function openSubleases(tx: OrgTx, masterCaseId: string): Promise<{ ids: st
     `SELECT id, count(*) OVER ()::text AS total
        FROM org.cases
       WHERE org_id = current_setting('app.org_id', true)
-        AND linked_master_lease_case_id = $1
+        AND org.case_prerequisite_id(org_id, id, 'sublet_under') = $1
         AND state NOT IN ('closed', 'aborted')
       ORDER BY id
       LIMIT ${OPEN_SUBLEASE_LIST_LIMIT}`,

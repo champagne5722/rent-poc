@@ -118,11 +118,11 @@ interface EventRow {
  * 寫入一筆歷程事件。append-only：資料庫連 UPDATE、DELETE 權限都沒給 app_rw，
  * 這個模組也刻意不提供更新或刪除單筆事件的函式。
  */
-export async function appendContractEvent(tx: OrgTx, contractId: string, event: ContractEventInput): Promise<void> {
+export async function appendContractEvent(tx: OrgTx, contractId: string, event: ContractEventInput, at: Date = new Date()): Promise<void> {
   await tx.query(
-    `INSERT INTO org.contract_events (id, org_id, contract_id, type, actor, note)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5)`,
-    [newUlid(), contractId, event.type, event.actor, event.note ?? null],
+    `INSERT INTO org.contract_events (id, org_id, contract_id, type, actor, note, created_at)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6)`,
+    [newUlid(), contractId, event.type, event.actor, event.note ?? null, at.toISOString()],
   );
 }
 
@@ -150,12 +150,12 @@ export interface NewContract {
  * 建立合約草稿，回傳合約 ID。合約、「建立」歷程事件與稽核事件在同一個交易（ADR-0007）。
  * property_id 必須是同組織的物件，否則複合外鍵 (org_id, property_id) 擋下，整筆回滾。
  */
-export async function createContract(tx: OrgTx, values: NewContract): Promise<string> {
+export async function createContract(tx: OrgTx, values: NewContract, now: Date = new Date()): Promise<string> {
   const id = newUlid();
   const contractType = values.contract_type ?? 'lease';
   await tx.query(
-    `INSERT INTO org.contracts (id, org_id, property_id, contract_type, fields, signature_fields, case_id)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4::jsonb, $5::jsonb, $6)`,
+    `INSERT INTO org.contracts (id, org_id, property_id, contract_type, fields, signature_fields, case_id, created_at)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4::jsonb, $5::jsonb, $6, $7)`,
     [
       id,
       values.property_id,
@@ -163,9 +163,10 @@ export async function createContract(tx: OrgTx, values: NewContract): Promise<st
       JSON.stringify(values.fields),
       JSON.stringify(values.signature_fields ?? []),
       values.case_id ?? null,
+      now.toISOString(),
     ],
   );
-  await appendContractEvent(tx, id, { type: 'created', actor: 'landlord' });
+  await appendContractEvent(tx, id, { type: 'created', actor: 'landlord' }, now);
   // payload 不放姓名、地址、租金：canonical 寫入後刪不掉（ADR-0019 決議 5）
   await appendAudit(tx, {
     action: 'contract.create',
@@ -183,11 +184,12 @@ export async function saveDraft(
   tx: OrgTx,
   id: string,
   next: { fields: ContractFields; signature_fields: SignatureField[] },
+  now: Date = new Date(),
 ): Promise<boolean> {
   const { rows } = await tx.query(
-    `UPDATE org.contracts SET fields = $2::jsonb, signature_fields = $3::jsonb, updated_at = now()
+    `UPDATE org.contracts SET fields = $2::jsonb, signature_fields = $3::jsonb, updated_at = $4
       WHERE id = $1 AND status = 'draft' RETURNING id`,
-    [id, JSON.stringify(next.fields), JSON.stringify(next.signature_fields)],
+    [id, JSON.stringify(next.fields), JSON.stringify(next.signature_fields), now.toISOString()],
   );
   return rows.length > 0;
 }
@@ -225,7 +227,7 @@ export async function setReviewDelivery(tx: OrgTx, id: string, deliveredOn: stri
  * 衍生關聯（derived_from 欄位加建立事件附註）只在撤回修約路徑記錄；
  * 拒簽後的複製是純省時便利，不記衍生關聯（ADR-0006）。
  */
-export async function copyContractAsDraft(tx: OrgTx, sourceId: string): Promise<string | null> {
+export async function copyContractAsDraft(tx: OrgTx, sourceId: string, now: Date = new Date()): Promise<string | null> {
   const source = await getContract(tx, sourceId, 'share');
   if (!source) return null;
 
@@ -235,20 +237,20 @@ export async function copyContractAsDraft(tx: OrgTx, sourceId: string): Promise<
   // 新草稿留在同一個案件（P0-09 AC7）。案件的目前合約改指向它，由呼叫端的 attachContract 在同交易處理
   const caseId = await getContractCaseId(tx, source.id);
   await tx.query(
-    `INSERT INTO org.contracts (id, org_id, property_id, contract_type, fields, signature_fields, derived_from, case_id)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4::jsonb, $5::jsonb, $6, $7)`,
-    [id, source.property_id, source.contract_type, JSON.stringify(source.fields), JSON.stringify(source.signature_fields), derivedFrom, caseId],
+    `INSERT INTO org.contracts (id, org_id, property_id, contract_type, fields, signature_fields, derived_from, case_id, created_at)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8)`,
+    [id, source.property_id, source.contract_type, JSON.stringify(source.fields), JSON.stringify(source.signature_fields), derivedFrom, caseId, now.toISOString()],
   );
   await appendContractEvent(tx, id, {
     type: 'created',
     actor: 'landlord',
     note: isAmendment ? `衍生自合約 #${shortUlid(source.id)}（撤回後修約）` : null,
-  });
+  }, now);
   await appendContractEvent(tx, source.id, {
     type: 'copied',
     actor: 'landlord',
     note: `複製為新草稿：合約 #${shortUlid(id)}`,
-  });
+  }, now);
   await appendAudit(tx, {
     action: 'contract.copy',
     object: { type: 'contract', id },
@@ -294,15 +296,15 @@ export interface TransitionCommit {
 }
 
 /** 狀態轉移與歷程事件同一個交易寫入（ADR-0007）：任一失敗一起回滾。 */
-export async function commitTransition(tx: OrgTx, contractId: string, commit: TransitionCommit): Promise<void> {
+export async function commitTransition(tx: OrgTx, contractId: string, commit: TransitionCommit, at: Date = new Date()): Promise<void> {
   const { rows } = await tx.query(
     `UPDATE org.contracts
-        SET status = $2, declined_reason = COALESCE($3, declined_reason), updated_at = now()
+        SET status = $2, declined_reason = COALESCE($3, declined_reason), updated_at = $4
       WHERE id = $1 RETURNING id`,
-    [contractId, commit.status, commit.declinedReason ?? null],
+    [contractId, commit.status, commit.declinedReason ?? null, at.toISOString()],
   );
   if (rows.length === 0) throw new Error('合約不存在，無法轉移狀態');
-  await appendContractEvent(tx, contractId, commit.event);
+  await appendContractEvent(tx, contractId, commit.event, at);
 }
 
 // --- 衍生關聯 ---

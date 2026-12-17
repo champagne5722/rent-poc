@@ -1,3 +1,4 @@
+import { completeSubleaseConsentInTx } from '../case-documents/test-kit';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createContract, getContract } from '../contracts';
 import type { ContractType } from '../labels';
@@ -66,13 +67,13 @@ describe.each(CASES)('%s 合約的案件訂閱', (type, caseKind, businessType) 
     const { caseId, contractId } = await setup(type, caseKind, businessType);
     await inA(async (tx) => onContractSentForCase(tx, (await getContract(tx, contractId))!));
     const row = await inA((tx) =>
-      tx.query<{ state: string; lease_start: string | null; monthly_rent: string | number | null }>(
-        `SELECT state, lease_start::text AS lease_start, monthly_rent FROM org.cases WHERE id = $1`,
+      tx.query<{ state: string; term_start: string | null; monthly_rent: string | number | null }>(
+        `SELECT state, term_start::text AS term_start, monthly_rent FROM org.cases WHERE id = $1`,
         [caseId],
       ),
     );
     expect(row.rows[0].state).toBe('signing');
-    expect(String(row.rows[0].lease_start).slice(0, 10)).toBe('2026-11-01');
+    expect(String(row.rows[0].term_start).slice(0, 10)).toBe('2026-11-01');
     expect(Number(row.rows[0].monthly_rent)).toBe(30000);
     const members = await inA((tx) =>
       tx.query<{ relation: string }>(`SELECT relation FROM org.case_members WHERE case_id = $1`, [caseId]),
@@ -83,7 +84,16 @@ describe.each(CASES)('%s 合約的案件訂閱', (type, caseKind, businessType) 
   it('全員完成：案件生效，建立押金台帳與三個應收期別', async () => {
     const { caseId, contractId } = await setup(type, caseKind, businessType);
     await inA(async (tx) => onContractSentForCase(tx, (await getContract(tx, contractId))!));
-    await inA((tx) => onContractOutcomeForCase(tx, contractId, { type: 'completed' }));
+    if (caseKind === 'master_lease') {
+      // 包租案件另有附件二（ADR-0112 決議 5）。只簽完契約書時不生效，附件二也完成才生效
+      await inA((tx) => onContractOutcomeForCase(tx, contractId, { type: 'completed' }));
+      expect((await inA((tx) => tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1`, [caseId]))).rows[0].state).toBe('signing');
+      // 正式流程裡，合約的狀態由簽署模組在同一個交易改成完成
+      await inA((tx) => tx.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [contractId]));
+      await inA((tx) => completeSubleaseConsentInTx(tx, caseId));
+    } else {
+      await inA((tx) => onContractOutcomeForCase(tx, contractId, { type: 'completed' }));
+    }
     const state = await inA((tx) => tx.query<{ state: string }>(`SELECT state FROM org.cases WHERE id = $1`, [caseId]));
     expect(state.rows[0].state).toBe('active');
     const ledger = await inA((tx) =>

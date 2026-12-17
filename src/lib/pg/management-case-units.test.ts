@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
@@ -89,7 +90,7 @@ async function addItem(contractId: string, unitId: string, position: number) {
 }
 
 const currentContractOf = (caseId: string) =>
-  asPractice(async (tx) => (await tx.query<{ current_contract_id: string }>('SELECT current_contract_id FROM org.cases WHERE id = $1', [caseId])).rows[0].current_contract_id);
+  asPractice(async (tx) => (await tx.query<{ current_contract_id: string }>('SELECT org.case_contract_id(org_id, id) AS current_contract_id FROM org.cases WHERE id = $1', [caseId])).rows[0].current_contract_id);
 
 describe('一個委託管理案件涵蓋清單上的每個單位', () => {
   it('清單列出三個單位：案件進行中時，已完成的申請對每個單位都有效', async () => {
@@ -163,7 +164,7 @@ describe('一個委託管理案件涵蓋清單上的每個單位', () => {
          VALUES ($1, $2, $3, 0, $4, '物件', '地址', '[]'::jsonb, $5)`,
         [newUlid(), practiceOrg, second, newUlid(), b],
       );
-      await tx.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [caseId, second]);
+      await tx.query(ATTACH_CONTRACT_SQL, [caseId, second]);
     });
     expect(first).not.toBe(second);
     expect(await mirror(caseId)).toEqual([b]);
@@ -183,7 +184,7 @@ describe('一個委託管理案件涵蓋清單上的每個單位', () => {
     const blocked = async (sql: string, params: unknown[]) => (await failure(() => asPractice((tx) => tx.query(sql, params))))?.code;
     expect(await blocked('DELETE FROM org.contract_mandate_items WHERE contract_id = $1 AND rental_unit_id = $2', [contractId, b])).toBe('42501');
     expect(await blocked(`UPDATE org.contract_mandate_items SET scopes = '["repair"]'::jsonb WHERE contract_id = $1`, [contractId])).toBe('42501');
-    expect(await blocked('UPDATE org.cases SET current_contract_id = NULL WHERE id = $1', [caseId])).toBe('42501');
+    expect(await blocked('DELETE FROM org.case_documents WHERE case_id = $1', [caseId])).toBe('42501');
     // 合約的狀態業者自己能寫，改回草稿也不能解凍清單
     await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [contractId]));
     expect(await blocked(`UPDATE org.contract_mandate_items SET scopes = '["repair"]'::jsonb WHERE contract_id = $1`, [contractId])).toBe('42501');
@@ -208,7 +209,7 @@ describe('一個委託管理案件涵蓋清單上的每個單位', () => {
     expect(await mirror(caseId)).toEqual([a]);
     await owner(async () => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [practiceOrg]);
-      await db.query('UPDATE org.cases SET current_contract_id = NULL WHERE id = $1', [caseId]);
+      await db.query('DELETE FROM org.case_documents WHERE case_id = $1', [caseId]);
       await db.query('DELETE FROM org.contracts WHERE case_id = $1', [caseId]);
       await db.query('DELETE FROM org.cases WHERE id = $1', [caseId]);
       await db.query(`SELECT set_config('app.org_id', '', false)`);

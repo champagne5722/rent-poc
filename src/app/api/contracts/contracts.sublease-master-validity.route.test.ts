@@ -1,3 +1,4 @@
+import { LINK_CASE_SQL } from '@/lib/case-store/link-sql';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
@@ -121,9 +122,9 @@ describe('轉租送簽前檢查包租案件（決定 2）', () => {
     }
   });
 
-  it('包租合約沒有簽完：no_valid_master_lease（案件被業者改成 active 也一樣）', async () => {
+  it('包租案件還在簽署中（附件二或契約書還沒簽完）：no_valid_master_lease', async () => {
     const s = await scenario();
-    await asOwnerOf(`UPDATE org.contracts SET status = 'draft' WHERE case_id = $1`, [s.masterCaseId]);
+    await asOwnerOf(`UPDATE org.cases SET state = 'signing' WHERE id = $1`, [s.masterCaseId]);
     expect(await previewMasterCodes(s.subleaseId)).toEqual(['no_valid_master_lease']);
     expect((await sendMasterCodes(s.subleaseId, '2027-06-01T12:00:00+08:00')).codes).toEqual(['no_valid_master_lease']);
   });
@@ -136,9 +137,9 @@ describe('轉租送簽前檢查包租案件（決定 2）', () => {
     expect((await sendMasterCodes(s.subleaseId, '2030-01-01T00:00:00+08:00')).codes).toEqual(['no_valid_master_lease']);
   });
 
-  it('包租案件的 lease_end 有值時以它為準：案件欄位與合約欄位不一致時用案件欄位', async () => {
+  it('包租案件的 term_end 有值時以它為準：案件欄位與合約欄位不一致時用案件欄位', async () => {
     const s = await scenario();
-    await asOwnerOf(`UPDATE org.cases SET lease_start = '2027-01-01', lease_end = '2027-03-31' WHERE id = $1`, [s.masterCaseId]);
+    await asOwnerOf(`UPDATE org.cases SET term_start = '2027-01-01', term_end = '2027-03-31' WHERE id = $1`, [s.masterCaseId]);
     expect((await putContract(req('PUT', { fields: { startDate: '2027-02-01', endDate: '2027-03-15' } }), ctx(s.subleaseId))).status).toBe(200);
     expect((await sendMasterCodes(s.subleaseId, '2027-03-31T10:00:00+08:00')).codes).toEqual([]);
     expect((await sendMasterCodes(s.subleaseId, '2027-04-01T10:00:00+08:00')).codes).toEqual(['no_valid_master_lease']);
@@ -155,20 +156,20 @@ describe('轉租送簽前檢查包租案件（決定 2）', () => {
 
   it('轉租案件沒有連到包租案件（舊資料）：擋下，原因與包租無效相同', async () => {
     const s = await scenario();
-    await asOwnerOf(`UPDATE org.cases SET linked_master_lease_case_id = NULL WHERE id = $1`, [s.subleaseCaseId]);
+    await asOwnerOf(`DELETE FROM org.case_links WHERE case_id = $1`, [s.subleaseCaseId]);
     expect(await previewMasterCodes(s.subleaseId)).toEqual(['no_valid_master_lease']);
   });
 
   it('轉租案件連到別的組織的包租案件：看不到，原因與包租無效相同', async () => {
     const s = await scenario();
-    // 別的組織（乙）也有一個 active 而且已簽完的包租案件。業者的轉租案件指到它（資料庫的複合外鍵會擋，這裡用不同的 org_id 造出相同的效果：連結指向不屬於同組織的案件 ID）
+    // 別的組織（乙）也有一個 active 而且已簽完的包租案件。業者的轉租案件指到它（資料庫的觸發器會擋，這裡用不同的 org_id 造出相同的效果：連結指向不屬於同組織的案件 ID）
     const foreign = newUlid();
     await kit.asOwner(async (db) => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgB]);
-      await db.query(`INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title, lease_start, lease_end) VALUES ($1, $2, 'active', NULL, 'master_lease', '別人的包租', '2027-01-01', '2029-12-31')`, [foreign, kit.orgB]);
+      await db.query(`INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title, term_start, term_end) VALUES ($1, $2, 'active', NULL, 'master_lease', '別人的包租', '2027-01-01', '2029-12-31')`, [foreign, kit.orgB]);
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
-    await expect(asOwnerOf(`UPDATE org.cases SET linked_master_lease_case_id = $2 WHERE id = $1`, [s.subleaseCaseId, foreign])).rejects.toThrow();
+    await expect(asOwnerOf(LINK_CASE_SQL, [s.subleaseCaseId, 'sublet_under', foreign])).rejects.toThrow();
     // 連結沒變：仍然是自己的包租案件
     expect(await previewMasterCodes(s.subleaseId)).toEqual([]);
   });

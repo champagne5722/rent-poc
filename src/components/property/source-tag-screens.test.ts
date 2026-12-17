@@ -106,9 +106,8 @@ describe('物件詳情', () => {
       cases: [],
       availableCaseKinds: ['master_lease'],
       orgKind: 'practice',
-      brokerChoice: { state: 'hidden' } as unknown as PropertyDetailData['brokerChoice'],
     listing: null,
-    canManageListing: false,
+    canManageListing: false, listingAccess: { blockedReason: null, brokers: null },
     };
   }
   const render = (source: PropertySource | null) => renderToStaticMarkup(createElement(PropertyDetail, data(source)));
@@ -154,7 +153,7 @@ describe('建立案件的入口帶來源申請', () => {
     const wizard = readFileSync(join(__dirname, '..', '..', 'app', 'contracts', 'new', 'NewContractWizard.tsx'), 'utf8');
     expect(page).toContain('requestId={params.requestId}');
     expect(page).toContain('request?: string | string[]');
-    expect(wizard).toContain('newCaseBody({ propertyId: property.id, kind, brokerMediated, requestId })');
+    expect(wizard).toContain('newCaseBody({ propertyId: property.id, kind, requestId })');
     expect(wizard).toContain('creationBlockedNext(json.code, property.id, requestId)');
   });
 });

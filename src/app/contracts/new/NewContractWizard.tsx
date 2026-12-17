@@ -2,8 +2,7 @@
 
 // 建約精靈第一步（MIL-209、MIL-205，ADR-0029 決議 1）：物件與案件種類由入口帶入，精靈不再選物件。
 // 入口參數 `/contracts/new?property=<物件 ID>&kind=<案件種類>` 由 page.tsx 解析，這裡拿到的已是合法的參數與已載入的物件。
-// 合約類型與業務類型由案件種類決定，使用者不選。只有「是否有經紀業者居間」由使用者填。
-// 居間選項照 MIL-200 的規則顯示：屋主組織與沒有經紀業別的組織不顯示，經紀業別未驗證時顯示成不能選，已驗證才能勾。伺服端另外擋下，不信前端。
+// 合約類型與業務類型由案件種類決定，使用者不選。是否有經紀業者居間由伺服端依委託租賃案件判定（ADR-0106 決議 8）。
 // 按「下一步」建立草稿：POST /api/contracts 帶 case_kind。伺服端回 409 時，顯示伺服端的原因與下一步的連結，不顯示錯誤碼。
 // 版型用 WizardFrame（MIL-176）：步驟條與按鈕列固定，整體錯誤用頁內 Alert。
 // 範本區單範本時只是說明，不做選擇（ADR-0005）；選用條款在草稿建立後的第①步勾選。
@@ -24,7 +23,6 @@ import { businessTypeForNewCase } from '@/lib/cases';
 import { contractTypeDefinition } from '@/lib/contract-types';
 import { contractTypeForCaseKind } from '@/lib/contract-types/case-kind';
 import { STEP_PROPERTY } from '@/lib/contract-wizard';
-import type { BrokerChoice } from '@/lib/practitioner-assignment/broker-choice';
 import { creationBlockedNext, newCaseBody, PROPERTY_LIST_HREF, type CreationBlockedNext } from '@/lib/property-case-entry';
 import type { OrgKind } from '@/lib/request-context';
 import { evaluateRouting } from '@/lib/signature-routing';
@@ -35,8 +33,6 @@ export interface NewContractWizardProps {
   property: Property;
   kind: PropertyCaseKind;
   orgKind: Exclude<OrgKind, 'platform'>;
-  /** 居間選項的狀態，由伺服端依自家組織的經紀業別算出（MIL-200）。屋主組織與沒有經紀業別的組織是 hidden。 */
-  brokerChoice: BrokerChoice;
   /** 來源的住宅包租申請 ID（網址的 `request`）。只有包租案件用。 */
   requestId?: string;
 }
@@ -47,9 +43,8 @@ interface Blocked {
   next?: CreationBlockedNext;
 }
 
-export default function NewContractWizard({ property, kind, orgKind, brokerChoice, requestId }: NewContractWizardProps) {
+export default function NewContractWizard({ property, kind, orgKind, requestId }: NewContractWizardProps) {
   const router = useRouter();
-  const [brokerMediated, setBrokerMediated] = useState(false);
   const [creating, setCreating] = useState(false);
   const [blocked, setBlocked] = useState<Blocked | null>(null);
 
@@ -58,8 +53,8 @@ export default function NewContractWizard({ property, kind, orgKind, brokerChoic
   // 快照的案件種類與租賃案件的業務類型由案件種類決定，與伺服端的 routingForNewCase 相同。組織種類不能建這種案件時，伺服端回 409
   const routing: ContractRoutingConditions =
     kind === 'lease'
-      ? { caseKind: 'lease', businessType: businessTypeForNewCase(orgKind, kind) ?? 'self_managed', brokerMediated }
-      : { caseKind: kind, brokerMediated };
+      ? { caseKind: 'lease', businessType: businessTypeForNewCase(orgKind, kind) ?? 'self_managed', brokerMediated: false }
+      : { caseKind: kind, brokerMediated: false };
 
   const createDraft = async () => {
     // 規則未定義的分流條件擋下一步，原因也顯示在分流條件區
@@ -73,8 +68,7 @@ export default function NewContractWizard({ property, kind, orgKind, brokerChoic
     const res = await fetch('/api/contracts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      // 只送「是否有經紀業者居間」。業務類型與包租業者旗標由案件種類決定，送了伺服端也忽略
-      body: JSON.stringify(newCaseBody({ propertyId: property.id, kind, brokerMediated, requestId })),
+      body: JSON.stringify(newCaseBody({ propertyId: property.id, kind, requestId })),
     });
     const json = await res.json().catch(() => ({}));
     if (res.ok) {
@@ -138,12 +132,7 @@ export default function NewContractWizard({ property, kind, orgKind, brokerChoic
 
       <Card size="small">
         <Flex vertical gap="middle">
-          <RoutingConditionsPanel
-            value={routing}
-            onChange={(next) => setBrokerMediated(next.brokerMediated)}
-            disabled={creating}
-            brokerChoice={brokerChoice}
-          />
+          <RoutingConditionsPanel value={routing} />
           <Alert
             type="info"
             showIcon

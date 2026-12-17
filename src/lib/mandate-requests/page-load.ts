@@ -215,7 +215,7 @@ export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> 
       let candidates: MandateManagerCandidate[] = [];
       if (isAdmin && request.status === 'pending_practice') {
         await authorize(tx, 'request.manager_candidates', { type: 'org' });
-        candidates = await listManagerCandidates(tx, now);
+        candidates = await listManagerCandidates(tx, now, request.kind);
       }
       let managerName: string | null = null;
       if (request.manager_employment_id) {

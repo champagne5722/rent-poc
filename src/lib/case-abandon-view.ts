@@ -1,7 +1,7 @@
 // 案件詳情裡「放棄案件」區段的顯示條件（MIL-253）。純函式，client 與 server 都能引用。
 // 這裡只決定畫面要不要顯示入口。寫入的 route 另有自己的授權與狀態檢查，不靠這裡。
 
-import type { CaseState } from './cases';
+import type { AbandonBlocker, CaseState } from './cases';
 
 export interface AbandonViewInput {
   state: CaseState;
@@ -10,20 +10,29 @@ export interface AbandonViewInput {
   /** 屋主頁等案件成員的唯讀版本。 */
   readOnly: boolean;
   canAbandon: boolean;
-  abandonNeedsWithdraw: boolean;
+  /** 還差什麼（`abandonBlocker`）。草稿或條件都符合時是 null。 */
+  abandonBlocker: AbandonBlocker | null;
 }
 
 /**
  * 「放棄案件」區段的樣子。
- * - `abandon`：草稿，有權限的人看到說明與按鈕。
- * - `withdraw_first`：簽署中，有權限的人只看到順序說明（先撤回送簽，回到草稿後才能放棄），沒有按鈕。
+ * - `abandon`：草稿，或簽署中但沒有文件在簽，有權限的人看到說明與按鈕。
+ * - `withdraw_first`：還有文件在簽，只看到順序說明（先撤回送簽），沒有按鈕。
+ * - `abandon_completed`：契約已由雙方簽完、另一份必要文件沒有完成。要確認雙方已同意終止契約並寫原因（#855）。
  * - `null`：不顯示。屋主、承租人、別的組織、viewer 與其他狀態都不顯示。
  */
-export type AbandonView = { mode: 'abandon' } | { mode: 'withdraw_first' } | null;
+export type AbandonView = { mode: 'abandon'; draft: boolean } | { mode: 'withdraw_first' } | { mode: 'abandon_completed' } | null;
 
 export function abandonPanelView(input: AbandonViewInput): AbandonView {
-  if (input.readOnly || !input.isHost) return null;
-  if (input.state === 'draft' && input.canAbandon) return { mode: 'abandon' };
-  if (input.state === 'signing' && input.abandonNeedsWithdraw) return { mode: 'withdraw_first' };
-  return null;
+  if (input.readOnly || !input.isHost || !input.canAbandon) return null;
+  switch (input.abandonBlocker) {
+    case 'document_in_signing':
+      return { mode: 'withdraw_first' };
+    case 'completed_contract_needs_agreement':
+      return { mode: 'abandon_completed' };
+    case 'wrong_state':
+      return null;
+    case null:
+      return { mode: 'abandon', draft: input.state === 'draft' };
+  }
 }

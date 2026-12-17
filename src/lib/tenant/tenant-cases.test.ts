@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -53,13 +54,13 @@ async function seedCase(options: SeedOptions = {}): Promise<{ caseId: string; co
   const contractId = contractStatus ? newUlid() : null;
   await withTx({ kind: 'org', orgId }, async (tx) => {
     await tx.query(
-      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, lease_start, lease_end, monthly_rent)
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, term_start, term_end, monthly_rent)
        VALUES ($1, $2, 'lease', $3, 'self_managed', $4, '2026-01-01', '2026-12-31', 20000)`,
       [caseId, orgId, options.state ?? 'active', options.title ?? '測試案件'],
     );
     if (contractId) {
       await tx.query(`INSERT INTO org.contracts (id, org_id, case_id, status) VALUES ($1, $2, $3, $4)`, [contractId, orgId, caseId, contractStatus]);
-      await tx.query(`UPDATE org.cases SET current_contract_id = $2 WHERE id = $1`, [caseId, contractId]);
+      await tx.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);
     }
     for (const m of options.members ?? []) {
       const partyId = await findOrCreateParty(tx, m.email, m.name);

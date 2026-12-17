@@ -26,7 +26,7 @@ export type RoutingFactsResult =
  * 當事人是屋主與承租人，取租賃的稱謂。
  */
 export function contractTypeOfFacts(facts: RoutingFacts): ContractType {
-  return facts.documentType === 'lease' || facts.documentType === 'management' ? facts.caseKind : 'lease';
+  return facts.documentType === 'lease' || facts.documentType === 'management' || facts.documentType === 'letting_mandate' ? facts.caseKind : 'lease';
 }
 
 /** 沒有分流條件的合約（含 MIL-66 之前建立的）視為自管租賃合約。 */
@@ -55,13 +55,13 @@ export function describeRoutingConditions(c: ContractRoutingConditions): string 
 
 /**
  * 快照換成案件部分。欄位互相矛盾回 null。
- * - 委託管理合約：快照的案件種類只能是委託管理案件（ADR-0018 決議 5）。
+ * - 委託管理合約與委託租賃合約：快照的案件種類只能和合約類型相同（ADR-0018 決議 5）。
  * - 租賃合約：快照的案件種類不能是委託管理案件。
  * - 包租合約與轉租合約（MIL-199）：案件種類由合約類型決定，快照只提供「是否有經紀業者居間」。
  */
 function caseBasisOf(contractType: ContractType, routing: ContractRoutingConditions | undefined): CaseRoutingBasis | null {
-  if (contractType === 'management') {
-    return routing === undefined || routing.caseKind === 'management' ? { caseKind: 'management' } : null;
+  if (contractType === 'management' || contractType === 'letting_mandate') {
+    return routing === undefined || routing.caseKind === contractType ? { caseKind: contractType } : null;
   }
   if (contractType === 'master_lease' || contractType === 'sublease') return { caseKind: contractType };
   const current = routing ?? DEFAULT_ROUTING;
@@ -85,9 +85,9 @@ export function routingFactsOf(contractType: ContractType, stored: unknown): Rou
   }
   const basis = caseBasisOf(contractType, routing);
   if (!basis) {
-    const conditions = contractType === 'management' ? `委託管理合約、${describeRoutingConditions(routing!)}` : describeRoutingConditions(routing!);
+    const conditions = contractType === 'management' || contractType === 'letting_mandate' ? `${contractType === 'management' ? '委託管理合約' : '委託租賃合約'}、${describeRoutingConditions(routing!)}` : describeRoutingConditions(routing!);
     return { ok: false, code: 'undefined_combination', reason: `規則表沒有定義「${conditions}」這個組合` };
   }
-  if (contractType === 'management') return { ok: true, facts: { documentType: 'management', ...basis } };
+  if (contractType === 'management' || contractType === 'letting_mandate') return { ok: true, facts: { documentType: contractType, ...basis } };
   return { ok: true, facts: { documentType: 'lease', brokerMediated: (routing ?? DEFAULT_ROUTING).brokerMediated, ...basis } };
 }

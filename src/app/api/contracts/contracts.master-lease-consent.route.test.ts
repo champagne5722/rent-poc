@@ -1,0 +1,164 @@
+import { NextRequest } from 'next/server';
+import fs from 'node:fs';
+import { PDFDocument } from 'pdf-lib';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadCaseDetail } from '@/lib/case-detail-load';
+import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
+import { DATA_DIR } from '@/lib/db';
+import { FILLED_MASTER_ANNEXES } from '@/lib/master-lease-annex/filled.fixture';
+import { roster, row } from '@/lib/ownership/outcome-cases';
+import { withTx } from '@/lib/pg/database';
+import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { newUlid } from '@/lib/pg/ulid';
+import { POST as advanceDocument } from '../cases/[id]/documents/[documentId]/advance/route';
+import { GET as documentFile } from '../cases/[id]/documents/[documentId]/file/route';
+import { POST as resendConsent } from '../cases/[id]/documents/sublease-consent/send/route';
+import { POST as postAbandon } from '../cases/[id]/abandon/route';
+import { POST as advance } from '../mock/advance/route';
+import { PUT as putContract } from './[id]/route';
+import { GET as getPdf } from './[id]/pdf/route';
+import { GET as getPractitioners, PUT as putPractitioners } from './[id]/practitioners/route';
+import { POST as send } from './[id]/send/route';
+import { POST as postContract } from './route';
+
+// 包租契約書與附件二（#855，ADR-0112 決議 4、5）：同一個動作送出，兩份都完成案件才生效。接縫是 route handler 的 response。
+
+vi.mock('@/lib/db', async (importOriginal) => {
+  const os = await import('node:os');
+  const fsMod = await import('node:fs');
+  const pathMod = await import('node:path');
+  return { ...(await importOriginal<typeof import('@/lib/db')>()), DATA_DIR: fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'master-lease-consent-')) };
+});
+vi.mock('@/lib/current-request-context', async () => ({
+  requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
+}));
+
+let kit: RouteDb;
+beforeAll(async () => {
+  vi.stubEnv('PRACTICE_REGISTRY', 'live');
+  kit = await setupRouteDb();
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await kit.close();
+  fs.rmSync(DATA_DIR, { recursive: true, force: true });
+});
+
+const OWNER = newUlid();
+const params = <T extends Record<string, string>>(value: T) => ({ params: Promise.resolve(value) });
+const req = (method: string, payload?: unknown) =>
+  new NextRequest('http://localhost/api/x', { method, headers: { 'content-type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload) });
+const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+beforeEach(async () => {
+  await kit.reset();
+  await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'owner@example.com', '王大明')`, [OWNER]));
+  await seedPracticeOrg(kit, { orgId: kit.orgA });
+  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+});
+
+/** 填完的包租草稿：欄位、三份附件、指派與契約本文的簽名框。 */
+async function readyDraft(): Promise<{ id: string; caseId: string }> {
+  const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: OWNER, roster: roster('sole', [row('王○明', '0001', null, true)]) });
+  const created = await postContract(req('POST', { property_id: granted.propertyId, case_kind: 'master_lease', request_id: granted.requestId }));
+  expect(created.status).toBe(201);
+  const { id, case_id: caseId } = (await json(created)).data as { id: string; case_id: string };
+  const { options } = (await json(await getPractitioners(req('GET'), params({ id })))).data;
+  const seat = options.seats[0];
+  const entity = seat.entities[0];
+  expect((await putPractitioners(req('PUT', { assignments: [{ slot: seat.ruleId, entityId: entity.id, practitionerId: entity.practitioners[0].id, partySignerId: entity.partySigners[0].id }] }), params({ id }))).status).toBe(200);
+  const box = { page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.05 };
+  const put = await putContract(
+    req('PUT', {
+      fields: { startDate: '2027-01-01', endDate: '2029-12-31', rent: 30000, deposit: 60000, payDay: 5, ...FILLED_MASTER_ANNEXES },
+      signature_fields: [
+        { id: 'a', signer: 'party_a', ...box },
+        { id: 'b', signer: 'party_b', ...box, y: 0.3 },
+        { id: 'p', signer: 'practitioner', slot: seat.ruleId, ...box, y: 0.5 },
+      ],
+    }),
+    params({ id }),
+  );
+  expect(put.status).toBe(200);
+  return { id, caseId };
+}
+
+const detailOf = async (caseId: string) => {
+  const detail = await loadCaseDetail(caseId);
+  if (detail.kind !== 'ok') throw new Error('讀不到案件');
+  return detail;
+};
+const sendOk = async (id: string, payload?: unknown) => {
+  const res = await send(req('POST', payload), params({ id }));
+  expect({ status: res.status, body: await json(res) }).toMatchObject({ status: 200, body: { data: { id } } });
+};
+const advanceContract = (id: string, event: string) => advance(req('POST', { contract_id: id, event }));
+const signersOf = (subjectId: string) =>
+  withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) =>
+    (await tx.query<{ role: string; email: string }>(`SELECT s.role, s.email FROM org.signers s JOIN org.sign_tasks t ON t.id = s.sign_task_id WHERE t.subject_id = $1 ORDER BY s.position`, [subjectId])).rows,
+  );
+
+describe('線上簽署', () => {
+  it('缺立約日或附件：兩份都不送', async () => {
+    const { id, caseId } = await readyDraft();
+    expect((await putContract(req('PUT', { fields: { contractDate: '' } }), params({ id }))).status).toBe(200);
+    const res = await send(req('POST'), params({ id }));
+    expect(res.status).toBe(400);
+    expect((await json(res)).error).toContain('立約日');
+    expect((await detailOf(caseId)).case.state).toBe('draft');
+  });
+
+  it('一次送出兩份，附件二只有出租人簽；契約書先完成時案件仍在簽署中，附件二完成才生效', async () => {
+    const { id, caseId } = await readyDraft();
+    await sendOk(id);
+    const sent = await detailOf(caseId);
+    const consent = sent.documents![0];
+    expect(consent).toMatchObject({ type: 'sublease_consent', status: 'signing' });
+    expect(await signersOf(consent.id!)).toEqual([{ role: 'party_a', email: 'owner@example.com' }]);
+    expect((await signersOf(id)).map((s) => s.email)).toContain('owner@example.com');
+
+    expect((await advanceContract(id, 'completed')).status).toBe(200);
+    expect((await detailOf(caseId)).case.state).toBe('signing');
+    expect((await advanceDocument(req('POST', { event: 'completed' }), params({ id: caseId, documentId: consent.id! }))).status).toBe(200);
+    expect((await detailOf(caseId)).case.state).toBe('active');
+    // 轉租時把這一份交給次承租人（條例第 29 條第 2 項）
+    expect((await documentFile(req('GET'), params({ id: caseId, documentId: consent.id! }))).status).toBe(200);
+  });
+
+  it('附件二被拒簽：案件不生效；能重送，也能在雙方同意終止契約後放棄', async () => {
+    const { id, caseId } = await readyDraft();
+    await sendOk(id);
+    const consent = (await detailOf(caseId)).documents![0];
+    expect((await advanceContract(id, 'completed')).status).toBe(200);
+    expect((await advanceDocument(req('POST', { event: 'declined', reason: '不同意' }), params({ id: caseId, documentId: consent.id! }))).status).toBe(200);
+    const declined = await detailOf(caseId);
+    expect(declined).toMatchObject({ case: { state: 'signing' }, abandonBlocker: 'completed_contract_needs_agreement' });
+    expect(declined.documents![0]).toMatchObject({ status: 'declined', canSend: true });
+
+    expect((await resendConsent(req('POST'), params({ id: caseId }))).status).toBe(200);
+    const again = await detailOf(caseId);
+    expect(again.documents![0]).toMatchObject({ status: 'signing' });
+    expect(again.documents![0].id).not.toBe(consent.id);
+    expect((await advanceDocument(req('POST', { event: 'declined' }), params({ id: caseId, documentId: again.documents![0].id! }))).status).toBe(200);
+
+    const abandoned = await postAbandon(req('POST', { contract_ended_by_agreement: true, reason: '出租人不同意轉租' }), params({ id: caseId }));
+    expect(abandoned.status).toBe(200);
+    const closed = await detailOf(caseId);
+    expect(closed.case.state).toBe('aborted');
+    expect(closed.contracts[0]).toMatchObject({ id, status: 'completed' });
+  });
+});
+
+describe('紙本簽署', () => {
+  it('附件二接在契約書後面一起列印，沒有自己的簽署任務，跟著契約書一起完成', async () => {
+    const { id, caseId } = await readyDraft();
+    const online = await PDFDocument.load(new Uint8Array(await (await getPdf(req('GET'), params({ id }))).arrayBuffer()));
+    await sendOk(id, { method: 'paper' });
+    const paper = await PDFDocument.load(new Uint8Array(await (await getPdf(req('GET'), params({ id }))).arrayBuffer()));
+    expect(paper.getPageCount()).toBeGreaterThan(online.getPageCount());
+
+    const consent = (await detailOf(caseId)).documents![0];
+    expect(consent.status).toBe('signing');
+    expect(await signersOf(consent.id!)).toEqual([]);
+  });
+});

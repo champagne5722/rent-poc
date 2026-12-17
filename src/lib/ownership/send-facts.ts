@@ -29,7 +29,8 @@ export async function loadLeasingAuthorityFacts(
   contract: { id?: string; contract_type: Contract['contract_type']; property_id: string | null },
 ): Promise<LeasingAuthoritySendFactsInput | undefined> {
   if (contract.contract_type === 'management') return contract.id ? loadManagementAuthorityFacts(tx, contract.id) : [failClosedFacts('')];
-  if (!contractTypeDefinition(contract.contract_type).requiresProperty) return undefined;
+  // 委託租賃契約不從物件建立，但受託的單位就是合約的物件：來源申請必須仍然有效（#855）
+  if (contract.contract_type !== 'letting_mandate' && !contractTypeDefinition(contract.contract_type).requiresProperty) return undefined;
   const rentalUnitId = contract.property_id ? await rentalUnitOf(tx, contract.property_id) : null;
   const gate = rentalUnitId ? await getOwnershipGate(tx, rentalUnitId) : { established: false, nodeStatus: null, node: null };
   return leasingAuthorityFactsOf(rentalUnitId ?? '', gate);

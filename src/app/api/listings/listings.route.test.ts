@@ -1,9 +1,11 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { createPropertyAt, createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { withTx } from '@/lib/pg/database';
+import { POST as postContract } from '../contracts/route';
 import { GET as getProperty, PUT as putProperty } from '../properties/[id]/route';
 import { GET as getForProperty, POST as createForProperty } from '../properties/[id]/listing/route';
 import { GET as searchFront } from '../rent/listings/route';
@@ -58,14 +60,6 @@ describe('建立刊登', () => {
     const res = await createForProperty(body(valid), ctx(propertyId));
     expect(res.status).toBe(409);
     expect((await json(res)).code).toBe('property_not_verified');
-  });
-
-  it('業者的組織不能刊登（Phase 1 只開放屋主）', async () => {
-    const propertyId = await createVerifiedProperty(kit);
-    actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
-    const res = await createForProperty(body(valid), ctx(propertyId));
-    expect(res.status).toBe(409);
-    expect((await json(res)).code).toBe('lister_not_allowed');
   });
 
   it('押金超過兩個月租金、含禁用字串，回 400', async () => {
@@ -289,5 +283,66 @@ describe('物件修改後，刊登跟著物件更新（條例第 13 條第 1 項
     const after = (await json(await getOne(get(), ctx(listingId)))).data;
     expect(after.updated_at).toBe(before.updated_at);
     expect(await unlistedNotices()).toHaveLength(0);
+  });
+});
+
+describe('業者的刊登權（#855，ADR-0106 決議 6、10）', () => {
+  const asPractice = () => actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+  const publishWith = (id: string, payload?: unknown) => publish(payload === undefined ? new NextRequest('http://localhost/x', { method: 'POST' }) : body(payload), ctx(id));
+
+  const createListing = async (propertyId: string): Promise<string> => {
+    const res = await createForProperty(body({ ...valid, ...marked }), ctx(propertyId));
+    const created = await json(res);
+    expect({ status: res.status, error: created.error }).toEqual({ status: 201, error: undefined });
+    return created.data.id;
+  };
+
+  async function activeCase(kind: 'master_lease' | 'letting_mandate') {
+    await seedPracticeOrg(kit, {
+      orgId: kit.orgA,
+      licenses: { brokerage: 'verified' },
+      broker: { partyId: newUlid(), email: 'broker@example.com', name: '周經紀' },
+    });
+    const owner = newUlid();
+    await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'owner@example.com', '林屋主')`, [owner]));
+    const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind, submittedByPartyId: owner, address: '台北市大安區某路 1 號' });
+    asPractice();
+    const created = await postContract(body(kind === 'master_lease' ? { property_id: granted.propertyId, case_kind: kind, request_id: granted.requestId } : { case_kind: kind, request_id: granted.requestId }));
+    const createdBody = await json(created);
+    expect({ status: created.status, error: createdBody.error }).toEqual({ status: 201, error: undefined });
+    return { granted, caseId: createdBody.data.case_id as string };
+  }
+
+  it('申請已接受但案件還沒生效：不能刊登', async () => {
+    const { granted } = await activeCase('master_lease');
+    const res = await createForProperty(body({ ...valid, ...marked }), ctx(granted.propertyId));
+    expect({ status: res.status, code: (await json(res)).code }).toEqual({ status: 409, code: 'lister_not_allowed' });
+  });
+
+  it('包租案件生效：能刊登，刊登者標示是業者名稱；案件進入退租中就自動下架', async () => {
+    const { granted, caseId } = await activeCase('master_lease');
+    await activateCase(kit, kit.orgA, caseId, { startDate: '2026-01-01', endDate: '2029-12-31' });
+    const listing = await createListing(granted.propertyId);
+    expect((await publishWith(listing)).status).toBe(200);
+    const read = async () => (await json(await getForProperty(new NextRequest('http://localhost/x'), ctx(granted.propertyId)))).data;
+    expect(await read()).toMatchObject({ status: 'published', lister_label: '測試管理公司' });
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query(`UPDATE org.cases SET state = 'move_out' WHERE id = $1`, [caseId]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    expect(await read()).toMatchObject({ status: 'unlisted', unlisted_reason: 'case_ended' });
+  });
+
+  it('委託租賃案件生效：發布前要指定自家可簽章的經紀人', async () => {
+    const { granted, caseId } = await activeCase('letting_mandate');
+    await activateCase(kit, kit.orgA, caseId, { startDate: '2026-01-01', endDate: '2029-12-31' });
+    const listing = await createListing(granted.propertyId);
+    expect((await json(await publishWith(listing))).code).toBe('broker_required');
+    expect((await json(await publishWith(listing, { broker_employment_id: newUlid() }))).code).toBe('broker_required');
+    const employmentId = await kit.asOwner(
+      async (db) => (await db.query<{ id: string }>(`SELECT id FROM registry.practitioner_employments WHERE certificate_kind = 'real_estate_broker'`)).rows[0].id,
+    );
+    expect((await publishWith(listing, { broker_employment_id: employmentId })).status).toBe(200);
   });
 });

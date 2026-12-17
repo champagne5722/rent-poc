@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  NO_LISTING_RIGHT_MESSAGE,
   createListingRequest,
-  listerBlockedReason,
   listingActions,
   listingBody,
   listingFormInitial,
@@ -114,7 +114,7 @@ describe('刊登的請求', () => {
 
   it('發布與下架：POST，沒有本文', async () => {
     const { fetcher, calls } = fakeFetch(200, { data: { id: 'L1' } });
-    await publishListingRequest('L1', fetcher);
+    await publishListingRequest('L1', undefined, fetcher);
     await unlistListingRequest('L1', fetcher);
     expect(calls.map((c) => [c.url, c.init.method, c.init.body])).toEqual([
       ['/api/listings/L1/publish', 'POST', undefined],
@@ -123,7 +123,7 @@ describe('刊登的請求', () => {
   });
 
   it.each([
-    ['只開放屋主', 409, 'Phase 1 只開放屋主刊登自己的物件', 'lister_not_allowed'],
+    ['沒有刊登權', 409, NO_LISTING_RIGHT_MESSAGE, 'lister_not_allowed'],
     ['物件未核對', 409, '物件的所有權通過核對後才能刊登', 'property_not_verified'],
     ['地址讀不到', 409, '物件地址讀不到縣市與鄉鎮市區', 'address_unparsable'],
     ['禁用字串', 400, '刊登不得含「不可設籍」（租賃住宅市場發展及管理條例第 13 條）', undefined],
@@ -137,24 +137,20 @@ describe('刊登的請求', () => {
     const broken = (async () => {
       throw new Error('offline');
     }) as unknown as typeof fetch;
-    expect(await publishListingRequest('L1', broken)).toEqual({ ok: false, message: '發布失敗' });
+    expect(await publishListingRequest('L1', undefined, broken)).toEqual({ ok: false, message: '發布失敗' });
     const { fetcher } = fakeFetch(500, {});
     expect(await unlistListingRequest('L1', fetcher)).toEqual({ ok: false, message: '下架失敗' });
   });
 });
 
-describe('不能刊登的原因（同 listingBlocked 的前兩個條件）', () => {
-  it('組織不是屋主：回 Phase 1 只開放屋主的原因', () => {
-    expect(listerBlockedReason('practice', null)).toBe('Phase 1 只開放屋主刊登自己的物件');
+describe('沒有刊登權的原因', () => {
+  it('不寫「屋主」：業者的物件頁不顯示委託人的身分', () => {
+    expect(NO_LISTING_RIGHT_MESSAGE).not.toContain('屋主');
   });
 
-  it('物件有來源：回另一句原因，不含「屋主」', () => {
-    const reason = listerBlockedReason('practice', { kind: 'mandate_request' });
-    expect(reason).toBe('這個物件是經申請持有的，Phase 1 不能刊登');
-    expect(reason).not.toContain('屋主');
-  });
-
-  it('屋主自己的物件：回 null，未核對與封存留給 API 回訊息', () => {
-    expect(listerBlockedReason('owner', null)).toBeNull();
+  it('經紀業者發布時帶指定的經紀人', async () => {
+    const { fetcher, calls } = fakeFetch(200, { data: { id: 'L1' } });
+    await publishListingRequest('L1', 'E1', fetcher);
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({ broker_employment_id: 'E1' });
   });
 });

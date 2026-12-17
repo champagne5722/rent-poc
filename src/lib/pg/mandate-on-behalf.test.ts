@@ -1,3 +1,4 @@
+import { ATTACH_CONTRACT_SQL } from '@/lib/case-store/link-sql';
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
@@ -61,7 +62,7 @@ const scopesOf = (run: <T>(fn: (tx: OrgTx) => Promise<T>) => Promise<T>, caseId:
   run(async (tx) => (await tx.query<{ scopes: string[] }>('SELECT scopes FROM registry.on_behalf_mandate($1)', [caseId])).rows.map((r) => r.scopes));
 
 const currentContractOf = (caseId: string) =>
-  asPractice(async (tx) => (await tx.query<{ current_contract_id: string }>('SELECT current_contract_id FROM org.cases WHERE id = $1', [caseId])).rows[0].current_contract_id);
+  asPractice(async (tx) => (await tx.query<{ current_contract_id: string }>('SELECT org.case_contract_id(org_id, id) AS current_contract_id FROM org.cases WHERE id = $1', [caseId])).rows[0].current_contract_id);
 
 /** 業者（app_rw）設定清單的委託範圍。只能在申請完成之前。 */
 const setScopes = (contractId: string, scopes: string[]) =>
@@ -364,7 +365,7 @@ describe('清單與案件的目前合約在申請完成之後凍結（把業者�
     const codeOf = async (sql: string, params: unknown[]) => (await failure(() => asPractice((tx) => tx.query(sql, params))))?.code;
     expect(await codeOf(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection","deposit_management","repair","handover"]'::jsonb WHERE contract_id = $1`, [m.contractId])).toBe('42501');
     expect(await codeOf('DELETE FROM org.contract_mandate_items WHERE contract_id = $1', [m.contractId])).toBe('42501');
-    expect(await codeOf('UPDATE org.cases SET current_contract_id = NULL WHERE id = $1', [m.mandateCase])).toBe('42501');
+    expect(await codeOf('DELETE FROM org.case_documents WHERE case_id = $1', [m.mandateCase])).toBe('42501');
     // 另建一份合約、填想要的範圍、把案件改指向它：新合約的清單寫不進去，案件也改不了
     const forged = newUlid();
     await asPractice((tx) => tx.query(`INSERT INTO org.contracts (id, org_id, contract_type, fields, signature_fields, case_id, status) VALUES ($1, $2, 'management', '{}'::jsonb, '[]'::jsonb, $3, 'completed')`, [forged, practiceOrg, m.mandateCase]));
@@ -375,7 +376,7 @@ describe('清單與案件的目前合約在申請完成之後凍結（把業者�
         [newUlid(), practiceOrg, forged, newUlid(), m.unit.unitId],
       ),
     ).toBe('42501');
-    expect(await codeOf('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [m.mandateCase, forged])).toBe('42501');
+    expect(await codeOf(ATTACH_CONTRACT_SQL, [m.mandateCase, forged])).toBe('42501');
     // 合約改回草稿、把合約從案件拿掉再改：看的是「哪個案件把它當目前合約」，仍然凍結
     await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId]));
     expect(await codeOf(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection"]'::jsonb WHERE contract_id = $1`, [m.contractId])).toBe('42501');
@@ -394,7 +395,7 @@ describe('清單與案件的目前合約在申請完成之後凍結（把業者�
          VALUES ($1, $2, $3, 0, $4, '物件', '地址', '["handover"]'::jsonb, $5)`,
         [newUlid(), practiceOrg, next, newUlid(), m.unit.unitId],
       );
-      await tx.query('UPDATE org.cases SET current_contract_id = $2 WHERE id = $1', [m.mandateCase, next]);
+      await tx.query(ATTACH_CONTRACT_SQL, [m.mandateCase, next]);
     });
     await complete(next, m.mandateCase, m.requestId);
     expect(await scopesOf(asPractice, m.leaseCase)).toEqual([['handover']]);
@@ -535,7 +536,7 @@ describe('notify_mandator_fill_contact：擬約後通知屋主填三項資料（
       try {
         await db.query(
           `UPDATE org.contracts SET fields = jsonb_build_object('mandatorContact', $2::jsonb)
-            WHERE id = (SELECT current_contract_id FROM org.cases WHERE id = $1)`,
+            WHERE id = (SELECT org.case_contract_id(org_id, id) FROM org.cases WHERE id = $1)`,
           [caseId, JSON.stringify(contact)],
         );
       } finally {

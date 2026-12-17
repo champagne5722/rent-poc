@@ -305,29 +305,19 @@ describe('PUT /api/contracts/[id]', () => {
     expect((await json(await getOne(req('GET'), ctx(id)))).data.fields.routing).toEqual(before);
   });
 
-  it('居間只限自己兼營經紀業（MIL-200）：沒有經紀業別的組織把條件改成有居間，回 409，內容不變', async () => {
+  it('居間由平台判定（ADR-0106 決議 8）：PUT 帶的值丟掉，保留平台帶入的值', async () => {
     const { id } = await newContract();
-    const before = (await json(await getOne(req('GET'), ctx(id)))).data.fields.routing;
-    const routing = { caseKind: 'sublease', brokerMediated: true };
-    const res = await PUT(req('PUT', { fields: { routing } }), ctx(id));
-    expect(await snap(res)).toEqual({ status: 409, body: JSON.stringify({ error: '這個組織不能勾選居間', code: 'broker_not_allowed' }) });
-    expect((await json(await getOne(req('GET'), ctx(id)))).data.fields.routing).toEqual(before);
-  });
+    const routingOf = async () => (await json(await getOne(req('GET'), ctx(id)))).data.fields.routing;
+    const before = await routingOf();
+    expect((await PUT(req('PUT', { fields: { routing: { ...before, brokerMediated: true }, rent: 21000 } }), ctx(id))).status).toBe(200);
+    expect(await routingOf()).toEqual(before);
 
-  it('居間：既有合約快照已經是有居間時，原樣再存不擋（快照不回寫）', async () => {
-    const { id } = await newContract();
-    const routing = { caseKind: 'sublease', brokerMediated: true };
+    const brokered = { ...before, brokerMediated: true };
     await withTx({ kind: 'org', orgId: kit.orgA }, (tx) =>
-      tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{routing}', $2::jsonb) WHERE id = $1`, [id, JSON.stringify(routing)]),
+      tx.query(`UPDATE org.contracts SET fields = jsonb_set(fields, '{routing}', $2::jsonb) WHERE id = $1`, [id, JSON.stringify(brokered)]),
     );
-    expect((await PUT(req('PUT', { fields: { routing, rent: 21000 } }), ctx(id))).status).toBe(200);
-  });
-
-  it('居間：舊路徑建立時帶 brokerMediated: true，沒有經紀業別的組織被擋', async () => {
-    const propertyId = await newProperty();
-    const routing = { caseKind: 'lease', businessType: 'self_managed', brokerMediated: true };
-    const res = await createContract(propertyId, { routing });
-    expect(await snap(res)).toEqual({ status: 409, body: JSON.stringify({ error: '這個組織不能勾選居間', code: 'broker_not_allowed' }) });
+    expect((await PUT(req('PUT', { fields: { routing: before } }), ctx(id))).status).toBe(200);
+    expect(await routingOf()).toEqual(brokered);
   });
 
   it.each([

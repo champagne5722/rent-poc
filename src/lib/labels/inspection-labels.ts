@@ -191,7 +191,7 @@ export function inspectionErrorText(code: string | null | undefined, serverMessa
  * 合約是否已完成簽署由伺服器判斷，按下去才會回 no_completed_contract。
  */
 export function createBlockedCode(caseKind: string, caseState: string, kind: InspectionKind = 'move_in'): (typeof CREATE_BLOCKED_CODES)[number] | null {
-  if (caseKind === 'management') return 'not_applicable';
+  if (caseKind === 'management' || caseKind === 'letting_mandate') return 'not_applicable';
   // 退租點交要案件在退租中（先發起退租）。入住點交要案件在生效中
   if (kind === 'move_out') return caseState === 'move_out' ? null : 'not_in_move_out';
   if (caseState !== 'active') return 'wrong_state';

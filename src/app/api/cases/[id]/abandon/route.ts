@@ -4,34 +4,36 @@ import { abandonCase, getCase, type AbandonCaseResult } from '@/lib/case-store';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { requestContext } from '@/lib/current-request-context';
 import { jsonError, jsonOk } from '@/lib/http';
+import { readJson } from '@/lib/org-route';
 import { withTx } from '@/lib/pg/database';
 import { Unauthenticated, toDbContext } from '@/lib/request-context';
 
-// 放棄草稿案件（MIL-253，事實檔 2.2、G3）。草稿的案件轉成已中止（`aborted`），沿用既有的 `abandon` 轉移。
-// 動作是 `case.abandon`：主辦組織的 admin、staff，案件在草稿。沒有案件關係的路徑，所以不經 `withCaseMemberTx`：
+// 放棄案件（MIL-253，事實檔 2.2、G3，#855）。案件轉成已放棄（`aborted`），沿用既有的 `abandon` 轉移。
+// 動作是 `case.abandon`：主辦組織的 admin、staff，案件在草稿或簽署中。沒有案件關係的路徑，所以不經 `withCaseMemberTx`：
 // 屋主、承租人、別的組織、viewer、營運者與只有個人身分的人，回應都與案件不存在逐位元相同。
 // 委託已無效的代管租賃案件也能放棄（動作在 MANDATE_FREEZE_EXEMPT_ACTIONS）。
-// 案件下的合約不刪除。簽署中的案件必須先撤回送簽（POST /api/contracts/[id]/void），案件回到草稿後才能放棄。
+// 案件下的合約與文件不刪除，也不改狀態。還有文件在簽署中時必須先撤回。
 //
-// 請求：POST，不需要本文。本文會被忽略。放棄不收原因。
+// 請求：POST。本文是選填的 JSON `{ reason, contract_ended_by_agreement }`。契約已簽完、另一份必要文件被拒簽或撤回時，兩項都必填。
 // 回應：
 //   200 `{ data: { state: 'aborted' } }`。案件事件是 `aborted`，同交易寫 `case.abandon` 稽核。
-//   409 `wrong_state`：案件不在草稿。簽署中的說明要先撤回送簽，其他狀態說明只有草稿能放棄。
+//   409 `wrong_state`：案件已生效或已結束。
+//   409 `document_in_signing`：還有文件在簽署中。
+//   409 `completed_contract_needs_agreement`：契約已簽完，缺雙方同意終止的確認或原因。
 //   404：案件不存在、格式錯誤、不是主辦組織的 admin 或 staff，回應逐位元相同。
 //   409 只有通過身分與角色檢查的主辦組織成員看得到，所以不洩漏案件存在。
 
-const wrongState = (state: string) =>
-  jsonError(
-    409,
-    state === 'signing' ? '簽署中的案件必須先撤回送簽，回到草稿後才能放棄' : '只有草稿的案件能放棄',
-    'wrong_state',
-  );
+const wrongState = () => jsonError(409, '只有草稿或簽署中的案件能放棄', 'wrong_state');
 
 function abandonResponse(result: AbandonCaseResult): Response {
   if (result.ok) return jsonOk({ data: { state: result.state } });
   switch (result.reason) {
     case 'wrong_state':
-      return wrongState(result.state);
+      return wrongState();
+    case 'document_in_signing':
+      return jsonError(409, '還有文件在簽署中，請先撤回送簽，再放棄案件', result.reason);
+    case 'completed_contract_needs_agreement':
+      return jsonError(409, '契約已由雙方簽署完成。請先和對方談妥終止這份契約，再確認並填寫原因', result.reason);
     case 'not_found':
       // 授權通過後不會發生，防禦用，回應與案件不存在相同
       return caseNotFound();
@@ -41,9 +43,11 @@ function abandonResponse(result: AbandonCaseResult): Response {
 /** 只因案件狀態被拒絕的原因碼：身分與角色都通過，案件狀態與終態唯讀排在最後檢查。 */
 const STATE_DENIALS: readonly string[] = ['state_not_allowed', 'case_closed_read_only'];
 
-export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
+export async function POST(request: NextRequest, { params }: CaseRouteCtx) {
   const caseId = await caseIdOf(params);
   if (!caseId) return caseNotFound();
+  const body = ((await readJson(request)) ?? {}) as { reason?: unknown; contract_ended_by_agreement?: unknown };
+  const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 200) : null;
 
   let rc;
   try {
@@ -62,8 +66,8 @@ export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
       if (!STATE_DENIALS.includes(check.forbidden.reason)) return caseNotFound();
       // 已通過身分與角色檢查的主辦組織成員，讀案件狀態算出說明文字
       const record = await getCase(tx, caseId);
-      return record ? wrongState(record.state) : caseNotFound();
+      return record ? wrongState() : caseNotFound();
     }
-    return abandonResponse(await abandonCase(tx, caseId, { actorPartyId: rc.partyId }));
+    return abandonResponse(await abandonCase(tx, caseId, { actorPartyId: rc.partyId, reason, contractEndedByAgreement: body.contract_ended_by_agreement === true }));
   });
 }

@@ -10,6 +10,8 @@ const LABELS: Record<Exclude<SigningSubjectType, 'contract'>, string> = {
   deposit_settlement: '押金結算單',
   deposit_refund_certificate: '退還證明',
   co_owner_consent: '共有人同意書',
+  sublease_consent: '轉租同意確認書',
+  property_disclosure: '不動產說明書',
 };
 
 export type DocumentSubjectStatus = 'draft' | 'signing' | 'completed' | 'declined' | 'voided';

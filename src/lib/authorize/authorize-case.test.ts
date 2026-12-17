@@ -41,7 +41,7 @@ async function seedCase(state: CaseState, businessType: BusinessType | null = 's
     const caseId = newUlid();
     await insertCase(
       tx,
-      { kind: 'lease', id: caseId, orgId: kit.orgA, state: 'draft', stateVersion: 0, currentContractId: null, caseKind: businessType === null ? 'sublease' : 'lease', businessType, rentalUnitId: '', linkedMandateCaseId: null, linkedMasterLeaseCaseId: null, predecessorCaseId: null, handoverId: null },
+      { kind: 'lease', id: caseId, orgId: kit.orgA, state: 'draft', stateVersion: 0, caseKind: businessType === null ? 'sublease' : 'lease', businessType, rentalUnitId: '', linkedMandateCaseId: null, linkedMasterLeaseCaseId: null, predecessorCaseId: null, handoverId: null },
       { title: 'x', propertyId: null, rentalUnitId: null },
       NOW,
     );
@@ -131,16 +131,19 @@ describe('authorize：案件成員（屋主在自己的組織身分，案件在�
 });
 
 describe('authorize：有案件的合約', () => {
-  it('案件 draft：送簽通過；案件 signing：同一個動作被拒（state_not_allowed）', async () => {
+  it('案件 draft 與 signing：送簽通過；案件 active：同一個動作被拒（state_not_allowed）', async () => {
     const draft = await seedCase('draft');
     await expect(asRole_(kit.orgA, 'staff', (tx) => authorize(tx, 'contract.draft_send', { type: 'contract', id: draft.contractId }))).resolves.toBeDefined();
+    // 一份必要文件已完成、契約被拒簽時，案件留在簽署中，要能重新送簽（ADR-0112 決議 4）
     const signing = await seedCase('signing');
-    expect(await reasonOf(asRole_(kit.orgA, 'staff', (tx) => authorize(tx, 'contract.draft_send', { type: 'contract', id: signing.contractId })))).toBe('state_not_allowed');
+    await expect(asRole_(kit.orgA, 'staff', (tx) => authorize(tx, 'contract.draft_send', { type: 'contract', id: signing.contractId }))).resolves.toBeDefined();
+    const active = await seedCase('active');
+    expect(await reasonOf(asRole_(kit.orgA, 'staff', (tx) => authorize(tx, 'contract.draft_send', { type: 'contract', id: active.contractId })))).toBe('state_not_allowed');
   });
 
   it('authorizeIgnoringState：案件狀態不符回 null，其他拒絕照舊丟 Forbidden', async () => {
-    const signing = await seedCase('signing');
-    const object = { type: 'contract', id: signing.contractId } as const;
+    const active = await seedCase('active');
+    const object = { type: 'contract', id: active.contractId } as const;
     expect(await asRole_(kit.orgA, 'staff', (tx) => authorizeIgnoringState(tx, 'contract.draft_send', object))).toBeNull();
     expect(await reasonOf(asRole_(kit.orgA, 'viewer', (tx) => authorizeIgnoringState(tx, 'contract.draft_send', object)))).toBe('viewer_read_only');
     expect(await reasonOf(asRole_(kit.orgB, 'admin', (tx) => authorizeIgnoringState(tx, 'contract.draft_send', object)))).toBe('object_not_found');

@@ -176,7 +176,7 @@ describe('四種正常路徑', () => {
     expect(body).toMatchObject({ case_kind: 'lease' });
     const [row] = await rows<{ case_kind: string; business_type: string; current_contract_id: string; property_id: string; state: string }>(
       kit.orgA,
-      'SELECT case_kind, business_type, current_contract_id, property_id, state FROM org.cases WHERE id = $1',
+      `SELECT case_kind, business_type, org.case_contract_id(org_id, id) AS current_contract_id, property_id, state FROM org.cases WHERE id = $1`,
       [body.case_id],
     );
     expect(row).toEqual({ case_kind: 'lease', business_type: 'self_managed', current_contract_id: body.id, property_id: propertyId, state: 'draft' });
@@ -190,17 +190,16 @@ describe('四種正常路徑', () => {
   });
 
   it('執業主體組織：包租案件，分流條件是承租人為包租業者', async () => {
-    // 居間只限自己兼營經紀業（MIL-200）：有已驗證的經紀業別才能勾選居間
-    await seedPracticeOrg(kit, { orgId: kit.orgA, licenses: { brokerage: 'verified' } });
+    await seedPracticeOrg(kit, { orgId: kit.orgA });
     actAsOrg(kit.orgA, 'practice');
     const g = await practiceGrant('master_lease');
     const propertyId = g.propertyId;
-    const res = await create(propertyId, 'master_lease', { request_id: g.requestId, routing: { brokerMediated: true } });
+    const res = await create(propertyId, 'master_lease', { request_id: g.requestId });
     expect(res.status).toBe(201);
     const body = (await json(res)).data;
     const [row] = await rows<{ case_kind: string; business_type: string | null; linked_master_lease_case_id: string | null }>(
       kit.orgA,
-      'SELECT case_kind, business_type, linked_master_lease_case_id FROM org.cases WHERE id = $1',
+      `SELECT case_kind, business_type, org.case_prerequisite_id(org_id, id, 'sublet_under') AS linked_master_lease_case_id FROM org.cases WHERE id = $1`,
       [body.case_id],
     );
     expect(row).toEqual({ case_kind: 'master_lease', business_type: null, linked_master_lease_case_id: null });
@@ -211,9 +210,9 @@ describe('四種正常路徑', () => {
     );
     // 包租案件建包租合約，綁包租範本（MIL-199）。合約的分流快照與案件的分流條件一致
     expect(contract.contract_type).toBe('master_lease');
-    expect(contract.fields).toMatchObject({ templateId: 'master-lease-agreement', templateVersion: 3 });
-    expect(contract.fields.routing).toEqual({ caseKind: 'master_lease', brokerMediated: true });
-    expect(contract.fields.routing).toEqual(routingForNewCase('practice', 'master_lease', true));
+    expect(contract.fields).toMatchObject({ templateId: 'master-lease-agreement', templateVersion: 4 });
+    expect(contract.fields.routing).toEqual({ caseKind: 'master_lease', brokerMediated: false });
+    expect(contract.fields.routing).toEqual(routingForNewCase('practice', 'master_lease', false));
   });
 
   it('執業主體組織：轉租案件掛在自家有效的包租案件底下', async () => {
@@ -232,7 +231,7 @@ describe('四種正常路徑', () => {
     const body = (await json(res)).data;
     const [row] = await rows<{ case_kind: string; business_type: string | null; linked_master_lease_case_id: string }>(
       kit.orgA,
-      'SELECT case_kind, business_type, linked_master_lease_case_id FROM org.cases WHERE id = $1',
+      `SELECT case_kind, business_type, org.case_prerequisite_id(org_id, id, 'sublet_under') AS linked_master_lease_case_id FROM org.cases WHERE id = $1`,
       [body.case_id],
     );
     expect(row).toEqual({ case_kind: 'sublease', business_type: null, linked_master_lease_case_id: master.case_id });
@@ -263,7 +262,7 @@ describe('四種正常路徑', () => {
     const body = (await json(res)).data;
     const [row] = await rows<{ case_kind: string; business_type: string; linked_mandate_case_id: string }>(
       kit.orgA,
-      'SELECT case_kind, business_type, linked_mandate_case_id FROM org.cases WHERE id = $1',
+      `SELECT case_kind, business_type, org.case_prerequisite_id(org_id, id, 'managed_under') AS linked_mandate_case_id FROM org.cases WHERE id = $1`,
       [body.case_id],
     );
     expect(row).toEqual({ case_kind: 'lease', business_type: 'managed', linked_mandate_case_id: mandate });
@@ -282,7 +281,7 @@ describe('呼叫端不能偽造上層案件與分流旗標', () => {
     const body = (await json(res)).data;
     const [row] = await rows<{ case_kind: string; business_type: string; linked_master_lease_case_id: string | null; linked_mandate_case_id: string | null }>(
       kit.orgA,
-      'SELECT case_kind, business_type, linked_master_lease_case_id, linked_mandate_case_id FROM org.cases WHERE id = $1',
+      `SELECT case_kind, business_type, org.case_prerequisite_id(org_id, id, 'sublet_under') AS linked_master_lease_case_id, org.case_prerequisite_id(org_id, id, 'managed_under') AS linked_mandate_case_id FROM org.cases WHERE id = $1`,
       [body.case_id],
     );
     expect(row).toEqual({ case_kind: 'lease', business_type: 'self_managed', linked_master_lease_case_id: null, linked_mandate_case_id: null });
@@ -309,42 +308,14 @@ describe('呼叫端不能偽造上層案件與分流旗標', () => {
   });
 });
 
-describe('居間只限主辦組織自己兼營經紀業（MIL-200，ADR-0029 決議 3）', () => {
-  const BLOCKED = { status: 409, body: JSON.stringify({ error: '這個組織不能勾選居間', code: 'broker_not_allowed' }) };
-
-  it('屋主組織送 brokerMediated: true 被擋，什麼都不寫', async () => {
+describe('居間由平台判定（ADR-0106 決議 8、#855）', () => {
+  it('沒有生效的委託租賃案件：請求帶 brokerMediated: true 也不算，兼營經紀業的組織也一樣', async () => {
+    await seedPracticeOrg(kit, { orgId: kit.orgA, licenses: { brokerage: 'verified' } });
     actAsOrg(kit.orgA, 'owner');
     const propertyId = await createPropertyAt(kit, 'verified');
-    expect(await snap(await create(propertyId, 'lease', { routing: { brokerMediated: true } }))).toEqual(BLOCKED);
-    expect(await counts()).toEqual({ cases: 0, contracts: 0 });
-  });
-
-  it('屋主組織不送 brokerMediated 照常建立', async () => {
-    actAsOrg(kit.orgA, 'owner');
-    const propertyId = await createPropertyAt(kit, 'verified');
-    expect((await create(propertyId, 'lease', { routing: { brokerMediated: false } })).status).toBe(201);
-  });
-
-  it('業者組織沒有登錄經紀業別：被擋，與屋主組織同一個回應', async () => {
-    await seedPracticeOrg(kit, { orgId: kit.orgA });
-    actAsOrg(kit.orgA, 'practice');
-    const propertyId = await practiceProperty();
-    expect(await snap(await create(propertyId, 'master_lease', { routing: { brokerMediated: true } }))).toEqual(BLOCKED);
-  });
-
-  it('業者組織的經紀業別登錄了但還沒驗證：被擋', async () => {
-    await seedPracticeOrg(kit, { orgId: kit.orgA, licenses: { brokerage: 'pending' } });
-    actAsOrg(kit.orgA, 'practice');
-    const propertyId = await practiceProperty();
-    expect(await snap(await create(propertyId, 'master_lease', { routing: { brokerMediated: true } }))).toEqual(BLOCKED);
-    expect(await counts()).toEqual({ cases: 0, contracts: 0 });
-  });
-
-  it('只看自己組織的登錄：別的組織有已驗證的經紀業別，不影響這個組織', async () => {
-    await seedPracticeOrg(kit, { orgId: kit.orgB, licenses: { brokerage: 'verified' }, withManager: false });
-    await seedPracticeOrg(kit, { orgId: kit.orgA });
-    actAsOrg(kit.orgA, 'practice');
-    const propertyId = await practiceProperty();
-    expect(await snap(await create(propertyId, 'master_lease', { routing: { brokerMediated: true } }))).toEqual(BLOCKED);
+    const res = await create(propertyId, 'lease', { routing: { brokerMediated: true } });
+    expect(res.status).toBe(201);
+    const [contract] = await rows<{ fields: { routing: unknown } }>(kit.orgA, 'SELECT fields FROM org.contracts WHERE id = $1', [(await json(res)).data.id]);
+    expect(contract.fields.routing).toEqual({ caseKind: 'lease', businessType: 'self_managed', brokerMediated: false });
   });
 });

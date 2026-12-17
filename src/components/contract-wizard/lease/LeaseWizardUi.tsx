@@ -32,6 +32,7 @@ import type {
   EquipmentVocabularyItem,
   LeaseFamilyTerms,
   LeaseTermsFields,
+  MasterLeaseContractFields,
 } from '@/lib/types';
 import { REPAIR_RESPONSIBILITIES, REPAIR_RESPONSIBILITY_LABELS } from '@/lib/types';
 import type { ContractType } from '@/lib/labels';
@@ -65,6 +66,10 @@ import StatusAnnexEditor from '../StatusAnnexEditor';
 import { LeaseScopeCard, SubleaseMailingAddressField } from './LeaseFamilyTermsEditor';
 import { hasLeaseScope, hasSubleaseAddress, leaseTermsFormValuesOf, mergeLeaseTerms, type LeaseTermsFormValues } from './lease-terms-form';
 import { LEASE_SCOPE_TEXT, SUBLEASE_MAILING_ADDRESS_LABEL, wizardPartyBLabel } from '@/lib/labels/lease-family-labels';
+import { conditionAnnexFromEquipment, conditionAnnexIssues } from '@/lib/master-lease-annex';
+import { blankRepairAnnex, repairAnnexIssues } from '@/lib/master-lease-annex/repair';
+import { usesConditionAnnex } from '@/lib/master-lease-clauses';
+import { ConditionAnnexCard, RepairAnnexCard } from './MasterLeaseAnnexCards';
 import { TemplateNotice } from '../TemplateNotice';
 import styles from '../steps.module.css';
 
@@ -74,7 +79,7 @@ const OPTIONAL_CLAUSES = optionalClausesFor('lease');
  * 這個畫面服務的欄位形狀：租賃類合約（租賃、包租、轉租）共用的欄位，加上只有轉租合約與租賃合約才有的現況確認附件。
  * 包租合約與轉租合約沿用同一個畫面（MIL-199），只有標籤與條件依合約類型取，版面不變。
  */
-export type LeaseUiFields = LeaseTermsFields & { statusAnnex?: StatusAnnex; terms?: LeaseFamilyTerms };
+export type LeaseUiFields = LeaseTermsFields & { statusAnnex?: StatusAnnex; terms?: LeaseFamilyTerms } & Pick<MasterLeaseContractFields, 'contractDate' | 'conditionAnnex' | 'repairAnnex'>;
 
 /** 租賃合約的畫面，沒有帶合約類型時的預設。 */
 const LEASE_TYPE: ContractType = 'lease';
@@ -354,6 +359,8 @@ function LeaseFieldsStep({
   const equipmentInClauses = contractType !== LEASE_TYPE;
   // 轉租的乙方在畫面上叫「次承租人」。合約 PDF 與條文的稱謂照 labels，不受影響（MIL-263 段一）
   const partyBTitle = wizardPartyBLabel(contractType, labels.partyB);
+  // 包租契約書範本 v4 起：立約日、附件一與附件三（#855）
+  const hasMasterAnnexes = contractType === 'master_lease' && usesConditionAnnex(fields);
   const extraLabel = LEASE_FAMILY_EXTRA_CLAUSE_LABELS[contractType] ?? extraClauseLabel(fields);
   const statusAnnex = fields.statusAnnex ?? defaultStatusAnnex();
   const changeStatusAnnex = (next: StatusAnnex) => onFieldsChange({ ...fields, statusAnnex: next });
@@ -453,6 +460,11 @@ function LeaseFieldsStep({
                 </Form.Item>
               </Col>
             </Row>
+            {hasMasterAnnexes && (
+              <Form.Item name="contractDate" label="立約日" extra="印在契約書、附件二與附件三。" rules={[{ required: true, message: '請選擇立約日' }]}>
+                <DatePicker />
+              </Form.Item>
+            )}
             <Form.Item name="extra" label={`其他約定事項（${extraLabel}）`} className={styles.flush}>
               <Input.TextArea rows={3} placeholder="無則留空" />
             </Form.Item>
@@ -492,6 +504,13 @@ function LeaseFieldsStep({
           />
         )}
       </Card>
+
+      {hasMasterAnnexes && (
+        <>
+          <ConditionAnnexCard annex={fields.conditionAnnex ?? conditionAnnexFromEquipment(contractEquipmentAnnex(fields))} onChange={(conditionAnnex) => onFieldsChange({ ...fields, conditionAnnex })} />
+          <RepairAnnexCard annex={fields.repairAnnex ?? blankRepairAnnex()} onChange={(repairAnnex) => onFieldsChange({ ...fields, repairAnnex })} />
+        </>
+      )}
 
       {statusAnnexShown && (
         <Card size="small" title={`${STATUS_ANNEX_TITLE}（${STATUS_ANNEX_LEGAL_NAME}）`}>
@@ -596,9 +615,19 @@ function leaseSummaryItems(fields: LeaseUiFields, { labels }: SummaryContext, co
           },
         ]
       : []),
+    ...(contractType === 'master_lease' && usesConditionAnnex(fields)
+      ? [
+          { key: 'contractDate', label: '立約日', children: fields.contractDate || '—' },
+          { key: 'conditionAnnex', label: '附件一', children: annexProgress(conditionAnnexIssues(fields.conditionAnnex).length) },
+          { key: 'repairAnnex', label: '附件三', children: annexProgress(repairAnnexIssues(fields.repairAnnex).length) },
+          { key: 'subleaseConsent', label: '附件二', children: '由契約帶出，和契約書一起送給出租人簽' },
+        ]
+      : []),
     { key: 'extra', label: '其他約定事項', span: 2, children: fields.extra || '（無）' },
   ];
 }
+
+const annexProgress = (missing: number) => (missing === 0 ? '都已填完' : `還有 ${missing} 個項目要處理`);
 
 /** GET /api/contracts/[id] 載入欄位到第②步表單的值。 */
 interface LeaseFormValues {
@@ -611,6 +640,8 @@ interface LeaseFormValues {
   startDate?: dayjs.Dayjs | null;
   endDate?: dayjs.Dayjs | null;
   payDay?: number | null;
+  /** 包租契約書範本 v4 起才有。 */
+  contractDate?: dayjs.Dayjs | null;
   extra?: string;
   /** 包租與轉租合約才有（MIL-211 畫面段甲）。 */
   terms?: LeaseTermsFormValues;
@@ -644,6 +675,7 @@ const leaseFormHandlers = (contractType: ContractType): Pick<WizardTypeUi<LeaseU
       endDate: fields.endDate ? dayjs(fields.endDate) : null,
       payDay: fields.payDay,
       extra: fields.extra,
+      ...(contractType === 'master_lease' ? { contractDate: fields.contractDate ? dayjs(fields.contractDate) : null } : {}),
       ...(hasLeaseScope(contractType) ? { terms: leaseTermsFormValuesOf(fields.terms) } : {}),
     } satisfies LeaseFormValues;
   },
@@ -659,6 +691,7 @@ const leaseFormHandlers = (contractType: ContractType): Pick<WizardTypeUi<LeaseU
     // terms 是巢狀路徑，表單值裡的 terms 只有範圍與通訊地址。其餘選項由 base 保留
     const terms = mergeLeaseTerms(base.terms, v.terms, contractType);
     if (terms) merged.terms = terms;
+    if ('contractDate' in v) merged.contractDate = v.contractDate ? v.contractDate.format('YYYY-MM-DD') : '';
     return merged;
   },
 

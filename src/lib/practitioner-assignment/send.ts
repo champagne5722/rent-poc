@@ -19,6 +19,7 @@ import type { OrgTx } from '../pg/with-tx';
 import { checkStatusAnnexSignatureFields, proxyOwnerSendReasons, reviewPeriodSendReasons, type SendBlockReason, type SendNotice } from '../send-preconditions';
 import { templateReviewBlock } from '../template-review';
 import { loadContractRoutingFacts, type ContractRoutingLoad } from '../signature-routing/repository';
+import type { SignaturePlan } from '../signature-routing';
 import { prepareContractSigners } from '../signing';
 import type { Signer } from '../signing-module/provider';
 import type { Contract } from '../types';
@@ -31,6 +32,8 @@ export type PreparedContractSend =
   | {
       ok: true;
       signers: Signer[];
+      /** 命中的簽署序列。附件頁的簽名框由平台依它補上（annex-signature-fields.ts）。 */
+      plan: SignaturePlan;
       /** 草稿 PDF 與送簽 PDF 的簽署欄資料。 */
       printed: Record<string, PrintedPractitioner>;
       /** 換證窗口內的提醒。仍得送簽，畫面顯示期限。 */
@@ -133,6 +136,7 @@ export async function prepareContractSend(
   return {
     ok: true,
     signers: prepared.signers,
+    plan: prepared.plan,
     printed: evaluation.printed,
     notices: evaluation.notices,
     ...(evaluation.records.length > 0 ? { sendContext: { kind: 'contract_send' as const, records: evaluation.records } } : {}),

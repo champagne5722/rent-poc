@@ -1,3 +1,4 @@
+import { isEntrustmentCaseKind, type StatutoryCaseKind } from '../cases/case-kind';
 import { appendAudit } from '../audit';
 import { Forbidden } from '../authorize';
 import { isTenantRelation } from '../cases';
@@ -354,12 +355,12 @@ export type CreateResult = { ok: true; view: InspectionView } | { ok: false; rea
  */
 export async function createInspection(tx: OrgTx, input: { caseId: string; kind: InspectionKind; actorPartyId: string }): Promise<CreateResult> {
   const { rows } = await tx.query<{ case_kind: string; state: string; current_contract_id: string | null }>(
-    `SELECT case_kind, state, current_contract_id FROM org.cases WHERE id = $1 AND org_id = ${ORG} FOR SHARE`,
+    `SELECT case_kind, state, org.case_contract_id(org_id, id) AS current_contract_id FROM org.cases WHERE id = $1 AND org_id = ${ORG} FOR SHARE`,
     [input.caseId],
   );
   const kase = rows[0];
   if (!kase) throw new Error(`案件 ${input.caseId} 不存在`);
-  if (kase.case_kind === 'management') return { ok: false, reason: 'not_applicable' };
+  if (isEntrustmentCaseKind(kase.case_kind as StatutoryCaseKind)) return { ok: false, reason: 'not_applicable' };
   if (input.kind === 'move_in' && kase.state !== 'active') return { ok: false, reason: 'wrong_state' };
   if (input.kind === 'move_out' && kase.state !== 'move_out') return { ok: false, reason: 'not_in_move_out' };
   const contract = kase.current_contract_id

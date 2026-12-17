@@ -70,6 +70,7 @@ describe('prepareContractSigners：同一人兼任', () => {
     const result = prepareContractSigners(contract([B, P, A]), MASTER_LEASE, practitioners, identities);
     expect(result).toEqual({
       ok: true,
+      plan: expect.objectContaining({ baseRuleId: 'lease.master_lease' }),
       signers: [
         { role: 'party_b', name: '王租客', email: 'tenant@example.com', signatureFields: [B] },
         {
