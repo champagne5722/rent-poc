@@ -86,7 +86,7 @@ fields.routing =
   | { caseKind: 'management' | 'master_lease' | 'sublease'; brokerMediated: boolean }
 ```
 
-只有租賃案件有 `businessType`（ADR-0030 決議 3，MIL-203）。2026-11-28 以前建立的合約存舊形狀，見下面的「舊快照」。
+只有租賃案件有 `businessType`（ADR-0030 決議 3，MIL-203）。
 
 讀取規則：
 

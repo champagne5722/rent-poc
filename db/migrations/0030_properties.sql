@@ -129,7 +129,7 @@ CREATE TABLE registry.rental_units (
   suffix                 text NOT NULL,
   label                  text,
   floor                  text,
-  -- 值的集合由 B 線定案並補 CHECK。這張票只用 whole（整戶）與 active
+  -- whole 是整戶，sublet 是分租
   unit_type              text NOT NULL,
   status                 text NOT NULL DEFAULT 'active',
   merged_into_id         text REFERENCES registry.rental_units (id),
@@ -964,20 +964,6 @@ $$;
 REVOKE ALL ON FUNCTION registry.create_sublet_unit(text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.create_sublet_unit(text, text, text, text) TO app_rw;
 
--- 補建號
--- 回傳結果，由呼叫端決定交易要不要回滾。
---
--- 誰能呼叫：app_rw，且必須在組織脈絡內。呼叫者組織必須有物件指向 p_anchor_id 的單位：
---   別的組織的錨點與不存在的錨點，錯誤完全相同（P0002）。
--- 回傳一列 (outcome, item_id, property_id)：
---   keyed            鍵沒人用，錨點轉已建號。item_id、property_id 都是 NULL。
---   collision_queued 鍵已被別的組織登錄。錨點維持待驗證，宣稱的鍵存進審核項目 p_item_id（審核單號）。
---   own_existing     鍵已被自己組織登錄。property_id 是自己的物件，不建審核項目，不算進額度。
---   rate_limited     24 小時內的撞號回應已達上限。什麼都不寫，由呼叫端記錄（record_collision_limit_hit）。
--- 為什麼回傳而不是 RAISE：RAISE 會讓同一個交易的稽核事件回滾，撞號必須留下稽核。
--- 回傳值只有呼叫者自己的 ID，不含對方組織的名稱、統編、人員、物件與 ID。
--- 頻率限制在這裡檢查：先用組織為單位的 advisory lock 排隊，再數，再寫，並行請求無法同時通過。
--- 兩個交易搶同一個鍵時，後到的在 UPDATE 遇到唯一索引衝突（23505），改走撞號流程，不外露索引的錯誤。
 -- 補建號：核對中不能修正，通過核對後改送審核台
 -- 依核對的進度分成兩種情況：
 --   物件有待驗證的節點（文件正在核對）：回 55000，與已合併或停用的物件同一種錯誤。
@@ -989,15 +975,15 @@ GRANT EXECUTE ON FUNCTION registry.create_sublet_unit(text, text, text, text) TO
 --   keyed        鍵存進呼叫者自己的錨點（登錄申請）。item_id、property_id 都是 NULL。
 --   own_existing 自己組織已有鍵相同的物件。property_id 是自己的物件，什麼都不寫。
 --   rekey_queued 物件已成立：不改鍵，排一張 anchor_rekey 項目。想改成的鍵與目前的鍵相同時不排項目，回傳相同。
--- 不再有 collision_queued：這個函式不讀別的組織的任何東西，所以沒有「撞到別人」的分支。
+-- 這個函式不讀別的組織的任何東西，所以沒有「撞到別人」的結果。
 -- 回傳值只有呼叫者自己的 ID。
--- 並行：同一個組織對同一個鍵的登錄用組織層級的鎖排隊（原本靠全域唯一索引排隊，索引放寬後要自己排）。
+-- 並行：同一個組織對同一個鍵的登錄用組織層級的鎖排隊（唯一索引只套用已成立的物件，擋不住同組織的申請）。
 --   後到的看得到先到的列，回 own_existing。
 -- assign_anchor_key
 -- 兩個判定：
 --   a. 錨點狀態是 merged 時，呼叫者的節點已核對、物件已成立（registry.org_established_on），而且整戶單位還是 active，
 --      才繼續往下。
---   b. 「已成立」的判定從錨點自己的 established_at 改成沿合併鏈的 registry.anchor_established。合併的錨點自己的
+--   b. 「已成立」的判定用沿合併鏈的 registry.anchor_established，不看錨點自己的 established_at。合併的錨點自己的
 --      established_at 是空值，要看存續的錨點。沒有合併的錨點，兩者相同。
 -- 結果：加入的共有人送修正建號，得到與一般屋主相同的回應。物件已成立，所以不直接改鍵：想改的鍵與錨點目前的鍵不同時，
 --   排一張 anchor_rekey 項目（對象是共有人自己的錨點），回 rekey_queued；相同時什麼都不排，回傳相同。

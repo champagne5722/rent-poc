@@ -33,7 +33,7 @@ describe('案件種類', () => {
   });
 
   it('只有四個值', async () => {
-    await expect(insertCase(practiceOrg, { case_kind: 'rental', business_type: 'managed' })).rejects.toThrow(/check constraint/);
+    await expect(insertCase(practiceOrg, { case_kind: 'rental' })).rejects.toThrow(/cases_case_kind_check/);
   });
 });
 

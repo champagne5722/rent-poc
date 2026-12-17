@@ -531,19 +531,18 @@ REVOKE ALL ON FUNCTION registry.normalize_ownership_roster(jsonb, text) FROM PUB
 
 -- 內部函式：寫入與草稿
 -- 寫一份所有權部：標頭、各列、申請人那一列的對應。p_roster 必須是 normalize_ownership_roster 的輸出。
--- p_roster_id 由呼叫端提供（判定的編號）。節點必須是呼叫者組織自己的已驗證節點，而且在 p_anchor_id 上。
+-- p_roster_id 由呼叫端提供（判定的編號）。節點必須是呼叫者組織自己的已驗證節點。
 -- 結構與合計由延遲的觸發器在交易結束時再檢查一次。
--- 誰能呼叫：只有 decide_ownership_check 與之後的票（MIL-225 的所有權變更與補交謄本）。
 -- 內部函式：記錄所有權部
 --   1. 所有權部記在存續的錨點（p_anchor_id 必須是合併鏈的最後一個，也就是 anchor_survivor(p_anchor_id) = p_anchor_id）。
 --      節點的錨點只要與 p_anchor_id 有同一個存續錨點。規則 1 的節點就在 p_anchor_id 上，規則 3 的申請人在併入之後也是。
 --   2. 多一個參數 p_stamp_link_date：為真時，申請人那一筆對應寫下這份謄本自己的列印日期（printed_on）。
 --      規則 3 的申請人讀到自己謄本的日期，與他的所有權部標頭相同。規則 1 不填。
 -- p_roster 必須是 normalize_ownership_roster 的輸出。節點必須是呼叫者組織自己的已驗證節點。
--- 誰能呼叫：只有 decide_ownership_check。app_rw 與 PUBLIC 沒有 EXECUTE。寫的表只有 registry 的所有權部四張表之三（標頭、列、對應）。
--- 差異：每一列多寫四個欄位，值取自 p_roster（normalize_ownership_roster 的輸出，或舊草稿，舊草稿沒有新鍵時是 NULL）。
+-- 寫的表只有 registry 的所有權部四張表之三（標頭、列、對應）。
+-- 每一列另有四個欄位，值取自 p_roster（normalize_ownership_roster 的輸出，或舊草稿，舊草稿沒有新鍵時是 NULL）。
 -- 登記日期與原因發生日期不得晚於標頭的列印日期，表的 CHECK 看不到標頭，所以這裡再擋一次。
--- 誰能呼叫：只有 decide_ownership_check 與之後的票（個案決定落地）。app_rw 與 PUBLIC 沒有 EXECUTE。
+-- 誰能呼叫：只有 decide_ownership_check 與 decide_ownership_conflict。app_rw 與 PUBLIC 沒有 EXECUTE。
 CREATE FUNCTION registry.record_ownership_roster(
   p_roster_id       text,
   p_anchor_id       text,
@@ -613,8 +612,8 @@ REVOKE ALL ON FUNCTION registry.record_ownership_roster(text, text, text, text, 
 --   不回 recorded_at 與 recorded_by。
 -- 沒有所有權部的已核對物件回固定形狀：單獨所有、一列、1/1、遮罩姓名取自呼叫者自己的節點、
 --   is_mine 為真、printed_on 為 NULL、recorded 為 false。
--- 同一個鏈上有多份所有權部時取列印日期最新的一份（同日取較晚寫入的）。現在只會寫第一份，取代舊份屬於 MIL-225。
--- 差異只有 is_mine：只算活的節點的對應。
+-- 同一個鏈上有多份所有權部時取列印日期最新的一份（同日取較晚寫入的），呼叫者有活的對應時以下面的規則為準。
+-- is_mine 只算活的節點的對應。
 -- 活的節點是指在 verified_ownership_keys 有列。同一個組織失效後重新核對，舊節點留下的對應不再算成他的那一列。
 -- 加入為共有人的組織沿合併鏈讀到存續物件的那一份所有權部，每一列的 is_mine 照對應算：他自己那一列是 true。
 -- printed_on：呼叫者自己活的對應有列印日期時回它（加入的共有人，是他自己謄本的日期），否則回所有權部的。
@@ -628,7 +627,7 @@ REVOKE ALL ON FUNCTION registry.record_ownership_roster(text, text, text, text, 
 --      為什麼：別人謄本的列印日期不得給留下來的共有人，他會推知有人最近交了謄本。
 -- is_mine 只算活的節點的對應。
 --   任何欄位都不回組織或節點的 ID。依據見 ADR-0031 的 2026-11-29 補充。
--- 新的四欄（登記日期、原因發生日期、登記原因、原因文字）只在這一列是呼叫者自己的、而且對應不是帶過來的時候回值，其他一律 NULL：
+-- 四欄（登記日期、原因發生日期、登記原因、原因文字）只在這一列是呼叫者自己的、而且對應不是帶過來的時候回值，其他一律 NULL：
 --   1. 其他共有人的列回 NULL：登記日期是別人取得的日期，登記原因（贈與、繼承、拍賣）是別人的私事。
 --      法規沒有要求共有人之間共用這幾項（2026-11-29 的決定，MIL-237 的 L1）。不靠畫面藏。
 --   2. 對應是帶過來的（規則 3 之後留下來的共有人）回 NULL，連自己那一列也是：
@@ -988,7 +987,7 @@ REVOKE ALL ON FUNCTION registry.guard_verified_ownership_key() FROM PUBLIC;
 
 -- 延遲檢查：直接 SQL 也繞不過
 -- 交易結束時檢查一份所有權部：列數與標頭相符且連續，類型與列數相符，單獨所有是 1/1，其餘各列合計等於 1。
--- p_require_link 為真時（標頭新增時）還要檢查剛好有一筆對應。之後補對應不會再觸發標頭的檢查。
+-- p_require_link 為真時（標頭新增時）還要檢查剛好有一筆「不是帶過來的」對應。之後補對應不會再觸發標頭的檢查。
 -- 誰能呼叫：只有觸發器。SECURITY DEFINER：延遲到交易結束才執行，不受當時的角色影響。
 -- 延遲檢查：標頭新增時剛好一筆「不是帶過來的」對應
 -- p_require_link 為真時，數的是 carried = false 的對應。
@@ -1184,7 +1183,7 @@ SET LOCAL ROLE app_owner;
 -- 誰能呼叫：app_rw，而且必須是平台營運者在平台組織的脈絡（assert_operator），與 precheck_ownership_conflict 相同。
 --   業者與其他組織成員呼叫會被拒（42501）。在登錄方的組織脈絡也會被拒，所以不會在登錄方的鏈寫存取事件。
 -- 輸入：審核項目與營運者準備填的判定。所有權部的驗證與正規化和判定時相同，不合格丟 22023。
--- 回傳 text：
+-- outcome 的意思：
 --   establish、join、ownership_change、conflict  按下通過時會得到的結果。
 --   held     項目已有未決的個案。
 --   failed   兩項比對有一項不符，節點會轉驗證失敗。
@@ -1192,8 +1191,7 @@ SET LOCAL ROLE app_owner;
 --   resolved 項目已經結案。
 -- 不寫任何表。取同一個鍵的建議鎖，讓預覽與同時進行的判定排隊，結果不會讀到一半的資料。
 -- 結果只代表「現在」。真正的結果由 decide_ownership_check 在鎖內重算，以它為準。
--- 為什麼只回種類：營運者需要知道會發生什麼事。失效的組織數與案件數屬於規則 3，之後的段落再加。
--- 回到 app_owner（不是 RESET ROLE：runner 用 SET LOCAL ROLE 切成 app_owner，RESET 會回到管理者）
+-- 為什麼只回種類：營運者需要知道會發生什麼事。所有權變更另回失效的組織數與案件數（見下）。
 -- 誰能呼叫：app_rw，而且必須是平台營運者在平台組織的脈絡（assert_operator）。
 -- 回傳 jsonb：
 --   { "outcome": "establish" | "join" | "conflict" | "held" | "failed" | "resolved" }

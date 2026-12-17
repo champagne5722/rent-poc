@@ -209,13 +209,12 @@ CREATE INDEX contracts_case ON org.contracts (org_id, case_id) WHERE case_id IS 
 -- valid_period 是成員關係有效的區間。結案不結束它（ADR-0016 決議 15，唯讀由 authorize() 依案件狀態判斷）；
 -- 委託終止或移交生效時由系統關閉受託人的列（MIL-119）。
 -- org.case_members 的席位欄
--- 簽章人員（執業人員席位與當事人簽署人）存成案件成員（ADR-0021 決議 4 的過渡條件由此取代，有案件的合約適用）。
+-- 簽章人員（執業人員席位與當事人簽署人）存成案件成員。
 --   slot             席位的 rule_id（簽章分流規則列），一個席位同時只有一列有效。
 --   entity_id        執業主體，registry.practice_entities.id。registry 是全域表，不能建外鍵。
 --   employment_id    任職 ID，registry.practitioner_employments.id。執業人員席位的候選 ID 就是它。
 --   party_signer_id  當事人簽署人，control.org_memberships.id。執業主體不是當事人（經紀人席位）時為空。
 -- party_id 是執業人員自己的 party，relation 是 practitioner 或 broker。四個席位欄要嘛都沒有（一般成員），要嘛有前三個。
--- 沒有案件的合約不適用，仍用 org.contract_practitioner_assignments（MIL-203 移除）。
 CREATE TABLE org.case_members (
   id              text PRIMARY KEY CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
   org_id          text NOT NULL REFERENCES control.orgs (id),
@@ -254,7 +253,6 @@ CREATE INDEX case_members_party ON org.case_members (party_id);
 
 -- org.case_events：案件事件
 -- 只記案件的轉移與案件層動作，不抄合約歷程（ADR-0016 決議 2）。append-only，資料庫層用 trigger 擋下。
--- type 的清單與 src/lib/cases/transitions.ts 的 CASE_EVENT_TYPES 一致，case-schema.test.ts 逐一驗證。
 -- member_replaced 是承租人 email 更新（P0-21 AC5）。類型清單與 src/lib/cases/transitions.ts 的 CASE_EVENT_TYPES 一致，case-rls.test.ts 逐一驗證。
 CREATE TABLE org.case_events (
   id             text PRIMARY KEY CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
@@ -516,7 +514,7 @@ CREATE TABLE org.contract_mandate_items (
   rental_unit_id   text REFERENCES registry.rental_units (id),
   UNIQUE (org_id, id),
   UNIQUE (org_id, contract_id, position),
-  -- 同一份合約內，一個租賃單位一列
+  -- 同一份合約內，一個物件列一列。一個租賃單位一列由下面的部分唯一索引保證
   UNIQUE (org_id, contract_id, property_id),
   -- 清單屬於草稿，草稿刪除時一起刪（ADR-0006 只有草稿可刪）
   FOREIGN KEY (org_id, contract_id) REFERENCES org.contracts (org_id, id) ON DELETE CASCADE

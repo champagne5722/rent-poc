@@ -88,7 +88,6 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     const annexError = statusAnnexInputError(isRecord(body.fields) ? body.fields.statusAnnex : undefined);
     if (annexError) return jsonError(400, annexError);
 
-    // 舊形狀的分流條件換成新形狀再存，新寫入不留舊值（MIL-203）。
     // 委託管理合約（MIL-212）：委託人由申請帶入、範本綁定由建立時決定、平台帶入的欄位只由伺服器端寫入，所以不是請求直接蓋在草稿上，
     // 而是經 mergeManagementDraft 只收白名單內的鍵，再由伺服器端重新帶入平台資料
     let fields: ContractFields;

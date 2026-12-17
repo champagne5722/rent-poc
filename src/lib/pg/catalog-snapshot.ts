@@ -41,7 +41,12 @@ const CATALOG_QUERIES = [
      FROM pg_roles WHERE rolname NOT LIKE 'pg\\_%'`,
   `SELECT 'membership ' || m.roleid::regrole || ' to ' || m.member::regrole AS key,
           string_agg(concat_ws(' ', 'admin=' || admin_option, 'inherit=' || inherit_option, 'set=' || set_option, 'by=' || grantor::regrole), '; ' ORDER BY grantor::regrole::text) AS value
-     FROM pg_auth_members m WHERE m.roleid::regrole::text NOT LIKE 'pg\\_%' GROUP BY m.roleid, m.member`,
+     FROM pg_auth_members m WHERE m.member::regrole::text NOT LIKE 'pg\\_%' GROUP BY m.roleid, m.member`,
+  `SELECT 'database' AS key, 'owner=' || d.datdba::regrole || ' acl=' || ${acl('d.datacl', 'd', 'd.datdba')} AS value
+     FROM pg_database d WHERE d.datname = current_database()`,
+  `SELECT 'sequence-parameters ' || n.nspname || '.' || c.relname AS key,
+          concat_ws(' ', format_type(s.seqtypid, NULL), 'start=' || s.seqstart, 'increment=' || s.seqincrement, 'min=' || s.seqmin, 'max=' || s.seqmax, 'cache=' || s.seqcache, 'cycle=' || s.seqcycle) AS value
+     FROM pg_sequence s JOIN pg_class c ON c.oid = s.seqrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE ${USER_SCHEMA}`,
   `SELECT 'extension ' || extname AS key, extversion AS value FROM pg_extension`,
   `SELECT 'schema ' || n.nspname AS key, 'owner=' || n.nspowner::regrole || ' acl=' || ${acl('n.nspacl', 'n', 'n.nspowner')} AS value
      FROM pg_namespace n WHERE ${USER_SCHEMA}`,
@@ -64,7 +69,7 @@ const CATALOG_QUERIES = [
             'acl=' || CASE WHEN a.attacl IS NOT NULL THEN ${acl('a.attacl', 'c', 'c.relowner')} END) AS value
      FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
      JOIN pg_type t ON t.oid = a.atttypid LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
-    WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND a.attnum > 0 AND NOT a.attisdropped AND ${USER_SCHEMA}`,
+    WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f', 'c') AND a.attnum > 0 AND NOT a.attisdropped AND ${USER_SCHEMA}`,
   `SELECT 'constraint ' || n.nspname || '.' || coalesce(r.relname, t.typname) || '.' || c.conname AS key,
           pg_get_constraintdef(c.oid) || CASE WHEN c.convalidated THEN '' ELSE ' (未驗證)' END AS value
      FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
@@ -205,7 +210,7 @@ export function judgeDifferences(diffs: Difference[], allowed: AllowedGroup[]): 
   const unexpected: Difference[] = [];
   for (const d of diffs) {
     if (d.change === 'comment') continue;
-    const id = d.change === 'changed' ? `changed ${d.key} ${valueDigest(codeOf(d.after ?? ''))}` : `${d.change} ${d.key}`;
+    const id = d.change === 'changed' ? `changed ${d.key} ${allowedDigest(d.after ?? '')}` : `${d.change} ${d.key}`;
     if (!pending.delete(id)) unexpected.push(d);
   }
   return { unexpected, unused: [...pending].map(([id, rule]) => `${rule} ${id}`) };

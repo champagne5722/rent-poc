@@ -62,7 +62,7 @@ describe.skipIf(!adminUrl)('migrate 的 NOTICE 輸出', () => {
     expect(lines).toEqual(['[0001_first.sql] NOTICE: 甲類轉換 3 筆', '[0002_second.sql] WARNING: 乙類略過 2 筆']);
   });
 
-  it('scripts/migrate.mjs：真實 migration 執行一次，重跑時沒有待執行的檔，也沒有 NOTICE', async () => {
+  it('scripts/migrate.mjs：執行期間的 NOTICE 出現在標準輸出，重跑時沒有待執行的檔，也沒有 NOTICE', async () => {
     const run = async () => {
       const { stdout } = await execFileAsync(
         process.execPath,
@@ -72,10 +72,19 @@ describe.skipIf(!adminUrl)('migrate 的 NOTICE 輸出', () => {
       return stdout;
     };
 
+    // 基準檔以超級使用者執行時自己不印 NOTICE，所以用事件觸發器在建立 schema 時產生一則，驗證指令有印出來
+    const admin = new Client({ connectionString: dbUrl });
+    await admin.connect();
+    await admin.query(`CREATE FUNCTION public.notice_on_schema() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RAISE NOTICE '測試用的事件觸發器'; END $$`);
+    await admin.query(`CREATE EVENT TRIGGER notice_on_schema ON ddl_command_end WHEN TAG IN ('CREATE SCHEMA') EXECUTE FUNCTION public.notice_on_schema()`);
+    await admin.end();
+
     // 動到角色的步驟必須排隊，與 createPgTestDatabase 相同
     const first = await withClusterLock(adminUrl!, run);
-    // 基準檔在空資料庫上不搬資料，以超級使用者執行時沒有 NOTICE。有的話必須在自己的檔案標籤下
+    // 每則 NOTICE 都在自己的檔案標籤下
+    expect(first).toContain('[0001_roles_and_schemas.sql] NOTICE: 測試用的事件觸發器');
     const noticeLines = first.split('\n').filter((l) => / (NOTICE|WARNING): /.test(l));
+    expect(noticeLines.length).toBeGreaterThan(0);
     for (const l of noticeLines) expect(l).toMatch(/^\[(\d{4}_[a-z0-9_]+\.sql|migrate)\] (NOTICE|WARNING): /);
     expect(first).toContain('已執行：');
 

@@ -556,10 +556,8 @@ GRANT EXECUTE ON FUNCTION registry.mandate_request_file_for_practice(text, times
 -- 新的 outcome 對呼叫者是自己的資料，不涉及別的組織。被拒的送出不寫稽核事件（TypeScript 側只在 submitted 時寫）。
 -- 屋主送出時記下是哪一位
 -- 狀態改成 pending_practice 時，同時寫 submitted_by_party_id（呼叫者的 party，取自 app.party_id）。
--- submit_mandate_request：多一個參數 p_principal_notice_version，預設空值。
--- 新參數，與狀態改成 pending_practice 時同時寫 principal_notice_version 與 principal_notice_at。
--- 舊的四個參數的簽名先刪掉：留著它，呼叫者就能繞過新簽名。四個參數的呼叫仍然有效（用預設值），只是不記告知版本，
--- 所以業者讀不到委託人。route 在寫入前檢查屋主已同意目前版本，再傳版本號。
+-- p_principal_notice_version 預設空值。狀態改成 pending_practice 時同時寫 principal_notice_version 與 principal_notice_at。
+-- 沒傳版本時不記告知版本，所以業者讀不到委託人。route 在寫入前檢查屋主已同意目前版本，再傳版本號。
 -- p_principal_notice_version 必須是 1 以上的整數，否則 22023。
 CREATE FUNCTION registry.submit_mandate_request(
   p_id text, p_unit_ids text[], p_notification_id text, p_now timestamptz, p_principal_notice_version integer DEFAULT NULL)
@@ -824,14 +822,13 @@ GRANT EXECUTE ON FUNCTION registry.end_mandate_request(text, text, timestamp wit
 -- 業者讀自己的申請
 -- 誰能呼叫：app_rw，在組織脈絡內，營運者脈絡被拒。p_id 為 NULL 時列出呼叫者組織的申請（最新的 200 筆），
 -- 有值時只回那一筆。不是呼叫者組織的申請與不存在的申請都回零列，逐位元相同。
--- 回什麼：申請 ID、種類、資料庫的狀態、建立與失效時間、送出與收回時間、接受與送出合約的時間（這一節是 NULL）、
+-- 回什麼：申請 ID、種類、資料庫的狀態、建立與失效時間、送出與收回時間、接受與送出合約的時間、
 -- 代填資料（連結失效後是 NULL）、謄本檔名、租賃單位數量（送出前是 NULL）。
 -- 不得回傳：owner_org_id、claimed_at、draft_confirmed_at、confirmed_unit_id、屋主組織的任何資料。
 -- 為什麼：「沒人打開」「有人打開」「已綁定但沒送出」三種情況，業者讀到的內容必須逐位元相同（MIL-206 驗收 13）。
 -- 回傳的是資料庫的狀態，TypeScript 的 effectiveStatus 依 now 判定失效。
--- 業者讀自己的申請（加回新欄位）
 -- 誰能呼叫：app_rw，在組織脈絡內，營運者脈絡被拒，只回呼叫者組織自己的申請。
--- 新增三欄：manager_employment_id（業者自己指派的管理人員，業者看得到）、closed_at、closed_by（未接受與已結束的時間與一方）。
+-- 另外三欄：manager_employment_id（業者自己指派的管理人員，業者看得到）、closed_at、closed_by（未接受與已結束的時間與一方）。
 CREATE FUNCTION registry.mandate_requests_for_practice(p_id text, p_now timestamptz)
 RETURNS TABLE (
   request_id text, kind text, status text, created_at timestamptz, link_expires_at timestamptz,
@@ -942,7 +939,7 @@ GRANT EXECUTE ON FUNCTION registry.mandate_requests_for_owner(text, timestamp wi
 --   manager_not_eligible   任職不是呼叫者自己組織的、不是租賃住宅管理人員，或任職或證書不是 verified。
 -- 為什麼：只有組織管理員能代表業者承接屋主的申請。指派的管理人員必須是自己組織的人，否則業者能指派別家的管理人員。
 -- 管理人員的任職期間與證書效期涵蓋現在，由 TypeScript 在同一個交易內先判定（credentialStatusAt），這裡不另寫一份。
--- 簽名、授權、輸入、回傳、檢查順序與通知都狀態改成 accepted 之後，為申請含的每個租賃單位
+-- 狀態改成 accepted 之後，為申請含的每個租賃單位
 -- 在業者的組織建一列營運資料。
 -- 建哪些：申請含的租賃單位，在這個時間點申請對它有效（物件已成立，屋主的節點還活著）。不符合的單位不建列，接受仍然成功：
 --   業者讀到的與「這個單位不存在」相同。業者組織自己已有物件列指向的單位也不建（它本來就看得到）。

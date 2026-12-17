@@ -81,10 +81,10 @@ CREATE TABLE registry.practitioner_employments (
 
 -- review_item_detail：核對表單與歸屬判定需要的全部資料，一個 jsonb。找不到項目回 NULL。
 -- 營運者是平台方，看得到兩個組織的名稱。這個函式只給營運者，執業主體端看不到。
--- review_item_detail：多回證書、任職與「同一證號的其他任職」。
+-- 證書與任職項目另回「同一證號的其他任職」。
 -- competing_employments 讓營運者在兩家都待驗證時判定哪一家相符（ADR-0017 決議 7 第 2 點）。
 -- 營運者是平台方，看得到兩家的名稱。這個函式只給營運者。
--- review_item_detail：多回 collision（宣稱方、宣稱的鍵與段名）
+-- 撞號項目回 collision（宣稱方、宣稱的鍵與段名）。登錄不再建立這種項目。
 CREATE FUNCTION registry.review_item_detail(p_item_id text) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = registry, pg_temp
@@ -1288,8 +1288,8 @@ REVOKE ALL ON FUNCTION registry.exclusivity_verdict(text, text, text) FROM PUBLI
 -- 回傳什麼：employment_id、item_id、outcome 與 consent_required。outcome 是 created 或 blocked。
 --   blocked 時 employment_id 與 item_id 是 NULL，consent_required 是 false，什麼都沒寫。
 --   created 且 consent_required 為 true，代表經紀人員掛第二家，應用程式要提示並要求同意書（P0-05 AC3）。
--- 為什麼：p_consent_required 由應用程式查事實後傳入。事實不再回給應用程式，所以由這裡自己判定，
---   參數拿掉。證書鍵與證書種類取自呼叫者本人的證書列，呼叫者不能指定別人的證書鍵。
+-- 為什麼：別家的任職事實不回給應用程式，所以要不要求同意書由這裡自己判定，呼叫端沒有這個參數。
+--   證書鍵與證書種類取自呼叫者本人的證書列，呼叫者不能指定別人的證書鍵。
 -- 同一個人在同一個執業主體已有未結束的任職時，部分唯一索引擋下（23505）。
 CREATE FUNCTION registry.create_employment(
   p_employment_id   text,
@@ -1380,9 +1380,8 @@ GRANT EXECUTE ON FUNCTION registry.create_employment(text, text, date, text) TO 
 -- 誰能呼叫：執業主體組織的成員（assert_practice_member），只登錄呼叫者本人的證書。
 -- 回傳什麼：practitioner_id、item_id、state 與 outcome。outcome 是 registered 或 blocked。
 --   blocked 時前三欄是 NULL，什麼都沒寫。
--- 何時判定：呼叫者在目前執業主體還沒有未結束的任職時（第一次登錄，或舊任職已失效後換證）。補件時任職早就存在，不再判定。
---   與 applicant.ts 舊的 hasLiveEmployment 相同。目前組織還沒有執業主體登錄時不判定，因為這時建不了任職（create_employment 會拒絕），
---   不判定也不會回傳任何別家的資訊。
+-- 何時判定：呼叫者在目前執業主體還沒有未結束的任職時（第一次登錄，或舊任職已失效後換證），以及補件改了證號時。
+--   證號沒改、而且目前組織還沒有執業主體登錄時不判定，因為這時建不了任職（create_employment 會拒絕）。
 -- 為什麼：第一次登錄時呼叫者還沒有這個證書鍵的證書列，所以不能用「呼叫者持有證書鍵」限制判定（MIL-165）。
 --   判定與寫入在同一個函式呼叫內，應用程式拿不到別家的任職事實。
 -- 狀態轉移由呼叫端用 decideCredentialTransition 算好傳入，這裡只驗證組合合法。

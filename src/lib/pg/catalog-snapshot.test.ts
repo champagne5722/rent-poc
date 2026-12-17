@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { diffSnapshots, judgeDifferences, stripSqlComments, takeCatalogSnapshot, valueDigest } from './catalog-snapshot';
 
-// 系統目錄快照與比對（ADR-0111 決議 2）。seam 是匯出的四個函式：在小的資料庫上改一件事，確認比對看得到它。
+// 系統目錄快照與比對（ADR-0111 決議 2）。seam 是匯出的函式：在小的資料庫上改一件事，確認比對看得到它。
 
 const SETUP = `
   CREATE ROLE owner_a; CREATE ROLE reader_a;
@@ -16,6 +16,8 @@ const SETUP = `
     RETURN NEW; END $$;
   CREATE TRIGGER g BEFORE INSERT ON s.t FOR EACH ROW EXECUTE FUNCTION s.f();
   INSERT INTO s.t (id, kind) VALUES (1, 'a');
+  CREATE TYPE s.pair AS (a int, b text);
+  CREATE SEQUENCE s.q;
 `;
 
 let base: PGlite;
@@ -61,6 +63,10 @@ describe('系統目錄快照', () => {
     ['角色的屬性', 'ALTER ROLE reader_a BYPASSRLS', 'changed', 'role reader_a'],
     ['角色的成員關係', 'GRANT owner_a TO reader_a', 'added', 'membership owner_a to reader_a'],
     ['平台預設資料', "UPDATE s.t SET kind = 'b'", 'changed', 'data s.t'],
+    ['複合型別的欄位', 'ALTER TYPE s.pair ALTER ATTRIBUTE a TYPE bigint', 'changed', 'column s.pair.a'],
+    ['序列的參數', 'ALTER SEQUENCE s.q INCREMENT 5', 'changed', 'sequence-parameters s.q'],
+    ['內建角色的授予', 'GRANT pg_read_all_data TO reader_a', 'added', 'membership pg_read_all_data to reader_a'],
+    ['資料庫層級的權限', 'DO $x$ BEGIN EXECUTE format($y$GRANT CREATE ON DATABASE %I TO reader_a$y$, current_database()); END $x$', 'changed', 'database'],
     ['view 的查詢', 'CREATE VIEW s.v AS SELECT id FROM s.t', 'added', 'view s.v'],
   ])('%s的改動比對得到', async (_name, sql, change, key) => {
     expect(await diffAfter(sql)).toContainEqual(expect.objectContaining({ change, key }));

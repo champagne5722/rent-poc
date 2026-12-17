@@ -183,7 +183,7 @@ REVOKE ALL ON FUNCTION registry.request_primary_case_kind(text) FROM PUBLIC;
 --   有來源申請的案件，組織、租賃單位、案件種類與業務類型不得修改（42501）。否則業者能把案件改指向別的單位。
 --   有來源申請的案件，結束的狀態（closed、aborted、terminated、expired）不得改回別的狀態（42501）。否則業者能讓已結束的案件復活，
 --   讓已完成的申請繼續讓業者看得到物件。
--- 觸發器名稱 cases_source_guard 排在 cases_default_case_kind 之後，INSERT 時案件種類已經補好。
+-- 案件種類是必填欄位，觸發時一定有值。
 CREATE FUNCTION registry.guard_case_source() RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -410,18 +410,15 @@ CREATE TRIGGER cases_source_sync AFTER INSERT OR UPDATE OR DELETE ON org.cases
 --   b. 申請在讀取當下（資料庫的 now()）是 accepted 或 completed。接受後 30 天沒送出合約會失效（registry.mandate_request_status_at），
 --      declined、withdrawn、ended、失效與還沒接受都是 false。
 --   c. 屋主組織在這個租賃單位還有活的節點，物件已成立（owner_holds_unit）。
--- completed：申請與案件的連結還沒做（org.cases 沒有 request_id），所以先視為有效。連結做好之後，這裡改成看案件：
---   委託管理或包租案件在 signing 或 active 時有效，終止、到期、closed、aborted 後無效。TypeScript 的 requestGrantsProperty 已寫好這條規則。
 -- 為什麼：讀取政策、讀取函式與接受都用這一個判定。此函式不看呼叫者是誰，所以不授權給 app_rw。
--- 有效的唯一判定
---
+-- 這是有效的唯一判定，其他函式不各寫一份。
 --   已完成的申請，連結的主要案件必須涵蓋這個租賃單位，而且狀態是 signing、active、move_out、settling。
 --         draft、closed、aborted、terminated、expired，與找不到連結的案件，一律無效。多個案件涵蓋同一個單位時，一個有效就有效。
 -- 已接受的申請照舊。TypeScript 的鏡像是 requestGrantsProperty（src/lib/mandate-requests/grant.ts）。
 -- 連結的案件讀 registry.request_cases（只有觸發器寫入），不讀業者自己能寫的 org.cases。
 -- 已完成的申請，主要案件涵蓋這個租賃單位的判斷。
 --   委託管理案件：這個單位在鏡像 registry.request_case_units 裡（案件目前合約的清單，同時是申請涵蓋的單位）。一個案件涵蓋清單上的每個單位。
---   包租案件：案件記的租賃單位（一個單位一個案件，行為不變）。
+--   包租案件：案件記的租賃單位（一個單位一個案件）。
 --   案件的狀態仍然必須是 signing、active、move_out、settling。
 -- 已接受的申請照舊：申請含的每個單位都有效。清單上沒有的單位，在合約簽完、申請轉成已完成之後失效。
 CREATE FUNCTION registry.request_valid_for_unit(p_request_id text, p_unit_id text) RETURNS boolean
@@ -803,8 +800,7 @@ CREATE POLICY properties_app_read ON org.properties FOR SELECT TO app_rw
 -- anchor_id 維持單位自己的錨點：組織表的節點與送件都掛在它，不能換。沒有合併過的錨點，結果就是它自己的值。
 -- 誰能呼叫：app_rw，只回呼叫者組織有物件指向的單位。
 -- 讀取函式
--- get_anchors_for_units：沒有宣稱鍵的分支了（錨點自己存主張的鍵）。多一欄 established：存續錨點是否已成立。
--- 回傳形狀多一欄，所以先刪再建。anchor_id 維持單位自己的錨點，
+-- get_anchors_for_units：鍵取錨點自己存的主張。established 是存續錨點是否已成立。anchor_id 維持單位自己的錨點。
 -- 讀取函式：業者對有效的來源列讀得到
 -- 「呼叫者組織有物件指向這個單位」的條件是 registry.org_holds_unit(u.id)。org_holds_unit 是自己的列，或因為有效的申請而看得到。
 -- 申請無效時（接受之前、結束、失效、屋主賣掉房子），回應與「這個單位不存在」逐位元相同：
@@ -868,8 +864,7 @@ GRANT EXECUTE ON FUNCTION registry.get_anchors_for_units(text[]) TO app_rw;
 -- 回單位自己的欄位，加顯示編碼要用的縣市與鄉鎮編碼。被合併的單位沿 merged_into_id 走到存續單位，
 -- 編碼取存續單位所屬錨點的（ADR-0025 決議 12）。完整的舊 ID 解析函式屬 MIL-146，這裡只為顯示編碼走鏈。
 -- 待驗證的錨點沒有編碼，兩欄是 NULL。只回呼叫者組織有物件指向的單位。
--- get_unit_details：顯示編碼要用的縣市與鄉鎮市區編碼，直接取存續錨點的欄位。欄位。
--- get_unit_details。
+-- get_unit_details：顯示編碼要用的縣市與鄉鎮市區編碼，直接取存續錨點的欄位。
 CREATE FUNCTION registry.get_unit_details(p_unit_ids text[])
 RETURNS TABLE (
   unit_id           text,

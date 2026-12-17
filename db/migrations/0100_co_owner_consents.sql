@@ -1191,7 +1191,7 @@ GRANT EXECUTE ON FUNCTION registry.preview_co_owner_consent(text) TO app_rw;
 -- registry.decide_co_owner_consent：核對通過或退回。
 -- 誰能呼叫：app_rw，在目標組織的 operator 脈絡內。非營運者被拒（42501）。判定人取自交易脈絡，沒有參數可以傳入。
 -- 參數：p_verdict 是 verify 或 reject。
---   reject：p_reject_reason 必須是固定選項（見 2.），其他參數必須是 NULL。不收自由文字。
+--   reject：p_reject_reason 必須是固定選項（見 registry.co_owner_consent_resolutions 的說明），其他參數必須是 NULL。不收自由文字。
 --   verify：p_reject_reason 必須是 NULL。其他參數是核對結果：
 --     p_is_template 是平台範本、p_sign_lease 同意出租處有簽名、p_sign_pii 同意平台處理個資處有簽名、p_no_id_number 不含身分證字號與影本、
 --     p_grants_lease 管理約定明文授權簽約人出租這個租賃單位、p_template_version 範本版本、p_period_start 與 p_period_end 文件寫的期間、
@@ -1210,9 +1210,10 @@ GRANT EXECUTE ON FUNCTION registry.preview_co_owner_consent(text) TO app_rw;
 -- 為什麼：計入門檻只認營運者寫的通過事件。通過前重驗，是因為 app_rw 能直接 INSERT org.co_owner_consents，列裡的欄位不可信。
 --   稽核 payload 只放合約 ID、種類、原因碼與列數，不放範圍備註、版本以外的核對文字、姓名與檔名。
 -- 營運者的判定與失效、屋主的撤下與讀原檔
--- 判定與失效的共同規則：表的 CHECK 限定恰好一種綁定。
+-- 判定與失效的共同規則：
+--   1. 寫事件時帶綁定欄位，表的 CHECK 限定恰好一種綁定。
 --   2. 稽核 payload 的綁定欄位經 registry.co_owner_consent_ref：合約只放 contract_id，申請只放 request_id 與 rental_unit_id。
---   3. end 的「合約」改成依綁定取合約或申請的狀態。
+--   3. end 依綁定取合約或申請的狀態。
 --
 -- registry.decide_co_owner_consent：核對通過或退回。重驗由 co_owner_consent_recheck 負責，
 --   多一個重驗問題碼 request_not_open（申請不是已接受，或合約已送出）。
@@ -1802,15 +1803,13 @@ GRANT EXECUTE ON FUNCTION org.list_request_co_owner_consents(text, text) TO app_
 
 -- 給業者主辦的送簽用：回布林
 -- 包租與委託管理由業者主辦，屋主是另一個組織。出面簽約的人是申請的 owner_org_id（屋主組織）。
--- 誰能呼叫：app_rw。呼叫者的組織必須是申請的 practice_org_id，申請必須是已接受（accepted）而且含這個租賃單位，
+-- 誰能呼叫：app_rw。呼叫者的組織必須是申請的 practice_org_id，申請必須現在對這個租賃單位有效，
 --   而且屋主已綁定。任何一項不符都回 false，不丟錯，與未達門檻的回應相同。
 -- 回什麼：只有 true 或 false。true 是達標，或舊物件沒有所有權部（與屋主端相同，不擋）。false 是未達標、屋主不在最新所有權部、
 --   屋主在這個物件上沒有已核對的節點，或呼叫不合格。業者得不到差距、遮罩姓名、列號與任何組織資料。
--- 為什麼：業者不是共有人，不該知道所有權部的內容，只需要知道能不能送簽。申請的過期時間在讀取時判定（mandate_request_status_at），
---   這個函式不重判，由接線的呼叫端（MIL-211、MIL-212）在送簽前確認申請沒有過期。
+-- 為什麼：業者不是共有人，不該知道所有權部的內容，只需要知道能不能送簽。
 -- 共有人的同意：業者的判定
--- 申請的條件從「原始狀態是 accepted」改成 registry.request_valid_for_unit，
--- 與讀取政策、閘用同一個判定。申請已失效（接受後 30 天沒送出合約）、已結束或屋主賣掉房子時回 false。
+-- 申請的條件是 registry.request_valid_for_unit，與讀取政策、閘用同一個判定。申請已失效（接受後 30 天沒送出合約）、已結束或屋主賣掉房子時回 false。
 -- 單位可以是業者因為這份申請建的分租單位（sublet_request_valid）：共有人的所有權部記在錨點上，同一個錨點下的單位算出的結果相同。
 -- 誰能呼叫：app_rw，業者組織。回什麼：只有布林。別的組織、不存在的申請與單位都是 false。不回人數、差距與候選名單。
 -- 業者的判定：計入屋主的同意書
@@ -1819,10 +1818,10 @@ GRANT EXECUTE ON FUNCTION org.list_request_co_owner_consents(text, text) TO app_
 --   1. 驗證呼叫者的條件（業者是申請的 practice_org_id、申請對這個單位有效，或是業者因這份申請建的分租單位）。
 --   2. 先算屋主自己的持分。no_roster 回 true，evaluated 而且 met 回 true。
 --   3. evaluated 而且沒達標時，進屋主組織的脈絡讀屋主上傳、營運者核對通過的同意書涵蓋的列，再還原脈絡。計入的列非空時，
---      用它再算一次門檻（co_owner_consent_basis，第 820 條的算法不變）。
+--      用它再算一次門檻（co_owner_consent_basis，第 820 條的算法只有一份）。
 --   4. 同意書綁的單位：p_unit_id 是申請含的單位就用它。業者建的分租單位沒有自己的同意書，用申請含的、同一個存續錨點的單位的同意書
 --      （共有人的所有權部記在錨點上，同一個錨點下的單位算出的結果相同）。
---   5. STABLE 改 VOLATILE：函式呼叫 set_config。呼叫端只有 TypeScript 的 SQL 與滲透登記，沒有索引、IMMUTABLE 函式或其他函式依賴 STABLE。
+--   5. 函式是 VOLATILE，因為它呼叫 set_config。
 -- 脈絡切換：只在這個函式內，只進 v_owner（由申請決定，呼叫者不能傳入），只包住 co_owner_counted_rows_for_subject 那一個呼叫，
 --   之後立刻還原成呼叫前的值。切換與還原之間沒有 EXCEPTION 區塊：中途丟錯時，錯誤往外丟，整個交易（或呼叫端的子交易）回復，
 --   set_config(…, true) 的交易內設定隨之回復，不會留在屋主的脈絡。

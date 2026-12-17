@@ -820,9 +820,7 @@ CREATE TRIGGER properties_established_no_delete BEFORE DELETE ON org.properties
 --   already_verified 這個物件已通過核對，什麼都沒寫。
 -- 回傳值只有呼叫者自己組織的 ID 與狀態，不含別的組織的任何資料。鍵有沒有與別的組織重複，這裡看不出來。
 -- 同意個資告知由應用程式檢查（recordConsent 的紀錄在 TypeScript 側）。
--- 唯一的改動：送件當下的鍵直接讀錨點自己的五欄，不再呼叫 effective_anchor_key
--- （未成立的錨點把主張的鍵存在自己的欄位，沒有宣稱鍵的分支）。
--- 回傳值只有呼叫者自己組織的 ID 與狀態。
+-- 送件當下的鍵讀錨點自己的五欄（未成立的錨點把主張的鍵存在自己的欄位）。
 CREATE FUNCTION registry.submit_ownership_transcript(
   p_anchor_id     text,
   p_node_id       text,

@@ -3,7 +3,7 @@
 //
 // 指派存成案件成員（org.case_members 的席位欄）。簽章人員是案件的成員，整批取代在草稿合約上做，案件成員同時只有一列有效。
 // 寫入時要帶執業人員的 party ID 與關係（practitioner 或 broker），由呼叫端在交易外查登錄後帶進來，
-// repository 不碰登錄（ADR-0012 決議 10）。每份合約都屬於一個案件（ADR-0111 移除了沒有案件的合約用的舊指派表）。
+// repository 不碰登錄（ADR-0012 決議 10）。建約路徑建立的合約都屬於一個案件。沒有案件的合約不能指派。
 //
 // 形狀照 src/lib/contracts/repository.ts：第一個參數是 withTx 給的 tx（OrgTx），
 // 不傳 org_id：INSERT 取交易的 app.org_id，查詢靠 RLS 篩選。別的組織的合約和不存在的合約沒有差別。

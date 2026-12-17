@@ -28,7 +28,6 @@
 --
 -- 這一節建立的函式，例外訊息與註解一律稱「物件」。
 
--- 回到 app_owner（不是 RESET ROLE：runner 用 SET LOCAL ROLE 切成 app_owner，RESET 會回到管理者）
 -- 衝突個案
 -- 一個個案連兩個節點：後來的一方（later，送件被停住的項目）與先前的一方（earlier，已通過核對）。
 -- id 等於「停住這次判定」的判定紀錄 id（decide_ownership_check 的 p_decision_id），所以不需要新的 ID 參數。
@@ -351,9 +350,7 @@ CREATE TRIGGER ownership_conflicts_no_truncate BEFORE TRUNCATE ON registry.owner
 -- 誰能呼叫：只有其他定義者函式。app_rw 與 PUBLIC 沒有 EXECUTE。
 -- 新謄本比較新而且內容不同時，先算 ownership_change_plan。
 --   無法分辨：conflict。可以分辨：ownership_change，matched_roster_id 回舊的所有權部（要被取代的那一份），matched_row_no 是 NULL。
--- 其他規則不讀組織表，不寫任何表。
--- 結果判定
--- 回傳多一個欄位 conflict_reason：結果是 conflict 時，是上面六種之一，其他結果是 NULL。
+-- conflict_reason：結果是 conflict 時，是上面六種之一，其他結果是 NULL。
 -- conflict_reason 在每個出口記下原因。
 -- 誰能呼叫：只有其他定義者函式。app_rw 與 PUBLIC 沒有 EXECUTE。不讀組織表，不寫任何表。
 -- 鎖：函式自己取同一個鍵的建議鎖。呼叫者必須已先鎖平台鏈（audit.lock_platform_chain）。
@@ -505,7 +502,7 @@ REVOKE ALL ON FUNCTION registry.classify_ownership_outcome(text, text, text, tex
 -- 只讀寫 registry 的表，不讀組織表，所以在平台脈絡與登錄方脈絡都能執行。
 -- 個案 id 等於判定紀錄 id（p_decision_id）。
 -- 建立衝突個案
--- 多一個尾端參數 p_open_reason，寫進個案的 open_reason。其他
+-- p_open_reason 寫進個案的 open_reason。
 -- 誰能呼叫：只有 precheck_ownership_conflict 與 decide_ownership_check。
 -- 呼叫者必須已先鎖平台鏈、再取鍵（ownership_key_lock），並確認先前的一方（p_earlier_node）在 verified_ownership_keys 有列、屬於別的組織。
 CREATE FUNCTION registry.open_ownership_conflict(
@@ -653,7 +650,7 @@ REVOKE ALL ON FUNCTION registry.precheck_ownership_conflict(text, boolean, boole
 GRANT EXECUTE ON FUNCTION registry.precheck_ownership_conflict(text, boolean, boolean, text, text, text, jsonb) TO app_rw;
 
 -- 判定
--- 多一步：通過且沒有衝突時，物件成立。
+-- 通過且沒有衝突時，物件成立。
 --   同一個交易內，把送件當下的鍵（營運者比對過的那一組）寫進錨點、狀態轉 keyed、設 established_at。
 --   送件的鍵與錨點目前的鍵相同（核對中不能改鍵），所以寫的是同一組值。
 --   錨點已成立時（失效後重新核對）不再改它。
@@ -669,11 +666,10 @@ GRANT EXECUTE ON FUNCTION registry.precheck_ownership_conflict(text, boolean, bo
 --   2. 通過而且物件成立時，同一個交易寫所有權部，申請人那一列對應到呼叫者組織與節點。
 --   3. 被個案擋住（競態分支）時存成草稿，不套用。
 -- 不符合時不記錄所有權部。p_roster 為 NULL 時，讀取時視為單獨所有。
--- （app_rw，operator 脈絡，app.org_id 是項目的登錄方組織）。
 -- 兩項比對都相符時，在同一個鍵的鎖內重算結果。結果與偵測階段不同時，以這裡的為準：
 --   establish          規則 1。節點轉已驗證、寫已驗證的鍵、物件成立、記錄所有權部。
 --   join               規則 2。見下。
---   ownership_change   規則 3。先當成規則 4，與 conflict 相同。
+--   ownership_change   規則 3：換成新的所有權部。見下。
 --   conflict           規則 4。建立個案，存草稿，回 held。
 -- join 的資料動作，全部在同一個交易：
 --   1. 判定紀錄與節點轉已驗證，與 establish 相同。
@@ -690,9 +686,6 @@ GRANT EXECUTE ON FUNCTION registry.precheck_ownership_conflict(text, boolean, bo
 --   p_change_notice             失效通知的固定內容 { kind, title, body, ids }。ids 是 TypeScript 預先產生的 ULID 陣列
 --                               （資料庫沒有 ULID 產生器），函式依序取用。數量不夠或內容不合格丟 22023。
 --   回傳多 lapsed_count：這次所有權變更讓幾個節點失效（用了幾個通知 ID）。其他結果是 0。
---   establish          規則 1：物件成立。
---   join               規則 2：加入為共有人。
---   ownership_change   規則 3。見下。
 -- ownership_change 的資料動作，全部在同一個交易，順序固定：
 --   1. 先算好計畫（ownership_change_plan），之後的寫入不會改變它。依節點 ID 排序處理失效，鎖的順序固定。
 --   2. 判定紀錄與節點轉已驗證，與其他結果相同。
@@ -705,7 +698,7 @@ GRANT EXECUTE ON FUNCTION registry.precheck_ownership_conflict(text, boolean, bo
 --   7. 已驗證的鍵：別的組織留下來的列（還沒有標記的）標成指向新的所有權部，再寫申請人的列，帶同一個標記。
 --      失效之後沒有別人留下時，申請人的列不帶標記，與規則 1 相同。
 --   8. 平台鏈寫一筆 ownership.change.apply，只記失效的節點數。取鍵的鎖之前先鎖平台鏈（audit.lock_platform_chain），
---      鎖的順序與偵測、預覽相同，不會與它們互相等待。只有帶確認的判定會先鎖。
+--      鎖的順序與偵測、預覽相同，不會與它們互相等待。
 --   9. 項目結案，原因是 match。
 -- 申請人收到的通知與 email 由呼叫端依 outcome 寫，與 establish 相同。留下來的共有人什麼都不會收到，他的組織沒有任何寫入。
 -- 取鎖與原因：
@@ -1001,7 +994,7 @@ GRANT EXECUTE ON FUNCTION registry.decide_ownership_check(text, boolean, boolean
 --   清掉 draft_confirmed_at 與 confirmed_unit_id，狀態維持待屋主確認，不改 draft，連結期限不變。
 --   只動呼叫者組織自己的申請。業者端讀到的申請內容不變（mandate_requests_for_practice 不回這兩欄），也不通知業者。
 --   這一步放在鎖節點之前，鎖的順序與 submit_mandate_request 相同：先申請，再節點。
--- 簽名、授權、輸入、回傳與資料動作差異只有取鎖的順序：
+-- 取鎖的順序：
 --   若先鎖物件列與錨點、最後才寫平台鏈（ownership.conflict.withdraw），
 --   就與偵測、預覽、判定的「平台鏈，再鍵」相反。申請人收回登錄申請時，如果營運者剛好在偵測同一個鍵，兩邊互相等待，申請人看到 500。
 --   所以：物件列之後、錨點與節點之前，先鎖平台鏈，再取鍵。
@@ -1412,26 +1405,9 @@ REVOKE ALL ON FUNCTION registry.analyze_ownership_conflict(text, text) FROM PUBL
 -- 做什麼（同一個交易，同一個鍵的建議鎖）：
 --   all    個案轉已決定，後來的節點照決定轉已驗證或驗證失敗，寫判定紀錄，項目結案（match 或 mismatch），
 --          在後來的一方的鏈寫 rental_right.judge，寫站內通知（與一般判定的內容、事件相同）。
---   later_prevails   先前的節點轉已失效，刪它在 verified_ownership_keys 的列（lapse_ownership_node）。
---          為此暫時進入先前的一方的組織，補一筆 operator.access（工單號只含它自己的節點 ID），寫 rental_right.revoke 與通知。
 --          先前一方既有的案件與合約不自動取消；回傳進行中的案件數（只回數字）。
---          鍵有多個並存的已驗證節點時不支援（0A000）。
---   coexist  後來的錨點併入先前的錨點（anchors 與整戶單位的 merged_into_id，被合併的 ID 持續有效），
---          兩方的鍵都標記並存，後來一方的撞號項目結案。
--- 回傳一列 (outcome, affected_case_count)：outcome 是決定、not_found（項目沒有個案）或 already_decided。
---   affected_case_count 只有 later_prevails 有值，其餘是 0。
--- 鎖的順序：後來的一方的鏈（withTx）、先前的一方的鏈、平台鏈。
--- 回到 app_owner（不是 RESET ROLE：runner 用 SET LOCAL ROLE 切成 app_owner，RESET 會回到管理者）
--- 決定。改了兩件事：
---   1. later_prevails 不再讓後來的一方「換建號」：後來的一方的錨點併入先前已成立的物件（與 coexist 相同的併入），
---      再讓先前一方的節點失效。之後這個鍵上只有一個已成立的物件。「加入為共有人」（coexist）的資料動作見下。
---      自動判定共有與所有權變更留給 MIL-225。
---   2. 不再結案撞號項目：登錄不再建立 anchor_collision 項目。
--- 誰能呼叫：app_rw，在 operator 脈絡內，app.org_id 是「後來的一方」的組織。app.operator_id 必須是平台組織的成員。
+-- 後來的成立與並存，都讓後來的一方的錨點併入先前已成立的物件。之後這個鍵上只有一個已成立的物件。
 -- 兩種成立的決定都不寫 established_at：先前的物件已成立，後來的一方透過存續錨點成為已成立。
--- 決定
--- 誰能呼叫：app_rw，operator 脈絡，
--- app.org_id 是「後來的一方」的組織，app.operator_id 必須是平台組織的成員（assert_platform_operator）。
 --   p_earlier_notice          失效通知的固定內容 { kind, title, body, ids }。ids 是 TypeScript 預先產生的 ULID 陣列（資料庫沒有 ULID 產生器），
 --                             函式依序取用，數量不得少於失效的節點數。只有後來的成立要給，其他決定必須是 NULL。
 --   p_confirm_ownership_change 營運者第二道確認。後來的成立必須是 true，不是時什麼都不寫，回 needs_confirmation。

@@ -1,6 +1,6 @@
 // 委託管理合約的類型定義（MIL-73、MIL-74、MIL-238）。
 // 欄位是兩方當事人、委託期間與報酬約定。委託標的清單與委託範圍存在子表（src/lib/mandate-schedule），
-// 受託人的執業主體與專任管理人員存在指派表，兩者都不在欄位裡。送簽屬 MIL-77。
+// 受託人的執業主體與專任管理人員存成案件成員，兩者都不在欄位裡。送簽屬 MIL-77。
 
 import { TERMS, documentNameOf, partyLabels } from '../labels';
 import { mandateItemsIssues } from '../mandate-schedule';
