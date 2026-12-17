@@ -35,7 +35,7 @@ export default function MyTodoPeek({ row }: { row: MyTodoRow }) {
 
       {basis && (
         <section>
-          <h3 className="mb-3 text-sm font-medium">期限的依據</h3>
+          <h2 className="mb-3 text-sm font-medium">期限的依據</h2>
           <dl className={LIST}>
             <Item label="來源">{basis.originLabel}</Item>
             <Item label="規則">{basis.label}</Item>
