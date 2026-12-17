@@ -99,7 +99,11 @@ export function reviewPeriodOpenMessage(signableOn: string): string {
  * @param now 現在。呼叫端傳入，測試用假時鐘。
  */
 export function reviewGate(input: { contractType: ContractType; deliveredOn: string | null | undefined; now: Date }): ReviewGateResult {
-  if (!reviewGateApplies(input.contractType)) return { ok: true };
+  return reviewGateApplies(input.contractType) ? reviewPeriodGate(input) : { ok: true };
+}
+
+/** 審閱期的判定，不看合約類型。還沒有合約類型的文件（房屋委託租賃契約書，#862）直接用它。 */
+export function reviewPeriodGate(input: { deliveredOn: string | null | undefined; now: Date }): ReviewGateResult {
   if (!input.deliveredOn) {
     return { ok: false, code: REVIEW_NOT_DELIVERED_CODE, message: REVIEW_NOT_DELIVERED_MESSAGE, signableOn: null };
   }

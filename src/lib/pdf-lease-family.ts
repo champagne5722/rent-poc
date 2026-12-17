@@ -1,18 +1,20 @@
 // 住宅包租契約書與住宅轉租契約書的 PDF（MIL-199、ADR-0030 決議 6、7）。
-// 版面與租賃契約書共用 pdf.ts 的寫入器與簽署欄，頁序是：條文、簽署欄、現況確認附件（只有轉租合約）。
+// 版面與租賃契約書共用 pdf.ts 的寫入器與簽署欄，頁序是：條文、簽署欄、現況確認附件（轉租合約）或附件一（包租合約範本 v4 起）。
 // 附件排在簽署欄之後，所以附件多長都不影響簽名框落點。條文在 master-lease-clauses.ts 與 sublease-clauses.ts，是純函式。
 // 文件上顯示法定稱謂，不印「甲方」「乙方」（ADR-0030 決議 7）。
 
-import { blank, documentUsesStatutoryTitles } from './contract-clauses';
-import { PRACTITIONER_TITLE, documentNameOf, partyLabels } from './labels';
-import { buildMasterLeaseClauses } from './master-lease-clauses';
+import { blank, documentNameOfBound, documentUsesStatutoryTitles } from './contract-clauses';
+import { PRACTITIONER_TITLE, partyLabels } from './labels';
+import { buildMasterLeaseClauses, usesConditionAnnex } from './master-lease-clauses';
 import { BODY_SIZE, type PdfPageMap } from './pdf-layout';
+import { drawConditionAnnex } from './pdf-condition-annex';
 import { drawStatusAnnex } from './pdf-status-annex';
 import { createPdfWriter, drawSignatureBlock, practitionerBlockLines } from './pdf';
 import type { PrintedPractitioner } from './practitioner-assignment/seats';
 import { evaluateRouting, partyOnlySeats, printOrder, type SeatView } from './signature-routing';
 import type { StatusAnnex } from './status-annex';
 import { buildSubleaseClauses } from './sublease-clauses';
+import { boundTemplateOf, unreviewedNotice } from './template-registry';
 import type { MasterLeaseContractFields, SubleaseContractFields } from './types';
 
 type LeaseFamilyPdfType = 'master_lease' | 'sublease';
@@ -57,7 +59,7 @@ async function generate(
   const clauses = type === 'master_lease' ? buildMasterLeaseClauses(fields) : buildSubleaseClauses(fields as SubleaseContractFields, attachments.reviewDeliveredOn);
   const w = await createPdfWriter();
 
-  w.center(documentUsesStatutoryTitles(type, fields) ? documentNameOf(type) : TITLES[type].legacyTitle, 20, 10);
+  w.center(documentUsesStatutoryTitles(type, fields) ? documentNameOfBound(type, fields) : TITLES[type].legacyTitle, 20, 10);
   w.text(
     `${labels.partyA}：${blank(fields.landlordName)}（以下簡稱${labels.partyA}）\n${labels.partyB}：${blank(
       fields.tenantName,
@@ -81,7 +83,7 @@ async function generate(
   });
   const signaturePage = w.doc.getPageCount() - 1;
 
-  // 現況確認附件（附件一）只跟轉租合約。包租合約不加（ADR-0030 決議 6）
+  // 轉租合約的現況確認附件
   let statusAnnexPage: number | null = null;
   if (type === 'sublease' && attachments.statusAnnex) {
     const signer = seats.find((seat) => seat.requiresStatusAnnex);
@@ -93,6 +95,14 @@ async function generate(
       documentUsesStatutoryTitles(type, fields) ? { partyA: labels.partyA, partyB: labels.partyB } : undefined,
     );
     statusAnnexPage = w.doc.getPageCount() - 1;
+  }
+
+  // 包租合約範本 v4 起的附件一，附自己的簽署欄（ADR-0112 決議 5）
+  if (type === 'master_lease' && usesConditionAnnex(fields)) {
+    drawConditionAnnex(w, fields, seats, practitioners);
+    statusAnnexPage = w.doc.getPageCount() - 1;
+    const notice = unreviewedNotice(boundTemplateOf(type, fields));
+    if (notice) w.footer(notice);
   }
 
   const pdf = await w.doc.save();

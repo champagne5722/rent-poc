@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONTRACT_DOCUMENT_NAMES,
+  DOCUMENT_NAME_CURRENT_SINCE_VERSION,
+  PREVIOUS_DOCUMENT_NAMES,
   STATUTORY_TITLES_SINCE_VERSION,
+  documentNameAtVersion,
   documentNameOf,
   partyLabels,
   signerRoleTitle,
@@ -15,7 +18,7 @@ import { snapshotClauses } from './clause-library';
 import { buildManagementClauses } from './management-clauses';
 import type { MandateItem } from './mandate-schedule';
 import { defaultStatusAnnex } from './status-annex';
-import { currentTemplate } from './template-registry';
+import { currentTemplate, templatesFor } from './template-registry';
 import type {
   ContractFields,
   LeaseContractFields,
@@ -107,13 +110,36 @@ async function pdfPages(type: ContractType, fields: ContractFields): Promise<str
 }
 
 describe('法定文件名與稱謂集中在 labels', () => {
-  it('四種合約的法定文件名', () => {
+  it('四種合約的法定文件名（#586：照內政部範本的名稱）', () => {
     expect(CONTRACT_DOCUMENT_NAMES).toEqual({
+      lease: '住宅租賃契約書',
+      management: '租賃住宅委託管理契約書',
+      master_lease: '住宅包租契約書',
+      sublease: '住宅轉租契約書',
+    });
+  });
+
+  it('改名前的法定文件名保留在 PREVIOUS_DOCUMENT_NAMES，依範本版本取用', () => {
+    expect(PREVIOUS_DOCUMENT_NAMES).toEqual({
       lease: '住宅租賃契約',
       management: '委託管理租賃住宅契約書',
       master_lease: '住宅包租契約',
       sublease: '住宅轉租契約',
     });
+    for (const type of TYPES) {
+      const since = DOCUMENT_NAME_CURRENT_SINCE_VERSION[type];
+      expect(documentNameAtVersion(type, since)).toBe(CONTRACT_DOCUMENT_NAMES[type]);
+      expect(documentNameAtVersion(type, since - 1)).toBe(PREVIOUS_DOCUMENT_NAMES[type]);
+    }
+  });
+
+  it('現行範本版本取用新名稱，登錄的範本名稱隨版本', () => {
+    for (const type of TYPES) {
+      const templates = templatesFor(type);
+      for (const t of templates.filter((x) => x.version >= STATUTORY_TITLES_SINCE_VERSION[type])) {
+        expect(t.name, `${type} v${t.version}`).toBe(documentNameAtVersion(type, t.version));
+      }
+    }
   });
 
   it.each(TYPES)('%s：類型定義的 documentName、範本名稱都讀同一份', (type) => {
@@ -148,10 +174,10 @@ describe('法定文件名與稱謂集中在 labels', () => {
 
 describe('新版範本的 PDF：標題與稱謂是法定名稱，不印甲方、乙方', () => {
   const expected: Record<ContractType, { heading: string; partyA: string; partyB: string }> = {
-    lease: { heading: '住宅租賃契約出租人：', partyA: '出租人：位置一號', partyB: '承租人：位置二號' },
-    management: { heading: '委託管理租賃住宅契約書委託人：', partyA: '委託人：陳屋主', partyB: '受託人：王建國' },
-    master_lease: { heading: '住宅包租契約出租人：', partyA: '出租人：位置一號', partyB: '包租業：位置二號' },
-    sublease: { heading: '住宅轉租契約包租業：', partyA: '包租業：位置一號', partyB: '承租人：位置二號' },
+    lease: { heading: '住宅租賃契約書出租人：', partyA: '出租人：位置一號', partyB: '承租人：位置二號' },
+    management: { heading: '租賃住宅委託管理契約書委託人：', partyA: '委託人：陳屋主', partyB: '受託人：王建國' },
+    master_lease: { heading: '住宅包租契約書出租人：', partyA: '出租人：位置一號', partyB: '包租業：位置二號' },
+    sublease: { heading: '住宅轉租契約書包租業：', partyA: '包租業：位置一號', partyB: '承租人：位置二號' },
   };
 
   it.each(TYPES)('%s', async (type) => {
@@ -208,6 +234,28 @@ describe('新版範本的 PDF：標題與稱謂是法定名稱，不印甲方、
     expect(all).toContain('列明委託人委託受託人管理之租賃單位');
     expect(all).not.toContain('現況確認');
   }, 30000);
+});
+
+describe('改名前的範本版本：標題維持當時的法定文件名（#586，已完成的合約不改寫）', () => {
+  const titles: Record<ContractType, string> = {
+    lease: '住宅租賃契約出租人：',
+    management: '委託管理租賃住宅契約書委託人：',
+    master_lease: '住宅包租契約出租人：',
+    sublease: '住宅轉租契約包租業：',
+  };
+
+  it.each(TYPES)('%s：改名前一版的標題是舊名，改名的版本起是新名', async (type) => {
+    const since = DOCUMENT_NAME_CURRENT_SINCE_VERSION[type];
+    expect(since).toBeGreaterThan(STATUTORY_TITLES_SINCE_VERSION[type]);
+    const before = await pdfPages(type, { ...fieldsOf(type), templateVersion: since - 1 } as ContractFields);
+    expect(before[0].replace(/\s/g, '').startsWith(titles[type])).toBe(true);
+    const after = await pdfPages(type, { ...fieldsOf(type), templateVersion: since } as ContractFields);
+    expect(after[0].replace(/\s/g, '').startsWith(titles[type].replace(PREVIOUS_DOCUMENT_NAMES[type], CONTRACT_DOCUMENT_NAMES[type]))).toBe(true);
+  }, 30000);
+
+  it.each(TYPES)('%s：新建合約綁最新範本，版本是改名的版本以上', (type) => {
+    expect(currentTemplate(type)!.version).toBeGreaterThanOrEqual(DOCUMENT_NAME_CURRENT_SINCE_VERSION[type]);
+  });
 });
 
 describe('舊版範本的合約維持原文（已完成的合約不重新產生內容）', () => {

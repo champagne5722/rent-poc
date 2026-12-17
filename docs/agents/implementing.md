@@ -271,7 +271,7 @@ docker stop rentpoc-pg-verify
 - 新的選單項目：新增 `src/lib/nav/<模組>.ts`，在彙總檔 `src/lib/nav.ts` 登記。新的 key 要在 `src/components/AppShell.tsx` 的 `NAV_ICONS` 補 icon。
 - 新的 route：在 `inOrgTx` 開頭呼叫 `authorize()`。見 `src/lib/authorize/README.md`。
 - 案件範圍的寫入：用 `withCaseMemberTx`。見 `src/lib/cases/README.md`。
-- 新的 migration：用派工單指定的編號區段，照下面的編號規則。基準第一次部署之前得直接修改基準檔，部署之後不改已存在的 migration 檔，只往後加。
+- 新的 migration：用派工單指定的編號區段，照下面的編號規則，不改已存在的 migration 檔，只往後加。例外：#855 重建期間，得直接修改基準檔，直到示範站重建（#860）為止（ADR-0111 決議 6）。
 - migration 的編號規則（ADR-0111 之後）：
   - `0001` 到 `0199` 只給基準檔（目前用到 `0130`）。新檔不得用這一段。
   - `0200` 到 `0299` 不再領號。重整前的舊檔用過這一段。`0279`（刊登照片）與 `0280`（預約）在重整前已經指定給還沒併入的分支，只有那兩條線得用。

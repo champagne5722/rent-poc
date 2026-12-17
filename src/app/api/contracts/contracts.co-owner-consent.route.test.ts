@@ -173,7 +173,7 @@ describe('契約的權利範圍（rightsScope，範本 v4）', () => {
 
   it('建立時由伺服器端帶入出面簽約人的應有部分，綁範本 v5', async () => {
     const { id } = await wangDraft(twoHalves(1));
-    expect(await fieldsOf(id)).toMatchObject({ rightsScope: { kind: 'share', num: 1, den: 2 }, templateId: 'residential-lease', templateVersion: 5 });
+    expect(await fieldsOf(id)).toMatchObject({ rightsScope: { kind: 'share', num: 1, den: 2 }, templateId: 'residential-lease', templateVersion: 6 });
   });
 
   it('弟弟出面：帶入他自己的應有部分，不是王先生的', async () => {

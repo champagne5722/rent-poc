@@ -4,6 +4,7 @@ import type { BusinessType, StatutoryCaseKind } from './cases';
 import { PRACTITIONER_TITLE, TERMS } from './labels';
 import type { OwnershipType, RegistrationReason } from './ownership/roster';
 import type { StatusAnnex } from './status-annex/types';
+import type { ConditionAnnex } from './master-lease-annex/types';
 
 export const PROPERTY_TYPES = ['整層住家', '套房', '雅房'] as const;
 export type PropertyType = (typeof PROPERTY_TYPES)[number];
@@ -779,11 +780,12 @@ export interface LeaseFamilyTerms {
 
 /**
  * 包租合約欄位值（MIL-199）：屋主（出租人，甲方）把租賃單位出租給包租業者（包租業，乙方）並同意它轉租。
- * 法定文件名是住宅包租契約，條文依內政部公告，見 `master-lease-clauses.ts`。
- * 不附現況確認附件（ADR-0030 決議 6）。
+ * 法定文件名是住宅包租契約書，條文依內政部公告，見 `master-lease-clauses.ts`。
  */
 export interface MasterLeaseContractFields extends LeaseTermsFields {
   terms?: LeaseFamilyTerms;
+  /** 附件一「租賃標的現況確認書」的內容（ADR-0112 決議 5）。範本 v4 起才印，v3 以下的合約有這個鍵也不印。 */
+  conditionAnnex?: ConditionAnnex;
 }
 
 /**

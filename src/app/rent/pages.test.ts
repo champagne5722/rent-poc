@@ -139,7 +139,7 @@ describe('詢問頁', () => {
   it('三個必填欄位有 aria-required，Email 有簽約提示', async () => {
     const out = html(await InquiryPage(params));
     for (const id of ['name', 'phone', 'email', 'consent']) expect(out).toMatch(new RegExp(`id="${id}"[^>]*aria-required="true"`));
-    expect(out).toContain('簽約時用來寄簽署連結');
+    expect(out).toContain('用來寄確認信，簽約時寄簽署連結');
     expect(out).toContain('方便看屋的時間（選填）');
   });
   it('個資告知全文顯示在表單內，不摺疊、不用彈出視窗', async () => {
@@ -167,6 +167,7 @@ describe('送出完成頁', () => {
   it('寫明平台不排時段、不帶看、不收定金，最後一步是簽約由刊登者發起，不顯示聯絡資料欄位', async () => {
     const out = html(await DonePage(params));
     expect(out).toContain('平台不排時段、不帶看、不收定金');
+    expect(out).toContain('確認信會寄到你填的 Email');
     expect(out).toContain('簽約由刊登者發起，你會收到簽署服務的信。');
     expect(out).toContain('屋主自租');
     expect(out).not.toContain('<input');

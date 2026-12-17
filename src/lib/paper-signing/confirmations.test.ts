@@ -287,7 +287,7 @@ describe('公開入口的回應', () => {
     const result = await view(link.code);
     expect(result).toEqual({
       practiceName: '測試業者',
-      documentName: '住宅租賃契約',
+      documentName: '住宅租賃契約書',
       partyATitle: '出租人',
       partyAName: '林屋主',
       partyBTitle: '承租人',

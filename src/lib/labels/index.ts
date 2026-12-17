@@ -44,15 +44,42 @@ const PARTY_TITLES: Record<ContractType, { partyA: string; partyB: string }> = {
  * 合約類型定義的 `documentName` 與範本名稱讀這一份，不另寫字串。
  */
 export const CONTRACT_DOCUMENT_NAMES: Record<ContractType, string> = {
+  lease: '住宅租賃契約書',
+  management: '租賃住宅委託管理契約書',
+  master_lease: '住宅包租契約書',
+  sublease: '住宅轉租契約書',
+};
+
+/**
+ * 改名前的法定文件名（#586）。名稱照內政部範本更正：租賃、包租、轉租補「書」字，委託管理改字序。
+ * 範本版本低於 `DOCUMENT_NAME_CURRENT_SINCE_VERSION` 的合約，PDF 標題與範本名稱維持這一份，
+ * 已建立與已完成的合約不因改名而改變（ADR-0005）。
+ */
+export const PREVIOUS_DOCUMENT_NAMES: Record<ContractType, string> = {
   lease: '住宅租賃契約',
   management: '委託管理租賃住宅契約書',
   master_lease: '住宅包租契約',
   sublease: '住宅轉租契約',
 };
 
-/** 合約類型的法定文件名。 */
+/** 改用現行法定文件名的起始範本版本（#586）。租賃升到 v6，委託管理升到 v4，包租與轉租升到 v3。 */
+export const DOCUMENT_NAME_CURRENT_SINCE_VERSION: Record<ContractType, number> = {
+  lease: 6,
+  management: 4,
+  master_lease: 3,
+  sublease: 3,
+};
+
+/** 合約類型現行的法定文件名。畫面與新建的合約用這個；舊版範本的文件標題用 `documentNameAtVersion`。 */
 export function documentNameOf(contractType: ContractType): string {
   return CONTRACT_DOCUMENT_NAMES[contractType];
+}
+
+/** 綁某個範本版本的合約，文件上印的法定文件名。 */
+export function documentNameAtVersion(contractType: ContractType, templateVersion: number): string {
+  return templateVersion >= DOCUMENT_NAME_CURRENT_SINCE_VERSION[contractType]
+    ? CONTRACT_DOCUMENT_NAMES[contractType]
+    : PREVIOUS_DOCUMENT_NAMES[contractType];
 }
 
 /**
