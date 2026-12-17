@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import { LISTING_PHOTO_EDGES, type ListingPhotoSize } from './photo-request';
 
-// 刊登照片的重新編碼（#866，ADR-0113）。
+// 刊登照片的重新編碼（#866，ADR-0114）。
 // 手機拍的照片帶拍攝位置、時間與裝置資料，公開後能找到門牌。所以不挑著刪，整張重新產生：
 // 解碼、照拍攝方向轉正、縮小、輸出 WebP。sharp 預設不輸出任何中繼資料，原檔附在尾端的資料也不會跟著走。
 // 呼叫端只存這裡的輸出，原始檔不寫進檔案儲存。

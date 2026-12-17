@@ -100,7 +100,7 @@ description: 規範 rent-poc 租屋前台（`/rent`，shadcn/ui 加 Tailwind v4�
 - 底色是純白與區塊底色兩種，主色只放在動作上。
 - 陰影最多一層，有偏移與模糊。卡片最多兩層。
 - 動態只有懸停與按下：按鈕上移 1px，卡片照片放大 1.02 倍。尊重 `prefers-reduced-motion`。
-- 照片用 `ListingPhoto`（ADR-0113），不放圖庫或示意照片。一個畫面只有最大的那一張馬上載入。
+- 照片用 `ListingPhoto`（ADR-0114），不放圖庫或示意照片。一個畫面只有最大的那一張馬上載入。
 - 照片位置沒有照片時，用區塊底色加縣市與行政區的文字占位，標明「刊登者尚未提供照片」。
 
 拒絕清單的完整版在 `references/checklist.md` 的 A 組。

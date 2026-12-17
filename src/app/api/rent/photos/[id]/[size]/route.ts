@@ -6,7 +6,7 @@ import { findPublishedPhotoFile } from '@/lib/listings/public';
 
 type Ctx = { params: Promise<{ id: string; size: string }> };
 
-// 前台的租屋照片（#866，ADR-0113）。免登入。網址只有照片編號與尺寸，沒有組織、物件的編號。
+// 前台的租屋照片（#866，ADR-0114）。免登入。網址只有照片編號與尺寸，沒有組織、物件的編號。
 // 格式錯誤、不存在、已移除、刊登已下架，回應逐位元相同（ADR-0028）。
 export async function GET(_request: NextRequest, { params }: Ctx) {
   const { id, size } = await params;

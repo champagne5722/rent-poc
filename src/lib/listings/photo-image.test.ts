@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { renderListingPhoto } from './photo-image';
 import { LISTING_PHOTO_EDGES } from './photo-request';
 
-// #866：照片重新編碼。公開的檔案不得帶拍攝位置、時間與裝置資料（ADR-0113）。
+// #866：照片重新編碼。公開的檔案不得帶拍攝位置、時間與裝置資料（ADR-0114）。
 
 /** 左半紅、右半藍的照片，帶 GPS、拍攝時間、相機型號。orientation 6 代表看的時候要順時針轉 90 度。 */
 async function phonePhoto(width: number, height: number, orientation = 1): Promise<Uint8Array> {

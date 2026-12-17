@@ -29,7 +29,7 @@ export const LISTING_PHOTO_TEXT = {
 
 const base = (listingId: string) => `/api/listings/${listingId}/photos`;
 
-/** 前台圖片的網址，免登入。只有照片編號與尺寸，不得加入組織、物件或刊登的編號（ADR-0113）。 */
+/** 前台圖片的網址，免登入。只有照片編號與尺寸，不得加入組織、物件或刊登的編號（ADR-0114）。 */
 export const frontPhotoUrl = (photoId: string, size: ListingPhotoSize): string => `/api/rent/photos/${photoId}/${size}`;
 
 /** 後台縮圖的網址，要登入才讀得到，草稿也能看。 */

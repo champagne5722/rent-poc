@@ -46,7 +46,7 @@ interface ListingPanelProps {
   listing: Listing | null;
   /** 能不能建立、修改、發布與下架。物件已封存或所有權已變更（唯讀）時由呼叫端傳 false。 */
   canManage: boolean;
-  /** 能不能移除照片。物件封存或不能刊登時，照片可能還公開著，所以仍然能移除（ADR-0113 決議 4）。預設和 canManage 相同。 */
+  /** 能不能移除照片。物件封存或不能刊登時，照片可能還公開著，所以仍然能移除（ADR-0114 決議 4）。預設和 canManage 相同。 */
   canRemovePhotos?: boolean;
   /** 組織或物件不能刊登的原因（listerBlockedReason）。有值時不顯示建立、修改、發布與下架，只寫這句原因。 */
   blockedReason?: string | null;

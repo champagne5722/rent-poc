@@ -69,7 +69,7 @@ const controlTables: Record<string, ControlTableException> = {
     appRw: [],
   },
   'control.published_listing_photos': {
-    reason: '前台免登入讀的照片編號與順序（#866，ADR-0113）。由觸發器寫入，app_rw 只能讀。不含組織與檔案位置',
+    reason: '前台免登入讀的照片編號與順序（#866，ADR-0114）。由觸發器寫入，app_rw 只能讀。不含組織與檔案位置',
     appRw: ['SELECT'],
   },
   'control.listing_location_secret': {
