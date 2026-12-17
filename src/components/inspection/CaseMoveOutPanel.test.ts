@@ -10,6 +10,7 @@ import { INSPECTION_ERROR_TEXT, INSPECTION_TEXT, MOVE_OUT_TEXT } from '@/lib/lab
 import { InspectionPanelBody, type PanelLoad } from './CaseInspectionPanel';
 import { MoveOutPanelBody, type MoveOutPanelBodyProps } from './CaseMoveOutPanel';
 import DemandNoticeForm from './DemandNoticeForm';
+import { currentChoices } from './InspectionDraftForm';
 
 // 案件詳情的退租點交區段（MIL-136 畫面段）：發起與取消退租、空狀態、草稿、逐列對照、待確認、催告、視為完成、等待點交證明、唯讀、錯誤碼。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記來檢查畫面文字。互動邏輯在 demand-form.test.ts 與 move-out-api.test.ts。
@@ -70,8 +71,8 @@ function view(state: MoveOutState, extra: Partial<InspectionView> = {}): Inspect
       inspectedOn: '2026-11-28',
       meters: { electricity: 1234.5, gas: 50, water: null },
       rows: [
-        { rowNo: 0, name: '冷氣', quantity: 2, repair: 'landlord', condition: draft ? '' : '正常', note: '' },
-        { rowNo: 1, name: '熱水器', quantity: 1, repair: 'tenant', condition: draft ? '' : '有水垢', note: '' },
+        { rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', condition: draft ? '' : '正常', note: '' },
+        { rowNo: 1, movableId: '01MVB0000000000000TYNHAWCZ', provider: 'host', name: '熱水器', quantity: 1, repair: 'tenant', condition: draft ? '' : '有水垢', note: '' },
       ],
       note: '牆面有新的刮痕',
       createdByPartyId: 'P-LESSOR',
@@ -520,5 +521,39 @@ describe('入住點交的面板仍照舊', () => {
 describe('錯誤碼', () => {
   it('入住與退租共用的碼，文字不再寫死「入住點交」', () => {
     expect(INSPECTION_ERROR_TEXT.kind_not_supported).not.toContain('目前只能建立入住點交');
+  });
+});
+
+describe('現在的設備（#520）', () => {
+  const AC = { movableId: 'NEW', name: '冷氣', model: '新型', quantity: 1 };
+  const withCurrent = (state: MoveOutState): InspectionView => {
+    const v = view(state);
+    return {
+      ...v,
+      record: { ...v.record, rows: [{ ...v.record.rows[0], current: AC, notInUnit: false }, { ...v.record.rows[1], current: null, notInUnit: true }] },
+      currentOptions: [{ provider: 'host', ...AC }],
+    };
+  };
+
+  it('草稿每一列有選單，顯示系統預填的種類、型號與目前的數量，或不在這個租賃單位', () => {
+    const html = render(ready([withCurrent('draft')]));
+    expect(html).toContain(INSPECTION_TEXT.rowCurrent);
+    expect(html).toContain('冷氣（新型），數量 1');
+    expect(html).toContain(INSPECTION_TEXT.rowNotInUnit);
+  });
+
+  it('送出後只讀，內容照樣看得到', () => {
+    const html = render(ready([withCurrent('confirmed')]));
+    expect(html).toContain(`${INSPECTION_TEXT.rowCurrent}：冷氣（新型），數量 1`);
+    expect(html).toContain(`${INSPECTION_TEXT.rowCurrent}：${INSPECTION_TEXT.rowNotInUnit}`);
+  });
+
+  it('選單只列提供者相同的動產，加上不在這個租賃單位；已存的那一件不在清單時照樣列出', () => {
+    const row = { provider: 'host' as const, current: { movableId: 'GONE', name: '冷氣', model: null, quantity: 1 } };
+    expect(currentChoices(row, [{ provider: 'host', ...AC }, { provider: 'owner', ...AC, movableId: 'OWNER' }])).toEqual([
+      { value: 'GONE', label: '冷氣，數量 1' },
+      { value: 'NEW', label: '冷氣（新型），數量 1' },
+      { value: 'not_in_unit', label: INSPECTION_TEXT.rowNotInUnit },
+    ]);
   });
 });

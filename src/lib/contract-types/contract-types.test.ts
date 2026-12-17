@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MandateItem } from '../mandate-schedule';
-import type { ContractFields, LeaseContractFields, ManagementContractFields, Property } from '../types';
+import type { ContractFields, EquipmentAnnexRow, LeaseContractFields, ManagementContractFields, Property } from '../types';
 import {
   CONTRACT_TYPES,
   contractTypeDefinition,
@@ -13,6 +13,12 @@ import {
 } from './index';
 
 // 合約類型定義（MIL-73）：欄位、範本與檢核由類型決定，共用流程只經這個介面取用。
+
+/** 由租賃單位的動產帶入的附件列。 */
+const EQUIPMENT_ANNEX: EquipmentAnnexRow[] = [
+  { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '' },
+  { movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'landlord', note: '' },
+];
 
 const PROPERTY: Property = {
   id: '01HZ0000000000000000000007',
@@ -29,10 +35,7 @@ const PROPERTY: Property = {
   size: 12.5,
   default_rent: 18000,
   note: '',
-  equipment: [
-    { name: '冷氣', quantity: 2 },
-    { name: '冰箱', quantity: 1 },
-  ],
+  equipment: [],
   created_at: '2026-01-01 00:00:00',
   updated_at: null,
 };
@@ -181,7 +184,7 @@ describe('是否支援送簽', () => {
 
 describe('依合約類型建立草稿欄位', () => {
   it('租賃合約：物件快照、設備附件、預設押金兩個月、範本 v5 綁定', () => {
-    const fields = initialFieldsFor('lease', { property: PROPERTY });
+    const fields = initialFieldsFor('lease', { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX });
     expect(fields).toEqual({
       landlordName: '',
       landlordEmail: '',
@@ -192,8 +195,8 @@ describe('依合約類型建立草稿欄位', () => {
       propertyType: '套房',
       propertySize: 12.5,
       equipmentAnnex: [
-        { name: '冷氣', quantity: 2, repair: 'landlord', note: '' },
-        { name: '冰箱', quantity: 1, repair: 'landlord', note: '' },
+        { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '' },
+        { movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'landlord', note: '' },
       ],
       rent: 18000,
       deposit: 36000,

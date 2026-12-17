@@ -9,6 +9,7 @@ import {
   saveDraft,
   setDraftSigningMethod,
 } from '@/lib/contracts';
+import { resolveAnnexInput } from '@/lib/contracts/equipment-annex';
 import { contractIdOf, contractNotFound, type ContractRouteCtx } from '@/lib/contracts/route';
 import { lockedPartyRolesOf } from '@/lib/contract-locked-parties';
 import { partyOf, withParty } from '@/lib/contract-types';
@@ -97,6 +98,12 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
       fields = await refreshManagementPlatformFields(tx, id, merged, items);
     } else {
       fields = { ...contract.fields, ...((body.fields as Partial<ContractFields> | undefined) ?? {}) };
+      // 設備附件（#516、#517）：每一列必須是草稿原本就有的，或這個租賃單位現在能挑的動產。項目與提供者由伺服端決定
+      if (isRecord(body.fields) && 'equipmentAnnex' in body.fields) {
+        const annex = await resolveAnnexInput(tx, contract, body.fields.equipmentAnnex);
+        if (!annex.ok) return jsonError(400, annex.error, annex.code);
+        fields = { ...fields, equipmentAnnex: annex.rows } as ContractFields;
+      }
     }
     // 交付日只由 POST /api/contracts/[id]/review-delivery 寫在合約欄位（MIL-242），fields 裡帶同名的值一律丟掉
     for (const key of REVIEW_DELIVERY_FIELD_KEYS) delete (fields as unknown as Record<string, unknown>)[key];

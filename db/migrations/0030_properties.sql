@@ -2,7 +2,7 @@
 --
 -- - 段碼與行政區參照表、物件、租賃單位（registry）。段碼資料在 0031_section_code_data.sql。
 -- - 組織自存的營運資料、動產類別、種類、動產與照片（org）。
--- - 往下建分租單位與設備的閘。
+-- - 往下建分租單位的閘。動產放進租賃單位的閘在 0318。
 --
 -- 共同寫法（例外寫在各物件的說明）：org 的表有 org_id、複合唯一鍵 (org_id, id)、含 org_id 的複合外鍵、ENABLE 與 FORCE RLS。
 
@@ -167,7 +167,6 @@ CREATE TABLE org.properties (
   size              double precision,
   default_rent      integer,
   note              text NOT NULL DEFAULT '',
-  equipment         jsonb NOT NULL DEFAULT '[]'::jsonb,
   created_at        timestamptz NOT NULL DEFAULT now(),
   updated_at        timestamptz,
   archived_at       timestamptz,
@@ -355,7 +354,8 @@ CREATE POLICY org_isolation ON org.movable_categories
 -- org.movables
 -- status：in_use（使用中）或 retired（不再使用），只能從使用中到不再使用（觸發器）。
 -- retired_reason：replaced 汰換、scrapped 報廢、removed_out 移出、entry_error 登錄錯誤。不再使用時必填。
--- replaces_id 與 split_from_id：建立時設定，之後不得改。複合外鍵含 org_id，所以必須是同一組織的動產。
+-- replaces_id：取代的動產。登記時設定，或汰換時選已存在的動產補記一次。記下之後不得改。
+-- split_from_id：拆分來源。建立時設定，之後不得改。兩者的複合外鍵含 org_id，所以必須是同一組織的動產。
 -- created_by_party_id 與 updated_by_party_id：由觸發器取自交易脈絡的 app.party_id，不接受寫入端指定。
 CREATE TABLE org.movables (
   id                  text PRIMARY KEY CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
@@ -395,7 +395,7 @@ CREATE INDEX movables_status_idx ON org.movables (org_id, status);
 -- 寫入守門。新增與修改共用一支函式。
 --   - 新增：使用狀態必須是使用中。
 --   - 修改：不再使用的動產整筆唯讀（也就不能恢復，也不能改數量）。
---     id、組織、種類、取代的動產、拆分來源、建立時間與建立者建立後不得改。
+--     id、組織、種類、拆分來源、建立時間與建立者建立後不得改。取代的動產只能從空值補記一次。
 --   - 兩者：取得日期不得晚於今天（台北時間）。性質是服務的類別，數量必須是 1。
 --   - 標成不再使用時，日期沒填就用今天。原因與日期必須成對，由 movables_retired_fields 擋下。
 --   - 修改者與修改時間由這裡設定，寫入端指定的值會被蓋掉。
@@ -424,7 +424,8 @@ BEGIN
     IF NEW.kind_id IS DISTINCT FROM OLD.kind_id THEN
       RAISE EXCEPTION '動產的種類建立後不得修改';
     END IF;
-    IF NEW.replaces_id IS DISTINCT FROM OLD.replaces_id OR NEW.split_from_id IS DISTINCT FROM OLD.split_from_id THEN
+    IF (OLD.replaces_id IS NOT NULL AND NEW.replaces_id IS DISTINCT FROM OLD.replaces_id)
+       OR NEW.split_from_id IS DISTINCT FROM OLD.split_from_id THEN
       RAISE EXCEPTION '動產的取代來源與拆分來源建立後不得修改';
     END IF;
     IF NEW.created_at IS DISTINCT FROM OLD.created_at OR NEW.created_by_party_id IS DISTINCT FROM OLD.created_by_party_id THEN
@@ -756,12 +757,12 @@ REVOKE ALL ON FUNCTION registry.guard_property_origin() FROM PUBLIC;
 CREATE TRIGGER properties_a_origin_guard BEFORE INSERT OR UPDATE OF rental_unit_id ON org.properties
   FOR EACH ROW EXECUTE FUNCTION registry.guard_property_origin();
 
--- 觸發器：直接寫 org.properties 時，設備與分租單位同樣被擋，所有權已變更的一方唯讀
+-- 觸發器：直接寫 org.properties 時，分租單位同樣被擋，所有權已變更的一方唯讀
 -- 誰能觸發：任何對 org.properties 的 INSERT 與 UPDATE，包含 app_rw 與營運者脈絡。觸發器函式只由觸發器呼叫。
 -- 觸發器函式是定義者函式：app_rw 沒有 registry 與其他列的權限，要經它才讀得到錨點與節點。
 -- 第一類，需要 org_established_on（已成立而且自己的節點已核對）的寫入：
---   INSERT：equipment 不是空陣列，或這一列指向分租單位（後綴不是 0000）。
---   UPDATE：equipment 改變。這一列指向分租單位，而且 name、address、type、size、default_rent、note 任一欄改變。
+--   INSERT：這一列指向分租單位（後綴不是 0000）。
+--   UPDATE：這一列指向分租單位，而且 name、address、type、size、default_rent、note 任一欄改變。
 --           rental_unit_id 改變，而且新的單位是分租單位（用新的單位所屬的錨點判定）。
 --   條件不符時丟 PE001。
 -- 第二類，所有權已變更的一方唯讀：
@@ -772,8 +773,7 @@ CREATE TRIGGER properties_a_origin_guard BEFORE INSERT OR UPDATE OF rental_unit_
 -- rental_unit_id：app_rw 對 org.properties 有整列的 UPDATE 權限，沒有欄位限制，既有的觸發器
 --   只維護 holder_count，不擋改單位。所以 app_rw 能直接改。正式流程（修正建號、合併）不改這個欄位，
 --   合併改的是 registry 的單位與錨點，不是物件列。為了讓直接改欄位也過閘，這裡檢查它。
--- 為什麼：設備是 org.properties 的欄位，分租單位的物件列也是這張表。API 之外有人用 app_rw 直接寫，閘照樣成立。
---   已經存在的資料不受影響，只有新的寫入被擋：既有的登錄申請若帶設備，那份設備維持原樣，只是不能再改。
+-- 為什麼：分租單位的物件列也是這張表。API 之外有人用 app_rw 直接寫，閘照樣成立。已經存在的資料不受影響，只有新的寫入被擋。
 -- guard_property_build。
 -- 閘是 org_may_build_on。
 -- 業者在受託的物件上建的分租單位列（有有效的申請）通過，申請無效時丟 PE001。
@@ -798,16 +798,15 @@ BEGIN
   END IF;
 
   IF TG_OP = 'INSERT' THEN
-    v_gated := NEW.equipment IS DISTINCT FROM '[]'::jsonb OR v_suffix <> '0000';
+    v_gated := v_suffix <> '0000';
   ELSE
     v_content := NEW.name IS DISTINCT FROM OLD.name OR NEW.address IS DISTINCT FROM OLD.address OR NEW.type IS DISTINCT FROM OLD.type
       OR NEW.size IS DISTINCT FROM OLD.size OR NEW.default_rent IS DISTINCT FROM OLD.default_rent OR NEW.note IS DISTINCT FROM OLD.note;
-    v_gated := NEW.equipment IS DISTINCT FROM OLD.equipment
-      OR (v_suffix <> '0000' AND (v_content OR NEW.rental_unit_id IS DISTINCT FROM OLD.rental_unit_id));
+    v_gated := v_suffix <> '0000' AND (v_content OR NEW.rental_unit_id IS DISTINCT FROM OLD.rental_unit_id);
   END IF;
 
   IF v_gated AND NOT registry.org_may_build_on(NEW.org_id, v_anchor) THEN
-    RAISE EXCEPTION '物件尚未成立，不能新增分租單位與設備' USING ERRCODE = 'PE001';
+    RAISE EXCEPTION '物件尚未成立，不能新增分租單位' USING ERRCODE = 'PE001';
   END IF;
   IF v_content AND registry.org_ownership_changed_on(NEW.org_id, v_anchor) THEN
     RAISE EXCEPTION '所有權已變更，物件只能讀取' USING ERRCODE = 'PE001';

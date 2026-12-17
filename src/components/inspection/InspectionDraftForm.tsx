@@ -3,8 +3,8 @@
 import { useId, useRef, useState } from 'react';
 import { App as AntApp, Alert, Button, Flex, Input, Modal, Select, Typography } from 'antd';
 import { MAX_PHOTOS_PER_RECORD } from '@/lib/inspection-records/content';
-import type { InspectionView } from '@/lib/inspection-records/types';
-import { INSPECTION_KIND_TEXT, INSPECTION_TEXT, METER_FIELD_LABELS } from '@/lib/labels/inspection-labels';
+import type { CurrentMovable, CurrentMovableOption, InspectionRow, InspectionView } from '@/lib/inspection-records/types';
+import { currentMovableText, INSPECTION_KIND_TEXT, INSPECTION_TEXT, METER_FIELD_LABELS } from '@/lib/labels/inspection-labels';
 import { REPAIR_RESPONSIBILITY_LABELS } from '@/lib/types';
 import {
   errorSummary,
@@ -40,6 +40,15 @@ export interface InspectionDraftFormProps {
 }
 
 type Shown = 'blur' | 'format' | 'required';
+
+const NOT_IN_UNIT = 'not_in_unit';
+
+/** 退租清點一列能選的現在的設備：提供者相同的動產，加上「不在這個租賃單位」。已存的那一件不在清單時照樣列出。 */
+export function currentChoices(row: Pick<InspectionRow, 'provider' | 'current'>, options: readonly CurrentMovableOption[]) {
+  const same: CurrentMovable[] = options.filter((o) => o.provider === row.provider);
+  const all = row.current && !same.some((o) => o.movableId === row.current?.movableId) ? [row.current, ...same] : same;
+  return [...all.map((o) => ({ value: o.movableId, label: currentMovableText(o) })), { value: NOT_IN_UNIT, label: INSPECTION_TEXT.rowNotInUnit }];
+}
 
 export default function InspectionDraftForm({ caseId, view, onChanged, onReload }: InspectionDraftFormProps) {
   const { message } = AntApp.useApp();
@@ -157,7 +166,7 @@ export default function InspectionDraftForm({ caseId, view, onChanged, onReload 
 
   const describedBy = (id: string, error: string | undefined, hint?: string) => [error ? `${id}-error` : null, hint ? `${id}-hint` : null].filter(Boolean).join(' ') || undefined;
 
-  const setRow = (rowNo: number, name: 'condition' | 'note', value: string) =>
+  const setRow = (rowNo: number, name: 'condition' | 'note' | 'currentMovableId', value: string | null) =>
     setForm((f) => ({ ...f, rows: f.rows.map((r) => (r.rowNo === rowNo ? { ...r, [name]: value } : r)) }));
 
   return (
@@ -251,6 +260,20 @@ export default function InspectionDraftForm({ caseId, view, onChanged, onReload 
                       </Typography.Text>
                     </div>
                     <div className={styles.rowFields}>
+                      {row.notInUnit !== undefined && (
+                        <div className={styles.field}>
+                          <label id={`${conditionId}-current-label`} htmlFor={`${conditionId}-current`} className={styles.fieldLabel}>
+                            {INSPECTION_TEXT.rowCurrent}
+                          </label>
+                          <Select
+                            id={`${conditionId}-current`}
+                            aria-labelledby={`${nameId} ${conditionId}-current-label`}
+                            value={value.currentMovableId ?? NOT_IN_UNIT}
+                            onChange={(id: string) => setRow(row.rowNo, 'currentMovableId', id === NOT_IN_UNIT ? null : id)}
+                            options={currentChoices(row, view.currentOptions ?? [])}
+                          />
+                        </div>
+                      )}
                       <div className={styles.field}>
                         <label id={`${conditionId}-label`} htmlFor={conditionId} className={styles.fieldLabel}>
                           {INSPECTION_TEXT.rowCondition}

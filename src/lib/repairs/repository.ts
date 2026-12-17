@@ -243,7 +243,7 @@ async function snapshotAnnexRow(tx: OrgTx, kase: CaseRow, caseId: string, rowNo:
   if (!contract || contract.status !== 'completed') return { ok: false, reason: 'no_completed_contract' };
   const row = contractEquipmentAnnex(contract.fields)[rowNo];
   if (!row) return { ok: false, reason: 'unknown_annex_row' };
-  return { ok: true, row: { rowNo, name: row.name, quantity: row.quantity, repair: row.repair, note: row.note } };
+  return { ok: true, row: { rowNo, ...row } };
 }
 
 // --- 讀取 ---------------------------------------------------------------------------------------------
@@ -313,7 +313,7 @@ export async function listAnnexRows(tx: OrgTx, caseId: string): Promise<RepairAn
   );
   const contract = rows[0];
   if (!contract || contract.status !== 'completed') return [];
-  return contractEquipmentAnnex(contract.fields).map((row, rowNo) => ({ rowNo, name: row.name, quantity: row.quantity, repair: row.repair, note: row.note }));
+  return contractEquipmentAnnex(contract.fields).map((row, rowNo) => ({ rowNo, ...row }));
 }
 
 /** 案件的修繕紀錄（含轉知紀錄、照片），新的在前。內部備註只給 audience 為 lessor 的呼叫者。 */
@@ -363,6 +363,29 @@ export async function countOpenRepairsByUnit(tx: OrgTx, unitIds?: readonly strin
   return Object.fromEntries(rows.map((r) => [r.rental_unit_id, r.n]));
 }
 
+/** 一件動產的修繕紀錄，給動產詳情用（#518）。只有報修日期、位置、內容、狀態與完成日期。 */
+export interface MovableRepair {
+  reportedOn: string;
+  location: string;
+  description: string;
+  state: RepairState;
+  completedOn: string | null;
+}
+
+/**
+ * 由動產查修繕紀錄，新的在前。只回目前組織自己的動產、自己主辦的案件的紀錄。
+ * 案件由管理方主辦時，紀錄在管理方的資料區，由 hostedMovableRepairs 讀（#521）。
+ */
+export async function listRepairsOfMovable(tx: OrgTx, movableId: string): Promise<MovableRepair[]> {
+  const { rows } = await tx.query<{ reported_on: string; location: string; description: string; state: RepairState; completed_on: string | null }>(
+    `SELECT to_char(r.reported_on, 'YYYY-MM-DD') AS reported_on, r.location, r.description, r.state, to_char(r.completed_on, 'YYYY-MM-DD') AS completed_on
+       FROM org.repair_records r JOIN org.movables m ON m.org_id = r.org_id AND m.id = r.movable_id
+      WHERE r.movable_id = $1 AND r.org_id = ${ORG} AND r.record_kind = 'repair' ORDER BY r.id DESC`,
+    [movableId],
+  );
+  return rows.map((r) => ({ reportedOn: r.reported_on, location: r.location, description: r.description, state: r.state, completedOn: r.completed_on }));
+}
+
 // --- 建立 -----------------------------------------------------------------------------------------------
 
 export interface RepairPhotoInput {
@@ -398,9 +421,9 @@ async function insertRecord(tx: OrgTx, p: InsertParams): Promise<void> {
     `INSERT INTO org.repair_records
        (id, org_id, case_id, record_kind, related_record_id, rental_unit_id, reporter_party_id, reporter_relation, report_channel,
         reported_on, location, description, annex_row_no, annex_row, lessor_notified_on, lessor_notified_via,
-        lessor_responded_on, lessor_response, created_by_party_id)
+        lessor_responded_on, lessor_response, created_by_party_id, movable_id)
      VALUES ($1, ${ORG}, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::date, ${TODAY}), $10, $11, $12, $13::jsonb,
-             $14::date, $15, $16::date, $17, $18)`,
+             $14::date, $15, $16::date, $17, $18, $19)`,
     [
       p.id,
       p.caseId,
@@ -420,6 +443,8 @@ async function insertRecord(tx: OrgTx, p: InsertParams): Promise<void> {
       p.lessorRespondedOn ?? null,
       p.lessorResponse ?? '',
       p.actorPartyId,
+      // 動產編號只取自附件的那一列，不接受另填（#518）
+      p.annex?.movableId ?? null,
     ],
   );
 }

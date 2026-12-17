@@ -62,7 +62,7 @@ async function createProperty(key: Key = nextAnchorKey(), name = '大安區溫�
   const res = await postProperty(
     new NextRequest('http://localhost/api/properties', {
       method: 'POST',
-      body: JSON.stringify({ name, address: '台北市大安區和平東路二段 100 號 3 樓', equipment: [], anchor: { key } }),
+      body: JSON.stringify({ name, address: '台北市大安區和平東路二段 100 號 3 樓', anchor: { key } }),
     }),
   );
   expect(res.status).toBe(201);

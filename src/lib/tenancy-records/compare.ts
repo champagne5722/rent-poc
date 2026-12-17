@@ -5,13 +5,16 @@
 export const HANDOVER_METERS = ['electricity', 'gas', 'water'] as const;
 export type HandoverMeter = (typeof HANDOVER_METERS)[number];
 
-/** 設備附件的一列。rowNo 是合約凍結的附件列序號（非負整數），兩次點交靠它對上同一列。 */
+/** 設備附件的一列。movableId 是動產編號，兩次點交靠它對上同一列。rowNo 是附件的列序號（非負整數），只用來排序與顯示。 */
 export interface HandoverRow {
   rowNo: number;
+  movableId: string;
   name: string;
   /** 該列的狀態，例如「正常」「損壞」。自由文字，前後空白不計。 */
   condition: string;
   note?: string;
+  /** 退租清點標成不在這個租賃單位。對照時視為缺少。 */
+  notInUnit?: boolean;
 }
 
 /** 一次點交的可比較內容。度數是表上讀數，null 或沒填代表沒記錄。 */
@@ -25,7 +28,7 @@ export type RowDiff =
   | { kind: 'changed'; rowNo: number; name: string; from: string; to: string }
   /** 退租有、入住沒有。 */
   | { kind: 'added'; rowNo: number; name: string; condition: string }
-  /** 入住有、退租沒有。 */
+  /** 入住有、退租沒有，或退租清點標成不在這個租賃單位。 */
   | { kind: 'missing'; rowNo: number; name: string; condition: string };
 
 export type MeterStatus = 'same' | 'increased' | 'decreased' | 'not_comparable';
@@ -47,14 +50,14 @@ export interface HandoverComparison {
   counts: { added: number; missing: number; changed: number; unchanged: number };
 }
 
-function normalizeRows(rows: readonly HandoverRow[], label: string): Map<number, HandoverRow> {
-  const map = new Map<number, HandoverRow>();
+function normalizeRows(rows: readonly HandoverRow[], label: string): Map<string, HandoverRow> {
+  const map = new Map<string, HandoverRow>();
   for (const row of rows) {
     if (!Number.isSafeInteger(row.rowNo) || row.rowNo < 0) {
       throw new RangeError(`${label}的設備附件列序號必須是非負整數：${String(row.rowNo)}`);
     }
-    if (map.has(row.rowNo)) throw new RangeError(`${label}的設備附件列序號重複：${row.rowNo}`);
-    map.set(row.rowNo, row);
+    if (map.has(row.movableId)) throw new RangeError(`${label}的動產重複：${row.movableId}`);
+    map.set(row.movableId, row);
   }
   return map;
 }
@@ -78,7 +81,7 @@ function diffMeter(moveIn: number | null, moveOut: number | null): Pick<MeterDif
 
 /**
  * 對照入住與退租點交。
- * 設備列以 rowNo 配對。同一 rowNo 但名稱不同，視為原項目缺少、新項目新增。
+ * 設備列以動產編號配對（#519）。
  * 結果依 rowNo 由小到大排序。不改動輸入。
  */
 export function compareHandoverRecords(
@@ -88,23 +91,23 @@ export function compareHandoverRecords(
   const inRows = normalizeRows(moveIn.rows, '入住點交');
   const outRows = normalizeRows(moveOut.rows, '退租點交');
 
-  const rowNos = [...new Set([...inRows.keys(), ...outRows.keys()])].sort((a, b) => a - b);
   const rows: RowDiff[] = [];
-  for (const rowNo of rowNos) {
-    const before = inRows.get(rowNo);
-    const after = outRows.get(rowNo);
-    if (before && after) {
-      const name = before.name.trim();
-      const from = before.condition.trim();
-      const to = after.condition.trim();
-      if (name === after.name.trim()) {
-        rows.push(from === to ? { kind: 'unchanged', rowNo, name, condition: from } : { kind: 'changed', rowNo, name, from, to });
-        continue;
-      }
+  for (const [movableId, before] of inRows) {
+    const after = outRows.get(movableId);
+    const { rowNo } = before;
+    const name = before.name.trim();
+    const from = before.condition.trim();
+    if (!after || after.notInUnit) {
+      rows.push({ kind: 'missing', rowNo, name, condition: from });
+      continue;
     }
-    if (before) rows.push({ kind: 'missing', rowNo, name: before.name.trim(), condition: before.condition.trim() });
-    if (after) rows.push({ kind: 'added', rowNo, name: after.name.trim(), condition: after.condition.trim() });
+    const to = after.condition.trim();
+    rows.push(from === to ? { kind: 'unchanged', rowNo, name, condition: from } : { kind: 'changed', rowNo, name, from, to });
   }
+  for (const [movableId, after] of outRows) {
+    if (!inRows.has(movableId)) rows.push({ kind: 'added', rowNo: after.rowNo, name: after.name.trim(), condition: after.condition.trim() });
+  }
+  rows.sort((a, b) => a.rowNo - b.rowNo);
 
   const meters = HANDOVER_METERS.map((meter): MeterDiff => {
     const before = readMeter(moveIn, meter, '入住點交');

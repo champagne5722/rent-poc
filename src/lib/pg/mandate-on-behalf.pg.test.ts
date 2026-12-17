@@ -170,7 +170,8 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
     expect(await code(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection"]'::jsonb WHERE contract_id = $1`, [m.contractId])).toBe('42501');
     expect(await code('DELETE FROM org.contract_mandate_items WHERE contract_id = $1', [m.contractId])).toBe('42501');
     expect(await code('UPDATE org.cases SET current_contract_id = NULL WHERE id = $1', [m.mandateCase])).toBe('42501');
-    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId]));
+    expect(await code(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [m.contractId])).toBe('42501');
+    await asPractice((tx) => tx.query(`UPDATE org.contracts SET status = 'voided' WHERE id = $1`, [m.contractId]));
     expect(await code(`UPDATE org.contract_mandate_items SET scopes = '["rent_collection"]'::jsonb WHERE contract_id = $1`, [m.contractId])).toBe('42501');
     // 快照不受影響：委託範圍仍是完成當時的
     expect(await scopesOf(asPractice, m.leaseCase)).toEqual([['repair']]);
@@ -215,7 +216,7 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
     expect(await notices()).toHaveLength(1);
   });
 
-  it('業者修改自己建的分租單位列：名稱與設備能改，來源欄位不能改', async () => {
+  it('業者修改自己建的分租單位列：名稱能改，來源欄位不能改', async () => {
     const { unit, id: requestId } = await acceptedRequest();
     const sublet = await asPractice<{ unitId: string; propertyId: string }>(async (tx) => {
       const unitId = newUlid();
@@ -224,7 +225,7 @@ describe.skipIf(!adminUrl)('代管業者代屋主操作（真實 PostgreSQL）',
       await tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, '分租 301', '某地址')`, [propertyId, practiceOrg, unitId]);
       return { unitId, propertyId };
     });
-    expect(await failure(() => asPractice((tx) => tx.query(`UPDATE org.properties SET name = '改', equipment = '[{"name":"冷氣","quantity":1}]'::jsonb WHERE id = $1`, [sublet.propertyId])))).toBeNull();
+    expect(await failure(() => asPractice((tx) => tx.query(`UPDATE org.properties SET name = '改' WHERE id = $1`, [sublet.propertyId])))).toBeNull();
     const row = (await dbh.owner.query<{ name: string; source_request_id: string }>('SELECT name, source_request_id FROM org.properties WHERE id = $1', [sublet.propertyId])).rows[0];
     expect(row).toEqual({ name: '改', source_request_id: requestId });
     expect(await failure(() => asPractice((tx) => tx.query('UPDATE org.properties SET source_request_id = NULL WHERE id = $1', [sublet.propertyId])))).toBe('42501');

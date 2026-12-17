@@ -3,10 +3,12 @@ export type { SignedPdfResult, TenantCaseDetail, TenantCaseSummary, TenantContra
 export type { TenantRelation } from '../cases';
 export { TENANT_CONTRACT_STATUS_LABELS, tenantContractStatusLabel } from './labels';
 export {
+  toTenantAnnexRow,
   toTenantInspectionPhoto,
   toTenantInspectionSupplement,
   toTenantInspectionView,
   toTenantRepairView,
+  type TenantAnnexRow,
   type TenantDemandNotice,
   type TenantInspectionConfirmation,
   type TenantInspectionPhoto,

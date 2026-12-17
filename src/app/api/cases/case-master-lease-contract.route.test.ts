@@ -143,7 +143,7 @@ describe('屋主讀包租合約本文（只讀 PDF）', () => {
     const draft = await masterLeaseDone();
     await kit.asOwner(async (db) => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
-      await db.query(`UPDATE org.contracts SET status = 'draft' WHERE id = $1`, [draft.masterContractId]);
+      await db.query(`UPDATE org.contracts SET status = 'awaiting_landlord' WHERE id = $1`, [draft.masterContractId]);
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
     actAsPractice();

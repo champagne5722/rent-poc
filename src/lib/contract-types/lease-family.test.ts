@@ -11,6 +11,7 @@ import type {
   ContractRoutingConditions,
   LeaseContractFields,
   MasterLeaseContractFields,
+  EquipmentAnnexRow,
   Property,
   SubleaseContractFields,
 } from '../types';
@@ -31,6 +32,12 @@ import { subleaseMailingAddressMissing } from './sublease';
 
 // 包租合約與轉租合約的類型定義（MIL-199、ADR-0030 決議 6、7）。
 
+/** 由租賃單位的動產帶入的附件列。 */
+const EQUIPMENT_ANNEX: EquipmentAnnexRow[] = [
+  { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '' },
+  { movableId: '01MVB00000000000008SVA5X92', provider: 'host', name: '冰箱', quantity: 1, repair: 'landlord', note: '' },
+];
+
 const PROPERTY: Property = {
   id: '01HZ0000000000000000000007',
   rental_unit_id: '01HZ0000000000000000000008',
@@ -46,16 +53,13 @@ const PROPERTY: Property = {
   size: 12.5,
   default_rent: 18000,
   note: '',
-  equipment: [
-    { name: '冷氣', quantity: 2 },
-    { name: '冰箱', quantity: 1 },
-  ],
+  equipment: [],
   created_at: '2026-01-01 00:00:00',
   updated_at: null,
 };
 
 function filled<T extends MasterLeaseContractFields | SubleaseContractFields>(type: 'master_lease' | 'sublease'): T {
-  const fields = initialFieldsFor(type, { property: PROPERTY }) as T;
+  const fields = initialFieldsFor(type, { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX }) as T;
   return {
     ...fields,
     landlordName: '位置一號',
@@ -123,7 +127,7 @@ describe('範本與法務審閱旗標', () => {
 
   it('建立的草稿綁各自的範本，包租與轉租沒有選用條款', () => {
     for (const type of ['master_lease', 'sublease'] as const) {
-      const fields = initialFieldsFor(type, { property: PROPERTY });
+      const fields = initialFieldsFor(type, { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX });
       const template = currentTemplate(type)!;
       expect(fields).toMatchObject({ templateId: template.id, templateVersion: template.version, clauses: [] });
       expect(boundTemplateOf(type, fields)).toBe(template);
@@ -133,7 +137,7 @@ describe('範本與法務審閱旗標', () => {
 
   it('正式金鑰下，未審閱的包租與轉租範本無法送簽；沒有正式金鑰時放行', () => {
     for (const type of ['master_lease', 'sublease'] as const) {
-      const fields = initialFieldsFor(type, { property: PROPERTY });
+      const fields = initialFieldsFor(type, { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX });
       expect(isLegalReviewed(type, fields)).toBe(false);
       expect(templateReviewBlock(type, fields, { DOTTEDSIGN_VERIFY_SIGNERS: '1' })).toMatchObject({
         code: TEMPLATE_NOT_REVIEWED_CODE,
@@ -144,7 +148,7 @@ describe('範本與法務審閱旗標', () => {
   });
 
   it('範本不跨類型：包租合約綁的範本，用轉租類型查不到', () => {
-    const fields = initialFieldsFor('master_lease', { property: PROPERTY });
+    const fields = initialFieldsFor('master_lease', { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX });
     expect(boundTemplateOf('sublease', fields)).toBeNull();
     expect(boundTemplateOf('lease', fields)).toBeNull();
   });
@@ -157,27 +161,24 @@ describe('建立草稿與欄位檢核', () => {
       expect(def.requiresProperty).toBe(true);
       expect(def.sendSupported).toBe(true);
       expect(() => def.initialFields({})).toThrow(/需要物件/);
-      expect(initialFieldsFor(type, { property: PROPERTY })).toMatchObject({
+      expect(initialFieldsFor(type, { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX })).toMatchObject({
         propertyName: '信義小宅',
         propertyAddress: '台北市信義區松仁路 1 號',
         rent: 18000,
         deposit: 36000,
         payDay: 5,
-        equipmentAnnex: [
-          { name: '冷氣', quantity: 2 },
-          { name: '冰箱', quantity: 1 },
-        ],
+        equipmentAnnex: EQUIPMENT_ANNEX,
       });
     }
   });
 
   it('分流條件快照由合約類型決定，只有經紀居間取自輸入', () => {
     const broker = { caseKind: 'lease', businessType: 'managed', brokerMediated: true } as const;
-    expect(initialFieldsFor('master_lease', { property: PROPERTY, routing: broker }).routing).toEqual({
+    expect(initialFieldsFor('master_lease', { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX, routing: broker }).routing).toEqual({
       caseKind: 'master_lease',
       brokerMediated: true,
     });
-    expect(initialFieldsFor('sublease', { property: PROPERTY }).routing).toEqual({
+    expect(initialFieldsFor('sublease', { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX }).routing).toEqual({
       caseKind: 'sublease',
       brokerMediated: false,
     });
@@ -194,7 +195,7 @@ describe('建立草稿與欄位檢核', () => {
   });
 
   it('必填檢核：姓名、Email、租期，標籤用法定稱謂', () => {
-    const empty = initialFieldsFor('master_lease', { property: PROPERTY });
+    const empty = initialFieldsFor('master_lease', { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX });
     expect(missingFieldsOf({ contract_type: 'master_lease', fields: empty })).toEqual([
       '出租人姓名',
       '出租人 Email',
@@ -203,7 +204,7 @@ describe('建立草稿與欄位檢核', () => {
       '租期起日',
       '租期迄日',
     ]);
-    const emptySub = initialFieldsFor('sublease', { property: PROPERTY });
+    const emptySub = initialFieldsFor('sublease', { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX });
     expect(missingFieldsOf({ contract_type: 'sublease', fields: emptySub }).slice(0, 4)).toEqual([
       '包租業姓名',
       '包租業 Email',
@@ -277,8 +278,8 @@ describe('轉租合約：次承租人通訊地址必填', () => {
 
 describe('現況確認附件只跟轉租合約', () => {
   it('轉租合約必附，包租合約不附', () => {
-    expect(statusAnnexRequired(initialFieldsFor('sublease', { property: PROPERTY }).routing, 'sublease')).toBe(true);
-    expect(statusAnnexRequired(initialFieldsFor('master_lease', { property: PROPERTY }).routing, 'master_lease')).toBe(false);
+    expect(statusAnnexRequired(initialFieldsFor('sublease', { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX }).routing, 'sublease')).toBe(true);
+    expect(statusAnnexRequired(initialFieldsFor('master_lease', { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX }).routing, 'master_lease')).toBe(false);
     // 即使有人把轉租的分流條件傳給包租類型，也不附
     expect(statusAnnexRequired(routingSnapshotFor('sublease', false), 'master_lease')).toBe(false);
     expect(statusAnnexRequired(undefined, 'management')).toBe(false);
@@ -353,7 +354,7 @@ describe('簽署序列與改之前相同（簽章分流規則表不動）', () =
 
   it('既有的租賃合約仍照原本的分流條件，租賃合約的類型沒有改', () => {
     const lease: LeaseContractFields = {
-      ...(initialFieldsFor('lease', { property: PROPERTY }) as LeaseContractFields),
+      ...(initialFieldsFor('lease', { property: PROPERTY, equipmentAnnex: EQUIPMENT_ANNEX }) as LeaseContractFields),
     };
     expect(lease.templateId).toBe('residential-lease');
     const evaluation = evaluateRouting(lease.routing, 'lease');

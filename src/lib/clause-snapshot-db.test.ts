@@ -48,7 +48,7 @@ function contractFields(patch: Partial<LeaseContractFields> = {}): LeaseContract
     propertyAddress: '台北市大安區和平東路二段 100 號 3 樓',
     propertyType: '整層住家',
     propertySize: 25,
-    equipmentAnnex: [{ name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
+    equipmentAnnex: [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', note: '' }],
     rent: 28000,
     deposit: 56000,
     startDate: '2026-09-01',
@@ -146,12 +146,14 @@ describe('草稿升版重建', () => {
 
 // 範本 v1 → v2（MIL-29、ADR-0008）：第一次真的用到 ADR-0005 的草稿升版提示流程。
 describe('範本 v1 草稿升到 v2', () => {
-  /** MIL-29 之前建立的草稿：綁範本 v1，設備只有壓平成「名稱 ×數量」的字串 */
+  /** 綁範本 v1 的草稿，設備列在本文 */
   function v1Fields(): LeaseContractFields {
     return contractFields({
       templateVersion: 1,
-      equipmentAnnex: undefined,
-      equipment: ['冷氣 ×2', '洗衣機'],
+      equipmentAnnex: [
+        { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '' },
+        { movableId: '01MVB0000000000000PE6K28Z4', provider: 'host', name: '洗衣機', quantity: 1, repair: 'landlord', note: '' },
+      ],
     });
   }
 
@@ -169,17 +171,16 @@ describe('範本 v1 草稿升到 v2', () => {
     expect(equipmentClause.body).toContain('本房屋現有附屬設備如下：冷氣 ×2、洗衣機');
   });
 
-  it('升版重建後綁 v2、設備附件列由舊欄位轉出、條文改為引用附件', async () => {
+  it('升版重建後綁 v2、設備附件列不變、條文改為引用附件', async () => {
     const other = await seedDraft(v1Fields());
     const draft = await seedDraft(v1Fields());
 
     const upgraded = await saveDraftFields(draft.id, upgradeDraftFields(draft.fields));
     expect(upgraded.fields.templateVersion).toBe(DEFAULT_TEMPLATE.version);
     expect(upgraded.fields.equipmentAnnex).toEqual([
-      { name: '冷氣', quantity: 2, repair: 'landlord', note: '' },
-      { name: '洗衣機', quantity: 1, repair: 'landlord', note: '' },
+      { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '' },
+      { movableId: '01MVB0000000000000PE6K28Z4', provider: 'host', name: '洗衣機', quantity: 1, repair: 'landlord', note: '' },
     ]);
-    expect(upgraded.fields.equipment).toBeUndefined();
     expect(buildContractClauses(upgraded.fields)[5].body).toContain('詳如附件');
     expect(upgradeNotice(upgraded.fields).hasUpgrade).toBe(false);
 

@@ -4,7 +4,6 @@
 // 與現況確認附件（只有轉租合約）。各自的定義在 master-lease.ts 與 sublease.ts。
 
 import { bindTemplate } from '../clause-library';
-import { toEquipmentAnnex } from '../equipment';
 import { depositWithinLimit, leaseTermDays, MIN_LEASE_TERM_DAYS } from '../lease-family-terms';
 import type { ContractType } from '../labels';
 import { currentTemplate } from '../template-registry';
@@ -67,9 +66,9 @@ export function leaseFamilyListSummary(fields: LeaseTermsFields): ContractListSu
 
 /**
  * 從物件建立草稿：物件資料帶入成快照，之後與物件脫鉤；範本綁定該類型最新的版本，沒有選用條款。
- * 設備清單帶入成設備附件列，條文把它列在租賃標的。分流條件快照由合約類型決定，只有「是否有經紀業者居間」取自輸入。
+ * 設備附件由租賃單位裡的動產帶入，條文把它列在租賃標的。分流條件快照由合約類型決定，只有「是否有經紀業者居間」取自輸入。
  */
-export function leaseFamilyInitialFields(type: LeaseFamilyNewType, { property, routing }: InitialFieldsInput): LeaseTermsFields {
+export function leaseFamilyInitialFields(type: LeaseFamilyNewType, { property, equipmentAnnex, routing }: InitialFieldsInput): LeaseTermsFields {
   if (!property) throw new Error(type === 'master_lease' ? '包租合約需要物件' : '轉租合約需要物件');
   const template = currentTemplate(type);
   return {
@@ -82,7 +81,7 @@ export function leaseFamilyInitialFields(type: LeaseFamilyNewType, { property, r
     propertyAddress: property.address,
     propertyType: property.type,
     propertySize: property.size,
-    equipmentAnnex: toEquipmentAnnex(property.equipment),
+    equipmentAnnex: equipmentAnnex ?? [],
     rent: property.default_rent,
     deposit: property.default_rent != null ? property.default_rent * 2 : null,
     startDate: '',

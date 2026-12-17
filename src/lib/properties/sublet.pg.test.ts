@@ -29,7 +29,7 @@ describe.skipIf(!adminUrl)('分租單位、持有計數與封存（真實 Postgr
   });
 
   const whole = async (orgId: string) => {
-    const parsed = parsePropertyInput({ name: '整戶', address: '台北市大安區某路 1 號', equipment: [] });
+    const parsed = parsePropertyInput({ name: '整戶', address: '台北市大安區某路 1 號' });
     if (!parsed.ok) throw new Error(parsed.error);
     return withTx({ kind: 'org', orgId }, (tx) => createProperty(tx, parsed.value));
   };

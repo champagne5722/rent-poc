@@ -24,6 +24,8 @@ export function snapshotEquipmentRows(fields: EquipmentAnnexSnapshot): Inspectio
   if (annex.length > MAX_EQUIPMENT_ROWS) return null;
   return annex.map((row, rowNo) => ({
     rowNo,
+    movableId: row.movableId,
+    provider: row.provider,
     name: row.name,
     quantity: row.quantity,
     repair: row.repair,
@@ -35,7 +37,8 @@ export function snapshotEquipmentRows(fields: EquipmentAnnexSnapshot): Inspectio
 export interface DraftPatch {
   inspectedOn?: string | null;
   meters?: Partial<Record<keyof InspectionMeters, number | null>>;
-  rows?: { rowNo: number; condition?: string; note?: string }[];
+  /** currentMovableId 只有退租清點能改：現在的那一件，null 是不在這個租賃單位。 */
+  rows?: { rowNo: number; condition?: string; note?: string; currentMovableId?: string | null }[];
   note?: string;
 }
 
@@ -98,9 +101,9 @@ export function parseDraftPatch(input: unknown): ParseResult<DraftPatch> {
       const rowNo = raw.rowNo as number;
       if (seen.has(rowNo)) return { ok: false, error: `設備列 rowNo 重複：${rowNo}` };
       seen.add(rowNo);
-      const extra = Object.keys(raw).filter((k) => !['rowNo', 'condition', 'note'].includes(k));
-      if (extra.length > 0) return { ok: false, error: `設備列只能改狀態與備註，不認得：${extra.join('、')}` };
-      const row: { rowNo: number; condition?: string; note?: string } = { rowNo };
+      const extra = Object.keys(raw).filter((k) => !['rowNo', 'condition', 'note', 'currentMovableId'].includes(k));
+      if (extra.length > 0) return { ok: false, error: `設備列只能改狀態、備註與現在的動產，不認得：${extra.join('、')}` };
+      const row: NonNullable<DraftPatch['rows']>[number] = { rowNo };
       if ('condition' in raw) {
         if (typeof raw.condition !== 'string' || [...raw.condition.trim()].length > CONDITION_MAX_CHARS) return { ok: false, error: `設備列狀態必須是文字，最長 ${CONDITION_MAX_CHARS} 字` };
         row.condition = raw.condition.trim();
@@ -108,6 +111,10 @@ export function parseDraftPatch(input: unknown): ParseResult<DraftPatch> {
       if ('note' in raw) {
         if (typeof raw.note !== 'string' || [...raw.note].length > ROW_NOTE_MAX_CHARS) return { ok: false, error: `設備列備註必須是文字，最長 ${ROW_NOTE_MAX_CHARS} 字` };
         row.note = raw.note.trim();
+      }
+      if ('currentMovableId' in raw) {
+        if (raw.currentMovableId !== null && typeof raw.currentMovableId !== 'string') return { ok: false, error: '現在的動產必須是動產編號，或 null（不在這個租賃單位）' };
+        row.currentMovableId = raw.currentMovableId;
       }
       rows.push(row);
     }
@@ -121,7 +128,7 @@ export function parseDraftPatch(input: unknown): ParseResult<DraftPatch> {
   return { ok: true, value: patch };
 }
 
-/** 把修改套到草稿上。rows 裡有不存在的 rowNo 時回 null（呼叫端回 400）。不改動輸入。 */
+/** 把修改套到草稿上。rows 裡有不存在的 rowNo 時回 null（呼叫端回 400）。不改動輸入。現在的動產要查候選集合，由 repository 處理。 */
 export function applyDraftPatch(record: Pick<InspectionRecord, 'inspectedOn' | 'meters' | 'rows' | 'note'>, patch: DraftPatch): Pick<InspectionRecord, 'inspectedOn' | 'meters' | 'rows' | 'note'> | null {
   const known = new Set(record.rows.map((r) => r.rowNo));
   if (patch.rows?.some((r) => !known.has(r.rowNo))) return null;
@@ -173,7 +180,14 @@ export const MISSING_MESSAGES: Record<SubmitMissing, string> = {
 export function toComparableContent(record: Pick<InspectionRecord, 'meters' | 'rows'>): HandoverRecordContent {
   return {
     meters: { electricity: record.meters.electricity, gas: record.meters.gas, water: record.meters.water },
-    rows: record.rows.map((r) => ({ rowNo: r.rowNo, name: r.name, condition: r.condition, ...(r.note ? { note: r.note } : {}) })),
+    rows: record.rows.map((r) => ({
+      rowNo: r.rowNo,
+      movableId: r.movableId,
+      name: r.name,
+      condition: r.condition,
+      ...(r.note ? { note: r.note } : {}),
+      ...(r.notInUnit ? { notInUnit: true } : {}),
+    })),
   };
 }
 

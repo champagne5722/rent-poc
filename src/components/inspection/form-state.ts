@@ -15,6 +15,8 @@ export interface DraftRowForm {
   rowNo: number;
   condition: string;
   note: string;
+  /** 退租清點才有：現在的那一件，null 是不在這個租賃單位。 */
+  currentMovableId?: string | null;
 }
 
 /** 表單裡每個欄位都是字串，方便直接綁輸入框。度數空字串代表沒填。 */
@@ -48,7 +50,7 @@ export function formFromRecord(record: Pick<InspectionRecord, 'inspectedOn' | 'm
     electricity: meterText(record.meters.electricity),
     gas: meterText(record.meters.gas),
     water: meterText(record.meters.water),
-    rows: record.rows.map((r) => ({ rowNo: r.rowNo, condition: r.condition, note: r.note })),
+    rows: record.rows.map((r) => ({ rowNo: r.rowNo, condition: r.condition, note: r.note, ...(r.notInUnit === undefined ? {} : { currentMovableId: r.current?.movableId ?? null }) })),
     note: record.note,
   };
 }
@@ -132,7 +134,7 @@ export function toPatch(form: DraftForm): DraftPatch {
   return {
     inspectedOn: form.inspectedOn.trim() === '' ? null : form.inspectedOn.trim(),
     meters,
-    rows: form.rows.map((r) => ({ rowNo: r.rowNo, condition: r.condition.trim(), note: r.note.trim() })),
+    rows: form.rows.map((r) => ({ rowNo: r.rowNo, condition: r.condition.trim(), note: r.note.trim(), ...(r.currentMovableId === undefined ? {} : { currentMovableId: r.currentMovableId }) })),
     note: form.note.trim(),
   };
 }
@@ -147,7 +149,7 @@ export function isDirty(form: DraftForm, record: Pick<InspectionRecord, 'inspect
       g: f.gas.trim(),
       w: f.water.trim(),
       n: f.note.trim(),
-      r: f.rows.map((r) => [r.rowNo, r.condition.trim(), r.note.trim()]),
+      r: f.rows.map((r) => [r.rowNo, r.condition.trim(), r.note.trim(), r.currentMovableId ?? null]),
     });
   return norm(form) !== norm(saved);
 }

@@ -147,11 +147,6 @@ describe.skipIf(!adminUrl)('業者的閘與守門觸發器補洞（真實 Postgr
     expect({ ...real, detail: undefined }).toEqual({ ...missing, detail: undefined });
     expect(real?.detail).toContain(unit.unitId);
     expect((await readAll(asRival, unit.unitId)).anchors).toEqual([]);
-    // 帶設備的寫入也先得到同一個錯誤（觸發器的順序），不會先得到 PE001
-    const withEquipment = await failure(() =>
-      asRival((tx) => tx.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, equipment) VALUES ($1, $2, $3, 'x', 'y', '[{"name":"冷氣","quantity":1}]'::jsonb)`, [newUlid(), rivalOrg, unit.unitId])),
-    );
-    expect(withEquipment?.code).toBe('23503');
   });
 
   it('甲業者有有效的申請，仍然不能自己建一列沒有來源的物件列指向屋主的單位', async () => {

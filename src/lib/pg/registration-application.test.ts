@@ -58,7 +58,7 @@ const KEY_2 = { ...KEY, buildingNo: '2222' };
 
 /** 登錄一份申請。回傳物件 ID 與結果種類。 */
 async function register(orgId: string, key = KEY, name = '物件'): Promise<{ id: string; kind: 'created' | 'existing' }> {
-  const parsed = parsePropertyCreateInput({ name, address: '台北市大安區某路 1 號', equipment: [], anchor: { key } });
+  const parsed = parsePropertyCreateInput({ name, address: '台北市大安區某路 1 號', anchor: { key } });
   if (!parsed.ok) throw new Error(parsed.error);
   return inOrg(orgId, (tx) => registerProperty(tx, parsed.value));
 }

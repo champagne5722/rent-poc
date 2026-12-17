@@ -248,8 +248,8 @@ describe('equipmentAnnexSummary（詳情頁的設備附件摘要）', () => {
     expect(
       equipmentAnnexSummary({
         equipmentAnnex: [
-          { name: '冷氣', quantity: 2, repair: 'landlord', note: '客廳與主臥各一台' },
-          { name: '洗衣機', quantity: 1, repair: 'tenant', note: '' },
+          { movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '客廳與主臥各一台' },
+          { movableId: '01MVB0000000000000PE6K28Z4', provider: 'host', name: '洗衣機', quantity: 1, repair: 'tenant', note: '' },
         ],
       })
     ).toEqual(['冷氣 ×2｜修繕：出租人｜客廳與主臥各一台', '洗衣機｜修繕：承租人']);
@@ -257,14 +257,6 @@ describe('equipmentAnnexSummary（詳情頁的設備附件摘要）', () => {
 
   it('沒有設備附件列時是空陣列（UI 顯示「無」）', () => {
     expect(equipmentAnnexSummary({ equipmentAnnex: [] })).toEqual([]);
-  });
-
-  // MIL-29 之前的合約只有壓平成字串的 equipment
-  it('舊合約的字串設備欄位一樣讀得出摘要，修繕責任顯示預設的出租人', () => {
-    expect(equipmentAnnexSummary({ equipment: ['冷氣 ×2', '洗衣機'] })).toEqual([
-      '冷氣 ×2｜修繕：出租人',
-      '洗衣機｜修繕：出租人',
-    ]);
   });
 });
 

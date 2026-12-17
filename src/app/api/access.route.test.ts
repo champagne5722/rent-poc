@@ -78,7 +78,7 @@ const FORBIDDEN = { status: 403, body: JSON.stringify({ error: '沒有權限執�
 const CONTRACT_NOT_FOUND = { status: 404, body: JSON.stringify({ error: '合約不存在' }) };
 const PROPERTY_NOT_FOUND = { status: 404, body: JSON.stringify({ error: '物件不存在' }) };
 
-const PROPERTY_BODY = { name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, equipment: [], anchor: { key: nextAnchorKey() } };
+const PROPERTY_BODY = { name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, anchor: { key: nextAnchorKey() } };
 
 /** 以 admin 在 org 建一份物件與合約草稿。 */
 async function seed(orgId: string): Promise<{ propertyId: string; contractId: string }> {

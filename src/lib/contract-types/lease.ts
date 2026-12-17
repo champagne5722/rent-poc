@@ -2,7 +2,6 @@
 // POST /api/contracts 與送簽流程的租賃邏輯，搬到這裡，行為不變。
 
 import { bindTemplate, upgradedTemplateBinding } from '../clause-library';
-import { contractEquipmentAnnex, toEquipmentAnnex } from '../equipment';
 import { documentNameOf, partyLabels } from '../labels';
 import { statusAnnexIssues, statusAnnexRequired } from '../status-annex';
 import { OPTIONAL_CLAUSE_LIBRARIES, TEMPLATES } from '../template-registry';
@@ -84,7 +83,7 @@ export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
 
   // 從物件建立草稿：物件資料在此帶入成快照，之後與物件脫鉤（見 docs/domain-model.md）；
   // 範本版本也在此綁定，選用條款在 wizard 第①步勾選後才寫進快照（ADR-0005）
-  initialFields({ property, routing }: InitialFieldsInput): LeaseContractFields {
+  initialFields({ property, equipmentAnnex, routing }: InitialFieldsInput): LeaseContractFields {
     if (!property) throw new Error('租賃合約需要物件');
     return {
       ...(routing ? { routing } : {}),
@@ -96,8 +95,8 @@ export const leaseDefinition: ContractTypeDefinition<LeaseContractFields> = {
       propertyAddress: property.address,
       propertyType: property.type,
       propertySize: property.size,
-      // 設備附件（ADR-0008）：物件的設備清單帶入成附件列，修繕責任預設出租人，之後逐約調整
-      equipmentAnnex: toEquipmentAnnex(property.equipment),
+      // 設備附件（ADR-0008）：由租賃單位裡的動產帶入，修繕責任預設出租人，之後逐約調整
+      equipmentAnnex: equipmentAnnex ?? [],
       rent: property.default_rent,
       deposit: property.default_rent != null ? property.default_rent * 2 : null,
       startDate: '',
@@ -157,19 +156,12 @@ export function mergeEditableFields<F extends LeaseTermsFields>(base: F, values:
 }
 
 /**
- * 草稿升版重建（ADR-0005）：綁上平台最新範本版本、已勾條款重取最新條文，
- * 並把 v1 只有壓平字串的設備欄位轉成範本 v2 的設備附件列（ADR-0008）。
+ * 草稿升版重建（ADR-0005）：綁上平台最新範本版本、已勾條款重取最新條文。
  * 回傳新物件，原草稿欄位不被就地改寫。
  */
 export function upgradeDraftFields(
   fields: LeaseContractFields,
   options: { template?: ContractTemplate; library?: readonly OptionalClause[] } = {},
 ): LeaseContractFields {
-  return {
-    ...fields,
-    ...upgradedTemplateBinding(fields, options),
-    equipmentAnnex: contractEquipmentAnnex(fields),
-    // 轉出附件列後舊欄位就沒有用途了；undefined 在 JSON.stringify 時會被丟掉
-    equipment: undefined,
-  };
+  return { ...fields, ...upgradedTemplateBinding(fields, options) };
 }

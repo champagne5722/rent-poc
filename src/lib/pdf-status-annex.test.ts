@@ -18,7 +18,7 @@ const MASTER_LEASE: ContractRoutingConditions = {
   brokerMediated: false,
 };
 
-const EQUIPMENT: EquipmentAnnexRow[] = [{ name: '冷氣', quantity: 2, repair: 'landlord', note: '' }];
+const EQUIPMENT: EquipmentAnnexRow[] = [{ movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 2, repair: 'landlord', note: '' }];
 
 const PRACTITIONER = {
   'lease.master_lease.practitioner': {

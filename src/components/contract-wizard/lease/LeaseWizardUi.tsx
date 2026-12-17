@@ -4,7 +4,6 @@
 // 確認頁摘要與押金警告。從原本的 ContractWizard 搬出來，畫面與文字不變。
 // 步驟、儲存、簽署區與送簽的共用流程留在 ContractWizard，不判斷合約類型。
 
-import { useState, useEffect } from 'react';
 import {
   Alert,
   Button,
@@ -18,24 +17,19 @@ import {
   Input,
   InputNumber,
   Row,
-  Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from 'antd';
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type {
   ContractPartyRole,
   EquipmentAnnexRow,
-  EquipmentVocabularyItem,
   LeaseFamilyTerms,
   LeaseTermsFields,
 } from '@/lib/types';
-import { REPAIR_RESPONSIBILITIES, REPAIR_RESPONSIBILITY_LABELS } from '@/lib/types';
 import type { ContractType } from '@/lib/labels';
-import { contractEquipmentAnnex, formatEquipmentItem, newAnnexRow } from '@/lib/equipment';
+import { contractEquipmentAnnex, formatEquipmentItem } from '@/lib/equipment';
 import { depositWarning, type DepositWarning } from '@/lib/deposit-warning';
 import {
   clauseSnapshots,
@@ -62,6 +56,7 @@ import { LEASE_FAMILY_EXTRA_CLAUSE_LABELS } from '@/lib/lease-family-clauses';
 import { currentTemplate, optionalClausesFor } from '@/lib/template-registry';
 import type { FieldsStepProps, PropertyStepProps, SingleFieldsWizardUi, SummaryContext, WizardTypeUi } from '../types';
 import StatusAnnexEditor from '../StatusAnnexEditor';
+import EquipmentAnnexEditor, { EMPTY_ANNEX_TEXT } from './EquipmentAnnexEditor';
 import { LeaseScopeCard, SubleaseMailingAddressField } from './LeaseFamilyTermsEditor';
 import { hasLeaseScope, hasSubleaseAddress, leaseTermsFormValuesOf, mergeLeaseTerms, type LeaseTermsFormValues } from './lease-terms-form';
 import { LEASE_SCOPE_TEXT, SUBLEASE_MAILING_ADDRESS_LABEL, wizardPartyBLabel } from '@/lib/labels/lease-family-labels';
@@ -110,127 +105,6 @@ function OptionalClauseChecklist({
           </Typography.Paragraph>
         </Checkbox>
       ))}
-    </Flex>
-  );
-}
-
-/**
- * 設備附件編輯表格（ADR-0008）：建約時由物件的設備清單帶入，之後逐約增刪列、改數量、
- * 切修繕責任、填備註，送簽時隨合約凍結為快照。可從設備詞彙庫加列。
- * 同名允許多列（例如同型冷氣分屬不同修繕責任），所以一律以列索引操作。
- */
-function EquipmentAnnexEditor({
-  rows,
-  onChange,
-}: {
-  rows: EquipmentAnnexRow[];
-  onChange: (rows: EquipmentAnnexRow[]) => void;
-}) {
-  const [vocabulary, setVocabulary] = useState<EquipmentVocabularyItem[]>([]);
-  const [picked, setPicked] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetch('/api/equipment-vocabulary')
-      .then((r) => (r.ok ? r.json() : { data: [] }))
-      .then((j) => setVocabulary(j.data ?? []))
-      .catch(() => setVocabulary([]));
-  }, []);
-
-  const patch = (index: number, values: Partial<EquipmentAnnexRow>) =>
-    onChange(rows.map((row, i) => (i === index ? { ...row, ...values } : row)));
-
-  const addRow = () => {
-    if (!picked) return;
-    onChange([...rows, newAnnexRow(picked)]);
-    setPicked(null);
-  };
-
-  return (
-    <Flex vertical gap="small">
-      <Table<EquipmentAnnexRow & { key: string }>
-        size="small"
-        rowKey="key"
-        // 同名允許多列，用列索引當 key（antd 已棄用 rowKey 函式的 index 參數）
-        dataSource={rows.map((row, index) => ({ ...row, key: String(index) }))}
-        pagination={false}
-        locale={{ emptyText: '沒有設備附件列，合約條文會寫「本房屋無附屬設備」' }}
-        columns={[
-          {
-            title: '項目',
-            render: (_, row, index) => (
-              <Input size="small" value={row.name} onChange={(e) => patch(index, { name: e.target.value })} />
-            ),
-          },
-          {
-            title: '數量',
-            width: 90,
-            render: (_, row, index) => (
-              <InputNumber
-                size="small"
-                min={1}
-                precision={0}
-                className={styles.full}
-                value={row.quantity}
-                onChange={(v) => patch(index, { quantity: v ?? 1 })}
-              />
-            ),
-          },
-          {
-            title: '修繕責任',
-            width: 110,
-            render: (_, row, index) => (
-              <Select
-                size="small"
-                className={styles.full}
-                value={row.repair}
-                onChange={(v) => patch(index, { repair: v })}
-                options={REPAIR_RESPONSIBILITIES.map((r) => ({
-                  value: r,
-                  label: REPAIR_RESPONSIBILITY_LABELS[r],
-                }))}
-              />
-            ),
-          },
-          {
-            title: '備註',
-            render: (_, row, index) => (
-              <Input
-                size="small"
-                placeholder="選填"
-                value={row.note}
-                onChange={(e) => patch(index, { note: e.target.value })}
-              />
-            ),
-          },
-          {
-            title: '',
-            width: 44,
-            render: (_, __, index) => (
-              <Button
-                size="small"
-                type="text"
-                danger
-                icon={<DeleteOutlined />}
-                onClick={() => onChange(rows.filter((_, i) => i !== index))}
-              />
-            ),
-          },
-        ]}
-      />
-      <Space.Compact className={styles.vocabPick}>
-        <Select
-          size="small"
-          showSearch
-          className={styles.full}
-          placeholder="從設備詞彙庫挑一項加列"
-          value={picked}
-          onChange={setPicked}
-          options={vocabulary.map((v) => ({ value: v.name, label: v.name }))}
-        />
-        <Button size="small" icon={<PlusOutlined />} disabled={!picked} onClick={addRow}>
-          加一列
-        </Button>
-      </Space.Compact>
     </Flex>
   );
 }
@@ -290,8 +164,7 @@ function LeasePropertyStep({
   contractType,
 }: PropertyStepProps<LeaseUiFields> & { contractType: ContractType }) {
   const changeClauses = (clauses: LeaseUiFields['clauses']) => onFieldsChange({ ...fields, clauses });
-  // 升版重建＝重新快照最新範本版本與已勾條款條文（v1→v2 一併把舊設備欄位轉成附件列），
-  // 並立刻存檔（出租人按了才會動）
+  // 升版重建＝重新快照最新範本版本與已勾條款條文，並立刻存檔（出租人按了才會動）
   const upgradeTemplate = () => {
     void onCommitFields(upgradeDraftFields(fields), '已升版重建，條文換成平台最新版本');
   };
@@ -340,6 +213,7 @@ function LeasePropertyStep({
 /** 第②步：雙方資訊、租金與租期、其他約定事項與設備附件。 */
 function LeaseFieldsStep({
   form,
+  contractId,
   fields,
   labels,
   lockedPartyRoles,
@@ -365,9 +239,7 @@ function LeaseFieldsStep({
   const partyBLocked = lockedPartyRoles.includes('party_b');
   // 設備附件同理：改完先放記憶體，按「下一步」時隨草稿一起存
   const changeAnnex = (equipmentAnnex: EquipmentAnnexRow[]) => onFieldsChange({ ...fields, equipmentAnnex });
-  // 編輯器綁在原始快照上：名稱打到剩空字串時整列不會被正規化掉；
-  // v1 舊草稿沒有這一欄，先由舊的設備欄位轉一份出來當編輯起點。
-  const annexRows = fields.equipmentAnnex ?? contractEquipmentAnnex(fields);
+  const annexRows = contractEquipmentAnnex(fields);
   const annexSummary = equipmentAnnexSummary(fields);
   return (
     <>
@@ -464,19 +336,19 @@ function LeaseFieldsStep({
 
       <Card size="small" title="設備附件（附屬設備清單）">
         {equipmentInClauses ? (
-          <Alert
-            type="info"
-            showIcon
-            title="附屬設備列在租賃標的條文，不另產出附件頁"
-            description={annexSummary.length ? `目前品項：${annexSummary.join('、')}。` : '目前沒有附屬設備。'}
-          />
+          <Flex vertical gap="small">
+            <Typography.Paragraph type="secondary" className={`type-caption ${styles.note}`}>
+              附屬設備列在租賃標的條文，不另產出附件頁。由租賃單位裡你自己登記的動產帶入，可逐約增刪列與調整數量。
+            </Typography.Paragraph>
+            <EquipmentAnnexEditor contractId={contractId} rows={annexRows} onChange={changeAnnex} />
+          </Flex>
         ) : usesEquipmentAnnex(fields) ? (
           <Flex vertical gap="small">
             <Typography.Paragraph type="secondary" className={`type-caption ${styles.note}`}>
-              由物件的設備清單帶入，可逐約增刪列、調整數量與修繕責任；產出的合約以「詳如附件」引用這張清單，
+              由租賃單位裡使用中的動產帶入，可逐約增刪列、調整數量與修繕責任；產出的合約以「詳如附件」引用這張清單，
               清單本身另成一頁排在簽署欄之後。修繕責任預設{TERMS.lessor}。
             </Typography.Paragraph>
-            <EquipmentAnnexEditor rows={annexRows} onChange={changeAnnex} />
+            <EquipmentAnnexEditor contractId={contractId} rows={annexRows} onChange={changeAnnex} />
           </Flex>
         ) : (
           // v1 草稿的附屬設備仍寫在主約本文（ADR-0005 不回溯）：這裡只唸不編，升版後才開放附件編輯
@@ -577,7 +449,7 @@ function leaseSummaryItems(fields: LeaseUiFields, { labels }: SummaryContext, co
           ))}
         </Space>
       ) : (
-        '（無附屬設備）'
+        `（無附屬設備）${EMPTY_ANNEX_TEXT}`
       ),
     },
     ...(statusAnnexLines.length > 0

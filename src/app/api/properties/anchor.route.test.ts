@@ -42,7 +42,6 @@ const KEY_3 = { ...KEY, buildingNo: '3333' };
 const body = (overrides: Record<string, unknown> = {}) => ({
   name: '大安區溫馨兩房',
   address: '台北市大安區和平東路二段 100 號 3 樓',
-  equipment: [],
   anchor: { key: KEY },
   ...overrides,
 });
@@ -64,7 +63,7 @@ const anchorOf = async (id: string) => (await json(await get(id))).data.anchor;
 
 /** 既有的沒有建號的物件（ADR-0028 決議 9 之前建立）。登錄入口已經不收，所以直接走 repository。 */
 async function legacyNoKey(orgId: string = kit.orgA): Promise<string> {
-  const parsed = parsePropertyInput({ name: '舊物件', address: '台北市大安區舊路 1 號', equipment: [] }) as { ok: true; value: PropertyInput };
+  const parsed = parsePropertyInput({ name: '舊物件', address: '台北市大安區舊路 1 號' }) as { ok: true; value: PropertyInput };
   return withTx({ kind: 'org', orgId }, (tx) => createProperty(tx, parsed.value));
 }
 

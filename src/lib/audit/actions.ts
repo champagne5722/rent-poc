@@ -135,6 +135,11 @@ export const AUDIT_ACTIONS = [
   // 動產（#509，規格 #461）：payload 只放編號、列舉值與被修改的欄位名稱，不放名稱、型號、狀況與自由文字
   'movable.create', // 登記動產，payload 放種類 ID，帶取代的動產或拆分來源時再放它們的 ID
   'movable.update', // 修改動產，payload 放被修改的欄位名稱
+  'movable.split', // 拆分（#512）：原本那一筆的事件，payload 放拆出的那一筆的編號
+  'movable.retire', // 標記不再使用（#512），payload 放原因
+  'movable.replace', // 汰換（#512）：被取代的那一筆的事件，payload 放取代它的動產的編號
+  'movable_holding.create', // 新增動產的持有關係（#511），payload 放動產與所有權人的編號、持有的方式
+  'movable_holding.end', // 結束動產的持有關係（#511），payload 放動產編號
   'movable.photo_add', // 新增動產照片（#513），payload 放照片編號與檔案類型
   'movable.photo_remove', // 移除動產照片（#513），payload 放照片編號
 

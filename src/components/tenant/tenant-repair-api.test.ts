@@ -34,26 +34,26 @@ describe('API 呼叫', () => {
     expect(await listTenantRepairs(CASE_ID)).toEqual({ ok: false, status: 0, code: null, message: TENANT_REPAIR_TEXT.genericError });
   });
 
-  it('報修：POST multipart，只有 description、location 與 photo，沒有報修人、管道、報修日', async () => {
+  it('報修：POST multipart，只有 description、location、annexRowNo 與 photo，沒有報修人、管道、報修日', async () => {
     const fn = mockFetch(201, { data: { record: { id: REPAIR_ID } } });
     const a = jpeg('a.jpg');
     const b = jpeg('b.jpg');
-    const result = await reportTenantRepair(CASE_ID, { description: '  浴室漏水  ', location: ' 浴室 ', photos: [a, b] });
+    const result = await reportTenantRepair(CASE_ID, { description: '  浴室漏水  ', location: ' 浴室 ', annexRowNo: '0', photos: [a, b] });
     const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(`/api/tenant/cases/${CASE_ID}/repairs`);
     expect(init.method).toBe('POST');
     expect(init.headers).toBeUndefined();
     const form = init.body as FormData;
-    expect([...new Set([...form.keys()])].sort()).toEqual(['description', 'location', 'photo']);
+    expect([...new Set([...form.keys()])].sort()).toEqual(['annexRowNo', 'description', 'location', 'photo']);
     expect(form.get('description')).toBe('浴室漏水');
     expect(form.get('location')).toBe('浴室');
     expect(form.getAll('photo')).toHaveLength(2);
     expect(result).toEqual({ ok: true, data: { record: { id: REPAIR_ID } } });
   });
 
-  it('報修：沒填的部位不送', async () => {
+  it('報修：沒填的部位與沒選的設備不送', async () => {
     const fn = mockFetch(201, { data: {} });
-    await reportTenantRepair(CASE_ID, { description: '漏水', location: '  ', photos: [] });
+    await reportTenantRepair(CASE_ID, { description: '漏水', location: '  ', annexRowNo: '', photos: [] });
     const form = (fn.mock.calls[0] as unknown as [string, RequestInit])[1].body as FormData;
     expect([...form.keys()]).toEqual(['description']);
   });
@@ -67,7 +67,7 @@ describe('拒絕的固定文字', () => {
   it('403、404、409 都寫「現在不能報修」，不透露原因', async () => {
     for (const status of [403, 404, 409]) {
       mockFetch(status, { error: '案件已結案，不能新增', code: 'closed' });
-      const result = await reportTenantRepair(CASE_ID, { description: '漏水', location: '', photos: [] });
+      const result = await reportTenantRepair(CASE_ID, { description: '漏水', location: '', annexRowNo: '', photos: [] });
       expect(result).toMatchObject({ ok: false, status, message: TENANT_REPAIR_TEXT.rejected });
     }
   });
@@ -79,6 +79,10 @@ describe('拒絕的固定文字', () => {
     expect(tenantRepairErrorText(500, null, '內部錯誤的細節')).toBe(TENANT_REPAIR_TEXT.genericError);
   });
 
+  it('對應設備的列不存在時請使用者重新整理，不顯示欄位代號', () => {
+    expect(tenantRepairErrorText(400, 'unknown_annex_row', 'annexRowNo 必須是列序號')).toBe(TENANT_REPAIR_TEXT.annexRowGone);
+  });
+
   it('too_many_photos 寫照片上限', () => {
     expect(tenantRepairErrorText(400, 'too_many_photos', '報修最多 3 張照片')).toBe(TENANT_REPAIR_TEXT.tooManyPhotos);
     expect(TENANT_REPAIR_TEXT.tooManyPhotos).toContain('3 張');
@@ -88,14 +92,14 @@ describe('拒絕的固定文字', () => {
 describe('表單驗證', () => {
   it('報修內容必填，空白與全空格都算沒填', () => {
     expect(validateTenantReport(emptyTenantReportForm()).description).toBe(TENANT_REPAIR_TEXT.descriptionRequired);
-    expect(validateTenantReport({ description: '   ', location: '' }).description).toBe(TENANT_REPAIR_TEXT.descriptionRequired);
-    expect(validateTenantReport({ description: '漏水', location: '' })).toEqual({});
+    expect(validateTenantReport({ description: '   ', location: '', annexRowNo: '' }).description).toBe(TENANT_REPAIR_TEXT.descriptionRequired);
+    expect(validateTenantReport({ description: '漏水', location: '', annexRowNo: '' })).toEqual({});
   });
 
   it('長度上限：內容 2000 字，部位 100 字', () => {
-    expect(validateTenantReport({ description: '字'.repeat(2000), location: '' })).toEqual({});
-    expect(validateTenantReport({ description: '字'.repeat(2001), location: '' }).description).toContain('2000');
-    expect(validateTenantReport({ description: '漏水', location: '字'.repeat(101) }).location).toContain('100');
+    expect(validateTenantReport({ description: '字'.repeat(2000), location: '', annexRowNo: '' })).toEqual({});
+    expect(validateTenantReport({ description: '字'.repeat(2001), location: '', annexRowNo: '' }).description).toContain('2000');
+    expect(validateTenantReport({ description: '漏水', location: '字'.repeat(101), annexRowNo: '' }).location).toContain('100');
   });
 
   it('錯誤在離開欄位或送出後才顯示（F8）', () => {

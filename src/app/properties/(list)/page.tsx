@@ -29,6 +29,6 @@ export default async function PropertiesPage({ searchParams }: { searchParams: P
     return <RegistrationsPage registrations={result.registrations} canRegister={result.canRegister} />;
   }
   return (
-    <PropertyList groups={result.groups} registrationCount={result.registrations.length} vocabulary={result.vocabulary} canRegister={result.canRegister} />
+    <PropertyList groups={result.groups} registrationCount={result.registrations.length} canRegister={result.canRegister} />
   );
 }

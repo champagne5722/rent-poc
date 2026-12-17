@@ -86,7 +86,6 @@ export const DEMO_PROPERTY = {
   default_rent: 20000,
   size: 20,
   note: '示範資料，不是真實物件。',
-  equipment: [],
 };
 
 /** 示範謄本的內容與表單。檔案內容是明顯的示範文字，不是真實謄本。 */
@@ -110,7 +109,6 @@ export const DEMO_CO_PROPERTY = {
   default_rent: 20000,
   size: 20,
   note: '示範資料，不是真實物件。',
-  equipment: [],
 };
 
 /** 共有物件的兩位名義人，遮罩姓名是示範值。第一位是第一位屋主，第二位是第二位屋主。 */
@@ -129,7 +127,6 @@ export const DEMO_LISTED: ReadonlyArray<{ property: typeof DEMO_PROPERTY; listin
       default_rent: 18000,
       size: 12,
       note: '示範資料，不是真實物件。',
-      equipment: [],
     },
     listing: {
       title: '示範刊登：信義區採光套房，近捷運',
@@ -152,7 +149,6 @@ export const DEMO_LISTED: ReadonlyArray<{ property: typeof DEMO_PROPERTY; listin
       default_rent: 26000,
       size: 22,
       note: '示範資料，不是真實物件。',
-      equipment: [],
     },
     listing: {
       title: '示範刊登：中山區兩房，適合小家庭',

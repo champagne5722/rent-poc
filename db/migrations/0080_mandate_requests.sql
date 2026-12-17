@@ -943,7 +943,7 @@ GRANT EXECUTE ON FUNCTION registry.mandate_requests_for_owner(text, timestamp wi
 -- 在業者的組織建一列營運資料。
 -- 建哪些：申請含的租賃單位，在這個時間點申請對它有效（物件已成立，屋主的節點還活著）。不符合的單位不建列，接受仍然成功：
 --   業者讀到的與「這個單位不存在」相同。業者組織自己已有物件列指向的單位也不建（它本來就看得到）。
--- 複製什麼：地址、類型、坪數、租賃單位。名稱用地址。不複製預設租金、備註、設備與屋主的自訂名稱。
+-- 複製什麼：地址、類型、坪數、租賃單位。名稱用地址。不複製預設租金、備註與屋主的自訂名稱。
 --   來源是屋主自己組織的列：函式暫時進入屋主組織讀取，立刻回到業者組織（與寫通知相同的做法）。
 -- 稽核：函式不寫。route 在同一個交易對業者的鏈寫 property.source_create（payload 只放租賃單位 ID、物件 ID 與申請 ID）。
 -- 鎖：先鎖申請列（FOR UPDATE）。不取平台鏈與鍵，所以沒有鎖順序的問題。
@@ -1035,6 +1035,11 @@ BEGIN
     IF NOT v_found THEN
       CONTINUE;
     END IF;
+    -- 同一個組織對同一個租賃單位只有一列沒封存的營運資料（0318）。先前的申請留下的來源列由這一份取代
+    PERFORM set_config('app.superseded_unit', v_unit.id, true);
+    UPDATE org.properties p SET archived_at = p_now, updated_at = p_now
+     WHERE p.rental_unit_id = v_unit.id AND p.source_request_id IS NOT NULL AND p.archived_at IS NULL;
+    PERFORM set_config('app.superseded_unit', '', true);
     INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, type, size, source_request_id)
     VALUES (registry.new_ulid(), v_org, v_unit.id, v_src.address, v_src.address, v_src.type, v_src.size, p_id);
   END LOOP;

@@ -42,7 +42,7 @@ const req = (method: string, payload?: unknown) =>
   new NextRequest('http://localhost/api/properties/x', { method, body: payload === undefined ? undefined : JSON.stringify(payload) });
 
 async function create(overrides: Record<string, unknown> = {}): Promise<string> {
-  const res = await POST(req('POST', { name: '大安區溫馨兩房', address: '台北市大安區和平東路二段 100 號 3 樓', equipment: [], anchor: { key: nextAnchorKey() }, ...overrides }));
+  const res = await POST(req('POST', { name: '大安區溫馨兩房', address: '台北市大安區和平東路二段 100 號 3 樓', anchor: { key: nextAnchorKey() }, ...overrides }));
   expect(res.status).toBe(201);
   return (await json(res)).data.id;
 }
@@ -89,7 +89,6 @@ describe('POST /api/properties/[id]/sublet-units（新增分租單位）', () =>
       type: '套房',
       size: null,
       default_rent: null,
-      equipment: [],
       archived_at: null,
       // 沿用同一錨點：產權摘要與整戶相同
       anchor: whole.anchor,
@@ -114,7 +113,7 @@ describe('POST /api/properties/[id]/sublet-units（新增分租單位）', () =>
   });
 
   it('沒有建號的舊資料還沒成立，不能新增分租單位：回 409 與 property_not_established，什麼都沒建', async () => {
-    const parsed = parsePropertyInput({ name: '舊物件', address: '台北市大安區舊路 1 號', equipment: [] }) as { ok: true; value: PropertyInput };
+    const parsed = parsePropertyInput({ name: '舊物件', address: '台北市大安區舊路 1 號' }) as { ok: true; value: PropertyInput };
     const wholeId = await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => createProperty(tx, parsed.value));
     const res = await sublet(wholeId, { label: '301' });
     expect(res.status).toBe(409);
@@ -322,7 +321,7 @@ describe('DELETE /api/properties/[id]（刪除或封存）', () => {
 
   it('另一個組織的合約資料不會影響判斷：合約只認物件 ID', async () => {
     const id = await createKeyed();
-    const bProperty = await withTx({ kind: 'org', orgId: kit.orgB }, (tx) => createProperty(tx, (parsePropertyInput({ name: 'B 的', address: '別處', equipment: [] }) as { ok: true; value: PropertyInput }).value));
+    const bProperty = await withTx({ kind: 'org', orgId: kit.orgB }, (tx) => createProperty(tx, (parsePropertyInput({ name: 'B 的', address: '別處' }) as { ok: true; value: PropertyInput }).value));
     await addContract(bProperty, 'draft', '2999-12-31', 'lease', kit.orgB);
     // 已成立的物件不得刪除，所以是封存。別的組織的草稿合約不是原因：改成沒有合約時也一樣是封存
     expect(await json(await DELETE(req('DELETE'), ctx(id)))).toEqual({ data: { id, result: 'archived' } });
@@ -333,7 +332,7 @@ describe('DELETE /api/properties/[id]（刪除或封存）', () => {
     await addContract(id, 'draft', '2999-12-31');
     await DELETE(req('DELETE'), ctx(id));
 
-    const put = await PUT(req('PUT', { name: '改名', address: '改地址', equipment: [] }), ctx(id));
+    const put = await PUT(req('PUT', { name: '改名', address: '改地址' }), ctx(id));
     expect(put.status).toBe(409);
     expect(await json(put)).toEqual({ error: '物件已封存，不能編輯' });
     expect((await get(id)).name).toBe('大安區溫馨兩房');

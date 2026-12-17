@@ -1,8 +1,15 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createVerifiedProperty } from '@/lib/ownership/test-kit';
+import { withTx } from '@/lib/pg/database';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
 import { newUlid } from '@/lib/pg/ulid';
+import { defaultDeclaration, recordDeclaration } from '@/lib/third-party-declarations/test-kit';
+import { createTitleholder } from '@/lib/titleholders/test-kit';
 import { GET as getVocabulary } from '../equipment-vocabulary/route';
+import { GET as getHoldings, PUT as putHoldings } from './[id]/holdings/route';
+import { POST as postReplace } from './[id]/replace/route';
+import { POST as postRetire } from './[id]/retire/route';
 import { GET as getMovable, PUT as putMovable } from './[id]/route';
 import { POST as postMovable } from './route';
 
@@ -172,6 +179,91 @@ describe('PUT /api/movables/[id]', () => {
       expect(done.rows).toHaveLength(1);
     });
     expect((await put(m.id, { name: '改' })).status).toBe(409);
+  });
+});
+
+const unitOf = async (propertyId: string) =>
+  withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => (await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [propertyId])).rows[0].rental_unit_id);
+
+describe('位置 rental_unit_id', () => {
+  it('登記與修改都能帶；不存在的與別的組織的租賃單位，回應逐位元相同', async () => {
+    const unitId = await unitOf(await createVerifiedProperty(kit));
+    const m = (await json(await register({ rental_unit_id: unitId }))).data;
+    expect(m.rental_unit_id).toBe(unitId);
+    expect((await json(await putMovable(req('PUT', { rental_unit_id: null }), ctx(m.id)))).data.rental_unit_id).toBeNull();
+    const missing = await snap(await putMovable(req('PUT', { rental_unit_id: newUlid() }), ctx(m.id)));
+    expect(missing.status).toBe(404);
+    actAs(kit.orgB);
+    const others = await registered();
+    expect(await snap(await putMovable(req('PUT', { rental_unit_id: unitId }), ctx(others.id)))).toEqual(missing);
+  });
+});
+
+describe('標記不再使用與汰換', () => {
+  it('報廢一部分：回拆出來的那一筆與剩下的那一筆；登錄錯誤沒有確認回 400', async () => {
+    const m = await registered({ quantity: 3 });
+    expect((await postRetire(req('POST', { reason: 'entry_error' }), ctx(m.id))).status).toBe(400);
+    const res = await postRetire(req('POST', { reason: 'scrapped', quantity: 1 }), ctx(m.id));
+    expect(res.status).toBe(200);
+    expect((await json(res)).data).toMatchObject({ retired: { quantity: 1, status: 'retired', retired_reason: 'scrapped' }, remaining: { id: m.id, quantity: 2 } });
+    expect((await postRetire(req('POST', { reason: 'scrapped', quantity: 5 }), ctx(m.id))).status).toBe(400);
+    expect((await postRetire(req('POST', { reason: '不認得' }), ctx(m.id))).status).toBe(400);
+  });
+
+  it('汰換：當場登記新的，或選一筆已存在的；選的不存在回 404', async () => {
+    const old = await registered({ name: '舊' });
+    const registeredNew = await json(await postReplace(req('POST', { replacement: { name: '新' } }), ctx(old.id)));
+    expect(registeredNew.data).toMatchObject({ retired: { id: old.id, retired_reason: 'replaced' }, replacement: { name: '新', replaces_id: old.id } });
+    const [another, spare] = [await registered(), await registered()];
+    expect((await postReplace(req('POST', { replacement: { movable_id: newUlid() } }), ctx(another.id))).status).toBe(404);
+    expect((await json(await postReplace(req('POST', { replacement: { movable_id: spare.id } }), ctx(another.id)))).data.replacement).toMatchObject({ id: spare.id, replaces_id: another.id });
+  });
+});
+
+describe('持有關係', () => {
+  it('讀取與修改：本文是修改後的全部；格式與規則不合回 400，別的組織的所有權人回 404', async () => {
+    const m = await registered();
+    // 建立所有權人要求呼叫者是組織的管理員
+    await kit.asOwner(async (db) => {
+      await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'route-test@example.com', '路由測試帳號') ON CONFLICT DO NOTHING`, [TEST_PARTY_ID]);
+      await db.query('INSERT INTO control.users (id, party_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [TEST_USER_ID, TEST_PARTY_ID]);
+      await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), kit.orgA, TEST_USER_ID]);
+    });
+    const holder = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      const created = await createTitleholder(tx);
+      await recordDeclaration(tx, defaultDeclaration({ subjectId: created.id }));
+      return created.id;
+    });
+    expect((await json(await getHoldings(req('GET'), ctx(m.id)))).data).toEqual([]);
+    const sole = { holdings: [{ titleholder_id: holder, mode: 'sole', share: { num: 1, den: 1 } }] };
+    const res = await putHoldings(req('PUT', sole), ctx(m.id));
+    expect(res.status).toBe(200);
+    expect((await json(await getHoldings(req('GET'), ctx(m.id)))).data).toHaveLength(1);
+    for (const body of [{}, { holdings: [{ mode: 'sole' }] }, { holdings: [{ titleholder_id: holder, mode: 'common', share: { num: 1, den: 1 } }] }]) {
+      expect((await putHoldings(req('PUT', body), ctx(m.id))).status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await putHoldings(req('PUT', { holdings: [{ ...sole.holdings[0], titleholder_id: newUlid() }] }), ctx(m.id))).status).toBe(404);
+  });
+});
+
+describe('別的組織與唯讀成員', () => {
+  const calls: [string, (id: string) => Promise<Response>][] = [
+    ['標記不再使用', (id) => postRetire(req('POST', { reason: 'scrapped' }), ctx(id))],
+    ['汰換', (id) => postReplace(req('POST', { replacement: {} }), ctx(id))],
+    ['修改持有', (id) => putHoldings(req('PUT', { holdings: [] }), ctx(id))],
+  ];
+  it.each(calls)('%s：別的組織與不存在的回應相同；唯讀成員 403', async (_label, call) => {
+    const m = await registered();
+    actAsRole(kit.orgA, 'viewer');
+    expect((await call(m.id)).status).toBe(403);
+    expect((await getHoldings(req('GET'), ctx(m.id))).status).toBe(200);
+    actAs(kit.orgB);
+    const others = await snap(await call(m.id));
+    expect(others.status).toBe(404);
+    expect(others).toEqual(await snap(await call(newUlid())));
+    expect((await getHoldings(req('GET'), ctx(m.id))).status).toBe(404);
+    actAsRole(kit.orgA, 'admin');
+    expect((await json(await getMovable(req('GET'), ctx(m.id)))).data.status).toBe('in_use');
   });
 });
 

@@ -199,7 +199,7 @@ describe('查詢數', () => {
     await mandateCase(WANG, '王○美');
     const three = await countedQueries(WANG);
     expect(three).toBe(one);
-    // 物件列表 4 次、存續單位分組 1 次、所有權部列數 1 次、申請 1 次、案件 1 次、委託管理案件 1 次
-    expect(one).toBe(9);
+    // 物件列表 5 次（含設備，由動產推導）、存續單位分組 1 次、所有權部列數 1 次、申請 1 次、案件 1 次、委託管理案件 1 次
+    expect(one).toBe(10);
   });
 });

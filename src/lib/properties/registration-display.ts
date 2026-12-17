@@ -28,10 +28,10 @@ export const REGISTRATION_NOTICE = {
   description: '平台核對文件通過後，才會成為物件。',
 } as const;
 
-/** 在新增分租單位、設備、照片與建立案件的位置，用這一段說明代替入口。 */
+/** 在新增分租單位、照片與建立案件的位置，用這一段說明代替入口。 */
 export const REGISTRATION_LOCKED_NOTE = {
   title: '物件成立後才能使用',
-  description: '新增分租單位、設備、照片與建立案件，都必須等物件成立後才能使用。',
+  description: '新增分租單位、照片與建立案件，以及把動產放進租賃單位，都必須等物件成立後才能使用。',
 } as const;
 
 /** 登錄表單送出成功。申請不是物件，所以不寫「已建立物件」。 */

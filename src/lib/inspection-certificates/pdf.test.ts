@@ -143,7 +143,7 @@ describe('點交證明 PDF：內容', () => {
 
   it('照片與設備很多時續頁，每頁重畫表頭，簽署欄仍在最後一頁', async () => {
     const content = certificateContent('lease');
-    content.rows = Array.from({ length: 60 }, (_, i) => ({ rowNo: i, name: `設備${i + 1}`, quantity: 1, repair: 'landlord' as const, condition: '正常', note: '' }));
+    content.rows = Array.from({ length: 60 }, (_, i) => ({ rowNo: i, movableId: `MV${i}`, provider: 'host' as const, name: `設備${i + 1}`, quantity: 1, repair: 'landlord' as const, condition: '正常', note: '' }));
     content.photos = Array.from({ length: 40 }, (_, i) => ({
       id: `photo-${i}`,
       supplementId: null,

@@ -1,9 +1,9 @@
-import { parseEquipmentPayload } from '@/lib/equipment';
-import type { EquipmentItem, PropertyType } from '@/lib/types';
+import type { PropertyType } from '@/lib/types';
 import { PROPERTY_TYPES } from '@/lib/types';
 import { parseAnchorInput, type AnchorInput } from './anchor';
 
 // 物件的請求本文驗證。純函式，建立與修改共用同一份規則。
+// 設備不在這裡：設備是放在租賃單位裡的動產，走 /api/movables（#527）。
 
 export interface PropertyInput {
   name: string;
@@ -13,7 +13,6 @@ export interface PropertyInput {
   size: number | null;
   default_rent: number | null;
   note: string;
-  equipment: EquipmentItem[];
   /**
    * 建立時的建號輸入（MIL-143）：鍵（已正規化）與座標。
    * 只有建立用得到。修改物件不改建號：補建號與修正建號走自己的 route。
@@ -33,13 +32,11 @@ export function parsePropertyInput(body: unknown): PropertyInputResult {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return fail('請求內容格式有誤');
   // 有來源的物件只能在業者接受申請時由資料庫建立。帶 source_request_id 直接拒絕，不忽略（MIL-210 後半）
   if ('source_request_id' in body) return fail('請求內容格式有誤');
-  const { name, address, type, size, default_rent, note, equipment, anchor } = body as Record<string, unknown>;
+  const { name, address, type, size, default_rent, note, anchor } = body as Record<string, unknown>;
 
   if (typeof name !== 'string' || !name.trim() || typeof address !== 'string' || !address.trim()) {
     return fail('名稱與地址為必填');
   }
-  const items = parseEquipmentPayload(equipment);
-  if (!items) return fail('設備清單格式有誤：每項需有名稱且數量為正整數，且不可重複');
 
   if (type != null && !(PROPERTY_TYPES as readonly unknown[]).includes(type)) {
     return fail(`型態需為${PROPERTY_TYPES.join('、')}其中之一`);
@@ -66,7 +63,6 @@ export function parsePropertyInput(body: unknown): PropertyInputResult {
       size: (size as number | null | undefined) ?? null,
       default_rent: (default_rent as number | null | undefined) ?? null,
       note: (note as string | null | undefined) ?? '',
-      equipment: items,
       anchor: parsedAnchor.value,
     },
   };

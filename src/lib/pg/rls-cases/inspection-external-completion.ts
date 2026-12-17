@@ -33,7 +33,7 @@ export async function seedInspectionExternalCompletion(tx: OrgTx, orgId: string)
   const inspectionId = newUlid();
   await tx.query(
     `INSERT INTO org.inspection_records (id, org_id, case_id, kind, equipment_rows, created_by_party_id)
-     VALUES ($1, $2, $3, 'move_out', '[{"rowNo":0,"name":"冷氣","quantity":1,"repair":"landlord","condition":"正常","note":""}]'::jsonb, $4)`,
+     VALUES ($1, $2, $3, 'move_out', '[]'::jsonb, $4)`,
     [inspectionId, orgId, caseId, PENETRATION_EXTERNAL_COMPLETION_PARTY],
   );
   await tx.query(

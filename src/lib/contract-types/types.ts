@@ -14,6 +14,7 @@ import type {
   ManagementContractFields,
   OptionalClause,
   Property,
+  EquipmentAnnexRow,
 } from '../types';
 
 /** 一位當事人的姓名與 email。 */
@@ -62,6 +63,8 @@ export interface ContractAttachments {
 export interface InitialFieldsInput {
   /** 租賃合約從物件建立草稿，必須帶。委託管理合約的租賃單位在委託標的清單，不帶。 */
   property?: Property;
+  /** 設備附件的列，由租賃單位裡使用中的動產帶入（`annexMovables`）。委託管理合約沒有設備附件，不帶。 */
+  equipmentAnnex?: EquipmentAnnexRow[];
   routing?: ContractRoutingConditions;
 }
 

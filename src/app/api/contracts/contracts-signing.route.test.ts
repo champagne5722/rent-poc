@@ -81,7 +81,7 @@ async function readyDraft(): Promise<string> {
   const propertyRes = await createProperty(
     new NextRequest('http://localhost/api/properties', {
       method: 'POST',
-      body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, equipment: [], anchor: { key: nextAnchorKey() } }),
+      body: JSON.stringify({ name: '大安區溫馨兩房', address: '台北市大安區某路 1 號', default_rent: 20000, anchor: { key: nextAnchorKey() } }),
     }),
   );
   const propertyId = (await json(propertyRes)).data.id;
@@ -118,7 +118,7 @@ describe('POST /api/contracts/[id]/send', () => {
 
   it('欄位沒填齊回 400 與缺的欄位；非草稿回 409；重送回 409', async () => {
     const propertyRes = await createProperty(
-      new NextRequest('http://localhost/api/properties', { method: 'POST', body: JSON.stringify({ name: 'x', address: 'y', equipment: [], anchor: { key: nextAnchorKey() } }) }),
+      new NextRequest('http://localhost/api/properties', { method: 'POST', body: JSON.stringify({ name: 'x', address: 'y', anchor: { key: nextAnchorKey() } }) }),
     );
     const emptyPropertyId = (await json(propertyRes)).data.id;
     await verifyProperty(kit, emptyPropertyId);

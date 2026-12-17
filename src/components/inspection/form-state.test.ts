@@ -13,8 +13,8 @@ function record(overrides: Partial<InspectionRecord> = {}): InspectionRecord {
     inspectedOn: null,
     meters: { electricity: null, gas: null, water: null },
     rows: [
-      { rowNo: 0, name: '冷氣', quantity: 1, repair: 'landlord', condition: '', note: '' },
-      { rowNo: 1, name: '熱水器', quantity: 1, repair: 'tenant', condition: '', note: '' },
+      { rowNo: 0, movableId: '01MVB0000000000000BHVEJFKE', provider: 'host', name: '冷氣', quantity: 1, repair: 'landlord', condition: '', note: '' },
+      { rowNo: 1, movableId: '01MVB0000000000000TYNHAWCZ', provider: 'host', name: '熱水器', quantity: 1, repair: 'tenant', condition: '', note: '' },
     ],
     note: '',
     createdByPartyId: '01HZ0000000000000000000002',
@@ -163,5 +163,20 @@ describe('isDirty', () => {
     const form = formFromRecord(rec);
     expect(isDirty({ ...form, gas: '1' }, rec)).toBe(true);
     expect(isDirty({ ...form, rows: [{ ...form.rows[0], condition: '好' }, form.rows[1]] }, rec)).toBe(true);
+  });
+});
+
+describe('退租清點：現在的那一件', () => {
+  const rows = record().rows;
+  const moveOut = record({ kind: 'move_out', rows: [{ ...rows[0], current: { movableId: 'M1', name: '冷氣', model: null, quantity: 1 }, notInUnit: false }, { ...rows[1], current: null, notInUnit: true }] });
+
+  it('帶入、改選與送出；入住點交不帶這一欄', () => {
+    const form = formFromRecord(moveOut);
+    expect(form.rows.map((r) => r.currentMovableId)).toEqual(['M1', null]);
+    expect(isDirty(form, moveOut)).toBe(false);
+    const changed = { ...form, rows: [{ ...form.rows[0], currentMovableId: null }, form.rows[1]] };
+    expect(isDirty(changed, moveOut)).toBe(true);
+    expect(toPatch(changed).rows?.map((r) => r.currentMovableId)).toEqual([null, null]);
+    expect(toPatch(formFromRecord(record())).rows?.every((r) => !('currentMovableId' in r))).toBe(true);
   });
 });
