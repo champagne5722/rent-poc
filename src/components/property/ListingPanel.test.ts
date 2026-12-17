@@ -5,6 +5,7 @@ import { App as AntApp } from 'antd';
 import { describe, expect, it, vi } from 'vitest';
 import type { Listing } from '@/lib/listings/repository';
 import ListingPanel from './ListingPanel';
+import LocationPicker from './LocationPicker';
 
 // 物件詳情的刊登區（#763）：沒有刊登、草稿、刊登中、已下架（手動與送簽自動）與唯讀。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查。antd 的按鈕在兩個中文字之間插入空白，所以標記是「修 改」「發 布」「下 架」。
@@ -45,7 +46,7 @@ const listing = (patch: Partial<Listing> = {}): Listing => ({
 });
 
 const render = (current: Listing | null, canManage = true, blockedReason: string | null = null) =>
-  renderToStaticMarkup(createElement(AntApp, null, createElement(ListingPanel, { propertyId: 'P1', listing: current, canManage, blockedReason })));
+  renderToStaticMarkup(createElement(AntApp, null, createElement(ListingPanel, { propertyId: 'P1', place: { area: '臺北市大安區', suggestion: null }, listing: current, canManage, blockedReason })));
 
 describe('刊登區：沒有刊登', () => {
   it('卡片標題是刊登，空狀態寫原因與下一步，動作是 default 的「建立刊登」', () => {
@@ -138,5 +139,45 @@ describe('刊登區：組織或物件不能刊登', () => {
     expect(html).toContain(reason);
     expect(html).not.toContain('<span>修 改</span>');
     expect(html).not.toContain('<span>下 架</span>');
+  });
+});
+
+describe('刊登區：位置（#823）', () => {
+  const at = { marked_lat: 25.0337, marked_lng: 121.5434 };
+  it('標好位置時只寫已標位置，不提醒，也不顯示座標', () => {
+    const html = render(listing({ status: 'published', published_at: '2026-12-02T02:00:00.000Z', ...at }));
+    expect(html).toContain('已標位置');
+    expect(html).not.toContain('還沒有標位置');
+    expect(html).not.toContain('25.0337');
+  });
+  it('刊登中沒有位置時提醒不會出現在地圖上，仍然能修改與下架', () => {
+    const html = render(listing({ status: 'published', published_at: '2026-12-02T02:00:00.000Z' }));
+    expect(html).toContain('這筆刊登還沒有標位置，不會出現在地圖上');
+    expect(html).toContain('<span>下 架</span>');
+  });
+  it('草稿沒有位置時提醒標好才能發布', () => {
+    expect(render(listing())).toContain('標好位置後才能發布');
+  });
+});
+
+describe('標位置的欄位', () => {
+  const picker = (props: Partial<Parameters<typeof LocationPicker>[0]>) =>
+    renderToStaticMarkup(createElement(LocationPicker, { area: '臺北市大安區', suggestion: null, ...props }));
+  it('還沒有標時寫怎麼標，並有不用滑鼠的「標在地圖中心」', () => {
+    const html = picker({});
+    expect(html).toContain('在地圖上點一下租屋的位置');
+    expect(html).toContain('標在地圖中心');
+    expect(html).not.toContain('使用這個位置</span>');
+  });
+  it('物件有座標時只是建議，要按「使用這個位置」才算標好', () => {
+    const html = picker({ suggestion: { lat: 25.03, lng: 121.54 } });
+    expect(html).toContain('只是建議');
+    expect(html).toContain('<span>使用這個位置</span>');
+    expect(html).not.toContain('已標位置');
+  });
+  it('標好之後寫已標位置，不再問要不要用建議的位置', () => {
+    const html = picker({ suggestion: { lat: 25.03, lng: 121.54 }, value: { lat: 25.04, lng: 121.55 } });
+    expect(html).toContain('已標位置');
+    expect(html).not.toContain('<span>使用這個位置</span>');
   });
 });

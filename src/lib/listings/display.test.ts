@@ -84,6 +84,8 @@ describe('表單值與請求本文', () => {
       available_from: null,
       building_age: null,
       legal_use: null,
+      marked_lat: null,
+      marked_lng: null,
     });
   });
 
