@@ -85,6 +85,18 @@
   pointer-events: none;
 }
 
-.remove {
-  cursor: pointer;
+/* 調整工具列：在頁面列與頁面之間，和頁面列同樣的間距 */
+.toolbar {
+  margin-bottom: var(--space-xs);
+}
+
+/* 被選到的框：實線加粗外框加深底色，不只靠顏色分辨 */
+.boxSelected {
+  border-style: solid;
+  background: color-mix(in srgb, var(--box-color) 24%, transparent);
+}
+
+/* 框內的選取按鈕沿用框的顏色 */
+.boxSelect {
+  color: var(--box-color);
 }

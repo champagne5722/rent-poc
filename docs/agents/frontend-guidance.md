@@ -137,7 +137,6 @@
 | 頁面標題 | 每頁一個 `<h1>`，層級不跳級 | `DESIGN.md` 的頁面標題用 `Typography.Title level={4}` | 改用 `level={1}` 搭配 `type-page-title` class。level 決定語意，class 決定外觀。 |
 | 動態值 | 可用 `style` 屬性傳 CSS 自訂屬性 | eslint 禁止所有 `style` 屬性（MIL-185） | 以 lint 為準。用 class 或 `data-*` 切換。 |
 | 版面 gap | 靜態值不寫在 `style` | `DESIGN.md` 的 Don't 允許 `style` 引用 spacing 值 | 以 lint 為準。`DESIGN.md` 該句建議刪除。 |
-| 驗證碼 | 不拆成自動跳格的多個框 | `LoginForm.tsx` 用 antd `Input.OTP` | 列入 MIL-230 盤點，改用單一輸入框。 |
 | 字級單位 | 用 `rem`，尊重系統文字縮放 | `DESIGN.md` 的字階用 px | 先保留 px。要不要改 rem 另開票評估，因為會動到整個 token 系統。 |
 | 深色模式 | 支援 `color-scheme` 與 `light-dark()` | `DESIGN.md` 只有亮色，`Sider theme="light"` | 目前不要求。`DESIGN.md` 定義深色 token 之前，不新增深色樣式。 |
 | 觸控目標 | 兩份指南寫 44 與 48 px，另一份寫 24 px | 無明確數字，antd `Button` 預設 32 px | 採 24 乘 24 CSS px 為底線。屋主用手機的頁面，主要按鈕 44 px 高。 |
