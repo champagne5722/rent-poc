@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Alert, Button, Flex, Form, Input, Typography } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, Flex, Form, Input, type InputRef, Typography } from 'antd';
 import { AUTH_CONFIG } from '@/lib/auth/config';
+import { normalizeOtpInput } from '@/lib/otp-input';
 import AuthPanel from './AuthPanel';
 import styles from './AuthPanel.module.css';
 import OnboardingForm from './OnboardingForm';
@@ -41,6 +42,9 @@ export default function LoginForm({ next, noIdentity }: { next: string; noIdenti
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  const codeInputRef = useRef<InputRef>(null);
+  // 驗證請求進行中。用 ref 而不是 loading state：填滿自動送出與 Enter 可能在同一個 tick 內連發，state 還沒更新
+  const verifying = useRef(false);
 
   useEffect(() => {
     if (secondsLeft <= 0) return;
@@ -61,6 +65,7 @@ export default function LoginForm({ next, noIdentity }: { next: string; noIdenti
         if (isResend) {
           setResent(true);
           codeForm.resetFields();
+          codeInputRef.current?.focus();
         }
       } else {
         setError(typeof result.body.error === 'string' ? result.body.error : '驗證碼寄送失敗，請稍後再試');
@@ -74,7 +79,8 @@ export default function LoginForm({ next, noIdentity }: { next: string; noIdenti
   }
 
   async function verify(code: string) {
-    if (loading) return;
+    if (verifying.current) return;
+    verifying.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -86,12 +92,14 @@ export default function LoginForm({ next, noIdentity }: { next: string; noIdenti
         return;
       }
       setError(typeof result.body.error === 'string' ? result.body.error : '登入失敗，請重新輸入');
-      // 驗證失敗後清掉輸入的號碼，讓使用者直接重打
+      // 驗證失敗後清掉輸入的號碼，焦點回到輸入框，讓使用者直接重打
       codeForm.resetFields();
     } catch {
       setError('網路發生問題，請稍後再試');
     }
+    verifying.current = false;
     setLoading(false);
+    codeInputRef.current?.focus();
   }
 
   return (
@@ -140,8 +148,20 @@ export default function LoginForm({ next, noIdentity }: { next: string; noIdenti
                 label="驗證碼"
                 name="code"
                 rules={[{ len: OTP_LENGTH, message: `請輸入 ${OTP_LENGTH} 碼驗證碼` }]}
+                normalize={(value: string) => normalizeOtpInput(value, OTP_LENGTH)}
               >
-                <Input.OTP length={OTP_LENGTH} formatter={(value) => value.replace(/\D/g, '')} autoFocus onChange={(value) => value.length === OTP_LENGTH && void verify(value)} />
+                {/* 單一輸入框（frontend-guidance F7）。填滿 OTP_LENGTH 碼自動送出。不設 maxLength：它會在清理分隔符之前截斷貼上的內容 */}
+                <Input
+                  ref={codeInputRef}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  onChange={(event) => {
+                    const code = normalizeOtpInput(event.target.value, OTP_LENGTH);
+                    if (code.length === OTP_LENGTH) void verify(code);
+                  }}
+                />
               </Form.Item>
               <Button type="primary" htmlType="submit" block loading={loading}>
                 登入
