@@ -20,6 +20,7 @@ PoC 目標是驗證「建物件 → 擬約 → 設簽署區 → 點點簽依序�
 - **測試僅涵蓋純邏輯 seam**（vitest 230+：狀態機與歷程事件、條款快照、列表／工作台／wizard／詳情頁的選擇邏輯、PDF 版面與簽署區幾何），route handler 與 UI 靠手動與 API 冒煙測試。
 - **簽署完成導回網址在本機開發指向 localhost**：簽署連結的 `redirect_url` 優先用 `APP_ORIGIN`，沒有設定時用系統當下 origin。demo 環境已設定 `APP_ORIGIN`，但導回後會看到 Basic Auth 登入框。正式版需正式登入。
 - **demo 環境只有 Basic Auth、log 寄信與 shared core 資料庫**：不得放真實個資。Cloud SQL 用 `db-f1-micro`（沒有 SLA，連線數有限），pilot 前要升規格並換掉 FreeTSA 與 `log` 寄信 adapter（ADR-0011、ADR-0012）。
+- **詢問確認信沒有跨刊登者的寄信上限**：同一個 Email 對同一筆刊登 24 小時內只收一封，但有人能拿別人的 Email 逐筆詢問不同的刊登。現在寄信只寫紀錄，不會真的寄出。接上真實寄信服務之前必須補上限（#867）。
 - **PDF 整字型內嵌**（6.8MB 字型 → 4.3MB PDF），未做字型子集化（見整合筆記踩坑 1）。
 - **Embedded signing 未做**：簽署體驗在點點簽頁面，非站內（ADR-0003）。
 - **輪詢更新狀態**（前端每 5 秒），未做 SSE/WebSocket 即時推播。
