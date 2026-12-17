@@ -1,0 +1,29 @@
+// 出租人出具的確認書（附件二、附件三）的第一頁：本文、受文者，與固定在頁底的出租人簽署欄。
+// 簽署欄固定在頁底，本文與後面的明細表多長都不影響簽名框的落點（pdf-layout.ts 的 statusAnnexStampBaseline）。
+
+import { blank } from './contract-clauses';
+import { TERMS } from './labels';
+import type { Writer } from './pdf';
+import { ANNEX_TITLE_SIZE, BODY_SIZE, SIGN_ROW_GAP_AFTER, statusAnnexSignTop } from './pdf-layout';
+
+export interface LessorLetter {
+  /** 「附件二」「附件三」。 */
+  number: string;
+  title: string;
+  body: string;
+  addressee: readonly [string, string];
+}
+
+/** 畫在目前這一頁。呼叫端先換到新的一頁。 */
+export function drawLessorLetter(w: Writer, letter: LessorLetter, lessorName: string): void {
+  w.text(letter.number, BODY_SIZE, { gapAfter: 6 });
+  w.center(letter.title, ANNEX_TITLE_SIZE, 16);
+  w.text(letter.body, 12, { gapAfter: 14, strict: true });
+  w.text(letter.addressee[0], 12, { indent: 48, gapAfter: 6 });
+  w.text(letter.addressee[1], 12);
+
+  w.y = statusAnnexSignTop();
+  w.text(`${TERMS.lessor}：${blank(lessorName)}`, BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
+  w.text('中華民國　簽署日期以電子簽署完成日為準', BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
+  w.text('簽章：', BODY_SIZE);
+}

@@ -57,9 +57,9 @@
 <text x="48" y="414.0" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">2. 送出詢問</text>
 <rect x="208" y="352" width="372" height="108" rx="6" fill="#f7f8f8"/>
 <rect x="208" y="352" width="372" height="108" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.1"/>
-<text x="394.0" y="390.0" fill="#232529" font-size="19" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">在前台預約看屋、送出詢問</text>
-<text x="394.0" y="416.0" fill="#5d606b" font-size="16" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">填姓名、手機與方便看屋的時間</text>
-<text x="394.0" y="440.0" fill="#5d606b" font-size="16" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">平台把資料轉交刊登者，不排看屋時段</text>
+<text x="394.0" y="390.0" fill="#232529" font-size="19" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">在前台送出詢問</text>
+<text x="394.0" y="416.0" fill="#5d606b" font-size="16" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">填姓名、手機、Email 與方便看屋的時間</text>
+<text x="394.0" y="440.0" fill="#5d606b" font-size="16" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">平台轉交刊登者，並寄確認信給小林</text>
 <rect x="604" y="352" width="244" height="108" rx="6" fill="#f7f8f8"/>
 <rect x="604" y="352" width="244" height="108" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.1"/>
 <text x="726.0" y="414.0" fill="#232529" font-size="19" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">詢問送到陳太太</text>
@@ -81,11 +81,11 @@
 <rect x="208" y="484" width="372" height="84" rx="6" fill="#f7f8f8"/>
 <rect x="208" y="484" width="372" height="84" rx="6" fill="#2f7a6d" stroke="#2f7a6d" stroke-width="1.2" fill-opacity="0.1" stroke-dasharray="5,4"/>
 <text x="394.0" y="522.0" fill="#232529" font-size="19" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">與刊登者自己約時間看屋</text>
-<text x="394.0" y="548.0" fill="#5d606b" font-size="16" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">平台不帶看、不議價、不代收定金</text>
+<text x="394.0" y="548.0" fill="#5d606b" font-size="16" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">平台不代約、不帶看、不議價、不代收定金</text>
 <rect x="604" y="484" width="1268" height="84" rx="6" fill="#f7f8f8"/>
-<rect x="604" y="484" width="1268" height="84" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.1" stroke-dasharray="5,4"/>
-<text x="1238.0" y="522.0" fill="#232529" font-size="19" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">刊登者自行聯絡小林，系統不介入</text>
-<text x="1238.0" y="548.0" fill="#5d606b" font-size="16" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">刊登者就是上一步收到詢問的那一方</text>
+<rect x="604" y="484" width="1268" height="84" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.1"/>
+<text x="1238.0" y="522.0" fill="#232529" font-size="19" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">刊登者自行聯絡小林，談定後在後台記下看屋時間與會合地點</text>
+<text x="1238.0" y="548.0" fill="#5d606b" font-size="16" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">刊登者就是上一步收到詢問的那一方。約定、改期、取消時，平台各寄一封信給小林</text>
 <line x1="48" y1="580" x2="1872" y2="580" stroke="#d0d3d8" stroke-width="1"/>
 <text x="48" y="654.0" fill="#232529" font-size="22" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">4. 擬約</text>
 <rect x="208" y="592" width="372" height="108" rx="6" fill="#f7f8f8"/>

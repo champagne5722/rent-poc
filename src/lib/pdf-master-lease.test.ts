@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { contractPdfRenderer } from './contract-pdf';
 import { unreviewedNotice } from './template-registry';
 import { MASTER_LEASE_TEMPLATE } from './clause-library';
-import { signatureBlockLayout } from './pdf-layout';
+import { MASTER_LEASE_ADDITIONS } from './master-lease-clauses';
+import { signatureBlockLayout, statusAnnexStampBaseline } from './pdf-layout';
 import { OFFICIAL_CONDITION_ITEMS } from './master-lease-annex/official.fixture';
 import { pageText, readPdfItems, squash } from './pdf-text-kit';
 import goldenV3 from './pdf-master-lease-v3.golden.json';
@@ -91,19 +92,40 @@ describe('範本 v4：附件一放進同一份文件', () => {
     }
   });
 
-  it('第十條把同意轉租指到附件二，不再寫簽署本契約就是同意書（ADR-0112 決議 5）', async () => {
+  it('第十條第二項是應約定事項第十點第二項的原文', async () => {
     const all = (await read(MASTER_FIELDS_V4)).texts.join('');
-    expect(all).toContain(squash('如附件二「出租人同意轉租範圍、租賃期間及終止租約事由確認書」'));
+    expect(all).toContain(
+      '前項第二款、第四款之同意轉租及負擔修繕費用之項目、範圍，如附件二「出租人同意轉租範圍、租賃期間及終止租約事由確認書」及附件三「出租人負擔修繕費用之項目及範圍確認書」。',
+    );
     expect(all).not.toContain('即為提供前項第二款之同意書');
   });
 
   it('附件一的簽署欄是出租人、包租業、租賃住宅管理人員，落點和簽署欄的版面常數相同', async () => {
     const { items, texts, pages } = await read(MASTER_FIELDS_V4, MANAGER);
     const page = pages.statusAnnexPage!;
-    expect(page).toBe(pages.pageCount - 1);
     expect(texts[page]).toMatch(/出租人：林屋主.*簽章：.*包租業：安居包租股份有限公司.*簽章：.*租賃住宅管理人員：陳怡君.*簽章：.*簽章日期/);
     const spots = signatureBlockLayout([{ role: 'party_a' }, { role: 'party_b' }, { role: 'practitioner' }]);
     expect(items[page].filter((i) => i.str === '簽章：').map((i) => i.y)).toEqual(spots.map((s) => Math.round(s.stampBaseline * 100) / 100));
+  });
+
+  it('附件三排在附件一之後，只有出租人簽章，落點固定', async () => {
+    const { items, texts, pages } = await read(MASTER_FIELDS_V4);
+    const page = pages.repairAnnexPage!;
+    expect(page).toBe(pages.statusAnnexPage! + 1);
+    expect(texts[page]).toContain(squash('附件三'));
+    expect(texts[page]).toContain('出租人負擔修繕費用之項目及範圍確認書');
+    const stamps = items.slice(page).flatMap((p, i) => p.filter((t) => t.str === '簽章：').map((t) => [i, t.y]));
+    expect(stamps).toEqual([[0, Math.round(statusAnnexStampBaseline() * 100) / 100]]);
+    expect(texts[page]).toContain('出租人：林屋主');
+    const table = texts.slice(page + 1).join('');
+    for (const word of ['大門', '落地門窗', '洗臉台', '牆壁', '附註', '修繕聯絡方式']) expect(table).toContain(word);
+  });
+
+  it('火災警報器：交付前由出租人設置，租賃期間由包租業維護；v3 沒有這一段', async () => {
+    const text = '由出租人於交付租賃住宅前設置，現況記載於附件一；租賃期間由包租業維護。';
+    expect((await read(MASTER_FIELDS_V4)).texts.join('')).toContain(text);
+    expect((await read(MASTER_FIELDS)).texts.join('')).not.toContain(text);
+    expect(MASTER_LEASE_ADDITIONS.map((d) => [d.where, d.ours.includes(text)])).toEqual([['第二十一條', true]]);
   });
 
   it('有經紀業者居間時，經紀人不在附件一簽章', async () => {

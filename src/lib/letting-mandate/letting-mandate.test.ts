@@ -26,10 +26,11 @@ import type { LettingMandateFields } from './types';
 
 // 房屋委託租賃契約書（#862、ADR-0112）。
 
-const bodyOf = (fields: LettingMandateFields, article: number) => buildLettingMandateClauses(fields)[article - 1].body;
+const bodyOf = (fields: LettingMandateFields, article: number, method: 'online' | 'paper' = 'online') =>
+  buildLettingMandateClauses(fields, method)[article - 1].body;
 
 describe('條文對得回官方原文', () => {
-  const blankClauses = buildLettingMandateClauses(blankLettingMandate());
+  const blankClauses = buildLettingMandateClauses(blankLettingMandate(), 'online');
 
   it('18 條，條號連續，每一條都留官方條號，標題與官方相同', () => {
     expect(blankClauses.map((c) => c.article)).toEqual(Array.from({ length: 18 }, (_v, i) => i + 1));
@@ -37,8 +38,10 @@ describe('條文對得回官方原文', () => {
     expect(blankClauses.map((c) => c.notice)).toEqual(OFFICIAL_ARTICLES.map((a) => `房屋委託租賃契約書範本${a.article}`));
   });
 
-  it.each(OFFICIAL_ARTICLES.slice(1).map((a, i) => [a.article, i + 1, a.body] as const))('%s 逐字相同', (_article, index, official) => {
-    expect(canonical(blankClauses[index].body)).toBe(canonical(official));
+  it.each(OFFICIAL_ARTICLES.slice(1).map((a, i) => [a.article, i + 1, a.body] as const))('%s 逐字相同，差異都有登記', (article, index, official) => {
+    expect(canonical(blankClauses[index].body)).toBe(withDeviations(official, article, LETTING_MANDATE_DEVIATIONS));
+    // 紙本簽署用範本原文
+    expect(canonical(buildLettingMandateClauses(blankLettingMandate(), 'paper')[index].body)).toBe(canonical(official));
   });
 
   it('第一條：房屋標示的每一欄都在，其餘逐字相同', () => {
@@ -69,6 +72,21 @@ describe('條文對得回官方原文', () => {
     expect(text).toContain('（消費者保護法第十一條之一）');
     expect(text).not.toContain('消費者保護法施行細則第十一條');
     expect(text).not.toContain('本範本係屬專任');
+  });
+});
+
+describe('專任委託', () => {
+  const CLAUSE = '在委託期間內，不得自行出租或另行委託其他第三者從事與受託人同樣的仲介行為';
+
+  it('範本注意事項第三點列了這一段條文', () => {
+    expect(OFFICIAL_NOTES[2].body).toContain(CLAUSE);
+  });
+
+  it('預設是一般委託，條文不出現；勾選專任才加入第六條', () => {
+    expect(blankLettingMandate().exclusive).toBe(false);
+    expect(buildLettingMandateClauses(LETTING, 'online').map((c) => c.body).join('')).not.toContain(CLAUSE);
+    expect(bodyOf({ ...LETTING, exclusive: true }, 6)).toBe(`${bodyOf(LETTING, 6)}\n四、委託人${CLAUSE}。`);
+    expect(LETTING_MANDATE_DEVIATIONS.some((d) => d.where === '第六條（勾選專任時）')).toBe(true);
   });
 });
 
@@ -125,13 +143,16 @@ describe('欄位檢核', () => {
     ['委託迄日早於起日', { termEnd: '2026-12-01' }, '委託期間迄日不得早於起日'],
     ['不存在的日期', { termEnd: '2027-02-30' }, '委託期間迄日不是正確的日期'],
     ['現有承租人但沒寫姓名', { condition: { kind: 'tenanted', tenantName: '', tenancyEnd: '2027-01-31', note: '' } }, '請填現有承租人的姓名'],
-    ['押租金沒選是否另收租金', { keyMoney: { amount: 500000, extraRent: null } }, '請選收押租金時是否另收租金'],
+    ['押租金沒選是否另收租金', { deposit: null, keyMoney: { amount: 60000, extraRent: null } }, '請選收押租金時是否另收租金'],
+    ['押租金超過二個月租金', { deposit: null, keyMoney: { amount: 60001, extraRent: true } }, '押租金不得超過二個月租金'],
+    ['擔保金與押租金合計超過二個月租金', { deposit: 30000, keyMoney: { amount: 30001, extraRent: true } }, '擔保金與押租金合計不得超過二個月租金'],
+    ['不另收租金時一定超過上限', { deposit: null, keyMoney: { amount: 60000, extraRent: false } }, '押租金不得超過二個月租金，只用押租金的利息當租金一定超過上限，請改選另收租金'],
   ])('%s', (_name, over, message) => {
     expect(issuesWith(over)).toEqual([message]);
   });
 
-  it('只收押租金、不另收租金時，租金不是必填', () => {
-    expect(issuesWith({ rent: null, deposit: null, keyMoney: { amount: 500000, extraRent: false } })).toEqual([]);
+  it('擔保金與押租金合計剛好二個月租金可以', () => {
+    expect(issuesWith({ deposit: 30000, keyMoney: { amount: 30000, extraRent: true } })).toEqual([]);
   });
 });
 
@@ -146,8 +167,8 @@ describe('送簽前：審閱期至少三日', () => {
 });
 
 describe('PDF', () => {
-  const read = async (fields: LettingMandateFields) => {
-    const { pdf, pages } = await generateLettingMandatePdf(fields, { reviewDeliveredOn: REVIEW_DELIVERED_ON });
+  const read = async (fields: LettingMandateFields, signingMethod: 'online' | 'paper' = 'online') => {
+    const { pdf, pages } = await generateLettingMandatePdf(fields, { reviewDeliveredOn: REVIEW_DELIVERED_ON, signingMethod });
     const items = await readPdfItems(pdf);
     return { items, texts: items.map(pageText), pages };
   };
@@ -183,6 +204,16 @@ describe('PDF', () => {
     expect(all).not.toContain('營利事業登記證');
     expect(all).not.toContain('國民身分證統一編號');
     expect(all).toContain('第三點、第四點、第六點、第七點的文字與公告的範本不同');
+  });
+
+  it('線上簽署印電子文件的條文，紙本簽署印範本原文與日期的填寫處', async () => {
+    const online = (await read(LETTING)).texts.join('');
+    expect(online).toContain('本契約以電子文件作成，經雙方以電子簽章簽署，雙方各自下載保存，效力相同，並自簽約日起生效。');
+    expect(online).not.toContain('壹式貳份');
+    const paper = (await read(LETTING, 'paper')).texts.join('');
+    expect(paper).toContain('本契約壹式貳份，由雙方各執乙份為憑，並自簽約日起生效。');
+    expect(paper).toContain(squash('中華民國＿＿年＿＿月＿＿日'));
+    expect(paper).not.toContain('電子簽署完成日');
   });
 
   it('每一頁都印「未經法務審閱」，正式金鑰下擋下送簽', async () => {

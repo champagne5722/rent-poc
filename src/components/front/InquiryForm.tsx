@@ -80,7 +80,7 @@ export function InquiryForm({ listingId, noticeVersion, noticeText }: { listingI
         <Label htmlFor="email">Email（必填）</Label>
         <Input id="email" name="email" type="email" inputMode="email" autoComplete="email" required aria-required="true" value={values.email} onChange={(e) => set('email', e.target.value)} {...field('email')} aria-describedby={errors.email ? errorId('email') : 'hint-email'} />
         <p id="hint-email" className="mt-1 text-sm text-muted-foreground">
-          用來寄確認信，簽約時寄簽署連結
+          用來寄確認信與看屋時間，簽約時寄簽署連結
         </p>
         {fieldError('email')}
       </div>

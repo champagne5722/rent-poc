@@ -139,7 +139,7 @@ describe('詢問頁', () => {
   it('三個必填欄位有 aria-required，Email 有簽約提示', async () => {
     const out = html(await InquiryPage(params));
     for (const id of ['name', 'phone', 'email', 'consent']) expect(out).toMatch(new RegExp(`id="${id}"[^>]*aria-required="true"`));
-    expect(out).toContain('用來寄確認信，簽約時寄簽署連結');
+    expect(out).toContain('用來寄確認信與看屋時間，簽約時寄簽署連結');
     expect(out).toContain('方便看屋的時間（選填）');
   });
   it('個資告知全文顯示在表單內，不摺疊、不用彈出視窗', async () => {

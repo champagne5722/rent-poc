@@ -47,11 +47,13 @@ export interface InquiryRec {
   status: InquiryStatus;
   receivedOn: SpecDate;
   message: string;
+  /** 雙方談好的看屋時間（台北時間）與會合地點（#869）。日期和其他日期一樣平移。 */
+  viewing?: { on: SpecDate; time: `${number}:${number}`; place: string };
 }
 
 export const INQUIRIES = [
   { code: 'IQ-01', listing: 'LS-01', name: '吳雅婷', phone: '0900-000-031', status: 'new', receivedOn: '2026-12-15', message: '想預約週末看屋' },
-  { code: 'IQ-02', listing: 'LS-01', name: '林志明', phone: '0900-000-032', status: 'contacted', receivedOn: '2026-11-20', message: '請問可以養貓嗎' },
+  { code: 'IQ-02', listing: 'LS-01', name: '林志明', phone: '0900-000-032', status: 'contacted', receivedOn: '2026-11-20', message: '請問可以養貓嗎', viewing: { on: '2026-12-20', time: '14:00', place: '示範大樓一樓大廳' } },
   { code: 'IQ-03', listing: 'LS-01', name: '蔡宜庭', phone: '0900-000-009', status: 'drafted', receivedOn: '2026-11-25', message: '看屋後決定承租，請擬約' },
   { code: 'IQ-04', listing: 'LS-02', name: '趙文傑', phone: '0900-000-033', status: 'new', receivedOn: '2026-12-14', message: '想預約看屋' },
   { code: 'IQ-05', listing: 'LS-02', name: '趙文傑', phone: '0900-000-033', status: 'new', receivedOn: '2026-12-14', message: '想預約看屋（同一支手機重送）' },

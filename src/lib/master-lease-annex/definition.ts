@@ -128,7 +128,7 @@ export const CONDITION_ANNEX_ITEMS: readonly ConditionAnnexItem[] = [
   { no: 12, content: `附屬設備項目如下：\n${equipmentContent}`, remark: '' },
 ];
 
-/** 和官方原文不同的地方。兩處都是機關改制或法律修正之後的現行文字。 */
+/** 和官方原文不同的地方。備註的兩處是機關改制或法律修正之後的現行文字。 */
 export const CONDITION_ANNEX_DEVIATIONS: readonly OfficialDeviation[] = [
   {
     where: '附件一第 4 項備註',
@@ -142,4 +142,5 @@ export const CONDITION_ANNEX_DEVIATIONS: readonly OfficialDeviation[] = [
     ours: '核能安全委員會',
     reason: '機關已改制。內政部 113 年 11 月 21 日修正的住宅轉租契約書範本附件一用核能安全委員會。',
   },
+  { where: '附件一簽署欄', official: '簽章日期：＿年＿月＿日', ours: '簽章日期：以電子簽署完成日為準', reason: '日期以電子簽署的完成日為準。紙本簽署的文字由 #855 第二步補。' },
 ];

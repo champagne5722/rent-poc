@@ -1,6 +1,6 @@
 'use client';
 
-// 詢問詳情（#763，#569 定案）：頁首、下一步、詢問內容與屬性。
+// 詢問詳情（#763，#569 定案）：頁首、下一步、看屋（#869）、詢問內容與屬性。
 // 下一步區放「用這筆詢問擬約」（primary）、標記已聯絡與已結束。已擬約時放合約連結。
 // 擬約成功後進合約的編輯頁。被 API 擋下的原因（刊登已不能擬約、物件未核對等）原文顯示 API 的訊息。
 // 聯絡資料已刪除（#765）：欄位顯示「已刪除」，頁首上方用一個 Alert 說明原因，不放擬約動作。
@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import DetailPage from '@/components/page/DetailPage';
 import NextStep from '@/components/page/NextStep';
+import InquiryViewingCard from '@/components/InquiryViewingCard';
 import StatusTag from '@/components/StatusTag';
 import {
   draftEditHref,
@@ -116,6 +117,7 @@ function InquiryDetailInner({ inquiry, canManage }: InquiryDetailProps) {
         </Card>
       }
     >
+      <InquiryViewingCard inquiry={inquiry} canManage={canManage} />
       <Card size="small" title="詢問內容">
         <Descriptions
           column={1}
