@@ -1,0 +1,444 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { ChevronRight, ListFilter, Maximize2, MoreHorizontal, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { Filters, createFilterQuery, flattenFilterRules, type FilterField, type FilterQuery } from '@/components/reui/filters/filters';
+import ReuiRoot from '@/components/reui/ReuiRoot';
+import { Button } from '@/components/reui/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/reui/ui/collapsible';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/reui/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/reui/ui/popover';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from '@/components/reui/ui/sheet';
+import { Switch } from '@/components/reui/ui/switch';
+import { Tabs, TabsList, TabsTrigger } from '@/components/reui/ui/tabs';
+import { buildListView, parseViewState, presetCounts, presetState, storedDisplay } from '@/lib/list-workspace/view';
+import { NO_GROUPING, type ColumnDef, type ListConfig, type ListRule, type ViewState } from '@/lib/list-workspace/types';
+import { cn } from '@/lib/utils';
+
+// 共用列表元件「列表工作區」（#849，規格 docs/ui/list-spec.md）。每張列表只提供 ListConfig，操作手感全部相同：
+// - 頁首：標題，建立動作在右側（至多一顆 primary）。
+// - 檢視分頁：系統預設檢視（ListConfig.presets），標筆數。
+// - 工具列：篩選標籤（ReUI Filters）與顯示面板（分組、排序、欄位、空分組、已封存）。
+// - 內容：分組標題（36px 以上，可摺疊，捲動時黏在捲動區頂端）、列（44px 以上，整列可點）。
+// - 點一列：設了 peek 就開右側摘要，列表保持可見；沒設就進詳情。
+// 第一版不做看板與個人存檢視（規格檔首的「主控定案」）。顯示設定存在瀏覽器；篩選條件不存。
+// 元件只用 ReUI 與 shadcn/ui（src/components/reui），不匯入 antd。資料由頁面載入後傳進來。
+// 列上的危險操作（撤回、封存）必須二次確認：確認由各列表在 RowAction.onSelect 裡自己做（本元件不知道該問什麼）。
+
+export interface ListWorkspaceProps<Row> {
+  config: ListConfig<Row>;
+  rows: readonly Row[];
+  /** 載入時選哪個預設檢視；沒給用第一個。 */
+  initialPresetId?: string;
+}
+
+const FILTER_LABELS = {
+  addFilter: '篩選', searchFields: '搜尋欄位…', searchOperators: '搜尋條件…', searchOptions: '搜尋…', clearAll: '清除全部', clear: '清除', apply: '套用',
+  back: '上一步', empty: '沒有結果', remove: '移除', duplicate: '複製', negate: '反轉條件', filtersLabel: '篩選', valuePlaceholder: '輸入文字…', selectPlaceholder: '選擇…',
+  noValue: '未選', selectCondition: '選擇條件', incomplete: '條件未完成', fieldsLabel: '欄位', itemCount: (n: number) => `${n} 項`, resultsAnnouncement: (n: number) => `${n} 個結果`,
+  where: '條件', and: '且', or: '或',
+};
+const OPERATOR_LABELS = { is_any_of: '是', is_none_of: '不是', contains: '包含', not_contains: '不包含' };
+const SELECT_OPERATORS = [
+  { value: 'is_any_of', label: '是', arity: 'many' as const, inverse: 'is_none_of' },
+  { value: 'is_none_of', label: '不是', arity: 'many' as const, inverse: 'is_any_of' },
+];
+const TEXT_OPERATORS = [
+  { value: 'contains', label: '包含', inverse: 'not_contains' },
+  { value: 'not_contains', label: '不包含', inverse: 'contains' },
+];
+
+// Tailwind 只認字面上的 class，所以窄螢幕隱藏的對照寫成固定字串。
+const HIDE_BELOW: Record<NonNullable<ColumnDef<unknown>['hideBelow']>, string> = {
+  sm: 'hidden sm:flex',
+  md: 'hidden md:flex',
+  lg: 'hidden lg:flex',
+  xl: 'hidden xl:flex',
+};
+
+const displayKey = (listKey: string) => `rent-poc:list:${listKey}:display`;
+
+function rulesOf(query: FilterQuery): ListRule[] {
+  return flattenFilterRules(query).map((r) => ({ path: r.path, operator: r.operator, value: r.value, negated: r.negated }));
+}
+
+function queryOf(rules: readonly ListRule[]): FilterQuery {
+  return createFilterQuery(rules.map((r, i) => ({ id: `rule-${i}`, type: 'rule' as const, path: r.path, operator: r.operator, value: r.value, negated: r.negated })));
+}
+
+export default function ListWorkspace<Row>({ config, rows, initialPresetId }: ListWorkspaceProps<Row>) {
+  const firstPreset = initialPresetId ?? config.presets[0]?.id ?? '';
+  const [presetId, setPresetId] = useState(firstPreset);
+  const [state, setState] = useState<ViewState>(() => presetState(config, firstPreset));
+  const [query, setQuery] = useState<FilterQuery>(() => queryOf(presetState(config, firstPreset).filters));
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const [selected, setSelected] = useState<string | null>(null);
+
+  // 顯示設定存在瀏覽器。server 端沒有 localStorage，載入後才讀，避免 hydration 不一致
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 只在掛載時讀一次瀏覽器的設定
+    setState((s) => parseViewState(config, localStorage.getItem(displayKey(config.key)), s));
+  }, [config]);
+
+  const patchDisplay = (patch: Partial<ViewState>) =>
+    setState((s) => {
+      const next = { ...s, ...patch };
+      localStorage.setItem(displayKey(config.key), JSON.stringify(storedDisplay(next)));
+      return next;
+    });
+  const changePreset = (id: string) => {
+    const next = presetState(config, id);
+    setPresetId(id);
+    setState((s) => ({ ...next, columns: s.columns, showEmptyGroups: s.showEmptyGroups, showArchived: s.showArchived }));
+    setQuery(queryOf(next.filters));
+    setCollapsed(new Set());
+  };
+  const changeQuery = (q: FilterQuery) => {
+    setQuery(q);
+    setState((s) => ({ ...s, filters: rulesOf(q) }));
+  };
+  const clearFilters = () => changeQuery(createFilterQuery());
+
+  const result = useMemo(() => buildListView(config, rows, state), [config, rows, state]);
+  const counts = useMemo(() => presetCounts(config, rows, state), [config, rows, state]);
+  const archivedCount = useMemo(() => (config.isArchived ? rows.filter(config.isArchived).length : 0), [config, rows]);
+  const columns = config.columns.filter((c) => state.columns.includes(c.id));
+  const hasFilters = state.filters.length > 0;
+  const selectedRow = selected === null ? null : (rows.find((r) => config.rowId(r) === selected) ?? null);
+
+  const fields: FilterField[] = config.filters.map((f) =>
+    f.kind === 'select'
+      ? {
+          id: f.id, label: f.label, icon: f.icon, type: 'select', operators: SELECT_OPERATORS, defaultOperator: 'is_any_of',
+          options: f.options.map((o) => ({ value: o.value, label: o.label, icon: o.icon })),
+        }
+      : { id: f.id, label: f.label, icon: f.icon, type: 'text', operators: TEXT_OPERATORS, defaultOperator: 'contains' },
+  );
+
+  const isCollapsed = (key: string, byDefault: boolean) => (collapsed.has(key) ? !byDefault : byDefault);
+  const toggleSection = (key: string) =>
+    setCollapsed((c) => {
+      const next = new Set(c);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  return (
+    <ReuiRoot className="flex min-h-[480px] flex-col overflow-hidden rounded-xl border bg-background">
+      {/* 頁首：標題與建立動作。標題和選單名稱相同 */}
+      <div className="flex h-12 shrink-0 items-center gap-3 border-b px-6">
+        <h1 className="text-sm font-medium">{config.title}</h1>
+        {config.create?.allowed && (
+          <Button asChild size="sm" className="ml-auto">
+            <Link href={config.create.href}>
+              <Plus />
+              {config.create.label}
+            </Link>
+          </Button>
+        )}
+      </div>
+
+      {/* 工具列：左邊檢視分頁，右邊篩選與顯示面板 */}
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-6 py-2">
+        {config.presets.length > 1 && (
+          <Tabs value={presetId} onValueChange={changePreset}>
+            <TabsList aria-label="檢視">
+              {config.presets.map((p) => (
+                <TabsTrigger key={p.id} value={p.id} className="px-3">
+                  {p.label}
+                  <span className="text-muted-foreground tabular-nums">{counts[p.id] ?? 0}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
+        <div className="ml-auto flex items-center gap-1.5">
+          <span role="status" className="mr-1 text-xs text-muted-foreground tabular-nums">
+            {result.shown} / {result.total}
+          </span>
+          {/* 沒有條件時篩選按鈕在工具列；有條件後改由下方的標籤列承接，避免同一組條件出現兩次 */}
+          {!hasFilters && config.filters.length > 0 && (
+            <Filters
+              fields={fields}
+              query={query}
+              onQueryChange={changeQuery}
+              labels={FILTER_LABELS}
+              operatorLabels={OPERATOR_LABELS}
+              size="sm"
+              trigger={
+                <Button variant="ghost" size="icon-sm" aria-label="新增篩選條件">
+                  <ListFilter />
+                </Button>
+              }
+            />
+          )}
+          <DisplayMenu config={config} state={state} onChange={patchDisplay} archivedCount={archivedCount} />
+        </div>
+      </div>
+
+      {/* 篩選標籤列：有條件時才出現，每一條一個標籤 */}
+      {hasFilters && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-6 py-2">
+          <Filters
+            fields={fields}
+            query={query}
+            onQueryChange={changeQuery}
+            labels={FILTER_LABELS}
+            operatorLabels={OPERATOR_LABELS}
+            size="sm"
+            showClear
+            trigger={
+              <Button variant="ghost" size="icon-sm" aria-label="再加一個篩選條件">
+                <Plus />
+              </Button>
+            }
+          />
+        </div>
+      )}
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {rows.length === 0 ? (
+          <EmptyState empty={config.empty} />
+        ) : result.shown === 0 ? (
+          <div className="flex flex-col items-center gap-3 px-6 py-20 text-sm">
+            <p className="text-muted-foreground">沒有符合條件的項目</p>
+            <div className="flex items-center gap-4 rounded-lg border px-4 py-2.5">
+              <span>
+                <span className="tabular-nums">{result.hidden}</span> <span className="text-muted-foreground">個被篩選隱藏</span>
+              </span>
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                清除篩選
+                <X />
+              </Button>
+            </div>
+          </div>
+        ) : (
+          result.sections.map((section) => (
+            <Collapsible key={section.key} open={!isCollapsed(section.key, section.collapsedByDefault)} onOpenChange={() => toggleSection(section.key)}>
+              {state.groupBy !== NO_GROUPING && (
+                <CollapsibleTrigger className="group/g sticky top-0 z-10 flex min-h-9 w-full items-center gap-2 border-b bg-muted px-6 text-left text-sm hover:bg-muted/80">
+                  <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]/g:rotate-90" aria-hidden />
+                  {section.icon}
+                  <span className="font-medium">{section.label}</span>
+                  <span className="text-muted-foreground tabular-nums">{section.rows.length}</span>
+                </CollapsibleTrigger>
+              )}
+              <CollapsibleContent>
+                {section.rows.map((row) => (
+                  <ListRow key={config.rowId(row)} config={config} row={row} columns={columns} groupBy={state.groupBy} active={selected === config.rowId(row)} onOpen={() => setSelected(config.rowId(row))} />
+                ))}
+                {section.rows.length === 0 && <p className="border-b px-12 py-3 text-xs text-muted-foreground">沒有項目</p>}
+              </CollapsibleContent>
+            </Collapsible>
+          ))
+        )}
+      </div>
+
+      {config.open.peek && (
+        <Sheet modal={false} open={selectedRow !== null} onOpenChange={(open) => !open && setSelected(null)}>
+          <SheetContent
+            side="right"
+            showCloseButton={false}
+            // 點列表的別一列是換內容，不是關閉
+            onInteractOutside={(e) => {
+              if ((e.target as HTMLElement | null)?.closest?.('[data-list-row]')) e.preventDefault();
+            }}
+            className="w-full gap-0 p-0 shadow-2xl data-[side=right]:w-[min(640px,100vw)] data-[side=right]:sm:max-w-[min(640px,100vw)]"
+          >
+            {selectedRow !== null && (
+              <>
+                <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+                  <SheetTitle className="min-w-0 flex-1 truncate text-sm font-medium">{config.primary(selectedRow)}</SheetTitle>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={config.open.href(selectedRow)}>
+                      <Maximize2 />
+                      開啟完整頁
+                    </Link>
+                  </Button>
+                  <SheetClose asChild>
+                    <Button variant="ghost" size="icon-sm" aria-label="關閉">
+                      <X />
+                    </Button>
+                  </SheetClose>
+                </div>
+                <SheetDescription className="sr-only">{config.title}的摘要</SheetDescription>
+                <div className="min-h-0 flex-1 overflow-y-auto p-6">{config.open.peek(selectedRow)}</div>
+              </>
+            )}
+          </SheetContent>
+        </Sheet>
+      )}
+    </ReuiRoot>
+  );
+}
+
+function ListRow<Row>({
+  config,
+  row,
+  columns,
+  groupBy,
+  active,
+  onOpen,
+}: {
+  config: ListConfig<Row>;
+  row: Row;
+  columns: ColumnDef<Row>[];
+  groupBy: string;
+  active: boolean;
+  onOpen: () => void;
+}) {
+  const archived = config.isArchived?.(row) ?? false;
+  const actions = config.rowActions?.(row) ?? [];
+  const [direct, ...rest] = actions;
+  const body = (
+    <>
+      {config.leading?.(row, groupBy)}
+      <span className="min-w-0 shrink truncate font-medium">{config.primary(row)}</span>
+      <span className="flex-1" />
+      {columns.map((c) => (
+        <span
+          key={c.id}
+          className={cn('shrink-0 items-center gap-1 truncate text-xs text-muted-foreground', c.hideBelow ? HIDE_BELOW[c.hideBelow] : 'flex', c.widthClass, c.align === 'end' && 'justify-end text-right')}
+        >
+          {c.render(row)}
+        </span>
+      ))}
+    </>
+  );
+  const rowClass = 'flex min-h-11 min-w-0 flex-1 items-center gap-3 px-6 text-left text-sm';
+  return (
+    <div data-list-row className={cn('flex items-center border-b hover:bg-accent/60', active && 'bg-accent', archived && 'text-muted-foreground')}>
+      {config.open.peek ? (
+        <button type="button" onClick={onOpen} aria-current={active || undefined} className={rowClass}>
+          {body}
+        </button>
+      ) : (
+        <Link href={config.open.href(row)} className={rowClass}>
+          {body}
+        </Link>
+      )}
+      {actions.length > 0 && (
+        <div className="flex shrink-0 items-center gap-1 pr-4">
+          {direct && (
+            <Button variant="ghost" size="sm" className={direct.danger ? 'text-destructive' : undefined} onClick={direct.onSelect}>
+              {direct.label}
+            </Button>
+          )}
+          {rest.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="更多操作">
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {rest.map((a) => (
+                  <DropdownMenuItem key={a.id} variant={a.danger ? 'destructive' : undefined} onSelect={a.onSelect}>
+                    {a.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DisplayMenu<Row>({
+  config,
+  state,
+  onChange,
+  archivedCount,
+}: {
+  config: ListConfig<Row>;
+  state: ViewState;
+  onChange: (patch: Partial<ViewState>) => void;
+  archivedCount: number;
+}) {
+  const row = (label: string, control: React.ReactNode) => (
+    <div className="flex items-center justify-between gap-3 py-1.5 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      {control}
+    </div>
+  );
+  const select = (value: string, options: { value: string; label: string }[], on: (v: string) => void, label: string) => (
+    <Select value={value} onValueChange={on}>
+      <SelectTrigger size="sm" className="w-32" aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+  const groupOptions = [...config.groupings.map((g) => ({ value: g.id, label: g.label })), { value: NO_GROUPING, label: '不分組' }];
+  const orderOptions = config.orders.map((o) => ({ value: o.id, label: o.label }));
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm">
+          <SlidersHorizontal />
+          顯示
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 p-3">
+        <div className="border-b pb-2">
+          {row('分組', select(state.groupBy, groupOptions, (groupBy) => onChange({ groupBy }), '分組'))}
+          {row('排序', select(state.orderBy, orderOptions, (orderBy) => onChange({ orderBy }), '排序'))}
+          {row(
+            '排序方向',
+            select(state.direction, [{ value: 'asc', label: '由小到大' }, { value: 'desc', label: '由大到小' }], (d) => onChange({ direction: d === 'desc' ? 'desc' : 'asc' }), '排序方向'),
+          )}
+        </div>
+        <div className="border-b py-2">
+          {row('顯示空的分組', <Switch size="sm" checked={state.showEmptyGroups} onCheckedChange={(showEmptyGroups) => onChange({ showEmptyGroups })} aria-label="顯示空的分組" />)}
+          {config.isArchived &&
+            archivedCount > 0 &&
+            row(`顯示已封存（${archivedCount}）`, <Switch size="sm" checked={state.showArchived} onCheckedChange={(showArchived) => onChange({ showArchived })} aria-label="顯示已封存" />)}
+        </div>
+        <div className="pt-2">
+          <div className="mb-2 text-sm text-muted-foreground">顯示欄位</div>
+          <div className="flex flex-wrap gap-1.5">
+            {config.columns.map((c) => {
+              const on = state.columns.includes(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => onChange({ columns: config.columns.map((x) => x.id).filter((id) => (id === c.id ? !on : state.columns.includes(id))) })}
+                  className={cn('min-h-6 rounded-md border px-2 py-1 text-xs transition-colors', on ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** 一張列表什麼都還沒有：寫原因與去處，動作用 outline（不和頁首的 primary 並列，backoffice-ui 空狀態規則）。 */
+function EmptyState({ empty }: { empty: ListConfig<unknown>['empty'] }) {
+  return (
+    <div className="flex flex-col items-center gap-4 px-6 py-24 text-center text-sm">
+      <p className="max-w-md text-muted-foreground">{empty.reason}</p>
+      {empty.action && (
+        <Button asChild variant="outline" size="sm">
+          <Link href={empty.action.href}>{empty.action.label}</Link>
+        </Button>
+      )}
+    </div>
+  );
+}
