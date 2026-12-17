@@ -40,7 +40,7 @@ export async function loadListingEligibility(tx: OrgTx, property: Property, now:
   );
 }
 
-/** 刊登者標示（條例第 13 條第 2 項、經紀業條例第 21 條第 2 項：業者的廣告要註明業者名稱）。屋主自己刊登回 null。 */
+/** 刊登者標示（條例第 13 條第 4 項、經紀業條例第 21 條第 2 項：業者的廣告要註明業者名稱）。屋主自己刊登回 null。 */
 export async function listerNameFor(tx: OrgTx, eligibility: Extract<ListingEligibility, { eligible: true }>): Promise<string | null> {
   if (eligibility.caseId === null) return null;
   const registration = await getMyRegistration(tx);
