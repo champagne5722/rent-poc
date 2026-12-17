@@ -4,7 +4,7 @@
 // 兩者都版本化，合約建立時綁定當下版本並把條文整段快照進合約欄位，之後平台改版不回溯影響任何既有
 // 合約與草稿；草稿若遇新版由 upgradeNotice() 產生提示，升版與否由房東決定（不強制）。
 
-import { CONTRACT_DOCUMENT_NAMES } from './labels';
+import { CONTRACT_DOCUMENT_NAMES, PREVIOUS_DOCUMENT_NAMES } from './labels';
 import type { ClauseSnapshot, ContractTemplate, OptionalClause, TemplateBinding } from './types';
 
 /** 平台目前提供的唯一範本；架構支援多範本，首發一份（ADR-0005）。 */
@@ -17,7 +17,8 @@ export const DEFAULT_TEMPLATE: ContractTemplate = {
   //   沒有權利範圍欄位的合約（沒有所有權部的舊物件）條文與 v3 相同。v3 以下的合約有這個欄位也不印。
   // v5（MIL-242）：第一條補「契約審閱期」（公告應記載事項第 1 點），印交付契約全文的日期。形狀與轉租合約的第一條相同。
   //   v4 以下的合約條文不變。條文改動，法務審閱的旗標重設為未審閱（待法務確認）。
-  version: 5,
+  // v6（#586）：文件名改為內政部範本的名稱「住宅租賃契約書」，PDF 標題跟著改，條文不變。v5 以下維持舊名。
+  version: 6,
   provider: '平台提供',
   note: '條款全文由平台維護並經法務審閱，出租人只編輯欄位。',
   // 範本審閱屬 MIL-48，審閱完成前是未審閱，正式金鑰下擋下送簽（P0-10 AC5）
@@ -34,14 +35,15 @@ export const MANAGEMENT_TEMPLATE: ContractTemplate = {
   // v2（MIL-204）：標題用法定文件名，當事人與條文用法定稱謂（委託人、受託人），不印「甲方」「乙方」。
   // v3（MIL-238）：條文依內政部公告逐點撰寫（應記載事項十五點、不得記載事項五點），附現況確認書。
   //   標示、報酬、委託管理項目、當事人資料等欄位見 ManagementContractFields。v2 以下的合約條文與附件不變。
-  version: 3,
+  // v4（#586）：文件名改為內政部公告的名稱「租賃住宅委託管理契約書」（原為「委託管理租賃住宅契約書」），PDF 標題跟著改，條文不變。v3 以下維持舊名。
+  version: 4,
   provider: '平台提供',
   note: '條款依內政部租賃住宅委託管理定型化契約應記載及不得記載事項撰寫，尚未經法務審閱，不得用於正式簽約。',
   legalReviewed: false,
 };
 
 /**
- * 住宅包租契約範本（MIL-199、ADR-0030 決議 6）：依內政部「住宅包租契約應約定及不得約定事項」逐點撰寫，
+ * 住宅包租契約書範本（MIL-199、ADR-0030 決議 6）：依內政部「住宅包租契約應約定及不得約定事項」逐點撰寫，
  * 條文見 master-lease-clauses.ts，沒有選用條款。公告來源與取得日期見 docs/research/asset-mgmt-platform/legal-sources。
  * 法務審閱前是未審閱，正式金鑰下擋下送簽（P0-10 AC5）。
  */
@@ -49,7 +51,10 @@ export const MASTER_LEASE_TEMPLATE: ContractTemplate = {
   id: 'master-lease-agreement',
   name: CONTRACT_DOCUMENT_NAMES.master_lease,
   // v2（MIL-204）：PDF 標題改用法定文件名「住宅包租契約」，條文不變。
-  version: 2,
+  // v3（#586）：法定文件名補「書」字，改為「住宅包租契約書」，PDF 標題跟著改，條文不變。v2 以下維持舊名。
+  // v4（#862）：租賃標的現況確認書（附件一）放進同一份文件（ADR-0112 決議 5），第一條指到附件一，第十條的同意轉租指到附件二，每頁印未經法務審閱。v3 以下的輸出不變。
+  //   v4 已登記，還不是現行版本：新建的合約用哪一版看 template-registry 的 CURRENT_VERSION_OVERRIDES。
+  version: 4,
   provider: '平台提供',
   note: '條款依內政部住宅包租契約應約定及不得約定事項撰寫，尚未經法務審閱，不得用於正式簽約。',
   legalReviewed: false,
@@ -64,19 +69,49 @@ export const SUBLEASE_TEMPLATE: ContractTemplate = {
   id: 'sublease-agreement',
   name: CONTRACT_DOCUMENT_NAMES.sublease,
   // v2（MIL-204）：PDF 標題改用法定文件名「住宅轉租契約」，現況確認附件的稱謂改為法定稱謂，條文不變。
-  version: 2,
+  // v3（#586）：法定文件名補「書」字，改為「住宅轉租契約書」，PDF 標題跟著改，條文不變。v2 以下維持舊名。
+  version: 3,
   provider: '平台提供',
   note: '條款依內政部住宅轉租定型化契約應記載及不得記載事項撰寫，尚未經法務審閱，不得用於正式簽約。',
   legalReviewed: false,
 };
 
 /**
- * 前一版的範本（MIL-204）。已建立與已完成的合約綁在這些版本，登錄表保留它們，
- * 才查得到合約綁的版本與審閱旗標。新建的合約一律綁最新版（登錄表的最後一筆）。
+ * 房屋委託租賃契約書範本（#862、ADR-0112）：依內政部 91 年 3 月 13 日台內中地字第 0910083195 號公告的範本逐條撰寫，條文見 letting-mandate/。
+ * 合約類型 `letting_mandate` 由 #855 第二步加入，加入時把這個範本放進 template-registry 的登錄表。
+ * 法務審閱前是未審閱，正式金鑰下擋下送簽。
  */
-export const DEFAULT_TEMPLATE_V2: ContractTemplate = { ...DEFAULT_TEMPLATE, version: 2 };
-export const DEFAULT_TEMPLATE_V3: ContractTemplate = { ...DEFAULT_TEMPLATE, version: 3 };
-export const DEFAULT_TEMPLATE_V4: ContractTemplate = { ...DEFAULT_TEMPLATE, version: 4 };
+export const LETTING_MANDATE_TEMPLATE: ContractTemplate = {
+  id: 'letting-mandate-agreement',
+  name: '房屋委託租賃契約書',
+  version: 1,
+  provider: '平台提供',
+  note: '條款依內政部房屋委託租賃契約書範本撰寫，尚未經法務審閱，不得用於正式簽約。',
+  legalReviewed: false,
+};
+
+/**
+ * 包租契約書範本的附件二（#862、ADR-0112 決議 5）：獨立的簽署文件，只有出租人簽章，不是合約類型，所以不在 template-registry 的登錄表。
+ * 內容見 sublease-consent/。法務審閱前是未審閱，送簽的閘門用 template-review.ts 的 `templateReviewBlockOf`。
+ */
+export const SUBLEASE_CONSENT_TEMPLATE: ContractTemplate = {
+  id: 'sublease-consent',
+  name: '出租人同意轉租範圍、租賃期間及終止租約事由確認書',
+  version: 1,
+  provider: '平台提供',
+  note: '內容依內政部住宅包租契約書範本附件二撰寫，尚未經法務審閱，不得用於正式簽約。',
+  legalReviewed: false,
+};
+
+/**
+ * 前一版的範本（MIL-204）。已建立與已完成的合約綁在這些版本，登錄表保留它們，
+ * 才查得到合約綁的版本與審閱旗標。新建的合約綁現行版本（template-registry 的 `currentTemplate`）。
+ */
+// 改名（#586）前的版本維持當時的範本名稱，已建立的合約查得到原名。
+export const DEFAULT_TEMPLATE_V2: ContractTemplate = { ...DEFAULT_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.lease, version: 2 };
+export const DEFAULT_TEMPLATE_V3: ContractTemplate = { ...DEFAULT_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.lease, version: 3 };
+export const DEFAULT_TEMPLATE_V4: ContractTemplate = { ...DEFAULT_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.lease, version: 4 };
+export const DEFAULT_TEMPLATE_V5: ContractTemplate = { ...DEFAULT_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.lease, version: 5 };
 export const MANAGEMENT_TEMPLATE_V1: ContractTemplate = {
   ...MANAGEMENT_TEMPLATE,
   name: '委託管理契約',
@@ -85,11 +120,16 @@ export const MANAGEMENT_TEMPLATE_V1: ContractTemplate = {
 };
 export const MANAGEMENT_TEMPLATE_V2: ContractTemplate = {
   ...MANAGEMENT_TEMPLATE,
+  name: PREVIOUS_DOCUMENT_NAMES.management,
   version: 2,
   note: '條款為簡化示意條文，尚未經法務審閱，不得用於正式簽約。',
 };
-export const MASTER_LEASE_TEMPLATE_V1: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 1 };
-export const SUBLEASE_TEMPLATE_V1: ContractTemplate = { ...SUBLEASE_TEMPLATE, version: 1 };
+export const MANAGEMENT_TEMPLATE_V3: ContractTemplate = { ...MANAGEMENT_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.management, version: 3 };
+export const MASTER_LEASE_TEMPLATE_V1: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.master_lease, version: 1 };
+export const MASTER_LEASE_TEMPLATE_V2: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.master_lease, version: 2 };
+export const MASTER_LEASE_TEMPLATE_V3: ContractTemplate = { ...MASTER_LEASE_TEMPLATE, version: 3 };
+export const SUBLEASE_TEMPLATE_V1: ContractTemplate = { ...SUBLEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.sublease, version: 1 };
+export const SUBLEASE_TEMPLATE_V2: ContractTemplate = { ...SUBLEASE_TEMPLATE, name: PREVIOUS_DOCUMENT_NAMES.sublease, version: 2 };
 
 /** 選用條款庫：逐約勾選後併入合約產出的條款區。 */
 export const OPTIONAL_CLAUSES: readonly OptionalClause[] = [

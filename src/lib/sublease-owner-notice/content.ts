@@ -50,7 +50,7 @@ export function buildSubleaseOwnerNotice(input: SubleaseOwnerNoticeInput): Suble
   const subject = `轉租通知：${address}`.slice(0, 200);
   const text = [
     '您好。',
-    `${operator}已與次承租人簽訂住宅轉租契約。`,
+    `${operator}已與次承租人簽訂住宅轉租契約書。`,
     '依租賃住宅市場發展及管理條例第 29 條第 3 項，通知您下列事項。',
     '',
     `轉租標的範圍：${address}（${scopeText}）`,

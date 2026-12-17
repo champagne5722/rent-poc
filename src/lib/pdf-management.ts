@@ -2,9 +2,9 @@
 // 頁序是：條文、簽署欄、委託標的清單附件、現況確認書（範本 v3 起，MIL-238）。
 // 附件排在簽署欄之後，所以附件多長都不影響簽名框落點。條文在 management-clauses.ts，是純函式。
 
-import { blank, documentUsesStatutoryTitles } from './contract-clauses';
+import { blank, documentNameOfBound, documentUsesStatutoryTitles } from './contract-clauses';
 import { BODY_SIZE, MANDATE_ANNEX_COLUMNS, MANDATE_ANNEX_COLUMN_WIDTHS, MANDATE_ANNEX_TITLE, ANNEX_TITLE_GAP_AFTER, ANNEX_TITLE_SIZE, MARGIN } from './pdf-layout';
-import { PRACTITIONER_TITLE, documentNameOf, partyLabels, signerRoleTitle } from './labels';
+import { PRACTITIONER_TITLE, partyLabels, signerRoleTitle } from './labels';
 import { MANDATE_SCOPE_LIST_TEXT, mandateScopeText, type MandateItem } from './mandate-schedule';
 import { buildManagementClauses, managementClauseTerms } from './management-clauses';
 import { usesManagementNotice } from './management-notice';
@@ -87,7 +87,7 @@ export async function generateManagementPdfWithPages(
   // 範本 v2 起標題用法定文件名，當事人與條文用法定稱謂；v1 維持原文（MIL-204）
   const statutory = documentUsesStatutoryTitles('management', fields);
   const terms = managementClauseTerms(fields);
-  w.center(statutory ? documentNameOf('management') : '委託管理契約書', 20, 10);
+  w.center(statutory ? documentNameOfBound('management', fields) : '委託管理契約書', 20, 10);
   w.text(
     `${LABELS.partyA}：${blank(fields.mandatorName)}（以下簡稱${terms.a}）\n${LABELS.partyB}：${blank(
       mandataryName(fields, practitioners),

@@ -71,7 +71,7 @@ export interface InitialFieldsInput {
  */
 export interface ContractTypeDefinition<F extends ContractFields = ContractFields> {
   readonly type: ContractType;
-  /** 法定文件名（MIL-204），用在畫面顯示、送簽的檔名前綴與 PDF 標題，例如「住宅租賃契約」。從 `src/lib/labels` 的 `documentNameOf` 取。 */
+  /** 法定文件名（MIL-204），用在畫面顯示、送簽的檔名前綴與 PDF 標題，例如「住宅租賃契約書」。從 `src/lib/labels` 的 `documentNameOf` 取。 */
   readonly documentName: string;
   /** 甲乙方稱謂，從標籤對照表（src/lib/labels）取。 */
   readonly labels: PartyLabels;

@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest';
+import { MASTER_LEASE_TEMPLATE, SUBLEASE_CONSENT_TEMPLATE } from '../clause-library';
+import { canonical } from '../official-forms/verbatim-kit';
+import { pageText, readPdfItems, squash } from '../pdf-text-kit';
+import { unreviewedNotice } from '../template-registry';
+import { TEMPLATE_NOT_REVIEWED_CODE, templateReviewBlockOf } from '../template-review';
+import type { MasterLeaseContractFields } from '../types';
+import { blankSubleaseConsent, renderSubleaseConsent, subleaseConsentFromMasterLease, subleaseConsentIssues, type SubleaseConsent } from './index';
+import { OFFICIAL_CONSENT } from './official.fixture';
+import { generateSubleaseConsentPdf } from './pdf';
+import golden from './sublease-consent.golden.json';
+
+// 附件二「出租人同意轉租範圍、租賃期間及終止租約事由確認書」（#862、ADR-0112 決議 5）。
+
+const MASTER: MasterLeaseContractFields = {
+  landlordName: '林屋主',
+  landlordEmail: 'owner@example.com',
+  tenantName: '安居包租股份有限公司',
+  tenantEmail: 'ops@example.com',
+  propertyName: '信義小宅',
+  propertyAddress: '臺北市信義區松仁路 1 號 5 樓',
+  propertyType: '整層住家',
+  propertySize: 25,
+  rent: 38765,
+  deposit: 77530,
+  startDate: '2027-01-01',
+  endDate: '2029-12-31',
+  payDay: 5,
+  extra: '每月租金 38,765 元，押金 77,530 元',
+  routing: { caseKind: 'master_lease', brokerMediated: false },
+  terms: { rentPaymentNote: '範例銀行，戶名林屋主', managementFeeMonthly: 1234 },
+  templateId: MASTER_LEASE_TEMPLATE.id,
+  templateVersion: MASTER_LEASE_TEMPLATE.version,
+  clauses: [],
+};
+
+const CONSENT = subleaseConsentFromMasterLease(MASTER, { masterLeaseContractDate: '2026-12-20' });
+
+/** 兩戶，第二戶是一部轉租。 */
+const CONSENT_TWO_UNITS: SubleaseConsent = {
+  ...CONSENT,
+  units: [
+    CONSENT.units[0],
+    { ...CONSENT.units[0], address: '臺北市信義區松仁路 1 號 6 樓', scope: 'part', partLocation: '進門右側第一間房，約 4 坪' },
+  ],
+};
+
+describe('條文對得回官方原文', () => {
+  it('空白文件的每一段文字都和官方附件二相同', () => {
+    const doc = renderSubleaseConsent(blankSubleaseConsent());
+    expect(doc.number).toBe('附件二');
+    expect(doc.title).toBe(OFFICIAL_CONSENT.title);
+    expect(canonical(doc.body)).toBe(canonical(OFFICIAL_CONSENT.body));
+    expect(doc.addressee).toEqual(['此致', '包租業']);
+    expect(canonical(doc.scheduleTitle)).toBe(canonical(OFFICIAL_CONSENT.scheduleTitle));
+    expect(doc.columns).toEqual(OFFICIAL_CONSENT.columns);
+    const [address, scope, period, early, remark] = doc.rows[0];
+    for (const part of OFFICIAL_CONSENT.address) expect(address).toContain(part);
+    expect(canonical(scope)).toBe(canonical(OFFICIAL_CONSENT.scope));
+    expect(canonical(period)).toBe(canonical(OFFICIAL_CONSENT.period));
+    expect(canonical(early)).toBe(canonical(OFFICIAL_CONSENT.earlyTermination));
+    expect(canonical(remark)).toBe(canonical(OFFICIAL_CONSENT.partRemark));
+    expect(canonical(doc.footnote)).toBe(canonical(OFFICIAL_CONSENT.footnote));
+  });
+});
+
+describe('由包租契約帶入', () => {
+  it('帶入雙方、立約日、標的、範圍與租期，綁目前的範本版本', () => {
+    expect(CONSENT).toMatchObject({
+      lessorName: '林屋主',
+      operatorName: '安居包租股份有限公司',
+      masterLeaseContractDate: '2026-12-20',
+      templateId: SUBLEASE_CONSENT_TEMPLATE.id,
+      templateVersion: SUBLEASE_CONSENT_TEMPLATE.version,
+      units: [{ address: '臺北市信義區松仁路 1 號 5 樓', scope: 'whole', startDate: '2027-01-01', endDate: '2029-12-31', earlyTermination: true }],
+    });
+    expect(subleaseConsentIssues(CONSENT)).toEqual([]);
+  });
+
+  it('終止租約的事由列出包租契約第十六條與第十七條的各款', () => {
+    expect(CONSENT.terminationReasons).toContain('出租人為重新建築而必要收回。');
+    expect(CONSENT.terminationReasons).toContain('包租業經主管機關撤銷、廢止其許可或登記。');
+    expect(CONSENT.terminationReasons).toContain('因第三人就租賃住宅主張其權利');
+    expect(CONSENT.terminationReasons).not.toContain('第十三條');
+  });
+
+  it('包租契約約定得提前終止時，事由多列第十三條', () => {
+    const consent = subleaseConsentFromMasterLease({ ...MASTER, terms: { earlyTermination: 'allowed' } }, { masterLeaseContractDate: '2026-12-20' });
+    expect(consent.terminationReasons).toContain('第十三條');
+  });
+
+  it('包租契約只租一部時，帶入位置說明', () => {
+    const consent = subleaseConsentFromMasterLease({ ...MASTER, terms: { scope: 'part', scopeNote: '5 樓左側兩間房' } }, { masterLeaseContractDate: '2026-12-20' });
+    expect(consent.units[0]).toMatchObject({ scope: 'part', partLocation: '5 樓左側兩間房' });
+  });
+});
+
+describe('立約日由呼叫端傳入', () => {
+  it.each(['', '2026-02-30'])('「%s」不是日期時拋出例外，不產出沒有日期的附件二', (masterLeaseContractDate) => {
+    expect(() => subleaseConsentFromMasterLease(MASTER, { masterLeaseContractDate })).toThrow('立約日');
+  });
+});
+
+describe('缺欄位', () => {
+  it('空白文件列出缺的欄位', () => {
+    expect(subleaseConsentIssues(blankSubleaseConsent())).toEqual([
+      '請填出租人姓名',
+      '請填包租業名稱',
+      '請填住宅包租契約書的立約日',
+      '第 1 戶請填租賃住宅標的',
+      '第 1 戶請選轉租範圍',
+      '第 1 戶請填租賃起迄期間',
+      '第 1 戶請選有無提前終止租約之約定',
+    ]);
+  });
+
+  it('一部轉租沒有位置說明時擋下，訊息指出是哪一戶', () => {
+    const [first, second] = CONSENT_TWO_UNITS.units;
+    expect(subleaseConsentIssues({ ...CONSENT_TWO_UNITS, units: [first, { ...second, partLocation: ' ' }] })).toEqual(['第 2 戶是一部轉租，請填轉租部分的位置說明']);
+  });
+
+  it.each([
+    ['沒有任何一戶', { units: [] }, '請至少填一戶租賃住宅標的'],
+    ['迄日早於起日', { units: [{ ...CONSENT.units[0], endDate: '2026-01-01' }] }, '第 1 戶的租賃迄日不得早於起日'],
+    ['有提前終止的約定但沒有事由', { terminationReasons: '' }, '有提前終止租約之約定，請填提前終止租約之事由'],
+  ])('%s', (_name, over, message) => {
+    expect(subleaseConsentIssues({ ...CONSENT, ...over })).toEqual([message]);
+  });
+});
+
+describe('PDF', () => {
+  it('對照檔：逐字位置', async () => {
+    expect(await readPdfItems((await generateSubleaseConsentPdf(CONSENT_TWO_UNITS)).pdf)).toEqual(golden);
+  });
+
+  it('只有出租人一個簽署欄，簽章落點在回報的位置', async () => {
+    const { pdf, pages } = await generateSubleaseConsentPdf(CONSENT);
+    const items = await readPdfItems(pdf);
+    const stamps = items.flatMap((page, index) => page.filter((i) => squash(i.str).includes('簽章')).map((i) => ({ page: index, ...i })));
+    expect(stamps.map((s) => [s.page, s.str])).toEqual([[pages.signaturePage, '簽章：']]);
+    expect(stamps[0].y).toBeCloseTo(pages.stampBaseline, 1);
+    expect(pageText(items[pages.signaturePage])).toContain('出租人：林屋主');
+  });
+
+  it('逐戶列出，一部轉租印位置說明', async () => {
+    const text = (await readPdfItems((await generateSubleaseConsentPdf(CONSENT_TWO_UNITS)).pdf)).map(pageText).join('');
+    expect(text).toContain(squash('■全部□一部'));
+    expect(text).toContain(squash('□全部■一部'));
+    expect(text).toContain(squash('位置說明：進門右側第一間房，約 4 坪'));
+  });
+
+  it('不含包租契約的租金、押金、費用與收款資料', async () => {
+    const text = (await readPdfItems((await generateSubleaseConsentPdf(CONSENT)).pdf)).map(pageText).join('');
+    const stored = JSON.stringify(CONSENT);
+    for (const secret of ['38765', '38,765', '77530', '77,530', '1234', '1,234', '範例銀行', 'owner@example.com']) {
+      expect(text).not.toContain(secret);
+      expect(stored).not.toContain(secret);
+    }
+  });
+
+  it('事由很長、戶數很多時換頁，簽署欄的位置不變', async () => {
+    const long = { ...CONSENT, units: Array.from({ length: 20 }, () => CONSENT.units[0]), terminationReasons: '事由。'.repeat(1500) };
+    const [a, b] = [await generateSubleaseConsentPdf(CONSENT), await generateSubleaseConsentPdf(long)];
+    expect(b.pages.stampBaseline).toBe(a.pages.stampBaseline);
+    expect(b.pages.signaturePage).toBe(a.pages.signaturePage);
+    const text = (await readPdfItems(b.pdf)).map(pageText).join('');
+    expect(text.split('臺北市信義區').length - 1).toBe(20);
+  });
+
+  it('每一頁都印「未經法務審閱」，正式金鑰下擋下送簽', async () => {
+    const pages = (await readPdfItems((await generateSubleaseConsentPdf(CONSENT)).pdf)).map(pageText);
+    for (const page of pages) expect(page).toContain(squash(unreviewedNotice(SUBLEASE_CONSENT_TEMPLATE)!));
+    expect(templateReviewBlockOf(SUBLEASE_CONSENT_TEMPLATE, { DOTTEDSIGN_VERIFY_SIGNERS: '1' })?.code).toBe(TEMPLATE_NOT_REVIEWED_CODE);
+    expect(templateReviewBlockOf(SUBLEASE_CONSENT_TEMPLATE, {})).toBeNull();
+  });
+});

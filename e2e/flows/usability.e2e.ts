@@ -82,15 +82,24 @@ async function stubMapTiles(page: Page): Promise<void> {
 
 type Counts = Record<string, Record<string, number>>;
 
-// next dev 的已用堆積超過上限的 80% 時會自行重啟（next/dist/server/lib/start-server.js），
-// 重啟當下的請求收到空回應或連線重設。這是開發伺服器的行為，不是頁面的錯，所以只對這兩種錯誤重試一次。
+// next dev 的已用堆積超過上限的 80% 時會自行重啟（next/dist/server/lib/start-server.js）。
+// 重啟當下的請求收到空回應或連線重設，也可能一直沒有回應，直到整個測試逾時（#834）。
+// 這是開發伺服器的行為，不是頁面的錯，所以對這三種情況重試一次：空回應與連線錯誤，以及 goto 逾時。
+// goto 逾時取 90 秒：正常首次編譯最慢約數十秒。第二次仍失敗，就讓測試失敗並寫出網址。其他錯誤直接丟出。
+const GOTO_TIMEOUT_MS = 90_000;
+const DEV_RESTART_ERRORS = /ERR_EMPTY_RESPONSE|ERR_CONNECTION_RESET|ERR_CONNECTION_REFUSED|Timeout \d+ms exceeded/;
+
 async function gotoSurvivingDevRestart(page: Page, url: string): Promise<void> {
   try {
-    await page.goto(url);
+    await page.goto(url, { timeout: GOTO_TIMEOUT_MS });
   } catch (e) {
-    if (!/ERR_EMPTY_RESPONSE|ERR_CONNECTION_RESET|ERR_CONNECTION_REFUSED/.test(String(e))) throw e;
+    if (!DEV_RESTART_ERRORS.test(String(e))) throw e;
     await page.waitForTimeout(3000);
-    await page.goto(url);
+    try {
+      await page.goto(url, { timeout: GOTO_TIMEOUT_MS });
+    } catch (second) {
+      throw new Error(`開啟 ${url} 失敗：重試一次後仍沒有回應或連線失敗（${GOTO_TIMEOUT_MS / 1000} 秒逾時）。${String(second)}`);
+    }
   }
 }
 

@@ -65,7 +65,8 @@ function addsUpToOne(fractions: readonly Fraction[]): boolean {
 }
 
 const BACKBONE_STEP: Record<CaseState, readonly number[]> = {
-  draft: [1, 2, 3], signing: [4], active: [5], move_out: [6], settling: [6], closed: [6], terminated: [6], expired: [6], aborted: [1, 2, 3],
+  // 步驟 1（建立）是還沒有標的；這組資料的案件都有標的，所以草稿是步驟 2 或 3。已放棄一律是步驟 6。
+  draft: [2, 3], signing: [4], active: [5], move_out: [6], settling: [6], closed: [6], terminated: [6], expired: [6], aborted: [6],
 };
 
 describe('代號清單與資料一一對應', () => {
@@ -368,11 +369,82 @@ describe('案件', () => {
     for (const c of cases) expect(BACKBONE_STEP[c.state], `${c.code}`).toContain(c.step);
   });
 
-  it('每種業務可用的狀態：lease 與 sublease 才有退租中、結算中、已結案；其餘才有已終止、已到期', () => {
+  it('每種業務可用的狀態：租賃、包租、轉租才有退租中、結算中、已結案；委託管理與委託租賃才有已終止、已到期；包租沒有已終止與已到期', () => {
     for (const c of cases) {
-      if (['move_out', 'settling', 'closed'].includes(c.state)) expect(['lease', 'sublease']).toContain(c.kind);
-      if (['terminated', 'expired'].includes(c.state)) expect(['management', 'master_lease', 'letting_mandate']).toContain(c.kind);
+      if (['move_out', 'settling', 'closed'].includes(c.state)) expect(['lease', 'master_lease', 'sublease']).toContain(c.kind);
+      if (['terminated', 'expired'].includes(c.state)) expect(['management', 'letting_mandate']).toContain(c.kind);
     }
+  });
+
+  it('P-06 包租期滿結案：有退租點交與點交證明；沒有押金結算單、退還證明與押金台帳；約定押金只當合約條件', () => {
+    const p06 = caseOf('P-06');
+    expect(p06).toMatchObject({ kind: 'master_lease', state: 'closed', step: 6, endedReason: 'term_expired' });
+    expect(p06.kind === 'master_lease' && p06.moveOut).toMatchObject({ status: 'confirmed', on: p06.termEnd });
+    const k = contracts.find((x) => x.case === 'P-06')!;
+    expect(k.linkedDocuments!.map((d) => d.type)).toEqual(['handover_certificate']);
+    for (const c of cases.filter((x) => x.kind === 'master_lease')) {
+      expect(DEPOSIT_LEDGER.some((e) => e.case === c.code), c.code).toBe(false);
+      expect(RECEIVABLES.some((e) => e.case === c.code), c.code).toBe(false);
+      if (c.kind === 'master_lease' && c.agreedDeposit !== undefined) expect(c.agreedDeposit).toBeLessThanOrEqual(2 * c.masterRent);
+    }
+    expect(['P-05', 'P-06'].every((code) => { const c = caseOf(code as CaseCode); return c.kind === 'master_lease' && c.agreedDeposit !== undefined; })).toBe(true);
+  });
+
+  it('P-06 已結案時 S-06b 還在結算中：規則允許，結案只擋進行中（生效中）的轉租；S-06b 的租期沒有超出包租', () => {
+    const subs = cases.filter((c) => c.kind === 'sublease' && c.links.some((l) => l.prerequisite === 'P-06'));
+    expect(subs.filter((c) => c.state === 'active')).toHaveLength(0);
+    expect(subs.map((c) => c.state).sort()).toEqual(['closed', 'settling']);
+    for (const c of subs) expect(c.termEnd! <= caseOf('P-06').termEnd!).toBe(true);
+  });
+
+  it('委託管理、包租、委託租賃案件都從申請來，租賃與轉租不是', () => {
+    for (const c of cases) {
+      if (c.kind === 'management' || c.kind === 'master_lease' || c.kind === 'letting_mandate') expect(c.fromRequest, c.code).toBeDefined();
+      else expect(c.fromRequest, c.code).toBeUndefined();
+    }
+  });
+
+  it('標的有多位所有權人的案件有共有人同意：進行中以後的都已完成，確認當事人中的待處理', () => {
+    for (const c of cases) {
+      if (c.kind === 'sublease') continue;
+      const holders = new Set(c.units.flatMap((u) => properties.find((p) => p.code === propertyOfUnit(u))!.holding?.holders.map((h) => h.party) ?? []));
+      if (holders.size < 2) {
+        expect(c.consents?.length ?? 0, c.code).toBe(0);
+        continue;
+      }
+      if (c.step >= 3) expect(c.consents!.map((x) => x.party).sort(), c.code).toEqual([...holders].sort());
+      else for (const x of c.consents!) expect(holders.has(x.party), c.code).toBe(true);
+      if (c.step >= 3) expect(c.consents!.every((x) => x.status === 'signed'), c.code).toBe(true);
+    }
+    for (const code of ['L-03', 'L-05c', 'L-06d', 'M-05c', 'R-05c', 'R-06b'] as const) expect(caseOf(code).consents!.every((x) => x.status === 'signed')).toBe(true);
+  });
+
+  it('合約的共有人同意書項目：有多位所有權人且已簽的合約都有已完成的項目', () => {
+    for (const code of ['L-05b', 'L-04', 'M-05b', 'R-05b'] as const) {
+      const item = contracts.find((k) => k.case === code)!.checklist.find((i) => i.requirementKey.endsWith('.co_owner_consent'))!;
+      expect(item, code).toMatchObject({ step: 'parties', required: true, status: 'done', documentType: 'co_owner_consent' });
+    }
+  });
+
+  it('仲介成交的租賃案件有已完成的不動產說明書：經紀人、出租人、承租人三方，依序簽章', () => {
+    for (const code of ['L-05b', 'L-05c', 'L-05d'] as const) {
+      const c = caseOf(code) as LeaseCase;
+      const roles = c.propertyDisclosure!.map((x) => x.role);
+      expect(roles[0]).toBe('經紀人');
+      expect(roles[roles.length - 1]).toBe('承租人');
+      expect(new Set(roles)).toEqual(new Set(['經紀人', '出租人', '承租人']));
+      const dates = c.propertyDisclosure!.map((x) => x.signedOn);
+      expect([...dates].sort()).toEqual(dates);
+      expect(c.propertyDisclosure![0]!.signer).toEqual({ kind: 'practitioner', account: c.brokerage!.broker });
+      expect(c.propertyDisclosure!.at(-1)!.signer).toEqual({ kind: 'tenant', tenant: c.lessee });
+      expect(dates.at(-1)! <= c.termStart!).toBe(true);
+    }
+    for (const c of cases) if (c.kind === 'lease' && !c.brokerage) expect(c.propertyDisclosure).toBeUndefined();
+  });
+
+  it('S-03 有交付日，可簽日不晚於基準日', () => {
+    const d = caseOf('S-03').delivery!;
+    expect(d.deliveredOn! <= SPEC_BASE_DATE && d.signableOn! <= SPEC_BASE_DATE).toBe(true);
   });
 
   it('合約名稱用法定文件名（#586 定案）', () => {
@@ -575,7 +647,7 @@ describe('案件', () => {
   it('租賃案件的承租人存在；已放棄與前三步的案件可以沒有承租人', () => {
     for (const c of cases) {
       if (c.kind === 'lease' && c.lessee) expect(TENANT_CODES).toContain(c.lessee);
-      if (c.kind === 'lease' && c.step >= 4) expect(c.lessee).not.toBeNull();
+      if (c.kind === 'lease' && c.step >= 4 && c.state !== 'aborted') expect(c.lessee).not.toBeNull();
       if (c.kind === 'sublease' && c.step >= 3) expect(c.sublessee).not.toBeNull();
     }
   });
@@ -591,14 +663,14 @@ describe('案件', () => {
   it('五種業務乘上各狀態的涵蓋表完整', () => {
     const steps = (kind: CaseRec['kind']) => new Set(cases.filter((c) => c.kind === kind).map((c) => c.step));
     for (const kind of Object.keys(CONTRACT_NAMES) as CaseRec['kind'][]) {
-      expect([...steps(kind)].sort(), `${kind} 缺步驟`).toEqual([1, 2, 3, 4, 5, 6]);
+      expect([...steps(kind)].sort(), `${kind} 缺步驟`).toEqual([2, 3, 4, 5, 6]);
     }
     const has = (kind: CaseRec['kind'], state: CaseState) => cases.some((c) => c.kind === kind && c.state === state);
     const required: Record<CaseRec['kind'], readonly CaseState[]> = {
       lease: ['draft', 'signing', 'active', 'move_out', 'settling', 'closed', 'aborted'],
       sublease: ['draft', 'signing', 'active', 'settling', 'closed'],
       management: ['draft', 'signing', 'active', 'terminated', 'expired'],
-      master_lease: ['draft', 'signing', 'active', 'expired'],
+      master_lease: ['draft', 'signing', 'active', 'closed'],
       letting_mandate: ['draft', 'signing', 'active', 'expired'],
     };
     for (const [kind, states] of Object.entries(required) as [CaseRec['kind'], readonly CaseState[]][]) {
@@ -611,14 +683,14 @@ describe('案件', () => {
       lease: ['draft', 'signing', 'active', 'aborted', 'move_out', 'settling', 'closed'],
       sublease: ['draft', 'signing', 'active', 'aborted', 'move_out', 'settling', 'closed'],
       management: ['draft', 'signing', 'active', 'aborted', 'terminated', 'expired'],
-      master_lease: ['draft', 'signing', 'active', 'aborted', 'terminated', 'expired'],
+      master_lease: ['draft', 'signing', 'active', 'aborted', 'move_out', 'settling', 'closed'],
       letting_mandate: ['draft', 'signing', 'active', 'aborted', 'terminated', 'expired'],
     };
     for (const kind of Object.keys(valid) as CaseRec['kind'][]) for (const s of allStates) if (valid[kind].includes(s) && !has(kind, s)) gaps.push([kind, s]);
     expect(gaps).toEqual([
       ['sublease', 'aborted'], ['sublease', 'move_out'],
       ['management', 'aborted'],
-      ['master_lease', 'aborted'], ['master_lease', 'terminated'],
+      ['master_lease', 'aborted'], ['master_lease', 'move_out'], ['master_lease', 'settling'],
       ['letting_mandate', 'aborted'], ['letting_mandate', 'terminated'],
     ]);
   });
@@ -628,7 +700,7 @@ describe('申請', () => {
   it('申請的對象、標的存在；接收方有對應的業別', () => {
     for (const r of REQUESTS) {
       const to = ORGANIZATIONS.find((o) => o.code === r.to)!;
-      expect(to.capabilities).toContain(r.kind === 'management' ? 'rental_management' : 'master_lease_business');
+      expect(to.capabilities).toContain(r.kind === 'management' ? 'rental_management' : r.kind === 'master_lease' ? 'master_lease_business' : 'brokerage');
       for (const p of r.properties) expect(PROPERTY_CODES).toContain(p);
     }
   });
@@ -643,6 +715,15 @@ describe('申請', () => {
     expect(cases.filter((c) => c.fromRequest === 'RQ-05').map((c) => c.code).sort()).toEqual(['P-01', 'P-03', 'P-04']);
     expect(cases.filter((c) => c.fromRequest === 'RQ-04').map((c) => c.code)).toEqual(['M-02']);
     expect(cases.filter((c) => c.fromRequest === 'RQ-03').map((c) => c.code)).toEqual(['M-01']);
+  });
+
+  it('申請共 26 筆：委託管理、包租、委託租賃的案件各有已接受的申請；日期先後合理', () => {
+    expect(REQUESTS).toHaveLength(26);
+    expect(REQUESTS.filter((r) => r.kind === 'letting_mandate')).toHaveLength(9);
+    for (const r of REQUESTS) {
+      if (r.decidedOn) expect(r.submittedOn <= r.decidedOn, r.code).toBe(true);
+      for (const c of cases.filter((x) => x.fromRequest === r.code)) expect(r.decidedOn! <= c.createdOn, `${r.code} → ${c.code}`).toBe(true);
+    }
   });
 
   it('成立的案件涵蓋申請的標的', () => {
