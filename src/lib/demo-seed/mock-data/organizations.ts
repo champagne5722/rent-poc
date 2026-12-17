@@ -32,7 +32,7 @@ export const ORGANIZATIONS = [
   { code: 'OW-HUANG', name: '黃小姐', side: 'owner', form: 'individual', ownerParties: ['PT-HUANG-TING', 'PT-HUANG-LING'], capabilities: [], purpose: '純代租；共有人同意的電子簽署卡住；一筆審核中的登錄申請' },
   { code: 'OW-CHANG', name: '張先生', side: 'owner', form: 'individual', ownerParties: ['PT-CHANG', 'PT-TRUST'], capabilities: [], purpose: '信託持有；委託管理在簽署中' },
   { code: 'OW-LEE', name: '李○妹（代辦帳號）', side: 'owner', form: 'individual', ownerParties: ['PT-LEE'], capabilities: [], proxyCreatedBy: 'E', purpose: '代辦申請（E 替不上線的屋主建立）' },
-  { code: 'A', name: '安家租賃管理股份有限公司', side: 'operator', form: 'corporate', taxId: '00000001', ownerParties: [], capabilities: ['rental_management'], purpose: '只做代管：純代管、代租代管分屬兩家時的代管方' },
+  { code: 'A', name: '安家租賃管理股份有限公司', side: 'operator', form: 'corporate', taxId: '00000001', ownerParties: [], capabilities: ['rental_management'], purpose: '只做代管：純代管、代租代管分屬兩家時的代管業者' },
   { code: 'B', name: '好室包租股份有限公司', side: 'operator', form: 'corporate', taxId: '00000002', ownerParties: [], capabilities: ['master_lease_business'], purpose: '包租包管；自己添購家具（動產）' },
   { code: 'C', name: '大城不動產經紀股份有限公司', side: 'operator', form: 'corporate', taxId: '00000003', ownerParties: [], capabilities: ['brokerage'], purpose: '只做代租：純代租、代租代管分屬兩家時的代租方' },
   { code: 'D', name: '全方位租賃股份有限公司', side: 'operator', form: 'corporate', taxId: '00000004', ownerParties: [], capabilities: ['rental_management', 'brokerage'], purpose: '同一家兼辦代租代管（仍是兩件案件）；在代管的租賃單位提供自己的動產' },

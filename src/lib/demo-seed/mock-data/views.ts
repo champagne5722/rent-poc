@@ -103,6 +103,13 @@ function isLeaseLike(c: CaseRec): c is Billable {
   return c.kind === 'lease' || c.kind === 'sublease';
 }
 
+/** 同一租賃單位上，另有草稿、簽署中或進行中的租賃或轉租案件，就算有續約或新案件。 */
+export function hasSuccessorLease(c: Billable): boolean {
+  return CASE_LIST.some(
+    (o) => o.code !== c.code && isLeaseLike(o) && o.units.some((u) => c.units.includes(u)) && (o.state === 'draft' || o.state === 'signing' || o.state === 'active'),
+  );
+}
+
 export function isReceivableOverdue(r: ReceivableRec, today: SpecDate): boolean {
   return r.status === 'unpaid' && daysBetween(r.dueOn, today) > r.graceDays;
 }
@@ -153,9 +160,7 @@ export function propertyHealth(property: PropertyCode, today: SpecDate = SPEC_BA
     }
     if (c.state === 'active' && c.termEnd !== undefined) {
       const left = daysBetween(today, c.termEnd);
-      const successor = CASE_LIST.some(
-        (o) => o.code !== c.code && isLeaseLike(o) && o.units.some((u) => c.units.includes(u)) && (o.state === 'draft' || o.state === 'signing' || o.state === 'active'),
-      );
+      const successor = hasSuccessorLease(c);
       if (left >= 0 && left <= EXPIRY_WARNING_DAYS && !successor) signals.add('lease_expiring');
     }
   }
@@ -224,9 +229,7 @@ export function todoFor(email: AccountEmail, today: SpecDate = SPEC_BASE_DATE): 
     }
     if (c.state === 'active' && isLeaseLike(c) && c.termEnd !== undefined && c.assignee === email) {
       const left = daysBetween(today, c.termEnd);
-      const successor = CASE_LIST.some(
-        (o) => o.code !== c.code && isLeaseLike(o) && o.units.some((u) => c.units.includes(u)) && (o.state === 'draft' || o.state === 'signing' || o.state === 'active'),
-      );
+      const successor = hasSuccessorLease(c);
       if (left >= 0 && left <= EXPIRY_WARNING_DAYS && !successor) add('due_soon', { kind: 'case', code: c.code }, 'lease_expiring');
     }
   }
