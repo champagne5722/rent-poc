@@ -83,10 +83,10 @@ const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9]);
 
 function actAsPractice(role: 'admin' | 'staff' | 'viewer' = 'admin'): void {
-  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
 }
 function actAsOwner(): void {
-  actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: TEST_USER_ID, partyId: OWNER_PARTY, role: 'admin', requestId: 't' });
+  actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: OWNER_PARTY, role: 'admin', requestId: 't' });
 }
 
 const inPractice = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
@@ -382,7 +382,7 @@ describe('權限（決定 6）：只有主辦組織的 admin 與 staff 能記錄
   it('別的組織：記錄不到、讀不到憑證，回應與案件不存在相同', async () => {
     const s = await doneSublease();
     await recordNotice(formReq(OK_BODY, { name: 'x.pdf', bytes: PDF }), ctx(s.subleaseCaseId));
-    actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
     const ghost = newUlid();
     expect(await snap(await recordNotice(req('POST', OK_BODY), ctx(s.subleaseCaseId)))).toEqual(await snap(await recordNotice(req('POST', OK_BODY), ctx(ghost))));
     expect(await snap(await getEvidence(req('GET'), ctx(s.subleaseCaseId)))).toEqual(await snap(await getEvidence(req('GET'), ctx(ghost))));

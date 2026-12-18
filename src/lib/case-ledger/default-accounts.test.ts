@@ -33,7 +33,7 @@ describe('案件的預設收款帳戶', () => {
     db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
     await asRole(db, 'app_owner', async () => {
-      await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner'), ($2, 'B', 'owner')`, [orgA, orgB]);
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [orgA, orgB]);
     });
     PARTY.a = await seedOrgMember(withTx, orgA);
     PARTY.b = await seedOrgMember(withTx, orgB);

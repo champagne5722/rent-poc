@@ -1,6 +1,6 @@
 import { loadListingAccess, type ListingAccess } from './listings/eligibility';
 import { authorize, bindAccessContext, checkAccess, Forbidden } from './authorize';
-import { listAvailableCaseKinds, listCaseSummaries, type CaseSummary } from './case-store';
+import { hostRoleOn, listAvailableCaseKinds, listCaseSummaries, type CaseSummary } from './case-store';
 import { requestContext } from './current-request-context';
 import { getLatestListingForProperty, type Listing } from './listings';
 import { getPropertyOwnership, getRekeyState } from './ownership';
@@ -8,7 +8,8 @@ import { getPropertyRoster } from './ownership/roster-repository';
 import { withTx } from './pg/database';
 import { isUlid } from './pg/ulid';
 import { getProperty, listSiblingUnits } from './properties';
-import { toDbContext, type OrgKind } from './request-context';
+import type { HostRole } from './cases';
+import { toDbContext } from './request-context';
 import type { Property, PropertyAnchorRekey, PropertyCaseKind, PropertyOwnership, PropertyOwnershipRoster, SiblingUnit } from './types';
 
 // 物件詳情的資料載入（MIL-177、MIL-209）。詳情頁在 server component 呼叫它，client component 只管畫面與操作。
@@ -30,11 +31,11 @@ export interface PropertyDetailData {
   cases: CaseSummary[];
   /**
    * 目前組織能對這個物件建立的案件種類（MIL-209、MIL-205，與 GET /api/properties/[id] 的 available_case_kinds 相同）。
-   * 物件沒通過核對、已封存或組織是平台營運者時是空陣列，畫面據此決定入口出不出現。
+   * 物件沒通過核對或已封存時是空陣列，畫面據此決定入口出不出現。
    */
   availableCaseKinds: PropertyCaseKind[];
-  /** 目前組織的種類。建約精靈用它算分流條件的預覽。 */
-  orgKind: OrgKind;
+  /** 目前組織在這個物件上的角色（#855 丙段，由關係推導）。建約精靈用它算分流條件的預覽。 */
+  hostRole: HostRole;
   /**
    * 最新一筆修正建號的狀態（MIL-219 畫面段，與 GET /api/properties/[id]/anchor-key 的 rekey 相同）。
    * 只給已成立的物件：登錄申請不載入，所有權已變更的物件不顯示。沒送過修正是 status 為 none，讀不到是 null。
@@ -79,13 +80,13 @@ export async function loadPropertyDetail(id: string): Promise<PropertyDetailLoad
       const roster = await getPropertyRoster(tx, id);
       // 案件是輔助資訊：沒有 case.list 權限時，詳情照常顯示，案件區顯示空狀態
       const cases = (await checkAccess(tx, 'case.list', { type: 'org' })).allowed ? await listCaseSummaries(tx, { propertyId: id }) : [];
-      // 平台營運者的組織沒有物件，也不建案件。封存的物件不能建
-      const availableCaseKinds =
-        rc.orgKind === 'platform' || property.archived_at ? [] : await listAvailableCaseKinds(tx, { orgId: rc.orgId, orgKind: rc.orgKind }, property);
+      // 封存的物件不能建。主辦的角色由關係決定（#855 丙段）
+      const hostRole = await hostRoleOn(tx, property.rental_unit_id);
+      const availableCaseKinds = property.archived_at ? [] : await listAvailableCaseKinds(tx, { orgId: rc.orgId, hostRole }, property);
       const rekey = property.stage === 'property' ? await getRekeyState(tx, id) : null;
       const listing = await getLatestListingForProperty(tx, id);
       const canManageListing = (await checkAccess(tx, 'property.manage', { type: 'org' })).allowed;
-      return { property, units, ownership, roster, cases, availableCaseKinds, orgKind: rc.orgKind, rekey, listing, canManageListing, listingAccess: await loadListingAccess(tx, property) };
+      return { property, units, ownership, roster, cases, availableCaseKinds, hostRole, rekey, listing, canManageListing, listingAccess: await loadListingAccess(tx, property) };
     });
     if (read === 'registration') return { kind: 'registration' };
     return read ? { kind: 'ok', ...read } : { kind: 'not_found' };

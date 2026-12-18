@@ -115,7 +115,7 @@ describe('建約第一步建立自管租賃案件', () => {
     expect(events.map((e) => e.type)).toEqual(['created', 'contract_attached']);
   });
 
-  it('執業主體組織建自管租賃：沒有有效的委託管理案件，回 409，不建沒有案件的合約（MIL-235）', async () => {
+  it('有執業主體的組織在自己的物件上建租賃案件：是自管，不要求委託管理案件（#855 丙段，ADR-0093 決議 11）', async () => {
     const propertyRes = await createProperty(
       new NextRequest('http://localhost/api/properties', {
         method: 'POST',
@@ -124,11 +124,11 @@ describe('建約第一步建立自管租賃案件', () => {
     );
     const propertyId = (await json(propertyRes)).data.id;
     await verifyProperty(kit, propertyId);
-    actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
     const res = await create(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify({ property_id: propertyId, case_kind: 'lease' }) }));
-    expect(res.status).toBe(409);
-    const count = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.contracts')).rows[0].n);
-    expect(count).toBe(0);
+    expect(res.status).toBe(201);
+    const businessType = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query<{ business_type: string }>('SELECT business_type FROM org.cases')).rows.map((r) => r.business_type));
+    expect(businessType).toEqual(['self_managed']);
   });
 });
 

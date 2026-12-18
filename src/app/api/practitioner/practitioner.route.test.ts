@@ -60,7 +60,7 @@ describe('本人端 route', () => {
 
   it('屋主組織回 403', async () => {
     // 屋主組織的脈絡直接組出，不需要登入
-    actAsContext({ kind: 'org', orgId: kit.kit.orgA, orgKind: 'owner', userId: '00000000000000000000000003', partyId: '00000000000000000000000004', role: 'admin', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: kit.kit.orgA, hasPracticeEntity: false, userId: '00000000000000000000000003', partyId: '00000000000000000000000004', role: 'admin', requestId: 't' });
     expect((await meRoute()).status).toBe(403);
     expect((await consent('agree')).status).toBe(403);
   });
@@ -111,7 +111,7 @@ describe('本人端 route', () => {
     const viewer = await kit.practiceAccount('v@example.com', { name: '丙公司', taxId: '33333333' });
     // 讓 v 成為 a 組織的唯讀成員
     await kit.registry('INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, $4)', [newUlid(), a.orgId, viewer.userId, 'viewer']);
-    actAsContext({ kind: 'org', orgId: a.orgId, orgKind: 'practice', userId: viewer.userId, partyId: viewer.partyId, role: 'viewer', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: a.orgId, hasPracticeEntity: true, userId: viewer.userId, partyId: viewer.partyId, role: 'viewer', requestId: 't' });
     expect((await consent('agree')).status).toBe(403);
     expect((await certificateRoute(certificateRequest())).status).toBe(403);
     // 唯讀成員仍能看

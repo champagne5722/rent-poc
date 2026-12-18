@@ -27,7 +27,6 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
   const now = new Date();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.withdraw', { type: 'org' });
-    if (rc.orgKind !== 'owner') return jsonError(403, NOT_OWNER_ORG_MESSAGE);
     switch (await withdrawMandateRequest(tx, id, now)) {
       case 'withdrawn':
         return jsonOk({ data: await getOwnerRequest(tx, id, now) });

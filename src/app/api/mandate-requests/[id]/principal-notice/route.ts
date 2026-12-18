@@ -35,7 +35,6 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   const now = new Date();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.submit', { type: 'org' });
-    if (rc.orgKind !== 'owner') return jsonError(403, NOT_OWNER_ORG_MESSAGE);
     if (!(await getOwnerRequest(tx, id, now))) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
     return jsonOk({ data: await noticeState(tx, id, rc.partyId) });
   });
@@ -58,7 +57,6 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   const now = new Date();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.submit', { type: 'org' });
-    if (rc.orgKind !== 'owner') return jsonError(403, NOT_OWNER_ORG_MESSAGE);
     if (!(await getOwnerRequest(tx, id, now))) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
     const checked = checkNoticeVersion(NOTICE, body?.version);
     if (!checked.ok) return checked.response;

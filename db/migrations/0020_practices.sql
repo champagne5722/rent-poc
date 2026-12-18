@@ -26,6 +26,7 @@ CREATE TABLE registry.practice_entities (
   registration_checked_at timestamptz
 );
 
+
 -- practice_licenses：業別，驗證三態的業別層
 -- 兼營時一個執業主體有多列。登錄時一律是 pending（ADR-0017 決議 4 的 submitted）。
 -- permit_no：執業主體送出的許可或登記證字號。NULL 代表還沒送件，審核台佇列不列這一項。
@@ -77,6 +78,34 @@ CREATE TABLE registry.review_items (
   CHECK ((status = 'open') = (resolved_at IS NULL)),
   CONSTRAINT review_items_resolution_with_status CHECK ((status = 'resolved') = (resolution IS NOT NULL))
 );
+
+-- 組織有沒有執業主體（#855 丙段，ADR-0111 決議 5、ADR-0093 決議 11）。取代 control.orgs.kind = 'practice'：
+-- 執業主體在業者註冊時建立，業別另外驗證，所以註冊後、驗證前的業者畫面照常能用。業別是否已驗證由各動作自己檢查。
+-- 統編已被別的組織登錄時，業者註冊改送認領（entity_claim），還沒有執業主體，也算業者。
+-- 誰能呼叫：只有定義者函式（app_rw 與 PUBLIC 沒有執行權）。
+CREATE FUNCTION registry.org_has_practice_entity(p_org_id text) RETURNS boolean
+LANGUAGE sql STABLE
+SET search_path = registry, pg_temp
+AS $$
+  SELECT EXISTS (SELECT 1 FROM registry.practice_entities e WHERE e.org_id = p_org_id)
+      OR EXISTS (SELECT 1 FROM registry.review_items r WHERE r.type = 'entity_claim' AND r.payload ->> 'claimant_org_id' = p_org_id)
+$$;
+REVOKE ALL ON FUNCTION registry.org_has_practice_entity(text) FROM PUBLIC;
+
+-- 一個帳號所屬的組織中，哪些有執業主體。登入與每次請求重查成員資格時用（control 脈絡，還沒有 app.org_id）。
+-- 誰能呼叫：app_rw。只回這個帳號自己是成員的組織，所以傳別人的帳號 ID 只得到那個帳號的成員組織中有執業主體的，
+-- 成員資格本來就由 control.org_memberships 對 app_rw 開放讀取，這裡沒有多揭露組織的內容（名稱、統編、業別都不回）。
+CREATE FUNCTION registry.member_practice_orgs(p_user_id text) RETURNS SETOF text
+LANGUAGE sql STABLE
+SECURITY DEFINER
+SET search_path = registry, pg_temp
+AS $$
+  SELECT m.org_id FROM control.org_memberships m
+   WHERE m.user_id = p_user_id AND registry.org_has_practice_entity(m.org_id)
+   ORDER BY m.org_id
+$$;
+REVOKE ALL ON FUNCTION registry.member_practice_orgs(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION registry.member_practice_orgs(text) TO app_rw;
 
 CREATE INDEX review_items_open ON registry.review_items (created_at) WHERE status = 'open';
 
@@ -211,7 +240,7 @@ DECLARE
 BEGIN
   IF v_op IS NULL OR v_org IS NULL OR NOT EXISTS (
     SELECT 1 FROM control.org_memberships m JOIN control.orgs o ON o.id = m.org_id
-     WHERE m.user_id = v_op AND o.id = v_org AND o.kind = 'platform'
+     WHERE m.user_id = v_op AND o.id = v_org AND o.is_platform
   ) THEN
     RAISE EXCEPTION '只有平台營運者能執行這個動作' USING ERRCODE = '42501';
   END IF;
@@ -344,7 +373,7 @@ BEGIN
   IF v_org IS NULL THEN
     RAISE EXCEPTION 'registry.submit_license 必須在組織脈絡內呼叫' USING ERRCODE = '42501';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'practice') THEN
+  IF NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION '只有執業主體組織能送件' USING ERRCODE = '42501';
   END IF;
   IF p_kind IS NULL OR p_kind NOT IN ('management', 'master_lease', 'brokerage') THEN
@@ -617,7 +646,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = v_entity.id AND l.state = 'verified') THEN
     RAISE EXCEPTION '執業主體還有已驗證的業別，請先以核對紀錄轉成失效再改歸屬' USING ERRCODE = '23514';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_claimant AND o.kind = 'practice') THEN
+  IF NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_claimant AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION '認領方不是執業主體組織' USING ERRCODE = '22023';
   END IF;
 

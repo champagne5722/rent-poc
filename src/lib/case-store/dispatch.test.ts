@@ -39,7 +39,7 @@ async function seedLeaseCase(orgId: string) {
       tx,
       {
         orgId,
-        orgKind: 'owner',
+        hostRole: 'owner',
         businessType: 'self_managed',
         lessorPartyId: lessor,
         property: { ...property, address: '台北市大安區' },
@@ -85,7 +85,7 @@ describe('createLeaseCase', () => {
         tx,
         {
           orgId: kit.orgA,
-          orgKind: 'owner',
+          hostRole: 'owner',
           businessType: 'self_managed',
           lessorPartyId: lessor,
           property: { ...property, address: '台北市大安區' },
@@ -114,7 +114,7 @@ describe('createLeaseCase', () => {
       withTx({ kind: 'org', orgId: kit.orgA }, (tx) =>
         createLeaseCase(tx, {
           orgId: kit.orgA,
-          orgKind: 'owner',
+          hostRole: 'owner',
           businessType: 'managed',
           lessorPartyId: newUlid(),
           property,

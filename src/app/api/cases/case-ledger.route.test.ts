@@ -68,7 +68,7 @@ const addMemberRow = (orgId: string, caseId: string, relation: 'lessor' | 'lesse
   });
 
 const asOrg = (orgId: string, partyId: string, role: OrgRole = 'admin') =>
-  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role, requestId: 't' });
 
 async function newAccount(orgId: string, name = '業者帳戶'): Promise<string> {
   const id = newUlid();

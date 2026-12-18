@@ -150,15 +150,15 @@ describe('屋主綁定連結（claim）', () => {
   it('第一次登入還沒有組織的帳號：用屋主名稱建立屋主的組織，再綁定', async () => {
     const data = await createOk({ kind: 'management' });
     const { token } = await loginNow(pk, 'new-owner@example.com');
-    const before = (await pk.registry<{ n: string }>(`SELECT count(*)::text AS n FROM control.orgs WHERE kind = 'owner'`))[0].n;
+    const before = (await pk.registry<{ n: string }>(`SELECT count(*)::text AS n FROM control.orgs WHERE NOT is_platform`))[0].n;
     const res = await claim(data.code, token, { owner_name: '李小姐' });
     expect(res.status).toBe(200);
     const body = (await json(res)).data;
     expect(body.created_owner_org).toBe(true);
     expect(body.request.id).toBe(data.id);
-    const orgs = await pk.registry<{ name: string; kind: string }>(`SELECT name, kind FROM control.orgs WHERE name = '李小姐'`);
-    expect(orgs).toEqual([{ name: '李小姐', kind: 'owner' }]);
-    expect((await pk.registry<{ n: string }>(`SELECT count(*)::text AS n FROM control.orgs WHERE kind = 'owner'`))[0].n).toBe(String(Number(before) + 1));
+    const orgs = await pk.registry<{ name: string; is_platform: boolean }>(`SELECT name, is_platform FROM control.orgs WHERE name = '李小姐'`);
+    expect(orgs).toEqual([{ name: '李小姐', is_platform: false }]);
+    expect((await pk.registry<{ n: string }>(`SELECT count(*)::text AS n FROM control.orgs WHERE NOT is_platform`))[0].n).toBe(String(Number(before) + 1));
   });
 
   it('第一次登入沒填屋主名稱：400，不建組織；連結無效：404，不建組織', async () => {
@@ -174,12 +174,11 @@ describe('屋主綁定連結（claim）', () => {
     expect(await countOrgs()).toBe(before);
   });
 
-  it('業者組織的帳號不能當屋主綁定：403，不論碼有沒有效，回應相同', async () => {
+  it('發出申請的業者不能綁定自己的申請：與無效連結相同的回應，不論碼有沒有效（#855 丙段：組織沒有種類，業者也能當屋主，但不委託自己）', async () => {
     const data = await createOk();
     const valid = await snapshot(await claim(data.code, practice.token));
     const unknown = await snapshot(await claim('A'.repeat(43), practice.token));
-    expect(valid.status).toBe(403);
-    expect(JSON.parse(valid.text)).toMatchObject({ code: 'not_owner' });
+    expect(valid.status).toBe(404);
     expectSameResponse(unknown, valid);
     expect((await pk.registry('SELECT 1 FROM registry.mandate_requests WHERE owner_org_id IS NOT NULL'))).toEqual([]);
   });
@@ -445,8 +444,9 @@ describe('確認業者代填的資料（confirm-draft）', () => {
   it('業者組織與唯讀成員不能確認', async () => {
     const data = await createOk({ kind: 'management', draft: sampleDraft() });
     await claimOk(data.code);
+    // 業者不是這份申請的屋主那一方：與不存在相同（#855 丙段起依關係判斷）
     asPractice();
-    expect((await confirm(data.id)).status).toBe(403);
+    expect((await confirm(data.id)).status).toBe(404);
     actAsAccount(owner, 'owner', 'viewer');
     expect((await confirm(data.id)).status).toBe(403);
   });
@@ -692,7 +692,7 @@ describe('屋主送出（submit）', () => {
     actAsAccount(owner, 'owner', 'viewer');
     expect((await submit(data.id, [u])).status).toBe(403);
     asPractice();
-    expect((await submit(data.id, [u])).status).toBe(403);
+    expect((await submit(data.id, [u])).status).toBe(404);
     actAsError(new Unauthenticated());
     expect((await submit(data.id, [u])).status).toBe(401);
   });
@@ -749,7 +749,7 @@ describe('屋主收回（withdraw）', () => {
   it('業者組織與唯讀成員不能收回', async () => {
     const { data } = await submitted();
     asPractice();
-    expect((await withdraw(data.id)).status).toBe(403);
+    expect((await withdraw(data.id)).status).toBe(404);
     actAsAccount(owner, 'owner', 'viewer');
     expect((await withdraw(data.id)).status).toBe(403);
   });
@@ -861,9 +861,9 @@ describe('物件成立之前不能送出（MIL-224）', () => {
     // 別的屋主組織：自己的選單是空的
     const other = await ownerAccount(pk, 'lee@example.com', '李先生');
     expect((await unitOptions(other)).data).toEqual({ groups: [], states: {} });
-    // 業者組織：403
+    // 業者的組織也能持有資產（#855 丙段）：選單是自己的租賃單位，這裡是空的
     asPractice();
-    expect((await getUnitOptions()).status).toBe(403);
+    expect((await json(await getUnitOptions())).data).toEqual({ groups: [], states: {} });
   });
 
   it('進度：還沒確認、已確認待交謄本、平台核對中、已成立能送出、已送出；業者讀不到進度', async () => {

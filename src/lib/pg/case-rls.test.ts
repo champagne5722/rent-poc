@@ -30,7 +30,7 @@ describe('案件表的 schema 與純函式模組的常數一致', () => {
   beforeEach(async () => {
     db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
-    await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner')`, [org]));
+    await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A')`, [org]));
   });
 
   async function accepts(sql: string, params: unknown[]): Promise<boolean> {
@@ -200,7 +200,7 @@ describe('成員讀取矩陣：每種關係讀得到哪些表', () => {
     db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
     await asRole(db, 'app_owner', () =>
-      db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '主辦', 'practice'), ($2, '其他', 'owner')`, [host, other]),
+      db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '主辦'), ($2, '其他')`, [host, other]),
     );
     await withTx({ kind: 'org', orgId: host }, async (tx) => {
       for (const [i, id] of [...Object.values(partyOf), outsider, expired].entries()) {
@@ -585,7 +585,7 @@ describe('org.party_has_tenant_membership：登入時判斷承租人身分（MIL
   beforeEach(async () => {
     db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
-    await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '主辦', 'owner')`, [host]));
+    await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '主辦')`, [host]));
     await withTx({ kind: 'org', orgId: host }, async (tx) => {
       for (let i = 0; i < 6; i++) await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, 'p')`, [pid(i), `m${i}@example.com`]);
       await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type) VALUES ($1, $2, 'lease', 'active', 'self_managed')`, [caseId, host]);

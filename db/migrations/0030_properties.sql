@@ -1341,7 +1341,7 @@ DECLARE
   v_holder text;
 BEGIN
   PERFORM registry.assert_platform_operator();
-  IF v_org IS NULL OR EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'platform') THEN
+  IF v_org IS NULL OR EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.is_platform) THEN
     RAISE EXCEPTION 'registry.anchor_rekey_detail 必須在申請組織的脈絡內呼叫' USING ERRCODE = '42501';
   END IF;
   SELECT r.* INTO v_item
@@ -1386,7 +1386,7 @@ DECLARE
   v_item registry.review_items;
 BEGIN
   PERFORM registry.assert_platform_operator();
-  IF v_org IS NULL OR EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'platform') THEN
+  IF v_org IS NULL OR EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.is_platform) THEN
     RAISE EXCEPTION 'registry.read_rekey_transcript 必須在申請組織的脈絡內呼叫' USING ERRCODE = '42501';
   END IF;
   SELECT r.* INTO v_item

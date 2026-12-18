@@ -48,7 +48,7 @@ const practiceProperty = async (name?: string, kind: 'management' | 'master_leas
 };
 
 function actAsPractice(): void {
-  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
 }
 
 describe('GET /api/properties/[id] 的 available_case_kinds', () => {

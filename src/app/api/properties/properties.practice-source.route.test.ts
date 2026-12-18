@@ -28,7 +28,7 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const list = (group = false) => getProperties(new NextRequest(`http://localhost/api/properties${group ? '?group=object' : ''}`));
 
 function actAs(orgId: string, orgKind: 'owner' | 'practice'): void {
-  actAsContext({ kind: 'org', orgId, orgKind, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: orgKind === 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
 }
 const asPractice = (orgId = kit.orgA) => actAs(orgId, 'practice');
 const asOwner = (orgId = kit.orgB) => actAs(orgId, 'owner');
@@ -78,7 +78,7 @@ describe('物件 API 的 source', () => {
 describe('兩位共有人各送一份申請給同一家業者：列表與選單合併成一筆', () => {
   async function twoCoOwners() {
     const orgC = newUlid();
-    await kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '弟弟', 'owner')`, [orgC]));
+    await kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '弟弟')`, [orgC]));
     const key = nextAnchorKey();
     const first = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', roster: twoHalves(1), anchorKey: key });
     const second = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, ownerOrgId: orgC, kind: 'management', roster: twoHalves(2), anchorKey: key });

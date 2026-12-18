@@ -13,7 +13,7 @@ describeVocabulary('動產類別與種類（PGlite）', async () => {
     async createOrgs() {
       const [a, b] = [newUlid(), newUlid()];
       await asRole(db, 'app_owner', async () => {
-        await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner'), ($2, 'B', 'owner')`, [a, b]);
+        await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [a, b]);
       });
       return [a, b];
     },

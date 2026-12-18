@@ -312,7 +312,7 @@ describe('物件修改後，刊登跟著物件更新（條例第 13 條第 1 項
 });
 
 describe('業者的刊登權（#855，ADR-0106 決議 6、10）', () => {
-  const asPractice = () => actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+  const asPractice = () => actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
   const publishWith = (id: string, payload?: unknown) => publish(payload === undefined ? new NextRequest('http://localhost/x', { method: 'POST' }) : body(payload), ctx(id));
 
   const createListing = async (propertyId: string): Promise<string> => {

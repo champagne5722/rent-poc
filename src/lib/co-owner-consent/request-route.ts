@@ -23,15 +23,13 @@ export const validRequestConsentIds = (ids: { id: string; unitId: string; consen
   isUlid(ids.id) && isUlid(ids.unitId) && (ids.consentId === undefined || isUlid(ids.consentId));
 
 /**
- * 呼叫者是屋主組織，申請是這個組織的而且含這個租賃單位，有 consentId 時同意書是這個目標的。
- * 只有屋主組織能呼叫申請讀取函式（業者與其他種類組織會被資料庫函式拒絕），所以先看組織種類。
+ * 申請的屋主那一方是呼叫者的組織，申請含這個租賃單位，有 consentId 時同意書是這個目標的。
+ * 依關係判斷（#855 丙段）：讀屋主端的申請函式，不是屋主那一方就讀不到。
  */
 export async function requestConsentTargetExists(
   tx: OrgTx,
-  orgKind: string,
   ids: { requestId: string; unitId: string; consentId?: string },
 ): Promise<boolean> {
-  if (orgKind !== 'owner') return false;
   const request = await getOwnerRequest(tx, ids.requestId, new Date());
   if (!request || !request.unit_ids.includes(ids.unitId)) return false;
   if (ids.consentId === undefined) return true;
@@ -51,7 +49,7 @@ export async function guardRequestConsent(
   let actor: { orgId: string; partyId: string } | undefined;
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, action, { type: 'org' });
-    if (!(await requestConsentTargetExists(tx, rc.orgKind, ids))) return requestConsentNotFound();
+    if (!(await requestConsentTargetExists(tx, ids))) return requestConsentNotFound();
     actor = { orgId: rc.orgId, partyId: rc.partyId };
     return jsonOk(null);
   });

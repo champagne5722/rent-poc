@@ -23,7 +23,7 @@ describe.skipIf(!adminUrl)('物件成立前的閘（真實 PostgreSQL）', () =>
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 4);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲', 'owner'), ($2, '乙', 'owner')`, [orgA, orgB]);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲'), ($2, '乙')`, [orgA, orgB]);
   });
 
   afterAll(async () => {

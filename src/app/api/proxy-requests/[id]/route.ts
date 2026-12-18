@@ -18,7 +18,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   const now = new Date();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'proxy_request.read', { type: 'org' });
-    if (rc.orgKind !== 'practice') return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
+    if (!rc.hasPracticeEntity) return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
     const view = await getProxyRequest(tx, id, now);
     return view ? jsonOk({ data: view }) : jsonError(404, PROXY_REQUEST_NOT_FOUND_MESSAGE);
   });

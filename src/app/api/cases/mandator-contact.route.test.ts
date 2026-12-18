@@ -43,8 +43,8 @@ const json = (res: Response) => res.json() as Promise<Record<string, any>>; // e
 const NOT_FOUND = { status: 404, body: JSON.stringify({ error: '案件不存在' }) };
 
 const asPractice = () =>
-  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
-const asOwner = (partyId: string) => actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: newUlid(), partyId, role: 'admin', requestId: 't' });
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+const asOwner = (partyId: string) => actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId, role: 'admin', requestId: 't' });
 const asParty = (partyId: string) => actAsContext({ kind: 'party', userId: newUlid(), partyId, requestId: 't' });
 
 const CONTACT = { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678' };

@@ -96,7 +96,7 @@ export async function setupLiveKit(): Promise<LiveKit> {
   ): Promise<LiveEntity> {
     const orgId = newUlid();
     const entityId = newUlid();
-    await owner(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, $2, 'practice')`, [orgId, name]);
+    await owner(`INSERT INTO control.orgs (id, name) VALUES ($1, $2)`, [orgId, name]);
     await owner(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, $2, $3, 'company', $4)`, [
       entityId,
       taxId,
@@ -199,7 +199,7 @@ export async function setupLiveKit(): Promise<LiveKit> {
     [world.unrelatedOrgId, '無關的屋主'],
     [world.caseBoundOrgId, '案件綁定的屋主'],
   ]) {
-    await owner(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, $2, 'owner')`, [orgId, name]);
+    await owner(`INSERT INTO control.orgs (id, name) VALUES ($1, $2)`, [orgId, name]);
   }
 
   const draft = (orgId: string, assign: Array<[slot: string, entityId: string, practitionerId: string]>) =>
@@ -252,7 +252,7 @@ export async function setupLiveKit(): Promise<LiveKit> {
     owner,
     async newDraftOrg(name) {
       const orgId = newUlid();
-      await owner(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, $2, 'owner')`, [orgId, name]);
+      await owner(`INSERT INTO control.orgs (id, name) VALUES ($1, $2)`, [orgId, name]);
       const contractId = await withTx({ kind: 'org', orgId }, (tx) => createContract(tx as OrgTx, { property_id: null, fields: {} as never }));
       return { orgId, contractId };
     },

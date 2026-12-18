@@ -18,7 +18,7 @@ if (!adminUrl) {
       withTx: createWithTx(pgDriver(dbh.pool)),
       async createOrgs() {
         const [a, b] = [newUlid(), newUlid()];
-        await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${a}', 'A', 'owner'), ('${b}', 'B', 'owner'); RESET ROLE`);
+        await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name) VALUES ('${a}', 'A'), ('${b}', 'B'); RESET ROLE`);
         return [a, b];
       },
       close: () => dbh.close(),

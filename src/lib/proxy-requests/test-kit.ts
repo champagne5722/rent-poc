@@ -72,7 +72,7 @@ export async function createProxy(
 export async function ownerSideCounts(pk: PracticeKit): Promise<Record<string, number>> {
   const count = async (sql: string) => Number((await pk.registry<{ n: string }>(sql))[0].n);
   return {
-    owner_orgs: await count(`SELECT count(*) AS n FROM control.orgs WHERE kind = 'owner' AND name LIKE '%（代辦帳號）'`),
+    owner_orgs: await count(`SELECT count(*) AS n FROM control.orgs WHERE NOT is_platform AND name LIKE '%（代辦帳號）'`),
     proxy_parties: await count(`SELECT count(*) AS n FROM control.parties WHERE email LIKE '%@proxy.invalid'`),
     proxy_users: await count(`SELECT count(*) AS n FROM control.users u JOIN control.parties p ON p.id = u.party_id WHERE p.email LIKE '%@proxy.invalid'`),
     proxy_owners: await count('SELECT count(*) AS n FROM registry.proxy_owners'),

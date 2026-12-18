@@ -26,7 +26,7 @@ beforeEach(async () => {
   orgA = newUlid();
   orgB = newUlid();
   await asRole(db, 'app_owner', () =>
-    db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲方', 'owner'), ($2, '乙方', 'owner')`, [orgA, orgB]),
+    db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲方'), ($2, '乙方')`, [orgA, orgB]),
   );
 });
 

@@ -44,7 +44,7 @@ describe('postJournal 與 reverseJournal', () => {
     db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
     await asRole(db, 'app_owner', async () => {
-      await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner'), ($2, 'B', 'owner')`, [orgA, orgB]);
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [orgA, orgB]);
     });
     await seedCases(withTx, [orgA], [CASE, CASE2]);
     await seedCases(withTx, [orgB], [CASE_OF_B]);

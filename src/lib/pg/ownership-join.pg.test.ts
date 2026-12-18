@@ -34,7 +34,7 @@ describe.skipIf(!adminUrl)('加入為共有人（真實 PostgreSQL）', () => {
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 12);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲', 'owner'), ($2, '乙', 'owner'), ($3, '丙', 'owner')`, orgs);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲'), ($2, '乙'), ($3, '丙')`, orgs);
     for (const [i, partyId] of parties.entries()) {
       await dbh.owner.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [partyId, `${partyId.toLowerCase()}@example.com`, `成員${i}`]);
     }

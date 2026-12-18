@@ -146,7 +146,7 @@ async function seedCase(opts: SeedOptions = {}): Promise<{ caseId: string; lesse
 }
 
 const asOrg = (orgId: string, partyId: string, role: OrgRole = 'admin') =>
-  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role, requestId: 't' });
 
 const inA = <T,>(fn: (tx: import('@/lib/pg/with-tx').OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
 

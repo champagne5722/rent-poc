@@ -243,7 +243,7 @@ const penetrationEnv: PenetrationEnv = {
   async prepare(orgA, orgB) {
     const db = await testDb.fresh();
     await asRole(db, 'app_owner', async () => {
-      await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner'), ($2, 'B', 'owner')`, [orgA, orgB]);
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [orgA, orgB]);
     });
     return createWithTx(pgliteDriver(db));
   },

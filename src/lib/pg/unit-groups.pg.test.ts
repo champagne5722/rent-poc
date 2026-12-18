@@ -23,7 +23,7 @@ describe.skipIf(!adminUrl)('registry.get_unit_groups（真實 PostgreSQL）', ()
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 4);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner'), ($2, 'B', 'owner')`, [orgA, orgB]);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [orgA, orgB]);
     for (const [orgId, unitId] of [
       [orgA, unitA],
       [orgB, unitB],

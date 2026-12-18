@@ -68,14 +68,14 @@ const rows = <T>(orgId: string, sql: string, params: unknown[] = [], partyId = T
   withTx({ kind: 'org', orgId, partyId }, async (tx) => (await tx.query<T>(sql, params)).rows);
 
 function actAsPractice(): void {
-  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
 }
 
 const MANDATOR_CONTACT = { registeredAddress: '台北市中正區某路 1 號', mailingAddress: '台北市中正區某路 2 號', phone: '0912-345-678' };
 
 /** 委託人（王先生）自己填戶籍地址、通訊地址與聯絡電話（MIL-212 資料段二）。填完換回業者的身分。 */
 async function mandatorFills(caseId: string, contact: typeof MANDATOR_CONTACT = MANDATOR_CONTACT): Promise<Response> {
-  actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: newUlid(), partyId: WANG_PARTY, role: 'admin', requestId: 'test' });
+  actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId: WANG_PARTY, role: 'admin', requestId: 'test' });
   const res = await putMandatorContact(req('PUT', contact), ctx(caseId));
   actAsPractice();
   return res;
@@ -315,7 +315,7 @@ describe('送簽到完成', () => {
     expect(propertyId).toBe(granted.propertyId);
     expect(await rows(kit.orgA, 'SELECT id FROM org.properties WHERE id = $1', [propertyId])).toHaveLength(1);
     // 王先生（屋主）讀得到案件與清單，別的案件讀不到
-    actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: newUlid(), partyId: WANG_PARTY, role: 'admin', requestId: 'test' });
+    actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId: WANG_PARTY, role: 'admin', requestId: 'test' });
     const ownerCase = await getCase(req('GET'), ctx(caseId));
     expect(ownerCase.status).toBe(200);
     const itemsRes = await getCaseItems(req('GET'), ctx(caseId));

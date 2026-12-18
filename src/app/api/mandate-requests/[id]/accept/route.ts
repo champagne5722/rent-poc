@@ -37,7 +37,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   const now = new Date();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.accept', { type: 'org' });
-    if (rc.orgKind !== 'practice') return jsonError(403, NOT_PRACTICE_ORG_MESSAGE);
+    if (!rc.hasPracticeEntity) return jsonError(403, NOT_PRACTICE_ORG_MESSAGE);
     if (typeof managerId !== 'string' || !isUlid(managerId)) {
       return jsonError(400, MANAGER_REQUIRED_MESSAGE, { extra: { field: 'manager_employment_id' } });
     }

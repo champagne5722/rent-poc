@@ -1,10 +1,10 @@
 import { appendAudit, type AuditAction } from '../audit';
 import type { DbContext, Tx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
-import type { OrgKind, OrgRole } from '../request-context';
+import type { OrgRole } from '../request-context';
 import { AUTH_CONFIG, type AuthConfig } from './config';
 import { hashSessionToken, newSessionToken } from './crypto';
-import type { IdentityFacts, SessionIdentity } from './account-service';
+import { memberPracticeOrgs, type IdentityFacts, type SessionIdentity } from './account-service';
 
 // session 的資料庫操作（control.sessions）與登入、登出、拒絕的稽核事件。
 //
@@ -138,8 +138,8 @@ export async function dropExpiredSession(tx: Tx<'control'>, sessionId: string): 
   await tx.query('DELETE FROM control.sessions WHERE id = $1', [sessionId]);
 }
 
-/** 成員資格還在時的事實。org 身分帶組織種類與角色，其餘身分沒有額外事實。 */
-export type MembershipFacts = { kind: 'org'; orgKind: OrgKind; role: OrgRole } | { kind: 'operator' } | { kind: 'party' };
+/** 成員資格還在時的事實。org 身分帶角色與組織有沒有執業主體，其餘身分沒有額外事實。 */
+export type MembershipFacts = { kind: 'org'; hasPracticeEntity: boolean; role: OrgRole } | { kind: 'operator' } | { kind: 'party' };
 
 /** 目前身分的成員資格還在不在。回傳 null 代表已失效。在 control 脈絡讀。 */
 export async function recheckMembership(
@@ -151,19 +151,19 @@ export async function recheckMembership(
   if (!identity) return null;
   switch (identity.kind) {
     case 'org': {
-      const { rows } = await tx.query<{ role: OrgRole; kind: OrgKind }>(
-        `SELECT m.role, o.kind FROM control.org_memberships m JOIN control.orgs o ON o.id = m.org_id
+      const { rows } = await tx.query<{ role: OrgRole; is_platform: boolean }>(
+        `SELECT m.role, o.is_platform FROM control.org_memberships m JOIN control.orgs o ON o.id = m.org_id
           WHERE m.user_id = $1 AND m.org_id = $2`,
         [session.userId, identity.orgId],
       );
       // 平台組織的成員只能以 operator 身分運作，org 身分指到平台組織視同失效
-      if (!rows[0] || rows[0].kind === 'platform') return null;
-      return { kind: 'org', orgKind: rows[0].kind, role: rows[0].role };
+      if (!rows[0] || rows[0].is_platform) return null;
+      return { kind: 'org', hasPracticeEntity: (await memberPracticeOrgs(tx, session.userId)).has(identity.orgId), role: rows[0].role };
     }
     case 'operator': {
       const { rows } = await tx.query(
         `SELECT 1 FROM control.org_memberships m JOIN control.orgs o ON o.id = m.org_id
-          WHERE m.user_id = $1 AND o.kind = 'platform'`,
+          WHERE m.user_id = $1 AND o.is_platform`,
         [session.userId],
       );
       return rows.length > 0 ? { kind: 'operator' } : null;

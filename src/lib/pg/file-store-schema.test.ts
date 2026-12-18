@@ -14,7 +14,7 @@ describe('org.sign_task_files 與 outbox 的約束', () => {
   beforeAll(async () => {
     testDb = await createTestDb();
     db = await testDb.raw();
-    await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner')`, [orgId]);
+    await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A')`, [orgId]);
     await db.query(
       `INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id)
        VALUES ($1, $2, 'mock', 'task', 'contract', $3)`,

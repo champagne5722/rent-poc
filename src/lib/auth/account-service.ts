@@ -1,6 +1,7 @@
 import type { ControlTx } from '../pg/with-tx';
 import { newUlid } from '../pg/ulid';
 import { bootstrapGrants, seedOwnerEmails, seedOwnerGrants, type BootstrapGrant } from './bootstrap';
+import { SEED_OWNER_ORG_NAME } from './config';
 import { displayNameFromEmail } from './email';
 
 // 帳號與可用身分（control.parties、users、org_memberships）。都在 control 脈絡的交易內呼叫。
@@ -67,16 +68,21 @@ export async function provisionAccount(
 
 async function grantBootstrapMemberships(tx: ControlTx, userId: string, grants: BootstrapGrant[], now: Date): Promise<void> {
   for (const grant of grants) {
+    let orgId = grant.orgId;
+    if (orgId === null) {
+      orgId = newUlid();
+      await tx.query('INSERT INTO control.orgs (id, name, created_at) VALUES ($1, $2, $3)', [orgId, SEED_OWNER_ORG_NAME, now.toISOString()]);
+    }
     await tx.query(
       `INSERT INTO control.org_memberships (id, org_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (org_id, user_id) DO NOTHING`,
-      [newUlid(), grant.orgId, userId, grant.role, now.toISOString()],
+      [newUlid(), orgId, userId, grant.role, now.toISOString()],
     );
   }
 }
 
 /**
- * 明確建立 SEED_OWNER_EMAIL 指定的帳號，並加入預設組織（admin）。部署時在第一次登入前執行（npm run db:seed-owner）。
+ * 明確建立 SEED_OWNER_EMAIL 指定的帳號，替它建一個組織並當 admin。部署時在第一次登入前執行（npm run db:seed-owner）。
  * 能重複執行：帳號已存在時沿用，不補成員資格，admin 移除成員的結果不會被蓋回來。
  * 營運者（PLATFORM_OPERATOR_EMAILS）不在這裡處理，由 #400、#414 處理。
  */
@@ -138,23 +144,24 @@ export async function listIdentityOptions(
   account: Pick<Account, 'userId' | 'partyId'>,
   facts: IdentityFacts = defaultIdentityFacts,
 ): Promise<IdentityOption[]> {
-  const { rows } = await tx.query<{ org_id: string; kind: string; name: string }>(
-    `SELECT m.org_id, o.kind, o.name
+  const { rows } = await tx.query<{ org_id: string; is_platform: boolean; name: string }>(
+    `SELECT m.org_id, o.is_platform, o.name
        FROM control.org_memberships m JOIN control.orgs o ON o.id = m.org_id
       WHERE m.user_id = $1 ORDER BY m.created_at, m.id`,
     [account.userId],
   );
+  const practiceOrgs = await memberPracticeOrgs(tx, account.userId);
   const options: IdentityOption[] = rows
-    .filter((r) => r.kind !== 'platform')
+    .filter((r) => !r.is_platform)
     .map((r) => ({
       identity: { kind: 'org' as const, orgId: r.org_id },
-      kind: r.kind === 'owner' ? ('owner' as const) : ('practice' as const),
+      kind: practiceOrgs.has(r.org_id) ? ('practice' as const) : ('owner' as const),
       label: r.name,
     }));
   if (await facts.partyHasCaseMembership(tx, account.partyId)) {
     options.push({ identity: { kind: 'party' }, kind: 'party', label: PARTY_IDENTITY_LABEL });
   }
-  if (rows.some((r) => r.kind === 'platform')) {
+  if (rows.some((r) => r.is_platform)) {
     options.push({ identity: { kind: 'operator' }, kind: 'operator', label: OPERATOR_IDENTITY_LABEL });
   }
   return options;
@@ -166,6 +173,12 @@ export async function listIdentities(
   facts: IdentityFacts = defaultIdentityFacts,
 ): Promise<NonNullable<SessionIdentity>[]> {
   return (await listIdentityOptions(tx, account, facts)).map((o) => o.identity);
+}
+
+/** 帳號所屬的組織中有執業主體的（`registry.member_practice_orgs`，#855 丙段）。 */
+export async function memberPracticeOrgs(tx: ControlTx, userId: string): Promise<Set<string>> {
+  const { rows } = await tx.query<{ org_id: string }>('SELECT registry.member_practice_orgs($1) AS org_id', [userId]);
+  return new Set(rows.map((r) => r.org_id));
 }
 
 /** 兩個身分是不是同一個。 */

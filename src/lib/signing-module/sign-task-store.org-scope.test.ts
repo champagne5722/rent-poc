@@ -35,7 +35,7 @@ describe('簽署任務的查詢只看目前組織的列', () => {
     const db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
     await asRole(db, 'app_owner', () =>
-      db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '主辦', 'practice'), ($2, '我的', 'owner')`, [host, mine]),
+      db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '主辦'), ($2, '我的')`, [host, mine]),
     );
     await withTx({ kind: 'org', orgId: host }, async (tx) => {
       const caseId = newUlid();
@@ -98,7 +98,7 @@ describe('簽署任務的查詢只看目前組織的列', () => {
       const db = await testDb.fresh();
       useTxDriver(pgliteDriver(db));
       withTx = createWithTx(pgliteDriver(db));
-      await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '主辦', 'practice'), ($2, '我的', 'owner')`, [host, mine]));
+      await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '主辦'), ($2, '我的')`, [host, mine]));
       const caseId = newUlid();
       const contract = newUlid();
       const task = newUlid();

@@ -10,6 +10,6 @@ describeListingPhotos(async () => {
   const testDb = await createTestDb();
   const db = await testDb.fresh();
   const org = newUlid();
-  await asRole(db, 'app_owner', () => db.query("INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲', 'owner')", [org]));
+  await asRole(db, 'app_owner', () => db.query("INSERT INTO control.orgs (id, name) VALUES ($1, '甲')", [org]));
   return { withTx: createWithTx(pgliteDriver(db)), org, close: () => testDb.close() };
 });

@@ -5,7 +5,7 @@ import {
   practiceFactsFor,
   type CaseEntryFacts,
   type NewLeaseCaseKind,
-  type OrgKind,
+  type HostRole,
   type PracticeEligibility,
 } from '../cases';
 import { contractTypeForCaseKind } from '../contract-types/case-kind';
@@ -47,10 +47,18 @@ export function contractTypeForNewCase(caseKind: NewLeaseCaseKind): ContractType
  * 呼叫端不能傳案件種類以外的條件：包租案件由案件種類決定，不由使用者勾選。
  * 這個組織種類不能建這種案件時回 null。
  */
-export function routingForNewCase(orgKind: OrgKind, caseKind: NewLeaseCaseKind, brokerMediated: boolean): ContractRoutingConditions | null {
-  if (!canHostCaseKind(orgKind, caseKind)) return null;
+/**
+ * 呼叫者組織在這個租賃單位上的角色（#855 丙段）。靠申請持有（委託管理或包租申請，沒有自己的節點）時是業者，
+ * 其他情況是屋主：組織在自己的物件上辦自管的租賃案件，不看組織有沒有執業主體。
+ */
+export async function hostRoleOn(tx: OrgTx, rentalUnitId: string): Promise<HostRole> {
+  return (await getOwnershipGate(tx, rentalUnitId)).viaRequest ? 'practice' : 'owner';
+}
+
+export function routingForNewCase(hostRole: HostRole, caseKind: NewLeaseCaseKind, brokerMediated: boolean): ContractRoutingConditions | null {
+  if (!canHostCaseKind(hostRole, caseKind)) return null;
   if (caseKind !== 'lease') return { caseKind, brokerMediated };
-  const businessType = businessTypeForNewCase(orgKind, caseKind);
+  const businessType = businessTypeForNewCase(hostRole, caseKind);
   return businessType === null ? null : { caseKind, businessType, brokerMediated };
 }
 
@@ -77,19 +85,19 @@ export async function loadPracticeEligibility(tx: OrgTx, now: Date = new Date())
  */
 export async function loadCaseEntryFacts(
   tx: OrgTx,
-  rc: { orgId: string; orgKind: OrgKind },
+  rc: { orgId: string; hostRole: HostRole },
   property: EntryProperty,
   now: Date = new Date(),
 ): Promise<CaseEntryFacts> {
   const verified = canCreateCase(await getOwnershipGate(tx, property.rental_unit_id));
-  const practice = rc.orgKind === 'practice' ? await loadPracticeEligibility(tx, now) : null;
+  const practice = rc.hostRole === 'practice' ? await loadPracticeEligibility(tx, now) : null;
   return {
     orgId: rc.orgId,
-    orgKind: rc.orgKind,
+    hostRole: rc.hostRole,
     verified,
     practice,
-    masterLeaseCase: verified && rc.orgKind === 'practice' ? await findCoveringMasterLeaseCase(tx, property.rental_unit_id) : null,
-    mandateCase: verified && rc.orgKind === 'practice' ? await findCoveringMandateCase(tx, property.rental_unit_id) : null,
+    masterLeaseCase: verified && rc.hostRole === 'practice' ? await findCoveringMasterLeaseCase(tx, property.rental_unit_id) : null,
+    mandateCase: verified && rc.hostRole === 'practice' ? await findCoveringMandateCase(tx, property.rental_unit_id) : null,
   };
 }
 
@@ -101,26 +109,26 @@ export async function loadCaseEntryFacts(
  */
 export async function listAvailableCaseKinds(
   tx: OrgTx,
-  rc: { orgId: string; orgKind: OrgKind },
+  rc: { orgId: string; hostRole: HostRole },
   property: EntryProperty,
   now: Date = new Date(),
 ): Promise<NewLeaseCaseKind[]> {
   const kinds = availableCaseKinds(await loadCaseEntryFacts(tx, rc, property, now));
-  if (rc.orgKind !== 'practice' || kinds.length === 0) return kinds;
+  if (rc.hostRole !== 'practice' || kinds.length === 0) return kinds;
   const gate = await getOwnershipGate(tx, property.rental_unit_id);
   // 包租案件必須有來源申請（MIL-211）。業者靠自己的節點持有物件、沒有申請時，列出來的種類不含包租案件，與建案一致
   if (!gate.viaRequest) return kinds.filter((kind) => kind !== 'master_lease');
   const candidates = (gate.requestGrants ?? []).map((g) => g.requestId);
   const allowed: NewLeaseCaseKind[] = [];
   for (const kind of kinds) {
-    if ((await findSourceRequest(tx, candidates, property.rental_unit_id, kind, businessTypeForNewCase(rc.orgKind, kind))) !== null) allowed.push(kind);
+    if ((await findSourceRequest(tx, candidates, property.rental_unit_id, kind, businessTypeForNewCase(rc.hostRole, kind))) !== null) allowed.push(kind);
   }
   return allowed;
 }
 
 export interface CreateCaseFromPropertyInput {
   orgId: string;
-  orgKind: OrgKind;
+  hostRole: HostRole;
   lessorPartyId: string;
   property: EntryProperty;
   caseKind: NewLeaseCaseKind;
@@ -147,19 +155,19 @@ export interface CreateCaseFromPropertyInput {
 export async function createCaseFromProperty(tx: OrgTx, input: CreateCaseFromPropertyInput, now: Date = new Date()): Promise<string> {
   // 包租案件一定要明確指定來源申請（MIL-211）：同一個單位可能有多位共有人各送一份申請，不能由伺服端猜。
   // 沒帶時在寫入前擋下，原因與申請不存在相同。屋主組織不能主辦包租案件，交給 decideCaseCreation 回 host_org_not_allowed
-  if (input.caseKind === 'master_lease' && input.orgKind === 'practice' && !input.sourceRequestId) {
+  if (input.caseKind === 'master_lease' && input.hostRole === 'practice' && !input.sourceRequestId) {
     throw new CaseCreationBlocked([{ code: SOURCE_REQUEST_INVALID_CODE, message: SOURCE_REQUEST_INVALID_MESSAGE }]);
   }
   // 組織種類不能建這種案件時，decideCaseCreation 回 host_org_not_allowed
-  const businessType = businessTypeForNewCase(input.orgKind, input.caseKind);
-  const practice = input.orgKind === 'practice' ? practiceFactsFor(input.caseKind, await loadPracticeEligibility(tx, now)) : null;
+  const businessType = businessTypeForNewCase(input.hostRole, input.caseKind);
+  const practice = input.hostRole === 'practice' ? practiceFactsFor(input.caseKind, await loadPracticeEligibility(tx, now)) : null;
   const mandateCase =
-    input.caseKind === 'lease' && input.orgKind === 'practice' ? await findCoveringMandateCase(tx, input.property.rental_unit_id) : null;
+    input.caseKind === 'lease' && input.hostRole === 'practice' ? await findCoveringMandateCase(tx, input.property.rental_unit_id) : null;
   return createLeaseCase(
     tx,
     {
       orgId: input.orgId,
-      orgKind: input.orgKind,
+      hostRole: input.hostRole,
       businessType,
       caseKind: input.caseKind,
       lessorPartyId: input.lessorPartyId,

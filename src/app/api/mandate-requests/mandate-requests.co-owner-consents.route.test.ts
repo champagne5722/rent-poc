@@ -51,7 +51,7 @@ beforeEach(async () => {
   orgC = newUlid();
   await seedPracticeOrg(kit.kit, { orgId: kit.kit.orgA });
   await kit.kit.asOwner(async (db) => {
-    await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '丙方', 'owner')`, [orgC]);
+    await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '丙方')`, [orgC]);
     for (const orgId of [kit.kit.orgB, orgC]) {
       await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), orgId, TEST_USER_ID]);
     }
@@ -69,7 +69,7 @@ const itemCtx = (id: string, unitId: string, consentId: string) => ({ params: Pr
 const post = (body: unknown) => new NextRequest('http://localhost/x', { method: 'POST', body: JSON.stringify(body) });
 
 function actAsOrg(orgId: string, orgKind: 'owner' | 'practice', role: OrgRole = 'admin'): void {
-  actAsContext({ kind: 'org', orgId, orgKind, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: orgKind === 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
 }
 const actAsOwner = (orgId = kit.kit.orgB, role: OrgRole = 'admin') => actAsOrg(orgId, 'owner', role);
 const actAsPractice = () => actAsOrg(kit.kit.orgA, 'practice');

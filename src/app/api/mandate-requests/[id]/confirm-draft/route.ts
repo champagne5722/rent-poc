@@ -47,7 +47,6 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     throw error;
   }
   if (rc.kind !== 'org') return jsonError(403, '此操作需要組織身分');
-  if (rc.orgKind !== 'owner') return jsonError(403, NOT_OWNER_ORG_MESSAGE);
   // 先過權限（確認代填資料，以及登錄物件），再開始登錄
   const denied = (await authorizeOnly('request.confirm_draft', { type: 'org' })) ?? (await authorizeOnly('property.manage', { type: 'org' }));
   if (denied) return denied;

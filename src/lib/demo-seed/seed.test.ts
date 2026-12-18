@@ -150,7 +150,7 @@ describe('runDemoSeed', () => {
     const { rows } = await withTx({ kind: 'control' }, (tx) =>
       tx.query<{ email: string }>(
         `SELECT p.email FROM control.org_memberships m
-           JOIN control.orgs o ON o.id = m.org_id AND o.kind = 'platform'
+           JOIN control.orgs o ON o.id = m.org_id AND o.is_platform
            JOIN control.users u ON u.id = m.user_id
            JOIN control.parties p ON p.id = u.party_id`,
       ),

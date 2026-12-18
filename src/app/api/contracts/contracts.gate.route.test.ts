@@ -41,7 +41,7 @@ const countRows = (table: 'org.cases' | 'org.contracts', orgId = kit.orgA) =>
 
 /** 代管業者或包租業者的組織：沒有案件的路。組織種類取自請求脈絡。 */
 function actAsPracticeOrg(orgId: string): void {
-  actAsContext({ kind: 'org', orgId, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
 }
 
 /** 沒有建號的既有物件（ADR-0028 決議 9 之前登錄的資料）。 */

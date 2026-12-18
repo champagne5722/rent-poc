@@ -15,28 +15,25 @@
 CREATE TABLE control.orgs (
   id         text PRIMARY KEY CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
   name       text NOT NULL,
-  -- 種類只有這三個。執業主體專屬的欄位不放這裡
-  kind       text NOT NULL CHECK (kind IN ('owner', 'practice', 'platform')),
+  -- 平台組織的標示（ADR-0111 決議 5）。組織沒有種類：同一個組織得同時持有資產，也替別人代管。
+  -- 管理方由執業主體推導（registry.org_has_practice_entity、ADR-0093 決議 11），屋主是任何持有資產的組織
+  is_platform boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   org_form   text,
   CONSTRAINT orgs_org_form_valid CHECK (org_form IS NULL OR org_form IN ('individual', 'family', 'corporate')),
-  CONSTRAINT orgs_platform_has_no_form CHECK (kind <> 'platform' OR org_form IS NULL)
+  CONSTRAINT orgs_platform_has_no_form CHECK (NOT is_platform OR org_form IS NULL)
 );
 
 -- 平台組織只有一個
-CREATE UNIQUE INDEX orgs_one_platform ON control.orgs (kind) WHERE kind = 'platform';
+CREATE UNIQUE INDEX orgs_one_platform ON control.orgs (is_platform) WHERE is_platform;
 
 REVOKE ALL ON control.orgs FROM PUBLIC;
 
 GRANT SELECT ON control.orgs TO app_rw;
 
--- 平台預設資料。ID 固定，讓環境變數與測試能指到同一個組織（時間部分全 0，排序在所有真實 ULID 之前）。
---   平台組織：持有沒有組織脈絡的稽核事件（ADR-0019 決議 2）。
---   預設組織：應用程式與測試依賴這個固定 ID（src/lib/auth/config.ts）。環境變數 SEED_OWNER_EMAIL 指定的帳號當它的 admin。
---             ADR-0111 決議 4 的第二步會拿掉它。
-INSERT INTO control.orgs (id, name, kind) VALUES
-  ('00000000000000000000000001', '平台', 'platform'),
-  ('00000000000000000000000002', '預設組織', 'owner')
+-- 平台組織：持有沒有組織脈絡的稽核事件（ADR-0019 決議 2）。ID 固定，讓營運者的成員資格與測試能指到它
+-- （時間部分全 0，排序在所有真實 ULID 之前）。原本的預設組織已拿掉（ADR-0111 決議 4，#855 丙段）。
+INSERT INTO control.orgs (id, name, is_platform) VALUES ('00000000000000000000000001', '平台', true)
 ON CONFLICT (id) DO NOTHING;
 
 -- ============================================================================
@@ -408,7 +405,7 @@ DECLARE
   v_chain text := nullif(current_setting('app.org_id', true), '');
 BEGIN
   IF v_chain IS NULL THEN
-    SELECT o.id INTO v_chain FROM control.orgs o WHERE o.kind = 'platform';
+    SELECT o.id INTO v_chain FROM control.orgs o WHERE o.is_platform;
     IF v_chain IS NULL THEN
       RAISE EXCEPTION '找不到平台組織，無法決定稽核鏈';
     END IF;
@@ -568,7 +565,7 @@ BEGIN
   IF length(p_reason) > 500 THEN
     RAISE EXCEPTION 'break-glass 的理由不得超過 500 字：紀錄寫入後刪不掉';
   END IF;
-  v_chain := coalesce(p_org, (SELECT o.id FROM control.orgs o WHERE o.kind = 'platform'));
+  v_chain := coalesce(p_org, (SELECT o.id FROM control.orgs o WHERE o.is_platform));
   IF v_chain IS NULL OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_chain) THEN
     RAISE EXCEPTION 'break-glass 的組織 % 不存在', coalesce(p_org, '（平台組織）');
   END IF;

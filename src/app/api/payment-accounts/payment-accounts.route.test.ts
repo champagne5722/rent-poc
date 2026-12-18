@@ -221,7 +221,7 @@ describe('POST /api/payment-accounts/[id]/deactivate', () => {
 
 describe('GET /api/payment-accounts/holder-options', () => {
   const asRole = (role: 'admin' | 'staff' | 'viewer') =>
-    actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
+    actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
 
   it('列出本組織的成員，每人只有 partyId 與 displayName，另給目前登入者的 selfPartyId', async () => {
     const colleague = await addMember(kit.orgA, newUlid(), newUlid(), '同事小王');

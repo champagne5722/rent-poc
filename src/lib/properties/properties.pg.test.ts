@@ -33,7 +33,7 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 2);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${orgA}', 'A', 'owner'), ('${orgB}', 'B', 'owner'); RESET ROLE`);
+    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name) VALUES ('${orgA}', 'A'), ('${orgB}', 'B'); RESET ROLE`);
   });
   afterAll(async () => {
     await dbh.close();
@@ -123,7 +123,7 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
 
   it('同時兩個交易第一次讀詞彙庫，預設項目不重複也不失敗', async () => {
     const org = newUlid();
-    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${org}', 'C', 'owner'); RESET ROLE`);
+    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name) VALUES ('${org}', 'C'); RESET ROLE`);
     const results = await Promise.all([1, 2, 3, 4].map(() => withTx({ kind: 'org', orgId: org }, (tx) => listVocabulary(tx))));
     for (const r of results) expect(r.filter((v) => !v.is_custom)).toHaveLength(EQUIPMENT_OPTIONS.length);
     const final = await withTx({ kind: 'org', orgId: org }, (tx) => listVocabulary(tx));
@@ -229,7 +229,7 @@ describe.skipIf(!adminUrl)('物件與設備詞彙庫 repository（真實 Postgre
 
     it('同一個組織並行登錄同一個鍵：組織層級的鎖讓並行請求排隊，只留一筆，其餘回自己既有的物件（S9）', async () => {
       const racer = newUlid();
-      await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${racer}', 'C', 'owner'); RESET ROLE`);
+      await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name) VALUES ('${racer}', 'C'); RESET ROLE`);
       const results = await Promise.all(
         [0, 1, 2, 3].map(() => withTx({ kind: 'org', orgId: racer }, (tx) => registerProperty(tx, keyedInput('4250')))),
       );

@@ -48,7 +48,7 @@ describe.skipIf(!adminUrl)('稽核鏈錨定：真實 PostgreSQL', () => {
       await migrate(fromPgClient(admin), { dir: MIGRATIONS_DIR, runAs: 'app_owner' });
       await admin.query(`ALTER ROLE app_rw PASSWORD 'rw-test'`);
     });
-    await admin.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲組織', 'owner'), ($2, '乙組織', 'owner')`, [ORG_A, ORG_B]);
+    await admin.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲組織'), ($2, '乙組織')`, [ORG_A, ORG_B]);
     pool = createTestPool({ connectionString: urlFor('app_rw', 'rw-test', dbName), max: 5 });
     withTx = createWithTx(pgDriver(pool));
   });
@@ -104,7 +104,7 @@ describe.skipIf(!adminUrl)('稽核鏈錨定：真實 PostgreSQL', () => {
 
   it('超級使用者重算整條鏈後，verify-audit 比對回執發現不一致', async () => {
     const orgId = '01JBKQ00000000000000000C01';
-    await admin.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '丙組織', 'owner')`, [orgId]);
+    await admin.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '丙組織')`, [orgId]);
     await write(orgId, 3);
     const provider = createMockAnchorProvider({ now: () => NOW });
     const logger = memoryLogger();

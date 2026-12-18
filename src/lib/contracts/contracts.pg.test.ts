@@ -34,7 +34,7 @@ describe.skipIf(!adminUrl)('合約 repository（真實 PostgreSQL）', () => {
     dbh = await createPgTestDatabase(adminUrl!, 4);
     withTx = createWithTx(pgDriver(dbh.pool));
     await dbh.owner.query(
-      `SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${orgA}', 'A', 'owner'), ('${orgB}', 'B', 'owner'); RESET ROLE`,
+      `SET ROLE app_owner; INSERT INTO control.orgs (id, name) VALUES ('${orgA}', 'A'), ('${orgB}', 'B'); RESET ROLE`,
     );
   });
   afterAll(() => dbh.close());

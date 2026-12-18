@@ -154,7 +154,7 @@ describe.skipIf(!adminUrl)('稽核鏈：真實 PostgreSQL', () => {
 
   it('break_glass 的使用紀錄：只有 break_glass 能呼叫，行為者是登入身分', async () => {
     await expect(withTx({ kind: 'control' }, (tx) => tx.query(`SELECT audit.record_break_glass('start', 'INC-1', 'x')`))).rejects.toThrow(/permission denied/);
-    await admin.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲組織', 'owner') ON CONFLICT DO NOTHING`, [ORG_A]);
+    await admin.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲組織') ON CONFLICT DO NOTHING`, [ORG_A]);
     await admin.query('SET ROLE break_glass');
     try {
       await admin.query(`SELECT audit.record_break_glass('start', 'INC-7', '修復資料', $1)`, [ORG_A]);

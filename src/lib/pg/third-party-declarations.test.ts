@@ -40,7 +40,7 @@ beforeEach(async () => {
   db = await testDb.fresh();
   withTx = createWithTx(pgliteDriver(db));
   await owner(async () => {
-    await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲方', 'owner'), ($2, '乙方', 'owner')`, [orgA, orgB]);
+    await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲方'), ($2, '乙方')`, [orgA, orgB]);
     const people: ReadonlyArray<[{ party: string; user: string }, string, [string, string] | null]> = [
       [adminA, '甲方管理員', [orgA, 'admin']],
       [staffA, '甲方業務', [orgA, 'staff']],

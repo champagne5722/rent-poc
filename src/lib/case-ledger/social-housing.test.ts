@@ -36,7 +36,7 @@ describe('社宅旗標', () => {
     db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
     await asRole(db, 'app_owner', async () => {
-      await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '好管家管理公司', 'practice'), ($2, 'B', 'practice')`, [orgA, orgB]);
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '好管家管理公司'), ($2, 'B')`, [orgA, orgB]);
     });
     await inA((tx) =>
       tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'mandator@example.com', '王屋主')`, [MANDATOR]),

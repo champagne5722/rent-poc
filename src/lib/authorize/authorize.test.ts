@@ -19,7 +19,7 @@ beforeEach(() => kit.reset());
 const orgContext = (orgId: string, role: OrgRole): Extract<RequestContext, { kind: 'org' }> => ({
   kind: 'org',
   orgId,
-  orgKind: 'owner',
+  hasPracticeEntity: false,
   userId: TEST_USER_ID,
   partyId: TEST_PARTY_ID,
   role,

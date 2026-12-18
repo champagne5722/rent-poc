@@ -40,7 +40,7 @@ async function seed(validUntil: string | null): Promise<{ granted: GrantedProper
   const leaseCaseId = await inPractice((tx) =>
     createCaseFromProperty(tx, {
       orgId: kit.orgA,
-      orgKind: 'practice',
+      hostRole: 'practice',
       lessorPartyId: TEST_PARTY_ID,
       property: { id: granted.propertyId, name: '地址', address: '地址', rental_unit_id: granted.unitId },
       caseKind: 'lease',

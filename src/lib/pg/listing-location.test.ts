@@ -10,6 +10,6 @@ describeListingLocation(async () => {
   const testDb = await createTestDb();
   const db = await testDb.fresh();
   const [orgA, orgB] = [newUlid(), newUlid()];
-  await asRole(db, 'app_owner', () => db.query("INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲', 'owner'), ($2, '乙', 'owner')", [orgA, orgB]));
+  await asRole(db, 'app_owner', () => db.query("INSERT INTO control.orgs (id, name) VALUES ($1, '甲'), ($2, '乙')", [orgA, orgB]));
   return { withTx: createWithTx(pgliteDriver(db)), orgA, orgB, close: () => testDb.close() };
 });

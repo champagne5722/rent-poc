@@ -47,7 +47,7 @@ export function actAs(orgId: string): void {
   state.current = {
     kind: 'org',
     orgId,
-    orgKind: 'owner',
+    hasPracticeEntity: false,
     userId: TEST_USER_ID,
     partyId: TEST_PARTY_ID,
     role: 'admin',
@@ -99,7 +99,7 @@ export async function setupRouteDb(): Promise<RouteDb> {
       db = await testDb.fresh();
       installTxDriver(pgliteDriver(db));
       await asRole(db, 'app_owner', () =>
-        db!.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A 組織', 'owner'), ($2, 'B 組織', 'owner')`, [
+        db!.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A 組織'), ($2, 'B 組織')`, [
           kit.orgA,
           kit.orgB,
         ]),

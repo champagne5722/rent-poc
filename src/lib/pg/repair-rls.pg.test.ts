@@ -51,7 +51,7 @@ describe.skipIf(!adminUrl)('修繕紀錄的政策與觸發器（真實 PostgreSQ
     dbh = await createPgTestDatabase(adminUrl!, 4);
     withTx = createWithTx(pgDriver(dbh.pool));
     const o = dbh.owner;
-    await o.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner'), ($2, 'B', 'owner')`, [orgA, orgB]);
+    await o.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [orgA, orgB]);
     for (const [id, email] of [
       [lessor, 'lessor-r@example.com'],
       [lessee1, 'lessee1-r@example.com'],

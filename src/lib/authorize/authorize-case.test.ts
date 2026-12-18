@@ -21,7 +21,7 @@ const NOW = new Date('2026-01-01T00:00:00.000Z');
 const orgContext = (orgId: string, role: OrgRole, partyId = TEST_PARTY_ID): Extract<RequestContext, { kind: 'org' }> => ({
   kind: 'org',
   orgId,
-  orgKind: 'owner',
+  hasPracticeEntity: false,
   userId: TEST_USER_ID,
   partyId,
   role,

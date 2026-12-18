@@ -116,6 +116,8 @@ CREATE TABLE registry.mandate_requests (
   CHECK (status = 'pending_owner' OR owner_org_id IS NOT NULL),
   CHECK ((status = 'withdrawn') = (withdrawn_at IS NOT NULL)),
   CHECK ((draft_confirmed_at IS NULL) = (confirmed_unit_id IS NULL)),
+  -- 業者不委託自己（#855 丙段：組織沒有種類之後，業者的組織也能是屋主）
+  CONSTRAINT mandate_requests_not_self CHECK (owner_org_id IS NULL OR owner_org_id <> practice_org_id),
   CONSTRAINT mandate_requests_accepted_has_manager
     CHECK (status NOT IN ('accepted', 'ended', 'completed') OR (accepted_at IS NOT NULL AND manager_employment_id IS NOT NULL)),
   CONSTRAINT mandate_requests_manager_only_after_accept
@@ -333,7 +335,7 @@ DECLARE
   v_org text := nullif(current_setting('app.org_id', true), '');
 BEGIN
   IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
-     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'owner') THEN
+     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.mandate_request_transcript_for_owner 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
   END IF;
   RETURN QUERY
@@ -368,7 +370,7 @@ DECLARE
   v_state text;
 BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
-     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'owner') THEN
+     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.confirm_mandate_request_draft 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
   END IF;
   SELECT r.* INTO v_req FROM registry.mandate_requests r WHERE r.id = p_id AND r.owner_org_id = v_org FOR UPDATE OF r;
@@ -428,7 +430,7 @@ DECLARE
   v_label text;
 BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
-     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'owner') THEN
+     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.withdraw_mandate_request 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_id IS NULL OR p_now IS NULL OR p_notification_id IS NULL THEN
@@ -596,7 +598,7 @@ DECLARE
   v_key   text;
 BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
-     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'owner') THEN
+     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.submit_mandate_request 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_id IS NULL OR p_now IS NULL OR p_notification_id IS NULL THEN
@@ -915,7 +917,7 @@ DECLARE
   v_org text := nullif(current_setting('app.org_id', true), '');
 BEGIN
   IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
-     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'owner') THEN
+     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.mandate_requests_for_owner 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
   END IF;
   RETURN QUERY
@@ -1104,7 +1106,7 @@ DECLARE
   v_org text := nullif(current_setting('app.org_id', true), '');
 BEGIN
   IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
-     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'owner') THEN
+     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.owner_unit_options 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
   END IF;
   RETURN QUERY
@@ -1156,7 +1158,7 @@ DECLARE
   v_org text := nullif(current_setting('app.org_id', true), '');
 BEGIN
   IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
-     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'owner') THEN
+     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.owner_request_progress 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_now IS NULL THEN
@@ -1258,7 +1260,7 @@ DECLARE
   v_party text := nullif(current_setting('app.party_id', true), '');
 BEGIN
   IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
-     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'owner') THEN
+     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.owner_request_principal_notice 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
   END IF;
   RETURN QUERY
@@ -1317,7 +1319,7 @@ BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
-        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND o.kind = 'practice') THEN
+        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION 'registry.reissue_mandate_request_link 必須由業者組織的 admin 或 staff 呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300

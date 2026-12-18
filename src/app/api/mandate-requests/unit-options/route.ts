@@ -16,7 +16,6 @@ import { inOrgTxAs } from '@/lib/org-route';
 export async function GET() {
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.submit', { type: 'org' });
-    if (rc.orgKind !== 'owner') return jsonError(403, NOT_OWNER_ORG_MESSAGE);
     await authorize(tx, 'property.read', { type: 'org' });
     return jsonOk({ data: await listUnitOptions(tx) });
   });

@@ -645,7 +645,7 @@ describe('權限：只有主辦組織的 admin 與 staff', () => {
     revoke: () => revokeLink(req('POST'), { params: Promise.resolve({ id, confirmationId: link.confirmation_id }) }),
   });
   const hostContext = (role: 'admin' | 'staff' | 'viewer') =>
-    actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
+    actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
 
   it('staff 能讀狀態、重發與作廢', async () => {
     const { id, link } = await uploaded();
@@ -694,7 +694,7 @@ describe('權限：只有主辦組織的 admin 與 staff', () => {
       await db.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'lessee')`, [newUlid(), kit.orgA, caseId, partyId]);
       await db.query(`SELECT set_config('app.org_id', '', false)`);
     });
-    actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: TEST_USER_ID, partyId, role: 'admin', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role: 'admin', requestId: 't' });
     const expected = await snap(await getStatus(req('GET'), ctx(newUlid())));
     for (const [name, call] of Object.entries(calls(id, link))) {
       expect(await snap(await call()), name).toEqual(expected);

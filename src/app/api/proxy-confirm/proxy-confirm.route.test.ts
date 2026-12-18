@@ -92,14 +92,14 @@ interface ProxySide {
   user_id: string;
   request_id: string;
   org_name: string;
-  org_kind: string;
+  org_is_platform: boolean;
   email: string;
   display_name: string;
   role: string;
 }
 const proxySide = async (): Promise<ProxySide[]> =>
   pk.registry<ProxySide>(
-    `SELECT po.org_id, po.party_id, po.user_id, po.request_id, o.name AS org_name, o.kind AS org_kind, p.email, p.display_name, m.role
+    `SELECT po.org_id, po.party_id, po.user_id, po.request_id, o.name AS org_name, o.is_platform AS org_is_platform, p.email, p.display_name, m.role
        FROM registry.proxy_owners po
        JOIN control.orgs o ON o.id = po.org_id
        JOIN control.parties p ON p.id = po.party_id
@@ -344,7 +344,7 @@ describe('屋主確認', () => {
     expect(sides).toHaveLength(1);
     const side = sides[0];
     expect(side.request_id).toBe(p.id);
-    expect(side.org_kind).toBe('owner');
+    expect(side.org_is_platform).toBe(false);
     expect(side.org_name).toBe('王小明（代辦帳號）');
     expect(side.display_name).toBe('王小明');
     expect(side.email).toBe(proxyAccountEmail(side.party_id));

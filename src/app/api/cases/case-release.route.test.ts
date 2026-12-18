@@ -79,8 +79,8 @@ const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a
 const SETTLE_BODY = { settledOn: '2026-01-15', note: '業者已不處理，屋主自行結算' };
 
 const asPractice = (role: OrgRole = 'admin') =>
-  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
-const asOwnerOrg = (partyId: string, role: OrgRole = 'admin') => actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: newUlid(), partyId, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
+const asOwnerOrg = (partyId: string, role: OrgRole = 'admin') => actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId, role, requestId: 't' });
 const asParty = (partyId: string) => actAsContext({ kind: 'party', userId: newUlid(), partyId, requestId: 't' });
 
 const rowsOf = <T>(orgId: string, sql: string, params: unknown[] = [], partyId = TEST_PARTY_ID) =>
@@ -608,7 +608,7 @@ describe('資料函式自己擋：不信任呼叫端（route 的檢查之外再�
     const { leaseCaseId } = await seedManaged();
     await setState(leaseCaseId, 'settling');
     asOwnerOrg(WANG);
-    const rc = { kind: 'org' as const, orgId: kit.orgB, orgKind: 'owner' as const, userId: newUlid(), partyId: WANG, role: 'admin' as const, requestId: 't' };
+    const rc = { kind: 'org' as const, orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId: WANG, role: 'admin' as const, requestId: 't' };
     const result = await withCaseMemberTx(rc, { caseId: leaseCaseId, action: 'case.close' }, (tx) =>
       recordSettlement(tx, { caseId: tx.caseId, method: 'external', settledOn: '2026-01-15', note: '直接呼叫', evidence: null, actorPartyId: WANG, path: 'case_member' }),
     );

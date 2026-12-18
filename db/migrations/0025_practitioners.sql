@@ -236,7 +236,7 @@ BEGIN
   IF v_org IS NULL OR v_party IS NULL THEN
     RAISE EXCEPTION '必須在組織成員的脈絡內呼叫' USING ERRCODE = '42501';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'practice') THEN
+  IF NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION '只有執業主體組織的成員能登錄證書與任職' USING ERRCODE = '42501';
   END IF;
   IF NOT EXISTS (
@@ -1014,7 +1014,7 @@ BEGIN
     RETURN 'own';
   END IF;
   -- 平台組織與執業主體組織以外的呼叫者，只有屋主與執業主體組織能有綁定
-  IF NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind IN ('owner', 'practice')) THEN
+  IF NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RETURN 'none';
   END IF;
   -- org 的表有 FORCE RLS，函式擁有者也只看得到 app.org_id 的列，所以下面只會比對呼叫者自己組織的案件成員。

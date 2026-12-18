@@ -1,4 +1,4 @@
-// 明確建立 SEED_OWNER_EMAIL 指定的帳號，並加入預設組織（admin）（#424）。
+// 明確建立 SEED_OWNER_EMAIL 指定的帳號，替它建一個組織並當 admin（#424、#855 丙段）。
 // 先執行 npm run db:migrate。DATABASE_URL 的身分必須是 app_rw，與應用程式相同。
 // 必須在該 email 第一次登入之前執行。能重複執行：帳號已存在時沿用，不補成員資格。成功時以 0 結束。
 // 用法：DATABASE_URL=postgres://app_rw:...@host/db SEED_OWNER_EMAIL=you@example.com npm run db:seed-owner

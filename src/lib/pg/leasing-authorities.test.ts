@@ -28,7 +28,7 @@ describe('org.leasing_authorities', () => {
     practice = newUlid();
     unitId = newUlid();
     await asRole(db, 'app_owner', async () => {
-      await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '屋主', 'owner'), ($2, '包租業者', 'practice')`, [owner, practice]);
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '屋主'), ($2, '包租業者')`, [owner, practice]);
     });
     await inOrg(owner, (tx) => tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), unitId, '出租權源測試地址']));
   });

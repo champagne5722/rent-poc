@@ -58,7 +58,7 @@ async function addMemberRow(orgId: string, caseId: string, relation: 'lessor' | 
 }
 
 const asOrg = (orgId: string, partyId: string, role: OrgRole = 'admin') =>
-  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role, requestId: 't' });
 
 describe('GET /api/cases', () => {
   it('列出主辦組織的案件，新的在前，帶承租人名稱與目前合約狀態', async () => {

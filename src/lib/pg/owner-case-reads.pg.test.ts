@@ -51,7 +51,7 @@ describe.skipIf(!adminUrl)('屋主在包租案件與轉租案件的讀取（真�
     dbh = await createPgTestDatabase(adminUrl!, 4);
     withTx = createWithTx(pgDriver(dbh.pool));
     const o = dbh.owner;
-    await o.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '包租業者', 'practice'), ($2, '屋主組織', 'owner')`, [practiceOrg, ownerOrg]);
+    await o.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '包租業者'), ($2, '屋主組織')`, [practiceOrg, ownerOrg]);
     for (const [id, email] of [
       [ownerParty, 'owner211@example.com'],
       [tenantParty, 'tenant211@example.com'],

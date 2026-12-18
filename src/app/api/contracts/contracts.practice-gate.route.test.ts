@@ -39,10 +39,10 @@ const post = (body: Record<string, unknown>) => POST(new NextRequest('http://loc
 const preview = (id: string) => getPractitioners(new NextRequest('http://localhost/x'), ctx(id));
 
 function actAsPractice(orgId = kit.orgA): void {
-  actAsContext({ kind: 'org', orgId, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
 }
 function actAsOwner(orgId = kit.orgB): void {
-  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
 }
 
 const asOrg = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>): Promise<T> => withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, fn);
@@ -211,7 +211,7 @@ describe('共有的物件：業者送簽只得到布林', () => {
 
   it('兩位共有人各送一份申請給同一家業者：每份申請各依自己的屋主評估，各 1/2 一個人出面都沒達標', async () => {
     const orgC = newUlid();
-    await kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '弟弟', 'owner')`, [orgC]));
+    await kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '弟弟')`, [orgC]));
     const key = nextAnchorKey();
     const first = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID, roster: twoHalves(1), anchorKey: key });
     const second = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, ownerOrgId: orgC, kind: 'master_lease', submittedByPartyId: TEST_PARTY_ID, roster: twoHalves(2), anchorKey: key });

@@ -26,7 +26,7 @@ describe.skipIf(!adminUrl)('簽署標的 co_owner_consent（真實 PostgreSQL）
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 4);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${orgA}', 'A', 'owner'); RESET ROLE`);
+    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name) VALUES ('${orgA}', 'A'); RESET ROLE`);
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'co-owner-consent-pg-'));
   });
   afterAll(async () => {

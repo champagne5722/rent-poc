@@ -21,7 +21,7 @@ export async function POST(request: NextRequest, { params }: RequestConsentCtx) 
   if (decision !== 'agree' && decision !== 'object') return jsonError(400, 'decision 必須是 agree 或 object');
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'co_owner_consent.consent_notice', { type: 'org' });
-    if (!(await requestConsentTargetExists(tx, rc.orgKind, { requestId: ids.id, unitId: ids.unitId }))) return requestConsentNotFound();
+    if (!(await requestConsentTargetExists(tx, { requestId: ids.id, unitId: ids.unitId }))) return requestConsentNotFound();
     const checked = checkNoticeVersion('co_owner_consent_pii', body?.version);
     if (!checked.ok) return checked.response;
     await recordNoticeConsent(tx, rc.partyId, decision, checked.version);

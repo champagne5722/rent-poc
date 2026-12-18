@@ -22,7 +22,7 @@ describe.skipIf(!adminUrl)('分租單位、持有計數與封存（真實 Postgr
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 4);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${orgA}', 'A', 'owner'), ('${orgB}', 'B', 'owner'); RESET ROLE`);
+    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name) VALUES ('${orgA}', 'A'), ('${orgB}', 'B'); RESET ROLE`);
   });
   afterAll(async () => {
     await dbh.close();

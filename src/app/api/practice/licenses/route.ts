@@ -39,7 +39,7 @@ export async function POST(request: Request): Promise<Response> {
   );
 
   const result = await submitLicenseFlow(
-    { orgId: rc.orgId, orgKind: rc.orgKind, role: rc.role, userId: rc.userId, partyId: rc.partyId },
+    { orgId: rc.orgId, hasPracticeEntity: rc.hasPracticeEntity, role: rc.role, userId: rc.userId, partyId: rc.partyId },
     { kind: form.get('kind'), permitNo: form.get('permitNo'), files },
     defaultFlowDeps(),
   );

@@ -46,7 +46,7 @@ beforeEach(async () => {
   withTx = createWithTx(pgliteDriver(db));
   await owner(async () => {
     await db.query(
-      `INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲業者', 'practice'), ($2, '王先生', 'owner'), ($3, '乙業者', 'practice'), ($4, '李先生', 'owner')`,
+      `INSERT INTO control.orgs (id, name) VALUES ($1, '甲業者'), ($2, '王先生'), ($3, '乙業者'), ($4, '李先生')`,
       [practiceOrg, ownerOrg, otherPracticeOrg, thirdOwnerOrg],
     );
     const members: Array<[string, string, string, string]> = [

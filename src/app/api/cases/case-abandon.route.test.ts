@@ -72,8 +72,8 @@ const snap = async (res: Response) => ({ status: res.status, body: await res.tex
 const NOT_FOUND = { status: 404, body: JSON.stringify({ error: '案件不存在' }) };
 
 const asPractice = (role: OrgRole = 'admin', orgId: string = kit.orgA, partyId: string = TEST_PARTY_ID) =>
-  actAsContext({ kind: 'org', orgId, orgKind: 'practice', userId: TEST_USER_ID, partyId, role, requestId: 't' });
-const asOwnerOrg = (partyId: string, role: OrgRole = 'admin') => actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: newUlid(), partyId, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: true, userId: TEST_USER_ID, partyId, role, requestId: 't' });
+const asOwnerOrg = (partyId: string, role: OrgRole = 'admin') => actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId, role, requestId: 't' });
 const asParty = (partyId: string) => actAsContext({ kind: 'party', userId: newUlid(), partyId, requestId: 't' });
 
 const rowsOf = <T>(orgId: string, sql: string, params: unknown[] = [], partyId = TEST_PARTY_ID) =>

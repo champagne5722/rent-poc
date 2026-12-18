@@ -56,10 +56,10 @@ const req = () => new NextRequest('http://localhost/api/x', { method: 'GET' });
 const post = (body: Record<string, unknown>) => POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify(body) }));
 
 function actAsPractice(): void {
-  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
 }
 function actAsOwner(party = OWNER_PARTY, orgId = kit.orgB): void {
-  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId: party, role: 'admin', requestId: 't' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: party, role: 'admin', requestId: 't' });
 }
 
 interface Seeded {
@@ -128,7 +128,7 @@ describe('屋主讀包租合約本文（只讀 PDF）', () => {
     actAsOwner(STRANGER_PARTY);
     expect(await snap(await getMasterContract(req(), ctx(s.masterCaseId)))).toEqual(notFound);
     // 別的組織的人員
-    actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
     expect(await snap(await getMasterContract(req(), ctx(s.masterCaseId)))).toEqual(notFound);
     // 業者自己的人員（主辦組織，不是 lessor 成員）：走 GET /api/contracts/[id]，這支不給
     actAsPractice();

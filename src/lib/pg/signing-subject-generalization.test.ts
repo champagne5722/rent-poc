@@ -27,7 +27,7 @@ const lapseRows = async () => (await db.query<Row>('SELECT * FROM org.signing_la
 async function seedOrg(orgId: string, contractId: string, taskRef: string) {
   const taskId = newUlid();
   const signerId = newUlid();
-  await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, $2, 'owner')`, [orgId, `組織${taskRef}`]);
+  await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, $2)`, [orgId, `組織${taskRef}`]);
   await db.query('INSERT INTO org.contracts (id, org_id) VALUES ($1, $2)', [contractId, orgId]);
   await db.query(
     `INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id)

@@ -345,7 +345,7 @@ describe('收回', () => {
 
   it('viewer 收不回，回應與不存在相同；viewer 讀得到申請', async () => {
     const id = await register(orgA());
-    actAsContext({ kind: 'org', orgId: orgA(), orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 'test' });
+    actAsContext({ kind: 'org', orgId: orgA(), hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 'test' });
     const denied = await withdraw(req({ method: 'POST' }), ctx(id));
     const missing = await withdraw(req({ method: 'POST' }), ctx(newUlid()));
     expect(denied.status).toBe(404);

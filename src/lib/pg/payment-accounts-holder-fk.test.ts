@@ -23,7 +23,7 @@ describe('收款帳戶持有人的外鍵', () => {
   beforeEach(async () => {
     db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
-    await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner')`, [orgA]));
+    await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A')`, [orgA]));
   });
 
   const inA = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: orgA }, fn);

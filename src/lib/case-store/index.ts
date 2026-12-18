@@ -90,6 +90,7 @@ export {
 export {
   contractTypeForNewCase,
   createCaseFromProperty,
+  hostRoleOn,
   listAvailableCaseKinds,
   loadCaseEntryFacts,
   loadPracticeEligibility,

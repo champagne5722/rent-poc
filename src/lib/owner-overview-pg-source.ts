@@ -475,7 +475,7 @@ export function createPgOverviewSource(now: () => Date = () => new Date()): Owne
   return {
     async load(session: OwnerSession): Promise<OverviewFacts> {
       const rc = await requestContext();
-      if (rc.kind !== 'org' || rc.orgKind !== 'owner' || rc.orgId !== session.ownerOrgId || rc.partyId !== session.partyId) {
+      if (rc.kind !== 'org' || rc.orgId !== session.ownerOrgId || rc.partyId !== session.partyId) {
         throw new Error('屋主總覽的身分與請求脈絡不一致');
       }
       const facts = await withTx(toDbContext(rc), async (tx) => {

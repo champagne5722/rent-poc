@@ -2,7 +2,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { withTx } from '../pg/database';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { createAccount, ensureSeedOwnerAccounts, listIdentityOptions } from './account-service';
-import { DEFAULT_OWNER_ORG_ID } from './config';
 
 // 明確建立帳號（#424）。連線是 PGlite 的 app_rw。並發建立在真實 PostgreSQL 的測試見 account-create.pg.test.ts。
 
@@ -72,15 +71,14 @@ describe('ensureSeedOwnerAccounts', () => {
       (await tx.query<{ org_id: string; role: string }>('SELECT org_id, role FROM control.org_memberships')).rows,
     );
 
-  it('建立 SEED_OWNER_EMAIL 的帳號並加入預設組織 admin，不用登入', async () => {
+  it('建立 SEED_OWNER_EMAIL 的帳號，各自建一個組織並當 admin，不用登入（#855 丙段）', async () => {
     expect(await run({ SEED_OWNER_EMAIL: 'Owner@Example.com, second@example.com' })).toEqual([
       { email: 'owner@example.com', created: true },
       { email: 'second@example.com', created: true },
     ]);
-    expect(await memberships()).toEqual([
-      { org_id: DEFAULT_OWNER_ORG_ID, role: 'admin' },
-      { org_id: DEFAULT_OWNER_ORG_ID, role: 'admin' },
-    ]);
+    const rows = await memberships();
+    expect(rows.map((r) => r.role)).toEqual(['admin', 'admin']);
+    expect(new Set(rows.map((r) => r.org_id)).size).toBe(2);
   });
 
   it('重跑沿用帳號，不重複建立，也不把被移除的成員加回來', async () => {

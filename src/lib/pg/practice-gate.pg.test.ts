@@ -38,7 +38,7 @@ describe.skipIf(!adminUrl)('業者的閘與守門觸發器補洞（真實 Postgr
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 8);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲業者', 'practice'), ($2, '王先生', 'owner'), ($3, '乙業者', 'practice')`, [practiceOrg, ownerOrg, rivalOrg]);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲業者'), ($2, '王先生'), ($3, '乙業者')`, [practiceOrg, ownerOrg, rivalOrg]);
     await dbh.owner.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'p@example.com', 'p'), ($2, 'o@example.com', 'o'), ($3, 'r@example.com', 'r')`, [practiceParty, ownerParty, rivalParty]);
     for (const [orgId, partyId] of [[practiceOrg, practiceParty], [ownerOrg, ownerParty], [rivalOrg, rivalParty]]) {
       const userId = newUlid();

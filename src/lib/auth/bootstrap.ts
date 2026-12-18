@@ -1,5 +1,4 @@
 import {
-  DEFAULT_OWNER_ORG_ID,
   PLATFORM_ORG_ID,
   PLATFORM_OPERATOR_EMAILS_ENV,
   SEED_OWNER_EMAIL_ENV,
@@ -8,12 +7,13 @@ import { normalizeEmail } from './email';
 import type { OrgRole } from '../request-context';
 
 // 環境變數指定的第一批帳號（ADR-0022 決議 4、Consequences）。
-// - SEED_OWNER_EMAIL：A 線預設組織的 admin。既有資料掛在那個組織，這個帳號登入後看得到。
+// - SEED_OWNER_EMAIL：帳號第一次建立時建一個自己的組織並當 admin。migration 不再有固定 ID 的預設組織（#855 丙段）。
 // - PLATFORM_OPERATOR_EMAILS：平台營運者，沒有自助註冊，由環境變數建立。
 // SEED_OWNER_EMAIL 的帳號由 npm run db:seed-owner 明確建立（#424）。登入第一次建帳號時仍會補上這些成員資格，登入行為不變。
 
+/** orgId 是 null 時，表示替這個帳號建一個新的組織再加入（SEED_OWNER_EMAIL）。 */
 export interface BootstrapGrant {
-  orgId: string;
+  orgId: string | null;
   role: OrgRole;
 }
 
@@ -29,9 +29,9 @@ export function seedOwnerEmails(env: Readonly<Record<string, string | undefined>
   return emailList(env[SEED_OWNER_EMAIL_ENV]);
 }
 
-/** SEED_OWNER_EMAIL 的帳號加入預設組織時的成員資格。 */
+/** SEED_OWNER_EMAIL 的帳號：建一個自己的組織並當 admin。 */
 export function seedOwnerGrants(): BootstrapGrant[] {
-  return [{ orgId: DEFAULT_OWNER_ORG_ID, role: 'admin' }];
+  return [{ orgId: null, role: 'admin' }];
 }
 
 export function bootstrapGrants(email: string, env: Readonly<Record<string, string | undefined>>): BootstrapGrant[] {

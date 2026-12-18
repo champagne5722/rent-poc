@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bootstrapGrants } from './bootstrap';
-import { DEFAULT_OWNER_ORG_ID, PLATFORM_ORG_ID } from './config';
+import { PLATFORM_ORG_ID } from './config';
 import { generateOtpCode, hashOtp, hashSessionToken, newSessionToken, otpMatches, resolveAuthSecret } from './crypto';
 import { displayNameFromEmail, normalizeEmail } from './email';
 
@@ -62,10 +62,8 @@ describe('resolveAuthSecret', () => {
 });
 
 describe('bootstrapGrants（環境變數指定的第一批帳號）', () => {
-  it('SEED_OWNER_EMAIL 的帳號是預設組織的 admin', () => {
-    expect(bootstrapGrants('owner@example.com', { SEED_OWNER_EMAIL: 'Owner@Example.com' })).toEqual([
-      { orgId: DEFAULT_OWNER_ORG_ID, role: 'admin' },
-    ]);
+  it('SEED_OWNER_EMAIL 的帳號建一個自己的組織並當 admin（沒有固定 ID 的預設組織，#855 丙段）', () => {
+    expect(bootstrapGrants('owner@example.com', { SEED_OWNER_EMAIL: 'Owner@Example.com' })).toEqual([{ orgId: null, role: 'admin' }]);
   });
   it('PLATFORM_OPERATOR_EMAILS 是逗號分隔清單，成員加入平台組織', () => {
     const env = { PLATFORM_OPERATOR_EMAILS: ' ops@example.com, ops2@example.com ' };

@@ -6,11 +6,11 @@ import type { OrgRole } from '../request-context';
 // 讓 submitLicenseFlow 在 route 以外被呼叫時也不會放行 viewer（深度防禦，不取代 authorize）。
 
 /** 送件、補件是寫入：只有 practice 組織的 admin 與 staff。viewer 只能看。 */
-export function applicantMayWrite(actor: { orgKind: 'owner' | 'practice' | 'platform'; role: OrgRole }): boolean {
-  return actor.orgKind === 'practice' && (actor.role === 'admin' || actor.role === 'staff');
+export function applicantMayWrite(actor: { hasPracticeEntity: boolean; role: OrgRole }): boolean {
+  return actor.hasPracticeEntity && (actor.role === 'admin' || actor.role === 'staff');
 }
 
 /** 看進度：practice 組織的所有角色。 */
-export function applicantMayRead(actor: { orgKind: 'owner' | 'practice' | 'platform' }): boolean {
-  return actor.orgKind === 'practice';
+export function applicantMayRead(actor: { hasPracticeEntity: boolean }): boolean {
+  return actor.hasPracticeEntity;
 }

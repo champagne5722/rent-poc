@@ -12,7 +12,7 @@ describeContentFreeze('合約內容凍結（PGlite）', async () => {
     withTx: createWithTx(pgliteDriver(db)),
     async createOrg() {
       const id = newUlid();
-      await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner')`, [id]));
+      await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A')`, [id]));
       return id;
     },
     close: async () => {

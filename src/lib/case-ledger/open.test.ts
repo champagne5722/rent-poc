@@ -38,7 +38,7 @@ describe('openCaseLedger 與 cancelPeriodsAfterTermination', () => {
     db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
     await asRole(db, 'app_owner', async () => {
-      await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner')`, [orgA]);
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A')`, [orgA]);
     });
     await seedCases(withTx, [orgA], [CASE]);
   });

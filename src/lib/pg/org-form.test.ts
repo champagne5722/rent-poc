@@ -16,8 +16,8 @@ let testDb: TestDb;
 let db: PGliteInterface;
 let withTx: WithTx;
 
-const ownerOrg = newUlid(); // kind = owner，型態欄位為空
-const familyOrg = newUlid(); // kind = owner，之後轉成家族
+const ownerOrg = newUlid(); // 沒有執業主體，型態欄位為空
+const familyOrg = newUlid(); // 沒有執業主體，之後轉成家族
 const companyOrg = newUlid(); // practice，實體種類公司
 const firmOrg = newUlid(); // practice，實體種類商號
 const bareOrg = newUlid(); // practice，沒有執業主體
@@ -59,8 +59,8 @@ beforeEach(async () => {
   withTx = createWithTx(pgliteDriver(db));
   await owner(async () => {
     await db.query(
-      `INSERT INTO control.orgs (id, name, kind) VALUES ($1, '屋主甲', 'owner'), ($2, '屋主乙', 'owner'), ($3, '公司業者', 'practice'),
-                                                         ($4, '商號業者', 'practice'), ($5, '無主體業者', 'practice'), ($6, '屋主丙', 'owner')`,
+      `INSERT INTO control.orgs (id, name) VALUES ($1, '屋主甲'), ($2, '屋主乙'), ($3, '公司業者'),
+                                                         ($4, '商號業者'), ($5, '無主體業者'), ($6, '屋主丙')`,
       [ownerOrg, otherOrg, companyOrg, firmOrg, bareOrg, familyOrg],
     );
     const members: ReadonlyArray<[{ party: string; user: string }, string, [string, string] | null]> = [
@@ -90,23 +90,23 @@ const asOperatorIn = <T>(orgId: string, fn: (tx: OrgTx) => Promise<T>) =>
   withTx({ kind: 'operator', operatorId: people.operator.user, orgId, ticketId: 'desk:test' }, (tx) => fn(tx as OrgTx));
 const formEvents = (orgId: string, partyId: string) =>
   as(orgId, partyId, async (tx) => (await tx.query<Row>(`SELECT action, object_type, object_id, payload FROM audit.events WHERE action LIKE 'org_form.%' ORDER BY seq`)).rows);
-const orgRow = async (id: string) => (await ownerRows(`SELECT name, kind, org_form FROM control.orgs WHERE id = $1`, [id]))[0];
+const orgRow = async (id: string) => (await ownerRows(`SELECT name, is_platform, org_form FROM control.orgs WHERE id = $1`, [id]))[0];
 
 // ---------------------------------------------------------------------------
 describe('欄位與權限', () => {
-  it('新增的組織沒有型態，既有的 kind 不變', async () => {
-    expect(await orgRow(ownerOrg)).toMatchObject({ kind: 'owner', org_form: null });
-    expect(await orgRow(PLATFORM_ORG_ID)).toMatchObject({ kind: 'platform', org_form: null });
+  it('新增的組織沒有型態，平台組織以 is_platform 標示（#855 丙段拿掉 kind）', async () => {
+    expect(await orgRow(ownerOrg)).toMatchObject({ is_platform: false, org_form: null });
+    expect(await orgRow(PLATFORM_ORG_ID)).toMatchObject({ is_platform: true, org_form: null });
   });
 
   it('app_rw 直接 UPDATE 型態被拒絕，直接 INSERT 帶型態也被拒絕', async () => {
     await expect(asOwnerAdmin((tx) => tx.query(`UPDATE control.orgs SET org_form = 'family' WHERE id = '${ownerOrg}'`))).rejects.toThrow(/permission denied/);
     await expect(asOwnerAdmin((tx) => tx.query(`UPDATE control.orgs SET name = 'x' WHERE id = '${ownerOrg}'`))).rejects.toThrow(/permission denied/);
     await expect(
-      asOwnerAdmin((tx) => tx.query(`INSERT INTO control.orgs (id, name, kind, org_form) VALUES ('${newUlid()}', '新', 'owner', 'individual')`)),
+      asOwnerAdmin((tx) => tx.query(`INSERT INTO control.orgs (id, name, org_form) VALUES ('${newUlid()}', '新', 'individual')`)),
     ).rejects.toMatchObject({ code: '42501' });
     // 不帶型態的 INSERT 照舊成功
-    await asOwnerAdmin((tx) => tx.query(`INSERT INTO control.orgs (id, name, kind) VALUES ('${newUlid()}', '新', 'owner')`));
+    await asOwnerAdmin((tx) => tx.query(`INSERT INTO control.orgs (id, name) VALUES ('${newUlid()}', '新')`));
   });
 
   it('型態必須在列舉內，平台組織不得有型態', async () => {
@@ -282,15 +282,15 @@ describe('型態轉換', () => {
 
 // ---------------------------------------------------------------------------
 describe('讀取型態', () => {
-  it('欄位為空時依 kind 與執業主體推導', async () => {
-    expect(await as(ownerOrg, people.ownerAdmin.party, (tx) => readOrgForm(tx))).toBe('individual'); // owner
-    expect(await as(companyOrg, people.companyAdmin.party, (tx) => readOrgForm(tx))).toBe('corporate'); // practice + 公司
-    expect(await as(firmOrg, people.firmAdmin.party, (tx) => readOrgForm(tx))).toBe('individual'); // practice + 商號
-    expect(await as(bareOrg, people.bareAdmin.party, (tx) => readOrgForm(tx))).toBe('individual'); // practice + 沒有執業主體
+  it('欄位為空時依執業主體推導', async () => {
+    expect(await as(ownerOrg, people.ownerAdmin.party, (tx) => readOrgForm(tx))).toBe('individual'); // 沒有執業主體
+    expect(await as(companyOrg, people.companyAdmin.party, (tx) => readOrgForm(tx))).toBe('corporate'); // 執業主體是公司
+    expect(await as(firmOrg, people.firmAdmin.party, (tx) => readOrgForm(tx))).toBe('individual'); // 執業主體是商號
+    expect(await as(bareOrg, people.bareAdmin.party, (tx) => readOrgForm(tx))).toBe('individual'); // 沒有執業主體
     expect(await as(PLATFORM_ORG_ID, people.operator.party, (tx) => readOrgForm(tx))).toBeNull(); // platform
   });
 
-  it('欄位有值時回欄位，不管 kind 與執業主體', async () => {
+  it('欄位有值時回欄位，不管執業主體', async () => {
     await as(companyOrg, people.companyAdmin.party, (tx) => assignOrgForm(tx, 'individual'));
     expect(await as(companyOrg, people.companyAdmin.party, (tx) => readOrgForm(tx))).toBe('individual');
     await as(bareOrg, people.bareAdmin.party, (tx) => assignOrgForm(tx, 'corporate'));
@@ -385,6 +385,6 @@ describe('既有函式不受影響', () => {
   it('平台組織的成員與稽核鏈照常運作', async () => {
     const report = await as(PLATFORM_ORG_ID, people.operator.party, (tx) => verifyChain(tx));
     expect(report.ok).toBe(true);
-    expect(await ownerRows(`SELECT count(*)::int AS n FROM control.orgs WHERE kind = 'platform'`)).toEqual([{ n: 1 }]);
+    expect(await ownerRows(`SELECT count(*)::int AS n FROM control.orgs WHERE is_platform`)).toEqual([{ n: 1 }]);
   });
 });

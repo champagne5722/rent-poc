@@ -21,7 +21,7 @@ async function practiceContext() {
   try {
     const rc = await requestContext();
     if (rc.kind !== 'org') return { response: jsonError(403, '此操作需要組織身分') };
-    if (rc.orgKind !== 'practice') return { response: jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE) };
+    if (!rc.hasPracticeEntity) return { response: jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE) };
     return { rc };
   } catch (error) {
     if (error instanceof Unauthenticated) return { response: jsonError(401, error.message) };

@@ -9,7 +9,6 @@ import { createMockAnchorProvider, type MockAnchorProvider } from './mock-provid
 import type { AnchorProvider } from './provider';
 import { runVerifyAudit, verifyChainAnchors } from './verify-audit';
 
-const DEFAULT_ORG = '00000000000000000000000002'; // 種子的預設組織（0010_accounts_and_audit.sql），control.orgs 裡一起列出
 
 // verify-audit（MIL-88，ADR-0019 決議 13，P0-23 AC4）。逐組織 set_config 驗證本地鏈與已存的葉、證明、回執。
 // 竄改一律用超級使用者並關掉觸發器，模擬資料庫被入侵。
@@ -40,7 +39,7 @@ describe('verify-audit', () => {
   const kinds = async (orgId: string) => (await chainReport(orgId)).issues.map((i) => `${i.kind}@${i.seq}`);
 
   describe('沒被動過', () => {
-    it('四條鏈（平台、預設組織、A、B）都通過，檢查過的葉數量正確，不寫任何 log', async () => {
+    it('三條鏈（平台、A、B）都通過，檢查過的葉數量正確，不寫任何 log', async () => {
       await writeEvents(f, ORG_A, 3);
       await writeEvents(f, ORG_B, 2);
       await f.withTx({ kind: 'control' }, (tx) => appendAudit(tx, { action: 'tenant.login', actor: { type: 'system' } }));
@@ -49,20 +48,20 @@ describe('verify-audit', () => {
       await anchor();
 
       const result = await verify();
-      expect(result).toEqual({ chains: 4, ok: 4, failed: [], errors: 0, anchorsChecked: 4, checkedAt: NOW.toISOString() });
+      expect(result).toEqual({ chains: 3, ok: 3, failed: [], errors: 0, anchorsChecked: 4, checkedAt: NOW.toISOString() });
       expect(logger.entries).toEqual([]);
     });
 
     it('還沒有任何錨定的鏈：本地鏈通過就算通過，沒有葉可比對', async () => {
       await writeEvents(f, ORG_A, 2);
-      expect(await verify()).toMatchObject({ chains: 4, ok: 4, anchorsChecked: 0 });
+      expect(await verify()).toMatchObject({ chains: 3, ok: 3, anchorsChecked: 0 });
     });
 
     it('錨定之後又寫了新事件：新事件還沒被涵蓋，不算問題', async () => {
       await writeEvents(f, ORG_A, 2);
       await anchor();
       await writeEvents(f, ORG_A, 5);
-      expect(await verify()).toMatchObject({ ok: 4, failed: [] });
+      expect(await verify()).toMatchObject({ ok: 3, failed: [] });
     });
   });
 
@@ -76,7 +75,7 @@ describe('verify-audit', () => {
       const result = await verify();
 
       expect(result.failed).toEqual([{ chainId: ORG_A, local: [], anchors: ['anchored_hash_mismatch@4'] }]);
-      expect(result).toMatchObject({ chains: 4, ok: 3 });
+      expect(result).toMatchObject({ chains: 3, ok: 2 });
       const critical = logger.of('CRITICAL');
       expect(critical).toHaveLength(1);
       expect(critical[0].fields).toMatchObject({ chainId: ORG_A, anchorIssues: ['anchored_hash_mismatch@4'], localIssues: [] });
@@ -87,7 +86,7 @@ describe('verify-audit', () => {
     it('沒有錨定之前，同樣的竄改抓不到（ADR-0019 Consequences：未錨定的窗口）', async () => {
       await writeEvents(f, ORG_A, 4);
       await rewriteWholeChain(f.db, ORG_A);
-      expect(await verify()).toMatchObject({ ok: 4, failed: [] });
+      expect(await verify()).toMatchObject({ ok: 3, failed: [] });
     });
 
     it('只在竄改點之後才錨定的葉也對不上時才報；竄改點之前的葉仍符合', async () => {
@@ -170,7 +169,7 @@ describe('verify-audit', () => {
       await runVerifyAudit({ withTx: spying, providers: { mock: provider }, logger }, NOW);
 
       expect(seen[0]).toEqual({ kind: 'control' });
-      expect(seen.slice(1)).toEqual([orgCtx(PLATFORM_ORG), orgCtx(DEFAULT_ORG), orgCtx(ORG_A), orgCtx(ORG_B)]);
+      expect(seen.slice(1)).toEqual([orgCtx(PLATFORM_ORG), orgCtx(ORG_A), orgCtx(ORG_B)]);
     });
 
     it('一條鏈的驗證丟錯，不影響其他鏈；錯誤計入 errors 並寫 ERROR log', async () => {
@@ -182,7 +181,7 @@ describe('verify-audit', () => {
       }) as typeof f.withTx;
       const result = await runVerifyAudit({ withTx: flaky, providers: { mock: provider }, logger }, NOW);
 
-      expect(result).toMatchObject({ chains: 4, ok: 3, errors: 1, failed: [] });
+      expect(result).toMatchObject({ chains: 3, ok: 2, errors: 1, failed: [] });
       expect(logger.of('ERROR')).toHaveLength(1);
       expect(logger.of('ERROR')[0].fields).toMatchObject({ chainId: ORG_A, error: '連線中斷' });
     });

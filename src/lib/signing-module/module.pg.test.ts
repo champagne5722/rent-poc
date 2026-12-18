@@ -32,7 +32,7 @@ describe.skipIf(!adminUrl)('簽署模組（真實 PostgreSQL）', () => {
     dbh = await createPgTestDatabase(adminUrl!, 6);
     withTx = createWithTx(pgDriver(dbh.pool));
     await dbh.owner.query(
-      `SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${orgA}', 'A', 'owner'); RESET ROLE`,
+      `SET ROLE app_owner; INSERT INTO control.orgs (id, name) VALUES ('${orgA}', 'A'); RESET ROLE`,
     );
     // 審閱期（MIL-242）：交付日的填寫人要是真實的 party
     await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.parties (id, email, display_name) VALUES ('${partyA}', 'signing-pg@example.com', '測試'); RESET ROLE`);
@@ -162,7 +162,7 @@ describe.skipIf(!adminUrl)('簽署模組（真實 PostgreSQL）', () => {
 
   it('同一個服務商任務編號不能跨組織使用（路由列主鍵）', async () => {
     const orgB = newUlid();
-    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${orgB}', 'B', 'owner'); RESET ROLE`);
+    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name) VALUES ('${orgB}', 'B'); RESET ROLE`);
     const provider = liveProvider({ createTask: async () => ({ taskRef: 'pg-shared' }) });
     const first = await newDraft();
     await moduleWith(provider).send(first, document, signers);

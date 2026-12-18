@@ -28,7 +28,7 @@ export function memoryLogger(): AuditLogger & { entries: LogEntry[]; of(severity
 /** 建立 A、B 兩個組織（control.orgs 的目錄列），建鏈不需要，但 verify-audit 靠它列出要驗的鏈。 */
 export async function seedOrgs(f: AuditFixture): Promise<void> {
   await asSuperuser(f.db, async () => {
-    await f.db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲組織', 'owner'), ($2, '乙組織', 'owner')`, [ORG_A, ORG_B]);
+    await f.db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲組織'), ($2, '乙組織')`, [ORG_A, ORG_B]);
   });
 }
 

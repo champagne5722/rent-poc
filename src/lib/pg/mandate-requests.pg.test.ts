@@ -35,7 +35,7 @@ describe.skipIf(!adminUrl)('申請（真實 PostgreSQL）', () => {
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 6);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲業者', 'practice'), ($2, '王先生', 'owner')`, [practiceOrg, ownerOrg]);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲業者'), ($2, '王先生')`, [practiceOrg, ownerOrg]);
     await dbh.owner.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'p@example.com', 'p'), ($2, 'o@example.com', 'o')`, [practiceParty, ownerParty]);
     await dbh.owner.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '12345678', '甲業者有限公司', 'company', $2)`, [entityId, practiceOrg]);
     await dbh.owner.query(`INSERT INTO registry.practice_licenses (id, entity_id, kind, state) VALUES ($1, $2, 'management', 'verified')`, [newUlid(), entityId]);

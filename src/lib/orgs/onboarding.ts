@@ -38,7 +38,7 @@ async function requireNoIdentity(token: string | undefined, deps: OnboardingDeps
 /** 建 control.orgs 與第一位 admin，把 session 切到新組織，寫 org.create 與 member.grant。 */
 async function createOrgAndAdmin(tx: OrgTx, session: SessionRow, input: { orgId: string; name: string; kind: 'owner' | 'practice'; now: Date }) {
   const at = input.now.toISOString();
-  await tx.query('INSERT INTO control.orgs (id, name, kind, created_at) VALUES ($1, $2, $3, $4)', [input.orgId, input.name, input.kind, at]);
+  await tx.query('INSERT INTO control.orgs (id, name, created_at) VALUES ($1, $2, $3)', [input.orgId, input.name, at]);
   const membershipId = newUlid();
   await tx.query(
     `INSERT INTO control.org_memberships (id, org_id, user_id, role, created_at) VALUES ($1, $2, $3, 'admin', $4)`,

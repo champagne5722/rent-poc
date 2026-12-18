@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
-import { listAvailableCaseKinds } from '@/lib/case-store';
+import { hostRoleOn, listAvailableCaseKinds } from '@/lib/case-store';
 import { jsonOk, jsonError } from '@/lib/http';
 import { inOrgTx, inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
@@ -24,8 +24,8 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     await authorize(tx, 'property.read', { type: 'property', id });
     const property = await getProperty(tx, id);
     if (!property) return propertyNotFound();
-    // 平台營運者的組織沒有物件，也不建案件
-    const available = rc.orgKind === 'platform' ? [] : await listAvailableCaseKinds(tx, { orgId: rc.orgId, orgKind: rc.orgKind }, property);
+    // 主辦的角色由關係決定（#855 丙段）
+    const available = await listAvailableCaseKinds(tx, { orgId: rc.orgId, hostRole: await hostRoleOn(tx, property.rental_unit_id) }, property);
     return jsonOk({ data: { ...property, available_case_kinds: available } });
   });
 }

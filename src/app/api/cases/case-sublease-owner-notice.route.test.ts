@@ -60,10 +60,10 @@ const req = (method: string, payload?: unknown) =>
 const post = (body: Record<string, unknown>) => POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify(body) }));
 
 function actAsPractice(role: 'admin' | 'staff' | 'viewer' = 'admin'): void {
-  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
 }
 function actAsOwner(): void {
-  actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: TEST_USER_ID, partyId: OWNER_PARTY, role: 'admin', requestId: 't' });
+  actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: OWNER_PARTY, role: 'admin', requestId: 't' });
 }
 
 const inPractice = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
@@ -456,7 +456,7 @@ describe('不洩漏：屋主、承租人與別的組織對通知一律是零列�
   it('別的組織：讀不到、補寄不到，回應與案件不存在相同', async () => {
     const s = await subleaseSent();
     await complete(s);
-    actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
     const ghost = newUlid();
     expect(await snap(await getNotice(req('GET'), ctx(s.subleaseCaseId)))).toEqual(await snap(await getNotice(req('GET'), ctx(ghost))));
     expect(await snap(await resendNotice(req('POST'), ctx(s.subleaseCaseId)))).toEqual(await snap(await resendNotice(req('POST'), ctx(ghost))));

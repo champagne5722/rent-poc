@@ -27,7 +27,7 @@ describe.skipIf(!adminUrl)('錨定函式的呼叫脈絡（真實 PostgreSQL）',
 
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 1);
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner'), ($2, 'B', 'owner')`, [orgA, orgB]);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [orgA, orgB]);
     await dbh.owner.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'p@example.com', 'x')`, [partyId]);
     await withTx()({ kind: 'org', orgId: orgA }, (tx) => appendAudit(tx, { action: 'member.grant' }));
     await withTx()({ kind: 'org', orgId: orgB }, (tx) => appendAudit(tx, { action: 'member.grant' }));

@@ -15,7 +15,7 @@ export type PractitionerPageLoad =
 /** 載入本人的證書、任職與個資告知狀態。沒登入時丟 Unauthenticated，由頁面導向登入。 */
 export async function loadPractitionerPage(): Promise<PractitionerPageLoad> {
   const rc = await requestContext();
-  if (rc.kind !== 'org' || rc.orgKind !== 'practice') return { kind: 'forbidden' };
+  if (rc.kind !== 'org' || !rc.hasPracticeEntity) return { kind: 'forbidden' };
   try {
     return await withTx(toDbContext(rc), async (tx) => {
       bindAccessContext(tx, rc);

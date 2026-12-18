@@ -84,9 +84,9 @@ describe('第一次登入：沒有任何身分', () => {
     expect(await createOwnerOrg(token, { name: '王小明的屋主組織' }, { now: now() })).toEqual({ status: 'ok', landing: '/owner' });
 
     const rc = await resolveRequestContext(token, now(), 'r');
-    expect(rc).toMatchObject({ kind: 'org', orgKind: 'owner', role: 'admin' });
-    const org = await kit.asOwner(async (db) => (await db.query<{ name: string; kind: string }>('SELECT name, kind FROM control.orgs WHERE id = $1', [(rc as { orgId: string }).orgId])).rows[0]);
-    expect(org).toEqual({ name: '王小明的屋主組織', kind: 'owner' });
+    expect(rc).toMatchObject({ kind: 'org', hasPracticeEntity: false, role: 'admin' });
+    const org = await kit.asOwner(async (db) => (await db.query<{ name: string; is_platform: boolean }>('SELECT name, is_platform FROM control.orgs WHERE id = $1', [(rc as { orgId: string }).orgId])).rows[0]);
+    expect(org).toEqual({ name: '王小明的屋主組織', is_platform: false });
   });
 
   it('建組織寫 org.create 與 member.grant，進新組織自己的鏈', async () => {
@@ -144,7 +144,7 @@ describe('「我是經理人」：建執業主體組織與待驗證的業別', (
     expect(await createPracticeOrg(token, practiceForm({ kinds: ['management', 'brokerage'] }), { now: now() })).toEqual({ status: 'ok', landing: '/' });
 
     const rc = await resolveRequestContext(token, now(), 'r');
-    expect(rc).toMatchObject({ kind: 'org', orgKind: 'practice', role: 'admin' });
+    expect(rc).toMatchObject({ kind: 'org', hasPracticeEntity: true, role: 'admin' });
     const orgId = (rc as { orgId: string }).orgId;
 
     const entities = await registry<{ tax_id: string; name: string; entity_type: string; org_id: string }>('SELECT tax_id, name, entity_type, org_id FROM registry.practice_entities');
@@ -193,7 +193,7 @@ describe('「我是經理人」：建執業主體組織與待驗證的業別', (
     expect(claims[0].payload).toMatchObject({ tax_id: '12345678', name: '搶先登錄有限公司', kinds: ['management', 'master_lease'], claimant_org_id: (secondRc as { orgId: string }).orgId });
 
     // 認領方的組織存在，帳號是 admin，但沒有登錄執業主體；稽核事件只寫認領方自己的鏈
-    expect(secondRc).toMatchObject({ orgKind: 'practice', role: 'admin' });
+    expect(secondRc).toMatchObject({ hasPracticeEntity: true, role: 'admin' });
     // 稽核匯出看不出統編已被登錄：兩個組織的事件完全一樣
     const firstRc = (await resolveRequestContext(first.token, now(), 'r')) as { orgId: string };
     expect(await auditActions((secondRc as { orgId: string }).orgId)).toEqual(['org.create', 'member.grant', 'practice_entity.register']);

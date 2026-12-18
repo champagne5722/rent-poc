@@ -225,12 +225,12 @@ describe('送出申請前必須同意告知', () => {
     expect((await submit(id, [unitId])).status).toBe(409);
   });
 
-  it('decision 不是 agree 或 object：400。業者組織呼叫：403', async () => {
+  it('decision 不是 agree 或 object：400。業者那一方呼叫：與不存在相同的 404（#855 丙段起依關係判斷）', async () => {
     const { id } = await boundRequest();
     expect((await decide(id, 'maybe')).status).toBe(400);
     asPractice();
-    expect((await decide(id, 'agree')).status).toBe(403);
-    expect((await getNoticeOf(id)).status).toBe(403);
+    expect((await decide(id, 'agree')).status).toBe(404);
+    expect((await getNoticeOf(id)).status).toBe(404);
   });
 });
 
@@ -363,10 +363,11 @@ describe('屋主的申請上的告知狀態（MIL-210 畫面段，F1）', () => 
     expect(practiceView).not.toContain('is_submitter');
   });
 
-  it('函式只給屋主組織的成員：業者組織與營運者脈絡被拒', async () => {
+  it('業者那一方讀不到屋主端的告知狀態：零列，與不存在相同（#855 丙段起任何組織都能是屋主）', async () => {
     const { id } = await boundRequest();
-    await expect(
-      withTx({ kind: 'org', orgId: practice.orgId, partyId: practice.partyId }, (tx) => tx.query('SELECT * FROM registry.owner_request_principal_notice($1)', [id])),
-    ).rejects.toThrow(/必須由屋主組織的成員呼叫/);
+    const rows = await withTx({ kind: 'org', orgId: practice.orgId, partyId: practice.partyId }, (tx) =>
+      tx.query('SELECT * FROM registry.owner_request_principal_notice($1)', [id]).then((r) => r.rows),
+    );
+    expect(rows).toEqual([]);
   });
 });

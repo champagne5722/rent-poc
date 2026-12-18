@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { toDbContext, Unauthenticated, type RequestContext } from './request-context';
 import { buildBeginSql } from './pg/with-tx';
 
-const SEED_DEFAULT_ORG = '00000000000000000000000002';
+const SEED_DEFAULT_ORG = '00000000000000000000000002'; // 任意的組織 ID
 
 describe('Unauthenticated', () => {
   it('預設原因是 no_session，可帶原因；訊息不洩漏細節', () => {
@@ -18,7 +18,7 @@ describe('toDbContext', () => {
   const org: RequestContext = {
     kind: 'org',
     orgId: SEED_DEFAULT_ORG,
-    orgKind: 'owner',
+    hasPracticeEntity: false,
     userId: '00000000000000000000000003',
     partyId: '00000000000000000000000004',
     role: 'admin',

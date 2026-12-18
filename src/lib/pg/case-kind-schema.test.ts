@@ -14,7 +14,7 @@ beforeAll(async () => {
   testDb = await createTestDb();
   db = await testDb.fresh();
   await asRole(db, 'app_owner', () =>
-    db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '屋主組織', 'owner'), ($2, '業者組織', 'practice')`, [ownerOrg, practiceOrg]),
+    db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '屋主組織'), ($2, '業者組織')`, [ownerOrg, practiceOrg]),
   );
 });
 afterAll(() => testDb.close());

@@ -25,7 +25,7 @@ afterAll(() => kit.close());
 beforeEach(async () => {
   await kit.reset();
   await seedPracticeOrg(kit, { orgId: kit.orgA });
-  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
 });
 
 const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -65,7 +65,7 @@ describe('出租人欄位的鎖（補丁二）', () => {
 
   it('自管租賃合約：出租人由屋主自己填，沒有鎖', async () => {
     const propertyId = await createPropertyAt(kit, 'verified', { orgId: kit.orgB });
-    actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
     const created = await post({ property_id: propertyId, case_kind: 'lease' });
     expect(created.status).toBe(201);
     const id = (await json(created)).data.id as string;

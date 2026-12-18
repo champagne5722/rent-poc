@@ -57,7 +57,7 @@ const disableCategoryReq = (id: string) =>
 const disableItemReq = (id: string) =>
   disableItemRoute(new NextRequest(`http://localhost/api/equipment-vocabulary/${id}/disable`, { method: 'POST' }), idCtx(id));
 const actAsRole = (orgId: string, role: 'admin' | 'staff' | 'viewer') =>
-  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
 const names = (items: Item[]) => items.map((i) => i.name);
 
 describe('GET /api/equipment-vocabulary', () => {

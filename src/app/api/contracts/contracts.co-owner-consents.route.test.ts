@@ -345,7 +345,7 @@ describe('存取控制：回應與「不存在」逐位元相同', () => {
   it('唯讀成員：四個 route 與告知都回 404', async () => {
     const { contractId } = await ready();
     const { data } = await json(await upload(contractId));
-    actAsContext({ kind: 'org', orgId: kit.kit.orgA, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 'test' });
+    actAsContext({ kind: 'org', orgId: kit.kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 'test' });
     const missing = await (await list(newUlid())).text();
     for (const res of [await list(contractId), await upload(contractId), await readFile(contractId, data.id), await withdraw(contractId, data.id), await notice(contractId)]) {
       expect(res.status).toBe(404);

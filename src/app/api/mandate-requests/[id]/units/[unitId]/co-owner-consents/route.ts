@@ -29,7 +29,7 @@ export async function GET(_request: NextRequest, { params }: RequestConsentCtx) 
   if (!validRequestConsentIds(ids)) return requestConsentNotFound();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'co_owner_consent.read', { type: 'org' });
-    if (!(await requestConsentTargetExists(tx, rc.orgKind, { requestId: ids.id, unitId: ids.unitId }))) return requestConsentNotFound();
+    if (!(await requestConsentTargetExists(tx, { requestId: ids.id, unitId: ids.unitId }))) return requestConsentNotFound();
     return jsonOk({ data: await getRequestConsentList(tx, ids.id, ids.unitId, rc.partyId) });
   });
 }

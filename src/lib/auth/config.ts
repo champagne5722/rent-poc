@@ -31,9 +31,11 @@ export const SESSION_COOKIE = 'rp_session';
 /** proxy 設在請求標頭上的目前路徑，根 layout 靠它判斷是否需要登入（server component 讀不到 pathname）。 */
 export const PATH_HEADER = 'x-rp-path';
 
-/** A 線種子（db/migrations/0010_accounts_and_audit.sql）的固定組織 ID。 */
+/** 平台組織的固定 ID（db/migrations/0010_accounts_and_audit.sql）。預設組織已拿掉（ADR-0111 決議 4，#855 丙段）。 */
 export const PLATFORM_ORG_ID = '00000000000000000000000001';
-export const DEFAULT_OWNER_ORG_ID = '00000000000000000000000002';
+
+/** SEED_OWNER_EMAIL 的帳號第一次建立時，替它建的組織名稱。 */
+export const SEED_OWNER_ORG_NAME = '預設組織';
 
 /** 環境變數名稱。SEED_OWNER_EMAIL 與 PLATFORM_OPERATOR_EMAILS 是逗號分隔的 email 清單。 */
 export const SEED_OWNER_EMAIL_ENV = 'SEED_OWNER_EMAIL';

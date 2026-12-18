@@ -13,7 +13,7 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
   describeListingLocation(async () => {
     const dbh = await createPgTestDatabase(adminUrl!, 2);
     const [orgA, orgB] = [newUlid(), newUlid()];
-    await dbh.owner.query("INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲', 'owner'), ($2, '乙', 'owner')", [orgA, orgB]);
+    await dbh.owner.query("INSERT INTO control.orgs (id, name) VALUES ($1, '甲'), ($2, '乙')", [orgA, orgB]);
     return { withTx: createWithTx(pgDriver(dbh.pool)), orgA, orgB, close: () => dbh.close() };
   });
 });

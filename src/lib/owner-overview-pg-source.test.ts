@@ -152,7 +152,7 @@ async function ownCase(o: OwnerAccount, r: Registered): Promise<string> {
   asOwner(o);
   const property = await casePropertyOf(pk.kit, r.propertyId, { orgId: o.orgId, partyId: o.partyId });
   return withTx({ kind: 'org', orgId: o.orgId, partyId: o.partyId }, (tx) =>
-    createLeaseCase(tx, { orgId: o.orgId, orgKind: 'owner', businessType: 'self_managed', lessorPartyId: o.partyId, property }),
+    createLeaseCase(tx, { orgId: o.orgId, hostRole: 'owner', businessType: 'self_managed', lessorPartyId: o.partyId, property }),
   );
 }
 

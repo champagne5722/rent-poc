@@ -93,7 +93,7 @@ const body = (accountId: string, over: Record<string, unknown> = {}) => ({
 });
 
 const asOrg = (orgId: string, partyId: string, role: OrgRole = 'admin') =>
-  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role, requestId: 't' });
 
 const addMemberRow = (orgId: string, caseId: string, relation: 'lessor' | 'lessee', email: string, name: string) =>
   withTx({ kind: 'org', orgId }, async (tx) => {

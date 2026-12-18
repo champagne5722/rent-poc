@@ -23,10 +23,10 @@ export async function requirePracticeActor(action: ActionId): Promise<{ ok: true
     throw error;
   }
   if (rc.kind !== 'org') return { ok: false, response: jsonError(403, '此操作需要組織身分') };
-  if (rc.orgKind !== 'practice') return { ok: false, response: jsonError(403, PRACTICE_ONLY_MESSAGE) };
+  if (!rc.hasPracticeEntity) return { ok: false, response: jsonError(403, PRACTICE_ONLY_MESSAGE) };
   const denied = await authorizeOnly(action, { type: 'org' });
   if (denied) return { ok: false, response: denied };
-  return { ok: true, actor: { orgId: rc.orgId, orgKind: rc.orgKind, role: rc.role, userId: rc.userId, partyId: rc.partyId } };
+  return { ok: true, actor: { orgId: rc.orgId, hasPracticeEntity: rc.hasPracticeEntity, role: rc.role, userId: rc.userId, partyId: rc.partyId } };
 }
 
 /** 讀 multipart 的檔案欄位。過大與過多的檔案在讀進記憶體之前擋下。 */

@@ -90,7 +90,7 @@ describe('執業主體送件', () => {
 
   it('屋主組織與唯讀成員不能送件', async () => {
     const a = await t.practiceAccount('a@example.com');
-    expect(await submitLicenseFlow({ ...a, orgKind: 'owner' }, { kind: 'management', permitNo: 'x', files: [pdf()] }, t.deps)).toEqual({ status: 'forbidden' });
+    expect(await submitLicenseFlow({ ...a, hasPracticeEntity: false }, { kind: 'management', permitNo: 'x', files: [pdf()] }, t.deps)).toEqual({ status: 'forbidden' });
     expect(await submitLicenseFlow({ ...a, role: 'viewer' }, { kind: 'management', permitNo: 'x', files: [pdf()] }, t.deps)).toEqual({ status: 'forbidden' });
   });
 

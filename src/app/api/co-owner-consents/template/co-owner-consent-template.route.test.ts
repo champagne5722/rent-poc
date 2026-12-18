@@ -21,7 +21,7 @@ beforeEach(async () => {
 });
 
 function actAsRole(role: OrgRole): void {
-  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
 }
 
 describe('GET /api/co-owner-consents/template', () => {

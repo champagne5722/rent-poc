@@ -191,42 +191,34 @@ describe('PostgreSQL 骨架', () => {
   });
 
   describe('種子', () => {
-    it('有一個平台組織與一個預設組織', async () => {
+    it('只有平台組織，沒有固定 ID 的預設組織（ADR-0111 決議 4，#855 丙段）', async () => {
       const db = await testDb.fresh();
       try {
-        const { rows } = await db.query<{ kind: string }>('SELECT kind FROM control.orgs ORDER BY kind');
-        expect(rows.map((r) => r.kind)).toEqual(['owner', 'platform']);
+        const { rows } = await db.query<{ id: string; is_platform: boolean }>('SELECT id, is_platform FROM control.orgs ORDER BY id');
+        expect(rows).toEqual([{ id: '00000000000000000000000001', is_platform: true }]);
       } finally {
         await db.close();
       }
     });
 
-    it('預設組織不是執業主體，且 orgs 沒有其他必填欄位，C 線轉成屋主組織只需 UPDATE 與新增成員', async () => {
-      const { rows } = await testDb.base.query<{ kind: string }>(
-        `SELECT kind FROM control.orgs WHERE kind <> 'platform'`,
+    it('組織沒有種類欄位，必填的只有編號與名稱', async () => {
+      const columns = await testDb.base.query<{ column_name: string }>(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'control' AND table_name = 'orgs' ORDER BY 1`,
       );
-      expect(rows).toEqual([{ kind: 'owner' }]);
+      expect(columns.rows.map((r) => r.column_name)).not.toContain('kind');
       const required = await testDb.base.query<{ column_name: string }>(
         `SELECT column_name FROM information_schema.columns
           WHERE table_schema = 'control' AND table_name = 'orgs'
             AND is_nullable = 'NO' AND column_default IS NULL ORDER BY 1`,
       );
-      expect(required.rows.map((r) => r.column_name)).toEqual(['id', 'kind', 'name']);
-      const db = await testDb.raw();
-      try {
-        await db.exec(`UPDATE control.orgs SET name = '某屋主' WHERE kind = 'owner'`);
-        const renamed = await db.query<{ name: string }>(`SELECT name FROM control.orgs WHERE kind = 'owner'`);
-        expect(renamed.rows[0].name).toBe('某屋主');
-      } finally {
-        await db.close();
-      }
+      expect(required.rows.map((r) => r.column_name)).toEqual(['id', 'name']);
     });
 
     it('平台組織只能有一個', async () => {
       const db = await testDb.raw();
       try {
         await expect(
-          db.exec(`INSERT INTO control.orgs (id, name, kind) VALUES ('00000000000000000000000003', '第二個', 'platform')`),
+          db.exec(`INSERT INTO control.orgs (id, name, is_platform) VALUES ('00000000000000000000000003', '第二個', true)`),
         ).rejects.toThrow(/duplicate key|unique/i);
       } finally {
         await db.close();
@@ -237,7 +229,7 @@ describe('PostgreSQL 骨架', () => {
       const db = await testDb.raw();
       try {
         await expect(
-          db.exec(`INSERT INTO control.orgs (id, name, kind) VALUES ('12', '壞 ID', 'owner')`),
+          db.exec(`INSERT INTO control.orgs (id, name) VALUES ('12', '壞 ID')`),
         ).rejects.toThrow(/check|violates/i);
       } finally {
         await db.close();

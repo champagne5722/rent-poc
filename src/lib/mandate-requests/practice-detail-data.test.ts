@@ -30,13 +30,12 @@ beforeEach(async () => {
   await kit.reset();
   await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang@example.com', '王先生')`, [WANG_PARTY]));
   await seedPracticeOrg(kit, { orgId: kit.orgA });
-  // loadRequestDetail 會先問資料庫這份申請是不是代辦申請（MIL-263 段一），那個函式要求呼叫者的組織在資料庫裡是業者
-  await kit.asOwner((db) => db.query(`UPDATE control.orgs SET kind = 'practice' WHERE id = $1`, [kit.orgA]));
+  // loadRequestDetail 會先問資料庫這份申請是不是代辦申請（MIL-263 段一），那個函式要求呼叫者的組織有執業主體（seedPracticeOrg 已建）
   actAsPractice();
 });
 
 function actAsPractice(role: OrgRole = 'admin', orgId = kit.orgA): void {
-  actAsContext({ kind: 'org', orgId, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
 }
 
 const inPractice = <T>(fn: (tx: OrgTx) => Promise<T>, orgId = kit.orgA) => withTx({ kind: 'org', orgId, partyId: TEST_PARTY_ID }, fn);
@@ -95,7 +94,7 @@ describe('委託人（F4）', () => {
   it('別的業者拿這份申請的 ID：讀不到', async () => {
     const g = await granted();
     const rival = newUlid();
-    await kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '別的業者', 'practice')`, [rival]));
+    await kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '別的業者')`, [rival]));
     await seedPracticeOrg(kit, { orgId: rival, managerPartyId: newUlid() });
     expect(await inPractice((tx) => loadRequestPrincipal(tx, g.requestId, { role: 'admin', status: 'accepted' }), rival)).toEqual({ access: 'unavailable' });
   });
@@ -192,7 +191,7 @@ describe('loadRequestDetail 的業者分支', () => {
 });
 
 describe('loadRequestDetail 的屋主分支：業者建立的案件（MIL-252）', () => {
-  const actAsOwner = (partyId = WANG_PARTY) => actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: newUlid(), partyId, role: 'admin', requestId: 'test' });
+  const actAsOwner = (partyId = WANG_PARTY) => actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: newUlid(), partyId, role: 'admin', requestId: 'test' });
 
   it('業者建立案件前 caseId 是 null，建立後是案件 ID', async () => {
     const g = await granted();
