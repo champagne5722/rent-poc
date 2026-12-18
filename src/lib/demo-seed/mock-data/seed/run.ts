@@ -2,7 +2,12 @@ import { MOCK_DATA, shiftMockData } from '../index';
 import { offsetForRunDate, type SpecDate } from '../dates';
 import { resolveBuildOrder } from '../build-order';
 import { seedAccounts, seedLicenses, seedMemberships, seedOperators, seedOrganizations, seedPractitioners } from './accounts-orgs';
-import { seedMovableCatalog, seedOwnerMovables } from './movables';
+import { recordBlockedLayer } from './blocked';
+import { seedLeaseCases } from './leases';
+import { seedInquiries, seedListings } from './listings';
+import { seedUpstreamCases } from './cases';
+import { seedHostMovables, seedMovableCatalog, seedOwnerMovables } from './movables';
+import { seedRequests } from './requests';
 import { seedProperties, seedRentalUnits } from './properties';
 import type { MockSeedDeps, SeedCtx, SeedStepResult } from './ctx';
 
@@ -30,6 +35,29 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
   rental_units: seedRentalUnits,
   movable_catalog: seedMovableCatalog,
   movables: seedOwnerMovables,
+  cases_upstream: seedUpstreamCases,
+  listings: seedListings,
+  inquiries: seedInquiries,
+  cases_downstream: async (ctx) => {
+    await seedLeaseCases(ctx);
+    recordBlockedLayer(ctx, 'proxy');
+  },
+  case_links: async (ctx) => recordBlockedLayer(ctx, 'case_links'),
+  case_consents: async (ctx) => recordBlockedLayer(ctx, 'case_consents'),
+  contracts_content: async (ctx) => recordBlockedLayer(ctx, 'contracts_content'),
+  contracts_state: async (ctx) => recordBlockedLayer(ctx, 'contracts_state'),
+  listing_auto_delist: async (ctx) => recordBlockedLayer(ctx, 'listing_auto_delist'),
+  handovers: async (ctx) => recordBlockedLayer(ctx, 'handovers'),
+  repairs: async (ctx) => recordBlockedLayer(ctx, 'repairs'),
+  ledger: async (ctx) => {
+    recordBlockedLayer(ctx, 'ledger');
+    recordBlockedLayer(ctx, 'health');
+  },
+  requests: async (ctx) => {
+    await seedRequests(ctx);
+    // 管理方的動產要放進受託的租賃單位，位置的閘要求有效的申請，所以排在申請之後
+    await seedHostMovables(ctx);
+  },
 };
 
 export interface MockSeedOptions {
@@ -53,6 +81,10 @@ export async function runMockSeed(deps: MockSeedDeps, options: MockSeedOptions =
     titleholders: new Map(),
     properties: new Map(),
     movables: new Map(),
+    requests: new Map(),
+    cases: new Map(),
+    listings: new Map(),
+    inquiries: new Map(),
   };
   for (const key of resolveBuildOrder()) {
     const run = RUNNERS[key];

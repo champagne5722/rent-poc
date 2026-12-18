@@ -20,7 +20,7 @@ import { withTx } from '../../../pg/database';
 import type { OrgTx } from '../../../pg/with-tx';
 import type { OrgCode, PartyCode } from '../codes';
 import type { MovableRec } from '../movables';
-import { orgContextOf, record, type SeedCtx } from './ctx';
+import { blocked, orgContextOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
 // 動產：類別與種類、登記、拆分與汰換、退場、持有關係（build-order：movable_catalog、movables）。
@@ -81,8 +81,6 @@ export async function disableCatalogEntries(ctx: SeedCtx): Promise<void> {
     record(ctx, `停用動產種類：${org} ${kind.name}`, done);
   }
 }
-
-const INDIVIDUAL_NAME = new Map<string, string>();
 
 /** 組織認領的所有權人，依名稱。不存在時依資料建立（組織來源，記為自己的或外人），並記第三人資料的聲明。 */
 async function ensureTitleholder(
@@ -160,8 +158,14 @@ const sameHolding = (a: readonly HoldingInput[], b: ReadonlyArray<{ titleholderI
 async function registerOne(ctx: SeedCtx, rec: MovableRec): Promise<void> {
   const kindId = await inOrg(ctx, rec.org, async (tx) => {
     const found = (await listVocabulary(tx, { includeDisabled: true })).find((i) => i.name === rec.kind);
-    if (!found) throw new Error(`找不到種類 ${rec.kind}`);
-    return found.id;
+    if (found) return found.id;
+    // 規格把「沙發」「除濕機」列為平台預設種類，但實際的預設只有 10 個（types.ts 的 EQUIPMENT_OPTIONS，第一版不新增預設種類），
+    // 所以用到它的組織自己新增成自訂種類
+    const category = (await listCategories(tx, { includeDisabled: true })).find((c) => c.name === rec.category);
+    if (!category) throw new Error(`找不到類別 ${rec.category}`);
+    const added = await addCustomItem(tx, rec.kind, category.id);
+    if (!added.ok) throw new Error(`新增種類 ${rec.kind} 失敗：${added.reason}`);
+    return added.item.id;
   });
   const unitId = rec.unit ? unitHandle(ctx, rec.unit).unitId : null;
   const fields = {
@@ -244,8 +248,19 @@ async function seedMovableGroup(ctx: SeedCtx, recs: readonly MovableRec[]): Prom
     const order = sameGroup.findIndex((r) => r.code === rec.code);
     // MV-01、MV-02、MV-03 一起建，其中 MV-01 的名稱與 MV-02 相同：整組算一次
     const alreadyBuilt = existingCount > order;
-    if (!alreadyBuilt) await registerOne(ctx, rec);
-    else if (!ctx.movables.has(rec.code)) {
+    if (!alreadyBuilt) {
+      try {
+        await registerOne(ctx, rec);
+      } catch (error) {
+        // 管理方的動產要放進受託的租賃單位。申請接受超過 30 天又沒有送簽的合約時，資料庫判定申請失效，位置的閘關上，
+        // 要等案件簽署完成（申請才持續有效）。簽署流程在 route 內無法注入時間，這一筆先記為做不到
+        if (error instanceof Error && error.message.includes('unit_not_found') && !OWNER_SIDE(ctx).has(rec.org)) {
+          blocked(ctx, `動產：${rec.code}`, '受託的租賃單位沒有有效的申請（申請接受超過 30 天且合約沒有送簽），位置的閘擋下。');
+          continue;
+        }
+        throw error;
+      }
+    } else if (!ctx.movables.has(rec.code)) {
       const id = await movableExists(ctx, rec);
       if (id) ctx.movables.set(rec.code, id);
     }

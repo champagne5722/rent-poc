@@ -13,7 +13,7 @@ import { deskTicket } from '../../../practice-entities/ticket';
 import { getMyPractitioner, recordConsentFlow, recordCredentialCheckFlow, registerCertificateFlow } from '../../../practitioners';
 import { REGISTRATION_APPROVED, REQUIRED_BUSINESS_ITEM_CODE, type LicenseKind } from '../../../registry-rules';
 import { createOrgFor, flowDepsOf, operatorRunsOf } from '../../seed';
-import type { AccountEmail, OrgCode } from '../codes';
+import type { AccountEmail } from '../codes';
 import { addDays, type SpecDate } from '../dates';
 import type { Capability, OrgRec, PractitionerKind } from '../organizations';
 import { ORGANIZATIONS } from '../organizations';
@@ -216,8 +216,9 @@ export async function seedPractitioners(ctx: SeedCtx): Promise<void> {
   const operator = ctx.operator!;
   const flowDeps = flowDepsOf({ now: ctx.now, store: ctx.deps.store ?? getFileStore('general'), mailer: ctx.deps.mailer });
   const today = ctx.now.toISOString().slice(0, 10) as SpecDate;
-  const issuedOn = isoOf(addDays(today, -200));
-  const validUntil = isoOf(addDays(today, 365 * 4 - 200));
+  // 規格的歷史最早到 2023 年（P-06 的申請），執業人員的任職必須涵蓋當時，所以發證日與到職日放在 1300 天前，效期跟著發證日加 4 年
+  const issuedOn = isoOf(addDays(today, -1300));
+  const validUntil = isoOf(addDays(today, 160));
   for (const rec of ctx.data.accounts) {
     if (!('practitioner' in rec) || !rec.practitioner) continue;
     const practitioner = rec.practitioner;
@@ -256,6 +257,7 @@ export async function seedPractitioners(ctx: SeedCtx): Promise<void> {
           certSerial: serialOf(ctx, rec.email),
           issuedOn,
           validUntil,
+          startedOn: issuedOn,
           files: [{ fileName: '示範證書.pdf', contentType: 'application/pdf', bytes: EVIDENCE_PDF('示範資料，不是真實的證書。') }],
         },
         flowDeps,

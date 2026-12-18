@@ -2,15 +2,16 @@ import type { Account } from '../../../auth/account-service';
 import type { FileStore } from '../../../file-store';
 import type { Mailer } from '../../../mailer';
 import type { OperatorRuns } from '../../../ownership/desk';
-import type { AccountEmail, MovableCode, OrgCode, PartyCode, PropertyCode, UnitCode } from '../codes';
+import type { AccountEmail, CaseCode, InquiryCode, ListingCode, MovableCode, OrgCode, PartyCode, PropertyCode, RequestCode, UnitCode } from '../codes';
 import type { MockData } from '../index';
 
 // 示範資料寫入的共用脈絡。只放狀態與查表，不放流程。
 
 export interface SeedStepResult {
   step: string;
-  /** created：這次建立。exists：已存在，沒有改動。 */
-  result: 'created' | 'exists';
+  /** created：這次建立。exists：已存在，沒有改動。blocked：正式的寫入路徑現在做不到，原因在 reason，回報給主控。 */
+  result: 'created' | 'exists' | 'blocked';
+  reason?: string;
 }
 
 export interface MockSeedDeps {
@@ -51,10 +52,19 @@ export interface SeedCtx {
   titleholders: Map<`${OrgCode}:${PartyCode}`, string>;
   properties: Map<PropertyCode, PropertyHandle>;
   movables: Map<MovableCode, string>;
+  requests: Map<RequestCode, string>;
+  cases: Map<CaseCode, string>;
+  listings: Map<ListingCode, string>;
+  inquiries: Map<InquiryCode, string>;
 }
 
 export function record(ctx: SeedCtx, step: string, created: boolean): void {
   ctx.steps.push({ step, result: created ? 'created' : 'exists' });
+}
+
+/** 正式的寫入路徑現在做不到的項目。不繞過，記下原因，由主控決定怎麼補。 */
+export function blocked(ctx: SeedCtx, step: string, reason: string): void {
+  ctx.steps.push({ step, result: 'blocked', reason });
 }
 
 export function orgOf(ctx: SeedCtx, code: OrgCode): OrgHandle {

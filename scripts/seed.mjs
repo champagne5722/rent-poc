@@ -1,8 +1,8 @@
-// 對 DATABASE_URL 指向的 PostgreSQL 建立示範資料（MIL-91）。
+// 對 DATABASE_URL 指向的 PostgreSQL 建立示範資料（#856，規格 docs/research/rebuild-845/mock-data-spec-2026-12-17.md）。
 // 先執行 npm run db:migrate。DATABASE_URL 的身分必須是 app_rw，與應用程式相同。
-// 能重複執行：已存在的資料不會再建一次。成功時以 0 結束。
-// 八個帳號的 email 從環境變數讀（見 src/lib/demo-seed/seed.ts 的 DEMO_SEED_EMAIL_ENV），沒設時用 example.com 的預設值。
-// 舊版種子跑過的資料庫重跑時，既有帳號的 email 必須與第一次相同，否則會建出另一批帳號。步驟見 docs/deployment.md。
+// 全部走正式的寫入函式（組織隔離與稽核鏈生效），能重複執行：已存在的資料不會再建一次。成功時以 0 結束。
+// 日期以執行日平移（規格第 0 節第 3 點）。帳號的 email 都是 example.com，登入驗證碼看 /demo/otp。
+// 正式的寫入路徑現在做不到的項目不會被繞過，輸出最後列出（blocked）與原因。
 // 用法：DATABASE_URL=postgres://app_rw:...@host/db npm run db:seed
 import { registerTsHooks } from './ts-hooks.mjs';
 
@@ -12,16 +12,18 @@ if (!process.env.DATABASE_URL) {
 }
 
 registerTsHooks();
-const { runDemoSeed, readDemoSeedEmails, DEMO_SEED_ROLES, DEMO_SEED_ROLE_LABEL } = await import('../src/lib/demo-seed/seed.ts');
+const { runMockSeed } = await import('../src/lib/demo-seed/mock-data/seed/run.ts');
 const { getPgPool } = await import('../src/lib/pg/drivers.ts');
 
 let exitCode = 0;
 try {
-  const emails = readDemoSeedEmails(process.env);
-  const steps = await runDemoSeed(emails, { now: new Date(), env: process.env });
-  for (const { step, result } of steps) console.log(`${result === 'created' ? '已建立' : '已存在'}：${step}`);
-  console.log('示範帳號（登入驗證碼的取得方式見 docs/deployment.md）：');
-  for (const role of DEMO_SEED_ROLES) console.log(`  ${DEMO_SEED_ROLE_LABEL[role]}：${emails[role]}`);
+  const steps = await runMockSeed({ now: new Date(), env: process.env });
+  for (const { step, result } of steps) if (result !== 'blocked') console.log(`${result === 'created' ? '已建立' : '已存在'}：${step}`);
+  const blocked = steps.filter((s) => s.result === 'blocked');
+  if (blocked.length > 0) {
+    console.log(`做不到的項目（${blocked.length}）：`);
+    for (const { step, reason } of blocked) console.log(`  ${step}：${reason}`);
+  }
 } catch (error) {
   console.error('種子執行失敗：', error instanceof Error ? error.message : error);
   exitCode = 1;
