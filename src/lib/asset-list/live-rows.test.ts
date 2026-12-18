@@ -192,6 +192,33 @@ describe('登錄申請與健康度', () => {
     expect(props(buildLiveAssetRows(input({ properties: [p], cases: [ended('2026-12-10')] })))[0].health).toBe('no_business');
   });
 
+  it('沒有結束的租約可推算時，空置從單位公開中刊登的發布日起算（#937）', () => {
+    const p = property({ id: 'H7', units: [unit('H7U')] });
+    const draft = lcase({ id: 'L7', kind: 'lease', state: 'draft', unitIds: ['H7U'] });
+    const at = (listedSince: string) => props(buildLiveAssetRows(input({ properties: [p], cases: [draft], publishedUnitIds: new Set(['H7U']), listedSince: new Map([['H7U', listedSince]]) })))[0];
+    expect(at('2026-11-05').health).toBe('attention');
+    expect(at('2026-11-05').healthReasons.join()).toContain('空置 43 天');
+    expect(at('2026-10-01').health).toBe('at_risk');
+    expect(at('2026-12-01').health).toBe('on_track');
+    // 有結束的租約時，以租約的結束日為準，不看刊登
+    const ended = lcase({ id: 'E7', kind: 'lease', state: 'closed', unitIds: ['H7U'], termStart: '2025-01-01', termEnd: '2026-12-10' });
+    const row = props(buildLiveAssetRows(input({ properties: [p], cases: [draft, ended], listedSince: new Map([['H7U', '2026-10-01']]) })))[0];
+    expect(row.health).toBe('on_track');
+    // 租約生效中的單位不算空置，即使還有公開中的刊登
+    const active = lcase({ id: 'A7', kind: 'lease', state: 'active', unitIds: ['H7U'], termStart: '2026-01-01', termEnd: '2027-12-31' });
+    expect(props(buildLiveAssetRows(input({ properties: [p], cases: [active], listedSince: new Map([['H7U', '2026-10-01']]) })))[0].health).toBe('on_track');
+  });
+
+  it('修繕開了超過 14 天還沒完成是需要注意；14 天內的不算（#937）', () => {
+    const p = property({ id: 'H8', units: [unit('H8U')] });
+    const active = lcase({ id: 'A8', kind: 'lease', state: 'active', unitIds: ['H8U'], termStart: '2026-01-01', termEnd: '2027-12-31' });
+    const at = (reportedOn: string) => props(buildLiveAssetRows(input({ properties: [p], cases: [active], openRepairs: new Map([['H8U', [reportedOn]]]) })))[0];
+    expect(at('2026-11-28').health).toBe('attention');
+    expect(at('2026-11-28').healthReasons.join()).toContain('修繕開了超過 14 天還沒完成');
+    expect(at('2026-12-04').health).toBe('on_track');
+    expect(at('2026-12-03').health).toBe('attention');
+  });
+
   it('所有權已變更的物件要注意，歸屬待確認的動產列在原因裡但不影響健康度', () => {
     const changed = property({ id: 'H5', stage: 'ownership_changed' });
     expect(props(buildLiveAssetRows(input({ properties: [changed] })))[0].health).toBe('attention');

@@ -103,7 +103,7 @@ describe('物件列表頁', () => {
     expect(html).toContain('臺北市大安區資料庫路 1 號');
     expect(html).not.toContain('示範資料');
     expect(html).not.toContain('示範帳號');
-    expect(html).toContain('帳務與修繕的資料還沒有寫入');
+    expect(html).toContain('帳務的資料還沒有寫入');
   });
 
   it('資料庫的資產列表沒有權限時，顯示沒有權限的畫面', async () => {

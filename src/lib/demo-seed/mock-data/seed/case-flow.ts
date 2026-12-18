@@ -81,9 +81,26 @@ export function planOf(ctx: SeedCtx, rec: CaseRec): CasePlan {
   return plan;
 }
 
-/** 簽署人數：從合約的簽署任務讀（兼任合併後的人數）。 */
-async function signerCountOf(s: SeedSigning, contractId: string): Promise<number> {
-  return s.inOrg(async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.signers g JOIN org.sign_tasks t ON t.id = g.sign_task_id WHERE t.subject_id = $1', [contractId])).rows[0].n);
+/** 簽署人的 email，依簽署順序（兼任合併後）。 */
+async function signerEmailsOf(s: SeedSigning, contractId: string): Promise<string[]> {
+  return s.inOrg(async (tx) =>
+    (await tx.query<{ email: string }>('SELECT g.email FROM org.signers g JOIN org.sign_tasks t ON t.id = g.sign_task_id WHERE t.subject_id = $1 ORDER BY g.position', [contractId])).rows.map((r) => r.email),
+  );
+}
+
+/**
+ * 只送到簽署中的合約要先簽幾位。規格寫了「輪到某個組織簽」時，簽到那個組織的第一位簽署人之前為止（#937：R-04 輪到委託人簽，委託人是第一位）。
+ * 沒寫時照規格已簽的人數，至少一位、最多到最後一位之前。
+ */
+export function signedBeforeAwaited(ctx: SeedCtx, rec: CaseRec, emails: readonly string[], specSigned: number): number {
+  const awaiting = rec.awaiting;
+  if (awaiting?.kind === 'org' && awaiting.action === 'sign') {
+    const members = new Set(ctx.data.accounts.filter((a) => a.memberships.some((m) => m.org === awaiting.org)).map((a) => a.email as string));
+    const index = emails.findIndex((e) => members.has(e));
+    if (index >= 0) return index;
+  }
+  const count = emails.length;
+  return Math.min(Math.max(specSigned, count > 1 ? 1 : 0), Math.max(count - 1, 0));
 }
 
 /** 執業人員席位：自家的執業主體與案件承辦人（找不到同名時取第一位）。經紀人席位由經紀業者自己指派，不在這裡。 */
@@ -191,8 +208,8 @@ export async function advanceContract(s: SeedSigning, input: DriveInput, until: 
       const consentDone = target === 'completed' ? new Date(Math.max(signAtOf(plan, 0).getTime() - 30 * 60_000, consentSent.getTime() + 60_000)) : null;
       acted = (await driveSubleaseConsent(s, caseId, { sentAt: consentSent, completeAt: consentDone }, until)) || acted;
     }
-    const count = await signerCountOf(s, contractId);
-    const toSign = target === 'completed' ? count : Math.min(Math.max(plan.signedOn.length, count > 1 ? 1 : 0), Math.max(count - 1, 0));
+    const emails = await signerEmailsOf(s, contractId);
+    const toSign = target === 'completed' ? emails.length : signedBeforeAwaited(ctx, rec, emails, plan.signedOn.length);
     const done = await s.inOrg(async (tx) => (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM org.signers g JOIN org.sign_tasks t ON t.id = g.sign_task_id WHERE t.subject_id = $1 AND g.status = 'signed'`, [contractId])).rows[0].n);
     const subject = { type: 'contract', id: contractId } as const;
     let last = plan.sentAt;

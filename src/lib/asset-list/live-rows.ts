@@ -103,6 +103,10 @@ export interface LiveAssetInput {
   cases: readonly LiveCase[];
   /** 呼叫者自己有公開刊登的租賃單位。 */
   publishedUnitIds: ReadonlySet<string>;
+  /** 租賃單位公開中刊登最早的發布日（臺北日期），空置起日的依據之一（#937）。只含呼叫者讀得到的刊登。 */
+  listedSince?: ReadonlyMap<string, string>;
+  /** 租賃單位上未完成的修繕紀錄的報修日（#937）。只含呼叫者讀得到的紀錄。 */
+  openRepairs?: ReadonlyMap<string, readonly string[]>;
 }
 
 const RENTAL_MODE_LABEL: Record<RentalMode, string> = {
@@ -254,7 +258,11 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
     today: input.today,
     ownershipChanged: p.stage === 'ownership_changed',
     unconfirmedMovables: unconfirmed,
-    units: p.units.map((u) => ({ cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)) })),
+    units: p.units.map((u) => ({
+      cases: onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)),
+      listedSince: input.listedSince?.get(u.rentalUnitId) ?? null,
+      openRepairs: input.openRepairs?.get(u.rentalUnitId) ?? [],
+    })),
   });
   const viewer: FlowActionViewer = { side: p.owned ? 'owner' : 'operator', orgId: input.viewer.orgId, capabilities: input.viewer.capabilities };
   const actions = availableFlowActions(
