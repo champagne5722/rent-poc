@@ -1,5 +1,6 @@
 import { dispatch, justActivated, onCaseActivated } from '../case-store';
 import type { CaseInput } from '../cases';
+import { dbNow } from '../pg/clock';
 import type { OrgTx } from '../pg/with-tx';
 import { hasProxyOwnerEmail, ProxyOwnerSignRefusal } from '../send-preconditions/proxy-owner';
 import type { ProgressOutcome } from '../signing-module/progress';
@@ -41,8 +42,10 @@ function caseInputOf(documentId: string, outcome: ProgressOutcome): CaseInput | 
   }
 }
 
-export function createCaseDocumentSubscriber(type: CaseDocumentType, { now = () => new Date() }: { now?: () => Date } = {}): SigningSubscriber {
+// now 只有測試傳。沒傳時，沒有指定時間的寫入由資料庫在寫入當下取（#856，ADR-0115 補充 1）。
+export function createCaseDocumentSubscriber(type: CaseDocumentType, { now: nowOverride }: { now?: () => Date } = {}): SigningSubscriber {
   const label = LABELS[type];
+  const nowIn = (tx: OrgTx): Promise<Date> => (nowOverride ? Promise.resolve(nowOverride()) : dbNow(tx));
   const find = async (tx: OrgTx, subject: SigningSubject, lock = false): Promise<CaseDocument | null> => {
     const document = await getDocument(tx, subject.id, { lock });
     return document?.type === type ? document : null;
@@ -57,8 +60,10 @@ export function createCaseDocumentSubscriber(type: CaseDocumentType, { now = () 
     if (input === null || outcome.type === 'signer_signed') return;
     // 重送的事件：文件已在結束的狀態，不再推進案件
     if (!(await moveDocument(tx, document.id, outcome.type, at))) return;
-    const result = await dispatch(tx, document.caseId, input, { now: at });
-    if (justActivated(result)) await onCaseActivated(tx, document.caseId, now());
+    // 事件時間（at）重送時可能很早，案件這一列的更新時間是處理當下
+    const processed = await nowIn(tx);
+    const result = await dispatch(tx, document.caseId, input, { now: at, recordedAt: processed });
+    if (justActivated(result)) await onCaseActivated(tx, document.caseId, processed);
   };
 
   return {
@@ -75,7 +80,7 @@ export function createCaseDocumentSubscriber(type: CaseDocumentType, { now = () 
       const document = await require(tx, subject, true);
       // 代辦帳號的 email 是保留網域，邀請永遠寄不到（MIL-258）。紙本任務的簽署人也不會有這種 email
       if (hasProxyOwnerEmail(signers.map((s) => s.email))) throw new ProxyOwnerSignRefusal();
-      const at = now();
+      const at = await nowIn(tx);
       if (!(await moveDocument(tx, document.id, 'signing', at))) throw new SigningRefusal(409, `僅草稿的${label}可送簽`);
       if (isDocumentSendContext(context)) await insertSignatureRecords(tx, subject, context.records.map((r) => ({ ...r, concurrentRoles: [] })));
       await dispatch(tx, document.caseId, { type: 'document_sent', documentId: document.id }, { now: at });
@@ -95,7 +100,7 @@ export function createCaseDocumentSubscriber(type: CaseDocumentType, { now = () 
     voidWithoutTask: async (tx, subject) => {
       const document = await require(tx, subject, true);
       if (document.status !== 'signing') throw new SigningRefusal(409, `僅簽署中的${label}可撤回`);
-      await settle(tx, document, { type: 'voided' }, now());
+      await settle(tx, document, { type: 'voided' }, await nowIn(tx));
     },
 
     // 檔案保存由簽署模組負責

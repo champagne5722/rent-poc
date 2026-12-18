@@ -268,7 +268,7 @@ BEGIN
     RAISE EXCEPTION '這種案件沒有這種前提關係' USING ERRCODE = '23514', CONSTRAINT = 'case_links_kind_matches_case';
   END IF;
   IF NEW.kind = 'brokered_under' THEN
-    IF current_user = 'app_rw' THEN
+    IF current_user IN ('app_rw', 'demo_seeder') THEN
       RAISE EXCEPTION '仲介成交的前提關係只由平台帶入' USING ERRCODE = '42501';
     END IF;
     RETURN NEW;

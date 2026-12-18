@@ -353,7 +353,8 @@
 | -- | -- |
 | 種子的身分 | 資料庫登入身分（`session_user`）是 `demo_seeder`。這個角色不在 migration 建立，由示範站與本機開發的建置步驟建立（`node scripts/db/create-demo-seeder.mjs`，內容在 `db/demo-seeder.sql`），測試的 `createTestDb` 也會建。正式環境不建。 |
 | 網站的身分 | 每個收時間或日期參數的資料庫函式呼叫 `control.clock_ok`、`control.require_clock_w` 或 `control.require_today`：與資料庫時間相差超過 300 秒（日期是資料庫的今天）時丟 `22023`，過去與未來都擋。 |
-| 直接寫表的路徑 | 合約的建立與送簽歷程、簽署任務的建立、刊登的發布與下架時間由觸發器擋；服務商事件的時間（簽署、完成、拒簽、撤回）界線是不早於簽署任務建立、不晚於現在 300 秒；webhook 收件匣只經 `control.inbox_insert` 與 `control.inbox_transition` 寫；建案、送簽、模擬簽署與營運端員工的 lib 函式進場呼叫 `assertClock`（`src/lib/pg/clock.ts`）。 |
+| 直接寫表的路徑 | 合約的建立時間與送簽歷程、簽署任務的建立、刊登的發布與下架時間、案件的 `created_at` 與 `updated_at`、案件事件的 `occurred_at`、營運端 `control.ops_*` 的 `created_at` 由觸發器擋（案件事件裡簽署服務商回報的結果與合約歷程同樣用「不早於簽署任務建立」的界線）；服務商事件的時間（簽署、完成、拒簽、撤回）界線是不早於簽署任務建立、不晚於現在 300 秒；webhook 收件匣只經 `control.inbox_insert` 與 `control.inbox_transition` 寫；建案、送簽、模擬簽署與營運端員工的 lib 函式進場另外呼叫 `assertClock`（`src/lib/pg/clock.ts`），讓錯誤更早出現。 |
+| 種子的連線 | 示範資料的種子（`npm run db:seed-mock`，`scripts/seed-mock.mjs`）的 `DATABASE_URL` 必須是 `demo_seeder` 的登入連線，不是 `app_rw`，也不是管理者。建立角色與密碼：`ADMIN_DATABASE_URL=... DEMO_SEEDER_PASSWORD=... node scripts/db/create-demo-seeder.mjs`（先執行 `npm run db:migrate`）。用 `app_rw` 連線時，帶入過去時間的寫入被資料庫擋下（`22023`）。`demo_seeder` 的權限不得大於 `app_rw`：migration 裡用 `current_user` 判斷「應用程式的寫入」的觸發器一律寫 `current_user IN ('app_rw', 'demo_seeder')`（`src/lib/pg/seeder-parity.test.ts`）。 |
 | 稽核 | 種子每一筆帶入時間的寫入，在稽核鏈記 `demo_seed.write`：種類、帶入的時間與實際寫入的時間。 |
 | 沒有時間參數的判定 | 讀取當下才判定的規則（申請接受 30 天後失效）用 `control.clock_now()`。種子在交易內呼叫 `setSeedClock(tx, at)`，其他身分永遠讀到資料庫時間。 |
 | 新增函式 | 參數型別是 `date`、`timestamp`、`timestamptz` 而且 `app_rw` 能執行的函式必須呼叫時間檢查（例外要在測試的白名單寫理由），會寫入的函式還要呼叫 `require_clock_w` 或 `note_demo_write`。`src/lib/pg/clock-window.test.ts` 用系統目錄逐一檢查。 |

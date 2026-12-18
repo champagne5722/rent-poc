@@ -10,6 +10,7 @@ import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { createProxyRequest, listProxyRequests } from '@/lib/proxy-requests/repository';
 import { PROXY_DRAFT_REQUIRED_MESSAGE, PROXY_OWNER_NAME_REQUIRED_MESSAGE } from '@/lib/proxy-requests/texts';
 import { MANDATE_REQUEST_KINDS, type MandateRequestKind } from '@/lib/types';
+import { requestNow } from '@/lib/pg/request-now';
 
 // 代辦申請的業者端入口（MIL-258，ADR-0033）。每個函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0090_proxy_requests 的函式註解。
 // 屋主端的公開入口在 /api/proxy-confirm/[code]，不需要登入。代傳謄本沿用 POST /api/mandate-requests/[id]/transcript。
@@ -19,7 +20,7 @@ import { MANDATE_REQUEST_KINDS, type MandateRequestKind } from '@/lib/types';
  * 不含屋主有沒有開過連結、有沒有否認、核對未通過的原因與個案。順手清掉已失效申請的代填資料與謄本檔。
  */
 export async function GET() {
-  const now = new Date();
+  const now = await requestNow();
   let expiredKeys: string[] = [];
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'proxy_request.read', { type: 'org' });
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
   if (!draft.ok) return jsonError(400, draft.error, { extra: { field: 'draft' } });
   if (draft.draft === null) return jsonError(400, PROXY_DRAFT_REQUIRED_MESSAGE, { extra: { field: 'draft' } });
 
-  const now = new Date();
+  const now = await requestNow();
   let expiredKeys: string[] = [];
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'proxy_request.create', { type: 'org' });

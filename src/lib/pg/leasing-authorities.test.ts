@@ -1,7 +1,7 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgliteDriver } from './drivers';
-import { asRole, createTestDb, type TestDb } from './test-harness';
+import { asRole, asSeed, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
@@ -185,11 +185,12 @@ describe('org.leasing_authorities', () => {
 
     it('包租案件離開生效中時，它的轉租同意在同一個交易失效，時間是案件的修改時間', async () => {
       const { caseId, documentId } = await masterLeaseWithConsent();
-      await inOrg(practice, async (tx) => {
+      // 案件的更新時間是測試用的固定日期：只有種子的身分能寫資料庫時間 5 分鐘以外的時間（#909，ADR-0115）
+      await asSeed(db, () => inOrg(practice, async (tx) => {
         await tx.query(`UPDATE org.documents SET status = 'completed', completed_at = '2026-12-10T03:00:00Z' WHERE id = $1`, [documentId]);
         await tx.query(`UPDATE org.cases SET state = 'active', updated_at = '2026-12-10T03:00:00Z' WHERE id = $1`, [caseId]);
-      });
-      await inOrg(practice, (tx) => tx.query(`UPDATE org.cases SET state = 'move_out', updated_at = '2027-01-05T01:00:00Z' WHERE id = $1`, [caseId]));
+      }));
+      await asSeed(db, () => inOrg(practice, (tx) => tx.query(`UPDATE org.cases SET state = 'move_out', updated_at = '2027-01-05T01:00:00Z' WHERE id = $1`, [caseId])));
       const [consent] = await authorities();
       expect(consent).toMatchObject({ status: 'lapsed', lapsed_at: '2027-01-05T01:00:00', lapse_reason: 'case_ended' });
     });
@@ -197,7 +198,7 @@ describe('org.leasing_authorities', () => {
     it('附件二完成、契約書沒完成就放棄的包租案件，轉租同意同樣失效（不佔主要權源的名額）', async () => {
       const { caseId, documentId } = await masterLeaseWithConsent();
       await inOrg(practice, (tx) => tx.query(`UPDATE org.documents SET status = 'completed', completed_at = '2026-12-10T03:00:00Z' WHERE id = $1`, [documentId]));
-      await inOrg(practice, (tx) => tx.query(`UPDATE org.cases SET state = 'aborted', updated_at = '2026-12-12T01:00:00Z' WHERE id = $1`, [caseId]));
+      await asSeed(db, () => inOrg(practice, (tx) => tx.query(`UPDATE org.cases SET state = 'aborted', updated_at = '2026-12-12T01:00:00Z' WHERE id = $1`, [caseId])));
       const [consent] = await authorities();
       expect(consent).toMatchObject({ status: 'lapsed', lapsed_at: '2026-12-12T01:00:00', lapse_reason: 'case_ended' });
       await expect(addOwnership(practice)).resolves.toBeTruthy();

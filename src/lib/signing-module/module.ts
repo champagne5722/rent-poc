@@ -27,7 +27,7 @@ import {
   type OutboxRow,
   type OutboxStatus,
 } from './outbox';
-import { assertClock } from '../pg/clock';
+import { assertClock, dbNow } from '../pg/clock';
 import { advanceProgress, normalizeEmail, type ProgressOutcome } from './progress';
 import type {
   CurrentSigner,
@@ -109,7 +109,8 @@ export interface SigningModuleDeps {
   subscribers: SigningSubscribers;
   // 文件本體的儲存（signed-document 用途）。文件紀錄只記物件 key 與 SHA-256（MIL-87）。
   files: FileStore;
-  // 模擬簽署事件（mock advance）的事件時間來源。真實 webhook 的事件時間由服務商提供。
+  // 模擬簽署事件（mock advance）的事件時間來源，只有測試傳。沒傳時，沒有指定時間的寫入（送簽時間、沒有事件時間的事件）
+  // 由資料庫在寫入當下取（control.clock_now()），不用應用伺服器的時鐘（#856，ADR-0115 補充 1）。真實 webhook 的事件時間由服務商提供。
   now?: () => Date;
   // 取得資料庫交易的方式。預設用目前請求的組織脈絡與 withTx，測試可以換成固定組織。
   db?: SigningDb;
@@ -195,7 +196,7 @@ export function createSigningModule({
   otherProviders = [],
   subscribers,
   files,
-  now = () => new Date(),
+  now: nowOverride,
   db = defaultSigningDb,
   signerVerification = [],
   onVerifyQuotaExhausted,
@@ -227,6 +228,9 @@ export function createSigningModule({
     return (task && registry.get(task.provider)) ?? provider;
   }
 
+  /** 沒有指定時間時的「現在」：測試傳了 now 用它，否則由資料庫取。 */
+  const nowIn = (tx: OrgTx): Promise<Date> => (nowOverride ? Promise.resolve(nowOverride()) : dbNow(tx));
+
   async function requireSubscriber(tx: OrgTx, subject: SigningSubject): Promise<SigningSubscriber> {
     const subscriber = subscribers[subject.type];
     if (!subscriber) throw new SigningRefusal(404, '不支援的簽署標的');
@@ -242,8 +246,8 @@ export function createSigningModule({
     subscriber: SigningSubscriber,
     event: SigningEvent
   ): Promise<PreparedEvent> {
-    const eventAt = event.occurredAt ?? now().toISOString();
     const read: ReadInOrg = (fn) => db.inOrg(ctx, fn);
+    const eventAt = event.occurredAt ?? (await read(nowIn)).toISOString();
     return { eventAt, prepared: await prepareOutcome(subject, subscriber, event, eventAt, read) };
   }
 
@@ -268,7 +272,7 @@ export function createSigningModule({
     // 事件時間：服務商提供的優先，沒有時用現在時間。訂閱者的判定用它，不用系統收到事件的時間（MIL-70）。
     // prep 是交易前 prepareEvent 的結果，沒有時 eventAt 取現在，prepared 為空。
     const outcomeContext: OutcomeContext = {
-      eventAt: prep?.eventAt ?? resolved.occurredAt ?? now().toISOString(),
+      eventAt: prep?.eventAt ?? resolved.occurredAt ?? (await nowIn(tx)).toISOString(),
       prepared: prep?.prepared,
       ...(processedAt ? { processedAt } : {}),
     };
@@ -593,7 +597,7 @@ export function createSigningModule({
       try {
         await db.inOrg(ctx, async (tx) => {
           // 送簽時間在這裡才取：服務商建立任務前後可能隔很久，寫入的時間不能是請求一開始的時間（#856）
-          const at = options.at ?? now();
+          const at = options.at ?? (await nowIn(tx));
           const inserted = await insertSignTask(tx, { provider: chosen.id, taskRef, subject, signers: stored, createdAt: at.toISOString() });
           // 簽署標的或服務商任務編號已有簽署任務：丟例外讓交易回滾，合約維持草稿
           if (!inserted) throw new SigningRefusal(409, '簽署標的或服務商任務編號已有簽署任務');
@@ -768,7 +772,7 @@ export function createSigningModule({
           type: event as SigningEventType,
           email: task ? currentSignerOf(task)?.email : undefined,
           reason: typeof reason === 'string' ? reason : undefined,
-          occurredAt: (options.at ?? now()).toISOString(),
+          occurredAt: (options.at ?? (await nowIn(tx))).toISOString(),
         };
         return { subscriber, simulatedEvent };
       });

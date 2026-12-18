@@ -5,6 +5,7 @@ import { cancelInquiryViewing, parseViewingInput, sendViewingMail, setInquiryVie
 import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
+import { dbNow } from '@/lib/pg/clock';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -42,5 +43,5 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 // 取消看屋（#869）。
 export async function DELETE(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
-  return respond(id, (tx) => cancelInquiryViewing(tx, id, new Date()));
+  return respond(id, async (tx) => cancelInquiryViewing(tx, id, await dbNow(tx)));
 }

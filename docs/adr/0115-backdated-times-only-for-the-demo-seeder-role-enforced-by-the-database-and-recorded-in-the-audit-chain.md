@@ -20,6 +20,8 @@ status: accepted
    - migration 在每個環境都會跑，建在那裡正式環境也會有。角色由開發、測試與示範站的建置步驟建立：`db/demo-seeder.sql`，由 `scripts/db/create-demo-seeder.mjs` 與測試的 `createTestDb` 執行。
    - 正式環境的部署不執行它。`src/lib/pg/demo-seeder-absent.test.ts` 掃描確認：migration 與部署設定（`deploy/`、`.github/workflows`、`Dockerfile`、正式環境用的腳本）沒有建立或呼叫它，並且在只跑 migration 的資料庫確認角色不存在、時間規則對所有身分一視同仁。
    - `demo_seeder` 是 `app_rw` 的成員（繼承，不可 `SET ROLE`）。`app_rw` 不是它的成員，也不得取得它的權限。它沒有 `SUPERUSER`、`BYPASSRLS`、`CREATEROLE`、`CREATEDB`。
+   - **種子的權限不得大於網站。** 它的 `current_user` 是 `demo_seeder`，不是 `app_rw`。migration 裡用 `current_user = 'app_rw'` 判斷「這是應用程式的寫入」並擋下特定寫法的觸發器（物件來源 `0085`、物件的租賃單位 `0030`、組織型態 `0120`、仲介成交的前提關係 `0310`），一律寫 `current_user IN ('app_rw', 'demo_seeder')`，種子與網站被擋的方式相同。新增這類判斷時照同一個寫法。`src/lib/pg/seeder-parity.test.ts` 用兩個身分各做一次，確認結果相同。
+   - 種子的連線方式：`scripts/seed-mock.mjs` 的 `DATABASE_URL` 必須是 `demo_seeder` 的登入連線（`db/demo-seeder.sql` 建角色，`scripts/db/create-demo-seeder.mjs` 設密碼）。
 
 3. **種子每一筆帶入時間的寫入都記在稽核鏈。**
 
@@ -32,7 +34,7 @@ status: accepted
 
 ## 獨立審查後的補充（PR 907）
 
-1. **正式路徑不帶時間。** route 不傳時間（建案三條 route、送簽 route、發布刊登 route）。lib 函式的時間參數是選填，沒傳時由資料庫在寫入當下取（`control.clock_now()`，網站的身分永遠是資料庫時間）。送簽的簽署任務與送簽歷程在「產出 PDF、呼叫點點簽」之後才寫入，時間在那一刻才取，不用請求一開始的時間，否則外部呼叫超過 300 秒時點點簽任務已建、平台寫入失敗，留下孤兒任務。只有種子傳回溯的時間。
+1. **正式路徑不帶時間。** route 不傳時間（建案三條 route、送簽 route、發布刊登 route）。lib 函式的時間參數是選填，沒傳時由資料庫在寫入當下取（`control.clock_now()`，網站的身分永遠是資料庫時間），不用應用伺服器的時鐘：簽署模組（`createSigningModule` 與合約、文件的訂閱者）的 `now` 選項只有測試傳，沒傳時用 `dbNow(tx)`；案件對合約結果的訂閱（`onContractSentForCase`、`onContractOutcomeForCase`）沒傳時間時同樣由資料庫取。需要「請求當下」而沒有交易的 route 用 `requestNow()`（`src/lib/pg/request-now.ts`）。送簽的簽署任務與送簽歷程在「產出 PDF、呼叫點點簽」之後才寫入，時間在那一刻才取，不用請求一開始的時間，否則外部呼叫超過 300 秒時點點簽任務已建、平台寫入失敗，留下孤兒任務。只有種子傳回溯的時間。
 2. **服務商事件的時間改有界線，不再完全放行。** 簽署、完成、拒簽、撤回的歷程（`org.contract_events`）、簽署人的簽署時間（`org.signers.signed_at`）與失效紀錄的事件時間（`org.signing_lapses.event_at`）：不得早於該簽署任務的 `created_at`，不得晚於資料庫時間 300 秒（`control.require_provider_time`）。複製、建立、送簽、簽署人合併、失效與自動撤回失敗的歷程，以及沒有簽署任務的舊合約手動撤回，照 5 分鐘規則。`org.sign_tasks.created_at` 的觸發器也涵蓋 UPDATE。
 3. **webhook 收件匣（`control.inbox_messages`）網站不能直接寫。** `app_rw` 只有 SELECT。寫入經 `control.inbox_insert`（只收驗簽後的欄位，`occurred_at` 存服務商原值，`received_at` 由資料庫寫 `now()`），狀態轉移經 `control.inbox_transition`（不收任何時間）。
 4. **刊登的時間。** `org.listings` 的 `published_at`、`broker_confirmed_at`、`unlisted_at` 有觸發器檢查；`publishListing` 進場呼叫 `assertClock`。自動下架用的 `registry.case_terms.changed_at` 改用 `control.clock_now()`，不再抄 `org.cases.updated_at`。
@@ -48,7 +50,18 @@ status: accepted
 
 ## 已知範圍
 
-下列欄位由 `app_rw` 直接寫，只在 lib 函式進場檢查（`assertClock`），資料庫沒有觸發器：`org.cases` 的 `created_at`、`updated_at`，`org.case_events.occurred_at`，`org.contracts.created_at`，`control.ops_*` 的 `created_at`。後續工作在 #909。
+原本只有 lib 函式進場檢查（`assertClock`）的欄位，#909 補上資料庫觸發器，網站直接寫表也擋得住：
+
+| 欄位 | 規則 |
+| -- | -- |
+| `org.cases.created_at`、`updated_at` | 5 分鐘規則（`control.guard_row_cols`，新增與值有變的更新）。`updated_at` 是這一列被改的時間，不是事件時間：案件對服務商事件的轉移，事件時間傳 `dispatch` 的 `now`，這一列的更新時間傳 `recordedAt`（處理當下）。 |
+| `org.case_events.occurred_at` | 一般事件 5 分鐘規則。服務商回報的結果（`contract_completed`、`contract_declined`、`contract_voided`、`document_completed`、`document_declined`、`document_voided`，與案件拒絕這些輸入時寫的 `input_rejected`）用補充 2 的界線：不早於該簽署任務建立（從 payload 的 `contractId` 或 `documentId` 找），不晚於資料庫時間 300 秒；找不到簽署任務時退回 5 分鐘規則。 |
+| `org.contracts.created_at` | 5 分鐘規則（新增與值有變的更新）。 |
+| `control.ops_roles`、`ops_departments`、`ops_staff`、`ops_invitations` 的 `created_at` | 5 分鐘規則（新增與值有變的更新）。 |
+
+種子的身分不受限，每個欄位記一筆 `demo_seed.write`。`src/lib/pg/clock-window.test.ts` 逐表驗證。
+
+沒有納入的部分：`org.contracts.updated_at`、營運端資料的 `disabled_at`、`accepted_at`、`expires_at` 與其他業務事實日期。它們不是請求當下的寫入時間，或沒有法律效果。
 
 ## 考慮過的替代做法
 

@@ -8,12 +8,12 @@ import { blocked, orgOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
 // 屋主自管的租賃案件（build-order：cases_downstream 中不需要委託或包租的部分）：L-01 從詢問擬約，L-02 確認當事人，L-90 建立後放棄。
-// 代管與居間的租賃案件、轉租案件要有生效的委託管理、委託租賃與包租案件，那些案件停在草稿，所以記為做不到。
+// 代管與居間的租賃案件、轉租案件要有生效的委託管理、委託租賃與包租案件。那些上游案件還停在草稿（種子還沒有實作送簽與簽署的流程），所以記為做不到。
 
 const noon = (date: string) => new Date(`${date}T12:00:00+08:00`);
 
 const NEEDS_ACTIVE_UPSTREAM =
-  '代管、居間與轉租的案件要建在「生效中」的委託管理、委託租賃或包租案件之下；那些案件的合約送簽與簽署流程在 route 內（/api/contracts/[id]/send），不能注入時間，案件停在草稿。';
+  '代管、居間與轉租的案件要建在「生效中」的委託管理、委託租賃或包租案件之下；那些上游案件還停在草稿：送簽與簽署事件現在能帶入時間（簽署模組的 options.at），但種子還沒有實作送簽與簽署的流程。';
 
 /** 建案核心拒絕（例如物件還沒核對）。迴圈記成「做不到」，不中斷整批。 */
 class LeaseRefused extends Error {}
@@ -62,11 +62,11 @@ export async function seedLeaseCases(ctx: SeedCtx): Promise<void> {
       continue;
     }
     if (rec.code === 'L-06e') {
-      blocked(ctx, `案件：${rec.code}`, '進行中與退租中的案件要合約簽完；合約送簽與簽署流程在 route 內，不能注入時間。');
+      blocked(ctx, `案件：${rec.code}`, '進行中與退租中的案件要合約簽完；種子還沒有實作送簽與簽署的流程（簽署事件本身已能帶入時間）。');
       continue;
     }
     if (rec.state !== 'draft' && rec.state !== 'aborted') {
-      blocked(ctx, `案件：${rec.code}`, '進行中的案件要合約簽完；合約送簽與簽署流程在 route 內，不能注入時間。');
+      blocked(ctx, `案件：${rec.code}`, '進行中的案件要合約簽完；種子還沒有實作送簽與簽署的流程（簽署事件本身已能帶入時間）。');
       continue;
     }
     const org = orgOf(ctx, rec.host);

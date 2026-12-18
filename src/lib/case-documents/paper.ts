@@ -19,7 +19,7 @@ export async function sendConsentOnPaper(tx: OrgTx, caseId: string, documentId: 
  * 契約書有結果時，把隨它送出的紙本附件二結束成同一個結果。線上簽署的附件二有自己的簽署任務，不受影響。
  * 在契約書的結果交給案件之後呼叫。兩份都完成時，案件由這裡推進成生效，所以回傳轉移的結果，呼叫端照它做生效後的處理。
  */
-export async function settlePaperConsent(tx: OrgTx, caseId: string, outcome: ProgressOutcome, at: Date): Promise<DispatchResult | null> {
+export async function settlePaperConsent(tx: OrgTx, caseId: string, outcome: ProgressOutcome, at: Date, recordedAt: Date = at): Promise<DispatchResult | null> {
   if (outcome.type === 'signer_signed') return null;
   const { rows } = await tx.query<{ completion_method: string }>(`SELECT completion_method FROM org.case_documents WHERE case_id = $1 AND requirement_key = $2`, [
     caseId,
@@ -33,6 +33,6 @@ export async function settlePaperConsent(tx: OrgTx, caseId: string, outcome: Pro
     tx,
     caseId,
     outcome.type === 'completed' ? { type: 'document_completed', documentId } : outcome.type === 'declined' ? { type: 'document_declined', documentId, reason: outcome.reason ?? null } : { type: 'document_voided', documentId },
-    { now: at },
+    { now: at, recordedAt },
   );
 }

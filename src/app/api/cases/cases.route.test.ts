@@ -32,7 +32,8 @@ const req = (method: string, payload?: unknown) =>
   new NextRequest('http://localhost/api/cases', { method, body: payload === undefined ? undefined : JSON.stringify(payload) });
 const snap = async (res: Response) => ({ status: res.status, body: await res.text() });
 const NOT_FOUND = { status: 404, body: JSON.stringify({ error: '案件不存在' }) };
-const PAST = new Date('2026-01-01T00:00:00.000Z');
+// 網站的身分只能寫資料庫時間前後 5 分鐘內的時間（#909，ADR-0115），所以用現在
+const PAST = new Date();
 
 /** 直接寫案件（不經 createLeaseCase 的物件檢查）：測試只關心案件、成員與清單的讀取。 */
 async function insertPlainCase(orgId: string, title: string, caseKind: 'lease' | 'sublease' = 'lease'): Promise<string> {

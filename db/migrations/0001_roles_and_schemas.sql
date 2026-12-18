@@ -254,11 +254,34 @@ BEGIN
 END
 $$;
 
+-- 觸發器用：同一列有好幾個時間欄位時（org.cases 的 created_at 與 updated_at、org.case_events 的 occurred_at 等），
+-- 觸發器的參數（CREATE TRIGGER ... EXECUTE FUNCTION control.guard_row_cols('created_at', 'updated_at')）列出要檢查的欄位。
+-- 每個欄位都照 5 分鐘規則（control.require_clock_w）。更新時只檢查值有變的欄位。種子的身分不受限，並記在稽核鏈。
+-- 欄位用 to_jsonb(NEW) 取值，所以同一個函式可以掛在任何表上。這些欄位都是 timestamptz，值沒有改變就不檢查。
+CREATE FUNCTION control.guard_row_cols() RETURNS trigger
+LANGUAGE plpgsql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_col text;
+  v_new timestamptz;
+BEGIN
+  FOREACH v_col IN ARRAY TG_ARGV LOOP
+    v_new := (to_jsonb(NEW) ->> v_col)::timestamptz;
+    IF TG_OP = 'UPDATE' AND v_new IS NOT DISTINCT FROM (to_jsonb(OLD) ->> v_col)::timestamptz THEN
+      CONTINUE;
+    END IF;
+    PERFORM control.require_clock_w(v_new, TG_TABLE_SCHEMA || '.' || TG_TABLE_NAME || '.' || v_col);
+  END LOOP;
+  RETURN NEW;
+END
+$$;
+
 REVOKE ALL ON FUNCTION control.clock_ok(timestamptz), control.require_clock(timestamptz), control.note_demo_write(text, timestamptz),
-  control.require_clock_w(timestamptz, text), control.clock_now(), control.guard_row_time(),
+  control.require_clock_w(timestamptz, text), control.clock_now(), control.guard_row_time(), control.guard_row_cols(),
   control.require_today(date), control.require_today_w(date, text), control.require_provider_time(timestamptz, timestamptz, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION control.clock_ok(timestamptz), control.require_clock(timestamptz), control.note_demo_write(text, timestamptz),
-  control.require_clock_w(timestamptz, text), control.clock_now(), control.guard_row_time(),
+  control.require_clock_w(timestamptz, text), control.clock_now(), control.guard_row_time(), control.guard_row_cols(),
   control.require_today(date), control.require_today_w(date, text), control.require_provider_time(timestamptz, timestamptz, text) TO app_rw;
 
 RESET ROLE;
