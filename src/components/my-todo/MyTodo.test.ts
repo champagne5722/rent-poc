@@ -40,6 +40,20 @@ describe('我的待辦', () => {
     expect(t).toContain('|逾期 7 天|');
   });
 
+  it('案件的待辦一次點擊就開到案件詳情，帶著目前的示範帳號；申請與詢問仍開摘要（#874，T1 與 T7 的點擊上限是 1）', () => {
+    const email = 'a.pm1@example.com';
+    const rows = demoTodoRows(email, TODAY);
+    const html = page(email);
+    const links = [...html.matchAll(/<a[^>]*href="(\/cases\/[^"]+)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
+    const caseRows = rows.filter((r) => r.caseId !== null);
+    expect(caseRows.length).toBeGreaterThan(0);
+    expect(links.sort()).toEqual(caseRows.map((r) => `/cases/${r.caseId}?ui=next&account=${encodeURIComponent(email)}`).sort());
+    // 不是案件的待辦沒有 caseId，點了開摘要（按鈕）
+    const others = rows.filter((r) => r.caseId === null);
+    expect(others.length).toBeGreaterThan(0);
+    expect(html.match(/data-list-row[^>]*><button type="button"/g)).toHaveLength(others.length);
+  });
+
   it('沒有待辦的帳號看到空狀態的說明', () => {
     expect(page('accountant@example.com')).toContain('目前沒有待辦。');
   });

@@ -52,6 +52,13 @@ describe('ListWorkspace', () => {
     expect(html).not.toContain('/fruit/');
   });
 
+  it('設了摘要又給了 direct 時，有目的地的列直接換頁（一次點擊），沒有目的地的列仍開摘要（#874）', () => {
+    const html = render({ open: { peek: (r) => r.name, direct: (r) => (r.id === '2' ? `/fruit/${r.id}` : null) } });
+    expect(html).toMatch(/<a[^>]*href="\/fruit\/2"[^>]*>/);
+    expect(html.match(/<a[^>]*href="\/fruit\//g)).toHaveLength(1);
+    expect(html.match(/data-list-row[^>]*><button type="button"/g)).toHaveLength(2);
+  });
+
   it('填滿工作區卡片：沒有自己的外框與最小高度，頁首在捲動區外，只有一個捲動區', () => {
     const html = render();
     expect(html).toMatch(/class="[^"]*\bframe-fill\b/);

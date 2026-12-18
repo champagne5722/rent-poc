@@ -1,0 +1,51 @@
+import type { CaseKind, CaseState, DocumentStatus, SpineStep } from '../case-model';
+import type { StatusTone } from '../status-presentation';
+import type { DocumentTone } from './words';
+
+// 新版案件詳情的資料形狀（#874，規格 docs/ui/daily-tasks.md 的 T7、docs/ui/linear-patterns.md 的 L9 到 L12）。
+// 畫面吃這個形狀，資料目前來自示範資料，之後來自資料庫。步驟、前提、文件項目與進度由 case-model 推導，頁面不自己判斷。
+
+/** 文件項目：像議題的子議題，一項一列，寫出狀態與下一步。 */
+export interface CaseDetailItem {
+  title: string;
+  required: boolean;
+  status: DocumentStatus;
+  statusLabel: string;
+  /** 下一步；已完成的項目沒有。 */
+  next: string | null;
+  tone: DocumentTone;
+}
+
+/**
+ * 前提案件。前提屬於別家業者時只有生效與否（ADR-0106 決議 3），沒有狀態、主辦與連結；
+ * 屬於同一家業者時才多寫案件狀態，並在看得到時附連結。
+ */
+export type CaseDetailPrerequisite =
+  | { own: false; caseName: string; effective: boolean }
+  | { own: true; caseName: string; effective: boolean; stateLabel: string; caseId: string | null };
+
+export interface CaseDetailView {
+  id: string;
+  /** 資產名稱：物件地址，一個租賃單位時寫到單位。 */
+  title: string;
+  kind: CaseKind;
+  caseName: string;
+  state: CaseState;
+  stateLabel: string;
+  stateTone: StatusTone;
+  step: SpineStep;
+  /** 第幾步，共六步。 */
+  stepNumber: number;
+  host: string;
+  /** 標題下一行：現在卡在哪裡。owner 是負責的人，沒有時不寫。 */
+  nextStep: { headline: string; owner: string | null; tone: StatusTone };
+  prerequisites: CaseDetailPrerequisite[];
+  /** 到簽約的進度 n/m（ADR-0113 決議 6）。 */
+  progress: { done: number; total: number };
+  /** 生效前必須完成的文件項目，進度 n/m 只算這一組。 */
+  signingItems: CaseDetailItem[];
+  /** 選填的項目與生效後才做的項目。 */
+  otherItems: CaseDetailItem[];
+  /** 右側屬性欄。 */
+  facts: { label: string; value: string }[];
+}

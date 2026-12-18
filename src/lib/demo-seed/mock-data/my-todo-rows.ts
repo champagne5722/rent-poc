@@ -41,7 +41,7 @@ const REQUEST_NAME: Record<(typeof REQUESTS)[number]['kind'], string> = {
   letting_mandate: '委託租賃申請',
 };
 
-const CASE_ACTION: Record<ActionKey, (kind: CaseKind) => string> = {
+export const CASE_ACTION: Record<ActionKey, (kind: CaseKind) => string> = {
   confirm_parties: () => '確認當事人',
   complete_party_info: () => '補齊當事人資料',
   prepare_contract: (kind) => `準備${contractNameOf(kind)}`,
@@ -76,7 +76,7 @@ export function orgName(code: OrgCode): string {
   return ORGANIZATIONS.find((o) => o.code === code)!.name;
 }
 
-function personName(code: PartyCode | TenantCode | 'ops'): string {
+export function personName(code: PartyCode | TenantCode | 'ops'): string {
   if (code === 'ops') return orgName('OPS');
   return [...PARTIES, ...TENANTS].find((p) => p.code === code)!.name;
 }
@@ -221,6 +221,7 @@ export function demoTodoRows(email: AccountEmail, today: SpecDate): MyTodoRow[] 
     const dueOn = item.deadline?.ruleKey === 'review-period' ? (item.deadline.dueOn ?? signableOn) : item.deadline?.dueOn;
     return {
       id: `${item.ref.kind}-${index}`,
+      caseId: item.ref.kind === 'case' ? code : null,
       group: item.bucket,
       kind: item.ref.kind,
       ...described,

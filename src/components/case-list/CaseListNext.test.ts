@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
 import { DEMO_CASE_ACCOUNTS, demoCaseRows } from '@/lib/demo-seed/mock-data/case-list-rows';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
-import CaseListNext from './CaseListNext';
+import CaseListNext, { caseListConfig } from './CaseListNext';
 import CaseListPeek from './CaseListPeek';
 
 // 新版案件列表的畫面（#872）。看得到哪些案件在 case-list-rows.test.ts，這裡檢查畫面有沒有把它們寫出來。
@@ -55,6 +55,12 @@ describe('新版案件列表', () => {
     for (const step of ['建立', '確認當事人', '準備合約與文件', '簽署', '進行中', '結束']) expect(t).toContain(`|${step}|`);
     expect(t).toContain('簽署中');
     expect(t).toContain(`${row.progress.done}/${row.progress.total}`);
+  });
+
+  it('摘要的「開啟完整頁」開到這一件的新版詳情，帶著目前的示範帳號（#874）', () => {
+    const rows = rowsOf('d.admin@example.com');
+    const config = caseListConfig(rows, 'd.admin@example.com');
+    expect(config.open.href?.(rows[0])).toBe(`/cases/${rows[0].id}?ui=next&account=d.admin%40example.com`);
   });
 
   it('步驟與進度不在畫面判斷：元件只讀列上推導好的值', () => {

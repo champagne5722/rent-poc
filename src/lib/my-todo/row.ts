@@ -21,6 +21,8 @@ export interface MyTodoBasis {
 
 export interface MyTodoRow {
   id: string;
+  /** 這一列對應的案件；不是案件的待辦（申請、詢問、修繕）是 null。能直接開到案件詳情（#874）。 */
+  caseId: string | null;
   group: TodoGroup;
   kind: MyTodoKind;
   /** 要做什麼。 */
