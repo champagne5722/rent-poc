@@ -110,6 +110,10 @@ describe('assetTitleOf', () => {
     // 地址本身含全形括號
     expect(assetTitleOf('甲路（示範）1 號（甲路（示範）1 號）')).toBe('甲路（示範）1 號');
   });
+  it('一份案件含多個租賃單位時，標題尾巴的「等 N 個租賃單位」拿掉，和示範資料的物件寫法一致（#911）', () => {
+    expect(assetTitleOf('甲路（示範）1 號（甲路（示範）1 號）等 4 個租賃單位')).toBe('甲路（示範）1 號');
+    expect(assetTitleOf('我家（甲路 1 號）等 2 個租賃單位')).toBe('我家（甲路 1 號）');
+  });
   it('列的標題用它', () => {
     expect(caseListRowOf({ ...base, title: '甲路 1 號（甲路 1 號）' }, NOW).title).toBe('甲路 1 號');
   });

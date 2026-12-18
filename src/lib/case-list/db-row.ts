@@ -48,7 +48,8 @@ const COUNTERPART_RELATION: Partial<Record<string, CaseMemberRelation>> = { leas
 
 /** 案件標題是「名稱（地址）」。名稱與地址相同時只寫一次，列的標題才不重複。 */
 export function assetTitleOf(title: string): string {
-  const t = title.trim();
+  // 含多個租賃單位的案件，標題尾巴是「等 N 個租賃單位」。列的物件不寫它，和示範資料的物件寫法一致
+  const t = title.trim().replace(/ ?等 \d+ 個租賃單位$/, '');
   // 地址本身可能含全形括號（例如「（示範）」），所以不用規則運算式切，直接檢查「前半（前半）」
   const half = (t.length - 2) / 2;
   if (Number.isInteger(half) && half > 0) {
