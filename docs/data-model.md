@@ -398,7 +398,7 @@
 | 資產總覽 | 資產健康度 | 指標另定 | 第二步 |
 | 案件的文件狀態 | 從資料庫讀出輸入 | `loadCaseSnapshot`（`src/lib/case-store/dispatch.ts`） | 已實作 |
 | 刊登 | 從資料庫讀出輸入 | `loadListingEligibility`（`src/lib/listings/eligibility.ts`） | 已實作 |
-| 六步骨幹、簽約清單、我的待辦 | 從資料庫讀出完整的 `CaseFacts` | 讀取程式 | 第二步，和畫面一起做 |
+| 六步骨幹、簽約清單、我的待辦 | 從資料庫讀出完整的 `CaseFacts` | 讀取程式 | 第二步，和畫面一起做。案件列表已做：`loadCaseListRows`（`src/lib/case-list/db-rows.ts`，#911）。共有人同意的完成狀態與別組織前提是否生效還讀不到，見該檔的註解 |
 
 ## 6. 新增一種業務
 
