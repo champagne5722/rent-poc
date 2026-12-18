@@ -120,4 +120,48 @@ describe('新版案件詳情', () => {
     expect(src).not.toMatch(/deriveSpineStep|deriveDocumentItems|deriveBlockers|deriveSigningProgress|caseModel/);
     expect(src).not.toMatch(/from '(antd|@ant-design)/);
   });
+
+  describe('真實案件（#913）：沒有 account 與帳號清單', () => {
+    const item = (over: Partial<CaseDetailView['signingItems'][number]>): CaseDetailView['signingItems'][number] => ({
+      requirementKey: 'lease.contract',
+      title: '住宅租賃契約書',
+      required: true,
+      status: 'todo',
+      statusLabel: '待準備',
+      next: '準備這份文件',
+      tone: 'current',
+      documentId: null,
+      ...over,
+    });
+    const real = (over: Partial<CaseDetailView> = {}): CaseDetailView => ({
+      ...open('L-04', 'd.admin@example.com'),
+      id: '01HZX0000000000000000000AB',
+      prerequisites: [{ own: true, caseName: '委託管理案件', effective: false, stateLabel: '草稿', caseId: '01HZX0000000000000000000CD' }],
+      signingItems: [item({ documentId: '01HZX0000000000000000000EF' })],
+      otherItems: [],
+      scope: 'host',
+      ...over,
+    });
+    const renderReal = (detail: CaseDetailView) => renderToStaticMarkup(createElement(CaseDetailNext, { detail }));
+
+    it('不標示範資料，沒有示範帳號選單', () => {
+      const html = renderReal(real());
+      expect(text(html)).not.toContain('示範資料');
+      expect(html).not.toContain('aria-label="示範帳號"');
+    });
+
+    it('契約項目連到真實的合約編號，前提連到真實的案件編號，麵包屑不帶 account', () => {
+      const html = renderReal(real());
+      expect(html).toContain('href="/contracts/01HZX0000000000000000000EF?ui=next"');
+      expect(html).toContain('href="/cases/01HZX0000000000000000000CD?ui=next"');
+      expect(html).toMatch(/<a[^>]*href="\/cases\?ui=next"[^>]*>案件<\/a>/);
+      expect(html).not.toContain('account=');
+    });
+
+    it('別的組織的案件成員只看到概況，畫面寫出原因', () => {
+      const t = text(renderReal(real({ scope: 'member', prerequisites: [], signingItems: [], otherItems: [] })));
+      expect(t).toContain('文件項目由主辦組織處理');
+      expect(t).not.toContain('沒有要處理的文件項目');
+    });
+  });
 });

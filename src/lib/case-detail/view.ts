@@ -51,4 +51,9 @@ export interface CaseDetailView {
   otherItems: CaseDetailItem[];
   /** 右側屬性欄。 */
   facts: { label: string; value: string }[];
+  /**
+   * 資料範圍。host 是主辦組織，有文件項目與前提；member 是別的組織的案件成員，只有概況（讀不到推導文件項目的事實）。
+   * 示範資料沒有這個欄位，視為 host。
+   */
+  scope?: 'host' | 'member';
 }

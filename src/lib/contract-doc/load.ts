@@ -1,0 +1,87 @@
+import { authorize, bindAccessContext, Forbidden } from '../authorize';
+import { currentDocument } from '../case-documents/repository';
+import { getCase, getOrgName, listCaseMembers } from '../case-store';
+import { getContract, getContractCaseId, listContractEvents } from '../contracts';
+import { requestContext } from '../current-request-context';
+import { getMandateItems } from '../mandate-schedule/repository';
+import { withTx } from '../pg/database';
+import type { OrgTx } from '../pg/with-tx';
+import { isUlid } from '../pg/ulid';
+import { toDbContext } from '../request-context';
+import { contractSubject, signing } from '../signing-module';
+import { contractDocOf, type ContractDocInput } from './derive';
+import type { ContractDocView } from './view';
+
+// 文件頁的資料載入（#914）。頁面在 server component 呼叫它；網址的 id 是 org.contracts.id。
+// 讀得到的範圍由 authorize('contract.read') 與列層級安全（RLS）決定，和舊版合約詳情相同：
+// 格式錯誤的 id、別的組織的合約、不存在的合約、沒有權限，對外同一個結果（not_found）。
+// 沒有案件的舊合約（執業主體的合約、遷移前的合約）沒有「案件 › 文件」的麵包屑，回 no_case，頁面改用舊版。
+
+/** 這份合約是從哪一筆刊登的詢問擬出來的（詢問擬約時記下合約編號）。自己組織的刊登才找得到。 */
+async function listingOf(tx: OrgTx, contractId: string): Promise<ContractDocInput['listing']> {
+  const { rows } = await tx.query<{ id: string; status: 'draft' | 'published' | 'unlisted' }>(
+    `SELECT l.id, l.status FROM org.listing_inquiries i JOIN org.listings l ON l.org_id = i.org_id AND l.id = i.listing_id
+      WHERE i.contract_id = $1 AND i.org_id = current_setting('app.org_id', true) ORDER BY i.created_at DESC LIMIT 1`,
+    [contractId],
+  );
+  return rows[0] ?? null;
+}
+
+export type ContractDocLoad =
+  | { kind: 'ok'; doc: ContractDocView }
+  | { kind: 'not_found' }
+  | { kind: 'no_case' }
+  // 不是組織身分
+  | { kind: 'forbidden' };
+
+/**
+ * 載入一份合約的文件頁資料。沒登入時丟 Unauthenticated，由頁面導向登入。
+ * 同一個交易只有一條連線，一次只能執行一個查詢：依序等待，不用 Promise.all（#832）。
+ */
+export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
+  const rc = await requestContext();
+  if (rc.kind !== 'org') return { kind: 'forbidden' };
+  if (!isUlid(id)) return { kind: 'not_found' };
+
+  let read: Omit<ContractDocInput, 'progress'> | 'no_case' | null;
+  try {
+    read = await withTx(toDbContext(rc), async (tx) => {
+      bindAccessContext(tx, rc);
+      await authorize(tx, 'contract.read', { type: 'contract', id });
+      const contract = await getContract(tx, id);
+      if (!contract) return null;
+      const caseId = await getContractCaseId(tx, id);
+      const caseRecord = caseId ? await getCase(tx, caseId) : null;
+      if (!caseRecord) return 'no_case' as const;
+      const hostName = (await getOrgName(tx, caseRecord.orgId)) ?? '';
+      const members = (await listCaseMembers(tx, caseRecord.id)).filter((m) => m.validUntil === null);
+      const events = await listContractEvents(tx, id);
+      const mandateItems = contract.contract_type === 'management' ? await getMandateItems(tx, id) : null;
+      const listing = await listingOf(tx, id);
+      const documents: ContractDocInput['documents'][number][] = [];
+      for (const type of ['sublease_consent', 'property_disclosure'] as const) {
+        const document = await currentDocument(tx, caseRecord.id, type);
+        if (document) documents.push({ type, status: document.status });
+      }
+      return {
+        contract,
+        caseRecord: { id: caseRecord.id, title: caseRecord.title, caseKind: caseRecord.caseKind, state: caseRecord.state },
+        hostName,
+        members,
+        events,
+        mandateItems,
+        listing,
+        documents,
+      };
+    });
+  } catch (error) {
+    if (error instanceof Forbidden) return { kind: 'not_found' };
+    throw error;
+  }
+  if (read === null) return { kind: 'not_found' };
+  if (read === 'no_case') return { kind: 'no_case' };
+
+  // 簽署任務在簽署模組，交易外讀（ADR-0012 決議 10），和舊版合約詳情相同
+  const progress = await signing.getProgress(contractSubject(id));
+  return { kind: 'ok', doc: contractDocOf({ ...read, progress }) };
+}

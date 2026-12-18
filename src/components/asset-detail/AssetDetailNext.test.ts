@@ -2,6 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { buildLiveAssetDetail } from '@/lib/asset-detail/live';
 import { assetDetailAccountsFor, demoAssetDetail } from '@/lib/demo-seed/mock-data/asset-detail';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
@@ -99,5 +100,46 @@ describe('新版資產詳情', () => {
     const src = readRepoFile('src/components/asset-detail/AssetDetailNext.tsx');
     expect(src).not.toMatch(/from '(antd|@ant-design)/);
     expect(src).not.toMatch(/caseModel|deriveOwnerUnitView|deriveFlowStatus|timelineGroupOf|groupTimeline/);
+  });
+});
+
+describe('新版資產詳情（資料庫版）', () => {
+  const detail = buildLiveAssetDetail(
+    {
+      id: '01JABCDEFGHJKMNPQRSTVWXYZ0',
+      address: '臺北市大安區和平東路二段 18 號 5 樓',
+      type: '整層住家',
+      size: 25,
+      units: [{ rentalUnitId: 'U0', suffix: '0000', label: null }],
+      cases: [{ id: '01JCASE000000000000000000A', caseKind: 'management', state: 'active', businessType: null, hostOrgName: '安家租賃', termStart: '2026-01-01', termEnd: '2026-12-31', rentalUnitIds: ['U0'] }],
+      publicListingUnitIds: new Set(),
+      holding: { form: 'sole', text: '單獨所有', lines: [{ label: '所有權人', value: '林○○' }] },
+      movables: [],
+      availableKinds: ['lease'],
+    },
+    TODAY,
+  );
+  const live = (tab: AssetDetailTab = 'units') => renderToStaticMarkup(createElement(AssetDetailNext, { detail, tab }));
+
+  it('不標示範資料、沒有示範帳號的切換，連結不帶 ui=next 與 account', () => {
+    const html = live('cases');
+    expect(text(html)).not.toContain('示範資料');
+    expect(html).not.toContain('aria-label="示範帳號"');
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/properties"[^>]*>${NAV_LABEL.properties}</a>`));
+    expect(html).toContain('href="/cases/01JCASE000000000000000000A"');
+    expect(html).not.toMatch(/account=/);
+  });
+
+  it('標題是地址，屬性欄與時間軸照資料庫的資料寫', () => {
+    const html = live('cases');
+    expect(html).toContain('>臺北市大安區和平東路二段 18 號 5 樓</h1>');
+    const t = text(html);
+    expect(t).toContain('|管理方|');
+    expect(t).toContain('安家租賃（委託管理案件）');
+    expect(t).toContain('主辦：安家租賃');
+  });
+
+  it('新增案件的選項來自資料庫判定的種類', () => {
+    expect(live()).toMatch(/<button[^>]*aria-haspopup="menu"[^>]*>\s*新增案件/);
   });
 });

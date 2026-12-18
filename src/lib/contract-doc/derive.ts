@@ -1,0 +1,222 @@
+import { BUSINESS_DEFINITIONS, type CaseKind, type CaseState } from '../case-model';
+import { caseNameOf } from '../case-detail/derive';
+import { contractEventEntries } from '../contract-detail';
+import { documentNameOfBound } from '../contract-clauses';
+import { contractEquipmentAnnex, formatEquipmentItem } from '../equipment';
+import { MANDATE_SCOPE_LABELS, type MandateItem } from '../mandate-schedule';
+import { shortUlid } from '../pg/ulid';
+import { taipeiDateOf } from '../review-period';
+import { buildSigningSteps, type SigningProgressInput } from '../signing-steps';
+import { contractStatusLabel, statusPresentation } from '../status-presentation';
+import type { ListingStatus } from '../listings/repository';
+import type { Contract, ContractEvent, EquipmentAnnexSnapshot, LeaseTermsFields, ManagementContractFields, LettingMandateContractFields } from '../types';
+import type { ContractDocParty, ContractDocSigner, ContractDocView, SignStatus } from './view';
+
+// 文件頁的推導（#914）：資料庫的合約、案件、成員、簽署任務與歷程，換成畫面要的形狀（view.ts）。
+// 純函式，沒有 I/O，不讀時鐘。載入在 load.ts。
+//
+// 和示範資料的對映（#875 結案留言列的 11 處）：
+//   1 網址的 id            示範資料是案件代號；資料庫是 org.contracts.id（ULID）
+//   2 文件名               合約類型加範本版本（documentNameOfBound），舊範本維持舊名
+//   3 文件狀態             示範資料用文件項目的狀態；資料庫用合約狀態（草稿、待某方簽、已完成、已拒簽、已撤回）
+//   4 當事人稱謂           由案件成員的關係（case_members.relation）決定，名稱取成員；還沒有成員時用合約欄位的姓名
+//   5 簽署人角色           資料庫是 party_a、party_b、practitioner，畫面用這種合約的法定稱謂
+//   6 簽署狀態             資料庫是 pending、signed、declined；畫面多一個「輪到誰」，由簽署順序推導
+//   7 簽署日               簽署任務的 signed_at（UTC 時間），畫面寫台北日期
+//   8 下一步               示範資料看文件項目；資料庫看合約狀態與簽署進度
+//   9 設備提供者           設備附件的 provider（host、owner）；動產沒有顯示編碼，畫面寫動產 ID 的末 6 碼
+//  10 歷程事件             資料庫是 contract_events 的 type 與 actor，畫面寫事件名稱，拒簽附原因
+//  11 關聯文件             案件底下的其他簽署文件（org.documents）；刊登由詢問擬約時記下的合約編號找（org.listing_inquiries.contract_id），畫面連到前台的刊登頁；
+//                         示範資料的「現況確認書」還沒有寫入入口，這裡是 null
+
+export interface ContractDocCase {
+  id: string;
+  title: string;
+  caseKind: CaseKind;
+  state: CaseState;
+}
+
+/** 簽署模組的簽署進度，只用到這幾欄。簽署模組回傳的 `SigningProgress` 符合。 */
+export interface ContractDocProgress {
+  status?: SigningProgressInput['status'];
+  signers: ReadonlyArray<SigningProgressInput['signers'][number] & { signedAt?: string | null }>;
+}
+
+export interface ContractDocInput {
+  contract: Contract;
+  caseRecord: ContractDocCase;
+  /** 主辦組織的名稱。 */
+  hostName: string;
+  /** 還有效的案件成員。 */
+  members: readonly { relation: string; displayName: string }[];
+  events: readonly ContractEvent[];
+  /** 簽署任務的進度。沒有送簽時是 null。 */
+  progress: ContractDocProgress | null;
+  /** 委託標的清單，只有委託管理合約有。 */
+  mandateItems: readonly MandateItem[] | null;
+  /** 這份合約是從哪一筆刊登的詢問擬出來的。沒有時是 null。 */
+  listing: { id: string; status: ListingStatus } | null;
+  /** 案件底下的其他簽署文件（附件二、不動產說明書）。 */
+  documents: readonly { type: 'sublease_consent' | 'property_disclosure'; status: 'draft' | 'signing' | 'completed' | 'declined' | 'voided' }[];
+}
+
+const money = (n: number) => `NT$ ${n.toLocaleString('en-US')}`;
+const range = (from: string | null | undefined, to: string | null | undefined) => (from && to ? `${from} 至 ${to}` : null);
+
+const SIGN_STATUS_LABEL: Record<SignStatus, string> = { signed: '已簽署', current: '輪到簽署', waiting: '等待前面的人', declined: '已拒簽' };
+
+const DOCUMENT_TITLE = { sublease_consent: '轉租同意確認書（附件二）', property_disclosure: '不動產說明書' } as const;
+const DOCUMENT_STATUS_LABEL = { draft: '草稿', signing: '簽署中', completed: '已完成', declined: '已拒簽', voided: '已撤回' } as const;
+
+/** 主辦組織在這種案件裡站的那一方。租賃案件的出租人可能是個人屋主，不一定是主辦組織。 */
+const HOST_RELATION: Partial<Record<CaseKind, string>> = {
+  management: 'mandatary',
+  letting_mandate: 'mandatary',
+  master_lease: 'lessee',
+  sublease: 'lessor',
+};
+
+/** 合約欄位裡的兩方姓名：甲方、乙方依合約類型。案件成員還沒確認時用它。 */
+function fieldNames(contract: Contract): [string, string] {
+  switch (contract.contract_type) {
+    case 'management':
+    case 'letting_mandate': {
+      const f = contract.fields as ManagementContractFields | LettingMandateContractFields;
+      return [f.mandatorName, f.mandataryName];
+    }
+    default: {
+      const f = contract.fields as LeaseTermsFields;
+      return [f.landlordName, f.tenantName];
+    }
+  }
+}
+
+function partiesOf(input: ContractDocInput): ContractDocParty[] {
+  const { contract, caseRecord, members, hostName } = input;
+  const seats = BUSINESS_DEFINITIONS[caseRecord.caseKind].seats.filter((s) => s.step === 'parties');
+  const names = fieldNames(contract);
+  return seats.map((seat, index) => {
+    const relations = seat.relation === 'lessee' ? ['lessee', 'co_lessee'] : [seat.relation];
+    const fromMembers = members.filter((m) => relations.includes(m.relation)).map((m) => m.displayName);
+    const own = HOST_RELATION[caseRecord.caseKind] === seat.relation;
+    const fromFields = names[index]?.trim() ? [names[index].trim()] : [];
+    return { relation: seat.relation, title: seat.title, names: own ? [hostName] : fromMembers.length > 0 ? fromMembers : fromFields, note: null };
+  });
+}
+
+function signersOf(input: ContractDocInput): ContractDocSigner[] {
+  const { contract, progress } = input;
+  if (contract.status === 'draft') return [];
+  // 送簽之後讀不到簽署任務（沒有回填的舊合約）時，照舊版合約詳情：不帶進度，走簽署順序表。
+  const { steps } = buildSigningSteps({ status: contract.status, progress: progress && progress.signers.length > 0 ? progress : undefined, contractType: contract.contract_type });
+  return steps.map((step, index) => {
+    const signedAt = progress?.signers[index]?.signedAt ?? null;
+    const status: SignStatus = step.state;
+    return {
+      order: index + 1,
+      role: step.fullLabel,
+      name: step.name ?? '',
+      note: null,
+      status,
+      statusLabel: SIGN_STATUS_LABEL[status],
+      signedOn: status === 'signed' && signedAt ? taipeiDateOf(new Date(signedAt)) : null,
+    };
+  });
+}
+
+function nextStepOf(input: ContractDocInput, signing: ContractDocSigner[]): ContractDocView['nextStep'] {
+  const { contract, hostName } = input;
+  switch (contract.status) {
+    case 'draft':
+      return { headline: '草稿，還沒送簽', owner: hostName, tone: 'neutral' };
+    case 'completed':
+      return { headline: '已完成，所有簽署人都已簽署', owner: null, tone: 'success' };
+    case 'voided':
+      return { headline: '已撤回，要修改請複製為新草稿', owner: hostName, tone: 'warning' };
+    case 'declined': {
+      const declined = signing.find((s) => s.status === 'declined');
+      const who = declined?.role ?? '簽署人';
+      return { headline: `${who}已拒簽${contract.declined_reason ? `：${contract.declined_reason}` : ''}`, owner: hostName, tone: 'error' };
+    }
+    default: {
+      const current = signing.find((s) => s.status === 'current');
+      if (current) return { headline: `等${current.role}簽署`, owner: current.name || null, tone: 'progress' };
+      return { headline: contractStatusLabel(contract.status, contract.contract_type), owner: hostName, tone: 'progress' };
+    }
+  }
+}
+
+function termsOf(input: ContractDocInput): { label: string; value: string }[] {
+  const { contract } = input;
+  const out: { label: string; value: string | null }[] = [];
+  switch (contract.contract_type) {
+    case 'lease':
+    case 'master_lease':
+    case 'sublease': {
+      const f = contract.fields as LeaseTermsFields;
+      out.push({ label: '月租金', value: f.rent == null ? null : money(f.rent) }, { label: '押金', value: f.deposit == null ? null : money(f.deposit) }, { label: '租期', value: range(f.startDate, f.endDate) });
+      break;
+    }
+    case 'management': {
+      const f = contract.fields as ManagementContractFields;
+      const fee = f.feeValue == null ? null : f.feeMode === 'rent_percentage' ? `租金的 ${f.feeValue}%` : money(f.feeValue);
+      out.push({ label: '管理費', value: fee }, { label: '委託期間', value: range(f.termStart, f.termEnd) });
+      break;
+    }
+    case 'letting_mandate': {
+      const f = contract.fields as LettingMandateContractFields;
+      out.push({ label: '委託租金', value: f.rent == null ? null : money(f.rent) }, { label: '委託期間', value: range(f.termStart, f.termEnd) });
+      break;
+    }
+  }
+  return out.filter((x): x is { label: string; value: string } => x.value !== null);
+}
+
+export function contractDocOf(input: ContractDocInput): ContractDocView {
+  const { contract, caseRecord, hostName } = input;
+  const statusLabel = contractStatusLabel(contract.status, contract.contract_type);
+  const signing = signersOf(input);
+  const caseName = caseNameOf(caseRecord.caseKind);
+  const annex = contractEquipmentAnnex(contract.fields as EquipmentAnnexSnapshot);
+  return {
+    id: contract.id,
+    caseId: caseRecord.id,
+    caseTitle: caseRecord.title,
+    caseKind: caseRecord.caseKind,
+    caseName,
+    documentName: documentNameOfBound(contract.contract_type, contract.fields),
+    statusLabel,
+    host: hostName,
+    nextStep: nextStepOf(input, signing),
+    parties: partiesOf(input),
+    signing,
+    facts: [
+      { label: '狀態', value: statusLabel },
+      { label: '案件種類', value: `${caseName}（${statusPresentation('case', caseRecord.state).label}）` },
+      { label: '主辦', value: hostName },
+      ...termsOf(input),
+    ],
+    equipment:
+      annex.length === 0
+        ? null
+        : annex.map((row) => ({
+            movableId: shortUlid(row.movableId),
+            kind: row.name,
+            name: formatEquipmentItem(row),
+            provider: row.provider,
+            providerLabel: row.provider === 'owner' ? '產權擁有方' : `主辦組織：${hostName}`,
+          })),
+    targets: input.mandateItems ? input.mandateItems.map((item) => ({ unit: item.propertyName, scope: item.scopes.map((s) => MANDATE_SCOPE_LABELS[s]) })) : null,
+    conditionReport: null,
+    listing: input.listing ? `${statusPresentation('listing', input.listing.status).label}` : null,
+    listingId: input.listing?.id ?? null,
+    listingPublished: input.listing?.status === 'published',
+    derivedFrom: contract.derived_from ? `撤回後複製而來，前一份合約編號 ${shortUlid(contract.derived_from)}` : null,
+    linkedDocuments: input.documents.map((d) => ({ title: DOCUMENT_TITLE[d.type], statusLabel: DOCUMENT_STATUS_LABEL[d.status] })),
+    history: contractEventEntries([...input.events], contract.contract_type).map((entry) => ({
+      on: entry.time.slice(0, 10),
+      label: entry.note ? `${entry.label}：${entry.note}` : entry.label,
+    })),
+    signingRecord: contract.status === 'completed' ? { downloadable: true, label: '簽署已完成，簽署紀錄檔在合約詳情下載' } : { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
+  };
+}

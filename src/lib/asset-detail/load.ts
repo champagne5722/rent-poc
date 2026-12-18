@@ -1,0 +1,158 @@
+import { authorize, bindAccessContext, Forbidden } from '../authorize';
+import { hostRoleOn, listAvailableCaseKinds } from '../case-store';
+import type { CaseConditions, CaseKind, CaseState } from '../case-model';
+import { requestContext } from '../current-request-context';
+import { getPropertyOwnership } from '../ownership';
+import { getPropertyRoster } from '../ownership/roster-repository';
+import { withTx } from '../pg/database';
+import { isUlid } from '../pg/ulid';
+import { getProperty, listSiblingUnits } from '../properties';
+import { toDbContext, type RequestContext } from '../request-context';
+import type { OrgTx } from '../pg/with-tx';
+import { livePropertyHolding, type LiveMovableHolder } from './derive';
+import { buildLiveAssetDetail, type LiveAssetInput, type LiveCase, type LiveMovable } from './live';
+import type { AssetDetailView } from './view';
+
+// 新版資產詳情改讀資料庫（#915）。id 是物件的營運資料編號（org.properties.id），與舊版物件詳情相同。
+// 看得到哪些資料由資料庫的讀取政策決定，這裡不用角色判斷：
+//   案件：主辦組織看得到自己的；屋主是案件的當事人（委託人、出租人）時看得到業者主辦的。業者看不到別家業者的案件。
+//   所有權與信託：只有自己有已核對節點的組織讀得到；受託的業者讀不到，畫面寫明不顯示。
+//   動產：自己組織登記的。
+// 還沒寫進資料庫的資料（帳務、修繕、第二批案件）不在這裡：健康度只依案件判斷，見 live.ts。
+
+export type AssetDetailLoad = { kind: 'ok'; detail: AssetDetailView } | { kind: 'not_found' } | { kind: 'forbidden' };
+
+type OrgRc = Extract<RequestContext, { kind: 'org' }>;
+
+interface CaseRow {
+  id: string;
+  case_kind: string;
+  state: CaseState;
+  business_type: CaseConditions['businessType'];
+  host_org_name: string;
+  term_start: string | null;
+  term_end: string | null;
+  unit_ids: string[];
+}
+
+/** 這些租賃單位上看得到的案件，含屋主是當事人的、別的組織主辦的。 */
+async function casesOnUnits(tx: OrgTx, unitIds: readonly string[]): Promise<LiveCase[]> {
+  if (unitIds.length === 0) return [];
+  const { rows } = await tx.query<CaseRow>(
+    `SELECT k.id, k.case_kind, k.state, k.business_type, o.name AS host_org_name,
+            to_char(k.term_start, 'YYYY-MM-DD') AS term_start, to_char(k.term_end, 'YYYY-MM-DD') AS term_end,
+            array_agg(DISTINCT t.rental_unit_id ORDER BY t.rental_unit_id) AS unit_ids
+       FROM org.cases k
+       JOIN control.orgs o ON o.id = k.org_id
+       JOIN org.case_targets t ON t.org_id = k.org_id AND t.case_id = k.id AND t.asset_type = 'property'
+      WHERE t.rental_unit_id = ANY($1::text[])
+      GROUP BY k.id, k.case_kind, k.state, k.business_type, o.name, k.term_start, k.term_end
+      ORDER BY k.id`,
+    [[...unitIds]],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    caseKind: r.case_kind,
+    state: r.state,
+    businessType: r.business_type,
+    hostOrgName: r.host_org_name,
+    termStart: r.term_start,
+    termEnd: r.term_end,
+    rentalUnitIds: r.unit_ids,
+  }));
+}
+
+/** 自己組織放在這些租賃單位裡、使用中的動產，與各自目前有效的持有關係。 */
+async function movablesOnUnits(tx: OrgTx, unitIds: readonly string[]): Promise<LiveMovable[]> {
+  if (unitIds.length === 0) return [];
+  const { rows } = await tx.query<{ id: string; rental_unit_id: string; kind_name: string; name: string | null; quantity: number; nature: string }>(
+    `SELECT m.id, m.rental_unit_id, v.name AS kind_name, m.name, m.quantity, c.nature
+       FROM org.movables m
+       JOIN org.equipment_vocabulary v ON v.org_id = m.org_id AND v.id = m.kind_id
+       JOIN org.movable_categories c ON c.org_id = v.org_id AND c.id = v.category_id
+      WHERE m.status = 'in_use' AND m.rental_unit_id = ANY($1::text[])
+      ORDER BY m.id`,
+    [[...unitIds]],
+  );
+  if (rows.length === 0) return [];
+  const { rows: holds } = await tx.query<{ movable_id: string; holder_name: string; mode: string; share_num: number | null; share_den: number | null }>(
+    'SELECT movable_id, holder_name, mode, share_num, share_den FROM registry.movable_holding_summary($1::text[])',
+    [rows.map((r) => r.id)],
+  );
+  return rows.map((r) => ({
+    name: r.name ? `${r.kind_name}（${r.name}）` : r.kind_name,
+    quantity: r.nature === 'service' ? null : r.quantity,
+    service: r.nature === 'service',
+    rentalUnitId: r.rental_unit_id,
+    holders: holds.filter((h) => h.movable_id === r.id).map((h): LiveMovableHolder => ({ name: h.holder_name, mode: h.mode, shareNum: h.share_num, shareDen: h.share_den })),
+  }));
+}
+
+/** 自己組織有公開中刊登的租賃單位。 */
+async function publicListingUnits(tx: OrgTx, unitIds: readonly string[]): Promise<Set<string>> {
+  if (unitIds.length === 0) return new Set();
+  const { rows } = await tx.query<{ rental_unit_id: string }>(`SELECT DISTINCT rental_unit_id FROM org.listings WHERE status = 'published' AND rental_unit_id = ANY($1::text[])`, [[...unitIds]]);
+  return new Set(rows.map((r) => r.rental_unit_id));
+}
+
+/** 在已開好的交易裡載入。測試用它，頁面用 loadAssetDetail。 */
+export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today: string): Promise<AssetDetailLoad> {
+  if (!isUlid(id)) return { kind: 'not_found' };
+  try {
+    bindAccessContext(tx, rc);
+    await authorize(tx, 'property.read', { type: 'property', id });
+    const property = await getProperty(tx, id);
+    // 登錄申請不是資產，導向由舊版頁面處理；這裡當成找不到
+    if (!property || property.stage === 'registration') return { kind: 'not_found' };
+    const siblings = ((await listSiblingUnits(tx, id)) ?? []).filter((u) => u.archived_at === null);
+    const ownership = await getPropertyOwnership(tx, id, rc.partyId);
+    if (!ownership) return { kind: 'not_found' };
+    const { rows: own } = await tx.query<{ id: string; rental_unit_id: string }>('SELECT id, rental_unit_id FROM org.properties WHERE id = ANY($1::text[])', [siblings.map((u) => u.property_id)]);
+    const unitOf = new Map(own.map((r) => [r.id, r.rental_unit_id]));
+    const units = siblings.flatMap((u) => (unitOf.has(u.property_id) ? [{ rentalUnitId: unitOf.get(u.property_id)!, suffix: u.suffix, label: u.label }] : []));
+    const unitIds = units.map((u) => u.rentalUnitId);
+
+    // 所有權：自己有已核對節點的組織才有所有權部。受託的業者沒有，持有方式不顯示
+    const roster = await getPropertyRoster(tx, id);
+    // 只有節點已核對時才採用謄本送件的信託欄位；沒核對通過的送件不當依據
+    const trust = ownership.node_status === 'verified' ? (ownership.submission?.trust ?? null) : null;
+    const holding = roster
+      ? livePropertyHolding({
+          ownershipType: roster.ownership_type,
+          rows: roster.rows.map((r) => ({ holderMasked: r.holder_masked, shareNum: r.share_num, shareDen: r.share_den })),
+          trust: trust ? { registeredOwner: trust.registered_owner, relatedParties: trust.related_parties, registrationStatus: trust.registration_status, leaseClause: trust.lease_clause } : null,
+        })
+      : null;
+
+    const hostRole = await hostRoleOn(tx, property.rental_unit_id);
+    const availableKinds = property.archived_at ? [] : await listAvailableCaseKinds(tx, { orgId: rc.orgId, hostRole }, property);
+
+    const input: LiveAssetInput = {
+      id,
+      address: property.address,
+      type: property.type,
+      size: property.size,
+      units,
+      cases: await casesOnUnits(tx, unitIds),
+      publicListingUnitIds: await publicListingUnits(tx, unitIds),
+      holding,
+      movables: await movablesOnUnits(tx, unitIds),
+      availableKinds: availableKinds as CaseKind[],
+    };
+    return { kind: 'ok', detail: buildLiveAssetDetail(input, today) };
+  } catch (error) {
+    if (error instanceof Forbidden) return { kind: 'not_found' };
+    throw error;
+  }
+}
+
+/**
+ * 載入新版資產詳情。沒登入時丟 Unauthenticated，由頁面導向登入。
+ * 格式錯誤的編號、別的組織的、不存在的、沒有查看權限的，對外同一個結果（not_found）。
+ */
+export async function loadAssetDetail(id: string, today: string): Promise<AssetDetailLoad> {
+  const rc = await requestContext();
+  if (rc.kind !== 'org') return { kind: 'forbidden' };
+  if (!isUlid(id)) return { kind: 'not_found' };
+  return withTx(toDbContext(rc), (tx) => loadAssetDetailIn(tx, rc, id, today));
+}
