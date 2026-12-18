@@ -114,7 +114,7 @@ describe('runMockSeed：申請與案件（規格 3.2、3.4）', () => {
   it('委託管理、委託租賃、包租案件從已接受的申請建出草稿', async () => {
     expect(await count('安家租賃管理股份有限公司', 'org.cases', "case_kind = 'management'")).toBe(6);
     expect(await count('大城不動產經紀股份有限公司', 'org.cases', "case_kind = 'letting_mandate'")).toBe(6);
-    expect(await count('好室包租股份有限公司', 'org.cases', "case_kind = 'master_lease'")).toBeGreaterThanOrEqual(4);
+    expect(await count('好室包租股份有限公司', 'org.cases', "case_kind = 'master_lease'")).toBe(6);
   });
 
   it('林小姐的案件：L-01 從詢問擬約、L-90 已放棄', async () => {
@@ -212,6 +212,37 @@ describe('runMockSeed：簽署、生效、到期與終止（第二批）', () =>
     expect(rows).toHaveLength(7);
     expect(rows.every((r) => r.linked)).toBe(true);
     expect(rows.map((r) => r.state)).toEqual(expect.arrayContaining(['draft', 'signing', 'active']));
+  });
+
+  it('轉租連到規格的包租案件：S-01 到 S-05 連 P-05，S-06a、S-06b 連 P-06；兩份住宅包租申請都已完成', async () => {
+    const rows = await inOrg<{ sub: string; master_start: string }>(
+      '好室包租股份有限公司',
+      `SELECT k.id AS sub, to_char(m.term_start, 'YYYY-MM-DD') AS master_start
+         FROM org.cases k JOIN org.case_links l ON l.org_id = k.org_id AND l.case_id = k.id AND l.kind = 'sublet_under'
+         JOIN org.cases m ON m.org_id = l.org_id AND m.id = l.prerequisite_case_id
+        WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'sublease' ORDER BY k.created_at`,
+    );
+    // 建立順序：S-06a、S-06b（舊包租之下），再來 S-05、S-04、S-03、S-02、S-01（續約之下）
+    const starts = rows.map((r) => r.master_start);
+    expect(new Set(starts.slice(0, 2)).size).toBe(1);
+    expect(new Set(starts.slice(2)).size).toBe(1);
+    expect(starts[0] < starts[2]).toBe(true);
+    const statuses = await kit.asOwner(async (db) => (await db.query<{ status: string }>(`SELECT status FROM registry.mandate_requests WHERE kind = 'master_lease' AND submitted_at < '2026-12-01' ORDER BY submitted_at`)).rows.map((r) => r.status));
+    expect(statuses).toEqual(['completed', 'completed']);
+  });
+
+  it('轉租草稿照規格的步驟填：S-02 有次承租人；S-03 有次承租人、租期與交付日', async () => {
+    const rows = await inOrg<{ tenant: string | null; start: string | null; delivered: string | null }>(
+      '好室包租股份有限公司',
+      `SELECT c.fields->>'tenantName' AS tenant, c.fields->>'startDate' AS start, to_char(c.review_delivered_on, 'YYYY-MM-DD') AS delivered
+         FROM org.cases k JOIN org.contracts c ON c.org_id = k.org_id AND c.case_id = k.id
+        WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'sublease' AND k.state = 'draft' ORDER BY k.created_at`,
+    );
+    // 建立順序：S-03、S-02、S-01
+    expect(rows.slice(0, 2).map((r) => r.tenant)).toEqual(['方思妤', '邱子晴']);
+    // 日期依執行日平移，只檢查有值
+    expect(rows[0].start).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(rows[0].delivered).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it('包租業者 B 在 RE-10 的 0004、0005 刊登公開中（LS-04、LS-05）', async () => {

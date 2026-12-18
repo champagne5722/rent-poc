@@ -230,7 +230,8 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
 
 /**
  * 包租案件的其餘標的（ADR-0116）：來源申請在同一個物件（錨點）的其他租賃單位，申請現在對它有效。
- * 這份申請已有未放棄的包租案件涵蓋的單位不帶入，所以同一個單位不會被同一份申請的兩件案件重複涵蓋。
+ * 其他單位已有這份申請的未放棄的包租案件涵蓋時不帶入。業者選的那個單位照舊一定是標的（和多房間之前相同，草稿得重複，
+ * 送簽時由期間不得重疊的檢查擋下）。
  * 單位清單由資料庫的 `registry.get_sibling_units` 與 `registry.request_may_source_case` 回答，呼叫端不能傳入。
  * 標的的範圍由資料庫再檢查一次（`case_targets_in_request`、`case_targets_same_property`）。
  */
