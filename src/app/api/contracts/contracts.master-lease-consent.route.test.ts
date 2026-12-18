@@ -179,6 +179,42 @@ describe('紙本簽署', () => {
   });
 });
 
+describe('紙本簽署的延遲補送（#856 第四次審查）', () => {
+  /** 案件、契約書、附件二與契約書的紙本簽署任務都改成幾天前建立（測試用擁有者身分關掉觸發器，只有測試這樣做）。 */
+  async function backdateAll(caseId: string, contractId: string, documentId: string, at: Date) {
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      for (const [table, triggers, where, id] of [
+        ['org.cases', ['cases_time_guard'], 'id', caseId],
+        ['org.contracts', ['contracts_time_guard'], 'id', contractId],
+        ['org.documents', ['documents_time_guard', 'documents_guard'], 'id', documentId],
+        ['org.sign_tasks', ['sign_tasks_time_guard'], 'subject_id', contractId],
+      ] as const) {
+        for (const t of triggers) await db.exec(`ALTER TABLE ${table} DISABLE TRIGGER ${t}`);
+        await db.query(`UPDATE ${table} SET created_at = $2 WHERE ${where} = $1`, [id, at]);
+        for (const t of triggers) await db.exec(`ALTER TABLE ${table} ENABLE TRIGGER ${t}`);
+      }
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+  }
+
+  it('對方兩天前確認、業者今天才補送完成事件：附件二跟著完成，案件進入生效（事件時間早於現在 5 分鐘以上也收）', async () => {
+    const { id, caseId } = await readyDraft();
+    await sendOk(id, { method: 'paper' });
+    const consent = (await detailOf(caseId)).documents![0];
+    const DAY = 24 * 3_600_000;
+    await backdateAll(caseId, id, consent.id!, new Date(Date.now() - 3 * DAY));
+    const confirmedAt = new Date(Date.now() - 2 * DAY);
+    await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
+      await tx.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [id]);
+      await onContractOutcomeForCase(tx, id, { type: 'completed' }, confirmedAt);
+    });
+    const done = await detailOf(caseId);
+    expect(done.case.state).toBe('active');
+    expect(done.documents![0].status).toBe('completed');
+  });
+});
+
 describe('附件二已完成、契約書被拒簽', () => {
   async function declinedContract() {
     const { id, caseId } = await readyDraft();

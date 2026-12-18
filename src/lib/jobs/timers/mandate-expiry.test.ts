@@ -37,7 +37,8 @@ async function seed(validUntil: string | null): Promise<{ granted: GrantedProper
   await seedPracticeOrg(kit, { orgId: kit.orgA });
   const granted = await grantPropertyToPractice(kit, { practiceOrgId: kit.orgA, kind: 'management', submittedByPartyId: WANG });
   const mandate = await activateMandate(kit, { practiceOrgId: kit.orgA, granted, mandatorPartyId: WANG, scopes: ['repair'], validUntil });
-  const leaseCaseId = await inPractice((tx) =>
+  // 租約建立在過去的日期：只有種子的身分能寫資料庫時間 5 分鐘以外的時間（#909，ADR-0115）
+  const leaseCaseId = await kit.asSeed(() => inPractice((tx) =>
     createCaseFromProperty(tx, {
       orgId: kit.orgA,
       hostRole: 'practice',
@@ -46,7 +47,7 @@ async function seed(validUntil: string | null): Promise<{ granted: GrantedProper
       caseKind: 'lease',
       // 租約在委託期間內建立。委託過期後就建不了新的代管租賃案件
     }, new Date('2026-06-01T12:00:00+08:00')),
-  );
+  ));
   return { granted, mandate, leaseCaseId };
 }
 

@@ -172,13 +172,13 @@ BEGIN
          JOIN registry.mandate_requests r ON r.id = m.request_id
          JOIN registry.rental_units u ON u.id = m.rental_unit_id
         WHERE u.anchor_id = v_anchor.id
-          AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now())
+          AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, control.clock_now())
               IN ('pending_owner', 'pending_practice', 'accepted'))
      OR EXISTS (
        SELECT 1 FROM registry.mandate_requests r
          JOIN registry.rental_units u ON u.id = r.confirmed_unit_id
         WHERE u.anchor_id = v_anchor.id
-          AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now())
+          AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, control.clock_now())
               IN ('pending_owner', 'pending_practice', 'accepted')) THEN
     RETURN 'in_use';
   END IF;

@@ -97,7 +97,7 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
 const NO_OBJECT_ID = '參數是案件 ID，不是物件或租賃單位的 ID。跨組織的比對在 case-terms.test.ts';
 const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.case_prerequisites': {
-    probe: (tx) => tx.query('SELECT * FROM registry.case_prerequisites($1, CURRENT_DATE)', [newUlid()]).then((r) => r.rows),
+    probe: (tx) => tx.query(`SELECT * FROM registry.case_prerequisites($1, (now() AT TIME ZONE 'Asia/Taipei')::date)`, [newUlid()]).then((r) => r.rows),
     reason: `只回呼叫者組織自己的案件的前提：種類與有沒有生效。${NO_OBJECT_ID}`,
     disclosure: { kind: 'none', reason: '只回前提的種類與布林。不回前提案件的編號、組織、期間與任何個資（ADR-0112 決議 3）' },
   },
@@ -112,7 +112,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     disclosure: { kind: 'none', reason: '只回布林：這段期間能不能送簽。不說是哪一家或哪一件案件佔著' },
   },
   'registry.link_brokering_case': {
-    probe: (tx) => tx.query('SELECT registry.link_brokering_case($1, CURRENT_DATE) AS linked', [newUlid()]).then((r) => r.rows),
+    probe: (tx) => tx.query(`SELECT registry.link_brokering_case($1, (now() AT TIME ZONE 'Asia/Taipei')::date) AS linked`, [newUlid()]).then((r) => r.rows),
     reason: `只處理呼叫者組織自己的租賃草稿，其他案件一律回 false。${NO_OBJECT_ID}`,
     disclosure: { kind: 'none', reason: '寫入函式。只回有沒有帶入經紀業者，不回是哪一家' },
   },

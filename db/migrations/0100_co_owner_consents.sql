@@ -816,7 +816,7 @@ BEGIN
     RETURN 'not_found';
   END IF;
   IF v_r.contract_sent_at IS NOT NULL
-     OR registry.mandate_request_status_at(v_r.status, v_r.link_expires_at, v_r.submitted_at, v_r.accepted_at, v_r.contract_sent_at, now()) <> 'accepted' THEN
+     OR registry.mandate_request_status_at(v_r.status, v_r.link_expires_at, v_r.submitted_at, v_r.accepted_at, v_r.contract_sent_at, control.clock_now()) <> 'accepted' THEN
     RETURN 'not_open';
   END IF;
   RETURN 'open';

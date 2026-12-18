@@ -27,7 +27,8 @@ beforeAll(async () => {
 afterAll(() => kit.close());
 beforeEach(() => kit.reset());
 
-const NOW = new Date('2026-01-01T00:00:00.000Z');
+// 網站的身分只能寫資料庫時間前後 5 分鐘內的時間（#909，ADR-0115），所以用現在
+const NOW = new Date();
 
 async function seedLeaseCase(orgId: string) {
   // 建立案件要求物件已通過文件核對（MIL-205），所以先在交易外備好已核對的物件
@@ -139,6 +140,20 @@ describe('dispatch：狀態轉移', () => {
     expect(record).toMatchObject({ state: 'signing', stateVersion: 1 });
     const sent = events.find((e) => e.type === 'contract_sent');
     expect(sent).toMatchObject({ fromState: 'draft', toState: 'signing', occurredAt: NOW.toISOString(), payload: { contractId } });
+  });
+
+  it('recordedAt 是案件這一列的更新時間：網站傳 5 分鐘以外的值被資料庫擋下，不傳時等於事件時間，種子放行（#909）', async () => {
+    const long = new Date(Date.now() - 40 * 24 * 3_600_000);
+    const send = (recordedAt?: Date) => async (caseId: string, contractId: string) =>
+      withTx({ kind: 'org', orgId: kit.orgA }, (tx) => dispatch(tx, caseId, { type: 'contract_sent', contractId }, { now: NOW, ...(recordedAt ? { recordedAt } : {}) }));
+    const first = await seedLeaseCase(kit.orgA);
+    await expect(send(long)(first.caseId, first.contractId)).rejects.toThrow(/必須在資料庫時間前後 5 分鐘內/);
+    const second = await seedLeaseCase(kit.orgA);
+    await expect(send()(second.caseId, second.contractId)).resolves.toMatchObject({ ok: true });
+    const updatedAt = await withTx({ kind: 'org', orgId: kit.orgA }, async (tx) => (await tx.query<{ updated_at: Date }>('SELECT updated_at FROM org.cases WHERE id = $1', [second.caseId])).rows[0].updated_at);
+    expect(updatedAt.toISOString()).toBe(NOW.toISOString());
+    const third = await seedLeaseCase(kit.orgA);
+    await expect(kit.asSeed(() => send(long)(third.caseId, third.contractId))).resolves.toMatchObject({ ok: true });
   });
 
   it('走完 draft → signing → active', async () => {

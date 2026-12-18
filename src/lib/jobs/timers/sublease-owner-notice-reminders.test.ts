@@ -39,7 +39,8 @@ async function seedSubleaseDone(options: { orgId?: string; state?: string; withO
   const caseId = newUlid();
   const contractId = newUlid();
   const ownerId = newUlid();
-  await inOrg(orgId, async (tx) => {
+  // 事件時間在過去（簽完日 2027-03-01，測試用的固定日期）：只有種子的身分能寫資料庫時間 5 分鐘以外的時間（#909，ADR-0115）
+  await kit.asSeed(() => inOrg(orgId, async (tx) => {
     await tx.query(
       `INSERT INTO org.cases (id, org_id, state, business_type, case_kind, title) VALUES ($1, $2, $3, NULL, 'sublease', '房間 A')`,
       [caseId, orgId, options.state ?? 'active'],
@@ -57,7 +58,7 @@ async function seedSubleaseDone(options: { orgId?: string; state?: string; withO
       await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '王大明') ON CONFLICT DO NOTHING`, [ownerId, options.ownerEmail ?? `${ownerId.toLowerCase()}-${OWNER_EMAIL}`]);
       await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, $2, $3, $4, 'owner')`, [newUlid(), orgId, caseId, ownerId]);
     }
-  });
+  }));
   return { caseId, contractId, ownerId, orgId };
 }
 
