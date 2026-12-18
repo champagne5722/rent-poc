@@ -1,4 +1,4 @@
-import { BUSINESS_DEFINITIONS, caseModel, deriveSigningProgress, type CaseFacts, type CaseKind, type CaseState, type DocumentFacts } from '../case-model';
+import { BUSINESS_DEFINITIONS, caseModel, deriveSigningProgress, type CaseFacts, type CaseKind, type CaseState, type DocumentFacts, type DocumentSubjectFacts } from '../case-model';
 import type { BusinessType, CaseMemberRelation } from '../cases';
 import { CASE_STATUS_CLASS, type CaseListFact, type CaseListRow } from './row';
 
@@ -16,7 +16,7 @@ export interface DbCaseDocument {
   requirementKey: string;
   completionMethod: DocumentFacts['completionMethod'];
   /** 簽署標的目前的情況。項目還沒有標的是 null。 */
-  state: 'draft' | 'signing' | 'completed' | 'declined' | 'voided' | null;
+  state: DocumentSubjectFacts['state'] | null;
   /** 合約的審閱期交付日（台北日期）。 */
   deliveredOn: string | null;
 }

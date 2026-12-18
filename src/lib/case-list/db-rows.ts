@@ -3,6 +3,7 @@ import type { DocumentSubjectFacts } from '../case-model';
 import type { CaseMemberRelation, CaseState, BusinessType } from '../cases';
 import type { OrgTx } from '../pg/with-tx';
 import { taipeiDateOf } from '../review-period';
+import { BUSINESS_DEFINITIONS } from '../case-model';
 import { caseListRowOf, type DbCaseInput } from './db-row';
 import type { CaseListRow } from './row';
 
@@ -42,6 +43,7 @@ export async function loadCaseListRows(tx: OrgTx, now: Date): Promise<CaseListRo
        FROM org.cases k JOIN control.orgs o ON o.id = k.org_id
       ORDER BY k.id DESC`,
   );
+  // 業務定義還沒有的案件種類（資料庫先於程式）不列，免得整頁壞掉
   if (cases.length === 0) return [];
   const ids = cases.map((c) => c.id);
 
@@ -97,7 +99,7 @@ export async function loadCaseListRows(tx: OrgTx, now: Date): Promise<CaseListRo
   const documentsBy = group(documents);
   const linksBy = group(links);
 
-  return cases.map((c) => {
+  return cases.filter((c) => c.case_kind in BUSINESS_DEFINITIONS).map((c) => {
     const own = targetsBy.get(c.id) ?? [];
     const docs = documentsBy.get(c.id) ?? [];
     const input: DbCaseInput = {

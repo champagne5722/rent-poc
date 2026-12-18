@@ -108,7 +108,6 @@ export function caseListConfig(rows: readonly CaseListRow[], account: string, de
       { id: 'host', label: '主辦', defaultOn: false, hideBelow: 'xl', widthClass: 'w-40', render: (row) => <span className="truncate">{row.host}</span> },
       { id: 'termEnd', label: '迄日', defaultOn: false, hideBelow: 'lg', widthClass: 'w-24', render: (row) => <span className="tabular-nums">{row.termEnd ?? ''}</span> },
     ],
-    // 摘要的「開啟完整頁」開到新版案件詳情（#874），帶著目前的示範帳號
     // 資料庫的案件開到案件詳情；示範資料的列開到新版示範詳情（#874），帶著目前的示範帳號
     open: {
       peek: (row) => <CaseListPeek row={row} caseName={caseName(row.kind)} />,
