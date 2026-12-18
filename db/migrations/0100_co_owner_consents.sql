@@ -9,7 +9,11 @@
 -- 送簽前檢查共有人的同意門檻（MIL-226 資料段，民法第 820 條第 1 項）。
 --
 -- 規則（2026-11-29 定案）：
---   1. 門檻：同意的共有人人數嚴格過半，而且應有部分合計嚴格大於 1/2；或者應有部分合計嚴格大於 2/3（人數不計）。全程用整數分數。
+--   1. 門檻（分別共有，民法第 820 條第 1 項）：同意的共有人人數嚴格過半，而且應有部分合計嚴格大於 1/2；或者應有部分合計嚴格大於 2/3（人數不計）。全程用整數分數。
+--      出租共有物屬於管理行為，適用第 820 條第 1 項，不適用土地法第 34 條之 1（它只涵蓋處分、變更與設定負擔，沒有列出租）。
+--      公同共有（民法第 828 條第 3 項）：必須全體公同共有人同意。第 828 條第 2 項讓第 820 條準用於公同共有，可能允許過半數，
+--      但本系統採較嚴的全體同意，只會多要同意。之後得放寬（ADR-0031 的 2026-12-18 補充）。
+--      「契約另有約定」（第 820 條第 1 項前段）不在這次範圍。
 --   2. 以存續錨點上最新的所有權部為準（printed_on DESC, recorded_at DESC, id DESC 的第一份）。
 --   3. 出面簽約的人是哪一列：用活的對應找（含 carried）。同意的來源只有這一列，加上同意書涵蓋的列。
 --   4. 其他共有人在不在平台上不影響結果。對應只用來找出面簽約人自己的那一列，函式不讀其他列的對應。
@@ -78,7 +82,7 @@ REVOKE ALL ON FUNCTION registry.consent_gap(numeric, numeric, numeric, numeric) 
 -- 排序用 share_num / share_den 的 numeric 商。分母不超過 999999，不同的分數至少差 1e-12，numeric 商的有效位數足夠，排序與整數交叉相乘一致。
 -- 候選：出現在任一種達標的 m 位集合裡的列。前 m 位一定在，其餘的列與前 m - 1 位一起算。最小集合只有一種，等於候選剛好 m 位。
 -- 誰能呼叫：只有其他函式與測試。不讀任何表。簽約人不在列裡時丟 22023。
-CREATE FUNCTION registry.evaluate_consent(p_rows jsonb, p_signer_row integer, p_covered integer[]) RETURNS jsonb
+CREATE FUNCTION registry.evaluate_consent(p_rows jsonb, p_signer_row integer, p_covered integer[], p_all_required boolean DEFAULT false) RETURNS jsonb
 LANGUAGE plpgsql IMMUTABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
@@ -107,7 +111,7 @@ BEGIN
     RAISE EXCEPTION '所有權部至少要有一列' USING ERRCODE = '22023';
   END IF;
   v_total := jsonb_array_length(p_rows);
-  v_required := v_total / 2 + 1;
+  v_required := CASE WHEN p_all_required THEN v_total ELSE v_total / 2 + 1 END;
 
   WITH rws AS (
     SELECT (e.value ->> 'row_no')::integer AS row_no,
@@ -127,7 +131,7 @@ BEGIN
   v_sum := registry.sum_fractions(v_a_nums, v_a_dens);
   v_sn := v_sum[1];
   v_sd := v_sum[2];
-  v_rule := registry.consent_rule_met(v_k, v_total, v_sn, v_sd);
+  v_rule := CASE WHEN p_all_required THEN CASE WHEN v_k = v_total THEN 'all' END ELSE registry.consent_rule_met(v_k, v_total, v_sn, v_sd) END;
 
   IF v_rule IS NULL THEN
     WITH rws AS (
@@ -147,8 +151,9 @@ BEGIN
      WHERE NOT (r.row_no = p_signer_row OR r.row_no = ANY (coalesce(p_covered, ARRAY[]::integer[])));
 
     -- 還沒同意的全部加進來一定達標（總數過半、合計是 1），所以迴圈一定在 v_cnt 以內結束
-    v_m := 1;
-    WHILE v_m < v_cnt LOOP
+    -- 公同共有（p_all_required）：必須全體同意，還沒同意的每一位都要加進來，最小集合只有一種
+    v_m := CASE WHEN p_all_required THEN v_cnt ELSE 1 END;
+    WHILE NOT p_all_required AND v_m < v_cnt LOOP
       v_sum := registry.sum_fractions(v_a_nums || v_o_num[1:v_m], v_a_dens || v_o_den[1:v_m]);
       EXIT WHEN registry.consent_rule_met(v_k + v_m, v_total, v_sum[1], v_sum[2]) IS NOT NULL;
       v_m := v_m + 1;
@@ -188,7 +193,7 @@ BEGIN
   );
 END
 $$;
-REVOKE ALL ON FUNCTION registry.evaluate_consent(jsonb, integer, integer[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION registry.evaluate_consent(jsonb, integer, integer[], boolean) FROM PUBLIC;
 
 -- 內部函式：讀最新的所有權部並計算
 -- 回 jsonb，status 是下列之一：
@@ -237,7 +242,7 @@ BEGIN
   END IF;
 
   SELECT min(k.row_no) INTO v_signer
-    FROM registry.ownership_roster_links k
+    FROM registry.live_holdings k
     JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
    WHERE k.roster_id = v_roster.id AND k.org_id = p_signer_org;
   IF v_signer IS NULL THEN
@@ -254,7 +259,7 @@ BEGIN
            'ownership_type', v_roster.ownership_type,
            'signer_row_no', v_signer,
            'signer_row', (SELECT e.value FROM jsonb_array_elements(v_rows) AS e(value) WHERE (e.value ->> 'row_no')::integer = v_signer))
-    || registry.evaluate_consent(v_rows, v_signer, p_covered);
+    || registry.evaluate_consent(v_rows, v_signer, p_covered, v_roster.ownership_type = 'joint');
 END
 $$;
 REVOKE ALL ON FUNCTION registry.co_owner_consent_basis(text, text, integer[]) FROM PUBLIC;
@@ -300,7 +305,7 @@ GRANT EXECUTE ON FUNCTION registry.check_co_owner_consent(text) TO app_rw;
 --
 -- 不洩漏（ADR-0028 決議 1）：
 --   1. 同意書只屬於上傳者組織（RLS org_isolation）。同一個物件的其他共有人、承租人、業者、別的組織讀不到，也不知道有沒有上傳。
---   2. 上傳函式只讀簽約人自己組織的對應（ownership_roster_links 的 org_id = 呼叫者），不讀其他列有沒有對應到平台上的組織。
+--   2. 上傳函式只讀簽約人自己組織的對應（registry.holdings 的 org_id = 呼叫者），不讀其他列有沒有對應到平台上的組織。
 --      所以涵蓋的列有沒有人在平台上，回應逐位元相同。
 --   3. 這一節不新增任何給承租人或業者的函式。
 --   4. 稽核事件的 payload 只放 ID 與數量，不放姓名與檔名。
@@ -1990,7 +1995,7 @@ BEGIN
     RETURN;
   END IF;
   SELECT min(k.row_no) INTO v_signer
-    FROM registry.ownership_roster_links k
+    FROM registry.live_holdings k
     JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
    WHERE k.roster_id = v_roster.id AND k.org_id = p_org;
   IF v_signer IS NULL THEN

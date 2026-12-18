@@ -42,3 +42,4 @@ ADR-0111 第一步（#855）把 114 個 migration 合併成 `db/migrations` 的�
 - `org.contracts.case_id` 仍可為空。建約路徑建立的合約都有案件，沒有案件的合約不能指派執業人員。
 - `ledger_journals_case_fk` 與 `contract_mandate_items_unit_required` 在丙段改成已驗證，測試會檢查。
 - 審核台仍有 `anchor_collision` 類型，但登錄不再建立這種項目。
+- 丁段（#855）移除 `registry.ownership_roster_links`，加上 `registry.holdings`、`registry.holding_endings`、`registry.live_holdings`（0072）與 `case_terms_lease_master_overlap`（0326）。`compare` 會出現這些名單外的差異，這是預期的。

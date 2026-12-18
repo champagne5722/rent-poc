@@ -16,7 +16,7 @@ import { CONSENT_CASES, consentRows, expectedEvaluation, type ConsentCase } from
 // 共有人同意門檻的純函式（MIL-226 資料段，民法第 820 條第 1 項）。
 // 與資料庫的對照在 src/lib/pg/co-owner-consent.test.ts，兩邊跑同一份 CONSENT_CASES。
 
-const evaluate = (c: ConsentCase): ConsentEvaluation => evaluateConsent({ rows: consentRows(c.shares), signerRowNo: c.signer, coveredRowNos: c.covered ?? [] });
+const evaluate = (c: ConsentCase): ConsentEvaluation => evaluateConsent({ rows: consentRows(c.shares), signerRowNo: c.signer, coveredRowNos: c.covered ?? [], allRequired: c.allRequired });
 
 describe('evaluateConsent：共用案例', () => {
   it.each(CONSENT_CASES.map((c) => [c.name, c] as const))('%s', (_name, c) => {
@@ -29,7 +29,27 @@ describe('evaluateConsent：共用案例', () => {
 
   it('案例涵蓋票面的六種與兩條通過的路', () => {
     const outcomes = new Set(CONSENT_CASES.map((c) => `${c.expected.met}:${c.expected.byRule}`));
-    expect(outcomes).toEqual(new Set(['false:null', 'true:majority', 'true:two_thirds']));
+    expect(outcomes).toEqual(new Set(['false:null', 'true:majority', 'true:two_thirds', 'true:all']));
+  });
+});
+
+describe('evaluateConsent：民法第 820 條第 1 項與第 828 條第 3 項的四個關鍵情況', () => {
+  const rows = (...shares: [number, number][]) => consentRows(shares);
+  it('兩人各 1/2：兩人都同意才過，一人同意不過', () => {
+    expect(evaluateConsent({ rows: rows([1, 2], [1, 2]), signerRowNo: 1, coveredRowNos: [] }).met).toBe(false);
+    expect(evaluateConsent({ rows: rows([1, 2], [1, 2]), signerRowNo: 1, coveredRowNos: [2] }).met).toBe(true);
+  });
+  it('三人各 1/3：兩人同意就過', () => {
+    expect(evaluateConsent({ rows: rows([1, 3], [1, 3], [1, 3]), signerRowNo: 1, coveredRowNos: [2] })).toMatchObject({ met: true, byRule: 'majority' });
+  });
+  it('一人持 3/4 同意，其他兩人反對：過（應有部分逾三分之二，人數不計）；剛好 2/3 不算逾', () => {
+    expect(evaluateConsent({ rows: rows([3, 4], [1, 8], [1, 8]), signerRowNo: 1, coveredRowNos: [] })).toMatchObject({ met: true, byRule: 'two_thirds' });
+    expect(evaluateConsent({ rows: rows([2, 3], [1, 6], [1, 6]), signerRowNo: 1, coveredRowNos: [] }).met).toBe(false);
+  });
+  it('公同共有：全體同意才過，多數與逾三分之二都不夠', () => {
+    const r = rows([3, 4], [1, 8], [1, 8]);
+    expect(evaluateConsent({ rows: r, signerRowNo: 1, coveredRowNos: [2], allRequired: true }).met).toBe(false);
+    expect(evaluateConsent({ rows: r, signerRowNo: 1, coveredRowNos: [2, 3], allRequired: true })).toMatchObject({ met: true, byRule: 'all' });
   });
 });
 

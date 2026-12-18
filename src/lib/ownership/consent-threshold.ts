@@ -2,8 +2,13 @@
 // 純函式，沒有 I/O，前後端都能匯入。資料庫的 registry.evaluate_consent（migration 0100_co_owner_consents）與這支跑同一份案例表
 // （consent-threshold-cases.ts），確認兩邊對每個案例的結果相同。
 //
-// 門檻：同意的共有人人數嚴格過半，而且應有部分合計嚴格大於二分之一，或者應有部分合計嚴格大於三分之二（人數不計）。
-// 全程用整數分數（BigInt），不用浮點數。
+// 門檻（分別共有，民法第 820 條第 1 項）：同意的共有人人數嚴格過半，而且應有部分合計嚴格大於二分之一，
+// 或者應有部分合計嚴格大於三分之二（人數不計）。全程用整數分數（BigInt），不用浮點數。
+// 出租共有物是管理行為，適用第 820 條第 1 項。土地法第 34 條之 1 只涵蓋處分、變更與設定負擔，沒有列出租，不適用。
+//
+// 公同共有（民法第 828 條第 3 項）：必須全體公同共有人同意（`allRequired`）。第 828 條第 2 項讓第 820 條準用於公同共有，
+// 可能允許過半數，但本系統採較嚴的全體同意，只會多要同意，不會違法。之後得放寬（ADR-0031 的 2026-12-18 補充）。
+// 「契約另有約定」（第 820 條第 1 項前段）不在這次範圍。
 //
 // 同意的來源：出面簽約的共有人自己那一列，加上 `coveredRowNos`（已核對的同意書涵蓋的列，MIL-227 的接點）。
 // 其他共有人在不在平台上不影響結果：函式的輸入只有所有權部的列，沒有任何對應的資訊。
@@ -28,8 +33,8 @@ export interface FractionText {
   den: string;
 }
 
-/** 通過的條件。majority 是人數與應有部分都過半，two_thirds 是應有部分逾三分之二。兩者都成立時記 majority。 */
-export type ConsentRule = 'majority' | 'two_thirds';
+/** 通過的條件。majority 是人數與應有部分都過半，two_thirds 是應有部分逾三分之二。兩者都成立時記 majority。all 是公同共有的全體同意。 */
+export type ConsentRule = 'majority' | 'two_thirds' | 'all';
 
 export interface ConsentInput {
   rows: readonly ConsentRow[];
@@ -37,6 +42,8 @@ export interface ConsentInput {
   signerRowNo: number;
   /** 已核對的同意書涵蓋的列（MIL-227 的接點）。不在 rows 裡的列號忽略。這一段的呼叫端傳空陣列。 */
   coveredRowNos: readonly number[];
+  /** 公同共有：必須全體同意（民法第 828 條第 3 項）。省略或 false 是分別共有，照第 820 條第 1 項。 */
+  allRequired?: boolean;
 }
 
 export interface ConsentEvaluation {
@@ -117,8 +124,9 @@ export function evaluateConsent(input: ConsentInput): ConsentEvaluation {
     });
 
   const agreedShare = sumFractions(agreed.map(fractionOf));
-  const requiredCount = Math.floor(total / 2) + 1;
-  const byRule = ruleMet(agreed.length, total, agreedShare);
+  const allRequired = input.allRequired === true;
+  const requiredCount = allRequired ? total : Math.floor(total / 2) + 1;
+  const byRule: ConsentRule | null = allRequired ? (agreed.length === total ? 'all' : null) : ruleMet(agreed.length, total, agreedShare);
 
   const base = {
     total,
@@ -132,6 +140,12 @@ export function evaluateConsent(input: ConsentInput): ConsentEvaluation {
     shareGapToTwoThirds: text(gapTo(TWO_THIRDS, agreedShare)),
   };
   if (byRule) return { ...base, met: true, byRule, minimalMore: 0, candidates: [], minimalRows: [] };
+
+  // 公同共有：還沒同意的每一位都要加進來，最小集合只有一種
+  if (allRequired) {
+    const all = [...others].sort((a, b) => a.rowNo - b.rowNo);
+    return { ...base, met: false, byRule: null, minimalMore: all.length, candidates: all, minimalRows: all };
+  }
 
   const satisfiedWith = (more: readonly ConsentRow[]): boolean =>
     ruleMet(agreed.length + more.length, total, sumFractions([...agreed, ...more].map(fractionOf))) !== null;

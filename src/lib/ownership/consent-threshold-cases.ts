@@ -15,9 +15,11 @@ export interface ConsentCase {
   shares: CaseShare[];
   signer: number;
   covered?: number[];
+  /** 公同共有：必須全體同意（民法第 828 條第 3 項）。 */
+  allRequired?: boolean;
   expected: {
     met: boolean;
-    byRule: 'majority' | 'two_thirds' | null;
+    byRule: 'majority' | 'two_thirds' | 'all' | null;
     agreedCount: number;
     agreedShare: Fraction2;
     shareOverHalf: boolean;
@@ -222,6 +224,49 @@ export const CONSENT_CASES: readonly ConsentCase[] = [
       countGap: 1, shareGapToHalf: ['999997', '1999998'], shareGapToTwoThirds: ['666665', '999999'], minimalMore: 1, candidates: [2], minimalRows: [2],
     },
   },
+  // 公同共有（民法第 828 條第 3 項）：必須全體同意，過半數與逾三分之二都不夠
+  {
+    name: '公同共有，三位各 1/3，兩位同意：不過（必須全體同意）',
+    shares: [[1, 3], [1, 3], [1, 3]],
+    signer: 1,
+    covered: [2],
+    allRequired: true,
+    expected: {
+      met: false, byRule: null, agreedCount: 2, agreedShare: ['2', '3'], shareOverHalf: true, shareOverTwoThirds: false,
+      countGap: 1, shareGapToHalf: ZERO, shareGapToTwoThirds: ZERO, minimalMore: 1, candidates: [3], minimalRows: [3],
+    },
+  },
+  {
+    name: '公同共有，一位持 3/4（潛在應有部分）同意，另兩位各 1/8 沒同意：不過，逾三分之二也不夠',
+    shares: [[3, 4], [1, 8], [1, 8]],
+    signer: 1,
+    allRequired: true,
+    expected: {
+      met: false, byRule: null, agreedCount: 1, agreedShare: ['3', '4'], shareOverHalf: true, shareOverTwoThirds: true,
+      countGap: 2, shareGapToHalf: ZERO, shareGapToTwoThirds: ZERO, minimalMore: 2, candidates: [2, 3], minimalRows: [2, 3],
+    },
+  },
+  {
+    name: '公同共有，三位全體同意（同意書涵蓋第 2、3 列）：過',
+    shares: [[1, 3], [1, 3], [1, 3]],
+    signer: 1,
+    covered: [2, 3],
+    allRequired: true,
+    expected: {
+      met: true, byRule: 'all', agreedCount: 3, agreedShare: ['1', '1'], shareOverHalf: true, shareOverTwoThirds: true,
+      countGap: 0, shareGapToHalf: ZERO, shareGapToTwoThirds: ZERO, minimalMore: 0, candidates: [], minimalRows: [],
+    },
+  },
+  {
+    name: '公同共有，只有一位（出面簽約人）：全體同意就是他自己，過',
+    shares: [[1, 1]],
+    signer: 1,
+    allRequired: true,
+    expected: {
+      met: true, byRule: 'all', agreedCount: 1, agreedShare: ['1', '1'], shareOverHalf: true, shareOverTwoThirds: true,
+      countGap: 0, shareGapToHalf: ZERO, shareGapToTwoThirds: ZERO, minimalMore: 0, candidates: [], minimalRows: [],
+    },
+  },
 ];
 
 /** 案例的期望值轉成 evaluateConsent 的輸出形狀，方便整份比對。 */
@@ -234,7 +279,7 @@ export function expectedEvaluation(c: ConsentCase): ConsentEvaluation {
     byRule: e.byRule,
     agreedCount: e.agreedCount,
     total: c.shares.length,
-    requiredCount: Math.floor(c.shares.length / 2) + 1,
+    requiredCount: c.allRequired ? c.shares.length : Math.floor(c.shares.length / 2) + 1,
     agreedShare: { num: e.agreedShare[0], den: e.agreedShare[1] },
     shareOverHalf: e.shareOverHalf,
     shareOverTwoThirds: e.shareOverTwoThirds,

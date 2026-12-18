@@ -446,11 +446,11 @@ describe('上傳被擋的前提', () => {
     // 陳先生買下兩人的全部：王先生的節點失效，所以改成 not_owner。這裡改測「所有權部沒有簽約人對應」：弟弟加入後，把對應拿掉
     await joins(orgB, buildingNo, twoHalves(2));
     await owner(async () => {
-      await db.query('ALTER TABLE registry.ownership_roster_links DISABLE TRIGGER ownership_roster_links_no_update_delete');
+      await db.query('ALTER TABLE registry.holdings DISABLE TRIGGER holdings_no_update_delete');
       try {
-        await db.query('DELETE FROM registry.ownership_roster_links WHERE org_id = $1', [orgA]);
+        await db.query('DELETE FROM registry.holdings WHERE org_id = $1', [orgA]);
       } finally {
-        await db.query('ALTER TABLE registry.ownership_roster_links ENABLE TRIGGER ownership_roster_links_no_update_delete');
+        await db.query('ALTER TABLE registry.holdings ENABLE TRIGGER holdings_no_update_delete');
       }
     });
     expect(a.nodeId).toBeTruthy();
@@ -786,7 +786,7 @@ describe('不洩漏：弟弟在不在平台上，王先生得到的回應逐位�
     await joins(orgB, buildingNo, twoHalves(2));
     const counts = () =>
       ownerRows(
-        `SELECT (SELECT count(*) FROM org.notifications) AS notes, (SELECT count(*) FROM registry.ownership_rosters) AS rosters, (SELECT count(*) FROM registry.ownership_roster_links) AS links,
+        `SELECT (SELECT count(*) FROM org.notifications) AS notes, (SELECT count(*) FROM registry.ownership_rosters) AS rosters, (SELECT count(*) FROM registry.holdings) AS links,
                 (SELECT count(*) FROM registry.ownership_roster_rows) AS roster_rows, (SELECT count(*) FROM registry.verified_ownership_keys) AS keys, (SELECT count(*) FROM registry.review_items) AS items`,
       );
     const before = await counts();

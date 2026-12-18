@@ -97,7 +97,7 @@ describe('表與觸發器', () => {
     const statements = [
       `UPDATE registry.titleholders SET source = source`,
       `DELETE FROM registry.titleholders`,
-      `TRUNCATE registry.titleholders, registry.titleholder_versions, registry.titleholder_claims, registry.titleholder_merges, registry.titleholder_relations`, // 有外鍵參照時，必須同一個語句清空
+      `TRUNCATE registry.titleholders, registry.titleholder_versions, registry.titleholder_claims, registry.titleholder_merges, registry.titleholder_relations, registry.holdings, registry.holding_endings`, // 有外鍵參照時，必須同一個語句清空
       `UPDATE registry.titleholder_versions SET name = name`,
       `DELETE FROM registry.titleholder_versions`,
       `TRUNCATE registry.titleholder_versions`,

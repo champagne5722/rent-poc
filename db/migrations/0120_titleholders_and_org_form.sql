@@ -112,6 +112,9 @@ CREATE INDEX titleholder_claims_org_idx ON registry.titleholder_claims (org_id);
 
 REVOKE ALL ON registry.titleholder_claims FROM PUBLIC, app_rw;
 
+-- 物件的持有關係（registry.holdings，0072）記持有的所有權人。所有權人的表在這裡才建，外鍵補在這裡。
+ALTER TABLE registry.holdings ADD CONSTRAINT holdings_titleholder_fk FOREIGN KEY (titleholder_id) REFERENCES registry.titleholders (id);
+
 -- 併入：from_id 併入 into_id。每位至多一筆，主鍵就是唯一索引。觸發器擋下自己併入自己與形成環。
 CREATE TABLE registry.titleholder_merges (
   from_id   text PRIMARY KEY REFERENCES registry.titleholders (id),

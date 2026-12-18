@@ -7,8 +7,8 @@
 
 -- registry.owned_property_assets：呼叫者組織持有的物件，一件一列，租賃單位是子項。
 -- 誰能呼叫：app_rw，在組織脈絡內。營運者脈絡與沒有組織脈絡回零列。
--- 範圍：物件已成立，而且呼叫者組織自己的所有權節點是已核對。這就是現在「有有效的持有關係」的判定。
---   物件的持有關係表（#465）接上之後，改成讀它。受託管理的物件、登錄申請與所有權已變更的物件都不在內。
+-- 範圍：物件已成立，而且呼叫者組織自己的所有權節點是已核對。
+--   持有關係的資料在 registry.holdings（#855 丁段）：下面的持有摘要讀它。物件的範圍仍以已核對的節點判斷，因為沒有所有權部的舊物件沒有持有關係。受託管理的物件、登錄申請與所有權已變更的物件都不在內。
 -- 只讀呼叫者組織自己的營運資料、節點與所有權部裡對應到自己節點的那一列，不回其他共有人。
 -- 警告：共有人加入既有物件時，asset_id 是先成立的那一方的錨點編號。伺服端以外不得直接露出它：
 --   共有人能從「編號不是自己的」推知別人已經在平台上（ADR-0028 決議 1）。
@@ -39,13 +39,14 @@ BEGIN
          WHERE x.org_id = v_org AND x.rental_unit_id = u.id ORDER BY (x.archived_at IS NOT NULL), x.id DESC LIMIT 1
       ) p ON true
   ), holders AS (
-    SELECT DISTINCT ON (nd.node_id) nd.asset_id, nd.node_id, coalesce(rr.holder_masked, nd.holder_masked) AS name,
-           ro.ownership_type AS mode, rr.share_num, rr.share_den, coalesce(rr.share_presumed, false) AS presumed
+    SELECT DISTINCT ON (nd.node_id) nd.asset_id, nd.node_id,
+           coalesce((SELECT x.name FROM registry.titleholder_versions x WHERE x.titleholder_id = h.titleholder_id ORDER BY x.version_no DESC LIMIT 1),
+                    nd.holder_masked) AS name,
+           h.mode, coalesce(h.share_num, h.potential_num) AS share_num, coalesce(h.share_den, h.potential_den) AS share_den,
+           coalesce(h.is_presumed, false) AS presumed
       FROM nodes nd
-      LEFT JOIN registry.ownership_roster_links l ON l.node_id = nd.node_id
-      LEFT JOIN registry.ownership_rosters ro ON ro.id = l.roster_id
-      LEFT JOIN registry.ownership_roster_rows rr ON rr.roster_id = l.roster_id AND rr.row_no = l.row_no
-     ORDER BY nd.node_id, ro.printed_on DESC NULLS LAST, ro.recorded_at DESC NULLS LAST, ro.id DESC NULLS LAST
+      LEFT JOIN registry.live_holdings h ON h.node_id = nd.node_id
+     ORDER BY nd.node_id, h.started_on DESC NULLS LAST, h.id DESC NULLS LAST
   )
   SELECT u.asset_id,
          (array_agg(u.name ORDER BY (u.archived_at IS NOT NULL), u.suffix))[1],

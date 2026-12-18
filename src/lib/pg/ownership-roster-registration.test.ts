@@ -558,7 +558,7 @@ describe('輸入檢查：不合格的整筆被拒，什麼都不寫，錯誤訊�
   const snapshot = () =>
     ownerRows(
       `SELECT (SELECT count(*) FROM registry.ownership_rosters) AS rosters, (SELECT count(*) FROM registry.ownership_roster_rows) AS rows,
-              (SELECT count(*) FROM registry.ownership_roster_links) AS links, (SELECT count(*) FROM registry.ownership_roster_drafts) AS drafts,
+              (SELECT count(*) FROM registry.holdings) AS links, (SELECT count(*) FROM registry.ownership_roster_drafts) AS drafts,
               (SELECT string_agg(status, ',' ORDER BY id) FROM registry.review_items) AS items`,
     ).then((r) => r[0]);
 

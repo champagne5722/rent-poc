@@ -181,7 +181,7 @@ describe('classify_ownership_outcome：與 TypeScript 的共用案例逐案相�
   const counts = async () =>
     (await ownerRows(
       `SELECT (SELECT count(*) FROM registry.ownership_decisions) AS decisions, (SELECT count(*) FROM registry.verified_ownership_keys) AS keys,
-              (SELECT count(*) FROM registry.ownership_roster_links) AS links, (SELECT count(*) FROM registry.ownership_rosters) AS rosters,
+              (SELECT count(*) FROM registry.holdings) AS links, (SELECT count(*) FROM registry.ownership_rosters) AS rosters,
               (SELECT count(*) FROM registry.ownership_conflicts) AS conflicts, (SELECT count(*) FROM registry.ownership_roster_drafts) AS drafts`,
     ))[0];
 
@@ -290,7 +290,7 @@ describe('verified_ownership_keys：並存標記與守門觸發器', () => {
   });
 });
 
-describe('ownership_roster_links：活的對應的唯一性', () => {
+describe('holdings：活的持有關係的唯一性', () => {
   async function twoOwners() {
     const buildingNo = String(++building);
     const a = await applied(orgA, partyA, buildingNo);
@@ -311,7 +311,7 @@ describe('ownership_roster_links：活的對應的唯一性', () => {
   }
 
   const link = (rosterId: string, rowNo: number, orgId: string, nodeId: string) =>
-    owner(() => db.query('INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id) VALUES ($1, $2, $3, $4)', [rosterId, rowNo, orgId, nodeId]));
+    owner(() => db.query('SELECT registry.record_holding($1, $2, $3, $4, NULL, false)', [rosterId, rowNo, orgId, nodeId]));
 
   it('一個節點在一份所有權部最多一筆對應（主鍵是 roster_id 加 node_id）', async () => {
     const { a, rosterId } = await twoOwners();
@@ -333,17 +333,17 @@ describe('ownership_roster_links：活的對應的唯一性', () => {
   it('節點失效後，對應還在但不算活的：同一列與同一個組織都能再對應', async () => {
     const { b, rosterId } = await twoOwners();
     await lapse(orgB, b.nodeId);
-    expect(await ownerRows('SELECT node_id FROM registry.ownership_roster_links WHERE roster_id = $1 AND row_no = 2', [rosterId])).toHaveLength(1);
+    expect(await ownerRows('SELECT node_id FROM registry.holdings WHERE roster_id = $1 AND row_no = 2', [rosterId])).toHaveLength(1);
     // 乙方的舊節點不在已驗證的鍵了：丙方可以對應第 2 列，乙方也可以再對應第 3 列
     await link(rosterId, 2, orgC, newUlid());
     await link(rosterId, 3, orgB, newUlid());
-    expect(await ownerRows('SELECT node_id FROM registry.ownership_roster_links WHERE roster_id = $1', [rosterId])).toHaveLength(4);
+    expect(await ownerRows('SELECT node_id FROM registry.holdings WHERE roster_id = $1', [rosterId])).toHaveLength(4);
   });
 
   it('對應仍然只增不改', async () => {
     const { rosterId } = await twoOwners();
-    await expect(owner(() => db.query('UPDATE registry.ownership_roster_links SET org_id = org_id WHERE roster_id = $1', [rosterId]))).rejects.toThrow(/只增不改/);
-    await expect(owner(() => db.query('DELETE FROM registry.ownership_roster_links WHERE roster_id = $1', [rosterId]))).rejects.toThrow(/只增不改/);
+    await expect(owner(() => db.query('UPDATE registry.holdings SET org_id = org_id WHERE roster_id = $1', [rosterId]))).rejects.toThrow(/只增不改/);
+    await expect(owner(() => db.query('DELETE FROM registry.holdings WHERE roster_id = $1', [rosterId]))).rejects.toThrow(/只增不改/);
   });
 });
 
@@ -352,13 +352,13 @@ describe('函式授權', () => {
     const rows = await ownerRows(
       `SELECT p.proname, has_function_privilege('app_rw', p.oid, 'EXECUTE') AS rw, has_function_privilege('public', p.oid, 'EXECUTE') AS pub, p.prosecdef AS definer, p.proconfig
          FROM pg_proc p WHERE p.pronamespace = 'registry'::regnamespace
-          AND p.proname IN ('classify_ownership_outcome', 'anchor_survivor', 'merge_anchor_into_survivor', 'guard_ownership_roster_link', 'preview_ownership_outcome')
+          AND p.proname IN ('classify_ownership_outcome', 'anchor_survivor', 'merge_anchor_into_survivor', 'guard_holding', 'preview_ownership_outcome')
         ORDER BY 1`,
     );
     expect(rows.map((r) => [r.proname, r.rw, r.pub])).toEqual([
       ['anchor_survivor', false, false],
       ['classify_ownership_outcome', false, false],
-      ['guard_ownership_roster_link', false, false],
+      ['guard_holding', false, false],
       ['merge_anchor_into_survivor', false, false],
       ['preview_ownership_outcome', true, false],
     ]);

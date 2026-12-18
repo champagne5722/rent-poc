@@ -209,7 +209,7 @@ describe('規則 2：弟弟加入王先生已成立的物件', () => {
 
   it('補一筆對應：弟弟的節點對到他那一列，王先生的對應不變，所有權部的列不變', async () => {
     const { a, b } = await brotherJoins();
-    const links = await ownerRows('SELECT row_no, org_id, node_id FROM registry.ownership_roster_links ORDER BY row_no');
+    const links = await ownerRows('SELECT row_no, org_id, node_id FROM registry.holdings ORDER BY row_no');
     expect(links).toEqual([
       { row_no: 1, org_id: orgA, node_id: a.nodeId },
       { row_no: 2, org_id: orgB, node_id: b.nodeId },
@@ -218,6 +218,42 @@ describe('規則 2：弟弟加入王先生已成立的物件', () => {
       { row_no: 1, holder_masked: '王○明', share_num: 1, share_den: 2 },
       { row_no: 2, holder_masked: '王○華', share_num: 1, share_den: 2 },
     ]);
+  });
+
+  it('持有關係（#855 丁段）：兩位所有權人各由自己的組織認領，方式、應有部分與起日取自所有權部', async () => {
+    const { a, b } = await brotherJoins();
+    const rows = await ownerRows(
+      `SELECT h.node_id, h.org_id, h.asset_type, h.asset_id, h.mode, h.share_num, h.share_den, h.potential_num, h.is_presumed, h.basis, h.source,
+              (SELECT v.name FROM registry.titleholder_versions v WHERE v.titleholder_id = h.titleholder_id) AS name,
+              (SELECT c.org_id FROM registry.titleholder_claims c WHERE c.titleholder_id = h.titleholder_id) AS claimed_by,
+              (SELECT t.source FROM registry.titleholders t WHERE t.id = h.titleholder_id) AS titleholder_source
+         FROM registry.holdings h ORDER BY h.row_no`,
+    );
+    expect(rows).toEqual([
+      { node_id: a.nodeId, org_id: orgA, asset_type: 'property', asset_id: a.anchorId, mode: 'common', share_num: 1, share_den: 2, potential_num: null,
+        is_presumed: false, basis: null, source: 'transcript', name: '王○明', claimed_by: orgA, titleholder_source: 'transcript' },
+      { node_id: b.nodeId, org_id: orgB, asset_type: 'property', asset_id: a.anchorId, mode: 'common', share_num: 1, share_den: 2, potential_num: null,
+        is_presumed: false, basis: null, source: 'transcript', name: '王○華', claimed_by: orgB, titleholder_source: 'transcript' },
+    ]);
+    expect(await ownerRows('SELECT 1 FROM registry.live_holdings')).toHaveLength(2);
+    expect(await ownerRows('SELECT 1 FROM registry.holding_endings')).toEqual([]);
+  });
+
+  it('持有關係：節點失效時新增結束紀錄，持有關係本身不改，另一位不受影響', async () => {
+    const { a, b } = await brotherJoins();
+    await owner(() => db.query('DELETE FROM registry.verified_ownership_keys WHERE node_id = $1', [b.nodeId]));
+    const endings = await ownerRows('SELECT h.node_id, e.reason, e.ended_on IS NOT NULL AS dated FROM registry.holding_endings e JOIN registry.holdings h ON h.id = e.holding_id');
+    expect(endings).toEqual([{ node_id: b.nodeId, reason: 'node_lapsed', dated: true }]);
+    expect((await ownerRows('SELECT node_id FROM registry.live_holdings')).map((r) => r.node_id)).toEqual([a.nodeId]);
+    expect(await ownerRows('SELECT 1 FROM registry.holdings')).toHaveLength(2);
+  });
+
+  it('持有關係：只增不改。更新、刪除、清空與重複的結束紀錄都被擋下', async () => {
+    const { b } = await brotherJoins();
+    await owner(() => db.query('DELETE FROM registry.verified_ownership_keys WHERE node_id = $1', [b.nodeId]));
+    await expect(owner(() => db.query('UPDATE registry.holdings SET is_presumed = true'))).rejects.toThrow(/只增不改/);
+    await expect(owner(() => db.query('DELETE FROM registry.holding_endings'))).rejects.toThrow(/只增不改/);
+    await expect(owner(() => db.query(`INSERT INTO registry.holding_endings (holding_id, ended_on, reason) SELECT holding_id, CURRENT_DATE, 'superseded' FROM registry.holding_endings`))).rejects.toThrow(/duplicate key|unique/i);
   });
 
   it('get_ownership_roster：兩人各回一列 is_mine。弟弟加入前讀不到', async () => {
@@ -256,7 +292,7 @@ describe('規則 2：弟弟加入王先生已成立的物件', () => {
       asMember(orgId, partyId, async (tx) => (await tx.query<Row>('SELECT DISTINCT printed_on::text AS d FROM registry.get_ownership_roster($1)', [unitId])).rows);
     expect(await printed(orgB, partyB, b.unitId)).toEqual([{ d: '2026-11-25' }]);
     expect(await printed(orgA, partyA, a.unitId)).toEqual([{ d: '2026-11-20' }]);
-    expect((await ownerRows('SELECT printed_on::text AS d, node_id FROM registry.ownership_roster_links ORDER BY row_no')).map((r) => r.d)).toEqual([null, '2026-11-25']);
+    expect((await ownerRows('SELECT printed_on::text AS d, node_id FROM registry.holdings ORDER BY row_no')).map((r) => r.d)).toEqual([null, '2026-11-25']);
     const forItem = await asPlatform(async (tx) => (await tx.query<{ r: Row }>('SELECT registry.ownership_roster_for_item($1) AS r', [b.itemId])).rows[0].r);
     expect(forItem.printed_on).toBe('2026-11-20');
     // 弟弟的節點失效後，他讀不到所有權部，王先生不受影響
@@ -287,10 +323,10 @@ describe('規則 2：弟弟加入王先生已成立的物件', () => {
 
   it('同一個項目再判定一次：already_resolved，什麼都不再寫', async () => {
     const { b } = await brotherJoins();
-    const before = await ownerRows('SELECT (SELECT count(*) FROM registry.verified_ownership_keys) AS keys, (SELECT count(*) FROM registry.ownership_roster_links) AS links');
+    const before = await ownerRows('SELECT (SELECT count(*) FROM registry.verified_ownership_keys) AS keys, (SELECT count(*) FROM registry.holdings) AS links');
     const again = await decideWith(orgB, b.itemId, twoHalves(2));
     expect(again.outcome).toBe('already_resolved');
-    expect(await ownerRows('SELECT (SELECT count(*) FROM registry.verified_ownership_keys) AS keys, (SELECT count(*) FROM registry.ownership_roster_links) AS links')).toEqual(before);
+    expect(await ownerRows('SELECT (SELECT count(*) FROM registry.verified_ownership_keys) AS keys, (SELECT count(*) FROM registry.holdings) AS links')).toEqual(before);
   });
 });
 
@@ -302,7 +338,7 @@ describe('規則 2：三位共有人', () => {
     const c = await applied(orgC, partyC, buildingNo);
     expect(await precheckWith(c.itemId, threeThirds(3))).toBe('clear');
     expect((await decideWith(orgC, c.itemId, threeThirds(3))).outcome).toBe('verified');
-    expect((await ownerRows('SELECT row_no, org_id FROM registry.ownership_roster_links ORDER BY row_no')).map((r) => [r.row_no, r.org_id])).toEqual([
+    expect((await ownerRows('SELECT row_no, org_id FROM registry.holdings ORDER BY row_no')).map((r) => [r.row_no, r.org_id])).toEqual([
       [1, orgA],
       [2, orgB],
       [3, orgC],
@@ -337,7 +373,7 @@ describe('其餘情況仍然開個案', () => {
     const r = await decideWith(orgC, c.itemId, chen);
     expect(r).toMatchObject({ outcome: 'held', status: 'pending_verification' });
     expect(await ownerRows('SELECT 1 FROM registry.ownership_roster_drafts')).toHaveLength(1);
-    expect(await ownerRows('SELECT 1 FROM registry.ownership_roster_links')).toHaveLength(1);
+    expect(await ownerRows('SELECT 1 FROM registry.holdings')).toHaveLength(1);
   });
 
   it('申請人的列已有活的對應：弟弟之後有人也申請第 2 列，開個案', async () => {
@@ -385,7 +421,7 @@ describe('其餘情況仍然開個案', () => {
     expect(await precheckWith(b.itemId, twoHalves(2))).toBe('clear');
     expect((await decideWith(orgA, a.itemId, twoHalves(1))).outcome).toBe('verified');
     expect((await decideWith(orgB, b.itemId, twoHalves(2))).outcome).toBe('verified');
-    expect((await ownerRows('SELECT org_id FROM registry.ownership_roster_links ORDER BY row_no')).map((r) => r.org_id)).toEqual([orgA, orgB]);
+    expect((await ownerRows('SELECT org_id FROM registry.holdings ORDER BY row_no')).map((r) => r.org_id)).toEqual([orgA, orgB]);
     expect((await ownerRows('SELECT count(*)::int AS n FROM registry.anchors WHERE established_at IS NOT NULL'))[0].n).toBe(1);
   });
 
