@@ -853,7 +853,8 @@ CREATE TRIGGER cases_term_freeze BEFORE UPDATE OF term_end, original_term_end ON
 -- 規則：
 --   a. 新增的列沒有交付日。新建與撤回後複製的草稿都要重新交付。
 --   b. 交付日有變動時：合約必須是草稿（送簽之後凍結）。設定新值時，日期不得晚於台北日期的今天，
---      填寫的時間用資料庫的 now()，填寫的人用 app.party_id，呼叫端傳的值一律覆寫。清成空值時，三個欄位一起清。
+--      填寫的時間用 control.clock_now()（網站是資料庫的 now()，種子是撥好的時間），填寫的人用 app.party_id，
+--      呼叫端傳的值一律覆寫。清成空值時，三個欄位一起清。
 --   c. 交付日沒有變動時，填寫的時間與人不得被改。草稿的 fields 或 signature_fields 有改動，交付日一起清空：
 --      內容變了，審閱要重算。值沒變的 UPDATE（例如只改狀態、重存同樣的內容）不清。
 -- c 放在資料庫而不放在 saveDraft：寫 fields 的路徑不只一條（草稿存檔、指派執業人員、送簽前重新帶入平台欄位、
@@ -878,13 +879,16 @@ BEGIN
       NEW.review_delivered_at := NULL;
       NEW.review_delivered_by_party_id := NULL;
     ELSE
-      IF NEW.review_delivered_on > (now() AT TIME ZONE 'Asia/Taipei')::date THEN
+      -- 「現在」用 control.clock_now()：網站的身分永遠是資料庫時間；示範資料的種子（demo_seeder）撥了時鐘時是撥好的時間，
+      -- 並在稽核鏈記一筆 demo_seed.write（ADR-0115 已知範圍）
+      IF NEW.review_delivered_on > (control.clock_now() AT TIME ZONE 'Asia/Taipei')::date THEN
         RAISE EXCEPTION '交付日不得晚於今天' USING ERRCODE = '23514';
       END IF;
       IF coalesce(current_setting('app.party_id', true), '') = '' THEN
         RAISE EXCEPTION '記錄交付日必須有目前請求的使用者' USING ERRCODE = '42501';
       END IF;
-      NEW.review_delivered_at := now();
+      NEW.review_delivered_at := control.clock_now();
+      PERFORM control.note_demo_write('org.contracts.review_delivered_at', NEW.review_delivered_at);
       NEW.review_delivered_by_party_id := current_setting('app.party_id', true);
     END IF;
     RETURN NEW;

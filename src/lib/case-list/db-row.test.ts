@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { assetTitleOf, caseListRowOf, type DbCaseInput } from './db-row';
+
+// 新版案件列表的列由資料庫的案件組成（#911）。這裡只測純函式：資料庫讀出的事實進去，列出來。
+// 步驟、前提與進度仍由 case-model 推導，這裡證明接線沒有自己判斷。
+
+const NOW = new Date('2026-12-18T04:00:00Z');
+
+const base: DbCaseInput = {
+  id: '01JCASE000000000000000000A',
+  hostName: '安家租賃管理股份有限公司',
+  isHost: true,
+  caseKind: 'management',
+  state: 'draft',
+  businessType: null,
+  title: '忠孝東路七段 1 號',
+  termStart: null,
+  termEnd: null,
+  createdOn: '2026-12-10',
+  targetCount: 1,
+  coOwned: false,
+  members: [{ relation: 'mandator', name: '陳大明' }],
+  prerequisites: [],
+  documents: [],
+};
+
+describe('caseListRowOf', () => {
+  it('草稿的委託管理案件：標題是資產名稱，步驟、進度由案件模型推導', () => {
+    const row = caseListRowOf(base, NOW);
+    expect(row).toMatchObject({ id: base.id, title: '忠孝東路七段 1 號', kind: 'management', state: 'draft', statusClass: 'not_started', host: base.hostName, termEnd: null });
+    expect(row.step).toBe('parties');
+    expect(row.blockedBy).toEqual([]);
+    expect(row.progress.total).toBeGreaterThan(0);
+    expect(row.progress.done).toBe(0);
+  });
+
+  it('沒有標的時停在建立；當事人席位都填好後進到準備合約與文件', () => {
+    expect(caseListRowOf({ ...base, targetCount: 0 }, NOW).step).toBe('create');
+    const seats = caseListRowOf({ ...base, members: [{ relation: 'mandator', name: '陳大明' }, { relation: 'mandatary', name: '王小華' }] }, NOW);
+    expect(seats.step).toBe('documents');
+  });
+
+  it('合約簽署中：進度只算已完成的項目，狀態與步驟跟著案件', () => {
+    const row = caseListRowOf(
+      {
+        ...base,
+        state: 'signing',
+        members: [{ relation: 'mandator', name: '陳大明' }, { relation: 'mandatary', name: '王小華' }],
+        documents: [{ requirementKey: 'management.contract', completionMethod: 'online', state: 'signing', deliveredOn: '2026-12-10' }],
+      },
+      NOW,
+    );
+    expect(row).toMatchObject({ state: 'signing', statusClass: 'in_progress', step: 'signing' });
+    const contract = row.documents.find((d) => d.title.includes('契約'));
+    expect(contract?.status).toBe('signing');
+    expect(row.progress.done).toBe(0);
+  });
+
+  it('合約完成算進進度', () => {
+    const done = caseListRowOf({ ...base, state: 'signing', documents: [{ requirementKey: 'management.contract', completionMethod: 'online', state: 'completed', deliveredOn: null }] }, NOW);
+    expect(done.progress.done).toBe(1);
+  });
+
+  it('租賃案件還沒有前提生效時：寫出被哪一件案件擋住', () => {
+    const row = caseListRowOf({ ...base, caseKind: 'lease', businessType: 'managed', prerequisites: [{ link: 'managed_under', effective: false }] }, NOW);
+    expect(row.blockedBy).toEqual(['委託管理案件']);
+  });
+
+  it('不是主辦組織的案件（屋主看到的）：讀不到前提，不判成被擋住', () => {
+    const row = caseListRowOf({ ...base, caseKind: 'lease', businessType: 'managed', isHost: false, prerequisites: [] }, NOW);
+    expect(row.blockedBy).toEqual([]);
+  });
+
+  it('對方當事人用業務定義的稱謂，期間與建立日期寫在基本資料', () => {
+    const row = caseListRowOf({ ...base, caseKind: 'lease', businessType: 'self_managed', members: [{ relation: 'lessee', name: '林承租' }], termStart: '2026-01-01', termEnd: '2026-12-31' }, NOW);
+    expect(row.facts).toEqual(
+      expect.arrayContaining([
+        { label: '主辦', value: base.hostName },
+        { label: '承租人', value: '林承租' },
+        { label: '期間', value: '2026-01-01 至 2026-12-31' },
+        { label: '建立日期', value: '2026-12-10' },
+      ]),
+    );
+    expect(row.termEnd).toBe('2026-12-31');
+    expect(row.keywords).toContain('林承租');
+    expect(row.keywords).toContain('租賃案件');
+  });
+
+  it('讀不到成員姓名時，不列對方當事人', () => {
+    const row = caseListRowOf({ ...base, members: [{ relation: 'mandator', name: null }] }, NOW);
+    expect(row.facts.map((f) => f.label)).not.toContain('委託人');
+  });
+
+  it('已放棄的案件是已結束，進度 0/0', () => {
+    const row = caseListRowOf({ ...base, state: 'aborted' }, NOW);
+    expect(row).toMatchObject({ statusClass: 'ended', step: 'ended', progress: { done: 0, total: 0 } });
+  });
+
+  it('資料庫的文件項目不認得的鍵，不讓整頁壞掉', () => {
+    const row = caseListRowOf({ ...base, documents: [{ requirementKey: 'nope.contract', completionMethod: 'online', state: 'draft', deliveredOn: null }] }, NOW);
+    expect(row.id).toBe(base.id);
+  });
+});
+
+describe('assetTitleOf', () => {
+  it('名稱與地址相同時只寫一次；不同時照原樣', () => {
+    expect(assetTitleOf('臺北市文山區興隆路二段 88 號（臺北市文山區興隆路二段 88 號）')).toBe('臺北市文山區興隆路二段 88 號');
+    expect(assetTitleOf('我家（臺北市文山區興隆路二段 88 號）')).toBe('我家（臺北市文山區興隆路二段 88 號）');
+    expect(assetTitleOf('只有名稱')).toBe('只有名稱');
+    // 地址本身含全形括號
+    expect(assetTitleOf('甲路（示範）1 號（甲路（示範）1 號）')).toBe('甲路（示範）1 號');
+  });
+  it('一份案件含多個租賃單位時，標題尾巴的「等 N 個租賃單位」拿掉，和示範資料的物件寫法一致（#911）', () => {
+    expect(assetTitleOf('甲路（示範）1 號（甲路（示範）1 號）等 4 個租賃單位')).toBe('甲路（示範）1 號');
+    expect(assetTitleOf('我家（甲路 1 號）等 2 個租賃單位')).toBe('我家（甲路 1 號）');
+  });
+  it('列的標題用它', () => {
+    expect(caseListRowOf({ ...base, title: '甲路 1 號（甲路 1 號）' }, NOW).title).toBe('甲路 1 號');
+  });
+});

@@ -304,8 +304,8 @@ function holdingFactValue(h: AssetHolding): string {
 
 const RETIRE_REASON: Record<RetireReason, string> = { replaced: '汰換', given_away: '移出（送人）', scrapped: '報廢', entry_error: '登錄錯誤' };
 
-/** 位置說明裡寫的物件代號換成地址（列的文字不出現內部代號）。 */
-const withAddresses = (note: string) => note.replace(/RE-\d{2}/g, (code) => addressOf(propertyRec(code as PropertyCode)));
+/** 位置說明裡寫的物件代號換成地址（列的文字不出現內部代號）。種子寫進資料庫時也用它。 */
+export const withAddresses = (note: string) => note.replace(/RE-\d{2}/g, (code) => addressOf(propertyRec(code as PropertyCode)));
 
 function movableRow(m: MovableRec, day: (d: SpecDate) => SpecDate): MovableAssetRow {
   const category = MOVABLE_CATEGORIES.find((c) => c.name === m.category)!;

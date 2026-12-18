@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
 import { DEMO_CASE_ACCOUNTS, demoCaseRows } from '@/lib/demo-seed/mock-data/case-list-rows';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
-import CaseListNext, { caseListConfig } from './CaseListNext';
+import CaseListNext, { caseListConfig, type CaseListNextProps } from './CaseListNext';
 import CaseListPeek from './CaseListPeek';
 
 // 新版案件列表的畫面（#872）。看得到哪些案件在 case-list-rows.test.ts，這裡檢查畫面有沒有把它們寫出來。
@@ -61,6 +61,30 @@ describe('新版案件列表', () => {
     const rows = rowsOf('d.admin@example.com');
     const config = caseListConfig(rows, 'd.admin@example.com');
     expect(config.open.href?.(rows[0])).toBe(`/cases/${rows[0].id}?ui=next&account=d.admin%40example.com`);
+  });
+
+  it('讀資料庫時沒有示範帳號切換；全部來自資料庫時不標示範，補了示範案件才標含示範資料（#911）', () => {
+    const rows = rowsOf('d.admin@example.com');
+    const html = (props: Partial<CaseListNextProps>) => renderToStaticMarkup(createElement(CaseListNext, { rows, account: 'd.admin@example.com', ...props }));
+    expect(html({})).not.toContain('示範資料');
+    expect(html({})).not.toContain('aria-label="示範帳號"');
+    expect(text(html({ includesDemo: true }))).toContain('|含示範資料|');
+    expect(html({ includesDemo: true })).not.toContain('aria-label="示範帳號"');
+    expect(renderToStaticMarkup(createElement(CaseListNext, { rows, account: 'd.admin@example.com', accounts: DEMO_CASE_ACCOUNTS }))).toContain('aria-label="示範帳號"');
+  });
+
+  it('資料庫的案件開到案件詳情；示範補上的列開到示範詳情（#911）', () => {
+    const [demo] = rowsOf('d.admin@example.com');
+    const config = caseListConfig([demo], 'd.admin@example.com', false);
+    expect(config.open.href?.({ ...demo, id: '01JDBCASE' })).toBe('/cases/01JDBCASE');
+    expect(config.open.href?.({ ...demo, source: 'demo' })).toBe(`/cases/${demo.id}?ui=next&account=d.admin%40example.com`);
+  });
+
+  it('摘要標明示範補上的列還沒寫進資料庫', () => {
+    const [row] = rowsOf('d.admin@example.com');
+    const note = (r: typeof row) => text(renderToStaticMarkup(createElement(CaseListPeek, { row: r, caseName: '租賃案件' })));
+    expect(note({ ...row, source: 'demo' })).toContain('示範資料，還沒寫進資料庫');
+    expect(note(row)).not.toContain('還沒寫進資料庫');
   });
 
   it('步驟與進度不在畫面判斷：元件只讀列上推導好的值', () => {

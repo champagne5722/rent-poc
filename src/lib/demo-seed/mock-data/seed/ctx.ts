@@ -56,6 +56,8 @@ export interface SeedCtx {
   cases: Map<CaseCode, string>;
   listings: Map<ListingCode, string>;
   inquiries: Map<InquiryCode, string>;
+  /** 設定時，寫入的交易把資料庫的「現在」撥到這個時間（管理方的動產在案件進行時登記）。 */
+  clockAt?: Date | null;
 }
 
 export function record(ctx: SeedCtx, step: string, created: boolean): void {

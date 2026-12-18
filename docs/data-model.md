@@ -195,6 +195,8 @@
 
 同一個租賃單位上，委託管理、包租、委託租賃各自的期間不得重疊，跨組織成立。續約得在到期前先簽好，起日接在舊的迄日之後。送簽前先檢查，資料庫在案件離開草稿時再擋一次（`case_terms_no_overlap`）。租賃案件與包租案件的期間也不得並存，跨組織成立（`case_terms_lease_master_overlap`，0326）：屋主自管或代管的租約，不得和同一個單位上的包租期間重疊。轉租不受限，它必須連到生效中的包租案件。裝修（`renovation`）只留位置，沒有定義。
 
+包租案件的標的在建案時由平台帶入：業者選的租賃單位，加上來源申請在同一個物件的其他租賃單位（申請現在對它有效，而且這份申請沒有別的未放棄的包租案件涵蓋它）。申請含的別的物件各自建一件（ADR-0116）。
+
 ### 4.1 狀態與骨幹步驟
 
 | 狀態 | 值 | 租賃、包租、轉租 | 委託管理、委託租賃 | 骨幹步驟 |
@@ -353,7 +355,7 @@
 | -- | -- |
 | 種子的身分 | 資料庫登入身分（`session_user`）是 `demo_seeder`。這個角色不在 migration 建立，由示範站與本機開發的建置步驟建立（`node scripts/db/create-demo-seeder.mjs`，內容在 `db/demo-seeder.sql`），測試的 `createTestDb` 也會建。正式環境不建。 |
 | 網站的身分 | 每個收時間或日期參數的資料庫函式呼叫 `control.clock_ok`、`control.require_clock_w` 或 `control.require_today`：與資料庫時間相差超過 300 秒（日期是資料庫的今天）時丟 `22023`，過去與未來都擋。 |
-| 直接寫表的路徑 | 合約的建立時間與送簽歷程、簽署任務的建立、刊登的發布與下架時間、案件的 `created_at` 與 `updated_at`、案件事件的 `occurred_at`、文件（`org.documents`）的 `created_at` 與 `updated_at`、營運端 `control.ops_*` 的 `created_at` 由觸發器擋；服務商事件的時間（簽署、完成、拒簽、撤回、文件的 `completed_at`，與案件事件裡簽署服務商回報的結果）界線是不早於簽署任務、合約或文件、案件三者建立時間中最晚的前 60 秒（`org.sign_task_floor`），不晚於現在 300 秒；簽署任務的標的建立後不得改，合約有簽署任務後不得改案件；webhook 收件匣只經 `control.inbox_insert` 與 `control.inbox_transition` 寫；建案、送簽、模擬簽署與營運端員工的 lib 函式進場另外呼叫 `assertClock`（`src/lib/pg/clock.ts`），讓錯誤更早出現。 |
+| 直接寫表的路徑 | 合約的建立時間與送簽歷程、簽署任務的建立、刊登的發布與下架時間、案件的 `created_at` 與 `updated_at`、案件事件的 `occurred_at`、文件（`org.documents`）的 `created_at` 與 `updated_at`、營運端 `control.ops_*` 的 `created_at` 由觸發器擋；合約的契約交付日填寫時間（`review_delivered_at`）由觸發器寫 `control.clock_now()`，呼叫端的值不讀；服務商事件的時間（簽署、完成、拒簽、撤回、文件的 `completed_at`，與案件事件裡簽署服務商回報的結果）界線是不早於簽署任務、合約或文件、案件三者建立時間中最晚的前 60 秒（`org.sign_task_floor`），不晚於現在 300 秒；簽署任務的標的建立後不得改，合約有簽署任務後不得改案件；webhook 收件匣只經 `control.inbox_insert` 與 `control.inbox_transition` 寫；建案、送簽、模擬簽署與營運端員工的 lib 函式進場另外呼叫 `assertClock`（`src/lib/pg/clock.ts`），讓錯誤更早出現。 |
 | 種子的連線 | 示範資料的種子（`npm run db:seed-mock`，`scripts/seed-mock.mjs`）的 `DATABASE_URL` 必須是 `demo_seeder` 的登入連線，不是 `app_rw`，也不是管理者。建立角色與密碼：`ADMIN_DATABASE_URL=... DEMO_SEEDER_PASSWORD=... node scripts/db/create-demo-seeder.mjs`（先執行 `npm run db:migrate`）。用 `app_rw` 連線時，帶入過去時間的寫入被資料庫擋下（`22023`）。`demo_seeder` 的權限不得大於 `app_rw`：migration 裡用 `current_user` 判斷「應用程式的寫入」的觸發器一律寫 `current_user IN ('app_rw', 'demo_seeder')`（`src/lib/pg/seeder-parity.test.ts`）。 |
 | 稽核 | 種子每一筆帶入時間的寫入，在稽核鏈記 `demo_seed.write`：種類、帶入的時間與實際寫入的時間。 |
 | 沒有時間參數的判定 | 讀取當下才判定的規則（申請接受 30 天後失效）用 `control.clock_now()`。種子在交易內呼叫 `setSeedClock(tx, at)`，其他身分永遠讀到資料庫時間。 |
@@ -396,7 +398,7 @@
 | 資產總覽 | 資產健康度 | 指標另定 | 第二步 |
 | 案件的文件狀態 | 從資料庫讀出輸入 | `loadCaseSnapshot`（`src/lib/case-store/dispatch.ts`） | 已實作 |
 | 刊登 | 從資料庫讀出輸入 | `loadListingEligibility`（`src/lib/listings/eligibility.ts`） | 已實作 |
-| 六步骨幹、簽約清單、我的待辦 | 從資料庫讀出完整的 `CaseFacts` | 讀取程式 | 第二步，和畫面一起做 |
+| 六步骨幹、簽約清單、我的待辦 | 從資料庫讀出完整的 `CaseFacts` | 讀取程式 | 第二步，和畫面一起做。案件列表已做：`loadCaseListRows`（`src/lib/case-list/db-rows.ts`，#911）。共有人同意的完成狀態與別組織前提是否生效還讀不到，見該檔的註解 |
 
 ## 6. 新增一種業務
 

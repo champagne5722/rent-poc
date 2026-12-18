@@ -84,10 +84,10 @@ if (!setCookie) fail('驗證後沒有收到 session cookie');
 cookie = setCookie.split(';')[0];
 if (process.env.SMOKE_COOKIE_FILE) writeFileSync(process.env.SMOKE_COOKIE_FILE, cookie);
 
-// 2. 種子的示範物件在物件列表裡
+// 2. 種子的示範物件在物件列表裡。種子屋主加入林小姐的組織，示範資料的地址都帶「（示範）」（#856）
 const listed = await json('GET', '/api/properties');
 check(
-  Array.isArray(listed.data) && listed.data.some((p) => p.name.includes('示範物件')),
+  Array.isArray(listed.data) && listed.data.some((p) => p.name.includes('（示範）')),
   '物件列表有種子建立的示範物件',
 );
 
@@ -110,7 +110,7 @@ check(typeof createdId === 'string' && createdId.length === 26, '建立物件，
 
 // 4. 建立合約草稿並補欄位與簽署區。物件通過平台的文件核對後才能建立合約（MIL-205，ADR-0028 決議 5）。
 // 剛建立的物件還沒有核對，所以合約建在種子已核對的示範物件上。
-const demo = listed.data.find((p) => p.name.includes('示範物件'));
+const demo = listed.data.find((p) => p.name.includes('（示範）') && p.verification_status === 'verified');
 check(demo?.verification_status === 'verified', '種子的示範物件已通過文件核對');
 const propertyId = demo.id;
 const blocked = await call('POST', '/api/contracts', { property_id: createdId, case_kind: 'lease' });
