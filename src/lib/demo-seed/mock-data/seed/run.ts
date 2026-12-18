@@ -1,7 +1,7 @@
 import { MOCK_DATA, shiftMockData } from '../index';
 import { offsetForRunDate, type SpecDate } from '../dates';
 import { resolveBuildOrder } from '../build-order';
-import { seedAccounts, seedLicenses, seedMemberships, seedOperators, seedOrganizations, seedPractitioners } from './accounts-orgs';
+import { seedAccounts, seedDemoLogins, seedLicenses, seedMemberships, seedOperators, seedOrganizations, seedPractitioners } from './accounts-orgs';
 import { recordBlockedLayer } from './blocked';
 import { seedLeaseCases } from './leases';
 import { seedInquiries, seedListings } from './listings';
@@ -26,7 +26,10 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
   platform_operators: seedOperators,
   accounts: seedAccounts,
   organizations: seedOrganizations,
-  memberships: seedMemberships,
+  memberships: async (ctx) => {
+    await seedMemberships(ctx);
+    await seedDemoLogins(ctx);
+  },
   practice_credentials: async (ctx) => {
     await seedLicenses(ctx);
     await seedPractitioners(ctx);
@@ -65,7 +68,7 @@ export interface MockSeedOptions {
   upTo?: (typeof import('../build-order'))['BUILD_STEP_KEYS'][number];
 }
 
-export async function runMockSeed(deps: MockSeedDeps, options: MockSeedOptions = {}): Promise<SeedStepResult[]> {
+export function createSeedCtx(deps: MockSeedDeps): SeedCtx {
   const offsetDays = offsetForRunDate(taipeiDate(deps.now));
   const data = shiftMockData(MOCK_DATA, offsetDays);
   const ctx: SeedCtx = {
@@ -86,6 +89,15 @@ export async function runMockSeed(deps: MockSeedDeps, options: MockSeedOptions =
     listings: new Map(),
     inquiries: new Map(),
   };
+  return ctx;
+}
+
+export async function runMockSeed(deps: MockSeedDeps, options: MockSeedOptions = {}): Promise<SeedStepResult[]> {
+  return runMockSeedWith(createSeedCtx(deps), options);
+}
+
+/** 測試與除錯用：先拿到脈絡再執行，能在步驟之間檢查資料。 */
+export async function runMockSeedWith(ctx: SeedCtx, options: MockSeedOptions = {}): Promise<SeedStepResult[]> {
   for (const key of resolveBuildOrder()) {
     const run = RUNNERS[key];
     if (run) await run(ctx);

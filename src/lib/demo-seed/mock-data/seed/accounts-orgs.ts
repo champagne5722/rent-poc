@@ -12,7 +12,7 @@ import { recordCheckFlow, submitLicenseFlow, type SubmitActor } from '../../../p
 import { deskTicket } from '../../../practice-entities/ticket';
 import { getMyPractitioner, recordConsentFlow, recordCredentialCheckFlow, registerCertificateFlow } from '../../../practitioners';
 import { REGISTRATION_APPROVED, REQUIRED_BUSINESS_ITEM_CODE, type LicenseKind } from '../../../registry-rules';
-import { createOrgFor, flowDepsOf, operatorRunsOf } from '../../seed';
+import { createOrgFor, flowDepsOf, operatorRunsOf } from './support';
 import type { AccountEmail } from '../codes';
 import { addDays, type SpecDate } from '../dates';
 import type { Capability, OrgRec, PractitionerKind } from '../organizations';
@@ -146,6 +146,39 @@ export async function seedMemberships(ctx: SeedCtx): Promise<void> {
       }
       record(ctx, `成員：${rec.email} 在 ${m.org}`, !isMember);
     }
+  }
+}
+
+/** 部署時用環境變數指定的登入帳號：各自加入一個示範組織當管理員，讓部署的人用自己的 email 登入就看得到示範資料。 */
+export const DEMO_LOGIN_ENV: ReadonlyArray<{ env: string; org: OrgRec['code']; label: string }> = [
+  { env: 'DEMO_SEED_OWNER_EMAIL', org: 'OW-LIN', label: '屋主（林小姐）' },
+  { env: 'DEMO_SEED_MANAGER_EMAIL', org: 'A', label: '代管業者（安家）' },
+  { env: 'DEMO_SEED_MASTER_LESSOR_EMAIL', org: 'B', label: '包租業者（好室）' },
+];
+
+export async function seedDemoLogins(ctx: SeedCtx): Promise<void> {
+  for (const { env, org: code, label } of DEMO_LOGIN_ENV) {
+    const raw = ctx.deps.env?.[env]?.trim();
+    if (!raw) continue;
+    const email = raw.toLowerCase();
+    const org = orgOf(ctx, code);
+    const existed = await partyExists(email);
+    const account = await withTx({ kind: 'control' }, async (tx) => (await createAccount(tx, { email, now: ctx.now })).account);
+    const isMember = await withTx({ kind: 'control' }, async (tx) =>
+      (await tx.query('SELECT 1 FROM control.org_memberships WHERE org_id = $1 AND user_id = $2', [org.orgId, account.userId])).rows.length > 0,
+    );
+    if (!isMember) {
+      const invited = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, (tx) =>
+        inviteMember(tx, { orgId: org.orgId, userId: org.admin.userId, role: 'admin' }, { email, role: 'admin', now: ctx.now }),
+      );
+      if (invited.status !== 'invited' && invited.status !== 'already_invited') throw new Error(`邀請登入帳號加入 ${code} 失敗：${invited.status}`);
+      const pending = (await withTx({ kind: 'control' }, (tx) => pendingInvitationsFor(tx, email))).filter((i) => i.orgId === org.orgId);
+      for (const invitation of pending) {
+        await withTx({ kind: 'org', orgId: org.orgId, partyId: account.partyId }, (tx) => acceptInvitation(tx, { invitation, userId: account.userId, now: ctx.now }));
+      }
+    }
+    // 不把 email 寫進輸出：步驟名稱只放角色
+    record(ctx, `部署指定的登入帳號：${label}`, !existed || !isMember);
   }
 }
 
