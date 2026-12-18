@@ -113,7 +113,7 @@ describe('屬性欄', () => {
   it('公同共有（繼承）：持有方式與依據寫得出來；分別共有寫各人的應有部分', () => {
     expect(fact('chen.ming@example.com', 'RE-04', '持有方式')).toBe('公同共有（繼承）');
     expect(fact('chen.ming@example.com', 'RE-04', '依據')).toBe('繼承');
-    expect(fact('chen.ming@example.com', 'RE-04', '共有人')).toContain('陳○明');
+    expect(fact('chen.ming@example.com', 'RE-04', '所有權人')).toContain('陳○明');
     expect(fact('chen.ming@example.com', 'RE-03', '持有方式')).toBe('分別共有');
     expect(fact('chen.ming@example.com', 'RE-03', '所有權人')).toMatch(/陳○明 \d+\/\d+/);
   });

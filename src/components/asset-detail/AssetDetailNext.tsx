@@ -125,6 +125,15 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
         }
         aside={{ facts: detail.facts }}
       >
+        {detail.healthReasons.length > 0 && (
+          <Section title="需要處理">
+            <ul className="list-disc space-y-1 border-t pl-6 pt-3 text-sm">
+              {detail.healthReasons.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          </Section>
+        )}
         <Tabs value={current} onValueChange={(v) => setCurrent(v as AssetDetailTab)} className="gap-4">
           <TabsList variant="line" className="h-10 w-full justify-start border-b">
             <TabsTrigger value="units" className="min-h-9 flex-none px-3 text-sm">
@@ -136,16 +145,6 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
           </TabsList>
 
           <TabsContent value="units" className="flex flex-col gap-8">
-            {detail.healthReasons.length > 0 && (
-              <Section title="需要處理">
-                <ul className="list-disc space-y-1 border-t pl-6 pt-3 text-sm">
-                  {detail.healthReasons.map((r) => (
-                    <li key={r}>{r}</li>
-                  ))}
-                </ul>
-              </Section>
-            )}
-
             <Section title="租賃單位" count={`${detail.units.length} 個`}>
               <ul className="border-t">
                 {detail.units.map((u) => (
@@ -196,7 +195,7 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
 
           <TabsContent value="cases" className="flex flex-col gap-8">
             {detail.timeline.length === 0 ? (
-              <p className="text-sm text-muted-foreground">這件資產目前沒有你看得到的案件。要新增，用上方的「新增案件」。</p>
+              <p className="text-sm text-muted-foreground">這件資產目前沒有你看得到的案件。{detail.actions.length > 0 && '要新增，用上方的「新增案件」。'}</p>
             ) : (
               detail.timeline.map((g) => {
                 const { icon: Icon, className } = GROUP_ICON[g.group];

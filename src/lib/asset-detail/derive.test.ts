@@ -35,6 +35,7 @@ describe('holdingFacts', () => {
     expect(withBasis.find((f) => f.label === '依據')!.value).toBe('繼承');
     const without = holdingFacts({ form: 'joint_ownership', text: '公同共有', lines: lines(['共有人', '甲（1/2）']) });
     expect(without.find((f) => f.label === '依據')!.value).toBe('未載明');
+    expect(without.find((f) => f.label === '所有權人')!.value).toBe('甲（1/2）');
   });
 
   it('信託寫出受託人與關係人', () => {

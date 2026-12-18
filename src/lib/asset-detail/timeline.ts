@@ -1,4 +1,5 @@
 import type { CaseState } from '../case-model';
+import { ENDED_CASE_STATES } from '../asset-list/actions';
 
 // 資產詳情「案件」分頁的時間軸（#888，ADR-0113 決議 5）。
 // 一件資產的所有案件依進行中、即將開始、已結束排成一條，不依案件種類分開。分組與排序是純函式，不讀時鐘：今天由呼叫端傳入。
@@ -15,15 +16,13 @@ export interface TimelineInput {
   termEnd: string | null;
 }
 
-const ENDED: ReadonlySet<CaseState> = new Set(['closed', 'terminated', 'expired', 'aborted']);
-
 /**
  * 已結束：結案、終止、到期、放棄。
  * 即將開始：草稿與簽署中（還沒生效），或已生效但期間還沒開始。
  * 進行中：其餘，即生效中、退租中、結算中。
  */
 export function timelineGroupOf(c: Pick<TimelineInput, 'state' | 'termStart'>, today: string): TimelineGroup {
-  if (ENDED.has(c.state)) return 'ended';
+  if (ENDED_CASE_STATES.has(c.state)) return 'ended';
   if (c.state === 'draft' || c.state === 'signing') return 'upcoming';
   if (c.state === 'active' && c.termStart !== null && c.termStart > today) return 'upcoming';
   return 'in_progress';

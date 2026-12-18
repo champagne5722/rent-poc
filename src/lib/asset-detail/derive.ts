@@ -22,9 +22,11 @@ export function rentalModeSummary(units: readonly { rentalMode: string | null }[
 export function holdingFacts(holding: AssetHolding): AssetFact[] {
   const out: AssetFact[] = [{ label: '持有方式', value: holding.text }];
   for (const line of holding.lines) {
-    const same = out.find((f) => f.label === line.label);
+    // 公同共有的「共有人」也是所有權人：屬性欄統一寫「所有權人」
+    const label = line.label === '共有人' ? '所有權人' : line.label;
+    const same = out.find((f) => f.label === label);
     if (same) same.value = `${same.value}、${line.value}`;
-    else out.push({ ...line });
+    else out.push({ label, value: line.value });
   }
   if (holding.form === 'joint_ownership' && !out.some((f) => f.label === '依據')) out.push({ label: '依據', value: '未載明' });
   return out;
