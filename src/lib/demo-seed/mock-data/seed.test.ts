@@ -41,8 +41,7 @@ describe('runMockSeed：連續執行', () => {
   it('第二次執行不新增任何資料：能做的步驟都是已存在', () => {
     expect(second.filter((s) => s.result === 'created').map((s) => s.step)).toEqual([]);
     // 做不到的項目兩次相同，不會因為重跑而變多或變少
-    // 申請 RQ-16 第一次做到一半（送出被擋）留下連結，第二次找到它就當作已存在，不再重試送出，所以申請的項目不比
-    const blockedOf = (steps: typeof first) => steps.filter((s) => s.result === 'blocked' && !s.step.startsWith('申請：')).map((s) => s.step);
+    const blockedOf = (steps: typeof first) => steps.filter((s) => s.result === 'blocked').map((s) => s.step);
     expect(blockedOf(second)).toEqual(blockedOf(first));
   });
 
@@ -179,9 +178,44 @@ describe('runMockSeed：簽署、生效、到期與終止（第二批）', () =>
     expect(c.map((l) => l.status)).toContain('published');
   });
 
-  it('仍做不到的項目列出原因：代辦、仲介成交說明書、包租多房間、點交、修繕、入帳', () => {
+  it('仍做不到的項目列出原因：代辦、仲介成交說明書、點交、修繕、入帳', () => {
     const steps = first.filter((s) => s.result === 'blocked').map((s) => s.step);
-    for (const word of ['代辦申請', '不動產說明書', 'P-05', '點交', '修繕', '帳務']) expect(steps.some((x) => x.includes(word)), word).toBe(true);
+    for (const word of ['代辦申請', '不動產說明書', '點交', '修繕', '帳務']) expect(steps.some((x) => x.includes(word)), word).toBe(true);
+  });
+
+  it('包租與轉租（ADR-0116）：包租、轉租與 RE-10 的刊登都沒有列在做不到的項目', () => {
+    // P-06、S-06a、S-06b 的退租與結算只出現在點交與帳務兩項
+    const steps = first.filter((s) => s.result === 'blocked' && !s.step.startsWith('點交') && !s.step.startsWith('帳務')).map((s) => `${s.step} ${s.reason ?? ''}`);
+    for (const code of ['P-05', 'P-06', 'RQ-16', 'RQ-17', 'S-01', 'S-02', 'S-03', 'S-04', 'S-05', 'S-06a', 'S-06b', 'LS-04', 'LS-05']) {
+      expect(steps.filter((x) => x.includes(code)), code).toEqual([]);
+    }
+  });
+
+  it('包租案件 P-05、P-06 各涵蓋 RE-10 的五個套房，都已生效', async () => {
+    const rows = await inOrg<{ state: string; n: number }>(
+      '好室包租股份有限公司',
+      `SELECT k.state, count(t.id)::int AS n FROM org.cases k JOIN org.case_targets t ON t.org_id = k.org_id AND t.case_id = k.id
+        WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'master_lease' GROUP BY k.id, k.state HAVING count(t.id) > 1 ORDER BY k.created_at`,
+    );
+    expect(rows.map((r) => r.n)).toEqual([5, 5]);
+    // P-05 生效。P-06 的退租點交與結案在做不到的項目（點交），停在生效中
+    expect(rows.map((r) => r.state)).toEqual(['active', 'active']);
+  });
+
+  it('轉租案件 S-01 到 S-06b 都建立，每件連到包租案件', async () => {
+    const rows = await inOrg<{ state: string; linked: boolean }>(
+      '好室包租股份有限公司',
+      `SELECT k.state, EXISTS (SELECT 1 FROM org.case_links l WHERE l.org_id = k.org_id AND l.case_id = k.id AND l.kind = 'sublet_under') AS linked
+         FROM org.cases k WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'sublease'`,
+    );
+    expect(rows).toHaveLength(7);
+    expect(rows.every((r) => r.linked)).toBe(true);
+    expect(rows.map((r) => r.state)).toEqual(expect.arrayContaining(['draft', 'signing', 'active']));
+  });
+
+  it('包租業者 B 在 RE-10 的 0004、0005 刊登公開中（LS-04、LS-05）', async () => {
+    const rows = await inOrg<{ status: string }>('好室包租股份有限公司', `SELECT status FROM org.listings WHERE org_id = current_setting('app.org_id', true)`);
+    expect(rows.filter((r) => r.status === 'published')).toHaveLength(2);
   });
 });
 

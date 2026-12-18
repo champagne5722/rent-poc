@@ -38,7 +38,7 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
   // 申請、案件、合約、刊登與詢問互相牽動，照時間由舊到新一起做（chronicle.ts）
   requests: async (ctx) => {
     await runOps(buildOps(ctx));
-    for (const key of ['proxy', 'case_consents', 'disclosure', 'master_units', 'handovers', 'repairs', 'ledger', 'health']) recordBlockedLayer(ctx, key);
+    for (const key of ['proxy', 'case_consents', 'disclosure', 'handovers', 'repairs', 'ledger', 'health']) recordBlockedLayer(ctx, key);
   },
 };
 

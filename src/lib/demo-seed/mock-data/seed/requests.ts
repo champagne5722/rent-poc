@@ -8,7 +8,7 @@ import { setSeedClock } from '../../../pg/seed-clock';
 import type { OrgTx } from '../../../pg/with-tx';
 import type { AccountEmail, OrgCode, RequestCode } from '../codes';
 import type { RequestRec } from '../requests';
-import { blocked, orgContextOf, record, type SeedCtx } from './ctx';
+import { orgContextOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
 // 申請（build-order：requests）。正式的順序：業者建連結，屋主組織領取、送出，業者接受或不接受。
@@ -94,9 +94,10 @@ export async function seedRequest(ctx: SeedCtx, rq: RequestRec): Promise<void> {
   });
   if (claimed.outcome !== 'claimed') throw new Error(`${rq.code} 領取失敗：${claimed.outcome}`);
   // 3. 屋主送出
-  // 委託租賃與包租的案件一件只涵蓋一個租賃單位，申請的單位若多於案件涵蓋的，申請永遠留在「已接受」，同一批單位的續約與新申請被當成佔用。
-  // 所以送出時只帶有案件的單位（沒有案件的申請帶全部）。委託管理一件案件涵蓋申請的全部單位，不受影響。
-  const caseUnits = rq.kind === 'management' ? [] : ctx.data.cases.filter((c) => 'fromRequest' in c && c.fromRequest === rq.code).map((c) => c.units[0]);
+  // 申請的單位若多於案件涵蓋的，申請永遠留在「已接受」，同一批單位的續約與新申請被當成佔用。
+  // 所以送出時只帶有案件涵蓋的單位（沒有案件的申請帶全部）。包租案件涵蓋同一物件裡申請的每個單位（ADR-0116），
+  // 委託租賃一件一個單位。委託管理一件案件涵蓋申請的全部單位，不受影響。
+  const caseUnits = rq.kind === 'management' ? [] : ctx.data.cases.filter((c) => 'fromRequest' in c && c.fromRequest === rq.code).flatMap((c) => c.units);
   const unitIds = rq.properties.flatMap((p) => {
     const rec = ctx.data.properties.find((x) => x.code === p)!;
     return rec.units.filter((u) => caseUnits.length === 0 || (caseUnits as readonly string[]).includes(u.code)).map((u) => unitHandle(ctx, u.code).unitId);
@@ -105,11 +106,6 @@ export async function seedRequest(ctx: SeedCtx, rq: RequestRec): Promise<void> {
     await setSeedClock(tx, submittedAt);
     return submitMandateRequest(tx, created.id, unitIds, submittedAt, currentNotice(NOTICE_CATALOG, 'request_principal_sharing').version);
   });
-  if (submitted.outcome === 'units_occupied') {
-    // 規格的一件包租案件涵蓋同一物件的 5 個房間，資料模型的包租案件只有一個租賃單位，申請因此一直是「已接受」，續約的申請被當成佔用
-    blocked(ctx, `申請：${rq.code}`, '同一批租賃單位還有未完成的申請：包租案件一件只涵蓋一個租賃單位，規格的 5 房間包租案件做不出讓申請轉成已完成的涵蓋，續約申請被擋。');
-    return;
-  }
   if (submitted.outcome !== 'submitted') throw new Error(`${rq.code} 送出失敗：${submitted.outcome}`);
   // 4. 業者接受或不接受
   if (rq.status === 'accepted') {

@@ -209,6 +209,10 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
     },
     now,
   );
+  // 包租案件涵蓋來源申請在同一個物件的每個租賃單位（ADR-0116）。第一個標的已由資料庫的觸發器寫入
+  if (caseKind === 'master_lease' && sourceRequestId !== null) {
+    await addMasterLeaseUnits(tx, caseId, input.property.rental_unit_id, sourceRequestId, input.businessType);
+  }
   // 代管的租賃案件：出租人是委託人（屋主），建約的業者員工記成受託人（MIL-212 資料段二，ADR-0023 決議 4、5）。
   // 委託人取自連結的委託管理案件的 mandator 成員，它是建立委託管理案件時由申請帶入的（資料庫的 request_principal）
   const members = result.members.map((m) => (m.relation === 'lessor' && managedLessor ? { ...m, partyId: managedLessor.mandatorPartyId } : m));
@@ -222,6 +226,31 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
     payload: { kind: 'lease', case_kind: result.case.caseKind, business_type: input.businessType },
   });
   return caseId;
+}
+
+/**
+ * 包租案件的其餘標的（ADR-0116）：來源申請在同一個物件（錨點）的其他租賃單位，申請現在對它有效。
+ * 這份申請已有未放棄的包租案件涵蓋的單位不帶入，所以同一個單位不會被同一份申請的兩件案件重複涵蓋。
+ * 單位清單由資料庫的 `registry.get_sibling_units` 與 `registry.request_may_source_case` 回答，呼叫端不能傳入。
+ * 標的的範圍由資料庫再檢查一次（`case_targets_in_request`、`case_targets_same_property`）。
+ */
+async function addMasterLeaseUnits(tx: OrgTx, caseId: string, firstUnitId: string, requestId: string, businessType: BusinessType | null): Promise<void> {
+  const { rows } = await tx.query<{ unit_id: string }>(
+    `SELECT s.unit_id
+       FROM (SELECT DISTINCT unit_id, suffix FROM registry.get_sibling_units($1)) s
+      WHERE s.unit_id <> $1
+        AND registry.request_may_source_case($2, s.unit_id, 'master_lease', $3)
+        AND NOT EXISTS (
+              SELECT 1 FROM org.case_targets t
+                JOIN org.cases k ON k.org_id = t.org_id AND k.id = t.case_id
+               WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'master_lease'
+                 AND k.source_request_id = $2 AND k.state <> 'aborted' AND t.rental_unit_id = s.unit_id)
+      ORDER BY s.suffix`,
+    [firstUnitId, requestId, businessType],
+  );
+  for (const row of rows) {
+    await tx.query(`INSERT INTO org.case_targets (org_id, case_id, rental_unit_id) VALUES (current_setting('app.org_id', true), $1, $2)`, [caseId, row.unit_id]);
+  }
 }
 
 /**
