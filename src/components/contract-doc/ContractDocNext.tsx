@@ -3,7 +3,7 @@
 import { useTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-react';
+import { CircleCheck, CircleDashed, CircleDot, CircleX, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/reui/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import NextStepLine from '@/components/workspace/NextStepLine';
@@ -17,12 +17,14 @@ import { cn } from '@/lib/utils';
 // 版型是工作區加屬性欄（WorkspaceFrame，#877）：中間由上而下是標題、下一步、當事人、簽署進度、附件與歷程，右側是屬性與合約條件。
 // 這一頁只讀：合約送簽之後不得改寫、退回草稿或刪除（data-model 2.2），所以不放編輯、退回與刪除的動作。
 // 簽署狀態、當事人稱謂與推導都在 lib/contract-doc 與示範資料，這裡只排版。
-// 資料目前是示範資料，所以標「示範資料」，並能切換示範帳號。資料庫接上後，這兩樣一起拿掉。
+// 資料庫的合約（網址是 org.contracts 的 id，#914）照實顯示，只有合約所屬組織的成員讀得到，沒有示範帳號切換。
+// 還沒寫進資料庫的合約仍是示範資料（網址是案件代號）：標「示範資料」，並能切換示範帳號。
 
 const SIGN_ICON: Record<SignStatus, { icon: LucideIcon; className: string }> = {
   signed: { icon: CircleCheck, className: 'text-success' },
   current: { icon: CircleDot, className: '' },
   waiting: { icon: CircleDashed, className: 'text-muted-foreground' },
+  declined: { icon: CircleX, className: 'text-destructive' },
 };
 
 function Section({ title, count, children }: { title: string; count?: string; children: ReactNode }) {
@@ -41,26 +43,22 @@ const ROW = 'flex min-h-11 items-start gap-2.5 border-b px-1 py-2 text-sm';
 
 export interface ContractDocNextProps {
   doc: ContractDocView;
-  /** 目前看的是哪一個示範帳號。 */
-  account: string;
-  /** 看得到這件案件的示範帳號。 */
-  accounts: readonly { email: string; label: string }[];
+  /** 示範資料才有：目前看的是哪一個示範帳號。資料庫的合約不帶。 */
+  account?: string;
+  /** 示範資料才有：看得到這件案件的示範帳號。資料庫的合約不帶。 */
+  accounts?: readonly { email: string; label: string }[];
 }
 
 export default function ContractDocNext({ doc, account, accounts }: ContractDocNextProps) {
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
-  const query = (email: string) => `ui=next&account=${encodeURIComponent(email)}`;
+  const demo = account !== undefined && accounts !== undefined ? { account, accounts } : null;
+  const query = (email: string | undefined) => (email === undefined ? 'ui=next' : `ui=next&account=${encodeURIComponent(email)}`);
   const switchAccount = (email: string) => startSwitch(() => router.push(`/contracts/${encodeURIComponent(doc.id)}?${query(email)}`));
   const signed = doc.signing.filter((s) => s.status === 'signed').length;
   const { nextStep } = doc;
-  // 連到的刊登維持文字：前台刊登頁（/rent/listings/[id]）要用資料庫的刊登 ID，示範資料的刊登沒有對應的頁面可開
-  const related = [
-    doc.derivedFrom,
-    doc.conditionReport,
-    doc.listing && `連到的刊登：${doc.listing}`,
-    doc.signingRecord.label,
-  ].filter((x): x is string => Boolean(x));
+  // 刊登中的刊登連到前台的刊登頁（/rent/listings/[id]，#914）；前台只讀刊登中的，下架與草稿連過去是 404，所以只寫文字。示範資料的刊登沒有對應的頁面可開，同樣只寫文字
+  const related = [doc.derivedFrom, doc.conditionReport, doc.listing && !(doc.listingId && doc.listingPublished) && `連到的刊登：${doc.listing}`, doc.signingRecord.label].filter((x): x is string => Boolean(x));
 
   return (
     <WorkspaceFrame
@@ -72,7 +70,7 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
       tag={
         <>
           <Badge variant="outline">{doc.statusLabel}</Badge>
-          <Badge variant="outline">示範資料</Badge>
+          {demo && <Badge variant="outline">示範資料</Badge>}
         </>
       }
       context={
@@ -81,20 +79,22 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
         </>
       }
       actions={
-        <div className="min-w-0" aria-busy={pending}>
-          <Select value={account} onValueChange={switchAccount}>
-            <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end">
-              {accounts.map((a) => (
-                <SelectItem key={a.email} value={a.email}>
-                  {a.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        demo && (
+          <div className="min-w-0" aria-busy={pending}>
+            <Select value={demo.account} onValueChange={switchAccount}>
+              <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {demo.accounts.map((a) => (
+                  <SelectItem key={a.email} value={a.email}>
+                    {a.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )
       }
       aside={{ facts: doc.facts }}
     >
@@ -106,13 +106,19 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
             <div key={party.title} className={ROW}>
               <dt className="w-[6em] shrink-0 text-muted-foreground">{party.title}</dt>
               <dd className="min-w-0 flex-1 break-words">
-                {party.names.join('、')}
+                {party.names.length > 0 ? party.names.join('、') : <span className="text-muted-foreground">尚未確認</span>}
                 {party.note && <span className="text-muted-foreground">（{party.note}）</span>}
               </dd>
             </div>
           ))}
         </dl>
       </Section>
+
+      {doc.signing.length === 0 && (
+        <Section title="簽署進度">
+          <p className="border-t py-3 text-sm text-muted-foreground">還沒送簽。送簽後，這裡列出每位簽署人與輪到誰。</p>
+        </Section>
+      )}
 
       {doc.signing.length > 0 && (
         <Section title="簽署進度" count={`${signed}/${doc.signing.length}`}>
@@ -142,8 +148,8 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
       {doc.equipment && (
         <Section title="設備附件" count={`${doc.equipment.length} 項`}>
           <ul className="border-t">
-            {doc.equipment.map((e) => (
-              <li key={e.movableId} className={ROW}>
+            {doc.equipment.map((e, index) => (
+              <li key={`${e.movableId}-${index}`} className={ROW}>
                 <span className="w-[5.5em] shrink-0 tabular-nums text-muted-foreground">{e.movableId}</span>
                 <span className="min-w-0 flex-1 break-words">{e.name}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{e.providerLabel}</span>
@@ -181,6 +187,14 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
               <span className="shrink-0 text-xs text-muted-foreground">{d.statusLabel}</span>
             </li>
           ))}
+          {doc.listingId && doc.listingPublished && (
+            <li className={ROW}>
+              <span className="w-[6em] shrink-0 text-muted-foreground">連到的刊登</span>
+              <Link href={`/rent/listings/${encodeURIComponent(doc.listingId)}`} className="min-w-0 break-words underline underline-offset-2">
+                前台的刊登頁{doc.listing && <span className="text-muted-foreground">（{doc.listing}）</span>}
+              </Link>
+            </li>
+          )}
           {related.map((line) => (
             <li key={line} className={ROW}>
               <span className="min-w-0 break-words">{line}</span>

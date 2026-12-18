@@ -2,9 +2,9 @@ import type { CaseKind } from '../case-model';
 import type { StatusTone } from '../status-presentation';
 
 // 新版文件頁的資料形狀（#875，規格 docs/research/rebuild-845/mock-data-spec-2026-12-17.md 的 4.6）。
-// 合約是案件底下的文件，沒有自己的列表。畫面吃這個形狀，資料目前來自示範資料，之後來自資料庫。
+// 合約是案件底下的文件，沒有自己的列表。畫面吃這個形狀；資料庫的資料由 derive.ts 換成這個形狀（#914），還沒寫入資料庫的部分仍由示範資料換成。
 
-export type SignStatus = 'signed' | 'current' | 'waiting';
+export type SignStatus = 'signed' | 'current' | 'waiting' | 'declined';
 
 export interface ContractDocParty {
   /** 這一方和案件的關係（case_members.relation），稱謂由關係推導，不看組織種類。 */
@@ -28,7 +28,7 @@ export interface ContractDocSigner {
 }
 
 export interface ContractDocView {
-  /** 網址上的代號。示範資料用案件代號，資料庫接上後換成文件的 ID。 */
+  /** 網址上的代號。資料庫的合約是合約的 ID（org.contracts.id）；示範資料是案件代號。 */
   id: string;
   caseId: string;
   /** 麵包屑的案件名稱：資產名稱。 */
@@ -52,7 +52,12 @@ export interface ContractDocView {
   /** 委託標的清單：每個租賃單位的委託範圍。 */
   targets: { unit: string; scope: string[] }[] | null;
   conditionReport: string | null;
+  /** 連到的刊登的說明，例如「刊登中」。示範資料的刊登沒有對應的頁面，只有文字。 */
   listing: string | null;
+  /** 連到的刊登的 ID（org.listings.id）。有值時畫面連到前台的刊登頁；示範資料是 null。 */
+  listingId: string | null;
+  /** 連到的刊登正在刊登中。前台只讀刊登中的，不是刊登中就不連過去。 */
+  listingPublished: boolean;
   derivedFrom: string | null;
   linkedDocuments: { title: string; statusLabel: string }[];
   history: { on: string; label: string }[];
