@@ -12,6 +12,7 @@ import { buildSigningSteps, type SigningProgressInput } from '../signing-steps';
 import { contractStatusLabel, statusPresentation } from '../status-presentation';
 import type { ListingStatus } from '../listings/repository';
 import type { Contract, ContractEvent, EquipmentAnnexSnapshot, LeaseTermsFields, ManagementContractFields, LettingMandateContractFields } from '../types';
+import { visibleDocActionKeys } from './actions';
 import type { ContractDocParty, ContractDocSigner, ContractDocView, SignStatus } from './view';
 
 // 文件頁的推導（#914）：資料庫的合約、案件、成員、簽署任務與歷程，換成畫面要的形狀（view.ts）。
@@ -60,6 +61,10 @@ export interface ContractDocInput {
   listing: { id: string; status: ListingStatus } | null;
   /** 案件底下的其他簽署文件（附件二、不動產說明書）。 */
   documents: readonly { type: 'sublease_consent' | 'property_disclosure'; status: 'draft' | 'signing' | 'completed' | 'declined' | 'voided' }[];
+  /** 登入者能不能寫這份合約（#941）。決定操作區出現哪些操作。 */
+  canWrite: boolean;
+  /** 簽署模式是 mock（示範模式）。 */
+  mock: boolean;
 }
 
 const money = (n: number) => `NT$ ${n.toLocaleString('en-US')}`;
@@ -220,6 +225,12 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
       on: entry.time.slice(0, 10),
       label: entry.note ? `${entry.label}：${entry.note}` : entry.label,
     })),
+    actions: visibleDocActionKeys(contract.status, {
+      canWrite: input.canWrite,
+      mock: input.mock,
+      hasCurrentSigner: signing.some((s) => s.status === 'current'),
+      paper: false,
+    }),
     signingRecord: contract.status === 'completed' ? { downloadable: true, label: '簽署已完成，簽署紀錄檔在合約詳情下載' } : { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
   };
 }
