@@ -25,6 +25,7 @@ import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
 import { refreshPracticeFields } from '@/lib/practice-platform-fields';
 import { REVIEW_DELIVERY_FIELD_KEYS } from '@/lib/review-period';
 import { routingInputError } from '@/lib/signature-routing';
+import { annexInputError } from '@/lib/master-lease-annex/input';
 import { statusAnnexInputError } from '@/lib/status-annex';
 import type { ContractFields, LeaseContractFields, SignatureField } from '@/lib/types';
 
@@ -83,6 +84,11 @@ export async function PUT(request: NextRequest, { params }: ContractRouteCtx) {
     // 現況確認附件隨草稿保存（MIL-71）。只檢查形狀，填沒填完由送簽前的必填檢核擋
     const annexError = statusAnnexInputError(isRecord(body.fields) ? body.fields.statusAnnex : undefined);
     if (annexError) return jsonError(400, annexError);
+    // 包租契約書的附件一與附件三（#862）隨草稿保存。同樣只檢查形狀與長度，填沒填完由送簽前的檢核擋
+    const conditionAnnexError = annexInputError('condition', isRecord(body.fields) ? body.fields.conditionAnnex : undefined);
+    if (conditionAnnexError) return jsonError(400, conditionAnnexError);
+    const repairAnnexError = annexInputError('repair', isRecord(body.fields) ? body.fields.repairAnnex : undefined);
+    if (repairAnnexError) return jsonError(400, repairAnnexError);
 
     // 委託管理合約（MIL-212）：委託人由申請帶入、範本綁定由建立時決定、平台帶入的欄位只由伺服器端寫入，所以不是請求直接蓋在草稿上，
     // 而是經 mergeManagementDraft 只收白名單內的鍵，再由伺服器端重新帶入平台資料

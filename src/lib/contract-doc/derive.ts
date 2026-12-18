@@ -1,5 +1,7 @@
 import { BUSINESS_DEFINITIONS, type CaseKind, type CaseState } from '../case-model';
 import { caseNameOf } from '../case-detail/derive';
+import { hasAnnexPages } from '../contract-annex/from-contract';
+import { ANNEX_LINKS } from '../contract-annex/view';
 import { contractEventEntries } from '../contract-detail';
 import { documentNameOfBound } from '../contract-clauses';
 import { contractEquipmentAnnex, formatEquipmentItem } from '../equipment';
@@ -206,6 +208,7 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
             provider: row.provider,
             providerLabel: row.provider === 'owner' ? '產權擁有方' : `主辦組織：${hostName}`,
           })),
+    attachments: hasAnnexPages(contract) ? ANNEX_LINKS.map((link) => ({ ...link })) : null,
     targets: input.mandateItems ? input.mandateItems.map((item) => ({ unit: item.propertyName, scope: item.scopes.map((s) => MANDATE_SCOPE_LABELS[s]) })) : null,
     conditionReport: null,
     listing: input.listing ? `${statusPresentation('listing', input.listing.status).label}` : null,

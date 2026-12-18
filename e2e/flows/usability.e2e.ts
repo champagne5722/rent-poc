@@ -71,6 +71,10 @@ const TARGETS: Target[] = [
   // 網址是資料庫的案件編號時讀真實資料（#913）
   { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}?ui=next`, ...BACKOFFICE },
   { name: '新版文件頁', path: '/contracts/L-05b?ui=next', ...BACKOFFICE },
+  { name: '新版附件一現況確認書', path: '/contracts/P-03/attachments/condition?ui=next', ...BACKOFFICE },
+  { name: '新版附件一現況確認書（送簽後）', path: '/contracts/P-04/attachments/condition?ui=next', ...BACKOFFICE },
+  { name: '新版附件三修繕費用確認書', path: '/contracts/P-03/attachments/repair?ui=next', ...BACKOFFICE },
+  { name: '新版附件三修繕費用確認書（送簽後）', path: '/contracts/P-04/attachments/repair?ui=next', ...BACKOFFICE },
   // 資料庫的合約（#914）：網址是合約的 ID，草稿沒有簽署人
   { name: '新版文件頁（資料庫）', path: (s) => `/contracts/${s.contractId}?ui=next`, ...BACKOFFICE },
   // 帶示範帳號是示範資料（第二批資料還沒寫進資料庫，#912）；不帶是資料庫的資料

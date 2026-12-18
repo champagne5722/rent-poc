@@ -70,6 +70,11 @@ describe('合約詳情頁', () => {
     expect(renderToStaticMarkup(createElement(ContractDocNext, el.props))).toContain('示範資料');
   });
 
+  it('示範資料的包租案件帶附件區段的兩個連結；其他案件不帶', async () => {
+    expect((await openNext('P-04')).props.doc.attachments?.map((a) => a.kind)).toEqual(['condition', 'repair']);
+    expect((await openNext('L-04', 'd.admin@example.com')).props.doc.attachments).toBeNull();
+  });
+
   it('帳號看不到這件案件、或案件沒有合約時，是找不到', async () => {
     await expect(openNext('L-04', 'a.admin@example.com')).rejects.toThrow('not-found');
     expect(state.notFound).toBe(true);

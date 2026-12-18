@@ -4,10 +4,10 @@
 import { box, fill, rocDate } from '../official-forms';
 import { isCalendarDate } from '../review-period';
 import { CONDITION_ANNEX_EQUIPMENT, CONDITION_ANNEX_ITEMS, CONDITION_ANNEX_VERSION } from './definition';
-import type { ConditionAnnex } from './types';
+import type { AnnexSigningMethod, ConditionAnnex } from './types';
 
 export { CONDITION_ANNEX_DEVIATIONS, CONDITION_ANNEX_EQUIPMENT, CONDITION_ANNEX_ITEMS, CONDITION_ANNEX_VERSION } from './definition';
-export type { ConditionAnnex } from './types';
+export type { AnnexSigningMethod, ConditionAnnex } from './types';
 
 export const CONDITION_ANNEX_NUMBER = '附件一';
 export const CONDITION_ANNEX_TITLE = '租賃標的現況確認書';
@@ -65,6 +65,11 @@ export function renderConditionAnnex(annex: ConditionAnnex | undefined): Conditi
       .replace(/\{([^}]+)\}/g, (_mark, key: string) => fill(read(annex?.values, key))),
     remark,
   }));
+}
+
+/** 附件一簽署欄的日期句。電子簽署以完成日為準；紙本簽署由簽署人自己填。PDF 與畫面用同一句。 */
+export function conditionAnnexSigningDateLine(signingMethod: AnnexSigningMethod): string {
+  return signingMethod === 'paper' ? '簽章日期：＿年＿月＿日' : '簽章日期：以電子簽署完成日為準';
 }
 
 /** 「填表日期民國＿年＿月＿日」。 */

@@ -160,6 +160,21 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
         </Section>
       )}
 
+      {doc.attachments && (
+        <Section title="附件" count={`${doc.attachments.length} 份`}>
+          <ul className="border-t">
+            {doc.attachments.map((a) => (
+              <li key={a.kind} className={ROW}>
+                <Link href={`/contracts/${encodeURIComponent(doc.id)}/attachments/${a.kind}?${query(account)}`} className="min-w-0 break-words underline underline-offset-2">
+                  {a.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-muted-foreground">附件隨契約書一起簽署。草稿可以填寫，送簽之後內容固定。附件二由契約帶出。</p>
+        </Section>
+      )}
+
       {doc.targets && (
         <Section title="委託標的" count={`${doc.targets.length} 個租賃單位`}>
           <ul className="border-t">

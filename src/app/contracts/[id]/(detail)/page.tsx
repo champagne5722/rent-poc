@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import ContractDetail from '@/components/ContractDetail';
 import ContractDocNext from '@/components/contract-doc/ContractDocNext';
+import { demoAnnexLinks } from '@/lib/contract-annex/demo';
 import { requestContext } from '@/lib/current-request-context';
 import { contractDocAccountsFor, demoContractDoc } from '@/lib/demo-seed/mock-data/contract-doc';
 import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
@@ -76,5 +77,6 @@ async function ContractDocDemoPage({ id, account }: { id: string; account: strin
   const email = account === undefined ? (accounts[0]?.email ?? resolveDemoDetailAccount(undefined)) : (account as AccountEmail);
   const doc = demoContractDoc(email, id, taipeiDateOf(new Date()) as SpecDate);
   if (!doc) notFound();
-  return <ContractDocNext doc={doc} account={email} accounts={accounts} />;
+  // 附件區段的連結由附件頁決定哪些案件有（示範資料的合約清單不放附件）
+  return <ContractDocNext doc={{ ...doc, attachments: demoAnnexLinks(id) }} account={email} accounts={accounts} />;
 }
