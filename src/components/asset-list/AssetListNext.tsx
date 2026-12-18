@@ -33,7 +33,8 @@ import AssetListPeek from './AssetListPeek';
 // 一張清單三個檢視分頁：不動產（預設，依健康度分組）、動產與服務（依位置分組；預設只看使用中）。服務類不計入動產的筆數。
 // 列上有流動狀況（只有物件）、目前的流動、狀況、內容、持有；列尾的選單「發起流動」列出這件資產能新增的案件。
 // 流動狀況、健康度與可新增的案件都由純函式推導後放在列上（lib/asset-list、示範資料的 asset-list-rows.ts），這裡只顯示。
-// 資料目前是示範資料，所以頁首標「示範資料」、能切換示範帳號，選了「新增」只說明不寫入。資料庫接上後，這三樣一起拿掉。
+// 帶示範帳號（account）時是示範資料：頁首標「示範資料」、能切換示範帳號，選了「新增」只說明不寫入。
+// 沒帶示範帳號時讀資料庫（#912）：沒有標記與切換，摘要與完整頁開到物件詳情，選了「新增」帶去物件詳情。
 
 const HEALTH_ICON: Record<AssetHealth, LucideIcon> = {
   at_risk: CircleAlert,
@@ -55,12 +56,16 @@ const inUseOnly = (view: AssetView): ListRule[] => [rule('view', [view]), rule('
 const isProperty = (row: AssetListRow): row is PropertyAssetRow => row.view === 'property';
 const optionOf = <T extends string>(values: readonly T[], labels: Record<T, string>) => values.map((v) => ({ value: v, label: labels[v] }));
 
-export function assetListConfig(rows: readonly AssetListRow[], account: string, onInitiate: (row: PropertyAssetRow, action: AssetFlowAction) => void): ListConfig<AssetListRow> {
+/** account 是 undefined 時是資料庫的資料，列的連結開到物件詳情（資料庫的編號）。 */
+export function assetListConfig(rows: readonly AssetListRow[], account: string | undefined, onInitiate: (row: PropertyAssetRow, action: AssetFlowAction) => void): ListConfig<AssetListRow> {
   const locations = [...new Set(rows.flatMap((r) => (isProperty(r) ? [] : [r.location])))].sort((a, b) => (a === NO_LOCATION ? 1 : b === NO_LOCATION ? -1 : a.localeCompare(b, 'zh-Hant')));
   const hasMovable = rows.some((r) => !isProperty(r));
   const hasProperty = rows.some(isProperty);
-  const detailHref = (row: AssetListRow, tab?: 'cases') =>
-    isProperty(row) && row.established ? `/properties/${encodeURIComponent(row.id)}?ui=next&account=${encodeURIComponent(account)}${tab ? `&tab=${tab}` : ''}` : undefined;
+  const detailHref = (row: AssetListRow, tab?: 'cases') => {
+    if (!isProperty(row) || !row.established) return undefined;
+    if (account === undefined) return tab ? undefined : `/properties/${encodeURIComponent(row.id)}`;
+    return `/properties/${encodeURIComponent(row.id)}?ui=next&account=${encodeURIComponent(account)}${tab ? `&tab=${tab}` : ''}`;
+  };
   return {
     key: 'assets-next',
     title: NAV_LABEL.properties,
@@ -129,12 +134,15 @@ export function assetListConfig(rows: readonly AssetListRow[], account: string, 
 
 export interface AssetListNextProps {
   rows: readonly AssetListRow[];
-  /** 目前看的是哪一個示範帳號。 */
-  account: string;
-  accounts: readonly { email: string; label: string }[];
+  /** 目前看的是哪一個示範帳號。沒有帶（undefined）是資料庫的資料。 */
+  account?: string;
+  accounts?: readonly { email: string; label: string }[];
 }
 
-export default function AssetListNext({ rows, account, accounts }: AssetListNextProps) {
+/** 資料庫的資料還沒有的部分，頁首的說明。健康度的推導範圍見 lib/asset-list/live-health.ts。 */
+export const LIVE_HEALTH_NOTE = '健康度只依案件與租期判斷，帳務與修繕的資料還沒有寫入。';
+
+export default function AssetListNext({ rows, account, accounts = [] }: AssetListNextProps) {
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
   // 對話框關閉時只把 open 關掉、留著內容，淡出的過程中字才不會消失
@@ -159,23 +167,27 @@ export default function AssetListNext({ rows, account, accounts }: AssetListNext
         config={config}
         rows={rows}
         headerExtra={
-          <>
-            <Badge variant="outline">示範資料</Badge>
-            <div className="ml-auto min-w-0" aria-busy={pending}>
-              <Select value={account} onValueChange={switchAccount}>
-                <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {accounts.map((a) => (
-                    <SelectItem key={a.email} value={a.email}>
-                      {a.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </>
+          account === undefined ? (
+            <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{LIVE_HEALTH_NOTE}</span>
+          ) : (
+            <>
+              <Badge variant="outline">示範資料</Badge>
+              <div className="ml-auto min-w-0" aria-busy={pending}>
+                <Select value={account} onValueChange={switchAccount}>
+                  <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    {accounts.map((a) => (
+                      <SelectItem key={a.email} value={a.email}>
+                        {a.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </>
+          )
         }
       />
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -183,13 +195,28 @@ export default function AssetListNext({ rows, account, accounts }: AssetListNext
           <DialogHeader>
             <DialogTitle>{initiating?.action.label}</DialogTitle>
             <DialogDescription>
-              這是示範資料，不會寫入任何東西。正式版會開啟建立{caseName}的畫面，並自動帶入「{initiating?.row.title}」這件資產。
+              {account === undefined
+                ? `新版還沒有建立${caseName}的畫面。請到「${initiating?.row.title}」的物件詳情新增。`
+                : `這是示範資料，不會寫入任何東西。正式版會開啟建立${caseName}的畫面，並自動帶入「${initiating?.row.title}」這件資產。`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <DialogClose asChild>
-              <Button size="sm">知道了</Button>
-            </DialogClose>
+            {account === undefined && (
+              <DialogClose asChild>
+                <Button size="sm" variant="outline">
+                  取消
+                </Button>
+              </DialogClose>
+            )}
+            <Button
+              size="sm"
+              onClick={() => {
+                setDialogOpen(false);
+                if (account === undefined && initiating) router.push(`/properties/${encodeURIComponent(initiating.row.id)}`);
+              }}
+            >
+              {account === undefined ? '開啟物件詳情' : '知道了'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
