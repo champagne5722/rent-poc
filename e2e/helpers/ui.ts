@@ -37,3 +37,24 @@ export async function clickToUrl(page: Page, target: Locator, pattern: RegExp): 
   // E2E 的資料庫只有一條連線。新頁面還在伺服器端渲染時，接著打的 API 會排隊到借連線逾時，所以等頁面標題出現再往下
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 120_000 });
 }
+
+// dev server 記憶體接近門檻時會自己重啟（run-e2e.sh 印出的「next dev 因記憶體重啟 N 次」），重啟的幾秒內連不上
+const DEV_SERVER_DOWN = /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE/;
+
+/**
+ * 換到指定頁面。dev server 正在重啟而連不上時，等它起來再換一次，最多等 90 秒；其他錯誤照常丟出。
+ * 不傳網址時重新載入目前的頁面。
+ */
+export async function visit(page: Page, path?: string): Promise<void> {
+  const deadline = Date.now() + 90_000;
+  for (;;) {
+    try {
+      if (path === undefined) await page.reload();
+      else await page.goto(path);
+      return;
+    } catch (error) {
+      if (!DEV_SERVER_DOWN.test(String(error)) || Date.now() > deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+    }
+  }
+}
