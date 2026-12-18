@@ -11,7 +11,7 @@ import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { deriveAssetOverview } from './derive';
 import { loadAssetOverviewSource } from './load';
 
-// 資產總覽讀真實資料（#916）。資料庫是 PGlite（app_rw，RLS 生效），資料由示範資料第一批寫入（runMockSeed）。
+// 資產總覽讀真實資料（#916）。資料庫是 PGlite（app_rw，RLS 生效），資料由示範資料寫入（runMockSeed，含第二批的生效中租約）。
 // 看得到的範圍由登入者的組織脈絡決定：這裡逐一用不同組織的脈絡讀，確認互相看不到對方的資產。
 
 const NOW = new Date();
@@ -65,12 +65,22 @@ describe('loadAssetOverviewSource：資料庫已有的資料', () => {
     }
   });
 
-  it('目前的流動來自資料庫的案件：草稿的租賃案件算招租中', async () => {
+  it('目前的流動來自資料庫的案件：草稿的租賃案件算招租中，生效中的租賃案件算出租中', async () => {
     const { overview, source } = await overviewOf('林小姐');
     const rows = overview.sections[0].rows;
-    // 資料庫目前只有第一批：草稿與申請；沒有任何生效中的租約
-    expect(rows.some((r) => r.currentFlow !== '沒有進行中的案件')).toBe(true);
-    expect(rows.every((r) => !(r.flowSummary ?? '').includes('出租中'))).toBe(true);
+    // 資料庫有生效中的租約（和平東路）、草稿與已中止的案件（松仁路）、沒有案件的物件（羅斯福路）
+    const byAddress = (keyword: string) => rows.find((r) => r.title.includes(keyword))!;
+    const active = byAddress('和平東路');
+    expect(active.currentFlow).toBe('租賃案件（生效中）');
+    expect(active.flowSummary).toBe('出租中 1');
+    const draft = byAddress('松仁路');
+    // 已中止的案件不算進行中；只剩草稿，算招租中，不算出租中
+    expect(draft.currentFlow).toBe('租賃案件（草稿）');
+    expect(draft.flowSummary).toBe('招租中 1');
+    const none = byAddress('羅斯福路');
+    expect(none.currentFlow).toBe('沒有進行中的案件');
+    expect(none.flowSummary).not.toContain('出租中');
+    expect(none.flowSummary).not.toContain('招租中');
     const drafts = source.rows.filter((r) => r.view === 'property' && r.flowCounts.letting > 0);
     expect(drafts.length).toBeGreaterThan(0);
   });
