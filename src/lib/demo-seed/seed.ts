@@ -255,7 +255,7 @@ export interface DemoSeedStep {
   result: 'created' | 'exists';
 }
 
-interface Context {
+export interface Context {
   now: Date;
   /** 營運者帳號第一次建立時，provisionAccount 依這份環境補成員資格。其他帳號不讀它。 */
   env: Readonly<Record<string, string | undefined>>;
@@ -272,16 +272,16 @@ export interface DemoSeedDeps {
 }
 
 /** 明確建立帳號（#424），已存在時沿用。這些帳號沒有環境變數指定的成員資格，成員資格由後面的步驟建立。 */
-function ensureAccount(email: string, ctx: Context): Promise<Account> {
+export function ensureAccount(email: string, ctx: Context): Promise<Account> {
   return withTx({ kind: 'control' }, async (tx) => (await createAccount(tx, { email, now: ctx.now })).account);
 }
 
 /** 平台營運者的帳號：成員資格仍由環境變數決定，由 #400、#414 處理。 */
-function ensureOperatorAccount(email: string, ctx: Context): Promise<Account> {
+export function ensureOperatorAccount(email: string, ctx: Context): Promise<Account> {
   return withTx({ kind: 'control' }, (tx) => provisionAccount(tx, { email, now: ctx.now, env: ctx.env }));
 }
 
-function identityOptions(account: Account) {
+export function identityOptions(account: Account) {
   return withTx({ kind: 'control' }, (tx) => listIdentityOptions(tx, account));
 }
 
@@ -290,7 +290,7 @@ async function partyExists(email: string): Promise<boolean> {
 }
 
 /** 為還沒有任何身分的帳號開 session、建組織、登出。session 不留在資料庫。 */
-async function createOrgFor(account: Account, now: Date, create: (token: string) => Promise<{ status: string }>): Promise<void> {
+export async function createOrgFor(account: Account, now: Date, create: (token: string) => Promise<{ status: string }>): Promise<void> {
   const { token } = await withTx({ kind: 'control' }, (tx) =>
     openSession(tx, { userId: account.userId, partyId: account.partyId, identity: null, now }),
   );
@@ -352,7 +352,7 @@ async function ensureProperty(account: Account, orgId: string, property: typeof 
 }
 
 /** 營運者身分的兩種交易，與 route 用的相同（ownership/operator.ts），只是這裡沒有請求脈絡。 */
-function operatorRunsOf(operatorUserId: string): OperatorRuns {
+export function operatorRunsOf(operatorUserId: string): OperatorRuns {
   return {
     platform: (ticketId, fn) => withTx({ kind: 'operator', operatorId: operatorUserId, orgId: PLATFORM_ORG_ID, ticketId }, (tx) => fn(tx as OrgTx)),
     inOrg: (orgId, ticketId, fn) => withTx({ kind: 'operator', operatorId: operatorUserId, orgId, ticketId }, (tx) => fn(tx as OrgTx)),
@@ -425,18 +425,18 @@ async function ensureOwnershipVerified(
 }
 
 /** 種子的核對都是相符，流程不會寄信。寄信代表有判定不是相符，種子必須停下來。 */
-const noMailMailer: Mailer = {
+export const noMailMailer: Mailer = {
   send: async () => {
     throw new Error('種子不寄信：核對沒有判定相符');
   },
   listSent: async () => [],
 };
 
-function flowDepsOf(deps: DemoSeedDeps): FlowDeps {
+export function flowDepsOf(deps: DemoSeedDeps): FlowDeps {
   return { store: deps.store ?? getFileStore('general'), mailer: deps.mailer ?? noMailMailer, now: () => deps.now };
 }
 
-interface OrgAccount {
+export interface OrgAccount {
   account: Account;
   orgId: string;
 }
