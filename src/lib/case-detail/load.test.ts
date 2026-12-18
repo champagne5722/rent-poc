@@ -20,7 +20,7 @@ let db: PGliteInterface;
 let withTx: WithTx;
 let orgA: string;
 let orgB: string;
-const NOW = new Date('2026-12-18T04:00:00Z');
+const NOW = new Date();
 
 beforeAll(async () => {
   testDb = await createTestDb();
