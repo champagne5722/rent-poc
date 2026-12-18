@@ -30,7 +30,8 @@ beforeAll(async () => {
   kit = await setupRouteDb();
   await kit.reset();
   storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'my-todo-load-'));
-  seedSteps = await runMockSeed({ now: NOW, store: createLocalFileStore(storeRoot) });
+  const store = createLocalFileStore(storeRoot);
+  seedSteps = await kit.asSeed(() => runMockSeed({ now: NOW, store }));
 }, 300_000);
 afterAll(async () => {
   await kit.close();
