@@ -33,7 +33,7 @@ const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[
   ['src/app/payment-accounts/(list)/page.tsx', ['src/components/PaymentAccountList.tsx']],
   ['src/app/practice/(page)/page.tsx', ['src/components/PracticePanel.tsx']],
   ['src/app/practitioner/(page)/page.tsx', ['src/components/PractitionerPanel.tsx']],
-  ['src/app/properties/(list)/page.tsx', ['src/components/property-list/PropertyList.tsx', 'src/components/RegistrationsPage.tsx']],
+  ['src/app/properties/(list)/page.tsx', ['src/components/property-list/PropertyList.tsx', 'src/components/RegistrationsPage.tsx', 'src/components/asset-list/AssetListNext.tsx']],
   ['src/app/properties/[id]/(detail)/page.tsx', ['src/components/PropertyDetail.tsx']],
   ['src/app/properties/new/page.tsx', ['src/components/PropertyNewPage.tsx']],
   ['src/app/registrations/[id]/page.tsx', ['src/components/RegistrationDetail.tsx']],

@@ -139,6 +139,8 @@ export interface ListConfig<Row> {
   fixedView?: boolean;
   /** 列上操作。最多一個直接顯示，其餘收進選單。 */
   rowActions?: (row: Row) => RowAction[];
+  /** 設了就把 rowActions 全部收進一個選單，沒有直接顯示的按鈕（例如資產列的「發起流動」）。label 是選單的名稱。 */
+  rowMenu?: { label: string };
   create?: { label: string; href: string; allowed: boolean };
   empty: { reason: string; action?: { label: string; href: string } };
 }
