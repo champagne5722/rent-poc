@@ -67,12 +67,14 @@ describe('loadContractDoc', () => {
 
   it('簽署之後的狀態與歷程讀得出來；文件頁沒有任何改寫入口', async () => {
     const { contractId } = await newDraft();
+    // 資料庫只收目前時間前後 5 分鐘內的時間（#856），所以事件用現在的時間
+    const completedAt = new Date();
     await kit.asOwner(async (db) => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
       await db.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [contractId]);
       await db.query(
-        `INSERT INTO org.contract_events (id, org_id, contract_id, type, actor, created_at) VALUES ($1, $2, $3, 'completed', 'system', '2026-12-16T01:00:00Z')`,
-        [newUlid(), kit.orgA, contractId],
+        `INSERT INTO org.contract_events (id, org_id, contract_id, type, actor, created_at) VALUES ($1, $2, $3, 'completed', 'system', $4)`,
+        [newUlid(), kit.orgA, contractId, completedAt.toISOString()],
       );
     });
     const result = await loadContractDoc(contractId);
@@ -81,7 +83,7 @@ describe('loadContractDoc', () => {
     expect(result.doc.nextStep.tone).toBe('success');
     expect(result.doc.signingRecord.downloadable).toBe(true);
     expect(result.doc.history.map((h) => h.label)).toEqual(['建立合約', '簽署完成']);
-    expect(result.doc.history.at(-1)?.on).toBe('2026-12-16');
+    expect(result.doc.history.at(-1)?.on).toBe(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei' }).format(completedAt));
   });
 
   it('別的組織的合約、不存在的合約、格式錯誤的 id，對外同一個結果', async () => {

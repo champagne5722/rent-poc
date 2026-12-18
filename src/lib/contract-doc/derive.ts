@@ -106,10 +106,11 @@ function partiesOf(input: ContractDocInput): ContractDocParty[] {
 
 function signersOf(input: ContractDocInput): ContractDocSigner[] {
   const { contract, progress } = input;
-  if (!progress || progress.signers.length === 0) return [];
-  const { steps } = buildSigningSteps({ status: contract.status, progress, contractType: contract.contract_type });
+  if (contract.status === 'draft') return [];
+  // 送簽之後讀不到簽署任務（沒有回填的舊合約）時，照舊版合約詳情：不帶進度，走簽署順序表。
+  const { steps } = buildSigningSteps({ status: contract.status, progress: progress && progress.signers.length > 0 ? progress : undefined, contractType: contract.contract_type });
   return steps.map((step, index) => {
-    const signedAt = progress.signers[index]?.signedAt ?? null;
+    const signedAt = progress?.signers[index]?.signedAt ?? null;
     const status: SignStatus = step.state;
     return {
       order: index + 1,

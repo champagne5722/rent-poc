@@ -170,6 +170,14 @@ describe('contractDocOf：簽署進度與下一步', () => {
     expect(doc.nextStep).toEqual({ headline: '草稿，還沒送簽', owner: '好厝管理股份有限公司', tone: 'neutral' });
   });
 
+  it('已完成但讀不到簽署任務（沒有回填的舊合約）時，照簽署順序列出步驟，不寫還沒送簽', () => {
+    const doc = contractDocOf(input({ contract: contract({ status: 'completed' }), progress: null }));
+    expect(doc.signing.length).toBeGreaterThan(0);
+    expect(doc.signing.every((s) => s.status === 'signed')).toBe(true);
+    expect(doc.signing.map((s) => s.role)).toEqual(['承租人', '出租人']);
+    expect(JSON.stringify(doc)).not.toContain('還沒送簽');
+  });
+
   it('簽署人用法定稱謂，已簽的帶台北日期，輪到的人是下一步', () => {
     const doc = contractDocOf(
       input({

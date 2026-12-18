@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 // 版型是工作區加屬性欄（WorkspaceFrame，#877）：中間由上而下是標題、下一步、當事人、簽署進度、附件與歷程，右側是屬性與合約條件。
 // 這一頁只讀：合約送簽之後不得改寫、退回草稿或刪除（data-model 2.2），所以不放編輯、退回與刪除的動作。
 // 簽署狀態、當事人稱謂與推導都在 lib/contract-doc 與示範資料，這裡只排版。
-// 資料庫的合約（網址是 org.contracts 的 id，#914）照實顯示，看得到什麼由登入者與案件的關係決定，沒有示範帳號切換。
+// 資料庫的合約（網址是 org.contracts 的 id，#914）照實顯示，只有合約所屬組織的成員讀得到，沒有示範帳號切換。
 // 還沒寫進資料庫的合約仍是示範資料（網址是案件代號）：標「示範資料」，並能切換示範帳號。
 
 const SIGN_ICON: Record<SignStatus, { icon: LucideIcon; className: string }> = {
