@@ -32,7 +32,7 @@ beforeAll(async () => {
   kit = await setupRouteDb();
   await kit.reset();
   storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'asset-list-live-'));
-  await runMockSeed({ now: NOW, store: createLocalFileStore(storeRoot) });
+  await kit.asSeed(() => runMockSeed({ now: NOW, store: createLocalFileStore(storeRoot) }));
 }, 300_000);
 afterAll(async () => {
   await kit.close();
