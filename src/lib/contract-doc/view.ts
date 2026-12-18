@@ -70,7 +70,7 @@ export interface ContractDocView {
   signingRecord: { downloadable: boolean; label: string };
   /**
    * 操作區要顯示的操作（#941）：合約狀態與登入者權限的對照結果，只含已接上的。
-   * 示範資料與沒有權限的人是空陣列。
+   * 示範資料是空陣列；沒有寫入權限的人只拿到讀取操作（預覽、下載）。
    */
   actions: DocActionKey[];
 }

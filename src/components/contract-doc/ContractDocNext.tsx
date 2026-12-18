@@ -43,7 +43,7 @@ function Section({ title, count, children }: { title: string; count?: string; ch
   );
 }
 
-/** 操作區的連結：繼續編輯進建約頁，其餘連到既有的下載與預覽 API。第一顆是主要動作，其餘是次要。 */
+/** 操作區的連結：繼續編輯進建約頁，其餘連到既有的下載與預覽 API。只有待辦的「繼續編輯」是主要動作，下載與預覽是次要（backoffice-ui：沒有待辦時沒有主要動作）。 */
 function actionHref(id: string, key: DocActionKey): { href: string; page: boolean } | null {
   const enc = encodeURIComponent(id);
   switch (key) {
@@ -68,8 +68,8 @@ function DocActions({ id, keys }: { id: string; keys: readonly DocActionKey[] })
   if (links.length === 0) return null;
   return (
     <>
-      {links.map(({ key, href, page }, index) => (
-        <Button key={key} asChild size="sm" variant={index === 0 && key !== 'preview_pdf' ? 'default' : 'outline'}>
+      {links.map(({ key, href, page }) => (
+        <Button key={key} asChild size="sm" variant={key === 'edit' ? 'default' : 'outline'}>
           {page ? (
             <Link href={href}>{DOC_ACTION_LABELS[key]}</Link>
           ) : (
