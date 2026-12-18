@@ -49,11 +49,28 @@ describe('新版案件詳情', () => {
     }
   });
 
-  it('文件項目的一列還不能點：開到文件頁屬 #875', () => {
+  it('有文件頁的項目一列連到文件頁，沒有文件頁的項目不能點（#875）', () => {
     const html = render(open('L-04', 'd.admin@example.com'), 'd.admin@example.com');
     const list = html.slice(html.indexOf('aria-label="到簽約的文件項目"'));
     const items = list.slice(0, list.indexOf('</section>'));
-    expect(items).not.toMatch(/<(a|button)\b/);
+    const links = items.match(/<a\b[^>]*href="[^"]+"/g) ?? [];
+    expect(links).toHaveLength(1);
+    expect(links[0]).toContain('href="/contracts/L-04?ui=next&amp;account=d.admin%40example.com"');
+    // 共有人同意書還沒有文件頁，一列不是連結
+    expect(items.match(/<li\b/g)!.length).toBeGreaterThan(1);
+    // 沒有合約詳情資料的案件，一列都不是連結
+    const plain = render(open('L-03', 'd.admin@example.com'), 'd.admin@example.com');
+    expect(plain.slice(plain.indexOf('aria-label="到簽約的文件項目"'))).not.toMatch(/href="\/contracts\//);
+  });
+
+  it('送簽之後的合約不得改寫、退回草稿或刪除：案件頁沒有這些動作，也沒有編輯的連結', () => {
+    for (const c of CASES.filter((x) => ['signing', 'active', 'move_out', 'settling', 'closed', 'terminated', 'expired'].includes(x.state))) {
+      const html = render(open(c.code));
+      const controls = (html.match(/<(a|button)\b[^>]*>.*?<\/\1>/g) ?? []).join('');
+      expect(text(controls), c.code).not.toMatch(/編輯|修改|改寫|退回草稿|刪除|撤回|繼續編輯/);
+      expect(html, c.code).not.toMatch(/href="[^"]*\/edit/);
+      for (const button of html.match(/<button\b[^>]*>/g) ?? []) expect(button, c.code).toMatch(/role="combobox"|aria-label="查看屬性"|aria-label="完成/);
+    }
   });
 
   it('包租案件的結束狀態寫已結案', () => {

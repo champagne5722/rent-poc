@@ -3,7 +3,7 @@
 import { useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CircleAlert, CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-react';
+import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/reui/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import NextStepLine from '@/components/workspace/NextStepLine';
@@ -15,7 +15,8 @@ import { cn } from '@/lib/utils';
 
 // 新版案件詳情（#874，規格 docs/ui/daily-tasks.md 的 T7、docs/ui/linear-patterns.md 的 L9 到 L12，ADR-0113 決議 6）。
 // 版型是工作區加屬性欄（WorkspaceFrame，#877）：中間由上而下是標題、下一步、前提案件、文件項目，右側是屬性與進度。
-// 文件項目像議題的子議題，一項一列，寫出狀態與下一步。一列開到那份文件屬 #875，這一版不放連結。
+// 文件項目像議題的子議題，一項一列，寫出狀態與下一步。有文件頁的項目（合約）一列開到文件頁（#875），還沒有文件頁的項目不放連結。
+// 送簽之後的合約不得改寫、退回草稿或刪除（data-model 2.2），所以這一頁沒有編輯與刪除的動作。
 // 步驟、前提、文件項目與進度由案件模型推導後放在 detail 上（lib/case-detail），這裡不自己判斷。
 // 資料目前是示範資料，所以標「示範資料」，並能切換示範帳號。資料庫接上後，這兩樣一起拿掉。
 
@@ -35,15 +36,15 @@ function SectionHead({ title, count }: { title: string; count?: string }) {
   );
 }
 
-function ItemList({ title, count, items }: { title: string; count?: string; items: readonly CaseDetailItem[] }) {
+function ItemList({ title, count, items, account }: { title: string; count?: string; items: readonly CaseDetailItem[]; account: string }) {
   return (
     <section aria-label={title}>
       <SectionHead title={title} count={count} />
       <ol className="border-t">
         {items.map((item, index) => {
           const { icon: Icon, className } = ITEM_ICON[item.tone];
-          return (
-            <li key={`${item.title}-${index}`} className="flex min-h-11 items-start gap-2.5 border-b px-1 py-2 text-sm">
+          const body = (
+            <>
               <Icon aria-hidden className={cn('mt-0.5 size-4 shrink-0', className)} />
               <div className="min-w-0 flex-1">
                 <p className={cn('break-words', item.tone === 'current' && 'font-medium', item.tone === 'todo' && 'text-muted-foreground')}>
@@ -53,6 +54,19 @@ function ItemList({ title, count, items }: { title: string; count?: string; item
                 {item.next && <p className="mt-0.5 break-words text-xs text-muted-foreground">{item.next}</p>}
               </div>
               <span className="shrink-0 text-xs text-muted-foreground">{item.statusLabel}</span>
+            </>
+          );
+          const rowClass = 'flex min-h-11 items-start gap-2.5 px-1 py-2 text-sm';
+          return (
+            <li key={`${item.title}-${index}`} className="border-b">
+              {item.documentId ? (
+                <Link href={`/contracts/${encodeURIComponent(item.documentId)}?ui=next&account=${encodeURIComponent(account)}`} className={cn(rowClass, 'rounded-sm hover:bg-accent')}>
+                  {body}
+                  <ChevronRight aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                </Link>
+              ) : (
+                <div className={rowClass}>{body}</div>
+              )}
             </li>
           );
         })}
@@ -137,8 +151,8 @@ export default function CaseDetailNext({ detail, account, accounts }: CaseDetail
     >
       <NextStepLine headline={nextStep.headline} owner={nextStep.owner} tone={nextStep.tone} />
       {detail.prerequisites.length > 0 && <Prerequisites items={detail.prerequisites} account={account} />}
-      {detail.signingItems.length > 0 && <ItemList title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} />}
-      {detail.otherItems.length > 0 && <ItemList title="選填與生效後的文件項目" items={detail.otherItems} />}
+      {detail.signingItems.length > 0 && <ItemList title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} account={account} />}
+      {detail.otherItems.length > 0 && <ItemList title="選填與生效後的文件項目" items={detail.otherItems} account={account} />}
       {detail.signingItems.length + detail.otherItems.length === 0 && <p className="text-sm text-muted-foreground">沒有要處理的文件項目。</p>}
     </WorkspaceFrame>
   );
