@@ -124,18 +124,27 @@ describe('org.leasing_authorities', () => {
   });
 
   describe('附件二完成時登錄轉租同意（ADR-0112 決議 5）', () => {
+    const CREATED_AT = '2026-12-01T00:00:00Z';
     async function masterLeaseWithConsent(): Promise<{ caseId: string; documentId: string }> {
       const caseId = newUlid();
       const documentId = newUlid();
-      await inOrg(practice, async (tx) => {
-        await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, title, rental_unit_id) VALUES ($1, $2, 'master_lease', 'signing', '包租案件', $3)`, [
-          caseId,
-          practice,
-          unitId,
-        ]);
-        await tx.query(`INSERT INTO org.documents (id, org_id, case_id, document_type) VALUES ($1, $2, $3, 'sublease_consent')`, [documentId, practice, caseId]);
-        await tx.query(`UPDATE org.documents SET status = 'signing' WHERE id = $1`, [documentId]);
-      });
+      // 案件與附件二建立在完成時間（2026-12-10）之前：文件的完成時間不得早於文件與案件的建立（#856，ADR-0115 補充 8）。
+      // 資料庫時間 5 分鐘以外的建立時間只有種子的身分能寫
+      await asSeed(db, () =>
+        inOrg(practice, async (tx) => {
+          await tx.query(
+            `INSERT INTO org.cases (id, org_id, case_kind, state, title, rental_unit_id, created_at, updated_at) VALUES ($1, $2, 'master_lease', 'signing', '包租案件', $3, $4, $4)`,
+            [caseId, practice, unitId, CREATED_AT],
+          );
+          await tx.query(`INSERT INTO org.documents (id, org_id, case_id, document_type, created_at, updated_at) VALUES ($1, $2, $3, 'sublease_consent', $4, $4)`, [
+            documentId,
+            practice,
+            caseId,
+            CREATED_AT,
+          ]);
+          await tx.query(`UPDATE org.documents SET status = 'signing' WHERE id = $1`, [documentId]);
+        }),
+      );
       return { caseId, documentId };
     }
 
