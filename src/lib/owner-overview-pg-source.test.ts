@@ -61,7 +61,8 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => pk.close());
 
-const NOW = new Date('2026-11-29T04:00:00Z');
+// 資料庫只收前後 5 分鐘內的時間（#856），所以用目前的時間
+const NOW = new Date();
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const linkCtx = (code: string) => ({ params: Promise.resolve({ code }) });
 const asPractice = (a: Account) => actAsAccount(a, 'practice');
