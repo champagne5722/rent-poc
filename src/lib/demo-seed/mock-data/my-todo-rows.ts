@@ -72,7 +72,7 @@ const DERIVED_ACTION: Record<Exclude<TodoReason, ActionKey>, string> = {
 
 const isActionKey = (reason: TodoReason): reason is ActionKey => reason in CASE_ACTION;
 
-function orgName(code: OrgCode): string {
+export function orgName(code: OrgCode): string {
   return ORGANIZATIONS.find((o) => o.code === code)!.name;
 }
 
@@ -81,13 +81,13 @@ function personName(code: PartyCode | TenantCode | 'ops'): string {
   return [...PARTIES, ...TENANTS].find((p) => p.code === code)!.name;
 }
 
-function propertyAddress(code: PropertyCode): string {
+export function propertyAddress(code: PropertyCode): string {
   const p = PROPERTIES.find((x) => x.code === code)!;
   return `${p.city}${p.district}${p.address}`;
 }
 
 /** 物件的寫法：一個租賃單位時寫到單位，多個單位時寫件數，整戶不另外寫。 */
-function unitsPlace(units: readonly UnitCode[]): string {
+export function unitsPlace(units: readonly UnitCode[]): string {
   const address = propertyAddress(propertyOfUnit(units[0]));
   if (units.length > 1) return `${address}，${units.length} 個租賃單位`;
   const unit = PROPERTIES.flatMap((p) => [...p.units]).find((u) => u.code === units[0])!;
@@ -122,7 +122,7 @@ function basisOf(deadline: TodoItem['deadline']): MyTodoBasis | null {
 }
 
 /** 案件的對方當事人，稱謂取自業務定義。還沒有對象時不列。 */
-function counterpartyFacts(c: CaseRec): MyTodoFact[] {
+export function counterpartyFacts(c: CaseRec): MyTodoFact[] {
   const title = (relation: string) => BUSINESS_DEFINITIONS[c.kind].seats.find((s) => s.relation === relation)!.title;
   switch (c.kind) {
     case 'lease':

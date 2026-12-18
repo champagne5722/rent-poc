@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BUSINESS_DEFINITIONS, caseModel, deriveSubleaseNotice,
-  type CaseFacts, type CaseKind, type DocumentFacts, type DocumentSubjectFacts, type ListingCaseFacts, type OwnerCaseFacts, type SpineStep,
+  type CaseKind, type ListingCaseFacts, type OwnerCaseFacts, type SpineStep,
 } from '../../case-model';
 import { getRule } from '../../my-todo/deadline-rules';
 import { reviewSignableOn } from '../../review-period';
@@ -16,6 +16,7 @@ import { PROPERTIES, type PropertyRec } from './properties';
 import { REQUESTS } from './requests';
 import { RECEIVABLES, COLLECTION_DELIVERY_DAYS } from './ledger';
 import { propertyOfUnit } from './views';
+import { conditionsOf, factsOf, targetsOf } from './case-facts';
 
 // 資料檔的每一件案件，用 case-model（#855 的規則）的純函式推導，和資料檔寫的值比對。
 // 不一致時：資料錯就改資料；規則看起來有錯時不改 case-model，列在回報（見檔尾的「已知差異」）。
@@ -29,76 +30,6 @@ const propertyOf = (unit: UnitCode) => properties.find((p) => p.code === propert
 
 const SPINE_NUMBER: Record<SpineStep, number> = { create: 1, parties: 2, documents: 3, signing: 4, ongoing: 5, ended: 6 };
 const LICENSE_OF: Record<Capability, LicenseKind> = { rental_management: 'management', master_lease_business: 'master_lease', brokerage: 'brokerage' };
-
-function conditionsOf(c: CaseRec) {
-  const holders = new Set(c.units.flatMap((u) => propertyOf(u).holding?.holders.map((h) => h.party) ?? []));
-  return {
-    businessType: c.kind === 'lease' ? c.operatingMode : null,
-    brokered: c.kind === 'lease' && c.brokerage !== undefined,
-    coOwned: c.kind !== 'sublease' && holders.size > 1,
-  };
-}
-
-function targetsOf(c: CaseRec) {
-  return c.units.map((u) => ({ assetType: 'property' as const, propertyId: propertyOfUnit(u), rentalUnitId: u }));
-}
-
-function inForce(c: CaseRec) {
-  return caseModel.isCaseInForce({ caseKind: c.kind, state: c.state, termEnd: c.termEnd ?? null }, NOW);
-}
-
-/** 資料檔裡有證據的文件才算存在：共有人同意看 consents，說明書看 propertyDisclosure，合約看案件狀態與合約詳情。 */
-function documentsOf(c: CaseRec): DocumentFacts[] {
-  const out: DocumentFacts[] = [];
-  const rec = CONTRACTS.find((k) => k.case === c.code);
-  const subject = (state: DocumentSubjectFacts['state'], deliveredOn: string | null = null): DocumentSubjectFacts => ({ state, contentReady: true, deliveredOn });
-  const beyondSigning = ['active', 'move_out', 'settling', 'closed', 'terminated', 'expired'].includes(c.state);
-  for (const requirement of BUSINESS_DEFINITIONS[c.kind].documents) {
-    const key = requirement.key;
-    const completionMethod = 'online' as const;
-    let s: DocumentSubjectFacts | null = null;
-    if (requirement.documentType === 'co_owner_consent') {
-      if (c.consents) s = subject(c.consents.every((x) => x.status === 'signed') ? 'completed' : 'draft');
-    } else if (requirement.documentType === 'property_disclosure') {
-      if (c.kind === 'lease' && c.propertyDisclosure) s = subject('completed');
-    } else if (requirement.documentType === 'lessor_notice') {
-      if (c.kind === 'sublease' && c.lessorNotice?.notifiedOn) s = subject('completed');
-    } else if (requirement.documentType === 'sublease_consent') {
-      const item = rec?.checklist.find((i) => i.requirementKey === key);
-      if (item?.status === 'done') s = subject('completed');
-      else if (beyondSigning) s = subject('completed');
-    } else if (c.step >= 3 && c.state !== 'aborted') {
-      if (c.state === 'signing') s = subject('signing', c.delivery?.deliveredOn ?? null);
-      else if (beyondSigning) s = subject('completed', c.delivery?.deliveredOn ?? null);
-      else s = subject('draft', c.delivery?.deliveredOn ?? null);
-    }
-    out.push({ requirementKey: key, completionMethod, subject: s });
-  }
-  return out.filter((d) => d.subject !== null || d.requirementKey.endsWith('.contract'));
-}
-
-function factsOf(c: CaseRec): CaseFacts {
-  const conditions = conditionsOf(c);
-  const need = caseModel.requirementsOf(c.kind, conditions);
-  const action = c.awaiting?.kind === 'host' ? c.awaiting.action : undefined;
-  const partySeats = need.seats.filter((s) => s.step === 'parties').map((s) => s.relation);
-  // 資料寫「確認當事人」「補次承租人資料」時，對應的席位還沒填好。
-  const unfilled = action === 'confirm_parties' ? partySeats.slice(0, 1) : action === 'complete_party_info' ? ['lessee'] : [];
-  const lesseeKnown = c.kind === 'lease' ? c.lessee !== null : c.kind === 'sublease' ? c.sublessee !== null : true;
-  return {
-    caseKind: c.kind,
-    state: c.state,
-    conditions,
-    targetCount: c.units.length,
-    filledSeats: partySeats.filter((r) => !unfilled.includes(r) && (r !== 'lessee' || lesseeKnown)),
-    authorityConfirmed: !(c.awaiting?.kind === 'org' && c.awaiting.action === 'provide_authorization'),
-    prerequisites: c.links.map((l) => {
-      const pre = caseOf(l.prerequisite);
-      return { link: l.kind, effective: inForce(pre) && c.units.every((u) => pre.units.includes(u)) };
-    }),
-    documents: documentsOf(c),
-  };
-}
 
 describe('資料檔對照 case-model（#855）', () => {
   it('合約名稱：業務定義的標題就是 586 定案的法定文件名', () => {
