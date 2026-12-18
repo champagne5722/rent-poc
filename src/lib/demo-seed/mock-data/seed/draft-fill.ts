@@ -20,7 +20,8 @@ export function draftFillRecs(ctx: SeedCtx): SubleaseCase[] {
 
 /** 填草稿的時間：交付日中午；沒有交付日的是建案後一小時。 */
 export function draftFillAtOf(ctx: SeedCtx, rec: SubleaseCase): Date {
-  return rec.delivery ? noon(rec.delivery.deliveredOn) : new Date(createAtOf(ctx, rec).getTime() + 3_600_000);
+  const deliveredOn = rec.delivery?.deliveredOn;
+  return deliveredOn ? noon(deliveredOn) : new Date(createAtOf(ctx, rec).getTime() + 3_600_000);
 }
 
 /** 一件草稿的內容。已填過（合約有次承租人）就不再動。 */
@@ -44,7 +45,8 @@ export async function fillSubleaseDraft(ctx: SeedCtx, rec: SubleaseCase): Promis
       await fillAndDeliver(s, contractId, patch, { sentAt: at, signedAt: [] }, at);
       await assignPractitioners(ctx, s, contractId, rec, at);
       // 指派改了欄位，交付日被資料庫清空，所以交付日最後記
-      if (rec.delivery) await s.inOrg((tx) => setReviewDelivery(tx, contractId, rec.delivery!.deliveredOn));
+      const deliveredOn = rec.delivery?.deliveredOn;
+      if (deliveredOn) await s.inOrg((tx) => setReviewDelivery(tx, contractId, deliveredOn));
     } finally {
       s.releaseRegistry();
     }
