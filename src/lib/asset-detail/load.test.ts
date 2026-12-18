@@ -24,7 +24,7 @@ beforeAll(async () => {
   kit = await setupRouteDb();
   await kit.reset();
   storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'asset-detail-load-'));
-  await runMockSeed({ now: new Date(), store: createLocalFileStore(storeRoot) });
+  await kit.asSeed(() => runMockSeed({ now: new Date(), store: createLocalFileStore(storeRoot) }));
 }, 300_000);
 afterAll(async () => {
   await kit.close();
