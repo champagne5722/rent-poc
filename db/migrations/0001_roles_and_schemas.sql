@@ -229,7 +229,7 @@ BEGIN
     PERFORM control.note_demo_write(p_kind, p_at);
     RETURN;
   END IF;
-  -- 下界留 60 秒容差：服務商的時鐘與平台的時鐘有誤差，事件時間可能比平台記下的任務建立時間早幾秒（ADR-0115 補充 4）
+  -- 下界留 60 秒容差：服務商的時鐘與平台的時鐘有誤差，事件時間可能比平台記下的任務建立時間早幾秒（ADR-0115 補充 8）
   IF p_at < p_since - interval '60 seconds' OR p_at > clock_timestamp() + interval '300 seconds' THEN
     RAISE EXCEPTION '服務商事件的時間不得早於簽署任務建立，也不得晚於資料庫時間 5 分鐘' USING ERRCODE = '22023';
   END IF;

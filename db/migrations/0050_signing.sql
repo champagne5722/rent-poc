@@ -55,7 +55,7 @@ CREATE TABLE org.sign_tasks (
 -- UPDATE OF created_at：app_rw 對這張表有 UPDATE，不擋的話建立後可以改成任意時間（guard_row_time 只在欄位改變時檢查）
 CREATE TRIGGER sign_tasks_time_guard BEFORE INSERT OR UPDATE OF created_at ON org.sign_tasks
   FOR EACH ROW EXECUTE FUNCTION control.guard_row_time();
--- 簽署任務屬於哪個組織、簽哪一個標的，建立後不得修改（#856，ADR-0115 補充 4）。
+-- 簽署任務屬於哪個組織、簽哪一個標的，建立後不得修改（#856，ADR-0115 補充 8）。
 -- 服務商事件的時間下界取自簽署任務的建立時間；能改標的，網站就能把任務改指向另一份舊任務的標的，借用它的建立時間寫回溯的事件
 CREATE FUNCTION org.sign_tasks_subject_freeze() RETURNS trigger
 LANGUAGE plpgsql
@@ -73,7 +73,7 @@ REVOKE ALL ON FUNCTION org.sign_tasks_subject_freeze() FROM PUBLIC;
 CREATE TRIGGER sign_tasks_subject_freeze BEFORE UPDATE OF org_id, subject_type, subject_id ON org.sign_tasks
   FOR EACH ROW EXECUTE FUNCTION org.sign_tasks_subject_freeze();
 
--- 服務商事件時間的下界（#856，ADR-0115 補充 2 與 4）：簽署任務、合約或文件、案件三者建立時間中最晚的。
+-- 服務商事件時間的下界（#856，ADR-0115 補充 2 與 8）：簽署任務、合約或文件、案件三者建立時間中最晚的。
 -- 事件不可能早於它們之中任何一個。任務、合約、案件的建立時間各有 5 分鐘規則，網站不能回溯。
 -- 找不到任務時回空值（呼叫端退回 5 分鐘規則）。org.contracts、org.documents 與 org.cases 在本檔之後才建，函式本文執行時才解析。
 CREATE FUNCTION org.sign_task_floor(p_org_id text, p_task_id text) RETURNS timestamptz

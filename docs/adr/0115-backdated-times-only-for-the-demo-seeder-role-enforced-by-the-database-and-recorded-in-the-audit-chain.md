@@ -42,6 +42,14 @@ status: accepted
 6. **檢查範圍用型別，不用名稱。** `src/lib/pg/clock-window.test.ts` 的系統目錄檢查涵蓋所有授權給 `app_rw`、參數型別是 `date`、`timestamp`、`timestamptz` 的函式。白名單每一項寫理由：文件上載明的日期（證書核發日、任職起迄日、授權期間、謄本取得日）不是系統時間。
 7. **種子的稽核補齊。** 種子建案呼叫 `src/lib/contracts/create-draft.ts` 的核心，不再複製建案邏輯；`setSeedClock` 撥到某個時間時記一筆 `demo_seed.write`（kind 是 `seed.clock`）。`db/demo-seeder.sql` 建立後檢查成員關係：`app_rw` 不得是 `demo_seeder` 的成員，`demo_seeder` 只能是 `app_rw` 的成員，不符時丟例外。
 
+8. **服務商事件的下界不得借用別的資料的建立時間（第三次獨立審查）。**
+
+   - 下界改成簽署任務、合約或文件、案件三者建立時間中最晚的（`org.sign_task_floor`），再留 60 秒容差給服務商與平台的時鐘誤差。三者的建立時間各有 5 分鐘規則，網站不能回溯。
+   - 簽署任務的組織、標的種類與標的建立後不得修改（`org.sign_tasks_subject_freeze`）。否則網站能把舊任務改指向新的標的，借用舊任務的建立時間。
+   - 合約有簽署任務之後，案件編號不得修改（`org.contracts_content_freeze` 第 4 條），不分合約狀態。否則網站能把合約改掛到較早建立的案件。正式程式碼只在新增合約時寫案件編號。
+   - 文件（`org.documents`）的 `created_at`、`updated_at` 用 5 分鐘規則；`completed_at` 用服務商事件的界線，下界取文件的簽署任務、文件、案件三者最晚的建立時間，沒有自己簽署任務的文件（紙本附件二）取文件與案件中較晚的（`org.guard_document_time`）。種子帶入的時間記稽核。
+   - `clock-window.test.ts` 的系統目錄檢查逐一比對每個時間參數的位置，沒有掃到任何函式時判定失敗。
+
 ## 例外
 
 - **`registry.record_ownership_contact` 的 `p_contacted_at`** 是營運者事後補登的聯絡時間，不適用「現在前後 5 分鐘」。界線：不得早於衝突個案建立，不得晚於資料庫時間 300 秒。函式內檢查，種子的身分也適用並記稽核。
@@ -55,8 +63,9 @@ status: accepted
 | 欄位 | 規則 |
 | -- | -- |
 | `org.cases.created_at`、`updated_at` | 5 分鐘規則（`control.guard_row_cols`，新增與值有變的更新）。`updated_at` 是這一列被改的時間，不是事件時間：案件對服務商事件的轉移，事件時間傳 `dispatch` 的 `now`，這一列的更新時間傳 `recordedAt`（處理當下）。 |
-| `org.case_events.occurred_at` | 一般事件 5 分鐘規則。服務商回報的結果（`contract_completed`、`contract_declined`、`contract_voided`、`document_completed`、`document_declined`、`document_voided`，與案件拒絕這些輸入時寫的 `input_rejected`）用補充 2 的界線：不早於該簽署任務建立（從 payload 的 `contractId` 或 `documentId` 找），不晚於資料庫時間 300 秒；找不到簽署任務時退回 5 分鐘規則。 |
+| `org.case_events.occurred_at` | 一般事件 5 分鐘規則。服務商回報的結果（`contract_completed`、`contract_declined`、`contract_voided`、`document_completed`、`document_declined`、`document_voided`，與案件拒絕這些輸入時寫的 `input_rejected`）用補充 2 與補充 8 的界線：不早於該簽署任務、合約或文件、案件三者建立時間中最晚的前 60 秒（任務從 payload 的 `contractId` 或 `documentId` 找，必須屬於這個案件），不晚於資料庫時間 300 秒；找不到簽署任務時退回 5 分鐘規則。 |
 | `org.contracts.created_at` | 5 分鐘規則（新增與值有變的更新）。 |
+| `org.documents.created_at`、`updated_at`、`completed_at` | `created_at` 與 `updated_at` 用 5 分鐘規則（新增與值有變的更新）。`completed_at` 用補充 8 的服務商事件界線。 |
 | `control.ops_roles`、`ops_departments`、`ops_staff`、`ops_invitations` 的 `created_at` | 5 分鐘規則（新增與值有變的更新）。 |
 
 種子的身分不受限，每個欄位記一筆 `demo_seed.write`。`src/lib/pg/clock-window.test.ts` 逐表驗證。

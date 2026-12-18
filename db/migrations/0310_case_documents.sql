@@ -90,7 +90,7 @@ REVOKE ALL ON FUNCTION org.documents_guard() FROM PUBLIC;
 CREATE TRIGGER documents_guard BEFORE UPDATE OR DELETE ON org.documents
   FOR EACH ROW EXECUTE FUNCTION org.documents_guard();
 
--- 文件的時間欄位（#856，ADR-0115 補充 4）：
+-- 文件的時間欄位（#856，ADR-0115 補充 8）：
 --   created_at、updated_at：寫入當下的時間，5 分鐘規則。
 --   completed_at：文件簽完的時間，來自簽署服務商（重送時可能比現在早很多），用服務商事件的界線：
 --     不早於簽署任務、文件、案件三者建立時間中最晚的（再留 60 秒容差），不晚於資料庫時間 300 秒。

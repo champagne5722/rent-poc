@@ -74,7 +74,19 @@ async function newDraft() {
   return { type: 'contract', id } as const;
 }
 
+/** 種子做出來的過去合約：建立時間早於送簽（服務商事件的下界取簽署任務、合約、案件三者建立時間最晚的，ADR-0115 補充 8）。 */
+async function newSeedDraft(createdAt: Date) {
+  const id = newUlid();
+  await kit.asSeed(() =>
+    inA((tx) => tx.query(`INSERT INTO org.contracts (id, org_id, fields, created_at) VALUES ($1, current_setting('app.org_id', true), $2::jsonb, $3)`, [id, JSON.stringify(FIELDS), createdAt])),
+  );
+  // 交付日很久以前：審閱期閘門用 at 判斷，at 比交付日晚三個曆日以上才放行
+  await deliverContractAs(kit.orgA, id, '2026-01-01');
+  return { type: 'contract', id } as const;
+}
+
 const iso = (d: Date) => d.toISOString();
+const T_CREATED = new Date('2026-10-04T01:00:00Z');
 const T_SENT = new Date('2026-10-05T01:00:00Z');
 const T_TENANT = new Date('2026-10-06T02:30:00Z');
 const T_DONE = new Date('2026-10-07T03:45:00Z');
@@ -230,7 +242,7 @@ describe('服務商延遲重送：網站的身分（app_rw，不包種子身分�
   const roleNow = async () => (await inA(async (tx) => (await tx.query<{ u: string }>('SELECT current_user AS u')).rows[0].u));
 
   it('事件時間在送簽之後、早於現在超過 5 分鐘：簽署與完成都成功，歷程與簽署人的時間是服務商給的事件時間', async () => {
-    const subject = await newDraft();
+    const subject = await newSeedDraft(T_CREATED);
     let eventAt = iso(T_TENANT);
     const signing = moduleFor(lateProvider(() => eventAt));
     await kit.asSeed(() => signing.send(subject, document, signers, { at: T_SENT }));
@@ -246,7 +258,7 @@ describe('服務商延遲重送：網站的身分（app_rw，不包種子身分�
   });
 
   it('事件時間早於簽署任務建立：資料庫擋下，合約維持原狀（服務商的時間不能倒回送簽之前）', async () => {
-    const subject = await newDraft();
+    const subject = await newSeedDraft(T_CREATED);
     const signing = moduleFor(lateProvider(() => iso(new Date(T_SENT.getTime() - 3_600_000))));
     await kit.asSeed(() => signing.send(subject, document, signers, { at: T_SENT }));
     await signing.ingestWebhook(JSON.stringify({ action: 'signed', email: 'tenant@example.com' }), new Headers());
