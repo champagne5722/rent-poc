@@ -2,6 +2,8 @@ import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase
 import { BUSINESS_DEFINITIONS, caseModel, SPINE_STEP_LABELS, SPINE_STEPS, type CaseFacts, type CaseKind, type CaseLinkKind, type DocumentFacts, type DocumentSubjectFacts, type SpineStep } from '../case-model';
 import { getDocument } from '../case-documents/repository';
 import { getContract } from '../contracts';
+import { checkLeasingAuthorityPreconditions, leasingAuthorityFactsList } from '../leasing-authority/preconditions';
+import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import { getSubleaseOwnerNoticeStatus } from '../sublease-owner-notice/reads';
 import { missingFieldsForSendOf } from '../contract-types';
 import type { Contract } from '../types';
@@ -104,6 +106,19 @@ async function readPrerequisites(tx: OrgTx, caseId: string, today: string): Prom
     [caseId, today],
   );
   return rows;
+}
+
+/**
+ * 出面的人有出租權源：和送簽用同一套判斷（loadLeasingAuthorityFacts 讀事實，checkLeasingAuthorityPreconditions 判斷）。
+ * 案件建立之後節點可能失效、申請可能過期、信託的出租權限條款可能沒填齊，所以每次讀都重新判斷，不沿用建立時的核對。
+ * 案件還沒有合約時沒有事實可判斷，視為還沒確認。
+ */
+async function readAuthorityConfirmed(tx: OrgTx, record: CaseRecord): Promise<boolean> {
+  if (record.currentContractId === null) return false;
+  const contract = await getContract(tx, record.currentContractId);
+  if (!contract) return false;
+  const facts = leasingAuthorityFactsList(await loadLeasingAuthorityFacts(tx, contract));
+  return facts.every((f) => !checkLeasingAuthorityPreconditions(f).blocked);
 }
 
 /** 標的所在物件的所有權部有一位以上的共有人。呼叫者讀不到名單時（業者沒有已核對的節點）是 false。 */
@@ -220,8 +235,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now }: ReadCaseDetailI
     },
     targetCount: await targetCount(tx, record),
     filledSeats: members.map((m) => m.relation),
-    // 案件建立時已經核對過物件與出面的屋主（property_verified），所以這裡視為已確認
-    authorityConfirmed: true,
+    authorityConfirmed: await readAuthorityConfirmed(tx, record),
     prerequisites: links.map((l) => ({ link: l.kind, effective: l.effective === true })),
     documents: documents.facts,
   };

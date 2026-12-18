@@ -1,11 +1,17 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ATTACH_CONTRACT_SQL, LINK_CASE_SQL } from '../case-store/link-sql';
 import { pgliteDriver } from '../pg/drivers';
 import { asRole, createTestDb, type TestDb } from '../pg/test-harness';
 import { newUlid } from '../pg/ulid';
 import { createWithTx, type OrgTx, type WithTx } from '../pg/with-tx';
+import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import { readCaseDetail } from './load';
+
+// 出租權源的事實由 ownership/send-facts 讀（送簽用同一份）。這裡換成可控制的替身：預設沒有事實（沒有要擋的），個別測試改成節點已失效。
+// 合約欄位填寫的檢查不是這裡要測的：視為填齊，項目的狀態才由當事人與權源決定
+vi.mock('../contract-types', async (original) => ({ ...(await original<typeof import('../contract-types')>()), missingFieldsForSendOf: () => [] }));
+vi.mock('../ownership/send-facts', () => ({ loadLeasingAuthorityFacts: vi.fn(async () => undefined) }));
 
 // 新版案件詳情的資料庫讀取（#913）。以 app_rw 讀，RLS 生效：主辦組織看得到全部，別的組織看不到，案件成員只看到概況。
 
@@ -21,6 +27,7 @@ beforeAll(async () => {
 });
 afterAll(() => testDb.close());
 beforeEach(async () => {
+  vi.mocked(loadLeasingAuthorityFacts).mockReset().mockResolvedValue(undefined);
   db = await testDb.fresh();
   withTx = createWithTx(pgliteDriver(db));
   [orgA, orgB] = [newUlid(), newUlid()];
@@ -117,6 +124,40 @@ describe('主辦組織讀自己的案件', () => {
     expect(view!.prerequisites).toEqual([{ own: false, caseName: '委託租賃案件', effective: false }]);
     expect(JSON.stringify(view)).not.toContain('乙的委託租賃');
     expect(view!.nextStep.headline).toBe('等委託租賃案件（別家業者）生效');
+  });
+});
+
+describe('出租權源的核對', () => {
+  it('建案之後節點失效：步驟停在確認當事人，契約項目被擋住，和送簽用同一套判斷', async () => {
+    const caseId = await inA(async (tx) => {
+      const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
+      await contract(tx, caseId, 'lease');
+      // 出租人與承租人都已填好，確認當事人只差出租權源
+      for (const [relation, email] of [['lessor', 'lessor@example.com'], ['lessee', 'lessee@example.com']]) {
+        const partyId = newUlid();
+        await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [partyId, email, relation]);
+        await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, $4)`, [newUlid(), caseId, partyId, relation]);
+      }
+      return caseId;
+    });
+    // 契約全文已交付，審閱期已滿（交付日只能由有請求者的脈絡記錄）
+    const requester = (await inA((tx) => tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 LIMIT 1`, [caseId]))).rows[0].party_id;
+    await withTx({ kind: 'org', orgId: orgA, partyId: requester }, (tx) => tx.query(`UPDATE org.contracts SET review_delivered_on = '2026-12-01' WHERE case_id = $1`, [caseId]));
+    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!;
+    expect(view.step).toBe('documents');
+    expect(view.signingItems.find((i) => i.requirementKey === 'lease.contract')).toMatchObject({ status: 'ready' });
+
+    // 節點改成已失效：送簽前提不過
+    vi.mocked(loadLeasingAuthorityFacts).mockResolvedValue({ rentalUnitId: 'u', primaryAuthority: null, propertyNotVerified: true, hasPendingSuspectedDuplicate: false });
+    const lapsed = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!;
+    expect(lapsed.step).toBe('parties');
+    expect(lapsed.signingItems.find((i) => i.requirementKey === 'lease.contract')).toMatchObject({ status: 'blocked', next: '先確認當事人' });
+  });
+
+  it('案件還沒有合約時，視為還沒確認', async () => {
+    const caseId = await inA(async (tx) => newCase(tx, 'lease', { unitId: await unit(tx) }));
+    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!;
+    expect(view.step).toBe('parties');
   });
 });
 
