@@ -326,7 +326,8 @@ describe('送簽到完成', () => {
     actAsPractice();
     // 委託期間屆滿隔天，案件轉 expired：台灣時間 2027-11-30 23:59:59 還沒到期，2027-12-01 00:00:00 到期（UTC 16:00）。計時器的轉移不受凍結影響
     const { expireMandateCase } = await import('@/lib/case-store/mandate-expiry');
-    const expireAt = (iso: string) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => expireMandateCase(tx, caseId, { now: new Date(iso) }));
+    // 到期時間在遙遠的未來：只有種子的身分能寫資料庫時間 5 分鐘以外的時間（#909，ADR-0115）
+    const expireAt = (iso: string) => kit.asSeed(() => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => expireMandateCase(tx, caseId, { now: new Date(iso) })));
     expect(await expireAt('2027-11-30T15:59:59Z')).toMatchObject({ ok: false });
     expect((await rows<{ state: string }>(kit.orgA, 'SELECT state FROM org.cases WHERE id = $1', [caseId]))[0].state).toBe('active');
     expect(await expireAt('2027-11-30T16:00:00Z')).toMatchObject({ ok: true, state: 'expired' });

@@ -84,11 +84,13 @@ describe.skipIf(!adminUrl)('簽署模組（真實 PostgreSQL）', () => {
 
   it('送簽、簽署、完成、保存文件：jsonb、timestamptz 與路由列在 pg 驅動下一樣正確', async () => {
     const subject = await newDraft();
+    // 事件時間必須在簽署任務建立之後、不晚於資料庫時間 5 分鐘（#856，ADR-0115 補充 2）。用現在加 1 分鐘，固定的過去時間會早於任務建立而被資料庫擋下
+    const eventAt = new Date(Date.now() + 60_000).toISOString();
     const provider = liveProvider({
       createTask: async () => ({ taskRef: 'pg-task-1' }),
       parseWebhook: (raw) => {
         const { action, email } = JSON.parse(raw) as { action: 'signed' | 'completed'; email?: string };
-        return { kind: 'event', taskRef: 'pg-task-1', event: { type: action, email, occurredAt: '2026-11-09T01:02:03.000Z' } };
+        return { kind: 'event', taskRef: 'pg-task-1', event: { type: action, email, occurredAt: eventAt } };
       },
     });
     const signing = moduleWith(provider);
@@ -99,7 +101,7 @@ describe.skipIf(!adminUrl)('簽署模組（真實 PostgreSQL）', () => {
 
     expect(await statusOf(subject.id)).toBe('completed');
     const progress = await signing.getProgress(subject);
-    expect(progress?.signers[0]).toMatchObject({ role: 'party_b', status: 'signed', concurrentRoles: ['party_a'], signedAt: '2026-11-09T01:02:03.000Z' });
+    expect(progress?.signers[0]).toMatchObject({ role: 'party_b', status: 'signed', concurrentRoles: ['party_a'], signedAt: eventAt });
     expect((await signing.listFiles(subject)).map((f) => [f.kind, f.status])).toEqual([['audit_trail', 'saved'], ['signed_pdf', 'saved']]);
   });
 

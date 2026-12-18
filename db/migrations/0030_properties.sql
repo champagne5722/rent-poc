@@ -720,7 +720,7 @@ REVOKE ALL ON FUNCTION registry.created_sublet_request(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.created_sublet_request(text) TO app_rw;
 
 -- 觸發器 properties_a_origin_guard：app_rw 新增或改指向的物件列，單位必須是自己建的。
--- 誰能觸發：任何對 org.properties 的 INSERT，與改 rental_unit_id 的 UPDATE。只檢查 current_user 是 app_rw 的寫入：
+-- 誰能觸發：任何對 org.properties 的 INSERT，與改 rental_unit_id 的 UPDATE。只檢查 current_user 是 app_rw 或 demo_seeder 的寫入（種子的權限不得大於網站，ADR-0115）：
 --   定義者函式裡的寫入（接受申請時建來源列）是 app_owner，不受影響。
 -- 做什麼：單位不是自己建的，丟 23503，訊息、細節、表與限制名稱都與「單位不存在」的外鍵錯誤逐字相同（空值留給 NOT NULL 限制），
 --   所以別的組織的單位與不存在的單位得到相同的回應。
@@ -734,7 +734,7 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, registry, pg_temp
 AS $$
 BEGIN
-  IF current_user <> 'app_rw' OR NEW.rental_unit_id IS NULL THEN
+  IF current_user NOT IN ('app_rw', 'demo_seeder') OR NEW.rental_unit_id IS NULL THEN
     RETURN NEW;
   END IF;
   IF TG_OP = 'UPDATE' AND NEW.rental_unit_id IS NOT DISTINCT FROM OLD.rental_unit_id THEN

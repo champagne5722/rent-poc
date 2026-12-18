@@ -20,6 +20,8 @@ const orgTables: Record<string, OrgTableCase> = {
     async seed(tx, orgId) {
       return seedSignTask(tx, orgId);
     },
+    // 組織與簽署標的建立後不得修改（0050 sign_tasks_subject_freeze，#856）：觸發器在 RLS 的 WITH CHECK 之前擋下
+    blockedUpdateMessage: /簽署任務的組織與簽署標的建立後不得修改/,
   },
   'org.signers': {
     async seed(tx, orgId) {

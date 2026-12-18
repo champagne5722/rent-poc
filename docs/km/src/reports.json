@@ -1,0 +1,30 @@
+{
+ "note": "長報告與圖解的清單。只寫標題，網址在發佈時依標題查（links.local.json）。2026-12-12 以前的標「舊版參考」：可能和之後的決定不一致，以圖冊與決策紀錄為準。",
+ "reports": [
+  { "id": "atlas", "title": "rent-poc 設計圖冊", "kind": "設計圖冊", "date": "2026-12-18", "status": "現行", "about": "定案的架構圖與流程圖，需求與工作流程兩類，每張附依據的決定" },
+  { "id": "progress", "title": "rent-poc 專案進度", "kind": "進度", "date": "2026-12-03", "status": "現行", "about": "功能做到哪、規格的進度，讀 Sheets 即時更新" },
+  { "id": "sheet", "title": "rent-poc 專案管理", "kind": "進度", "date": "2026-12-03", "status": "現行", "about": "功能、規格與票的對照表，專案進度的資料來源" },
+  { "id": "delivery", "title": "交付成功｜做到哪、還差什麼", "kind": "進度", "date": "2026-12-12", "status": "現行", "about": "PoC 交付的完成度與缺口" },
+  { "id": "asset-competitors", "title": "資產管理競品的介面與心智模型", "kind": "調研", "date": "2026-12-17", "status": "現行", "about": "資產管理與簽約系統競品的介面、資料模型與心智模型" },
+  { "id": "uiux-review", "title": "UI/UX 審查：共用與 rent-poc 的差異", "kind": "調研", "date": "2026-12-13", "status": "現行", "about": "共用的 UI/UX 規範與 rent-poc 實作的差異" },
+  { "id": "linear-wireframe", "title": "後台改版線框圖：用 Linear 的方式管理資產", "kind": "設計與計畫", "date": "2026-12-17", "status": "現行", "about": "後台資產管理改成 Linear 式操作的線框圖" },
+  { "id": "backoffice-map", "title": "後台改版地圖總覽", "kind": "設計與計畫", "date": "2026-12-17", "status": "現行", "about": "後台改版的地圖與票的先後" },
+  { "id": "backoffice-plan", "title": "後台 UI/UX 調整計劃", "kind": "設計與計畫", "date": "2026-12-17", "status": "現行", "about": "後台畫面要調整的項目與順序" },
+  { "id": "front-map", "title": "租屋前台：用地圖找租屋", "kind": "設計與計畫", "date": "2026-12-17", "status": "現行", "about": "找租屋頁加上地圖的設計" },
+  { "id": "signing-direction", "title": "簽約流程改版方向", "kind": "設計與計畫", "date": "2026-12-12", "status": "現行", "about": "簽約流程改版的方向與取捨" },
+  { "id": "usability", "title": "可用性基準三層架構", "kind": "工作流程", "date": "2026-12-12", "status": "現行", "about": "可用性檢查分三層：共用基準、專案規則、自動量測" },
+  { "id": "skill-flow", "title": "skill-flow 圖解", "kind": "工作流程", "date": "2026-12-06", "status": "舊版參考", "about": "照對照表做事、沒照做就被擋下的機制；現行版本見圖冊 D-16" },
+  { "id": "after-658", "title": "#658 改完之後", "kind": "工作流程", "date": "2026-12-06", "status": "舊版參考", "about": "#658 改完之後的工作方式" },
+  { "id": "signing-list", "title": "租賃簽約清單示意", "kind": "示意畫面", "date": "2026-12-03", "status": "舊版參考", "about": "簽約清單的示意畫面" },
+  { "id": "case-split", "title": "案件照什麼切", "kind": "圖解", "date": "2026-12-03", "status": "舊版參考", "about": "案件的切法；現行版本見圖冊 D-01、D-19" },
+  { "id": "owner-signing-list", "title": "簽約清單示意畫面（屋主視角）", "kind": "示意畫面", "date": "2026-12-03", "status": "舊版參考", "about": "屋主看到的簽約清單" },
+  { "id": "alley-rent", "title": "巷口租屋 示意畫面", "kind": "示意畫面", "date": "2026-12-03", "status": "舊版參考", "about": "租屋前台的早期示意畫面" },
+  { "id": "signing-now", "title": "簽約現況圖解", "kind": "圖解", "date": "2026-11-30", "status": "舊版參考", "about": "後台簽約當時走到哪裡" },
+  { "id": "org-signers", "title": "組織與簽章人員", "kind": "圖解", "date": "2026-11-11", "status": "舊版參考", "about": "組織是什麼、簽章人員為什麼只能從自家指派" },
+  { "id": "property-cases", "title": "物件與四種案件", "kind": "圖解", "date": "2026-11-10", "status": "舊版參考", "about": "物件、四種案件、兩種申請、文件核對與紙本流程；現行版本見圖冊 D-01、D-18" },
+  { "id": "architecture", "title": "系統架構圖解", "kind": "圖解", "date": "2026-10-29", "status": "舊版參考", "about": "十一個模組、呼叫方向、驗證狀態機、簽章分流與甘特圖；現行版本見圖冊 D-26" },
+  { "id": "business-req", "title": "商業需求說明", "kind": "簡報", "date": "2026-10-29", "status": "舊版參考", "about": "平台的商業需求簡報" },
+  { "id": "competitors-oct", "title": "競品橫向對比圖解", "kind": "調研", "date": "2026-10-29", "status": "舊版參考", "about": "十家競品的定位、模組、收入結構、資料模型與台灣供給矩陣" },
+  { "id": "business-model", "title": "商業模式圖解", "kind": "調研", "date": "2026-10-29", "status": "舊版參考", "about": "市場現況、服務模組、錢的流向、BMC、市場規模與風險" }
+ ]
+}

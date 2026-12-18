@@ -6,6 +6,7 @@ import { dispatchNotificationEmail } from '@/lib/notifications';
 import { inOrgTxAs } from '@/lib/org-route';
 import { countRecentResends, getSubleaseOwnerNoticeStatus, OWNER_NOTICE_RESEND_LIMIT } from '@/lib/sublease-owner-notice/reads';
 import { notifyHostOfOwnerNotice, queueSubleaseOwnerNotice } from '@/lib/sublease-owner-notice/queue';
+import { dbNow } from '@/lib/pg/clock';
 
 // 轉租簽約後通知屋主（MIL-211 資料段二甲，條例第 29 條第 3 項）。只有轉租案件的主辦組織（包租業者）讀得到、補寄得到。
 // 屋主、承租人與其他案件成員拿到的回應與「案件不存在」逐位元相同：通知內文含次承租人的姓名與通訊地址。
@@ -41,7 +42,7 @@ export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
     if (result.kind === 'no_recipient') {
       return jsonError(409, '這個案件沒有能收到通知的屋主，請另以書面通知屋主', 'sublease_owner_notice_no_recipient');
     }
-    await notifyHostOfOwnerNotice(tx, id, result, new Date());
+    await notifyHostOfOwnerNotice(tx, id, result, await dbNow(tx));
     queued.outboxId = result.outboxId;
     queued.orgId = rc.orgId;
     return jsonOk({ data: { id: result.noticeId } }, { status: 201 });

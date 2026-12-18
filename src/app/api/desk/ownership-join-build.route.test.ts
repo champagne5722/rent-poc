@@ -39,7 +39,8 @@ vi.mock('@/lib/file-store', async (importOriginal) => ({
 
 const KEY = { city: 'A', town: '02', section: '0021', buildingNo: '21700', subNo: '' };
 const PDF = new TextEncoder().encode('%PDF-1.7\n謄本內容');
-const NOW = new Date('2026-11-29T00:00:00Z');
+// 資料庫只收前後 5 分鐘內的時間（#856），所以用目前的時間
+const NOW = new Date();
 
 beforeAll(async () => {
   kit = await setupPracticeKit();

@@ -116,7 +116,9 @@ describe.skipIf(!adminUrl)('job 的認領（真實 PostgreSQL）', () => {
     await signing.ingestWebhook(JSON.stringify({ taskRef: ref, email: 't@example.com' }), new Headers());
     const subject = await sentContract(ref);
 
-    const holder = await dbh.pool.connect();
+    // 鎖的持有者用擁有者的連線：網站的身分（app_rw）對這張表只有 SELECT，不能 FOR UPDATE（#856）。
+    // 正式程式的認領走定義者函式 control.inbox_transition，函式內用 FOR UPDATE SKIP LOCKED，所以這個測試仍然驗到認領的略過行為
+    const holder = dbh.owner;
     try {
       await holder.query('BEGIN');
       await holder.query(`SELECT id FROM control.inbox_messages WHERE provider_task_ref = $1 FOR UPDATE`, [ref]);
@@ -130,7 +132,6 @@ describe.skipIf(!adminUrl)('job 的認領（真實 PostgreSQL）', () => {
       expect((await inA((tx) => getContract(tx, subject.id)))?.status).toBe('awaiting_tenant');
     } finally {
       await holder.query('ROLLBACK');
-      holder.release();
     }
     expect((await signing.drainInbox(10)).filter((r) => r.kind === 'done')).toHaveLength(1);
   });

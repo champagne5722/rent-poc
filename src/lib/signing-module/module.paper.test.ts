@@ -235,7 +235,10 @@ describe('送簽的方式', () => {
     await signing.send(await newDraft(), document, signers, { method: 'paper' });
     await signing.send(await newDraft(), document, signers);
 
-    expect(beforeSend.mock.calls.map((c) => (c as unknown[])[2])).toEqual([{ method: 'paper' }, { method: 'online' }]);
+    expect(beforeSend.mock.calls.map((c) => (c as unknown[])[2])).toEqual([
+      { method: 'paper' },
+      { method: 'online' },
+    ]);
   });
 
   it('送簽前的檢查拒絕時，紙本也不會建立任務', async () => {
@@ -393,7 +396,8 @@ describe('紙本任務收到完成事件後，下游與線上相同', () => {
 
   it('簽署時間用事件帶的確認時間', async () => {
     const { subject, signing, taskRef } = await sentOnPaper();
-    const confirmedAt = '2026-11-20T03:04:05.000Z';
+    // 服務商事件的時間不得早於簽署任務建立，也不得晚於資料庫時間 5 分鐘（#856）：取送簽之後的一分鐘
+    const confirmedAt = new Date(Date.now() + 60_000).toISOString();
 
     await direct(signing, taskRef, 'completed', { occurredAt: confirmedAt });
 
