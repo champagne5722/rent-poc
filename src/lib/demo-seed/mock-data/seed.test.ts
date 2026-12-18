@@ -23,8 +23,8 @@ beforeAll(async () => {
   await kit.reset();
   storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-seed-'));
   const store = createLocalFileStore(storeRoot);
-  first = await runMockSeed({ now: NOW, store });
-  second = await runMockSeed({ now: new Date(NOW.getTime() + 60_000), store });
+  first = await kit.asSeed(() => runMockSeed({ now: NOW, store }));
+  second = await kit.asSeed(() => runMockSeed({ now: new Date(NOW.getTime() + 60_000), store }));
 }, 300_000);
 afterAll(async () => {
   await kit.close();
