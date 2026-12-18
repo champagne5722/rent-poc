@@ -116,6 +116,7 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId, head
   const columns = config.columns.filter((c) => state.columns.includes(c.id));
   const hasFilters = state.filters.length > 0;
   const selectedRow = selected === null ? null : (rows.find((r) => config.rowId(r) === selected) ?? null);
+  const fullPageHref = selectedRow !== null && config.open.href ? config.open.href(selectedRow) : null;
 
   const fields: FilterField[] = config.filters.map((f) =>
     f.kind === 'select'
@@ -269,9 +270,9 @@ export default function ListWorkspace<Row>({ config, rows, initialPresetId, head
               <>
                 <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
                   <SheetTitle className="min-w-0 flex-1 truncate text-sm font-medium">{config.primary(selectedRow)}</SheetTitle>
-                  {config.open.href && (
+                  {fullPageHref && (
                     <Button asChild variant="outline" size="sm">
-                      <Link href={config.open.href(selectedRow)}>
+                      <Link href={fullPageHref}>
                         <Maximize2 />
                         開啟完整頁
                       </Link>

@@ -66,6 +66,8 @@ const TARGETS: Target[] = [
   { name: '新版案件詳情', path: '/cases/L-05c?ui=next', ...BACKOFFICE },
   { name: '新版文件頁', path: '/contracts/L-05b?ui=next', ...BACKOFFICE },
   { name: '新版資產列表', path: '/properties?ui=next', ...BACKOFFICE },
+  { name: '新版資產詳情', path: '/properties/RE-05?ui=next', ...BACKOFFICE },
+  { name: '新版資產詳情的案件分頁', path: '/properties/RE-05?ui=next&tab=cases', ...BACKOFFICE },
   { name: '新版資產列表的摘要', path: '/properties?ui=next', ...BACKOFFICE, openRow: /^臺北市大安區和平東路二段/ },
   { name: '物件', path: '/properties', ...BACKOFFICE },
   { name: '物件詳情', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE },
