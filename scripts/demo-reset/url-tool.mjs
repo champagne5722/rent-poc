@@ -1,20 +1,47 @@
-// 給 reset-demo.sh 用的連線字串小工具（#860）。連線字串從環境變數 URL_IN 讀，不放在命令列。
-// 用法：URL_IN=... node url-tool.mjs <db|host|port|user|password|with-db NAME|with-creds USER PASSWORD|hints STAGE BACKUP_DIR DB|confirm-wipe DB CONFIRM>
-import { assertWipeConfirmed, dbNameOf, restoreHints, withCredentials, withDatabase } from './lib.mjs';
+// 給 reset-demo.sh 用的連線字串小工具（#860）。連線字串與密碼從環境變數讀，不放在命令列（ps 看得到）。
+// 用法：URL_IN=... node url-tool.mjs <db|host|port|user|password|with-db NAME|with-creds USER>   （with-creds 的密碼從 URL_PASSWORD 讀）
+//       node url-tool.mjs hints STAGE BACKUP_DIR DB CONFIRM MODE PROJECT INSTANCE
+//       node url-tool.mjs confirm-wipe EXPECTED CONFIRM
+//       node url-tool.mjs token MODE PROJECT INSTANCE HOST DB
+//       node url-tool.mjs check-mode MODE SERVER_KIND      node url-tool.mjs check-reset-mode MODE
+import { readFileSync } from 'node:fs';
+import { assertBackupSuccessful, assertModeMatchesServer, isLoopbackHost, parseBackupId, assertResetMode, assertWipeConfirmed, confirmToken, dbNameOf, restoreHints, withCredentials, withDatabase } from './lib.mjs';
 
 const [op, ...args] = process.argv.slice(2);
-if (op === 'hints') {
-  console.log(restoreHints(args[0], { backupDir: args[1], dbName: args[2] }));
-  process.exit(0);
-}
-if (op === 'confirm-wipe') {
+
+function guard(fn) {
   try {
-    assertWipeConfirmed(args[0], args[1]);
+    fn();
     process.exit(0);
   } catch (e) {
     console.error(`錯誤：${e.message}`);
     process.exit(64);
   }
+}
+
+if (op === 'hints') {
+  const [stage, backupDir, dbName, confirm, mode, project, instance] = args;
+  console.log(restoreHints(stage, { backupDir, dbName, confirm, mode, project, instance }));
+  process.exit(0);
+}
+if (op === 'confirm-wipe') guard(() => assertWipeConfirmed(args[0], args[1]));
+if (op === 'check-loopback') guard(() => { if (!isLoopbackHost(args[0])) throw new Error(`cloudsql 模式的連線必須經 Auth Proxy 連到本機，收到主機 ${args[0]}`); });
+if (op === 'parse-backup-id') {
+  const id = parseBackupId(readFileSync(0, 'utf8'));
+  if (!id) {
+    console.error('錯誤：用描述找不到剛建立的 Cloud SQL 備份，或找到多筆。不能猜備份編號');
+    process.exit(64);
+  }
+  process.stdout.write(id);
+  process.exit(0);
+}
+if (op === 'check-backup-status') guard(() => assertBackupSuccessful(args[0] ?? ''));
+if (op === 'check-reset-mode') guard(() => assertResetMode(args[0]));
+if (op === 'check-mode') guard(() => assertModeMatchesServer(args[0], args[1]));
+if (op === 'token') {
+  const [mode, project, instance, host, db] = args;
+  process.stdout.write(confirmToken({ mode, project, instance, host, db }));
+  process.exit(0);
 }
 const raw = process.env.URL_IN;
 if (!raw) {
@@ -29,7 +56,7 @@ const out = {
   user: () => decodeURIComponent(u.username),
   password: () => decodeURIComponent(u.password),
   'with-db': () => withDatabase(raw, args[0]),
-  'with-creds': () => withCredentials(raw, args[0], args[1]),
+  'with-creds': () => withCredentials(raw, args[0], process.env.URL_PASSWORD ?? ''),
 }[op];
 if (!out) {
   console.error('未知的操作');

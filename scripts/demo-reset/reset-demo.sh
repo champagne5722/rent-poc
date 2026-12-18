@@ -2,37 +2,41 @@
 # 示範站清空並換成新版的總指揮腳本（#860，ADR-0111 決議 6）。
 #
 # 階段（每步失敗就停，並印出還原方法）：
-#   preflight  確認連線身分讀得到全部資料、工具與依賴都在
-#   pause      暫停 Cloud Scheduler 的 5 個 job（只在 RESET_MODE=cloudsql）
-#   backup     pg_dump 自訂格式、每表筆數、檔案儲存區的清單（不刪任何舊檔）；cloudsql 另建一份整台備份
-#   verify     把備份還原到另一個資料庫，逐表比對筆數與物件數。不符就停，不清空
-#   wipe       刪除並重建資料庫。只有帶 --confirm-wipe <資料庫名稱> 才會做
+#   preflight  確認模式與連線端相符（RESET_MODE=cloudsql 時核對連線端就是 PROJECT 與 SQL_INSTANCE 指定的執行個體）、連線身分讀得到全部資料、工具與依賴都在
+#   pause      暫停 Cloud Scheduler 的 5 個 job（只在 cloudsql 模式），並停止網站寫入：app_rw 改 NOLOGIN、結束它的連線
+#   backup     pg_dump 自訂格式、每表筆數、擁有者與權限、檔案儲存區的清單（不刪任何舊檔）；cloudsql 另建一份整台備份並確認 SUCCESSFUL
+#   verify     把備份還原到另一個伺服器上的資料庫，比對筆數、物件數、擁有者與權限、sequence 值、pg_restore -l 項目數。不符就停，不清空
+#   verify-instance  只在 cloudsql 模式：在同一個執行個體建暫存資料庫再還原比對一次（驗證非超級使用者能還原），用完刪掉
+#   wipe       刪除並重建資料庫。只有帶 --confirm-wipe <確認字串> 才會做
 #   migrate    套用新的基準 migration
 #   seeder     建 demo_seeder 角色（scripts/db/create-demo-seeder.mjs，PR 907；沒有時略過並提醒）
-#   seed       跑示範資料（預設 npm run db:seed-mock）
+#   seed       跑示範資料（預設 npm run db:seed-mock），跑完恢復 app_rw 登入
 #   smoke      資料庫層冒煙；有 SMOKE_BASE_URL 時加打 /api/health
-#   resume     恢復 Cloud Scheduler（只在 RESET_MODE=cloudsql）
+#   resume     恢復 Cloud Scheduler（只在 cloudsql 模式）
 #
-# 沒有 --confirm-wipe 時，做完 verify 就停（備份已驗證，沒有清空），exit 0。
+# 沒有 --confirm-wipe 時，做完 verify 就停（備份已驗證，沒有清空），恢復網站寫入與排程後 exit 0。
+# 確認字串：cloudsql 模式是 <專案>/<執行個體>/<資料庫>，sql 模式是 <主機>/<資料庫>。只打資料庫名稱會被拒絕。
 #
 # 連線字串只從環境變數讀，不寫進 repo、不印出：
-#   DEMO_ADMIN_URL    必填。示範站資料庫的管理者連線，資料庫名稱是要清空的那一個（Cloud SQL 經 Auth Proxy）
+#   RESET_MODE        必填，沒有預設值。sql（本機演練）或 cloudsql（真示範站，用 gcloud 刪建資料庫、暫停排程）。
+#                     連線端是不是 Cloud SQL 由腳本偵測（有 cloudsqlsuperuser 角色），與這個值不符就停
+#   DEMO_ADMIN_URL    必填。示範站資料庫的管理者連線，資料庫名稱是要清空的那一個（Cloud SQL 經 Auth Proxy，主機必須是本機）
 #   APP_RW_URL        必填。同一個資料庫的 app_rw 連線，冒煙用，沒有 demo_seeder 時也用它跑種子
-#   VERIFY_ADMIN_URL  必填。用來驗證還原的本機伺服器的管理者連線（建議本機 PostgreSQL 18）
+#   VERIFY_ADMIN_URL  必填。用來驗證還原的本機伺服器的管理者連線（建議本機 PostgreSQL 18），不能和示範站是同一個伺服器
 #   APP_OWNER_URL     選填。有就用 app_owner 重跑 migration，確認沒有待執行的項目
-#   DEMO_SEEDER_PASSWORD  選填。有且 create-demo-seeder.mjs 存在時，種子用 demo_seeder 登入跑；跑完立刻收回登入能力
-#   RESET_MODE        sql（預設，本機演練）或 cloudsql（真示範站，用 gcloud 刪建資料庫、暫停排程）
-#   PROJECT、SQL_INSTANCE（預設 rent-poc-demo-pg）、REGION（預設 asia-east1）  cloudsql 才用
+#   DEMO_SEEDER_PASSWORD  選填。有且 create-demo-seeder.mjs 存在時，種子用 demo_seeder 登入跑；階段結束或中斷（含 Ctrl-C）都會收回登入
+#   PROJECT、SQL_INSTANCE（預設 rent-poc-demo-pg）、REGION（預設 asia-east1）  cloudsql 才用，PROJECT 必填
 #   FILES_LOCAL_DIR   選填。本機演練的檔案儲存目錄，只列清單
 #   SEED_SCRIPT       預設 db:seed-mock
+#   SEEDER_SCRIPT     預設 <repo>/scripts/db/create-demo-seeder.mjs（演練時用來換成替身）
 #   SMOKE_REQUIRED_KINDS  冒煙要求有案件的業務，逗號分隔，預設五種全要（lease、management、master_lease、sublease、letting_mandate）
 #   SMOKE_BASE_URL、SMOKE_BASIC_AUTH（user:password）  選填。對已部署的服務打 /api/health
-#   BACKUP_ROOT       預設 <repo>/.scratch/demo-reset（.scratch 不進版本控管）
+#   BACKUP_ROOT       預設 ~/rent-poc-backups/demo-reset（在 repo 之外）。在 worktree 內執行時必須明確指定，否則停下
 #   PG_TOOLS          local、docker 或 auto（預設）。auto：本機 pg_dump 版本 >= 18 用本機，否則用 docker 的 postgres:18
 #   SCHEDULER_WAIT_SECONDS  暫停排程後等待秒數，預設 cloudsql 120、sql 0
 #   KEEP_VERIFY_DB=1  驗證完保留還原用的暫存資料庫
 #
-# 用法：scripts/demo-reset/reset-demo.sh [--confirm-wipe <資料庫名稱>] [--backup-dir <目錄>]
+# 用法：scripts/demo-reset/reset-demo.sh [--confirm-wipe <確認字串>] [--backup-dir <目錄>]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -44,61 +48,96 @@ BACKUP_DIR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --confirm-wipe) CONFIRM_WIPE="${2:-}"; shift 2 ;;
-    --backup-dir) BACKUP_DIR="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,35p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --backup-dir) BACKUP_DIR="$(abspath "${2:-}")"; shift 2 ;;
+    -h|--help) sed -n '2,39p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "未知的參數：$1" >&2; exit 64 ;;
   esac
 done
 
-RESET_MODE="${RESET_MODE:-sql}"
+RESET_MODE="${RESET_MODE:-}"
+node "$TOOLS/url-tool.mjs" check-reset-mode "$RESET_MODE" || exit 64
 SQL_INSTANCE="${SQL_INSTANCE:-rent-poc-demo-pg}"
 REGION="${REGION:-asia-east1}"
 SEED_SCRIPT="${SEED_SCRIPT:-db:seed-mock}"
+SEEDER_SCRIPT="$(abspath "${SEEDER_SCRIPT:-$ROOT/scripts/db/create-demo-seeder.mjs}")"
 PG_TOOLS="${PG_TOOLS:-auto}"
 SCHEDULER_JOBS="drain-inbox drain-outbox scan-timers anchor-audit verify-audit"
-BACKUP_ROOT="${BACKUP_ROOT:-$ROOT/.scratch/demo-reset}"
+[ -z "${FILES_LOCAL_DIR:-}" ] || FILES_LOCAL_DIR="$(abspath "$FILES_LOCAL_DIR")"
 
 : "${DEMO_ADMIN_URL:?缺少環境變數 DEMO_ADMIN_URL}"
 : "${APP_RW_URL:?缺少環境變數 APP_RW_URL}"
 : "${VERIFY_ADMIN_URL:?缺少環境變數 VERIFY_ADMIN_URL}"
-case "$RESET_MODE" in sql) ;; cloudsql) : "${PROJECT:?RESET_MODE=cloudsql 必須設定 PROJECT}" ;; *) die "RESET_MODE 只能是 sql 或 cloudsql" ;; esac
-
+if [ "$RESET_MODE" = cloudsql ]; then : "${PROJECT:?RESET_MODE=cloudsql 必須設定 PROJECT}"; else PROJECT="${PROJECT:-}"; fi
 
 DB_NAME="$(urlf "$DEMO_ADMIN_URL" db)"
+[ -n "$DB_NAME" ] || die "DEMO_ADMIN_URL 沒有資料庫名稱。必須指向示範站的資料庫，例如 .../rentpoc"
+[ "$DB_NAME" != "postgres" ] || die "DEMO_ADMIN_URL 必須指向示範站的資料庫，不能是 postgres"
 VERIFY_DB="${DB_NAME}_restore_check"
 MAINT_URL="$(urlf "$DEMO_ADMIN_URL" with-db postgres)"
 VERIFY_MAINT_URL="$(urlf "$VERIFY_ADMIN_URL" with-db postgres)"
 VERIFY_DB_URL="$(urlf "$VERIFY_ADMIN_URL" with-db "$VERIFY_DB")"
-[ "$DB_NAME" != "postgres" ] || die "DEMO_ADMIN_URL 必須指向示範站的資料庫，不能是 postgres"
+CONFIRM_TOKEN="$(node "$TOOLS/url-tool.mjs" token "$RESET_MODE" "$PROJECT" "$SQL_INSTANCE" "$(urlf "$DEMO_ADMIN_URL" host)" "$DB_NAME")"
 
-# 確認的名稱不對時，在動任何東西之前就停
+# 確認字串不對時，在動任何東西之前就停
 if [ -n "$CONFIRM_WIPE" ]; then
-  node "$TOOLS/url-tool.mjs" confirm-wipe "$DB_NAME" "$CONFIRM_WIPE" || exit 64
+  node "$TOOLS/url-tool.mjs" confirm-wipe "$CONFIRM_TOKEN" "$CONFIRM_WIPE" || exit 64
 fi
 
-if [ -z "$BACKUP_DIR" ]; then BACKUP_DIR="$BACKUP_ROOT/$(date -u +%Y%m%dT%H%M%SZ)"; fi
+if [ -z "$BACKUP_DIR" ]; then BACKUP_DIR="$(resolve_backup_root)/$(date -u +%Y%m%dT%H%M%SZ)"; fi
 umask 077
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 
 STAGE="preflight"
 PAUSED=0
+QUIESCED=0
+VERIFY_DB_UP=0
+INSTANCE_TMP_UP=0
 SUMMARY=""
-note_time() { SUMMARY="${SUMMARY}$(printf '%-10s %6s 秒  %s' "$1" "$2" "$3")"$'\n'; }
+note_time() { SUMMARY="${SUMMARY}$(printf '%-16s %6s 秒  %s' "$1" "$2" "$3")"$'\n'; }
+
+stage_index() { # 印出階段在清單中的位置，用來判斷清空前或清空後
+  local i=0 s
+  for s in preflight pause backup verify verify-instance wipe migrate seeder seed smoke resume; do
+    [ "$s" = "$1" ] && { echo "$i"; return; }
+    i=$((i + 1))
+  done
+  echo 99
+}
 
 on_exit() {
   local code=$?
+  trap - EXIT
   if [ "$code" -ne 0 ]; then
     echo >&2
     echo "========== 失敗（結束碼 $code）==========" >&2
-    URL_IN="" node "$TOOLS/url-tool.mjs" hints "$STAGE" "$BACKUP_DIR" "$DB_NAME" >&2 || true
-    case "$STAGE" in preflight|pause|backup|verify)
-      if [ "$PAUSED" = 1 ]; then echo "資料庫沒有清空，自動恢復排程。" >&2; scheduler resume >&2 || echo "恢復排程失敗，請手動執行 runbook 的「恢復排程」" >&2; fi ;;
+    URL_IN="" node "$TOOLS/url-tool.mjs" hints "$STAGE" "$BACKUP_DIR" "$DB_NAME" "$CONFIRM_TOKEN" "$RESET_MODE" "$PROJECT" "$SQL_INSTANCE" >&2 || true
+    local idx wipe_idx
+    idx="$(stage_index "$STAGE")"; wipe_idx="$(stage_index wipe)"
+    # 暫存的還原資料庫（Ctrl-C 時也要清）
+    if [ "$VERIFY_DB_UP" = 1 ] && [ "${KEEP_VERIFY_DB:-0}" != 1 ]; then dbcheck "$VERIFY_MAINT_URL" drop-db "$VERIFY_DB" >/dev/null 2>&1 || echo "暫存資料庫 $VERIFY_DB 沒刪掉，請手動刪除" >&2; fi
+    if [ "$INSTANCE_TMP_UP" = 1 ]; then dbcheck "$MAINT_URL" drop-db "$VERIFY_DB" >/dev/null 2>&1 || echo "示範站執行個體上的暫存資料庫 $VERIFY_DB 沒刪掉，請手動刪除" >&2; fi
+    # 種子階段中斷（含 Ctrl-C）：demo_seeder 可能還能登入，一律收回
+    case "$STAGE" in seeder|seed)
+      if [ "$SEEDER_TOUCHED" = 1 ]; then
+        dbcheck "$DEMO_ADMIN_URL" lock-seeder >&2 || echo "收回 demo_seeder 登入失敗，請用管理者身分手動執行：ALTER ROLE demo_seeder NOLOGIN PASSWORD NULL" >&2
+      fi ;;
     esac
+    if [ "$idx" -lt "$wipe_idx" ]; then
+      # 清空之前失敗：資料庫原樣，恢復網站寫入與排程
+      if [ "$QUIESCED" = 1 ]; then unquiesce_site >&2 || echo "恢復 app_rw 登入失敗，請照 runbook 的「恢復網站寫入與排程」手動恢復" >&2; fi
+      if [ "$PAUSED" = 1 ]; then scheduler resume >&2 || echo "恢復排程失敗，請照 runbook 的「恢復網站寫入與排程」手動恢復" >&2; fi
+    elif [ "$idx" -le "$(stage_index seed)" ] && [ "$QUIESCED" = 1 ]; then
+      # 清空之後、種子完成之前失敗：資料庫是半成品。確保網站寫入維持停止
+      dbcheck "$MAINT_URL" quiesce "$BACKUP_DIR/app_rw-login-before.txt" "$DB_NAME" >&2 || echo "無法確認 app_rw 已停止登入，請手動執行 ALTER ROLE app_rw NOLOGIN" >&2
+    fi
     [ -z "$SUMMARY" ] || { echo "已完成的階段：" >&2; printf '%s' "$SUMMARY" >&2; }
   fi
 }
+SEEDER_TOUCHED=0
 trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 
 run_stage() { # run_stage <階段> <說明> <函式>
   STAGE="$1"
@@ -116,46 +155,56 @@ run_stage() { # run_stage <階段> <說明> <函式>
 stage_preflight() {
   detect_pg_tools
   echo "PostgreSQL 工具：$([ "$USE_DOCKER_TOOLS" = 1 ] && echo 'docker 的 postgres:18' || echo '本機')"
-  [ "$RESET_MODE" = sql ] || command -v gcloud >/dev/null 2>&1 || die "找不到 gcloud"
   echo "示範站資料庫：$DB_NAME（模式 $RESET_MODE）；備份目錄：$BACKUP_DIR"
+  echo "要清空時的確認字串：$CONFIRM_TOKEN"
   dbcheck "$DEMO_ADMIN_URL" preflight
+  local kind
+  kind="$(dbcheck "$DEMO_ADMIN_URL" server-kind)"
+  echo "連線端：$([ "$kind" = cloudsql ] && echo 'Cloud SQL' || echo '一般 PostgreSQL')"
+  node "$TOOLS/url-tool.mjs" check-mode "$RESET_MODE" "$kind" || exit 64
+  if [ "$RESET_MODE" = cloudsql ]; then
+    command -v gcloud >/dev/null 2>&1 || die "找不到 gcloud"
+    check_cloudsql_target || exit 64
+  fi
   dbcheck "$VERIFY_ADMIN_URL" preflight >/dev/null || die "驗證用的伺服器連不上或權限不足（VERIFY_ADMIN_URL）"
-  if [ -f "$ROOT/scripts/db/create-demo-seeder.mjs" ]; then echo "demo_seeder 建立腳本：有"; else echo "注意：沒有 scripts/db/create-demo-seeder.mjs（依賴 PR 907）。seeder 階段會略過，種子改用 app_rw 跑"; fi
+  [ "$(urlf "$VERIFY_ADMIN_URL" host):$(urlf "$VERIFY_ADMIN_URL" port)" != "$(urlf "$DEMO_ADMIN_URL" host):$(urlf "$DEMO_ADMIN_URL" port)" ] || die "VERIFY_ADMIN_URL 與 DEMO_ADMIN_URL 是同一個伺服器。驗證必須在另一個伺服器上做"
+  [ "$(dbcheck "$VERIFY_ADMIN_URL" server-kind)" = plain ] || die "VERIFY_ADMIN_URL 連到 Cloud SQL。驗證用的伺服器必須是本機的 PostgreSQL"
+  if [ -f "$SEEDER_SCRIPT" ]; then echo "demo_seeder 建立腳本：有"; else echo "注意：沒有 $SEEDER_SCRIPT（依賴 PR 907）。seeder 階段會略過，種子改用 app_rw 跑"; fi
   [ -d "$ROOT/node_modules/pg" ] || die "缺少 node_modules，先執行 npm install --prefer-offline --ignore-scripts --no-audit --no-fund"
 }
 
 stage_pause() {
-  scheduler pause
   [ "$RESET_MODE" != cloudsql ] || PAUSED=1
+  scheduler pause
   local wait="${SCHEDULER_WAIT_SECONDS:-$([ "$RESET_MODE" = cloudsql ] && echo 120 || echo 0)}"
   if [ "$wait" -gt 0 ]; then echo "等 $wait 秒讓連線池的閒置連線關閉"; sleep "$wait"; fi
+  quiesce_site
 }
 
 stage_backup() {
   local dump="$BACKUP_DIR/$DB_NAME.dump"
-  if [ "$RESET_MODE" = cloudsql ]; then
-    echo "建立 Cloud SQL 整台備份（還原方法二的來源）"
-    gcloud sql backups create --instance "$SQL_INSTANCE" --project "$PROJECT" --description "demo-reset-860 $(date -u +%Y%m%dT%H%M%SZ)"
-    gcloud sql backups list --instance "$SQL_INSTANCE" --project "$PROJECT" --limit 1 > "$BACKUP_DIR/cloudsql-backup.txt"
-    cat "$BACKUP_DIR/cloudsql-backup.txt"
-  fi
+  [ "$RESET_MODE" != cloudsql ] || cloudsql_full_backup
   echo "pg_dump 自訂格式 → $dump"
   pg_tool pg_dump "$DEMO_ADMIN_URL" -Fc > "$dump"
   [ -s "$dump" ] || { echo "備份檔是空的" >&2; return 1; }
   (cd "$BACKUP_DIR" && shasum -a 256 "$DB_NAME.dump" > "$DB_NAME.dump.sha256")
   echo "大小：$(du -h "$dump" | cut -f1)（$(wc -c < "$dump" | tr -d ' ') bytes）；SHA-256：$(cut -d' ' -f1 "$dump.sha256")"
   dbcheck "$DEMO_ADMIN_URL" row-counts "$BACKUP_DIR/row-counts-source.tsv"
+  dbcheck "$DEMO_ADMIN_URL" fingerprint "$BACKUP_DIR/fingerprint-source.tsv"
+  write_toc_count "$dump" "$DEMO_ADMIN_URL" "$BACKUP_DIR/toc-count-source.txt"
+  echo "備份檔的 pg_restore -l 項目數：$(cat "$BACKUP_DIR/toc-count-source.txt")"
   write_file_manifest
 }
 
 write_file_manifest() {
-  local manifest="$BACKUP_DIR/files-manifest.txt"
+  local manifest="$BACKUP_DIR/files-manifest.txt" f
   if [ "$RESET_MODE" = cloudsql ]; then
     gcloud storage ls -l -r "gs://$PROJECT-files-signed" "gs://$PROJECT-files-general" > "$manifest"
     echo "檔案儲存區清單（只列清單，舊檔一個都沒有刪）→ $manifest"
     tail -n 3 "$manifest"
   elif [ -n "${FILES_LOCAL_DIR:-}" ] && [ -d "$FILES_LOCAL_DIR" ]; then
-    (cd "$FILES_LOCAL_DIR" && find . -type f -exec wc -c {} + | sed '$d' | sort -k2) > "$manifest"
+    # 每個檔案一行「大小 路徑」。不用 wc 的合計行：只有一個檔案時沒有合計行，檔案多時又可能有好幾行
+    (cd "$FILES_LOCAL_DIR" && find . -type f -print0 | LC_ALL=C sort -z | while IFS= read -r -d '' f; do printf '%s %s\n' "$(wc -c < "$f" | tr -d ' ')" "$f"; done) > "$manifest"
     echo "檔案儲存區清單（本機目錄，只列清單）：$(wc -l < "$manifest" | tr -d ' ') 個檔案，$(awk '{s+=$1} END {print s+0}' "$manifest") bytes → $manifest"
   else
     echo "沒有指定檔案儲存區（FILES_LOCAL_DIR），清單為空" | tee "$manifest"
@@ -163,33 +212,38 @@ write_file_manifest() {
 }
 
 stage_verify() {
-  local dump="$BACKUP_DIR/$DB_NAME.dump"
+  local dump="$BACKUP_DIR/$DB_NAME.dump" rc=0
   (cd "$BACKUP_DIR" && shasum -a 256 -c "$DB_NAME.dump.sha256" >/dev/null) || { echo "備份檔的 SHA-256 與記錄不符" >&2; return 1; }
   dbcheck "$VERIFY_ADMIN_URL" ensure-roles
+  VERIFY_DB_UP=1
   dbcheck "$VERIFY_MAINT_URL" recreate-db "$VERIFY_DB"
-  echo "還原到 $VERIFY_DB（另一個資料庫）"
-  local log="$BACKUP_DIR/restore.log"
-  pg_tool pg_restore "$VERIFY_DB_URL" < "$dump" > "$log" 2>&1 || true
-  local errors
-  errors="$(grep -ci 'error' "$log" || true)"
-  if [ "$errors" -gt 0 ] && [ "${ALLOW_RESTORE_ERRORS:-0}" != 1 ]; then
-    echo "還原出現 $errors 行錯誤（$log）：" >&2
-    grep -i 'error' "$log" | head -10 >&2
-    [ "${KEEP_VERIFY_DB:-0}" = 1 ] || dbcheck "$VERIFY_MAINT_URL" drop-db "$VERIFY_DB" >/dev/null
-    return 1
-  fi
-  dbcheck "$VERIFY_DB_URL" row-counts "$BACKUP_DIR/row-counts-restored.tsv"
-  local rc=0
-  dbcheck "$VERIFY_DB_URL" compare "$BACKUP_DIR/row-counts-source.tsv" "$BACKUP_DIR/row-counts-restored.tsv" || rc=$?
-  [ "${KEEP_VERIFY_DB:-0}" = 1 ] || dbcheck "$VERIFY_MAINT_URL" drop-db "$VERIFY_DB" >/dev/null
+  echo "還原到 $VERIFY_DB（另一個伺服器上的資料庫）"
+  restore_and_verify "$dump" "$VERIFY_DB_URL" local || rc=$?
+  if [ "${KEEP_VERIFY_DB:-0}" != 1 ]; then dbcheck "$VERIFY_MAINT_URL" drop-db "$VERIFY_DB" >/dev/null; fi
+  VERIFY_DB_UP=0
   [ "$rc" -eq 0 ] || return "$rc"
-  echo "備份已驗證能還原，筆數與物件數相符。"
+  echo "備份已驗證能還原到本機超級使用者，全部比對相符。"
+}
+
+# cloudsql 模式：Cloud SQL 的管理者不是超級使用者，本機驗證代表不了它。清空前先在同一個執行個體上還原一次。
+stage_verify_instance() {
+  if [ "$RESET_MODE" != cloudsql ]; then echo "略過（sql 模式沒有非超級使用者的問題）"; return 0; fi
+  local dump="$BACKUP_DIR/$DB_NAME.dump" tmp_url rc=0
+  tmp_url="$(urlf "$DEMO_ADMIN_URL" with-db "$VERIFY_DB")"
+  INSTANCE_TMP_UP=1
+  dbcheck "$MAINT_URL" recreate-db "$VERIFY_DB"
+  echo "在同一個執行個體還原到暫存資料庫 $VERIFY_DB"
+  restore_and_verify "$dump" "$tmp_url" instance || rc=$?
+  dbcheck "$MAINT_URL" drop-db "$VERIFY_DB" >/dev/null
+  INSTANCE_TMP_UP=0
+  if [ "$rc" -ne 0 ]; then echo "同一個執行個體上的還原比對沒有通過。不清空；用 Cloud SQL 整台備份當退路，並與使用者重新討論" >&2; return "$rc"; fi
+  echo "同一個執行個體上的還原比對通過，暫存資料庫已刪除。"
 }
 
 stage_wipe() {
-  node "$TOOLS/url-tool.mjs" confirm-wipe "$DB_NAME" "$CONFIRM_WIPE" \
-    || { echo "備份已驗證，但沒有清空資料庫。確認要清空時加上 --confirm-wipe $DB_NAME 重跑。" >&2; return 1; }
-  echo "即將永久刪除 $DB_NAME 的全部資料（含稽核紀錄）。備份：$BACKUP_DIR"
+  node "$TOOLS/url-tool.mjs" confirm-wipe "$CONFIRM_TOKEN" "$CONFIRM_WIPE" \
+    || { echo "備份已驗證，但沒有清空資料庫。確認要清空時加上 --confirm-wipe $CONFIRM_TOKEN 重跑。" >&2; return 1; }
+  echo "即將永久刪除 $CONFIRM_TOKEN 的全部資料（含稽核紀錄）。備份：$BACKUP_DIR"
   if [ "$RESET_MODE" = cloudsql ]; then
     gcloud sql databases delete "$DB_NAME" --instance "$SQL_INSTANCE" --project "$PROJECT" --quiet
     gcloud sql databases create "$DB_NAME" --instance "$SQL_INSTANCE" --project "$PROJECT"
@@ -209,31 +263,40 @@ stage_migrate() {
   if [ -n "${APP_OWNER_URL:-}" ]; then
     local rerun
     rerun="$(DATABASE_URL="$APP_OWNER_URL" npm run --silent db:migrate)"
-    echo "$rerun" | grep -q '沒有待執行的 migration' || { echo "app_owner 重跑 migration 時還有待執行的項目：$rerun" >&2; return 1; }
+    grep -q '沒有待執行的 migration' <<<"$rerun" || { echo "app_owner 重跑 migration 時還有待執行的項目：$rerun" >&2; return 1; }
     echo "app_owner 重跑 migration：沒有待執行的項目"
   fi
 }
 
 SEEDER_READY=0
 stage_seeder() {
-  if [ ! -f "$ROOT/scripts/db/create-demo-seeder.mjs" ]; then
-    echo "略過：scripts/db/create-demo-seeder.mjs 不存在。依賴 PR 907，合併後這一步才會執行。"
+  if [ ! -f "$SEEDER_SCRIPT" ]; then
+    echo "略過：$SEEDER_SCRIPT 不存在。依賴 PR 907，合併後這一步才會執行。"
     return 0
   fi
   cd "$ROOT"
-  ADMIN_DATABASE_URL="$DEMO_ADMIN_URL" DEMO_SEEDER_PASSWORD="${DEMO_SEEDER_PASSWORD:-}" node scripts/db/create-demo-seeder.mjs
+  # 密碼只經環境變數傳給子行程。腳本一動手就算「碰過」，失敗或中斷時 on_exit 會收回登入
+  [ -z "${DEMO_SEEDER_PASSWORD:-}" ] || SEEDER_TOUCHED=1
+  ADMIN_DATABASE_URL="$DEMO_ADMIN_URL" DEMO_SEEDER_PASSWORD="${DEMO_SEEDER_PASSWORD:-}" node "$SEEDER_SCRIPT"
   [ -z "${DEMO_SEEDER_PASSWORD:-}" ] || SEEDER_READY=1
 }
 
 stage_seed() {
   cd "$ROOT"
-  local seed_url="$APP_RW_URL"
-  if [ "$SEEDER_READY" = 1 ]; then seed_url="$(urlf "$APP_RW_URL" with-creds demo_seeder "$DEMO_SEEDER_PASSWORD")"; echo "種子身分：demo_seeder"; else echo "種子身分：app_rw"; fi
-  local rc=0
+  local seed_url="$APP_RW_URL" rc=0
+  if [ "$SEEDER_READY" = 1 ]; then
+    seed_url="$(url_with_creds "$APP_RW_URL" demo_seeder "$DEMO_SEEDER_PASSWORD")"
+    echo "種子身分：demo_seeder"
+  else
+    echo "種子身分：app_rw（先恢復它的登入）"
+    unquiesce_site
+  fi
   DATABASE_URL="$seed_url" npm run --silent "$SEED_SCRIPT" > "$BACKUP_DIR/seed-output.txt" 2>&1 || rc=$?
   if [ "$SEEDER_READY" = 1 ]; then dbcheck "$DEMO_ADMIN_URL" lock-seeder; fi
   tail -n 8 "$BACKUP_DIR/seed-output.txt"
   [ "$rc" -eq 0 ] || { echo "種子失敗（完整輸出在 $BACKUP_DIR/seed-output.txt）" >&2; return "$rc"; }
+  unquiesce_site
+  QUIESCED=0
 }
 
 stage_smoke() {
@@ -253,14 +316,16 @@ stage_resume() { scheduler resume; PAUSED=0; }
 
 # ---------------------------------------------------------------------------
 
-run_stage preflight "檢查連線身分、工具與依賴" stage_preflight
-run_stage pause "暫停排程" stage_pause
+run_stage preflight "檢查模式、連線端、連線身分、工具與依賴" stage_preflight
+run_stage pause "暫停排程並停止網站寫入" stage_pause
 run_stage backup "備份資料庫、每表筆數與檔案清單" stage_backup
-run_stage verify "還原到另一個資料庫並比對筆數" stage_verify
+run_stage verify "還原到另一個伺服器並比對" stage_verify
+run_stage verify-instance "在同一個執行個體還原並比對" stage_verify_instance
 
 if [ -z "$CONFIRM_WIPE" ]; then
   echo
-  echo "備份已驗證，沒有清空資料庫（沒有 --confirm-wipe）。要繼續請加上 --confirm-wipe $DB_NAME 重跑。"
+  echo "備份已驗證，沒有清空資料庫（沒有 --confirm-wipe）。要繼續請加上 --confirm-wipe $CONFIRM_TOKEN 重跑。"
+  unquiesce_site; QUIESCED=0
   scheduler resume; PAUSED=0
   printf '\n耗時：\n%s' "$SUMMARY"
   exit 0

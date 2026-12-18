@@ -2,6 +2,7 @@
 // 檢查：有組織、五種業務各至少一個案件、每條稽核鏈的本地驗證通過。
 // 任何一項不符以 1 結束。HTTP 層的檢查（/api/health、登入）在 reset-demo.sh，因為要打已部署的服務。
 import { registerTsHooks } from '../ts-hooks.mjs';
+import { redactSecrets } from './lib.mjs';
 
 if (!process.env.DATABASE_URL) {
   console.error('缺少環境變數 DATABASE_URL');
@@ -38,7 +39,10 @@ try {
   check(audit.chains > 0, `有 ${audit.chains} 條稽核鏈`, '沒有任何稽核鏈');
   check(audit.failed.length === 0 && audit.errors === 0, `稽核鏈本地驗證：${audit.ok}/${audit.chains} 通過`, `稽核鏈驗證失敗 ${audit.failed.length} 條、出錯 ${audit.errors} 條`);
 } catch (e) {
-  console.error('冒煙執行出錯：', e instanceof Error ? e.message : e);
+  // 錯誤訊息可能帶連線字串。輸出前遮掉連線字串裡的密碼，以及 DATABASE_URL 的密碼本身
+  const secrets = [];
+  try { secrets.push(decodeURIComponent(new URL(process.env.DATABASE_URL).password)); } catch { /* 不是 URL 就沒有可遮的 */ }
+  console.error('冒煙執行出錯：', redactSecrets(e instanceof Error ? e.message : String(e), secrets));
   problems.push('執行出錯');
 } finally {
   await getPgPool().end();

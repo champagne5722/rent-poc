@@ -481,12 +481,12 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 步驟、環境變數、回復方法與只有真示範站驗得到的項目，都在 `docs/demo-reset-runbook.md`。腳本在 `scripts/demo-reset/`：
 
 - `rehearse-local.sh`：本機演練，不連任何真實環境。
-- `reset-demo.sh`：暫停排程、備份、還原驗證，帶 `--confirm-wipe rentpoc` 時再清空、套用新基準、建示範資料、冒煙、恢復排程。
+- `reset-demo.sh`：暫停排程、備份、還原驗證，帶 `--confirm-wipe <專案>/<執行個體>/<資料庫>` 時再清空、套用新基準、建示範資料、冒煙、恢復排程。
 - `restore-backup.sh`：從備份還原。
 
 重點：
 
-- 備份存在本機 `.scratch/demo-reset/`，不進版本控管。還原驗證不通過就不清空。
+- 備份存在 repo 之外的 `~/rent-poc-backups/demo-reset/`。使用者同意之前不得刪除。還原驗證不通過就不清空。
 - 檔案 bucket 的內容不會被清掉。腳本只列清單，要刪舊檔另外問使用者。
 - 這一節的真示範站實測尚未做（MIL-92 與 #860）。實測後，以實際結果更正這一節與 runbook。
 

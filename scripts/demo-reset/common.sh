@@ -1,20 +1,45 @@
 #!/usr/bin/env bash
 # reset-demo.sh 與 restore-backup.sh 共用的函式（#860）。只能被 source，不能直接執行。
-# 呼叫端必須先設定 TOOLS（本目錄）、RESET_MODE、PG_TOOLS，並載入 die。
+# 呼叫端必須先設定 ROOT、TOOLS（本目錄）；用到資料庫與還原的函式另需要 RESET_MODE、PG_TOOLS、BACKUP_DIR、DB_NAME、MAINT_URL。
 
 die() { echo "錯誤：$*" >&2; exit 64; }
 
-urlf() { URL_IN="$1" node "$TOOLS/url-tool.mjs" "${@:2}"; }
+# 把路徑轉成絕對路徑。腳本的階段會 cd 到 repo 根目錄，相對路徑會指到別處
+abspath() {
+  local p="$1"
+  case "$p" in
+    "~") p="$HOME" ;;
+    "~/"*) p="$HOME/${p#\~/}" ;;
+    /*) ;;
+    *) p="$PWD/$p" ;;
+  esac
+  [ "$p" = / ] || p="${p%/}"
+  printf '%s' "$p"
+}
 
-pg_tool() { # pg_tool <tool> <url> [參數...]：stdin 與 stdout 直通。密碼走 PGPASSWORD，不進命令列
+# 備份根目錄：指定了 BACKUP_ROOT 就用它；沒指定時預設在 repo 之外的固定目錄。
+# 在 worktree 內執行（根目錄的 .git 是檔案）且沒指定時停下：worktree 清掉時，裡面的備份會一起不見
+resolve_backup_root() {
+  if [ -n "${BACKUP_ROOT:-}" ]; then abspath "$BACKUP_ROOT"; return 0; fi
+  if [ -f "$ROOT/.git" ]; then
+    die "在 worktree 內執行，且沒有指定 BACKUP_ROOT。worktree 清掉時備份會一起不見。請設定 BACKUP_ROOT 指向 repo 之外的目錄（預設值是 \$HOME/rent-poc-backups/demo-reset）"
+  fi
+  printf '%s' "$HOME/rent-poc-backups/demo-reset"
+}
+
+urlf() { URL_IN="$1" node "$TOOLS/url-tool.mjs" "${@:2}"; }
+# 帶密碼換帳號：密碼走環境變數 URL_PASSWORD，不放在命令列
+url_with_creds() { URL_IN="$1" URL_PASSWORD="$3" node "$TOOLS/url-tool.mjs" with-creds "$2"; }
+
+pg_tool() { # pg_tool <tool> <url> [參數...]：stdin 與 stdout 直通。密碼走 PGPASSWORD，不進命令列。LC_ALL=C 讓訊息與排序不受本機語系影響
   local tool="$1" url="$2"; shift 2
   local host port user pass db
   host="$(urlf "$url" host)"; port="$(urlf "$url" port)"; user="$(urlf "$url" user)"; pass="$(urlf "$url" password)"; db="$(urlf "$url" db)"
   if [ "$USE_DOCKER_TOOLS" = 1 ]; then
     case "$host" in 127.0.0.1|localhost) host="host.docker.internal" ;; esac
-    PGPASSWORD="$pass" docker run --rm -i -e PGPASSWORD postgres:18 "$tool" -h "$host" -p "$port" -U "$user" -d "$db" "$@"
+    PGPASSWORD="$pass" docker run --rm -i -e PGPASSWORD -e LC_ALL=C postgres:18 "$tool" -h "$host" -p "$port" -U "$user" -d "$db" "$@"
   else
-    PGPASSWORD="$pass" "$tool" -h "$host" -p "$port" -U "$user" -d "$db" "$@"
+    LC_ALL=C PGPASSWORD="$pass" "$tool" -h "$host" -p "$port" -U "$user" -d "$db" "$@"
   fi
 }
 
@@ -40,4 +65,75 @@ scheduler() { # scheduler pause|resume
   [ "$RESET_MODE" = cloudsql ] || { echo "（sql 模式沒有排程，略過）"; return 0; }
   local job
   for job in $SCHEDULER_JOBS; do gcloud scheduler jobs "$1" "rent-poc-$job" --location "$REGION" --project "$PROJECT" --quiet; done
+}
+
+# 還原到已存在的空資料庫。驗證與回復共用這一個函式，所以驗證通過就代表回復用的是同一條路。
+# --exit-on-error：第一個錯誤就停；只看結束碼，不用 grep 猜。
+# --role：明確指定還原用的角色（連線的管理者）。不加 --no-owner：資料庫有 app_owner、audit_owner、vault_owner 三種擁有者，
+# --no-owner 會讓全部物件變成同一個擁有者，後面的擁有者比對會失敗
+restore_dump() { # restore_dump <備份檔> <目標資料庫的管理者連線> <記錄檔>
+  local dump="$1" url="$2" log="$3" role rc=0
+  role="$(urlf "$url" user)"
+  pg_tool pg_restore "$url" --exit-on-error --role="$role" < "$dump" > "$log" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "pg_restore 結束碼 $rc（完整訊息在 $log）：" >&2
+    head -n 10 "$log" >&2
+    return 1
+  fi
+}
+
+# 備份檔（或對資料庫重新 dump 的檔）的 pg_restore -l 項目數，寫進 <輸出檔>
+write_toc_count() { # write_toc_count <備份檔> <連線> <輸出檔>
+  local listing="$3.list"
+  pg_tool pg_restore "$2" -l < "$1" > "$listing" || return 1
+  dbcheck "$2" toc-count "$listing" > "$3" || return 1
+  rm -f "$listing"
+}
+
+# 還原並驗證：筆數與物件數、擁有者與權限與 sequence 值、pg_restore -l 項目數，三項都要和備份時的原庫相同
+restore_and_verify() { # restore_and_verify <備份檔> <目標資料庫的管理者連線> <標籤>
+  local dump="$1" url="$2" tag="$3" rc=0
+  restore_dump "$dump" "$url" "$BACKUP_DIR/restore-$tag.log" || return 1
+  # 這個函式常被 || 呼叫，set -e 在裡面不生效，所以每個命令都明確檢查
+  dbcheck "$url" row-counts "$BACKUP_DIR/row-counts-$tag.tsv" || return 1
+  dbcheck "$url" fingerprint "$BACKUP_DIR/fingerprint-$tag.tsv" || return 1
+  pg_tool pg_dump "$url" -Fc > "$BACKUP_DIR/redump-$tag.dump" || return 1
+  write_toc_count "$BACKUP_DIR/redump-$tag.dump" "$url" "$BACKUP_DIR/toc-count-$tag.txt" || return 1
+  rm -f "$BACKUP_DIR/redump-$tag.dump"
+  dbcheck "$url" compare "$BACKUP_DIR/row-counts-source.tsv" "$BACKUP_DIR/row-counts-$tag.tsv" || rc=1
+  dbcheck "$url" compare-text "$BACKUP_DIR/fingerprint-source.tsv" "$BACKUP_DIR/fingerprint-$tag.tsv" || rc=1
+  if [ "$(cat "$BACKUP_DIR/toc-count-source.txt")" != "$(cat "$BACKUP_DIR/toc-count-$tag.txt")" ]; then
+    echo "pg_restore -l 項目數不符：備份檔 $(cat "$BACKUP_DIR/toc-count-source.txt")，還原後重新備份 $(cat "$BACKUP_DIR/toc-count-$tag.txt")" >&2
+    rc=1
+  else
+    echo "pg_restore -l 項目數相符：$(cat "$BACKUP_DIR/toc-count-source.txt")"
+  fi
+  return "$rc"
+}
+
+# 停止網站寫入：app_rw 改 NOLOGIN 並結束既有連線。角色屬於整個伺服器，所以連 postgres 資料庫做，資料庫被刪掉重建時也能用
+quiesce_site() { QUIESCED=1; dbcheck "$MAINT_URL" quiesce "$BACKUP_DIR/app_rw-login-before.txt" "$DB_NAME"; }
+unquiesce_site() { dbcheck "$MAINT_URL" unquiesce "$BACKUP_DIR/app_rw-login-before.txt"; }
+
+# Cloud SQL 整台備份：建立後用唯一的描述取回編號，describe 確認 SUCCESSFUL，記進 cloudsql-backup.txt。任何一步不對就停。
+# 這份備份保留作為退路，腳本不刪它；刪除要等使用者說「刪」
+cloudsql_full_backup() {
+  local desc="demo-reset-860-$(date -u +%Y%m%dT%H%M%SZ)-$$" id status
+  echo "建立 Cloud SQL 整台備份（還原方法三的來源），描述 $desc"
+  gcloud sql backups create --instance "$SQL_INSTANCE" --project "$PROJECT" --description "$desc"
+  id="$(gcloud sql backups list --instance "$SQL_INSTANCE" --project "$PROJECT" --filter "description=$desc" --format 'value(id)' | node "$TOOLS/url-tool.mjs" parse-backup-id)"
+  status="$(gcloud sql backups describe "$id" --instance "$SQL_INSTANCE" --project "$PROJECT" --format 'value(status)')"
+  node "$TOOLS/url-tool.mjs" check-backup-status "$status" || return 1
+  printf 'backup_id=%s\nstatus=%s\ndescription=%s\nproject=%s\ninstance=%s\n' "$id" "$status" "$desc" "$PROJECT" "$SQL_INSTANCE" > "$BACKUP_DIR/cloudsql-backup.txt"
+  echo "Cloud SQL 整台備份 $id：$status → $BACKUP_DIR/cloudsql-backup.txt"
+}
+
+# cloudsql 模式：核對連線端就是 PROJECT 與 SQL_INSTANCE 指定的執行個體，不是同名資料庫在別處
+check_cloudsql_target() {
+  node "$TOOLS/url-tool.mjs" check-loopback "$(urlf "$DEMO_ADMIN_URL" host)" || return 64
+  local version
+  version="$(gcloud sql instances describe "$SQL_INSTANCE" --project "$PROJECT" --format 'value(databaseVersion)')"
+  gcloud sql databases list --instance "$SQL_INSTANCE" --project "$PROJECT" --format 'value(name)' > "$BACKUP_DIR/gcloud-databases.txt"
+  gcloud sql users list --instance "$SQL_INSTANCE" --project "$PROJECT" --format 'value(name)' > "$BACKUP_DIR/gcloud-users.txt"
+  dbcheck "$DEMO_ADMIN_URL" identity-check "$BACKUP_DIR/gcloud-databases.txt" "$BACKUP_DIR/gcloud-users.txt" "$version" "$DB_NAME" || return 64
 }
