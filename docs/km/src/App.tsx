@@ -59,9 +59,9 @@ function SideMenu({ active }: { active: string }) {
   return (
     <aside className="sb" id="sb" aria-label="知識庫導覽">
       <div className="sb-header">
-        <a href="#home" style={{ display: "flex", flexDirection: "column", gap: 2, padding: "4px 8px", color: "inherit", textDecoration: "none" }}>
-          <b style={{ fontSize: 15, fontWeight: 600 }}>rent-poc 知識庫</b>
-          <span style={{ fontSize: 12, color: "var(--muted-fg)" }}>每個設計是一篇長報告</span>
+        <a href="#home" className="flex flex-col gap-0.5 px-2 py-1 text-inherit no-underline">
+          <b className="text-[15px] font-semibold">rent-poc 知識庫</b>
+          <span className="text-xs text-muted-foreground">每個設計是一篇長報告</span>
         </a>
       </div>
       <div className="sb-content">

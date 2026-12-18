@@ -71,7 +71,7 @@ export function Reader({ base, focus, children }: { base: string; focus?: string
       {zoom && (
         <dialog ref={dlg} className="dialog demo-full" aria-label="放大的圖" onClose={() => setZoom(null)}>
           <div className="zoombar"><b>{zoom.title}</b><button className="btn outline sm" type="button" onClick={() => dlg.current?.close()}>關閉</button></div>
-          <div className="zoombody"><img src={zoom.src} alt={zoom.title} onClick={() => dlg.current?.close()} style={{ width: "100%", maxWidth: 1400, height: "auto", display: "block", margin: "0 auto" }} /></div>
+          <div className="zoombody"><img src={zoom.src} alt={zoom.title} onClick={() => dlg.current?.close()} className="mx-auto block h-auto w-full max-w-[1400px]" /></div>
         </dialog>
       )}
     </div>

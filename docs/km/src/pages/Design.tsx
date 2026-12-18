@@ -7,8 +7,8 @@ import { LiveEmbed, Reader } from "@/kit"
 function Figure({ d }: { d: Diagram }) {
   return (
     <div className="card zoomable">
-      <div className="card-head">{d.code}<span className="muted" style={{ fontWeight: 400, fontSize: 13, marginLeft: "auto" }}>點圖放大</span></div>
-      <div className="card-body"><img src={d.img} alt={`${d.code}：${d.title}`} loading="lazy" style={{ width: "100%", display: "block", cursor: "zoom-in" }} /></div>
+      <div className="card-head">{d.code}<span className="ml-auto text-[13px] font-normal text-muted-foreground">點圖放大</span></div>
+      <div className="card-body"><img src={d.img} alt={`${d.code}：${d.title}`} loading="lazy" className="block w-full cursor-zoom-in" /></div>
     </div>
   )
 }
