@@ -74,7 +74,19 @@ async function newDraft() {
   return { type: 'contract', id } as const;
 }
 
+/** 種子做出來的過去合約：建立時間早於送簽（服務商事件的下界取簽署任務、合約、案件三者建立時間最晚的，ADR-0115 補充 8）。 */
+async function newSeedDraft(createdAt: Date) {
+  const id = newUlid();
+  await kit.asSeed(() =>
+    inA((tx) => tx.query(`INSERT INTO org.contracts (id, org_id, fields, created_at) VALUES ($1, current_setting('app.org_id', true), $2::jsonb, $3)`, [id, JSON.stringify(FIELDS), createdAt])),
+  );
+  // 交付日很久以前：審閱期閘門用 at 判斷，at 比交付日晚三個曆日以上才放行
+  await deliverContractAs(kit.orgA, id, '2026-01-01');
+  return { type: 'contract', id } as const;
+}
+
 const iso = (d: Date) => d.toISOString();
+const T_CREATED = new Date('2026-10-04T01:00:00Z');
 const T_SENT = new Date('2026-10-05T01:00:00Z');
 const T_TENANT = new Date('2026-10-06T02:30:00Z');
 const T_DONE = new Date('2026-10-07T03:45:00Z');
@@ -138,6 +150,48 @@ describe('送簽時間由呼叫端注入', () => {
   });
 });
 
+describe('正式路徑（沒注入時鐘）：沒指定的時間由資料庫取，不用應用伺服器的時鐘（#856，ADR-0115 補充 1）', () => {
+  // 資料庫回報的「現在」。刻意和應用伺服器的時鐘差 2 分鐘（仍在網站可寫的 5 分鐘內），才分得出時間是誰給的。
+  // 取比現在晚：服務商事件的下界含合約的建立時間（ADR-0115 補充 8），合約在測試當下建立，事件時間不能早於它
+  const DB_CLOCK = new Date(Date.now() + 2 * 60_000);
+  const clockQueries: string[] = [];
+  const dbWithClock: SigningDb = {
+    requestOrg: db.requestOrg,
+    inControl: db.inControl,
+    inOrg: (ctx, fn) =>
+      withTx(ctx, (tx) =>
+        fn({
+          ...tx,
+          query: ((sql: string, params?: unknown[]) => {
+            if (/control\.clock_now\(\)/.test(sql)) {
+              clockQueries.push(sql);
+              return Promise.resolve({ rows: [{ t: DB_CLOCK }], rowCount: 1, fields: [] });
+            }
+            return tx.query(sql, params as never);
+          }) as OrgTx['query'],
+        } as OrgTx),
+      ),
+  };
+  // 模組與訂閱者都不傳 now
+  const productionModule = () => createSigningModule({ provider: createMockProvider({}), subscribers: { contract: createContractSubscriber() }, files, db: dbWithClock });
+
+  it('送簽：簽署任務的建立時間與合約的送簽歷程是資料庫給的時間', async () => {
+    const subject = await newDraft();
+    await productionModule().send(subject, document, signers);
+    expect(clockQueries.length).toBeGreaterThan(0);
+    expect(iso((await taskTimes(subject.id)).created_at)).toBe(iso(DB_CLOCK));
+    expect((await eventTimes(subject.id)).find(([type]) => type === 'sent')?.[1]).toBe(iso(DB_CLOCK));
+  });
+
+  it('模擬簽署事件沒帶 at：事件時間是資料庫給的時間', async () => {
+    const subject = await newDraft();
+    const signing = productionModule();
+    await signing.send(subject, document, signers);
+    await signing.simulateEvent(subject, 'signed');
+    expect((await eventTimes(subject.id)).find(([type]) => type === 'signer_signed')?.[1]).toBe(iso(DB_CLOCK));
+  });
+});
+
 describe('模擬簽署事件以指定的時間推進', () => {
   it('每一步的事件時間、合約更新時間、簽署人的簽署時間與任務的結束時間都是指定的時間', async () => {
     const subject = await newDraft();
@@ -165,6 +219,52 @@ describe('模擬簽署事件以指定的時間推進', () => {
     await signing.simulateEvent(subject, 'signed');
     const events = await eventTimes(subject.id);
     expect(events.find(([type]) => type === 'signer_signed')?.[1]).toBe(iso(CLOCK));
+  });
+});
+
+describe('服務商延遲重送：網站的身分（app_rw，不包種子身分）收 webhook，事件時間比現在早超過 5 分鐘（#856，G）', () => {
+  // 送簽發生在過去（種子做出來的資料）。之後的 webhook 由網站的身分處理，事件時間在送簽之後、但早於現在好幾天
+  const lateProvider = (eventAt: () => string) => {
+    const base = createMockProvider({});
+    return {
+      ...base,
+      id: 'dottedsign' as const,
+      mode: 'live' as const,
+      unsupported: {},
+      createTask: async () => ({ taskRef: 'late-task' }),
+      parseWebhook: (raw: string) => {
+        const { action, email } = JSON.parse(raw) as { action: 'signed' | 'completed'; email?: string };
+        return { kind: 'event' as const, taskRef: 'late-task', event: { type: action, email, occurredAt: eventAt() } };
+      },
+    };
+  };
+  const moduleFor = (provider: ReturnType<typeof lateProvider>) =>
+    createSigningModule({ provider, subscribers: { contract: createContractSubscriber() }, files, db });
+  const roleNow = async () => (await inA(async (tx) => (await tx.query<{ u: string }>('SELECT current_user AS u')).rows[0].u));
+
+  it('事件時間在送簽之後、早於現在超過 5 分鐘：簽署與完成都成功，歷程與簽署人的時間是服務商給的事件時間', async () => {
+    const subject = await newSeedDraft(T_CREATED);
+    let eventAt = iso(T_TENANT);
+    const signing = moduleFor(lateProvider(() => eventAt));
+    await kit.asSeed(() => signing.send(subject, document, signers, { at: T_SENT }));
+    // 之後都是網站的身分（沒有包種子）
+    expect(await roleNow()).toBe('app_rw');
+    await signing.ingestWebhook(JSON.stringify({ action: 'signed', email: 'tenant@example.com' }), new Headers());
+    eventAt = iso(T_DONE);
+    const ack = await signing.ingestWebhook(JSON.stringify({ action: 'completed' }), new Headers());
+    expect(ack).toMatchObject({ status: 200, body: { ok: true } });
+    expect((await inA((tx) => getContract(tx, subject.id)))!.status).toBe('completed');
+    expect(Object.fromEntries(await eventTimes(subject.id))).toMatchObject({ signer_signed: iso(T_TENANT), completed: iso(T_DONE) });
+    expect(iso((await signerTimes(subject.id))[0].signed_at!)).toBe(iso(T_TENANT));
+  });
+
+  it('事件時間早於簽署任務建立：資料庫擋下，合約維持原狀（服務商的時間不能倒回送簽之前）', async () => {
+    const subject = await newSeedDraft(T_CREATED);
+    const signing = moduleFor(lateProvider(() => iso(new Date(T_SENT.getTime() - 3_600_000))));
+    await kit.asSeed(() => signing.send(subject, document, signers, { at: T_SENT }));
+    await signing.ingestWebhook(JSON.stringify({ action: 'signed', email: 'tenant@example.com' }), new Headers());
+    expect((await signerTimes(subject.id))[0].status).toBe('pending');
+    expect((await eventTimes(subject.id)).map(([type]) => type)).toEqual(['sent']);
   });
 });
 

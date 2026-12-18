@@ -9,6 +9,7 @@ import { listingNotFound, listingRight, LOCATION_MISSING_CODE } from '@/lib/list
 import { inOrgTx, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 import { getProperty } from '@/lib/properties';
+import { dbNow } from '@/lib/pg/clock';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     if (listing.status === 'published') return jsonOk({ data: { id, status: 'published' } });
     const property = await getProperty(tx, listing.property_id);
     if (!property) return listingNotFound();
-    const now = new Date();
+    const now = await dbNow(tx);
     const right = await listingRight(tx, property, 'publish', now);
     if (!right.ok) return right.response;
     const eligibility = right.eligibility!;

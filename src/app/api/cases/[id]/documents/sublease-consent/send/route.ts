@@ -6,6 +6,7 @@ import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/rout
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTxAs } from '@/lib/org-route';
 import { signingErrorResponse } from '@/lib/signing-module';
+import { dbNow } from '@/lib/pg/clock';
 
 /**
  * 單獨重送附件二。平常附件二和包租契約書同一個動作送出（POST /api/contracts/[id]/send）。
@@ -20,7 +21,7 @@ export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
     const record = await getCase(tx, caseId);
     if (!record?.currentContractId) return caseNotFound();
     await authorize(tx, 'contract.draft_send', { type: 'contract', id: record.currentContractId });
-    prepared = await prepareConsentOfCase(tx, caseId, new Date());
+    prepared = await prepareConsentOfCase(tx, caseId, await dbNow(tx));
     return prepared.ok ? jsonOk({ data: { id: prepared.documentId } }) : jsonError(409, prepared.message, 'consent_not_sendable');
   });
   const ready = prepared as Awaited<ReturnType<typeof prepareConsentOfCase>> | null;

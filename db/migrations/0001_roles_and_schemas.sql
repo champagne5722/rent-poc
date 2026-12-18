@@ -210,7 +210,7 @@ $$;
 
 -- 服務商事件的時間（簽署、完成、拒簽、撤回、簽署人的簽署時間、失效紀錄的事件時間）。
 -- 這些時間來自簽署服務商，重送時可能比現在早很多（webhook 有驗簽），所以不套用 5 分鐘的過去界線。
--- 界線改成：不得早於該簽署任務的建立時間（p_since），不得晚於資料庫時間 300 秒。
+-- 界線改成：不得早於 p_since 前 60 秒（容差），不得晚於資料庫時間 300 秒。p_since 由 org.sign_task_floor 給：簽署任務、合約或文件、案件三者建立時間中最晚的。
 -- p_since 是空值（找不到簽署任務，例如沒有任務編號的舊合約手動撤回）時，退回一般的 5 分鐘規則。
 -- 種子的身分不受界線限制，但記在稽核鏈。
 CREATE FUNCTION control.require_provider_time(p_at timestamptz, p_since timestamptz, p_kind text) RETURNS void
@@ -229,7 +229,8 @@ BEGIN
     PERFORM control.note_demo_write(p_kind, p_at);
     RETURN;
   END IF;
-  IF p_at < p_since OR p_at > clock_timestamp() + interval '300 seconds' THEN
+  -- 下界留 60 秒容差：服務商的時鐘與平台的時鐘有誤差，事件時間可能比平台記下的任務建立時間早幾秒（ADR-0115 補充 8）
+  IF p_at < p_since - interval '60 seconds' OR p_at > clock_timestamp() + interval '300 seconds' THEN
     RAISE EXCEPTION '服務商事件的時間不得早於簽署任務建立，也不得晚於資料庫時間 5 分鐘' USING ERRCODE = '22023';
   END IF;
 END
@@ -254,11 +255,38 @@ BEGIN
 END
 $$;
 
+-- 觸發器用：同一列有好幾個時間欄位時（org.cases 的 created_at 與 updated_at、org.case_events 的 occurred_at 等），
+-- 觸發器的參數（CREATE TRIGGER ... EXECUTE FUNCTION control.guard_row_cols('created_at', 'updated_at')）列出要檢查的欄位。
+-- 每個欄位都照 5 分鐘規則（control.require_clock_w）。更新時只檢查值有變的欄位。種子的身分不受限，並記在稽核鏈。
+-- 欄位用 to_jsonb(NEW) 取值，所以同一個函式可以掛在任何表上。這些欄位都是 timestamptz，值沒有改變就不檢查。
+CREATE FUNCTION control.guard_row_cols() RETURNS trigger
+LANGUAGE plpgsql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_col text;
+  v_new timestamptz;
+BEGIN
+  FOREACH v_col IN ARRAY TG_ARGV LOOP
+    -- 欄名拼錯時 to_jsonb 取到 NULL，檢查會靜默放行，所以先確認欄位存在
+    IF NOT (to_jsonb(NEW) ? v_col) THEN
+      RAISE EXCEPTION 'guard_row_cols：表 % 沒有欄位 %', TG_TABLE_NAME, v_col;
+    END IF;
+    v_new := (to_jsonb(NEW) ->> v_col)::timestamptz;
+    IF TG_OP = 'UPDATE' AND v_new IS NOT DISTINCT FROM (to_jsonb(OLD) ->> v_col)::timestamptz THEN
+      CONTINUE;
+    END IF;
+    PERFORM control.require_clock_w(v_new, TG_TABLE_SCHEMA || '.' || TG_TABLE_NAME || '.' || v_col);
+  END LOOP;
+  RETURN NEW;
+END
+$$;
+
 REVOKE ALL ON FUNCTION control.clock_ok(timestamptz), control.require_clock(timestamptz), control.note_demo_write(text, timestamptz),
-  control.require_clock_w(timestamptz, text), control.clock_now(), control.guard_row_time(),
+  control.require_clock_w(timestamptz, text), control.clock_now(), control.guard_row_time(), control.guard_row_cols(),
   control.require_today(date), control.require_today_w(date, text), control.require_provider_time(timestamptz, timestamptz, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION control.clock_ok(timestamptz), control.require_clock(timestamptz), control.note_demo_write(text, timestamptz),
-  control.require_clock_w(timestamptz, text), control.clock_now(), control.guard_row_time(),
+  control.require_clock_w(timestamptz, text), control.clock_now(), control.guard_row_time(), control.guard_row_cols(),
   control.require_today(date), control.require_today_w(date, text), control.require_provider_time(timestamptz, timestamptz, text) TO app_rw;
 
 RESET ROLE;

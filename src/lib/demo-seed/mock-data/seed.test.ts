@@ -204,6 +204,21 @@ describe('runMockSeed：回溯的寫入都在稽核鏈（#856 審查，ADR-0115�
   });
 });
 
+describe('runMockSeed：回溯的寫入都在稽核鏈（#856 審查，ADR-0115）', () => {
+  it('建案、案件連結、刊登發布與撥時鐘各有 demo_seed.write；建案走 lib 核心，所以每件案件有 case.create 紀錄', async () => {
+    await kit.asOwner(async (pg) => {
+      await pg.exec('SET ROLE audit_owner');
+      const { rows } = await pg.query<{ kind: string; n: number }>(`SELECT payload ->> 'kind' AS kind, count(*)::int AS n FROM audit.events WHERE action = 'demo_seed.write' GROUP BY 1`);
+      await pg.exec('RESET ROLE');
+      const byKind = Object.fromEntries(rows.map((r) => [r.kind, r.n]));
+      // 案件：3 + 3 + 4 件上游案件加 2 件屋主自管的租賃案件（第二次執行不重建）
+      expect(byKind['case.create']).toBeGreaterThanOrEqual(12);
+      expect(byKind['listing.publish']).toBeGreaterThanOrEqual(2);
+      expect(byKind['registry.link_brokering_case']).toBeGreaterThanOrEqual(1);
+    });
+  });
+});
+
 describe('runMockSeed：刊登、照片、詢問與看屋時間（規格 3.4 與票的留言）', () => {
   it('公開的刊登有照片，張數照規格', async () => {
     const rows = await inOrg<{ title: string; n: number }>('林小姐', `SELECT l.title, (SELECT count(*)::int FROM org.listing_photos p WHERE p.listing_id = l.id) AS n FROM org.listings l WHERE l.status = 'published'`);

@@ -64,6 +64,17 @@ const PROGRESS_OF: Partial<Record<ContractStatus, [SignTaskStatus, SignerStatus,
 /** 和送簽的簽署人不同的合約欄位。 */
 const OTHER_PERSON = { tenantName: '別人', tenantEmail: 'other@example.com' };
 
+/** 合約的建立時間改成過去（測試用擁有者身分關掉時間觸發器，只有測試這樣做）。 */
+async function backdateContract(id: string, at: string) {
+  await kit.asOwner(async (pg) => {
+    await pg.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+    await pg.exec('ALTER TABLE org.contracts DISABLE TRIGGER contracts_time_guard');
+    await pg.query('UPDATE org.contracts SET created_at = $2 WHERE id = $1', [id, at]);
+    await pg.exec('ALTER TABLE org.contracts ENABLE TRIGGER contracts_time_guard');
+    await pg.query(`SELECT set_config('app.org_id', '', false)`);
+  });
+}
+
 /** 建一份指定狀態的合約。帶 taskRef 時一併建立簽署任務。 */
 async function seed(status: ContractStatus, taskRef: string | null = null, fields: object = FIELDS) {
   // 直接寫合約列，不記「建立」事件：這些測試只看簽署流程產生的歷程
@@ -543,7 +554,7 @@ describe('模擬簽署事件（mock advance）', () => {
 
   it('模擬的簽署事件帶事件時間，記為簽署時間；全員完成時未簽者也用這個時間', async () => {
     const subject = (await seed('awaiting_tenant', 'mock-1-abc'));
-    // 事件時間不得早於簽署任務建立（#856）：把任務的建立時間放到事件之前（測試用擁有者身分關掉觸發器改）
+    // 事件時間不得早於簽署任務與合約的建立（#856，ADR-0115 補充 8）：把任務與合約的建立時間放到事件之前（測試用擁有者身分關掉觸發器改）
     await kit.asOwner(async (pg) => {
       await pg.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
       await pg.exec('ALTER TABLE org.sign_tasks DISABLE TRIGGER sign_tasks_time_guard');
@@ -551,6 +562,7 @@ describe('模擬簽署事件（mock advance）', () => {
       await pg.exec('ALTER TABLE org.sign_tasks ENABLE TRIGGER sign_tasks_time_guard');
       await pg.query(`SELECT set_config('app.org_id', '', false)`);
     });
+    await backdateContract(subject.id, '2026-10-31T00:00:00Z');
     const instants = [new Date('2026-11-08T02:03:04.000Z'), new Date('2026-11-08T05:06:07.000Z')];
     const signing = createSigningModule({
       provider: createMockProvider(),
@@ -1012,6 +1024,8 @@ describe('點點簽 sandbox 實測的 webhook 回放（MIL-54，任務 346、348
 
   async function sentOverDottedSign() {
     const subject = (await seed('draft'));
+    // 合約也要早於事件：服務商事件的下界含合約的建立時間（ADR-0115 補充 8）
+    await backdateContract(subject.id, '2026-10-31T00:00:00Z');
     const signing = moduleWith(
       createDottedSignProvider({ request: async () => ({ data: { task_id: 346 } }), clientSecret: SECRET })
     );

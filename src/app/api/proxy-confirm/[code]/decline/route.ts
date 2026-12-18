@@ -4,6 +4,7 @@ import { withTx } from '@/lib/pg/database';
 import { isWellFormedProxyCode } from '@/lib/proxy-requests/code';
 import { declineProxyLink } from '@/lib/proxy-requests/public';
 import { invalidLink, PUBLIC_HEADERS } from '@/lib/proxy-requests/route-support';
+import { dbNow } from '@/lib/pg/clock';
 
 type Ctx = { params: Promise<{ code: string }> };
 
@@ -15,7 +16,7 @@ type Ctx = { params: Promise<{ code: string }> };
 export async function POST(_request: NextRequest, { params }: Ctx) {
   const { code } = await params;
   if (!isWellFormedProxyCode(code)) return invalidLink();
-  const declined = await withTx({ kind: 'control' }, (tx) => declineProxyLink(tx, code, new Date()));
+  const declined = await withTx({ kind: 'control' }, async (tx) => declineProxyLink(tx, code, await dbNow(tx)));
   if (!declined) return invalidLink();
   return jsonOk({ data: { outcome: 'declined' } }, { headers: PUBLIC_HEADERS });
 }

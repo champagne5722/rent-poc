@@ -43,6 +43,7 @@
     ".next-e2e-3410/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "docs/km"
   ]
 }

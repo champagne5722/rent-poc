@@ -242,6 +242,17 @@ CREATE UNIQUE INDEX ops_invitations_pending_email_idx ON control.ops_invitations
 
 CREATE INDEX ops_invitations_department_idx ON control.ops_invitations (department_id);
 
+-- 營運端資料的建立時間是寫入當下的時間，網站不得寫過去或未來的時間（#909，ADR-0115）。
+-- UPDATE OF created_at：app_rw 對這些表有 UPDATE（ops_roles 與 ops_departments 另有 DELETE），不擋的話建立後可以改成任意時間
+CREATE TRIGGER ops_roles_time_guard BEFORE INSERT OR UPDATE OF created_at ON control.ops_roles
+  FOR EACH ROW EXECUTE FUNCTION control.guard_row_cols('created_at');
+CREATE TRIGGER ops_departments_time_guard BEFORE INSERT OR UPDATE OF created_at ON control.ops_departments
+  FOR EACH ROW EXECUTE FUNCTION control.guard_row_cols('created_at');
+CREATE TRIGGER ops_staff_time_guard BEFORE INSERT OR UPDATE OF created_at ON control.ops_staff
+  FOR EACH ROW EXECUTE FUNCTION control.guard_row_cols('created_at');
+CREATE TRIGGER ops_invitations_time_guard BEFORE INSERT OR UPDATE OF created_at ON control.ops_invitations
+  FOR EACH ROW EXECUTE FUNCTION control.guard_row_cols('created_at');
+
 -- 權限
 REVOKE ALL ON control.ops_roles, control.ops_role_function_units, control.ops_departments,
   control.ops_staff, control.ops_staff_roles, control.ops_invitations FROM PUBLIC, app_rw;

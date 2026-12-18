@@ -90,6 +90,42 @@ REVOKE ALL ON FUNCTION org.documents_guard() FROM PUBLIC;
 CREATE TRIGGER documents_guard BEFORE UPDATE OR DELETE ON org.documents
   FOR EACH ROW EXECUTE FUNCTION org.documents_guard();
 
+-- 文件的時間欄位（#856，ADR-0115 補充 8）：
+--   created_at、updated_at：寫入當下的時間，5 分鐘規則。
+--   completed_at：文件簽完的時間，來自簽署服務商（重送時可能比現在早很多），用服務商事件的界線：
+--     不早於簽署任務、文件、案件三者建立時間中最晚的（再留 60 秒容差），不晚於資料庫時間 300 秒。
+--     紙本的附件二沒有自己的簽署任務（跟著契約書走），下界取文件與案件建立時間中較晚的。
+-- 種子的身分不受限，每個欄位記一筆 demo_seed.write，kind 是欄位名。
+CREATE FUNCTION org.guard_document_time() RETURNS trigger
+LANGUAGE plpgsql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_task text;
+  v_since timestamptz;
+BEGIN
+  IF TG_OP = 'INSERT' OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    PERFORM control.require_clock_w(NEW.created_at, 'org.documents.created_at');
+  END IF;
+  IF (TG_OP = 'INSERT' OR NEW.updated_at IS DISTINCT FROM OLD.updated_at) THEN
+    PERFORM control.require_clock_w(NEW.updated_at, 'org.documents.updated_at');
+  END IF;
+  IF NEW.completed_at IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.completed_at IS DISTINCT FROM OLD.completed_at) THEN
+    SELECT t.id INTO v_task FROM org.sign_tasks t WHERE t.org_id = NEW.org_id AND t.subject_type <> 'contract' AND t.subject_id = NEW.id;
+    v_since := org.sign_task_floor(NEW.org_id, v_task);
+    IF v_since IS NULL THEN
+      SELECT greatest(NEW.created_at, k.created_at) INTO v_since FROM org.cases k WHERE k.org_id = NEW.org_id AND k.id = NEW.case_id;
+    END IF;
+    PERFORM control.require_provider_time(NEW.completed_at, coalesce(v_since, NEW.created_at), 'org.documents.completed_at');
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.guard_document_time() FROM PUBLIC;
+
+CREATE TRIGGER documents_time_guard BEFORE INSERT OR UPDATE OF created_at, updated_at, completed_at ON org.documents
+  FOR EACH ROW EXECUTE FUNCTION org.guard_document_time();
+
 -- ============================================================================
 -- 文件項目
 
@@ -268,7 +304,7 @@ BEGIN
     RAISE EXCEPTION '這種案件沒有這種前提關係' USING ERRCODE = '23514', CONSTRAINT = 'case_links_kind_matches_case';
   END IF;
   IF NEW.kind = 'brokered_under' THEN
-    IF current_user = 'app_rw' THEN
+    IF current_user IN ('app_rw', 'demo_seeder') THEN
       RAISE EXCEPTION '仲介成交的前提關係只由平台帶入' USING ERRCODE = '42501';
     END IF;
     RETURN NEW;

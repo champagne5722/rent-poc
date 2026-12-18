@@ -201,6 +201,71 @@ describe('系統目錄檢查：每個 app_rw 能執行而且收時間或日期�
     }
   });
 
+  // 每一個時間參數（date、timestamp、timestamptz 的輸入參數）都要被檢查，不論函式有一個或兩個以上：
+  // 只檢查其中一個，另一個仍然能帶過去的時間；只有一個參數時也要確認檢查的就是那個參數，不是別的東西。
+  // 不檢查的參數寫在這裡，理由必須說明為什麼它不是系統時間。鍵是「函式.參數」。目前沒有這種參數（整個函式的例外在 EXCEPTIONS）
+  const PARAM_EXCEPTIONS: Record<string, string> = {};
+  const CHECK_CALL = (param: string) => new RegExp(`control\\.(require_clock|require_clock_w|clock_ok|require_today|require_today_w|require_provider_time)\\([^)]*\\b${param}\\b`);
+  const uncheckedParams = (fn: string, src: string, params: string[]) => params.filter((param) => !(`${fn}.${param}` in PARAM_EXCEPTIONS) && !CHECK_CALL(param).test(src));
+
+  /**
+   * 每個 app_rw 能執行的函式，與它的時間輸入參數名稱。
+   * proargtypes 是 oidvector（下標從 0 起），proargnames 是 text[]（下標從 1 起），直接用下標對會錯一位，所以兩邊都用 WITH ORDINALITY（一律從 1 起）。
+   * 有 OUT 參數的函式，proargnames 含全部參數，型別與模式用 proallargtypes 與 proargmodes；只留輸入參數。
+   */
+  const scanTimeParams = async (conn: PGliteInterface, onlyFn?: string) =>
+    (
+      await conn.query<{ fn: string; src: string; params: string[]; unnamed: boolean }>(
+        `SELECT n.nspname || '.' || p.proname AS fn, p.prosrc AS src,
+                ARRAY(
+                  SELECT a.name
+                    FROM unnest(coalesce(p.proallargtypes, p.proargtypes::oid[])) WITH ORDINALITY AS t(typ, ord)
+                    JOIN unnest(p.proargnames) WITH ORDINALITY AS a(name, ord) ON a.ord = t.ord
+                    LEFT JOIN unnest(p.proargmodes) WITH ORDINALITY AS m(mode, ord) ON m.ord = t.ord
+                   WHERE t.typ IN ('date'::regtype::oid, 'timestamp'::regtype::oid, 'timestamptz'::regtype::oid) AND coalesce(m.mode, 'i') IN ('i', 'b', 'v')
+                   ORDER BY t.ord) AS params,
+                (p.proargnames IS NULL AND EXISTS (SELECT 1 FROM unnest(p.proargtypes::oid[]) x WHERE x IN ('date'::regtype::oid, 'timestamp'::regtype::oid, 'timestamptz'::regtype::oid))) AS unnamed
+           FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') AND has_function_privilege('app_rw', p.oid, 'EXECUTE')
+            AND ($1::text IS NULL OR n.nspname || '.' || p.proname = $1)`,
+        [onlyFn ?? null],
+      )
+    ).rows;
+
+  it('檢查方法本身：兩個時間參數只檢查其中一個，會抓到沒檢查的那個', () => {
+    expect(uncheckedParams('x.f', `BEGIN PERFORM control.require_clock_w(p_start, 'x'); END`, ['p_start', 'p_end'])).toEqual(['p_end']);
+    expect(uncheckedParams('x.f', `BEGIN PERFORM control.require_clock_w(p_start, 'x'); PERFORM control.require_clock(p_end); END`, ['p_start', 'p_end'])).toEqual([]);
+    // 參數只在別處出現（沒有放進檢查函式）不算檢查
+    expect(uncheckedParams('x.f', `BEGIN PERFORM control.require_clock_w(p_start, 'x'); RETURN p_end; END`, ['p_start', 'p_end'])).toEqual(['p_end']);
+  });
+
+  it('查詢真的抓得到函式：測試專用的兩參數函式只檢查其中一個，掃描結果能指出沒檢查的那個（證明下標沒有錯位）', async () => {
+    const raw = await testDb.raw();
+    await raw.exec(`
+      CREATE FUNCTION control.zz_probe_two(p_note text, p_start timestamptz, p_end timestamptz) RETURNS void
+      LANGUAGE plpgsql AS $$ BEGIN PERFORM control.require_clock_w(p_start, 'probe'); END $$;
+      GRANT EXECUTE ON FUNCTION control.zz_probe_two(text, timestamptz, timestamptz) TO app_rw`);
+    const [probe] = await scanTimeParams(raw, 'control.zz_probe_two');
+    expect(probe.params).toEqual(['p_start', 'p_end']);
+    expect(uncheckedParams(probe.fn, probe.src, probe.params)).toEqual(['p_end']);
+  });
+
+  it('每一個時間參數都被檢查：函式有一個或兩個以上都一樣；時間參數沒有命名的函式不允許', async () => {
+    const rows = await scanTimeParams(db);
+    const withParams = rows.filter((r) => !(r.fn in EXCEPTIONS) && r.params.length > 0);
+    // 查詢要真的抓到東西：單一參數與多參數的函式都有，否則這個檢查沒有對象
+    expect(withParams.length).toBeGreaterThan(30);
+    expect(rows.filter((r) => !(r.fn in EXCEPTIONS) && r.unnamed).map((r) => r.fn), '時間參數沒有名稱的函式').toEqual([]);
+    const unchecked = withParams.flatMap((r) => uncheckedParams(r.fn, r.src, r.params).map((param) => `${r.fn}.${param}`));
+    expect(unchecked).toEqual([]);
+    // 例外的參數必須還存在並附理由
+    const known = new Set(rows.flatMap((r) => r.params.map((param) => `${r.fn}.${param}`)));
+    for (const [key, reason] of Object.entries(PARAM_EXCEPTIONS)) {
+      expect(known.has(key), `${key} 已不存在，從例外清單移除`).toBe(true);
+      expect(reason.length, `${key} 缺理由`).toBeGreaterThan(3);
+    }
+  });
+
   it('收 p_now 或 p_at 的函式一定在檢查的範圍（型別判斷不會漏掉以名稱判斷的函式）', async () => {
     const { rows } = await db.query<{ fn: string }>(
       `SELECT n.nspname || '.' || p.proname AS fn FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -280,21 +345,61 @@ const audits = async (kind: string) => {
   return rows;
 };
 
-/** 一份合約與它的簽署任務。任務的建立時間是 createdAt（用擁有者身分關掉觸發器寫入，只有測試這樣做）。 */
-async function seedContractWithTask(createdAt: Date) {
+/**
+ * 一份合約與它的簽署任務。任務的建立時間是 createdAt，合約的建立時間是 contractAt（預設比任務早一天，與正式流程一致：合約先於送簽建立）。
+ * 帶 caseAt 時先建一個案件（建立時間是 caseAt），合約新增時就掛在這個案件：正式流程只在新增合約時寫案件編號，有簽署任務後不得改（0317 第 4 條）。
+ * 用擁有者身分關掉時間觸發器寫入，只有測試這樣做。
+ */
+async function seedContractWithTask(createdAt: Date, contractAt: Date = new Date(createdAt.getTime() - 24 * HOUR), caseAt?: Date) {
   await kit.seedBase();
   const contractId = newUlid();
   const taskId = newUlid();
-  await withTx(orgCtx(), (tx) => tx.query(`INSERT INTO org.contracts (id, org_id, fields) VALUES ($1, current_setting('app.org_id', true), '{}'::jsonb)`, [contractId]));
+  const caseId = caseAt ? newUlid() : null;
   await kit.owner(async () => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
+    if (caseId) {
+      await db.exec('ALTER TABLE org.cases DISABLE TRIGGER cases_time_guard');
+      await db.query(
+        `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, created_at, updated_at) VALUES ($1, current_setting('app.org_id', true), 'lease', 'draft', 'managed', '案件', $2, $2)`,
+        [caseId, caseAt],
+      );
+      await db.exec('ALTER TABLE org.cases ENABLE TRIGGER cases_time_guard');
+    }
+    await db.exec('ALTER TABLE org.contracts DISABLE TRIGGER contracts_time_guard');
+    await db.query(`INSERT INTO org.contracts (id, org_id, fields, created_at, case_id) VALUES ($1, current_setting('app.org_id', true), '{}'::jsonb, $2, $3)`, [contractId, contractAt, caseId]);
+    await db.exec('ALTER TABLE org.contracts ENABLE TRIGGER contracts_time_guard');
     await db.exec('ALTER TABLE org.sign_tasks DISABLE TRIGGER sign_tasks_time_guard');
     await db.query(`INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id, created_at) VALUES ($1, $2, 'mock', 'ref-' || $1, 'contract', $3, $4)`, [taskId, ownerOrg, contractId, createdAt]);
     await db.exec('ALTER TABLE org.sign_tasks ENABLE TRIGGER sign_tasks_time_guard');
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
-  return { contractId, taskId };
+  return { contractId, taskId, caseId: caseId ?? '' };
 }
+
+/** 案件的建立時間改成過去（測試用擁有者身分關掉時間觸發器，只有測試這樣做）。 */
+async function backdateCase(caseId: string, at: Date) {
+  await kit.owner(async () => {
+    await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
+    await db.exec('ALTER TABLE org.cases DISABLE TRIGGER cases_time_guard');
+    await db.query('UPDATE org.cases SET created_at = $2 WHERE id = $1', [caseId, at]);
+    await db.exec('ALTER TABLE org.cases ENABLE TRIGGER cases_time_guard');
+    await db.query(`SELECT set_config('app.org_id', '', false)`);
+  });
+}
+
+/** 網站的身分新增案件（時間觸發器照常檢查）。 */
+const insertCase = (id: string, createdAt: Date, updatedAt: Date | null = null) =>
+  withTx(orgCtx(), (tx) =>
+    tx.query(
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, created_at, updated_at) VALUES ($1, current_setting('app.org_id', true), 'lease', 'draft', 'managed', '案件', $2, $3)`,
+      [id, createdAt, updatedAt],
+    ),
+  );
+/** 網站的身分新增案件事件（時間觸發器照常檢查）。 */
+const insertCaseEvent = (caseId: string, type: string, at: Date, payload: Record<string, unknown> = {}) =>
+  withTx(orgCtx(), (tx) =>
+    tx.query(`INSERT INTO org.case_events (id, org_id, case_id, type, payload, occurred_at) VALUES ($1, current_setting('app.org_id', true), $2, $3, $4::jsonb, $5)`, [newUlid(), caseId, type, JSON.stringify(payload), at]),
+  );
 
 const PROVIDER_RANGE = /不得早於簽署任務建立，也不得晚於資料庫時間 5 分鐘/;
 const insertEvent = (contractId: string, type: string, at: Date) =>
@@ -472,6 +577,255 @@ describe('setSeedClock：撥時鐘在稽核鏈留一筆（#5）', () => {
   });
 });
 
+describe('直接寫表的時間欄位：案件、案件事件、合約與營運端資料（#909）', () => {
+
+  it('org.cases：created_at 與 updated_at 超過 5 分鐘被擋（新增與更新），現在通過，更新別的欄位不受影響', async () => {
+    await kit.seedBase();
+    await expect(insertCase(newUlid(), ago(40 * 24 * HOUR))).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    await expect(insertCase(newUlid(), new Date(), ago(40 * 24 * HOUR))).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    await expect(insertCase(newUlid(), new Date(Date.now() + 40 * 24 * HOUR))).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    const id = newUlid();
+    await expect(insertCase(id, new Date(), new Date())).resolves.toBeTruthy();
+    const update = (sql: string, params: unknown[] = []) => withTx(orgCtx(), (tx) => tx.query(sql, [id, ...params]));
+    await expect(update(`UPDATE org.cases SET updated_at = $2 WHERE id = $1`, [ago(40 * 24 * HOUR)])).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    await expect(update(`UPDATE org.cases SET created_at = $2 WHERE id = $1`, [ago(40 * 24 * HOUR)])).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    await expect(update(`UPDATE org.cases SET title = '新標題' WHERE id = $1`)).resolves.toBeTruthy();
+    await expect(update(`UPDATE org.cases SET updated_at = $2 WHERE id = $1`, [new Date()])).resolves.toBeTruthy();
+  });
+
+  it('org.cases：種子的身分不受限，每一個時間欄位在稽核鏈留一筆', async () => {
+    await kit.seedBase();
+    await becomeSeed();
+    await expect(insertCase(newUlid(), ago(40 * 24 * HOUR), ago(39 * 24 * HOUR))).resolves.toBeTruthy();
+    await leaveSeed();
+    const rows = await audits('org.cases.created_at');
+    expect(rows).toHaveLength(1);
+    expect((await audits('org.cases.updated_at')).length).toBe(1);
+  });
+
+  it('org.case_events：一般事件（建立、放棄等）5 分鐘規則；種子放行並記稽核', async () => {
+    await kit.seedBase();
+    const caseId = newUlid();
+    await insertCase(caseId, new Date());
+    for (const type of ['created', 'contract_sent', 'aborted', 'closed']) {
+      await expect(insertCaseEvent(caseId, type, ago(2 * 24 * HOUR)), type).rejects.toThrow(OUT_OF_WINDOW_ANY);
+      await expect(insertCaseEvent(caseId, type, new Date(Date.now() + 40 * 24 * HOUR)), type).rejects.toThrow(OUT_OF_WINDOW_ANY);
+      await expect(insertCaseEvent(caseId, type, new Date()), type).resolves.toBeTruthy();
+    }
+    await becomeSeed();
+    await expect(insertCaseEvent(caseId, 'created', ago(40 * 24 * HOUR))).resolves.toBeTruthy();
+    await leaveSeed();
+    expect((await audits('org.case_events.occurred_at')).length).toBe(1);
+  });
+
+  it('org.case_events：服務商回報的結果（完成、拒簽、撤回，與案件拒絕它們時的 input_rejected）有界線：簽署任務建立之後、不晚於現在 5 分鐘', async () => {
+    // 合約屬於這個案件，簽署任務才算這個案件的（合約新增時就掛在案件，與正式流程一致）
+    const { contractId, caseId } = await seedContractWithTask(ago(10 * 24 * HOUR), undefined, ago(15 * 24 * HOUR));
+    for (const type of ['contract_completed', 'contract_declined', 'contract_voided']) {
+      await expect(insertCaseEvent(caseId, type, ago(2 * 24 * HOUR), { contractId }), `${type} 在任務建立之後`).resolves.toBeTruthy();
+      await expect(insertCaseEvent(caseId, type, ago(11 * 24 * HOUR), { contractId }), `${type} 早於任務建立`).rejects.toThrow(PROVIDER_RANGE);
+      await expect(insertCaseEvent(caseId, type, new Date(Date.now() + 6 * 60_000), { contractId }), `${type} 晚於現在`).rejects.toThrow(PROVIDER_RANGE);
+    }
+    await expect(insertCaseEvent(caseId, 'input_rejected', ago(2 * 24 * HOUR), { inputType: 'contract_completed', contractId })).resolves.toBeTruthy();
+    await expect(insertCaseEvent(caseId, 'input_rejected', ago(11 * 24 * HOUR), { inputType: 'contract_completed', contractId })).rejects.toThrow(PROVIDER_RANGE);
+    // 案件拒絕的是別種輸入：5 分鐘規則
+    await expect(insertCaseEvent(caseId, 'input_rejected', ago(2 * 24 * HOUR), { inputType: 'abandon' })).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    // 文件的結果從 documentId 找簽署任務，文件必須屬於這個案件
+    const documentId = newUlid();
+    await kit.owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
+      // 文件在簽署任務之前建立（服務商事件的下界含文件的建立時間）
+      await db.exec('ALTER TABLE org.documents DISABLE TRIGGER documents_time_guard');
+      await db.query(`INSERT INTO org.documents (id, org_id, case_id, document_type, status, created_at, updated_at) VALUES ($1, $2, $3, 'sublease_consent', 'signing', $4, $4)`, [documentId, ownerOrg, caseId, ago(11 * 24 * HOUR)]);
+      await db.exec('ALTER TABLE org.documents ENABLE TRIGGER documents_time_guard');
+      await db.exec('ALTER TABLE org.sign_tasks DISABLE TRIGGER sign_tasks_time_guard');
+      await db.query(`INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id, created_at) VALUES ($1, $2, 'mock', 'doc-ref', 'sublease_consent', $3, $4)`, [newUlid(), ownerOrg, documentId, ago(10 * 24 * HOUR)]);
+      await db.exec('ALTER TABLE org.sign_tasks ENABLE TRIGGER sign_tasks_time_guard');
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    await expect(insertCaseEvent(caseId, 'document_completed', ago(2 * 24 * HOUR), { documentId })).resolves.toBeTruthy();
+    await expect(insertCaseEvent(caseId, 'document_completed', ago(11 * 24 * HOUR), { documentId })).rejects.toThrow(PROVIDER_RANGE);
+    // 別的案件的簽署任務不能借來當下界：payload 指向本案件以外的合約或文件，退回 5 分鐘規則
+    const otherCase = newUlid();
+    await insertCase(otherCase, new Date());
+    await expect(insertCaseEvent(otherCase, 'contract_completed', ago(2 * 24 * HOUR), { contractId })).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    await expect(insertCaseEvent(otherCase, 'document_completed', ago(2 * 24 * HOUR), { documentId })).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    // 合約的簽署任務不能拿來當文件的下界，反過來也一樣
+    await expect(insertCaseEvent(caseId, 'document_completed', ago(2 * 24 * HOUR), { documentId: contractId })).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    // 找不到簽署任務：退回 5 分鐘規則
+    await expect(insertCaseEvent(caseId, 'contract_completed', ago(2 * 24 * HOUR), { contractId: newUlid() })).rejects.toThrow(OUT_OF_WINDOW_ANY);
+  });
+
+  it('org.contracts.created_at：新增與更新超過 5 分鐘被擋，種子放行並記稽核', async () => {
+    await kit.seedBase();
+    const insert = (at: Date) => withTx(orgCtx(), (tx) => tx.query(`INSERT INTO org.contracts (id, org_id, fields, created_at) VALUES ($1, current_setting('app.org_id', true), '{}'::jsonb, $2)`, [newUlid(), at]));
+    await expect(insert(ago(40 * 24 * HOUR))).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    await expect(insert(new Date())).resolves.toBeTruthy();
+    const id = newUlid();
+    await withTx(orgCtx(), (tx) => tx.query(`INSERT INTO org.contracts (id, org_id, fields) VALUES ($1, current_setting('app.org_id', true), '{}'::jsonb)`, [id]));
+    await expect(withTx(orgCtx(), (tx) => tx.query(`UPDATE org.contracts SET created_at = $2 WHERE id = $1`, [id, ago(40 * 24 * HOUR)]))).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    await becomeSeed();
+    await expect(insert(ago(40 * 24 * HOUR))).resolves.toBeTruthy();
+    await leaveSeed();
+    expect((await audits('org.contracts.created_at')).length).toBe(1);
+  });
+
+  // 觸發器在外鍵與其他限制之前執行，所以被擋的情況只需要最小的列。$2 是 created_at
+  const OPS_INSERTS: Record<string, string> = {
+    ops_roles: `INSERT INTO control.ops_roles (id, name, created_at) VALUES ($1, 'r', $2)`,
+    ops_departments: `INSERT INTO control.ops_departments (id, name, created_at) VALUES ($1, 'd', $2)`,
+    ops_staff: `INSERT INTO control.ops_staff (id, user_id, department_id, created_at) VALUES ($1, $3, $3, $2)`,
+    ops_invitations: `INSERT INTO control.ops_invitations (id, email, display_name, token_hash, expires_at, department_id, role_ids, created_at)
+      VALUES ($1, 'a@example.com', 'n', repeat('a', 64), now(), $3, ARRAY[$3], $2)`,
+  };
+  it.each(Object.keys(OPS_INSERTS))('control.%s.created_at：超過 5 分鐘被擋', async (table) => {
+    const run = (at: Date) => withTx({ kind: 'control' }, (tx) => tx.query(OPS_INSERTS[table], ['ops_staff', 'ops_invitations'].includes(table) ? [newUlid(), at, newUlid()] : [newUlid(), at]));
+    await expect(run(ago(40 * 24 * HOUR))).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    await expect(run(new Date(Date.now() + 40 * 24 * HOUR))).rejects.toThrow(OUT_OF_WINDOW_ANY);
+  });
+
+  it('ops_roles 與 ops_departments：現在通過', async () => {
+    await expect(withTx({ kind: 'control' }, (tx) => tx.query(OPS_INSERTS.ops_roles, [newUlid(), new Date()]))).resolves.toBeTruthy();
+    await expect(withTx({ kind: 'control' }, (tx) => tx.query(OPS_INSERTS.ops_departments, [newUlid(), new Date()]))).resolves.toBeTruthy();
+  });
+
+  it('ops_roles：種子的身分放行並記稽核', async () => {
+    const run = (at: Date) => withTx({ kind: 'control' }, (tx) => tx.query(`INSERT INTO control.ops_roles (id, name, created_at) VALUES ($1, $3, $2)`, [newUlid(), at, `角色${newUlid()}`]));
+    await becomeSeed();
+    await expect(run(ago(40 * 24 * HOUR))).resolves.toBeTruthy();
+    await leaveSeed();
+    expect((await audits('control.ops_roles.created_at')).length).toBe(1);
+  });
+});
+
+describe('服務商事件的下界：借用別的時間的繞法都被擋下（#856 第三次審查）', () => {
+  const taskAt = () => ago(10 * 24 * HOUR);
+
+  it('改簽署任務的標的：任務的組織、標的種類與標的 ID 建立後不得修改', async () => {
+    const { taskId, contractId } = await seedContractWithTask(taskAt());
+    const update = (sql: string, params: unknown[]) => withTx(orgCtx(), (tx) => tx.query(sql, [taskId, ...params]));
+    await expect(update('UPDATE org.sign_tasks SET subject_id = $2 WHERE id = $1', [newUlid()])).rejects.toThrow(/簽署任務的組織與簽署標的建立後不得修改/);
+    await expect(update(`UPDATE org.sign_tasks SET subject_type = 'handover_certificate' WHERE id = $1`, [])).rejects.toThrow(/簽署任務的組織與簽署標的建立後不得修改/);
+    await expect(update('UPDATE org.sign_tasks SET org_id = $2 WHERE id = $1', [practiceOrg])).rejects.toThrow();
+    // 改別的欄位不受影響，標的值相同的寫入也放行
+    await expect(update(`UPDATE org.sign_tasks SET status = 'completed', subject_id = $2 WHERE id = $1`, [contractId])).resolves.toBeTruthy();
+  });
+
+  it('改合約的案件：合約有簽署任務之後 case_id 不得修改；沒有簽署任務的合約照舊可以改', async () => {
+    const { contractId } = await seedContractWithTask(taskAt(), undefined, ago(12 * 24 * HOUR));
+    const [caseA, caseB] = [newUlid(), newUlid()];
+    await insertCase(caseA, new Date());
+    await insertCase(caseB, new Date());
+    const setCase = (id: string, caseId: string | null) => withTx(orgCtx(), (tx) => tx.query('UPDATE org.contracts SET case_id = $2 WHERE id = $1', [id, caseId]));
+    await expect(setCase(contractId, caseB)).rejects.toThrow(/已有簽署任務的合約不得改案件/);
+    await expect(setCase(contractId, null)).rejects.toThrow(/已有簽署任務的合約不得改案件/);
+    const bare = newUlid();
+    await withTx(orgCtx(), (tx) => tx.query(`INSERT INTO org.contracts (id, org_id, fields) VALUES ($1, current_setting('app.org_id', true), '{}'::jsonb)`, [bare]));
+    await expect(setCase(bare, caseA)).resolves.toBeTruthy();
+    await expect(setCase(bare, caseB)).resolves.toBeTruthy();
+  });
+
+  it('下界取簽署任務、合約、案件三者建立時間中最晚的：合約晚於任務建立時，事件不得早於合約', async () => {
+    // 任務是 10 天前的（借來的舊任務），合約是 1 天前建的：事件落在任務之後、合約之前，被擋
+    const { contractId } = await seedContractWithTask(taskAt(), ago(24 * HOUR));
+    await expect(insertEvent(contractId, 'signer_signed', ago(5 * 24 * HOUR))).rejects.toThrow(PROVIDER_RANGE);
+    await expect(insertEvent(contractId, 'signer_signed', ago(12 * HOUR))).resolves.toBeTruthy();
+  });
+
+  it('案件的建立時間也是下界：合約與任務很早、案件很晚時，案件事件不得早於案件建立', async () => {
+    const { contractId, caseId } = await seedContractWithTask(taskAt(), ago(11 * 24 * HOUR), ago(2 * 24 * HOUR));
+    await expect(insertCaseEvent(caseId, 'contract_completed', ago(5 * 24 * HOUR), { contractId })).rejects.toThrow(PROVIDER_RANGE);
+    await expect(insertCaseEvent(caseId, 'contract_completed', ago(24 * HOUR), { contractId })).resolves.toBeTruthy();
+    // 合約事件與簽署人的簽署時間也用同一個下界
+    await expect(insertEvent(contractId, 'completed', ago(5 * 24 * HOUR))).rejects.toThrow(PROVIDER_RANGE);
+  });
+
+  it('紙本附件二沒有簽署任務：文件的結果事件下界取文件與案件建立時間中較晚的，不退回 5 分鐘規則', async () => {
+    // 紙本的附件二跟著契約書簽，不另建簽署任務（src/lib/case-documents/paper.ts）。業者延遲補送時，事件時間是對方確認的時間，可能早於現在很多
+    await kit.seedBase();
+    const caseId = newUlid();
+    const documentId = newUlid();
+    await insertCase(caseId, new Date());
+    await backdateCase(caseId, ago(15 * 24 * HOUR));
+    await kit.owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
+      await db.exec('ALTER TABLE org.documents DISABLE TRIGGER documents_time_guard');
+      await db.query(`INSERT INTO org.documents (id, org_id, case_id, document_type, status, created_at, updated_at) VALUES ($1, $2, $3, 'sublease_consent', 'signing', $4, $4)`, [documentId, ownerOrg, caseId, ago(10 * 24 * HOUR)]);
+      await db.exec('ALTER TABLE org.documents ENABLE TRIGGER documents_time_guard');
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    for (const type of ['document_completed', 'document_declined', 'document_voided']) {
+      await expect(insertCaseEvent(caseId, type, ago(11 * 24 * HOUR), { documentId }), `${type} 早於文件建立`).rejects.toThrow(PROVIDER_RANGE);
+      await expect(insertCaseEvent(caseId, type, ago(2 * 24 * HOUR), { documentId }), `${type} 在文件建立之後`).resolves.toBeTruthy();
+    }
+    await expect(insertCaseEvent(caseId, 'input_rejected', ago(2 * 24 * HOUR), { inputType: 'document_completed', documentId })).resolves.toBeTruthy();
+    // 別的案件的文件不能借來當下界：退回 5 分鐘規則
+    const otherCase = newUlid();
+    await insertCase(otherCase, new Date());
+    await expect(insertCaseEvent(otherCase, 'document_completed', ago(2 * 24 * HOUR), { documentId })).rejects.toThrow(OUT_OF_WINDOW_ANY);
+  });
+
+  it('下界有 60 秒容差：早於下界 30 秒可收，早於 10 分鐘被擋（服務商與平台的時鐘有誤差）', async () => {
+    const task = taskAt();
+    const { contractId } = await seedContractWithTask(task, new Date(task.getTime() - 24 * HOUR));
+    await expect(insertEvent(contractId, 'signer_signed', new Date(task.getTime() - 30_000))).resolves.toBeTruthy();
+    await expect(insertEvent(contractId, 'signer_signed', new Date(task.getTime() - 10 * 60_000))).rejects.toThrow(PROVIDER_RANGE);
+    // 上界不放寬
+    await expect(insertEvent(contractId, 'signer_signed', new Date(Date.now() + 6 * 60_000))).rejects.toThrow(PROVIDER_RANGE);
+  });
+});
+
+describe('org.documents 的時間欄位（#856 第三次審查）', () => {
+  /** 文件與它的簽署任務。文件建立在任務之前一天，案件更早。用擁有者身分關掉時間觸發器寫入，只有測試這樣做。 */
+  async function seedDocument(taskCreatedAt: Date) {
+    await kit.seedBase();
+    const caseId = newUlid();
+    await insertCaseRow(caseId);
+    await backdateCase(caseId, new Date(taskCreatedAt.getTime() - 2 * 24 * HOUR));
+    const documentId = newUlid();
+    await kit.owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
+      await db.exec('ALTER TABLE org.documents DISABLE TRIGGER documents_time_guard');
+      await db.query(`INSERT INTO org.documents (id, org_id, case_id, document_type, status, created_at, updated_at) VALUES ($1, $2, $3, 'sublease_consent', 'signing', $4, $4)`, [documentId, ownerOrg, caseId, new Date(taskCreatedAt.getTime() - 24 * HOUR)]);
+      await db.exec('ALTER TABLE org.documents ENABLE TRIGGER documents_time_guard');
+      await db.exec('ALTER TABLE org.sign_tasks DISABLE TRIGGER sign_tasks_time_guard');
+      await db.query(`INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id, created_at) VALUES ($1, $2, 'mock', 'doc-' || $1, 'sublease_consent', $3, $4)`, [newUlid(), ownerOrg, documentId, taskCreatedAt]);
+      await db.exec('ALTER TABLE org.sign_tasks ENABLE TRIGGER sign_tasks_time_guard');
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    return { caseId, documentId };
+  }
+  const insertCaseRow = (id: string) =>
+    withTx(orgCtx(), (tx) => tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, current_setting('app.org_id', true), 'lease', 'draft', 'managed', '案件')`, [id]));
+  const complete = (id: string, completedAt: Date, updatedAt: Date = new Date()) =>
+    withTx(orgCtx(), (tx) => tx.query(`UPDATE org.documents SET status = 'completed', completed_at = $2, updated_at = $3 WHERE id = $1`, [id, completedAt, updatedAt]));
+
+  it('completed_at 用服務商的界線：任務與文件建立之後可以很早，早於下界或晚於現在 5 分鐘被擋', async () => {
+    const { documentId } = await seedDocument(ago(10 * 24 * HOUR));
+    await expect(complete(documentId, ago(11 * 24 * HOUR))).rejects.toThrow(PROVIDER_RANGE);
+    await expect(complete(documentId, new Date(Date.now() + 6 * 60_000))).rejects.toThrow(PROVIDER_RANGE);
+    await expect(complete(documentId, ago(2 * 24 * HOUR))).resolves.toBeTruthy();
+  });
+
+  it('updated_at 與 created_at 用 5 分鐘規則：重送的事件時間可以早，這一列的更新時間不行', async () => {
+    const { documentId, caseId } = await seedDocument(ago(10 * 24 * HOUR));
+    await expect(complete(documentId, ago(2 * 24 * HOUR), ago(2 * 24 * HOUR))).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    await expect(withTx(orgCtx(), (tx) => tx.query(`INSERT INTO org.documents (id, org_id, case_id, document_type, created_at) VALUES ($1, current_setting('app.org_id', true), $2, 'property_disclosure', $3)`, [newUlid(), caseId, ago(3 * 24 * HOUR)]))).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    await expect(withTx(orgCtx(), (tx) => tx.query(`INSERT INTO org.documents (id, org_id, case_id, document_type) VALUES ($1, current_setting('app.org_id', true), $2, 'property_disclosure')`, [newUlid(), caseId]))).resolves.toBeTruthy();
+  });
+
+  it('種子的身分不受限，每個欄位記一筆稽核，kind 是欄位名', async () => {
+    const { documentId, caseId } = await seedDocument(ago(10 * 24 * HOUR));
+    await becomeSeed();
+    await expect(complete(documentId, ago(11 * 24 * HOUR), ago(11 * 24 * HOUR))).resolves.toBeTruthy();
+    await expect(withTx(orgCtx(), (tx) => tx.query(`INSERT INTO org.documents (id, org_id, case_id, document_type, created_at, updated_at) VALUES ($1, current_setting('app.org_id', true), $2, 'property_disclosure', $3, $3)`, [newUlid(), caseId, ago(30 * 24 * HOUR)]))).resolves.toBeTruthy();
+    await leaveSeed();
+    expect((await audits('org.documents.completed_at')).length).toBe(1);
+    expect((await audits('org.documents.updated_at')).length).toBe(2);
+    expect((await audits('org.documents.created_at')).length).toBe(1);
+  });
+});
+
 describe('種子角色的建置檔：建立後檢查成員關係（#12）', () => {
   const sql = readFileSync(DEMO_SEEDER_SQL, 'utf8');
   it('正常的環境：可重複執行，不丟例外', async () => {
@@ -485,10 +839,16 @@ describe('種子角色的建置檔：建立後檢查成員關係（#12）', () =
     await expect(raw.exec(sql)).rejects.toThrow(/demo_seeder 不得是 app_rw 以外角色的成員：extra_power/);
   });
 
-  it('app_rw 是 demo_seeder 的成員：丟例外（PostgreSQL 的循環授權檢查或這裡的檢查，兩者都不得通過）', async () => {
+  it('app_rw 已經是 demo_seeder 的成員：先被這個檔案的檢查擋下，錯誤訊息是自訂的，不是 PostgreSQL 的循環授權錯誤', async () => {
     const raw = await testDb.raw();
+    // 成員關係的方向反過來：demo_seeder 不是 app_rw 的成員，app_rw 是 demo_seeder 的成員
     await raw.exec('REVOKE app_rw FROM demo_seeder');
     await raw.exec('GRANT demo_seeder TO app_rw');
-    await expect(raw.exec(sql)).rejects.toThrow(/demo_seeder|app_rw/);
+    const failure = await raw.exec(sql).then(
+      () => null,
+      (e: Error) => e.message,
+    );
+    expect(failure).toMatch(/app_rw 不得是 demo_seeder 的成員（網站的連線能 SET ROLE 成種子的身分）/);
+    expect(failure).not.toMatch(/circular|循環/i);
   });
 });
