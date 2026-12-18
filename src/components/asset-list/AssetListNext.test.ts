@@ -156,3 +156,27 @@ describe('開到資產詳情（#888）', () => {
   });
 });
 
+
+describe('資料庫的資料（#912）：沒有示範帳號', () => {
+  const live = rowsOf('lin@example.com');
+  const liveHtml = () => renderToStaticMarkup(createElement(AssetListNext, { rows: live }));
+
+  it('沒有示範資料標記與示範帳號切換，頁首說明健康度的依據', () => {
+    const t = text(liveHtml());
+    expect(t).not.toContain('示範資料');
+    expect(t).not.toContain('示範帳號');
+    expect(t).toContain('健康度只依案件與租期判斷，帳務與修繕的資料還沒有寫入。');
+    expect(liveHtml()).toMatch(new RegExp(`<h1[^>]*>${NAV_LABEL.properties}</h1>`));
+  });
+
+  it('列與摘要開到物件詳情（資料庫的編號），不帶示範帳號；沒有案件時間軸的連結', () => {
+    const c = assetListConfig(live, undefined, () => undefined);
+    const row = property('lin@example.com', 'RE-01');
+    expect(c.open.href!(row)).toBe('/properties/RE-01');
+    const peekHtml = renderToStaticMarkup(createElement('div', null, c.open.peek!(row)));
+    expect(peekHtml).not.toContain('tab=cases');
+    expect(peekHtml).not.toContain('account=');
+    const unestablished = rowsOf('huang@example.com').find((r) => r.view === 'property' && !r.established)!;
+    expect(c.open.href!(unestablished)).toBeNull();
+  });
+});
