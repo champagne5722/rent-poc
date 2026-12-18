@@ -1,5 +1,5 @@
 // 對 DATABASE_URL 指向的 PostgreSQL 建立示範資料（#856，規格 docs/research/rebuild-845/mock-data-spec-2026-12-17.md）。
-// 先執行 npm run db:migrate，再執行 node scripts/db/create-demo-seeder.mjs 建立種子角色（需要 ADMIN_DATABASE_URL 與 DEMO_SEEDER_PASSWORD）。
+// 先執行 npm run db:migrate，再用管理者身分建立種子角色並設密碼（做法在 docs/data-model.md「時間的規則」的「種子的連線」）。
 // DATABASE_URL 的登入身分必須是 demo_seeder，不是 app_rw：種子要寫過去的時間，資料庫只對 demo_seeder 放行，
 // 而且每一筆帶入時間的寫入都記在稽核鏈（ADR-0115）。用 app_rw 連線時，帶入過去時間的寫入會被資料庫擋下（22023）。
 // demo_seeder 的權限與 app_rw 相同，差別只有時間規則；不得用管理者或資料庫擁有者身分連線。
