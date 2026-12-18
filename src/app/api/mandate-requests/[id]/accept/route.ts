@@ -14,6 +14,7 @@ import {
 import { getPracticeRequest } from '@/lib/mandate-requests/repository';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
+import { requestNow } from '@/lib/pg/request-now';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -34,7 +35,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   if (!isUlid(id)) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
   const body = (await readJson(request)) as Record<string, unknown> | undefined;
   const managerId = body?.manager_employment_id;
-  const now = new Date();
+  const now = await requestNow();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.accept', { type: 'org' });
     if (!rc.hasPracticeEntity) return jsonError(403, NOT_PRACTICE_ORG_MESSAGE);

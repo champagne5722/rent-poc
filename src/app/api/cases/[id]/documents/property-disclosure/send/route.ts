@@ -6,6 +6,7 @@ import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/rout
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTxAs } from '@/lib/org-route';
 import { signingErrorResponse } from '@/lib/signing-module';
+import { dbNow } from '@/lib/pg/clock';
 
 /**
  * 送簽不動產說明書（ADR-0112 決議 6）。檔案與經紀人由經紀業者提供，出租人與承租人取自租賃契約書的草稿。不收本文。
@@ -19,7 +20,7 @@ export async function POST(_request: NextRequest, { params }: CaseRouteCtx) {
     const record = await getCase(tx, caseId);
     if (!record?.currentContractId) return caseNotFound();
     await authorize(tx, 'contract.draft_send', { type: 'contract', id: record.currentContractId });
-    prepared = await prepareDisclosure(tx, caseId, new Date());
+    prepared = await prepareDisclosure(tx, caseId, await dbNow(tx));
     return prepared.ok ? jsonOk({ data: { id: prepared.document.id } }) : jsonError(409, prepared.message, 'disclosure_not_sendable');
   });
   const ready = prepared as Awaited<ReturnType<typeof prepareDisclosure>> | null;

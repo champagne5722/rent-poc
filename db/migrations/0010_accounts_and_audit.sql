@@ -242,6 +242,17 @@ CREATE UNIQUE INDEX ops_invitations_pending_email_idx ON control.ops_invitations
 
 CREATE INDEX ops_invitations_department_idx ON control.ops_invitations (department_id);
 
+-- 營運端資料的建立時間是寫入當下的時間，網站不得寫過去或未來的時間（#909，ADR-0115）。
+-- UPDATE OF created_at：app_rw 對這些表有 UPDATE（ops_roles 與 ops_departments 另有 DELETE），不擋的話建立後可以改成任意時間
+CREATE TRIGGER ops_roles_time_guard BEFORE INSERT OR UPDATE OF created_at ON control.ops_roles
+  FOR EACH ROW EXECUTE FUNCTION control.guard_row_cols('created_at');
+CREATE TRIGGER ops_departments_time_guard BEFORE INSERT OR UPDATE OF created_at ON control.ops_departments
+  FOR EACH ROW EXECUTE FUNCTION control.guard_row_cols('created_at');
+CREATE TRIGGER ops_staff_time_guard BEFORE INSERT OR UPDATE OF created_at ON control.ops_staff
+  FOR EACH ROW EXECUTE FUNCTION control.guard_row_cols('created_at');
+CREATE TRIGGER ops_invitations_time_guard BEFORE INSERT OR UPDATE OF created_at ON control.ops_invitations
+  FOR EACH ROW EXECUTE FUNCTION control.guard_row_cols('created_at');
+
 -- 權限
 REVOKE ALL ON control.ops_roles, control.ops_role_function_units, control.ops_departments,
   control.ops_staff, control.ops_staff_roles, control.ops_invitations FROM PUBLIC, app_rw;
@@ -882,7 +893,82 @@ REVOKE ALL ON control.inbox_messages FROM PUBLIC;
 REVOKE ALL ON control.inbox_messages FROM app_rw;
 
 -- 不給 DELETE：事件到達的紀錄只增不刪，保存期限另行決定
-GRANT SELECT, INSERT, UPDATE ON control.inbox_messages TO app_rw;
+-- 不給 INSERT 與 UPDATE（#856，ADR-0115）：occurred_at 是簽署服務商的事件時間，會成為合約歷程與簽署人的簽署時間。
+-- 網站的身分若能直接寫這張表，就能自己編一筆「某人在某時簽了」。所以只開放讀取，寫入只經下面兩個函式：
+--   control.inbox_insert：webhook 驗簽之後寫入，只收驗簽後的欄位。occurred_at 存服務商原值，received_at 一律是資料庫的 now()。
+--   control.inbox_transition：狀態轉移（認領、完成、略過、失敗），不收任何時間，時間欄位都由資料庫的 now() 寫。
+GRANT SELECT ON control.inbox_messages TO app_rw;
+
+-- 誰能呼叫：app_rw（webhook 的 route 與 mock、紙本的簽署模組）。
+-- 回什麼：新增時回新列的編號；相同服務商與 body 雜湊已存在（服務商重送）時回零列。
+CREATE FUNCTION control.inbox_insert(
+  p_id text, p_provider text, p_body_sha256 text, p_task_ref text, p_event_type text,
+  p_event_email text, p_event_reason text, p_occurred_at timestamptz
+) RETURNS TABLE (id text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, control, pg_temp
+AS $$
+#variable_conflict use_column
+BEGIN
+  RETURN QUERY
+  INSERT INTO control.inbox_messages (id, provider, body_sha256, provider_task_ref, event_type, event_email, event_reason, occurred_at, received_at, updated_at)
+  VALUES (p_id, p_provider, p_body_sha256, p_task_ref, p_event_type, p_event_email, p_event_reason, p_occurred_at, now(), now())
+  ON CONFLICT (provider, body_sha256) DO NOTHING
+  RETURNING control.inbox_messages.id;
+END
+$$;
+REVOKE ALL ON FUNCTION control.inbox_insert(text, text, text, text, text, text, text, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION control.inbox_insert(text, text, text, text, text, text, text, timestamptz) TO app_rw;
+
+-- 狀態轉移。p_to 是目標狀態：
+--   processing  認領：pending 轉 processing，次數加一。別的交易正在認領，或同一個服務商任務有較早的事件還沒處理完時回零列。
+--   done、ignored  處理完成：只有 processing 能轉。p_note 寫進 last_error（略過的原因）。
+--   failed      記一次失敗：只有 processing 能轉。次數超過 p_max_retries 轉 dead，否則回 pending。
+-- 回什麼：轉移後的整列，沒有轉移時回零列。
+CREATE FUNCTION control.inbox_transition(p_id text, p_to text, p_note text DEFAULT NULL, p_max_retries integer DEFAULT 5)
+RETURNS SETOF control.inbox_messages
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, control, pg_temp
+AS $$
+BEGIN
+  IF p_to = 'processing' THEN
+    RETURN QUERY
+    UPDATE control.inbox_messages m
+       SET status = 'processing', attempts = m.attempts + 1, updated_at = now()
+     WHERE m.id = (
+       SELECT c.id FROM control.inbox_messages c
+        WHERE c.id = p_id AND c.status = 'pending'
+          AND NOT EXISTS (
+            SELECT 1 FROM control.inbox_messages e
+             WHERE e.provider = c.provider AND e.provider_task_ref = c.provider_task_ref
+               AND e.status IN ('pending', 'processing') AND e.id < c.id
+          )
+          FOR UPDATE OF c SKIP LOCKED
+     )
+    RETURNING m.*;
+  ELSIF p_to IN ('done', 'ignored') THEN
+    RETURN QUERY
+    UPDATE control.inbox_messages m
+       SET status = p_to, last_error = p_note, updated_at = now(), processed_at = now()
+     WHERE m.id = p_id AND m.status = 'processing'
+    RETURNING m.*;
+  ELSIF p_to = 'failed' THEN
+    RETURN QUERY
+    UPDATE control.inbox_messages m
+       SET status = CASE WHEN m.attempts > p_max_retries THEN 'dead' ELSE 'pending' END,
+           last_error = p_note, updated_at = now(),
+           processed_at = CASE WHEN m.attempts > p_max_retries THEN now() ELSE NULL END
+     WHERE m.id = p_id AND m.status = 'processing'
+    RETURNING m.*;
+  ELSE
+    RAISE EXCEPTION '不認得的 inbox 狀態轉移：%', p_to USING ERRCODE = '22023';
+  END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION control.inbox_transition(text, text, text, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION control.inbox_transition(text, text, text, integer) TO app_rw;
 
 -- control.timer_fires：計時器的冪等紀錄（ADR-0020 決議 7，ADR-0016 決議 18）
 -- 冪等鍵是「主體:事件:日期」。scan-timers 在執行效果的同一個交易寫入這一列：

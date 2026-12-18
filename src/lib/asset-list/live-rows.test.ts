@@ -1,0 +1,264 @@
+import { describe, expect, it } from 'vitest';
+import { buildLiveAssetRows, type LiveAssetInput, type LiveCase, type LiveMovable, type LiveProperty } from './live-rows';
+import type { MovableAssetRow, PropertyAssetRow } from './row';
+
+// 新版資產列表的真實資料列（#912）。輸入是從資料庫讀出的事實，輸出是和示範資料同一種列（#873）。
+// 流動狀況由案件與公開刊登推導，列上沒有狀態欄；看得到哪些資產由資料庫的權限決定，這裡只驗推導。
+
+const TODAY = '2026-12-18';
+const OWNER = 'ORG-OWNER';
+const OPERATOR = 'ORG-OPERATOR';
+
+const unit = (id: string, label = '整戶') => ({ rentalUnitId: id, label });
+const property = (over: Partial<LiveProperty> & Pick<LiveProperty, 'id'>): LiveProperty => ({
+  address: `臺北市大安區測試路 ${over.id} 號`,
+  stage: 'property',
+  failed: false,
+  type: '整層住家',
+  size: 20,
+  owned: true,
+  units: [unit(`${over.id}-U1`)],
+  holders: [{ name: '王**', mode: 'sole', shareNum: null, shareDen: null, presumed: false }],
+  ...over,
+});
+const lcase = (over: Partial<LiveCase> & Pick<LiveCase, 'id' | 'kind' | 'state' | 'unitIds'>): LiveCase => ({
+  hostOrgId: OWNER,
+  hostOrgName: '王家',
+  businessType: over.kind === 'lease' ? 'self_managed' : null,
+  termStart: null,
+  termEnd: null,
+  ...over,
+});
+const movable = (over: Partial<LiveMovable> & Pick<LiveMovable, 'id'>): LiveMovable => ({
+  categoryName: '家電',
+  physical: true,
+  kindName: '冷氣',
+  name: null,
+  quantity: 1,
+  usage: 'in_use',
+  retiredOn: null,
+  retiredReason: null,
+  rentalUnitId: null,
+  locationNote: null,
+  holders: [{ name: '王**', mode: 'sole', shareNum: null, shareDen: null, presumed: false }],
+  unconfirmed: false,
+  ...over,
+});
+const input = (over: Partial<LiveAssetInput> = {}): LiveAssetInput => ({
+  viewer: { orgId: OWNER, capabilities: [] },
+  today: TODAY,
+  properties: [],
+  movables: [],
+  cases: [],
+  publishedUnitIds: new Set(),
+  ...over,
+});
+const props = (rows: ReturnType<typeof buildLiveAssetRows>) => rows.filter((r): r is PropertyAssetRow => r.view === 'property');
+const movs = (rows: ReturnType<typeof buildLiveAssetRows>) => rows.filter((r): r is MovableAssetRow => r.view !== 'property');
+
+describe('流動狀況：由案件與公開刊登推導，資料沒有狀態欄', () => {
+  const p = property({ id: 'P1', units: [unit('A'), unit('B', '分租 301'), unit('C', '分租 302'), unit('D', '分租 303')] });
+  const cases = [
+    lcase({ id: 'K1', kind: 'lease', state: 'active', unitIds: ['A'], businessType: 'self_managed', termStart: '2026-01-01', termEnd: '2027-12-31' }),
+    lcase({ id: 'K2', kind: 'letting_mandate', state: 'active', unitIds: ['B'], hostOrgId: OPERATOR, hostOrgName: '小日子' }),
+    lcase({ id: 'K3', kind: 'lease', state: 'draft', unitIds: ['C'] }),
+  ];
+
+  it('租約生效是出租中；委託租賃生效、租約草稿是招租中；什麼都沒有是閒置', () => {
+    const [row] = props(buildLiveAssetRows(input({ properties: [p], cases })));
+    expect(row.units.map((u) => [u.label, u.flow])).toEqual([
+      ['整戶', 'renting'],
+      ['分租 301', 'letting'],
+      ['分租 302', 'letting'],
+      ['分租 303', 'idle'],
+    ]);
+    expect(row.flowCounts).toEqual({ renting: 1, letting: 2, idle: 1 });
+  });
+
+  it('單位有自己的公開刊登時，沒有案件的單位也是招租中', () => {
+    const [row] = props(buildLiveAssetRows(input({ properties: [p], cases, publishedUnitIds: new Set(['D']) })));
+    expect(row.units.find((u) => u.label === '分租 303')?.flow).toBe('letting');
+  });
+
+  it('已結束的案件不算：租約已結案的單位是閒置', () => {
+    const [row] = props(buildLiveAssetRows(input({ properties: [p], cases: [lcase({ id: 'K9', kind: 'lease', state: 'closed', unitIds: ['A'] })] })));
+    expect(row.units[0].flow).toBe('idle');
+    expect(row.currentFlow).toBe('沒有進行中的案件');
+  });
+
+  it('包租案件生效的單位是出租中，轉租生效也是', () => {
+    const rows = props(
+      buildLiveAssetRows(
+        input({
+          properties: [property({ id: 'P2', units: [unit('X'), unit('Y')] })],
+          cases: [
+            lcase({ id: 'M1', kind: 'master_lease', state: 'active', unitIds: ['X'], hostOrgId: OPERATOR, hostOrgName: '全方位' }),
+            lcase({ id: 'S1', kind: 'sublease', state: 'active', unitIds: ['Y'], hostOrgId: OPERATOR, hostOrgName: '全方位' }),
+          ],
+        }),
+      ),
+    );
+    expect(rows[0].units.map((u) => u.flow)).toEqual(['renting', 'renting']);
+  });
+
+  it('出租方式、案件與「目前的流動」照案件推導', () => {
+    const [row] = props(buildLiveAssetRows(input({ properties: [p], cases })));
+    expect(row.units[0].rentalMode).toBe('自己出租');
+    expect(row.units[1].rentalMode).toBe('純代租');
+    expect(row.units[0].cases[0]).toMatchObject({ kind: 'lease', stateLabel: '生效中', host: '王家', term: '2026-01-01 至 2027-12-31' });
+    expect(row.currentFlow).toBe('租賃案件 2 件（草稿、生效中）・委託租賃案件（生效中）');
+  });
+
+  it('列上沒有任何流動狀況的欄位，只有推導出來的計數', () => {
+    const [row] = props(buildLiveAssetRows(input({ properties: [p], cases })));
+    expect(Object.keys(row)).not.toContain('flow');
+    expect(Object.keys(row)).not.toContain('flowStatus');
+  });
+});
+
+describe('看得到的範圍：業者只列自己主辦的案件，物件持有人資料屬屋主', () => {
+  const p = property({ id: 'P3', owned: false, holders: null, units: [unit('U')] });
+  const cases = [
+    lcase({ id: 'L1', kind: 'letting_mandate', state: 'active', unitIds: ['U'], hostOrgId: OPERATOR, hostOrgName: '小日子' }),
+    lcase({ id: 'L2', kind: 'management', state: 'active', unitIds: ['U'], hostOrgId: 'ORG-OTHER', hostOrgName: '別家' }),
+  ];
+
+  it('受託的物件：只列自己主辦的案件，持有寫明資料在屋主那裡', () => {
+    const [row] = props(buildLiveAssetRows(input({ viewer: { orgId: OPERATOR, capabilities: ['rental_management'] }, properties: [p], cases })));
+    expect(row.units[0].cases.map((c) => c.host)).toEqual(['小日子']);
+    expect(row.holding.form).toBe('none');
+    expect(row.holding.text).toContain('屋主');
+  });
+
+  it('自己的物件：列出讀得到的全部案件', () => {
+    const own = property({ id: 'P4', units: [unit('V')] });
+    const [row] = props(buildLiveAssetRows(input({ properties: [own], cases: cases.map((c) => ({ ...c, unitIds: ['V'] })) })));
+    expect(row.units[0].cases).toHaveLength(2);
+  });
+});
+
+describe('發起流動：業者不能發起專屬期間已有進行中案件的類型', () => {
+  it('屋主的物件列出可新增的案件；單位已有委託管理時不再列委託管理', () => {
+    const p = property({ id: 'P5', units: [unit('W')] });
+    const [free] = props(buildLiveAssetRows(input({ properties: [p] })));
+    expect(free.actions.map((a) => a.kind)).toEqual(['lease', 'management', 'letting_mandate', 'master_lease']);
+    const [busy] = props(buildLiveAssetRows(input({ properties: [p], cases: [lcase({ id: 'G', kind: 'management', state: 'active', unitIds: ['W'], hostOrgId: OPERATOR, hostOrgName: '甲' })] })));
+    expect(busy.actions.map((a) => a.kind)).not.toContain('management');
+  });
+
+  it('受託的物件，業者只能發起自己業別的案件', () => {
+    const p = property({ id: 'P6', owned: false, holders: null });
+    const [row] = props(buildLiveAssetRows(input({ viewer: { orgId: OPERATOR, capabilities: ['rental_management'] }, properties: [p] })));
+    expect(row.actions.map((a) => a.kind)).toEqual(['lease']);
+  });
+});
+
+describe('登錄申請與健康度', () => {
+  it('審核中與被退回的登錄申請標尚未成立，不評健康度、沒有租賃單位', () => {
+    const rows = props(buildLiveAssetRows(input({ properties: [property({ id: 'R1', stage: 'registration' }), property({ id: 'R2', stage: 'registration', failed: true })] })));
+    for (const r of rows) {
+      expect(r.established).toBe(false);
+      expect(r.health).toBe('not_established');
+      expect(r.units).toEqual([]);
+    }
+    expect(rows.find((r) => r.id === 'R1')?.healthReasons[0]).toContain('審核中');
+    expect(rows.find((r) => r.id === 'R2')?.healthReasons[0]).toContain('退回');
+  });
+
+  it('沒有進行中的案件是沒有業務，有案件而沒有問題是正常', () => {
+    const [none] = props(buildLiveAssetRows(input({ properties: [property({ id: 'H1' })] })));
+    expect(none.health).toBe('no_business');
+    const [ok] = props(
+      buildLiveAssetRows(input({ properties: [property({ id: 'H2', units: [unit('H2U')] })], cases: [lcase({ id: 'Z', kind: 'lease', state: 'active', unitIds: ['H2U'], termEnd: '2027-12-31' })] })),
+    );
+    expect(ok.health).toBe('on_track');
+  });
+
+  it('租約 60 天內到期而且沒有續約，是需要注意；有後續案件就不算', () => {
+    const p = property({ id: 'H3', units: [unit('H3U')] });
+    const expiring = lcase({ id: 'E1', kind: 'lease', state: 'active', unitIds: ['H3U'], termEnd: '2027-01-31' });
+    const [warn] = props(buildLiveAssetRows(input({ properties: [p], cases: [expiring] })));
+    expect(warn.health).toBe('attention');
+    expect(warn.healthReasons.join()).toContain('60 天內到期');
+    const [renewed] = props(buildLiveAssetRows(input({ properties: [p], cases: [expiring, lcase({ id: 'E2', kind: 'lease', state: 'draft', unitIds: ['H3U'] })] })));
+    expect(renewed.health).toBe('on_track');
+  });
+
+  it('空置超過 60 天是有風險，30 到 60 天是需要注意', () => {
+    const p = property({ id: 'H4', units: [unit('H4U')] });
+    const ended = (termEnd: string) => lcase({ id: `V${termEnd}`, kind: 'lease', state: 'closed', unitIds: ['H4U'], termStart: '2025-01-01', termEnd });
+    expect(props(buildLiveAssetRows(input({ properties: [p], cases: [ended('2026-10-01')] })))[0].health).toBe('at_risk');
+    expect(props(buildLiveAssetRows(input({ properties: [p], cases: [ended('2026-11-10')] })))[0].health).toBe('attention');
+    expect(props(buildLiveAssetRows(input({ properties: [p], cases: [ended('2026-12-10')] })))[0].health).toBe('no_business');
+  });
+
+  it('所有權已變更的物件要注意，歸屬待確認的動產列在原因裡但不影響健康度', () => {
+    const changed = property({ id: 'H5', stage: 'ownership_changed' });
+    expect(props(buildLiveAssetRows(input({ properties: [changed] })))[0].health).toBe('attention');
+    const p = property({ id: 'H6', units: [unit('H6U')] });
+    const [row] = props(buildLiveAssetRows(input({ properties: [p], movables: [movable({ id: 'M', rentalUnitId: 'H6U', holders: [], unconfirmed: true })] })));
+    expect(row.health).toBe('no_business');
+    expect(row.healthReasons.join()).toContain('1 件動產歸屬待確認');
+  });
+});
+
+describe('持有', () => {
+  const holderRow = (holders: LiveProperty['holders']) => props(buildLiveAssetRows(input({ properties: [property({ id: 'O', holders })] })))[0].holding;
+  it('單獨所有、分別共有、公同共有各自帶所有權人', () => {
+    expect(holderRow([{ name: '王**', mode: 'sole', shareNum: null, shareDen: null, presumed: false }])).toMatchObject({ form: 'sole', text: '單獨所有' });
+    const common = holderRow([
+      { name: '王**', mode: 'common', shareNum: 1, shareDen: 2, presumed: false },
+      { name: '李**', mode: 'common', shareNum: 1, shareDen: 2, presumed: false },
+    ]);
+    expect(common.form).toBe('tenants_in_common');
+    expect(common.lines.map((l) => l.value)).toEqual(['王** 1/2', '李** 1/2']);
+    expect(holderRow([{ name: '陳**', mode: 'joint', shareNum: 1, shareDen: 3, presumed: false }]).form).toBe('joint_ownership');
+  });
+  it('沒有有效的持有關係是尚未登記', () => {
+    expect(holderRow([])).toMatchObject({ form: 'none', text: '尚未登記' });
+  });
+});
+
+describe('動產與服務', () => {
+  const p = property({ id: 'Q', units: [unit('QU', '分租 301')] });
+  it('實體動產與服務分開；放在租賃單位的動產位置寫「地址 › 單位」，也出現在該單位底下', () => {
+    const rows = buildLiveAssetRows(
+      input({
+        properties: [p],
+        movables: [
+          movable({ id: 'M1', kindName: '冷氣', name: '客廳', rentalUnitId: 'QU', quantity: 2 }),
+          movable({ id: 'M2', categoryName: '服務', physical: false, kindName: '網路', quantity: null }),
+        ],
+      }),
+    );
+    const [ac, net] = movs(rows);
+    expect(ac).toMatchObject({ view: 'movable', title: '冷氣（客廳）', location: '臺北市大安區測試路 Q 號 › 分租 301', content: '家電／冷氣 ×2' });
+    expect(net).toMatchObject({ view: 'service', location: '沒有位置' });
+    expect(props(rows)[0].units[0].movables).toEqual([{ name: '冷氣（客廳）', quantity: 2 }]);
+  });
+
+  it('不再使用的動產標明日期與原因，歸屬待確認的動產狀況寫歸屬待確認', () => {
+    const [gone, unknown] = movs(
+      buildLiveAssetRows(
+        input({
+          movables: [
+            movable({ id: 'M3', usage: 'retired', retiredOn: '2026-10-01', retiredReason: 'replaced' }),
+            movable({ id: 'M4', holders: [], unconfirmed: true }),
+          ],
+        }),
+      ),
+    );
+    expect(gone.stateText).toBe('不再使用');
+    expect(gone.facts.find((f) => f.label === '使用狀態')?.value).toBe('不再使用：2026-10-01，汰換');
+    expect(unknown.stateText).toBe('歸屬待確認');
+    expect(unknown.holding.form).toBe('unknown');
+  });
+
+  it('列的文字不出現資料庫的編號', () => {
+    const rows = buildLiveAssetRows(input({ properties: [p], movables: [movable({ id: '01HZZZZZZZZZZZZZZZZZZZZZZZ', rentalUnitId: 'QU' })] }));
+    // 編號只放在 id（連結用），列上顯示的文字都不含它
+    const text = JSON.stringify(rows.map(({ id, ...rest }) => (void id, rest)));
+    expect(text).not.toContain('01HZZZ');
+    expect(movs(rows)[0].id).toBe('01HZZZZZZZZZZZZZZZZZZZZZZZ');
+  });
+});

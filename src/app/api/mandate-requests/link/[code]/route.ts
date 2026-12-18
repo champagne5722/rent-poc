@@ -6,6 +6,7 @@ import { LINK_INVALID_MESSAGE } from '@/lib/mandate-requests/messages';
 import { getLinkView } from '@/lib/mandate-requests/repository';
 import { withTx } from '@/lib/pg/database';
 import { toDbContext, Unauthenticated } from '@/lib/request-context';
+import { requestNow } from '@/lib/pg/request-now';
 
 type Ctx = { params: Promise<{ code: string }> };
 
@@ -22,7 +23,7 @@ const invalid = () => jsonError(404, LINK_INVALID_MESSAGE, { headers: NO_STORE }
 export async function GET(_request: NextRequest, { params }: Ctx) {
   const { code } = await params;
   if (!isWellFormedRequestCode(code)) return invalid();
-  const now = new Date();
+  const now = await requestNow();
 
   // 登入後打開連結的屋主，資料庫函式要知道他的組織，才能把「已被別的組織綁定」當成無效。沒登入走 control 脈絡
   let ctx: Parameters<typeof withTx>[0] = { kind: 'control' };

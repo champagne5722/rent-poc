@@ -235,9 +235,10 @@ describe('未擬約詢問的聯絡資料刪除（#765）', () => {
     return runScanTimers(r, { today: '2027-06-01', limit: 100 });
   };
   const ageUnlisted = (listingId: string, days: number) =>
-    withTx({ kind: 'org', orgId: kit.orgA }, (tx) =>
+    // 下架時間有資料庫的時間規則（#856）：把它改到過去要用種子的身分
+    kit.asSeed(() => withTx({ kind: 'org', orgId: kit.orgA }, (tx) =>
       tx.query(`UPDATE org.listings SET unlisted_at = now() - make_interval(days => $2) WHERE id = $1`, [listingId, days]),
-    );
+    ));
 
   it('下架滿 90 天才刪；已擬約的不刪；刪除後保留狀態與時間', async () => {
     const listingId = await publishedListing();

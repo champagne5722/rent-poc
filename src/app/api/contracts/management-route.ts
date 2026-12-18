@@ -1,18 +1,10 @@
 import { authorize } from '@/lib/authorize';
-import { attachContract, CaseCreationBlocked, createEntrustmentCase, loadPracticeEligibility, notifyMandatorToFillContact } from '@/lib/case-store';
-import { practiceFactsFor } from '@/lib/cases';
-import { createContract } from '@/lib/contracts';
-import { loadManagementPlatformData } from '@/lib/management-platform';
-import { applyPlatformManagementData } from '@/lib/management-notice-fields';
-import { initialFieldsFor } from '@/lib/contract-types';
-import { jsonError, jsonOk } from '@/lib/http';
-import { mandateItemFromProperty } from '@/lib/mandate-schedule';
-import { replaceMandateItems } from '@/lib/mandate-schedule/repository';
+import { createManagementCaseDraft } from '@/lib/contracts/create-draft';
+import { jsonError } from '@/lib/http';
 import { inOrgTxAs } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
-import { PROPERTY_NOT_VERIFIED_CODE, PROPERTY_NOT_VERIFIED_MESSAGE } from '@/lib/ownership/gate';
 import { SOURCE_REQUEST_INVALID_CODE, SOURCE_REQUEST_INVALID_MESSAGE } from '@/lib/case-store';
-import type { ManagementContractFields } from '@/lib/types';
+import { draftCreateResponse } from './draft-response';
 
 // 業者從已接受的申請建立委託管理案件與合約草稿（MIL-212 資料段一，ADR-0029、ADR-0030 決議 1）。
 // `POST /api/contracts` 帶 `case_kind: 'management'` 與 `request_id` 時走這裡。
@@ -46,48 +38,8 @@ export async function createManagementFromRequest(input: { contract_type?: unkno
   return inOrgTxAs(async (tx, rc) => {
     // 沒有案件的合約授權（admin、staff）。viewer 被拒
     await authorize(tx, 'contract.draft_send', { type: 'org' });
-    // 委託案件來自申請，主辦組織是申請的業者那一方：沒有執業主體的組織沒有業者的角色（#855 丙段）
-    const hostRole = rc.hasPracticeEntity ? 'practice' : 'owner';
-    const practice = hostRole === 'practice' ? practiceFactsFor('management', await loadPracticeEligibility(tx)) : null;
-    let created;
-    try {
-      created = await createEntrustmentCase(tx, {
-        orgId: rc.orgId,
-        hostRole,
-        caseKind: 'management',
-        requestId,
-        mandataryPartyId: rc.partyId,
-        practice,
-      });
-    } catch (error) {
-      // createEntrustmentCase 在寫入任何資料前就丟錯，這裡回應不會留下半套資料
-      if (error instanceof CaseCreationBlocked) {
-        const reason = error.reasons[0];
-        if (reason.code === PROPERTY_NOT_VERIFIED_CODE) return jsonError(409, PROPERTY_NOT_VERIFIED_MESSAGE, PROPERTY_NOT_VERIFIED_CODE);
-        return jsonError(409, reason.message, reason.code);
-      }
-      throw error;
-    }
-
-    // 受託人（乙方）預設是建約的使用者，擬約時可以改成別的簽約代表
-    const { rows } = await tx.query<{ display_name: string; email: string }>('SELECT display_name, email FROM control.parties WHERE id = $1', [rc.partyId]);
-    const items = created.units.map((unit) => mandateItemFromProperty({ id: unit.propertyId, name: unit.name, address: unit.address, rentalUnitId: unit.rentalUnitId }));
-    // 平台帶入的欄位（受託人、管理人員、每個單位的建號與權利範圍）一開始就寫進草稿，之後每次存檔與送簽前都重新帶入
-    const fields = applyPlatformManagementData(
-      {
-        ...(initialFieldsFor('management', {}) as ManagementContractFields),
-        mandatorName: created.principal.displayName,
-        mandatorEmail: created.principal.email,
-        mandataryName: rows[0]?.display_name ?? '',
-        mandataryEmail: rows[0]?.email ?? '',
-      },
-      await loadManagementPlatformData(tx, requestId, items),
-    );
-    const contractId = await createContract(tx, { property_id: null, fields, contract_type: 'management', case_id: created.caseId });
-    await attachContract(tx, created.caseId, contractId, { actor: { partyId: rc.partyId } });
-    await replaceMandateItems(tx, contractId, items);
-    // 委託人的戶籍地址、通訊地址與聯絡電話只由委託人自己填：通知屋主去填（#252）。代辦申請的屋主沒有能登入的帳號，函式不通知
-    await notifyMandatorToFillContact(tx, created.caseId);
-    return jsonOk({ data: { id: contractId, case_id: created.caseId, case_kind: 'management' } }, { status: 201 });
+    // 核心在 lib/contracts/create-draft.ts（種子共用）。不傳時間，由資料庫在寫入當下取，不讀請求內容
+    const result = await createManagementCaseDraft(tx, { orgId: rc.orgId, partyId: rc.partyId, hasPracticeEntity: rc.hasPracticeEntity }, { requestId });
+    return draftCreateResponse(result, sourceRequestInvalid);
   });
 }

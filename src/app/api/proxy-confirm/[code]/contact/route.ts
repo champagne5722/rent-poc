@@ -6,6 +6,7 @@ import { isWellFormedProxyCode } from '@/lib/proxy-requests/code';
 import { fillProxyContactLink, viewProxyContactLink } from '@/lib/proxy-requests/public';
 import { badAnswer, invalidLink, PUBLIC_HEADERS } from '@/lib/proxy-requests/route-support';
 import { PROXY_CONTACT_NOTICE_STALE_MESSAGE, PROXY_NOTICE_VERSION, proxyConsentSentenceFor, proxyContactNoticeLinesFor } from '@/lib/proxy-requests/texts';
+import { dbNow } from '@/lib/pg/clock';
 
 type Ctx = { params: Promise<{ code: string }> };
 
@@ -20,7 +21,7 @@ const MAX_BODY_CHARS = 4096;
 export async function GET(_request: NextRequest, { params }: Ctx) {
   const { code } = await params;
   if (!isWellFormedProxyCode(code)) return invalidLink();
-  const view = await withTx({ kind: 'control' }, (tx) => viewProxyContactLink(tx, code, new Date()));
+  const view = await withTx({ kind: 'control' }, async (tx) => viewProxyContactLink(tx, code, await dbNow(tx)));
   if (!view) return invalidLink();
   return jsonOk(
     {
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   const contact = parseMandatorContact(raw);
   if (!contact.ok) return badAnswer(contact.message);
   if (!isWellFormedProxyCode(code)) return invalidLink();
-  const filled = await withTx({ kind: 'control' }, (tx) => fillProxyContactLink(tx, code, contact.value, PROXY_NOTICE_VERSION, new Date()));
+  const filled = await withTx({ kind: 'control' }, async (tx) => fillProxyContactLink(tx, code, contact.value, PROXY_NOTICE_VERSION, await dbNow(tx)));
   if (!filled) return invalidLink();
   return jsonOk({ data: { outcome: 'filled' } }, { headers: PUBLIC_HEADERS });
 }
