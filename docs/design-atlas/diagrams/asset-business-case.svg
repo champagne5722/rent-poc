@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 1440 868" width="1440" height="868" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="asset-business-case-title asset-business-case-desc" id="asset-business-case-root">
 <title id="asset-business-case-title">資產能做的事：業務與案件</title>
-<desc id="asset-business-case-desc">層級是資產、業務、案件、合約。業務是種類，案件是其中一筆。這一輪的業務有租賃、委託管理、包租、轉租、委託租賃與裝修，之後有買賣、贈與、繼承、交付信託、抵押與重建。週期申報與紀錄不是案件。</desc>
+<desc id="asset-business-case-desc">層級是資產、業務、案件、合約。業務是種類，案件是其中一筆。這一輪的業務有租賃、委託管理、包租、轉租與委託租賃。裝修、買賣、贈與、繼承、交付信託、抵押與重建不在這一輪，只留位置。週期申報與紀錄不是案件。</desc>
 <defs>
-      <style>#asset-business-case-root { color: #232529; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #asset-business-case-root { color: #232529; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
       #asset-business-case-root .diagram-container { width: 100%; overflow-x: auto; }
       @media print {
 #asset-business-case-root .diagram-container { overflow-x: visible; }
@@ -61,14 +62,13 @@
 <rect x="688" y="420" width="148" height="80" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
 <text x="762.0" y="454.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">委託租賃業務</text>
 <text x="762.0" y="482.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">委託人、受託人</text>
-<rect x="848" y="420" width="148" height="80" rx="6" fill="#f7f8f8"/>
-<rect x="848" y="420" width="148" height="80" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
-<text x="922.0" y="454.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">裝修業務</text>
-<text x="922.0" y="482.0" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">對方是裝潢公司</text>
-<text x="48" y="540" fill="#6b6f7a" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">之後：只留位置，不設計簽約</text>
-<rect x="48" y="556" width="948" height="72" rx="6" fill="#f7f8f8"/>
-<rect x="48" y="556" width="948" height="72" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" stroke-dasharray="5,4" fill-opacity="0.04"/>
-<text x="522.0" y="598.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">買賣、贈與、繼承、交付信託、抵押、重建</text>
+<text x="48" y="540" fill="#6b6f7a" font-size="17" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">不在這一輪：只留位置，不設計簽約</text>
+<rect x="48" y="556" width="288" height="72" rx="6" fill="#f7f8f8"/>
+<rect x="48" y="556" width="288" height="72" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" stroke-dasharray="5,4" fill-opacity="0.04"/>
+<text x="192.0" y="598.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">裝修</text>
+<rect x="352" y="556" width="644" height="72" rx="6" fill="#f7f8f8"/>
+<rect x="352" y="556" width="644" height="72" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" stroke-dasharray="5,4" fill-opacity="0.04"/>
+<text x="674.0" y="598.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">買賣、贈與、繼承、交付信託、抵押、重建</text>
 <rect x="1020" y="404" width="372" height="104" rx="6" fill="#f7f8f8"/>
 <rect x="1020" y="404" width="372" height="104" rx="6" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" stroke-dasharray="5,4" fill-opacity="0.04"/>
 <text x="1206.0" y="438.0" fill="#232529" font-size="20" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="middle">週期申報</text>
@@ -88,5 +88,5 @@
 <rect x="48" y="826" width="40" height="18" rx="3" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" fill-opacity="0.10"/>
 <text x="100" y="841" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">這一輪做</text>
 <rect x="260" y="826" width="40" height="18" rx="3" fill="#5d606b" stroke="#6b6f7a" stroke-width="1.2" stroke-dasharray="5,4" fill-opacity="0.04"/>
-<text x="312" y="841" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">之後的擴充</text>
+<text x="312" y="841" fill="#5d606b" font-size="17" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">不在這一輪，只留位置</text>
 </svg>
