@@ -69,6 +69,8 @@ const TARGETS: Target[] = [
   { name: '新版案件列表的摘要', path: '/cases?ui=next', ...BACKOFFICE, openRow: /忠孝東路七段/ },
   { name: '新版案件詳情', path: '/cases/L-05c?ui=next', ...BACKOFFICE },
   { name: '新版文件頁', path: '/contracts/L-05b?ui=next', ...BACKOFFICE },
+  // 資料庫的合約（#914）：網址是合約的 ID，草稿沒有簽署人
+  { name: '新版文件頁（資料庫）', path: (s) => `/contracts/${s.contractId}?ui=next`, ...BACKOFFICE },
   // 帶示範帳號是示範資料（第二批資料還沒寫進資料庫，#912）；不帶是資料庫的資料
   { name: '新版資產列表', path: '/properties?ui=next&account=lin%40example.com', ...BACKOFFICE },
   { name: '新版資產列表（資料庫）', path: '/properties?ui=next', ...BACKOFFICE },
