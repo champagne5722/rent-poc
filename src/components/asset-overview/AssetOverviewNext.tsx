@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 // 新版資產總覽（#889，ADR-0113 決議 2 到 4）：屋主的入口，用清冊的形式。
 // 最上方是總數，下面依資產分類分段（不動產、動產），每段有小計；每一列有健康度的燈號與原因、目前的流動。
 // 小計與總數用件數，不顯示估值、報酬率與投資建議（P0-20 規則 5）。件數與健康度都由 lib/asset-overview 推導，這裡只排版。
+// 服務類列出但不計入件數（data-model 的資產清冊）；不再使用的動產預設不列出。
 // 點一列開到資產詳情（#888）。動產沒有自己的詳情頁：放在物件裡的開到那件物件，沒有位置的沒有連結。
 // 資料目前是示範資料，所以頁首標「示範資料」並能切換示範帳號；資料庫接上後，這兩樣一起拿掉。
 
@@ -58,6 +59,7 @@ function RowBody({ row, category }: { row: OverviewRow; category: OverviewSectio
         </div>
         {row.reasons.length > 0 && <p className="mt-0.5 pl-6 text-xs text-muted-foreground">{row.reasons.join('；')}</p>}
         {row.location && <p className="mt-0.5 pl-6 text-xs text-muted-foreground">{row.location}</p>}
+        {!row.counted && row.health === null && <p className="mt-0.5 pl-6 text-xs text-muted-foreground">服務類，不計入件數</p>}
       </div>
       <Lamp row={row} />
       <span className="min-w-0 text-sm">{row.currentFlow}</span>

@@ -35,10 +35,13 @@ describe('件數', () => {
     }
   });
 
-  it('不再使用的動產與服務不出現在列裡', () => {
-    const ids = section('lin@example.com', 'movable').rows.map((r) => r.id);
-    for (const gone of ['MV-02', 'MV-07', 'MV-05', 'MV-06']) expect(ids).not.toContain(gone);
-    expect(ids).toHaveLength(7);
+  it('不再使用的動產不列出；服務類列出但不計入，排在計入的後面', () => {
+    const rows = section('lin@example.com', 'movable').rows;
+    const ids = rows.map((r) => r.id);
+    for (const gone of ['MV-02', 'MV-07']) expect(ids).not.toContain(gone);
+    expect(rows).toHaveLength(9);
+    expect(rows.filter((r) => !r.counted).map((r) => r.id).sort()).toEqual(['MV-05', 'MV-06']);
+    expect(rows.slice(-2).every((r) => !r.counted)).toBe(true);
   });
 
   it('沒有動產的帳號仍有動產分類，小計 0', () => {

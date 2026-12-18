@@ -53,6 +53,10 @@ describe('新版資產總覽', () => {
     expect(h).toContain('href="/properties/RE-01?ui=next&amp;account=lin%40example.com"');
   });
 
+  it('服務類列出，標明不計入件數', () => {
+    expect(text('lin@example.com')).toContain('服務類，不計入件數');
+  });
+
   it('沒有位置的動產不是連結，並說明', () => {
     const t = text('lin@example.com');
     expect(t).toContain('沒有位置');

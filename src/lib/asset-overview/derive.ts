@@ -3,7 +3,7 @@ import { ASSET_HEALTH_LABEL, ASSET_HEALTH_ORDER, type AssetHealth, type AssetLis
 
 // 資產總覽的清冊（#889，ADR-0113）：最上方是總數，下面依資產分類分段（不動產、動產），每段有小計，每一列有健康度與目前的流動。
 // 件數規則：總數＝各分類小計加總。小計只算「成立的不動產」與「使用中的實體動產」，每一筆記錄算一件，不加總數量欄。
-// 未成立的登錄申請（列出、標尚未成立）、不再使用的動產與服務類（網路、第四台）不計入，也不列出。不顯示估值、報酬率與投資建議（P0-20 規則 5）。
+// 不計入件數的有三種：未成立的登錄申請與服務類（網路、第四台）列出但不計入（data-model 的資產清冊：服務類列出，不計入件數），不再使用的動產預設不列出。不顯示估值、報酬率與投資建議（P0-20 規則 5）。
 // 輸入是資產列表的列（asset-list/row.ts），健康度與流動狀況不在這裡重算。
 
 export type OverviewCategory = 'property' | 'movable';
@@ -75,10 +75,8 @@ export function deriveAssetOverview(rows: readonly AssetListRow[], hrefOf: (row:
       notCounted.retired += 1;
       continue;
     }
-    if (row.view === 'service') {
-      notCounted.service += 1;
-      continue;
-    }
+    const isService = row.view === 'service';
+    if (isService) notCounted.service += 1;
     movables.push({
       id: row.id,
       title: row.title,
@@ -88,13 +86,14 @@ export function deriveAssetOverview(rows: readonly AssetListRow[], hrefOf: (row:
       currentFlow: row.currentFlow,
       flowSummary: null,
       location: row.location,
-      counted: true,
+      counted: !isService,
       href: hrefOf(row),
     });
   }
 
   properties.sort((a, b) => healthRank(a) - healthRank(b) || byTitle(a, b));
-  movables.sort(byTitle);
+  // 計入的在前，服務類排在後面
+  movables.sort((a, b) => Number(b.counted) - Number(a.counted) || byTitle(a, b));
   const sections: OverviewSection[] = (
     [
       ['property', properties],
