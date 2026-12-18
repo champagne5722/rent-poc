@@ -1,0 +1,96 @@
+/* 層的順序：範本的樣式（report）在 Tailwind 的 base 之後、元件與 utilities 之前，所以 utilities 能蓋過範本的元素樣式。 */
+@layer theme, base, report, components, utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./reui-style-nova.css" layer(base);
+@import "./generated/long-report.css" layer(report);
+
+/* 範本只有淺色。dark 綁在不會出現的 .dark class 上，避免跟著系統的深色模式變色。 */
+@custom-variant dark (&:is(.dark *));
+@custom-variant style-nova (&:where(.style-nova *));
+
+
+:root {
+  /* 色、字、圓角的正本是長報告範本的 long-report.css（上面以 report 層引入）。
+     這裡只把 shadcn 元件用的名稱對到範本的值，不另訂顏色。 */
+  --background: var(--bg);
+  --foreground: var(--fg);
+  --card-foreground: var(--fg);
+  --popover: var(--bg);
+  --popover-foreground: var(--fg);
+  --primary-foreground: var(--primary-fg);
+  --secondary-foreground: var(--secondary-fg);
+  --muted-foreground: var(--muted-fg);
+  --accent: var(--muted);
+  --accent-foreground: var(--fg);
+  --radius: 10px;
+  --sidebar-foreground: var(--sidebar-fg);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-fg);
+  --sidebar-accent-foreground: var(--sidebar-accent-fg);
+  --sidebar-ring: var(--ring);
+  /* 知識庫自己的語意色（範本沒有的部分）。狀態色沿用範本的 --st-*。 */
+  --tone-orange: var(--st-building);
+  --tone-blue: oklch(0.58 0.17 270);
+  --tone-green: var(--st-live);
+  --tone-purple: oklch(0.6 0.18 300);
+  --tone-gray: var(--st-next);
+  --status-backlog: var(--muted-fg);
+  --status-todo: var(--muted-fg);
+  --status-progress: var(--st-building);
+  --status-done: var(--st-live);
+}
+
+@theme inline {
+  --font-sans: var(--font);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-tone-orange: var(--tone-orange);
+  --color-tone-blue: var(--tone-blue);
+  --color-tone-green: var(--tone-green);
+  --color-tone-gray: var(--tone-gray);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background text-foreground; font-family: var(--font); }
+}
+
+/* 範本把 .doc 裡的連結上色；整塊可點的 .item 保持內文色，只在 hover 換底色。 */
+@layer report {
+  .doc a.item { color: var(--fg); }
+}

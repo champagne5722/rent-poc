@@ -29,7 +29,8 @@ const thirdOwnerParty = newUlid();
 const entityId = newUlid();
 const otherEntityId = newUlid();
 
-const NOW = new Date(Date.now() - 60 * 60 * 1000);
+// p_now 必須在資料庫時間前後 5 分鐘內（#856），所以用目前的時間。資料的時間都從它往前推
+const NOW = new Date();
 const hash = (n: string) => createHash('sha256').update(n).digest('hex');
 const hours = (n: number, from: Date) => new Date(from.getTime() + n * 3_600_000);
 const created = hours(-48, NOW);

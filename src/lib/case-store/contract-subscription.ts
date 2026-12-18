@@ -1,6 +1,7 @@
 import { getContractCaseId } from '../contracts';
 import type { CaseInput } from '../cases';
 import { markRequestContractSent } from '../mandate-requests/link-repository';
+import { dbNow } from '../pg/clock';
 import type { OrgTx } from '../pg/with-tx';
 import type { ProgressOutcome } from '../signing-module/progress';
 import { isLeaseFamilyContract, type Contract } from '../types';
@@ -21,7 +22,9 @@ import { findOrCreateParty, getCaseSourceRequestId, normalizePartyEmail, setMand
 // - 合約沒有案件（遷移前、執業主體組織的合約）時什麼都不做。
 
 /** 合約送簽成功：案件 draft → signing，同步租期，承租人依乙方 email 找或建 party 並加為 lessee。 */
-export async function onContractSentForCase(tx: OrgTx, contract: Contract, now: Date = new Date()): Promise<void> {
+export async function onContractSentForCase(tx: OrgTx, contract: Contract, at?: Date): Promise<void> {
+  // 沒指定時間時由資料庫在寫入當下取，不用應用伺服器的時鐘（#856）
+  const now = at ?? (await dbNow(tx));
   const caseId = await getContractCaseId(tx, contract.id);
   if (caseId === null) return;
 
@@ -44,10 +47,10 @@ export async function onContractSentForCase(tx: OrgTx, contract: Contract, now: 
 
   await dispatch(tx, caseId, { type: 'contract_sent', contractId: contract.id }, { now });
   // 案件來自申請時，標記申請的合約已送出（MIL-239、MIL-212）：接受後 30 天沒送約會失效的規則不再適用。
-  // 委託管理案件與包租案件共用：只看案件有沒有來源申請。時間用處理當下的時間（資料庫只收它前後 5 分鐘內的時間）。
+  // 委託管理案件與包租案件共用：只看案件有沒有來源申請。時間用呼叫端傳入的 now（網站是處理當下的時間，資料庫只收它前後 5 分鐘內的時間，只有種子的身分例外）。
   // 結果不是 marked 不是錯誤：重複送出是 already_marked，案件不在送簽中是 case_not_sent，申請已失效是 not_accepted
   const requestId = await getCaseSourceRequestId(tx, caseId);
-  if (requestId !== null) await markRequestContractSent(tx, requestId, caseId, new Date());
+  if (requestId !== null) await markRequestContractSent(tx, requestId, caseId, now);
   // 租賃、包租、轉租合約的兩方、租金與租期欄位相同（MIL-199），案件的處理也相同。委託管理合約沒有這些欄位
   if (!isLeaseFamilyContract(contract)) return;
 
@@ -75,20 +78,29 @@ export function caseInputForOutcome(contractId: string, outcome: ProgressOutcome
   }
 }
 
-/** 合約轉移已套用後，把簽署結果交給案件。`at` 是簽署事件時間。 */
+/**
+ * 合約轉移已套用後，把簽署結果交給案件。`at` 是簽署事件時間。
+ * `processedAt` 是處理當下的時間，申請的完成與轉租通知用它（資料庫只收它前後 5 分鐘內的值，事件重送時事件時間可能更早）。
+ * 只有種子與測試傳它，讓整串事件都落在同一個過去的時間。
+ * `at` 沒傳時是簽署事件的事件時間，由呼叫端（簽署模組）給；直接呼叫沒傳時由資料庫取。`processedAt` 沒傳時由資料庫取。
+ */
 export async function onContractOutcomeForCase(
   tx: OrgTx,
   contractId: string,
   outcome: ProgressOutcome,
-  at: Date = new Date(),
+  at?: Date,
+  processedAt?: Date,
 ): Promise<void> {
   const input = caseInputForOutcome(contractId, outcome);
   if (input === null) return;
   const caseId = await getContractCaseId(tx, contractId);
   if (caseId === null) return;
-  const result = await dispatch(tx, caseId, input, { now: at });
+  const eventAt = at ?? (await dbNow(tx));
+  const processed = processedAt ?? (await dbNow(tx));
+  // 事件時間（eventAt）重送時可能很早，案件這一列的更新時間是處理當下（processed）
+  const result = await dispatch(tx, caseId, input, { now: eventAt, recordedAt: processed });
   // 紙本的包租契約書：附件二和它印在一起、簽在一起，結果相同
-  const consent = await settlePaperConsent(tx, caseId, outcome, at);
+  const consent = await settlePaperConsent(tx, caseId, outcome, eventAt, processed);
   // 必要的文件全部完成，案件才生效。合約簽完但附件二或說明書還沒完成時，案件留在簽署中
-  if (justActivated(result) || (consent !== null && justActivated(consent))) await onCaseActivated(tx, caseId);
+  if (justActivated(result) || (consent !== null && justActivated(consent))) await onCaseActivated(tx, caseId, processed);
 }

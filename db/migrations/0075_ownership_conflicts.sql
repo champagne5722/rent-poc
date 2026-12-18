@@ -219,9 +219,12 @@ BEGIN
     RETURN QUERY SELECT 'not_found'::text, NULL::text;
     RETURN;
   END IF;
-  IF v_when > now() OR v_when < v_c.created_at THEN
+  -- 聯絡時間是營運者事後補登的（電話聯絡之後才記），所以不套用「現在前後 5 分鐘」的規則（ADR-0115 的例外）。
+  -- 界線：不得早於衝突個案建立，不得晚於資料庫時間 300 秒。種子的身分也適用，只多記一筆稽核。
+  IF v_when > clock_timestamp() + interval '300 seconds' OR v_when < v_c.created_at THEN
     RAISE EXCEPTION '聯絡時間不得晚於現在，也不得早於衝突建立' USING ERRCODE = '22023';
   END IF;
+  PERFORM control.note_demo_write('registry.record_ownership_contact', v_when);
 
   INSERT INTO registry.ownership_contacts (id, conflict_id, target, channel, outcome, contacted_at, recorded_by)
   VALUES (p_contact_id, v_c.id, p_target, p_channel, btrim(p_outcome), v_when, v_op);
@@ -1055,13 +1058,13 @@ BEGIN
          JOIN registry.mandate_requests r ON r.id = m.request_id
          JOIN registry.rental_units u ON u.id = m.rental_unit_id
         WHERE u.anchor_id = v_anchor
-          AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now())
+          AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, control.clock_now())
               IN ('pending_practice', 'accepted', 'ended', 'completed'))
      OR EXISTS (
        SELECT 1 FROM registry.mandate_requests r
          JOIN registry.rental_units u ON u.id = r.confirmed_unit_id
         WHERE u.anchor_id = v_anchor
-          AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now())
+          AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, control.clock_now())
               IN ('pending_practice', 'accepted', 'ended', 'completed')) THEN
     RETURN QUERY SELECT 'in_use'::text;
     RETURN;

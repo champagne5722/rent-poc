@@ -17,6 +17,7 @@ import {
 import { getOwnerRequest, submitMandateRequest } from '@/lib/mandate-requests/owner-repository';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
+import { requestNow } from '@/lib/pg/request-now';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_UNITS) return jsonError(400, NO_UNITS_MESSAGE, { extra: { field: 'unit_ids' } });
   if (!raw.every((u) => typeof u === 'string' && isUlid(u))) return jsonError(404, UNIT_NOT_FOUND_MESSAGE, 'unit_not_found');
 
-  const now = new Date();
+  const now = await requestNow();
   let releasedKey: string | null = null;
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.submit', { type: 'org' });

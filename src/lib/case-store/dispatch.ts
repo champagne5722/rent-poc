@@ -29,8 +29,13 @@ import { CaseNotFound, CaseVersionConflict, type CaseActor, type CaseRecord, typ
 //   （`endMandate`，MIL-212 資料段二）。續約生效時連結既有的代管租賃案件（link_managed_lease_cases，`linkManagedLeaseCases`，MIL-246）也在這裡處理。任務原樣留在回傳值裡。
 
 export interface DispatchOptions {
-  /** 時間由呼叫端傳入。預設是現在。 */
+  /** 事件發生的時間，由呼叫端傳入。預設是現在。簽署服務商重送的事件，這是服務商給的事件時間，可能比現在早很多。 */
   now?: Date;
+  /**
+   * 案件這一列被改的時間（org.cases.updated_at）。預設等於 now。
+   * now 是服務商事件時間時必須傳：資料庫對網站的身分只收資料庫時間前後 5 分鐘內的 updated_at（#909，ADR-0115）。
+   */
+  recordedAt?: Date;
   /** 行為者。預設是系統。 */
   actor?: CaseActor;
   /** 畫面讀到的版本。與資料庫不同時丟 CaseVersionConflict。 */
@@ -97,7 +102,7 @@ export async function dispatch(
             original_term_end = CASE WHEN $2 = 'terminated' THEN term_end ELSE original_term_end END,
             term_end = CASE WHEN $2 = 'terminated' THEN greatest(term_start, least(term_end, $5::date)) ELSE term_end END
       WHERE id = $1 AND state_version = $4 RETURNING state_version`,
-    [caseId, decision.state, now.toISOString(), record.stateVersion, taiwanDate(now)],
+    [caseId, decision.state, (options.recordedAt ?? now).toISOString(), record.stateVersion, taiwanDate(now)],
   );
   // 讀到之後被別的交易推進了
   if (rows.length === 0) throw new CaseVersionConflict(caseId);

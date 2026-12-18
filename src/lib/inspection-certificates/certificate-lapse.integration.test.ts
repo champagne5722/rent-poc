@@ -123,14 +123,14 @@ async function setup(registry: PracticeRegistryResolution = seed, variant: Certi
     ruleVersion: evaluation.plan.ruleVersion,
     records: evaluation.records,
   };
-  await signing.send(subject, { fileName: '點交證明', pdf, pageSize: CERTIFICATE_PAGE_SIZE }, signersOnPage(evaluation.signers, pages.signaturePage), { context });
+  await kit.asSeed(() => signing.send(subject, { fileName: '點交證明', pdf, pageSize: CERTIFICATE_PAGE_SIZE }, signersOnPage(evaluation.signers, pages.signaturePage), { context, at: new Date(SEND_AT) }));
   const taskRef = async () =>
     (await inA((tx) => tx.query<{ ref: string }>('SELECT provider_task_ref AS ref FROM org.sign_tasks WHERE subject_id = $1', [certificate.id]))).rows[0].ref;
   const deliver = async (action: string, email: string, at: string) =>
-    signing.ingestWebhook(
+    kit.asSeed(async () => signing.ingestWebhook(
       JSON.stringify({ resource_id: await taskRef(), resource_type: 'task', action_name: action, event_email: email, event_datetime: unixOf(at) }),
       new Headers(),
-    );
+    ));
   return { seeded, id: certificate.id, signing, subject, deliver, voidSpy: state };
 }
 

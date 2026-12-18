@@ -263,7 +263,8 @@ describe('聯絡資料刪除', () => {
     ]);
 
     await unlist(req('POST'), ctx(listingId));
-    await withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query(`UPDATE org.listings SET unlisted_at = now() - interval '91 days' WHERE id = $1`, [listingId]));
+    // 下架時間有資料庫的時間規則（#856）：把它改到過去要用種子的身分
+    await kit.asSeed(() => withTx({ kind: 'org', orgId: kit.orgA }, (tx) => tx.query(`UPDATE org.listings SET unlisted_at = now() - interval '91 days' WHERE id = $1`, [listingId])));
     const registry = createTimerRegistry();
     registry.register(inquiryContactPurgeTimer);
     await runScanTimers(registry, { today: '2027-06-01', limit: 100 });

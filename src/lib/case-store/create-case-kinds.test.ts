@@ -62,7 +62,8 @@ const foreignMasterLease = async (): Promise<string> => {
   return id;
 };
 
-const NOW = new Date('2026-11-10T02:00:00Z');
+// 網站的身分只能寫資料庫時間前後 5 分鐘內的時間（#909，ADR-0115），所以用現在
+const NOW = new Date();
 
 const practiceInput = (orgId: string, overrides: Partial<NewLeaseCaseInput>): NewLeaseCaseInput => ({
   orgId,
@@ -200,10 +201,11 @@ describe('createLeaseCase：轉租案件必須連到涵蓋這個租賃單位的�
     await seedMasterLease(kit.orgA, { endDate: '2029-12-31' });
     const lastDay = new Date('2029-12-31T15:59:59Z');
     const nextDay = new Date('2029-12-31T16:00:00Z');
-    await expect(inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), nextDay))).rejects.toThrow(withNothing);
+    // 兩個時間都在遙遠的未來：只有種子的身分能寫資料庫時間 5 分鐘以外的時間
+    await expect(kit.asSeed(() => inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), nextDay)))).rejects.toThrow(withNothing);
     // 清單只有備好的包租案件，被擋下的轉租案件沒有寫入
     expect(await inOrg(kit.orgA, (tx) => listCaseSummaries(tx))).toHaveLength(1);
-    const id = await inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), lastDay));
+    const id = await kit.asSeed(() => inOrg(kit.orgA, (tx) => createLeaseCase(tx, sublease(kit.orgA), lastDay)));
     expect(await inOrg(kit.orgA, (tx) => getCase(tx, id))).toMatchObject({ caseKind: 'sublease' });
   });
 
