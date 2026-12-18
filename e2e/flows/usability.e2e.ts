@@ -68,6 +68,9 @@ const TARGETS: Target[] = [
   { name: '新版資產列表', path: '/properties?ui=next', ...BACKOFFICE },
   { name: '新版資產詳情', path: '/properties/RE-05?ui=next', ...BACKOFFICE },
   { name: '新版資產詳情的案件分頁', path: '/properties/RE-05?ui=next&tab=cases', ...BACKOFFICE },
+  // 網址的編號是物件的營運資料編號時讀資料庫（#915）
+  { name: '新版資產詳情（資料庫）', path: (s) => `/properties/${s.propertyId}?ui=next`, ...BACKOFFICE },
+  { name: '新版資產詳情（資料庫）的案件分頁', path: (s) => `/properties/${s.propertyId}?ui=next&tab=cases`, ...BACKOFFICE },
   { name: '新版資產列表的摘要', path: '/properties?ui=next', ...BACKOFFICE, openRow: /^臺北市大安區和平東路二段/ },
   // 屋主端殼層（OwnerShell）不是後台外框，不量外框的捲動結構
   { name: '新版資產總覽', path: '/owner?ui=next' },

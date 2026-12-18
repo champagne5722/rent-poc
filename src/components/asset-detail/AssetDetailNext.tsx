@@ -22,7 +22,9 @@ import { NAV_LABEL } from '@/lib/nav/labels';
 // 「租賃單位」分頁寫每個租賃單位的流動狀況、出租方式、案件與放在裡面的動產；「案件」分頁把這件資產的全部案件排成一條時間軸：
 // 進行中、即將開始、已結束，不依案件種類分開，每一筆點了開到案件詳情。主要動作是「新增案件」，資產自動帶入。
 // 流動狀況、出租方式與時間軸的分組都由純函式推導（lib/asset-list、lib/asset-detail），這裡只排版。
-// 資料目前是示範資料，所以標「示範資料」、能切換示範帳號，選了「新增」只說明不寫入。資料庫接上後，這三樣一起拿掉。
+// 資料有兩種來源。示範資料（網址的物件代號是示範代號）：標「示範資料」、能切換示範帳號，選了「新增」只說明不寫入。
+// 資料庫（#915，網址的編號是物件的營運資料編號）：不標示範、不切換帳號，看得到的範圍由資料庫的讀取政策依登入者決定；
+// 建立案件的畫面還沒搬到新版，選了「新增」說明並連到舊版物件頁。畫面兩者共用，差別只在 account 與 accounts 有沒有傳入。
 
 export type AssetDetailTab = 'units' | 'cases';
 
@@ -48,10 +50,10 @@ const ROW = 'flex min-h-11 items-start gap-2.5 border-b px-1 py-2 text-sm';
 
 export interface AssetDetailNextProps {
   detail: AssetDetailView;
-  /** 目前看的是哪一個示範帳號。 */
-  account: string;
-  /** 看得到這件資產的示範帳號。 */
-  accounts: readonly { email: string; label: string }[];
+  /** 目前看的是哪一個示範帳號。資料來自資料庫時不傳。 */
+  account?: string;
+  /** 看得到這件資產的示範帳號。資料來自資料庫時不傳。 */
+  accounts?: readonly { email: string; label: string }[];
   /** 先開哪個分頁。 */
   tab?: AssetDetailTab;
 }
@@ -63,7 +65,10 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
   // 對話框關閉時只把 open 關掉、留著內容，淡出的過程中字才不會消失
   const [initiating, setInitiating] = useState<AssetFlowAction | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const demoView = account !== undefined && accounts !== undefined ? { account, accounts } : null;
+  const demo = demoView !== null;
   const query = (email: string) => `ui=next&account=${encodeURIComponent(email)}`;
+  const withQuery = (path: string) => (demoView ? `${path}?${query(demoView.account)}` : path);
   const switchAccount = (email: string) => startSwitch(() => router.push(`/properties/${encodeURIComponent(detail.id)}?${query(email)}${current === 'cases' ? '&tab=cases' : ''}`));
   const caseName = initiating?.label.replace(/^新增/, '') ?? '';
 
@@ -71,11 +76,11 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
     <>
       <WorkspaceFrame
         title={detail.title}
-        trail={[{ label: NAV_LABEL.properties, href: `/properties?${query(account)}` }]}
+        trail={[{ label: NAV_LABEL.properties, href: withQuery('/properties') }]}
         tag={
           <>
             <Badge variant="outline">{detail.healthLabel}</Badge>
-            <Badge variant="outline">示範資料</Badge>
+            {demo && <Badge variant="outline">示範資料</Badge>}
           </>
         }
         context={
@@ -109,18 +114,20 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            <Select value={account} onValueChange={switchAccount}>
-              <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="end">
-                {accounts.map((a) => (
-                  <SelectItem key={a.email} value={a.email}>
-                    {a.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {demoView && (
+              <Select value={demoView.account} onValueChange={switchAccount}>
+                <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  {demoView.accounts.map((a) => (
+                    <SelectItem key={a.email} value={a.email}>
+                      {a.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
         }
         aside={{ facts: detail.facts }}
@@ -204,7 +211,7 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
                     <ol className="border-t">
                       {g.entries.map((e) => (
                         <li key={e.id} className="border-b">
-                          <Link href={`/cases/${encodeURIComponent(e.id)}?${query(account)}`} className="flex min-h-11 items-start gap-2.5 rounded-sm px-1 py-2 text-sm hover:bg-accent/60">
+                          <Link href={withQuery(`/cases/${encodeURIComponent(e.id)}`)} className="flex min-h-11 items-start gap-2.5 rounded-sm px-1 py-2 text-sm hover:bg-accent/60">
                             <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${className}`} />
                             <span className="min-w-0 flex-1">
                               <span className="flex flex-wrap items-baseline gap-x-2">
@@ -232,12 +239,19 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
           <DialogHeader>
             <DialogTitle>{initiating?.label}</DialogTitle>
             <DialogDescription>
-              這是示範資料，不會寫入任何東西。正式版會開啟建立{caseName}的畫面，並自動帶入「{detail.title}」這件資產。
+              {demo
+                ? `這是示範資料，不會寫入任何東西。正式版會開啟建立${caseName}的畫面，並自動帶入「${detail.title}」這件資產。`
+                : `新版還沒有建立${caseName}的畫面。請到舊版物件頁的「案件」區新增，「${detail.title}」這件資產會自動帶入。`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
+            {!demo && (
+              <Button size="sm" asChild>
+                <Link href={`/properties/${encodeURIComponent(detail.id)}`}>開啟舊版物件頁</Link>
+              </Button>
+            )}
             <DialogClose asChild>
-              <Button size="sm" variant="outline">知道了</Button>
+              <Button size="sm" variant="outline">{demo ? '知道了' : '關閉'}</Button>
             </DialogClose>
           </DialogFooter>
         </DialogContent>
