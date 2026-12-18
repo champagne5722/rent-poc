@@ -59,9 +59,11 @@ const TARGETS: Target[] = [
   { name: '登入', path: '/login', anonymous: true },
   { name: '工作台', path: '/', ...BACKOFFICE },
   { name: '我的待辦', path: '/?ui=next', ...BACKOFFICE },
-  { name: '我的待辦的摘要', path: '/?ui=next', ...BACKOFFICE, openRow: /交付代收的租金給委託人/ },
+  // 案件的待辦點一下直接開到案件詳情（#874），所以摘要用不是案件的待辦量
+  { name: '我的待辦的摘要', path: '/?ui=next', ...BACKOFFICE, openRow: /回應報修/ },
   { name: '新版案件列表', path: '/cases?ui=next', ...BACKOFFICE },
   { name: '新版案件列表的摘要', path: '/cases?ui=next', ...BACKOFFICE, openRow: /忠孝東路七段/ },
+  { name: '新版案件詳情', path: '/cases/L-05c?ui=next', ...BACKOFFICE },
   { name: '新版資產列表', path: '/properties?ui=next', ...BACKOFFICE },
   { name: '新版資產列表的摘要', path: '/properties?ui=next', ...BACKOFFICE, openRow: /^臺北市大安區和平東路二段/ },
   { name: '物件', path: '/properties', ...BACKOFFICE },

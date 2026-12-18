@@ -72,6 +72,7 @@ const FACT_ICON: Record<string, ComponentType<LucideProps>> = {
   狀態: CircleDot,
   步驟: ListChecks,
   合約: FileText,
+  到簽約的進度: CircleCheck,
   案件種類: FileText,
   簽署方式: PenLine,
   物件: House,

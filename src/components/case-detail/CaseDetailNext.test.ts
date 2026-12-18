@@ -1,0 +1,106 @@
+// @vitest-environment node
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { CaseDetailView } from '@/lib/case-detail/view';
+import { CASES } from '@/lib/demo-seed/mock-data/cases';
+import { demoCaseDetail, detailAccountsFor } from '@/lib/demo-seed/mock-data/case-detail';
+import { readRepoFile } from '@/lib/ui-structure/source-scan';
+import CaseDetailNext from './CaseDetailNext';
+
+// 新版案件詳情的畫面（#874）。資料與推導在 case-detail.test.ts，這裡檢查畫面有沒有把它們寫出來。
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
+
+const TODAY = '2026-12-17';
+const text = (html: string) => html.replace(/<[^>]+>/g, '|');
+const open = (code: string, email = detailAccountsFor(code)[0].email) => demoCaseDetail(email, code, TODAY)!;
+const render = (detail: CaseDetailView, account = 'a.admin@example.com') =>
+  renderToStaticMarkup(createElement(CaseDetailNext, { detail, account, accounts: [{ email: account as never, label: '示範' }] }));
+
+describe('新版案件詳情', () => {
+  it('麵包屑是「案件 › 這一件」，標題是資產名稱；標明示範資料', () => {
+    const detail = open('L-04');
+    const html = render(detail, 'd.admin@example.com');
+    expect(html).toMatch(/<a[^>]*href="\/cases\?ui=next&amp;account=d\.admin%40example\.com"[^>]*>案件<\/a>/);
+    expect(html).toContain(`>${detail.title}</h1>`);
+    expect(text(html)).toContain('|示範資料|');
+    expect(text(html)).not.toMatch(/\b[LMPSR]-\d{2}[a-z]?\b/);
+  });
+
+  it('五種業務的案件都畫得出來：狀態、案件種類、主辦與文件項目', () => {
+    for (const c of CASES) {
+      const detail = open(c.code);
+      const t = text(render(detail));
+      expect(t, c.code).toContain(`|${detail.stateLabel}|`);
+      expect(t, c.code).toContain(detail.caseName);
+      for (const item of detail.signingItems) expect(t, `${c.code} ${item.title}`).toContain(item.title);
+    }
+  });
+
+  it('文件項目像子議題一列一項：寫出狀態與下一步，進度 n/m 寫在標題旁', () => {
+    const detail = open('L-04', 'd.admin@example.com');
+    const t = text(render(detail, 'd.admin@example.com'));
+    expect(t).toContain('到簽約的文件項目');
+    expect(t).toContain(`|${detail.progress.done}/${detail.progress.total}|`);
+    for (const item of detail.signingItems) {
+      expect(t).toContain(`|${item.statusLabel}|`);
+      if (item.next) expect(t).toContain(item.next);
+    }
+  });
+
+  it('文件項目的一列還不能點：開到文件頁屬 #875', () => {
+    const html = render(open('L-04', 'd.admin@example.com'), 'd.admin@example.com');
+    const list = html.slice(html.indexOf('aria-label="到簽約的文件項目"'));
+    const items = list.slice(0, list.indexOf('</section>'));
+    expect(items).not.toMatch(/<(a|button)\b/);
+  });
+
+  it('包租案件的結束狀態寫已結案', () => {
+    expect(text(render(open('P-06')))).toContain('|已結案|');
+  });
+
+  it('前提：同一家業者的前提寫案件名稱、狀態與生效與否並附連結；別家業者只寫生效與否', () => {
+    const detail = open('L-05c', 'a.admin@example.com');
+    const html = render(detail, 'a.admin@example.com');
+    const t = text(html);
+    expect(t).toContain('前提案件');
+    expect(html).toMatch(/<a[^>]*href="\/cases\/M-05c\?ui=next&amp;account=a\.admin%40example\.com"/);
+    expect(t).toContain('|委託租賃案件|');
+    expect(t).not.toContain('大城不動產經紀');
+    // 別家業者的前提沒有連結
+    expect(html.match(/href="\/cases\/[^"]+"/g)).toHaveLength(1);
+  });
+
+  it('被前提擋住的案件，標題下與項目都寫出等哪一件', () => {
+    const base = open('L-03', 'd.admin@example.com');
+    const blocked: CaseDetailView = {
+      ...base,
+      nextStep: { headline: '等委託管理案件生效', owner: null, tone: 'warning' },
+      signingItems: base.signingItems.map((i) => ({ ...i, status: 'blocked', statusLabel: '被擋住', next: '等委託管理案件生效', tone: 'todo' })),
+    };
+    const t = text(render(blocked, 'd.admin@example.com'));
+    expect(t).toContain('等委託管理案件生效');
+    expect(t).toContain('|被擋住|');
+    expect(t).not.toContain('負責人：');
+  });
+
+  it('沒有要處理的文件項目時寫原因（已放棄的案件）', () => {
+    const t = text(render(open('L-90')));
+    expect(t).toContain('案件已放棄');
+    expect(t).toContain('沒有要處理的文件項目');
+  });
+
+  it('右側屬性欄有狀態、步驟、案件種類、物件與主辦', () => {
+    const html = render(open('L-04', 'd.admin@example.com'), 'd.admin@example.com');
+    const aside = html.slice(html.indexOf('<aside'));
+    for (const label of ['狀態', '步驟', '案件種類', '物件', '主辦', '到簽約的進度']) expect(text(aside)).toContain(`|${label}|`);
+    expect(text(aside)).toContain('簽署（第 4／6 步）');
+  });
+
+  it('步驟、前提與進度不在畫面判斷：元件只讀推導好的值；不用 antd', () => {
+    const src = readRepoFile('src/components/case-detail/CaseDetailNext.tsx');
+    expect(src).not.toMatch(/deriveSpineStep|deriveDocumentItems|deriveBlockers|deriveSigningProgress|caseModel/);
+    expect(src).not.toMatch(/from '(antd|@ant-design)/);
+  });
+});

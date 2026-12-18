@@ -1,6 +1,6 @@
 'use client';
 
-import { useTransition } from 'react';
+import { useMemo, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { CircleAlert, CircleDot, Clock, FileText, Hourglass, Inbox, MessageSquare, Wrench, type LucideIcon } from 'lucide-react';
 import ListWorkspace from '@/components/list-workspace/ListWorkspace';
@@ -15,6 +15,7 @@ import MyTodoPeek from './MyTodoPeek';
 
 // 我的待辦（#871，規格 docs/ui/daily-tasks.md 的 T1、docs/ui/linear-patterns.md 的 L4）。
 // 分組與順序是產品定義，使用者不能改：已逾期、期限將到、輪到我、等別人。列由 server 端排好序傳進來，這裡不重排。
+// 案件的待辦點一下開到案件詳情（#874）；其他待辦開右側摘要。
 // 資料目前是示範資料，所以頁首標「示範資料」，並能切換示範帳號。資料庫接上後，這兩樣一起拿掉。
 
 const GROUP_ICON: Record<TodoGroup, LucideIcon> = { overdue: CircleAlert, dueSoon: Clock, myTurn: CircleDot, waiting: Hourglass };
@@ -30,7 +31,8 @@ function KindIcon({ kind }: { kind: MyTodoKind }) {
   return <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />;
 }
 
-const CONFIG: ListConfig<MyTodoRow> = {
+/** account：案件的待辦開到案件詳情時帶著它，詳情頁才看得到同一個示範帳號的資料。 */
+const configOf = (account: string): ListConfig<MyTodoRow> => ({
   key: 'my-todo',
   title: NAV_LABEL.workbench,
   fixedView: true,
@@ -63,9 +65,10 @@ const CONFIG: ListConfig<MyTodoRow> = {
       ),
     },
   ],
-  open: { peek: (row) => <MyTodoPeek row={row} /> },
+  // 案件的待辦點一下直接到案件詳情（T1、T7 的點擊上限是 1）；申請、詢問與修繕還沒有新版詳情，開摘要
+  open: { peek: (row) => <MyTodoPeek row={row} />, direct: (row) => (row.caseId ? `/cases/${encodeURIComponent(row.caseId)}?ui=next&account=${encodeURIComponent(account)}` : null) },
   empty: { reason: '目前沒有待辦。有期限將到、輪到你處理，或要等別人回覆的事，會出現在這裡。' },
-};
+});
 
 export interface MyTodoProps {
   rows: readonly MyTodoRow[];
@@ -77,13 +80,14 @@ export interface MyTodoProps {
 export default function MyTodo({ rows, account, accounts }: MyTodoProps) {
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
+  const config = useMemo(() => configOf(account), [account]);
   const switchAccount = (email: string) => startSwitch(() => router.push(`/?ui=next&account=${encodeURIComponent(email)}`));
 
   return (
     <ListWorkspace
       // 換帳號是換一整份清單：收合的分組與開著的摘要不留到下一個帳號
       key={account}
-      config={CONFIG}
+      config={config}
       rows={rows}
       headerExtra={
         <>

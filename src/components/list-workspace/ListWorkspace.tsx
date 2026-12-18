@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 // - 檢視分頁：系統預設檢視（ListConfig.presets），標筆數。
 // - 工具列：篩選標籤（ReUI Filters）與顯示面板（分組、排序、欄位、空分組、已封存）。
 // - 內容：分組標題（36px 以上，可摺疊，捲動時黏在捲動區頂端）、列（44px 以上，整列可點）。
-// - 點一列：設了 peek 就開右側摘要，列表保持可見；沒設就進詳情。
+// - 點一列：設了 peek 就開右側摘要，列表保持可見；沒設就進詳情。設了 direct 的列，有目的地時一次點擊就換頁（#874）。
 // 第一版不做看板與個人存檢視（規格檔首的「主控定案」）。顯示設定存在瀏覽器；篩選條件不存。
 // 元件只用 ReUI 與 shadcn/ui（src/components/reui），不匯入 antd。資料由頁面載入後傳進來。
 // 列上操作預設第一個直接顯示、其餘收進選單；config.rowMenu 設了就全部收進一個選單（資產列的「發起流動」）。
@@ -330,17 +330,19 @@ function ListRow<Row>({
       ))}
     </>
   );
+  // 有 direct 且回傳網址的列直接換頁；其餘有 peek 就開摘要，沒有 peek 就連到詳情
+  const href = config.open.peek ? (config.open.direct?.(row) ?? null) : config.open.href(row);
   const rowClass = 'flex min-h-11 min-w-0 flex-1 items-center gap-3 px-6 text-left text-sm';
   return (
     <div data-list-row className={cn('flex items-center border-b hover:bg-accent/60', active && 'bg-accent', archived && 'text-muted-foreground')}>
-      {config.open.peek ? (
+      {href !== null ? (
+        <Link href={href} className={rowClass}>
+          {body}
+        </Link>
+      ) : (
         <button type="button" onClick={onOpen} aria-current={active || undefined} className={rowClass}>
           {body}
         </button>
-      ) : (
-        <Link href={config.open.href(row)} className={rowClass}>
-          {body}
-        </Link>
       )}
       {actions.length > 0 && (
         <div className="flex shrink-0 items-center gap-1 pr-4">

@@ -32,8 +32,8 @@ function ClassIcon({ statusClass }: { statusClass: CaseStatusClass }) {
 const distinct = (values: readonly string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
 const statusFilter = (value: CaseStatusClass[]) => [{ path: ['statusClass'], operator: 'is_any_of', value }];
 
-/** 主辦與物件的選項取自這個帳號看得到的列。 */
-function configOf(rows: readonly CaseListRow[]): ListConfig<CaseListRow> {
+/** 主辦與物件的選項取自這個帳號看得到的列。account 是目前的示範帳號，摘要開到案件詳情時帶著它。 */
+export function caseListConfig(rows: readonly CaseListRow[], account: string): ListConfig<CaseListRow> {
   const properties = distinct(rows.map((r) => r.property));
   const hosts = distinct(rows.map((r) => r.host));
   const option = (v: string) => ({ value: v, label: v });
@@ -107,7 +107,8 @@ function configOf(rows: readonly CaseListRow[]): ListConfig<CaseListRow> {
       { id: 'host', label: '主辦', defaultOn: false, hideBelow: 'xl', widthClass: 'w-40', render: (row) => <span className="truncate">{row.host}</span> },
       { id: 'termEnd', label: '迄日', defaultOn: false, hideBelow: 'lg', widthClass: 'w-24', render: (row) => <span className="tabular-nums">{row.termEnd ?? ''}</span> },
     ],
-    open: { peek: (row) => <CaseListPeek row={row} caseName={caseName(row.kind)} /> },
+    // 摘要的「開啟完整頁」開到新版案件詳情（#874），帶著目前的示範帳號
+    open: { peek: (row) => <CaseListPeek row={row} caseName={caseName(row.kind)} />, href: (row) => `/cases/${encodeURIComponent(row.id)}?ui=next&account=${encodeURIComponent(account)}` },
     empty: { reason: '目前沒有案件。主辦的案件，以及你的物件上別家業者主辦的案件，會出現在這裡。' },
   };
 }
@@ -122,7 +123,7 @@ export interface CaseListNextProps {
 export default function CaseListNext({ rows, account, accounts }: CaseListNextProps) {
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
-  const config = useMemo(() => configOf(rows), [rows]);
+  const config = useMemo(() => caseListConfig(rows, account), [rows, account]);
   const switchAccount = (email: string) => startSwitch(() => router.push(`/cases?ui=next&account=${encodeURIComponent(email)}`));
 
   return (
