@@ -8,6 +8,7 @@ import type { AccountEmail } from '../demo-seed/mock-data/codes';
 import type { SpecDate } from '../demo-seed/mock-data/dates';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
 import { withTx } from '../pg/database';
+import { taipeiDateOf } from '../review-period';
 import { actAsContext, actAsParty, setupRouteDb, stubRequestContext, type RouteDb } from '../pg/route-test-kit';
 import { loadAssetList, readLiveAssetInput } from './live-load';
 import { buildLiveAssetRows } from './live-rows';
@@ -22,7 +23,7 @@ vi.mock('@/lib/current-request-context', async () => ({ requestContext: (await i
 void stubRequestContext;
 
 const NOW = new Date();
-const TODAY = NOW.toISOString().slice(0, 10) as SpecDate;
+const TODAY = taipeiDateOf(NOW) as SpecDate;
 
 let kit: RouteDb;
 let storeRoot: string;

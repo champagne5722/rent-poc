@@ -52,8 +52,8 @@ export function liveHealthOf(input: LiveHealthInput): LiveHealth {
   const attention: string[] = [];
   const vacancies = input.units.map((u) => vacancyDaysOf(u.cases, input.today)).filter((v): v is number => v !== null);
   const longest = Math.max(0, ...vacancies);
-  if (vacancies.some((v) => v > VACANCY_RISK_DAYS)) risk.push(`租賃單位空置超過 60 天（空置 ${longest} 天）`);
-  else if (vacancies.some((v) => v >= VACANCY_ATTENTION_DAYS)) attention.push(`租賃單位空置 30 到 60 天（空置 ${longest} 天）`);
+  if (vacancies.some((v) => v > VACANCY_RISK_DAYS)) risk.push(`租賃單位空置超過 ${VACANCY_RISK_DAYS} 天（空置 ${longest} 天）`);
+  else if (vacancies.some((v) => v >= VACANCY_ATTENTION_DAYS)) attention.push(`租賃單位空置 ${VACANCY_ATTENTION_DAYS} 到 ${VACANCY_RISK_DAYS} 天（空置 ${longest} 天）`);
 
   const expiring = input.units.some((u) =>
     u.cases.filter(isLeaseLike).some((c) => {
@@ -63,7 +63,7 @@ export function liveHealthOf(input: LiveHealthInput): LiveHealth {
       return left >= 0 && left <= EXPIRY_WARNING_DAYS && !successor;
     }),
   );
-  if (expiring) attention.push('租約 60 天內到期，還沒有續約或新的案件');
+  if (expiring) attention.push(`租約 ${EXPIRY_WARNING_DAYS} 天內到期，還沒有續約或新的案件`);
   if (input.ownershipChanged) attention.push('所有權已變更，需要重新核對文件');
 
   const hasBusiness = input.units.some((u) => u.cases.some((c) => !ENDED.has(c.state)));

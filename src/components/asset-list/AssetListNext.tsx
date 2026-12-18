@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Building2, CircleAlert, CircleCheck, CircleDashed, Clock, Package, TriangleAlert, type LucideIcon } from 'lucide-react';
 import ListWorkspace from '@/components/list-workspace/ListWorkspace';
@@ -168,7 +169,7 @@ export default function AssetListNext({ rows, account, accounts = [] }: AssetLis
         rows={rows}
         headerExtra={
           account === undefined ? (
-            <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{LIVE_HEALTH_NOTE}</span>
+            <span className="ml-auto min-w-0 text-right text-xs text-muted-foreground">{LIVE_HEALTH_NOTE}</span>
           ) : (
             <>
               <Badge variant="outline">示範資料</Badge>
@@ -208,14 +209,14 @@ export default function AssetListNext({ rows, account, accounts = [] }: AssetLis
                 </Button>
               </DialogClose>
             )}
-            <Button
-              size="sm"
-              onClick={() => {
-                setDialogOpen(false);
-                if (account === undefined && initiating) router.push(`/properties/${encodeURIComponent(initiating.row.id)}`);
-              }}
-            >
-              {account === undefined ? '開啟物件詳情' : '知道了'}
+            <Button asChild size="sm">
+              {account === undefined && initiating ? (
+                <Link href={`/properties/${encodeURIComponent(initiating.row.id)}`}>開啟物件詳情</Link>
+              ) : (
+                <button type="button" onClick={() => setDialogOpen(false)}>
+                  知道了
+                </button>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -2,7 +2,7 @@ import { authorize, bindAccessContext, checkAccess, Forbidden } from '../authori
 import { requestContext } from '../current-request-context';
 import type { CaseKind, CaseState } from '../case-model';
 import type { BusinessType } from '../cases/transitions';
-import { listAssets, type Asset, type AssetHolder } from '../movables';
+import { listAssets, listMovableRows, type Asset, type AssetHolder } from '../movables';
 import { withTx } from '../pg/database';
 import type { OrgTx } from '../pg/with-tx';
 import { getMyRegistration } from '../practice-entities/applicant';
@@ -18,14 +18,13 @@ import {
   type LiveHoldingMode,
   type LiveMovable,
   type LiveProperty,
-  type LiveRetireReason,
 } from './live-rows';
 import type { AssetListRow } from './row';
 
 // 新版資產列表讀資料庫（#912）。在目前組織的交易內讀，看得到哪些資料由資料庫的權限（RLS）決定：
 //   不動產   listPropertyGroups：自己登錄的物件，與因為有效的委託申請而看得到的受託物件
 //   持有人   org.asset_inventory：只含自己持有的物件與動產；受託的物件讀不到，列上寫明
-//   動產     org.movables：自己組織的動產
+//   動產     listMovableRows（src/lib/movables）：自己組織的動產
 //   案件     org.cases 加 org.case_targets：自己主辦的，加上自己是出租人、委託人、受託人或屋主的案件
 //   刊登     org.listings：自己組織公開中的刊登（別的組織的刊登不在可讀範圍）
 // 還沒寫進資料庫的資料（#856 第二批：送簽後、進行中、已結案的案件，帳務與修繕）不在這裡；它們到了資料庫，
@@ -81,45 +80,24 @@ async function readCases(tx: OrgTx): Promise<LiveCase[]> {
   }));
 }
 
-interface MovableRow {
-  id: string;
-  name: string | null;
-  quantity: number;
-  status: 'in_use' | 'retired';
-  retired_on: string | null;
-  retired_reason: LiveRetireReason | null;
-  rental_unit_id: string | null;
-  location_note: string | null;
-  kind_name: string;
-  category_name: string;
-  nature: 'physical' | 'service';
-}
-
 /** 自己組織的動產。持有人與歸屬待確認用資產清冊的結果補上。 */
 async function readMovables(tx: OrgTx, assets: readonly Asset[]): Promise<LiveMovable[]> {
-  const { rows } = await tx.query<MovableRow>(
-    `SELECT m.id, m.name, m.quantity, m.status, to_char(m.retired_on, 'YYYY-MM-DD') AS retired_on, m.retired_reason,
-            m.rental_unit_id, m.location_note, v.name AS kind_name, c.name AS category_name, c.nature
-       FROM org.movables m
-       JOIN org.equipment_vocabulary v ON v.org_id = m.org_id AND v.id = m.kind_id
-       JOIN org.movable_categories c ON c.org_id = v.org_id AND c.id = v.category_id
-      ORDER BY m.id`,
-  );
+  const rows = await listMovableRows(tx);
   const byId = new Map(assets.filter((a) => a.assetType === 'movable').map((a) => [a.assetId, a]));
   return rows.map((r) => {
     const asset = byId.get(r.id);
     return {
       id: r.id,
-      categoryName: r.category_name,
+      categoryName: r.categoryName,
       physical: r.nature === 'physical',
-      kindName: r.kind_name,
+      kindName: r.kindName,
       name: r.name,
       quantity: r.nature === 'physical' ? r.quantity : null,
       usage: r.status,
-      retiredOn: r.retired_on,
-      retiredReason: r.retired_reason,
-      rentalUnitId: r.rental_unit_id,
-      locationNote: r.location_note,
+      retiredOn: r.retiredOn,
+      retiredReason: r.retiredReason,
+      rentalUnitId: r.rentalUnitId,
+      locationNote: r.locationNote,
       holders: (asset?.holders ?? []).map(holderOf),
       unconfirmed: asset?.unconfirmed ?? false,
     };
