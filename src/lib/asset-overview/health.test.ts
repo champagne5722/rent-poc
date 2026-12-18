@@ -67,4 +67,11 @@ describe('derivePropertyHealth', () => {
   it('只有已結束的案件，是沒有業務', () => {
     expect(derivePropertyHealth([unit([lease('aborted', null, null)])], 0, TODAY).health).toBe('no_business');
   });
+
+  it('兩個單位空置的天數不同時，各寫自己那一級的天數', () => {
+    const a = { ...unit([lease('closed', '2026-01-01', '2026-09-19'), lease('draft', null, null)]), unitId: 'A' };
+    const b = { ...unit([lease('closed', '2026-01-01', '2026-11-08'), lease('draft', null, null)]), unitId: 'B' };
+    const r = derivePropertyHealth([a, b], 0, TODAY);
+    expect(r.reasons).toEqual(['租賃單位空置超過 60 天（空置 90 天）', '租賃單位空置 30 到 60 天（空置 40 天）']);
+  });
 });

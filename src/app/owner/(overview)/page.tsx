@@ -67,13 +67,13 @@ async function AssetOverviewNextPage({ account }: { account: string | undefined 
     if (rc.kind !== 'org') return <AssetOverviewNext overview={deriveAssetOverview([], () => null)} />;
     const ctx = rc;
     // 三個 authorize() 與舊版總覽同一組：這個組織身分有沒有資格讀物件與案件
-    const source = await withTx(toDbContext(ctx), async (tx) => {
+    const overviewSource = await withTx(toDbContext(ctx), async (tx) => {
       bindAccessContext(tx, ctx);
       await authorize(tx, 'property.read', { type: 'org' });
       await authorize(tx, 'case.list', { type: 'org' });
       return loadAssetOverviewSource(tx, new Date());
     });
-    return <AssetOverviewNext overview={deriveAssetOverview(source.rows, (row) => source.hrefs.get(row.id) ?? null)} />;
+    return <AssetOverviewNext overview={deriveAssetOverview(overviewSource.rows, (row) => overviewSource.hrefs.get(row.id) ?? null)} />;
   }
   const email = DEMO_ASSET_ACCOUNTS.find((a) => a.email === account)?.email;
   if (!email) notFound();

@@ -1,4 +1,5 @@
 import type { CaseKind, CaseState } from '../case-model';
+import { ENDED_CASE_STATES } from '../asset-list/actions';
 import type { AssetHealth } from '../asset-list/row';
 
 // 真實資料的資產健康度（#916）。規則同示範資料規格 4.3（docs/research/rebuild-845/mock-data-spec-2026-12-17.md）：
@@ -29,7 +30,6 @@ export const REPAIR_OVERDUE_DAYS = 14;
 type Signal = 'vacancy_over_60' | 'lease_expiring' | 'vacancy_30_to_60' | 'repair_over_14';
 const SIGNAL_ORDER: readonly Signal[] = ['vacancy_over_60', 'lease_expiring', 'vacancy_30_to_60', 'repair_over_14'];
 
-const ENDED: ReadonlySet<CaseState> = new Set(['closed', 'terminated', 'expired', 'aborted']);
 const isLeaseLike = (c: UnitHealthCase) => c.kind === 'lease' || c.kind === 'sublease';
 
 export function daysBetween(from: string, to: string): number {
@@ -53,13 +53,18 @@ const NO_BUSINESS_REASON = '目前沒有進行中的案件';
 /** 一個物件的健康度與原因。pendingMovables 是放在這個物件裡、歸屬待確認的動產數；它寫進原因，不影響健康度。 */
 export function derivePropertyHealth(units: readonly UnitHealthFacts[], pendingMovables: number, today: string): { health: AssetHealth; reasons: string[] } {
   const signals = new Set<Signal>();
-  let longestVacancy = 0;
+  // 每個空置訊號各記自己那一級最長的天數，原因的天數才不會和它的級距矛盾
+  const vacancy: { risk: number; attention: number } = { risk: 0, attention: 0 };
 
   for (const u of units) {
     const v = vacancyDays(u.cases, today);
-    if (v !== null) longestVacancy = Math.max(longestVacancy, v);
-    if (v !== null && v > VACANCY_RISK_DAYS) signals.add('vacancy_over_60');
-    else if (v !== null && v >= VACANCY_ATTENTION_DAYS) signals.add('vacancy_30_to_60');
+    if (v !== null && v > VACANCY_RISK_DAYS) {
+      signals.add('vacancy_over_60');
+      vacancy.risk = Math.max(vacancy.risk, v);
+    } else if (v !== null && v >= VACANCY_ATTENTION_DAYS) {
+      signals.add('vacancy_30_to_60');
+      vacancy.attention = Math.max(vacancy.attention, v);
+    }
 
     for (const c of u.cases) {
       if (!isLeaseLike(c) || c.state !== 'active' || c.termEnd === null) continue;
@@ -72,12 +77,12 @@ export function derivePropertyHealth(units: readonly UnitHealthFacts[], pendingM
   }
 
   const text: Record<Signal, string> = {
-    vacancy_over_60: `租賃單位空置超過 60 天（空置 ${longestVacancy} 天）`,
+    vacancy_over_60: `租賃單位空置超過 60 天（空置 ${vacancy.risk} 天）`,
     lease_expiring: '租約 60 天內到期，還沒有續約或新的案件',
-    vacancy_30_to_60: `租賃單位空置 30 到 60 天（空置 ${longestVacancy} 天）`,
+    vacancy_30_to_60: `租賃單位空置 30 到 60 天（空置 ${vacancy.attention} 天）`,
     repair_over_14: '修繕開了超過 14 天還沒完成',
   };
-  const hasBusiness = units.some((u) => u.cases.some((c) => !ENDED.has(c.state)));
+  const hasBusiness = units.some((u) => u.cases.some((c) => !ENDED_CASE_STATES.has(c.state)));
   const health: AssetHealth = signals.has('vacancy_over_60') ? 'at_risk' : signals.size > 0 ? 'attention' : hasBusiness ? 'on_track' : 'no_business';
   const reasons = SIGNAL_ORDER.filter((s) => signals.has(s)).map((s) => text[s]);
   if (pendingMovables > 0) reasons.push(`有 ${pendingMovables} 件動產歸屬待確認（不影響健康度）`);
