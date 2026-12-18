@@ -95,7 +95,7 @@ export function buildOps(ctx: SeedCtx): Op[] {
   }
   for (const rec of downstreamRecs(ctx) as Downstream[]) {
     ops.push({ at: createAtOf(ctx, rec), rank: RANK.caseCreate, label: `案件 ${rec.code}`, run: () => seedDownstreamCase(ctx, rec) });
-    addContract(rec, () => leasePatch(ctx, rec));
+    addContract(rec, (s, contractId) => leasePatch(ctx, rec, s, contractId));
     const life = lifecycleOf(ctx, rec);
     if (life) ops.push({ at: life.when, rank: RANK.after, label: `狀態 ${rec.code}`, run: () => runLifecycle(ctx, rec, life) });
   }

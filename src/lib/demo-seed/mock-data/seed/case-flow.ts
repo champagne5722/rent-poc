@@ -15,6 +15,7 @@ import { accountOf, orgOf, type SeedCtx } from './ctx';
 import { contractIdOfCase, FlowBlocked, sendAndSign, fillAndDeliver } from './contract-flow';
 import type { SeedSigning } from './signing';
 import { ensureCoOwnerConsents } from './consents';
+import { driveSubleaseConsent } from './sublease-consent';
 
 // 一件案件的合約，從草稿走到規格要的狀態（送簽、簽署中、完成）。時間照規格的日期推：
 // 規格的合約歷程有日期的用它，沒有的依案件建立日與審閱期（交付後滿三個曆日才能線上送簽）推。
@@ -183,6 +184,12 @@ export async function advanceContract(s: SeedSigning, input: DriveInput, until: 
       const sent = await sendAndSign(s, contractId, { sentAt: plan.sentAt, signedAt: [] });
       if (sent.kind !== 'sent') throw new FlowBlocked(`${describeSendFailure(sent)}（交付日 ${plan.deliveredOn}，送簽 ${plan.sentAt.toISOString()}）`);
       acted = true;
+    }
+    // 包租契約書送簽的同一個動作送出附件二，出租人在第一個簽署時點簽完（只送到簽署中的案件不簽）
+    if (rec.kind === 'master_lease') {
+      const consentSent = new Date(plan.sentAt.getTime() + 5 * 60_000);
+      const consentDone = target === 'completed' ? new Date(Math.max(signAtOf(plan, 0).getTime() - 30 * 60_000, consentSent.getTime() + 60_000)) : null;
+      acted = (await driveSubleaseConsent(s, caseId, { sentAt: consentSent, completeAt: consentDone }, until)) || acted;
     }
     const count = await signerCountOf(s, contractId);
     const toSign = target === 'completed' ? count : Math.min(Math.max(plan.signedOn.length, count > 1 ? 1 : 0), Math.max(count - 1, 0));

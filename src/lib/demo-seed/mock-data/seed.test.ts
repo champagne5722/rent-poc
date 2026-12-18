@@ -187,7 +187,8 @@ describe('runMockSeed：簽署、生效、到期與終止（第二批）', () =>
     // P-06、S-06a、S-06b 的退租與結算只出現在點交與帳務兩項
     const steps = first.filter((s) => s.result === 'blocked' && !s.step.startsWith('點交') && !s.step.startsWith('帳務')).map((s) => `${s.step} ${s.reason ?? ''}`);
     for (const code of ['P-05', 'P-06', 'RQ-16', 'RQ-17', 'S-01', 'S-02', 'S-03', 'S-04', 'S-05', 'S-06a', 'S-06b', 'LS-04', 'LS-05']) {
-      expect(steps.filter((x) => x.includes(code)), code).toEqual([]);
+      // 代號前後不接英數字：RP-05 不算 P-05
+      expect(steps.filter((x) => new RegExp(`(?<![A-Z])${code}(?![0-9a-z])`).test(x)), code).toEqual([]);
     }
   });
 

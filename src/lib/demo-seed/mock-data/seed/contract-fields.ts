@@ -4,6 +4,7 @@ import { FILLED_MASTER_ANNEXES } from '../../../master-lease-annex/filled.fixtur
 import { mandateScopesForItems } from '../../../management-notice';
 import { NOTICE_FIELDS, filledManagementAnnex } from '../../../management-notice-fixtures';
 import { getMandateItems, replaceMandateItems } from '../../../mandate-schedule/repository';
+import { getContract } from '../../../contracts';
 import { withTx } from '../../../pg/database';
 import { defaultStatusAnnex } from '../../../status-annex';
 import type { CaseRec, LeaseCase, LettingMandateCase, ManagementCase, MasterLeaseCase, SubleaseCase } from '../cases';
@@ -33,7 +34,7 @@ const filledStatusAnnex = () => {
   return { ...annex, rows: annex.rows.map((row) => ({ ...row, status: 'normal' as const, note: '' })) };
 };
 
-export async function leasePatch(ctx: SeedCtx, rec: LeaseCase | SubleaseCase): Promise<Record<string, unknown>> {
+export async function leasePatch(ctx: SeedCtx, rec: LeaseCase | SubleaseCase, s?: SeedSigning, contractId?: string): Promise<Record<string, unknown>> {
   const tenantCode = rec.kind === 'lease' ? rec.lessee : rec.sublessee;
   const tenant = tenantCode ? ctx.data.tenants.find((t) => t.code === tenantCode) : undefined;
   const patch: Record<string, unknown> = {
@@ -50,6 +51,12 @@ export async function leasePatch(ctx: SeedCtx, rec: LeaseCase | SubleaseCase): P
   }
   // 轉租合約必附現況確認附件（ADR-0030 決議 6）：示範資料每項填「正常」
   if (rec.kind === 'sublease') patch.statusAnnex = filledStatusAnnex();
+  // 轉租合約必填次承租人通訊地址：示範值。條款的其他內容照草稿保留
+  if (rec.kind === 'sublease' && s && contractId) {
+    const current = await s.inOrg((tx) => getContract(tx, contractId));
+    const terms = ((current?.fields as { terms?: { partyB?: Record<string, unknown> } & Record<string, unknown> } | undefined)?.terms ?? {}) as { partyB?: Record<string, unknown> } & Record<string, unknown>;
+    patch.terms = { ...terms, partyB: { ...(terms.partyB ?? {}), mailingAddress: DEMO_ADDRESS } };
+  }
   return patch;
 }
 
