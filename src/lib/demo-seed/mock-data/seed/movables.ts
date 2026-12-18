@@ -23,6 +23,7 @@ import type { MovableRec } from '../movables';
 import { setSeedClock } from '../../../pg/seed-clock';
 import { blocked, orgContextOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
+import { withAddresses } from '../asset-list-rows';
 
 // 動產：類別與種類、登記、拆分與汰換、退場、持有關係（build-order：movable_catalog、movables）。
 // 管理方（D、B、E）的動產要放進受託的租賃單位，位置的閘要求有效的委託，所以排在委託案件之後（seedHostMovables）。
@@ -176,7 +177,8 @@ async function registerOne(ctx: SeedCtx, rec: MovableRec): Promise<void> {
   const fields = {
     name: rec.name,
     rentalUnitId: unitId,
-    ...(rec.locationNote ? { locationNote: rec.locationNote } : {}),
+    // 位置說明裡的物件代號換成地址：這段文字直接顯示在畫面上
+    ...(rec.locationNote ? { locationNote: withAddresses(rec.locationNote) } : {}),
   };
   const clock = { now: ctx.clockAt ?? ctx.now };
   const unfail = (result: { ok: false; reason: MovableFailure | string }) => new Error(`${rec.code} 登記失敗：${result.reason}`);
@@ -229,7 +231,7 @@ async function movableExists(ctx: SeedCtx, rec: MovableRec): Promise<string | nu
            JOIN org.equipment_vocabulary v ON v.id = m.kind_id
           WHERE v.name = $1 AND coalesce(m.name, '') = $2 AND coalesce(m.rental_unit_id, '') = coalesce($3, '') AND coalesce(m.location_note, '') = $4
           ORDER BY m.id`,
-        [rec.kind, rec.name, rec.unit ? unitHandle(ctx, rec.unit).unitId : null, rec.locationNote ?? ''],
+        [rec.kind, rec.name, rec.unit ? unitHandle(ctx, rec.unit).unitId : null, rec.locationNote ? withAddresses(rec.locationNote) : ''],
       )
     ).rows,
   );
@@ -246,7 +248,7 @@ async function seedMovableGroup(ctx: SeedCtx, recs: readonly MovableRec[]): Prom
           `SELECT count(*)::int AS n FROM org.movables m
              JOIN org.equipment_vocabulary v ON v.id = m.kind_id
             WHERE v.name = $1 AND coalesce(m.name, '') = $2 AND coalesce(m.rental_unit_id, '') = coalesce($3, '') AND coalesce(m.location_note, '') = $4`,
-          [rec.kind, rec.name, rec.unit ? unitHandle(ctx, rec.unit).unitId : null, rec.locationNote ?? ''],
+          [rec.kind, rec.name, rec.unit ? unitHandle(ctx, rec.unit).unitId : null, rec.locationNote ? withAddresses(rec.locationNote) : ''],
         )
       ).rows[0].n,
     );

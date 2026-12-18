@@ -1,6 +1,7 @@
 import type { PGliteInterface } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { setReviewDelivery } from '../contracts';
 import { publishListing } from '../listings/repository';
 import { pgliteDriver } from './drivers';
 import { createRequestKit } from './request-test-kit';
@@ -850,5 +851,50 @@ describe('種子角色的建置檔：建立後檢查成員關係（#12）', () =
     );
     expect(failure).toMatch(/app_rw 不得是 demo_seeder 的成員（網站的連線能 SET ROLE 成種子的身分）/);
     expect(failure).not.toMatch(/circular|循環/i);
+  });
+});
+
+describe('org.contracts 的契約交付日：記下的填寫時間跟著資料庫的「現在」（#856 追加）', () => {
+  const draftContract = async () => {
+    await kit.seedBase();
+    const id = newUlid();
+    await withTx(orgCtx(), (tx) => tx.query(`INSERT INTO org.contracts (id, org_id, fields) VALUES ($1, current_setting('app.org_id', true), '{}'::jsonb)`, [id]));
+    return id;
+  };
+  /** 正式的寫入函式（setReviewDelivery），在 app.clock_at 撥到 clockAt 的交易內。 */
+  const deliver = (id: string, deliveredOn: string, clockAt: Date) =>
+    withTx(orgCtx(), async (tx) => {
+      await setSeedClock(tx, clockAt);
+      const ok = await setReviewDelivery(tx, id, deliveredOn);
+      const { rows } = await tx.query<{ at: Date }>('SELECT review_delivered_at AS at FROM org.contracts WHERE id = $1', [id]);
+      return { ok, at: rows[0].at };
+    });
+  const taipeiDay = (d: Date) => new Date(d.getTime() + 8 * HOUR).toISOString().slice(0, 10);
+
+  it('網站的身分：撥了時鐘也一律記資料庫時間', async () => {
+    const id = await draftContract();
+    const past = ago(40 * 24 * HOUR);
+    const { ok, at } = await deliver(id, taipeiDay(past), past);
+    expect(ok).toBe(true);
+    expect(Math.abs(at.getTime() - Date.now())).toBeLessThan(60_000);
+  });
+
+  it('種子的身分：記撥好的時間（過去的交付），並在稽核鏈留一筆', async () => {
+    const id = await draftContract();
+    const past = ago(40 * 24 * HOUR);
+    await becomeSeed();
+    const { ok, at } = await deliver(id, taipeiDay(past), past);
+    await leaveSeed();
+    expect(ok).toBe(true);
+    expect(at.toISOString()).toBe(past.toISOString());
+    expect((await audits('org.contracts.review_delivered_at')).map((r) => new Date(r.payload.injected_at).getTime())).toEqual([past.getTime()]);
+  });
+
+  it('種子的身分：交付日不得晚於撥好的那一天', async () => {
+    const id = await draftContract();
+    const past = ago(40 * 24 * HOUR);
+    await becomeSeed();
+    await expect(deliver(id, taipeiDay(new Date(past.getTime() + 2 * 24 * HOUR)), past)).rejects.toThrow(/交付日不得晚於今天/);
+    await leaveSeed();
   });
 });

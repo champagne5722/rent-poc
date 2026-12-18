@@ -245,6 +245,27 @@ describe('runMockSeed：簽署、生效、到期與終止（第二批）', () =>
     expect(rows[0].delivered).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
+  it('規格寫了交付日的草稿（M-03、S-03）記了契約交付日，填寫時間是交付當天（回溯），我的待辦算得出可簽日', async () => {
+    for (const [org, kind] of [['安家租賃管理股份有限公司', 'management'], ['好室包租股份有限公司', 'sublease']] as const) {
+      const rows = await inOrg<{ on: string; at: Date }>(
+        org,
+        `SELECT to_char(c.review_delivered_on, 'YYYY-MM-DD') AS on, c.review_delivered_at AS at
+           FROM org.cases k JOIN org.contracts c ON c.org_id = k.org_id AND c.case_id = k.id
+          WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = $1 AND k.state = 'draft' AND c.review_delivered_on IS NOT NULL`,
+        [kind],
+      );
+      expect(rows, kind).toHaveLength(1);
+      // 填寫時間是交付日的台北日期，不是執行種子的當下
+      expect(new Date(rows[0].at.getTime() + 8 * 3_600_000).toISOString().slice(0, 10), kind).toBe(rows[0].on);
+    }
+  });
+
+  it('包租契約書用現行的第 4 版範本', async () => {
+    const rows = await inOrg<{ v: number | null }>('好室包租股份有限公司', `SELECT (fields->>'templateVersion')::int AS v FROM org.contracts WHERE contract_type = 'master_lease'`);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(new Set(rows.map((r) => r.v))).toEqual(new Set([4]));
+  });
+
   it('包租業者 B 在 RE-10 的 0004、0005 刊登公開中（LS-04、LS-05）', async () => {
     const rows = await inOrg<{ status: string }>('好室包租股份有限公司', `SELECT status FROM org.listings WHERE org_id = current_setting('app.org_id', true)`);
     expect(rows.filter((r) => r.status === 'published')).toHaveLength(2);
@@ -322,6 +343,42 @@ describe('runMockSeed：刊登、照片、詢問與看屋時間（規格 3.4 與
     expect(doc).toContain('floorPlanSvg');
     expect(doc).toContain('授權');
     for (const code of ['LS-01', 'LS-02', 'LS-03', 'LS-04', 'LS-05', 'LS-06', 'LS-07', 'LS-08']) expect(doc).toContain(code);
+  });
+});
+
+describe('runMockSeed：使用者看得到的字串不帶規格代號', () => {
+  // 規格用 RE-03、S-01、LS-04 這類代號互相指稱，種子寫進資料庫的字串會直接顯示在畫面上，必須換成使用者看得懂的名稱
+  const SPEC_CODE = /(?<![A-Za-z0-9])(?:RE|LS|RQ|RP|IQ|MV|PT|OW|S|P|M|R|L|T)-\d/;
+  it('org、registry、control 的每一列都沒有規格代號', async () => {
+    const found = await kit.asOwner(async (db) => {
+      const { rows: tables } = await db.query<{ t: string }>(
+        `SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname) AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE c.relkind = 'r' AND n.nspname IN ('org', 'registry', 'control') ORDER BY 1`,
+      );
+      const { rows: orgs } = await db.query<{ id: string }>('SELECT id FROM control.orgs');
+      const hits: string[] = [];
+      let scanned = 0;
+      // org 的表有 FORCE RLS：逐個組織切換脈絡讀
+      try {
+        for (const org of ['', ...orgs.map((o) => o.id)]) {
+          await db.query(`SELECT set_config('app.org_id', $1, false)`, [org]);
+          for (const { t } of tables) {
+            if ((org === '') === t.startsWith('org.')) continue;
+            const { rows } = await db.query<{ j: string }>(`SELECT to_jsonb(x)::text AS j FROM ${t} x`);
+            scanned += rows.length;
+            for (const { j } of rows) {
+              const m = SPEC_CODE.exec(j);
+              if (m) hits.push(`${t}：${j.slice(Math.max(0, m.index - 30), m.index + 30)}`);
+            }
+          }
+        }
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+      return { hits, scanned };
+    });
+    expect(found.scanned).toBeGreaterThan(1000);
+    expect(found.hits).toEqual([]);
   });
 });
 

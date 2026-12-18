@@ -75,10 +75,15 @@ describe('業者：只看到自己組織、承辦人是自己的草稿，和收�
     const cases = rows.filter((r) => r.kind === 'case');
     expect(cases).toHaveLength(2);
     for (const row of cases) {
-      expect(row).toMatchObject({ group: 'myTurn', action: '準備租賃住宅委託管理契約書', subject: '委託管理案件', waitingFor: null, dueText: null });
+      expect(row).toMatchObject({ subject: '委託管理案件', waitingFor: null });
       expect(row.caseId).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
       expect(row.facts).toContainEqual({ label: '主辦', value: '安家租賃管理股份有限公司' });
     }
+    // M-02 還在準備契約書；M-03 已記交付日（種子寫入），列出送簽與可簽日
+    expect(cases.map((r) => r.action).sort()).toEqual(['準備租賃住宅委託管理契約書', '送簽租賃住宅委託管理契約書']);
+    const delivered = cases.find((r) => r.action === '送簽租賃住宅委託管理契約書')!;
+    expect(delivered).toMatchObject({ dueLabel: '可簽日' });
+    expect(delivered.dueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(rows.filter((r) => r.kind === 'request')).toMatchObject([{ group: 'myTurn', action: '決定是否接受申請', subject: '委託管理申請', waitingFor: null }]);
     expect(rows).toHaveLength(3);
   });

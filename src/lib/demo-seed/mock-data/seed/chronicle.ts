@@ -13,7 +13,7 @@ import { seedSigning } from './signing';
 import { seedHostMovables } from './movables';
 import { shiftDate, type SpecDate } from '../dates';
 import { lifecycleOf, runLifecycle } from './lifecycle';
-import { draftFillAtOf, draftFillRecs, fillSubleaseDraft } from './draft-fill';
+import { draftFillAtOf, draftFillRecs, fillDraft } from './draft-fill';
 
 // 示範資料的時間序（#856）。申請、案件、合約、刊登與詢問互相牽動：後來的申請會讓同一單位較早申請的物件列封存，
 // 案件的前提案件要在建案那一刻生效，刊登的資格讀當時的案件狀態，租賃送簽自動下架刊登。
@@ -101,7 +101,7 @@ export function buildOps(ctx: SeedCtx): Op[] {
     if (life) ops.push({ at: life.when, rank: RANK.after, label: `狀態 ${rec.code}`, run: () => runLifecycle(ctx, rec, life) });
   }
   for (const rec of draftFillRecs(ctx)) {
-    ops.push({ at: draftFillAtOf(ctx, rec), rank: RANK.after, label: `草稿 ${rec.code}`, run: guard(rec, () => fillSubleaseDraft(ctx, rec)) });
+    ops.push({ at: draftFillAtOf(ctx, rec), rank: RANK.after, label: `草稿 ${rec.code}`, run: guard(rec, () => fillDraft(ctx, rec)) });
   }
   for (const rec of ctx.data.listings as readonly ListingRec[]) {
     ops.push({ at: noon(rec.publishedOn), rank: RANK.listing, label: `刊登 ${rec.code}`, run: () => seedListing(ctx, rec) });
