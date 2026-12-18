@@ -1,5 +1,9 @@
 // @vitest-environment node
+import { createElement, type ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import AssetListNext, { type AssetListNextProps } from '@/components/asset-list/AssetListNext';
+import { Unauthenticated } from '@/lib/request-context';
 import { propertyGroup, registration } from '@/components/registration/registration-fixtures';
 import PropertyList from '@/components/property-list/PropertyList';
 import RegistrationsPage from '@/components/RegistrationsPage';
@@ -7,11 +11,23 @@ import type { PropertyListLoad } from '@/lib/property-list-load';
 import PropertiesPage from './page';
 import ForbiddenList from './ForbiddenList';
 
-// 物件列表頁（#832）：打開就是新版，不帶任何參數；tab=registrations 打開登錄申請頁；舊網址的 ui=next 照常打得開，畫面相同。
+// 物件列表頁（#832）：打開就是物件列表，不帶任何參數；tab=registrations 打開登錄申請頁。
+// ui=next 是新版的資產列表（#873），資料用示範資料，要登入；不帶參數的頁面不變。
 
-const load = vi.hoisted(() => ({ result: null as unknown }));
+const load = vi.hoisted(() => ({ result: null as unknown, authError: null as Error | null }));
 vi.mock('@/lib/property-list-load', () => ({ loadPropertyList: async () => load.result }));
-vi.mock('next/navigation', () => ({ redirect: (to: string) => { throw new Error(`redirect:${to}`); } }));
+vi.mock('@/lib/current-request-context', () => ({
+  requestContext: async () => {
+    if (load.authError) throw load.authError;
+    return { kind: 'org' };
+  },
+}));
+vi.mock('next/navigation', () => ({
+  redirect: (to: string) => {
+    throw new Error(`redirect:${to}`);
+  },
+  useRouter: () => ({ push: () => undefined }),
+}));
 
 const ok: PropertyListLoad = {
   kind: 'ok',
@@ -20,10 +36,15 @@ const ok: PropertyListLoad = {
   canRegister: true,
 };
 
-const open = async (searchParams: { tab?: string | string[]; ui?: string | string[] }) => (await PropertiesPage({ searchParams: Promise.resolve(searchParams) })) as { type: unknown; props: Record<string, unknown> };
+const open = async (searchParams: { tab?: string | string[]; ui?: string | string[]; account?: string }) => (await PropertiesPage({ searchParams: Promise.resolve(searchParams) })) as { type: unknown; props: Record<string, unknown> };
+const openNext = async (account?: string) => {
+  const wrapper = await open({ ui: 'next', account });
+  return (await (wrapper.type as (p: unknown) => Promise<ReactElement>)(wrapper.props)) as unknown as ReactElement<AssetListNextProps>;
+};
 
 beforeEach(() => {
   load.result = ok;
+  load.authError = null;
 });
 
 describe('物件列表頁', () => {
@@ -34,11 +55,26 @@ describe('物件列表頁', () => {
     expect(el.props.canRegister).toBe(true);
   });
 
-  it('舊網址帶 ui=next 時畫面相同', async () => {
-    const plain = await open({});
-    const legacy = await open({ ui: 'next' });
-    expect(legacy.type).toBe(plain.type);
-    expect(legacy.props).toEqual(plain.props);
+  it('ui=next 是新版的資產列表，account 選示範帳號，不認得的用第一個', async () => {
+    const el = await openNext('chen.ming@example.com');
+    expect(el.type).toBe(AssetListNext);
+    expect(el.props.account).toBe('chen.ming@example.com');
+    expect(el.props.accounts).toHaveLength(8);
+    expect((await openNext('nobody')).props.account).toBe('lin@example.com');
+    const html = renderToStaticMarkup(createElement(AssetListNext, el.props));
+    expect(html).toContain('示範資料');
+    expect(html).toContain('民生東路三段');
+  });
+
+  it('新版的資產列表要登入，登入後回到新版', async () => {
+    load.authError = new Unauthenticated();
+    await expect(openNext()).rejects.toThrow('redirect:/login?next=%2Fproperties%3Fui%3Dnext');
+    // 帶了帳號的網址，登入後回到同一個帳號
+    await expect(openNext('chen.ming@example.com')).rejects.toThrow('redirect:/login?next=%2Fproperties%3Fui%3Dnext%26account%3Dchen.ming%2540example.com');
+  });
+
+  it('不帶 ui=next 時不受影響：沒有登入的導向照舊', async () => {
+    expect((await open({ ui: 'other' })).type).toBe(PropertyList);
   });
 
   it('tab=registrations 打開登錄申請頁，申請與權限照原樣傳入', async () => {

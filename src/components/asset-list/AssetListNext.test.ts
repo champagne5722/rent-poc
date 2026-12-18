@@ -1,0 +1,136 @@
+// @vitest-environment node
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { AssetListRow, PropertyAssetRow } from '@/lib/asset-list/row';
+import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
+import { DEMO_ASSET_ACCOUNTS, demoAssetRows } from '@/lib/demo-seed/mock-data/asset-list-rows';
+import { NAV_LABEL } from '@/lib/nav/labels';
+import { readRepoFile } from '@/lib/ui-structure/source-scan';
+import AssetListNext from './AssetListNext';
+import AssetListPeek from './AssetListPeek';
+
+// 新版資產列表的畫面（#873）。看得到哪些資產在 asset-list-rows.test.ts，這裡檢查畫面有沒有把它們寫出來。
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
+
+const TODAY = '2026-12-17';
+const text = (html: string) => html.replace(/<[^>]+>/g, '|');
+const rowsOf = (email: AccountEmail) => demoAssetRows(email, TODAY);
+const html = (email: AccountEmail) => renderToStaticMarkup(createElement(AssetListNext, { rows: rowsOf(email), account: email, accounts: DEMO_ASSET_ACCOUNTS }));
+const page = (email: AccountEmail) => text(html(email));
+const peek = (row: AssetListRow) => text(renderToStaticMarkup(createElement(AssetListPeek, { row })));
+const property = (email: AccountEmail, id: string) => rowsOf(email).find((r) => r.id === id) as PropertyAssetRow;
+
+describe('新版資產列表', () => {
+  it('標題是選單名稱，標明示範資料；檢視分頁是不動產、動產、服務，預設不動產', () => {
+    const t = page('lin@example.com');
+    // 頁首標題和選單名稱相同（NAV_LABEL.properties）
+    expect(html('lin@example.com')).toMatch(new RegExp(`<h1[^>]*>${NAV_LABEL.properties}</h1>`));
+    expect(t).toContain('示範資料');
+    const at = ['不動產', '動產', '服務'].map((label) => t.indexOf(`|${label}|`));
+    expect(at.every((i) => i > -1)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(html('lin@example.com')).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>不動產/);
+  });
+
+  it('分頁的筆數：服務不計入動產；動產預設只算使用中', () => {
+    const t = page('lin@example.com');
+    expect(t).toMatch(/\|不動產\|\|?\s*\|?3\|/);
+    expect(t).toMatch(/\|動產\|+7\|/);
+    expect(t).toMatch(/\|服務\|+2\|/);
+  });
+
+  it('不動產預設依健康度分組：有風險、需要注意、正常', () => {
+    const t = page('lin@example.com');
+    const at = ['有風險', '需要注意'].map((label) => t.indexOf(`|${label}|`));
+    expect(at.every((i) => i > -1)).toBe(true);
+    expect(at[0]).toBeLessThan(at[1]!);
+    expect(t).toContain('羅斯福路三段（示範）11 號 8 樓');
+  });
+
+  it('每一列看得到流動狀況、目前的流動、狀況、內容與持有', () => {
+    const t = page('chen.ming@example.com');
+    expect(t).toContain('|出租中 1・招租中 3|');
+    expect(t).toContain('|租賃案件 4 件（草稿、簽署中、生效中、結算中）・委託管理案件（生效中）・委託租賃案件（生效中）|');
+    expect(t).toContain('|4 個租賃單位・分租 32 坪|');
+    expect(t).toContain('|公同共有（繼承）|');
+    expect(t).toContain('|分別共有|');
+  });
+
+  it('審核中的登錄申請在不動產分頁，標尚未成立，沒有動作選單', () => {
+    const h = html('huang@example.com');
+    expect(text(h)).toContain('辛亥路三段');
+    expect(text(h)).toContain('|尚未成立|');
+    expect(h).toContain('aria-label="發起流動：臺北市文山區木柵路一段（示範）77 號 3 樓"');
+    expect(h).not.toContain('發起流動：臺北市大安區辛亥路三段');
+  });
+
+  it('每一列的動作都在「發起流動」選單裡，沒有直接顯示的按鈕', () => {
+    const h = html('lin@example.com');
+    expect(h).toContain('aria-label="發起流動：臺北市大安區和平東路二段（示範）18 號 5 樓"');
+    expect(h).not.toContain('aria-label="新增租賃案件：');
+  });
+
+  it('列的文字不出現示範資料的內部代號', () => {
+    for (const a of DEMO_ASSET_ACCOUNTS) expect(page(a.email)).not.toMatch(/\b(?:RE-\d{2}|RA-\d{2}|MV-\d{2}|[LMPSR]-\d{2}[a-z]?)\b/);
+  });
+
+  it('篩選欄位有流動狀況；元件不自己判斷流動與健康度', () => {
+    const src = readRepoFile('src/components/asset-list/AssetListNext.tsx');
+    expect(src).toContain("label: '流動狀況'");
+    const all = src + readRepoFile('src/components/asset-list/AssetListPeek.tsx');
+    expect(all).not.toMatch(/deriveFlowStatus|deriveOwnerUnitView|propertyHealth|availableFlowActions/);
+  });
+});
+
+describe('物件的摘要', () => {
+  it('依序是基本資料、持有、健康度、租賃單位', () => {
+    const t = peek(property('chen.ming@example.com', 'RE-04'));
+    const at = ['基本資料', '持有', '健康度', '租賃單位'].map((h) => t.indexOf(`|${h}|`));
+    expect(at.every((i) => i > -1)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(t).toContain('依據');
+    expect(t).toContain('繼承');
+    expect(t).toContain('確認當事人卡住超過 7 天');
+  });
+
+  it('租賃單位段首的狀況數字是按鈕，預設都沒按下', () => {
+    const h = renderToStaticMarkup(createElement(AssetListPeek, { row: property('chen.ming@example.com', 'RE-03') }));
+    expect(h).toMatch(/<button[^>]*aria-pressed="false"[^>]*>出租中 <span[^>]*>1<\/span>/);
+    expect(h).toMatch(/<button[^>]*aria-pressed="false"[^>]*>招租中 <span[^>]*>3<\/span>/);
+    expect(h).not.toMatch(/>閒置 <span/);
+  });
+
+  it('每個單位寫流動狀況、出租方式、案件與放在那裡的動產', () => {
+    const t = peek(property('lin@example.com', 'RE-01'));
+    expect(t).toContain('整戶');
+    expect(t).toContain('出租中');
+    expect(t).toContain('自己出租');
+    expect(t).toContain('租賃案件（生效中）');
+    expect(t).toContain('變頻冷氣 2.8kW');
+  });
+
+  it('信託的持有寫受託人與關係人', () => {
+    const t = peek(property('chang@example.com', 'RE-09'));
+    expect(t).toContain('受託人');
+    expect(t).toContain('示範信託商業銀行股份有限公司');
+    expect(t).toContain('關係人');
+    expect(t).toContain('張○德');
+  });
+
+  it('尚未成立的登錄申請：只有基本資料與原因，沒有租賃單位', () => {
+    const t = peek(property('huang@example.com', 'RA-19'));
+    expect(t).toContain('登錄申請審核中');
+    expect(t).not.toContain('|租賃單位|');
+  });
+});
+
+describe('動產的摘要', () => {
+  it('類別、數量、位置、持有、使用狀態', () => {
+    const row = rowsOf('lin@example.com').find((r) => r.id === 'MV-02')!;
+    const t = peek(row);
+    for (const label of ['類別', '數量', '位置', '持有', '使用狀態']) expect(t).toContain(`|${label}|`);
+    expect(t).toContain('不再使用：2026-08-31，汰換');
+  });
+});
