@@ -1,13 +1,10 @@
 import { MOCK_DATA, shiftMockData } from '../index';
 import { offsetForRunDate, type SpecDate } from '../dates';
 import { resolveBuildOrder } from '../build-order';
-import { seedAccounts, seedLicenses, seedMemberships, seedOperators, seedOrganizations, seedPractitioners } from './accounts-orgs';
+import { seedAccounts, seedDemoLogins, seedLicenses, seedMemberships, seedOperators, seedOrganizations, seedPractitioners } from './accounts-orgs';
 import { recordBlockedLayer } from './blocked';
-import { seedLeaseCases } from './leases';
-import { seedInquiries, seedListings } from './listings';
-import { seedUpstreamCases } from './cases';
-import { seedHostMovables, seedMovableCatalog, seedOwnerMovables } from './movables';
-import { seedRequests } from './requests';
+import { buildOps, runOps } from './chronicle';
+import { seedMovableCatalog, seedOwnerMovables } from './movables';
 import { seedProperties, seedRentalUnits } from './properties';
 import type { MockSeedDeps, SeedCtx, SeedStepResult } from './ctx';
 
@@ -26,7 +23,10 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
   platform_operators: seedOperators,
   accounts: seedAccounts,
   organizations: seedOrganizations,
-  memberships: seedMemberships,
+  memberships: async (ctx) => {
+    await seedMemberships(ctx);
+    await seedDemoLogins(ctx);
+  },
   practice_credentials: async (ctx) => {
     await seedLicenses(ctx);
     await seedPractitioners(ctx);
@@ -35,28 +35,10 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
   rental_units: seedRentalUnits,
   movable_catalog: seedMovableCatalog,
   movables: seedOwnerMovables,
-  cases_upstream: seedUpstreamCases,
-  listings: seedListings,
-  inquiries: seedInquiries,
-  cases_downstream: async (ctx) => {
-    await seedLeaseCases(ctx);
-    recordBlockedLayer(ctx, 'proxy');
-  },
-  case_links: async (ctx) => recordBlockedLayer(ctx, 'case_links'),
-  case_consents: async (ctx) => recordBlockedLayer(ctx, 'case_consents'),
-  contracts_content: async (ctx) => recordBlockedLayer(ctx, 'contracts_content'),
-  contracts_state: async (ctx) => recordBlockedLayer(ctx, 'contracts_state'),
-  listing_auto_delist: async (ctx) => recordBlockedLayer(ctx, 'listing_auto_delist'),
-  handovers: async (ctx) => recordBlockedLayer(ctx, 'handovers'),
-  repairs: async (ctx) => recordBlockedLayer(ctx, 'repairs'),
-  ledger: async (ctx) => {
-    recordBlockedLayer(ctx, 'ledger');
-    recordBlockedLayer(ctx, 'health');
-  },
+  // 申請、案件、合約、刊登與詢問互相牽動，照時間由舊到新一起做（chronicle.ts）
   requests: async (ctx) => {
-    await seedRequests(ctx);
-    // 管理方的動產要放進受託的租賃單位，位置的閘要求有效的申請，所以排在申請之後
-    await seedHostMovables(ctx);
+    await runOps(buildOps(ctx));
+    for (const key of ['proxy', 'case_consents', 'disclosure', 'handovers', 'repairs', 'ledger', 'health']) recordBlockedLayer(ctx, key);
   },
 };
 
@@ -65,7 +47,7 @@ export interface MockSeedOptions {
   upTo?: (typeof import('../build-order'))['BUILD_STEP_KEYS'][number];
 }
 
-export async function runMockSeed(deps: MockSeedDeps, options: MockSeedOptions = {}): Promise<SeedStepResult[]> {
+export function createSeedCtx(deps: MockSeedDeps): SeedCtx {
   const offsetDays = offsetForRunDate(taipeiDate(deps.now));
   const data = shiftMockData(MOCK_DATA, offsetDays);
   const ctx: SeedCtx = {
@@ -86,6 +68,15 @@ export async function runMockSeed(deps: MockSeedDeps, options: MockSeedOptions =
     listings: new Map(),
     inquiries: new Map(),
   };
+  return ctx;
+}
+
+export async function runMockSeed(deps: MockSeedDeps, options: MockSeedOptions = {}): Promise<SeedStepResult[]> {
+  return runMockSeedWith(createSeedCtx(deps), options);
+}
+
+/** 測試與除錯用：先拿到脈絡再執行，能在步驟之間檢查資料。 */
+export async function runMockSeedWith(ctx: SeedCtx, options: MockSeedOptions = {}): Promise<SeedStepResult[]> {
   for (const key of resolveBuildOrder()) {
     const run = RUNNERS[key];
     if (run) await run(ctx);
