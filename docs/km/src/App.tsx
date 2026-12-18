@@ -1,22 +1,13 @@
-// 外框：側邊欄、頂部列（麵包屑、星號、頁面說明）、內容。頁面內容在 src/pages，導覽設定在 src/nav.ts。
-import { useEffect, useState } from "react"
-import { Moon, Star, Sun } from "lucide-react"
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
-import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
-import {
-  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
-  SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger,
-} from "@/components/ui/sidebar"
+// 外框：照共用 skill html-effectiveness 的長報告版型（Sidebar inset）。左邊是側邊選單，右邊是內容面板，面板頂端是收合鈕與路徑導覽。
+// class 名稱與範本相同，樣式來自範本的 long-report.css（建置時由 scripts/sync.mjs 複製）。頁面內容在 src/pages，導覽設定在 src/nav.ts。
+import { Fragment, useEffect, useState } from "react"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { pages, sections } from "@/data"
+import { DESIGN_CATS, designs } from "@/data"
 import { CHROME_SLOT } from "@/kit"
-import { NAV, redirect, resolve, type NavItem } from "@/nav"
-import { DiagramPage } from "@/pages/Diagrams"
-import { GapsReport, SectionReport } from "@/pages/DiagramReport"
+import { MAIN_NAV, REF_NAV, redirect, resolve, type NavItem } from "@/nav"
+import { DesignPage } from "@/pages/Design"
 import { FeaturePage, RequirementsPage } from "@/pages/Features"
 import { GuidePage, HomePage } from "@/pages/Home"
-import { ReportPage, REPORTS, ReportsPage } from "@/pages/Reports"
 import { SearchPage } from "@/pages/Search"
 
 function useRoute() {
@@ -28,27 +19,11 @@ function useRoute() {
   }
   const [r, setR] = useState(get)
   useEffect(() => {
-    const on = () => {
-      const n = get()
-      setR((o) => { if (o.split("/")[0] !== n.split("/")[0]) document.querySelector("main")?.scrollTo(0, 0); return n })
-    }
+    const on = () => setR(get())
     addEventListener("hashchange", on)
     return () => removeEventListener("hashchange", on)
   }, [])
   return r
-}
-
-/** 我的最愛：星號標起來的頁，存在瀏覽器。 */
-function useFavorites() {
-  const [fav, setFav] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("km-fav") ?? "[]") } catch { return [] } })
-  const toggle = (id: string) => setFav((f) => { const n = f.includes(id) ? f.filter((x) => x !== id) : [...f, id]; localStorage.setItem("km-fav", JSON.stringify(n)); return n })
-  return { fav, toggle }
-}
-const favLabel = (id: string) => {
-  if (id.startsWith("req/")) { const v = id.split("/")[1]; const n = v === "progress" ? "進度" : v === "trace" ? "追溯" : (JSON.parse(localStorage.getItem("km-req-views") ?? "[]") as { id: string; name: string }[]).find((x) => x.id === v)?.name; return `需求：${n ?? v}` }
-  if (id.startsWith("report/")) return REPORTS.find((r) => r.id === id.slice(7))?.title ?? id
-  const p = pages.find((x) => x.id === id)
-  return p ? (p.code ? `${p.code} ${p.name}` : p.name) : NAV.find((n) => n.id === id)?.label ?? id
 }
 
 /** 在任何頁按 / 或 ⌘K（Windows 是 Ctrl+K）跳到搜尋。正在輸入文字時，/ 不攔。 */
@@ -67,104 +42,95 @@ function useSearchShortcut() {
   }, [])
 }
 
-function ThemeToggle() {
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"))
-  const flip = () => { const d = !dark; setDark(d); document.documentElement.classList.toggle("dark", d); localStorage.setItem("km-theme", d ? "dark" : "light") }
-  return <Button variant="ghost" size="icon-sm" onClick={flip} aria-label={dark ? "切換成淺色" : "切換成深色"} className="text-muted-foreground">{dark ? <Sun /> : <Moon />}</Button>
+function Item({ href, active, children, badge }: { href: string; active: boolean; children: React.ReactNode; badge?: React.ReactNode }) {
+  return <li><a className="sb-btn" href={href} data-active={String(active)}>{children}{badge != null && <span className="sb-badge">{badge}</span>}</a></li>
 }
 
 function NavGroup({ label, items, active }: { label?: string; items: NavItem[]; active: string }) {
   return (
-    <SidebarGroup>
-      {label && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
-      <SidebarGroupContent>
-        <SidebarMenu>
-          {items.map((n) => (
-            <SidebarMenuItem key={n.id}>
-              <SidebarMenuButton asChild isActive={active === n.id}><a href={`#${n.id}`}><n.icon />{n.label}</a></SidebarMenuButton>
-              {n.badge != null && <SidebarMenuBadge>{n.badge}</SidebarMenuBadge>}
-            </SidebarMenuItem>
-          ))}
-        </SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
+    <div className="sb-group">
+      {label && <div className="sb-group-label">{label}</div>}
+      <ul className="sb-menu">{items.map((n) => <Item key={n.id} href={`#${n.id}`} active={active === n.id}><n.icon className="size-4 shrink-0" /><span className="lb">{n.label}</span></Item>)}</ul>
+    </div>
   )
 }
 
-function AppSidebar({ active, fav }: { active: string; fav: string[] }) {
+function SideMenu({ active }: { active: string }) {
   return (
-    <Sidebar>
-      <SidebarHeader>
-        <a href="#home" className="flex items-center gap-2 px-2 py-1.5">
-          <span className="grid size-6 place-items-center rounded-md bg-primary text-[11px] font-bold text-primary-foreground">R</span>
-          <span className="text-sm font-semibold">rent-poc 知識庫</span>
+    <aside className="sb" id="sb" aria-label="知識庫導覽">
+      <div className="sb-header">
+        <a href="#home" style={{ display: "flex", flexDirection: "column", gap: 2, padding: "4px 8px", color: "inherit", textDecoration: "none" }}>
+          <b style={{ fontSize: 15, fontWeight: 600 }}>rent-poc 知識庫</b>
+          <span style={{ fontSize: 12, color: "var(--muted-fg)" }}>每個設計是一篇長報告</span>
         </a>
-      </SidebarHeader>
-      <SidebarContent>
-        <NavGroup items={NAV.filter((n) => n.group === "main")} active={active} />
-        {fav.length > 0 && (
-          <SidebarGroup>
-            <SidebarGroupLabel>我的最愛</SidebarGroupLabel>
-            <SidebarGroupContent><SidebarMenu>
-              {fav.map((id) => <SidebarMenuItem key={id}><SidebarMenuButton asChild><a href={`#${id}`}><Star className="text-muted-foreground" />{favLabel(id)}</a></SidebarMenuButton></SidebarMenuItem>)}
-            </SidebarMenu></SidebarGroupContent>
-          </SidebarGroup>
-        )}
-        <NavGroup label="六區" items={NAV.filter((n) => n.group === "sections")} active={active} />
-        <NavGroup label="參考" items={NAV.filter((n) => n.group === "ref")} active={active} />
-      </SidebarContent>
-    </Sidebar>
+      </div>
+      <div className="sb-content">
+        <NavGroup items={MAIN_NAV} active={active} />
+        {DESIGN_CATS.map((c) => {
+          const ds = designs.filter((x) => x.cat === c)
+          if (!ds.length) return null
+          return (
+            <div key={c} className="sb-group">
+              <div className="sb-group-label">設計：{c}</div>
+              <ul className="sb-menu">{ds.map((x) => <Item key={x.id} href={`#design/${x.id}`} active={active === `design/${x.id}`}><span className="lb">{x.name}</span></Item>)}</ul>
+            </div>
+          )
+        })}
+        <NavGroup label="參考" items={REF_NAV} active={active} />
+      </div>
+    </aside>
   )
 }
 
 export default function App() {
   const route = useRoute()
   const r = resolve(route)
-  const { fav, toggle } = useFavorites()
-  const favId = r.kind === "diagram" ? r.sub! : r.kind === "feature" ? `feature/${r.sub}` : r.kind === "report" ? `report/${r.sub}` : r.kind === "req" ? `req/${r.sub ?? "progress"}` : r.nav
-  const starred = fav.includes(favId)
+  const [collapsed, setCollapsed] = useState(false)
+  const [mobile, setMobile] = useState(false)
   useSearchShortcut()
+  useEffect(() => { setMobile(false) }, [route])
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { if (e.key === "Escape") setMobile(false) }
+    addEventListener("keydown", on)
+    return () => removeEventListener("keydown", on)
+  }, [])
+  const toggle = () => { if (matchMedia("(max-width: 767px)").matches) setMobile(!mobile); else setCollapsed(!collapsed) }
 
   let view = <HomePage />
-  const sec = sections.find((s) => s.id === r.nav)
-  if (r.kind === "diagram") view = <DiagramPage key={r.sub} p={pages.find((p) => p.id === r.sub)!} />
-  else if (r.kind === "section" && sec) view = <SectionReport key={sec.id} s={sec} />
-  else if (r.kind === "gaps") view = <GapsReport />
+  const design = r.kind === "design" ? designs.find((x) => x.id === r.sub) : undefined
+  if (design) view = <DesignPage x={design} focus={r.third} />
   else if (r.kind === "req") view = <RequirementsPage viewId={r.sub} selected={r.third} />
   else if (r.kind === "feature") view = <FeaturePage id={r.sub!} />
   else if (r.kind === "guide") view = <GuidePage />
   else if (r.kind === "search") view = <SearchPage />
-  else if (r.kind === "reports") view = <ReportsPage viewId={r.sub} selected={r.third} />
-  else if (r.kind === "report") view = <ReportPage id={r.sub!} />
 
   return (
     <TooltipProvider>
-      <SidebarProvider>
-        <AppSidebar active={r.nav} fav={fav} />
-        <SidebarInset>
-          <header className="sticky top-0 z-10 flex h-12 items-center gap-1 border-b bg-background/90 px-3 backdrop-blur">
-            <SidebarTrigger />
-            <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem className="hidden sm:inline-flex"><BreadcrumbLink href="#home">rent-poc 知識庫</BreadcrumbLink></BreadcrumbItem>
+      <div className="sb-wrap" data-state={collapsed ? "collapsed" : "expanded"} data-mobile={mobile ? "open" : undefined}>
+        <SideMenu active={r.nav} />
+        <div className="sb-backdrop" onClick={() => setMobile(false)} />
+        <main className="sb-inset">
+          <header className="sb-inset-head">
+            <button className="btn ghost icon-sm" type="button" aria-label="收合或展開導覽" aria-controls="sb" onClick={toggle}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /></svg>
+            </button>
+            <div className="separator vertical" />
+            <nav className="breadcrumb" aria-label="路徑">
+              <ol>
+                <li className="hidden sm:inline-flex"><a href="#home">rent-poc 知識庫</a></li>
                 {r.crumbs.map(([label, href], i) => (
-                  <span key={i} className="contents">
-                    <BreadcrumbSeparator className={i === 0 ? "hidden sm:inline-flex" : ""} />
-                    <BreadcrumbItem>{href ? <BreadcrumbLink href={href}>{label}</BreadcrumbLink> : <BreadcrumbPage>{label}</BreadcrumbPage>}</BreadcrumbItem>
-                  </span>
+                  <Fragment key={i}>
+                    <li className={`sep${i === 0 ? " hidden sm:inline-flex" : ""}`} aria-hidden="true" />
+                    <li>{href ? <a href={href}>{label}</a> : <span aria-current="page">{label}</span>}</li>
+                  </Fragment>
                 ))}
-              </BreadcrumbList>
-            </Breadcrumb>
-            <Button variant="ghost" size="icon-sm" onClick={() => toggle(favId)} aria-pressed={starred} aria-label={starred ? "從我的最愛移除" : "加到我的最愛"} className="text-muted-foreground">
-              <Star className={starred ? "fill-current text-foreground" : ""} />
-            </Button>
+              </ol>
+            </nav>
             <div id={CHROME_SLOT} className="flex min-w-0 flex-1 items-center gap-2" />
-            <ThemeToggle />
           </header>
-          <main key={r.kind + r.nav + (r.kind === "diagram" || r.kind === "feature" || r.kind === "report" ? r.sub : "")}>{view}</main>
-        </SidebarInset>
-      </SidebarProvider>
+          <div className="sb-inset-body" key={r.kind + (r.sub ?? "")}>{view}</div>
+        </main>
+      </div>
     </TooltipProvider>
   )
 }

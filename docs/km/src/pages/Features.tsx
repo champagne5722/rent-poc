@@ -3,7 +3,7 @@ import trace from "@/trace.json"
 import { useMemo } from "react"
 import { ArrowUpRight, FileText, Flag, Image as ImageIcon, RefreshCw, Target, Ticket } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { pages } from "@/data"
+import { diagrams } from "@/data"
 import { PROGRESS_URL, useSheet } from "@/sheet"
 import {
   Body, DetailLayout, DetailTitle, EmptyState, Explorer, Fraction, GH, GOAL_NOTE, GOAL_TONE, Kpi, KpiRow, Meter, PHASE_TONE, PageChrome, Prop, Props,
@@ -79,11 +79,11 @@ export function FeatureDetail({ id, full }: { id: string; full?: boolean }) {
         {f.diagrams.length ? (
           <div className="grid gap-3 sm:grid-cols-2">
             {f.diagrams.map((d) => {
-              const pg = pages.find((x) => x.code === d)
+              const pg = diagrams.find((x) => x.code === d)
               return (
                 <a key={d} href={`#${d.toLowerCase()}`} className="group overflow-hidden rounded-lg border hover:border-foreground/30">
-                  {pg?.img && <div className="flex h-32 items-center justify-center bg-white p-2"><img src={pg.img} alt={pg.name} loading="lazy" className="max-h-full max-w-full object-contain" /></div>}
-                  <div className="border-t px-3 py-2 text-sm"><span className="font-mono text-xs text-muted-foreground">{d}</span> {pg?.name}</div>
+                  {pg?.img && <div className="flex h-32 items-center justify-center bg-white p-2"><img src={pg.img} alt={pg.title} loading="lazy" className="max-h-full max-w-full object-contain" /></div>}
+                  <div className="border-t px-3 py-2 text-sm"><span className="font-mono text-xs text-muted-foreground">{d}</span> {pg?.title}</div>
                 </a>
               )
             })}
@@ -110,13 +110,6 @@ export function FeatureDetail({ id, full }: { id: string; full?: boolean }) {
       </Section>
     </DetailLayout>
   )
-}
-
-/** 圖的詳情右欄用：這張圖支撐哪些功能。 */
-export function DiagramFeatures({ code }: { code: string }) {
-  const fs = featuresForDiagram(code)
-  if (!fs.length) return null
-  return <Prop k="支撐的功能"><span className="block space-y-1">{fs.map((f) => <a key={f.id} href={`#req/trace/${f.id}`} className="block text-xs leading-snug hover:underline"><span className="font-mono text-muted-foreground">{f.id}</span> {f.name}</a>)}</span></Prop>
 }
 
 /* ---------- 需求頁：用共用的 Explorer，這裡只定義功能長什麼樣 ---------- */

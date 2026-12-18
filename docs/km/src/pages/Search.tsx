@@ -1,25 +1,31 @@
-// 搜尋：一個框同時找圖、圖冊的主題、需求、決策紀錄與報告。按 / 或 ⌘K 從任何頁跳來。
+// 搜尋：一個框同時找設計、圖、需求、決策紀錄與報告。圖與報告都連到它所在的設計那一段。按 / 或 ⌘K 從任何頁跳來。
 import trace from "@/trace.json"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowUpRight, Search } from "lucide-react"
 import { Input } from "@/components/ui/input"
-import { adrs, atlasHref, pages, topics } from "@/data"
+import { adrs, designOf, designs, diagrams, progressReports, reportHref, reports } from "@/data"
 import { Body, GH, LIST_ROW, PageChrome, Panel, Tag } from "@/kit"
-import { REPORTS } from "@/pages/Reports"
 
 type Hit = { kind: string; code?: string; title: string; sub?: string; href: string; external?: boolean; hay: string }
 type F = { id: string; goal: string; name: string; diagrams: string[]; specs: { name: string }[] }
 const T = trace as unknown as { features: F[] }
 
-const KIND_ORDER = ["圖", "圖冊的主題", "需求", "決策紀錄", "報告"]
+const KIND_ORDER = ["設計", "圖", "報告", "需求", "決策紀錄"]
 const hay = (...xs: (string | undefined)[]) => xs.filter(Boolean).join(" ").toLowerCase()
 
+const reportHit = (r: (typeof reports)[number]): Hit | null => {
+  const x = designOf(r.id)
+  const h = x ? `#design/${x.id}/r-${r.id}` : reportHref(r)
+  if (!h) return null
+  return { kind: "報告", title: r.title, sub: `${x ? x.name : "專案進度"}・${r.status}・${r.date}`, href: h, external: !x, hay: hay(r.title, r.about, r.kind, r.status, x?.name) }
+}
+
 const INDEX: Hit[] = [
-  ...pages.map((p) => ({ kind: "圖", code: p.code ?? "待畫", title: p.name, sub: p.question, href: `#${p.id}`, hay: hay(p.code, p.name, p.question, p.type, p.basis, p.status) })),
-  ...topics.flatMap((t) => { const h = atlasHref(t.id); return h ? [{ kind: "圖冊的主題", title: t.title, sub: t.group, href: h, external: true, hay: hay(t.title, t.group) }] : [] }),
+  ...designs.map((x) => ({ kind: "設計", title: x.name, sub: x.question, href: `#design/${x.id}`, hay: hay(x.name, x.question, x.cat, ...x.topics.map((t) => t.title), ...x.gaps.map((g) => g.name)) })),
+  ...diagrams.flatMap((d) => { const x = designOf(d.id); return x ? [{ kind: "圖", code: d.code, title: d.title, sub: `${x.name}・${d.question}`, href: `#design/${x.id}/${d.id}`, hay: hay(d.code, d.title, d.question, d.cat, d.basis, x.name) }] : [] }),
+  ...[...reports.filter((r) => designOf(r.id)), ...progressReports].map(reportHit).filter((h): h is Hit => !!h),
   ...T.features.map((f) => ({ kind: "需求", code: f.id, title: f.name, sub: f.goal, href: `#feature/${f.id}`, hay: hay(f.id, f.name, f.goal, ...f.diagrams, ...f.specs.map((s) => s.name)) })),
   ...adrs.map((a) => ({ kind: "決策紀錄", code: `ADR-${a.no}`, title: a.title, sub: a.status, href: `${GH}/blob/dev/docs/adr/${a.file}`, external: true, hay: hay(`adr-${a.no}`, a.no, a.title, a.status) })),
-  ...REPORTS.map((r) => ({ kind: "報告", title: r.title, sub: `${r.kind}・${r.status}・${r.date}`, href: `#report/${r.id}`, hay: hay(r.title, r.about, r.kind, r.status) })),
 ]
 
 
@@ -41,7 +47,7 @@ export function SearchPage() {
   const open = (h: Hit) => { if (h.external) window.open(h.href, "_blank", "noopener"); else location.hash = h.href.slice(1) }
   return (
     <>
-      <PageChrome desc="一個框同時找圖、圖冊的主題、需求、決策紀錄與報告。在任何頁按 / 或 ⌘K 都會跳到這裡。" meta={`可搜尋 ${INDEX.length} 項`} />
+      <PageChrome desc="一個框同時找設計、圖、報告、需求與決策紀錄。在任何頁按 / 或 ⌘K 都會跳到這裡。" meta={`可搜尋 ${INDEX.length} 項`} />
       <Body>
         <label className="relative block">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />

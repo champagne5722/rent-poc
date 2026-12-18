@@ -1,85 +1,91 @@
-// 總覽與參考頁。
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Search } from "lucide-react"
-import { atlasHref, diagramTypes, pages, sections, topics, updates } from "@/data"
+// 總覽與參考頁。總覽也照長報告的寫法：頁首兩句帶路、重點、每段第一句是結論。
+import { designOf, designs, diagramTypes, diagrams, progressReports, reportHref, reports, updates } from "@/data"
 import { useSheet } from "@/sheet"
-import { Body, Fraction, Kpi, KpiRow, LIST_ROW, PageChrome, Panel, Tag } from "@/kit"
-import { SECTION_ICON } from "@/nav"
-import { REPORTS } from "@/pages/Reports"
+import { Reader } from "@/kit"
 
 export function HomePage() {
   const st = useSheet()
-  const done = pages.filter((p) => p.status === "定案").length
-  const gap = pages.length - done
-  const fs = st.kind === "ok" ? st.features : []
-  const p1 = fs.filter((f) => f.phase === "Phase 1")
-  const v = (x: number) => (st.kind === "ok" ? x : "—")
+  const p1 = st.kind === "ok" ? st.features.filter((f) => f.phase === "Phase 1") : []
+  const nGaps = designs.reduce((a, x) => a + x.gaps.length, 0)
+  const nCurrent = reports.filter((r) => r.status === "現行").length
   return (
-    <>
-      <PageChrome desc="找東西的入口。圖的正本在設計圖冊，這裡只負責分類、搜尋與跳轉；點進每張圖看到的是圖冊那一段的現行版本。" meta={`圖冊最近更新 ${updates[0]?.date ?? ""}`} />
-      <Body>
-        <KpiRow>
-          <Kpi label="已定案的圖" value={done} hint={`分在 ${sections.length} 個區塊`} />
-          <Kpi label="待畫的圖" value={gap} hint="畫好先給你確認才放進來" href="#gaps" />
-          <Kpi label="Phase 1 功能完成" value={<Fraction a={v(p1.filter((f) => f.status === "Done").length)} b={v(p1.length)} />} hint="即時讀 Sheets" href="#req/progress" />
-          <Kpi label="現行的報告" value={REPORTS.filter((r) => r.status === "現行").length} hint={`另有 ${REPORTS.filter((r) => r.status !== "現行").length} 份舊版參考`} href="#reports" />
-        </KpiRow>
-        <a href="#search" className="flex items-center gap-3 rounded-xl border bg-background px-4 py-3 text-sm text-muted-foreground hover:bg-accent/60">
-          <Search className="size-4 shrink-0" />
-          <span className="flex-1">搜尋圖、圖冊的主題、需求、決策紀錄與報告</span>
-          <kbd className="rounded border px-1.5 font-mono text-xs">/</kbd>
-        </a>
-        <Panel title="六區" desc="照你會問的問題分，每區列出常用的圖種與張數。" flush>
-          {sections.map((s) => {
-            const I = SECTION_ICON[s.icon]
-            const ps = pages.filter((p) => p.section === s.id)
-            const g = ps.filter((p) => p.status === "待畫").length
-            return (
-              <a key={s.id} href={`#${s.id}`} className={`${LIST_ROW} py-3 last:border-b-0`}>
-                <I className="size-4 shrink-0 text-muted-foreground" />
-                <span className="w-36 shrink-0 font-medium">{s.no}. {s.name}</span>
-                <span className="min-w-0 flex-1 truncate text-muted-foreground">{s.question}</span>
-                <span className="hidden gap-1.5 md:flex"><Tag>{ps.length - g} 張定案</Tag>{g > 0 && <Tag>{g} 張待畫</Tag>}</span>
-              </a>
-            )
-          })}
-        </Panel>
-        <Panel title="圖冊最近更新" desc="直接讀設計圖冊的更新紀錄，最新的在上面。" flush>
-          {updates.map((u, i) => (
-            <a key={i} href={u.codes[0] ? `#${u.codes[0].toLowerCase()}` : "#home"} className={`${LIST_ROW} items-start py-2.5 last:border-b-0`}>
-              <span className="w-24 shrink-0 text-xs text-muted-foreground tabular-nums">{u.date}</span>
-              <span className="min-w-0 flex-1 line-clamp-2">{u.text}</span>
+    <Reader base="home">
+      <div className="eyebrow">知識庫・總覽・圖冊最近更新 {updates[0]?.date ?? ""}</div>
+      <h1>rent-poc 知識庫</h1>
+      <p className="lede">要看某個設計，從這裡或左邊的選單進去：每個設計是一篇長報告，同一個設計的圖、報告與待畫的圖都整理在那一篇。</p>
+      <p>找特定的圖、需求或決策紀錄時，按 / 直接搜尋。圖的正本在設計圖冊，這裡建置時讀取，不另存副本。</p>
+
+      <h2 id="summary">重點</h2>
+      <ul>
+        <li><b>{designs.length} 個設計：</b>收了 {diagrams.length} 張定案的圖、{nCurrent} 份現行的報告，另有 {nGaps} 張待畫的圖。</li>
+        <li><b>Phase 1 功能：</b>{st.kind === "ok" ? `完成 ${p1.filter((f) => f.status === "Done").length} / ${p1.length} 項，即時讀 Sheets。` : "這個版本讀不到 Sheets，在「需求」頁看說明。"}</li>
+        <li><b>圖冊最近更新：</b>{updates[0] ? `${updates[0].date}，${updates[0].text}` : "沒有紀錄。"}</li>
+      </ul>
+
+      <h2 id="designs">設計</h2>
+      <p>下面 {designs.length} 個設計照你會問的問題分，點了就是那一篇長報告。</p>
+      <div className="item-group tight">
+        {designs.map((x) => {
+          const n = x.topics.reduce((a, t) => a + t.diagrams.length, 0)
+          return (
+            <a key={x.id} className="item outline" href={`#design/${x.id}`}>
+              <div className="item-content">
+                <div className="item-title">{x.name}</div>
+                <p className="item-description">{x.question}</p>
+              </div>
+              <div className="item-actions">
+                <span className="badge outline">{x.cat}</span>
+                {n > 0 && <span className="badge secondary">{n} 張圖</span>}
+                {x.current.length > 0 && <span className="badge secondary">{x.current.length} 份報告</span>}
+                {x.gaps.length > 0 && <span className="badge look">{x.gaps.length} 張待畫</span>}
+              </div>
             </a>
-          ))}
-        </Panel>
-        <Panel title="圖冊的主題" desc="長報告的每一段，點了直接跳到圖冊那一段。" flush>
-          {topics.map((t) => {
-            const href = atlasHref(t.id)
-            return (
-              <a key={t.id} href={href ?? "#home"} target={href ? "_blank" : undefined} rel="noopener" className={`${LIST_ROW} py-2.5 last:border-b-0`}>
-                <span className="w-20 shrink-0 text-xs text-muted-foreground">{t.group}</span>
-                <span className="min-w-0 flex-1">{t.title}</span>
-              </a>
-            )
-          })}
-        </Panel>
-      </Body>
-    </>
+          )
+        })}
+      </div>
+
+      <h2 id="progress">專案進度</h2>
+      <p>進度不是設計，所以單獨放這裡；功能的完成狀況在<a href="#req">需求</a>頁。</p>
+      <div className="item-group tight">
+        {progressReports.map((r) => {
+          const href = reportHref(r)
+          const body = <div className="item-content"><div className="item-title">{r.title}</div><p className="item-description">{r.about}。最後更新 {r.date}。</p></div>
+          return href
+            ? <a key={r.id} className="item outline" href={href} target="_blank" rel="noopener">{body}</a>
+            : <div key={r.id} className="item outline">{body}</div>
+        })}
+      </div>
+
+      <h2 id="updates">圖冊最近更新</h2>
+      <p>直接讀設計圖冊的更新紀錄，最新的在上面；點了跳到那張圖所在的設計。</p>
+      <div className="dt-frame"><table className="table">
+        <thead><tr><th>日期</th><th>改了什麼</th><th>所在的設計</th></tr></thead>
+        <tbody>{updates.map((u, i) => {
+          const code = u.codes[0]?.toLowerCase()
+          const x = code ? designOf(code) : undefined
+          return <tr key={i}><td className="nowrap">{u.date}</td><td>{u.text}</td><td className="nowrap">{x && code ? <a href={`#design/${x.id}/${code}`}>{x.name}</a> : "—"}</td></tr>
+        })}</tbody>
+      </table></div>
+
+      <footer>資料來源：設計圖冊（docs/design-atlas）、docs/km/src/designs.json、reports.json，建置時讀取；功能進度即時讀 Sheets。</footer>
+    </Reader>
   )
 }
 
 export function GuidePage() {
   return (
-    <>
-      <PageChrome desc="先決定問題，再挑圖。一張圖只回答一類問題。畫新圖前先查這張表。" />
-      <Body>
-        <Panel title="圖種對照" flush>
-          <Table>
-            <TableHeader><TableRow><TableHead className="pl-4">圖</TableHead><TableHead>擅長回答</TableHead><TableHead>不要拿來</TableHead></TableRow></TableHeader>
-            <TableBody>{diagramTypes.map(([a, b, c]) => <TableRow key={a}><TableCell className="pl-4 font-medium">{a}</TableCell><TableCell className="whitespace-normal">{b}</TableCell><TableCell className="whitespace-normal text-muted-foreground">{c}</TableCell></TableRow>)}</TableBody>
-          </Table>
-        </Panel>
-      </Body>
-    </>
+    <Reader base="guide">
+      <div className="eyebrow">知識庫・參考</div>
+      <h1>每種圖擅長什麼</h1>
+      <p className="lede">先決定問題，再挑圖：一張圖只回答一類問題。</p>
+      <p>畫新圖前先查這張表，確認要回答的問題落在哪一列。</p>
+      <h2 id="types">圖種對照</h2>
+      <p>下面 {diagramTypes.length} 種圖，各自擅長回答一類問題，最右欄是不要拿它來做的事。</p>
+      <div className="dt-frame"><table className="table">
+        <thead><tr><th>圖</th><th>擅長回答</th><th>不要拿來</th></tr></thead>
+        <tbody>{diagramTypes.map(([a, b, c]) => <tr key={a}><td className="nowrap">{a}</td><td>{b}</td><td>{c}</td></tr>)}</tbody>
+      </table></div>
+      <footer>資料來源：docs/km/src/data.ts 的 diagramTypes。</footer>
+    </Reader>
   )
 }

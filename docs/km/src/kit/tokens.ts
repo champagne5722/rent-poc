@@ -13,8 +13,6 @@ export const statusLabel = (s?: string) => (s && s in STATUS ? STATUS[s as Statu
 
 /** 圖的狀態沿用同一套狀態圖示：定案＝完成，待畫＝Backlog。 */
 export const DIAGRAM_STATUS: Record<string, StatusKey> = { 定案: "Done", 待畫: "Backlog" }
-/** 報告的狀態：現行＝完成，舊版參考＝Backlog（可能和現在的決定不一致）。 */
-export const REPORT_STATUS: Record<string, StatusKey> = { 現行: "Done", 舊版參考: "Backlog" }
 
 export const GOAL_TONE: Record<string, string> = {
   管理資產: "var(--tone-orange)",

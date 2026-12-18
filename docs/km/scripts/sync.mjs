@@ -3,7 +3,9 @@
 // - src/generated/atlas.json：目錄的每張圖、頁面的主題標題、最近的更新紀錄，以及 docs/adr 的決策紀錄清單
 // - src/generated/links.json：成品網址（從 links.local.json 複製；沒有就是空的）
 // - public/img/d-xx.png：圖冊的匯出檔
-// 檢查：目錄的每個編號都要在 src/placement.json 分區、出現在圖冊頁面、有匯出檔；帶入網址時，報告清單的每個標題都要查得到網址。少一個就失敗。
+// - src/generated/long-report.css：共用 skill html-effectiveness 的長報告樣式（知識庫的介面與長報告同一套）
+// 檢查：目錄的每張圖都要出現在圖冊頁面、有匯出檔；圖冊的每個主題、每份報告、每張待畫的圖都要歸到 src/designs.json 的一個設計；
+// 帶入網址時，報告清單的每個標題都要查得到網址。少一個就失敗。
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -13,7 +15,14 @@ const km = join(here, "..")
 const atlasDir = join(km, "..", "design-atlas")
 const readme = readFileSync(join(atlasDir, "README.md"), "utf8")
 const page = readFileSync(join(atlasDir, "index.html"), "utf8")
-const placement = JSON.parse(readFileSync(join(km, "src", "placement.json"), "utf8"))
+const designs = JSON.parse(readFileSync(join(km, "src", "designs.json"), "utf8"))
+const reports = JSON.parse(readFileSync(join(km, "src", "reports.json"), "utf8")).reports
+
+// 長報告的樣式：照順序找共用 skill 的位置，找不到就失敗（不在 repo 留複本）。
+const home = process.env.HOME ?? ""
+const skillDirs = [process.env.HTML_EFFECTIVENESS_DIR, join(home, ".claude", "skills", "html-effectiveness"), join(km, "..", "..", "..", "pm-agent-playbook", "global", "skills", "html-effectiveness")].filter(Boolean)
+const skillDir = skillDirs.find((d) => existsSync(join(d, "templates", "long-report.css")))
+if (!skillDir) { console.error(`找不到長報告樣式 long-report.css，查過：\n- ${skillDirs.join("\n- ")}\n用環境變數 HTML_EFFECTIVENESS_DIR 指定 html-effectiveness 的位置。`); process.exit(1) }
 
 const section = (name) => {
   const start = readme.indexOf(`\n## ${name}`)
@@ -31,13 +40,18 @@ const diagrams = section("目錄").split("\n").filter((l) => /^\| D-\d+ /.test(l
 })
 if (diagrams.length === 0) throw new Error("圖冊 README 的目錄讀不到任何一張圖")
 
-// 頁面的主題（h2）與每張圖（h3）的錨點，搜尋與跳轉用。
+// 頁面的主題（h2）與每張圖（h3）的錨點。每張圖記下它在哪個主題底下，主題記下標題後的第一段說明。
 const topics = []
+const topicOf = {}
 let group = ""
-for (const m of page.matchAll(/<h([23]) id="([^"]+)"([^>]*)>([^<]+)<\/h\1>/g)) {
+let current = ""
+for (const m of page.matchAll(/<h([23]) id="([^"]+)"([^>]*)>([^<]+)<\/h\1>(?:\s*<p>([\s\S]*?)<\/p>)?/g)) {
   const g = m[3].match(/data-group="([^"]+)"/)
   if (g) group = g[1]
-  if (m[1] === "2" && !["summary", "toc", "log"].includes(m[2])) topics.push({ id: m[2], title: m[4].trim(), group })
+  if (m[1] === "2") {
+    current = m[2]
+    if (!["summary", "toc", "log", "next"].includes(m[2])) topics.push({ id: m[2], title: m[4].trim(), group, intro: (m[5] ?? "").replace(/<[^>]+>/g, "").trim() })
+  } else topicOf[m[2].toUpperCase()] = current
 }
 
 // 更新紀錄：最新的 6 筆，只取第一層的項目。
@@ -56,15 +70,21 @@ const adrs = readdirSync(adrDir).filter((f) => /^\d{4}-.*\.md$/.test(f)).map((fi
 
 const errors = []
 for (const d of diagrams) {
-  if (!placement[d.id]) errors.push(`${d.id} 還沒在 src/placement.json 分區`)
+  d.topic = topicOf[d.id]
   if (!page.includes(`id="${d.id.toLowerCase()}"`)) errors.push(`${d.id} 不在圖冊頁面 index.html`)
   if (!existsSync(join(km, "..", "..", `${d.src}.png`))) errors.push(`${d.id} 找不到匯出檔 ${d.src}.png`)
 }
+// 每個主題、報告、待畫的圖都要歸到剛好一個設計。
+const count = (key, id) => designs.designs.filter((x) => x[key].includes(id)).length
+for (const t of topics) if (count("atlas", t.id) !== 1) errors.push(`圖冊的主題「${t.title}」（${t.id}）歸到 ${count("atlas", t.id)} 個設計，必須剛好 1 個`)
+for (const r of reports) if (count("reports", r.id) + (designs.progress.includes(r.id) ? 1 : 0) !== 1) errors.push(`報告「${r.title}」必須剛好歸到一個設計，或列在 progress`)
+for (const x of designs.designs) for (const t of x.atlas) if (!topics.some((y) => y.id === t)) errors.push(`設計「${x.name}」的主題 ${t} 不在圖冊頁面`)
+
 // 帶入成品網址時，報告清單的每個標題都要查得到網址。
 const local = join(km, "links.local.json")
 const links = existsSync(local) ? JSON.parse(readFileSync(local, "utf8")) : null
 if (links) {
-  for (const r of JSON.parse(readFileSync(join(km, "src", "reports.json"), "utf8")).reports) if (!links.reports?.[r.title]) errors.push(`報告「${r.title}」在 links.local.json 查不到網址`)
+  for (const r of reports) if (!links.reports?.[r.title]) errors.push(`報告「${r.title}」在 links.local.json 查不到網址`)
   if (!links.atlas) errors.push("links.local.json 沒有圖冊的網址（atlas）")
 }
 if (errors.length) { console.error(`知識庫和圖冊對不上：\n- ${errors.join("\n- ")}`); process.exit(1) }
@@ -72,6 +92,7 @@ if (errors.length) { console.error(`知識庫和圖冊對不上：\n- ${errors.j
 mkdirSync(join(km, "src", "generated"), { recursive: true })
 mkdirSync(join(km, "public", "img"), { recursive: true })
 for (const d of diagrams) copyFileSync(join(km, "..", "..", `${d.src}.png`), join(km, "public", "img", `${d.id.toLowerCase()}.png`))
+copyFileSync(join(skillDir, "templates", "long-report.css"), join(km, "src", "generated", "long-report.css"))
 writeFileSync(join(km, "src", "generated", "atlas.json"), JSON.stringify({ diagrams, topics, updates, adrs }, null, 1))
 writeFileSync(join(km, "src", "generated", "links.json"), links ? JSON.stringify(links) : "{}")
 console.log(`知識庫：${diagrams.length} 張圖、${topics.length} 個主題、${updates.length} 筆更新、${adrs.length} 份決策紀錄，成品網址${links ? "已帶入" : "沒有帶入（只供本機預覽）"}`)
