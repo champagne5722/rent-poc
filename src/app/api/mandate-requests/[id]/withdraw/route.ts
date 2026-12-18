@@ -2,7 +2,6 @@ import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { jsonError, jsonOk } from '@/lib/http';
 import {
-  NOT_OWNER_ORG_MESSAGE,
   NOT_SUBMITTED_MESSAGE,
   NOT_WITHDRAWABLE_MESSAGE,
   REQUEST_EXPIRED_MESSAGE,
@@ -25,7 +24,7 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
   const now = new Date();
-  return inOrgTxAs(async (tx, rc) => {
+  return inOrgTxAs(async (tx) => {
     await authorize(tx, 'request.withdraw', { type: 'org' });
     switch (await withdrawMandateRequest(tx, id, now)) {
       case 'withdrawn':

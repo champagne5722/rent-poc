@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { jsonError, jsonOk } from '@/lib/http';
-import { NOT_OWNER_ORG_MESSAGE, REQUEST_NOT_FOUND_MESSAGE } from '@/lib/mandate-requests/messages';
+import { REQUEST_NOT_FOUND_MESSAGE } from '@/lib/mandate-requests/messages';
 import { getOwnerRequest } from '@/lib/mandate-requests/owner-repository';
 import { getPracticeRequest } from '@/lib/mandate-requests/repository';
 import { inOrgTxAs } from '@/lib/org-route';

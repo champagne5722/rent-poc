@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { checkNoticeVersion, currentNotice, latestConsent, NOTICE_CATALOG, recordConsent } from '@/lib/consent';
 import { jsonError, jsonOk } from '@/lib/http';
-import { NOT_OWNER_ORG_MESSAGE, NOT_SUBMITTER_MESSAGE, REQUEST_NOT_FOUND_MESSAGE } from '@/lib/mandate-requests/messages';
+import { NOT_SUBMITTER_MESSAGE, REQUEST_NOT_FOUND_MESSAGE } from '@/lib/mandate-requests/messages';
 import { recordRequestPrincipalNotice } from '@/lib/mandate-requests/link-repository';
 import { getOwnerRequest } from '@/lib/mandate-requests/owner-repository';
 import { inOrgTxAs, readJson } from '@/lib/org-route';

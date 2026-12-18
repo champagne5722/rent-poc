@@ -4,7 +4,6 @@ import { getFileStore } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
 import { confirmDraftFlow } from '@/lib/mandate-requests/flows';
 import {
-  NOT_OWNER_ORG_MESSAGE,
   NO_DRAFT_MESSAGE,
   REQUEST_EXPIRED_MESSAGE,
   REQUEST_NOT_FOUND_MESSAGE,

@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { jsonError, jsonOk } from '@/lib/http';
 import { endMandateRequest } from '@/lib/mandate-requests/decision-repository';
-import { NOT_ENDABLE_MESSAGE, NOT_OWNER_ORG_MESSAGE, REQUEST_NOT_FOUND_MESSAGE } from '@/lib/mandate-requests/messages';
+import { NOT_ENDABLE_MESSAGE, REQUEST_NOT_FOUND_MESSAGE } from '@/lib/mandate-requests/messages';
 import { getOwnerRequest } from '@/lib/mandate-requests/owner-repository';
 import { getPracticeRequest } from '@/lib/mandate-requests/repository';
 import { inOrgTxAs } from '@/lib/org-route';

@@ -5,7 +5,6 @@ import { getFileStore } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
 import { deleteTranscriptFiles } from '@/lib/mandate-requests/files';
 import {
-  NOT_OWNER_ORG_MESSAGE,
   NO_UNITS_MESSAGE,
   PRINCIPAL_NOTICE_REQUIRED_MESSAGE,
   PROPERTY_NOT_ESTABLISHED_MESSAGE,
