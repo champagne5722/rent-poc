@@ -79,3 +79,23 @@ describe('K1 頁面最外層是共用版型', () => {
     }
   });
 });
+
+// 屋主端不在 ADMIN_PAGES 的範圍（OwnerShell 有自己的殼層），但屋主端的新版頁面（shadcn/ui 加 ReUI）同樣要用共用版型當最外層（#889）。
+// 舊版的 OwnerOverview 仍在 uiStructureExempt；新版頁面逐頁補進這份清單。
+const OWNER_NEXT_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[]]> = [
+  ['src/app/owner/(overview)/page.tsx', ['src/components/asset-overview/AssetOverviewNext.tsx']],
+];
+
+describe('K1 屋主端的新版頁面', () => {
+  it('page.tsx 有匯入主元件，主元件用到共用版型之一，而且不在豁免清單裡', () => {
+    for (const [page, mains] of OWNER_NEXT_PAGES) {
+      const source = readRepoFile(page);
+      for (const main of mains) {
+        expect(source, `K1：${page} 沒有用到主元件 ${basename(main)}`).toContain(basename(main));
+        expect(isUiStructureExempt(main), `K1：${main} 在 uiStructureExempt 裡，新版頁面不得豁免`).toBe(false);
+        const used = SHELLS.filter((shell) => new RegExp(`<${shell}[\\s/<>]`).test(stripComments(readRepoFile(main))));
+        expect(used.length, `K1 頁面最外層不是共用版型：${main}`).toBeGreaterThan(0);
+      }
+    }
+  });
+});
