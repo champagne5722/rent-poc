@@ -115,7 +115,7 @@ describe('送簽之後不得改寫', () => {
     expect(count(html, VISIBLE_INPUT)).toBeGreaterThan(50);
     expect(text(html)).toMatch(/還差 \d+ 項才能隨契約書送簽/);
     expect(text(html)).toContain('現況確認書第 4 項請選有無其他消防設施');
-    expect(html).toMatch(/aria-live="polite"[^>]*>已儲存在這個畫面/);
+    expect(html).toMatch(/aria-live="polite"[^>]*>還沒有變更</);
   });
 });
 
@@ -150,6 +150,6 @@ describe('版型與連結', () => {
     expect(html).not.toContain('aria-label="示範帳號"');
     expect(html).not.toContain('account=');
     expect(html).toMatch(/<a[^>]*href="\/contracts\/P-03\?ui=next"/);
-    expect(html).toMatch(/aria-live="polite"[^>]*>已儲存</);
+    expect(html).toMatch(/aria-live="polite"[^>]*>還沒有變更</);
   });
 });

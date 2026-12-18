@@ -61,6 +61,7 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
   const doc = renderRepairAnnex(repair, { lessorName: view.lessorName, operatorName: view.operatorName, contractDate: view.contractDate });
 
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedOnce, setSavedOnce] = useState(false);
   const save = async () => {
     const snapshot = current;
     setSaveError(null);
@@ -70,6 +71,7 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
       setSaveError('儲存失敗，內容還沒有存下來。請再按一次儲存。');
       return;
     }
+    setSavedOnce(true);
     setSaved((s) => (isCondition ? { ...s, condition: condition } : { ...s, repair: repair }));
   };
   // 有沒存的變更時離開頁面，瀏覽器會先問一次
@@ -100,7 +102,7 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
         </>
       }
       context={<>{view.documentName}，主辦：{view.host}</>}
-      status={view.editable ? (dirty ? '有尚未儲存的變更' : demo && !onSaveProp ? '已儲存在這個畫面（示範資料，重新整理後還原）' : '已儲存') : undefined}
+      status={view.editable ? (dirty ? '有尚未儲存的變更' : !savedOnce ? '還沒有變更' : demo && !onSaveProp ? '已儲存在這個畫面（示範資料，重新整理後還原）' : '已儲存') : undefined}
       error={saveError}
       actions={
         <>
