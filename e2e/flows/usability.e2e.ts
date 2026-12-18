@@ -69,10 +69,13 @@ const TARGETS: Target[] = [
   { name: '新版案件列表的摘要', path: '/cases?ui=next', ...BACKOFFICE, openRow: /忠孝東路七段/ },
   { name: '新版案件詳情', path: '/cases/L-05c?ui=next', ...BACKOFFICE },
   { name: '新版文件頁', path: '/contracts/L-05b?ui=next', ...BACKOFFICE },
-  { name: '新版資產列表', path: '/properties?ui=next', ...BACKOFFICE },
+  // 帶示範帳號是示範資料（第二批資料還沒寫進資料庫，#912）；不帶是資料庫的資料
+  { name: '新版資產列表', path: '/properties?ui=next&account=lin%40example.com', ...BACKOFFICE },
+  { name: '新版資產列表（資料庫）', path: '/properties?ui=next', ...BACKOFFICE },
   { name: '新版資產詳情', path: '/properties/RE-05?ui=next', ...BACKOFFICE },
   { name: '新版資產詳情的案件分頁', path: '/properties/RE-05?ui=next&tab=cases', ...BACKOFFICE },
-  { name: '新版資產列表的摘要', path: '/properties?ui=next', ...BACKOFFICE, openRow: /^臺北市大安區和平東路二段/ },
+  { name: '新版資產列表的摘要', path: '/properties?ui=next&account=lin%40example.com', ...BACKOFFICE, openRow: /^臺北市大安區和平東路二段/ },
+  { name: '新版資產列表的摘要（資料庫）', path: '/properties?ui=next', ...BACKOFFICE, openRow: /^台北市大安區和平東路二段 100 號 3 樓/ },
   // 屋主端殼層（OwnerShell）不是後台外框，不量外框的捲動結構
   { name: '新版資產總覽', path: '/owner?ui=next' },
   { name: '物件', path: '/properties', ...BACKOFFICE },
@@ -161,7 +164,8 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
   const draft = await seedDraftWithCase(page, property.id);
 
   // 刊登掛在另一個物件，物件詳情量的仍然是沒有刊登的樣子
-  const listed = await seedVerifiedProperty(page, browser, `E2E 找租屋 ${uniqueSuffix()}`);
+  // 地址不同於上一個物件：資產列表的摘要靠地址找列（#912）
+  const listed = await seedVerifiedProperty(page, browser, `E2E 找租屋 ${uniqueSuffix()}`, '台北市大安區和平東路二段 101 號 3 樓');
   const photo = await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#8aa' } }).png().toBuffer();
   const listingId = await seedPublishedListing(page, listed.id, [photo, photo, photo]);
   const seeded: Seeded = { propertyId: property.id, ...draft, listingId, inquiryId: await seedInquiry(page, listingId) };
