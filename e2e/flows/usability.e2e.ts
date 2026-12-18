@@ -68,6 +68,8 @@ const TARGETS: Target[] = [
   { name: '新版案件列表', path: '/cases?ui=next', ...BACKOFFICE },
   { name: '新版案件列表的摘要', path: '/cases?ui=next', ...BACKOFFICE, openRow: /忠孝東路七段/ },
   { name: '新版案件詳情', path: '/cases/L-05c?ui=next', ...BACKOFFICE },
+  // 網址是資料庫的案件編號時讀真實資料（#913）
+  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}?ui=next`, ...BACKOFFICE },
   { name: '新版文件頁', path: '/contracts/L-05b?ui=next', ...BACKOFFICE },
   { name: '新版附件一現況確認書', path: '/contracts/P-03/attachments/condition?ui=next', ...BACKOFFICE },
   { name: '新版附件一現況確認書（送簽後）', path: '/contracts/P-04/attachments/condition?ui=next', ...BACKOFFICE },
@@ -80,6 +82,9 @@ const TARGETS: Target[] = [
   { name: '新版資產列表（資料庫）', path: '/properties?ui=next', ...BACKOFFICE },
   { name: '新版資產詳情', path: '/properties/RE-05?ui=next', ...BACKOFFICE },
   { name: '新版資產詳情的案件分頁', path: '/properties/RE-05?ui=next&tab=cases', ...BACKOFFICE },
+  // 網址的編號是物件的營運資料編號時讀資料庫（#915）
+  { name: '新版資產詳情（資料庫）', path: (s) => `/properties/${s.propertyId}?ui=next`, ...BACKOFFICE },
+  { name: '新版資產詳情（資料庫）的案件分頁', path: (s) => `/properties/${s.propertyId}?ui=next&tab=cases`, ...BACKOFFICE },
   { name: '新版資產列表的摘要', path: '/properties?ui=next&account=lin%40example.com', ...BACKOFFICE, openRow: /^臺北市大安區和平東路二段/ },
   { name: '新版資產列表的摘要（資料庫）', path: '/properties?ui=next', ...BACKOFFICE, openRow: /^台北市大安區和平東路二段 100 號 3 樓/ },
   // 屋主端殼層（OwnerShell）不是後台外框，不量外框的捲動結構
