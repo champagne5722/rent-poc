@@ -1,9 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createContractSubscriber } from '../../contract-signing';
+import type { FileStore } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { withTx } from '../../pg/database';
+import { createMockProvider } from '../../signing-module/mock-adapter';
+import { createSigningModule } from '../../signing-module/module';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { floorPlanSvg } from './seed/photo-art';
 import { runMockSeed } from './seed/run';
@@ -15,6 +19,9 @@ const NOW = new Date();
 
 let kit: RouteDb;
 let storeRoot: string;
+let store: FileStore;
+/** 兩次執行期間 console.error 印出的訊息（#934：不得有已簽 PDF 保存失敗）。 */
+const seedErrors: string[] = [];
 let first: Awaited<ReturnType<typeof runMockSeed>>;
 let second: Awaited<ReturnType<typeof runMockSeed>>;
 
@@ -22,9 +29,16 @@ beforeAll(async () => {
   kit = await setupRouteDb();
   await kit.reset();
   storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-seed-'));
-  const store = createLocalFileStore(storeRoot);
-  first = await kit.asSeed(() => runMockSeed({ now: NOW, store }));
-  second = await kit.asSeed(() => runMockSeed({ now: new Date(NOW.getTime() + 60_000), store }));
+  store = createLocalFileStore(storeRoot);
+  const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+    seedErrors.push(args.map(String).join(' '));
+  });
+  try {
+    first = await kit.asSeed(() => runMockSeed({ now: NOW, store }));
+    second = await kit.asSeed(() => runMockSeed({ now: new Date(NOW.getTime() + 60_000), store }));
+  } finally {
+    spy.mockRestore();
+  }
 }, 300_000);
 afterAll(async () => {
   await kit.close();
@@ -269,6 +283,62 @@ describe('runMockSeed：簽署、生效、到期與終止（第二批）', () =>
   it('包租業者 B 在 RE-10 的 0004、0005 刊登公開中（LS-04、LS-05）', async () => {
     const rows = await inOrg<{ status: string }>('好室包租股份有限公司', `SELECT status FROM org.listings WHERE org_id = current_setting('app.org_id', true)`);
     expect(rows.filter((r) => r.status === 'published')).toHaveLength(2);
+  });
+});
+
+describe('runMockSeed：已簽 PDF（#934）', () => {
+  const orgIds = () =>
+    withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE NOT is_platform ORDER BY id')).rows.map((r) => r.id));
+
+  it('兩次執行都沒有印出保存失敗', () => {
+    expect(seedErrors.filter((m) => m.includes('保存失敗'))).toEqual([]);
+  });
+
+  it('每份已完成簽署的文件都存有已簽 PDF', async () => {
+    const rows: { subject_type: string; status: string | null; error: string | null }[] = [];
+    for (const orgId of await orgIds()) {
+      const found = await withTx({ kind: 'org', orgId }, async (tx) =>
+        (
+          await tx.query<{ subject_type: string; status: string | null; error: string | null }>(
+            `SELECT t.subject_type, f.status, f.error FROM org.sign_tasks t
+               LEFT JOIN org.sign_task_files f ON f.org_id = t.org_id AND f.sign_task_id = t.id AND f.kind = 'signed_pdf'
+              WHERE t.org_id = current_setting('app.org_id', true) AND t.status = 'completed'`,
+          )
+        ).rows,
+      );
+      rows.push(...found);
+    }
+    expect(rows.filter((r) => r.subject_type === 'contract').length).toBeGreaterThan(0);
+    expect(rows.filter((r) => r.status !== 'saved')).toEqual([]);
+  });
+
+  it('網站重新啟動後，模擬簽署服務沒有送簽時的 PDF，任取一份已完成的合約仍下載得到已簽 PDF', async () => {
+    let target: { orgId: string; contractId: string } | null = null;
+    for (const orgId of await orgIds()) {
+      const [row] = await withTx({ kind: 'org', orgId }, async (tx) =>
+        (await tx.query<{ id: string }>(`SELECT id FROM org.contracts WHERE org_id = current_setting('app.org_id', true) AND status = 'completed' ORDER BY id LIMIT 1`)).rows,
+      );
+      if (row) {
+        target = { orgId, contractId: row.id };
+        break;
+      }
+    }
+    expect(target).not.toBeNull();
+    const { orgId, contractId } = target!;
+    // 網站的簽署模組：新的模擬簽署服務（重新啟動後記憶體與本機檔案都是空的），已簽 PDF 從正式的儲存處讀
+    const site = createSigningModule({
+      provider: createMockProvider({}),
+      subscribers: { contract: createContractSubscriber() },
+      files: store,
+      db: {
+        requestOrg: async () => ({ kind: 'org', orgId }),
+        inOrg: (c, fn) => withTx(c, fn),
+        inControl: (fn) => withTx({ kind: 'control' }, fn),
+      },
+    });
+    const file = await site.downloadFile({ type: 'contract', id: contractId }, 'signed_pdf');
+    expect(file.contentType).toBe('application/pdf');
+    expect(Buffer.from(file.bytes.subarray(0, 5)).toString('latin1')).toBe('%PDF-');
   });
 });
 
