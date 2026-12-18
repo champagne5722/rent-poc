@@ -113,8 +113,8 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
     const needsMandator = contract.contract_type === 'management' && missing.some((label) => MANDATOR_CONTACT_LABELS.includes(label));
     return jsonError(400, `請先完成欄位：${missing.join('、')}`, needsMandator ? 'mandator_contact_required' : undefined);
   }
-  // 同一個租賃單位同時只能有一件同種的委託或包租，期間不得重疊，跨組織也算
-  const term = contract.contract_type === 'master_lease' ? [contract.fields.startDate, contract.fields.endDate] : contract.contract_type === 'management' || contract.contract_type === 'letting_mandate' ? [contract.fields.termStart, contract.fields.termEnd] : null;
+  // 同一個租賃單位同時只能有一件同種的委託或包租，期間不得重疊，跨組織也算。租約與包租的期間也不得並存（0326）
+  const term = contract.contract_type === 'master_lease' || contract.contract_type === 'lease' ? [contract.fields.startDate, contract.fields.endDate] : contract.contract_type === 'management' || contract.contract_type === 'letting_mandate' ? [contract.fields.termStart, contract.fields.termEnd] : null;
   if (term && isCalendarDate(term[0]) && isCalendarDate(term[1])) {
     const [start, end] = term as [string, string];
     const available = await readInOrgTx(async (tx) => {
@@ -122,7 +122,15 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
       return caseId === null || caseTermAvailable(tx, caseId, { start, end });
     });
     if (!available.ok) return available.response;
-    if (!available.value) return jsonError(409, '這個租賃單位在這段期間已經有同一種委託或包租，請調整期間', 'term_overlap');
+    if (!available.value) {
+      return jsonError(
+        409,
+        contract.contract_type === 'lease'
+          ? '這個租賃單位在這段期間已經有包租，租約與包租的期間不得並存，請調整期間'
+          : '這個租賃單位在這段期間已經有同一種委託或包租，或有租約與包租並存，請調整期間',
+        'term_overlap',
+      );
+    }
   }
   // 簽署序列由簽章分流規則表產生（ADR-0018）
   // 送簽前檢查（ADR-0018 決議 10）：分流、執業人員指派與資格。不符時列出全部原因，簽署人與簽章紀錄資料通過才產生

@@ -39,7 +39,7 @@
 | 管理方的業別 | `registry.practice_entities`、`registry.practice_licenses` | `kind`：`management` 代管業、`master_lease` 包租業、`brokerage` 經紀業；`state` | 自己的組織；營運端 | 第一步後沿用 |
 | 所有權人 | `registry.titleholders` 與版本、認領兩張表 | 種類、遮罩姓名或法人名稱、統一編號、代表人 | 認領的組織；其他共有人只看得到遮罩姓名與應有部分 | 第一步後沿用 |
 | 組織自己的或外人 | `registry.titleholder_relations` | `relation`：`own` 組織自己的、`external` 外人 | 只經定義者函式 | 已實作（0325）。建立所有權人時一起寫 |
-| 物件的持有關係 | `registry.holdings`、`registry.holding_endings` | 所有權人、`asset_type`、`asset_id`、持有的方式、應有部分、潛在應有部分、是否推定、依據、起日 | 同上 | 第二步 |
+| 物件的持有關係 | `registry.holdings`、`registry.holding_endings`（有效的讀 `registry.live_holdings`） | 所有權人（`titleholder_id`）、`asset_type`、`asset_id`、持有的方式、應有部分、潛在應有部分、是否推定、依據、起日；另記出自所有權部的哪一列（`roster_id`、`row_no`）與哪個組織的哪個已核對節點（`org_id`、`node_id`） | 只經定義者函式；讀取函式不回組織與節點的編號 | 已實作（丁段，0072）。舊的所有權部名單對應表已移除 |
 | 動產的持有關係 | `org.movable_holdings`、`org.movable_holding_endings` | 同上，來源是使用者申報 | 登記的組織 | 已實作（0319） |
 | 法定代理關係、關係人 | `org.legal_representations`、`org.related_parties` | 代理人、證明的核對狀態；信託的委託人與受益人 | 所屬組織；營運端 | 第二步 |
 
@@ -65,6 +65,22 @@
 
 組織的管理員用 `POST /api/titleholders` 建立組織來源的所有權人，必須註明是組織自己的（`own`）還是外人（`external`，例如出租設備的公司）。寫入函式 `registry.create_titleholder` 收 `p_now`。引用沒有帳號的第三人前，組織另外記錄第三人資料的聲明（#464）。
 
+#### 物件的持有關係（丁段）
+
+核對通過時，函式為對應到的所有權部列寫一筆持有關係（`registry.record_holding`）。核對、加入共有人、所有權變更、衝突個案與同意門檻都讀它。
+
+| 題目 | 規則 | 在哪裡 |
+| -- | -- | -- |
+| 誰是所有權人 | 同一個組織已認領、遮罩姓名相同的謄本來源所有權人，剛好一位時沿用，否則建立新的並由這個組織認領。認領不給同意權 | `registry.record_holding` |
+| 方式與應有部分 | 方式取自所有權部標頭（單獨所有、分別共有、公同共有）。公同共有不記應有部分，記潛在應有部分，依據記「未載明」。推定均等照列的標記 | `registry.holdings` 的 CHECK |
+| 起日 | 原因發生日期，沒有則登記日期，再沒有則核對通過的日期（臺北日期） | `registry.record_holding` |
+| 結束 | 不覆寫。節點失效（已驗證的鍵被刪掉）時新增結束紀錄 `node_lapsed`。所有權變更時留下來的共有人，舊的持有關係結束（`superseded`），帶到新所有權部的另開一筆（`carried`） | `holding_endings`、觸發器 `verified_ownership_keys_end_holdings` |
+| 同一列、同一組織 | 一列最多一筆有效的持有關係，一個組織在同一份所有權部最多一筆有效的 | 觸發器 `holdings_guard` |
+| 共有人同意門檻 | 分別共有照民法第 820 條第 1 項（人數與應有部分都過半，或應有部分逾三分之二）。公同共有必須全體同意，依據民法第 828 條第 3 項。契約另有約定不在這次範圍 | `registry.evaluate_consent`、`evaluateConsent` |
+| 資產清冊的持有摘要 | 讀有效的持有關係 | `registry.owned_property_assets` |
+
+不在這次範圍：名單裡有多位所有權人與申請人不在名單內（#416 的名單主張）、動產的預設持有人改讀物件的持有關係、法定代理關係與關係人。
+
 ### 2.2 資產
 
 | 畫面用詞 | 資料表 | 主要欄位 | 誰讀得到 | 狀態 |
@@ -83,7 +99,7 @@
 | -- | -- | -- |
 | 位置的閘 | 動產得沒有位置。放進租賃單位時，物件必須已成立，而且呼叫者組織在那裡有沒封存的營運資料。受託的業者得放自己的動產 | `movables_location_guard` |
 | 預設的持有關係 | 登記時只帶入組織自己的、已核對的所有權人：謄本來源的，或組織來源記為 `own` 而且有第三人聲明的。外人（`external`）不帶入，也不讓這筆變成歸屬待確認。組織是商號，或組織自己的所有權人有人還沒有聲明時不帶入，這筆動產是「歸屬待確認」 | `registry.default_movable_holders`、`registry.titleholder_is_own` |
-| 持有關係的檢查 | 一組持有關係合不合格由共用的函式判定，物件的持有關係（丙段）呼叫同一個。只增不改，換人時舊的結束、新的另開 | `registry.holding_set_problem` |
+| 持有關係的檢查 | 一組持有關係合不合格由共用的函式判定，物件的持有關係的檢查另有 CHECK，規則與它相同。只增不改，換人時舊的結束、新的另開 | `registry.holding_set_problem` |
 | 拆分與汰換 | 一件動產至多被取代一次，取代關係不得成環。拆分沿用原本的持有關係。汰換時舊位置已不能放新東西，新的那一件登記成沒有位置 | `retire.ts`、`org.movable_current` |
 | 資產清冊 | 物件與動產的唯一讀取入口。物件的範圍在丙段之前是「已成立，而且自己的所有權節點已核對」。服務類的動產列出，不計入件數 | `org.asset_inventory`、`listAssets` |
 | 管理方讀屋主的動產 | 委託已完成、案件生效中、屋主仍持有、同一個單位只有一份符合的委託，四件事都成立才讀得到。只讀 | `registry.on_behalf_movables` |
@@ -177,7 +193,7 @@
 | `sublease` | 轉租案件 | 住宅轉租契約書 | `master_lease` | 直接建立 | 一個租賃單位 |
 | `letting_mandate` | 委託租賃案件 | 房屋委託租賃契約書 | `brokerage` | 委託租賃申請 | 一個租賃單位 |
 
-同一個租賃單位上，委託管理、包租、委託租賃各自的期間不得重疊，跨組織成立。續約得在到期前先簽好，起日接在舊的迄日之後。送簽前先檢查，資料庫在案件離開草稿時再擋一次（`case_terms_no_overlap`）。裝修（`renovation`）只留位置，沒有定義。
+同一個租賃單位上，委託管理、包租、委託租賃各自的期間不得重疊，跨組織成立。續約得在到期前先簽好，起日接在舊的迄日之後。送簽前先檢查，資料庫在案件離開草稿時再擋一次（`case_terms_no_overlap`）。租賃案件與包租案件的期間也不得並存，跨組織成立（`case_terms_lease_master_overlap`，0326）：屋主自管或代管的租約，不得和同一個單位上的包租期間重疊。轉租不受限，它必須連到生效中的包租案件。裝修（`renovation`）只留位置，沒有定義。
 
 ### 4.1 狀態與骨幹步驟
 

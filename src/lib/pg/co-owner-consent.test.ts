@@ -88,10 +88,10 @@ const snakeRows = (shares: [number, number][]) =>
 
 describe('registry.evaluate_consent：與 TypeScript 的共用案例逐案相同', () => {
   it.each(CONSENT_CASES.map((c) => [c.name, c] as const))('%s', async (_name, c) => {
-    const [r] = await ownerRows('SELECT registry.evaluate_consent($1::jsonb, $2, $3::integer[]) AS r', [JSON.stringify(snakeRows(c.shares)), c.signer, c.covered ?? []]);
+    const [r] = await ownerRows('SELECT registry.evaluate_consent($1::jsonb, $2, $3::integer[], $4) AS r', [JSON.stringify(snakeRows(c.shares)), c.signer, c.covered ?? [], c.allRequired ?? false]);
     const fromDb = consentEvaluationOf(r.r as RawConsentEvaluation);
     expect(fromDb).toEqual(expectedEvaluation(c));
-    expect(fromDb).toEqual(evaluateConsent({ rows: consentRows(c.shares), signerRowNo: c.signer, coveredRowNos: c.covered ?? [] }));
+    expect(fromDb).toEqual(evaluateConsent({ rows: consentRows(c.shares), signerRowNo: c.signer, coveredRowNos: c.covered ?? [], allRequired: c.allRequired }));
   });
 
   it('簽約人不在列裡，或沒有列：丟 22023', async () => {
@@ -319,7 +319,7 @@ describe('其他共有人在不在平台上，屋主得到的回應逐位元相�
     await joins(orgB, buildingNo, twoHalves(2));
     const counts = () =>
       ownerRows(
-        `SELECT (SELECT count(*) FROM registry.ownership_rosters) AS rosters, (SELECT count(*) FROM registry.ownership_roster_links) AS links,
+        `SELECT (SELECT count(*) FROM registry.ownership_rosters) AS rosters, (SELECT count(*) FROM registry.holdings) AS links,
                 (SELECT count(*) FROM registry.verified_ownership_keys) AS keys, (SELECT count(*) FROM registry.ownership_decisions) AS decisions,
                 (SELECT count(*) FROM org.notifications) AS notes`,
       );
@@ -363,10 +363,12 @@ describe('其他所有權部', () => {
     expect(await check(orgA, a.unitId)).toEqual({ status: 'no_roster' });
   });
 
-  it('公同共有各列沒填應有部分（推定 1/n）：與分別共有同樣計算', async () => {
+  it('公同共有各列沒填應有部分（推定 1/n）：必須全體同意（民法第 828 條第 3 項），不用第 820 條第 1 項的過半數', async () => {
     const input = makeRoster('joint', [row('王○明', '0001', null, true), row('王○華', '0002', null), row('王○珍', '0003', null)]);
     const { a } = await wangEstablished(input);
-    expect(await check(orgA, a.unitId)).toMatchObject({ ownership_type: 'joint', met: false, agreed_share: { num: '1', den: '3' }, total: 3 });
+    expect(await check(orgA, a.unitId)).toMatchObject({
+      ownership_type: 'joint', met: false, agreed_share: { num: '1', den: '3' }, total: 3, required_count: 3, count_gap: 2, minimal_more: 2,
+    });
   });
 });
 
@@ -384,7 +386,7 @@ describe('出面簽約人不在最新所有權部的列上（P5）', () => {
           [newRoster, a.anchorId, b.nodeId, b.subId, newUlid()],
         );
         await db.query(`INSERT INTO registry.ownership_roster_rows (roster_id, row_no, holder_masked, share_num, share_den) VALUES ($1, 1, '王○明', 1, 2), ($1, 2, '王○華', 1, 2)`, [newRoster]);
-        await db.query(`INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id) VALUES ($1, 2, $2, $3)`, [newRoster, orgB, b.nodeId]);
+        await db.query(`SELECT registry.record_holding($1, 2, $2, $3, NULL, false)`, [newRoster, orgB, b.nodeId]);
         await db.exec('COMMIT');
       } catch (error) {
         await db.exec('ROLLBACK').catch(() => undefined);

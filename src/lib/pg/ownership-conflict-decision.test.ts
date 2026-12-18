@@ -240,7 +240,7 @@ const keyRows = (buildingNo: string) =>
     [buildingNo.padStart(5, '0')],
   );
 const linkRows = (rosterId: string) =>
-  ownerRows('SELECT row_no, org_id, node_id, carried, printed_on::text AS printed_on FROM registry.ownership_roster_links WHERE roster_id = $1 ORDER BY row_no, node_id', [rosterId]);
+  ownerRows('SELECT row_no, org_id, node_id, carried, printed_on::text AS printed_on FROM registry.holdings WHERE roster_id = $1 ORDER BY row_no, node_id', [rosterId]);
 
 /** 一個組織看得到的一切：所有權部、通知、鏈、節點。決定前後逐位元相同的對照用。 */
 async function observe(orgId: string, unitId: string) {
@@ -252,7 +252,7 @@ async function snapshot() {
   const registry = (
     await ownerRows(
       `SELECT (SELECT count(*) FROM registry.ownership_decisions) AS decisions, (SELECT count(*) FROM registry.verified_ownership_keys) AS keys,
-              (SELECT count(*) FROM registry.ownership_roster_links) AS links, (SELECT count(*) FROM registry.ownership_rosters) AS rosters,
+              (SELECT count(*) FROM registry.holdings) AS links, (SELECT count(*) FROM registry.ownership_rosters) AS rosters,
               (SELECT count(*) FROM registry.ownership_conflicts WHERE status = 'open') AS open_conflicts,
               (SELECT count(*) FROM registry.review_items WHERE status = 'open') AS open_items,
               (SELECT count(*) FROM registry.anchors WHERE merged_into_id IS NOT NULL) AS merged_anchors`,
@@ -598,7 +598,7 @@ describe('決定不能做時什麼都不寫', () => {
         [newer, b.first.anchorId, b.first.nodeId, b.first.subId, operatorId],
       );
       await db.query(`INSERT INTO registry.ownership_roster_rows (roster_id, row_no, holder_masked, share_num, share_den) VALUES ($1, 1, '王○明', 1, 1)`, [newer]);
-      await db.query(`INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id) VALUES ($1, 1, $2, $3)`, [newer, orgA, b.first.nodeId]);
+      await db.query(`SELECT registry.record_holding($1, 1, $2, $3, NULL, false)`, [newer, orgA, b.first.nodeId]);
       await db.query('COMMIT');
     });
     const before = await snapshot();
@@ -646,7 +646,7 @@ describe('舊個案（沒有開啟原因）與沒有可比對的所有權部', (
     const b = await build(CONFLICT_DECISION_CASES[11]);
     expect((await decideAs(b, 'coexist')).r.outcome).toBe('coexist');
     expect((await keyRows(b.buildingNo)).map((x) => [x.coexist_conflict_id !== null, x.coexist_roster_id])).toEqual([[true, null], [true, null]]);
-    expect(await ownerRows('SELECT count(*)::int AS n FROM registry.ownership_roster_links')).toEqual([{ n: 0 }]);
+    expect(await ownerRows('SELECT count(*)::int AS n FROM registry.holdings')).toEqual([{ n: 0 }]);
   });
 });
 

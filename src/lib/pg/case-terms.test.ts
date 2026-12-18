@@ -98,6 +98,63 @@ describe('期間不得重疊（跨組織）', () => {
   });
 });
 
+describe('租約與包租的期間不得並存（#855 丁段，ADR-0013 決議 10 修訂）', () => {
+  it('屋主自管的租約在包租期間送簽擋下，包租在租約期間送簽也擋下', async () => {
+    await newCase(operator, 'master_lease', { start: '2027-01-01', end: '2027-12-31' });
+    const lease = await newCase(owner, 'lease', { state: 'draft', start: '2027-06-01', end: '2028-05-31', businessType: 'self_managed' });
+    await expect(setState(owner, lease, 'signing')).rejects.toThrow(/租約與包租的期間不得並存/);
+
+    const other = await newCase(owner, 'lease', { state: 'active', start: '2030-01-01', end: '2030-12-31' });
+    expect(other).toBeTruthy();
+    const master = await newCase(broker, 'master_lease', { state: 'draft', start: '2030-06-01', end: '2031-05-31' });
+    await expect(setState(broker, master, 'signing')).rejects.toThrow(/租約與包租的期間不得並存/);
+  });
+
+  it('資料庫的錯誤碼是 23P01，約束名稱是 case_terms_lease_master_overlap', async () => {
+    await newCase(operator, 'master_lease');
+    const lease = await newCase(owner, 'lease', { state: 'draft' });
+    await expect(setState(owner, lease, 'signing')).rejects.toMatchObject({ code: '23P01', constraint: 'case_terms_lease_master_overlap' });
+  });
+
+  it('期間錯開就能送簽：租約接在包租迄日之後，沒有迄日的租約視為沒有終點', async () => {
+    await newCase(operator, 'master_lease', { end: '2027-06-30' });
+    const after = await newCase(owner, 'lease', { state: 'draft', start: '2027-07-01', end: '2028-06-30' });
+    await expect(setState(owner, after, 'signing')).resolves.toBeTruthy();
+    const open = await newCase(broker, 'lease', { state: 'draft', start: '2027-03-01', end: null });
+    await expect(setState(broker, open, 'signing')).rejects.toThrow(/不得並存/);
+  });
+
+  it('草稿與結束的案件不佔期間；轉租不受影響；租賃與租賃不比對', async () => {
+    const draftMaster = await newCase(operator, 'master_lease', { state: 'draft' });
+    await expect(newCase(owner, 'lease')).resolves.toBeTruthy();
+    // 租約已經生效，包租送簽被擋下
+    await expect(setState(operator, draftMaster, 'signing')).rejects.toThrow(/不得並存/);
+    // 結束的租約不佔期間
+    const closed = await newCase(owner, 'lease', { state: 'closed' });
+    expect(closed).toBeTruthy();
+    await expect(newCase(broker, 'sublease')).resolves.toBeTruthy();
+    // 兩份租約同時生效是租賃自己的事（同一個單位的租賃單位重複由別的檢查擋），這條不比對
+    await expect(newCase(broker, 'lease')).resolves.toBeTruthy();
+  });
+
+  it('已經佔著期間的列，只改狀態時不重新檢查：簽完是法律事實', async () => {
+    await newCase(operator, 'master_lease');
+    const lease = await newCase(owner, 'lease', { state: 'draft', start: '2028-02-01', end: '2028-12-31' });
+    await setState(owner, lease, 'signing');
+    await expect(setState(owner, lease, 'active')).resolves.toBeTruthy();
+  });
+
+  it('送簽前先問：租賃問包租，只回布林', async () => {
+    await newCase(operator, 'master_lease');
+    const mine = await newCase(owner, 'lease', { state: 'draft' });
+    const ask = (orgId: string, caseId: string, a: string, b: string) =>
+      inOrg(orgId, (tx) => tx.query<{ ok: boolean }>(`SELECT registry.case_term_available($1, $2, $3) AS ok`, [caseId, a, b])).then((r) => r.rows[0]!.ok);
+    expect(await ask(owner, mine, '2027-02-01', '2027-03-01')).toBe(false);
+    expect(await ask(owner, mine, '2028-02-01', '2028-03-01')).toBe(true);
+    expect(await ask(broker, mine, '2027-02-01', '2027-03-01')).toBe(true);
+  });
+});
+
 describe('前提案件是否生效', () => {
   const prerequisites = (orgId: string, caseId: string, today = TODAY) =>
     inOrg(orgId, (tx) => tx.query('SELECT kind, effective FROM registry.case_prerequisites($1, $2)', [caseId, today])).then((r) => r.rows);

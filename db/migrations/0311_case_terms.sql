@@ -127,6 +127,8 @@ CREATE TRIGGER case_terms_no_overlap BEFORE INSERT OR UPDATE ON registry.case_te
   FOR EACH ROW EXECUTE FUNCTION registry.guard_case_term_overlap();
 
 -- 送簽前先問：這件案件用這段期間送簽，會不會和別的案件重疊。只回布林，只看呼叫者組織自己的案件。
+--   委託管理、包租、委託租賃：同一種的期間不得重疊（case_terms_no_overlap）。
+--   租賃與包租：互相之間的期間不得重疊（case_terms_lease_master_overlap，0326）。租賃與租賃不比對。
 CREATE FUNCTION registry.case_term_available(p_case_id text, p_term_start date, p_term_end date) RETURNS boolean
 LANGUAGE sql STABLE
 SECURITY DEFINER
@@ -134,9 +136,11 @@ SET search_path = registry, pg_temp
 AS $$
   SELECT NOT EXISTS (
     SELECT 1 FROM registry.case_terms mine
-      JOIN registry.case_terms o ON o.rental_unit_id = mine.rental_unit_id AND o.case_kind = mine.case_kind AND o.case_id <> mine.case_id
+      JOIN registry.case_terms o ON o.rental_unit_id = mine.rental_unit_id AND o.case_id <> mine.case_id
+       AND ((o.case_kind = mine.case_kind AND mine.case_kind IN ('management', 'master_lease', 'letting_mandate'))
+            OR (mine.case_kind = 'lease' AND o.case_kind = 'master_lease')
+            OR (mine.case_kind = 'master_lease' AND o.case_kind = 'lease'))
      WHERE mine.case_id = p_case_id AND mine.org_id = nullif(current_setting('app.org_id', true), '')
-       AND mine.case_kind IN ('management', 'master_lease', 'letting_mandate')
        AND o.state IN ('signing', 'active', 'move_out', 'settling') AND o.term_start IS NOT NULL AND p_term_start IS NOT NULL
        AND daterange(o.term_start, o.term_end, '[]') && daterange(p_term_start, p_term_end, '[]'))
 $$;

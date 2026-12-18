@@ -171,7 +171,7 @@ describe.skipIf(!adminUrl)('所有權部（真實 PostgreSQL）', () => {
         for (const [n, [num, den]] of shares.entries()) {
           await dbh.owner.query(`INSERT INTO registry.ownership_roster_rows (roster_id, row_no, holder_masked, share_num, share_den) VALUES ($1, $2, $3, $4, $5)`, [id, n + 1, `王○${n}`, num, den]);
         }
-        await dbh.owner.query(`INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id) VALUES ($1, 1, $2, $3)`, [id, orgs[0], a.nodeId]);
+        await dbh.owner.query(`SELECT registry.record_holding($1, 1, $2, $3, NULL, false)`, [id, orgs[0], a.nodeId]);
         await dbh.owner.query('COMMIT');
         return 'committed';
       } catch (error) {
@@ -185,6 +185,6 @@ describe.skipIf(!adminUrl)('所有權部（真實 PostgreSQL）', () => {
 
   it('同一份所有權部的 app_rw 直接讀寫都被拒', async () => {
     await expect(asMember(0, (tx) => tx.query('SELECT * FROM registry.ownership_rosters'))).rejects.toThrow(/permission denied/);
-    await expect(asMember(0, (tx) => tx.query('INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id) VALUES ($1, 1, $2, $3)', [newUlid(), orgs[0], newUlid()]))).rejects.toThrow(/permission denied/);
+    await expect(asMember(0, (tx) => tx.query('SELECT registry.record_holding($1, 1, $2, $3, NULL, false)', [newUlid(), orgs[0], newUlid()]))).rejects.toThrow(/permission denied/);
   });
 });

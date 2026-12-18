@@ -152,7 +152,7 @@ async function writes(itemId: string, orgId: string) {
       await db.query(
         `SELECT (SELECT count(*) FROM registry.ownership_decisions) AS decisions, (SELECT count(*) FROM registry.ownership_conflicts) AS conflicts,
                 (SELECT count(*) FROM registry.ownership_roster_drafts) AS drafts, (SELECT count(*) FROM registry.verified_ownership_keys) AS keys,
-                (SELECT count(*) FROM registry.ownership_roster_links) AS links, (SELECT status FROM registry.review_items WHERE id = $1) AS item`,
+                (SELECT count(*) FROM registry.holdings) AS links, (SELECT status FROM registry.review_items WHERE id = $1) AS item`,
         [itemId],
       )
     ).rows[0],

@@ -105,7 +105,7 @@ describe.skipIf(!adminUrl)('加入為共有人（真實 PostgreSQL）', () => {
     expect(keys.map((r) => r.node_id).every((n) => nodeIds.includes(n))).toBe(true);
     if (keys.length > 1) for (const r of keys) expect(r.coexist_roster_id ?? r.coexist_conflict_id).not.toBeNull();
     const links = (await dbh.owner.query<{ roster_id: string; row_no: number; org_id: string; node_id: string }>(
-      `SELECT k.roster_id, k.row_no, k.org_id, k.node_id FROM registry.ownership_roster_links k WHERE k.node_id = ANY($1)`, [nodeIds])).rows;
+      `SELECT k.roster_id, k.row_no, k.org_id, k.node_id FROM registry.holdings k WHERE k.node_id = ANY($1)`, [nodeIds])).rows;
     // 每個已驗證的鍵剛好一筆對應
     for (const r of keys) expect(links.filter((l) => l.node_id === r.node_id)).toHaveLength(1);
     expect(new Set(links.map((l) => `${l.roster_id}/${l.row_no}`)).size).toBe(links.length);
@@ -142,7 +142,7 @@ describe.skipIf(!adminUrl)('加入為共有人（真實 PostgreSQL）', () => {
     const results = await Promise.all([flow(0, a.itemId, threeThirds(1)), flow(1, b.itemId, threeThirds(2)), flow(2, c.itemId, threeThirds(3))]);
     expect(results).toEqual(['verified', 'verified', 'verified']);
     await assertInvariants('9103', [a.nodeId, b.nodeId, c.nodeId]);
-    expect((await dbh.owner.query('SELECT 1 FROM registry.ownership_roster_links WHERE node_id = ANY($1)', [[a.nodeId, b.nodeId, c.nodeId]])).rows).toHaveLength(3);
+    expect((await dbh.owner.query('SELECT 1 FROM registry.holdings WHERE node_id = ANY($1)', [[a.nodeId, b.nodeId, c.nodeId]])).rows).toHaveLength(3);
   });
 
   it('兩人同時主張同一列：一人通過，另一人走個案，不以唯一索引的錯誤結束', async () => {

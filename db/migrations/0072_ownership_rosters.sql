@@ -160,33 +160,80 @@ CREATE TABLE registry.ownership_roster_rows (
 
 REVOKE ALL ON registry.ownership_roster_rows FROM PUBLIC, app_rw;
 
--- 對應：哪一列對應到平台上的哪個組織與節點。只增。MIL-225 讓共有人加入時，在不改列的情況下補一筆。
--- 一列最多對應一個組織，一個組織在同一份所有權部最多對應一列。
--- 對應表：唯一約束改成 (roster_id, node_id)
--- 原本 (roster_id, row_no) 是主鍵，(roster_id, org_id) 唯一。節點失效後，對應仍佔著那一列與那個組織，
--- 同一列就不能再有新的對應。改成一個節點在一份所有權部最多一筆對應。「活的對應」最多一個，由觸發器檢查。
--- 活的對應是指對應的節點在 verified_ownership_keys 有列。節點失效時 lapse_ownership_node 會刪掉那一列。
--- 加入的共有人自己那份謄本的列印日期。寫所有權部的那一方（先成立的一方）這個欄位是 NULL，他的列印日期就是所有權部的。
--- 為什麼：加入的一方讀到的是既有的那一份所有權部。它的列印日期是別人謄本的日期。
--- 讓他看到不是自己交的謄本的日期，他就能推知另一位共有人已經在平台上（story 24）。所以他讀到的日期改用這個欄位。
--- 只增不改，與其他欄位相同。
--- 對應表：帶過來的標記
--- carried 為真，代表這筆對應是規則 3 換所有權部時，從舊所有權部帶到新所有權部的。節點本來就有自己非 carried 的對應（在舊的所有權部）。
--- 為什麼要標：讀取函式要分得出「這個組織自己交的那一份」與「系統為了延續而帶過來的那一份」。
--- 只增不改，與其他欄位相同。
-CREATE TABLE registry.ownership_roster_links (
-  roster_id  text NOT NULL,
-  row_no     integer NOT NULL,
-  org_id     text NOT NULL,
-  node_id    text NOT NULL,
-  linked_at  timestamptz NOT NULL DEFAULT now(),
-  printed_on date CHECK (printed_on IS NULL OR printed_on >= DATE '1900-01-01'),
-  carried    boolean NOT NULL DEFAULT false,
+-- 持有關係（#855 丁段，規格 #416）：一位所有權人持有一件物件，記持有的方式、應有部分與起日。
+-- 取代原本的「所有權部列與節點的對應表」。一筆持有關係同時記它出自所有權部的哪一列、哪個組織的哪個已核對節點，
+-- 所以核對、加入共有人、所有權變更、衝突個案與同意門檻都讀這張表。
+--
+-- 只增不改：換人時舊的新增結束紀錄（registry.holding_endings），新的另開一筆。迄日由結束紀錄推出，沒有結束紀錄代表現在仍有效。
+-- 物件的持有關係只由核對函式寫入（registry.record_holding）。app_rw 沒有任何權限。
+-- 一列最多一位有效的持有人，一個組織在同一份所有權部最多一筆有效的持有關係：由觸發器檢查（見 guard_holding）。
+-- 欄位：
+--   titleholder_id    持有的所有權人（謄本來源，由組織認領）。外鍵在 0120 加（所有權人的表在那裡建）。
+--   asset_type、asset_id  資產。第一版只有物件，編號是寫入當時的存續錨點。讀取時沿合併鏈走。
+--   mode              持有的方式：sole 單獨所有、common 分別共有、joint 公同共有、trust 信託。謄本只會出現前三種。
+--   share_*           應有部分（整數的分子與分母，分母不超過六位數）。公同共有沒有，改記 potential_*（只用來算同意門檻）。
+--   is_presumed       應有部分是推定均等（民法第 817 條第 2 項）。
+--   basis             公同關係的依據。謄本沒載明時是 unspecified。
+--   started_on        起日：原因發生日期，沒有則登記日期，再沒有則核對通過的日期。
+--   roster_id、row_no 出自所有權部的哪一列。
+--   org_id、node_id   哪個組織的哪個已核對節點出面。
+--   printed_on        加入的共有人自己那份謄本的列印日期。先成立的一方是 NULL，他的列印日期就是所有權部的。
+--                     為什麼：加入的一方讀到的是既有的那一份所有權部。讓他看到不是自己交的謄本的日期，他就能推知另一位共有人已經在平台上。
+--   carried           為真代表所有權變更時從舊所有權部帶到新所有權部。讀取函式要分得出「自己交的那一份」與「為了延續而帶過來的那一份」。
+CREATE TABLE registry.holdings (
+  id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  titleholder_id text NOT NULL,
+  asset_type     text NOT NULL DEFAULT 'property' CHECK (asset_type = 'property'),
+  asset_id       text NOT NULL REFERENCES registry.anchors (id),
+  mode           text NOT NULL CHECK (mode IN ('sole', 'common', 'joint', 'trust')),
+  share_num      integer,
+  share_den      integer,
+  potential_num  integer,
+  potential_den  integer,
+  is_presumed    boolean NOT NULL DEFAULT false,
+  basis          text CHECK (basis IN ('inheritance', 'partnership', 'co_trustees', 'other_law_or_custom', 'unspecified')),
+  started_on     date NOT NULL CHECK (started_on >= DATE '1900-01-01'),
+  source         text NOT NULL DEFAULT 'transcript' CHECK (source = 'transcript'),
+  roster_id      text NOT NULL,
+  row_no         integer NOT NULL,
+  org_id         text NOT NULL REFERENCES control.orgs (id),
+  node_id        text NOT NULL,
+  linked_at      timestamptz NOT NULL DEFAULT now(),
+  printed_on     date CHECK (printed_on IS NULL OR printed_on >= DATE '1900-01-01'),
+  carried        boolean NOT NULL DEFAULT false,
   FOREIGN KEY (roster_id, row_no) REFERENCES registry.ownership_roster_rows (roster_id, row_no),
-  PRIMARY KEY (roster_id, node_id)
+  UNIQUE (roster_id, node_id),
+  CONSTRAINT holdings_share CHECK (
+    (share_num IS NULL AND share_den IS NULL) OR (share_num >= 1 AND share_den BETWEEN 1 AND 999999 AND share_num <= share_den)),
+  CONSTRAINT holdings_potential CHECK (
+    (potential_num IS NULL AND potential_den IS NULL) OR (potential_num >= 1 AND potential_den BETWEEN 1 AND 999999 AND potential_num <= potential_den)),
+  CONSTRAINT holdings_joint CHECK (
+    CASE WHEN mode = 'joint'
+      THEN share_num IS NULL AND potential_num IS NOT NULL AND basis IS NOT NULL
+      ELSE share_num IS NOT NULL AND potential_num IS NULL AND basis IS NULL
+    END)
 );
 
-REVOKE ALL ON registry.ownership_roster_links FROM PUBLIC, app_rw;
+REVOKE ALL ON registry.holdings FROM PUBLIC, app_rw;
+
+-- 結束紀錄：每筆持有關係至多一筆（主鍵就是唯一索引）。
+--   node_lapsed  節點失效（已驗證的鍵被刪掉），由 verified_ownership_keys 的觸發器寫入。
+--   superseded   所有權變更時，同一個節點的持有關係帶到新的所有權部，舊的結束。
+CREATE TABLE registry.holding_endings (
+  holding_id  bigint PRIMARY KEY REFERENCES registry.holdings (id),
+  ended_on    date NOT NULL,
+  reason      text NOT NULL CHECK (reason IN ('node_lapsed', 'superseded')),
+  recorded_at timestamptz NOT NULL DEFAULT now()
+);
+
+REVOKE ALL ON registry.holding_endings FROM PUBLIC, app_rw;
+
+-- 現在有效的持有關係：沒有結束紀錄的那些。
+CREATE VIEW registry.live_holdings WITH (security_invoker = true) AS
+  SELECT h.* FROM registry.holdings h
+   WHERE NOT EXISTS (SELECT 1 FROM registry.holding_endings e WHERE e.holding_id = h.id);
+
+REVOKE ALL ON registry.live_holdings FROM PUBLIC, app_rw;
 
 -- 草稿。兩項比對都相符但被衝突個案擋住時，營運者填的所有權部先存在這裡，不套用。
 -- 個案決定之後怎麼落地屬於 MIL-225。一個個案最多一份草稿。內容是正規化後的所有權部（含推定的應有部分與申請人那一列）。
@@ -204,7 +251,7 @@ DO $$
 DECLARE
   t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['ownership_rosters', 'ownership_roster_rows', 'ownership_roster_links', 'ownership_roster_drafts'] LOOP
+  FOREACH t IN ARRAY ARRAY['ownership_rosters', 'ownership_roster_rows', 'holdings', 'holding_endings', 'ownership_roster_drafts'] LOOP
     EXECUTE format(
       'CREATE TRIGGER %I BEFORE UPDATE OR DELETE ON registry.%I FOR EACH ROW EXECUTE FUNCTION registry.forbid_ownership_roster_change()',
       t || '_no_update_delete', t);
@@ -529,6 +576,91 @@ END
 $$;
 REVOKE ALL ON FUNCTION registry.normalize_ownership_roster(jsonb, text) FROM PUBLIC;
 
+-- 內部函式：寫一筆持有關係
+-- 做什麼：
+--   1. 找出這一列的所有權人：這個組織已認領、名稱與遮罩姓名相同的謄本來源所有權人，剛好一位時沿用，否則建立新的（來源是謄本，
+--      自然人，名稱是遮罩姓名）並由這個組織認領。認領不給同意權。
+--   2. 寫持有關係：方式取自所有權部的標頭，應有部分取自那一列。公同共有不記應有部分，改記潛在應有部分，依據記「未載明」。
+--      起日取原因發生日期，沒有則登記日期，再沒有則今天（臺北日期，就是核對通過的日期）。
+--   3. p_carried 為真時（所有權變更帶到新所有權部），同一個節點原本有效的持有關係先新增結束紀錄（superseded）。
+-- 誰能呼叫：只有 record_ownership_roster、decide_ownership_check 與 decide_ownership_conflict。app_rw 與 PUBLIC 沒有 EXECUTE。
+-- 呼叫者必須已呼叫 ownership_key_lock，而且節點必須是 p_org_id 的已驗證節點。
+CREATE FUNCTION registry.record_holding(
+  p_roster_id text,
+  p_row_no    integer,
+  p_org_id    text,
+  p_node_id   text,
+  p_printed_on date,
+  p_carried   boolean
+) RETURNS bigint
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, registry, pg_temp
+AS $$
+DECLARE
+  v_head  registry.ownership_rosters;
+  v_row   registry.ownership_roster_rows;
+  v_today date := (now() AT TIME ZONE 'Asia/Taipei')::date;
+  v_th    text;
+  v_n     integer;
+  v_id    bigint;
+BEGIN
+  SELECT r.* INTO v_head FROM registry.ownership_rosters r WHERE r.id = p_roster_id;
+  SELECT w.* INTO v_row FROM registry.ownership_roster_rows w WHERE w.roster_id = p_roster_id AND w.row_no = p_row_no;
+  IF v_head.id IS NULL OR v_row.roster_id IS NULL THEN
+    RAISE EXCEPTION '持有關係必須出自已記錄的所有權部列' USING ERRCODE = '23503';
+  END IF;
+
+  IF p_carried THEN
+    INSERT INTO registry.holding_endings (holding_id, ended_on, reason)
+    SELECT h.id, v_today, 'superseded' FROM registry.live_holdings h WHERE h.node_id = p_node_id;
+  END IF;
+
+  SELECT min(c.titleholder_id), count(*)::integer INTO v_th, v_n
+    FROM registry.titleholder_claims c
+    JOIN registry.titleholders t ON t.id = c.titleholder_id AND t.source = 'transcript'
+   WHERE c.org_id = p_org_id
+     AND NOT EXISTS (SELECT 1 FROM registry.titleholder_merges m WHERE m.from_id = c.titleholder_id)
+     AND (SELECT x.name FROM registry.titleholder_versions x WHERE x.titleholder_id = c.titleholder_id ORDER BY x.version_no DESC LIMIT 1) = v_row.holder_masked;
+  IF v_n <> 1 THEN
+    v_th := registry.new_ulid();
+    INSERT INTO registry.titleholders (id, source) VALUES (v_th, 'transcript');
+    PERFORM registry.append_titleholder_version(v_th, 'transcript', 'natural_person', v_row.holder_masked, NULL, NULL, NULL);
+    INSERT INTO registry.titleholder_claims (titleholder_id, org_id, claimed_by) VALUES (v_th, p_org_id, NULL);
+  END IF;
+
+  INSERT INTO registry.holdings (titleholder_id, asset_id, mode, share_num, share_den, potential_num, potential_den, is_presumed, basis,
+                                 started_on, roster_id, row_no, org_id, node_id, printed_on, carried)
+  VALUES (v_th, v_head.anchor_id, v_head.ownership_type,
+          CASE WHEN v_head.ownership_type = 'joint' THEN NULL ELSE v_row.share_num END,
+          CASE WHEN v_head.ownership_type = 'joint' THEN NULL ELSE v_row.share_den END,
+          CASE WHEN v_head.ownership_type = 'joint' THEN v_row.share_num END,
+          CASE WHEN v_head.ownership_type = 'joint' THEN v_row.share_den END,
+          v_row.share_presumed,
+          CASE WHEN v_head.ownership_type = 'joint' THEN 'unspecified' END,
+          coalesce(v_row.cause_occurred_on, v_row.registered_on, v_today),
+          p_roster_id, p_row_no, p_org_id, p_node_id, p_printed_on, p_carried)
+  RETURNING id INTO v_id;
+  RETURN v_id;
+END
+$$;
+REVOKE ALL ON FUNCTION registry.record_holding(text, integer, text, text, date, boolean) FROM PUBLIC;
+
+-- 節點失效（已驗證的鍵被刪掉）時，這個節點有效的持有關係新增結束紀錄。
+CREATE FUNCTION registry.end_holdings_on_key_removal() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, registry, pg_temp
+AS $$
+BEGIN
+  INSERT INTO registry.holding_endings (holding_id, ended_on, reason)
+  SELECT h.id, (now() AT TIME ZONE 'Asia/Taipei')::date, 'node_lapsed' FROM registry.live_holdings h WHERE h.node_id = OLD.node_id;
+  RETURN NULL;
+END
+$$;
+REVOKE ALL ON FUNCTION registry.end_holdings_on_key_removal() FROM PUBLIC;
+
+CREATE TRIGGER verified_ownership_keys_end_holdings AFTER DELETE ON registry.verified_ownership_keys
+  FOR EACH ROW EXECUTE FUNCTION registry.end_holdings_on_key_removal();
+
 -- 內部函式：寫入與草稿
 -- 寫一份所有權部：標頭、各列、申請人那一列的對應。p_roster 必須是 normalize_ownership_roster 的輸出。
 -- p_roster_id 由呼叫端提供（判定的編號）。節點必須是呼叫者組織自己的已驗證節點。
@@ -592,8 +724,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id, printed_on)
-  VALUES (p_roster_id, v_applicant, p_org_id, p_node_id, CASE WHEN p_stamp_link_date THEN (p_roster ->> 'printed_on')::date END);
+  PERFORM registry.record_holding(p_roster_id, v_applicant, p_org_id, p_node_id,
+                                  CASE WHEN p_stamp_link_date THEN (p_roster ->> 'printed_on')::date END, false);
 
   RETURN p_roster_id;
 END
@@ -683,7 +815,7 @@ AS $$
   ),
   ranked AS (
     SELECT r.id, r.ownership_type, r.printed_on, r.row_count, r.recorded_at,
-           CASE WHEN EXISTS (SELECT 1 FROM registry.ownership_roster_links k
+           CASE WHEN EXISTS (SELECT 1 FROM registry.live_holdings k
                                JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
                               WHERE k.roster_id = r.id AND k.org_id = nullif(current_setting('app.org_id', true), ''))
                 THEN 0 ELSE 1 END AS link_rank
@@ -706,12 +838,12 @@ AS $$
     FROM (
       SELECT l.ownership_type,
              CASE
-               WHEN EXISTS (SELECT 1 FROM registry.ownership_roster_links k
+               WHEN EXISTS (SELECT 1 FROM registry.live_holdings k
                               JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
                              WHERE k.roster_id = l.id AND k.carried
                                AND k.org_id = nullif(current_setting('app.org_id', true), '')) THEN NULL::date
                ELSE coalesce(
-                 (SELECT k.printed_on FROM registry.ownership_roster_links k
+                 (SELECT k.printed_on FROM registry.live_holdings k
                     JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
                    WHERE k.roster_id = l.id AND k.printed_on IS NOT NULL
                      AND k.org_id = nullif(current_setting('app.org_id', true), '')
@@ -721,11 +853,11 @@ AS $$
              l.row_count, w.row_no, w.registration_seq, w.holder_masked,
              w.share_num, w.share_den, w.share_presumed,
              EXISTS (
-               SELECT 1 FROM registry.ownership_roster_links k
+               SELECT 1 FROM registry.live_holdings k
                  JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
                 WHERE k.roster_id = l.id AND k.row_no = w.row_no AND k.org_id = nullif(current_setting('app.org_id', true), '')) AS is_mine,
              EXISTS (
-               SELECT 1 FROM registry.ownership_roster_links k
+               SELECT 1 FROM registry.live_holdings k
                  JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
                 WHERE k.roster_id = l.id AND k.carried AND k.org_id = nullif(current_setting('app.org_id', true), '')) AS viewer_carried,
              w.registered_on, w.cause_occurred_on, w.registration_reason, w.registration_reason_other
@@ -775,7 +907,7 @@ BEGIN
   IF NOT FOUND THEN
     SELECT r.* INTO v_roster
       FROM registry.ownership_rosters r
-      JOIN registry.ownership_roster_links k ON k.roster_id = r.id
+      JOIN registry.holdings k ON k.roster_id = r.id
      WHERE k.node_id = v_item.subject_id
      ORDER BY r.printed_on DESC, r.recorded_at DESC, r.id DESC
      LIMIT 1;
@@ -791,7 +923,7 @@ BEGIN
                  'share_num', w.share_num, 'share_den', w.share_den, 'share_presumed', w.share_presumed,
                  'registered_on', to_char(w.registered_on, 'YYYY-MM-DD'), 'cause_occurred_on', to_char(w.cause_occurred_on, 'YYYY-MM-DD'),
                  'registration_reason', w.registration_reason, 'registration_reason_other', w.registration_reason_other,
-                 'is_applicant', EXISTS (SELECT 1 FROM registry.ownership_roster_links k
+                 'is_applicant', EXISTS (SELECT 1 FROM registry.holdings k
                                           WHERE k.roster_id = w.roster_id AND k.row_no = w.row_no AND k.node_id = v_item.subject_id))
                ORDER BY w.row_no), '[]'::jsonb)
           FROM registry.ownership_roster_rows w WHERE w.roster_id = v_roster.id));
@@ -875,27 +1007,29 @@ END
 $$;
 REVOKE ALL ON FUNCTION registry.merge_anchor_into_survivor(text, text) FROM PUBLIC;
 
-CREATE INDEX ownership_roster_links_by_row ON registry.ownership_roster_links (roster_id, row_no);
+CREATE INDEX holdings_by_row ON registry.holdings (roster_id, row_no);
+CREATE INDEX holdings_by_node ON registry.holdings (node_id);
+CREATE INDEX holdings_by_asset ON registry.holdings (asset_id);
 
 -- 誰能觸發：任何對這張表的 INSERT。app_rw 沒有這張表的權限，實際只有定義者函式與 app_owner。
 -- 檢查兩件事，違反時丟 23505：
 --   1. 這一列已有別的活的對應。
 --   2. 這個組織在這份所有權部已有別的活的對應。
 -- 為什麼：兩個共有人不能對應同一列，一個組織也不能佔兩列。呼叫者必須已呼叫 ownership_key_lock，兩個交易才不會同時通過檢查。
-CREATE FUNCTION registry.guard_ownership_roster_link() RETURNS trigger
+CREATE FUNCTION registry.guard_holding() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, registry, pg_temp
 AS $$
 BEGIN
   IF EXISTS (
-    SELECT 1 FROM registry.ownership_roster_links k
+    SELECT 1 FROM registry.live_holdings k
       JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
      WHERE k.roster_id = NEW.roster_id AND k.row_no = NEW.row_no AND k.node_id <> NEW.node_id
   ) THEN
     RAISE EXCEPTION '這一列已有活的對應，不能再對應另一個節點' USING ERRCODE = '23505';
   END IF;
   IF EXISTS (
-    SELECT 1 FROM registry.ownership_roster_links k
+    SELECT 1 FROM registry.live_holdings k
       JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
      WHERE k.roster_id = NEW.roster_id AND k.org_id = NEW.org_id AND k.node_id <> NEW.node_id
   ) THEN
@@ -904,10 +1038,10 @@ BEGIN
   RETURN NEW;
 END
 $$;
-REVOKE ALL ON FUNCTION registry.guard_ownership_roster_link() FROM PUBLIC;
+REVOKE ALL ON FUNCTION registry.guard_holding() FROM PUBLIC;
 
-CREATE TRIGGER ownership_roster_links_guard BEFORE INSERT ON registry.ownership_roster_links
-  FOR EACH ROW EXECUTE FUNCTION registry.guard_ownership_roster_link();
+CREATE TRIGGER holdings_guard BEFORE INSERT ON registry.holdings
+  FOR EACH ROW EXECUTE FUNCTION registry.guard_holding();
 
 CREATE UNIQUE INDEX verified_ownership_keys_one_per_key
   ON registry.verified_ownership_keys (city_code, town_code, section_code, building_no, sub_no)
@@ -1031,7 +1165,7 @@ BEGIN
     END IF;
   END IF;
   IF p_require_link THEN
-    SELECT count(*) INTO v_links FROM registry.ownership_roster_links k WHERE k.roster_id = p_roster_id AND NOT k.carried;
+    SELECT count(*) INTO v_links FROM registry.holdings k WHERE k.roster_id = p_roster_id AND NOT k.carried;
     IF v_links <> 1 THEN
       RAISE EXCEPTION '新的所有權部必須剛好對應一列（申請人那一列）' USING ERRCODE = '23514';
     END IF;
@@ -1075,9 +1209,9 @@ BEGIN
     SELECT 1 FROM registry.verified_ownership_keys v
      WHERE v.org_id <> p_org_id
        AND v.city_code = p_city AND v.town_code = p_town AND v.section_code = p_section AND v.building_no = p_building AND v.sub_no = p_sub
-       AND NOT EXISTS (SELECT 1 FROM registry.ownership_roster_links k WHERE k.roster_id = p_roster_id AND k.node_id = v.node_id)
+       AND NOT EXISTS (SELECT 1 FROM registry.holdings k WHERE k.roster_id = p_roster_id AND k.node_id = v.node_id)
   ) OR EXISTS (
-    SELECT 1 FROM registry.ownership_roster_links k
+    SELECT 1 FROM registry.live_holdings k
       JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
      WHERE k.roster_id = p_roster_id AND k.org_id = p_org_id
   ) THEN
@@ -1099,7 +1233,7 @@ BEGIN
   ),
   lk AS (
     SELECT k.row_no, k.node_id, k.org_id, v.anchor_id
-      FROM registry.ownership_roster_links k
+      FROM registry.live_holdings k
       JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
      WHERE k.roster_id = p_roster_id
   ),

@@ -200,7 +200,7 @@ async function inTx(fn: () => Promise<unknown>): Promise<void> {
 }
 const rosterRows = () => ownerRows('SELECT * FROM registry.ownership_rosters');
 const rowRows = () => ownerRows('SELECT * FROM registry.ownership_roster_rows ORDER BY roster_id, row_no');
-const linkRows = () => ownerRows('SELECT * FROM registry.ownership_roster_links ORDER BY roster_id, row_no');
+const linkRows = () => ownerRows('SELECT * FROM registry.holdings ORDER BY roster_id, row_no');
 const draftRows = () => ownerRows('SELECT * FROM registry.ownership_roster_drafts');
 const nodeStatus = (orgId: string, partyId: string, nodeId: string) =>
   asMember(orgId, partyId, async (tx) => (await tx.query<Row>('SELECT status FROM org.ownership_nodes WHERE id = $1', [nodeId])).rows[0].status as string);
@@ -232,7 +232,7 @@ describe('函式簽名與授權', () => {
     );
     expect(fns).toHaveLength(6);
     expect(fns.every((f) => f.rw === false)).toBe(true);
-    for (const table of ['ownership_rosters', 'ownership_roster_rows', 'ownership_roster_links', 'ownership_roster_drafts']) {
+    for (const table of ['ownership_rosters', 'ownership_roster_rows', 'holdings', 'ownership_roster_drafts']) {
       await expect(asA((tx) => tx.query(`SELECT * FROM registry.${table}`))).rejects.toThrow(/permission denied/);
       await expect(asA((tx) => tx.query(`DELETE FROM registry.${table}`))).rejects.toThrow(/permission denied/);
     }
@@ -558,7 +558,7 @@ describe('讀取：get_ownership_roster', () => {
           [newer, a.anchorId, a.nodeId, a.subId, operatorId],
         );
         await db.query(`INSERT INTO registry.ownership_roster_rows (roster_id, row_no, holder_masked, share_num, share_den) VALUES ($1, 1, '王○明', 1, 1)`, [newer]);
-        await db.query(`INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id) VALUES ($1, 1, $2, $3)`, [newer, orgA, a.nodeId]);
+        await db.query(`SELECT registry.record_holding($1, 1, $2, $3, NULL, false)`, [newer, orgA, a.nodeId]);
       });
     });
     const rows = await readRoster(orgA, partyA, a.unitId);
@@ -598,7 +598,7 @@ describe('延遲檢查：直接寫 SQL 也繞不過', () => {
   const rowSql = (id: string, n: number, num: number, den: number) =>
     db.query(`INSERT INTO registry.ownership_roster_rows (roster_id, row_no, holder_masked, share_num, share_den) VALUES ($1, $2, $3, $4, $5)`, [id, n, `王○${n}`, num, den]);
   const link = (id: string, n: number, orgId: string, nodeId: string) =>
-    db.query(`INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id) VALUES ($1, $2, $3, $4)`, [id, n, orgId, nodeId]);
+    db.query(`SELECT registry.record_holding($1, $2, $3, $4, NULL, false)`, [id, n, orgId, nodeId]);
 
   it('合法的整組寫入可以提交', async () => {
     const a = await anchorAndNode();
@@ -681,7 +681,7 @@ describe('延遲檢查：直接寫 SQL 也繞不過', () => {
 
   it('標頭、列、對應寫入後不可改、不可刪、不可清空', async () => {
     await anchorAndNode();
-    for (const table of ['ownership_rosters', 'ownership_roster_rows', 'ownership_roster_links']) {
+    for (const table of ['ownership_rosters', 'ownership_roster_rows', 'holdings']) {
       await expect(owner(() => db.query(`UPDATE registry.${table} SET roster_id = roster_id`.replace('roster_id = roster_id', table === 'ownership_rosters' ? 'id = id' : 'roster_id = roster_id')))).rejects.toThrow(/只增不改/);
       await expect(owner(() => db.query(`DELETE FROM registry.${table}`))).rejects.toThrow(/只增不改/);
       await expect(owner(() => db.query(`TRUNCATE registry.${table} CASCADE`))).rejects.toThrow(/只增不改/);

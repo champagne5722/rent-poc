@@ -471,14 +471,14 @@ BEGIN
     END IF;
 
     IF EXISTS (
-      SELECT 1 FROM registry.ownership_roster_links k
+      SELECT 1 FROM registry.live_holdings k
         JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
        WHERE k.roster_id = v_r.id AND k.row_no = v_row
     ) THEN
       EXIT decide;
     END IF;
     IF EXISTS (
-      SELECT 1 FROM registry.ownership_roster_links k
+      SELECT 1 FROM registry.live_holdings k
         JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
        WHERE k.roster_id = v_r.id AND k.org_id = p_org_id
     ) THEN
@@ -865,8 +865,7 @@ BEGIN
        AND v.building_no = v_sub.building_no AND v.sub_no = v_sub.sub_no;
     INSERT INTO registry.verified_ownership_keys (node_id, org_id, anchor_id, city_code, town_code, section_code, building_no, sub_no, coexist_roster_id)
     VALUES (v_node.id, v_org, v_node.anchor_id, v_sub.city_code, v_sub.town_code, v_sub.section_code, v_sub.building_no, v_sub.sub_no, v_match_rost);
-    INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id, printed_on)
-    VALUES (v_match_rost, v_join_row, v_org, v_node.id, (v_roster ->> 'printed_on')::date);
+    PERFORM registry.record_holding(v_match_rost, v_join_row, v_org, v_node.id, (v_roster ->> 'printed_on')::date, false);
     PERFORM registry.merge_anchor_into_survivor(v_node.anchor_id, v_survivor);
 
   ELSIF v_outcome = 'verified' AND v_class = 'ownership_change' THEN
@@ -902,8 +901,7 @@ BEGIN
     PERFORM registry.record_ownership_roster(p_decision_id, v_survivor, v_node.id, v_org, v_sub.id, v_roster, v_op, true);
 
     -- 留下來的共有人：對應帶到新的所有權部，標成 carried。他讀到新的所有權部，列印日期回 NULL
-    INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id, carried)
-    SELECT p_decision_id, (e ->> 'new_row')::integer, e ->> 'org_id', e ->> 'node_id', true
+    PERFORM registry.record_holding(p_decision_id, (e ->> 'new_row')::integer, e ->> 'org_id', e ->> 'node_id', NULL, true)
       FROM jsonb_array_elements(v_plan) e WHERE e ->> 'kind' = 'carry';
 
     -- 已驗證的鍵。留下來的列標成指向新的所有權部，再寫申請人的列
@@ -1166,7 +1164,7 @@ BEGIN
   ),
   lk AS (
     SELECT k.row_no, k.node_id, k.org_id, v.anchor_id
-      FROM registry.ownership_roster_links k
+      FROM registry.live_holdings k
       JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
      WHERE k.roster_id = p_roster_id AND k.org_id <> p_org_id
   ),
@@ -1187,7 +1185,7 @@ BEGIN
     FROM registry.verified_ownership_keys v
    WHERE v.org_id <> p_org_id
      AND v.city_code = p_city AND v.town_code = p_town AND v.section_code = p_section AND v.building_no = p_building AND v.sub_no = p_sub
-     AND NOT EXISTS (SELECT 1 FROM registry.ownership_roster_links k WHERE k.roster_id = p_roster_id AND k.node_id = v.node_id)
+     AND NOT EXISTS (SELECT 1 FROM registry.holdings k WHERE k.roster_id = p_roster_id AND k.node_id = v.node_id)
   ORDER BY 1, 2;
 END
 $$;
@@ -1366,7 +1364,7 @@ BEGIN
   END IF;
   IF v_app IS NULL OR v_matches <> 1 OR v_row <> (v_app ->> 'row_no')::integer
      OR EXISTS (
-       SELECT 1 FROM registry.ownership_roster_links k
+       SELECT 1 FROM registry.live_holdings k
          JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
         WHERE k.roster_id = v_r.id AND k.org_id = v_c.later_org_id) THEN
     RETURN QUERY SELECT v_fail, NULL::text, NULL::text, NULL::text, NULL::integer, '[]'::jsonb, '[]'::jsonb;
@@ -1375,7 +1373,7 @@ BEGIN
 
   SELECT coalesce(jsonb_agg(jsonb_build_object('node_id', k.node_id, 'org_id', k.org_id, 'anchor_id', v.anchor_id, 'old_row', k.row_no) ORDER BY k.node_id), '[]'::jsonb)
     INTO v_lapse
-    FROM registry.ownership_roster_links k
+    FROM registry.live_holdings k
     JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
    WHERE k.roster_id = v_r.id AND k.row_no = v_row;
   IF p_decision = 'coexist' THEN
@@ -1643,16 +1641,14 @@ BEGIN
     INSERT INTO registry.verified_ownership_keys (node_id, org_id, anchor_id, city_code, town_code, section_code, building_no, sub_no, coexist_roster_id)
     VALUES (v_node.id, v_org, v_node.anchor_id, v_c.city_code, v_c.town_code, v_c.section_code, v_c.building_no, v_c.sub_no, v_marker);
     SELECT d.roster INTO v_draft FROM registry.ownership_roster_drafts d WHERE d.conflict_id = v_c.id;
-    INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id, printed_on)
-    VALUES (v_a.roster_id, v_a.row_no, v_org, v_node.id, (v_draft ->> 'printed_on')::date);
+    PERFORM registry.record_holding(v_a.roster_id, v_a.row_no, v_org, v_node.id, (v_draft ->> 'printed_on')::date, false);
 
   ELSIF v_a.branch = 'change' THEN
     -- 草稿成為新的所有權部，記在存續的錨點。草稿原樣傳入，不挑欄位
     SELECT d.roster INTO v_draft FROM registry.ownership_roster_drafts d WHERE d.conflict_id = v_c.id;
     PERFORM registry.record_ownership_roster(p_decision_id, v_survivor, v_node.id, v_org, v_c.later_submission_id, v_draft, v_op, true);
     -- 留下來的共有人：對應帶到新的所有權部，標成 carried。他讀到新的所有權部，列印日期回 NULL
-    INSERT INTO registry.ownership_roster_links (roster_id, row_no, org_id, node_id, carried)
-    SELECT p_decision_id, (e ->> 'new_row')::integer, e ->> 'org_id', e ->> 'node_id', true
+    PERFORM registry.record_holding(p_decision_id, (e ->> 'new_row')::integer, e ->> 'org_id', e ->> 'node_id', NULL, true)
       FROM jsonb_array_elements(v_a.carry) e;
     IF EXISTS (
       SELECT 1 FROM registry.verified_ownership_keys v
@@ -1799,10 +1795,10 @@ BEGIN
                          'row_no', w.row_no, 'registration_seq', w.registration_seq, 'holder_masked', w.holder_masked,
                          'share_num', w.share_num, 'share_den', w.share_den, 'share_presumed', w.share_presumed,
                          'link', CASE
-                                   WHEN EXISTS (SELECT 1 FROM registry.ownership_roster_links k
+                                   WHEN EXISTS (SELECT 1 FROM registry.live_holdings k
                                                   JOIN registry.verified_ownership_keys v ON v.node_id = k.node_id
                                                  WHERE k.roster_id = w.roster_id AND k.row_no = w.row_no) THEN 'live'
-                                   WHEN EXISTS (SELECT 1 FROM registry.ownership_roster_links k
+                                   WHEN EXISTS (SELECT 1 FROM registry.holdings k
                                                  WHERE k.roster_id = w.roster_id AND k.row_no = w.row_no) THEN 'lapsed'
                                    ELSE NULL END) ORDER BY w.row_no), '[]'::jsonb))
         INTO v_roster
@@ -1812,7 +1808,7 @@ BEGIN
        WHERE v.org_id <> v_c.later_org_id
          AND v.city_code = v_c.city_code AND v.town_code = v_c.town_code AND v.section_code = v_c.section_code
          AND v.building_no = v_c.building_no AND v.sub_no = v_c.sub_no
-         AND NOT EXISTS (SELECT 1 FROM registry.ownership_roster_links k WHERE k.roster_id = v_r.id AND k.node_id = v.node_id);
+         AND NOT EXISTS (SELECT 1 FROM registry.holdings k WHERE k.roster_id = v_r.id AND k.node_id = v.node_id);
     END IF;
   END IF;
 

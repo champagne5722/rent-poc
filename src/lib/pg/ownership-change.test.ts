@@ -206,7 +206,7 @@ describe('規則 3 的判定與列對應：與 TypeScript 的共用案例逐案�
     const counts = async () =>
       (await ownerRows(
         `SELECT (SELECT count(*) FROM registry.ownership_decisions) AS decisions, (SELECT count(*) FROM registry.verified_ownership_keys) AS keys,
-                (SELECT count(*) FROM registry.ownership_roster_links) AS links, (SELECT count(*) FROM registry.ownership_rosters) AS rosters,
+                (SELECT count(*) FROM registry.holdings) AS links, (SELECT count(*) FROM registry.ownership_rosters) AS rosters,
                 (SELECT count(*) FROM registry.ownership_conflicts) AS conflicts`,
       ))[0];
     const before = await counts();
@@ -234,9 +234,9 @@ describe('所有權部的對應：帶過來的標記與延遲檢查', () => {
 
   it('既有的對應 carried 是 false，欄位不可為空', async () => {
     const { rosterId } = await founded();
-    expect((await ownerRows('SELECT carried FROM registry.ownership_roster_links WHERE roster_id = $1', [rosterId])).map((r) => r.carried)).toEqual([false]);
+    expect((await ownerRows('SELECT carried FROM registry.holdings WHERE roster_id = $1', [rosterId])).map((r) => r.carried)).toEqual([false]);
     const [col] = await ownerRows(
-      `SELECT is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'registry' AND table_name = 'ownership_roster_links' AND column_name = 'carried'`,
+      `SELECT is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'registry' AND table_name = 'holdings' AND column_name = 'carried'`,
     );
     expect(col).toEqual({ is_nullable: 'NO', column_default: 'false' });
   });
@@ -259,7 +259,7 @@ describe('所有權部的對應：帶過來的標記與延遲檢查', () => {
 
   it('規則 1 的申請人那一筆對應沒有列印日期，也不是帶過來的', async () => {
     const { rosterId } = await founded();
-    const [l] = await ownerRows('SELECT printed_on, carried FROM registry.ownership_roster_links WHERE roster_id = $1', [rosterId]);
+    const [l] = await ownerRows('SELECT printed_on, carried FROM registry.holdings WHERE roster_id = $1', [rosterId]);
     expect(l).toEqual({ printed_on: null, carried: false });
   });
 
@@ -358,7 +358,7 @@ const notificationsOf = (orgId: string) =>
 const snapshot = () =>
   ownerRows(
     `SELECT (SELECT count(*) FROM registry.ownership_decisions) AS decisions, (SELECT count(*) FROM registry.verified_ownership_keys) AS keys,
-            (SELECT count(*) FROM registry.ownership_roster_links) AS links, (SELECT count(*) FROM registry.ownership_rosters) AS rosters,
+            (SELECT count(*) FROM registry.holdings) AS links, (SELECT count(*) FROM registry.ownership_rosters) AS rosters,
             (SELECT count(*) FROM registry.ownership_roster_rows) AS roster_rows, (SELECT count(*) FROM registry.ownership_conflicts) AS conflicts,
             (SELECT count(*) FROM registry.ownership_roster_drafts) AS drafts, (SELECT string_agg(status, ',' ORDER BY id) FROM registry.review_items) AS items,
             (SELECT string_agg(status || ':' || id, ',' ORDER BY id) FROM registry.anchors) AS anchors`,
@@ -439,7 +439,7 @@ describe('規則 3：弟弟把二分之一賣給陳先生', () => {
     expect(Object.fromEntries(keys.map((x) => [x.node_id, x.coexist_roster_id]))).toEqual({ [a.nodeId]: r1.id, [c.nodeId]: r2.id });
     for (const x of keys) expect(x.coexist_conflict_id).toBeNull();
     // 對應：舊的所有權部不動。新的所有權部有王先生帶過來的一筆與陳先生自己的一筆
-    const links = await ownerRows('SELECT roster_id, row_no, node_id, carried, printed_on::text AS printed_on FROM registry.ownership_roster_links ORDER BY roster_id, row_no');
+    const links = await ownerRows('SELECT roster_id, row_no, node_id, carried, printed_on::text AS printed_on FROM registry.holdings ORDER BY roster_id, row_no');
     expect(links.filter((l) => l.roster_id === r1.id).map((l) => [l.row_no, l.node_id, l.carried, l.printed_on])).toEqual([
       [1, a.nodeId, false, null],
       [2, b.nodeId, false, '2026-11-25'],
@@ -448,6 +448,20 @@ describe('規則 3：弟弟把二分之一賣給陳先生', () => {
       [1, a.nodeId, true, null],
       [2, c.nodeId, false, '2026-11-26'],
     ]);
+    // 持有關係的結束：弟弟的節點失效，他的持有關係結束（node_lapsed）。王先生的舊持有關係被帶到新所有權部的那一筆取代（superseded）。
+    // 陳先生的持有關係沒有結束紀錄。同一位所有權人（王先生）前後兩筆指到同一位所有權人
+    const endings = await ownerRows(
+      `SELECT h.node_id, h.roster_id, e.reason FROM registry.holding_endings e JOIN registry.holdings h ON h.id = e.holding_id ORDER BY e.reason, h.node_id`,
+    );
+    expect(endings.map((x) => [x.node_id, x.roster_id, x.reason])).toEqual([
+      [b.nodeId, r1.id, 'node_lapsed'],
+      [a.nodeId, r1.id, 'superseded'],
+    ]);
+    expect((await ownerRows('SELECT roster_id, node_id FROM registry.live_holdings ORDER BY node_id')).map((x) => [x.node_id, x.roster_id]).sort()).toEqual(
+      [[a.nodeId, r2.id], [c.nodeId, r2.id]].sort(),
+    );
+    const wang = await ownerRows('SELECT DISTINCT titleholder_id FROM registry.holdings WHERE node_id = $1', [a.nodeId]);
+    expect(wang).toHaveLength(1);
     // 物件只有一筆已成立的，陳先生的錨點併入。沒有個案
     expect((await ownerRows('SELECT count(*)::int AS n FROM registry.anchors WHERE established_at IS NOT NULL'))[0].n).toBe(1);
     expect((await ownerRows('SELECT status, merged_into_id FROM registry.anchors WHERE id = $1', [c.anchorId]))[0]).toEqual({ status: 'merged', merged_into_id: a.anchorId });
@@ -635,7 +649,7 @@ describe('規則 3：陳先生買下整間', () => {
     const { c } = await brotherSold();
     await decideChange(orgC, c.itemId, CHEN_BOUGHT_ALL);
     expect(await ownerRows('SELECT node_id, coexist_roster_id, coexist_conflict_id FROM registry.verified_ownership_keys')).toEqual([{ node_id: c.nodeId, coexist_roster_id: null, coexist_conflict_id: null }]);
-    expect(await ownerRows('SELECT node_id, carried FROM registry.ownership_roster_links WHERE carried')).toEqual([]);
+    expect(await ownerRows('SELECT node_id, carried FROM registry.holdings WHERE carried')).toEqual([]);
   });
 
   it('陳先生讀到的所有權部：單獨所有，自己的列是第 1 列。王先生讀不到', async () => {

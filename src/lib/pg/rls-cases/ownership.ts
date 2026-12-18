@@ -70,9 +70,12 @@ const registryTables: Record<string, RegistryTableCase> = {
   'registry.ownership_roster_rows': {
     purpose: '所有權部的列：登記次序、遮罩姓名、應有部分的分子與分母。遮罩姓名是個資，只給通過核對的所有權人與平台營運者。只增不改（MIL-223）',
   },
-  'registry.ownership_roster_links': {
+  'registry.holdings': {
     purpose:
-      '哪一列對應到平台上的哪個組織與節點。只經函式寫入，任何讀取函式都不回組織或節點 ID，只回 is_mine。只增不改（MIL-223）。活的對應（節點在已驗證的鍵有列）同一列最多一個，同一個組織最多一個（MIL-225）。carried 為真代表所有權變更時從舊的所有權部帶過來的對應：留下來的共有人讀到最新核對過的遮罩名單，列印日期回 NULL，不回誰交的謄本（MIL-225 資料段二，ADR-0031 的 2026-11-29 補充）',
+      '物件的持有關係（#855 丁段，#416）：哪位所有權人持有哪件物件，出自所有權部的哪一列、哪個組織的哪個節點。只經 record_holding 寫入，任何讀取函式都不回組織或節點 ID，只回 is_mine。只增不改。有效的持有關係（沒有結束紀錄）同一列最多一個，同一個組織最多一個（MIL-225）。carried 為真代表所有權變更時從舊的所有權部帶過來的持有關係：留下來的共有人讀到最新核對過的遮罩名單，列印日期回 NULL，不回誰交的謄本（MIL-225 資料段二，ADR-0031 的 2026-11-29 補充）',
+  },
+  'registry.holding_endings': {
+    purpose: '物件持有關係的結束紀錄：每筆持有關係至多一筆，由結束日與原因（節點失效、被新所有權部取代）組成。只增不改，沒有結束紀錄代表現在仍有效（#855 丁段）',
   },
   'registry.ownership_roster_drafts': {
     purpose: '兩項比對都相符但被衝突個案擋住時，營運者填的所有權部。不套用，個案決定後怎麼落地屬於 MIL-225。只增不改（MIL-223）',
@@ -239,9 +242,13 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
     reason:
       '所有權部的列（MIL-223）。寫入與讀取的路徑同標頭。分數與遮罩姓名有 CHECK，登記日期、原因發生日期、登記原因與「其他」的文字（MIL-237）也有 CHECK（日期下限、原因在選單內、文字只在原因是「其他」時才能填而且不含證號），觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
   },
-  'registry.ownership_roster_links': {
+  'registry.holdings': {
     reason:
-      '所有權部的對應（MIL-223）。只經 record_ownership_roster、decide_ownership_check 的加入共有人路徑與 decide_ownership_conflict 的決定路徑（MIL-225）寫入。讀取函式只用它算 is_mine，不回組織與節點 ID。觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
+      '物件的持有關係（#855 丁段）。只經 record_holding 寫入，呼叫者是 record_ownership_roster、decide_ownership_check 的加入共有人路徑與 decide_ownership_conflict 的決定路徑（MIL-225）。讀取函式只用它算 is_mine，不回組織與節點 ID。觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
+  },
+  'registry.holding_endings': {
+    reason:
+      '物件持有關係的結束紀錄（#855 丁段）。只經 record_holding（被新所有權部取代）與已驗證的鍵被刪掉時的觸發器寫入。觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
   },
   'registry.ownership_roster_drafts': {
     reason:

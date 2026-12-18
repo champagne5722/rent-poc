@@ -133,7 +133,7 @@ describe.skipIf(!adminUrl)('所有權變更（真實 PostgreSQL）', () => {
         [key],
       )
     ).rows[0].id;
-    const links = (await dbh.owner.query<{ row_no: number; org_id: string; node_id: string }>(`SELECT row_no, org_id, node_id FROM registry.ownership_roster_links WHERE roster_id = $1`, [latest])).rows;
+    const links = (await dbh.owner.query<{ row_no: number; org_id: string; node_id: string }>(`SELECT row_no, org_id, node_id FROM registry.holdings WHERE roster_id = $1`, [latest])).rows;
     const live = links.filter((l) => keys.includes(l.node_id));
     expect(new Set(live.map((l) => l.row_no)).size).toBe(live.length);
     expect(new Set(live.map((l) => l.org_id)).size).toBe(live.length);
