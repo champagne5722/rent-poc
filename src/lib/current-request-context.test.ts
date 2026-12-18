@@ -92,11 +92,12 @@ describe('currentOwnerSession()', () => {
     expect(await currentOwnerSession()).toBeNull();
   });
 
-  it('執業主體組織的成員：回傳 null', async () => {
+  it('有執業主體的組織的成員：也有屋主身分，同一個組織得同時持有資產（#855 丙段）', async () => {
     const orgId = '01HZZZZZZZZZZZZZZZZZZZZZZP';
     cookieStore.value = await loginAs('mgr@example.com', {});
     await kit.asOwner(async (db) => {
       await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '某代管公司')`, [orgId]);
+      await db.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ('01HZZZZZZZZZZZZZZZZZZZZZZE', '13572468', '某代管公司', 'company', $1)`, [orgId]);
       await db.query(
         `INSERT INTO control.org_memberships (id, org_id, user_id, role)
          SELECT '01HZZZZZZZZZZZZZZZZZZZZZZM', $1, u.id, 'admin' FROM control.users u`,
@@ -108,7 +109,7 @@ describe('currentOwnerSession()', () => {
     cookieStore.value = await loginAs('mgr@example.com', {}, 120_000);
     const rc = await requestContext();
     expect(rc).toMatchObject({ kind: 'org', hasPracticeEntity: true, orgId });
-    expect(await currentOwnerSession()).toBeNull();
+    expect(await currentOwnerSession()).toMatchObject({ partyId: rc.partyId, ownerOrgId: orgId });
   });
 });
 

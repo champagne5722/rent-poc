@@ -138,12 +138,11 @@ describe('代管業者與包租業者的組織建約', () => {
     expect(await snap(await create(await legacyPropertyWithoutKey(kit.orgA)))).toEqual(BLOCKED);
   });
 
-  it('已驗證但沒有有效的委託管理案件：拒絕，不建沒有案件的合約（MIL-235）', async () => {
+  it('自己的節點已驗證：在自己的物件上是屋主，建自管租賃案件，不要求委託管理案件（#855 丙段，ADR-0093 決議 11）', async () => {
     const propertyId = await createPropertyAt(kit, 'verified');
     const res = await create(propertyId);
-    expect(res.status).toBe(409);
-    expect(await countRows('org.contracts')).toBe(0);
-    expect(await countRows('org.cases')).toBe(0);
+    expect(res.status).toBe(201);
+    expect(await countRows('org.cases')).toBe(1);
   });
 
   it('不帶 case_kind（舊路徑）：回 400 與 case_kind_required，不建沒有案件的合約（MIL-235）', async () => {
