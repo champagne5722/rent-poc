@@ -39,6 +39,8 @@ export function deriveDetailParts({ facts, now, day, otherOperator }: DetailInpu
   const titles = new Map(BUSINESS_DEFINITIONS[facts.caseKind as CaseKind].documents.map((d) => [d.key, d.title]));
   const words: WordsContext = { titleOf: (key) => titles.get(key), waitingOn, day };
   const toItem = (i: DocumentItem): CaseDetailItem => ({
+    requirementKey: i.requirementKey,
+    documentId: null,
     title: i.title,
     required: i.required,
     status: i.status,

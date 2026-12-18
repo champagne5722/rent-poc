@@ -6,6 +6,7 @@ import { factsOf, SPEC_NOW } from './case-facts';
 import { orgOfAccount, DEMO_CASE_ACCOUNTS } from './case-list-rows';
 import { ACCOUNTS } from './organizations';
 import { CASES, type CaseRec } from './cases';
+import { CONTRACTS } from './contracts';
 import type { AccountEmail, OrgCode } from './codes';
 import { offsetForRunDate, shiftDate, type SpecDate } from './dates';
 import { CASE_ACTION, counterpartyFacts, DEMO_TODO_ACCOUNTS, orgName, personName, propertyAddress, unitsPlace } from './my-todo-rows';
@@ -81,6 +82,9 @@ function detailOf(c: CaseRec, email: AccountEmail, day: (d: SpecDate) => SpecDat
     prerequisites.push({ own: true, caseName: caseNameOf(b.caseKind), effective: false, stateLabel: '還沒有連結前提案件', caseId: null });
   }
 
+  // 示範資料裡有合約詳情的案件，合約那一項連到文件頁（#875）；其他項目還沒有文件頁
+  const hasContractPage = CONTRACTS.some((r) => r.case === c.code);
+  const withDocument = (i: CaseDetailItem): CaseDetailItem => ({ ...i, documentId: hasContractPage && i.requirementKey.endsWith('.contract') ? c.code : null });
   const state = statusPresentation('case', c.state);
   const { step, stepNumber, progress } = parts;
   const factList = [
@@ -109,8 +113,8 @@ function detailOf(c: CaseRec, email: AccountEmail, day: (d: SpecDate) => SpecDat
     nextStep: nextStepOf(c, parts.waiting, parts.signingItems),
     prerequisites,
     progress,
-    signingItems: parts.signingItems,
-    otherItems: parts.otherItems,
+    signingItems: parts.signingItems.map(withDocument),
+    otherItems: parts.otherItems.map(withDocument),
     facts: factList,
   };
 }
