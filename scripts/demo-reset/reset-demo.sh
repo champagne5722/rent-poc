@@ -45,7 +45,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --confirm-wipe) CONFIRM_WIPE="${2:-}"; shift 2 ;;
     --backup-dir) BACKUP_DIR="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,38p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,35p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "未知的參數：$1" >&2; exit 64 ;;
   esac
 done
