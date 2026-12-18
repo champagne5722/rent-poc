@@ -5,6 +5,7 @@ import { getContract } from '../contracts';
 import type { OrgTx } from '../pg/with-tx';
 import { stampFieldRect } from '../signature-layout';
 import { signing, documentSubject } from '../signing-module';
+import type { SigningModule } from '../signing-module/module';
 import type { Signer } from '../signing-module/provider';
 import { subleaseConsentFromMasterLease, subleaseConsentIssues, type SubleaseConsent } from '../sublease-consent';
 import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
@@ -40,15 +41,18 @@ export async function prepareSubleaseConsent(tx: OrgTx, caseId: string, contract
   return { ok: true, done: false, documentId: saved.id, consent, signer };
 }
 
-/** 產生 PDF 並線上送簽。外部呼叫，不得在交易內。紙本的附件二隨契約書走（paper.ts）。 */
-export async function sendSubleaseConsent(prepared: Extract<PreparedConsent, { ok: true }>): Promise<void> {
+/**
+ * 產生 PDF 並線上送簽。外部呼叫，不得在交易內。紙本的附件二隨契約書走（paper.ts）。
+ * deps.signing 與 deps.at 給種子與測試：換簽署模組、指定送簽時間。route 不傳，用預設的簽署模組與系統時鐘。
+ */
+export async function sendSubleaseConsent(prepared: Extract<PreparedConsent, { ok: true }>, deps: { signing?: Pick<SigningModule, 'send'>; at?: Date } = {}): Promise<void> {
   const { pdf, pages } = await generateSubleaseConsentPdf(prepared.consent);
   const signer: Signer = {
     role: 'party_a',
     ...prepared.signer,
     signatureFields: [{ id: 'consent-lessor', signer: 'party_a', page: pages.signaturePage, ...stampFieldRect(pages.stampBaseline) }],
   };
-  await signing.send(documentSubject('sublease_consent', prepared.documentId), { fileName: SUBLEASE_CONSENT_TEMPLATE.name, pdf, pageSize: PDF_PAGE_SIZE }, [signer]);
+  await (deps.signing ?? signing).send(documentSubject('sublease_consent', prepared.documentId), { fileName: SUBLEASE_CONSENT_TEMPLATE.name, pdf, pageSize: PDF_PAGE_SIZE }, [signer], deps.at ? { at: deps.at } : {});
 }
 
 /** 單獨重送附件二：契約書已送簽或已完成，上一份附件二被拒簽、撤回或沒送出去時用。 */

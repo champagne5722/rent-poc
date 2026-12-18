@@ -10,7 +10,7 @@ import {
   type StoredStatus,
 } from '../mandate-requests/status';
 import { pgliteDriver } from './drivers';
-import { asRole, createTestDb, type TestDb } from './test-harness';
+import { asRole, asSeed, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type Tx, type WithTx } from './with-tx';
 
@@ -62,7 +62,8 @@ beforeEach(async () => {
 });
 
 const asPractice = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: practiceOrg, partyId: practiceParty }, fn);
-const NOW = new Date(Date.now() - 60 * 60 * 1000);
+// p_now 必須在資料庫時間前後 5 分鐘內（#856），所以用目前的時間。資料的時間都從它往前推
+const NOW = new Date();
 const hash = (n: string) => createHash('sha256').update(n).digest('hex');
 
 const createRow = (tx: Tx, kind = 'management', code = 'code-1', draft: object | null = null, now = NOW) =>
@@ -246,8 +247,9 @@ describe('registry.mandate_request_link_view', () => {
     const created = await asPractice((tx) => tx.query<{ link_expires_at: Date }>('SELECT * FROM registry.create_mandate_request($1, $2, $3, NULL, $4)', [newUlid(), 'management', hashRequestCode(code), NOW]));
     const expiresAt = created.rows[0].link_expires_at;
     const at = (now: Date) => withTx({ kind: 'control' }, (t) => t.query('SELECT * FROM registry.mandate_request_link_view($1, $2)', [hashRequestCode(code), now]));
-    expect((await at(new Date(expiresAt.getTime() - 1))).rows).toHaveLength(1);
-    expect((await at(expiresAt)).rows).toEqual([]);
+    // 失效時間在一週後。要在那個時間點讀，得用種子的身分撥時間（#856）
+    expect((await asSeed(db, () => at(new Date(expiresAt.getTime() - 1)))).rows).toHaveLength(1);
+    expect((await asSeed(db, () => at(expiresAt))).rows).toEqual([]);
     const bad = await withTx({ kind: 'control' }, (t) => t.query('SELECT * FROM registry.mandate_request_link_view($1, $2)', ['abc', NOW]));
     expect(bad.rows).toEqual([]);
   });
@@ -266,8 +268,11 @@ describe('registry.expire_mandate_requests', () => {
     const old = new Date(Date.now() - 10 * 24 * 3_600_000);
     const expiredId = newUlid();
     const freshId = newUlid();
+    // 十天前建立的申請：只有種子的身分能寫過去的時間（#856）
+    await asSeed(db, () =>
+      asPractice((tx) => tx.query('SELECT * FROM registry.create_mandate_request($1, $2, $3, $4::jsonb, $5)', [expiredId, 'management', hash('old'), JSON.stringify({ name: '舊' }), old])),
+    );
     await asPractice(async (tx) => {
-      await tx.query('SELECT * FROM registry.create_mandate_request($1, $2, $3, $4::jsonb, $5)', [expiredId, 'management', hash('old'), JSON.stringify({ name: '舊' }), old]);
       await tx.query('SELECT * FROM registry.create_mandate_request($1, $2, $3, $4::jsonb, $5)', [freshId, 'management', hash('new'), JSON.stringify({ name: '新' }), NOW]);
     });
     await owner(() =>

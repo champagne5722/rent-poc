@@ -8,6 +8,7 @@ import { getOwnerRequest } from '@/lib/mandate-requests/owner-repository';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 import type { OrgTx } from '@/lib/pg/with-tx';
+import { requestNow } from '@/lib/pg/request-now';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -32,7 +33,7 @@ async function noticeState(tx: OrgTx, requestId: string, partyId: string) {
 export async function GET(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
-  const now = new Date();
+  const now = await requestNow();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.submit', { type: 'org' });
     if (!(await getOwnerRequest(tx, id, now))) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
@@ -54,7 +55,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   const body = (await readJson(request)) as { decision?: unknown; version?: unknown } | null;
   const decision = body?.decision;
   if (decision !== 'agree' && decision !== 'object') return jsonError(400, 'decision 必須是 agree 或 object');
-  const now = new Date();
+  const now = await requestNow();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.submit', { type: 'org' });
     if (!(await getOwnerRequest(tx, id, now))) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);

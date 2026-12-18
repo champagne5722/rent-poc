@@ -6,6 +6,7 @@ import { getOwnerRequest } from '@/lib/mandate-requests/owner-repository';
 import { getPracticeRequest } from '@/lib/mandate-requests/repository';
 import { inOrgTxAs } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
+import { requestNow } from '@/lib/pg/request-now';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -18,7 +19,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
-  const now = new Date();
+  const now = await requestNow();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.read', { type: 'org' });
     // 依申請的哪一方是自己決定形狀（#855 丙段）：業者那一方先查，查不到再查屋主那一方

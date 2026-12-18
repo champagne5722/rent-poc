@@ -13,13 +13,17 @@ import { INQUIRY_NOTICE_VERSION, INQUIRY_RECEIPT_KIND, MAIL_FROM } from './notic
 
 export const INQUIRY_NOTICE_KIND = 'listing.inquiry';
 
-/** 送出成功時回 true，刊登不是刊登中時回 false。重複送出也回 true（不讓送出的人分辨）。 */
-export async function submitInquiry(listingId: string, input: InquiryInput): Promise<boolean> {
+/**
+ * 送出成功時回 true，刊登不是刊登中時回 false。重複送出也回 true（不讓送出的人分辨）。
+ * now 是收件時間，由呼叫端傳入（#856）：網站傳處理當下的時間，資料庫只收它前後 5 分鐘內的值，只有種子的身分能傳過去的時間。
+ * 24 小時內重複送出的判斷也以它為準。時間不得來自請求內容。
+ */
+export async function submitInquiry(listingId: string, input: InquiryInput, now: Date = new Date()): Promise<boolean> {
   if (!isUlid(listingId)) return false;
   const row = await withTx({ kind: 'control' }, async (tx) => {
     const { rows } = await tx.query<{ inquiry_id: string; org_id: string; listing_title: string; created: boolean }>(
-      'SELECT * FROM org.submit_listing_inquiry($1, $2, $3, $4, $5, $6, $7, $8)',
-      [newUlid(), listingId, input.name, input.phone, input.email, input.viewing_note, input.message, INQUIRY_NOTICE_VERSION],
+      'SELECT * FROM org.submit_listing_inquiry($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+      [newUlid(), listingId, input.name, input.phone, input.email, input.viewing_note, input.message, INQUIRY_NOTICE_VERSION, now],
     );
     return rows[0] ?? null;
   });

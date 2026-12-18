@@ -7,6 +7,7 @@ import { buildObjectKey, getFileStore, safeEvidenceName, sha256Hex, sniffEvidenc
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTx, readInOrgTx } from '@/lib/org-route';
 import { isUlid, newUlid } from '@/lib/pg/ulid';
+import { dbNow } from '@/lib/pg/clock';
 
 /** 不動產說明書的上限。服務商的單檔上限也是 10 MB 左右。 */
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -44,7 +45,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         leaseCaseId,
         mandateCaseId: id,
         file: { key, sha256: sha256Hex(bytes), name: safeEvidenceName(file.name, '不動產說明書.pdf'), byteSize: bytes.byteLength },
-        now: new Date(),
+        now: await dbNow(tx),
       });
       return ok ? jsonOk({ data: { ok: true } }, { status: 201 }) : jsonError(409, '不動產說明書簽署中或已完成，不能換檔', 'wrong_state');
     });

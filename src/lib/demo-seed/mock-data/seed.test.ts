@@ -23,8 +23,8 @@ beforeAll(async () => {
   await kit.reset();
   storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-seed-'));
   const store = createLocalFileStore(storeRoot);
-  first = await runMockSeed({ now: NOW, store });
-  second = await runMockSeed({ now: new Date(NOW.getTime() + 60_000), store });
+  first = await kit.asSeed(() => runMockSeed({ now: NOW, store }));
+  second = await kit.asSeed(() => runMockSeed({ now: new Date(NOW.getTime() + 60_000), store }));
 }, 300_000);
 afterAll(async () => {
   await kit.close();
@@ -121,6 +121,21 @@ describe('runMockSeed：申請與案件（規格 3.2、3.4）', () => {
     const rows = await inOrg<{ state: string; source_inquiry_id: string | null }>('林小姐', `SELECT state, source_inquiry_id FROM org.cases WHERE case_kind = 'lease' ORDER BY created_at`);
     expect(rows.map((r) => r.state)).toEqual(['aborted', 'draft']);
     expect(rows[1].source_inquiry_id).not.toBeNull();
+  });
+});
+
+describe('runMockSeed：回溯的寫入都在稽核鏈（#856 審查，ADR-0115）', () => {
+  it('建案、案件連結、刊登發布與撥時鐘各有 demo_seed.write；建案走 lib 核心，所以每件案件有 case.create 紀錄', async () => {
+    await kit.asOwner(async (pg) => {
+      await pg.exec('SET ROLE audit_owner');
+      const { rows } = await pg.query<{ kind: string; n: number }>(`SELECT payload ->> 'kind' AS kind, count(*)::int AS n FROM audit.events WHERE action = 'demo_seed.write' GROUP BY 1`);
+      await pg.exec('RESET ROLE');
+      const byKind = Object.fromEntries(rows.map((r) => [r.kind, r.n]));
+      // 案件：3 + 3 + 4 件上游案件加 2 件屋主自管的租賃案件（第二次執行不重建）
+      expect(byKind['case.create']).toBeGreaterThanOrEqual(12);
+      expect(byKind['listing.publish']).toBeGreaterThanOrEqual(2);
+      expect(byKind['registry.link_brokering_case']).toBeGreaterThanOrEqual(1);
+    });
   });
 });
 

@@ -33,6 +33,9 @@ export interface OutcomeContext {
   eventAt: string;
   // prepareOutcome 的回傳值，沒有實作 prepareOutcome 時是 undefined
   prepared?: unknown;
+  // 處理當下的時間，ISO 8601。只有呼叫端注入時間時才有（模擬事件的 options.at，給種子與測試）：整串事件落在同一個過去的時間。
+  // 真實的 webhook 沒有這個欄位，訂閱者用系統時鐘當處理時間。
+  processedAt?: string;
 }
 
 // 模組交給 afterOutcome 的操作
@@ -62,14 +65,15 @@ export interface SigningSubscriber {
   // 送簽前的檢查，在呼叫服務商之前執行：業務實體現在不能送簽時拋 SigningRefusal，
   // 才不會在服務商多建一個用不到的任務。沒有這個檢查的訂閱者得不實作。
   // sendInfo.method 是這次送簽的方式（線上或紙本）。不依方式區分的檢查不必讀它。
-  beforeSend?(tx: OrgTx, subject: SigningSubject, sendInfo?: { method: SigningMethod }): Promise<void>;
+  // sendInfo.at 是呼叫端指定的送簽時間（只給種子與測試用，網站的請求不帶）。沒給時用訂閱者自己的時鐘。
+  beforeSend?(tx: OrgTx, subject: SigningSubject, sendInfo?: { method: SigningMethod; at?: Date }): Promise<void>;
   // 不帶服務商任務編號：訂閱者看不到它（ADR-0010）。
   // sent.context 是 signing.send 選項的 context，原樣傳入（MIL-70）
   // sent.signers 沒有手機號碼（只在記憶體）。sent.verification 是實際送出的驗證方式與簽署人數量，供稽核事件對帳（ADR-0098 決議 8）
   onSent(
     tx: OrgTx,
     subject: SigningSubject,
-    sent: { signers: Signer[]; context?: SendContext; verification: SentVerification },
+    sent: { signers: Signer[]; context?: SendContext; verification: SentVerification; at?: Date },
   ): Promise<void>;
   // outcomeContext 的 eventAt 是事件時間，prepared 是 prepareOutcome 的回傳值（MIL-70）
   onOutcome(
