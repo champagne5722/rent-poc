@@ -109,7 +109,9 @@ db "$BASE/postgres" recreate-db rentpoc
 DATABASE_URL="$DEMO_ADMIN_URL" npm run --silent db:migrate | tail -n 2
 docker exec "$SRC" psql -U postgres -v ON_ERROR_STOP=1 -q \
   -c "ALTER ROLE app_owner PASSWORD '$OWNER_PW'" -c "ALTER ROLE app_rw PASSWORD '$RW_PW'"
-DATABASE_URL="$APP_RW_URL" npm run --silent db:seed-mock | tail -n 4
+# 種子要寫過去的時間，資料庫只對 demo_seeder 放行（ADR-0115），所以用 dev 上真的 create-demo-seeder.mjs 建角色再登入
+ADMIN_DATABASE_URL="$DEMO_ADMIN_URL" DEMO_SEEDER_PASSWORD="$SEEDER_PW" node scripts/db/create-demo-seeder.mjs
+DATABASE_URL="postgres://demo_seeder:$SEEDER_PW@127.0.0.1:$SRC_PORT/rentpoc" npm run --silent db:seed-mock | tail -n 4
 echo "示範站的檔案儲存區放假檔案"
 for i in 1 2 3; do head -c 2048 /dev/urandom > "$WORK/files/signed/contract-$i.pdf"; done
 for i in 1 2; do head -c 1024 /dev/urandom > "$WORK/files/general/upload-$i.bin"; done
@@ -180,25 +182,11 @@ tail -n 1 "$WORK/h3.txt"
 unchanged "$WORK/after-e.tsv"
 echo "通過：三種不符都在動資料之前停下"
 
-# --- I：seeder 階段中斷。PR 907 的 create-demo-seeder.mjs 不在這個分支，用替身腳本演練「收回登入」這件事
-cat > "$WORK/stub-seeder.mjs" <<'STUB'
-import { createRequire } from 'node:module';
-// 替身放在 repo 之外，從 repo（腳本的工作目錄）解析 pg
-const { Client } = createRequire(`${process.cwd()}/package.json`)('pg');
-const c = new Client({ connectionString: process.env.ADMIN_DATABASE_URL });
-await c.connect();
-const { rowCount } = await c.query("SELECT 1 FROM pg_roles WHERE rolname = 'demo_seeder'");
-if (rowCount === 0) await c.query('CREATE ROLE demo_seeder NOLOGIN');
-await c.query('GRANT app_rw TO demo_seeder');
-await c.query(`ALTER ROLE demo_seeder LOGIN PASSWORD ${c.escapeLiteral(process.env.DEMO_SEEDER_PASSWORD)}`);
-console.log('替身：demo_seeder 已可登入');
-await c.end();
-STUB
-export SEEDER_SCRIPT="$WORK/stub-seeder.mjs"
+# --- I：seeder 階段中斷。用 dev 上真的 scripts/db/create-demo-seeder.mjs，演練「收回登入」
 
 banner "I1. seeder 之後種子失敗：demo_seeder 必須被收回登入"
 if SEED_SCRIPT=db:no-such-script "$TOOLS/reset-demo.sh" --confirm-wipe "$TOKEN" >"$WORK/i1.txt" 2>&1; then echo "失敗：種子壞了卻沒有停" >&2; exit 1; fi
-grep -m1 '替身' "$WORK/i1.txt"
+grep -m1 'demo_seeder 已建立' "$WORK/i1.txt"
 [ "$(can_login demo_seeder)" = f ] || { echo "失敗：種子失敗後 demo_seeder 仍可登入" >&2; exit 1; }
 echo "通過：失敗後 demo_seeder 不能登入"
 "$TOOLS/restore-backup.sh" --backup-dir "$(latest_backup)" --confirm-wipe "$TOKEN"
@@ -223,7 +211,6 @@ sed -n '/========== 失敗/,$p' "$WORK/i2.txt" | head -8
 echo "通過：Ctrl-C 後 demo_seeder 已收回登入，網站寫入維持停止"
 "$TOOLS/restore-backup.sh" --backup-dir "$(latest_backup)" --confirm-wipe "$TOKEN"
 unchanged "$WORK/after-e.tsv"
-unset SEEDER_SCRIPT
 
 # --- J：cloudsql 模式。gcloud 用替身，動作落在本機容器
 mkdir -p "$WORK/fakebin"
