@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CONTRACTS } from '@/lib/demo-seed/mock-data/contracts';
 import { contractDocAccountsFor, demoContractDoc } from '@/lib/demo-seed/mock-data/contract-doc';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
+import type { ContractDocView } from '@/lib/contract-doc/view';
 import ContractDocNext from './ContractDocNext';
 
 // 新版文件頁的畫面（#875）。資料在 contract-doc.test.ts，這裡檢查畫面有沒有把規格 4.6 的內容寫出來。
@@ -103,5 +104,76 @@ describe('新版文件頁', () => {
     const src = readRepoFile('src/components/contract-doc/ContractDocNext.tsx');
     expect(src).not.toMatch(/from '(antd|@ant-design)/);
     expect(src).not.toMatch(/caseModel|deriveDocumentItems/);
+  });
+});
+
+// 資料庫的合約（#914）：網址是合約的 ID，沒有示範帳號，也不標示範資料。
+describe('新版文件頁：資料庫的合約', () => {
+  const CONTRACT_ID = '01HZ0000000000000000ABCDEF';
+  const CASE_ID = '01HZ0000000000000000CASE01';
+  const doc: ContractDocView = {
+    id: CONTRACT_ID,
+    caseId: CASE_ID,
+    caseTitle: '台北市大安區某路 1 號',
+    caseKind: 'lease',
+    caseName: '租賃案件',
+    documentName: '住宅租賃契約書',
+    statusLabel: '待承租人簽',
+    host: '好厝管理股份有限公司',
+    nextStep: { headline: '等承租人簽署', owner: '林小華', tone: 'progress' },
+    parties: [
+      { relation: 'lessor', title: '出租人', names: ['陳大明'], note: null },
+      { relation: 'lessee', title: '承租人', names: [], note: null },
+    ],
+    signing: [
+      { order: 1, role: '出租人', name: '陳大明', note: null, status: 'signed', statusLabel: '已簽署', signedOn: '2026-12-15' },
+      { order: 2, role: '承租人', name: '林小華', note: null, status: 'current', statusLabel: '輪到簽署', signedOn: null },
+      { order: 3, role: '執業人員', name: '王經理', note: null, status: 'declined', statusLabel: '已拒簽', signedOn: null },
+    ],
+    facts: [{ label: '狀態', value: '待承租人簽' }],
+    equipment: null,
+    targets: null,
+    conditionReport: null,
+    listing: '刊登中',
+    listingId: '01HZ0000000000000000LST001',
+    derivedFrom: null,
+    linkedDocuments: [],
+    history: [{ on: '2026-12-01', label: '建立合約' }],
+    signingRecord: { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
+  };
+  const html = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
+
+  it('麵包屑連到案件的新版頁，網址不帶示範帳號；不標示範資料，也沒有切換帳號', () => {
+    expect(html).toMatch(/<a[^>]*href="\/cases\?ui=next"[^>]*>案件<\/a>/);
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/cases/${CASE_ID}\\?ui=next"[^>]*>台北市大安區某路 1 號</a>`));
+    expect(text(html)).not.toContain('示範資料');
+    expect(html).not.toContain('aria-label="示範帳號"');
+  });
+
+  it('還沒確認的當事人寫「尚未確認」；已簽、輪到、已拒簽三種都畫得出來', () => {
+    const t = text(html);
+    expect(t).toContain('尚未確認');
+    for (const label of ['已簽署', '輪到簽署', '已拒簽']) expect(t).toContain(`|${label}`);
+    expect(t).toContain('2026-12-15');
+  });
+
+  it('資料庫的刊登連到前台的刊登頁；示範資料的刊登只有文字', () => {
+    expect(html).toMatch(/<a[^>]*href="\/rent\/listings\/01HZ0000000000000000LST001"[^>]*>前台的刊登頁/);
+    expect(text(html)).not.toContain('連到的刊登：');
+    const demoHtml = render('R-05b', 'd.admin@example.com');
+    expect(text(demoHtml)).toContain('連到的刊登：公開中');
+    expect(demoHtml).not.toContain('/rent/listings/');
+  });
+
+  it('草稿還沒送簽時，簽署進度寫還沒送簽，不列空的簽署人', () => {
+    const draft = renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...doc, statusLabel: '草稿', signing: [] } }));
+    expect(text(draft)).toContain('還沒送簽');
+    expect(draft).not.toContain('aria-current="step"');
+  });
+
+  it('送簽之後也沒有改寫、退回草稿或刪除的動作', () => {
+    const controls = (html.match(/<(a|button)\b[^>]*>.*?<\/\1>/g) ?? []).join('');
+    expect(text(controls)).not.toMatch(/編輯|修改|改寫|退回草稿|刪除|撤回|複製為新草稿|繼續編輯/);
+    expect(html).not.toMatch(/<form\b|<input\b|<textarea\b|href="[^"]*\/edit/);
   });
 });

@@ -1,0 +1,301 @@
+import { describe, expect, it } from 'vitest';
+import type { Contract, ContractEvent } from '../types';
+import { contractDocOf, type ContractDocInput } from './derive';
+
+// 文件頁的推導（#914）：資料庫的合約、案件、成員、簽署任務與歷程，換成畫面要的形狀。純函式，不連資料庫。
+// 對映的 11 處（#875 結案留言）：網址 id、文件名、狀態、當事人稱謂、簽署人角色、簽署狀態、簽署日、下一步、設備提供者、歷程事件、關聯文件。
+
+// 測試用的 ULID：26 碼，前面補零，只用 Crockford base32 的字元。
+const ulid = (tail: string) => `01HZ${tail.padStart(22, '0')}`;
+const CONTRACT_ID = ulid('ABCDEF');
+const CASE_ID = ulid('CASE01');
+
+const leaseFields = {
+  landlordName: '陳大明',
+  landlordEmail: 'a@example.com',
+  tenantName: '林小華',
+  tenantEmail: 'b@example.com',
+  propertyName: '大安區溫馨兩房',
+  propertyAddress: '台北市大安區某路 1 號',
+  propertyType: 'apartment',
+  propertySize: 20,
+  rent: 25000,
+  deposit: 50000,
+  startDate: '2027-01-01',
+  endDate: '2027-12-31',
+  payDay: 5,
+  extra: '',
+  // 範本 v6 起用現行的法定文件名；沒有綁範本的舊合約維持舊名（ADR-0005）
+  templateVersion: 6,
+  equipmentAnnex: [
+    { movableId: ulid('MV0001'), provider: 'owner', name: '冷氣', quantity: 1, repair: 'landlord', note: '' },
+    { movableId: ulid('MV0002'), provider: 'host', name: '洗衣機', quantity: 2, repair: 'landlord', note: '' },
+  ],
+};
+
+function contract(overrides: Partial<Contract> = {}): Contract {
+  return {
+    id: CONTRACT_ID,
+    property_id: null,
+    status: 'draft',
+    signature_fields: [],
+    declined_reason: null,
+    derived_from: null,
+    review_delivered_on: null,
+    review_delivered_at: null,
+    created_at: '2026-12-01T02:00:00.000Z',
+    updated_at: null,
+    contract_type: 'lease',
+    fields: leaseFields,
+    ...overrides,
+  } as Contract;
+}
+
+function input(overrides: Partial<ContractDocInput> = {}): ContractDocInput {
+  return {
+    contract: contract(),
+    caseRecord: { id: CASE_ID, title: '台北市大安區某路 1 號', caseKind: 'lease', state: 'draft' },
+    hostName: '好厝管理股份有限公司',
+    members: [],
+    events: [],
+    progress: null,
+    mandateItems: null,
+    listing: null,
+    documents: [],
+    ...overrides,
+  };
+}
+
+const event = (type: ContractEvent['type'], actor: ContractEvent['actor'], at: string, note: string | null = null): ContractEvent => ({
+  id: `${at}-${type}`,
+  contract_id: CONTRACT_ID,
+  type,
+  actor,
+  note,
+  created_at: at,
+});
+
+describe('contractDocOf：網址、標題與狀態', () => {
+  it('網址 id 是合約的 ID，案件 ID 是案件的 ID，標題用法定文件名', () => {
+    const doc = contractDocOf(input());
+    expect(doc.id).toBe(CONTRACT_ID);
+    expect(doc.caseId).toBe(CASE_ID);
+    expect(doc.caseTitle).toBe('台北市大安區某路 1 號');
+    expect(doc.documentName).toBe('住宅租賃契約書');
+    expect(doc.host).toBe('好厝管理股份有限公司');
+  });
+
+  it('沒有綁範本版本的舊合約維持舊的文件名，不因改名而改變', () => {
+    const { templateVersion, ...legacy } = leaseFields;
+    void templateVersion;
+    expect(contractDocOf(input({ contract: contract({ fields: legacy } as Partial<Contract>) })).documentName).toBe('住宅租賃契約');
+  });
+
+  it('五種合約類型各有法定文件名', () => {
+    const names = (['lease', 'management', 'master_lease', 'sublease', 'letting_mandate'] as const).map((contract_type) =>
+      contractDocOf(input({ contract: contract({ contract_type, fields: { ...leaseFields, templateVersion: 6 } } as Partial<Contract>), caseRecord: { id: CASE_ID, title: 't', caseKind: contract_type, state: 'draft' } })).documentName,
+    );
+    expect(names).toEqual(['住宅租賃契約書', '租賃住宅委託管理契約書', '住宅包租契約書', '住宅轉租契約書', '房屋委託租賃契約書']);
+  });
+
+  it('合約狀態用合約的狀態名稱，帶法定稱謂', () => {
+    expect(contractDocOf(input()).statusLabel).toBe('草稿');
+    expect(contractDocOf(input({ contract: contract({ status: 'awaiting_tenant' }) })).statusLabel).toBe('待承租人簽');
+    expect(contractDocOf(input({ contract: contract({ status: 'completed' }) })).statusLabel).toBe('已完成');
+    expect(contractDocOf(input({ contract: contract({ status: 'declined' }) })).statusLabel).toBe('已拒簽');
+    expect(contractDocOf(input({ contract: contract({ status: 'voided' }) })).statusLabel).toBe('已撤回');
+  });
+});
+
+describe('contractDocOf：當事人', () => {
+  it('稱謂取自業務定義的席位，名稱取自案件成員', () => {
+    const doc = contractDocOf(
+      input({
+        members: [
+          { relation: 'lessor', displayName: '陳大明' },
+          { relation: 'lessee', displayName: '林小華' },
+          { relation: 'co_lessee', displayName: '林小美' },
+        ],
+      }),
+    );
+    expect(doc.parties).toEqual([
+      { relation: 'lessor', title: '出租人', names: ['陳大明'], note: null },
+      { relation: 'lessee', title: '承租人', names: ['林小華', '林小美'], note: null },
+    ]);
+  });
+
+  it('案件成員還沒有這一方時，改用合約欄位裡的姓名；欄位也是空的就是沒有名稱', () => {
+    const fromFields = contractDocOf(input());
+    expect(fromFields.parties.map((p) => p.names)).toEqual([['陳大明'], ['林小華']]);
+    const empty = contractDocOf(input({ contract: contract({ fields: { ...leaseFields, landlordName: '', tenantName: '' } } as Partial<Contract>) }));
+    expect(empty.parties.map((p) => p.names)).toEqual([[], []]);
+  });
+
+  it('主辦組織是哪一方，就寫組織名稱，不寫承辦的個人', () => {
+    const doc = contractDocOf(
+      input({
+        contract: contract({ contract_type: 'management', fields: { mandatorName: '屋主甲', mandataryName: '承辦乙', termStart: '2027-01-01', termEnd: '2027-12-31', feeMode: 'rent_percentage', feeValue: 8, extra: '', templateVersion: 6 } } as Partial<Contract>),
+        caseRecord: { id: CASE_ID, title: 't', caseKind: 'management', state: 'draft' },
+        members: [
+          { relation: 'mandator', displayName: '屋主甲' },
+          { relation: 'mandatary', displayName: '承辦乙' },
+        ],
+      }),
+    );
+    expect(doc.parties).toEqual([
+      { relation: 'mandator', title: '委託人', names: ['屋主甲'], note: null },
+      { relation: 'mandatary', title: '受託人', names: ['好厝管理股份有限公司'], note: null },
+    ]);
+  });
+});
+
+describe('contractDocOf：簽署進度與下一步', () => {
+  const signers = (...rows: Array<[role: 'party_a' | 'party_b' | 'practitioner', name: string, status: 'pending' | 'signed' | 'declined', signedAt: string | null]>) =>
+    ({ status: 'in_progress' as const, signers: rows.map(([role, name, status, signedAt]) => ({ role, name, email: `${name}@example.com`, status, signedAt })) });
+
+  it('草稿沒有簽署進度，下一步是送簽，由主辦組織做', () => {
+    const doc = contractDocOf(input());
+    expect(doc.signing).toEqual([]);
+    expect(doc.nextStep).toEqual({ headline: '草稿，還沒送簽', owner: '好厝管理股份有限公司', tone: 'neutral' });
+  });
+
+  it('簽署人用法定稱謂，已簽的帶台北日期，輪到的人是下一步', () => {
+    const doc = contractDocOf(
+      input({
+        contract: contract({ status: 'awaiting_tenant' }),
+        progress: signers(
+          ['party_a', '陳大明', 'signed', '2026-12-14T16:30:00.000Z'],
+          ['party_b', '林小華', 'pending', null],
+          ['practitioner', '王經理', 'pending', null],
+        ),
+      }),
+    );
+    expect(doc.signing).toEqual([
+      { order: 1, role: '出租人', name: '陳大明', note: null, status: 'signed', statusLabel: '已簽署', signedOn: '2026-12-15' },
+      { order: 2, role: '承租人', name: '林小華', note: null, status: 'current', statusLabel: '輪到簽署', signedOn: null },
+      { order: 3, role: '執業人員', name: '王經理', note: null, status: 'waiting', statusLabel: '等待前面的人', signedOn: null },
+    ]);
+    expect(doc.nextStep).toEqual({ headline: '等承租人簽署', owner: '林小華', tone: 'progress' });
+  });
+
+  it('拒簽的簽署人標為已拒簽，下一步寫原因', () => {
+    const doc = contractDocOf(
+      input({
+        contract: contract({ status: 'declined', declined_reason: '租金打錯' }),
+        progress: { status: 'declined', signers: [{ role: 'party_a', name: '陳大明', status: 'signed', signedAt: '2026-12-14T01:00:00.000Z' }, { role: 'party_b', name: '林小華', status: 'declined', signedAt: null }] },
+      }),
+    );
+    expect(doc.signing.map((s) => [s.role, s.status, s.statusLabel])).toEqual([
+      ['出租人', 'signed', '已簽署'],
+      ['承租人', 'declined', '已拒簽'],
+    ]);
+    expect(doc.nextStep).toEqual({ headline: '承租人已拒簽：租金打錯', owner: '好厝管理股份有限公司', tone: 'error' });
+  });
+
+  it('完成與撤回的下一步', () => {
+    expect(contractDocOf(input({ contract: contract({ status: 'completed' }) })).nextStep).toEqual({ headline: '已完成，所有簽署人都已簽署', owner: null, tone: 'success' });
+    expect(contractDocOf(input({ contract: contract({ status: 'voided' }) })).nextStep).toEqual({ headline: '已撤回，要修改請複製為新草稿', owner: '好厝管理股份有限公司', tone: 'warning' });
+  });
+
+  it('簽署紀錄檔：完成後才可下載', () => {
+    expect(contractDocOf(input()).signingRecord).toEqual({ downloadable: false, label: '簽署完成後才有簽署紀錄檔' });
+    expect(contractDocOf(input({ contract: contract({ status: 'completed' }) })).signingRecord).toEqual({ downloadable: true, label: '簽署紀錄檔可下載' });
+  });
+});
+
+describe('contractDocOf：合約條件', () => {
+  const factsOf = (doc: ReturnType<typeof contractDocOf>) => Object.fromEntries(doc.facts.map((f) => [f.label, f.value]));
+
+  it('租賃類：月租金、押金與租期', () => {
+    const facts = factsOf(contractDocOf(input()));
+    expect(facts).toMatchObject({ 狀態: '草稿', 主辦: '好厝管理股份有限公司', 月租金: 'NT$ 25,000', 押金: 'NT$ 50,000', 租期: '2027-01-01 至 2027-12-31' });
+    expect(facts['案件種類']).toBe('租賃案件（草稿）');
+  });
+
+  it('委託管理：報酬依約定的形式，委託期間', () => {
+    const doc = contractDocOf(
+      input({
+        contract: contract({ contract_type: 'management', fields: { mandatorName: '', mandataryName: '', termStart: '2027-01-01', termEnd: '2027-12-31', feeMode: 'rent_percentage', feeValue: 8, extra: '', templateVersion: 6 } } as Partial<Contract>),
+        caseRecord: { id: CASE_ID, title: 't', caseKind: 'management', state: 'draft' },
+      }),
+    );
+    expect(factsOf(doc)).toMatchObject({ 管理費: '租金的 8%', 委託期間: '2027-01-01 至 2027-12-31' });
+  });
+
+  it('還沒填的條件不列', () => {
+    const doc = contractDocOf(input({ contract: contract({ fields: { ...leaseFields, rent: null, deposit: null, startDate: '', endDate: '' } } as Partial<Contract>) }));
+    expect(doc.facts.map((f) => f.label)).toEqual(['狀態', '案件種類', '主辦']);
+  });
+});
+
+describe('contractDocOf：設備附件、委託標的、關聯文件與歷程', () => {
+  it('設備附件指到動產，提供者只在畫面顯示', () => {
+    const doc = contractDocOf(input());
+    expect(doc.equipment).toEqual([
+      { movableId: 'MV0001', kind: '冷氣', name: '冷氣', provider: 'owner', providerLabel: '產權擁有方' },
+      { movableId: 'MV0002', kind: '洗衣機', name: '洗衣機 ×2', provider: 'host', providerLabel: '主辦組織：好厝管理股份有限公司' },
+    ]);
+  });
+
+  it('沒有設備附件是 null，不寫成空清單', () => {
+    expect(contractDocOf(input({ contract: contract({ fields: { ...leaseFields, equipmentAnnex: [] } } as Partial<Contract>) })).equipment).toBeNull();
+    expect(contractDocOf(input({ contract: contract({ fields: { ...leaseFields, equipmentAnnex: undefined } } as Partial<Contract>) })).equipment).toBeNull();
+  });
+
+  it('委託管理的委託標的清單：每個租賃單位的委託範圍', () => {
+    const doc = contractDocOf(
+      input({
+        contract: contract({ contract_type: 'management', fields: { mandatorName: '', mandataryName: '', termStart: '', termEnd: '', feeMode: null, feeValue: null, extra: '' } } as Partial<Contract>),
+        caseRecord: { id: CASE_ID, title: 't', caseKind: 'management', state: 'draft' },
+        mandateItems: [{ propertyId: 'p1', propertyName: '忠孝大樓 3 樓', propertyAddress: '台北市某路 2 號', scopes: ['rent_collection', 'repair'] }],
+      }),
+    );
+    expect(doc.targets).toEqual([{ unit: '忠孝大樓 3 樓', scope: ['收租', '修繕'] }]);
+    expect(contractDocOf(input()).targets).toBeNull();
+  });
+
+  it('衍生自前一份合約時寫出前一份的編號末 6 碼', () => {
+    expect(contractDocOf(input()).derivedFrom).toBeNull();
+    expect(contractDocOf(input({ contract: contract({ derived_from: ulid('PREV01') }) })).derivedFrom).toBe('撤回後複製而來，前一份合約編號 PREV01');
+  });
+
+  it('從刊登的詢問擬出來的合約，連到那筆刊登', () => {
+    expect(contractDocOf(input()).listingId).toBeNull();
+    const doc = contractDocOf(input({ listing: { id: ulid('LST001'), status: 'published' } }));
+    expect(doc.listingId).toBe(ulid('LST001'));
+    expect(doc.listing).toBe('刊登中');
+    expect(contractDocOf(input({ listing: { id: ulid('LST001'), status: 'unlisted' } })).listing).toBe('已下架');
+  });
+
+  it('關聯文件：案件底下的其他簽署文件與狀態', () => {
+    const doc = contractDocOf(input({ documents: [{ type: 'property_disclosure', status: 'signing' }, { type: 'sublease_consent', status: 'completed' }] }));
+    expect(doc.linkedDocuments).toEqual([
+      { title: '不動產說明書', statusLabel: '簽署中' },
+      { title: '轉租同意確認書（附件二）', statusLabel: '已完成' },
+    ]);
+  });
+
+  it('歷程依發生順序，日期是台北日期，拒簽附原因', () => {
+    const doc = contractDocOf(
+      input({
+        events: [
+          event('created', 'landlord', '2026-12-01T02:00:00.000Z'),
+          event('sent', 'landlord', '2026-12-14T16:30:00.000Z'),
+          event('declined', 'party_b', '2026-12-16T01:00:00.000Z', '租金打錯'),
+        ],
+      }),
+    );
+    expect(doc.history).toEqual([
+      { on: '2026-12-01', label: '建立合約' },
+      { on: '2026-12-15', label: '送簽' },
+      { on: '2026-12-16', label: '拒簽：租金打錯' },
+    ]);
+  });
+});
+
+describe('contractDocOf：送簽之後不提供改寫', () => {
+  it('輸出沒有任何動作欄位', () => {
+    const doc = contractDocOf(input({ contract: contract({ status: 'awaiting_tenant' }) })) as unknown as Record<string, unknown>;
+    expect(Object.keys(doc).filter((k) => /action|edit|delete|revert|redraft/i.test(k))).toEqual([]);
+  });
+});
