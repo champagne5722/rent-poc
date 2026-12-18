@@ -101,6 +101,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 - 立約日（`fields.contractDate`）印在第二十二條、契約書的簽署欄、附件二與附件三。附件二的立約日就是它，不是簽署完成日。
 - 日期文字分線上與紙本（`signingMethod`）。紙本的包租契約書把附件二接在最後面一起列印、一起簽，附件二跟著契約書的結果走（`src/lib/case-documents/paper.ts`）。
 - 已綁 v3 的包租合約不受影響，條文、PDF 與檢核都照 v3。
+- 附件一與附件三的填寫畫面在 `/contracts/[id]/attachments/[annex]?ui=next`（`annex` 是 `condition` 或 `repair`，元件 `src/components/contract-annex/`，資料與編輯函式 `src/lib/contract-annex/`）。草稿可以填，送簽之後畫面沒有輸入與儲存。目前讀示範資料，儲存只更新畫面；接資料庫時由 `ContractAnnexNext` 的 `onSave` 寫回 `fields.conditionAnnex` 與 `fields.repairAnnex`。文件頁（`/contracts/[id]?ui=next`）到這兩頁的連結待 #914 合併後補。
 
 ## 已知缺口（留給 MIL-76、MIL-77）
 
