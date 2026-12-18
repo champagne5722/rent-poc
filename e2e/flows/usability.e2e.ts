@@ -58,15 +58,21 @@ const FRONT = { touch: true, viewport: { width: 390, height: 844 }, anonymous: t
 const TARGETS: Target[] = [
   { name: '登入', path: '/login', anonymous: true },
   { name: '工作台', path: '/', ...BACKOFFICE },
+  // 讀資料庫的我的待辦（#910）：測試開頭建立的草稿案件與一筆新的詢問都在清單裡。
+  // 案件的待辦點一下直接開到案件詳情（#874），所以摘要用不是案件的待辦（詢問）量
   { name: '我的待辦', path: '/?ui=next', ...BACKOFFICE },
-  // 案件的待辦點一下直接開到案件詳情（#874），所以摘要用不是案件的待辦量
-  { name: '我的待辦的摘要', path: '/?ui=next', ...BACKOFFICE, openRow: /回應報修/ },
+  { name: '我的待辦的摘要', path: '/?ui=next', ...BACKOFFICE, openRow: /回覆詢問/ },
+  // 示範資料的我的待辦（帶 account）：八個示範帳號的驗收用，仍要量
+  { name: '我的待辦（示範資料）', path: '/?ui=next&account=a.pm1@example.com', ...BACKOFFICE },
+  { name: '我的待辦的摘要（示範資料）', path: '/?ui=next&account=a.pm1@example.com', ...BACKOFFICE, openRow: /回應報修/ },
   { name: '新版案件列表', path: '/cases?ui=next', ...BACKOFFICE },
   { name: '新版案件列表的摘要', path: '/cases?ui=next', ...BACKOFFICE, openRow: /忠孝東路七段/ },
   { name: '新版案件詳情', path: '/cases/L-05c?ui=next', ...BACKOFFICE },
   // 網址是資料庫的案件編號時讀真實資料（#913）
   { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}?ui=next`, ...BACKOFFICE },
   { name: '新版文件頁', path: '/contracts/L-05b?ui=next', ...BACKOFFICE },
+  // 資料庫的合約（#914）：網址是合約的 ID，草稿沒有簽署人
+  { name: '新版文件頁（資料庫）', path: (s) => `/contracts/${s.contractId}?ui=next`, ...BACKOFFICE },
   // 帶示範帳號是示範資料（第二批資料還沒寫進資料庫，#912）；不帶是資料庫的資料
   { name: '新版資產列表', path: '/properties?ui=next&account=lin%40example.com', ...BACKOFFICE },
   { name: '新版資產列表（資料庫）', path: '/properties?ui=next', ...BACKOFFICE },
