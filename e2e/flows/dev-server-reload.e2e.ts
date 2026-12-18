@@ -29,6 +29,10 @@ test('其他頁面第一次編譯新路由時，已開著的頁面不會整頁�
   }
   await other.waitForTimeout(6_000);
   expect(navigations, '開著的登入頁被整頁重載').toEqual([]);
+  // 頁面仍可操作：寄送驗證碼要 hydration 完成才會顯示結果（擋錯熱更新訊息時，表單會變成原生送出）
+  await watched.getByLabel('email').fill(`e2e-reload-${Date.now()}@example.com`);
+  await watched.getByRole('button', { name: '寄送驗證碼' }).click();
+  await expect(watched.getByText('驗證碼已寄出')).toBeVisible();
   await watched.context().close();
   await other.context().close();
 });

@@ -43,18 +43,45 @@ export async function newUserContext(
   return context;
 }
 
-/**
- * 不讓 next dev 的熱更新打斷測試（#940）。
- * 任一頁第一次打到還沒編譯的路由時，next dev 重新編譯，並把結果送給所有已連線的頁面。
- * 頁面收到和自己不同的編譯雜湊時當成伺服器重啟，或套用熱更新失敗時，就整頁重載，打斷正在進行的換頁與點擊。
- * 測試期間程式碼不變，不需要熱更新：頁面送給 dev server 的訊息照常轉送（dev server 靠它知道哪些路由還在用），
- * dev server 送給頁面的訊息全部不轉。
- */
+// next dev 送給頁面、會讓頁面整頁重載或重新讀取的熱更新訊息（#940）。
+// 任一頁第一次打到還沒編譯的路由時，next dev 重新編譯，並把結果送給所有已連線的頁面。
+// 頁面收到和自己不同的編譯雜湊（sync）時當成伺服器重啟，或套用熱更新（built）失敗時，就整頁重載，
+// 打斷正在進行的換頁與點擊。測試期間程式碼不變，不需要熱更新，所以這些訊息不轉給頁面。
+// 其他訊息照常轉送：React 的除錯資料（二進位訊息）也走這條連線，擋掉的話頁面不會完成 hydration。
+const RELOADING_HMR_MESSAGES = new Set([
+  'sync',
+  'built',
+  'building',
+  'serverComponentChanges',
+  'reloadPage',
+  'addedPage',
+  'removedPage',
+  'middlewareChanges',
+  'clientChanges',
+  'serverOnlyChanges',
+  'turbopack-connected',
+  'turbopack-message',
+]);
+
+/** 不讓 next dev 的熱更新重載測試中的頁面。頁面送給 dev server 的訊息（例如告訴它哪些路由還在用）照常轉送。 */
 export async function muteDevServerReload(context: BrowserContext): Promise<void> {
   await context.routeWebSocket(/\/_next\/webpack-hmr/, (ws) => {
     const server = ws.connectToServer();
-    server.onMessage(() => undefined);
+    server.onMessage((message) => {
+      if (typeof message === 'string' && RELOADING_HMR_MESSAGES.has(hmrMessageType(message))) return;
+      ws.send(message);
+    });
   });
+}
+
+function hmrMessageType(message: string): string {
+  try {
+    const parsed: unknown = JSON.parse(message);
+    if (typeof parsed === 'object' && parsed !== null && 'type' in parsed) return String(parsed.type);
+  } catch {
+    // 不是 JSON 的文字訊息照常轉送
+  }
+  return '';
 }
 
 /** 用 email 驗證碼登入。回傳登入後的網址。第一次登入的 email 會停在 /login?notice=no-identity。 */
