@@ -26,12 +26,9 @@ describe('inbox 與計時器冪等紀錄的表', () => {
   const SHA = 'a'.repeat(64);
 
   const insertInbox = (tx: ControlTx, over: Record<string, unknown> = {}) => {
-    const v = { id: newUlid(), provider: 'dottedsign', sha: SHA, ref: 'task-1', type: 'signed', status: 'pending', ...over };
-    return tx.query(
-      `INSERT INTO control.inbox_messages (id, provider, body_sha256, provider_task_ref, event_type, status)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [v.id, v.provider, v.sha, v.ref, v.type, v.status],
-    );
+    // 寫入只經 control.inbox_insert（#856）：app_rw 沒有這張表的 INSERT
+    const v = { id: newUlid(), provider: 'dottedsign', sha: SHA, ref: 'task-1', type: 'signed', ...over };
+    return tx.query(`SELECT * FROM control.inbox_insert($1, $2, $3, $4, $5, NULL, NULL, NULL)`, [v.id, v.provider, v.sha, v.ref, v.type]);
   };
 
   describe('control.inbox_messages', () => {
@@ -58,9 +55,9 @@ describe('inbox 與計時器冪等紀錄的表', () => {
       ]);
     });
 
-    it('相同服務商與 body 雜湊只能有一列（去重鍵）；不同服務商或不同雜湊可以並存', async () => {
-      await inControl((tx) => insertInbox(tx));
-      await expect(inControl((tx) => insertInbox(tx))).rejects.toThrow(/duplicate key|unique/i);
+    it('相同服務商與 body 雜湊只能有一列（去重鍵）：第二次寫入回零列；不同服務商或不同雜湊可以並存', async () => {
+      expect((await inControl((tx) => insertInbox(tx))).rows).toHaveLength(1);
+      expect((await inControl((tx) => insertInbox(tx))).rows).toHaveLength(0);
       await inControl((tx) => insertInbox(tx, { provider: 'mock' }));
       await inControl((tx) => insertInbox(tx, { sha: 'b'.repeat(64) }));
     });
@@ -70,7 +67,6 @@ describe('inbox 與計時器冪等紀錄的表', () => {
         { sha: 'A'.repeat(64) },
         { sha: 'abc' },
         { type: 'viewed' },
-        { status: 'weird' },
         { provider: 'docusign' },
         { id: 'not-a-ulid' },
       ]) {
@@ -78,11 +74,42 @@ describe('inbox 與計時器冪等紀錄的表', () => {
       }
     });
 
-    it('app_rw 能新增與更新狀態，但不能刪除', async () => {
+    it('狀態只能是已知的值（資料庫的 CHECK）', async () => {
+      await expect(
+        testDb.base.query(`INSERT INTO control.inbox_messages (id, provider, body_sha256, provider_task_ref, event_type, status) VALUES ($1, 'mock', $2, 'r', 'signed', 'weird')`, [newUlid(), SHA]),
+      ).rejects.toThrow(/check constraint/);
+    });
+
+    it('app_rw 不能直接寫這張表（INSERT、UPDATE、DELETE、TRUNCATE 都被擋），寫入與狀態轉移只經資料庫函式（#856）', async () => {
       await inControl((tx) => insertInbox(tx));
-      await inControl((tx) => tx.query(`UPDATE control.inbox_messages SET status = 'done'`));
+      await expect(
+        inControl((tx) => tx.query(`INSERT INTO control.inbox_messages (id, provider, body_sha256, provider_task_ref, event_type, occurred_at) VALUES ($1, 'mock', $2, 'r', 'signed', '2020-01-01')`, [newUlid(), 'c'.repeat(64)])),
+      ).rejects.toThrow(/permission denied/);
+      await expect(inControl((tx) => tx.query(`UPDATE control.inbox_messages SET status = 'done', occurred_at = '2020-01-01'`))).rejects.toThrow(/permission denied/);
       await expect(inControl((tx) => tx.query('DELETE FROM control.inbox_messages'))).rejects.toThrow(/permission denied/);
       await expect(inControl((tx) => tx.query('TRUNCATE control.inbox_messages'))).rejects.toThrow(/permission denied/);
+    });
+
+    it('control.inbox_insert：occurred_at 存服務商原值，received_at 是資料庫的現在，呼叫端不能指定', async () => {
+      const id = newUlid();
+      await inControl((tx) => tx.query(`SELECT * FROM control.inbox_insert($1, 'mock', $2, 'r', 'signed', 'a@example.com', NULL, '2020-01-01T00:00:00Z')`, [id, SHA]));
+      const { rows } = await inControl((tx) => tx.query<{ occurred_at: Date; drift: number }>(`SELECT occurred_at, abs(extract(epoch FROM (received_at - now())))::float AS drift FROM control.inbox_messages WHERE id = $1`, [id]));
+      expect(rows[0].occurred_at.toISOString()).toBe('2020-01-01T00:00:00.000Z');
+      expect(rows[0].drift).toBeLessThan(5);
+    });
+
+    it('control.inbox_transition：pending 認領成 processing，之後只有 processing 能轉完成、略過與失敗；不認得的目標丟 22023', async () => {
+      const id = newUlid();
+      await inControl((tx) => insertInbox(tx, { id }));
+      const to = (target: string, note: string | null = null) => inControl((tx) => tx.query<{ status: string; attempts: number }>('SELECT * FROM control.inbox_transition($1, $2, $3)', [id, target, note]));
+      expect((await to('done')).rows).toHaveLength(0); // pending 不能直接完成
+      expect((await to('processing')).rows[0]).toMatchObject({ status: 'processing', attempts: 1 });
+      expect((await to('processing')).rows).toHaveLength(0); // 不能重複認領
+      expect((await to('failed', 'x')).rows[0]).toMatchObject({ status: 'pending' });
+      await to('processing');
+      expect((await to('done')).rows[0]).toMatchObject({ status: 'done' });
+      expect((await to('failed')).rows).toHaveLength(0);
+      await expect(to('dead')).rejects.toThrow(/不認得/);
     });
   });
 

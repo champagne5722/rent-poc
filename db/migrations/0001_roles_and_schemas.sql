@@ -119,8 +119,10 @@ DO $$ BEGIN EXECUTE format('REVOKE CREATE ON DATABASE %I FROM app_owner', curren
 --   control.require_clock(p_now)          p_now 不為空而且 clock_ok 是 false 時丟 22023。唯讀函式用。
 --   control.note_demo_write(kind, at)     呼叫者是 demo_seeder 時，在稽核鏈寫「demo_seed.write」：實際寫入的時間（clock_timestamp()）與帶入的時間。其他身分什麼都不做。
 --   control.require_clock_w(p_now, kind)  require_clock 加 note_demo_write。會寫入的函式用（VOLATILE）。
+--   control.require_today(p_today)        日期參數：網站的身分只收資料庫的今天（台北時間，現在前後 300 秒落在的日期）。種子不受限。require_today_w 另在稽核鏈記一筆。
+--   control.require_provider_time(at, since, kind)  服務商事件的時間：不得早於簽署任務建立（since），不得晚於資料庫時間 300 秒。since 是空值時退回 5 分鐘規則。
 --   control.clock_now()                   「現在」。種子在交易內設 app.clock_at 時回那個值，其他身分永遠回資料庫時間。給沒有時間參數、讀取當下判定的函式用（申請接受 30 天後失效）。
--- 規則寫進每個收 p_now 或 p_at 的函式。src/lib/pg/clock-window.test.ts 用系統目錄檢查，漏了會失敗。
+-- 規則寫進每個收時間或日期參數（date、timestamp、timestamptz）的函式。src/lib/pg/clock-window.test.ts 用系統目錄檢查，漏了會失敗。
 
 SET LOCAL ROLE app_owner;
 
@@ -176,21 +178,87 @@ AS $$
   END
 $$;
 
+-- 日期參數（p_today）：資料庫的「今天」是台北時間的日期。網站的身分只收「現在前後 300 秒」落在的那一天或兩天，
+-- 所以跨午夜的請求不會被誤擋，也不能帶任意的日期。種子的身分不受限。
+CREATE FUNCTION control.require_today(p_today date) RETURNS void
+LANGUAGE plpgsql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF p_today IS NULL OR session_user = 'demo_seeder' THEN
+    RETURN;
+  END IF;
+  IF p_today NOT IN (((clock_timestamp() - interval '300 seconds') AT TIME ZONE 'Asia/Taipei')::date,
+                     ((clock_timestamp() + interval '300 seconds') AT TIME ZONE 'Asia/Taipei')::date) THEN
+    RAISE EXCEPTION 'p_today 必須是資料庫的今天（台北時間）' USING ERRCODE = '22023';
+  END IF;
+END
+$$;
+
+CREATE FUNCTION control.require_today_w(p_today date, p_kind text) RETURNS void
+LANGUAGE plpgsql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  PERFORM control.require_today(p_today);
+  -- 日期當成台北時間當天中午記進稽核鏈，與種子其他的帶入時間同一種格式
+  IF p_today IS NOT NULL THEN
+    PERFORM control.note_demo_write(p_kind, (p_today::text || ' 12:00:00+08')::timestamptz);
+  END IF;
+END
+$$;
+
+-- 服務商事件的時間（簽署、完成、拒簽、撤回、簽署人的簽署時間、失效紀錄的事件時間）。
+-- 這些時間來自簽署服務商，重送時可能比現在早很多（webhook 有驗簽），所以不套用 5 分鐘的過去界線。
+-- 界線改成：不得早於該簽署任務的建立時間（p_since），不得晚於資料庫時間 300 秒。
+-- p_since 是空值（找不到簽署任務，例如沒有任務編號的舊合約手動撤回）時，退回一般的 5 分鐘規則。
+-- 種子的身分不受界線限制，但記在稽核鏈。
+CREATE FUNCTION control.require_provider_time(p_at timestamptz, p_since timestamptz, p_kind text) RETURNS void
+LANGUAGE plpgsql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF p_at IS NULL THEN
+    RETURN;
+  END IF;
+  IF p_since IS NULL THEN
+    PERFORM control.require_clock_w(p_at, p_kind);
+    RETURN;
+  END IF;
+  IF session_user = 'demo_seeder' THEN
+    PERFORM control.note_demo_write(p_kind, p_at);
+    RETURN;
+  END IF;
+  IF p_at < p_since OR p_at > clock_timestamp() + interval '300 seconds' THEN
+    RAISE EXCEPTION '服務商事件的時間不得早於簽署任務建立，也不得晚於資料庫時間 5 分鐘' USING ERRCODE = '22023';
+  END IF;
+END
+$$;
+
 -- 觸發器用：列的 created_at 是請求當下寫的時間（合約的建立與送簽歷程、簽署任務的建立），不是服務商傳來的事件時間。
--- 簽署與完成的歷程不掛這個觸發器：那是簽署服務商的 webhook 帶來的事件時間，重送時可能比現在早很多（簽署服務商的 webhook 有驗簽）。
+-- 更新時只在 created_at 改變時檢查（UPDATE OF created_at 在欄位出現在 SET 清單時就觸發）。
+-- 服務商事件的時間（簽署與完成的歷程、簽署人的簽署時間）不掛這個觸發器：那是 webhook 帶來的事件時間，重送時可能比現在早很多（webhook 有驗簽），
+-- 它們改掛 control.require_provider_time 的觸發器（org.contract_events、org.signers、org.signing_lapses）。
 CREATE FUNCTION control.guard_row_time() RETURNS trigger
 LANGUAGE plpgsql VOLATILE
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.created_at IS NOT DISTINCT FROM OLD.created_at THEN
+      RETURN NEW;
+    END IF;
+  END IF;
   PERFORM control.require_clock_w(NEW.created_at, TG_TABLE_SCHEMA || '.' || TG_TABLE_NAME);
   RETURN NEW;
 END
 $$;
 
 REVOKE ALL ON FUNCTION control.clock_ok(timestamptz), control.require_clock(timestamptz), control.note_demo_write(text, timestamptz),
-  control.require_clock_w(timestamptz, text), control.clock_now(), control.guard_row_time() FROM PUBLIC;
+  control.require_clock_w(timestamptz, text), control.clock_now(), control.guard_row_time(),
+  control.require_today(date), control.require_today_w(date, text), control.require_provider_time(timestamptz, timestamptz, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION control.clock_ok(timestamptz), control.require_clock(timestamptz), control.note_demo_write(text, timestamptz),
-  control.require_clock_w(timestamptz, text), control.clock_now(), control.guard_row_time() TO app_rw;
+  control.require_clock_w(timestamptz, text), control.clock_now(), control.guard_row_time(),
+  control.require_today(date), control.require_today_w(date, text), control.require_provider_time(timestamptz, timestamptz, text) TO app_rw;
 
 RESET ROLE;

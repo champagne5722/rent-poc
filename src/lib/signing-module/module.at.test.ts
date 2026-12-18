@@ -112,6 +112,22 @@ describe('送簽時間由呼叫端注入', () => {
     expect(iso((await taskTimes(subject.id)).created_at)).toBe(iso(CLOCK));
   });
 
+  it('沒帶 at：送簽時間在呼叫簽署服務商之後才取，不是請求一開始的時間（服務商耗時超過 5 分鐘也不會寫入失敗）', async () => {
+    const subject = await newDraft();
+    let clock = new Date(Date.now() - 10 * 60_000);
+    const mock = createMockProvider({});
+    // 服務商的呼叫「耗時」10 分鐘：呼叫前的時鐘落在資料庫時間的 5 分鐘之外，呼叫之後才是現在
+    const slow = { ...mock, createTask: async (input: Parameters<typeof mock.createTask>[0]) => {
+      const out = await mock.createTask(input);
+      clock = new Date();
+      return out;
+    } };
+    const signing = createSigningModule({ provider: slow, subscribers: { contract: createContractSubscriber({ now: () => clock }) }, files, db, now: () => clock });
+    await signing.send(subject, document, signers);
+    expect(Math.abs((await taskTimes(subject.id)).created_at.getTime() - Date.now())).toBeLessThan(60_000);
+    expect(await inA(async (tx) => (await tx.query('SELECT 1 FROM org.sign_tasks WHERE subject_id = $1', [subject.id])).rows.length)).toBe(1);
+  });
+
   it('審閱期閘門用 at 判斷：交付日在 at 之前不滿三個曆日時擋下，滿了放行（at 是回溯的時間）', async () => {
     const early = await newDraft();
     await deliverContractAs(kit.orgA, early.id, '2026-10-04');

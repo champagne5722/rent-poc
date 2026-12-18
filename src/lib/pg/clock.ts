@@ -9,3 +9,12 @@ import type { Tx } from './with-tx';
 export async function assertClock(tx: Tx, kind: string, at: Date): Promise<void> {
   await tx.query('SELECT control.require_clock_w($1, $2)', [at.toISOString(), kind]);
 }
+
+/**
+ * 資料庫的「現在」（control.clock_now()）。網站的身分永遠是資料庫時間，種子在交易內撥過時鐘時是撥的值。
+ * 正式路徑不帶時間時用它：時間在寫入當下由資料庫取，不用應用伺服器的時鐘，也不用請求一開始的時間。
+ */
+export async function dbNow(tx: Tx): Promise<Date> {
+  const { rows } = await tx.query<{ t: Date | string }>('SELECT control.clock_now() AS t');
+  return new Date(rows[0].t);
+}

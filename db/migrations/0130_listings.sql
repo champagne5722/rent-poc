@@ -145,6 +145,30 @@ REVOKE ALL ON FUNCTION org.listings_guard() FROM PUBLIC;
 CREATE TRIGGER listings_guard BEFORE UPDATE ON org.listings
   FOR EACH ROW EXECUTE FUNCTION org.listings_guard();
 
+-- 刊登的發布、經紀人確認與下架時間有法律效果（廣告的刊登期間，條例第 22 條），網站不得寫過去或未來的時間（#856，ADR-0115）。
+-- 只在欄位有值而且改變時檢查：其他欄位的修改不受影響。自動下架（0311）用資料庫時間，所以也通過。
+CREATE FUNCTION org.guard_listing_time() RETURNS trigger
+LANGUAGE plpgsql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NEW.published_at IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.published_at IS DISTINCT FROM OLD.published_at) THEN
+    PERFORM control.require_clock_w(NEW.published_at, 'org.listings.published_at');
+  END IF;
+  IF NEW.broker_confirmed_at IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.broker_confirmed_at IS DISTINCT FROM OLD.broker_confirmed_at) THEN
+    PERFORM control.require_clock_w(NEW.broker_confirmed_at, 'org.listings.broker_confirmed_at');
+  END IF;
+  IF NEW.unlisted_at IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.unlisted_at IS DISTINCT FROM OLD.unlisted_at) THEN
+    PERFORM control.require_clock_w(NEW.unlisted_at, 'org.listings.unlisted_at');
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.guard_listing_time() FROM PUBLIC;
+
+CREATE TRIGGER listings_time_guard BEFORE INSERT OR UPDATE ON org.listings
+  FOR EACH ROW EXECUTE FUNCTION org.guard_listing_time();
+
 -- ============================================================================
 -- #761：前台的詢問（#569 定案）。詢問屬刊登者的組織，前台只能經 org.submit_listing_inquiry 寫入，不能讀。
 -- 平台只轉交詢問：不提議時段、不帶看、不代約、不代收定金（ADR-0101 決議 9）。viewing_note 是承租人送出詢問時寫的文字。

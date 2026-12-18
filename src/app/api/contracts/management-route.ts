@@ -38,8 +38,8 @@ export async function createManagementFromRequest(input: { contract_type?: unkno
   return inOrgTxAs(async (tx, rc) => {
     // 沒有案件的合約授權（admin、staff）。viewer 被拒
     await authorize(tx, 'contract.draft_send', { type: 'org' });
-    // 核心在 lib/contracts/create-draft.ts（種子共用）。時間取處理當下的系統時間，不讀請求內容
-    const result = await createManagementCaseDraft(tx, { orgId: rc.orgId, partyId: rc.partyId, hasPracticeEntity: rc.hasPracticeEntity }, { requestId }, new Date());
+    // 核心在 lib/contracts/create-draft.ts（種子共用）。不傳時間，由資料庫在寫入當下取，不讀請求內容
+    const result = await createManagementCaseDraft(tx, { orgId: rc.orgId, partyId: rc.partyId, hasPracticeEntity: rc.hasPracticeEntity }, { requestId });
     return draftCreateResponse(result, sourceRequestInvalid);
   });
 }

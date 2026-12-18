@@ -32,8 +32,8 @@ async function readSendMethod(request: NextRequest): Promise<SigningMethod | Res
 // 送簽：驗證欄位 → 審閱期等送簽前檢查 → 產出 PDF → 交給簽署模組（建立簽署任務，合約進入「待乙方簽」）
 // 帶 { "method": "paper" } 是紙本送出（MIL-249）：同一組檢查，審閱期的閘門對紙本不擋（MIL-242），簽署模組建立紙本任務，
 // 之後由業者上傳掃描檔（POST /api/contracts/[id]/paper-signing）。紙本送出後要列印的 PDF 走 GET /api/contracts/[id]/pdf。
-// 核心在 lib/contracts/send.ts（種子共用）。這裡只讀請求、授權、傳入「現在」的時間，並把結果對應成回應。
-// 時間只取處理當下的系統時間，不讀請求內容（#856）。
+// 核心在 lib/contracts/send.ts（種子共用）。這裡只讀請求、授權、並把結果對應成回應。
+// 不傳時間：每一筆寫入由資料庫在寫入當下取，不讀請求內容（#856）。
 
 /** 權限不通過或沒登入時，readInOrgTx 給的回應。lib 的交易內丟出它，這裡在最外層接住。 */
 class EarlyResponse extends Error {
@@ -56,7 +56,6 @@ export async function POST(request: NextRequest, { params }: ContractRouteCtx) {
           return read.value;
         },
         signing,
-        now: new Date(),
         authorize: (tx, contractId) => authorizeIgnoringState(tx, 'contract.draft_send', { type: 'contract', id: contractId }),
       },
       id,

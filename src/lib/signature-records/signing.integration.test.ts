@@ -125,15 +125,15 @@ async function setup({ registry = seed, provider = createMockProvider(), wrapSub
   });
   const subject = { type: 'contract', id } as const;
   const send = (p: Extract<PreparedContractSend, { ok: true }> = prepared) =>
-    signing.send(subject, document, p.signers, { context: p.sendContext });
+    kit.asSeed(() => signing.send(subject, document, p.signers, { context: p.sendContext, at: new Date(SEND_AT) }));
   const taskRef = async () =>
     (await inA((tx) => tx.query<{ ref: string }>('SELECT provider_task_ref AS ref FROM org.sign_tasks WHERE subject_id = $1', [id])))
       .rows[0].ref;
   const deliver = async (action: string, email: string, at: string) =>
-    signing.ingestWebhook(
+    kit.asSeed(async () => signing.ingestWebhook(
       JSON.stringify({ resource_id: await taskRef(), resource_type: 'task', action_name: action, event_email: email, event_datetime: unixOf(at) }),
       new Headers(),
-    );
+    ));
   return { id, prepared, signing, subject, send, deliver };
 }
 

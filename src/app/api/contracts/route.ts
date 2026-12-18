@@ -75,12 +75,11 @@ async function createFromCaseKind(input: {
   return inOrgTxAs(async (tx, rc) => {
     // 以物件為對象授權：看不到的物件、不存在的物件與沒有權限，Forbidden 轉成同一個「不存在」回應
     await authorize(tx, 'contract.draft_send', { type: 'property', id: propertyId });
-    // 核心在 lib/contracts/create-draft.ts（種子共用）。時間取處理當下的系統時間，不讀請求內容
+    // 核心在 lib/contracts/create-draft.ts（種子共用）。不傳時間，由資料庫在寫入當下取，不讀請求內容
     const result = await createCaseDraftFromProperty(
       tx,
       { orgId: rc.orgId, partyId: rc.partyId, hasPracticeEntity: rc.hasPracticeEntity },
       { propertyId, caseKind, requestId: input.request_id, inquiryId: input.inquiry_id },
-      new Date(),
     );
     return draftCreateResponse(result, () => propertyNotFound());
   });

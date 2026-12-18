@@ -31,7 +31,7 @@ import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { getProperty } from '../properties';
 import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, SubleaseContractFields } from '../types';
-import { assertClock } from '../pg/clock';
+import { assertClock, dbNow } from '../pg/clock';
 import { createContract } from './repository';
 
 // 建立案件與合約草稿的核心（route 與種子共用）。三種來源：
@@ -41,8 +41,11 @@ import { createContract } from './repository';
 // 規則與每一條的來源寫在 src/app/api/contracts/route.ts、management-route.ts、letting-mandate-route.ts 的註解，這裡不重複。
 //
 // 這裡的函式在呼叫端已開好的組織交易內執行，不開交易，也不檢查權限：route 先 authorize，種子是示範資料的建立者。
-// 時間由呼叫端傳入：route 傳處理當下的時間，種子傳回溯的時間。這些函式不讀時鐘。
-// 被擋下時什麼都沒寫（案件建立函式在寫入前就丟錯），所以回傳拒絕時，呼叫端的交易不留半套資料。
+// 時間：route 不傳（at 是 undefined），由資料庫在寫入當下取（control.clock_now()，網站的身分永遠是資料庫時間），
+// 所以應用伺服器與資料庫的時鐘有差，也不會被時間規則擋下。只有種子傳回溯的時間。
+// 進場先呼叫 assertClock：網站的身分傳與資料庫時間差超過 5 分鐘的值被擋下；種子的身分放行，並在稽核鏈記一筆 demo_seed.write
+// （案件、案件歷程、案件連結與合約的回溯時間都隨這一筆記錄，案件連結另有資料庫函式自己的紀錄）。
+// 回傳拒絕時沒有寫案件與合約。進場的 assertClock 在種子的身分下已經記了稽核（那是「嘗試帶入時間」的紀錄），不屬於案件資料。
 
 /** 呼叫者在組織內的身分。 */
 export interface DraftActor {
@@ -71,10 +74,13 @@ export interface PropertyDraftInput {
   requestId?: unknown;
   /** 租賃案件從詢問擬約。格式錯誤、不屬於這個物件的刊登時回 inquiry_invalid。 */
   inquiryId?: unknown;
+  /** 從詢問擬約時覆蓋租期。只有種子傳（route 不傳，也不讀請求內容）。 */
+  leaseTerm?: { start?: string; end?: string };
 }
 
 /** 從物件與案件種類建立（MIL-209，ADR-0030）。 */
-export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, input: PropertyDraftInput, now: Date): Promise<DraftCreateResult> {
+export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, input: PropertyDraftInput, at?: Date): Promise<DraftCreateResult> {
+  const now = at ?? (await dbNow(tx));
   const { caseKind, propertyId } = input;
   await assertClock(tx, 'case.create', now);
   const type = contractTypeForNewCase(caseKind);
@@ -141,7 +147,8 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
       ...lease,
       rent: inquiry.rent,
       deposit: inquiry.deposit,
-      startDate: inquiry.availableFrom ?? lease.startDate,
+      startDate: input.leaseTerm?.start ?? inquiry.availableFrom ?? lease.startDate,
+      ...(input.leaseTerm?.end ? { endDate: input.leaseTerm.end } : {}),
       ...(inquiry.phone ? { partyB: { ...lease.partyB, phone: inquiry.phone } } : {}),
     };
   }
@@ -152,7 +159,8 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
 }
 
 /** 業者從已接受的申請建立委託管理案件與合約草稿（MIL-212 資料段一，ADR-0029、ADR-0030 決議 1）。 */
-export async function createManagementCaseDraft(tx: OrgTx, actor: DraftActor, input: { requestId: string }, now: Date): Promise<DraftCreateResult> {
+export async function createManagementCaseDraft(tx: OrgTx, actor: DraftActor, input: { requestId: string }, at?: Date): Promise<DraftCreateResult> {
+  const now = at ?? (await dbNow(tx));
   await assertClock(tx, 'case.create', now);
   // 委託案件來自申請，主辦組織是申請的業者那一方：沒有執業主體的組織沒有業者的角色（#855 丙段）
   const hostRole = actor.hasPracticeEntity ? 'practice' : 'owner';
@@ -192,7 +200,8 @@ export async function createManagementCaseDraft(tx: OrgTx, actor: DraftActor, in
 }
 
 /** 經紀業者從已接受的委託租賃申請建立委託租賃案件與契約草稿（#855，ADR-0106 決議 1、ADR-0112 決議 10）。 */
-export async function createLettingMandateCaseDraft(tx: OrgTx, actor: DraftActor, input: { requestId: string; rentalUnitId: string | null }, now: Date): Promise<DraftCreateResult> {
+export async function createLettingMandateCaseDraft(tx: OrgTx, actor: DraftActor, input: { requestId: string; rentalUnitId: string | null }, at?: Date): Promise<DraftCreateResult> {
+  const now = at ?? (await dbNow(tx));
   await assertClock(tx, 'case.create', now);
   const hostRole = actor.hasPracticeEntity ? 'practice' : 'owner';
   const practice = hostRole === 'practice' ? practiceFactsFor('letting_mandate', await loadPracticeEligibility(tx, now)) : null;

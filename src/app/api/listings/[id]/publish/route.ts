@@ -37,7 +37,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     const broker = eligibility.requiresDesignatedBroker ? (await brokerCandidates(tx, now)).find((b) => b.employmentId === body.broker_employment_id) : undefined;
     if (eligibility.requiresDesignatedBroker && !broker) return jsonError(409, '發布前請指定一位貴公司可簽章的經紀人', 'broker_required');
     const basis = { sourceCaseId: eligibility.caseId, listerLabel: await listerNameFor(tx, eligibility), brokerEmploymentId: broker?.employmentId ?? null };
-    if (!(await publishListing(tx, id, basis, now))) return jsonError(409, '這個租賃單位已有刊登中的刊登', 'unit_already_listed');
+    if (!(await publishListing(tx, id, basis))) return jsonError(409, '這個租賃單位已有刊登中的刊登', 'unit_already_listed');
     return jsonOk({ data: { id, status: 'published' } });
   });
   // 交易結束後才記，另開一個沒有組織脈絡的交易（#824）

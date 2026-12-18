@@ -46,12 +46,12 @@ BEGIN
   END IF;
   IF TG_OP = 'UPDATE' THEN
     UPDATE registry.case_terms
-       SET state = NEW.state, term_start = NEW.term_start, term_end = NEW.term_end, changed_at = coalesce(NEW.updated_at, now())
+       SET state = NEW.state, term_start = NEW.term_start, term_end = NEW.term_end, changed_at = control.clock_now()
      WHERE case_id = NEW.id;
   END IF;
   IF NEW.rental_unit_id IS NOT NULL THEN
     INSERT INTO registry.case_terms (case_id, rental_unit_id, org_id, case_kind, state, term_start, term_end, changed_at)
-    VALUES (NEW.id, NEW.rental_unit_id, NEW.org_id, NEW.case_kind, NEW.state, NEW.term_start, NEW.term_end, coalesce(NEW.updated_at, NEW.created_at, now()))
+    VALUES (NEW.id, NEW.rental_unit_id, NEW.org_id, NEW.case_kind, NEW.state, NEW.term_start, NEW.term_end, control.clock_now())
     ON CONFLICT (case_id, rental_unit_id) DO NOTHING;
   END IF;
   RETURN NULL;
@@ -153,19 +153,25 @@ GRANT EXECUTE ON FUNCTION registry.case_term_available(text, date, date) TO app_
 -- 誰能呼叫：app_rw，在組織脈絡內，案件必須是呼叫者組織自己的。其他情況回零列。
 -- 回什麼：每一個已連結的前提一列 (kind, effective)。不回前提案件的編號、組織與期間（ADR-0112 決議 3）。
 -- 已生效要三件事都成立：生效中、最後一天還沒過、涵蓋同一個租賃單位。
+-- p_today：網站的身分必須傳資料庫的今天（control.require_today），種子不受限（#856，ADR-0115）。
 CREATE FUNCTION registry.case_prerequisites(p_case_id text, p_today date)
 RETURNS TABLE (kind text, effective boolean)
-LANGUAGE sql STABLE
+LANGUAGE plpgsql STABLE
 SECURITY DEFINER
 SET search_path = registry, pg_temp
 AS $$
+#variable_conflict use_column
+BEGIN
+  PERFORM control.require_today(p_today);
+  RETURN QUERY
   SELECT l.kind,
          EXISTS (
            SELECT 1 FROM registry.case_terms mine
              JOIN registry.case_terms p ON p.case_id = l.prerequisite_case_id AND p.rental_unit_id = mine.rental_unit_id
             WHERE mine.case_id = l.case_id AND registry.case_in_force(p.case_kind, p.state, p.term_end, p_today))
     FROM org.case_links l
-   WHERE l.case_id = p_case_id AND l.org_id = nullif(current_setting('app.org_id', true), '')
+   WHERE l.case_id = p_case_id AND l.org_id = nullif(current_setting('app.org_id', true), '');
+END
 $$;
 REVOKE ALL ON FUNCTION registry.case_prerequisites(text, date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.case_prerequisites(text, date) TO app_rw;
@@ -182,6 +188,7 @@ DECLARE
   v_org    text := nullif(current_setting('app.org_id', true), '');
   v_broker text;
 BEGIN
+  PERFORM control.require_today_w(p_today, 'registry.link_brokering_case');
   SELECT b.case_id INTO v_broker
     FROM registry.case_terms mine
     JOIN registry.case_terms b ON b.rental_unit_id = mine.rental_unit_id AND b.case_kind = 'letting_mandate'

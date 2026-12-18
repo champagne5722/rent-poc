@@ -541,7 +541,6 @@ export function createSigningModule({
       // 方式可能來自請求內容，先檢查再取服務商。沒給時是線上
       const method = options.method ?? 'online';
       if (!SIGNING_METHODS.includes(method)) throw new SigningRefusal(400, '不支援的簽署方式');
-      const at = options.at ?? now();
       const chosen = providerForMethod(method);
       // 簽署人驗證設定合進每位簽署人（席位覆寫優先）。手機號碼只在記憶體，建立任務之後就丟掉
       const verifying = signers.map((signer) => ({ ...signer, verifyMethods: effectiveVerifyMethods(signer, signerVerification) }));
@@ -556,7 +555,7 @@ export function createSigningModule({
         }
         // 先擋下來，才不會在服務商多建一個用不到的任務
         if (await findSignTask(tx, subject)) throw new SigningRefusal(409, '這個簽署標的已有簽署任務');
-        await subscriber.beforeSend?.(tx, subject, { method, at });
+        await subscriber.beforeSend?.(tx, subject, { method, ...(options.at ? { at: options.at } : {}) });
         await recoverStaleOutbox(tx, subject);
         const { row, created } = await enqueueOutbox(tx, { action: 'create_sign_task', subject, sending: true });
         if (!created) throw new SigningRefusal(409, '送簽處理中，請稍後再試');
@@ -593,6 +592,8 @@ export function createSigningModule({
 
       try {
         await db.inOrg(ctx, async (tx) => {
+          // 送簽時間在這裡才取：服務商建立任務前後可能隔很久，寫入的時間不能是請求一開始的時間（#856）
+          const at = options.at ?? now();
           const inserted = await insertSignTask(tx, { provider: chosen.id, taskRef, subject, signers: stored, createdAt: at.toISOString() });
           // 簽署標的或服務商任務編號已有簽署任務：丟例外讓交易回滾，合約維持草稿
           if (!inserted) throw new SigningRefusal(409, '簽署標的或服務商任務編號已有簽署任務');

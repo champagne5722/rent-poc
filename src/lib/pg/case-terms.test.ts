@@ -156,8 +156,9 @@ describe('租約與包租的期間不得並存（#855 丁段，ADR-0013 決議 1
 });
 
 describe('前提案件是否生效', () => {
+  // 日期是固定的（TODAY 在未來），網站的身分只收資料庫的今天（#856），所以這組測試用種子的身分問
   const prerequisites = (orgId: string, caseId: string, today = TODAY) =>
-    inOrg(orgId, (tx) => tx.query('SELECT kind, effective FROM registry.case_prerequisites($1, $2)', [caseId, today])).then((r) => r.rows);
+    asSeed(db, () => inOrg(orgId, (tx) => tx.query('SELECT kind, effective FROM registry.case_prerequisites($1, $2)', [caseId, today]))).then((r) => r.rows);
 
   it('轉租：包租生效中而且還沒過迄日才算生效', async () => {
     const master = await newCase(operator, 'master_lease', { end: TODAY });
@@ -172,7 +173,7 @@ describe('前提案件是否生效', () => {
   it('仲介成交：平台把別的組織的經紀業者帶入，主辦組織只讀得到生效與否', async () => {
     const letting = await newCase(broker, 'letting_mandate');
     const lease = await newCase(owner, 'lease', { state: 'draft' });
-    const linked = await inOrg(owner, (tx) => tx.query<{ ok: boolean }>('SELECT registry.link_brokering_case($1, $2) AS ok', [lease, TODAY]));
+    const linked = await asSeed(db, () => inOrg(owner, (tx) => tx.query<{ ok: boolean }>('SELECT registry.link_brokering_case($1, $2) AS ok', [lease, TODAY])));
     expect(linked.rows).toEqual([{ ok: true }]);
     expect(await prerequisites(owner, lease)).toEqual([{ kind: 'brokered_under', effective: true }]);
     // 前提案件的內容讀不到
@@ -185,7 +186,7 @@ describe('前提案件是否生效', () => {
 
   it('沒有生效的委託租賃，或案件不是自己的草稿：不帶入', async () => {
     const lease = await newCase(owner, 'lease', { state: 'draft' });
-    const link = (orgId: string) => inOrg(orgId, (tx) => tx.query<{ ok: boolean }>('SELECT registry.link_brokering_case($1, $2) AS ok', [lease, TODAY])).then((r) => r.rows[0]!.ok);
+    const link = (orgId: string) => asSeed(db, () => inOrg(orgId, (tx) => tx.query<{ ok: boolean }>('SELECT registry.link_brokering_case($1, $2) AS ok', [lease, TODAY]))).then((r) => r.rows[0]!.ok);
     expect(await link(owner)).toBe(false);
     await newCase(broker, 'letting_mandate');
     expect(await link(operator)).toBe(false);

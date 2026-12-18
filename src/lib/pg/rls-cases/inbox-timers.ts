@@ -5,8 +5,9 @@ const controlTables: Record<string, ControlTableException> = {
   'control.inbox_messages': {
     reason:
       'webhook 沒有組織脈絡，先寫這張表再處理（ADR-0020 決議 5、9）。只存標準化事件與 body 雜湊，不存原始 body。' +
-      '處理時在組織交易內更新狀態，所以 app_rw 要有 UPDATE。事件到達的紀錄不刪',
-    appRw: ['SELECT', 'INSERT', 'UPDATE'],
+      'app_rw 只能讀：寫入經 control.inbox_insert（只收驗簽後的欄位，received_at 由資料庫寫），狀態轉移經 control.inbox_transition' +
+      '（#856，ADR-0115，服務商的事件時間不得由網站直接寫）。事件到達的紀錄不刪',
+    appRw: ['SELECT'],
   },
   'control.timer_fires': {
     reason:

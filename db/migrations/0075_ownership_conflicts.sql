@@ -219,9 +219,12 @@ BEGIN
     RETURN QUERY SELECT 'not_found'::text, NULL::text;
     RETURN;
   END IF;
-  IF v_when > now() OR v_when < v_c.created_at THEN
+  -- 聯絡時間是營運者事後補登的（電話聯絡之後才記），所以不套用「現在前後 5 分鐘」的規則（ADR-0115 的例外）。
+  -- 界線：不得早於衝突個案建立，不得晚於資料庫時間 300 秒。種子的身分也適用，只多記一筆稽核。
+  IF v_when > clock_timestamp() + interval '300 seconds' OR v_when < v_c.created_at THEN
     RAISE EXCEPTION '聯絡時間不得晚於現在，也不得早於衝突建立' USING ERRCODE = '22023';
   END IF;
+  PERFORM control.note_demo_write('registry.record_ownership_contact', v_when);
 
   INSERT INTO registry.ownership_contacts (id, conflict_id, target, channel, outcome, contacted_at, recorded_by)
   VALUES (p_contact_id, v_c.id, p_target, p_channel, btrim(p_outcome), v_when, v_op);

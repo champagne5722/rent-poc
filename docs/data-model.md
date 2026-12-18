@@ -343,7 +343,7 @@
 
 #### 日期
 
-寫入函式都收 `now`，由呼叫端注入。route 傳處理當下的時間，種子傳回溯的時間。時間不得來自請求內容。
+寫入函式的時間參數是選填。route 不傳，由資料庫在寫入當下取；種子傳回溯的時間。時間不得來自請求內容。
 
 #### 時間的規則（#856，ADR-0115）
 
@@ -352,13 +352,13 @@
 | 項目 | 規則 |
 | -- | -- |
 | 種子的身分 | 資料庫登入身分（`session_user`）是 `demo_seeder`。這個角色不在 migration 建立，由示範站與本機開發的建置步驟建立（`node scripts/db/create-demo-seeder.mjs`，內容在 `db/demo-seeder.sql`），測試的 `createTestDb` 也會建。正式環境不建。 |
-| 網站的身分 | 每個收 `p_now` 或 `p_at` 的資料庫函式呼叫 `control.clock_ok` 或 `control.require_clock_w`：與資料庫時間相差超過 300 秒時丟 `22023`，過去與未來都擋。 |
-| 直接寫表的路徑 | 合約的建立與送簽歷程、簽署任務的建立由觸發器擋；建案、送簽、模擬簽署與營運端員工的 lib 函式進場呼叫 `assertClock`（`src/lib/pg/clock.ts`）。 |
+| 網站的身分 | 每個收時間或日期參數的資料庫函式呼叫 `control.clock_ok`、`control.require_clock_w` 或 `control.require_today`：與資料庫時間相差超過 300 秒（日期是資料庫的今天）時丟 `22023`，過去與未來都擋。 |
+| 直接寫表的路徑 | 合約的建立與送簽歷程、簽署任務的建立、刊登的發布與下架時間由觸發器擋；服務商事件的時間（簽署、完成、拒簽、撤回）界線是不早於簽署任務建立、不晚於現在 300 秒；webhook 收件匣只經 `control.inbox_insert` 與 `control.inbox_transition` 寫；建案、送簽、模擬簽署與營運端員工的 lib 函式進場呼叫 `assertClock`（`src/lib/pg/clock.ts`）。 |
 | 稽核 | 種子每一筆帶入時間的寫入，在稽核鏈記 `demo_seed.write`：種類、帶入的時間與實際寫入的時間。 |
 | 沒有時間參數的判定 | 讀取當下才判定的規則（申請接受 30 天後失效）用 `control.clock_now()`。種子在交易內呼叫 `setSeedClock(tx, at)`，其他身分永遠讀到資料庫時間。 |
-| 新增函式 | 收 `p_now` 或 `p_at` 而且 `app_rw` 能執行的函式必須呼叫時間檢查，會寫入的函式還要呼叫 `require_clock_w` 或 `note_demo_write`。`src/lib/pg/clock-window.test.ts` 用系統目錄逐一檢查。 |
+| 新增函式 | 參數型別是 `date`、`timestamp`、`timestamptz` 而且 `app_rw` 能執行的函式必須呼叫時間檢查（例外要在測試的白名單寫理由），會寫入的函式還要呼叫 `require_clock_w` 或 `note_demo_write`。`src/lib/pg/clock-window.test.ts` 用系統目錄逐一檢查。 |
 | 測試 | 暫時換成種子身分：`asSeed(db, fn)`（`src/lib/pg/test-harness.ts`）。正式環境沒有這個角色：`src/lib/pg/demo-seeder-absent.test.ts`。 |
-| 簽署時間 | 簽署模組的 `send` 與 `simulateEvent` 收選項 `at`。route 傳的是自己的系統時間，不讀請求內容：`contracts.send-time.route.test.ts` 確認請求帶 `at`、`now`、`occurred_at` 都不影響時間。 |
+| 簽署時間 | 簽署模組的 `send` 與 `simulateEvent` 收選項 `at`。route 不傳 `at`，由資料庫在寫入當下取，不讀請求內容：`contracts.send-time.route.test.ts` 確認請求帶 `at`、`now`、`occurred_at` 都不影響時間。 |
 
 這一輪補上的漏洞：`registry.create_mandate_request`、`submit_mandate_request`、`withdraw_mandate_request`、`confirm_mandate_request_draft`、`attach_mandate_request_transcript` 與六個讀取函式原本沒有檢查。`decline_mandate_request`、`end_mandate_request`、`accept_mandate_request` 與 `expire_mandate_requests` 原本只擋未來，過去的時間讓已失效的申請復活。`registry.create_titleholder`（0325）、`org.assign_broker`、`org.submit_property_disclosure`、`registry.unlist_expired_master_lease` 也沒有檢查。
 

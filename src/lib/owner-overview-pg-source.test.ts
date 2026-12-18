@@ -205,7 +205,7 @@ async function attachSigning(hostOrgId: string, caseId: string, signers: SignerS
       await db.query(
         `INSERT INTO org.signers (id, org_id, sign_task_id, position, role, name, email, status, signed_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [newUlid(), hostOrgId, taskId, position, seat.role, `簽署人${position}姓名`, `signer-${position}@secret.example`, seat.status, seat.status === 'signed' ? new Date('2026-11-20T00:00:00Z') : null],
+        [newUlid(), hostOrgId, taskId, position, seat.role, `簽署人${position}姓名`, `signer-${position}@secret.example`, seat.status, seat.status === 'signed' ? new Date(Date.now() + 1000) : null],
       );
     }
     await db.query(ATTACH_CONTRACT_SQL, [caseId, contractId]);

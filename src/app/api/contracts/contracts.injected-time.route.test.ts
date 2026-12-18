@@ -104,6 +104,35 @@ describe('網站的身分不能帶入過去的時間（#856，ADR-0115）', () =
   });
 });
 
+describe('正式路徑不帶時間，由資料庫在寫入當下取（#856 審查）', () => {
+  it('建案：核心不傳時間時，時間是資料庫的現在（control.clock_now()）', async () => {
+    const propertyId = await verifiedProperty();
+    const before = Date.now();
+    const result = await orgTx((tx) => createCaseDraftFromProperty(tx, { orgId: kit.orgA, partyId: TEST_PARTY_ID, hasPracticeEntity: false }, { propertyId, caseKind: 'lease' }));
+    expect(result).toMatchObject({ kind: 'created' });
+    if (result.kind !== 'created') return;
+    const created = new Date((await orgTx((tx) => getContract(tx, result.contractId)))!.created_at).getTime();
+    expect(created).toBeGreaterThanOrEqual(before - 2000);
+    expect(created).toBeLessThanOrEqual(Date.now() + 2000);
+  });
+
+  it('建案的三條 route 與送簽的 route 不讀應用伺服器的時鐘：route 的原始碼沒有 new Date()', () => {
+    for (const file of ['route.ts', 'management-route.ts', 'letting-mandate-route.ts', '[id]/send/route.ts']) {
+      const source = fs.readFileSync(new URL(`./${file}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+      expect(source, file).not.toMatch(/new Date\(\)/);
+    }
+  });
+
+  it('送簽：核心不傳時間時照常送簽，簽署任務的建立時間是寫入當下', async () => {
+    const id = await readyDraft();
+    const before = Date.now();
+    const result = await sendContractForSigning({ inOrg: orgTx, signing }, id, 'online');
+    expect(result).toMatchObject({ kind: 'sent' });
+    const { rows } = await orgTx((tx) => tx.query<{ created_at: Date }>('SELECT created_at FROM org.sign_tasks WHERE subject_id = $1', [id]));
+    expect(rows[0].created_at.getTime()).toBeGreaterThanOrEqual(before - 2000);
+  });
+});
+
 describe('lib 函式以注入的時間建案與送簽', () => {
   it('建案：合約的建立時間、案件的建立事件與合約的歷程都是注入的時間', async () => {
     const propertyId = await verifiedProperty();

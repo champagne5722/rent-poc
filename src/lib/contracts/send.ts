@@ -26,13 +26,14 @@ import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { statusAnnexOf } from '../status-annex';
 import { statusAnnexPageMap } from '../status-annex/server';
 import type { Contract } from '../types';
-import { assertClock } from '../pg/clock';
+import { assertClock, dbNow } from '../pg/clock';
 import { getContract, getContractCaseId, saveDraft, setDraftSigningMethod } from './repository';
 
 // 合約送簽的核心（route 與種子共用）。驗證欄位 → 審閱期等送簽前檢查 → 產出 PDF → 交給簽署模組
 // （建立簽署任務，合約進入「待乙方簽」）。紙本送出與線上送簽用同一組檢查（MIL-249）。
 //
-// 時間由呼叫端注入（deps.now）：route 傳處理當下的時間，種子傳回溯的時間。
+// 時間：route 不傳 deps.now，由資料庫在寫入當下取。簽署任務與送簽歷程在「產出 PDF、呼叫簽署服務商」之後才寫入，
+// 這段可能超過 5 分鐘，所以不能用請求一開始的時間（會被時間規則擋下，留下孤兒任務）。只有種子傳 deps.now（回溯的時間）。
 // 資料庫只對種子的身分收過去的時間，網站的請求傳過去的時間會被擋下（#856，db/migrations/0001 的 control.clock_ok）。
 // 時間不得來自請求內容。
 //
@@ -46,8 +47,8 @@ export interface ContractSendDeps {
   inOrg: <R>(fn: (tx: OrgTx) => Promise<R>) => Promise<R>;
   /** 簽署模組。route 傳 `signing`，種子傳自己用假時鐘建的模組。 */
   signing: Pick<SigningModule, 'send'>;
-  /** 處理當下的時間。 */
-  now: Date;
+  /** 回溯的時間，只有種子傳。沒傳時，每一筆寫入由資料庫在寫入當下取時間。 */
+  now?: Date;
   /** 權限檢查，在第一個交易內呼叫。route 傳 authorizeIgnoringState，種子不傳。 */
   authorize?: (tx: OrgTx, contractId: string) => Promise<unknown>;
 }
@@ -67,17 +68,18 @@ export type ContractSendResult =
 const refused = (status: number, message: string, code?: string): ContractSendResult => ({ kind: 'refused', status, message, ...(code ? { extra: { code } } : {}) });
 
 export async function sendContractForSigning(deps: ContractSendDeps, id: string, method: SigningMethod): Promise<ContractSendResult> {
-  const { inOrg, now } = deps;
+  const { inOrg } = deps;
   // 合約與分流條件在同一個交易讀。產 PDF 與呼叫簽署服務商都在交易外
   const read = await inOrg(async (tx) => {
     await deps.authorize?.(tx, id);
-    await assertClock(tx, 'contract.send', now);
+    const stamp = deps.now ?? (await dbNow(tx));
+    await assertClock(tx, 'contract.send', stamp);
     const found = await getContract(tx, id);
-    return found ? { contract: found, inputs: await loadSendInputs(tx, id), mandateItems: found.contract_type === 'management' ? await getMandateItems(tx, id) : undefined } : null;
+    return found ? { stamp, contract: found, inputs: await loadSendInputs(tx, id), mandateItems: found.contract_type === 'management' ? await getMandateItems(tx, id) : undefined } : null;
   });
   if (!read) return { kind: 'not_found' };
   let { contract }: { contract: Contract } = read;
-  const { inputs, mandateItems } = read;
+  const { inputs, mandateItems, stamp: now } = read;
   if (contract.status !== 'draft') return refused(409, '僅草稿可送簽');
   // 平台帶入的欄位（業者與執業人員的登記資料，委託管理與委託租賃另有建號與權利範圍）送簽前重新帶入（MIL-212、#855）：
   // 草稿存檔之後所有權部或登錄有變時以最新的為準。使用者填的值不會被蓋掉
@@ -174,12 +176,12 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
       {
         context: prepared.sendContext,
         method,
-        at: now,
+        ...(deps.now ? { at: deps.now } : {}),
         ...(paperConsent
           ? {
               alsoInTx: async (tx) => {
                 const caseId = await getContractCaseId(tx, id);
-                if (caseId !== null) await sendConsentOnPaper(tx, caseId, paperConsent.documentId, now);
+                if (caseId !== null) await sendConsentOnPaper(tx, caseId, paperConsent.documentId, deps.now ?? (await dbNow(tx)));
               },
             }
           : {}),
@@ -188,7 +190,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
     let consentFailure: string | null = null;
     if (consent && !paperConsent) {
       try {
-        await sendSubleaseConsent(consent, { signing: deps.signing, at: now });
+        await sendSubleaseConsent(consent, { signing: deps.signing, ...(deps.now ? { at: deps.now } : {}) });
       } catch (e) {
         // 契約書已送出，不能因為附件二失敗就回報整個送簽失敗。案件頁能單獨重送附件二
         console.error(`[signing] 合約 ${contract.id} 已送簽，但附件二送簽失敗：${e instanceof Error ? e.message : String(e)}`);

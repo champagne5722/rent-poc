@@ -1,22 +1,7 @@
-import {
-  abandonCase,
-  attachContract,
-  CaseCreationBlocked,
-  contractTypeForNewCase,
-  createCaseFromProperty,
-  hostRoleOn,
-  linkBrokeringCase,
-  routingForNewCase,
-} from '../../../case-store';
-import { initialFieldsFor, withParty } from '../../../contract-types';
-import { createContract } from '../../../contracts';
-import { annexRowOf } from '../../../equipment';
-import { inquiryForDraft, markInquiryDrafted } from '../../../inquiries';
-import { annexMovables } from '../../../movables';
-import { withRightsScope } from '../../../ownership/consent-facts';
+import { abandonCase } from '../../../case-store';
+import { createCaseDraftFromProperty } from '../../../contracts/create-draft';
+import { assertClock } from '../../../pg/clock';
 import { withTx } from '../../../pg/database';
-import { getProperty } from '../../../properties';
-import type { LeaseContractFields } from '../../../types';
 import type { CaseCode } from '../codes';
 import type { LeaseCase } from '../cases';
 import { blocked, orgOf, record, type SeedCtx } from './ctx';
@@ -30,48 +15,41 @@ const noon = (date: string) => new Date(`${date}T12:00:00+08:00`);
 const NEEDS_ACTIVE_UPSTREAM =
   '代管、居間與轉租的案件要建在「生效中」的委託管理、委託租賃或包租案件之下；那些案件的合約送簽與簽署流程在 route 內（/api/contracts/[id]/send），不能注入時間，案件停在草稿。';
 
+/** 建案核心拒絕（例如物件還沒核對）。迴圈記成「做不到」，不中斷整批。 */
+class LeaseRefused extends Error {}
+
 async function createSelfLease(ctx: SeedCtx, rec: LeaseCase): Promise<string> {
   const org = orgOf(ctx, rec.host);
   const at = noon(rec.createdOn);
   const unit = unitHandle(ctx, rec.units[0]);
   const inquiryId = rec.fromInquiry ? ctx.inquiries.get(rec.fromInquiry) : undefined;
   return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
-    const property = await getProperty(tx, unit.propertyId);
-    if (!property) throw new Error(`${rec.code} 找不到物件`);
-    const hostRole = await hostRoleOn(tx, property.rental_unit_id);
-    const inquiry = inquiryId ? await inquiryForDraft(tx, inquiryId) : null;
-    if (rec.fromInquiry && !inquiry) throw new Error(`${rec.code} 的詢問 ${rec.fromInquiry} 不能擬約`);
-    const caseId = await createCaseFromProperty(
+    // 與 route 同一個核心（lib/contracts/create-draft.ts）：案件、居間連結、合約草稿與詢問擬約都在裡面，種子不複製建案邏輯。
+    // 案件、案件歷程與案件連結的回溯時間因此有 demo_seed.write（ADR-0115）
+    const result = await createCaseDraftFromProperty(
       tx,
-      { orgId: org.orgId, hostRole, lessorPartyId: org.admin.partyId, property, caseKind: 'lease', sourceRequestId: null, sourceInquiryId: inquiryId ?? null },
+      { orgId: org.orgId, partyId: org.admin.partyId, hasPracticeEntity: false },
+      {
+        propertyId: unit.propertyId,
+        caseKind: 'lease',
+        ...(rec.fromInquiry ? { inquiryId } : {}),
+        ...(rec.termStart || rec.termEnd ? { leaseTerm: { ...(rec.termStart ? { start: rec.termStart } : {}), ...(rec.termEnd ? { end: rec.termEnd } : {}) } } : {}),
+      },
       at,
     );
-    const brokerMediated = await linkBrokeringCase(tx, caseId, at);
-    const routing = routingForNewCase(hostRole, 'lease', brokerMediated);
-    if (!routing) throw new Error(`${rec.code} 分流條件算不出來`);
-    const type = contractTypeForNewCase('lease');
-    const equipmentAnnex = (await annexMovables(tx, { rentalUnitId: property.rental_unit_id, contractType: type, caseId })).map(annexRowOf);
-    let fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, equipmentAnnex, routing }));
-    if (inquiry) {
-      fields = withParty({ contract_type: type, fields }, 'party_b', { name: inquiry.name, email: inquiry.email });
-      const lease = fields as LeaseContractFields;
-      fields = {
-        ...lease,
-        rent: inquiry.rent,
-        deposit: inquiry.deposit,
-        startDate: rec.termStart ?? inquiry.availableFrom ?? lease.startDate,
-        ...(rec.termEnd ? { endDate: rec.termEnd } : {}),
-        ...(inquiry.phone ? { partyB: { ...lease.partyB, phone: inquiry.phone } } : {}),
-      } as LeaseContractFields;
+    if (result.kind === 'property_not_found') throw new Error(`${rec.code} 找不到物件`);
+    if (result.kind === 'refused') {
+      if (result.code === 'inquiry_invalid') throw new Error(`${rec.code} 的詢問 ${rec.fromInquiry} 不能擬約`);
+      throw new LeaseRefused(result.code ?? result.message);
     }
-    const contractId = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId }, at);
-    await attachContract(tx, caseId, contractId, { actor: { partyId: org.admin.partyId }, now: at });
-    if (inquiryId) await markInquiryDrafted(tx, inquiryId, contractId);
     if (rec.state === 'aborted') {
-      const result = await abandonCase(tx, caseId, { actorPartyId: org.admin.partyId, reason: '承租人改變主意' }, noon('2026-11-10'));
-      if (!result.ok) throw new Error(`${rec.code} 放棄失敗：${result.reason}`);
+      const abandonedAt = noon('2026-11-10');
+      // 放棄案件直接寫案件歷程，沒有資料庫函式把關，所以進場先記稽核（ADR-0115）
+      await assertClock(tx, 'case.abandon', abandonedAt);
+      const aborted = await abandonCase(tx, result.caseId, { actorPartyId: org.admin.partyId, reason: '承租人改變主意' }, abandonedAt);
+      if (!aborted.ok) throw new Error(`${rec.code} 放棄失敗：${aborted.reason}`);
     }
-    return caseId;
+    return result.caseId;
   });
 }
 
@@ -104,8 +82,8 @@ export async function seedLeaseCases(ctx: SeedCtx): Promise<void> {
       try {
         caseId = await createSelfLease(ctx, rec);
       } catch (error) {
-        if (error instanceof CaseCreationBlocked) {
-          blocked(ctx, `案件：${rec.code}`, `建立被擋下：${error.reasons.map((r) => r.code).join('、')}。`);
+        if (error instanceof LeaseRefused) {
+          blocked(ctx, `案件：${rec.code}`, `建立被擋下：${error.message}。`);
           continue;
         }
         throw error;
