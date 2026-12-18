@@ -6,6 +6,7 @@ import { recordBlockedLayer } from './blocked';
 import { buildOps, runOps } from './chronicle';
 import { seedMovableCatalog, seedOwnerMovables } from './movables';
 import { seedProperties, seedRentalUnits } from './properties';
+import { seedRepairs } from './repairs';
 import type { MockSeedDeps, SeedCtx, SeedStepResult } from './ctx';
 
 // 示範資料的寫入入口（#856）。照 build-order.ts 的順序，一步一步呼叫正式的寫入函式。
@@ -38,6 +39,7 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
   // 申請、案件、合約、刊登與詢問互相牽動，照時間由舊到新一起做（chronicle.ts）
   requests: async (ctx) => {
     await runOps(buildOps(ctx));
+    await seedRepairs(ctx);
     for (const key of ['proxy', 'case_consents', 'disclosure', 'handovers', 'repairs', 'ledger', 'health']) recordBlockedLayer(ctx, key);
   },
 };
