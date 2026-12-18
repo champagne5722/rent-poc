@@ -158,7 +158,7 @@ describe('受託的業者', () => {
   it('讀不到所有權資料時，屬性欄寫明不顯示，不寫持有方式', () => {
     const d = buildLiveAssetDetail(input({ holding: null }), TODAY);
     expect(fact(d, '持有方式')).toEqual([]);
-    expect(fact(d, '所有權人')).toEqual(['受託管理的物件，不顯示所有權資料']);
+    expect(fact(d, '所有權人')).toEqual(['不顯示（受託管理的物件，或所有權還沒核對）']);
   });
 });
 

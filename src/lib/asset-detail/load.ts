@@ -114,7 +114,8 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
 
     // 所有權：自己有已核對節點的組織才有所有權部。受託的業者沒有，持有方式不顯示
     const roster = await getPropertyRoster(tx, id);
-    const trust = ownership.submission?.trust ?? null;
+    // 只有節點已核對時才採用謄本送件的信託欄位；沒核對通過的送件不當依據
+    const trust = ownership.node_status === 'verified' ? (ownership.submission?.trust ?? null) : null;
     const holding = roster
       ? livePropertyHolding({
           ownershipType: roster.ownership_type,

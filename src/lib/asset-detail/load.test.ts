@@ -7,6 +7,7 @@ import { PROPERTIES } from '../demo-seed/mock-data/properties';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
 import { withTx } from '../pg/database';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
+import { taipeiDateOf } from '../review-period';
 import { toDbContext, type RequestContext } from '../request-context';
 import { loadAssetDetailIn, type AssetDetailLoad } from './load';
 
@@ -15,7 +16,7 @@ import { loadAssetDetailIn, type AssetDetailLoad } from './load';
 
 type OrgRc = Extract<RequestContext, { kind: 'org' }>;
 
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = taipeiDateOf(new Date());
 let kit: RouteDb;
 let storeRoot: string;
 
@@ -140,7 +141,7 @@ describe('業者讀受託的資產', () => {
   it('讀不到所有權資料：屬性欄寫明不顯示，沒有持有方式與信託欄位', async () => {
     const d = await detailOf('安家租賃管理股份有限公司', 'RE-08');
     expect(fact(d, '持有方式')).toEqual([]);
-    expect(fact(d, '所有權人')).toEqual(['受託管理的物件，不顯示所有權資料']);
+    expect(fact(d, '所有權人')).toEqual(['不顯示（受託管理的物件，或所有權還沒核對）']);
     expect(d.title).toBe(addressOf('RE-08'));
   });
 

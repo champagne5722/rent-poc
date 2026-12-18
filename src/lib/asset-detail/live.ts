@@ -146,7 +146,7 @@ export function buildLiveAssetDetail(input: LiveAssetInput, today: string): Asse
   const health = healthOf(onUnits.filter(open).length);
   const managers = caseModel.deriveManagers(onUnits.map((c) => ({ caseKind: c.caseKind, state: c.state, hostOrgName: c.hostOrgName })));
   const sizeText = input.size === null ? input.type : `${input.type} ${input.size} 坪`;
-  const holdingLines: AssetFact[] = input.holding ? holdingFacts(input.holding) : [{ label: '所有權人', value: '受託管理的物件，不顯示所有權資料' }];
+  const holdingLines: AssetFact[] = input.holding ? holdingFacts(input.holding) : [{ label: '所有權人', value: '不顯示（受託管理的物件，或所有權還沒核對）' }];
   const facts: AssetFact[] = [
     { label: '健康度', value: health.factValue },
     { label: '地址', value: input.address },
