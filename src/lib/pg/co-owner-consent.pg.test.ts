@@ -111,10 +111,10 @@ describe.skipIf(!adminUrl)('共有人同意門檻（真實 PostgreSQL）', () =>
   it('共用案例表：真實 PostgreSQL 的 numeric 運算與 TypeScript 逐案相同', async () => {
     for (const c of CONSENT_CASES) {
       const rows = consentRows(c.shares).map((r) => ({ row_no: r.rowNo, holder_masked: r.holderMasked, share_num: r.shareNum, share_den: r.shareDen }));
-      const { rows: out } = await dbh.owner.query<{ r: RawConsentEvaluation }>('SELECT registry.evaluate_consent($1::jsonb, $2, $3::integer[]) AS r', [JSON.stringify(rows), c.signer, c.covered ?? []]);
+      const { rows: out } = await dbh.owner.query<{ r: RawConsentEvaluation }>('SELECT registry.evaluate_consent($1::jsonb, $2, $3::integer[], $4) AS r', [JSON.stringify(rows), c.signer, c.covered ?? [], c.allRequired ?? false]);
       const fromDb = consentEvaluationOf(out[0].r);
       expect(fromDb, c.name).toEqual(expectedEvaluation(c));
-      expect(fromDb, c.name).toEqual(evaluateConsent({ rows: consentRows(c.shares), signerRowNo: c.signer, coveredRowNos: c.covered ?? [] }));
+      expect(fromDb, c.name).toEqual(evaluateConsent({ rows: consentRows(c.shares), signerRowNo: c.signer, coveredRowNos: c.covered ?? [], allRequired: c.allRequired }));
     }
   });
 
