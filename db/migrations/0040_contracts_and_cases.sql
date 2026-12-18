@@ -114,8 +114,8 @@ DECLARE
   v_since timestamptz;
 BEGIN
   IF NEW.type IN ('tenant_signed', 'signer_signed', 'declined', 'completed', 'voided') THEN
-    SELECT t.created_at INTO v_since FROM org.sign_tasks t
-     WHERE t.org_id = NEW.org_id AND t.subject_type = 'contract' AND t.subject_id = NEW.contract_id;
+    v_since := org.sign_task_floor(NEW.org_id,
+      (SELECT t.id FROM org.sign_tasks t WHERE t.org_id = NEW.org_id AND t.subject_type = 'contract' AND t.subject_id = NEW.contract_id));
     PERFORM control.require_provider_time(NEW.created_at, v_since, 'org.contract_events');
   ELSE
     PERFORM control.require_clock_w(NEW.created_at, 'org.contract_events');
@@ -338,7 +338,7 @@ DECLARE
 BEGIN
   IF v_input IN ('contract_completed', 'contract_declined', 'contract_voided', 'document_completed', 'document_declined', 'document_voided') THEN
     -- 簽署任務必須屬於這個案件：合約或文件的 case_id 等於這一筆事件的案件。否則網站能指向同組織最早的簽署任務，把事件時間寫回那個時間
-    SELECT t.created_at INTO v_since FROM org.sign_tasks t
+    SELECT org.sign_task_floor(NEW.org_id, t.id) INTO v_since FROM org.sign_tasks t
      WHERE t.org_id = NEW.org_id
        AND ((t.subject_type = 'contract' AND NEW.payload ->> 'contractId' = t.subject_id
              AND EXISTS (SELECT 1 FROM org.contracts c WHERE c.org_id = t.org_id AND c.id = t.subject_id AND c.case_id = NEW.case_id))

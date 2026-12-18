@@ -210,7 +210,7 @@ $$;
 
 -- 服務商事件的時間（簽署、完成、拒簽、撤回、簽署人的簽署時間、失效紀錄的事件時間）。
 -- 這些時間來自簽署服務商，重送時可能比現在早很多（webhook 有驗簽），所以不套用 5 分鐘的過去界線。
--- 界線改成：不得早於該簽署任務的建立時間（p_since），不得晚於資料庫時間 300 秒。
+-- 界線改成：不得早於 p_since 前 60 秒（容差），不得晚於資料庫時間 300 秒。p_since 由 org.sign_task_floor 給：簽署任務、合約或文件、案件三者建立時間中最晚的。
 -- p_since 是空值（找不到簽署任務，例如沒有任務編號的舊合約手動撤回）時，退回一般的 5 分鐘規則。
 -- 種子的身分不受界線限制，但記在稽核鏈。
 CREATE FUNCTION control.require_provider_time(p_at timestamptz, p_since timestamptz, p_kind text) RETURNS void
@@ -229,7 +229,8 @@ BEGIN
     PERFORM control.note_demo_write(p_kind, p_at);
     RETURN;
   END IF;
-  IF p_at < p_since OR p_at > clock_timestamp() + interval '300 seconds' THEN
+  -- 下界留 60 秒容差：服務商的時鐘與平台的時鐘有誤差，事件時間可能比平台記下的任務建立時間早幾秒（ADR-0115 補充 4）
+  IF p_at < p_since - interval '60 seconds' OR p_at > clock_timestamp() + interval '300 seconds' THEN
     RAISE EXCEPTION '服務商事件的時間不得早於簽署任務建立，也不得晚於資料庫時間 5 分鐘' USING ERRCODE = '22023';
   END IF;
 END

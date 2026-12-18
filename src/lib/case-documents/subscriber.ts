@@ -59,9 +59,9 @@ export function createCaseDocumentSubscriber(type: CaseDocumentType, { now: nowO
     const input = caseInputOf(document.id, outcome);
     if (input === null || outcome.type === 'signer_signed') return;
     // 重送的事件：文件已在結束的狀態，不再推進案件
-    if (!(await moveDocument(tx, document.id, outcome.type, at))) return;
-    // 事件時間（at）重送時可能很早，案件這一列的更新時間是處理當下
+    // 事件時間（at）重送時可能很早，文件與案件這一列的更新時間是處理當下
     const processed = await nowIn(tx);
+    if (!(await moveDocument(tx, document.id, outcome.type, at, processed))) return;
     const result = await dispatch(tx, document.caseId, input, { now: at, recordedAt: processed });
     if (justActivated(result)) await onCaseActivated(tx, document.caseId, processed);
   };

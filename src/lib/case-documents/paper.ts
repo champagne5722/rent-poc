@@ -27,7 +27,7 @@ export async function settlePaperConsent(tx: OrgTx, caseId: string, outcome: Pro
   ]);
   if (rows[0]?.completion_method !== 'paper') return null;
   const document = await currentDocument(tx, caseId, 'sublease_consent');
-  if (document?.status !== 'signing' || !(await moveDocument(tx, document.id, outcome.type, at))) return null;
+  if (document?.status !== 'signing' || !(await moveDocument(tx, document.id, outcome.type, at, recordedAt))) return null;
   const documentId = document.id;
   return dispatch(
     tx,
