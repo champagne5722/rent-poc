@@ -10,9 +10,10 @@ import type { Contract } from '../types';
 import { getMandateItems } from '../mandate-schedule/repository';
 import type { OrgTx } from '../pg/with-tx';
 import { taipeiDateOf } from '../review-period';
+import { draftDeadline } from '../my-todo/real-todo';
 import { statusPresentation } from '../status-presentation';
 import { caseNameOf, deriveDetailParts } from './derive';
-import type { CaseDetailItem, CaseDetailPrerequisite, CaseDetailView } from './view';
+import type { CaseDetailDeadline, CaseDetailItem, CaseDetailPrerequisite, CaseDetailView } from './view';
 
 // 新版案件詳情的資料庫讀取（#913）。一個交易內讀出案件、標的、當事人、前提與文件項目，換成 case-model 的 CaseFacts，
 // 再交給和示範資料同一組推導函式（derive.ts）。看得到什麼由資料庫的 RLS 決定：這裡不另做權限判斷，只在讀不到的地方留空。
@@ -162,6 +163,17 @@ function nextStepOf(state: CaseRecord['state'], step: SpineStep, waiting: readon
   return open ? { headline: `${open.title}：${open.next}`, owner: null, tone: 'progress' } : { headline: '沒有待處理的項目', owner: null, tone: 'neutral' };
 }
 
+/**
+ * 草稿案件的待辦期限（#900）：和「我的待辦」同一個函式（draftDeadline）。
+ * 送簽之後、進行中與已結案的待辦還沒有資料庫的事實來源（見 lib/my-todo/real-todo.ts 檔頭），所以只有草稿有。
+ */
+async function readDeadlines(tx: OrgTx, record: CaseRecord, today: string): Promise<CaseDetailDeadline[]> {
+  if (record.state !== 'draft' || record.currentContractId === null) return [];
+  const contract = await getContract(tx, record.currentContractId);
+  const deadline = draftDeadline(record.caseKind as CaseKind, contract?.review_delivered_on ?? null, today);
+  return deadline ? [{ dueLabel: deadline.dueLabel, dueDate: deadline.dueDate, dueText: deadline.dueText, basis: deadline.basis }] : [];
+}
+
 export interface ReadCaseDetailInput {
   caseId: string;
   /** 現在。審閱期與契約期間都以它判斷；呼叫端傳入，這裡不讀時鐘。 */
@@ -218,6 +230,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now }: ReadCaseDetailI
       progress: { done: 0, total: 0 },
       signingItems: [],
       otherItems: [],
+      deadlines: [],
       facts: [...baseFacts, created],
       scope: 'member',
     };
@@ -271,6 +284,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now }: ReadCaseDetailI
     progress: parts.progress,
     signingItems,
     otherItems,
+    deadlines: await readDeadlines(tx, record, today),
     facts: [
       baseFacts[0],
       { label: '步驟', value: `${SPINE_STEP_LABELS[parts.step]}（第 ${parts.stepNumber}／${SPINE_STEPS.length} 步）` },
