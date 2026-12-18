@@ -246,7 +246,7 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
           </DialogHeader>
           <DialogFooter>
             {!demo && (
-              <Button size="sm" asChild>
+              <Button size="sm" variant="secondary" asChild>
                 <Link href={`/properties/${encodeURIComponent(detail.id)}`}>開啟舊版物件頁</Link>
               </Button>
             )}

@@ -61,8 +61,8 @@ describe('物件詳情頁', () => {
     const el = await openNext('RE-05', 'c.admin@example.com');
     expect(el.type).toBe(AssetDetailNext);
     expect(el.props.account).toBe('c.admin@example.com');
-    expect(el.props.accounts.map((a) => a.email)).toEqual(expect.arrayContaining(['chen.ming@example.com', 'c.admin@example.com']));
-    expect(el.props.accounts.map((a) => a.email)).not.toContain('lin@example.com');
+    expect(el.props.accounts!.map((a) => a.email)).toEqual(expect.arrayContaining(['chen.ming@example.com', 'c.admin@example.com']));
+    expect(el.props.accounts!.map((a) => a.email)).not.toContain('lin@example.com');
     expect(el.props.tab).toBe('units');
     expect(renderToStaticMarkup(createElement(AssetDetailNext, el.props))).toContain('示範資料');
   });
@@ -84,7 +84,7 @@ describe('物件詳情頁', () => {
 
   it('沒帶 account 時，用第一個看得到的帳號', async () => {
     const el = await openNext('RE-05');
-    expect(el.props.account).toBe(el.props.accounts[0].email);
+    expect(el.props.account).toBe(el.props.accounts![0].email);
   });
 
   it('沒有登入時導向登入頁，登入後回到新版的同一件資產', async () => {
