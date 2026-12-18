@@ -151,8 +151,9 @@ describe('送簽時間由呼叫端注入', () => {
 });
 
 describe('正式路徑（沒注入時鐘）：沒指定的時間由資料庫取，不用應用伺服器的時鐘（#856，ADR-0115 補充 1）', () => {
-  // 資料庫回報的「現在」。刻意和應用伺服器的時鐘差 2 分鐘（仍在網站可寫的 5 分鐘內），才分得出時間是誰給的
-  const DB_CLOCK = new Date(Date.now() - 2 * 60_000);
+  // 資料庫回報的「現在」。刻意和應用伺服器的時鐘差 2 分鐘（仍在網站可寫的 5 分鐘內），才分得出時間是誰給的。
+  // 取比現在晚：服務商事件的下界含合約的建立時間（ADR-0115 補充 8），合約在測試當下建立，事件時間不能早於它
+  const DB_CLOCK = new Date(Date.now() + 2 * 60_000);
   const clockQueries: string[] = [];
   const dbWithClock: SigningDb = {
     requestOrg: db.requestOrg,

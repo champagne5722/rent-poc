@@ -347,23 +347,33 @@ const audits = async (kind: string) => {
 
 /**
  * 一份合約與它的簽署任務。任務的建立時間是 createdAt，合約的建立時間是 contractAt（預設比任務早一天，與正式流程一致：合約先於送簽建立）。
+ * 帶 caseAt 時先建一個案件（建立時間是 caseAt），合約新增時就掛在這個案件：正式流程只在新增合約時寫案件編號，有簽署任務後不得改（0317 第 4 條）。
  * 用擁有者身分關掉時間觸發器寫入，只有測試這樣做。
  */
-async function seedContractWithTask(createdAt: Date, contractAt: Date = new Date(createdAt.getTime() - 24 * HOUR)) {
+async function seedContractWithTask(createdAt: Date, contractAt: Date = new Date(createdAt.getTime() - 24 * HOUR), caseAt?: Date) {
   await kit.seedBase();
   const contractId = newUlid();
   const taskId = newUlid();
+  const caseId = caseAt ? newUlid() : null;
   await kit.owner(async () => {
     await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
+    if (caseId) {
+      await db.exec('ALTER TABLE org.cases DISABLE TRIGGER cases_time_guard');
+      await db.query(
+        `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, created_at, updated_at) VALUES ($1, current_setting('app.org_id', true), 'lease', 'draft', 'managed', '案件', $2, $2)`,
+        [caseId, caseAt],
+      );
+      await db.exec('ALTER TABLE org.cases ENABLE TRIGGER cases_time_guard');
+    }
     await db.exec('ALTER TABLE org.contracts DISABLE TRIGGER contracts_time_guard');
-    await db.query(`INSERT INTO org.contracts (id, org_id, fields, created_at) VALUES ($1, current_setting('app.org_id', true), '{}'::jsonb, $2)`, [contractId, contractAt]);
+    await db.query(`INSERT INTO org.contracts (id, org_id, fields, created_at, case_id) VALUES ($1, current_setting('app.org_id', true), '{}'::jsonb, $2, $3)`, [contractId, contractAt, caseId]);
     await db.exec('ALTER TABLE org.contracts ENABLE TRIGGER contracts_time_guard');
     await db.exec('ALTER TABLE org.sign_tasks DISABLE TRIGGER sign_tasks_time_guard');
     await db.query(`INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id, created_at) VALUES ($1, $2, 'mock', 'ref-' || $1, 'contract', $3, $4)`, [taskId, ownerOrg, contractId, createdAt]);
     await db.exec('ALTER TABLE org.sign_tasks ENABLE TRIGGER sign_tasks_time_guard');
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
-  return { contractId, taskId };
+  return { contractId, taskId, caseId: caseId ?? '' };
 }
 
 /** 案件的建立時間改成過去（測試用擁有者身分關掉時間觸發器，只有測試這樣做）。 */
@@ -376,6 +386,20 @@ async function backdateCase(caseId: string, at: Date) {
     await db.query(`SELECT set_config('app.org_id', '', false)`);
   });
 }
+
+/** 網站的身分新增案件（時間觸發器照常檢查）。 */
+const insertCase = (id: string, createdAt: Date, updatedAt: Date | null = null) =>
+  withTx(orgCtx(), (tx) =>
+    tx.query(
+      `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, created_at, updated_at) VALUES ($1, current_setting('app.org_id', true), 'lease', 'draft', 'managed', '案件', $2, $3)`,
+      [id, createdAt, updatedAt],
+    ),
+  );
+/** 網站的身分新增案件事件（時間觸發器照常檢查）。 */
+const insertCaseEvent = (caseId: string, type: string, at: Date, payload: Record<string, unknown> = {}) =>
+  withTx(orgCtx(), (tx) =>
+    tx.query(`INSERT INTO org.case_events (id, org_id, case_id, type, payload, occurred_at) VALUES ($1, current_setting('app.org_id', true), $2, $3, $4::jsonb, $5)`, [newUlid(), caseId, type, JSON.stringify(payload), at]),
+  );
 
 const PROVIDER_RANGE = /不得早於簽署任務建立，也不得晚於資料庫時間 5 分鐘/;
 const insertEvent = (contractId: string, type: string, at: Date) =>
@@ -554,17 +578,6 @@ describe('setSeedClock：撥時鐘在稽核鏈留一筆（#5）', () => {
 });
 
 describe('直接寫表的時間欄位：案件、案件事件、合約與營運端資料（#909）', () => {
-  const insertCase = (id: string, createdAt: Date, updatedAt: Date | null = null) =>
-    withTx(orgCtx(), (tx) =>
-      tx.query(
-        `INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title, created_at, updated_at) VALUES ($1, current_setting('app.org_id', true), 'lease', 'draft', 'managed', '案件', $2, $3)`,
-        [id, createdAt, updatedAt],
-      ),
-    );
-  const insertCaseEvent = (caseId: string, type: string, at: Date, payload: Record<string, unknown> = {}) =>
-    withTx(orgCtx(), (tx) =>
-      tx.query(`INSERT INTO org.case_events (id, org_id, case_id, type, payload, occurred_at) VALUES ($1, current_setting('app.org_id', true), $2, $3, $4::jsonb, $5)`, [newUlid(), caseId, type, JSON.stringify(payload), at]),
-    );
 
   it('org.cases：created_at 與 updated_at 超過 5 分鐘被擋（新增與更新），現在通過，更新別的欄位不受影響', async () => {
     await kit.seedBase();
@@ -606,16 +619,8 @@ describe('直接寫表的時間欄位：案件、案件事件、合約與營運�
   });
 
   it('org.case_events：服務商回報的結果（完成、拒簽、撤回，與案件拒絕它們時的 input_rejected）有界線：簽署任務建立之後、不晚於現在 5 分鐘', async () => {
-    const { contractId } = await seedContractWithTask(ago(10 * 24 * HOUR));
-    const caseId = newUlid();
-    await insertCase(caseId, new Date());
-    await backdateCase(caseId, ago(15 * 24 * HOUR));
-    // 合約屬於這個案件，簽署任務才算這個案件的（測試用擁有者身分直接掛上，正式流程由建案與掛合約寫入）
-    await kit.owner(async () => {
-      await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
-      await db.query('UPDATE org.contracts SET case_id = $2 WHERE id = $1', [contractId, caseId]);
-      await db.query(`SELECT set_config('app.org_id', '', false)`);
-    });
+    // 合約屬於這個案件，簽署任務才算這個案件的（合約新增時就掛在案件，與正式流程一致）
+    const { contractId, caseId } = await seedContractWithTask(ago(10 * 24 * HOUR), undefined, ago(15 * 24 * HOUR));
     for (const type of ['contract_completed', 'contract_declined', 'contract_voided']) {
       await expect(insertCaseEvent(caseId, type, ago(2 * 24 * HOUR), { contractId }), `${type} 在任務建立之後`).resolves.toBeTruthy();
       await expect(insertCaseEvent(caseId, type, ago(11 * 24 * HOUR), { contractId }), `${type} 早於任務建立`).rejects.toThrow(PROVIDER_RANGE);
@@ -629,7 +634,10 @@ describe('直接寫表的時間欄位：案件、案件事件、合約與營運�
     const documentId = newUlid();
     await kit.owner(async () => {
       await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
-      await db.query(`INSERT INTO org.documents (id, org_id, case_id, document_type, status) VALUES ($1, $2, $3, 'sublease_consent', 'signing')`, [documentId, ownerOrg, caseId]);
+      // 文件在簽署任務之前建立（服務商事件的下界含文件的建立時間）
+      await db.exec('ALTER TABLE org.documents DISABLE TRIGGER documents_time_guard');
+      await db.query(`INSERT INTO org.documents (id, org_id, case_id, document_type, status, created_at, updated_at) VALUES ($1, $2, $3, 'sublease_consent', 'signing', $4, $4)`, [documentId, ownerOrg, caseId, ago(11 * 24 * HOUR)]);
+      await db.exec('ALTER TABLE org.documents ENABLE TRIGGER documents_time_guard');
       await db.exec('ALTER TABLE org.sign_tasks DISABLE TRIGGER sign_tasks_time_guard');
       await db.query(`INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id, created_at) VALUES ($1, $2, 'mock', 'doc-ref', 'sublease_consent', $3, $4)`, [newUlid(), ownerOrg, documentId, ago(10 * 24 * HOUR)]);
       await db.exec('ALTER TABLE org.sign_tasks ENABLE TRIGGER sign_tasks_time_guard');
@@ -704,7 +712,7 @@ describe('服務商事件的下界：借用別的時間的繞法都被擋下（#
   });
 
   it('改合約的案件：合約有簽署任務之後 case_id 不得修改；沒有簽署任務的合約照舊可以改', async () => {
-    const { contractId } = await seedContractWithTask(taskAt());
+    const { contractId } = await seedContractWithTask(taskAt(), undefined, ago(12 * 24 * HOUR));
     const [caseA, caseB] = [newUlid(), newUlid()];
     await insertCase(caseA, new Date());
     await insertCase(caseB, new Date());
@@ -725,15 +733,7 @@ describe('服務商事件的下界：借用別的時間的繞法都被擋下（#
   });
 
   it('案件的建立時間也是下界：合約與任務很早、案件很晚時，案件事件不得早於案件建立', async () => {
-    const { contractId } = await seedContractWithTask(taskAt(), ago(11 * 24 * HOUR));
-    const caseId = newUlid();
-    await insertCase(caseId, new Date());
-    await backdateCase(caseId, ago(2 * 24 * HOUR));
-    await kit.owner(async () => {
-      await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
-      await db.query('UPDATE org.contracts SET case_id = $2 WHERE id = $1', [contractId, caseId]);
-      await db.query(`SELECT set_config('app.org_id', '', false)`);
-    });
+    const { contractId, caseId } = await seedContractWithTask(taskAt(), ago(11 * 24 * HOUR), ago(2 * 24 * HOUR));
     await expect(insertCaseEvent(caseId, 'contract_completed', ago(5 * 24 * HOUR), { contractId })).rejects.toThrow(PROVIDER_RANGE);
     await expect(insertCaseEvent(caseId, 'contract_completed', ago(24 * HOUR), { contractId })).resolves.toBeTruthy();
     // 合約事件與簽署人的簽署時間也用同一個下界

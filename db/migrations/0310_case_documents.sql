@@ -107,7 +107,7 @@ BEGIN
   IF TG_OP = 'INSERT' OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
     PERFORM control.require_clock_w(NEW.created_at, 'org.documents.created_at');
   END IF;
-  IF NEW.updated_at IS DISTINCT FROM CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE OLD.updated_at END THEN
+  IF (TG_OP = 'INSERT' OR NEW.updated_at IS DISTINCT FROM OLD.updated_at) THEN
     PERFORM control.require_clock_w(NEW.updated_at, 'org.documents.updated_at');
   END IF;
   IF NEW.completed_at IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.completed_at IS DISTINCT FROM OLD.completed_at) THEN
