@@ -407,7 +407,7 @@ CREATE TRIGGER cases_source_sync AFTER INSERT OR UPDATE OR DELETE ON org.cases
 -- 誰能呼叫：只有其他定義者函式與觸發器。app_rw 與 PUBLIC 沒有 EXECUTE。
 -- 回什麼：true 需要同時符合：
 --   a. 申請含這個租賃單位。
---   b. 申請在讀取當下（資料庫的 now()）是 accepted 或 completed。接受後 30 天沒送出合約會失效（registry.mandate_request_status_at），
+--   b. 申請在讀取當下（control.clock_now()，網站的身分是資料庫的 now()，種子在交易內得撥時鐘，見 0001）是 accepted 或 completed。接受後 30 天沒送出合約會失效（registry.mandate_request_status_at），
 --      declined、withdrawn、ended、失效與還沒接受都是 false。
 --   c. 屋主組織在這個租賃單位還有活的節點，物件已成立（owner_holds_unit）。
 -- 為什麼：讀取政策、讀取函式與接受都用這一個判定。此函式不看呼叫者是誰，所以不授權給 app_rw。
