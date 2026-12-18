@@ -1,6 +1,6 @@
 import { caseModel, SPINE_STEPS, SPINE_STEP_LABELS } from '../../case-model';
 import { caseNameOf, deriveDetailParts } from '../../case-detail/derive';
-import type { CaseDetailItem, CaseDetailPrerequisite, CaseDetailView } from '../../case-detail/view';
+import type { CaseDetailDeadline, CaseDetailItem, CaseDetailPrerequisite, CaseDetailView } from '../../case-detail/view';
 import { statusPresentation } from '../../status-presentation';
 import { factsOf, SPEC_NOW } from './case-facts';
 import { orgOfAccount, DEMO_CASE_ACCOUNTS } from './case-list-rows';
@@ -9,7 +9,7 @@ import { CASES, type CaseRec } from './cases';
 import { CONTRACTS } from './contracts';
 import type { AccountEmail, OrgCode } from './codes';
 import { offsetForRunDate, shiftDate, type SpecDate } from './dates';
-import { CASE_ACTION, counterpartyFacts, DEMO_TODO_ACCOUNTS, orgName, personName, propertyAddress, unitsPlace } from './my-todo-rows';
+import { CASE_ACTION, counterpartyFacts, DEMO_TODO_ACCOUNTS, demoTodoRows, orgName, personName, propertyAddress, unitsPlace } from './my-todo-rows';
 import { caseListFor, propertyOfUnit } from './views';
 
 // 新版案件詳情的資料（#874）：把示範資料的案件換成畫面要的形狀。只有純函式，不連資料庫。
@@ -64,7 +64,20 @@ function nextStepOf(c: CaseRec, waiting: readonly string[], items: readonly Case
   return open ? { headline: `${open.title}：${open.next}`, owner: null, tone: 'progress' } : { headline: '沒有待處理的項目', owner: null, tone: 'neutral' };
 }
 
-function detailOf(c: CaseRec, email: AccountEmail, day: (d: SpecDate) => SpecDate): CaseDetailView {
+/**
+ * 這件案件目前待辦的期限與依據（#900）。取自承辦人的「我的待辦」列，文字與推導就是那一份，不另寫一套；
+ * 同一條規則出現多列時只寫一次。
+ */
+function deadlinesOf(c: CaseRec, today: SpecDate): CaseDetailDeadline[] {
+  const seen = new Set<string>();
+  return demoTodoRows(c.assignee, today).flatMap((r) => {
+    if (r.caseId !== c.code || !r.basis || seen.has(r.basis.label)) return [];
+    seen.add(r.basis.label);
+    return [{ dueLabel: r.dueLabel, dueDate: r.dueDate, dueText: r.dueText, basis: r.basis }];
+  });
+}
+
+function detailOf(c: CaseRec, email: AccountEmail, day: (d: SpecDate) => SpecDate, today: SpecDate): CaseDetailView {
   const facts = factsOf(c);
   const otherOperator = new Set(c.links.filter((l) => CASE_LIST.find((x) => x.code === l.prerequisite)!.host !== c.host).map((l) => l.kind));
   const parts = deriveDetailParts({ facts, now: SPEC_NOW, day: (d) => day(d as SpecDate), otherOperator });
@@ -115,6 +128,7 @@ function detailOf(c: CaseRec, email: AccountEmail, day: (d: SpecDate) => SpecDat
     progress,
     signingItems: parts.signingItems.map(withDocument),
     otherItems: parts.otherItems.map(withDocument),
+    deadlines: deadlinesOf(c, today),
     facts: factList,
   };
 }
@@ -128,5 +142,5 @@ export function demoCaseDetail(email: AccountEmail, code: string, today: SpecDat
   const c = CASE_LIST.find((x) => x.code === code);
   if (!c) return null;
   const offset = offsetForRunDate(today);
-  return detailOf(c, email, (d) => shiftDate(d, offset));
+  return detailOf(c, email, (d) => shiftDate(d, offset), today);
 }

@@ -6,9 +6,10 @@ import { useRouter } from 'next/navigation';
 import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/reui/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
+import DeadlineBasis, { BASIS_LIST, BasisItem } from '@/components/my-todo/DeadlineBasis';
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
-import type { CaseDetailItem, CaseDetailPrerequisite, CaseDetailView } from '@/lib/case-detail/view';
+import type { CaseDetailDeadline, CaseDetailItem, CaseDetailPrerequisite, CaseDetailView } from '@/lib/case-detail/view';
 import type { DocumentTone } from '@/lib/case-detail/words';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { cn } from '@/lib/utils';
@@ -75,6 +76,30 @@ function ItemList({ title, count, items, account }: { title: string; count?: str
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+/** 目前待辦的期限與依據（#900）。沒有期限的案件不畫這一段；文字與我的待辦的摘要相同。 */
+function Deadlines({ items }: { items: readonly CaseDetailDeadline[] }) {
+  return (
+    <section aria-label="期限的依據">
+      <SectionHead title="期限的依據" />
+      <div className="space-y-6 border-t pt-3">
+        {items.map((d) => {
+          const due = [d.dueDate, d.dueText].filter(Boolean).join('，');
+          return (
+            <div key={d.basis.label} className="space-y-2.5">
+              {due && (
+                <dl className={BASIS_LIST}>
+                  <BasisItem label={d.dueLabel}>{due}</BasisItem>
+                </dl>
+              )}
+              <DeadlineBasis basis={d.basis} />
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -157,6 +182,7 @@ export default function CaseDetailNext({ detail, account, accounts }: CaseDetail
       aside={{ facts: detail.facts }}
     >
       <NextStepLine headline={nextStep.headline} owner={nextStep.owner} tone={nextStep.tone} />
+      {detail.deadlines.length > 0 && <Deadlines items={detail.deadlines} />}
       {detail.prerequisites.length > 0 && <Prerequisites items={detail.prerequisites} account={account} />}
       {detail.signingItems.length > 0 && <ItemList title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} account={account} />}
       {detail.otherItems.length > 0 && <ItemList title="選填與生效後的文件項目" items={detail.otherItems} account={account} />}
