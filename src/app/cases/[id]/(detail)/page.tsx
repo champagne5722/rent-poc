@@ -1,20 +1,30 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import CaseDetail from '@/components/CaseDetail';
+import CaseDetailNext from '@/components/case-detail/CaseDetailNext';
+import { requestContext } from '@/lib/current-request-context';
+import { demoCaseDetail, detailAccountsFor, resolveDemoDetailAccount } from '@/lib/demo-seed/mock-data/case-detail';
+import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
 import { loadCaseDetail, type CaseDetailLoad } from '@/lib/case-detail-load';
 import { Unauthenticated } from '@/lib/request-context';
+import { taipeiDateOf } from '@/lib/review-period';
 import ForbiddenDetail from './ForbiddenDetail';
 
 export const metadata: Metadata = { title: '案件詳情｜租房雲端管理平台' };
 
 // 案件詳情（MIL-115、MIL-184）：主辦組織的成員看得到全部，管理員與業務人員能加入共同承租人。
 // 資料在 server component 載入，CaseDetail 只管畫面與操作。載入中的骨架畫面在同資料夾的 loading.tsx。
+// 網址帶 ui=next 時是新版的案件詳情（#874），資料用示範資料，account 選示範帳號。資料庫接上後取代下面的舊版。
 export default async function CaseDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ ui?: string | string[]; account?: string | string[] }>;
 }) {
   const { id } = await params;
+  const { ui, account } = await searchParams;
+  if (ui === 'next') return <CaseDetailNextPage id={id} account={typeof account === 'string' ? account : undefined} />;
   let result: CaseDetailLoad;
   try {
     result = await loadCaseDetail(id);
@@ -28,4 +38,20 @@ export default async function CaseDetailPage({
   const { kind: _kind, ...detail } = result;
   void _kind;
   return <CaseDetail caseId={id} detail={detail} />;
+}
+
+/** 新版不讀資料庫，但仍要登入。日期平移到今天（台北日期），所以在 server 端算好再傳。這個帳號看不到的案件是找不到。 */
+async function CaseDetailNextPage({ id, account }: { id: string; account: string | undefined }) {
+  try {
+    await requestContext();
+  } catch (error) {
+    if (!(error instanceof Unauthenticated)) throw error;
+    redirect(`/login?next=${encodeURIComponent(`/cases/${id}?ui=next`)}`);
+  }
+  const accounts = detailAccountsFor(id);
+  // 沒帶 account 時，預設帳號看不到的案件改用第一個看得到的帳號；帶了帳號卻看不到，仍是找不到
+  const email = account === undefined && accounts.length > 0 ? accounts[0].email : resolveDemoDetailAccount(account);
+  const detail = demoCaseDetail(email, id, taipeiDateOf(new Date()) as SpecDate);
+  if (!detail) notFound();
+  return <CaseDetailNext detail={detail} account={email} accounts={accounts} />;
 }

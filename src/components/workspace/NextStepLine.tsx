@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils';
 
 export interface NextStepLineProps {
   headline: string;
-  owner: string;
+  /** 負責的人；還沒有人負責（例如等前提案件生效）時不寫。 */
+  owner?: string | null;
   detail?: string | null;
   tone: StatusTone;
   /** 跟著這一步的輔助操作，例如簽署連結。不放主要動作。 */
@@ -28,7 +29,7 @@ export default function NextStepLine({ headline, owner, detail, tone, children }
       <div className="flex flex-wrap items-center gap-x-2">
         <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[tone])} />
         <h2 className="font-medium">{headline}</h2>
-        <span className="text-muted-foreground">負責人：{owner}</span>
+        {owner && <span className="text-muted-foreground">負責人：{owner}</span>}
       </div>
       {detail && <p className="text-muted-foreground">{detail}</p>}
       {children && <div className="mt-2">{children}</div>}

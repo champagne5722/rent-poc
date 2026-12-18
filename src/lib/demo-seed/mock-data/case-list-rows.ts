@@ -29,7 +29,7 @@ export function resolveDemoCaseAccount(value: string | undefined): AccountEmail 
 const CASE_LIST: readonly CaseRec[] = CASES;
 const ACCOUNT_LIST: readonly { email: AccountEmail; memberships: readonly { org: OrgCode }[] }[] = ACCOUNTS;
 
-function orgOfAccount(email: AccountEmail): OrgCode | null {
+export function orgOfAccount(email: AccountEmail): OrgCode | null {
   return ACCOUNT_LIST.find((a) => a.email === email)?.memberships[0]?.org ?? null;
 }
 

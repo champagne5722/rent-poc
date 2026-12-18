@@ -18,7 +18,7 @@ const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'PageHeader', 'Workspa
 const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[]]> = [
   ['src/app/(workbench)/page.tsx', ['src/components/Workbench.tsx', 'src/components/my-todo/MyTodo.tsx']],
   ['src/app/cases/(list)/page.tsx', ['src/components/CaseList.tsx', 'src/components/case-list/CaseListNext.tsx']],
-  ['src/app/cases/[id]/(detail)/page.tsx', ['src/components/CaseDetail.tsx']],
+  ['src/app/cases/[id]/(detail)/page.tsx', ['src/components/CaseDetail.tsx', 'src/components/case-detail/CaseDetailNext.tsx']],
   ['src/app/contracts/(list)/page.tsx', ['src/components/ContractList.tsx']],
   ['src/app/contracts/[id]/(detail)/page.tsx', ['src/components/ContractDetail.tsx']],
   ['src/app/contracts/[id]/edit/page.tsx', ['src/components/ContractWizard.tsx']],
