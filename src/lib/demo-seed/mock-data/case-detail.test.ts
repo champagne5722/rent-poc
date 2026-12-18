@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { caseModel } from '../../case-model';
 import { statusPresentation } from '../../status-presentation';
 import { CASES } from './cases';
+import { CONTRACTS } from './contracts';
 import type { OrgCode } from './codes';
 import { demoCaseRows } from './case-list-rows';
 import { DEMO_DETAIL_ACCOUNTS, demoCaseDetail, detailAccountsFor, resolveDemoDetailAccount } from './case-detail';
@@ -131,7 +132,22 @@ describe('其他欄位', () => {
   it('文字不出現示範資料的內部代號', () => {
     for (const c of CASES) {
       const d = detail(c.code);
-      expect(JSON.stringify({ ...d, id: '', prerequisites: d.prerequisites.map((p) => ({ ...p, caseId: '' })) }), c.code).not.toMatch(/\b(?:[LMPSR]-\d{2}[a-z]?|RE-\d{2}|OW-[A-Z]+)\b/);
+      expect(JSON.stringify({ ...d, id: '', prerequisites: d.prerequisites.map((p) => ({ ...p, caseId: '' })), signingItems: d.signingItems.map((i) => ({ ...i, documentId: null })), otherItems: d.otherItems.map((i) => ({ ...i, documentId: null })) }), c.code).not.toMatch(/\b(?:[LMPSR]-\d{2}[a-z]?|RE-\d{2}|OW-[A-Z]+)\b/);
+    }
+  });
+});
+
+describe('文件頁的連結（#875）', () => {
+  it('示範資料有合約詳情的案件，合約那一項連到文件頁；其他項目與其他案件沒有連結', () => {
+    for (const c of CASES) {
+      const items = [...detail(c.code).signingItems, ...detail(c.code).otherItems];
+      const linked = items.filter((i) => i.documentId !== null);
+      if (CONTRACTS.some((r) => r.case === c.code)) {
+        expect(linked.map((i) => i.requirementKey), c.code).toEqual([expect.stringMatching(/\.contract$/)]);
+        expect(linked[0].documentId).toBe(c.code);
+      } else {
+        expect(linked, c.code).toEqual([]);
+      }
     }
   });
 });

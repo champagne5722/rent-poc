@@ -7,6 +7,7 @@ import type { DocumentTone } from './words';
 
 /** 文件項目：像議題的子議題，一項一列，寫出狀態與下一步。 */
 export interface CaseDetailItem {
+  requirementKey: string;
   title: string;
   required: boolean;
   status: DocumentStatus;
@@ -14,6 +15,8 @@ export interface CaseDetailItem {
   /** 下一步；已完成的項目沒有。 */
   next: string | null;
   tone: DocumentTone;
+  /** 這一項有文件頁時，文件頁網址上的代號；還沒有文件頁的項目是 null（#875）。 */
+  documentId: string | null;
 }
 
 /**

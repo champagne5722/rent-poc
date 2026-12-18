@@ -1,0 +1,60 @@
+import type { CaseKind } from '../case-model';
+import type { StatusTone } from '../status-presentation';
+
+// 新版文件頁的資料形狀（#875，規格 docs/research/rebuild-845/mock-data-spec-2026-12-17.md 的 4.6）。
+// 合約是案件底下的文件，沒有自己的列表。畫面吃這個形狀，資料目前來自示範資料，之後來自資料庫。
+
+export type SignStatus = 'signed' | 'current' | 'waiting';
+
+export interface ContractDocParty {
+  /** 這一方和案件的關係（case_members.relation），稱謂由關係推導，不看組織種類。 */
+  relation: string;
+  /** 法定稱謂，取自業務定義的席位，例如出租人、承租人、委託人。 */
+  title: string;
+  names: string[];
+  /** 簽署人與當事人不同時的說明，例如法人由代表人簽署。 */
+  note: string | null;
+}
+
+export interface ContractDocSigner {
+  order: number;
+  role: string;
+  name: string;
+  note: string | null;
+  status: SignStatus;
+  statusLabel: string;
+  /** 已簽的日期；還沒簽是 null。 */
+  signedOn: string | null;
+}
+
+export interface ContractDocView {
+  /** 網址上的代號。示範資料用案件代號，資料庫接上後換成文件的 ID。 */
+  id: string;
+  caseId: string;
+  /** 麵包屑的案件名稱：資產名稱。 */
+  caseTitle: string;
+  caseKind: CaseKind;
+  caseName: string;
+  /** 法定文件名，當標題。 */
+  documentName: string;
+  statusLabel: string;
+  host: string;
+  nextStep: { headline: string; owner: string | null; tone: StatusTone };
+  parties: ContractDocParty[];
+  signing: ContractDocSigner[];
+  /** 簽署人與當事人的對照之外，合約條件與紀錄放在右側屬性欄。 */
+  facts: { label: string; value: string }[];
+  /**
+   * 設備附件：每一列指到一件動產（data-model 2.2：movableId 與 provider）。
+   * provider 是 host（主辦組織）或 owner（產權擁有方）；只顯示在畫面，不印在文件上。沒有附件的合約是 null。
+   */
+  equipment: { movableId: string; kind: string; name: string; provider: 'host' | 'owner'; providerLabel: string }[] | null;
+  /** 委託標的清單：每個租賃單位的委託範圍。 */
+  targets: { unit: string; scope: string[] }[] | null;
+  conditionReport: string | null;
+  listing: string | null;
+  derivedFrom: string | null;
+  linkedDocuments: { title: string; statusLabel: string }[];
+  history: { on: string; label: string }[];
+  signingRecord: { downloadable: boolean; label: string };
+}
