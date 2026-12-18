@@ -261,7 +261,8 @@ DATABASE_URL=postgres://demo_seeder:<隨機密碼>@127.0.0.1:5432/rentpoc npm ru
 - 日期以執行日平移：任何一天執行，都有已逾期與將到期的資料。
 - 兩次執行的結果相同：第二次只印「已存在」。
 - 正式的寫入路徑做不到的項目不會被繞過，執行結束時列出項目與原因。
-- 沒設 `FILE_STORE=gcs` 時，謄本、證書與刊登照片寫在本機磁碟，demo 讀不到。設定 `FILE_STORE=gcs`、`GCS_BUCKET_GENERAL` 與 Cloud Storage 的存取憑證。
+- 沒設 `FILE_STORE=gcs` 時，種子把謄本、證書、刊登照片與已簽 PDF 寫在本機磁碟，示範站讀不到。在示範站跑種子時，必須設定 `FILE_STORE=gcs`、`GCS_BUCKET_GENERAL`、`GCS_BUCKET_SIGNED` 與 Cloud Storage 的存取憑證。切換 wizard 已帶這三個變數。沒有應用程式預設憑證時，wizard 請你登入（`gcloud auth application-default login`）。
+- 種子在簽署完成時把已簽 PDF 存進 `GCS_BUCKET_SIGNED`（#934）。網站下載時從那裡讀，所以示範站重新啟動後照樣下載得到。模擬簽署服務商送簽時收到的 PDF 只留在種子執行期間的記憶體，不寫進本機檔案。
 
 ### 在 demo 上走租賃（代管）的骨幹
 

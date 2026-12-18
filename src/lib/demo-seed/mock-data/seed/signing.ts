@@ -9,6 +9,7 @@ import type { OrgContext, OrgTx } from '../../../pg/with-tx';
 import { createLivePracticeRegistry, registerLivePracticeRegistry } from '../../../practice-registry';
 import { createMockProvider } from '../../../signing-module/mock-adapter';
 import { createSigningModule, type SigningModule } from '../../../signing-module/module';
+import type { SigningProvider } from '../../../signing-module/provider';
 import type { OrgCode } from '../codes';
 import { orgOf, type SeedCtx } from './ctx';
 
@@ -16,6 +17,20 @@ import { orgOf, type SeedCtx } from './ctx';
 // 1. 簽署服務商一律是模擬的（不呼叫點點簽）。
 // 2. 組織脈絡固定是這個組織的第一位管理員，不讀請求。
 // 3. 時鐘由種子逐步撥：送簽與每個簽署事件都帶回溯的時間（options.at），資料庫只對 demo_seeder 放行（ADR-0115）。
+//
+// 模擬的簽署服務商一次執行只建一個（#934）。它把送簽時的 PDF 留在記憶體，全員完成時交回來存成已簽 PDF。
+// 送簽與完成在不同的時間點，各自呼叫 seedSigning；服務商各建一個的話，完成時找不到送簽時的 PDF，已簽 PDF 保存失敗。
+// 已簽 PDF 存進 signed-document 的 FileStore（示範站是 Cloud Storage），網站重新啟動後照樣從那裡讀，不依賴這個記憶體。
+const mockProviders = new WeakMap<SeedCtx, SigningProvider>();
+
+function mockProviderOf(ctx: SeedCtx): SigningProvider {
+  let provider = mockProviders.get(ctx);
+  if (!provider) {
+    provider = createMockProvider({});
+    mockProviders.set(ctx, provider);
+  }
+  return provider;
+}
 
 export interface SeedSigning {
   signing: SigningModule;
@@ -40,7 +55,7 @@ export function seedSigning(ctx: SeedCtx, orgCode: OrgCode): SeedSigning {
       return fn(tx);
     });
   const signing = createSigningModule({
-    provider: createMockProvider({}),
+    provider: mockProviderOf(ctx),
     subscribers: {
       contract: createContractSubscriber({ now }),
       handover_certificate: createCertificateSubscriber(),
