@@ -6,10 +6,12 @@ import { offsetForRunDate, shiftDate, type SpecDate } from '../demo-seed/mock-da
 import { orgName, personName, unitsPlace } from '../demo-seed/mock-data/my-todo-rows';
 import { CONDITION_ANNEX_VERSION } from '../master-lease-annex';
 import type { ConditionAnnex, RepairAnnex } from '../master-lease-annex/types';
-import { ANNEX_LOCKED_REASON, ANNEX_META, type AnnexKind, type ContractAnnexView } from './view';
+import type { ContractDocView } from '../contract-doc/view';
+import { ANNEX_LINKS, ANNEX_LOCKED_REASON, ANNEX_META, type AnnexKind, type ContractAnnexView } from './view';
 
 // 附件頁的示範資料（#862）：把示範資料的包租案件換成畫面要的形狀。只有純函式，不連資料庫。
 // 看得到哪些案件由案件詳情決定，附件頁跟著案件走。文字不得出現示範資料的內部代號。
+// 示範資料的簽署方式固定是電子簽署。
 // 進到契約階段的包租案件才有附件：已排定租期（termStart）的包租案件。示範資料裡的這類案件只有草稿、簽署中、生效中與已結案。草稿可以填，送簽之後內容固定。
 
 /** 送簽之後的包租合約：附件一與附件三都填完整。 */
@@ -57,6 +59,11 @@ const DRAFT_REPAIR: RepairAnnex = {
 /** 有附件頁的案件代號：進到契約階段的包租案件。 */
 export const ANNEX_CASES: readonly string[] = CASES.filter((c) => c.kind === 'master_lease' && 'termStart' in c).map((c) => c.code);
 
+/** 文件頁「附件」區段的示範資料：有附件頁的案件代號回兩份附件，其他回 null。 */
+export function demoAnnexLinks(code: string): ContractDocView['attachments'] {
+  return ANNEX_CASES.includes(code) ? ANNEX_LINKS.map((link) => ({ ...link })) : null;
+}
+
 /** 看得到這份附件的示範帳號，跟著案件走。 */
 export function annexAccountsFor(code: string) {
   return ANNEX_CASES.includes(code) ? detailAccountsFor(code) : [];
@@ -87,6 +94,7 @@ export function demoContractAnnex(email: AccountEmail, code: string, kind: Annex
     kind,
     ...meta,
     statusLabel,
+    signingMethod: 'online',
     host: operatorName,
     lessorName,
     operatorName,

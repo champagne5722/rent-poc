@@ -17,7 +17,8 @@ export const metadata: Metadata = { title: '合約附件｜租房雲端管理平
 
 // 包租契約書的附件一（現況確認書）與附件三（出租人負擔修繕費用確認書）的填寫畫面（#862）。
 // 只有新版：網址必須帶 ui=next，沒有舊版可退回。annex 是 condition（附件一）或 repair（附件三）。
-// 新版不讀資料庫，但仍要登入。日期平移到今天（台北日期），所以在 server 端算好再傳。這個帳號看不到的案件是找不到。
+// id 是合約的 ULID 時讀資料庫（ContractAnnexDbPage）；否則是案件代號，讀示範資料。
+// 示範資料仍要登入。日期平移到今天（台北日期），所以在 server 端算好再傳。這個帳號看不到的案件是找不到。
 export default async function ContractAnnexPage({
   params,
   searchParams,

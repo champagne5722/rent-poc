@@ -9,8 +9,8 @@ import { Button } from '@/components/reui/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import type { ContractAnnexView } from '@/lib/contract-annex/view';
-import { conditionAnnexIssues } from '@/lib/master-lease-annex';
-import { renderRepairAnnex, repairAnnexIssues } from '@/lib/master-lease-annex/repair';
+import { conditionAnnexIssues, conditionAnnexSigningDateLine } from '@/lib/master-lease-annex';
+import { renderRepairAnnex, repairAnnexIssues, repairAnnexSigningDateLine } from '@/lib/master-lease-annex/repair';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import ConditionAnnexForm from './ConditionAnnexForm';
 import RepairAnnexForm from './RepairAnnexForm';
@@ -19,7 +19,8 @@ import RepairAnnexForm from './RepairAnnexForm';
 // 版型是工作區加屬性欄（WorkspaceFrame）：標題是附件名，內容是照官方範本排的表單。
 // 草稿可以填，缺漏用和送簽前檢核同一個函式列出；送簽之後內容固定，畫面沒有任何輸入與儲存（data-model 2.2）。
 // 條文與欄位都來自 lib/master-lease-annex，這裡只排版。附件二由契約帶出，不在這裡填。
-// 資料目前是示範資料：儲存只更新這個畫面，重新整理會還原；資料庫接上後，由 onSave 寫回合約欄位，並拿掉示範標示。
+// 資料有兩個來源：資料庫的合約（demo 是 false）儲存時經 PUT /api/contracts/[id] 寫回合約欄位；示範資料（案件代號）儲存只更新這個畫面，重新整理會還原，並標示示範資料。
+// 簽章欄的日期句來自 lib，依合約的簽署方式（電子簽署以完成日為準，紙本簽署印空白日期）。
 
 export interface ContractAnnexNextProps {
   view: ContractAnnexView;
@@ -159,9 +160,10 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
         ) : (
           <RepairAnnexForm annex={repair} doc={doc} editable={view.editable} onChange={setRepair} />
         )}
-        <p className="mt-4 text-sm text-muted-foreground">
-          簽章：{view.signers.join('、')}。簽署日期以電子簽署完成日為準。
-        </p>
+        <div className="mt-4 text-sm text-muted-foreground">
+          <p>簽章：{view.signers.join('、')}。</p>
+          <p>{isCondition ? conditionAnnexSigningDateLine(view.signingMethod) : repairAnnexSigningDateLine(view.signingMethod)}</p>
+        </div>
       </section>
 
       <section aria-label="同一份契約的文件">

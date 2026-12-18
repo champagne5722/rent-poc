@@ -4,10 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { annexAccountsFor, demoContractAnnex } from '@/lib/contract-annex/demo';
 import type { AnnexKind } from '@/lib/contract-annex/view';
-import { CONDITION_ANNEX_DEVIATIONS, CONDITION_ANNEX_ITEMS, blankConditionAnnex } from '@/lib/master-lease-annex';
+import { CONDITION_ANNEX_DEVIATIONS, CONDITION_ANNEX_ITEMS, blankConditionAnnex, conditionAnnexSigningDateLine } from '@/lib/master-lease-annex';
 import { OFFICIAL_CONDITION_ITEMS } from '@/lib/master-lease-annex/official.fixture';
 import { OFFICIAL_REPAIR } from '@/lib/master-lease-annex/repair-official.fixture';
-import { REPAIR_ANNEX_ITEMS, blankRepairAnnex, renderRepairAnnex } from '@/lib/master-lease-annex/repair';
+import { REPAIR_ANNEX_ITEMS, blankRepairAnnex, renderRepairAnnex, repairAnnexSigningDateLine } from '@/lib/master-lease-annex/repair';
 import { canonical, withDeviations } from '@/lib/official-forms/verbatim-kit';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import ConditionAnnexForm from './ConditionAnnexForm';
@@ -116,6 +116,28 @@ describe('送簽之後不得改寫', () => {
     expect(text(html)).toMatch(/還差 \d+ 項才能隨契約書送簽/);
     expect(text(html)).toContain('現況確認書第 4 項請選有無其他消防設施');
     expect(html).toMatch(/aria-live="polite"[^>]*>還沒有變更</);
+  });
+});
+
+describe('簽章欄的日期句', () => {
+  const html = (kind: AnnexKind, signingMethod: 'online' | 'paper') =>
+    text(renderToStaticMarkup(createElement(ContractAnnexNext, { view: { ...open('P-03', kind), signingMethod }, demo: false })));
+
+  it('日期句取自 lib，依合約的簽署方式：電子簽署以完成日為準，紙本簽署印空白日期', () => {
+    expect(html('condition', 'online')).toContain(conditionAnnexSigningDateLine('online'));
+    expect(html('condition', 'paper')).toContain('簽章日期：＿年＿月＿日');
+    expect(html('condition', 'paper')).not.toContain('電子簽署完成日');
+    expect(html('repair', 'online')).toContain(repairAnnexSigningDateLine('online'));
+    expect(html('repair', 'paper')).toContain('中華民國＿年＿月＿日');
+    expect(html('repair', 'paper')).not.toContain('電子簽署完成日');
+  });
+
+  it('示範資料預設電子簽署', () => {
+    expect(open('P-03', 'condition').signingMethod).toBe('online');
+  });
+
+  it('畫面不自己寫日期句', () => {
+    expect(readRepoFile('src/components/contract-annex/ContractAnnexNext.tsx')).not.toContain('電子簽署完成日');
   });
 });
 

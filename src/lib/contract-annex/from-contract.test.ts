@@ -6,11 +6,12 @@ import { annexViewOfContract } from './from-contract';
 // 資料庫的包租合約換成附件頁的資料（#862）。
 
 const CASE = { id: 'CASE1', title: '台北市大安區和平東路二段' };
-const contract = (over: { status?: string; templateVersion?: number; fields?: object; type?: string }) =>
+const contract = (over: { status?: string; templateVersion?: number; fields?: object; type?: string; signing_method?: 'online' | 'paper' }) =>
   ({
     id: '01CONTRACT',
     contract_type: over.type ?? 'master_lease',
     status: over.status ?? 'draft',
+    signing_method: over.signing_method,
     fields: { templateVersion: over.templateVersion ?? 4, landlordName: '林屋主', landlordEmail: 'lin@example.com', tenantName: '好室包租', tenantEmail: 'b@example.com', ...over.fields },
   }) as unknown as Contract;
 
@@ -46,5 +47,16 @@ describe('annexViewOfContract', () => {
     expect(filled.lessorName).toBe('林屋主');
     expect(filled.operatorName).toBe('好室包租');
     expect(filled.caseId).toBe('CASE1');
+  });
+
+  it('簽署方式取自合約：沒有紀錄時是電子簽署，紙本簽署的合約是 paper', () => {
+    expect(annexViewOfContract(contract({}), CASE, '好室包租', 'condition')?.signingMethod).toBe('online');
+    expect(annexViewOfContract(contract({ signing_method: 'paper' }), CASE, '好室包租', 'repair')?.signingMethod).toBe('paper');
+  });
+
+  it('包租業的名稱取自合約上的包租業（和 PDF 同一來源），不是組織名稱', () => {
+    const view = annexViewOfContract(contract({ fields: { tenantName: '合約上的包租業' } }), CASE, '組織登記名稱', 'repair')!;
+    expect(view.operatorName).toBe('合約上的包租業');
+    expect(view.host).toBe('組織登記名稱');
   });
 });
