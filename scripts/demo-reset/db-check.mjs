@@ -5,8 +5,7 @@
 //   row-counts <輸出檔>           每張資料表的精確筆數，寫成「表名 TAB 筆數」
 //   compare <原庫檔> <還原檔>      比對兩份筆數。有差異以 1 結束
 //   server-kind                  印出 cloudsql（連線端有 cloudsqlsuperuser 角色）或 plain
-//   identity-check <資料庫清單檔> <使用者清單檔> <gcloud 版本字串> <資料庫名稱>
-//                                核對連線端就是 gcloud 指定的執行個體。不符以 2 結束
+//   db-exists <資料庫名稱>        資料庫存在以 0 結束，不存在以 3 結束。cloudsql 模式拿來確認連線端看得到 gcloud 建的標記資料庫
 //   fingerprint <輸出檔>          每個物件的擁有者與權限雜湊、sequence 目前值（和 row-counts 一起比對）
 //   compare-text <原庫檔> <還原檔>  同 compare，值是字串。有差異以 1 結束
 //   toc-count <pg_restore -l 輸出檔>  印出項目數（不算註解行）
@@ -18,7 +17,7 @@
 //   drop-db <資料庫名稱>           刪除資料庫（驗證用的暫存庫）
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import pg from 'pg';
-import { compareInstanceIdentity, diffCounts, formatCounts, parseCounts, parseTextMap, redactSecrets, tocCount } from './lib.mjs';
+import { diffCounts, formatCounts, parseCounts, parseTextMap, redactSecrets, tocCount } from './lib.mjs';
 
 const [command, ...args] = process.argv.slice(2);
 const url = process.env.DB_URL;
@@ -106,14 +105,6 @@ async function ensureRoles() {
   });
 }
 
-/** 連線端的資料庫清單、可登入的角色、版本。系統用的 cloudsql* 與 pg_* 角色不列。 */
-async function serverIdentity(client) {
-  const databases = (await client.query('SELECT datname FROM pg_database ORDER BY 1')).rows.map((r) => r.datname);
-  const users = (await client.query(`SELECT rolname FROM pg_roles WHERE rolcanlogin AND rolname NOT LIKE 'cloudsql%' AND rolname NOT LIKE 'pg\\_%' ORDER BY 1`)).rows.map((r) => r.rolname);
-  const versionNum = Number((await client.query('SHOW server_version_num')).rows[0].server_version_num);
-  return { databases, users, versionNum };
-}
-
 const SYSTEM_SCHEMAS = `n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg\\_toast%' AND n.nspname NOT LIKE 'pg\\_temp%'`;
 
 /** 擁有者、權限、sequence 目前值。權限為 NULL 與「等於擁有者預設值」視為相同（pg_dump 不輸出等於預設值的權限，還原後是 NULL）。pg_restore 沒有加 --no-owner 時，這些必須和原庫一樣。 */
@@ -172,18 +163,11 @@ try {
       const { rowCount } = await client.query("SELECT 1 FROM pg_roles WHERE rolname = 'cloudsqlsuperuser'");
       console.log(rowCount > 0 ? 'cloudsql' : 'plain');
     });
-  } else if (command === 'identity-check') {
-    const [dbFile, userFile, version, db] = args;
-    if (!dbFile || !userFile || !version || !db) throw new Error('用法：identity-check <資料庫清單檔> <使用者清單檔> <gcloud 版本字串> <資料庫名稱>');
-    const lines = (file) => readFileSync(file, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean);
-    const server = await withClient(serverIdentity);
-    const problems = compareInstanceIdentity({ gcloud: { databases: lines(dbFile), users: lines(userFile), version }, server, db });
-    if (problems.length > 0) {
-      console.error('連線端與 gcloud 指定的執行個體對不上：');
-      for (const p of problems) console.error(`  ${p}`);
-      process.exit(2);
-    }
-    console.log(`連線端與 gcloud 指定的執行個體一致（資料庫 ${server.databases.length} 個、PostgreSQL ${Math.floor(server.versionNum / 10000)}）`);
+  } else if (command === 'db-exists') {
+    if (!args[0]) throw new Error('用法：db-exists <資料庫名稱>');
+    const found = await withClient(async (client) => (await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [args[0]])).rowCount > 0);
+    console.log(found ? 'yes' : 'no');
+    process.exitCode = found ? 0 : 3;
   } else if (command === 'fingerprint') {
     const out = args[0];
     if (!out) throw new Error('用法：fingerprint <輸出檔>');

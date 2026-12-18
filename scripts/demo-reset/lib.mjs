@@ -105,28 +105,11 @@ export function isLoopbackHost(host) {
   return ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host);
 }
 
-const SYSTEM_DATABASES = new Set(['template0', 'template1', 'cloudsqladmin']);
-
-/**
- * 核對「連線端」就是 gcloud 指定的專案、執行個體：兩邊看到的資料庫清單必須相同，
- * gcloud 列出的使用者必須都存在於連線端，PostgreSQL 主版本必須相同，目標資料庫必須存在。
- * 回傳問題清單，空陣列代表一致。
- */
-export function compareInstanceIdentity({ gcloud, server, db }) {
-  const problems = [];
-  const serverDbs = server.databases.filter((d) => !SYSTEM_DATABASES.has(d)).sort();
-  const gcloudDbs = gcloud.databases.filter((d) => !SYSTEM_DATABASES.has(d)).sort();
-  if (!serverDbs.includes(db)) problems.push(`連線端沒有資料庫 ${db}`);
-  if (!gcloudDbs.includes(db)) problems.push(`gcloud 指定的執行個體沒有資料庫 ${db}`);
-  if (serverDbs.join(',') !== gcloudDbs.join(',')) {
-    problems.push(`資料庫清單不同：連線端 [${serverDbs.join(', ')}]，gcloud 指定的執行個體 [${gcloudDbs.join(', ')}]`);
-  }
-  const missing = gcloud.users.filter((u) => !server.users.includes(u));
-  if (missing.length > 0) problems.push(`gcloud 指定的執行個體有使用者 ${missing.join('、')}，連線端沒有`);
-  const gcloudMajor = Number(/(\d+)/.exec(gcloud.version)?.[1]);
-  const serverMajor = Math.floor(server.versionNum / 10000);
-  if (gcloudMajor !== serverMajor) problems.push(`PostgreSQL 版本不同：連線端 ${serverMajor}，gcloud 指定的執行個體 ${gcloud.version}`);
-  return problems;
+/** 備份目錄的 target.txt 記錄了備份的目標。還原的目標不同就停：不能把 A 的備份還原到 B。 */
+export function assertBackupTarget(recorded, expected) {
+  const value = (recorded ?? '').trim();
+  if (!value) throw new Error('備份目錄沒有 target.txt（或是空的），不知道這份備份屬於哪個目標，不還原');
+  if (value !== expected) throw new Error(`這不是這個目標的備份：備份記錄的目標是 ${value}，現在要還原的目標是 ${expected}`);
 }
 
 /** gcloud sql backups list --format=value(id) 的輸出：必須剛好一筆數字，否則回傳 null（描述不唯一不能猜）。 */
@@ -161,10 +144,11 @@ export function restoreHints(stage, { backupDir, dbName, confirm, mode, project,
       '處理：手動執行 docs/demo-reset-runbook.md 的「恢復排程」。不需要還原備份。',
     ].join('\n');
   }
-  const wiped = STAGES.indexOf(stage) >= WIPED_FROM;
+  const beforeDrop = stage === 'wipe-before';
+  const wiped = !beforeDrop && STAGES.indexOf(stage) >= WIPED_FROM;
   if (!wiped) {
     return [
-      `失敗階段：${stage}。資料庫 ${dbName} 沒有清空，資料還在。`,
+      `失敗階段：${beforeDrop ? 'wipe（刪庫之前，資料庫還在）' : stage}。資料庫 ${dbName} 沒有清空，資料還在。`,
       '腳本已自動恢復 app_rw 的登入（網站寫入）與排程。',
       '處理：修正原因後重跑同一個指令。若恢復失敗，照 docs/demo-reset-runbook.md 的「恢復網站寫入與排程」手動恢復。',
     ].join('\n');
@@ -172,7 +156,9 @@ export function restoreHints(stage, { backupDir, dbName, confirm, mode, project,
   const envPrefix = mode === 'cloudsql' ? `RESET_MODE=cloudsql PROJECT=${project} ` : `RESET_MODE=${mode} `;
   const lines = [
     `失敗階段：${stage}。資料庫 ${dbName} 已清空或只做完一半，舊資料只在備份裡。`,
-    `備份：${backupDir}/${dbName}.dump（pg_dump 自訂格式）。備份目錄在使用者同意前不得刪除。`,
+    `清空前那一次的備份目錄：${backupDir}（備份檔 ${dbName}.dump，pg_dump 自訂格式）。備份目錄在使用者同意前不得刪除。`,
+    '還原只能用這個目錄。重跑 reset-demo.sh 會建新目錄，新目錄裡是清空之後的資料，不能拿來還原（腳本也會因 WIPE-IN-PROGRESS.txt 擋下重跑）。',
+    '目標庫不存在時（刪庫之後、建庫之前失敗）：照下面的方法一做，restore-backup.sh 會直接建立空庫再還原，不需要先手動建庫。',
     '網站寫入（app_rw 登入）維持停止，避免網站寫進半成品。還原成功後 restore-backup.sh 會自動恢復。',
   ];
   if (stage === 'seeder' || stage === 'seed') {
@@ -182,7 +168,7 @@ export function restoreHints(stage, { backupDir, dbName, confirm, mode, project,
     '還原方法一（建議，邏輯備份，一個指令；環境變數與 reset-demo.sh 相同）：',
     `  ${envPrefix}scripts/demo-reset/restore-backup.sh --backup-dir "${backupDir}" --confirm-wipe ${confirm}`,
     '還原方法二（手動，方法一不能用時）：',
-    `  1. 用管理者身分刪除並重建空的 ${dbName}。`,
+    `  1. 用管理者身分刪除（若存在）並重建空的 ${dbName}。`,
     `  2. PGPASSWORD=<管理者密碼> LC_ALL=C pg_restore -h <主機> -p <埠> -U <管理者> -d ${dbName} --exit-on-error --role=<管理者> "${backupDir}/${dbName}.dump"`,
     `     再用 db-check.mjs 比對 ${backupDir}/row-counts-source.tsv 與 fingerprint-source.tsv（做法見 runbook 的「回復」）。`,
   );

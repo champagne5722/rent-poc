@@ -2,11 +2,11 @@
 # 示範站清空並換成新版的總指揮腳本（#860，ADR-0111 決議 6）。
 #
 # 階段（每步失敗就停，並印出還原方法）：
-#   preflight  確認模式與連線端相符（RESET_MODE=cloudsql 時核對連線端就是 PROJECT 與 SQL_INSTANCE 指定的執行個體）、連線身分讀得到全部資料、工具與依賴都在
+#   preflight  確認模式與連線端相符（RESET_MODE=cloudsql 時用 gcloud 在指定的執行個體建隨機名稱的標記資料庫，連線端看得到才算同一個，再刪掉標記）、連線身分讀得到全部資料、工具與依賴都在
 #   pause      暫停 Cloud Scheduler 的 5 個 job（只在 cloudsql 模式），並停止網站寫入：app_rw 改 NOLOGIN、結束它的連線
 #   backup     pg_dump 自訂格式、每表筆數、擁有者與權限、檔案儲存區的清單（不刪任何舊檔）；cloudsql 另建一份整台備份並確認 SUCCESSFUL
 #   verify     把備份還原到另一個伺服器上的資料庫，比對筆數、物件數、擁有者與權限、sequence 值、pg_restore -l 項目數。不符就停，不清空
-#   verify-instance  只在 cloudsql 模式：在同一個執行個體建暫存資料庫再還原比對一次（驗證非超級使用者能還原），用完刪掉
+#   verify-instance  只在 cloudsql 模式：在同一個執行個體建暫存資料庫（用 gcloud sql databases create，與回復相同）再還原比對一次（驗證非超級使用者能還原），用完刪掉
 #   wipe       刪除並重建資料庫。只有帶 --confirm-wipe <確認字串> 才會做
 #   migrate    套用新的基準 migration
 #   seeder     建 demo_seeder 角色（scripts/db/create-demo-seeder.mjs，PR 907；沒有時略過並提醒）
@@ -31,7 +31,8 @@
 #   SEEDER_SCRIPT     預設 <repo>/scripts/db/create-demo-seeder.mjs（演練時用來換成替身）
 #   SMOKE_REQUIRED_KINDS  冒煙要求有案件的業務，逗號分隔，預設五種全要（lease、management、master_lease、sublease、letting_mandate）
 #   SMOKE_BASE_URL、SMOKE_BASIC_AUTH（user:password）  選填。對已部署的服務打 /api/health
-#   BACKUP_ROOT       預設 ~/rent-poc-backups/demo-reset（在 repo 之外）。在 worktree 內執行時必須明確指定，否則停下
+#   BACKUP_ROOT       預設 ~/rent-poc-backups/demo-reset（在 repo 之外）。在 worktree 內執行時必須明確指定，否則停下；指到 repo 之內也停。
+#                     本次目錄已存在且不是空的也停，不覆蓋舊備份。清空到一半失敗時，備份根目錄會留 WIPE-IN-PROGRESS.txt，擋下重跑
 #   PG_TOOLS          local、docker 或 auto（預設）。auto：本機 pg_dump 版本 >= 18 用本機，否則用 docker 的 postgres:18
 #   SCHEDULER_WAIT_SECONDS  暫停排程後等待秒數，預設 cloudsql 120、sql 0
 #   KEEP_VERIFY_DB=1  驗證完保留還原用的暫存資料庫
@@ -49,7 +50,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --confirm-wipe) CONFIRM_WIPE="${2:-}"; shift 2 ;;
     --backup-dir) BACKUP_DIR="$(abspath "${2:-}")"; shift 2 ;;
-    -h|--help) sed -n '2,39p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,40p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "未知的參數：$1" >&2; exit 64 ;;
   esac
 done
@@ -83,14 +84,22 @@ if [ -n "$CONFIRM_WIPE" ]; then
   node "$TOOLS/url-tool.mjs" confirm-wipe "$CONFIRM_TOKEN" "$CONFIRM_WIPE" || exit 64
 fi
 
-if [ -z "$BACKUP_DIR" ]; then BACKUP_DIR="$(resolve_backup_root)/$(date -u +%Y%m%dT%H%M%SZ)"; fi
+if [ -z "$BACKUP_DIR" ]; then BACKUP_DIR="$(resolve_backup_root)/$(date -u +%Y%m%dT%H%M%SZ)-$$"; fi
+assert_fresh_backup_dir "$BACKUP_DIR"
+# 上一次清空到一半就失敗時，這個檔案還在。重跑會備份到清空後的半成品，所以擋下，要先用清空前那一次的備份還原
+WIPE_MARKER="$(dirname "$BACKUP_DIR")/WIPE-IN-PROGRESS.txt"
+if [ -f "$WIPE_MARKER" ]; then
+  die "上一次清空沒有做完（$WIPE_MARKER）。清空前那一次的備份目錄：$(head -n 1 "$WIPE_MARKER")。請先用它執行 restore-backup.sh 還原；還原成功後這個檔案會自動刪除。不得重跑，重跑的備份是清空後的資料"
+fi
 umask 077
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
+printf '%s\n' "$CONFIRM_TOKEN" > "$BACKUP_DIR/target.txt"   # 備份屬於哪個目標。restore-backup.sh 核對，不符就停
 
 STAGE="preflight"
 PAUSED=0
 QUIESCED=0
+WIPE_STARTED=0
 VERIFY_DB_UP=0
 INSTANCE_TMP_UP=0
 SUMMARY=""
@@ -111,12 +120,17 @@ on_exit() {
   if [ "$code" -ne 0 ]; then
     echo >&2
     echo "========== 失敗（結束碼 $code）==========" >&2
-    URL_IN="" node "$TOOLS/url-tool.mjs" hints "$STAGE" "$BACKUP_DIR" "$DB_NAME" "$CONFIRM_TOKEN" "$RESET_MODE" "$PROJECT" "$SQL_INSTANCE" >&2 || true
+    local hint_stage="$STAGE"
+    # 清空階段在刪庫之前就失敗（資料庫還在）：不得說「已清空」，照清空前失敗處理
+    if [ "$STAGE" = wipe ] && [ "$WIPE_STARTED" = 0 ]; then hint_stage="wipe-before"; fi
+    URL_IN="" node "$TOOLS/url-tool.mjs" hints "$hint_stage" "$BACKUP_DIR" "$DB_NAME" "$CONFIRM_TOKEN" "$RESET_MODE" "$PROJECT" "$SQL_INSTANCE" >&2 || true
     local idx wipe_idx
     idx="$(stage_index "$STAGE")"; wipe_idx="$(stage_index wipe)"
+    if [ "$hint_stage" = wipe-before ]; then idx=-1; fi
+    if [ -n "$MARKER_DB" ]; then gcloud sql databases delete "$MARKER_DB" --instance "$SQL_INSTANCE" --project "$PROJECT" --quiet >&2 || echo "標記資料庫 $MARKER_DB 沒刪掉，請手動刪除" >&2; fi
     # 暫存的還原資料庫（Ctrl-C 時也要清）
     if [ "$VERIFY_DB_UP" = 1 ] && [ "${KEEP_VERIFY_DB:-0}" != 1 ]; then dbcheck "$VERIFY_MAINT_URL" drop-db "$VERIFY_DB" >/dev/null 2>&1 || echo "暫存資料庫 $VERIFY_DB 沒刪掉，請手動刪除" >&2; fi
-    if [ "$INSTANCE_TMP_UP" = 1 ]; then dbcheck "$MAINT_URL" drop-db "$VERIFY_DB" >/dev/null 2>&1 || echo "示範站執行個體上的暫存資料庫 $VERIFY_DB 沒刪掉，請手動刪除" >&2; fi
+    if [ "$INSTANCE_TMP_UP" = 1 ]; then drop_db "$VERIFY_DB" >/dev/null 2>&1 || echo "示範站執行個體上的暫存資料庫 $VERIFY_DB 沒刪掉，請手動刪除" >&2; fi
     # 種子階段中斷（含 Ctrl-C）：demo_seeder 可能還能登入，一律收回
     case "$STAGE" in seeder|seed)
       if [ "$SEEDER_TOUCHED" = 1 ]; then
@@ -164,7 +178,7 @@ stage_preflight() {
   node "$TOOLS/url-tool.mjs" check-mode "$RESET_MODE" "$kind" || exit 64
   if [ "$RESET_MODE" = cloudsql ]; then
     command -v gcloud >/dev/null 2>&1 || die "找不到 gcloud"
-    check_cloudsql_target || exit 64
+    check_cloudsql_target "$DEMO_ADMIN_URL" || exit 64
   fi
   dbcheck "$VERIFY_ADMIN_URL" preflight >/dev/null || die "驗證用的伺服器連不上或權限不足（VERIFY_ADMIN_URL）"
   [ "$(urlf "$VERIFY_ADMIN_URL" host):$(urlf "$VERIFY_ADMIN_URL" port)" != "$(urlf "$DEMO_ADMIN_URL" host):$(urlf "$DEMO_ADMIN_URL" port)" ] || die "VERIFY_ADMIN_URL 與 DEMO_ADMIN_URL 是同一個伺服器。驗證必須在另一個伺服器上做"
@@ -231,10 +245,10 @@ stage_verify_instance() {
   local dump="$BACKUP_DIR/$DB_NAME.dump" tmp_url rc=0
   tmp_url="$(urlf "$DEMO_ADMIN_URL" with-db "$VERIFY_DB")"
   INSTANCE_TMP_UP=1
-  dbcheck "$MAINT_URL" recreate-db "$VERIFY_DB"
+  recreate_db "$VERIFY_DB"   # 和回復用同一個建庫方式（cloudsql 模式是 gcloud sql databases create）
   echo "在同一個執行個體還原到暫存資料庫 $VERIFY_DB"
   restore_and_verify "$dump" "$tmp_url" instance || rc=$?
-  dbcheck "$MAINT_URL" drop-db "$VERIFY_DB" >/dev/null
+  drop_db "$VERIFY_DB"
   INSTANCE_TMP_UP=0
   if [ "$rc" -ne 0 ]; then echo "同一個執行個體上的還原比對沒有通過。不清空；用 Cloud SQL 整台備份當退路，並與使用者重新討論" >&2; return "$rc"; fi
   echo "同一個執行個體上的還原比對通過，暫存資料庫已刪除。"
@@ -243,12 +257,18 @@ stage_verify_instance() {
 stage_wipe() {
   node "$TOOLS/url-tool.mjs" confirm-wipe "$CONFIRM_TOKEN" "$CONFIRM_WIPE" \
     || { echo "備份已驗證，但沒有清空資料庫。確認要清空時加上 --confirm-wipe $CONFIRM_TOKEN 重跑。" >&2; return 1; }
-  echo "即將永久刪除 $CONFIRM_TOKEN 的全部資料（含稽核紀錄）。備份：$BACKUP_DIR"
-  if [ "$RESET_MODE" = cloudsql ]; then
-    gcloud sql databases delete "$DB_NAME" --instance "$SQL_INSTANCE" --project "$PROJECT" --quiet
-    gcloud sql databases create "$DB_NAME" --instance "$SQL_INSTANCE" --project "$PROJECT"
-  else
-    dbcheck "$MAINT_URL" recreate-db "$DB_NAME"
+  echo "即將永久刪除 $CONFIRM_TOKEN 的全部資料（含稽核紀錄）。清空前那一次的備份：$BACKUP_DIR"
+  printf '%s\n%s\n' "$BACKUP_DIR" "$CONFIRM_TOKEN" > "$WIPE_MARKER"
+  WIPE_STARTED=1
+  local rc=0
+  recreate_db "$DB_NAME" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    # 刪庫指令失敗但資料庫還在，就是沒有清空：撤回標記，讓失敗處理照「清空前」做。連不上維護庫時保守地當作已清空
+    if [ "$(dbcheck "$MAINT_URL" db-exists "$DB_NAME" 2>/dev/null || true)" = yes ]; then
+      WIPE_STARTED=0
+      rm -f "$WIPE_MARKER"
+    fi
+    return "$rc"
   fi
 }
 
@@ -338,5 +358,6 @@ run_stage seed "建立示範資料" stage_seed
 run_stage smoke "冒煙測試" stage_smoke
 run_stage resume "恢復排程" stage_resume
 
+rm -f "$WIPE_MARKER"   # 清空與重建都完成，不需要還原了
 printf '\n全部完成。耗時：\n%s' "$SUMMARY" | tee "$BACKUP_DIR/summary.txt"
 echo "備份與紀錄在 $BACKUP_DIR（不進版本控管，請保留到使用者同意刪除）"

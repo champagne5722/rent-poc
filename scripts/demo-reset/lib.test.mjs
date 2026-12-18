@@ -5,7 +5,7 @@ import {
   assertModeMatchesServer,
   assertResetMode,
   assertWipeConfirmed,
-  compareInstanceIdentity,
+  assertBackupTarget,
   confirmToken,
   dbNameOf,
   diffCounts,
@@ -141,25 +141,6 @@ test('isLoopbackHost 只接受本機位址', () => {
   for (const h of ['10.0.0.5', 'db.example.com', '']) assert.ok(!isLoopbackHost(h), h);
 });
 
-const goodServer = { databases: ['postgres', 'rentpoc', 'template0', 'template1', 'cloudsqladmin'], users: ['postgres', 'app_rw', 'cloudsqlagent'], versionNum: 170004 };
-const goodGcloud = { databases: ['postgres', 'rentpoc'], users: ['postgres', 'app_rw'], version: 'POSTGRES_17' };
-
-test('compareInstanceIdentity：連線端與 gcloud 看到的執行個體一致時沒有問題', () => {
-  assert.deepEqual(compareInstanceIdentity({ gcloud: goodGcloud, server: goodServer, db: 'rentpoc' }), []);
-});
-
-test('compareInstanceIdentity：資料庫清單、使用者或版本不同時列出問題', () => {
-  const otherDbs = compareInstanceIdentity({ gcloud: { ...goodGcloud, databases: ['postgres', 'rentpoc', 'other'] }, server: goodServer, db: 'rentpoc' });
-  assert.equal(otherDbs.length, 1);
-  assert.match(otherDbs[0], /資料庫清單/);
-  const missingUser = compareInstanceIdentity({ gcloud: { ...goodGcloud, users: ['postgres', 'ghost'] }, server: goodServer, db: 'rentpoc' });
-  assert.match(missingUser.join('\n'), /ghost/);
-  const version = compareInstanceIdentity({ gcloud: { ...goodGcloud, version: 'POSTGRES_15' }, server: goodServer, db: 'rentpoc' });
-  assert.match(version.join('\n'), /版本/);
-  const noDb = compareInstanceIdentity({ gcloud: goodGcloud, server: goodServer, db: 'missing' });
-  assert.match(noDb.join('\n'), /missing/);
-});
-
 test('parseBackupId 取第一個非空行，必須是數字', () => {
   assert.equal(parseBackupId('\n1765000000000\n'), '1765000000000');
   assert.equal(parseBackupId(''), null);
@@ -181,4 +162,26 @@ test('parseTextMap 保留字串值，和 formatCounts 互為反運算', () => {
 
 test('tocCount 不算註解行與空行', () => {
   assert.equal(tocCount(';\n; Archive created\n;     dbname: x\n10; 1259 16385 TABLE a b o\n11; 1259 16386 TABLE a c o\n\n'), 2);
+});
+
+test('restoreHints：刪庫之前失敗（wipe-before）不得說已清空，並說明已自動恢復', () => {
+  const text = restoreHints('wipe-before', hintArgs);
+  assert.ok(!/已清空/.test(text.replace('沒有清空', '')), text);
+  assert.match(text, /沒有清空/);
+  assert.match(text, /自動恢復/);
+  assert.ok(!/pg_restore/.test(text));
+});
+
+test('restoreHints：清空後失敗時，寫明要用清空前那一次的備份目錄，並說明目標庫不存在時的做法', () => {
+  const text = restoreHints('migrate', hintArgs);
+  assert.match(text, /清空前那一次的備份目錄：\/b/);
+  assert.match(text, /重跑.*新目錄.*不能拿來還原/s);
+  assert.match(text, /目標庫不存在/);
+});
+
+test('assertBackupTarget：備份目錄記錄的目標必須等於這次要還原的目標', () => {
+  assert.doesNotThrow(() => assertBackupTarget('p1/inst1/rentpoc\n', 'p1/inst1/rentpoc'));
+  assert.throws(() => assertBackupTarget('127.0.0.1/rentpoc\n', 'p1/inst1/rentpoc'), /不是這個目標的備份.*127\.0\.0\.1\/rentpoc.*p1\/inst1\/rentpoc/s);
+  assert.throws(() => assertBackupTarget('', 'p1/inst1/rentpoc'), /target\.txt/);
+  assert.throws(() => assertBackupTarget(undefined, 'p1/inst1/rentpoc'), /target\.txt/);
 });

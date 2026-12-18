@@ -17,14 +17,33 @@ abspath() {
   printf '%s' "$p"
 }
 
+# 路徑是否在 repo（含 worktree）之內。備份放在 repo 內，worktree 清掉時會一起不見
+inside_repo() { # inside_repo <絕對路徑>
+  case "$1" in "$ROOT"|"$ROOT"/*) return 0 ;; *) return 1 ;; esac
+}
+
 # 備份根目錄：指定了 BACKUP_ROOT 就用它；沒指定時預設在 repo 之外的固定目錄。
-# 在 worktree 內執行（根目錄的 .git 是檔案）且沒指定時停下：worktree 清掉時，裡面的備份會一起不見
+# 在 worktree 內執行（根目錄的 .git 是檔案）且沒指定時停下。明確指到 repo 內也停。
 resolve_backup_root() {
-  if [ -n "${BACKUP_ROOT:-}" ]; then abspath "$BACKUP_ROOT"; return 0; fi
+  local root
+  if [ -n "${BACKUP_ROOT:-}" ]; then
+    root="$(abspath "$BACKUP_ROOT")"
+    if inside_repo "$root"; then die "BACKUP_ROOT 指到 repo 之內（$root）。worktree 清掉時備份會一起不見。請指向 repo 之外的目錄"; fi
+    printf '%s' "$root"
+    return 0
+  fi
   if [ -f "$ROOT/.git" ]; then
     die "在 worktree 內執行，且沒有指定 BACKUP_ROOT。worktree 清掉時備份會一起不見。請設定 BACKUP_ROOT 指向 repo 之外的目錄（預設值是 \$HOME/rent-poc-backups/demo-reset）"
   fi
   printf '%s' "$HOME/rent-poc-backups/demo-reset"
+}
+
+# 本次的備份目錄必須是新的：已存在且不是空的就停，不得覆蓋舊備份；指到 repo 內也停
+assert_fresh_backup_dir() { # assert_fresh_backup_dir <絕對路徑>
+  if inside_repo "$1"; then die "備份目錄在 repo 之內（$1）。worktree 清掉時備份會一起不見。請指向 repo 之外的目錄"; fi
+  if [ -e "$1" ] && { [ ! -d "$1" ] || [ -n "$(ls -A "$1")" ]; }; then
+    die "備份目錄 $1 已存在而且不是空的。不得覆蓋舊備份；請換一個目錄，或等使用者同意後再處理舊備份"
+  fi
 }
 
 urlf() { URL_IN="$1" node "$TOOLS/url-tool.mjs" "${@:2}"; }
@@ -128,12 +147,36 @@ cloudsql_full_backup() {
   echo "Cloud SQL 整台備份 $id：$status → $BACKUP_DIR/cloudsql-backup.txt"
 }
 
-# cloudsql 模式：核對連線端就是 PROJECT 與 SQL_INSTANCE 指定的執行個體，不是同名資料庫在別處
-check_cloudsql_target() {
-  node "$TOOLS/url-tool.mjs" check-loopback "$(urlf "$DEMO_ADMIN_URL" host)" || return 64
-  local version
-  version="$(gcloud sql instances describe "$SQL_INSTANCE" --project "$PROJECT" --format 'value(databaseVersion)')"
-  gcloud sql databases list --instance "$SQL_INSTANCE" --project "$PROJECT" --format 'value(name)' > "$BACKUP_DIR/gcloud-databases.txt"
-  gcloud sql users list --instance "$SQL_INSTANCE" --project "$PROJECT" --format 'value(name)' > "$BACKUP_DIR/gcloud-users.txt"
-  dbcheck "$DEMO_ADMIN_URL" identity-check "$BACKUP_DIR/gcloud-databases.txt" "$BACKUP_DIR/gcloud-users.txt" "$version" "$DB_NAME" || return 64
+# cloudsql 模式：核對連線端就是 PROJECT 與 SQL_INSTANCE 指定的執行個體。
+# 做法：用 gcloud 在指定的執行個體建一個隨機名稱的標記資料庫，從連線端看得到才算同一個，然後刪掉標記。
+# 連線端可以連 postgres 維護庫，不要求示範站的資料庫存在（還原時它可能已被刪掉）
+MARKER_DB=""
+check_cloudsql_target() { # check_cloudsql_target <連線字串>
+  node "$TOOLS/url-tool.mjs" check-loopback "$(urlf "$1" host)" || return 64
+  local marker seen=0
+  marker="demo_reset_marker_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+  MARKER_DB="$marker"
+  gcloud sql databases create "$marker" --instance "$SQL_INSTANCE" --project "$PROJECT" || return 64
+  if [ "$(dbcheck "$1" db-exists "$marker" || true)" = yes ]; then seen=1; fi
+  gcloud sql databases delete "$marker" --instance "$SQL_INSTANCE" --project "$PROJECT" --quiet || echo "標記資料庫 $marker 沒刪掉，請手動刪除" >&2
+  MARKER_DB=""
+  [ "$seen" = 1 ] || { echo "連線端看不到 gcloud 在 $PROJECT/$SQL_INSTANCE 建立的標記資料庫。連線端不是指定的執行個體，停下" >&2; return 64; }
+  echo "連線端確認是 $PROJECT/$SQL_INSTANCE（標記資料庫看得到，已刪除）"
+}
+
+# 建立（先刪除同名的）與刪除資料庫。清空、回復、驗證的暫存庫都走這兩個函式：cloudsql 模式用 gcloud，sql 模式用 SQL
+recreate_db() { # recreate_db <資料庫名稱>
+  if [ "$RESET_MODE" = cloudsql ]; then
+    gcloud sql databases delete "$1" --instance "$SQL_INSTANCE" --project "$PROJECT" --quiet || true
+    gcloud sql databases create "$1" --instance "$SQL_INSTANCE" --project "$PROJECT"
+  else
+    dbcheck "$MAINT_URL" recreate-db "$1"
+  fi
+}
+drop_db() { # drop_db <資料庫名稱>
+  if [ "$RESET_MODE" = cloudsql ]; then
+    gcloud sql databases delete "$1" --instance "$SQL_INSTANCE" --project "$PROJECT" --quiet
+  else
+    dbcheck "$MAINT_URL" drop-db "$1" >/dev/null
+  fi
 }

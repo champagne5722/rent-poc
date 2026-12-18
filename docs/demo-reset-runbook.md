@@ -13,12 +13,12 @@
 
 | 階段 | 做什麼 | 失敗時 |
 |---|---|---|
-| `preflight` | `RESET_MODE` 必填（沒有預設值）。偵測連線端是不是 Cloud SQL（有 `cloudsqlsuperuser` 角色），與模式不符就停。cloudsql 模式再核對連線端就是 `PROJECT`、`SQL_INSTANCE` 指定的執行個體（主機必須是本機的 Auth Proxy；資料庫清單與 gcloud 列的相同、gcloud 的使用者都存在、PostgreSQL 主版本相同）。確認連線身分讀得到全部有 RLS 的資料表 | 停下，資料不動 |
+| `preflight` | `RESET_MODE` 必填（沒有預設值）。偵測連線端是不是 Cloud SQL（有 `cloudsqlsuperuser` 角色），與模式不符就停。cloudsql 模式再核對連線端就是 `PROJECT`、`SQL_INSTANCE` 指定的執行個體：主機必須是本機的 Auth Proxy；用 `gcloud sql databases create` 在指定的執行個體建一個隨機名稱的標記資料庫，從連線端看得到才算同一個，然後刪掉標記。確認連線身分讀得到全部有 RLS 的資料表 | 停下，資料不動 |
 | `pause` | 暫停 Cloud Scheduler 的 5 個 job，等 120 秒。停止網站寫入：`ALTER ROLE app_rw NOLOGIN` 並結束它的既有連線，原本能不能登入記在 `app_rw-login-before.txt` | 自動恢復排程與 `app_rw` 登入 |
 | `backup` | cloudsql 模式先建 Cloud SQL 整台備份：用唯一的描述取回備份編號，`describe` 確認 `SUCCESSFUL`，寫入 `cloudsql-backup.txt`，否則停。再 `pg_dump` 自訂格式（`LC_ALL=C`）、每表筆數、每個物件的擁有者與權限雜湊、sequence 目前值、`pg_restore -l` 項目數、檔案儲存區清單 | 自動恢復排程與 `app_rw` 登入 |
 | `verify` | 把備份還原到另一個本機伺服器的資料庫，比對筆數與物件數（政策、索引、函式、觸發器、檢視表）、擁有者與權限、sequence 值，以及還原後重新備份的 `pg_restore -l` 項目數 | 自動恢復，不清空 |
-| `verify-instance` | 只在 cloudsql 模式：在同一個執行個體建暫存資料庫，用同一個還原函式還原並比對，再刪掉暫存資料庫。Cloud SQL 的管理者不是超級使用者，本機驗證代表不了它 | 自動恢復，不清空 |
-| `wipe` | 刪除並重建資料庫。只有帶 `--confirm-wipe <確認字串>` 才執行 | 印出還原方法，排程與 `app_rw` 維持停止 |
+| `verify-instance` | 只在 cloudsql 模式：在同一個執行個體用 `gcloud sql databases create` 建暫存資料庫（與回復的建庫方式相同），用同一個還原函式還原並比對，再刪掉暫存資料庫。Cloud SQL 的管理者不是超級使用者，本機驗證代表不了它 | 自動恢復，不清空 |
+| `wipe` | 先在備份根目錄寫 `WIPE-IN-PROGRESS.txt`（記清空前那一次的備份目錄），再刪除並重建資料庫。只有帶 `--confirm-wipe <確認字串>` 才執行 | 刪庫指令失敗但資料庫還在：視為沒清空，撤掉標記，自動恢復 `app_rw` 與排程。刪庫之後失敗：印出還原方法，排程與 `app_rw` 維持停止，標記留著擋下重跑 |
 | `migrate` | 套用新的基準 migration，核對紀錄筆數等於檔案數，用 `app_owner` 重跑確認沒有待執行項目 | 同上 |
 | `seeder` | 建 `demo_seeder` 角色。`scripts/db/create-demo-seeder.mjs` 不存在時略過並提醒（依賴 PR 907） | 同上；`demo_seeder` 登入一律收回 |
 | `seed` | 跑示範資料。有 `demo_seeder` 時用它登入，跑完立刻收回登入能力與密碼；種子完成後恢復 `app_rw` 登入 | 同上；失敗與中斷（含 Ctrl-C）都收回 `demo_seeder` 登入，失敗時印出手動指令 |
@@ -72,7 +72,7 @@ scripts/demo-reset/rehearse-local.sh
 
    停機時段：從 `pause` 階段開始到腳本結束（或 `resume`）。這段時間 `app_rw` 不能登入，網站的寫入會失敗。通知示範站的使用者。Cloud Run 不用另外縮到 0：`app_rw` 不能登入就是寫入的停止點（我沒有查證 Cloud Run 能不能把執行個體上限設為 0，所以不用這個做法）。只備份驗證的這一輪也有同樣的停機時段，腳本結束時自動恢復。
 
-3. 看到「備份已驗證能還原，筆數與物件數相符」才算通過。備份在 `~/rent-poc-backups/demo-reset/<時間>/`（repo 之外，目錄權限 700，使用者同意前不得刪除）：
+3. 看到「備份已驗證能還原，筆數與物件數相符」才算通過。備份在 `~/rent-poc-backups/demo-reset/<時間>-<行程編號>/`（repo 之外，目錄權限 700，使用者同意前不得刪除）。目錄已存在而且不是空的，或指到 repo 之內，腳本就停，不覆蓋舊備份：
 
    | 檔案 | 內容 |
    |---|---|
@@ -82,6 +82,7 @@ scripts/demo-reset/rehearse-local.sh
    | `files-manifest.txt` | 兩個 bucket 的檔案清單（舊檔沒有刪） |
    | `cloudsql-backup.txt` | Cloud SQL 整台備份的編號與狀態（`SUCCESSFUL`）。這份備份保留作為退路，刪除要等使用者說「刪」 |
    | `restore-local.log`、`restore-instance.log` | 還原的訊息 |
+   | `target.txt` | 這份備份屬於哪個目標（確認字串）。`restore-backup.sh` 核對，不符就停，不能把 A 的備份還原到 B |
    | `app_rw-login-before.txt` | `app_rw` 原本能不能登入，恢復時照它還原 |
 
 4. 把備份位置、大小、筆數比對結果、檔案清單的檔數與大小回報給使用者。
@@ -135,14 +136,14 @@ done
 回復只在 `wipe` 之後失敗，或新版驗收不通過、使用者要求退回時使用。腳本失敗時會印出這一節的內容與備份路徑。
 
 1. 排程維持暫停。
-2. 還原邏輯備份。這會永久刪除目前的資料庫，必須先得到使用者同意：
+2. 還原邏輯備份。**必須用「清空前那一次」的備份目錄**：失敗提示與備份根目錄的 `WIPE-IN-PROGRESS.txt` 第一行都寫著它。不得重跑 `reset-demo.sh` 另建備份（重跑的備份是清空後的半成品；有 `WIPE-IN-PROGRESS.txt` 時腳本也會擋下）。目標庫不存在（刪庫之後、建庫之前失敗）也能還原，腳本會先建立空庫。這會永久刪除目前的資料庫，必須先得到使用者同意：
 
    ```bash
    RESET_MODE=cloudsql PROJECT=<專案 ID> scripts/demo-reset/restore-backup.sh \
      --backup-dir ~/rent-poc-backups/demo-reset/<時間> --confirm-wipe <專案 ID>/rent-poc-demo-pg/rentpoc
    ```
 
-   腳本先核對 SHA-256，用和驗證相同的還原函式還原，比對筆數、擁有者與權限、sequence 值與 `pg_restore -l` 項目數，全部相符才恢復 `app_rw` 登入。角色屬於整個執行個體，清空資料庫時不會被刪，所以不用重建。
+   腳本先核對 SHA-256，用和驗證相同的還原函式還原，比對筆數、擁有者與權限、sequence 值與 `pg_restore -l` 項目數，全部相符才恢復 `app_rw` 登入，並撤掉 `WIPE-IN-PROGRESS.txt`。連線端偵測與標記資料庫核對都連 `postgres` 維護庫，不要求目標庫存在。角色屬於整個執行個體，清空資料庫時不會被刪，所以不用重建。
 3. 邏輯備份不能用時，用 Cloud SQL 整台備份（腳本不刪它，刪除要等使用者說「刪」）。這會覆蓋整個執行個體，使用者同意後才做：
 
    ```bash
@@ -161,7 +162,7 @@ done
 |---|---|---|
 | 還原到非超級使用者（Cloud SQL 的 `postgres`） | **只驗證過還原到本機超級使用者，Cloud SQL 非超級使用者還原未驗證。** 還原用 `--role`，不加 `--no-owner`：資料庫有 `app_owner`、`audit_owner`、`vault_owner` 三種擁有者，`--no-owner` 會讓全部物件變成同一個擁有者（本機實測 556 項裡 545 項的擁有者或權限與原庫不同） | `verify-instance` 在清空前，先在同一個執行個體建暫存資料庫還原一次並比對，失敗就不清空。`pg_restore --exit-on-error` 遇到第一個錯誤就停 |
 | `app_rw` 能被 `postgres` 停用並結束連線 | Cloud SQL 的 `postgres` 不是超級使用者，`ALTER ROLE` 與 `pg_terminate_backend` 對 `app_rw` 是否有權限沒在 Cloud SQL 實測 | `pause` 階段做完還要確認 `app_rw` 沒有連線，做不到就停，資料不動 |
-| 連線端核對 | 資料庫清單、使用者與版本的比對，沒有在真 Cloud SQL 跑過；gcloud 與連線端看到的使用者清單若有差異會誤停（停是安全的方向） | 誤停時回報，不繞過 |
+| 連線端核對 | 標記資料庫的建立與刪除（`gcloud sql databases create/delete`）沒有在真 Cloud SQL 跑過；建立後連線端要馬上看得到，延遲時會誤停（停是安全的方向） | 誤停時回報，不繞過 |
 | Cloud SQL 的 `postgres` 讀得到全部資料 | Cloud SQL 的 `postgres` 不是 superuser，也沒有 `BYPASSRLS`（`docs/deployment.md` 的 break-glass 一節）。所有組織表設了 `FORCE ROW LEVEL SECURITY`。預期 `pg_dump` 會被 RLS 擋下或漏資料，但沒有在 Cloud SQL 實測 | `preflight` 逐表試讀，讀不到就停下，資料不動。此時只能用 Cloud SQL 整台備份，並與使用者重新討論驗證方式，不得硬往下做 |
 | `gcloud sql databases delete` 與 `create` | 本機用 SQL 的 `DROP DATABASE` 取代 | 指令與 `docs/deployment.md` 原有的相同 |
 | Cloud Scheduler 暫停與恢復 | 本機沒有排程 | 指令與原文件相同；失敗時印出手動指令 |
@@ -182,6 +183,11 @@ done
 | F 種子失敗 | 停下並印出還原方法；清空後失敗時 `app_rw` 維持不能登入；`restore-backup.sh` 還原後全部比對相符，`app_rw` 恢復登入 |
 | G 忘了設 `RESET_MODE` | `reset-demo.sh` 與 `restore-backup.sh` 都在連線之前停下；在 worktree 內沒設 `BACKUP_ROOT` 也停下 |
 | H 連線指向與目標不符 | 模式 cloudsql 連到一般 PostgreSQL、模式 sql 連到 Cloud SQL（用 `cloudsqlsuperuser` 角色假扮）、舊的確認字串：全部停下，資料庫沒動 |
+| K 備份目錄保護 | 指到非空的舊備份目錄、repo 內的 `--backup-dir`、repo 內的 `BACKUP_ROOT` 都停下，舊備份的檔案雜湊沒變 |
+| L 刪庫指令失敗（資料庫還在） | 提示不說「已清空」，`app_rw` 與排程自動恢復（暫停 5、恢復 5），沒有留下 `WIPE-IN-PROGRESS.txt`，筆數不變 |
+| M 刪庫之後、建庫之前失敗 | 提示印出清空前那一次的備份目錄；標記擋下重跑；`restore-backup.sh` 在目標庫不存在時一鍵還原成功，標記撤掉，筆數與清空前相同 |
+| N sql 模式手動刪庫後還原 | 目標庫不存在時一鍵還原成功，全部比對相符 |
+| O 目標不符 | sql 備份還原到另一個資料庫、sql 備份還原到 cloudsql 目標、cloudsql 備份還原到 sql 目標，三種都在連線之前被擋 |
 | I1、I2 seeder 階段失敗與 Ctrl-C | 兩種情況 `demo_seeder` 都被收回登入，`app_rw` 維持停止；用備份還原後筆數相符。`demo_seeder` 建立腳本用替身，因為 PR 907 還沒併入這個分支 |
 | J cloudsql 模式（gcloud 替身） | gcloud 資料庫清單與連線端不同時停下；整台備份取回編號並確認 `SUCCESSFUL`；同一執行個體的暫存資料庫還原比對通過並刪除；完整清空換新版通過，排程暫停與恢復各 5 次 |
 

@@ -31,7 +31,10 @@ ADMIN_PW="rehearsal-admin"
 OWNER_PW="rehearsal-owner"
 RW_PW="rehearsal-rw"
 SEEDER_PW="rehearsal-seeder"
-WORK="${REHEARSAL_DIR:-$ROOT/.scratch/demo-reset-rehearsal}"
+# 演練目錄必須在 repo 之外：reset-demo.sh 不接受 repo 內的備份目錄
+WORK="${REHEARSAL_DIR:-$HOME/rent-poc-backups/demo-reset-rehearsal}"
+case "$WORK" in "$ROOT"|"$ROOT"/*) echo "REHEARSAL_DIR 不得在 repo 之內" >&2; exit 65 ;; esac
+case "$WORK" in *rehearsal*) rm -rf "$WORK" ;; *) echo "REHEARSAL_DIR 的名稱必須含 rehearsal，避免誤刪" >&2; exit 65 ;; esac
 mkdir -p "$WORK/files/signed" "$WORK/files/general"
 
 CREATED=""
@@ -130,8 +133,9 @@ db "$DEMO_ADMIN_URL" row-counts "$WORK/after-e.tsv"
 echo "清空前後的檔案儲存區：$(find "$WORK/files" -type f | wc -l | tr -d ' ') 個檔案（沒有被刪）"
 
 psql_src() { docker exec -e PGPASSWORD="$ADMIN_PW" "$SRC" psql -U postgres -h 127.0.0.1 -tAq "$@"; }
+db_exists() { DB_URL="$BASE/postgres" node "$TOOLS/db-check.mjs" db-exists "$1" | tail -n 1 || true; }
 can_login() { psql_src -c "SELECT rolcanlogin FROM pg_roles WHERE rolname = '$1'"; }
-latest_backup() { ls -1d "$BACKUP_ROOT"/* | tail -1; }
+latest_backup() { local d; d="$(ls -1dt "$BACKUP_ROOT"/*/ | head -n 1)"; printf '%s' "${d%/}"; }
 unchanged() { db "$DEMO_ADMIN_URL" row-counts "$WORK/chk.tsv" >/dev/null; db "$DEMO_ADMIN_URL" compare "$1" "$WORK/chk.tsv"; }
 [ "$(can_login app_rw)" = t ] || { echo "失敗：演練前 app_rw 應該能登入" >&2; exit 1; }
 
@@ -178,8 +182,10 @@ echo "通過：三種不符都在動資料之前停下"
 
 # --- I：seeder 階段中斷。PR 907 的 create-demo-seeder.mjs 不在這個分支，用替身腳本演練「收回登入」這件事
 cat > "$WORK/stub-seeder.mjs" <<'STUB'
-import pg from 'pg';
-const c = new pg.Client({ connectionString: process.env.ADMIN_DATABASE_URL });
+import { createRequire } from 'node:module';
+// 替身放在 repo 之外，從 repo（腳本的工作目錄）解析 pg
+const { Client } = createRequire(`${process.cwd()}/package.json`)('pg');
+const c = new Client({ connectionString: process.env.ADMIN_DATABASE_URL });
 await c.connect();
 const { rowCount } = await c.query("SELECT 1 FROM pg_roles WHERE rolname = 'demo_seeder'");
 if (rowCount === 0) await c.query('CREATE ROLE demo_seeder NOLOGIN');
@@ -227,14 +233,17 @@ echo "gcloud $*" >> "$FAKE_LOG"
 sql() { docker exec -e PGPASSWORD="$ADMIN_PW" "$FAKE_PG_CONTAINER" psql -U postgres -h 127.0.0.1 -tAq "$@"; }
 case "$1 $2 ${3:-}" in
   "scheduler jobs pause"|"scheduler jobs resume") ;;
-  "sql instances describe") echo POSTGRES_18 ;;
-  "sql databases list") sql -c "SELECT datname FROM pg_database WHERE datname NOT IN ('template0','template1')"; [ -z "${FAKE_EXTRA_DB:-}" ] || echo "$FAKE_EXTRA_DB" ;;
-  "sql users list") sql -c "SELECT rolname FROM pg_roles WHERE rolcanlogin AND rolname NOT LIKE 'cloudsql%'" ;;
   "sql backups create") ;;
   "sql backups list") echo 1765000000001 ;;
   "sql backups describe") echo SUCCESSFUL ;;
-  "sql databases delete") sql -c "DROP DATABASE IF EXISTS \"$4\" WITH (FORCE)" ;;
-  "sql databases create") sql -c "CREATE DATABASE \"$4\"" ;;
+  "sql databases delete")
+    [ -z "${FAKE_OTHER_SERVER:-}" ] || exit 0   # 替身：這個指令落在「別的伺服器」，連線端看不到
+    [ "$4" = rentpoc ] && [ -n "${FAKE_FAIL_DELETE:-}" ] && { echo "替身：刪庫失敗" >&2; exit 1; }
+    sql -c "DROP DATABASE IF EXISTS \"$4\" WITH (FORCE)" ;;
+  "sql databases create")
+    [ -z "${FAKE_OTHER_SERVER:-}" ] || exit 0
+    [ "$4" = rentpoc ] && [ -n "${FAKE_FAIL_CREATE:-}" ] && { echo "替身：建庫失敗" >&2; exit 1; }
+    sql -c "CREATE DATABASE \"$4\"" ;;
   "storage ls -l") echo "      2048  2026-12-18T00:00:00Z  gs://fake/contract-1.pdf" ;;
   *) echo "替身 gcloud 不認得：$*" >&2; exit 2 ;;
 esac
@@ -246,9 +255,9 @@ CTOKEN="fake-proj/fake-inst/rentpoc"
 cloudsql() { RESET_MODE=cloudsql PROJECT=fake-proj SQL_INSTANCE=fake-inst SCHEDULER_WAIT_SECONDS=0 PATH="$WORK/fakebin:$PATH" "$@"; }
 psql_src -c "CREATE ROLE cloudsqlsuperuser NOLOGIN"
 
-banner "J1. cloudsql 模式：gcloud 看到的資料庫清單與連線端不同，停下"
-if FAKE_EXTRA_DB=other_db cloudsql "$TOOLS/reset-demo.sh" >"$WORK/j1.txt" 2>&1; then echo "失敗：資料庫清單不同仍然執行" >&2; exit 1; fi
-grep -m2 -E '對不上|資料庫清單' "$WORK/j1.txt"
+banner "J1. cloudsql 模式：gcloud 建的標記資料庫在連線端看不到（連線端不是指定的執行個體），停下"
+if FAKE_OTHER_SERVER=1 cloudsql "$TOOLS/reset-demo.sh" >"$WORK/j1.txt" 2>&1; then echo "失敗：連線端看不到標記資料庫仍然執行" >&2; exit 1; fi
+grep -m1 '看不到' "$WORK/j1.txt"
 unchanged "$WORK/after-e.tsv"
 
 banner "J2. cloudsql 模式：沒有 --confirm-wipe，只備份與驗證（含同一執行個體的暫存資料庫還原）"
@@ -261,6 +270,76 @@ banner "J3. cloudsql 模式：完整清空換新版"
 cloudsql "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN"
 cat "$FAKE_LOG" | cut -c1-110
 [ "$(can_login app_rw)" = t ] || { echo "失敗：完成後 app_rw 應該可登入" >&2; exit 1; }
+
+# 目標字串相符、而且備份做完的最後一個目錄（失敗得早的目錄只有 target.txt，沒有備份檔）
+backup_for_token() { local d; for d in "$BACKUP_ROOT"/*/; do [ "$(cat "${d}target.txt" 2>/dev/null)" = "$1" ] && [ -s "${d}rentpoc.dump" ] && [ -s "${d}toc-count-source.txt" ] && echo "${d%/}"; done | tail -n 1 || true; }
+snapshot() { ( cd "$1" && find . -type f | LC_ALL=C sort | xargs shasum | shasum | cut -d' ' -f1 ); }
+cur() { db "$DEMO_ADMIN_URL" row-counts "$WORK/cur.tsv" >/dev/null; cp "$WORK/cur.tsv" "$1"; }
+pause_count() { grep -c 'scheduler jobs pause' "$FAKE_LOG" || true; }
+resume_count() { grep -c 'scheduler jobs resume' "$FAKE_LOG" || true; }
+
+banner "K. 本次備份目錄不得覆蓋舊備份，不得在 repo 內"
+OLD_BK="$(latest_backup)"
+SNAP="$(snapshot "$OLD_BK")"
+if "$TOOLS/reset-demo.sh" --backup-dir "$OLD_BK" >"$WORK/k1.txt" 2>&1; then echo "失敗：非空的備份目錄被覆蓋" >&2; exit 1; fi
+grep -m1 '不得覆蓋舊備份' "$WORK/k1.txt"
+[ "$(snapshot "$OLD_BK")" = "$SNAP" ] || { echo "失敗：舊備份被改動" >&2; exit 1; }
+if "$TOOLS/reset-demo.sh" --backup-dir "$ROOT/.scratch/k-backup" >"$WORK/k2.txt" 2>&1; then echo "失敗：repo 內的備份目錄被接受" >&2; exit 1; fi
+grep -m1 'repo 之內' "$WORK/k2.txt"
+if BACKUP_ROOT="$ROOT/.scratch/k-root" "$TOOLS/reset-demo.sh" >"$WORK/k3.txt" 2>&1; then echo "失敗：repo 內的 BACKUP_ROOT 被接受" >&2; exit 1; fi
+grep -m1 'repo 之內' "$WORK/k3.txt"
+[ ! -e "$ROOT/.scratch/k-backup" ] && [ ! -e "$ROOT/.scratch/k-root" ] || { echo "失敗：在 repo 內建了目錄" >&2; exit 1; }
+echo "通過：舊備份沒被改動，repo 內的目錄都被擋下"
+
+banner "L. 清空階段刪庫失敗（資料庫還在）：不得說已清空，自動恢復 app_rw 與排程"
+cur "$WORK/before-l.tsv"
+P0="$(pause_count)"; R0="$(resume_count)"
+if FAKE_FAIL_DELETE=1 cloudsql "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN" >"$WORK/l.txt" 2>&1; then echo "失敗：刪庫失敗卻沒有停" >&2; exit 1; fi
+sed -n '/========== 失敗/,$p' "$WORK/l.txt" | head -8
+if grep -q '已清空或只做完一半' "$WORK/l.txt"; then echo "失敗：資料庫還在卻說已清空" >&2; exit 1; fi
+[ "$(can_login app_rw)" = t ] || { echo "失敗：app_rw 沒有自動恢復登入" >&2; exit 1; }
+[ ! -e "$BACKUP_ROOT/WIPE-IN-PROGRESS.txt" ] || { echo "失敗：資料庫還在卻留下清空標記" >&2; exit 1; }
+[ $(( $(pause_count) - P0 )) -eq 5 ] && [ $(( $(resume_count) - R0 )) -eq 5 ] || { echo "失敗：排程沒有暫停後恢復" >&2; exit 1; }
+unchanged "$WORK/before-l.tsv"
+echo "通過：刪庫失敗 = 沒有清空；app_rw 與排程已自動恢復，資料庫沒動"
+
+banner "M. 刪庫之後、建庫之前失敗：標記擋下重跑，一鍵還原在目標庫不存在時成功"
+cur "$WORK/before-m.tsv"
+if FAKE_FAIL_CREATE=1 cloudsql "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN" >"$WORK/m.txt" 2>&1; then echo "失敗：建庫失敗卻沒有停" >&2; exit 1; fi
+sed -n '/========== 失敗/,$p' "$WORK/m.txt" | head -12
+M_DIR="$(head -n 1 "$BACKUP_ROOT/WIPE-IN-PROGRESS.txt")"
+echo "清空前那一次的備份目錄（取自標記）：$M_DIR"
+grep -q "清空前那一次的備份目錄：$M_DIR" "$WORK/m.txt" || { echo "失敗：提示沒有印出清空前那一次的目錄" >&2; exit 1; }
+[ "$(db_exists rentpoc)" = no ] || { echo "失敗：這個情境應該是目標庫不存在" >&2; exit 1; }
+[ "$(can_login app_rw)" = f ] || { echo "失敗：清空後失敗，app_rw 應該維持不能登入" >&2; exit 1; }
+if cloudsql "$TOOLS/reset-demo.sh" >"$WORK/m2.txt" 2>&1; then echo "失敗：清空到一半後重跑沒有被擋" >&2; exit 1; fi
+grep -m1 '不得重跑' "$WORK/m2.txt"
+cloudsql "$TOOLS/restore-backup.sh" --backup-dir "$M_DIR" --confirm-wipe "$CTOKEN"
+[ ! -e "$BACKUP_ROOT/WIPE-IN-PROGRESS.txt" ] || { echo "失敗：還原成功後標記沒有撤掉" >&2; exit 1; }
+[ "$(can_login app_rw)" = t ] || { echo "失敗：還原後 app_rw 應該恢復登入" >&2; exit 1; }
+unchanged "$WORK/before-m.tsv"
+echo "通過：目標庫不存在時，restore-backup.sh（cloudsql 模式）一鍵還原成功，筆數與清空前相同"
 psql_src -c "DROP ROLE cloudsqlsuperuser"
+
+banner "N. sql 模式：手動刪庫後（目標庫不存在）一鍵還原"
+psql_src -c "DROP DATABASE rentpoc WITH (FORCE)"
+"$TOOLS/restore-backup.sh" --backup-dir "$(backup_for_token "$TOKEN")" --confirm-wipe "$TOKEN"
+[ "$(can_login app_rw)" = t ] || { echo "失敗：還原後 app_rw 應該恢復登入" >&2; exit 1; }
+echo "通過：sql 模式目標庫不存在時一鍵還原成功（筆數、擁有者與權限、sequence、項目數都已比對）"
+
+banner "O. 備份目錄的目標與還原目標不同：被擋下"
+S_DIR="$(backup_for_token "$TOKEN")"
+C_DIR="$(backup_for_token "$CTOKEN")"
+echo "sql 備份 $S_DIR；cloudsql 備份 $C_DIR"
+cur "$WORK/before-o.tsv"
+if DEMO_ADMIN_URL="$BASE/otherdb" "$TOOLS/restore-backup.sh" --backup-dir "$S_DIR" --confirm-wipe "127.0.0.1/otherdb" >"$WORK/o1.txt" 2>&1; then echo "失敗：sql 備份被還原到另一個資料庫" >&2; exit 1; fi
+grep -m1 '不是這個目標的備份' "$WORK/o1.txt"
+if cloudsql "$TOOLS/restore-backup.sh" --backup-dir "$S_DIR" --confirm-wipe "$CTOKEN" >"$WORK/o2.txt" 2>&1; then echo "失敗：sql 備份被還原到 cloudsql 目標" >&2; exit 1; fi
+grep -m1 '不是這個目標的備份' "$WORK/o2.txt"
+if "$TOOLS/restore-backup.sh" --backup-dir "$C_DIR" --confirm-wipe "$TOKEN" >"$WORK/o3.txt" 2>&1; then echo "失敗：cloudsql 備份被還原到 sql 目標" >&2; exit 1; fi
+grep -m1 '不是這個目標的備份' "$WORK/o3.txt"
+[ "$(db_exists otherdb)" = no ] || { echo "失敗：被擋下的還原仍建了資料庫" >&2; exit 1; }
+unchanged "$WORK/before-o.tsv"
+echo "通過：三種跨目標的還原都被擋下，資料庫沒動"
 echo
-echo "演練全部完成。演練用的備份與紀錄在 $WORK（不進版本控管）。"
+echo "演練全部完成。演練用的備份與紀錄在 $WORK（repo 之外，不進版本控管）。"
