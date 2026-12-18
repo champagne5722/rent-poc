@@ -163,9 +163,9 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
       },
     ];
   });
-  const published = await tx.query<{ rental_unit_id: string; since: string }>(
+  const published = await tx.query<{ rental_unit_id: string; since: string | null }>(
     `SELECT rental_unit_id, to_char(min(published_at) AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD') AS since
-       FROM org.listings WHERE status = 'published' AND published_at IS NOT NULL GROUP BY rental_unit_id`,
+       FROM org.listings WHERE status = 'published' GROUP BY rental_unit_id`,
   );
   return {
     viewer: { orgId, capabilities: await readCapabilities(tx) },
@@ -174,7 +174,7 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
     movables: access.movables ? await readMovables(tx, assets) : [],
     cases: access.cases ? await readCases(tx) : [],
     publishedUnitIds: new Set(published.rows.map((r) => r.rental_unit_id)),
-    listedSince: new Map(published.rows.map((r) => [r.rental_unit_id, r.since])),
+    listedSince: new Map(published.rows.flatMap((r) => (r.since === null ? [] : [[r.rental_unit_id, r.since] as const]))),
     openRepairs: access.cases ? await readOpenRepairs(tx) : new Map(),
   };
 }

@@ -13,6 +13,7 @@ import { ACCOUNTS } from './organizations';
 import { assetDriftOf, KNOWN_SEED_DRIFT, type AssetDrift } from './seed-drift';
 import { createSeedCtx, runMockSeedWith, taipeiDate } from './seed/run';
 import type { SeedCtx } from './seed/ctx';
+import type { CaseRec } from './cases';
 import type { AccountEmail, OrgCode } from './codes';
 
 // 畫面版（mock-data）與資料庫種子推導的狀態一致（#937）：種子建好後，用每個示範帳號讀資料庫的資產列表，
@@ -73,6 +74,25 @@ describe('種子補上的項目（#937）', () => {
     expect(rows.signers.filter((s) => s.status === 'signed')).toEqual([]);
   });
 
+  it('規格寫「輪到某個組織簽」的簽署中案件（M-04、P-04、R-04）：下一位要簽的是那個組織的人', async () => {
+    const signing = (ctx.data.cases as readonly CaseRec[]).filter((c) => c.state === 'signing' && c.awaiting?.kind === 'org' && c.awaiting.action === 'sign');
+    expect(signing.map((c) => c.code).sort()).toEqual(['M-04', 'P-04', 'R-04']);
+    for (const rec of signing) {
+      const host = ctx.orgs.get(rec.host)!;
+      const signers = await withTx({ kind: 'org', orgId: host.orgId, partyId: host.admin.partyId }, async (tx) =>
+        (await tx.query<{ email: string; status: string }>(
+          `SELECT g.email, g.status FROM org.signers g JOIN org.sign_tasks t ON t.id = g.sign_task_id
+            JOIN org.contracts c ON c.id = t.subject_id WHERE c.case_id = $1 ORDER BY g.position`,
+          [ctx.cases.get(rec.code)],
+        )).rows,
+      );
+      const awaited = rec.awaiting?.kind === 'org' ? rec.awaiting.org : null;
+      const members = ACCOUNT_LIST.filter((a) => a.memberships.some((m) => m.org === awaited)).map((a) => a.email as string);
+      const next = signers.find((g) => g.status === 'pending');
+      expect(members, `${rec.code}：${JSON.stringify(signers)}`).toContain(next?.email);
+    }
+  });
+
   it('RP-05：林小姐用電話代建的報修在 L-05a 上處理中，報修日是規格的日期（平移後）', async () => {
     const lin = ctx.orgs.get('OW-LIN')!;
     const caseId = ctx.cases.get('L-05a');
@@ -107,5 +127,14 @@ describe('畫面版與資料庫種子的物件狀態一致（#937）', () => {
     const seen = new Set(drift.map((d) => d.key));
     const stale = KNOWN_SEED_DRIFT.filter((d) => !seen.has(d.key)).map((d) => d.key);
     expect(stale, '登記為暫時不同、但兩邊已一致的項目（從 KNOWN_SEED_DRIFT 移除）').toEqual([]);
+  });
+
+  it('RE-02 的需要注意來自空置，RE-01 的需要注意來自修繕（林小姐的帳號）', async () => {
+    const rows = (await liveRowsOf('lin@example.com'))!;
+    const byTitle = (part: string) => rows.find((r) => r.title.includes(part))!;
+    expect(byTitle('松仁路').health).toBe('attention');
+    expect(byTitle('松仁路').healthReasons.join()).toContain('空置');
+    expect(byTitle('和平東路').health).toBe('attention');
+    expect(byTitle('和平東路').healthReasons.join()).toContain('修繕');
   });
 });
