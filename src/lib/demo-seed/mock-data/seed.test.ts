@@ -287,45 +287,36 @@ describe('runMockSeed：簽署、生效、到期與終止（第二批）', () =>
 });
 
 describe('runMockSeed：已簽 PDF（#934）', () => {
-  const orgIds = () =>
-    withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE NOT is_platform ORDER BY id')).rows.map((r) => r.id));
+  /** 每個示範組織各跑一次同一句查詢，結果附上組織編號。 */
+  async function inEveryOrg<T>(sql: string): Promise<(T & { orgId: string })[]> {
+    const ids = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE NOT is_platform ORDER BY id')).rows.map((r) => r.id));
+    const all: (T & { orgId: string })[] = [];
+    for (const orgId of ids) {
+      const rows = await withTx({ kind: 'org', orgId }, async (tx) => (await tx.query<T>(sql)).rows);
+      all.push(...rows.map((r) => ({ ...r, orgId })));
+    }
+    return all;
+  }
 
   it('兩次執行都沒有印出保存失敗', () => {
     expect(seedErrors.filter((m) => m.includes('保存失敗'))).toEqual([]);
   });
 
   it('每份已完成簽署的文件都存有已簽 PDF', async () => {
-    const rows: { subject_type: string; status: string | null; error: string | null }[] = [];
-    for (const orgId of await orgIds()) {
-      const found = await withTx({ kind: 'org', orgId }, async (tx) =>
-        (
-          await tx.query<{ subject_type: string; status: string | null; error: string | null }>(
-            `SELECT t.subject_type, f.status, f.error FROM org.sign_tasks t
-               LEFT JOIN org.sign_task_files f ON f.org_id = t.org_id AND f.sign_task_id = t.id AND f.kind = 'signed_pdf'
-              WHERE t.org_id = current_setting('app.org_id', true) AND t.status = 'completed'`,
-          )
-        ).rows,
-      );
-      rows.push(...found);
-    }
+    const rows = await inEveryOrg<{ subject_type: string; status: string | null; error: string | null }>(
+      `SELECT t.subject_type, f.status, f.error FROM org.sign_tasks t
+         LEFT JOIN org.sign_task_files f ON f.org_id = t.org_id AND f.sign_task_id = t.id AND f.kind = 'signed_pdf'
+        WHERE t.org_id = current_setting('app.org_id', true) AND t.status = 'completed'`,
+    );
     expect(rows.filter((r) => r.subject_type === 'contract').length).toBeGreaterThan(0);
     expect(rows.filter((r) => r.status !== 'saved')).toEqual([]);
   });
 
-  it('網站重新啟動後，模擬簽署服務沒有送簽時的 PDF，任取一份已完成的合約仍下載得到已簽 PDF', async () => {
-    let target: { orgId: string; contractId: string } | null = null;
-    for (const orgId of await orgIds()) {
-      const [row] = await withTx({ kind: 'org', orgId }, async (tx) =>
-        (await tx.query<{ id: string }>(`SELECT id FROM org.contracts WHERE org_id = current_setting('app.org_id', true) AND status = 'completed' ORDER BY id LIMIT 1`)).rows,
-      );
-      if (row) {
-        target = { orgId, contractId: row.id };
-        break;
-      }
-    }
-    expect(target).not.toBeNull();
-    const { orgId, contractId } = target!;
-    // 網站的簽署模組：新的模擬簽署服務（重新啟動後記憶體與本機檔案都是空的），已簽 PDF 從正式的儲存處讀
+  it('網站重新啟動後，模擬簽署服務商沒有送簽時的 PDF，任取一份已完成的合約仍下載得到已簽 PDF', async () => {
+    const [target] = await inEveryOrg<{ id: string }>(`SELECT id FROM org.contracts WHERE org_id = current_setting('app.org_id', true) AND status = 'completed' ORDER BY id`);
+    expect(target).toBeDefined();
+    const { orgId, id: contractId } = target;
+    // 網站的簽署模組：新的模擬簽署服務商（重新啟動後記憶體與本機檔案都是空的），已簽 PDF 從正式的儲存處讀
     const site = createSigningModule({
       provider: createMockProvider({}),
       subscribers: { contract: createContractSubscriber() },

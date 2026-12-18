@@ -548,7 +548,7 @@ if ! gcloud auth application-default print-access-token >/dev/null 2>&1; then
   gcloud auth application-default login
 fi
 FILE_STORE=gcs GCS_BUCKET_SIGNED="${GCP_PROJECT_ID}-files-signed" GCS_BUCKET_GENERAL="${GCP_PROJECT_ID}-files-general" \
-DATABASE_URL="$(proxy_url demo_seeder "$DEMO_SEEDER_PASSWORD")" \
+  DATABASE_URL="$(proxy_url demo_seeder "$DEMO_SEEDER_PASSWORD")" \
   DEMO_SEED_OWNER_EMAIL="$DEMO_SEED_OWNER_EMAIL" DEMO_SEED_MANAGER_EMAIL="$DEMO_SEED_MANAGER_EMAIL" \
   DEMO_SEED_MASTER_LESSOR_EMAIL="$DEMO_SEED_MASTER_LESSOR_EMAIL" \
   npm run --silent db:seed

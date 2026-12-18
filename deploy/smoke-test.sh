@@ -110,10 +110,10 @@ export DEMO_SEED_OWNER_EMAIL="$SEED_OWNER"
 SEED_URL="$(HOST_URL demo_seeder "$SEEDER_PASSWORD")"
 FIRST_ERR="$(DATABASE_URL="$SEED_URL" npm run --silent db:seed 2>&1 >/dev/null)" || fail "第一次執行種子失敗：${FIRST_ERR}"
 if [ -n "$FIRST_ERR" ]; then echo "$FIRST_ERR" >&2; fi
-# 已簽合約必須存有已簽 PDF（#934）：保存失敗時簽署模組在標準錯誤印「保存失敗」
+# 已簽 PDF 與其他簽署文件都必須保存成功（#934）。保存失敗時，簽署模組在標準錯誤印「保存失敗」（src/lib/signing-module/module.ts 的 logFailure）
 SAVE_FAILED="$(echo "$FIRST_ERR" | grep '保存失敗' || true)"
 if [ -n "$SAVE_FAILED" ]; then fail "第一次執行種子時有文件保存失敗：${SAVE_FAILED}"; fi
-echo "通過：種子第一次執行，已簽 PDF 都保存成功"
+echo "通過：種子第一次執行，簽署文件都保存成功"
 SECOND="$(DATABASE_URL="$SEED_URL" npm run --silent db:seed)" || fail "第二次執行種子失敗"
 # 只看行首：做不到的項目的原因文字裡也可能有「已建立」三個字
 CREATED_AGAIN="$(echo "$SECOND" | grep '^已建立' || true)"
