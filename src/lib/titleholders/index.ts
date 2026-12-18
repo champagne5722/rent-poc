@@ -39,7 +39,8 @@ export async function listOrgTitleholders(tx: OrgTx): Promise<Titleholder[]> {
   const { rows } = await tx.query<Omit<Titleholder, 'relation'>>('SELECT * FROM registry.list_titleholders()');
   const { rows: relations } = await tx.query<{ titleholder_id: string; relation: TitleholderRelation }>('SELECT * FROM registry.my_titleholder_relations()');
   const byId = new Map(relations.map((r) => [r.titleholder_id, r.relation]));
-  return rows.map((row) => ({ ...row, relation: byId.get(row.titleholder_id) ?? 'own' }));
+  // 與資料庫的 registry.titleholder_is_own 相同：謄本來源算組織自己的，組織來源沒有紀錄的不算
+  return rows.map((row) => ({ ...row, relation: byId.get(row.titleholder_id) ?? (row.source === 'transcript' ? 'own' : 'external') }));
 }
 
 /**

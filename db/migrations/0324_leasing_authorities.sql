@@ -9,7 +9,7 @@
 -- 誰寫：
 --   - 使用者新增的權源一律是待驗證。驗證由平台營運者判定，這一段還沒有營運者的入口，所以應用程式不得寫成已驗證。
 --   - 轉租同意只由附件二完成的觸發器登錄，不得手動新增。
---   - 失效：使用者停用，或包租案件離開生效中時由觸發器寫入。已失效的列不得再改。
+--   - 失效：使用者停用，或包租案件結束（離開生效中或放棄）時由觸發器寫入。已失效的列不得再改。
 --   - 不得刪除。權源是送簽前提的紀錄，失效即可。
 
 -- ============================================================================
@@ -147,7 +147,8 @@ CREATE TRIGGER documents_register_sublease_consent AFTER UPDATE OF status ON org
   FOR EACH ROW EXECUTE FUNCTION org.register_sublease_consent_authority();
 
 -- ============================================================================
--- 包租案件離開生效中時，它的轉租同意失效（業務定義的寫回 sublease_authority_lapsed）
+-- 包租案件結束時，它的轉租同意失效（業務定義的寫回 sublease_authority_lapsed）。
+-- 結束指離開生效中，或從草稿、簽署中直接放棄（附件二已完成、契約書沒完成時得放棄，權源不得留著佔主要權源的名額）。
 --
 -- 失效時間取案件的修改時間：狀態轉移由 dispatch() 寫入，時間由呼叫端注入。沒有修改時間時用資料庫時間。
 CREATE FUNCTION org.lapse_sublease_consent_authority() RETURNS trigger
@@ -155,7 +156,7 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  IF NEW.case_kind <> 'master_lease' OR OLD.state <> 'active' OR NEW.state = 'active' THEN
+  IF NEW.case_kind <> 'master_lease' OR NEW.state IN ('draft', 'signing', 'active') OR OLD.state NOT IN ('draft', 'signing', 'active') THEN
     RETURN NEW;
   END IF;
   UPDATE org.leasing_authorities

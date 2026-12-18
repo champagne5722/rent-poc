@@ -38,7 +38,7 @@ ADR-0111 第一步（#855）把 114 個 migration 合併成 `db/migrations` 的�
 ## 第二步開工前要知道
 
 - 第二步直接修改基準檔後，`compare` 會出現名單外的差異，這是正常的。這份快照只證明第一步。
-- 第一步保留、由第二步處理：設備欄位、`control.orgs.kind`、預設組織的固定 id。
+- 第一步保留、由第二步處理：設備欄位（乙段已拿掉）、`control.orgs.kind`、預設組織的固定 id（丙段已拿掉）。
 - `org.contracts.case_id` 仍可為空。建約路徑建立的合約都有案件，沒有案件的合約不能指派執業人員。
-- `ledger_journals_case_fk` 與 `contract_mandate_items_unit_required` 仍是 `NOT VALID`，與合併前相同，測試會檢查。第二步得改成已驗證。
+- `ledger_journals_case_fk` 與 `contract_mandate_items_unit_required` 在丙段改成已驗證，測試會檢查。
 - 審核台仍有 `anchor_collision` 類型，但登錄不再建立這種項目。

@@ -194,6 +194,15 @@ describe('org.leasing_authorities', () => {
       expect(consent).toMatchObject({ status: 'lapsed', lapsed_at: '2027-01-05T01:00:00', lapse_reason: 'case_ended' });
     });
 
+    it('附件二完成、契約書沒完成就放棄的包租案件，轉租同意同樣失效（不佔主要權源的名額）', async () => {
+      const { caseId, documentId } = await masterLeaseWithConsent();
+      await inOrg(practice, (tx) => tx.query(`UPDATE org.documents SET status = 'completed', completed_at = '2026-12-10T03:00:00Z' WHERE id = $1`, [documentId]));
+      await inOrg(practice, (tx) => tx.query(`UPDATE org.cases SET state = 'aborted', updated_at = '2026-12-12T01:00:00Z' WHERE id = $1`, [caseId]));
+      const [consent] = await authorities();
+      expect(consent).toMatchObject({ status: 'lapsed', lapsed_at: '2026-12-12T01:00:00', lapse_reason: 'case_ended' });
+      await expect(addOwnership(practice)).resolves.toBeTruthy();
+    });
+
     it('轉租同意的有無由 org.sublease_consent_in_force 讀：只看呼叫者組織自己的包租案件', async () => {
       const { caseId, documentId } = await masterLeaseWithConsent();
       const inForce = (orgId: string) => inOrg(orgId, (tx) => tx.query<{ ok: boolean }>('SELECT org.sublease_consent_in_force($1) AS ok', [caseId]).then((r) => r.rows[0]!.ok));

@@ -37,7 +37,7 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   },
   'registry.titleholder_relations': {
     reason:
-      '組織自己的或外人（#855 丙段，0325）。只在 registry.create_titleholder 的同一交易寫入，組織一律是 app.org_id。只由 registry.default_movable_holders 經 registry.titleholder_is_own 讀。觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
+      '組織自己的或外人（#855 丙段，0325）。只在 registry.create_titleholder 的同一交易寫入，組織一律是 app.org_id。經 registry.titleholder_is_own（動產的預設持有人）與 registry.my_titleholder_relations（只讀自己組織的列）讀。觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
   },
   'registry.titleholder_merges': {
     reason:
@@ -62,7 +62,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   },
   'registry.my_titleholder_relations': {
     probe: null,
-    reason: READER_REASON + '。沒有參數，只回 app.org_id 認領的列（#855 丙段）',
+    reason: '讀取函式：呼叫者是 app.org_id 組織的成員（任一角色），營運者脈絡與非成員被拒（42501）。沒有參數，只回 app.org_id 認領的列（#855 丙段）',
     disclosure: { kind: 'none', reason: '只回自己組織認領的所有權人編號與組織自己或外人，不回姓名、統一編號與代表人' },
   },
   'registry.update_titleholder': {
