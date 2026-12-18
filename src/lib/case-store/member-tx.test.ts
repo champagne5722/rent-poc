@@ -18,7 +18,8 @@ beforeAll(async () => {
 afterAll(() => kit.close());
 beforeEach(() => kit.reset());
 
-const NOW = new Date('2026-01-01T00:00:00.000Z');
+// 網站的身分只能寫資料庫時間前後 5 分鐘內的時間（#909，ADR-0115），所以用現在
+const NOW = new Date();
 
 interface World {
   caseId: string;

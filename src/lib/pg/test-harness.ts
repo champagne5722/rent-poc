@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PGlite, type PGliteInterface } from '@electric-sql/pglite';
 import { onTestFinished } from 'vitest';
@@ -19,6 +20,8 @@ import { migrate, quoteIdent } from './migrate';
  */
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL('../../../db/migrations', import.meta.url));
+
+export const DEMO_SEEDER_SQL = fileURLToPath(new URL('../../../db/demo-seeder.sql', import.meta.url));
 
 export const APP_ROLE = 'app_rw';
 
@@ -45,6 +48,8 @@ export async function createTestDb(): Promise<TestDb> {
   const base = new PGlite();
   await base.waitReady;
   await migrate(base, { dir: MIGRATIONS_DIR, runAs: 'app_owner' });
+  // 測試的建置步驟：建立種子角色（#856，ADR-0115）。migration 不建它，所以這裡明確建
+  await base.exec(readFileSync(DEMO_SEEDER_SQL, 'utf8'));
 
   const copies = new Set<PGliteInterface>();
   /** 登記副本。在測試內取得就掛到該測試的結尾，沒有目前測試就留給 close()。 */
@@ -87,6 +92,22 @@ export async function createTestDb(): Promise<TestDb> {
       await base.close();
     },
   };
+}
+
+/**
+ * 暫時換成種子的身分（session_user 是 demo_seeder，權限與 app_rw 相同）做事，做完或丟錯都回到 app_rw。
+ * 資料庫只對種子的身分收過去與未來的時間（#856，control.clock_ok）。測試要撥時間、寫過去的資料時用它。
+ * 種子的身分不是 app_owner 的成員，所以 callback 內不能 SET ROLE app_owner，要寫備資料的列請在 asSeed 之外做。
+ */
+export async function asSeed<T>(db: PGliteInterface, fn: () => Promise<T>): Promise<T> {
+  await db.exec('SET SESSION AUTHORIZATION demo_seeder');
+  try {
+    return await fn();
+  } finally {
+    // PGlite 的 RESET SESSION AUTHORIZATION 不會回到原本的身分，所以明確指定登入時的 postgres
+    await db.exec('SET SESSION AUTHORIZATION postgres');
+    await db.exec(`SET ROLE ${quoteIdent(APP_ROLE)}`);
+  }
 }
 
 /** 暫時換成別的角色做事（建表、授權），做完或丟錯都回到 app_rw。 */
