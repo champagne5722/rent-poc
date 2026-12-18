@@ -75,10 +75,8 @@ describe.skipIf(!adminUrl)('真實 PostgreSQL', () => {
         `SELECT current_user AS u, r.rolsuper, r.rolbypassrls FROM pg_roles r WHERE r.rolname = current_user`,
       );
       expect(who.rows[0]).toEqual({ u: 'app_rw', rolsuper: false, rolbypassrls: false });
-      expect((await rw.query('SELECT kind FROM control.orgs ORDER BY kind')).rows.map((r) => r.kind)).toEqual([
-        'owner',
-        'platform',
-      ]);
+      // 組織沒有種類，也沒有預設組織：新資料庫只有平台組織（#855 丙段）。
+      expect((await rw.query('SELECT is_platform FROM control.orgs')).rows).toEqual([{ is_platform: true }]);
       for (const table of ['registry.probe', 'audit.probe', 'vault.probe', 'control.schema_migrations']) {
         await expect(rw.query(`SELECT * FROM ${table}`)).rejects.toThrow(/permission denied/);
       }
