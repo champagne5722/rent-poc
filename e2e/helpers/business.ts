@@ -41,7 +41,21 @@ export async function call<T = Record<string, any>>( // eslint-disable-line @typ
   path: string,
   options: { data?: unknown; multipart?: Record<string, string | { name: string; mimeType: string; buffer: Buffer }> } = {},
 ): Promise<ApiResult<T>> {
-  const response = await page.request.fetch(path, { method, data: options.data, multipart: options.multipart, timeout: API_TIMEOUT });
+  // dev server 記憶體接近門檻時會自己重啟，進行中的請求會斷線（ECONNRESET）。只有斷線才重試，等它重啟完。
+  let response: Awaited<ReturnType<typeof page.request.fetch>> | undefined;
+  for (let attempt = 1; !response; attempt += 1) {
+    try {
+      response = await page.request.fetch(path, { method, data: options.data, multipart: options.multipart, timeout: API_TIMEOUT });
+    } catch (error) {
+      if (attempt >= 4 || !/ECONNRESET|socket hang up|ECONNREFUSED/.test(String(error))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
+    }
+  }
+  // E2E 的資料庫只有一條連線（PG_POOL_MAX=1）。編譯大頁面時請求會排隊，借連線逾時回 500。讀取可以安全重試。
+  for (let attempt = 1; method === 'GET' && response.status() >= 500 && attempt <= 3; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 8_000));
+    response = await page.request.fetch(path, { method, timeout: API_TIMEOUT });
+  }
   const text = await response.text();
   let body: unknown = {};
   try {
@@ -153,7 +167,8 @@ let certificateCounter = 0;
 export async function addPractitioner(browser: Browser, practice: PracticeActor, kind: CertificateKind): Promise<void> {
   certificateCounter += 1;
   const serial = String(Date.now() % 1_000_000).padStart(6, '0') + String(certificateCounter % 10);
-  await must(practice.page, '同意個資告知', 'POST', '/api/practitioner/consent', { data: { decision: 'agree' } });
+  const me = await must<{ data: { notice: { version: number } } }>(practice.page, '讀個資告知版本', 'GET', '/api/practitioner/me');
+  await must(practice.page, '同意個資告知', 'POST', '/api/practitioner/consent', { data: { decision: 'agree', version: me.data.notice.version } });
   await must(practice.page, `登錄證書 ${kind}`, 'POST', '/api/practitioner/certificates', {
     multipart: {
       certificateKind: kind,
@@ -261,9 +276,9 @@ export async function assignPractitioner(page: Page, contractId: string, seat: P
   });
 }
 
-/** 記錄交付契約全文的日期。租賃、轉租、委託管理與委託租賃的線上送簽要滿三個曆日。 */
+/** 記錄交付契約全文的日期。瀏覽器的時間固定在 2026-11-10（playwright.config.ts），畫面用它判審閱期，所以交付日要早得多。租賃、轉租、委託管理與委託租賃的線上送簽要滿三個曆日。 */
 export async function deliverReview(page: Page, contractId: string): Promise<void> {
-  await must(page, '記錄交付日', 'POST', `/api/contracts/${contractId}/review-delivery`, { data: { delivered_on: taipeiDate(-10) } });
+  await must(page, '記錄交付日', 'POST', `/api/contracts/${contractId}/review-delivery`, { data: { delivered_on: taipeiDate(-60) } });
 }
 
 export async function pdfPageCount(page: Page, contractId: string): Promise<number> {
