@@ -5,13 +5,17 @@
 import { notFound, redirect } from 'next/navigation';
 import AssetOverviewNext from '@/components/asset-overview/AssetOverviewNext';
 import OwnerOverview from '@/components/OwnerOverview';
+import { deriveAssetOverview } from '@/lib/asset-overview/derive';
+import { loadAssetOverviewSource } from '@/lib/asset-overview/load';
+import { authorize, bindAccessContext } from '@/lib/authorize';
 import { requestContext } from '@/lib/current-request-context';
 import { DEMO_ASSET_ACCOUNTS } from '@/lib/demo-seed/mock-data/asset-list-rows';
 import { demoAssetOverview } from '@/lib/demo-seed/mock-data/asset-overview';
 import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
 import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
 import { taipeiDateOf } from '@/lib/review-period';
-import { Unauthenticated } from '@/lib/request-context';
+import { withTx } from '@/lib/pg/database';
+import { toDbContext, Unauthenticated } from '@/lib/request-context';
 import { currentOwnerSession } from '@/lib/current-owner-session';
 import { deriveAttention, deriveMandatorCases, deriveOverview } from '@/lib/owner-overview';
 import { createPgOverviewSource } from '@/lib/owner-overview-pg-source';
@@ -20,7 +24,8 @@ import { formatAsOf, todayInTaipei } from '@/lib/owner-overview-source';
 
 const source = createPgOverviewSource();
 
-// 網址帶 ui=next 時是新版的資產總覽（#889），資料用示範資料，account 選示範帳號。資料庫接上後取代下面的舊版。
+// 網址帶 ui=next 時是新版的資產總覽（#889、#916）：沒帶 account 讀資料庫，範圍由登入者的組織脈絡決定；帶 account 是示範資料，選示範帳號。
+// 新版取代下面的舊版之前，舊版照舊。
 export default async function OwnerHomePage({ searchParams }: { searchParams: Promise<{ ui?: string | string[]; account?: string | string[] }> }) {
   const { ui, account } = await searchParams;
   if (ui === 'next') return <AssetOverviewNextPage account={typeof account === 'string' ? account : undefined} />;
@@ -46,15 +51,31 @@ export default async function OwnerHomePage({ searchParams }: { searchParams: Pr
   );
 }
 
-/** 新版不讀資料庫，但仍要登入。日期平移到今天（台北日期），所以在 server 端算好再傳。帶了不存在的示範帳號是找不到。 */
+/**
+ * 新版要登入。沒帶 account 時讀資料庫：看得到哪些資產由登入者的組織脈絡與資料庫的 RLS 決定，
+ * 登入的不是組織身分（承租人、營運者）時沒有資產。帶 account 是示範資料，日期平移到今天（台北日期），所以在 server 端算好再傳；帶了不存在的示範帳號是找不到。
+ */
 async function AssetOverviewNextPage({ account }: { account: string | undefined }) {
+  let rc;
   try {
-    await requestContext();
+    rc = await requestContext();
   } catch (error) {
     if (!(error instanceof Unauthenticated)) throw error;
     redirect(`/login?next=${encodeURIComponent(account ? `/owner?ui=next&account=${encodeURIComponent(account)}` : '/owner?ui=next')}`);
   }
-  const email = account === undefined ? DEMO_ASSET_ACCOUNTS[0].email : DEMO_ASSET_ACCOUNTS.find((a) => a.email === account)?.email;
+  if (account === undefined) {
+    if (rc.kind !== 'org') return <AssetOverviewNext overview={deriveAssetOverview([], () => null)} />;
+    const ctx = rc;
+    // 三個 authorize() 與舊版總覽同一組：這個組織身分有沒有資格讀物件與案件
+    const source = await withTx(toDbContext(ctx), async (tx) => {
+      bindAccessContext(tx, ctx);
+      await authorize(tx, 'property.read', { type: 'org' });
+      await authorize(tx, 'case.list', { type: 'org' });
+      return loadAssetOverviewSource(tx, new Date());
+    });
+    return <AssetOverviewNext overview={deriveAssetOverview(source.rows, (row) => source.hrefs.get(row.id) ?? null)} />;
+  }
+  const email = DEMO_ASSET_ACCOUNTS.find((a) => a.email === account)?.email;
   if (!email) notFound();
   const overview = demoAssetOverview(email as AccountEmail, taipeiDateOf(new Date()) as SpecDate);
   return <AssetOverviewNext overview={overview} account={email} accounts={DEMO_ASSET_ACCOUNTS} />;
