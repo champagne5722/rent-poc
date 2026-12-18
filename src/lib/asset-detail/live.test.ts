@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest';
+import type { AssetHolding } from '../asset-list/row';
+import { buildLiveAssetDetail, unitLabelOf, type LiveAssetInput, type LiveCase } from './live';
+
+// 新版資產詳情的資料庫版（#915）。輸入是資料庫讀出的列，輸出是畫面的形狀。
+
+const TODAY = '2026-12-17';
+const WHOLE = { rentalUnitId: 'U0', suffix: '0000', label: null };
+const ROOM_A = { rentalUnitId: 'U1', suffix: '0001', label: 'A 房' };
+const ROOM_B = { rentalUnitId: 'U2', suffix: '0002', label: 'B 房' };
+
+const kase = (id: string, caseKind: string, state: LiveCase['state'], over: Partial<LiveCase> = {}): LiveCase => ({
+  id,
+  caseKind,
+  state,
+  businessType: caseKind === 'lease' ? 'self_managed' : null,
+  hostOrgName: '林小姐',
+  termStart: '2026-01-01',
+  termEnd: '2026-12-31',
+  rentalUnitIds: ['U0'],
+  ...over,
+});
+
+const SOLE: AssetHolding = { form: 'sole', text: '單獨所有', lines: [{ label: '所有權人', value: '林○○' }] };
+
+const input = (over: Partial<LiveAssetInput> = {}): LiveAssetInput => ({
+  id: 'P1',
+  address: '臺北市大安區和平東路二段 18 號 5 樓',
+  type: '整層住家',
+  size: 25,
+  units: [WHOLE],
+  cases: [],
+  publicListingUnitIds: new Set(),
+  holding: SOLE,
+  movables: [],
+  availableKinds: ['lease'],
+  ...over,
+});
+
+const fact = (d: ReturnType<typeof buildLiveAssetDetail>, label: string) => d.facts.filter((f) => f.label === label).map((f) => f.value);
+
+describe('租賃單位的名稱', () => {
+  it('整戶寫「整戶」，分租單位寫房號，沒有房號時寫後綴', () => {
+    expect(unitLabelOf(WHOLE)).toBe('整戶');
+    expect(unitLabelOf(ROOM_A)).toBe('A 房');
+    expect(unitLabelOf({ suffix: '0003', label: null })).toBe('0003');
+  });
+});
+
+describe('沒有案件的資產', () => {
+  const d = buildLiveAssetDetail(input(), TODAY);
+  it('健康度是沒有業務，出租方式是還沒有出租安排，管理方與動產照實寫', () => {
+    expect(d.healthLabel).toBe('沒有業務');
+    expect(fact(d, '出租方式')).toEqual(['還沒有出租安排']);
+    expect(fact(d, '管理方')).toEqual(['沒有委託的管理方']);
+    expect(fact(d, '動產')).toEqual(['沒有放在這件資產裡的動產']);
+    expect(d.units).toMatchObject([{ label: '整戶', flow: 'idle', rentalMode: null, cases: [] }]);
+    expect(d.timeline).toEqual([]);
+    expect(d.caseCount).toBe(0);
+  });
+  it('屬性欄有地址、型態與坪數、持有方式與所有權人，標題是地址', () => {
+    expect(d.title).toBe('臺北市大安區和平東路二段 18 號 5 樓');
+    expect(fact(d, '型態與坪數')).toEqual(['整層住家 25 坪']);
+    expect(fact(d, '持有方式')).toEqual(['單獨所有']);
+    expect(fact(d, '所有權人')).toEqual(['林○○']);
+  });
+  it('資產自動帶入的新增案件：選項來自傳入的種類，名稱是案件種類的名稱', () => {
+    expect(d.actions).toEqual([{ kind: 'lease', label: '新增租賃案件' }]);
+  });
+  it('沒有坪數時只寫型態', () => {
+    expect(fact(buildLiveAssetDetail(input({ size: null }), TODAY), '型態與坪數')).toEqual(['整層住家']);
+  });
+});
+
+describe('案件與推導', () => {
+  const cases = [
+    kase('M1', 'management', 'active', { hostOrgName: '安家租賃' }),
+    kase('L1', 'lease', 'active', { businessType: 'managed', hostOrgName: '安家租賃', termStart: '2026-03-01', termEnd: '2027-02-28' }),
+    kase('L0', 'lease', 'closed', { termStart: '2025-01-01', termEnd: '2025-12-31' }),
+  ];
+  const d = buildLiveAssetDetail(input({ cases }), TODAY);
+  it('出租方式由 case-model 推導：委託管理加代管的租賃是純代管；租賃單位出租中', () => {
+    expect(d.units[0]).toMatchObject({ flow: 'renting', rentalMode: '純代管' });
+    expect(fact(d, '出租方式')).toEqual(['純代管']);
+  });
+  it('管理方由案件推導：生效中的委託方', () => {
+    expect(fact(d, '管理方')).toEqual(['安家租賃（委託管理案件）']);
+  });
+  it('租賃單位列只列進行中的案件；時間軸含已結束，順序是進行中、已結束', () => {
+    expect(d.units[0].cases.map((c) => c.caseName)).toEqual(['租賃案件', '委託管理案件']);
+    expect(d.timeline.map((g) => g.group)).toEqual(['in_progress', 'ended']);
+    expect(d.timeline[0].entries.map((e) => e.id)).toEqual(['M1', 'L1']);
+    expect(d.timeline[1].entries.map((e) => e.id)).toEqual(['L0']);
+    expect(d.caseCount).toBe(3);
+  });
+  it('每一筆寫種類、狀態、期間與主辦', () => {
+    const l1 = d.timeline[0].entries.find((e) => e.id === 'L1')!;
+    expect(l1).toMatchObject({ caseName: '租賃案件', stateLabel: '生效中', term: '2026-03-01 至 2027-02-28', host: '安家租賃', units: ['整戶'] });
+  });
+  it('有進行中的案件，健康度寫正常，並註明還沒納入帳務與修繕', () => {
+    expect(d.healthLabel).toBe('正常');
+    expect(fact(d, '健康度')[0]).toContain('尚未納入帳務與修繕');
+  });
+  it('草稿的委託不算管理方，也不決定出租方式', () => {
+    const draft = buildLiveAssetDetail(input({ cases: [kase('M2', 'management', 'draft', { hostOrgName: '安家租賃' })] }), TODAY);
+    expect(fact(draft, '管理方')).toEqual(['沒有委託的管理方']);
+    expect(draft.units[0].rentalMode).toBeNull();
+    expect(draft.timeline[0].group).toBe('upcoming');
+  });
+  it('有公開刊登而沒有出租中的案件是招租中', () => {
+    const d2 = buildLiveAssetDetail(input({ publicListingUnitIds: new Set(['U0']) }), TODAY);
+    expect(d2.units[0].flow).toBe('letting');
+  });
+  it('轉租案件不當成屋主的案件推導，轉租中的單位是出租中', () => {
+    const d3 = buildLiveAssetDetail(input({ cases: [kase('S1', 'sublease', 'active', { hostOrgName: '好室包租' })] }), TODAY);
+    expect(d3.units[0].flow).toBe('renting');
+    expect(fact(d3, '管理方')).toEqual(['沒有委託的管理方']);
+  });
+});
+
+describe('多個租賃單位', () => {
+  it('依後綴排；案件只出現在它的標的單位；跨單位的案件時間軸只出現一次', () => {
+    const cases = [kase('L2', 'lease', 'active', { rentalUnitIds: ['U1'] }), kase('M3', 'management', 'active', { rentalUnitIds: ['U1', 'U2'], hostOrgName: '安家租賃' })];
+    const d = buildLiveAssetDetail(input({ units: [ROOM_B, ROOM_A], cases }), TODAY);
+    expect(d.units.map((u) => u.label)).toEqual(['A 房', 'B 房']);
+    expect(d.units[0].cases.map((c) => c.caseName)).toEqual(['租賃案件', '委託管理案件']);
+    expect(d.units[1].cases.map((c) => c.caseName)).toEqual(['委託管理案件']);
+    expect(d.timeline.flatMap((g) => g.entries).map((e) => e.id).sort()).toEqual(['L2', 'M3']);
+    expect(d.timeline[0].entries.find((e) => e.id === 'M3')!.units).toEqual(['A 房', 'B 房']);
+  });
+  it('出租方式不同時每種寫出租賃單位數', () => {
+    const cases = [kase('L2', 'lease', 'active', { rentalUnitIds: ['U1'] })];
+    expect(fact(buildLiveAssetDetail(input({ units: [ROOM_A, ROOM_B], cases }), TODAY), '出租方式')).toEqual(['自己出租（1 個租賃單位）、還沒有出租安排（1 個租賃單位）']);
+  });
+  it('不在這件資產的租賃單位上的案件不列', () => {
+    const d = buildLiveAssetDetail(input({ cases: [kase('X', 'lease', 'active', { rentalUnitIds: ['OTHER'] })] }), TODAY);
+    expect(d.caseCount).toBe(0);
+  });
+});
+
+describe('動產', () => {
+  const movables = [
+    { name: '冷氣', quantity: 2, service: false, rentalUnitId: 'U0', holders: [{ name: '林○○', mode: 'sole', shareNum: 1, shareDen: 1 }] },
+    { name: '網路', quantity: null, service: true, rentalUnitId: 'U0', holders: [] },
+  ];
+  const d = buildLiveAssetDetail(input({ movables }), TODAY);
+  it('動產的持有讀資料庫：沒有有效的持有關係是歸屬待確認；服務類不計入件數', () => {
+    expect(d.movables).toEqual([
+      { name: '冷氣', quantity: 2, service: false, place: '整戶', holding: '單獨所有：林○○' },
+      { name: '網路', quantity: null, service: true, place: '整戶', holding: '歸屬待確認' },
+    ]);
+    expect(fact(d, '動產')).toEqual(['1 項放在這件資產裡（另有 1 項服務）']);
+    expect(d.units[0].movables).toEqual([{ name: '冷氣', quantity: 2 }]);
+  });
+});
+
+describe('受託的業者', () => {
+  it('讀不到所有權資料時，屬性欄寫明不顯示，不寫持有方式', () => {
+    const d = buildLiveAssetDetail(input({ holding: null }), TODAY);
+    expect(fact(d, '持有方式')).toEqual([]);
+    expect(fact(d, '所有權人')).toEqual(['不顯示（受託管理的物件，或所有權還沒核對）']);
+  });
+});
+
+describe('公同共有與信託', () => {
+  it('公同共有：持有方式與依據（沒記時未載明）都寫得出來', () => {
+    const joint: AssetHolding = { form: 'joint_ownership', text: '公同共有', lines: [{ label: '共有人', value: '陳○明' }, { label: '共有人', value: '陳○華' }] };
+    const d = buildLiveAssetDetail(input({ holding: joint }), TODAY);
+    expect(fact(d, '持有方式')).toEqual(['公同共有']);
+    expect(fact(d, '依據')).toEqual(['未載明']);
+    expect(fact(d, '所有權人')).toEqual(['陳○明、陳○華']);
+  });
+});
