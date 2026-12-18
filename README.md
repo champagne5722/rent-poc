@@ -24,8 +24,10 @@ docker run --name rentpoc-pg -d -p 5432:5432 -e POSTGRES_PASSWORD=pw postgres:18
 # 第一次 migration 必須用管理者，它建立 app_owner 與 app_rw 兩個角色
 DATABASE_URL=postgres://postgres:pw@localhost:5432/postgres npm run db:migrate
 docker exec rentpoc-pg psql -U postgres -c "ALTER ROLE app_rw PASSWORD 'pw'"
-# 示範資料（五個帳號、一個物件），能重複執行
-DATABASE_URL=postgres://app_rw:pw@localhost:5432/postgres npm run db:seed
+# 種子角色 demo_seeder：示範資料有過去的時間，只有這個角色能寫（ADR-0115）
+ADMIN_DATABASE_URL=postgres://postgres:pw@localhost:5432/postgres DEMO_SEEDER_PASSWORD=pw node scripts/db/create-demo-seeder.mjs
+# 示範資料（27 個帳號、11 個組織與各狀態的案件），能重複執行
+DATABASE_URL=postgres://demo_seeder:pw@localhost:5432/postgres npm run db:seed
 # 應用程式用 app_rw 連線
 echo 'DATABASE_URL=postgres://app_rw:pw@localhost:5432/postgres' >> .env.local
 npm run dev

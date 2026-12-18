@@ -67,6 +67,7 @@ status: accepted
 | `org.contracts.created_at` | 5 分鐘規則（新增與值有變的更新）。 |
 | `org.documents.created_at`、`updated_at`、`completed_at` | `created_at` 與 `updated_at` 用 5 分鐘規則（新增與值有變的更新）。`completed_at` 用補充 8 的服務商事件界線。 |
 | `control.ops_roles`、`ops_departments`、`ops_staff`、`ops_invitations` 的 `created_at` | 5 分鐘規則（新增與值有變的更新）。 |
+| `org.contracts.review_delivered_at`（契約交付日的填寫時間，#856 追加） | 觸發器 `org.contracts_review_delivery_guard` 一律寫 `control.clock_now()`，呼叫端傳的值不讀：網站的身分是資料庫時間，種子撥了時鐘時是撥好的時間，並記一筆 `demo_seed.write`（kind 是 `org.contracts.review_delivered_at`）。交付日（`review_delivered_on`）不得晚於同一個「現在」的台北日期。正式函式是 `setReviewDelivery`，種子與網站用同一個。 |
 
 種子的身分不受限，每個欄位記一筆 `demo_seed.write`。`src/lib/pg/clock-window.test.ts` 逐表驗證。
 

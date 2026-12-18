@@ -128,7 +128,7 @@ PR 的自動審查在另一個檔 `.github/workflows/pr-review.yml`，不屬於�
 `deploy/smoke-test.sh <映像>` 在宿主機起一個 PostgreSQL 18 容器，依序檢查：
 
 1. 管理者執行 migration，再用 `app_owner` 重跑，必須沒有待執行的項目。
-2. 用 `app_rw` 連跑兩次 `npm run db:seed`，第二次不得建立資料。
+2. 建立種子角色 `demo_seeder`，用它連跑兩次 `npm run db:seed`，第二次不得建立資料。
 3. 啟動映像（live 模式、假金鑰）：`/api/health` 回 200、Basic Auth、webhook 驗簽。
 4. 重啟映像（mock 模式）：用種子屋主登入，建立物件、建立合約、補欄位、送簽、mock 簽署到完成、下載已簽文件，每一步檢查 response body。
 5. 再換一個新實例：session 與上一輪建立的物件仍在 PostgreSQL。
@@ -233,61 +233,41 @@ Cloud SQL for PostgreSQL 18，Enterprise 版，`db-f1-micro`，SSD 10 GiB，單�
 
 ## 示範資料
 
-`npm run db:seed` 建立示範資料。讀 `DATABASE_URL`（必須是 `app_rw`），能重複執行，成功時以 0 結束。
+`npm run db:seed` 建立示範資料（#856，規格 `docs/research/rebuild-845/mock-data-spec-2026-12-17.md`）。能重複執行，成功時以 0 結束。
 
-| 帳號 | 環境變數 | 預設值 | 建立的資料 |
-|---|---|---|---|
-| 屋主 | `DEMO_SEED_OWNER_EMAIL` | `demo-owner@example.com` | 屋主組織「示範屋主」，一個示範物件，另有與第二位屋主共有的物件 |
-| 屋主（第二位） | `DEMO_SEED_OWNER2_EMAIL` | `demo-owner2@example.com` | 屋主組織「示範屋主乙」。沒有單獨物件，只有共有物件「示範共有物件：大安區 5 樓」 |
-| 代管業者 | `DEMO_SEED_MANAGER_EMAIL` | `demo-manager@example.com` | 組織「示範代管股份有限公司」，業別代管，統編 `00000001` |
-| 專任管理人員（代管業者） | `DEMO_SEED_MANAGER_AGENT_EMAIL` | `demo-manager-agent@example.com` | 代管業者組織的業務人員。租賃住宅管理人員證書與任職已核對，證號是示範值 |
-| 包租業者 | `DEMO_SEED_MASTER_LESSOR_EMAIL` | `demo-master-lessor@example.com` | 組織「示範包租股份有限公司」，業別包租，統編 `00000002` |
-| 專任管理人員（包租業者） | `DEMO_SEED_MASTER_LESSOR_AGENT_EMAIL` | `demo-master-lessor-agent@example.com` | 包租業者組織的業務人員。租賃住宅管理人員證書與任職已核對，證號是示範值 |
-| 承租人 | `DEMO_SEED_TENANT_EMAIL` | `demo-tenant@example.com` | 只有帳號。承租人身分要有案件才出現，建立租賃合約時把承租人 email 填這個位址 |
-| 平台營運者 | `DEMO_SEED_OPERATOR_EMAIL` | `demo-operator@example.com` | 帳號加平台組織成員資格 |
+連線身分必須是 `demo_seeder`，不是 `app_rw`。示範資料有過去的案件、簽署、點交、修繕與帳務，時間要寫在過去；資料庫只對這個角色收過去的時間，而且每一筆帶入時間的寫入都記在稽核鏈（動作 `demo_seed.write`，ADR-0115）。`demo_seeder` 的權限等同 `app_rw`，RLS 照常生效。
 
-- 預設值用保留網域 `example.com`。wizard 階段 9 請操作者輸入自己控制的位址。真實的 email 不進 repo。
-- 兩個示範統編的檢查碼不成立，不會與任何真實公司相同。平台只檢查 8 碼數字。
-- 種子經既有的帳號、組織與物件函式建立，RLS 與稽核照常生效，沒有直接寫表。
-- 兩家業者的業別已核對：種子用業者管理員的身分送業別證明，再用營運者的身分核對相符。業別證明的字號與檔案內容都是示範值。
-- 兩家業者各有一位專任管理人員，兩人不同，證號也不同（同一證號只能有一筆已驗證的專任任職）。種子邀請他們加入業者組織（業務人員），用他們的身分登錄租賃住宅管理人員證書與任職，再用營運者的身分核對相符。
-- 業別與證書的核對走審核台的手動核對路徑，只記錄結果，不查執業登錄。所以 demo 不必設 `PRACTICE_REGISTRY=seed`，維持預設的真實 adapter 即可，業者送簽時查得到這兩位專任管理人員。
-- 種子不建案件、合約與申請。使用者自己在畫面上走，步驟見「在 demo 上走租賃（代管）的骨幹」。
-- 登入用 email 驗證碼。`log` adapter 不寄信，驗證碼顯示在 `/demo/otp`。
-- 重跑只印「已存在」。
-- 共有物件的所有權部有兩列，各二分之一，遮罩姓名是「示範○甲」「示範○乙」。第一位屋主先通過核對，第二位屋主才送謄本，結果是加入為共有人。
-
-### 對已有資料的資料庫重跑種子
-
-舊版種子跑過的資料庫，重跑後只補新資料：第二位屋主的帳號與組織、共有物件、兩份謄本與判定、兩家業者的業別核對、兩位專任管理人員的帳號、組織成員資格、證書與任職核對。既有的物件與帳號不動。不需要重建資料庫，不需要清資料。
-
-必須由有 Cloud SQL 權限的人執行。部署新版本到 demo 不會自動跑種子。
-
-1. 啟動 Auth Proxy（見「連到 Cloud SQL」）。
-2. 設定環境變數：
-   - `DATABASE_URL`：`app_rw` 的連線字串。
-   - `DEMO_SEED_OWNER_EMAIL`、`DEMO_SEED_MANAGER_EMAIL`、`DEMO_SEED_MASTER_LESSOR_EMAIL`、`DEMO_SEED_TENANT_EMAIL`、`DEMO_SEED_OPERATOR_EMAIL`：必須與第一次執行時相同。
-   - `DEMO_SEED_OWNER2_EMAIL`：第二位屋主的 email。已設定過就維持原值。
-   - `DEMO_SEED_MANAGER_AGENT_EMAIL`：代管業者的專任管理人員的 email。
-   - `DEMO_SEED_MASTER_LESSOR_AGENT_EMAIL`：包租業者的專任管理人員的 email。
-   - `FILE_STORE=gcs`，並設定 `GCS_BUCKET_GENERAL` 與 Cloud Storage 的存取憑證（gcloud 登入）。
-3. 執行 `npm run db:seed`。
-
-注意：既有帳號的 email 與第一次不同時，種子會用不同的帳號建出另一批組織與物件。重跑前先比對。
-
-注意：沒設 `FILE_STORE=gcs` 時，謄本、業別證明與證書影本寫在本機磁碟，demo 讀不到，營運者開原檔會失敗。
-
-本機執行：
+角色由建置步驟建立，migration 不建，正式環境的部署不得執行：
 
 ```bash
-DATABASE_URL=postgres://app_rw:<密碼>@127.0.0.1:5432/rentpoc npm run db:seed
+ADMIN_DATABASE_URL=postgres://postgres:<密碼>@127.0.0.1:5432/rentpoc DEMO_SEEDER_PASSWORD=<隨機密碼> node scripts/db/create-demo-seeder.mjs
+DATABASE_URL=postgres://demo_seeder:<隨機密碼>@127.0.0.1:5432/rentpoc npm run db:seed
 ```
+
+示範站的切換 wizard（`deploy/cloudsql-cutover-wizard.sh`）與映像冒煙測試（`deploy/smoke-test.sh`）都先建角色再跑種子。wizard 的密碼只存在那次執行的記憶體，種子跑完把角色改成不能登入。
+
+資料的內容（27 個可登入帳號、11 個示範組織、不動產、動產、申請、各狀態的案件、合約、刊登、點交、修繕、帳務與資產健康度的訊號）以規格為準。帳號的 email 都是保留網域 `example.com`，登入驗證碼顯示在 `/demo/otp`。
+
+部署時用環境變數指定自己的登入帳號，各自加入一個示範組織當管理員，真實的 email 不進 repo：
+
+| 環境變數 | 加入的組織 |
+|---|---|
+| `DEMO_SEED_OWNER_EMAIL` | 屋主「林小姐」 |
+| `DEMO_SEED_MANAGER_EMAIL` | 代管業者「安家租賃管理股份有限公司」 |
+| `DEMO_SEED_MASTER_LESSOR_EMAIL` | 包租業者「好室包租股份有限公司」 |
+
+- 平台營運者由 `PLATFORM_OPERATOR_EMAILS` 決定（Cloud Run 的環境變數）。種子另建四個 example.com 的營運端帳號（審核部、客服部、資訊部）。
+- 承租人沒有帳號（ADR-0100）。
+- 日期以執行日平移：任何一天執行，都有已逾期與將到期的資料。
+- 兩次執行的結果相同：第二次只印「已存在」。
+- 正式的寫入路徑做不到的項目不會被繞過，執行結束時列出項目與原因。
+- 沒設 `FILE_STORE=gcs` 時，謄本、證書與刊登照片寫在本機磁碟，demo 讀不到。設定 `FILE_STORE=gcs`、`GCS_BUCKET_GENERAL` 與 Cloud Storage 的存取憑證。
 
 ### 在 demo 上走租賃（代管）的骨幹
 
 每一步的畫面文字、系統擋下的情況與選單位置，見[操作手冊](manual/README.md)。這一節只列骨幹的順序。
 
-前提：種子已執行，兩家業者的業別與專任管理人員都已核對。驗證碼在 `/demo/otp`。
+前提：種子已執行，業者的業別與專任管理人員都已核對。驗證碼在 `/demo/otp`。
 
 需要五個帳號：
 
@@ -295,8 +275,8 @@ DATABASE_URL=postgres://app_rw:<密碼>@127.0.0.1:5432/rentpoc npm run db:seed
 |---|---|---|
 | 屋主 | `DEMO_SEED_OWNER_EMAIL` | 簽委託管理合約與租賃合約，簽點交證明 |
 | 代管業者管理員 | `DEMO_SEED_MANAGER_EMAIL` | 接受申請、建立案件、送簽 |
-| 專任管理人員 | `DEMO_SEED_MANAGER_AGENT_EMAIL` | 簽委託管理合約與點交證明的執業人員席位 |
-| 承租人 | `DEMO_SEED_TENANT_EMAIL` | 簽租賃合約 |
+| 專任管理人員 | `a.pm1@example.com`（種子建立的固定帳號，驗證碼在 `/demo/otp`） | 簽委託管理合約與點交證明的執業人員席位 |
+| 承租人 | 沒有種子帳號：建合約時填一個你能收驗證碼的位址 | 簽租賃合約 |
 | 平台營運者 | `DEMO_SEED_OPERATOR_EMAIL` | 只在核對時用。種子已核對完，骨幹不需要 |
 
 簽署方式：
