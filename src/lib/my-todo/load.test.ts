@@ -16,7 +16,7 @@ import { loadMyTodoFacts } from './load';
 import { buildRealTodoRows } from './real-todo';
 import type { MyTodoRow } from './row';
 
-// 我的待辦改讀資料庫（#910）。資料是示範資料第一批（#856）寫進 PGlite（app_rw，RLS 生效），
+// 我的待辦改讀資料庫（#910）。資料是示範資料（#856）寫進 PGlite（app_rw，RLS 生效），
 // 再以每個示範帳號的身分讀。看得到的範圍由登入者與資料的關係決定，所以逐個帳號驗證「看得到什麼、看不到什麼」。
 
 const NOW = new Date();
@@ -70,30 +70,39 @@ async function rowsOf(email: string): Promise<MyTodoRow[]> {
 const caseIds = (rows: MyTodoRow[]) => rows.flatMap((r) => (r.caseId ? [r.caseId] : []));
 
 describe('業者：只看到自己組織、承辦人是自己的草稿，和收到的申請', () => {
-  it('a.pm1：三件委託管理案件草稿「準備契約書」，加上屋主送來的委託管理申請', async () => {
+  it('a.pm1：兩件委託管理案件草稿（M-02、M-03；M-01 卡在代辦申請），加上屋主送來的委託管理申請', async () => {
     const rows = await rowsOf('a.pm1@example.com');
     const cases = rows.filter((r) => r.kind === 'case');
-    expect(cases).toHaveLength(3);
+    expect(cases).toHaveLength(2);
     for (const row of cases) {
-      expect(row).toMatchObject({ group: 'myTurn', action: '準備租賃住宅委託管理契約書', subject: '委託管理案件', waitingFor: null, dueText: null });
+      expect(row).toMatchObject({ subject: '委託管理案件', waitingFor: null });
       expect(row.caseId).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
       expect(row.facts).toContainEqual({ label: '主辦', value: '安家租賃管理股份有限公司' });
     }
+    // M-02 還在準備契約書；M-03 已記交付日（種子寫入），列出送簽與可簽日
+    expect(cases.map((r) => r.action).sort()).toEqual(['準備租賃住宅委託管理契約書', '送簽租賃住宅委託管理契約書']);
+    const delivered = cases.find((r) => r.action === '送簽租賃住宅委託管理契約書')!;
+    expect(delivered).toMatchObject({ dueLabel: '可簽日' });
+    expect(delivered.dueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(rows.filter((r) => r.kind === 'request')).toMatchObject([{ group: 'myTurn', action: '決定是否接受申請', subject: '委託管理申請', waitingFor: null }]);
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(3);
   });
 
   it('b.pm 是包租案件，c.broker 是委託租賃案件；各自看不到別家的案件', async () => {
     const [a, b, c] = await Promise.all([rowsOf('a.pm1@example.com'), rowsOf('b.pm@example.com'), rowsOf('c.broker@example.com')]);
-    expect(b.filter((r) => r.kind === 'case').map((r) => r.subject)).toEqual(['包租案件', '包租案件', '包租案件', '包租案件']);
+    // 草稿：包租 P-01 到 P-03，轉租 S-01 到 S-03
+    expect(b.filter((r) => r.kind === 'case').map((r) => r.subject).sort()).toEqual(['包租案件', '包租案件', '包租案件', '轉租案件', '轉租案件', '轉租案件']);
     expect(b.filter((r) => r.kind === 'request')).toMatchObject([{ subject: '住宅包租申請', group: 'myTurn' }]);
     expect(c.map((r) => [r.kind, r.subject])).toEqual([['case', '委託租賃案件'], ['case', '委託租賃案件'], ['case', '委託租賃案件']]);
     const all = [...caseIds(a), ...caseIds(b), ...caseIds(c)];
     expect(new Set(all).size).toBe(all.length);
   });
 
-  it('同組織但承辦人不是自己的案件不列：d.pm 沒有自己承辦的草稿', async () => {
-    expect(await rowsOf('d.pm@example.com')).toEqual([]);
+  it('同組織但承辦人不是自己的案件不列：d.pm 承辦的草稿不出現在同組織的 d.broker', async () => {
+    const pm = caseIds(await rowsOf('d.pm@example.com'));
+    expect(pm.length).toBeGreaterThan(0);
+    const broker = caseIds(await rowsOf('d.broker@example.com'));
+    expect(broker.filter((id) => pm.includes(id))).toEqual([]);
   });
 });
 
