@@ -740,6 +740,31 @@ describe('服務商事件的下界：借用別的時間的繞法都被擋下（#
     await expect(insertEvent(contractId, 'completed', ago(5 * 24 * HOUR))).rejects.toThrow(PROVIDER_RANGE);
   });
 
+  it('紙本附件二沒有簽署任務：文件的結果事件下界取文件與案件建立時間中較晚的，不退回 5 分鐘規則', async () => {
+    // 紙本的附件二跟著契約書簽，不另建簽署任務（src/lib/case-documents/paper.ts）。業者延遲補送時，事件時間是對方確認的時間，可能早於現在很多
+    await kit.seedBase();
+    const caseId = newUlid();
+    const documentId = newUlid();
+    await insertCase(caseId, new Date());
+    await backdateCase(caseId, ago(15 * 24 * HOUR));
+    await kit.owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
+      await db.exec('ALTER TABLE org.documents DISABLE TRIGGER documents_time_guard');
+      await db.query(`INSERT INTO org.documents (id, org_id, case_id, document_type, status, created_at, updated_at) VALUES ($1, $2, $3, 'sublease_consent', 'signing', $4, $4)`, [documentId, ownerOrg, caseId, ago(10 * 24 * HOUR)]);
+      await db.exec('ALTER TABLE org.documents ENABLE TRIGGER documents_time_guard');
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    for (const type of ['document_completed', 'document_declined', 'document_voided']) {
+      await expect(insertCaseEvent(caseId, type, ago(11 * 24 * HOUR), { documentId }), `${type} 早於文件建立`).rejects.toThrow(PROVIDER_RANGE);
+      await expect(insertCaseEvent(caseId, type, ago(2 * 24 * HOUR), { documentId }), `${type} 在文件建立之後`).resolves.toBeTruthy();
+    }
+    await expect(insertCaseEvent(caseId, 'input_rejected', ago(2 * 24 * HOUR), { inputType: 'document_completed', documentId })).resolves.toBeTruthy();
+    // 別的案件的文件不能借來當下界：退回 5 分鐘規則
+    const otherCase = newUlid();
+    await insertCase(otherCase, new Date());
+    await expect(insertCaseEvent(otherCase, 'document_completed', ago(2 * 24 * HOUR), { documentId })).rejects.toThrow(OUT_OF_WINDOW_ANY);
+  });
+
   it('下界有 60 秒容差：早於下界 30 秒可收，早於 10 分鐘被擋（服務商與平台的時鐘有誤差）', async () => {
     const task = taskAt();
     const { contractId } = await seedContractWithTask(task, new Date(task.getTime() - 24 * HOUR));

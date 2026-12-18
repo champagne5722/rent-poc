@@ -63,7 +63,7 @@ status: accepted
 | 欄位 | 規則 |
 | -- | -- |
 | `org.cases.created_at`、`updated_at` | 5 分鐘規則（`control.guard_row_cols`，新增與值有變的更新）。`updated_at` 是這一列被改的時間，不是事件時間：案件對服務商事件的轉移，事件時間傳 `dispatch` 的 `now`，這一列的更新時間傳 `recordedAt`（處理當下）。 |
-| `org.case_events.occurred_at` | 一般事件 5 分鐘規則。服務商回報的結果（`contract_completed`、`contract_declined`、`contract_voided`、`document_completed`、`document_declined`、`document_voided`，與案件拒絕這些輸入時寫的 `input_rejected`）用補充 2 與補充 8 的界線：不早於該簽署任務、合約或文件、案件三者建立時間中最晚的前 60 秒（任務從 payload 的 `contractId` 或 `documentId` 找，必須屬於這個案件），不晚於資料庫時間 300 秒；找不到簽署任務時退回 5 分鐘規則。 |
+| `org.case_events.occurred_at` | 一般事件 5 分鐘規則。服務商回報的結果（`contract_completed`、`contract_declined`、`contract_voided`、`document_completed`、`document_declined`、`document_voided`，與案件拒絕這些輸入時寫的 `input_rejected`）用補充 2 與補充 8 的界線：不早於該簽署任務、合約或文件、案件三者建立時間中最晚的前 60 秒（任務從 payload 的 `contractId` 或 `documentId` 找，必須屬於這個案件）。沒有自己簽署任務的文件（紙本附件二，跟著契約書簽）屬於這個案件時，下界取文件與案件建立時間中較晚的前 60 秒，與 `org.documents.completed_at` 相同，業者延遲補送的結果才不會被擋，不晚於資料庫時間 300 秒；找不到簽署任務時退回 5 分鐘規則。 |
 | `org.contracts.created_at` | 5 分鐘規則（新增與值有變的更新）。 |
 | `org.documents.created_at`、`updated_at`、`completed_at` | `created_at` 與 `updated_at` 用 5 分鐘規則（新增與值有變的更新）。`completed_at` 用補充 8 的服務商事件界線。 |
 | `control.ops_roles`、`ops_departments`、`ops_staff`、`ops_invitations` 的 `created_at` | 5 分鐘規則（新增與值有變的更新）。 |

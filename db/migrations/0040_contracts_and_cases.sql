@@ -325,7 +325,8 @@ REVOKE ALL ON FUNCTION org.case_events_guard() FROM PUBLIC;
 -- 案件事件的發生時間（#909，ADR-0115）：
 --   簽署服務商回報的結果（合約或文件完成、拒簽、撤回，以及案件拒絕這些輸入時寫的 input_rejected）：事件時間來自服務商，
 --     重送時可能比現在早很多（webhook 有驗簽）。界線是不得早於該簽署任務的建立時間，不得晚於資料庫時間 300 秒（control.require_provider_time）。
---     簽署任務從 payload 的 contractId 或 documentId 找，而且合約或文件必須屬於這個案件；找不到時退回 5 分鐘規則。
+--     簽署任務從 payload 的 contractId 或 documentId 找，而且合約或文件必須屬於這個案件；下界取 org.sign_task_floor（任務、合約或文件、案件三者最晚）。
+--     沒有簽署任務的文件（紙本附件二）屬於這個案件時，下界取文件與案件建立時間中較晚的。其他找不到的情況退回 5 分鐘規則。
 --   其他事件（建立、送簽、放棄、退租、結案、成員等）：寫入當下的時間，5 分鐘規則。
 -- 種子的身分不受界線限制，但記在稽核鏈。
 CREATE FUNCTION org.guard_case_event_time() RETURNS trigger
@@ -344,6 +345,13 @@ BEGIN
              AND EXISTS (SELECT 1 FROM org.contracts c WHERE c.org_id = t.org_id AND c.id = t.subject_id AND c.case_id = NEW.case_id))
          OR (t.subject_type <> 'contract' AND NEW.payload ->> 'documentId' = t.subject_id
              AND EXISTS (SELECT 1 FROM org.documents d WHERE d.org_id = t.org_id AND d.id = t.subject_id AND d.case_id = NEW.case_id)));
+    -- 紙本的附件二沒有自己的簽署任務（跟著契約書走）：文件屬於這個案件時，下界取文件與案件建立時間中較晚的，
+    -- 與 org.guard_document_time 的 completed_at 相同。否則業者延遲補送的結果事件會被 5 分鐘規則擋下，整筆交易回滾
+    IF v_since IS NULL AND v_input IN ('document_completed', 'document_declined', 'document_voided') THEN
+      SELECT greatest(d.created_at, k.created_at) INTO v_since
+        FROM org.documents d JOIN org.cases k ON k.org_id = d.org_id AND k.id = d.case_id
+       WHERE d.org_id = NEW.org_id AND d.id = NEW.payload ->> 'documentId' AND d.case_id = NEW.case_id;
+    END IF;
     PERFORM control.require_provider_time(NEW.occurred_at, v_since, 'org.case_events.occurred_at');
   ELSE
     PERFORM control.require_clock_w(NEW.occurred_at, 'org.case_events.occurred_at');
