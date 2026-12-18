@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import ContractAnnexNext from '@/components/contract-annex/ContractAnnexNext';
 import { annexAccountsFor, demoContractAnnex } from '@/lib/contract-annex/demo';
-import { isAnnexKind } from '@/lib/contract-annex/view';
+import { loadContractAnnex } from '@/lib/contract-annex/load';
+import { isUlid } from '@/lib/pg/ulid';
+import ForbiddenDetail from '../../(detail)/ForbiddenDetail';
+import { isAnnexKind, type AnnexKind } from '@/lib/contract-annex/view';
 import { requestContext } from '@/lib/current-request-context';
 import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
 import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
@@ -25,6 +28,7 @@ export default async function ContractAnnexPage({
   const { id, annex } = await params;
   const { ui, account } = await searchParams;
   if (ui !== 'next' || !isAnnexKind(annex)) notFound();
+  if (isUlid(id)) return <ContractAnnexDbPage id={id} annex={annex} />;
   try {
     await requestContext();
   } catch (error) {
@@ -39,4 +43,18 @@ export default async function ContractAnnexPage({
   const view = demoContractAnnex(email, id, annex, taipeiDateOf(new Date()) as SpecDate);
   if (!view) notFound();
   return <ContractAnnexNext key={`${view.id}-${view.kind}-${email}`} view={view} account={email} accounts={accounts} />;
+}
+
+/** 資料庫的合約（#862）：id 是合約的 ID。包租契約書範本 v4 以上才有附件，其他合約是找不到。沒登入時導向登入頁。 */
+async function ContractAnnexDbPage({ id, annex }: { id: string; annex: AnnexKind }) {
+  let loaded;
+  try {
+    loaded = await loadContractAnnex(id, annex);
+  } catch (error) {
+    if (!(error instanceof Unauthenticated)) throw error;
+    redirect(`/login?next=${encodeURIComponent(`/contracts/${id}/attachments/${annex}?ui=next`)}`);
+  }
+  if (loaded.kind === 'forbidden') return <ForbiddenDetail />;
+  if (loaded.kind === 'not_found') notFound();
+  return <ContractAnnexNext key={`${loaded.view.id}-${annex}`} view={loaded.view} demo={false} />;
 }

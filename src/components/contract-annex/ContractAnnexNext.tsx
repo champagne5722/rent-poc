@@ -23,23 +23,36 @@ import RepairAnnexForm from './RepairAnnexForm';
 
 export interface ContractAnnexNextProps {
   view: ContractAnnexView;
-  /** 目前看的是哪一個示範帳號。 */
-  account: string;
+  /** 資料來源是示範資料。資料庫的合約是 false：沒有示範標示與帳號切換，儲存寫回合約欄位。 */
+  demo?: boolean;
+  /** 目前看的是哪一個示範帳號（示範資料才有）。 */
+  account?: string;
   /** 看得到這件案件的示範帳號。 */
-  accounts: readonly { email: string; label: string }[];
-  /** 儲存草稿。沒給時只在畫面上標示已儲存（示範資料）。 */
+  accounts?: readonly { email: string; label: string }[];
+  /** 儲存草稿。沒給時：資料庫的合約用 PUT /api/contracts/[id]，示範資料只在畫面上標示已儲存。 */
   onSave?: (annex: ContractAnnexView['conditionAnnex'] | ContractAnnexView['repairAnnex']) => void | Promise<void>;
 }
 
 const ROW = 'flex min-h-9 items-start gap-2 border-b px-1 py-2 text-sm';
 
-export default function ContractAnnexNext({ view, account, accounts, onSave }: ContractAnnexNextProps) {
+/** 資料庫的合約：寫回合約欄位。API 只收草稿，送簽之後回錯誤。 */
+async function saveToContract(id: string, kind: ContractAnnexView['kind'], annex: ContractAnnexView['conditionAnnex'] | ContractAnnexView['repairAnnex']): Promise<void> {
+  const response = await fetch(`/api/contracts/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fields: { [kind === 'condition' ? 'conditionAnnex' : 'repairAnnex']: annex } }),
+  });
+  if (!response.ok) throw new Error(`儲存失敗（${response.status}）`);
+}
+
+export default function ContractAnnexNext({ view, demo = true, account = '', accounts = [], onSave: onSaveProp }: ContractAnnexNextProps) {
+  const onSave = onSaveProp ?? (demo ? undefined : (annex: ContractAnnexView['conditionAnnex'] | ContractAnnexView['repairAnnex']) => saveToContract(view.id, view.kind, annex));
   const router = useRouter();
   const [switching, startSwitch] = useTransition();
   const [condition, setCondition] = useState(view.conditionAnnex);
   const [repair, setRepair] = useState(view.repairAnnex);
   const [saved, setSaved] = useState({ condition: view.conditionAnnex, repair: view.repairAnnex });
-  const query = (email: string) => `ui=next&account=${encodeURIComponent(email)}`;
+  const query = (email: string) => (demo ? `ui=next&account=${encodeURIComponent(email)}` : 'ui=next');
   const base = `/contracts/${encodeURIComponent(view.id)}`;
   const isCondition = view.kind === 'condition';
   const current = isCondition ? condition : repair;
@@ -83,11 +96,11 @@ export default function ContractAnnexNext({ view, account, accounts, onSave }: C
       tag={
         <>
           <Badge variant="outline">{view.statusLabel}</Badge>
-          <Badge variant="outline">示範資料</Badge>
+          {demo && <Badge variant="outline">示範資料</Badge>}
         </>
       }
       context={<>{view.documentName}，主辦：{view.host}</>}
-      status={view.editable ? (dirty ? '有尚未儲存的變更' : onSave ? '已儲存' : '已儲存在這個畫面（示範資料，重新整理後還原）') : undefined}
+      status={view.editable ? (dirty ? '有尚未儲存的變更' : demo && !onSaveProp ? '已儲存在這個畫面（示範資料，重新整理後還原）' : '已儲存') : undefined}
       error={saveError}
       actions={
         <>
@@ -96,6 +109,7 @@ export default function ContractAnnexNext({ view, account, accounts, onSave }: C
               儲存
             </Button>
           )}
+          {demo && accounts.length > 0 && (
           <div className="min-w-0" aria-busy={switching}>
             <Select value={account} onValueChange={(email) => startSwitch(() => router.push(`${base}/attachments/${view.kind}?${query(email)}`))}>
               <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
@@ -110,6 +124,7 @@ export default function ContractAnnexNext({ view, account, accounts, onSave }: C
               </SelectContent>
             </Select>
           </div>
+          )}
         </>
       }
       aside={{ facts: view.facts }}

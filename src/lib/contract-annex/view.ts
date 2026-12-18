@@ -1,5 +1,6 @@
-import type { ConditionAnnex } from '../master-lease-annex/types';
-import type { RepairAnnex } from '../master-lease-annex/types';
+import { CONDITION_ANNEX_NUMBER, CONDITION_ANNEX_TITLE } from '../master-lease-annex';
+import { REPAIR_ANNEX_TITLE } from '../master-lease-annex/repair';
+import type { ConditionAnnex, RepairAnnex } from '../master-lease-annex/types';
 
 // 包租契約書附件一與附件三的畫面資料形狀（#862）。
 // 畫面吃這個形狀；資料目前來自示範資料（demo.ts），之後來自合約欄位（fields.conditionAnnex、fields.repairAnnex）。
@@ -37,3 +38,10 @@ export interface ContractAnnexView {
   repairAnnex: RepairAnnex;
   facts: { label: string; value: string }[];
 }
+
+export const ANNEX_META: Record<AnnexKind, { number: string; title: string; signers: readonly string[] }> = {
+  condition: { number: CONDITION_ANNEX_NUMBER, title: CONDITION_ANNEX_TITLE, signers: ['出租人', '包租業', '租賃住宅管理人員'] },
+  repair: { number: '附件三', title: REPAIR_ANNEX_TITLE, signers: ['出租人'] },
+};
+
+export const ANNEX_LOCKED_REASON = '這份附件已隨契約書送簽，內容固定，不能改寫。契約書被拒簽之後，複製為新草稿才能重新填寫。';

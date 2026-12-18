@@ -142,4 +142,14 @@ describe('版型與連結', () => {
       expect(src, file).not.toMatch(/滲漏水|火災警報器|海砂屋|輻射/);
     }
   });
+
+  it('資料庫的合約（demo 是 false）：沒有示範標示與帳號切換，連結不帶 account', () => {
+    const view = open('P-03', 'condition');
+    const html = renderToStaticMarkup(createElement(ContractAnnexNext, { view, demo: false }));
+    expect(text(html)).not.toContain('示範資料');
+    expect(html).not.toContain('aria-label="示範帳號"');
+    expect(html).not.toContain('account=');
+    expect(html).toMatch(/<a[^>]*href="\/contracts\/P-03\?ui=next"/);
+    expect(html).toMatch(/aria-live="polite"[^>]*>已儲存</);
+  });
 });

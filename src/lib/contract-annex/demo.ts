@@ -4,10 +4,9 @@ import type { AccountEmail } from '../demo-seed/mock-data/codes';
 import { CONTRACTS } from '../demo-seed/mock-data/contracts';
 import { offsetForRunDate, shiftDate, type SpecDate } from '../demo-seed/mock-data/dates';
 import { orgName, personName, unitsPlace } from '../demo-seed/mock-data/my-todo-rows';
-import { CONDITION_ANNEX_NUMBER, CONDITION_ANNEX_TITLE, CONDITION_ANNEX_VERSION } from '../master-lease-annex';
-import { REPAIR_ANNEX_TITLE } from '../master-lease-annex/repair';
+import { CONDITION_ANNEX_VERSION } from '../master-lease-annex';
 import type { ConditionAnnex, RepairAnnex } from '../master-lease-annex/types';
-import type { AnnexKind, ContractAnnexView } from './view';
+import { ANNEX_LOCKED_REASON, ANNEX_META, type AnnexKind, type ContractAnnexView } from './view';
 
 // 附件頁的示範資料（#862）：把示範資料的包租案件換成畫面要的形狀。只有純函式，不連資料庫。
 // 看得到哪些案件由案件詳情決定，附件頁跟著案件走。文字不得出現示範資料的內部代號。
@@ -55,13 +54,6 @@ const DRAFT_REPAIR: RepairAnnex = {
   contactNote: '',
 };
 
-const META: Record<AnnexKind, { number: string; title: string; signers: readonly string[] }> = {
-  condition: { number: CONDITION_ANNEX_NUMBER, title: CONDITION_ANNEX_TITLE, signers: ['出租人', '包租業', '租賃住宅管理人員'] },
-  repair: { number: '附件三', title: REPAIR_ANNEX_TITLE, signers: ['出租人'] },
-};
-
-const LOCKED_REASON = '這份附件已隨契約書送簽，內容固定，不能改寫。要改，必須由主辦組織退回為新的草稿。';
-
 /** 有附件頁的案件代號：進到契約階段的包租案件。 */
 export const ANNEX_CASES: readonly string[] = CASES.filter((c) => c.kind === 'master_lease' && 'termStart' in c).map((c) => c.code);
 
@@ -86,7 +78,7 @@ export function demoContractAnnex(email: AccountEmail, code: string, kind: Annex
   const conditionAnnex: ConditionAnnex = editable ? { ...DRAFT_CONDITION, filledOn: '' } : { ...SIGNED_CONDITION, filledOn };
   const lessorName = personName(c.lessor);
   const operatorName = orgName(c.host);
-  const meta = META[kind];
+  const meta = ANNEX_META[kind];
   return {
     id: c.code,
     caseId: c.code,
@@ -100,7 +92,7 @@ export function demoContractAnnex(email: AccountEmail, code: string, kind: Annex
     operatorName,
     contractDate: sentOn ? day(sentOn) : null,
     editable,
-    lockedReason: editable ? null : LOCKED_REASON,
+    lockedReason: editable ? null : ANNEX_LOCKED_REASON,
     conditionAnnex,
     repairAnnex: editable ? DRAFT_REPAIR : SIGNED_REPAIR,
     facts: [
