@@ -69,6 +69,8 @@ const TARGETS: Target[] = [
   { name: '新版資產詳情', path: '/properties/RE-05?ui=next', ...BACKOFFICE },
   { name: '新版資產詳情的案件分頁', path: '/properties/RE-05?ui=next&tab=cases', ...BACKOFFICE },
   { name: '新版資產列表的摘要', path: '/properties?ui=next', ...BACKOFFICE, openRow: /^臺北市大安區和平東路二段/ },
+  // 屋主端殼層（OwnerShell）不是後台外框，不量外框的捲動結構
+  { name: '新版資產總覽', path: '/owner?ui=next' },
   { name: '物件', path: '/properties', ...BACKOFFICE },
   { name: '物件詳情', path: (s) => `/properties/${s.propertyId}`, ...BACKOFFICE },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
