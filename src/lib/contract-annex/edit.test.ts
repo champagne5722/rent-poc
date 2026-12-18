@@ -15,6 +15,11 @@ describe('附件一的編輯', () => {
     expect(a.choices).toEqual({});
   });
 
+  it('取消勾選時，同一個鍵的數量一起清掉', () => {
+    const on = setValue(chooseOption(blankConditionAnnex(), 'equipment:冷氣', 'on'), 'equipment:冷氣', '2');
+    expect(chooseOption(on, 'equipment:冷氣', null).values).toEqual({});
+  });
+
   it('填文字與填表日期', () => {
     const a = setFilledOn(setValue(blankConditionAnnex(), 'rooms', '3'), '2026-12-18');
     expect(a.values).toEqual({ rooms: '3' });

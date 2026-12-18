@@ -91,7 +91,7 @@ function renderTokens(tokens: readonly AnnexToken[], annex: ConditionAnnex, no: 
     } else if (token.single) {
       let last = i;
       tokens.forEach((t, index) => {
-        if (t.type === 'choice' && t.single && t.key === token.key) last = index;
+        if (index >= i && t.type === 'choice' && t.single && t.key === token.key) last = index;
       });
       const slice = tokens.slice(i, last + 1);
       out.push(

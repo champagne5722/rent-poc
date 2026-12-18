@@ -29,13 +29,14 @@ export default async function ContractAnnexPage({
     await requestContext();
   } catch (error) {
     if (!(error instanceof Unauthenticated)) throw error;
-    redirect(`/login?next=${encodeURIComponent(`/contracts/${id}/attachments/${annex}?ui=next`)}`);
+    const back = `/contracts/${encodeURIComponent(id)}/attachments/${annex}?ui=next${typeof account === 'string' && account !== '' ? `&account=${encodeURIComponent(account)}` : ''}`;
+    redirect(`/login?next=${encodeURIComponent(back)}`);
   }
   const accounts = annexAccountsFor(id);
   // 沒帶 account 時，用第一個看得到的帳號；帶了帳號卻看不到（含不存在的帳號），是找不到
-  const requested = typeof account === 'string' ? account : undefined;
+  const requested = typeof account === 'string' && account !== '' ? account : undefined;
   const email = requested === undefined ? (accounts[0]?.email ?? resolveDemoDetailAccount(undefined)) : (requested as AccountEmail);
   const view = demoContractAnnex(email, id, annex, taipeiDateOf(new Date()) as SpecDate);
   if (!view) notFound();
-  return <ContractAnnexNext view={view} account={email} accounts={accounts} />;
+  return <ContractAnnexNext key={`${view.id}-${view.kind}-${email}`} view={view} account={email} accounts={accounts} />;
 }

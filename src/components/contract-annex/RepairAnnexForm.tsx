@@ -110,7 +110,7 @@ function RepairEditor({ annex, doc, onChange }: { annex: RepairAnnex; doc: Repai
 
   const payer = (row: Row, title: string, key: 'damage' | 'cost', otherKey: 'damageOther' | 'costOther') => (
     <div className="flex flex-col gap-1">
-      <NativeSelect size="sm" aria-label={`${name(row)}的${title}`} value={row.entry[key] ?? ''} onChange={(e) => patch(row, { [key]: e.target.value || null })}>
+      <NativeSelect size="sm" aria-label={`${name(row)}的${title}`} value={row.entry[key] ?? ''} onChange={(e) => patch(row, { [key]: e.target.value || null, ...(e.target.value === 'other' ? {} : { [otherKey]: '' }) })}>
         <option value="">請選擇</option>
         {PAYER.map((p) => (
           <option key={p.value} value={p.value}>

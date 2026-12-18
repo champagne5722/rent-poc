@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Lock } from 'lucide-react';
@@ -47,10 +47,25 @@ export default function ContractAnnexNext({ view, account, accounts, onSave }: C
   const issues = isCondition ? conditionAnnexIssues(condition) : repairAnnexIssues(repair);
   const doc = renderRepairAnnex(repair, { lessorName: view.lessorName, operatorName: view.operatorName, contractDate: view.contractDate });
 
+  const [saveError, setSaveError] = useState<string | null>(null);
   const save = async () => {
-    await onSave?.(current);
-    setSaved((s) => (isCondition ? { ...s, condition } : { ...s, repair }));
+    const snapshot = current;
+    setSaveError(null);
+    try {
+      await onSave?.(snapshot);
+    } catch {
+      setSaveError('儲存失敗，內容還沒有存下來。請再按一次儲存。');
+      return;
+    }
+    setSaved((s) => (isCondition ? { ...s, condition: condition } : { ...s, repair: repair }));
   };
+  // 有沒存的變更時離開頁面，瀏覽器會先問一次
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
   const others = [
     { href: `${base}/attachments/condition?${query(account)}`, label: '附件一　租賃標的現況確認書', kind: 'condition' },
     { href: `${base}/attachments/repair?${query(account)}`, label: '附件三　出租人負擔修繕費用之項目及範圍確認書', kind: 'repair' },
@@ -72,7 +87,8 @@ export default function ContractAnnexNext({ view, account, accounts, onSave }: C
         </>
       }
       context={<>{view.documentName}，主辦：{view.host}</>}
-      status={view.editable ? (dirty ? '有尚未儲存的變更' : '已儲存') : undefined}
+      status={view.editable ? (dirty ? '有尚未儲存的變更' : onSave ? '已儲存' : '已儲存在這個畫面（示範資料，重新整理後還原）') : undefined}
+      error={saveError}
       actions={
         <>
           {view.editable && (

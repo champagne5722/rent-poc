@@ -5,9 +5,13 @@ import type { ConditionAnnex, RepairAnnex, RepairEntry } from '../master-lease-a
 /** 選一個項目。同一個鍵只留一個值；value 是 null 時取消。 */
 export function chooseOption(annex: ConditionAnnex, key: string, value: string | null): ConditionAnnex {
   const choices = { ...annex.choices };
-  if (value === null) delete choices[key];
-  else choices[key] = value;
-  return { ...annex, choices };
+  const values = { ...annex.values };
+  if (value === null) {
+    delete choices[key];
+    // 取消勾選時，同一個鍵的數量或文字一起清掉（附屬設備的數量），不留看不到的舊值
+    delete values[key];
+  } else choices[key] = value;
+  return { ...annex, choices, values };
 }
 
 export function setValue(annex: ConditionAnnex, key: string, text: string): ConditionAnnex {

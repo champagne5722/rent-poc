@@ -115,7 +115,7 @@ describe('送簽之後不得改寫', () => {
     expect(count(html, VISIBLE_INPUT)).toBeGreaterThan(50);
     expect(text(html)).toMatch(/還差 \d+ 項才能隨契約書送簽/);
     expect(text(html)).toContain('現況確認書第 4 項請選有無其他消防設施');
-    expect(html).toMatch(/aria-live="polite"[^>]*>已儲存</);
+    expect(html).toMatch(/aria-live="polite"[^>]*>已儲存在這個畫面/);
   });
 });
 
