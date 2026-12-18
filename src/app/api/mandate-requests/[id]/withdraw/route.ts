@@ -10,6 +10,7 @@ import {
 import { getOwnerRequest, withdrawMandateRequest } from '@/lib/mandate-requests/owner-repository';
 import { inOrgTxAs } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
+import { requestNow } from '@/lib/pg/request-now';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -23,7 +24,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
-  const now = new Date();
+  const now = await requestNow();
   return inOrgTxAs(async (tx) => {
     await authorize(tx, 'request.withdraw', { type: 'org' });
     switch (await withdrawMandateRequest(tx, id, now)) {

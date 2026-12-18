@@ -9,6 +9,7 @@ import { listOwnerRequests } from '@/lib/mandate-requests/owner-repository';
 import { createMandateRequest, expireMandateRequests, listPracticeRequests } from '@/lib/mandate-requests/repository';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { MANDATE_REQUEST_KINDS, type MandateRequestKind } from '@/lib/types';
+import { requestNow } from '@/lib/pg/request-now';
 
 // 申請（委託管理申請、住宅包租申請）的業者端入口（MIL-206，spec MIL-193）。
 // 屋主端的路徑見 [id]、link/[code]。每個函式的政策（誰能呼叫、回什麼、為什麼）寫在 migration 0080_mandate_requests 與 Linear MIL-206 的留言。
@@ -19,7 +20,7 @@ import { MANDATE_REQUEST_KINDS, type MandateRequestKind } from '@/lib/types';
  * 順手清掉已失效申請的代填資料與謄本檔。
  */
 export async function GET(request?: NextRequest) {
-  const now = new Date();
+  const now = await requestNow();
   let expiredKeys: string[] = [];
   // 組織沒有種類（#855 丙段）：有執業主體的組織預設列業者那一方，帶 ?side=owner 列自己當屋主的申請
   const side = request?.nextUrl.searchParams.get('side') === 'owner' ? 'owner' : null;
@@ -50,7 +51,7 @@ export async function POST(request: NextRequest) {
   const draft = parseDraft(body.draft);
   if (!draft.ok) return jsonError(400, draft.error, { extra: { field: 'draft' } });
 
-  const now = new Date();
+  const now = await requestNow();
   let expiredKeys: string[] = [];
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.create', { type: 'org' });

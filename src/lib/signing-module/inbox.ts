@@ -114,8 +114,8 @@ export async function getInbox(tx: ControlTx, id: string): Promise<InboxRow | nu
 }
 
 /**
- * 標記處理結果。可以在組織交易內呼叫（app_rw 對這張 control 表有 UPDATE），
- * 這樣事件的效果與「已處理」同一個交易提交，不會只做一半。
+ * 標記處理結果。可以在組織交易內呼叫，這樣事件的效果與「已處理」同一個交易提交，不會只做一半。
+ * app_rw 對 control.inbox_messages 只有 SELECT（#856）：狀態轉移經定義者函式 control.inbox_transition，不是直接 UPDATE。
  */
 export async function finishInbox(
   tx: Pick<Tx, 'query'>,

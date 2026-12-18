@@ -32,6 +32,17 @@ describe('inbox 與計時器冪等紀錄的表', () => {
   };
 
   describe('control.inbox_messages', () => {
+    it('認領走定義者函式：app_rw 不能自己鎖列（FOR UPDATE 被拒），認領函式本文用 FOR UPDATE SKIP LOCKED（#856）', async () => {
+      // 正式程式的認領只經 control.inbox_transition。app_rw 對這張表只有 SELECT，所以直接鎖列的寫法在正式環境本來就不可能
+      await expect(inControl((tx) => tx.query('SELECT id FROM control.inbox_messages FOR UPDATE'))).rejects.toThrow(/permission denied/);
+      const { rows } = await testDb.base.query<{ src: string; definer: boolean }>(
+        `SELECT p.prosrc AS src, p.prosecdef AS definer FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'control' AND p.proname = 'inbox_transition'`,
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0].definer).toBe(true);
+      expect(rows[0].src).toMatch(/FOR UPDATE OF c SKIP LOCKED/);
+    });
+
     it('沒有存原始 body 的欄位：欄位只有標準化事件、雜湊與處理狀態', async () => {
       const { rows } = await testDb.base.query<{ column_name: string }>(
         `SELECT column_name FROM information_schema.columns

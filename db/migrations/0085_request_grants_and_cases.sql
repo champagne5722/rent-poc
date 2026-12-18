@@ -1440,7 +1440,8 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, registry, pg_temp
 AS $$
 DECLARE
-  v_app boolean := current_user = 'app_rw';
+  -- 網站的身分（app_rw）與種子的身分（demo_seeder，app_rw 的成員，ADR-0115）都算「應用程式的寫入」：種子的權限不得大於網站
+  v_app boolean := current_user IN ('app_rw', 'demo_seeder');
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF v_app THEN
