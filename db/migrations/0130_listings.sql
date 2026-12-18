@@ -228,12 +228,14 @@ CREATE TRIGGER listing_inquiries_guard BEFORE UPDATE ON org.listing_inquiries
 -- 防濫發：同一個 Email 對同一筆刊登 24 小時內只收一筆。重複時回原本那筆、created 是 false，
 -- 回應與第一次相同，不讓送出的人分辨。
 -- 回什麼：(詢問 ID、收件組織 ID、刊登標題、是否新建)。組織 ID 只給伺服端寫通知，不回給前台。
+-- p_now：收件時間，沒帶時用資料庫時間。帶了就必須在資料庫時間前後 5 分鐘內，只有種子的身分（app_seed）不受限（0001）。
 -- #769 相關：前台詢問的重複送出判斷只比對還在處理中的詢問。
 -- 規則是同一個 Email 對同一筆刊登 24 小時內重送時，沿用既有的那一筆、不新增。
 -- 但刊登者已把那一筆標成「已結束」或已擬約之後，若仍沿用，承租人再送一次會被吞掉：
 -- 前台顯示已送出，刊登者的列表卻看不到。所以比對範圍限縮在狀態為新詢問或已聯絡的詢問。
 CREATE FUNCTION org.submit_listing_inquiry(
-  p_id text, p_listing_id text, p_name text, p_phone text, p_email text, p_viewing_note text, p_message text, p_notice_version text
+  p_id text, p_listing_id text, p_name text, p_phone text, p_email text, p_viewing_note text, p_message text, p_notice_version text,
+  p_now timestamptz DEFAULT NULL
 )
 RETURNS TABLE (inquiry_id text, org_id text, listing_title text, created boolean)
 LANGUAGE plpgsql
@@ -245,7 +247,10 @@ DECLARE
   v_org   text;
   v_title text;
   v_id    text;
+  v_at    timestamptz;
 BEGIN
+  PERFORM control.require_clock(p_now);
+  v_at := coalesce(p_now, now());
   IF coalesce(current_setting('app.org_id', true), '') <> '' OR coalesce(current_setting('app.party_id', true), '') <> ''
      OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN
     RAISE EXCEPTION 'org.submit_listing_inquiry 必須在沒有組織脈絡的 control 交易呼叫' USING ERRCODE = '42501';
@@ -266,7 +271,7 @@ BEGIN
   PERFORM pg_catalog.set_config('app.org_id', v_org, true);
   SELECT i.id INTO v_id FROM org.listing_inquiries i
    WHERE i.org_id = v_org AND i.listing_id = p_listing_id AND lower(i.email) = lower(btrim(p_email))
-     AND i.created_at > now() - interval '24 hours'
+     AND i.created_at > v_at - interval '24 hours'
      AND i.status IN ('new', 'contacted')
    ORDER BY i.created_at DESC LIMIT 1;
   IF FOUND THEN
@@ -275,18 +280,18 @@ BEGIN
     RETURN;
   END IF;
 
-  INSERT INTO org.listing_inquiries (id, org_id, listing_id, name, phone, email, viewing_note, message, notice_version, consented_at)
+  INSERT INTO org.listing_inquiries (id, org_id, listing_id, name, phone, email, viewing_note, message, notice_version, consented_at, created_at, updated_at)
   VALUES (
     p_id, v_org, p_listing_id, btrim(p_name), btrim(p_phone), lower(btrim(p_email)),
-    nullif(btrim(p_viewing_note), ''), nullif(btrim(p_message), ''), p_notice_version, now()
+    nullif(btrim(p_viewing_note), ''), nullif(btrim(p_message), ''), p_notice_version, v_at, v_at, v_at
   )
   RETURNING id INTO v_id;
   PERFORM pg_catalog.set_config('app.org_id', '', true);
   RETURN QUERY SELECT v_id, v_org, v_title, true;
 END
 $$;
-REVOKE ALL ON FUNCTION org.submit_listing_inquiry(text, text, text, text, text, text, text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION org.submit_listing_inquiry(text, text, text, text, text, text, text, text) TO app_rw;
+REVOKE ALL ON FUNCTION org.submit_listing_inquiry(text, text, text, text, text, text, text, text, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.submit_listing_inquiry(text, text, text, text, text, text, text, text, timestamptz) TO app_rw;
 
 -- ============================================================================
 -- #820：刊登的位置與公開刊登的大概位置（#818 定案，ADR-0109）。

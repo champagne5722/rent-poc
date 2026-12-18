@@ -289,6 +289,7 @@ AS $$
 DECLARE
   v_row registry.case_terms;
 BEGIN
+  PERFORM control.require_clock(p_now);
   FOR v_row IN
     SELECT t.* FROM registry.case_terms t
      WHERE t.case_id = p_case_id AND t.org_id = nullif(current_setting('app.org_id', true), '') AND t.case_kind = 'master_lease'

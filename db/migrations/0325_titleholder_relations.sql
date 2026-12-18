@@ -66,6 +66,7 @@ DECLARE
   v_fields  jsonb;
   v_at      timestamptz := coalesce(p_now, now());
 BEGIN
+  PERFORM control.require_clock(p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.create_titleholder 必須由組織成員呼叫' USING ERRCODE = '42501';
   END IF;

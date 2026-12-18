@@ -235,7 +235,10 @@ describe('送簽的方式', () => {
     await signing.send(await newDraft(), document, signers, { method: 'paper' });
     await signing.send(await newDraft(), document, signers);
 
-    expect(beforeSend.mock.calls.map((c) => (c as unknown[])[2])).toEqual([{ method: 'paper' }, { method: 'online' }]);
+    expect(beforeSend.mock.calls.map((c) => (c as unknown[])[2])).toEqual([
+      { method: 'paper', at: expect.any(Date) },
+      { method: 'online', at: expect.any(Date) },
+    ]);
   });
 
   it('送簽前的檢查拒絕時，紙本也不會建立任務', async () => {

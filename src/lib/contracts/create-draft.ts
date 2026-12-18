@@ -1,0 +1,226 @@
+import {
+  attachContract,
+  CaseCreationBlocked,
+  contractTypeForNewCase,
+  createCaseFromProperty,
+  createEntrustmentCase,
+  findActiveMemberIdentity,
+  findCoveringMasterLeaseCase,
+  hostRoleOn,
+  linkBrokeringCase,
+  loadPracticeEligibility,
+  notifyMandatorToFillContact,
+  routingForNewCase,
+  SOURCE_REQUEST_INVALID_CODE,
+  SOURCE_REQUEST_INVALID_MESSAGE,
+} from '../case-store';
+import { practiceFactsFor, type NewLeaseCaseKind } from '../cases';
+import { initialFieldsFor, withParty } from '../contract-types';
+import { annexRowOf } from '../equipment';
+import { inquiryForDraft, markInquiryDrafted } from '../inquiries';
+import { applyLettingPlatformData, loadLettingPlatformData } from '../letting-mandate/platform';
+import { mandateItemFromProperty } from '../mandate-schedule';
+import { replaceMandateItems } from '../mandate-schedule/repository';
+import { applyPlatformManagementData } from '../management-notice-fields';
+import { loadManagementPlatformData } from '../management-platform';
+import { annexMovables } from '../movables';
+import { canCreateCase, PROPERTY_NOT_VERIFIED_CODE, PROPERTY_NOT_VERIFIED_MESSAGE } from '../ownership/gate';
+import { getOwnershipGate } from '../ownership/repository';
+import { withRightsScope } from '../ownership/consent-facts';
+import { isUlid } from '../pg/ulid';
+import type { OrgTx } from '../pg/with-tx';
+import { getProperty } from '../properties';
+import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, SubleaseContractFields } from '../types';
+import { createContract } from './repository';
+
+// 建立案件與合約草稿的核心（route 與種子共用）。三種來源：
+// 1. 從物件與案件種類建立租賃、包租、轉租（createCaseDraftFromProperty）。
+// 2. 業者從已接受的申請建立委託管理（createManagementCaseDraft）。
+// 3. 經紀業者從已接受的申請建立委託租賃（createLettingMandateCaseDraft）。
+// 規則與每一條的來源寫在 src/app/api/contracts/route.ts、management-route.ts、letting-mandate-route.ts 的註解，這裡不重複。
+//
+// 這裡的函式在呼叫端已開好的組織交易內執行，不開交易，也不檢查權限：route 先 authorize，種子是示範資料的建立者。
+// 時間由呼叫端傳入：route 傳處理當下的時間，種子傳回溯的時間。這些函式不讀時鐘。
+// 被擋下時什麼都沒寫（案件建立函式在寫入前就丟錯），所以回傳拒絕時，呼叫端的交易不留半套資料。
+
+/** 呼叫者在組織內的身分。 */
+export interface DraftActor {
+  orgId: string;
+  partyId: string;
+  /** 組織有沒有執業主體。決定主辦的角色是業者還是屋主（#855 丙段）。 */
+  hasPracticeEntity: boolean;
+}
+
+export type DraftCreateResult =
+  | { kind: 'created'; contractId: string; caseId: string; caseKind: string }
+  /** 物件不存在、別的組織的，或呼叫者看不到。route 回同一個「不存在」。 */
+  | { kind: 'property_not_found' }
+  | { kind: 'refused'; status: 409; message: string; code?: string };
+
+const blocked = (error: CaseCreationBlocked): DraftCreateResult => {
+  const reason = error.reasons[0];
+  if (reason.code === PROPERTY_NOT_VERIFIED_CODE) return { kind: 'refused', status: 409, message: PROPERTY_NOT_VERIFIED_MESSAGE, code: PROPERTY_NOT_VERIFIED_CODE };
+  return { kind: 'refused', status: 409, message: reason.message, code: reason.code };
+};
+
+export interface PropertyDraftInput {
+  propertyId: string;
+  caseKind: NewLeaseCaseKind;
+  /** 包租案件的來源申請。其他種類不讀。格式錯誤當作沒帶。 */
+  requestId?: unknown;
+  /** 租賃案件從詢問擬約。格式錯誤、不屬於這個物件的刊登時回 inquiry_invalid。 */
+  inquiryId?: unknown;
+}
+
+/** 從物件與案件種類建立（MIL-209，ADR-0030）。 */
+export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, input: PropertyDraftInput, now: Date): Promise<DraftCreateResult> {
+  const { caseKind, propertyId } = input;
+  const type = contractTypeForNewCase(caseKind);
+  const property = await getProperty(tx, propertyId);
+  if (!property) return { kind: 'property_not_found' };
+  if (property.archived_at) return { kind: 'refused', status: 409, message: '物件已封存，不能建立合約' };
+  // 未核對優先於案件種類的檢查。createLeaseCase 最前面還會再檢查一次
+  if (!canCreateCase(await getOwnershipGate(tx, property.rental_unit_id))) {
+    return { kind: 'refused', status: 409, message: PROPERTY_NOT_VERIFIED_MESSAGE, code: PROPERTY_NOT_VERIFIED_CODE };
+  }
+  // 從詢問擬約：寫入任何資料前先檢查
+  let inquiry: Awaited<ReturnType<typeof inquiryForDraft>> = null;
+  if (input.inquiryId !== undefined) {
+    inquiry = caseKind === 'lease' && isUlid(input.inquiryId) ? await inquiryForDraft(tx, input.inquiryId) : null;
+    if (!inquiry || inquiry.propertyId !== propertyId) return { kind: 'refused', status: 409, message: '這筆詢問不能用來擬約', code: 'inquiry_invalid' };
+  }
+  // 主辦的角色由關係決定（#855 丙段）：靠申請持有是業者，自己的物件是屋主
+  const hostRole = await hostRoleOn(tx, property.rental_unit_id);
+  let caseId: string;
+  try {
+    // 只有包租案件讀 request_id，其他種類由伺服端依自己的有效申請選（MIL-239）。包租案件沒帶或格式錯誤時傳 null，
+    // createCaseFromProperty 在寫入前擋下，回應與申請不存在相同
+    const sourceRequestId = caseKind === 'master_lease' && isUlid(input.requestId) ? input.requestId : null;
+    caseId = await createCaseFromProperty(
+      tx,
+      { orgId: actor.orgId, hostRole, lessorPartyId: actor.partyId, property, caseKind, sourceRequestId, sourceInquiryId: inquiry ? (input.inquiryId as string) : null },
+      now,
+    );
+  } catch (error) {
+    if (error instanceof CaseCreationBlocked) return blocked(error);
+    throw error;
+  }
+  // 居間由平台判定（ADR-0106 決議 8）：這個租賃單位有生效的委託租賃案件時，帶入那一家經紀業者。請求裡的值不讀
+  const brokerMediated = caseKind === 'lease' && (await linkBrokeringCase(tx, caseId, now));
+  // 案件建成就代表這個角色能建這種案件，所以分流條件一定算得出來
+  const routing = routingForNewCase(hostRole, caseKind, brokerMediated);
+  if (!routing) throw new Error('案件已建立，但分流條件算不出來');
+  // 設備附件由租賃單位裡使用中的動產帶入（#516、#517）：主辦組織自己的，代管的租賃案件再加屋主的
+  const equipmentAnnex = (await annexMovables(tx, { rentalUnitId: property.rental_unit_id, contractType: type, caseId })).map(annexRowOf);
+  // 權利範圍由伺服器端依最新核對的所有權部帶入（MIL-226）
+  let fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, equipmentAnnex, routing }));
+  if (caseKind === 'master_lease') {
+    // 出租人是案件的 lessor 成員（申請的委託人）。姓名與 email 由資料庫的成員與當事人帶入，使用者不能改（PUT 合約時鎖住）
+    const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
+    if (!lessor) throw new Error('包租案件已建立，但找不到出租人成員');
+    fields = withParty({ contract_type: type, fields }, 'party_a', { name: lessor.displayName, email: lessor.email });
+  } else if (caseKind === 'sublease') {
+    // 轉租期間不得逾包租期間：把已簽完的包租合約的租期帶入轉租合約，之後使用者不能改（PUT 合約時鎖住）
+    const masterLease = await findCoveringMasterLeaseCase(tx, property.rental_unit_id);
+    if (masterLease?.leaseStart && masterLease.leaseEnd) {
+      fields = { ...(fields as SubleaseContractFields), masterLeaseStart: masterLease.leaseStart, masterLeaseEnd: masterLease.leaseEnd };
+    }
+  } else if (routing.caseKind === 'lease' && routing.businessType === 'managed') {
+    // 代管的租賃案件：合約的出租人是委託人（屋主）。姓名與 email 取自案件的 lessor 成員，它取自委託管理案件的 mandator（MIL-212 資料段二）
+    const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
+    if (!lessor) throw new Error('代管租賃案件已建立，但找不到出租人成員');
+    fields = withParty({ contract_type: type, fields }, 'party_a', { name: lessor.displayName, email: lessor.email });
+  }
+  if (inquiry) {
+    // 承租人與刊登的條件帶入。租賃案件的合約類型一定是 lease，欄位是 LeaseContractFields
+    fields = withParty({ contract_type: type, fields }, 'party_b', { name: inquiry.name, email: inquiry.email });
+    const lease = fields as LeaseContractFields;
+    fields = {
+      ...lease,
+      rent: inquiry.rent,
+      deposit: inquiry.deposit,
+      startDate: inquiry.availableFrom ?? lease.startDate,
+      ...(inquiry.phone ? { partyB: { ...lease.partyB, phone: inquiry.phone } } : {}),
+    };
+  }
+  const contractId = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId }, now);
+  await attachContract(tx, caseId, contractId, { actor: { partyId: actor.partyId }, now });
+  if (inquiry) await markInquiryDrafted(tx, input.inquiryId as string, contractId);
+  return { kind: 'created', contractId, caseId, caseKind };
+}
+
+/** 業者從已接受的申請建立委託管理案件與合約草稿（MIL-212 資料段一，ADR-0029、ADR-0030 決議 1）。 */
+export async function createManagementCaseDraft(tx: OrgTx, actor: DraftActor, input: { requestId: string }, now: Date): Promise<DraftCreateResult> {
+  // 委託案件來自申請，主辦組織是申請的業者那一方：沒有執業主體的組織沒有業者的角色（#855 丙段）
+  const hostRole = actor.hasPracticeEntity ? 'practice' : 'owner';
+  const practice = hostRole === 'practice' ? practiceFactsFor('management', await loadPracticeEligibility(tx, now)) : null;
+  let created;
+  try {
+    created = await createEntrustmentCase(
+      tx,
+      { orgId: actor.orgId, hostRole, caseKind: 'management', requestId: input.requestId, mandataryPartyId: actor.partyId, practice },
+      now,
+    );
+  } catch (error) {
+    if (error instanceof CaseCreationBlocked) return blocked(error);
+    throw error;
+  }
+
+  // 受託人（乙方）預設是建約的使用者，擬約時可以改成別的簽約代表
+  const { rows } = await tx.query<{ display_name: string; email: string }>('SELECT display_name, email FROM control.parties WHERE id = $1', [actor.partyId]);
+  const items = created.units.map((unit) => mandateItemFromProperty({ id: unit.propertyId, name: unit.name, address: unit.address, rentalUnitId: unit.rentalUnitId }));
+  // 平台帶入的欄位（受託人、管理人員、每個單位的建號與權利範圍）一開始就寫進草稿，之後每次存檔與送簽前都重新帶入
+  const fields = applyPlatformManagementData(
+    {
+      ...(initialFieldsFor('management', {}) as ManagementContractFields),
+      mandatorName: created.principal.displayName,
+      mandatorEmail: created.principal.email,
+      mandataryName: rows[0]?.display_name ?? '',
+      mandataryEmail: rows[0]?.email ?? '',
+    },
+    await loadManagementPlatformData(tx, input.requestId, items),
+  );
+  const contractId = await createContract(tx, { property_id: null, fields, contract_type: 'management', case_id: created.caseId }, now);
+  await attachContract(tx, created.caseId, contractId, { actor: { partyId: actor.partyId }, now });
+  await replaceMandateItems(tx, contractId, items);
+  // 委託人的戶籍地址、通訊地址與聯絡電話只由委託人自己填：通知屋主去填（#252）。代辦申請的屋主沒有能登入的帳號，函式不通知
+  await notifyMandatorToFillContact(tx, created.caseId);
+  return { kind: 'created', contractId, caseId: created.caseId, caseKind: 'management' };
+}
+
+/** 經紀業者從已接受的委託租賃申請建立委託租賃案件與契約草稿（#855，ADR-0106 決議 1、ADR-0112 決議 10）。 */
+export async function createLettingMandateCaseDraft(tx: OrgTx, actor: DraftActor, input: { requestId: string; rentalUnitId: string | null }, now: Date): Promise<DraftCreateResult> {
+  const hostRole = actor.hasPracticeEntity ? 'practice' : 'owner';
+  const practice = hostRole === 'practice' ? practiceFactsFor('letting_mandate', await loadPracticeEligibility(tx, now)) : null;
+  let created;
+  try {
+    created = await createEntrustmentCase(
+      tx,
+      { orgId: actor.orgId, hostRole, caseKind: 'letting_mandate', requestId: input.requestId, rentalUnitId: input.rentalUnitId, mandataryPartyId: actor.partyId, practice },
+      now,
+    );
+  } catch (error) {
+    if (error instanceof CaseCreationBlocked) return blocked(error);
+    throw error;
+  }
+
+  const unit = created.units[0];
+  const { rows } = await tx.query<{ email: string }>('SELECT email FROM control.parties WHERE id = $1', [actor.partyId]);
+  const initial = initialFieldsFor('letting_mandate', {}) as LettingMandateContractFields;
+  const fields = applyLettingPlatformData(
+    {
+      ...initial,
+      mandatorName: created.principal.displayName,
+      mandatorEmail: created.principal.email,
+      mandataryEmail: rows[0]?.email ?? '',
+      property: { ...initial.property, owners: created.principal.displayName, address: unit.address },
+    },
+    await loadLettingPlatformData(tx, input.requestId, unit.rentalUnitId, null),
+  );
+  const contractId = await createContract(tx, { property_id: unit.propertyId, fields, contract_type: 'letting_mandate', case_id: created.caseId }, now);
+  await attachContract(tx, created.caseId, contractId, { actor: { partyId: actor.partyId }, now });
+  return { kind: 'created', contractId, caseId: created.caseId, caseKind: 'letting_mandate' };
+}
+
+/** 申請不存在、格式錯誤或不屬於呼叫者時的拒絕。格式錯誤的 ID 不進資料庫，回應與不存在相同。 */
+export const sourceRequestInvalid = (): DraftCreateResult => ({ kind: 'refused', status: 409, message: SOURCE_REQUEST_INVALID_MESSAGE, code: SOURCE_REQUEST_INVALID_CODE });

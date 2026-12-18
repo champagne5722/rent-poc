@@ -82,13 +82,15 @@ export function createContractSubscriber({
       if (sendInfo?.method === 'paper') return;
       // 代辦帳號（MIL-258 資料段二）：簽署人的 email 是保留網域，邀請永遠寄不到。四種契約都適用，紙本不受影響
       if (contractHasProxyOwner(contract)) throw new ProxyOwnerSignRefusal();
-      const gate = reviewGate({ contractType: contract.contract_type, deliveredOn: contract.review_delivered_on, now: now() });
+      const gate = reviewGate({ contractType: contract.contract_type, deliveredOn: contract.review_delivered_on, now: sendInfo?.at ?? now() });
       if (!gate.ok) throw new ReviewPeriodRefusal(gate.message, gate.code, gate.signableOn);
     },
 
-    onSent: async (tx, subject, { signers, context }) => {
+    onSent: async (tx, subject, { signers, context, at: sentAt }) => {
+      // 送簽時間：呼叫端注入的優先（種子與測試），沒有時用訂閱者的時鐘
+      const at = sentAt ?? now();
       const { role, name, email } = signers[0];
-      const next = await applySigningResult(tx, subject.id, { type: 'sent', first: { role, name, email } }, undefined, now());
+      const next = await applySigningResult(tx, subject.id, { type: 'sent', first: { role, name, email } }, undefined, at);
       if (!next) throw new SigningRefusal(409, '僅草稿可送簽');
 
       // 同一人兼任：簽署序列已合併成一位簽署人，歷程記下（ADR-0018 決議 9，系統不阻擋，只記錄）
@@ -100,7 +102,7 @@ export function createContractSubscriber({
           type: 'signers_merged',
           actor: 'system',
           note: `${merged.name}同時是${roles}的當事人簽署人與${signerRoleTitle(merged.role, contractType)}，合併為一位簽署人，簽署一次。`,
-        }, now());
+        }, at);
       }
 
       if (isContractSendContext(context)) {
@@ -117,7 +119,7 @@ export function createContractSubscriber({
       }
 
       // 案件訂閱送簽（ADR-0016 決議 11）：同一個交易。最後才做，案件的版本衝突會讓合約轉移一起回滾
-      await onContractSentForCase(tx, await contractOf(tx, subject), now());
+      await onContractSentForCase(tx, await contractOf(tx, subject), at);
     },
 
     // 簽署事件進交易之前，用事件時間重新判定還沒補快照的執業人員。
@@ -155,7 +157,15 @@ export function createContractSubscriber({
       );
       // 合約接受這個結果才通知案件。重送的事件合約不轉移，案件也不會被推進（ADR-0016 決議 11）。
       // 自動撤回（voidTask）的 voided 結果也走這裡，案件收到撤回事件回到 draft（MIL-75、MIL-115）
-      if (applied) await onContractOutcomeForCase(tx, subject.id, outcome, new Date(outcomeContext.eventAt));
+      if (applied) {
+        await onContractOutcomeForCase(
+          tx,
+          subject.id,
+          outcome,
+          new Date(outcomeContext.eventAt),
+          outcomeContext.processedAt ? new Date(outcomeContext.processedAt) : undefined,
+        );
+      }
       const written = await completeSignSnapshots(
         tx,
         subject,

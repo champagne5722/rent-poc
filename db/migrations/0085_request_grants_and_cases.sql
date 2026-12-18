@@ -264,7 +264,7 @@ BEGIN
   IF p_request_id IS NULL OR p_case_id IS NULL OR p_now IS NULL THEN
     RAISE EXCEPTION '申請 ID、案件 ID 與時間必須由呼叫端提供' USING ERRCODE = '22023';
   END IF;
-  IF p_now > clock_timestamp() + interval '5 minutes' OR p_now < clock_timestamp() - interval '5 minutes' THEN
+  IF NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION 'p_now 必須在資料庫時間前後 5 分鐘內' USING ERRCODE = '22023';
   END IF;
 
@@ -431,7 +431,7 @@ AS $$
       FROM registry.mandate_requests r
       JOIN registry.mandate_request_units mu ON mu.request_id = r.id AND mu.rental_unit_id = p_unit_id
       CROSS JOIN LATERAL (
-        SELECT registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now()) AS s
+        SELECT registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, control.clock_now()) AS s
       ) st
      WHERE r.id = p_request_id
        AND r.owner_org_id IS NOT NULL
@@ -1030,7 +1030,7 @@ BEGIN
   IF p_request_id IS NULL OR p_now IS NULL OR p_version IS NULL OR p_version < 1 THEN
     RAISE EXCEPTION '申請 ID、告知版本與時間必須由呼叫端提供，版本必須是 1 以上的整數' USING ERRCODE = '22023';
   END IF;
-  IF p_now > clock_timestamp() + interval '5 minutes' OR p_now < clock_timestamp() - interval '5 minutes' THEN
+  IF NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION 'p_now 必須在資料庫時間前後 5 分鐘內' USING ERRCODE = '22023';
   END IF;
 
@@ -1261,7 +1261,7 @@ BEGIN
     JOIN registry.request_cases rc ON rc.case_id = s.case_id AND rc.request_id = s.request_id AND rc.org_id = v_org
                                   AND rc.case_kind = 'management' AND rc.state = 'active'
    WHERE s.org_id = v_org AND s.rental_unit_id = v_unit
-     AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now()) = 'completed'
+     AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, control.clock_now()) = 'completed'
      AND registry.request_grants_property(r.id, v_unit);
   IF jsonb_array_length(v_found) <> 1 THEN
     RETURN;
@@ -1611,7 +1611,7 @@ BEGIN
   IF p_request_id IS NULL OR p_case_id IS NULL OR p_now IS NULL THEN
     RAISE EXCEPTION '申請 ID、案件 ID 與時間必須由呼叫端提供' USING ERRCODE = '22023';
   END IF;
-  IF p_now > clock_timestamp() + interval '5 minutes' OR p_now < clock_timestamp() - interval '5 minutes' THEN
+  IF NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION 'p_now 必須在資料庫時間前後 5 分鐘內' USING ERRCODE = '22023';
   END IF;
 

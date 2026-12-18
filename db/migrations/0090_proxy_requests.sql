@@ -86,6 +86,7 @@ DECLARE
   v_org      text := nullif(current_setting('app.org_id', true), '');
   v_is_owner boolean := false;
 BEGIN
+  PERFORM control.require_clock(p_now);
   IF p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$' OR p_now IS NULL THEN
     RETURN;
   END IF;
@@ -131,6 +132,7 @@ DECLARE
   v_party text := nullif(current_setting('app.party_id', true), '');
   v_req   registry.mandate_requests;
 BEGIN
+  PERFORM control.require_clock(p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.claim_mandate_request 必須由組織成員呼叫' USING ERRCODE = '42501';
   END IF;
@@ -209,7 +211,7 @@ BEGIN
     RAISE EXCEPTION 'registry.create_proxy_request 必須由業者組織的 admin 或 staff 呼叫' USING ERRCODE = '42501';
   END IF;
   v_name := btrim(p_owner_name);
-  IF p_id IS NULL OR p_id !~ '^[0-9A-HJKMNP-TV-Z]{26}$' OR p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300
+  IF p_id IS NULL OR p_id !~ '^[0-9A-HJKMNP-TV-Z]{26}$' OR p_now IS NULL OR NOT control.clock_ok(p_now)
      OR p_kind IS NULL OR p_kind NOT IN ('management', 'master_lease', 'letting_mandate')
      OR p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$'
      OR p_draft IS NULL OR jsonb_typeof(p_draft) <> 'object'
@@ -259,7 +261,7 @@ BEGIN
         WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION 'registry.revoke_proxy_link 必須由業者組織的 admin 或 staff 呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 THEN
+  IF p_now IS NULL OR NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION '時間必須由呼叫端提供，而且與資料庫時間相差不得超過 5 分鐘' USING ERRCODE = '22023';
   END IF;
   SELECT r.* INTO v_req FROM registry.mandate_requests r
@@ -308,7 +310,7 @@ BEGIN
         WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION 'registry.reissue_proxy_link 必須由業者組織的 admin 或 staff 呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300
+  IF p_now IS NULL OR NOT control.clock_ok(p_now)
      OR p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$' THEN
     RAISE EXCEPTION '時間或碼的雜湊格式不符' USING ERRCODE = '22023';
   END IF;
@@ -363,6 +365,7 @@ DECLARE
   v_node   text;
   v_stage  text;
 BEGIN
+  PERFORM control.require_clock(p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
@@ -430,7 +433,7 @@ BEGIN
      OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN
     RAISE EXCEPTION 'registry.proxy_link_view 必須在沒有組織脈絡的 control 交易呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 THEN
+  IF p_now IS NULL OR NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION '時間必須由呼叫端提供，而且與資料庫時間相差不得超過 5 分鐘' USING ERRCODE = '22023';
   END IF;
   IF p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$' THEN
@@ -497,7 +500,7 @@ BEGIN
      OR p_notice_version IS NULL OR p_notice_version !~ '^[A-Za-z0-9._-]{1,40}$'
      OR p_statement_version IS NULL OR p_statement_version !~ '^[A-Za-z0-9._-]{1,40}$'
      OR p_ua_sha256 IS NULL OR p_ua_sha256 !~ '^[0-9a-f]{64}$'
-     OR p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 THEN
+     OR p_now IS NULL OR NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION '確認的輸入格式不對' USING ERRCODE = '22023';
   END IF;
   IF p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$' THEN
@@ -565,7 +568,7 @@ BEGIN
      OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN
     RAISE EXCEPTION 'registry.proxy_decline 必須在沒有組織脈絡的 control 交易呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 THEN
+  IF p_now IS NULL OR NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION '時間必須由呼叫端提供，而且與資料庫時間相差不得超過 5 分鐘' USING ERRCODE = '22023';
   END IF;
   IF p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$' THEN
@@ -608,7 +611,7 @@ BEGIN
      OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN
     RAISE EXCEPTION 'registry.proxy_confirm_peek 必須在沒有組織脈絡的 control 交易呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 THEN
+  IF p_now IS NULL OR NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION '時間必須由呼叫端提供，而且與資料庫時間相差不得超過 5 分鐘' USING ERRCODE = '22023';
   END IF;
   IF p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$' THEN
@@ -653,7 +656,7 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM registry.proxy_owners po WHERE po.org_id = v_org AND po.party_id = v_party AND po.request_id = p_request_id) THEN
     RAISE EXCEPTION 'registry.proxy_record_forward_failure 必須在該代辦帳號的組織脈絡呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 THEN
+  IF p_now IS NULL OR NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION '時間必須由呼叫端提供，而且與資料庫時間相差不得超過 5 分鐘' USING ERRCODE = '22023';
   END IF;
   UPDATE registry.mandate_requests r
@@ -711,7 +714,7 @@ BEGIN
      OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.proxy_requests_ready_to_submit 必須在沒有成員身分的組織脈絡呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 THEN
+  IF p_now IS NULL OR NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION '時間必須由呼叫端提供，而且與資料庫時間相差不得超過 5 分鐘' USING ERRCODE = '22023';
   END IF;
   RETURN QUERY
@@ -808,7 +811,7 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM registry.proxy_owners po WHERE po.org_id = v_org AND po.party_id = v_party AND po.request_id = p_request_id) THEN
     RAISE EXCEPTION 'registry.proxy_record_owner_contact 必須在該代辦帳號的組織脈絡呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300
+  IF p_now IS NULL OR NOT control.clock_ok(p_now)
      OR (p_contact IS NOT NULL AND NOT registry.proxy_owner_contact_ok(p_contact)) THEN
     RAISE EXCEPTION '時間或聯絡資料的形狀不符' USING ERRCODE = '22023';
   END IF;
@@ -890,6 +893,7 @@ DECLARE
   r       registry.mandate_requests;
   v_open  boolean;
 BEGIN
+  PERFORM control.require_clock(p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
@@ -946,7 +950,7 @@ BEGIN
         WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION 'registry.issue_proxy_contact_link 必須由業者組織的 admin 或 staff 呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300
+  IF p_now IS NULL OR NOT control.clock_ok(p_now)
      OR p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$' THEN
     RAISE EXCEPTION '時間或碼的雜湊格式不符' USING ERRCODE = '22023';
   END IF;
@@ -993,7 +997,7 @@ BEGIN
      OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN
     RAISE EXCEPTION 'registry.proxy_contact_link_view 必須在沒有組織脈絡的 control 交易呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 THEN
+  IF p_now IS NULL OR NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION '時間必須由呼叫端提供，而且與資料庫時間相差不得超過 5 分鐘' USING ERRCODE = '22023';
   END IF;
   IF p_code_hash IS NULL OR p_code_hash !~ '^[0-9a-f]{64}$' THEN
@@ -1037,7 +1041,7 @@ BEGIN
      OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN
     RAISE EXCEPTION 'registry.proxy_contact_fill 必須在沒有組織脈絡的 control 交易呼叫' USING ERRCODE = '42501';
   END IF;
-  IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 OR NOT registry.proxy_owner_contact_ok(p_contact)
+  IF p_now IS NULL OR NOT control.clock_ok(p_now) OR NOT registry.proxy_owner_contact_ok(p_contact)
      OR p_notice_version IS NULL OR p_notice_version !~ '^[A-Za-z0-9._-]{1,40}$' THEN
     RAISE EXCEPTION '時間、告知版本或聯絡資料的形狀不符' USING ERRCODE = '22023';
   END IF;
@@ -1091,8 +1095,8 @@ SECURITY DEFINER
 SET search_path = registry, pg_temp
 AS $$
 BEGIN
-  IF p_now IS NULL OR p_now > clock_timestamp() + interval '5 minutes' THEN
-    RAISE EXCEPTION 'p_now 不得晚於資料庫時間' USING ERRCODE = '22023';
+  IF p_now IS NULL OR NOT control.clock_ok(p_now) THEN
+    RAISE EXCEPTION 'p_now 必須在資料庫時間前後 5 分鐘內' USING ERRCODE = '22023';
   END IF;
   RETURN QUERY
   WITH victims AS (

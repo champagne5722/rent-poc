@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { caseModel, CASE_STATES } from '../case-model';
 import { LINK_CASE_SQL } from '../case-store/link-sql';
 import { pgliteDriver } from './drivers';
-import { asRole, createTestDb, type TestDb } from './test-harness';
+import { asRole, asSeed, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type OrgTx, type WithTx } from './with-tx';
 
@@ -258,7 +258,8 @@ describe('自動下架（跨組織）', () => {
   it('包租期滿的隔天由計時器下架，當天不下架', async () => {
     const source = await newCase(operator, 'master_lease', { end: TODAY });
     const id = await publish(operator, source);
-    const sweep = (at: string) => inOrg(operator, (tx) => tx.query('SELECT registry.unlist_expired_master_lease($1, $2)', [source, at]));
+    // 這個測試要撥時間（案件迄日是固定的 2027 年），資料庫只對種子的身分收過去與未來的時間（#856）
+    const sweep = (at: string) => asSeed(db, () => inOrg(operator, (tx) => tx.query('SELECT registry.unlist_expired_master_lease($1, $2)', [source, at])));
     await sweep(`${TODAY}T20:00:00+08:00`);
     expect(await listing(operator, id)).toMatchObject({ status: 'published' });
     await sweep('2027-03-16T00:00:00+08:00');

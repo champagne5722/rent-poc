@@ -23,6 +23,7 @@ import { GET as getPropertiesRoute } from '../properties/route';
 import { POST as postClaim } from './link/[code]/claim/route';
 import { POST as postConfirm } from './[id]/confirm-draft/route';
 import { GET as getOne } from './[id]/route';
+import { attachTranscriptFlow } from '@/lib/mandate-requests/practice-files';
 import { postSubmit } from './submit-test-kit';
 import { GET as getTranscript, POST as postTranscript } from './[id]/transcript/route';
 import { GET as getList, POST as postCreate } from './route';
@@ -93,6 +94,27 @@ const rowOf = async (id: string) => (await pk.registry<Record<string, any>>('SEL
 const requestFiles = () => pk.storeFiles().filter((f) => f.includes('registry-requests'));
 const auditActionsOf = async (orgId: string) =>
   (await withTx({ kind: 'org', orgId }, (tx) => tx.query<{ action: string }>('SELECT action FROM audit.events ORDER BY seq'))).rows.map((r) => r.action);
+
+describe('代傳謄本的 lib 函式（種子與 route 共用）', () => {
+  const rawForm = { claimedOwner: '王大明', acquiredAt: '2020-01-01', hasTrust: false, trustRegisteredOwner: null, trustRelatedParties: null, trustRegistrationStatus: null, trustLeaseClause: null };
+  const pdfUpload = { fileName: '謄本.pdf', contentType: 'application/pdf', bytes: PDF };
+
+  it('時間由呼叫端傳入，傳現在就代傳成功，結果與 route 相同', async () => {
+    const data = await createOk();
+    const result = await attachTranscriptFlow({ orgId: practice.orgId, partyId: practice.partyId }, data.id, rawForm, pdfUpload, { store: pk.store, now: new Date() });
+    expect(result).toEqual({ status: 'attached', fileName: '謄本.pdf' });
+    expect(requestFiles()).toHaveLength(1);
+  });
+
+  it('網站的身分傳過去的時間：資料庫擋下（22023），已寫的檔案也刪掉，沒有留下殘檔（#856）', async () => {
+    const data = await createOk();
+    await expect(
+      attachTranscriptFlow({ orgId: practice.orgId, partyId: practice.partyId }, data.id, rawForm, pdfUpload, { store: pk.store, now: new Date(Date.now() - 3_600_000) }),
+    ).rejects.toMatchObject({ code: '22023' });
+    expect(requestFiles()).toEqual([]);
+    expect((await rowOf(data.id)).draft_transcript).toBeNull();
+  });
+});
 
 describe('業者代傳謄本', () => {
   it('代傳成功：檔案放在業者組織名下的申請目錄，業者看得到檔名，屋主確認前原檔只有業者能讀', async () => {

@@ -120,6 +120,7 @@ DECLARE
   v_case   registry.brokered_cases;
   v_seat   record;
 BEGIN
+  PERFORM control.require_clock(p_at);
   SELECT b.* INTO v_case FROM registry.brokered_cases b
     JOIN registry.case_terms t ON t.case_id = b.case_id AND t.state = 'draft'
    WHERE b.case_id = p_case_id AND b.broker_org_id = v_prev LIMIT 1;
@@ -169,6 +170,7 @@ DECLARE
   v_doc  org.documents;
   v_id   text;
 BEGIN
+  PERFORM control.require_clock(p_at);
   IF v_org IS NULL THEN
     RAISE EXCEPTION '不能上傳不動產說明書' USING ERRCODE = '42501';
   END IF;

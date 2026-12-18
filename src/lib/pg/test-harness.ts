@@ -89,6 +89,22 @@ export async function createTestDb(): Promise<TestDb> {
   };
 }
 
+/**
+ * 暫時換成種子的身分（session_user 是 app_seed，權限與 app_rw 相同）做事，做完或丟錯都回到 app_rw。
+ * 資料庫只對種子的身分收過去與未來的時間（#856，control.clock_ok）。測試要撥時間、寫過去的資料時用它。
+ * 種子的身分不是 app_owner 的成員，所以 callback 內不能 SET ROLE app_owner，要寫備資料的列請在 asSeed 之外做。
+ */
+export async function asSeed<T>(db: PGliteInterface, fn: () => Promise<T>): Promise<T> {
+  await db.exec('SET SESSION AUTHORIZATION app_seed');
+  try {
+    return await fn();
+  } finally {
+    // PGlite 的 RESET SESSION AUTHORIZATION 不會回到原本的身分，所以明確指定登入時的 postgres
+    await db.exec('SET SESSION AUTHORIZATION postgres');
+    await db.exec(`SET ROLE ${quoteIdent(APP_ROLE)}`);
+  }
+}
+
 /** 暫時換成別的角色做事（建表、授權），做完或丟錯都回到 app_rw。 */
 export async function asRole<T>(db: PGliteInterface, role: string, fn: () => Promise<T>): Promise<T> {
   await db.exec(`SET ROLE ${quoteIdent(role)}`);
