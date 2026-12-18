@@ -98,7 +98,8 @@ describe('新版文件頁', () => {
       for (const button of html.match(/<button\b[^>]*>/g) ?? []) expect(button, rec.case).toMatch(/role="combobox"|aria-label="查看屬性"/);
     }
     const lib = readRepoFile('src/lib/contract-doc/view.ts');
-    expect(lib).not.toMatch(/\b(actions|canEdit|canDelete|editable)\b/);
+    // 操作區的 actions（#941）是狀態與權限對照的結果，示範資料是空陣列；其他旗標仍不得出現
+    expect(lib).not.toMatch(/\b(canEdit|canDelete|editable)\b/);
   });
 
   it('不用 antd，也不在畫面判斷規則', () => {
@@ -142,6 +143,7 @@ describe('新版文件頁：資料庫的合約', () => {
     linkedDocuments: [],
     history: [{ on: '2026-12-01', label: '建立合約' }],
     signingRecord: { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
+    actions: [],
   };
   const html = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
 
@@ -230,3 +232,33 @@ describe('新版文件頁：附件區段（#862）', () => {
     expect(text(sectionOf(html))).not.toMatch(/改寫|退回草稿|刪除/);
   });
 });
+
+describe('新版文件頁的操作區（#941）', () => {
+  const dbDoc = (actions: ContractDocView['actions']): ContractDocView => ({ ...open('L-04'), id: '01JABCDEFGHJKMNPQRSTVWXYZ0', actions });
+  const html = (actions: ContractDocView['actions']) => renderToStaticMarkup(createElement(ContractDocNext, { doc: dbDoc(actions) }));
+
+  it('草稿：繼續編輯連到建約頁，預覽 PDF 連到 API', () => {
+    const out = html(['edit', 'preview_pdf']);
+    expect(out).toMatch(/<a[^>]*href="\/contracts\/01JABCDEFGHJKMNPQRSTVWXYZ0\/edit"[^>]*>繼續編輯<\/a>/);
+    expect(out).toMatch(/<a[^>]*href="\/api\/contracts\/01JABCDEFGHJKMNPQRSTVWXYZ0\/pdf"[^>]*>預覽 PDF<\/a>/);
+  });
+
+  it('已完成：兩個下載連到 API', () => {
+    const out = html(['signed_pdf', 'audit_trail', 'preview_pdf']);
+    expect(out).toContain('/api/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/signed-pdf');
+    expect(out).toContain('/api/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/audit-trail');
+  });
+
+  it('還沒接上的操作不畫按鈕，沒有操作時整個操作區不出現', () => {
+    const out = html(['void', 'resend', 'sign_link', 'copy']);
+    const controls = text((out.match(/<(a|button)\b[^>]*>.*?<\/\1>/g) ?? []).join(''));
+    for (const label of ['撤回', '重寄簽署通知', '取得簽署連結', '複製為新草稿']) expect(controls).not.toContain(label);
+    expect(out).not.toContain('data-slot="button"');
+  });
+
+  it('示範資料沒有操作，只有示範帳號切換', () => {
+    const out = render('L-04', 'd.admin@example.com');
+    for (const label of ['繼續編輯', '預覽 PDF', '下載已簽 PDF']) expect(out).not.toContain(label);
+  });
+});
+

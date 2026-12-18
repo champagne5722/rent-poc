@@ -5,9 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, CircleDashed, CircleDot, CircleX, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/reui/ui/badge';
+import { Button } from '@/components/reui/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
+import { DOC_ACTION_LABELS, type DocActionKey } from '@/lib/contract-doc/actions';
 import type { ContractDocView, SignStatus } from '@/lib/contract-doc/view';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { cn } from '@/lib/utils';
@@ -15,7 +17,9 @@ import { cn } from '@/lib/utils';
 // 新版文件頁（#875，規格 docs/research/rebuild-845/mock-data-spec-2026-12-17.md 的 4.6，ADR-0113）。
 // 合約是案件底下的文件，沒有自己的列表：從案件的簽約清單點進來，麵包屑是「案件 › 這一件案件 › 法定文件名」。
 // 版型是工作區加屬性欄（WorkspaceFrame，#877）：中間由上而下是標題、下一步、當事人、簽署進度、附件與歷程，右側是屬性與合約條件。
-// 這一頁只讀：合約送簽之後不得改寫、退回草稿或刪除（data-model 2.2），所以不放編輯、退回與刪除的動作。
+// 合約送簽之後不得改寫、退回草稿或刪除（data-model 2.2），所以只有草稿有「繼續編輯」，沒有刪除，也沒有把非草稿改回草稿的入口。
+// 屬性欄上方的操作區（#941）依合約狀態與登入者的權限顯示，對照在 lib/contract-doc/actions.ts；doc.actions 是已經濾過、接得上的操作，
+// 沒有寫入權限的人（viewer、案件成員）拿到的只有讀取操作。示範資料沒有對應的 API，操作區是空的。
 // 簽署狀態、當事人稱謂與推導都在 lib/contract-doc 與示範資料，這裡只排版。
 // 資料庫的合約（網址是 org.contracts 的 id，#914）照實顯示，只有合約所屬組織的成員讀得到，沒有示範帳號切換。
 // 還沒寫進資料庫的合約仍是示範資料（網址是案件代號）：標「示範資料」，並能切換示範帳號。
@@ -36,6 +40,46 @@ function Section({ title, count, children }: { title: string; count?: string; ch
       </div>
       {children}
     </section>
+  );
+}
+
+/** 操作區的連結：繼續編輯進建約頁，其餘連到既有的下載與預覽 API。第一顆是主要動作，其餘是次要。 */
+function actionHref(id: string, key: DocActionKey): { href: string; page: boolean } | null {
+  const enc = encodeURIComponent(id);
+  switch (key) {
+    case 'edit':
+      return { href: `/contracts/${enc}/edit`, page: true };
+    case 'preview_pdf':
+      return { href: `/api/contracts/${enc}/pdf`, page: false };
+    case 'signed_pdf':
+      return { href: `/api/contracts/${enc}/signed-pdf`, page: false };
+    case 'audit_trail':
+      return { href: `/api/contracts/${enc}/audit-trail`, page: false };
+    default:
+      return null;
+  }
+}
+
+function DocActions({ id, keys }: { id: string; keys: readonly DocActionKey[] }) {
+  const links = keys.flatMap((key) => {
+    const target = actionHref(id, key);
+    return target ? [{ key, ...target }] : [];
+  });
+  if (links.length === 0) return null;
+  return (
+    <>
+      {links.map(({ key, href, page }, index) => (
+        <Button key={key} asChild size="sm" variant={index === 0 && key !== 'preview_pdf' ? 'default' : 'outline'}>
+          {page ? (
+            <Link href={href}>{DOC_ACTION_LABELS[key]}</Link>
+          ) : (
+            <a href={href} target={key === 'preview_pdf' ? '_blank' : undefined} rel={key === 'preview_pdf' ? 'noreferrer' : undefined}>
+              {DOC_ACTION_LABELS[key]}
+            </a>
+          )}
+        </Button>
+      ))}
+    </>
   );
 }
 
@@ -79,21 +123,26 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
         </>
       }
       actions={
-        demo && (
-          <div className="min-w-0" aria-busy={pending}>
-            <Select value={demo.account} onValueChange={switchAccount}>
-              <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="end">
-                {demo.accounts.map((a) => (
-                  <SelectItem key={a.email} value={a.email}>
-                    {a.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        !demo && doc.actions.every((key) => actionHref(doc.id, key) === null) ? undefined : (
+        <>
+          <DocActions id={doc.id} keys={doc.actions} />
+          {demo && (
+            <div className="min-w-0" aria-busy={pending}>
+              <Select value={demo.account} onValueChange={switchAccount}>
+                <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  {demo.accounts.map((a) => (
+                    <SelectItem key={a.email} value={a.email}>
+                      {a.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </>
         )
       }
       aside={{ facts: doc.facts }}
