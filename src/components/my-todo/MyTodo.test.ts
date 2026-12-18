@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
 import { DEMO_TODO_ACCOUNTS, demoTodoRows } from '@/lib/demo-seed/mock-data/my-todo-rows';
+import { buildRealTodoRows } from '@/lib/my-todo/real-todo';
 import type { MyTodoRow } from '@/lib/my-todo/row';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import MyTodo from './MyTodo';
@@ -60,6 +61,35 @@ describe('我的待辦', () => {
 
   it('不用 antd', () => {
     for (const file of ['MyTodo.tsx', 'MyTodoPeek.tsx']) expect(readRepoFile(`src/components/my-todo/${file}`)).not.toMatch(/from '(antd|@ant-design)/);
+  });
+});
+
+describe('讀資料庫的我的待辦（#910）', () => {
+  const live = (rows: MyTodoRow[]) => renderToStaticMarkup(createElement(MyTodo, { rows }));
+  const rows = buildRealTodoRows(
+    [
+      { type: 'case_draft', id: '01JABCDEFGHJKMNPQRSTVWXYZ0', caseKind: 'management', hostOrgName: '安家租賃管理股份有限公司', place: '示範大樓 3 樓', counterparty: null, createdOn: '2026-12-10', termStart: null, termEnd: null, deliveredOn: null },
+      { type: 'inquiry', id: 'Q1', listingTitle: '近捷運兩房', name: null, message: null, receivedOn: '2026-12-17' },
+    ],
+    TODAY,
+  );
+
+  it('不標示範資料，沒有切換示範帳號；標明送簽後的待辦還沒接上', () => {
+    const html = live(rows);
+    expect(html).not.toContain('示範資料');
+    expect(html).not.toContain('aria-label="示範帳號"');
+    expect(html).toContain('送簽後的待辦尚未接上');
+  });
+
+  it('案件的待辦開到現行的案件詳情（不帶 ui=next 與示範帳號），詢問開摘要', () => {
+    const html = live(rows);
+    const links = [...html.matchAll(/<a[^>]*href="(\/cases\/[^"]+)"/g)].map((m) => m[1]);
+    expect(links).toEqual(['/cases/01JABCDEFGHJKMNPQRSTVWXYZ0']);
+    expect(html.match(/data-list-row[^>]*><button type="button"/g)).toHaveLength(1);
+  });
+
+  it('沒有待辦時顯示空狀態的說明', () => {
+    expect(live([])).toContain('目前沒有待辦。');
   });
 });
 

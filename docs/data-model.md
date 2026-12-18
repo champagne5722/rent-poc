@@ -392,7 +392,7 @@
 | 轉租案件頁、我的待辦 | 通知出租人的期限與方式 | `deriveSubleaseNotice(facts, now)` | 已實作 |
 | 建立案件 | 標的對不對、要哪些條件與文件 | `checkTargets(kind, targets)`、`requirementsOf(kind, conditions)` | 已實作 |
 | 寫入狀態前 | 這個轉移允不允許 | `canTransition(kind, from, to)`、`statesOf(kind)` | 已實作 |
-| 我的待辦 | 等誰、做什麼、到期日 | 由項目狀態、簽署進度與承辦人推導 | 第二步 |
+| 我的待辦 | 等誰、做什麼、到期日 | 由項目狀態、簽署進度與承辦人推導 | 第二步。草稿案件、申請與詢問已由 `loadMyTodo`（`src/lib/my-todo/load.ts`，#910）讀出；簽署中、進行中與已結案的待辦等示範資料第二批寫入後再接 |
 | 資產總覽 | 資產健康度 | 指標另定 | 第二步 |
 | 案件的文件狀態 | 從資料庫讀出輸入 | `loadCaseSnapshot`（`src/lib/case-store/dispatch.ts`） | 已實作 |
 | 刊登 | 從資料庫讀出輸入 | `loadListingEligibility`（`src/lib/listings/eligibility.ts`） | 已實作 |

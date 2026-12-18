@@ -1,0 +1,283 @@
+import { listCaseDocuments, getOrgName, isBrokeredCase, listCaseMembers, getCase, type CaseRecord } from '../case-store';
+import { BUSINESS_DEFINITIONS, caseModel, SPINE_STEP_LABELS, SPINE_STEPS, type CaseFacts, type CaseKind, type CaseLinkKind, type DocumentFacts, type DocumentSubjectFacts, type SpineStep } from '../case-model';
+import { getDocument } from '../case-documents/repository';
+import { getContract } from '../contracts';
+import { checkLeasingAuthorityPreconditions, leasingAuthorityFactsList } from '../leasing-authority/preconditions';
+import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
+import { getSubleaseOwnerNoticeStatus } from '../sublease-owner-notice/reads';
+import { missingFieldsForSendOf } from '../contract-types';
+import type { Contract } from '../types';
+import { getMandateItems } from '../mandate-schedule/repository';
+import type { OrgTx } from '../pg/with-tx';
+import { taipeiDateOf } from '../review-period';
+import { statusPresentation } from '../status-presentation';
+import { caseNameOf, deriveDetailParts } from './derive';
+import type { CaseDetailItem, CaseDetailPrerequisite, CaseDetailView } from './view';
+
+// 新版案件詳情的資料庫讀取（#913）。一個交易內讀出案件、標的、當事人、前提與文件項目，換成 case-model 的 CaseFacts，
+// 再交給和示範資料同一組推導函式（derive.ts）。看得到什麼由資料庫的 RLS 決定：這裡不另做權限判斷，只在讀不到的地方留空。
+//
+// 主辦組織的成員看得到全部。別的組織的案件成員（屋主、承租人等）讀不到前提關係與其他組織的文件，推導不出文件項目的狀態，
+// 所以只給案件概況，不列文件項目與前提（docs/data-model.md 第 3 節）。
+
+const CONTRACT_SUBJECT = 'contract';
+
+/** 草稿欄位缺的是不是零個。欄位的形狀壞了（不是這份合約類型的欄位）時算沒填完，不讓整頁壞掉。 */
+function isSendable(contract: Contract, attachments: Parameters<typeof missingFieldsForSendOf>[1]): boolean {
+  try {
+    return missingFieldsForSendOf(contract, attachments).length === 0;
+  } catch {
+    return false;
+  }
+}
+
+/** 簽署標的的內容是否齊了：合約看送簽前的必填欄位，說明書看檔案，附件二由合約帶出。已送簽之後一律齊了。 */
+async function contractFacts(tx: OrgTx, contractId: string, state: DocumentSubjectFacts['state']): Promise<DocumentSubjectFacts> {
+  const contract = await getContract(tx, contractId);
+  if (!contract) return { state, contentReady: false, deliveredOn: null };
+  if (state !== 'draft') return { state, contentReady: true, deliveredOn: contract.review_delivered_on };
+  const attachments = contract.contract_type === 'management' ? { mandateItems: await getMandateItems(tx, contractId) } : undefined;
+  return { state, contentReady: isSendable(contract, attachments), deliveredOn: contract.review_delivered_on };
+}
+
+async function documentFacts(tx: OrgTx, documentId: string, state: DocumentSubjectFacts['state']): Promise<DocumentSubjectFacts> {
+  const document = await getDocument(tx, documentId);
+  const contentReady = document !== null && (state !== 'draft' || document.type !== 'property_disclosure' || document.file !== null);
+  return { state, contentReady, deliveredOn: null };
+}
+
+/** 通知出租人沒有簽署標的：業者或平台已通知（寄出 email，或記錄了系統外的書面通知）就是完成。 */
+async function lessorNoticeFacts(tx: OrgTx, caseId: string, now: Date): Promise<DocumentSubjectFacts | null> {
+  const status = await getSubleaseOwnerNoticeStatus(tx, caseId, now);
+  return status.notified ? { state: 'completed', contentReady: true, deliveredOn: null } : null;
+}
+
+interface DocumentsRead {
+  facts: DocumentFacts[];
+  /** 契約項目的合約編號：新版文件頁用它當網址參數。 */
+  contractIds: Map<string, string>;
+}
+
+async function readDocuments(tx: OrgTx, record: CaseRecord, now: Date): Promise<DocumentsRead> {
+  const contractIds = new Map<string, string>();
+  const facts: DocumentFacts[] = [];
+  for (const row of await listCaseDocuments(tx, record.id)) {
+    let subject: DocumentSubjectFacts | null = null;
+    if (row.subjectId !== null && row.state !== null) {
+      if (row.subjectType === CONTRACT_SUBJECT) {
+        contractIds.set(row.requirementKey, row.subjectId);
+        subject = await contractFacts(tx, row.subjectId, row.state);
+      } else {
+        subject = await documentFacts(tx, row.subjectId, row.state);
+      }
+    }
+    facts.push({ requirementKey: row.requirementKey, completionMethod: row.completionMethod, subject });
+  }
+  const has = (key: string) => facts.some((f) => f.requirementKey === key);
+  const noticeKey = 'sublease.lessor_notice';
+  // 共有人同意書的簽署狀態沒有以案件為鍵的讀取入口（org.consent_sign_requests 只經要求成員身分的函式），先讀成還沒開始
+  if (record.caseKind === 'sublease' && !has(noticeKey)) {
+    const subject = await lessorNoticeFacts(tx, record.id, now);
+    if (subject) facts.push({ requirementKey: noticeKey, completionMethod: 'auto', subject });
+  }
+  return { facts, contractIds };
+}
+
+interface LinkRow {
+  kind: CaseLinkKind;
+  prerequisite_case_id: string;
+  effective: boolean | null;
+  own_case_kind: string | null;
+  own_state: string | null;
+}
+
+/**
+ * 前提關係。生不生效問資料庫函式（只回生效與否，不回別家業者的資料）；
+ * 前提案件屬於同一個主辦組織時，另讀它的種類與狀態。別家業者的前提讀不到這些，只有生效與否（ADR-0106 決議 3）。
+ */
+async function readPrerequisites(tx: OrgTx, caseId: string, today: string): Promise<LinkRow[]> {
+  const { rows } = await tx.query<LinkRow>(
+    `SELECT l.kind, l.prerequisite_case_id, e.effective, k.case_kind AS own_case_kind, k.state AS own_state
+       FROM org.case_links l
+       LEFT JOIN org.cases k ON k.org_id = l.org_id AND k.id = l.prerequisite_case_id
+       LEFT JOIN registry.case_prerequisites(l.case_id, $2::date) e ON e.kind = l.kind
+      WHERE l.case_id = $1 AND l.org_id = current_setting('app.org_id', true)
+      ORDER BY l.kind`,
+    [caseId, today],
+  );
+  return rows;
+}
+
+/**
+ * 出面的人有出租權源：和送簽用同一套判斷（loadLeasingAuthorityFacts 讀事實，checkLeasingAuthorityPreconditions 判斷）。
+ * 案件建立之後節點可能失效、申請可能過期、信託的出租權限條款可能沒填齊，所以每次讀都重新判斷，不沿用建立時的核對。
+ * 案件還沒有合約時沒有事實可判斷，視為還沒確認。
+ */
+async function readAuthorityConfirmed(tx: OrgTx, record: CaseRecord): Promise<boolean> {
+  if (record.currentContractId === null) return false;
+  const contract = await getContract(tx, record.currentContractId);
+  if (!contract) return false;
+  const facts = leasingAuthorityFactsList(await loadLeasingAuthorityFacts(tx, contract));
+  return facts.every((f) => !checkLeasingAuthorityPreconditions(f).blocked);
+}
+
+/** 標的所在物件的所有權部有一位以上的共有人。呼叫者讀不到名單時（業者沒有已核對的節點）是 false。 */
+async function readCoOwned(tx: OrgTx, caseId: string): Promise<boolean> {
+  const { rows } = await tx.query<{ n: number }>(
+    `SELECT count(r.row_no)::int AS n
+       FROM org.case_targets t
+       LEFT JOIN LATERAL registry.get_ownership_roster(t.rental_unit_id) r ON true
+      WHERE t.case_id = $1 AND t.rental_unit_id IS NOT NULL
+      GROUP BY t.rental_unit_id`,
+    [caseId],
+  );
+  return rows.some((r) => r.n > 1);
+}
+
+async function targetCount(tx: OrgTx, record: CaseRecord): Promise<number> {
+  const { rows } = await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.case_targets WHERE case_id = $1', [record.id]);
+  return Math.max(rows[0]?.n ?? 0, record.rentalUnitId === null ? 0 : 1);
+}
+
+
+/** 不是主辦組織時，只靠案件狀態粗分骨幹步驟。 */
+const MEMBER_STEP: Record<CaseRecord['state'], SpineStep> = {
+  draft: 'documents',
+  signing: 'signing',
+  active: 'ongoing',
+  move_out: 'ended',
+  settling: 'ended',
+  closed: 'ended',
+  terminated: 'ended',
+  expired: 'ended',
+  aborted: 'ended',
+};
+
+function nextStepOf(state: CaseRecord['state'], step: SpineStep, waiting: readonly string[], items: readonly CaseDetailItem[]): CaseDetailView['nextStep'] {
+  if (state === 'aborted') return { headline: '案件已放棄', owner: null, tone: 'neutral' };
+  if (waiting.length > 0) return { headline: `等${waiting.join('、')}生效`, owner: null, tone: 'warning' };
+  if (state === 'active') return { headline: '生效中，沒有待處理的項目', owner: null, tone: 'success' };
+  if (step === 'ended') return { headline: '案件已結束', owner: null, tone: 'neutral' };
+  const open = items.find((i) => i.status !== 'done' && i.next);
+  return open ? { headline: `${open.title}：${open.next}`, owner: null, tone: 'progress' } : { headline: '沒有待處理的項目', owner: null, tone: 'neutral' };
+}
+
+export interface ReadCaseDetailInput {
+  caseId: string;
+  /** 現在。審閱期與契約期間都以它判斷；呼叫端傳入，這裡不讀時鐘。 */
+  now: Date;
+}
+
+/**
+ * 讀一件案件的新版詳情。讀不到（不存在，或這個身分看不到）回 null。
+ * 呼叫端必須先在同一個交易授權 `case.read_summary`。
+ */
+export async function readCaseDetail(tx: OrgTx, { caseId, now }: ReadCaseDetailInput): Promise<CaseDetailView | null> {
+  const record = await getCase(tx, caseId);
+  if (!record) return null;
+  const today = taipeiDateOf(now);
+  const { rows: current } = await tx.query<{ org: string | null }>(`SELECT nullif(current_setting('app.org_id', true), '') AS org`);
+  const isHost = current[0]?.org === record.orgId;
+  const host = (await getOrgName(tx, record.orgId)) ?? '';
+
+  const members = (await listCaseMembers(tx, caseId)).filter((m) => m.validUntil === null);
+  const kind = record.caseKind as CaseKind;
+  const definition = BUSINESS_DEFINITIONS[kind];
+  const seatTitle = (relation: string) => definition.seats.find((s) => s.relation === relation)?.title;
+  const state = statusPresentation('case', record.state);
+  const period = record.termStart && record.termEnd ? [{ label: '期間', value: `${record.termStart} 至 ${record.termEnd}` }] : [];
+  const created = { label: '建立時間', value: taipeiDateOf(new Date(record.createdAt)) };
+  const baseFacts = [
+    { label: '狀態', value: state.label },
+    { label: '案件種類', value: caseNameOf(kind) },
+    { label: '物件', value: record.title },
+    { label: '主辦', value: host },
+    ...members.flatMap((m) => {
+      const title = seatTitle(m.relation);
+      return title && (!isHost || (m.relation !== 'lessor' && m.relation !== 'practitioner')) ? [{ label: title, value: m.displayName }] : [];
+    }),
+    ...period,
+  ];
+
+  // 不是主辦組織：讀不到前提與別的組織的文件，推導不出文件項目，只給概況
+  if (!isHost) {
+    const step = MEMBER_STEP[record.state];
+    return {
+      id: record.id,
+      title: record.title,
+      kind,
+      caseName: caseNameOf(kind),
+      state: record.state,
+      stateLabel: state.label,
+      stateTone: state.tone,
+      step,
+      stepNumber: SPINE_STEPS.indexOf(step) + 1,
+      host,
+      nextStep: { headline: `案件${state.label}，文件項目由主辦組織處理`, owner: null, tone: state.tone },
+      prerequisites: [],
+      progress: { done: 0, total: 0 },
+      signingItems: [],
+      otherItems: [],
+      facts: [...baseFacts, created],
+      scope: 'member',
+    };
+  }
+
+  const links = await readPrerequisites(tx, caseId, today);
+  const documents = await readDocuments(tx, record, now);
+  const facts: CaseFacts = {
+    caseKind: kind,
+    state: record.state,
+    conditions: {
+      businessType: kind === 'lease' ? record.businessType : null,
+      brokered: kind === 'lease' && (await isBrokeredCase(tx, caseId)),
+      coOwned: kind !== 'sublease' && (await readCoOwned(tx, caseId)),
+    },
+    targetCount: await targetCount(tx, record),
+    filledSeats: members.map((m) => m.relation),
+    authorityConfirmed: await readAuthorityConfirmed(tx, record),
+    prerequisites: links.map((l) => ({ link: l.kind, effective: l.effective === true })),
+    documents: documents.facts,
+  };
+  const otherOperator = new Set(links.filter((l) => l.own_case_kind === null).map((l) => l.kind));
+  const parts = deriveDetailParts({ facts, now, day: (d) => d, otherOperator });
+  const withDocument = (i: CaseDetailItem): CaseDetailItem => ({ ...i, documentId: documents.contractIds.get(i.requirementKey) ?? null });
+
+  const prerequisites: CaseDetailPrerequisite[] = links.map((l) => {
+    const effective = l.effective === true;
+    if (l.own_case_kind === null) return { own: false, caseName: caseNameOf(caseModel.requirementsOf(kind, facts.conditions).prerequisites.find((p) => p.link === l.kind)?.caseKind ?? '') || '前提案件', effective };
+    return { own: true, caseName: caseNameOf(l.own_case_kind), effective, stateLabel: statusPresentation('case', l.own_state as CaseRecord['state']).label, caseId: l.prerequisite_case_id };
+  });
+  // 前提還沒有連結的案件：寫出還缺哪一種
+  for (const b of caseModel.deriveBlockers(facts).filter((x) => !x.linked)) {
+    prerequisites.push({ own: true, caseName: caseNameOf(b.caseKind), effective: false, stateLabel: '還沒有連結前提案件', caseId: null });
+  }
+
+  const signingItems = parts.signingItems.map(withDocument);
+  const otherItems = parts.otherItems.map(withDocument);
+  return {
+    id: record.id,
+    title: record.title,
+    kind,
+    caseName: caseNameOf(kind),
+    state: record.state,
+    stateLabel: state.label,
+    stateTone: state.tone,
+    step: parts.step,
+    stepNumber: parts.stepNumber,
+    host,
+    nextStep: nextStepOf(record.state, parts.step, parts.waiting, signingItems),
+    prerequisites,
+    progress: parts.progress,
+    signingItems,
+    otherItems,
+    facts: [
+      baseFacts[0],
+      { label: '步驟', value: `${SPINE_STEP_LABELS[parts.step]}（第 ${parts.stepNumber}／${SPINE_STEPS.length} 步）` },
+      ...baseFacts.slice(1),
+      { label: '到簽約的進度', value: parts.progress.total > 0 ? `${parts.progress.done}/${parts.progress.total}` : '沒有要算的項目' },
+      created,
+    ],
+    scope: 'host',
+  };
+}
