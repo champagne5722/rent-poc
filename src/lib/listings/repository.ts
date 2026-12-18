@@ -1,5 +1,6 @@
 // 刊登的讀寫（#760，ADR-0101）。全部在刊登者組織的交易內，RLS 隔離。
 // 發布快照由資料庫觸發器同步（db/migrations/0130_listings.sql），這裡不直接寫 control.published_listings。
+import { assertClock, dbNow } from '../pg/clock';
 import { newUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import type { Property } from '../types';
@@ -191,7 +192,11 @@ export interface ListingBasis {
   brokerEmploymentId: string | null;
 }
 
-export async function publishListing(tx: OrgTx, id: string, basis: ListingBasis, now: Date = new Date()): Promise<boolean> {
+export async function publishListing(tx: OrgTx, id: string, basis: ListingBasis, at?: Date): Promise<boolean> {
+  // 發布時間與經紀人確認時間有法律效果（#856，ADR-0115）。沒帶時間時由資料庫取（網站的請求不帶）；
+  // 帶了就要過時間檢查：網站的身分只收資料庫時間前後 5 分鐘內，種子的身分放行並記在稽核鏈
+  const now = at ?? (await dbNow(tx));
+  await assertClock(tx, 'listing.publish', now);
   const { rows } = await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.listings WHERE id = $1', [id]);
   const unitId = rows[0]?.rental_unit_id;
   const equipment = unitId ? ((await equipmentByUnit(tx, [unitId])).get(unitId) ?? []) : [];

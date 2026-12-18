@@ -258,13 +258,14 @@ DECLARE
   v_req   registry.mandate_requests;
   v_case  registry.request_cases;
 BEGIN
+  PERFORM control.note_demo_write('registry.mark_request_contract_sent', p_now);
   IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.mark_request_contract_sent 必須在業者組織的脈絡內呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_request_id IS NULL OR p_case_id IS NULL OR p_now IS NULL THEN
     RAISE EXCEPTION '申請 ID、案件 ID 與時間必須由呼叫端提供' USING ERRCODE = '22023';
   END IF;
-  IF p_now > clock_timestamp() + interval '5 minutes' OR p_now < clock_timestamp() - interval '5 minutes' THEN
+  IF NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION 'p_now 必須在資料庫時間前後 5 分鐘內' USING ERRCODE = '22023';
   END IF;
 
@@ -407,7 +408,7 @@ CREATE TRIGGER cases_source_sync AFTER INSERT OR UPDATE OR DELETE ON org.cases
 -- 誰能呼叫：只有其他定義者函式與觸發器。app_rw 與 PUBLIC 沒有 EXECUTE。
 -- 回什麼：true 需要同時符合：
 --   a. 申請含這個租賃單位。
---   b. 申請在讀取當下（資料庫的 now()）是 accepted 或 completed。接受後 30 天沒送出合約會失效（registry.mandate_request_status_at），
+--   b. 申請在讀取當下（control.clock_now()，網站的身分是資料庫的 now()，種子在交易內得撥時鐘，見 0001）是 accepted 或 completed。接受後 30 天沒送出合約會失效（registry.mandate_request_status_at），
 --      declined、withdrawn、ended、失效與還沒接受都是 false。
 --   c. 屋主組織在這個租賃單位還有活的節點，物件已成立（owner_holds_unit）。
 -- 為什麼：讀取政策、讀取函式與接受都用這一個判定。此函式不看呼叫者是誰，所以不授權給 app_rw。
@@ -431,7 +432,7 @@ AS $$
       FROM registry.mandate_requests r
       JOIN registry.mandate_request_units mu ON mu.request_id = r.id AND mu.rental_unit_id = p_unit_id
       CROSS JOIN LATERAL (
-        SELECT registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now()) AS s
+        SELECT registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, control.clock_now()) AS s
       ) st
      WHERE r.id = p_request_id
        AND r.owner_org_id IS NOT NULL
@@ -1023,6 +1024,7 @@ DECLARE
   v_party text := nullif(current_setting('app.party_id', true), '');
   v_req   registry.mandate_requests;
 BEGIN
+  PERFORM control.note_demo_write('registry.record_request_principal_notice', p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.record_request_principal_notice 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
@@ -1030,7 +1032,7 @@ BEGIN
   IF p_request_id IS NULL OR p_now IS NULL OR p_version IS NULL OR p_version < 1 THEN
     RAISE EXCEPTION '申請 ID、告知版本與時間必須由呼叫端提供，版本必須是 1 以上的整數' USING ERRCODE = '22023';
   END IF;
-  IF p_now > clock_timestamp() + interval '5 minutes' OR p_now < clock_timestamp() - interval '5 minutes' THEN
+  IF NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION 'p_now 必須在資料庫時間前後 5 分鐘內' USING ERRCODE = '22023';
   END IF;
 
@@ -1261,7 +1263,7 @@ BEGIN
     JOIN registry.request_cases rc ON rc.case_id = s.case_id AND rc.request_id = s.request_id AND rc.org_id = v_org
                                   AND rc.case_kind = 'management' AND rc.state = 'active'
    WHERE s.org_id = v_org AND s.rental_unit_id = v_unit
-     AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now()) = 'completed'
+     AND registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, control.clock_now()) = 'completed'
      AND registry.request_grants_property(r.id, v_unit);
   IF jsonb_array_length(v_found) <> 1 THEN
     RETURN;
@@ -1438,7 +1440,8 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, registry, pg_temp
 AS $$
 DECLARE
-  v_app boolean := current_user = 'app_rw';
+  -- 網站的身分（app_rw）與種子的身分（demo_seeder，app_rw 的成員，ADR-0115）都算「應用程式的寫入」：種子的權限不得大於網站
+  v_app boolean := current_user IN ('app_rw', 'demo_seeder');
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF v_app THEN
@@ -1605,13 +1608,14 @@ DECLARE
   v_state    text;
   v_contract text;
 BEGIN
+  PERFORM control.note_demo_write('registry.complete_request_for_case', p_now);
   IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.complete_request_for_case 必須在業者組織的脈絡內呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_request_id IS NULL OR p_case_id IS NULL OR p_now IS NULL THEN
     RAISE EXCEPTION '申請 ID、案件 ID 與時間必須由呼叫端提供' USING ERRCODE = '22023';
   END IF;
-  IF p_now > clock_timestamp() + interval '5 minutes' OR p_now < clock_timestamp() - interval '5 minutes' THEN
+  IF NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION 'p_now 必須在資料庫時間前後 5 分鐘內' USING ERRCODE = '22023';
   END IF;
 

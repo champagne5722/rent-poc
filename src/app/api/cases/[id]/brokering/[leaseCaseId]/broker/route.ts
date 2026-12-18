@@ -5,6 +5,7 @@ import { caseNotFound } from '@/lib/case-store/route';
 import { jsonError, jsonOk } from '@/lib/http';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
+import { dbNow } from '@/lib/pg/clock';
 
 /** 經紀業者指派自家的經紀人（ADR-0106 決議 8）。`{ employment_id }`。租約送簽之後不能改派。 */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string; leaseCaseId: string }> }) {
@@ -18,7 +19,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const task = (await listBrokeringTasks(tx, id)).find((t) => t.leaseCaseId === leaseCaseId);
     if (!task) return caseNotFound();
     if (task.state !== 'draft') return jsonError(409, '租約已送簽，不能改派經紀人', 'wrong_state');
-    const assigned = await assignBroker(tx, { leaseCaseId, mandateCaseId: id, employmentId, actorPartyId: rc.partyId, now: new Date() });
+    const assigned = await assignBroker(tx, { leaseCaseId, mandateCaseId: id, employmentId, actorPartyId: rc.partyId, now: await dbNow(tx) });
     return assigned ? jsonOk({ data: { ok: true } }) : jsonError(409, '所選的人目前不能以經紀人的身分簽章', 'broker_not_signable');
   });
 }

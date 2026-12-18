@@ -72,6 +72,11 @@ ALTER TABLE org.contracts FORCE ROW LEVEL SECURITY;
 
 CREATE INDEX contracts_org_created ON org.contracts (org_id, id DESC);
 
+-- 合約的建立時間是請求當下的時間，網站不得寫過去或未來的時間（#909，ADR-0115）。
+-- UPDATE OF created_at：app_rw 對這張表有 UPDATE，不擋的話建立後可以改成任意時間。更新時只在值有變時檢查
+CREATE TRIGGER contracts_time_guard BEFORE INSERT OR UPDATE OF created_at ON org.contracts
+  FOR EACH ROW EXECUTE FUNCTION control.guard_row_cols('created_at');
+
 CREATE INDEX contracts_property ON org.contracts (org_id, property_id);
 
 CREATE INDEX contracts_derived_from ON org.contracts (org_id, derived_from) WHERE derived_from IS NOT NULL;
@@ -97,6 +102,32 @@ CREATE TABLE org.contract_events (
   UNIQUE (org_id, id),
   FOREIGN KEY (org_id, contract_id) REFERENCES org.contracts (org_id, id) ON DELETE CASCADE
 );
+-- 歷程的時間規則（#856，ADR-0115）：
+--   建立、送簽、複製、簽署人合併、失效與自動撤回失敗：請求當下的時間，網站不得寫過去或未來的時間（5 分鐘內）。
+--   簽署、完成、拒簽、撤回：簽署服務商的事件時間（webhook 有驗簽），重送時可能比現在早很多。
+--     界線是不得早於該合約簽署任務的建立時間，不得晚於資料庫時間 300 秒。合約沒有簽署任務（沒有任務編號的舊合約手動撤回）時，退回 5 分鐘規則。
+CREATE FUNCTION org.guard_contract_event_time() RETURNS trigger
+LANGUAGE plpgsql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_since timestamptz;
+BEGIN
+  IF NEW.type IN ('tenant_signed', 'signer_signed', 'declined', 'completed', 'voided') THEN
+    v_since := org.sign_task_floor(NEW.org_id,
+      (SELECT t.id FROM org.sign_tasks t WHERE t.org_id = NEW.org_id AND t.subject_type = 'contract' AND t.subject_id = NEW.contract_id));
+    PERFORM control.require_provider_time(NEW.created_at, v_since, 'org.contract_events');
+  ELSE
+    PERFORM control.require_clock_w(NEW.created_at, 'org.contract_events');
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.guard_contract_event_time() FROM PUBLIC;
+
+CREATE TRIGGER contract_events_time_guard BEFORE INSERT ON org.contract_events
+  FOR EACH ROW EXECUTE FUNCTION org.guard_contract_event_time();
+
 ALTER TABLE org.contract_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org.contract_events FORCE ROW LEVEL SECURITY;
 
@@ -194,6 +225,12 @@ ALTER TABLE org.contracts ADD CONSTRAINT contracts_org_id_case_id_fkey
 
 CREATE INDEX cases_org_created ON org.cases (org_id, id DESC);
 
+-- 案件的建立時間與更新時間是寫入當下的時間，網站不得寫過去或未來的時間（#909，ADR-0115）。
+-- 簽署事件由服務商重送時，事件時間可能比現在早很多，案件事件另有界線（org.case_events 的 occurred_at）；
+-- 案件的 updated_at 是這一列被改的時間，不是事件時間，所以一律 5 分鐘規則（dispatch 的 recordedAt）。
+CREATE TRIGGER cases_time_guard BEFORE INSERT OR UPDATE OF created_at, updated_at ON org.cases
+  FOR EACH ROW EXECUTE FUNCTION control.guard_row_cols('created_at', 'updated_at');
+
 CREATE INDEX cases_property ON org.cases (org_id, property_id) WHERE property_id IS NOT NULL;
 
 CREATE INDEX cases_rental_unit ON org.cases (org_id, rental_unit_id) WHERE rental_unit_id IS NOT NULL;
@@ -284,6 +321,40 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION org.case_events_guard() FROM PUBLIC;
+
+-- 案件事件的發生時間（#909，ADR-0115）：
+--   簽署服務商回報的結果（合約或文件完成、拒簽、撤回，以及案件拒絕這些輸入時寫的 input_rejected）：事件時間來自服務商，
+--     重送時可能比現在早很多（webhook 有驗簽）。界線是不得早於該簽署任務的建立時間，不得晚於資料庫時間 300 秒（control.require_provider_time）。
+--     簽署任務從 payload 的 contractId 或 documentId 找，而且合約或文件必須屬於這個案件；找不到時退回 5 分鐘規則。
+--   其他事件（建立、送簽、放棄、退租、結案、成員等）：寫入當下的時間，5 分鐘規則。
+-- 種子的身分不受界線限制，但記在稽核鏈。
+CREATE FUNCTION org.guard_case_event_time() RETURNS trigger
+LANGUAGE plpgsql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_since timestamptz;
+  v_input text := CASE WHEN NEW.type = 'input_rejected' THEN NEW.payload ->> 'inputType' ELSE NEW.type END;
+BEGIN
+  IF v_input IN ('contract_completed', 'contract_declined', 'contract_voided', 'document_completed', 'document_declined', 'document_voided') THEN
+    -- 簽署任務必須屬於這個案件：合約或文件的 case_id 等於這一筆事件的案件。否則網站能指向同組織最早的簽署任務，把事件時間寫回那個時間
+    SELECT org.sign_task_floor(NEW.org_id, t.id) INTO v_since FROM org.sign_tasks t
+     WHERE t.org_id = NEW.org_id
+       AND ((t.subject_type = 'contract' AND NEW.payload ->> 'contractId' = t.subject_id
+             AND EXISTS (SELECT 1 FROM org.contracts c WHERE c.org_id = t.org_id AND c.id = t.subject_id AND c.case_id = NEW.case_id))
+         OR (t.subject_type <> 'contract' AND NEW.payload ->> 'documentId' = t.subject_id
+             AND EXISTS (SELECT 1 FROM org.documents d WHERE d.org_id = t.org_id AND d.id = t.subject_id AND d.case_id = NEW.case_id)));
+    PERFORM control.require_provider_time(NEW.occurred_at, v_since, 'org.case_events.occurred_at');
+  ELSE
+    PERFORM control.require_clock_w(NEW.occurred_at, 'org.case_events.occurred_at');
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.guard_case_event_time() FROM PUBLIC;
+
+CREATE TRIGGER case_events_time_guard BEFORE INSERT ON org.case_events
+  FOR EACH ROW EXECUTE FUNCTION org.guard_case_event_time();
 
 CREATE TRIGGER case_events_immutable
   BEFORE UPDATE ON org.case_events

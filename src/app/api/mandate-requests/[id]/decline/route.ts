@@ -6,6 +6,7 @@ import { NOT_PENDING_PRACTICE_MESSAGE, NOT_PRACTICE_ORG_MESSAGE, REQUEST_NOT_FOU
 import { getPracticeRequest } from '@/lib/mandate-requests/repository';
 import { inOrgTxAs } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
+import { requestNow } from '@/lib/pg/request-now';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -19,7 +20,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
-  const now = new Date();
+  const now = await requestNow();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.decline', { type: 'org' });
     if (!rc.hasPracticeEntity) return jsonError(403, NOT_PRACTICE_ORG_MESSAGE);

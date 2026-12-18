@@ -9,6 +9,7 @@ import { listingNotFound, listingRight, LOCATION_MISSING_CODE } from '@/lib/list
 import { inOrgTx, readJson } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 import { getProperty } from '@/lib/properties';
+import { dbNow } from '@/lib/pg/clock';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     if (listing.status === 'published') return jsonOk({ data: { id, status: 'published' } });
     const property = await getProperty(tx, listing.property_id);
     if (!property) return listingNotFound();
-    const now = new Date();
+    const now = await dbNow(tx);
     const right = await listingRight(tx, property, 'publish', now);
     if (!right.ok) return right.response;
     const eligibility = right.eligibility!;
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     const broker = eligibility.requiresDesignatedBroker ? (await brokerCandidates(tx, now)).find((b) => b.employmentId === body.broker_employment_id) : undefined;
     if (eligibility.requiresDesignatedBroker && !broker) return jsonError(409, '發布前請指定一位貴公司可簽章的經紀人', 'broker_required');
     const basis = { sourceCaseId: eligibility.caseId, listerLabel: await listerNameFor(tx, eligibility), brokerEmploymentId: broker?.employmentId ?? null };
-    if (!(await publishListing(tx, id, basis, now))) return jsonError(409, '這個租賃單位已有刊登中的刊登', 'unit_already_listed');
+    if (!(await publishListing(tx, id, basis))) return jsonError(409, '這個租賃單位已有刊登中的刊登', 'unit_already_listed');
     return jsonOk({ data: { id, status: 'published' } });
   });
   // 交易結束後才記，另開一個沒有組織脈絡的交易（#824）

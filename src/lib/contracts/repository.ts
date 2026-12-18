@@ -207,11 +207,11 @@ export async function saveDraft(
 /**
  * 寫入草稿的簽署方式（#785）。只有草稿能寫，回傳有沒有寫到。不動 fields，所以不會清空交付日。
  */
-export async function setDraftSigningMethod(tx: OrgTx, id: string, method: 'online' | 'paper'): Promise<boolean> {
+export async function setDraftSigningMethod(tx: OrgTx, id: string, method: 'online' | 'paper', now: Date = new Date()): Promise<boolean> {
   const { rows } = await tx.query(
-    `UPDATE org.contracts SET signing_method = $2, updated_at = now()
+    `UPDATE org.contracts SET signing_method = $2, updated_at = $3
       WHERE id = $1 AND status = 'draft' RETURNING id`,
-    [id, method],
+    [id, method, now.toISOString()],
   );
   return rows.length > 0;
 }

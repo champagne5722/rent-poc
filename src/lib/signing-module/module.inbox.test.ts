@@ -378,8 +378,9 @@ describe('drainInbox：每次的量、隔離與中斷', () => {
 
   it('處理到一半中斷（processing 超過期限）視為失敗，排程重新處理', async () => {
     const { subject, signing } = await sendWithRef('task-60');
-    await withTx({ kind: 'control' }, (tx) =>
-      tx.query(
+    // app_rw 沒有這張表的 INSERT（#856），測試用擁有者身分造「處理到一半」的列
+    await kit.asOwner((db) =>
+      db.query(
         `INSERT INTO control.inbox_messages (id, provider, body_sha256, provider_task_ref, event_type, event_email, status, attempts, updated_at)
          VALUES ($1, 'dottedsign', $2, 'task-60', 'signed', 'tenant@example.com', 'processing', 1,
                  now() - ($3::int * interval '1 millisecond') - interval '1 second')`,
@@ -395,8 +396,8 @@ describe('drainInbox：每次的量、隔離與中斷', () => {
 
   it('仍在處理中（沒超過期限）的列不被另一個排程搶走', async () => {
     const signing = moduleWith(providerWith());
-    await withTx({ kind: 'control' }, (tx) =>
-      tx.query(
+    await kit.asOwner((db) =>
+      db.query(
         `INSERT INTO control.inbox_messages (id, provider, body_sha256, provider_task_ref, event_type, status, attempts, updated_at)
          VALUES ($1, 'dottedsign', $2, 'task-61', 'signed', 'processing', 1, now())`,
         [newUlid(), sha256('busy')],

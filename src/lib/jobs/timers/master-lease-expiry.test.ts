@@ -152,13 +152,14 @@ describe('master_lease_expiry：到期前 30 日與到期隔天', () => {
 
 describe('master_lease_expiry：包租案件進入退租', () => {
   async function startMoveOut(masterId: string, occurredAt: string): Promise<void> {
-    await inOrg(kit.orgA, async (tx) => {
+    // 事件時間是測試用的固定日期（過去或未來）：只有種子的身分能寫資料庫時間 5 分鐘以外的時間（#909，ADR-0115）
+    await kit.asSeed(() => inOrg(kit.orgA, async (tx) => {
       await tx.query(`UPDATE org.cases SET state = 'move_out' WHERE id = $1`, [masterId]);
       await tx.query(
         `INSERT INTO org.case_events (id, org_id, case_id, type, from_state, to_state, occurred_at) VALUES ($1, $2, $3, 'move_out_started', 'active', 'move_out', $4)`,
         [newUlid(), kit.orgA, masterId, occurredAt],
       );
-    });
+    }));
   }
 
   it('進入退租的當天通知一次，列出進行中的轉租案件。重跑不重複', async () => {

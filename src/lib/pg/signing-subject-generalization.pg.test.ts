@@ -92,7 +92,8 @@ describe.skipIf(!adminUrl)('簽署標的泛化（真實 PostgreSQL）', () => {
       signer_id: signerId,
       rule_id: `rule.${newUlid()}`,
       state: 'void_pending',
-      event_at: new Date('2026-11-10T00:00:00Z'),
+      // 失效紀錄的事件時間網站只能寫現在前後 5 分鐘內（沒有簽署任務時；有任務時是任務建立之後）。固定的過去時間會被資料庫擋下（#856，ADR-0115）
+      event_at: new Date(),
       ...cols,
     };
     const names = Object.keys(row);

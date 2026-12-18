@@ -26,7 +26,8 @@ beforeAll(async () => {
 });
 afterAll(() => kit.close());
 
-const NOW = new Date('2026-11-29T04:00:00Z');
+// 資料庫只收前後 5 分鐘內的時間（#856），所以用目前的時間
+const NOW = new Date();
 const WANG = newUlid();
 const LIN = newUlid();
 const STRANGER = newUlid();

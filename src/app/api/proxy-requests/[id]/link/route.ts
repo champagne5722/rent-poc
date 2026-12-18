@@ -6,6 +6,7 @@ import { inOrgTxAs } from '@/lib/org-route';
 import { isUlid } from '@/lib/pg/ulid';
 import { reissueProxyLink, revokeProxyLink } from '@/lib/proxy-requests/repository';
 import { PROXY_LINK_NOT_OPEN_MESSAGE, PROXY_REQUEST_NOT_FOUND_MESSAGE } from '@/lib/proxy-requests/texts';
+import { requestNow } from '@/lib/pg/request-now';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -17,7 +18,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function POST(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return jsonError(404, PROXY_REQUEST_NOT_FOUND_MESSAGE);
-  const now = new Date();
+  const now = await requestNow();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'proxy_request.link', { type: 'org' });
     if (!rc.hasPracticeEntity) return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
@@ -35,7 +36,7 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
 export async function DELETE(_request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!isUlid(id)) return jsonError(404, PROXY_REQUEST_NOT_FOUND_MESSAGE);
-  const now = new Date();
+  const now = await requestNow();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'proxy_request.link', { type: 'org' });
     if (!rc.hasPracticeEntity) return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
