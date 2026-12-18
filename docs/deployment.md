@@ -476,39 +476,19 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 
 ### 清空 demo 資料
 
-**警告：** 這個步驟會永久刪除 demo 的全部資料，包含稽核紀錄。
+**警告：** 這個步驟會永久刪除 demo 的全部資料，包含稽核紀錄。做之前必須先得到使用者同意，而且必須先有已驗證能還原的備份。
 
-1. 暫停 Cloud Scheduler 的 5 個 job，等 2 分鐘讓連線池的閒置連線關閉：
+步驟、環境變數、回復方法與只有真示範站驗得到的項目，都在 `docs/demo-reset-runbook.md`。腳本在 `scripts/demo-reset/`：
 
-   ```bash
-   for JOB in drain-inbox drain-outbox scan-timers anchor-audit verify-audit; do
-     gcloud scheduler jobs pause "rent-poc-$JOB" --location asia-east1 --project "$PROJECT"
-   done
-   ```
+- `rehearse-local.sh`：本機演練，不連任何真實環境。
+- `reset-demo.sh`：暫停排程、備份、還原驗證，帶 `--confirm-wipe rentpoc` 時再清空、套用新基準、建示範資料、冒煙、恢復排程。
+- `restore-backup.sh`：從備份還原。
 
-2. 刪除並重建資料庫：
+重點：
 
-   ```bash
-   gcloud sql databases delete rentpoc --instance rent-poc-demo-pg --project "$PROJECT"
-   gcloud sql databases create rentpoc --instance rent-poc-demo-pg --project "$PROJECT"
-   ```
-
-3. 啟動 Auth Proxy（見「連到 Cloud SQL」），用 `postgres` 重跑 migration，再執行種子。`postgres` 的密碼在 Secret Manager 的 `cloudsql-postgres-password`：
-
-   ```bash
-   DATABASE_URL="postgres://postgres:<密碼>@127.0.0.1:54320/rentpoc" npm run db:migrate
-   DATABASE_URL="postgres://app_rw:<密碼>@127.0.0.1:54320/rentpoc" npm run db:seed
-   ```
-
-4. 恢復 5 個 job：
-
-   ```bash
-   for JOB in drain-inbox drain-outbox scan-timers anchor-audit verify-audit; do
-     gcloud scheduler jobs resume "rent-poc-$JOB" --location asia-east1 --project "$PROJECT"
-   done
-   ```
-
-檔案 bucket 的內容不會被這個步驟清掉，需要時另外清。這一節的步驟尚未在真實環境實測（MIL-92）。
+- 備份存在本機 `.scratch/demo-reset/`，不進版本控管。還原驗證不通過就不清空。
+- 檔案 bucket 的內容不會被清掉。腳本只列清單，要刪舊檔另外問使用者。
+- 這一節的真示範站實測尚未做（MIL-92 與 #860）。實測後，以實際結果更正這一節與 runbook。
 
 ### break-glass：維運事故時直接進資料庫
 
