@@ -110,7 +110,9 @@ export DEMO_SEED_OWNER_EMAIL="$SEED_OWNER"
 SEED_URL="$(HOST_URL demo_seeder "$SEEDER_PASSWORD")"
 DATABASE_URL="$SEED_URL" npm run --silent db:seed >/dev/null || fail "第一次執行種子失敗"
 SECOND="$(DATABASE_URL="$SEED_URL" npm run --silent db:seed)" || fail "第二次執行種子失敗"
-if echo "$SECOND" | grep -q '已建立'; then fail "第二次執行種子又建立了資料：${SECOND}"; fi
+# 只看行首：做不到的項目的原因文字裡也可能有「已建立」三個字
+CREATED_AGAIN="$(echo "$SECOND" | grep '^已建立' || true)"
+if [ -n "$CREATED_AGAIN" ]; then fail "第二次執行種子又建立了資料：${CREATED_AGAIN}"; fi
 echo "通過：種子連跑兩次，第二次沒有建立資料"
 
 # --- 映像 ---------------------------------------------------------------------
