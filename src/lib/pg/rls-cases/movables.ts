@@ -13,7 +13,7 @@ async function seedHolding(tx: OrgTx, orgId: string): Promise<string> {
   await tx.query('INSERT INTO control.users (id, party_id) VALUES ($1, $2)', [userId, partyId]);
   await tx.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), orgId, userId]);
   await tx.query(`SELECT set_config('app.party_id', $1, true)`, [partyId]);
-  await tx.query(`SELECT * FROM registry.create_titleholder($1, 'natural_person', '王○明', NULL, NULL)`, [titleholderId]);
+  await tx.query(`SELECT * FROM registry.create_titleholder($1, 'natural_person', '王○明', NULL, NULL, 'own', NULL)`, [titleholderId]);
   await tx.query(`SELECT * FROM registry.record_third_party_declaration($1, 'titleholder', $2, 'consent_obtained', NULL)`, [newUlid(), titleholderId]);
   await tx.query(
     `INSERT INTO org.movable_holdings (id, org_id, movable_id, titleholder_id, mode, share_num, share_den, started_on) VALUES ($1, $2, $3, $4, 'sole', 1, 1, '2026-01-01')`,

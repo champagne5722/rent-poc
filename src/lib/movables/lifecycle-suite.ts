@@ -18,9 +18,9 @@ export function describeMovableLifecycle(label: string, open: () => Promise<Mova
     afterAll(() => env?.close());
 
     /** 管理員登記一位組織來源的所有權人，並留下第三人資料的聲明。 */
-    async function holder(actor: Actor, name: string, options: { declared?: boolean } = {}): Promise<string> {
+    async function holder(actor: Actor, name: string, options: { declared?: boolean; relation?: 'own' | 'external' } = {}): Promise<string> {
       return env.as(actor, async (tx) => {
-        const created = await createTitleholder(tx, { kind: 'natural_person', name });
+        const created = await createTitleholder(tx, { kind: 'natural_person', name, relation: options.relation });
         if (options.declared !== false) await recordDeclaration(tx, defaultDeclaration({ subjectId: created.id }));
         return created.id;
       });
@@ -59,7 +59,7 @@ export function describeMovableLifecycle(label: string, open: () => Promise<Mova
         const empty = await env.newOrg();
         expect(await holdingsOf(empty, (await env.register(empty, '冷氣')).id)).toEqual([]);
 
-        const firm = await env.newOrg('practice');
+        const firm = await env.newOrg();
         await env.ownerQuery(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '87654321', '好家商號', 'firm', $2)`, [newUlid(), firm.orgId]);
         await holder(firm, '王○明');
         expect(await holdingsOf(firm, (await env.register(firm, '冷氣')).id)).toEqual([]);
@@ -68,6 +68,30 @@ export function describeMovableLifecycle(label: string, open: () => Promise<Mova
         await holder(undeclared, '王○明');
         await holder(undeclared, '李○華', { declared: false });
         expect(await holdingsOf(undeclared, (await env.register(undeclared, '冷氣')).id)).toEqual([]);
+      });
+
+      it('外人（例如出租設備的公司）不帶入，也不讓組織自己的所有權人變成歸屬待確認（#855 丙段）', async () => {
+        const org = await env.newOrg();
+        await holder(org, '王○明');
+        await env.as(org, async (tx) => {
+          const rental = await createTitleholder(tx, { kind: 'legal_entity', name: '好租設備股份有限公司', taxId: '24681357', representativeMasked: '林○德', relation: 'external' });
+          await recordDeclaration(tx, defaultDeclaration({ subjectId: rental.id }));
+        });
+        expect(await briefOf(org, (await env.register(org, '冷氣')).id)).toEqual([{ name: '王○明', mode: 'sole', share: '1/1', presumed: false }]);
+      });
+
+      it('只有外人時，動產是歸屬待確認', async () => {
+        const org = await env.newOrg();
+        await holder(org, '好租設備', { relation: 'external' });
+        expect(await holdingsOf(org, (await env.register(org, '冷氣')).id)).toEqual([]);
+      });
+
+      it('外人仍能由使用者明確選為持有人', async () => {
+        const org = await env.newOrg();
+        const rental = await holder(org, '好租設備', { relation: 'external' });
+        const m = await env.register(org, '冷氣');
+        expect(await setHoldings(org, m.id, [{ titleholderId: rental, mode: 'sole', share: { num: 1, den: 1 } }])).toMatchObject({ ok: true });
+        expect(await briefOf(org, m.id)).toEqual([{ name: '好租設備', mode: 'sole', share: '1/1', presumed: false }]);
       });
 
       it('謄本來源的所有權人不需要聲明，法人回完整名稱', async () => {
