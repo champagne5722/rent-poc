@@ -6,6 +6,7 @@ import { createLocalFileStore } from '../file-store/local-file-store';
 import { withTx } from '../pg/database';
 import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { runMockSeed } from '../demo-seed/mock-data/seed/run';
+import { taipeiDateOf } from '../review-period';
 import { loadCaseListRows } from './db-rows';
 import { demoRowsForEmail, mergeDemoRows } from './merge';
 import type { CaseListRow } from './row';
@@ -19,7 +20,7 @@ beforeAll(async () => {
   kit = await setupRouteDb();
   await kit.reset();
   storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'case-list-db-'));
-  await runMockSeed({ now: NOW, store: createLocalFileStore(storeRoot) }, { upTo: 'cases_downstream' });
+  await kit.asSeed(() => runMockSeed({ now: NOW, store: createLocalFileStore(storeRoot) }, { upTo: 'cases_downstream' }));
 }, 300_000);
 afterAll(async () => {
   await kit.close();
@@ -85,7 +86,7 @@ describe('loadCaseListRows：看得到的範圍由登入者和資料的關係決
 
 describe('資料庫加示範資料：第二批寫入之前，不重複也不漏', () => {
   it('六個示範帳號：資料庫的每一件案件都對得到示範資料的一件，合併後列數是示範資料的列數', async () => {
-    const today = NOW.toISOString().slice(0, 10) as never;
+    const today = taipeiDateOf(NOW) as never;
     for (const email of ['a.admin@example.com', 'b.admin@example.com', 'd.admin@example.com', 'c.admin@example.com', 'chen.ming@example.com', 'lin@example.com']) {
       const real = await rowsOf(email);
       const demo = demoRowsForEmail(email, today);
