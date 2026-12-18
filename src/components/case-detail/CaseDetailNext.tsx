@@ -138,20 +138,20 @@ export default function CaseDetailNext({ detail, account, accounts }: CaseDetail
       }
       actions={
         demo ? (
-        <div className="min-w-0" aria-busy={pending}>
-          <Select value={account} onValueChange={switchAccount}>
-            <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end">
-              {accounts?.map((a) => (
-                <SelectItem key={a.email} value={a.email}>
-                  {a.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+          <div className="min-w-0" aria-busy={pending}>
+            <Select value={account} onValueChange={switchAccount}>
+              <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {accounts?.map((a) => (
+                  <SelectItem key={a.email} value={a.email}>
+                    {a.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         ) : undefined
       }
       aside={{ facts: detail.facts }}

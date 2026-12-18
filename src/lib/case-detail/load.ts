@@ -40,7 +40,7 @@ async function contractFacts(tx: OrgTx, contractId: string, state: DocumentSubje
 
 async function documentFacts(tx: OrgTx, documentId: string, state: DocumentSubjectFacts['state']): Promise<DocumentSubjectFacts> {
   const document = await getDocument(tx, documentId);
-  const contentReady = state !== 'draft' || document?.type !== 'property_disclosure' || document.file !== null;
+  const contentReady = document !== null && (state !== 'draft' || document.type !== 'property_disclosure' || document.file !== null);
   return { state, contentReady, deliveredOn: null };
 }
 
@@ -179,7 +179,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now }: ReadCaseDetailI
     { label: '主辦', value: host },
     ...members.flatMap((m) => {
       const title = seatTitle(m.relation);
-      return title && m.relation !== 'lessor' && m.relation !== 'practitioner' ? [{ label: title, value: m.displayName }] : [];
+      return title && (!isHost || (m.relation !== 'lessor' && m.relation !== 'practitioner')) ? [{ label: title, value: m.displayName }] : [];
     }),
     ...period,
   ];
@@ -231,7 +231,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now }: ReadCaseDetailI
 
   const prerequisites: CaseDetailPrerequisite[] = links.map((l) => {
     const effective = l.effective === true;
-    if (l.own_case_kind === null) return { own: false, caseName: caseNameOf(caseModel.requirementsOf(kind, facts.conditions).prerequisites.find((p) => p.link === l.kind)?.caseKind ?? ''), effective };
+    if (l.own_case_kind === null) return { own: false, caseName: caseNameOf(caseModel.requirementsOf(kind, facts.conditions).prerequisites.find((p) => p.link === l.kind)?.caseKind ?? '') || '前提案件', effective };
     return { own: true, caseName: caseNameOf(l.own_case_kind), effective, stateLabel: statusPresentation('case', l.own_state as CaseRecord['state']).label, caseId: l.prerequisite_case_id };
   });
   // 前提還沒有連結的案件：寫出還缺哪一種
