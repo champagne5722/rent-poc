@@ -1,8 +1,7 @@
-import { BUSINESS_DEFINITIONS } from '../../case-model';
-import { holdingFacts, rentalModeSummary } from '../../asset-detail/derive';
+import { BUSINESS_DEFINITIONS, caseModel } from '../../case-model';
+import { holdingFacts, managersText, movablesText, rentalModeSummary } from '../../asset-detail/derive';
 import { groupTimeline } from '../../asset-detail/timeline';
 import type { AssetDetailEntry, AssetDetailMovable, AssetDetailView } from '../../asset-detail/view';
-import { ENDED_CASE_STATES } from '../../asset-list/actions';
 import type { AssetFact, MovableAssetRow, PropertyAssetRow } from '../../asset-list/row';
 import { statusPresentation } from '../../status-presentation';
 import { DEMO_ASSET_ACCOUNTS, demoAssetRows } from './asset-list-rows';
@@ -33,9 +32,6 @@ export function assetDetailAccountsFor(code: string): { email: AccountEmail; lab
   });
 }
 
-const isLive = (c: CaseRec) => !ENDED_CASE_STATES.has(c.state);
-const ENTRUSTING = new Set<string>(['management', 'letting_mandate', 'master_lease']);
-
 function entryOf(c: CaseRec, property: PropertyRec, day: (d: SpecDate) => SpecDate): AssetDetailEntry {
   const termStart = c.termStart ? day(c.termStart) : null;
   const termEnd = c.termEnd ? day(c.termEnd) : null;
@@ -55,14 +51,6 @@ function entryOf(c: CaseRec, property: PropertyRec, day: (d: SpecDate) => SpecDa
   };
 }
 
-/** 屬性欄的動產：服務類另寫，不計入件數。 */
-function movableText(movables: readonly AssetDetailMovable[]): string {
-  const goods = movables.filter((m) => !m.service).length;
-  const services = movables.length - goods;
-  if (movables.length === 0) return '沒有放在這件資產裡的動產';
-  return `${goods} 項放在這件資產裡${services > 0 ? `（另有 ${services} 項服務）` : ''}`;
-}
-
 /** 一個示範帳號看一件物件的詳情；這個帳號看不到、或物件還沒成立時回 null。日期平移到 today。 */
 export function demoAssetDetail(email: AccountEmail, code: string, today: SpecDate): AssetDetailView | null {
   if (!assetDetailAccountsFor(code).some((a) => a.email === email)) return null;
@@ -78,7 +66,8 @@ export function demoAssetDetail(email: AccountEmail, code: string, today: SpecDa
   const entries = cases.map((c) => entryOf(c, property, day));
   const timeline = groupTimeline(entries, today);
 
-  const managers = [...new Set(cases.filter((c) => isLive(c) && ENTRUSTING.has(c.kind)).map((c) => `${orgName(c.host)}（${BUSINESS_DEFINITIONS[c.kind].caseName}）`))];
+  // 管理方由案件推導（case-model 的 deriveManagers），頁面不自己判斷
+  const managers = caseModel.deriveManagers(cases.map((c) => ({ caseKind: c.kind, state: c.state, hostOrgName: orgName(c.host) })));
 
   const movableRows = rows.filter((r): r is MovableAssetRow => r.view !== 'property');
   const movables: AssetDetailMovable[] = MOVABLE_LIST.filter((m) => m.org === org && m.status === 'in_use' && m.unit !== null && propertyOfUnit(m.unit) === code).map((m) => {
@@ -97,10 +86,10 @@ export function demoAssetDetail(email: AccountEmail, code: string, today: SpecDa
     { label: '地址', value: row.title },
     ...row.basics.filter((b) => b.label === '型態與坪數'),
     ...holdingFacts(row.holding),
-    { label: '管理方', value: managers.length > 0 ? managers.join('、') : '沒有委託的管理方' },
+    { label: '管理方', value: managersText(managers) },
     // legacy-term-ok: 「出租方式」是 ADR-0104 決議 1 的詞，不是舊用詞「出租方」
     { label: '出租方式', value: rentalModeSummary(row.units) },
-    { label: '動產', value: movableText(movables) },
+    { label: '動產', value: movablesText(movables) },
   ];
 
   return {
