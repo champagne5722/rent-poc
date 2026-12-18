@@ -111,7 +111,7 @@ docker exec "$SRC" psql -U postgres -v ON_ERROR_STOP=1 -q \
   -c "ALTER ROLE app_owner PASSWORD '$OWNER_PW'" -c "ALTER ROLE app_rw PASSWORD '$RW_PW'"
 # 種子要寫過去的時間，資料庫只對 demo_seeder 放行（ADR-0115），所以用 dev 上真的 create-demo-seeder.mjs 建角色再登入
 ADMIN_DATABASE_URL="$DEMO_ADMIN_URL" DEMO_SEEDER_PASSWORD="$SEEDER_PW" node scripts/db/create-demo-seeder.mjs
-DATABASE_URL="postgres://demo_seeder:$SEEDER_PW@127.0.0.1:$SRC_PORT/rentpoc" npm run --silent db:seed-mock | tail -n 4
+DATABASE_URL="postgres://demo_seeder:$SEEDER_PW@127.0.0.1:$SRC_PORT/rentpoc" npm run --silent db:seed | tail -n 4
 echo "示範站的檔案儲存區放假檔案"
 for i in 1 2 3; do head -c 2048 /dev/urandom > "$WORK/files/signed/contract-$i.pdf"; done
 for i in 1 2; do head -c 1024 /dev/urandom > "$WORK/files/general/upload-$i.bin"; done
@@ -231,6 +231,7 @@ case "$1 $2 ${3:-}" in
     [ -z "${FAKE_OTHER_SERVER:-}" ] || exit 0
     [ "$4" = rentpoc ] && [ -n "${FAKE_FAIL_CREATE:-}" ] && { echo "替身：建庫失敗" >&2; exit 1; }
     sql -c "CREATE DATABASE \"$4\"" ;;
+  "auth application-default print-access-token") echo fake-token ;;
   "storage ls -l") echo "      2048  2026-12-18T00:00:00Z  gs://fake/contract-1.pdf" ;;
   *) echo "替身 gcloud 不認得：$*" >&2; exit 2 ;;
 esac
@@ -239,7 +240,8 @@ chmod +x "$WORK/fakebin/gcloud"
 export FAKE_LOG="$WORK/gcloud.log" ADMIN_PW FAKE_PG_CONTAINER="$SRC"
 : > "$FAKE_LOG"
 CTOKEN="fake-proj/fake-inst/rentpoc"
-cloudsql() { RESET_MODE=cloudsql PROJECT=fake-proj SQL_INSTANCE=fake-inst SCHEDULER_WAIT_SECONDS=0 PATH="$WORK/fakebin:$PATH" "$@"; }
+# 演練不得寫真的 Cloud Storage：種子寫本機
+cloudsql() { RESET_MODE=cloudsql PROJECT=fake-proj SQL_INSTANCE=fake-inst SCHEDULER_WAIT_SECONDS=0 SEED_FILE_STORE=local PATH="$WORK/fakebin:$PATH" "$@"; }
 psql_src -c "CREATE ROLE cloudsqlsuperuser NOLOGIN"
 
 banner "J1. cloudsql 模式：gcloud 建的標記資料庫在連線端看不到（連線端不是指定的執行個體），停下"

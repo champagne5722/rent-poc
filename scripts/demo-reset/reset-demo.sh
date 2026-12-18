@@ -10,7 +10,7 @@
 #   wipe       刪除並重建資料庫。只有帶 --confirm-wipe <確認字串> 才會做
 #   migrate    套用新的基準 migration
 #   seeder     建 demo_seeder 角色（scripts/db/create-demo-seeder.mjs，已在 dev）
-#   seed       跑示範資料（預設 npm run db:seed-mock），跑完恢復 app_rw 登入
+#   seed       跑示範資料（預設 npm run db:seed）；任何簽署文件保存失敗就停下，跑完恢復 app_rw 登入
 #   smoke      資料庫層冒煙；有 SMOKE_BASE_URL 時加打 /api/health
 #   resume     恢復 Cloud Scheduler（只在 cloudsql 模式）
 #
@@ -24,10 +24,12 @@
 #   APP_RW_URL        必填。同一個資料庫的 app_rw 連線，冒煙用，沒有 demo_seeder 時也用它跑種子
 #   VERIFY_ADMIN_URL  必填。用來驗證還原的本機伺服器的管理者連線（建議本機 PostgreSQL 18），不得和示範站是同一個伺服器
 #   APP_OWNER_URL     選填。有就用 app_owner 重跑 migration，確認沒有待執行的項目
-#   DEMO_SEEDER_PASSWORD  cloudsql 模式必填（種子要寫過去的時間，app_rw 會被資料庫擋下，見 scripts/seed-mock.mjs）；sql 模式選填。有且 create-demo-seeder.mjs 存在時，種子用 demo_seeder 登入跑；階段結束或中斷（含 Ctrl-C）都會收回登入
+#   DEMO_SEEDER_PASSWORD  cloudsql 模式必填（種子要寫過去的時間，app_rw 會被資料庫擋下，見 scripts/seed.mjs）；sql 模式選填。有且 create-demo-seeder.mjs 存在時，種子用 demo_seeder 登入跑；階段結束或中斷（含 Ctrl-C）都會收回登入
 #   PROJECT、SQL_INSTANCE（預設 rent-poc-demo-pg）、REGION（預設 asia-east1）  cloudsql 才用，PROJECT 必填
 #   FILES_LOCAL_DIR   選填。本機演練的檔案儲存目錄，只列清單
-#   SEED_SCRIPT       預設 db:seed-mock
+#   SEED_SCRIPT       預設 db:seed
+#   SEED_FILE_STORE   種子寫檔的位置：cloudsql 模式預設 gcs，sql 模式預設 local。已簽 PDF、謄本與照片必須寫進示範站讀的 Cloud Storage（#934），寫在這台電腦時示範站讀不到。
+#                     gcs 時 bucket 預設 <PROJECT>-files-signed 與 <PROJECT>-files-general（可用 GCS_BUCKET_SIGNED、GCS_BUCKET_GENERAL 覆寫），寫入用這台電腦的應用程式預設憑證
 #   SEEDER_SCRIPT     預設 <repo>/scripts/db/create-demo-seeder.mjs（測試時可換成別的腳本）
 #   SMOKE_REQUIRED_KINDS  冒煙要求有案件的業務，逗號分隔，預設五種全要（lease、management、master_lease、sublease、letting_mandate）
 #   SMOKE_BASE_URL、SMOKE_BASIC_AUTH（user:password）  選填。對已部署的服務打 /api/health
@@ -59,7 +61,9 @@ RESET_MODE="${RESET_MODE:-}"
 node "$TOOLS/url-tool.mjs" check-reset-mode "$RESET_MODE" || exit 64
 SQL_INSTANCE="${SQL_INSTANCE:-rent-poc-demo-pg}"
 REGION="${REGION:-asia-east1}"
-SEED_SCRIPT="${SEED_SCRIPT:-db:seed-mock}"
+SEED_SCRIPT="${SEED_SCRIPT:-db:seed}"
+SEED_FILE_STORE="${SEED_FILE_STORE:-$([ "$RESET_MODE" = cloudsql ] && echo gcs || echo local)}"
+case "$SEED_FILE_STORE" in local|gcs) ;; *) die "SEED_FILE_STORE 只能是 local 或 gcs，目前是「$SEED_FILE_STORE」" ;; esac
 SEEDER_SCRIPT="$(abspath "${SEEDER_SCRIPT:-$ROOT/scripts/db/create-demo-seeder.mjs}")"
 PG_TOOLS="${PG_TOOLS:-auto}"
 SCHEDULER_JOBS="drain-inbox drain-outbox scan-timers anchor-audit verify-audit"
@@ -69,6 +73,11 @@ SCHEDULER_JOBS="drain-inbox drain-outbox scan-timers anchor-audit verify-audit"
 : "${APP_RW_URL:?缺少環境變數 APP_RW_URL}"
 : "${VERIFY_ADMIN_URL:?缺少環境變數 VERIFY_ADMIN_URL}"
 if [ "$RESET_MODE" = cloudsql ]; then : "${PROJECT:?RESET_MODE=cloudsql 必須設定 PROJECT}"; else PROJECT="${PROJECT:-}"; fi
+if [ "$SEED_FILE_STORE" = gcs ]; then
+  [ -n "$PROJECT" ] || [ -n "${GCS_BUCKET_SIGNED:-}" ] || die "SEED_FILE_STORE=gcs 必須設定 PROJECT 或 GCS_BUCKET_SIGNED、GCS_BUCKET_GENERAL"
+  GCS_BUCKET_SIGNED="${GCS_BUCKET_SIGNED:-$PROJECT-files-signed}"
+  GCS_BUCKET_GENERAL="${GCS_BUCKET_GENERAL:-$PROJECT-files-general}"
+fi
 
 DB_NAME="$(urlf "$DEMO_ADMIN_URL" db)"
 [ -n "$DB_NAME" ] || die "DEMO_ADMIN_URL 沒有資料庫名稱。必須指向示範站的資料庫，例如 .../rentpoc"
@@ -187,6 +196,12 @@ stage_preflight() {
   if [ "$RESET_MODE" = cloudsql ]; then
     [ -n "${DEMO_SEEDER_PASSWORD:-}" ] || die "cloudsql 模式必須設 DEMO_SEEDER_PASSWORD：種子要寫過去的時間，用 app_rw 跑會被資料庫擋下，清空後會停在半成品"
     [ -f "$SEEDER_SCRIPT" ] || die "cloudsql 模式必須有 $SEEDER_SCRIPT"
+  fi
+  echo "種子寫檔的位置：$SEED_FILE_STORE$([ "$SEED_FILE_STORE" = gcs ] && echo "（$GCS_BUCKET_SIGNED、$GCS_BUCKET_GENERAL）")"
+  if [ "$SEED_FILE_STORE" = gcs ]; then
+    command -v gcloud >/dev/null 2>&1 || die "找不到 gcloud"
+    gcloud auth application-default print-access-token >/dev/null 2>&1 \
+      || die "種子要寫 Cloud Storage，但這台電腦沒有應用程式預設憑證。先執行 gcloud auth application-default login，再重跑"
   fi
   [ -d "$ROOT/node_modules/pg" ] || die "缺少 node_modules，先執行 npm install --prefer-offline --ignore-scripts --no-audit --no-fund"
 }
@@ -315,10 +330,21 @@ stage_seed() {
     echo "種子身分：app_rw（先恢復它的登入）"
     unquiesce_site
   fi
-  DATABASE_URL="$seed_url" npm run --silent "$SEED_SCRIPT" > "$BACKUP_DIR/seed-output.txt" 2>&1 || rc=$?
+  if [ "$SEED_FILE_STORE" = gcs ]; then
+    FILE_STORE=gcs GCS_BUCKET_SIGNED="$GCS_BUCKET_SIGNED" GCS_BUCKET_GENERAL="$GCS_BUCKET_GENERAL" \
+      DATABASE_URL="$seed_url" npm run --silent "$SEED_SCRIPT" > "$BACKUP_DIR/seed-output.txt" 2>&1 || rc=$?
+  else
+    FILE_STORE=local DATABASE_URL="$seed_url" npm run --silent "$SEED_SCRIPT" > "$BACKUP_DIR/seed-output.txt" 2>&1 || rc=$?
+  fi
   if [ "$SEEDER_READY" = 1 ]; then dbcheck "$DEMO_ADMIN_URL" lock-seeder; fi
   tail -n 8 "$BACKUP_DIR/seed-output.txt"
   [ "$rc" -eq 0 ] || { echo "種子失敗（完整輸出在 $BACKUP_DIR/seed-output.txt）" >&2; return "$rc"; }
+  # 簽署模組保存文件失敗時只印「保存失敗」，不中止種子（#934）。示範站上的已簽 PDF 會下載不到，所以這裡停下
+  if grep -q '保存失敗' "$BACKUP_DIR/seed-output.txt"; then
+    grep '保存失敗' "$BACKUP_DIR/seed-output.txt" | head -n 5 >&2
+    echo "種子有簽署文件保存失敗（完整輸出在 $BACKUP_DIR/seed-output.txt）。示範站還沒恢復開放" >&2
+    return 1
+  fi
   unquiesce_site
   QUIESCED=0
 }

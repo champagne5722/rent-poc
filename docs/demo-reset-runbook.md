@@ -21,7 +21,7 @@
 | `wipe` | 先在備份根目錄寫 `WIPE-IN-PROGRESS.txt`（記清空前那一次的備份目錄），再刪除並重建資料庫。只有帶 `--confirm-wipe <確認字串>` 才執行 | 刪庫指令失敗但資料庫還在：視為沒清空，撤掉標記，自動恢復 `app_rw` 與排程。刪庫之後失敗：印出還原方法，排程與 `app_rw` 維持停止，標記留著擋下重跑 |
 | `migrate` | 套用新的基準 migration，核對紀錄筆數等於檔案數，用 `app_owner` 重跑確認沒有待執行項目 | 同上 |
 | `seeder` | 建 `demo_seeder` 角色。`scripts/db/create-demo-seeder.mjs` 不存在時略過（cloudsql 模式必須有） | 同上；`demo_seeder` 登入一律收回 |
-| `seed` | 跑示範資料。有 `demo_seeder` 時用它登入，跑完立刻收回登入能力與密碼；種子完成後恢復 `app_rw` 登入 | 同上；失敗與中斷（含 Ctrl-C）都收回 `demo_seeder` 登入，失敗時印出手動指令 |
+| `seed` | 跑示範資料（`npm run db:seed`）。有 `demo_seeder` 時用它登入，跑完立刻收回登入能力與密碼。cloudsql 模式把已簽 PDF、謄本與照片寫進 Cloud Storage（`<專案 ID>-files-signed`、`<專案 ID>-files-general`），寫入用這台電腦的應用程式預設憑證，前置檢查確認憑證存在（#934）。輸出有「保存失敗」就停下。種子完成後恢復 `app_rw` 登入 | 同上；失敗與中斷（含 Ctrl-C）都收回 `demo_seeder` 登入，失敗時印出手動指令 |
 | `smoke` | 資料庫層冒煙：組織、五種業務各有案件、每條稽核鏈的本地驗證；有 `SMOKE_BASE_URL` 時加打 `/api/health` | 同上 |
 | `resume` | 恢復排程 | 只需手動恢復排程 |
 
@@ -63,7 +63,7 @@ scripts/demo-reset/rehearse-local.sh
 
 ### 2. 備份與驗證（不清空）
 
-1. 啟動 Auth Proxy（見 `docs/deployment.md` 的「連到 Cloud SQL」）。
+1. 啟動 Auth Proxy（見 `docs/deployment.md` 的「連到 Cloud SQL」）。確認這台電腦有應用程式預設憑證（`gcloud auth application-default print-access-token` 成功）；沒有就執行 `gcloud auth application-default login`。
 2. 設好環境變數，執行：
 
    ```bash
@@ -172,7 +172,7 @@ done
 
 ## 本機演練結果（2026-12-18，獨立審查後修正版）
 
-演練環境：兩個 `postgres:18` 容器（Docker），資料用 `db:seed-mock` 在本機產生。`rehearse-local.sh` 必須經 `scripts/heavy.sh rehearse` 執行（兩個容器加種子，吃記憶體），一次跑完下列情境，最後一行「演練全部完成」。cloudsql 模式用 gcloud 替身（動作落在本機容器），驗證的是腳本的流程，不是 Cloud SQL 本身。
+演練環境：兩個 `postgres:18` 容器（Docker），資料用 `db:seed` 在本機產生，種子寫檔用本機（`SEED_FILE_STORE=local`），不碰 Cloud Storage。`rehearse-local.sh` 必須經 `scripts/heavy.sh rehearse` 執行（兩個容器加種子，吃記憶體），一次跑完下列情境，最後一行「演練全部完成」。cloudsql 模式用 gcloud 替身（動作落在本機容器），驗證的是腳本的流程，不是 Cloud SQL 本身。
 
 | 情境 | 結果 |
 |---|---|
