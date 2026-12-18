@@ -27,6 +27,7 @@ import {
   type OutboxRow,
   type OutboxStatus,
 } from './outbox';
+import { assertClock, dbNow } from '../pg/clock';
 import { advanceProgress, normalizeEmail, type ProgressOutcome } from './progress';
 import type {
   CurrentSigner,
@@ -108,7 +109,8 @@ export interface SigningModuleDeps {
   subscribers: SigningSubscribers;
   // 文件本體的儲存（signed-document 用途）。文件紀錄只記物件 key 與 SHA-256（MIL-87）。
   files: FileStore;
-  // 模擬簽署事件（mock advance）的事件時間來源。真實 webhook 的事件時間由服務商提供。
+  // 模擬簽署事件（mock advance）的事件時間來源，只有測試傳。沒傳時，沒有指定時間的寫入（送簽時間、沒有事件時間的事件）
+  // 由資料庫在寫入當下取（control.clock_now()），不用應用伺服器的時鐘（#856，ADR-0115 補充 1）。真實 webhook 的事件時間由服務商提供。
   now?: () => Date;
   // 取得資料庫交易的方式。預設用目前請求的組織脈絡與 withTx，測試可以換成固定組織。
   db?: SigningDb;
@@ -145,6 +147,16 @@ export interface SendOptions {
   // 與建立簽署任務同一個交易執行（簽署進度、合約狀態與歷程已寫入後）。
   // 丟例外時整個送簽回滾。交易內不得有外部 API 呼叫。
   alsoInTx?: (tx: OrgTx) => Promise<void>;
+  // 送簽時間，由呼叫端注入。沒給時用模組的時鐘（now）。簽署任務的建立時間、合約的送簽歷程與案件的送簽時間都用它。
+  // 只有種子與測試傳這個值。route 不傳，也不得從請求內容取值：送簽時間有法律效果（#856）。
+  at?: Date;
+}
+
+// 模擬簽署事件的選項
+export interface SimulateOptions {
+  // 事件發生的時間，由呼叫端注入，沒給時用模組的時鐘。同一個簽署任務的事件時間必須不早於送簽時間，順序由呼叫端負責。
+  // 只有種子與測試傳這個值。mock advance 的 route 不傳，也不得從請求內容取值（#856）。
+  at?: Date;
 }
 
 // 簽署事件的交易前準備結果（prepareEvent）：事件時間與訂閱者 prepareOutcome 的回傳值
@@ -184,7 +196,7 @@ export function createSigningModule({
   otherProviders = [],
   subscribers,
   files,
-  now = () => new Date(),
+  now: nowOverride,
   db = defaultSigningDb,
   signerVerification = [],
   onVerifyQuotaExhausted,
@@ -216,6 +228,9 @@ export function createSigningModule({
     return (task && registry.get(task.provider)) ?? provider;
   }
 
+  /** 沒有指定時間時的「現在」：測試傳了 now 用它，否則由資料庫取。 */
+  const nowIn = (tx: OrgTx): Promise<Date> => (nowOverride ? Promise.resolve(nowOverride()) : dbNow(tx));
+
   async function requireSubscriber(tx: OrgTx, subject: SigningSubject): Promise<SigningSubscriber> {
     const subscriber = subscribers[subject.type];
     if (!subscriber) throw new SigningRefusal(404, '不支援的簽署標的');
@@ -231,8 +246,8 @@ export function createSigningModule({
     subscriber: SigningSubscriber,
     event: SigningEvent
   ): Promise<PreparedEvent> {
-    const eventAt = event.occurredAt ?? now().toISOString();
     const read: ReadInOrg = (fn) => db.inOrg(ctx, fn);
+    const eventAt = event.occurredAt ?? (await read(nowIn)).toISOString();
     return { eventAt, prepared: await prepareOutcome(subject, subscriber, event, eventAt, read) };
   }
 
@@ -246,7 +261,8 @@ export function createSigningModule({
     subject: SigningSubject,
     subscriber: SigningSubscriber,
     event: SigningEvent | ((task: SignTaskRecord) => SigningEvent),
-    prep?: PreparedEvent
+    prep?: PreparedEvent,
+    processedAt?: string
   ): Promise<ProgressOutcome | null> {
     const task = await findSignTask(tx, subject, { lock: true });
     if (!task) return logIgnored(subject, typeOfEvent(event), 'no_task');
@@ -256,8 +272,9 @@ export function createSigningModule({
     // 事件時間：服務商提供的優先，沒有時用現在時間。訂閱者的判定用它，不用系統收到事件的時間（MIL-70）。
     // prep 是交易前 prepareEvent 的結果，沒有時 eventAt 取現在，prepared 為空。
     const outcomeContext: OutcomeContext = {
-      eventAt: prep?.eventAt ?? resolved.occurredAt ?? now().toISOString(),
+      eventAt: prep?.eventAt ?? resolved.occurredAt ?? (await nowIn(tx)).toISOString(),
       prepared: prep?.prepared,
+      ...(processedAt ? { processedAt } : {}),
     };
     await subscriber.onOutcome(tx, subject, advance.outcome, outcomeContext);
     await saveProgress(tx, task, advance, outcomeContext.eventAt);
@@ -542,7 +559,7 @@ export function createSigningModule({
         }
         // 先擋下來，才不會在服務商多建一個用不到的任務
         if (await findSignTask(tx, subject)) throw new SigningRefusal(409, '這個簽署標的已有簽署任務');
-        await subscriber.beforeSend?.(tx, subject, { method });
+        await subscriber.beforeSend?.(tx, subject, { method, ...(options.at ? { at: options.at } : {}) });
         await recoverStaleOutbox(tx, subject);
         const { row, created } = await enqueueOutbox(tx, { action: 'create_sign_task', subject, sending: true });
         if (!created) throw new SigningRefusal(409, '送簽處理中，請稍後再試');
@@ -579,10 +596,12 @@ export function createSigningModule({
 
       try {
         await db.inOrg(ctx, async (tx) => {
-          const inserted = await insertSignTask(tx, { provider: chosen.id, taskRef, subject, signers: stored, createdAt: now().toISOString() });
+          // 送簽時間在這裡才取：服務商建立任務前後可能隔很久，寫入的時間不能是請求一開始的時間（#856）
+          const at = options.at ?? (await nowIn(tx));
+          const inserted = await insertSignTask(tx, { provider: chosen.id, taskRef, subject, signers: stored, createdAt: at.toISOString() });
           // 簽署標的或服務商任務編號已有簽署任務：丟例外讓交易回滾，合約維持草稿
           if (!inserted) throw new SigningRefusal(409, '簽署標的或服務商任務編號已有簽署任務');
-          await subscriber.onSent(tx, subject, { signers: stored, context: options.context, verification });
+          await subscriber.onSent(tx, subject, { signers: stored, context: options.context, verification, at });
           await options.alsoInTx?.(tx);
           await completeOutbox(tx, outbox.id, { status: 'done', providerTaskRef: taskRef });
         });
@@ -733,13 +752,15 @@ export function createSigningModule({
     },
 
     // 不經 webhook 模擬簽署事件。event 與 reason 來自未驗證的請求 body，這裡才檢查。
-    // 模擬的簽署人已簽一律是當前簽署人。模擬事件沒有服務商，事件時間取現在。
-    async simulateEvent(subject: SigningSubject, event: unknown, reason?: unknown): Promise<{ status: string }> {
+    // 模擬的簽署人已簽一律是當前簽署人。模擬事件沒有服務商，事件時間取 options.at，沒給時取現在。
+    async simulateEvent(subject: SigningSubject, event: unknown, reason?: unknown, options: SimulateOptions = {}): Promise<{ status: string }> {
       refuseIfUnsupported(provider.unsupported.simulate, 403);
       const ctx = await db.requestOrg();
       // 交易一：檢查並定出模擬事件。事件的 email 是當前簽署人
       const simulated = await db.inOrg(ctx, async (tx) => {
         const subscriber = await requireSubscriber(tx, subject);
+        // 注入的時間要過資料庫的時間規則：網站不能傳過去或未來的簽署時間（#856）
+        if (options.at) await assertClock(tx, 'signing.simulate', options.at);
         if (!SIMULATABLE_EVENTS.includes(event as SigningEventType)) {
           throw new SigningRefusal(400, '不支援的事件');
         }
@@ -751,14 +772,14 @@ export function createSigningModule({
           type: event as SigningEventType,
           email: task ? currentSignerOf(task)?.email : undefined,
           reason: typeof reason === 'string' ? reason : undefined,
-          occurredAt: now().toISOString(),
+          occurredAt: (options.at ?? (await nowIn(tx))).toISOString(),
         };
         return { subscriber, simulatedEvent };
       });
       // 事件進交易之前的準備（MIL-70），交易外
       const prep = await prepareEvent(ctx, subject, simulated.subscriber, simulated.simulatedEvent);
       const applied = await db.inOrg(ctx, async (tx) => {
-        const outcome = await applyEventTx(tx, subject, simulated.subscriber, simulated.simulatedEvent, prep);
+        const outcome = await applyEventTx(tx, subject, simulated.subscriber, simulated.simulatedEvent, prep, options.at?.toISOString());
         const status = await simulated.subscriber.currentStatus(tx, subject);
         if (!outcome) throw new SigningRefusal(409, `目前狀態（${status}）不接受此事件`);
         return { subscriber: simulated.subscriber, outcome, status };

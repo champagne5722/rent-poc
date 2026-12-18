@@ -137,13 +137,16 @@ export async function saveDocumentDraft(
   return { ok: true, id };
 }
 
-/** 狀態只照 draft、signing、完成或失敗的方向走，資料庫的守門再擋一次。對不上目前狀態時回 false。 */
-export async function moveDocument(tx: OrgTx, id: string, to: Exclude<CaseDocument['status'], 'draft'>, at: Date): Promise<boolean> {
+/**
+ * 狀態只照 draft、signing、完成或失敗的方向走，資料庫的守門再擋一次。對不上目前狀態時回 false。
+ * at 是事件時間（完成時間 completed_at）。服務商重送的事件時間可能很早，這一列的更新時間（updated_at）用 recordedAt（處理當下）；沒傳時等於 at。
+ */
+export async function moveDocument(tx: OrgTx, id: string, to: Exclude<CaseDocument['status'], 'draft'>, at: Date, recordedAt: Date = at): Promise<boolean> {
   const from = to === 'signing' ? 'draft' : 'signing';
   const { rows } = await tx.query(
-    `UPDATE org.documents SET status = $2, updated_at = $3, completed_at = CASE WHEN $2 = 'completed' THEN $3::timestamptz END
+    `UPDATE org.documents SET status = $2, updated_at = $5, completed_at = CASE WHEN $2 = 'completed' THEN $3::timestamptz END
       WHERE id = $1 AND status = $4 AND org_id = current_setting('app.org_id', true) RETURNING id`,
-    [id, to, at.toISOString(), from],
+    [id, to, at.toISOString(), from, recordedAt.toISOString()],
   );
   return rows.length > 0;
 }

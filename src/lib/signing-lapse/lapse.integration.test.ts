@@ -174,16 +174,16 @@ async function setup(registry: PracticeRegistryResolution = seed, { practitioner
     (await inA((tx) => tx.query<{ ref: string }>('SELECT provider_task_ref AS ref FROM org.sign_tasks WHERE subject_id = $1', [id])))
       .rows[0].ref;
   const deliver = async (action: string, email: string, at: string) =>
-    signing.ingestWebhook(
+    kit.asSeed(async () => signing.ingestWebhook(
       JSON.stringify({ resource_id: await taskRef(), resource_type: 'task', action_name: action, event_email: email, event_datetime: unixOf(at) }),
       new Headers(),
-    );
+    ));
   if (practitionerLast) {
     const [b, p, a] = prepared.signers;
     const records = prepared.sendContext!.records.map((r) => ({ ...r, signerIndex: 2 }));
-    await signing.send(subject, document, [b, a, p], { context: { ...prepared.sendContext!, records } });
+    await kit.asSeed(() => signing.send(subject, document, [b, a, p], { context: { ...prepared.sendContext!, records }, at: new Date(SEND_AT) }));
   } else {
-    await signing.send(subject, document, prepared.signers, { context: prepared.sendContext });
+    await kit.asSeed(() => signing.send(subject, document, prepared.signers, { context: prepared.sendContext, at: new Date(SEND_AT) }));
   }
   return { id, caseId, signing, subject, deliver, voidSpy: state };
 }

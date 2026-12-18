@@ -1,40 +1,18 @@
 import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
-import {
-  attachContract,
-  CaseCreationBlocked,
-  contractTypeForNewCase,
-  createCaseFromProperty,
-  findActiveMemberIdentity,
-  findCoveringMasterLeaseCase,
-  hostRoleOn,
-  linkBrokeringCase,
-  routingForNewCase,
-} from '@/lib/case-store';
+import { contractTypeForNewCase } from '@/lib/case-store';
 import { isPropertyCaseKind } from '@/lib/cases';
-import { annexRowOf } from '@/lib/equipment';
-import { annexMovables } from '@/lib/movables';
 import { buildSigningProgress } from '@/lib/contract-list-load';
-import { createContract, listContracts } from '@/lib/contracts';
-import { inquiryForDraft, markInquiryDrafted } from '@/lib/inquiries';
-import {
-  CONTRACT_TYPES,
-  DEFAULT_CONTRACT_TYPE,
-  contractTypeDefinition,
-  initialFieldsFor,
-  withParty,
-} from '@/lib/contract-types';
+import { listContracts } from '@/lib/contracts';
+import { createCaseDraftFromProperty } from '@/lib/contracts/create-draft';
+import { CONTRACT_TYPES, DEFAULT_CONTRACT_TYPE, contractTypeDefinition } from '@/lib/contract-types';
 import type { ContractType } from '@/lib/labels';
 import { inOrgTxAs, readInOrgTx, readJson } from '@/lib/org-route';
-import { withRightsScope } from '@/lib/ownership/consent-facts';
-import { canCreateCase, PROPERTY_NOT_VERIFIED_CODE, PROPERTY_NOT_VERIFIED_MESSAGE } from '@/lib/ownership/gate';
-import { getOwnershipGate } from '@/lib/ownership/repository';
 import { isUlid } from '@/lib/pg/ulid';
-import { getProperty } from '@/lib/properties';
 import { propertyNotFound } from '@/lib/properties/not-found';
 import { jsonOk, jsonError } from '@/lib/http';
-import type { LeaseContractFields, SubleaseContractFields } from '@/lib/types';
 import { caseKindRequired } from './legacy-path';
+import { draftCreateResponse } from './draft-response';
 import { createLettingMandateFromRequest } from './letting-mandate-route';
 import { createManagementFromRequest, legacyManagementPathClosed } from './management-route';
 
@@ -61,9 +39,6 @@ export async function GET() {
 //
 // 物件通過平台的文件核對後才能建立（ADR-0028 決議 5，MIL-205）。檢查在 createCaseFromProperty 裡，丟 CaseCreationBlocked，
 // 這裡轉成 409 與 code `property_not_verified`。
-function propertyNotVerified(): Response {
-  return jsonError(409, PROPERTY_NOT_VERIFIED_MESSAGE, PROPERTY_NOT_VERIFIED_CODE);
-}
 
 // 從物件與案件種類建立（MIL-209，ADR-0030）。body 必須帶 `case_kind`。不帶 `case_kind` 的舊路徑已全部關閉（見 `legacy-path.ts`）。新路徑的規則：
 // - 物件識別：`property_id` 是呼叫者組織自己的物件（一列一個租賃單位）。沒帶、格式錯誤、別的組織的、不存在、沒有權限，
@@ -100,75 +75,13 @@ async function createFromCaseKind(input: {
   return inOrgTxAs(async (tx, rc) => {
     // 以物件為對象授權：看不到的物件、不存在的物件與沒有權限，Forbidden 轉成同一個「不存在」回應
     await authorize(tx, 'contract.draft_send', { type: 'property', id: propertyId });
-    const property = await getProperty(tx, propertyId);
-    if (!property) return propertyNotFound();
-    if (property.archived_at) return jsonError(409, '物件已封存，不能建立合約');
-    // 未核對優先於案件種類的檢查。createLeaseCase 最前面還會再檢查一次
-    if (!canCreateCase(await getOwnershipGate(tx, property.rental_unit_id))) return propertyNotVerified();
-    // 從詢問擬約：寫入任何資料前先檢查
-    let inquiry: Awaited<ReturnType<typeof inquiryForDraft>> = null;
-    if (input.inquiry_id !== undefined) {
-      inquiry = caseKind === 'lease' && isUlid(input.inquiry_id) ? await inquiryForDraft(tx, input.inquiry_id) : null;
-      if (!inquiry || inquiry.propertyId !== propertyId) return jsonError(409, '這筆詢問不能用來擬約', 'inquiry_invalid');
-    }
-    // 主辦的角色由關係決定（#855 丙段）：靠申請持有是業者，自己的物件是屋主
-    const hostRole = await hostRoleOn(tx, property.rental_unit_id);
-    let caseId: string;
-    try {
-      // 只有包租案件讀 request_id，其他種類由伺服端依自己的有效申請選（MIL-239）。包租案件沒帶或格式錯誤時傳 null，
-      // createCaseFromProperty 在寫入前擋下，回應與申請不存在相同
-      const sourceRequestId = caseKind === 'master_lease' && isUlid(input.request_id) ? input.request_id : null;
-      caseId = await createCaseFromProperty(tx, { orgId: rc.orgId, hostRole, lessorPartyId: rc.partyId, property, caseKind, sourceRequestId, sourceInquiryId: inquiry ? (input.inquiry_id as string) : null });
-    } catch (error) {
-      // createCaseFromProperty 在寫入任何資料前就丟錯，這裡回應不會留下半套資料
-      if (error instanceof CaseCreationBlocked) {
-        const reason = error.reasons[0];
-        return reason.code === PROPERTY_NOT_VERIFIED_CODE ? propertyNotVerified() : jsonError(409, reason.message, reason.code);
-      }
-      throw error;
-    }
-    // 居間由平台判定（ADR-0106 決議 8）：這個租賃單位有生效的委託租賃案件時，帶入那一家經紀業者。請求裡的值不讀
-    const brokerMediated = caseKind === 'lease' && (await linkBrokeringCase(tx, caseId, new Date()));
-    // 案件建成就代表這個角色能建這種案件，所以分流條件一定算得出來
-    const routing = routingForNewCase(hostRole, caseKind, brokerMediated);
-    if (!routing) throw new Error('案件已建立，但分流條件算不出來');
-    // 設備附件由租賃單位裡使用中的動產帶入（#516、#517）：主辦組織自己的，代管的租賃案件再加屋主的
-    const equipmentAnnex = (await annexMovables(tx, { rentalUnitId: property.rental_unit_id, contractType: type, caseId })).map(annexRowOf);
-    // 權利範圍由伺服器端依最新核對的所有權部帶入（MIL-226）
-    let fields = await withRightsScope(tx, type, property.rental_unit_id, initialFieldsFor(type, { property, equipmentAnnex, routing }));
-    if (caseKind === 'master_lease') {
-      // 出租人是案件的 lessor 成員（申請的委託人）。姓名與 email 由資料庫的成員與當事人帶入，使用者不能改（PUT 合約時鎖住）
-      const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
-      if (!lessor) throw new Error('包租案件已建立，但找不到出租人成員');
-      fields = withParty({ contract_type: type, fields }, 'party_a', { name: lessor.displayName, email: lessor.email });
-    } else if (caseKind === 'sublease') {
-      // 轉租期間不得逾包租期間：把已簽完的包租合約的租期帶入轉租合約，之後使用者不能改（PUT 合約時鎖住）
-      const masterLease = await findCoveringMasterLeaseCase(tx, property.rental_unit_id);
-      if (masterLease?.leaseStart && masterLease.leaseEnd) {
-        fields = { ...(fields as SubleaseContractFields), masterLeaseStart: masterLease.leaseStart, masterLeaseEnd: masterLease.leaseEnd };
-      }
-    } else if (routing.caseKind === 'lease' && routing.businessType === 'managed') {
-      // 代管的租賃案件：合約的出租人是委託人（屋主）。姓名與 email 取自案件的 lessor 成員，它取自委託管理案件的 mandator（MIL-212 資料段二）
-      const lessor = await findActiveMemberIdentity(tx, caseId, 'lessor');
-      if (!lessor) throw new Error('代管租賃案件已建立，但找不到出租人成員');
-      fields = withParty({ contract_type: type, fields }, 'party_a', { name: lessor.displayName, email: lessor.email });
-    }
-    if (inquiry) {
-      // 承租人與刊登的條件帶入。租賃案件的合約類型一定是 lease，欄位是 LeaseContractFields
-      fields = withParty({ contract_type: type, fields }, 'party_b', { name: inquiry.name, email: inquiry.email });
-      const lease = fields as LeaseContractFields;
-      fields = {
-        ...lease,
-        rent: inquiry.rent,
-        deposit: inquiry.deposit,
-        startDate: inquiry.availableFrom ?? lease.startDate,
-        ...(inquiry.phone ? { partyB: { ...lease.partyB, phone: inquiry.phone } } : {}),
-      };
-    }
-    const id = await createContract(tx, { property_id: property.id, fields, contract_type: type, case_id: caseId });
-    await attachContract(tx, caseId, id, { actor: { partyId: rc.partyId } });
-    if (inquiry) await markInquiryDrafted(tx, input.inquiry_id as string, id);
-    return jsonOk({ data: { id, case_id: caseId, case_kind: caseKind } }, { status: 201 });
+    // 核心在 lib/contracts/create-draft.ts（種子共用）。不傳時間，由資料庫在寫入當下取，不讀請求內容
+    const result = await createCaseDraftFromProperty(
+      tx,
+      { orgId: rc.orgId, partyId: rc.partyId, hasPracticeEntity: rc.hasPracticeEntity },
+      { propertyId, caseKind, requestId: input.request_id, inquiryId: input.inquiry_id },
+    );
+    return draftCreateResponse(result, () => propertyNotFound());
   });
 }
 

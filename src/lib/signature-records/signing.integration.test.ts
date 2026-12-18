@@ -125,15 +125,15 @@ async function setup({ registry = seed, provider = createMockProvider(), wrapSub
   });
   const subject = { type: 'contract', id } as const;
   const send = (p: Extract<PreparedContractSend, { ok: true }> = prepared) =>
-    signing.send(subject, document, p.signers, { context: p.sendContext });
+    kit.asSeed(() => signing.send(subject, document, p.signers, { context: p.sendContext, at: new Date(SEND_AT) }));
   const taskRef = async () =>
     (await inA((tx) => tx.query<{ ref: string }>('SELECT provider_task_ref AS ref FROM org.sign_tasks WHERE subject_id = $1', [id])))
       .rows[0].ref;
   const deliver = async (action: string, email: string, at: string) =>
-    signing.ingestWebhook(
+    kit.asSeed(async () => signing.ingestWebhook(
       JSON.stringify({ resource_id: await taskRef(), resource_type: 'task', action_name: action, event_email: email, event_datetime: unixOf(at) }),
       new Headers(),
-    );
+    ));
   return { id, prepared, signing, subject, send, deliver };
 }
 
@@ -244,11 +244,13 @@ describe('簽署事件：補 snapshot_at_sign，判定用事件時間', () => {
   });
 
   it('模擬簽署（mock advance）用模組的現在時間當事件時間', async () => {
-    const { id, send, signing, subject } = await setup({ now: () => new Date('2026-11-10T01:30:00.000Z') });
+    // 模組的時鐘取目前的時間：網站的身分只能寫資料庫時間前後 5 分鐘內的時間（#856）
+    const at = new Date();
+    const { id, send, signing, subject } = await setup({ now: () => at });
     await send();
     await signing.simulateEvent(subject, 'signed');
     await signing.simulateEvent(subject, 'signed');
-    expect((await recordsOf(id))[0].snapshotAtSign).toMatchObject({ decidedAt: '2026-11-10T01:30:00.000Z' });
+    expect((await recordsOf(id))[0].snapshotAtSign).toMatchObject({ decidedAt: at.toISOString() });
   });
 
   it('全員完成事件先到：執業人員還沒有 signed 事件時，用完成事件的時間補上', async () => {
@@ -294,7 +296,7 @@ describe('簽署事件：補 snapshot_at_sign，判定用事件時間', () => {
 
   it('與簽署進度同交易：進度回滾時 snapshot_at_sign 也回滾', async () => {
     const { id, send, signing, subject } = await setup({
-      now: () => new Date('2026-11-10T01:30:00.000Z'),
+      now: () => new Date(),
       wrapSubscriber: (inner) => ({
         ...inner,
         onOutcome: async (tx, s, outcome, context) => {

@@ -7,7 +7,9 @@
 --   1. 內容（欄位快照、簽署區域、合約類型、物件、衍生來源）不得改。值相同的重寫不算改寫。
 --   2. 不得退回草稿。否則先退回再改，第 1 條就沒有作用。
 --   3. 不得刪除。只有草稿可刪（ADR-0006）。
--- 不受影響：狀態往下走、拒簽原因、修改時間與案件編號，也就是送簽、簽署回寫、拒簽、撤回與完成。
+--   4. 合約有簽署任務之後，案件編號（case_id）不得改（#856，ADR-0115 補充 8）。服務商事件的時間下界取自合約所屬案件的建立時間，
+--      能改案件，網站就能把合約改掛到別的案件，借用它的建立時間。這一條不分狀態：簽署任務在合約離開草稿之前就已經建立。
+-- 不受影響：狀態往下走、拒簽原因與修改時間，也就是送簽、簽署回寫、拒簽、撤回與完成。沒有簽署任務的合約改案件編號照舊。
 -- 內容與離開草稿在同一個 UPDATE 寫入時放行：凍結從離開草稿的那一刻開始。
 -- 交付日的凍結在 org.contracts_review_delivery_guard，委託標的清單的凍結在 registry.guard_mandate_item。
 CREATE FUNCTION org.contracts_content_freeze() RETURNS trigger
@@ -15,6 +17,10 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.case_id IS DISTINCT FROM OLD.case_id
+     AND EXISTS (SELECT 1 FROM org.sign_tasks t WHERE t.org_id = OLD.org_id AND t.subject_type = 'contract' AND t.subject_id = OLD.id) THEN
+    RAISE EXCEPTION '已有簽署任務的合約不得改案件' USING ERRCODE = '42501';
+  END IF;
   IF OLD.status = 'draft' THEN
     RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
   END IF;
