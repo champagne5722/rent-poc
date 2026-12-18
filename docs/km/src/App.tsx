@@ -12,7 +12,8 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { pages, sections } from "@/data"
 import { CHROME_SLOT } from "@/kit"
 import { NAV, redirect, resolve, type NavItem } from "@/nav"
-import { DiagramList, DiagramPage } from "@/pages/Diagrams"
+import { DiagramPage } from "@/pages/Diagrams"
+import { GapsReport, SectionReport } from "@/pages/DiagramReport"
 import { FeaturePage, RequirementsPage } from "@/pages/Features"
 import { GuidePage, HomePage } from "@/pages/Home"
 import { ReportPage, REPORTS, ReportsPage } from "@/pages/Reports"
@@ -127,8 +128,8 @@ export default function App() {
   let view = <HomePage />
   const sec = sections.find((s) => s.id === r.nav)
   if (r.kind === "diagram") view = <DiagramPage key={r.sub} p={pages.find((p) => p.id === r.sub)!} />
-  else if (r.kind === "section" && sec) view = <DiagramList key={sec.id} scope={sec.id} viewId={r.sub} selected={r.third} desc={`${sec.question}。常用：${sec.types}。`} items={pages.filter((p) => p.section === sec.id)} />
-  else if (r.kind === "gaps") view = <DiagramList key="gaps" scope="gaps" viewId={r.sub} selected={r.third} desc="六區裡還缺的圖。每張都會用 diagram-design skill 畫，先給你確認才放進知識庫。" items={pages.filter((p) => p.status === "待畫")} />
+  else if (r.kind === "section" && sec) view = <SectionReport key={sec.id} s={sec} />
+  else if (r.kind === "gaps") view = <GapsReport />
   else if (r.kind === "req") view = <RequirementsPage viewId={r.sub} selected={r.third} />
   else if (r.kind === "feature") view = <FeaturePage id={r.sub!} />
   else if (r.kind === "guide") view = <GuidePage />

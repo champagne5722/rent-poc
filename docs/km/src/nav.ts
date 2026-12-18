@@ -23,8 +23,8 @@ export function redirect(route: string): string | null {
   const [head, ...rest] = route.split("/")
   if (head === "progress") return ["req", "progress", ...rest].join("/")
   if (head === "trace") return ["req", "trace", ...rest].join("/")
-  // 六區與待畫的圖改成和需求頁同一套網址 #<區>/<視角>/<圖>，舊的 #s3/d-01 補上預設視角。
-  if ((head === "gaps" || sections.some((s) => s.id === head)) && rest[0] && pages.some((p) => p.id === rest[0])) return [head, "all", ...rest].join("/")
+  // 六區與待畫的圖改成長報告，舊網址 #s3/d-01、#s3/all/d-01 直接轉到那張圖的完整頁。
+  if (head === "gaps" || sections.some((s) => s.id === head)) { const id = rest.find((x) => pages.some((p) => p.id === x)); if (id) return id }
   return null
 }
 

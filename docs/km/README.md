@@ -22,7 +22,8 @@
 |---|---|
 | 新增頁面、側邊欄項目、麵包屑 | `src/nav.ts`（`NAV` 和 `resolve`），再到 `src/App.tsx` 的 `view` 加一行對應 |
 | 列表的規格：視角、篩選、顯示面板、列表／看板／圖庫、列的結構、子項目、側邊詳情、存成視角 | `src/kit/explorer.tsx`（全站唯一的列表元件 `Explorer`） |
-| 頁面內容 | `src/pages/Home.tsx`（總覽、圖種對照）、`src/pages/Diagrams.tsx`（六區與待畫的圖的列表設定、圖的詳情）、`src/pages/Features.tsx`（需求頁的列表設定、KPI、功能詳情） |
+| 頁面內容 | `src/pages/Home.tsx`（總覽、圖種對照）、`src/pages/DiagramReport.tsx`（六區與待畫的圖的長報告）、`src/pages/Diagrams.tsx`（圖的完整頁）、`src/pages/Features.tsx`（需求頁的列表設定、KPI、功能詳情）、`src/pages/Reports.tsx`（報告清單） |
+| 長報告的版面：文章、本頁目錄、圖、補充資訊 | `src/kit/report.tsx`（`ReportLayout`、`ReportFigure`、`Notes`） |
 | 頁面骨架：頂部說明、工具列、視角切換、顯示面板外框、側邊詳情、屬性欄、KPI 卡、卡片區塊、空狀態、進度條 | `src/kit/layout.tsx` |
 | 標籤的樣式（目標、Phase、圖種、規格進度、票號、ADR 全部用它） | `src/kit/Tag.tsx` |
 | 狀態圖示（Backlog、待辦、進行中、完成；圖的定案與待畫也用它） | `src/kit/StatusIcon.tsx` |
@@ -38,13 +39,15 @@
 | 功能與圖、ADR 的對應 | `src/trace.json` |
 | 讀 Sheets 的方式 | `src/sheet.ts` |
 
-## 列表只有一種規格
+## 讀的頁用長報告，找的頁用列表
 
-需求、六區、待畫的圖三種列表都用 `src/kit/explorer.tsx` 的 `Explorer`。頁面只交一份 `ListSchema`（資料長什麼樣），不自己排版：
+六區與待畫的圖是讀的頁，用 `src/kit/report.tsx` 的 `ReportLayout`，寫法照共用 skill `html-effectiveness` 的長報告：頁首兩句帶路、「重點」、每張圖一段（標題是結論句、回答的問題、圖、補充資訊）、最後是還沒畫的圖、頁尾寫資料來源。新增讀的頁一律用它，不做卡片圖庫。依據是使用者 2026-12-18 的原話：「既有的圖庫都改成報告的形式，讓後續的東西都統一」。
+
+需求與報告兩種列表都用 `src/kit/explorer.tsx` 的 `Explorer`。頁面只交一份 `ListSchema`（資料長什麼樣），不自己排版：
 
 | `ListSchema` 欄位 | 說明 |
 |---|---|
-| `scope` | 網址開頭與 localStorage 的鍵，例如 `req`、`s1`、`gaps` |
+| `scope` | 網址開頭與 localStorage 的鍵，例如 `req`、`reports` |
 | `views` | 內建視角（`builtin: true`）；可帶 `display`（檢視方式、分組…）與 `query`（預設篩選，用 `presetQuery` 建） |
 | `modes` | 這個列表提供哪些檢視：`list`、`board`、`gallery`（圖庫要給 `thumb`） |
 | `defaults` | 顯示設定的預設值 |
@@ -56,19 +59,20 @@
 | `peek` | 側邊詳情的標題、完整頁網址與內容 |
 | `summary` | 視角的 `summary` 為真時顯示在工具列下方（需求頁的 KPI） |
 
-每一列的結構固定是：編號、狀態圖示、標題，右側是標籤，最右側是數量或日期。列的樣子、看板卡片、圖庫卡片、分組標題列都只在 `explorer.tsx` 改，三個列表一起變。
+每一列的結構固定是：編號、狀態圖示、標題，右側是標籤，最右側是數量或日期。列的樣子、看板卡片、圖庫卡片、分組標題列都只在 `explorer.tsx` 改，兩個列表一起變。
 
 網址一律是 `#<scope>/<視角>/<選到的項目>`：
 
 - 需求：`#req/progress`（看板加 KPI）、`#req/trace`（依目標分組的列表）。
-- 六區：`#s1/all`、`#s1/done`、`#s1/todo`（全部、定案、待畫）；待畫的圖：`#gaps/all`。圖的列表預設是圖庫，顯示面板可以切成列表。圖庫有「卡片大小」大／中／小，預設中（寬螢幕每列 5 張），每列張數在 `explorer.tsx` 的 `GALLERY_COLS`；小只顯示編號、狀態與標題。
-- 舊網址自動轉址，規則在 `src/nav.ts` 的 `redirect`：`#progress`、`#trace/F05` 轉到 `#req/...`；`#s3/d-01` 轉到 `#s3/all/d-01`。
+- 報告：`#reports/current`（現行）、`#reports/all`；單一報告的完整頁 `#report/<id>`。
+- 六區：`#s1` 到 `#s6`；待畫的圖：`#gaps`；搜尋：`#search`。這幾頁是長報告，沒有視角。
+- 舊網址自動轉址，規則在 `src/nav.ts` 的 `redirect`：`#progress`、`#trace/F05` 轉到 `#req/...`；`#s3/d-01`、`#s3/all/d-01` 轉到圖的完整頁 `#d-01`。
 
 預存視角：
 
-- 「存成視角」會存下目前的檢視方式、篩選、分組、排序、欄位，存在瀏覽器的 `km-<scope>-views`（例如 `km-req-views`、`km-s1-views`）。自訂視角可以改名或刪除，內建的不能刪。
+- 「存成視角」會存下目前的檢視方式、篩選、分組、排序、欄位，存在瀏覽器的 `km-<scope>-views`（例如 `km-req-views`、`km-reports-views`）。自訂視角可以改名或刪除，內建的不能刪。
 - 每個視角目前的調整存在 `km-<scope>/<視角>`，「顯示」面板最下面的「回到這個視角的預設」會清掉。
-- 內建視角的定義：需求頁在 `src/pages/Features.tsx` 的 `VIEWS`，圖的列表在 `src/pages/Diagrams.tsx` 的 `SECTION_VIEWS`、`GAP_VIEWS`。
+- 內建視角的定義：需求頁在 `src/pages/Features.tsx` 的 `VIEWS`，報告在 `src/pages/Reports.tsx` 的 `VIEWS`。
 
 ## 常見的改法
 
