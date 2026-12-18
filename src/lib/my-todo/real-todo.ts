@@ -1,0 +1,198 @@
+import { BUSINESS_DEFINITIONS, type CaseKind } from '../case-model';
+import { reviewGateApplies, reviewSignableOn } from '../review-period';
+import { getRule, type RuleKey } from './deadline-rules';
+import type { MyTodoBasis, MyTodoFact, MyTodoRow } from './row';
+import { sortMyTodo, type MyTodoInput } from './sort';
+
+// 資料庫的事實換成「我的待辦」的列（#910）。純函式，不連資料庫：事實由 load.ts 讀出。
+// 分組與排序由 sortMyTodo 決定；這裡只決定每一列寫什麼。
+// 目前接上的待辦：案件草稿、申請、新的詢問。送簽後、進行中與已結案的待辦（逾期的租金、修繕、到期提醒、簽署輪到誰）
+// 要等示範資料第二批寫進資料庫，之後在這裡加事實的種類。
+
+/** 這個案件種類的對方當事人是哪個席位。 */
+export const COUNTERPARTY_RELATION: Record<CaseKind, 'lessee' | 'lessor' | 'mandator'> = {
+  lease: 'lessee',
+  sublease: 'lessee',
+  master_lease: 'lessor',
+  management: 'mandator',
+  letting_mandate: 'mandator',
+};
+
+export type RealTodoFact =
+  | {
+      type: 'case_draft';
+      id: string;
+      caseKind: CaseKind;
+      hostOrgName: string;
+      /** 物件的名稱與地址（案件建立時的快照）。 */
+      place: string;
+      /** 對方當事人的姓名，還沒有時是 null。 */
+      counterparty: string | null;
+      createdOn: string;
+      termStart: string | null;
+      termEnd: string | null;
+      /** 契約全文的交付日。還沒記錄是 null。 */
+      deliveredOn: string | null;
+    }
+  | { type: 'request_inbox'; id: string; kindLabel: string; place: string; submittedOn: string }
+  | { type: 'request_pending'; id: string; kindLabel: string; practiceName: string; place: string; submittedOn: string }
+  | { type: 'request_waiting_owner'; id: string; kindLabel: string; ownerName: string; createdOn: string }
+  | { type: 'request_owner_confirm'; id: string; kindLabel: string; practiceName: string; createdOn: string }
+  | { type: 'inquiry'; id: string; listingTitle: string; name: string | null; message: string | null; receivedOn: string };
+
+/** 沒有對應期限規則的待辦（收件、準備文件）用這一條；畫面不顯示它的名稱。 */
+const GENERIC_RULE: RuleKey = 'signing-pending';
+
+const contractNameOf = (kind: CaseKind) => BUSINESS_DEFINITIONS[kind].documents.find((d) => d.documentType === 'contract')!.title;
+
+function seatTitle(kind: CaseKind): string {
+  const relation = COUNTERPARTY_RELATION[kind];
+  return BUSINESS_DEFINITIONS[kind].seats.find((s) => s.relation === relation)!.title;
+}
+
+/** 可簽日是「最早可以簽的日子」，不是截止日，所以不寫剩幾天到期。 */
+function signableText(signableOn: string, today: string): string {
+  if (signableOn <= today) return '已可簽';
+  const days = Math.round((Date.parse(signableOn) - Date.parse(today)) / 86_400_000);
+  return `${days} 天後可簽`;
+}
+
+function basisOf(key: RuleKey): MyTodoBasis {
+  const rule = getRule(key);
+  return {
+    label: rule.label,
+    origin: rule.origin,
+    originLabel: rule.originLabel,
+    legalBasis: rule.origin === 'statutory' ? rule.legalBasis : [],
+    startPoint: rule.startPoint,
+    note: (rule.origin === 'org-default' ? rule.rationale : rule.note) ?? null,
+  };
+}
+
+type Described = Omit<MyTodoRow, 'id' | 'group' | 'caseId' | 'kind'> & { ruleKey: RuleKey; dueForSort: string | null; waiting: boolean; kind: MyTodoRow['kind']; caseId: string | null };
+
+const plain = { dueLabel: '期限' as const, dueDate: null, dueText: null, basis: null, ruleKey: GENERIC_RULE, dueForSort: null };
+
+function describe(fact: RealTodoFact, today: string): Described {
+  switch (fact.type) {
+    case 'case_draft': {
+      const facts: MyTodoFact[] = [{ label: '主辦', value: fact.hostOrgName }];
+      if (fact.counterparty) facts.push({ label: seatTitle(fact.caseKind), value: fact.counterparty });
+      if (fact.termStart && fact.termEnd) facts.push({ label: '期間', value: `${fact.termStart} 至 ${fact.termEnd}` });
+      if (fact.deliveredOn) facts.push({ label: '契約交付日', value: fact.deliveredOn });
+      facts.push({ label: '建立日期', value: fact.createdOn });
+      // 審閱期的閘門只管租賃、轉租、委託管理與委託租賃；包租能記錄交付日，但不擋送簽（review-period.ts）
+      const gated = reviewGateApplies(fact.caseKind);
+      const base = { kind: 'case' as const, caseId: fact.id, subject: BUSINESS_DEFINITIONS[fact.caseKind].caseName, place: fact.place, facts, waitingFor: null, waiting: false };
+      const contract = contractNameOf(fact.caseKind);
+      if (!fact.deliveredOn) return { ...base, ...plain, action: `準備${contract}` };
+      if (!gated) return { ...base, ...plain, action: `送簽${contract}` };
+      // 交付日之後滿三日才能線上送簽（民法第 120 條第 2 項，審閱期）。可簽日已到時不當期限，只寫「已可簽」
+      const signableOn = reviewSignableOn(fact.deliveredOn);
+      return {
+        ...base,
+        action: `送簽${contract}`,
+        ruleKey: 'review-period',
+        dueForSort: signableOn > today ? signableOn : null,
+        dueLabel: '可簽日',
+        dueDate: signableOn,
+        dueText: signableText(signableOn, today),
+        basis: basisOf('review-period'),
+      };
+    }
+    case 'request_inbox':
+      return {
+        ...plain,
+        kind: 'request',
+        caseId: null,
+        action: '決定是否接受申請',
+        subject: fact.kindLabel,
+        place: fact.place,
+        waitingFor: null,
+        waiting: false,
+        facts: [{ label: '送出日期', value: fact.submittedOn }],
+      };
+    case 'request_pending':
+      return {
+        ...plain,
+        kind: 'request',
+        caseId: null,
+        action: '等待受理申請',
+        subject: fact.kindLabel,
+        place: fact.place,
+        waitingFor: fact.practiceName,
+        waiting: true,
+        facts: [
+          { label: '受理的組織', value: fact.practiceName },
+          { label: '送出日期', value: fact.submittedOn },
+        ],
+      };
+    case 'request_waiting_owner':
+      return {
+        ...plain,
+        kind: 'request',
+        caseId: null,
+        action: '確認代辦申請',
+        subject: fact.kindLabel,
+        place: '物件尚未登錄',
+        waitingFor: fact.ownerName,
+        waiting: true,
+        facts: [
+          { label: '代辦的屋主', value: fact.ownerName },
+          { label: '送出日期', value: fact.createdOn },
+        ],
+      };
+    case 'request_owner_confirm':
+      return {
+        ...plain,
+        kind: 'request',
+        caseId: null,
+        action: '確認代辦申請',
+        subject: fact.kindLabel,
+        place: '物件尚未登錄',
+        waitingFor: null,
+        waiting: false,
+        facts: [
+          { label: '送出的組織', value: fact.practiceName },
+          { label: '送出日期', value: fact.createdOn },
+        ],
+      };
+    case 'inquiry':
+      return {
+        ...plain,
+        kind: 'inquiry',
+        caseId: null,
+        action: '回覆詢問',
+        subject: '詢問',
+        place: fact.listingTitle,
+        waitingFor: null,
+        waiting: false,
+        facts: [
+          ...(fact.name ? [{ label: '詢問人', value: fact.name }] : []),
+          ...(fact.message ? [{ label: '內容', value: fact.message }] : []),
+          { label: '收到日期', value: fact.receivedOn },
+        ],
+      };
+  }
+}
+
+/** 一個登入者在 today（台北日期）看到的列，順序就是畫面的順序。 */
+export function buildRealTodoRows(facts: readonly RealTodoFact[], today: string): MyTodoRow[] {
+  const inputs: MyTodoInput[] = [];
+  const described = new Map<string, Described>();
+  facts.forEach((fact, index) => {
+    const id = `${fact.type}-${fact.id}-${index}`;
+    const d = describe(fact, today);
+    inputs.push({ id, ruleKey: d.ruleKey, dueDate: d.dueForSort, waitingOnOthers: d.waiting });
+    described.set(id, d);
+  });
+  return sortMyTodo(inputs, { today }).flatMap((g) =>
+    g.items.map((item) => {
+      const { ruleKey: _ruleKey, dueForSort: _dueForSort, waiting: _waiting, ...row } = described.get(item.id)!;
+      void _ruleKey;
+      void _dueForSort;
+      void _waiting;
+      return { ...row, id: item.id, group: g.group };
+    }),
+  );
+}
