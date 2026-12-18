@@ -90,6 +90,8 @@ async function seedCertificate(orgId: string, caseId: string, certId: string) {
 beforeAll(async () => {
   testDb = await createTestDb();
   db = await testDb.raw();
+  // 這份測試用管理者身分直接寫固定的過去時間，不是要測時間規則（那在 clock-window.test.ts），所以關掉服務商事件時間的觸發器
+  await db.exec('ALTER TABLE org.signing_lapses DISABLE TRIGGER signing_lapses_time_guard; ALTER TABLE org.signers DISABLE TRIGGER signers_time_guard');
 
   const signerA = await seedContractOrg(orgA, contractA, 'task-a');
   const signerB = await seedContractOrg(orgB, contractB, 'task-b');

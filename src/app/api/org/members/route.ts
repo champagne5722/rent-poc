@@ -3,6 +3,7 @@ import { getMailer } from '@/lib/mailer';
 import { jsonError, jsonOk, readJson } from '@/lib/http';
 import { inOrgTxAs } from '@/lib/org-route';
 import { inviteMember, listMembers, type InviteResult } from '@/lib/orgs/members';
+import { dbNow } from '@/lib/pg/clock';
 
 // 組織成員（MIL-106）。列表所有成員都看得到，待處理的邀請只有 admin 看得到。邀請只有 admin 能做。
 // 權限一律經 authorize（MIL-108）。邀請拒絕時保留原本的訊息，成員已能看到這個頁面，沒有洩漏問題。
@@ -25,7 +26,7 @@ export async function POST(request: Request): Promise<Response> {
       result = { status: 'forbidden' };
       return jsonOk(null);
     }
-    result = await inviteMember(tx, rc, { email: body.email, role: body.role, now: new Date() });
+    result = await inviteMember(tx, rc, { email: body.email, role: body.role, now: await dbNow(tx) });
     return jsonOk(null);
   });
   // 沒登入或不是組織身分時不會走到 callback，response 就是 401 或 403

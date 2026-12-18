@@ -173,15 +173,15 @@ async function send(options: { brokerMediated: boolean; assignments: Practitione
     db: dbForA(),
   });
   const subject = { type: 'contract', id } as const;
-  await signing.send(subject, document, prepared.signers, { context: prepared.sendContext });
+  await kit.asSeed(() => signing.send(subject, document, prepared.signers, { context: prepared.sendContext, at: new Date(SEND_AT) }));
   const taskRef = (
     await inA((tx) => tx.query<{ ref: string }>('SELECT provider_task_ref AS ref FROM org.sign_tasks WHERE subject_id = $1', [id]))
   ).rows[0].ref;
   const deliver = (action: string, email: string, at: string) =>
-    signing.ingestWebhook(
+    kit.asSeed(() => signing.ingestWebhook(
       JSON.stringify({ resource_id: taskRef, resource_type: 'task', action_name: action, event_email: email, event_datetime: unixOf(at) }),
       new Headers(),
-    );
+    ));
   return { id, caseId, prepared, signing, subject, deliver };
 }
 

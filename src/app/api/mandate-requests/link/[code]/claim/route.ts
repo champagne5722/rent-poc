@@ -12,6 +12,7 @@ import {
 } from '@/lib/mandate-requests/messages';
 import { claimMandateRequest, getOwnerRequest } from '@/lib/mandate-requests/owner-repository';
 import { inOrgTxFor } from '@/lib/mandate-requests/route-support';
+import { requestNow } from '@/lib/pg/request-now';
 
 type Ctx = { params: Promise<{ code: string }> };
 
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   const { code } = await params;
   const body = ((await readJson(request)) ?? {}) as Record<string, unknown>;
   if (!isWellFormedRequestCode(code)) return jsonError(404, LINK_INVALID_MESSAGE, { headers: NO_STORE });
-  const now = new Date();
+  const now = await requestNow();
 
   const prepared = await prepareClaim(readSessionToken(request.headers.get('cookie')), code, body.owner_name, now);
   switch (prepared.status) {

@@ -2,6 +2,8 @@ export { hostedMovableInspections, hostedMovableRepairs } from './hosted-records
 export type { MovableInspection } from './hosted-records';
 export { countAssets, listAssets } from './inventory';
 export type { Asset, AssetFilter, AssetHolder, AssetRef, AssetUnit } from './inventory';
+export { listMovableRows } from './list';
+export type { MovableListRow } from './list';
 export { annexMovables, equipmentByUnit, ownerMovablesForCase } from './equipment';
 export type { OnBehalfMovable } from './equipment';
 export { MOVABLE_QUANTITY_MAX, MOVABLE_TEXT_MAX, createMovable, getMovable, movableUnitFailure, registerMovable, updateMovable } from './repository';

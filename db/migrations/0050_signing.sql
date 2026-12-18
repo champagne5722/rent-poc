@@ -51,6 +51,50 @@ CREATE TABLE org.sign_tasks (
   CONSTRAINT sign_tasks_subject_type_check
     CHECK (subject_type IN ('contract', 'handover_certificate', 'deposit_settlement', 'deposit_refund_certificate', 'co_owner_consent', 'sublease_consent', 'property_disclosure'))
 );
+-- 簽署任務的建立時間是送簽當下的時間，網站不得寫過去或未來的時間（#856，ADR-0115）
+-- UPDATE OF created_at：app_rw 對這張表有 UPDATE，不擋的話建立後可以改成任意時間（guard_row_time 只在欄位改變時檢查）
+CREATE TRIGGER sign_tasks_time_guard BEFORE INSERT OR UPDATE OF created_at ON org.sign_tasks
+  FOR EACH ROW EXECUTE FUNCTION control.guard_row_time();
+-- 簽署任務屬於哪個組織、簽哪一個標的，建立後不得修改（#856，ADR-0115 補充 8）。
+-- 服務商事件的時間下界取自簽署任務的建立時間；能改標的，網站就能把任務改指向另一份舊任務的標的，借用它的建立時間寫回溯的事件
+CREATE FUNCTION org.sign_tasks_subject_freeze() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NEW.org_id IS DISTINCT FROM OLD.org_id OR NEW.subject_type IS DISTINCT FROM OLD.subject_type OR NEW.subject_id IS DISTINCT FROM OLD.subject_id THEN
+    RAISE EXCEPTION '簽署任務的組織與簽署標的建立後不得修改' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.sign_tasks_subject_freeze() FROM PUBLIC;
+
+CREATE TRIGGER sign_tasks_subject_freeze BEFORE UPDATE OF org_id, subject_type, subject_id ON org.sign_tasks
+  FOR EACH ROW EXECUTE FUNCTION org.sign_tasks_subject_freeze();
+
+-- 服務商事件時間的下界（#856，ADR-0115 補充 2 與 8）：簽署任務、合約或文件、案件三者建立時間中最晚的。
+-- 事件不可能早於它們之中任何一個。任務、合約、案件的建立時間各有 5 分鐘規則，網站不能回溯。
+-- 找不到任務時回空值（呼叫端退回 5 分鐘規則）。org.contracts、org.documents 與 org.cases 在本檔之後才建，函式本文執行時才解析。
+CREATE FUNCTION org.sign_task_floor(p_org_id text, p_task_id text) RETURNS timestamptz
+LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_floor timestamptz;
+BEGIN
+  SELECT greatest(t.created_at, c.created_at, d.created_at, k.created_at) INTO v_floor
+    FROM org.sign_tasks t
+    LEFT JOIN org.contracts c ON t.subject_type = 'contract' AND c.org_id = t.org_id AND c.id = t.subject_id
+    LEFT JOIN org.documents d ON t.subject_type IN ('sublease_consent', 'property_disclosure') AND d.org_id = t.org_id AND d.id = t.subject_id
+    LEFT JOIN org.cases k ON k.org_id = t.org_id AND k.id = coalesce(c.case_id, d.case_id)
+   WHERE t.org_id = p_org_id AND t.id = p_task_id;
+  RETURN v_floor;
+END
+$$;
+REVOKE ALL ON FUNCTION org.sign_task_floor(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION org.sign_task_floor(text, text) TO app_rw;
+
 ALTER TABLE org.sign_tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org.sign_tasks FORCE ROW LEVEL SECURITY;
 
@@ -98,6 +142,49 @@ ALTER TABLE org.signing_lapses ADD CONSTRAINT signing_lapses_org_id_signer_id_fk
 CREATE POLICY org_isolation ON org.signers
   USING (org_id = current_setting('app.org_id', true))
   WITH CHECK (org_id = current_setting('app.org_id', true));
+
+-- 簽署人的簽署時間與失效紀錄的事件時間是服務商的事件時間（#856，ADR-0115）：
+-- 不得早於該簽署任務的建立時間，不得晚於資料庫時間 300 秒（control.require_provider_time）。
+CREATE FUNCTION org.guard_signer_time() RETURNS trigger
+LANGUAGE plpgsql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_since timestamptz;
+BEGIN
+  IF NEW.signed_at IS NULL OR (TG_OP = 'UPDATE' AND NEW.signed_at IS NOT DISTINCT FROM OLD.signed_at) THEN
+    RETURN NEW;
+  END IF;
+  v_since := org.sign_task_floor(NEW.org_id, NEW.sign_task_id);
+  PERFORM control.require_provider_time(NEW.signed_at, v_since, 'org.signers');
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.guard_signer_time() FROM PUBLIC;
+
+CREATE TRIGGER signers_time_guard BEFORE INSERT OR UPDATE OF signed_at ON org.signers
+  FOR EACH ROW EXECUTE FUNCTION org.guard_signer_time();
+
+CREATE FUNCTION org.guard_signing_lapse_time() RETURNS trigger
+LANGUAGE plpgsql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_since timestamptz;
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.event_at IS NOT DISTINCT FROM OLD.event_at THEN
+    RETURN NEW;
+  END IF;
+  v_since := org.sign_task_floor(NEW.org_id,
+    (SELECT t.id FROM org.sign_tasks t WHERE t.org_id = NEW.org_id AND t.subject_type = NEW.subject_type AND t.subject_id = coalesce(NEW.contract_id, NEW.other_subject_id)));
+  PERFORM control.require_provider_time(NEW.event_at, v_since, 'org.signing_lapses');
+  RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION org.guard_signing_lapse_time() FROM PUBLIC;
+
+CREATE TRIGGER signing_lapses_time_guard BEFORE INSERT OR UPDATE OF event_at ON org.signing_lapses
+  FOR EACH ROW EXECUTE FUNCTION org.guard_signing_lapse_time();
 
 -- org.sign_task_files：簽署任務的文件紀錄 (ADR-0010 決議 10)
 -- 已簽 PDF 與 Audit Trail File 以簽署任務為鍵。保存結果一律入庫：成功記檔案資訊，失敗記錯誤訊息供補抓。

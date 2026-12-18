@@ -1,5 +1,6 @@
 import { onContractOutcomeForCase, onContractSentForCase } from './case-store/contract-subscription';
 import { appendContractEvent, getContract } from './contracts';
+import { dbNow } from './pg/clock';
 import type { OrgTx } from './pg/with-tx';
 import { reviewGate, type ReviewGateCode } from './review-period';
 import { contractHasProxyOwner, ProxyOwnerSignRefusal } from './send-preconditions/proxy-owner';
@@ -41,7 +42,8 @@ export class ReviewPeriodRefusal extends SigningRefusal {
 }
 
 export interface ContractSubscriberOptions {
-  // 審閱期閘門用的「現在」。預設是系統時鐘，測試傳假時鐘。沒有任何路徑能跳過閘門，這只換時間來源
+  // 審閱期閘門與沒有指定時間的寫入用的「現在」。預設由資料庫在寫入當下取（control.clock_now()，#856），測試傳假時鐘。
+  // 沒有任何路徑能跳過閘門，這只換時間來源
   now?: () => Date;
   // 簽署事件時查登錄資料用。預設依環境選 adapter。webhook 沒有請求脈絡，查詢用簽署模組給的唯讀執行器（合約所在的組織）。
   registry?: (run: RegistryRunner) => PracticeRegistryResolution;
@@ -56,8 +58,10 @@ const AUTO_VOID_NOTE = '執業人員簽署時不可簽章，系統自動撤回';
 // 簽章紀錄（ADR-0018 決議 12）也在這裡寫：送簽交易內寫 snapshot_at_send，簽署事件交易內補 snapshot_at_sign。
 export function createContractSubscriber({
   registry = (run) => getPracticeRegistry(process.env, { run }),
-  now = () => new Date(),
+  now: nowOverride,
 }: ContractSubscriberOptions = {}): SigningSubscriber {
+  const nowIn = (tx: OrgTx): Promise<Date> => (nowOverride ? Promise.resolve(nowOverride()) : dbNow(tx));
+
   const contractOf = async (tx: OrgTx, subject: SigningSubject): Promise<Contract> => {
     const contract = await getContract(tx, subject.id);
     if (!contract) throw new SigningRefusal(404, '合約不存在');
@@ -82,13 +86,15 @@ export function createContractSubscriber({
       if (sendInfo?.method === 'paper') return;
       // 代辦帳號（MIL-258 資料段二）：簽署人的 email 是保留網域，邀請永遠寄不到。四種契約都適用，紙本不受影響
       if (contractHasProxyOwner(contract)) throw new ProxyOwnerSignRefusal();
-      const gate = reviewGate({ contractType: contract.contract_type, deliveredOn: contract.review_delivered_on, now: now() });
+      const gate = reviewGate({ contractType: contract.contract_type, deliveredOn: contract.review_delivered_on, now: sendInfo?.at ?? (await nowIn(tx)) });
       if (!gate.ok) throw new ReviewPeriodRefusal(gate.message, gate.code, gate.signableOn);
     },
 
-    onSent: async (tx, subject, { signers, context }) => {
+    onSent: async (tx, subject, { signers, context, at: sentAt }) => {
+      // 送簽時間：呼叫端注入的優先（種子與測試），沒有時由資料庫取
+      const at = sentAt ?? (await nowIn(tx));
       const { role, name, email } = signers[0];
-      const next = await applySigningResult(tx, subject.id, { type: 'sent', first: { role, name, email } }, undefined, now());
+      const next = await applySigningResult(tx, subject.id, { type: 'sent', first: { role, name, email } }, undefined, at);
       if (!next) throw new SigningRefusal(409, '僅草稿可送簽');
 
       // 同一人兼任：簽署序列已合併成一位簽署人，歷程記下（ADR-0018 決議 9，系統不阻擋，只記錄）
@@ -100,7 +106,7 @@ export function createContractSubscriber({
           type: 'signers_merged',
           actor: 'system',
           note: `${merged.name}同時是${roles}的當事人簽署人與${signerRoleTitle(merged.role, contractType)}，合併為一位簽署人，簽署一次。`,
-        }, now());
+        }, at);
       }
 
       if (isContractSendContext(context)) {
@@ -117,7 +123,7 @@ export function createContractSubscriber({
       }
 
       // 案件訂閱送簽（ADR-0016 決議 11）：同一個交易。最後才做，案件的版本衝突會讓合約轉移一起回滾
-      await onContractSentForCase(tx, await contractOf(tx, subject), now());
+      await onContractSentForCase(tx, await contractOf(tx, subject), at);
     },
 
     // 簽署事件進交易之前，用事件時間重新判定還沒補快照的執業人員。
@@ -155,7 +161,15 @@ export function createContractSubscriber({
       );
       // 合約接受這個結果才通知案件。重送的事件合約不轉移，案件也不會被推進（ADR-0016 決議 11）。
       // 自動撤回（voidTask）的 voided 結果也走這裡，案件收到撤回事件回到 draft（MIL-75、MIL-115）
-      if (applied) await onContractOutcomeForCase(tx, subject.id, outcome, new Date(outcomeContext.eventAt));
+      if (applied) {
+        await onContractOutcomeForCase(
+          tx,
+          subject.id,
+          outcome,
+          new Date(outcomeContext.eventAt),
+          outcomeContext.processedAt ? new Date(outcomeContext.processedAt) : undefined,
+        );
+      }
       const written = await completeSignSnapshots(
         tx,
         subject,
@@ -169,10 +183,11 @@ export function createContractSubscriber({
 
     // 簽署中卻沒有任務編號的舊合約沒有回填簽署任務，仍要能撤回
     voidWithoutTask: async (tx, subject) => {
-      if (!(await applySigningResult(tx, subject.id, { type: 'voided' }, undefined, now()))) {
+      const at = await nowIn(tx);
+      if (!(await applySigningResult(tx, subject.id, { type: 'voided' }, undefined, at))) {
         throw new SigningRefusal(409, '僅簽署中的合約可撤回');
       }
-      await onContractOutcomeForCase(tx, subject.id, { type: 'voided' }, now());
+      await onContractOutcomeForCase(tx, subject.id, { type: 'voided' }, at);
     },
 
     // 簽署當下不可簽章且任務未結束：交易提交後才自動撤回，外部 API 不在交易內（ADR-0018 決議 11、ADR-0010 決議 8）。

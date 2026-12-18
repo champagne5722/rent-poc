@@ -1,7 +1,7 @@
 // 別名：useXxx 的名字會被 react-hooks/rules-of-hooks 當成 Hook
 import { useTxDriver as installTxDriver } from './database';
 import { pgliteDriver } from './drivers';
-import { asRole, createTestDb, type TestDb } from './test-harness';
+import { asRole, asSeed, createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import type { RequestContext } from '../request-context';
 
@@ -84,6 +84,10 @@ export interface RouteDb {
   reset(): Promise<void>;
   /** 用 app_owner 身分執行，只給測試觀察 registry 這類 app_rw 看不到的表。 */
   asOwner<T>(fn: (db: import('@electric-sql/pglite').PGliteInterface) => Promise<T>): Promise<T>;
+  /** 暫時換成種子的身分（demo_seeder）做事。只有它能寫過去與未來的時間（#856，ADR-0115）。 */
+  asSeed<T>(fn: () => Promise<T>): Promise<T>;
+  /** 用 audit_owner 身分執行，只給測試讀稽核鏈。 */
+  asAudit<T>(fn: (db: import('@electric-sql/pglite').PGliteInterface) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -114,6 +118,8 @@ export async function setupRouteDb(): Promise<RouteDb> {
       state.current = null;
     },
     asOwner: (fn) => asRole(db!, 'app_owner', () => fn(db!)),
+    asSeed: (fn) => asSeed(db!, fn),
+    asAudit: (fn) => asRole(db!, 'audit_owner', () => fn(db!)),
     async close() {
       installTxDriver(undefined);
       await db?.close();
