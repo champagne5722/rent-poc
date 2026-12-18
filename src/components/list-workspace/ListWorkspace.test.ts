@@ -73,6 +73,20 @@ describe('ListWorkspace', () => {
     expect(html).toMatch(/<a[^>]*href="\/market"[^>]*>前往市場/);
   });
 
+  it('列上操作預設第一個直接顯示，其餘收進選單', () => {
+    const html = render({ rowActions: () => [{ id: 'a', label: '開啟', onSelect: () => undefined }, { id: 'b', label: '封存', onSelect: () => undefined }] });
+    expect(html).toContain('aria-label="開啟：蘋果"');
+    expect(html).toContain('aria-label="更多操作：蘋果"');
+  });
+
+  it('設了 rowMenu 時，列上操作全部收進一個選單，按鈕的名稱帶選單名稱與列名', () => {
+    const html = render({ rowMenu: { label: '發起流動' }, rowActions: (r) => (r.id === '1' ? [{ id: 'a', label: '新增租賃', onSelect: () => undefined }] : []) });
+    expect(html).toContain('aria-label="發起流動：蘋果"');
+    expect(html).not.toContain('aria-label="新增租賃：蘋果"');
+    // 沒有動作的列沒有選單按鈕
+    expect(html).not.toContain('aria-label="發起流動：香蕉"');
+  });
+
   it('不用 antd', () => {
     expect(readRepoFile('src/components/list-workspace/ListWorkspace.tsx')).not.toMatch(/from '(antd|@ant-design)/);
   });

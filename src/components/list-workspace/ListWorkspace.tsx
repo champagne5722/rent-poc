@@ -7,7 +7,7 @@ import { Filters, createFilterQuery, flattenFilterRules, type FilterField, type 
 import ReuiRoot from '@/components/reui/ReuiRoot';
 import { Button } from '@/components/reui/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/reui/ui/collapsible';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/reui/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/reui/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/reui/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from '@/components/reui/ui/sheet';
@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils';
 // - 點一列：設了 peek 就開右側摘要，列表保持可見；沒設就進詳情。
 // 第一版不做看板與個人存檢視（規格檔首的「主控定案」）。顯示設定存在瀏覽器；篩選條件不存。
 // 元件只用 ReUI 與 shadcn/ui（src/components/reui），不匯入 antd。資料由頁面載入後傳進來。
+// 列上操作預設第一個直接顯示、其餘收進選單；config.rowMenu 設了就全部收進一個選單（資產列的「發起流動」）。
 // 列上的危險操作（撤回、封存）必須二次確認：確認由各列表在 RowAction.onSelect 裡自己做（本元件不知道該問什麼）。
 
 export interface ListWorkspaceProps<Row> {
@@ -310,7 +311,10 @@ function ListRow<Row>({
 }) {
   const archived = config.isArchived?.(row) ?? false;
   const actions = config.rowActions?.(row) ?? [];
-  const [direct, ...rest] = actions;
+  // 設了 rowMenu 時沒有直接顯示的按鈕，全部在選單裡
+  const direct = config.rowMenu ? undefined : actions[0];
+  const menuActions = config.rowMenu ? actions : actions.slice(1);
+  const menuLabel = config.rowMenu?.label ?? '更多操作';
   const body = (
     <>
       {config.leading?.(row, groupBy)}
@@ -345,15 +349,16 @@ function ListRow<Row>({
               {direct.label}
             </Button>
           )}
-          {rest.length > 0 && (
+          {menuActions.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label={`更多操作：${config.rowName(row)}`}>
+                <Button variant="ghost" size="icon-sm" aria-label={`${menuLabel}：${config.rowName(row)}`}>
                   <MoreHorizontal />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {rest.map((a) => (
+                {config.rowMenu && <DropdownMenuLabel>{config.rowMenu.label}</DropdownMenuLabel>}
+                {menuActions.map((a) => (
                   <DropdownMenuItem key={a.id} variant={a.danger ? 'destructive' : undefined} onSelect={a.onSelect}>
                     {a.label}
                   </DropdownMenuItem>
