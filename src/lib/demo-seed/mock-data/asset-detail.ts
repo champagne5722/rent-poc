@@ -98,6 +98,7 @@ export function demoAssetDetail(email: AccountEmail, code: string, today: SpecDa
     ...row.basics.filter((b) => b.label === '型態與坪數'),
     ...holdingFacts(row.holding),
     { label: '管理方', value: managers.length > 0 ? managers.join('、') : '沒有委託的管理方' },
+    // legacy-term-ok: 「出租方式」是 ADR-0104 決議 1 的詞，不是舊用詞「出租方」
     { label: '出租方式', value: rentalModeSummary(row.units) },
     { label: '動產', value: movableText(movables) },
   ];
