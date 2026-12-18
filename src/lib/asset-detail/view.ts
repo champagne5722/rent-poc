@@ -1,0 +1,61 @@
+import type { CaseKind, CaseState } from '../case-model';
+import type { AssetFact, AssetFlowAction, AssetUnit } from '../asset-list/row';
+import type { StatusTone } from '../status-presentation';
+import type { TimelineGroup } from './timeline';
+
+// 新版資產詳情的資料形狀（#888，規格 docs/ui/daily-tasks.md 的 T8、docs/ui/linear-patterns.md 的 L9，ADR-0113 決議 5）。
+// 畫面吃這個形狀，資料目前來自示範資料，之後來自資料庫。出租方式與流動狀況由 case-model 推導，頁面不自己判斷。
+// 一家組織是哪一方，看它和這件案件的關係；這裡沒有「屋主」「業者」的欄位。
+
+/** 時間軸的一筆：一件案件。點了開到案件詳情。 */
+export interface AssetDetailEntry {
+  /** 案件的代號，也是案件詳情網址上的代號。 */
+  id: string;
+  kind: CaseKind;
+  caseName: string;
+  state: CaseState;
+  stateLabel: string;
+  stateTone: StatusTone;
+  host: string;
+  /** 期間，例如「2026-09-15 至 2027-09-14」；還沒有時是 null。 */
+  term: string | null;
+  termStart: string | null;
+  termEnd: string | null;
+  /** 這件案件的標的：這件資產底下的租賃單位。 */
+  units: string[];
+}
+
+export interface AssetDetailTimelineGroup {
+  group: TimelineGroup;
+  label: string;
+  entries: AssetDetailEntry[];
+}
+
+/** 放在這件資產裡的一件動產。動產是獨立的一件，有自己的持有方式。 */
+export interface AssetDetailMovable {
+  name: string;
+  quantity: number | null;
+  /** 服務類（網路、第四台）不計入動產的件數（data-model 2.2 資產清冊）。 */
+  service: boolean;
+  /** 放在哪個租賃單位。 */
+  place: string;
+  holding: string;
+}
+
+export interface AssetDetailView {
+  /** 網址上的代號。示範資料用物件代號，資料庫接上後換成物件的 ID。 */
+  id: string;
+  /** 物件地址。 */
+  title: string;
+  healthLabel: string;
+  healthReasons: string[];
+  /** 右側屬性欄。 */
+  facts: AssetFact[];
+  units: AssetUnit[];
+  /** 這件資產的全部案件：進行中、即將開始、已結束。 */
+  timeline: AssetDetailTimelineGroup[];
+  caseCount: number;
+  movables: AssetDetailMovable[];
+  /** 「新增案件」：這件資產能新增哪幾種案件，資產自動帶入。 */
+  actions: AssetFlowAction[];
+}

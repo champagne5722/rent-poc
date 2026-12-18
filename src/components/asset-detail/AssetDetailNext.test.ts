@@ -1,0 +1,103 @@
+// @vitest-environment node
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { assetDetailAccountsFor, demoAssetDetail } from '@/lib/demo-seed/mock-data/asset-detail';
+import { NAV_LABEL } from '@/lib/nav/labels';
+import { readRepoFile } from '@/lib/ui-structure/source-scan';
+import AssetDetailNext, { type AssetDetailTab } from './AssetDetailNext';
+
+// 新版資產詳情的畫面（#888）。資料在 asset-detail.test.ts，這裡檢查畫面有沒有把它們寫出來。
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
+
+const TODAY = '2026-12-17';
+const render = (email: string, code: string, tab: AssetDetailTab = 'units') =>
+  renderToStaticMarkup(createElement(AssetDetailNext, { detail: demoAssetDetail(email as never, code, TODAY)!, account: email, accounts: assetDetailAccountsFor(code), tab }));
+const text = (html: string) => html.replace(/<[^>]+>/g, '|');
+
+describe('新版資產詳情', () => {
+  it('麵包屑是選單名稱，標題是地址；標明示範資料與健康度', () => {
+    const html = render('lin@example.com', 'RE-01');
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/properties\\?ui=next&amp;account=lin%40example\\.com"[^>]*>${NAV_LABEL.properties}</a>`));
+    expect(html).toContain('>臺北市大安區和平東路二段（示範）18 號 5 樓</h1>');
+    expect(text(html)).toContain('|示範資料|');
+  });
+
+  it('右側屬性欄有健康度、所有權人、管理方、出租方式、動產', () => {
+    const html = render('lin@example.com', 'RE-01');
+    const aside = text(html.slice(html.indexOf('<aside')));
+    for (const label of ['健康度', '所有權人', '管理方', '出租方式', '動產']) expect(aside, label).toContain(`|${label}|`);
+  });
+
+  it('信託與公同共有：持有方式與依據寫在屬性欄', () => {
+    const trust = text(render('chang@example.com', 'RE-09'));
+    expect(trust).toContain('|信託（受託人');
+    expect(trust).toContain('|受託人|');
+    expect(trust).toContain('|關係人|');
+    const joint = text(render('chen.ming@example.com', 'RE-04'));
+    expect(joint).toContain('|公同共有（繼承）|');
+    expect(joint).toContain('|依據|');
+    expect(joint).toContain('|繼承|');
+  });
+
+  it('主要動作是新增案件，資產自動帶入：選項是這件資產能新增的案件，只有一顆主要按鈕', () => {
+    const html = render('lin@example.com', 'RE-01');
+    expect(html).toMatch(/<button[^>]*aria-haspopup="menu"[^>]*>\s*新增案件/);
+    expect(html).not.toMatch(/<form\b|<input\b/);
+    // 不是主辦也不是屋主的功能：沒有可新增的案件時不放按鈕
+    const detail = demoAssetDetail('c.admin@example.com', 'RE-05', TODAY)!;
+    expect(detail.actions.length === 0 ? text(render('c.admin@example.com', 'RE-05')) : '新增案件').not.toContain('|新增案件|');
+  });
+
+  it('預設開「租賃單位」分頁：每個租賃單位寫流動狀況、出租方式與案件', () => {
+    const t = text(render('chen.ming@example.com', 'RE-05'));
+    expect(t).toContain('|租賃單位|');
+    expect(t).toContain('|出租方式|');
+    expect(t).toMatch(/出租中|招租中|閒置/);
+  });
+
+  it('「案件」分頁：時間軸依進行中、即將開始、已結束排，每一筆寫案件種類、狀態、期間，點了開到案件詳情', () => {
+    const html = render('chen.ming@example.com', 'RE-05', 'cases');
+    const t = text(html);
+    const at = ['進行中', '即將開始', '已結束'].map((g) => t.indexOf(`|${g}|`)).filter((i) => i > -1);
+    expect(at.length).toBeGreaterThan(0);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    const detail = demoAssetDetail('chen.ming@example.com', 'RE-05', TODAY)!;
+    for (const e of detail.timeline.flatMap((g) => g.entries)) {
+      expect(html, e.id).toMatch(new RegExp(`<a[^>]*href="/cases/${e.id}\\?ui=next&amp;account=chen\\.ming%40example\\.com"`));
+      expect(t).toContain(`|${e.caseName}|`);
+      expect(t).toContain(e.stateLabel);
+    }
+    expect(t).toContain('主辦：');
+  });
+
+  it('案件分頁的標題與筆數：進行中的組在已結束之前', () => {
+    const t = text(render('lin@example.com', 'RE-01', 'cases'));
+    expect(t.indexOf('|進行中|')).toBeLessThan(t.indexOf('|已結束|') === -1 ? Infinity : t.indexOf('|已結束|'));
+  });
+
+  it('業者看不到別家業者的案件：畫面上沒有別家的主辦組織', () => {
+    const t = text(render('c.admin@example.com', 'RE-05', 'cases'));
+    expect(t).not.toContain('安家租賃管理');
+    expect(t).toContain('大城不動產經紀');
+  });
+
+  it('合約送簽之後不得改寫、退回草稿或刪除：這一頁沒有這些動作', () => {
+    const FORBIDDEN = /編輯|修改|改寫|退回草稿|刪除|撤回/;
+    for (const [email, code] of [['chen.ming@example.com', 'RE-03'], ['lin@example.com', 'RE-01']] as const) {
+      for (const tab of ['units', 'cases'] as const) {
+        const html = render(email, code, tab);
+        const controls = (html.match(/<(a|button)\b[^>]*>.*?<\/\1>/g) ?? []).join('');
+        expect(text(controls)).not.toMatch(FORBIDDEN);
+        expect(html).not.toMatch(/href="[^"]*\/edit/);
+      }
+    }
+  });
+
+  it('不用 antd，也不在畫面判斷出租方式、流動狀況與時間軸分組', () => {
+    const src = readRepoFile('src/components/asset-detail/AssetDetailNext.tsx');
+    expect(src).not.toMatch(/from '(antd|@ant-design)/);
+    expect(src).not.toMatch(/caseModel|deriveOwnerUnitView|deriveFlowStatus|timelineGroupOf|groupTimeline/);
+  });
+});

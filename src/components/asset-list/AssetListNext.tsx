@@ -55,10 +55,12 @@ const inUseOnly = (view: AssetView): ListRule[] => [rule('view', [view]), rule('
 const isProperty = (row: AssetListRow): row is PropertyAssetRow => row.view === 'property';
 const optionOf = <T extends string>(values: readonly T[], labels: Record<T, string>) => values.map((v) => ({ value: v, label: labels[v] }));
 
-function configOf(rows: readonly AssetListRow[], onInitiate: (row: PropertyAssetRow, action: AssetFlowAction) => void): ListConfig<AssetListRow> {
+export function assetListConfig(rows: readonly AssetListRow[], account: string, onInitiate: (row: PropertyAssetRow, action: AssetFlowAction) => void): ListConfig<AssetListRow> {
   const locations = [...new Set(rows.flatMap((r) => (isProperty(r) ? [] : [r.location])))].sort((a, b) => (a === NO_LOCATION ? 1 : b === NO_LOCATION ? -1 : a.localeCompare(b, 'zh-Hant')));
   const hasMovable = rows.some((r) => !isProperty(r));
   const hasProperty = rows.some(isProperty);
+  const detailHref = (row: AssetListRow, tab?: 'cases') =>
+    isProperty(row) && row.established ? `/properties/${encodeURIComponent(row.id)}?ui=next&account=${encodeURIComponent(account)}${tab ? `&tab=${tab}` : ''}` : undefined;
   return {
     key: 'assets-next',
     title: NAV_LABEL.properties,
@@ -114,7 +116,11 @@ function configOf(rows: readonly AssetListRow[], onInitiate: (row: PropertyAsset
       { id: 'content', label: '內容', defaultOn: true, hideBelow: 'xl', widthClass: 'w-36', render: (row) => <span className="truncate">{row.content}</span> },
       { id: 'holding', label: '持有', defaultOn: true, hideBelow: 'xl', widthClass: 'w-32', render: (row) => <span className="truncate">{row.holding.text}</span> },
     ],
-    open: { peek: (row) => <AssetListPeek key={row.id} row={row} /> },
+    // 摘要的「開啟完整頁」開到新版資產詳情（#888），帶著目前的示範帳號。還沒成立的登錄申請和動產沒有詳情頁
+    open: {
+      peek: (row) => <AssetListPeek key={row.id} row={row} timelineHref={detailHref(row, 'cases')} />,
+      href: (row) => detailHref(row) ?? null,
+    },
     rowMenu: { label: '發起流動' },
     rowActions: (row) => (isProperty(row) ? row.actions.map((a) => ({ id: a.kind, label: a.label, onSelect: () => onInitiate(row, a) })) : []),
     empty: { reason: '目前沒有資產。你的物件與動產，或你受託的物件，會出現在這裡。' },
@@ -136,11 +142,11 @@ export default function AssetListNext({ rows, account, accounts }: AssetListNext
   const [dialogOpen, setDialogOpen] = useState(false);
   const config = useMemo(
     () =>
-      configOf(rows, (row, action) => {
+      assetListConfig(rows, account, (row, action) => {
         setInitiating({ row, action });
         setDialogOpen(true);
       }),
-    [rows],
+    [rows, account],
   );
   const switchAccount = (email: string) => startSwitch(() => router.push(`/properties?ui=next&account=${encodeURIComponent(email)}`));
   const caseName = initiating?.action.label.replace(/^新增/, '') ?? '';

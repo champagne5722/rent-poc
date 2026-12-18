@@ -134,10 +134,10 @@ export interface ListConfig<Row> {
   /** 列首的小圖示（例如狀態圖示）。 */
   leading?: (row: Row, groupBy: string) => ReactNode;
   /**
-   * 點一列時做什麼。有 peek 就開右側摘要，沒有就進詳情；兩者至少一個。有 peek 沒有 href 時，摘要沒有「開啟完整頁」。
+   * 點一列時做什麼。有 peek 就開右側摘要，沒有就進詳情；兩者至少一個。有 peek 沒有 href 時，摘要沒有「開啟完整頁」；href 回傳 null 的列（還沒有詳情頁的資產）也沒有。
    * direct 回傳網址的列，點一下就直接換頁、不開摘要；回傳 null 的列照 peek 開摘要。給「一次點擊就要到詳情」的列表用（#874）。
    */
-  open: { peek: (row: Row) => ReactNode; href?: (row: Row) => string; direct?: (row: Row) => string | null } | { peek?: undefined; href: (row: Row) => string };
+  open: { peek: (row: Row) => ReactNode; href?: (row: Row) => string | null; direct?: (row: Row) => string | null } | { peek?: undefined; href: (row: Row) => string };
   /** 分組與排序是產品定義、使用者不能改的列表（例如我的待辦）。設了就沒有顯示面板，也不讀瀏覽器存的設定。 */
   fixedView?: boolean;
   /** 列上操作。最多一個直接顯示，其餘收進選單。 */

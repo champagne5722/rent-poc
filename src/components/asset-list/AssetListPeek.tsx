@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { FLOW_STATUS_LABEL, FLOW_STATUS_ORDER, nextFlowFilter, onlyWithFlow, type FlowStatus } from '@/lib/asset-list/flow';
 import type { AssetFact, AssetListRow, AssetUnit, MovableAssetRow, PropertyAssetRow } from '@/lib/asset-list/row';
 import { cn } from '@/lib/utils';
@@ -68,7 +69,7 @@ function UnitItem({ unit }: { unit: AssetUnit }) {
   );
 }
 
-function PropertyPeek({ row }: { row: PropertyAssetRow }) {
+function PropertyPeek({ row, timelineHref }: { row: PropertyAssetRow; timelineHref?: string }) {
   // 段首的狀況數字是篩選按鈕：點了只留該狀況的租賃單位，再點取消
   const [only, setOnly] = useState<FlowStatus | null>(null);
   const units = onlyWithFlow(row.units, only);
@@ -120,6 +121,11 @@ function PropertyPeek({ row }: { row: PropertyAssetRow }) {
               <UnitItem key={u.label} unit={u} />
             ))}
           </ul>
+          {timelineHref && (
+            <Link href={timelineHref} className="mt-3 inline-flex min-h-6 items-center text-sm underline underline-offset-2">
+              看這件資產的全部案件（時間軸）
+            </Link>
+          )}
         </section>
       )}
     </div>
@@ -136,6 +142,7 @@ function MovablePeek({ row }: { row: MovableAssetRow }) {
   );
 }
 
-export default function AssetListPeek({ row }: { row: AssetListRow }) {
-  return row.view === 'property' ? <PropertyPeek row={row} /> : <MovablePeek row={row} />;
+/** timelineHref：這件資產的詳情頁「案件」分頁（#888）；沒有詳情頁的列不給。 */
+export default function AssetListPeek({ row, timelineHref }: { row: AssetListRow; timelineHref?: string }) {
+  return row.view === 'property' ? <PropertyPeek row={row} timelineHref={timelineHref} /> : <MovablePeek row={row} />;
 }
