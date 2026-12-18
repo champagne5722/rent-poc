@@ -276,7 +276,7 @@ function coOwnerConsentReasonsOfUnit(consent: UnitCoOwnerConsentFacts): SendBloc
     return [{ code: 'co_owner_consent_signer_not_on_roster', message: CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE }];
   }
   if (consent.status !== 'evaluated' || consent.evaluation.met) return [];
-  return [{ code: 'co_owner_consent_below_threshold', message: consentShortfallMessage(consent.evaluation), coOwnerConsent: consent.evaluation }];
+  return [{ code: 'co_owner_consent_below_threshold', message: consentShortfallMessage(consent.evaluation, { allRequired: consent.ownershipType === 'joint' }), coOwnerConsent: consent.evaluation }];
 }
 
 /**

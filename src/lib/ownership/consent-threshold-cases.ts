@@ -4,7 +4,7 @@
 //
 // 每個案例是一份所有權部（各列的應有部分）、出面簽約的列、已核對的同意書涵蓋的列。期望值是人工算的，
 // 約分後的 [分子, 分母]。列號從 1 起，遮罩姓名固定是「共有人○<列號>」。
-import type { ConsentEvaluation, ConsentRow } from './consent-threshold';
+import type { ConsentEvaluation, ConsentRow, ConsentRule } from './consent-threshold';
 
 export type CaseShare = [number, number];
 type Fraction2 = [string, string];
@@ -19,7 +19,7 @@ export interface ConsentCase {
   allRequired?: boolean;
   expected: {
     met: boolean;
-    byRule: 'majority' | 'two_thirds' | 'all' | null;
+    byRule: ConsentRule | null;
     agreedCount: number;
     agreedShare: Fraction2;
     shareOverHalf: boolean;
@@ -91,7 +91,7 @@ export const CONSENT_CASES: readonly ConsentCase[] = [
     },
   },
   {
-    name: '公同共有均等（三位各 1/3），簽約人是第 3 列，只有他：不過',
+    name: '分別共有均等（三位各 1/3），簽約人是第 3 列，只有他：不過',
     shares: [[1, 3], [1, 3], [1, 3]],
     signer: 3,
     expected: {
@@ -100,7 +100,7 @@ export const CONSENT_CASES: readonly ConsentCase[] = [
     },
   },
   {
-    name: '公同共有均等（三位各 1/3），簽約人加上同意書涵蓋第 1 列：過',
+    name: '分別共有均等（三位各 1/3），簽約人加上同意書涵蓋第 1 列：過',
     shares: [[1, 3], [1, 3], [1, 3]],
     signer: 3,
     covered: [1],

@@ -16,8 +16,11 @@
 import type { RightsScope } from '../types';
 import { compareFractions, reduceFraction, sumFractions, type Fraction } from './roster';
 
-/** 條文名稱。訊息一律寫它。 */
+/** 條文名稱。分別共有的訊息寫它。 */
 export const CONSENT_STATUTE = '民法第 820 條第 1 項';
+
+/** 公同共有的條文名稱（必須全體同意）。 */
+export const CO_OWNER_JOINT_STATUTE = '民法第 828 條第 3 項';
 
 /** 所有權部的一列。 */
 export interface ConsentRow {
@@ -268,7 +271,7 @@ export function consentCheckApplies(contractType: string): boolean {
  * 要補的同意由屋主處理，業者請屋主確認。
  */
 export const CO_OWNER_CONSENT_NOT_MET_MESSAGE =
-  '共有人的同意還沒有達到民法第 820 條第 1 項的門檻，無法送簽。請與屋主確認共有人的同意。';
+  '共有人的同意還沒有達到法定的門檻（分別共有是民法第 820 條第 1 項，公同共有是第 828 條第 3 項），無法送簽。請與屋主確認共有人的同意。';
 
 /** 簽約人不在最新所有權部時的固定句子。不因任何其他共有人的狀態而不同。 */
 export const CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE =
@@ -284,8 +287,18 @@ const rowLabel = (r: ConsentRow): string => `${r.holderMasked}（${r.shareNum}/$
  * 未達門檻時給屋主看的訊息。每句 40 字以內。寫人數與應有部分的差距與條號，不寫契約是否有效。
  * 最小集合只有一種時寫那幾位的遮罩姓名，有多種時列候選。遮罩姓名是屋主本來就讀得到的名單。
  */
-export function consentShortfallMessage(evaluation: ConsentEvaluation): string {
+export function consentShortfallMessage(evaluation: ConsentEvaluation, options: { allRequired?: boolean } = {}): string {
   const e = evaluation;
+  if (options.allRequired) {
+    // 公同共有（民法第 828 條第 3 項）：必須全體同意，不寫過半數與 2/3
+    const sentences = [
+      `依${CO_OWNER_JOINT_STATUTE}，出租公同共有物要先取得全體公同共有人的同意。`,
+      `目前同意的共有人有 ${e.agreedCount} 位（共 ${e.total} 位）。`,
+      `還差 ${e.countGap} 位。`,
+    ];
+    if (e.minimalRows) sentences.push(`需要你與${e.minimalRows.map(rowLabel).join('、')}同意。`);
+    return sentences.join('');
+  }
   const sentences = [
     `依${CONSENT_STATUTE}，出租共有物要先取得共有人的同意。`,
     '同意的共有人必須過半數，而且應有部分合計逾 1/2。',

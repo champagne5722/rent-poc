@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CO_OWNER_CONSENT_SIGNER_NOT_ON_ROSTER_MESSAGE,
-  CONSENT_STATUTE,
+  CONSENT_STATUTE, CO_OWNER_JOINT_STATUTE,
   coOwnerConsentFactsOf,
   consentCheckApplies,
   consentEvaluationOf,
@@ -90,8 +90,9 @@ describe('consentShortfallMessage', () => {
 
   it('寫條號，不寫契約或租約無效', () => {
     for (const c of CONSENT_CASES.filter((x) => !x.expected.met)) {
-      const message = consentShortfallMessage(evaluate(c));
-      expect(message).toContain(CONSENT_STATUTE);
+      const message = consentShortfallMessage(evaluate(c), { allRequired: c.allRequired });
+      expect(message).toContain(c.allRequired ? CO_OWNER_JOINT_STATUTE : CONSENT_STATUTE);
+      if (c.allRequired) expect(message).not.toMatch(/過半數|2\/3|820/);
       expect(message).not.toMatch(/無效|租約/);
     }
   });
@@ -112,7 +113,7 @@ describe('consentShortfallMessage', () => {
 
   it('每一句 40 字以內（候選名單那一句除外）', () => {
     for (const c of CONSENT_CASES.filter((x) => !x.expected.met && x.shares.length <= 4)) {
-      for (const sentence of consentShortfallMessage(evaluate(c)).split('。').filter(Boolean)) {
+      for (const sentence of consentShortfallMessage(evaluate(c), { allRequired: c.allRequired }).split('。').filter(Boolean)) {
         if (sentence.startsWith('人選在下列之中')) continue;
         expect(sentence.length, sentence).toBeLessThanOrEqual(40);
       }
