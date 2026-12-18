@@ -541,7 +541,14 @@ say "這個角色只在示範站的建置步驟建立：用管理者身分建立
 DEMO_SEEDER_PASSWORD=$(new_password)
 ADMIN_DATABASE_URL="$(proxy_url postgres "$POSTGRES_PASSWORD")" DEMO_SEEDER_PASSWORD="$DEMO_SEEDER_PASSWORD" node scripts/db/create-demo-seeder.mjs
 say "種子用 demo_seeder 連線。權限等同 app_rw，經既有的帳號、組織、物件、案件函式建立，RLS 與稽核照常生效。能重複執行：已存在的資料不會再建一次。"
-DATABASE_URL="$(proxy_url demo_seeder "$DEMO_SEEDER_PASSWORD")" \
+# 已簽 PDF、謄本與照片必須寫進示範站讀的 Cloud Storage（#934）。寫在這台電腦的磁碟時，示範站讀不到。
+say "種子把已簽 PDF、謄本與照片寫進 Cloud Storage，示範站重新啟動後照樣讀得到。寫入用這台電腦的應用程式預設憑證。"
+if ! gcloud auth application-default print-access-token >/dev/null 2>&1; then
+  say "還沒有應用程式預設憑證。瀏覽器會開啟 Google 登入頁，登入目前的 Google 帳號。"
+  gcloud auth application-default login
+fi
+FILE_STORE=gcs GCS_BUCKET_SIGNED="${GCP_PROJECT_ID}-files-signed" GCS_BUCKET_GENERAL="${GCP_PROJECT_ID}-files-general" \
+  DATABASE_URL="$(proxy_url demo_seeder "$DEMO_SEEDER_PASSWORD")" \
   DEMO_SEED_OWNER_EMAIL="$DEMO_SEED_OWNER_EMAIL" DEMO_SEED_MANAGER_EMAIL="$DEMO_SEED_MANAGER_EMAIL" \
   DEMO_SEED_MASTER_LESSOR_EMAIL="$DEMO_SEED_MASTER_LESSOR_EMAIL" \
   npm run --silent db:seed

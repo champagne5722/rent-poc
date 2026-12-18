@@ -161,6 +161,43 @@ describe('出租權源的核對', () => {
   });
 });
 
+describe('期限的依據（#900）', () => {
+  const deliver = async (caseId: string, on: string) => {
+    const requester = (await inA((tx) => tx.query<{ party_id: string }>(`SELECT party_id FROM org.case_members WHERE case_id = $1 LIMIT 1`, [caseId]))).rows[0].party_id;
+    await withTx({ kind: 'org', orgId: orgA, partyId: requester }, (tx) => tx.query(`UPDATE org.contracts SET review_delivered_on = $2 WHERE case_id = $1`, [caseId, on]));
+  };
+  const withMember = async (tx: OrgTx, caseId: string) => {
+    const partyId = newUlid();
+    await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'p@example.com', '王')`, [partyId]);
+    await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessee')`, [newUlid(), caseId, partyId]);
+  };
+
+  it('草稿案件的契約全文已交付：寫出可簽日、起算點與條文，和我的待辦同一套文字', async () => {
+    const caseId = await inA(async (tx) => {
+      const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
+      await contract(tx, caseId, 'lease');
+      await withMember(tx, caseId);
+      return caseId;
+    });
+    await deliver(caseId, '2026-12-01');
+    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: new Date('2026-12-18T04:00:00Z') })))!;
+    expect(view.deadlines).toHaveLength(1);
+    expect(view.deadlines[0]).toMatchObject({ dueLabel: '可簽日', dueDate: '2026-12-05', dueText: '已可簽' });
+    expect(view.deadlines[0].basis.startPoint).toBe('契約全文交付日；可簽日是交付日加 4 日');
+    expect(view.deadlines[0].basis.legalBasis).toContain('消費者保護法第 11-1 條');
+  });
+
+  it('還沒交付契約全文的案件沒有期限依據', async () => {
+    const caseId = await inA(async (tx) => {
+      const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
+      await contract(tx, caseId, 'lease');
+      return caseId;
+    });
+    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!;
+    expect(view.deadlines).toEqual([]);
+  });
+});
+
 describe('看不到的案件', () => {
   it('別的組織的案件、不存在的案件都是 null', async () => {
     const caseId = await inA(async (tx) => newCase(tx, 'lease', { unitId: await unit(tx) }));

@@ -69,6 +69,32 @@ function basisOf(key: RuleKey): MyTodoBasis {
   };
 }
 
+/** 案件草稿已交付契約全文時的期限：可簽日、文字與依據。我的待辦與案件詳情共用（#900）。 */
+export interface DraftDeadline {
+  dueLabel: '可簽日';
+  dueDate: string;
+  dueText: string;
+  basis: MyTodoBasis;
+  /** 排序用：可簽日還沒到才有，已可簽不當期限。 */
+  dueForSort: string | null;
+}
+
+/**
+ * 審閱期的閘門只管租賃、轉租、委託管理與委託租賃；包租能記錄交付日，但不擋送簽（review-period.ts），沒有期限。
+ * 交付日之後滿三日才能線上送簽（民法第 120 條第 2 項，審閱期）。可簽日已到時不當期限，只寫「已可簽」。
+ */
+export function draftDeadline(caseKind: CaseKind, deliveredOn: string | null, today: string): DraftDeadline | null {
+  if (!deliveredOn || !reviewGateApplies(caseKind)) return null;
+  const signableOn = reviewSignableOn(deliveredOn);
+  return {
+    dueLabel: '可簽日',
+    dueDate: signableOn,
+    dueText: signableText(signableOn, today),
+    basis: basisOf('review-period'),
+    dueForSort: signableOn > today ? signableOn : null,
+  };
+}
+
 type Described = Omit<MyTodoRow, 'id' | 'group' | 'caseId' | 'kind'> & { ruleKey: RuleKey; dueForSort: string | null; waiting: boolean; kind: MyTodoRow['kind']; caseId: string | null };
 
 const plain = { dueLabel: '期限' as const, dueDate: null, dueText: null, basis: null, ruleKey: GENERIC_RULE, dueForSort: null };
@@ -81,23 +107,20 @@ function describe(fact: RealTodoFact, today: string): Described {
       if (fact.termStart && fact.termEnd) facts.push({ label: '期間', value: `${fact.termStart} 至 ${fact.termEnd}` });
       if (fact.deliveredOn) facts.push({ label: '契約交付日', value: fact.deliveredOn });
       facts.push({ label: '建立日期', value: fact.createdOn });
-      // 審閱期的閘門只管租賃、轉租、委託管理與委託租賃；包租能記錄交付日，但不擋送簽（review-period.ts）
-      const gated = reviewGateApplies(fact.caseKind);
       const base = { kind: 'case' as const, caseId: fact.id, subject: BUSINESS_DEFINITIONS[fact.caseKind].caseName, place: fact.place, facts, waitingFor: null, waiting: false };
       const contract = contractNameOf(fact.caseKind);
       if (!fact.deliveredOn) return { ...base, ...plain, action: `準備${contract}` };
-      if (!gated) return { ...base, ...plain, action: `送簽${contract}` };
-      // 交付日之後滿三日才能線上送簽（民法第 120 條第 2 項，審閱期）。可簽日已到時不當期限，只寫「已可簽」
-      const signableOn = reviewSignableOn(fact.deliveredOn);
+      const deadline = draftDeadline(fact.caseKind, fact.deliveredOn, today);
+      if (!deadline) return { ...base, ...plain, action: `送簽${contract}` };
       return {
         ...base,
         action: `送簽${contract}`,
         ruleKey: 'review-period',
-        dueForSort: signableOn > today ? signableOn : null,
-        dueLabel: '可簽日',
-        dueDate: signableOn,
-        dueText: signableText(signableOn, today),
-        basis: basisOf('review-period'),
+        dueForSort: deadline.dueForSort,
+        dueLabel: deadline.dueLabel,
+        dueDate: deadline.dueDate,
+        dueText: deadline.dueText,
+        basis: deadline.basis,
       };
     }
     case 'request_inbox':
