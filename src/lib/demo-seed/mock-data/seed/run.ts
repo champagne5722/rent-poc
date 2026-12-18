@@ -1,0 +1,59 @@
+import { MOCK_DATA, shiftMockData } from '../index';
+import { offsetForRunDate, type SpecDate } from '../dates';
+import { resolveBuildOrder } from '../build-order';
+import { seedAccounts, seedLicenses, seedMemberships, seedOperators, seedOrganizations, seedPractitioners } from './accounts-orgs';
+import { seedProperties, seedRentalUnits } from './properties';
+import type { MockSeedDeps, SeedCtx, SeedStepResult } from './ctx';
+
+// 示範資料的寫入入口（#856）。照 build-order.ts 的順序，一步一步呼叫正式的寫入函式。
+// 能重複執行：每一步先檢查再建，第二次執行不新增任何資料。
+
+/** 臺北時間的日期（YYYY-MM-DD）。示範資料的「今天」依臺北日期算。 */
+export function taipeiDate(now: Date): SpecDate {
+  return new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10) as SpecDate;
+}
+
+type StepRunner = (ctx: SeedCtx) => Promise<void>;
+
+/** 每個建立步驟的實作。還沒做的步驟不在表裡，runMockSeed 的 only 參數可以只跑到某一步。 */
+const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS'][number], StepRunner>> = {
+  platform_operators: seedOperators,
+  accounts: seedAccounts,
+  organizations: seedOrganizations,
+  memberships: seedMemberships,
+  practice_credentials: async (ctx) => {
+    await seedLicenses(ctx);
+    await seedPractitioners(ctx);
+  },
+  properties: seedProperties,
+  rental_units: seedRentalUnits,
+};
+
+export interface MockSeedOptions {
+  /** 只做到這一步為止（含）。預設做完所有已實作的步驟。 */
+  upTo?: (typeof import('../build-order'))['BUILD_STEP_KEYS'][number];
+}
+
+export async function runMockSeed(deps: MockSeedDeps, options: MockSeedOptions = {}): Promise<SeedStepResult[]> {
+  const offsetDays = offsetForRunDate(taipeiDate(deps.now));
+  const data = shiftMockData(MOCK_DATA, offsetDays);
+  const ctx: SeedCtx = {
+    deps,
+    now: deps.now,
+    data,
+    offsetDays,
+    steps: [],
+    emails: new Set(data.accounts.map((a) => a.email)),
+    accounts: new Map(),
+    orgs: new Map(),
+    operator: null,
+    titleholders: new Map(),
+    properties: new Map(),
+  };
+  for (const key of resolveBuildOrder()) {
+    const run = RUNNERS[key];
+    if (run) await run(ctx);
+    if (options.upTo === key) break;
+  }
+  return ctx.steps;
+}
