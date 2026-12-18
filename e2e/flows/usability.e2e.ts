@@ -64,6 +64,8 @@ const TARGETS: Target[] = [
   { name: '新版案件列表', path: '/cases?ui=next', ...BACKOFFICE },
   { name: '新版案件列表的摘要', path: '/cases?ui=next', ...BACKOFFICE, openRow: /忠孝東路七段/ },
   { name: '新版案件詳情', path: '/cases/L-05c?ui=next', ...BACKOFFICE },
+  // 網址是資料庫的案件編號時讀真實資料（#913）
+  { name: '新版案件詳情（真實案件）', path: (s) => `/cases/${s.caseId}?ui=next`, ...BACKOFFICE },
   { name: '新版文件頁', path: '/contracts/L-05b?ui=next', ...BACKOFFICE },
   { name: '新版資產列表', path: '/properties?ui=next', ...BACKOFFICE },
   { name: '新版資產詳情', path: '/properties/RE-05?ui=next', ...BACKOFFICE },
