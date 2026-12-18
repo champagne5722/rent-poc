@@ -5,9 +5,14 @@
 // 只有純函式，沒有 fs，client 端也能引用。PDF 的畫法在 pdf-repair-annex.ts。
 
 import { BLANK, box, fill, rocDate, type OfficialDeviation } from '../official-forms';
-import type { RepairAnnex, RepairEntry } from './types';
+import type { AnnexSigningMethod, RepairAnnex, RepairEntry } from './types';
 
 export type { RepairAnnex, RepairEntry } from './types';
+
+/** 附件三簽署欄的日期句。電子簽署以完成日為準；紙本簽署由簽署人自己填。PDF 與畫面用同一句。 */
+export function repairAnnexSigningDateLine(signingMethod: AnnexSigningMethod): string {
+  return signingMethod === 'paper' ? '中華民國＿年＿月＿日' : '中華民國　簽署日期以電子簽署完成日為準';
+}
 
 export const REPAIR_ANNEX_TITLE = '出租人負擔修繕費用之項目及範圍確認書';
 
@@ -24,7 +29,7 @@ const EXTRA_ROWS = 3;
 /** 和官方原文不同的地方。逐字比對的測試涵蓋兩處條號，其餘是版面與日期。 */
 export const REPAIR_ANNEX_DEVIATIONS: readonly OfficialDeviation[] = [
   { where: '附件三本文', official: '依本契約第＿條第＿項約定', ours: '依本契約第十條第二項約定', reason: '指到附件三的是包租契約書第十條第二項。' },
-  { where: '附件三簽署欄', official: '中華民國＿年＿月＿日', ours: '中華民國　簽署日期以電子簽署完成日為準', reason: '日期以電子簽署的完成日為準。紙本簽署的文字由 #855 第二步補。' },
+  { where: '附件三簽署欄', official: '中華民國＿年＿月＿日', ours: '中華民國　簽署日期以電子簽署完成日為準', reason: '日期以電子簽署的完成日為準。紙本簽署時印官方的空白日期（repairAnnexSigningDateLine）。' },
   { where: '附件三附註 4', official: '同本契約第＿條之出租人及包租業基本資料', ours: '同本契約第二十三條之出租人及包租業基本資料', reason: '基本資料在包租契約書第二十三條。' },
   { where: '附件三明細表', official: '客餐廳及臥室的「天花板」印了兩組相同的勾選框', ours: '一組', reason: '官方檔案的重複印刷。' },
   { where: '附件三明細表', official: '最後三列「其他」整列空白', ours: '三列都印勾選框', reason: '自己加的設備也要選點交狀態、責任歸屬與費用負擔。' },

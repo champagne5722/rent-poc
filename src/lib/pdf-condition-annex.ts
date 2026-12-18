@@ -10,6 +10,7 @@ import {
   CONDITION_ANNEX_NUMBER,
   CONDITION_ANNEX_TITLE,
   conditionAnnexDateLine,
+  conditionAnnexSigningDateLine,
   conditionAnnexFromEquipment,
   renderConditionAnnex,
 } from './master-lease-annex';
@@ -66,6 +67,6 @@ export function drawConditionAnnex(
       const person = practitioners[seat.ruleId];
       return [`${MANAGER_TITLE}：${blank(person?.name)}`, `執業主體：${blank(person?.entityName)}`];
     },
-    { heading: `${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}　簽署欄`, closing: signingMethod === 'paper' ? '簽章日期：＿年＿月＿日' : '簽章日期：以電子簽署完成日為準' },
+    { heading: `${CONDITION_ANNEX_NUMBER}　${CONDITION_ANNEX_TITLE}　簽署欄`, closing: conditionAnnexSigningDateLine(signingMethod) },
   );
 }

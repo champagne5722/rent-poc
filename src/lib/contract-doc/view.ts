@@ -49,6 +49,11 @@ export interface ContractDocView {
    * provider 是 host（主辦組織）或 owner（產權擁有方）；只顯示在畫面，不印在文件上。沒有附件的合約是 null。
    */
   equipment: { movableId: string; kind: string; name: string; provider: 'host' | 'owner'; providerLabel: string }[] | null;
+  /**
+   * 隨契約書附上的附件頁（#862）：包租契約書範本 v4 以上有附件一與附件三，連到 /contracts/[id]/attachments/[kind]。
+   * 沒有附件頁的合約是 null 或不帶。
+   */
+  attachments?: { kind: 'condition' | 'repair'; label: string }[] | null;
   /** 委託標的清單：每個租賃單位的委託範圍。 */
   targets: { unit: string; scope: string[] }[] | null;
   conditionReport: string | null;

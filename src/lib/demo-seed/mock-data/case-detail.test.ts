@@ -168,3 +168,21 @@ describe('帳號', () => {
     expect(resolveDemoDetailAccount('lin@example.com')).toBe('lin@example.com');
   });
 });
+
+describe('期限的依據（#900）', () => {
+  it('我的待辦有期限依據的案件，詳情寫出同一份依據；沒有期限的案件沒有', () => {
+    let withBasis = 0;
+    for (const c of CASES) {
+      const rows = demoTodoRows(c.assignee, SPEC_BASE_DATE).filter((r) => r.caseId === c.code && r.basis);
+      const d = detail(c.code, accountsOf(c.code)[0]);
+      expect(d.deadlines.map((x) => x.basis.label).sort(), c.code).toEqual([...new Set(rows.map((r) => r.basis!.label))].sort());
+      for (const x of d.deadlines) {
+        const row = rows.find((r) => r.basis!.label === x.basis.label)!;
+        expect(x.basis).toEqual(row.basis);
+        expect(x.dueText).toBe(row.dueText);
+        withBasis += 1;
+      }
+    }
+    expect(withBasis).toBeGreaterThan(0);
+  });
+});

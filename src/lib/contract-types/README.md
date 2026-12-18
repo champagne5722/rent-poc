@@ -74,7 +74,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 |---|---|---|---|---|
 | `lease` | 住宅租賃契約書 | 出租人 | 承租人 | `residential-lease` v6 |
 | `management` | 租賃住宅委託管理契約書 | 委託人 | 受託人 | `management-agreement` v4（v3 起條文逐點對應公告，MIL-238） |
-| `master_lease` | 住宅包租契約書 | 出租人（屋主） | 包租業 | `master-lease-agreement` v3（v4 已登記，還不是現行版本，見下方） |
+| `master_lease` | 住宅包租契約書 | 出租人（屋主） | 包租業 | `master-lease-agreement` v4（現行版本；v4 起附件一與附件三在同一份文件，見下方） |
 | `sublease` | 住宅轉租契約書 | 包租業 | 承租人 | `sublease-agreement` v3 |
 
 - 文件改印法定稱謂與法定文件名（MIL-204）：租賃 v3、委託管理 v2、包租與轉租 v2 起，PDF 標題用法定文件名，當事人、條文與簽署欄用法定稱謂，不印「甲方」「乙方」。舊版範本的合約維持原文，已建立與已完成的合約不因平台改版而改變。判定在 `src/lib/labels` 的 `STATUTORY_TITLES_SINCE_VERSION` 與 `src/lib/contract-clauses.ts` 的 `documentUsesStatutoryTitles(contractType, binding)`，沒綁版本的早期合約視為 v1。
@@ -101,6 +101,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 - 立約日（`fields.contractDate`）印在第二十二條、契約書的簽署欄、附件二與附件三。附件二的立約日就是它，不是簽署完成日。
 - 日期文字分線上與紙本（`signingMethod`）。紙本的包租契約書把附件二接在最後面一起列印、一起簽，附件二跟著契約書的結果走（`src/lib/case-documents/paper.ts`）。
 - 已綁 v3 的包租合約不受影響，條文、PDF 與檢核都照 v3。
+- 附件一與附件三的填寫畫面在 `/contracts/[id]/attachments/[annex]?ui=next`（`annex` 是 `condition` 或 `repair`，元件 `src/components/contract-annex/`，資料與編輯函式 `src/lib/contract-annex/`）。草稿可以填，送簽之後畫面沒有輸入與儲存。網址的 id 是 ULID 時讀資料庫（`src/lib/contract-annex/load.ts`，範本 v4 以上的包租合約才有，其他是找不到），儲存經 `PUT /api/contracts/[id]` 寫回 `fields.conditionAnnex` 與 `fields.repairAnnex`，伺服器端檢查格式與長度；id 是案件代號時讀示範資料，儲存只更新畫面。簽章日期的句子依合約的 `signing_method`（電子或紙本）。文件頁（`/contracts/[id]?ui=next`）的「附件」區段連到這兩頁。包租契約書正式簽約前仍擋在兩點：範本 `legalReviewed` 是 `false`，以及平台不蒐集立契約書人的身分證統一編號。
 
 ## 已知缺口（留給 MIL-76、MIL-77）
 

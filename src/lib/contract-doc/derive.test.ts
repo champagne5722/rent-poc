@@ -321,3 +321,21 @@ describe('contractDocOf：送簽之後不提供改寫', () => {
     expect(Object.keys(doc).filter((k) => /action|edit|delete|revert|redraft/i.test(k))).toEqual([]);
   });
 });
+
+describe('contractDocOf：附件（#862）', () => {
+  const masterLease = (templateVersion: number, contract_type: Contract['contract_type'] = 'master_lease') =>
+    contractDocOf(input({ contract: contract({ contract_type, fields: { ...leaseFields, templateVersion } } as Partial<Contract>), caseRecord: { id: CASE_ID, title: 't', caseKind: contract_type, state: 'draft' } }));
+
+  it('包租契約書範本 v4 以上有附件一與附件三，順序照官方', () => {
+    expect(masterLease(4).attachments).toEqual([
+      { kind: 'condition', label: '附件一　租賃標的現況確認書' },
+      { kind: 'repair', label: '附件三　出租人負擔修繕費用之項目及範圍確認書' },
+    ]);
+  });
+
+  it('包租契約書 v3 以下與其他合約類型沒有附件', () => {
+    expect(masterLease(3).attachments).toBeNull();
+    expect(masterLease(6, 'lease').attachments).toBeNull();
+    expect(masterLease(6, 'sublease').attachments).toBeNull();
+  });
+});
