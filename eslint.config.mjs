@@ -70,6 +70,8 @@ const eslintConfig = defineConfig([
     // 不屬於本專案的程式碼：agent skills 與 pdf.js worker
     ".claude/**",
     "public/pdf.worker.min.mjs",
+    // 知識庫（docs/km）是另一個 Vite 程式，有自己的 tsconfig 與 oxlint。
+    "docs/km/**",
     // ReUI 的元件原始碼（#778）：從 ReUI registry 原樣取得，比照第三方套件不改寫，升級時整批替換。
     // 用到它們的頁面（例如 src/components/property-next）照常檢查。
     "src/components/reui/ui/**",

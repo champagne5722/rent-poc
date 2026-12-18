@@ -1,0 +1,472 @@
+{
+ "features": [
+  {
+   "id": "F01",
+   "goal": "管理資產",
+   "name": "登錄物件，平台核對產權",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "登錄申請、物件成立與共有",
+     "issue": 217
+    },
+    {
+     "name": "產權錨點、租賃單位、重複偵測",
+     "issue": 198
+    },
+    {
+     "name": "物件換手後，已簽契約與草稿的處理",
+     "issue": 215
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-17",
+    "D-20",
+    "D-21"
+   ],
+   "adrs": [
+    "0093",
+    "0095"
+   ]
+  },
+  {
+   "id": "F02",
+   "goal": "管理資產",
+   "name": "記錄誰擁有資產（家族、法人、共有）",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "所有權人與持有關係",
+     "issue": 416
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-17",
+    "D-21",
+    "D-20"
+   ],
+   "adrs": [
+    "0093",
+    "0095"
+   ]
+  },
+  {
+   "id": "F03",
+   "goal": "管理資產",
+   "name": "登記動產（家具、設備）",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "資產與動產",
+     "issue": 461
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-17",
+    "D-18"
+   ],
+   "adrs": [
+    "0092"
+   ]
+  },
+  {
+   "id": "F04",
+   "goal": "管理資產",
+   "name": "屋主看自己的資產總覽",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "屋主資產總覽 v1（總覽接線）",
+     "issue": null
+    },
+    {
+     "name": "總覽的帳務欄位與帳務更新日",
+     "issue": 202
+    },
+    {
+     "name": "首頁「需要注意的事」",
+     "issue": 438
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-22",
+    "D-23"
+   ],
+   "adrs": []
+  },
+  {
+   "id": "F05",
+   "goal": "讓資產流動",
+   "name": "完成四種租賃簽約（租賃、委託管理、包租、轉租）",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "案件：四種租賃合約從物件擬約到簽完（含登入與組織）",
+     "issue": null
+    },
+    {
+     "name": "計時器、站內通知與證據檔刪除",
+     "issue": 201
+    },
+    {
+     "name": "委託管理簽約的頁面改版",
+     "issue": 271
+    },
+    {
+     "name": "後台頁面結構的自動檢查",
+     "issue": 277
+    },
+    {
+     "name": "簽完後補租賃單位或換合約",
+     "issue": 216
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-01",
+    "D-02",
+    "D-03",
+    "D-19",
+    "D-20"
+   ],
+   "adrs": [
+    "0094",
+    "0104",
+    "0106"
+   ]
+  },
+  {
+   "id": "F06",
+   "goal": "讓資產流動",
+   "name": "租期中的修繕與點交",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "租期中：修繕與點交",
+     "issue": null
+    },
+    {
+     "name": "退租：押金結算單與退還證明",
+     "issue": 200
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-24"
+   ],
+   "adrs": [
+    "0051",
+    "0100"
+   ]
+  },
+  {
+   "id": "F07",
+   "goal": "讓資產流動",
+   "name": "退租時押金在系統外處理，系統留紀錄",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "系統外結算紀錄後結案",
+     "issue": null
+    }
+   ],
+   "maps": [],
+   "diagrams": [],
+   "adrs": []
+  },
+  {
+   "id": "F08",
+   "goal": "讓資產流動",
+   "name": "換經理人時結束舊案件，續約時重新連結",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "屋主結束案件，續約時重新簽約（取代移交）",
+     "issue": null
+    }
+   ],
+   "maps": [],
+   "diagrams": [],
+   "adrs": []
+  },
+  {
+   "id": "F09",
+   "goal": "讓資產流動",
+   "name": "之後能加買賣、繼承等業務（骨幹）",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "案件骨幹，為買賣與繼承留位置",
+     "issue": 346
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-18",
+    "D-19"
+   ],
+   "adrs": [
+    "0094"
+   ]
+  },
+  {
+   "id": "F10",
+   "goal": "用合約保障",
+   "name": "合約能線上簽署或紙本簽署",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "合約線上簽署、紙本簽署與簽章分流",
+     "issue": null
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-19",
+    "D-24"
+   ],
+   "adrs": [
+    "0018"
+   ]
+  },
+  {
+   "id": "F11",
+   "goal": "用合約保障",
+   "name": "簽署前驗證簽署人身分（簡訊）",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "簽署人身分驗證（簡訊）",
+     "issue": 505
+    }
+   ],
+   "maps": [],
+   "diagrams": [],
+   "adrs": [
+    "0098"
+   ]
+  },
+  {
+   "id": "F12",
+   "goal": "用合約保障",
+   "name": "共有人同意書能電子簽署",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "共有人同意書的電子簽署",
+     "issue": 505
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-20"
+   ],
+   "adrs": [
+    "0096",
+    "0097",
+    "0099"
+   ]
+  },
+  {
+   "id": "F13",
+   "goal": "平台能營運",
+   "name": "使用者註冊與第一次使用",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "使用者的入口、註冊與第一次使用",
+     "issue": 382
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-21"
+   ],
+   "adrs": [
+    "0093"
+   ]
+  },
+  {
+   "id": "F14",
+   "goal": "平台能營運",
+   "name": "平台營運者的員工、權限與審核",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "營運端的員工、部門、角色與權限",
+     "issue": 366
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-22",
+    "D-23"
+   ],
+   "adrs": []
+  },
+  {
+   "id": "F15",
+   "goal": "平台能營運",
+   "name": "平台營運者管理組織與帳號",
+   "phase": "Phase 1",
+   "specs": [
+    {
+     "name": "營運端管理組織與帳號",
+     "issue": 363
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-23"
+   ],
+   "adrs": []
+  },
+  {
+   "id": "F16",
+   "goal": "讓資產流動",
+   "name": "買賣、繼承的簽約",
+   "phase": "Phase 2",
+   "specs": [
+    {
+     "name": "買賣、繼承的簽約",
+     "issue": 336
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-18",
+    "D-22"
+   ],
+   "adrs": [
+    "0094"
+   ]
+  },
+  {
+   "id": "F17",
+   "goal": "開發商業模式",
+   "name": "承租人找房的前台",
+   "phase": "Phase 1",
+   "specs": [],
+   "maps": [
+    767
+   ],
+   "diagrams": [
+    "D-24",
+    "D-22",
+    "D-25",
+    "D-26"
+   ],
+   "adrs": [
+    "0100",
+    "0101",
+    "0102",
+    "0105"
+   ]
+  },
+  {
+   "id": "F18",
+   "goal": "開發商業模式",
+   "name": "資產管理與包租代管的媒合",
+   "phase": "Phase 2",
+   "specs": [],
+   "maps": [],
+   "diagrams": [
+    "D-22"
+   ],
+   "adrs": []
+  },
+  {
+   "id": "F19",
+   "goal": "開發商業模式",
+   "name": "金流：收款、押金結算、對帳與報表",
+   "phase": "Phase 2",
+   "specs": [
+    {
+     "name": "金流：入帳、押金結算、對帳與報表",
+     "issue": 199
+    }
+   ],
+   "maps": [],
+   "diagrams": [
+    "D-22"
+   ],
+   "adrs": [
+    "0103"
+   ]
+  }
+ ],
+ "adrs": {
+  "0093": {
+   "file": "0093-titleholders-users-holdings-separate-org-three-forms-manager-is-a-capability.md",
+   "title": "所有權人、使用者、持有關係三者分開，組織有三種型態且都能有資產，管理方是通過經理人核對的能力"
+  },
+  "0095": {
+   "file": "0095-titleholders-in-global-registry-claimed-by-orgs-holdings-append-only-kind-kept-two-phase-claims-as-list-daily-compare.md",
+   "title": "所有權人放全域登錄區由組織認領，持有關係只增，組織種類欄位保留並分兩階段遷移，登錄申請的主張改成名單"
+  },
+  "0092": {
+   "file": "0092-asset-management-is-the-axis-three-asset-classes-equipment-becomes-movable-assets.md",
+   "title": "系統的主軸是資產管理，資產分三類，設備清單改成放在租賃單位裡的動產"
+  },
+  "0094": {
+   "file": "0094-hierarchy-asset-line-case-contract-lines-are-a-list-six-step-spine.md",
+   "title": "層級是資產、業務、案件、合約，業務是能新增的清單，每一件案件走同一條六步的骨幹"
+  },
+  "0104": {
+   "file": "0104-rental-situations-one-case-per-statutory-contract-one-group-per-property-sublease-follows-master-lease.md",
+   "title": "租賃的情境：每份法定契約是一件獨立的案件，包租一個物件一組，轉租跟著包租結束"
+  },
+  "0106": {
+   "file": "0106-letting-and-management-may-go-to-two-operators-no-cross-operator-collaboration.md",
+   "title": "代租與代管得分屬兩家業者，兩家在平台上不合作，接點只有租約上的經紀人簽章"
+  },
+  "0051": {
+   "file": "0051-handover-settlement-refund-as-signing-subjects.md",
+   "title": "點交證明、押金結算單、退還證明是三種簽署標的，結算單送簽中擋押金寫入"
+  },
+  "0100": {
+   "file": "0100-tenant-is-a-party-not-a-user-login-free-links-repair-report-and-handling-are-two-nodes.md",
+   "title": "承租人是案件的當事人，不是使用者，用免登入連結參與"
+  },
+  "0018": {
+   "file": "0018-signer-bound-to-practitioner-signature-routing-rules.md",
+   "title": "簽章人綁定執業人員，簽署序列由簽章分流規則決定"
+  },
+  "0098": {
+   "file": "0098-signer-verification-is-a-signing-module-deployment-setting-default-sms-phone-in-memory.md",
+   "title": "簽署人驗證是簽署模組的部署設定，同意書與四種合約共用，預設 `sms`，手機號碼只在記憶體傳遞"
+  },
+  "0096": {
+   "file": "0096-consent-invitation-link-derived-by-hmac-not-stored-two-delivery-ways-platform-may-send.md",
+   "title": "同意邀請連結由伺服器密鑰推導、資料庫不存明碼，邀請有兩種送出方式，「平台不寄信」只限紙本確認連結"
+  },
+  "0097": {
+   "file": "0097-co-owner-consent-is-a-signing-subject-one-task-per-co-owner-platform-keeps-evidence.md",
+   "title": "共有人同意書是簽署標的 `co_owner_consent`，每位共有人一個簽署任務，簽署證據由平台自己保存"
+  },
+  "0099": {
+   "file": "0099-consent-has-two-acquisition-ways-paper-upload-is-the-exit-from-electronic-form.md",
+   "title": "共有人同意書有兩種取得方式，紙本上傳是電子形式的反對出口"
+  },
+  "0101": {
+   "file": "0101-listing-is-built-on-rental-unit-lister-by-legal-qualification.md",
+   "title": "刊登建在租賃單位，刊登者依法定資格決定"
+  },
+  "0102": {
+   "file": "0102-front-site-is-a-591-like-rental-search-site-styled-after-airbnb.md",
+   "title": "前台是類似 591 的找房網站，外觀參考 Airbnb，不像 AI 產生的範本"
+  },
+  "0105": {
+   "file": "0105-phase-1-is-backoffice-plus-rental-front-site-system-development-only.md",
+   "title": "Phase 1 是後台加租屋前台，完成條件只算系統開發"
+  },
+  "0103": {
+   "file": "0103-platform-lets-users-manage-and-move-assets-under-contracts-pricing-deferred-billed-to-orgs.md",
+   "title": "平台讓使用者管理與流動資產，用合約保障。定價不在現階段定，收費的對象是組織"
+  }
+ }
+}
