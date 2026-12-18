@@ -1,0 +1,34 @@
+import { expect, test } from '@playwright/test';
+import { newUserContext } from '../baseline/session';
+
+// #940：多個使用者同時開著頁面的流程測試（例如五種業務），任一頁第一次打到還沒編譯的路由時，
+// next dev 重新編譯，接著把新的編譯雜湊（sync 訊息）送給所有已連線的頁面。頁面收到和連線時不同的雜湊，
+// 就當成伺服器重啟而整頁重載，打斷正在進行的換頁與點擊。這個測試確認測試用的 context 不會被這樣重載。
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+// 預熱（e2e/setup/auth.setup.ts）沒有走過的頁面。換成已預熱的頁面就不會觸發編譯，測試失去意義。
+// 除了前台 /rent，其他頁面要登入才會編譯（沒登入時 proxy 直接導到登入頁），所以另一頁用預熱存下的登入狀態。
+const UNWARMED_PATHS = ['/rent', '/requests', '/cases', '/inquiries', '/settings/members', '/registrations', '/payment-accounts'];
+
+test('其他頁面第一次編譯新路由時，已開著的頁面不會整頁重載', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const watched = await (await newUserContext(browser)).newPage();
+  await watched.goto('/login');
+  await expect(watched.getByRole('button', { name: '寄送驗證碼' })).toBeVisible();
+  const navigations: string[] = [];
+  watched.on('framenavigated', (frame) => {
+    if (frame === watched.mainFrame()) navigations.push(frame.url());
+  });
+
+  const other = await (await newUserContext(browser, { storageState: 'e2e-results/.auth/state.json' })).newPage();
+  for (const path of UNWARMED_PATHS) {
+    await other.goto(path).catch(() => undefined);
+    // 重載發生在編譯完成後的幾秒內
+    await other.waitForTimeout(4_000);
+  }
+  await other.waitForTimeout(6_000);
+  expect(navigations, '開著的登入頁被整頁重載').toEqual([]);
+  await watched.context().close();
+  await other.context().close();
+});
