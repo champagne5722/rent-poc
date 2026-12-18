@@ -30,7 +30,14 @@ export function registerTsHooks() {
         const file = resolveFile(base);
         if (file) return { url: pathToFileURL(file).href, shortCircuit: true };
       }
-      return nextResolve(specifier, context);
+      try {
+        return nextResolve(specifier, context);
+      } catch (error) {
+        // 沒有 exports 的套件子路徑（例如 next/headers）在 Node 的 ESM 要寫副檔名。打包器會自己補，這裡補 .js 再試一次
+        const bareSubpath = !specifier.startsWith('.') && !specifier.startsWith('/') && !specifier.startsWith('node:') && specifier.includes('/') && !path.extname(specifier);
+        if (error?.code === 'ERR_MODULE_NOT_FOUND' && bareSubpath) return nextResolve(`${specifier}.js`, context);
+        throw error;
+      }
     },
     load(url, context, nextLoad) {
       if (!url.startsWith('file:')) return nextLoad(url, context);

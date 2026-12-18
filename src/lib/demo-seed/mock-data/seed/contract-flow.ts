@@ -1,0 +1,87 @@
+import { getContract, saveDraft, setReviewDelivery } from '../../../contracts';
+import { sendContractForSigning, type ContractSendResult } from '../../../contracts/send';
+import { defaultFieldRect } from '../../../signature-layout';
+import { routeSignatures } from '../../../signature-routing';
+import { loadContractRoutingFacts } from '../../../signature-routing/repository';
+import { getMandateItems } from '../../../mandate-schedule/repository';
+import { statusAnnexPageMap } from '../../../status-annex/server';
+import { signatureBlockLayout } from '../../../pdf-layout';
+import type { Contract, ContractFields, SignatureField } from '../../../types';
+import type { OrgTx } from '../../../pg/with-tx';
+import type { SeedSigning } from './signing';
+
+// 合約從草稿走到送簽、簽署與完成的共用流程（build-order：contracts_content、contracts_state）。
+// 每一步都呼叫正式的函式（送簽核心、簽署模組），時間用回溯的值；資料庫只對 demo_seeder 放行，並在稽核鏈留下紀錄（ADR-0115）。
+
+export class FlowBlocked extends Error {}
+
+export interface ContractTimes {
+  /** 審閱期的交付日（臺北日期）。沒有審閱期的合約類型不用。 */
+  deliveredOn?: string;
+  sentAt: Date;
+  /** 每位簽署人簽署的時間，依簽署順序。比簽署人少時，只推進到這裡。 */
+  signedAt: readonly Date[];
+  /** 全員簽完後完成的時間。 */
+  completedAt?: Date;
+}
+
+export async function contractIdOfCase(s: SeedSigning, caseId: string): Promise<string> {
+  const id = await s.inOrg(async (tx) => (await tx.query<{ id: string }>('SELECT id FROM org.contracts WHERE case_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1', [caseId])).rows[0]?.id);
+  if (!id) throw new FlowBlocked('案件沒有合約草稿');
+  return id;
+}
+
+/** 簽名框：依分流規則算出的每個席位各一框，落點用編輯器的預設值。需要現況確認附件頁簽章的席位另在附件頁加一框。 */
+export async function signatureFieldsFor(tx: OrgTx, contract: Contract): Promise<SignatureField[]> {
+  const loaded = await loadContractRoutingFacts(tx, contract.id);
+  if (!loaded.ok) throw new FlowBlocked(loaded.reason);
+  const route = routeSignatures(loaded.facts);
+  if (route.kind !== 'sequence') throw new FlowBlocked('這份合約的分流規則不送簽');
+  const items = contract.contract_type === 'management' ? await getMandateItems(tx, contract.id) : undefined;
+  const pages = await statusAnnexPageMap(contract, items);
+  const seats = route.plan.seats;
+  const blockSeats = seats.map((seat) => ({ role: seat.role, slot: seat.ruleId }));
+  void signatureBlockLayout;
+  const signaturePage = pages?.signaturePage ?? 0;
+  const fields: SignatureField[] = [];
+  for (const seat of seats) {
+    const base = { signer: seat.role, slot: seat.ruleId } as const;
+    const place = (page: number): SignatureField => {
+      const rect = defaultFieldRect({ ...base, seats: blockSeats, page, signaturePage, ...(pages?.statusAnnexPage != null ? { statusAnnex: { page: pages.statusAnnexPage, slots: seats.filter((s) => s.requiredFieldPages.includes('status_annex')).map((s) => s.ruleId) } } : {}), existing: fields });
+      return { id: `f-${seat.ruleId}-${page}`, ...base, page, ...rect };
+    };
+    fields.push(place(signaturePage));
+    if (seat.requiredFieldPages.includes('status_annex') && pages?.statusAnnexPage != null) fields.push(place(pages.statusAnnexPage));
+  }
+  return fields;
+}
+
+/** 寫入欄位與簽名框，再記交付日（欄位一動資料庫會清掉交付日，所以交付日排最後）。 */
+export async function fillAndDeliver(s: SeedSigning, contractId: string, patch: Partial<ContractFields> | Record<string, unknown>, times: ContractTimes, at: Date): Promise<void> {
+  await s.inOrg(async (tx) => {
+    const current = await getContract(tx, contractId, 'update');
+    if (!current) throw new FlowBlocked('合約不存在');
+    const fields = { ...current.fields, ...patch } as ContractFields;
+    await saveDraft(tx, contractId, { fields, signature_fields: current.signature_fields }, at);
+    const withFields = (await getContract(tx, contractId))!;
+    const signature_fields = await signatureFieldsFor(tx, withFields);
+    await saveDraft(tx, contractId, { fields, signature_fields }, at);
+    if (times.deliveredOn) await setReviewDelivery(tx, contractId, times.deliveredOn);
+  });
+}
+
+export async function sendAndSign(s: SeedSigning, contractId: string, times: ContractTimes): Promise<ContractSendResult> {
+  s.setClock(times.sentAt);
+  const sent = await sendContractForSigning({ inOrg: s.inOrg, signing: s.signing, now: times.sentAt }, contractId, 'online');
+  if (sent.kind !== 'sent') return sent;
+  const subject = { type: 'contract', id: contractId } as const;
+  for (const at of times.signedAt) {
+    s.setClock(at);
+    await s.signing.simulateEvent(subject, 'signed', undefined, { at });
+  }
+  if (times.completedAt) {
+    s.setClock(times.completedAt);
+    await s.signing.simulateEvent(subject, 'completed', undefined, { at: times.completedAt });
+  }
+  return sent;
+}

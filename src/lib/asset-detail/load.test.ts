@@ -103,24 +103,24 @@ describe('屋主讀自己的資產', () => {
   });
 
   it('屋主看得到自己主辦與業者主辦的案件（屋主是當事人），每一筆有種類、狀態、期間欄與主辦', async () => {
-    // RE-17：屋主委託全方位租賃招租（委託租賃的草稿）
+    // RE-17：屋主委託全方位租賃招租（委託租賃 R-04，第二批已送簽，輪到屋主簽）
     const d = await detailOf('林小姐', 'RE-17');
     const entries = d.timeline.flatMap((g) => g.entries);
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ caseName: '委託租賃案件', host: '全方位租賃股份有限公司', stateLabel: '草稿', units: ['整戶'] });
+    expect(entries[0]).toMatchObject({ caseName: '委託租賃案件', host: '全方位租賃股份有限公司', stateLabel: '簽署中', units: ['整戶'] });
     expect(d.timeline.map((g) => g.label)).toEqual(['即將開始']);
-    // 草稿還沒決定任何事：管理方與出租方式都還沒有
-    expect(fact(d, '管理方')).toEqual(['沒有委託的管理方']);
-    expect(fact(d, '出租方式')).toEqual(['還沒有出租安排']);
+    // 送簽之後的委託租賃算管理方，出租方式是純代租（case-model 的 deriveManagers 不算草稿與已結束）
+    expect(fact(d, '管理方')).toEqual(['全方位租賃股份有限公司（委託租賃案件）']);
+    expect(fact(d, '出租方式')).toEqual(['純代租']);
     // RE-02：屋主自己主辦的租賃案件，已放棄的排在已結束
     const own = await detailOf('林小姐', 'RE-02');
     expect(own.timeline.map((g) => g.label)).toEqual(['即將開始', '已結束']);
     expect(own.timeline.flatMap((g) => g.entries).every((e) => e.host === '林小姐')).toBe(true);
   });
 
-  it('同一件資產上兩家業者各辦一件，屋主兩件都看得到', async () => {
+  it('同一件資產上兩家業者各辦一件，屋主兩件都看得到（另有屋主自己的租約 L-06e）', async () => {
     const d = await detailOf('王先生', 'RE-08');
-    expect(d.timeline.flatMap((g) => g.entries).map((e) => e.host).sort()).toEqual(['大城不動產經紀股份有限公司', '安家租賃管理股份有限公司']);
+    expect(d.timeline.flatMap((g) => g.entries).map((e) => e.host).sort()).toEqual(['大城不動產經紀股份有限公司', '安家租賃管理股份有限公司', '王先生']);
   });
 
   it('新增案件的選項來自資料庫判定的案件種類', async () => {

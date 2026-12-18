@@ -24,6 +24,7 @@ export default function CaseListPeek({ row, caseName }: { row: CaseListRow; case
       <dl className={LIST}>
         <Item label="案件">{caseName}</Item>
         <Item label="狀態">{statusPresentation('case', row.state).label}</Item>
+        {row.source === 'demo' && <Item label="資料">示範資料，還沒寫進資料庫</Item>}
         {row.blockedBy.length > 0 && <Item label="被擋住">等{row.blockedBy.join('、')}生效</Item>}
         {row.facts.map((fact) => (
           <Item key={fact.label} label={fact.label}>

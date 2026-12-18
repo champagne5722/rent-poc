@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { completeRequestForCase } from '@/lib/mandate-requests/link-repository';
 import { getContract } from '@/lib/contracts';
 import { createPropertyAt } from '@/lib/ownership/test-kit';
+import { createSubletUnit } from '@/lib/properties';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { completeSubleaseConsentInTx } from '@/lib/case-documents/test-kit';
 import { onContractOutcomeForCase, onContractSentForCase } from '@/lib/case-store/contract-subscription';
@@ -517,5 +518,105 @@ describe('包租合約簽完：案件生效，申請完成（決定 6，訂閱�
     // 申請完成之後，業者仍然讀得到物件，轉租案件建得起來
     actAsPractice();
     expect((await post({ property_id: g.propertyId, case_kind: 'sublease' })).status).toBe(201);
+  });
+});
+
+describe('住宅包租申請含同一物件的多個租賃單位：一件包租案件涵蓋全部（ADR-0116）', () => {
+  const asPractice = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
+  const requestStatus = async (requestId: string) =>
+    (await kit.asOwner(async (db) => (await db.query<{ status: string }>('SELECT status FROM registry.mandate_requests WHERE id = $1', [requestId])).rows[0])).status;
+  const targetsOf = async (caseId: string) =>
+    (await practiceRows<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.case_targets WHERE case_id = $1 ORDER BY rental_unit_id', [caseId])).map((r) => r.rental_unit_id);
+
+  /** 屋主在同一個物件下新增分租單位，加進同一份申請；業者組織也有對應的物件列。 */
+  async function addSiblingUnit(g: { requestId: string; ownerPropertyId: string }, label: string): Promise<{ propertyId: string; unitId: string }> {
+    const created = await withTx({ kind: 'org', orgId: kit.orgB, partyId: TEST_PARTY_ID }, (tx) =>
+      createSubletUnit(tx, g.ownerPropertyId, { label, floor: null, name: null, type: '套房', confirmed: true }),
+    );
+    if (created.kind !== 'created') throw new Error(`新增分租單位失敗：${created.kind}`);
+    const propertyId = newUlid();
+    await kit.asOwner(async (db) => {
+      await db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [g.requestId, created.unitId]);
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      try {
+        await db.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address, source_request_id) VALUES ($1, $2, $3, $4, '地址', $5)`, [
+          propertyId,
+          kit.orgA,
+          created.unitId,
+          label,
+          g.requestId,
+        ]);
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+    });
+    return { propertyId, unitId: created.unitId };
+  }
+
+  /** 送簽、全員簽完、附件二完成。 */
+  async function signAndComplete(contract: { id: string; caseId: string }): Promise<void> {
+    await fillDraft(contract.id);
+    await asPractice(async (tx) => onContractSentForCase(tx, (await getContract(tx, contract.id))!));
+    await kit.asOwner(async (db) => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+      await db.query(`UPDATE org.contracts SET status = 'completed' WHERE id = $1`, [contract.id]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    await asPractice((tx) => onContractOutcomeForCase(tx, contract.id, { type: 'completed' }));
+    await asPractice((tx) => completeSubleaseConsentInTx(tx, contract.caseId));
+  }
+
+  it('建案時帶入申請在同一物件的每個租賃單位；別的物件的單位不帶入', async () => {
+    const g = await grantMasterLease();
+    const a = await addSiblingUnit(g, '0001 房');
+    const b = await addSiblingUnit(g, '0002 房');
+    // 同一份申請另含別的物件：不在這件案件裡（每個物件一件，ADR-0104 決議 3）
+    const other = await createPropertyAt(kit, 'verified', { orgId: kit.orgB });
+    const otherUnit = await withTx({ kind: 'org', orgId: kit.orgB, partyId: TEST_PARTY_ID }, async (tx) =>
+      (await tx.query<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.properties WHERE id = $1', [other])).rows[0].rental_unit_id,
+    );
+    await kit.asOwner((db) => db.query('INSERT INTO registry.mandate_request_units (request_id, rental_unit_id) VALUES ($1, $2)', [g.requestId, otherUnit]));
+
+    actAsPractice();
+    const master = await createMasterLease({ propertyId: a.propertyId, requestId: g.requestId });
+    expect(await targetsOf(master.caseId)).toEqual([g.unitId, a.unitId, b.unitId].sort());
+    // 案件的第一個標的仍是建案時選的物件
+    expect((await practiceRows<{ rental_unit_id: string }>('SELECT rental_unit_id FROM org.cases WHERE id = $1', [master.caseId]))[0].rental_unit_id).toBe(a.unitId);
+  });
+
+  it('同一物件的其他單位已有這份申請的包租案件（未放棄）時，新的包租案件只涵蓋建案時選的單位', async () => {
+    const g = await grantMasterLease();
+    const a = await addSiblingUnit(g, '0001 房');
+    const b = await addSiblingUnit(g, '0002 房');
+    const first = await createMasterLease(g);
+    expect(await targetsOf(first.caseId)).toEqual([g.unitId, a.unitId, b.unitId].sort());
+    actAsPractice();
+    const next = await createMasterLease({ propertyId: a.propertyId, requestId: g.requestId });
+    expect(await targetsOf(next.caseId)).toEqual([a.unitId]);
+  });
+
+  it('包租合約簽完：每個單位都登錄轉租同意，申請轉成已完成，每個單位都建得起轉租案件並連到這件包租案件', async () => {
+    const g = await grantMasterLease();
+    const a = await addSiblingUnit(g, '0001 房');
+    const b = await addSiblingUnit(g, '0002 房');
+    actAsPractice();
+    const master = await createMasterLease({ propertyId: a.propertyId, requestId: g.requestId });
+    await signAndComplete(master);
+    expect(await requestStatus(g.requestId)).toBe('completed');
+
+    const consents = await practiceRows<{ rental_unit_id: string }>(
+      `SELECT rental_unit_id FROM org.leasing_authorities WHERE kind = 'sublease_consent' AND status = 'verified' AND source_case_id = $1 ORDER BY rental_unit_id`,
+      [master.caseId],
+    );
+    expect(consents.map((r) => r.rental_unit_id)).toEqual([g.unitId, a.unitId, b.unitId].sort());
+
+    for (const unit of [a, b]) {
+      actAsPractice();
+      const res = await post({ property_id: unit.propertyId, case_kind: 'sublease' });
+      expect(res.status).toBe(201);
+      const subCaseId = (await json(res)).data.case_id as string;
+      const links = await practiceRows<{ prerequisite_case_id: string }>(`SELECT prerequisite_case_id FROM org.case_links WHERE case_id = $1 AND kind = 'sublet_under'`, [subCaseId]);
+      expect(links).toEqual([{ prerequisite_case_id: master.caseId }]);
+    }
   });
 });
