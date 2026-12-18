@@ -406,7 +406,7 @@ describe('break-glass 使用紀錄（AC11 的資料庫部分）', () => {
   });
 
   it('指定組織時寫在該組織的鏈，組織匯出看得到', async () => {
-    await asSuperuser(f.db, () => f.db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲組織', 'owner')`, [ORG_A]));
+    await asSuperuser(f.db, () => f.db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲組織')`, [ORG_A]));
     await asBreakGlass(() => f.db.query(`SELECT audit.record_break_glass('end', 'INC-1', '完成', $1)`, [ORG_A]));
     const rows = await eventsOf(ORG_A);
     expect(rows.map((r) => r.action)).toEqual(['break_glass.end']);

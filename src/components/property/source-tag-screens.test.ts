@@ -105,7 +105,7 @@ describe('物件詳情', () => {
       roster: null,
       cases: [],
       availableCaseKinds: ['master_lease'],
-      orgKind: 'practice',
+      hostRole: 'practice',
     listing: null,
     canManageListing: false, listingAccess: { blockedReason: null, brokers: null },
     };

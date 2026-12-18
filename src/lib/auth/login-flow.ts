@@ -231,7 +231,7 @@ export async function resolveRequestContext(
       const { session, membership } = checked;
       const base = { userId: session.userId, partyId: session.partyId, requestId };
       if (membership.kind === 'org' && session.identity?.kind === 'org') {
-        return { kind: 'org', orgId: session.identity.orgId, orgKind: membership.orgKind, role: membership.role, ...base };
+        return { kind: 'org', orgId: session.identity.orgId, hasPracticeEntity: membership.hasPracticeEntity, role: membership.role, ...base };
       }
       // org 以外的身分沒有組織欄位。org 身分一定走上面那一支，recheckMembership 保證兩者同時成立
       if (membership.kind === 'org') throw new Error('成員資格與 session 身分不一致');

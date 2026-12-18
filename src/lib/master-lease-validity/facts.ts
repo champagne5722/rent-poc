@@ -52,5 +52,23 @@ export async function loadMasterLeaseSendFacts(
   if (contract.contract_type !== 'sublease') return undefined;
   const caseId = await getContractCaseId(tx, contract.id);
   if (caseId === null) return undefined;
-  return { master: await loadMasterLeaseFactsOfSubleaseCase(tx, caseId), sublease: termOf(contract.fields) };
+  return {
+    master: await loadMasterLeaseFactsOfSubleaseCase(tx, caseId),
+    sublease: termOf(contract.fields),
+    subleaseConsent: await subleaseConsentInForce(tx, caseId),
+  };
+}
+
+/**
+ * 轉租案件連到的包租案件，在呼叫者組織有沒有有效的「轉租同意」出租權源（#855 丙段，ADR-0112 決議 5）。
+ * 權源由附件二完成時登錄，包租案件結束時失效，讀 `org.leasing_authorities`。沒有連結或別的組織的案件回 false。
+ */
+export async function subleaseConsentInForce(tx: OrgTx, subleaseCaseId: string): Promise<boolean> {
+  const { rows } = await tx.query<{ ok: boolean }>(
+    `SELECT coalesce(org.sublease_consent_in_force(org.case_prerequisite_id(s.org_id, s.id, 'sublet_under')), false) AS ok
+       FROM org.cases s
+      WHERE s.id = $1 AND s.case_kind = 'sublease' AND s.org_id = current_setting('app.org_id', true)`,
+    [subleaseCaseId],
+  );
+  return rows[0]?.ok ?? false;
 }

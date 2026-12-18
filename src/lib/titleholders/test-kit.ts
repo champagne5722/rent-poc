@@ -16,6 +16,8 @@ export interface TitleholderInput {
   taxId?: string | null;
   /** 代表人的遮罩姓名。自然人必須是空。 */
   representativeMasked?: string | null;
+  /** 組織自己的（own，預設）或外人（external，例如出租設備的公司）。外人不當動產的預設持有人（#855 丙段）。 */
+  relation?: 'own' | 'external';
 }
 
 export interface TitleholderRow {
@@ -58,13 +60,16 @@ export async function createTitleholder(
   tx: OrgTx,
   input: TitleholderInput = DEFAULT_NATURAL,
   id: string = newUlid(),
+  now: Date = new Date(),
 ): Promise<{ id: string } & WriteResult> {
-  const { rows } = await tx.query<WriteResult>('SELECT * FROM registry.create_titleholder($1, $2, $3, $4, $5)', [
+  const { rows } = await tx.query<WriteResult>('SELECT * FROM registry.create_titleholder($1, $2, $3, $4, $5, $6, $7)', [
     id,
     input.kind,
     input.name,
     input.taxId ?? null,
     input.representativeMasked ?? null,
+    input.relation ?? 'own',
+    now,
   ]);
   return { id, ...rows[0] };
 }

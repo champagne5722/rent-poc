@@ -21,7 +21,7 @@ beforeEach(async () => {
   db = await testDb.fresh();
   withTx = createWithTx(pgliteDriver(db));
   [orgA, orgB] = [newUlid(), newUlid()];
-  await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲', 'practice'), ($2, '乙', 'practice')`, [orgA, orgB]));
+  await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲'), ($2, '乙')`, [orgA, orgB]));
 });
 
 const inA = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: orgA }, fn);

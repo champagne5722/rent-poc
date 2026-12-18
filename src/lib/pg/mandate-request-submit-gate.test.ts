@@ -42,7 +42,7 @@ beforeEach(async () => {
 /** 重置資料庫之後重建業者的種子：業者組織、執業主體與已驗證的委託管理業別。 */
 async function seedPractice(): Promise<void> {
   await kit.asOwner(async (db) => {
-    await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲業者', 'practice')`, [PRACTICE_ORG]);
+    await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲業者')`, [PRACTICE_ORG]);
     await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'practice@example.com', 'practice')`, [PRACTICE_PARTY]);
     await db.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '12345678', '甲業者有限公司', 'company', $2)`, [
       ENTITY_ID,
@@ -338,8 +338,8 @@ describe('選單：submittable_unit_ids 與 owner_unit_options', () => {
     expect(await probe(mine.unitId)).toEqual([]);
   });
 
-  it('owner_unit_options 只有屋主組織的成員能呼叫：業者組織與營運者脈絡被拒。submittable_unit_ids 營運者脈絡被拒', async () => {
-    await expect(inOrg(PRACTICE_ORG, (tx) => tx.query('SELECT * FROM registry.owner_unit_options()'))).rejects.toThrow(/必須由屋主組織的成員呼叫/);
+  it('owner_unit_options：業者的組織也能持有資產，只讀到自己的（#855 丙段）。營運者脈絡被拒。submittable_unit_ids 營運者脈絡被拒', async () => {
+    expect((await inOrg(PRACTICE_ORG, (tx) => tx.query('SELECT * FROM registry.owner_unit_options()'))).rows).toEqual([]);
     await ensureOperator();
     await expect(operatorIn(kit.orgA, 'desk:test', (tx) => tx.query('SELECT * FROM registry.owner_unit_options()'))).rejects.toThrow(/必須由屋主組織的成員呼叫/);
     await expect(operatorIn(kit.orgA, 'desk:test', (tx) => tx.query('SELECT * FROM registry.submittable_unit_ids(NULL)'))).rejects.toThrow(/必須由組織成員呼叫/);
@@ -383,11 +383,11 @@ describe('進度：owner_request_progress', () => {
     expect(steps[noDraft]).toBe('not_confirmed');
   });
 
-  it('別的組織的申請 ID 與不存在的 ID：零列，逐位元相同。業者組織與營運者脈絡被拒', async () => {
+  it('別的組織的申請 ID 與不存在的 ID：零列，逐位元相同，發出申請的業者也一樣。營運者脈絡被拒', async () => {
     const requestId = await seedRequest(kit.orgA);
     expect(await progressOf(kit.orgB, requestId)).toEqual(await progressOf(kit.orgB, newUlid()));
     expect(await progressOf(kit.orgB, requestId)).toEqual([]);
-    await expect(inOrg(PRACTICE_ORG, (tx) => tx.query('SELECT * FROM registry.owner_request_progress($1, $2)', [requestId, NOW]))).rejects.toThrow(/必須由屋主組織的成員呼叫/);
+    expect((await inOrg(PRACTICE_ORG, (tx) => tx.query('SELECT * FROM registry.owner_request_progress($1, $2)', [requestId, NOW]))).rows).toEqual([]);
     await ensureOperator();
     await expect(operatorIn(kit.orgA, 'desk:test', (tx) => tx.query('SELECT * FROM registry.owner_request_progress($1, $2)', [requestId, NOW]))).rejects.toThrow(
       /必須由屋主組織的成員呼叫/,

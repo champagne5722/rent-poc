@@ -212,7 +212,7 @@ describe('POST /api/mandate-requests/[id]/link：重新產生連結', () => {
     expect(asOwner.status).toBe(200);
     expect(oldAsOwner.status).toBe(404);
     // 另一個屋主組織拿到新連結也用不了
-    actAsContext({ kind: 'org', orgId: pk.kit.orgB, orgKind: 'owner', userId: owner.userId, partyId: owner.partyId, role: 'admin', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: pk.kit.orgB, hasPracticeEntity: false, userId: owner.userId, partyId: owner.partyId, role: 'admin', requestId: 't' });
     expect((await snapshot(await getLink(jsonRequest('/x', 'GET'), linkCtx(newCode)))).status).toBe(404);
   });
 

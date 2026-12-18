@@ -26,8 +26,7 @@ export default async function NewContractPage({ searchParams }: { searchParams: 
     if (!(error instanceof Unauthenticated)) throw error;
     redirect(`/login?next=${encodeURIComponent(newCaseHref(params.propertyId, params.kind, params.requestId))}`);
   }
-  // 平台營運者的組織沒有物件，也不建案件
-  if (result.kind !== 'ok' || result.orgKind === 'platform') redirect(PROPERTY_LIST_HREF);
+  if (result.kind !== 'ok') redirect(PROPERTY_LIST_HREF);
 
-  return <NewContractWizard property={result.property} kind={params.kind} orgKind={result.orgKind} requestId={params.requestId} />;
+  return <NewContractWizard property={result.property} kind={params.kind} hostRole={result.hostRole} requestId={params.requestId} />;
 }

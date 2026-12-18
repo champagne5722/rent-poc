@@ -37,9 +37,9 @@ describe.skipIf(!adminUrl)('registry.signing_view：真實 PostgreSQL', () => {
     await withClusterLock(adminUrl!, async () => {
       await migrate(fromPgClient(admin), { dir: MIGRATIONS_DIR, runAs: 'app_owner' });
     });
-    await admin.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲', 'practice')`, [id.practiceOrg]);
+    await admin.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲')`, [id.practiceOrg]);
     for (const [org, name] of [[id.selecting, '選人'], [id.unrelated, '無關'], [id.bound, '綁定']]) {
-      await admin.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, $2, 'owner')`, [org, name]);
+      await admin.query(`INSERT INTO control.orgs (id, name) VALUES ($1, $2)`, [org, name]);
     }
     await admin.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'x@example.com', '王小明')`, [id.party]);
     await admin.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '11111111', '甲', 'company', $2)`, [id.entity, id.practiceOrg]);

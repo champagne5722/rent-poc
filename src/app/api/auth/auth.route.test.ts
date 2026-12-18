@@ -97,7 +97,7 @@ describe('POST /api/auth/verify', () => {
     expect(setCookie).not.toContain('owner@example.com');
 
     const token = readSessionToken(setCookie.split(';')[0])!;
-    expect(await resolveRequestContext(token, new Date(), 'r')).toMatchObject({ kind: 'org', orgKind: 'owner', role: 'admin' });
+    expect(await resolveRequestContext(token, new Date(), 'r')).toMatchObject({ kind: 'org', hasPracticeEntity: false, role: 'admin' });
   });
 
   it('沒有任何組織身分的帳號：登入成功但導向說明頁', async () => {

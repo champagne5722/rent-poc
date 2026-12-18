@@ -118,14 +118,14 @@ describe('執業主體端', () => {
 describe('執業主體端的角色把關（authorize）', () => {
   it('唯讀成員看得到登錄進度，送件被拒，什麼都沒寫入；屋主組織看登錄進度回 403', async () => {
     const account = await kit.practiceAccount('a@example.com');
-    actAsContext({ kind: 'org', orgId: account.orgId, orgKind: 'practice', userId: account.userId, partyId: account.partyId, role: 'viewer', requestId: 'test' });
+    actAsContext({ kind: 'org', orgId: account.orgId, hasPracticeEntity: true, userId: account.userId, partyId: account.partyId, role: 'viewer', requestId: 'test' });
     const view = await registrationRoute();
     expect(view.status).toBe(200);
     expect((await json(view)).data.canSubmit).toBe(false);
     expect((await submitRoute(submitForm())).status).toBe(403);
     expect(await kit.registry('SELECT 1 FROM vault.credential_evidence')).toHaveLength(0);
 
-    actAsContext({ kind: 'org', orgId: account.orgId, orgKind: 'owner', userId: account.userId, partyId: account.partyId, role: 'admin', requestId: 'test' });
+    actAsContext({ kind: 'org', orgId: account.orgId, hasPracticeEntity: false, userId: account.userId, partyId: account.partyId, role: 'admin', requestId: 'test' });
     expect((await registrationRoute()).status).toBe(403);
   });
 });

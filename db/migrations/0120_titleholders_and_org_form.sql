@@ -248,69 +248,7 @@ END
 $$;
 REVOKE ALL ON FUNCTION registry.append_titleholder_version(text, text, text, text, text, text, text) FROM PUBLIC;
 
--- registry.create_titleholder：組織的管理員建立所有權人
--- 誰能呼叫：app_rw，在組織脈絡內，呼叫者必須是 app.org_id 組織的 admin。營運者脈絡與非成員被拒（42501）。
--- 同一交易寫入核心、第一版、認領（認領的組織是 app.org_id，沒有參數可以指定別的組織）與稽核事件 titleholder.create。
--- 回一列 (outcome, detail)：
---   created   建立成功，detail 為空。
---   invalid   值不合規，detail 是原因碼（registry.titleholder_value_problem）。不寫任何列。
---   id_taken  編號已被使用。編號是呼叫端產生的 ULID，不可猜，所以這個回應不洩漏別人的資料。
--- 稽核事件的 payload：所有權人編號與寫入的欄位名稱（沒有值的欄位不列）。
-CREATE FUNCTION registry.create_titleholder(p_id text, p_kind text, p_name text, p_tax_id text, p_representative text)
-RETURNS TABLE (outcome text, detail text)
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = registry, pg_temp
-AS $$
-#variable_conflict use_column
-DECLARE
-  v_org     text := nullif(current_setting('app.org_id', true), '');
-  v_party   text := nullif(current_setting('app.party_id', true), '');
-  v_name    text := btrim(p_name);
-  v_rep     text := nullif(btrim(p_representative), '');
-  v_tax     text := nullif(btrim(p_tax_id), '');
-  v_problem text;
-  v_fields  jsonb;
-BEGIN
-  IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
-    RAISE EXCEPTION 'registry.create_titleholder 必須由組織成員呼叫' USING ERRCODE = '42501';
-  END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id
-     WHERE m.org_id = v_org AND u.party_id = v_party AND m.role = 'admin'
-  ) THEN
-    RAISE EXCEPTION '只有組織的管理員能建立所有權人' USING ERRCODE = '42501';
-  END IF;
-
-  v_problem := registry.titleholder_value_problem(p_kind, v_name, v_tax, v_rep);
-  IF v_problem IS NOT NULL THEN
-    RETURN QUERY SELECT 'invalid'::text, v_problem;
-    RETURN;
-  END IF;
-  IF p_id IS NULL OR p_id !~ '^[0-9A-HJKMNP-TV-Z]{26}$' THEN
-    RAISE EXCEPTION '所有權人編號必須是 ULID' USING ERRCODE = '22023';
-  END IF;
-
-  BEGIN
-    INSERT INTO registry.titleholders (id, source) VALUES (p_id, 'organization');
-  EXCEPTION WHEN unique_violation THEN
-    RETURN QUERY SELECT 'id_taken'::text, NULL::text;
-    RETURN;
-  END;
-  INSERT INTO registry.titleholder_versions (titleholder_id, version_no, kind, name, tax_id, representative_masked, modified_by)
-  VALUES (p_id, 1, p_kind, v_name, v_tax, v_rep, v_party);
-  INSERT INTO registry.titleholder_claims (titleholder_id, org_id, claimed_by) VALUES (p_id, v_org, v_party);
-
-  v_fields := to_jsonb(ARRAY['kind', 'name']
-    || CASE WHEN v_tax IS NOT NULL THEN ARRAY['tax_id'] ELSE ARRAY[]::text[] END
-    || CASE WHEN v_rep IS NOT NULL THEN ARRAY['representative_masked'] ELSE ARRAY[]::text[] END);
-  PERFORM audit.append('titleholder.create', 'titleholder', p_id,
-                       jsonb_build_object('titleholder_id', p_id, 'fields', v_fields));
-  RETURN QUERY SELECT 'created'::text, NULL::text;
-END
-$$;
-REVOKE ALL ON FUNCTION registry.create_titleholder(text, text, text, text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION registry.create_titleholder(text, text, text, text, text) TO app_rw;
+-- registry.create_titleholder：建立組織來源的所有權人。定義在 0325_titleholder_relations.sql（#855 丙段加上組織自己或外人，與注入的時間）。
 
 -- registry.update_titleholder：組織的管理員修改所有權人（新增一筆版本）
 -- 誰能呼叫：與 create_titleholder 相同。
@@ -697,7 +635,7 @@ GRANT EXECUTE ON FUNCTION registry.has_third_party_declaration(text, text) TO ap
 --
 -- 做什麼：
 --   1. control.orgs.org_form：組織型態（individual 個人、family 家族、corporate 法人）。允許空值：平台組織沒有型態，
---      #428、#429 併入前建立的組織也沒有，讀取函式會依 kind 與執業主體推導。
+--      註冊時還沒指派的組織也沒有，讀取函式依執業主體推導。
 --      app_rw 對 control.orgs 仍只有 SELECT 與 INSERT，所以直接 UPDATE 被拒絕。觸發器另外擋 app_rw 在 INSERT 時直接寫這個欄位，
 --      欄位只經下面的定義者函式寫入。
 --   2. registry.assign_org_form：型態指派（註冊用）。只在沒有型態時寫入一次，同交易寫稽核事件 org_form.assign。
@@ -719,8 +657,8 @@ GRANT EXECUTE ON FUNCTION registry.has_third_party_declaration(text, text) TO ap
 --   個人 -> 個人、個人 -> 法人：被拒絕（target_not_allowed）。
 --   轉換不碰所有權人與持有關係。
 --
--- 讀取型態的推導（欄位為空時，到 #428、#429 併入、移除 kind 時一併拿掉）：
---   owner -> 個人。practice 且實體種類是公司 -> 法人。practice 且實體種類是商號或沒有執業主體 -> 個人。platform -> 沒有型態。
+-- 讀取型態的推導（欄位為空時）：執業主體的實體種類是公司 -> 法人。商號或沒有執業主體 -> 個人。平台 -> 沒有型態。
+-- 組織的 kind 已拿掉（#855 丙段）。
 --
 -- 管理方能力：組織連到的執業主體只要有一個業別是 verified，就有能力。業別全部失效（lapsed）或待驗證（pending）時沒有能力。
 --   動作範圍：已驗證的業別（management、master_lease、brokerage）。實體種類是商號的執業主體只剩 brokerage。
@@ -757,8 +695,7 @@ SET search_path = registry, pg_temp
 AS $$
   SELECT CASE
            WHEN o.org_form IS NOT NULL THEN o.org_form
-           WHEN o.kind = 'platform' THEN NULL
-           WHEN o.kind = 'owner' THEN 'individual'
+           WHEN o.is_platform THEN NULL
            WHEN e.entity_type = 'company' THEN 'corporate'
            ELSE 'individual'
          END
@@ -827,7 +764,7 @@ BEGIN
   END IF;
 
   SELECT * INTO v_row FROM control.orgs WHERE id = v_org FOR UPDATE;
-  IF v_row.kind = 'platform' THEN
+  IF v_row.is_platform THEN
     RETURN QUERY SELECT 'not_applicable'::text, NULL::text;
     RETURN;
   END IF;
@@ -886,7 +823,7 @@ BEGIN
   END IF;
 
   SELECT * INTO v_row FROM control.orgs WHERE id = v_org FOR UPDATE;
-  IF v_row.kind = 'platform' THEN
+  IF v_row.is_platform THEN
     RETURN QUERY SELECT 'not_applicable'::text, NULL::text;
     RETURN;
   END IF;

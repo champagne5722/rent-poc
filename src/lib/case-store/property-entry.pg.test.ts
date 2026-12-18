@@ -54,7 +54,7 @@ describe.skipIf(!adminUrl)('從物件建立案件的入口查詢（真實 Postgr
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 1);
     useTxDriver(pgDriver(dbh.pool));
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'practice'), ($2, 'B', 'practice')`, [orgA, orgB]);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [orgA, orgB]);
     // 案件的 rental_unit_id 有外鍵指向登記庫的租賃單位
     const anchorId = newUlid();
     await dbh.owner.query(`INSERT INTO registry.anchors (id, status) VALUES ($1, 'pending_verification')`, [anchorId]);
@@ -87,7 +87,7 @@ describe.skipIf(!adminUrl)('從物件建立案件的入口查詢（真實 Postgr
 
   it('沒有案件的組織：別的組織的案件查不到', async () => {
     const orgC = newUlid();
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'C', 'practice')`, [orgC]);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'C')`, [orgC]);
     expect(await inOrg(orgC, (tx) => findCoveringMandateCase(tx, unitId))).toBeNull();
     expect(await inOrg(orgC, (tx) => findCoveringMasterLeaseCase(tx, unitId))).toBeNull();
   });

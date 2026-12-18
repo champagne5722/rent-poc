@@ -227,7 +227,7 @@ describe('清單的守門', () => {
     const rejected = await failure(() => addItem(contractId, outsider.unitId, 1));
     expect(rejected?.code).toBe('23514');
     expect(await mirror(caseId)).toEqual([a]);
-    // 沒有租賃單位的新列：NOT VALID 的 CHECK 擋下
+    // 沒有租賃單位的新列：CHECK 擋下
     const empty = await failure(() =>
       asPractice((tx) =>
         tx.query(
@@ -362,7 +362,7 @@ describe('讀委託人之前要有告知', () => {
       const strangerOrg = newUlid();
       const strangerParty = newUlid();
       await owner(async () => {
-        await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '第三個屋主', 'owner')`, [strangerOrg]);
+        await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '第三個屋主')`, [strangerOrg]);
         await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'stranger-owner@example.com', '第三個屋主')`, [strangerParty]);
       });
       const asStranger = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: strangerOrg, partyId: strangerParty }, fn);
@@ -380,9 +380,9 @@ describe('讀委託人之前要有告知', () => {
       expect(await record(asOwner, requestId, 1)).toBe('not_submitted');
     });
 
-    it('業者組織與營運者不能呼叫：42501。版本與時間不合法：22023', async () => {
+    it('業者那一方不是屋主：not_found，與不存在相同（#855 丙段起依關係判斷）。版本與時間不合法：22023', async () => {
       const { requestId } = await accepted();
-      expect((await failure(() => record(asPractice as typeof asOwner, requestId, 1)))?.code).toBe('42501');
+      expect(await record(asPractice as typeof asOwner, requestId, 1)).toBe('not_found');
       expect((await failure(() => record(asOwner, requestId, 0)))?.code).toBe('22023');
       expect((await failure(() => record(asOwner, requestId, 1, new Date(Date.now() - 3_600_000))))?.code).toBe('22023');
     });

@@ -23,6 +23,14 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
       reason: '寫入函式，只回結果代碼 registered 或 claim_queued。呼叫端給的統編只寫入，不讀出別人的資料；兩種代碼對外必須一致由呼叫端負責（MIL-106）',
     },
   },
+  'registry.member_practice_orgs': {
+    probe: null,
+    reason: '參數是帳號 ID，不是物件或租賃單位的 ID。只回這個帳號自己的成員組織中有執業主體的（#855 丙段，取代 control.orgs.kind）',
+    disclosure: {
+      kind: 'none',
+      reason: '只回組織 ID。成員資格本來就由 control.org_memberships 開放讀取，不回執業主體的名稱、統編與業別',
+    },
+  },
   'registry.my_registration': {
     probe: null,
     reason: '沒有參數，只回目前 app.org_id 的登錄進度（MIL-109）',

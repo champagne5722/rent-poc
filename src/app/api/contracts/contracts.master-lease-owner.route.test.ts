@@ -60,11 +60,11 @@ const req = (method: string, payload?: unknown) =>
 const post = (body: Record<string, unknown>) => POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify(body) }));
 
 function actAsPractice(orgId = kit.orgA): void {
-  actAsContext({ kind: 'org', orgId, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
 }
 /** 屋主（王大明）以自己組織的身分操作。 */
 function actAsOwner(): void {
-  actAsContext({ kind: 'org', orgId: kit.orgB, orgKind: 'owner', userId: TEST_USER_ID, partyId: OWNER_PARTY, role: 'admin', requestId: 't' });
+  actAsContext({ kind: 'org', orgId: kit.orgB, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: OWNER_PARTY, role: 'admin', requestId: 't' });
 }
 /** 次承租人（李小姐）沒有組織，是 party 身分。 */
 function actAsLi(): void {
@@ -147,7 +147,7 @@ describe('包租案件：必須來自已接受的住宅包租申請，出租人�
     const unknown = await snap(await post({ property_id: mine.propertyId, case_kind: 'master_lease', request_id: newUlid() }));
 
     const orgC = newUlid();
-    await kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'C 業者', 'practice')`, [orgC]));
+    await kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'C 業者')`, [orgC]));
     await seedPracticeOrg(kit, { orgId: orgC, managerPartyId: newUlid() });
     const theirs = await grantMasterLease({ practiceOrgId: orgC });
     actAsPractice(orgC);

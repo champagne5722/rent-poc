@@ -34,12 +34,13 @@ export async function createLettingMandateFromRequest(input: { contract_type?: u
   const rentalUnitId = input.rental_unit_id ?? null;
 
   return inOrgTxAs(async (tx, rc) => {
-    if (rc.orgKind === 'platform') return sourceRequestInvalid();
     await authorize(tx, 'contract.draft_send', { type: 'org' });
-    const practice = rc.orgKind === 'practice' ? practiceFactsFor('letting_mandate', await loadPracticeEligibility(tx)) : null;
+    // 委託案件來自申請，主辦組織是申請的業者那一方：沒有執業主體的組織沒有業者的角色（#855 丙段）
+    const hostRole = rc.hasPracticeEntity ? 'practice' : 'owner';
+    const practice = hostRole === 'practice' ? practiceFactsFor('letting_mandate', await loadPracticeEligibility(tx)) : null;
     let created;
     try {
-      created = await createEntrustmentCase(tx, { orgId: rc.orgId, orgKind: rc.orgKind, caseKind: 'letting_mandate', requestId, rentalUnitId, mandataryPartyId: rc.partyId, practice });
+      created = await createEntrustmentCase(tx, { orgId: rc.orgId, hostRole, caseKind: 'letting_mandate', requestId, rentalUnitId, mandataryPartyId: rc.partyId, practice });
     } catch (error) {
       // createEntrustmentCase 在寫入任何資料前就丟錯，這裡回應不會留下半套資料
       if (error instanceof CaseCreationBlocked) {

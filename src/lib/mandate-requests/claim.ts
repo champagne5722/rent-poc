@@ -44,6 +44,6 @@ export async function prepareClaim(token: string | undefined, code: string, rawN
     if (error instanceof Unauthenticated) return { status: 'unauthenticated' };
     throw error;
   }
-  if (rc.kind !== 'org' || rc.orgKind !== 'owner') return { status: 'not_owner' };
+  if (rc.kind !== 'org') return { status: 'not_owner' };
   return { status: 'ready', rc, createdOrg };
 }

@@ -227,8 +227,8 @@ export function describeRlsCatalog(label: string, setup: () => Promise<CatalogTa
         });
       });
 
-      it('唯一鍵例外清單明列 registry 與主要出租權源，每一項都有理由', () => {
-        expect(Object.keys(CROSS_ORG_UNIQUE_KEY_EXCEPTIONS)).toEqual(expect.arrayContaining(['registry', 'pending:primary-leasing-authority']));
+      it('唯一鍵例外清單只有 registry，每一項都有理由。主要出租權源的唯一鍵含 org_id，由唯一鍵的檢查守住（#855 丙段）', () => {
+        expect(Object.keys(CROSS_ORG_UNIQUE_KEY_EXCEPTIONS)).toEqual(['registry']);
         for (const [name, exception] of Object.entries(CROSS_ORG_UNIQUE_KEY_EXCEPTIONS)) {
           expect(exception.reason.length, `${name} 沒有理由`).toBeGreaterThan(10);
         }

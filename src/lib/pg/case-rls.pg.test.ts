@@ -32,7 +32,7 @@ describe.skipIf(!adminUrl)('案件成員讀取政策（真實 PostgreSQL）', ()
     dbh = await createPgTestDatabase(adminUrl!, 4);
     withTx = createWithTx(pgDriver(dbh.pool));
     const o = dbh.owner;
-    await o.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner'), ($2, 'B', 'owner')`, [orgA, orgB]);
+    await o.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [orgA, orgB]);
     for (const [id, email] of [
       [lessor, 'lessor@example.com'],
       [lessee, 'lessee@example.com'],

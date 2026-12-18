@@ -32,7 +32,7 @@ describe('listHolderConflicts', () => {
     db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
     await asRole(db, 'app_owner', async () => {
-      await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'practice')`, [orgA]);
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A')`, [orgA]);
     });
     PARTY = await seedOrgMember(withTx, orgA);
   });

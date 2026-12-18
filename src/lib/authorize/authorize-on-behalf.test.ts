@@ -28,7 +28,7 @@ beforeEach(async () => {
 const practiceCtx = (role: OrgRole = 'admin'): Extract<RequestContext, { kind: 'org' }> => ({
   kind: 'org',
   orgId: kit.orgA,
-  orgKind: 'practice',
+  hasPracticeEntity: true,
   userId: TEST_USER_ID,
   partyId: TEST_PARTY_ID,
   role,
@@ -57,7 +57,7 @@ async function seed(scopes: string[], options: { validUntil?: string | null } = 
   const leaseCaseId = await asPractice(async (tx) =>
     createCaseFromProperty(tx as never, {
       orgId: kit.orgA,
-      orgKind: 'practice',
+      hostRole: 'practice',
       lessorPartyId: TEST_PARTY_ID,
       property: { id: granted.propertyId, name: '地址', address: '地址', rental_unit_id: granted.unitId },
       caseKind: 'lease',
@@ -186,7 +186,7 @@ describe('沒有有效的委託：一律 no_mandate_link', () => {
     const otherCase = await asPractice((tx) =>
       createCaseFromProperty(tx as never, {
         orgId: kit.orgA,
-        orgKind: 'practice',
+        hostRole: 'practice',
         lessorPartyId: TEST_PARTY_ID,
         property: { id: other.propertyId, name: '地址', address: '地址', rental_unit_id: other.unitId },
         caseKind: 'lease',
@@ -209,7 +209,7 @@ describe('沒有有效的委託：一律 no_mandate_link', () => {
     // 別的業者的員工（不是這個案件的成員）
     const outsider = newUlid();
     const rival = withTx({ kind: 'org', orgId: kit.orgB, partyId: outsider }, async (tx) => {
-      bindAccessContext(tx, { kind: 'org', orgId: kit.orgB, orgKind: 'practice', userId: TEST_USER_ID, partyId: outsider, role: 'admin', requestId: 't' });
+      bindAccessContext(tx, { kind: 'org', orgId: kit.orgB, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: outsider, role: 'admin', requestId: 't' });
       try {
         await authorize(tx, 'repair.manage', { type: 'case', id: leaseCaseId });
         return 'allowed';

@@ -58,7 +58,7 @@ const WANG = { name: '王建國', email: 'wang.jianguo@beichen.example.com' };
 const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA }, fn);
 const asTenant = (partyId: string) => actAsContext({ kind: 'party', userId: TEST_USER_ID, partyId, requestId: 't' });
 const asOrg = (orgId: string, partyId = TEST_PARTY_ID, role: OrgRole = 'admin') =>
-  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role, requestId: 't' });
 
 const seedCase = (opts: CertificateSeedOptions = {}) => seedCertificateCase(kit, { variant: 'sublease', landlord: WANG, ...opts });
 

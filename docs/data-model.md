@@ -34,15 +34,36 @@
 
 | 畫面用詞 | 資料表 | 主要欄位 | 誰讀得到 | 狀態 |
 | -- | -- | -- | -- | -- |
-| 組織 | `control.orgs` | `name`、`org_form`（`individual`、`family`、`corporate`）、`is_platform` | 自己的成員 | `org_form` 沿用。`is_platform` 取代 `kind`，第二步 |
+| 組織 | `control.orgs` | `name`、`org_form`（`individual`、`family`、`corporate`）、`is_platform` | 自己的成員 | 已實作（丙段）。沒有 `kind`，也沒有 migration 內的預設組織 |
 | 使用者與組織角色 | `control.users`、`control.org_memberships` | `role`：管理員、業務人員、唯讀 | 自己的組織 | 第一步後沿用 |
 | 管理方的業別 | `registry.practice_entities`、`registry.practice_licenses` | `kind`：`management` 代管業、`master_lease` 包租業、`brokerage` 經紀業；`state` | 自己的組織；營運端 | 第一步後沿用 |
 | 所有權人 | `registry.titleholders` 與版本、認領兩張表 | 種類、遮罩姓名或法人名稱、統一編號、代表人 | 認領的組織；其他共有人只看得到遮罩姓名與應有部分 | 第一步後沿用 |
+| 組織自己的或外人 | `registry.titleholder_relations` | `relation`：`own` 組織自己的、`external` 外人 | 只經定義者函式 | 已實作（0325）。建立所有權人時一起寫 |
 | 物件的持有關係 | `registry.holdings`、`registry.holding_endings` | 所有權人、`asset_type`、`asset_id`、持有的方式、應有部分、潛在應有部分、是否推定、依據、起日 | 同上 | 第二步 |
 | 動產的持有關係 | `org.movable_holdings`、`org.movable_holding_endings` | 同上，來源是使用者申報 | 登記的組織 | 已實作（0319） |
 | 法定代理關係、關係人 | `org.legal_representations`、`org.related_parties` | 代理人、證明的核對狀態；信託的委託人與受益人 | 所屬組織；營運端 | 第二步 |
 
 持有的方式有四種：單獨所有、分別共有、公同共有、信託。持有關係只增不改，換人時另開一筆。
+
+#### 組織沒有種類（丙段）
+
+同一個組織得同時持有資產，也替別人代管（ADR-0093 決議 11、ADR-0111 決議 5）。原本看 `kind` 的地方改成下表：
+
+| 要判斷的事 | 依據 | 在哪裡 |
+| -- | -- | -- |
+| 是不是平台組織 | `control.orgs.is_platform`，全系統一個 | 資料庫與 `src/lib/auth/` |
+| 有沒有業者的功能 | 組織有執業主體（業者註冊時建立）。業別是否已驗證由各動作自己檢查 | `registry.org_has_practice_entity`；請求脈絡的 `hasPracticeEntity` |
+| 能不能當屋主 | 任何組織都能，平台除外 | 申請的屋主端函式 |
+| 一份申請以哪一方的身分讀寫 | 申請的業者那一方或屋主那一方是不是自己 | `/api/mandate-requests/[id]`、`end`、申請頁 |
+| 建案件時是屋主還是業者 | 靠申請持有這個租賃單位是業者，自己的物件是屋主 | `hostRoleOn`（`src/lib/case-store/property-entry.ts`） |
+
+- 業者不得綁定自己發出的申請（`mandate_requests_not_self`）。
+- 申請清單：有執業主體的組織預設列業者那一方，帶 `?side=owner` 列自己當屋主的申請。
+- `SEED_OWNER_EMAIL` 的帳號第一次建立時，建一個自己的組織並當管理員。平台組織的編號仍固定（`00000000000000000000000001`）。
+
+#### 新增所有權人
+
+組織的管理員用 `POST /api/titleholders` 建立組織來源的所有權人，必須註明是組織自己的（`own`）還是外人（`external`，例如出租設備的公司）。寫入函式 `registry.create_titleholder` 收 `p_now`。引用沒有帳號的第三人前，組織另外記錄第三人資料的聲明（#464）。
 
 ### 2.2 資產
 
@@ -52,7 +73,7 @@
 | 租賃單位 | `registry.rental_units` | `anchor_id`、`label`、`unit_type` | 同物件 | 第一步後沿用 |
 | 營運資料 | `org.properties` | 自訂名稱、內部備註、`archived_at`。同一個組織對同一個租賃單位只有一列未封存（`properties_one_active_per_unit`） | 自己的組織 | 已實作（0318）。沒有設備欄位，設備是放在租賃單位裡的動產 |
 | 動產 | `org.movables`（類別 `org.movable_categories`，種類 `org.equipment_vocabulary`） | 種類、數量、位置（`rental_unit_id`）、使用狀態、`replaces_id`、`split_from_id` | 登記的組織；受託的管理方唯讀 | 已實作（0318、0320） |
-| 出租權源 | `org.leasing_authorities` | 租賃單位、種類、是否主要、來源文件 | 自己的組織 | 第二步。附件二完成時自動登錄「轉租同意」 |
+| 出租權源 | `org.leasing_authorities` | 租賃單位、種類、是否主要、狀態、來源案件與附件二、登錄與失效時間 | 自己的組織 | 已實作（0324）。附件二完成時自動登錄「轉租同意」 |
 
 #### 動產的規則
 
@@ -61,7 +82,7 @@
 | 題目 | 規則 | 在哪裡 |
 | -- | -- | -- |
 | 位置的閘 | 動產得沒有位置。放進租賃單位時，物件必須已成立，而且呼叫者組織在那裡有沒封存的營運資料。受託的業者得放自己的動產 | `movables_location_guard` |
-| 預設的持有關係 | 登記時帶入組織的所有權人。組織是商號，或有所有權人還沒有第三人聲明時不帶入，這筆動產是「歸屬待確認」 | `registry.default_movable_holders` |
+| 預設的持有關係 | 登記時只帶入組織自己的、已核對的所有權人：謄本來源的，或組織來源記為 `own` 而且有第三人聲明的。外人（`external`）不帶入，也不讓這筆變成歸屬待確認。組織是商號，或組織自己的所有權人有人還沒有聲明時不帶入，這筆動產是「歸屬待確認」 | `registry.default_movable_holders`、`registry.titleholder_is_own` |
 | 持有關係的檢查 | 一組持有關係合不合格由共用的函式判定，物件的持有關係（丙段）呼叫同一個。只增不改，換人時舊的結束、新的另開 | `registry.holding_set_problem` |
 | 拆分與汰換 | 一件動產至多被取代一次，取代關係不得成環。拆分沿用原本的持有關係。汰換時舊位置已不能放新東西，新的那一件登記成沒有位置 | `retire.ts`、`org.movable_current` |
 | 資產清冊 | 物件與動產的唯一讀取入口。物件的範圍在丙段之前是「已成立，而且自己的所有權節點已核對」。服務類的動產列出，不計入件數 | `org.asset_inventory`、`listAssets` |
@@ -206,7 +227,7 @@
 
 #### 結束時寫回資產的內容
 
-清單寫在業務定義的 `writeBacks`。刊登資格在案件離開生效中時就失去，所以刊登在同一個交易下架，不等到已結案（`case_terms_unlist`）。包租期滿而案件還沒退租時，由每日的計時器下架。轉租同意的權源由前提關係推導，不用寫回。履歷與動產狀況的寫回是第二步。已放棄的案件不寫回。
+清單寫在業務定義的 `writeBacks`。刊登資格在案件離開生效中時就失去，所以刊登在同一個交易下架，不等到已結案（`case_terms_unlist`）。包租期滿而案件還沒退租時，由每日的計時器下架。轉租同意的權源在包租案件離開生效中或被放棄時，由觸發器在同一個交易失效（`cases_lapse_sublease_consent`）。履歷與動產狀況的寫回是第二步。已放棄的案件不寫回。
 
 | 值 | 內容 | 業務 |
 | -- | -- | -- |
@@ -268,7 +289,17 @@
 
 附件二已完成、契約書被拒簽後重送時，內容沒有變就沿用原本那一份。內容變了，案件先回草稿，附件二另建一份重簽。
 
-`org.leasing_authorities` 還沒建，所以附件二完成時，沒有另外登錄一筆「轉租同意」的出租權源（ADR-0112 決議 5）。現在先用推導：轉租送簽時，檢查前提的包租案件是否生效；包租案件要附件二完成才會生效，所以結果相同，也不要求上傳。包租結束時，前提不再生效，權源同時失效。
+附件二完成時，資料庫在包租業者的組織登錄「轉租同意」的出租權源（ADR-0112 決議 5，`documents_register_sublease_consent`）：包租案件的每個標的一筆，已驗證，登錄時間是附件二的完成時間，不要求上傳。業者在這個單位已有有效的主要權源時登錄成非主要的。包租案件離開生效中或被放棄時，這幾筆在同一個交易失效。
+
+轉租送簽讀這張表（`org.sublease_consent_in_force`）：前提的包租案件有效、而且有有效的轉租同意才放行，沒有時原因是 `no_sublease_consent`。
+
+#### 出租權源的規則
+
+| 題目 | 規則 |
+| -- | -- |
+| 主要出租權源 | 同一租賃單位、同一出租人組織，有效的一筆。唯一鍵含組織：代管與包租時屋主與業者的權源同時有效（ADR-0013 決議 10、ADR-0026 決議 3 的 2026-12-18 修訂） |
+| 新增 | 使用者新增的一律是待驗證。轉租同意只由已完成的附件二登錄，不得手動新增 |
+| 修改 | 只能從有效改成失效，失效要記時間與原因。已失效的不得再改，不得刪除 |
 
 #### 仲介成交的租賃案件
 

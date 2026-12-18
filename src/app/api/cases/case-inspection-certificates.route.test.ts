@@ -80,7 +80,7 @@ const inA = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: 
 
 const asTenant = (partyId: string) => actAsContext({ kind: 'party', userId: TEST_USER_ID, partyId, requestId: 't' });
 const asOrg = (orgId: string, partyId = TEST_PARTY_ID, role: OrgRole = 'admin') =>
-  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role, requestId: 't' });
 
 async function generate(seed: Seeded): Promise<string> {
   const res = await postGenerate(jsonReq('POST'), listCtx(seed.caseId, seed.recordId));

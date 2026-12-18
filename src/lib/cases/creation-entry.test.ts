@@ -11,14 +11,14 @@ const READY: PracticeEligibility = {
 
 const OWNER: CaseEntryFacts = {
   orgId: 'org-1',
-  orgKind: 'owner',
+  hostRole: 'owner',
   verified: true,
   practice: null,
   masterLeaseCase: null,
   mandateCase: null,
 };
 
-const PRACTICE: CaseEntryFacts = { ...OWNER, orgKind: 'practice', practice: READY };
+const PRACTICE: CaseEntryFacts = { ...OWNER, hostRole: 'practice', practice: READY };
 
 const ACTIVE_MASTER_LEASE = {
   id: 'ml-1',

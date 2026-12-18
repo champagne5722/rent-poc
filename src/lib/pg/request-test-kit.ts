@@ -50,9 +50,9 @@ export function createRequestKit(getEnv: () => RequestKitEnv) {
   async function seedBase(extraPracticeOrgs: readonly string[] = []): Promise<void> {
     const env = getEnv();
     await owner(async () => {
-      await env.db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '王先生', 'owner'), ($2, '甲業者', 'practice')`, [env.ownerOrg, env.practiceOrg]);
+      await env.db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '王先生'), ($2, '甲業者')`, [env.ownerOrg, env.practiceOrg]);
       for (const [i, orgId] of extraPracticeOrgs.entries()) {
-        await env.db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, $2, 'practice')`, [orgId, `其他業者${i}`]);
+        await env.db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, $2)`, [orgId, `其他業者${i}`]);
       }
       for (const [partyId, label, name] of [
         [env.ownerParty, 'owner', '王大明'],

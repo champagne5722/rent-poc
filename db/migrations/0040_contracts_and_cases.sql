@@ -495,7 +495,7 @@ CREATE POLICY org_isolation ON org.signing_lapses
 
 -- 清單指向租賃單位
 -- rental_unit_id：外鍵指向 registry，不指向 org 表，不受「外鍵必須含 org_id」的檢查（與 org.cases.rental_unit_id 相同）。
--- 新列必填：NOT VALID 只檢查之後新寫入與修改的列，對不回去的舊列不受影響。
+-- 必填，由下面的 CHECK 保證。
 CREATE TABLE org.contract_mandate_items (
   id               text PRIMARY KEY CHECK (id ~ '^[0-9A-HJKMNP-TV-Z]{26}$'),
   org_id           text NOT NULL REFERENCES control.orgs (id),
@@ -513,9 +513,9 @@ CREATE TABLE org.contract_mandate_items (
   -- 清單屬於草稿，草稿刪除時一起刪（ADR-0006 只有草稿可刪）
   FOREIGN KEY (org_id, contract_id) REFERENCES org.contracts (org_id, id) ON DELETE CASCADE
 );
--- NOT VALID 與舊結構相同：只檢查新寫入與修改的列。空資料庫沒有舊列，所以每一列都受檢。
+-- 已驗證的限制（#855 丙段）：基準從空資料庫建立，沒有對不回去的舊列。
 ALTER TABLE org.contract_mandate_items ADD CONSTRAINT contract_mandate_items_unit_required
-  CHECK (rental_unit_id IS NOT NULL) NOT VALID;
+  CHECK (rental_unit_id IS NOT NULL);
 ALTER TABLE org.contract_mandate_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org.contract_mandate_items FORCE ROW LEVEL SECURITY;
 

@@ -48,7 +48,7 @@ const snap = async (res: Response) => ({ status: res.status, body: await res.tex
 function actAsOrg(orgId: string, orgKind: 'owner' | 'practice'): void {
   // 執行器只解析一次請求脈絡，換組織就要換一個新的 adapter
   registerLivePracticeRegistry(createLivePracticeRegistry({ run: requestOrgRunner() }));
-  actAsContext({ kind: 'org', orgId, orgKind, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: orgKind === 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 'test' });
 }
 
 /** 在某個組織下建一份草稿合約，分流條件是轉租，掛在一個轉租案件下。 */

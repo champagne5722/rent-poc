@@ -47,7 +47,7 @@ afterAll(() => kit.close());
 beforeEach(async () => {
   await kit.reset();
   orgC = newUlid();
-  await kit.kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'C 組織', 'owner')`, [orgC]));
+  await kit.kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'C 組織')`, [orgC]));
   actAs(kit.kit.orgA);
 });
 
@@ -335,7 +335,7 @@ describe('規則 3：確認後兩方看到什麼', () => {
 
     // 規則 1：只有陳先生一個人，同樣的輸入，同樣通過
     await kit.reset();
-    await kit.kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'C 組織', 'owner')`, [orgC]));
+    await kit.kit.asOwner((db) => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'C 組織')`, [orgC]));
     const alone = await submitted(orgC);
     await actAsOperator();
     expect((await decide(alone.itemId, HALF_SOLD)).status).toBe(200);

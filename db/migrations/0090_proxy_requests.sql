@@ -71,8 +71,8 @@ CREATE TRIGGER sessions_forbid_proxy_account BEFORE INSERT OR UPDATE OF user_id 
 -- 業者的該業別已不是 verified、已被別的屋主組織綁定。函式不區分原因，也沒有第二個回傳欄位能區分。
 -- 為什麼：業者的名稱、統編與業別是業者自己的公開資訊（ADR-0029：登入前只顯示這三項）。碼有 256 位元，查不出別的碼。
 -- 不得回傳：代填的地址、建號、謄本、屋主組織、綁定與否、任何物件資料。
--- 綁定判斷：呼叫者是屋主組織（owner 種類）時，已被別的組織綁定的連結回零列。登入前與業者、平台組織的呼叫者看不出綁定與否，
--- 一律當作沒有綁定，所以業者自己打開連結也探不出屋主有沒有開過（MIL-206 驗收 13）。
+-- 綁定判斷：呼叫者是組織（平台除外）時，已被別的組織綁定的連結回零列。登入前、平台組織與發出這份申請的業者看不出綁定與否，
+-- 一律當作沒有綁定，所以業者自己打開連結也探不出屋主有沒有開過（MIL-206 驗收 13，#855 丙段起依申請的業者那一方判斷）。
 -- registry.mandate_request_link_view
 -- 代辦申請的碼不能在一般的連結頁與綁定函式使用，所以這兩個函式都要求 proxy_owner 為空。
 CREATE FUNCTION registry.mandate_request_link_view(p_code_hash text, p_now timestamptz)
@@ -90,7 +90,7 @@ BEGIN
     RETURN;
   END IF;
   IF v_org IS NOT NULL THEN
-    SELECT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'owner') INTO v_is_owner;
+    SELECT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) INTO v_is_owner;
   END IF;
   RETURN QUERY
   SELECT r.kind, e.name, e.tax_id,
@@ -103,14 +103,14 @@ BEGIN
      AND r.status = 'pending_owner'
      AND p_now < r.link_expires_at
      AND EXISTS (SELECT 1 FROM registry.practice_licenses l WHERE l.entity_id = e.id AND l.kind = registry.request_license_kind(r.kind) AND l.state = 'verified')
-     AND (NOT v_is_owner OR r.owner_org_id IS NULL OR r.owner_org_id = v_org);
+     AND (NOT v_is_owner OR r.practice_org_id = v_org OR r.owner_org_id IS NULL OR r.owner_org_id = v_org);
 END
 $$;
 REVOKE ALL ON FUNCTION registry.mandate_request_link_view(text, timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.mandate_request_link_view(text, timestamp with time zone) TO app_rw;
 
 -- 屋主綁定連結
--- 誰能呼叫：app_rw，在屋主組織（control.orgs.kind = 'owner'）的成員脈絡內。業者與平台組織的呼叫者一律回 not_owner，
+-- 誰能呼叫：app_rw，在組織的成員脈絡內（平台組織除外，#855 丙段起任何組織都能是屋主）。平台組織的呼叫者一律回 not_owner，
 -- 不論碼有沒有效，所以拿到碼的業者不能用這個函式探測碼的狀態。營運者脈絡被拒。
 -- 做什麼：碼有效（待屋主確認、沒失效、對應業別仍是 verified）而且還沒被別的組織綁定時，把申請綁定到呼叫者的組織
 -- （owner_org_id、claimed_at）。已被呼叫者自己的組織綁定時回 already_claimed，什麼都不寫。
@@ -137,7 +137,7 @@ BEGIN
   IF p_now IS NULL THEN
     RAISE EXCEPTION '時間必須由呼叫端提供' USING ERRCODE = '22023';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'owner') THEN
+  IF NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RETURN QUERY SELECT 'not_owner'::text, NULL::text;
     RETURN;
   END IF;
@@ -153,6 +153,8 @@ BEGIN
      AND r.status = 'pending_owner'
      AND p_now < r.link_expires_at
      AND (r.owner_org_id IS NULL OR r.owner_org_id = v_org)
+     -- 業者不得綁定自己發出的申請：同一個組織得同時持有資產與代管，但不委託自己（#855 丙段）
+     AND r.practice_org_id <> v_org
      AND EXISTS (
        SELECT 1 FROM registry.practice_licenses l
         WHERE l.entity_id = r.entity_id AND l.kind = registry.request_license_kind(r.kind) AND l.state = 'verified')
@@ -175,7 +177,7 @@ GRANT EXECUTE ON FUNCTION registry.claim_mandate_request(text, timestamp with ti
 
 -- 業者端的函式
 -- 業者端函式共同的規則：
---   誰能呼叫：app_rw，在業者組織（control.orgs.kind 是 practice）的成員脈絡內，而且呼叫者在組織的角色是 admin 或 staff。
+--   誰能呼叫：app_rw，在有執業主體的組織（registry.org_has_practice_entity）的成員脈絡內，而且呼叫者在組織的角色是 admin 或 staff。
 --     營運者脈絡、沒有組織脈絡、屋主組織、viewer 都丟 42501。別的組織的申請、一般申請與不存在的申請，一律回同一個結果（not_found 或零列）。
 --   時間：p_now 與資料庫時間相差不得超過 5 分鐘（前後都擋），否則 22023。
 --
@@ -203,7 +205,7 @@ BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
-        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND o.kind = 'practice') THEN
+        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION 'registry.create_proxy_request 必須由業者組織的 admin 或 staff 呼叫' USING ERRCODE = '42501';
   END IF;
   v_name := btrim(p_owner_name);
@@ -254,7 +256,7 @@ BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
-        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND o.kind = 'practice') THEN
+        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION 'registry.revoke_proxy_link 必須由業者組織的 admin 或 staff 呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300 THEN
@@ -303,7 +305,7 @@ BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
-        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND o.kind = 'practice') THEN
+        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION 'registry.reissue_proxy_link 必須由業者組織的 admin 或 staff 呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300
@@ -364,7 +366,7 @@ BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
-        WHERE m.org_id = v_org AND u.party_id = v_party AND o.kind = 'practice') THEN
+        WHERE m.org_id = v_org AND u.party_id = v_party AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION 'registry.proxy_requests_for_practice 必須由業者組織的成員呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_now IS NULL THEN
@@ -460,7 +462,7 @@ GRANT EXECUTE ON FUNCTION registry.proxy_link_view(text, timestamp with time zon
 --   輸入形狀不對丟 22023，這個檢查在查碼之前，與碼是否有效無關。
 -- 做什麼（只在碼有效時，同一個交易，任何一步失敗整個交易還原）：
 --   1. control.parties：email 是 owner-<小寫 party ID>@proxy.invalid，顯示名稱是業者填的屋主姓名。
---   2. control.users、control.orgs（kind 是 owner，名稱是「姓名（代辦帳號）」，營運者在核對與個案的畫面靠它看出這一方是代辦帳號）、
+--   2. control.users、control.orgs（名稱是「姓名（代辦帳號）」，營運者在核對與個案的畫面靠它看出這一方是代辦帳號）、
 --      control.org_memberships（一位 admin）。
 --   3. registry.proxy_owners。
 --   4. 申請：綁定屋主組織（owner_org_id、claimed_at），寫確認時間與三個紀錄欄位。申請仍是待屋主確認。
@@ -521,7 +523,7 @@ BEGIN
   INSERT INTO control.parties (id, email, display_name, created_at)
   VALUES (p_party_id, 'owner-' || lower(p_party_id) || '@proxy.invalid', v_name, p_now);
   INSERT INTO control.users (id, party_id, created_at) VALUES (p_user_id, p_party_id, p_now);
-  INSERT INTO control.orgs (id, name, kind, created_at) VALUES (p_org_id, v_name || '（代辦帳號）', 'owner', p_now);
+  INSERT INTO control.orgs (id, name, created_at) VALUES (p_org_id, v_name || '（代辦帳號）', p_now);
   INSERT INTO control.org_memberships (id, org_id, user_id, role, created_at) VALUES (p_membership_id, p_org_id, p_user_id, 'admin', p_now);
   INSERT INTO registry.proxy_owners (org_id, user_id, party_id, request_id, created_at) VALUES (p_org_id, p_user_id, p_party_id, v_req.id, p_now);
 
@@ -891,7 +893,7 @@ BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
-        WHERE m.org_id = v_org AND u.party_id = v_party AND o.kind = 'practice') THEN
+        WHERE m.org_id = v_org AND u.party_id = v_party AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION 'registry.proxy_contact_status 必須由業者組織的成員呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_now IS NULL THEN
@@ -941,7 +943,7 @@ BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
-        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND o.kind = 'practice') THEN
+        WHERE m.org_id = v_org AND u.party_id = v_party AND m.role IN ('admin', 'staff') AND registry.org_has_practice_entity(o.id)) THEN
     RAISE EXCEPTION 'registry.issue_proxy_contact_link 必須由業者組織的 admin 或 staff 呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_now IS NULL OR abs(extract(epoch FROM (p_now - clock_timestamp()))) > 300

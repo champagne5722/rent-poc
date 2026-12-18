@@ -201,7 +201,7 @@ describe('PATCH /api/cases/[id]/members/[memberId]', () => {
   it('viewer、別的組織、不存在的案件被拒，回應與案件不存在相同；結案後也被拒', async () => {
     const caseId = await seedCase();
     const a = await addMember(caseId, 'lessee', 'a@example.com', 'A');
-    actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 't' });
     expect(await snap(await replaceEmail(req({ email: 'x@example.com' }), ctx(caseId, a.memberId)))).toEqual(NOT_FOUND);
     actAs(kit.orgB);
     expect(await snap(await replaceEmail(req({ email: 'x@example.com' }), ctx(caseId, a.memberId)))).toEqual(NOT_FOUND);

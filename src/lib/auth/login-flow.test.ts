@@ -5,7 +5,7 @@ import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { newUlid } from '../pg/ulid';
 import { Unauthenticated } from '../request-context';
 import { defaultIdentityFacts, type IdentityFacts } from './account-service';
-import { AUTH_CONFIG, DEFAULT_OWNER_ORG_ID, PLATFORM_ORG_ID } from './config';
+import { AUTH_CONFIG, PLATFORM_ORG_ID, SEED_OWNER_ORG_NAME } from './config';
 import { completeLogin, logout, requestLoginCode, resolveRequestContext, type LoginDeps } from './login-flow';
 import { auditContextFor, openSession } from './session-service';
 
@@ -56,6 +56,12 @@ async function auditEvents(chainOrgId: string) {
 }
 
 const OWNER_ENV = { SEED_OWNER_EMAIL: 'owner@example.com' };
+
+/** SEED_OWNER_EMAIL 的帳號第一次登入時建的組織（#855 丙段，沒有固定 ID 的預設組織）。 */
+function orgOf(identity: { kind: string; orgId?: string } | null): string {
+  if (identity?.kind !== 'org' || !identity.orgId) throw new Error('應為 org');
+  return identity.orgId;
+}
 const OPERATOR_ENV = { PLATFORM_OPERATOR_EMAILS: 'ops@example.com' };
 
 describe('寄出驗證碼', () => {
@@ -162,11 +168,15 @@ describe('驗證碼輸入', () => {
 });
 
 describe('session 與預設組織', () => {
-  it('SEED_OWNER_EMAIL 的帳號登入後是預設組織（屋主組織）的 admin', async () => {
+  it('SEED_OWNER_EMAIL 的帳號第一次登入時建一個自己的組織，登入後是它的 admin（#855 丙段）', async () => {
     const result = await loginAs('owner@example.com', { env: OWNER_ENV });
-    expect(result.identity).toEqual({ kind: 'org', orgId: DEFAULT_OWNER_ORG_ID });
+    if (result.identity?.kind !== 'org') throw new Error('應為 org');
+    const orgId = result.identity.orgId;
+    expect(orgId).not.toBe('00000000000000000000000002');
+    const org = await kit.asOwner(async (db) => (await db.query('SELECT name, is_platform FROM control.orgs WHERE id = $1', [orgId])).rows);
+    expect(org).toEqual([{ name: SEED_OWNER_ORG_NAME, is_platform: false }]);
     const rc = await resolveRequestContext(result.token, at(1000), 'r1');
-    expect(rc).toMatchObject({ kind: 'org', orgId: DEFAULT_OWNER_ORG_ID, orgKind: 'owner', role: 'admin', requestId: 'r1' });
+    expect(rc).toMatchObject({ kind: 'org', orgId, hasPracticeEntity: false, role: 'admin', requestId: 'r1' });
   });
 
   it('session 只存 token 的雜湊，到期時間是設定值', async () => {
@@ -178,20 +188,22 @@ describe('session 與預設組織', () => {
     expect(rows[0].identity_level).toBe(1);
   });
 
-  it('既有資料登入後看得到：預設組織的物件，admin 以 org 脈絡讀得到，別的組織讀不到', async () => {
-    await withTx({ kind: 'org', orgId: DEFAULT_OWNER_ORG_ID }, async (tx) => {
+  it('自己組織的物件，admin 以 org 脈絡讀得到', async () => {
+    const first = await loginAs('owner@example.com', { env: OWNER_ENV });
+    if (first.identity?.kind !== 'org') throw new Error('應為 org');
+    const orgId = first.identity.orgId;
+    await withTx({ kind: 'org', orgId }, async (tx) => {
       const unitId = newUlid();
       await tx.query('SELECT * FROM registry.create_pending_anchor($1, $2, $3)', [newUlid(), unitId, '既有資料地址']);
       await tx.query('INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, $4, $5)', [
         newUlid(),
-        DEFAULT_OWNER_ORG_ID,
+        orgId,
         unitId,
         '既有物件',
         '既有資料地址',
       ]);
     });
-    const { token } = await loginAs('owner@example.com', { env: OWNER_ENV });
-    const rc = await resolveRequestContext(token, at(1000), 'r');
+    const rc = await resolveRequestContext(first.token, at(1000), 'r');
     if (rc.kind !== 'org') throw new Error('應為 org');
     const names = await withTx({ kind: 'org', orgId: rc.orgId, partyId: rc.partyId }, async (tx) =>
       (await tx.query<{ name: string }>('SELECT name FROM org.properties')).rows.map((r) => r.name),
@@ -215,7 +227,7 @@ describe('session 與預設組織', () => {
 
   it('同時是屋主與營運者：預設身分是屋主組織', async () => {
     const result = await loginAs('both@example.com', { env: { SEED_OWNER_EMAIL: 'both@example.com', ...OPERATOR_ENV, PLATFORM_OPERATOR_EMAILS: 'both@example.com' } });
-    expect(result.identity).toEqual({ kind: 'org', orgId: DEFAULT_OWNER_ORG_ID });
+    expect(result.identity).toMatchObject({ kind: 'org' });
   });
 
   it('同一個 email 再登入：沿用同一個帳號，不重複建立', async () => {
@@ -254,7 +266,7 @@ describe('每個請求重查', () => {
   });
 
   it('成員被移除後，下一個請求就被拒絕，session 被刪，組織的稽核鏈留下事件', async () => {
-    const { token } = await loginAs('owner@example.com', { env: OWNER_ENV });
+    const { token, identity } = await loginAs('owner@example.com', { env: OWNER_ENV });
     await resolveRequestContext(token, at(1000), 'r1'); // 移除前可用
     await kit.asOwner((db) => db.query('DELETE FROM control.org_memberships'));
 
@@ -265,12 +277,12 @@ describe('每個請求重查', () => {
     // 再來一次：session 已刪，不會重複寫事件
     await expect(resolveRequestContext(token, at(3000), 'r3')).rejects.toMatchObject({ reason: 'no_session' });
 
-    const events = await auditEvents(DEFAULT_OWNER_ORG_ID);
+    const events = await auditEvents(orgOf(identity));
     expect(events.map((e) => e.action)).toEqual(['auth.login', 'auth.membership_rejected']);
     expect(events[1]).toMatchObject({ actor_type: 'party', payload: { actor_identity_level: 1, identity: 'org', reason: 'membership_removed' } });
   });
 
-  it('被移出預設組織的 SEED_OWNER_EMAIL 帳號，再登入也不會被加回來（移除是有效的）', async () => {
+  it('被移出自己組織的 SEED_OWNER_EMAIL 帳號，再登入也不會被加回來（移除是有效的）', async () => {
     await loginAs('owner@example.com', { env: OWNER_ENV });
     await kit.asOwner((db) => db.query('DELETE FROM control.org_memberships'));
     const again = await loginAs('owner@example.com', { env: OWNER_ENV, now: at(120_000) });
@@ -301,12 +313,12 @@ describe('每個請求重查', () => {
 
 describe('登出', () => {
   it('刪除 session 列，之後同一個 token 立即失效，並寫登出事件', async () => {
-    const { token } = await loginAs('owner@example.com', { env: OWNER_ENV });
+    const { token, identity } = await loginAs('owner@example.com', { env: OWNER_ENV });
     await logout(token);
     const rows = await kit.asOwner(async (db) => (await db.query('SELECT 1 FROM control.sessions')).rows);
     expect(rows).toHaveLength(0);
     await expect(resolveRequestContext(token, at(1000), 'r')).rejects.toMatchObject({ reason: 'no_session' });
-    expect((await auditEvents(DEFAULT_OWNER_ORG_ID)).map((e) => e.action)).toEqual(['auth.login', 'auth.logout']);
+    expect((await auditEvents(orgOf(identity))).map((e) => e.action)).toEqual(['auth.login', 'auth.logout']);
   });
 
   it('登出是冪等的：token 不存在也不丟錯，不寫事件', async () => {
@@ -323,10 +335,10 @@ describe('登出', () => {
 });
 
 describe('登入事件（actor_identity_level = 1）', () => {
-  it('屋主登入：事件進預設組織的鏈，行為者是該使用者的 party，payload 有驗證等級', async () => {
+  it('屋主登入：事件進自己組織的鏈，行為者是該使用者的 party，payload 有驗證等級', async () => {
     const result = await loginAs('owner@example.com', { env: OWNER_ENV });
     const rc = await resolveRequestContext(result.token, at(1000), 'r');
-    const events = await auditEvents(DEFAULT_OWNER_ORG_ID);
+    const events = await auditEvents(orgOf(result.identity));
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
       action: 'auth.login',
@@ -366,7 +378,7 @@ describe('登入事件（actor_identity_level = 1）', () => {
   it('openSession 的交易脈絡與身分不一致時拒絕', async () => {
     await expect(
       withTx({ kind: 'control' }, (tx) =>
-        openSession(tx, { userId: newUlid(), partyId: newUlid(), identity: { kind: 'org', orgId: DEFAULT_OWNER_ORG_ID }, now: T0 }),
+        openSession(tx, { userId: newUlid(), partyId: newUlid(), identity: { kind: 'org', orgId: PLATFORM_ORG_ID }, now: T0 }),
       ),
     ).rejects.toThrow(/脈絡/);
   });

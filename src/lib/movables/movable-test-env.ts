@@ -30,7 +30,7 @@ export interface MovableEnv {
   /** 用管理者連線（app_owner）直接查詢或寫入，可指定組織脈絡。 */
   ownerQuery<T extends Record<string, unknown>>(sql: string, params?: unknown[], orgId?: string): Promise<T[]>;
   /** 再建一個組織與它的管理員。 */
-  newOrg(kind?: 'owner' | 'practice'): Promise<Actor>;
+  newOrg(): Promise<Actor>;
   /** 預設種類的編號。 */
   kindId(actor: Actor, name: string): Promise<string>;
   /** 登記一件動產，失敗就丟錯。 */
@@ -52,10 +52,10 @@ async function buildEnv(db: PGliteInterface, withTx: WithTx, close: () => Promis
     await db.query('INSERT INTO control.users (id, party_id) VALUES ($1, $2)', [userId, actor.partyId]);
     await db.query(`INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ($1, $2, $3, 'admin')`, [newUlid(), actor.orgId, userId]);
   };
-  const newOrg = async (kind: 'owner' | 'practice' = 'owner') => {
+  const newOrg = async () => {
     const actor = { orgId: newUlid(), partyId: newUlid() };
     await kit.owner(async () => {
-      await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '測試組織', $2)`, [actor.orgId, kind]);
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '測試組織')`, [actor.orgId]);
       await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, '測試成員')`, [actor.partyId, `${actor.partyId.toLowerCase()}@example.com`]);
       await addAdmin(actor);
     });

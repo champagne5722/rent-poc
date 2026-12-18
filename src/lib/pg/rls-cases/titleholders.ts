@@ -14,6 +14,9 @@ const registryTables: Record<string, RegistryTableCase> = {
   'registry.titleholder_claims': {
     purpose: '哪個組織認領這位所有權人。每位至多一筆，認領不給同意權。只增不改',
   },
+  'registry.titleholder_relations': {
+    purpose: '組織建立所有權人時記下這位是組織自己的或外人（#855 丙段）。外人不當動產的預設持有人。只增不改',
+  },
   'registry.titleholder_merges': {
     purpose: '這位所有權人併入另一位。每位至多一筆，讀取時先跟著併入走，觸發器擋下形成環。只增不改',
   },
@@ -31,6 +34,10 @@ const definerOnlyTables: Record<string, DefinerOnlyTable> = {
   'registry.titleholder_claims': {
     reason:
       '所有權人的認領（#463）。組織來源在 registry.create_titleholder 的同一交易寫入，認領的組織是 app.org_id，沒有參數可以指定。經 registry.list_titleholders、registry.get_titleholder 讀取，只讀得到自己組織的認領。觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
+  },
+  'registry.titleholder_relations': {
+    reason:
+      '組織自己的或外人（#855 丙段，0325）。只在 registry.create_titleholder 的同一交易寫入，組織一律是 app.org_id。經 registry.titleholder_is_own（動產的預設持有人）與 registry.my_titleholder_relations（只讀自己組織的列）讀。觸發器擋 UPDATE、DELETE、TRUNCATE，app_rw 沒有任何權限',
   },
   'registry.titleholder_merges': {
     reason:
@@ -50,8 +57,13 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
     reason: WRITER_REASON + '。編號是呼叫端產生的 ULID，不可猜，沒有可探測的別人的 ID（#463）',
     disclosure: {
       kind: 'none',
-      reason: '寫入函式，只回 outcome 與值不合規的原因碼，不回任何所有權人的資料。稽核事件 titleholder.create 的 payload 只放所有權人編號與欄位名稱，不放姓名、統一編號與代表人',
+      reason: '寫入函式，只回 outcome 與值不合規的原因碼，不回任何所有權人的資料。稽核事件 titleholder.create 的 payload 只放所有權人編號、欄位名稱與組織自己或外人，不放姓名、統一編號與代表人',
     },
+  },
+  'registry.my_titleholder_relations': {
+    probe: null,
+    reason: '讀取函式：呼叫者是 app.org_id 組織的成員（任一角色），營運者脈絡與非成員被拒（42501）。沒有參數，只回 app.org_id 認領的列（#855 丙段）',
+    disclosure: { kind: 'none', reason: '只回自己組織認領的所有權人編號與組織自己或外人，不回姓名、統一編號與代表人' },
   },
   'registry.update_titleholder': {
     probe: (tx, { unitId }) =>

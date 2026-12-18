@@ -19,7 +19,7 @@ describe.skipIf(!adminUrl)('同意簽署要求與聯絡表（真實 PostgreSQL�
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 4);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${orgA}', '甲方', 'owner'), ('${orgB}', '乙方', 'owner'); RESET ROLE`);
+    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name) VALUES ('${orgA}', '甲方'), ('${orgB}', '乙方'); RESET ROLE`);
   });
   afterAll(async () => {
     await dbh.close();

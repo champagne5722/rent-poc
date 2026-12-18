@@ -56,7 +56,7 @@ beforeEach(async () => {
   await kit.reset();
   await kit.asOwner((db) => db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'owner@example.com', '王大明')`, [OWNER]));
   await seedPracticeOrg(kit, { orgId: kit.orgA });
-  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
 });
 
 /** 填完的包租草稿：欄位、三份附件、指派與契約本文的簽名框。 */

@@ -16,7 +16,7 @@ function newLease(overrides: Partial<NewLeaseCaseInput> = {}): NewLeaseCaseInput
     type: 'new_lease',
     caseId: 'case-1',
     rentalUnitId: 'unit-1',
-    hostOrg: { orgId: 'org-owner', kind: 'owner' },
+    hostOrg: { orgId: 'org-owner', role: 'owner' },
     businessType: 'self_managed',
     lessorPartyId: 'party-owner',
     ownerPartyId: null,
@@ -42,7 +42,7 @@ const ACTIVE_MASTER_LEASE = {
 
 function managedLease(overrides: Partial<NewLeaseCaseInput> = {}): NewLeaseCaseInput {
   return newLease({
-    hostOrg: { orgId: 'org-pm', kind: 'practice' },
+    hostOrg: { orgId: 'org-pm', role: 'practice' },
     businessType: 'managed',
     lessorPartyId: 'party-owner',
     practice: VERIFIED_PRACTICE,
@@ -55,7 +55,7 @@ function newMandate(overrides: Partial<NewManagementCaseInput> = {}): NewManagem
   return {
     type: 'new_management',
     caseId: 'mcase-1',
-    hostOrg: { orgId: 'org-pm', kind: 'practice' },
+    hostOrg: { orgId: 'org-pm', role: 'practice' },
     mandatorPartyId: 'party-owner',
     mandataryPartyId: 'party-pm',
     validUntil: '2027-11-07',
@@ -132,7 +132,7 @@ describe('decideCaseCreation：新租賃案件', () => {
       ['practice', 'self_managed', false],
       ['practice', 'managed', true],
     ] as const)('%s 組織建立 %s 租賃案件：允許 %s', (kind, businessType, allowed) => {
-      const input = managedLease({ hostOrg: { orgId: 'org-x', kind }, businessType });
+      const input = managedLease({ hostOrg: { orgId: 'org-x', role: kind }, businessType });
       const result = decideCaseCreation(input, NOW);
       expect(result.ok).toBe(allowed);
       if (!allowed) expect(reasonCodes(result)).toContain('business_type_not_allowed');
@@ -270,7 +270,7 @@ describe('decideCaseCreation：新租賃案件', () => {
     });
 
     it('屋主組織不得建轉租案件', () => {
-      const result = decideCaseCreation(sublease({ hostOrg: { orgId: 'org-pm', kind: 'owner' } }), NOW);
+      const result = decideCaseCreation(sublease({ hostOrg: { orgId: 'org-pm', role: 'owner' } }), NOW);
       expect(reasonCodes(result)).toContain('host_org_not_allowed');
     });
 
@@ -361,7 +361,7 @@ describe('decideCaseCreation：新租賃案件', () => {
     });
 
     it('屋主組織不得建包租案件', () => {
-      const result = decideCaseCreation(masterLease({ hostOrg: { orgId: 'org-owner', kind: 'owner' } }), NOW);
+      const result = decideCaseCreation(masterLease({ hostOrg: { orgId: 'org-owner', role: 'owner' } }), NOW);
       expect(reasonCodes(result)).toContain('host_org_not_allowed');
     });
 
@@ -417,7 +417,7 @@ describe('decideCaseCreation：新委託管理案件', () => {
 
   // ADR-0030 決議 1：主辦組織是代管業者。屋主不上線時走代辦申請（ADR-0029 決議 7，2026-11-30 修訂），主辦組織仍是業者
   it('屋主組織不得建委託管理案件', () => {
-    const owner = newMandate({ hostOrg: { orgId: 'org-owner', kind: 'owner' } });
+    const owner = newMandate({ hostOrg: { orgId: 'org-owner', role: 'owner' } });
     expect(reasonCodes(decideCaseCreation(owner, NOW))).toEqual(['host_org_not_allowed']);
   });
 

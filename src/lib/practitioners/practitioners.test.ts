@@ -185,7 +185,7 @@ describe('登錄證書與待驗證任職', () => {
 
   it('屋主組織不能登錄證書', async () => {
     const a = await t.practiceAccount('a@example.com');
-    expect(await registerCertificateFlow({ ...a, orgKind: 'owner' }, certForm(), t.deps)).toEqual({ status: 'forbidden' });
+    expect(await registerCertificateFlow({ ...a, hasPracticeEntity: false }, certForm(), t.deps)).toEqual({ status: 'forbidden' });
   });
 
   it('只能登錄自己的證書：別人的帳號在這個組織脈絡下被資料庫拒絕', async () => {

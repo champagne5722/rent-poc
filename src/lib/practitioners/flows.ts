@@ -53,7 +53,7 @@ import { isUlid } from '../pg/ulid';
 const now = (deps: FlowDeps): Date => (deps.now ?? (() => new Date()))();
 
 /** 登錄證書與任職的人必須是執業主體組織的成員。角色（含唯讀）不限：證書是本人的資料。 */
-const isPracticeMember = (actor: SubmitActor): boolean => actor.orgKind === 'practice';
+const isPracticeMember = (actor: SubmitActor): boolean => actor.hasPracticeEntity;
 
 type Conflict = { status: 'conflict' } | { status: 'number_locked' };
 

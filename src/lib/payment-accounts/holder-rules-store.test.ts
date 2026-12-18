@@ -23,7 +23,7 @@ describe('control.deposit_holder_rules', () => {
   beforeEach(async () => {
     db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
-    await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner')`, [org]));
+    await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A')`, [org]));
   });
   const inOrg = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: org }, fn);
 

@@ -234,7 +234,7 @@ describe('GET /api/mandate-requests/link/[code]：登入前的連結頁', () => 
     await bindTo(claimedByOther.id, pk.kit.orgA);
 
     // 登入的是另一個屋主組織（orgB 是 kit 的屋主組織）：已被 orgA 綁定的連結對它無效
-    actAsContext({ kind: 'org', orgId: pk.kit.orgB, orgKind: 'owner', userId: owner.userId, partyId: owner.partyId, role: 'admin', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: pk.kit.orgB, hasPracticeEntity: false, userId: owner.userId, partyId: owner.partyId, role: 'admin', requestId: 't' });
     const invalid = await link(claimedByOther.code);
     expect(invalid.status).toBe(404);
     expect(JSON.parse(invalid.text)).toEqual({ error: '連結無效或已失效，請向業者索取新的連結' });
@@ -283,7 +283,7 @@ describe('GET /api/mandate-requests/link/[code]：登入前的連結頁', () => 
     const anonymous = await body();
     expect(anonymous.b.status).toBe(200);
     // 綁定的屋主組織：有效
-    actAsContext({ kind: 'org', orgId: pk.kit.orgA, orgKind: 'owner', userId: owner.userId, partyId: owner.partyId, role: 'admin', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: pk.kit.orgA, hasPracticeEntity: false, userId: owner.userId, partyId: owner.partyId, role: 'admin', requestId: 't' });
     expect((await body()).b.status).toBe(200);
   });
 

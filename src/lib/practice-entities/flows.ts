@@ -48,7 +48,7 @@ export type OperatorRun = <R>(ticketId: string, fn: (tx: OrgTx) => Promise<R>) =
 
 export interface SubmitActor {
   orgId: string;
-  orgKind: 'owner' | 'practice' | 'platform';
+  hasPracticeEntity: boolean;
   role: OrgRole;
   userId: string;
   partyId: string;

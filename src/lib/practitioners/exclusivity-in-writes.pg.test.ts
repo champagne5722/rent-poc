@@ -58,8 +58,8 @@ describe.skipIf(!adminUrl)('專任判定在寫入函式內：真實 PostgreSQL',
     await withClusterLock(adminUrl!, async () => {
       await migrate(fromPgClient(admin), { dir: MIGRATIONS_DIR, runAs: 'app_owner' });
     });
-    for (const [org, name, kind] of [[id.orgA, '甲', 'practice'], [id.orgB, '乙', 'practice'], [id.ownerOrg, '屋主', 'owner']]) {
-      await admin.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, $2, $3)`, [org, name, kind]);
+    for (const [org, name] of [[id.orgA, '甲'], [id.orgB, '乙'], [id.ownerOrg, '屋主']]) {
+      await admin.query(`INSERT INTO control.orgs (id, name) VALUES ($1, $2)`, [org, name]);
     }
     await admin.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '11111111', '甲', 'company', $2)`, [id.entityA, id.orgA]);
     await admin.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '22222222', '乙', 'company', $2)`, [id.entityB, id.orgB]);

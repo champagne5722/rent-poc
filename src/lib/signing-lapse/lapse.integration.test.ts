@@ -132,7 +132,7 @@ async function setup(registry: PracticeRegistryResolution = seed, { practitioner
     caseId = await inA(async (tx) =>
       createLeaseCase(tx, {
         orgId: kit.orgA,
-        orgKind: 'owner',
+        hostRole: 'owner',
         businessType: 'self_managed',
         lessorPartyId: TEST_PARTY_ID,
         property: (await getProperty(tx, propertyId))!,

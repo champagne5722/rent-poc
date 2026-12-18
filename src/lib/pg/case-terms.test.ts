@@ -26,7 +26,7 @@ beforeEach(async () => {
   withTx = createWithTx(pgliteDriver(db));
   [owner, operator, broker, unitId] = [newUlid(), newUlid(), newUlid(), newUlid()];
   await asRole(db, 'app_owner', () =>
-    db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '屋主', 'owner'), ($2, '業者', 'practice'), ($3, '經紀', 'practice')`, [owner, operator, broker]),
+    db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '屋主'), ($2, '業者'), ($3, '經紀')`, [owner, operator, broker]),
   );
   // 同一個測試庫的鍵與單位都是新的。單位由擁有者直接建，三個組織各有一列物件指向它
   const anchorId = newUlid();
@@ -144,7 +144,7 @@ describe('刊登資格的事實', () => {
     expect(await facts(owner)).toEqual([{ case_id: null, case_kind: 'master_lease', state: 'signing', own: false }]);
     expect(await facts(operator)).toMatchObject([{ case_kind: 'master_lease', own: true }]);
     const stranger = newUlid();
-    await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '外人', 'practice')`, [stranger]));
+    await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '外人')`, [stranger]));
     expect(await facts(stranger)).toEqual([]);
   });
 });

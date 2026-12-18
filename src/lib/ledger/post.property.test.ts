@@ -65,7 +65,7 @@ describe('性質測試：隨機事件序列寫進資料庫', () => {
     const rng = makeRng(seed * 7919);
     const orgId = newUlid();
     await asRole(db, 'app_owner', async () => {
-      await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, $2, 'owner')`, [orgId, `P${seed}`]);
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, $2)`, [orgId, `P${seed}`]);
     });
     const inOrg = <T>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId }, fn);
     const CASES = CASE_LABELS.map((label) => testCaseId(`S${seed}${label}`));

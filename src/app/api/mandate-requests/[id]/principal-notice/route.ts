@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { checkNoticeVersion, currentNotice, latestConsent, NOTICE_CATALOG, recordConsent } from '@/lib/consent';
 import { jsonError, jsonOk } from '@/lib/http';
-import { NOT_OWNER_ORG_MESSAGE, NOT_SUBMITTER_MESSAGE, REQUEST_NOT_FOUND_MESSAGE } from '@/lib/mandate-requests/messages';
+import { NOT_SUBMITTER_MESSAGE, REQUEST_NOT_FOUND_MESSAGE } from '@/lib/mandate-requests/messages';
 import { recordRequestPrincipalNotice } from '@/lib/mandate-requests/link-repository';
 import { getOwnerRequest } from '@/lib/mandate-requests/owner-repository';
 import { inOrgTxAs, readJson } from '@/lib/org-route';
@@ -35,7 +35,6 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   const now = new Date();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.submit', { type: 'org' });
-    if (rc.orgKind !== 'owner') return jsonError(403, NOT_OWNER_ORG_MESSAGE);
     if (!(await getOwnerRequest(tx, id, now))) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
     return jsonOk({ data: await noticeState(tx, id, rc.partyId) });
   });
@@ -58,7 +57,6 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   const now = new Date();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.submit', { type: 'org' });
-    if (rc.orgKind !== 'owner') return jsonError(403, NOT_OWNER_ORG_MESSAGE);
     if (!(await getOwnerRequest(tx, id, now))) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
     const checked = checkNoticeVersion(NOTICE, body?.version);
     if (!checked.ok) return checked.response;

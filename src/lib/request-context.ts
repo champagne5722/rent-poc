@@ -4,11 +4,16 @@ import type { DbContext, OperatorContext, OrgContext, PartyContext } from './pg/
 // 型別與 toDbContext 在這裡，讀 session 的實作在 current-request-context.ts 與 auth/。
 // 這個檔案只放純資料，讓規則可以直接測。
 
-export type OrgKind = 'owner' | 'practice' | 'platform';
 export type OrgRole = 'admin' | 'staff' | 'viewer';
 
+/**
+ * 組織身分。組織沒有種類（#855 丙段，ADR-0111 決議 5、ADR-0093 決議 11）：同一個組織得同時持有資產，也替別人代管。
+ * `hasPracticeEntity`：組織有執業主體（業者註冊時建立）。業者的功能看它，業別是否已驗證由各動作自己檢查。
+ * 屋主的功能不看它：任何組織都能持有資產。同一件事兩邊都有可能時，依資料的關係判斷（例如申請的哪一方是自己）。
+ * 平台組織的成員只以營運者身分運作，不會有組織身分。
+ */
 export type RequestContext =
-  | { kind: 'org'; orgId: string; orgKind: OrgKind; userId: string; partyId: string; role: OrgRole; requestId: string }
+  | { kind: 'org'; orgId: string; hasPracticeEntity: boolean; userId: string; partyId: string; role: OrgRole; requestId: string }
   | { kind: 'party'; userId: string; partyId: string; requestId: string }
   | { kind: 'operator'; userId: string; partyId: string; requestId: string };
 

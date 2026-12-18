@@ -9,7 +9,7 @@ import {
   type EntrustmentCaseKind,
   type MandateCaseFacts,
   type NewLeaseCaseKind,
-  type OrgKind,
+  type HostRole,
   type PracticeFacts,
   type StatutoryCaseKind,
 } from '../cases';
@@ -87,7 +87,7 @@ export class CaseCreationBlocked extends Error {
 
 export interface NewLeaseCaseInput {
   orgId: string;
-  orgKind: OrgKind;
+  hostRole: HostRole;
   /** 租賃案件是自管或代管。包租案件、轉租案件沒有業務類型，傳 null（ADR-0030 決議 3）。 */
   businessType: BusinessType | null;
   /** 案件種類（ADR-0030）。不傳時是租賃案件。包租案件與轉租案件由包租業者的組織建立。 */
@@ -151,7 +151,7 @@ export async function createLeaseCase(tx: OrgTx, input: NewLeaseCaseInput, now: 
         type: 'new_lease',
         caseId,
         rentalUnitId: input.property.rental_unit_id,
-        hostOrg: { orgId: input.orgId, kind: input.orgKind },
+        hostOrg: { orgId: input.orgId, role: input.hostRole },
         caseKind,
         businessType: input.businessType,
         lessorPartyId,
@@ -401,7 +401,7 @@ export interface ManagementCaseUnit {
 
 export interface NewEntrustmentCaseInput {
   orgId: string;
-  orgKind: OrgKind;
+  hostRole: HostRole;
   /** 委託管理或委託租賃。 */
   caseKind: EntrustmentCaseKind;
   /** 來源申請。必須是這個組織的、現在有效的，而且種類和案件種類相同。 */
@@ -438,7 +438,7 @@ export interface CreatedEntrustmentCase {
 export async function createEntrustmentCase(tx: OrgTx, input: NewEntrustmentCaseInput, now: Date = new Date()): Promise<CreatedEntrustmentCase> {
   // 組織種類與資格先檢查，再讀申請：不符的組織不讀委託人，也不寫讀取的稽核事件。委託人的 ID 之後才有，先用占位值
   const eligibility = decideCaseCreation(
-    { type: 'new_management', caseKind: input.caseKind, caseId: 'probe', hostOrg: { orgId: input.orgId, kind: input.orgKind }, mandatorPartyId: 'probe', mandataryPartyId: input.mandataryPartyId, validUntil: null, practice: input.practice },
+    { type: 'new_management', caseKind: input.caseKind, caseId: 'probe', hostOrg: { orgId: input.orgId, role: input.hostRole }, mandatorPartyId: 'probe', mandataryPartyId: input.mandataryPartyId, validUntil: null, practice: input.practice },
     now,
   );
   if (!eligibility.ok) throw new CaseCreationBlocked(eligibility.reasons);
@@ -462,7 +462,7 @@ export async function createEntrustmentCase(tx: OrgTx, input: NewEntrustmentCase
       type: 'new_management',
       caseKind: input.caseKind,
       caseId,
-      hostOrg: { orgId: input.orgId, kind: input.orgKind },
+      hostOrg: { orgId: input.orgId, role: input.hostRole },
       mandatorPartyId: principal.partyId,
       mandataryPartyId: input.mandataryPartyId,
       validUntil: null,

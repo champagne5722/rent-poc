@@ -48,7 +48,7 @@ const req = (method: string, payload?: unknown) =>
 const post = (body: Record<string, unknown>) => POST(new NextRequest('http://localhost/api/contracts', { method: 'POST', body: JSON.stringify(body) }));
 
 function actAsPractice(role: 'admin' | 'staff' | 'viewer' = 'admin'): void {
-  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
 }
 
 const inPractice = <T,>(fn: (tx: OrgTx) => Promise<T>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
@@ -86,7 +86,7 @@ async function scenario(term?: { startDate: string; endDate: string }): Promise<
   return { propertyId: g.propertyId, masterCaseId: master.case_id, subleaseId: subData.id, subleaseCaseId: subData.case_id };
 }
 
-const MASTER_CODES = ['no_valid_master_lease', 'sublease_exceeds_master_period'];
+const MASTER_CODES = ['no_valid_master_lease', 'sublease_exceeds_master_period', 'no_sublease_consent'];
 
 /** 送簽預覽的原因碼，只取包租相關的兩個。 */
 async function previewMasterCodes(contractId: string): Promise<string[]> {
@@ -120,6 +120,16 @@ describe('轉租送簽前檢查包租案件（決定 2）', () => {
       expect(send.codes, state).toEqual(['no_valid_master_lease']);
       expect(send.error).toContain('無法送簽');
     }
+  });
+
+  it('包租有效，但轉租同意的出租權源已失效：no_sublease_consent，預覽與送簽一致（#855 丙段）', async () => {
+    const s = await scenario();
+    await asOwnerOf(
+      `UPDATE org.leasing_authorities SET status = 'lapsed', lapsed_at = now(), lapse_reason = 'user' WHERE source_case_id = $1`,
+      [s.masterCaseId],
+    );
+    expect(await previewMasterCodes(s.subleaseId)).toEqual(['no_sublease_consent']);
+    expect((await sendMasterCodes(s.subleaseId, '2027-06-01T12:00:00+08:00')).codes).toEqual(['no_sublease_consent']);
   });
 
   it('包租案件還在簽署中（附件二或契約書還沒簽完）：no_valid_master_lease', async () => {

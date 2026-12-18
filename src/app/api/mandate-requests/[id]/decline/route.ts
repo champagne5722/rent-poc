@@ -22,7 +22,7 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
   const now = new Date();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.decline', { type: 'org' });
-    if (rc.orgKind !== 'practice') return jsonError(403, NOT_PRACTICE_ORG_MESSAGE);
+    if (!rc.hasPracticeEntity) return jsonError(403, NOT_PRACTICE_ORG_MESSAGE);
     switch (await declineMandateRequest(tx, id, now)) {
       case 'declined':
         return jsonOk({ data: await getPracticeRequest(tx, id, now) });

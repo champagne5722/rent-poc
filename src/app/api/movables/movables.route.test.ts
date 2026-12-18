@@ -31,7 +31,7 @@ beforeEach(async () => {
 });
 
 const actAsRole = (orgId: string, role: 'admin' | 'staff' | 'viewer') =>
-  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
 const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const snap = async (res: Response) => ({ status: res.status, body: await res.text() });
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });

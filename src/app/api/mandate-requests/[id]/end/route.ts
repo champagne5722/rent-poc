@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { authorize } from '@/lib/authorize';
 import { jsonError, jsonOk } from '@/lib/http';
 import { endMandateRequest } from '@/lib/mandate-requests/decision-repository';
-import { NOT_ENDABLE_MESSAGE, NOT_OWNER_ORG_MESSAGE, REQUEST_NOT_FOUND_MESSAGE } from '@/lib/mandate-requests/messages';
+import { NOT_ENDABLE_MESSAGE, REQUEST_NOT_FOUND_MESSAGE } from '@/lib/mandate-requests/messages';
 import { getOwnerRequest } from '@/lib/mandate-requests/owner-repository';
 import { getPracticeRequest } from '@/lib/mandate-requests/repository';
 import { inOrgTxAs } from '@/lib/org-route';
@@ -24,12 +24,13 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
   if (!isUlid(id)) return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
   const now = new Date();
   return inOrgTxAs(async (tx, rc) => {
-    if (rc.orgKind !== 'practice' && rc.orgKind !== 'owner') return jsonError(403, NOT_OWNER_ORG_MESSAGE);
-    await authorize(tx, rc.orgKind === 'practice' ? 'request.end_as_practice' : 'request.end', { type: 'org' });
+    // 依申請的哪一方是自己決定動作（#855 丙段）
+    const asPractice = rc.hasPracticeEntity && (await getPracticeRequest(tx, id, now)) !== null;
+    await authorize(tx, asPractice ? 'request.end_as_practice' : 'request.end', { type: 'org' });
     const result = await endMandateRequest(tx, id, now);
     switch (result.outcome) {
       case 'ended':
-        return jsonOk({ data: rc.orgKind === 'practice' ? await getPracticeRequest(tx, id, now) : await getOwnerRequest(tx, id, now) });
+        return jsonOk({ data: asPractice ? await getPracticeRequest(tx, id, now) : await getOwnerRequest(tx, id, now) });
       case 'not_found':
         return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
       case 'not_pending':

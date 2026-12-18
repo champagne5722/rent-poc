@@ -5,6 +5,6 @@ import type { ControlTx } from '../pg/with-tx';
  * 組織目錄在 control，不需要組織脈絡就能讀。
  */
 export async function listWorkOrgIds(tx: ControlTx): Promise<string[]> {
-  const { rows } = await tx.query<{ id: string }>(`SELECT id FROM control.orgs WHERE kind <> 'platform' ORDER BY id`);
+  const { rows } = await tx.query<{ id: string }>(`SELECT id FROM control.orgs WHERE NOT is_platform ORDER BY id`);
   return rows.map((r) => r.id);
 }

@@ -30,7 +30,7 @@ describe.skipIf(!adminUrl)('申請的接受、未接受與結束（真實 Postgr
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 8);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲業者', 'practice'), ($2, '王先生', 'owner')`, [practiceOrg, ownerOrg]);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲業者'), ($2, '王先生')`, [practiceOrg, ownerOrg]);
     await dbh.owner.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'p@example.com', 'p'), ($2, 'o@example.com', 'o')`, [practiceParty, ownerParty]);
     for (const [orgId, partyId] of [[practiceOrg, practiceParty], [ownerOrg, ownerParty]]) {
       const userId = newUlid();

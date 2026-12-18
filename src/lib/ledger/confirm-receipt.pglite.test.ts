@@ -43,7 +43,7 @@ describe('confirmReceipt', () => {
     db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
     await asRole(db, 'app_owner', async () => {
-      await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '好管家管理公司', 'practice'), ($2, 'B', 'practice')`, [orgA, orgB]);
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '好管家管理公司'), ($2, 'B')`, [orgA, orgB]);
     });
     party = await seedOrgMember(withTx, orgA);
     lessorAccount = await newAccount(orgA, 'lessor', '王先生的台新帳戶');

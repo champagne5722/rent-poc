@@ -13,7 +13,7 @@ export async function GET() {
   const now = new Date();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.manager_candidates', { type: 'org' });
-    if (rc.orgKind !== 'practice') return jsonError(403, NOT_PRACTICE_ORG_MESSAGE);
+    if (!rc.hasPracticeEntity) return jsonError(403, NOT_PRACTICE_ORG_MESSAGE);
     return jsonOk({ data: await listManagerCandidates(tx, now) });
   });
 }

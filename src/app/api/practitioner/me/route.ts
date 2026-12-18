@@ -11,7 +11,7 @@ import { PRACTICE_ONLY_MESSAGE } from '@/lib/practitioners/route';
 export async function GET(): Promise<Response> {
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'practitioner.read', { type: 'org' });
-    if (rc.orgKind !== 'practice') return jsonError(403, PRACTICE_ONLY_MESSAGE);
+    if (!rc.hasPracticeEntity) return jsonError(403, PRACTICE_ONLY_MESSAGE);
     return jsonOk({ data: await getPractitionerMe(tx, rc) });
   });
 }

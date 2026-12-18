@@ -18,13 +18,14 @@ import { MANDATE_REQUEST_KINDS, type MandateRequestKind } from '@/lib/types';
  * 業者端的回應不含屋主的任何資料：屋主沒有送出之前，不論有沒有人打開、登入或綁定連結，業者讀到的內容逐位元相同。
  * 順手清掉已失效申請的代填資料與謄本檔。
  */
-export async function GET() {
+export async function GET(request?: NextRequest) {
   const now = new Date();
   let expiredKeys: string[] = [];
+  // 組織沒有種類（#855 丙段）：有執業主體的組織預設列業者那一方，帶 ?side=owner 列自己當屋主的申請
+  const side = request?.nextUrl.searchParams.get('side') === 'owner' ? 'owner' : null;
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.read', { type: 'org' });
-    if (rc.orgKind === 'owner') return jsonOk({ data: await listOwnerRequests(tx, now) });
-    if (rc.orgKind !== 'practice') return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
+    if (side === 'owner' || !rc.hasPracticeEntity) return jsonOk({ data: await listOwnerRequests(tx, now) });
     expiredKeys = await expireMandateRequests(tx, now);
     return jsonOk({ data: await listPracticeRequests(tx, now) });
   });
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
   let expiredKeys: string[] = [];
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.create', { type: 'org' });
-    if (rc.orgKind !== 'practice') return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
+    if (!rc.hasPracticeEntity) return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
     const created = await createMandateRequest(tx, { kind: kind as MandateRequestKind, draft: draft.draft, now });
     if (!created) return jsonError(403, LICENSE_NOT_VERIFIED_MESSAGE, 'license_not_verified');
     expiredKeys = await expireMandateRequests(tx, now);

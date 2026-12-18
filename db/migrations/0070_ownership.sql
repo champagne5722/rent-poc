@@ -41,7 +41,7 @@ DECLARE
 BEGIN
   IF v_op IS NULL OR NOT EXISTS (
     SELECT 1 FROM control.org_memberships m JOIN control.orgs o ON o.id = m.org_id
-     WHERE m.user_id = v_op AND o.kind = 'platform'
+     WHERE m.user_id = v_op AND o.is_platform
   ) THEN
     RAISE EXCEPTION '只有平台營運者能執行這個動作' USING ERRCODE = '42501';
   END IF;
@@ -294,7 +294,7 @@ DECLARE
   v_a_key    text;
   v_b_key    text;
 BEGIN
-  IF v_org IS NULL OR EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'platform') THEN
+  IF v_org IS NULL OR EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.is_platform) THEN
     RAISE EXCEPTION 'registry.decide_anchor_rekey 必須在申請組織的脈絡內呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_item_id IS NULL OR p_verdict IS NULL OR p_verdict NOT IN ('approve', 'reject') THEN
@@ -957,7 +957,7 @@ BEGIN
   IF p_action NOT IN ('ownership.conflict.open', 'ownership.conflict.contact', 'ownership.conflict.decide', 'ownership.conflict.withdraw') THEN
     RAISE EXCEPTION '不支援的平台事件：%', p_action;
   END IF;
-  SELECT o.id INTO v_platform FROM control.orgs o WHERE o.kind = 'platform';
+  SELECT o.id INTO v_platform FROM control.orgs o WHERE o.is_platform;
   IF v_platform IS NULL THEN
     RAISE EXCEPTION '找不到平台組織，無法寫入平台鏈';
   END IF;

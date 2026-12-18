@@ -134,7 +134,7 @@ export function describeMovableCrossOrg(label: string, open: () => Promise<Movab
       it('跨組織滲透：別的組織、屋主自己、營運者脈絡與沒有組織脈絡，用任何案件編號都讀不到', async () => {
         const m = await activeMandate();
         await env.register(env.owner, '冷氣', { rentalUnitId: m.unitId });
-        for (const actor of [env.stranger, env.owner, await env.newOrg('practice')]) {
+        for (const actor of [env.stranger, env.owner, await env.newOrg()]) {
           expect(await readAs(actor, m.leaseCase)).toEqual([]);
           expect(await readAs(actor, newUlid())).toEqual([]);
         }

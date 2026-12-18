@@ -173,9 +173,11 @@ $$;
 REVOKE ALL ON FUNCTION registry.movable_holder_problem(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION registry.movable_holder_problem(text) TO app_rw;
 
--- 登記動產時的預設持有人：呼叫者組織認領的所有權人，跟著併入走，同一位只算一次。
+-- 登記動產時的預設持有人：呼叫者組織認領、而且是組織自己的所有權人，跟著併入走，同一位只算一次（#855 丙段）。
+-- 組織自己的由 registry.titleholder_is_own 判斷（0325，plpgsql 在執行時才解析）：謄本來源，或組織來源而記為 own。
+-- 外人（external，例如出租設備的公司）不帶入，也不算進下面「有任何一位不能引用」的判斷。
 -- 回零列（動產是歸屬待確認）的情形：
---   組織沒有所有權人。
+--   組織沒有自己的所有權人。
 --   組織的執業主體是商號：獨資還是合夥還沒有紀錄（#470），合夥財產是合夥人公同共有（民法第 668 條），不得猜成單獨所有。
 --   有任何一位不能引用（還沒有第三人資料的聲明）：少列一位會讓其他人的應有部分變多，所以整組不帶。
 -- 誰能呼叫：app_rw，在組織脈絡內。只讀。
@@ -194,7 +196,8 @@ BEGIN
   IF EXISTS (SELECT 1 FROM registry.practice_entities e WHERE e.org_id = v_org AND e.entity_type = 'firm') THEN
     RETURN;
   END IF;
-  IF EXISTS (SELECT 1 FROM registry.titleholder_claims c WHERE c.org_id = v_org AND registry.movable_holder_problem(c.titleholder_id) IS NOT NULL) THEN
+  IF EXISTS (SELECT 1 FROM registry.titleholder_claims c WHERE c.org_id = v_org AND registry.titleholder_is_own(c.titleholder_id)
+               AND registry.movable_holder_problem(c.titleholder_id) IS NOT NULL) THEN
     RETURN;
   END IF;
   RETURN QUERY
@@ -202,7 +205,7 @@ BEGIN
     FROM (
       SELECT DISTINCT ON (registry.titleholder_resolve(c.titleholder_id)) c.titleholder_id, c.claimed_at
         FROM registry.titleholder_claims c
-       WHERE c.org_id = v_org
+       WHERE c.org_id = v_org AND registry.titleholder_is_own(c.titleholder_id)
        ORDER BY registry.titleholder_resolve(c.titleholder_id), c.claimed_at, c.titleholder_id
     ) q
    ORDER BY q.claimed_at, q.titleholder_id;

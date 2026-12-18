@@ -50,14 +50,15 @@ export type RequestListLoad =
 
 export async function loadRequestList(): Promise<RequestListLoad> {
   const rc = await requestContext();
-  if (rc.kind !== 'org' || (rc.orgKind !== 'practice' && rc.orgKind !== 'owner')) return { kind: 'forbidden' };
+  if (rc.kind !== 'org') return { kind: 'forbidden' };
   const now = new Date();
   let expiredKeys: string[] = [];
   try {
     const result = await withTx(toDbContext(rc), async (tx): Promise<RequestListLoad> => {
       bindAccessContext(tx, rc);
       await authorize(tx, 'request.read', { type: 'org' });
-      if (rc.orgKind === 'owner') return { kind: 'owner', requests: await listOwnerRequests(tx, now) };
+      // 組織沒有種類（#855 丙段）：有執業主體的組織列業者那一方
+      if (!rc.hasPracticeEntity) return { kind: 'owner', requests: await listOwnerRequests(tx, now) };
       expiredKeys = await expireMandateRequests(tx, now);
       const registration = await getMyRegistration(tx);
       const verified = (registration?.licenses ?? []).filter((l) => l.state === 'verified').map((l) => l.kind);
@@ -82,7 +83,7 @@ export type CreatableKindsLoad = { kind: 'ok'; creatableKinds: MandateRequestKin
 /** 產生連結頁用：目前業者組織已驗證的業別能產生哪些種類。只有業者組織能產生。 */
 export async function loadCreatableKinds(): Promise<CreatableKindsLoad> {
   const rc = await requestContext();
-  if (rc.kind !== 'org' || rc.orgKind !== 'practice') return { kind: 'forbidden' };
+  if (rc.kind !== 'org' || !rc.hasPracticeEntity) return { kind: 'forbidden' };
   try {
     return await withTx(toDbContext(rc), async (tx): Promise<CreatableKindsLoad> => {
       bindAccessContext(tx, rc);
@@ -157,14 +158,16 @@ export function requestConsentUnits(groups: readonly PropertyGroup[], unitIds: r
 
 export async function loadRequestDetail(id: string): Promise<RequestDetailLoad> {
   const rc = await requestContext();
-  if (rc.kind !== 'org' || (rc.orgKind !== 'practice' && rc.orgKind !== 'owner')) return { kind: 'forbidden' };
+  if (rc.kind !== 'org') return { kind: 'forbidden' };
   if (!isUlid(id)) return { kind: 'not_found' };
   const now = new Date();
   try {
     return await withTx(toDbContext(rc), async (tx): Promise<RequestDetailLoad> => {
       bindAccessContext(tx, rc);
       await authorize(tx, 'request.read', { type: 'org' });
-      if (rc.orgKind === 'owner') {
+      // 依申請的哪一方是自己決定畫面（#855 丙段）
+      const asPractice = rc.hasPracticeEntity && (await getPracticeRequest(tx, id, now)) !== null;
+      if (!asPractice) {
         const request = await getOwnerRequest(tx, id, now);
         if (!request) return { kind: 'not_found' };
         // 租賃單位的選單：屋主自己登錄的租賃單位與狀態，只有物件已成立而且自己的節點已核對的能選（MIL-224）。
@@ -255,13 +258,12 @@ export async function loadLinkPage(code: string): Promise<LinkPageLoad> {
   let ctx: Parameters<typeof withTx>[0] = { kind: 'control' };
   try {
     const rc = await requestContext();
-    if (rc.kind === 'org' && rc.orgKind === 'owner') {
+    if (rc.kind === 'org') {
       kind = 'owner';
       ctx = toDbContext(rc);
     } else {
-      // 業者與平台的組織當作登入前處理（與 GET /api/mandate-requests/link/[code] 相同），看不出綁定與否
+      // 承租人與營運者當作登入前處理（與 GET /api/mandate-requests/link/[code] 相同），看不出綁定與否
       kind = 'not_owner';
-      if (rc.kind === 'org') ctx = { kind: 'control' };
     }
   } catch (error) {
     if (!(error instanceof Unauthenticated)) throw error;

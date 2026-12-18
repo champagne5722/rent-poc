@@ -115,7 +115,7 @@ export async function setupPracticeKit(options: PracticeKitOptions = {}): Promis
       if (result.status !== 'ok') throw new Error(`建執業主體組織失敗：${JSON.stringify(result)}`);
       const rc = await resolveRequestContext(token, loginNow(), 'test');
       if (rc.kind !== 'org') throw new Error('建完組織後應該是組織身分');
-      return { token, orgId: rc.orgId, orgKind: rc.orgKind, role: rc.role, userId: rc.userId, partyId: rc.partyId };
+      return { token, orgId: rc.orgId, hasPracticeEntity: rc.hasPracticeEntity, role: rc.role, userId: rc.userId, partyId: rc.partyId };
     },
     async operatorAccount(email = 'ops@example.com') {
       const { token } = await login(email);

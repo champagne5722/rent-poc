@@ -50,7 +50,7 @@ describe.skipIf(!adminUrl)('簽署標的泛化（真實 PostgreSQL）', () => {
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 4);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲', 'owner'), ($2, '乙', 'owner')`, [orgA, orgB]);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲'), ($2, '乙')`, [orgA, orgB]);
     signerA = await seedOrg(orgA, contractA);
     signerB = await seedOrg(orgB, contractB);
   });

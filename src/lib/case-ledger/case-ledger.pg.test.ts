@@ -13,7 +13,7 @@ import { openCaseLedger } from './open';
 import { getDepositBalance, getDepositLedger, listPeriods } from './reads';
 
 // MIL-123 在真實 PostgreSQL 的驗證（ADR-0015 決議 12、Action Item 1）：
-// 1. 複合外鍵與 NOT VALID 在真實 PostgreSQL 的行為。
+// 1. 複合外鍵（已驗證）在真實 PostgreSQL 的行為。
 // 2. 案件成員政策與 security_invoker 的 view：真實 PostgreSQL 的 RLS 與 PGlite 可能不同，這是案件政策函式的第二次驗證。
 // 3. 併發：同一案件 10 個交易同時建立押金台帳，恰好 1 個成功建立，其餘回 already_open，期別不重複。
 // 只在有 TEST_DATABASE_URL 時執行，說明見 src/lib/pg/pg-integration.test.ts。
@@ -53,7 +53,7 @@ describe.skipIf(!adminUrl)('接上案件的帳務：真實 PostgreSQL', () => {
       await migrate(fromPgClient(admin), { dir: MIGRATIONS_DIR, runAs: 'app_owner' });
       await admin.query(`ALTER ROLE app_rw PASSWORD 'rw-test'`);
     });
-    await admin.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'practice'), ($2, 'B', 'owner')`, [orgA, orgB]);
+    await admin.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [orgA, orgB]);
     await admin.query(
       `INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'lessee@example.com', '承租人'), ($2, 'outsider@example.com', '路人')`,
       [lessee, outsider],
@@ -98,7 +98,7 @@ describe.skipIf(!adminUrl)('接上案件的帳務：真實 PostgreSQL', () => {
     await expect(inOrg(orgA, (tx) => postDeposit(tx, orgA, CASE_B, 'FK-2', 100))).rejects.toThrow(/foreign key/i);
     await expect(inOrg(orgA, (tx) => postDeposit(tx, orgA, CASE_A, 'FK-3', 100))).resolves.toBeUndefined();
     const { rows } = await admin.query<{ convalidated: boolean }>(`SELECT convalidated FROM pg_constraint WHERE conname = 'ledger_journals_case_fk'`);
-    expect(rows).toEqual([{ convalidated: false }]);
+    expect(rows).toEqual([{ convalidated: true }]);
   });
 
   it('押金餘額 view：security_invoker 生效，承租人只看到自己案件，路人與別的組織看不到', async () => {

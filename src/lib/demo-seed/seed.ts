@@ -465,7 +465,7 @@ async function ensureLicenseVerified(
     return;
   }
   if (before?.phase !== 'awaiting_review') {
-    const actor: SubmitActor = { orgId: org.orgId, orgKind: 'practice', role: 'admin', userId: org.account.userId, partyId: org.account.partyId };
+    const actor: SubmitActor = { orgId: org.orgId, hasPracticeEntity: true, role: 'admin', userId: org.account.userId, partyId: org.account.partyId };
     const submitted = await submitLicenseFlow(
       actor,
       { kind, permitNo: DEMO_LICENSE.permitNo[kind], files: [{ fileName: DEMO_LICENSE.fileName, contentType: 'application/pdf', bytes: DEMO_LICENSE.bytes }] },
@@ -528,7 +528,7 @@ async function ensurePractitionerVerified(
   stepName: string,
 ): Promise<void> {
   const ctx = { kind: 'org', orgId: org.orgId, partyId: agent.partyId } as const;
-  const actor: SubmitActor = { orgId: org.orgId, orgKind: 'practice', role: 'staff', userId: agent.userId, partyId: agent.partyId };
+  const actor: SubmitActor = { orgId: org.orgId, hasPracticeEntity: true, role: 'staff', userId: agent.userId, partyId: agent.partyId };
   const flowDeps = flowDepsOf(deps);
   const load = async () => {
     const mine = await withTx(ctx, (tx) => getMyPractitioner(tx));

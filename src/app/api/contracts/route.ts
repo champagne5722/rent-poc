@@ -7,6 +7,7 @@ import {
   createCaseFromProperty,
   findActiveMemberIdentity,
   findCoveringMasterLeaseCase,
+  hostRoleOn,
   linkBrokeringCase,
   routingForNewCase,
 } from '@/lib/case-store';
@@ -97,8 +98,6 @@ async function createFromCaseKind(input: {
   const propertyId = input.property_id;
 
   return inOrgTxAs(async (tx, rc) => {
-    // 平台營運者的組織沒有物件，也不建案件。與不存在同一個回應
-    if (rc.orgKind === 'platform') return propertyNotFound();
     // 以物件為對象授權：看不到的物件、不存在的物件與沒有權限，Forbidden 轉成同一個「不存在」回應
     await authorize(tx, 'contract.draft_send', { type: 'property', id: propertyId });
     const property = await getProperty(tx, propertyId);
@@ -112,12 +111,14 @@ async function createFromCaseKind(input: {
       inquiry = caseKind === 'lease' && isUlid(input.inquiry_id) ? await inquiryForDraft(tx, input.inquiry_id) : null;
       if (!inquiry || inquiry.propertyId !== propertyId) return jsonError(409, '這筆詢問不能用來擬約', 'inquiry_invalid');
     }
+    // 主辦的角色由關係決定（#855 丙段）：靠申請持有是業者，自己的物件是屋主
+    const hostRole = await hostRoleOn(tx, property.rental_unit_id);
     let caseId: string;
     try {
       // 只有包租案件讀 request_id，其他種類由伺服端依自己的有效申請選（MIL-239）。包租案件沒帶或格式錯誤時傳 null，
       // createCaseFromProperty 在寫入前擋下，回應與申請不存在相同
       const sourceRequestId = caseKind === 'master_lease' && isUlid(input.request_id) ? input.request_id : null;
-      caseId = await createCaseFromProperty(tx, { orgId: rc.orgId, orgKind: rc.orgKind, lessorPartyId: rc.partyId, property, caseKind, sourceRequestId, sourceInquiryId: inquiry ? (input.inquiry_id as string) : null });
+      caseId = await createCaseFromProperty(tx, { orgId: rc.orgId, hostRole, lessorPartyId: rc.partyId, property, caseKind, sourceRequestId, sourceInquiryId: inquiry ? (input.inquiry_id as string) : null });
     } catch (error) {
       // createCaseFromProperty 在寫入任何資料前就丟錯，這裡回應不會留下半套資料
       if (error instanceof CaseCreationBlocked) {
@@ -128,8 +129,8 @@ async function createFromCaseKind(input: {
     }
     // 居間由平台判定（ADR-0106 決議 8）：這個租賃單位有生效的委託租賃案件時，帶入那一家經紀業者。請求裡的值不讀
     const brokerMediated = caseKind === 'lease' && (await linkBrokeringCase(tx, caseId, new Date()));
-    // 案件建成就代表組織種類能建這種案件，所以分流條件一定算得出來
-    const routing = routingForNewCase(rc.orgKind, caseKind, brokerMediated);
+    // 案件建成就代表這個角色能建這種案件，所以分流條件一定算得出來
+    const routing = routingForNewCase(hostRole, caseKind, brokerMediated);
     if (!routing) throw new Error('案件已建立，但分流條件算不出來');
     // 設備附件由租賃單位裡使用中的動產帶入（#516、#517）：主辦組織自己的，代管的租賃案件再加屋主的
     const equipmentAnnex = (await annexMovables(tx, { rentalUnitId: property.rental_unit_id, contractType: type, caseId })).map(annexRowOf);

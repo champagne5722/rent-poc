@@ -22,7 +22,7 @@ if (!adminUrl) {
           const [org, partyId, userId] = [newUlid(), newUlid(), newUlid()];
           await dbh.owner.query(
             `SET ROLE app_owner;
-             INSERT INTO control.orgs (id, name, kind) VALUES ('${org}', '屋主', 'owner');
+             INSERT INTO control.orgs (id, name) VALUES ('${org}', '屋主');
              INSERT INTO control.parties (id, email, display_name) VALUES ('${partyId}', '${partyId.toLowerCase()}@example.com', '管理員');
              INSERT INTO control.users (id, party_id) VALUES ('${userId}', '${partyId}');
              INSERT INTO control.org_memberships (id, org_id, user_id, role) VALUES ('${newUlid()}', '${org}', '${userId}', 'admin');

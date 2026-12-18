@@ -212,7 +212,7 @@ describe('權限與隔離', () => {
   it('唯讀成員看得到縮圖，不能上傳、設封面與移除', async () => {
     const { listingId } = await newDraft();
     const photo = await uploaded(listingId);
-    actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 't' });
+    actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 't' });
     expect((await getPhoto(req(), ctx(listingId, photo))).status).toBe(200);
     expect([await upload(listingId), await setCover(req('POST'), ctx(listingId, photo)), await removePhoto(req('DELETE'), ctx(listingId, photo))].map((r) => r.status)).toEqual([403, 403, 403]);
   });

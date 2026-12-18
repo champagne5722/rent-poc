@@ -6,7 +6,7 @@
 
 import { caseModel } from '../case-model';
 import { masterLeaseInForce } from '../master-lease-validity/rules';
-import { HOST_ORG_KINDS_FOR_CASE_KIND, type EntrustmentCaseKind, type StatutoryCaseKind, type TenancyCaseKind } from './case-kind';
+import { HOST_ROLES_FOR_CASE_KIND, type EntrustmentCaseKind, type StatutoryCaseKind, type TenancyCaseKind } from './case-kind';
 import {
   buildCaseEvent,
   taiwanDate,
@@ -17,9 +17,13 @@ import {
   type ManagementCaseState,
 } from './transitions';
 
-/** 組織種類（ADR-0022 的 orgKind 去掉平台營運者）：屋主組織、執業主體組織。 */
-export const ORG_KINDS = ['owner', 'practice'] as const;
-export type OrgKind = (typeof ORG_KINDS)[number];
+/**
+ * 主辦組織在這個租賃單位上的角色：屋主（自己的所有權節點）或業者（靠申請持有，或案件來自申請）。
+ * 組織沒有種類（#855 丙段，ADR-0111 決議 5、ADR-0093 決議 11）：同一個組織得在自己的物件當屋主，在受託的物件當業者。
+ * 角色由關係推導，見 `src/lib/case-store/property-entry.ts` 的 `hostRoleOn`。
+ */
+export const HOST_ROLES = ['owner', 'practice'] as const;
+export type HostRole = (typeof HOST_ROLES)[number];
 
 /** 業別、證書、任職共用的驗證三態（ADR-0017 決議 3）。 */
 export type CredentialStatus = 'pending' | 'verified' | 'lapsed';
@@ -33,14 +37,14 @@ export const PRACTICE_CATEGORY_FOR_CASE_KIND = {
 } as const;
 
 /** 各組織種類在「建立新租賃案件」時允許的業務類型（ADR-0023 決議 1）。包租與轉租案件沒有業務類型，不在這張表內。 */
-export const NEW_LEASE_BUSINESS_TYPES: Record<OrgKind, readonly BusinessType[]> = {
+export const NEW_LEASE_BUSINESS_TYPES: Record<HostRole, readonly BusinessType[]> = {
   owner: ['self_managed'],
   practice: ['managed'],
 };
 
 interface HostOrg {
   orgId: string;
-  kind: OrgKind;
+  role: HostRole;
 }
 
 /** 執業主體組織的事實：對應業別的驗證狀態，以及是否至少有一位可簽章的專任管理人員。 */
@@ -210,15 +214,15 @@ function decideNewLease(input: NewLeaseCaseInput, now: Date): CaseCreationResult
   const caseKind: NewLeaseCaseKind = input.caseKind ?? 'lease';
 
   if (caseKind === 'lease') {
-    if (businessType === null || !NEW_LEASE_BUSINESS_TYPES[hostOrg.kind].includes(businessType)) codes.push('business_type_not_allowed');
+    if (businessType === null || !NEW_LEASE_BUSINESS_TYPES[hostOrg.role].includes(businessType)) codes.push('business_type_not_allowed');
   } else {
     // 包租案件與轉租案件沒有業務類型（ADR-0030 決議 3）
     if (businessType !== null) codes.push('business_type_not_allowed');
-    if (!HOST_ORG_KINDS_FOR_CASE_KIND[caseKind].includes(hostOrg.kind)) codes.push('host_org_not_allowed');
+    if (!HOST_ROLES_FOR_CASE_KIND[caseKind].includes(hostOrg.role)) codes.push('host_org_not_allowed');
   }
 
   // 代管、包租、轉租由執業主體組織主辦，才需要業別驗證與專任管理人員
-  const needsPracticeChecks = hostOrg.kind === 'practice' && (caseKind !== 'lease' || businessType === 'managed');
+  const needsPracticeChecks = hostOrg.role === 'practice' && (caseKind !== 'lease' || businessType === 'managed');
   if (needsPracticeChecks) codes.push(...practiceBlockCodes(input.practice, caseKind));
 
   const mandate = input.mandateCase;
@@ -282,7 +286,7 @@ function decideNewManagement(input: NewManagementCaseInput, now: Date): CaseCrea
   const codes: CreationBlockCode[] = [];
   // 委託管理案件由代管業者主辦（ADR-0030 決議 1）。屋主不上線時走代辦申請（ADR-0029 決議 7，2026-11-30 修訂），主辦組織仍是業者
   const caseKind = input.caseKind ?? 'management';
-  if (!HOST_ORG_KINDS_FOR_CASE_KIND[caseKind].includes(input.hostOrg.kind)) {
+  if (!HOST_ROLES_FOR_CASE_KIND[caseKind].includes(input.hostOrg.role)) {
     codes.push('host_org_not_allowed');
   } else {
     codes.push(...practiceBlockCodes(input.practice, caseKind));
@@ -371,8 +375,8 @@ export function practiceFactsFor(caseKind: StatutoryCaseKind, eligibility: Pract
 }
 
 /** 這個組織種類能不能主辦這種案件（ADR-0030 決議 1）。 */
-export function canHostCaseKind(orgKind: OrgKind, caseKind: NewLeaseCaseKind): boolean {
-  return HOST_ORG_KINDS_FOR_CASE_KIND[caseKind].includes(orgKind);
+export function canHostCaseKind(hostRole: HostRole, caseKind: NewLeaseCaseKind): boolean {
+  return HOST_ROLES_FOR_CASE_KIND[caseKind].includes(hostRole);
 }
 
 /**
@@ -380,15 +384,15 @@ export function canHostCaseKind(orgKind: OrgKind, caseKind: NewLeaseCaseKind): b
  * 包租案件與轉租案件沒有業務類型，回 null（ADR-0030 決議 3）。
  * 這個組織種類不能主辦這種案件時也回 null，要區分時先問 `canHostCaseKind`。
  */
-export function businessTypeForNewCase(orgKind: OrgKind, caseKind: NewLeaseCaseKind): BusinessType | null {
+export function businessTypeForNewCase(hostRole: HostRole, caseKind: NewLeaseCaseKind): BusinessType | null {
   if (caseKind !== 'lease') return null;
-  return orgKind === 'owner' ? 'self_managed' : 'managed';
+  return hostRole === 'owner' ? 'self_managed' : 'managed';
 }
 
 /** `availableCaseKinds` 的輸入。事實由呼叫端查好，組織範圍的查詢只看呼叫者組織自己的案件。 */
 export interface CaseEntryFacts {
   orgId: string;
-  orgKind: OrgKind;
+  hostRole: HostRole;
   /** 呼叫者組織自己對這個物件有已驗證的所有權節點（MIL-205）。 */
   verified: boolean;
   /** 執業主體組織必須傳。屋主組織傳 null。 */
@@ -408,16 +412,16 @@ export function availableCaseKinds(facts: CaseEntryFacts): NewLeaseCaseKind[] {
   if (!facts.verified) return [];
   const now = new Date(0);
   return PROPERTY_CASE_KINDS.filter((caseKind) => {
-    if (!canHostCaseKind(facts.orgKind, caseKind)) return false;
-    const businessType = businessTypeForNewCase(facts.orgKind, caseKind);
-    const practice = facts.orgKind === 'practice' && facts.practice ? practiceFactsFor(caseKind, facts.practice) : null;
-    if (facts.orgKind === 'practice' && practice === null) return false;
+    if (!canHostCaseKind(facts.hostRole, caseKind)) return false;
+    const businessType = businessTypeForNewCase(facts.hostRole, caseKind);
+    const practice = facts.hostRole === 'practice' && facts.practice ? practiceFactsFor(caseKind, facts.practice) : null;
+    if (facts.hostRole === 'practice' && practice === null) return false;
     return decideCaseCreation(
       {
         type: 'new_lease',
         caseId: 'probe',
         rentalUnitId: 'probe',
-        hostOrg: { orgId: facts.orgId, kind: facts.orgKind },
+        hostOrg: { orgId: facts.orgId, role: facts.hostRole },
         caseKind,
         businessType,
         lessorPartyId: 'probe',

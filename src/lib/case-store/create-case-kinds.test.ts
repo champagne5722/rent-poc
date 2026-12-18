@@ -66,7 +66,7 @@ const NOW = new Date('2026-11-10T02:00:00Z');
 
 const practiceInput = (orgId: string, overrides: Partial<NewLeaseCaseInput>): NewLeaseCaseInput => ({
   orgId,
-  orgKind: 'practice',
+  hostRole: 'practice',
   businessType: null,
   lessorPartyId: TEST_PARTY_ID,
   property: unit.propertyOf(orgId),
@@ -114,7 +114,7 @@ async function seedMasterLease(
 describe('createLeaseCase：案件種類', () => {
   it('屋主組織建自管案件：歸為租賃案件', async () => {
     const id = await inOrg(kit.orgA, (tx) =>
-      createLeaseCase(tx, { orgId: kit.orgA, orgKind: 'owner', businessType: 'self_managed', lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) }, NOW),
+      createLeaseCase(tx, { orgId: kit.orgA, hostRole: 'owner', businessType: 'self_managed', lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) }, NOW),
     );
     const record = await inOrg(kit.orgA, (tx) => getCase(tx, id));
     expect(record).toMatchObject({ kind: 'lease', caseKind: 'lease', businessType: 'self_managed', linkedMasterLeaseCaseId: null });
@@ -123,7 +123,7 @@ describe('createLeaseCase：案件種類', () => {
   it('屋主組織不能主辦包租案件（舊建約路徑的過渡旗標已刪除）：擋下', async () => {
     await expect(
       inOrg(kit.orgA, (tx) =>
-        createLeaseCase(tx, { orgId: kit.orgA, orgKind: 'owner', businessType: null, caseKind: 'master_lease', lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) }, NOW),
+        createLeaseCase(tx, { orgId: kit.orgA, hostRole: 'owner', businessType: null, caseKind: 'master_lease', lessorPartyId: TEST_PARTY_ID, property: unit.propertyOf(kit.orgA) }, NOW),
       ),
     ).rejects.toThrow(/執業主體組織建立/);
   });
@@ -239,7 +239,7 @@ describe('createLeaseCase：轉租案件必須連到涵蓋這個租賃單位的�
 
   it('屋主組織不得建轉租案件', async () => {
     await activeMasterLease(kit.orgA);
-    const input = { ...sublease(kit.orgA), orgKind: 'owner' as const };
+    const input = { ...sublease(kit.orgA), hostRole: 'owner' as const };
     await expect(inOrg(kit.orgA, (tx) => createLeaseCase(tx, input, NOW))).rejects.toBeInstanceOf(CaseCreationBlocked);
   });
 
@@ -252,10 +252,10 @@ describe('createLeaseCase：轉租案件必須連到涵蓋這個租賃單位的�
 
 describe('createLeaseCase：物件通過核對後才能建立案件（MIL-205，ADR-0028 決議 5）', () => {
   // 檢查在 createLeaseCase 裡，呼叫端不能傳入結果。每一種案件種類都一樣，不分屋主組織或執業主體組織
-  const KINDS: Array<{ name: string; orgKind: 'owner' | 'practice'; overrides: Partial<NewLeaseCaseInput> }> = [
-    { name: '租賃案件（屋主組織）', orgKind: 'owner', overrides: {} },
-    { name: '包租案件', orgKind: 'practice', overrides: { caseKind: 'master_lease' } },
-    { name: '轉租案件', orgKind: 'practice', overrides: { caseKind: 'sublease' } },
+  const KINDS: Array<{ name: string; hostRole: 'owner' | 'practice'; overrides: Partial<NewLeaseCaseInput> }> = [
+    { name: '租賃案件（屋主組織）', hostRole: 'owner', overrides: {} },
+    { name: '包租案件', hostRole: 'practice', overrides: { caseKind: 'master_lease' } },
+    { name: '轉租案件', hostRole: 'practice', overrides: { caseKind: 'sublease' } },
   ];
   const STAGES = ['unsubmitted', 'pending_verification', 'failed', 'lapsed'] as const;
 
@@ -270,11 +270,11 @@ describe('createLeaseCase：物件通過核對後才能建立案件（MIL-205，
 
   const cases = KINDS.flatMap((kind) => STAGES.map((stage) => ({ ...kind, stage })));
 
-  it.each(cases)('$name，節點 $stage：丟 CaseCreationBlocked，原因固定，什麼都沒寫', async ({ orgKind, overrides, stage }) => {
+  it.each(cases)('$name，節點 $stage：丟 CaseCreationBlocked，原因固定，什麼都沒寫', async ({ hostRole, overrides, stage }) => {
     const property = await propertyAt(stage);
     const input: NewLeaseCaseInput = {
       orgId: kit.orgA,
-      orgKind,
+      hostRole,
       businessType: 'self_managed',
       lessorPartyId: TEST_PARTY_ID,
       property,
@@ -296,7 +296,7 @@ describe('createLeaseCase：物件通過核對後才能建立案件（MIL-205，
     const messages: string[] = [];
     for (const rental_unit_id of [mine.rental_unit_id, newUlid()]) {
       const error = await inOrg(kit.orgB, (tx) =>
-        createLeaseCase(tx, { orgId: kit.orgB, orgKind: 'owner', businessType: 'self_managed', lessorPartyId: TEST_PARTY_ID, property: { ...mine, rental_unit_id } }, NOW),
+        createLeaseCase(tx, { orgId: kit.orgB, hostRole: 'owner', businessType: 'self_managed', lessorPartyId: TEST_PARTY_ID, property: { ...mine, rental_unit_id } }, NOW),
       ).catch((e: unknown) => e as Error);
       expect(error).toBeInstanceOf(CaseCreationBlocked);
       messages.push((error as Error).message);
@@ -307,7 +307,7 @@ describe('createLeaseCase：物件通過核對後才能建立案件（MIL-205，
   it('已驗證：建立成功', async () => {
     const property = await createVerifiedCaseProperty(kit, { orgId: kit.orgA });
     const id = await inOrg(kit.orgA, (tx) =>
-      createLeaseCase(tx, { orgId: kit.orgA, orgKind: 'owner', businessType: 'self_managed', lessorPartyId: TEST_PARTY_ID, property }, NOW),
+      createLeaseCase(tx, { orgId: kit.orgA, hostRole: 'owner', businessType: 'self_managed', lessorPartyId: TEST_PARTY_ID, property }, NOW),
     );
     expect((await inOrg(kit.orgA, (tx) => getCase(tx, id)))?.caseKind).toBe('lease');
   });

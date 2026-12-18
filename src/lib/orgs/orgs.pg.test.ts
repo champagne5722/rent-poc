@@ -84,13 +84,13 @@ describe.skipIf(!adminUrl)('組織與成員：真實 PostgreSQL 的併發', () =
 
   it('同一個 session 並發建兩次組織：只有一個成功，沒有多出孤兒組織', async () => {
     const token = await login('pg-double@example.com');
-    const before = await db.owner.query<{ n: number }>("SELECT count(*)::int AS n FROM control.orgs WHERE kind = 'owner'");
+    const before = await db.owner.query<{ n: number }>("SELECT count(*)::int AS n FROM control.orgs WHERE NOT is_platform");
     const results = await Promise.all([
       createOwnerOrg(token, { name: 'X' }, { now: now() }),
       createOwnerOrg(token, { name: 'Y' }, { now: now() }),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual(['has_identity', 'ok']);
-    const after = await db.owner.query<{ n: number }>("SELECT count(*)::int AS n FROM control.orgs WHERE kind = 'owner'");
+    const after = await db.owner.query<{ n: number }>("SELECT count(*)::int AS n FROM control.orgs WHERE NOT is_platform");
     expect(after.rows[0].n - before.rows[0].n).toBe(1);
   });
 

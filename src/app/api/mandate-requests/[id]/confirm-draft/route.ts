@@ -4,7 +4,6 @@ import { getFileStore } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
 import { confirmDraftFlow } from '@/lib/mandate-requests/flows';
 import {
-  NOT_OWNER_ORG_MESSAGE,
   NO_DRAFT_MESSAGE,
   REQUEST_EXPIRED_MESSAGE,
   REQUEST_NOT_FOUND_MESSAGE,
@@ -47,7 +46,6 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     throw error;
   }
   if (rc.kind !== 'org') return jsonError(403, '此操作需要組織身分');
-  if (rc.orgKind !== 'owner') return jsonError(403, NOT_OWNER_ORG_MESSAGE);
   // 先過權限（確認代填資料，以及登錄物件），再開始登錄
   const denied = (await authorizeOnly('request.confirm_draft', { type: 'org' })) ?? (await authorizeOnly('property.manage', { type: 'org' }));
   if (denied) return denied;

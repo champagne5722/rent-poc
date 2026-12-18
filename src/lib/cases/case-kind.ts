@@ -27,14 +27,14 @@ export function isStatutoryCaseKind(value: unknown): value is StatutoryCaseKind 
   return typeof value === 'string' && (STATUTORY_CASE_KINDS as readonly string[]).includes(value);
 }
 
-/** 組織種類：屋主組織、執業主體組織（與 creation.ts 的 OrgKind 相同）。 */
-type HostOrgKind = 'owner' | 'practice';
+/** 組織種類：屋主組織、執業主體組織（與 creation.ts 的 HostRole 相同）。 */
+type HostRole = 'owner' | 'practice';
 
 /**
  * 各種案件允許的主辦組織（ADR-0030 決議 1）。
  * 租賃案件：屋主組織辦自管，代管業者辦代管。其餘四種只有執業主體組織辦。
  */
-export const HOST_ORG_KINDS_FOR_CASE_KIND: Record<StatutoryCaseKind, readonly HostOrgKind[]> = {
+export const HOST_ROLES_FOR_CASE_KIND: Record<StatutoryCaseKind, readonly HostRole[]> = {
   lease: ['owner', 'practice'],
   management: ['practice'],
   master_lease: ['practice'],

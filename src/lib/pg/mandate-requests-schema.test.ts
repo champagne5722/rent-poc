@@ -40,7 +40,7 @@ beforeEach(async () => {
   withTx = createWithTx(pgliteDriver(db));
   await owner(async () => {
     await db.query(
-      `INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲業者', 'practice'), ($2, '王先生', 'owner'), ($3, '乙業者', 'practice')`,
+      `INSERT INTO control.orgs (id, name) VALUES ($1, '甲業者'), ($2, '王先生'), ($3, '乙業者')`,
       [practiceOrg, ownerOrg, otherPracticeOrg],
     );
     for (const [partyId, label] of [
@@ -336,7 +336,7 @@ describe('registry.occupied_rental_units：被佔用的租賃單位（有效的�
       .sort();
 
   it('待業者接受（7 天內）與已接受（30 天內）佔用；過期、已收回、別的屋主組織的申請不佔用', async () => {
-    await owner(() => db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '李先生', 'owner')`, [otherOwnerOrg]));
+    await owner(() => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '李先生')`, [otherOwnerOrg]));
     const [a, b, c, d, e, f, g] = await Promise.all(Array.from({ length: 7 }, () => unit(ownerOrg, ownerParty)));
     await seed('pending_practice', [a], { submittedAt: hours(-24, NOW) });
     await seed('accepted', [b], { submittedAt: hours(-24 * 10, NOW), acceptedAt: hours(-24 * 5, NOW) });

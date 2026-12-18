@@ -22,7 +22,7 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
   const now = new Date();
   return inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.reissue_link', { type: 'org' });
-    if (rc.orgKind !== 'practice') return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
+    if (!rc.hasPracticeEntity) return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
     const result = await reissueRequestLink(tx, id, now);
     if (result.outcome === 'not_found') return jsonError(404, REQUEST_NOT_FOUND_MESSAGE);
     if (result.outcome === 'not_open') return jsonError(409, REQUEST_LINK_NOT_OPEN_MESSAGE, 'not_open');

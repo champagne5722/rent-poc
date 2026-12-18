@@ -132,7 +132,7 @@ async function seedCase(opts: SeedOptions = {}): Promise<{ caseId: string; lesse
 
 const asTenant = (partyId: string) => actAsContext({ kind: 'party', userId: TEST_USER_ID, partyId, requestId: 't' });
 const asOrg = (orgId: string, partyId: string, role: OrgRole = 'admin') =>
-  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId, role, requestId: 't' });
 
 const FULL_PATCH = {
   inspectedOn: '2026-11-29',

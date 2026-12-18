@@ -52,7 +52,7 @@ beforeEach(async () => {
   db = await testDb.fresh();
   withTx = createWithTx(pgliteDriver(db));
   await owner(async () => {
-    await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲方', 'owner'), ($2, '乙方', 'owner')`, [orgA, orgB]);
+    await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲方'), ($2, '乙方')`, [orgA, orgB]);
     const people: ReadonlyArray<[{ party: string; user: string }, string, [string, string] | null]> = [
       [adminA, '甲方管理員', [orgA, 'admin']],
       [staffA, '甲方業務', [orgA, 'staff']],
@@ -97,7 +97,7 @@ describe('表與觸發器', () => {
     const statements = [
       `UPDATE registry.titleholders SET source = source`,
       `DELETE FROM registry.titleholders`,
-      `TRUNCATE registry.titleholders, registry.titleholder_versions, registry.titleholder_claims, registry.titleholder_merges`, // 有外鍵參照時，必須同一個語句清空
+      `TRUNCATE registry.titleholders, registry.titleholder_versions, registry.titleholder_claims, registry.titleholder_merges, registry.titleholder_relations`, // 有外鍵參照時，必須同一個語句清空
       `UPDATE registry.titleholder_versions SET name = name`,
       `DELETE FROM registry.titleholder_versions`,
       `TRUNCATE registry.titleholder_versions`,
@@ -175,6 +175,29 @@ describe('建立與修改（組織來源）', () => {
     expect(await asAdminA((tx) => listTitleholders(tx))).toEqual([
       { titleholder_id: created.id, resolved_id: created.id, source: 'organization', kind: 'legal_entity', name: '甲乙建設股份有限公司', tax_id: '12345678', representative_masked: '陳○華', version_no: 1 },
     ]);
+  });
+
+  it('時間是呼叫端注入的 now，組織自己或外人記在同一個交易（#855 丙段）', async () => {
+    const at = new Date('2026-03-01T02:00:00Z');
+    const own = await asAdminA((tx) => createTitleholder(tx, DEFAULT_NATURAL, newUlid(), at));
+    const external = await asAdminA((tx) => createTitleholder(tx, { ...DEFAULT_LEGAL, relation: 'external' }, newUlid(), at));
+    const rows = await ownerRows(
+      `SELECT t.id, t.created_at = $3::timestamptz AS core_at, c.claimed_at = $3::timestamptz AS claim_at, r.relation, r.org_id
+         FROM registry.titleholders t JOIN registry.titleholder_claims c ON c.titleholder_id = t.id
+         JOIN registry.titleholder_relations r ON r.titleholder_id = t.id
+        WHERE t.id IN ($1, $2) ORDER BY r.relation DESC`,
+      [own.id, external.id, at.toISOString()],
+    );
+    expect(rows).toEqual([
+      { id: own.id, core_at: true, claim_at: true, relation: 'own', org_id: orgA },
+      { id: external.id, core_at: true, claim_at: true, relation: 'external', org_id: orgA },
+    ]);
+  });
+
+  it('組織自己或外人以外的值：回 invalid，不寫任何列', async () => {
+    const created = await asAdminA((tx) => createTitleholder(tx, { ...DEFAULT_NATURAL, relation: 'friend' as 'own' }));
+    expect(created).toMatchObject({ outcome: 'invalid', detail: 'relation_invalid' });
+    expect(await asAdminA((tx) => listTitleholders(tx))).toEqual([]);
   });
 
   it('三種種類都能建立：自然人、法人（統一編號得為空）、其他', async () => {
@@ -408,7 +431,7 @@ describe('稽核事件', () => {
     const a = await events(orgA, adminA.party);
     expect(a.map((e) => e.action)).toEqual(['titleholder.create', 'titleholder.update']);
     expect(a.every((e) => e.actor_type === 'party' && e.actor_id === adminA.party && e.object_type === 'titleholder' && e.object_id === created.id)).toBe(true);
-    expect(a[0].payload).toEqual({ titleholder_id: created.id, fields: ['kind', 'name', 'tax_id', 'representative_masked'] });
+    expect(a[0].payload).toEqual({ titleholder_id: created.id, fields: ['kind', 'name', 'tax_id', 'representative_masked'], relation: 'own' });
     expect(a[1].payload).toEqual({ titleholder_id: created.id, fields: ['name', 'representative_masked'] });
     // 乙方的鏈只有自己的事件
     const b = await events(orgB, adminB.party);

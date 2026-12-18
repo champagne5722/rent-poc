@@ -12,7 +12,7 @@ import { ownerRequestReminders, type OwnerRequestReminder } from './owner-steps'
 
 export async function loadOwnerRequestReminders(): Promise<OwnerRequestReminder[]> {
   const rc = await requestContext();
-  if (rc.kind !== 'org' || rc.orgKind !== 'owner') return [];
+  if (rc.kind !== 'org') return [];
   const now = new Date();
   try {
     return await withTx(toDbContext(rc), async (tx) => {

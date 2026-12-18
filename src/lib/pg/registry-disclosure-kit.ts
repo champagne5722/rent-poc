@@ -106,7 +106,7 @@ export async function setupDisclosureWorld(): Promise<DisclosureWorld> {
   const w: LiveWorld = live.world;
 
   // 營運者：平台組織的成員
-  await live.owner(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '平台', 'platform') ON CONFLICT (id) DO NOTHING`, [PLATFORM_ORG_ID]);
+  await live.owner(`INSERT INTO control.orgs (id, name, is_platform) VALUES ($1, '平台', true) ON CONFLICT (id) DO NOTHING`, [PLATFORM_ORG_ID]);
   const operatorParty = newUlid();
   const operatorUserId = newUlid();
   await live.owner('INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)', [operatorParty, 'ops@platform.test', '營運者']);
@@ -115,7 +115,7 @@ export async function setupDisclosureWorld(): Promise<DisclosureWorld> {
 
   // 無關的執業主體組織：有成員，沒有執業主體登錄、合約與綁定
   const unrelatedPracticeOrgId = newUlid();
-  await live.owner(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '無關的執業主體組織', 'practice')`, [unrelatedPracticeOrgId]);
+  await live.owner(`INSERT INTO control.orgs (id, name) VALUES ($1, '無關的執業主體組織')`, [unrelatedPracticeOrgId]);
 
   const members = {
     draftAssigned: await addMember(live, w.boundOrgId, '指派的屋主成員'),
@@ -217,15 +217,15 @@ export interface Attacker {
   ctx: DbContext;
 }
 
-async function newAttacker(world: DisclosureWorld, kind: 'owner' | 'practice', name: string): Promise<Attacker> {
+async function newAttacker(world: DisclosureWorld, name: string): Promise<Attacker> {
   const orgId = newUlid();
-  await world.live.owner(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, $2, $3)`, [orgId, name, kind]);
+  await world.live.owner(`INSERT INTO control.orgs (id, name) VALUES ($1, $2)`, [orgId, name]);
   const partyId = await addMember(world.live, orgId, name);
   return { orgId, partyId, ctx: { kind: 'org', orgId, partyId } };
 }
 
 /** 新開一個執業主體組織，沒有任何綁定。 */
-export const attackerPracticeOrg = (world: DisclosureWorld) => newAttacker(world, 'practice', '攻擊者的執業主體組織');
+export const attackerPracticeOrg = (world: DisclosureWorld) => newAttacker(world, '攻擊者的執業主體組織');
 
 let attackerTaxId = 90_000_000;
 
@@ -247,7 +247,7 @@ export async function attackerPracticeOrgWithEntity(world: DisclosureWorld): Pro
 
 /** 新開一個屋主組織並建一份草稿合約：關係是 selecting。回傳可以再存指派的合約 ID。 */
 export async function attackerDraftOwner(world: DisclosureWorld): Promise<Attacker & { contractId: string }> {
-  const a = await newAttacker(world, 'owner', '攻擊者的屋主組織');
+  const a = await newAttacker(world, '攻擊者的屋主組織');
   const contractId = await withTx({ kind: 'org', orgId: a.orgId }, (tx) =>
     createContract(tx as OrgTx, { property_id: null, fields: {} as never }),
   );
@@ -283,7 +283,7 @@ export async function attackerSeatOwner(world: DisclosureWorld, relation: 'pract
 
 /** 新開一個屋主組織，建案件並把北辰成員的 party 加為一般案件成員（relation = practitioner，沒有席位）。 */
 export async function attackerCaseOwner(world: DisclosureWorld): Promise<Attacker> {
-  const a = await newAttacker(world, 'owner', '攻擊者的案件屋主');
+  const a = await newAttacker(world, '攻擊者的案件屋主');
   const caseId = newUlid();
   await withTx({ kind: 'org', orgId: a.orgId }, async (tx) => {
     await tx.query(`INSERT INTO org.cases (id, org_id, case_kind, state, business_type, title) VALUES ($1, $2, 'sublease', 'draft', NULL, '攻擊案件')`, [caseId, a.orgId]);

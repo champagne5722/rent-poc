@@ -19,7 +19,7 @@ describe.skipIf(!adminUrl)('跨組織滲透探測：真實 PostgreSQL', () => {
   let dbh: PgTestDatabase;
   const env: PenetrationEnv = {
     async prepare(orgA, orgB) {
-      await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner'), ($2, 'B', 'owner')`, [orgA, orgB]);
+      await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [orgA, orgB]);
       return createWithTx(pgDriver(dbh.pool));
     },
   };

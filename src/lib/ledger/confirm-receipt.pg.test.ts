@@ -49,7 +49,7 @@ describe.skipIf(!adminUrl)('入帳確認：真實 PostgreSQL 併發', () => {
       await migrate(fromPgClient(admin), { dir: MIGRATIONS_DIR, runAs: 'app_owner' });
       await admin.query(`ALTER ROLE app_rw PASSWORD 'rw-test'`);
     });
-    await admin.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner')`, [orgA]);
+    await admin.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A')`, [orgA]);
     pool = createTestPool({ connectionString: urlFor('app_rw', 'rw-test', dbName), max: 8 });
     withTx = createWithTx(pgDriver(pool));
     partyId = await seedOrgMember(withTx, orgA);

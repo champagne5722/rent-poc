@@ -41,7 +41,7 @@ describe.skipIf(!adminUrl)('業者主辦的合約計入共有人的同意書（�
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 24);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲', 'owner'), ($2, '乙', 'owner'), ($3, '業者', 'practice')`, [...orgs, practiceOrg]);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲'), ($2, '乙'), ($3, '業者')`, [...orgs, practiceOrg]);
     const members: Array<[string, string, string]> = [
       [orgs[0], parties[0], 'admin'],
       [orgs[1], parties[1], 'admin'],

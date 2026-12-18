@@ -20,6 +20,6 @@ export const SEED_OWNERS: readonly OwnerSession[] = [
  * 經理人（practice）、承租人（party）、平台營運者（operator）都不是屋主端的使用者。
  */
 export function ownerSessionFromContext(rc: RequestContext, displayName: string): OwnerSession | null {
-  if (rc.kind !== 'org' || rc.orgKind !== 'owner') return null;
+  if (rc.kind !== 'org') return null;
   return { partyId: rc.partyId, ownerOrgId: rc.orgId, displayName };
 }

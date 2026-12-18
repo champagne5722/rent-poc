@@ -29,7 +29,7 @@ describe.skipIf(!adminUrl)('簽署人驗證設定（真實 PostgreSQL）', () =>
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 6);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name, kind) VALUES ('${orgA}', 'A', 'owner'); RESET ROLE`);
+    await dbh.owner.query(`SET ROLE app_owner; INSERT INTO control.orgs (id, name) VALUES ('${orgA}', 'A'); RESET ROLE`);
     // 審閱期（MIL-242）：交付日的填寫人要是真實的 party
     await dbh.owner.query(
       `SET ROLE app_owner; INSERT INTO control.parties (id, email, display_name) VALUES ('${partyA}', 'signing-verification-pg@example.com', '測試'); RESET ROLE`,

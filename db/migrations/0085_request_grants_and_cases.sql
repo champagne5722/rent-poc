@@ -1024,7 +1024,7 @@ DECLARE
   v_req   registry.mandate_requests;
 BEGIN
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
-     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND o.kind = 'owner') THEN
+     OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.record_request_principal_notice 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
   END IF;
   IF p_request_id IS NULL OR p_now IS NULL OR p_version IS NULL OR p_version < 1 THEN

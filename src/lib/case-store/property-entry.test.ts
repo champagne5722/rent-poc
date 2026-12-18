@@ -16,9 +16,9 @@ describe('案件的分流條件與合約的分流快照一致', () => {
   it.each([
     ['practice', 'master_lease'],
     ['practice', 'sublease'],
-  ] as const)('%s 組織建 %s 案件：兩邊的分流條件相同', (orgKind, caseKind) => {
+  ] as const)('%s 組織建 %s 案件：兩邊的分流條件相同', (hostRole, caseKind) => {
     for (const brokerMediated of [false, true]) {
-      expect(routingForNewCase(orgKind, caseKind, brokerMediated)).toEqual(
+      expect(routingForNewCase(hostRole, caseKind, brokerMediated)).toEqual(
         routingSnapshotFor(contractTypeForNewCase(caseKind), brokerMediated),
       );
     }

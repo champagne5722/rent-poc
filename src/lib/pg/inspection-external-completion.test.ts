@@ -31,7 +31,7 @@ describe('點交證明在系統外完成：資料庫守門與成員讀取', () =
     db = await testDb.fresh();
     withTx = createWithTx(pgliteDriver(db));
     await asRole(db, 'app_owner', () =>
-      db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '主辦', 'practice'), ($2, '其他', 'owner')`, [host, other]),
+      db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '主辦'), ($2, '其他')`, [host, other]),
     );
     await withTx({ kind: 'org', orgId: host }, async (tx) => {
       for (const [i, id] of [...Object.values(partyOf), outsider, recorder].entries()) {

@@ -43,7 +43,7 @@ const listCtx = (id: string, inspectionId: string) => ({ params: Promise.resolve
 const certCtx = (id: string, inspectionId: string, certId: string) => ({ params: Promise.resolve({ id, inspectionId, certId }) });
 
 const asPractice = () =>
-  actAsContext({ kind: 'org', orgId: kit.orgA, orgKind: 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
+  actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: true, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'admin', requestId: 't' });
 
 /** 租賃代管案件的專任管理人員：登錄裡的陳怡君（租賃住宅管理人員，專任）。 */
 const CHEN = { entityId: 'org-pe-beichen', practitionerId: 'pr-chen', partySignerId: null };

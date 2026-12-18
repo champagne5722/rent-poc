@@ -6,10 +6,10 @@ const ORG = '01HZZZZZZZZZZZZZZZZZZZZZZA';
 const PARTY = '01HZZZZZZZZZZZZZZZZZZZZZZB';
 const USER = '01HZZZZZZZZZZZZZZZZZZZZZZC';
 
-const org = (orgKind: 'owner' | 'practice' | 'platform'): RequestContext => ({
+const org = (hasPracticeEntity: boolean): RequestContext => ({
   kind: 'org',
   orgId: ORG,
-  orgKind,
+  hasPracticeEntity,
   userId: USER,
   partyId: PARTY,
   role: 'admin',
@@ -17,15 +17,17 @@ const org = (orgKind: 'owner' | 'practice' | 'platform'): RequestContext => ({
 });
 
 describe('ownerSessionFromContext（MIL-94 的回傳形狀）', () => {
-  it('屋主組織的 org 脈絡：回傳 partyId、ownerOrgId、displayName 三個欄位', () => {
-    const session = ownerSessionFromContext(org('owner'), '王美玲');
+  it('組織的 org 脈絡：回傳 partyId、ownerOrgId、displayName 三個欄位', () => {
+    const session = ownerSessionFromContext(org(false), '王美玲');
     expect(session).toEqual({ partyId: PARTY, ownerOrgId: ORG, displayName: '王美玲' });
     expect(Object.keys(session!).sort()).toEqual(['displayName', 'ownerOrgId', 'partyId']);
   });
 
+  it('有執業主體的組織也能持有資產，同樣有屋主身分（#855 丙段）', () => {
+    expect(ownerSessionFromContext(org(true), '王美玲')).toEqual({ partyId: PARTY, ownerOrgId: ORG, displayName: '王美玲' });
+  });
+
   it.each([
-    ['執業主體組織', org('practice')],
-    ['平台組織', org('platform')],
     ['承租人', { kind: 'party', userId: USER, partyId: PARTY, requestId: 'r' } as RequestContext],
     ['平台營運者', { kind: 'operator', userId: USER, partyId: PARTY, requestId: 'r' } as RequestContext],
   ])('%s 沒有屋主身分', (_name, rc) => {

@@ -23,7 +23,7 @@ export async function GET() {
   let expiredKeys: string[] = [];
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'proxy_request.read', { type: 'org' });
-    if (rc.orgKind !== 'practice') return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
+    if (!rc.hasPracticeEntity) return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
     expiredKeys = await expireMandateRequests(tx, now);
     return jsonOk({ data: await listProxyRequests(tx, now) });
   });
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
   let expiredKeys: string[] = [];
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'proxy_request.create', { type: 'org' });
-    if (rc.orgKind !== 'practice') return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
+    if (!rc.hasPracticeEntity) return jsonError(403, PRACTICE_ORG_REQUIRED_MESSAGE);
     const created = await createProxyRequest(tx, { kind: kind as MandateRequestKind, draft: draft.draft!, ownerName, now });
     if (!created) return jsonError(403, LICENSE_NOT_VERIFIED_MESSAGE, 'license_not_verified');
     expiredKeys = await expireMandateRequests(tx, now);

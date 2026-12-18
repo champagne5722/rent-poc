@@ -122,7 +122,7 @@ async function seedCertificate(seeded: Seeded, state: 'generated' | 'signing' | 
 }
 
 const asOrg = (role: OrgRole, orgId = kit.orgA) =>
-  actAsContext({ kind: 'org', orgId, orgKind: 'owner', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 't' });
 const asTenant = (partyId: string) => actAsContext({ kind: 'party', userId: TEST_USER_ID, partyId, requestId: 't' });
 
 describe('POST .../external-completion 記錄後案件進結算中', () => {

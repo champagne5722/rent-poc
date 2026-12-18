@@ -39,7 +39,7 @@ describe.skipIf(!adminUrl)('專任排除約束：真實 PostgreSQL 併發', () =
     await second.connect();
 
     const [orgA, orgB, party] = [newUlid(), newUlid(), newUlid()];
-    await admin.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲', 'practice'), ($2, '乙', 'practice')`, [orgA, orgB]);
+    await admin.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲'), ($2, '乙')`, [orgA, orgB]);
     await admin.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'x@example.com', '王小明')`, [party]);
     await admin.query(
       `INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ($1, '11111111', '甲', 'company', $3), ($2, '22222222', '乙', 'company', $4)`,

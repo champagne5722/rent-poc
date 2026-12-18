@@ -1,6 +1,5 @@
 import { authorize } from '@/lib/authorize';
-import { jsonError, jsonOk } from '@/lib/http';
-import { NOT_OWNER_ORG_MESSAGE } from '@/lib/mandate-requests/messages';
+import { jsonOk } from '@/lib/http';
 import { listUnitOptions } from '@/lib/mandate-requests/owner-repository';
 import { inOrgTxAs } from '@/lib/org-route';
 
@@ -14,9 +13,8 @@ import { inOrgTxAs } from '@/lib/org-route';
  * 判定與送出共用同一個資料庫函式（registry.submittable_unit_ids），選單與送出不會分岔。只回自己組織的資料。
  */
 export async function GET() {
-  return inOrgTxAs(async (tx, rc) => {
+  return inOrgTxAs(async (tx) => {
     await authorize(tx, 'request.submit', { type: 'org' });
-    if (rc.orgKind !== 'owner') return jsonError(403, NOT_OWNER_ORG_MESSAGE);
     await authorize(tx, 'property.read', { type: 'org' });
     return jsonOk({ data: await listUnitOptions(tx) });
   });

@@ -18,7 +18,7 @@ export type ProxyCreatableKindsLoad = { kind: 'ok'; creatableKinds: MandateReque
 /** 建立頁用：目前業者組織已驗證的業別能建立哪些種類。只有業者組織的 admin 與 staff 能建立。 */
 export async function loadProxyCreatableKinds(): Promise<ProxyCreatableKindsLoad> {
   const rc = await requestContext();
-  if (rc.kind !== 'org' || rc.orgKind !== 'practice') return { kind: 'forbidden' };
+  if (rc.kind !== 'org' || !rc.hasPracticeEntity) return { kind: 'forbidden' };
   try {
     return await withTx(toDbContext(rc), async (tx): Promise<ProxyCreatableKindsLoad> => {
       bindAccessContext(tx, rc);
@@ -38,7 +38,7 @@ export type ProxyRequestDetailLoad = { kind: 'ok'; request: ProxyRequestView } |
 /** 進度頁用：業者讀自己的一份代辦申請。 */
 export async function loadProxyRequestDetail(id: string): Promise<ProxyRequestDetailLoad> {
   const rc = await requestContext();
-  if (rc.kind !== 'org' || rc.orgKind !== 'practice') return { kind: 'forbidden' };
+  if (rc.kind !== 'org' || !rc.hasPracticeEntity) return { kind: 'forbidden' };
   if (!isUlid(id)) return { kind: 'not_found' };
   const now = new Date();
   try {

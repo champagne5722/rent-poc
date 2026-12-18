@@ -122,7 +122,7 @@ async function addMember(orgId: string, orgKind: 'owner' | 'practice', role: 'ad
 }
 
 function actAsMember(member: { orgId: string; partyId: string; userId: string; orgKind: 'owner' | 'practice'; role: 'admin' | 'staff' | 'viewer' }): void {
-  actAsContext({ kind: 'org', orgId: member.orgId, orgKind: member.orgKind, userId: member.userId, partyId: member.partyId, role: member.role, requestId: 'test' });
+  actAsContext({ kind: 'org', orgId: member.orgId, hasPracticeEntity: member.orgKind === 'practice', userId: member.userId, partyId: member.partyId, role: member.role, requestId: 'test' });
 }
 
 async function registerUnit(as: OwnerAccount = owner): Promise<string> {

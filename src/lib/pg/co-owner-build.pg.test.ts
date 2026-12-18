@@ -30,7 +30,7 @@ describe.skipIf(!adminUrl)('加入的共有人新增分租單位與修正建號�
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 8);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '王先生', 'owner'), ($2, '弟弟', 'owner')`, [wangOrg, brotherOrg]);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '王先生'), ($2, '弟弟')`, [wangOrg, brotherOrg]);
     await dbh.owner.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang-d4@example.com', 'w'), ($2, 'brother-d4@example.com', 'b')`, [wangParty, brotherParty]);
     for (const [orgId, partyId] of [[wangOrg, wangParty], [brotherOrg, brotherParty]]) {
       const userId = newUlid();

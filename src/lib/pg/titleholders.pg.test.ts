@@ -27,7 +27,7 @@ describe.skipIf(!adminUrl)('所有權人（真實 PostgreSQL）', () => {
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 16);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '甲', 'owner'), ($2, '乙', 'owner')`, orgs);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲'), ($2, '乙')`, orgs);
     for (const [i, partyId] of parties.entries()) {
       const userId = newUlid();
       await dbh.owner.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [partyId, `${partyId.toLowerCase()}@example.com`, `管理員${i}`]);

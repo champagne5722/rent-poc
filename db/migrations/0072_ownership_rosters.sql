@@ -1140,7 +1140,7 @@ AS $$
 DECLARE
   v_platform text;
 BEGIN
-  SELECT o.id INTO v_platform FROM control.orgs o WHERE o.kind = 'platform';
+  SELECT o.id INTO v_platform FROM control.orgs o WHERE o.is_platform;
   IF v_platform IS NULL THEN
     RAISE EXCEPTION '找不到平台組織，無法寫入平台鏈';
   END IF;
@@ -1164,7 +1164,7 @@ AS $$
 DECLARE
   v_platform text;
 BEGIN
-  SELECT o.id INTO v_platform FROM control.orgs o WHERE o.kind = 'platform';
+  SELECT o.id INTO v_platform FROM control.orgs o WHERE o.is_platform;
   IF v_platform IS NULL THEN
     RAISE EXCEPTION '找不到平台組織，無法鎖平台鏈';
   END IF;

@@ -53,7 +53,7 @@ async function grant(kind: 'management' | 'master_lease', options: { submittedBy
 }
 
 const createCase = (property: EntryProperty, caseKind: 'lease' | 'master_lease' | 'sublease', extra: { sourceRequestId?: string | null } = {}) =>
-  asPractice((tx) => createCaseFromProperty(tx, { orgId: kit.orgA, orgKind: 'practice', lessorPartyId: TEST_PARTY_ID, property, caseKind, ...extra }, NOW()));
+  asPractice((tx) => createCaseFromProperty(tx, { orgId: kit.orgA, hostRole: 'practice', lessorPartyId: TEST_PARTY_ID, property, caseKind, ...extra }, NOW()));
 
 const caseCounts = () =>
   kit.asOwner(async (db) => (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM registry.request_cases')).rows[0].n);
@@ -218,7 +218,7 @@ describe('種類不對應：建案被擋，什麼都沒寫', () => {
     const master = await grant('master_lease');
     await seedMandateCase(kit, { orgId: kit.orgA, propertyId: mgmt.propertyId });
     await seedMandateCase(kit, { orgId: kit.orgA, propertyId: master.propertyId });
-    const rc = { orgId: kit.orgA, orgKind: 'practice' as const };
+    const rc = { orgId: kit.orgA, hostRole: 'practice' as const };
     expect(await asPractice((tx) => listAvailableCaseKinds(tx, rc, mgmt.property))).toEqual(['lease']);
     expect(await asPractice((tx) => listAvailableCaseKinds(tx, rc, master.property))).toEqual(['master_lease']);
   });

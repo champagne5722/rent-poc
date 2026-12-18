@@ -55,9 +55,9 @@ describe('requestContext()', () => {
   it('有效的 session：回傳 org 脈絡，形狀照 ADR-0022 決議 7', async () => {
     cookieStore.value = await loginAs('owner@example.com', { SEED_OWNER_EMAIL: 'owner@example.com' });
     const rc = await requestContext();
-    expect(rc).toMatchObject({ kind: 'org', orgKind: 'owner', role: 'admin' });
+    expect(rc).toMatchObject({ kind: 'org', hasPracticeEntity: false, role: 'admin' });
     if (rc.kind !== 'org') throw new Error('應為 org');
-    expect(Object.keys(rc).sort()).toEqual(['kind', 'orgId', 'orgKind', 'partyId', 'requestId', 'role', 'userId']);
+    expect(Object.keys(rc).sort()).toEqual(['hasPracticeEntity', 'kind', 'orgId', 'partyId', 'requestId', 'role', 'userId']);
   });
 
   it('環境變數 DEFAULT_ORG_ID 不再有作用：沒有 session 就是沒有登入', async () => {
@@ -74,7 +74,8 @@ describe('currentOwnerSession()', () => {
   it('屋主組織的 admin：回傳 { partyId, ownerOrgId, displayName }', async () => {
     cookieStore.value = await loginAs('wang.mei@example.com', { SEED_OWNER_EMAIL: 'wang.mei@example.com' });
     const rc = await requestContext();
-    expect(await currentOwnerSession()).toEqual({ partyId: rc.partyId, ownerOrgId: '00000000000000000000000002', displayName: 'wang.mei' });
+    if (rc.kind !== 'org') throw new Error('應為 org');
+    expect(await currentOwnerSession()).toEqual({ partyId: rc.partyId, ownerOrgId: rc.orgId, displayName: 'wang.mei' });
   });
 
   it('沒有登入：回傳 null', async () => {
@@ -91,11 +92,12 @@ describe('currentOwnerSession()', () => {
     expect(await currentOwnerSession()).toBeNull();
   });
 
-  it('執業主體組織的成員：回傳 null', async () => {
+  it('有執業主體的組織的成員：也有屋主身分，同一個組織得同時持有資產（#855 丙段）', async () => {
     const orgId = '01HZZZZZZZZZZZZZZZZZZZZZZP';
     cookieStore.value = await loginAs('mgr@example.com', {});
     await kit.asOwner(async (db) => {
-      await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '某代管公司', 'practice')`, [orgId]);
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '某代管公司')`, [orgId]);
+      await db.query(`INSERT INTO registry.practice_entities (id, tax_id, name, entity_type, org_id) VALUES ('01HZZZZZZZZZZZZZZZZZZZZZZE', '13572468', '某代管公司', 'company', $1)`, [orgId]);
       await db.query(
         `INSERT INTO control.org_memberships (id, org_id, user_id, role)
          SELECT '01HZZZZZZZZZZZZZZZZZZZZZZM', $1, u.id, 'admin' FROM control.users u`,
@@ -106,8 +108,8 @@ describe('currentOwnerSession()', () => {
     expect(await currentOwnerSession()).toBeNull();
     cookieStore.value = await loginAs('mgr@example.com', {}, 120_000);
     const rc = await requestContext();
-    expect(rc).toMatchObject({ kind: 'org', orgKind: 'practice', orgId });
-    expect(await currentOwnerSession()).toBeNull();
+    expect(rc).toMatchObject({ kind: 'org', hasPracticeEntity: true, orgId });
+    expect(await currentOwnerSession()).toMatchObject({ partyId: rc.partyId, ownerOrgId: orgId });
   });
 });
 

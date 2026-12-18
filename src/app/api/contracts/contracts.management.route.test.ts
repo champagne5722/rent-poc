@@ -33,7 +33,7 @@ beforeEach(async () => {
   rivalOrg = newUlid();
   await kit.asOwner(async (db) => {
     await db.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'wang@example.com', '王先生')`, [WANG_PARTY]);
-    await db.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, '第三個組織', 'owner')`, [rivalOrg]);
+    await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '第三個組織')`, [rivalOrg]);
   });
   actAs(kit.orgA);
 });
@@ -44,7 +44,7 @@ const post = (body: Record<string, unknown>) => POST(new NextRequest('http://loc
 const create = (requestId: unknown, extra: Record<string, unknown> = {}) => post({ case_kind: 'management', request_id: requestId, ...extra });
 
 function actAsOrg(orgId: string, orgKind: 'owner' | 'practice', role: OrgRole = 'admin'): void {
-  actAsContext({ kind: 'org', orgId, orgKind, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: orgKind === 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
 }
 
 const rows = <T>(orgId: string, sql: string, params: unknown[] = []) =>

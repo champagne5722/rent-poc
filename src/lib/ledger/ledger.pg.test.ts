@@ -56,7 +56,7 @@ describe.skipIf(!adminUrl)('鏡像帳：真實 PostgreSQL', () => {
       await migrate(fromPgClient(admin), { dir: MIGRATIONS_DIR, runAs: 'app_owner' });
       await admin.query(`ALTER ROLE app_rw PASSWORD 'rw-test'`);
     });
-    await admin.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner'), ($2, 'B', 'owner')`, [orgA, orgB]);
+    await admin.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [orgA, orgB]);
     pool = createTestPool({ connectionString: urlFor('app_rw', 'rw-test', dbName), max: 8 });
     withTx = createWithTx(pgDriver(pool));
     await seedCases(withTx, [orgA], [CASE_A]);

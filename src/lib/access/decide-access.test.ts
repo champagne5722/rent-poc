@@ -473,6 +473,9 @@ const ORG_EXPECTATIONS: Record<string, { roles: OrgRole[] }> = {
   'movable.update': { roles: ['admin', 'staff'] },
   'movable.retire': { roles: ['admin', 'staff'] },
   'movable.holding.update': { roles: ['admin', 'staff'] },
+  // 所有權人（#855 丙段）：讀取所有角色，建立只有 admin
+  'titleholder.read': { roles: ['admin', 'staff', 'viewer'] },
+  'titleholder.create': { roles: ['admin'] },
   // 動產照片（#513）：上傳與移除 admin 與 staff，viewer 被拒
   'movable.photo.add': { roles: ['admin', 'staff'] },
   'movable.photo.remove': { roles: ['admin', 'staff'] },

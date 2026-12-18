@@ -37,7 +37,7 @@ const create = (propertyId: unknown, caseKind: unknown, extra: Record<string, un
   post({ property_id: propertyId, case_kind: caseKind, ...extra });
 
 function actAsOrg(orgId: string, orgKind: 'owner' | 'practice', role: OrgRole = 'admin'): void {
-  actAsContext({ kind: 'org', orgId, orgKind, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
+  actAsContext({ kind: 'org', orgId, hasPracticeEntity: orgKind === 'practice', userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role, requestId: 'test' });
 }
 
 /** GET /api/properties/[id] 對「不存在」的回應。看不到物件的回應必須與它逐位元相同。 */

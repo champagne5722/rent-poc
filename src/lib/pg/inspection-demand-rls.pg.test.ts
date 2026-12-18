@@ -79,7 +79,7 @@ describe.skipIf(!adminUrl)('退租點交的催告與視為完成（真實 Postgr
   beforeAll(async () => {
     dbh = await createPgTestDatabase(adminUrl!, 4);
     withTx = createWithTx(pgDriver(dbh.pool));
-    await dbh.owner.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner')`, [orgA]);
+    await dbh.owner.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A')`, [orgA]);
     for (const [id, email] of [
       [lessor, 'lessor@example.com'],
       [lessee, 'lessee@example.com'],

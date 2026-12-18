@@ -61,7 +61,7 @@ export async function verifiedPractice(
   const rc = await resolveRequestContext(token, new Date(), 'test');
   if (rc.kind !== 'org') throw new Error('建完組織後應該是組織身分');
   await verifyLicenses(pk, rc.orgId, options.verified ?? kinds);
-  return { token, orgId: rc.orgId, orgKind: rc.orgKind, role: rc.role, userId: rc.userId, partyId: rc.partyId };
+  return { token, orgId: rc.orgId, hasPracticeEntity: rc.hasPracticeEntity, role: rc.role, userId: rc.userId, partyId: rc.partyId };
 }
 
 export interface OwnerAccount {
@@ -98,7 +98,7 @@ export async function establishProperty(
 
 /** 讓 route 看到的請求脈絡是這個帳號。 */
 export function actAsAccount(account: { orgId: string; partyId: string; userId: string }, orgKind: 'owner' | 'practice', role: 'admin' | 'staff' | 'viewer' = 'admin'): void {
-  actAsContext({ kind: 'org', orgId: account.orgId, orgKind, userId: account.userId, partyId: account.partyId, role, requestId: 'test' });
+  actAsContext({ kind: 'org', orgId: account.orgId, hasPracticeEntity: orgKind === 'practice', userId: account.userId, partyId: account.partyId, role, requestId: 'test' });
 }
 
 export const json = (res: Response) => res.json() as Promise<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any

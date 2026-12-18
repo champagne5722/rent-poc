@@ -5,7 +5,6 @@ import { getFileStore } from '@/lib/file-store';
 import { jsonError, jsonOk } from '@/lib/http';
 import { deleteTranscriptFiles } from '@/lib/mandate-requests/files';
 import {
-  NOT_OWNER_ORG_MESSAGE,
   NO_UNITS_MESSAGE,
   PRINCIPAL_NOTICE_REQUIRED_MESSAGE,
   PROPERTY_NOT_ESTABLISHED_MESSAGE,
@@ -49,7 +48,6 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   let releasedKey: string | null = null;
   const response = await inOrgTxAs(async (tx, rc) => {
     await authorize(tx, 'request.submit', { type: 'org' });
-    if (rc.orgKind !== 'owner') return jsonError(403, NOT_OWNER_ORG_MESSAGE);
     // 屋主必須已同意目前版本的「申請送出者資料告知」（MIL-212）：業者接受後會看到送出者的姓名與 email。
     // 同意紀錄是針對這份申請記的（relatedTo）。沒同意時什麼都不寫，申請維持待屋主送出
     const notice = currentNotice(NOTICE_CATALOG, PRINCIPAL_NOTICE);

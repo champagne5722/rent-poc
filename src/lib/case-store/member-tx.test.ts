@@ -64,7 +64,7 @@ const partyRc = (partyId: string): Extract<RequestContext, { kind: 'party' }> =>
 const orgRc = (partyId: string, role: OrgRole = 'admin'): Extract<RequestContext, { kind: 'org' }> => ({
   kind: 'org',
   orgId: kit.orgB,
-  orgKind: 'owner',
+  hasPracticeEntity: false,
   userId: TEST_USER_ID,
   partyId,
   role,

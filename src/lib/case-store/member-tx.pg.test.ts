@@ -54,7 +54,7 @@ describe.skipIf(!adminUrl)('withCaseMemberTx 的跨組織滲透（真實 Postgre
     dbh = await createPgTestDatabase(adminUrl!, 1);
     useTxDriver(pgDriver(dbh.pool));
     const o = dbh.owner;
-    await o.query(`INSERT INTO control.orgs (id, name, kind) VALUES ($1, 'A', 'owner'), ($2, 'B', 'owner')`, [orgA, orgB]);
+    await o.query(`INSERT INTO control.orgs (id, name) VALUES ($1, 'A'), ($2, 'B')`, [orgA, orgB]);
     for (const [id, email] of [
       [lessee, 'lessee@example.com'],
       [outsider, 'outsider@example.com'],

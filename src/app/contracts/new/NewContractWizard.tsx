@@ -25,7 +25,7 @@ import { contractTypeDefinition } from '@/lib/contract-types';
 import { contractTypeForCaseKind } from '@/lib/contract-types/case-kind';
 import { wizardStepsFor } from '@/lib/contract-wizard';
 import { creationBlockedNext, newCaseBody, PROPERTY_LIST_HREF, type CreationBlockedNext } from '@/lib/property-case-entry';
-import type { OrgKind } from '@/lib/request-context';
+import type { HostRole } from '@/lib/cases';
 import { evaluateRouting } from '@/lib/signature-routing';
 import { statusPresentation } from '@/lib/status-presentation';
 import type { ContractRoutingConditions, Property, PropertyCaseKind } from '@/lib/types';
@@ -33,7 +33,8 @@ import type { ContractRoutingConditions, Property, PropertyCaseKind } from '@/li
 export interface NewContractWizardProps {
   property: Property;
   kind: PropertyCaseKind;
-  orgKind: Exclude<OrgKind, 'platform'>;
+  /** 目前組織在這個物件上的角色（#855 丙段，由關係推導）。 */
+  hostRole: HostRole;
   /** 來源的住宅包租申請 ID（網址的 `request`）。只有包租案件用。 */
   requestId?: string;
 }
@@ -44,7 +45,7 @@ interface Blocked {
   next?: CreationBlockedNext;
 }
 
-export default function NewContractWizard({ property, kind, orgKind, requestId }: NewContractWizardProps) {
+export default function NewContractWizard({ property, kind, hostRole, requestId }: NewContractWizardProps) {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [blocked, setBlocked] = useState<Blocked | null>(null);
@@ -55,7 +56,7 @@ export default function NewContractWizard({ property, kind, orgKind, requestId }
   // 快照的案件種類與租賃案件的業務類型由案件種類決定，與伺服端的 routingForNewCase 相同。組織種類不能建這種案件時，伺服端回 409
   const routing: ContractRoutingConditions =
     kind === 'lease'
-      ? { caseKind: 'lease', businessType: businessTypeForNewCase(orgKind, kind) ?? 'self_managed', brokerMediated: false }
+      ? { caseKind: 'lease', businessType: businessTypeForNewCase(hostRole, kind) ?? 'self_managed', brokerMediated: false }
       : { caseKind: kind, brokerMediated: false };
 
   const createDraft = async () => {
