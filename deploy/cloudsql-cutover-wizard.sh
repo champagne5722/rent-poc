@@ -212,8 +212,8 @@ readonly MAX_INSTANCES=3
 readonly POOL_MAX=5
 readonly MONTHLY_ESTIMATE="9.81"
 # 勾選順序即 MIL-92 票面與 MIL-91 留言的「切換前檢查清單」
-readonly SEED_ROLES=(OWNER MANAGER MASTER_LESSOR TENANT OPERATOR)
-readonly SEED_ROLE_LABELS=("屋主" "代管業者" "包租業者" "承租人" "平台營運者")
+readonly SEED_ROLES=(OWNER MANAGER MASTER_LESSOR OPERATOR)
+readonly SEED_ROLE_LABELS=("屋主" "代管業者" "包租業者" "平台營運者")
 
 PROXY_PID=""
 
@@ -524,10 +524,10 @@ printf '  %s✓ 已簽文件的 bucket 開啟版本控制，只授權執行身�
 note "workflow 會把 FILE_STORE=gcs 與兩個 bucket 名稱寫進 Cloud Run 的環境變數。"
 pause "按 Enter 繼續。"
 
-stage "輸入五個示範帳號的 email"
-say "示範資料的帳號各一：屋主、代管業者、包租業者、承租人、平台營運者。"
+stage "輸入四個示範帳號的 email"
+say "示範資料另有 27 個固定的 example.com 帳號。這裡的四個是你自己登入用的：屋主、代管業者、包租業者、平台營運者。承租人沒有帳號。"
 say "登入用 email 驗證碼。目前的寄信方式是 log，驗證碼顯示在 /demo/otp，不會真的寄信。"
-warn "只填你自己控制的位址。不得填真實第三人的 email。五個位址必須各不相同。"
+warn "只填你自己控制的位址。不得填真實第三人的 email。四個位址必須各不相同。"
 for i in "${!SEED_ROLES[@]}"; do
   email_var="DEMO_SEED_${SEED_ROLES[$i]}_EMAIL"
   ask "$email_var" "${SEED_ROLE_LABELS[$i]}的 email："
@@ -536,13 +536,25 @@ done
 pause "按 Enter 繼續。"
 
 stage "執行示範資料種子"
-say "種子用 app_rw 連線，與應用程式相同，經既有的帳號、組織、物件函式建立，RLS 與稽核照常生效。"
-say "能重複執行：已存在的資料不會再建一次。"
-DATABASE_URL="$(proxy_url app_rw "$RW_PASSWORD")" \
+say "示範資料有過去的案件、簽署與帳務，時間要寫在過去。資料庫只對專用角色 demo_seeder 收過去的時間（ADR-0115），而且每一筆都記在稽核鏈。"
+say "這個角色只在示範站的建置步驟建立：用管理者身分建立，密碼只存在這次執行的記憶體，種子跑完就改成不能登入。正式環境不得執行這一步。"
+DEMO_SEEDER_PASSWORD=$(new_password)
+ADMIN_DATABASE_URL="$(proxy_url postgres "$POSTGRES_PASSWORD")" DEMO_SEEDER_PASSWORD="$DEMO_SEEDER_PASSWORD" node scripts/db/create-demo-seeder.mjs
+say "種子用 demo_seeder 連線。權限等同 app_rw，經既有的帳號、組織、物件、案件函式建立，RLS 與稽核照常生效。能重複執行：已存在的資料不會再建一次。"
+# 已簽 PDF、謄本與照片必須寫進示範站讀的 Cloud Storage（#934）。寫在這台電腦的磁碟時，示範站讀不到。
+say "種子把已簽 PDF、謄本與照片寫進 Cloud Storage，示範站重新啟動後照樣讀得到。寫入用這台電腦的應用程式預設憑證。"
+if ! gcloud auth application-default print-access-token >/dev/null 2>&1; then
+  say "還沒有應用程式預設憑證。瀏覽器會開啟 Google 登入頁，登入目前的 Google 帳號。"
+  gcloud auth application-default login
+fi
+FILE_STORE=gcs GCS_BUCKET_SIGNED="${GCP_PROJECT_ID}-files-signed" GCS_BUCKET_GENERAL="${GCP_PROJECT_ID}-files-general" \
+  DATABASE_URL="$(proxy_url demo_seeder "$DEMO_SEEDER_PASSWORD")" \
   DEMO_SEED_OWNER_EMAIL="$DEMO_SEED_OWNER_EMAIL" DEMO_SEED_MANAGER_EMAIL="$DEMO_SEED_MANAGER_EMAIL" \
-  DEMO_SEED_MASTER_LESSOR_EMAIL="$DEMO_SEED_MASTER_LESSOR_EMAIL" DEMO_SEED_TENANT_EMAIL="$DEMO_SEED_TENANT_EMAIL" \
-  DEMO_SEED_OPERATOR_EMAIL="$DEMO_SEED_OPERATOR_EMAIL" \
+  DEMO_SEED_MASTER_LESSOR_EMAIL="$DEMO_SEED_MASTER_LESSOR_EMAIL" \
   npm run --silent db:seed
+run_sql "$(proxy_url postgres "$POSTGRES_PASSWORD")" "ALTER ROLE demo_seeder NOLOGIN" >/dev/null
+unset DEMO_SEEDER_PASSWORD
+printf '  %s✓ demo_seeder 已改成不能登入%s\n' "$GREEN" "$RESET"
 printf '  %s✓ 種子以 0 結束%s\n' "$GREEN" "$RESET"
 pause "按 Enter 繼續。"
 

@@ -1,9 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createContractSubscriber } from '../../contract-signing';
+import type { FileStore } from '../../file-store';
 import { createLocalFileStore } from '../../file-store/local-file-store';
 import { withTx } from '../../pg/database';
+import { createMockProvider } from '../../signing-module/mock-adapter';
+import { createSigningModule } from '../../signing-module/module';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { floorPlanSvg } from './seed/photo-art';
 import { runMockSeed } from './seed/run';
@@ -15,6 +19,9 @@ const NOW = new Date();
 
 let kit: RouteDb;
 let storeRoot: string;
+let store: FileStore;
+/** 兩次執行期間 console.error 印出的訊息（#934：不得有已簽 PDF 保存失敗）。 */
+const seedErrors: string[] = [];
 let first: Awaited<ReturnType<typeof runMockSeed>>;
 let second: Awaited<ReturnType<typeof runMockSeed>>;
 
@@ -22,9 +29,16 @@ beforeAll(async () => {
   kit = await setupRouteDb();
   await kit.reset();
   storeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mock-seed-'));
-  const store = createLocalFileStore(storeRoot);
-  first = await kit.asSeed(() => runMockSeed({ now: NOW, store }));
-  second = await kit.asSeed(() => runMockSeed({ now: new Date(NOW.getTime() + 60_000), store }));
+  store = createLocalFileStore(storeRoot);
+  const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+    seedErrors.push(args.map(String).join(' '));
+  });
+  try {
+    first = await kit.asSeed(() => runMockSeed({ now: NOW, store }));
+    second = await kit.asSeed(() => runMockSeed({ now: new Date(NOW.getTime() + 60_000), store }));
+  } finally {
+    spy.mockRestore();
+  }
 }, 300_000);
 afterAll(async () => {
   await kit.close();
@@ -39,7 +53,7 @@ const count = async (name: string, table: string, where = 'true') => (await inOr
 
 describe('runMockSeed：連續執行', () => {
   it('第二次執行不新增任何資料：能做的步驟都是已存在', () => {
-    expect(second.filter((s) => s.result === 'created')).toEqual([]);
+    expect(second.filter((s) => s.result === 'created').map((s) => s.step)).toEqual([]);
     // 做不到的項目兩次相同，不會因為重跑而變多或變少
     const blockedOf = (steps: typeof first) => steps.filter((s) => s.result === 'blocked').map((s) => s.step);
     expect(blockedOf(second)).toEqual(blockedOf(first));
@@ -112,15 +126,229 @@ describe('runMockSeed：申請與案件（規格 3.2、3.4）', () => {
   });
 
   it('委託管理、委託租賃、包租案件從已接受的申請建出草稿', async () => {
-    expect(await count('安家租賃管理股份有限公司', 'org.cases', "case_kind = 'management'")).toBe(3);
-    expect(await count('大城不動產經紀股份有限公司', 'org.cases', "case_kind = 'letting_mandate'")).toBe(3);
-    expect(await count('好室包租股份有限公司', 'org.cases', "case_kind = 'master_lease'")).toBe(4);
+    expect(await count('安家租賃管理股份有限公司', 'org.cases', "case_kind = 'management'")).toBe(6);
+    expect(await count('大城不動產經紀股份有限公司', 'org.cases', "case_kind = 'letting_mandate'")).toBe(6);
+    expect(await count('好室包租股份有限公司', 'org.cases', "case_kind = 'master_lease'")).toBe(6);
   });
 
   it('林小姐的案件：L-01 從詢問擬約、L-90 已放棄', async () => {
     const rows = await inOrg<{ state: string; source_inquiry_id: string | null }>('林小姐', `SELECT state, source_inquiry_id FROM org.cases WHERE case_kind = 'lease' ORDER BY created_at`);
-    expect(rows.map((r) => r.state)).toEqual(['aborted', 'draft']);
-    expect(rows[1].source_inquiry_id).not.toBeNull();
+    // 依建立日：L-05a 生效中、L-90 已放棄、L-01 從詢問擬約的草稿
+    expect(rows.map((r) => r.state)).toEqual(['active', 'aborted', 'draft']);
+    expect(rows[2].source_inquiry_id).not.toBeNull();
+  });
+});
+
+describe('runMockSeed：簽署、生效、到期與終止（第二批）', () => {
+  const states = async (name: string, kind: string) => (await inOrg<{ state: string }>(name, `SELECT state FROM org.cases WHERE case_kind = '${kind}' AND org_id = current_setting('app.org_id', true) ORDER BY state`)).map((r) => r.state);
+
+  it('委託管理：簽署中、生效中、已到期、已終止各至少一件', async () => {
+    const list = await states('安家租賃管理股份有限公司', 'management');
+    expect(list).toEqual(expect.arrayContaining(['signing', 'active', 'expired']));
+    expect(await states('小日子租賃工作室', 'management')).toContain('terminated');
+  });
+
+  it('委託租賃：已到期（含共有的陳家）與生效中都有', async () => {
+    expect(await states('大城不動產經紀股份有限公司', 'letting_mandate')).toEqual(expect.arrayContaining(['active', 'expired']));
+    expect(await states('全方位租賃股份有限公司', 'letting_mandate')).toEqual(expect.arrayContaining(['active', 'expired', 'signing']));
+  });
+
+  it('包租：簽署中與已結案的案件、租賃：簽署中與生效中', async () => {
+    expect(await states('好室包租股份有限公司', 'master_lease')).toEqual(expect.arrayContaining(['signing']));
+    expect(await states('全方位租賃股份有限公司', 'lease')).toContain('signing');
+    expect(await states('林小姐', 'lease')).toContain('active');
+    expect(await states('安家租賃管理股份有限公司', 'lease')).toEqual(expect.arrayContaining(['active']));
+  });
+
+  it('生效的租約有簽署完成的合約、押金台帳與應收期別', async () => {
+    const done = await inOrg<{ n: number }>('林小姐', `SELECT count(*)::int AS n FROM org.contracts WHERE status = 'completed'`);
+    expect(done[0].n).toBeGreaterThanOrEqual(1);
+    expect(await count('林小姐', 'org.receivable_periods')).toBeGreaterThan(0);
+  });
+
+  it('共有的陳家：共有人同意書通過核對後，D 的委託管理（M-05b）與委託租賃（R-06b、R-05b）才送得出去、生效或到期', async () => {
+    const d = await inOrg<{ case_kind: string; state: string }>('全方位租賃股份有限公司', `SELECT case_kind, state FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind IN ('management', 'letting_mandate')`);
+    expect(d).toEqual(expect.arrayContaining([{ case_kind: 'management', state: 'active' }, { case_kind: 'letting_mandate', state: 'expired' }, { case_kind: 'letting_mandate', state: 'active' }]));
+  });
+
+  it('營運端：四個營運帳號各在規格的部門與角色', async () => {
+    const rows = await kit.asOwner(async (db) =>
+      (await db.query<{ dept: string; role: string }>(`SELECT d.name AS dept, r.name AS role FROM control.ops_staff s JOIN control.ops_departments d ON d.id = s.department_id JOIN control.ops_staff_roles sr ON sr.staff_id = s.id JOIN control.ops_roles r ON r.id = sr.role_id ORDER BY 1, 2`)).rows,
+    );
+    expect(rows).toEqual([
+      { dept: '客服部', role: '客服人員' },
+      { dept: '審核部', role: '審核主管' },
+      { dept: '審核部', role: '審核人員' },
+      { dept: '資訊部', role: '系統管理員' },
+    ]);
+  });
+
+  it('刊登：LS-02 公開中，LS-06 到 LS-08 公開過再自動下架', async () => {
+    const lister = (name: string) => inOrg<{ status: string; unlisted_reason: string | null }>(name, `SELECT status, unlisted_reason FROM org.listings ORDER BY created_at`);
+    expect((await lister('全方位租賃股份有限公司')).map((l) => l.status)).toContain('published');
+    const c = await lister('大城不動產經紀股份有限公司');
+    // LS-08：委託租賃到期自動下架。LS-06、LS-07 要租約送簽才下架，租約卡在不動產說明書（見做不到的項目）
+    expect(c.filter((l) => l.status === 'unlisted').map((l) => l.unlisted_reason)).toContain('case_ended');
+    expect(c.map((l) => l.status)).toContain('published');
+  });
+
+  it('仍做不到的項目列出原因：代辦、仲介成交說明書、點交、修繕、入帳', () => {
+    const steps = first.filter((s) => s.result === 'blocked').map((s) => s.step);
+    for (const word of ['代辦申請', '不動產說明書', '點交', '修繕', '帳務']) expect(steps.some((x) => x.includes(word)), word).toBe(true);
+  });
+
+  it('包租與轉租（ADR-0116）：包租、轉租與 RE-10 的刊登都沒有列在做不到的項目', () => {
+    // P-06、S-06a、S-06b 的退租與結算只出現在點交與帳務兩項
+    const steps = first.filter((s) => s.result === 'blocked' && !s.step.startsWith('點交') && !s.step.startsWith('帳務')).map((s) => `${s.step} ${s.reason ?? ''}`);
+    for (const code of ['P-05', 'P-06', 'RQ-16', 'RQ-17', 'S-01', 'S-02', 'S-03', 'S-04', 'S-05', 'S-06a', 'S-06b', 'LS-04', 'LS-05']) {
+      // 代號前後不接英數字：RP-05 不算 P-05
+      expect(steps.filter((x) => new RegExp(`(?<![A-Z])${code}(?![0-9a-z])`).test(x)), code).toEqual([]);
+    }
+  });
+
+  it('包租案件 P-05、P-06 各涵蓋 RE-10 的五個套房，都已生效', async () => {
+    const rows = await inOrg<{ state: string; n: number }>(
+      '好室包租股份有限公司',
+      `SELECT k.state, count(t.id)::int AS n FROM org.cases k JOIN org.case_targets t ON t.org_id = k.org_id AND t.case_id = k.id
+        WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'master_lease' GROUP BY k.id, k.state HAVING count(t.id) > 1 ORDER BY k.created_at`,
+    );
+    expect(rows.map((r) => r.n)).toEqual([5, 5]);
+    // P-05 生效。P-06 的退租點交與結案在做不到的項目（點交），停在生效中
+    expect(rows.map((r) => r.state)).toEqual(['active', 'active']);
+  });
+
+  it('轉租案件 S-01 到 S-06b 都建立，每件連到包租案件', async () => {
+    const rows = await inOrg<{ state: string; linked: boolean }>(
+      '好室包租股份有限公司',
+      `SELECT k.state, EXISTS (SELECT 1 FROM org.case_links l WHERE l.org_id = k.org_id AND l.case_id = k.id AND l.kind = 'sublet_under') AS linked
+         FROM org.cases k WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'sublease'`,
+    );
+    expect(rows).toHaveLength(7);
+    expect(rows.every((r) => r.linked)).toBe(true);
+    expect(rows.map((r) => r.state)).toEqual(expect.arrayContaining(['draft', 'signing', 'active']));
+  });
+
+  it('轉租連到規格的包租案件：S-01 到 S-05 連 P-05，S-06a、S-06b 連 P-06；兩份住宅包租申請都已完成', async () => {
+    const rows = await inOrg<{ sub: string; master_start: string }>(
+      '好室包租股份有限公司',
+      `SELECT k.id AS sub, to_char(m.term_start, 'YYYY-MM-DD') AS master_start
+         FROM org.cases k JOIN org.case_links l ON l.org_id = k.org_id AND l.case_id = k.id AND l.kind = 'sublet_under'
+         JOIN org.cases m ON m.org_id = l.org_id AND m.id = l.prerequisite_case_id
+        WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'sublease' ORDER BY k.created_at`,
+    );
+    // 建立順序：S-06a、S-06b（舊包租之下），再來 S-05、S-04、S-03、S-02、S-01（續約之下）
+    const starts = rows.map((r) => r.master_start);
+    expect(new Set(starts.slice(0, 2)).size).toBe(1);
+    expect(new Set(starts.slice(2)).size).toBe(1);
+    expect(starts[0] < starts[2]).toBe(true);
+    const statuses = await kit.asOwner(async (db) => (await db.query<{ status: string }>(`SELECT status FROM registry.mandate_requests WHERE kind = 'master_lease' AND submitted_at < '2026-12-01' ORDER BY submitted_at`)).rows.map((r) => r.status));
+    expect(statuses).toEqual(['completed', 'completed']);
+  });
+
+  it('轉租草稿照規格的步驟填：S-02 有次承租人；S-03 有次承租人、租期與交付日', async () => {
+    const rows = await inOrg<{ tenant: string | null; start: string | null; delivered: string | null }>(
+      '好室包租股份有限公司',
+      `SELECT c.fields->>'tenantName' AS tenant, c.fields->>'startDate' AS start, to_char(c.review_delivered_on, 'YYYY-MM-DD') AS delivered
+         FROM org.cases k JOIN org.contracts c ON c.org_id = k.org_id AND c.case_id = k.id
+        WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = 'sublease' AND k.state = 'draft' ORDER BY k.created_at`,
+    );
+    // 建立順序：S-03、S-02、S-01
+    expect(rows.slice(0, 2).map((r) => r.tenant)).toEqual(['方思妤', '邱子晴']);
+    // 日期依執行日平移，只檢查有值
+    expect(rows[0].start).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(rows[0].delivered).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('規格寫了交付日的草稿（M-03、S-03）記了契約交付日，填寫時間是交付當天（回溯），我的待辦算得出可簽日', async () => {
+    for (const [org, kind] of [['安家租賃管理股份有限公司', 'management'], ['好室包租股份有限公司', 'sublease']] as const) {
+      const rows = await inOrg<{ on: string; at: Date }>(
+        org,
+        `SELECT to_char(c.review_delivered_on, 'YYYY-MM-DD') AS on, c.review_delivered_at AS at
+           FROM org.cases k JOIN org.contracts c ON c.org_id = k.org_id AND c.case_id = k.id
+          WHERE k.org_id = current_setting('app.org_id', true) AND k.case_kind = $1 AND k.state = 'draft' AND c.review_delivered_on IS NOT NULL`,
+        [kind],
+      );
+      expect(rows, kind).toHaveLength(1);
+      // 填寫時間是交付日的台北日期，不是執行種子的當下
+      expect(new Date(rows[0].at.getTime() + 8 * 3_600_000).toISOString().slice(0, 10), kind).toBe(rows[0].on);
+    }
+  });
+
+  it('包租契約書用現行的第 4 版範本', async () => {
+    const rows = await inOrg<{ v: number | null }>('好室包租股份有限公司', `SELECT (fields->>'templateVersion')::int AS v FROM org.contracts WHERE contract_type = 'master_lease'`);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(new Set(rows.map((r) => r.v))).toEqual(new Set([4]));
+  });
+
+  it('包租業者 B 在 RE-10 的 0004、0005 刊登公開中（LS-04、LS-05）', async () => {
+    const rows = await inOrg<{ status: string }>('好室包租股份有限公司', `SELECT status FROM org.listings WHERE org_id = current_setting('app.org_id', true)`);
+    expect(rows.filter((r) => r.status === 'published')).toHaveLength(2);
+  });
+});
+
+describe('runMockSeed：已簽 PDF（#934）', () => {
+  /** 每個示範組織各跑一次同一句查詢，結果附上組織編號。 */
+  async function inEveryOrg<T>(sql: string): Promise<(T & { orgId: string })[]> {
+    const ids = await withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE NOT is_platform ORDER BY id')).rows.map((r) => r.id));
+    const all: (T & { orgId: string })[] = [];
+    for (const orgId of ids) {
+      const rows = await withTx({ kind: 'org', orgId }, async (tx) => (await tx.query<T>(sql)).rows);
+      all.push(...rows.map((r) => ({ ...r, orgId })));
+    }
+    return all;
+  }
+
+  it('兩次執行都沒有印出保存失敗', () => {
+    expect(seedErrors.filter((m) => m.includes('保存失敗'))).toEqual([]);
+  });
+
+  it('每份已完成簽署的文件都存有已簽 PDF', async () => {
+    const rows = await inEveryOrg<{ subject_type: string; status: string | null; error: string | null }>(
+      `SELECT t.subject_type, f.status, f.error FROM org.sign_tasks t
+         LEFT JOIN org.sign_task_files f ON f.org_id = t.org_id AND f.sign_task_id = t.id AND f.kind = 'signed_pdf'
+        WHERE t.org_id = current_setting('app.org_id', true) AND t.status = 'completed'`,
+    );
+    expect(rows.filter((r) => r.subject_type === 'contract').length).toBeGreaterThan(0);
+    expect(rows.filter((r) => r.status !== 'saved')).toEqual([]);
+  });
+
+  it('網站重新啟動後，模擬簽署服務商沒有送簽時的 PDF，任取一份已完成的合約仍下載得到已簽 PDF', async () => {
+    const [target] = await inEveryOrg<{ id: string }>(`SELECT id FROM org.contracts WHERE org_id = current_setting('app.org_id', true) AND status = 'completed' ORDER BY id`);
+    expect(target).toBeDefined();
+    const { orgId, id: contractId } = target;
+    // 網站的簽署模組：新的模擬簽署服務商（重新啟動後記憶體與本機檔案都是空的），已簽 PDF 從正式的儲存處讀
+    const site = createSigningModule({
+      provider: createMockProvider({}),
+      subscribers: { contract: createContractSubscriber() },
+      files: store,
+      db: {
+        requestOrg: async () => ({ kind: 'org', orgId }),
+        inOrg: (c, fn) => withTx(c, fn),
+        inControl: (fn) => withTx({ kind: 'control' }, fn),
+      },
+    });
+    const file = await site.downloadFile({ type: 'contract', id: contractId }, 'signed_pdf');
+    expect(file.contentType).toBe('application/pdf');
+    expect(Buffer.from(file.bytes.subarray(0, 5)).toString('latin1')).toBe('%PDF-');
+  });
+});
+
+describe('runMockSeed：回溯的寫入都在稽核鏈（#856 審查，ADR-0115）', () => {
+  it('建案、案件連結、刊登發布與撥時鐘各有 demo_seed.write；建案走 lib 核心，所以每件案件有 case.create 紀錄', async () => {
+    await kit.asOwner(async (pg) => {
+      await pg.exec('SET ROLE audit_owner');
+      const { rows } = await pg.query<{ kind: string; n: number }>(`SELECT payload ->> 'kind' AS kind, count(*)::int AS n FROM audit.events WHERE action = 'demo_seed.write' GROUP BY 1`);
+      await pg.exec('RESET ROLE');
+      const byKind = Object.fromEntries(rows.map((r) => [r.kind, r.n]));
+      // 案件：3 + 3 + 4 件上游案件加 2 件屋主自管的租賃案件（第二次執行不重建）
+      expect(byKind['case.create']).toBeGreaterThanOrEqual(12);
+      expect(byKind['listing.publish']).toBeGreaterThanOrEqual(2);
+      expect(byKind['registry.link_brokering_case']).toBeGreaterThanOrEqual(1);
+      // 第二批：合約送簽與簽署事件、案件轉移、營運端員工、撥時鐘，每一類至少一筆
+      for (const kind of ['contract.send', 'signing.simulate', 'org.sign_tasks', 'org.contract_events', 'case.mandate_expired', 'case.terminate_mandate', 'ops.staff', 'seed.clock']) {
+        expect(byKind[kind], kind).toBeGreaterThanOrEqual(1);
+      }
+    });
   });
 });
 
@@ -176,6 +404,42 @@ describe('runMockSeed：刊登、照片、詢問與看屋時間（規格 3.4 與
     expect(doc).toContain('floorPlanSvg');
     expect(doc).toContain('授權');
     for (const code of ['LS-01', 'LS-02', 'LS-03', 'LS-04', 'LS-05', 'LS-06', 'LS-07', 'LS-08']) expect(doc).toContain(code);
+  });
+});
+
+describe('runMockSeed：使用者看得到的字串不帶規格代號', () => {
+  // 規格用 RE-03、S-01、LS-04 這類代號互相指稱，種子寫進資料庫的字串會直接顯示在畫面上，必須換成使用者看得懂的名稱
+  const SPEC_CODE = /(?<![A-Za-z0-9])(?:RE|LS|RQ|RP|IQ|MV|PT|OW|S|P|M|R|L|T)-\d/;
+  it('org、registry、control 的每一列都沒有規格代號', async () => {
+    const found = await kit.asOwner(async (db) => {
+      const { rows: tables } = await db.query<{ t: string }>(
+        `SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname) AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE c.relkind = 'r' AND n.nspname IN ('org', 'registry', 'control') ORDER BY 1`,
+      );
+      const { rows: orgs } = await db.query<{ id: string }>('SELECT id FROM control.orgs');
+      const hits: string[] = [];
+      let scanned = 0;
+      // org 的表有 FORCE RLS：逐個組織切換脈絡讀
+      try {
+        for (const org of ['', ...orgs.map((o) => o.id)]) {
+          await db.query(`SELECT set_config('app.org_id', $1, false)`, [org]);
+          for (const { t } of tables) {
+            if ((org === '') === t.startsWith('org.')) continue;
+            const { rows } = await db.query<{ j: string }>(`SELECT to_jsonb(x)::text AS j FROM ${t} x`);
+            scanned += rows.length;
+            for (const { j } of rows) {
+              const m = SPEC_CODE.exec(j);
+              if (m) hits.push(`${t}：${j.slice(Math.max(0, m.index - 30), m.index + 30)}`);
+            }
+          }
+        }
+      } finally {
+        await db.query(`SELECT set_config('app.org_id', '', false)`);
+      }
+      return { hits, scanned };
+    });
+    expect(found.scanned).toBeGreaterThan(1000);
+    expect(found.hits).toEqual([]);
   });
 });
 

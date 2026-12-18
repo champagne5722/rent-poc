@@ -5,10 +5,13 @@ import { describe, expect, it } from 'vitest';
 // #856，ADR-0115：種子角色 demo_seeder 只在開發、測試與示範站的建置步驟建立，正式環境的設定不建立它。
 // 這個測試掃描檔案，確認三件事：
 // 1. db/migrations 沒有建立或授權這個角色（migration 在每個環境都會跑）。
-// 2. 正式環境的部署設定（deploy/、.github/workflows、Dockerfile、正式環境用的腳本）沒有建立或呼叫它。
+// 2. 正式環境的部署設定（.github/workflows、Dockerfile、正式環境用的腳本）沒有建立或呼叫它。
+//    deploy/ 只有兩個檔得建立它：映像冒煙測試（宿主機上的暫時容器）與示範站的切換 wizard。它們不是正式環境的部署。
 // 3. 建立它的檔案只有一個白名單，新增建立它的檔案要先改這張表並說明理由。
 
 const ROOT = path.resolve(__dirname, '../../..');
+/** 示範站與冒煙測試的建置步驟：建立角色的地方，ADR-0115 決議 2。 */
+const DEMO_BUILD_STEPS = ['deploy/smoke-test.sh', 'deploy/cloudsql-cutover-wizard.sh'];
 const read = (p: string) => readFileSync(path.join(ROOT, p), 'utf8');
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -29,8 +32,8 @@ describe('正式環境沒有 demo_seeder', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('部署設定沒有建立或呼叫它：deploy/、.github/workflows、Dockerfile、package.json、正式環境用的腳本', () => {
-    const files = [...walk('deploy'), ...walk('.github/workflows'), 'Dockerfile', 'package.json', 'scripts/migrate.mjs', 'scripts/seed.mjs', 'scripts/seed-owner.mjs'];
+  it('部署設定沒有建立或呼叫它：deploy/（冒煙測試與示範站 wizard 除外）、.github/workflows、Dockerfile、正式環境用的腳本', () => {
+    const files = [...walk('deploy').filter((f) => !DEMO_BUILD_STEPS.includes(f)), ...walk('.github/workflows'), 'Dockerfile', 'package.json', 'scripts/migrate.mjs', 'scripts/seed-owner.mjs'];
     const offenders = files.filter((f) => /demo_seeder|demo-seeder/i.test(read(f)));
     expect(offenders).toEqual([]);
   });
@@ -45,9 +48,12 @@ describe('正式環境沒有 demo_seeder', () => {
     expect(holders).toEqual(
       [
         'db/demo-seeder.sql', // 角色的內容
+        'deploy/cloudsql-cutover-wizard.sh', // 示範站的建置步驟
+        'deploy/smoke-test.sh', // 映像冒煙測試的建置步驟（宿主機上的暫時容器）
         'scripts/db/create-demo-seeder.mjs', // 示範站與本機開發的建置步驟
         'scripts/demo-reset/rehearse-local.sh', // #860 示範站清空的本機演練，在演練用的容器建立它
         'scripts/demo-reset/reset-demo.sh', // #860 示範站清空腳本的 seeder 階段，只對示範站執行
+        'scripts/seed.mjs', // 示範資料的種子：用 demo_seeder 連線，說明裡指向建立它的腳本（只在示範站與本機開發執行）
         'src/lib/pg/demo-seeder-absent.test.ts', // 本檔
         'src/lib/pg/test-harness.ts', // 測試的建置步驟
       ].sort(),

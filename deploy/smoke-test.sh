@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 映像冒煙測試（MIL-91）。用真的 PostgreSQL 18 容器，走過 demo 部署會用到的路徑：
-# migration（先用管理者建角色，再用 app_owner 重跑）→ 種子（連跑兩次）→ 啟動映像 →
+# migration（先用管理者建角色，再用 app_owner 重跑）→ 建種子角色 demo_seeder → 種子（連跑兩次，用 demo_seeder）→ 啟動映像 →
 # Basic Auth 與 webhook 驗簽（live 模式）→ 登入、建立物件、建立合約、mock 簽署、下載文件（mock 模式）→
 # 重啟映像後資料仍在 PostgreSQL。
 # 帶假的點點簽金鑰是為了走 live 模式：mock 模式的 webhook 不驗簽。這些請求都不會呼叫點點簽。
@@ -22,6 +22,7 @@ APP_CONTAINER="rent-poc-smoke-app-${SUFFIX}"
 ADMIN_PASSWORD="smoke-admin"
 OWNER_PASSWORD="smoke-owner"
 RW_PASSWORD="smoke-rw"
+SEEDER_PASSWORD="smoke-seeder"
 SEED_OWNER="smoke-owner@example.com"
 COOKIE_FILE="$(mktemp)"
 
@@ -101,12 +102,22 @@ RERUN="$(DATABASE_URL="$(HOST_URL app_owner "$OWNER_PASSWORD")" npm run --silent
 echo "$RERUN" | grep -q '沒有待執行的 migration' || fail "app_owner 重跑 migration 時還有待執行的項目：${RERUN}"
 echo "通過：app_owner 重跑 migration，沒有待執行的項目"
 
-# 種子用 app_rw（與應用程式相同）。連跑兩次，第二次不得建立任何東西
+# 種子要寫過去的時間（案件、簽署、帳務），資料庫只對專用角色 demo_seeder 放行（#856，ADR-0115）。
+# 角色由建置步驟建立，migration 不建。種子連跑兩次，第二次不得建立任何東西
+ADMIN_DATABASE_URL="$(HOST_URL postgres "$ADMIN_PASSWORD")" DEMO_SEEDER_PASSWORD="$SEEDER_PASSWORD" node scripts/db/create-demo-seeder.mjs >/dev/null || fail "建立 demo_seeder 失敗"
+echo "通過：建立種子角色 demo_seeder"
 export DEMO_SEED_OWNER_EMAIL="$SEED_OWNER"
-SEED_URL="$(HOST_URL app_rw "$RW_PASSWORD")"
-DATABASE_URL="$SEED_URL" npm run --silent db:seed >/dev/null || fail "第一次執行種子失敗"
+SEED_URL="$(HOST_URL demo_seeder "$SEEDER_PASSWORD")"
+FIRST_ERR="$(DATABASE_URL="$SEED_URL" npm run --silent db:seed 2>&1 >/dev/null)" || fail "第一次執行種子失敗：${FIRST_ERR}"
+if [ -n "$FIRST_ERR" ]; then echo "$FIRST_ERR" >&2; fi
+# 已簽 PDF 與其他簽署文件都必須保存成功（#934）。保存失敗時，簽署模組在標準錯誤印「保存失敗」（src/lib/signing-module/module.ts 的 logFailure）
+SAVE_FAILED="$(echo "$FIRST_ERR" | grep '保存失敗' || true)"
+if [ -n "$SAVE_FAILED" ]; then fail "第一次執行種子時有文件保存失敗：${SAVE_FAILED}"; fi
+echo "通過：種子第一次執行，簽署文件都保存成功"
 SECOND="$(DATABASE_URL="$SEED_URL" npm run --silent db:seed)" || fail "第二次執行種子失敗"
-if echo "$SECOND" | grep -q '已建立'; then fail "第二次執行種子又建立了資料：${SECOND}"; fi
+# 只看行首：做不到的項目的原因文字裡也可能有「已建立」三個字
+CREATED_AGAIN="$(echo "$SECOND" | grep '^已建立' || true)"
+if [ -n "$CREATED_AGAIN" ]; then fail "第二次執行種子又建立了資料：${CREATED_AGAIN}"; fi
 echo "通過：種子連跑兩次，第二次沒有建立資料"
 
 # --- 映像 ---------------------------------------------------------------------

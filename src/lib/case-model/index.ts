@@ -2,6 +2,7 @@
 
 import { BUSINESS_DEFINITIONS } from './definitions';
 import { deriveListingEligibility, type ListingFacts } from './listing-eligibility';
+import { deriveManagers, type ManagerFacts } from './managers';
 import { deriveOwnerUnitView, type OwnerCaseFacts, type OwnerSubleaseFacts } from './owner-view';
 import * as progress from './progress';
 import * as registry from './registry';
@@ -25,7 +26,8 @@ export type { ListingCaseFacts, ListingEligibility, ListingFacts } from './listi
 export type { OwnerCaseFacts, OwnerCaseRow, OwnerSection, OwnerSubleaseFacts, OwnerSubleaseRow, OwnerUnitView, RentalMode } from './owner-view';
 export { deriveSubleaseNotice, SUBLEASE_NOTICE_DAYS, type SubleaseNotice, type SubleaseNoticeFacts } from './sublease-notice';
 export { BUSINESS_DEFINITIONS, RESERVED_CASE_KINDS, type CaseKind } from './definitions';
-export { DOCUMENT_STATUS_LABELS, SPINE_STEP_LABELS } from './labels';
+export { DOCUMENT_STATUS_LABELS, RENTAL_MODE_LABEL, SPINE_STEP_LABELS } from './labels';
+export type { Manager, ManagerFacts } from './managers';
 export { deriveSigningProgress } from './progress';
 
 /** 用一份業務清單建立全部推導函式。正式程式用 `caseModel`，測試能傳入多一種業務的清單。 */
@@ -45,6 +47,7 @@ export function createCaseModel(definitions: registry.BusinessDefinitions) {
     deriveSpineStep: (facts: progress.CaseFacts) => progress.deriveSpineStep(of(facts.caseKind), facts),
     deriveOwnerUnitView: (input: { rentalUnitId: string; cases: readonly OwnerCaseFacts[]; subleases: readonly OwnerSubleaseFacts[] }, now: Date) =>
       deriveOwnerUnitView(definitions, input, now),
+    deriveManagers: (cases: readonly ManagerFacts[]) => deriveManagers(definitions, cases),
     deriveListingEligibility: (facts: ListingFacts, now: Date) => deriveListingEligibility(definitions, facts, now),
   };
 }

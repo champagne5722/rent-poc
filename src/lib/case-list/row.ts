@@ -38,7 +38,10 @@ export interface CaseListDocument {
 }
 
 export interface CaseListRow {
+  /** 資料庫的案件編號；示範資料的列是示範代號。 */
   id: string;
+  /** 示範資料的列。資料庫還沒有這件案件（第二批：送簽之後的案件）時，由示範資料補上；沒有這個欄位是資料庫的列。 */
+  source?: 'demo';
   /** 資產名稱：物件地址，一個租賃單位時寫到單位（ADR-0113 決議 6）。 */
   title: string;
   /** 物件地址，分組與篩選用。 */
