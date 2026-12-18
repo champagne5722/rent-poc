@@ -64,23 +64,17 @@ export async function insertInbox(
   input: { provider: SigningProviderId; bodySha256: string; taskRef: string; event: SigningEvent },
 ): Promise<{ id: string; created: boolean }> {
   const id = newUlid();
-  const { rows } = await tx.query<{ id: string }>(
-    `INSERT INTO control.inbox_messages
-       (id, provider, body_sha256, provider_task_ref, event_type, event_email, event_reason, occurred_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
-     ON CONFLICT (provider, body_sha256) DO NOTHING
-     RETURNING id`,
-    [
-      id,
-      input.provider,
-      input.bodySha256,
-      input.taskRef,
-      input.event.type,
-      input.event.email ?? null,
-      input.event.reason ?? null,
-      input.event.occurredAt ?? null,
-    ],
-  );
+  // 只經資料庫函式寫入（#856）：app_rw 沒有這張表的 INSERT。occurred_at 存服務商原值，received_at 由資料庫寫 now()
+  const { rows } = await tx.query<{ id: string }>('SELECT * FROM control.inbox_insert($1, $2, $3, $4, $5, $6, $7, $8)', [
+    id,
+    input.provider,
+    input.bodySha256,
+    input.taskRef,
+    input.event.type,
+    input.event.email ?? null,
+    input.event.reason ?? null,
+    input.event.occurredAt ?? null,
+  ]);
   return rows[0] ? { id, created: true } : { id: '', created: false };
 }
 
@@ -91,22 +85,7 @@ export async function insertInbox(
  *   否則較晚的「第二位簽署」會先到而被 email 守門永久忽略（ADR-0010 決議 9）。等待不算一次處理。
  */
 export async function claimInbox(tx: ControlTx, id: string): Promise<InboxRow | null> {
-  const { rows } = await tx.query<Row>(
-    `UPDATE control.inbox_messages
-        SET status = 'processing', attempts = attempts + 1, updated_at = now()
-      WHERE id = (
-        SELECT c.id FROM control.inbox_messages c
-         WHERE c.id = $1 AND c.status = 'pending'
-           AND NOT EXISTS (
-             SELECT 1 FROM control.inbox_messages e
-              WHERE e.provider = c.provider AND e.provider_task_ref = c.provider_task_ref
-                AND e.status IN ('pending', 'processing') AND e.id < c.id
-           )
-           FOR UPDATE OF c SKIP LOCKED
-      )
-      RETURNING ${COLUMNS}`,
-    [id],
-  );
+  const { rows } = await tx.query<Row>('SELECT * FROM control.inbox_transition($1, $2)', [id, 'processing']);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
@@ -135,20 +114,15 @@ export async function getInbox(tx: ControlTx, id: string): Promise<InboxRow | nu
 }
 
 /**
- * 標記處理結果。可以在組織交易內呼叫（app_rw 對這張 control 表有 UPDATE），
- * 這樣事件的效果與「已處理」同一個交易提交，不會只做一半。
+ * 標記處理結果。可以在組織交易內呼叫，這樣事件的效果與「已處理」同一個交易提交，不會只做一半。
+ * app_rw 對 control.inbox_messages 只有 SELECT（#856）：狀態轉移經定義者函式 control.inbox_transition，不是直接 UPDATE。
  */
 export async function finishInbox(
   tx: Pick<Tx, 'query'>,
   id: string,
   result: { status: 'done' | 'ignored'; note?: string },
 ): Promise<void> {
-  await tx.query(
-    `UPDATE control.inbox_messages
-        SET status = $2, last_error = $3, updated_at = now(), processed_at = now()
-      WHERE id = $1`,
-    [id, result.status, result.note ?? null],
-  );
+  await tx.query('SELECT * FROM control.inbox_transition($1, $2, $3)', [id, result.status, result.note ?? null]);
 }
 
 /**
@@ -160,23 +134,16 @@ export async function failInbox(
   row: Pick<InboxRow, 'id' | 'attempts'>,
   error: string,
 ): Promise<InboxStatus> {
-  const status: InboxStatus = row.attempts > INBOX_MAX_RETRIES ? 'dead' : 'pending';
-  await tx.query(
-    `UPDATE control.inbox_messages
-        SET status = $2, last_error = $3, updated_at = now(),
-            processed_at = CASE WHEN $2 = 'dead' THEN now() ELSE NULL END
-      WHERE id = $1`,
-    [row.id, status, error],
-  );
-  return status;
+  const { rows } = await tx.query<{ status: InboxStatus }>('SELECT status FROM control.inbox_transition($1, $2, $3, $4)', [row.id, 'failed', error, INBOX_MAX_RETRIES]);
+  // 不是 processing 的列不轉移（已被別的交易處理），維持原判斷
+  return rows[0]?.status ?? (row.attempts > INBOX_MAX_RETRIES ? 'dead' : 'pending');
 }
 
 /** processing 超過期限的列當成失敗處理，排程才會再撿起來。 */
 export async function recoverStaleInbox(tx: ControlTx): Promise<number> {
   const { rows } = await tx.query<Row>(
     `SELECT ${COLUMNS} FROM control.inbox_messages
-      WHERE status = 'processing' AND updated_at < now() - ($1::int * interval '1 millisecond')
-      FOR UPDATE SKIP LOCKED`,
+      WHERE status = 'processing' AND updated_at < now() - ($1::int * interval '1 millisecond')`,
     [INBOX_STALE_MS],
   );
   for (const r of rows) await failInbox(tx, toRow(r), '處理中斷，沒有收到結果');

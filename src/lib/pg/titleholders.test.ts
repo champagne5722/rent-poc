@@ -178,7 +178,8 @@ describe('建立與修改（組織來源）', () => {
   });
 
   it('時間是呼叫端注入的 now，組織自己或外人記在同一個交易（#855 丙段）', async () => {
-    const at = new Date('2026-03-01T02:00:00Z');
+    // 資料庫只收前後 5 分鐘內的時間（#856），所以取一分鐘前
+    const at = new Date(Date.now() - 60_000);
     const own = await asAdminA((tx) => createTitleholder(tx, DEFAULT_NATURAL, newUlid(), at));
     const external = await asAdminA((tx) => createTitleholder(tx, { ...DEFAULT_LEGAL, relation: 'external' }, newUlid(), at));
     const rows = await ownerRows(
@@ -192,6 +193,13 @@ describe('建立與修改（組織來源）', () => {
       { id: own.id, core_at: true, claim_at: true, relation: 'own', org_id: orgA },
       { id: external.id, core_at: true, claim_at: true, relation: 'external', org_id: orgA },
     ]);
+  });
+
+  it('時間與資料庫時間差超過 5 分鐘：被擋下（22023），不寫任何列。網站不能靠它寫過去或未來的認領時間（#856）', async () => {
+    for (const at of [new Date(Date.now() - 3_600_000), new Date(Date.now() + 3_600_000)]) {
+      await expect(asAdminA((tx) => createTitleholder(tx, DEFAULT_NATURAL, newUlid(), at))).rejects.toMatchObject({ code: '22023' });
+    }
+    expect(await ownerRows(`SELECT id FROM registry.titleholders`)).toEqual([]);
   });
 
   it('組織自己或外人以外的值：回 invalid，不寫任何列', async () => {
