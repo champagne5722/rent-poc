@@ -68,6 +68,11 @@ describe('案件草稿', () => {
     expect(row).toMatchObject({ dueLabel: '可簽日', dueDate: '2026-12-14', dueText: '已可簽', group: 'myTurn' });
   });
 
+  it('包租案件不受審閱期閘門管：寫送簽，沒有可簽日、期限與法定依據', () => {
+    const [row] = buildRealTodoRows([draftCase({ caseKind: 'master_lease', deliveredOn: '2026-12-16' })], TODAY);
+    expect(row).toMatchObject({ action: '送簽住宅包租契約書', dueLabel: '期限', dueDate: null, dueText: null, basis: null, group: 'myTurn' });
+  });
+
   it('可簽日當天算已可簽', () => {
     const [row] = buildRealTodoRows([draftCase({ deliveredOn: '2026-12-14' })], TODAY);
     expect(row.dueText).toBe('已可簽');
@@ -83,7 +88,7 @@ describe('申請', () => {
 
   it('送出的申請：等收件的業者，寫出是哪一家', () => {
     const [row] = buildRealTodoRows([{ type: 'request_pending', id: 'R2', kindLabel: '住宅包租申請', practiceName: '好室包租股份有限公司', place: '1 個租賃單位', submittedOn: '2026-12-13' }], TODAY);
-    expect(row).toMatchObject({ group: 'waiting', waitingFor: '好室包租股份有限公司', subject: '住宅包租申請' });
+    expect(row).toMatchObject({ action: '等待受理申請', group: 'waiting', waitingFor: '好室包租股份有限公司', subject: '住宅包租申請' });
     expect(row.facts).toContainEqual({ label: '受理的組織', value: '好室包租股份有限公司' });
   });
 

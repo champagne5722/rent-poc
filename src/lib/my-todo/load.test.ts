@@ -102,7 +102,7 @@ describe('屋主：自己的草稿、新的詢問，和送出後等業者的申�
     expect(rows.map((r) => [r.group, r.kind, r.action])).toEqual([
       ['myTurn', 'case', '準備住宅租賃契約書'],
       ['myTurn', 'inquiry', '回覆詢問'],
-      ['waiting', 'request', '決定是否接受申請'],
+      ['waiting', 'request', '等待受理申請'],
     ]);
     expect(rows[2].waitingFor).toBe('安家租賃管理股份有限公司');
     // 詢問資料有三筆，只有狀態是「新的」的一筆列出來（已聯絡、已擬約不列）

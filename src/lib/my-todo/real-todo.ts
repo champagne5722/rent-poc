@@ -1,5 +1,5 @@
 import { BUSINESS_DEFINITIONS, type CaseKind } from '../case-model';
-import { reviewSignableOn } from '../review-period';
+import { reviewGateApplies, reviewSignableOn } from '../review-period';
 import { getRule, type RuleKey } from './deadline-rules';
 import type { MyTodoBasis, MyTodoFact, MyTodoRow } from './row';
 import { sortMyTodo, type MyTodoInput } from './sort';
@@ -81,9 +81,12 @@ function describe(fact: RealTodoFact, today: string): Described {
       if (fact.termStart && fact.termEnd) facts.push({ label: '期間', value: `${fact.termStart} 至 ${fact.termEnd}` });
       if (fact.deliveredOn) facts.push({ label: '契約交付日', value: fact.deliveredOn });
       facts.push({ label: '建立日期', value: fact.createdOn });
+      // 審閱期的閘門只管租賃、轉租、委託管理與委託租賃；包租能記錄交付日，但不擋送簽（review-period.ts）
+      const gated = reviewGateApplies(fact.caseKind);
       const base = { kind: 'case' as const, caseId: fact.id, subject: BUSINESS_DEFINITIONS[fact.caseKind].caseName, place: fact.place, facts, waitingFor: null, waiting: false };
       const contract = contractNameOf(fact.caseKind);
       if (!fact.deliveredOn) return { ...base, ...plain, action: `準備${contract}` };
+      if (!gated) return { ...base, ...plain, action: `送簽${contract}` };
       // 交付日之後滿三日才能線上送簽（民法第 120 條第 2 項，審閱期）。可簽日已到時不當期限，只寫「已可簽」
       const signableOn = reviewSignableOn(fact.deliveredOn);
       return {
@@ -114,7 +117,7 @@ function describe(fact: RealTodoFact, today: string): Described {
         ...plain,
         kind: 'request',
         caseId: null,
-        action: '決定是否接受申請',
+        action: '等待受理申請',
         subject: fact.kindLabel,
         place: fact.place,
         waitingFor: fact.practiceName,

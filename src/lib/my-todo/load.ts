@@ -59,7 +59,7 @@ async function draftCaseFacts(tx: OrgTx, partyId: string): Promise<RealTodoFact[
       WHERE k.org_id = current_setting('app.org_id', true)
         AND k.state = 'draft'
         AND k.assignee_member_id = (SELECT om.id FROM control.org_memberships om JOIN control.users u ON u.id = om.user_id
-                                     WHERE om.org_id = k.org_id AND u.party_id = $1)
+                                     WHERE om.org_id = k.org_id AND u.party_id = $1 LIMIT 1)
       ORDER BY k.id`,
     [partyId],
   );
