@@ -7,7 +7,7 @@ import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
 import { DEMO_ASSET_ACCOUNTS, demoAssetRows } from '@/lib/demo-seed/mock-data/asset-list-rows';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
-import AssetListNext from './AssetListNext';
+import AssetListNext, { assetListConfig } from './AssetListNext';
 import AssetListPeek from './AssetListPeek';
 
 // 新版資產列表的畫面（#873）。看得到哪些資產在 asset-list-rows.test.ts，這裡檢查畫面有沒有把它們寫出來。
@@ -134,3 +134,25 @@ describe('動產的摘要', () => {
     expect(t).toContain('不再使用：2026-08-31，汰換');
   });
 });
+
+describe('開到資產詳情（#888）', () => {
+  const config = (email: AccountEmail) => assetListConfig(rowsOf(email), email, () => undefined);
+
+  it('摘要的「開啟完整頁」開到新版資產詳情，帶著目前的示範帳號；案件時間軸另有連結', () => {
+    const c = config('lin@example.com');
+    const row = property('lin@example.com', 'RE-01');
+    expect(c.open.href!(row)).toBe('/properties/RE-01?ui=next&account=lin%40example.com');
+    const peekHtml = renderToStaticMarkup(createElement('div', null, c.open.peek!(row)));
+    expect(peekHtml).toContain('href="/properties/RE-01?ui=next&amp;account=lin%40example.com&amp;tab=cases"');
+  });
+
+  it('還沒成立的登錄申請與動產沒有詳情頁，摘要沒有連結', () => {
+    const c = config('huang@example.com');
+    const rows = rowsOf('huang@example.com');
+    const unestablished = rows.find((r) => r.view === 'property' && !r.established)!;
+    expect(c.open.href!(unestablished)).toBeNull();
+    const movable = rowsOf('lin@example.com').find((r) => r.view !== 'property')!;
+    expect(config('lin@example.com').open.href!(movable)).toBeNull();
+  });
+});
+

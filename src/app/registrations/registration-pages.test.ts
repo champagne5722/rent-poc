@@ -63,12 +63,12 @@ describe('/properties/[id]', () => {
   it('這一筆是登錄申請：導到 /registrations/[id]', async () => {
     loadPropertyDetail.mockResolvedValue({ kind: 'registration' });
     const { default: Page } = await import('../properties/[id]/(detail)/page');
-    await expect(Page(params('01ABC'))).rejects.toMatchObject({ href: '/registrations/01ABC' });
+    await expect(Page({ ...params('01ABC'), searchParams: Promise.resolve({}) })).rejects.toMatchObject({ href: '/registrations/01ABC' });
   });
 
   it('找不到：notFound', async () => {
     loadPropertyDetail.mockResolvedValue({ kind: 'not_found' });
     const { default: Page } = await import('../properties/[id]/(detail)/page');
-    await expect(Page(params('01ABC'))).rejects.toBeInstanceOf(NotFoundSignal);
+    await expect(Page({ ...params('01ABC'), searchParams: Promise.resolve({}) })).rejects.toBeInstanceOf(NotFoundSignal);
   });
 });
