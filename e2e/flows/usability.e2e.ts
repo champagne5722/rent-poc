@@ -62,7 +62,7 @@ const TARGETS: Target[] = [
   // 案件的待辦點一下直接開到案件詳情（#874），所以摘要用不是案件的待辦量
   { name: '我的待辦的摘要', path: '/?ui=next', ...BACKOFFICE, openRow: /回應報修/ },
   { name: '新版案件列表', path: '/cases?ui=next', ...BACKOFFICE },
-  { name: '新版案件列表的摘要', path: '/cases?ui=next', ...BACKOFFICE, openRow: /忠孝東路七段/ },
+  { name: '新版案件列表的摘要', path: '/cases?ui=next', ...BACKOFFICE, openRow: /E2E 可用性/ },
   { name: '新版案件詳情', path: '/cases/L-05c?ui=next', ...BACKOFFICE },
   { name: '新版文件頁', path: '/contracts/L-05b?ui=next', ...BACKOFFICE },
   { name: '新版資產列表', path: '/properties?ui=next', ...BACKOFFICE },
