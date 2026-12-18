@@ -93,10 +93,21 @@ const eventsOf = async (id: string) => (await json(await getEvents(req('GET'), c
 const PAST = new Date('2026-10-20T03:00:00.000Z');
 const orgTx = <R,>(fn: (tx: OrgTx) => Promise<R>) => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, fn);
 
+describe('網站的身分不能帶入過去的時間（#856，ADR-0115）', () => {
+  it('建案與送簽：app_rw 傳 40 天前的時間，資料庫擋下（22023），什麼都沒寫', async () => {
+    const old = new Date(Date.now() - 40 * 24 * 3_600_000);
+    const propertyId = await verifiedProperty();
+    await expect(orgTx((tx) => createCaseDraftFromProperty(tx, { orgId: kit.orgA, partyId: TEST_PARTY_ID, hasPracticeEntity: false }, { propertyId, caseKind: 'lease' }, old))).rejects.toMatchObject({ code: '22023' });
+    const id = await readyDraft();
+    await expect(sendContractForSigning({ inOrg: orgTx, signing, now: old }, id, 'online')).rejects.toMatchObject({ code: '22023' });
+    expect((await orgTx((tx) => getContract(tx, id)))!.status).toBe('draft');
+  });
+});
+
 describe('lib 函式以注入的時間建案與送簽', () => {
   it('建案：合約的建立時間、案件的建立事件與合約的歷程都是注入的時間', async () => {
     const propertyId = await verifiedProperty();
-    const result = await orgTx((tx) => createCaseDraftFromProperty(tx, { orgId: kit.orgA, partyId: TEST_PARTY_ID, hasPracticeEntity: false }, { propertyId, caseKind: 'lease' }, PAST));
+    const result = await kit.asSeed(() => orgTx((tx) => createCaseDraftFromProperty(tx, { orgId: kit.orgA, partyId: TEST_PARTY_ID, hasPracticeEntity: false }, { propertyId, caseKind: 'lease' }, PAST)));
     expect(result).toMatchObject({ kind: 'created', caseKind: 'lease' });
     if (result.kind !== 'created') return;
     const contract = await orgTx((tx) => getContract(tx, result.contractId));
@@ -110,13 +121,13 @@ describe('lib 函式以注入的時間建案與送簽', () => {
   });
 
   it('物件不存在或沒核對：回結果，不丟例外，什麼都不寫', async () => {
-    const missing = await orgTx((tx) => createCaseDraftFromProperty(tx, { orgId: kit.orgA, partyId: TEST_PARTY_ID, hasPracticeEntity: false }, { propertyId: newUlid(), caseKind: 'lease' }, PAST));
+    const missing = await kit.asSeed(() => orgTx((tx) => createCaseDraftFromProperty(tx, { orgId: kit.orgA, partyId: TEST_PARTY_ID, hasPracticeEntity: false }, { propertyId: newUlid(), caseKind: 'lease' }, PAST)));
     expect(missing).toEqual({ kind: 'property_not_found' });
   });
 
   it('送簽：歷程的送簽時間與簽署任務的建立時間是注入的時間，審閱期用它判斷', async () => {
     const id = await readyDraft();
-    const result = await sendContractForSigning({ inOrg: orgTx, signing, now: PAST }, id, 'online');
+    const result = await kit.asSeed(() => sendContractForSigning({ inOrg: orgTx, signing, now: PAST }, id, 'online'));
     expect(result).toMatchObject({ kind: 'sent', data: { id, mock: true } });
     expect((await eventsOf(id)).find((e) => e.type === 'sent')?.created_at).toBe(PAST.toISOString());
     const { rows } = await orgTx((tx) => tx.query<{ created_at: Date }>('SELECT created_at FROM org.sign_tasks WHERE subject_id = $1', [id]));
@@ -126,7 +137,7 @@ describe('lib 函式以注入的時間建案與送簽', () => {
   it('送簽：交付日在注入的時間之前不滿三個曆日時被擋下，回審閱期的拒絕碼', async () => {
     const id = await readyDraft();
     // readyDraft 的交付日是很久以前。把送簽時間撥到交付日當天，審閱期還沒滿
-    const result = await sendContractForSigning({ inOrg: orgTx, signing, now: new Date('2026-01-01T02:00:00.000Z') }, id, 'online');
+    const result = await kit.asSeed(() => sendContractForSigning({ inOrg: orgTx, signing, now: new Date('2026-01-01T02:00:00.000Z') }, id, 'online'));
     // 送簽前檢查先擋時回原因清單，交易內的最後防線擋時回審閱期的拒絕碼，兩者都是被擋下
     expect(['refused', 'reasons']).toContain(result.kind);
     expect((await orgTx((tx) => getContract(tx, id)))!.status).toBe('draft');

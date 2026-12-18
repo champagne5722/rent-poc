@@ -7,9 +7,9 @@ import { createTestDb, type TestDb } from './test-harness';
 import { newUlid } from './ulid';
 import { createWithTx, type WithTx } from './with-tx';
 
-// #856：網站的請求不得寫入過去或未來的時間，只有種子能寫回溯的時間（migration 0001 的 app_seed 與 control.clock_ok）。
+// #856：網站的請求不得寫入過去或未來的時間，只有種子能寫回溯的時間（migration 0001 的 demo_seeder 與 control.clock_ok）。
 // 簽署、申請失效與刊登的時間有法律效果，所以三件事都要有測試：
-// 1. 網站的身分（app_rw）傳過去或未來的時間一律被擋，種子的身分（session_user 是 app_seed）不受限。
+// 1. 網站的身分（app_rw）傳過去或未來的時間一律被擋，種子的身分（session_user 是 demo_seeder）不受限。
 // 2. 種子的身分判斷不能被網站偽造：SET ROLE、SET LOCAL 與 set_config 都改不了。
 // 3. 之後新增的函式漏了這個檢查，系統目錄檢查會失敗。
 
@@ -35,8 +35,8 @@ beforeEach(async () => {
   withTx = createWithTx(pgliteDriver(db));
 });
 
-/** 把連線換成種子的身分。session_user 是 app_seed，權限與 app_rw 相同。 */
-const becomeSeed = () => db.exec('SET SESSION AUTHORIZATION app_seed');
+/** 把連線換成種子的身分。session_user 是 demo_seeder，權限與 app_rw 相同。 */
+const becomeSeed = () => db.exec('SET SESSION AUTHORIZATION demo_seeder');
 const ago = (ms: number) => new Date(Date.now() - ms);
 const sqlOk = (sql: string, params: unknown[] = []) => db.query<{ ok: boolean }>(sql, params).then((r) => r.rows[0].ok);
 
@@ -51,31 +51,31 @@ describe('control.clock_ok：網站只收資料庫時間前後 5 分鐘內的值
     expect(await sqlOk('SELECT control.clock_ok(NULL) AS ok')).toBe(false);
   });
 
-  it('種子的身分（session_user 是 app_seed）：過去與未來都通過，空值仍不通過', async () => {
+  it('種子的身分（session_user 是 demo_seeder）：過去與未來都通過，空值仍不通過', async () => {
     await becomeSeed();
     expect(await sqlOk(`SELECT control.clock_ok(now() - interval '40 days') AS ok`)).toBe(true);
     expect(await sqlOk(`SELECT control.clock_ok(now() + interval '40 days') AS ok`)).toBe(true);
     expect(await sqlOk('SELECT control.clock_ok(NULL) AS ok')).toBe(false);
   });
 
-  it('網站的身分不能把自己變成種子：SET ROLE app_seed 之後 session_user 還是原本的登入身分，檢查仍然擋下', async () => {
+  it('網站的身分不能把自己變成種子：SET ROLE demo_seeder 之後 session_user 還是原本的登入身分，檢查仍然擋下', async () => {
     const raw = await testDb.raw();
-    await raw.exec('SET ROLE app_seed');
+    await raw.exec('SET ROLE demo_seeder');
     const { rows } = await raw.query<{ cur: string; sess: string; ok: boolean }>(
       `SELECT current_user AS cur, session_user AS sess, control.clock_ok(now() - interval '40 days') AS ok`,
     );
-    expect(rows[0].cur).toBe('app_seed');
-    expect(rows[0].sess).not.toBe('app_seed');
+    expect(rows[0].cur).toBe('demo_seeder');
+    expect(rows[0].sess).not.toBe('demo_seeder');
     expect(rows[0].ok).toBe(false);
   });
 
-  it('app_seed 沒有多餘的權力，app_rw 不是它的成員，所以網站的連線不可能改用它', async () => {
+  it('demo_seeder 沒有多餘的權力，app_rw 不是它的成員，所以網站的連線不可能改用它', async () => {
     const { rows } = await db.query<{ rolsuper: boolean; rolbypassrls: boolean; rolcreaterole: boolean; rolcreatedb: boolean; rolcanlogin: boolean }>(
-      `SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolcanlogin FROM pg_roles WHERE rolname = 'app_seed'`,
+      `SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolcanlogin FROM pg_roles WHERE rolname = 'demo_seeder'`,
     );
     expect(rows).toEqual([{ rolsuper: false, rolbypassrls: false, rolcreaterole: false, rolcreatedb: false, rolcanlogin: false }]);
-    expect(await sqlOk(`SELECT pg_has_role('app_seed', 'app_rw', 'member') AS ok`)).toBe(true);
-    expect(await sqlOk(`SELECT pg_has_role('app_rw', 'app_seed', 'member') AS ok`)).toBe(false);
+    expect(await sqlOk(`SELECT pg_has_role('demo_seeder', 'app_rw', 'member') AS ok`)).toBe(true);
+    expect(await sqlOk(`SELECT pg_has_role('app_rw', 'demo_seeder', 'member') AS ok`)).toBe(false);
   });
 });
 
@@ -129,7 +129,16 @@ describe('收 p_now 的資料庫函式：網站傳過去的時間被擋，種子
     await expect(db.query('SELECT * FROM org.submit_listing_inquiry($1, $2, $3, $4, $5, $6, $7, $8, $9)', [...args, ago(40 * 24 * HOUR)])).rejects.toThrow(OUT_OF_WINDOW);
     await expect(db.query('SELECT * FROM org.submit_listing_inquiry($1, $2, $3, $4, $5, $6, $7, $8)', args)).resolves.toBeTruthy();
     await becomeSeed();
-    await expect(db.query('SELECT * FROM org.submit_listing_inquiry($1, $2, $3, $4, $5, $6, $7, $8, $9)', [...args, ago(40 * 24 * HOUR)])).resolves.toBeTruthy();
+    const past = ago(40 * 24 * HOUR);
+    await expect(db.query('SELECT * FROM org.submit_listing_inquiry($1, $2, $3, $4, $5, $6, $7, $8, $9)', [...args, past])).resolves.toBeTruthy();
+    // 稽核鏈有一筆示範資料寫入：帶入的時間是 40 天前，實際寫入的時間是現在
+    await db.exec('SET SESSION AUTHORIZATION postgres');
+    await db.exec('SET ROLE audit_owner');
+    const { rows } = await db.query<{ payload: { kind: string; injected_at: string; written_at: string } }>(`SELECT payload FROM audit.events WHERE action = 'demo_seed.write'`);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].payload.kind).toBe('org.submit_listing_inquiry');
+    expect(new Date(rows[0].payload.injected_at).getTime()).toBe(past.getTime());
+    expect(Math.abs(Date.now() - new Date(rows[0].payload.written_at).getTime())).toBeLessThan(5 * 60_000);
   });
 
   it('registry.create_titleholder（0325）：p_now 與資料庫時間差超過 5 分鐘被擋，檢查在權限判斷之前', async () => {
@@ -146,19 +155,23 @@ describe('系統目錄檢查：每個 app_rw 能執行而且收 p_now 或 p_at �
     'audit.record_anchor_failure': '同上',
     'control.clock_ok': '時間檢查本身',
     'control.require_clock': '時間檢查本身',
+    'control.require_clock_w': '時間檢查本身',
+    'control.note_demo_write': '稽核本身',
   };
 
   it('沒有漏掉的函式', async () => {
-    const { rows } = await db.query<{ fn: string; src: string }>(
-      `SELECT n.nspname || '.' || p.proname AS fn, p.prosrc AS src
+    const { rows } = await db.query<{ fn: string; src: string; vol: string }>(
+      `SELECT n.nspname || '.' || p.proname AS fn, p.prosrc AS src, p.provolatile AS vol
          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE n.nspname IN ('registry', 'org', 'control', 'audit', 'vault')
           AND has_function_privilege('app_rw', p.oid, 'EXECUTE')
           AND p.proargnames && ARRAY['p_now', 'p_at']`,
     );
     expect(rows.length).toBeGreaterThan(30);
-    const missing = rows.filter((r) => !(r.fn in EXCEPTIONS) && !/control\.(require_clock|clock_ok)\(/.test(r.src)).map((r) => r.fn);
-    expect(missing).toEqual([]);
+    // 唯讀（STABLE）的函式檢查時間；會寫入（VOLATILE）的函式還要在稽核鏈記下示範資料寫入
+    const checked = rows.filter((r) => !(r.fn in EXCEPTIONS));
+    expect(checked.filter((r) => !/control\.(require_clock|require_clock_w|clock_ok)\(/.test(r.src)).map((r) => r.fn)).toEqual([]);
+    expect(checked.filter((r) => r.vol === 'v' && !/control\.(require_clock_w|note_demo_write)\(/.test(r.src)).map((r) => r.fn)).toEqual([]);
     // 例外清單不得有已不存在的項目
     const names = new Set(rows.map((r) => r.fn));
     for (const fn of Object.keys(EXCEPTIONS)) expect(names.has(fn), `${fn} 已不存在，從例外清單移除`).toBe(true);

@@ -132,7 +132,7 @@ DECLARE
   v_party text := nullif(current_setting('app.party_id', true), '');
   v_req   registry.mandate_requests;
 BEGIN
-  PERFORM control.require_clock(p_now);
+  PERFORM control.require_clock_w(p_now, 'registry.claim_mandate_request');
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.claim_mandate_request 必須由組織成員呼叫' USING ERRCODE = '42501';
   END IF;
@@ -204,6 +204,7 @@ DECLARE
   v_entity text;
   v_name   text;
 BEGIN
+  PERFORM control.note_demo_write('registry.create_proxy_request', p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
@@ -255,6 +256,7 @@ DECLARE
   v_party text := nullif(current_setting('app.party_id', true), '');
   v_req   registry.mandate_requests;
 BEGIN
+  PERFORM control.note_demo_write('registry.revoke_proxy_link', p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
@@ -304,6 +306,7 @@ DECLARE
   v_req   registry.mandate_requests;
   v_until timestamptz;
 BEGIN
+  PERFORM control.note_demo_write('registry.reissue_proxy_link', p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
@@ -488,6 +491,7 @@ DECLARE
   v_req  registry.mandate_requests;
   v_name text;
 BEGIN
+  PERFORM control.note_demo_write('registry.proxy_confirm_begin', p_now);
   IF p_org_id IS NULL OR p_party_id IS NULL
      OR coalesce(current_setting('app.org_id', true), '') <> p_org_id
      OR coalesce(current_setting('app.party_id', true), '') <> p_party_id
@@ -564,6 +568,7 @@ AS $$
 DECLARE
   v_id text;
 BEGIN
+  PERFORM control.note_demo_write('registry.proxy_decline', p_now);
   IF coalesce(current_setting('app.org_id', true), '') <> '' OR coalesce(current_setting('app.party_id', true), '') <> ''
      OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN
     RAISE EXCEPTION 'registry.proxy_decline 必須在沒有組織脈絡的 control 交易呼叫' USING ERRCODE = '42501';
@@ -652,6 +657,7 @@ DECLARE
   v_party text := nullif(current_setting('app.party_id', true), '');
   v_id    text;
 BEGIN
+  PERFORM control.note_demo_write('registry.proxy_record_forward_failure', p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (SELECT 1 FROM registry.proxy_owners po WHERE po.org_id = v_org AND po.party_id = v_party AND po.request_id = p_request_id) THEN
     RAISE EXCEPTION 'registry.proxy_record_forward_failure 必須在該代辦帳號的組織脈絡呼叫' USING ERRCODE = '42501';
@@ -807,6 +813,7 @@ DECLARE
   v_party text := nullif(current_setting('app.party_id', true), '');
   v_req   registry.mandate_requests;
 BEGIN
+  PERFORM control.note_demo_write('registry.proxy_record_owner_contact', p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (SELECT 1 FROM registry.proxy_owners po WHERE po.org_id = v_org AND po.party_id = v_party AND po.request_id = p_request_id) THEN
     RAISE EXCEPTION 'registry.proxy_record_owner_contact 必須在該代辦帳號的組織脈絡呼叫' USING ERRCODE = '42501';
@@ -944,6 +951,7 @@ DECLARE
   v_req   registry.mandate_requests;
   v_until timestamptz;
 BEGIN
+  PERFORM control.note_demo_write('registry.issue_proxy_contact_link', p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
@@ -1037,6 +1045,7 @@ AS $$
 DECLARE
   v_req registry.mandate_requests;
 BEGIN
+  PERFORM control.note_demo_write('registry.proxy_contact_fill', p_now);
   IF coalesce(current_setting('app.org_id', true), '') <> '' OR coalesce(current_setting('app.party_id', true), '') <> ''
      OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN
     RAISE EXCEPTION 'registry.proxy_contact_fill 必須在沒有組織脈絡的 control 交易呼叫' USING ERRCODE = '42501';
@@ -1095,6 +1104,7 @@ SECURITY DEFINER
 SET search_path = registry, pg_temp
 AS $$
 BEGIN
+  PERFORM control.note_demo_write('registry.expire_mandate_requests', p_now);
   IF p_now IS NULL OR NOT control.clock_ok(p_now) THEN
     RAISE EXCEPTION 'p_now 必須在資料庫時間前後 5 分鐘內' USING ERRCODE = '22023';
   END IF;

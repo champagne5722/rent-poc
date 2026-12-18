@@ -1,3 +1,4 @@
+import { assertClock } from '../pg/clock';
 import { newUlid } from '../pg/ulid';
 import type { ControlTx } from '../pg/with-tx';
 import { isFunctionUnitKey, type FunctionUnitKey } from './function-units';
@@ -26,6 +27,7 @@ export interface OpsStaffInput {
 
 /** 依名稱找角色，沒有才建。已有的角色不改權限。回角色 ID。 */
 export async function ensureOpsRole(tx: ControlTx, input: OpsRoleInput, now: Date): Promise<string> {
+  await assertClock(tx, 'ops.role', now);
   const unknown = input.functionUnits.filter((unit) => !isFunctionUnitKey(unit));
   if (unknown.length > 0) throw new Error(`功能單元不在清單內：${unknown.join('、')}`);
   const existing = await tx.query<{ id: string }>('SELECT id FROM control.ops_roles WHERE name = $1', [input.name]);
@@ -40,6 +42,7 @@ export async function ensureOpsRole(tx: ControlTx, input: OpsRoleInput, now: Dat
 
 /** 依名稱找部門，沒有才建。已有的部門不改預設角色。回部門 ID。 */
 export async function ensureOpsDepartment(tx: ControlTx, input: OpsDepartmentInput, now: Date): Promise<string> {
+  await assertClock(tx, 'ops.department', now);
   const existing = await tx.query<{ id: string }>('SELECT id FROM control.ops_departments WHERE name = $1', [input.name]);
   if (existing.rows[0]) return existing.rows[0].id;
   const id = newUlid();
@@ -53,6 +56,7 @@ export async function ensureOpsDepartment(tx: ControlTx, input: OpsDepartmentInp
  */
 export async function addOpsStaff(tx: ControlTx, input: OpsStaffInput, now: Date): Promise<string> {
   if (input.roleIds.length === 0) throw new Error('員工至少要有一個角色');
+  await assertClock(tx, 'ops.staff', now);
   const existing = await tx.query<{ id: string }>('SELECT id FROM control.ops_staff WHERE user_id = $1', [input.userId]);
   let staffId = existing.rows[0]?.id;
   if (!staffId) {

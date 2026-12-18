@@ -228,7 +228,7 @@ CREATE TRIGGER listing_inquiries_guard BEFORE UPDATE ON org.listing_inquiries
 -- 防濫發：同一個 Email 對同一筆刊登 24 小時內只收一筆。重複時回原本那筆、created 是 false，
 -- 回應與第一次相同，不讓送出的人分辨。
 -- 回什麼：(詢問 ID、收件組織 ID、刊登標題、是否新建)。組織 ID 只給伺服端寫通知，不回給前台。
--- p_now：收件時間，沒帶時用資料庫時間。帶了就必須在資料庫時間前後 5 分鐘內，只有種子的身分（app_seed）不受限（0001）。
+-- p_now：收件時間，沒帶時用資料庫時間。帶了就必須在資料庫時間前後 5 分鐘內，只有種子的身分（demo_seeder，ADR-0115）不受限（0001）。
 -- #769 相關：前台詢問的重複送出判斷只比對還在處理中的詢問。
 -- 規則是同一個 Email 對同一筆刊登 24 小時內重送時，沿用既有的那一筆、不新增。
 -- 但刊登者已把那一筆標成「已結束」或已擬約之後，若仍沿用，承租人再送一次會被吞掉：
@@ -249,7 +249,7 @@ DECLARE
   v_id    text;
   v_at    timestamptz;
 BEGIN
-  PERFORM control.require_clock(p_now);
+  PERFORM control.require_clock_w(p_now, 'org.submit_listing_inquiry');
   v_at := coalesce(p_now, now());
   IF coalesce(current_setting('app.org_id', true), '') <> '' OR coalesce(current_setting('app.party_id', true), '') <> ''
      OR coalesce(current_setting('app.operator_id', true), '') <> '' THEN

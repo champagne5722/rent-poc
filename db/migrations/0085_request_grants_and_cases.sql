@@ -258,6 +258,7 @@ DECLARE
   v_req   registry.mandate_requests;
   v_case  registry.request_cases;
 BEGIN
+  PERFORM control.note_demo_write('registry.mark_request_contract_sent', p_now);
   IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.mark_request_contract_sent 必須在業者組織的脈絡內呼叫' USING ERRCODE = '42501';
   END IF;
@@ -1023,6 +1024,7 @@ DECLARE
   v_party text := nullif(current_setting('app.party_id', true), '');
   v_req   registry.mandate_requests;
 BEGIN
+  PERFORM control.note_demo_write('registry.record_request_principal_notice', p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.record_request_principal_notice 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
@@ -1605,6 +1607,7 @@ DECLARE
   v_state    text;
   v_contract text;
 BEGIN
+  PERFORM control.note_demo_write('registry.complete_request_for_case', p_now);
   IF v_org IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.complete_request_for_case 必須在業者組織的脈絡內呼叫' USING ERRCODE = '42501';
   END IF;

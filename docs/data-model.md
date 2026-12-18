@@ -345,25 +345,22 @@
 
 寫入函式都收 `now`，由呼叫端注入。route 傳處理當下的時間，種子傳回溯的時間。時間不得來自請求內容。
 
-#### 時間的規則（#856）
+#### 時間的規則（#856，ADR-0115）
 
-網站的請求不得寫入過去或未來的時間。只有種子能寫回溯的時間。簽署、申請失效與刊登的時間有法律效果，請求如果能傳過去的時間，已失效的申請能復活，申請的期限能被延長，送簽與簽署的先後能被改寫。
+網站的請求不得寫入過去或未來的時間，只有示範資料的種子能寫回溯的時間。規則、理由與沒有納入的部分在 [ADR-0115](adr/0115-backdated-times-only-for-the-demo-seeder-role-enforced-by-the-database-and-recorded-in-the-audit-chain.md)，這裡只列操作的要點。
 
 | 項目 | 規則 |
 | -- | -- |
-| 誰是種子 | 資料庫登入身分（`session_user`）是 `app_seed`。角色在 `0001_roles_and_schemas.sql` 建立，權限與 `app_rw` 相同，預設不能登入。`app_rw` 不是它的成員，網站拿到的連線不可能變成它。 |
-| 為什麼用 `session_user` | `SET ROLE`、`SET LOCAL`、`set_config` 與定義者函式都改不了它。不用 `pg_has_role`：超級使用者對任何角色都是成員，會把維運身分誤判成種子。 |
-| 網站的身分 | 每個收 `p_now` 的資料庫函式都呼叫 `control.clock_ok` 或 `control.require_clock`：`p_now` 與資料庫時間相差超過 300 秒時丟 `22023`，訊息是「p_now 必須在資料庫時間前後 5 分鐘內」。過去與未來都擋。 |
-| 種子的身分 | 不受 300 秒限制，空值仍被擋。 |
-| 沒有時間參數的判定 | 讀取當下才判定的規則（申請接受 30 天後失效，`registry.request_valid_for_unit` 與同類的函式）用 `control.clock_now()`。種子在交易內呼叫 `setSeedClock(tx, at)`（`src/lib/pg/seed-clock.ts`）撥時鐘。網站的身分呼叫它沒有效果，永遠回資料庫時間。 |
-| 新增函式 | 收 `p_now` 或 `p_at` 而且 `app_rw` 能執行的函式，本文必須呼叫 `control.require_clock(p_now)`。`src/lib/pg/clock-window.test.ts` 用系統目錄逐一檢查，漏了會失敗。例外只有稽核錨定（`audit.record_anchor`、`audit.record_anchor_failure`）：只在沒有組織脈絡的排程呼叫，時間是錨定當下，外部時間戳服務可能晚到。 |
-| 簽署時間 | 簽署模組的 `send` 與 `simulateEvent` 收選項 `at`，合約歷程、簽署任務與簽署人的時間都用它。route 傳的是自己的系統時間，不讀請求內容：`contracts.send-time.route.test.ts` 確認請求帶 `at`、`now`、`occurred_at` 都不影響時間。 |
+| 種子的身分 | 資料庫登入身分（`session_user`）是 `demo_seeder`。這個角色不在 migration 建立，由示範站與本機開發的建置步驟建立（`node scripts/db/create-demo-seeder.mjs`，內容在 `db/demo-seeder.sql`），測試的 `createTestDb` 也會建。正式環境不建。 |
+| 網站的身分 | 每個收 `p_now` 或 `p_at` 的資料庫函式呼叫 `control.clock_ok` 或 `control.require_clock_w`：與資料庫時間相差超過 300 秒時丟 `22023`，過去與未來都擋。 |
+| 直接寫表的路徑 | 合約的建立與送簽歷程、簽署任務的建立由觸發器擋；建案、送簽、模擬簽署與營運端員工的 lib 函式進場呼叫 `assertClock`（`src/lib/pg/clock.ts`）。 |
+| 稽核 | 種子每一筆帶入時間的寫入，在稽核鏈記 `demo_seed.write`：種類、帶入的時間與實際寫入的時間。 |
+| 沒有時間參數的判定 | 讀取當下才判定的規則（申請接受 30 天後失效）用 `control.clock_now()`。種子在交易內呼叫 `setSeedClock(tx, at)`，其他身分永遠讀到資料庫時間。 |
+| 新增函式 | 收 `p_now` 或 `p_at` 而且 `app_rw` 能執行的函式必須呼叫時間檢查，會寫入的函式還要呼叫 `require_clock_w` 或 `note_demo_write`。`src/lib/pg/clock-window.test.ts` 用系統目錄逐一檢查。 |
+| 測試 | 暫時換成種子身分：`asSeed(db, fn)`（`src/lib/pg/test-harness.ts`）。正式環境沒有這個角色：`src/lib/pg/demo-seeder-absent.test.ts`。 |
+| 簽署時間 | 簽署模組的 `send` 與 `simulateEvent` 收選項 `at`。route 傳的是自己的系統時間，不讀請求內容：`contracts.send-time.route.test.ts` 確認請求帶 `at`、`now`、`occurred_at` 都不影響時間。 |
 
 這一輪補上的漏洞：`registry.create_mandate_request`、`submit_mandate_request`、`withdraw_mandate_request`、`confirm_mandate_request_draft`、`attach_mandate_request_transcript` 與六個讀取函式原本沒有檢查。`decline_mandate_request`、`end_mandate_request`、`accept_mandate_request` 與 `expire_mandate_requests` 原本只擋未來，過去的時間讓已失效的申請復活。`registry.create_titleholder`（0325）、`org.assign_broker`、`org.submit_property_disclosure`、`registry.unlist_expired_master_lease` 也沒有檢查。
-
-#### 種子連線
-
-示範環境的維運人員用 `ALTER ROLE app_seed LOGIN PASSWORD ...` 開啟登入，種子用它連線（`DATABASE_URL` 指向 `app_seed`）。正式環境不開，所以正式環境沒有任何身分能寫回溯的時間。測試用 `asSeed(db, fn)`（`src/lib/pg/test-harness.ts`）暫時換成這個身分。
 
 #### 寫入函式（lib，時間由呼叫端注入）
 

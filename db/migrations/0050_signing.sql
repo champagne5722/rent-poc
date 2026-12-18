@@ -51,6 +51,9 @@ CREATE TABLE org.sign_tasks (
   CONSTRAINT sign_tasks_subject_type_check
     CHECK (subject_type IN ('contract', 'handover_certificate', 'deposit_settlement', 'deposit_refund_certificate', 'co_owner_consent', 'sublease_consent', 'property_disclosure'))
 );
+-- 簽署任務的建立時間是送簽當下的時間，網站不得寫過去或未來的時間（#856，ADR-0115）
+CREATE TRIGGER sign_tasks_time_guard BEFORE INSERT ON org.sign_tasks
+  FOR EACH ROW EXECUTE FUNCTION control.guard_row_time();
 ALTER TABLE org.sign_tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org.sign_tasks FORCE ROW LEVEL SECURITY;
 

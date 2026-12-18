@@ -27,6 +27,7 @@ import {
   type OutboxRow,
   type OutboxStatus,
 } from './outbox';
+import { assertClock } from '../pg/clock';
 import { advanceProgress, normalizeEmail, type ProgressOutcome } from './progress';
 import type {
   CurrentSigner,
@@ -753,6 +754,8 @@ export function createSigningModule({
       // 交易一：檢查並定出模擬事件。事件的 email 是當前簽署人
       const simulated = await db.inOrg(ctx, async (tx) => {
         const subscriber = await requireSubscriber(tx, subject);
+        // 注入的時間要過資料庫的時間規則：網站不能傳過去或未來的簽署時間（#856）
+        if (options.at) await assertClock(tx, 'signing.simulate', options.at);
         if (!SIMULATABLE_EVENTS.includes(event as SigningEventType)) {
           throw new SigningRefusal(400, '不支援的事件');
         }

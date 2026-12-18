@@ -26,6 +26,7 @@ import { generateSubleaseConsentPdf } from '../sublease-consent/pdf';
 import { statusAnnexOf } from '../status-annex';
 import { statusAnnexPageMap } from '../status-annex/server';
 import type { Contract } from '../types';
+import { assertClock } from '../pg/clock';
 import { getContract, getContractCaseId, saveDraft, setDraftSigningMethod } from './repository';
 
 // 合約送簽的核心（route 與種子共用）。驗證欄位 → 審閱期等送簽前檢查 → 產出 PDF → 交給簽署模組
@@ -70,6 +71,7 @@ export async function sendContractForSigning(deps: ContractSendDeps, id: string,
   // 合約與分流條件在同一個交易讀。產 PDF 與呼叫簽署服務商都在交易外
   const read = await inOrg(async (tx) => {
     await deps.authorize?.(tx, id);
+    await assertClock(tx, 'contract.send', now);
     const found = await getContract(tx, id);
     return found ? { contract: found, inputs: await loadSendInputs(tx, id), mandateItems: found.contract_type === 'management' ? await getMandateItems(tx, id) : undefined } : null;
   });

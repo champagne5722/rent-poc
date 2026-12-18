@@ -97,6 +97,11 @@ CREATE TABLE org.contract_events (
   UNIQUE (org_id, id),
   FOREIGN KEY (org_id, contract_id) REFERENCES org.contracts (org_id, id) ON DELETE CASCADE
 );
+-- 合約的建立與送簽歷程的時間是請求當下的時間，網站不得寫過去或未來的時間（#856，ADR-0115）。
+-- 簽署、完成、拒簽與撤回的歷程時間來自簽署服務商的 webhook，不在這裡檢查。
+CREATE TRIGGER contract_events_time_guard BEFORE INSERT ON org.contract_events
+  FOR EACH ROW WHEN (NEW.type IN ('created', 'sent')) EXECUTE FUNCTION control.guard_row_time();
+
 ALTER TABLE org.contract_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org.contract_events FORCE ROW LEVEL SECURITY;
 

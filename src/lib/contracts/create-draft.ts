@@ -31,6 +31,7 @@ import { isUlid } from '../pg/ulid';
 import type { OrgTx } from '../pg/with-tx';
 import { getProperty } from '../properties';
 import type { LeaseContractFields, LettingMandateContractFields, ManagementContractFields, SubleaseContractFields } from '../types';
+import { assertClock } from '../pg/clock';
 import { createContract } from './repository';
 
 // 建立案件與合約草稿的核心（route 與種子共用）。三種來源：
@@ -75,6 +76,7 @@ export interface PropertyDraftInput {
 /** 從物件與案件種類建立（MIL-209，ADR-0030）。 */
 export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, input: PropertyDraftInput, now: Date): Promise<DraftCreateResult> {
   const { caseKind, propertyId } = input;
+  await assertClock(tx, 'case.create', now);
   const type = contractTypeForNewCase(caseKind);
   const property = await getProperty(tx, propertyId);
   if (!property) return { kind: 'property_not_found' };
@@ -151,6 +153,7 @@ export async function createCaseDraftFromProperty(tx: OrgTx, actor: DraftActor, 
 
 /** 業者從已接受的申請建立委託管理案件與合約草稿（MIL-212 資料段一，ADR-0029、ADR-0030 決議 1）。 */
 export async function createManagementCaseDraft(tx: OrgTx, actor: DraftActor, input: { requestId: string }, now: Date): Promise<DraftCreateResult> {
+  await assertClock(tx, 'case.create', now);
   // 委託案件來自申請，主辦組織是申請的業者那一方：沒有執業主體的組織沒有業者的角色（#855 丙段）
   const hostRole = actor.hasPracticeEntity ? 'practice' : 'owner';
   const practice = hostRole === 'practice' ? practiceFactsFor('management', await loadPracticeEligibility(tx, now)) : null;
@@ -190,6 +193,7 @@ export async function createManagementCaseDraft(tx: OrgTx, actor: DraftActor, in
 
 /** 經紀業者從已接受的委託租賃申請建立委託租賃案件與契約草稿（#855，ADR-0106 決議 1、ADR-0112 決議 10）。 */
 export async function createLettingMandateCaseDraft(tx: OrgTx, actor: DraftActor, input: { requestId: string; rentalUnitId: string | null }, now: Date): Promise<DraftCreateResult> {
+  await assertClock(tx, 'case.create', now);
   const hostRole = actor.hasPracticeEntity ? 'practice' : 'owner';
   const practice = hostRole === 'practice' ? practiceFactsFor('letting_mandate', await loadPracticeEligibility(tx, now)) : null;
   let created;

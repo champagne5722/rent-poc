@@ -48,7 +48,8 @@ const db: SigningDb = {
   inControl: (fn) => withTx({ kind: 'control' }, fn),
 };
 
-const CLOCK = new Date('2026-12-01T00:00:00Z');
+// 模組的時鐘是現在：網站的身分只能寫資料庫時間前後 5 分鐘內的時間（#856）
+const CLOCK = new Date();
 const moduleWith = () =>
   createSigningModule({
     provider: createMockProvider({}),
@@ -96,7 +97,7 @@ const signerTimes = (subjectId: string) =>
 describe('送簽時間由呼叫端注入', () => {
   it('帶 at：合約的送簽歷程、更新時間與簽署任務的建立時間都是 at，不是模組的時鐘', async () => {
     const subject = await newDraft();
-    await moduleWith().send(subject, document, signers, { at: T_SENT });
+    await kit.asSeed(() => moduleWith().send(subject, document, signers, { at: T_SENT }));
 
     const events = await eventTimes(subject.id);
     expect(events.find(([type]) => type === 'sent')?.[1]).toBe(iso(T_SENT));
@@ -114,10 +115,10 @@ describe('送簽時間由呼叫端注入', () => {
   it('審閱期閘門用 at 判斷：交付日在 at 之前不滿三個曆日時擋下，滿了放行（at 是回溯的時間）', async () => {
     const early = await newDraft();
     await deliverContractAs(kit.orgA, early.id, '2026-10-04');
-    await expect(moduleWith().send(early, document, signers, { at: T_SENT })).rejects.toMatchObject({ code: expect.any(String) });
+    await expect(kit.asSeed(() => moduleWith().send(early, document, signers, { at: T_SENT }))).rejects.toMatchObject({ code: expect.any(String) });
     const ok = await newDraft();
     await deliverContractAs(kit.orgA, ok.id, '2026-10-01');
-    await expect(moduleWith().send(ok, document, signers, { at: T_SENT })).resolves.toBeTruthy();
+    await expect(kit.asSeed(() => moduleWith().send(ok, document, signers, { at: T_SENT }))).resolves.toBeTruthy();
   });
 });
 
@@ -125,11 +126,13 @@ describe('模擬簽署事件以指定的時間推進', () => {
   it('每一步的事件時間、合約更新時間、簽署人的簽署時間與任務的結束時間都是指定的時間', async () => {
     const subject = await newDraft();
     const signing = moduleWith();
-    await signing.send(subject, document, signers, { at: T_SENT });
-    await signing.simulateEvent(subject, 'signed', undefined, { at: T_TENANT });
+    await kit.asSeed(async () => {
+      await signing.send(subject, document, signers, { at: T_SENT });
+      await signing.simulateEvent(subject, 'signed', undefined, { at: T_TENANT });
+    });
     expect((await signerTimes(subject.id))[0]).toMatchObject({ role: 'party_b', status: 'signed' });
     expect(iso((await signerTimes(subject.id))[0].signed_at!)).toBe(iso(T_TENANT));
-    await signing.simulateEvent(subject, 'completed', undefined, { at: T_DONE });
+    await kit.asSeed(() => signing.simulateEvent(subject, 'completed', undefined, { at: T_DONE }));
 
     const events = await eventTimes(subject.id);
     expect(events.map(([type]) => type)).toEqual(['sent', 'signer_signed', 'completed']);
@@ -146,5 +149,59 @@ describe('模擬簽署事件以指定的時間推進', () => {
     await signing.simulateEvent(subject, 'signed');
     const events = await eventTimes(subject.id);
     expect(events.find(([type]) => type === 'signer_signed')?.[1]).toBe(iso(CLOCK));
+  });
+});
+
+describe('網站的身分不能帶入過去或未來的簽署時間（#856，ADR-0115）', () => {
+  const FAR_PAST = new Date(Date.now() - 40 * 24 * 3_600_000);
+
+  it('送簽：帶 40 天前的時間，資料庫擋下（22023），合約維持草稿，沒有簽署任務', async () => {
+    const subject = await newDraft();
+    await expect(moduleWith().send(subject, document, signers, { at: FAR_PAST })).rejects.toMatchObject({ code: '22023' });
+    expect((await inA((tx) => getContract(tx, subject.id)))!.status).toBe('draft');
+    expect((await inA((tx) => tx.query('SELECT 1 FROM org.sign_tasks WHERE subject_id = $1', [subject.id]))).rows).toHaveLength(0);
+  });
+
+  it('簽署事件：帶 40 天前或未來的簽署時間，資料庫擋下，簽署人沒有簽', async () => {
+    const subject = await newDraft();
+    const signing = moduleWith();
+    await signing.send(subject, document, signers);
+    for (const at of [FAR_PAST, new Date(Date.now() + 40 * 24 * 3_600_000)]) {
+      await expect(signing.simulateEvent(subject, 'signed', undefined, { at })).rejects.toMatchObject({ code: '22023' });
+    }
+    expect((await signerTimes(subject.id))[0].status).toBe('pending');
+  });
+
+  it('送簽與簽署帶 5 分鐘內的時間可以，不在稽核鏈寫示範資料寫入', async () => {
+    const subject = await newDraft();
+    const signing = moduleWith();
+    const near = new Date(Date.now() - 60_000);
+    await signing.send(subject, document, signers, { at: near });
+    await signing.simulateEvent(subject, 'signed', undefined, { at: new Date() });
+    expect(await demoWrites()).toEqual([]);
+  });
+});
+
+/** 稽核鏈裡的「示範資料寫入」。 */
+const demoWrites = () =>
+  kit.asAudit(async (d) => (await d.query<{ payload: { kind: string; injected_at: string; written_at: string } }>(`SELECT payload FROM audit.events WHERE action = 'demo_seed.write' ORDER BY seq`)).rows.map((r) => r.payload));
+
+describe('種子帶入時間的寫入都記在稽核鏈（#856，ADR-0115）', () => {
+  it('每一筆帶入時間的寫入：種類、帶入的時間、實際寫入的時間（資料庫的時鐘，不是帶入的時間）', async () => {
+    const subject = await newDraft();
+    const signing = moduleWith();
+    await kit.asSeed(async () => {
+      await signing.send(subject, document, signers, { at: T_SENT });
+      await signing.simulateEvent(subject, 'signed', undefined, { at: T_TENANT });
+    });
+    const writes = await demoWrites();
+    expect(writes.length).toBeGreaterThanOrEqual(3);
+    expect(writes.map((w) => w.kind)).toEqual(expect.arrayContaining(['org.contract_events', 'org.sign_tasks', 'signing.simulate']));
+    const injected = writes.filter((w) => w.kind === 'org.sign_tasks' || w.kind === 'signing.simulate').map((w) => new Date(w.injected_at).toISOString());
+    expect(injected).toEqual(expect.arrayContaining([iso(T_SENT), iso(T_TENANT)]));
+    for (const w of writes) {
+      // 實際寫入的時間是現在（資料庫的 clock_timestamp），與帶入的 2026-10 差很遠
+      expect(Math.abs(Date.now() - new Date(w.written_at).getTime())).toBeLessThan(5 * 60_000);
+    }
   });
 });

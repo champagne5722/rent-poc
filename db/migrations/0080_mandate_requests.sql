@@ -293,7 +293,7 @@ DECLARE
   v_party  text := nullif(current_setting('app.party_id', true), '');
   v_entity text;
 BEGIN
-  PERFORM control.require_clock(p_now);
+  PERFORM control.require_clock_w(p_now, 'registry.create_mandate_request');
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.create_mandate_request 必須由組織成員呼叫' USING ERRCODE = '42501';
   END IF;
@@ -371,7 +371,7 @@ DECLARE
   v_req   registry.mandate_requests;
   v_state text;
 BEGIN
-  PERFORM control.require_clock(p_now);
+  PERFORM control.require_clock_w(p_now, 'registry.confirm_mandate_request_draft');
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.confirm_mandate_request_draft 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
@@ -432,7 +432,7 @@ DECLARE
   v_req   registry.mandate_requests;
   v_label text;
 BEGIN
-  PERFORM control.require_clock(p_now);
+  PERFORM control.require_clock_w(p_now, 'registry.withdraw_mandate_request');
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.withdraw_mandate_request 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
@@ -494,7 +494,7 @@ DECLARE
   v_req   registry.mandate_requests;
   v_state text;
 BEGIN
-  PERFORM control.require_clock(p_now);
+  PERFORM control.require_clock_w(p_now, 'registry.attach_mandate_request_transcript');
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.attach_mandate_request_transcript 必須由組織成員呼叫' USING ERRCODE = '42501';
   END IF;
@@ -603,7 +603,7 @@ DECLARE
   v_label text;
   v_key   text;
 BEGIN
-  PERFORM control.require_clock(p_now);
+  PERFORM control.require_clock_w(p_now, 'registry.submit_mandate_request');
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (SELECT 1 FROM control.orgs o WHERE o.id = v_org AND NOT o.is_platform) THEN
     RAISE EXCEPTION 'registry.submit_mandate_request 必須由屋主組織的成員呼叫' USING ERRCODE = '42501';
@@ -730,6 +730,7 @@ DECLARE
   v_req   registry.mandate_requests;
   v_label text;
 BEGIN
+  PERFORM control.note_demo_write('registry.decline_mandate_request', p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.decline_mandate_request 必須由組織成員呼叫' USING ERRCODE = '42501';
   END IF;
@@ -798,6 +799,7 @@ DECLARE
   v_target text;
   v_label  text;
 BEGIN
+  PERFORM control.note_demo_write('registry.end_mandate_request', p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.end_mandate_request 必須由組織成員呼叫' USING ERRCODE = '42501';
   END IF;
@@ -994,6 +996,7 @@ DECLARE
   v_src   record;
   v_found boolean;
 BEGIN
+  PERFORM control.note_demo_write('registry.accept_mandate_request', p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL THEN
     RAISE EXCEPTION 'registry.accept_mandate_request 必須由組織成員呼叫' USING ERRCODE = '42501';
   END IF;
@@ -1327,6 +1330,7 @@ DECLARE
   v_req   registry.mandate_requests;
   v_until timestamptz;
 BEGIN
+  PERFORM control.note_demo_write('registry.reissue_mandate_request_link', p_now);
   IF v_org IS NULL OR v_party IS NULL OR nullif(current_setting('app.operator_id', true), '') IS NOT NULL
      OR NOT EXISTS (
        SELECT 1 FROM control.org_memberships m JOIN control.users u ON u.id = m.user_id JOIN control.orgs o ON o.id = m.org_id
