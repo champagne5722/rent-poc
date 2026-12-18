@@ -158,6 +158,7 @@ function docOf(c: CaseRec, rec: ContractRec, day: (d: SpecDate) => SpecDate): Co
     conditionReport: rec.conditionReportFilled ? '現況確認書：已填' : null,
     listing: listing ? `${listing.status === 'public' ? '公開中' : '已下架'}，月租金 ${listing.terms ? money(listing.terms.rent) : '—'}，${day(listing.publishedOn)} 公開` : null,
     listingId: null,
+    listingPublished: false,
     derivedFrom: rec.derivedFrom ? `衍生自已被拒簽的前一份合約：${personName(rec.derivedFrom.rejectedBy)}在 ${day(rec.derivedFrom.rejectedOn)} 拒簽，原因是「${rec.derivedFrom.reason}」` : null,
     linkedDocuments: (rec.linkedDocuments ?? []).map((d) => ({ title: LINKED_DOCUMENT_TITLE[d.type] ?? d.type, statusLabel: DOCUMENT_STATUS_LABELS[d.status] })),
     history: rec.history.map((h) => ({ on: day(h.on), label: HISTORY_LABEL[h.event] })),

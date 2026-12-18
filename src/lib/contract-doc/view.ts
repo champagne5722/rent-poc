@@ -56,6 +56,8 @@ export interface ContractDocView {
   listing: string | null;
   /** 連到的刊登的 ID（org.listings.id）。有值時畫面連到前台的刊登頁；示範資料是 null。 */
   listingId: string | null;
+  /** 連到的刊登正在刊登中。前台只讀刊登中的，不是刊登中就不連過去。 */
+  listingPublished: boolean;
   derivedFrom: string | null;
   linkedDocuments: { title: string; statusLabel: string }[];
   history: { on: string; label: string }[];

@@ -209,12 +209,13 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
     conditionReport: null,
     listing: input.listing ? `${statusPresentation('listing', input.listing.status).label}` : null,
     listingId: input.listing?.id ?? null,
+    listingPublished: input.listing?.status === 'published',
     derivedFrom: contract.derived_from ? `撤回後複製而來，前一份合約編號 ${shortUlid(contract.derived_from)}` : null,
     linkedDocuments: input.documents.map((d) => ({ title: DOCUMENT_TITLE[d.type], statusLabel: DOCUMENT_STATUS_LABEL[d.status] })),
     history: contractEventEntries([...input.events], contract.contract_type).map((entry) => ({
       on: entry.time.slice(0, 10),
       label: entry.note ? `${entry.label}：${entry.note}` : entry.label,
     })),
-    signingRecord: contract.status === 'completed' ? { downloadable: true, label: '簽署紀錄檔可下載' } : { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
+    signingRecord: contract.status === 'completed' ? { downloadable: true, label: '簽署已完成，簽署紀錄檔在合約詳情下載' } : { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
   };
 }

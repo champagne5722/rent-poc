@@ -136,6 +136,7 @@ describe('新版文件頁：資料庫的合約', () => {
     conditionReport: null,
     listing: '刊登中',
     listingId: '01HZ0000000000000000LST001',
+    listingPublished: true,
     derivedFrom: null,
     linkedDocuments: [],
     history: [{ on: '2026-12-01', label: '建立合約' }],
@@ -163,6 +164,12 @@ describe('新版文件頁：資料庫的合約', () => {
     const demoHtml = render('R-05b', 'd.admin@example.com');
     expect(text(demoHtml)).toContain('連到的刊登：公開中');
     expect(demoHtml).not.toContain('/rent/listings/');
+  });
+
+  it('刊登已下架時不連過去（前台只讀刊登中的），只寫文字', () => {
+    const unlisted = renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...doc, listing: '已下架', listingPublished: false } }));
+    expect(unlisted).not.toContain('/rent/listings/');
+    expect(text(unlisted)).toContain('連到的刊登：已下架');
   });
 
   it('草稿還沒送簽時，簽署進度寫還沒送簽，不列空的簽署人', () => {

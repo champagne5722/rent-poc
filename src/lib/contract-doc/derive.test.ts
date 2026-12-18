@@ -131,6 +131,17 @@ describe('contractDocOf：當事人', () => {
     expect(empty.parties.map((p) => p.names)).toEqual([[], []]);
   });
 
+  it('轉租與包租：欄位的甲方是出租的一方，依席位順序對上', () => {
+    const doc = contractDocOf(
+      input({
+        contract: contract({ contract_type: 'sublease', fields: { ...leaseFields, landlordName: '包租公司', tenantName: '林小華' } } as Partial<Contract>),
+        caseRecord: { id: CASE_ID, title: 't', caseKind: 'sublease', state: 'draft' },
+        hostName: '包租公司',
+      }),
+    );
+    expect(doc.parties.map((p) => [p.title, p.names])).toEqual([['包租業', ['包租公司']], ['承租人', ['林小華']]]);
+  });
+
   it('主辦組織是哪一方，就寫組織名稱，不寫承辦的個人', () => {
     const doc = contractDocOf(
       input({
@@ -199,7 +210,7 @@ describe('contractDocOf：簽署進度與下一步', () => {
 
   it('簽署紀錄檔：完成後才可下載', () => {
     expect(contractDocOf(input()).signingRecord).toEqual({ downloadable: false, label: '簽署完成後才有簽署紀錄檔' });
-    expect(contractDocOf(input({ contract: contract({ status: 'completed' }) })).signingRecord).toEqual({ downloadable: true, label: '簽署紀錄檔可下載' });
+    expect(contractDocOf(input({ contract: contract({ status: 'completed' }) })).signingRecord).toEqual({ downloadable: true, label: '簽署已完成，簽署紀錄檔在合約詳情下載' });
   });
 });
 
@@ -264,7 +275,10 @@ describe('contractDocOf：設備附件、委託標的、關聯文件與歷程', 
     const doc = contractDocOf(input({ listing: { id: ulid('LST001'), status: 'published' } }));
     expect(doc.listingId).toBe(ulid('LST001'));
     expect(doc.listing).toBe('刊登中');
-    expect(contractDocOf(input({ listing: { id: ulid('LST001'), status: 'unlisted' } })).listing).toBe('已下架');
+    expect(doc.listingPublished).toBe(true);
+    const unlisted = contractDocOf(input({ listing: { id: ulid('LST001'), status: 'unlisted' } }));
+    expect(unlisted.listing).toBe('已下架');
+    expect(unlisted.listingPublished).toBe(false);
   });
 
   it('關聯文件：案件底下的其他簽署文件與狀態', () => {

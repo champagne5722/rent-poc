@@ -57,8 +57,8 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
   const switchAccount = (email: string) => startSwitch(() => router.push(`/contracts/${encodeURIComponent(doc.id)}?${query(email)}`));
   const signed = doc.signing.filter((s) => s.status === 'signed').length;
   const { nextStep } = doc;
-  // 資料庫的刊登連到前台的刊登頁（/rent/listings/[id]，#914）；示範資料的刊登沒有對應的頁面可開，維持文字
-  const related = [doc.derivedFrom, doc.conditionReport, doc.listing && !doc.listingId && `連到的刊登：${doc.listing}`, doc.signingRecord.label].filter((x): x is string => Boolean(x));
+  // 刊登中的刊登連到前台的刊登頁（/rent/listings/[id]，#914）；前台只讀刊登中的，下架與草稿連過去是 404，所以只寫文字。示範資料的刊登沒有對應的頁面可開，同樣只寫文字
+  const related = [doc.derivedFrom, doc.conditionReport, doc.listing && !(doc.listingId && doc.listingPublished) && `連到的刊登：${doc.listing}`, doc.signingRecord.label].filter((x): x is string => Boolean(x));
 
   return (
     <WorkspaceFrame
@@ -148,8 +148,8 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
       {doc.equipment && (
         <Section title="設備附件" count={`${doc.equipment.length} 項`}>
           <ul className="border-t">
-            {doc.equipment.map((e) => (
-              <li key={e.movableId} className={ROW}>
+            {doc.equipment.map((e, index) => (
+              <li key={`${e.movableId}-${index}`} className={ROW}>
                 <span className="w-[5.5em] shrink-0 tabular-nums text-muted-foreground">{e.movableId}</span>
                 <span className="min-w-0 flex-1 break-words">{e.name}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{e.providerLabel}</span>
@@ -187,7 +187,7 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
               <span className="shrink-0 text-xs text-muted-foreground">{d.statusLabel}</span>
             </li>
           ))}
-          {doc.listingId && (
+          {doc.listingId && doc.listingPublished && (
             <li className={ROW}>
               <span className="w-[6em] shrink-0 text-muted-foreground">連到的刊登</span>
               <Link href={`/rent/listings/${encodeURIComponent(doc.listingId)}`} className="min-w-0 break-words underline underline-offset-2">
