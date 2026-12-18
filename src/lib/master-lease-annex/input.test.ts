@@ -29,6 +29,13 @@ describe('附件一的格式', () => {
     expect(annexInputError('condition', value)).toMatch(/附件一/);
   });
 
+  it('第 12 項「其他」設備的上限是 10,600 字，其他填寫值仍是 200 字', () => {
+    const annex = (key: string, n: number) => ({ version: 1, filledOn: '', choices: {}, values: { [key]: '字'.repeat(n) } });
+    expect(annexInputError('condition', annex('equipment:other', 10600))).toBeNull();
+    expect(annexInputError('condition', annex('equipment:other', 10601))).toMatch(/附件一/);
+    expect(annexInputError('condition', annex('equipment:冷氣', 201))).toMatch(/附件一/);
+  });
+
   it('剛好 200 字通過', () => {
     expect(annexInputError('condition', { version: 1, filledOn: '', choices: {}, values: { buildingType: '字'.repeat(200) } })).toBeNull();
   });

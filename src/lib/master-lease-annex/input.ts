@@ -6,6 +6,15 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** 填寫的文字上限，與畫面輸入欄一致。 */
 const TEXT_MAX = 200;
 const OTHER_MAX = 100;
+/**
+ * 第 12 項「其他」設備（equipment:other）的上限。這欄由建約時的設備清單帶入（conditionAnnexFromEquipment）：
+ * 不在官方清單的設備串成「名稱×數量」，用「、」相連。一項最長 = 名稱 100 字（設備輸入欄上限）+「×」1 字 + 數量 4 位數（ANNEX_QUANTITY_MAX 9999）+「、」1 字 = 106 字。
+ * 設備清單沒有項數上限；這裡以 100 項為限，上限 = 100 × 106 = 10,600 字。其他填寫值仍是 200 字。
+ */
+export const EQUIPMENT_OTHER_ITEMS_MAX = 100;
+export const EQUIPMENT_OTHER_MAX = EQUIPMENT_OTHER_ITEMS_MAX * (OTHER_MAX + 1 + String(9999).length + 1);
+/** 填寫值的字數上限：第 12 項「其他」設備較寬，其餘 200 字。畫面輸入欄的 maxLength 用同一個函式。 */
+export const annexValueMax = (key: string): number => (key === 'equipment:other' ? EQUIPMENT_OTHER_MAX : TEXT_MAX);
 const QUANTITY_MAX = 20;
 const KEY_MAX = 100;
 const CONDITION_KEYS_MAX = 200;
@@ -23,7 +32,7 @@ function stringMapError(label: string, name: string, value: unknown): string | n
   for (const [key, text] of entries) {
     if (key.length > KEY_MAX) return `${label}的${name}格式不正確`;
     if (typeof text !== 'string') return `${label}的${name}格式不正確`;
-    if (text.length > TEXT_MAX) return `${label}的填寫內容不得超過 ${TEXT_MAX} 字`;
+    if (text.length > annexValueMax(key)) return `${label}的填寫內容不得超過 ${annexValueMax(key)} 字`;
   }
   return null;
 }

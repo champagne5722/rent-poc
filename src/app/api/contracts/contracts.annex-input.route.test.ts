@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
-import { blankConditionAnnex } from '@/lib/master-lease-annex';
+import { blankConditionAnnex, conditionAnnexFromEquipment } from '@/lib/master-lease-annex';
 import { blankRepairAnnex } from '@/lib/master-lease-annex/repair';
 import { withTx } from '@/lib/pg/database';
 import { actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
@@ -75,5 +75,21 @@ describe('PUT /api/contracts/[id] 的附件檢查', () => {
     expect(res.status).toBe(400);
     expect((await json(res)).error).toMatch(message);
     expect(await stored(id)).toEqual(before);
+  });
+
+  it('設備清單帶入的第 12 項：大量不在官方清單的長名稱設備，原樣存回必須是 200（建約精靈每次存檔送整份）', async () => {
+    const id = await createDraft();
+    // 100 項，名稱各 100 字，數量 9999：設備清單的最大可能長度
+    const equipment = Array.from({ length: 100 }, (_, i) => ({ name: `${String(i).padStart(3, '0')}${'設'.repeat(97)}`, quantity: 9999 }));
+    const conditionAnnex = conditionAnnexFromEquipment(equipment);
+    expect(conditionAnnex.values['equipment:other'].length).toBeGreaterThan(10000);
+    expect((await put(id, { conditionAnnex })).status).toBe(200);
+    expect((await stored(id)).conditionAnnex).toEqual(conditionAnnex);
+  });
+
+  it('第 12 項「其他」超過上限（10,600 字）仍回 400；其他填寫值維持 200 字', async () => {
+    const id = await createDraft();
+    const tooLong = { ...blankConditionAnnex(), values: { 'equipment:other': '設'.repeat(10601) } };
+    expect((await put(id, { conditionAnnex: tooLong })).status).toBe(400);
   });
 });

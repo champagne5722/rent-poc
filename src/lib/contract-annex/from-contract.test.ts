@@ -28,6 +28,7 @@ describe('annexViewOfContract', () => {
       const view = annexViewOfContract(contract({ status }), CASE, '好室包租', 'repair');
       expect(view?.editable, status).toBe(false);
       expect(view?.lockedReason, status).toContain('不能改寫');
+      expect(view?.lockedReason, status).toContain('撤回或拒簽之後，複製為新草稿才能重新填寫');
     }
   });
 

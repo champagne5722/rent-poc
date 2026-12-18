@@ -46,7 +46,7 @@ export const ANNEX_META: Record<AnnexKind, { number: string; title: string; sign
   repair: { number: '附件三', title: REPAIR_ANNEX_TITLE, signers: ['出租人'] },
 };
 
-export const ANNEX_LOCKED_REASON = '這份附件已隨契約書送簽，內容固定，不能改寫。契約書被拒簽之後，複製為新草稿才能重新填寫。';
+export const ANNEX_LOCKED_REASON = '這份附件已隨契約書送簽，內容固定，不能改寫。撤回或拒簽之後，複製為新草稿才能重新填寫。';
 
 /** 文件頁「附件」區段的兩列：附件一、附件三。附件二由契約帶出，不在這裡。 */
 export const ANNEX_LINKS: readonly { kind: AnnexKind; label: string }[] = ANNEX_KINDS.map((kind) => ({

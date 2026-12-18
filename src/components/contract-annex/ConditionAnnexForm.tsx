@@ -1,5 +1,6 @@
 'use client';
 
+import { annexValueMax } from '@/lib/master-lease-annex/input';
 import type { ReactNode } from 'react';
 import { Checkbox } from '@/components/reui/ui/checkbox';
 import { Input } from '@/components/reui/ui/input';
@@ -75,7 +76,7 @@ function renderTokens(tokens: readonly AnnexToken[], annex: ConditionAnnex, no: 
         <Input
           key={i}
           aria-label={`第 ${no} 項 ${token.label}`}
-          maxLength={200}
+          maxLength={annexValueMax(token.key)}
           className={`h-7 ${NUMERIC_KEY.test(token.key) ? 'w-24' : 'w-48'}`}
           value={annex.values[token.key] ?? ''}
           onChange={(e) => onChange(setValue(annex, token.key, e.target.value))}
