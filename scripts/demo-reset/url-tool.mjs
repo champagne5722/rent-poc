@@ -54,7 +54,14 @@ if (!raw) {
   console.error('缺少環境變數 URL_IN');
   process.exit(1);
 }
-const u = new URL(raw);
+let u;
+try {
+  u = new URL(raw);
+} catch {
+  // 不印原始字串：連線字串含密碼
+  console.error('連線字串格式錯誤');
+  process.exit(1);
+}
 const out = {
   db: () => dbNameOf(raw),
   host: () => u.hostname,

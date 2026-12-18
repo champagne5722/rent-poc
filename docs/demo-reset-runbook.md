@@ -20,7 +20,7 @@
 | `verify-instance` | 只在 cloudsql 模式：在同一個執行個體用 `gcloud sql databases create` 建暫存資料庫（與回復的建庫方式相同），用同一個還原函式還原並比對，再刪掉暫存資料庫。Cloud SQL 的管理者不是超級使用者，本機驗證代表不了它 | 自動恢復，不清空 |
 | `wipe` | 先在備份根目錄寫 `WIPE-IN-PROGRESS.txt`（記清空前那一次的備份目錄），再刪除並重建資料庫。只有帶 `--confirm-wipe <確認字串>` 才執行 | 刪庫指令失敗但資料庫還在：視為沒清空，撤掉標記，自動恢復 `app_rw` 與排程。刪庫之後失敗：印出還原方法，排程與 `app_rw` 維持停止，標記留著擋下重跑 |
 | `migrate` | 套用新的基準 migration，核對紀錄筆數等於檔案數，用 `app_owner` 重跑確認沒有待執行項目 | 同上 |
-| `seeder` | 建 `demo_seeder` 角色。`scripts/db/create-demo-seeder.mjs` 不存在時略過並提醒（依賴 PR 907） | 同上；`demo_seeder` 登入一律收回 |
+| `seeder` | 建 `demo_seeder` 角色。`scripts/db/create-demo-seeder.mjs` 不存在時略過（cloudsql 模式必須有） | 同上；`demo_seeder` 登入一律收回 |
 | `seed` | 跑示範資料。有 `demo_seeder` 時用它登入，跑完立刻收回登入能力與密碼；種子完成後恢復 `app_rw` 登入 | 同上；失敗與中斷（含 Ctrl-C）都收回 `demo_seeder` 登入，失敗時印出手動指令 |
 | `smoke` | 資料庫層冒煙：組織、五種業務各有案件、每條稽核鏈的本地驗證；有 `SMOKE_BASE_URL` 時加打 `/api/health` | 同上 |
 | `resume` | 恢復排程 | 只需手動恢復排程 |
@@ -32,7 +32,7 @@
 ## 前提
 
 1. #855、#856、#857 都已併入 `dev`，五種業務的端到端測試全部通過（#860 的順序第 1 點）。
-2. PR 907 已併入。沒有它時，`seeder` 階段略過，種子改用 `app_rw`，而且種子會留下「做不到的項目」（見「已知限制」）。
+2. `scripts/db/create-demo-seeder.mjs` 已在 `dev`，並設好 `DEMO_SEEDER_PASSWORD`。cloudsql 模式缺任一項就在前置檢查停下，因為種子用 `app_rw` 寫不了過去的時間，清空後會停在半成品。
 3. 使用者已看過步驟 2 的回報，並說可以清空。
 4. 本機有 PostgreSQL 18 的 `pg_dump`、`pg_restore`，或 Docker 已啟動（腳本自動改用 `postgres:18` 映像）。本機另有一個 PostgreSQL 18 伺服器，專門放還原驗證用的暫存資料庫。
 5. `node_modules` 已安裝：`npm install --prefer-offline --ignore-scripts --no-audit --no-fund`。
@@ -45,7 +45,7 @@
 |---|---|---|
 | `DEMO_ADMIN_URL` | 示範站資料庫的管理者連線，資料庫名稱 `rentpoc` | Secret Manager `cloudsql-postgres-password` 組出，主機改成 `127.0.0.1:54320`（Auth Proxy） |
 | `APP_RW_URL` | 同一個資料庫的 `app_rw` 連線 | Secret Manager `database-url`，主機改成 `127.0.0.1:54320` |
-| `VERIFY_ADMIN_URL` | 本機驗證用伺服器的管理者連線，不能和示範站是同一個伺服器，也不能是 Cloud SQL | 自己的本機 PostgreSQL 18 |
+| `VERIFY_ADMIN_URL` | 本機驗證用伺服器的管理者連線，不得和示範站是同一個伺服器，也不得是 Cloud SQL | 自己的本機 PostgreSQL 18 |
 
 `RESET_MODE` 也是必填，沒有預設值：本機演練設 `sql`，真示範站設 `cloudsql` 並設 `PROJECT`。忘了設就停。`BACKUP_ROOT` 預設是 repo 之外的 `~/rent-poc-backups/demo-reset/`；在 worktree 內執行時必須明確指定，否則腳本停下（worktree 清掉時備份會一起不見）。`ALLOW_RESTORE_ERRORS` 已刪除，還原只看 `pg_restore` 的結束碼。`APP_OWNER_URL` 取自 `migrate-database-url`，主機改成 `127.0.0.1:54320`，設了才會做「重跑沒有待執行項目」的檢查。`DEMO_SEEDER_PASSWORD` 自己產生，不得重複使用其他密碼。密碼只經環境變數傳給子行程，不進命令列。
 
@@ -70,7 +70,7 @@ scripts/demo-reset/rehearse-local.sh
    RESET_MODE=cloudsql PROJECT=<專案 ID> scripts/demo-reset/reset-demo.sh
    ```
 
-   停機時段：從 `pause` 階段開始到腳本結束（或 `resume`）。這段時間 `app_rw` 不能登入，網站的寫入會失敗。通知示範站的使用者。Cloud Run 不用另外縮到 0：`app_rw` 不能登入就是寫入的停止點（我沒有查證 Cloud Run 能不能把執行個體上限設為 0，所以不用這個做法）。只備份驗證的這一輪也有同樣的停機時段，腳本結束時自動恢復。
+   停機時段：從 `pause` 階段開始到腳本結束（或 `resume`）。這段時間 `app_rw` 不能登入，網站的寫入會失敗。通知示範站的使用者。Cloud Run 不用另外縮到 0：`app_rw` 不能登入就是寫入的停止點（Cloud Run 能否把執行個體上限設為 0 尚未查證，所以不用這個做法）。只備份驗證的這一輪也有同樣的停機時段，腳本結束時自動恢復。
 
 3. 看到「備份已驗證能還原，筆數與物件數相符」才算通過。備份在 `~/rent-poc-backups/demo-reset/<時間>-<行程編號>/`（repo 之外，目錄權限 700，使用者同意前不得刪除）。目錄已存在而且不是空的，或指到 repo 之內，腳本就停，不覆蓋舊備份：
 
@@ -172,7 +172,7 @@ done
 
 ## 本機演練結果（2026-12-18，獨立審查後修正版）
 
-演練環境：兩個 `postgres:18` 容器（Docker），資料用 `db:seed-mock` 在本機產生。`rehearse-local.sh` 一次跑完下列情境，最後一行「演練全部完成」。cloudsql 模式用 gcloud 替身（動作落在本機容器），驗證的是腳本的流程，不是 Cloud SQL 本身。
+演練環境：兩個 `postgres:18` 容器（Docker），資料用 `db:seed-mock` 在本機產生。`rehearse-local.sh` 必須經 `scripts/heavy.sh rehearse` 執行（兩個容器加種子，吃記憶體），一次跑完下列情境，最後一行「演練全部完成」。cloudsql 模式用 gcloud 替身（動作落在本機容器），驗證的是腳本的流程，不是 Cloud SQL 本身。
 
 | 情境 | 結果 |
 |---|---|
@@ -188,7 +188,7 @@ done
 | M 刪庫之後、建庫之前失敗 | 提示印出清空前那一次的備份目錄；標記擋下重跑；`restore-backup.sh` 在目標庫不存在時一鍵還原成功，標記撤掉，筆數與清空前相同 |
 | N sql 模式手動刪庫後還原 | 目標庫不存在時一鍵還原成功，全部比對相符 |
 | O 目標不符 | sql 備份還原到另一個資料庫、sql 備份還原到 cloudsql 目標、cloudsql 備份還原到 sql 目標，三種都在連線之前被擋 |
-| I1、I2 seeder 階段失敗與 Ctrl-C | 兩種情況 `demo_seeder` 都被收回登入，`app_rw` 維持停止；用備份還原後筆數相符。`demo_seeder` 建立腳本用替身，因為 PR 907 還沒併入這個分支 |
+| I1、I2 seeder 階段失敗與 Ctrl-C | 兩種情況 `demo_seeder` 都被收回登入，`app_rw` 維持停止；用備份還原後筆數相符。`demo_seeder` 建立腳本用 `dev` 上真的 `create-demo-seeder.mjs` |
 | J cloudsql 模式（gcloud 替身） | gcloud 資料庫清單與連線端不同時停下；整台備份取回編號並確認 `SUCCESSFUL`；同一執行個體的暫存資料庫還原比對通過並刪除；完整清空換新版通過，排程暫停與恢復各 5 次 |
 
 演練當下 `dev` 的種子還不完整：轉租案件沒有建出來。所以演練把冒煙的要求縮小成四種業務。真示範站不縮小，五種業務都必須有案件，否則 `smoke` 階段失敗。

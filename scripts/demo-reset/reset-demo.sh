@@ -9,7 +9,7 @@
 #   verify-instance  只在 cloudsql 模式：在同一個執行個體建暫存資料庫（用 gcloud sql databases create，與回復相同）再還原比對一次（驗證非超級使用者能還原），用完刪掉
 #   wipe       刪除並重建資料庫。只有帶 --confirm-wipe <確認字串> 才會做
 #   migrate    套用新的基準 migration
-#   seeder     建 demo_seeder 角色（scripts/db/create-demo-seeder.mjs，PR 907；沒有時略過並提醒）
+#   seeder     建 demo_seeder 角色（scripts/db/create-demo-seeder.mjs，已在 dev）
 #   seed       跑示範資料（預設 npm run db:seed-mock），跑完恢復 app_rw 登入
 #   smoke      資料庫層冒煙；有 SMOKE_BASE_URL 時加打 /api/health
 #   resume     恢復 Cloud Scheduler（只在 cloudsql 模式）
@@ -22,13 +22,13 @@
 #                     連線端是不是 Cloud SQL 由腳本偵測（有 cloudsqlsuperuser 角色），與這個值不符就停
 #   DEMO_ADMIN_URL    必填。示範站資料庫的管理者連線，資料庫名稱是要清空的那一個（Cloud SQL 經 Auth Proxy，主機必須是本機）
 #   APP_RW_URL        必填。同一個資料庫的 app_rw 連線，冒煙用，沒有 demo_seeder 時也用它跑種子
-#   VERIFY_ADMIN_URL  必填。用來驗證還原的本機伺服器的管理者連線（建議本機 PostgreSQL 18），不能和示範站是同一個伺服器
+#   VERIFY_ADMIN_URL  必填。用來驗證還原的本機伺服器的管理者連線（建議本機 PostgreSQL 18），不得和示範站是同一個伺服器
 #   APP_OWNER_URL     選填。有就用 app_owner 重跑 migration，確認沒有待執行的項目
-#   DEMO_SEEDER_PASSWORD  選填。有且 create-demo-seeder.mjs 存在時，種子用 demo_seeder 登入跑；階段結束或中斷（含 Ctrl-C）都會收回登入
+#   DEMO_SEEDER_PASSWORD  cloudsql 模式必填（種子要寫過去的時間，app_rw 會被資料庫擋下，見 scripts/seed-mock.mjs）；sql 模式選填。有且 create-demo-seeder.mjs 存在時，種子用 demo_seeder 登入跑；階段結束或中斷（含 Ctrl-C）都會收回登入
 #   PROJECT、SQL_INSTANCE（預設 rent-poc-demo-pg）、REGION（預設 asia-east1）  cloudsql 才用，PROJECT 必填
 #   FILES_LOCAL_DIR   選填。本機演練的檔案儲存目錄，只列清單
 #   SEED_SCRIPT       預設 db:seed-mock
-#   SEEDER_SCRIPT     預設 <repo>/scripts/db/create-demo-seeder.mjs（演練時用來換成替身）
+#   SEEDER_SCRIPT     預設 <repo>/scripts/db/create-demo-seeder.mjs（測試時可換成別的腳本）
 #   SMOKE_REQUIRED_KINDS  冒煙要求有案件的業務，逗號分隔，預設五種全要（lease、management、master_lease、sublease、letting_mandate）
 #   SMOKE_BASE_URL、SMOKE_BASIC_AUTH（user:password）  選填。對已部署的服務打 /api/health
 #   BACKUP_ROOT       預設 ~/rent-poc-backups/demo-reset（在 repo 之外）。在 worktree 內執行時必須明確指定，否則停下；指到 repo 之內也停。
@@ -48,8 +48,8 @@ CONFIRM_WIPE=""
 BACKUP_DIR=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --confirm-wipe) CONFIRM_WIPE="${2:-}"; shift 2 ;;
-    --backup-dir) BACKUP_DIR="$(abspath "${2:-}")"; shift 2 ;;
+    --confirm-wipe) [ $# -ge 2 ] || { echo "--confirm-wipe 需要確認字串" >&2; exit 64; }; CONFIRM_WIPE="$2"; shift 2 ;;
+    --backup-dir) [ $# -ge 2 ] || { echo "--backup-dir 需要目錄" >&2; exit 64; }; BACKUP_DIR="$(abspath "$2")"; shift 2 ;;
     -h|--help) sed -n '2,40p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "未知的參數：$1" >&2; exit 64 ;;
   esac
@@ -183,7 +183,11 @@ stage_preflight() {
   dbcheck "$VERIFY_ADMIN_URL" preflight >/dev/null || die "驗證用的伺服器連不上或權限不足（VERIFY_ADMIN_URL）"
   [ "$(urlf "$VERIFY_ADMIN_URL" host):$(urlf "$VERIFY_ADMIN_URL" port)" != "$(urlf "$DEMO_ADMIN_URL" host):$(urlf "$DEMO_ADMIN_URL" port)" ] || die "VERIFY_ADMIN_URL 與 DEMO_ADMIN_URL 是同一個伺服器。驗證必須在另一個伺服器上做"
   [ "$(dbcheck "$VERIFY_ADMIN_URL" server-kind)" = plain ] || die "VERIFY_ADMIN_URL 連到 Cloud SQL。驗證用的伺服器必須是本機的 PostgreSQL"
-  if [ -f "$SEEDER_SCRIPT" ]; then echo "demo_seeder 建立腳本：有"; else echo "注意：沒有 $SEEDER_SCRIPT（依賴 PR 907）。seeder 階段會略過，種子改用 app_rw 跑"; fi
+  if [ -f "$SEEDER_SCRIPT" ]; then echo "demo_seeder 建立腳本：有"; else echo "注意：沒有 $SEEDER_SCRIPT。seeder 階段會略過，種子改用 app_rw 跑"; fi
+  if [ "$RESET_MODE" = cloudsql ]; then
+    [ -n "${DEMO_SEEDER_PASSWORD:-}" ] || die "cloudsql 模式必須設 DEMO_SEEDER_PASSWORD：種子要寫過去的時間，用 app_rw 跑會被資料庫擋下，清空後會停在半成品"
+    [ -f "$SEEDER_SCRIPT" ] || die "cloudsql 模式必須有 $SEEDER_SCRIPT"
+  fi
   [ -d "$ROOT/node_modules/pg" ] || die "缺少 node_modules，先執行 npm install --prefer-offline --ignore-scripts --no-audit --no-fund"
 }
 
@@ -291,7 +295,7 @@ stage_migrate() {
 SEEDER_READY=0
 stage_seeder() {
   if [ ! -f "$SEEDER_SCRIPT" ]; then
-    echo "略過：$SEEDER_SCRIPT 不存在。依賴 PR 907，合併後這一步才會執行。"
+    echo "略過：$SEEDER_SCRIPT 不存在。"
     return 0
   fi
   cd "$ROOT"
@@ -324,7 +328,8 @@ stage_smoke() {
   DATABASE_URL="$APP_RW_URL" node "$TOOLS/smoke-checks.mjs"
   if [ -n "${SMOKE_BASE_URL:-}" ]; then
     local code
-    code="$(printf 'user = "%s"\n' "${SMOKE_BASIC_AUTH:-}" | curl -s -K - -o /dev/null -w '%{http_code}' "$SMOKE_BASE_URL/api/health" || true)"
+    local auth_esc="${SMOKE_BASIC_AUTH:-}"; auth_esc="${auth_esc//\\/\\\\}"; auth_esc="${auth_esc//\"/\\\"}"
+    code="$(printf 'user = "%s"\n' "$auth_esc" | curl -s -K - -o /dev/null -w '%{http_code}' "$SMOKE_BASE_URL/api/health" || true)"
     [ "$code" = 200 ] || { echo "/api/health 回 $code，預期 200" >&2; return 1; }
     echo "通過：/api/health 回 200"
   else
