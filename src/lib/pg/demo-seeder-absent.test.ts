@@ -46,6 +46,8 @@ describe('正式環境沒有 demo_seeder', () => {
       [
         'db/demo-seeder.sql', // 角色的內容
         'scripts/db/create-demo-seeder.mjs', // 示範站與本機開發的建置步驟
+        'scripts/demo-reset/rehearse-local.sh', // #860 示範站清空的本機演練，在演練用的容器建立它
+        'scripts/demo-reset/reset-demo.sh', // #860 示範站清空腳本的 seeder 階段，只對示範站執行
         'src/lib/pg/demo-seeder-absent.test.ts', // 本檔
         'src/lib/pg/test-harness.ts', // 測試的建置步驟
       ].sort(),
