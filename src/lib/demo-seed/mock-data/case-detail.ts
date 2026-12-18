@@ -66,13 +66,14 @@ function nextStepOf(c: CaseRec, waiting: readonly string[], items: readonly Case
 
 /**
  * 這件案件目前待辦的期限與依據（#900）。取自承辦人的「我的待辦」列，文字與推導就是那一份，不另寫一套；
- * 同一條規則出現多列時只寫一次。
+ * 示範資料沒有「檢視者自己的待辦」這個關係，所以每個帳號看到的都是承辦人的列。同一條規則、同一個日期出現多列時只寫一次。
  */
 function deadlinesOf(c: CaseRec, today: SpecDate): CaseDetailDeadline[] {
   const seen = new Set<string>();
   return demoTodoRows(c.assignee, today).flatMap((r) => {
-    if (r.caseId !== c.code || !r.basis || seen.has(r.basis.label)) return [];
-    seen.add(r.basis.label);
+    const key = `${r.basis?.label}|${r.dueDate}`;
+    if (r.caseId !== c.code || !r.basis || seen.has(key)) return [];
+    seen.add(key);
     return [{ dueLabel: r.dueLabel, dueDate: r.dueDate, dueText: r.dueText, basis: r.basis }];
   });
 }

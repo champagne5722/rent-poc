@@ -86,10 +86,10 @@ function Deadlines({ items }: { items: readonly CaseDetailDeadline[] }) {
     <section aria-label="期限的依據">
       <SectionHead title="期限的依據" />
       <div className="space-y-6 border-t pt-3">
-        {items.map((d) => {
+        {items.map((d, index) => {
           const due = [d.dueDate, d.dueText].filter(Boolean).join('，');
           return (
-            <div key={d.basis.label} className="space-y-2.5">
+            <div key={`${d.basis.label}-${d.dueDate}-${index}`} className="space-y-2.5">
               {due && (
                 <dl className={BASIS_LIST}>
                   <BasisItem label={d.dueLabel}>{due}</BasisItem>
