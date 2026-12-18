@@ -30,7 +30,8 @@ export async function chooseOption(select: Locator, optionName: RegExp | string)
  */
 export async function clickToUrl(page: Page, target: Locator, pattern: RegExp): Promise<void> {
   await expect(async () => {
-    if (!pattern.test(page.url())) await target.click({ timeout: 5_000 });
+    // 按鈕已經不在（上一輪的點擊已生效、列改成別的內容）時不再點，只等網址
+    if (!pattern.test(page.url()) && (await target.isVisible())) await target.click({ timeout: 5_000 });
     await page.waitForURL(pattern, { timeout: 45_000 });
   }).toPass({ timeout: 240_000 });
   // E2E 的資料庫只有一條連線。新頁面還在伺服器端渲染時，接著打的 API 會排隊到借連線逾時，所以等頁面標題出現再往下

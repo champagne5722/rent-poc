@@ -207,7 +207,15 @@ export async function brokerEmploymentId(practice: PracticeActor): Promise<strin
 // 物件與申請
 
 export async function ownerProperty(browser: Browser, owner: Actor, name: string): Promise<SeededProperty> {
-  return seedVerifiedProperty(owner.page, browser, name, '台北市大安區和平東路二段 100 號 3 樓');
+  // dev server 記憶體接近門檻時會自己重啟，seedVerifiedProperty 的直接請求會斷線（ECONNRESET）。斷線時等它重啟完，換個名字重做一次
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await seedVerifiedProperty(owner.page, browser, attempt === 1 ? name : `${name} 重試${attempt}`, '台北市大安區和平東路二段 100 號 3 樓');
+    } catch (error) {
+      if (attempt >= 3 || !/ECONNRESET|socket hang up|ECONNREFUSED/.test(String(error))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
+    }
+  }
 }
 
 export interface AcceptedRequest {
