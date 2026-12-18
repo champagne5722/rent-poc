@@ -110,7 +110,7 @@ async function seedManaged(options: { validUntil?: string } = {}): Promise<Manag
   });
   const tenantPartyId = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, async (tx) => {
     const partyId = await findOrCreateParty(tx, 'tenant@example.com', '承租人');
-    await insertCaseMember(tx, leaseCaseId, { partyId, relation: 'lessee' }, new Date('2026-01-01T00:00:00Z'));
+    await insertCaseMember(tx, leaseCaseId, { partyId, relation: 'lessee' }, new Date());
     return partyId;
   });
   return { granted, mandate, leaseCaseId, tenantPartyId };
@@ -416,7 +416,8 @@ describe('終止之後：委託無效，主辦組織的寫入全部被拒（凍�
     const { mandate, leaseCaseId, tenantPartyId } = await seedManaged({ validUntil: '2099-01-01' });
     asPractice();
     expect((await postMember(jsonReq('POST', { email: 'co-1@example.com', name: '共同承租人' }), ids(leaseCaseId))).status).toBe(201);
-    const expired = await withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => dispatch(tx, mandate.caseId, { type: 'mandate_expired' }, { now: new Date('2099-01-02T12:00:00+08:00') }));
+    // 到期事件的時間在未來：只有種子的身分能寫資料庫時間 5 分鐘以外的時間
+    const expired = await kit.asSeed(() => withTx({ kind: 'org', orgId: kit.orgA, partyId: TEST_PARTY_ID }, (tx) => dispatch(tx, mandate.caseId, { type: 'mandate_expired' }, { now: new Date('2099-01-02T12:00:00+08:00') })));
     expect(expired).toMatchObject({ ok: true, state: 'expired' });
     expect(await snap(await postMember(jsonReq('POST', { email: 'co-2@example.com', name: '共同承租人二' }), ids(leaseCaseId)))).toEqual(NOT_FOUND);
     asParty(tenantPartyId);

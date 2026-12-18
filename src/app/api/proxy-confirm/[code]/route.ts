@@ -12,6 +12,7 @@ import {
   proxyNoticeParagraphsFor,
   proxyStatementSentencesFor,
 } from '@/lib/proxy-requests/texts';
+import { dbNow } from '@/lib/pg/clock';
 
 type Ctx = { params: Promise<{ code: string }> };
 
@@ -31,7 +32,7 @@ function standardNotice(type: typeof TRANSCRIPT_NOTICE_TYPE | typeof PRINCIPAL_N
 export async function GET(_request: NextRequest, { params }: Ctx) {
   const { code } = await params;
   if (!isWellFormedProxyCode(code)) return invalidLink();
-  const view = await withTx({ kind: 'control' }, (tx) => viewProxyLink(tx, code, new Date()));
+  const view = await withTx({ kind: 'control' }, async (tx) => viewProxyLink(tx, code, await dbNow(tx)));
   if (!view) return invalidLink();
   return jsonOk(
     {

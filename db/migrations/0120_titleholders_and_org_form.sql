@@ -672,13 +672,13 @@ GRANT EXECUTE ON FUNCTION registry.has_third_party_declaration(text, text) TO ap
 -- 稽核事件寫在動作所屬組織的鏈。payload 只放列舉值與是否改名，不放名稱。
 
 -- 觸發器：app_rw 新增組織時不得直接寫型態
--- 誰能呼叫：只有觸發器。定義者函式內 current_user 是 app_owner，不受影響。
+-- 誰能呼叫：只有觸發器。current_user 是 app_rw 或 demo_seeder（種子，權限不得大於網站）時擋下；定義者函式內 current_user 是 app_owner，不受影響。
 CREATE FUNCTION registry.forbid_direct_org_form_insert() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  IF NEW.org_form IS NOT NULL AND current_user = 'app_rw' THEN
+  IF NEW.org_form IS NOT NULL AND current_user IN ('app_rw', 'demo_seeder') THEN
     RAISE EXCEPTION '組織型態只經 registry.assign_org_form 寫入' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;

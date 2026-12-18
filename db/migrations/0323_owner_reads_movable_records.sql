@@ -36,7 +36,7 @@ BEGIN
     JOIN registry.mandate_requests r ON r.id = s.request_id AND r.kind = 'management' AND r.owner_org_id = v_org AND r.practice_org_id = s.org_id
     JOIN registry.request_cases rc ON rc.case_id = s.case_id AND rc.request_id = s.request_id AND rc.org_id = s.org_id
                                   AND rc.case_kind = 'management' AND rc.state = 'active'
-   WHERE registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, now()) = 'completed'
+   WHERE registry.mandate_request_status_at(r.status, r.link_expires_at, r.submitted_at, r.accepted_at, r.contract_sent_at, control.clock_now()) = 'completed'
      AND registry.request_valid_for_unit(r.id, s.rental_unit_id)
    GROUP BY s.rental_unit_id
   HAVING count(*) = 1;
