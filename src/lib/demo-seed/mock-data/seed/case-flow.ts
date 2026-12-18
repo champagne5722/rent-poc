@@ -12,7 +12,7 @@ import type { PractitionerAssignmentInput } from '../../../practitioner-assignme
 import type { CaseRec } from '../cases';
 import { addDays, type SpecDate } from '../dates';
 import { accountOf, orgOf, type SeedCtx } from './ctx';
-import { contractIdOfCase, FlowBlocked, sendAndSign, fillAndDeliver, type ContractTimes } from './contract-flow';
+import { contractIdOfCase, FlowBlocked, sendAndSign, fillAndDeliver } from './contract-flow';
 import type { SeedSigning } from './signing';
 import { ensureCoOwnerConsents } from './consents';
 

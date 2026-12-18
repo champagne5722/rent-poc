@@ -1,7 +1,7 @@
 import { brokerCandidates } from '../../../brokering';
 import { getFileStore } from '../../../file-store';
 import { parseViewingInput, setInquiryStatus, setInquiryViewing, submitListingInquiryForSeed } from './inquiry-write';
-import { createListing, getLatestListingForProperty, parseListingInput, publishListing } from '../../../listings';
+import { createListing, parseListingInput, publishListing } from '../../../listings';
 import { addListingPhoto, storeListingPhoto } from '../../../listings/photos';
 import { loadListingEligibility, listerNameFor } from '../../../listings/eligibility';
 import { renderListingPhoto } from '../../../listings/photo-image';
