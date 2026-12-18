@@ -267,6 +267,10 @@ DECLARE
   v_new timestamptz;
 BEGIN
   FOREACH v_col IN ARRAY TG_ARGV LOOP
+    -- 欄名拼錯時 to_jsonb 取到 NULL，檢查會靜默放行，所以先確認欄位存在
+    IF NOT (to_jsonb(NEW) ? v_col) THEN
+      RAISE EXCEPTION 'guard_row_cols：表 % 沒有欄位 %', TG_TABLE_NAME, v_col;
+    END IF;
     v_new := (to_jsonb(NEW) ->> v_col)::timestamptz;
     IF TG_OP = 'UPDATE' AND v_new IS NOT DISTINCT FROM (to_jsonb(OLD) ->> v_col)::timestamptz THEN
       CONTINUE;

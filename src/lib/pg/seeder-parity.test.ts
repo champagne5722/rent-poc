@@ -86,7 +86,7 @@ describe('種子角色不得比網站角色多出權力', () => {
   });
 
   it('0310 case_links_guard：直接寫仲介成交的前提關係（網站與種子都被擋，42501）', async () => {
-    const [orgA] = [newUlid()];
+    const orgA = newUlid();
     await asRole(db, 'app_owner', () => db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '甲')`, [orgA]));
     const newCase = async (tx: OrgTx, caseKind: string) => {
       const id = newUlid();

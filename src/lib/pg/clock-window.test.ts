@@ -555,6 +555,12 @@ describe('直接寫表的時間欄位：案件、案件事件、合約與營運�
     const { contractId } = await seedContractWithTask(ago(10 * 24 * HOUR));
     const caseId = newUlid();
     await insertCase(caseId, new Date());
+    // 合約屬於這個案件，簽署任務才算這個案件的（測試用擁有者身分直接掛上，正式流程由建案與掛合約寫入）
+    await kit.owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
+      await db.query('UPDATE org.contracts SET case_id = $2 WHERE id = $1', [contractId, caseId]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
     for (const type of ['contract_completed', 'contract_declined', 'contract_voided']) {
       await expect(insertCaseEvent(caseId, type, ago(2 * 24 * HOUR), { contractId }), `${type} 在任務建立之後`).resolves.toBeTruthy();
       await expect(insertCaseEvent(caseId, type, ago(11 * 24 * HOUR), { contractId }), `${type} 早於任務建立`).rejects.toThrow(PROVIDER_RANGE);
@@ -564,8 +570,25 @@ describe('直接寫表的時間欄位：案件、案件事件、合約與營運�
     await expect(insertCaseEvent(caseId, 'input_rejected', ago(11 * 24 * HOUR), { inputType: 'contract_completed', contractId })).rejects.toThrow(PROVIDER_RANGE);
     // 案件拒絕的是別種輸入：5 分鐘規則
     await expect(insertCaseEvent(caseId, 'input_rejected', ago(2 * 24 * HOUR), { inputType: 'abandon' })).rejects.toThrow(OUT_OF_WINDOW_ANY);
-    // 文件的結果從 documentId 找簽署任務
-    await expect(insertCaseEvent(caseId, 'document_completed', ago(2 * 24 * HOUR), { documentId: contractId })).resolves.toBeTruthy();
+    // 文件的結果從 documentId 找簽署任務，文件必須屬於這個案件
+    const documentId = newUlid();
+    await kit.owner(async () => {
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [ownerOrg]);
+      await db.query(`INSERT INTO org.documents (id, org_id, case_id, document_type, status) VALUES ($1, $2, $3, 'sublease_consent', 'signing')`, [documentId, ownerOrg, caseId]);
+      await db.exec('ALTER TABLE org.sign_tasks DISABLE TRIGGER sign_tasks_time_guard');
+      await db.query(`INSERT INTO org.sign_tasks (id, org_id, provider, provider_task_ref, subject_type, subject_id, created_at) VALUES ($1, $2, 'mock', 'doc-ref', 'sublease_consent', $3, $4)`, [newUlid(), ownerOrg, documentId, ago(10 * 24 * HOUR)]);
+      await db.exec('ALTER TABLE org.sign_tasks ENABLE TRIGGER sign_tasks_time_guard');
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    await expect(insertCaseEvent(caseId, 'document_completed', ago(2 * 24 * HOUR), { documentId })).resolves.toBeTruthy();
+    await expect(insertCaseEvent(caseId, 'document_completed', ago(11 * 24 * HOUR), { documentId })).rejects.toThrow(PROVIDER_RANGE);
+    // 別的案件的簽署任務不能借來當下界：payload 指向本案件以外的合約或文件，退回 5 分鐘規則
+    const otherCase = newUlid();
+    await insertCase(otherCase, new Date());
+    await expect(insertCaseEvent(otherCase, 'contract_completed', ago(2 * 24 * HOUR), { contractId })).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    await expect(insertCaseEvent(otherCase, 'document_completed', ago(2 * 24 * HOUR), { documentId })).rejects.toThrow(OUT_OF_WINDOW_ANY);
+    // 合約的簽署任務不能拿來當文件的下界，反過來也一樣
+    await expect(insertCaseEvent(caseId, 'document_completed', ago(2 * 24 * HOUR), { documentId: contractId })).rejects.toThrow(OUT_OF_WINDOW_ANY);
     // 找不到簽署任務：退回 5 分鐘規則
     await expect(insertCaseEvent(caseId, 'contract_completed', ago(2 * 24 * HOUR), { contractId: newUlid() })).rejects.toThrow(OUT_OF_WINDOW_ANY);
   });

@@ -325,7 +325,7 @@ REVOKE ALL ON FUNCTION org.case_events_guard() FROM PUBLIC;
 -- 案件事件的發生時間（#909，ADR-0115）：
 --   簽署服務商回報的結果（合約或文件完成、拒簽、撤回，以及案件拒絕這些輸入時寫的 input_rejected）：事件時間來自服務商，
 --     重送時可能比現在早很多（webhook 有驗簽）。界線是不得早於該簽署任務的建立時間，不得晚於資料庫時間 300 秒（control.require_provider_time）。
---     簽署任務從 payload 的 contractId 或 documentId 找；找不到時退回 5 分鐘規則。
+--     簽署任務從 payload 的 contractId 或 documentId 找，而且合約或文件必須屬於這個案件；找不到時退回 5 分鐘規則。
 --   其他事件（建立、送簽、放棄、退租、結案、成員等）：寫入當下的時間，5 分鐘規則。
 -- 種子的身分不受界線限制，但記在稽核鏈。
 CREATE FUNCTION org.guard_case_event_time() RETURNS trigger
@@ -337,8 +337,13 @@ DECLARE
   v_input text := CASE WHEN NEW.type = 'input_rejected' THEN NEW.payload ->> 'inputType' ELSE NEW.type END;
 BEGIN
   IF v_input IN ('contract_completed', 'contract_declined', 'contract_voided', 'document_completed', 'document_declined', 'document_voided') THEN
+    -- 簽署任務必須屬於這個案件：合約或文件的 case_id 等於這一筆事件的案件。否則網站能指向同組織最早的簽署任務，把事件時間寫回那個時間
     SELECT t.created_at INTO v_since FROM org.sign_tasks t
-     WHERE t.org_id = NEW.org_id AND t.subject_id = coalesce(NEW.payload ->> 'contractId', NEW.payload ->> 'documentId');
+     WHERE t.org_id = NEW.org_id
+       AND ((t.subject_type = 'contract' AND NEW.payload ->> 'contractId' = t.subject_id
+             AND EXISTS (SELECT 1 FROM org.contracts c WHERE c.org_id = t.org_id AND c.id = t.subject_id AND c.case_id = NEW.case_id))
+         OR (t.subject_type <> 'contract' AND NEW.payload ->> 'documentId' = t.subject_id
+             AND EXISTS (SELECT 1 FROM org.documents d WHERE d.org_id = t.org_id AND d.id = t.subject_id AND d.case_id = NEW.case_id)));
     PERFORM control.require_provider_time(NEW.occurred_at, v_since, 'org.case_events.occurred_at');
   ELSE
     PERFORM control.require_clock_w(NEW.occurred_at, 'org.case_events.occurred_at');
