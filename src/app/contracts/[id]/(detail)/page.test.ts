@@ -64,6 +64,11 @@ describe('合約詳情頁', () => {
     await expect(openNext('nope')).rejects.toThrow('not-found');
   });
 
+  it('帶了不存在的示範帳號，是找不到，不退回預設帳號', async () => {
+    await expect(openNext('L-04', 'nobody@example.com')).rejects.toThrow('not-found');
+    expect(state.notFound).toBe(true);
+  });
+
   it('沒帶 account 時，預設帳號看不到的案件改用第一個看得到的帳號', async () => {
     const el = await openNext('L-04');
     expect(el.props.account).toBe(el.props.accounts[0].email);

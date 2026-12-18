@@ -54,6 +54,7 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
   const switchAccount = (email: string) => startSwitch(() => router.push(`/contracts/${encodeURIComponent(doc.id)}?${query(email)}`));
   const signed = doc.signing.filter((s) => s.status === 'signed').length;
   const { nextStep } = doc;
+  // 連到的刊登維持文字：前台刊登頁（/rent/listings/[id]）要用資料庫的刊登 ID，示範資料的刊登沒有對應的頁面可開
   const related = [
     doc.derivedFrom,
     doc.conditionReport,

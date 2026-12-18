@@ -4,6 +4,7 @@ import ContractDetail from '@/components/ContractDetail';
 import ContractDocNext from '@/components/contract-doc/ContractDocNext';
 import { requestContext } from '@/lib/current-request-context';
 import { contractDocAccountsFor, demoContractDoc } from '@/lib/demo-seed/mock-data/contract-doc';
+import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
 import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
 import { resolveDemoDetailAccount } from '@/lib/demo-seed/mock-data/case-detail';
 import { taipeiDateOf } from '@/lib/review-period';
@@ -50,8 +51,8 @@ async function ContractDocNextPage({ id, account }: { id: string; account: strin
     redirect(`/login?next=${encodeURIComponent(`/contracts/${id}?ui=next`)}`);
   }
   const accounts = contractDocAccountsFor(id);
-  // 沒帶 account 時，預設帳號看不到的案件改用第一個看得到的帳號；帶了帳號卻看不到，仍是找不到
-  const email = account === undefined && accounts.length > 0 ? accounts[0].email : resolveDemoDetailAccount(account);
+  // 沒帶 account 時，用第一個看得到的帳號；帶了帳號卻看不到（含不存在的帳號），是找不到
+  const email = account === undefined ? (accounts[0]?.email ?? resolveDemoDetailAccount(undefined)) : (account as AccountEmail);
   const doc = demoContractDoc(email, id, taipeiDateOf(new Date()) as SpecDate);
   if (!doc) notFound();
   return <ContractDocNext doc={doc} account={email} accounts={accounts} />;

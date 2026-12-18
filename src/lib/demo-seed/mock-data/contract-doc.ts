@@ -151,7 +151,7 @@ function docOf(c: CaseRec, rec: ContractRec, day: (d: SpecDate) => SpecDate): Co
     equipment: rec.equipment
       ? rec.equipment.map((e) => {
           const mv = MOVABLES.find((m) => m.code === e.movable)!;
-          return { movableId: mv.code, kind: mv.kind, name: mv.name, provider: e.provider, providerLabel: e.provider === 'owner' ? `產權擁有方：${orgName(mv.org)}` : `主辦組織：${orgName(mv.org)}` };
+          return { movableId: mv.code, kind: mv.kind, name: mv.name, provider: e.provider, providerLabel: e.provider === 'owner' ? `產權擁有方：${orgName(mv.org)}` : `主辦組織：${host}` };
         })
       : null,
     targets: rec.targets ? rec.targets.map((t) => ({ unit: unitLabel(t.unit), scope: t.scope.map((s) => SCOPE_LABEL[s]) })) : null,

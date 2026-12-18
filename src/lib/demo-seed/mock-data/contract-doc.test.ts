@@ -4,6 +4,8 @@ import { CONTRACTS } from './contracts';
 import { contractNameOf } from './cases';
 import { demoContractDoc, contractDocAccountsFor } from './contract-doc';
 import { SPEC_BASE_DATE } from './dates';
+import { MOVABLES } from './movables';
+import { orgName } from './my-todo-rows';
 
 // 新版文件頁的資料（#875）。規格 4.6 的七份合約，打開時必須看到的內容。
 
@@ -100,6 +102,19 @@ describe('規格 4.6 的每一列', () => {
     expect(d.statusLabel).toBe('已完成');
     expect(d.linkedDocuments.map((x) => x.title)).toEqual(['點交證明', '押金結算單', '押金退還證明']);
     expect(d.linkedDocuments.every((x) => x.statusLabel === '已完成')).toBe(true);
+  });
+});
+
+describe('設備附件的提供者名稱', () => {
+  it('host 取合約主辦組織的名稱，owner 取動產登記的組織', () => {
+    for (const rec of CONTRACTS.filter((r) => 'equipment' in r)) {
+      const d = open(rec.case);
+      for (const [i, row] of rec.equipment!.entries()) {
+        const e = d.equipment![i];
+        const mv = MOVABLES.find((m) => m.code === row.movable)!;
+        expect(e.providerLabel, `${rec.case} ${mv.code}`).toBe(row.provider === 'host' ? `主辦組織：${d.host}` : `產權擁有方：${orgName(mv.org)}`);
+      }
+    }
   });
 });
 
