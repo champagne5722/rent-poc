@@ -1,9 +1,9 @@
 import { createCaseDraftFromProperty, createLettingMandateCaseDraft, createManagementCaseDraft, type DraftCreateResult } from '../../../contracts/create-draft';
 import { withTx } from '../../../pg/database';
+import { setSeedClock } from '../../../pg/seed-clock';
 import type { OrgTx } from '../../../pg/with-tx';
 import type { AccountEmail, CaseCode } from '../codes';
 import type { CaseRec, LettingMandateCase, ManagementCase, MasterLeaseCase } from '../cases';
-import { daysBetween, type SpecDate } from '../dates';
 import { accountOf, blocked, orgOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
@@ -23,7 +23,7 @@ async function existingCase(ctx: SeedCtx, rec: CaseRec, requestId: string | null
   return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
     if (requestId) {
       const { rows } = await tx.query<{ id: string }>(
-        `SELECT id FROM org.cases WHERE source_request_id = $1 AND case_kind = $2 AND ($3::text IS NULL OR rental_unit_id = $3) ORDER BY created_at LIMIT 1`,
+        `SELECT id FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND source_request_id = $1 AND case_kind = $2 AND ($3::text IS NULL OR rental_unit_id = $3) ORDER BY created_at LIMIT 1`,
         [requestId, rec.kind, unitId],
       );
       return rows[0]?.id ?? null;
@@ -47,9 +47,11 @@ async function createManagement(ctx: SeedCtx, rec: ManagementCase): Promise<stri
   const requestId = ctx.requests.get(rec.fromRequest!)!;
   const actor = accountOf(ctx, rec.assignee);
   const at = noon(rec.createdOn);
-  return inOrgAs(ctx, rec.host, rec.assignee, async (tx) =>
-    caseIdOf(rec, await createManagementCaseDraft(tx, { orgId: orgOf(ctx, rec.host).orgId, partyId: actor.partyId, hasPracticeEntity: true }, { requestId }, at)),
-  );
+  return inOrgAs(ctx, rec.host, rec.assignee, async (tx) => {
+    // 申請接受後 30 天沒送簽就失效，這條規則在讀取當下判定：把時鐘撥到建案日（ADR-0115 第 4 點）
+    await setSeedClock(tx, at);
+    return caseIdOf(rec, await createManagementCaseDraft(tx, { orgId: orgOf(ctx, rec.host).orgId, partyId: actor.partyId, hasPracticeEntity: true }, { requestId }, at));
+  });
 }
 
 async function createLetting(ctx: SeedCtx, rec: LettingMandateCase): Promise<string> {
@@ -57,9 +59,10 @@ async function createLetting(ctx: SeedCtx, rec: LettingMandateCase): Promise<str
   const actor = accountOf(ctx, rec.assignee);
   const at = noon(rec.createdOn);
   const unitId = unitHandle(ctx, rec.units[0]).unitId;
-  return inOrgAs(ctx, rec.host, rec.assignee, async (tx) =>
-    caseIdOf(rec, await createLettingMandateCaseDraft(tx, { orgId: orgOf(ctx, rec.host).orgId, partyId: actor.partyId, hasPracticeEntity: true }, { requestId, rentalUnitId: unitId }, at)),
-  );
+  return inOrgAs(ctx, rec.host, rec.assignee, async (tx) => {
+    await setSeedClock(tx, at);
+    return caseIdOf(rec, await createLettingMandateCaseDraft(tx, { orgId: orgOf(ctx, rec.host).orgId, partyId: actor.partyId, hasPracticeEntity: true }, { requestId, rentalUnitId: unitId }, at));
+  });
 }
 
 async function createMasterLease(ctx: SeedCtx, rec: MasterLeaseCase): Promise<string> {
@@ -68,6 +71,7 @@ async function createMasterLease(ctx: SeedCtx, rec: MasterLeaseCase): Promise<st
   const at = noon(rec.createdOn);
   const unit = unitHandle(ctx, rec.units[0]);
   return inOrgAs(ctx, rec.host, rec.assignee, async (tx) => {
+    await setSeedClock(tx, at);
     const { rows: found } = await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE rental_unit_id = $1 AND archived_at IS NULL ORDER BY created_at LIMIT 1', [unit.unitId]);
     if (!found[0]) throw new Error(`${rec.code} 找不到業者持有的物件列`);
     return caseIdOf(
@@ -77,49 +81,34 @@ async function createMasterLease(ctx: SeedCtx, rec: MasterLeaseCase): Promise<st
   });
 }
 
-const EXPIRED_REQUEST =
-  '來源申請接受超過 30 天，資料庫用 now() 判定申請失效（registry.request_valid_for_unit），業者讀不到物件列，案件建不出來。歷史案件需要能注入「現在」的寫入路徑。';
+export const UPSTREAM_KINDS = new Set(['management', 'letting_mandate', 'master_lease']);
 
-const UPSTREAM_KINDS = new Set(['management', 'letting_mandate', 'master_lease']);
+/** 從申請建立的案件（委託管理、委託租賃、包租），依建立日由舊到新。 */
+export function upstreamRecs(ctx: SeedCtx): CaseRec[] {
+  return (ctx.data.cases as readonly CaseRec[]).filter((c) => UPSTREAM_KINDS.has(c.kind) && c.fromRequest).sort((a, b) => a.createdOn.localeCompare(b.createdOn) || a.code.localeCompare(b.code));
+}
 
-/** 草稿以外的狀態：合約要送簽、簽署，做不到的原因寫成一句話。 */
-const SIGNING_BLOCKED = '合約送簽與簽署事件的流程在 route（/api/contracts/[id]/send）內，送簽時間用 new Date()，示範資料不能注入過去的時間，也沒有可由種子呼叫的函式；案件停在草稿。';
-
-export async function seedUpstreamCases(ctx: SeedCtx): Promise<void> {
-  // 依建立日由舊到新建立：前提案件先於後面的案件
-  const upstream = (ctx.data.cases as readonly CaseRec[]).filter((c) => UPSTREAM_KINDS.has(c.kind) && c.fromRequest).sort((a, b) => a.createdOn.localeCompare(b.createdOn) || a.code.localeCompare(b.code));
-  for (const rec of upstream) {
-    const requestId = ctx.requests.get(rec.fromRequest!);
-    if (!requestId) {
-      blocked(ctx, `案件：${rec.code}`, `來源申請 ${rec.fromRequest} 沒有建立。`);
-      continue;
-    }
-    // 申請接受超過 30 天又沒有送簽的合約，資料庫用 now() 判定申請失效（registry.request_valid_for_unit），案件建不出來
-    const request = ctx.data.requests.find((r) => r.code === rec.fromRequest);
-    const acceptedOn = request && 'decidedOn' in request ? request.decidedOn : undefined;
-    const today = ctx.now.toISOString().slice(0, 10) as SpecDate;
-    const unitId0 = rec.kind === 'management' ? null : unitHandle(ctx, rec.units[0]).unitId;
-    const existing = await existingCase(ctx, rec, requestId, unitId0);
-    if (!existing && acceptedOn && daysBetween(acceptedOn, today) > 29) {
-      blocked(ctx, `案件：${rec.code}`, EXPIRED_REQUEST);
-      continue;
-    }
-    const unitId = rec.kind === 'management' ? null : unitHandle(ctx, rec.units[0]).unitId;
-    let caseId = await existingCase(ctx, rec, requestId, unitId);
-    const created = caseId === null;
-    if (!caseId) {
-      try {
-        caseId = rec.kind === 'management' ? await createManagement(ctx, rec) : rec.kind === 'letting_mandate' ? await createLetting(ctx, rec) : await createMasterLease(ctx, rec as MasterLeaseCase);
-      } catch (error) {
-        if (error instanceof DraftRefused) {
-          blocked(ctx, `案件：${rec.code}`, `建立被擋下：${error.message}。`);
-          continue;
-        }
-        throw error;
-      }
-    }
-    ctx.cases.set(rec.code as CaseCode, caseId);
-    record(ctx, `案件：${rec.code}`, created);
-    if (rec.state !== 'draft') blocked(ctx, `案件狀態：${rec.code} 應為 ${rec.state}`, SIGNING_BLOCKED);
+/** 一件上游案件的草稿。已存在就沿用。 */
+export async function seedUpstreamCase(ctx: SeedCtx, rec: CaseRec): Promise<void> {
+  const requestId = ctx.requests.get(rec.fromRequest!);
+  if (!requestId) {
+    blocked(ctx, `案件：${rec.code}`, `來源申請 ${rec.fromRequest} 沒有建立。`);
+    return;
   }
+  const unitId = rec.kind === 'management' ? null : unitHandle(ctx, rec.units[0]).unitId;
+  let caseId = await existingCase(ctx, rec, requestId, unitId);
+  const created = caseId === null;
+  if (!caseId) {
+    try {
+      caseId = rec.kind === 'management' ? await createManagement(ctx, rec) : rec.kind === 'letting_mandate' ? await createLetting(ctx, rec) : await createMasterLease(ctx, rec as MasterLeaseCase);
+    } catch (error) {
+      if (error instanceof DraftRefused) {
+        blocked(ctx, `案件：${rec.code}`, `建立被擋下：${error.message}。`);
+        return;
+      }
+      throw error;
+    }
+  }
+  ctx.cases.set(rec.code as CaseCode, caseId);
+  record(ctx, `案件：${rec.code}`, created);
 }

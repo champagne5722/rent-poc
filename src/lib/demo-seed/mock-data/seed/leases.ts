@@ -2,97 +2,99 @@ import { abandonCase } from '../../../case-store';
 import { createCaseDraftFromProperty } from '../../../contracts/create-draft';
 import { assertClock } from '../../../pg/clock';
 import { withTx } from '../../../pg/database';
+import { setSeedClock } from '../../../pg/seed-clock';
 import type { CaseCode } from '../codes';
-import type { LeaseCase } from '../cases';
-import { blocked, orgOf, record, type SeedCtx } from './ctx';
+import type { LeaseCase, SubleaseCase } from '../cases';
+import { accountOf, blocked, orgOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
-// 屋主自管的租賃案件（build-order：cases_downstream 中不需要委託或包租的部分）：L-01 從詢問擬約，L-02 確認當事人，L-90 建立後放棄。
-// 代管與居間的租賃案件、轉租案件要有生效的委託管理、委託租賃與包租案件，那些案件停在草稿，所以記為做不到。
+// 租賃與轉租案件（build-order：cases_downstream、contracts_state）。
+// 先建草稿（與 route 同一個核心），再把合約推到規格要的狀態：簽署中、生效、退租、結算、結案。
+// 能重複執行：同一組織在同一租賃單位的案件，依建立日由舊到新，第 n 件對應第 n 筆。
 
 const noon = (date: string) => new Date(`${date}T12:00:00+08:00`);
 
-const NEEDS_ACTIVE_UPSTREAM =
-  '代管、居間與轉租的案件要建在「生效中」的委託管理、委託租賃或包租案件之下；那些案件的合約送簽與簽署流程在 route 內（/api/contracts/[id]/send），不能注入時間，案件停在草稿。';
+type Downstream = LeaseCase | SubleaseCase;
 
-/** 建案核心拒絕（例如物件還沒核對）。迴圈記成「做不到」，不中斷整批。 */
+/** 建案核心拒絕（例如物件還沒核對、前提案件還沒生效）。迴圈記成「做不到」，不中斷整批。 */
 class LeaseRefused extends Error {}
 
-async function createSelfLease(ctx: SeedCtx, rec: LeaseCase): Promise<string> {
+async function createDownstream(ctx: SeedCtx, rec: Downstream): Promise<string> {
   const org = orgOf(ctx, rec.host);
+  const actor = accountOf(ctx, rec.assignee);
   const at = noon(rec.createdOn);
   const unit = unitHandle(ctx, rec.units[0]);
-  const inquiryId = rec.fromInquiry ? ctx.inquiries.get(rec.fromInquiry) : undefined;
-  return withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) => {
+  // 詢問屬於刊登者的組織：只有同一個組織自己擬約時才從詢問帶入，別的組織（屋主經由居間的經紀業者成交）的詢問不能帶
+  const inquirySource = rec.kind === 'lease' && rec.fromInquiry ? ctx.data.inquiries.find((q) => q.code === rec.fromInquiry) : undefined;
+  const inquiryLister = inquirySource ? ctx.data.listings.find((l) => l.code === inquirySource.listing)?.lister : undefined;
+  const inquiryId = inquirySource && inquiryLister === rec.host ? ctx.inquiries.get(inquirySource.code) : undefined;
+  const hasPracticeEntity = ctx.data.organizations.find((o) => o.code === rec.host)!.side === 'operator';
+  return withTx({ kind: 'org', orgId: org.orgId, partyId: actor.partyId }, async (tx) => {
+    // 讀取當下判定的規則（申請有效期、委託是否生效）用建立日的時間
+    await setSeedClock(tx, at);
     // 與 route 同一個核心（lib/contracts/create-draft.ts）：案件、居間連結、合約草稿與詢問擬約都在裡面，種子不複製建案邏輯。
     // 案件、案件歷程與案件連結的回溯時間因此有 demo_seed.write（ADR-0115）
+    let propertyId = unit.propertyId;
+    if (hasPracticeEntity) {
+      const { rows } = await tx.query<{ id: string }>('SELECT id FROM org.properties WHERE rental_unit_id = $1 AND archived_at IS NULL ORDER BY created_at LIMIT 1', [unit.unitId]);
+      if (!rows[0]) throw new LeaseRefused(`${rec.code} 找不到業者持有的物件列`);
+      propertyId = rows[0].id;
+    }
     const result = await createCaseDraftFromProperty(
       tx,
-      { orgId: org.orgId, partyId: org.admin.partyId, hasPracticeEntity: false },
+      { orgId: org.orgId, partyId: actor.partyId, hasPracticeEntity },
       {
-        propertyId: unit.propertyId,
-        caseKind: 'lease',
-        ...(rec.fromInquiry ? { inquiryId } : {}),
+        propertyId,
+        caseKind: rec.kind,
+        ...(inquiryId ? { inquiryId } : {}),
         ...(rec.termStart || rec.termEnd ? { leaseTerm: { ...(rec.termStart ? { start: rec.termStart } : {}), ...(rec.termEnd ? { end: rec.termEnd } : {}) } } : {}),
       },
       at,
     );
-    if (result.kind === 'property_not_found') throw new Error(`${rec.code} 找不到物件`);
-    if (result.kind === 'refused') {
-      if (result.code === 'inquiry_invalid') throw new Error(`${rec.code} 的詢問 ${rec.fromInquiry} 不能擬約`);
-      throw new LeaseRefused(result.code ?? result.message);
-    }
+    if (result.kind === 'property_not_found') throw new LeaseRefused(`${rec.code} 找不到物件`);
+    if (result.kind === 'refused') throw new LeaseRefused(`${result.message}${result.code ? `（${result.code}）` : ''}`);
     if (rec.state === 'aborted') {
       const abandonedAt = noon('2026-11-10');
       // 放棄案件直接寫案件歷程，沒有資料庫函式把關，所以進場先記稽核（ADR-0115）
       await assertClock(tx, 'case.abandon', abandonedAt);
-      const aborted = await abandonCase(tx, result.caseId, { actorPartyId: org.admin.partyId, reason: '承租人改變主意' }, abandonedAt);
+      const aborted = await abandonCase(tx, result.caseId, { actorPartyId: actor.partyId, reason: '承租人改變主意' }, abandonedAt);
       if (!aborted.ok) throw new Error(`${rec.code} 放棄失敗：${aborted.reason}`);
     }
     return result.caseId;
   });
 }
 
-export async function seedLeaseCases(ctx: SeedCtx): Promise<void> {
-  const leases = (ctx.data.cases as readonly LeaseCase[]).filter((c) => c.kind === 'lease').sort((a, b) => a.createdOn.localeCompare(b.createdOn) || a.code.localeCompare(b.code));
-  for (const rec of leases) {
-    const selfSide = rec.operatingMode === 'self_managed' && !('brokerage' in rec && rec.brokerage) && rec.links.length === 0;
-    if (!selfSide) {
-      blocked(ctx, `案件：${rec.code}`, NEEDS_ACTIVE_UPSTREAM);
-      continue;
-    }
-    if (rec.code === 'L-06e') {
-      blocked(ctx, `案件：${rec.code}`, '進行中與退租中的案件要合約簽完；合約送簽與簽署流程在 route 內，不能注入時間。');
-      continue;
-    }
-    if (rec.state !== 'draft' && rec.state !== 'aborted') {
-      blocked(ctx, `案件：${rec.code}`, '進行中的案件要合約簽完；合約送簽與簽署流程在 route 內，不能注入時間。');
-      continue;
-    }
-    const org = orgOf(ctx, rec.host);
-    const unit = unitHandle(ctx, rec.units[0]);
-    // 同一組織在同一租賃單位的租賃案件，依建立日由舊到新，第 n 件對應第 n 筆
-    const sameUnit = leases.filter((l) => l.host === rec.host && l.units[0] === rec.units[0] && (l.state === 'draft' || l.state === 'aborted'));
-    const order = sameUnit.findIndex((l) => l.code === rec.code);
-    const existing = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) =>
-      (await tx.query<{ id: string }>(`SELECT id FROM org.cases WHERE case_kind = 'lease' AND rental_unit_id = $1 ORDER BY created_at, id`, [unit.unitId])).rows.map((r) => r.id),
-    );
-    let caseId = existing[order] ?? null;
-    if (!caseId) {
-      try {
-        caseId = await createSelfLease(ctx, rec);
-      } catch (error) {
-        if (error instanceof LeaseRefused) {
-          blocked(ctx, `案件：${rec.code}`, `建立被擋下：${error.message}。`);
-          continue;
-        }
-        throw error;
+export type { Downstream };
+
+/** 租賃與轉租案件，依建立日由舊到新。 */
+export function downstreamRecs(ctx: SeedCtx): Downstream[] {
+  return (ctx.data.cases as readonly Downstream[]).filter((c) => c.kind === 'lease' || c.kind === 'sublease').sort((a, b) => a.createdOn.localeCompare(b.createdOn) || a.code.localeCompare(b.code));
+}
+
+/** 一件租賃或轉租案件的草稿（放棄的案件一併放棄）。已存在就沿用。 */
+export async function seedDownstreamCase(ctx: SeedCtx, rec: Downstream): Promise<void> {
+  const all = downstreamRecs(ctx);
+  const org = orgOf(ctx, rec.host);
+  const unit = unitHandle(ctx, rec.units[0]);
+  // 同一組織在同一租賃單位的同種案件，依建立日由舊到新，第 n 件對應第 n 筆
+  const sameUnit = all.filter((l) => l.host === rec.host && l.kind === rec.kind && l.units[0] === rec.units[0]);
+  const order = sameUnit.findIndex((l) => l.code === rec.code);
+  const existing = await withTx({ kind: 'org', orgId: org.orgId, partyId: org.admin.partyId }, async (tx) =>
+    (await tx.query<{ id: string }>(`SELECT id FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind = $1 AND rental_unit_id = $2 ORDER BY created_at, id`, [rec.kind, unit.unitId])).rows.map((r) => r.id),
+  );
+  let caseId = existing[order] ?? null;
+  const created = caseId === null;
+  if (!caseId) {
+    try {
+      caseId = await createDownstream(ctx, rec);
+    } catch (error) {
+      if (error instanceof LeaseRefused) {
+        blocked(ctx, `案件：${rec.code}`, `建立被擋下：${error.message}。`);
+        return;
       }
-      record(ctx, `案件：${rec.code}`, true);
-    } else {
-      record(ctx, `案件：${rec.code}`, false);
+      throw error;
     }
-    ctx.cases.set(rec.code as CaseCode, caseId);
-    if (rec.code === 'L-02') blocked(ctx, `案件同意：${rec.code}`, '共有人的電子簽署同意、紙本同意書與法定代理證明，要有法定代理關係的寫入函式（資料模型「第二步」尚未實作）。');
   }
+  ctx.cases.set(rec.code as CaseCode, caseId);
+  record(ctx, `案件：${rec.code}`, created);
 }

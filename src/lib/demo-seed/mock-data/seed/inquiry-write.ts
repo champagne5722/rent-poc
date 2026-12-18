@@ -3,16 +3,17 @@ import { newUlid } from '../../../pg/ulid';
 import { withTx } from '../../../pg/database';
 
 // 詢問的寫入：前台用的定義者函式（org.submit_listing_inquiry），不寫通知（種子不寄信）。
-export { parseViewingInput, setInquiryViewing } from '../../../inquiries';
+export { parseViewingInput, setInquiryStatus, setInquiryViewing } from '../../../inquiries';
 
 export async function submitListingInquiryForSeed(
   listingId: string,
   input: { name: string; phone: string; email: string; viewingNote: string; message: string },
+  receivedAt: Date,
 ): Promise<string> {
   const id = newUlid();
   const rows = await withTx({ kind: 'control' }, async (tx) =>
     (
-      await tx.query<{ inquiry_id: string; created: boolean }>('SELECT * FROM org.submit_listing_inquiry($1, $2, $3, $4, $5, $6, $7, $8)', [
+      await tx.query<{ inquiry_id: string; created: boolean }>('SELECT * FROM org.submit_listing_inquiry($1, $2, $3, $4, $5, $6, $7, $8, $9)', [
         id,
         listingId,
         input.name,
@@ -21,6 +22,7 @@ export async function submitListingInquiryForSeed(
         input.viewingNote,
         input.message,
         INQUIRY_NOTICE_VERSION,
+        receivedAt,
       ])
     ).rows,
   );

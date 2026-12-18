@@ -6,6 +6,7 @@ import { getFileStore } from '../../../file-store';
 import type { Mailer } from '../../../mailer';
 import type { OperatorRuns } from '../../../ownership/desk';
 import { withTx } from '../../../pg/database';
+import { setSeedClock } from '../../../pg/seed-clock';
 import type { OrgTx } from '../../../pg/with-tx';
 // 種子在 Next 之外用 node 執行，不得 import practice-entities 的 index：它帶進 next/headers，node 解析不到。
 import type { FlowDeps } from '../../../practice-entities/flows';
@@ -29,6 +30,22 @@ export function operatorRunsOf(operatorUserId: string): OperatorRuns {
   return {
     platform: (ticketId, fn) => withTx({ kind: 'operator', operatorId: operatorUserId, orgId: PLATFORM_ORG_ID, ticketId }, (tx) => fn(tx as OrgTx)),
     inOrg: (orgId, ticketId, fn) => withTx({ kind: 'operator', operatorId: operatorUserId, orgId, ticketId }, (tx) => fn(tx as OrgTx)),
+  };
+}
+
+/** 同 operatorRunsOf，但每個交易都把資料庫的「現在」撥到 at：申請有效期這類讀取當下判定的規則，營運者的判定也要用當時的狀態。 */
+export function operatorRunsAt(operatorUserId: string, at: Date): OperatorRuns {
+  return {
+    platform: (ticketId, fn) =>
+      withTx({ kind: 'operator', operatorId: operatorUserId, orgId: PLATFORM_ORG_ID, ticketId }, async (tx) => {
+        await setSeedClock(tx, at);
+        return fn(tx as OrgTx);
+      }),
+    inOrg: (orgId, ticketId, fn) =>
+      withTx({ kind: 'operator', operatorId: operatorUserId, orgId, ticketId }, async (tx) => {
+        await setSeedClock(tx, at);
+        return fn(tx as OrgTx);
+      }),
   };
 }
 

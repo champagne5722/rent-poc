@@ -4,10 +4,11 @@ import { acceptMandateRequest, declineMandateRequest, listManagerCandidates } fr
 import { claimMandateRequest, submitMandateRequest } from '../../../mandate-requests/owner-repository';
 import { createMandateRequest, listPracticeRequests } from '../../../mandate-requests/repository';
 import { withTx } from '../../../pg/database';
+import { setSeedClock } from '../../../pg/seed-clock';
 import type { OrgTx } from '../../../pg/with-tx';
 import type { AccountEmail, OrgCode, RequestCode } from '../codes';
 import type { RequestRec } from '../requests';
-import { orgContextOf, record, type SeedCtx } from './ctx';
+import { blocked, orgContextOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
 // 申請（build-order：requests）。正式的順序：業者建連結，屋主組織領取、送出，業者接受或不接受。
@@ -17,9 +18,6 @@ import { unitHandle } from './properties';
 const noon = (date: string) => new Date(`${date}T12:00:00+08:00`);
 
 /** 申請對應到的業者與屋主的組合，同組合的申請依規格的日期排序，重跑時用「已有幾筆」判斷建過哪幾筆。 */
-function groupKey(rq: RequestRec): string {
-  return `${rq.to}|${rq.ownerOrg}|${rq.kind}`;
-}
 
 async function requestIdsOf(ctx: SeedCtx, practice: OrgCode): Promise<Array<{ id: string; createdAt: string; kind: string; status: string; ownerCount: number }>> {
   return withTx(orgContextOf(ctx, practice), async (tx) => {
@@ -52,71 +50,85 @@ async function acceptAs(ctx: SeedCtx, tx: OrgTx, rq: RequestRec, requestId: stri
   if (outcome !== 'accepted') throw new Error(`${rq.code} 接受失敗：${outcome}`);
 }
 
-export async function seedRequests(ctx: SeedCtx): Promise<void> {
-  // 依日期由舊到新建立：重跑時用「同業者同種類已有幾筆」對應，順序必須與時間一致
-  const rqs = ctx.data.requests.filter((r) => !('proxyFor' in r && r.proxyFor)).sort((a, b) => a.submittedOn.localeCompare(b.submittedOn) || a.code.localeCompare(b.code));
-  const byGroup = new Map<string, RequestRec[]>();
-  for (const rq of rqs) {
-    const list = byGroup.get(groupKey(rq as RequestRec)) ?? [];
-    list.push(rq as RequestRec);
-    byGroup.set(groupKey(rq as RequestRec), list);
-  }
-  const existingCache = new Map<OrgCode, Awaited<ReturnType<typeof requestIdsOf>>>();
-  for (const rq of rqs as RequestRec[]) {
-    const practice = rq.to;
-    const owner = rq.ownerOrg!;
-    const group = [...(byGroup.get(groupKey(rq)) ?? [])].sort((a, b) => a.submittedOn.localeCompare(b.submittedOn) || a.code.localeCompare(b.code));
-    const order = group.findIndex((g) => g.code === rq.code);
-    // 同一組合已存在的申請（依建立時間排序），第 order 筆對應這一筆
-    let all = existingCache.get(practice);
-    if (!all) {
-      all = await requestIdsOf(ctx, practice);
-      existingCache.set(practice, all);
-    }
-    const sameKind = all.filter((r) => r.kind === rq.kind).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    // 同一業者同一種類下，不同屋主的申請交錯：用總序（規格的日期、代號）對應
-    const sameKindSpec = (rqs as RequestRec[]).filter((r) => r.to === practice && r.kind === rq.kind).sort((a, b) => a.submittedOn.localeCompare(b.submittedOn) || a.code.localeCompare(b.code));
-    const specIndex = sameKindSpec.findIndex((r) => r.code === rq.code);
-    const existing = sameKind[specIndex];
-    void order;
-    if (existing) {
-      record(ctx, `申請：${rq.code}`, false);
-      ctx.requests.set(rq.code, existing.id);
-      continue;
-    }
-
-    const practiceCtx = orgContextOf(ctx, practice);
-    const ownerCtx = orgContextOf(ctx, owner);
-    const createdAt = noon(rq.submittedOn);
-    // 同一天的申請建立時間錯開（依代號），重跑時依建立時間對應才不會對錯
-    createdAt.setMinutes(createdAt.getMinutes() - 30);
-    createdAt.setSeconds(Number(rq.code.slice(3)));
-    const claimedAt = noon(rq.submittedOn);
-    const submittedAt = new Date(claimedAt.getTime() + 10 * 60_000);
-    // 1. 業者建立申請連結
-    const created = await withTx(practiceCtx, (tx) => createMandateRequest(tx, { kind: rq.kind, draft: null, now: createdAt }));
-    if (!created) throw new Error(`${rq.code} 建立申請連結失敗：業別未通過核對`);
-    const code = created.link_path.split('/').pop()!;
-    // 2. 屋主組織領取
-    const claimed = await withTx(ownerCtx, (tx) => claimMandateRequest(tx, code, claimedAt));
-    if (claimed.outcome !== 'claimed') throw new Error(`${rq.code} 領取失敗：${claimed.outcome}`);
-    // 3. 屋主送出
-    const unitIds = rq.properties.flatMap((p) => {
-      const rec = ctx.data.properties.find((x) => x.code === p)!;
-      return rec.units.map((u) => unitHandle(ctx, u.code).unitId);
-    });
-    const submitted = await withTx(ownerCtx, (tx) => submitMandateRequest(tx, created.id, unitIds, submittedAt, currentNotice(NOTICE_CATALOG, 'request_principal_sharing').version));
-    if (submitted.outcome !== 'submitted') throw new Error(`${rq.code} 送出失敗：${submitted.outcome}`);
-    // 4. 業者接受或不接受
-    if (rq.status === 'accepted') {
-      await withTx(practiceCtx, (tx) => acceptAs(ctx, tx, rq, created.id, noon(rq.decidedOn!)));
-    } else if (rq.status === 'rejected') {
-      const declined = await withTx(practiceCtx, (tx) => declineMandateRequest(tx, created.id, noon(rq.decidedOn!)));
-      if (declined !== 'declined') throw new Error(`${rq.code} 不接受失敗：${declined}`);
-    }
-    ctx.requests.set(rq.code, created.id);
-    existingCache.delete(practice);
-    record(ctx, `申請：${rq.code}`, true);
-  }
+/** 申請的建立時間：同一天的申請依代號錯開，重跑時用它對應已建立的申請。 */
+function createdAtOf(rq: RequestRec): Date {
+  const createdAt = noon(rq.submittedOn);
+  createdAt.setMinutes(createdAt.getMinutes() - 30);
+  createdAt.setSeconds(Number(rq.code.slice(3)));
+  return createdAt;
 }
 
+/** 這筆申請完成的時間（接受或不接受的時間；還沒決定的是送出時間）。時間序的建立步驟用它排序。 */
+export function requestSettledAt(rq: RequestRec): Date {
+  return noon(rq.decidedOn ?? rq.submittedOn);
+}
+
+/** 一筆申請：業者建連結、屋主領取與送出、業者接受或不接受。已存在就跳過。 */
+export async function seedRequest(ctx: SeedCtx, rq: RequestRec): Promise<void> {
+  const practice = rq.to;
+  const owner = rq.ownerOrg!;
+  const createdAt = createdAtOf(rq);
+  const all = await requestIdsOf(ctx, practice);
+  const existing = all.find((r) => new Date(r.createdAt).getTime() === createdAt.getTime());
+  if (existing) {
+    record(ctx, `申請：${rq.code}`, false);
+    ctx.requests.set(rq.code, existing.id);
+    return;
+  }
+  const practiceCtx = orgContextOf(ctx, practice);
+  const ownerCtx = orgContextOf(ctx, owner);
+  const claimedAt = noon(rq.submittedOn);
+  const submittedAt = new Date(claimedAt.getTime() + 10 * 60_000);
+  // 1. 業者建立申請連結
+  // 申請的有效期（接受後 30 天、連結 7 天）在讀取當下判定：每一步把時鐘撥到那一步的時間（ADR-0115 第 4 點）
+  const created = await withTx(practiceCtx, async (tx) => {
+    await setSeedClock(tx, createdAt);
+    return createMandateRequest(tx, { kind: rq.kind, draft: null, now: createdAt });
+  });
+  if (!created) throw new Error(`${rq.code} 建立申請連結失敗：業別未通過核對`);
+  const code = created.link_path.split('/').pop()!;
+  // 2. 屋主組織領取
+  const claimed = await withTx(ownerCtx, async (tx) => {
+    await setSeedClock(tx, claimedAt);
+    return claimMandateRequest(tx, code, claimedAt);
+  });
+  if (claimed.outcome !== 'claimed') throw new Error(`${rq.code} 領取失敗：${claimed.outcome}`);
+  // 3. 屋主送出
+  // 委託租賃與包租的案件一件只涵蓋一個租賃單位，申請的單位若多於案件涵蓋的，申請永遠留在「已接受」，同一批單位的續約與新申請被當成佔用。
+  // 所以送出時只帶有案件的單位（沒有案件的申請帶全部）。委託管理一件案件涵蓋申請的全部單位，不受影響。
+  const caseUnits = rq.kind === 'management' ? [] : ctx.data.cases.filter((c) => 'fromRequest' in c && c.fromRequest === rq.code).map((c) => c.units[0]);
+  const unitIds = rq.properties.flatMap((p) => {
+    const rec = ctx.data.properties.find((x) => x.code === p)!;
+    return rec.units.filter((u) => caseUnits.length === 0 || (caseUnits as readonly string[]).includes(u.code)).map((u) => unitHandle(ctx, u.code).unitId);
+  });
+  const submitted = await withTx(ownerCtx, async (tx) => {
+    await setSeedClock(tx, submittedAt);
+    return submitMandateRequest(tx, created.id, unitIds, submittedAt, currentNotice(NOTICE_CATALOG, 'request_principal_sharing').version);
+  });
+  if (submitted.outcome === 'units_occupied') {
+    // 規格的一件包租案件涵蓋同一物件的 5 個房間，資料模型的包租案件只有一個租賃單位，申請因此一直是「已接受」，續約的申請被當成佔用
+    blocked(ctx, `申請：${rq.code}`, '同一批租賃單位還有未完成的申請：包租案件一件只涵蓋一個租賃單位，規格的 5 房間包租案件做不出讓申請轉成已完成的涵蓋，續約申請被擋。');
+    return;
+  }
+  if (submitted.outcome !== 'submitted') throw new Error(`${rq.code} 送出失敗：${submitted.outcome}`);
+  // 4. 業者接受或不接受
+  if (rq.status === 'accepted') {
+    await withTx(practiceCtx, async (tx) => {
+      await setSeedClock(tx, noon(rq.decidedOn!));
+      await acceptAs(ctx, tx, rq, created.id, noon(rq.decidedOn!));
+    });
+  } else if (rq.status === 'rejected') {
+    const declined = await withTx(practiceCtx, async (tx) => {
+      await setSeedClock(tx, noon(rq.decidedOn!));
+      return declineMandateRequest(tx, created.id, noon(rq.decidedOn!));
+    });
+    if (declined !== 'declined') throw new Error(`${rq.code} 不接受失敗：${declined}`);
+  }
+  ctx.requests.set(rq.code, created.id);
+  record(ctx, `申請：${rq.code}`, true);
+}
+
+/** 屋主組織送出的申請（代辦申請另外處理）。 */
+export function ownerRequests(ctx: SeedCtx): RequestRec[] {
+  return (ctx.data.requests.filter((r) => !('proxyFor' in r && r.proxyFor)) as RequestRec[]).sort((a, b) => a.submittedOn.localeCompare(b.submittedOn) || a.code.localeCompare(b.code));
+}

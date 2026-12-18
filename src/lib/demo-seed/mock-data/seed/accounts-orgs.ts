@@ -6,6 +6,7 @@ import { acceptInvitation, pendingInvitationsFor } from '../../../orgs/invitatio
 import { inviteMember } from '../../../orgs/members';
 import { createOwnerOrg, createPracticeOrg } from '../../../orgs/onboarding';
 import { withTx } from '../../../pg/database';
+import { addOpsStaff, ensureOpsDepartment, ensureOpsRole } from '../../../ops-rbac/store';
 import { getMyRegistration } from '../../../practice-entities/applicant';
 import { listQueue } from '../../../practice-entities/desk';
 import { recordCheckFlow, submitLicenseFlow, type SubmitActor } from '../../../practice-entities/flows';
@@ -59,6 +60,27 @@ export async function seedOperators(ctx: SeedCtx): Promise<void> {
       first = false;
     }
     record(ctx, `營運端帳號：${email}`, !existed);
+  }
+  await seedOpsStaff(ctx);
+}
+
+const OPS_ROLE_NAME = { reviewer: '審核人員', review_lead: '審核主管', support: '客服人員', sysadmin: '系統管理員' } as const;
+
+/** 營運端的部門與角色：員工放進規格的部門與角色（預設的部門與角色 migration 已建好，這裡只認名稱）。建立時間是 60 天前。 */
+export async function seedOpsStaff(ctx: SeedCtx): Promise<void> {
+  const at = new Date(ctx.now.getTime() - 60 * 86_400_000);
+  for (const rec of ctx.data.accounts) {
+    if (!('operator' in rec) || !rec.operator) continue;
+    const account = ctx.accounts.get(rec.email);
+    if (!account) continue;
+    const created = await withTx({ kind: 'control' }, async (tx) => {
+      const departmentId = await ensureOpsDepartment(tx, { name: rec.operator.dept }, at);
+      const roleId = await ensureOpsRole(tx, { name: OPS_ROLE_NAME[rec.operator.role], functionUnits: [] }, at);
+      const had = (await tx.query('SELECT 1 FROM control.ops_staff WHERE user_id = $1', [account.userId])).rows.length > 0;
+      await addOpsStaff(tx, { userId: account.userId, departmentId, roleIds: [roleId] }, at);
+      return !had;
+    });
+    record(ctx, `營運端員工：${rec.operator.dept} ${OPS_ROLE_NAME[rec.operator.role]}`, created);
   }
 }
 

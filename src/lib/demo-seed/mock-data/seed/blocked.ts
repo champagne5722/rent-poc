@@ -1,21 +1,17 @@
 import { blocked, type SeedCtx } from './ctx';
 
-// 建立順序裡，正式的寫入函式現在還不能讓種子走完的步驟。種子不繞過（不直接寫表），每一步記下做不到的原因，由主控決定補哪個缺口。
-
-const SIGNING =
-  '合約送簽的流程在 route 內（src/app/api/contracts/[id]/send/route.ts）：送簽前檢查、PDF、簽署任務都在 route 裡，用 new Date()，沒有可由種子呼叫、能注入時間的函式；簽署服務商的模擬事件也沒有「以指定時間推進」的入口。';
+// 正式的寫入函式現在還不能讓種子做完的項目。種子不繞過（不直接寫表），每一項記下做不到的原因，由主控決定補哪個缺口。
+// 已經做到的（簽署、生效、到期、終止、共有人同意書、刊登、詢問、帳務台帳與應收期別的開帳）不在這裡。
 
 const STEPS: ReadonlyArray<{ key: string; step: string; reason: string }> = [
   { key: 'proxy', step: '代辦申請：RQ-03、RQ-07，RE-14 與案件 M-01', reason: '代辦申請要業者代傳謄本，代傳只有 route（/api/mandate-requests/[id]/transcript），沒有 lib 函式；代辦帳號的組織由確認流程建立。' },
-  { key: 'case_links', step: '前提關係：managed_under、sublet_under、brokered_under', reason: '前提關係在建立案件時由平台依「生效中」的委託管理、包租與委託租賃案件帶入；那些案件還沒簽完。' },
-  { key: 'case_consents', step: '共有人同意：電子簽署、紙本副流程、法定代理', reason: '法定代理關係與關係人的寫入函式在資料模型的「第二步」，尚未實作；共有人同意的簽署要求走簽署模組。' },
-  { key: 'contracts_content', step: '合約內容：租金、押金、租期、委託標的清單、設備附件', reason: `${SIGNING} 內容欄位本身可由 saveDraft 寫入，但各合約類型的必填欄位與送簽前檢查要和送簽一起走。` },
-  { key: 'contracts_state', step: '合約狀態：送簽、簽署中、完成、拒簽後複製', reason: SIGNING },
-  { key: 'listing_auto_delist', step: '自動下架：租賃案件送簽、委託租賃到期', reason: '要案件走到送簽與到期。' },
-  { key: 'handovers', step: '點交：入住與退租、點交確認連結', reason: '點交掛在進行中的案件下；案件還停在草稿。' },
-  { key: 'repairs', step: '修繕紀錄：RP-01 到 RP-05', reason: '修繕掛在進行中的租賃案件下；案件還停在草稿。' },
-  { key: 'ledger', step: '帳務：應收期別、押金台帳、押金結算與退還證明', reason: '帳務掛在進行中與已結案的租賃案件下；案件還停在草稿。' },
-  { key: 'health', step: '資產健康度的訊號：逾期、空置、將到期', reason: '訊號由進行中的租約與應收期別算出，這些資料現在寫不進去。' },
+  { key: 'case_consents', step: '共有人同意：待核對的紙本同意書、法定代理、電子簽署卡住的案件', reason: '法定代理關係與關係人的寫入函式在資料模型的「第二步」，尚未實作；電子簽署的同意（黃○玲）走簽署模組的共有人同意，訂閱者還是空的（signing-module/index.ts 的 co_owner_consent）。已通過的紙本同意書（陳家的委託管理與委託租賃）已建立。' },
+  { key: 'disclosure', step: '仲介成交的租約：L-05b、L-05c、L-05d 與不動產說明書', reason: '仲介成交的租約要先完成不動產說明書：上傳與送簽的流程在 route（/api/cases/[id]/documents/property-disclosure），送簽用網站的簽署模組實例（case-documents/property-disclosure.ts 的 sendDisclosure），沒有可由種子帶入時間的函式。L-05c 另外卡在代管與居間兩個前提案件的建立順序。' },
+  { key: 'master_units', step: '包租案件 P-05 與轉租案件 S-01 到 S-06b、刊登 LS-04、LS-05', reason: '規格的包租案件一件涵蓋同一物件的 5 個房間，但資料庫的包租案件一件只有一個租賃單位；申請轉成已完成要每個單位都有案件涵蓋，所以續約的申請 RQ-16 被當成佔用，P-05 建不出來，轉租與刊登 LS-04、LS-05 都要有生效的包租案件。需要資料模型決定：包租案件涵蓋多個租賃單位，或規格改成一個房間一件案件。' },
+  { key: 'handovers', step: '點交：入住與退租、點交確認連結', reason: '點交紀錄的建立、送出與承租人確認都在 route，承租人確認走案件成員的交易；點交證明用網站的簽署模組實例。沒有可由種子帶入時間的函式。' },
+  { key: 'repairs', step: '修繕紀錄：RP-01 到 RP-05', reason: '修繕的建立在 route（連結報修與電話代建），沒有可由種子帶入時間的函式。' },
+  { key: 'ledger', step: '帳務：入帳確認、代收交付、押金扣抵與退還、結算單', reason: '押金台帳與應收期別已在合約生效時由 openCaseLedger 建立；入帳確認要收款帳戶與證明檔，扣抵與退還、結算單的簽署走網站的簽署模組實例，登錄時間一律取資料庫的交易時間（ledger/README），種子沒有完成這些項目。' },
+  { key: 'health', step: '資產健康度的訊號：逾期、空置、將到期', reason: '逾期要有「未入帳」的應收期別，需要入帳確認的寫入（見帳務）；將到期與空置由生效的租約算出，已有資料。' },
 ];
 
 export function recordBlockedLayer(ctx: SeedCtx, key: string): void {

@@ -20,6 +20,7 @@ import { withTx } from '../../../pg/database';
 import type { OrgTx } from '../../../pg/with-tx';
 import type { OrgCode, PartyCode } from '../codes';
 import type { MovableRec } from '../movables';
+import { setSeedClock } from '../../../pg/seed-clock';
 import { blocked, orgContextOf, record, type SeedCtx } from './ctx';
 import { unitHandle } from './properties';
 
@@ -29,7 +30,11 @@ import { unitHandle } from './properties';
 const noon = (date: string) => new Date(`${date}T12:00:00+08:00`);
 
 async function inOrg<T>(ctx: SeedCtx, org: OrgCode, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
-  return withTx(orgContextOf(ctx, org), fn);
+  // 管理方的動產在案件進行時登記：把資料庫的「現在」撥到那一刻，位置的閘才看得到當時有效的申請
+  return withTx(orgContextOf(ctx, org), async (tx) => {
+    if (ctx.clockAt) await setSeedClock(tx, ctx.clockAt);
+    return fn(tx);
+  });
 }
 
 export async function seedMovableCatalog(ctx: SeedCtx): Promise<void> {
@@ -173,7 +178,7 @@ async function registerOne(ctx: SeedCtx, rec: MovableRec): Promise<void> {
     rentalUnitId: unitId,
     ...(rec.locationNote ? { locationNote: rec.locationNote } : {}),
   };
-  const clock = { now: ctx.now };
+  const clock = { now: ctx.clockAt ?? ctx.now };
   const unfail = (result: { ok: false; reason: MovableFailure | string }) => new Error(`${rec.code} 登記失敗：${result.reason}`);
   const retiredOn = rec.retired ? noon(rec.retired.on) : null;
 
@@ -305,10 +310,16 @@ export async function seedOwnerMovables(ctx: SeedCtx): Promise<void> {
 }
 
 /** 管理方（D、B、E）的動產：放進受託的租賃單位，委託案件之後才能放。 */
-export async function seedHostMovables(ctx: SeedCtx): Promise<void> {
+export async function seedHostMovables(ctx: SeedCtx, at: Date | null = null): Promise<void> {
+  ctx.clockAt = at;
   const owners = OWNER_SIDE(ctx);
   const recs = ctx.data.movables.filter((m) => !owners.has(m.org));
-  await seedMovableGroup(ctx, recs);
-  await applyHoldings(ctx, recs);
+  try {
+    await seedMovableGroup(ctx, recs);
+    await applyHoldings(ctx, recs);
+  } catch (error) {
+    // 管理方的動產放進受託的租賃單位：位置的閘要求申請現在有效，而同一批單位後來的申請會讓前一份申請的物件列封存。做不到的記下原因，不中斷
+    blocked(ctx, '動產：管理方（D、B）的動產', `位置的閘擋下：${error instanceof Error ? error.message : String(error)}`);
+  }
   await disableCatalogEntries(ctx);
 }

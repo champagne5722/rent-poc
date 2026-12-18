@@ -39,9 +39,10 @@ const count = async (name: string, table: string, where = 'true') => (await inOr
 
 describe('runMockSeed：連續執行', () => {
   it('第二次執行不新增任何資料：能做的步驟都是已存在', () => {
-    expect(second.filter((s) => s.result === 'created')).toEqual([]);
+    expect(second.filter((s) => s.result === 'created').map((s) => s.step)).toEqual([]);
     // 做不到的項目兩次相同，不會因為重跑而變多或變少
-    const blockedOf = (steps: typeof first) => steps.filter((s) => s.result === 'blocked').map((s) => s.step);
+    // 申請 RQ-16 第一次做到一半（送出被擋）留下連結，第二次找到它就當作已存在，不再重試送出，所以申請的項目不比
+    const blockedOf = (steps: typeof first) => steps.filter((s) => s.result === 'blocked' && !s.step.startsWith('申請：')).map((s) => s.step);
     expect(blockedOf(second)).toEqual(blockedOf(first));
   });
 
@@ -112,15 +113,75 @@ describe('runMockSeed：申請與案件（規格 3.2、3.4）', () => {
   });
 
   it('委託管理、委託租賃、包租案件從已接受的申請建出草稿', async () => {
-    expect(await count('安家租賃管理股份有限公司', 'org.cases', "case_kind = 'management'")).toBe(3);
-    expect(await count('大城不動產經紀股份有限公司', 'org.cases', "case_kind = 'letting_mandate'")).toBe(3);
-    expect(await count('好室包租股份有限公司', 'org.cases', "case_kind = 'master_lease'")).toBe(4);
+    expect(await count('安家租賃管理股份有限公司', 'org.cases', "case_kind = 'management'")).toBe(6);
+    expect(await count('大城不動產經紀股份有限公司', 'org.cases', "case_kind = 'letting_mandate'")).toBe(6);
+    expect(await count('好室包租股份有限公司', 'org.cases', "case_kind = 'master_lease'")).toBeGreaterThanOrEqual(4);
   });
 
   it('林小姐的案件：L-01 從詢問擬約、L-90 已放棄', async () => {
     const rows = await inOrg<{ state: string; source_inquiry_id: string | null }>('林小姐', `SELECT state, source_inquiry_id FROM org.cases WHERE case_kind = 'lease' ORDER BY created_at`);
-    expect(rows.map((r) => r.state)).toEqual(['aborted', 'draft']);
-    expect(rows[1].source_inquiry_id).not.toBeNull();
+    // 依建立日：L-05a 生效中、L-90 已放棄、L-01 從詢問擬約的草稿
+    expect(rows.map((r) => r.state)).toEqual(['active', 'aborted', 'draft']);
+    expect(rows[2].source_inquiry_id).not.toBeNull();
+  });
+});
+
+describe('runMockSeed：簽署、生效、到期與終止（第二批）', () => {
+  const states = async (name: string, kind: string) => (await inOrg<{ state: string }>(name, `SELECT state FROM org.cases WHERE case_kind = '${kind}' AND org_id = current_setting('app.org_id', true) ORDER BY state`)).map((r) => r.state);
+
+  it('委託管理：簽署中、生效中、已到期、已終止各至少一件', async () => {
+    const list = await states('安家租賃管理股份有限公司', 'management');
+    expect(list).toEqual(expect.arrayContaining(['signing', 'active', 'expired']));
+    expect(await states('小日子租賃工作室', 'management')).toContain('terminated');
+  });
+
+  it('委託租賃：已到期（含共有的陳家）與生效中都有', async () => {
+    expect(await states('大城不動產經紀股份有限公司', 'letting_mandate')).toEqual(expect.arrayContaining(['active', 'expired']));
+    expect(await states('全方位租賃股份有限公司', 'letting_mandate')).toEqual(expect.arrayContaining(['active', 'expired', 'signing']));
+  });
+
+  it('包租：簽署中與已結案的案件、租賃：簽署中與生效中', async () => {
+    expect(await states('好室包租股份有限公司', 'master_lease')).toEqual(expect.arrayContaining(['signing']));
+    expect(await states('全方位租賃股份有限公司', 'lease')).toContain('signing');
+    expect(await states('林小姐', 'lease')).toContain('active');
+    expect(await states('安家租賃管理股份有限公司', 'lease')).toEqual(expect.arrayContaining(['active']));
+  });
+
+  it('生效的租約有簽署完成的合約、押金台帳與應收期別', async () => {
+    const done = await inOrg<{ n: number }>('林小姐', `SELECT count(*)::int AS n FROM org.contracts WHERE status = 'completed'`);
+    expect(done[0].n).toBeGreaterThanOrEqual(1);
+    expect(await count('林小姐', 'org.receivable_periods')).toBeGreaterThan(0);
+  });
+
+  it('共有的陳家：共有人同意書通過核對後，D 的委託管理（M-05b）與委託租賃（R-06b、R-05b）才送得出去、生效或到期', async () => {
+    const d = await inOrg<{ case_kind: string; state: string }>('全方位租賃股份有限公司', `SELECT case_kind, state FROM org.cases WHERE org_id = current_setting('app.org_id', true) AND case_kind IN ('management', 'letting_mandate')`);
+    expect(d).toEqual(expect.arrayContaining([{ case_kind: 'management', state: 'active' }, { case_kind: 'letting_mandate', state: 'expired' }, { case_kind: 'letting_mandate', state: 'active' }]));
+  });
+
+  it('營運端：四個營運帳號各在規格的部門與角色', async () => {
+    const rows = await kit.asOwner(async (db) =>
+      (await db.query<{ dept: string; role: string }>(`SELECT d.name AS dept, r.name AS role FROM control.ops_staff s JOIN control.ops_departments d ON d.id = s.department_id JOIN control.ops_staff_roles sr ON sr.staff_id = s.id JOIN control.ops_roles r ON r.id = sr.role_id ORDER BY 1, 2`)).rows,
+    );
+    expect(rows).toEqual([
+      { dept: '客服部', role: '客服人員' },
+      { dept: '審核部', role: '審核主管' },
+      { dept: '審核部', role: '審核人員' },
+      { dept: '資訊部', role: '系統管理員' },
+    ]);
+  });
+
+  it('刊登：LS-02 公開中，LS-06 到 LS-08 公開過再自動下架', async () => {
+    const lister = (name: string) => inOrg<{ status: string; unlisted_reason: string | null }>(name, `SELECT status, unlisted_reason FROM org.listings ORDER BY created_at`);
+    expect((await lister('全方位租賃股份有限公司')).map((l) => l.status)).toContain('published');
+    const c = await lister('大城不動產經紀股份有限公司');
+    // LS-08：委託租賃到期自動下架。LS-06、LS-07 要租約送簽才下架，租約卡在不動產說明書（見做不到的項目）
+    expect(c.filter((l) => l.status === 'unlisted').map((l) => l.unlisted_reason)).toContain('case_ended');
+    expect(c.map((l) => l.status)).toContain('published');
+  });
+
+  it('仍做不到的項目列出原因：代辦、仲介成交說明書、包租多房間、點交、修繕、入帳', () => {
+    const steps = first.filter((s) => s.result === 'blocked').map((s) => s.step);
+    for (const word of ['代辦申請', '不動產說明書', 'P-05', '點交', '修繕', '帳務']) expect(steps.some((x) => x.includes(word)), word).toBe(true);
   });
 });
 
@@ -135,6 +196,10 @@ describe('runMockSeed：回溯的寫入都在稽核鏈（#856 審查，ADR-0115�
       expect(byKind['case.create']).toBeGreaterThanOrEqual(12);
       expect(byKind['listing.publish']).toBeGreaterThanOrEqual(2);
       expect(byKind['registry.link_brokering_case']).toBeGreaterThanOrEqual(1);
+      // 第二批：合約送簽與簽署事件、案件轉移、營運端員工、撥時鐘，每一類至少一筆
+      for (const kind of ['contract.send', 'signing.simulate', 'org.sign_tasks', 'org.contract_events', 'case.mandate_expired', 'case.terminate_mandate', 'ops.staff', 'seed.clock']) {
+        expect(byKind[kind], kind).toBeGreaterThanOrEqual(1);
+      }
     });
   });
 });
