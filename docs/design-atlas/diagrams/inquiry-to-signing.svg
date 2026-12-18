@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 1952 744" width="1952" height="744" xmlns="http://www.w3.org/2000/svg" lang="zh-Hant" role="img" aria-labelledby="inquiry-to-signing-title inquiry-to-signing-desc" id="inquiry-to-signing-root">
 <title id="inquiry-to-signing-title">詢問到簽約</title>
-<desc id="inquiry-to-signing-desc">三條泳道：小林、刊登者、平台。小林送出詢問，平台通知刊登者，刊登者聯絡小林談定看屋，記下時間後平台寄信給小林，再用這筆詢問擬約並送簽。沒有記下看屋時間也能擬約。送簽後，簽署服務商寄信給小林簽署。沒有擬約的詢問，刊登下架後 90 天刪除聯絡資料、看屋時間與信件紀錄。</desc>
+<desc id="inquiry-to-signing-desc">三條泳道：小林、刊登者、平台。小林送出詢問，平台通知刊登者，刊登者聯絡小林談定看屋，記下時間後平台寄信給小林，再用這筆詢問擬約並送簽。沒有記下看屋時間也能擬約。刊登者不是租賃案件的主辦組織時，改由經紀業者按「成交，交給屋主」。送簽後，簽署服務商寄信給小林簽署。沒有擬約的詢問，刊登下架後 90 天刪除聯絡資料、看屋時間與信件紀錄。</desc>
 <defs>
       <style>#inquiry-to-signing-root { color: #232529; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; }
       #inquiry-to-signing-root .diagram-container { width: 100%; overflow-x: auto; }
@@ -11,6 +11,7 @@
 <rect width="100%" height="100%" fill="#f7f8f8"/>
 <text x="48" y="60" fill="#232529" font-size="28" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">刊登者從小林的詢問一鍵擬約，送簽時小林才成為承租人</text>
 <text x="48" y="92" fill="#5d606b" font-size="16" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">小林全程免登入。看屋時間由雙方談定，平台記錄並寄信通知小林。沒有擬約的詢問，在刊登下架後 90 天刪除聯絡資料與看屋時間。</text>
+<text x="48" y="114" fill="#5d606b" font-size="16" font-weight="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif" text-anchor="start">這張圖畫刊登者就是租賃案件主辦組織的情形。不是時，例如經紀業者刊登，經紀業者按「成交，交給屋主」，由屋主擬約或交給代管業者擬約。</text>
 <line x1="48" y1="128" x2="1904" y2="128" stroke="#d0d3d8" stroke-width="1"/>
 <line x1="48" y1="304" x2="1904" y2="304" stroke="#d0d3d8" stroke-width="1"/>
 <line x1="48" y1="480" x2="1904" y2="480" stroke="#d0d3d8" stroke-width="1"/>
