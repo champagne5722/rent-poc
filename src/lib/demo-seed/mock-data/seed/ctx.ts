@@ -2,7 +2,7 @@ import type { Account } from '../../../auth/account-service';
 import type { FileStore } from '../../../file-store';
 import type { Mailer } from '../../../mailer';
 import type { OperatorRuns } from '../../../ownership/desk';
-import type { AccountEmail, OrgCode, PartyCode, PropertyCode, UnitCode } from '../codes';
+import type { AccountEmail, MovableCode, OrgCode, PartyCode, PropertyCode, UnitCode } from '../codes';
 import type { MockData } from '../index';
 
 // 示範資料寫入的共用脈絡。只放狀態與查表，不放流程。
@@ -50,6 +50,7 @@ export interface SeedCtx {
   /** 所有權人代碼到「各組織認領的所有權人編號」。 */
   titleholders: Map<`${OrgCode}:${PartyCode}`, string>;
   properties: Map<PropertyCode, PropertyHandle>;
+  movables: Map<MovableCode, string>;
 }
 
 export function record(ctx: SeedCtx, step: string, created: boolean): void {

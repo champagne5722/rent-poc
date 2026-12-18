@@ -2,6 +2,7 @@ import { MOCK_DATA, shiftMockData } from '../index';
 import { offsetForRunDate, type SpecDate } from '../dates';
 import { resolveBuildOrder } from '../build-order';
 import { seedAccounts, seedLicenses, seedMemberships, seedOperators, seedOrganizations, seedPractitioners } from './accounts-orgs';
+import { seedMovableCatalog, seedOwnerMovables } from './movables';
 import { seedProperties, seedRentalUnits } from './properties';
 import type { MockSeedDeps, SeedCtx, SeedStepResult } from './ctx';
 
@@ -27,6 +28,8 @@ const RUNNERS: Partial<Record<(typeof import('../build-order'))['BUILD_STEP_KEYS
   },
   properties: seedProperties,
   rental_units: seedRentalUnits,
+  movable_catalog: seedMovableCatalog,
+  movables: seedOwnerMovables,
 };
 
 export interface MockSeedOptions {
@@ -49,6 +52,7 @@ export async function runMockSeed(deps: MockSeedDeps, options: MockSeedOptions =
     operator: null,
     titleholders: new Map(),
     properties: new Map(),
+    movables: new Map(),
   };
   for (const key of resolveBuildOrder()) {
     const run = RUNNERS[key];

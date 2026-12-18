@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLocalFileStore } from '../../file-store/local-file-store';
+import { withTx } from '../../pg/database';
 import { setupRouteDb, type RouteDb } from '../../pg/route-test-kit';
 import { runMockSeed } from './seed/run';
 
@@ -25,9 +26,9 @@ afterAll(async () => {
 describe('runMockSeed', () => {
   it('第一層與第二層：帳號、組織、執業人員、物件、核對與租賃單位', async () => {
     const store = createLocalFileStore(storeRoot);
-    const first = await runMockSeed({ now: NOW, store }, { upTo: 'rental_units' });
+    const first = await runMockSeed({ now: NOW, store }, { upTo: 'movables' });
     expect(first.some((s) => s.result === 'created')).toBe(true);
-    const second = await runMockSeed({ now: new Date(NOW.getTime() + 60_000), store }, { upTo: 'rental_units' });
+    const second = await runMockSeed({ now: new Date(NOW.getTime() + 60_000), store }, { upTo: 'movables' });
     expect(second.every((s) => s.result === 'exists')).toBe(true);
     const n = await kit.asOwner(async (db) => {
       const q = async (sql: string) => (await db.query<{ n: number }>(sql)).rows[0].n;
@@ -46,5 +47,16 @@ describe('runMockSeed', () => {
     // 規格有 18 個已成立的物件，代辦帳號的 RE-14 在申請流程建立，這一層是 17 個
     expect(n.establishedAnchors).toBe(17);
     expect(n.holdings).toBeGreaterThanOrEqual(17);
+    const inOrg = async (name: string, sql: string) =>
+      withTx({ kind: 'control' }, async (tx) => (await tx.query<{ id: string }>('SELECT id FROM control.orgs WHERE name = $1', [name])).rows[0].id).then((orgId) =>
+        withTx({ kind: 'org', orgId }, async (tx) => (await tx.query<{ n: number }>(sql)).rows[0].n),
+      );
+    const movables = (name: string, where = 'true') => inOrg(name, `SELECT count(*)::int AS n FROM org.movables WHERE ${where}`);
+    // 規格 2.2：林小姐 11 筆（含拆分出的一筆）、陳家 11 筆、好居投資 1 筆、王先生 3 筆、黃小姐 1 筆
+    expect(await movables('林小姐')).toBe(11);
+    expect(await movables('林小姐', "status = 'retired'")).toBe(2);
+    expect(await movables('陳家')).toBe(11);
+    expect(await movables('陳家', "status = 'retired'")).toBe(2);
+    expect(await movables('王先生')).toBe(3);
   }, 120_000);
 });
