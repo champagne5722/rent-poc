@@ -31,3 +31,75 @@ export async function copyContract(id: string, fetcher: typeof fetch = fetch): P
     return { ok: false, message: NETWORK_FAILED };
   }
 }
+
+export type RefetchResult = { ok: true; message: string } | { ok: false; message: string };
+
+const FILE_LABEL = { signed_pdf: '已簽 PDF', audit_trail: 'Audit Trail File' } as const;
+
+interface RefetchBody {
+  error?: string;
+  data?: { results?: { kind: keyof typeof FILE_LABEL; ok: boolean; error?: string }[] };
+}
+
+/** 補抓簽署服務商保存的文件（#942）。打既有的 POST /api/contracts/[id]/files；全成功回 200，有失敗回 207。 */
+export async function refetchFiles(id: string, fetcher: typeof fetch = fetch): Promise<RefetchResult> {
+  try {
+    const response = await fetcher(`/api/contracts/${encodeURIComponent(id)}/files`, { method: 'POST' });
+    const body = (await response.json().catch(() => ({}))) as RefetchBody;
+    if (!response.ok) return { ok: false, message: body.error ?? '補抓失敗，請再試一次' };
+    const failed = (body.data?.results ?? []).filter((r) => !r.ok);
+    if (failed.length > 0) {
+      const list = failed.map((r) => `${FILE_LABEL[r.kind] ?? r.kind}${r.error ? `（${r.error}）` : ''}`).join('、');
+      return { ok: false, message: `還有文件沒取回：${list}。稍後再試一次` };
+    }
+    return { ok: true, message: '已重新取得簽署服務商保存的文件，可以下載了' };
+  } catch {
+    return { ok: false, message: NETWORK_FAILED };
+  }
+}
+
+export type DownloadResult = { ok: true } | { ok: false; message: string };
+
+const DOWNLOAD_PATH = { signed_pdf: 'signed-pdf', audit_trail: 'audit-trail' } as const;
+const DEFAULT_NAME = { signed_pdf: 'signed.pdf', audit_trail: 'audit-trail.pdf' } as const;
+
+/** 瀏覽器端存檔：用暫時的連結觸發下載。 */
+export function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function fileNameOf(disposition: string | null, fallback: string): string {
+  const match = disposition?.match(/filename="?([^";]+)"?/);
+  return match ? match[1] : fallback;
+}
+
+/**
+ * 下載已簽 PDF 或 Audit Trail File（#942）。先用 fetch 取檔案：成功才存檔；
+ * 被擋下（模擬簽署與紙本簽署沒有 Audit Trail File 的 409、簽署服務商失敗的 502）時回 API 的說明，頁面顯示在按鈕旁，
+ * 不讓瀏覽器直接開到錯誤的 JSON。
+ */
+export async function downloadSignedFile(
+  id: string,
+  kind: keyof typeof DOWNLOAD_PATH,
+  fetcher: typeof fetch = fetch,
+  save: (blob: Blob, fileName: string) => void = saveBlob,
+): Promise<DownloadResult> {
+  try {
+    const response = await fetcher(`/api/contracts/${encodeURIComponent(id)}/${DOWNLOAD_PATH[kind]}`);
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as { error?: string };
+      return { ok: false, message: body.error ?? '下載失敗，請再試一次' };
+    }
+    save(await response.blob(), fileNameOf(response.headers.get('Content-Disposition'), DEFAULT_NAME[kind]));
+    return { ok: true };
+  } catch {
+    return { ok: false, message: NETWORK_FAILED };
+  }
+}

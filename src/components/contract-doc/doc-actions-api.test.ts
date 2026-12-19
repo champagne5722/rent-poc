@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { copyContract, voidContract } from './doc-actions-api';
+import { copyContract, downloadSignedFile, refetchFiles, voidContract } from './doc-actions-api';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -27,5 +27,51 @@ describe('copyContract', () => {
   it('409 與網路中斷', async () => {
     expect(await copyContract('C1', async () => json(409, { error: '僅已撤回或已拒簽的合約可複製為新草稿', code: 'contract_not_copyable' }))).toEqual({ ok: false, message: '僅已撤回或已拒簽的合約可複製為新草稿' });
     expect(await copyContract('C1', async () => { throw new TypeError('x'); })).toEqual({ ok: false, message: '網路連線失敗，請檢查連線後再試' });
+  });
+});
+
+describe('refetchFiles（#942）', () => {
+  it('打補抓 API；全部成功時回成功與下一步', async () => {
+    const fetcher = vi.fn(async () => json(200, { data: { results: [{ kind: 'signed_pdf', ok: true }], files: [] } }));
+    expect(await refetchFiles('C1', fetcher)).toEqual({ ok: true, message: '已重新取得簽署服務商保存的文件，可以下載了' });
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/files', { method: 'POST' });
+  });
+  it('部分失敗（207）：寫出失敗的文件名與原因，不當成成功', async () => {
+    const out = await refetchFiles('C1', async () => json(207, { data: { results: [{ kind: 'signed_pdf', ok: true }, { kind: 'audit_trail', ok: false, error: '簽署服務商逾時' }], files: [] } }));
+    expect(out).toEqual({ ok: false, message: '還有文件沒取回：Audit Trail File（簽署服務商逾時）。稍後再試一次' });
+  });
+  it('API 擋下、沒有原文、網路中斷', async () => {
+    expect(await refetchFiles('C1', async () => json(403, { error: '沒有權限' }))).toEqual({ ok: false, message: '沒有權限' });
+    expect(await refetchFiles('C1', async () => new Response('x', { status: 500 }))).toEqual({ ok: false, message: '補抓失敗，請再試一次' });
+    expect(await refetchFiles('C1', async () => { throw new TypeError('x'); })).toEqual({ ok: false, message: '網路連線失敗，請檢查連線後再試' });
+  });
+});
+
+describe('downloadSignedFile（#942）', () => {
+  const pdf = (headers: Record<string, string> = {}) => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'Content-Type': 'application/pdf', ...headers } });
+  it('成功時把檔案交給 save，檔名取自 Content-Disposition', async () => {
+    const save = vi.fn();
+    const fetcher = vi.fn(async () => pdf({ 'Content-Disposition': 'attachment; filename="signed-C1.pdf"' }));
+    expect(await downloadSignedFile('C1', 'signed_pdf', fetcher, save)).toEqual({ ok: true });
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/signed-pdf');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][1]).toBe('signed-C1.pdf');
+  });
+  it('Audit Trail File 走 audit-trail 端點；沒有檔名時用預設檔名', async () => {
+    const save = vi.fn();
+    const fetcher = vi.fn(async () => pdf());
+    await downloadSignedFile('C1', 'audit_trail', fetcher, save);
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts/C1/audit-trail');
+    expect(save.mock.calls[0][1]).toBe('audit-trail.pdf');
+  });
+  it('409（模擬簽署沒有稽核軌跡檔）與 502：顯示原文，不下載、不跳到 JSON', async () => {
+    const save = vi.fn();
+    expect(await downloadSignedFile('C1', 'audit_trail', async () => json(409, { error: '這份文件目前沒有 Audit Trail File 可提供' }), save)).toEqual({ ok: false, message: '這份文件目前沒有 Audit Trail File 可提供' });
+    expect(await downloadSignedFile('C1', 'signed_pdf', async () => json(502, { error: '取得已簽 PDF失敗：逾時' }), save)).toEqual({ ok: false, message: '取得已簽 PDF失敗：逾時' });
+    expect(save).not.toHaveBeenCalled();
+  });
+  it('沒有原文與網路中斷', async () => {
+    expect(await downloadSignedFile('C1', 'signed_pdf', async () => new Response('x', { status: 500 }), vi.fn())).toEqual({ ok: false, message: '下載失敗，請再試一次' });
+    expect(await downloadSignedFile('C1', 'signed_pdf', async () => { throw new TypeError('x'); }, vi.fn())).toEqual({ ok: false, message: '網路連線失敗，請檢查連線後再試' });
   });
 });

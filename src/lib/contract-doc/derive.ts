@@ -67,6 +67,10 @@ export interface ContractDocInput {
   canWrite: boolean;
   /** 登入者能不能重寄簽署通知與取得簽署連結（contract.resend 與 contract.sign_link）。決定這兩個操作與簽署人 email 是否下發。 */
   canSign: boolean;
+  /** 登入者能不能補抓簽署文件（contract.refetch_files）。沒給時視為不能（#942）。 */
+  canRefetch?: boolean;
+  /** 已完成的合約，簽署服務商保存的檔案有缺。載入時才查，沒給時視為沒有缺（#942）。 */
+  filesMissing?: boolean;
 }
 
 const money = (n: number) => `NT$ ${n.toLocaleString('en-US')}`;
@@ -201,6 +205,8 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
     canSign: input.canSign,
     hasCurrentSigner: currentSigner !== null,
     paper: contract.signing_method === 'paper',
+    canRefetch: input.canRefetch,
+    filesMissing: input.filesMissing,
   });
   const annex = contractEquipmentAnnex(contract.fields as EquipmentAnnexSnapshot);
   return {

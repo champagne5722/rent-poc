@@ -10,6 +10,7 @@ import { isUlid } from '../pg/ulid';
 import { toDbContext } from '../request-context';
 import { contractSubject, signing } from '../signing-module';
 import { contractDocOf, type ContractDocInput } from './derive';
+import { filesNeedRefetch } from './refetch';
 import { loadContractDocForMember } from './member-load';
 import type { ContractDocMemberView } from './member-view';
 import type { ContractDocView } from './view';
@@ -78,9 +79,13 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
         const result = await checkAccess(tx, action, { type: 'contract', id });
         canSign = canSign && (result.allowed || result.forbidden.reason === 'state_not_allowed');
       }
+      // 補抓只給主辦組織的 admin、staff（動作 contract.refetch_files，和補抓 API 同一條規則；API 用 ignoreCaseState，這裡也不看案件狀態）
+      const refetch = await checkAccess(tx, 'contract.refetch_files', { type: 'contract', id });
+      const canRefetch = refetch.allowed || refetch.forbidden.reason === 'state_not_allowed';
       return {
         canWrite,
         canSign,
+        canRefetch,
         contract,
         caseRecord: { id: caseRecord.id, title: caseRecord.title, caseKind: caseRecord.caseKind, state: caseRecord.state },
         hostName,
@@ -102,5 +107,7 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
 
   // 簽署任務在簽署模組，交易外讀（ADR-0012 決議 10），和舊版合約詳情相同
   const progress = await signing.getProgress(contractSubject(id));
-  return { kind: 'ok', doc: contractDocOf({ ...read, progress }) };
+  // 簽署文件有沒有缺只有補抓按鈕要用：已完成、而且登入者能補抓時才查
+  const filesMissing = read.canRefetch && read.contract.status === 'completed' ? filesNeedRefetch(await signing.listFiles(contractSubject(id))) : false;
+  return { kind: 'ok', doc: contractDocOf({ ...read, progress, filesMissing }) };
 }

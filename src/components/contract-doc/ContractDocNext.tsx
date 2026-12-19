@@ -9,7 +9,7 @@ import { Button } from '@/components/reui/ui/button';
 import { ResendConfirm, SignActionButtons, SignFeedbackView, useSignActions } from './SignActions';
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
-import { CopyButton, VoidButton } from './DocActionButtons';
+import { CopyButton, DownloadLink, RefetchButton, VoidButton } from './DocActionButtons';
 import { DOC_ACTION_LABELS, type DocActionKey } from '@/lib/contract-doc/actions';
 import type { ContractDocView, SignStatus } from '@/lib/contract-doc/view';
 import { NAV_LABEL } from '@/lib/nav/labels';
@@ -63,29 +63,33 @@ function actionHref(id: string, key: DocActionKey): { href: string; page: boolea
 }
 
 /** 用按鈕與確認視窗做的操作（#943）：不是連結，所以不在 actionHref 裡。 */
-const BUTTON_ACTIONS: readonly DocActionKey[] = ['copy', 'void'];
+const BUTTON_ACTIONS: readonly DocActionKey[] = ['copy', 'void', 'refetch_files'];
 
 function DocActions({ id, documentName, keys }: { id: string; documentName: string; keys: readonly DocActionKey[] }) {
-  const links = keys.flatMap((key) => {
-    const target = actionHref(id, key);
-    return target ? [{ key, ...target }] : [];
-  });
-  if (links.length === 0 && !keys.some((key) => BUTTON_ACTIONS.includes(key))) return null;
-  // 順序：下一步的主要動作（複製為新草稿）排第一，下載與預覽居中，危險動作（撤回）排最後
+  const hasControl = keys.some((key) => actionHref(id, key) !== null || BUTTON_ACTIONS.includes(key));
+  if (!hasControl) return null;
+  // 順序：下一步的主要動作（複製為新草稿）排第一，下載、補抓（#942）與預覽照 keys 的順序居中，危險動作（撤回）排最後
+  const middle = keys.filter((key) => key !== 'copy' && key !== 'void');
   return (
     <>
       {keys.includes('copy') && <CopyButton id={id} />}
-      {links.map(({ key, href, page }) => (
-        <Button key={key} asChild size="sm" variant={key === 'edit' ? 'default' : 'outline'}>
-          {page ? (
-            <Link href={href}>{DOC_ACTION_LABELS[key]}</Link>
-          ) : (
-            <a href={href} target={key === 'preview_pdf' ? '_blank' : undefined} rel={key === 'preview_pdf' ? 'noreferrer' : undefined}>
-              {DOC_ACTION_LABELS[key]}
-            </a>
-          )}
-        </Button>
-      ))}
+      {middle.map((key) => {
+        if (key === 'refetch_files') return <RefetchButton key={key} id={id} />;
+        const target = actionHref(id, key);
+        if (!target) return null;
+        if (key === 'signed_pdf' || key === 'audit_trail') return <DownloadLink key={key} id={id} kind={key} href={target.href} label={DOC_ACTION_LABELS[key]} />;
+        return (
+          <Button key={key} asChild size="sm" variant={key === 'edit' ? 'default' : 'outline'}>
+            {target.page ? (
+              <Link href={target.href}>{DOC_ACTION_LABELS[key]}</Link>
+            ) : (
+              <a href={target.href} target={key === 'preview_pdf' ? '_blank' : undefined} rel={key === 'preview_pdf' ? 'noreferrer' : undefined}>
+                {DOC_ACTION_LABELS[key]}
+              </a>
+            )}
+          </Button>
+        );
+      })}
       {keys.includes('void') && <VoidButton id={id} documentName={documentName} />}
     </>
   );
