@@ -1,11 +1,12 @@
 'use client';
 
-import { App as AntApp, Button, Flex, Input, QRCode, Typography } from 'antd';
+import { App as AntApp, Button, Flex, QRCode, Typography } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
+import { copyRequestLink, DEFAULT_OWNER_LABEL, REQUEST_LINK_TEXT } from '@/lib/request-link/copy-request-link';
 import styles from './mandate-requests.module.css';
 
-// 申請連結的顯示區：QR code、連結文字、複製按鈕、失效時間（MIL-206 畫面段，GitHub #253 抽出共用）。
+// 申請連結的顯示區：QR code、複製按鈕、失效時間（MIL-206 畫面段，GitHub #253 抽出共用）。畫面不顯示網址文字（#980）。
 // 產生連結後的結果頁與申請詳情重新產生連結後共用。連結的明碼只在產生與重新產生的回應出現一次，
 // 呼叫端把它放在記憶體，這個元件只負責顯示與複製。平台不寄信，沒有「寄給屋主」的按鈕。
 // 要放在 antd 的 App 底下，複製的結果用 message 顯示。
@@ -19,28 +20,28 @@ export interface RequestLinkPanelProps {
   deadline: string | null;
   /** 連結帶有業者代填的物件資料時為 true。 */
   hasDraft?: boolean;
+  /** 屋主的稱呼，寫在按鈕與複製回饋。一般申請由屋主自己填資料，建立時沒有姓名，預設「屋主」。 */
+  ownerName?: string;
 }
 
-export default function RequestLinkPanel({ url, kindLabel, deadline, hasDraft = false }: RequestLinkPanelProps) {
+const LINK_LABEL = '申請連結';
+
+export default function RequestLinkPanel({ url, kindLabel, deadline, hasDraft = false, ownerName = DEFAULT_OWNER_LABEL }: RequestLinkPanelProps) {
   const { message } = AntApp.useApp();
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      message.success('已複製連結');
-    } catch {
-      message.error('這個瀏覽器不能自動複製。請選取連結文字後自己複製。');
-    }
+    const outcome = await copyRequestLink(url, ownerName, LINK_LABEL);
+    if (outcome.ok) message.success(outcome.message);
+    else message.error(outcome.message);
   };
 
   return (
     <Flex gap="large" wrap align="flex-start">
       <QRCode value={url} type="svg" aria-label={`${kindLabel}連結的 QR code`} />
       <Flex vertical gap="middle" className={styles.linkColumn}>
-        <Input readOnly value={url} aria-label="申請連結" />
         <Flex gap="small" wrap>
           <Button type="primary" icon={<CopyOutlined aria-hidden />} onClick={() => void copy()}>
-            複製連結
+            {REQUEST_LINK_TEXT.button(ownerName, LINK_LABEL)}
           </Button>
         </Flex>
         {deadline && <Typography.Text type="secondary">連結有效到 {formatTaipeiDateTime(deadline)}，之後失效。</Typography.Text>}

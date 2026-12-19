@@ -215,10 +215,10 @@ describe('狀態五：連結已產生', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it('primary 只有「複製連結」，連結有效期維持原樣，卡片標題「給屋主的連結」在，平台不寄信只出現一次', () => {
+  it('primary 只有「複製給屋主的申請連結」，連結有效期維持原樣，卡片標題「給屋主的連結」在，平台不寄信只出現一次', () => {
     const html = renderGenerated();
     expect(primaryCount(html)).toBe(1);
-    expect(html).toMatch(/ant-btn-color-primary[^>]*>(?:(?!<\/button>).)*複製連結/);
+    expect(html).toMatch(/ant-btn-color-primary[^>]*>(?:(?!<\/button>).)*複製給屋主的申請連結/);
     expect(html).toContain('連結有效到');
     expect(html.split(NO_MAIL)).toHaveLength(2);
     expect(html).toContain('給屋主的連結');

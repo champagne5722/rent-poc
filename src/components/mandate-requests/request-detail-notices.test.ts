@@ -84,7 +84,7 @@ function render(req: PracticeMandateRequest, extra: Partial<PracticeRequestDetai
 
 const alertCount = (html: string) => html.match(/class="ant-alert /g)?.length ?? 0;
 const primaryCount = (html: string) => html.match(/ant-btn-color-primary/g)?.length ?? 0;
-// 按鈕的標記：從 <button 開始，到標籤文字的 <span> 為止（複製連結有圖示，兩個中文字的按鈕 antd 會在字中間補空白）
+// 按鈕的標記：從 <button 開始，到標籤文字的 <span> 為止（複製按鈕有圖示；兩個中文字的按鈕 antd 會在字中間補空白）
 const buttonOf = (html: string, label: string): string | null => {
   const spaced = label.length === 2 ? `${label[0]}\\s?${label[1]}` : label;
   return html.match(new RegExp(`<button[^>]*>(?:(?!</button>)[\\s\\S])*?<span>${spaced}</span>`))?.[0] ?? null;
@@ -123,9 +123,9 @@ describe('申請詳情（業者版）：剛重新產生連結', () => {
     expect(html).toContain('離開這一頁後不能再顯示連結。平台不寄信，請自己把連結或 QR code 交給屋主。');
   });
 
-  it('唯一的主要按鈕是「複製連結」，「重新產生連結」是 default', () => {
+  it('唯一的主要按鈕是「複製給屋主的申請連結」，「重新產生連結」是 default', () => {
     expect(primaryCount(html)).toBe(1);
-    expect(isPrimary(html, '複製連結')).toBe(true);
+    expect(isPrimary(html, '複製給屋主的申請連結')).toBe(true);
     expect(buttonOf(html, '重新產生連結')).not.toBeNull();
     expect(isPrimary(html, '重新產生連結')).toBe(false);
   });
@@ -138,7 +138,7 @@ describe('申請詳情（業者版）：剛重新產生連結', () => {
     expect(link).toBeGreaterThan(next);
     expect(link).toBeLessThan(draft);
     expect(html.indexOf('舊連結已失效')).toBeLessThan(next);
-    expect(html).toContain('https://example.test/request/ABC');
+    expect(html).not.toContain('https://example.test/request/ABC');
     expect(html).toContain('連結有效到');
   });
 
