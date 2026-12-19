@@ -11,7 +11,7 @@ import ContractNotice from '@/components/ContractNotice';
 import StatusTag from '@/components/StatusTag';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { requestLinkUrl } from '@/lib/mandate-requests/view';
-import { draftState, DRAFT_STATE_TEXT, managementEntry, showUnitsSection, type DraftFailure } from '@/lib/mandate-requests/practice-detail';
+import { draftState, DRAFT_ENTRY_AVAILABLE, DRAFT_STATE_TEXT, managementEntry, showUnitsSection, type DraftFailure } from '@/lib/mandate-requests/practice-detail';
 import {
   canEndRequest,
   DECLINE_CONFIRM_TEXT,
@@ -251,7 +251,7 @@ function PracticeRequestDetailBody({
   };
 
   const mayReissue = canReissueLink && request.status === 'pending_owner';
-  const hasDraftButton = entry.caseId !== null || entry.state === 'ready' || entry.state === 'principal_unavailable';
+  const hasDraftButton = entry.caseId !== null || (DRAFT_ENTRY_AVAILABLE && (entry.state === 'ready' || entry.state === 'principal_unavailable'));
   // 主要按鈕至多一顆：剛重新產生時，「複製連結」是 primary，這裡的「重新產生連結」改 default。
   // 「接受」與「不接受」是決策，兩顆都 default（不替使用者預設答案）。
   const actions = mayReissue ? (

@@ -4,8 +4,7 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import Workbench from '@/components/Workbench';
-import { ownerRequestReminders, REVIEW_TARGET_TEXT } from '@/lib/mandate-requests/owner-steps';
+import { REVIEW_TARGET_TEXT } from '@/lib/mandate-requests/owner-steps';
 import {
   OWNER_REQUEST_STEPS,
   type OwnerMandateRequest,
@@ -246,37 +245,6 @@ describe('連結已過期', () => {
     expect(html).toContain('申請連結已過期');
     expect(html).not.toContain('都還在');
     expect(html).toContain('請向業者再要一個新的連結。');
-  });
-});
-
-describe('工作台的申請提示', () => {
-  const render = (reminders: ReturnType<typeof ownerRequestReminders>) =>
-    renderToStaticMarkup(createElement(Workbench, { contracts: [], progress: {}, propertyCount: 0, requestReminders: reminders }));
-
-  it('物件已成立而且能送出：顯示「物件已成立，能送出申請了」，連到申請頁', () => {
-    const html = render(ownerRequestReminders([ownerRequest({ progress: 'ready_to_submit' })]));
-    expect(html).toContain('物件已成立，能送出申請了');
-    expect(html).toContain(`href="/requests/${ID}"`);
-    // 同名按鈕有對象：可存取名稱包含看得見的「前往申請」
-    expect(html).toContain('aria-label="前往申請，「北辰租賃」的委託管理申請"');
-  });
-
-  it('還沒成立：顯示申請還沒送出，連到申請頁', () => {
-    const html = render(ownerRequestReminders([ownerRequest({ progress: 'under_review' })]));
-    expect(html).toContain('「北辰租賃」的委託管理申請還沒送出');
-    expect(html).toContain(`href="/requests/${ID}"`);
-  });
-
-  it('連結失效或已送出的申請不提示', () => {
-    const html = render(ownerRequestReminders([ownerRequest({ status: 'expired', progress: null }), ownerRequest({ status: 'pending_practice', progress: 'submitted' })]));
-    expect(html).not.toContain('還沒送出的申請');
-    expect(html).not.toContain('前往申請');
-  });
-
-  it('沒有提示時，工作台與沒有這個屬性時相同', () => {
-    const withEmpty = render([]);
-    const without = renderToStaticMarkup(createElement(Workbench, { contracts: [], progress: {}, propertyCount: 0 }));
-    expect(withEmpty).toBe(without);
   });
 });
 

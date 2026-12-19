@@ -9,6 +9,7 @@ import {
   listCurrentPartyRelations,
   type CaseRecord,
 } from '@/lib/case-store';
+import { loadCaseDocumentViews } from '@/lib/case-documents/view';
 import { caseIdOf, caseNotFound, type CaseRouteCtx } from '@/lib/case-store/route';
 import { jsonOk } from '@/lib/http';
 import { inOrgTxAs } from '@/lib/org-route';
@@ -57,6 +58,9 @@ export async function GET(_request: NextRequest, { params }: CaseRouteCtx) {
         members,
         contracts,
         events,
+        // 其他簽署文件（附件二、不動產說明書）的編號與狀態，只給主辦組織（#903）。
+        // 舊的案件頁由載入函式帶出，新版案件詳情只顯示項目、沒有文件編號，要模擬簽署或下載已簽檔的人從這裡取編號
+        documents: record.orgId === rc.orgId ? await loadCaseDocumentViews(tx, record) : [],
         // 畫面用它決定要不要顯示「加入共同承租人」。真正的檢查在寫入的 route
         canManageMembers: manage.allowed,
       },

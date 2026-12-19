@@ -114,6 +114,8 @@ describe('包租案件的來源申請（MIL-210 畫面段）', () => {
     expect(parseNewCaseParams({ property: ID, kind: 'master_lease', request: 'not-a-ulid' })).toEqual({ propertyId: ID, kind: 'master_lease' });
   });
 
+  // 「從申請建立包租案件必須帶 request_id」的業務規則由這條與 API 的 contracts.case-kind.route.test.ts 守住。
+  // 舊精靈（NewContractWizard）與它的原始碼斷言在 #903 移除，#948 在新版建立入口接回時，必須改用 newCaseBody 並補元件測試。
   it('精靈送出的 body：包租案件帶 request_id，其他案件種類沒有', () => {
     expect(newCaseBody({ propertyId: ID, kind: 'master_lease', requestId: REQUEST_ID })).toEqual({
       property_id: ID,

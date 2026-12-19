@@ -41,15 +41,16 @@ test('MIL-184 audit：案件列表、案件詳情、屋主端案件詳情', asyn
     expect(caseId).not.toBe('');
     expect((await page.request.post(`/api/contracts/${contractId}/send`)).ok()).toBe(true);
 
-    const targets: Array<{ id: string; url: string; ready: string }> = [
-      { id: 'cases-list', url: '/cases', ready: '案件列表' },
-      { id: 'case-detail', url: `/cases/${caseId}`, ready: '案件屬性' },
-      { id: 'owner-case-detail', url: `/owner/cases/${caseId}`, ready: '案件屬性' },
+    const targets: Array<{ id: string; url: string; ready: string; ledger: boolean }> = [
+      { id: 'cases-list', url: '/cases', ready: '案件列表', ledger: false },
+      // 新版案件詳情沒有帳務設定（舊的案件詳情在 #903 移除），只有屋主端還用舊的案件詳情
+      { id: 'case-detail', url: `/cases/${caseId}`, ready: '文件項目', ledger: false },
+      { id: 'owner-case-detail', url: `/owner/cases/${caseId}`, ready: '案件屬性', ledger: true },
     ];
     for (const t of targets) {
       await page.goto(t.url);
       await expect(page.getByText(t.ready).first()).toBeVisible({ timeout: 60_000 });
-      if (t.id !== 'cases-list') await expect(page.getByText('押金台帳').first()).toBeVisible({ timeout: 30_000 });
+      if (t.ledger) await expect(page.getByText('押金台帳').first()).toBeVisible({ timeout: 30_000 });
       await page.waitForLoadState('networkidle').catch(() => undefined);
       const { stdout } = await execFileAsync(IMPECCABLE, ['detect', '--cdp', String(CDP_PORT), '--target', new URL(page.url()).pathname, '--json', '--no-config'], {
         maxBuffer: 20 * 1024 * 1024,

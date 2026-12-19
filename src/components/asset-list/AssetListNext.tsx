@@ -58,7 +58,7 @@ const isProperty = (row: AssetListRow): row is PropertyAssetRow => row.view === 
 const optionOf = <T extends string>(values: readonly T[], labels: Record<T, string>) => values.map((v) => ({ value: v, label: labels[v] }));
 
 /** account 是 undefined 時是資料庫的資料，列的連結開到物件詳情（資料庫的編號）。 */
-export function assetListConfig(rows: readonly AssetListRow[], account: string | undefined, onInitiate: (row: PropertyAssetRow, action: AssetFlowAction) => void): ListConfig<AssetListRow> {
+export function assetListConfig(rows: readonly AssetListRow[], account: string | undefined, onInitiate: (row: PropertyAssetRow, action: AssetFlowAction) => void, canRegister = false): ListConfig<AssetListRow> {
   const locations = [...new Set(rows.flatMap((r) => (isProperty(r) ? [] : [r.location])))].sort((a, b) => (a === NO_LOCATION ? 1 : b === NO_LOCATION ? -1 : a.localeCompare(b, 'zh-Hant')));
   const hasMovable = rows.some((r) => !isProperty(r));
   const hasProperty = rows.some(isProperty);
@@ -127,6 +127,9 @@ export function assetListConfig(rows: readonly AssetListRow[], account: string |
       peek: (row) => <AssetListPeek key={row.id} row={row} timelineHref={detailHref(row, 'cases')} />,
       href: (row) => detailHref(row) ?? null,
     },
+    // 頁首右側的建立動作（backoffice-ui：列表頁的建立動作在頁首右側）。登錄物件的權限與 /properties/new 相同（property.manage）。
+    // 舊列表的登錄入口在 #903 移除，這裡接回；示範資料不寫入，不顯示。
+    create: { label: '新增物件', href: '/properties/new', allowed: canRegister },
     rowMenu: { label: '發起流動' },
     rowActions: (row) => (isProperty(row) ? row.actions.map((a) => ({ id: a.kind, label: a.label, onSelect: () => onInitiate(row, a) })) : []),
     empty: { reason: '目前沒有資產。你的物件與動產，或你受託的物件，會出現在這裡。' },
@@ -138,12 +141,14 @@ export interface AssetListNextProps {
   /** 目前看的是哪一個示範帳號。沒有帶（undefined）是資料庫的資料。 */
   account?: string;
   accounts?: readonly { email: string; label: string }[];
+  /** 能不能登錄物件（property.manage）。只有資料庫的畫面傳，示範資料不顯示登錄入口。 */
+  canRegister?: boolean;
 }
 
 /** 資料庫的資料還沒有的部分，頁首的說明。健康度的推導範圍見 lib/asset-list/live-health.ts。 */
 export const LIVE_HEALTH_NOTE = '健康度依案件、租期、刊登與修繕判斷，帳務的資料還沒有寫入。';
 
-export default function AssetListNext({ rows, account, accounts = [] }: AssetListNextProps) {
+export default function AssetListNext({ rows, account, accounts = [], canRegister = false }: AssetListNextProps) {
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
   // 對話框關閉時只把 open 關掉、留著內容，淡出的過程中字才不會消失
@@ -154,8 +159,8 @@ export default function AssetListNext({ rows, account, accounts = [] }: AssetLis
       assetListConfig(rows, account, (row, action) => {
         setInitiating({ row, action });
         setDialogOpen(true);
-      }),
-    [rows, account],
+      }, account === undefined && canRegister),
+    [rows, account, canRegister],
   );
   const switchAccount = (email: string) => startSwitch(() => router.push(`/properties?account=${encodeURIComponent(email)}`));
   const caseName = initiating?.action.label.replace(/^新增/, '') ?? '';
