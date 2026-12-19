@@ -17,7 +17,7 @@ const MANDATE_KINDS: ReadonlySet<NewCaseKind> = new Set(['management', 'letting_
 
 /** 委託管理與委託租賃被擋下時的去處（沒有物件可去）：執業主體與人員的問題去執業頁，其餘回到申請。 */
 function mandateBlockedNext(code: string | undefined, requestId: string | undefined): CreationBlockedNext {
-  if (code === 'practice_entity_not_verified' || code === 'no_signable_manager' || code === 'no_signable_broker') return creationBlockedNext(code, '');
+  if (code === 'practice_entity_not_verified' || code === 'no_signable_manager' || code === 'no_signable_broker' || code === 'host_org_not_allowed') return creationBlockedNext(code, '');
   return requestId ? { href: `/requests/${requestId}`, label: '回到申請' } : { href: '/requests', label: '前往申請' };
 }
 
@@ -35,7 +35,10 @@ export async function submitNewCase(
     if (response.ok) {
       return body.data?.id ? { ok: true, href: `/contracts/${encodeURIComponent(body.data.id)}` } : { ok: false, message: FAILED };
     }
-    if (response.status === 404) return { ok: false, message: body.error ?? '找不到這件資產', next: { href: '/properties', label: '回到資產' } };
+    if (response.status === 404) {
+      if (MANDATE_KINDS.has(input.kind)) return { ok: false, message: body.error ?? '找不到這份申請', next: mandateBlockedNext(undefined, input.requestId) };
+      return { ok: false, message: body.error ?? '找不到這件資產', next: { href: '/properties', label: '回到資產' } };
+    }
     if (response.status === 409) {
       const sourced = isRequestSourcedKind(input.kind) ? input.requestId : undefined;
       const next = MANDATE_KINDS.has(input.kind) ? mandateBlockedNext(body.code, sourced) : creationBlockedNext(body.code, input.propertyId ?? '', sourced);

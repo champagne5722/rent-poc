@@ -92,6 +92,12 @@ describe('submitNewCase：委託管理與委託租賃（#948）', () => {
     expect(plain).toMatchObject({ ok: false, next: { href: `/requests/${RID}`, label: '回到申請' } });
   });
 
+  it('找不到申請（404）：不說找不到資產，去處是回到申請；屋主組織被擋下去資產列表', async () => {
+    expect(await submitNewCase({ kind: 'management', requestId: RID }, async () => json(404, {}))).toEqual({ ok: false, message: '找不到這份申請', next: { href: `/requests/${RID}`, label: '回到申請' } });
+    const host = await submitNewCase({ kind: 'management', requestId: RID }, async () => json(409, { error: '屋主組織不能建立', code: 'host_org_not_allowed' }));
+    expect(host).toMatchObject({ ok: false, next: { href: '/properties' } });
+  });
+
   it('網路中斷：沒有去處', async () => {
     expect(await submitNewCase({ kind: 'management', requestId: RID }, async () => { throw new TypeError('x'); })).toEqual({ ok: false, message: '網路連線失敗，請檢查連線後再試' });
   });

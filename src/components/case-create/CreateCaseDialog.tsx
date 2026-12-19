@@ -38,6 +38,8 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
   const router = useRouter();
   const [choices, setChoices] = useState<AssetChoice[] | null>(null);
   const [requests, setRequests] = useState<RequestLite[] | null>(null);
+  // 申請清單讀失敗時，委託管理與委託租賃不能說「沒有申請」，要說讀不到
+  const [requestsFailed, setRequestsFailed] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   // 資產清單讀失敗時不記住：下次打開再讀一次
   const [choicesFailed, setChoicesFailed] = useState(false);
@@ -90,10 +92,14 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
     fetch('/api/mandate-requests')
       .then(async (res) => {
         const body = (await res.json().catch(() => ({}))) as { data?: RequestLite[] };
-        if (!cancelled) setRequests(res.ok && Array.isArray(body.data) ? body.data : []);
+        if (cancelled) return;
+        setRequestsFailed(!(res.ok && Array.isArray(body.data)));
+        setRequests(res.ok && Array.isArray(body.data) ? body.data : []);
       })
       .catch(() => {
-        if (!cancelled) setRequests([]);
+        if (cancelled) return;
+        setRequestsFailed(true);
+        setRequests([]);
       });
     return () => {
       cancelled = true;
@@ -169,7 +175,8 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
 
   // 建立前就知道會被擋下的原因：轉租沒有生效的包租；要選資產時，未核對的資產
   const known = effectiveKind === 'lease' || effectiveKind === 'master_lease' ? (!asset ? (target?.blocked ?? null) : null) : null;
-  const preBlocked = option.blocked ?? known;
+  const mandateLoadFailed = requestsFailed && (effectiveKind === 'management' || effectiveKind === 'letting_mandate');
+  const preBlocked = mandateLoadFailed ? { message: '載入申請失敗，請關閉後再試一次。' } : (option.blocked ?? known);
   const notice: BlockedNotice | null = serverNotice ?? (loadError ? { message: loadError } : preBlocked);
   const waitingForKinds = effectiveKind === 'sublease' && !!targetId && availableKinds === null;
   const needsSource = isRequestSourcedKind(effectiveKind) && source === null;

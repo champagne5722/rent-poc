@@ -47,6 +47,12 @@ describe('mandateSources：已接受的委託管理與委託租賃申請（#948�
     ]);
   });
 
+  it('委託租賃：沒有租賃單位編號的單位不列', () => {
+    const r = req('R1', ['U1', 'U2'], { kind: 'letting_mandate' });
+    r.units = [{ property_id: 'U1' }, { property_id: 'U2', rental_unit_id: 'RU2' }];
+    expect(mandateSources('letting_mandate', [r], ['U1', 'U2']).map((x) => x.rentalUnitId)).toEqual(['RU2']);
+  });
+
   it('依接受時間由早到晚', () => {
     const requests = [req('R2', ['U1'], { kind: 'management' }), req('R1', ['U1'], { kind: 'management', accepted_at: '2026-11-01T00:00:00Z' })];
     expect(mandateSources('management', requests, ['U1']).map((s) => s.requestId)).toEqual(['R1', 'R2']);

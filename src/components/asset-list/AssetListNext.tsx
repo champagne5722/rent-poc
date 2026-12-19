@@ -23,7 +23,7 @@ import {
 import type { ListConfig, ListRule } from '@/lib/list-workspace/types';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import CreateCaseDialog from '@/components/case-create/CreateCaseDialog';
-import type { NewCaseKind } from '@/lib/property-case-entry';
+import { isNewCaseKind, type NewCaseKind } from '@/lib/property-case-entry';
 import AssetListPeek from './AssetListPeek';
 
 // 新版資產列表（#873，規格 docs/ui/list-spec.md 列表 1、3，ADR-0113 決議 2 到 4）。
@@ -149,7 +149,8 @@ export default function AssetListNext({ rows, canRegister = false }: AssetListNe
       assetListConfig(
         rows,
         (row, action) => {
-          setCreating({ row, kind: action.kind as NewCaseKind });
+          if (!isNewCaseKind(action.kind)) return;
+          setCreating({ row, kind: action.kind });
           setCreateOpen(true);
         },
         canRegister,

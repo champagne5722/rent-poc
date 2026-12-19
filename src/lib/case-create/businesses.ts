@@ -53,11 +53,12 @@ export function mandateSources(kind: MandateKind, requests: readonly RequestLite
       const covered = (r.units ?? []).filter((u) => mine.has(u.property_id));
       if (covered.length === 0) return [];
       if (kind === 'management') return [{ requestId: r.id, propertyId: covered[0]!.property_id, unitCount: covered.length }];
-      return covered.map((u) => ({
+      // 沒有租賃單位編號就送不出去，不列（同一份申請的兩個單位也會共用同一個選單值）
+      return covered.filter((u) => u.rental_unit_id).map((u) => ({
         requestId: r.id,
         propertyId: u.property_id,
         unitCount: 1,
-        ...(u.rental_unit_id ? { rentalUnitId: u.rental_unit_id } : {}),
+        rentalUnitId: u.rental_unit_id,
         ...(u.name ? { unitName: u.name } : {}),
       }));
     });
