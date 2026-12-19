@@ -65,7 +65,7 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
 - 官方機制：`GET /v1/sign_tasks/share_link?task_ids=...&email=<簽署人>`（scope `sign_tasks.general.write`），回 `{ data: { share_link } }`，可加 `redirect_url`（簽完導回）與 `short=true`。搭配建立任務時 `stage_setting.informable: false`（不寄邀請信）就是官方的「系統自行派發簽署連結」模式，也允許 iframe 內嵌。
 - ⚠️ 參數名實測是 `task_ids`（reference 寫 `task_ids[]` 會被打回 `400998`）。
 - ✅ **403002 已解除**（2026-08-02 實測）：client credentials token 對 task 470 呼叫成功回 `data.share_link`（`https://sandbox.dottedsign.com/task?code=<JWT>`）。2026-08-01 曾一律回 `403002 not allow for this action`（當時已排除 owner、`informable`、scope 等假設，研判是 Application 層級閘門），未改任何設定即恢復，原因不明；若復發，優先向點點簽支援查 Application 動作閘門。系統的「取得簽署連結」按鈕（`GET /api/contracts/[id]/sign-link`）已走此端點。
-- ⚠️ **resend 在 sandbox 不可用**（2026-08-02 實測）：`POST /v1/sign_tasks/resend` 一律回 `403036 task_not_accessible`，任務的 `access_info.resend` 為 `false`；建立任務時帶 `stage_setting.informable: true` 也一樣（task 471 實驗）。研判與 sandbox 不寄信同源，正式環境待驗證。系統的「重寄簽署通知」按鈕在 sandbox 會顯示對應錯誤說明。
+- ✅ **重寄通知（#1026 修正）**：重寄通知信走 `POST /v1/sign_tasks/email_request`，body `{ task_id, email }`，`email` 是當前待簽的簽署人（官方 1.0.13 新增，回應 `email_infos`）。舊程式打 `POST /v1/sign_tasks/resend`，那是「重送任務」（Resend a task，回應是任務編號），只有已結束的任務能用，進行中的任務 `access_info.resend` 為 `false`，一律回 `403036 task_not_accessible`。2026-08-02 的實測（task 470、471）只證明「進行中任務不能重送任務」，當時推測成「sandbox 不寄信所以 resend 不可用」，帶 `stage_setting.informable: true` 的實驗同樣是在打這個端點。依官方端點定義推定根因是端點選錯，不是沙盒的限制（本機不連沙盒，沒有重現舊錯誤的實測）。adapter 的 `resend(taskRef, email)` 已改，不再把 `task_not_accessible` 轉成「sandbox 不提供 resend」。沙盒對 `email_request` 的實際回應由部署後驗收的「點點簽沙盒：簽署連結與重寄」項目驗證，見下一節。
 - Sandbox 不寄邀請信，測試時簽署人要從點點簽系統內開啟任務；正式環境預設會寄。
 - Embedded signing（iframe SDK）需 Business/Enterprise 方案 + `embedded_signing` scope（見 ADR-0003），PoC 未使用。
 
@@ -221,18 +221,20 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
    - [x] 下載連結回應形狀（`data.task`，302 轉址）
    - [x] 執行中任務的 void（task 471 實測成功；⚠️ start 後立即 void 曾回 403，稍候重試即成功，疑為非同步建立的 race）
    - [x] 拒簽流程（`declined` 事件）：2026-11-08 實測，見上方 MIL-54 一節
-   - [ ] resend（重寄通知）sandbox 一律 403036，需正式環境驗證（步驟見下節）
+   - [x] 重寄通知：改打 `email_request`（#1026），沙盒的結果由部署後驗收驗證；「重送任務」的 `resend` 不是這個功能
    - [x] 完成時自動保存兩份文件：2026-11-08 以任務 349 實測，`GET /api/contracts/[id]/files` 兩筆皆 `saved`，下載端點回 200。實測時檔案仍存在 `data/contract-files/`，MIL-58 之後改存 `data/sign-task-files/<簽署任務 id>/`
    - [ ] `audit_trail` 下載得到的確實是稽核文件（格式文件未載明，推測為 PDF）、把檔案刪掉後 `POST /api/contracts/[id]/files` 能補抓回來，尚未實測
 
-## 接正式環境時的 resend 驗證清單
+## 部署後驗收與簽完（#1026）
 
-resend 卡的是 sandbox 環境本身（`access_info.resend: false`），接正式環境時照此驗證：
+部署後驗收（`scripts/ci/demo-acceptance.mjs`，`docs/deployment.md` 的「部署後驗收」）有一項「點點簽沙盒：簽署連結與重寄」：確認示範站是 live 模式、簽署中的合約能取得點點簽的簽署連結、重寄簽署通知回 200。種子（#973）在重建示範資料時已向沙盒建立簽署中文件的真任務，所以這一項同時證明送簽到沙盒成功。
+
+「簽完到合約生效」沒有放進自動驗收。技術上做得到：用簽署連結的 `code` 走上方的 Quick Sign（consent、read、上傳簽名、sign），webhook 回示範站後合約會生效。做不到的是資料：簽完會讓那份合約永久完成，種子的簽署中文件只能簽一次，之後示範站少了簽署中的示範資料，每次部署都得重建。每次驗收需要一份用完即丟的新合約，建一份新合約要先有已通過文件核對的物件、執業人員與審閱期，這一整串準備不屬於驗收。建議另開票：在示範資料重建流程（`scripts/demo-reset`）加一份「驗收專用」的簽署中合約，驗收簽完這一份，並讓重建流程在驗收後補一份新的。
+
+## 接正式環境時的重寄驗證清單
+
+重寄改打 `email_request` 之後，沙盒是否真的寄信仍不確定（沙盒一律不寄邀請信）。接正式環境時照此驗證：
 
 1. 前置：正式後台建立 Application，`.env.local` 改 `DOTTEDSIGN_API_BASE=https://api.dottedsign.com` 與正式 client id/secret，webhook URL 在正式後台重新設定。⚠️ 正式環境送簽消耗方案任務額度、會真的寄信，測試合約甲乙雙方都填自己的信箱（+alias 手法）。
-2. 送簽測試合約，確認乙方邀請信寄達（email 通道有效是 resend 有意義的前提）。
-3. `GET /v1/sign_tasks?task_id=<id>` 看 `access_info.resend`。此步驟直接裁決假設：
-   - `true` → 證實限制只在 sandbox，續走步驟 4。
-   - `false` → 假設錯誤，限制在 client credentials token 或方案等級，向點點簽支援確認，再決定「重寄簽署通知」按鈕去留。
-4. 按合約頁「重寄簽署通知」，驗兩件事：route 回 200 帶 `resent_to`；信箱再收到一封通知信。
-5. 通過後把上方檢查清單的 resend 項打勾，並刪除 `src/lib/signing-module/dottedsign-adapter.ts` 的 `resend` 中把 `task_not_accessible` 轉成「sandbox 不提供 resend」的訊息對應，讓真正的 403 原樣浮出。
+2. 送簽測試合約，確認乙方邀請信寄達（email 通道有效是重寄有意義的前提）。
+3. 按合約頁「重寄簽署通知」，驗兩件事：route 回 200 帶 `resent_to`；信箱再收到一封通知信。

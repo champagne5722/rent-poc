@@ -455,7 +455,16 @@ export function createSigningModule({
       // 依任務自己的服務商分派。服務商沒有啟用時在這裡拒絕，列轉為失敗等重試
       const taskProvider = providerOfTask(task);
       if (row.action === 'void_sign_task') await taskProvider.voidTask(task.taskRef);
-      else await taskProvider.resend(task.taskRef);
+      else {
+        // 重寄對準派送當下的當前簽署人。重試時輪到下一位，通知就寄給下一位
+        const signer = currentSignerOf(task);
+        if (!signer) {
+          const reason = '簽署任務沒有待簽方';
+          await db.inOrg(ctx, (tx) => completeOutbox(tx, row.id, { status: 'skipped', note: reason }));
+          return { kind: 'skipped', reason };
+        }
+        await taskProvider.resend(task.taskRef, signer.email);
+      }
     } catch (e) {
       const error = errorMessage(e);
       const status = await db.inOrg(ctx, (tx) => failOutbox(tx, row, error));

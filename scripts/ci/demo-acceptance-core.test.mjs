@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { authHeadersFor, basicAuthHeader, failedItems, isPdf, parseOtpCode, redact, renderSummary, runCheck, shouldSendAuth } from './demo-acceptance-core.mjs';
+import { authHeadersFor, basicAuthHeader, failedItems, isPdf, parseOtpCode, redact, renderSummary, runCheck, sandboxSigningFlow, shouldSendAuth, signingContractIds } from './demo-acceptance-core.mjs';
 
 const row = (to, code) => `<tr><td>10:00</td><td>${to}</td><td>login</td><td>${code}</td></tr>`;
 
@@ -104,4 +104,69 @@ test('authHeadersFor：同 origin 回 Authorization，其他回空物件', () =>
   assert.deepEqual(authHeadersFor('https://demo.example.run.app/demo/otp', cfg), { Authorization: basicAuthHeader('verify', 'pw') });
   assert.deepEqual(authHeadersFor('https://other.test/', cfg), {});
   assert.deepEqual(authHeadersFor('https://demo.example.run.app/', { ...cfg, password: '' }), {});
+});
+
+// 點點簽沙盒的簽署連結與重寄（#1026）。傳進來的函式是假的服務端，不碰網路。
+const SIGNING = { id: 'C1', status: 'awaiting_tenant' };
+const sandboxLink = 'https://sandbox.dottedsign.com/task?code=abc';
+const okSteps = (over = {}) => ({
+  isMock: async () => false,
+  listContracts: async () => [{ id: 'D0', status: 'draft' }, SIGNING],
+  getSignLink: async () => ({ status: 200, body: { data: { sign_link: sandboxLink, email: 'a@example.com' } } }),
+  resend: async () => ({ status: 200, body: { data: { resent_to: 'a@example.com' } } }),
+  ...over,
+});
+
+test('signingContractIds：只取簽署中的合約', () => {
+  const ids = signingContractIds([
+    { id: 'a', status: 'draft' },
+    { id: 'b', status: 'awaiting_tenant' },
+    { id: 'c', status: 'awaiting_practitioner' },
+    { id: 'd', status: 'awaiting_landlord' },
+    { id: 'e', status: 'completed' },
+  ]);
+  assert.deepEqual(ids, ['b', 'c', 'd']);
+});
+
+test('sandboxSigningFlow：取得簽署連結後重寄，兩步都成功才通過，回傳走過的合約', async () => {
+  const calls = [];
+  const out = await sandboxSigningFlow(okSteps({
+    getSignLink: async (id) => { calls.push(['link', id]); return { status: 200, body: { data: { sign_link: sandboxLink } } }; },
+    resend: async (id) => { calls.push(['resend', id]); return { status: 200, body: { data: { resent_to: 'a@example.com' } } }; },
+  }));
+  assert.deepEqual(calls, [['link', 'C1'], ['resend', 'C1']]);
+  assert.equal(out.contractId, 'C1');
+});
+
+test('sandboxSigningFlow：示範站是 mock 模式時失敗，並說明要開點點簽', async () => {
+  await assert.rejects(sandboxSigningFlow(okSteps({ isMock: async () => true })), /mock 模式.*DOTTEDSIGN_ENABLED/);
+});
+
+test('sandboxSigningFlow：沒有簽署中的合約時失敗', async () => {
+  await assert.rejects(sandboxSigningFlow(okSteps({ listContracts: async () => [{ id: 'D0', status: 'draft' }] })), /沒有簽署中的合約/);
+});
+
+test('sandboxSigningFlow：簽署連結不是點點簽的網址時失敗', async () => {
+  const getSignLink = async () => ({ status: 200, body: { data: { sign_link: 'https://evil.example/task' } } });
+  await assert.rejects(sandboxSigningFlow(okSteps({ getSignLink })), /不是點點簽/);
+});
+
+test('sandboxSigningFlow：取得連結回非 200 時，換下一份合約，全部失敗才失敗並帶最後的原因', async () => {
+  const seen = [];
+  const out = await sandboxSigningFlow(okSteps({
+    listContracts: async () => [{ id: 'X', status: 'awaiting_tenant' }, { id: 'Y', status: 'awaiting_tenant' }],
+    getSignLink: async (id) => { seen.push(id); return id === 'X' ? { status: 502, body: { error: '點點簽 API 失敗' } } : { status: 200, body: { data: { sign_link: sandboxLink } } }; },
+  }));
+  assert.deepEqual(seen, ['X', 'Y']);
+  assert.equal(out.contractId, 'Y');
+  await assert.rejects(sandboxSigningFlow(okSteps({ getSignLink: async () => ({ status: 502, body: { error: '點點簽 API 失敗' } }) })), /502.*點點簽 API 失敗/);
+});
+
+test('sandboxSigningFlow：重寄回非 200 時失敗，並寫出狀態碼與原因（#1026 的舊錯誤是 403036）', async () => {
+  const resend = async () => ({ status: 502, body: { error: '點點簽 API /v1/sign_tasks/resend 失敗（403）：task_not_accessible' } });
+  await assert.rejects(sandboxSigningFlow(okSteps({ resend })), /重寄.*502.*task_not_accessible/);
+});
+
+test('sandboxSigningFlow：重寄的回應沒有 resent_to 時失敗', async () => {
+  await assert.rejects(sandboxSigningFlow(okSteps({ resend: async () => ({ status: 200, body: { data: {} } }) })), /resent_to/);
 });

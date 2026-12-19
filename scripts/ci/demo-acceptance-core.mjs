@@ -100,3 +100,46 @@ export async function installOriginAuth(context, config) {
     return Object.keys(extra).length > 0 ? route.continue({ headers: { ...request.headers(), ...extra } }) : route.continue();
   });
 }
+
+// 簽署中的狀態，與 src/lib/types.ts 的 SIGNING_STATUSES 相同（驗收是獨立的 Node 腳本，不 import 應用程式碼）。
+const SIGNING_STATUSES = ['awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord'];
+
+/** 合約列表（GET /api/contracts 的 data）裡簽署中的合約 id。 */
+export function signingContractIds(contracts) {
+  return contracts.filter((c) => SIGNING_STATUSES.includes(c.status)).map((c) => c.id);
+}
+
+const errorOf = (res) => `${res.status} ${String(res.body?.error ?? res.body?.message ?? JSON.stringify(res.body ?? '')).slice(0, 200)}`;
+
+/**
+ * 點點簽沙盒的「簽署連結與重寄」（#1026）。示範站必須是 live 模式；找一份簽署中的合約：
+ * 取得簽署連結要回 200 而且是點點簽的網址（證明送簽時任務真的建在沙盒），再重寄通知要回 200 並帶 resent_to。
+ * 取得連結失敗的合約換下一份，全部失敗才失敗。重寄不換合約：連結已通過，重寄失敗就是重寄的問題。
+ * steps：isMock()、listContracts()、getSignLink(id)、resend(id)，由呼叫端接到示範站的 HTTP API。
+ */
+export async function sandboxSigningFlow(steps) {
+  if (await steps.isMock()) throw new Error('示範站是 mock 模式，沒有連到點點簽沙盒：確認 repo variable DOTTEDSIGN_ENABLED 是 true 並重新部署（DOTTEDSIGN_ENABLED）');
+  const ids = signingContractIds(await steps.listContracts());
+  if (ids.length === 0) throw new Error('沒有簽署中的合約可以驗證點點簽沙盒');
+  let lastError = '';
+  for (const id of ids) {
+    const link = await steps.getSignLink(id);
+    if (link.status !== 200) {
+      lastError = `取得簽署連結回應 ${errorOf(link)}`;
+      continue;
+    }
+    const url = String(link.body?.data?.sign_link ?? '');
+    let host = '';
+    try {
+      host = new URL(url).hostname;
+    } catch {
+      host = '';
+    }
+    if (host !== 'dottedsign.com' && !host.endsWith('.dottedsign.com')) throw new Error('簽署連結不是點點簽的網址');
+    const sent = await steps.resend(id);
+    if (sent.status !== 200) throw new Error(`重寄簽署通知回應 ${errorOf(sent)}`);
+    if (typeof sent.body?.data?.resent_to !== 'string') throw new Error('重寄簽署通知的回應沒有 resent_to');
+    return { contractId: id };
+  }
+  throw new Error(lastError);
+}

@@ -532,6 +532,8 @@ describe('撤回與重寄：失敗留待重試', () => {
     fail = false;
     expect(await signing.drainOutbox(kit.orgA, 10)).toEqual([{ kind: 'done' }]);
     expect(resend).toHaveBeenCalledTimes(2);
+    // 重試時仍對準當前簽署人，不是只靠任務編號
+    expect(resend).toHaveBeenLastCalledWith(expect.any(String), expect.stringContaining('@'));
   });
 
   it('重試用完後的撤回再按一次：回 502 並寫明需要人工處理', async () => {
