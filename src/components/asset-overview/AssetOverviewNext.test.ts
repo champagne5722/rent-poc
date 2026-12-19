@@ -50,7 +50,7 @@ describe('新版資產總覽', () => {
 
   it('可以開到詳情的列是連結，開到新版資產詳情', () => {
     const h = html('lin@example.com');
-    expect(h).toContain('href="/properties/RE-01?ui=next&amp;account=lin%40example.com"');
+    expect(h).toContain('href="/properties/RE-01?account=lin%40example.com"');
   });
 
   it('服務類列出，標明不計入件數', () => {

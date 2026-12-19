@@ -130,7 +130,7 @@ export interface AssetOverviewNextProps {
 export default function AssetOverviewNext({ overview, account, accounts }: AssetOverviewNextProps) {
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
-  const switchAccount = (email: string) => startSwitch(() => router.push(`/owner?ui=next&account=${encodeURIComponent(email)}`));
+  const switchAccount = (email: string) => startSwitch(() => router.push(`/owner?account=${encodeURIComponent(email)}`));
   const empty = overview.sections.every((s) => s.rows.length === 0);
   const excluded = notCountedText(overview.notCounted);
 

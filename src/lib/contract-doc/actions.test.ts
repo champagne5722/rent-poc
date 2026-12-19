@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONTRACT_STATUSES } from '../types';
-import { docActionKeys, WRITE_ACTION_KEYS, type DocActionKey } from './actions';
+import { docActionKeys, visibleDocActionKeys, WRITE_ACTION_KEYS, type DocActionKey } from './actions';
 
 const base = { canWrite: true, mock: false, hasCurrentSigner: true, paper: false };
 const keys = (status: Parameters<typeof docActionKeys>[0], over: Partial<typeof base> = {}) => docActionKeys(status, { ...base, ...over });
@@ -48,5 +48,11 @@ describe('docActionKeys：合約狀態與權限對照', () => {
     only('void', ['awaiting_tenant', 'awaiting_landlord', 'awaiting_practitioner']);
     only('copy', ['declined', 'voided']);
     only('signed_pdf', ['completed']);
+  });
+});
+
+describe('visibleDocActionKeys：畫面接得上的操作', () => {
+  it('草稿沒有繼續編輯：舊的建約頁已不再有路由，新版草稿續編（#949）接上前不顯示（#955）', () => {
+    expect(visibleDocActionKeys('draft', base)).toEqual(['preview_pdf']);
   });
 });

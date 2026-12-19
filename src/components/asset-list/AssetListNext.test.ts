@@ -141,9 +141,9 @@ describe('開到資產詳情（#888）', () => {
   it('摘要的「開啟完整頁」開到新版資產詳情，帶著目前的示範帳號；案件時間軸另有連結', () => {
     const c = config('lin@example.com');
     const row = property('lin@example.com', 'RE-01');
-    expect(c.open.href!(row)).toBe('/properties/RE-01?ui=next&account=lin%40example.com');
+    expect(c.open.href!(row)).toBe('/properties/RE-01?account=lin%40example.com');
     const peekHtml = renderToStaticMarkup(createElement('div', null, c.open.peek!(row)));
-    expect(peekHtml).toContain('href="/properties/RE-01?ui=next&amp;account=lin%40example.com&amp;tab=cases"');
+    expect(peekHtml).toContain('href="/properties/RE-01?account=lin%40example.com&amp;tab=cases"');
   });
 
   it('還沒成立的登錄申請與動產沒有詳情頁，摘要沒有連結', () => {

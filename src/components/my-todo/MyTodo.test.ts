@@ -48,7 +48,7 @@ describe('我的待辦', () => {
     const links = [...html.matchAll(/<a[^>]*href="(\/cases\/[^"]+)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
     const caseRows = rows.filter((r) => r.caseId !== null);
     expect(caseRows.length).toBeGreaterThan(0);
-    expect(links.sort()).toEqual(caseRows.map((r) => `/cases/${r.caseId}?ui=next&account=${encodeURIComponent(email)}`).sort());
+    expect(links.sort()).toEqual(caseRows.map((r) => `/cases/${r.caseId}?account=${encodeURIComponent(email)}`).sort());
     // 不是案件的待辦沒有 caseId，點了開摘要（按鈕）
     const others = rows.filter((r) => r.caseId === null);
     expect(others.length).toBeGreaterThan(0);
@@ -81,7 +81,7 @@ describe('讀資料庫的我的待辦（#910）', () => {
     expect(html).toContain('送簽後的待辦尚未接上');
   });
 
-  it('案件的待辦開到現行的案件詳情（不帶 ui=next 與示範帳號），詢問開摘要', () => {
+  it('案件的待辦開到現行的案件詳情（不帶示範帳號），詢問開摘要', () => {
     const html = live(rows);
     const links = [...html.matchAll(/<a[^>]*href="(\/cases\/[^"]+)"/g)].map((m) => m[1]);
     expect(links).toEqual(['/cases/01JABCDEFGHJKMNPQRSTVWXYZ0']);

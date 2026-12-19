@@ -16,14 +16,15 @@ const SHELLS = ['ListPage', 'DetailPage', 'SettingsPage', 'PageHeader', 'Workspa
 
 /** 後台 page.tsx 與它的主元件。沒有權限與找不到的分支用 NoAccess 等元件，不在這裡檢查。 */
 const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[]]> = [
-  ['src/app/(workbench)/page.tsx', ['src/components/Workbench.tsx', 'src/components/my-todo/MyTodo.tsx']],
-  ['src/app/cases/(list)/page.tsx', ['src/components/CaseList.tsx', 'src/components/case-list/CaseListNext.tsx']],
-  ['src/app/cases/[id]/(detail)/page.tsx', ['src/components/CaseDetail.tsx', 'src/components/case-detail/CaseDetailNext.tsx']],
-  ['src/app/contracts/(list)/page.tsx', ['src/components/ContractList.tsx']],
-  ['src/app/contracts/[id]/(detail)/page.tsx', ['src/components/ContractDetail.tsx', 'src/components/contract-doc/ContractDocNext.tsx']],
+  ['src/app/(workbench)/page.tsx', ['src/components/my-todo/MyTodo.tsx']],
+  ['src/app/cases/(list)/page.tsx', ['src/components/case-list/CaseListNext.tsx']],
+  ['src/app/cases/[id]/(detail)/page.tsx', ['src/components/case-detail/CaseDetailNext.tsx']],
+  // 只導向的頁面沒有主元件（#955）：舊的合約列表、草稿續編與建立合約網址導到新頁
+  ['src/app/contracts/(list)/page.tsx', []],
+  ['src/app/contracts/[id]/(detail)/page.tsx', ['src/components/contract-doc/ContractDocNext.tsx']],
   ['src/app/contracts/[id]/attachments/[annex]/page.tsx', ['src/components/contract-annex/ContractAnnexNext.tsx']],
-  ['src/app/contracts/[id]/edit/page.tsx', ['src/components/ContractWizard.tsx']],
-  ['src/app/contracts/new/page.tsx', ['src/app/contracts/new/NewContractWizard.tsx']],
+  ['src/app/contracts/[id]/edit/page.tsx', []],
+  ['src/app/contracts/new/page.tsx', []],
   ['src/app/desk/(list)/page.tsx', ['src/components/DeskQueue.tsx']],
   ['src/app/desk/co-owner-consents/[id]/page.tsx', ['src/components/CoOwnerConsentReviewPanel.tsx']],
   ['src/app/desk/items/[id]/page.tsx', ['src/components/CredentialReviewPanel.tsx', 'src/components/DeskItemPanel.tsx']],
@@ -34,8 +35,8 @@ const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[
   ['src/app/payment-accounts/(list)/page.tsx', ['src/components/PaymentAccountList.tsx']],
   ['src/app/practice/(page)/page.tsx', ['src/components/PracticePanel.tsx']],
   ['src/app/practitioner/(page)/page.tsx', ['src/components/PractitionerPanel.tsx']],
-  ['src/app/properties/(list)/page.tsx', ['src/components/property-list/PropertyList.tsx', 'src/components/RegistrationsPage.tsx', 'src/components/asset-list/AssetListNext.tsx']],
-  ['src/app/properties/[id]/(detail)/page.tsx', ['src/components/PropertyDetail.tsx', 'src/components/asset-detail/AssetDetailNext.tsx']],
+  ['src/app/properties/(list)/page.tsx', ['src/components/RegistrationsPage.tsx', 'src/components/asset-list/AssetListNext.tsx']],
+  ['src/app/properties/[id]/(detail)/page.tsx', ['src/components/asset-detail/AssetDetailNext.tsx']],
   ['src/app/properties/new/page.tsx', ['src/components/PropertyNewPage.tsx']],
   ['src/app/registrations/[id]/page.tsx', ['src/components/RegistrationDetail.tsx']],
   ['src/app/requests/(list)/page.tsx', ['src/components/mandate-requests/RequestList.tsx']],

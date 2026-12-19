@@ -132,10 +132,10 @@ describe('loadContractDoc', () => {
     expect(plain.kind === 'ok' && plain.doc.listingId).toBeNull();
   });
 
-  it('操作區：admin 的草稿有繼續編輯與預覽 PDF；viewer 只有預覽 PDF（#941）', async () => {
+  it('操作區：草稿只有預覽 PDF，繼續編輯等 #949 才接上（#941、#955）', async () => {
     const { contractId } = await newDraft();
     const admin = await loadContractDoc(contractId);
-    expect(admin.kind === 'ok' && admin.doc.actions).toEqual(['edit', 'preview_pdf']);
+    expect(admin.kind === 'ok' && admin.doc.actions).toEqual(['preview_pdf']);
     actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 'test' });
     const viewer = await loadContractDoc(contractId);
     expect(viewer.kind === 'ok' && viewer.doc.actions).toEqual(['preview_pdf']);

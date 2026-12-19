@@ -22,7 +22,7 @@ describe('新版案件詳情', () => {
   it('麵包屑是「案件 › 這一件」，標題是資產名稱；標明示範資料', () => {
     const detail = open('L-04');
     const html = render(detail, 'd.admin@example.com');
-    expect(html).toMatch(/<a[^>]*href="\/cases\?ui=next&amp;account=d\.admin%40example\.com"[^>]*>案件<\/a>/);
+    expect(html).toMatch(/<a[^>]*href="\/cases\?account=d\.admin%40example\.com"[^>]*>案件<\/a>/);
     expect(html).toContain(`>${detail.title}</h1>`);
     expect(text(html)).toContain('|示範資料|');
     expect(text(html)).not.toMatch(/\b[LMPSR]-\d{2}[a-z]?\b/);
@@ -55,7 +55,7 @@ describe('新版案件詳情', () => {
     const items = list.slice(0, list.indexOf('</section>'));
     const links = items.match(/<a\b[^>]*href="[^"]+"/g) ?? [];
     expect(links).toHaveLength(1);
-    expect(links[0]).toContain('href="/contracts/L-04?ui=next&amp;account=d.admin%40example.com"');
+    expect(links[0]).toContain('href="/contracts/L-04?account=d.admin%40example.com"');
     // 共有人同意書還沒有文件頁，一列不是連結
     expect(items.match(/<li\b/g)!.length).toBeGreaterThan(1);
     // 沒有合約詳情資料的案件，一列都不是連結
@@ -82,7 +82,7 @@ describe('新版案件詳情', () => {
     const html = render(detail, 'a.admin@example.com');
     const t = text(html);
     expect(t).toContain('前提案件');
-    expect(html).toMatch(/<a[^>]*href="\/cases\/M-05c\?ui=next&amp;account=a\.admin%40example\.com"/);
+    expect(html).toMatch(/<a[^>]*href="\/cases\/M-05c\?account=a\.admin%40example\.com"/);
     expect(t).toContain('|委託租賃案件|');
     expect(t).not.toContain('大城不動產經紀');
     // 別家業者的前提沒有連結
@@ -152,9 +152,9 @@ describe('新版案件詳情', () => {
 
     it('契約項目連到真實的合約編號，前提連到真實的案件編號，麵包屑不帶 account', () => {
       const html = renderReal(real());
-      expect(html).toContain('href="/contracts/01HZX0000000000000000000EF?ui=next"');
-      expect(html).toContain('href="/cases/01HZX0000000000000000000CD?ui=next"');
-      expect(html).toMatch(/<a[^>]*href="\/cases\?ui=next"[^>]*>案件<\/a>/);
+      expect(html).toContain('href="/contracts/01HZX0000000000000000000EF"');
+      expect(html).toContain('href="/cases/01HZX0000000000000000000CD"');
+      expect(html).toMatch(/<a[^>]*href="\/cases"[^>]*>案件<\/a>/);
       expect(html).not.toContain('account=');
     });
 

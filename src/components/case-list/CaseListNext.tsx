@@ -111,7 +111,7 @@ export function caseListConfig(rows: readonly CaseListRow[], account: string, de
     // 資料庫的案件開到案件詳情；示範資料的列開到新版示範詳情（#874），帶著目前的示範帳號
     open: {
       peek: (row) => <CaseListPeek row={row} caseName={caseName(row.kind)} />,
-      href: (row) => (row.source === 'demo' || demoView ? `/cases/${encodeURIComponent(row.id)}?ui=next&account=${encodeURIComponent(account)}` : `/cases/${encodeURIComponent(row.id)}`),
+      href: (row) => (row.source === 'demo' || demoView ? `/cases/${encodeURIComponent(row.id)}?account=${encodeURIComponent(account)}` : `/cases/${encodeURIComponent(row.id)}`),
     },
     empty: { reason: '目前沒有案件。主辦的案件，以及你的物件上別家業者主辦的案件，會出現在這裡。' },
   };
@@ -131,7 +131,7 @@ export default function CaseListNext({ rows, account, accounts, includesDemo = f
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
   const config = useMemo(() => caseListConfig(rows, account, accounts !== undefined), [rows, account, accounts]);
-  const switchAccount = (email: string) => startSwitch(() => router.push(`/cases?ui=next&account=${encodeURIComponent(email)}`));
+  const switchAccount = (email: string) => startSwitch(() => router.push(`/cases?account=${encodeURIComponent(email)}`));
 
   return (
     <ListWorkspace

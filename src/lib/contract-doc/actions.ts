@@ -28,10 +28,11 @@ export const WRITE_ACTION_KEYS: readonly DocActionKey[] = ['edit', 'void', 'rese
 
 /**
  * 文件頁目前接得上的操作（沒有列在這裡的，狀態對照有定義，但畫面還不顯示，避免出現按了會失敗的按鈕）。
- * 預覽與下載是連到既有 API 的連結；繼續編輯連到建約頁。
+ * 預覽與下載是連到既有 API 的連結。
+ * 繼續編輯由 #949（新版草稿續編）接上：舊的建約頁已不再有路由（#955），在那之前不顯示。
  * 撤回與複製為新草稿由 #943 接上，重寄與簽署連結由 #944 接上；接上時把鍵加進來。
  */
-export const WIRED_ACTION_KEYS: readonly DocActionKey[] = ['edit', 'signed_pdf', 'audit_trail', 'preview_pdf'];
+export const WIRED_ACTION_KEYS: readonly DocActionKey[] = ['signed_pdf', 'audit_trail', 'preview_pdf'];
 
 export interface DocActionContext {
   /** 登入者能不能寫這份合約（身分與關係通過，不看案件狀態）。 */

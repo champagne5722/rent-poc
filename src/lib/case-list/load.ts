@@ -1,5 +1,6 @@
 import { authorize, bindAccessContext, Forbidden } from '../authorize';
 import { requestContext } from '../current-request-context';
+import { demoDataEnabled } from '../demo-seed/enabled';
 import type { SpecDate } from '../demo-seed/mock-data/dates';
 import { withTx } from '../pg/database';
 import { toDbContext } from '../request-context';
@@ -27,7 +28,8 @@ export async function loadCaseListNext(now: Date = new Date()): Promise<CaseList
       const found = await tx.query<{ email: string | null }>('SELECT email FROM control.parties WHERE id = $1', [rc.partyId]);
       return { rows: await loadCaseListRows(tx, now), email: found.rows[0]?.email ?? null };
     });
-    const merged = mergeDemoRows(rows, demoRowsForEmail(email, taipeiDateOf(now) as SpecDate));
+    // 示範資料只在示範與測試環境補進來（#955）；其他環境列表只有資料庫的案件
+    const merged = demoDataEnabled() ? mergeDemoRows(rows, demoRowsForEmail(email, taipeiDateOf(now) as SpecDate)) : { rows, demoCount: 0 };
     return { kind: 'ok', rows: merged.rows, demoCount: merged.demoCount, email };
   } catch (error) {
     if (error instanceof Forbidden) return { kind: 'forbidden' };

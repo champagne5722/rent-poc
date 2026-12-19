@@ -11,7 +11,7 @@ const rowOf = (email: string, id: string) => overview(email).sections.flatMap((s
 
 describe('點一列開到資產詳情', () => {
   it('成立的不動產開到新版詳情，帶著示範帳號', () => {
-    expect(rowOf('lin@example.com', 'RE-01').href).toBe('/properties/RE-01?ui=next&account=lin%40example.com');
+    expect(rowOf('lin@example.com', 'RE-01').href).toBe('/properties/RE-01?account=lin%40example.com');
   });
 
   it('還沒成立的登錄申請沒有詳情', () => {
@@ -19,7 +19,7 @@ describe('點一列開到資產詳情', () => {
   });
 
   it('放在物件裡的動產開到它所在物件的詳情；沒有位置的動產沒有連結', () => {
-    expect(rowOf('lin@example.com', 'MV-01').href).toBe('/properties/RE-01?ui=next&account=lin%40example.com');
+    expect(rowOf('lin@example.com', 'MV-01').href).toBe('/properties/RE-01?account=lin%40example.com');
     expect(rowOf('lin@example.com', 'MV-08').href).toBeNull();
   });
 
