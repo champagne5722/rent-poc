@@ -9,6 +9,7 @@ import {
   type OrderDef,
   type ViewState,
 } from './types';
+import { dateRangeOf, periodOverlaps } from './date-range';
 
 // 共用列表元件的純函式（#849）：設定加檢視狀態，得到分組後的列。沒有 I/O，也不碰 React。
 // 篩選條件之間是「且」。值是空的條件（還沒選完）與指到不存在欄位的條件不篩掉任何列（和 ReUI Filters 的「條件未完成」一致）。
@@ -41,6 +42,12 @@ const asStrings = (value: unknown): string[] => (Array.isArray(value) ? value.fi
 function matchRule<Row>(row: Row, rule: ListRule, fields: readonly FilterFieldDef<Row>[]): boolean {
   const field = fields.find((f) => f.id === rule.path[0]);
   if (!field) return true;
+  if (field.kind === 'date-range') {
+    // 條件未完成（只填一個日期、迄日早於起日）不篩掉任何列
+    const range = dateRangeOf(rule.value);
+    if (range.state !== 'ready') return true;
+    return periodOverlaps(field.periodOf(row), range.from, range.to);
+  }
   let hit: boolean;
   let negative: boolean;
   if (field.kind === 'text') {

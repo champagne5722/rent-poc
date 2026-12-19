@@ -220,3 +220,32 @@ describe('列帶著文件簽署狀態與案件起日（#953）', () => {
   });
 });
 
+
+// 租期篩選（#954，規格 #994）。重疊的各種情形在 src/lib/list-workspace/date-range.test.ts；這裡驗案件列表的設定。
+describe('租期篩選', () => {
+  const [template] = rowsOf('d.admin@example.com');
+  const config = caseListConfig([template], 'd.admin@example.com');
+  const termRule = (value: unknown): ListRule => ({ path: ['term'], operator: 'overlaps', value });
+  const idsOf = (rows: CaseListRow[], filters: ListRule[]) =>
+    buildListView(config, rows, { ...defaultViewState(config), filters }).sections.flatMap((s) => s.rows.map((r) => r.id)).sort();
+  const mk = (id: string, termStart: string | null, termEnd: string | null, over: Partial<CaseListRow> = {}): CaseListRow => ({ ...template, id, termStart, termEnd, ...over });
+
+  it('篩選欄位「租期」是日期區間', () => {
+    expect(config.filters.find((f) => f.id === 'term')).toMatchObject({ kind: 'date-range', label: '租期' });
+  });
+  it('用案件的起日與迄日：重疊的列出，沒有起日的不列入，不定期從起日起算', () => {
+    const rows = [mk('in', '2026-12-05', '2026-12-20'), mk('before', '2026-01-01', '2026-11-30'), mk('open', '2026-12-31', null), mk('none', null, null)];
+    expect(idsOf(rows, [termRule(['2026-12-01', '2026-12-31'])])).toEqual(['in', 'open']);
+    expect(idsOf(rows, [termRule(['2026-12-01', '2026-12-30'])])).toEqual(['in']);
+  });
+  it('與文件狀態合用是「且」', () => {
+    const rows = [mk('a', '2026-12-05', '2026-12-20', { documentStates: ['signing'] }), mk('b', '2026-12-05', '2026-12-20', { documentStates: ['draft'] }), mk('c', '2025-01-01', '2025-12-31', { documentStates: ['signing'] })];
+    const doc: ListRule = { path: ['documentState'], operator: 'is_any_of', value: ['signing'] };
+    expect(idsOf(rows, [doc, termRule(['2026-12-01', '2026-12-31'])])).toEqual(['a']);
+  });
+  it('條件未完成時不篩掉資料', () => {
+    const rows = [mk('a', '2026-12-05', '2026-12-20'), mk('b', null, null)];
+    expect(idsOf(rows, [termRule(['2026-12-01', undefined])])).toEqual(['a', 'b']);
+    expect(idsOf(rows, [termRule(['2026-12-31', '2026-12-01'])])).toEqual(['a', 'b']);
+  });
+});
