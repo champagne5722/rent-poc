@@ -219,6 +219,20 @@ describe('新版案件詳情', () => {
       expect(t).toContain('文件項目由主辦組織處理');
       expect(t).not.toContain('沒有要處理的文件項目');
     });
+
+    describe('案件成員的合約文件區（#952）', () => {
+      it('有非草稿合約時列出連結，指向文件頁；有連結時不再寫「由主辦組織處理」', () => {
+        const html = renderReal(real({ scope: 'member', prerequisites: [], signingItems: [], otherItems: [], memberDocuments: [{ contractId: 'C123', title: '住宅包租契約', statusLabel: '簽署中' }] }));
+        expect(html).toContain('href="/contracts/C123"');
+        expect(text(html)).toContain('住宅包租契約');
+        expect(text(html)).not.toContain('文件項目由主辦組織處理');
+      });
+
+      it('沒有可開的合約時沒有這一區', () => {
+        const html = renderReal(real({ scope: 'member', prerequisites: [], signingItems: [], otherItems: [], memberDocuments: [] }));
+        expect(html).not.toContain('/contracts/');
+      });
+    });
   });
 
   describe('期限的依據（#900）', () => {

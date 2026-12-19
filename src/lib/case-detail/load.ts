@@ -6,7 +6,8 @@ import { checkLeasingAuthorityPreconditions, leasingAuthorityFactsList } from '.
 import { loadLeasingAuthorityFacts } from '../ownership/send-facts';
 import { getSubleaseOwnerNoticeStatus } from '../sublease-owner-notice/reads';
 import { missingFieldsForSendOf } from '../contract-types';
-import type { Contract } from '../types';
+import type { CaseMemberRelation } from '../cases';
+import type { Contract, ContractStatus } from '../types';
 import { getMandateItems } from '../mandate-schedule/repository';
 import type { OrgTx } from '../pg/with-tx';
 import { taipeiDateOf } from '../review-period';
@@ -14,7 +15,11 @@ import { draftDeadline } from '../my-todo/real-todo';
 import { statusPresentation } from '../status-presentation';
 import { caseNameOf, deriveDetailParts } from './derive';
 import { CASE_MEMBER_RELATION_LABELS } from '../labels/case-labels';
-import type { CaseDetailDeadline, CaseDetailItem, CaseDetailMember, CaseDetailPrerequisite, CaseDetailView } from './view';
+import { documentNameOfBound } from '../contract-clauses';
+import { memberReadsContractDoc } from '../contract-doc/member-view';
+import { contractStatusLabel } from '../status-presentation';
+import type { ContractType } from '../labels';
+import type { CaseDetailDeadline, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
 
 // 新版案件詳情的資料庫讀取（#913）。一個交易內讀出案件、標的、當事人、前提與文件項目，換成 case-model 的 CaseFacts，
 // 再交給和示範資料同一組推導函式（derive.ts）。看得到什麼由資料庫的 RLS 決定：這裡不另做權限判斷，只在讀不到的地方留空。
@@ -179,6 +184,23 @@ async function readDeadlines(tx: OrgTx, record: CaseRecord, today: string): Prom
   return deadline ? [{ dueLabel: deadline.dueLabel, dueDate: deadline.dueDate, dueText: deadline.dueText, basis: deadline.basis }] : [];
 }
 
+/**
+ * 案件成員的文件區（#952）：得讀縮減檢視的身分（包租與代管租賃的屋主、委託管理與委託租賃的委託人）才有，只列非草稿的合約。
+ * 規則與文件頁的成員路徑同一個函式（memberReadsContractDoc）；這裡只決定要不要給連結，文件頁自己再檢查一次。
+ */
+async function readMemberDocuments(tx: OrgTx, record: CaseRecord): Promise<CaseDetailMemberDocument[]> {
+  const { rows: mine } = await tx.query<{ relation: CaseMemberRelation }>(
+    `SELECT DISTINCT relation FROM org.case_members WHERE case_id = $1 AND party_id = current_setting('app.party_id', true) AND valid_period @> now()`,
+    [record.id],
+  );
+  if (!memberReadsContractDoc({ caseKind: record.caseKind, businessType: record.businessType }, mine.map((r) => r.relation))) return [];
+  const { rows } = await tx.query<{ id: string; contract_type: ContractType; status: ContractStatus; fields: Contract['fields'] }>(
+    `SELECT id, contract_type, status, fields FROM org.contracts WHERE case_id = $1 AND status <> 'draft' ORDER BY created_at, id`,
+    [record.id],
+  );
+  return rows.map((r) => ({ contractId: r.id, title: documentNameOfBound(r.contract_type, r.fields), statusLabel: contractStatusLabel(r.status, r.contract_type) }));
+}
+
 export interface ReadCaseDetailInput {
   caseId: string;
   /** 現在。審閱期與契約期間都以它判斷；呼叫端傳入，這裡不讀時鐘。 */
@@ -254,6 +276,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
       deadlines: [],
       facts: [...baseFacts, created],
       scope: 'member',
+      memberDocuments: await readMemberDocuments(tx, record),
       members: memberRows,
       canAddCoLessee: false,
     };
