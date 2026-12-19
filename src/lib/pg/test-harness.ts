@@ -50,6 +50,8 @@ export async function createTestDb(): Promise<TestDb> {
   await migrate(base, { dir: MIGRATIONS_DIR, runAs: 'app_owner' });
   // 測試的建置步驟：建立種子角色（#856，ADR-0115）。migration 不建它，所以這裡明確建
   await base.exec(readFileSync(DEMO_SEEDER_SQL, 'utf8'));
+  // 母體只讀不寫，副本由它複製。先 checkpoint，副本啟動時就不必重放 migration 的 WAL（約 13 MB），每個副本約快三成（#845）
+  await base.exec('CHECKPOINT');
 
   const copies = new Set<PGliteInterface>();
   /** 登記副本。在測試內取得就掛到該測試的結尾，沒有目前測試就留給 close()。 */

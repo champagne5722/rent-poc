@@ -9,7 +9,7 @@ import { deskQueue, seedOwner, seedPracticeAndDesk, stepLog, type OwnerWorld } f
 // UI 收尾（MIL-185）第一段的截圖、載入量測與 impeccable audit。測試自己啟動 Chromium 並開 CDP port，
 // 每頁載入完成後截圖，再執行 `impeccable detect --cdp <port> --target <路徑> --json --no-config`。
 // 執行方式（在 worktree 根目錄）：
-//   HEAVY_COST=6 scripts/heavy.sh e2e-185 scripts/e2e/run-e2e.sh baseline --grep "MIL-185"
+//   HEAVY_COST=9 scripts/heavy.sh e2e-185 scripts/e2e/run-e2e.sh baseline --grep "MIL-185"
 // 產出：docs/ui/mil-185/after-<頁面>.png、docs/ui/mil-185/data/results.json。
 // 資料準備走應用程式自己的 API。準備不起來的項目只記下原因，不中斷。
 

@@ -46,7 +46,12 @@ BUILD_LOG=$TMP/e2e-build-$PORT.log
 DIST=.next-e2e-$PORT
 : > "$PG_LOG"; : > "$NEXT_LOG"
 
+# 檔案儲存與 mock 簽署的 PDF 寫到這次執行專用的暫存目錄，結束時刪掉（#1007）。log 只在失敗時留下。
+. "$(dirname "$0")/../lib/scratch-data.sh"
+scratch_data_init "e2e-$PORT" || exit 1
+
 cleanup() {
+  local rc=$?
   # 只殺自己 port 的 LISTEN 行程與自己啟動的行程
   for p in "$PORT" "$PG_PORT"; do
     pids=$(lsof -nP -iTCP:"$p" -sTCP:LISTEN -t 2>/dev/null)
@@ -58,6 +63,8 @@ cleanup() {
   { wait; } 2>/dev/null
   sleep 1
   rm -rf "$DIST"
+  scratch_data_clean
+  [ "$rc" -eq 0 ] && rm -f "$PG_LOG" "$NEXT_LOG" "$BUILD_LOG"
   echo "LISTEN $PORT: $(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | wc -l | tr -d ' ')"
 }
 trap cleanup EXIT
@@ -72,7 +79,7 @@ wait_for() { # 檔案 關鍵字 秒數
 
 # 前一次異常結束留下的同 port 行程會讓這次連到舊的資料庫，所以先確認 port 是空的
 for p in "$PORT" "$PG_PORT"; do
-  if lsof -nP -iTCP:"$p" -sTCP:LISTEN -t >/dev/null 2>&1; then echo "port $p 已被占用，停止" >&2; trap - EXIT; exit 65; fi
+  if lsof -nP -iTCP:"$p" -sTCP:LISTEN -t >/dev/null 2>&1; then echo "port $p 已被占用，停止" >&2; trap - EXIT; scratch_data_clean; exit 65; fi
 done
 
 # 正式建置在 PGlite 啟動前跑完：建置不連資料庫，也不需要登入的金鑰。兩者錯開，記憶體尖峰才不會疊加

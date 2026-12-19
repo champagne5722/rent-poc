@@ -62,7 +62,7 @@ demo 得先切換，條件是不放真實個資。開放給真實使用者或 pi
 
 ## CI/CD
 
-`.github/workflows/ci-deploy.yml` 有 6 個 job：`plan`、`static`、`test (N/8)`、`check`、`image`、`deploy`，另有只在沿用時出現的 `reuse`。`plan` 先決定這次要跑哪些工作（見下一節）。`check` 是彙整工作，上游是 `static`、`test`、`usability` 與 `slop`：
+`.github/workflows/ci-deploy.yml` 有 7 個 job：`plan`、`static`、`test (N/8)`、`check`、`image`、`deploy`、`acceptance`，另有只在沿用時出現的 `reuse`。`plan` 先決定這次要跑哪些工作（見下一節）。`check` 是彙整工作，上游是 `static`、`test`、`usability` 與 `slop`：
 
 | Job | 觸發時機 | 內容 |
 |---|---|---|
@@ -73,6 +73,7 @@ demo 得先切換，條件是不放真實個資。開放給真實使用者或 pi
 | `check` | 每次 | 彙整。`plan` 決定略過的工作視為通過。`static` 與 8 片都成功，且 `scripts/ci/check-pg-tests-ran.mjs` 合併 8 份報告後通過，才成功。名稱固定，`deploy` 與 `gh pr checks` 都用它 |
 | `image` | 依 `plan` 的 `image` 輸出。只有 PR 會略過（draft、只改文件、base 是 dev 且只改工作習慣環境）。push `dev`、push `demo`、手動與 `plan` 失敗時一律跑 | 建置映像，執行 `deploy/smoke-test.sh` |
 | `deploy` | push `demo`、手動（選 `demo` 分支）。`check` 與 `image` 通過，且已設定 `GCP_PROJECT_ID` | 推送映像，用 `app_owner` 跑 migration，部署 Cloud Run，檢查 `/api/health` |
+| `acceptance` | `deploy` 成功之後 | 部署後驗收（#1009，見「部署後驗收」）。失敗時 workflow 失敗，不回滾 |
 
 如果沒有設定 `GCP_PROJECT_ID`，`deploy` 會略過，`demo` 不會失敗。
 
@@ -158,6 +159,8 @@ Cloud Run 的環境變數：
 | `APP_ORIGIN` | workflow 組出 | 簽署完成導回網址的 origin |
 | `DEMO_BASIC_AUTH_USER` | workflow 寫死 `demo` | Basic Auth 帳號 |
 | `DEMO_BASIC_AUTH_PASSWORD` | Secret Manager `demo-basic-auth-password` | Basic Auth 密碼 |
+| `DEMO_VERIFY_AUTH_USER` | workflow 寫死 `verify` | 第二組 Basic Auth（驗證用）的帳號 |
+| `DEMO_VERIFY_AUTH_PASSWORD` | Secret Manager `demo-verify-auth-password` | 第二組 Basic Auth 的密碼。沒有設定時，第二組不存在，行為與只有第一組相同 |
 | `DATABASE_URL` | Secret Manager `database-url` | `app_rw` 的連線字串，主機是 Unix socket `/cloudsql/<專案>:asia-east1:<執行個體>`。必須是 `app_rw`，不得是 `app_owner` |
 | `PG_POOL_MAX` | workflow 寫死 `5` | 每個實例的連線池上限。見「連線數」 |
 | `DOTTEDSIGN_CLIENT_ID` | Secret Manager `dottedsign-client-id` | 點點簽 demo Application。只在 `DOTTEDSIGN_ENABLED=true` 時掛載 |
@@ -193,7 +196,7 @@ GitHub repo variables：
 | `PLATFORM_OPERATOR_EMAILS` | 平台營運者的 email（單一個） |
 | `DOTTEDSIGN_ENABLED` | `true` 時掛載點點簽 secrets，否則是 mock 模式 |
 
-GitHub 不存任何 secret。Secret Manager 的名稱：
+GitHub secrets 只有 `DEMO_VERIFY_AUTH_PASSWORD`（部署後驗收用，說明見「部署後驗收」）。Secret Manager 的名稱：
 
 | 名稱 | 內容 | 誰讀得到 |
 |---|---|---|
@@ -201,7 +204,8 @@ GitHub 不存任何 secret。Secret Manager 的名稱：
 | `migrate-database-url` | `app_owner` 的連線字串（經 Auth Proxy，`127.0.0.1:5432`） | 部署用 service account |
 | `auth-secret` | 登入驗證碼雜湊的金鑰 | 執行用 service account |
 | `cloudsql-postgres-password` | `postgres` 管理者密碼，break-glass 與清空資料用 | 只有操作者本人 |
-| `demo-basic-auth-password` | Basic Auth 密碼 | 執行用 service account |
+| `demo-basic-auth-password` | Basic Auth 密碼（使用者保管的那一組） | 執行用 service account |
+| `demo-verify-auth-password` | 第二組 Basic Auth 密碼（驗證用，#1009）。隨機產生，使用者不需要知道 | 執行用 service account |
 | `dottedsign-client-id`、`dottedsign-client-secret` | 點點簽 demo Application | 執行用 service account |
 
 ## 資料庫
@@ -454,6 +458,37 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
    ```bash
    gh workflow run ci-deploy.yml --ref demo
    ```
+
+### 部署後驗收（#1009）
+
+網站的第一層保護（Basic Auth，ADR-0011）接受兩組帳密，任一組通過就放行。兩組各有用途：
+
+| | 使用者保管的那組 | 驗證用的那組 |
+|---|---|---|
+| 帳號 | `demo` | `verify` |
+| 密碼存放 | Secret Manager `demo-basic-auth-password` | Secret Manager `demo-verify-auth-password`，與 GitHub secret `DEMO_VERIFY_AUTH_PASSWORD` 是同一個值 |
+| 誰用 | 使用者與示範對象 | CI 的 `acceptance` 工作 |
+
+- 驗證用的密碼由程式隨機產生，不寫進 repo、issue、PR 與任何紀錄。沒有人需要看到它。
+- `acceptance` 在 `deploy` 成功之後執行 `scripts/ci/demo-acceptance.mjs`：以 a.admin、haoju.admin、lin 三個示範帳號登入（驗證碼從 `/demo/otp` 取），檢查 a.admin 的案件列表與一件案件詳情、haoju.admin 的不動產詳情與刊登區、下載一份已簽 PDF 並確認內容是 PDF、前台 `/rent/search` 的地圖載入完成。
+- 結果寫在 workflow 的步驟摘要，每一項列通過或失敗與原因。有任何一項失敗時 workflow 失敗，摘要列出失敗項目。不回滾部署：要不要回滾由人看摘要決定（做法見「回滾」）。
+- 前台地圖只在有標了位置的已發布租屋時才出現。示範站沒有這種租屋時，這一項會失敗並寫出原因。
+- 第二組不影響第一組：沒有設定 `DEMO_VERIFY_AUTH_PASSWORD` 時，第二組不存在。
+
+輪換驗證用的密碼（兩處必須同步，否則 `acceptance` 通不過第一層保護）：
+
+1. 產生新密碼，同時寫進 Secret Manager 與 GitHub secret，不顯示在畫面上：
+
+   ```bash
+   NEW_PASSWORD=$(openssl rand -hex 24)
+   printf '%s' "$NEW_PASSWORD" | gcloud secrets versions add demo-verify-auth-password --data-file=- --project "$PROJECT"
+   printf '%s' "$NEW_PASSWORD" | gh secret set DEMO_VERIFY_AUTH_PASSWORD --repo champagne5722/rent-poc
+   unset NEW_PASSWORD
+   ```
+
+2. 重新部署，讓新實例讀到新密碼：`gh workflow run ci-deploy.yml --ref demo`。部署成功後 `acceptance` 會用新密碼執行。
+
+輪換使用者保管的那組，照上一節「換 Basic Auth 密碼」。兩組互不影響。
 
 ### 清空 demo 資料
 

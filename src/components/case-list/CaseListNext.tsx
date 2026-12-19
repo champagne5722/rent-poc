@@ -7,7 +7,7 @@ import ListWorkspace from '@/components/list-workspace/ListWorkspace';
 import { Badge } from '@/components/reui/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import { BUSINESS_DEFINITIONS, SPINE_STEPS, SPINE_STEP_LABELS, type CaseKind } from '@/lib/case-model';
-import { CASE_STATUS_CLASS_LABEL, CASE_STATUS_CLASS_ORDER, type CaseListRow, type CaseStatusClass } from '@/lib/case-list/row';
+import { CASE_STATUS_CLASS_LABEL, CASE_STATUS_CLASS_ORDER, DOCUMENT_SIGN_STATE_LABEL, DOCUMENT_SIGN_STATE_ORDER, type CaseListRow, type CaseStatusClass } from '@/lib/case-list/row';
 import type { ListConfig } from '@/lib/list-workspace/types';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { statusPresentation } from '@/lib/status-presentation';
@@ -61,6 +61,17 @@ export function caseListConfig(rows: readonly CaseListRow[], account: string, de
       { id: 'kind', label: '案件種類', kind: 'select', options: KINDS.map((k) => ({ value: k, label: caseName(k) })), valuesOf: (row) => [row.kind] },
       { id: 'property', label: '物件', kind: 'select', options: properties.map(option), valuesOf: (row) => [row.property] },
       { id: 'host', label: '主辦', kind: 'select', options: hosts.map(option), valuesOf: (row) => [row.host] },
+      // 案件裡任一份文件符合任一所選狀態就列出（#953）。只有「是」：沒有文件資料的列（別組織主辦）不符合任何狀態
+      {
+        id: 'documentState',
+        label: '文件狀態',
+        kind: 'select',
+        isOnly: true,
+        options: DOCUMENT_SIGN_STATE_ORDER.map((s) => ({ value: s, label: DOCUMENT_SIGN_STATE_LABEL[s] })),
+        valuesOf: (row) => [...new Set(row.documentStates)],
+      },
+      // 租期與輸入的區間有重疊就列出（#954）。沒有起日的案件不列入；有起日沒迄日（不定期）視為持續到無限遠
+      { id: 'term', label: '租期', kind: 'date-range', periodOf: (row) => ({ start: row.termStart, end: row.termEnd }) },
       { id: 'keyword', label: '關鍵字', kind: 'text', textOf: (row) => `${row.title} ${row.keywords}` },
     ],
     orders: [

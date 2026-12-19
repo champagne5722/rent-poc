@@ -8,7 +8,7 @@ import { seedProperty, seedSendableDraft, uniqueSuffix } from '../helpers/api';
 // 案件列表與案件詳情的 impeccable audit（MIL-184）。測試自己啟動 Chromium 並開 CDP port，
 // 每頁載入完成後執行 `impeccable detect --cdp <port> --target <路徑> --json --no-config`，掃渲染後的頁面。
 // 執行方式（在 worktree 根目錄）：
-//   HEAVY_COST=6 scripts/heavy.sh e2e-audit scripts/e2e/run-e2e.sh baseline --grep "MIL-184 audit"
+//   HEAVY_COST=9 scripts/heavy.sh e2e-audit scripts/e2e/run-e2e.sh baseline --grep "MIL-184 audit"
 // 產出：e2e-results/mil-184-audit/<頁面>.json。判讀方式同 docs/ui/baseline/README.md 的 impeccable audit 一節。
 
 const execFileAsync = promisify(execFile);

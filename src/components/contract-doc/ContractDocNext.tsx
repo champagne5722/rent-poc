@@ -7,6 +7,7 @@ import { CircleCheck, CircleDashed, CircleDot, CircleX, type LucideIcon } from '
 import { Badge } from '@/components/reui/ui/badge';
 import { Button } from '@/components/reui/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
+import { ResendConfirm, SignActionButtons, SignFeedbackView, useSignActions } from './SignActions';
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import { CopyButton, VoidButton } from './DocActionButtons';
@@ -19,7 +20,7 @@ import { cn } from '@/lib/utils';
 // 合約是案件底下的文件，沒有自己的列表：從案件的簽約清單點進來，麵包屑是「案件 › 這一件案件 › 法定文件名」。
 // 版型是工作區加屬性欄（WorkspaceFrame，#877）：中間由上而下是標題、下一步、當事人、簽署進度、附件與歷程，右側是屬性與合約條件。
 // 合約送簽之後不得改寫、退回草稿或刪除（data-model 2.2），所以只有草稿有「繼續編輯」，沒有刪除，也沒有把非草稿改回草稿的入口。
-// 屬性欄上方的操作區（#941）依合約狀態與登入者的權限顯示，對照在 lib/contract-doc/actions.ts；doc.actions 是已經濾過、接得上的操作，
+// 屬性欄上方的操作區（#941，#944 加上重寄簽署通知與取得簽署連結，行為在 SignActions）依合約狀態與登入者的權限顯示，對照在 lib/contract-doc/actions.ts；doc.actions 是已經濾過、接得上的操作，
 // 沒有寫入權限的人（viewer、案件成員）拿到的只有讀取操作。示範資料沒有對應的 API，操作區是空的。
 // 簽署狀態、當事人稱謂與推導都在 lib/contract-doc 與示範資料，這裡只排版。
 // 資料庫的合約（網址是 org.contracts 的 id，#914）照實顯示，只有合約所屬組織的成員讀得到，沒有示範帳號切換。
@@ -110,6 +111,8 @@ export default function ContractDocNext({ doc, account, accounts, notice }: Cont
   // 示範資料才帶 account；資料庫的合約沒有查詢字串
   const query = (email: string | undefined) => (email === undefined ? '' : `?account=${encodeURIComponent(email)}`);
   const switchAccount = (email: string) => startSwitch(() => router.push(`/contracts/${encodeURIComponent(doc.id)}${query(email)}`));
+  // 重寄簽署通知與取得簽署連結（#944）：狀態放在這裡，重新載入頁面後簽署人可能不在了，回饋仍要留著
+  const sign = useSignActions(doc.id, doc.currentSigner, () => router.refresh());
   const signed = doc.signing.filter((s) => s.status === 'signed').length;
   const { nextStep } = doc;
   // 刊登中的刊登連到前台的刊登頁（/rent/listings/[id]，#914）；前台只讀刊登中的，下架與草稿連過去是 404，所以只寫文字。示範資料的刊登沒有對應的頁面可開，同樣只寫文字
@@ -134,8 +137,9 @@ export default function ContractDocNext({ doc, account, accounts, notice }: Cont
         </>
       }
       actions={
-        !demo && doc.actions.every((key) => actionHref(doc.id, key) === null && !BUTTON_ACTIONS.includes(key)) ? undefined : (
+        !demo && !sign.signer && !sign.feedback && doc.actions.every((key) => actionHref(doc.id, key) === null && !BUTTON_ACTIONS.includes(key)) ? undefined : (
         <>
+          <SignActionButtons signer={sign.signer} busy={sign.busy} onOpenConfirm={sign.onOpenConfirm} onGetLink={sign.onGetLink} />
           <DocActions id={doc.id} documentName={doc.documentName} keys={doc.actions} />
           {demo && (
             <div className="min-w-0" aria-busy={pending}>
@@ -153,6 +157,8 @@ export default function ContractDocNext({ doc, account, accounts, notice }: Cont
               </Select>
             </div>
           )}
+          <SignFeedbackView feedback={sign.feedback} busy={sign.busy} canRetry={sign.signer !== null} onGetLink={sign.onGetLink} />
+          <ResendConfirm signer={sign.signer} open={sign.confirmOpen} onClose={sign.onCloseConfirm} onConfirm={sign.onConfirmResend} />
         </>
         )
       }

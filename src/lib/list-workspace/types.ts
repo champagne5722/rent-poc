@@ -65,6 +65,8 @@ export interface SelectFilterField<Row> extends FilterFieldBase {
   options: FilterOptionDef[];
   /** 一列在這個欄位的值；一列可以有多個值（例如物件底下多個租賃單位的型態）。 */
   valuesOf: (row: Row) => string[];
+  /** 只提供「是」一個運算子，不提供「不是」。反向條件會讓沒有這項資料的列混進結果（例如別組織主辦、沒有文件資料的案件）。 */
+  isOnly?: boolean;
 }
 
 export interface TextFilterField<Row> extends FilterFieldBase {
@@ -73,7 +75,17 @@ export interface TextFilterField<Row> extends FilterFieldBase {
   textOf: (row: Row) => string;
 }
 
-export type FilterFieldDef<Row> = SelectFilterField<Row> | TextFilterField<Row>;
+/**
+ * 日期區間：條件值是 [起日, 迄日]，都是台北日期字串（YYYY-MM-DD），不轉時區。
+ * 一列有自己的一段期間；期間與條件的區間有重疊（含邊界日）就留下。
+ */
+export interface DateRangeFilterField<Row> extends FilterFieldBase {
+  kind: 'date-range';
+  /** 一列的期間。start 是空的列沒有期間，不列入；end 是空的視為持續到無限遠。 */
+  periodOf: (row: Row) => { start: string | null; end: string | null };
+}
+
+export type FilterFieldDef<Row> = SelectFilterField<Row> | TextFilterField<Row> | DateRangeFilterField<Row>;
 
 export interface ColumnDef<Row> {
   id: string;

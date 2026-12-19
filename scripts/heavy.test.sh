@@ -17,10 +17,11 @@ expect_eq() { # 名稱 預期 實際
 
 # 每個案例用自己的名額目錄，互不影響。
 new_dir() { mktemp -d "$TMP/case.XXXXXX"; }
-# 乾淨的環境：沒有 CI、沒有外層排程，記憶體檢查關閉，輪詢 1 秒。
+# 乾淨的環境：沒有 CI、沒有外層排程，記憶體、磁碟與 Docker 檢查關閉，輪詢 1 秒。
 heavy() {
   env -u CI -u HEAVY_HELD -u HEAVY_COST -u HEAVY_BUDGET -u HEAVY_TIMEOUT -u HEAVY_QUEUE_TIMEOUT \
-    HEAVY_FREE_WAIT=0 HEAVY_FREE_MIN=0 HEAVY_POLL=1 "$@"
+    -u HEAVY_DISK_FREE_GB -u HEAVY_DISK_FREE_FILE \
+    HEAVY_FREE_WAIT=0 HEAVY_FREE_MIN=0 HEAVY_POLL=1 HEAVY_DOCKER_RUNNING=0 HEAVY_DISK_MIN_GB=0 "$@"
 }
 cost_of() { heavy HEAVY_DIR="$(new_dir)" HEAVY_PRINT_COST=1 "$HEAVY" t "$@"; }
 cost_with() { local e=$1; shift; heavy HEAVY_DIR="$(new_dir)" HEAVY_PRINT_COST=1 "$e" "$HEAVY" t "$@"; }
@@ -39,6 +40,8 @@ expect_eq "成本：npm test 4" 4 "$(cost_of npm test)"
 expect_eq "成本：npm test 加路徑 3" 3 "$(cost_of npm test -- src/lib/a.test.ts)"
 expect_eq "成本：npm run lint 3" 3 "$(cost_of npm run lint)"
 expect_eq "成本：npm run typecheck 1" 1 "$(cost_of npm run typecheck)"
+expect_eq "成本：E2E 外殼 9（預算夠大時）" 9 "$(cost_with HEAVY_BUDGET=16 scripts/e2e/run-e2e.sh flows)"
+expect_eq "成本：npm run e2e 9（預算夠大時）" 9 "$(cost_with HEAVY_BUDGET=16 npm run e2e)"
 expect_eq "成本：其他命令 3" 3 "$(cost_of echo hi)"
 expect_eq "成本：HEAVY_COST 覆寫" 2 "$(cost_with HEAVY_COST=2 vitest run)"
 expect_eq "成本：不超過預算" 2 "$(cost_with HEAVY_BUDGET=2 vitest run)"
@@ -146,6 +149,126 @@ pkill -f "sleep ${mark}9( |\$)" 2>/dev/null
 wait "$other_pid" 2>/dev/null
 sleep 1  # 給收尾的訊號時間送達
 if pgrep -f "sleep ${mark}9( |\$)" >/dev/null; then bad "旁邊的命令收乾淨" "收尾後仍有 sleep ${mark}9"; pkill -9 -f "sleep ${mark}9( |\$)"; else ok "旁邊的命令收乾淨"; fi
+
+# --- 磁碟（#1007）：可用空間低於門檻時等待，仍不足回傳 77 ---
+d=$(new_dir)
+t0=$(date +%s)
+heavy HEAVY_DIR="$d" HEAVY_DISK_MIN_GB=10 HEAVY_DISK_FREE_GB=3 HEAVY_DISK_WAIT_SEC=3 "$HEAVY" t echo never >"$TMP/disk.out" 2>"$TMP/disk.err"
+rc=$?
+expect_eq "磁碟不足且等不到回傳 77" 77 $rc
+expect_eq "磁碟不足時命令沒有執行" 0 "$(wc -c < "$TMP/disk.out" | tr -d ' ')"
+if [ $(( $(date +%s) - t0 )) -ge 3 ]; then ok "磁碟不足時先等滿等待時間"; else bad "磁碟不足時先等滿等待時間"; fi
+if grep -q "3 GB" "$TMP/disk.err" && grep -q "10 GB" "$TMP/disk.err"; then ok "磁碟不足時說明可用量與門檻"; else bad "磁碟不足時說明可用量與門檻" "$(cat "$TMP/disk.err")"; fi
+expect_eq "磁碟不足時名額已釋放" 0 "$(find "$d/slots" -type f 2>/dev/null | wc -l | tr -d ' ')"
+
+d=$(new_dir)
+out=$(heavy HEAVY_DIR="$d" HEAVY_DISK_MIN_GB=10 HEAVY_DISK_FREE_GB=40 "$HEAVY" t echo disk-ok 2>&1)
+expect_eq "磁碟足夠時放行" disk-ok "$out"
+
+# 等待期間空間回復就放行
+d=$(new_dir)
+echo 3 > "$TMP/free.txt"
+( sleep 2; echo 40 > "$TMP/free.txt" ) &
+out=$(heavy HEAVY_DIR="$d" HEAVY_DISK_MIN_GB=10 HEAVY_DISK_FREE_FILE="$TMP/free.txt" HEAVY_DISK_WAIT_SEC=20 "$HEAVY" t echo recovered 2>/dev/null)
+expect_eq "等待期間空間回復就放行" recovered "$out"
+
+# 沒有測試覆寫時，真的量得到數字（門檻 0 一定放行）
+d=$(new_dir)
+out=$(heavy HEAVY_DIR="$d" HEAVY_DISK_MIN_GB=0 "$HEAVY" t echo real-df 2>&1)
+expect_eq "門檻 0 時放行" real-df "$out"
+# 真實量測：門檻設成不可能的大值，要回傳 77
+d=$(new_dir)
+heavy HEAVY_DIR="$d" HEAVY_DISK_MIN_GB=99999999 HEAVY_DISK_WAIT_SEC=1 "$HEAVY" t echo never >/dev/null 2>&1
+expect_eq "真實 df：可用空間低於不可能的門檻回傳 77" 77 $?
+
+# CI 不檢查磁碟
+d=$(new_dir)
+out=$(env CI=true HEAVY_DIR="$d" HEAVY_DISK_MIN_GB=99999999 HEAVY_DISK_FREE_GB=0 "$HEAVY" t echo ci-skip 2>&1)
+expect_eq "CI=true 不檢查磁碟" ci-skip "$out"
+
+# --- Docker 虛擬機（#1007）：執行中時預算扣掉它的常駐記憶體 ---
+expect_eq "Docker 執行中：預算 8 扣 5，完整 vitest 成本從 4 降到 3" 3 \
+  "$(heavy HEAVY_DIR="$(new_dir)" HEAVY_DOCKER_RUNNING=1 HEAVY_DOCKER_GB=5 HEAVY_PRINT_COST=1 "$HEAVY" t vitest run)"
+expect_eq "Docker 執行中：tsc 成本不變" 1 \
+  "$(heavy HEAVY_DIR="$(new_dir)" HEAVY_DOCKER_RUNNING=1 HEAVY_DOCKER_GB=5 HEAVY_PRINT_COST=1 "$HEAVY" t tsc --noEmit)"
+expect_eq "Docker 沒在跑：成本不變" 4 \
+  "$(heavy HEAVY_DIR="$(new_dir)" HEAVY_DOCKER_RUNNING=0 HEAVY_DOCKER_GB=5 HEAVY_PRINT_COST=1 "$HEAVY" t vitest run)"
+expect_eq "Docker 佔用大於預算時仍留 1 GB" 1 \
+  "$(heavy HEAVY_DIR="$(new_dir)" HEAVY_DOCKER_RUNNING=1 HEAVY_DOCKER_GB=20 HEAVY_PRINT_COST=1 "$HEAVY" t vitest run)"
+
+# Docker 執行中，兩個 3 GB 的命令不能同時跑（3 加 3 超過 8 減 5）
+d=$(new_dir)
+heavy HEAVY_DIR="$d" HEAVY_BUDGET=8 HEAVY_COST=3 HEAVY_DOCKER_RUNNING=1 HEAVY_DOCKER_GB=5 "$HEAVY" a sleep 4 &
+a_pid=$!
+for _ in $(seq 1 50); do [ -n "$(ls "$d/slots" 2>/dev/null)" ] && break; sleep 0.1; done
+heavy HEAVY_DIR="$d" HEAVY_BUDGET=8 HEAVY_COST=3 HEAVY_DOCKER_RUNNING=1 HEAVY_DOCKER_GB=5 HEAVY_QUEUE_TIMEOUT=2 "$HEAVY" b echo never >/dev/null 2>&1
+expect_eq "Docker 執行中：預算 8 的兩個 3 GB 命令第二個排隊（逾時 75）" 75 $?
+kill "$a_pid" 2>/dev/null; wait "$a_pid" 2>/dev/null
+
+# --- 監看實際用量（#1006）：群組的常駐記憶體超過成本加餘裕就整組收掉，回傳 78 ---
+mark2="32$$"
+d=$(new_dir)
+heavy HEAVY_DIR="$d" HEAVY_NO_MONITOR=0 HEAVY_MONITOR_SEC=1 HEAVY_COST=1 HEAVY_MARGIN_MB=-900 \
+  "$HEAVY" hog perl -e '$x = "a" x 400_000_000; sleep 60' "$mark2" >"$TMP/hog.out" 2>"$TMP/hog.err"
+rc=$?
+expect_eq "實際用量超過成本加餘裕：回傳 78" 78 $rc
+if grep -q "超過" "$TMP/hog.err"; then ok "超量時說明用量與上限"; else bad "超量時說明用量與上限" "$(cat "$TMP/hog.err")"; fi
+sleep 1
+if pgrep -f "sleep 60" >/dev/null && pgrep -f "perl -e .*$mark2" >/dev/null; then bad "超量後沒有殘留行程"; pkill -f "perl -e .*$mark2"; else ok "超量後沒有殘留行程"; fi
+
+d=$(new_dir)
+heavy HEAVY_DIR="$d" HEAVY_NO_MONITOR=0 HEAVY_MONITOR_SEC=1 HEAVY_COST=3 \
+  "$HEAVY" small sh -c 'sleep 2; exit 0' >/dev/null 2>&1
+expect_eq "用量在上限內：不收掉，結束碼原樣" 0 $?
+
+# 系統空閒記憶體掉到下限以下：收掉整組，回傳 79
+d=$(new_dir)
+echo 5 > "$TMP/pct.txt"
+heavy HEAVY_DIR="$d" HEAVY_NO_MONITOR=0 HEAVY_MONITOR_SEC=1 HEAVY_FREE_PCT_FILE="$TMP/pct.txt" HEAVY_FREE_KILL=10 \
+  "$HEAVY" low sleep 30 >/dev/null 2>"$TMP/low.err"
+expect_eq "系統空閒記憶體低於收掉下限：回傳 79" 79 $?
+
+# --- 同一個 E2E 失敗兩次就停下（#1006）---
+d=$(new_dir)
+heavy HEAVY_DIR="$d" "$HEAVY" e2e-flows sh -c 'exit 1' >/dev/null 2>&1; r1=$?
+heavy HEAVY_DIR="$d" "$HEAVY" e2e-flows sh -c 'exit 1' >/dev/null 2>&1; r2=$?
+heavy HEAVY_DIR="$d" "$HEAVY" e2e-flows sh -c 'exit 1' >"$TMP/f3.out" 2>"$TMP/f3.err"; r3=$?
+expect_eq "E2E 第一次失敗：結束碼原樣" 1 $r1
+expect_eq "E2E 第二次失敗：結束碼原樣" 1 $r2
+expect_eq "E2E 已失敗兩次：第三次拒絕執行，回傳 80" 80 $r3
+if grep -q "回報" "$TMP/f3.err"; then ok "拒絕時說明要回報，不重跑"; else bad "拒絕時說明要回報" "$(cat "$TMP/f3.err")"; fi
+heavy HEAVY_DIR="$d" HEAVY_RESET_FAILS=1 "$HEAVY" e2e-flows echo again >/dev/null 2>&1
+expect_eq "HEAVY_RESET_FAILS=1 清掉計數後可再跑" 0 $?
+d=$(new_dir)
+heavy HEAVY_DIR="$d" "$HEAVY" e2e-flows sh -c 'exit 1' >/dev/null 2>&1
+heavy HEAVY_DIR="$d" "$HEAVY" e2e-flows true >/dev/null 2>&1
+heavy HEAVY_DIR="$d" "$HEAVY" e2e-flows sh -c 'exit 1' >/dev/null 2>&1
+heavy HEAVY_DIR="$d" "$HEAVY" e2e-flows true >/dev/null 2>&1
+expect_eq "成功一次就歸零" 0 $?
+d=$(new_dir)
+for _ in 1 2 3; do heavy HEAVY_DIR="$d" "$HEAVY" test sh -c 'exit 1' >/dev/null 2>&1; done
+heavy HEAVY_DIR="$d" "$HEAVY" test true >/dev/null 2>&1
+expect_eq "非 E2E 的命令不計次（測試紅燈可重跑）" 0 $?
+
+# --- caffeinate（#1006）：命令執行期間綁住睡眠 ---
+if command -v caffeinate >/dev/null 2>&1; then
+  d=$(new_dir)
+  n=$(heavy HEAVY_DIR="$d" "$HEAVY" t sh -c 'pgrep -f "caffeinate -i -w $HEAVY_HELD" | wc -l | tr -d " "')
+  expect_eq "執行期間有 caffeinate 綁著排程行程" 1 "$n"
+  sleep 1
+  expect_eq "結束後 caffeinate 已收掉" 0 "$(pgrep -f "caffeinate -i -w" | wc -l | tr -d ' ')"
+fi
+
+# --- 殘留行程清單（唯讀）---
+ORPH="$HERE/heavy-orphans.sh"
+mark3="33$$"
+sh -c "exec sleep $mark3" & sp=$!
+out=$(HEAVY_ORPHAN_PATTERN="sleep $mark3" "$ORPH" 2>&1)
+if printf '%s\n' "$out" | grep -q "$sp"; then ok "殘留行程清單列出符合的行程"; else bad "殘留行程清單列出符合的行程" "$out"; fi
+kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
+out2=$(HEAVY_ORPHAN_PATTERN="sleep $mark3" "$ORPH" 2>&1)
+if printf '%s\n' "$out2" | grep -q "沒有"; then ok "沒有符合的行程時說沒有"; else bad "沒有符合的行程時說沒有" "$out2"; fi
+if ! grep -qE "kill|rm -" "$ORPH"; then ok "清單指令唯讀（不含 kill 與 rm）"; else bad "清單指令唯讀"; fi
 
 # --- 記憶體不足回傳 76（只在有 memory_pressure 的 macOS 測）---
 if command -v memory_pressure >/dev/null 2>&1; then
