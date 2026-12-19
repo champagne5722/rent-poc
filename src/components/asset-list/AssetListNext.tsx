@@ -1,11 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { Building2, CircleAlert, CircleCheck, CircleDashed, Clock, Package, TriangleAlert, type LucideIcon } from 'lucide-react';
 import ListWorkspace from '@/components/list-workspace/ListWorkspace';
-import { Button } from '@/components/reui/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/reui/ui/dialog';
 import { FLOW_STATUS_LABEL, FLOW_STATUS_ORDER, flowSummaryText, type FlowStatus } from '@/lib/asset-list/flow';
 import {
   ASSET_HEALTH_LABEL,
@@ -26,8 +23,7 @@ import {
 import type { ListConfig, ListRule } from '@/lib/list-workspace/types';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import CreateCaseDialog from '@/components/case-create/CreateCaseDialog';
-import { hasCreateScreen } from '@/lib/case-create/entries';
-import type { PropertyCaseKind } from '@/lib/types';
+import type { NewCaseKind } from '@/lib/property-case-entry';
 import AssetListPeek from './AssetListPeek';
 
 // 新版資產列表（#873，規格 docs/ui/list-spec.md 列表 1、3，ADR-0113 決議 2 到 4）。
@@ -35,8 +31,7 @@ import AssetListPeek from './AssetListPeek';
 // 列上有流動狀況（只有物件）、目前的流動、狀況、內容、持有；列尾的選單「發起流動」列出這件資產能新增的案件。
 // 流動狀況、健康度與可新增的案件都由純函式推導後放在列上（lib/asset-list、示範資料的 asset-list-rows.ts），這裡只顯示。
 // 示範站與正式站用同一套畫面（#981）：頁首沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
-// 摘要與完整頁開到物件詳情。選了「新增租賃案件」「新增包租案件」「新增轉租案件」開建立對話框，建立後導到新版文件頁（#946、#947）；
-// 委託管理與委託租賃新版還沒有建立畫面，說明後帶去物件詳情（#948）。
+// 摘要與完整頁開到物件詳情。選了「新增」加案件種類（租賃、委託管理、委託租賃、包租、轉租）開建立對話框，建立後導到新版文件頁（#946、#947、#948）。
 
 const HEALTH_ICON: Record<AssetHealth, LucideIcon> = {
   at_risk: CircleAlert,
@@ -147,55 +142,25 @@ export const LIVE_HEALTH_NOTE = '健康度依案件、租期、刊登與修繕�
 
 export default function AssetListNext({ rows, canRegister = false }: AssetListNextProps) {
   // 對話框關閉時只把 open 關掉、留著內容，淡出的過程中字才不會消失
-  const [initiating, setInitiating] = useState<{ row: PropertyAssetRow; action: AssetFlowAction } | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [creating, setCreating] = useState<{ row: PropertyAssetRow; kind: PropertyCaseKind } | null>(null);
+  const [creating, setCreating] = useState<{ row: PropertyAssetRow; kind: NewCaseKind } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const config = useMemo(
     () =>
-      assetListConfig(rows, (row, action) => {
-        if (hasCreateScreen(action.kind)) {
-          setCreating({ row, kind: action.kind as PropertyCaseKind });
+      assetListConfig(
+        rows,
+        (row, action) => {
+          setCreating({ row, kind: action.kind as NewCaseKind });
           setCreateOpen(true);
-          return;
-        }
-        setInitiating({ row, action });
-        setDialogOpen(true);
-      }, canRegister),
+        },
+        canRegister,
+      ),
     [rows, canRegister],
   );
-  const caseName = initiating?.action.label.replace(/^新增/, '') ?? '';
 
   return (
     <>
       <ListWorkspace config={config} rows={rows} headerExtra={<span className="ml-auto min-w-0 text-right text-xs text-muted-foreground">{LIVE_HEALTH_NOTE}</span>} />
       <CreateCaseDialog open={createOpen} onOpenChange={setCreateOpen} asset={creating ? { id: creating.row.id, title: creating.row.title } : undefined} initialKind={creating?.kind} />
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>{initiating?.action.label}</DialogTitle>
-            <DialogDescription>
-              {`新版還沒有建立${caseName}的畫面。請到「${initiating?.row.title}」的物件詳情新增。`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button size="sm" variant="outline">
-                取消
-              </Button>
-            </DialogClose>
-            <Button asChild size="sm">
-              {initiating ? (
-                <Link href={`/properties/${encodeURIComponent(initiating.row.id)}`}>開啟物件詳情</Link>
-              ) : (
-                <button type="button" onClick={() => setDialogOpen(false)}>
-                  知道了
-                </button>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </>
   );
 }

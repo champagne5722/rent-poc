@@ -11,6 +11,8 @@ const render = (props: Partial<CreateCaseFormProps>) =>
 
 const OPTIONS = [
   { kind: 'lease', label: '租賃案件', blocked: null },
+  { kind: 'management', label: '委託管理案件', blocked: null },
+  { kind: 'letting_mandate', label: '委託租賃案件', blocked: null },
   { kind: 'master_lease', label: '包租案件', blocked: null },
   { kind: 'sublease', label: '轉租案件', blocked: null },
 ] as const;
@@ -46,7 +48,7 @@ describe('CreateCaseForm', () => {
   });
 
   it('業務是可選的：列出傳入的選項，目前選的標示 selected', () => {
-    const html = render({ fixedAsset: { id: 'P1', title: 'x' }, options: OPTIONS, kind: 'master_lease', sources: [{ requestId: 'R1', label: '2026-12-01 接受', unitCount: 3 }] });
+    const html = render({ fixedAsset: { id: 'P1', title: 'x' }, options: OPTIONS, kind: 'master_lease', sources: [{ key: 'R1', label: '2026-12-01 接受', unitCount: 3 }] });
     expect(html).toContain('租賃案件');
     expect(html).toContain('轉租案件');
     expect(html).toMatch(/<option value="master_lease" selected[^>]*>包租案件<\/option>/);
@@ -58,7 +60,7 @@ describe('CreateCaseForm', () => {
   });
 
   it('包租：寫明涵蓋申請在這件資產的幾個租賃單位；只有一份申請時不用選', () => {
-    const html = render({ fixedAsset: { id: 'P1', title: 'x' }, options: OPTIONS, kind: 'master_lease', sources: [{ requestId: 'R1', label: '2026-12-01 接受', unitCount: 5 }] });
+    const html = render({ fixedAsset: { id: 'P1', title: 'x' }, options: OPTIONS, kind: 'master_lease', sources: [{ key: 'R1', label: '2026-12-01 接受', unitCount: 5 }] });
     expect(text(html)).toContain('涵蓋申請在這件資產的 5 個租賃單位');
     expect(html).not.toContain('來源申請');
   });
@@ -69,10 +71,10 @@ describe('CreateCaseForm', () => {
       options: OPTIONS,
       kind: 'master_lease',
       sources: [
-        { requestId: 'R1', label: '2026-11-01 接受', unitCount: 2 },
-        { requestId: 'R2', label: '2026-12-01 接受', unitCount: 3 },
+        { key: 'R1', label: '2026-11-01 接受', unitCount: 2 },
+        { key: 'R2', label: '2026-12-01 接受', unitCount: 3 },
       ],
-      requestId: 'R2',
+      sourceKey: 'R2',
     });
     expect(html).toContain('來源申請');
     expect(html).toMatch(/<option value="R2" selected[^>]*>2026-12-01 接受<\/option>/);
@@ -83,5 +85,33 @@ describe('CreateCaseForm', () => {
     const html = render({ fixedAsset: { id: 'P1', title: 'x' }, options: OPTIONS, kind: 'sublease' });
     expect(text(html)).toContain('包租案件的租期會帶入轉租合約');
     expect(text(render({ fixedAsset: { id: 'P1', title: 'x' }, options: OPTIONS, kind: 'lease' }))).not.toContain('租期會帶入');
+  });
+
+  it('委託管理：寫明涵蓋的租賃單位數，委託人、受託人與標的由申請帶入且不能改；多份申請時讓使用者選', () => {
+    const one = text(render({ fixedAsset: { id: 'P1', title: 'x' }, options: OPTIONS, kind: 'management', sources: [{ key: 'R1', label: '2026-12-01 接受', unitCount: 2 }] }));
+    expect(one).toContain('涵蓋申請在這件資產的 2 個租賃單位');
+    expect(one).toContain('委託人、受託人與標的由申請帶入，在草稿不能修改');
+    expect(one).not.toContain('來源申請');
+    const many = render({
+      fixedAsset: { id: 'P1', title: 'x' },
+      options: OPTIONS,
+      kind: 'management',
+      sources: [
+        { key: 'R1', label: '2026-11-01 接受', unitCount: 1 },
+        { key: 'R2', label: '2026-12-01 接受', unitCount: 1 },
+      ],
+    });
+    expect(many).toContain('來源申請');
+  });
+
+  it('委託租賃：寫明針對哪個租賃單位，同樣由申請帶入且不能改', () => {
+    const t = text(render({ fixedAsset: { id: 'P1', title: 'x' }, options: OPTIONS, kind: 'letting_mandate', sources: [{ key: 'R1/U1', label: '2026-12-01 接受・一樓', unitCount: 1, unitName: '一樓' }] }));
+    expect(t).toContain('租賃單位「一樓」');
+    expect(t).toContain('委託人、受託人與標的由申請帶入，在草稿不能修改');
+  });
+
+  it('租賃、轉租不寫由申請帶入', () => {
+    expect(text(render({ fixedAsset: { id: 'P1', title: 'x' }, options: OPTIONS, kind: 'lease' }))).not.toContain('由申請帶入');
+    expect(text(render({ fixedAsset: { id: 'P1', title: 'x' }, options: OPTIONS, kind: 'sublease' }))).not.toContain('由申請帶入');
   });
 });

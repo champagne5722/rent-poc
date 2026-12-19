@@ -8,10 +8,6 @@ import InquiryDetail from './InquiryDetail';
 // 詢問詳情（#763）：各狀態的下一步與按鈕、已擬約的合約連結、聯絡資料已刪除的說明。
 // 專案沒有 DOM 測試環境，用 react-dom/server 輸出標記檢查。擬約按鈕的請求內容在 src/lib/inquiries/display.test.ts。
 
-// 擬約入口目前隱藏（DRAFT_ENTRY_AVAILABLE 是 false，#903）。這份測試驗證入口接回（#946 到 #948）之後的行為，所以把開關打開。
-// 入口隱藏時的行為在 InquiryDetail.draft-hidden.test.ts。
-vi.mock('@/lib/contract-draft-entry', () => ({ DRAFT_ENTRY_AVAILABLE: true }));
-
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
   usePathname: () => '/inquiries/I1',

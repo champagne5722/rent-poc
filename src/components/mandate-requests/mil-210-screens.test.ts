@@ -24,13 +24,6 @@ import { PracticeRequestList } from './RequestList';
 // 告知的初始狀態由 initialNotice 給（正式使用時掛載後自己讀 GET），按鈕按下之後的行為由 principal-notice.test.ts 的純函式涵蓋。
 // antd 的按鈕在兩個中文字之間插入空白，所以「同意」的標記是「同 意」。
 
-// 擬約入口目前隱藏（DRAFT_ENTRY_AVAILABLE 是 false，#903）。這份測試驗證入口接回（#946 到 #948）之後的行為，所以把開關打開。
-// 入口隱藏時的行為在 draft-entry-hidden.test.ts。
-vi.mock('@/lib/mandate-requests/practice-detail', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/mandate-requests/practice-detail')>()),
-  DRAFT_ENTRY_AVAILABLE: true,
-}));
-
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }),
   usePathname: () => '/',
@@ -384,11 +377,12 @@ describe('業者的申請詳情：住宅包租申請逐租賃單位擬約', () =
   const master = (cases: PracticeRequestCase[] = [], extra: Partial<PracticeMandateRequest> = {}) =>
     renderPractice(practiceRequest({ kind: 'master_lease', kind_label: '住宅包租申請', units: [unit(1), unit(2)], unit_count: 2, ...extra }), { cases });
 
-  it('每個租賃單位一列，各有「擬定包租合約」，連到建約精靈並帶申請 ID', () => {
+  it('每個租賃單位一列，各有「擬定包租合約」，連到新版資產詳情並開建立對話框、帶申請 ID（#948）', () => {
     const html = master();
     expect([...html.matchAll(/擬定包租合約/g)].length).toBeGreaterThanOrEqual(2);
-    expect(html).toContain(`href="/contracts/new?property=PP1&amp;kind=master_lease&amp;request=${ID}"`);
-    expect(html).toContain(`href="/contracts/new?property=PP2&amp;kind=master_lease&amp;request=${ID}"`);
+    expect(html).toContain(`href="/properties/PP1?tab=cases&amp;create=master_lease&amp;request=${ID}"`);
+    expect(html).toContain(`href="/properties/PP2?tab=cases&amp;create=master_lease&amp;request=${ID}"`);
+    expect(html).not.toContain('/contracts/new');
     // 同名連結有對象
     expect(html).toContain('aria-label="擬定包租合約，大安區和平東路 1 號"');
     // 住宅包租申請「下一步」沒有委託管理的按鈕
@@ -399,8 +393,8 @@ describe('業者的申請詳情：住宅包租申請逐租賃單位擬約', () =
     const html = master([{ id: 'CASE9', case_kind: 'master_lease', state: 'draft', property_id: 'PP2' }]);
     expect(html).toContain('href="/cases/CASE9"');
     expect(html).toContain('aria-label="前往案件，大安區和平東路 2 號"');
-    expect(html).toContain(`property=PP1&amp;kind=master_lease`);
-    expect(html).not.toContain(`property=PP2&amp;kind=master_lease`);
+    expect(html).toContain('href="/properties/PP1?tab=cases&amp;create=master_lease');
+    expect(html).not.toContain('href="/properties/PP2?tab=cases&amp;create=master_lease');
   });
 
   it('讀不到委託人：沒有擬約連結，寫原因', () => {
