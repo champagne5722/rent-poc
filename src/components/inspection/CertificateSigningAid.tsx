@@ -11,7 +11,7 @@ import { copySignLink, type SignLinkOutcome } from '@/lib/sign-link/copy-sign-li
 import { getCertificateSignLink, getCertificateSigning, simulateCertificateSigning, type CertificateSigningInfo } from './certificate-api';
 
 // 點交證明送簽之後的簽署輔助（MIL-267），與合約頁的同名功能一致：
-// - 正式與 sandbox 模式：「取得簽署連結」，email 沒收到時的備案。畫面與合約頁共用 SignLinkControl。
+// - 正式與 sandbox 模式：「取得〈姓名〉的簽署連結」，email 沒收到時的備案。按下後直接複製，畫面不顯示網址（#979），文字與複製行為在 @/lib/sign-link/copy-sign-link。
 // - mock 模式：模擬簽署與模擬拒簽，不寄信也沒有連結。按鈕文字由合約頁共用的 mockSignActions 產生。
 // 分兩層：useCertificateSigningAid 管網路與狀態，CertificateSigningAidView 只畫畫面，方便測試。
 
@@ -42,7 +42,7 @@ export function useCertificateSigningAid(
   const certId = canWrite && certificate?.state === 'signing' ? certificate.id : null;
   const [loaded, setLoaded] = useState<{ certId: string; load: SigningInfoLoad } | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const [linkState, setLinkState] = useState<{ key: string; outcome: SignLinkOutcome } | null>(null);
+  const [linkState, setLinkState] = useState<{ key: string; outcome: SignLinkOutcome; keep: boolean } | null>(null);
   const [linkLoading, setLinkLoading] = useState(false);
   const [simulating, setSimulating] = useState(false);
 
@@ -61,18 +61,25 @@ export function useCertificateSigningAid(
   const info: SigningInfoLoad = loaded?.certId === certId && loaded.load ? loaded.load : { status: 'loading' };
   // 連結屬於當時的簽署人。簽署人改變（有人簽完）後，舊連結不再顯示
   const signerKey = certId && info.status === 'ready' ? `${certId}|${info.info.currentSigner?.role ?? ''}|${info.info.pendingCount}` : null;
-  const outcome = linkState && linkState.key === signerKey ? linkState.outcome : null;
+  const outcome = linkState && (linkState.keep || linkState.key === signerKey) ? linkState.outcome : null;
 
+  const signerName = info.status === 'ready' ? (info.info.currentSigner?.name ?? null) : null;
+
+  // 必須在點擊事件裡同步呼叫 copySignLink（Safari 的剪貼簿規則），所以這裡不得先 await 任何東西
   const onFetchLink = useCallback(async () => {
     if (!certId || !signerKey) return;
     setLinkLoading(true);
+    setLinkState(null); // 先清掉舊結果，連按兩次的結果才讀得出來
     const result = await copySignLink(async () => {
       const r = await getCertificateSignLink(caseId, inspectionId, certId);
       return r.ok ? { ok: true, data: { name: r.data.name, signLink: r.data.signLink } } : { ok: false, message: r.message };
     });
     setLinkLoading(false);
-    setLinkState({ key: signerKey, outcome: result });
-  }, [caseId, inspectionId, certId, signerKey]);
+    // API 回的姓名和按鈕上的不同：簽署人已換人，重新讀簽署進度讓按鈕更新（#989）。回饋仍留著，直到下一次按下
+    const changed = result.kind !== 'fetch_failed' && result.name !== signerName;
+    setLinkState({ key: signerKey, outcome: result, keep: changed });
+    if (changed) setRefresh((n) => n + 1);
+  }, [caseId, inspectionId, certId, signerKey, signerName]);
 
   const onSimulate = useCallback(
     async (action: MockAdvanceAction) => {

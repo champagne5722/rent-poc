@@ -52,9 +52,9 @@ describe('正式與 sandbox 模式：取得簽署連結', () => {
   });
 
   it('瀏覽器擋下複製：role=alert，寫明無法複製與原因，有「再試一次」，沒有重寄時不指向重寄，沒有網址', () => {
-    const html = render(aid({ outcome: { kind: 'copy_blocked', name: '王大同', message: '無法複製簽署連結：瀏覽器不允許寫入剪貼簿。' } }));
+    const html = render(aid({ outcome: { kind: 'copy_blocked', name: '王大同', cause: 'denied', title: '無法複製王大同的簽署連結', message: '瀏覽器不允許寫入剪貼簿。請允許這個網站使用剪貼簿，再按「再試一次」。' } }));
     expect(html).toContain('role="alert"');
-    expect(html).toContain('無法複製簽署連結');
+    expect(html).toContain('無法複製王大同的簽署連結');
     expect(html).toContain('瀏覽器不允許寫入剪貼簿');
     expect(controls(html)).toEqual([BUTTON, '再試一次']);
     expect(html).not.toContain('重寄簽署通知');

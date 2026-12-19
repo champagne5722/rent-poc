@@ -28,18 +28,15 @@ export default function SignLinkControl({ signerName, loading, outcome, onFetch,
         </Button>
         {children}
       </Flex>
-      {outcome?.kind === 'copied' && (
-        <Typography.Text role="status" type="success">
-          {outcome.message}
-        </Typography.Text>
-      )}
+      {/* 即時區一直在畫面上，只換文字：每次按下先清空，連按兩次的成功也讀得出來 */}
+      <div role="status">{outcome?.kind === 'copied' && <Typography.Text type="success">{outcome.message}</Typography.Text>}</div>
       {outcome?.kind === 'fetch_failed' && <Alert type="error" showIcon role="alert" message={outcome.message} />}
       {outcome?.kind === 'copy_blocked' && (
         <Alert
           type="error"
           showIcon
           role="alert"
-          message={SIGN_LINK_TEXT.copyFailedTitle}
+          message={outcome.title}
           description={
             <Flex vertical gap="small" align="flex-start">
               <span>{outcome.message}</span>
