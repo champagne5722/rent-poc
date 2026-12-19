@@ -1,7 +1,7 @@
 import type { OrgTx } from '../pg/with-tx';
 
 // 屋主唯讀業者在自己物件上的刊登（#1024）。入口與條件在資料庫（migration 0331）：
-// 判斷只有 registry.listing_view_relation 一個，列表與詳情都經過 registry.owner_visible_listings。
+// 判斷只有 registry.listing_viewer_is_owner 一個，列表與詳情都經過 registry.owner_visible_listings。
 // 讀不到的一切情形（不是自己的單位、不相關的組織、草稿、不存在）都是空陣列或 null，不說原因。
 
 export type HostedListingStatus = 'published' | 'unlisted';

@@ -1,19 +1,19 @@
 import { Badge } from '@/components/reui/ui/badge';
 import type { HostedListing } from '@/lib/listings/hosted-read';
-import { UNLIST_REASON_LABEL } from '@/lib/listings/display';
+import { unlistReasonText } from '@/lib/listings/display';
 import type { UnlistReason } from '@/lib/listings/repository';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { statusPresentation } from '@/lib/status-presentation';
+import { money, Section } from './shared';
 
 // 資產詳情的「業者的刊登」區（#1024）：屋主唯讀業者憑包租或委託租賃案件刊登在自己租賃單位上的內容。
 // 刊登屬於業者，屋主不能改，所以這裡沒有任何按鈕、輸入欄與連結。沒有業者的刊登時整區不顯示。
 
-const money = (n: number) => `$${n.toLocaleString('en-US')}`;
 const CASE_KIND_LABEL: Record<HostedListing['sourceCaseKind'], string> = { master_lease: '包租', letting_mandate: '委託租賃' };
 
 function Row({ listing }: { listing: HostedListing }) {
   const status = statusPresentation('listing', listing.status);
-  const reason = listing.status === 'unlisted' && listing.unlistedReason ? UNLIST_REASON_LABEL[listing.unlistedReason as UnlistReason] : null;
+  const reason = unlistReasonText({ status: listing.status, unlisted_reason: listing.unlistedReason as UnlistReason | null });
   const rows: [string, string][] = [
     ['租金', money(listing.rent)],
     ['押金', money(listing.deposit)],
@@ -47,17 +47,13 @@ function Row({ listing }: { listing: HostedListing }) {
 export default function HostedListings({ listings }: { listings: HostedListing[] }) {
   if (listings.length === 0) return null;
   return (
-    <section aria-label="業者的刊登">
-      <div className="flex min-h-9 items-center gap-2 text-sm">
-        <h2 className="font-medium">業者的刊登</h2>
-        <span className="tabular-nums text-muted-foreground">{listings.length} 筆</span>
-        <span className="text-xs text-muted-foreground">只能查看，內容由刊登的業者管理</span>
-      </div>
+    <Section title="業者的刊登" count={`${listings.length} 筆`}>
+      <p className="pb-1 text-xs text-muted-foreground">只能查看，內容由刊登的業者管理</p>
       <ul className="border-t">
         {listings.map((l) => (
           <Row key={l.id} listing={l} />
         ))}
       </ul>
-    </section>
+    </Section>
   );
 }

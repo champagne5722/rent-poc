@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/reui/ui/badge';
@@ -12,6 +12,7 @@ import { hasCreateScreen } from '@/lib/case-create/entries';
 import type { PropertyCaseKind } from '@/lib/types';
 import HostedListings from './HostedListings';
 import ListingSection from './ListingSection';
+import { Section } from './shared';
 import type { AssetDetailView } from '@/lib/asset-detail/view';
 import type { TimelineGroup } from '@/lib/asset-detail/timeline';
 import { FLOW_STATUS_LABEL } from '@/lib/asset-list/flow';
@@ -33,18 +34,6 @@ const GROUP_ICON: Record<TimelineGroup, { icon: LucideIcon; className: string }>
   upcoming: { icon: CircleDashed, className: 'text-muted-foreground' },
   ended: { icon: CircleCheck, className: 'text-muted-foreground' },
 };
-
-function Section({ title, count, children }: { title: string; count?: string; children: ReactNode }) {
-  return (
-    <section aria-label={title}>
-      <div className="flex min-h-9 items-center gap-2 text-sm">
-        <h2 className="font-medium">{title}</h2>
-        {count && <span className="text-muted-foreground tabular-nums">{count}</span>}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 const ROW = 'flex min-h-11 items-start gap-2.5 border-b px-1 py-2 text-sm';
 

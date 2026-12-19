@@ -86,7 +86,7 @@ const registryFunctions: Record<string, RegistryFunctionCase> = {
   'registry.owner_visible_listings': {
     probe: (tx, { unitId }) => tx.query('SELECT * FROM registry.owner_visible_listings($1)', [unitId]),
     reason:
-      '屋主唯讀業者憑包租或委託租賃案件刊登在自己租賃單位上的刊登（#1024）。判斷只有 registry.listing_view_relation 一個。單位不是自己的、不相關的組織、草稿與不存在都是零列。行為測試在 listings/hosted-read-suite.ts',
+      '屋主唯讀業者憑包租或委託租賃案件刊登在自己租賃單位上的刊登（#1024）。判斷只有 registry.listing_viewer_is_owner 一個。單位不是自己的、不相關的組織、草稿與不存在都是零列。行為測試在 listings/hosted-read-suite.ts',
     disclosure: {
       kind: 'none',
       reason:

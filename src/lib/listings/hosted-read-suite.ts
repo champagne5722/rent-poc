@@ -4,7 +4,7 @@ import type { Actor, MovableEnv } from '@/lib/movables/movable-test-env';
 import { listHostedListings, getHostedListing } from './hosted-read';
 
 // 屋主唯讀業者在自己物件上的刊登（#1024）。入口是定義者函式 registry.owner_visible_listings，
-// 判斷函式只有 registry.listing_view_relation 一個，列表與詳情都經過它。安全相關：跨組織讀取。
+// 判斷函式只有 registry.listing_viewer_is_owner 一個，列表與詳情都經過它。安全相關：跨組織讀取。
 // PGlite 與真實 PostgreSQL 共用這一份。每個判定條件各有一個不成立的案例，結果與沒有刊登相同。
 
 interface Seeded {
@@ -54,37 +54,49 @@ export function describeHostedListingRead(label: string, open: () => Promise<Mov
     const listAs = (actor: Actor, unitId: string) => env.as(actor, (tx) => listHostedListings(tx, unitId));
     const detailAs = (actor: Actor, unitId: string, id: string) => env.as(actor, (tx) => getHostedListing(tx, unitId, id));
 
-    describe('判斷函式 registry.listing_view_relation', () => {
-      const relation = async (viewerOrg: string, viewerParty: string, listingOrg: string, caseId: string | null) =>
-        (await env.ownerQuery<{ r: string | null }>('SELECT registry.listing_view_relation($1, $2, $3, $4) AS r', [viewerOrg, viewerParty, listingOrg, caseId]))[0].r;
+    describe('判斷函式 registry.listing_viewer_is_owner', () => {
+      const isOwner = async (viewerOrg: string, viewerParty: string, listingOrg: string, caseId: string | null) =>
+        (await env.ownerQuery<{ r: boolean }>('SELECT registry.listing_viewer_is_owner($1, $2, $3, $4) AS r', [viewerOrg, viewerParty, listingOrg, caseId]))[0].r;
 
-      it('刊登者自己的組織是 lister，不看案件', async () => {
-        expect(await relation(host(), env.practice.partyId, host(), null)).toBe('lister');
-      });
-      it('申請由屋主的組織送出的案件：屋主的組織是 owner', async () => {
+      it('刊登者自己的組織不是屋主，不看案件', async () => {
         const s = await seed();
-        expect(await relation(env.owner.orgId, newUlid(), host(), s.caseId)).toBe('owner');
+        expect(await isOwner(host(), env.practice.partyId, host(), s.caseId)).toBe(false);
+        expect(await isOwner(host(), env.practice.partyId, host(), null)).toBe(false);
       });
-      it('沒有申請的案件：案件的 lessor 或 mandator 成員是 owner，沒有成員關係是 null', async () => {
+      it('申請由屋主的組織送出的案件：屋主的組織是屋主', async () => {
+        const s = await seed();
+        expect(await isOwner(env.owner.orgId, newUlid(), host(), s.caseId)).toBe(true);
+      });
+      it('沒有申請的案件：案件的 lessor 或 mandator 成員是屋主，沒有成員關係不是', async () => {
         const s = await seed({ withRequest: false });
-        expect(await relation(env.owner.orgId, env.owner.partyId, host(), s.caseId)).toBeNull();
+        expect(await isOwner(env.owner.orgId, env.owner.partyId, host(), s.caseId)).toBe(false);
         await addMember(s.caseId, env.owner.partyId, 'lessor');
-        expect(await relation(env.owner.orgId, env.owner.partyId, host(), s.caseId)).toBe('owner');
+        expect(await isOwner(env.owner.orgId, env.owner.partyId, host(), s.caseId)).toBe(true);
         const t = await seed({ withRequest: false });
         await addMember(t.caseId, env.owner.partyId, 'mandator');
-        expect(await relation(env.owner.orgId, env.owner.partyId, host(), t.caseId)).toBe('owner');
+        expect(await isOwner(env.owner.orgId, env.owner.partyId, host(), t.caseId)).toBe(true);
       });
-      it('承租人、經紀人等其他關係不算屋主', async () => {
+      it('兩條路徑的時間條件一致：案件已結束、成員關係已結束，都照樣是屋主', async () => {
+        const s = await seed();
+        await env.kit.setCaseState(host(), s.caseId, 'closed');
+        expect(await isOwner(env.owner.orgId, newUlid(), host(), s.caseId)).toBe(true);
+        const t = await seed({ withRequest: false });
+        await addMember(t.caseId, env.owner.partyId, 'lessor');
+        await env.kit.setCaseState(host(), t.caseId, 'closed');
+        await inHost(`UPDATE org.case_members SET valid_period = tstzrange(now() - interval '2 day', now() - interval '1 day', '[)') WHERE case_id = $1`, [t.caseId]);
+        expect(await isOwner(env.owner.orgId, env.owner.partyId, host(), t.caseId)).toBe(true);
+      });
+      it('承租人、經紀人等其他關係不是屋主', async () => {
         const s = await seed({ withRequest: false });
         await addMember(s.caseId, env.owner.partyId, 'lessee');
-        expect(await relation(env.owner.orgId, env.owner.partyId, host(), s.caseId)).toBeNull();
+        expect(await isOwner(env.owner.orgId, env.owner.partyId, host(), s.caseId)).toBe(false);
       });
-      it('沒有來源案件的刊登，別的組織是 null', async () => {
-        expect(await relation(env.owner.orgId, env.owner.partyId, host(), null)).toBeNull();
+      it('沒有來源案件的刊登，別的組織不是屋主', async () => {
+        expect(await isOwner(env.owner.orgId, env.owner.partyId, host(), null)).toBe(false);
       });
-      it('無關的組織是 null', async () => {
+      it('無關的組織不是屋主', async () => {
         const s = await seed();
-        expect(await relation(env.stranger.orgId, env.stranger.partyId, host(), s.caseId)).toBeNull();
+        expect(await isOwner(env.stranger.orgId, env.stranger.partyId, host(), s.caseId)).toBe(false);
       });
     });
 
@@ -131,6 +143,18 @@ export function describeHostedListingRead(label: string, open: () => Promise<Mov
       it('委託管理案件不是刊登的來源，這類刊登不算', async () => {
         const s = await seed({ caseKind: 'management' });
         expect(await listAs(env.owner, s.unitId)).toEqual([]);
+      });
+      it('第三個組織在同一個租賃單位上也有物件：列表與詳情都是空的', async () => {
+        const s = await seed();
+        const third = await env.newOrg();
+        await env.ownerQuery(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, '第三組織的物件列', '台北市大安區某路 1 號')`, [newUlid(), third.orgId, s.unitId], third.orgId);
+        expect(await listAs(third, s.unitId)).toEqual([]);
+        expect(await detailAs(third, s.unitId, s.listingId)).toBeNull();
+      });
+      it('屋主與案件結束：案件結束後仍讀得到該單位的已下架刊登', async () => {
+        const s = await seed({ status: 'unlisted' });
+        await env.kit.setCaseState(host(), s.caseId, 'closed');
+        expect((await listAs(env.owner, s.unitId)).map((l) => l.id)).toEqual([s.listingId]);
       });
       it('函式結束後組織脈絡還原', async () => {
         const s = await seed();

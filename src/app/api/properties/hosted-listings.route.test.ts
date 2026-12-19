@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activateCase, grantPropertyToPractice, seedPracticeOrg } from '@/lib/case-store/entry-test-kit';
 import { actAs, actAsContext, setupRouteDb, TEST_PARTY_ID, TEST_USER_ID, type RouteDb } from '@/lib/pg/route-test-kit';
+import { createVerifiedProperty } from '@/lib/ownership/test-kit';
 import { newUlid } from '@/lib/pg/ulid';
 import { POST as postContract } from '../contracts/route';
 import { POST as createForProperty } from './[id]/listing/route';
@@ -103,13 +104,40 @@ describe('屋主讀業者的刊登（詳情）', () => {
     expect((await json(res)).data).toEqual(list[0]);
   });
 
-  it('不存在的刊登與別人的刊登，回應逐位元相同', async () => {
+  it('屋主的物件編號搭配別的單位的刊登：回應與不存在的刊登逐位元相同', async () => {
     const { granted, listingId } = await publishedByPractice();
+    // 別的單位的刊登：屋主自己另一個物件上的草稿，走自己的刊登 API 建立
     actAs(kit.orgB);
-    const real = await getHosted(get(), ctx(newUlid(), listingId));
-    const missing = await getHosted(get(), ctx(newUlid(), newUlid()));
-    expect(await snap(real)).toEqual(await snap(missing));
-    expect((await getHosted(get(), ctx(granted.ownerPropertyId, newUlid()))).status).toBe(404);
+    const otherProperty = await createVerifiedProperty(kit);
+    const made = await createForProperty(
+      body({ title: '別的單位', description: '', rent: 10000, deposit: 20000, management_fee: 0, available_from: '2027-01-01', marked_lat: 25.0337, marked_lng: 121.5434 }),
+      ctx(otherProperty),
+    );
+    const otherListing = (await json(made)).data.id as string;
+    const other = await getHosted(get(), ctx(granted.ownerPropertyId, otherListing));
+    const missing = await getHosted(get(), ctx(granted.ownerPropertyId, newUlid()));
+    expect(other.status).toBe(404);
+    const expected = await snap(missing);
+    expect(await snap(other)).toEqual(expected);
+    // 反方向：別的單位的物件編號搭配這筆業者的刊登，同樣找不到
+    const crossed = await getHosted(get(), ctx(otherProperty, listingId));
+    expect(await snap(crossed)).toEqual(expected);
+  });
+
+  it('第三個組織在同一個租賃單位上也有物件：列表與詳情都是空的', async () => {
+    const { granted, listingId } = await publishedByPractice();
+    const third = newUlid();
+    const thirdProperty = newUlid();
+    await kit.asOwner(async (db) => {
+      await db.query(`INSERT INTO control.orgs (id, name) VALUES ($1, '第三組織')`, [third]);
+      await db.query(`SELECT set_config('app.org_id', $1, false)`, [third]);
+      await db.query(`INSERT INTO org.properties (id, org_id, rental_unit_id, name, address) VALUES ($1, $2, $3, '第三組織的物件列', '台北市大安區某路 1 號')`, [thirdProperty, third, granted.unitId]);
+      await db.query(`SELECT set_config('app.org_id', '', false)`);
+    });
+    actAs(third);
+    expect((await json(await listHosted(get(), ctx(thirdProperty)))).data).toEqual([]);
+    const detail = await getHosted(get(), ctx(thirdProperty, listingId));
+    expect(detail.status).toBe(404);
   });
 
   it('屋主不能用業者的刊登路由改它：既有的刊登 API 對屋主一律找不到', async () => {
