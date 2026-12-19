@@ -57,5 +57,5 @@ async function CaseDetailBody({ id, account }: { id: string; account: string | u
   const email = account === undefined && accounts.length > 0 ? accounts[0].email : resolveDemoDetailAccount(account);
   const detail = demoCaseDetail(email, id, taipeiDateOf(new Date()) as SpecDate);
   if (!detail) notFound();
-  return <CaseDetailNext detail={detail} account={email} accounts={accounts} />;
+  return <CaseDetailNext detail={detail} />;
 }

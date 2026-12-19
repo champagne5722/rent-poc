@@ -4,7 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AssetListNext, { type AssetListNextProps } from '@/components/asset-list/AssetListNext';
 import type { AssetListRow } from '@/lib/asset-list/row';
+import { demoAssetRows } from '@/lib/demo-seed/mock-data/asset-list-rows';
+import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
 import { Unauthenticated } from '@/lib/request-context';
+import { taipeiDateOf } from '@/lib/review-period';
 import { propertyGroup, registration } from '@/components/registration/registration-fixtures';
 import RegistrationsPage from '@/components/RegistrationsPage';
 import type { PropertyListLoad } from '@/lib/property-list-load';
@@ -78,21 +81,21 @@ beforeEach(() => {
 });
 
 describe('物件列表頁', () => {
-  it('帶示範帳號是示範資料：account 選示範帳號，不認得的用第一個', async () => {
+  it('帶示範帳號是示範資料：account 選示範帳號，不認得的用第一個；畫面不標示範資料（#981）', async () => {
     const el = await openNext('chen.ming@example.com');
     expect(el.type).toBe(AssetListNext);
-    expect(el.props.account).toBe('chen.ming@example.com');
-    expect(el.props.accounts).toHaveLength(8);
-    expect((await openNext('nobody')).props.account).toBe('lin@example.com');
+    const today = taipeiDateOf(new Date()) as SpecDate;
+    expect(el.props.rows).toEqual(demoAssetRows('chen.ming@example.com', today));
+    expect((await openNext('nobody')).props.rows).toEqual(demoAssetRows('lin@example.com', today));
     const html = renderToStaticMarkup(createElement(AssetListNext, el.props));
-    expect(html).toContain('示範資料');
+    expect(html).not.toContain('示範資料');
+    expect(html).not.toContain('示範帳號');
     expect(html).toContain('民生東路三段');
   });
 
   it('沒有帶示範帳號是資料庫的資料：沒有示範標記與帳號切換', async () => {
     const el = await openNext();
     expect(el.type).toBe(AssetListNext);
-    expect(el.props.account).toBeUndefined();
     expect(el.props.rows).toBe(liveRows);
     const html = renderToStaticMarkup(createElement(AssetListNext, el.props));
     expect(html).toContain('臺北市大安區資料庫路 1 號');
@@ -101,11 +104,13 @@ describe('物件列表頁', () => {
     expect(html).toContain('帳務的資料還沒有寫入');
   });
 
-  it('資料庫的資產列表把登錄物件的權限傳給列表；示範資料不傳（#903）', async () => {
+  it('資料庫的資產列表與示範資料都把登錄物件的權限傳給列表（#903、#981）', async () => {
     expect((await openNext()).props.canRegister).toBe(true);
     load.canRegister = false;
     expect((await openNext()).props.canRegister).toBe(false);
-    expect((await openNext('chen.ming@example.com')).props.canRegister).toBeUndefined();
+    expect((await openNext('chen.ming@example.com')).props.canRegister).toBe(false);
+    load.canRegister = true;
+    expect((await openNext('chen.ming@example.com')).props.canRegister).toBe(true);
   });
 
   it('資料庫的資產列表沒有權限時，顯示沒有權限的畫面', async () => {
@@ -127,8 +132,6 @@ describe('物件列表頁', () => {
     vi.stubEnv('NODE_ENV', 'production');
     try {
       const el = await openNext('chen.ming@example.com');
-      expect(el.props.account).toBeUndefined();
-      expect(el.props.accounts).toBeUndefined();
       expect(el.props.rows).toBe(liveRows);
     } finally {
       vi.unstubAllEnvs();

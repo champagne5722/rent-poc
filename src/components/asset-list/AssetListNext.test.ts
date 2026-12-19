@@ -17,17 +17,18 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined })
 const TODAY = '2026-12-17';
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 const rowsOf = (email: AccountEmail) => demoAssetRows(email, TODAY);
-const html = (email: AccountEmail) => renderToStaticMarkup(createElement(AssetListNext, { rows: rowsOf(email), account: email, accounts: DEMO_ASSET_ACCOUNTS }));
+const html = (email: AccountEmail) => renderToStaticMarkup(createElement(AssetListNext, { rows: rowsOf(email) }));
 const page = (email: AccountEmail) => text(html(email));
 const peek = (row: AssetListRow) => text(renderToStaticMarkup(createElement(AssetListPeek, { row })));
 const property = (email: AccountEmail, id: string) => rowsOf(email).find((r) => r.id === id) as PropertyAssetRow;
 
 describe('新版資產列表', () => {
-  it('標題是選單名稱，標明示範資料；檢視分頁是不動產、動產、服務，預設不動產', () => {
+  it('標題是選單名稱，頁首沒有示範資料標示（#981）；檢視分頁是不動產、動產、服務，預設不動產', () => {
     const t = page('lin@example.com');
     // 頁首標題和選單名稱相同（NAV_LABEL.properties）
     expect(html('lin@example.com')).toMatch(new RegExp(`<h1[^>]*>${NAV_LABEL.properties}</h1>`));
-    expect(t).toContain('示範資料');
+    expect(t).not.toContain('示範資料');
+    expect(t).not.toContain('示範帳號');
     const at = ['不動產', '動產', '服務'].map((label) => t.indexOf(`|${label}|`));
     expect(at.every((i) => i > -1)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
@@ -136,14 +137,14 @@ describe('動產的摘要', () => {
 });
 
 describe('開到資產詳情（#888）', () => {
-  const config = (email: AccountEmail) => assetListConfig(rowsOf(email), email, () => undefined);
+  const config = (email: AccountEmail) => assetListConfig(rowsOf(email), () => undefined);
 
-  it('摘要的「開啟完整頁」開到新版資產詳情，帶著目前的示範帳號；案件時間軸另有連結', () => {
+  it('摘要的「開啟完整頁」開到資產詳情，連結不帶 ?account=（#981）', () => {
     const c = config('lin@example.com');
     const row = property('lin@example.com', 'RE-01');
-    expect(c.open.href!(row)).toBe('/properties/RE-01?account=lin%40example.com');
+    expect(c.open.href!(row)).toBe('/properties/RE-01');
     const peekHtml = renderToStaticMarkup(createElement('div', null, c.open.peek!(row)));
-    expect(peekHtml).toContain('href="/properties/RE-01?account=lin%40example.com&amp;tab=cases"');
+    expect(peekHtml).not.toContain('account=');
   });
 
   it('還沒成立的登錄申請與動產沒有詳情頁，摘要沒有連結', () => {
@@ -157,7 +158,7 @@ describe('開到資產詳情（#888）', () => {
 });
 
 
-describe('資料庫的資料（#912）：沒有示範帳號', () => {
+describe('列表的畫面（#912、#981）：示範站與正式站相同，沒有示範帳號', () => {
   const live = rowsOf('lin@example.com');
   const liveHtml = () => renderToStaticMarkup(createElement(AssetListNext, { rows: live }));
 
@@ -174,15 +175,13 @@ describe('資料庫的資料（#912）：沒有示範帳號', () => {
     expect(html).toMatch(/<a [^>]*href="\/properties\/new"[^>]*>[\s\S]*?新增物件/);
   });
 
-  it('沒有登錄物件權限（唯讀成員）或示範資料時，沒有「新增物件」', () => {
+  it('沒有登錄物件權限（唯讀成員）時，沒有「新增物件」', () => {
     expect(liveHtml()).not.toContain('新增物件');
     expect(renderToStaticMarkup(createElement(AssetListNext, { rows: live, canRegister: false }))).not.toContain('/properties/new');
-    const demo = renderToStaticMarkup(createElement(AssetListNext, { rows: live, canRegister: true, account: 'lin@example.com', accounts: DEMO_ASSET_ACCOUNTS }));
-    expect(demo).not.toContain('/properties/new');
   });
 
   it('列與摘要開到物件詳情（資料庫的編號），不帶示範帳號；沒有案件時間軸的連結', () => {
-    const c = assetListConfig(live, undefined, () => undefined);
+    const c = assetListConfig(live, () => undefined);
     const row = property('lin@example.com', 'RE-01');
     expect(c.open.href!(row)).toBe('/properties/RE-01');
     const peekHtml = renderToStaticMarkup(createElement('div', null, c.open.peek!(row)));

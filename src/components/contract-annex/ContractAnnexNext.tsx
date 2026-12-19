@@ -1,12 +1,10 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { Lock } from 'lucide-react';
 import { Badge } from '@/components/reui/ui/badge';
 import { Button } from '@/components/reui/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import type { ContractAnnexView } from '@/lib/contract-annex/view';
 import { conditionAnnexIssues, conditionAnnexSigningDateLine } from '@/lib/master-lease-annex';
@@ -19,17 +17,14 @@ import RepairAnnexForm from './RepairAnnexForm';
 // 版型是工作區加屬性欄（WorkspaceFrame）：標題是附件名，內容是照官方範本排的表單。
 // 草稿可以填，缺漏用和送簽前檢核同一個函式列出；送簽之後內容固定，畫面沒有任何輸入與儲存（data-model 2.2）。
 // 條文與欄位都來自 lib/master-lease-annex，這裡只排版。附件二由契約帶出，不在這裡填。
-// 資料有兩個來源：資料庫的合約（demo 是 false）儲存時經 PUT /api/contracts/[id] 寫回合約欄位；示範資料（案件代號）儲存只更新這個畫面，重新整理會還原，並標示示範資料。
+// 示範站與正式站用同一套畫面（#981）：沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
+// 儲存：預設經 PUT /api/contracts/[id] 寫回合約欄位；資料還沒寫進資料庫的案件（案件代號）由頁面傳 demo，儲存只更新這個畫面，重新整理會還原。
 // 簽章欄的日期句來自 lib，依合約的簽署方式（電子簽署以完成日為準，紙本簽署印空白日期）。
 
 export interface ContractAnnexNextProps {
   view: ContractAnnexView;
-  /** 資料來源是示範資料。資料庫的合約是 false：沒有示範標示與帳號切換，儲存寫回合約欄位。 */
+  /** 資料還沒寫進資料庫（網址是案件代號）時才傳 true：儲存只更新這個畫面。預設是 false：儲存寫回合約欄位，漏傳時不會變成示範。 */
   demo?: boolean;
-  /** 目前看的是哪一個示範帳號（示範資料才有）。 */
-  account?: string;
-  /** 看得到這件案件的示範帳號。 */
-  accounts?: readonly { email: string; label: string }[];
   /** 儲存草稿。沒給時：資料庫的合約用 PUT /api/contracts/[id]，示範資料只在畫面上標示已儲存。 */
   onSave?: (annex: ContractAnnexView['conditionAnnex'] | ContractAnnexView['repairAnnex']) => void | Promise<void>;
 }
@@ -46,14 +41,11 @@ async function saveToContract(id: string, kind: ContractAnnexView['kind'], annex
   if (!response.ok) throw new Error(`儲存失敗（${response.status}）`);
 }
 
-export default function ContractAnnexNext({ view, demo = true, account = '', accounts = [], onSave: onSaveProp }: ContractAnnexNextProps) {
+export default function ContractAnnexNext({ view, demo = false, onSave: onSaveProp }: ContractAnnexNextProps) {
   const onSave = onSaveProp ?? (demo ? undefined : (annex: ContractAnnexView['conditionAnnex'] | ContractAnnexView['repairAnnex']) => saveToContract(view.id, view.kind, annex));
-  const router = useRouter();
-  const [switching, startSwitch] = useTransition();
   const [condition, setCondition] = useState(view.conditionAnnex);
   const [repair, setRepair] = useState(view.repairAnnex);
   const [saved, setSaved] = useState({ condition: view.conditionAnnex, repair: view.repairAnnex });
-  const query = (email: string) => (demo ? `?account=${encodeURIComponent(email)}` : '');
   const base = `/contracts/${encodeURIComponent(view.id)}`;
   const isCondition = view.kind === 'condition';
   const current = isCondition ? condition : repair;
@@ -83,8 +75,8 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
   const others = [
-    { href: `${base}/attachments/condition${query(account)}`, label: '附件一　租賃標的現況確認書', kind: 'condition' },
-    { href: `${base}/attachments/repair${query(account)}`, label: '附件三　出租人負擔修繕費用之項目及範圍確認書', kind: 'repair' },
+    { href: `${base}/attachments/condition`, label: '附件一　租賃標的現況確認書', kind: 'condition' },
+    { href: `${base}/attachments/repair`, label: '附件三　出租人負擔修繕費用之項目及範圍確認書', kind: 'repair' },
   ] as const;
 
   return (
@@ -92,18 +84,13 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
       wide={!isCondition}
       title={`${view.number}　${view.title}`}
       trail={[
-        { label: NAV_LABEL.cases, href: `/cases${query(account)}` },
-        { label: view.caseTitle, href: `/cases/${encodeURIComponent(view.caseId)}${query(account)}` },
-        { label: view.documentName, href: `${base}${query(account)}` },
+        { label: NAV_LABEL.cases, href: '/cases' },
+        { label: view.caseTitle, href: `/cases/${encodeURIComponent(view.caseId)}` },
+        { label: view.documentName, href: base },
       ]}
-      tag={
-        <>
-          <Badge variant="outline">{view.statusLabel}</Badge>
-          {demo && <Badge variant="outline">示範資料</Badge>}
-        </>
-      }
+      tag={<Badge variant="outline">{view.statusLabel}</Badge>}
       context={<>{view.documentName}，主辦：{view.host}</>}
-      status={view.editable ? (dirty ? '有尚未儲存的變更' : !savedOnce ? '還沒有變更' : demo && !onSaveProp ? '已儲存在這個畫面（示範資料，重新整理後還原）' : '已儲存') : undefined}
+      status={view.editable ? (dirty ? '有尚未儲存的變更' : !savedOnce ? '還沒有變更' : demo && !onSaveProp ? '已儲存在這個畫面，重新整理後還原' : '已儲存') : undefined}
       error={saveError}
       actions={
         <>
@@ -111,22 +98,6 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
             <Button type="button" disabled={!dirty} onClick={() => void save()}>
               儲存
             </Button>
-          )}
-          {demo && accounts.length > 0 && (
-          <div className="min-w-0" aria-busy={switching}>
-            <Select value={account} onValueChange={(email) => startSwitch(() => router.push(`${base}/attachments/${view.kind}${query(email)}`))}>
-              <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="end">
-                {accounts.map((a) => (
-                  <SelectItem key={a.email} value={a.email}>
-                    {a.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
           )}
         </>
       }
@@ -170,7 +141,7 @@ export default function ContractAnnexNext({ view, demo = true, account = '', acc
         <h2 className="flex min-h-9 items-center text-sm font-medium">同一份契約的文件</h2>
         <ul className="border-t">
           <li className={ROW}>
-            <Link className="underline underline-offset-2" href={`${base}${query(account)}`}>
+            <Link className="underline underline-offset-2" href={`${base}`}>
               {view.documentName}
             </Link>
           </li>

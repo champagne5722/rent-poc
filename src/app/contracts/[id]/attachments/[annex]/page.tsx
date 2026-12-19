@@ -46,7 +46,7 @@ export default async function ContractAnnexPage({
   const email = requested === undefined ? (accounts[0]?.email ?? resolveDemoDetailAccount(undefined)) : (requested as AccountEmail);
   const view = demoContractAnnex(email, id, annex, taipeiDateOf(new Date()) as SpecDate);
   if (!view) notFound();
-  return <ContractAnnexNext key={`${view.id}-${view.kind}-${email}`} view={view} account={email} accounts={accounts} />;
+  return <ContractAnnexNext key={`${view.id}-${view.kind}-${email}`} view={view} demo />;
 }
 
 /** 資料庫的合約（#862）：id 是合約的 ID。包租契約書範本 v4 以上才有附件，其他合約是找不到。沒登入時導向登入頁。 */

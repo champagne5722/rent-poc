@@ -5,7 +5,7 @@ import MyTodo from '@/components/my-todo/MyTodo';
 import EmptyState from '@/components/page/EmptyState';
 import PageHeader from '@/components/page/PageHeader';
 import { requestContext } from '@/lib/current-request-context';
-import { DEMO_TODO_ACCOUNTS, demoTodoRows, resolveDemoTodoAccount } from '@/lib/demo-seed/mock-data/my-todo-rows';
+import { demoTodoRows, resolveDemoTodoAccount } from '@/lib/demo-seed/mock-data/my-todo-rows';
 import { demoDataEnabled } from '@/lib/demo-seed/enabled';
 import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
 import { loadMyTodo, type MyTodoLoad } from '@/lib/my-todo/load';
@@ -48,5 +48,5 @@ async function MyTodoPage({ account }: { account: string | undefined }) {
   }
   const email = resolveDemoTodoAccount(account);
   const today = taipeiDateOf(new Date()) as SpecDate;
-  return <MyTodo rows={demoTodoRows(email, today)} account={email} accounts={DEMO_TODO_ACCOUNTS} />;
+  return <MyTodo rows={demoTodoRows(email, today)} />;
 }

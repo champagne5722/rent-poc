@@ -53,14 +53,14 @@ beforeEach(() => {
 });
 
 describe('合約詳情頁', () => {
-  it('account 選示範帳號，帶出這份合約與看得到它的帳號', async () => {
+  it('account 選示範帳號，帶出這份合約；畫面沒有示範標示（#981）', async () => {
     const el = await openNext('L-04', 'd.admin@example.com');
     expect(el.type).toBe(ContractDocNext);
-    expect(el.props.account).toBe('d.admin@example.com');
     expect(el.props.doc.documentName).toBe('住宅租賃契約書');
-    expect(el.props.accounts!.map((a) => a.email)).toContain('d.admin@example.com');
-    expect(el.props.accounts!.map((a) => a.email)).not.toContain('a.admin@example.com');
-    expect(renderToStaticMarkup(createElement(ContractDocNext, el.props))).toContain('示範資料');
+    expect(Object.keys(el.props).sort()).toEqual(['doc']);
+    const html = renderToStaticMarkup(createElement(ContractDocNext, el.props));
+    expect(html).not.toContain('示範資料');
+    expect(html).not.toContain('示範帳號');
   });
 
   it('示範資料的包租案件帶附件區段的兩個連結；其他案件不帶', async () => {
@@ -82,7 +82,7 @@ describe('合約詳情頁', () => {
 
   it('沒帶 account 時，預設帳號看不到的案件改用第一個看得到的帳號', async () => {
     const el = await openNext('L-04');
-    expect(el.props.account).toBe(el.props.accounts![0].email);
+    expect(el.props.doc.id).toBe('L-04');
   });
 
   it('沒有登入時導向登入頁，登入後回到同一份文件', async () => {
@@ -115,14 +115,12 @@ describe('文件頁：網址是合約的 ID（#914）', () => {
     expect(state.loaded).toEqual([CONTRACT_ID]);
     expect(el.type).toBe(ContractDocNext);
     expect(el.props.doc).toBe(view);
-    expect(el.props.account).toBeUndefined();
-    expect(el.props.accounts).toBeUndefined();
   });
 
   it('帶了 account 也不理它：資料庫的合約不看示範帳號', async () => {
     state.doc = { kind: 'ok', doc: view };
     const el = (await open(CONTRACT_ID, { account: 'd.admin@example.com' })) as unknown as ReactElement<ContractDocNextProps>;
-    expect(el.props.account).toBeUndefined();
+    expect(el.props.doc).toBe(view);
   });
 
   it('讀不到（別的組織、不存在、沒有權限）是找不到', async () => {

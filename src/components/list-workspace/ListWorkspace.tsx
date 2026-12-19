@@ -35,7 +35,7 @@ export interface ListWorkspaceProps<Row> {
   rows: readonly Row[];
   /** 載入時選哪個預設檢視；沒給用第一個。 */
   initialPresetId?: string;
-  /** 頁首標題右側的內容，例如示範資料的標示與帳號切換。建立動作仍由 config.create 決定。 */
+  /** 頁首標題右側的內容，例如資料狀況的說明。建立動作仍由 config.create 決定。 */
   headerExtra?: ReactNode;
 }
 
