@@ -80,4 +80,34 @@ describe('liveHealthOf：資產列表與資產總覽共用', () => {
     expect(health([unit([draft], [], '2026-11-05')])).toMatchObject({ level: 'attention', reasons: ['租賃單位空置 30 到 60 天（空置 43 天）'] });
     expect(health([unit([draft], [], '2026-10-01')]).level).toBe('at_risk');
   });
+
+  // 資產總覽改用共用推導後的三個行為（#963）
+  it('包租案件算進空置：包租結束後沒有新的租約，空置從包租的結束日起算', () => {
+    const master: HealthCase = { kind: 'master_lease', state: 'closed', termStart: '2026-01-01', termEnd: '2026-10-09' };
+    expect(health([unit([master, lease('draft', null, null)])])).toMatchObject({ level: 'at_risk', reasons: ['租賃單位空置超過 60 天（空置 70 天）'] });
+  });
+
+  it('包租案件算進到期：生效中的包租在 60 天內到期且沒有後續案件', () => {
+    const master: HealthCase = { kind: 'master_lease', state: 'active', termStart: '2026-01-01', termEnd: '2027-01-10' };
+    expect(health([unit([master])])).toMatchObject({ level: 'attention', reasons: ['租約 60 天內到期，還沒有續約或新的案件'] });
+  });
+
+  it('生效中但租期起訖空白的租約算涵蓋今天：不空置、不到期', () => {
+    expect(health([unit([lease('active', null, null)])])).toEqual({ level: 'on_track', reasons: ['沒有逾期、空置、修繕或到期的問題'] });
+  });
+
+  it('原因的順序：空置超過 60 天、空置 30 到 60 天、租約到期、修繕、所有權變更、動產待確認', () => {
+    const risk = unit([lease('closed', '2026-01-01', '2026-09-19'), lease('draft', null, null)]);
+    const attention = unit([lease('closed', '2026-01-01', '2026-11-08'), lease('draft', null, null)]);
+    const expiring = unit([lease('active', '2026-01-01', '2027-01-10')], ['2026-11-01']);
+    const r = liveHealthOf({ today: TODAY, ownershipChanged: true, unconfirmedMovables: 2, units: [expiring, attention, risk] });
+    expect(r.reasons).toEqual([
+      '租賃單位空置超過 60 天（空置 90 天）',
+      '租賃單位空置 30 到 60 天（空置 40 天）',
+      '租約 60 天內到期，還沒有續約或新的案件',
+      '修繕開了超過 14 天還沒完成',
+      '所有權已變更，需要重新核對文件',
+      '有 2 件動產歸屬待確認（不影響健康度）',
+    ]);
+  });
 });

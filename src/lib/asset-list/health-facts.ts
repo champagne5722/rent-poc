@@ -1,4 +1,5 @@
 import type { OrgTx } from '../pg/with-tx';
+import type { HealthCase, LiveHealthInput } from './live-health';
 
 // 健康度要的兩種資料庫事實（#963）：資產列表（live-load.ts）與資產總覽（asset-overview/load.ts）共用同一份查詢，
 // 兩頁對同一個物件才會讀到同樣的刊登與修繕。推導在 live-health.ts。看得到哪些列由資料庫的權限（RLS）決定。
@@ -33,4 +34,29 @@ export async function readOpenRepairs(tx: OrgTx): Promise<Map<string, string[]>>
 export function rentableUnitsOf<U extends { archived_at: string | null; unit?: { unit_type: string } | null }>(units: readonly U[]): U[] {
   const active = units.filter((u) => u.archived_at === null);
   return active.some((u) => u.unit?.unit_type === 'sublet') ? active.filter((u) => u.unit?.unit_type !== 'whole') : active;
+}
+
+/**
+ * 兩頁組健康度輸入的同一個函式（#963）：每個租賃單位帶自己的案件、刊登起算日與未完成的修繕，
+ * 動產待確認件數是各租賃單位的加總。unitIds 必須是 rentableUnitsOf 的結果，整戶與已封存的單位不在內。
+ */
+export function liveHealthInputOf(args: {
+  today: string;
+  ownershipChanged: boolean;
+  unitIds: readonly string[];
+  casesOf: (rentalUnitId: string) => readonly HealthCase[];
+  listedSince?: ReadonlyMap<string, string>;
+  openRepairs?: ReadonlyMap<string, readonly string[]>;
+  unconfirmedOf: (rentalUnitId: string) => number;
+}): LiveHealthInput {
+  return {
+    today: args.today,
+    ownershipChanged: args.ownershipChanged,
+    unconfirmedMovables: args.unitIds.reduce((n, id) => n + args.unconfirmedOf(id), 0),
+    units: args.unitIds.map((id) => ({
+      cases: args.casesOf(id),
+      listedSince: args.listedSince?.get(id) ?? null,
+      openRepairs: args.openRepairs?.get(id) ?? [],
+    })),
+  };
 }

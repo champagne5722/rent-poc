@@ -1,6 +1,7 @@
 import type { CaseKind, CaseState } from '../case-model';
 import { daysBetween } from '../owner-overview';
 import { getRule } from '../my-todo/deadline-rules';
+import { ENDED_CASE_STATES } from './actions';
 import type { AssetHealth } from './row';
 
 // 真實資料的資產健康度（#912，規格 4.3）。只依資料庫已有的資料推導：案件與租期、公開中刊登的發布日、未完成的修繕（#937）。
@@ -41,7 +42,6 @@ export interface LiveHealth {
 }
 
 const isLeaseLike = (c: HealthCase) => c.kind === 'lease' || c.kind === 'master_lease' || c.kind === 'sublease';
-const ENDED: ReadonlySet<CaseState> = new Set(['closed', 'terminated', 'expired', 'aborted']);
 
 /**
  * 租賃單位的空置天數：沒有生效中的租約時，從最後一件已結束或退租的租約的結束日起算。
@@ -84,7 +84,7 @@ export function liveHealthOf(input: LiveHealthInput): LiveHealth {
   }
   if (input.ownershipChanged) attention.push('所有權已變更，需要重新核對文件');
 
-  const hasBusiness = input.units.some((u) => u.cases.some((c) => !ENDED.has(c.state)));
+  const hasBusiness = input.units.some((u) => u.cases.some((c) => !ENDED_CASE_STATES.has(c.state)));
   const level = risk.length > 0 ? 'at_risk' : attention.length > 0 ? 'attention' : hasBusiness ? 'on_track' : 'no_business';
   const reasons = [...risk, ...attention];
   if (input.unconfirmedMovables > 0) reasons.push(`有 ${input.unconfirmedMovables} 件動產歸屬待確認（不影響健康度）`);

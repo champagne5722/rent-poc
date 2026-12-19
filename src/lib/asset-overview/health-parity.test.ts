@@ -11,7 +11,7 @@ import { setupRouteDb, type RouteDb } from '../pg/route-test-kit';
 import { loadAssetOverviewSource } from './load';
 
 // 資產列表與資產總覽對同一個物件顯示相同的健康度與原因（#963）。
-// 同一份種子資料，兩個載入函式各自讀資料庫，再用地址對到同一個物件比對。
+// 同一份種子資料，兩個載入函式各自讀資料庫，再用物件編號對到同一個物件雙向比對。
 
 const NOW = new Date();
 const ORGS = ['林小姐', '黃小姐', '陳家'];
@@ -37,14 +37,15 @@ describe('同一個物件在資產列表與資產總覽的健康度', () => {
       const overview = await withTx({ kind: 'org', orgId }, (tx) => loadAssetOverviewSource(tx, NOW));
       const list = await withTx({ kind: 'org', orgId }, async (tx) => buildLiveAssetRows(await readLiveAssetInput(tx, orgId, NOW, { cases: true, movables: true })));
 
-      const fromOverview = new Map(overview.rows.flatMap((r) => (r.view === 'property' && r.established ? [[r.title, r] as const] : [])));
-      const fromList = new Map(list.flatMap((r) => (r.view === 'property' && r.established ? [[r.title, r] as const] : [])));
+      // 用物件編號對（兩頁的列編號都是物件群組的編號），不用地址：同一個地址可以有多個物件
+      const pick = <R extends { view: string; established?: boolean; id: string; health?: unknown; healthReasons?: unknown }>(rows: readonly R[]) =>
+        new Map(rows.flatMap((r) => (r.view === 'property' && r.established ? [[r.id, { health: r.health, reasons: r.healthReasons }] as const] : [])));
+      const fromOverview = pick(overview.rows);
+      const fromList = pick(list);
       expect(fromOverview.size).toBeGreaterThan(0);
-      for (const [title, row] of fromOverview) {
-        const other = fromList.get(title);
-        expect(other, `資產列表沒有物件 ${title}`).toBeDefined();
-        expect({ title, health: other!.health, reasons: other!.healthReasons }).toEqual({ title, health: row.health, reasons: row.healthReasons });
-      }
+      // 雙向：兩邊的物件集合相同，再逐一比等級與原因
+      expect([...fromList.keys()].sort()).toEqual([...fromOverview.keys()].sort());
+      for (const [id, expected] of fromOverview) expect({ id, ...fromList.get(id) }).toEqual({ id, ...expected });
     });
   }
 });

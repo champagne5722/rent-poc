@@ -1,6 +1,6 @@
 import { BUSINESS_DEFINITIONS, type CaseKind, type CaseState, type OwnerUnitView } from '../case-model';
 import { ENDED_CASE_STATES } from '../asset-list/actions';
-import { readListedSince, readOpenRepairs, rentableUnitsOf } from '../asset-list/health-facts';
+import { liveHealthInputOf, readListedSince, readOpenRepairs, rentableUnitsOf } from '../asset-list/health-facts';
 import { liveHealthOf, type HealthCase } from '../asset-list/live-health';
 import { deriveFlowStatus, flowSummaryOf, type FlowStatus } from '../asset-list/flow';
 import { ASSET_HOLDING_LABEL, ASSET_USAGE_LABEL, NO_LOCATION, NO_OPEN_CASE, type AssetHealth } from '../asset-list/row';
@@ -118,6 +118,12 @@ export async function loadAssetOverviewSource(tx: OrgTx, now: Date): Promise<Ass
   const registrations = await listRegistrations(tx);
   const assets = await listAssets(tx, { assetType: 'movable', usageStatus: 'all' });
   const movableUnit = await readMovableUnits(tx);
+  // 每個租賃單位上使用中、歸屬待確認的動產件數
+  const pendingByUnit = new Map<string, number>();
+  for (const a of assets) {
+    const unitId = movableUnit.get(a.assetId);
+    if (a.unconfirmed && a.usageStatus === 'in_use' && unitId) pendingByUnit.set(unitId, (pendingByUnit.get(unitId) ?? 0) + 1);
+  }
 
   const liveUnits = (g: PropertyGroup) => g.units.filter((u) => u.archived_at === null);
   const unitIds = groups.flatMap((g) => liveUnits(g).map((u) => u.rental_unit_id));
@@ -140,14 +146,18 @@ export async function loadAssetOverviewSource(tx: OrgTx, now: Date): Promise<Ass
     const caseRows = units.flatMap((u) => casesByUnit.get(u.rental_unit_id) ?? []);
     const openCases = [...new Map(caseRows.filter((c) => !ENDED_CASE_STATES.has(c.state)).map((c) => [c.id, c])).values()];
     const flows: FlowStatus[] = units.map((u) => deriveFlowStatus(viewOf(casesByUnit.get(u.rental_unit_id) ?? []), listingUnits.has(u.rental_unit_id)));
-    const healthUnits = rentableUnitsOf(group.units).map((u) => ({
-      cases: (casesByUnit.get(u.rental_unit_id) ?? []).map(toHealthCase),
-      listedSince: listedSince.get(u.rental_unit_id) ?? null,
-      openRepairs: repairsByUnit.get(u.rental_unit_id) ?? [],
-    }));
-    const pending = assets.filter((a) => a.unconfirmed && a.usageStatus === 'in_use' && units.some((u) => u.rental_unit_id === movableUnit.get(a.assetId))).length;
-    // 與資產列表同一份推導（asset-list/live-health.ts，#963）
-    const { level: health, reasons } = liveHealthOf({ today, ownershipChanged: false, unconfirmedMovables: pending, units: healthUnits });
+    // 與資產列表同一份推導與同一個範圍：租賃單位（asset-list/health-facts.ts、live-health.ts，#963）
+    const { level: health, reasons } = liveHealthOf(
+      liveHealthInputOf({
+        today,
+        ownershipChanged: false,
+        unitIds: rentableUnitsOf(group.units).map((u) => u.rental_unit_id),
+        casesOf: (id) => (casesByUnit.get(id) ?? []).map(toHealthCase),
+        listedSince,
+        openRepairs: repairsByUnit,
+        unconfirmedOf: (id) => pendingByUnit.get(id) ?? 0,
+      }),
+    );
     rows.push({
       view: 'property',
       id: group.id,
