@@ -16,18 +16,18 @@
 |---|---|---|
 | `page.tsx` | server component | 載入資料，處理未登入與沒有權限 |
 | `loading.tsx` | server component | 載入中顯示 `ListPageSkeleton` |
-| 列表元件，例如 `src/components/ContractList.tsx` | client component | 篩選狀態、欄位定義、列上操作 |
+| 列表元件，例如 `src/components/case-list/CaseListNext.tsx` | client component | 篩選狀態、欄位定義、列上操作 |
 
-合約列表是第一個範例：
+案件列表是現行的範例（舊的合約列表 `ContractList` 與 `contract-list-load.ts` 的畫面在 #903 移除，`/contracts` 導到 `/cases`）：
 
-- `src/app/contracts/(list)/page.tsx`
-- `src/app/contracts/(list)/loading.tsx`
-- `src/components/ContractList.tsx`
-- 資料載入函式在 `src/lib/contract-list-load.ts`
+- `src/app/cases/(list)/page.tsx`
+- `src/app/cases/(list)/loading.tsx`
+- `src/components/case-list/CaseListNext.tsx`
+- 資料載入函式在 `src/lib/case-list/load.ts`
 
 ### 為什麼放在路由群組
 
-`loading.tsx` 會套用到同資料夾底下的所有路由。合約列表放進 `(list)` 群組，骨架畫面就只出現在列表，不會出現在 `/contracts/[id]` 與 `/contracts/new`。`(list)` 不會出現在網址。
+`loading.tsx` 會套用到同資料夾底下的所有路由。案件列表放進 `(list)` 群組，骨架畫面就只出現在列表，不會出現在 `/cases/[id]`。`(list)` 不會出現在網址。
 
 ### 頂部列與頁首的名稱
 
@@ -186,13 +186,14 @@ export default function Loading() {
 | `(detail)/page.tsx` | server component | 載入資料，處理未登入、找不到與沒有權限 |
 | `(detail)/loading.tsx` | server component | 載入中顯示 `DetailPageSkeleton` |
 | `(detail)/not-found.tsx` | server component | 找不到時的畫面，含返回列表的連結 |
-| 詳情元件，例如 `src/components/ContractDetail.tsx` | client component | 版面、操作、optimistic update |
+| 詳情元件，例如 `src/components/case-detail/CaseDetailNext.tsx` | client component | 版面、操作、optimistic update |
 
-- `src/app/contracts/[id]/(detail)/`
-- 資料載入函式在 `src/lib/contract-detail-load.ts`
-- 「下一步」的文字在 `src/lib/contract-next-step.ts`
+- `src/app/cases/[id]/(detail)/`
+- 資料載入函式在 `src/lib/case-detail/server.ts`
+- 「下一步」的文字由 `src/lib/case-detail/load.ts` 的 `nextStepOf` 推導
+- 舊的 `ContractDetail`、`contract-detail-load.ts`、`contract-next-step.ts` 在 #903 移除
 
-路由群組 `(detail)` 的用意與列表相同：骨架只套用在詳情，不套用到 `/contracts/[id]/edit` 的建約精靈。
+路由群組 `(detail)` 的用意與列表相同：骨架只套用在詳情，不套用到其他路由。舊的建約精靈（`/contracts/[id]/edit`）在 #903 移除，新版的建立與編輯由 issue #946 到 #951 補上。
 
 ### 資料載入與操作
 
@@ -246,7 +247,7 @@ export default function Loading() {
 - 頁首的動作只放次要動作，例如下載。主要動作放在「下一步」區塊，每個畫面至多一顆 primary Button。
 - 沒有內容的區段不顯示，不放空狀態。
 - 不用頁籤時，本身很高的內容放 `wide`。放進主要內容欄會讓它比側欄高出一截，impeccable 會報 `first-viewport-column-overflow`。
-- 目前只有合約詳情用頁籤，範例見 `src/components/ContractDetail.tsx`。案件、物件、申請、審核項目的詳情頁仍用 `children` 加 `aside`。
+- 舊的合約詳情（`ContractDetail`）曾是唯一用頁籤的頁面，已在 #903 移除。案件、申請、審核項目的詳情頁用 `children` 加 `aside`；屋主端的案件詳情（`CaseDetail`）仍用頁籤。
 
 何時不用：列表頁、表單頁、建約精靈。
 
@@ -265,7 +266,7 @@ export default function Loading() {
 
 規則：
 
-- 每個狀態都必須有 `headline` 與 `owner`。合約的對照在 `contractNextStep()`，`contract-next-step.test.ts` 會檢查每個合約狀態。
+- 每個狀態都必須有 `headline` 與 `owner`。舊的合約對照 `contractNextStep()` 在 #903 移除；現行的對照在 `src/lib/case-detail/load.ts`，由 `CaseDetailNext.test.ts` 與案件詳情的測試檢查。
 - 文案不得暗示平台歷程具法律效力（ADR-0007）。
 - 稱謂來自標籤對照表與 `signerRoleTitle`，不另寫字串。
 
