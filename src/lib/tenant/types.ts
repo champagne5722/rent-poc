@@ -1,4 +1,5 @@
 import type { BusinessType, CaseState, StatutoryCaseKind, TenantRelation } from '../cases';
+import type { CaseDocumentType } from '../case-documents/repository';
 import type { ContractStatus } from '../types';
 
 // 承租人端的資料形狀（MIL-121）。只放承租人該看到的欄位：不含 email、其他成員、完整建號、登記名義人。
@@ -47,7 +48,17 @@ export interface TenantCaseDetail {
   lessorNames: string[];
   /** 沒有合約（後繼案件）是 null。 */
   contract: TenantContractView | null;
+  /** 要附給承租人的已簽文件（#929）。轉租案件是出租人簽的轉租同意確認書，其他案件是空陣列。 */
+  enclosedCopies: TenantEnclosedCopy[];
   createdAt: string;
+}
+
+/** 附給承租人的已簽文件。只給編號、種類與能不能下載，不給內容與檔案位置。 */
+export interface TenantEnclosedCopy {
+  id: string;
+  documentType: CaseDocumentType;
+  /** 已簽檔案已保存，可以下載。紙本簽署或取檔失敗時是 false。 */
+  downloadable: boolean;
 }
 
 export type SignedPdfResult =
@@ -55,4 +66,11 @@ export type SignedPdfResult =
   /** 目前合約還沒完成簽署。 */
   | { ok: false; reason: 'not_completed' }
   /** 沒有保存成功的檔案，或檔案不在 FileStore、內容與紀錄的 SHA-256 不符。 */
+  | { ok: false; reason: 'not_available' };
+
+export type EnclosedCopyResult =
+  | { ok: true; bytes: Uint8Array; fileName: string; contentType: string }
+  /** 這件案件沒有附這份文件（別的案件的文件、還沒簽完、不存在）。 */
+  | { ok: false; reason: 'not_found' }
+  /** 有附這份文件，但沒有保存成功的已簽檔案，或檔案不在 FileStore、內容與紀錄的 SHA-256 不符。 */
   | { ok: false; reason: 'not_available' };

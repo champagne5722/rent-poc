@@ -37,3 +37,9 @@ export async function inTenantContext(handler: (rc: PartyRequestContext) => Prom
     throw error;
   }
 }
+
+/** 下載檔的 Content-Disposition。檔名可能含中文：ASCII 備援加 RFC 5987 的 UTF-8 檔名，瀏覽器優先用後者。 */
+export function contentDisposition(fileName: string): string {
+  const ascii = fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+}
