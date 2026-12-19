@@ -97,14 +97,15 @@ npm run e2e:visual
 ```
 
 - 兩個指令都經過 `scripts/heavy.sh`，成本 6 GB（實測尖峰 5.3 GB）。每次約 70 秒。
-- 外殼 `scripts/e2e/run-e2e.sh` 把 PGlite、`next dev` 與瀏覽器包在同一個腳本。dev server port 是 3410，PGlite port 是 54410。
+- 外殼 `scripts/e2e/run-e2e.sh` 把 PGlite、伺服器與瀏覽器包在同一個腳本。伺服器 port 是 3410，PGlite port 是 54410。
+- 外殼預設先跑正式建置（`next build`），再用 `next start` 起伺服器（#940）。`next dev` 邊跑邊編譯，記憶體會漲到觸發自動重啟，重啟中的請求斷線，長流程每次隨機失敗一題。要測 `next dev` 專有的熱更新時，在命令前加 `E2E_SERVER=dev`。CI 的可用性檢查用 `E2E_SERVER=dev`。
 - 結束時外殼只清自己的 port 與 `.next-e2e-3410`。最後一行 `LISTEN 3410: 0` 代表已清乾淨。
 - 外殼啟動前，如果 port 3410 或 54410 已被占用，會直接停止（結束碼 65）。
 - 資料庫每次都是全新的記憶體 PGlite，不依賴既有資料，也不需要 Docker。
 - 簽署走 mock 模式。外殼清掉 `DOTTEDSIGN_CLIENT_ID` 與 `DOTTEDSIGN_CLIENT_SECRET`，不呼叫點點簽。
 - 登入走 email 驗證碼流程。Mailer 用 log adapter，測試從 `/demo/otp` 取碼。應用程式碼沒有為測試開後門。
 - 失敗時的 trace 與截圖在 `e2e-results/`。用 `npx playwright show-trace <trace.zip>` 查看。
-- 執行 `next dev` 會讓 Next 改寫 `tsconfig.json` 的 `include`。跑完 E2E 後，執行 `git checkout tsconfig.json`，不要把這個變動 commit。
+- 用 `E2E_SERVER=dev` 執行 `next dev` 時，Next 會改寫 `tsconfig.json` 的 `include`。跑完 E2E 後，執行 `git checkout tsconfig.json`，不要把這個變動 commit。
 
 ### 更新截圖基準
 
