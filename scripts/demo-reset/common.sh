@@ -180,3 +180,84 @@ drop_db() { # drop_db <資料庫名稱>
     dbcheck "$MAINT_URL" drop-db "$1" >/dev/null
   fi
 }
+
+# ---------------------------------------------------------------------------
+# 受限身分的備份路徑（#860）。管理者（Cloud SQL 的 postgres）沒有 superuser 與 BYPASSRLS，所有組織表又設了 FORCE RLS，
+# pg_dump 與逐表計數都會被擋下。這條路改用 Cloud SQL 自己的匯出（gcloud sql export sql，純文字 SQL，不經 RLS），
+# 不調整資料庫的任何權限、角色或 RLS。匯出要寫進 Cloud Storage，所以暫時授權這台執行個體的服務帳戶寫入 EXPORT_BUCKET，
+# 結束時（成功、失敗、中斷）都撤掉，並核對撤掉了。
+
+EXPORT_ROLES="roles/storage.objectCreator roles/storage.legacyBucketReader"
+EXPORT_ROLES_ADDED=""
+EXPORT_MEMBER=""
+
+# 暫時授權。原本就有的角色不加也不撤。每一步記進 export-iam.txt
+export_iam_grant() {
+  local sa role before="$BACKUP_DIR/bucket-iam-before.json"
+  sa="$(gcloud sql instances describe "$SQL_INSTANCE" --project "$PROJECT" --format 'value(serviceAccountEmailAddress)')" || return 1
+  [ -n "$sa" ] || { echo "查不到執行個體的服務帳戶" >&2; return 1; }
+  EXPORT_MEMBER="serviceAccount:$sa"
+  gcloud storage buckets get-iam-policy "gs://$EXPORT_BUCKET" --project "$PROJECT" --format json > "$before" || return 1
+  for role in $EXPORT_ROLES; do
+    if node "$TOOLS/url-tool.mjs" policy-has "$before" "$EXPORT_MEMBER" "$role" 2>/dev/null; then
+      echo "儲存區 $EXPORT_BUCKET 原本就有 $role，不加也不撤"
+      continue
+    fi
+    EXPORT_ROLES_ADDED="$EXPORT_ROLES_ADDED $role"
+    printf '%s 授權 %s %s 在 gs://%s\n' "$(date -u +%FT%TZ)" "$EXPORT_MEMBER" "$role" "$EXPORT_BUCKET" >> "$BACKUP_DIR/export-iam.txt"
+    gcloud storage buckets add-iam-policy-binding "gs://$EXPORT_BUCKET" --member "$EXPORT_MEMBER" --role "$role" --project "$PROJECT" >/dev/null || return 1
+  done
+}
+
+# 撤掉暫時授權並核對。可重複呼叫（沒有加過就什麼都不做）
+export_iam_revoke() {
+  [ -n "$EXPORT_ROLES_ADDED" ] || return 0
+  local role after="$BACKUP_DIR/bucket-iam-after.json" rc=0
+  for role in $EXPORT_ROLES_ADDED; do
+    gcloud storage buckets remove-iam-policy-binding "gs://$EXPORT_BUCKET" --member "$EXPORT_MEMBER" --role "$role" --project "$PROJECT" >/dev/null || rc=1
+  done
+  gcloud storage buckets get-iam-policy "gs://$EXPORT_BUCKET" --project "$PROJECT" --format json > "$after" || rc=1
+  for role in $EXPORT_ROLES_ADDED; do
+    if node "$TOOLS/url-tool.mjs" policy-has "$after" "$EXPORT_MEMBER" "$role" 2>/dev/null; then rc=1; fi
+  done
+  if [ "$rc" -ne 0 ]; then
+    echo "儲存區權限沒有確認撤掉。請手動執行：gcloud storage buckets remove-iam-policy-binding gs://$EXPORT_BUCKET --member $EXPORT_MEMBER --role <角色> --project $PROJECT（角色：$EXPORT_ROLES_ADDED）" >&2
+    return 1
+  fi
+  printf '%s 撤掉 %s 的%s，已用 get-iam-policy 核對沒有殘留\n' "$(date -u +%FT%TZ)" "$EXPORT_MEMBER" "$EXPORT_ROLES_ADDED" >> "$BACKUP_DIR/export-iam.txt"
+  echo "儲存區權限已恢復：已撤掉$EXPORT_ROLES_ADDED，核對沒有殘留"
+  EXPORT_ROLES_ADDED=""
+}
+
+# Cloud SQL 匯出：存到 EXPORT_BUCKET 的 reset-860/<備份目錄名稱>.sql，再下載到備份目錄。bucket 裡的檔案不刪（備份的第二份）
+cloudsql_export() {
+  local object="reset-860/$(basename "$BACKUP_DIR").sql" out="$BACKUP_DIR/$DB_NAME.export.sql"
+  echo "暫時授權執行個體的服務帳戶寫入 gs://$EXPORT_BUCKET（結束時撤掉）"
+  export_iam_grant || return 1
+  echo "gcloud sql export sql → gs://$EXPORT_BUCKET/$object"
+  gcloud sql export sql "$SQL_INSTANCE" "gs://$EXPORT_BUCKET/$object" --database "$DB_NAME" --project "$PROJECT" --quiet || return 1
+  gcloud storage cp "gs://$EXPORT_BUCKET/$object" "$out" --project "$PROJECT" || return 1
+  export_iam_revoke || return 1
+  [ -s "$out" ] || { echo "匯出檔是空的" >&2; return 1; }
+  (cd "$BACKUP_DIR" && shasum -a 256 "$DB_NAME.export.sql" > "$DB_NAME.export.sql.sha256")
+  echo "匯出檔：$(du -h "$out" | cut -f1)（$(wc -c < "$out" | tr -d ' ') bytes）；SHA-256：$(cut -d' ' -f1 "$out.sha256")"
+}
+
+# 把匯出檔還原到本機驗證庫，比對：資料表清單、每張表的列數（匯出檔 vs 還原後）、物件數（原庫目錄 vs 還原後）、非擁有者權限。
+# 匯出檔沒有擁有者，所以還原後的擁有者不比對；原庫的擁有者與權限另存 owners-source.tsv，是回復時重設擁有者的依據。
+# 原庫的每表列數讀不到（FORCE RLS），所以列數比對證明的是「匯出檔的資料完整還原」，不是「匯出檔等於原庫」。
+restore_export_and_verify() { # restore_export_and_verify <匯出檔> <驗證庫的管理者連線>
+  local sql="$1" url="$2" rc=0
+  # 匯出檔結尾有 GRANT ... TO cloudsqlsuperuser（Cloud SQL 內建角色，本機沒有）。只略過這一種行，其他缺角色照樣讓還原失敗
+  grep -v '^GRANT ALL ON SCHEMA public TO cloudsqlsuperuser;$' "$sql" \
+    | pg_tool psql "$url" -v ON_ERROR_STOP=1 -q --single-transaction -f - > "$BACKUP_DIR/restore-export.log" 2>&1 || {
+      echo "psql 還原匯出檔失敗（完整訊息在 $BACKUP_DIR/restore-export.log）：" >&2
+      head -n 10 "$BACKUP_DIR/restore-export.log" >&2
+      return 1
+    }
+  dbcheck "$url" row-counts "$BACKUP_DIR/row-counts-export.tsv" || return 1
+  dbcheck "$url" fingerprint-portable "$BACKUP_DIR/fingerprint-portable-export.tsv" || return 1
+  dbcheck "$url" compare "$BACKUP_DIR/row-counts-source.tsv" "$BACKUP_DIR/row-counts-export.tsv" || rc=1
+  dbcheck "$url" compare-text "$BACKUP_DIR/fingerprint-portable-source.tsv" "$BACKUP_DIR/fingerprint-portable-export.tsv" || rc=1
+  return "$rc"
+}

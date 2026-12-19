@@ -4,6 +4,11 @@
 //   migrations-count             印出 control.schema_migrations 的筆數
 //   row-counts <輸出檔>           每張資料表的精確筆數，寫成「表名 TAB 筆數」
 //   compare <原庫檔> <還原檔>      比對兩份筆數。有差異以 1 結束
+//   object-counts <輸出檔>       只寫資料之外的物件數（政策、索引、函式、觸發器、檢視表），只讀系統目錄，不受 RLS 影響
+//   list-tables <輸出檔>         只寫資料表名稱（筆數欄位是 0），不讀資料列，不受 RLS 影響
+//   export-counts <匯出檔> <輸出檔>  數 Cloud SQL 匯出檔每張表的資料列數；匯出檔沒有結尾標記（被截斷）以 1 結束
+//   compare-tables <清單檔> <匯出檔>  原庫的資料表都要出現在匯出檔，也不得多出別的表。有差異以 1 結束
+//   fingerprint-portable <輸出檔>  只比對給非擁有者的權限（忽略擁有者與授權者），匯出檔沒有擁有者，還原後擁有者會變
 //   server-kind                  印出 cloudsql（連線端有 cloudsqlsuperuser 角色）或 plain
 //   db-exists <資料庫名稱>        資料庫存在以 0 結束，不存在以 3 結束。cloudsql 模式拿來確認連線端看得到 gcloud 建的標記資料庫
 //   fingerprint <輸出檔>          每個物件的擁有者與權限雜湊、sequence 目前值（和 row-counts 一起比對）
@@ -17,7 +22,7 @@
 //   drop-db <資料庫名稱>           刪除資料庫（驗證用的暫存庫）
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import pg from 'pg';
-import { diffCounts, formatCounts, parseCounts, parseTextMap, redactSecrets, tocCount } from './lib.mjs';
+import { assertExportComplete, copyRowCounts, diffCounts, formatCounts, parseCounts, parseTextMap, redactSecrets, tocCount } from './lib.mjs';
 
 const [command, ...args] = process.argv.slice(2);
 const url = process.env.DB_URL;
@@ -53,6 +58,13 @@ async function rowCounts(client) {
     const { rows } = await client.query(`SELECT count(*)::bigint AS n FROM ${quote(schema)}.${quote(name)}`);
     counts.set(`${schema}.${name}`, Number(rows[0].n));
   }
+  for (const [label, n] of await objectCounts(client)) counts.set(label, n);
+  return counts;
+}
+
+/** 資料之外的物件數，只讀系統目錄，不碰資料表，所以不受 RLS 影響（受限身分也讀得到）。 */
+async function objectCounts(client) {
+  const counts = new Map();
   // 資料之外的物件數。還原漏了政策、索引、函式或觸發器時，資料筆數仍然相符，所以另外比對
   const objects = {
     '#政策(pg_policy)': 'SELECT count(*) FROM pg_policy',
@@ -85,7 +97,7 @@ async function preflight() {
         await client.query(`SELECT 1 FROM ${quote(schema)}.${quote(name)} LIMIT 1`);
       } catch (e) {
         console.error(`這個身分讀不到 ${schema}.${name}：${redactSecrets(e.message)}`);
-        console.error('備份與筆數比對會漏資料或失敗。請改用有 superuser 或 BYPASSRLS 的身分，或見 docs/demo-reset-runbook.md 的「Cloud SQL 的管理者身分」。');
+        console.error('這個身分受 RLS 管轄（沒有 superuser 與 BYPASSRLS），pg_dump 與逐表筆數比對會漏資料或失敗。cloudsql 模式改走 Cloud SQL 匯出，見 docs/demo-reset-runbook.md 的「Cloud SQL 的管理者身分」。');
         process.exit(2);
       }
     }
@@ -132,6 +144,35 @@ async function fingerprint(client) {
   return map;
 }
 
+/** 非擁有者的權限，忽略擁有者與授權者。acl 為 NULL 時用預設值。 */
+const portableAcl = (acl, kind, owner) => `(SELECT coalesce(string_agg(x, ',' ORDER BY x), '') FROM (
+    SELECT (CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END) || ':' || a.privilege_type || ':' || a.is_grantable::text AS x
+      FROM aclexplode(coalesce(${acl}, acldefault(${kind}::"char", ${owner}))) a
+     WHERE a.grantee <> ${owner} AND (a.grantee = 0 OR pg_get_userbyid(a.grantee) <> 'cloudsqlsuperuser')) s)`;   // cloudsqlsuperuser 是 Cloud SQL 內建角色，本機沒有
+
+async function fingerprintPortable(client) {
+  const map = new Map();
+  const put = (rows) => rows.forEach((r) => map.set(r.k, r.v));
+  put((await client.query(`
+    SELECT 'rel:' || n.nspname || '.' || c.relname || ':' || c.relkind::text AS k, md5(${portableAcl('c.relacl', "(CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END)", 'c.relowner')}) AS v
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE c.relkind IN ('r','p','S','v','m','f') AND ${SYSTEM_SCHEMAS}`)).rows);
+  put((await client.query(`
+    SELECT 'col:' || n.nspname || '.' || c.relname AS k, md5(string_agg(a.attname || '=' || (SELECT string_agg(
+        (CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee) END) || ':' || x.privilege_type, ',' ORDER BY 1) FROM aclexplode(a.attacl) x WHERE x.grantee <> c.relowner), ',' ORDER BY a.attname)) AS v
+      FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE a.attacl IS NOT NULL AND NOT a.attisdropped AND ${SYSTEM_SCHEMAS} GROUP BY 1`)).rows);
+  put((await client.query(`
+    SELECT 'schema:' || n.nspname AS k, md5(${portableAcl('n.nspacl', "'n'", 'n.nspowner')}) AS v FROM pg_namespace n WHERE ${SYSTEM_SCHEMAS}`)).rows);
+  put((await client.query(`
+    SELECT 'fn:' || n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS k, md5(${portableAcl('p.proacl', "'f'", 'p.proowner')}) AS v
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE ${SYSTEM_SCHEMAS} AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')`)).rows);
+  put((await client.query(`
+    SELECT 'defacl:' || pg_get_userbyid(d.defaclrole) || ':' || coalesce(d.defaclnamespace::regnamespace::text, '*') || ':' || d.defaclobjtype::text AS k, md5(${portableAcl('d.defaclacl', "'r'", 'd.defaclrole')}) AS v FROM pg_default_acl d`)).rows);
+  return map;
+}
+
 try {
   if (command === 'preflight') await preflight();
   else if (command === 'migrations-count') {
@@ -144,6 +185,40 @@ try {
     writeFileSync(out, formatCounts(counts));
     const total = [...counts.values()].reduce((a, b) => a + b, 0);
     console.log(`${counts.size} 張資料表，共 ${total} 列 → ${out}`);
+  } else if (command === 'object-counts' || command === 'list-tables') {
+    const out = args[0];
+    if (!out) throw new Error(`用法：${command} <輸出檔>`);
+    const counts = await withClient(async (client) => {
+      if (command === 'object-counts') return objectCounts(client);
+      return new Map((await listTables(client)).map(({ schema, name }) => [`${schema}.${name}`, 0]));
+    });
+    writeFileSync(out, formatCounts(counts));
+    console.log(`${counts.size} 項 → ${out}`);
+  } else if (command === 'export-counts') {
+    const [sql, out] = args;
+    if (!sql || !out) throw new Error('用法：export-counts <匯出檔> <輸出檔>');
+    const text = readFileSync(sql, 'utf8');
+    assertExportComplete(text);
+    const counts = copyRowCounts(text);
+    writeFileSync(out, formatCounts(counts));
+    console.log(`匯出檔有 ${counts.size} 張資料表，共 ${[...counts.values()].reduce((a, b) => a + b, 0)} 列`);
+  } else if (command === 'compare-tables') {
+    const [list, sql] = args;
+    if (!list || !sql) throw new Error('用法：compare-tables <清單檔> <匯出檔>');
+    const diffs = diffCounts(parseCounts(readFileSync(list, 'utf8')), copyRowCounts(readFileSync(sql, 'utf8')))
+      .filter((d) => d.source === null || d.restored === null);
+    if (diffs.length > 0) {
+      console.error(`匯出檔的資料表與原庫不同，${diffs.length} 張：`);
+      for (const d of diffs) console.error(`  ${d.table}：${d.source === null ? '原庫沒有，匯出檔多出來' : '原庫有，匯出檔沒有'}`);
+      process.exit(1);
+    }
+    console.log('匯出檔含有原庫的每一張資料表');
+  } else if (command === 'fingerprint-portable') {
+    const out = args[0];
+    if (!out) throw new Error('用法：fingerprint-portable <輸出檔>');
+    const map = await withClient(fingerprintPortable);
+    writeFileSync(out, formatCounts(map));
+    console.log(`${map.size} 項非擁有者權限 → ${out}`);
   } else if (command === 'compare') {
     const [a, b] = args;
     if (!a || !b) throw new Error('用法：compare <原庫檔> <還原檔>');

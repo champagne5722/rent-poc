@@ -16,6 +16,10 @@
 #   I. seeder 階段中斷：種子失敗與 Ctrl-C（SIGINT）兩種，demo_seeder 都必須被收回登入，再用備份還原
 #   J. cloudsql 模式（gcloud 用替身，指令記在 gcloud.log）：整台備份取回編號並確認 SUCCESSFUL、同一執行個體的暫存資料庫還原比對、
 #      清空換新版；另測 gcloud 看到的資料庫清單與連線端不同時停下
+#   P. 受限身分（Cloud SQL 的 postgres：非 superuser、沒有 BYPASSRLS、擁有者角色只有 SET 沒有 INHERIT、所有組織表 FORCE RLS）：
+#      preflight 讀不到資料表時，備份改走 Cloud SQL 匯出（gcloud 替身），不調整資料庫的任何權限；
+#      沒設 EXPORT_BUCKET 與帶 --confirm-wipe 都在動資料之前停下；匯出失敗、匯出被截斷、匯出少了資料表時
+#      停下，bucket 的暫時授權、app_rw 與排程都自動恢復；成功時最後一行「備份已驗證能還原，筆數與物件數相符」
 #
 # 前提：Docker 已啟動、postgres:18 映像已存在、node_modules 已安裝。
 # 容器名稱 rentpoc-860-src、rentpoc-860-verify 已存在時直接停止，不碰它們。結束時只刪自己建立的兩個容器。
@@ -231,6 +235,24 @@ case "$1 $2 ${3:-}" in
     [ -z "${FAKE_OTHER_SERVER:-}" ] || exit 0
     [ "$4" = rentpoc ] && [ -n "${FAKE_FAIL_CREATE:-}" ] && { echo "替身：建庫失敗" >&2; exit 1; }
     sql -c "CREATE DATABASE \"$4\"" ;;
+  "sql instances describe") echo fake-sa@fake.iam.gserviceaccount.com ;;
+  "storage buckets get-iam-policy") cat "$FAKE_IAM" ;;
+  "storage buckets add-iam-policy-binding"|"storage buckets remove-iam-policy-binding")
+    op=add; [ "$3" != remove-iam-policy-binding ] || op=remove
+    member=""; role=""; shift 4
+    while [ $# -gt 0 ]; do case "$1" in --member) member="$2"; shift 2 ;; --role) role="$2"; shift 2 ;; *) shift ;; esac; done
+    node "$FAKE_IAM_TOOL" "$op" "$FAKE_IAM" "$member" "$role" ;;
+  "sql export sql")
+    [ -z "${FAKE_FAIL_EXPORT:-}" ] || { echo "替身：匯出失敗" >&2; exit 1; }
+    uri="$5"; shift 5; db=""
+    while [ $# -gt 0 ]; do case "$1" in --database) db="$2"; shift 2 ;; *) shift ;; esac; done
+    node "$FAKE_IAM_TOOL" has "$FAKE_IAM" "serviceAccount:fake-sa@fake.iam.gserviceaccount.com" roles/storage.objectCreator \
+      || { echo "替身：HTTPError 412: The service account does not have the required permissions for the bucket." >&2; exit 1; }
+    dest="$FAKE_GCS/${uri#gs://}"; mkdir -p "$(dirname "$dest")"
+    docker exec -e PGPASSWORD="$ADMIN_PW" "$FAKE_PG_CONTAINER" pg_dump -U postgres -h 127.0.0.1 --no-owner -d "$db" > "$dest"
+    if [ -n "${FAKE_CORRUPT_EXPORT:-}" ]; then head -c $(( $(wc -c < "$dest") / 2 )) "$dest" > "$dest.cut"; mv "$dest.cut" "$dest"; fi
+    if [ -n "${FAKE_DROP_TABLE:-}" ]; then awk -v t="COPY $FAKE_DROP_TABLE " 'index($0, t) == 1 {skip=1} !skip {print} skip && $0 == "\\." {skip=0}' "$dest" > "$dest.cut"; mv "$dest.cut" "$dest"; fi ;;
+  "storage cp "*) src="$3"; cp "$FAKE_GCS/${src#gs://}" "$4" ;;
   "auth application-default print-access-token") echo fake-token ;;
   "storage ls -l") echo "      2048  2026-12-18T00:00:00Z  gs://fake/contract-1.pdf" ;;
   *) echo "替身 gcloud 不認得：$*" >&2; exit 2 ;;
@@ -330,5 +352,101 @@ grep -m1 '不是這個目標的備份' "$WORK/o3.txt"
 [ "$(db_exists otherdb)" = no ] || { echo "失敗：被擋下的還原仍建了資料庫" >&2; exit 1; }
 unchanged "$WORK/before-o.tsv"
 echo "通過：三種跨目標的還原都被擋下，資料庫沒動"
+
+# --- P：受限身分。Cloud SQL 的 postgres 不是 superuser，沒有 BYPASSRLS，三個擁有者角色只有 SET 沒有 INHERIT，
+# 所有組織表與稽核表 FORCE RLS，所以逐表讀取與 pg_dump 都被擋下。這裡在本機容器造出同樣的身分
+banner "P. 受限身分：讀不到 FORCE RLS 的資料表，備份改走 Cloud SQL 匯出"
+FAKE_GCS="$WORK/fake-gcs"; mkdir -p "$FAKE_GCS"
+FAKE_IAM="$WORK/fake-bucket-iam.json"
+FAKE_IAM_TOOL="$WORK/fakebin/iam.mjs"
+cat > "$FAKE_IAM_TOOL" <<'IAMJS'
+import { readFileSync, writeFileSync } from 'node:fs';
+const [op, file, member, role] = process.argv.slice(2);
+const policy = JSON.parse(readFileSync(file, 'utf8'));
+let b = policy.bindings.find((x) => x.role === role);
+const has = !!b && b.members.includes(member);
+if (op === 'has') process.exit(has ? 0 : 1);
+if (op === 'add' && !has) { if (!b) policy.bindings.push((b = { role, members: [] })); b.members.push(member); }
+if (op === 'remove' && has) { b.members = b.members.filter((m) => m !== member); if (b.members.length === 0) policy.bindings = policy.bindings.filter((x) => x !== b); }
+policy.etag = String(Math.random());
+writeFileSync(file, JSON.stringify(policy));
+IAMJS
+echo '{"bindings":[{"role":"roles/storage.admin","members":["serviceAccount:rent-poc-runtime@fake.iam.gserviceaccount.com"]}],"etag":"0"}' > "$FAKE_IAM"
+iam_same() { node -e 'const f=(p)=>{const d=JSON.parse(require("fs").readFileSync(p,"utf8"));delete d.etag;return JSON.stringify(d)};process.exit(f(process.argv[1])===f(process.argv[2])?0:1)' "$FAKE_IAM" "$WORK/fake-bucket-iam.orig.json"; }
+cp "$FAKE_IAM" "$WORK/fake-bucket-iam.orig.json"
+export FAKE_GCS FAKE_IAM FAKE_IAM_TOOL
+psql_src -c "CREATE ROLE cloudsqlsuperuser NOLOGIN"
+psql_src -c "GRANT ALL ON SCHEMA public TO cloudsqlsuperuser"   # 真示範站的 public 結構描述有這條權限，匯出檔也有
+psql_src -c "CREATE ROLE rehearsal_admin LOGIN CREATEROLE CREATEDB PASSWORD 'rehearsal-restricted' IN ROLE cloudsqlsuperuser"
+psql_src -c "GRANT app_owner, audit_owner, vault_owner TO rehearsal_admin WITH INHERIT FALSE, SET TRUE"
+psql_src -c "GRANT app_rw TO rehearsal_admin WITH ADMIN TRUE, INHERIT TRUE, SET FALSE"
+RURL="postgres://rehearsal_admin:rehearsal-restricted@127.0.0.1:$SRC_PORT/rentpoc"
+PRE_P="$WORK/before-p.tsv"; cur "$PRE_P"
+FORCE_BEFORE="$(psql_src -c "SELECT count(*) FROM pg_class WHERE relforcerowsecurity")"
+echo "受限身分的屬性："
+psql_src -c "SELECT 'superuser=' || rolsuper || ' bypassrls=' || rolbypassrls || ' createrole=' || rolcreaterole FROM pg_roles WHERE rolname = 'rehearsal_admin'"
+restricted() { DEMO_ADMIN_URL="$RURL" EXPORT_BUCKET=fake-bucket cloudsql "$@"; }
+
+echo "P0. 這個身分真的讀不到（演練的前提）"
+if DB_URL="$RURL" node "$TOOLS/db-check.mjs" preflight >"$WORK/p0.txt" 2>&1; then echo "失敗：受限身分讀得到全部資料，演練沒有涵蓋這個情況" >&2; exit 1; fi
+grep -m2 '讀不到\|RLS' "$WORK/p0.txt"
+
+echo "P1. 沒設 EXPORT_BUCKET：停在動資料之前"
+P0="$(pause_count)"
+if DEMO_ADMIN_URL="$RURL" cloudsql "$TOOLS/reset-demo.sh" >"$WORK/p1.txt" 2>&1; then echo "失敗：沒設 EXPORT_BUCKET 仍然執行" >&2; exit 1; fi
+grep -m1 'EXPORT_BUCKET' "$WORK/p1.txt"
+[ "$(pause_count)" -eq "$P0" ] || { echo "失敗：停下之前就暫停了排程" >&2; exit 1; }
+[ "$(can_login app_rw)" = t ] || { echo "失敗：app_rw 被動到" >&2; exit 1; }
+unchanged "$PRE_P"
+
+echo "P2. 受限身分帶 --confirm-wipe：停在動資料之前"
+if restricted "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN" >"$WORK/p2.txt" 2>&1; then echo "失敗：受限身分被允許清空" >&2; exit 1; fi
+grep -m1 '不得帶 --confirm-wipe' "$WORK/p2.txt"
+[ "$(pause_count)" -eq "$P0" ] || { echo "失敗：停下之前就暫停了排程" >&2; exit 1; }
+[ "$(can_login app_rw)" = t ] || { echo "失敗：app_rw 被動到" >&2; exit 1; }
+unchanged "$PRE_P"
+
+echo "P3. 匯出失敗（暫時授權之後）：bucket 授權、app_rw、排程都自動恢復"
+P0="$(pause_count)"; R0="$(resume_count)"
+if FAKE_FAIL_EXPORT=1 restricted "$TOOLS/reset-demo.sh" >"$WORK/p3.txt" 2>&1; then echo "失敗：匯出失敗卻沒有停" >&2; exit 1; fi
+sed -n '/========== 失敗/,$p' "$WORK/p3.txt" | head -6
+iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
+[ "$(can_login app_rw)" = t ] || { echo "失敗：app_rw 沒有自動恢復登入" >&2; exit 1; }
+[ $(( $(pause_count) - P0 )) -eq 5 ] && [ $(( $(resume_count) - R0 )) -eq 5 ] || { echo "失敗：排程沒有暫停後恢復" >&2; exit 1; }
+grep -q '撤掉' "$(latest_backup)/export-iam.txt" || { echo "失敗：export-iam.txt 沒有撤掉的紀錄" >&2; exit 1; }
+unchanged "$PRE_P"
+
+echo "P4. 匯出檔被截斷：驗證不通過，資料與授權恢復原狀"
+if FAKE_CORRUPT_EXPORT=1 restricted "$TOOLS/reset-demo.sh" >"$WORK/p4.txt" 2>&1; then echo "失敗：匯出檔被截斷卻通過" >&2; exit 1; fi
+grep -m1 '結尾標記' "$WORK/p4.txt"
+iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
+[ "$(can_login app_rw)" = t ] || { echo "失敗：app_rw 沒有自動恢復登入" >&2; exit 1; }
+unchanged "$PRE_P"
+
+echo "P5. 匯出檔少了一張資料表：驗證不通過"
+if FAKE_DROP_TABLE=org.properties restricted "$TOOLS/reset-demo.sh" >"$WORK/p5.txt" 2>&1; then echo "失敗：匯出檔少了資料表卻通過" >&2; exit 1; fi
+grep -m1 'org.properties' "$WORK/p5.txt"
+iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
+[ "$(can_login app_rw)" = t ] || { echo "失敗：app_rw 沒有自動恢復登入" >&2; exit 1; }
+unchanged "$PRE_P"
+
+echo "P6. 只備份：匯出、還原到本機、比對，全部相符"
+restricted "$TOOLS/reset-demo.sh" | tee "$WORK/p6.txt" | tail -n 14
+grep -q '^備份已驗證能還原，筆數與物件數相符。' "$WORK/p6.txt" || { echo "失敗：沒有看到驗證通過的訊息" >&2; exit 1; }
+P6_DIR="$(latest_backup)"
+for f in rentpoc.export.sql rentpoc.export.sql.sha256 owners-source.tsv fingerprint-portable-source.tsv row-counts-source.tsv export-iam.txt cloudsql-backup.txt; do
+  [ -s "$P6_DIR/$f" ] || { echo "失敗：備份目錄缺 $f" >&2; exit 1; }
+done
+iam_same || { echo "失敗：bucket 的暫時授權沒有撤掉" >&2; exit 1; }
+[ "$(can_login app_rw)" = t ] || { echo "失敗：只備份結束後 app_rw 應該恢復登入" >&2; exit 1; }
+unchanged "$PRE_P"
+# 受限身分的系統目錄權限沒有被動過：它還是讀不到，還是非 superuser
+if DB_URL="$RURL" node "$TOOLS/db-check.mjs" preflight >/dev/null 2>&1; then echo "失敗：跑完後受限身分變得讀得到" >&2; exit 1; fi
+[ "$(psql_src -c "SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member WHERE r.rolname = 'rehearsal_admin'")" = 5 ] || { echo "失敗：受限身分的角色成員關係被改動" >&2; exit 1; }
+[ "$(psql_src -c "SELECT count(*) FROM pg_class WHERE relforcerowsecurity")" = "$FORCE_BEFORE" ] || { echo "失敗：FORCE RLS 的資料表數量變了" >&2; exit 1; }
+echo "通過：受限身分只備份成功；bucket 授權、app_rw、排程全部恢復；資料庫的角色與 RLS 設定沒有被動"
+psql_src -c "DROP ROLE rehearsal_admin"
+psql_src -c "REVOKE ALL ON SCHEMA public FROM cloudsqlsuperuser"
+psql_src -c "DROP ROLE cloudsqlsuperuser"
 echo
 echo "演練全部完成。演練用的備份與紀錄在 $WORK（repo 之外，不進版本控管）。"

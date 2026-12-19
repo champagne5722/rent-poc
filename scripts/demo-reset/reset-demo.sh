@@ -38,6 +38,9 @@
 #   PG_TOOLS          local、docker 或 auto（預設）。auto：本機 pg_dump 版本 >= 18 用本機，否則用 docker 的 postgres:18
 #   SCHEDULER_WAIT_SECONDS  暫停排程後等待秒數，預設 cloudsql 120、sql 0
 #   KEEP_VERIFY_DB=1  驗證完保留還原用的暫存資料庫
+#   EXPORT_BUCKET     受限身分（Cloud SQL 的 postgres 沒有 superuser 與 BYPASSRLS，讀不到 FORCE RLS 的表）的備份路徑必填：Cloud SQL 匯出寫進這個 bucket 的 reset-860/ 底下。
+#                     preflight 偵測到受限身分時，備份改走 gcloud sql export sql，不調整資料庫的任何權限；暫時授權執行個體的服務帳戶寫入這個 bucket，
+#                     結束時（成功、失敗、中斷）撤掉並核對。受限身分不得清空：帶 --confirm-wipe 會在 preflight 停下，資料不動。見 runbook「Cloud SQL 的管理者身分」
 #
 # 用法：scripts/demo-reset/reset-demo.sh [--confirm-wipe <確認字串>] [--backup-dir <目錄>]
 set -euo pipefail
@@ -105,6 +108,8 @@ mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 printf '%s\n' "$CONFIRM_TOKEN" > "$BACKUP_DIR/target.txt"   # 備份屬於哪個目標。restore-backup.sh 核對，不符就停
 
+EXPORT_BUCKET="${EXPORT_BUCKET:-}"
+RESTRICTED=0   # 1：管理者身分讀不到全部資料（受 RLS 管轄），備份走 Cloud SQL 匯出
 STAGE="preflight"
 PAUSED=0
 QUIESCED=0
@@ -136,6 +141,8 @@ on_exit() {
     local idx wipe_idx
     idx="$(stage_index "$STAGE")"; wipe_idx="$(stage_index wipe)"
     if [ "$hint_stage" = wipe-before ]; then idx=-1; fi
+    # 暫時授權的 bucket 權限，任何情況都要撤掉
+    if [ -n "$EXPORT_ROLES_ADDED" ]; then export_iam_revoke >&2 || true; fi
     if [ -n "$MARKER_DB" ]; then gcloud sql databases delete "$MARKER_DB" --instance "$SQL_INSTANCE" --project "$PROJECT" --quiet >&2 || echo "標記資料庫 $MARKER_DB 沒刪掉，請手動刪除" >&2; fi
     # 暫存的還原資料庫（Ctrl-C 時也要清）
     if [ "$VERIFY_DB_UP" = 1 ] && [ "${KEEP_VERIFY_DB:-0}" != 1 ]; then dbcheck "$VERIFY_MAINT_URL" drop-db "$VERIFY_DB" >/dev/null 2>&1 || echo "暫存資料庫 $VERIFY_DB 沒刪掉，請手動刪除" >&2; fi
@@ -180,7 +187,16 @@ stage_preflight() {
   echo "PostgreSQL 工具：$([ "$USE_DOCKER_TOOLS" = 1 ] && echo 'docker 的 postgres:18' || echo '本機')"
   echo "示範站資料庫：$DB_NAME（模式 $RESET_MODE）；備份目錄：$BACKUP_DIR"
   echo "要清空時的確認字串：$CONFIRM_TOKEN"
-  dbcheck "$DEMO_ADMIN_URL" preflight
+  local pf=0
+  dbcheck "$DEMO_ADMIN_URL" preflight || pf=$?
+  if [ "$pf" -eq 2 ] && [ "$RESET_MODE" = cloudsql ]; then
+    RESTRICTED=1
+    [ -z "$CONFIRM_WIPE" ] || die "這個身分讀不到全部資料，備份只能走 Cloud SQL 匯出，匯出沒有擁有者，不能當清空的退路。不得帶 --confirm-wipe。資料庫沒動"
+    [ -n "$EXPORT_BUCKET" ] || die "這個身分讀不到全部資料，備份改走 Cloud SQL 匯出，必須設定環境變數 EXPORT_BUCKET（寫入匯出檔的 bucket，名稱不含 gs://）。資料庫沒動"
+    echo "改走 Cloud SQL 匯出：匯出寫進 gs://$EXPORT_BUCKET/reset-860/；只備份與驗證，不清空"
+  elif [ "$pf" -ne 0 ]; then
+    exit "$pf"
+  fi
   local kind
   kind="$(dbcheck "$DEMO_ADMIN_URL" server-kind)"
   echo "連線端：$([ "$kind" = cloudsql ] && echo 'Cloud SQL' || echo '一般 PostgreSQL')"
@@ -214,7 +230,23 @@ stage_pause() {
   quiesce_site
 }
 
+stage_backup_export() {
+  local sql="$BACKUP_DIR/$DB_NAME.export.sql"
+  cloudsql_full_backup
+  cloudsql_export
+  # 原庫的資料表清單與物件數讀系統目錄，不受 RLS 影響。每表列數讀不到，只能數匯出檔
+  dbcheck "$DEMO_ADMIN_URL" export-counts "$sql" "$BACKUP_DIR/row-counts-export-file.tsv"
+  dbcheck "$DEMO_ADMIN_URL" list-tables "$BACKUP_DIR/tables-source.tsv"
+  dbcheck "$DEMO_ADMIN_URL" compare-tables "$BACKUP_DIR/tables-source.tsv" "$sql"
+  dbcheck "$DEMO_ADMIN_URL" object-counts "$BACKUP_DIR/objects-source.tsv"
+  cat "$BACKUP_DIR/row-counts-export-file.tsv" "$BACKUP_DIR/objects-source.tsv" > "$BACKUP_DIR/row-counts-source.tsv"
+  dbcheck "$DEMO_ADMIN_URL" fingerprint-portable "$BACKUP_DIR/fingerprint-portable-source.tsv"
+  dbcheck "$DEMO_ADMIN_URL" fingerprint "$BACKUP_DIR/owners-source.tsv"   # 擁有者與權限的原貌，回復時重設擁有者的依據
+  write_file_manifest
+}
+
 stage_backup() {
+  if [ "$RESTRICTED" = 1 ]; then stage_backup_export; return; fi
   local dump="$BACKUP_DIR/$DB_NAME.dump"
   [ "$RESET_MODE" != cloudsql ] || cloudsql_full_backup
   echo "pg_dump 自訂格式 → $dump"
@@ -244,7 +276,23 @@ write_file_manifest() {
   fi
 }
 
+stage_verify_export() {
+  local sql="$BACKUP_DIR/$DB_NAME.export.sql" rc=0
+  (cd "$BACKUP_DIR" && shasum -a 256 -c "$DB_NAME.export.sql.sha256" >/dev/null) || { echo "匯出檔的 SHA-256 與記錄不符" >&2; return 1; }
+  dbcheck "$VERIFY_ADMIN_URL" ensure-roles
+  VERIFY_DB_UP=1
+  dbcheck "$VERIFY_MAINT_URL" recreate-db "$VERIFY_DB"
+  echo "把匯出檔還原到 $VERIFY_DB（另一個伺服器上的資料庫）"
+  restore_export_and_verify "$sql" "$VERIFY_DB_URL" || rc=$?
+  if [ "${KEEP_VERIFY_DB:-0}" != 1 ]; then dbcheck "$VERIFY_MAINT_URL" drop-db "$VERIFY_DB" >/dev/null; fi
+  VERIFY_DB_UP=0
+  [ "$rc" -eq 0 ] || return "$rc"
+  echo "備份已驗證能還原，筆數與物件數相符。"
+  echo "限制：這個身分讀不到原庫的每表列數（FORCE RLS），列數比對的是匯出檔與還原後；匯出檔不含擁有者（原貌在 owners-source.tsv）。"
+}
+
 stage_verify() {
+  if [ "$RESTRICTED" = 1 ]; then stage_verify_export; return; fi
   local dump="$BACKUP_DIR/$DB_NAME.dump" rc=0
   (cd "$BACKUP_DIR" && shasum -a 256 -c "$DB_NAME.dump.sha256" >/dev/null) || { echo "備份檔的 SHA-256 與記錄不符" >&2; return 1; }
   dbcheck "$VERIFY_ADMIN_URL" ensure-roles
@@ -260,6 +308,7 @@ stage_verify() {
 
 # cloudsql 模式：Cloud SQL 的管理者不是超級使用者，本機驗證代表不了它。清空前先在同一個執行個體上還原一次。
 stage_verify_instance() {
+  if [ "$RESTRICTED" = 1 ]; then echo "略過（受限身分只做備份驗證，不清空，不需要在同一個執行個體還原）"; return 0; fi
   if [ "$RESET_MODE" != cloudsql ]; then echo "略過（sql 模式沒有非超級使用者的問題）"; return 0; fi
   local dump="$BACKUP_DIR/$DB_NAME.dump" tmp_url rc=0
   tmp_url="$(urlf "$DEMO_ADMIN_URL" with-db "$VERIFY_DB")"

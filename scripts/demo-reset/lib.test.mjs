@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   assertBackupSuccessful,
+  assertExportComplete,
+  copyRowCounts,
+  policyHasBinding,
   assertModeMatchesServer,
   assertResetMode,
   assertWipeConfirmed,
@@ -184,4 +187,43 @@ test('assertBackupTarget：備份目錄記錄的目標必須等於這次要還�
   assert.throws(() => assertBackupTarget('127.0.0.1/rentpoc\n', 'p1/inst1/rentpoc'), /不是這個目標的備份.*127\.0\.0\.1\/rentpoc.*p1\/inst1\/rentpoc/s);
   assert.throws(() => assertBackupTarget('', 'p1/inst1/rentpoc'), /target\.txt/);
   assert.throws(() => assertBackupTarget(undefined, 'p1/inst1/rentpoc'), /target\.txt/);
+});
+
+// --- 受限身分的備份路徑（#860）：Cloud SQL 匯出的純文字 SQL
+
+const SAMPLE_EXPORT = [
+  '-- PostgreSQL database dump',
+  'COPY audit.events (chain_id, seq) FROM stdin;',
+  'A\t1',
+  'A\t2',
+  '\\.',
+  'COPY org."Weird" (id) FROM stdin;',
+  '\\.',
+  'COPY org.properties (id, name) FROM stdin;',
+  'p1\tx',
+  '\\.',
+  '-- PostgreSQL database dump complete',
+].join('\n');
+
+test('copyRowCounts：每張表的資料列數，空表是 0，名稱去掉引號', () => {
+  const counts = copyRowCounts(SAMPLE_EXPORT);
+  assert.deepEqual([...counts.entries()], [['audit.events', 2], ['org.Weird', 0], ['org.properties', 1]]);
+});
+
+test('copyRowCounts：同一張表出現多個 COPY（分割表的子表合併到父表以外的情況）時加總', () => {
+  const text = 'COPY a.t (x) FROM stdin;\n1\n\\.\nCOPY a.t (x) FROM stdin;\n2\n3\n\\.\n';
+  assert.equal(copyRowCounts(text).get('a.t'), 3);
+});
+
+test('assertExportComplete：沒有結尾標記就拒絕（匯出被截斷）', () => {
+  assert.doesNotThrow(() => assertExportComplete(SAMPLE_EXPORT));
+  assert.throws(() => assertExportComplete(SAMPLE_EXPORT.replace('-- PostgreSQL database dump complete', '')), /沒有結尾標記|被截斷/);
+  assert.throws(() => assertExportComplete(''), /沒有結尾標記|被截斷/);
+});
+
+test('policyHasBinding：判斷儲存區的權限政策裡有沒有某個成員的某個角色', () => {
+  const policy = { bindings: [{ role: 'roles/storage.admin', members: ['serviceAccount:a@x'] }, { role: 'roles/storage.objectCreator', members: ['serviceAccount:sql@x'] }] };
+  assert.equal(policyHasBinding(policy, 'serviceAccount:sql@x', 'roles/storage.objectCreator'), true);
+  assert.equal(policyHasBinding(policy, 'serviceAccount:sql@x', 'roles/storage.admin'), false);
+  assert.equal(policyHasBinding({}, 'serviceAccount:sql@x', 'roles/storage.admin'), false);
 });

@@ -183,3 +183,35 @@ export function restoreHints(stage, { backupDir, dbName, confirm, mode, project,
   lines.push('還原後：恢復排程，部署回原本的版本。細節見 docs/demo-reset-runbook.md 的「回復」。');
   return lines.join('\n');
 }
+
+// --- 受限身分的備份路徑（#860）。管理者沒有 superuser 與 BYPASSRLS 時，pg_dump 與逐表計數都被 FORCE RLS 擋下，
+// 改用 Cloud SQL 自己的匯出（純文字 SQL，不經 RLS）。下列函式只處理那份文字與儲存區權限政策。
+
+const DUMP_END = '-- PostgreSQL database dump complete';
+
+/** 匯出檔每張表的資料列數：數 `COPY <表> (...) FROM stdin;` 到 `\.` 之間的行。表名去掉引號；同名加總。 */
+export function copyRowCounts(text) {
+  const counts = new Map();
+  let current = null;
+  for (const line of text.split('\n')) {
+    if (current === null) {
+      const m = /^COPY (\S+) .*FROM stdin;$/.exec(line);
+      if (m) {
+        current = m[1].replace(/"/g, '');
+        if (!counts.has(current)) counts.set(current, 0);
+      }
+    } else if (line === '\\.') current = null;
+    else counts.set(current, counts.get(current) + 1);
+  }
+  return counts;
+}
+
+/** pg_dump 的純文字輸出最後一定有結尾標記。沒有就是被截斷，不得當成備份。 */
+export function assertExportComplete(text) {
+  if (!text.includes(DUMP_END)) throw new Error('匯出檔沒有結尾標記，檔案被截斷或匯出沒有做完');
+}
+
+/** 儲存區權限政策（gcloud 的 json 輸出）裡，某個成員有沒有某個角色。 */
+export function policyHasBinding(policy, member, role) {
+  return (policy?.bindings ?? []).some((b) => b.role === role && (b.members ?? []).includes(member));
+}

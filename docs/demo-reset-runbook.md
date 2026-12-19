@@ -47,7 +47,7 @@
 | `APP_RW_URL` | 同一個資料庫的 `app_rw` 連線 | Secret Manager `database-url`，主機改成 `127.0.0.1:54320` |
 | `VERIFY_ADMIN_URL` | 本機驗證用伺服器的管理者連線，不得和示範站是同一個伺服器，也不得是 Cloud SQL | 自己的本機 PostgreSQL 18 |
 
-`RESET_MODE` 也是必填，沒有預設值：本機演練設 `sql`，真示範站設 `cloudsql` 並設 `PROJECT`。忘了設就停。`BACKUP_ROOT` 預設是 repo 之外的 `~/rent-poc-backups/demo-reset/`；在 worktree 內執行時必須明確指定，否則腳本停下（worktree 清掉時備份會一起不見）。`ALLOW_RESTORE_ERRORS` 已刪除，還原只看 `pg_restore` 的結束碼。`APP_OWNER_URL` 取自 `migrate-database-url`，主機改成 `127.0.0.1:54320`，設了才會做「重跑沒有待執行項目」的檢查。`DEMO_SEEDER_PASSWORD` 自己產生，不得重複使用其他密碼。密碼只經環境變數傳給子行程，不進命令列。
+`EXPORT_BUCKET` 在真示範站必填（preflight 偵測到管理者讀不到全部資料時，匯出寫進這個 bucket，見「Cloud SQL 的管理者身分」）。`RESET_MODE` 也是必填，沒有預設值：本機演練設 `sql`，真示範站設 `cloudsql` 並設 `PROJECT`。忘了設就停。`BACKUP_ROOT` 預設是 repo 之外的 `~/rent-poc-backups/demo-reset/`；在 worktree 內執行時必須明確指定，否則腳本停下（worktree 清掉時備份會一起不見）。`ALLOW_RESTORE_ERRORS` 已刪除，還原只看 `pg_restore` 的結束碼。`APP_OWNER_URL` 取自 `migrate-database-url`，主機改成 `127.0.0.1:54320`，設了才會做「重跑沒有待執行項目」的檢查。`DEMO_SEEDER_PASSWORD` 自己產生，不得重複使用其他密碼。密碼只經環境變數傳給子行程，不進命令列。
 
 ## 步驟
 
@@ -131,6 +131,32 @@ for JOB in drain-inbox drain-outbox scan-timers anchor-audit verify-audit; do
 done
 ```
 
+## Cloud SQL 的管理者身分
+
+真示範站的連線身分 `postgres` 不是 superuser，也沒有 `BYPASSRLS`。2026-12-19 在真示範站唯讀查詢的事實（#860）：
+
+| 項目 | 值 |
+|---|---|
+| `postgres` 的屬性 | superuser=false、bypassrls=false、createrole=true |
+| `postgres` 的角色成員 | `app_owner`、`audit_owner`、`vault_owner`：inherit=false、set=true、admin=false；`cloudsqlsuperuser`：inherit=true |
+| 設了 FORCE RLS 的表 | `app_owner` 的 52 張、`audit_owner` 的 5 張；政策是組織脈絡、案件關係與當事人脈絡，沒有一條放行管理者 |
+
+結果：`postgres` 讀不到 `audit` 結構描述（權限被拒），也讀不到 `org` 的列（FORCE RLS 連擁有者都管）。`pg_dump` 與逐表筆數比對都做不到，`control` 結構描述的 `schema_migrations` 也讀不到。要讓它讀得到，只有兩種做法：調整角色或 RLS 設定（Cloud SQL 的管理者沒有權限授予 `BYPASSRLS`；改 `NO FORCE` 要讓 `postgres` 取得擁有者的 `INHERIT`，但它沒有 ADMIN 選項），或不經 RLS 的路。腳本選後者，不動資料庫的任何權限。
+
+preflight 偵測到這個身分（逐表試讀失敗，結束碼 2）且模式是 `cloudsql` 時，備份改走 Cloud SQL 自己的匯出：
+
+1. `gcloud sql backups create`，確認 SUCCESSFUL（整台備份，和原本相同）。
+2. 暫時授權這台執行個體的服務帳戶寫入 `EXPORT_BUCKET`（`roles/storage.objectCreator` 與 `roles/storage.legacyBucketReader`，原本就有的不加也不撤），執行 `gcloud sql export sql` 到 `gs://<EXPORT_BUCKET>/reset-860/<備份目錄名稱>.sql`，下載到備份目錄，立刻撤掉授權並用 `get-iam-policy` 核對沒有殘留。授權與撤掉的時間記在備份目錄的 `export-iam.txt`。失敗或中斷時，結束處理也會撤掉。
+3. 還原到本機驗證庫（`psql`，單一交易，遇錯就停），比對：資料表清單（原庫目錄對匯出檔）、每表列數（匯出檔對還原後）、物件數（政策、索引、函式、觸發器、檢視表：原庫目錄對還原後）、非擁有者的權限（擁有者與授權者不比，因為匯出檔沒有擁有者）。匯出檔沒有結尾標記（被截斷）就停。
+4. 成功時印出「備份已驗證能還原，筆數與物件數相符。」，恢復網站寫入與排程，結束碼 0。
+
+限制：
+
+- 原庫的每表列數讀不到，所以列數比對的是「匯出檔的資料完整還原」，不是「匯出檔等於原庫」。匯出檔等於原庫，靠 Cloud SQL 的匯出本身與整台備份。
+- 匯出檔沒有擁有者。原庫的擁有者與權限原貌存在備份目錄的 `owners-source.tsv`。
+- 受限身分不得清空：帶 `--confirm-wipe` 會在 preflight 停下，資料不動。要清空，必須先決定怎麼取得一份有擁有者的完整備份與還原路徑，這是產品與維運的決定，不由腳本代做。
+- `EXPORT_BUCKET` 裡的匯出檔不刪（備份的第二份，內含全部資料，包含稽核紀錄）。刪除等使用者說「刪」。`miles-rent-poc-demo-demo-db` 是舊 Litestream 複寫用的 bucket，本來就只有執行期帳戶能讀寫。
+
 ## 回復
 
 回復只在 `wipe` 之後失敗，或新版驗收不通過、使用者要求退回時使用。腳本失敗時會印出這一節的內容與備份路徑。
@@ -163,7 +189,7 @@ done
 | 還原到非超級使用者（Cloud SQL 的 `postgres`） | **只驗證過還原到本機超級使用者，Cloud SQL 非超級使用者還原未驗證。** 還原用 `--role`，不加 `--no-owner`：資料庫有 `app_owner`、`audit_owner`、`vault_owner` 三種擁有者，`--no-owner` 會讓全部物件變成同一個擁有者（本機實測 556 項裡 545 項的擁有者或權限與原庫不同） | `verify-instance` 在清空前，先在同一個執行個體建暫存資料庫還原一次並比對，失敗就不清空。`pg_restore --exit-on-error` 遇到第一個錯誤就停 |
 | `app_rw` 能被 `postgres` 停用並結束連線 | Cloud SQL 的 `postgres` 不是超級使用者，`ALTER ROLE` 與 `pg_terminate_backend` 對 `app_rw` 是否有權限沒在 Cloud SQL 實測 | `pause` 階段做完還要確認 `app_rw` 沒有連線，做不到就停，資料不動 |
 | 連線端核對 | 標記資料庫的建立與刪除（`gcloud sql databases create/delete`）沒有在真 Cloud SQL 跑過；建立後連線端要馬上看得到，延遲時會誤停（停是安全的方向） | 誤停時回報，不繞過 |
-| Cloud SQL 的 `postgres` 讀得到全部資料 | Cloud SQL 的 `postgres` 不是 superuser，也沒有 `BYPASSRLS`（`docs/deployment.md` 的 break-glass 一節）。所有組織表設了 `FORCE ROW LEVEL SECURITY`。預期 `pg_dump` 會被 RLS 擋下或漏資料，但沒有在 Cloud SQL 實測 | `preflight` 逐表試讀，讀不到就停下，資料不動。此時只能用 Cloud SQL 整台備份，並與使用者重新討論驗證方式，不得硬往下做 |
+| Cloud SQL 的 `postgres` 讀得到全部資料 | 讀不到（2026-12-19 在真示範站實測，#860）。`postgres` 不是 superuser、沒有 `BYPASSRLS`，所有組織表與稽核表 `FORCE ROW LEVEL SECURITY`。本機演練原本用真的 superuser，所以沒有碰到 | `preflight` 逐表試讀，讀不到且模式是 `cloudsql` 時改走 Cloud SQL 匯出（見「Cloud SQL 的管理者身分」）；這條路只備份，不得清空。本機演練的 P 情境用同樣屬性的角色涵蓋它 |
 | `gcloud sql databases delete` 與 `create` | 本機用 SQL 的 `DROP DATABASE` 取代 | 指令與 `docs/deployment.md` 原有的相同 |
 | Cloud Scheduler 暫停與恢復 | 本機沒有排程 | 指令與原文件相同；失敗時印出手動指令 |
 | Auth Proxy 的連線穩定度、`db-f1-micro` 的備份耗時 | 本機是容器 | 沒有因應，以真實耗時為準 |
