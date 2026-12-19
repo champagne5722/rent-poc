@@ -36,9 +36,6 @@ vi.mock('@/lib/current-request-context', async () => ({
   requestContext: (await import('@/lib/pg/route-test-kit')).stubRequestContext,
 }));
 
-// 這個檔每個案例都要產契約書 PDF 並走完送簽：本機約 2 到 4 秒，CI 分片下實測 8 到 17 秒，預設 15 秒會偶發逾時（#979）。
-vi.setConfig({ testTimeout: 60_000 });
-
 let kit: RouteDb;
 beforeAll(async () => {
   vi.stubEnv('PRACTICE_REGISTRY', 'live');

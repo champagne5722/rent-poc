@@ -1,4 +1,4 @@
-import { PDFDocument, PDFFont, PDFPage, rgb } from 'pdf-lib';
+import { PDFContext, PDFDocument, PDFFont, PDFName, PDFPage, PDFRawStream, rgb, type PDFRef } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import fs from 'fs';
 import path from 'path';
@@ -53,6 +53,9 @@ export function loadFontBytes(): Buffer {
 /** `strictWrap` 不放在行首的字：英數字與半形符號、收尾標點、底線。 */
 const NOT_AT_LINE_START = /[\x20-\x7e，。、；：？）」＿]/;
 
+const textWidthCache = new Map<string, number>();
+const TEXT_WIDTH_CACHE_MAX = 200_000;
+
 export class Writer {
   doc: PDFDocument;
   font: PDFFont;
@@ -74,6 +77,21 @@ export class Writer {
     if (this.y - height < MARGIN) this.addPage();
   }
 
+  /**
+   * 文字寬度。同一個字型檔量同一段文字、同一字級，結果永遠相同，所以整個程序共用（#845）。
+   * 斷行每多一個字就重排整行，條款全文每份文件都一樣，快取後第二份起幾乎不必再排版。
+   */
+  textWidth(text: string, size: number): number {
+    const key = `${size}|${text}`;
+    let width = textWidthCache.get(key);
+    if (width === undefined) {
+      width = this.font.widthOfTextAtSize(text, size);
+      if (textWidthCache.size >= TEXT_WIDTH_CACHE_MAX) textWidthCache.clear();
+      textWidthCache.set(key, width);
+    }
+    return width;
+  }
+
   // 以逐字量測斷行（中文為主的內文，逐字換行即可）
   wrap(text: string, size: number, maxWidth: number): string[] {
     const lines: string[] = [];
@@ -85,7 +103,7 @@ export class Writer {
         continue;
       }
       const test = line + ch;
-      if (this.font.widthOfTextAtSize(test, size) > maxWidth && line !== '') {
+      if (this.textWidth(test, size) > maxWidth && line !== '') {
         lines.push(line);
         line = ch;
       } else {
@@ -107,7 +125,7 @@ export class Writer {
       for (;;) {
         let end = 0;
         let line = '';
-        while (end < chars.length && (end === 0 || this.font.widthOfTextAtSize(line + chars[end], size) <= maxWidth)) line += chars[end++];
+        while (end < chars.length && (end === 0 || this.textWidth(line + chars[end], size) <= maxWidth)) line += chars[end++];
         if (end === chars.length) break;
         let at = end;
         while (at > 0 && NOT_AT_LINE_START.test(chars[at])) at--;
@@ -200,7 +218,7 @@ export class Writer {
 
   /** 在每一頁的頁尾印同一行字。全部內容畫完之後呼叫。 */
   footer(text: string) {
-    const width = this.font.widthOfTextAtSize(text, FOOTER_SIZE);
+    const width = this.textWidth(text, FOOTER_SIZE);
     for (const page of this.doc.getPages()) {
       page.drawText(text, { x: (PAGE_W - width) / 2, y: FOOTER_Y, size: FOOTER_SIZE, font: this.font, color: rgb(0.1, 0.1, 0.1) });
     }
@@ -208,7 +226,7 @@ export class Writer {
 
   center(text: string, size: number, gapAfter = 0) {
     this.ensure(size + LINE_GAP);
-    const w = this.font.widthOfTextAtSize(text, size);
+    const w = this.textWidth(text, size);
     this.page.drawText(text, {
       x: (PAGE_W - w) / 2,
       y: this.y - size,
@@ -220,11 +238,30 @@ export class Writer {
   }
 }
 
+let fontStreamCache: Uint8Array | null = null;
+/**
+ * 內嵌字型壓縮後的位元組，整個程序只算一次（#845）。
+ * 字型整個內嵌（subset: false，原因見 docs/dottedsign-integration.md），約 7 MB。pdf-lib 每份 PDF 存檔時都重新壓縮它，
+ * 本機約 340 毫秒、CI 約 1 秒以上，佔一份 PDF 產生時間的九成。位元組不會變，所以共用壓縮結果。
+ */
+function compressedFontBytes(): Uint8Array {
+  if (!fontStreamCache) fontStreamCache = PDFContext.create().flateStream(loadFontBytes()).getContents();
+  return fontStreamCache;
+}
+
+/** 讓這份文件的字型資料流直接用共用的壓縮結果，不再讓 pdf-lib 存檔時重壓。輸出的 PDF 與原本逐位元相同。 */
+function shareCompressedFontStream(font: PDFFont): void {
+  const embedder = (font as unknown as { embedder: { embedFontStream: (context: PDFContext) => Promise<PDFRef> } }).embedder;
+  embedder.embedFontStream = async (context) =>
+    context.register(PDFRawStream.of(context.obj({ Filter: PDFName.of('FlateDecode') }), compressedFontBytes()));
+}
+
 /** 建一份空白 PDF 與寫入器（內嵌 Noto Sans TC）。寫入器建好時已有第一頁。 */
 export async function createPdfWriter(): Promise<Writer> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const font = await doc.embedFont(loadFontBytes(), { subset: false });
+  shareCompressedFontStream(font);
   return new Writer(doc, font);
 }
 
