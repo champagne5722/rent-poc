@@ -89,3 +89,33 @@ describe('decideDemoAccess', () => {
     expect(decideDemoAccess({ ...configured, pathname: '/contracts', authorization: 'Bearer abc' })).toBe('challenge');
   });
 });
+
+describe('第二組帳密（驗證用，#1009）', () => {
+  const second = { user: 'verify', password: 'v:pass' };
+  const input = { ...configured, pathname: '/contracts' };
+
+  it('兩組任一組都能通過', () => {
+    expect(decideDemoAccess({ ...input, second, authorization: basic('demo:p@ss:word') })).toBe('allow');
+    expect(decideDemoAccess({ ...input, second, authorization: basic('verify:v:pass') })).toBe('allow');
+  });
+
+  it('兩組都不符時要求登入，帳號與密碼不得混用', () => {
+    for (const credentials of ['verify:p@ss:word', 'demo:v:pass', 'verify:wrong', 'other:v:pass']) {
+      expect(decideDemoAccess({ ...input, second, authorization: basic(credentials) })).toBe('challenge');
+    }
+  });
+
+  it('沒有設定第二組時行為不變：第二組的帳密不通過', () => {
+    expect(decideDemoAccess({ ...input, authorization: basic('verify:v:pass') })).toBe('challenge');
+    for (const empty of [{ user: undefined, password: undefined }, { user: 'verify', password: undefined }, { user: undefined, password: 'v:pass' }, { user: '', password: '' }]) {
+      expect(decideDemoAccess({ ...input, second: empty, authorization: basic('verify:v:pass') })).toBe('challenge');
+      expect(decideDemoAccess({ ...input, second: empty, authorization: basic('demo:p@ss:word') })).toBe('allow');
+    }
+  });
+
+  it('第二組不能代替第一組的設定：Cloud Run 上沒有第一組時仍拒絕', () => {
+    expect(
+      decideDemoAccess({ pathname: '/contracts', authorization: basic('verify:v:pass'), user: undefined, password: undefined, second, onCloudRun: true })
+    ).toBe('misconfigured');
+  });
+});

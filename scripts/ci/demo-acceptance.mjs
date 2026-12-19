@@ -1,0 +1,191 @@
+// 部署後驗收示範站（#1009）。用「驗證用」的第二組 Basic Auth 帳密通過第一層保護，以三個示範帳號登入並檢查主要畫面。
+// 結果寫在 $GITHUB_STEP_SUMMARY，有任何一項失敗時結束碼是 1。不回滾部署。
+//
+// 環境變數：DEMO_ORIGIN（示範站網址）、DEMO_VERIFY_USER、DEMO_VERIFY_PASSWORD。密碼只存在這個行程的記憶體：
+// 不印出、不寫檔，失敗原因寫進摘要前會遮掉密碼。
+// 登入走系統的 email 驗證碼流程（ADR-0022）：到登入頁輸入 email，從 /demo/otp 取碼。應用程式碼沒有為驗收開後門。
+// 本機試跑：DEMO_ORIGIN=http://127.0.0.1:<port> 並且不設密碼（本機沒有 Basic Auth）。
+import { appendFileSync } from 'node:fs';
+import { chromium } from '@playwright/test';
+import { failedItems, isPdf, parseOtpCode, renderSummary, runCheck } from './demo-acceptance-core.mjs';
+
+const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
+const USER = process.env.DEMO_VERIFY_USER ?? '';
+const PASSWORD = process.env.DEMO_VERIFY_PASSWORD ?? '';
+const LOCAL = /^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(ORIGIN);
+
+if (!ORIGIN || (!LOCAL && (!USER || !PASSWORD))) {
+  console.error('缺少 DEMO_ORIGIN、DEMO_VERIFY_USER 或 DEMO_VERIFY_PASSWORD');
+  process.exit(2);
+}
+
+const ACCOUNTS = {
+  admin: 'a.admin@example.com',
+  haoju: 'haoju.admin@example.com',
+  lin: 'lin@example.com',
+};
+const SECRETS = [PASSWORD, `${USER}:${PASSWORD}`];
+const ULID = /^\/properties\/[0-9A-HJKMNP-TV-Z]{26}$/i;
+
+const browser = await chromium.launch();
+const results = [];
+const sessions = {}; // 登入成功的帳號 -> { context, page }
+const state = { caseLinks: [], propertyLinks: [] };
+
+const newContext = () =>
+  browser.newContext({
+    baseURL: ORIGIN,
+    viewport: { width: 1440, height: 900 },
+    locale: 'zh-TW',
+    timezoneId: 'Asia/Taipei',
+    ...(PASSWORD ? { httpCredentials: { username: USER, password: PASSWORD, send: 'always' } } : {}),
+  });
+
+/** 驗證碼存在各實例自己的記憶體，/demo/otp 可能打到另一個實例，所以整段登入能重做。 */
+async function login(key) {
+  const email = ACCOUNTS[key];
+  const context = await newContext();
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  let lastError;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      await page.goto('/login');
+      await page.getByLabel('email').fill(email);
+      await page.getByRole('button', { name: '寄送驗證碼' }).click();
+      await page.getByText('驗證碼已寄出').waitFor({ timeout: 10_000 });
+      let code = null;
+      for (let i = 0; i < 10 && !code; i++) {
+        code = parseOtpCode(await (await page.request.get('/demo/otp')).text(), email);
+        if (!code) await page.waitForTimeout(1_000);
+      }
+      if (!code) throw new Error('/demo/otp 找不到這個帳號的驗證碼');
+      // 輸入框自動聚焦，填滿 6 碼會自動送出
+      await page.keyboard.type(code);
+      await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 20_000 });
+      sessions[key] = { context, page };
+      return;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  await context.close();
+  throw lastError;
+}
+
+/** 列表的列：有連結直接取；否則點列開摘要，取「開啟完整頁」的連結。 */
+async function collectDetailLinks(page, listPath, accept, limit) {
+  await page.goto(listPath);
+  const rows = page.locator('[data-list-row]');
+  await rows.first().waitFor({ timeout: 20_000 });
+  const total = Math.min(await rows.count(), limit * 2);
+  const links = [];
+  for (let i = 0; i < total && links.length < limit; i++) {
+    const row = rows.nth(i);
+    let href = (await row.locator('a[href]').count()) > 0 ? await row.locator('a[href]').first().getAttribute('href') : null;
+    if (!href) {
+      await row.locator('button').first().click();
+      const open = page.getByRole('link', { name: '開啟完整頁' });
+      try {
+        await open.waitFor({ timeout: 3_000 });
+        href = await open.getAttribute('href');
+      } catch {
+        href = null; // 還沒成立的登錄申請沒有詳情頁
+      }
+      await page.keyboard.press('Escape');
+    }
+    if (href && accept(new URL(href, ORIGIN).pathname) && !links.includes(href)) links.push(href);
+  }
+  if (links.length === 0) throw new Error(`${listPath} 沒有可開啟詳情的列`);
+  return links;
+}
+
+async function expectPage(page, href, { h1 = true } = {}) {
+  const response = await page.goto(href);
+  if (!response || !response.ok()) throw new Error(`${new URL(href, ORIGIN).pathname} 回應 ${response?.status() ?? '無'}`);
+  if (new URL(page.url()).pathname.startsWith('/login')) throw new Error(`${href} 被導向登入頁`);
+  if (h1) await page.locator('h1').first().waitFor({ timeout: 20_000 });
+}
+
+const check = (name, fn, requires = []) => runCheck(results, name, fn, { requires, secrets: SECRETS });
+
+for (const [key, label] of [['admin', 'a.admin'], ['haoju', 'haoju.admin'], ['lin', 'lin']]) {
+  await check(`${label} 登入`, () => login(key));
+}
+
+await check('a.admin 案件列表', async () => {
+  state.caseLinks = await collectDetailLinks(sessions.admin.page, '/cases', (p) => /^\/cases\/[^/]+$/.test(p), 12);
+}, ['a.admin 登入']);
+
+await check('a.admin 案件詳情', async () => {
+  await expectPage(sessions.admin.page, state.caseLinks[0]);
+}, ['a.admin 案件列表']);
+
+await check('haoju.admin 不動產詳情', async () => {
+  state.propertyLinks = await collectDetailLinks(sessions.haoju.page, '/properties', (p) => ULID.test(p), 8);
+  await expectPage(sessions.haoju.page, state.propertyLinks[0]);
+}, ['haoju.admin 登入']);
+
+await check('haoju.admin 刊登區', async () => {
+  const { page } = sessions.haoju;
+  for (const href of state.propertyLinks) {
+    await expectPage(page, href);
+    // 刊登區是帶 aria-label="刊登" 的區塊（資料庫的資產才有）
+    if (await page.locator('[aria-label="刊登"]').first().isVisible().catch(() => false)) return;
+  }
+  throw new Error(`檢查了 ${state.propertyLinks.length} 件不動產，都沒有刊登區`);
+}, ['haoju.admin 不動產詳情']);
+
+await check('下載已簽 PDF', async () => {
+  const tried = [];
+  for (const key of ['admin', 'lin', 'haoju']) {
+    const session = sessions[key];
+    if (!session) continue;
+    const { page } = session;
+    const caseLinks = key === 'admin' && state.caseLinks.length > 0 ? state.caseLinks : await collectDetailLinks(page, '/cases', (p) => /^\/cases\/[^/]+$/.test(p), 12).catch(() => []);
+    const contracts = [];
+    for (const href of caseLinks) {
+      await page.goto(href);
+      for (const a of await page.locator('a[href^="/contracts/"]').all()) {
+        const link = await a.getAttribute('href');
+        const path = link ? new URL(link, ORIGIN).pathname : '';
+        if (/^\/contracts\/[^/]+$/.test(path) && !contracts.includes(path)) contracts.push(path);
+      }
+    }
+    for (const path of contracts.slice(0, 20)) {
+      await page.goto(path);
+      const pdf = page.locator('a[href$="/signed-pdf"]').first();
+      if ((await pdf.count()) === 0) continue;
+      const response = await page.request.get(new URL(await pdf.getAttribute('href'), ORIGIN).pathname);
+      tried.push(response.status());
+      if (response.ok() && isPdf(await response.body())) return;
+    }
+  }
+  throw new Error(tried.length > 0 ? `已簽 PDF 的下載回應 ${tried.join('、')}，內容不是 PDF` : '三個帳號的案件裡都找不到已簽 PDF 的下載連結');
+}, ['a.admin 登入', 'haoju.admin 登入', 'lin 登入']);
+
+await check('前台租屋頁的地圖載入完成', async () => {
+  const context = await newContext();
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    await expectPage(page, '/rent/search');
+    // 沒有任何標了位置的已發布租屋時，頁面只有列表，不放地圖
+    const zoom = page.getByRole('button', { name: '放大地圖' });
+    if ((await zoom.count()) === 0) await zoom.waitFor({ timeout: 20_000 }).catch(() => { throw new Error('頁面沒有地圖：可能沒有標了位置的已發布租屋'); });
+    await page.locator('.maplibregl-canvas').first().waitFor({ timeout: 20_000 });
+    await page.getByText('地圖載入中').waitFor({ state: 'detached', timeout: 30_000 });
+    if (await page.getByText('地圖暫時無法顯示').count()) throw new Error('地圖暫時無法顯示');
+  } finally {
+    await context.close();
+  }
+});
+
+for (const { context } of Object.values(sessions)) await context.close();
+await browser.close();
+
+const summary = renderSummary(results, ORIGIN);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+console.log(summary);
+for (const name of failedItems(results)) console.error(`::error::示範站驗收失敗：${name}`);
+process.exit(failedItems(results).length === 0 ? 0 : 1);

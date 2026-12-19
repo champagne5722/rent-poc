@@ -27,6 +27,7 @@
 # 【新增的略過條件 2】`image` 工作依賴 plan 的 `image` 輸出。只有 PR 會輸出 false（情況 1、2、3：draft、只改文件、base 是 dev 且只改工作習慣環境），
 # 推 dev、推 demo、手動重跑與判斷失敗時一律輸出 true。
 # 部署用 Workload Identity Federation，repo 內沒有長期金鑰。設定值與步驟見 docs/deployment.md。
+# push demo 部署成功後，`acceptance` 工作用驗證用帳密跑冒煙（#1009），失敗只讓 workflow 失敗，不回滾。
 name: ci-deploy
 
 on:
@@ -395,6 +396,7 @@ jobs:
           {
             echo 'value<<EOF'
             echo 'DEMO_BASIC_AUTH_PASSWORD=demo-basic-auth-password:latest'
+            echo 'DEMO_VERIFY_AUTH_PASSWORD=demo-verify-auth-password:latest'
             echo 'DATABASE_URL=database-url:latest'
             echo 'AUTH_SECRET=auth-secret:latest'
             if [ "$DOTTEDSIGN_ENABLED" = "true" ]; then
@@ -429,6 +431,7 @@ jobs:
           env_vars: |-
             APP_ORIGIN=${{ env.APP_ORIGIN }}
             DEMO_BASIC_AUTH_USER=demo
+            DEMO_VERIFY_AUTH_USER=verify
             MAILER_ADAPTER=log
             PG_POOL_MAX=5
             FILE_STORE=gcs
@@ -444,3 +447,27 @@ jobs:
           secrets_update_strategy: overwrite
       - name: 確認新版本能回應
         run: curl --fail --silent --show-error --retry 5 --retry-delay 5 "$APP_ORIGIN/api/health"
+
+  # 部署後驗收（#1009）：用驗證用的第二組 Basic Auth 帳密，以三個示範帳號登入並檢查主要畫面。
+  # 只在 deploy 成功時執行。失敗時 workflow 失敗，摘要列出失敗項目，不回滾部署（回滾由人決定，見 docs/deployment.md）。
+  # 密碼來自 GitHub secret DEMO_VERIFY_AUTH_PASSWORD，與 Secret Manager 的 demo-verify-auth-password 是同一個值。
+  acceptance:
+    needs: deploy
+    if: ${{ always() && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: 安裝 Chromium
+        run: npx playwright install --with-deps chromium
+      - name: 驗收示範站
+        run: node scripts/ci/demo-acceptance.mjs
+        env:
+          DEMO_ORIGIN: https://rent-poc-demo-${{ vars.GCP_PROJECT_NUMBER }}.asia-east1.run.app
+          DEMO_VERIFY_USER: verify
+          DEMO_VERIFY_PASSWORD: ${{ secrets.DEMO_VERIFY_AUTH_PASSWORD }}
