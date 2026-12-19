@@ -236,7 +236,7 @@ describe('屋主讀包租案件（決定 4）：lessor 讀得到案件、成員�
     actAsOwner();
     const ghost = newUlid();
     for (const call of [
-      (cid: string) => voidContract(req('POST'), ctx(cid)),
+      (cid: string) => voidContract(req('POST', { reason: '測試撤回' }), ctx(cid)),
       (cid: string) => resend(req('POST'), ctx(cid)),
       (cid: string) => signLink(req('GET'), ctx(cid)),
       (cid: string) => putContract(req('PUT', { fields: { landlordEmail: 'x@example.com' } }), ctx(cid)),
@@ -390,7 +390,7 @@ describe('轉租案件：owner 成員取自包租案件的出租人，租期與�
     const ghost = newUlid();
     for (const call of [
       (cid: string) => getContractRoute(req('GET'), ctx(cid)),
-      (cid: string) => voidContract(req('POST'), ctx(cid)),
+      (cid: string) => voidContract(req('POST', { reason: '測試撤回' }), ctx(cid)),
       (cid: string) => resend(req('POST'), ctx(cid)),
       (cid: string) => signLink(req('GET'), ctx(cid)),
     ]) {

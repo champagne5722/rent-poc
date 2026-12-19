@@ -281,7 +281,7 @@ describe('審閱期閘門：線上送簽', () => {
     const id = await readyDraft();
     await deliverOn(id, '2026-01-01');
     expect((await send(req('POST'), ctx(id))).status).toBe(200);
-    expect((await voidContract(req('POST'), ctx(id))).status).toBe(200);
+    expect((await voidContract(req('POST', { reason: '測試撤回' }), ctx(id))).status).toBe(200);
     const copied = await json(await copy(req('POST'), ctx(id)));
     const newId = copied.data.id as string;
     expect(newId).not.toBe(id);

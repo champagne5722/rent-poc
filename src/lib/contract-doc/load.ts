@@ -1,7 +1,7 @@
 import { authorize, bindAccessContext, checkAccess, Forbidden } from '../authorize';
 import { currentDocument } from '../case-documents/repository';
 import { getCase, getOrgName, listCaseMembers } from '../case-store';
-import { getContract, getContractCaseId, listContractEvents } from '../contracts';
+import { getContract, getContractCaseId, getContractRelations, listContractEvents } from '../contracts';
 import { requestContext } from '../current-request-context';
 import { getMandateItems } from '../mandate-schedule/repository';
 import { withTx } from '../pg/database';
@@ -57,6 +57,7 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
       const members = (await listCaseMembers(tx, caseRecord.id)).filter((m) => m.validUntil === null);
       const events = await listContractEvents(tx, id);
       const mandateItems = contract.contract_type === 'management' ? await getMandateItems(tx, id) : null;
+      const relations = await getContractRelations(tx, contract);
       const listing = await listingOf(tx, id);
       const documents: ContractDocInput['documents'][number][] = [];
       for (const type of ['sublease_consent', 'property_disclosure'] as const) {
@@ -73,6 +74,7 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
         hostName,
         members,
         events,
+        derivedContracts: relations.derived_contracts,
         mandateItems,
         listing,
         documents,

@@ -731,7 +731,7 @@ describe('撤回與複製', () => {
     const link = (await json(await uploadScan(id))).data.links[0];
     expect((await getPublicView(publicReq('GET'), codeCtx(link.code))).status).toBe(200);
 
-    expect((await voidContract(req('POST'), ctx(id))).status).toBe(200);
+    expect((await voidContract(req('POST', { reason: '測試撤回' }), ctx(id))).status).toBe(200);
 
     const invalid = await snap(await getPublicView(publicReq('GET'), codeCtx('x'.repeat(43))));
     expect(await snap(await getPublicView(publicReq('GET'), codeCtx(link.code)))).toEqual(invalid);
@@ -751,7 +751,7 @@ describe('撤回與複製', () => {
   it('撤回後能複製成新草稿，新草稿能再用紙本送出與上傳。舊的紙本簽署登記與掃描檔原樣留著', async () => {
     const id = await sentOnPaper(DELIVERED_LONG_AGO);
     const first = (await json(await uploadScan(id))).data;
-    expect((await voidContract(req('POST'), ctx(id))).status).toBe(200);
+    expect((await voidContract(req('POST', { reason: '測試撤回' }), ctx(id))).status).toBe(200);
 
     const copied = await copy(req('POST'), ctx(id));
     expect(copied.status).toBe(201);

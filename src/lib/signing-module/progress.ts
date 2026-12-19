@@ -8,7 +8,8 @@ export type ProgressOutcome =
   | { type: 'signer_signed'; signer: CurrentSigner; next: CurrentSigner | null }
   | { type: 'completed' }
   | { type: 'declined'; signer: CurrentSigner | null; reason?: string }
-  | { type: 'voided' };
+  // reason：手動撤回時使用者填的原因。服務商的撤回事件與自動撤回沒有原因
+  | { type: 'voided'; reason?: string };
 
 export type ProgressAdvance =
   | { accepted: true; status: SignTaskStatus; signers: SignerRecord[]; outcome: ProgressOutcome }
@@ -50,7 +51,7 @@ export function advanceProgress(progress: ProgressSnapshot, event: SigningEvent)
         outcome: { type: 'declined', signer: current ? toCurrentSigner(current) : null, reason: event.reason },
       };
     case 'voided':
-      return { accepted: true, status: 'voided', signers: progress.signers, outcome: { type: 'voided' } };
+      return { accepted: true, status: 'voided', signers: progress.signers, outcome: { type: 'voided', ...(event.reason ? { reason: event.reason } : {}) } };
   }
 }
 

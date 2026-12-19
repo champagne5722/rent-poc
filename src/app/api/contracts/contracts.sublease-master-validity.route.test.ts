@@ -192,9 +192,13 @@ describe('轉租送簽前檢查包租案件（決定 2）', () => {
   });
 });
 
-describe('複製草稿也檢查包租案件（決定 2）', () => {
+// 複製只收已撤回與已拒簽的合約（#943）：測試直接把草稿設成已撤回，再走複製的 route
+const markVoided = (contractId: string) => inPractice((tx) => tx.query("UPDATE org.contracts SET status = 'voided' WHERE id = $1", [contractId]));
+
+describe('複製也檢查包租案件（決定 2）', () => {
   it('包租有效：複製成功，新草稿留在同一個案件', async () => {
     const s = await scenario();
+    await markVoided(s.subleaseId);
     const res = await copyContract(req('POST'), ctx(s.subleaseId));
     expect(res.status).toBe(201);
     const newId = (await json(res)).data.id as string;
@@ -203,6 +207,7 @@ describe('複製草稿也檢查包租案件（決定 2）', () => {
 
   it('包租案件已經無效：409 與 no_valid_master_lease，沒有新合約', async () => {
     const s = await scenario();
+    await markVoided(s.subleaseId);
     await asOwnerOf(`UPDATE org.cases SET state = 'closed' WHERE id = $1`, [s.masterCaseId]);
     const before = (await inPractice(async (tx) => (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM org.contracts')).rows[0].n));
     const res = await copyContract(req('POST'), ctx(s.subleaseId));
@@ -213,6 +218,7 @@ describe('複製草稿也檢查包租案件（決定 2）', () => {
 
   it('包租租期已屆滿：409。系統時間撥到包租最後一天的隔天', async () => {
     const s = await scenario();
+    await markVoided(s.subleaseId);
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       vi.setSystemTime(new Date('2029-12-31T15:59:00Z'));
@@ -229,6 +235,7 @@ describe('複製草稿也檢查包租案件（決定 2）', () => {
   it('轉租期間超出包租期間：409 與 sublease_exceeds_master_period', async () => {
     const s = await scenario();
     expect((await putContract(req('PUT', { fields: { endDate: '2030-06-30' } }), ctx(s.subleaseId))).status).toBe(200);
+    await markVoided(s.subleaseId);
     const res = await copyContract(req('POST'), ctx(s.subleaseId));
     expect(res.status).toBe(409);
     expect(await json(res)).toMatchObject({ code: 'sublease_exceeds_master_period' });

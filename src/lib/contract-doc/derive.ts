@@ -61,6 +61,8 @@ export interface ContractDocInput {
   listing: { id: string; status: ListingStatus } | null;
   /** 案件底下的其他簽署文件（附件二、不動產說明書）。 */
   documents: readonly { type: 'sublease_consent' | 'property_disclosure'; status: 'draft' | 'signing' | 'completed' | 'declined' | 'voided' }[];
+  /** 從這份合約複製出來的新草稿（衍生關聯，只有撤回後複製才記）。 */
+  derivedContracts?: readonly { id: string; status: Contract['status'] }[];
   /** 登入者能不能寫這份合約（#941）。決定操作區出現哪些操作。 */
   canWrite: boolean;
   /** 簽署模式是 mock（示範模式）。 */
@@ -221,9 +223,14 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
     listingPublished: input.listing?.status === 'published',
     derivedFrom: contract.derived_from ? `撤回後複製而來，前一份合約編號 ${shortUlid(contract.derived_from)}` : null,
     linkedDocuments: input.documents.map((d) => ({ title: DOCUMENT_TITLE[d.type], statusLabel: DOCUMENT_STATUS_LABEL[d.status] })),
+    derivedFromId: contract.derived_from,
+    derivedContracts: (input.derivedContracts ?? []).map((c) => ({ id: c.id, statusLabel: contractStatusLabel(c.status, contract.contract_type) })),
     history: contractEventEntries([...input.events], contract.contract_type).map((entry) => ({
       on: entry.time.slice(0, 10),
-      label: entry.note ? `${entry.label}：${entry.note}` : entry.label,
+      time: entry.time.slice(11),
+      label: entry.label,
+      actor: entry.actorLabel,
+      note: entry.note,
     })),
     actions: visibleDocActionKeys(contract.status, {
       canWrite: input.canWrite,

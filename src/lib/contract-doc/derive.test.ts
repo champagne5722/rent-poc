@@ -309,11 +309,30 @@ describe('contractDocOf：設備附件、委託標的、關聯文件與歷程', 
         ],
       }),
     );
-    expect(doc.history).toEqual([
-      { on: '2026-12-01', label: '建立合約' },
-      { on: '2026-12-15', label: '送簽' },
-      { on: '2026-12-16', label: '拒簽：租金打錯' },
+    expect(doc.history.map(({ on, label, note }) => ({ on, label, note }))).toEqual([
+      { on: '2026-12-01', label: '建立合約', note: null },
+      { on: '2026-12-15', label: '送簽', note: null },
+      { on: '2026-12-16', label: '拒簽', note: '租金打錯' },
     ]);
+  });
+
+  it('歷程每一列有台北時間的時分與行為者稱謂；撤回的原因是備註（#943）', () => {
+    const doc = contractDocOf(
+      input({
+        contract: contract({ status: 'voided' }),
+        events: [{ ...event('voided', 'landlord', '2026-12-16T01:05:00.000Z'), note: '撤回原因：金額打錯' }],
+      }),
+    );
+    expect(doc.history).toEqual([{ on: '2026-12-16', time: '09:05', label: '撤回', actor: '出租人', note: '撤回原因：金額打錯' }]);
+  });
+
+  it('衍生鏈：草稿帶前身的合約 ID；已撤回的來源帶衍生的新草稿；沒有衍生關聯的兩者都空（#943）', () => {
+    const derived = contractDocOf(input({ contract: contract({ derived_from: '01HZ0000000000000000SRC001' }) }));
+    expect(derived.derivedFromId).toBe('01HZ0000000000000000SRC001');
+    const source = contractDocOf(input({ contract: contract({ status: 'voided' }), derivedContracts: [{ id: '01HZ0000000000000000NEW001', status: 'draft' }] }));
+    expect(source.derivedContracts).toEqual([{ id: '01HZ0000000000000000NEW001', statusLabel: '草稿' }]);
+    const none = contractDocOf(input({ contract: contract({ status: 'voided' }) }));
+    expect([none.derivedFromId, none.derivedContracts]).toEqual([null, []]);
   });
 });
 
@@ -350,14 +369,14 @@ describe('contractDocOf：操作區（#941）', () => {
   it('草稿、已拒簽、已撤回、已完成各出現該狀態接得上的操作', () => {
     // 繼續編輯在新版草稿續編（#949）做好前不顯示（#955）
     expect(actions({})).toEqual(['preview_pdf']);
-    expect(actions({ contract: contract({ status: 'declined' }) })).toEqual(['preview_pdf']);
-    expect(actions({ contract: contract({ status: 'voided' }) })).toEqual(['preview_pdf']);
+    expect(actions({ contract: contract({ status: 'declined' }) })).toEqual(['copy', 'preview_pdf']);
+    expect(actions({ contract: contract({ status: 'voided' }) })).toEqual(['copy', 'preview_pdf']);
     expect(actions({ contract: contract({ status: 'completed' }) })).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
     expect(actions({ contract: contract({ status: 'completed' }), mock: true })).toEqual(['signed_pdf', 'preview_pdf']);
   });
 
-  it('簽署中只有預覽 PDF，撤回與重寄還沒接上所以不顯示', () => {
-    expect(actions({ contract: contract({ status: 'awaiting_tenant' }) })).toEqual(['preview_pdf']);
+  it('簽署中有撤回與預覽 PDF，重寄與簽署連結（#944）還沒接上所以不顯示', () => {
+    expect(actions({ contract: contract({ status: 'awaiting_tenant' }) })).toEqual(['void', 'preview_pdf']);
   });
 
   it('沒有寫入權限時看不到寫入操作，讀取操作照舊', () => {
