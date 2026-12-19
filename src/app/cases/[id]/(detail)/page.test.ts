@@ -51,14 +51,15 @@ const REAL_ID = '01HZX0000000000000000000AB';
 const realDetail = { id: REAL_ID, title: '臺北市大安區測試路 1 號', caseName: '租賃案件', stateLabel: '草稿', host: '甲管理公司', nextStep: { headline: '先確認當事人', owner: null, tone: 'neutral' }, prerequisites: [], progress: { done: 0, total: 1 }, signingItems: [], otherItems: [], facts: [], scope: 'host' };
 
 describe('案件詳情頁', () => {
-  it('account 選示範帳號，帶出這一件案件的詳情與看得到它的帳號', async () => {
+  it('account 選示範帳號，帶出這一件案件的詳情；畫面沒有示範標示（#981）', async () => {
     const el = await openNext('L-04', 'd.admin@example.com');
     expect(el.type).toBe(CaseDetailNext);
-    expect(el.props.account).toBe('d.admin@example.com');
     expect(el.props.detail.id).toBe('L-04');
-    expect(el.props.accounts?.map((a) => a.email)).toContain('d.admin@example.com');
-    expect(el.props.accounts?.map((a) => a.email)).not.toContain('a.admin@example.com');
-    expect(renderToStaticMarkup(createElement(CaseDetailNext, el.props))).toContain('住宅租賃契約書');
+    expect(Object.keys(el.props)).toEqual(['detail']);
+    const html = renderToStaticMarkup(createElement(CaseDetailNext, el.props));
+    expect(html).toContain('住宅租賃契約書');
+    expect(html).not.toContain('示範資料');
+    expect(html).not.toContain('示範帳號');
   });
 
   it('帳號看不到這件案件、或沒有這件案件時，是找不到', async () => {
@@ -70,7 +71,6 @@ describe('案件詳情頁', () => {
   it('沒帶 account 時，預設帳號看不到的案件改用第一個看得到的帳號', async () => {
     const el = await openNext('L-04');
     expect(el.props.detail.id).toBe('L-04');
-    expect(el.props.account).toBe(el.props.accounts?.[0].email);
   });
 
   it('示範環境以外，示範代號的案件是找不到（#955）', async () => {
@@ -95,8 +95,7 @@ describe('案件詳情頁：真實案件（#913）', () => {
     const el = await openNext(REAL_ID);
     expect(el.type).toBe(CaseDetailNext);
     expect(el.props.detail.id).toBe(REAL_ID);
-    expect(el.props.accounts).toBeUndefined();
-    expect(el.props.account).toBeUndefined();
+    expect(Object.keys(el.props)).toEqual(['detail']);
   });
 
   it('資料庫沒有這件案件、或這個身分看不到，是找不到', async () => {

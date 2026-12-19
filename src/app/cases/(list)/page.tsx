@@ -5,7 +5,7 @@ import CaseListNext from '@/components/case-list/CaseListNext';
 import { requestContext } from '@/lib/current-request-context';
 import { loadCaseListNext, type CaseListNextLoad } from '@/lib/case-list/load';
 import { demoDataEnabled } from '@/lib/demo-seed/enabled';
-import { DEMO_CASE_ACCOUNTS, demoCaseRows, resolveDemoCaseAccount } from '@/lib/demo-seed/mock-data/case-list-rows';
+import { demoCaseRows, resolveDemoCaseAccount } from '@/lib/demo-seed/mock-data/case-list-rows';
 import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
 import { Unauthenticated } from '@/lib/request-context';
 import { taipeiDateOf } from '@/lib/review-period';
@@ -33,7 +33,7 @@ async function CaseListPage() {
     redirect('/login?next=%2Fcases');
   }
   if (result.kind === 'forbidden') return <ForbiddenList />;
-  return <CaseListNext rows={result.rows} account={result.email ?? ''} includesDemo={result.demoCount > 0} />;
+  return <CaseListNext rows={result.rows} />;
 }
 
 /** 純示範資料的檢視（#872）：仍要登入。列的日期平移到今天（台北日期），所以在 server 端算好再傳。 */
@@ -46,5 +46,5 @@ async function CaseListDemoPage({ account }: { account: string }) {
   }
   const email = resolveDemoCaseAccount(account);
   const today = taipeiDateOf(new Date()) as SpecDate;
-  return <CaseListNext rows={demoCaseRows(email, today)} account={email} accounts={DEMO_CASE_ACCOUNTS} />;
+  return <CaseListNext rows={demoCaseRows(email, today)} />;
 }

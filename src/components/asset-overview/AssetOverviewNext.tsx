@@ -1,12 +1,8 @@
 'use client';
 
-import { useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { Building2, CircleAlert, CircleCheck, CircleDashed, Clock, Package, TriangleAlert, type LucideIcon } from 'lucide-react';
 import ReuiRoot from '@/components/reui/ReuiRoot';
-import { Badge } from '@/components/reui/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import type { AssetHealth } from '@/lib/asset-list/row';
 import type { AssetOverview, OverviewRow, OverviewSection } from '@/lib/asset-overview/derive';
 import { NAV_LABEL } from '@/lib/nav/labels';
@@ -17,7 +13,7 @@ import { cn } from '@/lib/utils';
 // 小計與總數用件數，不顯示估值、報酬率與投資建議（P0-20 規則 5）。件數與健康度都由 lib/asset-overview 推導，這裡只排版。
 // 服務類列出但不計入件數（data-model 的資產清冊）；不再使用的動產預設不列出。
 // 點一列開到資產詳情（#888）。動產沒有自己的詳情頁：放在物件裡的開到那件物件，沒有位置的沒有連結。
-// 讀資料庫時（#916）沒有帳號切換與「示範資料」標示；帶示範帳號（網址的 account）時才有，那是示範資料。
+// 示範站與正式站用同一套畫面（#981）：沒有帳號切換與「示範資料」標示，連結不帶 ?account=。
 
 const HEALTH_ICON: Record<AssetHealth, LucideIcon> = {
   at_risk: CircleAlert,
@@ -122,15 +118,9 @@ function notCountedText({ retired, service, notEstablished }: AssetOverview['not
 
 export interface AssetOverviewNextProps {
   overview: AssetOverview;
-  /** 示範資料才有：目前看的是哪一個示範帳號，與可切換的帳號。讀資料庫時都沒有。 */
-  account?: string;
-  accounts?: readonly { email: string; label: string }[];
 }
 
-export default function AssetOverviewNext({ overview, account, accounts }: AssetOverviewNextProps) {
-  const router = useRouter();
-  const [pending, startSwitch] = useTransition();
-  const switchAccount = (email: string) => startSwitch(() => router.push(`/owner?account=${encodeURIComponent(email)}`));
+export default function AssetOverviewNext({ overview }: AssetOverviewNextProps) {
   const empty = overview.sections.every((s) => s.rows.length === 0);
   const excluded = notCountedText(overview.notCounted);
 
@@ -138,25 +128,6 @@ export default function AssetOverviewNext({ overview, account, accounts }: Asset
     <ReuiRoot className="mx-auto w-full max-w-5xl">
       <header className="flex min-h-12 items-center gap-3 border-b pb-3">
         <h1 className="shrink-0 text-base font-medium">{NAV_LABEL.overview}</h1>
-        {accounts && account !== undefined && (
-          <>
-            <Badge variant="outline">示範資料</Badge>
-            <div className="ml-auto min-w-0" aria-busy={pending}>
-              <Select value={account} onValueChange={switchAccount}>
-                <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {accounts.map((a) => (
-                    <SelectItem key={a.email} value={a.email}>
-                      {a.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </>
-        )}
       </header>
 
       {empty ? (
@@ -173,7 +144,7 @@ export default function AssetOverviewNext({ overview, account, accounts }: Asset
               {overview.sections.map((s) => `${s.label} ${s.count} 件`).join('・')}
               {excluded ? `。${excluded}` : ''}
             </p>
-            {!accounts && <p className="mt-1 text-xs text-muted-foreground">{HEALTH_COVERAGE_NOTE}</p>}
+            <p className="mt-1 text-xs text-muted-foreground">{HEALTH_COVERAGE_NOTE}</p>
           </div>
           {overview.sections.map((s) => (
             <Section

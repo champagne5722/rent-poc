@@ -38,19 +38,19 @@ beforeEach(() => {
 });
 
 describe('合約附件頁', () => {
-  it('附件一與附件三：帶出這份附件與看得到它的帳號', async () => {
+  it('附件一與附件三：帶出這份附件，頁面只傳畫面資料與 demo，不傳示範帳號（#981）', async () => {
     const el = await open('P-03', 'condition', { account: 'b.pm@example.com' });
     expect(el.type).toBe(ContractAnnexNext);
-    expect(el.props.account).toBe('b.pm@example.com');
+    expect(Object.keys(el.props).sort()).toEqual(['demo', 'view']);
+    expect(el.props.demo).toBe(true);
     expect(el.props.view.number).toBe('附件一');
     expect(el.props.view.editable).toBe(true);
-    expect(el.props.accounts!.map((a) => a.email)).toContain('b.pm@example.com');
     expect((await open('P-04', 'repair')).props.view).toMatchObject({ number: '附件三', editable: false });
   });
 
   it('沒帶 account 時用第一個看得到的帳號', async () => {
     const el = await open('P-05', 'condition');
-    expect(el.props.account).toBe(el.props.accounts![0].email);
+    expect(el.props.view.id).toBe('P-05');
   });
 
   it('附件種類不認得、案件沒有附件、帳號看不到，都是找不到', async () => {

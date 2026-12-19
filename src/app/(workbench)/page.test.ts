@@ -3,7 +3,10 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MyTodo, { type MyTodoProps } from '@/components/my-todo/MyTodo';
+import { demoTodoRows } from '@/lib/demo-seed/mock-data/my-todo-rows';
+import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
 import { Unauthenticated } from '@/lib/request-context';
+import { taipeiDateOf } from '@/lib/review-period';
 import WorkbenchPage from './page';
 
 // 首頁（#871、#955）：我的待辦是唯一的畫面（不帶 ui=next），要登入。
@@ -27,6 +30,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined }),
 }));
 
+const dbRows = () => (state.load as { rows: unknown[] }).rows;
 type AnyElement = ReactElement<Record<string, unknown>>;
 const open = async (params: { account?: string }) => (await WorkbenchPage({ searchParams: Promise.resolve(params) })) as AnyElement;
 /** 頁面包在一個 async 元件裡，直接呼叫它取得結果。 */
@@ -48,8 +52,7 @@ describe('首頁', () => {
     };
     const el = await openNext();
     expect(el.type).toBe(MyTodo);
-    expect(el.props.account).toBeUndefined();
-    expect(el.props.accounts).toBeUndefined();
+    expect(el.props.rows).toBe(dbRows());
     const html = renderToStaticMarkup(createElement(MyTodo, el.props));
     expect(html).toContain('準備住宅租賃契約書');
     expect(html).not.toContain('示範資料');
@@ -65,8 +68,8 @@ describe('首頁', () => {
   it('account 選示範資料的帳號，不認得的用第一個', async () => {
     const el = await openNext('lin@example.com');
     expect(el.type).toBe(MyTodo);
-    expect(el.props.account).toBe('lin@example.com');
-    expect((await openNext('nobody')).props.account).toBe('a.pm1@example.com');
+    expect(el.props.rows).toEqual(demoTodoRows('lin@example.com', taipeiDateOf(new Date()) as SpecDate));
+    expect((await openNext('nobody')).props.rows).toEqual(demoTodoRows('a.pm1@example.com', taipeiDateOf(new Date()) as SpecDate));
     expect(renderToStaticMarkup(createElement(MyTodo, el.props))).toContain('簽署房屋委託租賃契約書');
   });
 
@@ -80,8 +83,7 @@ describe('首頁', () => {
     vi.stubEnv('NODE_ENV', 'production');
     try {
       const el = await openNext('lin@example.com');
-      expect(el.props.account).toBeUndefined();
-      expect(el.props.accounts).toBeUndefined();
+      expect(el.props.rows).toBe(dbRows());
     } finally {
       vi.unstubAllEnvs();
     }

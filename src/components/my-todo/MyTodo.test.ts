@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
-import { DEMO_TODO_ACCOUNTS, demoTodoRows } from '@/lib/demo-seed/mock-data/my-todo-rows';
+import { demoTodoRows } from '@/lib/demo-seed/mock-data/my-todo-rows';
 import { buildRealTodoRows } from '@/lib/my-todo/real-todo';
 import type { MyTodoRow } from '@/lib/my-todo/row';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
@@ -16,15 +16,17 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined })
 
 const TODAY = '2026-12-17';
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
-const page = (email: AccountEmail) => renderToStaticMarkup(createElement(MyTodo, { rows: demoTodoRows(email, TODAY), account: email, accounts: DEMO_TODO_ACCOUNTS }));
+const page = (email: AccountEmail) => renderToStaticMarkup(createElement(MyTodo, { rows: demoTodoRows(email, TODAY) }));
 const peek = (row: MyTodoRow) => text(renderToStaticMarkup(createElement(MyTodoPeek, { row })));
 const find = (email: AccountEmail, action: string) => demoTodoRows(email, TODAY).find((r) => r.action === action)!;
 
 describe('我的待辦', () => {
-  it('標題是選單名稱，標明示範資料', () => {
+  it('標題是選單名稱；示範站的頁首沒有示範資料標示與帳號切換，和正式站相同（#981）', () => {
     const html = page('a.pm1@example.com');
     expect(html).toContain('>我的待辦</h1>');
-    expect(html).toContain('示範資料');
+    expect(html).not.toContain('示範資料');
+    expect(html).not.toContain('aria-label="示範帳號"');
+    expect(html).toContain('送簽後的待辦尚未接上');
   });
 
   it('分組順序是已逾期、期限將到、輪到我、等別人', () => {
@@ -41,14 +43,14 @@ describe('我的待辦', () => {
     expect(t).toContain('|逾期 7 天|');
   });
 
-  it('案件的待辦一次點擊就開到案件詳情，帶著目前的示範帳號；申請與詢問仍開摘要（#874，T1 與 T7 的點擊上限是 1）', () => {
+  it('案件的待辦一次點擊就開到案件詳情，連結不帶 ?account=；申請與詢問仍開摘要（#874，T1 與 T7 的點擊上限是 1）', () => {
     const email = 'a.pm1@example.com';
     const rows = demoTodoRows(email, TODAY);
     const html = page(email);
     const links = [...html.matchAll(/<a[^>]*href="(\/cases\/[^"]+)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
     const caseRows = rows.filter((r) => r.caseId !== null);
     expect(caseRows.length).toBeGreaterThan(0);
-    expect(links.sort()).toEqual(caseRows.map((r) => `/cases/${r.caseId}?account=${encodeURIComponent(email)}`).sort());
+    expect(links.sort()).toEqual(caseRows.map((r) => `/cases/${r.caseId}`).sort());
     // 不是案件的待辦沒有 caseId，點了開摘要（按鈕）
     const others = rows.filter((r) => r.caseId === null);
     expect(others.length).toBeGreaterThan(0);

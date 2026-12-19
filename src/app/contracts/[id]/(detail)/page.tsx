@@ -69,5 +69,5 @@ async function ContractDocDemoPage({ id, account }: { id: string; account: strin
   const doc = demoContractDoc(email, id, taipeiDateOf(new Date()) as SpecDate);
   if (!doc) notFound();
   // 附件區段的連結由附件頁決定哪些案件有（示範資料的合約清單不放附件）
-  return <ContractDocNext doc={{ ...doc, attachments: demoAnnexLinks(id) }} account={email} accounts={accounts} />;
+  return <ContractDocNext doc={{ ...doc, attachments: demoAnnexLinks(id) }} />;
 }

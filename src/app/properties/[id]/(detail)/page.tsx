@@ -48,7 +48,7 @@ async function AssetDetailDemoPage({ id, account, tab }: { id: string; account: 
   const email = account === undefined ? accounts[0]?.email : (account as AccountEmail);
   const detail = email ? demoAssetDetail(email, id, taipeiDateOf(new Date()) as SpecDate) : null;
   if (!email || !detail) notFound();
-  return <AssetDetailNext detail={detail} account={email} accounts={accounts} tab={tab} />;
+  return <AssetDetailNext detail={detail} tab={tab} />;
 }
 
 /** 讀資料庫：登入的組織身分看得到這件資產才有內容。別的組織的、不存在的、沒有權限的，對外同一個畫面（找不到）。 */
