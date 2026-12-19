@@ -38,19 +38,22 @@ export async function clickToUrl(page: Page, target: Locator, pattern: RegExp): 
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 120_000 });
 }
 
-// dev server 記憶體接近門檻時會自己重啟（run-e2e.sh 印出的「next dev 因記憶體重啟 N 次」），重啟的幾秒內連不上
-const DEV_SERVER_DOWN = /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE/;
+// dev server 記憶體接近門檻時會自己重啟（run-e2e.sh 印出的「next dev 因記憶體重啟 N 次」）。
+// 重啟的幾秒內換頁會連不上；重啟當下送出的換頁也可能等不到回應（#940 實測停了 8 分鐘）。
+const DEV_SERVER_DOWN = /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|Timeout .* exceeded/;
+// 單次換頁的上限。第一次編譯大頁面實測最長約 50 秒
+const NAVIGATION_TIMEOUT = 120_000;
 
 /**
- * 換到指定頁面。dev server 正在重啟而連不上時，等它起來再換一次，最多等 90 秒；其他錯誤照常丟出。
+ * 換到指定頁面。連不上或等不到回應時，等 5 秒再換一次，總共最多 4 分鐘；其他錯誤照常丟出。
  * 不傳網址時重新載入目前的頁面。
  */
 export async function visit(page: Page, path?: string): Promise<void> {
-  const deadline = Date.now() + 90_000;
+  const deadline = Date.now() + 240_000;
   for (;;) {
     try {
-      if (path === undefined) await page.reload();
-      else await page.goto(path);
+      if (path === undefined) await page.reload({ timeout: NAVIGATION_TIMEOUT });
+      else await page.goto(path, { timeout: NAVIGATION_TIMEOUT });
       return;
     } catch (error) {
       if (!DEV_SERVER_DOWN.test(String(error)) || Date.now() > deadline) throw error;
