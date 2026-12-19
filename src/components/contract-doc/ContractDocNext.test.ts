@@ -289,7 +289,7 @@ describe('新版文件頁：重寄簽署通知與取得簽署連結（#944）', 
 
   it('請求進行中：兩個按鈕都停用', () => {
     const out = renderToStaticMarkup(createElement(SignActionButtons, { signer, busy: 'link', onOpenConfirm: () => undefined, onGetLink: () => undefined }));
-    expect((out.match(/disabled=""/g) ?? []).length).toBe(2);
+    expect((out.match(/aria-disabled="true"/g) ?? []).length).toBe(2);
   });
 
   it('成功回饋在 role=status；失敗在 role=alert，含原因，不含網址', () => {

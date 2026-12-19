@@ -148,7 +148,7 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
               </Select>
             </div>
           )}
-          <SignFeedbackView feedback={sign.feedback} busy={sign.busy} onGetLink={sign.onGetLink} />
+          <SignFeedbackView feedback={sign.feedback} busy={sign.busy} canRetry={sign.signer !== null} onGetLink={sign.onGetLink} />
           <ResendConfirm signer={sign.signer} open={sign.confirmOpen} onClose={sign.onCloseConfirm} onConfirm={sign.onConfirmResend} />
         </>
         )

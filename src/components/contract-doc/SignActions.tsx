@@ -55,7 +55,8 @@ export function useSignActions(contractId: string, signer: SignActionsState['sig
   const onGetLink = () => {
     if (!signer || busy) return;
     setBusy('link');
-    setFeedback(null);
+    // 複製被擋下的警示留著到新結果出來：「再試一次」按鈕還在畫面上，鍵盤焦點才不會掉到頁面開頭
+    setFeedback((f) => (f?.kind === 'copy_blocked' ? f : null));
     void getSignLink(contractId, signer.name, (url, init) => fetch(url, init))
       .then(({ outcome, reload: needReload }) => {
         if (outcome.kind === 'copied') setFeedback({ kind: 'ok', message: outcome.message });
@@ -69,16 +70,19 @@ export function useSignActions(contractId: string, signer: SignActionsState['sig
   return { signer, busy, feedback, confirmOpen, onOpenConfirm: () => setConfirmOpen(true), onCloseConfirm: () => setConfirmOpen(false), onConfirmResend, onGetLink };
 }
 
+// 進行中用 aria-disabled，不用 disabled：按鈕保有焦點，鍵盤使用者不會因為按鈕被停用而讓焦點掉到頁面開頭。處理函式在進行中不動作。
+const LOCKED = 'aria-disabled:pointer-events-none aria-disabled:opacity-50';
+
 /** 兩個按鈕。簽署人不在（沒有權限、紙本、簽署已結束）時不畫。 */
 export function SignActionButtons({ signer, busy, onOpenConfirm, onGetLink }: Pick<SignActionsState, 'signer' | 'busy'> & Pick<SignActionsHandlers, 'onOpenConfirm' | 'onGetLink'>) {
   if (!signer) return null;
   return (
     <>
-      <Button size="sm" variant="outline" disabled={busy !== null} onClick={onOpenConfirm}>
+      <Button size="sm" variant="outline" aria-disabled={busy !== null} className={LOCKED} onClick={busy !== null ? undefined : onOpenConfirm}>
         <Mail aria-hidden />
         {busy === 'resend' ? RESEND_TEXT.busy : RESEND_TEXT.button}
       </Button>
-      <Button size="sm" variant="outline" disabled={busy !== null} onClick={onGetLink}>
+      <Button size="sm" variant="outline" aria-disabled={busy !== null} className={LOCKED} onClick={busy !== null ? undefined : onGetLink}>
         <Link2 aria-hidden />
         {busy === 'link' ? RESEND_TEXT.busy : SIGN_LINK_TEXT.button(signer.name)}
       </Button>
@@ -90,7 +94,7 @@ export function SignActionButtons({ signer, busy, onOpenConfirm, onGetLink }: Pi
  * 回饋區。role="status" 的容器一直在畫面上、只換文字，輔助科技才讀得出每次的成功；失敗用 role="alert" 且不自動消失。
  * 複製被瀏覽器擋下時：寫明原因、提供「再試一次」，並指出改按重寄簽署通知。任何情況都不顯示網址。
  */
-export function SignFeedbackView({ feedback, busy, onGetLink }: { feedback: SignFeedback | null; busy: SignActionsState['busy']; onGetLink: () => void }) {
+export function SignFeedbackView({ feedback, busy, canRetry = true, onGetLink }: { feedback: SignFeedback | null; busy: SignActionsState['busy']; /** 簽署人已不在（重新載入後）時沒有東西可重試。 */ canRetry?: boolean; onGetLink: () => void }) {
   return (
     <div className="basis-full text-sm">
       <div role="status" className={feedback?.kind === 'ok' ? 'break-words' : undefined}>
@@ -107,9 +111,11 @@ export function SignFeedbackView({ feedback, busy, onGetLink }: { feedback: Sign
           <AlertDescription className="flex flex-col items-start gap-2 break-words">
             <span>{feedback.message}</span>
             <span>{SIGN_LINK_TEXT.resendHint}</span>
-            <Button size="sm" variant="outline" disabled={busy !== null} onClick={onGetLink}>
-              {SIGN_LINK_TEXT.retry}
-            </Button>
+            {canRetry && (
+              <Button size="sm" variant="outline" aria-disabled={busy !== null} className={LOCKED} onClick={busy !== null ? undefined : onGetLink}>
+                {SIGN_LINK_TEXT.retry}
+              </Button>
+            )}
           </AlertDescription>
         </Alert>
       )}
