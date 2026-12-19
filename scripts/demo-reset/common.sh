@@ -214,13 +214,15 @@ export_iam_grant() {
 # 撤掉暫時授權並核對。可重複呼叫（沒有加過就什麼都不做）
 export_iam_revoke() {
   [ -n "$EXPORT_ROLES_ADDED" ] || return 0
-  local role after="$BACKUP_DIR/bucket-iam-after.json" rc=0
+  local role pc after="$BACKUP_DIR/bucket-iam-after.json" rc=0
   for role in $EXPORT_ROLES_ADDED; do
     gcloud storage buckets remove-iam-policy-binding "gs://$EXPORT_BUCKET" --member "$EXPORT_MEMBER" --role "$role" --project "$PROJECT" >/dev/null || rc=1
   done
   gcloud storage buckets get-iam-policy "gs://$EXPORT_BUCKET" --project "$PROJECT" --format json > "$after" || rc=1
   for role in $EXPORT_ROLES_ADDED; do
-    if node "$TOOLS/url-tool.mjs" policy-has "$after" "$EXPORT_MEMBER" "$role" 2>/dev/null; then rc=1; fi
+    # 結束碼 0 = 還在（殘留），1 = 不在（已撤掉），其他（例如 64 = 讀不到政策檔）= 核對失敗。只有 1 才算已撤掉
+    pc=0; node "$TOOLS/url-tool.mjs" policy-has "$after" "$EXPORT_MEMBER" "$role" 2>/dev/null || pc=$?
+    [ "$pc" -eq 1 ] || rc=1
   done
   if [ "$rc" -ne 0 ]; then
     echo "儲存區權限沒有確認撤掉。請手動執行：gcloud storage buckets remove-iam-policy-binding gs://$EXPORT_BUCKET --member $EXPORT_MEMBER --role <角色> --project $PROJECT（角色：$EXPORT_ROLES_ADDED）" >&2

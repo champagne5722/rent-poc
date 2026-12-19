@@ -138,3 +138,20 @@ test('restore-backup.sh：備份目錄記錄的目標與這次的目標不同，
   assert.equal(missing.status, 64);
   assert.match(missing.stderr, /target\.txt/);
 });
+
+// export_iam_revoke 的核對（#860 審查）：讀不到政策檔時必須算核對失敗，不得當成已撤掉
+function revokeCheck(policy) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'revoke-'));
+  const r = bash(
+    `BACKUP_DIR="${dir}"; EXPORT_BUCKET=b; PROJECT=p; TOOLS="${TOOLS}"; EXPORT_MEMBER=serviceAccount:x; EXPORT_ROLES_ADDED=" roles/a"; ` +
+      `gcloud() { case "$*" in *get-iam-policy*) printf '%s' "$FAKE_POLICY";; esac; return 0; }; export_iam_revoke`,
+    { FAKE_POLICY: policy },
+  );
+  return r.status;
+}
+
+test('export_iam_revoke：政策裡沒有該授權才算撤掉；有殘留或政策讀不出來都算失敗', () => {
+  assert.equal(revokeCheck('{"bindings":[]}'), 0);
+  assert.notEqual(revokeCheck('{"bindings":[{"role":"roles/a","members":["serviceAccount:x"]}]}'), 0);
+  assert.notEqual(revokeCheck('not json'), 0);
+});
