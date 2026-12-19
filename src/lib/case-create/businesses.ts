@@ -1,8 +1,7 @@
 import { BUSINESS_DEFINITIONS } from '../case-model';
-import type { CreationBlockedNext } from '../property-case-entry';
-import type { PropertyCaseKind } from '../types';
+import type { CreationBlockedNext, NewCaseKind } from '../property-case-entry';
 
-// 新版建立案件的業務選項與包租的來源申請（#947，ADR-0116、MIL-211）。純函式，沒有 I/O。
+// 新版建立案件的業務選項與來源申請（#947 包租與轉租，ADR-0116、MIL-211；#948 委託管理與委託租賃，ADR-0112 決議 10）。純函式，沒有 I/O。
 // 規則只決定畫面列哪些選項、寫什麼原因；能不能建立由伺服端（POST /api/contracts）再檢查一次。
 
 /** `GET /api/mandate-requests` 一筆申請，只取用到的欄位。屋主端的形狀沒有 units，所以不會被當成來源。 */
@@ -11,7 +10,7 @@ export interface RequestLite {
   kind: string;
   status: string;
   accepted_at?: string | null;
-  units?: { property_id: string }[];
+  units?: { property_id: string; rental_unit_id?: string; name?: string }[];
 }
 
 export interface MasterLeaseSource {
@@ -35,10 +34,45 @@ export function masterLeaseSources(requests: readonly RequestLite[], unitIds: re
     .map(({ r, covered }) => ({ requestId: r.id, propertyId: covered[0]!, unitCount: covered.length }));
 }
 
+export type MandateKind = 'management' | 'letting_mandate';
+
+/** 委託管理與委託租賃的來源：一份已接受的申請（委託管理），或申請裡的一個租賃單位（委託租賃，一個單位一件案件）。 */
+export interface MandateSource extends MasterLeaseSource {
+  /** 委託租賃：這件案件針對的租賃單位。 */
+  rentalUnitId?: string;
+  unitName?: string;
+}
+
+/** 已接受、涵蓋這件資產任一租賃單位的委託管理或委託租賃申請，依接受時間由早到晚。 */
+export function mandateSources(kind: MandateKind, requests: readonly RequestLite[], unitIds: readonly string[]): MandateSource[] {
+  const mine = new Set(unitIds);
+  return requests
+    .filter((r) => r.kind === kind && r.status === 'accepted')
+    .sort((a, b) => (a.accepted_at ?? '').localeCompare(b.accepted_at ?? '') || a.id.localeCompare(b.id))
+    .flatMap((r): MandateSource[] => {
+      const covered = (r.units ?? []).filter((u) => mine.has(u.property_id));
+      if (covered.length === 0) return [];
+      if (kind === 'management') return [{ requestId: r.id, propertyId: covered[0]!.property_id, unitCount: covered.length }];
+      // 沒有租賃單位編號就送不出去，不列（同一份申請的兩個單位也會共用同一個選單值）
+      return covered.filter((u) => u.rental_unit_id).map((u) => ({
+        requestId: r.id,
+        propertyId: u.property_id,
+        unitCount: 1,
+        rentalUnitId: u.rental_unit_id,
+        ...(u.name ? { unitName: u.name } : {}),
+      }));
+    });
+}
+
+export const MANDATE_BLOCKED_MESSAGE: Readonly<Record<MandateKind, string>> = {
+  management: '這件資產沒有已接受的委託管理申請。委託管理案件由受託的業者從已接受的申請建立。',
+  letting_mandate: '這件資產沒有已接受的委託租賃申請。委託租賃案件由受託的經紀業者從已接受的申請建立。',
+};
+
 export const SUBLEASE_BLOCKED_MESSAGE = '這件資產沒有生效的包租案件。轉租必須連到已生效、包租合約已簽完的包租案件。';
 
 export interface BusinessOption {
-  kind: PropertyCaseKind;
+  kind: NewCaseKind;
   label: string;
   /** 建立前就知道會被擋下時的原因與去處；可以建立時是 null。 */
   blocked: { message: string; next: CreationBlockedNext } | null;
@@ -53,22 +87,29 @@ export interface BusinessContext {
   availableKinds: readonly string[] | null;
 }
 
-const labelOf = (kind: PropertyCaseKind) => BUSINESS_DEFINITIONS[kind].caseName;
+const labelOf = (kind: NewCaseKind) => BUSINESS_DEFINITIONS[kind].caseName;
 
 /**
- * 業務選項。租賃一律列出。包租只在有已接受的申請時列（沒有申請時不列）。
- * 轉租一律列出：沒有生效的包租案件時寫明原因，不是讓選項消失。
+ * 業務選項（順序照案件種類的固定順序）。租賃一律列出。包租只在有已接受的申請時列（沒有申請時不列）。
+ * 委託管理、委託租賃與轉租一律列出：資產已知而沒有可用的來源時寫明原因與去處，不是讓選項消失，
+ * 否則從資產列選單選了委託管理的人，打開對話框看到的是別的業務。
  */
 export function businessOptions(ctx: BusinessContext): BusinessOption[] {
   const hasSource =
     ctx.unitIds === null
       ? ctx.requests.some((r) => r.kind === 'master_lease' && r.status === 'accepted' && (r.units ?? []).length > 0)
       : masterLeaseSources(ctx.requests, ctx.unitIds).length > 0;
+  const mandateBlocked = (kind: MandateKind): BusinessOption['blocked'] =>
+    ctx.unitIds !== null && mandateSources(kind, ctx.requests, ctx.unitIds).length === 0 ? { message: MANDATE_BLOCKED_MESSAGE[kind], next: { href: '/requests', label: '前往申請' } } : null;
   const subleaseBlocked =
     ctx.assetId !== null && ctx.availableKinds !== null && !ctx.availableKinds.includes('sublease')
       ? { message: SUBLEASE_BLOCKED_MESSAGE, next: { href: `/properties/${ctx.assetId}?tab=cases`, label: '查看這件資產的案件' } }
       : null;
-  const options: BusinessOption[] = [{ kind: 'lease', label: labelOf('lease'), blocked: null }];
+  const options: BusinessOption[] = [
+    { kind: 'lease', label: labelOf('lease'), blocked: null },
+    { kind: 'management', label: labelOf('management'), blocked: mandateBlocked('management') },
+    { kind: 'letting_mandate', label: labelOf('letting_mandate'), blocked: mandateBlocked('letting_mandate') },
+  ];
   if (hasSource) options.push({ kind: 'master_lease', label: labelOf('master_lease'), blocked: null });
   options.push({ kind: 'sublease', label: labelOf('sublease'), blocked: subleaseBlocked });
   return options;

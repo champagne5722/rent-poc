@@ -1,5 +1,4 @@
 // 詢問頁的畫面文字、下一步與請求（#763，#569 定案）。
-import { DRAFT_ENTRY_AVAILABLE } from '../contract-draft-entry';
 import { callApi, type ApiCallResult } from '../api-call';
 import { INQUIRY_RETENTION_DAYS } from '../jobs/timers/inquiry-contact-purge';
 import { shortUlid } from '../pg/ulid';
@@ -125,16 +124,15 @@ export function inquiryNextStep(
       owner: LISTER,
       detail: `會合地點：${inquiry.viewing_place}`,
       tone: 'progress',
-      actions: { draft: canManage && DRAFT_ENTRY_AVAILABLE, contacted: false, closed: canManage, contract: false },
+      actions: { draft: canManage, contacted: false, closed: canManage, contract: false },
     };
   }
   return {
-    // 擬約入口隱藏時（#903），下一步不提「擬約」：沒有可按的按鈕
-    headline: fresh ? '聯絡詢問的人' : DRAFT_ENTRY_AVAILABLE ? '擬約或結束這筆詢問' : '結束這筆詢問',
+    headline: fresh ? '聯絡詢問的人' : '擬約或結束這筆詢問',
     owner: LISTER,
-    detail: fresh && canManage ? (DRAFT_ENTRY_AVAILABLE ? '聯絡後標記已聯絡，談定了就用這筆詢問擬約。' : '聯絡後標記已聯絡。') : null,
+    detail: fresh && canManage ? '聯絡後標記已聯絡，談定了就用這筆詢問擬約。' : null,
     tone: 'progress',
-    actions: { draft: canManage && DRAFT_ENTRY_AVAILABLE, contacted: canManage && fresh, closed: canManage, contract: false },
+    actions: { draft: canManage, contacted: canManage && fresh, closed: canManage, contract: false },
   };
 }
 
@@ -143,7 +141,8 @@ export function draftRequestBody(inquiry: Pick<Inquiry, 'id' | 'property_id'>): 
   return { property_id: inquiry.property_id, case_kind: 'lease', inquiry_id: inquiry.id };
 }
 
-export const draftEditHref = (contractId: string) => `/contracts/${contractId}/edit`;
+/** 擬約成功後去的新版文件頁（#948）。舊的 /edit 網址只留下來轉址。 */
+export const draftPageHref = (contractId: string) => `/contracts/${contractId}`;
 
 export const draftFromInquiryRequest = (
   inquiry: Pick<Inquiry, 'id' | 'property_id'>,

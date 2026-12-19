@@ -3,7 +3,6 @@
 import { Button, Card, Flex, Table, Typography } from 'antd';
 import type { TableProps } from 'antd';
 import {
-  DRAFT_ENTRY_AVAILABLE,
   LETTING_DRAFT_LABEL,
   lettingEntry,
   masterLeaseEntry,
@@ -22,7 +21,7 @@ import styles from './mandate-requests.module.css';
 // 受託的租賃單位（MIL-210 畫面段）。業者的申請詳情，申請已接受或已完成時顯示。
 // 逐單位列名稱、地址、建號與委託人的權利範圍（全部、N分之M，讀不到是「未核對」）。
 // 只有委託人自己的建號與權利範圍：不顯示其他共有人、謄本與屋主的其他申請。
-// 住宅包租申請多一欄「擬約」：每個租賃單位各自「擬定包租合約」，連到建約精靈（帶 request 參數）。
+// 住宅包租申請多一欄「擬約」：每個租賃單位各自「擬定包租合約」，連到新版資產詳情並開建立對話框（帶 request 參數，#948）。
 // 已有該單位的包租案件時改顯示「前往案件」。不做批次。委託管理申請的擬約入口在「下一步」，這裡沒有。
 
 export interface RequestUnitsSectionProps extends Pick<DraftInput, 'canDraft' | 'principal'> {
@@ -61,8 +60,6 @@ export default function RequestUnitsSection({ request, marks, cases, canDraft, p
           <Button type="link" size="small" href={`/cases/${row.caseId}`} aria-label={`${OPEN_CASE_LABEL}，${row.name}`}>
             {OPEN_CASE_LABEL}
           </Button>
-        ) : !DRAFT_ENTRY_AVAILABLE ? (
-          <Typography.Text type="secondary">—</Typography.Text>
         ) : row.draftHref ? (
           <Button type="link" size="small" href={row.draftHref} aria-label={`${MASTER_LEASE_DRAFT_LABEL}，${row.name}`}>
             {MASTER_LEASE_DRAFT_LABEL}

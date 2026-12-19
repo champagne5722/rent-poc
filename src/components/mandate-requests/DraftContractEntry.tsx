@@ -3,11 +3,10 @@
 import { useState } from 'react';
 import { Button } from 'antd';
 import { useRouter } from 'next/navigation';
+import { submitNewCase } from '@/lib/case-create/submit';
 import {
-  DRAFT_ENTRY_AVAILABLE,
   draftFailure,
   MANAGEMENT_DRAFT_LABEL,
-  NETWORK_ERROR_TEXT,
   OPEN_CASE_LABEL,
   type DraftFailure,
   type ManagementEntry,
@@ -15,8 +14,8 @@ import {
 import type { NoticeItem } from '@/components/ContractNotice';
 
 // 擬約入口（MIL-210 畫面段）。業者的申請詳情「下一步」的主要動作。
-// 委託管理申請：一顆「擬定委託管理合約」。按下後 POST /api/contracts（case_kind: 'management'、request_id），成功導到 /contracts/{id}/edit。
-// 新版還沒有建立入口，入口先隱藏（DRAFT_ENTRY_AVAILABLE，#903；#946 到 #948 接回）。
+// 委託管理申請：一顆「擬定委託管理合約」。按下後經建立案件共用的送出函式（lib/case-create/submit.ts，#948）POST /api/contracts
+// （case_kind: 'management'、request_id），成功導到新版文件頁 /contracts/{id}。委託人、受託人與標的由申請帶入，這裡沒有可改的欄位。
 // 申請已經有委託管理案件時，改顯示「前往案件」，不再顯示建立按鈕。讀不到委託人時，按鈕停用，原因寫在「下一步」下方。
 // 住宅包租申請逐租賃單位一列，入口在 RequestUnitsSection（連到建約精靈）。
 // 失敗時（409）：source_request_invalid 與 request_principal_unavailable 顯示伺服端的固定訊息，提供「回到申請」並重新載入申請。
@@ -29,7 +28,7 @@ export interface ManagementDraft {
   create: (kind?: 'management' | 'letting_mandate', rentalUnitId?: string) => Promise<void>;
 }
 
-/** 委託管理與委託租賃申請的擬約：POST /api/contracts，成功導到合約編輯頁。 */
+/** 委託管理與委託租賃申請的擬約：與資產的建立案件對話框同一個送出函式，成功導到新版文件頁。 */
 export function useManagementDraft(requestId: string, initialFailure: DraftFailure | null = null): ManagementDraft {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -39,23 +38,15 @@ export function useManagementDraft(requestId: string, initialFailure: DraftFailu
     setBusy(true);
     setFailure(null);
     try {
-      const res = await fetch('/api/contracts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ case_kind: kind, request_id: requestId, ...(rentalUnitId ? { rental_unit_id: rentalUnitId } : {}) }),
-      });
-      const json = (await res.json().catch(() => ({}))) as { data?: { id?: string }; error?: string; code?: string };
-      if (res.ok && json.data?.id) {
-        router.push(`/contracts/${json.data.id}/edit`);
+      const result = await submitNewCase({ kind, requestId, ...(rentalUnitId ? { rentalUnitId } : {}) });
+      if (result.ok) {
+        router.push(result.href);
         return;
       }
-      const next = draftFailure(json.code, json.error, requestId);
+      const next = draftFailure(result.code, result.message, requestId);
       setFailure(next);
       // 申請的狀態可能已改變（失效、屋主改了告知），重新載入
       if (next.reloads) router.refresh();
-    } catch (error) {
-      console.error('擬約失敗', error);
-      setFailure({ message: NETWORK_ERROR_TEXT, reloads: false, next: null });
     } finally {
       setBusy(false);
     }
@@ -73,7 +64,7 @@ export function ManagementDraftButton({ entry, draft }: { entry: ManagementEntry
       </Button>
     );
   }
-  if (DRAFT_ENTRY_AVAILABLE && (entry.state === 'ready' || entry.state === 'principal_unavailable')) {
+  if (entry.state === 'ready' || entry.state === 'principal_unavailable') {
     // principal_unavailable：讀不到委託人，按鈕停用，原因在「下一步」下方
     return (
       <Button type="primary" loading={draft.busy} disabled={entry.state !== 'ready'} onClick={() => void draft.create()}>

@@ -3,7 +3,7 @@
 // 不得顯示或暗示屋主有沒有打開連結，也不顯示共有人的人數或名單：資料段只回委託人自己的建號與權利範圍。
 
 import { rightsScopeText } from '../contract-clauses';
-import { creationBlockedNext, newCaseHref, PROPERTY_LIST_HREF, type CreationBlockedNext } from '../property-case-entry';
+import { creationBlockedNext, newCaseDialogHref, PROPERTY_LIST_HREF, type CreationBlockedNext } from '../property-case-entry';
 import type { PracticeMandateRequest, PracticeRequestCase, PracticeRequestPrincipal, PracticeRequestUnit, PracticeRequestUnitMark } from '../types';
 
 export const UNITS_SECTION_TITLE = '受託的租賃單位';
@@ -14,15 +14,12 @@ export const BUILDING_NO_UNKNOWN_TEXT = '—';
 export const PRINCIPAL_UNAVAILABLE_TEXT = '屋主還沒有同意資料告知，不能擬約。';
 export const DRAFT_INVALID_TEXT = '這份申請已失效，不能擬約。';
 export const DRAFT_NO_PERMISSION_TEXT = '只有組織的管理員與一般成員能擬約。';
-// 擬約入口的顯示開關在 contract-draft-entry.ts（#903）。
-export { DRAFT_ENTRY_AVAILABLE } from '../contract-draft-entry';
 export const MANAGEMENT_DRAFT_LABEL = '擬定委託管理合約';
 export const MASTER_LEASE_DRAFT_LABEL = '擬定包租合約';
 export const LETTING_DRAFT_LABEL = '擬定委託租賃合約';
 export const OPEN_CASE_LABEL = '前往案件';
 export const BACK_TO_REQUEST_LABEL = '回到申請';
 export const DRAFT_FAILED_TEXT = '擬約失敗。請稍後再試。';
-export const NETWORK_ERROR_TEXT = '網路發生問題。請檢查連線後再按一次。';
 export const SOURCE_REQUEST_INVALID_CODE = 'source_request_invalid';
 export const PRINCIPAL_UNAVAILABLE_CODE = 'request_principal_unavailable';
 
@@ -125,7 +122,7 @@ export function masterLeaseEntry(
   const state = draftState(input);
   const rows = unitRows(input.request.units, input.marks).map((row) => {
     const caseId = input.cases.find((kase) => kase.case_kind === CASE_KIND_OF.master_lease && kase.property_id === row.propertyId && isOpenCase(kase))?.id ?? null;
-    return { ...row, caseId, draftHref: state === 'ready' && caseId === null ? newCaseHref(row.propertyId, 'master_lease', input.request.id) : null };
+    return { ...row, caseId, draftHref: state === 'ready' && caseId === null ? newCaseDialogHref(row.propertyId, 'master_lease', input.request.id) : null };
   });
   return { state, rows };
 }

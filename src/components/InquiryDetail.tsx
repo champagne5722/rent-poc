@@ -2,7 +2,7 @@
 
 // 詢問詳情（#763，#569 定案）：頁首、下一步、看屋（#869）、詢問內容與屬性。
 // 下一步區放「用這筆詢問擬約」（primary）、標記已聯絡與已結束。已擬約時放合約連結。
-// 擬約成功後進合約的編輯頁。被 API 擋下的原因（刊登已不能擬約、物件未核對等）原文顯示 API 的訊息。
+// 擬約成功後進新版文件頁（#948）。被 API 擋下的原因（刊登已不能擬約、物件未核對等）原文顯示 API 的訊息。
 // 聯絡資料已刪除（#765）：欄位顯示「已刪除」，頁首上方用一個 Alert 說明原因，不放擬約動作。
 
 import { useState } from 'react';
@@ -14,7 +14,7 @@ import NextStep from '@/components/page/NextStep';
 import InquiryViewingCard from '@/components/InquiryViewingCard';
 import StatusTag from '@/components/StatusTag';
 import {
-  draftEditHref,
+  draftPageHref,
   draftFromInquiryRequest,
   INQUIRY_TEXT,
   inquiryNextStep,
@@ -25,7 +25,6 @@ import {
   setInquiryStatusRequest,
 } from '@/lib/inquiries/display';
 import type { Inquiry, ManualStatus } from '@/lib/inquiries/repository';
-import { DRAFT_ENTRY_AVAILABLE } from '@/lib/contract-draft-entry';
 import { backTo, NAV_LABEL } from '@/lib/nav/labels';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { shortUlid } from '@/lib/pg/ulid';
@@ -52,7 +51,7 @@ function InquiryDetailInner({ inquiry, canManage }: InquiryDetailProps) {
       const result = await draftFromInquiryRequest(inquiry);
       if (!result.ok) return fail(result.message);
       message.success('已擬好合約草稿');
-      router.push(draftEditHref(result.data.id));
+      router.push(draftPageHref(result.data.id));
     } finally {
       setBusy(false);
     }
@@ -71,9 +70,9 @@ function InquiryDetailInner({ inquiry, canManage }: InquiryDetailProps) {
   };
 
   const actions =
-    (DRAFT_ENTRY_AVAILABLE && next.actions.draft) || next.actions.contacted || next.actions.closed || next.actions.contract ? (
+    next.actions.draft || next.actions.contacted || next.actions.closed || next.actions.contract ? (
       <>
-        {DRAFT_ENTRY_AVAILABLE && next.actions.draft && (
+        {next.actions.draft && (
           <Button type="primary" loading={busy} onClick={() => void draft()}>
             {INQUIRY_TEXT.draftButton}
           </Button>

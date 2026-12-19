@@ -9,7 +9,7 @@ import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import CreateCaseDialog from '@/components/case-create/CreateCaseDialog';
 import { Button } from '@/components/reui/ui/button';
 import { hasCreateScreen } from '@/lib/case-create/entries';
-import type { PropertyCaseKind } from '@/lib/types';
+import type { NewCaseKind } from '@/lib/property-case-entry';
 import HostedListings from './HostedListings';
 import ListingSection from './ListingSection';
 import { Section } from './shared';
@@ -24,8 +24,8 @@ import { NAV_LABEL } from '@/lib/nav/labels';
 // 進行中、即將開始、已結束，不依案件種類分開，每一筆點了開到案件詳情。
 // 流動狀況、出租方式與時間軸的分組都由純函式推導（lib/asset-list、lib/asset-detail），這裡只排版。
 // 示範站與正式站用同一套畫面（#981）：沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
-// 屬性欄上方的動作列出能新增的案件（ADR-0113 決議 4）：租賃、包租與轉租已有建立畫面（#946、#947），建立後導到新版文件頁；
-// 委託管理與委託租賃的畫面還沒搬到新版，先不列，#948 接回。舊網址 /contracts/new 帶 create 參數進來時，直接開對話框。
+// 屬性欄上方的動作列出能新增的案件（ADR-0113 決議 4）：五種案件都有建立畫面（#946、#947、#948），建立後導到新版文件頁。
+// 舊網址 /contracts/new 與申請詳情的擬約連結帶 create 參數進來時，直接開對話框。
 
 export type AssetDetailTab = 'units' | 'cases';
 
@@ -42,14 +42,14 @@ export interface AssetDetailNextProps {
   /** 先開哪個分頁。 */
   tab?: AssetDetailTab;
   /** 進頁就開建立對話框：舊的建立網址（#947）帶來的案件種類與來源申請。 */
-  create?: { kind: PropertyCaseKind; requestId?: string };
+  create?: { kind: NewCaseKind; requestId?: string };
 }
 
 export default function AssetDetailNext({ detail, tab = 'units', create }: AssetDetailNextProps) {
   const [current, setCurrent] = useState<AssetDetailTab>(tab);
   const [createOpen, setCreateOpen] = useState(create !== undefined);
   // 對話框關閉時只把 open 關掉、留著內容，淡出的過程中字才不會消失
-  const [creating, setCreating] = useState<{ kind: PropertyCaseKind; requestId?: string }>(create ?? { kind: 'lease' });
+  const [creating, setCreating] = useState<{ kind: NewCaseKind; requestId?: string }>(create ?? { kind: 'lease' });
   const creatable = detail.actions.filter((a) => hasCreateScreen(a.kind));
 
   return (
@@ -85,7 +85,7 @@ export default function AssetDetailNext({ detail, tab = 'units', create }: Asset
             key={a.kind}
             size="sm"
             onClick={() => {
-              setCreating({ kind: a.kind as PropertyCaseKind });
+              setCreating({ kind: a.kind as NewCaseKind });
               setCreateOpen(true);
             }}
           >

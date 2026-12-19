@@ -1,11 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
-
-// 擬約入口目前隱藏（#903）。這份測試驗證入口接回（#946 到 #948）之後的行為，所以把開關打開。入口隱藏時的下一步在 display.draft-hidden.test.ts。
-vi.mock('../contract-draft-entry', () => ({ DRAFT_ENTRY_AVAILABLE: true }));
+import { describe, expect, it } from 'vitest';
 
 import {
   cancelViewingRequest,
-  draftEditHref,
+  draftPageHref,
   draftFromInquiryRequest,
   draftRequestBody,
   inquiryNextStep,
@@ -93,14 +90,14 @@ describe('擬約的請求', () => {
     expect(draftRequestBody(inquiry())).toEqual({ property_id: '01JPROPERTY000000000000001', case_kind: 'lease', inquiry_id: ID });
   });
 
-  it('POST /api/contracts，成功後回傳合約編號；進入合約的編輯頁', async () => {
+  it('POST /api/contracts，成功後回傳合約編號；進入新版文件頁', async () => {
     const { fetcher, calls } = fakeFetch(201, { data: { id: 'C1', case_id: 'K1', case_kind: 'lease' } });
     const result = await draftFromInquiryRequest(inquiry(), fetcher);
     expect(calls[0].url).toBe('/api/contracts');
     expect(calls[0].init.method).toBe('POST');
     expect(JSON.parse(calls[0].init.body as string)).toEqual({ property_id: '01JPROPERTY000000000000001', case_kind: 'lease', inquiry_id: ID });
     expect(result).toEqual({ ok: true, data: { id: 'C1', case_id: 'K1', case_kind: 'lease' } });
-    expect(draftEditHref('C1')).toBe('/contracts/C1/edit');
+    expect(draftPageHref('C1')).toBe('/contracts/C1');
   });
 
   it('被擋下時回傳 API 的訊息與代碼', async () => {

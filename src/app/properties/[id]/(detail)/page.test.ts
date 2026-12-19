@@ -121,7 +121,10 @@ describe('物件詳情頁', () => {
       const R = '01JABCDEFGHJKMNPQRSTVWXYZ1';
       expect((await openNext(ID, undefined, 'cases', { create: 'master_lease', request: R })).props.create).toEqual({ kind: 'master_lease', requestId: R });
       expect((await openNext(ID, undefined, 'cases', { create: 'sublease', request: R })).props.create).toEqual({ kind: 'sublease' });
-      expect((await openNext(ID, undefined, 'cases', { create: 'management' })).props.create).toBeUndefined();
+      expect((await openNext(ID, undefined, 'cases', { create: 'management', request: R })).props.create).toEqual({ kind: 'management', requestId: R });
+      expect((await openNext(ID, undefined, 'cases', { create: 'letting_mandate', request: R })).props.create).toEqual({ kind: 'letting_mandate', requestId: R });
+      expect((await openNext(ID, undefined, 'cases', { create: 'management' })).props.create).toEqual({ kind: 'management' });
+      expect((await openNext(ID, undefined, 'cases', { create: 'sale', request: R })).props.create).toBeUndefined();
       expect(Object.keys((await openNext(ID)).props).sort()).toEqual(['detail', 'tab']);
     });
 

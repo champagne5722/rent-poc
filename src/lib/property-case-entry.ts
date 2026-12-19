@@ -30,6 +30,29 @@ export interface NewCaseParams {
   requestId?: string;
 }
 
+/**
+ * 新版建立案件的案件種類（#948）：租賃、包租、轉租從資產建立；委託管理與委託租賃從已接受的申請建立，不綁單一物件。
+ * 五種案件共用同一個對話框與同一個送出函式（lib/case-create/submit.ts）。
+ */
+export type NewCaseKind = PropertyCaseKind | 'management' | 'letting_mandate';
+
+const NEW_CASE_KINDS: readonly NewCaseKind[] = ['lease', 'management', 'letting_mandate', 'master_lease', 'sublease'];
+
+export const isNewCaseKind = (value: unknown): value is NewCaseKind => typeof value === 'string' && (NEW_CASE_KINDS as readonly string[]).includes(value);
+
+/** 需要來源申請的案件種類。 */
+export const isRequestSourcedKind = (kind: NewCaseKind): kind is 'master_lease' | 'management' | 'letting_mandate' => kind === 'master_lease' || kind === 'management' || kind === 'letting_mandate';
+
+/**
+ * 申請詳情與資產頁用的建立入口（#948）：開到這件資產的案件分頁，並打開建立對話框（對話框選好案件種類與來源申請）。
+ * 取代舊的建約精靈網址 `/contracts/new`（那個網址只留下來轉址，見 `NEW_CASE_PATH`）。
+ */
+export function newCaseDialogHref(propertyId: string, kind: NewCaseKind, requestId?: string): string {
+  const query = new URLSearchParams({ tab: 'cases', create: kind });
+  if (isRequestSourcedKind(kind) && requestId) query.set('request', requestId);
+  return `${PROPERTY_LIST_HREF}/${encodeURIComponent(propertyId)}?${query.toString()}`;
+}
+
 /** 組出精靈的入口網址。包租案件有來源申請時，帶 `request`（MIL-210 畫面段）。 */
 export function newCaseHref(propertyId: string, kind: PropertyCaseKind, requestId?: string): string {
   const query = new URLSearchParams({ property: propertyId, kind });
@@ -42,7 +65,12 @@ export function newCaseHref(propertyId: string, kind: PropertyCaseKind, requestI
  * 業務類型與包租業者旗標由案件種類決定，送了伺服端也忽略。
  * 包租案件有來源申請時，多一個 `request_id`（MIL-210 畫面段）。沒有它，伺服端一律回 409 source_request_invalid。
  */
-export function newCaseBody(input: { propertyId: string; kind: PropertyCaseKind; requestId?: string }): Record<string, unknown> {
+export function newCaseBody(input: { propertyId?: string; kind: NewCaseKind; requestId?: string; rentalUnitId?: string }): Record<string, unknown> {
+  // 委託管理與委託租賃不綁單一物件：委託人、受託人與標的由申請帶入，呼叫端只送申請（#948）
+  if (input.kind === 'management') return { case_kind: 'management', ...(input.requestId ? { request_id: input.requestId } : {}) };
+  if (input.kind === 'letting_mandate') {
+    return { case_kind: 'letting_mandate', ...(input.requestId ? { request_id: input.requestId } : {}), ...(input.rentalUnitId ? { rental_unit_id: input.rentalUnitId } : {}) };
+  }
   return {
     property_id: input.propertyId,
     case_kind: input.kind,
@@ -98,6 +126,7 @@ export function creationBlockedNext(code: string | undefined, propertyId: string
       return { href: `${PROPERTY_LIST_HREF}/${propertyId}`, label: '查看物件的核對狀態' };
     case 'practice_entity_not_verified':
       return { href: PRACTICE_PAGE_HREF, label: '前往執業主體頁' };
+    case 'no_signable_broker':
     case 'no_signable_manager':
       return { href: PRACTICE_PAGE_HREF, label: '前往執業人員頁' };
     case 'no_valid_master_lease':
