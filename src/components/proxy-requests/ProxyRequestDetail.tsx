@@ -124,7 +124,7 @@ function ProxyRequestDetailBody({ request }: { request: ProxyRequestView }) {
           tag: <ProxyStageTag request={request} />,
           back: { href: '/requests', label: T.backToList },
         }}
-        notices={issued ? <ProxyLinkReveal url={issued.url} expiresAt={issued.expiresAt} variant={issued.variant} /> : undefined}
+        notices={issued ? <ProxyLinkReveal url={issued.url} ownerName={request.owner_name} expiresAt={issued.expiresAt} variant={issued.variant} /> : undefined}
         nextStep={
           <NextStep headline={next.headline} owner={next.owner} detail={next.detail} tone={next.tone} actions={nextActions}>
             {showLinkNote && <Typography.Text type="secondary">{T.linkActionsDescription}</Typography.Text>}

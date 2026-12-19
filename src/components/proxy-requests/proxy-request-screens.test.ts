@@ -131,20 +131,20 @@ describe('建立頁（ProxyRequestNewPage）', () => {
 
 describe('確認連結的顯示（ProxyLinkReveal）', () => {
   const html = renderToStaticMarkup(
-    createElement(ProxyLinkReveal, { url: 'https://example.test/proxy-confirm/CODE', expiresAt: '2026-12-07T02:00:00.000Z' }),
+    createElement(ProxyLinkReveal, { url: 'https://example.test/proxy-confirm/CODE', ownerName: '王小明', expiresAt: '2026-12-07T02:00:00.000Z' }),
   );
 
   it('寫明只顯示這一次與平台不寄信，有複製按鈕', () => {
     expect(html).toContain(T.linkOnceTitle);
     expect(html).toContain(T.linkOnceDescription);
     expect(html).toContain('平台不寄信');
-    expect(html).toContain(`>${T.copyButton}<`);
+    expect(html).toContain('>複製給王小明的確認連結<');
   });
 
-  it('連結放在唯讀的輸入框，有標籤；顯示連結有效到哪一天', () => {
-    expect(html).toContain('https://example.test/proxy-confirm/CODE');
-    expect(html).toContain(`aria-label="${T.linkInputLabel}"`);
-    expect(html).toContain('readOnly');
+  it('不顯示網址文字也沒有輸入框；顯示連結有效到哪一天', () => {
+    expect(html).not.toContain('https://example.test/proxy-confirm/CODE');
+    expect(html).not.toContain('CODE');
+    expect(html).not.toContain('<input');
     expect(html).toContain('連結有效到 2026/12/07');
   });
 
@@ -157,8 +157,9 @@ describe('確認連結的顯示（ProxyLinkReveal）', () => {
     expect(html).toContain('屋主用手機打開連結，讀完個資告知後確認一次。');
     expect(html.indexOf('屋主用手機打開連結')).toBeGreaterThan(html.indexOf('連結有效到'));
     const contact = renderToStaticMarkup(
-      createElement(ProxyLinkReveal, { url: 'https://example.test/proxy-contact/CODE', expiresAt: '2026-12-07T02:00:00.000Z', variant: 'contact' }),
+      createElement(ProxyLinkReveal, { url: 'https://example.test/proxy-contact/CODE', ownerName: '王小明', expiresAt: '2026-12-07T02:00:00.000Z', variant: 'contact' }),
     );
+    expect(contact).toContain('>複製給王小明的補填連結<');
     expect(contact).toContain('屋主打開連結，只填戶籍地址、通訊地址與聯絡電話。填完後連結立刻失效。平台不寄信，請自己把連結交給屋主。');
   });
 });

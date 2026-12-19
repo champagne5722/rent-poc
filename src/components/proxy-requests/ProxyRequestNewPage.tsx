@@ -110,7 +110,7 @@ function CreatedView({
           </SettingsSection>
         </>
       ) : (
-        <ProxyLinkReveal url={phase.url} expiresAt={created.link_expires_at} />
+        <ProxyLinkReveal url={phase.url} ownerName={created.owner_name} expiresAt={created.link_expires_at} />
       )}
       <Flex gap="small" wrap>
         <Button onClick={() => router.push(`/requests/proxy/${created.id}`)}>{T.viewProgress}</Button>
