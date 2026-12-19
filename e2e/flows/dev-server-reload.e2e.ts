@@ -9,7 +9,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 // 預熱（e2e/setup/auth.setup.ts）沒有走過的頁面。換成已預熱的頁面就不會觸發編譯，測試失去意義。
 // 除了前台 /rent，其他頁面要登入才會編譯（沒登入時 proxy 直接導到登入頁），所以另一頁用預熱存下的登入狀態。
-const UNWARMED_PATHS = ['/rent', '/requests', '/cases', '/inquiries', '/settings/members', '/registrations', '/payment-accounts'];
+const UNWARMED_PATHS = ['/rent', '/requests', '/cases', '/inquiries', '/settings/members', '/payment-accounts'];
 
 test('其他頁面第一次編譯新路由時，已開著的頁面不會整頁重載', async ({ browser }) => {
   test.setTimeout(240_000);
