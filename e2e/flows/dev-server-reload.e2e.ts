@@ -16,10 +16,9 @@ test('其他頁面第一次編譯新路由時，已開著的頁面不會整頁�
   const watched = await (await newUserContext(browser)).newPage();
   await watched.goto('/login');
   await expect(watched.getByRole('button', { name: '寄送驗證碼' })).toBeVisible();
+  // 只算整頁載入（load 事件）。頁面完成 hydration 後改網址（history API）也會觸發 framenavigated，那不是重載
   const navigations: string[] = [];
-  watched.on('framenavigated', (frame) => {
-    if (frame === watched.mainFrame()) navigations.push(frame.url());
-  });
+  watched.on('load', () => navigations.push(watched.url()));
 
   const other = await (await newUserContext(browser, { storageState: 'e2e-results/.auth/state.json' })).newPage();
   for (const path of UNWARMED_PATHS) {

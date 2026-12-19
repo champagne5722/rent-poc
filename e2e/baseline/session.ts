@@ -43,15 +43,14 @@ export async function newUserContext(
   return context;
 }
 
-// next dev 送給頁面、會讓頁面整頁重載或重新讀取的熱更新訊息（#940）。
-// 任一頁第一次打到還沒編譯的路由時，next dev 重新編譯，並把結果送給所有已連線的頁面。
-// 頁面收到和自己不同的編譯雜湊（sync）時當成伺服器重啟，或套用熱更新（built）失敗時，就整頁重載，
-// 打斷正在進行的換頁與點擊。測試期間程式碼不變，不需要熱更新，所以這些訊息不轉給頁面。
-// 其他訊息照常轉送：React 的除錯資料（二進位訊息）也走這條連線，擋掉的話頁面不會完成 hydration。
+// next dev 送給頁面、會讓頁面整頁重載或重新讀取畫面的熱更新訊息（#940）。
+// 任一頁第一次打到還沒編譯的路由時，next dev 重新編譯，並把編譯雜湊（sync）送給所有已連線的頁面。
+// 頁面收到和上一次 sync 不同的雜湊時當成伺服器重啟而整頁重載，打斷正在進行的換頁與點擊。
+// 測試期間程式碼不變，所以這些訊息不轉給頁面。其他訊息照常轉送，因為頁面要靠它們運作：
+// - building、built：頁面內換到新路由前，要先套用新路由的 webpack 執行環境，擋掉的話換頁會卡住。
+// - 二進位訊息：React 的除錯資料，擋掉的話頁面不會完成 hydration。
 const RELOADING_HMR_MESSAGES = new Set([
   'sync',
-  'built',
-  'building',
   'serverComponentChanges',
   'reloadPage',
   'addedPage',
