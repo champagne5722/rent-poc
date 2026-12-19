@@ -52,7 +52,7 @@ const SELECT_OPERATORS = [
   { value: 'is_any_of', label: '是', arity: 'many' as const, inverse: 'is_none_of' },
   { value: 'is_none_of', label: '不是', arity: 'many' as const, inverse: 'is_any_of' },
 ];
-// 只有「是」：不帶反向運算子，ReUI 就不提供「不是」與反轉條件
+// 只有「是」：運算子選單不提供「不是」。標籤選單的「反轉條件」仍在，但 buildListView 對 isOnly 欄位忽略反轉
 const IS_ONLY_OPERATORS = [{ value: 'is_any_of', label: '是', arity: 'many' as const }];
 const TEXT_OPERATORS = [
   { value: 'contains', label: '包含', inverse: 'not_contains' },

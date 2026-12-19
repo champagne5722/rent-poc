@@ -145,6 +145,12 @@ describe('文件狀態篩選', () => {
     }
   });
 
+  it('畫面的「反轉條件」不會把它變成「不是」：反轉後結果不變，沒有文件資料的列仍不列出', () => {
+    const negated: ListRule = { path: ['documentState'], operator: 'is_any_of', value: ['signing'], negated: true };
+    expect(idsOf(rows, [negated])).toEqual(['mixed', 'signing']);
+    expect(idsOf(rows, [{ ...negated, operator: 'is_none_of', negated: false }])).toEqual(['mixed', 'signing']);
+  });
+
   it('沒選任何值時條件不生效，所有列都在', () => {
     expect(idsOf(rows, [docRule([])])).toHaveLength(rows.length);
   });
@@ -153,8 +159,8 @@ describe('文件狀態篩選', () => {
     const rs = [mk('a', ['signing'], { kind: 'lease' }), mk('b', ['signing'], { kind: 'management' }), mk('c', ['draft'], { kind: 'lease' })];
     const kind: ListRule = { path: ['kind'], operator: 'is_any_of', value: ['lease'] };
     expect(idsOf(rs, [docRule(['signing']), kind])).toEqual(['a']);
-    const host: ListRule = { path: ['keyword'], operator: 'contains', value: 'zzz-沒有這個字' };
-    expect(idsOf(rs, [docRule(['signing']), host])).toEqual([]);
+    const keyword: ListRule = { path: ['keyword'], operator: 'contains', value: 'zzz-沒有這個字' };
+    expect(idsOf(rs, [docRule(['signing']), keyword])).toEqual([]);
   });
 
   it('在「進行中」「全部」「已結束」三個檢視下都能套用', () => {
