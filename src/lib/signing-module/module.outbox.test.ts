@@ -532,6 +532,117 @@ describe('撤回與重寄：失敗留待重試', () => {
     fail = false;
     expect(await signing.drainOutbox(kit.orgA, 10)).toEqual([{ kind: 'done' }]);
     expect(resend).toHaveBeenCalledTimes(2);
+    // 重試時仍對準當前簽署人，不是只靠任務編號
+    expect(resend).toHaveBeenLastCalledWith(expect.any(String), expect.stringContaining('@'));
+  });
+
+  describe('重寄的重試對準原收件人（#1026）', () => {
+    const webhookProvider = (resend: SigningProvider['resend']) =>
+      liveProvider({
+        createTask: async () => ({ taskRef: 'task-700' }),
+        resend,
+        parseWebhook: (raw) => ({ kind: 'event', taskRef: 'task-700', event: { type: 'signed', email: raw } }),
+      });
+    const failOnce = () => {
+      let fail = true;
+      return vi.fn<SigningProvider['resend']>(async () => {
+        if (fail) {
+          fail = false;
+          throw new Error('點點簽 API /v1/sign_tasks/email_request 失敗（503）');
+        }
+      });
+    };
+
+    it('重試前原簽署人已簽完：略過，不補寄給下一位（下一位已由點點簽通知）', async () => {
+      const resend = failOnce();
+      const { subject, signing } = await sentOver(webhookProvider(resend));
+      await expect(signing.resend(subject)).rejects.toMatchObject({ status: 502 });
+      expect((await outboxRows()).at(-1)).toMatchObject({ action: 'resend_sign_task', status: 'pending' });
+
+      await signing.ingestWebhook('tenant@example.com', new Headers());
+      expect(await statusOf(subject.id)).toBe('awaiting_landlord');
+
+      const results = await signing.drainOutbox(kit.orgA, 10);
+      expect(results).toEqual([{ kind: 'skipped', reason: expect.stringContaining('已輪到其他簽署人') }]);
+      expect(resend).toHaveBeenCalledTimes(1);
+      expect((await outboxRows()).at(-1)).toMatchObject({ action: 'resend_sign_task', status: 'skipped' });
+    });
+
+    it('最後一位已簽但全員完成的事件還沒到：略過，不重寄', async () => {
+      const resend = failOnce();
+      const { subject, signing } = await sentOver(webhookProvider(resend));
+      await expect(signing.resend(subject)).rejects.toMatchObject({ status: 502 });
+
+      await signing.ingestWebhook('tenant@example.com', new Headers());
+      await signing.ingestWebhook('landlord@example.com', new Headers());
+      expect((await signing.getProgress(subject))?.currentSigner).toBeNull();
+
+      expect(await signing.drainOutbox(kit.orgA, 10)).toEqual([{ kind: 'skipped', reason: expect.any(String) }]);
+      expect(resend).toHaveBeenCalledTimes(1);
+    });
+
+    it('原簽署人沒變：重試照常重寄給他', async () => {
+      const resend = failOnce();
+      const { subject, signing } = await sentOver(webhookProvider(resend));
+      await expect(signing.resend(subject)).rejects.toMatchObject({ status: 502 });
+
+      expect(await signing.drainOutbox(kit.orgA, 10)).toEqual([{ kind: 'done' }]);
+      expect(resend).toHaveBeenLastCalledWith('task-700', 'tenant@example.com');
+    });
+
+    it('email 以小寫比對：簽署人 email 帶大寫時，重試不會被當成換人', async () => {
+      const resend = failOnce();
+      const mixed: Signer[] = [{ ...signers[0], email: 'Tenant@Example.com' }, signers[1]];
+      const subject = await newDraft();
+      const signing = moduleWith(webhookProvider(resend));
+      await signing.send(subject, document, mixed);
+      await expect(signing.resend(subject)).rejects.toMatchObject({ status: 502 });
+
+      expect(await signing.drainOutbox(kit.orgA, 10)).toEqual([{ kind: 'done' }]);
+      expect(resend).toHaveBeenCalledTimes(2);
+    });
+
+    it('已有待重試的重寄、當前簽署人已換人時，再按一次重寄改對準新的簽署人', async () => {
+      const resend = failOnce();
+      const { subject, signing } = await sentOver(webhookProvider(resend));
+      await expect(signing.resend(subject)).rejects.toMatchObject({ status: 502 });
+      await signing.ingestWebhook('tenant@example.com', new Headers());
+
+      await expect(signing.resend(subject)).resolves.toMatchObject({ signer: { email: 'landlord@example.com' } });
+      expect(resend).toHaveBeenLastCalledWith('task-700', 'landlord@example.com');
+    });
+
+    it('點點簽限制頻率（429）：不排入重試，outbox 轉 failed，訊息是中文說明', async () => {
+      const resend = vi.fn<SigningProvider['resend']>(async () => {
+        throw new Error('點點簽 API /v1/sign_tasks/email_request 失敗（429）：{"error_key":"request_too_frequently"}');
+      });
+      const { subject, signing } = await sentOver(webhookProvider(resend));
+
+      const error = await signing.resend(subject).catch((e: unknown) => e as Error);
+      expect(error).toMatchObject({ status: 502 });
+      expect((error as Error).message).toContain('寄信太頻繁');
+      expect((error as Error).message).not.toContain('{');
+      expect((error as Error).message).not.toContain('已排入重試');
+      expect((await outboxRows()).at(-1)).toMatchObject({ action: 'resend_sign_task', status: 'failed' });
+      expect(await signing.drainOutbox(kit.orgA, 10)).toEqual([]);
+      expect(resend).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['stage_not_found', '找不到這位簽署人的待簽關卡'],
+      ['task_not_waiting', '還沒進入等待簽署'],
+      ['mail_failed', '點點簽寄信失敗'],
+    ])('點點簽回 %s：畫面訊息是中文說明，不含原始 JSON', async (key, expected) => {
+      const resend = vi.fn<SigningProvider['resend']>(async () => {
+        throw new Error(`點點簽 API /v1/sign_tasks/email_request 失敗（400）：{"error_code":1,"error_key":"${key}"}`);
+      });
+      const { subject, signing } = await sentOver(webhookProvider(resend));
+
+      const error = (await signing.resend(subject).catch((e: unknown) => e)) as Error;
+      expect(error.message).toContain(expected);
+      expect(error.message).not.toContain('{');
+      expect(error.message).not.toContain(key);
+    });
   });
 
   it('重試用完後的撤回再按一次：回 502 並寫明需要人工處理', async () => {

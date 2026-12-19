@@ -421,22 +421,33 @@ describe('簽署連結、重寄與撤回', () => {
     await expect(provider.getSignLink('470', 'a@example.com')).rejects.toThrow('點點簽未回傳簽署連結');
   });
 
-  it.each([
-    ['重寄', '/v1/sign_tasks/resend', 'resend'],
-    ['撤回', '/v1/sign_tasks/void', 'voidTask'],
-  ] as const)('%s 以 POST 送整數 task_id', async (_label, path, method) => {
+  it('撤回以 POST 送整數 task_id', async () => {
     const { calls, provider } = capture();
-    await provider[method]('470');
-    expect(calls).toEqual([{ path, method: 'POST', body: { task_id: 470 } }]);
+    await provider.voidTask('470');
+    expect(calls).toEqual([{ path: '/v1/sign_tasks/void', method: 'POST', body: { task_id: 470 } }]);
   });
 
-  it('sandbox 的 resend 回 task_not_accessible 時，轉成看得懂的說明', async () => {
-    const provider = failing('點點簽 API /v1/sign_tasks/resend 失敗（403）：{"error_key":"task_not_accessible"}');
-    await expect(provider.resend('470')).rejects.toThrow('點點簽拒絕重寄：sandbox 不提供 resend，正式環境才能驗證');
+  // #1026 根因：舊程式打 /v1/sign_tasks/resend（「重送任務」，只有已結束的任務能用，沙盒的進行中任務 access_info.resend 一律 false，回 403036）。
+  // 重寄通知信的端點是 /v1/sign_tasks/email_request，帶 task_id 與簽署人 email。
+  it('重寄通知信打 email_request，帶整數 task_id 與當前簽署人的 email', async () => {
+    const { calls, provider } = capture({ email_infos: [{ email: 'wang@example.com' }] });
+    await provider.resend('470', 'wang@example.com');
+    expect(calls).toEqual([
+      { path: '/v1/sign_tasks/email_request', method: 'POST', body: { task_id: 470, email: 'wang@example.com' } },
+    ]);
   });
 
-  it('resend 的其他錯誤原樣往外拋', async () => {
-    await expect(failing('點點簽 API 失敗（500）').resend('470')).rejects.toThrow('點點簽 API 失敗（500）');
+  it('重寄不得打「重送任務」的 /v1/sign_tasks/resend', async () => {
+    const { calls, provider } = capture({ email_infos: [] });
+    await provider.resend('470', 'wang@example.com');
+    expect(calls.map((c) => c.path)).not.toContain('/v1/sign_tasks/resend');
+  });
+
+  it('重寄的錯誤原樣往外拋，不改寫成 sandbox 不支援', async () => {
+    await expect(failing('點點簽 API /v1/sign_tasks/email_request 失敗（403）：{"error_key":"task_not_accessible"}').resend('470', 'a@example.com')).rejects.toThrow(
+      'task_not_accessible'
+    );
+    await expect(failing('點點簽 API 失敗（500）').resend('470', 'a@example.com')).rejects.toThrow('點點簽 API 失敗（500）');
   });
 });
 

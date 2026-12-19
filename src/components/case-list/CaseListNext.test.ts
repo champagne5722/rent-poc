@@ -242,3 +242,10 @@ describe('租期篩選', () => {
     expect(idsOf(rows, [termRule(['2026-12-31', '2026-12-01'])])).toEqual(['a', 'b']);
   });
 });
+
+describe('新版案件列表的建立入口（#946）', () => {
+  it('頁首右側有「新增案件」：案件在資產底下建立，所以從這裡選資產（ADR-0113）', () => {
+    const t = page('a.admin@example.com');
+    expect(t).toContain('新增案件');
+  });
+});

@@ -160,9 +160,11 @@ describe('新版資產詳情（資料庫版）', () => {
     expect(t).toContain('主辦：安家租賃');
   });
 
-  it('資料庫的畫面先不顯示「新增案件」：沒有建立入口可去，舊版物件頁也已移除（#903，#946 到 #948 接回）', () => {
+  it('有「新增租賃案件」動作，沒有舊版物件頁（#946）；只列新版已有建立畫面的案件種類', () => {
     const html = live();
-    expect(html).not.toContain('新增案件');
+    expect(text(html)).toContain('新增租賃案件');
     expect(html).not.toContain('舊版物件頁');
+    const other = { ...detail, actions: [{ kind: 'management', label: '新增委託管理案件' }] } as never;
+    expect(renderToStaticMarkup(createElement(AssetDetailNext, { detail: other }))).not.toContain('新增委託管理案件');
   });
 });

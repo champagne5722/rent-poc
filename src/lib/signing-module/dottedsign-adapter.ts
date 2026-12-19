@@ -76,16 +76,13 @@ export function createDottedSignProvider(deps: {
       return link;
     },
 
-    // sandbox 不寄信，resend 一律回 403036（access_info.resend=false，見整合筆記），轉成看得懂的說明。
-    async resend(taskRef) {
-      try {
-        await postTaskId('/v1/sign_tasks/resend', taskRef);
-      } catch (e) {
-        if (e instanceof Error && e.message.includes('task_not_accessible')) {
-          throw new Error('點點簽拒絕重寄：sandbox 不提供 resend，正式環境才能驗證');
-        }
-        throw e;
-      }
+    // 重寄通知信。端點是 email_request（點點簽 1.0.13 新增），不是 /v1/sign_tasks/resend：
+    // 後者是「重送任務」，只有已結束的任務能用，進行中的任務一律回 403036（#1026 的根因，見整合筆記）。
+    async resend(taskRef, email) {
+      await request('/v1/sign_tasks/email_request', {
+        method: 'POST',
+        body: JSON.stringify({ task_id: Number(taskRef), email }),
+      });
     },
 
     async voidTask(taskRef) {

@@ -472,6 +472,7 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 - 驗證用的密碼由程式隨機產生，不寫進 repo、issue、PR 與任何紀錄。沒有人需要看到它。
 - `acceptance` 在 `deploy` 成功之後執行 `scripts/ci/demo-acceptance.mjs`：以 a.admin、haoju.admin、lin 三個示範帳號登入（驗證碼從 `/demo/otp` 取），檢查 a.admin 的案件列表與一件案件詳情、haoju.admin 的不動產詳情與刊登區、下載一份已簽 PDF 並確認內容是 PDF、前台 `/rent/search` 的地圖載入完成。
 - 結果寫在 workflow 的步驟摘要，每一項列通過或失敗與原因。有任何一項失敗時 workflow 失敗，摘要列出失敗項目。不回滾部署：要不要回滾由人看摘要決定（做法見「回滾」）。
+- 點點簽沙盒項目（#1026）：`acceptance` 另外檢查示範站連到點點簽沙盒。`/api/meta` 的 `mock` 必須是 `false`（repo variable `DOTTEDSIGN_ENABLED` 是 `true`）；從三個帳號各找簽署中的合約，`GET /api/contracts/<id>/sign-link` 必須回 200 且連結是點點簽的網址（證明種子送簽時任務真的建在沙盒），`POST /api/contracts/<id>/resend` 必須回 200 並帶 `resent_to`。這一項只呼叫示範站自己的 API，CI 不需要點點簽金鑰，也不改任何合約。「簽完到合約生效」沒有放進驗收，原因與替代方案見 `docs/dottedsign-integration.md` 的「部署後驗收與簽完」。
 - 前台地圖只在有標了位置的已發布租屋時才出現。示範站沒有這種租屋時，這一項會失敗並寫出原因。
 - 第二組不影響第一組：沒有設定 `DEMO_VERIFY_AUTH_PASSWORD` 時，第二組不存在。
 

@@ -225,6 +225,7 @@ describe.each(NEW_TYPES)('%s 經簽署模組走完', (type) => {
 
     expect(getSignLink).toHaveBeenCalledWith(expect.stringMatching(/^mock-/), PEOPLE.party_b.email, undefined);
     expect(resend).toHaveBeenCalledTimes(1);
+    expect(resend).toHaveBeenCalledWith(expect.stringMatching(/^mock-/), PEOPLE.party_b.email);
   });
 });
 

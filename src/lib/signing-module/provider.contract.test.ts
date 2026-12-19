@@ -99,7 +99,7 @@ function describeProviderContract(name: string, setup: () => ContractSetup) {
     it('重寄：有宣告不支援時以宣告的訊息拒絕，否則成功', async () => {
       const { provider } = setup();
       const { taskRef } = await provider.createTask({ subject, document, signers });
-      const result = provider.resend(taskRef);
+      const result = provider.resend(taskRef, signers[0].email);
       if (provider.unsupported.resend) {
         await expect(result).rejects.toThrow(provider.unsupported.resend);
       } else {

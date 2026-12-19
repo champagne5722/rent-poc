@@ -388,7 +388,7 @@ describe('任務比對與當前簽署人讀簽署任務', () => {
     const { subject, signing } = await sentWithOtherFields(liveProvider({ resend }));
 
     await expect(signing.resend(subject)).resolves.toEqual({ signer: WANG });
-    expect(resend).toHaveBeenCalledWith('470');
+    expect(resend).toHaveBeenCalledWith('470', 'tenant@example.com');
   });
 
   it('撤回', async () => {
@@ -680,7 +680,7 @@ describe('重寄', () => {
     await expect(moduleWith(liveProvider({ resend })).resend(subject)).resolves.toEqual({
       signer: { role: 'party_b', name: '王租客', email: 'tenant@example.com' },
     });
-    expect(resend).toHaveBeenCalledWith('470');
+    expect(resend).toHaveBeenCalledWith('470', 'tenant@example.com');
   });
 
   it('mock 模式回 409，即使合約不在簽署中也先回 mock 訊息', async () => {
@@ -994,7 +994,7 @@ describe('N 位簽署人經 seam 走完', () => {
     });
     expect(getSignLink).toHaveBeenCalledWith('470', 'manager@example.com', undefined);
     await expect(signing.resend(subject)).resolves.toEqual({ signer: practitioner });
-    expect(resend).toHaveBeenCalledWith('470');
+    expect(resend).toHaveBeenCalledWith('470', 'manager@example.com');
   });
 
   it('webhook 帶事件時間時，記為簽署時間', async () => {
