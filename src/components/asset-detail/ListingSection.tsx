@@ -14,13 +14,14 @@ import { Button } from '@/components/reui/ui/button';
 import { NativeSelect } from '@/components/reui/ui/native-select';
 import type { ApiCallResult } from '@/lib/api-call';
 import type { AssetListingView } from '@/lib/asset-detail/listing';
-import { LISTING_TEXT, listingActions, locationReminder, markedLocationOf, publishConfirmRows, publishListingRequest, unlistListingRequest, unlistReasonText } from '@/lib/listings/display';
+import { LISTING_TEXT, listingActions, locationReminder, markedLocationOf, publishBlockedReason, publishConfirmRows, publishListingRequest, unlistListingRequest, unlistReasonText } from '@/lib/listings/display';
 import type { Listing } from '@/lib/listings/repository';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { statusPresentation } from '@/lib/status-presentation';
 import ListingForm from './ListingForm';
 import ListingPhotos from './ListingPhotos';
 
+const PUBLISH_REASON_ID = 'listing-publish-reason';
 const money = (n: number) => `$${n.toLocaleString('en-US')}`;
 const dash = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '—' : v);
 
@@ -82,7 +83,9 @@ export default function ListingSection({ view }: { view: AssetListingView }) {
   const status = listing ? statusPresentation('listing', listing.status) : null;
   const unlistReason = listing ? unlistReasonText(listing) : null;
   const needBroker = Boolean(listing && canPublish && actions?.publish && brokers);
-  const publishDisabled = working || (needBroker && broker === '');
+  // 條件不齊時停用發布並在按鈕旁寫原因（#985）。伺服端的 409 還在，畫面只是第一道
+  const publishReason = listing && canPublish && actions?.publish ? publishBlockedReason(listing, place.area) : null;
+  const publishDisabled = working || (needBroker && broker === '') || publishReason !== null;
 
   return (
     <section aria-label={LISTING_TEXT.cardTitle}>
@@ -96,10 +99,15 @@ export default function ListingSection({ view }: { view: AssetListingView }) {
               {LISTING_TEXT.editButton}
             </Button>
           )}
+          {publishReason && (
+            <span id={PUBLISH_REASON_ID} className="text-xs text-muted-foreground">
+              {publishReason}
+            </span>
+          )}
           {listing && canPublish && actions?.publish && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button size="sm" variant="outline" disabled={publishDisabled} aria-busy={working}>
+                <Button size="sm" variant="outline" disabled={publishDisabled} aria-busy={working} aria-describedby={publishReason ? PUBLISH_REASON_ID : undefined}>
                   {LISTING_TEXT.publishButton}
                 </Button>
               </AlertDialogTrigger>
@@ -166,7 +174,7 @@ export default function ListingSection({ view }: { view: AssetListingView }) {
                 <p className="text-xs text-muted-foreground">{brokers.length === 0 ? '目前沒有可簽章的經紀人，請先到執業主體頁完成人員的核對。' : '發布前必須指定，平台會記下這位經紀人與確認的時間。'}</p>
               </div>
             )}
-            {blockedReason ? <p className="text-sm text-muted-foreground">{blockedReason}</p> : reminder && <p className="text-sm text-muted-foreground">{reminder}</p>}
+            {blockedReason ? <p className="text-sm text-muted-foreground">{blockedReason}</p> : reminder && !publishReason && <p className="text-sm text-muted-foreground">{reminder}</p>}
           </>
         ) : (
           <div className="flex flex-col items-start gap-2 text-sm">

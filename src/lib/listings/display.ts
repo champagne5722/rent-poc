@@ -39,6 +39,7 @@ export const LISTING_TEXT = {
     summaryMissing: '還沒有標位置',
     notOnMap: '這筆刊登還沒有標位置，不會出現在地圖上。',
     needBeforePublish: '這筆刊登還沒有標位置，標好位置後才能發布。',
+    areaUnreadable: '物件地址讀不到縣市與鄉鎮市區，修正物件地址後才能發布。',
   },
 } as const;
 
@@ -102,6 +103,17 @@ export function publishConfirmRows(listing: Pick<Listing, 'title' | 'rent' | 'pu
   ];
   if (brokerName) rows.push(['指定的經紀人', brokerName]);
   return rows;
+}
+
+/**
+ * 還不能發布的原因；條件齊了是 null。畫面用它停用「發布」並在按鈕旁寫原因（#985）。
+ * 順序與發布 API 的檢查相同（先地址、再位置）。伺服端的 409 維持不變：畫面是第一道，伺服器是第二道。
+ * area 是物件地址讀出的縣市加鄉鎮市區，讀不到是 null。
+ */
+export function publishBlockedReason(listing: Pick<Listing, 'marked_lat' | 'marked_lng'>, area: string | null): string | null {
+  if (!area) return LISTING_TEXT.location.areaUnreadable;
+  if (!markedLocationOf(listing)) return LISTING_TEXT.location.needBeforePublish;
+  return null;
 }
 
 /** 沒有標位置時的提醒：刊登中寫不會出現在地圖上，其他狀態寫標好才能發布。標好了就不提醒。 */
