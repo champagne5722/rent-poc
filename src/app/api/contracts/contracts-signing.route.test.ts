@@ -60,6 +60,7 @@ const json = (res: Response) => res.json() as Promise<Record<string, any>>; // e
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (method: string, payload?: unknown) =>
   new NextRequest('http://localhost/api/contracts/x', { method, body: payload === undefined ? undefined : JSON.stringify(payload) });
+const voidReq = (reason: unknown = '金額打錯，要改租金') => req('POST', { reason });
 const snap = async (res: Response) => ({ status: res.status, body: await res.text() });
 const NOT_FOUND = { status: 404, body: JSON.stringify({ error: '合約不存在' }) };
 
@@ -197,23 +198,40 @@ describe('簽署流程：mock advance 推進、撤回、下載', () => {
     expect(events.at(-1)).toMatchObject({ type: 'declined', actor: 'party_b', note: '租金認知有落差' });
   });
 
-  it('撤回：回 { data: { id } }，狀態已撤回；之後複製會記衍生關聯', async () => {
+  it('撤回：回 { data: { id } }，狀態已撤回；原因（去除前後空白）寫進同一筆歷程', async () => {
     const id = await sentContract();
-    const res = await voidContract(req('POST'), ctx(id));
+    const res = await voidContract(voidReq('  金額打錯，要改租金  '), ctx(id));
     expect(await json(res)).toEqual({ data: { id } });
     expect(await statusOf(id)).toBe('voided');
     expect(await eventTypes(id)).toEqual(['created', 'sent', 'voided']);
+    const events = (await json(await getEvents(req('GET'), ctx(id)))).data;
+    expect(events.at(-1)).toMatchObject({ type: 'voided', actor: 'landlord', note: '撤回原因：金額打錯，要改租金' });
+  });
+
+  it('沒有原因、全空白、超過 200 字都回 400，合約狀態與歷程不變', async () => {
+    const id = await sentContract();
+    for (const body of [undefined, {}, { reason: '' }, { reason: '   ' }, { reason: 5 }]) {
+      const res = await voidContract(req('POST', body), ctx(id));
+      expect(res.status).toBe(400);
+      expect((await json(res)).error).toBe('請填寫撤回原因');
+    }
+    const tooLong = await voidContract(voidReq('字'.repeat(201)), ctx(id));
+    expect(tooLong.status).toBe(400);
+    expect((await json(tooLong)).error).toBe('撤回原因不得超過 200 字');
+    expect(await statusOf(id)).toBe('awaiting_tenant');
+    expect(await eventTypes(id)).toEqual(['created', 'sent']);
+    expect((await voidContract(voidReq('字'.repeat(200)), ctx(id))).status).toBe(200);
   });
 
   it('草稿不能撤回：409 與訊息；別的組織與格式錯誤的 ID 回 404', async () => {
     const id = await readyDraft();
-    expect(await snap(await voidContract(req('POST'), ctx(id)))).toEqual({
+    expect(await snap(await voidContract(voidReq(), ctx(id)))).toEqual({
       status: 409,
       body: JSON.stringify({ error: '僅簽署中的合約可撤回' }),
     });
     actAs(kit.orgB);
-    expect(await snap(await voidContract(req('POST'), ctx(id)))).toEqual(NOT_FOUND);
-    expect(await snap(await voidContract(req('POST'), ctx('abc')))).toEqual(NOT_FOUND);
+    expect(await snap(await voidContract(voidReq(), ctx(id)))).toEqual(NOT_FOUND);
+    expect(await snap(await voidContract(voidReq(), ctx('abc')))).toEqual(NOT_FOUND);
   });
 
   it('mock advance 的 contract_id 不是 ULID 或不存在時回同一個 404', async () => {

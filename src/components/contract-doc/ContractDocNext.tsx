@@ -9,6 +9,7 @@ import { Button } from '@/components/reui/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
+import { CopyButton, VoidButton } from './DocActionButtons';
 import { DOC_ACTION_LABELS, type DocActionKey } from '@/lib/contract-doc/actions';
 import type { ContractDocView, SignStatus } from '@/lib/contract-doc/view';
 import { NAV_LABEL } from '@/lib/nav/labels';
@@ -61,14 +62,19 @@ function actionHref(id: string, key: DocActionKey): { href: string; page: boolea
   }
 }
 
-function DocActions({ id, keys }: { id: string; keys: readonly DocActionKey[] }) {
+/** 用按鈕與確認視窗做的操作（#943）：不是連結，所以不在 actionHref 裡。 */
+const BUTTON_ACTIONS: readonly DocActionKey[] = ['copy', 'void'];
+
+function DocActions({ id, documentName, keys }: { id: string; documentName: string; keys: readonly DocActionKey[] }) {
   const links = keys.flatMap((key) => {
     const target = actionHref(id, key);
     return target ? [{ key, ...target }] : [];
   });
-  if (links.length === 0) return null;
+  if (links.length === 0 && !keys.some((key) => BUTTON_ACTIONS.includes(key))) return null;
+  // 順序：下一步的主要動作（複製為新草稿）排第一，下載與預覽居中，危險動作（撤回）排最後
   return (
     <>
+      {keys.includes('copy') && <CopyButton id={id} />}
       {links.map(({ key, href, page }) => (
         <Button key={key} asChild size="sm" variant={key === 'edit' ? 'default' : 'outline'}>
           {page ? (
@@ -80,6 +86,7 @@ function DocActions({ id, keys }: { id: string; keys: readonly DocActionKey[] })
           )}
         </Button>
       ))}
+      {keys.includes('void') && <VoidButton id={id} documentName={documentName} />}
     </>
   );
 }
@@ -92,9 +99,11 @@ export interface ContractDocNextProps {
   account?: string;
   /** 示範資料才有：看得到這件案件的示範帳號。資料庫的合約不帶。 */
   accounts?: readonly { email: string; label: string }[];
+  /** 剛完成的操作的回饋，例如複製為新草稿後導過來。 */
+  notice?: string;
 }
 
-export default function ContractDocNext({ doc, account, accounts }: ContractDocNextProps) {
+export default function ContractDocNext({ doc, account, accounts, notice }: ContractDocNextProps) {
   const router = useRouter();
   const [pending, startSwitch] = useTransition();
   const demo = account !== undefined && accounts !== undefined ? { account, accounts } : null;
@@ -104,7 +113,7 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
   const signed = doc.signing.filter((s) => s.status === 'signed').length;
   const { nextStep } = doc;
   // 刊登中的刊登連到前台的刊登頁（/rent/listings/[id]，#914）；前台只讀刊登中的，下架與草稿連過去是 404，所以只寫文字。示範資料的刊登沒有對應的頁面可開，同樣只寫文字
-  const related = [doc.derivedFrom, doc.conditionReport, doc.listing && !(doc.listingId && doc.listingPublished) && `連到的刊登：${doc.listing}`, doc.signingRecord.label].filter((x): x is string => Boolean(x));
+  const related = [doc.derivedFromId ? null : doc.derivedFrom, doc.conditionReport, doc.listing && !(doc.listingId && doc.listingPublished) && `連到的刊登：${doc.listing}`, doc.signingRecord.label].filter((x): x is string => Boolean(x));
 
   return (
     <WorkspaceFrame
@@ -125,9 +134,9 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
         </>
       }
       actions={
-        !demo && doc.actions.every((key) => actionHref(doc.id, key) === null) ? undefined : (
+        !demo && doc.actions.every((key) => actionHref(doc.id, key) === null && !BUTTON_ACTIONS.includes(key)) ? undefined : (
         <>
-          <DocActions id={doc.id} keys={doc.actions} />
+          <DocActions id={doc.id} documentName={doc.documentName} keys={doc.actions} />
           {demo && (
             <div className="min-w-0" aria-busy={pending}>
               <Select value={demo.account} onValueChange={switchAccount}>
@@ -149,6 +158,11 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
       }
       aside={{ facts: doc.facts }}
     >
+      {notice && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {notice}
+        </p>
+      )}
       <NextStepLine headline={nextStep.headline} owner={nextStep.owner} tone={nextStep.tone} />
 
       <Section title="當事人">
@@ -253,6 +267,23 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
               <span className="shrink-0 text-xs text-muted-foreground">{d.statusLabel}</span>
             </li>
           ))}
+          {doc.derivedFromId && (
+            <li className={ROW}>
+              <span className="w-[6em] shrink-0 text-muted-foreground">衍生自</span>
+              <Link href={`/contracts/${encodeURIComponent(doc.derivedFromId)}${query(account)}`} className="min-w-0 break-words underline underline-offset-2">
+                已撤回的前一份合約 #{doc.derivedFromId.slice(-6)}
+              </Link>
+            </li>
+          )}
+          {doc.derivedContracts?.map((d) => (
+            <li key={d.id} className={ROW}>
+              <span className="w-[6em] shrink-0 text-muted-foreground">衍生的新草稿</span>
+              <Link href={`/contracts/${encodeURIComponent(d.id)}${query(account)}`} className="min-w-0 break-words underline underline-offset-2">
+                合約 #{d.id.slice(-6)}
+                <span className="text-muted-foreground">（{d.statusLabel}）</span>
+              </Link>
+            </li>
+          ))}
           {doc.listingId && doc.listingPublished && (
             <li className={ROW}>
               <span className="w-[6em] shrink-0 text-muted-foreground">連到的刊登</span>
@@ -273,8 +304,17 @@ export default function ContractDocNext({ doc, account, accounts }: ContractDocN
         <ol className="border-t">
           {doc.history.map((h, index) => (
             <li key={`${h.on}-${h.label}-${index}`} className={ROW}>
-              <span className="w-[7em] shrink-0 tabular-nums text-muted-foreground">{h.on}</span>
-              <span className="min-w-0 flex-1 break-words">{h.label}</span>
+              <span className="w-[7em] shrink-0 tabular-nums text-muted-foreground">
+                {h.on}
+                {h.time && <span className="block text-xs">{h.time}</span>}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="break-words">
+                  {h.label}
+                  {h.actor && <span className="text-muted-foreground">（{h.actor}）</span>}
+                </p>
+                {h.note && <p className="mt-0.5 break-words text-xs text-muted-foreground">{h.note}</p>}
+              </div>
             </li>
           ))}
         </ol>

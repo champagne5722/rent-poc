@@ -136,6 +136,11 @@ export interface SaveFilesOptions {
 }
 
 // 送簽的選項
+/** 撤回的選項。reason 是使用者填的撤回原因，寫進撤回事件（目前只有合約的歷程用它）。 */
+export interface VoidOptions {
+  reason?: string;
+}
+
 export interface SendOptions {
   // 簽署方式。沒給時是線上（模組的預設服務商）。紙本要模組有啟用 paper 服務商。
   method?: SigningMethod;
@@ -307,13 +312,13 @@ export function createSigningModule({
   // 所以這時撤回不接受並回 409，已完成的簽署標的不會被改成已撤回。
   // 使用者手動撤回與 afterOutcome 的 tools.voidTask 走同一條路徑。組織脈絡由呼叫端給：
   // 手動撤回是請求的脈絡，webhook 與排程裡的自動撤回是該事件所屬的組織。
-  async function voidTaskIn(ctx: OrgContext, subject: SigningSubject): Promise<void> {
+  async function voidTaskIn(ctx: OrgContext, subject: SigningSubject, options: VoidOptions = {}): Promise<void> {
     const plan = await db.inOrg(ctx, async (tx) => {
       const subscriber = await requireSubscriber(tx, subject);
       const task = await findSignTask(tx, subject);
       if (!task) {
         // 沒有服務商任務，沒有外部呼叫，在同一個交易直接撤回
-        await subscriber.voidWithoutTask(tx, subject);
+        await subscriber.voidWithoutTask(tx, subject, options.reason);
         return null;
       }
       if (task.status !== 'in_progress') throw new SigningRefusal(409, `僅簽署中的${subscriber.label}可撤回`);
@@ -323,7 +328,7 @@ export function createSigningModule({
     });
     if (!plan) return;
 
-    const result = await dispatchOutbox(ctx, plan.outboxId);
+    const result = await dispatchOutbox(ctx, plan.outboxId, options.reason);
     if (result.kind === 'not_claimed') throw new SigningRefusal(409, '撤回處理中，請稍後再試');
     if (result.kind === 'failed') throw dispatchFailure(plan.subscriber, '撤回', result);
     if (result.kind === 'skipped') throw new SigningRefusal(409, `僅簽署中的${plan.subscriber.label}可撤回`);
@@ -422,7 +427,8 @@ export function createSigningModule({
   // 派送一列撤回或重寄的 outbox。請求內的第一次派送與排程的重試共用。
   // 認領（pending 轉 sending）在第一個交易，服務商呼叫在交易外，結果在第二個交易寫回：
   // 撤回成功時，進度、合約狀態、歷程與 outbox 完成標記同一個交易。
-  async function dispatchOutbox(ctx: OrgContext, outboxId: string): Promise<DispatchResult> {
+  // voidReason 只有請求內的第一次撤回派送帶得到（outbox 沒有存原因的欄位）；排程重試的撤回沒有原因。
+  async function dispatchOutbox(ctx: OrgContext, outboxId: string, voidReason?: string): Promise<DispatchResult> {
     const claimed = await db.inOrg(ctx, async (tx) => {
       const row = await claimOutbox(tx, outboxId);
       if (!row) return null;
@@ -457,7 +463,7 @@ export function createSigningModule({
     }
 
     // 撤回事件的準備在交易外做（MIL-70）。重寄不套用事件
-    const voidedEvent: SigningEvent = { type: 'voided' };
+    const voidedEvent: SigningEvent = { type: 'voided', ...(voidReason ? { reason: voidReason } : {}) };
     const prep = row.action === 'void_sign_task' ? await prepareEvent(ctx, row.subject, subscriber, voidedEvent) : undefined;
     const voided: { outcome: ProgressOutcome | null } = { outcome: null };
     let result: DispatchResult;
@@ -656,7 +662,7 @@ export function createSigningModule({
       return { signer };
     },
 
-    voidTask: async (subject: SigningSubject) => voidTaskIn(await db.requestOrg(), subject),
+    voidTask: async (subject: SigningSubject, options?: VoidOptions) => voidTaskIn(await db.requestOrg(), subject, options),
 
     // 排程（MIL-86 的 drain-outbox）與測試用：派送一列，或處理一個組織到期的列。
     // 這個模組不知道有哪些組織，組織清單由呼叫端從 control 取得（ADR-0020 決議 7）。

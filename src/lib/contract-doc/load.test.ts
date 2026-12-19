@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST as copyRoute } from '@/app/api/contracts/[id]/copy/route';
 import { POST as createContractRoute } from '@/app/api/contracts/route';
 import { POST as createProperty } from '@/app/api/properties/route';
 import { GET as listInquiries } from '@/app/api/inquiries/route';
@@ -152,5 +153,56 @@ describe('loadContractDoc', () => {
     expect(result.doc.actions).toContain('signed_pdf');
     expect(result.doc.actions).toContain('preview_pdf');
     expect(result.doc.actions).not.toContain('edit');
+  });
+  describe('衍生鏈與操作區（#943，ADR-0006）', () => {
+    const setStatus = (contractId: string, status: string) =>
+      kit.asOwner(async (db) => {
+        await db.query(`SELECT set_config('app.org_id', $1, false)`, [kit.orgA]);
+        await db.query(`UPDATE org.contracts SET status = $2 WHERE id = $1`, [contractId, status]);
+      });
+    const copyOf = async (id: string) => ((await (await copyRoute(new NextRequest('http://localhost/x', { method: 'POST' }), { params: Promise.resolve({ id }) })).json()) as { data: { id: string } }).data.id;
+    const docOf = async (id: string) => {
+      const r = await loadContractDoc(id);
+      if (r.kind !== 'ok') throw new Error('應該讀得到');
+      return r.doc;
+    };
+
+    it('撤回後複製：來源頁連到新草稿，新草稿頁連回來源；兩頁都有各自的操作', async () => {
+      const { contractId } = await newDraft();
+      await setStatus(contractId, 'voided');
+      const newId = await copyOf(contractId);
+      const source = await docOf(contractId);
+      const draft = await docOf(newId);
+      expect(source.derivedContracts).toEqual([{ id: newId, statusLabel: '草稿' }]);
+      expect(source.derivedFromId).toBeNull();
+      expect(source.actions).toEqual(['copy', 'preview_pdf']);
+      expect(draft.derivedFromId).toBe(contractId);
+      expect(draft.derivedContracts).toEqual([]);
+      expect(draft.actions).toEqual(['preview_pdf']);
+    });
+
+    it('拒簽後複製：兩頁都不顯示衍生關聯', async () => {
+      const { contractId } = await newDraft();
+      await setStatus(contractId, 'declined');
+      const newId = await copyOf(contractId);
+      const source = await docOf(contractId);
+      const draft = await docOf(newId);
+      expect(source.derivedContracts).toEqual([]);
+      expect(source.derivedFromId).toBeNull();
+      expect(draft.derivedFromId).toBeNull();
+      expect(draft.derivedFrom).toBeNull();
+      expect(source.actions).toContain('copy');
+    });
+
+    it('簽署中有撤回；案件成員與 viewer 看不到撤回與複製', async () => {
+      const { contractId } = await newDraft();
+      await setStatus(contractId, 'awaiting_tenant');
+      expect((await docOf(contractId)).actions).toContain('void');
+      await setStatus(contractId, 'voided');
+      actAsContext({ kind: 'org', orgId: kit.orgA, hasPracticeEntity: false, userId: TEST_USER_ID, partyId: TEST_PARTY_ID, role: 'viewer', requestId: 'test' });
+      expect((await docOf(contractId)).actions).toEqual(['preview_pdf']);
+      await setStatus(contractId, 'awaiting_tenant');
+      expect((await docOf(contractId)).actions).toEqual(['preview_pdf']);
+    });
   });
 });

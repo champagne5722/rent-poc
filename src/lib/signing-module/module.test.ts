@@ -712,6 +712,25 @@ describe('撤回', () => {
     expect((await statusOf(subject.id))).toBe('voided');
   });
 
+  it('帶原因撤回：原因與狀態變更同一筆歷程（有簽署任務）', async () => {
+    const subject = await seed('awaiting_landlord', '470');
+    await moduleWith(liveProvider({ voidTask: async () => {} })).voidTask(subject, { reason: '租金打錯' });
+    const last = (await eventsOf(subject.id)).at(-1);
+    expect(last).toMatchObject({ type: 'voided', actor: 'landlord', note: '撤回原因：租金打錯' });
+  });
+
+  it('帶原因撤回：沒有任務編號的舊資料也記原因', async () => {
+    const subject = await seed('awaiting_tenant');
+    await moduleWith(liveProvider()).voidTask(subject, { reason: '舊資料撤回' });
+    expect((await eventsOf(subject.id)).at(-1)).toMatchObject({ type: 'voided', note: '撤回原因：舊資料撤回' });
+  });
+
+  it('沒帶原因的撤回（排程重試、服務商事件）維持沒有備註', async () => {
+    const subject = await seed('awaiting_tenant', 'mock-1-abc');
+    await moduleWith().voidTask(subject);
+    expect((await eventsOf(subject.id)).at(-1)).toMatchObject({ type: 'voided', note: null });
+  });
+
   it('mock 模式也能撤回', async () => {
     const subject = (await seed('awaiting_tenant', 'mock-1-abc'));
     await moduleWith().voidTask(subject);

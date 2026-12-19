@@ -65,8 +65,15 @@ export interface ContractDocView {
   /** 連到的刊登正在刊登中。前台只讀刊登中的，不是刊登中就不連過去。 */
   listingPublished: boolean;
   derivedFrom: string | null;
+  /**
+   * 衍生鏈的連結（#943，ADR-0006）。derivedFromId：這份草稿衍生自哪份合約（只有撤回後複製才有，拒簽後複製沒有）。
+   * derivedContracts：從這份已撤回的合約複製出來的新草稿們。示範資料不帶。
+   */
+  derivedFromId?: string | null;
+  derivedContracts?: { id: string; statusLabel: string }[];
   linkedDocuments: { title: string; statusLabel: string }[];
-  history: { on: string; label: string }[];
+  /** time 是台北時間的時分；actor 是行為者的稱謂；note 是備註（撤回原因、拒簽原因）。示範資料只有 on 與 label。 */
+  history: { on: string; label: string; time?: string; actor?: string; note?: string | null }[];
   signingRecord: { downloadable: boolean; label: string };
   /**
    * 操作區要顯示的操作（#941）：合約狀態與登入者權限的對照結果，只含已接上的。

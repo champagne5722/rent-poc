@@ -164,7 +164,7 @@ describe('viewer：寫入被拒（有 ID 的物件與「不存在」同一個回
       (id) => reviewDelivery(req('POST', { delivered_on: '2026-01-01' }), ctx(id)),
       (id) => copyContract(req('POST'), ctx(id)),
       (id) => putPractitioners(req('PUT', { assignments: [] }), ctx(id)),
-      (id) => voidContract(req('POST'), ctx(id)),
+      (id) => voidContract(req('POST', { reason: '測試撤回' }), ctx(id)),
       (id) => resend(req('POST'), ctx(id)),
       (id) => getSignLink(req('GET'), ctx(id)),
       (id) => refetchFiles(req('POST'), ctx(id)),
@@ -229,6 +229,7 @@ describe('委託標的清單與簽署中失效紀錄', () => {
   it('複製委託管理合約為新草稿：委託標的清單跟著複製；複製租賃合約時留在同一案件', async () => {
     const { propertyId, contractId } = await seedManagement(kit.orgA);
     await putMandateItems(req('PUT', { items: [{ propertyId, scopes: ['repair', 'handover'] }] }), ctx(contractId));
+    await markVoided(kit.orgA, contractId);
     const copied = await copyContract(req('POST'), ctx(contractId));
     expect(copied.status).toBe(201);
     const newId = (await json(copied)).data.id as string;
@@ -236,6 +237,7 @@ describe('委託標的清單與簽署中失效紀錄', () => {
     expect(items).toEqual([expect.objectContaining({ propertyId, scopes: ['repair', 'handover'] })]);
 
     const lease = await seed(kit.orgA);
+    await markVoided(kit.orgA, lease.contractId);
     const leaseCopy = await json(await copyContract(req('POST'), ctx(lease.contractId)));
     const { withTx } = await import('@/lib/pg/database');
     const caseOf = (id: string) =>
@@ -269,12 +271,19 @@ describe('委託標的清單與簽署中失效紀錄', () => {
   });
 });
 
+// 複製只收已撤回與已拒簽的合約（#943）：測試直接把草稿設成已撤回，再走複製的 route
+const markVoided = async (orgId: string, contractId: string) => {
+  const { withTx } = await import('@/lib/pg/database');
+  await withTx({ kind: 'org', orgId }, (tx) => tx.query("UPDATE org.contracts SET status = 'voided' WHERE id = $1", [contractId]));
+};
+
 describe('staff：寫入成功', () => {
   it('修改物件與合約草稿、送簽前的複製與指派', async () => {
     const { propertyId, contractId } = await seed(kit.orgA);
     actAsRole(kit.orgA, 'staff');
     expect((await putProperty(req('PUT', { ...PROPERTY_BODY, note: '改過' }), ctx(propertyId))).status).toBe(200);
     expect((await putContract(req('PUT', { fields: { landlordName: '林房東' } }), ctx(contractId))).status).toBe(200);
+    await markVoided(kit.orgA, contractId);
     expect((await copyContract(req('POST'), ctx(contractId))).status).toBe(201);
   });
 
@@ -302,7 +311,7 @@ describe('別的組織的資料與不存在的資料：回應逐位元相同（P
     ['POST 複製', (id) => copyContract(req('POST'), ctx(id))],
     ['GET 指派', (id) => getPractitioners(req('GET'), ctx(id))],
     ['PUT 指派', (id) => putPractitioners(req('PUT', { assignments: [] }), ctx(id))],
-    ['POST 撤回', (id) => voidContract(req('POST'), ctx(id))],
+    ['POST 撤回', (id) => voidContract(req('POST', { reason: '測試撤回' }), ctx(id))],
     ['POST 重寄', (id) => resend(req('POST'), ctx(id))],
     ['GET 簽署連結', (id) => getSignLink(req('GET'), ctx(id))],
     ['GET 文件清單', (id) => getFiles(req('GET'), ctx(id))],
