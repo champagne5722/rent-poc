@@ -3,6 +3,7 @@
 // 資產詳情的「刊登」區（#965，ADR-0101）：顯示這個租賃單位的刊登狀態，並能建立、修改、管理照片、發布、下架。
 // 沒有刊登時建立；有刊登時顯示狀態、內容與下架原因。能做的才有按鈕；不能做的寫原因，不給會失敗的按鈕。
 // 被 API 擋下的原因（物件未核對、單位已出租、地址讀不到、禁用字串、沒有標位置）原文顯示 API 回的訊息，畫面不預判。
+// 發布與下架都先出確認視窗（#984）：發布讓前台任何人都看得到，視窗列出會公開的標題、租金、位置與指定的經紀人。
 // 建立與修改的欄位 9 個，放在側邊抽屜（ListingForm）。動作的結果寫在區塊裡的狀態文字，成功後重新讀取頁面。
 
 import { useState, useTransition } from 'react';
@@ -13,7 +14,7 @@ import { Button } from '@/components/reui/ui/button';
 import { NativeSelect } from '@/components/reui/ui/native-select';
 import type { ApiCallResult } from '@/lib/api-call';
 import type { AssetListingView } from '@/lib/asset-detail/listing';
-import { LISTING_TEXT, listingActions, locationReminder, markedLocationOf, publishListingRequest, unlistListingRequest, unlistReasonText } from '@/lib/listings/display';
+import { LISTING_TEXT, listingActions, locationReminder, markedLocationOf, publishConfirmRows, publishListingRequest, unlistListingRequest, unlistReasonText } from '@/lib/listings/display';
 import type { Listing } from '@/lib/listings/repository';
 import { formatTaipeiDateTime } from '@/lib/ownership/format';
 import { statusPresentation } from '@/lib/status-presentation';
@@ -96,9 +97,31 @@ export default function ListingSection({ view }: { view: AssetListingView }) {
             </Button>
           )}
           {listing && canPublish && actions?.publish && (
-            <Button size="sm" variant="outline" disabled={publishDisabled} aria-busy={working} onClick={() => void run(() => publishListingRequest(listing.id, broker || undefined), LISTING_TEXT.published)}>
-              {LISTING_TEXT.publishButton}
-            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button size="sm" variant="outline" disabled={publishDisabled} aria-busy={working}>
+                  {LISTING_TEXT.publishButton}
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{LISTING_TEXT.publishConfirm.title}</AlertDialogTitle>
+                  <AlertDialogDescription>{LISTING_TEXT.publishConfirm.description}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <dl className="grid grid-cols-[7em_1fr] gap-x-3 gap-y-1.5 text-sm">
+                  {publishConfirmRows(listing, brokers?.find((b) => b.employmentId === broker)?.name ?? null).map(([label, value]) => (
+                    <div key={label} className="contents">
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd className="min-w-0 break-words">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{LISTING_TEXT.publishConfirm.cancel}</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => void run(() => publishListingRequest(listing.id, broker || undefined), LISTING_TEXT.published)}>{LISTING_TEXT.publishConfirm.ok}</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           )}
           {listing && canEdit && actions?.unlist && (
             <AlertDialog>

@@ -4,7 +4,9 @@ import {
   createListingRequest,
   listingActions,
   listingBody,
+  LISTING_TEXT,
   listingFormInitial,
+  publishConfirmRows,
   publishListingRequest,
   unlistListingRequest,
   unlistReasonText,
@@ -153,5 +155,26 @@ describe('沒有刊登權的原因', () => {
     const { fetcher, calls } = fakeFetch(200, { data: { id: 'L1' } });
     await publishListingRequest('L1', 'E1', fetcher);
     expect(JSON.parse(calls[0].init.body as string)).toEqual({ broker_employment_id: 'E1' });
+  });
+});
+
+// #984：按「發布」前的確認視窗內容。發布讓前台任何人都看得到，所以先列出會公開的內容。
+describe('publishConfirmRows', () => {
+  const L = { title: '大安區捷運旁兩房', rent: 22000, public_address: '臺北市大安區和平東路' };
+
+  it('列出刊登標題、租金、公開位置', () => {
+    expect(publishConfirmRows(L, null)).toEqual([
+      ['刊登標題', '大安區捷運旁兩房'],
+      ['租金', '$22,000'],
+      ['公開位置', '臺北市大安區和平東路'],
+    ]);
+  });
+
+  it('有指定經紀人時多一列', () => {
+    expect(publishConfirmRows(L, '王經紀').at(-1)).toEqual(['指定的經紀人', '王經紀']);
+  });
+
+  it('確認視窗的文字：標題、按鈕', () => {
+    expect(LISTING_TEXT.publishConfirm).toMatchObject({ title: '確定發布這筆刊登？', ok: '發布', cancel: '取消' });
   });
 });
