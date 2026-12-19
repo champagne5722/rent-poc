@@ -1,6 +1,7 @@
 import type { CaseKind } from '../case-model';
 import type { StatusTone } from '../status-presentation';
 import type { DocActionKey } from './actions';
+import type { DraftSendPlan } from './send-plan';
 
 // 新版文件頁的資料形狀（#875，規格 docs/research/rebuild-845/mock-data-spec-2026-12-17.md 的 4.6）。
 // 合約是案件底下的文件，沒有自己的列表。畫面吃這個形狀；資料庫的資料由 derive.ts 換成這個形狀（#914），還沒寫入資料庫的部分仍由示範資料換成。
@@ -80,6 +81,11 @@ export interface ContractDocView {
    * 示範資料是空陣列；沒有寫入權限的人只拿到讀取操作（預覽、下載）。
    */
   actions: DocActionKey[];
+  /**
+   * 草稿的送簽前判斷（#945）：還差的項目，與送簽確認視窗要列的簽署順序。
+   * 只有草稿而且有寫入權限的人才帶；其餘是 null 或不帶（沒有寫入權限的人不拿到簽署人姓名與缺項）。示範資料不帶。
+   */
+  sendPlan?: DraftSendPlan | null;
   /**
    * 目前簽署人（#944）：重寄簽署通知的確認視窗要顯示姓名與 email，取得簽署連結的按鈕要寫姓名。
    * 只在兩個操作會出現時帶（簽署中、線上簽署、有寫入權限）；沒有寫入權限的人不帶，email 不離開伺服器。

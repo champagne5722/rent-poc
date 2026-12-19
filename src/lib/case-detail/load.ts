@@ -19,7 +19,10 @@ import { documentNameOfBound } from '../contract-clauses';
 import { memberReadsContractDoc } from '../contract-doc/member-view';
 import { contractStatusLabel } from '../status-presentation';
 import type { ContractType } from '../labels';
-import type { CaseDetailDeadline, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
+import { caseMainActionKeys, primaryDocAction, visibleDocActionKeys } from '../contract-doc/actions';
+import type { DocPermissions } from '../contract-doc/permissions';
+import { draftSendPlan } from '../contract-doc/send-plan';
+import type { CaseDetailDeadline, CaseMainAction, CaseDetailItem, CaseDetailMember, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from './view';
 
 // 新版案件詳情的資料庫讀取（#913）。一個交易內讀出案件、標的、當事人、前提與文件項目，換成 case-model 的 CaseFacts，
 // 再交給和示範資料同一組推導函式（derive.ts）。看得到什麼由資料庫的 RLS 決定：這裡不另做權限判斷，只在讀不到的地方留空。
@@ -197,6 +200,33 @@ async function readMemberDocuments(tx: OrgTx, record: CaseRecord): Promise<CaseD
   return rows.map((r) => ({ contractId: r.id, title: documentNameOfBound(r.contract_type, r.fields), statusLabel: contractStatusLabel(r.status, r.contract_type) }));
 }
 
+/**
+ * 主要動作（#945）：下一步那一項合約文件的操作，和文件頁用同一個函式（visibleDocActionKeys），再取案件詳情放的三種。
+ * 前提還沒生效時，下一步是等前提，不放送簽。沒有權限、項目不是合約、或沒有動作也沒有缺項可列時回 undefined。
+ */
+async function readMainAction(tx: OrgTx, item: CaseDetailItem | undefined, waiting: boolean, now: Date, read: NonNullable<ReadCaseDetailInput['can']>['contractActions']): Promise<CaseMainAction | undefined> {
+  if (!item?.documentId || waiting || !read) return undefined;
+  const contract = await getContract(tx, item.documentId);
+  if (!contract) return undefined;
+  const permissions = await read(tx, contract.id);
+  if (!permissions.canWrite) return undefined;
+  const mandateItems = contract.contract_type === 'management' ? await getMandateItems(tx, contract.id) : null;
+  const sendPlan = draftSendPlan({ contract, mandateItems, now });
+  const shown = visibleDocActionKeys(contract.status, {
+    canWrite: permissions.canWrite,
+    canSign: permissions.canSign,
+    // 重寄、簽署連結與下載不在案件詳情，簽署任務在交易外讀，這裡不判斷
+    hasCurrentSigner: false,
+    paper: contract.signing_method === 'paper',
+    canRefetch: permissions.canRefetch,
+    sendable: sendPlan !== null && sendPlan.blockers.length === 0,
+  });
+  const keys = caseMainActionKeys(shown);
+  const blocked = sendPlan !== null && sendPlan.blockers.length > 0;
+  if (keys.length === 0 && !blocked) return undefined;
+  return { contractId: contract.id, documentName: documentNameOfBound(contract.contract_type, contract.fields), keys, primary: primaryDocAction(shown), sendPlan };
+}
+
 export interface ReadCaseDetailInput {
   caseId: string;
   /** 現在。審閱期與契約期間都以它判斷；呼叫端傳入，這裡不讀時鐘。 */
@@ -205,7 +235,14 @@ export interface ReadCaseDetailInput {
    * 呼叫端依身分與環境判定後傳入。不傳視為都不能：畫面不顯示對應的動作。
    * 這裡只決定畫面要不要給入口，真正的檢查在各動作的 route。
    */
-  can?: { addCoLessee?: boolean };
+  can?: {
+    addCoLessee?: boolean;
+    /**
+     * 登入者對一份合約的操作權限（#945）。和文件頁同一個函式（readDocPermissions），由呼叫端在已綁定身分的交易內傳入。
+     * 不傳視為都不能：不帶主要動作。
+     */
+    contractActions?: (tx: OrgTx, contractId: string) => Promise<DocPermissions>;
+  };
 }
 
 /**
@@ -340,5 +377,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
     scope: 'host',
     members: memberRows,
     canAddCoLessee,
+    // 下一步那一項：和 nextStepOf 同一個挑法
+    ...(await readMainAction(tx, signingItems.find((i) => i.status !== 'done' && i.next), parts.waiting.length > 0 || record.state === 'aborted' || record.state === 'active' || parts.step === 'ended', now, can?.contractActions).then((a) => (a ? { mainAction: a } : {}))),
   };
 }

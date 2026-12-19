@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import type { Contract } from '../types';
+import { draftSendPlan } from './send-plan';
+
+// 草稿的送簽前判斷（#945）：還差哪些項目，與送簽確認視窗要列的簽署順序。純函式，和送簽 API 用同一組檢查函式。
+
+const NOW = new Date('2026-12-20T04:00:00.000Z');
+
+const fields = {
+  landlordName: '陳大明',
+  landlordEmail: 'a@example.com',
+  tenantName: '林小華',
+  tenantEmail: 'b@example.com',
+  propertyName: '大安區溫馨兩房',
+  propertyAddress: '台北市大安區某路 1 號',
+  propertyType: 'apartment',
+  propertySize: 20,
+  rent: 25000,
+  deposit: 50000,
+  startDate: '2027-01-01',
+  endDate: '2027-12-31',
+  payDay: 5,
+  extra: '',
+  templateVersion: 6,
+};
+
+function lease(over: Partial<Contract> = {}, f: Record<string, unknown> = {}): Contract {
+  return {
+    id: '01HZ00000000000000ABCDEF00',
+    property_id: null,
+    status: 'draft',
+    signature_fields: [],
+    declined_reason: null,
+    derived_from: null,
+    review_delivered_on: '2026-12-10',
+    review_delivered_at: null,
+    created_at: '2026-12-01T02:00:00.000Z',
+    updated_at: null,
+    contract_type: 'lease',
+    fields: { ...fields, ...f },
+    ...over,
+  } as Contract;
+}
+
+describe('draftSendPlan', () => {
+  it('不是草稿沒有送簽前判斷', () => {
+    expect(draftSendPlan({ contract: lease({ status: 'awaiting_tenant' }), mandateItems: null, now: NOW })).toBeNull();
+  });
+
+  it('填齊且可簽日已到：沒有缺項；簽署順序依規則表，姓名取合約欄位（承租人先簽，出租人後簽）', () => {
+    const plan = draftSendPlan({ contract: lease(), mandateItems: null, now: NOW })!;
+    expect(plan.blockers).toEqual([]);
+    expect(plan.signers.map((s) => [s.order, s.role, s.name])).toEqual([
+      [1, '承租人', '林小華'],
+      [2, '出租人', '陳大明'],
+    ]);
+  });
+
+  it('欄位沒填齊：列出缺的欄位，一項一條', () => {
+    const plan = draftSendPlan({ contract: lease({}, { tenantName: '', rent: null }), mandateItems: null, now: NOW })!;
+    expect(plan.blockers.length).toBeGreaterThanOrEqual(2);
+    expect(plan.blockers.join('|')).toContain('租金還沒填');
+  });
+
+  it('還沒記錄交付日，或交付後還沒滿三個曆日：列為還差一項，並寫出可簽日', () => {
+    const notDelivered = draftSendPlan({ contract: lease({ review_delivered_on: null }), mandateItems: null, now: NOW })!;
+    expect(notDelivered.blockers.some((b) => b.includes('交付'))).toBe(true);
+    const open = draftSendPlan({ contract: lease({ review_delivered_on: '2026-12-19' }), mandateItems: null, now: NOW })!;
+    expect(open.blockers.some((b) => b.includes('2026-12-23'))).toBe(true);
+  });
+
+  it('欄位形狀壞掉時當成沒填完，不讓整頁壞掉', () => {
+    const broken = lease({ contract_type: 'management' } as Partial<Contract>, {});
+    expect(() => draftSendPlan({ contract: broken, mandateItems: null, now: NOW })).not.toThrow();
+  });
+});

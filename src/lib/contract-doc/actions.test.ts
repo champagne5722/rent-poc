@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONTRACT_STATUSES } from '../types';
-import { docActionKeys, visibleDocActionKeys, WRITE_ACTION_KEYS, type DocActionKey } from './actions';
+import { caseMainActionKeys, docActionKeys, primaryDocAction, visibleDocActionKeys, WRITE_ACTION_KEYS, type DocActionKey } from './actions';
 
 const base = { canWrite: true, hasCurrentSigner: true, paper: false };
 const keys = (status: Parameters<typeof docActionKeys>[0], over: Partial<typeof base> = {}) => docActionKeys(status, { ...base, ...over });
@@ -103,5 +103,53 @@ describe('補抓已簽文件與紙本的 Audit Trail File（#942）', () => {
 
   it('紙本簽署沒有 Audit Trail File，不出現下載，不讓使用者點到 409', () => {
     expect(keys('completed', { paper: true })).toEqual(['signed_pdf', 'preview_pdf']);
+  });
+});
+
+describe('送簽與案件詳情的主要動作（#945）', () => {
+  const ready = { ...base, sendable: true };
+
+  it('草稿填完、可簽日已到才有送簽；沒填完或沒給旗標時沒有，不讓人按了才被擋', () => {
+    expect(visibleDocActionKeys('draft', ready)).toEqual(['send', 'preview_pdf']);
+    expect(visibleDocActionKeys('draft', { ...base, sendable: false })).toEqual(['preview_pdf']);
+    expect(visibleDocActionKeys('draft', base)).toEqual(['preview_pdf']);
+  });
+
+  it('只有草稿有送簽；送簽是寫入操作，viewer 與案件成員看不到', () => {
+    expect(WRITE_ACTION_KEYS).toContain('send');
+    for (const status of CONTRACT_STATUSES.filter((s) => s !== 'draft')) expect(visibleDocActionKeys(status, ready)).not.toContain('send');
+    expect(visibleDocActionKeys('draft', { ...ready, canWrite: false })).toEqual(['preview_pdf']);
+  });
+
+  it('主要動作：草稿可送簽時是送簽；已拒簽與已撤回是複製為新草稿；其他狀態沒有（撤回是危險動作，不是主要）', () => {
+    expect(primaryDocAction(visibleDocActionKeys('draft', ready))).toBe('send');
+    for (const status of ['declined', 'voided'] as const) expect(primaryDocAction(visibleDocActionKeys(status, ready))).toBe('copy');
+    for (const status of ['awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord', 'completed'] as const) expect(primaryDocAction(visibleDocActionKeys(status, ready))).toBeNull();
+    expect(primaryDocAction(visibleDocActionKeys('draft', base))).toBeNull();
+  });
+
+  it('每個狀態、每種權限，主要動作至多一個，而且一定在文件頁看得到的操作裡', () => {
+    for (const status of CONTRACT_STATUSES) {
+      for (const canWrite of [true, false]) {
+        const shown = visibleDocActionKeys(status, { ...ready, canWrite });
+        const primary = primaryDocAction(shown);
+        if (primary) expect(shown).toContain(primary);
+        expect(shown.filter((k) => k === 'send' || k === 'copy').length).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('案件詳情只放送簽、複製為新草稿、撤回三種，順序是主要動作在前、撤回在後；下載、重寄、預覽留在文件頁', () => {
+    expect(caseMainActionKeys(visibleDocActionKeys('draft', ready))).toEqual(['send']);
+    expect(caseMainActionKeys(visibleDocActionKeys('awaiting_tenant', ready))).toEqual(['void']);
+    expect(caseMainActionKeys(visibleDocActionKeys('voided', ready))).toEqual(['copy']);
+    expect(caseMainActionKeys(visibleDocActionKeys('completed', ready))).toEqual([]);
+  });
+
+  it('案件詳情的動作都來自文件頁同一份判斷：沒有寫入權限時兩邊都沒有', () => {
+    for (const status of CONTRACT_STATUSES) {
+      const shown = visibleDocActionKeys(status, { ...ready, canWrite: false });
+      expect(caseMainActionKeys(shown)).toEqual([]);
+    }
   });
 });

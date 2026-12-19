@@ -1,4 +1,4 @@
-import { authorize, bindAccessContext, checkAccess, Forbidden } from '../authorize';
+import { authorize, bindAccessContext, Forbidden } from '../authorize';
 import { currentDocument } from '../case-documents/repository';
 import { getCase, getOrgName, listCaseMembers } from '../case-store';
 import { getContract, getContractCaseId, getContractRelations, listContractEvents } from '../contracts';
@@ -12,6 +12,7 @@ import { contractSubject, signing } from '../signing-module';
 import { contractDocOf, type ContractDocInput } from './derive';
 import { filesNeedRefetch } from './refetch';
 import { loadContractDocForMember } from './member-load';
+import { readDocPermissions } from './permissions';
 import type { ContractDocMemberView } from './member-view';
 import type { ContractDocView } from './view';
 
@@ -69,19 +70,7 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
         const document = await currentDocument(tx, caseRecord.id, type);
         if (document) documents.push({ type, status: document.status });
       }
-      // 寫入權限只看身分與關係，不看案件狀態（狀態由操作區依合約狀態對照）。viewer 與沒有寫入關係的案件成員是 false
-      const write = await checkAccess(tx, 'contract.draft_send', { type: 'contract', id });
-      const canWrite = write.allowed || write.forbidden.reason === 'state_not_allowed';
-      // 重寄與簽署連結的放行用它們自己的動作（和兩支 API 檢查的相同），不借用 contract.draft_send：
-      // 簽署人的 email 是否下發，不得隨「送簽」的權限走。動作表日後把它們分開時，這裡不用改
-      let canSign = true;
-      for (const action of ['contract.resend', 'contract.sign_link'] as const) {
-        const result = await checkAccess(tx, action, { type: 'contract', id });
-        canSign = canSign && (result.allowed || result.forbidden.reason === 'state_not_allowed');
-      }
-      // 補抓只給主辦組織的 admin、staff（動作 contract.refetch_files，和補抓 API 同一條規則；API 用 ignoreCaseState，這裡也不看案件狀態）
-      const refetch = await checkAccess(tx, 'contract.refetch_files', { type: 'contract', id });
-      const canRefetch = refetch.allowed || refetch.forbidden.reason === 'state_not_allowed';
+      const { canWrite, canSign, canRefetch } = await readDocPermissions(tx, id);
       return {
         canWrite,
         canSign,
@@ -95,6 +84,7 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
         mandateItems,
         listing,
         documents,
+        now: new Date(),
       };
     });
   } catch (error) {

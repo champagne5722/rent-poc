@@ -32,6 +32,32 @@ export async function copyContract(id: string, fetcher: typeof fetch = fetch): P
   }
 }
 
+export type SendResult = { ok: true; message: string } | { ok: false; message: string };
+
+/**
+ * 送簽（#945）。打既有的 POST /api/contracts/[id]/send，明寫線上簽署（紙本送出不在這個入口）。
+ * 檢查全在 API：欄位、審閱期、出租權源、執業人員指派等。被擋下時把 API 的原因交給畫面；
+ * 送簽前檢查不通過時 API 回 reasons，逐條列出，使用者才知道要補什麼。
+ */
+export async function sendContract(id: string, fetcher: typeof fetch = fetch): Promise<SendResult> {
+  try {
+    const response = await fetcher(`/api/contracts/${encodeURIComponent(id)}/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ method: 'online' }),
+    });
+    const body = (await response.json().catch(() => ({}))) as { error?: string; reasons?: { message?: string }[] };
+    if (!response.ok) {
+      const reasons = (body.reasons ?? []).map((r) => r.message).filter((m): m is string => Boolean(m));
+      if (reasons.length > 0) return { ok: false, message: `${body.error ?? '送簽前檢查未通過'}：${reasons.join('；')}` };
+      return { ok: false, message: body.error ?? '送簽失敗，請再試一次' };
+    }
+    return { ok: true, message: '已送簽，合約進入簽署流程，內容不能再修改' };
+  } catch {
+    return { ok: false, message: NETWORK_FAILED };
+  }
+}
+
 export type RefetchResult = { ok: true; message: string } | { ok: false; message: string };
 
 const FILE_LABEL = { signed_pdf: '已簽 PDF', audit_trail: 'Audit Trail File' } as const;

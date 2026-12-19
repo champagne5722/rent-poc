@@ -370,3 +370,53 @@ describe('新版文件頁：重寄簽署通知與取得簽署連結（#944）', 
     expect(readRepoFile('src/components/contract-doc/SignActions.tsx')).not.toMatch(/from '(antd|@ant-design)/);
   });
 });
+
+describe('新版文件頁的送簽（#945）', () => {
+  const plan = { blockers: [], signers: [{ order: 1, role: '承租人', name: '林小華' }, { order: 2, role: '出租人', name: '陳大明' }] };
+  const draft = (actions: ContractDocView['actions'], sendPlan: ContractDocView['sendPlan']): ContractDocView => ({
+    ...open('L-04'),
+    id: '01JABCDEFGHJKMNPQRSTVWXYZ0',
+    statusLabel: '草稿',
+    signing: [],
+    actions,
+    sendPlan,
+  });
+  const html = (doc: ContractDocView) => renderToStaticMarkup(createElement(ContractDocNext, { doc }));
+
+  it('草稿可送簽：送簽是按鈕、排第一、是唯一的主要按鈕；確認視窗在按下之前不出現', () => {
+    const out = html(draft(['send', 'preview_pdf'], plan));
+    expect(out).toMatch(/<button[^>]*data-variant="default"[^>]*>送簽<\/button>/);
+    expect(out.indexOf('>送簽<')).toBeLessThan(out.indexOf('預覽 PDF'));
+    expect(out.match(/data-variant="default"/g) ?? []).toHaveLength(1);
+    expect(out).not.toContain('送簽後合約內容不能再修改');
+    expect(out).not.toContain('role="alertdialog"');
+  });
+
+  it('草稿還不能送簽：不畫送簽按鈕，列出還差哪幾項；沒有可按的主要按鈕', () => {
+    const out = html(draft(['preview_pdf'], { blockers: ['租金還沒填', '承租人姓名還沒填'], signers: plan.signers }));
+    expect(out).not.toMatch(/<button[^>]*>送簽<\/button>/);
+    const t = text(out);
+    expect(t).toContain('送簽前還差');
+    expect(t).toContain('租金還沒填');
+    expect(t).toContain('承租人姓名還沒填');
+    expect(out.match(/data-variant="default"/g) ?? []).toHaveLength(0);
+  });
+
+  it('沒有寫入權限（沒有 sendPlan）：沒有送簽，也不列缺項', () => {
+    const out = html(draft(['preview_pdf'], null));
+    expect(text(out)).not.toContain('送簽前還差');
+    expect(out).not.toMatch(/<button[^>]*>送簽<\/button>/);
+  });
+
+  it('送簽之後的文件頁沒有送簽，也沒有缺項區', () => {
+    const out = html({ ...draft(['void', 'preview_pdf'], null), statusLabel: '待承租人簽' });
+    expect(text(out)).not.toContain('送簽前還差');
+    expect(out).not.toMatch(/<button[^>]*>送簽<\/button>/);
+  });
+
+  it('草稿的下一步行寫「還沒送簽」，草稿也不會有兩顆主要按鈕（簽署連結與重寄是次要）', () => {
+    for (const keys of [['send', 'preview_pdf'], ['copy', 'preview_pdf'], ['void', 'preview_pdf']] as ContractDocView['actions'][]) {
+      expect(html(draft(keys, plan)).match(/data-variant="default"/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    }
+  });
+});

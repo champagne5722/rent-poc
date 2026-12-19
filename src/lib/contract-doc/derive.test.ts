@@ -64,6 +64,7 @@ function input(overrides: Partial<ContractDocInput> = {}): ContractDocInput {
     documents: [],
     canWrite: true,
     canSign: true,
+    now: new Date('2026-12-20T04:00:00.000Z'),
     ...overrides,
   };
 }
@@ -441,5 +442,38 @@ describe('補抓已簽文件（#942）', () => {
   });
   it('紙本簽署的已完成合約沒有 Audit Trail File 下載', () => {
     expect(done({ contract: contract({ status: 'completed', signing_method: 'paper' }) }).actions).toEqual(['signed_pdf', 'preview_pdf']);
+  });
+});
+
+describe('contractDocOf：草稿的送簽前判斷（#945）', () => {
+  const ready = { contract: contract({ review_delivered_on: '2026-12-10' }) };
+
+  it('草稿填齊、可簽日已到、有寫入權限：操作有送簽，帶簽署順序給確認視窗，沒有缺項', () => {
+    const doc = contractDocOf(input(ready));
+    expect(doc.actions).toEqual(['send', 'preview_pdf']);
+    expect(doc.sendPlan?.blockers).toEqual([]);
+    expect(doc.sendPlan?.signers.map((s) => `${s.order}.${s.role}.${s.name}`)).toEqual(['1.承租人.林小華', '2.出租人.陳大明']);
+  });
+
+  it('沒填完：沒有送簽，缺項列在 sendPlan，讓畫面寫出還差哪幾項', () => {
+    const doc = contractDocOf(input({ contract: contract({ review_delivered_on: '2026-12-10', fields: { ...leaseFields, rent: null } as never }) }));
+    expect(doc.actions).toEqual(['preview_pdf']);
+    expect(doc.sendPlan?.blockers.join('|')).toContain('租金');
+  });
+
+  it('還沒到可簽日：沒有送簽，缺項寫出可簽日', () => {
+    const doc = contractDocOf(input({ contract: contract({ review_delivered_on: '2026-12-19' }) }));
+    expect(doc.actions).not.toContain('send');
+    expect(doc.sendPlan?.blockers.join('|')).toContain('2026-12-23');
+  });
+
+  it('沒有寫入權限的人：沒有送簽，也不帶 sendPlan（簽署人姓名與缺項不給唯讀的人）', () => {
+    const doc = contractDocOf(input({ ...ready, canWrite: false }));
+    expect(doc.actions).toEqual(['preview_pdf']);
+    expect(doc.sendPlan ?? null).toBeNull();
+  });
+
+  it('送簽之後的合約沒有 sendPlan', () => {
+    expect(contractDocOf(input({ contract: contract({ status: 'awaiting_tenant' }) })).sendPlan ?? null).toBeNull();
   });
 });

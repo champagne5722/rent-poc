@@ -7,10 +7,11 @@ import type { ContractStatus } from '../types';
 // 修約走撤回、複製為新草稿、重新送簽。
 // 狀態對照沿用舊版的 detailActions（繼續編輯、撤回、已簽 PDF、Audit Trail File、複製），這裡補上預覽 PDF、重寄簽署通知與取得簽署連結。
 
-export type DocActionKey = 'edit' | 'void' | 'resend' | 'sign_link' | 'signed_pdf' | 'audit_trail' | 'refetch_files' | 'copy' | 'preview_pdf';
+export type DocActionKey = 'edit' | 'send' | 'void' | 'resend' | 'sign_link' | 'signed_pdf' | 'audit_trail' | 'refetch_files' | 'copy' | 'preview_pdf';
 
 export const DOC_ACTION_LABELS: Record<DocActionKey, string> = {
   edit: '繼續編輯',
+  send: '送簽',
   void: '撤回',
   resend: '重寄簽署通知',
   sign_link: '取得簽署連結',
@@ -25,16 +26,17 @@ export const DOC_ACTION_LABELS: Record<DocActionKey, string> = {
  * 寫入操作：需要主辦組織的 admin、staff 或動作表允許的案件成員（contract.draft_send、void、copy、resend、sign_link）。
  * 取得簽署連結能代簽，視同寫入。
  */
-export const WRITE_ACTION_KEYS: readonly DocActionKey[] = ['edit', 'void', 'resend', 'sign_link', 'copy', 'refetch_files'];
+export const WRITE_ACTION_KEYS: readonly DocActionKey[] = ['edit', 'send', 'void', 'resend', 'sign_link', 'copy', 'refetch_files'];
 
 /**
  * 文件頁目前接得上的操作（沒有列在這裡的，狀態對照有定義，但畫面還不顯示，避免出現按了會失敗的按鈕）。
  * 預覽與下載是連到既有 API 的連結。
  * 繼續編輯由 #949（新版草稿續編）接上：舊的建約頁已不再有路由（#955），在那之前不顯示。
  * 補抓已簽文件由 #942 接上：已完成且簽署服務商保存的檔案有缺時，才給有補抓權限的人。
+ * 送簽由 #945 接上：只有草稿填完、可簽日已到才給（ctx.sendable），按下去先開確認視窗，按鈕在 DocActionButtons 的 SendButton。
  * 撤回與複製為新草稿已由 #943 接上。重寄與簽署連結由 #944 接上，按鈕在 SignActions 元件（有確認視窗與回饋，不是連結；簽署人資料在 currentSigner）。
  */
-export const WIRED_ACTION_KEYS: readonly DocActionKey[] = ['void', 'copy', 'resend', 'sign_link', 'signed_pdf', 'audit_trail', 'refetch_files', 'preview_pdf'];
+export const WIRED_ACTION_KEYS: readonly DocActionKey[] = ['send', 'void', 'copy', 'resend', 'sign_link', 'signed_pdf', 'audit_trail', 'refetch_files', 'preview_pdf'];
 
 export interface DocActionContext {
   /** 登入者能不能寫這份合約（身分與關係通過，不看案件狀態）。 */
@@ -49,11 +51,14 @@ export interface DocActionContext {
   canRefetch?: boolean;
   /** 已完成的合約，簽署服務商保存的檔案有缺（沒保存或保存失敗）。沒給時視為沒有缺。 */
   filesMissing?: boolean;
+  /** 草稿能送簽：必填欄位填齊、可簽日已到等送簽前檢查都過了（#945，lib/contract-doc/send-plan）。沒給時視為不能，不讓人按了才被擋下。 */
+  sendable?: boolean;
 }
 
 /** 依合約狀態與登入者的權限，列出文件頁能出現的操作。順序即畫面順序，預覽 PDF 排最後。 */
 export function docActionKeys(status: ContractStatus, ctx: DocActionContext): DocActionKey[] {
   const keys: DocActionKey[] = detailActions(status).map((a) => a.key);
+  if (status === 'draft' && ctx.sendable) keys.push('send');
   const signing = status === 'awaiting_tenant' || status === 'awaiting_practitioner' || status === 'awaiting_landlord';
   if (signing && ctx.hasCurrentSigner && !ctx.paper) keys.push('resend', 'sign_link');
   if (status === 'completed' && ctx.filesMissing) keys.push('refetch_files');
@@ -72,4 +77,23 @@ export function docActionKeys(status: ContractStatus, ctx: DocActionContext): Do
 /** 畫面要顯示的操作：狀態與權限對照，再去掉還沒接上的。 */
 export function visibleDocActionKeys(status: ContractStatus, ctx: DocActionContext): DocActionKey[] {
   return docActionKeys(status, ctx).filter((key) => WIRED_ACTION_KEYS.includes(key));
+}
+
+/**
+ * 主要動作：畫面上唯一的主要按鈕（backoffice-ui：每個畫面至多一顆）。
+ * 草稿能送簽時是送簽；已拒簽與已撤回是複製為新草稿；其他狀態沒有主要動作。
+ * 撤回是危險動作，不當主要；下載與預覽是次要。輸入是文件頁看得到的操作，所以沒有權限的人拿不到主要動作。
+ */
+export function primaryDocAction(shown: readonly DocActionKey[]): DocActionKey | null {
+  if (shown.includes('send')) return 'send';
+  if (shown.includes('copy')) return 'copy';
+  return null;
+}
+
+/** 案件詳情放的操作（票 #945）：送簽、複製為新草稿、撤回，主要動作在前、危險動作在後。其餘留在文件頁。 */
+export const CASE_MAIN_ACTION_KEYS: readonly DocActionKey[] = ['send', 'copy', 'void'];
+
+/** 從文件頁的操作取出案件詳情要放的。判斷只有文件頁那一份，這裡不另判斷權限與狀態。 */
+export function caseMainActionKeys(shown: readonly DocActionKey[]): DocActionKey[] {
+  return CASE_MAIN_ACTION_KEYS.filter((key) => shown.includes(key));
 }

@@ -13,6 +13,8 @@ import { contractStatusLabel, statusPresentation } from '../status-presentation'
 import type { ListingStatus } from '../listings/repository';
 import type { Contract, ContractEvent, EquipmentAnnexSnapshot, LeaseTermsFields, ManagementContractFields, LettingMandateContractFields } from '../types';
 import { visibleDocActionKeys } from './actions';
+import { fieldNames } from './party-names';
+import { draftSendPlan } from './send-plan';
 import type { ContractDocParty, ContractDocSigner, ContractDocView, SignStatus } from './view';
 
 // 文件頁的推導（#914）：資料庫的合約、案件、成員、簽署任務與歷程，換成畫面要的形狀（view.ts）。
@@ -71,6 +73,8 @@ export interface ContractDocInput {
   canRefetch?: boolean;
   /** 已完成的合約，簽署服務商保存的檔案有缺。載入時才查，沒給時視為沒有缺（#942）。 */
   filesMissing?: boolean;
+  /** 現在。草稿的審閱期判定用（#945）；呼叫端傳入，這裡不讀時鐘。沒給時不做送簽前判斷（沒有寫入權限的檢視不需要），不會出現送簽。 */
+  now?: Date;
 }
 
 const money = (n: number) => `NT$ ${n.toLocaleString('en-US')}`;
@@ -88,21 +92,6 @@ const HOST_RELATION: Partial<Record<CaseKind, string>> = {
   master_lease: 'lessee',
   sublease: 'lessor',
 };
-
-/** 合約欄位裡的兩方姓名：甲方、乙方依合約類型。案件成員還沒確認時用它。 */
-function fieldNames(contract: Contract): [string, string] {
-  switch (contract.contract_type) {
-    case 'management':
-    case 'letting_mandate': {
-      const f = contract.fields as ManagementContractFields | LettingMandateContractFields;
-      return [f.mandatorName, f.mandataryName];
-    }
-    default: {
-      const f = contract.fields as LeaseTermsFields;
-      return [f.landlordName, f.tenantName];
-    }
-  }
-}
 
 function partiesOf(input: ContractDocInput): ContractDocParty[] {
   const { contract, caseRecord, members, hostName } = input;
@@ -200,6 +189,8 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
   const caseName = caseNameOf(caseRecord.caseKind);
   // 目前簽署人只認簽署任務。沒有簽署任務的舊合約，簽署序列由合約狀態推出來，但沒有人能重寄或取得連結
   const currentSigner = currentSignerOf(input);
+  // 送簽前判斷只給有寫入權限的草稿：簽署人姓名與缺項不給唯讀的人，送簽按鈕也只在判斷通過時出現
+  const sendPlan = input.canWrite && input.now ? draftSendPlan({ contract, mandateItems: input.mandateItems, now: input.now }) : null;
   const actions = visibleDocActionKeys(contract.status, {
     canWrite: input.canWrite,
     canSign: input.canSign,
@@ -207,6 +198,7 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
     paper: contract.signing_method === 'paper',
     canRefetch: input.canRefetch,
     filesMissing: input.filesMissing,
+    sendable: sendPlan !== null && sendPlan.blockers.length === 0,
   });
   const annex = contractEquipmentAnnex(contract.fields as EquipmentAnnexSnapshot);
   return {
@@ -255,6 +247,7 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
       note: entry.note,
     })),
     actions,
+    sendPlan,
     currentSigner: actions.includes('resend') || actions.includes('sign_link') ? currentSigner : null,
     signingRecord: contract.status === 'completed' ? { downloadable: true, label: '簽署已完成，簽署紀錄檔在合約詳情下載' } : { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
   };

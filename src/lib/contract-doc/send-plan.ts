@@ -1,0 +1,70 @@
+import { missingFieldsForSendOf } from '../contract-types';
+import type { MandateItem } from '../mandate-schedule';
+import { reviewPeriodSendReasons } from '../send-preconditions';
+import { evaluateRouting } from '../signature-routing';
+import type { Contract } from '../types';
+import { fieldNames } from './party-names';
+
+// 草稿的送簽前判斷（#945）：還差哪些項目，與送簽確認視窗要列的簽署順序。
+// 純函式，沒有 I/O。必填欄位與審閱期用送簽 API 同一組檢查函式（missingFieldsForSendOf、reviewPeriodSendReasons），
+// 所以畫面上說「可以送簽」的草稿不會在這兩項被 API 擋下。
+// 其餘由 API 在送出時檢查的項目（出租權源、執業人員指派與資格、仲介成交的不動產說明書、期間重疊）要讀更多資料，這裡不判斷；
+// 被擋下時確認視窗顯示 API 回的原因，視窗保持開啟。
+// 簽署順序依規則表（evaluateRouting）；執業人員的姓名由送簽時的指派決定，草稿階段不寫姓名。
+
+export interface DraftSendSigner {
+  order: number;
+  /** 法定稱謂，例如承租人、出租人。 */
+  role: string;
+  /** 當事人的姓名；還沒有、或由送簽時指派的人（執業人員）是 null。 */
+  name: string | null;
+}
+
+export interface DraftSendPlan {
+  /** 送簽前還差的項目，一項一條，寫給使用者看。空陣列是可以送簽。 */
+  blockers: string[];
+  /** 送簽後的簽署順序。規則表算不出來時是空陣列（原因列在 blockers）。 */
+  signers: DraftSendSigner[];
+}
+
+export interface DraftSendPlanInput {
+  contract: Contract;
+  /** 委託管理合約的標的清單；其他合約是 null。 */
+  mandateItems: readonly MandateItem[] | null;
+  /** 現在，審閱期的判定用。呼叫端傳入。 */
+  now: Date;
+}
+
+/** 缺的欄位。欄位的形狀壞了（不是這份合約類型的欄位）時算沒填完，不讓整頁壞掉。 */
+function missingFields(contract: Contract, mandateItems: readonly MandateItem[] | null): string[] {
+  try {
+    return missingFieldsForSendOf(contract, mandateItems ? { mandateItems: [...mandateItems] } : undefined);
+  } catch {
+    return ['合約欄位'];
+  }
+}
+
+function signersOf(contract: Contract): { signers: DraftSendSigner[]; reason: string | null } {
+  let names: [string, string];
+  try {
+    names = fieldNames(contract);
+  } catch {
+    names = ['', ''];
+  }
+  const routing = evaluateRouting(contract.fields.routing, contract.contract_type);
+  if (!routing.ok) return { signers: [], reason: routing.reason };
+  const nameOf = (role: string): string | null => {
+    const raw = role === 'party_a' ? names[0] : role === 'party_b' ? names[1] : '';
+    return raw?.trim() ? raw.trim() : null;
+  };
+  return { signers: routing.seats.map((seat, index) => ({ order: index + 1, role: seat.fullLabel, name: nameOf(seat.role) })), reason: null };
+}
+
+/** 不是草稿回 null：送簽之後的合約不再有送簽前判斷。 */
+export function draftSendPlan({ contract, mandateItems, now }: DraftSendPlanInput): DraftSendPlan | null {
+  if (contract.status !== 'draft') return null;
+  const missing = missingFields(contract, mandateItems);
+  const { signers, reason } = signersOf(contract);
+  const review = reviewPeriodSendReasons(contract, now).map((r) => r.message);
+  return { blockers: [...missing.map((label) => `${label}還沒填`), ...(reason ? [reason] : []), ...review], signers };
+}

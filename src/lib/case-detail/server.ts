@@ -1,4 +1,5 @@
 import { authorize, bindAccessContext, checkAccess, Forbidden } from '../authorize';
+import { readDocPermissions } from '../contract-doc/permissions';
 import { requestContext } from '../current-request-context';
 import { withTx } from '../pg/database';
 import { isUlid } from '../pg/ulid';
@@ -21,7 +22,7 @@ export async function loadCaseDetailNext(id: string, now: Date = new Date()): Pr
       await authorize(tx, 'case.read_summary', { type: 'case', id });
       // 加入共同承租人的入口：和 POST /api/cases/[id]/members 同一個動作，案件種類另在載入時判斷
       const addCoLessee = (await checkAccess(tx, 'case_member.manage', { type: 'case', id })).allowed;
-      return readCaseDetail(tx, { caseId: id, now, can: { addCoLessee } });
+      return readCaseDetail(tx, { caseId: id, now, can: { addCoLessee, contractActions: readDocPermissions } });
     });
     return detail ? { kind: 'ok', detail } : { kind: 'not_found' };
   } catch (error) {

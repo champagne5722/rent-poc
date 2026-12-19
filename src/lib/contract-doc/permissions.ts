@@ -1,0 +1,32 @@
+import { checkAccess } from '../authorize';
+import type { OrgTx } from '../pg/with-tx';
+
+// 登入者對一份合約的操作權限（#914、#942、#944）。文件頁與案件詳情的主要動作（#945）共用這一份，
+// 所以兩個畫面對同一份合約給的操作一致。呼叫端必須先在同一個交易 bindAccessContext。
+
+export interface DocPermissions {
+  /** 能不能寫這份合約（身分與關係通過，不看案件狀態）。viewer 與沒有寫入關係的案件成員是 false。 */
+  canWrite: boolean;
+  /** 能不能重寄簽署通知與取得簽署連結。 */
+  canSign: boolean;
+  /** 能不能補抓簽署文件：只有主辦組織的 admin、staff。 */
+  canRefetch: boolean;
+}
+
+export async function readDocPermissions(tx: OrgTx, id: string): Promise<DocPermissions> {
+  const object = { type: 'contract', id } as const;
+  // 寫入權限只看身分與關係，不看案件狀態（狀態由操作區依合約狀態對照）。
+  const write = await checkAccess(tx, 'contract.draft_send', object);
+  const canWrite = write.allowed || write.forbidden.reason === 'state_not_allowed';
+  // 重寄與簽署連結的放行用它們自己的動作（和兩支 API 檢查的相同），不借用 contract.draft_send：
+  // 簽署人的 email 是否下發，不得隨「送簽」的權限走。動作表日後把它們分開時，這裡不用改
+  let canSign = true;
+  for (const action of ['contract.resend', 'contract.sign_link'] as const) {
+    const result = await checkAccess(tx, action, object);
+    canSign = canSign && (result.allowed || result.forbidden.reason === 'state_not_allowed');
+  }
+  // 補抓只給主辦組織的 admin、staff（動作 contract.refetch_files，和補抓 API 同一條規則；API 用 ignoreCaseState，這裡也不看案件狀態）
+  const refetch = await checkAccess(tx, 'contract.refetch_files', object);
+  const canRefetch = refetch.allowed || refetch.forbidden.reason === 'state_not_allowed';
+  return { canWrite, canSign, canRefetch };
+}
