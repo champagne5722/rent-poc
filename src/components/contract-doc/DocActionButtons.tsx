@@ -176,6 +176,8 @@ export function DownloadLink({ id, kind, href, label }: { id: string; kind: 'sig
   const [error, setError] = useState<string | null>(null);
 
   const run = async (event: MouseEvent<HTMLAnchorElement>) => {
+    // 按住修飾鍵或中鍵時照瀏覽器預設（另開分頁），不攔截
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
     if (busy) return;
     setBusy(true);
