@@ -6,6 +6,9 @@ import { CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-re
 import { Badge } from '@/components/reui/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/ui/tabs';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
+import CreateCaseDialog from '@/components/case-create/CreateCaseDialog';
+import { Button } from '@/components/reui/ui/button';
+import { hasCreateScreen } from '@/lib/case-create/entries';
 import ListingSection from './ListingSection';
 import type { AssetDetailView } from '@/lib/asset-detail/view';
 import type { TimelineGroup } from '@/lib/asset-detail/timeline';
@@ -18,7 +21,8 @@ import { NAV_LABEL } from '@/lib/nav/labels';
 // 進行中、即將開始、已結束，不依案件種類分開，每一筆點了開到案件詳情。
 // 流動狀況、出租方式與時間軸的分組都由純函式推導（lib/asset-list、lib/asset-detail），這裡只排版。
 // 示範站與正式站用同一套畫面（#981）：沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
-// 建立案件的畫面還沒搬到新版，舊版物件頁已移除（#903），所以先不顯示「新增案件」；#946 到 #948 做好建立入口後接回。
+// 屬性欄上方的動作列出能新增的案件（ADR-0113 決議 4）：租賃已有建立畫面（#946），建立後導到新版文件頁；
+// 其他種類的畫面還沒搬到新版，先不列，#947、#948 接回。
 
 export type AssetDetailTab = 'units' | 'cases';
 
@@ -50,9 +54,12 @@ export interface AssetDetailNextProps {
 
 export default function AssetDetailNext({ detail, tab = 'units' }: AssetDetailNextProps) {
   const [current, setCurrent] = useState<AssetDetailTab>(tab);
+  const [createOpen, setCreateOpen] = useState(false);
+  const creatable = detail.actions.filter((a) => hasCreateScreen(a.kind));
 
   return (
     <>
+      <CreateCaseDialog open={createOpen} onOpenChange={setCreateOpen} asset={{ id: detail.id, title: detail.title }} />
       <WorkspaceFrame
         title={detail.title}
         trail={[{ label: NAV_LABEL.properties, href: '/properties' }]}
@@ -63,6 +70,11 @@ export default function AssetDetailNext({ detail, tab = 'units' }: AssetDetailNe
           </>
         }
         aside={{ facts: detail.facts }}
+        actions={creatable.map((a) => (
+          <Button key={a.kind} size="sm" onClick={() => setCreateOpen(true)}>
+            {a.label}
+          </Button>
+        ))}
       >
         {detail.healthReasons.length > 0 && (
           <Section title="需要處理">

@@ -191,3 +191,12 @@ describe('列表的畫面（#912、#981）：示範站與正式站相同，沒�
     expect(c.open.href!(unestablished)).toBeNull();
   });
 });
+
+describe('資產列表的建立入口（#946）', () => {
+  it('租賃改開建立對話框；其他案件種類新版還沒有建立畫面，仍導到物件詳情說明', () => {
+    const src = readRepoFile('src/components/asset-list/AssetListNext.tsx');
+    expect(src).toContain('CreateCaseDialog');
+    expect(src).toContain("action.kind === 'lease'");
+    expect(src).toContain('新版還沒有建立');
+  });
+});

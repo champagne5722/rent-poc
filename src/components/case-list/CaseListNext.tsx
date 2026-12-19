@@ -1,8 +1,10 @@
 'use client';
 
-import { useMemo } from 'react';
-import { CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { CircleCheck, CircleDashed, CircleDot, Plus, type LucideIcon } from 'lucide-react';
+import CreateCaseDialog from '@/components/case-create/CreateCaseDialog';
 import ListWorkspace from '@/components/list-workspace/ListWorkspace';
+import { Button } from '@/components/reui/ui/button';
 import { BUSINESS_DEFINITIONS, SPINE_STEPS, SPINE_STEP_LABELS, type CaseKind } from '@/lib/case-model';
 import { CASE_STATUS_CLASS_LABEL, CASE_STATUS_CLASS_ORDER, DOCUMENT_SIGN_STATE_LABEL, DOCUMENT_SIGN_STATE_ORDER, type CaseListRow, type CaseStatusClass } from '@/lib/case-list/row';
 import type { ListConfig } from '@/lib/list-workspace/types';
@@ -16,6 +18,7 @@ import CaseListPeek from './CaseListPeek';
 // 預設看進行中（未開始加進行中）；已結束的案件切到「全部」或「已結束」才看得到。
 // 步驟、前提與進度由 case-model 推導後放在列上（lib/case-list/row.ts），這裡不自己判斷。
 // 資料來自資料庫（#911）。資料庫還沒有的示範案件（第二批）由示範資料補上，那幾列的摘要開到示範的詳情。
+// 頁首右側的「新增案件」開建立對話框：案件在資產底下建立，所以先選資產（ADR-0113 決議 1、#946）。
 // 示範站與正式站用同一套畫面（#981）：頁首沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
 
 const KINDS = Object.keys(BUSINESS_DEFINITIONS) as CaseKind[];
@@ -131,5 +134,20 @@ export interface CaseListNextProps {
 
 export default function CaseListNext({ rows }: CaseListNextProps) {
   const config = useMemo(() => caseListConfig(rows), [rows]);
-  return <ListWorkspace config={config} rows={rows} />;
+  const [createOpen, setCreateOpen] = useState(false);
+  return (
+    <>
+      <ListWorkspace
+        config={config}
+        rows={rows}
+        headerExtra={
+          <Button size="sm" className="ml-auto" onClick={() => setCreateOpen(true)}>
+            <Plus />
+            新增案件
+          </Button>
+        }
+      />
+      <CreateCaseDialog open={createOpen} onOpenChange={setCreateOpen} />
+    </>
+  );
 }
