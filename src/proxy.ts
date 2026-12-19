@@ -10,6 +10,8 @@ export function proxy(request: NextRequest) {
     authorization: request.headers.get('authorization'),
     user: process.env.DEMO_BASIC_AUTH_USER,
     password: process.env.DEMO_BASIC_AUTH_PASSWORD,
+    // 第二組：部署後自動驗收用（#1009）。沒設定時等於不存在
+    second: { user: process.env.DEMO_VERIFY_AUTH_USER, password: process.env.DEMO_VERIFY_AUTH_PASSWORD },
     // Cloud Run 一定會注入 K_SERVICE
     onCloudRun: Boolean(process.env.K_SERVICE),
   });

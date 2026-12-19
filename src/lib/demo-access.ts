@@ -18,6 +18,8 @@ export function decideDemoAccess(input: {
   authorization: string | null;
   user: string | undefined;
   password: string | undefined;
+  /** 第二組帳密（驗證用，#1009）。兩個值都有才生效；任一組符合就放行。不影響「Cloud Run 沒設定第一組就拒絕」的判斷。 */
+  second?: { user: string | undefined; password: string | undefined };
   onCloudRun: boolean;
 }): DemoAccess {
   if (isPublicPath(input.pathname)) return 'allow';
@@ -25,7 +27,10 @@ export function decideDemoAccess(input: {
     // 本機開發不設定密碼。Cloud Run 上少了密碼時必須擋下，不得變成公開開放。
     return input.onCloudRun ? 'misconfigured' : 'allow';
   }
-  return credentialsMatch(input.authorization, input.user, input.password) ? 'allow' : 'challenge';
+  if (credentialsMatch(input.authorization, input.user, input.password)) return 'allow';
+  const { second } = input;
+  if (second?.user && second.password && credentialsMatch(input.authorization, second.user, second.password)) return 'allow';
+  return 'challenge';
 }
 
 function credentialsMatch(authorization: string | null, user: string, password: string): boolean {
