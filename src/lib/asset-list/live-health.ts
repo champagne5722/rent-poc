@@ -31,6 +31,10 @@ export interface LiveHealthInput {
   units: readonly { cases: readonly HealthCase[]; listedSince?: string | null; openRepairs?: readonly string[] }[];
 }
 
+/** 沒有任何問題訊號時的原因。資產列表與資產總覽都顯示它（#963）。 */
+export const ON_TRACK_REASON = '沒有逾期、空置、修繕或到期的問題';
+export const NO_BUSINESS_REASON = '目前沒有進行中的案件';
+
 export interface LiveHealth {
   level: Exclude<AssetHealth, 'not_established'>;
   reasons: string[];
@@ -60,9 +64,11 @@ export function liveHealthOf(input: LiveHealthInput): LiveHealth {
   const risk: string[] = [];
   const attention: string[] = [];
   const vacancies = input.units.map((u) => vacancyDaysOf(u.cases, input.today, u.listedSince ?? null)).filter((v): v is number => v !== null);
-  const longest = Math.max(0, ...vacancies);
-  if (vacancies.some((v) => v > VACANCY_RISK_DAYS)) risk.push(`租賃單位空置超過 ${VACANCY_RISK_DAYS} 天（空置 ${longest} 天）`);
-  else if (vacancies.some((v) => v >= VACANCY_ATTENTION_DAYS)) attention.push(`租賃單位空置 ${VACANCY_ATTENTION_DAYS} 到 ${VACANCY_RISK_DAYS} 天（空置 ${longest} 天）`);
+  // 每一級各寫自己那一級最長的天數，原因的天數才不會和它的級距矛盾
+  const riskDays = vacancies.filter((v) => v > VACANCY_RISK_DAYS);
+  const attentionDays = vacancies.filter((v) => v >= VACANCY_ATTENTION_DAYS && v <= VACANCY_RISK_DAYS);
+  if (riskDays.length > 0) risk.push(`租賃單位空置超過 ${VACANCY_RISK_DAYS} 天（空置 ${Math.max(...riskDays)} 天）`);
+  if (attentionDays.length > 0) attention.push(`租賃單位空置 ${VACANCY_ATTENTION_DAYS} 到 ${VACANCY_RISK_DAYS} 天（空置 ${Math.max(...attentionDays)} 天）`);
 
   const expiring = input.units.some((u) =>
     u.cases.filter(isLeaseLike).some((c) => {
@@ -82,5 +88,6 @@ export function liveHealthOf(input: LiveHealthInput): LiveHealth {
   const level = risk.length > 0 ? 'at_risk' : attention.length > 0 ? 'attention' : hasBusiness ? 'on_track' : 'no_business';
   const reasons = [...risk, ...attention];
   if (input.unconfirmedMovables > 0) reasons.push(`有 ${input.unconfirmedMovables} 件動產歸屬待確認（不影響健康度）`);
+  if (reasons.length === 0) reasons.push(level === 'no_business' ? NO_BUSINESS_REASON : ON_TRACK_REASON);
   return { level, reasons };
 }
