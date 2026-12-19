@@ -47,5 +47,5 @@ async function AssetOverviewPage({ account }: { account: string | undefined }) {
   const email = DEMO_ASSET_ACCOUNTS.find((a) => a.email === account)?.email;
   if (!email) notFound();
   const overview = demoAssetOverview(email as AccountEmail, taipeiDateOf(new Date()) as SpecDate);
-  return <AssetOverviewNext overview={overview} account={email} accounts={DEMO_ASSET_ACCOUNTS} />;
+  return <AssetOverviewNext overview={overview} />;
 }

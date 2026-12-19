@@ -62,9 +62,9 @@ const TARGETS: Target[] = [
   // 案件的待辦點一下直接開到案件詳情（#874），所以摘要用不是案件的待辦（詢問）量
   { name: '我的待辦', path: '/', ...BACKOFFICE },
   { name: '我的待辦的摘要', path: '/', ...BACKOFFICE, openRow: /回覆詢問/ },
-  // 示範資料的我的待辦（帶 account）：八個示範帳號的驗收用，仍要量
-  { name: '我的待辦（示範資料）', path: '/?account=a.pm1@example.com', ...BACKOFFICE },
-  { name: '我的待辦的摘要（示範資料）', path: '/?account=a.pm1@example.com', ...BACKOFFICE, openRow: /回應報修/ },
+  // 帶 account 的我的待辦：路由還在（刪除由另一張票處理），仍要量；畫面與不帶時的頁首相同（#981）
+  { name: '我的待辦（帶 account）', path: '/?account=a.pm1@example.com', ...BACKOFFICE },
+  { name: '我的待辦的摘要（帶 account）', path: '/?account=a.pm1@example.com', ...BACKOFFICE, openRow: /回應報修/ },
   { name: '新版案件列表', path: '/cases', ...BACKOFFICE },
   { name: '新版案件列表的摘要', path: '/cases', ...BACKOFFICE, openRow: /E2E 可用性/ },
   { name: '新版案件詳情', path: '/cases/L-05c', ...BACKOFFICE },
@@ -89,7 +89,7 @@ const TARGETS: Target[] = [
   { name: '新版資產列表的摘要（資料庫）', path: '/properties', ...BACKOFFICE, openRow: /^台北市大安區和平東路二段 100 號 3 樓/ },
   // 屋主端殼層（OwnerShell）不是後台外框，不量外框的捲動結構
   { name: '新版資產總覽', path: '/owner' },
-  { name: '新版資產總覽（示範資料）', path: '/owner?account=lin%40example.com' },
+  { name: '新版資產總覽（帶 account）', path: '/owner?account=lin%40example.com' },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
   // 舊的合約網址導到新頁（#955）：列表導到案件列表，草稿續編導到文件頁，建立合約導到資產的案件分頁，量的是導向後的頁面
   { name: '舊網址：合約列表', path: '/contracts', ...BACKOFFICE },

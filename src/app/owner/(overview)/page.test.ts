@@ -57,8 +57,7 @@ describe('屋主資產總覽頁', () => {
   it('account 選示範帳號', async () => {
     const el = await openNext('chen.ming@example.com');
     expect(el.type).toBe(AssetOverviewNext);
-    expect(el.props.account).toBe('chen.ming@example.com');
-    expect(el.props.accounts).toHaveLength(8);
+    expect(Object.keys(el.props)).toEqual(['overview']);
     expect(el.props.overview.total).toBeGreaterThan(0);
   });
 
@@ -70,8 +69,7 @@ describe('屋主資產總覽頁', () => {
     const el = await openNext();
     expect(el.type).toBe(AssetOverviewNext);
     expect(state.loaded).toEqual([{ kind: 'org', db: true }]);
-    expect(el.props.accounts).toBeUndefined();
-    expect(el.props.account).toBeUndefined();
+    expect(Object.keys(el.props)).toEqual(['overview']);
     expect(el.props.overview.total).toBe(1);
     expect(el.props.overview.sections[0].rows[0].href).toBe('/properties/P1');
   });
@@ -86,9 +84,7 @@ describe('屋主資產總覽頁', () => {
   it('示範環境以外忽略 account，讀資料庫（#955）', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     try {
-      const el = await openNext('chen.ming@example.com');
-      expect(el.props.account).toBeUndefined();
-      expect(el.props.accounts).toBeUndefined();
+      await openNext('chen.ming@example.com');
       expect(state.loaded).toEqual([{ kind: 'org', db: true }]);
     } finally {
       vi.unstubAllEnvs();

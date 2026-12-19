@@ -5,7 +5,7 @@ import RegistrationsPage from '@/components/RegistrationsPage';
 import AssetListNext from '@/components/asset-list/AssetListNext';
 import { requestContext } from '@/lib/current-request-context';
 import { demoDataEnabled } from '@/lib/demo-seed/enabled';
-import { DEMO_ASSET_ACCOUNTS, demoAssetRows, resolveDemoAssetAccount } from '@/lib/demo-seed/mock-data/asset-list-rows';
+import { demoAssetRows, resolveDemoAssetAccount } from '@/lib/demo-seed/mock-data/asset-list-rows';
 import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
 import { parsePropertiesTab } from '@/lib/properties/registration-display';
 import { loadAssetList } from '@/lib/asset-list/live-load';
@@ -66,5 +66,5 @@ async function DemoAssetListPage({ account }: { account: string }) {
   }
   const email = resolveDemoAssetAccount(account);
   const today = taipeiDateOf(new Date()) as SpecDate;
-  return <AssetListNext rows={demoAssetRows(email, today)} account={email} accounts={DEMO_ASSET_ACCOUNTS} />;
+  return <AssetListNext rows={demoAssetRows(email, today)} canRegister={await loadCanRegisterProperty()} />;
 }

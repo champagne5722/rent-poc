@@ -1,11 +1,8 @@
 'use client';
 
-import { useMemo, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import { useMemo } from 'react';
 import { CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-react';
 import ListWorkspace from '@/components/list-workspace/ListWorkspace';
-import { Badge } from '@/components/reui/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import { BUSINESS_DEFINITIONS, SPINE_STEPS, SPINE_STEP_LABELS, type CaseKind } from '@/lib/case-model';
 import { CASE_STATUS_CLASS_LABEL, CASE_STATUS_CLASS_ORDER, DOCUMENT_SIGN_STATE_LABEL, DOCUMENT_SIGN_STATE_ORDER, type CaseListRow, type CaseStatusClass } from '@/lib/case-list/row';
 import type { ListConfig } from '@/lib/list-workspace/types';
@@ -18,8 +15,8 @@ import CaseListPeek from './CaseListPeek';
 // 五種業務的案件在同一張清單：列的標題是資產名稱，並列案件種類、狀態與到簽約的進度 n/m。
 // 預設看進行中（未開始加進行中）；已結束的案件切到「全部」或「已結束」才看得到。
 // 步驟、前提與進度由 case-model 推導後放在列上（lib/case-list/row.ts），這裡不自己判斷。
-// 資料來自資料庫（#911）。資料庫還沒有的示範案件（第二批）由示範資料補上：頁首標「含示範資料」，那幾列的摘要開到示範的詳情。
-// 純示範檢視（?account=）頁首標「示範資料」，並能切換示範帳號。
+// 資料來自資料庫（#911）。資料庫還沒有的示範案件（第二批）由示範資料補上，那幾列的摘要開到示範的詳情。
+// 示範站與正式站用同一套畫面（#981）：頁首沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
 
 const KINDS = Object.keys(BUSINESS_DEFINITIONS) as CaseKind[];
 const caseName = (kind: CaseKind) => BUSINESS_DEFINITIONS[kind].caseName;
@@ -33,8 +30,8 @@ function ClassIcon({ statusClass }: { statusClass: CaseStatusClass }) {
 const distinct = (values: readonly string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
 const statusFilter = (value: CaseStatusClass[]) => [{ path: ['statusClass'], operator: 'is_any_of', value }];
 
-/** 主辦與物件的選項取自這個帳號看得到的列。account 是目前的示範帳號，摘要開到案件詳情時帶著它。 */
-export function caseListConfig(rows: readonly CaseListRow[], account: string, demoView = true): ListConfig<CaseListRow> {
+/** 主辦與物件的選項取自這個帳號看得到的列。 */
+export function caseListConfig(rows: readonly CaseListRow[]): ListConfig<CaseListRow> {
   const properties = distinct(rows.map((r) => r.property));
   const hosts = distinct(rows.map((r) => r.host));
   const option = (v: string) => ({ value: v, label: v });
@@ -119,10 +116,10 @@ export function caseListConfig(rows: readonly CaseListRow[], account: string, de
       { id: 'host', label: '主辦', defaultOn: false, hideBelow: 'xl', widthClass: 'w-40', render: (row) => <span className="truncate">{row.host}</span> },
       { id: 'termEnd', label: '迄日', defaultOn: false, hideBelow: 'lg', widthClass: 'w-24', render: (row) => <span className="tabular-nums">{row.termEnd ?? ''}</span> },
     ],
-    // 資料庫的案件開到案件詳情；示範資料的列開到新版示範詳情（#874），帶著目前的示範帳號
+    // 案件詳情的網址不帶示範帳號：示範代號的案件由詳情頁選看得到它的第一個帳號（#981）
     open: {
       peek: (row) => <CaseListPeek row={row} caseName={caseName(row.kind)} />,
-      href: (row) => (row.source === 'demo' || demoView ? `/cases/${encodeURIComponent(row.id)}?account=${encodeURIComponent(account)}` : `/cases/${encodeURIComponent(row.id)}`),
+      href: (row) => `/cases/${encodeURIComponent(row.id)}`,
     },
     empty: { reason: '目前沒有案件。主辦的案件，以及你的物件上別家業者主辦的案件，會出現在這裡。' },
   };
@@ -130,49 +127,9 @@ export function caseListConfig(rows: readonly CaseListRow[], account: string, de
 
 export interface CaseListNextProps {
   rows: readonly CaseListRow[];
-  /** 登入者的 email，或純示範檢視時選的示範帳號。示範列的詳情帶著它。 */
-  account: string;
-  /** 純示範檢視才有：能切換的示範帳號。沒有時讀資料庫。 */
-  accounts?: readonly { email: string; label: string }[];
-  /** 列裡有示範資料補上的案件。 */
-  includesDemo?: boolean;
 }
 
-export default function CaseListNext({ rows, account, accounts, includesDemo = false }: CaseListNextProps) {
-  const router = useRouter();
-  const [pending, startSwitch] = useTransition();
-  const config = useMemo(() => caseListConfig(rows, account, accounts !== undefined), [rows, account, accounts]);
-  const switchAccount = (email: string) => startSwitch(() => router.push(`/cases?account=${encodeURIComponent(email)}`));
-
-  return (
-    <ListWorkspace
-      // 換帳號是換一整份清單：篩選、收合的分組與開著的摘要不留到下一個帳號
-      key={account}
-      config={config}
-      rows={rows}
-      headerExtra={
-        accounts ? (
-          <>
-            <Badge variant="outline">示範資料</Badge>
-            <div className="ml-auto min-w-0" aria-busy={pending}>
-              <Select value={account} onValueChange={switchAccount}>
-                <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {accounts.map((a) => (
-                    <SelectItem key={a.email} value={a.email}>
-                      {a.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </>
-        ) : includesDemo ? (
-          <Badge variant="outline">含示範資料</Badge>
-        ) : undefined
-      }
-    />
-  );
+export default function CaseListNext({ rows }: CaseListNextProps) {
+  const config = useMemo(() => caseListConfig(rows), [rows]);
+  return <ListWorkspace config={config} rows={rows} />;
 }

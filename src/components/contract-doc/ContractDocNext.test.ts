@@ -15,22 +15,23 @@ import { SignActionButtons, SignFeedbackView } from './SignActions';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }));
 
 const open = (code: string) => demoContractDoc(contractDocAccountsFor(code)[0].email, code, '2026-12-17')!;
-const render = (code: string, account = contractDocAccountsFor(code)[0].email) =>
-  renderToStaticMarkup(createElement(ContractDocNext, { doc: open(code), account, accounts: [{ email: account, label: '示範' }] }));
+const render = (code: string) => renderToStaticMarkup(createElement(ContractDocNext, { doc: open(code) }));
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 
 describe('新版文件頁', () => {
-  it('麵包屑是「案件 › 這一件案件 › 法定文件名」，標題是法定文件名；標明示範資料', () => {
+  it('麵包屑是「案件 › 這一件案件 › 法定文件名」，標題是法定文件名；沒有示範資料標示與 ?account=（#981）', () => {
     const doc = open('L-05b');
-    const html = render('L-05b', 'd.admin@example.com');
-    expect(html).toMatch(/<a[^>]*href="\/cases\?account=d\.admin%40example\.com"[^>]*>案件<\/a>/);
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/cases/L-05b\\?account=d\\.admin%40example\\.com"[^>]*>${doc.caseTitle}</a>`));
+    const html = render('L-05b');
+    expect(html).toMatch(/<a[^>]*href="\/cases"[^>]*>案件<\/a>/);
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/cases/L-05b"[^>]*>${doc.caseTitle}</a>`));
     expect(html).toContain('>住宅租賃契約書</h1>');
-    expect(text(html)).toContain('|示範資料|');
+    expect(text(html)).not.toContain('示範資料');
+    expect(html).not.toContain('aria-label="示範帳號"');
+    expect(html).not.toContain('account=');
   });
 
   it('當事人用法定稱謂，簽署序列寫出每個人簽了沒、輪到誰', () => {
-    const t = text(render('L-04', 'd.admin@example.com'));
+    const t = text(render('L-04'));
     expect(t).toContain('|出租人|');
     expect(t).toContain('|承租人|');
     expect(t).toContain('等承租人簽署');
@@ -41,28 +42,28 @@ describe('新版文件頁', () => {
   });
 
   it('設備附件寫動產編號與提供者，並說明提供者不會印在文件上', () => {
-    const t = text(render('L-05b', 'd.admin@example.com'));
+    const t = text(render('L-05b'));
     for (const code of ['MV-20', 'MV-24', 'MV-27', 'MV-40']) expect(t).toContain(code);
     expect(t).toContain('產權擁有方：陳家');
     expect(t).toContain('主辦組織：');
     expect(t).toContain('提供者只在這個畫面顯示，不會印在合約文件上');
     // 沒有附件的合約不寫這句
-    expect(text(render('M-05b', 'd.admin@example.com'))).not.toContain('不會印在合約文件上');
+    expect(text(render('M-05b'))).not.toContain('不會印在合約文件上');
   });
 
   it('七份合約都畫得出來，各自的區塊寫出規格列的內容', () => {
-    expect(text(render('M-05b', 'd.admin@example.com'))).toContain('委託標的');
-    expect(text(render('M-05b', 'd.admin@example.com'))).toContain('押金管理');
-    expect(text(render('R-05b', 'd.admin@example.com'))).toContain('公開中');
-    expect(text(render('S-03', 'b.admin@example.com'))).toContain('現況確認書：已填');
-    const l06 = text(render('L-06a', 'a.admin@example.com'));
+    expect(text(render('M-05b'))).toContain('委託標的');
+    expect(text(render('M-05b'))).toContain('押金管理');
+    expect(text(render('R-05b'))).toContain('公開中');
+    expect(text(render('S-03'))).toContain('現況確認書：已填');
+    const l06 = text(render('L-06a'));
     for (const title of ['點交證明', '押金結算單', '押金退還證明']) expect(l06).toContain(title);
-    expect(text(render('P-04', 'b.admin@example.com'))).toContain('代表好居投資股份有限公司簽署');
-    expect(text(render('L-05b', 'd.admin@example.com'))).toContain('簽署紀錄檔可下載');
+    expect(text(render('P-04'))).toContain('代表好居投資股份有限公司簽署');
+    expect(text(render('L-05b'))).toContain('簽署紀錄檔可下載');
   });
 
   it('右側屬性欄有狀態、案件種類、主辦與合約條件', () => {
-    const html = render('L-05b', 'd.admin@example.com');
+    const html = render('L-05b');
     const aside = text(html.slice(html.indexOf('<aside')));
     for (const label of ['狀態', '案件種類', '主辦', '月租金', '押金', '租期', '入住點交']) expect(aside).toContain(`|${label}|`);
   });
@@ -95,8 +96,8 @@ describe('新版文件頁', () => {
       expect(text(controls), rec.case).not.toMatch(FORBIDDEN);
       expect(html, rec.case).not.toMatch(/href="[^"]*\/edit/);
       expect(html, rec.case).not.toMatch(/<form\b|<input\b|<textarea\b/);
-      // 唯一的 button 是切換示範帳號與屬性欄的開關
-      for (const button of html.match(/<button\b[^>]*>/g) ?? []) expect(button, rec.case).toMatch(/role="combobox"|aria-label="查看屬性"/);
+      // 唯一的 button 是屬性欄的開關
+      for (const button of html.match(/<button\b[^>]*>/g) ?? []) expect(button, rec.case).toMatch(/aria-label="查看屬性"/);
     }
     const lib = readRepoFile('src/lib/contract-doc/view.ts');
     // 操作區的 actions（#941）是狀態與權限對照的結果，示範資料是空陣列；其他旗標仍不得出現
@@ -166,7 +167,7 @@ describe('新版文件頁：資料庫的合約', () => {
   it('資料庫的刊登連到前台的刊登頁；示範資料的刊登只有文字', () => {
     expect(html).toMatch(/<a[^>]*href="\/rent\/listings\/01HZ0000000000000000LST001"[^>]*>前台的刊登頁/);
     expect(text(html)).not.toContain('連到的刊登：');
-    const demoHtml = render('R-05b', 'd.admin@example.com');
+    const demoHtml = render('R-05b');
     expect(text(demoHtml)).toContain('連到的刊登：公開中');
     expect(demoHtml).not.toContain('/rent/listings/');
   });
@@ -217,12 +218,11 @@ describe('新版文件頁：附件區段（#862）', () => {
     expect(html).not.toContain('aria-label="附件"');
   });
 
-  it('示範資料的連結用案件代號並帶示範帳號', () => {
-    const account = contractDocAccountsFor('P-04')[0].email;
+  it('示範資料的連結用案件代號，網址不帶示範帳號（#981）', () => {
     const doc = { ...open('P-04'), attachments: demoAnnexLinks('P-04') };
-    const html = renderToStaticMarkup(createElement(ContractDocNext, { doc, account, accounts: [{ email: account, label: '示範' }] }));
-    expect(link(sectionOf(html), 'condition')).toBe(`/contracts/P-04/attachments/condition?account=${encodeURIComponent(account)}`);
-    expect(link(sectionOf(html), 'repair')).toContain('/contracts/P-04/attachments/repair?account=');
+    const html = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
+    expect(link(sectionOf(html), 'condition')).toBe('/contracts/P-04/attachments/condition');
+    expect(link(sectionOf(html), 'repair')).toBe('/contracts/P-04/attachments/repair');
   });
 
   it('附件區段排在設備附件之後、委託標的與相關內容之前，且不放改寫、退回或刪除的動作', () => {
@@ -301,8 +301,8 @@ describe('新版文件頁的操作區（#941）', () => {
     expect(text(html([]))).not.toContain('已複製為新草稿');
   });
 
-  it('示範資料沒有操作，只有示範帳號切換', () => {
-    const out = render('L-04', 'd.admin@example.com');
+  it('示範資料沒有操作', () => {
+    const out = render('L-04');
     for (const label of ['繼續編輯', '預覽 PDF', '下載已簽 PDF']) expect(out).not.toContain(label);
   });
 });
