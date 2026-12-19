@@ -13,7 +13,7 @@ description: 規範 rent-poc 租屋前台（`/rent`，shadcn/ui 加 Tailwind v4�
 2. 前台的標的稱「租屋」，發布者稱「刊登者」。其餘領域詞照 `GLOSSARY.md`。
 3. 前台只顯示公開刊登的欄位（ADR-0107 決議 2）。公開刊登沒有的欄位不得編造，例如捷運距離、格局、評價。
 
-前台與後台共用的五條 UI 規則，正本在 `docs/agents/ui.md` 的「兩者共用」一節。
+前台同樣適用`docs/agents/ui.md`「兩者共用」的「使用者定的 UI 規則」。
 
 ## 分工
 
