@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import AssetDetailNext, { type AssetDetailNextProps } from '@/components/asset-detail/AssetDetailNext';
-import { isPropertyCaseKind } from '@/lib/cases';
+import { isNewCaseKind, isRequestSourcedKind } from '@/lib/property-case-entry';
 import { loadAssetDetail } from '@/lib/asset-detail/load';
 import { requestContext } from '@/lib/current-request-context';
 import { demoDataEnabled } from '@/lib/demo-seed/enabled';
@@ -31,9 +31,9 @@ export default async function PropertyDetailPage({
   const { id } = await params;
   const { account, tab, create, request } = await searchParams;
   const openTab = tab === 'cases' ? 'cases' : 'units';
-  // 舊的建立網址（/contracts/new）帶來的種類與來源申請：進頁就開建立對話框（#947）
-  const createKind = typeof create === 'string' && isPropertyCaseKind(create) ? create : null;
-  const opening = createKind ? { kind: createKind, ...(createKind === 'master_lease' && isUlid(request) ? { requestId: request } : {}) } : undefined;
+  // 舊的建立網址（/contracts/new）與申請詳情的擬約連結帶來的種類與來源申請：進頁就開建立對話框（#947、#948）
+  const createKind = typeof create === 'string' && isNewCaseKind(create) ? create : null;
+  const opening = createKind ? { kind: createKind, ...(isRequestSourcedKind(createKind) && isUlid(request) ? { requestId: request } : {}) } : undefined;
   if (isUlid(id)) return <LiveAssetDetailPage id={id} tab={openTab} create={opening} />;
   return <AssetDetailDemoPage id={id} account={typeof account === 'string' ? account : undefined} tab={openTab} />;
 }

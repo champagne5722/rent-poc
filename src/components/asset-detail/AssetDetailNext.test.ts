@@ -160,12 +160,14 @@ describe('新版資產詳情（資料庫版）', () => {
     expect(t).toContain('主辦：安家租賃');
   });
 
-  it('有「新增租賃案件」動作，沒有舊版物件頁（#946）；只列新版已有建立畫面的案件種類', () => {
+  it('有「新增租賃案件」動作，沒有舊版物件頁（#946）；五種案件都有建立入口（#948）', () => {
     const html = live();
     expect(text(html)).toContain('新增租賃案件');
     expect(html).not.toContain('舊版物件頁');
-    const other = { ...detail, actions: [{ kind: 'management', label: '新增委託管理案件' }] } as never;
-    expect(renderToStaticMarkup(createElement(AssetDetailNext, { detail: other }))).not.toContain('新增委託管理案件');
+    const other = { ...detail, actions: [{ kind: 'management', label: '新增委託管理案件' }, { kind: 'letting_mandate', label: '新增委託租賃案件' }] } as never;
+    const otherText = text(renderToStaticMarkup(createElement(AssetDetailNext, { detail: other })));
+    expect(otherText).toContain('新增委託管理案件');
+    expect(otherText).toContain('新增委託租賃案件');
   });
 
   it('包租與轉租（#947）：各有自己的動作，開對話框時帶入案件種類', () => {

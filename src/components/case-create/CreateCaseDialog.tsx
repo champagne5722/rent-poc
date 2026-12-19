@@ -4,14 +4,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/reui/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/reui/ui/dialog';
-import { businessOptions, masterLeaseSources, type RequestLite } from '@/lib/case-create/businesses';
+import { businessOptions, mandateSources, masterLeaseSources, type MandateSource, type RequestLite } from '@/lib/case-create/businesses';
 import { assetChoices, submitNewCase, type AssetChoice, type PropertyGroupLite } from '@/lib/case-create/submit';
-import type { PropertyCaseKind } from '@/lib/types';
+import { isRequestSourcedKind, type NewCaseKind } from '@/lib/property-case-entry';
 import CreateCaseForm, { type BlockedNotice, type RequestSourceView } from './CreateCaseForm';
 
-// 建立案件的對話框（#946 租賃、#947 包租與轉租）。三個入口共用：資產列表的列選單、資產詳情的動作、案件列表頁首。
+// 建立案件的對話框（#946 租賃、#947 包租與轉租、#948 委託管理與委託租賃）。三個入口共用：資產列表的列選單、資產詳情的動作、案件列表頁首。
 // 送出打 POST /api/contracts，案件與第一份合約草稿同一個動作建出，成功後導到新版文件頁（/contracts/<id>）。
 // 包租必須有已接受的住宅包租申請：沒有申請時不列包租。轉租必須連到生效且簽完的包租案件：沒有時列出轉租並寫明原因。
+// 委託管理與委託租賃必須有已接受的對應申請涵蓋這件資產：沒有時列出並寫明原因與去處。委託人、受託人與標的由申請帶入，這裡不讓使用者改。
 // 資產沒有核對時，建立前就寫出原因與去處，按鈕停用；伺服端仍會再檢查，被擋下時顯示伺服端的原因。
 
 export const NEW_CASE_TITLE = '新增案件';
@@ -24,23 +25,27 @@ export interface CreateCaseDialogProps {
   /** 資產已知。沒帶時讓使用者從自己的資產選。 */
   asset?: { id: string; title: string };
   /** 打開時先選的案件種類。沒帶是租賃。 */
-  initialKind?: PropertyCaseKind;
-  /** 打開時先選的來源申請（包租）。 */
+  initialKind?: NewCaseKind;
+  /** 打開時先選的來源申請（包租、委託管理、委託租賃）。 */
   initialRequestId?: string;
 }
 
 const dateOf = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : null);
+/** 來源的選單值：委託租賃一個租賃單位一個來源，其餘一份申請一個來源。 */
+const keyOf = (s: MandateSource) => (s.rentalUnitId ? `${s.requestId}/${s.rentalUnitId}` : s.requestId);
 
 export default function CreateCaseDialog({ open, onOpenChange, asset, initialKind = 'lease', initialRequestId }: CreateCaseDialogProps) {
   const router = useRouter();
   const [choices, setChoices] = useState<AssetChoice[] | null>(null);
   const [requests, setRequests] = useState<RequestLite[] | null>(null);
+  // 申請清單讀失敗時，委託管理與委託租賃不能說「沒有申請」，要說讀不到
+  const [requestsFailed, setRequestsFailed] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   // 資產清單讀失敗時不記住：下次打開再讀一次
   const [choicesFailed, setChoicesFailed] = useState(false);
   const [selectedId, setSelectedId] = useState('');
-  const [kind, setKind] = useState<PropertyCaseKind>(initialKind);
-  const [requestId, setRequestId] = useState(initialRequestId ?? '');
+  const [kind, setKind] = useState<NewCaseKind>(initialKind);
+  const [sourceKey, setSourceKey] = useState('');
   const [kindsOf, setKindsOf] = useState<{ id: string; kinds: string[] } | null>(null);
   const [serverNotice, setServerNotice] = useState<BlockedNotice | null>(null);
   const [pending, setPending] = useState(false);
@@ -51,7 +56,7 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
     setWasOpen(open);
     if (open) {
       setKind(initialKind);
-      setRequestId(initialRequestId ?? '');
+      setSourceKey('');
     }
   }
 
@@ -87,10 +92,14 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
     fetch('/api/mandate-requests')
       .then(async (res) => {
         const body = (await res.json().catch(() => ({}))) as { data?: RequestLite[] };
-        if (!cancelled) setRequests(res.ok && Array.isArray(body.data) ? body.data : []);
+        if (cancelled) return;
+        setRequestsFailed(!(res.ok && Array.isArray(body.data)));
+        setRequests(res.ok && Array.isArray(body.data) ? body.data : []);
       })
       .catch(() => {
-        if (!cancelled) setRequests([]);
+        if (cancelled) return;
+        setRequestsFailed(true);
+        setRequests([]);
       });
     return () => {
       cancelled = true;
@@ -128,13 +137,17 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
   const option = options.find((o) => o.kind === kind) ?? options[0]!;
   const effectiveKind = option.kind;
 
-  const sources = useMemo(() => (effectiveKind === 'master_lease' && unitIds ? masterLeaseSources(requests ?? [], unitIds) : []), [effectiveKind, requests, unitIds]);
-  const source = sources.find((s) => s.requestId === requestId) ?? sources[0] ?? null;
-  const sourceViews: RequestSourceView[] = sources.map((s) => ({
-    requestId: s.requestId,
-    unitCount: s.unitCount,
-    label: `${dateOf((requests ?? []).find((r) => r.id === s.requestId)?.accepted_at) ?? '已'} 接受`,
-  }));
+  const sources = useMemo<MandateSource[]>(() => {
+    if (!unitIds) return [];
+    if (effectiveKind === 'master_lease') return masterLeaseSources(requests ?? [], unitIds);
+    if (effectiveKind === 'management' || effectiveKind === 'letting_mandate') return mandateSources(effectiveKind, requests ?? [], unitIds);
+    return [];
+  }, [effectiveKind, requests, unitIds]);
+  const source = sources.find((s) => keyOf(s) === sourceKey) ?? sources.find((s) => s.requestId === initialRequestId) ?? sources[0] ?? null;
+  const sourceViews: RequestSourceView[] = sources.map((s) => {
+    const date = `${dateOf((requests ?? []).find((r) => r.id === s.requestId)?.accepted_at) ?? '已'} 接受`;
+    return { key: keyOf(s), unitCount: s.unitCount, ...(s.unitName ? { unitName: s.unitName } : {}), label: s.unitName ? `${date}・${s.unitName}` : date };
+  });
 
   // 要選資產時，包租只列有已接受申請涵蓋的資產
   const visibleChoices = useMemo(
@@ -162,17 +175,22 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
 
   // 建立前就知道會被擋下的原因：轉租沒有生效的包租；要選資產時，未核對的資產
   const known = effectiveKind === 'lease' || effectiveKind === 'master_lease' ? (!asset ? (target?.blocked ?? null) : null) : null;
-  const preBlocked = option.blocked ?? known;
+  const mandateLoadFailed = requestsFailed && (effectiveKind === 'management' || effectiveKind === 'letting_mandate');
+  const preBlocked = mandateLoadFailed ? { message: '載入申請失敗，請關閉後再試一次。' } : (option.blocked ?? known);
   const notice: BlockedNotice | null = serverNotice ?? (loadError ? { message: loadError } : preBlocked);
   const waitingForKinds = effectiveKind === 'sublease' && !!targetId && availableKinds === null;
-  const needsSource = effectiveKind === 'master_lease' && source === null;
+  const needsSource = isRequestSourcedKind(effectiveKind) && source === null;
 
   const submit = async () => {
     if (!targetId || pending) return;
     setPending(true);
     setServerNotice(null);
+    // 委託管理與委託租賃不綁單一物件：只送申請（與租賃單位），當事人與標的由伺服端依申請帶入
+    const mandate = effectiveKind === 'management' || effectiveKind === 'letting_mandate';
     const propertyId = effectiveKind === 'master_lease' && source ? source.propertyId : targetId;
-    const result = await submitNewCase({ propertyId, kind: effectiveKind, requestId: source?.requestId });
+    const result = await submitNewCase(
+      mandate ? { kind: effectiveKind, requestId: source?.requestId, rentalUnitId: source?.rentalUnitId } : { propertyId, kind: effectiveKind, requestId: source?.requestId },
+    );
     if (result.ok) {
       router.push(result.href);
       return;
@@ -205,9 +223,9 @@ export default function CreateCaseDialog({ open, onOpenChange, asset, initialKin
             setServerNotice(null);
           }}
           sources={sourceViews}
-          requestId={source?.requestId}
-          onRequest={(id) => {
-            setRequestId(id);
+          sourceKey={source ? keyOf(source) : undefined}
+          onSource={(key) => {
+            setSourceKey(key);
             setServerNotice(null);
           }}
         />

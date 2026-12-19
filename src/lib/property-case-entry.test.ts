@@ -4,6 +4,7 @@ import {
   createCaseLabel,
   creationBlockedNext,
   newCaseBody,
+  newCaseDialogHref,
   newCaseHref,
   orderedCaseKinds,
   parseNewCaseParams,
@@ -43,6 +44,32 @@ describe('newCaseHref 與 parseNewCaseParams', () => {
 
   it('參數重複時取第一個', () => {
     expect(parseNewCaseParams({ property: [ID, 'x'], kind: ['sublease', 'lease'] })).toEqual({ propertyId: ID, kind: 'sublease' });
+  });
+});
+
+describe('newCaseDialogHref（#948）', () => {
+  it('開到資產詳情的案件分頁並開建立對話框；有來源申請時帶 request', () => {
+    expect(newCaseDialogHref(ID, 'master_lease', 'R1')).toBe(`/properties/${ID}?tab=cases&create=master_lease&request=R1`);
+    expect(newCaseDialogHref(ID, 'lease')).toBe(`/properties/${ID}?tab=cases&create=lease`);
+  });
+  it('申請只給需要來源申請的種類', () => {
+    expect(newCaseDialogHref(ID, 'sublease', 'R1')).not.toContain('request=');
+    expect(newCaseDialogHref(ID, 'letting_mandate', 'R1')).toContain('request=R1');
+  });
+});
+
+describe('newCaseBody：委託管理與委託租賃（#948）', () => {
+  const RID = '01JD3X7Z5K8M2N4P6Q8R0S2T4W';
+  const UID = '01JD3X7Z5K8M2N4P6Q8R0S2T4X';
+  it('委託管理：只送案件種類與來源申請，不帶物件', () => {
+    expect(newCaseBody({ kind: 'management', requestId: RID })).toEqual({ case_kind: 'management', request_id: RID });
+  });
+  it('委託租賃：送來源申請與租賃單位；沒有單位時不送', () => {
+    expect(newCaseBody({ kind: 'letting_mandate', requestId: RID, rentalUnitId: UID })).toEqual({ case_kind: 'letting_mandate', request_id: RID, rental_unit_id: UID });
+    expect(newCaseBody({ kind: 'letting_mandate', requestId: RID })).toEqual({ case_kind: 'letting_mandate', request_id: RID });
+  });
+  it('租賃、轉租不送申請與租賃單位', () => {
+    expect(newCaseBody({ propertyId: ID, kind: 'lease', requestId: RID, rentalUnitId: UID })).toEqual({ property_id: ID, case_kind: 'lease' });
   });
 });
 

@@ -111,13 +111,13 @@ describe('住宅包租申請逐租賃單位擬約', () => {
   const entry = (cases: PracticeRequestCase[], canDraft = true, principal: PracticeRequestPrincipal = GRANTED, extra: Parameters<typeof request>[0] = {}) =>
     masterLeaseEntry({ request: request({ kind: 'master_lease', units, ...extra }), cases, marks, canDraft, principal });
 
-  it('每個單位一列，各自連到建約精靈，網址帶申請 ID', () => {
+  it('每個單位一列，各自連到新版資產詳情並開建立對話框，網址帶申請 ID（#948）', () => {
     const { state, rows } = entry([]);
     expect(state).toBe('ready');
     expect(rows).toHaveLength(3);
     for (const row of rows) {
       expect(row.caseId).toBeNull();
-      expect(row.draftHref).toBe(`/contracts/new?property=${row.propertyId}&kind=master_lease&request=${REQUEST_ID}`);
+      expect(row.draftHref).toBe(`/properties/${row.propertyId}?tab=cases&create=master_lease&request=${REQUEST_ID}`);
     }
   });
 
