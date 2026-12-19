@@ -1,11 +1,8 @@
 'use client';
 
-import { useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/reui/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import DeadlineBasis, { BASIS_LIST, BasisItem } from '@/components/my-todo/DeadlineBasis';
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
@@ -20,8 +17,8 @@ import { cn } from '@/lib/utils';
 // 文件項目像議題的子議題，一項一列，寫出狀態與下一步。有文件頁的項目（合約）一列開到文件頁（#875），還沒有文件頁的項目不放連結。
 // 送簽之後的合約不得改寫、退回草稿或刪除（data-model 2.2），所以這一頁沒有編輯與刪除的動作。
 // 步驟、前提、文件項目與進度由案件模型推導後放在 detail 上（lib/case-detail），這裡不自己判斷。
-// 資料有兩種來源：示範資料（網址的案件代號是示範代號）標「示範資料」並能切換示範帳號；
-// 資料庫的真實案件（#913）沒有這兩樣，連結也不帶 account，看得到什麼由登入者與案件的關係決定。
+// 示範站與正式站用同一套畫面（#981）：沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
+// 看得到什麼由登入者與案件的關係決定（#913）。
 
 const ITEM_ICON: Record<DocumentTone, { icon: LucideIcon; className: string }> = {
   done: { icon: CircleCheck, className: 'text-success' },
@@ -39,10 +36,7 @@ function SectionHead({ title, count }: { title: string; count?: string }) {
   );
 }
 
-/** 示範資料的連結帶 account，讓帳號留得住；真實資料不帶。 */
-const withAccount = (account: string | undefined) => (account ? `?account=${encodeURIComponent(account)}` : '');
-
-function ItemList({ title, count, items, account }: { title: string; count?: string; items: readonly CaseDetailItem[]; account: string | undefined }) {
+function ItemList({ title, count, items }: { title: string; count?: string; items: readonly CaseDetailItem[] }) {
   return (
     <section aria-label={title}>
       <SectionHead title={title} count={count} />
@@ -66,7 +60,7 @@ function ItemList({ title, count, items, account }: { title: string; count?: str
           return (
             <li key={`${item.title}-${index}`} className="border-b">
               {item.documentId ? (
-                <Link href={`/contracts/${encodeURIComponent(item.documentId)}${withAccount(account)}`} className={cn(rowClass, 'rounded-sm hover:bg-accent')}>
+                <Link href={`/contracts/${encodeURIComponent(item.documentId)}`} className={cn(rowClass, 'rounded-sm hover:bg-accent')}>
                   {body}
                   <ChevronRight aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 </Link>
@@ -125,7 +119,7 @@ function Deadlines({ items }: { items: readonly CaseDetailDeadline[] }) {
   );
 }
 
-function Prerequisites({ items, account }: { items: readonly CaseDetailPrerequisite[]; account: string | undefined }) {
+function Prerequisites({ items }: { items: readonly CaseDetailPrerequisite[] }) {
   return (
     <section aria-label="前提案件">
       <SectionHead title="前提案件" />
@@ -135,7 +129,7 @@ function Prerequisites({ items, account }: { items: readonly CaseDetailPrerequis
             {p.effective ? <CircleCheck aria-hidden className="size-4 shrink-0 text-success" /> : <CircleDashed aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
             <span className="min-w-0 flex-1 break-words">
               {p.own && p.caseId ? (
-                <Link href={`/cases/${encodeURIComponent(p.caseId)}${withAccount(account)}`} className="underline underline-offset-2">
+                <Link href={`/cases/${encodeURIComponent(p.caseId)}`} className="underline underline-offset-2">
                   {p.caseName}
                 </Link>
               ) : (
@@ -153,60 +147,28 @@ function Prerequisites({ items, account }: { items: readonly CaseDetailPrerequis
 
 export interface CaseDetailNextProps {
   detail: CaseDetailView;
-  /** 目前看的是哪一個示範帳號。真實資料沒有。 */
-  account?: string;
-  /** 看得到這件案件的示範帳號。沒有時是真實資料：不標示範資料，也沒有帳號切換。 */
-  accounts?: readonly { email: string; label: string }[];
 }
 
-export default function CaseDetailNext({ detail, account, accounts }: CaseDetailNextProps) {
-  const router = useRouter();
-  const [pending, startSwitch] = useTransition();
-  const demo = accounts !== undefined && account !== undefined;
-  const query = withAccount;
-  const switchAccount = (email: string) => startSwitch(() => router.push(`/cases/${encodeURIComponent(detail.id)}${query(email)}`));
+export default function CaseDetailNext({ detail }: CaseDetailNextProps) {
   const { nextStep } = detail;
 
   return (
     <WorkspaceFrame
       title={detail.title}
-      trail={[{ label: NAV_LABEL.cases, href: `/cases${query(account)}` }]}
-      tag={
-        <>
-          <Badge variant="outline">{detail.stateLabel}</Badge>
-          {demo && <Badge variant="outline">示範資料</Badge>}
-        </>
-      }
+      trail={[{ label: NAV_LABEL.cases, href: '/cases' }]}
+      tag={<Badge variant="outline">{detail.stateLabel}</Badge>}
       context={
         <>
           {detail.caseName}，主辦：{detail.host}
         </>
       }
-      actions={
-        demo ? (
-          <div className="min-w-0" aria-busy={pending}>
-            <Select value={account} onValueChange={switchAccount}>
-              <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="end">
-                {accounts?.map((a) => (
-                  <SelectItem key={a.email} value={a.email}>
-                    {a.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : undefined
-      }
       aside={{ facts: detail.facts }}
     >
       <NextStepLine headline={nextStep.headline} owner={nextStep.owner} tone={nextStep.tone} />
       {detail.deadlines.length > 0 && <Deadlines items={detail.deadlines} />}
-      {detail.prerequisites.length > 0 && <Prerequisites items={detail.prerequisites} account={account} />}
-      {detail.signingItems.length > 0 && <ItemList title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} account={account} />}
-      {detail.otherItems.length > 0 && <ItemList title="選填與生效後的文件項目" items={detail.otherItems} account={account} />}
+      {detail.prerequisites.length > 0 && <Prerequisites items={detail.prerequisites} />}
+      {detail.signingItems.length > 0 && <ItemList title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} />}
+      {detail.otherItems.length > 0 && <ItemList title="選填與生效後的文件項目" items={detail.otherItems} />}
       {detail.memberDocuments && detail.memberDocuments.length > 0 && <MemberDocuments items={detail.memberDocuments} />}
       {detail.signingItems.length + detail.otherItems.length === 0 && !(detail.memberDocuments && detail.memberDocuments.length > 0) && (
         <p className="text-sm text-muted-foreground">{detail.scope === 'member' ? '文件項目由主辦組織處理，這裡只顯示案件概況。' : '沒有要處理的文件項目。'}</p>

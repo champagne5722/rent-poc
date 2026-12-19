@@ -21,7 +21,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined })
 const open = (code: string, kind: AnnexKind) => demoContractAnnex(annexAccountsFor(code)[0].email, code, kind, '2026-12-17')!;
 const render = (code: string, kind: AnnexKind) => {
   const view = open(code, kind);
-  return renderToStaticMarkup(createElement(ContractAnnexNext, { view, account: annexAccountsFor(code)[0].email, accounts: [{ email: annexAccountsFor(code)[0].email, label: '示範' }] }));
+  return renderToStaticMarkup(createElement(ContractAnnexNext, { view, demo: true }));
 };
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 /** 只留文字：拿掉標籤、勾選框、底線與空白。 */
@@ -142,11 +142,13 @@ describe('簽章欄的日期句', () => {
 });
 
 describe('版型與連結', () => {
-  it('麵包屑是「案件 › 案件名稱 › 法定文件名」，標題是附件名，標明示範資料，屬性欄寫簽章人', () => {
+  it('麵包屑是「案件 › 案件名稱 › 法定文件名」，標題是附件名，沒有示範資料標示，屬性欄寫簽章人', () => {
     const html = render('P-04', 'condition');
-    expect(html).toMatch(/<a[^>]*href="\/contracts\/P-04\?account=/);
+    expect(html).toMatch(/<a[^>]*href="\/contracts\/P-04"/);
     expect(html).toContain('>附件一　租賃標的現況確認書</h1>');
-    expect(text(html)).toContain('|示範資料|');
+    expect(text(html)).not.toContain('示範資料');
+    expect(html).not.toContain('aria-label="示範帳號"');
+    expect(html).not.toContain('account=');
     const aside = text(html.slice(html.indexOf('<aside')));
     expect(aside).toContain('出租人、包租業、租賃住宅管理人員');
     expect(text(render('P-04', 'repair'))).toContain('簽章：出租人。');
@@ -165,9 +167,9 @@ describe('版型與連結', () => {
     }
   });
 
-  it('資料庫的合約（demo 是 false）：沒有示範標示與帳號切換，連結不帶 account', () => {
+  it('漏傳 demo 時不當成示範：沒有示範標示與帳號切換，連結不帶 account，儲存走合約欄位（#981）', () => {
     const view = open('P-03', 'condition');
-    const html = renderToStaticMarkup(createElement(ContractAnnexNext, { view, demo: false }));
+    const html = renderToStaticMarkup(createElement(ContractAnnexNext, { view }));
     expect(text(html)).not.toContain('示範資料');
     expect(html).not.toContain('aria-label="示範帳號"');
     expect(html).not.toContain('account=');

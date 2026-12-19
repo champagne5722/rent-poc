@@ -3,7 +3,10 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AssetDetailNext, { type AssetDetailNextProps } from '@/components/asset-detail/AssetDetailNext';
+import { assetDetailAccountsFor, demoAssetDetail } from '@/lib/demo-seed/mock-data/asset-detail';
+import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
 import { Unauthenticated } from '@/lib/request-context';
+import { taipeiDateOf } from '@/lib/review-period';
 import ForbiddenDetail from './ForbiddenDetail';
 import PropertyDetailPage from './page';
 
@@ -52,14 +55,15 @@ beforeEach(() => {
 });
 
 describe('物件詳情頁', () => {
-  it('account 選示範帳號，帶出這件資產與看得到它的帳號', async () => {
+  it('account 選示範帳號，帶出這件資產；畫面沒有示範標示（#981）', async () => {
     const el = await openNext('RE-05', 'c.admin@example.com');
     expect(el.type).toBe(AssetDetailNext);
-    expect(el.props.account).toBe('c.admin@example.com');
-    expect(el.props.accounts!.map((a) => a.email)).toEqual(expect.arrayContaining(['chen.ming@example.com', 'c.admin@example.com']));
-    expect(el.props.accounts!.map((a) => a.email)).not.toContain('lin@example.com');
+    expect(el.props.detail).toEqual(demoAssetDetail('c.admin@example.com', 'RE-05', taipeiDateOf(new Date()) as SpecDate));
+    expect(Object.keys(el.props).sort()).toEqual(['detail', 'tab']);
     expect(el.props.tab).toBe('units');
-    expect(renderToStaticMarkup(createElement(AssetDetailNext, el.props))).toContain('示範資料');
+    const html = renderToStaticMarkup(createElement(AssetDetailNext, el.props));
+    expect(html).not.toContain('示範資料');
+    expect(html).not.toContain('示範帳號');
   });
 
   it('tab=cases 先開案件分頁', async () => {
@@ -79,7 +83,7 @@ describe('物件詳情頁', () => {
 
   it('沒帶 account 時，用第一個看得到的帳號', async () => {
     const el = await openNext('RE-05');
-    expect(el.props.account).toBe(el.props.accounts![0].email);
+    expect(el.props.detail).toEqual(demoAssetDetail(assetDetailAccountsFor('RE-05')[0].email as never, 'RE-05', taipeiDateOf(new Date()) as SpecDate));
   });
 
   it('沒有登入時導向登入頁，登入後回到同一件資產', async () => {
@@ -107,8 +111,6 @@ describe('物件詳情頁', () => {
       const el = await openNext(ID, 'lin@example.com', 'cases');
       expect(el.type).toBe(AssetDetailNext);
       expect(el.props.detail).toBe(DETAIL);
-      expect(el.props.account).toBeUndefined();
-      expect(el.props.accounts).toBeUndefined();
       expect(el.props.tab).toBe('cases');
       expect(state.loadedWith).toMatchObject({ id: ID });
       expect((state.loadedWith as { today: string }).today).toMatch(/^\d{4}-\d{2}-\d{2}$/);

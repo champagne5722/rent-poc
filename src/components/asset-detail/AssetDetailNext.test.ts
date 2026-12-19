@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { buildLiveAssetDetail } from '@/lib/asset-detail/live';
-import { assetDetailAccountsFor, demoAssetDetail } from '@/lib/demo-seed/mock-data/asset-detail';
+import { demoAssetDetail } from '@/lib/demo-seed/mock-data/asset-detail';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import AssetDetailNext, { type AssetDetailTab } from './AssetDetailNext';
@@ -14,7 +14,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined })
 
 const TODAY = '2026-12-17';
 const render = (email: string, code: string, tab: AssetDetailTab = 'units') =>
-  renderToStaticMarkup(createElement(AssetDetailNext, { detail: demoAssetDetail(email as never, code, TODAY)!, account: email, accounts: assetDetailAccountsFor(code), tab }));
+  renderToStaticMarkup(createElement(AssetDetailNext, { detail: demoAssetDetail(email as never, code, TODAY)!, tab }));
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 
 describe('新版資產詳情', () => {
@@ -40,11 +40,13 @@ describe('新版資產詳情', () => {
     });
   });
 
-  it('麵包屑是選單名稱，標題是地址；標明示範資料與健康度', () => {
+  it('麵包屑是選單名稱，標題是地址；不標示範資料，沒有示範帳號切換與 ?account=（#981）', () => {
     const html = render('lin@example.com', 'RE-01');
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/properties\\?account=lin%40example\\.com"[^>]*>${NAV_LABEL.properties}</a>`));
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/properties"[^>]*>${NAV_LABEL.properties}</a>`));
     expect(html).toContain('>臺北市大安區和平東路二段（示範）18 號 5 樓</h1>');
-    expect(text(html)).toContain('|示範資料|');
+    expect(text(html)).not.toContain('|示範資料|');
+    expect(html).not.toContain('aria-label="示範帳號"');
+    expect(html).not.toMatch(/account=/);
   });
 
   it('右側屬性欄有健康度、所有權人、管理方、出租方式、動產', () => {
@@ -64,13 +66,10 @@ describe('新版資產詳情', () => {
     expect(joint).toContain('|繼承|');
   });
 
-  it('主要動作是新增案件，資產自動帶入：選項是這件資產能新增的案件，只有一顆主要按鈕', () => {
+  it('示範資料的畫面也沒有「新增案件」與只說明不寫入的對話框：建立入口接回前，示範站與正式站相同（#981）', () => {
     const html = render('lin@example.com', 'RE-01');
-    expect(html).toMatch(/<button[^>]*aria-haspopup="menu"[^>]*>\s*新增案件/);
-    expect(html).not.toMatch(/<form\b|<input\b/);
-    // 不是主辦也不是屋主的功能：沒有可新增的案件時不放按鈕
-    const detail = demoAssetDetail('c.admin@example.com', 'RE-05', TODAY)!;
-    expect(detail.actions.length === 0 ? text(render('c.admin@example.com', 'RE-05')) : '新增案件').not.toContain('|新增案件|');
+    expect(html).not.toContain('新增案件');
+    expect(html).not.toContain('不會寫入任何東西');
   });
 
   it('預設開「租賃單位」分頁：每個租賃單位寫流動狀況、出租方式與案件', () => {
@@ -88,7 +87,7 @@ describe('新版資產詳情', () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
     const detail = demoAssetDetail('chen.ming@example.com', 'RE-05', TODAY)!;
     for (const e of detail.timeline.flatMap((g) => g.entries)) {
-      expect(html, e.id).toMatch(new RegExp(`<a[^>]*href="/cases/${e.id}\\?account=chen\\.ming%40example\\.com"`));
+      expect(html, e.id).toMatch(new RegExp(`<a[^>]*href="/cases/${e.id}"`));
       expect(t).toContain(`|${e.caseName}|`);
       expect(t).toContain(e.stateLabel);
     }

@@ -3,7 +3,10 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CaseListNext, { type CaseListNextProps } from '@/components/case-list/CaseListNext';
+import type { SpecDate } from '@/lib/demo-seed/mock-data/dates';
+import { demoCaseRows } from '@/lib/demo-seed/mock-data/case-list-rows';
 import { Unauthenticated } from '@/lib/request-context';
+import { taipeiDateOf } from '@/lib/review-period';
 import CasesPage from './page';
 import ForbiddenList from './ForbiddenList';
 
@@ -44,17 +47,16 @@ beforeEach(() => {
 const openDbElement = async () => (await ((await open({})).type as (p: unknown) => Promise<ReactElement<CaseListNextProps>>)({})) as ReactElement<CaseListNextProps>;
 
 describe('案件列表頁', () => {
-  it('讀資料庫：列來自載入結果，不是示範資料的帳號切換', async () => {
+  it('讀資料庫：列來自載入結果，頁面只傳列，不傳示範帳號', async () => {
     const el = await openDbElement();
     expect(el.type).toBe(CaseListNext);
     expect(el.props.rows).toEqual([{ id: 'DB1' }]);
-    expect(el.props.accounts).toBeUndefined();
-    expect(el.props.includesDemo).toBe(false);
+    expect(Object.keys(el.props)).toEqual(['rows']);
   });
 
-  it('資料庫沒有的示範案件補進來時，標明含示範資料', async () => {
+  it('資料庫沒有的示範案件補進來時，頁首也不標示範資料（#981）', async () => {
     state.next = { kind: 'ok', rows: [{ id: 'DB1' }, { id: 'L-05c', source: 'demo' }], demoCount: 1, email: 'a.admin@example.com' };
-    expect((await openDbElement()).props.includesDemo).toBe(true);
+    expect(Object.keys((await openDbElement()).props)).toEqual(['rows']);
   });
 
   it('不是組織身分或沒有權限時顯示沒有權限', async () => {
@@ -65,8 +67,10 @@ describe('案件列表頁', () => {
   it('account 是純示範資料的檢視，account 選示範帳號，不認得的用第一個', async () => {
     const el = await openNext('lin@example.com');
     expect(el.type).toBe(CaseListNext);
-    expect(el.props.account).toBe('lin@example.com');
-    expect((await openNext('nobody')).props.account).toBe('a.admin@example.com');
+    const today = taipeiDateOf(new Date()) as SpecDate;
+    expect(el.props.rows).toEqual(demoCaseRows('lin@example.com', today));
+    expect((await openNext('nobody')).props.rows).toEqual(demoCaseRows('a.admin@example.com', today));
+    expect(Object.keys(el.props)).toEqual(['rows']);
     expect(renderToStaticMarkup(createElement(CaseListNext, el.props))).toContain('租賃案件');
   });
 
@@ -75,7 +79,6 @@ describe('案件列表頁', () => {
     try {
       const el = await openNext('lin@example.com');
       expect(el.props.rows).toEqual([{ id: 'DB1' }]);
-      expect(el.props.accounts).toBeUndefined();
     } finally {
       vi.unstubAllEnvs();
     }

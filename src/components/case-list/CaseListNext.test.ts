@@ -9,7 +9,7 @@ import type { CaseListRow } from '@/lib/case-list/row';
 import type { ListRule } from '@/lib/list-workspace/types';
 import { DEMO_CASE_ACCOUNTS, demoCaseRows } from '@/lib/demo-seed/mock-data/case-list-rows';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
-import CaseListNext, { caseListConfig, type CaseListNextProps } from './CaseListNext';
+import CaseListNext, { caseListConfig } from './CaseListNext';
 import CaseListPeek from './CaseListPeek';
 
 // 新版案件列表的畫面（#872）。看得到哪些案件在 case-list-rows.test.ts，這裡檢查畫面有沒有把它們寫出來。
@@ -19,13 +19,14 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined })
 const TODAY = '2026-12-17';
 const text = (html: string) => html.replace(/<[^>]+>/g, '|');
 const rowsOf = (email: AccountEmail) => demoCaseRows(email, TODAY);
-const page = (email: AccountEmail) => text(renderToStaticMarkup(createElement(CaseListNext, { rows: rowsOf(email), account: email, accounts: DEMO_CASE_ACCOUNTS })));
+const page = (email: AccountEmail) => text(renderToStaticMarkup(createElement(CaseListNext, { rows: rowsOf(email) })));
 
 describe('新版案件列表', () => {
-  it('標題是選單名稱，標明示範資料；檢視分頁是進行中、全部、已結束', () => {
+  it('標題是選單名稱，頁首沒有示範資料標示與帳號切換（#981）；檢視分頁是進行中、全部、已結束', () => {
     const t = page('a.admin@example.com');
     expect(t).toContain('|案件|');
-    expect(t).toContain('示範資料');
+    expect(t).not.toContain('示範資料');
+    expect(t).not.toContain('示範帳號');
     const at = ['進行中', '全部', '已結束'].map((label) => t.indexOf(`|${label}|`));
     expect(at.every((i) => i > -1)).toBe(true);
   });
@@ -61,34 +62,26 @@ describe('新版案件列表', () => {
     expect(t).toContain(`${row.progress.done}/${row.progress.total}`);
   });
 
-  it('摘要的「開啟完整頁」開到這一件的新版詳情，帶著目前的示範帳號（#874）', () => {
+  it('摘要的「開啟完整頁」開到這一件的詳情，連結不帶 ?account=（#981）', () => {
     const rows = rowsOf('d.admin@example.com');
-    const config = caseListConfig(rows, 'd.admin@example.com');
-    expect(config.open.href?.(rows[0])).toBe(`/cases/${rows[0].id}?account=d.admin%40example.com`);
+    const config = caseListConfig(rows);
+    expect(config.open.href?.(rows[0])).toBe(`/cases/${rows[0].id}`);
+    expect(config.open.href?.({ ...rows[0], source: 'demo' })).toBe(`/cases/${rows[0].id}`);
+    expect(config.open.href?.({ ...rows[0], id: '01JDBCASE' })).toBe('/cases/01JDBCASE');
   });
 
-  it('讀資料庫時沒有示範帳號切換；全部來自資料庫時不標示範，補了示範案件才標含示範資料（#911）', () => {
+  it('頁首沒有示範資料標示，也沒有示範帳號切換，不論列是否含示範案件（#981）', () => {
     const rows = rowsOf('d.admin@example.com');
-    const html = (props: Partial<CaseListNextProps>) => renderToStaticMarkup(createElement(CaseListNext, { rows, account: 'd.admin@example.com', ...props }));
-    expect(html({})).not.toContain('示範資料');
-    expect(html({})).not.toContain('aria-label="示範帳號"');
-    expect(text(html({ includesDemo: true }))).toContain('|含示範資料|');
-    expect(html({ includesDemo: true })).not.toContain('aria-label="示範帳號"');
-    expect(renderToStaticMarkup(createElement(CaseListNext, { rows, account: 'd.admin@example.com', accounts: DEMO_CASE_ACCOUNTS }))).toContain('aria-label="示範帳號"');
+    const html = renderToStaticMarkup(createElement(CaseListNext, { rows: rows.map((r) => ({ ...r, source: 'demo' as const })) }));
+    expect(html).not.toContain('示範資料');
+    expect(html).not.toContain('aria-label="示範帳號"');
   });
 
-  it('資料庫的案件開到案件詳情；示範補上的列開到示範詳情（#911）', () => {
-    const [demo] = rowsOf('d.admin@example.com');
-    const config = caseListConfig([demo], 'd.admin@example.com', false);
-    expect(config.open.href?.({ ...demo, id: '01JDBCASE' })).toBe('/cases/01JDBCASE');
-    expect(config.open.href?.({ ...demo, source: 'demo' })).toBe(`/cases/${demo.id}?account=d.admin%40example.com`);
-  });
-
-  it('摘要標明示範補上的列還沒寫進資料庫', () => {
+  it('摘要不寫示範資料：示範補上的列與資料庫的列相同（#981）', () => {
     const [row] = rowsOf('d.admin@example.com');
     const note = (r: typeof row) => text(renderToStaticMarkup(createElement(CaseListPeek, { row: r, caseName: '租賃案件' })));
-    expect(note({ ...row, source: 'demo' })).toContain('示範資料，還沒寫進資料庫');
-    expect(note(row)).not.toContain('還沒寫進資料庫');
+    expect(note({ ...row, source: 'demo' })).not.toContain('示範資料');
+    expect(note({ ...row, source: 'demo' })).not.toContain('還沒寫進資料庫');
   });
 
   it('步驟與進度不在畫面判斷：元件只讀列上推導好的值', () => {
@@ -101,7 +94,7 @@ describe('新版案件列表', () => {
 describe('文件狀態篩選', () => {
   const [template] = rowsOf('d.admin@example.com');
   const mk = (id: string, documentStates: CaseListRow['documentStates'], over: Partial<CaseListRow> = {}): CaseListRow => ({ ...template, id, documentStates, ...over });
-  const config = caseListConfig([template], 'd.admin@example.com');
+  const config = caseListConfig([template]);
   const docRule = (value: string[]): ListRule => ({ path: ['documentState'], operator: 'is_any_of', value });
   const idsOf = (rows: CaseListRow[], filters: ListRule[]) =>
     buildListView(config, rows, { ...defaultViewState(config), filters }).sections.flatMap((s) => s.rows.map((r) => r.id)).sort();
@@ -187,7 +180,7 @@ describe('只看合約文件時，文件狀態的結果與舊合約列表一致'
     filter === 'signing' ? ['awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord'].includes(status) : status === filter;
 
   const [template] = rowsOf('d.admin@example.com');
-  const config = caseListConfig([template], 'd.admin@example.com');
+  const config = caseListConfig([template]);
   const rows: CaseListRow[] = CONTRACT_STATUSES.map((status) => ({ ...template, id: status, documentStates: [subjectStateOfContract(status)] }));
 
   it.each(['draft', 'signing', 'completed', 'declined', 'voided'] as const)('篩「%s」', (filter) => {
@@ -224,7 +217,7 @@ describe('列帶著文件簽署狀態與案件起日（#953）', () => {
 // 租期篩選（#954，規格 #994）。重疊的各種情形在 src/lib/list-workspace/date-range.test.ts；這裡驗案件列表的設定。
 describe('租期篩選', () => {
   const [template] = rowsOf('d.admin@example.com');
-  const config = caseListConfig([template], 'd.admin@example.com');
+  const config = caseListConfig([template]);
   const termRule = (value: unknown): ListRule => ({ path: ['term'], operator: 'overlaps', value });
   const idsOf = (rows: CaseListRow[], filters: ListRule[]) =>
     buildListView(config, rows, { ...defaultViewState(config), filters }).sections.flatMap((s) => s.rows.map((r) => r.id)).sort();
