@@ -49,6 +49,25 @@
 
 `APP_OWNER_URL` 在受限身分清空時必填。`EXPORT_BUCKET` 在真示範站必填（preflight 偵測到管理者讀不到全部資料時，匯出寫進這個 bucket，見「Cloud SQL 的管理者身分」）。`RESET_MODE` 也是必填，沒有預設值：本機演練設 `sql`，真示範站設 `cloudsql` 並設 `PROJECT`。忘了設就停。`BACKUP_ROOT` 預設是 repo 之外的 `~/rent-poc-backups/demo-reset/`；在 worktree 內執行時必須明確指定，否則腳本停下（worktree 清掉時備份會一起不見）。`ALLOW_RESTORE_ERRORS` 已刪除，還原只看 `pg_restore` 的結束碼。`APP_OWNER_URL` 取自 `migrate-database-url`，主機改成 `127.0.0.1:54320`，設了才會做「重跑沒有待執行項目」的檢查。`DEMO_SEEDER_PASSWORD` 自己產生，不得重複使用其他密碼。密碼只經環境變數傳給子行程，不進命令列。
 
+### 點點簽金鑰與簽署中的文件（#973）
+
+示範站是點點簽沙盒模式（repo 變數 `DOTTEDSIGN_ENABLED` 是 `true`）時，種子必須向沙盒建簽署中的文件的真任務，示範時才能用「取得簽署連結」真的簽。種子的簽署服務商由環境變數 `SEED_DOTTEDSIGN` 決定：
+
+| 值 | 預設於 | 做法 |
+|---|---|---|
+| `secret-manager` | `RESET_MODE=cloudsql` | preflight 從 Secret Manager 讀 `dottedsign-client-id` 與 `dottedsign-client-secret`（部署用的同一組 secret），只經環境變數傳給種子子行程。不印出、不寫檔、不進命令列參數。讀不到就在 preflight 停下，資料庫沒動 |
+| `off` | `RESET_MODE=sql` | 不帶金鑰，連外面繼承來的也清掉，種子用模擬簽署。本機演練不得碰沙盒 |
+
+示範站的 `DOTTEDSIGN_ENABLED` 是 `false` 時，cloudsql 模式要設 `SEED_DOTTEDSIGN=off`，否則種子建的任務屬於網站沒有啟用的服務商。preflight 會用 `gcloud run services describe` 讀 Cloud Run 服務（名稱預設 `rent-poc-demo`，可用 `CLOUD_RUN_SERVICE` 覆寫）有沒有掛載點點簽金鑰，與 `SEED_DOTTEDSIGN` 不一致就停，資料庫沒動。
+
+live 模式的種子行為：
+
+- 還在簽署中的文件（合約，與包租 P-04 同時送出的附件二）建成點點簽任務，服務商記成 `dottedsign`。已完成的歷史仍用模擬服務商，已簽 PDF 在檔案儲存區。
+- 沙盒無法替簽署人簽。規格要求「前面的簽署人已簽、輪到後面的人」的案件（目前是 L-04、S-04）建不出這個狀態：種子送簽後不代簽，合約停在第一位簽署人，並把案件與原因列在種子輸出的「做不到的項目」（步驟名稱開頭是「合約簽署（點點簽沙盒）」）。畫面不做示範專用的標示；要走到後面的人，用「取得簽署連結」依序真的簽，或撤回後重新送簽。
+- R-04、M-04、P-04 輪到的組織本來就是第一位簽署人，沙盒做得到，不列。
+- 種子能重複執行：已有簽署任務的文件不會再向沙盒建一次。簽署任務的服務商是 `dottedsign` 時，種子不論這次是 live 還是 mock 模式都不代簽，同一個資料庫先 live 後 mock 重跑也不會把沙盒任務標成已簽。
+- 不動產說明書：種子目前不建（`seed/blocked.ts` 的 `disclosure` 項目），所以沒有說明書的簽署任務，也沒有說明書要改成沙盒任務。這一項不適用，等種子建說明書時再處理。
+
 ## 步驟
 
 ### 1. 演練

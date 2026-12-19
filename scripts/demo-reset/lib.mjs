@@ -244,3 +244,23 @@ export function assertRestrictedWipeReady({ fullBackupOk = false, exportVerified
 export function isBucketPermissionPending(text) {
   return /HTTPError 412/.test(text) && /required permissions for the bucket/.test(text);
 }
+
+/**
+ * 示範站的 Cloud Run 服務（gcloud run services describe --format json）有沒有把點點簽金鑰掛成 secret。
+ * 部署只在 DOTTEDSIGN_ENABLED 是 true 時掛 DOTTEDSIGN_CLIENT_ID 與 DOTTEDSIGN_CLIENT_SECRET，兩個都要是 secret（valueFrom.secretKeyRef）。
+ */
+export function serviceMountsDottedSign(service) {
+  const env = (service?.spec?.template?.spec?.containers ?? []).flatMap((c) => c.env ?? []);
+  const mounted = (name) => env.some((e) => e.name === name && e.valueFrom?.secretKeyRef);
+  return mounted('DOTTEDSIGN_CLIENT_ID') && mounted('DOTTEDSIGN_CLIENT_SECRET');
+}
+
+/** 種子的簽署模式（secret-manager 或 off）要和示範站一致，否則種子建的任務屬於網站沒有啟用的服務商，或示範站是 live 卻用模擬任務。 */
+export function assertSeedMatchesService(seedMode, serviceMounts) {
+  if (seedMode === 'secret-manager' && !serviceMounts) {
+    throw new Error('示範站的 Cloud Run 服務沒有掛載點點簽金鑰（DOTTEDSIGN_ENABLED 是 false），種子帶金鑰會建出網站沒有啟用的服務商。設 SEED_DOTTEDSIGN=off 重跑。資料庫沒動');
+  }
+  if (seedMode === 'off' && serviceMounts) {
+    throw new Error('示範站的 Cloud Run 服務已掛載點點簽金鑰（live 模式），種子卻用模擬簽署，簽署中的文件在示範站簽不下去。設 SEED_DOTTEDSIGN=secret-manager 重跑。資料庫沒動');
+  }
+}

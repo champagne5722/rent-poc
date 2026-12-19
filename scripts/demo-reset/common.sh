@@ -184,6 +184,60 @@ drop_db() { # drop_db <資料庫名稱>
 }
 
 # ---------------------------------------------------------------------------
+# 點點簽金鑰（#973）。示範站是點點簽沙盒模式（live）時，種子要向沙盒建簽署中的文件的真任務，所以要帶金鑰。
+# SEED_DOTTEDSIGN 決定種子帶不帶金鑰：
+#   secret-manager  從 Secret Manager 讀 dottedsign-client-id 與 dottedsign-client-secret（部署用的同一組 secret）。cloudsql 模式的預設
+#   off             一律不帶，連外面繼承來的金鑰也清掉，種子走 mock 簽署。sql 模式（本機演練）的預設，演練不得碰沙盒；
+#                   示範站的 DOTTEDSIGN_ENABLED 是 false 時，cloudsql 模式也要設 off，否則種子建的任務網站沒有啟用的服務商
+# 金鑰只存在 shell 變數與子行程的環境變數：不印出、不寫檔、不進命令列參數（ps 看不到）。
+# 讀不到金鑰就在 preflight 停下，此時資料庫還沒動；不得等到清空之後才發現。
+DS_ENABLED=0
+DS_ID=""
+DS_SECRET=""
+seed_dottedsign_mode() { printf '%s' "${SEED_DOTTEDSIGN:-$([ "$RESET_MODE" = cloudsql ] && echo secret-manager || echo off)}"; }
+
+load_dottedsign_keys() {
+  local mode
+  mode="$(seed_dottedsign_mode)"
+  DS_ENABLED=0; DS_ID=""; DS_SECRET=""
+  case "$mode" in
+    off) return 0 ;;
+    secret-manager) ;;
+    *) die "SEED_DOTTEDSIGN 只能是 secret-manager 或 off，目前是「$mode」" ;;
+  esac
+  [ "$RESET_MODE" = cloudsql ] || die "SEED_DOTTEDSIGN=secret-manager 只能用在 cloudsql 模式（本機演練不得碰點點簽沙盒）"
+  DS_ID="$(gcloud secrets versions access latest --secret dottedsign-client-id --project "$PROJECT" 2>/dev/null)" \
+    || die "讀不到 Secret Manager 的 dottedsign-client-id（專案 $PROJECT）。資料庫沒動。示範站用 mock 簽署（DOTTEDSIGN_ENABLED 是 false）時，設 SEED_DOTTEDSIGN=off 重跑"
+  DS_SECRET="$(gcloud secrets versions access latest --secret dottedsign-client-secret --project "$PROJECT" 2>/dev/null)" \
+    || die "讀不到 Secret Manager 的 dottedsign-client-secret（專案 $PROJECT）。資料庫沒動。示範站用 mock 簽署（DOTTEDSIGN_ENABLED 是 false）時，設 SEED_DOTTEDSIGN=off 重跑"
+  [ -n "$DS_ID" ] && [ -n "$DS_SECRET" ] || die "Secret Manager 的點點簽金鑰是空的（專案 $PROJECT）。資料庫沒動"
+  DS_ENABLED=1
+}
+
+# cloudsql 模式：種子的簽署模式要和示範站的 Cloud Run 服務一致。服務有掛載點點簽金鑰（部署時 DOTTEDSIGN_ENABLED 是 true）
+# 就必須帶金鑰，沒有掛載就必須設 off，否則種子建的任務屬於網站沒有啟用的服務商。服務名稱預設 rent-poc-demo（CI 部署的 SERVICE），可用 CLOUD_RUN_SERVICE 覆寫。
+# 在 preflight 呼叫：不一致或讀不到服務就停，資料庫沒動。
+check_seed_matches_service() {
+  [ "$RESET_MODE" = cloudsql ] || return 0
+  local service="${CLOUD_RUN_SERVICE:-rent-poc-demo}" json
+  json="$(gcloud run services describe "$service" --region "$REGION" --project "$PROJECT" --format json 2>/dev/null)" \
+    || die "讀不到 Cloud Run 服務 $service（專案 $PROJECT，區域 $REGION），無法確認示範站有沒有掛載點點簽金鑰。資料庫沒動。服務名稱不同時設 CLOUD_RUN_SERVICE"
+  printf '%s' "$json" | node "$TOOLS/url-tool.mjs" check-seed-service "$(seed_dottedsign_mode)" /dev/stdin || exit 64
+}
+
+# 在子 shell 帶著（或清掉）點點簽金鑰執行命令。export 是內建命令，金鑰不會出現在任何行程的參數裡
+run_with_dottedsign() { # run_with_dottedsign <命令...>
+  (
+    if [ "$DS_ENABLED" = 1 ]; then
+      export DOTTEDSIGN_CLIENT_ID="$DS_ID" DOTTEDSIGN_CLIENT_SECRET="$DS_SECRET"
+    else
+      unset DOTTEDSIGN_CLIENT_ID DOTTEDSIGN_CLIENT_SECRET
+    fi
+    "$@"
+  )
+}
+
+# ---------------------------------------------------------------------------
 # 受限身分的備份路徑（#860）。管理者（Cloud SQL 的 postgres）沒有 superuser 與 BYPASSRLS，所有組織表又設了 FORCE RLS，
 # pg_dump 與逐表計數都會被擋下。這條路改用 Cloud SQL 自己的匯出（gcloud sql export sql，純文字 SQL，不經 RLS），
 # 不調整資料庫的任何權限、角色或 RLS。匯出要寫進 Cloud Storage，所以暫時授權這台執行個體的服務帳戶寫入 EXPORT_BUCKET，

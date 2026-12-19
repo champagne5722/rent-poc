@@ -2,11 +2,13 @@ import { createContractSubscriber } from '../../../contract-signing';
 import { createCertificateSubscriber } from '../../../inspection-certificates/subscriber';
 import { createCaseDocumentSubscriber } from '../../../case-documents/subscriber';
 import { createCoOwnerConsentSubscriber } from '../../../co-owner-consent/signing-subscriber';
+import { createDsFetch, verifySignersEnabled } from '../../../dottedsign';
 import { getFileStore } from '../../../file-store';
 import { withTx } from '../../../pg/database';
 import { setSeedClock } from '../../../pg/seed-clock';
 import type { OrgContext, OrgTx } from '../../../pg/with-tx';
 import { createLivePracticeRegistry, registerLivePracticeRegistry } from '../../../practice-registry';
+import { createDottedSignProvider } from '../../../signing-module/dottedsign-adapter';
 import { createMockProvider } from '../../../signing-module/mock-adapter';
 import { createSigningModule, type SigningModule } from '../../../signing-module/module';
 import type { SigningProvider } from '../../../signing-module/provider';
@@ -14,7 +16,8 @@ import type { OrgCode } from '../codes';
 import { orgOf, type SeedCtx } from './ctx';
 
 // 種子用的簽署模組（#856）。與網站同一組簽署程式碼，差別三項：
-// 1. 簽署服務商一律是模擬的（不呼叫點點簽）。
+// 1. 簽署服務商是模擬的（不呼叫點點簽）。例外（#973）：live 模式（有點點簽金鑰）下，還在簽署中的文件向點點簽沙盒建真的任務，
+//    讓示範時能用「取得簽署連結」真的簽；已完成的歷史沒有簽署連結的問題，照舊用模擬服務商。
 // 2. 組織脈絡固定是這個組織的第一位管理員，不讀請求。
 // 3. 時鐘由種子逐步撥：送簽與每個簽署事件都帶回溯的時間（options.at），資料庫只對 demo_seeder 放行（ADR-0115）。
 //
@@ -32,8 +35,26 @@ function mockProviderOf(ctx: SeedCtx): SigningProvider {
   return provider;
 }
 
+const liveProviders = new WeakMap<SeedCtx, SigningProvider | null>();
+
+/**
+ * live 模式的點點簽服務商；mock 模式回 null（種子的行為與以前相同）。
+ * deps.signingProvider 優先（測試用假的）；沒給時 deps.env 有 DOTTEDSIGN_CLIENT_ID 與 DOTTEDSIGN_CLIENT_SECRET 就建真的，
+ * 連線與 token 用 createDsFetch(env)：判斷是不是 live 與實際連線讀同一份 env，不讀 process.env。金鑰不經過這裡的任何輸出。
+ */
+export function liveProviderOf(ctx: SeedCtx): SigningProvider | null {
+  if (liveProviders.has(ctx)) return liveProviders.get(ctx) ?? null;
+  const env = ctx.deps.env ?? {};
+  const secret = env.DOTTEDSIGN_CLIENT_SECRET;
+  const provider = ctx.deps.signingProvider ?? (env.DOTTEDSIGN_CLIENT_ID && secret ? createDottedSignProvider({ request: createDsFetch(env), clientSecret: secret, verifySigners: verifySignersEnabled(env) }) : null);
+  liveProviders.set(ctx, provider);
+  return provider;
+}
+
 export interface SeedSigning {
   signing: SigningModule;
+  /** live 模式的簽署模組，送簽時向點點簽沙盒建任務。mock 模式是 null。用 sendingModuleOf 選。 */
+  sandbox: SigningModule | null;
   /** 撥到某個時間。審閱期的閘門與各訂閱者的「現在」都讀它。 */
   setClock(at: Date): void;
   /** 執業人員登錄：送簽與簽署時查業別與證書的執業登錄，用這個組織的身分，判定時點是撥好的時鐘。呼叫端用完要 release。 */
@@ -54,8 +75,8 @@ export function seedSigning(ctx: SeedCtx, orgCode: OrgCode): SeedSigning {
       await setSeedClock(tx, clock);
       return fn(tx);
     });
-  const signing = createSigningModule({
-    provider: mockProviderOf(ctx),
+  const moduleOf = (provider: SigningProvider) => createSigningModule({
+    provider,
     subscribers: {
       contract: createContractSubscriber({ now }),
       handover_certificate: createCertificateSubscriber(),
@@ -71,8 +92,10 @@ export function seedSigning(ctx: SeedCtx, orgCode: OrgCode): SeedSigning {
     },
     now,
   });
+  const live = liveProviderOf(ctx);
   return {
-    signing,
+    signing: moduleOf(mockProviderOf(ctx)),
+    sandbox: live ? moduleOf(live) : null,
     setClock: (at) => {
       clock = at;
     },
@@ -80,4 +103,12 @@ export function seedSigning(ctx: SeedCtx, orgCode: OrgCode): SeedSigning {
     releaseRegistry: () => registerLivePracticeRegistry(null),
     inOrg: (fn) => atClock(orgCtx, fn),
   };
+}
+
+/**
+ * 送簽用的簽署模組。live 模式下，只送到簽署中的文件（target 是 signing）交給點點簽沙盒，
+ * 要走到完成的歷史照舊用模擬服務商（模擬服務商才能代簽署人簽）。mock 模式一律是模擬服務商。
+ */
+export function sendingModuleOf(s: SeedSigning, target: 'signing' | 'completed'): SigningModule {
+  return target === 'signing' && s.sandbox ? s.sandbox : s.signing;
 }

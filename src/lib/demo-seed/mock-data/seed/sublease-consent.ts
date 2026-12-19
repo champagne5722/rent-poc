@@ -2,7 +2,7 @@ import { currentDocument } from '../../../case-documents/repository';
 import { prepareConsentOfCase, sendSubleaseConsent } from '../../../case-documents/sublease-consent';
 import { documentSubject } from '../../../signing-module';
 import { FlowBlocked } from './contract-flow';
-import type { SeedSigning } from './signing';
+import { sendingModuleOf, type SeedSigning } from './signing';
 
 // 包租案件的附件二「出租人同意轉租範圍、租賃期間及終止租約事由確認書」（ADR-0112 決議 5）。
 // 網站在包租契約書送簽的同一個動作送出附件二（POST /api/contracts/[id]/send），附件二完成後案件才生效、申請才完成，
@@ -21,7 +21,7 @@ export async function driveSubleaseConsent(s: SeedSigning, caseId: string, times
     s.setClock(times.sentAt);
     const prepared = await s.inOrg((tx) => prepareConsentOfCase(tx, caseId, times.sentAt));
     if (!prepared.ok) throw new FlowBlocked(`附件二送不出去：${prepared.message}`);
-    if (!prepared.done) await sendSubleaseConsent(prepared, { signing: s.signing, at: times.sentAt });
+    if (!prepared.done) await sendSubleaseConsent(prepared, { signing: sendingModuleOf(s, times.completeAt ? 'completed' : 'signing'), at: times.sentAt });
     current = await s.inOrg((tx) => currentDocument(tx, caseId, 'sublease_consent'));
     acted = true;
   }

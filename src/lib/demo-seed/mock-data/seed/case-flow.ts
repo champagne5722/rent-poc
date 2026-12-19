@@ -11,7 +11,7 @@ import type { OrgTx } from '../../../pg/with-tx';
 import type { PractitionerAssignmentInput } from '../../../practitioner-assignment/seats';
 import type { CaseRec } from '../cases';
 import { addDays, type SpecDate } from '../dates';
-import { accountOf, orgOf, type SeedCtx } from './ctx';
+import { accountOf, blocked, orgOf, type SeedCtx } from './ctx';
 import { contractIdOfCase, FlowBlocked, sendAndSign, fillAndDeliver } from './contract-flow';
 import type { SeedSigning } from './signing';
 import { ensureCoOwnerConsents } from './consents';
@@ -198,7 +198,7 @@ export async function advanceContract(s: SeedSigning, input: DriveInput, until: 
       }
       if (until.getTime() < plan.sentAt.getTime()) return acted ? 'advanced' : 'exists';
       s.setClock(plan.sentAt);
-      const sent = await sendAndSign(s, contractId, { sentAt: plan.sentAt, signedAt: [] });
+      const sent = await sendAndSign(s, contractId, { sentAt: plan.sentAt, signedAt: [] }, target);
       if (sent.kind !== 'sent') throw new FlowBlocked(`${describeSendFailure(sent)}（交付日 ${plan.deliveredOn}，送簽 ${plan.sentAt.toISOString()}）`);
       acted = true;
     }
@@ -209,7 +209,15 @@ export async function advanceContract(s: SeedSigning, input: DriveInput, until: 
       acted = (await driveSubleaseConsent(s, caseId, { sentAt: consentSent, completeAt: consentDone }, until)) || acted;
     }
     const emails = await signerEmailsOf(s, contractId);
-    const toSign = target === 'completed' ? emails.length : signedBeforeAwaited(ctx, rec, emails, plan.signedOn.length);
+    const specSigned = target === 'completed' ? emails.length : signedBeforeAwaited(ctx, rec, emails, plan.signedOn.length);
+    // 簽署任務是點點簽沙盒的真任務時，不論這次是 live 還是 mock 模式，一律不代簽：沙盒無法替簽署人簽，
+    // 模擬服務商也碰不到它（同一個資料庫先 live 後 mock 重跑，也不會把沙盒任務標成已簽）。規格要求前面的人已簽時，逐項列出做不到
+    const provider = await s.inOrg(async (tx) => (await tx.query<{ provider: string }>('SELECT provider FROM org.sign_tasks WHERE subject_id = $1', [contractId])).rows[0]?.provider);
+    if (provider === 'dottedsign') {
+      if (specSigned > 0) blockedBySandbox(ctx, rec, specSigned);
+      return acted ? 'advanced' : 'exists';
+    }
+    const toSign = specSigned;
     const done = await s.inOrg(async (tx) => (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM org.signers g JOIN org.sign_tasks t ON t.id = g.sign_task_id WHERE t.subject_id = $1 AND g.status = 'signed'`, [contractId])).rows[0].n);
     const subject = { type: 'contract', id: contractId } as const;
     let last = plan.sentAt;
@@ -235,6 +243,13 @@ export async function advanceContract(s: SeedSigning, input: DriveInput, until: 
   } finally {
     s.releaseRegistry();
   }
+}
+
+/** 規格要求前面 n 位簽署人已簽，但沙盒無法替他們簽：記進做不到的項目，同一案件只記一次。 */
+function blockedBySandbox(ctx: SeedCtx, rec: CaseRec, signedBefore: number): void {
+  const step = `合約簽署（點點簽沙盒）：${rec.code}（${rec.state}）`;
+  if (ctx.steps.some((entry) => entry.step === step)) return;
+  blocked(ctx, step, `規格要求前面 ${signedBefore} 位簽署人已簽、輪到後面的人。點點簽沙盒無法替前面的簽署人簽，所以這份合約送簽後沒有人簽署，目前輪到第一位簽署人，示範時可用「取得簽署連結」真的簽`);
 }
 
 function describeSendFailure(result: { kind: string } & Record<string, unknown>): string {

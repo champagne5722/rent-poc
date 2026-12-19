@@ -2,6 +2,7 @@ import type { Account } from '../../../auth/account-service';
 import type { FileStore } from '../../../file-store';
 import type { Mailer } from '../../../mailer';
 import type { OperatorRuns } from '../../../ownership/desk';
+import type { SigningProvider } from '../../../signing-module/provider';
 import type { AccountEmail, CaseCode, InquiryCode, ListingCode, MovableCode, OrgCode, PartyCode, PropertyCode, RequestCode, UnitCode } from '../codes';
 import type { MockData } from '../index';
 
@@ -22,6 +23,12 @@ export interface MockSeedDeps {
   /** 讀 PLATFORM_OPERATOR_EMAILS。平台營運者的成員資格由帳號第一次建立時的環境變數決定。 */
   env?: Readonly<Record<string, string | undefined>>;
   mailer?: Mailer;
+  /**
+   * 點點簽的簽署服務商（#973）。給了就是 live 模式：還在簽署中的文件向它建真的任務，已完成的歷史仍用模擬服務商。
+   * 沒給時看 env 有沒有點點簽金鑰（DOTTEDSIGN_CLIENT_ID 與 DOTTEDSIGN_CLIENT_SECRET），都沒有就是 mock 模式，行為不變。
+   * 測試用假的服務商，不連真的沙盒。
+   */
+  signingProvider?: SigningProvider;
 }
 
 export interface OrgHandle {
