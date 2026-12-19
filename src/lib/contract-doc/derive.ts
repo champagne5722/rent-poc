@@ -65,6 +65,8 @@ export interface ContractDocInput {
   derivedContracts?: readonly { id: string; status: Contract['status'] }[];
   /** 登入者能不能寫這份合約（#941）。決定操作區出現哪些操作。 */
   canWrite: boolean;
+  /** 登入者能不能重寄簽署通知與取得簽署連結（contract.resend 與 contract.sign_link）。決定這兩個操作與簽署人 email 是否下發。 */
+  canSign: boolean;
   /** 簽署模式是 mock（示範模式）。 */
   mock: boolean;
 }
@@ -198,6 +200,7 @@ export function contractDocOf(input: ContractDocInput): ContractDocView {
   const currentSigner = currentSignerOf(input);
   const actions = visibleDocActionKeys(contract.status, {
     canWrite: input.canWrite,
+    canSign: input.canSign,
     mock: input.mock,
     hasCurrentSigner: currentSigner !== null,
     paper: contract.signing_method === 'paper',

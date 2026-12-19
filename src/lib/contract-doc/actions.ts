@@ -37,6 +37,8 @@ export const WIRED_ACTION_KEYS: readonly DocActionKey[] = ['void', 'copy', 'rese
 export interface DocActionContext {
   /** 登入者能不能寫這份合約（身分與關係通過，不看案件狀態）。 */
   canWrite: boolean;
+  /** 登入者能不能重寄與取得簽署連結。沒給時看 canWrite。 */
+  canSign?: boolean;
   /** 簽署模式是 mock（示範模式）。只影響 Audit Trail File；重寄與簽署連結不看它（#944：示範站與正式站同一套畫面）。 */
   mock: boolean;
   /** 簽署進度有目前簽署人。重寄與簽署連結都要靠簽署任務。 */
@@ -51,7 +53,8 @@ export function docActionKeys(status: ContractStatus, ctx: DocActionContext): Do
   const signing = status === 'awaiting_tenant' || status === 'awaiting_practitioner' || status === 'awaiting_landlord';
   if (signing && ctx.hasCurrentSigner && !ctx.paper) keys.push('resend', 'sign_link');
   keys.push('preview_pdf');
-  return keys.filter((key) => ctx.canWrite || !WRITE_ACTION_KEYS.includes(key));
+  const canSign = ctx.canSign ?? ctx.canWrite;
+  return keys.filter((key) => (key === 'resend' || key === 'sign_link' ? canSign : ctx.canWrite || !WRITE_ACTION_KEYS.includes(key)));
 }
 
 /** 畫面要顯示的操作：狀態與權限對照，再去掉還沒接上的。 */

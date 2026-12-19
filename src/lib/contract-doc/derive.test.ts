@@ -63,6 +63,7 @@ function input(overrides: Partial<ContractDocInput> = {}): ContractDocInput {
     listing: null,
     documents: [],
     canWrite: true,
+    canSign: true,
     mock: false,
     ...overrides,
   };
@@ -406,8 +407,15 @@ describe('contractDocOf：操作區（#941）', () => {
   });
 
   it('沒有寫入權限：不出現，頁面資料也不帶簽署人的 email', () => {
-    const doc = signing({ canWrite: false });
+    const doc = signing({ canWrite: false, canSign: false });
     expect(doc.actions).toEqual(['preview_pdf']);
+    expect(doc.currentSigner).toBeNull();
+    expect(JSON.stringify(doc)).not.toContain('wang@example.com');
+  });
+
+  it('有寫入權限但沒有 contract.resend 與 contract.sign_link 的權限：兩個操作與簽署人 email 都不下發', () => {
+    const doc = signing({ canWrite: true, canSign: false });
+    expect(doc.actions).toEqual(['void', 'preview_pdf']);
     expect(doc.currentSigner).toBeNull();
     expect(JSON.stringify(doc)).not.toContain('wang@example.com');
   });
