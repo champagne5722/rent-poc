@@ -112,7 +112,7 @@ RESET_MODE=cloudsql PROJECT=<專案 ID> scripts/demo-reset/reset-demo.sh --confi
 1. 備份的位置、大小與還原驗證結果：步驟 2 的回報。
 2. 示範站能登入，看得到新的示範資料，五種業務各有案件：用 `/demo/otp` 取驗證碼登入，逐一看五種業務。腳本的 `smoke` 階段已在資料庫層檢查五種業務各有案件。
 3. 排程已恢復：`gcloud scheduler jobs list --location asia-east1`，5 個 job 都是 `ENABLED`。稽核鏈檢查通過：手動觸發 `verify-audit`，log 的 `failed` 為 0。
-4. 本文件與 `docs/deployment.md` 的「清空 demo 資料」照實際結果更正。
+4. 本文件與 `docs/deployment.md` 的「清空 demo 資料」照實際結果更正（2026-12-19 已更正，見「真示範站執行結果」）。
 
 ### 恢復網站寫入與排程
 
@@ -207,6 +207,27 @@ preflight 偵測到這個身分（逐表試讀失敗，結束碼 2）且模式�
 | Auth Proxy 的連線穩定度、`db-f1-micro` 的備份耗時 | 本機是容器 | 沒有因應，以真實耗時為準 |
 | bucket 的清單與大小 | 本機只有目錄 | `gcloud storage ls -l -r` |
 | 新版部署後的登入與畫面 | 本機演練沒有起 Cloud Run | 步驟 5 人工驗收 |
+
+## 真示範站執行結果（2026-12-19）
+
+執行紀錄不進版本控管，位置在操作者的電腦：`/private/tmp/claude-501/s/459387725758/scratchpad/real/`（`backuponly*.log`、`wipe.log`、`wipe2.log`），備份目錄在 `~/rent-poc-backups/demo-reset/`。
+
+| 次序 | 內容 | 結果 |
+|---|---|---|
+| 1 | 只備份（原腳本） | preflight 停下：`postgres` 讀不到 `audit.anchor_batches`，資料沒動 |
+| 2 | 只備份（改走 Cloud SQL 匯出） | 匯出成功，本機驗證時停在 `schema:public` 的權限差一個 Cloud SQL 內建角色（`cloudsqlsuperuser`），資料沒動；已修正 |
+| 3 | 只備份（`20261219T-860-backuponly-export2`） | 結束碼 0，「備份已驗證能還原，筆數與物件數相符」：匯出檔 112 張資料表 18712 列，還原後 117 項（含 5 項物件數）相符，461 項非擁有者權限相符 |
+| 4 | 只備份（`20261219T-860-backuponly-export3`） | 結束碼 0，同上 |
+| 5 | 清空換新版（`20261219T111938Z-wipe`） | 整台備份 SUCCESSFUL 之後，匯出收到 412（授權剛加 8 秒，IAM 還沒傳到），停在 backup 階段，資料沒動，授權已撤、`app_rw` 與排程已恢復；已改成對 412 重試 |
+| 6 | 清空換新版（`20261219T115429Z-wipe2`，整台備份編號在其 `cloudsql-backup.txt`） | 結束碼 0，全部階段通過 |
+
+第 6 次各階段秒數：preflight 7、pause 125、backup 126、verify 2、verify-instance 0（受限身分略過）、wipe 4、migrate 6（紀錄 34 筆與檔案數相同，`app_owner` 重跑沒有待執行項目）、seeder 0、seed 394、smoke 3、resume 5。冒煙：12 個組織；`lease` 4、`management` 6、`master_lease` 6、`sublease` 7、`letting_mandate` 6 件案件（單一組織可見）；稽核鏈 12 條，本地驗證 12/12 通過；排程已恢復。沒有設 `SMOKE_BASE_URL`，所以 `/api/health` 要部署後另外確認。
+
+清空後的第一次部署失敗：`migrate.ts` 核對 SHA-256，「已執行的 migration 0001_roles_and_schemas.sql 已被修改」。示範站資料庫是用本 PR 改過的 0001 建的，`dev` 還是舊的，必須先併入本 PR 才能部署。
+
+「已知限制」表的項目，第 6 次實測通過的有：`app_rw` 停用並結束連線、連線端核對（標記資料庫）、`gcloud sql databases delete` 與 `create`、排程暫停與恢復。沒有驗證的有：在同一個執行個體還原（受限身分的路徑略過）、Cloud Run 連線池閒置連線關閉所需的等待時間（用預設 120 秒，沒有看到殘留連線）。
+
+尚未做：部署新版與部署後驗收（登入、`/api/health`、畫面）由主控補；`app_rw` 的密碼還沒換（等使用者核准）；bucket 裡的匯出檔與整台備份、備份目錄都保留，等使用者說「刪」。
 
 ## 本機演練結果（2026-12-18，獨立審查後修正版）
 

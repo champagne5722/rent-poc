@@ -469,7 +469,12 @@ gcloud sql backups restore BACKUP_ID --restore-instance rent-poc-demo-pg --proje
 
 - 備份存在 repo 之外的 `~/rent-poc-backups/demo-reset/`。使用者同意之前不得刪除。還原驗證不通過就不清空。
 - 檔案 bucket 的內容不會被清掉。腳本只列清單，要刪舊檔另外問使用者。
-- 這一節的真示範站實測尚未做（MIL-92 與 #860）。實測後，以實際結果更正這一節與 runbook。
+- 真示範站已在 2026-12-19 清空並重建（#860）。實際結果：
+  - Cloud SQL 的管理者 `postgres` 不是 superuser、沒有 `BYPASSRLS`，讀不到 FORCE RLS 的資料表，所以 `pg_dump` 與逐表筆數比對做不到。備份改走 Cloud SQL 匯出（`gcloud sql export sql`）加整台備份，清空的退路是這一輪新建的整台備份。做法、限制與回復在 `docs/demo-reset-runbook.md` 的「Cloud SQL 的管理者身分」與「回復」。
+  - 執行時必須設 `EXPORT_BUCKET`（匯出寫進的 bucket）與 `APP_OWNER_URL`（清空後管理者讀不到 `control`，migration 筆數由 `app_owner` 讀）。
+  - 匯出前暫時授權執行個體的服務帳戶寫入 `EXPORT_BUCKET`，授權要幾秒到幾分鐘才生效（IAM 最終一致），腳本遇到 412 會重試；結束時撤掉授權。
+  - 清空換新版全程約 11 分鐘，其中暫停排程等 125 秒、整台備份與匯出 126 秒、種子 394 秒。
+  - 部署新版時，`migrate.ts` 會核對已執行 migration 的 SHA-256。示範站資料庫是用本 PR 改過的 `0001_roles_and_schemas.sql` 建的，所以必須先把本 PR 併入 `dev` 再部署，否則部署會停在「已執行的 migration 0001_roles_and_schemas.sql 已被修改」。
 
 ### break-glass：維運事故時直接進資料庫
 
