@@ -35,7 +35,7 @@ export function orgOfAccount(email: AccountEmail): OrgCode | null {
 
 const caseNameOf = (kind: string) => BUSINESS_DEFINITIONS[kind as CaseKind]?.caseName ?? kind;
 
-function rowOf(c: CaseRec, day: (d: SpecDate) => SpecDate): CaseListRow {
+function rowOf(c: CaseRec, day: (d: SpecDate) => SpecDate, viewer: OrgCode): CaseListRow {
   const facts = factsOf(c);
   const items = caseModel.deriveDocumentItems(facts, SPEC_NOW);
   const counterparts = counterpartyFacts(c);
@@ -53,7 +53,10 @@ function rowOf(c: CaseRec, day: (d: SpecDate) => SpecDate): CaseListRow {
     blockedBy: caseModel.deriveBlockers(facts).map((b) => caseNameOf(b.caseKind)),
     progress: deriveSigningProgress(items),
     host: orgName(c.host),
+    termStart: c.termStart ? day(c.termStart) : null,
     termEnd: c.termEnd ? day(c.termEnd) : null,
+    // 別組織主辦的案件讀不到文件資料（和資料庫的列一致）
+    documentStates: c.host === viewer ? facts.documents.flatMap((d) => (d.subject ? [d.subject.state] : [])) : [],
     keywords: [BUSINESS_DEFINITIONS[c.kind].caseName, ...counterparts.map((f) => f.value)].join(' '),
     facts: factList,
     documents: items.filter((i) => i.status !== 'not_applicable' && i.step !== 'ongoing').map((i) => ({ title: i.title, status: i.status, required: i.required })),
@@ -70,5 +73,5 @@ export function demoCaseRows(email: AccountEmail, today: SpecDate): CaseListRow[
   const offset = offsetForRunDate(today);
   const day = (d: SpecDate) => shiftDate(d, offset);
   const visible = new Set(caseListFor(org, { includeEnded: true }));
-  return CASE_LIST.filter((c) => visible.has(c.code)).map((c) => rowOf(c, day));
+  return CASE_LIST.filter((c) => visible.has(c.code)).map((c) => rowOf(c, day, org));
 }

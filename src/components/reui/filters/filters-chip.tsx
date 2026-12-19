@@ -801,9 +801,12 @@ export function FilterRuleMenuItems({
   /** Offer "Wrap in condition group". Off for the chip row, which cannot draw
    *  a group; on in the builder, the only way to nest without dragging. */
   allowGrouping = false,
+  /** 「反轉條件」。欄位只有一個運算子且沒有反向運算子時（例如只有「是」），反轉只會把標籤改成「不是」而結果不變，所以呼叫端傳 false 藏起來（#953）。 */
+  canNegate = true,
 }: {
   ruleId: string
   allowGrouping?: boolean
+  canNegate?: boolean
 }) {
   const actions = useFilterActions()
   // Gated here as well as at the trigger, because this is EXPORTED: a consumer
@@ -830,21 +833,23 @@ export function FilterRuleMenuItems({
           {actions.labels.duplicate}
         </span>
       </DropdownMenuItem>
-      <DropdownMenuItem
-        disabled={locked}
-        onClick={() => actions.negateRule(ruleId)}
-      >
-        {/* Two arrows swapping: negation flips to the declared inverse. */}
-        <IconPlaceholder
-          lucide="ArrowLeftRightIcon"
-          tabler="IconArrowsExchange"
-          hugeicons="ArrowDataTransferHorizontalIcon"
-          phosphor="ArrowsLeftRightIcon"
-          remixicon="RiArrowLeftRightLine"
-          aria-hidden="true"
-        />
-        <span className={FILTER_MENU_LABEL_CLASS}>{actions.labels.negate}</span>
-      </DropdownMenuItem>
+      {canNegate ? (
+        <DropdownMenuItem
+          disabled={locked}
+          onClick={() => actions.negateRule(ruleId)}
+        >
+          {/* Two arrows swapping: negation flips to the declared inverse. */}
+          <IconPlaceholder
+            lucide="ArrowLeftRightIcon"
+            tabler="IconArrowsExchange"
+            hugeicons="ArrowDataTransferHorizontalIcon"
+            phosphor="ArrowsLeftRightIcon"
+            remixicon="RiArrowLeftRightLine"
+            aria-hidden="true"
+          />
+          <span className={FILTER_MENU_LABEL_CLASS}>{actions.labels.negate}</span>
+        </DropdownMenuItem>
+      ) : null}
       {allowGrouping ? (
         <DropdownMenuItem
           disabled={locked}
@@ -1142,7 +1147,10 @@ function FilterChipImpl<V, O>({ rule, index }: FilterChipProps<V>) {
           align="end"
           className={cn(FILTER_MENU_CLASS, actions.menuClassName)}
         >
-          <FilterRuleMenuItems ruleId={rule.id} />
+          <FilterRuleMenuItems
+            ruleId={rule.id}
+            canNegate={operators.length > 1 || Boolean(operator?.inverse)}
+          />
         </DropdownMenuContent>
       </DropdownMenu>
     </ButtonGroup>
