@@ -13,7 +13,8 @@ import { taipeiDateOf } from '../review-period';
 import { draftDeadline } from '../my-todo/real-todo';
 import { statusPresentation } from '../status-presentation';
 import { caseNameOf, deriveDetailParts } from './derive';
-import type { CaseDetailDeadline, CaseDetailItem, CaseDetailPrerequisite, CaseDetailView } from './view';
+import { CASE_MEMBER_RELATION_LABELS } from '../labels/case-labels';
+import type { CaseDetailDeadline, CaseDetailItem, CaseDetailMember, CaseDetailPrerequisite, CaseDetailView } from './view';
 
 // 新版案件詳情的資料庫讀取（#913）。一個交易內讀出案件、標的、當事人、前提與文件項目，換成 case-model 的 CaseFacts，
 // 再交給和示範資料同一組推導函式（derive.ts）。看得到什麼由資料庫的 RLS 決定：這裡不另做權限判斷，只在讀不到的地方留空。
@@ -186,7 +187,7 @@ export interface ReadCaseDetailInput {
    * 呼叫端依身分與環境判定後傳入。不傳視為都不能：畫面不顯示對應的動作。
    * 這裡只決定畫面要不要給入口，真正的檢查在各動作的 route。
    */
-  can?: { simulateSigning?: boolean };
+  can?: { simulateSigning?: boolean; addCoLessee?: boolean };
 }
 
 /**
@@ -201,7 +202,18 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
   const isHost = current[0]?.org === record.orgId;
   const host = (await getOrgName(tx, record.orgId)) ?? '';
 
-  const members = (await listCaseMembers(tx, caseId)).filter((m) => m.validUntil === null);
+  const allMembers = await listCaseMembers(tx, caseId);
+  const members = allMembers.filter((m) => m.validUntil === null);
+  // 案件成員區（#966）：關係、姓名、加入日與有效與否。email 只給主辦組織
+  const memberRows: CaseDetailMember[] = allMembers.map((m) => ({
+    id: m.id,
+    relationLabel: CASE_MEMBER_RELATION_LABELS[m.relation],
+    name: m.displayName,
+    email: isHost ? m.email : null,
+    joinedOn: taipeiDateOf(new Date(m.validFrom)),
+    active: m.validUntil === null,
+  }));
+  const canAddCoLessee = isHost && record.kind === 'lease' && can?.addCoLessee === true;
   const kind = record.caseKind as CaseKind;
   const definition = BUSINESS_DEFINITIONS[kind];
   const seatTitle = (relation: string) => definition.seats.find((s) => s.relation === relation)?.title;
@@ -242,6 +254,8 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
       deadlines: [],
       facts: [...baseFacts, created],
       scope: 'member',
+      members: memberRows,
+      canAddCoLessee: false,
     };
   }
 
@@ -306,5 +320,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDe
       created,
     ],
     scope: 'host',
+    members: memberRows,
+    canAddCoLessee,
   };
 }

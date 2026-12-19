@@ -234,6 +234,69 @@ describe('模擬簽署（#969）', () => {
   });
 });
 
+describe('案件成員（#966）', () => {
+  async function addMember(tx: OrgTx, caseId: string, relation: string, name: string, email: string): Promise<void> {
+    const partyId = newUlid();
+    await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, $2, $3)`, [partyId, email, name]);
+    await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, $4)`, [newUlid(), caseId, partyId, relation]);
+  }
+
+  it('主辦組織看得到成員的關係、姓名、email 與加入日；呼叫端說能加入時帶出旗標', async () => {
+    const caseId = await inA(async (tx) => {
+      const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
+      await addMember(tx, caseId, 'lessor', '王出租', 'lessor@example.com');
+      await addMember(tx, caseId, 'lessee', '李承租', 'lessee@example.com');
+      return caseId;
+    });
+    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { addCoLessee: true } })))!;
+    expect(view.members).toHaveLength(2);
+    expect(view.members).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ relationLabel: '出租人', name: '王出租', email: 'lessor@example.com', active: true }),
+        expect.objectContaining({ relationLabel: '承租人', name: '李承租', email: 'lessee@example.com', active: true }),
+      ]),
+    );
+    expect(view.members![0].joinedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(view.canAddCoLessee).toBe(true);
+  });
+
+  it('呼叫端沒說能加入（沒有權限、不是租賃案件）：沒有加入的入口', async () => {
+    const caseId = await inA(async (tx) => newCase(tx, 'lease', { unitId: await unit(tx) }));
+    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!;
+    expect(view.canAddCoLessee).toBe(false);
+  });
+
+  it('已結束的成員標已結束，不算有效成員', async () => {
+    const caseId = await inA(async (tx) => {
+      const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
+      const partyId = newUlid();
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'co@example.com', '張共同')`, [partyId]);
+      await tx.query(
+        `INSERT INTO org.case_members (id, org_id, case_id, party_id, relation, valid_period) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'co_lessee', tstzrange(now() - interval '2 day', now() - interval '1 day'))`,
+        [newUlid(), caseId, partyId],
+      );
+      return caseId;
+    });
+    const view = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!;
+    expect(view.members).toEqual([expect.objectContaining({ relationLabel: '共同承租人', name: '張共同', active: false })]);
+  });
+
+  it('別的組織的成員只看到關係與姓名，不給 email', async () => {
+    const partyId = newUlid();
+    const caseId = await inA(async (tx) => {
+      const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });
+      await contract(tx, caseId, 'lease');
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'lessee@example.com', '王承租')`, [partyId]);
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, 'lessee')`, [newUlid(), caseId, partyId]);
+      return caseId;
+    });
+    const view = (await inB((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { addCoLessee: true } }), partyId))!;
+    expect(view.members).toEqual([expect.objectContaining({ relationLabel: '承租人', name: '王承租', email: null })]);
+    expect(JSON.stringify(view)).not.toContain('lessee@example.com');
+    expect(view.canAddCoLessee).toBe(false);
+  });
+});
+
 describe('看不到的案件', () => {
   it('別的組織的案件、不存在的案件都是 null', async () => {
     const caseId = await inA(async (tx) => newCase(tx, 'lease', { unitId: await unit(tx) }));

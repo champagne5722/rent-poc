@@ -159,6 +159,41 @@ describe('新版案件詳情', () => {
       expect(html).not.toContain('account=');
     });
 
+    describe('案件成員（#966）', () => {
+      const members = [
+        { id: 'M1', relationLabel: '出租人', name: '王出租', email: 'lessor@example.com', joinedOn: '2026-12-01', active: true },
+        { id: 'M2', relationLabel: '承租人', name: '李承租', email: 'lessee@example.com', joinedOn: '2026-12-02', active: true },
+        { id: 'M3', relationLabel: '共同承租人', name: '張共同', email: null, joinedOn: '2026-12-03', active: false },
+      ];
+      const section = (html: string) => {
+        const from = html.indexOf('aria-label="案件成員"');
+        return from < 0 ? '' : html.slice(from, html.indexOf('</section>', from));
+      };
+
+      it('列出成員的關係、姓名與加入日，標題旁寫有效人數；已結束的標已結束', () => {
+        const t = text(section(renderReal(real({ members }))));
+        expect(t).toContain('案件成員');
+        expect(t).toContain('|2|');
+        for (const s of ['出租人', '王出租', '承租人', '李承租', 'lessor@example.com', '2026-12-01', '共同承租人', '張共同', '已結束']) expect(t, s).toContain(s);
+      });
+
+      it('能加入時有「加入共同承租人」，不能時沒有', () => {
+        expect(text(section(renderReal(real({ members, canAddCoLessee: true }))))).toContain('加入共同承租人');
+        expect(section(renderReal(real({ members, canAddCoLessee: false })))).not.toContain('加入共同承租人');
+      });
+
+      it('沒有成員也不能加入時不畫這一區；示範資料沒有成員資料也不畫', () => {
+        expect(section(renderReal(real({ members: [], canAddCoLessee: false })))).toBe('');
+        expect(section(renderReal(real()))).toBe('');
+      });
+
+      it('別的組織的成員只看到關係與姓名，沒有 email', () => {
+        const html = renderReal(real({ scope: 'member', prerequisites: [], signingItems: [], otherItems: [], members: [{ ...members[1], email: null }] }));
+        expect(text(section(html))).toContain('李承租');
+        expect(section(html)).not.toContain('@');
+      });
+    });
+
     describe('模擬簽署（#969）', () => {
       const consent = (over: Partial<CaseDetailView['signingItems'][number]> = {}) =>
         item({ requirementKey: 'master_lease.sublease_consent', title: '附件二 轉租同意確認書', status: 'signing', statusLabel: '簽署中', next: '等簽署人簽署', tone: 'current', ...over });
