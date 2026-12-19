@@ -13,6 +13,8 @@ SCRATCH_DATA_PATH=""
 
 scratch_data_init() {
   local root=${2:-${TMPDIR:-/tmp}}
+  # 被強制收掉的前次執行來不及清，這裡順手掃掉超過 1 天的舊目錄
+  find "${root%/}" -maxdepth 1 -type d -name "$SCRATCH_DATA_MARK-*" -mtime +1 -exec rm -rf {} + 2>/dev/null
   SCRATCH_DATA_PATH=$(mktemp -d "${root%/}/$SCRATCH_DATA_MARK-$1.XXXXXX") || return 1
   export APP_DATA_DIR=$SCRATCH_DATA_PATH
 }

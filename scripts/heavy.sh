@@ -28,7 +28,7 @@
 #   2026-12-19 磁碟剩 3.5 GB 時 swap 無法再長，系統強制結束程式（#940）。CI 不檢查。
 # - 執行中每 5 秒監看一次（#1006）：行程群組的常駐記憶體超過「成本加餘裕 2 GB」，回傳 78；
 #   系統空閒記憶體低於 10%，回傳 79。兩種都把整個群組收掉。
-# - 標籤開頭是 e2e 的命令，同一個標籤與目錄連續失敗 2 次後，第三次拒絕執行，回傳 80。要回報，不要重跑。
+# - 標籤含 e2e 的命令，同一個標籤與目錄連續失敗 2 次後，第三次拒絕執行，回傳 80。要回報，不要重跑。
 #   成功一次歸零，超過 1 小時也歸零。HEAVY_RESET_FAILS=1 手動歸零。
 # - 命令執行期間用 caffeinate 綁住排程行程，避免睡眠。
 # - 命令在自己的行程群組執行。結束、被中斷或超過逾時（預設 1500 秒）時，整個群組一起收掉，
@@ -93,6 +93,7 @@ if [ -z "$cost" ]; then
     *eslint*|*"npm run lint"*) cost=3 ;;
     *"next dev"*|*"next build"*|*"npm run build"*|*smoke*) cost=3 ;;
     *tsc*|*"npm run typecheck"*) cost=1 ;;
+    *run-e2e*|*"npm run e2e"*) cost=9 ;;
     *) cost=3 ;;
   esac
 fi
@@ -130,7 +131,7 @@ mkdir -p "$SLOTS"
 FAILS_DIR=$DIR/fails
 fail_key=$(printf '%s' "$label $(pwd)" | cksum | awk '{print $1}')
 fail_file=$FAILS_DIR/$fail_key
-is_e2e=0; case "$label" in e2e*) is_e2e=1 ;; esac
+is_e2e=0; case "$label" in *e2e*) is_e2e=1 ;; esac
 if [ "$is_e2e" -eq 1 ]; then
   mkdir -p "$FAILS_DIR"
   [ "${HEAVY_RESET_FAILS:-}" = "1" ] && rm -f "$fail_file"
@@ -251,7 +252,8 @@ sys_free_pct() {
 }
 reap_group() {
   kill -TERM -- -"$child" 2>/dev/null
-  n=0; while [ $n -lt 20 ] && kill -0 "$child" 2>/dev/null; do sleep 0.25; n=$((n + 1)); done
+  # 給外殼 15 秒收尾（E2E 外殼要停伺服器並刪暫存目錄）
+  n=0; while [ $n -lt 60 ] && kill -0 "$child" 2>/dev/null; do sleep 0.25; n=$((n + 1)); done
   kill -KILL -- -"$child" 2>/dev/null
 }
 while kill -0 "$child" 2>/dev/null; do

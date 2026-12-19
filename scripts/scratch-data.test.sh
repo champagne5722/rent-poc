@@ -12,7 +12,9 @@ expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "預期「$2」，
 # shellcheck source=lib/scratch-data.sh
 . "$HERE/lib/scratch-data.sh"
 
+mkdir -p "$TMP/rent-poc-data-old.x"; touch -t 202001010000 "$TMP/rent-poc-data-old.x"
 scratch_data_init e2e-3410 "$TMP"
+[ ! -e "$TMP/rent-poc-data-old.x" ] && ok "init 掃掉超過 1 天的舊目錄" || bad "init 掃掉舊目錄"
 dir=$SCRATCH_DATA_PATH
 [ -d "$dir" ] && ok "init 建出目錄" || bad "init 建出目錄"
 expect_eq "init 設定 APP_DATA_DIR" "$dir" "${APP_DATA_DIR:-}"

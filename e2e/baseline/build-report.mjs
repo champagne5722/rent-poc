@@ -259,7 +259,7 @@ out();
 out('## 重跑');
 out();
 out('```bash');
-out('HEAVY_COST=6 scripts/heavy.sh e2e-baseline scripts/e2e/run-e2e.sh baseline');
+out('HEAVY_COST=9 scripts/heavy.sh e2e-baseline scripts/e2e/run-e2e.sh baseline');
 out('node e2e/baseline/static-stats.mjs');
 out('node e2e/baseline/build-report.mjs');
 out('git checkout tsconfig.json');

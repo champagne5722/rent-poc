@@ -10,7 +10,7 @@ import { deskQueue, seedPracticeAndDesk, stepLog } from './seed';
 // 審核台的前後截圖與 impeccable audit（MIL-180）。測試自己啟動 Chromium 並開 CDP port，
 // 每頁載入完成後截圖，再執行 `impeccable detect --cdp <port> --target <路徑> --json --no-config`。
 // 執行方式（在 worktree 根目錄，PHASE 是 before 或 after）：
-//   MIL180_PHASE=after HEAVY_COST=6 scripts/heavy.sh e2e-desk scripts/e2e/run-e2e.sh baseline --grep "MIL-180"
+//   MIL180_PHASE=after HEAVY_COST=9 scripts/heavy.sh e2e-desk scripts/e2e/run-e2e.sh baseline --grep "MIL-180"
 // 產出：docs/ui/mil-180/<PHASE>-<頁面>.png、e2e-results/mil-180-audit-<PHASE>/<頁面>.json。
 // 資料準備走應用程式自己的 API。撞號與認領項目是盡力準備，準備不起來時只記下原因，不中斷。
 
