@@ -151,7 +151,8 @@ describe('建立案件的入口帶來源申請', () => {
   it('建約精靈從網址讀 request，送出時帶 request_id，409 時提供回到申請', () => {
     const page = readFileSync(join(__dirname, '..', '..', 'app', 'contracts', 'new', 'page.tsx'), 'utf8');
     const wizard = readFileSync(join(__dirname, '..', '..', 'app', 'contracts', 'new', 'NewContractWizard.tsx'), 'utf8');
-    expect(page).toContain('requestId={params.requestId}');
+    // #955 起 /contracts/new 只做重新導向，不再渲染精靈；仍接受 request 參數，避免舊連結失效。
+    // 精靈本體在 #903 移除，從申請建立案件由 #948 在新版接回，屆時改寫這條。
     expect(page).toContain('request?: string | string[]');
     expect(wizard).toContain('newCaseBody({ propertyId: property.id, kind, requestId })');
     expect(wizard).toContain('creationBlockedNext(json.code, property.id, requestId)');
