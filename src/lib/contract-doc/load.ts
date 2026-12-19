@@ -71,8 +71,16 @@ export async function loadContractDoc(id: string): Promise<ContractDocLoad> {
       // 寫入權限只看身分與關係，不看案件狀態（狀態由操作區依合約狀態對照）。viewer 與沒有寫入關係的案件成員是 false
       const write = await checkAccess(tx, 'contract.draft_send', { type: 'contract', id });
       const canWrite = write.allowed || write.forbidden.reason === 'state_not_allowed';
+      // 重寄與簽署連結的放行用它們自己的動作（和兩支 API 檢查的相同），不借用 contract.draft_send：
+      // 簽署人的 email 是否下發，不得隨「送簽」的權限走。動作表日後把它們分開時，這裡不用改
+      let canSign = true;
+      for (const action of ['contract.resend', 'contract.sign_link'] as const) {
+        const result = await checkAccess(tx, action, { type: 'contract', id });
+        canSign = canSign && (result.allowed || result.forbidden.reason === 'state_not_allowed');
+      }
       return {
         canWrite,
+        canSign,
         contract,
         caseRecord: { id: caseRecord.id, title: caseRecord.title, caseKind: caseRecord.caseKind, state: caseRecord.state },
         hostName,

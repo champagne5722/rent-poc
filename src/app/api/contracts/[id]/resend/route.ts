@@ -12,7 +12,7 @@ export async function POST(_request: NextRequest, { params }: ContractRouteCtx) 
   if (denied) return denied;
   try {
     const { signer } = await signing.resend(contractSubject(id));
-    return jsonOk({ data: { resent_to: signer.email } });
+    return jsonOk({ data: { resent_to: signer.email, name: signer.name, role: signer.role } });
   } catch (e) {
     return signingErrorResponse(e, '重寄通知失敗');
   }

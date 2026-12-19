@@ -40,6 +40,7 @@ function fullView(over: Partial<ContractDocView> = {}): ContractDocView {
     history: [{ on: '2026-12-01', label: '拒簽原因：不想租' }],
     signingRecord: { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
     actions: ['preview_pdf', 'audit_trail'],
+    currentSigner: null,
     ...over,
   };
 }

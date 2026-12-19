@@ -164,6 +164,7 @@ function docOf(c: CaseRec, rec: ContractRec, day: (d: SpecDate) => SpecDate): Co
     history: rec.history.map((h) => ({ on: day(h.on), label: HISTORY_LABEL[h.event] })),
     // 示範資料沒有對應的 API，操作區不出現任何操作（#941）
     actions: [],
+    currentSigner: null,
     signingRecord: rec.signingRecordDownloadable ? { downloadable: true, label: '簽署紀錄檔可下載' } : { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
   };
 }

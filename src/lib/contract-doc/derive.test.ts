@@ -63,6 +63,7 @@ function input(overrides: Partial<ContractDocInput> = {}): ContractDocInput {
     listing: null,
     documents: [],
     canWrite: true,
+    canSign: true,
     mock: false,
     ...overrides,
   };
@@ -203,7 +204,7 @@ describe('contractDocOf：簽署進度與下一步', () => {
     const doc = contractDocOf(
       input({
         contract: contract({ status: 'declined', declined_reason: '租金打錯' }),
-        progress: { status: 'declined', signers: [{ role: 'party_a', name: '陳大明', status: 'signed', signedAt: '2026-12-14T01:00:00.000Z' }, { role: 'party_b', name: '林小華', status: 'declined', signedAt: null }] },
+        progress: { status: 'declined', signers: [{ role: 'party_a', name: '陳大明', email: 'a@example.com', status: 'signed', signedAt: '2026-12-14T01:00:00.000Z' }, { role: 'party_b', name: '林小華', email: 'b@example.com', status: 'declined', signedAt: null }] },
       }),
     );
     expect(doc.signing.map((s) => [s.role, s.status, s.statusLabel])).toEqual([
@@ -375,8 +376,52 @@ describe('contractDocOf：操作區（#941）', () => {
     expect(actions({ contract: contract({ status: 'completed' }), mock: true })).toEqual(['signed_pdf', 'preview_pdf']);
   });
 
-  it('簽署中有撤回與預覽 PDF，重寄與簽署連結（#944）還沒接上所以不顯示', () => {
+  it('簽署中沒有簽署進度（讀不到簽署任務）時，只有撤回與預覽 PDF，沒有重寄與簽署連結', () => {
     expect(actions({ contract: contract({ status: 'awaiting_tenant' }) })).toEqual(['void', 'preview_pdf']);
+  });
+
+  const signingProgress = {
+    status: 'in_progress' as const,
+    signers: [
+      { role: 'party_b' as const, name: '王小明', email: 'wang@example.com', status: 'pending' as const, signedAt: null },
+      { role: 'party_a' as const, name: '李房東', email: 'li@example.com', status: 'pending' as const, signedAt: null },
+    ],
+  };
+  const signing = (over: Partial<ContractDocInput> = {}) =>
+    contractDocOf(input({ contract: contract({ status: 'awaiting_tenant' }), progress: signingProgress, ...over }));
+
+  it('簽署中、有目前簽署人、有寫入權限：重寄與取得簽署連結出現，並帶目前簽署人的姓名與 email（#944）', () => {
+    const doc = signing();
+    expect(doc.actions).toEqual(['void', 'resend', 'sign_link', 'preview_pdf']);
+    expect(doc.currentSigner).toEqual({ name: '王小明', email: 'wang@example.com' });
+  });
+
+  it('mock 簽署模式有目前簽署人時照樣出現（示範專用分支已移除）', () => {
+    expect(signing({ mock: true }).actions).toEqual(['void', 'resend', 'sign_link', 'preview_pdf']);
+  });
+
+  it('紙本簽署不出現', () => {
+    const doc = signing({ contract: contract({ status: 'awaiting_tenant', signing_method: 'paper' }) });
+    expect(doc.actions).toEqual(['void', 'preview_pdf']);
+    expect(doc.currentSigner).toBeNull();
+  });
+
+  it('沒有寫入權限：不出現，頁面資料也不帶簽署人的 email', () => {
+    const doc = signing({ canWrite: false, canSign: false });
+    expect(doc.actions).toEqual(['preview_pdf']);
+    expect(doc.currentSigner).toBeNull();
+    expect(JSON.stringify(doc)).not.toContain('wang@example.com');
+  });
+
+  it('有寫入權限但沒有 contract.resend 與 contract.sign_link 的權限：兩個操作與簽署人 email 都不下發', () => {
+    const doc = signing({ canWrite: true, canSign: false });
+    expect(doc.actions).toEqual(['void', 'preview_pdf']);
+    expect(doc.currentSigner).toBeNull();
+    expect(JSON.stringify(doc)).not.toContain('wang@example.com');
+  });
+
+  it('簽署已結束的狀態沒有 currentSigner', () => {
+    expect(signing({ contract: contract({ status: 'completed' }) }).currentSigner).toBeNull();
   });
 
   it('沒有寫入權限時看不到寫入操作，讀取操作照舊', () => {
