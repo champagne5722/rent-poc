@@ -68,7 +68,6 @@ export const CERTIFICATE_TEXT = {
   withdrawDone: '已撤回點交證明',
   // 簽署輔助（MIL-267）：取得簽署連結與 mock 模式的模擬簽署
   signingUnavailable: '目前讀不到簽署進度。請重新整理頁面。',
-  signLinkError: '取得簽署連結失敗',
   mockLabel: '模擬 webhook：',
   // 錯誤
   genericError: '操作失敗，請稍後再試。',

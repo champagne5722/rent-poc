@@ -56,6 +56,14 @@ export interface CaseDetailMember {
   active: boolean;
 }
 
+/** 案件成員可打開的合約文件（#952）：只列非草稿的合約，連到縮減檢視。 */
+export interface CaseDetailMemberDocument {
+  contractId: string;
+  /** 法定文件名。 */
+  title: string;
+  statusLabel: string;
+}
+
 export interface CaseDetailView {
   id: string;
   /** 資產名稱：物件地址，一個租賃單位時寫到單位。 */
@@ -89,6 +97,8 @@ export interface CaseDetailView {
   scope?: 'host' | 'member';
   /** 案件成員（#966）。示範資料沒有這一段。 */
   members?: CaseDetailMember[];
+  /** 案件成員（屋主、委託人）的文件區（#952）。只有 scope 是 member 而且得讀縮減檢視的身分有值，其餘是空陣列或不帶。 */
+  memberDocuments?: CaseDetailMemberDocument[];
   /** 能加入共同承租人：主辦組織的管理員與業務人員，租賃案件，案件還沒結束（`case_member.manage`）。 */
   canAddCoLessee?: boolean;
 }

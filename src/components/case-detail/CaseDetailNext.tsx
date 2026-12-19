@@ -11,7 +11,7 @@ import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
 import CaseMembers from './CaseMembers';
 import MockSignButton from './MockSignButton';
-import type { CaseDetailDeadline, CaseDetailItem, CaseDetailPrerequisite, CaseDetailView } from '@/lib/case-detail/view';
+import type { CaseDetailDeadline, CaseDetailItem, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from '@/lib/case-detail/view';
 import type { DocumentTone } from '@/lib/case-detail/words';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { cn } from '@/lib/utils';
@@ -80,6 +80,26 @@ function ItemList({ caseId, title, count, items, account }: { caseId: string; ti
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+/** 案件成員的合約文件（#952）：一列一份非草稿的合約，整列連到縮減檢視。 */
+function MemberDocuments({ items }: { items: readonly CaseDetailMemberDocument[] }) {
+  return (
+    <section aria-label="合約文件">
+      <SectionHead title="合約文件" />
+      <ul className="border-t">
+        {items.map((d) => (
+          <li key={d.contractId} className="border-b">
+            <Link href={`/contracts/${encodeURIComponent(d.contractId)}`} className="flex min-h-11 items-center gap-2.5 rounded-sm px-1 py-2 text-sm hover:bg-accent">
+              <span className="min-w-0 flex-1 break-words">{d.title}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{d.statusLabel}</span>
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -190,7 +210,8 @@ export default function CaseDetailNext({ detail, account, accounts }: CaseDetail
       {detail.prerequisites.length > 0 && <Prerequisites items={detail.prerequisites} account={account} />}
       {detail.signingItems.length > 0 && <ItemList caseId={detail.id} title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} account={account} />}
       {detail.otherItems.length > 0 && <ItemList caseId={detail.id} title="選填與生效後的文件項目" items={detail.otherItems} account={account} />}
-      {detail.signingItems.length + detail.otherItems.length === 0 && (
+      {detail.memberDocuments && detail.memberDocuments.length > 0 && <MemberDocuments items={detail.memberDocuments} />}
+      {detail.signingItems.length + detail.otherItems.length === 0 && !(detail.memberDocuments && detail.memberDocuments.length > 0) && (
         <p className="text-sm text-muted-foreground">{detail.scope === 'member' ? '文件項目由主辦組織處理，這裡只顯示案件概況。' : '沒有要處理的文件項目。'}</p>
       )}
       {detail.members && <CaseMembers caseId={detail.id} members={detail.members} canAddCoLessee={detail.canAddCoLessee === true} />}
