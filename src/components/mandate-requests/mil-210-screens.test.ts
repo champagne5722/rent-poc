@@ -24,6 +24,13 @@ import { PracticeRequestList } from './RequestList';
 // 告知的初始狀態由 initialNotice 給（正式使用時掛載後自己讀 GET），按鈕按下之後的行為由 principal-notice.test.ts 的純函式涵蓋。
 // antd 的按鈕在兩個中文字之間插入空白，所以「同意」的標記是「同 意」。
 
+// 擬約入口目前隱藏（DRAFT_ENTRY_AVAILABLE 是 false，#903）。這份測試驗證入口接回（#946 到 #948）之後的行為，所以把開關打開。
+// 入口隱藏時的行為在 draft-entry-hidden.test.ts。
+vi.mock('@/lib/mandate-requests/practice-detail', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/mandate-requests/practice-detail')>()),
+  DRAFT_ENTRY_AVAILABLE: true,
+}));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }),
   usePathname: () => '/',

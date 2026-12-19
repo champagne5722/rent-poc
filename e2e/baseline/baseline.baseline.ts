@@ -302,27 +302,8 @@ function finishDetect(id: string, stdout: string) {
 
 type Prepare = (page: Page) => Promise<void>;
 
-const PREPARE: Record<string, Prepare> = {
-  '09-wizard-3-signature': async (page) => {
-    await page.getByRole('button', { name: /上一步/ }).click({ timeout: 10_000 });
-    await page.waitForTimeout(800);
-  },
-  '15-case-detail-ledger': async (page) => {
-    // 帳務設定在可收合區段，預設展開（MIL-184）；已收合時才點標題
-    await openLedgerSection(page);
-    await page.getByText('押金台帳').first().waitFor({ timeout: 20_000 }).catch(() => undefined);
-    await page.waitForLoadState('networkidle').catch(() => undefined);
-  },
-  // 委託管理草稿沒有執業人員的簽名框，精靈停在步驟三（簽署區）。步驟四要先指派執業人員，這裡不備
-  '37-mgmt-wizard-2-fields': async (page) => {
-    await page.getByRole('button', { name: /上一步/ }).click({ timeout: 10_000 });
-    await page.waitForTimeout(800);
-  },
-  '34-master-lease-wizard-fields': async (page) => {
-    await page.getByText('填寫欄位', { exact: false }).first().click({ timeout: 10_000 }).catch(() => undefined);
-    await page.waitForTimeout(800);
-  },
-};
+// 舊的建約精靈與案件帳務設定頁在 #903 移除，沒有頁面需要截圖前的準備動作。
+const PREPARE: Record<string, Prepare> = {};
 
 function contextFor(role: PageSpec['role']): BrowserContext {
   switch (role) {
@@ -517,71 +498,11 @@ async function visit(context: BrowserContext, url: string): Promise<Page> {
 }
 
 // 帳務設定在案件詳情的可收合區段（MIL-184）。預設展開，收合時點標題展開
-async function openLedgerSection(page: Page): Promise<void> {
-  const header = page.getByRole('button', { name: '帳務設定' });
-  await header.waitFor({ timeout: 20_000 });
-  if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click();
-}
-
 async function expectText(page: Page, text: string | RegExp, timeout = 8_000): Promise<void> {
   await expect(page.getByText(text).first()).toBeVisible({ timeout });
 }
 
-test('驗收 MIL-123：案件的帳務設定分頁', async () => {
-  test.setTimeout(300_000);
-  const caseId = world.completedCaseId;
-  if (!caseId) return record('MIL-123', '案件頁', '不通過', '資料準備沒有產生案件');
-  const page = await visit(ctx.owner, `/cases/${caseId}`);
-  await openLedgerSection(page);
-  await page.getByText('押金台帳').first().waitFor({ timeout: 20_000 }).catch(() => undefined);
-  const base = await shot(page, 'mil123-ledger');
-  await accept('MIL-123', '案件頁有「帳務設定」分頁，內容分五區', base, async () => {
-    for (const section of ['社宅代管旗標', '押金台帳', '應收期別', '匯款識別', '預設收款帳戶']) await expectText(page, section);
-    return '五區標題都在畫面上';
-  });
-  await accept('MIL-123', '合約全員完成後，押金台帳顯示約定金額與餘額', base, async () => {
-    await expectText(page, '約定金額');
-    await expectText(page, '$40,000');
-    return '約定金額 $40,000 等於合約押金';
-  });
-  await accept('MIL-123', '應收期別一個月一期，租期 12 個月有 12 列', base, async () => {
-    const rows = await page.locator('.ant-table-tbody tr.ant-table-row').count();
-    const tables = await page.locator('.ant-table').count();
-    if (rows < 12) throw new Error(`畫面上只有 ${rows} 列表格資料（${tables} 張表）`);
-    return `表格資料列共 ${rows} 列（${tables} 張表）`;
-  });
-  await accept('MIL-123', '案件得登錄匯款識別，登錄後有成功回饋', undefined, async () => {
-    await page.getByPlaceholder('例如：王大明').fill('王大明', { timeout: 10_000 });
-    await page.getByRole('button', { name: /新\s*增/ }).click();
-    await expectText(page, /已登錄匯款識別/, 10_000);
-    return '填付款人戶名「王大明」按新增，畫面顯示「已登錄匯款識別」';
-  });
-  await accept('MIL-123', '案件得設租金與押金的預設收款帳戶，儲存後有成功回饋', undefined, async () => {
-    const selects = page.locator('.ant-select').filter({ hasText: '未設定' });
-    await selects.first().click({ timeout: 10_000 });
-    await page.locator('.ant-select-item-option').first().click({ timeout: 10_000 });
-    await page.getByRole('button', { name: /儲\s*存/ }).click();
-    await expectText(page, /已儲存預設收款帳戶/, 10_000);
-    return '選租金的預設帳戶按儲存，畫面顯示「已儲存預設收款帳戶」';
-  });
-  const done = await shot(page, 'mil123-after-edit');
-  record('MIL-123', '登錄匯款識別與預設帳戶之後的畫面', '通過', '截圖', done);
-  {
-    const count = await page.getByRole('button', { name: /改為社宅代管案件/ }).count();
-    record(
-      'MIL-123',
-      '社宅旗標的修改、原因欄與持有人衝突提示',
-      '畫面看不到',
-      count > 0
-        ? '自管案件也顯示按鈕，但這張票沒有走完修改流程'
-        : '自管案件的畫面沒有「改為社宅代管案件」按鈕。旗標編輯與衝突提示只在代管案件出現，這個環境沒有代管案件，沒有驗收',
-    );
-  }
-  for (const item of ['migration 外鍵', '期別切分純函式與首末期比例', '提前終止改 cancelled', '旗標修改寫稽核並通知委託人', '押金台帳表的 RLS 與滲透測試']) {
-    record('MIL-123', item, '畫面看不到', '不經過畫面，由單元測試與真實 PostgreSQL 測試涵蓋，這張票沒有驗收');
-  }
-  await page.close();
-});
+// MIL-123 的驗收（案件頁的帳務設定分頁）在 #903 移除：舊的案件詳情已移除，新版案件詳情沒有帳務設定，補上之前沒有畫面可驗收。
 
 test('驗收 MIL-121：承租人端我的案件', async () => {
   test.setTimeout(300_000);
@@ -639,14 +560,6 @@ test('驗收 MIL-72 與 MIL-71：包租合約的簽署進度與現況確認附�
       return '合約內容預覽有「現況確認附件」';
     });
     await page.close();
-    const list = await visit(ctx.practice, '/contracts');
-    const listShot = await shot(list, 'mil72-contracts-list');
-    await accept('MIL-72', '清單的簽署進度依序列顯示', listShot, async () => {
-      const row = list.locator('tr', { hasText: '包租示範物件' }).filter({ hasText: '待乙方簽' }).first();
-      await expect(row).toBeVisible({ timeout: 5_000 });
-      return '包租合約那一列顯示「待乙方簽」與三個進度點（乙方、執業人員兼甲方、完成），停在第一點。進度點數量以截圖為準';
-    });
-    await list.close();
     const home = await visit(ctx.practice, '/');
     const homeShot = await shot(home, 'mil72-workbench');
     record('MIL-72', '工作台的待辦（乙方還沒簽時）', '通過', '乙方輪次時，待辦只列草稿，簽署中的包租合約不在待辦裡，球不在執業主體手上', homeShot);
@@ -691,36 +604,7 @@ test('驗收 MIL-72 與 MIL-71：包租合約的簽署進度與現況確認附�
         await ctx.practice.request.put(`/api/contracts/${draft}`, { data: { signature_fields: original } });
       }
     });
-    const page = await visit(ctx.practice, `/contracts/${draft}/edit`);
-    const evidence = await shot(page, 'mil71-master-wizard');
-    await accept('MIL-71', '包租租賃合約的精靈出現現況確認附件', evidence, async () => {
-      await expectText(page, '現況確認附件');
-      return '精靈確認頁有「現況確認附件」摘要';
-    });
-    await accept('MIL-72', '確認頁的順序說明由簽署序列產生', evidence, async () => {
-      const text = await page.locator('body').innerText();
-      if (/乙方先簽/.test(text)) throw new Error('確認頁仍是固定的「乙方先簽」文字');
-      await expectText(page, /依序簽署：.*兼甲方/);
-      return '確認頁顯示「依序簽署：乙方、執業人員兼甲方」，由簽署序列產生，沒有固定的「乙方先簽」文字';
-    });
-    await accept('MIL-71', '附件在填寫欄位步驟有狀態與備註可填', 'acc-mil71-annex-editor.png', async () => {
-      await page.getByRole('button', { name: /上一步/ }).click({ timeout: 10_000 });
-      await page.getByRole('button', { name: /上一步/ }).click({ timeout: 10_000 });
-      await expectText(page, '現況確認附件', 10_000);
-      await shot(page, 'mil71-annex-editor');
-      return '回到步驟二，附件區每列有狀態與備註（截圖）';
-    });
-    await page.close();
-  }
-  // 屋主自己的租賃合約不加附件
-  if (world.readyDraftId) {
-    const page = await visit(ctx.owner, `/contracts/${world.readyDraftId}/edit`);
-    await accept('MIL-71', '屋主的租賃合約不顯示現況確認附件', undefined, async () => {
-      const count = await page.getByText('現況確認附件').count();
-      if (count > 0) throw new Error('屋主的合約出現現況確認附件');
-      return '屋主的草稿精靈沒有現況確認附件';
-    });
-    await page.close();
+    // 精靈確認頁與填寫欄位步驟的驗收（舊的建約精靈）在 #903 移除，新版的建約畫面由 #946 到 #951 補上後再驗收。
   }
   for (const item of ['附件內容隨草稿保存，送簽後凍結為快照', '附件頁排在簽署欄之後、不影響簽署欄落點', '既有合約的 PDF 不變', 'PDF 測試驗證附件頁的文字']) {
     record('MIL-71', item, '畫面看不到', '資料與 PDF 層的規則，由 vitest 涵蓋，這張票沒有驗收');

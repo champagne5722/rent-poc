@@ -7,6 +7,7 @@ import { frameViolations } from '../helpers/frame';
 import { axeCounts, invisibleFocusCount, smallTouchTargetCount } from '../helpers/usability';
 import { clickUntil } from '../helpers/ui';
 import { waitForButtonOrReload } from '../helpers/wait-for-button';
+import { muteDevServerReload } from '../baseline/session';
 
 // 可用性基準的渲染檢查（usability-baseline skill，第 1 層，前台與後台共用）。
 // 每一頁量三件事：axe 的 WCAG 2.2 A 與 AA 違規（含 24px 的 target-size）、前台 44px 的觸控目標、Tab 走過時焦點看不到的次數。
@@ -167,6 +168,9 @@ async function measure(page: Page, target: Target, seeded: Seeded): Promise<Reco
 
 test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ page, browser }) => {
   test.setTimeout(600_000);
+  // 逐頁量測時，其他路由第一次編譯會讓 next dev 對開著的頁面送熱更新而整頁重載，
+  // 打斷按 Tab 量焦點的 page.evaluate（Execution context was destroyed）。做法同五種業務（#940）。
+  await muteDevServerReload(page.context());
   const property = await seedVerifiedProperty(page, browser, `E2E 可用性 ${uniqueSuffix()}`);
   const draft = await seedDraftWithCase(page, property.id);
 
@@ -181,6 +185,7 @@ test('可用性基準：WCAG 2.2 AA、點擊目標、焦點可見', async ({ pag
   for (const target of TARGETS) {
     if (target.anonymous) {
       const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+      await muteDevServerReload(context);
       const anon = await context.newPage();
       await stubMapTiles(anon);
       actual[target.name] = await measure(anon, target, seeded);

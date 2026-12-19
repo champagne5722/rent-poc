@@ -14,7 +14,8 @@ import ForbiddenList from './ForbiddenList';
 // 資產列表頁（#832、#873、#955）：打開就是新版的資產列表，不帶任何參數；tab=registrations 打開登錄申請頁。
 // 沒有帶 account 時讀資料庫（#912），帶了 account 是示範資料（八個示範帳號），只在示範與測試環境有效。
 
-const load = vi.hoisted(() => ({ result: null as unknown, authError: null as Error | null, assets: null as unknown }));
+const load = vi.hoisted(() => ({ result: null as unknown, authError: null as Error | null, assets: null as unknown, canRegister: true }));
+vi.mock('@/lib/property-register-load', () => ({ loadCanRegisterProperty: async () => load.canRegister }));
 vi.mock('@/lib/property-list-load', () => ({ loadPropertyList: async () => load.result }));
 vi.mock('@/lib/asset-list/live-load', () => ({
   loadAssetList: async () => {
@@ -73,6 +74,7 @@ beforeEach(() => {
   load.result = ok;
   load.authError = null;
   load.assets = { kind: 'ok', rows: liveRows };
+  load.canRegister = true;
 });
 
 describe('物件列表頁', () => {
@@ -97,6 +99,13 @@ describe('物件列表頁', () => {
     expect(html).not.toContain('示範資料');
     expect(html).not.toContain('示範帳號');
     expect(html).toContain('帳務的資料還沒有寫入');
+  });
+
+  it('資料庫的資產列表把登錄物件的權限傳給列表；示範資料不傳（#903）', async () => {
+    expect((await openNext()).props.canRegister).toBe(true);
+    load.canRegister = false;
+    expect((await openNext()).props.canRegister).toBe(false);
+    expect((await openNext('chen.ming@example.com')).props.canRegister).toBeUndefined();
   });
 
   it('資料庫的資產列表沒有權限時，顯示沒有權限的畫面', async () => {

@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { seedDraft, seedSendableDraft, seedVerifiedProperty } from '../helpers/api';
+import { seedSendableDraft, seedVerifiedProperty } from '../helpers/api';
 
-// 截圖基準（MIL-168）：合約列表、合約詳情、建約精靈、物件列表。
+// 截圖基準（MIL-168）：案件列表、合約文件頁、資產列表。舊的合約列表與建約精靈在 #903 移除，它們的基準圖一併刪除。
 // UI 重構改外觀時，這裡的比對失敗是預期的。基準只在階段驗收時由主控更新：npm run e2e:visual -- --update-snapshots
 //
 // 讓比對能重現：
@@ -17,8 +17,6 @@ const seeded = {
   propertyA: '',
   propertyB: '',
   sentContractId: '',
-  readyDraftId: '',
-  bareDraftId: '',
 };
 
 // 後面的測試共用這裡備好的資料
@@ -77,49 +75,25 @@ test('準備截圖用的資料', async ({ page, browser }) => {
   seeded.sentContractId = await seedSendableDraft(page, seeded.propertyA);
   const sent = await page.request.post(`/api/contracts/${seeded.sentContractId}/send`);
   expect(sent.ok()).toBe(true);
-  seeded.readyDraftId = await seedSendableDraft(page, seeded.propertyB);
-  seeded.bareDraftId = await seedDraft(page, seeded.propertyA);
+  // 另一個物件上也有一份可送簽的草稿，案件列表有兩列
+  await seedSendableDraft(page, seeded.propertyB);
 });
 
-test('合約列表', async ({ page }) => {
-  await page.goto('/contracts');
-  await expect(page.getByRole('row').filter({ hasText: '截圖基準物件乙' })).toBeVisible();
-  await shoot(page, 'contracts-list.png');
+test('案件列表', async ({ page }) => {
+  await page.goto('/cases');
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  await shoot(page, 'cases-list.png');
 });
 
-test('合約詳情（簽署中）', async ({ page }) => {
+test('合約文件頁（簽署中）', async ({ page }) => {
   await page.goto(`/contracts/${seeded.sentContractId}`);
-  await expect(page.getByText('待乙方簽').first()).toBeVisible();
-  // 等合約預覽載完，避免截到載入中的畫面
-  await expect(page.getByText('載入合約 PDF…', { exact: true })).toBeHidden({ timeout: 60_000 });
-  // 載入提示在掛載前還不存在，上面那一行可能立刻通過。第 1 頁的標題出現才代表預覽已經畫好
-  await expect(page.getByText('第 1 頁')).toBeVisible({ timeout: 60_000 });
-  await shoot(page, 'contract-detail-signing.png');
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  await shoot(page, 'contract-doc-signing.png');
 });
 
-test('建約精靈：第一步 物件摘要與範本', async ({ page }) => {
-  // 物件與案件種類由入口參數帶入，精靈不再選物件（MIL-209）
-  await page.goto(`/contracts/new?property=${seeded.propertyA}&kind=lease`);
-  await expect(page.getByRole('heading', { name: '建立合約' })).toBeVisible();
-  await expect(page.getByText('台北市大安區和平東路二段 100 號 3 樓', { exact: true })).toBeVisible();
-  await shoot(page, 'wizard-step1-property.png');
-});
-
-test('建約精靈：第二步 填寫欄位', async ({ page }) => {
-  await page.goto(`/contracts/${seeded.bareDraftId}/edit`);
-  await expect(page.getByLabel('甲方（出租人）姓名')).toBeVisible();
-  await shoot(page, 'wizard-step2-fields.png');
-});
-
-test('建約精靈：第四步 確認送簽', async ({ page }) => {
-  await page.goto(`/contracts/${seeded.readyDraftId}/edit`);
-  await expect(page.getByRole('button', { name: /確認送簽/ })).toBeVisible();
-  await shoot(page, 'wizard-step4-confirm.png');
-});
-
-test('物件列表', async ({ page }) => {
+test('資產列表', async ({ page }) => {
   await page.goto('/properties');
-  // 一列一個物件，底下展開租賃單位（MIL-177）：用物件名稱的連結定位，只對應一個物件
-  await expect(page.getByRole('link', { name: '截圖基準物件乙' }).first()).toBeVisible();
+  // 一列一個資產：用物件名稱定位，只對應一個物件
+  await expect(page.getByText('截圖基準物件乙').first()).toBeVisible();
   await shoot(page, 'properties-list.png');
 });

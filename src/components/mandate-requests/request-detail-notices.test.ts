@@ -12,6 +12,13 @@ import PracticeRequestDetail, { type PracticeRequestDetailProps } from './Practi
 // 剛重新產生連結與擬約失敗是元件內的狀態，用 initialIssued 與 initialDraftFailure 帶入初始值。
 // 每種狀態斷言：提示框至多 1 個、主要按鈕至多 1 顆。
 
+// 擬約入口目前隱藏（DRAFT_ENTRY_AVAILABLE 是 false，#903）。這份測試驗證入口接回（#946 到 #948）之後的行為，所以把開關打開。
+// 入口隱藏時的行為在 draft-entry-hidden.test.ts。
+vi.mock('@/lib/mandate-requests/practice-detail', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/mandate-requests/practice-detail')>()),
+  DRAFT_ENTRY_AVAILABLE: true,
+}));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }),
   usePathname: () => '/',

@@ -39,7 +39,7 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
 - 點點簽 `coord` 格式：`[left-x, bottom-y, right-x, top-y]`，**原點在左下**（PDF 慣例）。
 - 本系統內部（`SignatureField`）存**相對比例**（0~1，原點左上、y 向下，同瀏覽器慣例），送簽時在 `toDsCoord()` 轉換。
 - ✅ **coord 單位已實測確認為 PDF points**（A4 = 595.28 × 841.89 pt）：2026-08-01 以任務 466 實測，簽名精確落在指定座標，`toDsCoord()` 轉換正確。
-- 前端拖拉像素 → 比例的轉換在 `SignatureFieldEditor.tsx`（除以渲染尺寸）。
+- 前端拖拉像素 → 比例的轉換（除以渲染尺寸）原本在 `SignatureFieldEditor.tsx`，已隨舊建約精靈在 #903 移除；新版簽署區編輯由 issue #949 到 #951 補上時沿用同一個換算。
 
 ## 撤回與下載
 
