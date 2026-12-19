@@ -1,5 +1,6 @@
 import type { CaseKind } from '../case-model';
 import type { StatusTone } from '../status-presentation';
+import type { DocActionKey } from './actions';
 
 // 新版文件頁的資料形狀（#875，規格 docs/research/rebuild-845/mock-data-spec-2026-12-17.md 的 4.6）。
 // 合約是案件底下的文件，沒有自己的列表。畫面吃這個形狀；資料庫的資料由 derive.ts 換成這個形狀（#914），還沒寫入資料庫的部分仍由示範資料換成。
@@ -49,6 +50,11 @@ export interface ContractDocView {
    * provider 是 host（主辦組織）或 owner（產權擁有方）；只顯示在畫面，不印在文件上。沒有附件的合約是 null。
    */
   equipment: { movableId: string; kind: string; name: string; provider: 'host' | 'owner'; providerLabel: string }[] | null;
+  /**
+   * 隨契約書附上的附件頁（#862）：包租契約書範本 v4 以上有附件一與附件三，連到 /contracts/[id]/attachments/[kind]。
+   * 沒有附件頁的合約是 null 或不帶。
+   */
+  attachments?: { kind: 'condition' | 'repair'; label: string }[] | null;
   /** 委託標的清單：每個租賃單位的委託範圍。 */
   targets: { unit: string; scope: string[] }[] | null;
   conditionReport: string | null;
@@ -62,4 +68,9 @@ export interface ContractDocView {
   linkedDocuments: { title: string; statusLabel: string }[];
   history: { on: string; label: string }[];
   signingRecord: { downloadable: boolean; label: string };
+  /**
+   * 操作區要顯示的操作（#941）：合約狀態與登入者權限的對照結果，只含已接上的。
+   * 示範資料是空陣列；沒有寫入權限的人只拿到讀取操作（預覽、下載）。
+   */
+  actions: DocActionKey[];
 }

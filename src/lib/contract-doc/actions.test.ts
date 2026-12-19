@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { CONTRACT_STATUSES } from '../types';
+import { docActionKeys, WRITE_ACTION_KEYS, type DocActionKey } from './actions';
+
+const base = { canWrite: true, mock: false, hasCurrentSigner: true, paper: false };
+const keys = (status: Parameters<typeof docActionKeys>[0], over: Partial<typeof base> = {}) => docActionKeys(status, { ...base, ...over });
+
+describe('docActionKeys：合約狀態與權限對照', () => {
+  it('草稿：繼續編輯與預覽 PDF', () => {
+    expect(keys('draft')).toEqual(['edit', 'preview_pdf']);
+  });
+
+  it('簽署中三態：撤回、重寄簽署通知、取得簽署連結與預覽 PDF', () => {
+    for (const status of ['awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord'] as const) {
+      expect(keys(status)).toEqual(['void', 'resend', 'sign_link', 'preview_pdf']);
+    }
+  });
+
+  it('簽署中沒有目前簽署人、示範模式或紙本簽署時，不出現重寄與簽署連結', () => {
+    expect(keys('awaiting_tenant', { hasCurrentSigner: false })).toEqual(['void', 'preview_pdf']);
+    expect(keys('awaiting_tenant', { mock: true })).toEqual(['void', 'preview_pdf']);
+    expect(keys('awaiting_tenant', { paper: true })).toEqual(['void', 'preview_pdf']);
+  });
+
+  it('已完成：下載已簽 PDF、Audit Trail File 與預覽 PDF；示範模式沒有 Audit Trail File', () => {
+    expect(keys('completed')).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
+    expect(keys('completed', { mock: true })).toEqual(['signed_pdf', 'preview_pdf']);
+  });
+
+  it('已拒簽與已撤回：複製為新草稿與預覽 PDF', () => {
+    for (const status of ['declined', 'voided'] as const) expect(keys(status)).toEqual(['copy', 'preview_pdf']);
+  });
+
+  it('沒有寫入權限（viewer、案件成員）時，七種狀態都沒有寫入操作，讀取操作照舊', () => {
+    for (const status of CONTRACT_STATUSES) {
+      const shown = keys(status, { canWrite: false });
+      for (const key of shown) expect(WRITE_ACTION_KEYS).not.toContain(key);
+    }
+    expect(keys('draft', { canWrite: false })).toEqual(['preview_pdf']);
+    expect(keys('completed', { canWrite: false })).toEqual(['signed_pdf', 'audit_trail', 'preview_pdf']);
+    expect(keys('voided', { canWrite: false })).toEqual(['preview_pdf']);
+  });
+
+  it('只有簽署中的合約有撤回；只有已拒簽與已撤回有複製；只有草稿有繼續編輯；只有已完成有已簽 PDF', () => {
+    const only = (key: DocActionKey, statuses: readonly string[]) =>
+      expect(CONTRACT_STATUSES.filter((s) => keys(s).includes(key)).sort()).toEqual([...statuses].sort());
+    only('edit', ['draft']);
+    only('void', ['awaiting_tenant', 'awaiting_landlord', 'awaiting_practitioner']);
+    only('copy', ['declined', 'voided']);
+    only('signed_pdf', ['completed']);
+  });
+});

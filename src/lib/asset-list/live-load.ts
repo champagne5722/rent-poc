@@ -27,8 +27,8 @@ import type { AssetListRow } from './row';
 //   動產     listMovableRows（src/lib/movables）：自己組織的動產
 //   案件     org.cases 加 org.case_targets：自己主辦的，加上自己是出租人、委託人、受託人或屋主的案件
 //   刊登     org.listings：自己組織公開中的刊登（別的組織的刊登不在可讀範圍）
-// 還沒寫進資料庫的資料（#856 第二批：送簽後、進行中、已結案的案件，帳務與修繕）不在這裡；它們到了資料庫，
-// 這裡不用改。健康度只依讀得到的案件與租期推導（live-health.ts）。
+//   修繕     org.repair_records：未完成的修繕紀錄的報修日（#937）
+// 還沒寫進資料庫的資料（#856 第二批：帳務）不在這裡。健康度只依讀得到的案件、租期、刊登與修繕推導（live-health.ts）。
 
 const HOLDING_MODES: readonly string[] = ['sole', 'common', 'joint', 'trust'];
 
@@ -104,6 +104,18 @@ async function readMovables(tx: OrgTx, assets: readonly Asset[]): Promise<LiveMo
   });
 }
 
+/** 未完成的修繕紀錄（已回報、處理中）的報修日，依租賃單位分組（#937）。轉知屋主的紀錄不算。 */
+async function readOpenRepairs(tx: OrgTx): Promise<Map<string, string[]>> {
+  const { rows } = await tx.query<{ rental_unit_id: string; reported_on: string }>(
+    `SELECT rental_unit_id, to_char(reported_on, 'YYYY-MM-DD') AS reported_on
+       FROM org.repair_records
+      WHERE record_kind = 'repair' AND state IN ('reported', 'in_progress') AND rental_unit_id IS NOT NULL`,
+  );
+  const out = new Map<string, string[]>();
+  for (const r of rows) out.set(r.rental_unit_id, [...(out.get(r.rental_unit_id) ?? []), r.reported_on]);
+  return out;
+}
+
 const CAPABILITY_OF_LICENSE: Record<string, OrgCapability> = { management: 'rental_management', master_lease: 'master_lease_business', brokerage: 'brokerage' };
 
 async function readCapabilities(tx: OrgTx): Promise<OrgCapability[]> {
@@ -124,7 +136,7 @@ function holdersByUnit(assets: readonly Asset[]): Map<string, LiveHolder[]> {
 
 /**
  * 在目前組織的交易內讀出資產列表要的全部事實。呼叫端負責開交易與 authorize()。
- * 查詢數固定，不隨資產數增加：物件 3 次（列表、分組、核對）加資產清冊 1 次、動產 1 次、案件 1 次、刊登 1 次、業別 1 次。
+ * 查詢數固定，不隨資產數增加：物件 3 次（列表、分組、核對）加資產清冊 1 次、動產 1 次、案件 1 次、刊登 1 次、修繕 1 次、業別 1 次。
  */
 export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, access: { cases: boolean; movables: boolean }): Promise<LiveAssetInput> {
   const groups = await listPropertyGroups(tx, { scope: 'all' });
@@ -151,7 +163,10 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
       },
     ];
   });
-  const published = await tx.query<{ rental_unit_id: string }>(`SELECT DISTINCT rental_unit_id FROM org.listings WHERE status = 'published'`);
+  const published = await tx.query<{ rental_unit_id: string; since: string | null }>(
+    `SELECT rental_unit_id, to_char(min(published_at) AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD') AS since
+       FROM org.listings WHERE status = 'published' GROUP BY rental_unit_id`,
+  );
   return {
     viewer: { orgId, capabilities: await readCapabilities(tx) },
     today: taipeiDateOf(now),
@@ -159,6 +174,8 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
     movables: access.movables ? await readMovables(tx, assets) : [],
     cases: access.cases ? await readCases(tx) : [],
     publishedUnitIds: new Set(published.rows.map((r) => r.rental_unit_id)),
+    listedSince: new Map(published.rows.flatMap((r) => (r.since === null ? [] : [[r.rental_unit_id, r.since] as const]))),
+    openRepairs: access.cases ? await readOpenRepairs(tx) : new Map(),
   };
 }
 

@@ -1,4 +1,5 @@
 import type { CaseKind, CaseState, DocumentStatus, SpineStep } from '../case-model';
+import type { MyTodoBasis } from '../my-todo/row';
 import type { StatusTone } from '../status-presentation';
 import type { DocumentTone } from './words';
 
@@ -27,6 +28,15 @@ export type CaseDetailPrerequisite =
   | { own: false; caseName: string; effective: boolean }
   | { own: true; caseName: string; effective: boolean; stateLabel: string; caseId: string | null };
 
+/** 目前待辦的期限與依據（#900）。文字與推導沿用「我的待辦」（lib/my-todo），這裡只放形狀。 */
+export interface CaseDetailDeadline {
+  /** 可簽日是最早可以簽的日子，不是截止日，所以和期限分開稱呼。 */
+  dueLabel: '期限' | '可簽日';
+  dueDate: string | null;
+  dueText: string | null;
+  basis: MyTodoBasis;
+}
+
 export interface CaseDetailView {
   id: string;
   /** 資產名稱：物件地址，一個租賃單位時寫到單位。 */
@@ -49,6 +59,8 @@ export interface CaseDetailView {
   signingItems: CaseDetailItem[];
   /** 選填的項目與生效後才做的項目。 */
   otherItems: CaseDetailItem[];
+  /** 目前待辦的期限依據；沒有期限的案件是空陣列，畫面不顯示這一段。 */
+  deadlines: CaseDetailDeadline[];
   /** 右側屬性欄。 */
   facts: { label: string; value: string }[];
   /**

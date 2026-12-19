@@ -4,6 +4,7 @@
 import type { SigningMethod } from './signing-module/provider';
 import { blank } from './contract-clauses';
 import { TERMS } from './labels';
+import { repairAnnexSigningDateLine } from './master-lease-annex/repair';
 import type { Writer } from './pdf';
 import { ANNEX_TITLE_SIZE, BODY_SIZE, SIGN_ROW_GAP_AFTER, statusAnnexSignTop } from './pdf-layout';
 
@@ -25,6 +26,6 @@ export function drawLessorLetter(w: Writer, letter: LessorLetter, lessorName: st
 
   w.y = statusAnnexSignTop();
   w.text(`${TERMS.lessor}：${blank(lessorName)}`, BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
-  w.text(signingMethod === 'paper' ? '中華民國＿年＿月＿日' : '中華民國　簽署日期以電子簽署完成日為準', BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
+  w.text(repairAnnexSigningDateLine(signingMethod), BODY_SIZE, { gapAfter: SIGN_ROW_GAP_AFTER });
   w.text('簽章：', BODY_SIZE);
 }

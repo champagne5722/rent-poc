@@ -164,4 +164,36 @@ describe('新版案件詳情', () => {
       expect(t).not.toContain('沒有要處理的文件項目');
     });
   });
+
+  describe('期限的依據（#900）', () => {
+    const basis = {
+      label: '簽約前審閱期',
+      origin: 'statutory' as const,
+      originLabel: '依法規' as const,
+      legalBasis: ['消費者保護法第 11-1 條', '民法第 120 條第 2 項'],
+      startPoint: '契約全文交付日；可簽日是交付日加 4 日',
+      note: '用曆日，始日不算入',
+    };
+    const deadlines = [{ dueLabel: '可簽日' as const, dueDate: '2026-12-20', dueText: '2 天後可簽', basis }];
+
+    it('有待辦期限時，寫出期限、來源、規則、起算點、條文與說明，字樣和我的待辦摘要相同', () => {
+      const t = text(renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...open('L-04'), deadlines } })));
+      expect(t).toContain('期限的依據');
+      for (const s of ['可簽日', '2026-12-20，2 天後可簽', '來源', '依法規', '規則', '簽約前審閱期', '起算點', basis.startPoint, '條文', '消費者保護法第 11-1 條', '民法第 120 條第 2 項', '說明', '用曆日，始日不算入']) {
+        expect(t, s).toContain(s);
+      }
+    });
+
+    it('組織預設的期限標「理由」，不寫成法定', () => {
+      const org = { ...basis, origin: 'org-default' as const, originLabel: '組織預設' as const, legalBasis: [], note: '法律沒有寬限' };
+      const t = text(renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...open('L-04'), deadlines: [{ ...deadlines[0], dueLabel: '期限' as const, basis: org }] } })));
+      expect(t).toContain('組織預設');
+      expect(t).toContain('理由');
+      expect(t).not.toContain('條文');
+    });
+
+    it('沒有期限的案件不顯示這一段', () => {
+      expect(text(renderToStaticMarkup(createElement(CaseDetailNext, { detail: { ...open('L-04'), deadlines: [] } })))).not.toContain('期限的依據');
+    });
+  });
 });

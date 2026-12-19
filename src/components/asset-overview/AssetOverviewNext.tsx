@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 // 小計與總數用件數，不顯示估值、報酬率與投資建議（P0-20 規則 5）。件數與健康度都由 lib/asset-overview 推導，這裡只排版。
 // 服務類列出但不計入件數（data-model 的資產清冊）；不再使用的動產預設不列出。
 // 點一列開到資產詳情（#888）。動產沒有自己的詳情頁：放在物件裡的開到那件物件，沒有位置的沒有連結。
-// 資料目前是示範資料，所以頁首標「示範資料」並能切換示範帳號；資料庫接上後，這兩樣一起拿掉。
+// 讀資料庫時（#916）沒有帳號切換與「示範資料」標示；帶示範帳號（網址的 account）時才有，那是示範資料。
 
 const HEALTH_ICON: Record<AssetHealth, LucideIcon> = {
   at_risk: CircleAlert,
@@ -35,6 +35,9 @@ const HEALTH_TONE: Record<AssetHealth, string> = {
   no_business: 'text-muted-foreground',
   not_established: 'text-muted-foreground',
 };
+
+// 讀資料庫時的健康度只判斷租約到期、空置與修繕；其餘的來源還沒有寫入資料庫，寫明，免得「正常」被當成沒有問題的保證
+const HEALTH_COVERAGE_NOTE = '健康度目前依租約到期、空置與修繕判斷；租金逾期、押金結算與當事人確認的資料還沒接上。';
 
 const ROW_GRID = 'grid items-center gap-x-4 md:grid-cols-[minmax(0,2fr)_9rem_minmax(0,1.6fr)_minmax(0,1.2fr)]';
 
@@ -119,9 +122,9 @@ function notCountedText({ retired, service, notEstablished }: AssetOverview['not
 
 export interface AssetOverviewNextProps {
   overview: AssetOverview;
-  /** 目前看的是哪一個示範帳號。 */
-  account: string;
-  accounts: readonly { email: string; label: string }[];
+  /** 示範資料才有：目前看的是哪一個示範帳號，與可切換的帳號。讀資料庫時都沒有。 */
+  account?: string;
+  accounts?: readonly { email: string; label: string }[];
 }
 
 export default function AssetOverviewNext({ overview, account, accounts }: AssetOverviewNextProps) {
@@ -135,21 +138,25 @@ export default function AssetOverviewNext({ overview, account, accounts }: Asset
     <ReuiRoot className="mx-auto w-full max-w-5xl">
       <header className="flex min-h-12 items-center gap-3 border-b pb-3">
         <h1 className="shrink-0 text-base font-medium">{NAV_LABEL.overview}</h1>
-        <Badge variant="outline">示範資料</Badge>
-        <div className="ml-auto min-w-0" aria-busy={pending}>
-          <Select value={account} onValueChange={switchAccount}>
-            <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end">
-              {accounts.map((a) => (
-                <SelectItem key={a.email} value={a.email}>
-                  {a.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {accounts && account !== undefined && (
+          <>
+            <Badge variant="outline">示範資料</Badge>
+            <div className="ml-auto min-w-0" aria-busy={pending}>
+              <Select value={account} onValueChange={switchAccount}>
+                <SelectTrigger size="sm" className="max-w-full" aria-label="示範帳號">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  {accounts.map((a) => (
+                    <SelectItem key={a.email} value={a.email}>
+                      {a.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </>
+        )}
       </header>
 
       {empty ? (
@@ -166,6 +173,7 @@ export default function AssetOverviewNext({ overview, account, accounts }: Asset
               {overview.sections.map((s) => `${s.label} ${s.count} 件`).join('・')}
               {excluded ? `。${excluded}` : ''}
             </p>
+            {!accounts && <p className="mt-1 text-xs text-muted-foreground">{HEALTH_COVERAGE_NOTE}</p>}
           </div>
           {overview.sections.map((s) => (
             <Section

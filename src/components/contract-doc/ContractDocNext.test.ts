@@ -2,6 +2,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { demoAnnexLinks } from '@/lib/contract-annex/demo';
 import { CONTRACTS } from '@/lib/demo-seed/mock-data/contracts';
 import { contractDocAccountsFor, demoContractDoc } from '@/lib/demo-seed/mock-data/contract-doc';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
@@ -97,7 +98,8 @@ describe('新版文件頁', () => {
       for (const button of html.match(/<button\b[^>]*>/g) ?? []) expect(button, rec.case).toMatch(/role="combobox"|aria-label="查看屬性"/);
     }
     const lib = readRepoFile('src/lib/contract-doc/view.ts');
-    expect(lib).not.toMatch(/\b(actions|canEdit|canDelete|editable)\b/);
+    // 操作區的 actions（#941）是狀態與權限對照的結果，示範資料是空陣列；其他旗標仍不得出現
+    expect(lib).not.toMatch(/\b(canEdit|canDelete|editable)\b/);
   });
 
   it('不用 antd，也不在畫面判斷規則', () => {
@@ -141,6 +143,7 @@ describe('新版文件頁：資料庫的合約', () => {
     linkedDocuments: [],
     history: [{ on: '2026-12-01', label: '建立合約' }],
     signingRecord: { downloadable: false, label: '簽署完成後才有簽署紀錄檔' },
+    actions: [],
   };
   const html = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
 
@@ -184,3 +187,78 @@ describe('新版文件頁：資料庫的合約', () => {
     expect(html).not.toMatch(/<form\b|<input\b|<textarea\b|href="[^"]*\/edit/);
   });
 });
+
+describe('新版文件頁：附件區段（#862）', () => {
+  const link = (html: string, kind: string) => html.match(new RegExp(`<a[^>]*href="([^"]*/attachments/${kind}[^"]*)"`))?.[1];
+  const sectionOf = (html: string) => html.slice(html.indexOf('<section aria-label="附件">'), html.indexOf('</section>', html.indexOf('<section aria-label="附件">')));
+
+  it('資料庫的包租合約：附件區段有兩個連結，用合約的 ID，網址不帶示範帳號', () => {
+    const base = open('P-04');
+    const doc: ContractDocView = {
+      ...base,
+      id: '01HZ0000000000000000ABCDEF',
+      attachments: [
+        { kind: 'condition', label: '附件一　租賃標的現況確認書' },
+        { kind: 'repair', label: '附件三　出租人負擔修繕費用之項目及範圍確認書' },
+      ],
+    };
+    const html = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
+    expect(link(sectionOf(html), 'condition')).toBe('/contracts/01HZ0000000000000000ABCDEF/attachments/condition?ui=next');
+    expect(link(sectionOf(html), 'repair')).toBe('/contracts/01HZ0000000000000000ABCDEF/attachments/repair?ui=next');
+    expect(text(sectionOf(html))).toContain('附件一　租賃標的現況確認書');
+    expect(text(sectionOf(html))).toContain('附件三　出租人負擔修繕費用之項目及範圍確認書');
+  });
+
+  it('沒有附件的合約不顯示附件區段', () => {
+    expect(render('L-05b')).not.toContain('aria-label="附件"');
+    const html = renderToStaticMarkup(createElement(ContractDocNext, { doc: { ...open('P-04'), attachments: null } }));
+    expect(html).not.toContain('aria-label="附件"');
+  });
+
+  it('示範資料的連結用案件代號並帶示範帳號', () => {
+    const account = contractDocAccountsFor('P-04')[0].email;
+    const doc = { ...open('P-04'), attachments: demoAnnexLinks('P-04') };
+    const html = renderToStaticMarkup(createElement(ContractDocNext, { doc, account, accounts: [{ email: account, label: '示範' }] }));
+    expect(link(sectionOf(html), 'condition')).toBe(`/contracts/P-04/attachments/condition?ui=next&amp;account=${encodeURIComponent(account)}`);
+    expect(link(sectionOf(html), 'repair')).toContain('/contracts/P-04/attachments/repair?ui=next&amp;account=');
+  });
+
+  it('附件區段排在設備附件之後、委託標的與相關內容之前，且不放改寫、退回或刪除的動作', () => {
+    const base = open('P-04');
+    const doc: ContractDocView = { ...base, equipment: [{ movableId: 'M1', kind: '冷氣', name: '冷氣×1', provider: 'owner', providerLabel: '產權擁有方' }], attachments: demoAnnexLinks('P-04') };
+    const html = renderToStaticMarkup(createElement(ContractDocNext, { doc }));
+    expect(html.indexOf('aria-label="設備附件"')).toBeLessThan(html.indexOf('aria-label="附件"'));
+    expect(html.indexOf('aria-label="附件"')).toBeLessThan(html.indexOf('aria-label="相關內容"'));
+    expect(text(sectionOf(html))).not.toMatch(/改寫|退回草稿|刪除/);
+  });
+});
+
+describe('新版文件頁的操作區（#941）', () => {
+  const dbDoc = (actions: ContractDocView['actions']): ContractDocView => ({ ...open('L-04'), id: '01JABCDEFGHJKMNPQRSTVWXYZ0', actions });
+  const html = (actions: ContractDocView['actions']) => renderToStaticMarkup(createElement(ContractDocNext, { doc: dbDoc(actions) }));
+
+  it('草稿：繼續編輯連到建約頁，預覽 PDF 連到 API', () => {
+    const out = html(['edit', 'preview_pdf']);
+    expect(out).toMatch(/<a[^>]*href="\/contracts\/01JABCDEFGHJKMNPQRSTVWXYZ0\/edit"[^>]*>繼續編輯<\/a>/);
+    expect(out).toMatch(/<a[^>]*href="\/api\/contracts\/01JABCDEFGHJKMNPQRSTVWXYZ0\/pdf"[^>]*>預覽 PDF<\/a>/);
+  });
+
+  it('已完成：兩個下載連到 API', () => {
+    const out = html(['signed_pdf', 'audit_trail', 'preview_pdf']);
+    expect(out).toContain('/api/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/signed-pdf');
+    expect(out).toContain('/api/contracts/01JABCDEFGHJKMNPQRSTVWXYZ0/audit-trail');
+  });
+
+  it('還沒接上的操作不畫按鈕，沒有操作時整個操作區不出現', () => {
+    const out = html(['void', 'resend', 'sign_link', 'copy']);
+    const controls = text((out.match(/<(a|button)\b[^>]*>.*?<\/\1>/g) ?? []).join(''));
+    for (const label of ['撤回', '重寄簽署通知', '取得簽署連結', '複製為新草稿']) expect(controls).not.toContain(label);
+    expect(out).not.toContain('data-slot="button"');
+  });
+
+  it('示範資料沒有操作，只有示範帳號切換', () => {
+    const out = render('L-04', 'd.admin@example.com');
+    for (const label of ['繼續編輯', '預覽 PDF', '下載已簽 PDF']) expect(out).not.toContain(label);
+  });
+});
+

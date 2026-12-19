@@ -21,6 +21,7 @@ const ADMIN_PAGES: ReadonlyArray<readonly [page: string, mains: readonly string[
   ['src/app/cases/[id]/(detail)/page.tsx', ['src/components/CaseDetail.tsx', 'src/components/case-detail/CaseDetailNext.tsx']],
   ['src/app/contracts/(list)/page.tsx', ['src/components/ContractList.tsx']],
   ['src/app/contracts/[id]/(detail)/page.tsx', ['src/components/ContractDetail.tsx', 'src/components/contract-doc/ContractDocNext.tsx']],
+  ['src/app/contracts/[id]/attachments/[annex]/page.tsx', ['src/components/contract-annex/ContractAnnexNext.tsx']],
   ['src/app/contracts/[id]/edit/page.tsx', ['src/components/ContractWizard.tsx']],
   ['src/app/contracts/new/page.tsx', ['src/app/contracts/new/NewContractWizard.tsx']],
   ['src/app/desk/(list)/page.tsx', ['src/components/DeskQueue.tsx']],
