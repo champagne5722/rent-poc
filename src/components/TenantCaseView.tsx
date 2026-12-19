@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { TERMINAL_CASE_STATES } from '@/lib/access';
 import { leaseBusinessTypeLabel, leasePeriodLabel, monthlyRentLabel } from '@/lib/case-display';
 import { CASE_MEMBER_RELATION_LABELS, CASE_STATE_COLORS, CASE_STATE_LABELS } from '@/lib/labels/case-labels';
+import { enclosedCopyItems } from '@/components/tenant/TenantEnclosedCopies';
 import { TENANT_ROOT_HREF } from '@/lib/nav';
 import { statusPresentation } from '@/lib/status-presentation';
 import type { TenantCaseDetail } from '@/lib/tenant';
@@ -71,6 +72,7 @@ export default function TenantCaseView({
                         label: '已簽合約',
                         children: <SignedContract detail={detail} href={downloadHref} />,
                       },
+                      ...enclosedCopyItems(detail),
                     ]}
                   />
                 </Flex>
