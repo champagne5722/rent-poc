@@ -262,7 +262,7 @@ fi
 # --- 殘留行程清單（唯讀）---
 ORPH="$HERE/heavy-orphans.sh"
 mark3="33$$"
-sh -c "sleep $mark3" & sp=$!
+sh -c "exec sleep $mark3" & sp=$!
 out=$(HEAVY_ORPHAN_PATTERN="sleep $mark3" "$ORPH" 2>&1)
 if printf '%s\n' "$out" | grep -q "$sp"; then ok "殘留行程清單列出符合的行程"; else bad "殘留行程清單列出符合的行程" "$out"; fi
 kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
