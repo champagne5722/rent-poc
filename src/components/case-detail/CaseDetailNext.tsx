@@ -1,14 +1,18 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleDot, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/reui/ui/badge';
 import DeadlineBasis, { BASIS_LIST, BasisItem } from '@/components/my-todo/DeadlineBasis';
 import NextStepLine from '@/components/workspace/NextStepLine';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
+import CaseDetailTabs from './CaseDetailTabs';
 import CaseMembers from './CaseMembers';
 import type { CaseDetailDeadline, CaseDetailItem, CaseDetailMemberDocument, CaseDetailPrerequisite, CaseDetailView } from '@/lib/case-detail/view';
 import type { DocumentTone } from '@/lib/case-detail/words';
+import type { CaseTabKey } from '@/lib/case-detail-tabs';
+import { CASE_TAB_PARAM, caseDetailTabs } from '@/lib/case-detail/tabs';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import { cn } from '@/lib/utils';
 
@@ -147,10 +151,33 @@ function Prerequisites({ items }: { items: readonly CaseDetailPrerequisite[] }) 
 
 export interface CaseDetailNextProps {
   detail: CaseDetailView;
+  /**
+   * 概況以外的頁籤內容（#1046）：帳務、點交與修繕、結算放 #1040 到 #1044 的畫面，事件放 #966 的畫面。
+   * 沒有傳內容的頁籤不顯示，也不掛載。只有概況時不畫頁籤列。
+   */
+  panes?: Partial<Record<Exclude<CaseTabKey, 'overview'>, ReactNode>>;
 }
 
-export default function CaseDetailNext({ detail }: CaseDetailNextProps) {
+export default function CaseDetailNext({ detail, panes = {} }: CaseDetailNextProps) {
   const { nextStep } = detail;
+  const scope = detail.scope ?? 'host';
+  const available = (Object.keys(panes) as CaseTabKey[]).filter((key) => panes[key as Exclude<CaseTabKey, 'overview'>] != null);
+  const plan = caseDetailTabs({ kind: detail.kind, state: detail.state, scope, available });
+  const gotoLabel = plan.linkToTab ? plan.tabs.find((t) => t.key === plan.linkToTab)?.label : undefined;
+
+  const overview = (
+    <>
+      {detail.deadlines.length > 0 && <Deadlines items={detail.deadlines} />}
+      {detail.prerequisites.length > 0 && <Prerequisites items={detail.prerequisites} />}
+      {detail.signingItems.length > 0 && <ItemList title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} />}
+      {detail.otherItems.length > 0 && <ItemList title="選填與生效後的文件項目" items={detail.otherItems} />}
+      {detail.memberDocuments && detail.memberDocuments.length > 0 && <MemberDocuments items={detail.memberDocuments} />}
+      {detail.signingItems.length + detail.otherItems.length === 0 && !(detail.memberDocuments && detail.memberDocuments.length > 0) && (
+        <p className="text-sm text-muted-foreground">{scope === 'member' ? '文件項目由主辦組織處理，這裡只顯示案件概況。' : '沒有要處理的文件項目。'}</p>
+      )}
+      {detail.members && <CaseMembers caseId={detail.id} members={detail.members} canAddCoLessee={detail.canAddCoLessee === true} />}
+    </>
+  );
 
   return (
     <WorkspaceFrame
@@ -164,16 +191,22 @@ export default function CaseDetailNext({ detail }: CaseDetailNextProps) {
       }
       aside={{ facts: detail.facts }}
     >
-      <NextStepLine headline={nextStep.headline} owner={nextStep.owner} tone={nextStep.tone} />
-      {detail.deadlines.length > 0 && <Deadlines items={detail.deadlines} />}
-      {detail.prerequisites.length > 0 && <Prerequisites items={detail.prerequisites} />}
-      {detail.signingItems.length > 0 && <ItemList title="到簽約的文件項目" count={`${detail.progress.done}/${detail.progress.total}`} items={detail.signingItems} />}
-      {detail.otherItems.length > 0 && <ItemList title="選填與生效後的文件項目" items={detail.otherItems} />}
-      {detail.memberDocuments && detail.memberDocuments.length > 0 && <MemberDocuments items={detail.memberDocuments} />}
-      {detail.signingItems.length + detail.otherItems.length === 0 && !(detail.memberDocuments && detail.memberDocuments.length > 0) && (
-        <p className="text-sm text-muted-foreground">{detail.scope === 'member' ? '文件項目由主辦組織處理，這裡只顯示案件概況。' : '沒有要處理的文件項目。'}</p>
+      <NextStepLine headline={nextStep.headline} owner={nextStep.owner} tone={nextStep.tone}>
+        {plan.linkToTab && gotoLabel && (
+          <Link href={`?${CASE_TAB_PARAM}=${plan.linkToTab}`} className="inline-flex min-h-6 items-center text-sm underline underline-offset-2">
+            前往「{gotoLabel}」
+          </Link>
+        )}
+      </NextStepLine>
+      {plan.tabs.length < 2 ? (
+        overview
+      ) : (
+        <CaseDetailTabs
+          specs={plan.tabs}
+          defaultKey={plan.defaultKey}
+          panes={{ overview, billing: panes.billing, handover: panes.handover, settlement: panes.settlement, events: panes.events }}
+        />
       )}
-      {detail.members && <CaseMembers caseId={detail.id} members={detail.members} canAddCoLessee={detail.canAddCoLessee === true} />}
     </WorkspaceFrame>
   );
 }
