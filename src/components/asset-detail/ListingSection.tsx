@@ -126,7 +126,7 @@ export default function ListingSection({ view }: { view: AssetListingView }) {
         {listing ? (
           <>
             <Summary listing={listing} />
-            <ListingPhotos listingId={listing.id} photoIds={listing.photo_ids} canManage={canEdit} canRemove={canRemovePhotos} />
+            <ListingPhotos listingId={listing.id} photoIds={listing.photo_ids} canManage={canEdit} canRemove={canRemovePhotos} onNotice={(message) => setFeedback(message ? { ok: true, message } : null)} />
             {needBroker && brokers && (
               <div className="flex max-w-sm flex-col gap-1.5 text-sm">
                 <label htmlFor="listing-broker" className="font-medium">

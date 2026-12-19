@@ -266,6 +266,15 @@ describe('案件成員（#966）', () => {
     expect(view.canAddCoLessee).toBe(false);
   });
 
+  it('加入共同承租人的入口和 POST /api/cases/[id]/members 同一個條件：租賃、包租、轉租有，委託管理與委託租賃沒有', async () => {
+    const got: Record<string, boolean | undefined> = {};
+    for (const k of ['lease', 'master_lease', 'sublease', 'management', 'letting_mandate']) {
+      const caseId = await inA(async (tx) => newCase(tx, k, { unitId: await unit(tx) }));
+      got[k] = (await inA((tx) => readCaseDetail(tx, { caseId, now: NOW, can: { addCoLessee: true } })))!.canAddCoLessee;
+    }
+    expect(got).toEqual({ lease: true, master_lease: true, sublease: true, management: false, letting_mandate: false });
+  });
+
   it('已結束的成員標已結束，不算有效成員', async () => {
     const caseId = await inA(async (tx) => {
       const caseId = await newCase(tx, 'lease', { unitId: await unit(tx) });

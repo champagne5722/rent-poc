@@ -21,22 +21,23 @@ interface ListingPhotosProps {
   canManage: boolean;
   /** 能不能移除。不能刊登時仍然要能收回照片 */
   canRemove: boolean;
+  /** 成功的結果交給刊登區唯一的即時區（role=status）顯示，這裡不另設。 */
+  onNotice(message: string): void;
 }
 
-export default function ListingPhotos({ listingId, photoIds, canManage, canRemove }: ListingPhotosProps) {
+export default function ListingPhotos({ listingId, photoIds, canManage, canRemove, onNotice }: ListingPhotosProps) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
-  const [notice, setNotice] = useState('');
   const room = MAX_PHOTOS_PER_LISTING - photoIds.length;
 
   const upload = async (files: readonly File[]) => {
     const failed = files.slice(room).map((f) => `${f.name}：超過 ${MAX_PHOTOS_PER_LISTING} 張，沒有上傳`);
     const accepted = files.slice(0, room);
     setProblems([]);
-    setNotice('');
+    onNotice('');
     let uploaded = 0;
     for (const [i, file] of accepted.entries()) {
       setProgress({ done: i, total: accepted.length });
@@ -48,19 +49,19 @@ export default function ListingPhotos({ listingId, photoIds, canManage, canRemov
     setProgress(null);
     setProblems(failed);
     if (uploaded > 0) {
-      setNotice(`已新增 ${uploaded} 張照片`);
+      onNotice(`已新增 ${uploaded} 張照片`);
       router.refresh();
     }
   };
 
   const change = async (photoId: string, action: () => Promise<ApiCallResult<unknown>>, success: string) => {
     setBusyId(photoId);
-    setNotice('');
+    onNotice('');
     setProblems([]);
     try {
       const result = await action();
       if (result.ok) {
-        setNotice(success);
+        onNotice(success);
         router.refresh();
       } else {
         setProblems([result.message]);
@@ -99,9 +100,6 @@ export default function ListingPhotos({ listingId, photoIds, canManage, canRemov
         )}
       </div>
       {canManage && <p className="text-xs text-muted-foreground">{room > 0 ? `${TEXT.rule}${TEXT.privacy}` : TEXT.full}</p>}
-      <p role="status" className="text-xs text-muted-foreground empty:hidden">
-        {notice}
-      </p>
       {problems.length > 0 && (
         <div role="alert" className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
           <p className="font-medium">{problems.length} 張沒有成功</p>

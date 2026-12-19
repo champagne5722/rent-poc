@@ -8,11 +8,14 @@ import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
 import type { CaseDetailMember } from '@/lib/case-detail/view';
 import { cn } from '@/lib/utils';
+import { errorProps } from '@/components/field-error';
 import { addCoLessee } from './members-api';
 
 // 案件詳情的「案件成員」區（#966，ADR-0023 決議 5）：列出這件案件的當事人與關係；主辦組織的管理員與業務人員得加入共同承租人。
 // 能不能加入由載入時判斷（canAddCoLessee），真正的檢查在 POST /api/cases/[id]/members。別的組織的成員只看到關係與姓名。
 // 加入的欄位只有姓名與 email 兩個，用對話框；結果寫在區塊裡的狀態文字，成功後重新讀取頁面。
+
+const ERROR_ID = 'co-lessee-error';
 
 export default function CaseMembers({ caseId, members, canAddCoLessee }: { caseId: string; members: readonly CaseDetailMember[]; canAddCoLessee: boolean }) {
   const router = useRouter();
@@ -90,14 +93,14 @@ export default function CaseMembers({ caseId, members, canAddCoLessee }: { caseI
               {/* 填的是別人的資料：autocomplete 用 section 前綴，瀏覽器不把使用者自己的資料填進去 */}
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="co-lessee-name">姓名</Label>
-                <Input id="co-lessee-name" value={name} required autoComplete="section-cotenant name" onChange={(e) => setName(e.target.value)} />
+                <Input id="co-lessee-name" value={name} required autoComplete="section-cotenant name" {...errorProps(error !== null, ERROR_ID)} onChange={(e) => setName(e.target.value)} />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="co-lessee-email">Email</Label>
-                <Input id="co-lessee-email" type="email" inputMode="email" value={email} required autoComplete="section-cotenant email" onChange={(e) => setEmail(e.target.value)} />
+                <Input id="co-lessee-email" type="email" inputMode="email" value={email} required autoComplete="section-cotenant email" {...errorProps(error !== null, ERROR_ID)} onChange={(e) => setEmail(e.target.value)} />
               </div>
               {error && (
-                <p role="alert" className="text-sm text-destructive">
+                <p id={ERROR_ID} role="alert" className="text-sm text-destructive">
                   {error}
                 </p>
               )}

@@ -134,6 +134,11 @@ describe('刊登區', () => {
     });
   });
 
+  it('刊登區（含照片）只有一個 role=status 的即時區，不在照片區另設一個', () => {
+    const html = render({ listing: LISTING });
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+  });
+
   it('新版元件：不用 antd', () => {
     for (const f of ['ListingSection', 'ListingForm', 'ListingPhotos', 'LocationPicker']) {
       expect(readRepoFile(`src/components/asset-detail/${f}.tsx`), f).not.toMatch(/from '(antd|@ant-design)/);

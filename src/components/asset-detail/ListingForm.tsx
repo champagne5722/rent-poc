@@ -4,6 +4,7 @@
 // 欄位的檢查在伺服端；被擋下的原因（物件未核對、地址讀不到、禁用字串、押金超過兩個月租金）原文顯示 API 回的訊息，畫面不預判。
 
 import { useState, type ReactNode } from 'react';
+import { errorProps } from '@/components/field-error';
 import { Button } from '@/components/reui/ui/button';
 import { Input } from '@/components/reui/ui/input';
 import { Label } from '@/components/reui/ui/label';
@@ -13,6 +14,7 @@ import type { ListingPlace } from '@/lib/asset-detail/listing';
 import { createListingRequest, LISTING_TEXT, listingFormInitial, updateListingRequest, type ListingFormValues } from '@/lib/listings/display';
 import { BANNED_PHRASES, type MarkedLocation } from '@/lib/listings/input';
 import type { Listing } from '@/lib/listings/repository';
+import { listingErrorFields, type ListingField } from './listing-error';
 import LocationPicker from './LocationPicker';
 
 const num = (v: string): number | null => (v.trim() === '' ? null : Number(v));
@@ -27,6 +29,8 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
     </div>
   );
 }
+
+const ERROR_ID = 'listing-form-error';
 
 export interface ListingFormProps {
   open: boolean;
@@ -63,6 +67,9 @@ function FormBody({ initial, propertyId, listing, place, onClose, onSaved }: { i
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const bad = new Set<ListingField>(error ? listingErrorFields(error) : []);
+  const ep = (f: ListingField) => errorProps(bad.has(f), ERROR_ID);
+
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     const values: ListingFormValues = { title, description, rent: num(rent), deposit: num(deposit), management_fee: num(fee), available_from: from || null, building_age: num(age), legal_use: legalUse || null, location };
@@ -89,40 +96,40 @@ function FormBody({ initial, propertyId, listing, place, onClose, onSaved }: { i
       </SheetHeader>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
         <Field id="listing-title" label="標題">
-          <Input id="listing-title" value={title} maxLength={60} required onChange={(e) => setTitle(e.target.value)} />
+          <Input id="listing-title" value={title} maxLength={60} required {...ep('title')} onChange={(e) => setTitle(e.target.value)} />
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field id="listing-rent" label="租金">
-            <Input id="listing-rent" type="number" inputMode="numeric" min={1} max={10_000_000} step={1} value={rent} required onChange={(e) => setRent(e.target.value)} />
+            <Input id="listing-rent" type="number" inputMode="numeric" min={1} max={10_000_000} step={1} value={rent} required {...ep('rent')} onChange={(e) => setRent(e.target.value)} />
           </Field>
           <Field id="listing-deposit" label="押金" hint="押金不得超過兩個月租金。">
-            <Input id="listing-deposit" type="number" inputMode="numeric" min={0} step={1} value={deposit} required onChange={(e) => setDeposit(e.target.value)} />
+            <Input id="listing-deposit" type="number" inputMode="numeric" min={0} step={1} value={deposit} required {...ep('deposit')} onChange={(e) => setDeposit(e.target.value)} />
           </Field>
           <Field id="listing-fee" label="管理費">
-            <Input id="listing-fee" type="number" inputMode="numeric" min={0} step={1} value={fee} onChange={(e) => setFee(e.target.value)} />
+            <Input id="listing-fee" type="number" inputMode="numeric" min={0} step={1} value={fee} {...ep('fee')} onChange={(e) => setFee(e.target.value)} />
           </Field>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field id="listing-from" label="可入住日">
-            <Input id="listing-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Input id="listing-from" type="date" value={from} {...ep('from')} onChange={(e) => setFrom(e.target.value)} />
           </Field>
           <Field id="listing-age" label="屋齡（年）">
-            <Input id="listing-age" type="number" inputMode="numeric" min={0} max={200} step={1} value={age} onChange={(e) => setAge(e.target.value)} />
+            <Input id="listing-age" type="number" inputMode="numeric" min={0} max={200} step={1} value={age} {...ep('age')} onChange={(e) => setAge(e.target.value)} />
           </Field>
           <Field id="listing-use" label="法定用途">
-            <Input id="listing-use" value={legalUse} maxLength={40} onChange={(e) => setLegalUse(e.target.value)} />
+            <Input id="listing-use" value={legalUse} maxLength={40} {...ep('use')} onChange={(e) => setLegalUse(e.target.value)} />
           </Field>
         </div>
         <Field id="listing-location" label={LISTING_TEXT.location.label}>
           <LocationPicker id="listing-location" area={place.area} suggestion={place.suggestion} value={location} onChange={setLocation} />
         </Field>
         <Field id="listing-description" label="說明" hint={`刊登不得含「${BANNED_PHRASES.join('」「')}」（租賃住宅市場發展及管理條例第 13 條）。`}>
-          <Textarea id="listing-description" rows={6} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <Textarea id="listing-description" {...ep('description')} rows={6} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
       </div>
       <SheetFooter className="border-t">
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p id={ERROR_ID} role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
