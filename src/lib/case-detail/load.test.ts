@@ -327,3 +327,40 @@ describe('看不到的案件', () => {
     expect(view!.nextStep.headline).toContain('文件項目由主辦組織處理');
   });
 });
+
+describe('案件成員的合約文件區（#952）', () => {
+  async function memberCase(caseKind: string, relation: string, statuses: string[]) {
+    const partyId = newUlid();
+    const caseId = await inA(async (tx) => {
+      const caseId = await newCase(tx, caseKind, { unitId: await unit(tx), businessType: 'managed' });
+      for (const status of statuses) await contract(tx, caseId, caseKind === 'master_lease' ? 'master_lease' : 'management', status);
+      await tx.query(`INSERT INTO control.parties (id, email, display_name) VALUES ($1, 'm@example.com', '屋主')`, [partyId]);
+      await tx.query(`INSERT INTO org.case_members (id, org_id, case_id, party_id, relation) VALUES ($1, current_setting('app.org_id', true), $2, $3, $4)`, [newUlid(), caseId, partyId, relation]);
+      return caseId;
+    });
+    return { caseId, partyId };
+  }
+
+  it('包租案件的屋主：列出非草稿的合約，草稿不列', async () => {
+    const { caseId, partyId } = await memberCase('master_lease', 'lessor', ['draft', 'awaiting_landlord']);
+    const view = await inB((tx) => readCaseDetail(tx, { caseId, now: NOW }), partyId);
+    expect(view!.scope).toBe('member');
+    expect(view!.memberDocuments).toHaveLength(1);
+    expect(view!.memberDocuments![0]).toMatchObject({ contractId: expect.any(String), title: '住宅包租契約' });
+  });
+
+  it('只有草稿合約時沒有連結', async () => {
+    const { caseId, partyId } = await memberCase('master_lease', 'lessor', ['draft']);
+    expect((await inB((tx) => readCaseDetail(tx, { caseId, now: NOW }), partyId))!.memberDocuments).toEqual([]);
+  });
+
+  it('得不到縮減檢視的成員（承租人）沒有連結', async () => {
+    const { caseId, partyId } = await memberCase('master_lease', 'lessee', ['awaiting_landlord']);
+    expect((await inB((tx) => readCaseDetail(tx, { caseId, now: NOW }), partyId))!.memberDocuments).toEqual([]);
+  });
+
+  it('主辦組織自己的詳情不帶這一區', async () => {
+    const { caseId } = await memberCase('master_lease', 'lessor', ['awaiting_landlord']);
+    expect((await inA((tx) => readCaseDetail(tx, { caseId, now: NOW })))!.memberDocuments).toBeUndefined();
+  });
+});

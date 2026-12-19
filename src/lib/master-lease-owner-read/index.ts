@@ -5,7 +5,9 @@ import { sha256Hex, parseObjectKey, type FileStore } from '../file-store';
 import type { RequestContext } from '../request-context';
 import { findSignedPdf } from '../tenant/queries';
 
-// 屋主讀包租合約本文（MIL-211 資料段二甲，MIL-211 資料段一留言決定 4）。只讀，只給已簽完的包租合約的已簽 PDF。
+// 屋主讀包租合約本文（MIL-211 資料段二甲）。只讀，只給已簽完的包租合約的已簽 PDF。
+// MIL-211 資料段一留言決定 4（屋主只讀已簽 PDF）已被 ADR-0117 改寫：屋主另可在新版文件頁讀縮減檢視（法定稱謂與簽署進度，
+// src/lib/contract-doc/member-load.ts）。這支下載函式的行為不變，仍然只給已簽 PDF。
 //
 // 誰能呼叫：屋主，也就是包租案件現在有效的 `lessor` 成員。包租案件的 `lessor` 由申請帶入，是屋主，不是主辦組織的人員。
 // 為什麼不用 `GET /api/contracts/[id]`：那一支以合約為授權物件，只解析主辦組織自己的合約，屋主得 404。這一支以案件為授權物件，
