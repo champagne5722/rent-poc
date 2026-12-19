@@ -77,11 +77,11 @@ describe('新版案件列表', () => {
     expect(html).not.toContain('aria-label="示範帳號"');
   });
 
-  it('摘要標明示範補上的列還沒寫進資料庫', () => {
+  it('摘要不寫示範資料：示範補上的列與資料庫的列相同（#981）', () => {
     const [row] = rowsOf('d.admin@example.com');
     const note = (r: typeof row) => text(renderToStaticMarkup(createElement(CaseListPeek, { row: r, caseName: '租賃案件' })));
-    expect(note({ ...row, source: 'demo' })).toContain('示範資料，還沒寫進資料庫');
-    expect(note(row)).not.toContain('還沒寫進資料庫');
+    expect(note({ ...row, source: 'demo' })).not.toContain('示範資料');
+    expect(note({ ...row, source: 'demo' })).not.toContain('還沒寫進資料庫');
   });
 
   it('步驟與進度不在畫面判斷：元件只讀列上推導好的值', () => {
