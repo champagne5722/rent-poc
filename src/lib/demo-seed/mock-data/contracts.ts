@@ -196,7 +196,7 @@ export const CONTRACTS = [
     history: [{ on: '2026-11-10', event: 'created' }, { on: '2026-11-18', event: 'sent_for_signing' }, { on: '2026-11-24', event: 'completed' }],
   },
   {
-    // 包租案件期滿結案：有退租點交與點交證明（專任管理人員簽章）；沒有押金結算單與退還證明（押金在平台外處理，ADR-0051）。
+    // 包租案件期滿結案：屋主按「結束此案件」，沒有退租點交與點交證明；沒有押金結算單與退還證明（押金在平台外處理，ADR-0051）。
     case: 'P-06', documentName: '住宅包租契約書', signingRecordDownloadable: true,
     checklist: [
       { requirementKey: 'master_lease.contract', documentType: 'contract', step: 'documents', required: true, completion: 'online', status: 'done' },
@@ -207,6 +207,5 @@ export const CONTRACTS = [
       { order: 2, role: '出租人', signer: { kind: 'party', party: 'PT-SU', onBehalfOf: 'PT-HAOJU' }, status: 'signed', signedOn: '2023-11-24' },
     ],
     history: [{ on: '2023-11-15', event: 'created' }, { on: '2023-11-21', event: 'sent_for_signing' }, { on: '2023-11-24', event: 'completed' }],
-    linkedDocuments: [{ type: 'handover_certificate', status: 'done' }],
   },
 ] as const satisfies readonly ContractRec[];

@@ -90,8 +90,8 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
   const evidence = input.evidence;
   const { rows } = await tx.query<SettlementRow>(
     `INSERT INTO org.case_settlements
-       (id, org_id, case_id, method, settled_on, note, evidence_key, evidence_sha256, evidence_name, evidence_content_type, recorded_by_party_id)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       (id, org_id, case_id, method, settled_on, note, evidence_key, evidence_sha256, evidence_name, evidence_content_type, recorded_by_party_id, created_at)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11::timestamptz, now()))
      RETURNING ${SETTLEMENT_COLUMNS}`,
     [
       id,
@@ -104,6 +104,7 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
       evidence?.fileName ?? null,
       evidence?.contentType ?? null,
       input.actorPartyId,
+      input.now ?? null,
     ],
   );
 
@@ -117,7 +118,7 @@ export async function recordSettlement(tx: OrgTx, input: RecordSettlementInput):
       unsettled: { depositBalanceNonZero: unsettledDeposit, ...MOVE_OUT_CLOSE_FIXED_FACTS },
       unsettledReason: unsettledDeposit ? SETTLEMENT_UNSETTLED_REASON : null,
     },
-    { actor: { partyId: input.actorPartyId }, expectedVersion: kase.stateVersion },
+    { actor: { partyId: input.actorPartyId }, expectedVersion: kase.stateVersion, ...(input.now ? { now: input.now } : {}) },
   );
   // 案件在結算中，固定原因也已備妥，純函式不會拒絕。拒絕代表程式有誤：丟錯讓整個交易回滾
   if (!closed.ok) throw new Error(`案件 ${input.caseId} 在結算中卻不接受結案`);

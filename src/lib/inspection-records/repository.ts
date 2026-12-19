@@ -358,7 +358,7 @@ export type CreateResult = { ok: true; view: InspectionView } | { ok: false; rea
  * 設備列從目前合約的 equipmentAnnex 整列快照，之後不再讀合約。入住與退租用動產編號對照（#519）。
  * 退租點交的每一列預填現在的那一件：還在就是原本那一件，汰換過就沿取代關係往後找，找不到標成不在這個租賃單位（#520）。
  */
-export async function createInspection(tx: OrgTx, input: { caseId: string; kind: InspectionKind; actorPartyId: string }): Promise<CreateResult> {
+export async function createInspection(tx: OrgTx, input: { caseId: string; kind: InspectionKind; actorPartyId: string; now?: Date }): Promise<CreateResult> {
   const { rows } = await tx.query<{ case_kind: string; state: string; current_contract_id: string | null }>(
     `SELECT case_kind, state, org.case_contract_id(org_id, id) AS current_contract_id FROM org.cases WHERE id = $1 AND org_id = ${ORG} FOR SHARE`,
     [input.caseId],
@@ -384,10 +384,10 @@ export async function createInspection(tx: OrgTx, input: { caseId: string; kind:
 
   const id = newUlid();
   const inserted = await tx.query(
-    `INSERT INTO org.inspection_records (id, org_id, case_id, kind, equipment_rows, created_by_party_id)
-     VALUES ($1, ${ORG}, $2, $3, $4::jsonb, $5)
+    `INSERT INTO org.inspection_records (id, org_id, case_id, kind, equipment_rows, created_by_party_id, created_at)
+     VALUES ($1, ${ORG}, $2, $3, $4::jsonb, $5, COALESCE($6::timestamptz, now()))
      ON CONFLICT (org_id, case_id, kind) DO NOTHING RETURNING id`,
-    [id, input.caseId, input.kind, JSON.stringify(equipment), input.actorPartyId],
+    [id, input.caseId, input.kind, JSON.stringify(equipment), input.actorPartyId, input.now ?? null],
   );
   if (inserted.rows.length === 0) return { ok: false, reason: 'already_exists' };
   await appendAudit(tx, {
@@ -480,7 +480,8 @@ export const submittedNotice = (kind: InspectionKind) => ({ kind: 'inspection.su
  * 通知每位承租人與共同承租人：只寄 email（inApp: false），寄件名義是主辦組織。承租人不上線時平台不代為確認，
  * 點交停在待承租人確認（沒有逾期視為確認）。回傳的 notices 由 route 在提交後派送。
  */
-export async function submitInspection(tx: OrgTx, input: { caseId: string; recordId: string; actorPartyId: string }): Promise<SubmitResult> {
+/** `now` 是送出的時間，預設是資料庫的現在。 */
+export async function submitInspection(tx: OrgTx, input: { caseId: string; recordId: string; actorPartyId: string; now?: Date }): Promise<SubmitResult> {
   const record = await findRecord(tx, input.caseId, { id: input.recordId }, 'lessor', true);
   if (!record) return { ok: false, reason: 'not_found' };
   const decision = decideHandoverRecordTransition(record.state, { type: 'submit' });
@@ -503,9 +504,9 @@ export async function submitInspection(tx: OrgTx, input: { caseId: string; recor
   }
 
   await tx.query(
-    `UPDATE org.inspection_records SET state = $3, submitted_at = now(), submitted_by_party_id = $4
+    `UPDATE org.inspection_records SET state = $3, submitted_at = COALESCE($5::timestamptz, now()), submitted_by_party_id = $4
       WHERE id = $1 AND case_id = $2 AND org_id = ${ORG}`,
-    [record.id, record.caseId, decision.state, input.actorPartyId],
+    [record.id, record.caseId, decision.state, input.actorPartyId, input.now ?? null],
   );
 
   const orgName = await getOrgName(tx, (await tx.query<{ org_id: string }>(`SELECT ${ORG} AS org_id`)).rows[0].org_id);
@@ -717,7 +718,7 @@ export type ConfirmResult =
  * 多位承租人時全部確認才算完成（事實檔 F4）：每位寫一列確認，最後一位確認時把紀錄標為已確認，同一個交易寫稽核。
  * 已經確認過的人再按一次不報錯，只重新判定是否完成。平台與出租方沒有代為確認的路徑。
  */
-export async function confirmInspection(tx: CaseMemberTx, recordId: string): Promise<ConfirmResult> {
+export async function confirmInspection(tx: CaseMemberTx, recordId: string, now?: Date): Promise<ConfirmResult> {
   requireLessee(tx);
   const actor = await actorParty(tx);
   const record = await findRecord(tx, tx.caseId, { id: recordId }, 'lessee', true);
@@ -735,8 +736,8 @@ export async function confirmInspection(tx: CaseMemberTx, recordId: string): Pro
   if (!decision.alreadyConfirmed) {
     const relation = required.find((l) => l.partyId === actor)!.relation;
     await tx.query(
-      `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation) VALUES ($1, ${ORG}, $2, $3, $4, $5)`,
-      [newUlid(), tx.caseId, record.id, actor, relation],
+      `INSERT INTO org.inspection_confirmations (id, org_id, case_id, record_id, party_id, relation, confirmed_at) VALUES ($1, ${ORG}, $2, $3, $4, $5, COALESCE($6::timestamptz, now()))`,
+      [newUlid(), tx.caseId, record.id, actor, relation, now ?? null],
     );
     await appendAudit(tx, {
       action: 'inspection.confirm',
@@ -747,13 +748,13 @@ export async function confirmInspection(tx: CaseMemberTx, recordId: string): Pro
   const completed = decision.state === 'confirmed';
   if (completed) {
     await tx.query(
-      `UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = now() WHERE id = $1 AND case_id = $2 AND org_id = ${ORG}`,
-      [record.id, tx.caseId],
+      `UPDATE org.inspection_records SET state = 'confirmed', confirmed_at = COALESCE($3::timestamptz, now()) WHERE id = $1 AND case_id = $2 AND org_id = ${ORG}`,
+      [record.id, tx.caseId, now ?? null],
     );
     await appendAudit(tx, { action: 'inspection.complete', object: { type: 'inspection', id: record.id }, payload: { caseId: tx.caseId, kind: record.kind } });
   }
   // 退租點交完成（承租人全部確認）：案件進 settling。同一個交易，推進失敗時確認一起回滾。
-  const advance = completed && record.kind === 'move_out' ? await advanceCaseAfterMoveOutInspection(tx, { caseId: tx.caseId, actorPartyId: actor }) : null;
+  const advance = completed && record.kind === 'move_out' ? await advanceCaseAfterMoveOutInspection(tx, { caseId: tx.caseId, actorPartyId: actor, ...(now ? { now } : {}) }) : null;
   return { ok: true, view: (await getInspection(tx, tx.caseId, record.id, 'lessee'))!, alreadyConfirmed: decision.alreadyConfirmed, completed, advance };
 }
 

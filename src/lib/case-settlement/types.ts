@@ -50,6 +50,8 @@ export interface RecordSettlementInput {
    * 屋主只在委託已無效時能結案：資料函式在案件所在的組織內判定，委託仍然有效回 `mandate_still_valid`，什麼都不寫。
    */
   path: SettlementPath;
+  /** 記錄與結案的時間，預設是現在。 */
+  now?: Date;
 }
 
 export type SettlementPath = 'host_org' | 'case_member';

@@ -91,8 +91,8 @@ export async function recordExternalCompletion(tx: OrgTx, input: RecordExternalC
   const scan = input.scan;
   const { rows } = await tx.query<ExternalCompletionRow>(
     `INSERT INTO org.inspection_external_completions
-       (id, org_id, case_id, inspection_id, completed_on, note, scan_key, scan_sha256, scan_name, scan_content_type, recorded_by_party_id)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       (id, org_id, case_id, inspection_id, completed_on, note, scan_key, scan_sha256, scan_name, scan_content_type, recorded_by_party_id, created_at)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11::timestamptz, now()))
      RETURNING ${EXTERNAL_COMPLETION_COLUMNS}`,
     [
       newUlid(),
@@ -105,6 +105,7 @@ export async function recordExternalCompletion(tx: OrgTx, input: RecordExternalC
       scan?.fileName ?? null,
       scan?.contentType ?? null,
       input.actorPartyId,
+      input.now ?? null,
     ],
   );
 
@@ -112,6 +113,7 @@ export async function recordExternalCompletion(tx: OrgTx, input: RecordExternalC
     caseId: input.caseId,
     certificateExternallyCompleted: true,
     actorPartyId: input.actorPartyId,
+    ...(input.now ? { now: input.now } : {}),
   });
   // 前提都已檢查過，狀態機不會拒絕。拒絕代表程式有誤：丟錯讓整個交易回滾
   if (!advanced.advanced) throw new Error(`案件 ${input.caseId} 在退租中卻不接受點交證明在系統外完成：${advanced.reason}`);
