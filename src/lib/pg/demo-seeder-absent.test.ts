@@ -51,6 +51,8 @@ describe('正式環境沒有 demo_seeder', () => {
         'deploy/cloudsql-cutover-wizard.sh', // 示範站的建置步驟
         'deploy/smoke-test.sh', // 映像冒煙測試的建置步驟（宿主機上的暫時容器）
         'scripts/db/create-demo-seeder.mjs', // 示範站與本機開發的建置步驟
+        'scripts/demo-reset/rehearse-local.sh', // #860 示範站清空的本機演練，在演練用的容器建立它
+        'scripts/demo-reset/reset-demo.sh', // #860 示範站清空腳本的 seeder 階段，只對示範站執行
         'scripts/seed.mjs', // 示範資料的種子：用 demo_seeder 連線，說明裡指向建立它的腳本（只在示範站與本機開發執行）
         'src/lib/pg/demo-seeder-absent.test.ts', // 本檔
         'src/lib/pg/test-harness.ts', // 測試的建置步驟
