@@ -8,7 +8,7 @@ import { statusAnnexPageMap } from '../../../status-annex/server';
 import { signatureBlockLayout } from '../../../pdf-layout';
 import type { Contract, ContractFields, SignatureField } from '../../../types';
 import type { OrgTx } from '../../../pg/with-tx';
-import type { SeedSigning } from './signing';
+import { sendingModuleOf, type SeedSigning } from './signing';
 
 // 合約從草稿走到送簽、簽署與完成的共用流程（build-order：contracts_content、contracts_state）。
 // 每一步都呼叫正式的函式（送簽核心、簽署模組），時間用回溯的值；資料庫只對 demo_seeder 放行，並在稽核鏈留下紀錄（ADR-0115）。
@@ -70,9 +70,10 @@ export async function fillAndDeliver(s: SeedSigning, contractId: string, patch: 
   });
 }
 
-export async function sendAndSign(s: SeedSigning, contractId: string, times: ContractTimes): Promise<ContractSendResult> {
+/** target 是合約要走到哪裡。live 模式下 signing 的合約向點點簽沙盒送簽（簽署人一位也不代簽），completed 照舊用模擬服務商。 */
+export async function sendAndSign(s: SeedSigning, contractId: string, times: ContractTimes, target: 'signing' | 'completed' = 'completed'): Promise<ContractSendResult> {
   s.setClock(times.sentAt);
-  const sent = await sendContractForSigning({ inOrg: s.inOrg, signing: s.signing, now: times.sentAt }, contractId, 'online');
+  const sent = await sendContractForSigning({ inOrg: s.inOrg, signing: sendingModuleOf(s, target), now: times.sentAt }, contractId, 'online');
   if (sent.kind !== 'sent') return sent;
   const subject = { type: 'contract', id: contractId } as const;
   for (const at of times.signedAt) {

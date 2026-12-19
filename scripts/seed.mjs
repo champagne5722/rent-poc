@@ -6,6 +6,8 @@
 // 日期以執行日平移（規格第 0 節第 3 點）。帳號的 email 都是 example.com，登入驗證碼看 /demo/otp。
 // 部署時可用環境變數指定自己的登入帳號，各自加入一個示範組織當管理員：
 //   DEMO_SEED_OWNER_EMAIL（屋主林小姐）、DEMO_SEED_MANAGER_EMAIL（代管業者安家）、DEMO_SEED_MASTER_LESSOR_EMAIL（包租業者好室）。
+// 點點簽沙盒模式（#973）：環境變數有 DOTTEDSIGN_CLIENT_ID 與 DOTTEDSIGN_CLIENT_SECRET 時，還在簽署中的文件向點點簽沙盒建真的任務，
+// 沙盒無法替前面的簽署人簽，做不到的狀態列在 blocked。沒有金鑰時全部用模擬簽署，行為不變。金鑰不得印出或寫檔。
 // 正式的寫入路徑現在做不到的項目不會被繞過，輸出最後列出（blocked）與原因。
 // 用法：DATABASE_URL=postgres://demo_seeder:...@host/db npm run db:seed
 import { registerTsHooks } from './ts-hooks.mjs';

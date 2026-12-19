@@ -263,6 +263,7 @@ case "$1 $2 ${3:-}" in
     if [ -n "${FAKE_DROP_TABLE:-}" ]; then awk -v t="COPY $FAKE_DROP_TABLE " 'index($0, t) == 1 {skip=1} !skip {print} skip && $0 == "\\." {skip=0}' "$dest" > "$dest.cut"; mv "$dest.cut" "$dest"; fi ;;
   "storage cp "*) src="$3"; cp "$FAKE_GCS/${src#gs://}" "$4" ;;
   "auth application-default print-access-token") echo fake-token ;;
+  "secrets versions access") echo "fake-$6-value" ;;   # 點點簽金鑰（#973）：假值，演練不連點點簽沙盒
   "storage ls -l") echo "      2048  2026-12-18T00:00:00Z  gs://fake/contract-1.pdf" ;;
   *) echo "替身 gcloud 不認得：$*" >&2; exit 2 ;;
 esac
@@ -272,7 +273,8 @@ export FAKE_LOG="$WORK/gcloud.log" ADMIN_PW FAKE_PG_CONTAINER="$SRC"
 : > "$FAKE_LOG"
 CTOKEN="fake-proj/fake-inst/rentpoc"
 # 演練不得寫真的 Cloud Storage：種子寫本機
-cloudsql() { RESET_MODE=cloudsql PROJECT=fake-proj SQL_INSTANCE=fake-inst SCHEDULER_WAIT_SECONDS=0 SEED_FILE_STORE=local PATH="$WORK/fakebin:$PATH" "$@"; }
+# 演練的種子不帶點點簽金鑰（SEED_DOTTEDSIGN=off）：帶了就會向真的沙盒建任務。金鑰的讀取路徑由 J2b 單獨驗證，那一步停在種子之前
+cloudsql() { RESET_MODE=cloudsql PROJECT=fake-proj SQL_INSTANCE=fake-inst SCHEDULER_WAIT_SECONDS=0 SEED_FILE_STORE=local SEED_DOTTEDSIGN="${SEED_DOTTEDSIGN:-off}" PATH="$WORK/fakebin:$PATH" "$@"; }
 psql_src -c "CREATE ROLE cloudsqlsuperuser NOLOGIN"
 
 banner "J1. cloudsql 模式：gcloud 建的標記資料庫在連線端看不到（連線端不是指定的執行個體），停下"
@@ -285,6 +287,15 @@ cloudsql "$TOOLS/reset-demo.sh"
 cat "$(latest_backup)/cloudsql-backup.txt"
 unchanged "$WORK/after-e.tsv"
 [ "$(can_login app_rw)" = t ] || { echo "失敗：只備份的執行結束後 app_rw 應該恢復登入" >&2; exit 1; }
+
+banner "J2b. cloudsql 模式：點點簽金鑰從 Secret Manager 讀，不印出、不寫檔（沒有 --confirm-wipe，停在種子之前，不連沙盒）"
+SEED_DOTTEDSIGN=secret-manager cloudsql "$TOOLS/reset-demo.sh" >"$WORK/j2b.txt" 2>&1
+grep -q 'secrets versions access latest --secret dottedsign-client-id' "$FAKE_LOG" || { echo "失敗：沒有從 Secret Manager 讀 dottedsign-client-id" >&2; exit 1; }
+grep -q 'secrets versions access latest --secret dottedsign-client-secret' "$FAKE_LOG" || { echo "失敗：沒有從 Secret Manager 讀 dottedsign-client-secret" >&2; exit 1; }
+grep -m1 '點點簽金鑰：已從 Secret Manager 讀到' "$WORK/j2b.txt"
+if grep -rq 'fake-dottedsign-client-' "$WORK/j2b.txt" "$(latest_backup)"; then echo "失敗：金鑰出現在輸出或備份目錄" >&2; exit 1; fi
+echo "通過：金鑰只從 Secret Manager 讀，輸出與備份目錄都沒有金鑰"
+unchanged "$WORK/after-e.tsv"
 
 banner "J3. cloudsql 模式：完整清空換新版"
 cloudsql "$TOOLS/reset-demo.sh" --confirm-wipe "$CTOKEN"
