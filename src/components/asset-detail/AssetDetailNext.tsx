@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/reui/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/reui/ui/tabs';
 import WorkspaceFrame from '@/components/workspace/WorkspaceFrame';
+import ListingSection from './ListingSection';
 import type { AssetDetailView } from '@/lib/asset-detail/view';
 import type { TimelineGroup } from '@/lib/asset-detail/timeline';
 import { FLOW_STATUS_LABEL } from '@/lib/asset-list/flow';
@@ -180,6 +181,8 @@ export default function AssetDetailNext({ detail, account, accounts, tab = 'unit
                 ))}
               </ul>
             </Section>
+
+            {detail.listing && <ListingSection view={detail.listing} />}
 
             <Section title="動產" count={`${detail.movables.filter((m) => !m.service).length} 項`}>
               {detail.movables.length === 0 ? (

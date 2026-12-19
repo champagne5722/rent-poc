@@ -13,7 +13,8 @@ import { taipeiDateOf } from '../review-period';
 import { draftDeadline } from '../my-todo/real-todo';
 import { statusPresentation } from '../status-presentation';
 import { caseNameOf, deriveDetailParts } from './derive';
-import type { CaseDetailDeadline, CaseDetailItem, CaseDetailPrerequisite, CaseDetailView } from './view';
+import { CASE_MEMBER_RELATION_LABELS } from '../labels/case-labels';
+import type { CaseDetailDeadline, CaseDetailItem, CaseDetailMember, CaseDetailPrerequisite, CaseDetailView } from './view';
 
 // 新版案件詳情的資料庫讀取（#913）。一個交易內讀出案件、標的、當事人、前提與文件項目，換成 case-model 的 CaseFacts，
 // 再交給和示範資料同一組推導函式（derive.ts）。看得到什麼由資料庫的 RLS 決定：這裡不另做權限判斷，只在讀不到的地方留空。
@@ -57,10 +58,13 @@ interface DocumentsRead {
   facts: DocumentFacts[];
   /** 契約項目的合約編號：新版文件頁用它當網址參數。 */
   contractIds: Map<string, string>;
+  /** 契約書以外、正在簽署中的文件編號（附件二、不動產說明書）：模擬簽署用（#969）。 */
+  signingDocumentIds: Map<string, string>;
 }
 
 async function readDocuments(tx: OrgTx, record: CaseRecord, now: Date): Promise<DocumentsRead> {
   const contractIds = new Map<string, string>();
+  const signingDocumentIds = new Map<string, string>();
   const facts: DocumentFacts[] = [];
   for (const row of await listCaseDocuments(tx, record.id)) {
     let subject: DocumentSubjectFacts | null = null;
@@ -70,6 +74,7 @@ async function readDocuments(tx: OrgTx, record: CaseRecord, now: Date): Promise<
         subject = await contractFacts(tx, row.subjectId, row.state);
       } else {
         subject = await documentFacts(tx, row.subjectId, row.state);
+        if (row.state === 'signing') signingDocumentIds.set(row.requirementKey, row.subjectId);
       }
     }
     facts.push({ requirementKey: row.requirementKey, completionMethod: row.completionMethod, subject });
@@ -81,7 +86,7 @@ async function readDocuments(tx: OrgTx, record: CaseRecord, now: Date): Promise<
     const subject = await lessorNoticeFacts(tx, record.id, now);
     if (subject) facts.push({ requirementKey: noticeKey, completionMethod: 'auto', subject });
   }
-  return { facts, contractIds };
+  return { facts, contractIds, signingDocumentIds };
 }
 
 interface LinkRow {
@@ -178,13 +183,18 @@ export interface ReadCaseDetailInput {
   caseId: string;
   /** 現在。審閱期與契約期間都以它判斷；呼叫端傳入，這裡不讀時鐘。 */
   now: Date;
+  /**
+   * 呼叫端依身分與環境判定後傳入。不傳視為都不能：畫面不顯示對應的動作。
+   * 這裡只決定畫面要不要給入口，真正的檢查在各動作的 route。
+   */
+  can?: { simulateSigning?: boolean; addCoLessee?: boolean };
 }
 
 /**
  * 讀一件案件的新版詳情。讀不到（不存在，或這個身分看不到）回 null。
  * 呼叫端必須先在同一個交易授權 `case.read_summary`。
  */
-export async function readCaseDetail(tx: OrgTx, { caseId, now }: ReadCaseDetailInput): Promise<CaseDetailView | null> {
+export async function readCaseDetail(tx: OrgTx, { caseId, now, can }: ReadCaseDetailInput): Promise<CaseDetailView | null> {
   const record = await getCase(tx, caseId);
   if (!record) return null;
   const today = taipeiDateOf(now);
@@ -192,7 +202,18 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now }: ReadCaseDetailI
   const isHost = current[0]?.org === record.orgId;
   const host = (await getOrgName(tx, record.orgId)) ?? '';
 
-  const members = (await listCaseMembers(tx, caseId)).filter((m) => m.validUntil === null);
+  const allMembers = await listCaseMembers(tx, caseId);
+  const members = allMembers.filter((m) => m.validUntil === null);
+  // 案件成員區（#966）：關係、姓名、加入日與有效與否。email 只給主辦組織
+  const memberRows: CaseDetailMember[] = allMembers.map((m) => ({
+    id: m.id,
+    relationLabel: CASE_MEMBER_RELATION_LABELS[m.relation],
+    name: m.displayName,
+    email: isHost ? m.email : null,
+    joinedOn: taipeiDateOf(new Date(m.validFrom)),
+    active: m.validUntil === null,
+  }));
+  const canAddCoLessee = isHost && record.kind === 'lease' && can?.addCoLessee === true;
   const kind = record.caseKind as CaseKind;
   const definition = BUSINESS_DEFINITIONS[kind];
   const seatTitle = (relation: string) => definition.seats.find((s) => s.relation === relation)?.title;
@@ -233,6 +254,8 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now }: ReadCaseDetailI
       deadlines: [],
       facts: [...baseFacts, created],
       scope: 'member',
+      members: memberRows,
+      canAddCoLessee: false,
     };
   }
 
@@ -254,7 +277,11 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now }: ReadCaseDetailI
   };
   const otherOperator = new Set(links.filter((l) => l.own_case_kind === null).map((l) => l.kind));
   const parts = deriveDetailParts({ facts, now, day: (d) => d, otherOperator });
-  const withDocument = (i: CaseDetailItem): CaseDetailItem => ({ ...i, documentId: documents.contractIds.get(i.requirementKey) ?? null });
+  const withDocument = (i: CaseDetailItem): CaseDetailItem => ({
+    ...i,
+    documentId: documents.contractIds.get(i.requirementKey) ?? null,
+    mockSignDocumentId: can?.simulateSigning ? (documents.signingDocumentIds.get(i.requirementKey) ?? null) : null,
+  });
 
   const prerequisites: CaseDetailPrerequisite[] = links.map((l) => {
     const effective = l.effective === true;
@@ -293,5 +320,7 @@ export async function readCaseDetail(tx: OrgTx, { caseId, now }: ReadCaseDetailI
       created,
     ],
     scope: 'host',
+    members: memberRows,
+    canAddCoLessee,
   };
 }
