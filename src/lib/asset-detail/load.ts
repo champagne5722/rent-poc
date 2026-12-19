@@ -9,6 +9,7 @@ import { isUlid } from '../pg/ulid';
 import { brokerCandidates } from '../brokering';
 import { listingAreaOf } from '../listings/address';
 import { loadListingEligibility } from '../listings/eligibility';
+import { listHostedListings } from '../listings/hosted-read';
 import { getLatestListingForProperty } from '../listings/repository';
 import { getProperty, listSiblingUnits } from '../properties';
 import { toDbContext, type RequestContext } from '../request-context';
@@ -160,7 +161,8 @@ export async function loadAssetDetailIn(tx: OrgTx, rc: OrgRc, id: string, today:
       availableKinds: availableKinds as CaseKind[],
     };
     const listing = await readListing(tx, property);
-    return { kind: 'ok', detail: { ...buildLiveAssetDetail(input, today), listing } };
+    const hostedListings = await listHostedListings(tx, property.rental_unit_id);
+    return { kind: 'ok', detail: { ...buildLiveAssetDetail(input, today), listing, hostedListings } };
   } catch (error) {
     if (error instanceof Forbidden) return { kind: 'not_found' };
     throw error;

@@ -10,6 +10,7 @@ import CreateCaseDialog from '@/components/case-create/CreateCaseDialog';
 import { Button } from '@/components/reui/ui/button';
 import { hasCreateScreen } from '@/lib/case-create/entries';
 import type { PropertyCaseKind } from '@/lib/types';
+import HostedListings from './HostedListings';
 import ListingSection from './ListingSection';
 import type { AssetDetailView } from '@/lib/asset-detail/view';
 import type { TimelineGroup } from '@/lib/asset-detail/timeline';
@@ -150,6 +151,8 @@ export default function AssetDetailNext({ detail, tab = 'units', create }: Asset
             </Section>
 
             {detail.listing && <ListingSection view={detail.listing} />}
+
+            {detail.hostedListings && <HostedListings listings={detail.hostedListings} />}
 
             <Section title="動產" count={`${detail.movables.filter((m) => !m.service).length} 項`}>
               {detail.movables.length === 0 ? (
