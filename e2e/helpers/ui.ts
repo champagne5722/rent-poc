@@ -37,3 +37,35 @@ export async function clickToUrl(page: Page, target: Locator, pattern: RegExp): 
   // E2E 的資料庫只有一條連線。新頁面還在伺服器端渲染時，接著打的 API 會排隊到借連線逾時，所以等頁面標題出現再往下
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 120_000 });
 }
+
+// dev server 記憶體接近門檻時會自己重啟（run-e2e.sh 印出的「next dev 因記憶體重啟 N 次」）。
+// 重啟的幾秒內換頁會連不上；重啟當下送出的換頁也可能等不到回應（#940 實測停了 8 分鐘）。
+const DEV_SERVER_UNAVAILABLE = /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE|Timeout .* exceeded/;
+// 單次換頁的上限。第一次編譯大頁面實測最長約 50 秒
+const NAVIGATION_TIMEOUT = 120_000;
+// 開始重試的期限。期限內最後一次換頁仍可等滿 NAVIGATION_TIMEOUT，所以最長約 6 分鐘
+const RETRY_WINDOW = 240_000;
+
+/** 連不上或等不到回應時，等 5 秒再做一次；其他錯誤照常丟出。 */
+async function retryWhileUnavailable(navigate: () => Promise<unknown>): Promise<void> {
+  const deadline = Date.now() + RETRY_WINDOW;
+  for (;;) {
+    try {
+      await navigate();
+      return;
+    } catch (error) {
+      if (!DEV_SERVER_UNAVAILABLE.test(String(error)) || Date.now() > deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+    }
+  }
+}
+
+/** 換到指定頁面。dev server 重啟而連不上或等不到回應時重試。 */
+export async function visit(page: Page, path: string): Promise<void> {
+  await retryWhileUnavailable(() => page.goto(path, { timeout: NAVIGATION_TIMEOUT }));
+}
+
+/** 重新載入目前的頁面。dev server 重啟而連不上或等不到回應時重試。 */
+export async function reload(page: Page): Promise<void> {
+  await retryWhileUnavailable(() => page.reload({ timeout: NAVIGATION_TIMEOUT }));
+}
