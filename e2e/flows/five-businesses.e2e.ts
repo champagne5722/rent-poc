@@ -446,7 +446,7 @@ async function lettingMandateActive(browser: Browser, label: string) {
 const listingRegion = (page: Page) => page.getByRole('region', { name: '刊登' });
 
 async function openAsset(page: Page, propertyId: string): Promise<void> {
-  await page.goto(`/properties/${propertyId}`);
+  await visit(page, `/properties/${propertyId}`);
   await expect(listingRegion(page)).toBeVisible({ timeout: 60_000 });
 }
 
