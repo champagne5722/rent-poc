@@ -2,6 +2,8 @@ import { TENANT_RELATIONS, type CaseState, type TenantRelation } from '../cases'
 import type { CaseMemberTx } from '../case-store';
 import type { PartyTx } from '../pg/with-tx';
 import type { ContractStatus } from '../types';
+import type { CaseDocumentType } from '../case-documents/repository';
+import { enclosedCopySources, type EnclosedCopySource } from './enclosed-copies';
 import type { TenantCaseDetail, TenantCaseSummary } from './types';
 
 // 承租人端的 SQL（MIL-121）。兩種交易：
@@ -94,6 +96,59 @@ async function selectSignedPdf(tx: CaseMemberTx, contractId: string): Promise<Si
   return r ? { objectKey: r.object_key, sha256: r.sha256, fileName: r.file_name, contentType: r.content_type ?? 'application/pdf' } : null;
 }
 
+export interface EnclosedCopyRecord {
+  id: string;
+  documentType: CaseDocumentType;
+  /** 已保存的已簽檔案。紙本（沒有自己的簽署任務）或取檔失敗時是 null。 */
+  file: SignedPdfRecord | null;
+}
+
+/**
+ * 要附給承租人的文件（#929）：經這件案件的前提關係，到前提案件找已簽完的文件，每一種取最新完成的一份。
+ * 前提案件和這件案件在同一個組織（前提關係的守門擋下跨組織的連結），所以 withCaseMemberTx 切到的組織讀得到。
+ * 只從 tx.caseId 的前提關係出發，不接受呼叫端傳別的案件或文件。
+ */
+export async function selectEnclosedCopies(tx: CaseMemberTx, sources: readonly EnclosedCopySource[]): Promise<EnclosedCopyRecord[]> {
+  const copies: EnclosedCopyRecord[] = [];
+  for (const source of sources) {
+    const { rows } = await tx.query<{ id: string; object_key: string | null; sha256: string | null; file_name: string | null; content_type: string | null }>(
+      `SELECT d.id, f.object_key, f.sha256, f.file_name, f.content_type
+         FROM org.documents d
+         LEFT JOIN LATERAL (
+           SELECT f.object_key, f.sha256, f.file_name, f.content_type
+             FROM org.sign_tasks t
+             JOIN org.sign_task_files f ON f.sign_task_id = t.id AND f.org_id = t.org_id
+            WHERE t.org_id = d.org_id AND t.subject_type = d.document_type AND t.subject_id = d.id
+              AND f.kind = 'signed_pdf' AND f.status = 'saved' AND f.object_key IS NOT NULL AND f.sha256 IS NOT NULL
+            ORDER BY f.saved_at DESC LIMIT 1
+         ) f ON true
+        WHERE d.org_id = $1 AND d.case_id = org.case_prerequisite_id($1, $2, $3)
+          AND d.document_type = $4 AND d.status = 'completed'
+        ORDER BY d.completed_at DESC, d.id DESC LIMIT 1`,
+      [tx.orgId, tx.caseId, source.link, source.documentType],
+    );
+    const r = rows[0];
+    if (!r) continue;
+    copies.push({
+      id: r.id,
+      documentType: source.documentType,
+      file:
+        r.object_key && r.sha256
+          ? { objectKey: r.object_key, sha256: r.sha256, fileName: r.file_name ?? `${r.id}.pdf`, contentType: r.content_type ?? 'application/pdf' }
+          : null,
+    });
+  }
+  return copies;
+}
+
+/** 這件案件附給承租人的某一份文件。不是這件案件附的文件（別的案件、還沒簽完、不存在）回 null。在 withCaseMemberTx 內呼叫。 */
+export async function findEnclosedCopy(tx: CaseMemberTx, documentId: string): Promise<EnclosedCopyRecord | null> {
+  const { rows } = await tx.query<{ case_kind: string }>('SELECT case_kind FROM org.cases WHERE id = $1', [tx.caseId]);
+  const kind = rows[0]?.case_kind;
+  if (!kind) return null;
+  return (await selectEnclosedCopies(tx, enclosedCopySources(kind))).find((copy) => copy.id === documentId) ?? null;
+}
+
 /** 目前合約是否完成簽署，以及已簽 PDF 的紀錄。下載的第一步，在 withCaseMemberTx 內呼叫。 */
 export async function findSignedPdf(
   tx: CaseMemberTx,
@@ -121,6 +176,7 @@ export async function readTenantCaseDetail(tx: CaseMemberTx): Promise<TenantCase
   const contract = await selectCurrentContract(tx);
   const signed = contract?.status === 'completed' ? await selectSignedPdf(tx, contract.id) : null;
   const relation: TenantRelation = tx.relations.includes('lessee') ? 'lessee' : 'co_lessee';
+  const enclosed = await selectEnclosedCopies(tx, enclosedCopySources(row.case_kind));
 
   return {
     id: row.id,
@@ -135,6 +191,7 @@ export async function readTenantCaseDetail(tx: CaseMemberTx): Promise<TenantCase
     relation,
     lessorNames: lessors.rows.map((r) => r.display_name),
     contract: contract ? { status: contract.status, hasSignedPdf: signed !== null } : null,
+    enclosedCopies: enclosed.map((copy) => ({ id: copy.id, documentType: copy.documentType, downloadable: copy.file !== null })),
     createdAt: row.created_at.toISOString(),
   };
 }

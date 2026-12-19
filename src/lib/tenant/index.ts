@@ -1,5 +1,5 @@
-export { listTenantCases, loadSignedPdf, loadTenantCaseDetail, type PartyRequestContext } from './service';
-export type { SignedPdfResult, TenantCaseDetail, TenantCaseSummary, TenantContractView } from './types';
+export { listTenantCases, loadEnclosedCopy, loadSignedPdf, loadTenantCaseDetail, type PartyRequestContext } from './service';
+export type { EnclosedCopyResult, SignedPdfResult, TenantCaseDetail, TenantCaseSummary, TenantContractView, TenantEnclosedCopy } from './types';
 export type { TenantRelation } from '../cases';
 export { TENANT_CONTRACT_STATUS_LABELS, tenantContractStatusLabel } from './labels';
 export {

@@ -8,7 +8,7 @@
 
 - 承租人身分：帳號的 party 是任何案件的有效 `lessee` 或 `co_lessee` 成員。判斷在資料庫函式 `org.party_has_tenant_membership(party_id)`（定義者函式，跨組織讀成員表，只回 boolean）。登入流程在驗證碼通過之後才呼叫它，MIL-89 的系統目錄檢查要納入這個跨組織讀取的函式。
 - 脈絡是 `party`，不需要組織。出租人、屋主等關係的 party 不得從承租人端讀，`requireTenantRelation` 擋下。
-- 頁面：`/tenant`（我的案件）、`/tenant/cases/[id]`。API：`/api/tenant/cases`、`/api/tenant/cases/[id]`、`/api/tenant/cases/[id]/signed-pdf`。`/tenant` 底下一律只接受 party 脈絡，組織脈絡回 403。
+- 頁面：`/tenant`（我的案件）、`/tenant/cases/[id]`。API：`/api/tenant/cases`、`/api/tenant/cases/[id]`、`/api/tenant/cases/[id]/signed-pdf`、`/api/tenant/cases/[id]/enclosed-copies/[documentId]`。`/tenant` 底下一律只接受 party 脈絡，組織脈絡回 403。
 - 殼層：`shellFor('/tenant...')` 是 `'tenant'`，由 `src/app/tenant/layout.tsx` 掛 `TenantShell`。`OwnerShell` 與 `/owner` 不動。
 
 ## 函式
@@ -18,6 +18,7 @@
 | `listTenantCases(rc)` | party 脈絡，靠成員讀取政策，列出所有組織的案件，新的在前。結案的仍列出 |
 | `loadTenantCaseDetail(rc, caseId)` | `withCaseMemberTx`，動作 `case.read_summary`。不是成員、關係已結束、案件不存在，一律丟 `Forbidden` |
 | `loadSignedPdf(rc, caseId, files)` | `withCaseMemberTx`，動作 `contract.download_signed`。檔案經 `FileStore` 在交易外讀取，SHA-256 不符視為不可用 |
+| `loadEnclosedCopy(rc, caseId, documentId, files)` | 附給承租人的已簽文件（#929，條例第 29 條第 2 項）：轉租案件的次承租人下載包租案件的附件二。動作同上。文件只從這件案件的前提關係找（`enclosedCopySources` 讀業務定義的 `enclosedCopies`），別的案件的文件回 `not_found`；紙本簽署或取檔失敗沒有電子檔，回 `not_available` |
 
 route 把 `Forbidden` 轉成 `caseNotFound()`：別人的案件、不存在的案件、格式錯誤的編號，回應逐位元相同（P0-09 AC1）。
 
