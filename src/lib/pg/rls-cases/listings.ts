@@ -1,7 +1,7 @@
 // 刊登與前台讀的發布快照（#760）。
 import { newUlid } from '../ulid';
 import type { OrgTx } from '../with-tx';
-import type { ControlTableException, OrgTableCase, RlsRegistration } from './types';
+import type { ControlTableException, OrgTableCase, RegistryFunctionCase, RlsRegistration } from './types';
 
 async function seedListing(tx: OrgTx, orgId: string): Promise<string> {
   const unitId = newUlid();
@@ -82,4 +82,17 @@ const controlTables: Record<string, ControlTableException> = {
   },
 };
 
-export const listingsRls: RlsRegistration = { orgTables, controlTables };
+const registryFunctions: Record<string, RegistryFunctionCase> = {
+  'registry.owner_visible_listings': {
+    probe: (tx, { unitId }) => tx.query('SELECT * FROM registry.owner_visible_listings($1)', [unitId]),
+    reason:
+      '屋主唯讀業者憑包租或委託租賃案件刊登在自己租賃單位上的刊登（#1024）。判斷只有 registry.listing_view_relation 一個。單位不是自己的、不相關的組織、草稿與不存在都是零列。行為測試在 listings/hosted-read-suite.ts',
+    disclosure: {
+      kind: 'none',
+      reason:
+        '只回刊登的公開欄位（標題、租金、公開地址、刊登者標示、狀態與時間），不回案件、申請與刊登者組織的編號、標的位置座標、照片檔案與指定的經紀人。不含任何個人的姓名、電話、email、證號與地址',
+    },
+  },
+};
+
+export const listingsRls: RlsRegistration = { orgTables, controlTables, registryFunctions };
