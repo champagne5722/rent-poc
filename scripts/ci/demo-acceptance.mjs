@@ -9,7 +9,7 @@
 // 本機試跑：DEMO_ORIGIN=http://127.0.0.1:<port> 並且不設密碼（本機沒有 Basic Auth）。
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-import { authHeadersFor, basicAuthHeader, failedItems, installOriginAuth, isPdf, parseOtpCode, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
+import { authHeadersFor, basicAuthHeader, contractToEffectFlow, failedItems, installOriginAuth, isPdf, parseOtpCode, quickSign, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
 const USER = process.env.DEMO_VERIFY_USER ?? '';
@@ -25,6 +25,8 @@ const ACCOUNTS = {
   admin: 'a.admin@example.com',
   haoju: 'haoju.admin@example.com',
   lin: 'lin@example.com',
+  // 驗收專用組織的管理員（#1059）：種子在清空重建時建的一般屋主組織，示範帳號看不到它。登入方式與上面三個相同
+  acceptance: 'chou@example.com',
 };
 const AUTH = { origin: ORIGIN, user: USER, password: PASSWORD };
 // 密碼、帳密組合與完整的標頭值都不得印出或寫檔；redact 另外會遮掉每一項的 base64。
@@ -50,7 +52,9 @@ const newContext = async () => {
 
 /** page.request 不經 context.route，所以呼叫同一個 helper 補標頭。 */
 const apiGet = (page, path) => page.request.get(path, { headers: authHeadersFor(new URL(path, ORIGIN).href, AUTH) });
-const apiPost = (page, path) => page.request.post(path, { headers: authHeadersFor(new URL(path, ORIGIN).href, AUTH) });
+// 送簽要產 PDF 並呼叫點點簽，可能超過 Playwright 預設的 30 秒
+const apiPost = (page, path) => page.request.post(path, { headers: authHeadersFor(new URL(path, ORIGIN).href, AUTH), timeout: 120_000 });
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** 回 { status, body }。body 不是 JSON 時是 null。 */
 const asJson = async (response) => ({ status: response.status(), body: await response.json().catch(() => null) });
 
@@ -135,7 +139,7 @@ await check(FIRST_LAYER, async () => {
   if (without.status !== 401) throw new Error(`不帶帳密打 /login 回應 ${without.status}，必須是 401`);
 });
 
-for (const [key, label] of [['admin', 'a.admin'], ['haoju', 'haoju.admin'], ['lin', 'lin']]) {
+for (const [key, label] of [['admin', 'a.admin'], ['haoju', 'haoju.admin'], ['lin', 'lin'], ['acceptance', 'acceptance']]) {
   await check(`${label} 登入`, () => login(key), [FIRST_LAYER]);
 }
 
@@ -215,6 +219,34 @@ await check('點點簽沙盒：簽署連結與重寄', async () => {
   // 「沒有簽署中的合約」只代表這個帳號沒有，不蓋過其他帳號的真正原因
   throw new Error(errors.find((m) => !m.startsWith('沒有簽署中的合約')) ?? errors[0]);
 }, ['a.admin 登入', 'haoju.admin 登入', 'lin 登入']);
+
+// #1059：在點點簽沙盒真的簽完一份合約到生效。審閱期要滿三日才能線上送簽，所以不在這一次執行內新建合約：
+// 用種子在驗收專用組織備好的待送簽合約，每次取一份，用完時記為略過。簽署連結只在記憶體裡，不印出（見 docs/dottedsign-integration.md）。
+await check('點點簽沙盒：簽完到合約生效', async () => {
+  const { page } = sessions.acceptance;
+  return contractToEffectFlow({
+    now: Date.now,
+    sleep,
+    meta: async () => asJson(await apiGet(page, '/api/meta')),
+    listContracts: async () => {
+      const { status, body } = await asJson(await apiGet(page, '/api/contracts'));
+      if (status !== 200) throw new Error(`合約列表回應 ${status}`);
+      return body?.data ?? [];
+    },
+    send: async (id) => asJson(await apiPost(page, `/api/contracts/${id}/send`)),
+    getSignLink: async (id) => asJson(await apiGet(page, `/api/contracts/${id}/sign-link`)),
+    quickSign: (link) => quickSign(link),
+    getContract: async (id) => asJson(await apiGet(page, `/api/contracts/${id}`)),
+    caseOfContract: async (id) => {
+      const list = await asJson(await apiGet(page, '/api/cases'));
+      for (const row of (list.body?.data ?? []).filter((c) => c.contractStatus && c.contractStatus !== 'draft')) {
+        const detail = await asJson(await apiGet(page, `/api/cases/${row.id}`));
+        if ((detail.body?.data?.contracts ?? []).some((c) => c.id === id)) return { id: row.id, state: detail.body.data.case?.state };
+      }
+      return null;
+    },
+  });
+}, ['acceptance 登入', FIRST_LAYER]);
 
 await check('前台租屋頁的地圖載入完成', async () => {
   const context = await newContext();

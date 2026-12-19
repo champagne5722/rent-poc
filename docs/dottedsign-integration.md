@@ -238,7 +238,20 @@ route handler 與合約層只呼叫簽署模組（`src/lib/signing-module/index.
 
 部署後驗收（`scripts/ci/demo-acceptance.mjs`，`docs/deployment.md` 的「部署後驗收」）有一項「點點簽沙盒：簽署連結與重寄」：確認示範站是 live 模式、簽署中的合約能取得點點簽的簽署連結、重寄簽署通知回 200。種子（#973）在重建示範資料時已向沙盒建立簽署中文件的真任務，所以這一項同時證明送簽到沙盒成功。
 
-「簽完到合約生效」沒有放進自動驗收。技術上做得到：用簽署連結的 `code` 走上方的 Quick Sign（consent、read、上傳簽名、sign），webhook 回示範站後合約會生效。做不到的是資料：簽完會讓那份合約永久完成，種子的簽署中文件只能簽一次，之後示範站少了簽署中的示範資料，每次部署都得重建。每次驗收需要一份用完即丟的新合約，建一份新合約要先有已通過文件核對的物件、執業人員與審閱期，這一整串準備不屬於驗收。建議另開票：在示範資料重建流程（`scripts/demo-reset`）加一份「驗收專用」的簽署中合約，驗收簽完這一份，並讓重建流程在驗收後補一份新的。
+### 簽完到合約生效（#1059）
+
+「簽完到合約生效」由部署後驗收的「點點簽沙盒：簽完到合約生效」項目驗證，在點點簽沙盒走完一份合約：送簽、每位簽署人以簽署連結簽完、網站收到完成通知、合約已完成、案件生效中。
+
+做法與限制：
+
+- 審閱期滿三日才能線上送簽，驗收無法在同一次執行內新建合約再簽完。種子在清空重建時，替驗收專用的組織備好一批審閱期已滿、待送簽的租賃合約（`ACCEPTANCE_CONTRACT_COUNT` 份，種子在 `src/lib/demo-seed/mock-data/seed/acceptance.ts`）。驗收每次取一份，簽完那份就用掉了。
+- 驗收組織是照正式介面註冊的一般屋主組織（登入帳號 `chou@example.com`，驗證碼從 `/demo/otp` 取），示範帳號因組織隔離看不到它，畫面沒有示範或驗收專用的標示。
+- 待送簽的合約用完時，這一項記為「略過（驗收合約已用完，下次清空重建時補）」，不判失敗。補的做法是下次清空重建示範站（`docs/demo-reset-runbook.md`）。
+- 簽署用 Quick Sign，依官方文件（Sign a Task for Non-Member Users，`docs/05-quick-start-scenarios-07-sign-a-task-for-non-member-users`；各端點的 `Code` 標頭見 API reference 的 Consent to quick sign、Read a task、Create and upload a signature、Sign a task）：取得簽署連結後，把連結的 `code` 參數放進 `Code` 標頭，依序呼叫 `POST /v1/sign_tasks/consent`、`GET /v1/sign_tasks/read`、`POST /v1/members/signatures`、`POST /v1/sign_tasks/sign`。這些端點用 `Code` 標頭取代 `Authorization`，所以 CI 不需要點點簽金鑰。簽署人必須不是點點簽會員，同意之後請求的 IP 必須一致（驗收的所有呼叫都從同一台 CI 主機發出）。
+- 驗收只認 `sandbox.dottedsign.com` 的連結，連結不是沙盒網址就失敗，不會對正式環境簽署。
+- 兩位簽署人依序簽：簽完一位後，點點簽的通知延遲 5 到 30 秒才到網站（上方「投遞順序不保證等於事件順序」），驗收輪詢簽署連結，等網站輪到下一位才簽，不重複簽同一位。最後一位簽完後輪詢合約到「已完成」，再確認案件是「生效中」。整段最多等 4 分鐘。
+- 簽署連結與 `code` 只在驗收程式的記憶體裡。摘要與紀錄的錯誤訊息只寫步驟、狀態碼與點點簽的 `error_key`，並且寫進摘要前再遮掉網址與 JWT（`scrubLinks`）。
+- Read a task 需要任務編號（`task_id`）。簽署連結的 `code` 是 JWT，驗收從它的內容（`task_id` 等欄位）讀任務編號；網站的 API 不對外提供服務商任務編號（ADR-0010）。官方文件沒有載明 `code` 的內容，這一點在本機無法驗證（本機不連沙盒），第一次部署後驗收的結果才能確認。讀不到任務編號時，驗收失敗並說明原因；此時的退路是把這一項改成只驗到取得簽署連結（現有的「簽署連結與重寄」項目已經做到），並另開票決定任務編號從哪裡來。
 
 ## 接正式環境時的重寄驗證清單
 
