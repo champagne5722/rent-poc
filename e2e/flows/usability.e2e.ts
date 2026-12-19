@@ -77,6 +77,8 @@ const TARGETS: Target[] = [
   { name: '新版附件三修繕費用確認書（送簽後）', path: '/contracts/P-04/attachments/repair', ...BACKOFFICE },
   // 資料庫的合約（#914）：網址是合約的 ID，草稿沒有簽署人
   { name: '新版文件頁（資料庫）', path: (s) => `/contracts/${s.contractId}`, ...BACKOFFICE },
+  // 新版草稿續編（#949）：租賃草稿的欄位、缺項清單與審閱期
+  { name: '新版草稿續編', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE },
   // 帶示範帳號是示範資料（第二批資料還沒寫進資料庫，#912）；不帶是資料庫的資料
   { name: '新版資產列表', path: '/properties?account=lin%40example.com', ...BACKOFFICE },
   { name: '新版資產列表（資料庫）', path: '/properties', ...BACKOFFICE },
@@ -91,9 +93,8 @@ const TARGETS: Target[] = [
   { name: '新版資產總覽', path: '/owner' },
   { name: '新版資產總覽（帶 account）', path: '/owner?account=lin%40example.com' },
   { name: '新增物件', path: '/properties/new', ...BACKOFFICE },
-  // 舊的合約網址導到新頁（#955）：列表導到案件列表，草稿續編導到文件頁，建立合約導到資產的案件分頁，量的是導向後的頁面
+  // 舊的合約網址導到新頁（#955）：列表導到案件列表，建立合約導到資產的案件分頁，量的是導向後的頁面
   { name: '舊網址：合約列表', path: '/contracts', ...BACKOFFICE },
-  { name: '舊網址：草稿續編', path: (s) => `/contracts/${s.contractId}/edit`, ...BACKOFFICE },
   { name: '舊網址：建立合約', path: (s) => `/contracts/new?property=${s.propertyId}&kind=lease`, ...BACKOFFICE },
   { name: '詢問', path: '/inquiries', ...BACKOFFICE },
   { name: '詢問詳情', path: (s) => `/inquiries/${s.inquiryId}`, ...BACKOFFICE },

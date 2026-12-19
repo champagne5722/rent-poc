@@ -1,8 +1,39 @@
-import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
+import { notFound, redirect } from 'next/navigation';
+import ContractDraftForm from '@/components/contract-draft/ContractDraftForm';
+import { loadDraftEdit } from '@/lib/contract-draft/load';
+import { isUlid } from '@/lib/pg/ulid';
+import { Unauthenticated } from '@/lib/request-context';
+import ForbiddenDetail from '../(detail)/ForbiddenDetail';
 
-// 舊的草稿續編網址（#955）。新版的草稿續編（#949）做好之前沒有續編頁，導到合約的文件頁；
-// 文件頁的「繼續編輯」同樣在 #949 之前不顯示，所以不會有按了回到這裡的循環。
+export const metadata: Metadata = { title: '繼續編輯草稿｜租房雲端管理平台' };
+
+// 新版草稿續編（#949）：五種業務的合約欄位，自動存草稿。網址 /contracts/[id]/edit，缺項的「繼續編輯」連結帶 #欄位錨點。
+// 草稿以外的狀態只能看，不能改（欄位停用、不存檔；API 也擋）。沒有寫入權限的人（viewer、案件成員）導回文件頁。
+// 示範資料的案件代號沒有可編輯的草稿，導回文件頁。找不到、別的組織與沒有權限對外是同一個結果。
 export default async function EditContractPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  redirect(`/contracts/${encodeURIComponent(id)}`);
+  if (!isUlid(id)) redirect(`/contracts/${encodeURIComponent(id)}`);
+  let result;
+  try {
+    result = await loadDraftEdit(id);
+  } catch (error) {
+    if (!(error instanceof Unauthenticated)) throw error;
+    redirect(`/login?next=${encodeURIComponent(`/contracts/${id}/edit`)}`);
+  }
+  if (result.kind === 'forbidden') return <ForbiddenDetail />;
+  if (result.kind !== 'ok') notFound();
+  const { view } = result;
+  if (!view.canWrite) redirect(`/contracts/${encodeURIComponent(id)}`);
+  return (
+    <ContractDraftForm
+      contract={view.contract}
+      documentName={view.documentName}
+      statusLabel={view.statusLabel}
+      mandateItems={view.mandateItems}
+      caseId={view.caseId}
+      caseTitle={view.caseTitle}
+      caseName={view.caseName}
+    />
+  );
 }

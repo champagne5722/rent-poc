@@ -73,4 +73,31 @@ describe('draftSendPlan', () => {
     const broken = lease({ contract_type: 'management' } as Partial<Contract>, {});
     expect(() => draftSendPlan({ contract: broken, mandateItems: null, now: NOW })).not.toThrow();
   });
+
+  describe('缺項的「繼續編輯」連結（#949）', () => {
+    it('每個缺項有一個連結，帶到草稿續編頁對應的欄位', () => {
+      const plan = draftSendPlan({ contract: lease({}, { rent: null }), mandateItems: null, now: NOW })!;
+      const index = plan.blockers.findIndex((b) => b === '租金還沒填');
+      expect(plan.links![index]).toBe('/contracts/01HZ00000000000000ABCDEF00/edit#f-rent');
+      expect(plan.links!).toHaveLength(plan.blockers.length);
+    });
+
+    it('審閱期的缺項帶到記錄交付日的欄位', () => {
+      const plan = draftSendPlan({ contract: lease({ review_delivered_on: null }), mandateItems: null, now: NOW })!;
+      expect(plan.links!).toEqual(['/contracts/01HZ00000000000000ABCDEF00/edit#f-review-delivery']);
+    });
+
+    it('找不到對應欄位的缺項，連結帶到續編頁頂端，不帶錨點', () => {
+      const plan = draftSendPlan({ contract: lease({}, { propertyAddress: '' }), mandateItems: null, now: NOW })!;
+      expect(plan.links!.every((l) => l === null || l.startsWith('/contracts/01HZ00000000000000ABCDEF00/edit'))).toBe(true);
+    });
+
+    it('包租契約書附件的缺項連到附件頁', () => {
+      const contract = lease({ contract_type: 'master_lease' as never }, { templateId: 'master-lease-agreement', templateVersion: 4, contractDate: '' });
+      const plan = draftSendPlan({ contract, mandateItems: null, now: NOW })!;
+      const annex = plan.blockers.findIndex((b) => b.startsWith('現況確認書第'));
+      expect(annex).toBeGreaterThanOrEqual(0);
+      expect(plan.links![annex]).toBe('/contracts/01HZ00000000000000ABCDEF00/attachments/condition');
+    });
+  });
 });

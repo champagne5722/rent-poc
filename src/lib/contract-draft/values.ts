@@ -1,0 +1,48 @@
+import { defaultManagementStatusAnnex, defaultStatusAnnex } from '../status-annex';
+import type { Contract } from '../types';
+import { buildDraftSpec, specFields, type DraftSpec, type FieldKind } from './spec';
+
+// 草稿表單的值（#949）。純函式：路徑寫入、輸入轉值、送出給 PUT /api/contracts/[id] 的內容。
+
+type Fields = Record<string, unknown>;
+
+const isRecord = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** 不改原物件，沿路徑寫入一個值，缺的層補空物件。 */
+export function setAt<T extends Fields>(fields: T, path: readonly string[], value: unknown): T {
+  const [head, ...rest] = path;
+  if (head === undefined) return fields;
+  const child = rest.length === 0 ? value : setAt(isRecord(fields[head]) ? (fields[head] as Fields) : {}, rest, value);
+  return { ...fields, [head]: child };
+}
+
+/** 輸入框的字串轉成欄位值。 */
+export function parseInput(kind: FieldKind, raw: string): unknown {
+  if (kind === 'number') {
+    if (raw.trim() === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  }
+  if (kind === 'bool') return raw === 'true' ? true : raw === 'false' ? false : null;
+  if (kind === 'select') return raw === '' ? null : raw;
+  return raw;
+}
+
+/** 草稿載入時的欄位：必附現況確認附件還沒有內容時帶入預設清單，其餘原樣。 */
+export function initialDraftFields(contract: Contract): Fields {
+  const fields = contract.fields as unknown as Fields;
+  const spec = buildDraftSpec(contract, null);
+  const needsAnnex = spec.sections.some((s) => s.fields.some((f) => f.kind === 'status-annex'));
+  if (!needsAnnex || fields.statusAnnex) return fields;
+  return { ...fields, statusAnnex: contract.contract_type === 'management' ? defaultManagementStatusAnnex() : defaultStatusAnnex() };
+}
+
+/** 送給 PUT 的 fields：只帶表單能改的最上層欄位。押租金兩項都沒填時是 null。 */
+export function draftPayload(spec: DraftSpec, fields: Fields): Fields {
+  const keys = new Set(specFields(spec).map((f) => f.path[0]).filter((k) => !k.startsWith('__')));
+  const payload: Fields = {};
+  for (const key of keys) payload[key] = fields[key] ?? null;
+  const keyMoney = payload.keyMoney;
+  if (isRecord(keyMoney) && keyMoney.amount == null && keyMoney.extraRent == null) payload.keyMoney = null;
+  return payload;
+}

@@ -54,7 +54,7 @@ MIL-73 的成果。欄位、範本與檢核由合約類型決定，共用流程�
 | `src/lib/master-lease-clauses.ts`、`src/lib/sublease-clauses.ts` | 住宅包租契約與住宅轉租契約條文（MIL-199）。條號與公告點次一一對應，每條帶公告點次。公告原文在 `docs/research/asset-mgmt-platform/legal-sources/` |
 | `src/lib/pdf-lease-family.ts` | 包租合約與轉租合約的 PDF。文件上印法定稱謂，不印「甲方」「乙方」。現況確認附件只有轉租合約，附件一只有包租合約範本 v4 起 |
 | `src/lib/mandate-schedule/` | 委託標的清單與委託範圍（MIL-74）：純函式、表 `contract_mandate_items`、repository，見該資料夾的 README |
-| （已移除）`src/components/contract-wizard/`、`src/lib/contract-list.ts` | 舊建約 wizard 的類型畫面登錄與清單欄名，在 #903 移除。新版的建立與編輯畫面由 issue #946 到 #951 補上，屆時再登錄各類型的畫面 |
+| （已移除）`src/components/contract-wizard/`、`src/lib/contract-list.ts` | 舊建約 wizard 的類型畫面登錄與清單欄名，在 #903 移除。新版的建立畫面是 #946 到 #948。草稿續編的欄位畫面是 #949，欄位清單在 `src/lib/contract-draft/spec.ts`，簽署區與確認送簽是 #950、#951 |
 
 ## 新增合約類型要做的事
 

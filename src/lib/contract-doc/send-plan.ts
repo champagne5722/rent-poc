@@ -3,6 +3,7 @@ import type { MandateItem } from '../mandate-schedule';
 import { reviewPeriodSendReasons } from '../send-preconditions';
 import { evaluateRouting } from '../signature-routing';
 import type { Contract } from '../types';
+import { annexKindOfBlocker, blockerAnchor, REVIEW_ANCHOR } from '../contract-draft/spec';
 import { fieldNames } from './party-names';
 
 // 草稿的送簽前判斷（#945）：還差哪些項目，與送簽確認視窗要列的簽署順序。
@@ -23,6 +24,8 @@ export interface DraftSendSigner {
 export interface DraftSendPlan {
   /** 送簽前還差的項目，一項一條，寫給使用者看。空陣列是可以送簽。 */
   blockers: string[];
+  /** 每個缺項的「繼續編輯」連結（#949），和 blockers 一一對應：有對應欄位時帶 `#錨點`，包租附件的缺項連到附件頁，沒有去處是 null。 */
+  links?: (string | null)[];
   /** 送簽後的簽署順序。規則表算不出來時是空陣列（原因列在 blockers）。 */
   signers: DraftSendSigner[];
 }
@@ -66,5 +69,23 @@ export function draftSendPlan({ contract, mandateItems, now }: DraftSendPlanInpu
   const missing = missingFields(contract, mandateItems);
   const { signers, reason } = signersOf(contract);
   const review = reviewPeriodSendReasons(contract, now).map((r) => r.message);
-  return { blockers: [...missing.map((label) => `${label}還沒填`), ...(reason ? [reason] : []), ...review], signers };
+  const base = `/contracts/${encodeURIComponent(contract.id)}`;
+  const fieldLink = (text: string): string => {
+    const annex = contract.contract_type === 'master_lease' ? annexKindOfBlocker(text) : null;
+    if (annex) return `${base}/attachments/${annex}`;
+    // 欄位形狀壞掉時（不是這份合約類型的欄位）算不出錨點，連到續編頁頂端
+    let anchor: string | null = null;
+    try {
+      anchor = blockerAnchor(contract, mandateItems, text);
+    } catch {
+      anchor = null;
+    }
+    return `${base}/edit${anchor ? `#${anchor}` : ''}`;
+  };
+  const missingTexts = missing.map((label) => `${label}還沒填`);
+  return {
+    blockers: [...missingTexts, ...(reason ? [reason] : []), ...review],
+    links: [...missing.map(fieldLink), ...(reason ? [null] : []), ...review.map(() => `${base}/edit#${REVIEW_ANCHOR}`)],
+    signers,
+  };
 }
