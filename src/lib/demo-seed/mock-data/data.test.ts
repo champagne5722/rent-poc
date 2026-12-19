@@ -376,12 +376,12 @@ describe('案件', () => {
     }
   });
 
-  it('P-06 包租期滿結案：有退租點交與點交證明；沒有押金結算單、退還證明與押金台帳；約定押金只當合約條件', () => {
+  it('P-06 包租期滿結案：屋主按結束此案件，沒有退租點交與點交證明；沒有押金結算單、退還證明與押金台帳；約定押金只當合約條件', () => {
     const p06 = caseOf('P-06');
     expect(p06).toMatchObject({ kind: 'master_lease', state: 'closed', step: 6, endedReason: 'term_expired' });
-    expect(p06.kind === 'master_lease' && p06.moveOut).toMatchObject({ status: 'confirmed', on: p06.termEnd });
+    expect(p06.kind === 'master_lease' && p06.moveOut).toBeUndefined();
     const k = contracts.find((x) => x.case === 'P-06')!;
-    expect(k.linkedDocuments!.map((d) => d.type)).toEqual(['handover_certificate']);
+    expect(k.linkedDocuments).toBeUndefined();
     for (const c of cases.filter((x) => x.kind === 'master_lease')) {
       expect(DEPOSIT_LEDGER.some((e) => e.case === c.code), c.code).toBe(false);
       expect(RECEIVABLES.some((e) => e.case === c.code), c.code).toBe(false);
@@ -390,10 +390,10 @@ describe('案件', () => {
     expect(['P-05', 'P-06'].every((code) => { const c = caseOf(code as CaseCode); return c.kind === 'master_lease' && c.agreedDeposit !== undefined; })).toBe(true);
   });
 
-  it('P-06 已結案時 S-06b 還在結算中：規則允許，結案只擋進行中（生效中）的轉租；S-06b 的租期沒有超出包租', () => {
+  it('P-06 已結案時底下的轉租都已結案（結束此案件的資料函式把結算中也算進行中，#1022 定案）；轉租的租期沒有超出包租', () => {
     const subs = cases.filter((c) => c.kind === 'sublease' && c.links.some((l) => l.prerequisite === 'P-06'));
     expect(subs.filter((c) => c.state === 'active')).toHaveLength(0);
-    expect(subs.map((c) => c.state).sort()).toEqual(['closed', 'settling']);
+    expect(subs.map((c) => c.state)).toEqual(['closed', 'closed']);
     for (const c of subs) expect(c.termEnd! <= caseOf('P-06').termEnd!).toBe(true);
   });
 
@@ -668,7 +668,8 @@ describe('案件', () => {
     const has = (kind: CaseRec['kind'], state: CaseState) => cases.some((c) => c.kind === kind && c.state === state);
     const required: Record<CaseRec['kind'], readonly CaseState[]> = {
       lease: ['draft', 'signing', 'active', 'move_out', 'settling', 'closed', 'aborted'],
-      sublease: ['draft', 'signing', 'active', 'settling', 'closed'],
+      // 轉租的結算中不在規格資料裡：S-06b 要先結案，P-06 才能結束此案件（#1022 定案）。結算中由租賃 L-06d 示範
+      sublease: ['draft', 'signing', 'active', 'closed'],
       management: ['draft', 'signing', 'active', 'terminated', 'expired'],
       master_lease: ['draft', 'signing', 'active', 'closed'],
       letting_mandate: ['draft', 'signing', 'active', 'expired'],
@@ -688,7 +689,7 @@ describe('案件', () => {
     };
     for (const kind of Object.keys(valid) as CaseRec['kind'][]) for (const s of allStates) if (valid[kind].includes(s) && !has(kind, s)) gaps.push([kind, s]);
     expect(gaps).toEqual([
-      ['sublease', 'aborted'], ['sublease', 'move_out'],
+      ['sublease', 'aborted'], ['sublease', 'move_out'], ['sublease', 'settling'],
       ['management', 'aborted'],
       ['master_lease', 'aborted'], ['master_lease', 'move_out'], ['master_lease', 'settling'],
       ['letting_mandate', 'aborted'], ['letting_mandate', 'terminated'],

@@ -11,9 +11,10 @@ import { seedInquiry, seedListing } from './listings';
 import { ownerRequests, requestSettledAt, seedRequest } from './requests';
 import { seedSigning } from './signing';
 import { seedHostMovables } from './movables';
-import { shiftDate, type SpecDate } from '../dates';
+import { addDays, shiftDate, type SpecDate } from '../dates';
 import { lifecycleOf, runLifecycle } from './lifecycle';
 import { draftFillAtOf, draftFillRecs, fillDraft } from './draft-fill';
+import { moveOutAt, moveOutTargetOf, runMoveOut, runReleaseAsOwner } from './move-out';
 
 // 示範資料的時間序（#856）。申請、案件、合約、刊登與詢問互相牽動：後來的申請會讓同一單位較早申請的物件列封存，
 // 案件的前提案件要在建案那一刻生效，刊登的資格讀當時的案件狀態，租賃送簽自動下架刊登。
@@ -99,6 +100,16 @@ export function buildOps(ctx: SeedCtx): Op[] {
     addContract(rec, (s, contractId) => leasePatch(ctx, rec, s, contractId));
     const life = lifecycleOf(ctx, rec);
     if (life) ops.push({ at: life.when, rank: RANK.after, label: `狀態 ${rec.code}`, run: () => runLifecycle(ctx, rec, life) });
+  }
+  // 結束：退租點交到結算與結案（租賃、轉租），結束此案件（租賃 L-06c、包租 P-06）。P-06 排在轉租結案之後：底下的轉租都結束了才放行
+  for (const rec of ctx.data.cases as readonly CaseRec[]) {
+    const target = moveOutTargetOf(rec);
+    if (target && (rec.kind === 'lease' || rec.kind === 'sublease')) {
+      ops.push({ at: moveOutAt(rec), rank: RANK.after, label: `退租 ${rec.code}`, run: () => runMoveOut(ctx, rec, target) });
+    }
+    const releaseAt = (code: CaseRec) => new Date(`${addDays(code.termEnd as SpecDate, 1)}T${code.kind === 'master_lease' ? '12' : '10'}:00:00+08:00`);
+    if (rec.kind === 'lease' && rec.endedBy === 'owner_ended') ops.push({ at: releaseAt(rec), rank: RANK.after, label: `結束 ${rec.code}`, run: () => runReleaseAsOwner(ctx, rec, releaseAt(rec)) });
+    if (rec.kind === 'master_lease' && rec.state === 'closed') ops.push({ at: releaseAt(rec), rank: RANK.after, label: `結束 ${rec.code}`, run: () => runReleaseAsOwner(ctx, rec, releaseAt(rec)) });
   }
   for (const rec of draftFillRecs(ctx)) {
     ops.push({ at: draftFillAtOf(ctx, rec), rank: RANK.after, label: `草稿 ${rec.code}`, run: guard(rec, () => fillDraft(ctx, rec)) });
