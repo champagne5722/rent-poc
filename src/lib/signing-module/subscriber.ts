@@ -94,7 +94,7 @@ export interface SigningSubscriber {
   ): Promise<unknown>;
 
   // 簽署標的沒有簽署任務時的撤回。不接受時拋 SigningRefusal。
-  voidWithoutTask(tx: OrgTx, subject: SigningSubject): Promise<void>;
+  voidWithoutTask(tx: OrgTx, subject: SigningSubject, reason?: string): Promise<void>;
 
   // 交易提交後、模組保存文件之後呼叫，失敗不回滾狀態。需要寫資料庫時自己開交易。
   afterCompleted(subject: SigningSubject): Promise<void>;

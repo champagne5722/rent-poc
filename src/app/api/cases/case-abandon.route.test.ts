@@ -282,7 +282,7 @@ describe('有舊合約的草稿與簽署中的案件', () => {
     const { caseId, contractId } = await selfManagedDraft();
     expect((await sendContract(req('POST'), ids(contractId))).status).toBe(200);
     expect(await stateOf(caseId)).toBe('signing');
-    expect((await voidContract(req('POST'), ids(contractId))).status).toBe(200);
+    expect((await voidContract(req('POST', { reason: '測試撤回' }), ids(contractId))).status).toBe(200);
     expect(await stateOf(caseId)).toBe('draft');
     const copied = await copyContract(req('POST'), ids(contractId));
     expect(copied.status).toBe(201);
@@ -322,7 +322,7 @@ describe('有舊合約的草稿與簽署中的案件', () => {
     expect(await counts(caseId)).toEqual(before);
     expect(await auditRows('case.abandon')).toEqual([]);
 
-    expect((await voidContract(req('POST'), ids(contractId))).status).toBe(200);
+    expect((await voidContract(req('POST', { reason: '測試撤回' }), ids(contractId))).status).toBe(200);
     expect((await abandon(caseId)).status).toBe(200);
     expect(await stateOf(caseId)).toBe('aborted');
   });
@@ -389,7 +389,7 @@ describe('委託無效後的代管租賃案件（凍結的兩個例外）', () =
     expect(await stateOf(caseId)).toBe('signing');
 
     // 撤回送簽是例外：合約已撤回，案件回草稿
-    const voided = await voidContract(req('POST'), ids(contractId));
+    const voided = await voidContract(req('POST', { reason: '測試撤回' }), ids(contractId));
     expect(voided.status).toBe(200);
     expect(await contractsOf(caseId)).toEqual([{ id: contractId, status: 'voided' }]);
     expect(await stateOf(caseId)).toBe('draft');

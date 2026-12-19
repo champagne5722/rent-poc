@@ -249,7 +249,7 @@ describe('任務未結束：簽署進度照常推進，交易提交後自動撤�
     expect((await inA((tx) => getCase(tx, caseId!)))?.state).toBe('signing');
 
     voidSpy.failWith = null;
-    const res = await voidRoute(new Request('http://localhost/x') as never, { params: Promise.resolve({ id }) });
+    const res = await voidRoute(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify({ reason: '測試撤回' }) }) as never, { params: Promise.resolve({ id }) });
     expect(res.status).toBe(200);
     expect((await inA((tx) => getCase(tx, caseId!)))?.state).toBe('draft');
   });
@@ -383,7 +383,7 @@ describe('自動撤回失敗：webhook 仍回 2xx，使用者手動撤回', () =
     await deliver('signed', PRACTITIONER_EMAIL, LAPSED_AT);
 
     voidSpy.failWith = null;
-    const res = await voidRoute(new Request('http://localhost/x') as never, { params: Promise.resolve({ id }) });
+    const res = await voidRoute(new Request('http://localhost/x', { method: 'POST', body: JSON.stringify({ reason: '測試撤回' }) }) as never, { params: Promise.resolve({ id }) });
     expect(res.status).toBe(200);
     expect(await statusOf(id)).toBe('voided');
     expect((await lapsesOf(id))[0].state).toBe('voided');

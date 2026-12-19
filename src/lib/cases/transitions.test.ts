@@ -177,7 +177,7 @@ describe('租賃案件：事件與 outbox', () => {
     });
   });
 
-  it('撤回回 draft，記 contract_voided', () => {
+  it('只有契約一份必要項目時，撤回回 draft，記 contract_voided', () => {
     const decision = decideCaseTransition(lease({ state: 'signing' }), INPUTS.contract_voided, NOW);
     expect(decision?.event.type).toBe('contract_voided');
   });
@@ -292,6 +292,14 @@ describe('包租案件：兩份必要文件全部完成才生效（ADR-0112 決�
   it('附件二被拒簽：契約書已完成時停在簽署中，兩份都沒有完成時回草稿', () => {
     expect(after(master('signing', 'completed', 'declined'), 'document_declined')).toBe('signing');
     expect(after(master('signing', 'voided', 'declined'), 'document_declined')).toBe('draft');
+  });
+
+  // data-model 4.1：撤回不直接指定案件狀態，看其他必要項目。撤回後案件回草稿或維持簽署中，都由推導決定（#943）
+  it('契約書被撤回：附件二在簽或已完成時案件維持簽署中，附件二還沒送簽時才回草稿', () => {
+    expect(after(master('signing', 'voided', 'signing'), 'contract_voided')).toBe('signing');
+    expect(after(master('signing', 'voided', 'completed'), 'contract_voided')).toBe('signing');
+    expect(after(master('signing', 'voided', 'draft'), 'contract_voided')).toBe('draft');
+    expect(after(master('signing', 'voided', 'declined'), 'contract_voided')).toBe('draft');
   });
 
   it('已生效的案件不接受文件事件', () => {

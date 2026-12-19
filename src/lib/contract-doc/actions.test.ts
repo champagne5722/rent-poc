@@ -52,6 +52,21 @@ describe('docActionKeys：合約狀態與權限對照', () => {
 });
 
 describe('visibleDocActionKeys：畫面接得上的操作', () => {
+  it('撤回與複製為新草稿已接上（#943）：簽署中有撤回，已撤回與已拒簽有複製，草稿與已完成都沒有', () => {
+    for (const status of ['awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord'] as const) expect(visibleDocActionKeys(status, base)).toContain('void');
+    for (const status of ['declined', 'voided'] as const) expect(visibleDocActionKeys(status, base)).toEqual(['copy', 'preview_pdf']);
+    for (const status of ['draft', 'completed'] as const) {
+      expect(visibleDocActionKeys(status, base)).not.toContain('void');
+      expect(visibleDocActionKeys(status, base)).not.toContain('copy');
+    }
+    // 案件成員與 viewer 看不到
+    for (const status of CONTRACT_STATUSES) {
+      const shown = visibleDocActionKeys(status, { ...base, canWrite: false });
+      expect(shown).not.toContain('void');
+      expect(shown).not.toContain('copy');
+    }
+  });
+
   it('草稿沒有繼續編輯：舊的建約頁已不再有路由，新版草稿續編（#949）接上前不顯示（#955）', () => {
     expect(visibleDocActionKeys('draft', base)).toEqual(['preview_pdf']);
   });
