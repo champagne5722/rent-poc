@@ -1,5 +1,5 @@
 import { caseModel, type CaseLinkKind } from '../case-model';
-import type { CaseDocumentType } from '../case-documents/repository';
+import { REQUIREMENT_OF, type CaseDocumentType } from '../case-documents/repository';
 
 // 附給承租人的文件副本（#929）：案件的文件宣告 enclosedCopies（例如轉租契約書附包租案件的附件二，條例第 29 條第 2 項），
 // 這裡把宣告換成「經哪一種前提關係、到前提案件找哪一種文件」。只讀業務定義，沒有 I/O。
@@ -11,7 +11,7 @@ export interface EnclosedCopySource {
   documentType: CaseDocumentType;
 }
 
-const isCaseDocumentType = (type: string): type is CaseDocumentType => type === 'sublease_consent' || type === 'property_disclosure';
+const isCaseDocumentType = (type: string): type is CaseDocumentType => Object.hasOwn(REQUIREMENT_OF, type);
 
 /**
  * 這種案件要附給承租人的文件。項目鍵是「前提案件的業務.項目」，前提關係由業務定義的 prerequisites 找到。

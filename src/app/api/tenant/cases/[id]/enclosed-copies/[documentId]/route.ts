@@ -19,7 +19,7 @@ export async function GET(_request: NextRequest, { params }: EnclosedCopyRouteCt
   return inTenantContext(async (rc) => {
     const result = await loadEnclosedCopy(rc, caseId, documentId, getFileStore('signed-document'));
     if (!result.ok) {
-      return result.reason === 'not_found' ? documentNotFound() : jsonError(404, '轉租同意確認書暫時無法下載，請聯絡包租業者');
+      return result.reason === 'not_found' ? documentNotFound() : jsonError(404, '這份文件沒有可下載的電子檔，請向包租業者索取');
     }
     return new Response(new Uint8Array(result.bytes), {
       headers: {

@@ -41,9 +41,9 @@ describe('承租人案件頁的轉租同意確認書', () => {
     expect(html).toContain('下載轉租同意確認書');
   });
 
-  it('沒有保存的已簽檔案：寫原因與該找誰，沒有下載連結', () => {
+  it('沒有可下載的電子檔（紙本簽署或取檔失敗）：寫該向誰索取，沒有下載連結', () => {
     const html = render(detail({ enclosedCopies: [{ id: DOC_ID, documentType: 'sublease_consent', downloadable: false }] }));
-    expect(html).toContain('暫時無法下載，請聯絡包租業者');
+    expect(html).toContain('沒有可下載的電子檔，請向包租業者索取');
     expect(html).not.toContain('enclosed-copies');
   });
 

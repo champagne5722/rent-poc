@@ -26,8 +26,9 @@ function TenantEnclosedCopies({ detail }: { detail: TenantCaseDetail }) {
             下載{ENCLOSED_COPY_LABEL}
           </Button>
         ) : (
+          // 紙本簽署的附件二印在包租契約書後面，沒有自己的電子檔；線上簽署取檔失敗時也是這樣
           <Typography.Text key={copy.id} type="secondary">
-            {ENCLOSED_COPY_LABEL}暫時無法下載，請聯絡包租業者。
+            {ENCLOSED_COPY_LABEL}沒有可下載的電子檔，請向包租業者索取。
           </Typography.Text>
         ),
       )}

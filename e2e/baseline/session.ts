@@ -94,7 +94,8 @@ export async function signIn(page: Page, email: string): Promise<string> {
     await expect(page.getByText('驗證碼已寄出')).toBeVisible({ timeout: 5_000 });
     const code = await readOtpFor(page, email);
     await page.keyboard.type(code);
-    await page.waitForURL((url) => !url.pathname.startsWith('/login') || url.search.includes('notice=no-identity'), { timeout: 15_000 });
+    // 網址換掉就算登入完成，不等落地頁載入：落地頁第一次編譯時 load 事件會超過 15 秒（例如承租人端 /tenant）
+    await page.waitForURL((url) => !url.pathname.startsWith('/login') || url.search.includes('notice=no-identity'), { timeout: 15_000, waitUntil: 'commit' });
   }).toPass({ timeout: 150_000 });
   return page.url();
 }

@@ -18,8 +18,11 @@ describe('enclosedCopySources', () => {
       for (const document of definition.documents.filter((d) => (d.enclosedCopies ?? []).length > 0)) {
         expect(document.appliesWhen, `${definition.kind} ${document.key}`).toBeUndefined();
         for (const key of document.enclosedCopies!) {
-          const prerequisite = definition.prerequisites.find((p) => p.caseKind === key.split('.')[0]);
+          const prerequisiteKind = key.split('.')[0];
+          const prerequisite = definition.prerequisites.find((p) => p.caseKind === prerequisiteKind);
           expect(prerequisite?.appliesWhen, `${definition.kind} ${key}`).toBeUndefined();
+          const source = BUSINESS_DEFINITIONS[prerequisiteKind as keyof typeof BUSINESS_DEFINITIONS].documents.find((d) => d.key === key);
+          expect(source?.appliesWhen, `${prerequisiteKind} ${key}`).toBeUndefined();
         }
       }
     }

@@ -174,7 +174,7 @@ describe('次承租人在自己的案件頁拿得到轉租同意確認書', () =
       ]);
       expect(await snap(await getCopy(req(), copyCtx(s.subleaseCaseId, s.consentId))), file).toEqual({
         status: 404,
-        body: JSON.stringify({ error: '轉租同意確認書暫時無法下載，請聯絡包租業者' }),
+        body: JSON.stringify({ error: '這份文件沒有可下載的電子檔，請向包租業者索取' }),
       });
     }
   });
