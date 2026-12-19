@@ -22,10 +22,13 @@ test('其他頁面第一次編譯新路由時，已開著的頁面不會整頁�
 
   const other = await (await newUserContext(browser, { storageState: 'e2e-results/.auth/state.json' })).newPage();
   for (const path of UNWARMED_PATHS) {
-    await other.goto(path).catch(() => undefined);
+    // 頁面要真的載入成功，編譯才算發生；失敗時這個測試量不到東西
+    const response = await other.goto(path);
+    expect(response?.status(), path).toBeLessThan(400);
     // 重載發生在編譯完成後的幾秒內
     await other.waitForTimeout(4_000);
   }
+  // 最後一頁編譯完後再等一段：重載沒有事件可等，只能等過它通常發生的時間再看有沒有發生
   await other.waitForTimeout(6_000);
   expect(navigations, '開著的登入頁被整頁重載').toEqual([]);
   // 頁面仍可操作：寄送驗證碼要 hydration 完成才會顯示結果（擋錯熱更新訊息時，表單會變成原生送出）

@@ -25,7 +25,7 @@ import {
   type Actor,
   type PracticeActor,
 } from '../helpers/business';
-import { clickToUrl, clickUntil, visit } from '../helpers/ui';
+import { clickToUrl, clickUntil, reload, visit } from '../helpers/ui';
 
 const EDIT_URL = /\/contracts\/[^/]+\/edit$/;
 
@@ -289,7 +289,7 @@ test('包租：契約書與轉租同意兩項都完成後才生效，並自動�
   // 附件二簽完：案件生效
   await openCase(pp, caseId);
   await signConsent(pp, caseId);
-  await visit(pp);
+  await reload(pp);
   await expect(pp.getByText('生效中').first()).toBeVisible();
 
   // 出租權源已自動登錄：同一個租賃單位的轉租案件建得起來，送簽預覽沒有「沒有轉租同意」的原因
