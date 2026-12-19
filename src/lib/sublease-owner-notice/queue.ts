@@ -65,6 +65,7 @@ export async function queueSubleaseOwnerNotice(tx: OrgTx, caseId: string, option
   const fields = contract.fields;
   const terms = fields.terms;
   const partyB = terms?.partyB;
+  // 範圍與通訊地址的取值規則，屋主讀四項的定義者函式有同一份：db/migrations/0327_owner_reads_sublease_notice.sql。兩處必須一起改
   const notice = buildSubleaseOwnerNotice({
     operatorName,
     propertyAddress: str(fields.propertyAddress),

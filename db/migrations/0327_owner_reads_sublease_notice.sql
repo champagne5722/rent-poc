@@ -12,7 +12,11 @@
 --   3. 已經記錄通知：業者記錄了系統外的書面通知（external_record），或平台寄出的那一封 email 已寄出（sent_at 有值）。
 --      只排入還沒寄出的通知不算。
 --   4. 通知對應的轉租合約已簽完。
--- 回傳的欄位固定是四項，沒有其他欄位。次承租人的通訊地址取通訊地址，沒有時取戶籍地址，都沒有時是空字串。
+-- 回傳的欄位固定是四項（範圍含位置說明 scope_note），沒有其他欄位。
+--   次承租人的通訊地址取通訊地址，沒有時取戶籍地址，都沒有時是空字串。
+--   範圍：terms.scope 是 part 才是一部，其他值與沒填都是全部。位置說明 scope_note 只在一部時有值，其他情形是 NULL。
+-- 這些取值規則與通知內容、寄出時的取值相同，兩處必須一起改：
+--   src/lib/sublease-owner-notice/content.ts（buildSubleaseOwnerNotice）、src/lib/sublease-owner-notice/queue.ts（排入通知時取契約欄位）。
 -- 沒有任何寫入路徑。函式結束時把 app.org_id 還原成呼叫者原本的值。
 
 CREATE FUNCTION org.owner_sublease_notice(p_case_id text)
@@ -41,12 +45,15 @@ BEGIN
   RETURN QUERY
   SELECT c.fields ->> 'propertyAddress',
          CASE WHEN c.fields #>> '{terms,scope}' = 'part' THEN 'part' ELSE 'whole' END,
-         c.fields #>> '{terms,scopeNote}',
+         CASE WHEN c.fields #>> '{terms,scope}' = 'part' THEN c.fields #>> '{terms,scopeNote}' END,
          c.fields ->> 'startDate',
          c.fields ->> 'endDate',
          c.fields ->> 'tenantName',
          coalesce(nullif(c.fields #>> '{terms,partyB,mailingAddress}', ''), nullif(c.fields #>> '{terms,partyB,registeredAddress}', ''), '')
     FROM org.cases k
+    -- 取這個案件最後一筆「已記錄」的通知，再以它的合約編號找合約。通知只在合約簽完後才能寫入（觸發器
+    -- org.sublease_owner_notices_before_insert 要求合約是案件目前的、已簽完的轉租合約），而送簽後合約內容凍結（content-freeze），
+    -- 所以通知列的合約就是屋主該看到的內容。下面再比一次 status = 'completed' 是多一層保險，不是主要的判定。
     JOIN LATERAL (
       SELECT n.contract_id
         FROM org.sublease_owner_notices n
