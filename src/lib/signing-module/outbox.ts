@@ -58,6 +58,8 @@ export interface OutboxRow {
   attempts: number;
   lastError: string | null;
   providerTaskRef: string | null;
+  // 重寄的收件人 email（小寫）。只有 resend_sign_task 列有值，排入時記下，重試時比對當前簽署人
+  targetEmail: string | null;
 }
 
 interface Row {
@@ -69,9 +71,10 @@ interface Row {
   attempts: number;
   last_error: string | null;
   provider_task_ref: string | null;
+  target_email: string | null;
 }
 
-const COLUMNS = 'id, action, subject_type, subject_id, status, attempts, last_error, provider_task_ref';
+const COLUMNS = 'id, action, subject_type, subject_id, status, attempts, last_error, provider_task_ref, target_email';
 
 const toRow = (r: Row): OutboxRow => ({
   id: r.id,
@@ -81,6 +84,7 @@ const toRow = (r: Row): OutboxRow => ({
   attempts: r.attempts,
   lastError: r.last_error,
   providerTaskRef: r.provider_task_ref,
+  targetEmail: r.target_email,
 });
 
 /**
@@ -90,15 +94,15 @@ const toRow = (r: Row): OutboxRow => ({
  */
 export async function enqueueOutbox(
   tx: OrgTx,
-  input: { action: OutboxAction; subject: OutboxSubject; sending?: boolean },
+  input: { action: OutboxAction; subject: OutboxSubject; sending?: boolean; targetEmail?: string },
 ): Promise<{ row: OutboxRow; created: boolean }> {
   const sending = input.sending === true;
   const { rows } = await tx.query<Row>(
-    `INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status, attempts, updated_at)
-     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, now())
+    `INSERT INTO org.outbox (id, org_id, action, subject_type, subject_id, status, attempts, target_email, updated_at)
+     VALUES ($1, current_setting('app.org_id', true), $2, $3, $4, $5, $6, $7, now())
      ON CONFLICT DO NOTHING
      RETURNING ${COLUMNS}`,
-    [newUlid(), input.action, input.subject.type, input.subject.id, sending ? 'sending' : 'pending', sending ? 1 : 0],
+    [newUlid(), input.action, input.subject.type, input.subject.id, sending ? 'sending' : 'pending', sending ? 1 : 0, input.targetEmail ?? null],
   );
   if (rows[0]) return { row: toRow(rows[0]), created: true };
 
@@ -108,6 +112,11 @@ export async function enqueueOutbox(
     [input.subject.type, input.subject.id, input.action],
   );
   return { row: toRow(open.rows[0]), created: false };
+}
+
+/** 進行中的重寄改對準新的收件人（已有一列在重試、當前簽署人已換人時）。 */
+export async function retargetOutbox(tx: OrgTx, id: string, targetEmail: string): Promise<void> {
+  await tx.query('UPDATE org.outbox SET target_email = $2, updated_at = now() WHERE id = $1', [id, targetEmail]);
 }
 
 /**
@@ -182,8 +191,10 @@ export async function failOutbox(
   row: Pick<OutboxRow, 'id' | 'action' | 'attempts'>,
   error: string,
   providerTaskRef?: string,
+  // false：這次失敗不值得自動重試（例如服務商限制頻率），直接轉 failed，由使用者稍後自己再按
+  retry = true,
 ): Promise<OutboxStatus> {
-  const status: OutboxStatus = !RETRYABLE[row.action]
+  const status: OutboxStatus = !RETRYABLE[row.action] || !retry
     ? 'failed'
     : row.attempts > OUTBOX_MAX_RETRIES
       ? 'dead'

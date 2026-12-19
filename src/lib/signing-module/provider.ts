@@ -109,7 +109,8 @@ export interface SigningProvider {
     options?: CreateTaskOptions;
   }): Promise<{ taskRef: string }>;
   getSignLink(taskRef: string, email: string, redirectUrl?: string): Promise<string>;
-  resend(taskRef: string): Promise<void>;
+  // 重寄通知信給指定的簽署人（當前待簽方）。服務商以任務編號加 email 定位收件人。
+  resend(taskRef: string, email: string): Promise<void>;
   voidTask(taskRef: string): Promise<void>;
   // 下載任務的文件本體。失敗時拋出的訊息會記進保存失敗紀錄。
   downloadFile(taskRef: string, kind: ContractFileKind): Promise<Uint8Array>;

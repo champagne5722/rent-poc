@@ -9,7 +9,7 @@
 // 本機試跑：DEMO_ORIGIN=http://127.0.0.1:<port> 並且不設密碼（本機沒有 Basic Auth）。
 import { appendFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-import { authHeadersFor, basicAuthHeader, failedItems, installOriginAuth, isPdf, parseOtpCode, renderSummary, runCheck } from './demo-acceptance-core.mjs';
+import { authHeadersFor, basicAuthHeader, failedItems, installOriginAuth, isPdf, parseOtpCode, renderSummary, runCheck, sandboxSigningFlow } from './demo-acceptance-core.mjs';
 
 const ORIGIN = (process.env.DEMO_ORIGIN ?? '').replace(/\/$/, '');
 const USER = process.env.DEMO_VERIFY_USER ?? '';
@@ -50,6 +50,9 @@ const newContext = async () => {
 
 /** page.request 不經 context.route，所以呼叫同一個 helper 補標頭。 */
 const apiGet = (page, path) => page.request.get(path, { headers: authHeadersFor(new URL(path, ORIGIN).href, AUTH) });
+const apiPost = (page, path) => page.request.post(path, { headers: authHeadersFor(new URL(path, ORIGIN).href, AUTH) });
+/** 回 { status, body }。body 不是 JSON 時是 null。 */
+const asJson = async (response) => ({ status: response.status(), body: await response.json().catch(() => null) });
 
 async function fetchLogin(withAuth) {
   const url = `${ORIGIN}/login`;
@@ -185,6 +188,32 @@ await check('下載已簽 PDF', async () => {
     }
   }
   throw new Error(tried.length > 0 ? `已簽 PDF 的下載回應 ${tried.join('、')}，內容不是 PDF` : '三個帳號的案件裡都找不到已簽 PDF 的下載連結');
+}, ['a.admin 登入', 'haoju.admin 登入', 'lin 登入']);
+
+// #1026：示範站必須連到點點簽沙盒。找一份簽署中的合約，取得簽署連結（任務真的建在沙盒），再重寄簽署通知。
+// 三個帳號各試一遍，因為簽署中的合約分屬不同組織。「簽完到合約生效」不在這裡：見 docs/deployment.md 的「部署後驗收」。
+await check('點點簽沙盒：簽署連結與重寄', async () => {
+  const errors = [];
+  for (const key of ['admin', 'haoju', 'lin']) {
+    const { page } = sessions[key];
+    try {
+      const outcome = await sandboxSigningFlow({
+        meta: async () => asJson(await apiGet(page, '/api/meta')),
+        listContracts: async () => {
+          const { status, body } = await asJson(await apiGet(page, '/api/contracts'));
+          if (status !== 200) throw new Error(`合約列表回應 ${status}`);
+          return body?.data ?? [];
+        },
+        getSignLink: async (id) => asJson(await apiGet(page, `/api/contracts/${id}/sign-link`)),
+        resend: async (id) => asJson(await apiPost(page, `/api/contracts/${id}/resend`)),
+      });
+      return outcome.skip ? { skip: outcome.skip } : undefined;
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  // 「沒有簽署中的合約」只代表這個帳號沒有，不蓋過其他帳號的真正原因
+  throw new Error(errors.find((m) => !m.startsWith('沒有簽署中的合約')) ?? errors[0]);
 }, ['a.admin 登入', 'haoju.admin 登入', 'lin 登入']);
 
 await check('前台租屋頁的地圖載入完成', async () => {

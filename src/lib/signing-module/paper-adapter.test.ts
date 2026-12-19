@@ -48,6 +48,6 @@ describe('紙本 adapter', () => {
   it('簽署連結與重寄回固定的訊息', async () => {
     const provider = createPaperProvider({ readScan: async () => scan });
     await expect(provider.getSignLink('ref-1', 'tenant@example.com')).rejects.toThrow(provider.unsupported.signLink);
-    await expect(provider.resend('ref-1')).rejects.toThrow(provider.unsupported.resend);
+    await expect(provider.resend('ref-1', 'tenant@example.com')).rejects.toThrow(provider.unsupported.resend);
   });
 });
