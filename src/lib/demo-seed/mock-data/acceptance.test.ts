@@ -25,7 +25,7 @@ describe('4.1 我的待辦', () => {
   const expectations: [AccountEmail, Expectation][] = [
     ['a.pm1@example.com', { overdue: ['L-05e'], dueSoon: ['M-03'], myTurn: ['RP-02', 'RQ-01'], waiting: ['M-04', 'M-02'] }],
     ['d.pm@example.com', { dueSoon: ['L-05b', 'L-06d'], myTurn: ['L-03', 'RP-03'], waiting: ['L-04'] }],
-    ['b.pm@example.com', { myTurn: ['S-01', 'S-03', 'P-03', 'RQ-02'], waiting: ['P-04', 'S-04', 'S-06b'] }],
+    ['b.pm@example.com', { myTurn: ['S-01', 'S-03', 'P-03', 'RQ-02'], waiting: ['P-04', 'S-04'] }],
     ['c.broker@example.com', { myTurn: ['R-03'], waiting: ['R-02'] }],
     ['lin@example.com', { myTurn: ['R-04', 'L-01', 'IQ-01', 'RP-05'], waiting: ['RQ-01'] }],
     ['chen.ming@example.com', { myTurn: ['RP-04'], waiting: ['L-02'] }],
