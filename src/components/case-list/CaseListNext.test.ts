@@ -3,6 +3,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { AccountEmail } from '@/lib/demo-seed/mock-data/codes';
+import { buildListView, defaultViewState } from '@/lib/list-workspace/view';
+import { subjectStateOfContract } from '@/lib/case-store/documents';
+import type { CaseListRow } from '@/lib/case-list/row';
+import type { ListRule } from '@/lib/list-workspace/types';
 import { DEMO_CASE_ACCOUNTS, demoCaseRows } from '@/lib/demo-seed/mock-data/case-list-rows';
 import { readRepoFile } from '@/lib/ui-structure/source-scan';
 import CaseListNext, { caseListConfig, type CaseListNextProps } from './CaseListNext';
@@ -92,3 +96,121 @@ describe('新版案件列表', () => {
     expect(src).not.toMatch(/deriveSpineStep|deriveDocumentItems|deriveBlockers|deriveSigningProgress/);
   });
 });
+
+// 文件狀態篩選（#953，規格 #994）。測試縫是篩選的純函式：給定列與條件，哪些列被留下。
+describe('文件狀態篩選', () => {
+  const [template] = rowsOf('d.admin@example.com');
+  const mk = (id: string, documentStates: CaseListRow['documentStates'], over: Partial<CaseListRow> = {}): CaseListRow => ({ ...template, id, documentStates, ...over });
+  const config = caseListConfig([template], 'd.admin@example.com');
+  const docRule = (value: string[]): ListRule => ({ path: ['documentState'], operator: 'is_any_of', value });
+  const idsOf = (rows: CaseListRow[], filters: ListRule[]) =>
+    buildListView(config, rows, { ...defaultViewState(config), filters }).sections.flatMap((s) => s.rows.map((r) => r.id)).sort();
+
+  const rows = [
+    mk('draft', ['draft']),
+    mk('signing', ['signing']),
+    mk('done', ['completed']),
+    mk('declined', ['declined']),
+    mk('voided', ['voided']),
+    mk('mixed', ['completed', 'signing']),
+    mk('none', []),
+    mk('other-org', [], { host: '別家業者' }),
+  ];
+
+  it('篩選欄位「文件狀態」是多選，選項依序為草稿、簽署中、已完成、已拒簽、已撤回，只有「是」一個運算子', () => {
+    const field = config.filters.find((f) => f.id === 'documentState');
+    expect(field).toMatchObject({ kind: 'select', label: '文件狀態', isOnly: true });
+    expect(field?.kind === 'select' && field.options.map((o) => o.label)).toEqual(['草稿', '簽署中', '已完成', '已拒簽', '已撤回']);
+  });
+
+  it.each([
+    ['draft', ['draft']],
+    ['signing', ['signing', 'mixed']],
+    ['completed', ['done', 'mixed']],
+    ['declined', ['declined']],
+    ['voided', ['voided']],
+  ])('只選「%s」：案件裡任一份文件是這個狀態就列出', (state, ids) => {
+    expect(idsOf(rows, [docRule([state])])).toEqual([...ids].sort());
+  });
+
+  it('複選是「或」', () => {
+    expect(idsOf(rows, [docRule(['signing', 'declined'])])).toEqual(['declined', 'mixed', 'signing']);
+  });
+
+  it('沒有簽署標的的項目不算任何狀態；沒有文件資料的列（別組織主辦）選了任何狀態都不列出', () => {
+    for (const state of ['draft', 'signing', 'completed', 'declined', 'voided']) {
+      const hit = idsOf(rows, [docRule([state])]);
+      expect(hit).not.toContain('none');
+      expect(hit).not.toContain('other-org');
+    }
+  });
+
+  it('沒選任何值時條件不生效，所有列都在', () => {
+    expect(idsOf(rows, [docRule([])])).toHaveLength(rows.length);
+  });
+
+  it('與既有條件是「且」', () => {
+    const rs = [mk('a', ['signing'], { kind: 'lease' }), mk('b', ['signing'], { kind: 'management' }), mk('c', ['draft'], { kind: 'lease' })];
+    const kind: ListRule = { path: ['kind'], operator: 'is_any_of', value: ['lease'] };
+    expect(idsOf(rs, [docRule(['signing']), kind])).toEqual(['a']);
+    const host: ListRule = { path: ['keyword'], operator: 'contains', value: 'zzz-沒有這個字' };
+    expect(idsOf(rs, [docRule(['signing']), host])).toEqual([]);
+  });
+
+  it('在「進行中」「全部」「已結束」三個檢視下都能套用', () => {
+    const rs = [mk('n', ['signing'], { statusClass: 'not_started' }), mk('p', ['signing'], { statusClass: 'in_progress' }), mk('e', ['signing'], { statusClass: 'ended' }), mk('x', ['draft'], { statusClass: 'ended' })];
+    const expected: Record<string, string[]> = { active: ['n', 'p'], all: ['e', 'n', 'p'], ended: ['e'] };
+    for (const preset of config.presets) {
+      const state = { ...defaultViewState(config), ...preset.state, filters: [...(preset.state.filters ?? []), docRule(['signing'])] };
+      const ids = buildListView(config, rs, state).sections.flatMap((s) => s.rows.map((r) => r.id)).sort();
+      expect(ids).toEqual(expected[preset.id]);
+    }
+  });
+
+  it('篩到沒有結果時，隱藏的列數等於被篩掉的列數', () => {
+    const result = buildListView(config, [mk('a', ['draft'])], { ...defaultViewState(config), filters: [docRule(['declined'])] });
+    expect(result).toMatchObject({ shown: 0, hidden: 1 });
+  });
+});
+
+// 與舊合約列表一致（#953）。舊篩選邏輯取自 `git show 3e68cd804^:src/lib/contract-list.ts` 的 matchesFilter：
+// 「簽署中」是三種待簽署狀態合併，其餘狀態各自精確比對。這裡用固定的七種合約狀態當資料，兩邊的結果必須相同。
+describe('只看合約文件時，文件狀態的結果與舊合約列表一致', () => {
+  const CONTRACT_STATUSES = ['draft', 'awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord', 'completed', 'declined', 'voided'];
+  const oldFilter = (status: string, filter: 'signing' | 'draft' | 'completed' | 'declined' | 'voided') =>
+    filter === 'signing' ? ['awaiting_tenant', 'awaiting_practitioner', 'awaiting_landlord'].includes(status) : status === filter;
+
+  const [template] = rowsOf('d.admin@example.com');
+  const config = caseListConfig([template], 'd.admin@example.com');
+  const rows: CaseListRow[] = CONTRACT_STATUSES.map((status) => ({ ...template, id: status, documentStates: [subjectStateOfContract(status)] }));
+
+  it.each(['draft', 'signing', 'completed', 'declined', 'voided'] as const)('篩「%s」', (filter) => {
+    const filters: ListRule[] = [{ path: ['documentState'], operator: 'is_any_of', value: [filter] }];
+    const now = buildListView(config, rows, { ...defaultViewState(config), filters }).sections.flatMap((s) => s.rows.map((r) => r.id)).sort();
+    const before = CONTRACT_STATUSES.filter((s) => oldFilter(s, filter)).sort();
+    expect(now).toEqual(before);
+  });
+});
+
+describe('列帶著文件簽署狀態與案件起日（#953）', () => {
+  it('示範列：每一列都有 termStart 與 documentStates，沒有簽署標的的項目不出現', () => {
+    for (const { email } of DEMO_CASE_ACCOUNTS) {
+      for (const r of rowsOf(email)) {
+        expect(r).toHaveProperty('termStart');
+        expect(Array.isArray(r.documentStates)).toBe(true);
+        for (const s of r.documentStates) expect(['draft', 'signing', 'completed', 'declined', 'voided']).toContain(s);
+      }
+    }
+    const all = DEMO_CASE_ACCOUNTS.flatMap((a) => rowsOf(a.email));
+    expect(all.some((r) => r.documentStates.length > 0)).toBe(true);
+    expect(all.some((r) => r.termStart !== null)).toBe(true);
+  });
+
+  it('示範列：別組織主辦的列（屋主帳號看到的）沒有文件資料', () => {
+    const owner = rowsOf('chen.ming@example.com');
+    const foreign = owner.filter((r) => r.host !== '陳家');
+    expect(foreign.length).toBeGreaterThan(0);
+    for (const r of foreign) expect(r.documentStates).toEqual([]);
+  });
+});
+

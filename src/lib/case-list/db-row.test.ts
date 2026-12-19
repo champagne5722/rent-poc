@@ -102,6 +102,34 @@ describe('caseListRowOf', () => {
   });
 });
 
+describe('caseListRowOf：文件簽署狀態與起日（#953）', () => {
+  const doc = (requirementKey: string, state: DbCaseInput['documents'][number]['state']): DbCaseInput['documents'][number] => ({ requirementKey, completionMethod: 'online', state, deliveredOn: null });
+
+  it('帶案件的起日；沒有起日是 null', () => {
+    expect(caseListRowOf({ ...base, termStart: '2026-01-01', termEnd: '2026-12-31' }, NOW).termStart).toBe('2026-01-01');
+    expect(caseListRowOf({ ...base, termStart: null }, NOW).termStart).toBeNull();
+  });
+
+  it('主辦組織的列：每份有簽署標的的文件的原始簽署狀態都放上列（等簽的各種情況在資料庫轉換時已歸為簽署中）', () => {
+    const row = caseListRowOf({ ...base, state: 'signing', documents: [doc('management.contract', 'signing')] }, NOW);
+    expect(row.documentStates).toEqual(['signing']);
+  });
+
+  it('沒有簽署標的的項目不算任何狀態', () => {
+    expect(caseListRowOf({ ...base, documents: [doc('management.contract', null)] }, NOW).documentStates).toEqual([]);
+    expect(caseListRowOf(base, NOW).documentStates).toEqual([]);
+  });
+
+  it('不認得的文件項目不放上列', () => {
+    expect(caseListRowOf({ ...base, documents: [doc('nope.contract', 'draft')] }, NOW).documentStates).toEqual([]);
+  });
+
+  it('別組織主辦的列沒有文件資料：不放任何狀態', () => {
+    const row = caseListRowOf({ ...base, isHost: false, documents: [doc('management.contract', 'completed')] }, NOW);
+    expect(row.documentStates).toEqual([]);
+  });
+});
+
 describe('assetTitleOf', () => {
   it('名稱與地址相同時只寫一次；不同時照原樣', () => {
     expect(assetTitleOf('臺北市文山區興隆路二段 88 號（臺北市文山區興隆路二段 88 號）')).toBe('臺北市文山區興隆路二段 88 號');
