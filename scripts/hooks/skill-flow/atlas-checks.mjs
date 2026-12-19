@@ -1,5 +1,5 @@
 // S1-08、S1-09、S1-10：圖的答案與設計圖冊（#666，規格 #658「第一段：圖與設計圖冊」）。
-// S1-08：定案留言必須有一行記下圖的答案與使用者原話。關票之前查。
+// S1-08：定案留言必須有一行記下圖的答案，附使用者原話，或主控定案的理由與「影響商業走向：否」（#1014）。關票之前查。
 // S1-09：答「畫，放圖冊」的票，圖冊目錄必須有一列的「依據」含這張票。關票之前查。
 // S1-10：圖冊目錄每一列，「依據」的票必須有一筆「畫，放圖冊」的答案。改目錄的提交之前查。
 // 不依賴 Claude Code。每道檢查是 { id, evaluate }，交給 runCheck。GitHub 查詢與目錄讀取可注入，測試不連線。
@@ -23,18 +23,70 @@ export const ANSWERS = [
 const ANSWER_LINE = /^[\s>*\-+]*(?:\*\*)?圖的答案(?:\*\*)?\s*[:：]\s*(?:\*\*)?(.*)$/;
 const QUOTE = /[「『“"]([^」』”"]+)[」』”"]/;
 
+/** 主控定案只接受這兩種答案。「畫，放圖冊」一律要使用者原話（#624、#658：圖冊只放使用者說要放的圖）。 */
+const MASTER_ANSWERS = ['none', 'draw-no-atlas'];
+const IMPACT = /影響商業走向\s*[:：]\s*(?:\*\*)?\s*(是|否)(?![是否])/;
+
 /**
- * 解析一行。回傳 { answer, quote }，不合格式時回傳 null。
- * 格式：`圖的答案：<三種答案之一>。使用者原話：「<原話>」`。原話必須有內容。
+ * 分析一行。不是答案行回傳 null。
+ * 合格回傳 { answer, source: 'user' | 'master', quote }。quote 是使用者原話或主控的理由。
+ * 不合格回傳 { problem }，problem 是原因：no-quote、master-no-reason、master-impact-missing、master-impact-yes、master-atlas、unknown-answer。
  */
-export function parseAnswerLine(line) {
+function analyzeAnswerLine(line) {
   const m = String(line).match(ANSWER_LINE);
   if (!m) return null;
   const rest = m[1].replace(/,/g, '，').trimStart();
   const found = ANSWERS.find((a) => rest.startsWith(a.label));
-  if (!found) return null;
-  const quote = rest.slice(found.label.length).match(QUOTE)?.[1]?.trim();
-  return quote ? { answer: found.key, quote } : null;
+  if (!found) return { problem: 'unknown-answer' };
+  const tail = rest.slice(found.label.length);
+  // 只有「主控定案：」（含冒號）才走主控定案路徑。「照主控定案」這類字樣照舊當使用者原話。
+  const masterAt = tail.search(/主控定案\s*[:：]/);
+  // 找「原話：」與「影響商業走向」之前，先去掉主控定案的理由（引號內的字不算欄位）。
+  const outside = masterAt < 0 ? tail : tail.replace(/主控定案\s*[:：]\s*[「『“"][^」』”"]*[」』”"]/, '');
+  const userAt = outside.search(/原話\s*[:：]/);
+  if (masterAt < 0 || userAt >= 0) {
+    const quote = outside.slice(Math.max(userAt, 0)).match(QUOTE)?.[1]?.trim();
+    return quote ? { answer: found.key, source: 'user', quote } : { problem: 'no-quote' };
+  }
+  const reason = tail.match(/主控定案\s*[:：]\s*[「『“"]([^」』”"]*)[」』”"]/)?.[1]?.trim();
+  if (!reason) return { problem: 'master-no-reason' };
+  const impact = outside.match(IMPACT)?.[1];
+  if (!impact) return { problem: 'master-impact-missing' };
+  if (impact === '是') return { problem: 'master-impact-yes' };
+  if (!MASTER_ANSWERS.includes(found.key)) return { problem: 'master-atlas' };
+  return { answer: found.key, source: 'master', quote: reason };
+}
+
+/**
+ * 解析一行。回傳 { answer, source, quote }，不合格式時回傳 null。
+ * 兩種合格寫法（規格 #1012，規則的正本在 docs/agents/workflow.md「畫圖的流程」）：
+ * 使用者回答：`圖的答案：<三種答案之一>。使用者原話：「<原話>」`。原話必須有內容。
+ * 主控定案：`圖的答案：<不畫或畫，不放圖冊>。主控定案：「<理由>」。影響商業走向：否`。理由必須有內容。
+ */
+export function parseAnswerLine(line) {
+  const a = analyzeAnswerLine(line);
+  return a && !a.problem ? a : null;
+}
+
+/** 各種不合格原因的白話，S1-08 的訊息用。 */
+const PROBLEM_TEXT = {
+  'master-no-reason': '主控定案的答案行沒有理由。「主控定案：「…」」的引號裡必須有內容。',
+  'master-impact-missing': '主控定案的答案行沒有寫「影響商業走向：否」。',
+  'master-impact-yes': '答案行寫了「影響商業走向：是」，但只有主控定案。影響商業走向的圖必須用使用者原話的寫法。',
+  'master-atlas': '主控定案只接受「不畫」與「畫，不放圖冊」。「畫，放圖冊」必須用使用者原話的寫法，因為圖冊只放使用者說要放的圖。',
+  'no-quote': '答案行沒有使用者原話，或原話是空的。',
+};
+
+/** 這批留言的定案留言裡，不合格的答案行的原因（去重）。 */
+export function answerProblems(comments) {
+  const out = new Set();
+  for (const c of (comments ?? []).filter(isDecisionComment)) {
+    for (const line of String(c.body).split('\n')) {
+      const a = analyzeAnswerLine(line);
+      if (a?.problem && PROBLEM_TEXT[a.problem]) out.add(a.problem);
+    }
+  }
+  return [...out];
 }
 
 /** 留言是不是定案留言。 */
@@ -268,6 +320,7 @@ export async function atlasRowProblems(text, map, commentsOf) {
   return bad;
 }
 
+const WORKFLOW_RULE = 'docs/agents/workflow.md 的「畫圖的流程」';
 const ANSWER_HELP = '答案只有三種：「不畫」、「畫，不放圖冊」、「畫，放圖冊」。';
 const closeOps = (event) => (event?.tool_name === 'Bash' && typeof event.tool_input?.command === 'string' ? safeOps(event.tool_input.command, (t) => (['close', 'comment'].includes(detectCheckpoint(t)) ? detectCheckpoint(t) : null), event) : []);
 export const commitOps = (event) => (event?.tool_name === 'Bash' && typeof event.tool_input?.command === 'string' ? safeOps(event.tool_input.command, (t) => (isGitCommit(t) ? 'commit' : null), event) : []);
@@ -362,11 +415,14 @@ export function createAtlasChecks({ fetchComments = ghFetchComments, readAtlas =
           violation: true,
           reason: 'no-answer-line',
           message: [
-            `關票被擋下（S1-08）：#${n} 的定案留言沒有「圖的答案」那一行，或那一行沒有使用者原話。`,
-            '補法：用 gh issue comment 補一則以【定案】開頭的留言，內含這一行：',
-            '圖的答案：<答案>。使用者原話：「<使用者說的話>」',
+            `關票被擋下（S1-08）：#${n} 的定案留言沒有合格的「圖的答案」那一行。`,
+            ...answerProblems(cs).map((p) => `原因：${PROBLEM_TEXT[p]}`),
+            '補法：用 gh issue comment 補一則以【定案】開頭的留言，內含下列兩種寫法之一：',
+            '寫法一，使用者回答（影響商業走向的圖必須用這一種）：圖的答案：<答案>。使用者原話：「<使用者說的話>」',
+            '寫法二，主控定案：圖的答案：<答案>。主控定案：「<理由>」。影響商業走向：否',
             ANSWER_HELP,
-            '原話必須是使用者在對話裡說的。補完後重新關票。',
+            '寫法二的答案只能是「不畫」或「畫，不放圖冊」，理由必須有內容。原話必須是使用者在對話裡說的。',
+            `什麼算影響商業走向，以及何時要問使用者：${WORKFLOW_RULE}。補完後重新關票。`,
           ].join('\n'),
         };
       });
