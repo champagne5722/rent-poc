@@ -8,13 +8,13 @@ const op = (capabilities: FlowActionViewer['capabilities'], orgId = 'X'): FlowAc
 const c = (kind: FlowActionCase['kind'], state: FlowActionCase['state'], hostOrg = 'X'): FlowActionCase => ({ kind, state, hostOrg });
 
 describe('發起流動', () => {
-  it('屋主組織：租賃、委託管理、委託租賃、包租，依這個順序', () => {
-    expect(availableFlowActions(owner, [[]])).toEqual(['lease', 'management', 'letting_mandate', 'master_lease']);
+  it('屋主組織：租賃、委託管理、委託租賃，依這個順序；包租案件只有執業主體組織主辦，屋主不列（#947）', () => {
+    expect(availableFlowActions(owner, [[]])).toEqual(['lease', 'management', 'letting_mandate']);
   });
 
   it('同一單位已有進行中的同種專屬期間案件時不列；已結束的不擋', () => {
-    expect(availableFlowActions(owner, [[c('management', 'active'), c('letting_mandate', 'draft'), c('master_lease', 'signing')]])).toEqual(['lease']);
-    expect(availableFlowActions(owner, [[c('management', 'expired'), c('letting_mandate', 'aborted'), c('master_lease', 'closed')]])).toEqual(['lease', 'management', 'letting_mandate', 'master_lease']);
+    expect(availableFlowActions(owner, [[c('management', 'active'), c('letting_mandate', 'draft')]])).toEqual(['lease']);
+    expect(availableFlowActions(owner, [[c('management', 'expired'), c('letting_mandate', 'aborted')]])).toEqual(['lease', 'management', 'letting_mandate']);
   });
 
   it('租賃不是專屬期間案件，已有租約也能再新增', () => {
@@ -37,6 +37,19 @@ describe('發起流動', () => {
     expect(availableFlowActions(op(['master_lease_business']), [[c('master_lease', 'signing')]])).toEqual([]);
     expect(availableFlowActions(op(['master_lease_business']), [[c('master_lease', 'active', 'OTHER')]])).toEqual([]);
     expect(availableFlowActions(op(['master_lease_business']), [[]])).toEqual([]);
+  });
+
+  it('包租業者：有已接受的住宅包租申請涵蓋的單位，且那個單位還沒有進行中的包租案件時列包租（#947）', () => {
+    const mlb = op(['master_lease_business']);
+    expect(availableFlowActions(mlb, [[]], [true])).toEqual(['master_lease']);
+    expect(availableFlowActions(mlb, [[]], [false])).toEqual([]);
+    expect(availableFlowActions(mlb, [[c('master_lease', 'signing')]], [true])).toEqual([]);
+    expect(availableFlowActions(mlb, [[c('master_lease', 'aborted')]], [true])).toEqual(['master_lease']);
+    expect(availableFlowActions(mlb, [[c('master_lease', 'active')], []], [true, true])).toEqual(['master_lease', 'sublease']);
+  });
+
+  it('沒有包租業別的業者，申請再多也不列包租', () => {
+    expect(availableFlowActions(op(['rental_management']), [[]], [true])).toEqual(['lease']);
   });
 
   it('業者沒有業別時沒有動作', () => {

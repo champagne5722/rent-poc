@@ -108,6 +108,8 @@ export interface LiveAssetInput {
   listedSince?: ReadonlyMap<string, string>;
   /** 租賃單位上未完成的修繕紀錄的報修日（#937）。只含呼叫者讀得到的紀錄。 */
   openRepairs?: ReadonlyMap<string, readonly string[]>;
+  /** 呼叫者有已接受的住宅包租申請涵蓋的租賃單位（#947）。包租案件從這份申請建立，所以只有這些單位的物件列「新增包租案件」。 */
+  masterLeaseRequestUnitIds?: ReadonlySet<string>;
 }
 
 const RENTAL_MODE_LABEL: Record<RentalMode, string> = {
@@ -269,6 +271,7 @@ function propertyRow(p: LiveProperty, input: LiveAssetInput, now: Date, unitMova
   const actions = availableFlowActions(
     viewer,
     p.units.map((u) => onProperty.filter((c) => c.unitIds.includes(u.rentalUnitId)).map((c) => ({ kind: c.kind, state: c.state, hostOrg: c.hostOrgId }))),
+    p.units.map((u) => input.masterLeaseRequestUnitIds?.has(u.rentalUnitId) === true),
   ).map((kind) => ({ kind, label: `新增${caseNameOf(kind)}` }));
 
   const layoutText = p.size === null ? p.type : `${p.type} ${p.size} 坪`;

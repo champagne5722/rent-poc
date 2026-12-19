@@ -36,14 +36,43 @@ describe('submitNewCase（#946）', () => {
   });
 });
 
+describe('submitNewCase：包租與轉租（#947）', () => {
+  const RID = '01JABCDEFGHJKMNPQRSTVWXYZ1';
+  it('包租案件：送來源申請，成功時回文件頁', async () => {
+    const fetcher = vi.fn(async () => json(201, { data: { id: 'C2' } }));
+    const result = await submitNewCase({ propertyId: ID, kind: 'master_lease', requestId: RID }, fetcher);
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts', expect.objectContaining({ body: JSON.stringify({ property_id: ID, case_kind: 'master_lease', request_id: RID }) }));
+    expect(result).toEqual({ ok: true, href: '/contracts/C2' });
+  });
+
+  it('轉租案件：不送申請，只送物件與案件種類', async () => {
+    const fetcher = vi.fn(async () => json(201, { data: { id: 'C3' } }));
+    await submitNewCase({ propertyId: ID, kind: 'sublease', requestId: RID }, fetcher);
+    expect(fetcher).toHaveBeenCalledWith('/api/contracts', expect.objectContaining({ body: JSON.stringify({ property_id: ID, case_kind: 'sublease' }) }));
+  });
+
+  it('申請不能用來擬約：顯示原因，去處是回到申請', async () => {
+    const result = await submitNewCase({ propertyId: ID, kind: 'master_lease', requestId: RID }, async () => json(409, { error: '這份申請不能用來擬約', code: 'source_request_invalid' }));
+    expect(result).toEqual({ ok: false, message: '這份申請不能用來擬約', next: { href: `/requests/${RID}`, label: '回到申請' } });
+  });
+
+  it('轉租沒有有效的包租案件：去處是這件資產的案件分頁', async () => {
+    const result = await submitNewCase({ propertyId: ID, kind: 'sublease' }, async () => json(409, { error: '轉租案件必須連到有效的包租案件', code: 'no_valid_master_lease' }));
+    expect(result).toMatchObject({ ok: false, next: { href: `/properties/${ID}?tab=cases`, label: '查看這件資產的案件' } });
+  });
+});
+
 describe('assetChoices：案件列表的選資產', () => {
-  const group = (id: string, address: string, verification_status: string, stage = 'property') => ({ id, address, verification_status, stage });
+  const group = (id: string, address: string, verification_status: string, stage = 'property', units?: { id: string }[]) => ({ id, address, verification_status, stage, units });
   it('已核對的可選；未核對的列出但標明擋下原因與去處', () => {
     const choices = assetChoices([group('A', '信義路 1 號', 'verified'), group('B', '中山路 2 號', 'pending_verification'), group('C', '和平路 3 號', 'failed')]);
     const by = (id: string) => choices.find((c) => c.id === id);
-    expect(by('A')).toEqual({ id: 'A', title: '信義路 1 號', blocked: null });
-    expect(by('B')).toEqual({ id: 'B', title: '中山路 2 號', blocked: { message: '物件尚未通過平台的文件核對', next: { href: '/properties/B', label: '查看物件的核對狀態' } } });
+    expect(by('A')).toEqual({ id: 'A', title: '信義路 1 號', unitIds: ['A'], blocked: null });
+    expect(by('B')).toEqual({ id: 'B', title: '中山路 2 號', unitIds: ['B'], blocked: { message: '物件尚未通過平台的文件核對', next: { href: '/properties/B', label: '查看物件的核對狀態' } } });
     expect(by('C')!.blocked).not.toBeNull();
+  });
+  it('租賃單位編號取自分組裡的單位，沒有單位資料時用資產編號', () => {
+    expect(assetChoices([group('A', 'x', 'verified', 'property', [{ id: 'A' }, { id: 'A2' }])])[0]!.unitIds).toEqual(['A', 'A2']);
   });
   it('依地址排序', () => {
     expect(assetChoices([group('B', 'B Rd 2', 'verified'), group('A', 'A Rd 1', 'verified')]).map((c) => c.id)).toEqual(['A', 'B']);

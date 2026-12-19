@@ -39,10 +39,10 @@ vi.mock('next/navigation', () => ({
 }));
 
 type AnyElement = ReactElement<Record<string, unknown>>;
-const open = async (id: string, searchParams: { account?: string; tab?: string } = {}) =>
+const open = async (id: string, searchParams: { account?: string; tab?: string; create?: string; request?: string } = {}) =>
   (await PropertyDetailPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve(searchParams) })) as AnyElement;
-const openNext = async (id: string, account?: string, tab?: string) => {
-  const wrapper = await open(id, { account, tab });
+const openNext = async (id: string, account?: string, tab?: string, extra: Record<string, string> = {}) => {
+  const wrapper = await open(id, { account, tab, ...extra });
   return (await (wrapper.type as (p: unknown) => Promise<AnyElement>)(wrapper.props)) as unknown as ReactElement<AssetDetailNextProps>;
 };
 
@@ -114,6 +114,15 @@ describe('物件詳情頁', () => {
       expect(el.props.tab).toBe('cases');
       expect(state.loadedWith).toMatchObject({ id: ID });
       expect((state.loadedWith as { today: string }).today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
+
+    it('create 帶案件種類與來源申請時，進頁就開建立對話框（#947）；種類不認得時忽略', async () => {
+      state.load = { kind: 'ok', detail: DETAIL };
+      const R = '01JABCDEFGHJKMNPQRSTVWXYZ1';
+      expect((await openNext(ID, undefined, 'cases', { create: 'master_lease', request: R })).props.create).toEqual({ kind: 'master_lease', requestId: R });
+      expect((await openNext(ID, undefined, 'cases', { create: 'sublease', request: R })).props.create).toEqual({ kind: 'sublease' });
+      expect((await openNext(ID, undefined, 'cases', { create: 'management' })).props.create).toBeUndefined();
+      expect(Object.keys((await openNext(ID)).props).sort()).toEqual(['detail', 'tab']);
     });
 
     it('找不到（別的組織的、不存在的、沒有權限的）是找不到', async () => {

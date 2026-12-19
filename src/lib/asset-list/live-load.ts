@@ -5,6 +5,7 @@ import type { BusinessType } from '../cases/transitions';
 import { listAssets, listMovableRows, type Asset, type AssetHolder } from '../movables';
 import { withTx } from '../pg/database';
 import type { OrgTx } from '../pg/with-tx';
+import { listPracticeRequests } from '../mandate-requests/repository';
 import { getMyRegistration } from '../practice-entities/applicant';
 import { listPropertyGroups } from '../properties';
 import { toDbContext } from '../request-context';
@@ -112,6 +113,13 @@ async function readCapabilities(tx: OrgTx): Promise<OrgCapability[]> {
   return (registration?.licenses ?? []).filter((l) => l.state === 'verified' && CAPABILITY_OF_LICENSE[l.kind]).map((l) => CAPABILITY_OF_LICENSE[l.kind]!);
 }
 
+/** 已接受的住宅包租申請涵蓋的租賃單位（#947）。只有包租業者讀；申請的單位只在申請現在有效時才有。 */
+async function readMasterLeaseRequestUnits(tx: OrgTx, now: Date, capabilities: readonly OrgCapability[]): Promise<Set<string>> {
+  if (!capabilities.includes('master_lease_business')) return new Set();
+  const requests = await listPracticeRequests(tx, now);
+  return new Set(requests.filter((r) => r.kind === 'master_lease' && r.status === 'accepted').flatMap((r) => r.units.map((u) => u.rental_unit_id)));
+}
+
 /** 資產清冊的物件，用租賃單位對到物件列。清冊的編號不得放進列（共有人加入既有物件時，編號是別人的錨點）。 */
 function holdersByUnit(assets: readonly Asset[]): Map<string, LiveHolder[]> {
   const out = new Map<string, LiveHolder[]>();
@@ -152,8 +160,9 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
     ];
   });
   const { publishedUnitIds, listedSince } = await readListedSince(tx);
+  const capabilities = await readCapabilities(tx);
   return {
-    viewer: { orgId, capabilities: await readCapabilities(tx) },
+    viewer: { orgId, capabilities },
     today: taipeiDateOf(now),
     properties,
     movables: access.movables ? await readMovables(tx, assets) : [],
@@ -161,6 +170,7 @@ export async function readLiveAssetInput(tx: OrgTx, orgId: string, now: Date, ac
     publishedUnitIds,
     listedSince,
     openRepairs: access.cases ? await readOpenRepairs(tx) : new Map(),
+    masterLeaseRequestUnitIds: await readMasterLeaseRequestUnits(tx, now, capabilities),
   };
 }
 

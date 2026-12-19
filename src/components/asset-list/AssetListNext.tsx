@@ -26,6 +26,8 @@ import {
 import type { ListConfig, ListRule } from '@/lib/list-workspace/types';
 import { NAV_LABEL } from '@/lib/nav/labels';
 import CreateCaseDialog from '@/components/case-create/CreateCaseDialog';
+import { hasCreateScreen } from '@/lib/case-create/entries';
+import type { PropertyCaseKind } from '@/lib/types';
 import AssetListPeek from './AssetListPeek';
 
 // 新版資產列表（#873，規格 docs/ui/list-spec.md 列表 1、3，ADR-0113 決議 2 到 4）。
@@ -33,8 +35,8 @@ import AssetListPeek from './AssetListPeek';
 // 列上有流動狀況（只有物件）、目前的流動、狀況、內容、持有；列尾的選單「發起流動」列出這件資產能新增的案件。
 // 流動狀況、健康度與可新增的案件都由純函式推導後放在列上（lib/asset-list、示範資料的 asset-list-rows.ts），這裡只顯示。
 // 示範站與正式站用同一套畫面（#981）：頁首沒有「示範資料」標示與示範帳號切換，連結不帶 ?account=。
-// 摘要與完整頁開到物件詳情。選了「新增租賃案件」開建立對話框，建立後導到新版文件頁（#946）；
-// 其他種類新版還沒有建立畫面，說明後帶去物件詳情（包租與轉租 #947，委託管理與委託租賃 #948）。
+// 摘要與完整頁開到物件詳情。選了「新增租賃案件」「新增包租案件」「新增轉租案件」開建立對話框，建立後導到新版文件頁（#946、#947）；
+// 委託管理與委託租賃新版還沒有建立畫面，說明後帶去物件詳情（#948）。
 
 const HEALTH_ICON: Record<AssetHealth, LucideIcon> = {
   at_risk: CircleAlert,
@@ -147,13 +149,13 @@ export default function AssetListNext({ rows, canRegister = false }: AssetListNe
   // 對話框關閉時只把 open 關掉、留著內容，淡出的過程中字才不會消失
   const [initiating, setInitiating] = useState<{ row: PropertyAssetRow; action: AssetFlowAction } | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [creating, setCreating] = useState<PropertyAssetRow | null>(null);
+  const [creating, setCreating] = useState<{ row: PropertyAssetRow; kind: PropertyCaseKind } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const config = useMemo(
     () =>
       assetListConfig(rows, (row, action) => {
-        if (action.kind === 'lease') {
-          setCreating(row);
+        if (hasCreateScreen(action.kind)) {
+          setCreating({ row, kind: action.kind as PropertyCaseKind });
           setCreateOpen(true);
           return;
         }
@@ -167,7 +169,7 @@ export default function AssetListNext({ rows, canRegister = false }: AssetListNe
   return (
     <>
       <ListWorkspace config={config} rows={rows} headerExtra={<span className="ml-auto min-w-0 text-right text-xs text-muted-foreground">{LIVE_HEALTH_NOTE}</span>} />
-      <CreateCaseDialog open={createOpen} onOpenChange={setCreateOpen} asset={creating ? { id: creating.id, title: creating.title } : undefined} />
+      <CreateCaseDialog open={createOpen} onOpenChange={setCreateOpen} asset={creating ? { id: creating.row.id, title: creating.row.title } : undefined} initialKind={creating?.kind} />
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent showCloseButton={false}>
           <DialogHeader>
